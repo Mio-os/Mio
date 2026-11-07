@@ -6,6 +6,7 @@ import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.model.AutomationRun
 import com.mine.minechat.core.model.AutomationRunStatus
 import com.mine.minechat.core.model.AutomationTask
@@ -128,20 +129,24 @@ class AutomationOrchestrator(
         val assistant = assistantRepo.getById(assistantId) ?: return
 
         // TODO P2: 模型解析（当前用助手模型；后续支持任务级模型选择）
-        // TODO P2: 工具清单解析（当前空清单；后续从锚的 config 解析 + denylist 裁剪）
+        // TODO P2: 工具清单解析（当前空清单 + pause_self；后续从锚的 config 解析 + denylist 裁剪）
+        // 安全面：denylist 剔除任务管理工具 + pause_self 注入（停止条件自停口）
+        val tools = com.mine.minechat.core.automation.safety.AutomationDenylist.filter(emptyList<Tool>()) +
+            com.mine.minechat.core.automation.safety.AutomationPauseSelfTool(task.id, taskRepo)
 
         val result = runEngine.runIsolated(
             IsolatedRequest(
                 taskId = task.id,
                 title = task.title,
                 prompt = task.prompt,
-                system = "You are an automation agent executing a scheduled task.",
+                system = "You are an automation agent executing a scheduled task. " +
+                    "If the stop condition described in the task is met, call automation_pause_self.",
                 wireModelId = assistant.modelId,
                 provider = com.mine.minechat.core.model.Provider(
                     id = "", name = "", type = com.mine.minechat.core.model.ProviderType.OpenAI,
                     baseUrl = "", apiKey = "", path = "",
                 ),
-                tools = emptyList(),
+                tools = tools,
                 anchorAssistantId = assistantId,
                 anchorSessionId = parentSessionId,
             ),

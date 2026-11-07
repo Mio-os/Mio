@@ -2,8 +2,8 @@ package com.mine.minechat.core.domain.assistant
 
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
+import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.domain.repository.MemoryRepository
-import com.mine.minechat.core.domain.repository.ScheduleRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.tool.TodoListStore
 import com.mine.minechat.core.model.MemoryScope
@@ -15,7 +15,7 @@ class AssistantDeletion(
     private val assistantRepo: AssistantRepository,
     private val memoryRepo: MemoryRepository,
     private val sessionRepo: SessionRepository,
-    private val schedules: ScheduleRepository,
+    private val automation: AutomationRepository,
     private val todos: TodoListStore,
     private val selection: ChatSelection,
 ) {
@@ -33,8 +33,8 @@ class AssistantDeletion(
                 .onFailure { MineLog.w("Memory", "删除助手时清理会话记忆失败（$sid）", it) }
             runCatching { memoryRepo.clearRuns(MemoryScope.session(sid)) }
                 .onFailure { MineLog.w("Memory", "删除助手时清理沉淀历史失败（$sid）", it) }
-            runCatching { schedules.deleteBySession(sid) }
-                .onFailure { MineLog.w("Schedule", "删除助手时清理定时唤醒失败（$sid）", it) }
+            runCatching { automation.deleteByAnchor(sid) }
+                .onFailure { MineLog.w("Automation", "删除助手时清理自动化任务失败（$sid）", it) }
             runCatching { todos.delete(sid) }
                 .onFailure { MineLog.w("Todo", "删除助手时清理任务清单失败（$sid）", it) }
         }

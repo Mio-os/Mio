@@ -12,8 +12,7 @@ internal object ChatWiring {
         if (started) return
         val koin = GlobalContext.getOrNull() ?: return
         started = true
-        koin.get<ScheduleRuntime>()
-        koin.get<ScheduleWiring>()
+        koin.get<AutomationDeliverWiring>()
         koin.get<AgentEventWiring>()
     }
 }

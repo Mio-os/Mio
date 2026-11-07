@@ -28,6 +28,9 @@ interface AutomationRepository {
     // 清空某任务的 run 历史
     suspend fun clearRuns(taskId: String)
 
+    // 按锚清理（删会话/助手时联动清该锚名下全部任务）
+    suspend fun deleteByAnchor(anchorId: String)
+
     // 全局 TTL 清扫：过期 run 历史
     suspend fun sweepRuns(cutoff: Long)
 }

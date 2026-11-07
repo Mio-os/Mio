@@ -18,13 +18,14 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.renderengine.latex.LocalLatexMeasurer
 import com.mine.minechat.core.renderengine.latex.rememberLatexInlineMeasurer
 
-// 列表壳：公式测量器 + 读位通道下发 + LazyColumn + 右下角回底 FAB。
+// 列表壳：公式测量器 + 读位通道下发 + 触摸标志 + LazyColumn + 右下角回底 FAB。
 // 顶部内衬两种语义：innerPadding.top 压容器（内容进不去）；contentTopInset 只定首项起点（滚动可穿入）。
 @Composable
 internal fun MessageListBody(
     listState: LazyListState,
     innerPadding: PaddingValues,
     listAnchor: ListAnchor,
+    touchFlag: ListTouchFlag,
     fabVisible: Boolean,
     onJumpToBottom: () -> Unit,
     modifier: Modifier = Modifier,
@@ -41,6 +42,8 @@ internal fun MessageListBody(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
+                    // 纯被动触摸标志：手指在屏时程序钉底一律不发（Initial pass、零消费，不抢手势）
+                    .trackListTouch(touchFlag)
                     .padding(top = innerPadding.calculateTopPadding()),
                 contentPadding = PaddingValues(
                     start = Dimens.spacingL,

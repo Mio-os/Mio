@@ -3,7 +3,6 @@ package com.mine.minechat.core.domain.assistant
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.MemoryRepository
-import com.mine.minechat.core.domain.repository.ScheduleRepository
 import com.mine.minechat.core.domain.repository.SelectionStore
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.tool.TodoListStore
@@ -93,15 +92,18 @@ class AssistantDeletionTest {
         override suspend fun clearRuns(scope: MemoryScope) { clearedRunScopes += scope }
     }
 
-    // 只实现 deleteBySession（记录调用），其余成员本测试不触达，触达即抛。
-    private class FakeScheduleRepo : ScheduleRepository {
-        val deletedSessions = mutableListOf<String>()
-        override suspend fun all(): List<Schedule> = TODO()
-        override suspend fun get(id: String): Schedule? = TODO()
-        override suspend fun add(schedule: Schedule) { TODO() }
-        override suspend fun update(schedule: Schedule) { TODO() }
+    // 只实现 deleteByAnchor（记录调用），其余成员本测试不触达，触达即抛。
+    private class FakeAutomationRepo : com.mine.minechat.core.domain.repository.AutomationRepository {
+        val deletedAnchors = mutableListOf<String>()
+        override val tasks: Flow<List<com.mine.minechat.core.model.AutomationTask>> get() = TODO()
+        override suspend fun getById(id: String): com.mine.minechat.core.model.AutomationTask? = TODO()
+        override suspend fun upsert(task: com.mine.minechat.core.model.AutomationTask) { TODO() }
         override suspend fun delete(id: String) { TODO() }
-        override suspend fun deleteBySession(sessionId: String) { deletedSessions += sessionId }
+        override fun runsOf(taskId: String): Flow<List<com.mine.minechat.core.model.AutomationRun>> = TODO()
+        override suspend fun recordRun(run: com.mine.minechat.core.model.AutomationRun) { TODO() }
+        override suspend fun clearRuns(taskId: String) { TODO() }
+        override suspend fun deleteByAnchor(anchorId: String) { deletedAnchors += anchorId }
+        override suspend fun sweepRuns(cutoff: Long) { TODO() }
     }
 
     private class FakeStore(private val snapshot: StartupSnapshot) : SelectionStore {
@@ -160,12 +162,12 @@ class AssistantDeletionTest {
         assistants: FakeAssistantRepo,
         memory: FakeMemoryRepo,
         sessions: FakeSessions = FakeSessions(),
-        schedules: FakeScheduleRepo = FakeScheduleRepo(),
+        automation: FakeAutomationRepo = FakeAutomationRepo(),
         todos: TodoListStore = TodoListStore(),
         selectedId: String,
     ): Pair<AssistantDeletion, ChatSelection> {
         val selection = ChatSelection(FakeStore(StartupSnapshot(assistantId = selectedId)), sessions)
-        return AssistantDeletion(assistants, memory, sessions, schedules, todos, selection) to selection
+        return AssistantDeletion(assistants, memory, sessions, automation, todos, selection) to selection
     }
 
     @Test
@@ -240,17 +242,17 @@ class AssistantDeletionTest {
         sessions.upsert(ChatSession(id = "s1", title = "甲", assistantId = "a2"))
         sessions.upsert(ChatSession(id = "s2", title = "乙", assistantId = "a2"))
         sessions.upsert(ChatSession(id = "s3", title = "别人的", assistantId = "a1"))
-        val schedules = FakeScheduleRepo()
+        val automation = FakeAutomationRepo()
         val todos = TodoListStore()
         todos.replace("s1", listOf(TodoItem("买牛奶", TodoStatus.PENDING)))
-        val (deletion, _) = build(assistants, memory, sessions, schedules, todos, selectedId = "a1")
+        val (deletion, _) = build(assistants, memory, sessions, automation, todos, selectedId = "a1")
 
         deletion.delete("a2")
 
         // 会话级附属四件逐会话补删，且只动 a2 名下的（s3 不受牵连）
         assertEquals(listOf("s1", "s2"), memory.deletedSessions)
         assertEquals(listOf(MemoryScope.session("s1"), MemoryScope.session("s2")), memory.clearedRunScopes)
-        assertEquals(listOf("s1", "s2"), schedules.deletedSessions)
+        assertEquals(listOf("s1", "s2"), automation.deletedAnchors)
         assertTrue(todos.list("s1").value.isEmpty(), "任务清单随会话删除清空")
         // 别人的会话与记忆原封不动
         assertEquals("s3", sessions.getById("s3")?.id)

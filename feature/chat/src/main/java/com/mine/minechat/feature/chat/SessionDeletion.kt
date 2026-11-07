@@ -1,9 +1,9 @@
 package com.mine.minechat.feature.chat
 
 import com.mine.minechat.core.domain.ChatSelection
+import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.domain.repository.MemoryRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
-import com.mine.minechat.core.domain.repository.ScheduleRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.tool.TodoListStore
 import com.mine.minechat.core.model.MemoryScope
@@ -26,7 +26,7 @@ internal class SessionDeletion(
     private val messageRepo: MessageRepository,
     private val selection: ChatSelection,
     private val memory: MemoryRepository,
-    private val schedules: ScheduleRepository,
+    private val automation: AutomationRepository,
     private val todos: TodoListStore,
     private val skinSnapshots: DisplaySkinSnapshotStore,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
@@ -73,7 +73,7 @@ internal class SessionDeletion(
             ids.forEach { sid ->
                 runCatching { memory.deleteSessionMemory(sid) }
                 runCatching { memory.clearRuns(MemoryScope.session(sid)) }
-                runCatching { schedules.deleteBySession(sid) }
+                runCatching { automation.deleteByAnchor(sid) }
                 runCatching { todos.delete(sid) }
                 runCatching { skinSnapshots.remove(sid) }
                 runCatching { host.forgetSession(sid) }

@@ -26,6 +26,9 @@ interface AutomationTaskDao {
     @Query("DELETE FROM automation_tasks WHERE id = :id AND kind != 'SYSTEM'")
     suspend fun delete(id: String)
 
+    @Query("DELETE FROM automation_tasks WHERE anchor_id = :anchorId")
+    suspend fun deleteByAnchor(anchorId: String)
+
     @Query("UPDATE automation_tasks SET next_fire_at = :nextFireAt, last_run_at = :lastRunAt, run_count = :runCount, consecutive_misses = :misses WHERE id = :id")
     suspend fun updateObservation(id: String, nextFireAt: Long?, lastRunAt: Long?, runCount: Int, misses: Int)
 }

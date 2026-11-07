@@ -50,6 +50,10 @@ class AutomationRepositoryImpl(
         runDao.clearByTask(taskId)
     }
 
+    override suspend fun deleteByAnchor(anchorId: String) {
+        taskDao.deleteByAnchor(anchorId)
+    }
+
     override suspend fun sweepRuns(cutoff: Long) {
         runDao.deleteExpiredBefore(cutoff)
     }
