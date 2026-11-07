@@ -1,5 +1,6 @@
 package com.mine.minechat.core.agent
 
+import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.PromptMessage
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
@@ -25,6 +26,8 @@ data class PendingInput(
     val kind: PendingKind,
     val preview: String,
     val message: PromptMessage,
+    // 原始 UI parts（含 Document 附件卡）；null = 送达方由 message 重建（Text+Image）。
+    val parts: List<ChatMessagePart>? = null,
 )
 
 // 会话级双档待送达队列：立即档（nextStep，步边界生效）与排队档（nextTurn，整轮收口后取一条）。
@@ -51,21 +54,22 @@ class SessionInbox(
     val turns: StateFlow<List<InboxTurn>> = _turns.asStateFlow()
 
     // 投一条立即插话（步边界生效）。
-    fun offerSteer(message: PromptMessage, preview: String): String =
-        offer(PendingKind.STEER, nextStep, message, preview)
+    fun offerSteer(message: PromptMessage, preview: String, parts: List<ChatMessagePart>? = null): String =
+        offer(PendingKind.STEER, nextStep, message, preview, parts)
 
     // 投一条排队（整轮收口后生效）。
-    fun offerTurn(message: PromptMessage, preview: String): String =
-        offer(PendingKind.TURN, nextTurn, message, preview)
+    fun offerTurn(message: PromptMessage, preview: String, parts: List<ChatMessagePart>? = null): String =
+        offer(PendingKind.TURN, nextTurn, message, preview, parts)
 
     private fun offer(
         kind: PendingKind,
         target: MutableList<PendingInput>,
         message: PromptMessage,
         preview: String,
+        parts: List<ChatMessagePart>?,
     ): String {
         val id = (if (kind == PendingKind.STEER) "s" else "t") + seq.incrementAndGet()
-        target.add(PendingInput(id, kind, preview, message))
+        target.add(PendingInput(id, kind, preview, message, parts))
         publish()
         return id
     }
@@ -82,16 +86,16 @@ class SessionInbox(
     }
 
     // 原位改写一条尚未被取走的输入（不动档位与顺序）；false = 已被取走。
-    fun replace(id: String, message: PromptMessage, preview: String): Boolean {
+    fun replace(id: String, message: PromptMessage, preview: String, parts: List<ChatMessagePart>? = null): Boolean {
         val indexStep = nextStep.indexOfFirst { it.id == id }
         if (indexStep >= 0) {
-            nextStep[indexStep] = nextStep[indexStep].copy(message = message, preview = preview)
+            nextStep[indexStep] = nextStep[indexStep].copy(message = message, preview = preview, parts = parts)
             publish()
             return true
         }
         val indexTurn = nextTurn.indexOfFirst { it.id == id }
         if (indexTurn >= 0) {
-            nextTurn[indexTurn] = nextTurn[indexTurn].copy(message = message, preview = preview)
+            nextTurn[indexTurn] = nextTurn[indexTurn].copy(message = message, preview = preview, parts = parts)
             publish()
             return true
         }

@@ -1,9 +1,11 @@
 package com.mine.minechat.core.agent.runtime
 
+import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.agent.AgentPorts
 import com.mine.minechat.core.agent.AgentRunResult
 import com.mine.minechat.core.agent.AgentStepResult
 import com.mine.minechat.core.agent.AgentToolsResult
+import com.mine.minechat.core.agent.PendingInput
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.minechat.core.domain.prompt.pipeline.SamplingParams
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
@@ -51,13 +53,12 @@ class ChatAgentPorts(
     private val onDelta: (List<ChatMessagePart>) -> Unit,
     private val onFirstToken: () -> Unit,
     private val onRoundAwaiting: () -> Unit,
-    private val persist: suspend (
-        List<ChatMessagePart>, String?, TokenUsage?, TokenUsage?, GenerationStats?, Long, Long,
-    ) -> Unit,
+    private val persist: suspend (List<ChatMessagePart>, String?, TokenUsage?, TokenUsage?, GenerationStats?, Long, Long) -> Unit,
     private val startedAt: Long,
     // 流式事件上报口（内核转发到 Flow<KernelEvent>）；默认零成本。
-    private val streamListener: com.mine.minechat.core.agent.AgentLoopListener =
-        com.mine.minechat.core.agent.AgentLoopListener.None,
+    private val streamListener: AgentLoopListener = AgentLoopListener.None,
+    // 步边界插话段切换宿主动作（落 user 行 + 登记新段在飞态 + 换落库锚）；null = 不支持轮内注入。
+    private val steerAction: (suspend (List<PendingInput>) -> Unit)? = null,
 ) : AgentPorts<List<ChatMessagePart>> {
 
     // 组装产物：采样快照 + 扁平消息表。
@@ -83,6 +84,8 @@ class ChatAgentPorts(
     // 末轮真实 usage（persist 的 lastUsage 列与轮间预算共用）；由中断收尾读取。
     var lastRoundUsage: TokenUsage? = null
         private set
+    // 当前段起点（插话段复位时刷新；persist 计时用）
+    var segmentStartedAt = startedAt; private set
     private var sampling: SamplingParams? = null
     private var streamStarted = false
     private var sawRoundContent = false
@@ -262,7 +265,7 @@ class ChatAgentPorts(
         val final = finalParts(parts.toList())
         if (final.isEmpty()) error("模型返回了空响应")
         val cur = resolveTurn() // 终局上报用实际收尾时的模型
-        persist(final, cur.model.id, stats.usage(), lastRoundUsage, stats.stats(), startedAt, System.currentTimeMillis())
+        persist(final, cur.model.id, stats.usage(), lastRoundUsage, stats.stats(), segmentStartedAt, System.currentTimeMillis())
     }
 
     // 分段收尾（立即插话）：把本段半截作为一条完整回答落库；本段为空时不报错（无内容可落，不判失败）。
@@ -270,7 +273,20 @@ class ChatAgentPorts(
         val final = finalParts(parts.toList())
         if (final.isEmpty()) return
         val cur = resolveTurn()
-        persist(final, cur.model.id, stats.usage(), lastRoundUsage, stats.stats(), startedAt, System.currentTimeMillis())
+        persist(final, cur.model.id, stats.usage(), lastRoundUsage, stats.stats(), segmentStartedAt, System.currentTimeMillis())
+    }
+
+    // 步边界领到插话：宿主动作后段状态复位（新段从零累积）；无动作器 = 不支持（循环回退收段语义）。
+    override suspend fun onSteerClaimed(steers: List<PendingInput>): Boolean {
+        val action = steerAction ?: return false
+        action(steers)
+        parts.clear()
+        stats.reset()
+        segmentStartedAt = System.currentTimeMillis()
+        streamStarted = false; sawRoundContent = false
+        overflowRetried = false; lastResultChars = 0
+        lastRoundUsage = null
+        return true
     }
 
     private fun markStreamStarted() {

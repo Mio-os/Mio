@@ -1,5 +1,6 @@
 package com.mine.minechat.core.agent
 
+import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.session.TurnEndReason
 import com.mine.minechat.core.session.SessionRecorder
@@ -23,8 +24,9 @@ class AgentLoop<I>(
         com.mine.minechat.core.domain.tool.AgentHookBus.EMPTY,
 ) {
 
-    // 投一条立即插话：当前轮下一个步边界生效。返回 id 供撤回。
-    fun steer(message: PromptMessage, preview: String = ""): String = inbox.offerSteer(message, preview)
+    // 投一条立即插话：当前轮下一个步边界生效（轮内注入）。返回 id 供撤回。
+    fun steer(message: PromptMessage, preview: String = "", parts: List<ChatMessagePart>? = null): String =
+        inbox.offerSteer(message, preview, parts)
 
     // 立即档快照（输入区「已就绪」判据）。
     val steers: kotlinx.coroutines.flow.StateFlow<List<InboxSteer>> get() = inbox.steers
@@ -33,7 +35,8 @@ class AgentLoop<I>(
     fun removeSteer(id: String): Boolean = inbox.removeSteer(id)
 
     // 投一条排队：本轮完整收口后作为新用户消息开新一轮。返回 id 供撤回。
-    fun followUp(message: PromptMessage, preview: String = ""): String = inbox.offerTurn(message, preview)
+    fun followUp(message: PromptMessage, preview: String = "", parts: List<ChatMessagePart>? = null): String =
+        inbox.offerTurn(message, preview, parts)
 
     // 排队档快照（输入区排队栏数据源）。
     val queued: kotlinx.coroutines.flow.StateFlow<List<InboxTurn>> get() = inbox.turns
@@ -42,8 +45,8 @@ class AgentLoop<I>(
     fun removeQueued(id: String): Boolean = inbox.removeTurn(id)
 
     // 原位改写一条待发输入（排队 / 立即均可）。
-    fun replacePending(id: String, message: PromptMessage, preview: String): Boolean =
-        inbox.replace(id, message, preview)
+    fun replacePending(id: String, message: PromptMessage, preview: String, parts: List<ChatMessagePart>? = null): Boolean =
+        inbox.replace(id, message, preview, parts)
 
     // 把一条排队项升级为立即插话（下一步生效）。
     fun promote(id: String): Boolean = inbox.promote(id)
@@ -51,7 +54,7 @@ class AgentLoop<I>(
     // 取一条待送达输入（宿主在整轮收口后调用）。
     fun takeNextPending(): List<PendingInput> = inbox.claim(ClaimTarget.TURN)
 
-    // 跑一个回合；步边界领到立即插话时本段就地收尾，插话由宿主开新一轮。
+    // 跑一个回合；步边界领到立即插话时轮内注入继续（端口不支持则回退收段语义）。
     suspend fun run(input: I): AgentRunResult = runTurn(input)
 
     private suspend fun runTurn(input: I): AgentRunResult {
@@ -60,7 +63,47 @@ class AgentLoop<I>(
         var step = 0
         try {
             var messages = ports.assemble(0, input)
+            // 首步前端口不支持注入时推迟领取（步末收口支再处理），防步首重复 claim 死循环
+            var deferSteer = false
             while (true) {
+                val checkSteer = !deferSteer
+                deferSteer = false
+                // 步首领取立即插话（上一步工具已回填完）：注入后本步请求带上——不结束轮次、不经宿主投递。
+                if (checkSteer && inbox.hasSteer()) {
+                    val steers = inbox.claim(ClaimTarget.STEP)
+                    if (steers.isNotEmpty()) {
+                        val injected = try {
+                            ports.finishSegment(AgentRunResult(AgentStatus.COMPLETED, step))
+                            ports.onSteerClaimed(steers)
+                        } catch (t: Throwable) {
+                            inbox.restore(steers)
+                            throw t
+                        }
+                        if (injected) {
+                            listener.onSteerClaimed(steers)
+                            recorder.custom(
+                                info.sessionId,
+                                "steer/claimed",
+                                buildJsonObject {
+                                    put("step", step)
+                                    put("count", steers.size)
+                                },
+                            )
+                            messages = messages + steers.map { it.message }
+                        } else {
+                            // 端口不支持轮内注入：回退收段语义（放回队列，本段收尾交宿主开新一轮）
+                            inbox.restore(steers)
+                            if (step == 0) {
+                                deferSteer = true
+                                continue
+                            }
+                            val done = AgentRunResult(AgentStatus.COMPLETED, step)
+                            recorder.turnEnd(info.sessionId, TurnEndReason.COMPLETED, null)
+                            listener.onCompleted(done)
+                            return done
+                        }
+                    }
+                }
                 step++
                 check(step <= maxSteps) { "步数超过上限 $maxSteps" }
                 when (val decision = hooks.preStep(step, messages)) {
@@ -85,17 +128,13 @@ class AgentLoop<I>(
                 recorder.stepEnd(info.sessionId, step, result.usage)
                 listener.onStepEnd(TURN, step)
 
-                // 步边界只探测立即插话不取走（取走由宿主收段后做）；有 ⇒ 本段就地收尾，插话交宿主开新一轮。
-                if (inbox.hasSteer()) {
-                    val done = AgentRunResult(AgentStatus.COMPLETED, step)
-                    ports.finishSegment(done)
-                    recorder.turnEnd(info.sessionId, TurnEndReason.COMPLETED, null)
-                    listener.onCompleted(done)
-                    return done
-                }
-
                 if (result.toolCalls.isEmpty() || result.concludesTurn) {
-                    // 收口：排队不注入本轮，由宿主在本 run 结束后逐条作为新用户消息送出。
+                    // 收口判定：有立即插话 ⇒ 不收口，回填本步 assistant 后回步首领取（DSH turn-stopping 语义）
+                    if (inbox.hasSteer()) {
+                        messages = messages + (result.assistant ?: assistantMessage(result))
+                        continue
+                    }
+                    // 真收口：排队不注入本轮，由宿主在本 run 结束后逐条作为新用户消息送出。
                     val done = AgentRunResult(AgentStatus.COMPLETED, step)
                     // 先落库再记终局：落库失败要让 catch 记 FAILED。
                     ports.finish(done)

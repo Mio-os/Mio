@@ -1,6 +1,7 @@
 package com.mine.minechat.feature.chat
 
 import com.mine.minechat.core.agent.AgentLoopListener
+import com.mine.minechat.core.agent.PendingInput
 import com.mine.minechat.core.agent.runtime.GenerationScope
 import com.mine.minechat.core.domain.tool.TurnIdentity
 import com.mine.minechat.core.model.Assistant
@@ -11,6 +12,7 @@ import com.mine.minechat.core.model.SessionConfig
 // 唯一的生成+落库调用（UI 路径与程序化路径共用）：persist→writer.persistReply 只有这一份；
 // 流式渲染走投影层驱动 writer，onFirstToken/onRoundAwaiting 保留（低频生命周期事件）；register/错误处理/appendUser 由 caller 各自管。
 // 身份即数据：identity 由调用方从 TurnRequest 构造显式传入，随生成链下传到每个工具调用。
+// 插话轮内注入：landSteer 由 caller 注入（落 user 行 + 登记新段在飞态）；锚随段切换，persist 恒读当前段锚。
 internal suspend fun ChatGenerationRunner.generateWithWriter(
     identity: TurnIdentity,
     writer: ChatTimelineWriter,
@@ -26,8 +28,13 @@ internal suspend fun ChatGenerationRunner.generateWithWriter(
     scope: GenerationScope? = null,
     // 每步现读整个会话行——中途改模型/注入模式/采样/工具下一步立刻生效；null = 冻结模式。
     sessionRefresher: (suspend () -> com.mine.minechat.core.model.ChatSession?)? = null,
+    // 步边界插话落地器（caller 注入，闭包自带依赖：见 SteerInjection.landSteerSegment）；null = 不支持轮内注入（回退收段语义）。
+    landSteer: (suspend (List<PendingInput>) -> Pair<String, String>)? = null,
 ) {
     var persisted = false
+    // 当前段锚（插话段切换时换）：助手行 id + parent = 末条插话 user 行
+    var segReplyId = replyId
+    var segParentId = userId
     generate(
         identity = identity,
         assistant = assistant,
@@ -40,7 +47,7 @@ internal suspend fun ChatGenerationRunner.generateWithWriter(
         persist = { p, usedModelId, usage, lastUsage, stats, startedAt, finishedAt ->
             if (!persisted) {
                 persisted = true
-                writer.persistReply(replyId, sessionId, userId, p, usedModelId, usage, lastUsage, stats, startedAt, finishedAt)
+                writer.persistReply(segReplyId, sessionId, segParentId, p, usedModelId, usage, lastUsage, stats, startedAt, finishedAt)
             }
         },
         // 流式渲染走投影层（kernel.events → KernelEventProjection → writer）
@@ -49,6 +56,16 @@ internal suspend fun ChatGenerationRunner.generateWithWriter(
         scope = scope,
         sessionModelId = modelId,
         sessionRefresher = sessionRefresher,
+        onSteerClaimed = landSteer?.let { lander ->
+            {
+                val (nextReply, nextParent) = lander(it)
+                // 新段重新武装落库门 + 换锚（段 1 已由 finishSegment 落库并摘除旧在飞态）
+                persisted = false
+                segReplyId = nextReply
+                segParentId = nextParent
+            }
+        },
     )
-    listener.onResult(replyId)
+    // 终局产物 = 末段助手行 id（插话分段后非原 replyId）
+    listener.onResult(segReplyId)
 }

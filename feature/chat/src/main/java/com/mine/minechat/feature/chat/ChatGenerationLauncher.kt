@@ -78,9 +78,12 @@ internal class ChatGenerationLauncher(
             runId?.let { runCatching { kernel.await(it) } }
             // 一次只送一条（立即档优先），天然串行、顺序不丢；下一条由下一轮收口后再取。
             val next = kernel.inboxFor(sessionId).takeNext() ?: return@launch
-            val parts = next.message.texts.map { com.mine.minechat.core.model.ChatMessagePart.Text(it) } +
+            // 原始 parts 优先（Document 卡保真）；缺失才由 PromptMessage 重建
+            val parts = next.parts ?: next.message.texts.map { com.mine.minechat.core.model.ChatMessagePart.Text(it) } +
                 next.message.images.map { com.mine.minechat.core.model.ChatMessagePart.Image(it.url) }
+            // 送达失败（DB/异常）不吞：重新回队等下一轮收口再送，绝不静默丢
             runCatching { onRedirect(sessionId, next.id, parts) }
+                .onFailure { kernel.inboxFor(sessionId).offerTurn(next.message, next.preview, next.parts) }
         }
     }
 

@@ -15,15 +15,24 @@ internal class ChatSteerController(
     // 生成中发送 = 排队（等整轮收口）。
     fun steer(): Boolean = queueNextTurn()
 
-    // 排队入队：本轮完整收口后作为下一条用户消息送达。
+    // 排队入队：本轮完整收口后作为下一条用户消息送达（草稿搬进队列，成功即清空）。
     fun queueNextTurn(): Boolean {
         val s = uiState.value
-        val sid = s.sessionId ?: return false
-        val parts = partsOf(s)
+        val ok = queueNextTurn(s.draft, s.attachments)
+        if (ok) uiState.update { it.copy(draft = "", attachments = emptyList()) }
+        return ok
+    }
+
+    // 显式 parts 入队（插话重投递被门卫拦下时无损回排：排这条而不是当前草稿；不动草稿）。
+    fun queueNextTurn(rawText: String, attachments: List<ChatMessagePart>): Boolean {
+        val sid = uiState.value.sessionId ?: return false
+        val parts = buildList {
+            addAll(attachments)
+            val text = rawText.trim()
+            if (text.isNotBlank()) add(ChatMessagePart.Text(text))
+        }
         if (parts.isEmpty()) return false
-        if (feed.followUp(sid, parts) == null) return false
-        uiState.update { it.copy(draft = "", attachments = emptyList()) }
-        return true
+        return feed.followUp(sid, parts) != null
     }
 
     // 升级为立即插话（下一步生效）；false = 该条已不在队列里。
@@ -46,11 +55,5 @@ internal class ChatSteerController(
         val attachments = parts.filterNot { it is ChatMessagePart.Text }
         uiState.update { it.copy(draft = text, attachments = attachments) }
         return true
-    }
-
-    private fun partsOf(s: ChatUiState): List<ChatMessagePart> = buildList {
-        addAll(s.attachments)
-        val text = s.draft.trim()
-        if (text.isNotBlank()) add(ChatMessagePart.Text(text))
     }
 }

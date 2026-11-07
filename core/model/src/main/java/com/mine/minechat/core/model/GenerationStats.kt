@@ -75,4 +75,18 @@ class GenerationStatsCollector {
         cachedTokens = cachedTokens,
         completionTokens = completionTokens,
     )
+
+    // 段复位（轮内插话步边界用）：全部归零，新段从零累积
+    fun reset() {
+        requestCount = 0
+        modelTimeMs = 0L
+        toolTimeMs = 0L
+        ttftSumMs = 0L
+        ttftCount = 0
+        roundStart = 0L
+        roundHasFirstToken = false
+        promptTokens = 0
+        cachedTokens = 0
+        completionTokens = 0
+    }
 }

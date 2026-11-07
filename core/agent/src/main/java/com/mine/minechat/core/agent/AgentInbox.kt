@@ -1,5 +1,6 @@
 package com.mine.minechat.core.agent
 
+import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.PromptMessage
 import kotlinx.coroutines.flow.StateFlow
 
@@ -19,10 +20,12 @@ class AgentInbox<I>(
     val steers: StateFlow<List<InboxSteer>> = pending.steers
 
     // 投一条立即插话：当前轮下一个步边界生效。返回 id 供撤回。
-    fun offerSteer(message: PromptMessage, preview: String): String = pending.offerSteer(message, preview)
+    fun offerSteer(message: PromptMessage, preview: String, parts: List<ChatMessagePart>? = null): String =
+        pending.offerSteer(message, preview, parts)
 
     // 投一条排队：本轮收口后作为下一条用户消息送达。返回 id 供撤回。
-    fun offerTurn(message: PromptMessage, preview: String): String = pending.offerTurn(message, preview)
+    fun offerTurn(message: PromptMessage, preview: String, parts: List<ChatMessagePart>? = null): String =
+        pending.offerTurn(message, preview, parts)
 
     // 撤回一条尚未被取走的输入；已被取走返回 false。
     fun removeSteer(id: String): Boolean = pending.removeSteer(id)
@@ -30,8 +33,8 @@ class AgentInbox<I>(
     fun removeTurn(id: String): Boolean = pending.removeTurn(id)
 
     // 原位改写一条尚未被取走的输入（不动档位与顺序）。
-    fun replace(id: String, message: PromptMessage, preview: String): Boolean =
-        pending.replace(id, message, preview)
+    fun replace(id: String, message: PromptMessage, preview: String, parts: List<ChatMessagePart>? = null): Boolean =
+        pending.replace(id, message, preview, parts)
 
     // 把排队项升级为立即插话（下一步生效）。
     fun promote(id: String): Boolean = pending.promote(id)

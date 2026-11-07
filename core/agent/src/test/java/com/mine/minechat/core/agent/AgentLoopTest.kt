@@ -90,6 +90,55 @@ class AgentLoopTest {
     }
 
     @Test
+    fun `轮内注入：步边界领到插话，段1落库、步2请求带上插话、整轮不中断`() = runTest {
+        lateinit var loop: AgentLoop<List<PromptMessage>>
+        val ports = FakePorts(
+            listOf(step("", listOf(call("c1"))), step("最终答")),
+            onRequest = { step ->
+                if (step == 1) {
+                    loop.steer(
+                        PromptMessage("user", listOf("补充一句")),
+                        parts = listOf(com.mine.minechat.core.model.ChatMessagePart.Text("补充一句")),
+                    )
+                }
+            },
+            steerInjection = true,
+        )
+        loop = AgentLoop(ports, info, RecordingRecorder())
+
+        val result = loop.run(userInput)
+
+        // 同轮继续：段 1 在工具回填后收尾，插话注入步 2 请求
+        assertEquals(2, result.steps, "同轮继续跑到步 2")
+        assertEquals(1, ports.segments, "段 1 恰好落库一次")
+        assertEquals(1, ports.finished.size, "整轮真收口一次")
+        assertTrue(ports.requestedMessages[1].any { it.texts.contains("补充一句") }, "步 2 请求必须带上插话")
+        assertTrue(loop.steers.value.isEmpty(), "插话已被领取")
+        assertEquals(1, ports.claimedSteers?.size, "领取数=1")
+        assertEquals(1, ports.claimedSteers?.first()?.parts?.size, "原始 parts 随领取透传")
+    }
+
+    @Test
+    fun `收口支插话：assistant 回填后继续，插话进下一请求`() = runTest {
+        lateinit var loop: AgentLoop<List<PromptMessage>>
+        val ports = FakePorts(
+            listOf(step("第一答"), step("第二答")),
+            onRequest = { step -> if (step == 1) loop.steer(PromptMessage("user", listOf("插一句"))) },
+            steerInjection = true,
+        )
+        loop = AgentLoop(ports, info, RecordingRecorder())
+
+        val result = loop.run(userInput)
+
+        assertEquals(2, result.steps)
+        assertEquals(1, ports.segments)
+        assertEquals(1, ports.finished.size)
+        // 步 2 请求 = 首条 user + 段1 assistant + 插话 user
+        val second = ports.requestedMessages[1]
+        assertEquals(listOf("user", "assistant", "user"), second.map { it.role })
+    }
+
+    @Test
     fun `无插话时：正常跑完全程，finish 一次、不触发分段`() = runTest {
         val rec = RecordingRecorder()
         val ports = FakePorts(listOf(step("第一答")))
@@ -208,58 +257,11 @@ class AgentLoopTest {
     }
 
     // ---- 夹具 ----
+    // FakePorts 见 FakeAgentPorts.kt（自本文件拆出守 300 硬门）
 
     private fun step(
         text: String,
         calls: List<ToolCall> = emptyList(),
         conclude: Boolean = false,
     ) = AgentStepResult(text, calls, TokenUsage(promptTokens = 1, completionTokens = 1), conclude)
-
-    private class FakePorts(
-        private val script: List<AgentStepResult>,
-        private val onRequest: ((Int) -> Unit)? = null,
-        private val onBeforeNext: ((Int, List<PromptMessage>) -> List<PromptMessage>)? = null,
-        private val rewriteAt: Int? = null,
-        private val assistantOverride: PromptMessage? = null,
-    ) : AgentPorts<List<PromptMessage>> {
-
-        val requestedMessages = mutableListOf<List<PromptMessage>>()
-        val finished = mutableListOf<AgentRunResult>()
-        // 分段收尾次数（立即插话打断本段）。
-        var segments = 0
-        var toolsExecuted = 0
-
-        override suspend fun assemble(step: Int, input: List<PromptMessage>): List<PromptMessage> = input
-
-        override suspend fun request(step: Int, messages: List<PromptMessage>): AgentStepResult {
-            requestedMessages += messages
-            onRequest?.invoke(step)
-            val base = script.getOrElse(step - 1) { script.last() }
-            if (step != rewriteAt) return base.copy(assistant = assistantOverride)
-            // 模拟溢出恢复：本步改用裁短后的消息表，并把新表交回循环
-            val shrunk = messages.filter { it.role == "user" }
-            requestedMessages[requestedMessages.lastIndex] = shrunk
-            return base.copy(assistant = assistantOverride, rewritten = shrunk)
-        }
-
-        override suspend fun executeTools(step: Int, calls: List<ToolCall>): AgentToolsResult {
-            toolsExecuted++
-            return AgentToolsResult(
-                messages = calls.map { PromptMessage("tool", listOf("ok"), toolCallId = it.id, toolName = it.name) },
-                resultChars = calls.size * 2,
-                outcomes = calls.map { AgentToolOutcome(it.id, false, "ok") },
-            )
-        }
-
-        override suspend fun beforeNextStep(step: Int, messages: List<PromptMessage>): List<PromptMessage> =
-            onBeforeNext?.invoke(step, messages) ?: messages
-
-        override suspend fun finish(result: AgentRunResult) {
-            finished += result
-        }
-
-        override suspend fun finishSegment(result: AgentRunResult) {
-            segments++
-        }
-    }
 }

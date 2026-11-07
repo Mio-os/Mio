@@ -83,6 +83,10 @@ internal class ChatTurnExecutor(
             listener = listener,
             // 每步现读整个会话行——中途改模型/配置/工具下一步立刻生效
             sessionRefresher = { sessionRepo.getById(request.sessionId) },
+            // 步边界插话轮内注入（regenerate 路径刻意不接：回退收段语义，宿主轮末投递）
+            landSteer = { steers ->
+                landSteerSegment(writer, messageRepo, sessions, request.sessionId, assistant.id.orEmpty(), steers)
+            },
         )
     }
 

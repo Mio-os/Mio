@@ -68,4 +68,8 @@ interface AgentPorts<I> {
 
     // 分段收尾：因立即插话就地结束，半截内容作为一条完整回答落库；实现方据此不发完成通知。
     suspend fun finishSegment(result: AgentRunResult) = finish(result)
+
+    // 步边界领到立即插话的段切换：实现方落 user 行 + 登记新段在飞态 + 复位段状态；
+    // 返回 false = 不支持轮内注入（循环回退收段语义，插话放回队列交宿主轮末投递）。
+    suspend fun onSteerClaimed(steers: List<PendingInput>): Boolean = false
 }

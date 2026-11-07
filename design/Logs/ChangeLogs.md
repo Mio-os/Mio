@@ -1,3 +1,22 @@
+## 2026-11-07 · 插话轮内注入：DSH 语义取代收段重发，四条丢失路径根除
+
+- **触发**：用户实报「思考中插话，消息不显示、有概率被吞」，并拍板「插话 = 运行中插入一条话，先插话再触发子代理/下一轮，DSH 就是这样」。对拍 DSH（dsh-agent-loop preStep 领取 + `turnEnds && nextStep 空` 才 break）与 ZCode（zcode.cjs pendingSteerInputs → drain 成 user 消息进 messageHistory）后定稿：**旧「断轮 → 宿主 takeNext → sendText 重发」时序作废**（插话跨 agent→host→sender→kernel 四层，产生门卫静默丢/程序化轮零投递/runCatching 吞异常/Document 附件退化四条确定丢失路径）。
+- **改了什么**：
+  1. **core:agent**：`AgentLoop` 步首领取（上一步工具回填后、下一请求前）——`claim(STEP)` → `finishSegment` 落段 1 → `ports.onSteerClaimed`（新端口，默认 false=回退收段语义，测试 fake 与 regenerate 走此回退）→ 插话 append 进 `messages` **同轮继续**；收口支有插话不收口（回填 assistant 回步首，DSH turn-stopping 语义）；领取失败 `restore` 回队上抛（不再静默）。`PendingInput.parts` 原始 UI parts 全链透传（offerSteer/offerTurn/replace 均带）；`ChatAgentPorts.onSteerClaimed` 段复位（parts.clear/stats.reset/segmentStartedAt 刷新/四标志归零/lastRoundUsage 清空）；`GenerationStatsCollector.reset()`。
+  2. **feature:chat**：新 `SteerInjection.kt`（landSteerSegment：逐条 appendUser 原始 parts → reload → register 新段在飞态 → 返回新段锚）；`GenerateWithWriter` 段锚交换（segReplyId/segParentId 可变锚 + persisted 重武装 + onResult 报末段行 id）；`ChatTurnExecutor.send` 与 `ChatProgrammaticTurns` 接线 lander（**程序化轮自动获得插话能力**）；`ChatSendCoordinator` 生成中分支按 fromDraft 分流（重投递排那条不动草稿，被拦下无损回排）；`ChatGenerationLauncher` drain 降为兜底（收口瞬窗残留+排队档；parts 保真 + 失败 offerTurn 回队）。
+- **影响什么逻辑**：消息树形状与旧断轮重发**完全一致**（U1→A1→U2→A2），但段 2 与插话 user 行由同一 run 内完成——不经宿主投递，四条丢失路径不是被修补而是结构上不存在；`KernelEventProjection` 零改动（按会话取 liveFor，新段登记后自动指向）；UI 零改动（队列卡读 inbox StateFlow，claim 即清；插话气泡随 reload 上屏）。regenerate 刻意不接线（段 2 版本组语义有歧义，回退=今日行为）；headless inbox 每次新建恒空，零影响。
+- **验证**：`:core:agent:test` 14 例全绿（新增轮内注入 2 例：工具轮步首领取段 1 落库步 2 带插话 / 收口支插话 assistant 回填后继续；旧收段用例经回退路径原样通过）+ `:feature:chat:testDebugUnitTest`（363 例）+ `:core:model/domain/kernel:test` + `:app:compileDebugKotlin` + `lineGate` 全绿（AgentLoopTest 拆 FakeAgentPorts、ChatAgentPorts 压缩行守 300 硬门）。
+- **真机验收（交用户）**：① 生成中 ↑ 插话 → 半截回答成条、插话气泡立即上屏、**同轮继续作答**（顶部不换轮）；② 带文件插话 → 文件卡原样在；③ 定时/子代理轮中插话 → 同效不滞留；④ 插话后停止 → 半截保留、插话回排队卡可再发。
+- **有意不做（范围外）**：每步重跑 ST 管线（插话注入与工具回填同构，append 尾部不动前缀，无需重拼；run 内切模型的 {{model}} 宏过期另批修）；排队档驱动器常驻多轮（DSH kick 循环不做）。
+- **连带**：`design/功能/插话轮内注入/方案.md`（新档案，取代 Agent运行时 11-04 收段拍板）；`design/docs/发送请求生命周期.md` §7 增轮内插话段；FILETREE（core:agent 7 条目改写 + FakeAgentPorts/SteerInjection 新节点 + GenerationStats + 插话轮内注入/ 档案节点）；本条。
+
+## 2026-11-07 · 材质系统设计评审：从「表面风格两包」升格为全局 Appearance 系统（零代码）
+
+- **触发**：用户提出"每个组件都要能选材质（无 / 纯色 / 渐变 / 图片 / 毛玻璃 / 高光透镜）+ 全局一套 + 用户可调"，随后由第三方评审给出架构意见，令先评审不动代码。
+- **改了什么**：新增 `design/功能/材质系统/方案.md`（六节模板 + 附录 A/B 全量清单）：① 六层分层取代"六种 Fill 平级"（Fill 互斥 / Effects 可组合 / Stroke / Elevation / Content / Interaction）；② `SurfaceSpec`（可序列化）与 `ResolvedSurface`（持 HazeBlurStyle·Painter）两态分离；③ Global·Role·Instance 三级**按字段稀疏合并** + 第四道能力裁剪；④ 内容可读性算法（有效背景亮度区间 + 双端 4.5:1 + scrim 二分抬升，复用 `TextColors` 的 wcagContrast 手法）；⑤ 两个出口 = `Modifier.surface`（自有盒）+ M3 adapter（Dialog/Sheet，不重写宿主）；⑥ P1–P5 分期与每期出口判据。
+- **影响什么逻辑**：本次零代码，只立契约。定了三条会约束后续实现的结论——**窗口层永不真玻璃**（沿用 ui-rules §3.11，E-001 边界不动）、**API<31 玻璃是 tint-scrim 不是模糊**（前身 §2 javap 实测）、**Image 与 Glass/Glass 与 Lens 互斥**（每表面最多一层离屏）。同时修正两处口径：内容层不另造平行体系（建在 `AppTextColors` 上）、designsystem 已有 JUnit5 单测源集（前身 §4"无单测源集"已过期）。
+- **连带**：FILETREE（+`功能/材质系统/` 节点）；本条。源码零改动（按令）。
+
 ## 2026-11-07 · 跟随机器定稿：跟随态机 + 首帧就位 + 在飞钉底可作废（根治冷启动首次上滑被拽回底部）
 
 - **触发**：用户真机实报——冷启动进会话（在底部），第一次上滑约 5cm 时列表被拽回底部、随即弹回，只发生在每次冷启动的第一次。核对 `D:\Mine\rikkahub` 同型代码（`ChatPage.kt` 初始定位一次性 `requestScrollToItem(size+5)` + `ChatList.kt` 自动跟随只判 `!isScrollInProgress`）确认这是照搬参照实现带进来的**同族缺陷**；再对标 MUI X Chat / use-stick-to-bottom / JetChat / Stream Chat（Flutter·React）/ SimpleX 后定稿行业闭环。

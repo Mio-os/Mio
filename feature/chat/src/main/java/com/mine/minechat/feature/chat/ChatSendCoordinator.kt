@@ -44,7 +44,7 @@ internal class ChatSendCoordinator(
     // 常规发送（读草稿）：空闲 = 发送；生成中 = 排队（见 sendText）。
     fun send() {
         val s = uiState.value
-        sendText(s.draft, s.attachments)
+        sendText(s.draft, s.attachments, fromDraft = true)
     }
 
     // 生成中「排队」：只入队 nextTurn，不注入当前轮；本轮完整收口后由宿主作为新用户消息发出（开新一轮）。
@@ -63,14 +63,16 @@ internal class ChatSendCoordinator(
     // 插话送达（next-turn 语义）：本轮已收口，把插话当作新用户消息走完整发送链路（建会话/落库/起新生成）。
     fun sendRedirect(parts: List<ChatMessagePart>) {
         val text = parts.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
-        sendText(text, parts.filterNot { it is ChatMessagePart.Text })
+        sendText(text, parts.filterNot { it is ChatMessagePart.Text }, fromDraft = false)
     }
 
-    private fun sendText(rawText: String, attachments: List<ChatMessagePart>) {
+    private fun sendText(rawText: String, attachments: List<ChatMessagePart>, fromDraft: Boolean) {
         val s = uiState.value
         // 生成中：这次发送 = 排队（等本轮完整收口）。要立即生效，由输入框上方栏的 ↑ 升级。
+        // 排的是本条内容（重投递=那条插话，草稿=草稿版入口自清），被拦下也无损回排。
         if (writer.isGenerating(s.sessionId)) {
-            if (queueNextTurn()) return
+            val queued = if (fromDraft) queueNextTurn() else steerCtl.queueNextTurn(rawText, attachments)
+            if (queued) return
         }
         if (writer.isGenerating(s.sessionId)) return
         // 无助手门卫（同步）：无当前助手原地拒绝——不上乐观气泡、不清草稿、不丢附件（内存空指针同步可判，不必等协程查库）。

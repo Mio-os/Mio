@@ -85,6 +85,8 @@ internal class ChatGenerationRunner(
         sessionModelId: String? = null, // 本会话的模型（会话级权威，见 [resolveModelId]）
         // 每步现读整个会话行的取值口——中途改模型/注入模式/采样/工具下一步立刻生效；null = 冻结模式（测试/headless）
         sessionRefresher: (suspend () -> ChatSession?)? = null,
+        // 步边界领到插话的段切换动作（落 user 行 + 登记新段在飞态 + 换落库锚）；null = 不支持轮内注入（回退收段）。
+        onSteerClaimed: (suspend (List<com.mine.minechat.core.agent.PendingInput>) -> Unit)? = null,
     ) {
         // FLOW 会话不经此路径执行的兜底守卫：绕过分派层带 FLOW 进来时可读回绝，绝不静默跑自由模式
         if ((sessionConfig ?: SessionConfig()).runMode == com.mine.minechat.core.model.RunMode.FLOW) {
@@ -150,6 +152,7 @@ internal class ChatGenerationRunner(
             persist = persist,
             startedAt = startedAt,
             streamListener = listener, // 流式事件转发给内核
+            steerAction = onSteerClaimed,
         )
         val loop = AgentLoop(
             ports = ports,
@@ -173,19 +176,19 @@ internal class ChatGenerationRunner(
         }
         feed.attach(
             sessionId = logSid,
-            steer = { parts -> loop.steer(promptOf(parts), previewOf(parts)) },
-            followUp = { parts -> loop.followUp(promptOf(parts), previewOf(parts)) },
+            steer = { parts -> loop.steer(promptOf(parts), previewOf(parts), parts) },
+            followUp = { parts -> loop.followUp(promptOf(parts), previewOf(parts), parts) },
             queued = loop.queued,
             ready = loop.steers,
             remove = { id -> loop.removeQueued(id) || loop.removeSteer(id) },
             promote = { id -> loop.promote(id) },
-            replace = { id, parts -> loop.replacePending(id, promptOf(parts), previewOf(parts)) },
+            replace = { id, parts -> loop.replacePending(id, promptOf(parts), previewOf(parts), parts) },
         )
         // 中断收尾（取消 / 失败共用）：NonCancellable——点停止的瞬间连接报错也不能打断落库
         suspend fun persistPartial(): Boolean = withContext(NonCancellable) {
             val final = finalParts(parts.toList())
             if (final.isEmpty()) return@withContext false
-            persist(final, model.id, stats.usage(), ports.lastRoundUsage, stats.stats(), startedAt, System.currentTimeMillis())
+            persist(final, model.id, stats.usage(), ports.lastRoundUsage, stats.stats(), ports.segmentStartedAt, System.currentTimeMillis())
             true
         }
         try {
