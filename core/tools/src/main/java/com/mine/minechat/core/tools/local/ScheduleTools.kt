@@ -8,6 +8,7 @@ import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.domain.tool.ToolCallContext
 import com.mine.minechat.core.model.AutomationKind
 import com.mine.minechat.core.model.AutomationTask
+import com.mine.minechat.core.model.AutomationTrigger
 import com.mine.minechat.core.model.ExecutionKind
 import com.mine.minechat.core.model.ReturnPolicy
 import com.mine.minechat.core.model.ToolDefinition
@@ -32,7 +33,8 @@ class ScheduleCreateTool(
     override val definition = ToolDefinition(
         name = "schedule_create",
         description = "创建定时唤醒：到点把 message 作为显式用户消息注入当前会话并拉起一轮对话。" +
-            "时机五档给且只给一种：after_seconds / at（yyyy-MM-dd HH:mm）/ daily（HH:mm）/ weekly（{time, weekdays}）/ cron（五字段）。",
+            "时机五档给且只给一种：after_seconds / at（yyyy-MM-dd HH:mm）/ daily（HH:mm）/ weekly（{time, weekdays}）/ cron（五字段）。" +
+            "周期任务（daily/weekly/cron/every）创建后默认停用，需用户在设置›自动化页面启用后才生效。",
         inputSchema = scheduleJson(),
         source = ToolSource.LOCAL,
         group = SCHEDULE_TOOL_ID,
@@ -46,11 +48,14 @@ class ScheduleCreateTool(
         val timing = parseTiming(arguments, now)
             ?: return err("时机参数非法：五档（after_seconds/at/daily/weekly/cron）必须恰好给一种且合法。")
         if (timing.nextFireAt <= now) return err("触发时间必须晚于现在。")
+        // 创建审批：周期任务（持续触发风险高）默认停用，用户在自动化页一键启用；一次性任务直接生效
+        val isRecurring = timing.trigger !is AutomationTrigger.At && timing.trigger !is AutomationTrigger.After
         val task = AutomationTask(
             id = "sched-" + UUID.randomUUID().toString().take(8),
             title = message.take(40),
             prompt = message,
             kind = AutomationKind.USER,
+            enabled = !isRecurring,
             trigger = timing.trigger,
             anchorType = "SESSION",
             anchorId = sid,
@@ -61,8 +66,9 @@ class ScheduleCreateTool(
             nextFireAt = timing.nextFireAt,
         )
         runCatching { repo.upsert(task) }.onFailure { return err("写入定时唤醒失败：${it.message}") }
+        val approvalNote = if (isRecurring) "\n⚠️ 周期任务已创建但处于停用状态——请用户在 设置›自动化 页面启用。" else ""
         return ToolResultContent(
-            "✅ 已创建定时唤醒 ${task.id} · 下次 ${ScheduleMath.format(timing.nextFireAt)}（${timing.describe}）\n内容：$message",
+            "✅ 已创建定时唤醒 ${task.id} · 下次 ${ScheduleMath.format(timing.nextFireAt)}（${timing.describe}）\n内容：$message$approvalNote",
         )
     }
 }

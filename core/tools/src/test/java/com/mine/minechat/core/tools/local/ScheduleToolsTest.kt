@@ -72,7 +72,7 @@ class ScheduleToolsTest {
         }
     }
 
-    // 创建：回显 id + 下次时间 + 内容
+    // 创建：回显 id + 下次时间 + 内容（一次性任务直接启用）
     @Test
     fun `创建定时唤醒回显id和时间`() = runBlocking {
         val ctx = Ctx()
@@ -89,6 +89,23 @@ class ScheduleToolsTest {
         val task = ctx.repo.rows.values.first()
         assertEquals("s1", task.anchorId)
         assertEquals(ExecutionKind.DELIVER, task.execution)
+        assertTrue(task.enabled, "一次性任务应直接启用")
+    }
+
+    // 创建审批：周期任务默认停用（待用户在自动化页启用）
+    @Test
+    fun `周期任务创建后默认停用`() = runBlocking {
+        val ctx = Ctx()
+        val result = ctx.create.invokeWith(
+            buildJsonObject {
+                put("message", "每天检查")
+                put("daily", "09:00")
+            },
+        )
+        assertFalse(result.isError)
+        assertTrue(result.text.contains("停用"))
+        val task = ctx.repo.rows.values.first()
+        assertFalse(task.enabled, "周期任务应默认停用")
     }
 
     // 时机互斥：两档同给 = 可读错误
