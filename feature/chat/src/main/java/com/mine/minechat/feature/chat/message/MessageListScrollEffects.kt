@@ -6,79 +6,64 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalDensity
-import kotlinx.coroutines.delay
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 
-// 底边贴底容差（px）：末项底边距锚线在此内 = 在底部（rikkahub 同款 8px——容差只吸收亚像素/半行余量）
+// 贴底容差（px）：只吸收亚像素/半行余量，供位置记忆判「贴底哨兵」
 private const val BottomTolerancePx = 8
 
-// 「最近滚动过」窗口（ms）：FAB 只在这个窗口 + 不在底部时显示（rikkahub 同款 1500ms）
-private const val RecentScrollMs = 1500L
+// 跟随带（dp）：末条底边离锚线在此内 = 仍在跟随；软阈值（MUI 150px / stick-to-bottom 70px 同量级）
+internal val FollowBandDp = 24.dp
+
+// 复跟带（dp）= 跟随带一半：离开 24dp 才算脱离、回到 12dp 才算复跟（滞回，防边界抖动）
+internal val AttachBandDp = 12.dp
 
 // 更早页预取触发带（条）：首可见项下标 ≤ 此值即视为快翻到顶了
 private const val olderPrefetchThreshold = 6
 
-// 无状态几何判定：末项底边是否贴到锚线（视口底 − 底部 contentPadding），跟随语义的唯一真相源
-internal fun LazyListState.isAtBottom(bottomPaddingPx: Float): Boolean {
-    val last = layoutInfo.visibleItemsInfo.lastOrNull() ?: return false
+// 末条底边探出锚线多少 px：>0 = 离底多远；null = 尚未布局
+internal fun LazyListState.lastItemOverhangPx(bottomPaddingPx: Float): Float? {
+    val last = layoutInfo.visibleItemsInfo.lastOrNull() ?: return null
     val anchor = layoutInfo.viewportEndOffset - bottomPaddingPx
-    return last.offset + last.size <= anchor + BottomTolerancePx
+    return (last.offset + last.size) - anchor
 }
 
-// 消息列表全部滚动副作用（无状态跟随）：自动跟随钉底、IME 补偿、位置记录、
-// 会话定位、发送回底、预取更早页；显式滚动由 MessageList 直接 scrollToItem
+// 末项底边是否贴到锚线（位置记忆的「贴底哨兵」判据，不是跟随判据）
+internal fun LazyListState.isAtBottom(bottomPaddingPx: Float): Boolean {
+    val overhang = lastItemOverhangPx(bottomPaddingPx) ?: return false
+    return overhang <= BottomTolerancePx
+}
+
+// 消息列表全部滚动副作用：跟随态由几何越带/回带驱动，程序滚动只在「跟随 + 无人碰屏 + 不在滚」时发。
 @Composable
 internal fun MessageListScrollEffects(
     listState: LazyListState,
+    followState: FollowState,
+    touchFlag: ListTouchFlag,
     sid: String,
-    messageCount: Int,
     savedScroll: SavedScrollStore?,
     bottomPaddingPx: Float,
     awaitingFirstToken: Boolean,
     hasOlder: Boolean,
     onLoadOlder: () -> Unit,
-    // 恢复完成闸：定位效应跑完置 true，记录效应据此放行
-    positioned: androidx.compose.runtime.MutableState<Boolean>,
+    // 恢复完成闸：首次布局跑完置 true，记录效应据此放行
+    positioned: MutableState<Boolean>,
 ) {
     val density = LocalDensity.current
     val latestPadding by rememberUpdatedState(bottomPaddingPx)
+    val latestFollow by rememberUpdatedState(followState)
 
-    // 1. 自动跟随：布局变化且贴底时钉底
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo }
-            .collect {
-                if (!listState.isScrollInProgress && listState.isAtBottom(latestPadding)) {
-                    listState.requestScrollToItem(listState.layoutInfo.totalItemsCount + 4)
-                }
-            }
-    }
-
-    // 2. IME 补偿：键盘高度差值直滚，仅贴底时补
-    val ime = WindowInsets.ime
-    var imeHeight by remember { mutableIntStateOf(0) }
-    LaunchedEffect(density) {
-        snapshotFlow { ime.getBottom(density) }
-            .collect { keyboardHeight ->
-                if (keyboardHeight != imeHeight) {
-                    if (listState.isAtBottom(latestPadding)) {
-                        listState.scrollBy((keyboardHeight - imeHeight).toFloat())
-                    }
-                    imeHeight = keyboardHeight
-                }
-            }
-    }
-
-    // 3. 位置记录：贴底哨兵 / index+offset
+    // 1. 位置记录：贴底记哨兵，否则记 index+offset；首帧布局完成才开闸
     if (savedScroll != null) {
         LaunchedEffect(listState, sid) {
             snapshotFlow {
@@ -94,28 +79,65 @@ internal fun MessageListScrollEffects(
         }
     }
 
-    // 4. 会话定位：恢复记忆位置（无记忆/哨兵 → 钉底），完成才开记录闸
-    LaunchedEffect(sid, messageCount > 0) {
-        if (messageCount == 0) return@LaunchedEffect
-        positioned.value = false
-        val saved = savedScroll?.get(sid)
-            ?.takeIf { it != SavedScroll.Bottom && it.index < messageCount }
-        if (saved != null) {
-            listState.scrollToItem(saved.index, saved.offset)
-        } else {
-            listState.scrollToItem(messageCount + 4)
-        }
-        positioned.value = true
+    // 2. 跟随态：几何越带 = 用户把列表带走，回带 = 复跟；首次真实布局完成才算恢复到位
+    LaunchedEffect(listState, followState) {
+        snapshotFlow { listState.lastItemOverhangPx(latestPadding) }
+            .collect { overhang ->
+                if (overhang != null) {
+                    if (!positioned.value) positioned.value = true
+                    latestFollow.onGeometry(overhang)
+                }
+            }
     }
 
-    // 5. 发送回底：awaitingFirstToken 上升沿直接钉底
+    // 3. 手指落下：把在飞钉底电平改写成当前静止位置，否则它会在下一次测量里把人拽回底
+    LaunchedEffect(listState, touchFlag) {
+        snapshotFlow { touchFlag.touching }.collect { touching ->
+            if (touching) {
+                listState.requestScrollToItem(
+                    listState.firstVisibleItemIndex,
+                    listState.firstVisibleItemScrollOffset,
+                )
+            }
+        }
+    }
+
+    // 4. 自动跟随：跟随中 + 无人碰屏 + 不在滚 + 内容探出锚线 ⇒ 合流钉底（与涨幅同一次测量落地）
+    LaunchedEffect(listState, followState) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo }.collect {
+            if (!latestFollow.isFollowing || touchFlag.touching || listState.isScrollInProgress) {
+                return@collect
+            }
+            val overhang = listState.lastItemOverhangPx(latestPadding) ?: return@collect
+            if (overhang > 0f) {
+                listState.requestScrollToItem(listState.layoutInfo.totalItemsCount + 4)
+            }
+        }
+    }
+
+    // 5. IME：只在跟随且无人碰屏时按差值直滚（读历史的人不被键盘拽）
+    val ime = WindowInsets.ime
+    var imeHeight by remember { mutableIntStateOf(0) }
+    LaunchedEffect(density) {
+        snapshotFlow { ime.getBottom(density) }.collect { keyboardHeight ->
+            if (keyboardHeight != imeHeight) {
+                if (latestFollow.isFollowing && !touchFlag.touching && listState.isAtBottom(latestPadding)) {
+                    listState.scrollBy((keyboardHeight - imeHeight).toFloat())
+                }
+                imeHeight = keyboardHeight
+            }
+        }
+    }
+
+    // 6. 发送回底：awaitingFirstToken 上升沿 = 用户要最新 ⇒ 显式复跟 + 到底
     LaunchedEffect(awaitingFirstToken) {
         if (awaitingFirstToken) {
+            latestFollow.follow()
             listState.scrollToItem(listState.layoutInfo.totalItemsCount + 4)
         }
     }
 
-    // 6. 预取更早页：首可见项进顶部带时回调上层
+    // 7. 预取更早页：首可见项进顶部带（上升沿，防连环加载）
     val loadOlder by rememberUpdatedState(onLoadOlder)
     LaunchedEffect(listState, sid, hasOlder) {
         if (!hasOlder) return@LaunchedEffect
@@ -124,22 +146,4 @@ internal fun MessageListScrollEffects(
             .distinctUntilChanged()
             .collect { loadOlder() }
     }
-}
-
-// 「最近滚动过」：滚动结束后 RecentScrollMs 内为真，供 FAB 显隐防闪烁
-@Composable
-internal fun rememberRecentScroll(listState: LazyListState): Boolean {
-    var recent by remember { mutableStateOf(false) }
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.isScrollInProgress }
-            .collect { scrolling ->
-                if (scrolling) {
-                    recent = true
-                } else {
-                    delay(RecentScrollMs)
-                    recent = false
-                }
-            }
-    }
-    return recent
 }

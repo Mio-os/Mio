@@ -1,3 +1,17 @@
+## 2026-11-07 · 跟随机器定稿：跟随态机 + 首帧就位 + 在飞钉底可作废（根治冷启动首次上滑被拽回底部）
+
+- **触发**：用户真机实报——冷启动进会话（在底部），第一次上滑约 5cm 时列表被拽回底部、随即弹回，只发生在每次冷启动的第一次。核对 `D:\Mine\rikkahub` 同型代码（`ChatPage.kt` 初始定位一次性 `requestScrollToItem(size+5)` + `ChatList.kt` 自动跟随只判 `!isScrollInProgress`）确认这是照搬参照实现带进来的**同族缺陷**；再对标 MUI X Chat / use-stick-to-bottom / JetChat / Stream Chat（Flutter·React）/ SimpleX 后定稿行业闭环。
+- **根因（两条，缺一不发作）**：① **无状态几何**——11-05 重构删掉 `FollowState`/`ScrollDirector` 后，跟随只由「每帧当场量底边」判定；几何分不清「用户把列表拉走」与「内容变矮/底栏变化」，越界后任何布局变化都会被重新吸附；② **`requestScrollToItem` 电平**——它直接写 `LazyListScrollPosition` + 失效测量作用域、**不取手势互斥锁**、下一次测量才生效（foundation 1.12.1 字节码实证：`isScrollInProgress` 只用于决定是否额外 `launch{scroll{}}`，落点照样写入）⇒「派发时不在滚」≠「落地时不在滚」；冷启动首帧长，这张电平正好跨进了用户的第一下手势。
+- **改了什么**：
+  1. 新 `FollowState.kt`（38 行纯状态机）：`Following/Detached` + 两条带（脱离 24dp / 复跟 12dp 滞回）+ `follow()`（发送/FAB 显式复跟）+ `startDetached()`（记忆位置在历史中段时起手即脱离）。FAB 显隐改读同一真相源，删 `rememberRecentScroll`（不再用 1.5s 窗口猜意图）。
+  2. `MessageList.kt`：**首帧就位**——`rememberLazyListState(initialFirstVisibleItemIndex = 记忆下标 ?: 窗口末尾, initialFirstVisibleItemScrollOffset = 记忆偏移)`；列表本就在骨架门后才组合，首次测量即终态，**定位效应整体删除**（「先渲染再追打」的时间窗消失）。
+  3. `MessageListScrollEffects.kt`（140 行）重写为 7 效应：跟随态驱动（越带/回带）、钉底入口收敛为 `following && !touching && !isScrollInProgress && overhang > 0`、**手指落下即把在飞钉底电平改写回当前静止位置**（迟到钉底从时间窗上绝育）、IME 同加「跟随 + 无人碰屏」、发送回底走挂起式 `scrollToItem`；`isAtBottom(≤8px)` 降级为「位置记忆贴底哨兵」，跟随几何唯一读数口 = `lastItemOverhangPx`。
+  4. `MessageListBody.kt`：LazyColumn 挂 `trackListTouch`（纯被动 Initial pass、零消费），提供「手指在屏」真值。
+- **影响什么逻辑**：冷启动首次上滑不再有任何程序滚动介入（脱离后一律不钉）；跟随带宽从 8px 容差改为 24dp 软阈值 + 12dp 滞回（对齐 ui-rules §3.9 与业界 buffer 口径）；位置恢复从「effect 内 scrollToItem」变为「构造期 initial index」；FAB 由意图驱动（脱离即现），不再有延迟窗口。流式钉底 / 发送回底 / IME 跟底 / 预取更早页语义不变（钉底仍用同帧合流电平）。
+- **验证**：`:feature:chat:testDebugUnitTest` 全绿（新增 `FollowStateTest` 7 例：越带脱离 / 回带复跟 / 滞回不翻转 / 不满一屏恒跟随 / 显式复跟 / 中段起步即脱离，实测 7/0/0）+ `lineGate` 硬门通过（新文件 38 行，三个改动文件 161 / 140 / 69 行）+ `:app:compileDebugKotlin` 绿。**未出包（按令）**。
+- **有意不做（范围外）**：未读徽章计数、位置记忆改 anchor-id + offset、绝对顶部翻页「贴新页顶」模式——三项与本次根因无关，留下一批。
+- **连带**：`design/docs/渲染/滚动与跟随实现全账.md` §12 重写（12.4 跟随态机 / 12.5 首帧就位 / 12.6 程序滚动三纪律 / 12.7 收缩更正 / 12.8 对标六家含出处）；FILETREE（+`FollowState.kt`、+`MessageListBody.kt` 两个节点，`MessageList`/`MessageListScrollEffects` 两条目改写）；本条。
+
 ## 2026-11-07 · 自动化 R5-R6：Deliver 轨落地 + schedule_* 四工具收编
 
 - **改了什么**：① **Deliver 轨**（R5）：`AutomationDeliverBus`（SharedFlow 投递请求）+ 编排器 `dispatchDeliver`（prompt 框定 `[自动化]` → 总线 → 记 run）+ `AutomationDeliverWiring`（feature:chat，同 ScheduleWiring 模式：收请求 → `programmatic.submit(source=SCHEDULE)` → 进锚会话当一轮对话）；② **schedule_* 收编**（R6）：四工具（create/list/update/delete）后端从 `ScheduleRepository` 切到 `AutomationRepository`（工具接口/JSON schema/输出格式零变化）；`ScheduleToolBase` 重写（`SessionTiming` → `AutomationTrigger` 五档全映射：after_seconds→After〔秒口径〕/at→At/daily→Daily/weekly→Weekly/cron→Cron；`nextFireAt` 预填）；`After` 从 `delayMinutes` 改 `delaySeconds` 对齐工具面；`ScheduleToolsTest` 重写（FakeAutomationRepo + 6 例）。
