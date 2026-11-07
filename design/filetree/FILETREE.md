@@ -150,6 +150,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── TodoCard.kt     · 任务清单进度卡（T2，挂输入条上方）：清单非空才出现（expand/shrink 缓收）；收起一行 =「任务清单 · 进行中条目 · 完成数/总数」+ 旋转 chevron（点行展开），展开 = 全条目（✓ 完成带删除线 / ▶ 进行中 / ○ 待办）；**高度动画住圆角 Surface 内侧**（animateContentSize，ui-rules §3.9；行高恒定、单条 2 行封顶）；表面 = 输入框同槽 composer（玻璃开=毛玻璃+发丝描边 / 关=颗粒+发丝描边，配置经 LocalComposerGlass）
 │   │       │   │   ├── ScheduleRuntime.kt · 定时唤醒运行器（T3，进程级自持 scope）：30s tick 扫到期未投递条目广播 wakes（首 tick = 启动补漏）；confirm = 一次性停用 / 周期重算下次；TICK_MS=30s
 │   │       │   │   ├── ScheduleWiring.kt · 定时唤醒投递接线（T3/T1.6）：收 wakes → `ChatProgrammaticTurns.submit(source=SCHEDULE)`（内核排队；不再要求会话在屏/空闲，不再伪造发送），受理即 confirm（避免 30s 重复投递）；正文带 `[定时唤醒]` 自述框定（2026-11-04，对齐 DSH SCHEDULED_MESSAGE_FRAMING——模型不靠 source 隐式注入也知道这是定时轮）
+│   │       │   │   ├── AutomationDeliverWiring.kt · 自动化 Deliver 轨投递接线（2026-11-07）：收 AutomationDeliverBus.requests → `programmatic.submit(source=SCHEDULE)`；prompt 已由编排器框定 `[自动化]` 前缀
 │   │       │   │   ├── ChatProgrammaticTurns.kt · 程序化一轮（T1.6）：定时/后台作业/子代理统一入口——`submit` 只交 `TurnRequest.Send` 数据（内核排队；目标会话无论是否在屏都真跑一轮，受理即返回）；`runSend` = 执行体侧管道（resolve → 压缩 forSend → **appendUser+touch 包 NonCancellable（P7 修正：与 UI ⑨ 同律，取消不再丢消息）** → reload → generateWithWriter（TurnIdentity 显式下传）→ 失败 onTurnFailed 走事件流 → finally 幂等摘在飞 → goal 续跑检查）；appendUser 落 source=RunSource.name.lowercase()（2026-11-04 DSH 对齐：谁叫醒的随消息落库）；P6 投影：去可见性守卫（永远 live 叠加）+ 模型解析对齐 UI
 │   │       │   │   ├── ChatTurnExecutor.kt · **P7 收官：TurnRequest 唯一执行体**（wireKernelFacade 注入 kernel.executor）：Send(persistedUserId≠null)=UI 主路径只剩生成本体（FREE=generateWithWriter / FLOW=FlowTurnService）/ Send(=null)=程序化全管道（runTurn）/ Regenerate=重生成两分支（目标行角色分派：user=resetAfter+reload+persistReply / assistant=persistRegenerate）/ Subagent=HeadlessTurnRunner.execute；**每路径从 TurnRequest 构造 TurnIdentity 显式下传（身份即数据——重生成/流程与主发送同一条身份通道）**；失败回音统一 onFailure（看得见→Snackbar，看不见→通知，旧 runFor 同语义）；CancellationException 上抛由内核记 CANCELLED
 │   │       │   │   ├── FlowTurnService.kt · **流程模式执行体（#65 M1）**：FLOW run 完整执行——resolve 会话/助手/图（死引用/未绑定/模型缺失全走可读失败 onTurnFailed）→ **用户输入 run 开始即落库**（D13：历史通道天然携带用户问题；source=请求 RunSource 小写，2026-11-04）→ FlowEngine 按链跑（TurnIdentity 贯穿节点协作）→ 终节点 appendAssistant 一条（中间产出 persist no-op 不进树）；**终局行 id = request.replyId ?: nextId（扫雷修 2026-11-03：UI 主路径用气泡 id——reload 后 withLive 原位无缝换行，与 FREE 同构，消掉重复显示窗）**；节点协作 = **伪 assistant**（mainPromptOverride=节点提示词，经 {{charPrompt}} 宏站位进 main 条目）复用 ChatGenerationRunner 全套管线（工具循环/四闸/流式/重试；runMode 中和见 ChatGenerationRunner FLOW 守卫）——工具由模型自主调用，会话勾组门控 D13；历史按策略取会话树（NONE 空/RECENT(k)=链尾 2k 条/FULL 全量）；节点协作冻结配置（sessionRefresher=null，热切换 M2）；node/start·end·output 三 type 审计；装配工厂在文件尾守 coordinator 硬门
@@ -872,6 +873,15 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── navigation/HomeRoute.kt · HomeRoute（data object，主页路由；进出场 = nav3 一等路由页 SinglePane，⚠ 不可再当覆盖层渲染——同路由双用即「Key HomeRoute was used multiple times」崩溃；缩放/淡入由 app 壳 HomeZoomPane 按本页在场度演：自胶囊锚点 0.72 长出 + 快速淡入、离场镜像回放，锚点由 chat 胶囊经 LocalHomeZoomAnchor 上报）
 │           │   └── di/HomeModule.kt · homeModule：viewModelOf(HomeViewModel)（VM 的仓库构造参数由 Koin 自动解析，仓库注册在 RepositoryModule）
 │           └── res/values/strings.xml · 主页文案（home_tab_*：主页/新建/设置 + home_title「MineChat」品牌标题（translatable=false）+ home_stats_*：今日用量/tokens/累计/今日消息/累计消息/占位）
+│   └── automation/                 · 自动化任务页（2026-11-07；任务列表 + run 历史两级页；入口 = 设置›功能配置›「自动化」；namespace com.mine.minechat.feature.automation）
+│       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem/automation + compose bom + nav3 runtime；JUnit5 + useJUnitPlatform）
+│       └── src/main/
+│           ├── java/com/mine/minechat/feature/automation/
+│           │   ├── AutomationScreen.kt · 任务列表（系统内置+用户同列；CardGroup 行 = 标题/触发描述/enabled 开关）→ 点行进 run 历史（时间/状态/耗时/失败原因）
+│           │   ├── AutomationViewModel.kt · 页 VM：tasks 热流 + selectedTaskId 切换 + runs flatMapLatest + toggleEnabled/deleteTask
+│           │   ├── navigation/AutomationRoute.kt · 路由（NavKey @Serializable；anchorSessionId 可选参数）
+│           │   └── di/AutomationFeatureModule.kt · automationFeatureModule：viewModelOf(AutomationViewModel)
+│           └── res/values/strings.xml · 自动化页文案（标题/空态/分区/内置角标/run 行 3 条）
 │   └── globalconfig/               · 全局配置（三层配置 GLOBAL 层唯一入口：编辑 config_snapshot 的 scope=GLOBAL 行 = 新建助手的出厂种子，改它不回溯已有助手/会话；入口 = 设置›通用设置›偏好设置下方「全局配置·全局默认参数」；namespace com.mine.minechat.feature.globalconfig）
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + serialization 插件〔@Serializable 路由〕；JVM 单测 jupiter 三件套 + coroutines-test）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
@@ -948,7 +958,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── WorldBook.kt        · ST 世界书（WorldBook 头 + WorldBookEntry 明细（含 caseSensitive/matchWholeWords = ST matchKeys 条目匹配选项）+ WorldInfoPosition 8 位注入点；ownerAssistantId 非 null=助手单内置书；enabled 休眠字段无 UI 不消费；对应 world_books/world_book_entries）
 │   │       ├── RegexScript.kt      · ST 正则脚本（RegexScript + RegexScope 三来源 / RegexPlacement 生效位置 枚举；groupId 归属全局组；对应 regex_scripts）
 │   │       ├── RegexGroup.kt       · 全局正则组（RegexGroup id/name/scriptCount；组概念仅 GLOBAL 作用域，成员走 regex_scripts.group_id，删组级联删脚本）
-│   │       ├── ChatSession.kt      · 会话（id/标题 + assistantId/modelId/时间戳 + pinned 置顶 + parentSessionId 父会话标记〔子代理真会话〕+ originMessageId 出生锚〔行随消息存亡，null=无锚永生〕+ config 会话配置快照〔#47 v38：创建瞬间读助手当时值整包定型冻结、助手后改不回溯；null=新聊天未落库态〕+ **sessionType（MAIN/SUBAGENT，v39 显式列）/ depth（主 0、直接子 1）**；id 一律完整 UUID v4、无 sub- 前缀）
+│   │       ├── ChatSession.kt      · 会话（id/标题 + assistantId/modelId/时间戳 + pinned 置顶 + parentSessionId 父会话标记〔子代理真会话〕+ originMessageId 出生锚〔行随消息存亡，null=无锚永生〕+ config 会话配置快照〔#47 v38：创建瞬间读助手当时值整包定型冻结、助手后改不回溯；null=新聊天未落库态〕+ **sessionType（MAIN/SUBAGENT/MEMORY/AUTO，v39 显式列）/ depth（主 0、直接子 1）**；id 一律完整 UUID v4、无 sub- 前缀）
+│   │       ├── Automation.kt       · 自动化领域模型（AutomationTask：trigger/anchor/execution/returnPolicy/enabled/nextFireAt；AutomationRun：sessionId/status/usage；AutomationTrigger 密封族六选择器 At/After/Every/Daily/Weekly/Cron + Event；ExecutionKind DELIVER|ISOLATED；ReturnPolicy TO_SESSION|NOTIFY|SILENT；AutomationKind SYSTEM|USER；AutomationEvent 常量六事件）
 │   │       ├── SessionConfig.kt    · 会话配置快照（#47 助手=类/会话=实例）：注入模式 + 本地工具/MCP 勾组 + 绑定四件 + 压缩四件 + 知识库/工作环境/生图软引用 + **runMode 执行模式 / flowId 流程图软引用（#65 M0；D5 铁律键——两键互不推导）** + chatModelId（全局默认聊天模型：只在 GLOBAL 种子有语义，新建助手物化进 assistant.modelId，applyTo/of 不含）；**采样键 temperature/topP 已随 #70 D11 归模型级退役**（三层 payload 旧 JSON 键读侧 ignoreUnknownKeys 静默忽略）；身份字段不入、modelId 走 session.model_id 独立列（创建拷贝）；`of(assistant)` = 创建定型唯一入口（#65 两键全键拷入）；死引用读时过滤；方案 → design/功能/会话配置快照化/方案.md
 │   │       ├── SessionTimeline.kt   · 会话时间线读取结果：messages=当前选中路径 + versions=每 id→同轮全版本 id；单事务一次读返回体（同快照，杜绝版本图脏读）
 │   │       ├── ChatStream.kt       · 流式补全模型（**三协议通用扁平表，取并集**〔2026-10-13 用户拍板「表必须三厂商完全通用，各厂商拉自己要求的有效字段再组装」〕：PromptMessage(+PromptImage)/ToolCall/**NativeBlock**/ChatStreamRequest/ChatStreamEvent sealed）。PromptMessage 通用列 = role/texts/images/toolCalls/toolCallId/**toolName**（三家共有语义）+ **nativeBlocks**（某家专有且必须原样回传的块）+ **blockOrder**（assistant 回合内容块**原始顺序**，`List<BlockKind>`）；三家分开的理由：专有块塞进通用列会污染语义（Claude 的 thinking 既不是「文本」也不是「工具调用」），而并集口径要求不丢信息——**公约数口径会把 Claude 的签名直接切掉等于没修**；各 wire 格式只取自己 `NativeBlock.protocol` 那一份，故专有块绝不串味。**toolName 为何单列**（真机实证补）：[toolCallId] 是**调用 id**（`call_43493`），而 Gemini 的 `functionResponse.name` 要的是**函数名**（`get_weather`）——真机实证拿 id 充数即 400；两者语义不同不可互替；OpenAI 的 `tool_call_id` 与 Claude 的 `tool_use_id` 要的确实是 id，故只有 Gemini 读 toolName。**blockOrder 为什么必须存**：官方明令最新 assistant 消息内 thinking 块的序列须与模型生成时一致、**不得重排**，且思考块要与它当初伴随的 tool_use 一起回传——只按类型分组输出在交错回合下即改写序列 ⇒ 400；取值来源是 Claude `content_block_start` 自带的 index（协议原始位次，最精确），故由**格式侧**产出（ContentOrder 事件），编排侧只搬运；为空 = 无顺序信息，各格式按既有顺序拼。ToolCall 含 **thoughtSignature**（Gemini part 级签名，与 functionCall 同级，Gemini 3 对当前 turn 内每个 FC 强制校验、漏传 400；**真机实证并行时仅第一个 FC 带、第二个无**；OpenAI/Claude 恒 null——两家无此字段；**只活在一次生成的内存工具回环内、不落库**，因官方只校验当前 turn、历史 turn 不校验）。**NativeBlock** = 协议原生内容块（原样透传格子）：payload 是**未经解析的原始 JSON**，落表与出表都不改写（签名是加密串，任何再序列化/字段重排都可能破坏它，故只搬运不理解——对齐官方 SDK `content: response.content` 原样 echo）；protocol 标明产出方，各家只发自己那份；同样只在一次生成的内存回环内、不落库。ChatStreamRequest 含 extraBody：**当前模型所属协议**的思考配置渲染出的附加 JSON——`assistant.thinking.forType(provider.type).buildExtraBody()`，三协议 wire 体深度合并注入，片段内 JsonNull 键=摘键不发送〔嵌套层同样递归摘除〕）/ChatStreamEvent（含 **NativeBlockReceived**：专有块完整到达，供编排侧原样回传，**不参与渲染**——思考文本另由 ThinkingDelta 驱动 UI；**ContentOrder**：块序，Claude 才发；**BlockKind** 枚举 TEXT/TOOL/NATIVE）
@@ -987,7 +998,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── SelectionStore.kt · 当前选中接口（DataStore）：modelId/assistantId/sessionId Flow + 对应 setter + setAssistantAndSession 双键一次写齐（单次 edit + 单次镜像提交 ⇒ 防跨助手串台）+ startupSnapshot() 同步读 SP 镜像（非 suspend，首帧预填）+ syncStartupMirror() 权威回填（BootstrapService 冷启调用）；会话指针持久受 restoreLastSession 设置门控
 │   │   │   │   ├── TodoListStore.kt · 任务清单内存态（T2）：按会话 id 隔离的 `MutableStateFlow<List<TodoItem>>`（同会话引用稳定）+ replace 整表替换 + clear + `preload(sid)`（IO 预加载，切会话不再主线程读盘，P1-1）；**可选落盘**（App 装配 `filesDir/todo/<sid>.json`，tmp+rename）+ **delete(sessionId) 删会话联动清内存+文件（2026-10-31）**；写入 = todo_write、读取 = 聊天页进度卡
 │   │   │   │   ├── ScheduleMath.kt · 定时唤醒时间计算（T3 纯函数）：ONCE/DAILY/WEEKLY 直算 + CRON 五字段子集（*/数字/a-b/列表/步长，逐分钟扫描上限一年）+ parseTimeOfDay/parseDateTime/format/weekdayName；非法 = null
-│   │   │   │   ├── ScheduleRepository.kt · 定时唤醒仓库接口（T3）：all/get/add/update/delete + **deleteBySession（会话删除联动清该会话全部条目，2026-10-31）**；实现 = JSON 文件（filesDir/schedule/schedules.json，零 DB 迁移）
+│   │   │   │   ├── ScheduleRepository.kt · 定时唤醒仓库接口（T3）：all/get/add/update/delete + **deleteBySession（会话删除联动清该会话全部条目，2026-10-31）**；实现 = JSON 文件（filesDir/schedule/schedules.json，零 DB 迁移）——**schedule_* 工具已切 AutomationRepository（2026-11-07），本接口待退役**
+│   │   │   │   ├── AutomationRepository.kt · 自动化任务仓库接口（2026-11-07）：tasks 热流/getById/upsert/delete（拒 SYSTEM）/runsOf 倒序限量/recordRun/clearRuns/sweepRuns TTL
 │   │   │   │   ├── SettingsRepository.kt · 个性化设置接口：themeSettings/effectSettings/preferenceSettings/userProfile/fontSettings Flow + themeSettingsSnapshot()/userProfileSnapshot()/effectSettingsSnapshot()/preferenceSettingsSnapshot() 首帧同步快照四口（均读 SP 镜像非 suspend；特效/偏好两口 2026-10-14 增——重进首帧不闪默认态/富路由门不误判）+ 主题/特效/偏好/用户名头像用户设定/字体组 set 方法 + crashAutoLogEnabled 崩溃常开日志开关（Flow + set，兜底调试页）
 │   │   │   │   ├── ProviderRepository.kt · 提供商接口：providers Flow + getById + upsert/delete/reorder（拖拽排序；身份定位一律 id，无按名查找 getByName）
 │   │   │   │   ├── ModelRepository.kt · 模型接口：models Flow + getByProvider(providerId)/upsert/delete（upsert：id 空=新挂载，按 (providerId, wireId) 查重铸 UUID 主键）
@@ -1366,6 +1378,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── McpServerDao.kt  · MCP 服务器 DAO（observeAll/getById/upsert/delete）
 │   │       │   ├── FlowDao.kt     · 流程图 DAO（#65 M0：observeAll 更新时间倒序/getById/upsert/deleteById）
 │   │       │   ├── FlowEntity.kt  · 流程图表 `flow`（#65 M0，v46：id 主键 + payload=FlowGraph 整包 JSON 单列单一真相 + created_at/updated_at 投影；坏 JSON 读侧回 null 记 W）
+│   │       │   ├── AutomationDao.kt · 自动化 DAO（AutomationTaskDao：observeAll/getById/getEnabled/upsert/delete 拒 SYSTEM/updateObservation；AutomationRunDao：insert/runsOf 倒序限量/clearByTask/deleteExpiredBefore TTL）+ AutomationEntity.kt（automation_tasks 表 v51：trigger_json 多态序列化 + anchor/execution/returnPolicy 列 + 观测面 nextFireAt/lastRunAt/runCount/consecutiveMisses；automation_runs 表：sessionId/status/usage 两列）
 │   │       │   ├── PresetDao.kt     · 预设 DAO（头+明细聚合：observeAll/getById/getEntries/replacePreset 事务重建明细）
 │   │       │   ├── WorldBookDao.kt  · 世界书 DAO（头+明细聚合：observeGlobal/getById/getByIds/getByOwner（创建序，组装+ensurePrivateBook 用）/getEntries/replaceWorldBook 事务，无 observeByOwner）
 │   │       │   ├── RegexScriptDao.kt · 正则 DAO（observeGlobal/observeByOwner/observeByPreset/observeByGroup（管理 UI 反应式）/getByPreset（组装·导出一次性取）/getById/getByIds/getByOwner/upsert/deleteById/deleteByGroupId（删组级联））
@@ -1526,6 +1539,22 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── chunk/ChunkerTest.kt · 切块单测 6 例（空白文本空表/短段落空行连接合并/段落边界封块/超长单段滑窗重叠（步长 8 三窗）/CRLF·CR 归一/不产空白块）
 │   │       ├── search/SearchMathTest.kt · 检索数学件单测 9 例（同向余弦 1·正交 0·反向 -1/维度不一致·空向量·零范数防御 0f/topK 降序截断/编解码往返无损/DocParser 去 BOM+空白抛可读异常/similarityPrepared 与 similarity 200 组随机 64 维向量逐比特相同（toRawBits()，非近似断言）/防御语义对齐/L2 范数值）
 │   │       └── search/QueryVectorCacheTest.kt · 查询向量缓存单测 5 例（未过期命中同一实例 / **键含问句全文而不是哈希** / 封顶后丢取得最早的一条 / 封顶时优先清过期项而不是丢活条目 / 默认上限与默认时长即声明值）——判据写错全是**静默**的（只表现为「多打一次网络」或「端上别的 query 的向量」），故值一条测试
+│   ├── automation/                 · 自动化任务引擎（2026-11-07；Android library · namespace com.mine.minechat.core.automation · 依赖 core:model/domain + coroutines/serialization/Koin；统一自动化 = 框架派发的后台子代理，记忆沉淀是首个内置实例）
+│   │   ├── build.gradle.kts        · [构建配置·不展开]（compileSdk 37 / minSdk 26；JUnit5 + useJUnitPlatform）
+│   │   └── src/
+│   │       ├── main/java/com/mine/minechat/core/automation/
+│   │       │   ├── engine/
+│   │       │   │   ├── AutomationEventBus.kt · 事件总线（薄层：subscribe/emit，异步不阻塞发射点）+ AutomationDeliverBus（Deliver 轨投递请求 SharedFlow，编排器 → 壳层桥）+ DeliverRequest
+│   │       │   │   ├── AutomationRunEngine.kt · RunEngine（Isolated 轨）：每次触发 = 建 AUTO 会话 → 任务 prompt 作种子 → 子代理回环 → 转录全落树；TranscriptSink 泛化（种子 + onHistory 增量 + 终稿）
+│   │       │   │   ├── AutomationOrchestrator.kt · 编排器：事件/手动触发入口 + TaskRunner 接口（内置系统任务接入面）+ 双轨分发（DELIVER → 总线投递 / ISOLATED → RunEngine）
+│   │       │   │   └── MemoryConsolidationRunner.kt · 记忆沉淀 TaskRunner（TASK_ID = builtin_memory_consolidation；手动档 = organize(GLOBAL)）
+│   │       │   ├── trigger/
+│   │       │   │   ├── TriggerScheduler.kt · 六选择器下一次到期计算（At/After/Every/Daily/Weekly/Cron；After 锚定创建时刻秒口径、Every 间隔对齐、Daily/Weekly 墙钟 IANA 时区）
+│   │       │   │   ├── CronExpression.kt · 五段 Vixie cron 解析（`*`/N/N-M/N/M/`*/M`/逗号列表 + 两日字段 OR 匹配 + 366 天扫描窗口）
+│   │       │   │   └── TimeTriggerEngine.kt · 30s tick 扫到期任务（首见算 nextFireAt → 到期派发 → 更新 runCount；掉线补跑只取最新一次错过）
+│   │       │   └── di/AutomationModule.kt · automationModule：事件总线 + Deliver 总线 + RunEngine + 编排器 + 时间触发引擎 + 记忆 Runner
+│   │       └── test/java/com/mine/minechat/core/automation/
+│   │           └── trigger/TriggerSchedulerTest.kt · 六选择器 + cron 契约 14 例（At/After/Every/Daily/Weekly/Cron 全覆盖 + 非法表达式 + Event 无固定时刻）
 │   ├── backup/                     · 整机备份/覆盖恢复引擎（M1；Android library · namespace com.mine.minechat.core.backup · 依赖 core:model/domain/database/datastore/memory/knowledge + coroutines/serialization/Koin；方案 design/功能/数据管理/方案.md；对账零 Koin 在 app startKoin 前跑）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（compileSdk 37 / minSdk 26；JUnit5 + useJUnitPlatform）
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
@@ -1722,6 +1751,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── RegexGroupRepositoryImpl.kt · 全局正则组实现（组流+计数流 combine；create 生成 UUID；delete 同事务先删组内脚本再删组行）
 │   │       ├── ConfigSnapshotRows.kt · 配置层行 ↔ 领域快照唯一编解码（v41）：`SessionConfig.toConfigRow(scope, ownerId)` / `ConfigSnapshotEntity.toSessionConfig()` / `Assistant.toConfigPayload()`（两个引用 id 列表刻意不进 payload，真相留连接表）
 │   │       ├── ConfigRepositoryImpl.kt · 全局层实现（v43）：`scope = GLOBAL` 全库唯一一行（owner_id = ""），缺行 = 出厂默认 `SessionConfig()`（读时兜底，无需播种步骤）；updateGlobal 同值零落库
+│   │       ├── AutomationRepositoryImpl.kt · 自动化仓库实现（2026-11-07）：entity ↔ domain 映射 + trigger JSON 序列化（sealed AutomationTrigger @SerialName 多态）+ CRUD + run 历史 + TTL 清扫
 │   │       ├── SessionRepositoryImpl.kt · 会话 Room 实现（置顶 / 重命名 / 批量删除；**updateConfig = #47 分流写的会话侧唯一写口**——读改写一跳、transform 内自决哨兵回退、不存在静默跳过、**transform 原样返回（同值）= 零落库**〔不写行/不刷 updatedAt/不触发 Flow 重发，2026-10-26 承接思考·压缩「同值早退」从调用方迁进写口〕；delete(单个) 与 delete(批量) 共用**同一事务**：`subtreeIds` 展开根+后代 → 删会话行（消息由 FK 级联）→ 删各自 SESSION config；附件仍按引用集另清（2026-10-31 事务化+递归子树）；sessionIdsOfAssistant 直透 DAO idsByAssistant（2026-11-03）；latestWithMessages = 删除回退口（EXISTS message 最近一条，配置投影同 getById）
 │   │       ├── MessagePartType.kt · `message_part.type` 字面量唯一权威（internal object）：THINKING/TOOL/TEXT/IMAGE/DOCUMENT/SUMMARY；⚠ 写侧落库用常量、读侧 toPart 比的也是同批常量，改名不会报错，库里既有行静默落进 `else -> null` 被丢；internal 而非 private 供同模块契约测试读到常量本身
 │   │       ├── MessageTimeline.kt · 时间线重组纯函数：flattenTimeline（一趟建 byGroup/firstChildOf 索引；根检测三级回退、代表 isSelected→versionIndex 最小回退、孩子挂代表行 id 取 createdAt 最早、visited 防环）+ buildVersions（每 id→全组有序 id）+ resolveRepresentative（代表解析规则成函数，flattenTimeline 与 insertSummary 门卫共用防各写一份漂移）

@@ -1,3 +1,10 @@
+## 2026-11-07 · 自动化 R5-R6：Deliver 轨落地 + schedule_* 四工具收编
+
+- **改了什么**：① **Deliver 轨**（R5）：`AutomationDeliverBus`（SharedFlow 投递请求）+ 编排器 `dispatchDeliver`（prompt 框定 `[自动化]` → 总线 → 记 run）+ `AutomationDeliverWiring`（feature:chat，同 ScheduleWiring 模式：收请求 → `programmatic.submit(source=SCHEDULE)` → 进锚会话当一轮对话）；② **schedule_* 收编**（R6）：四工具（create/list/update/delete）后端从 `ScheduleRepository` 切到 `AutomationRepository`（工具接口/JSON schema/输出格式零变化）；`ScheduleToolBase` 重写（`SessionTiming` → `AutomationTrigger` 五档全映射：after_seconds→After〔秒口径〕/at→At/daily→Daily/weekly→Weekly/cron→Cron；`nextFireAt` 预填）；`After` 从 `delayMinutes` 改 `delaySeconds` 对齐工具面；`ScheduleToolsTest` 重写（FakeAutomationRepo + 6 例）。
+- **影响什么逻辑**：schedule 条目现在写进 `automation_tasks` 表（DELIVER + TO_SESSION + SESSION 锚），到期由 TimeTriggerEngine 派发 → AutomationDeliverWiring 投递；旧 ScheduleRuntime/ScheduleWiring 仍在但空转（无工具写入 schedule 存档）——待退役。
+- **验证**：全链编译 + core:tools/automation/chat 测试 + lineGate 全绿。
+- **连带**：FILETREE（core:automation 12 节点 + feature:automation 6 节点 + Automation.kt + AutomationDao + AutomationRepository + AutomationRepositoryImpl + AutomationDeliverWiring）；本条。
+
 ## 2026-11-07 · 统一自动化任务系统 P1+P2：core:automation 引擎 + feature:automation 页面 + 时间触发引擎（DB v51 清库）
 
 - **改了什么**（用户令：自动化任务 = 框架派发的子代理，记忆沉淀只是首个实例，建统一引擎）：
