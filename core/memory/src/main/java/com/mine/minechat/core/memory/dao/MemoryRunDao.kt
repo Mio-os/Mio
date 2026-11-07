@@ -19,6 +19,10 @@ interface MemoryRunDao {
     @Query("DELETE FROM memory_runs WHERE scopeType = :scopeType AND scopeId = :scopeId")
     suspend fun clearByScope(scopeType: String, scopeId: String)
 
+    // TTL 扫除：finishedAt 早于宽限线的 run 行（过程工件即弃，记忆文件不受影响）。
+    @Query("DELETE FROM memory_runs WHERE finishedAt < :cutoff")
+    suspend fun deleteExpiredBefore(cutoff: Long)
+
     companion object {
         // 历史列表上限（弹窗显示量级）。
         const val LIMIT = 50

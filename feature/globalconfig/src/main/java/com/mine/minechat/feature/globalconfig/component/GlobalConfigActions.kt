@@ -11,6 +11,8 @@ internal enum class GlobalConfigPicker {
     CompressModel,
     // 全局默认聊天模型。
     ChatModel,
+    // 全局记忆整理模型。
+    MemoryModel,
     // 上下文压缩三弹层。
     CompressMode,
     CompressTrigger,
@@ -28,6 +30,9 @@ internal class GlobalConfigActions(
     val writeCompressRatio: (Int) -> Unit = {},
     val writeCompressModel: (String) -> Unit = {},
     val writeChatModel: (String) -> Unit = {},
+    val writeMemoryModel: (String) -> Unit = {},
+    // 自动记忆全局默认（三级继承的根）。
+    val writeMemoryAuto: (Boolean) -> Unit = {},
     val writePreset: (String) -> Unit = {},
     val writeWorldBook: (String) -> Unit = {},
     val clearWorldBook: () -> Unit = {},

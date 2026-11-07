@@ -83,6 +83,11 @@ internal fun consolidationStatusText(status: MemoryConsolidationStatus): String 
             R.string.memory_consolidation_failed,
             status.lastRun!!.error ?: "",
         )
+        // 跳过 ≠ 无变更：真实原因上屏（无待整理内容等），不再伪装成完成
+        status.lastRun?.skippedReason != null -> stringResource(
+            R.string.memory_consolidation_skipped,
+            status.lastRun?.skippedReason ?: "",
+        )
         status.lastRun != null -> stringResource(
             R.string.memory_consolidation_done,
             (status.lastRun?.changedFiles?.size ?: 0) + (status.lastRun?.deletedFiles?.size ?: 0),

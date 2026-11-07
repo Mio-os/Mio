@@ -84,6 +84,12 @@ class GlobalConfigViewModel(
     // 全局默认聊天模型：只进 GLOBAL 种子，新建助手物化进 assistant.modelId。
     fun onChatModelSelect(modelId: String) = write { it.copy(chatModelId = modelId) }
 
+    // 全局记忆整理模型：只在 GLOBAL 行有语义（空 = 回退首个待整理会话的模型）。
+    fun onMemoryModelSelect(modelId: String) = write { it.copy(memoryModelId = modelId) }
+
+    // 自动记忆全局默认（三级继承的根；null = 出厂默认开）。
+    fun onMemoryAutoChange(enabled: Boolean) = write { it.copy(memoryAuto = enabled) }
+
     fun onPresetSelect(presetId: String) = write { it.copy(presetId = presetId) }
 
     fun onWorldBookSelect(id: String) = write { it.copy(referencedWorldBookIds = listOf(id)) }

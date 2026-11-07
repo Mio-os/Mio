@@ -3,10 +3,13 @@ package com.mine.minechat.core.memory.consolidate
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.MaintenanceGate
 import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
+import com.mine.minechat.core.domain.repository.AssistantRepository
+import com.mine.minechat.core.domain.repository.ConfigRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.memory.dao.MemoryProgressDao
 import com.mine.minechat.core.memory.dao.MemoryRunDao
+import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.core.model.MemoryScope
@@ -20,7 +23,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -33,8 +35,9 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 
-// MemoryConsolidationScheduler 实现：五触发 + 闲置定时器 + failed 标记。
-// 失败不自动重试（新轮完成或手动才清标记再触发）；running/failed 判定由本类收口，域级互斥由 Consolidator scopeLock 保证。
+// MemoryConsolidationScheduler 实现：六触发 + 闲置定时器 + failed 标记 + TTL 扫除。
+// 自动路闸门 = 自动记忆三级开关（会话 → 助手 → 全局，默认开），与工具组无关；手动档不受闸门限制。
+// 跳过 run 不进历史账本（只进状态面）；失败不自动重试（新轮完成或手动才清标记再触发）。
 internal class MemoryConsolidationSchedulerImpl(
     private val consolidator: MemoryConsolidator,
     private val selection: ChatSelection,
@@ -42,6 +45,8 @@ internal class MemoryConsolidationSchedulerImpl(
     private val progressDao: MemoryProgressDao,
     private val runDao: MemoryRunDao,
     private val sessionRepo: SessionRepository,
+    private val assistantRepo: AssistantRepository,
+    private val configRepo: ConfigRepository,
 ) : MemoryConsolidationScheduler {
 
     companion object {
@@ -65,6 +70,8 @@ internal class MemoryConsolidationSchedulerImpl(
     private val failedScopes = mutableSetOf<String>()
     private val triggerLock = Mutex()
     private var idleTimer: Job? = null
+    // 自动记忆三级闸门（会话 → 助手 → 全局，默认开）
+    private val autoGate = MemoryAutoGate(assistantRepo, configRepo, sessionRepo)
 
     // ---- 触发面 ----
 
@@ -102,11 +109,12 @@ internal class MemoryConsolidationSchedulerImpl(
     override fun onAppHidden() {
         if (MaintenanceGate.isActive()) return
         scope.launch {
-            // 当前会话会话路 + 全局路各跑一遍（全局路覆盖其余勾组会话）
+            // 当前会话会话路 + 全局路各跑一遍（全局路覆盖其余开关开着的会话）
             selection.selectedSessionId.value?.let { sessionId ->
                 if (pendingTurnsOf(sessionId) > 0) triggerConversation(sessionId, reason = "切后台")
             }
             triggerGlobal(fullReview = false, reason = "切后台")
+            sweepDerived(System.currentTimeMillis() - MemoryConsolidationScheduler.DERIVED_TTL_MS)
         }
     }
 
@@ -130,6 +138,15 @@ internal class MemoryConsolidationSchedulerImpl(
         }
     }
 
+    // TTL 扫除：过期派生会话（子代理/记忆沉淀）+ 过期 run 历史；记忆文件是持久面不受影响。
+    override suspend fun sweepDerived(cutoff: Long) {
+        if (MaintenanceGate.isActive()) return
+        runCatching {
+            sessionRepo.sweepDerivedSessions(cutoff)
+            runDao.deleteExpiredBefore(cutoff)
+        }.onFailure { MineLog.w(TAG, "TTL 清扫失败：${it.message}") }
+    }
+
     override fun statusFlow(scopeWanted: MemoryScope): Flow<MemoryConsolidationStatus> {
         val key = scopeKey(scopeWanted)
         return state.map { map -> map[key] ?: MemoryConsolidationStatus() }
@@ -137,49 +154,36 @@ internal class MemoryConsolidationSchedulerImpl(
 
     // ---- 内部 ----
 
-    // 助手手动档：该助手的会话并行跑会话路（≤8，并发上限 ASSISTANT_PARALLELISM）；单点失败不拖批。
+    // 助手手动档：该助手的会话并行跑会话路（≤8，并发上限 ASSISTANT_PARALLELISM）；单点失败不拖批。助手记忆用助手模型。
     private suspend fun organizeAssistant(assistantId: String) {
         val key = "ASSISTANT:$assistantId"
         if (state.value[key]?.running == true) return
         updateState(key) { it.copy(running = true) }
-        val sessions = runCatching {
+        val sessions: List<ChatSession> = runCatching {
             sessionRepo.observeByAssistant(assistantId).firstOrNull().orEmpty()
                 .sortedByDescending { it.updatedAt }
                 .take(ASSISTANT_MANUAL_BATCH)
         }.getOrDefault(emptyList())
         val batchStarted = System.currentTimeMillis()
         // 并行跑：单点失败不拖批——每个会话的失败各自落档（聚合行记首个错）
-        val runs = coroutineScope {
+        val runs: List<MemoryConsolidationRun> = coroutineScope {
             val gate = Semaphore(ASSISTANT_PARALLELISM)
             sessions.map { session ->
                 async {
                     gate.withPermit {
-                        consolidator.consolidateConversation(session.id) { line ->
+                        consolidator.consolidateConversation(session.id, forceAssistantModel = true) { line ->
                             updateState(key) { it.copy(progress = line) } // D13：批量档进度挂 ASSISTANT 键
                         }
                     }
                 }
             }.awaitAll()
         }
-        runs.forEach { recordRun(it) } // 每个会话 run 落各自 SESSION 键（会话页弹窗看本会话的）
+        // 跳过 run 不进账本（只有真跑过的才记录）
+        for (run in runs) {
+            if (run.skippedReason == null) recordRun(run)
+        }
         // 助手键另落一行聚合（本档一次触发的总账）
-        val aggregate = MemoryConsolidationRun(
-            scope = MemoryScope.assistant(assistantId),
-            finishedAt = System.currentTimeMillis(),
-            fullReview = false,
-            changedFiles = runs.flatMap { it.changedFiles }.distinct(),
-            deletedFiles = runs.flatMap { it.deletedFiles }.distinct(),
-            durationMs = System.currentTimeMillis() - batchStarted,
-            error = runs.firstOrNull { it.error != null }?.error,
-            usage = runs.mapNotNull { it.usage }.takeIf { it.isNotEmpty() }?.let { usages ->
-                TokenUsage(
-                    promptTokens = usages.sumOf { it.promptTokens },
-                    cachedTokens = usages.sumOf { it.cachedTokens },
-                    completionTokens = usages.sumOf { it.completionTokens },
-                )
-            },
-        )
-        recordRun(aggregate)
+        recordRun(aggregateAssistantRun(assistantId, runs, batchStarted))
         updateState(key) { it.copy(running = false, lastRun = runs.lastOrNull(), progress = null) }
     }
 
@@ -208,6 +212,8 @@ internal class MemoryConsolidationSchedulerImpl(
     private suspend fun triggerConversation(sessionId: String, reason: String, force: Boolean = false) {
         if (MaintenanceGate.isActive()) return
         val key = sessionKey(sessionId)
+        // 自动路闸门：自动记忆开关（三级继承）；手动档 force 直入
+        if (!force && !autoGate.enabledFor(sessionId)) return
         if (!force && synchronized(failedScopes) { key in failedScopes }) return
         triggerLock.withLock {
             if (state.value[key]?.running == true) return
@@ -229,7 +235,8 @@ internal class MemoryConsolidationSchedulerImpl(
         synchronized(failedScopes) {
             if (run.error != null) failedScopes += key else failedScopes.remove(key)
         }
-        recordRun(run)
+        // 跳过 run 不进历史账本（无变更 ≠ 跳过，账本只记真跑过的）
+        if (run.skippedReason == null) recordRun(run)
         val pendingAfter = pendingTurnsOf(sessionId)
         updateState(key) { it.copy(running = false, lastRun = run, pendingTurns = pendingAfter, progress = null) }
     }
@@ -237,6 +244,8 @@ internal class MemoryConsolidationSchedulerImpl(
     private suspend fun triggerGlobal(fullReview: Boolean, reason: String, force: Boolean = false) {
         if (MaintenanceGate.isActive()) return
         val key = "GLOBAL"
+        // 自动路闸门：全局自动记忆开关；手动全库 force 直入
+        if (!force && !autoGate.globalEnabled()) return
         if (!force && synchronized(failedScopes) { key in failedScopes }) return
         triggerLock.withLock {
             if (state.value[key]?.running == true) return
@@ -258,11 +267,11 @@ internal class MemoryConsolidationSchedulerImpl(
         synchronized(failedScopes) {
             if (run.error != null) failedScopes += key else failedScopes.remove(key)
         }
-        recordRun(run)
+        if (run.skippedReason == null) recordRun(run)
         updateState(key) { it.copy(running = false, lastRun = run, progress = null) }
     }
 
-    // 历史落库（run 自己的 scope 键；失败也记）。
+    // 历史落库（run 自己的 scope 键；失败也记；跳过不记）。
     private suspend fun recordRun(run: MemoryConsolidationRun) {
         runCatching { runDao.insert(run.toEntity()) }
             .onFailure { MineLog.w(TAG, "run history insert failed: ${it.message}") }

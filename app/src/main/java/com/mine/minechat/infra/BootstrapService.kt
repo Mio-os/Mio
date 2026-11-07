@@ -7,6 +7,7 @@ import com.mine.minechat.core.model.DEFAULT_ASSISTANT_ID
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.StartupSnapshot
+import com.mine.minechat.core.model.SYSTEM_ASSISTANT_ID
 import com.mine.minechat.core.model.ZCODE_PRESET_ID
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.domain.ChatSelection
@@ -50,6 +51,7 @@ class BootstrapService(
         val seeding = launch {
             seedProviders()
             seedBuiltinPreset()
+            seedSystemAssistant()
             if (assistantRepo.assistantsNow().isEmpty()) {
                 Builtin.assistants.forEach { assistantRepo.upsert(it) }
             }
@@ -95,6 +97,12 @@ class BootstrapService(
             runCatching { sessionRepo.sweepOrphanChildren() }
                 .onFailure { MineLog.w("Subagent", "启动孤儿扫除失败", it as? Exception) }
         }
+        // 派生工件 TTL 扫除：过期子代理/记忆沉淀会话 + 过期沉淀 run 历史（24h 即弃线），旁路不挡冷启链
+        launch {
+            runCatching {
+                consolidationScheduler.sweepDerived(System.currentTimeMillis() - MemoryConsolidationScheduler.DERIVED_TTL_MS)
+            }.onFailure { MineLog.w("MemoryConsolidate", "TTL 清扫失败", it as? Exception) }
+        }
         // 空会话扫除：急建「新聊天」被放弃的零消息行开机清一次；保留当前选中 + 60s 宽限线
         launch {
             runCatching { sessionRepo.sweepEmptySessions(listOfNotNull(selection.selectedSessionId.value)) }
@@ -107,6 +115,13 @@ class BootstrapService(
         val existing = providerRepo.providers.first()
         if (existing.isEmpty()) {
             Builtin.providers.forEach { providerRepo.upsert(it) }
+        }
+    }
+
+    // 播种系统代理（框架派发后台事务的公共锚，幂等：存在即跳过；列表/删除口已挡）
+    private suspend fun seedSystemAssistant() {
+        if (assistantRepo.getById(SYSTEM_ASSISTANT_ID) == null) {
+            assistantRepo.upsert(Assistant(SYSTEM_ASSISTANT_ID, "系统代理", "系", modelId = ""))
         }
     }
 

@@ -62,7 +62,24 @@ class AssistantLocalToolsViewModel(
     val showImageModelBindDialog: StateFlow<Boolean> = _showImageModelBindDialog.asStateFlow()
 
     fun load(assistantId: String) {
-        viewModelScope.launch { _assistant.value = assistantRepo.getById(assistantId) }
+        viewModelScope.launch {
+            _assistant.value = assistantRepo.getById(assistantId)
+            _memoryAuto.value = assistantId.let { id ->
+                runCatching { assistantRepo.assistantConfig(id).memoryAuto }.getOrNull()
+            }
+        }
+    }
+
+    // 助手级自动记忆开关（null = 继承全局；写助手配置行，不碰助手列）
+    private val _memoryAuto = MutableStateFlow<Boolean?>(null)
+    val memoryAuto: StateFlow<Boolean?> = _memoryAuto.asStateFlow()
+
+    fun onMemoryAutoChange(enabled: Boolean) {
+        val current = _assistant.value ?: return
+        _memoryAuto.value = enabled
+        viewModelScope.launch {
+            assistantRepo.updateAssistantConfig(current.id) { it.copy(memoryAuto = enabled) }
+        }
     }
 
     fun onToggleTool(toolId: String, enabled: Boolean) {

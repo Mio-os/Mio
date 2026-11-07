@@ -112,6 +112,14 @@ class SessionRepositoryImpl(
         sessionDao.sweepOrphanChildren()
     }
 
+    // TTL 扫除：过期派生会话（子代理/记忆沉淀）走既有删除口（子树/config/附件卫生同享）
+    override suspend fun sweepDerivedSessions(cutoff: Long): Int {
+        val ids = sessionDao.derivedIdsExpiredBefore(cutoff)
+        if (ids.isEmpty()) return 0
+        delete(ids)
+        return ids.size
+    }
+
     // 空行扫除：删掉零消息的 MAIN 会话行；宽限线防误伤刚建的行
     override suspend fun sweepEmptySessions(keep: Collection<String>, graceMs: Long) {
         sessionDao.sweepEmptySessions(keep.toList(), System.currentTimeMillis() - graceMs)

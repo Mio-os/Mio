@@ -12,6 +12,7 @@ import com.mine.minechat.core.domain.repository.ConfigRepository
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ConfigScope
 import com.mine.minechat.core.model.SessionConfig
+import com.mine.minechat.core.model.SYSTEM_ASSISTANT_ID
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,7 +36,7 @@ class AssistantRepositoryImpl(
     private val attachments: AttachmentRepository,
 ) : AssistantRepository {
 
-    // stateIn 热流 + 同步快照口：首帧直读真值，多收集点共享一次查询
+    // stateIn 热流 + 同步快照口：首帧直读真值，多收集点共享一次查询；系统代理不出列表
     private val shareScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     // 配置住独立表：与配置行合流订阅，改配置才触发流重发
@@ -44,17 +45,17 @@ class AssistantRepositoryImpl(
         configDao.observeByScope(ConfigScope.ASSISTANT.name),
     ) { rows, configRows ->
         val configs = configRows.associate { it.ownerId to it.toSessionConfig() }
-        rows.map { it.toDomain(config = configs[it.id]) }
+        rows.filter { it.id != SYSTEM_ASSISTANT_ID }.map { it.toDomain(config = configs[it.id]) }
     }.stateIn(shareScope, SharingStarted.Eagerly, emptyList())
 
     override val assistants: Flow<List<Assistant>> = shared
 
-    override fun assistantsSnapshot(): List<Assistant> = shared.value
+    override fun assistantsSnapshot(): List<Assistant> = shared.value.filter { it.id != SYSTEM_ASSISTANT_ID }
 
-    // 直查库真值（绕过 Flow 的 invalidation 延迟），供「写后立读」场景
+    // 直查库真值（绕过 Flow 的 invalidation 延迟），供「写后立读」场景；系统代理不出列表
     override suspend fun assistantsNow(): List<Assistant> = withContext(Dispatchers.IO) {
         val configs = configDao.listByScope(ConfigScope.ASSISTANT.name).associate { it.ownerId to it.toSessionConfig() }
-        assistantDao.getAll().map { it.toDomain(config = configs[it.id]) }
+        assistantDao.getAll().filter { it.id != SYSTEM_ASSISTANT_ID }.map { it.toDomain(config = configs[it.id]) }
     }
 
     override suspend fun getById(id: String): Assistant? {
@@ -89,18 +90,35 @@ class AssistantRepositoryImpl(
             )
             assistantRefDao.replaceWorldBookRefs(target.id, target.referencedWorldBookIds)
             assistantRefDao.replaceRegexScriptRefs(target.id, target.referencedRegexScriptIds)
-            // 配置行：只在 payload 真变化时写（列表/模型类改动不重复写整包）
-            val payload = target.toConfigPayload().toConfigRow(ConfigScope.ASSISTANT, target.id, now)
+            // 配置行：只在 payload 真变化时写（列表/模型类改动不重复写整包）；
+            // memoryAuto 非助手列所有 → 从现行保留（upsert 不冲掉 updateAssistantConfig 的写）
+            val owned = target.toConfigPayload()
+            val preserved = configDao.get(ConfigScope.ASSISTANT.name, target.id)?.toSessionConfig()?.memoryAuto
+            val payload = owned.copy(memoryAuto = preserved).toConfigRow(ConfigScope.ASSISTANT, target.id, now)
             val current = configDao.get(ConfigScope.ASSISTANT.name, target.id)?.payload
             if (current != payload.payload) configDao.upsert(payload)
         }
     }
 
     override suspend fun delete(id: String) {
+        // 系统代理 = 框架事务公共锚，不可删
+        check(id != SYSTEM_ASSISTANT_ID) { "系统代理不可删除" }
         // 删助手：FK 级联清掉私有世界书/正则、引用连接行与会话树；附件文件交给差集清扫
         assistantDao.getById(id)?.let { assistantDao.delete(it) }
         configDao.delete(ConfigScope.ASSISTANT.name, id)
         attachments.sweepOrphans()
+    }
+
+    // 助手级配置行（缺行走出厂默认）
+    override suspend fun assistantConfig(id: String): SessionConfig =
+        configDao.get(ConfigScope.ASSISTANT.name, id)?.toSessionConfig() ?: SessionConfig()
+
+    // 助手级配置行读-改-写一跳；同值早退不落库
+    override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) {
+        val current = configDao.get(ConfigScope.ASSISTANT.name, id)?.toSessionConfig() ?: SessionConfig()
+        val next = transform(current)
+        if (next == current) return
+        configDao.upsert(next.toConfigRow(ConfigScope.ASSISTANT, id, System.currentTimeMillis()))
     }
 
     override suspend fun copy(id: String): Assistant? {

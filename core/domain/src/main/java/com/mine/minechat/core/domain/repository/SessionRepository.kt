@@ -50,6 +50,9 @@ interface SessionRepository {
     // 孤儿扫除：删除出生锚已失效的子会话行
     suspend fun sweepOrphanChildren()
 
+    // TTL 扫除：删除 updated_at 早于宽限线的派生会话（子代理/记忆沉淀），返回清扫数
+    suspend fun sweepDerivedSessions(cutoff: Long): Int
+
     // 空行扫除：删除零消息的 MAIN 会话行（keep=保活 id，graceMs=宽限线）
     suspend fun sweepEmptySessions(keep: Collection<String> = emptyList(), graceMs: Long = 60_000)
 }

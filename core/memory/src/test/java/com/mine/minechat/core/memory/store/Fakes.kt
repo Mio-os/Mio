@@ -121,4 +121,8 @@ class FakeMemoryRunDao : MemoryRunDao {
     override suspend fun clearByScope(scopeType: String, scopeId: String) {
         state.value = state.value.filterNot { it.scopeType == scopeType && it.scopeId == scopeId }
     }
+
+    override suspend fun deleteExpiredBefore(cutoff: Long) {
+        state.value = state.value.filterNot { it.finishedAt < cutoff }
+    }
 }

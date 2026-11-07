@@ -83,4 +83,8 @@ interface SessionDao {
     // 批量删除（级联删各自消息）。
     @Query("DELETE FROM session WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<String>)
+
+    // 过期派生会话（子代理/记忆沉淀）：updated_at 早于宽限线的整行 id，供 TTL 清扫。
+    @Query("SELECT id FROM session WHERE session_type IN ('SUBAGENT', 'MEMORY') AND updated_at < :cutoff")
+    suspend fun derivedIdsExpiredBefore(cutoff: Long): List<String>
 }

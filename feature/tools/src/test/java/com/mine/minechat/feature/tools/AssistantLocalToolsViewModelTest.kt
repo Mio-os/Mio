@@ -5,6 +5,7 @@ import com.mine.minechat.core.domain.repository.KnowledgeBaseRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.WorkEnvRepository
 import com.mine.minechat.core.model.Assistant
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.KnowledgeBase
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.ModelType
@@ -58,6 +59,8 @@ class AssistantLocalToolsViewModelTest {
             TODO()
         }
         override suspend fun copy(id: String): Assistant? = TODO()
+        override suspend fun assistantConfig(id: String): SessionConfig = SessionConfig()
+        override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
     }
 
     private class FakeKnowledgeBaseRepository : KnowledgeBaseRepository {

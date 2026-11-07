@@ -5,6 +5,7 @@ import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
+import com.mine.minechat.core.domain.repository.ConfigRepository
 import com.mine.minechat.core.domain.repository.MemoryRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
@@ -38,6 +39,7 @@ val memoryModule = module {
             messageRepo = get(),
             sessionRepo = get(),
             assistantRepo = get(),
+            configRepo = get(),
             modelRepo = get(),
             providerRepo = get(),
             streamRepo = get(),
@@ -51,6 +53,8 @@ val memoryModule = module {
             progressDao = get(),
             runDao = get(),
             sessionRepo = get(),
+            assistantRepo = get(),
+            configRepo = get(),
         )
     }
 }

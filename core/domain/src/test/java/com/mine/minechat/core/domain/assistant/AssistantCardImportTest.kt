@@ -9,6 +9,7 @@ import com.mine.minechat.core.domain.repository.WorldBookRepository
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.RegexScope
 import com.mine.minechat.core.model.RegexScript
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.WorldBook
 import com.mine.minechat.core.model.WorldBookEntry
 import kotlinx.coroutines.flow.Flow
@@ -39,6 +40,8 @@ class AssistantCardImportTest {
             flow.value = rows.values.toList()
         }
         override suspend fun copy(id: String): Assistant? = null
+    override suspend fun assistantConfig(id: String): SessionConfig = SessionConfig()
+    override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
     }
 
     private class FakeWorldBookRepo : WorldBookRepository {

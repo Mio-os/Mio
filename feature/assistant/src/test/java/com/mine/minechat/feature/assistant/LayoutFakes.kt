@@ -10,6 +10,7 @@ import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.RegexScript
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.core.model.WorldBook
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,6 +46,9 @@ internal class LayoutAssistantRepository(seed: List<Assistant> = emptyList()) : 
         upsert(copied)
         return copied
     }
+
+    override suspend fun assistantConfig(id: String): SessionConfig = SessionConfig()
+    override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
 }
 
 // 模型仓库：恒空（胶囊走「未选择」分支）。

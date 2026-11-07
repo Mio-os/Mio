@@ -559,7 +559,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── KnowledgeBindDialog.kt · 助手绑定知识库弹窗（单选列表：首项「不绑定」="" 软引用解绑 + 每库一项；候选行 = 公共 EntityOptionRow；选中即换绑落库收弹窗）
 │           │   │   ├── SearchToolsSection.kt · 「搜索」分区：**工具搜索恒亮说明行（#67：揭示通道恒驻不设开关）** + 萌娘百科/Hanime1/网页抓取三组开关（勾选语义 = 常驻——助手页喂出厂值、会话页喂本会话快照）
 │           │   │   ├── WorkEnvToolsSection.kt · 「工作环境」分区（组开关 + 绑定工作环境弹窗入口；勾选 = 常驻）
-│           │   │   ├── MemoryToolsSection.kt · 「记忆」分区（memory 组开关；勾选 = 常驻）
+│           │   │   ├── MemoryToolsSection.kt · 「记忆」分区（两开关行：memory 组开关〔勾选 = 聊天中常驻工具声明〕+ 自动记忆〔后台沉淀，三级继承，与工具组无关〕）
 │           │   │   ├── AgentToolsSection.kt · 「Agent」分区（agent/goal/todo/schedule 四组开关；勾选 = 常驻）
 │           │   │   ├── ImageToolsSection.kt · 「生图」分区（image 组开关 + 绑定生图模型弹窗入口；勾选 = 常驻）
 │           │   │   ├── WorkEnvBindDialog.kt · 助手绑定工作环境弹窗（照 KnowledgeBindDialog 逐形复刻：首项「不绑定」="" 解绑 + 每区一项；选中即换绑落库收弹窗）
@@ -1657,7 +1657,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   └── MemoryProgressEntity.kt · 整理进度实体（memory_progress：scope_type+scope_id+message_id 复合主键——消息 id 锚，regenerate/fork 免特判；跨桶软引用无 FK）
 │   │       │   ├── dao/            · 三 DAO
 │   │       │   │   ├── MemoryFileDao.kt · 文件 DAO（四元组键 CRUD：getFile/delete 带 category+name；域整删 deleteByScope；**注入池三方法**：setPinned〔开关+顺序一次写〕/ setSortOrder / getPinned〔pinned=1 按 sort_order,name〕）
-│   │       │   │   └── MemoryRunDao.kt · 历史 DAO（insert / runsByScope 倒序 LIMIT 50 / clearByScope——弹窗消费口径）
+│   │       │   │   └── MemoryRunDao.kt · 历史 DAO（insert / runsByScope 倒序 LIMIT 50 / clearByScope / deleteExpiredBefore TTL 扫除）
 │   │       │   │   └── MemoryProgressDao.kt · 进度 DAO（getConsolidatedMessageIds 一次拉全内存做差集/insertAll REPLACE/deleteSessionProgress/deleteGlobalProgressByMessages）
 │   │       │   ├── db/MemoryDatabase.kt · 独立桶 memory.db（三表 version=5 destructive；v4 = 四元组主键化 / v5 = memory_runs usage 两列，清库）
 │   │       │   ├── guard/MemoryContentGuard.kt · 写前兜底拦截（internal 纯 JVM）：中国身份证 18 位加权校验码 + 银行卡 Luhn + SSN——校验码验证防误杀普通长数字串；命中返回类别描述
@@ -1675,9 +1675,12 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── MemoryConsolidationTranscript.kt · 待沉淀计算与转录（ConsolidationBudget 常量五件 + computePendingMessages 7 天窗差集 + countPendingTurns 用户轮数 + capToTurnBudget 尾走 12 轮整对裁 + renderTranscript 60K 保尾转〔用户 8K/助手 2K 每条截断〕）
 │   │       │   │   ├── MemoryConsolidationPrompts.kt · 两套 prompt（四元组口径：CONVERSATION_SYSTEM 会话路双桶 + 怎么选级/选栏/起名三段 + 同主题合并纪律 + 防注入；GLOBAL_SYSTEM 画像栏 [stated] 纪律 + 综合栏什么都记 + 起名纪律；conversationUserPrompt 构建器 + **全局 map-reduce 三件（T4）：EXTRACTION_SYSTEM 候选提取〔只提取不落库/双前缀/防注入〕/ extractionUserPrompt / globalReducePrompt〔清单+候选分块+fullReview 指令〕**）
 │   │       │   │   ├── MemoryConsolidationModelResolver.kt · 模型解析（resolveConsolidationModel：会话当前模型回退助手默认；须 CHAT+TOOL+OpenAI 兼容+启用，否则 MemoryModelContext.error 可读原因）
-│   │       │   │   ├── MemoryConsolidator.kt · 沉淀器本体（两路：会话路双桶落笔〔会话桶+角色桶〕进度键 SESSION:sessionId / **全局路 map-reduce（T4）**：per-session 批次 → 每会话候选提取〔单发并行 Semaphore(3)，失败批不进进度下次重试〕→ 带 memory 工具的融合回环去重写 GLOBAL〔全失败才整体失败〕；成功才写进度行；两路均收 onProgress 进度行转发 D13；记忆组开关读会话 config.localTools，缺快照才回退助手）
-│   │       │   │   ├── MemoryConsolidationLoop.kt · 沉淀 agent 薄壳（回环本体已上 TaskAgentRunner 底座）：装 Spec（tools=memory 自动组/32 步）+ 失败语义（吞一切 Throwable→失败行，含取消）+ 成功才写进度 + 解析工具回文本进 changed/deletedFiles 与进度行（「已写入/已删除」惯例归本消费者）+ usage 落 run 行（T2）
-│   │       │   │   └── MemoryConsolidationSchedulerImpl.kt · 调度器实现（M3 两路：六触发〔闲置 2min 单槽定时器每轮重启 / ≥6 轮立即 / 离开会话 / ON_STOP / 启动 resumePending 15s 延后 / **压缩后 onContextCompacted〔T7〕**〕；**同乘链已拆**——会话路一次跑完双产物；organize(ASSISTANT) 助手手动档 = 该助手会话**并行**跑会话路〔≤8，Semaphore(2)，单点失败不拖批，ASSISTANT 键聚合行记首个错 + 墙钟耗时，T5〕；failedScopes 两键 SESSION/GLOBAL；statusFlow 冷流；triggerLock 单飞；D13：onProgress 三键分发 + 结束清 progress；聚合行 usage 求和；⚠ 调度器类无单测覆盖（既有状况，本模块测试不涉调度器））
+│   │       │   │   ├── MemoryConsolidator.kt · 沉淀器本体（两路，框架派发后台子代理）：会话路双桶落笔〔会话桶+角色桶〕进度键 SESSION:sessionId / 全局路委托 [MemoryGlobalConsolidator]；**MEMORY 会话承载过程**（挂源会话或系统代理名下，回传恒 null，TTL 24h）；闸门已退役——自动记忆三级开关（会话→助手→全局）住调度器 [MemoryAutoGate]，与工具组无关；助手批量档 forceAssistantModel=助手模型
+│   │       │   │   ├── MemoryGlobalConsolidator.kt · 全局路整理（map-reduce）：自动记忆开着的会话（三级继承解析，≤8 活跃倒序）→ 每会话候选提取〔单发并行 Semaphore(3)〕→ 融合回环去重写 GLOBAL；模型 = GLOBAL 行 memoryModelId → 回退首个待整理会话模型；MEMORY 会话挂 builtin_system 名下
+│   │       │   │   ├── MemoryAutoGate.kt · 自动记忆三级闸门（调度器消费）：enabledFor(sessionId) = 会话快照 → 助手配置行 → 全局行 → 默认开；globalEnabled() = 全局路开关
+│   │       │   │   ├── ConsolidationSupport.kt · 共享助手：skippedRun（跳过不进账本，只进状态面）/ failedRun / createMemorySession（MEMORY 会话锚）/ aggregateAssistantRun（助手手动档聚合行）
+│   │       │   │   ├── MemoryConsolidationLoop.kt · 沉淀 agent 薄壳（回环本体已上 TaskAgentRunner 底座）：装 Spec（tools=memory 自动组/32 步）+ 失败语义（吞一切 Throwable→失败行，含取消）+ 成功才写进度 + 解析工具回文本进 changed/deletedFiles 与进度行 + usage 落 run 行（T2）；**TranscriptSink（2026-11-07）：种子 user 消息 + onHistory 快照增量回灌进 MEMORY 会话**（assistant 回合 + 工具调用/结果合并成 Tool 块，过程可回看）
+│   │       │   │   └── MemoryConsolidationSchedulerImpl.kt · 调度器实现（M3 两路）：六触发〔闲置 2min / ≥6 轮 / 离开会话 / ON_STOP+TTL 清扫 / 启动 resumePending 15s 延后 / 压缩后〕；**自动路闸门 = MemoryAutoGate 三级开关（与工具组无关），手动档 force 直入**；**跳过 run 不进历史账本（只进状态面，跳过≠无变更）**；organize(ASSISTANT) 助手手动档 = 并行跑会话路〔≤8，Semaphore(2)，助手模型，聚合行走 ConsolidationSupport.aggregateAssistantRun〕；**sweepDerived(cutoff) = TTL 扫除**（过期 SUBAGENT/MEMORY 会话 + 过期 run 历史）
 │   │       │   └── di/MemoryModule.kt · memoryModule：Room memory.db destructive + 三 DAO + MemoryRepository + consolidator/scheduler 装配（scheduler sessionRepo = organizeAssistant 查该助手会话用）
 │   │       └── test/java/com/mine/minechat/core/memory/
 │   │           ├── guard/MemoryContentGuardTest.kt · 护栏 8 例（身份证/卡号正反例〔含空格卡〕/SSN/手机号与流水号不误杀/干净文本直通）

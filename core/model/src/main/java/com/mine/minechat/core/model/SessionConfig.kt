@@ -31,6 +31,11 @@ data class SessionConfig(
     val runMode: RunMode = RunMode.DEFAULT,
     // 绑定的流程图 id（软引用，"" = 未绑定；死引用读时过滤）
     val flowId: String = "",
+    // ---- 记忆（三级继承：SESSION 行 → ASSISTANT 行 → GLOBAL 行 → 默认开）----
+    // 自动记忆沉淀开关（null = 继承下一级；不物化进助手列，只住配置行）
+    val memoryAuto: Boolean? = null,
+    // 全局记忆整理模型：只在 GLOBAL 行有语义（同 chatModelId 先例）；空 = 回退首个待整理会话的模型
+    val memoryModelId: String = "",
 ) {
     companion object {
         // 新建助手从全局种子物化：配置键整体覆盖助手，身份与内容字段原样不动

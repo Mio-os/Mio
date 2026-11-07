@@ -102,6 +102,7 @@ class ScopedMemoryViewModelTest {
         override fun onAppHidden(): Unit = TODO()
         override suspend fun resumePending(): Unit = TODO()
         override fun organize(scope: MemoryScope) { organizeScopes += scope }
+        override suspend fun sweepDerived(cutoff: Long) = Unit
         override fun statusFlow(scope: MemoryScope): Flow<MemoryConsolidationStatus> {
             statusFlowScopes += scope
             return MutableStateFlow(MemoryConsolidationStatus())

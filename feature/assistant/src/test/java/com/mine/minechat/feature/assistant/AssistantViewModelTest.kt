@@ -73,6 +73,8 @@ class AssistantViewModelTest {
         override suspend fun assistantsNow(): List<Assistant> = TODO()
         override suspend fun delete(id: String) { TODO() }
         override suspend fun copy(id: String): Assistant? = TODO()
+        override suspend fun assistantConfig(id: String): SessionConfig = SessionConfig()
+        override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
     }
 
     private class FakeModelRepository : ModelRepository {
@@ -172,6 +174,7 @@ class AssistantViewModelTest {
         override suspend fun rename(id: String, title: String) { TODO() }
         override suspend fun touch(id: String) { TODO() }
         override suspend fun sweepOrphanChildren() { TODO() }
+        override suspend fun sweepDerivedSessions(cutoff: Long): Int = 0
         override suspend fun sweepEmptySessions(keep: Collection<String>, graceMs: Long) { TODO() }
     }
 

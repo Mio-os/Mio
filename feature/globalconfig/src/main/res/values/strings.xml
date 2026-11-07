@@ -14,6 +14,11 @@
     <string name="global_config_knowledge">知识库</string>
     <string name="global_config_workenv">工作环境</string>
     <string name="global_config_image_model">生图模型</string>
+    <string name="global_config_memory">记忆</string>
+    <string name="global_config_memory_auto">自动记忆</string>
+    <string name="global_config_memory_auto_desc">后台自动沉淀对话记忆（全局默认，助手与会话可覆盖）</string>
+    <string name="global_config_memory_model">记忆整理模型</string>
+    <string name="global_config_memory_model_desc">全局记忆沉淀用的模型，未选择则用会话模型</string>
 
     <!-- 模型行副标题（助手「模型设置」同款，2026-10-27 用户令照写） -->
     <string name="global_config_chat_model_desc">新建助手时默认携带的聊天模型</string>

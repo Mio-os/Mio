@@ -3,6 +3,7 @@ package com.mine.minechat.feature.assistant
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.model.Assistant
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.ModelInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -49,6 +50,8 @@ class AssistantDetailViewModelTest {
         override suspend fun assistantsNow(): List<Assistant> { TODO() }
         override suspend fun delete(id: String) { TODO() }
         override suspend fun copy(id: String): Assistant? = TODO()
+        override suspend fun assistantConfig(id: String): SessionConfig = SessionConfig()
+        override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
     }
 
     private class FakeModelRepository : ModelRepository {

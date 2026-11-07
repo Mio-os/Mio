@@ -15,7 +15,8 @@
     <string name="memory_consolidation_running_progress">沉淀中 · %1$s</string>
     <string name="memory_consolidation_done">上次沉淀完成，更新 %1$d 处</string>
     <string name="memory_consolidation_failed">上次沉淀失败：%1$s（新对话或手动可重试）</string>
-    <string name="memory_consolidation_never">还没沉淀过；勾组聊天后自动触发</string>
+    <string name="memory_consolidation_skipped">上次跳过沉淀：%1$s</string>
+    <string name="memory_consolidation_never">还没沉淀过；聊天后自动触发</string>
     <string name="memory_consolidation_organize">立即沉淀</string>
     <!-- 沉淀历史弹窗（底栏左侧圆；这个域、这条沉淀路的历史 + 状态） -->
     <string name="memory_history_title">沉淀历史</string>

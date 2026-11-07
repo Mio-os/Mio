@@ -58,7 +58,12 @@ fun SessionLocalToolsBody(
             onToggleTool = viewModel::onToggleTool,
             onBindImageModelClick = viewModel::onBindImageModelClick,
         )
-        MemoryToolsSection(config = shown, onToggleTool = viewModel::onToggleTool)
+        MemoryToolsSection(
+            config = shown,
+            onToggleTool = viewModel::onToggleTool,
+            memoryAuto = viewModel.memoryAuto.collectAsState().value,
+            onMemoryAutoChange = viewModel::onMemoryAutoChange,
+        )
         AgentToolsSection(config = shown, onToggleTool = viewModel::onToggleTool)
     }
 

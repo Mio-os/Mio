@@ -47,6 +47,8 @@ class AssistantDeletionTest {
             flow.value = rows.values.toList()
         }
         override suspend fun copy(id: String): Assistant? = null
+    override suspend fun assistantConfig(id: String): SessionConfig = SessionConfig()
+    override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
     }
 
     // 只实现删除口（可注毒失败），其余成员本测试不触达，触达即抛。
@@ -146,6 +148,7 @@ class AssistantDeletionTest {
         }
         override suspend fun touch(id: String) { rows[id]?.let { rows[id] = it.copy(updatedAt = 1L) } }
         override suspend fun sweepOrphanChildren() = Unit
+    override suspend fun sweepDerivedSessions(cutoff: Long): Int = 0
         override suspend fun sweepEmptySessions(keep: Collection<String>, graceMs: Long) = Unit
     }
 

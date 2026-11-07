@@ -71,6 +71,8 @@ data class MemoryConsolidationRun(
     val durationMs: Long = 0,
     val error: String? = null,
     val usage: TokenUsage? = null,
+    // 跳过原因（无待整理/未启用等）：跳过 run 不进历史账本，只进状态面
+    val skippedReason: String? = null,
 )
 
 // 一个域的沉淀状态（记忆页 / 状态卡消费）；progress = 运行中的实时进度行，非运行态恒 null

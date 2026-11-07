@@ -78,6 +78,8 @@
     <string name="tools_assistant_memory_section">记忆</string>
     <string name="tools_assistant_memory_group">记忆</string>
     <string name="tools_assistant_memory_group_desc">启用 memory_ 读写长期记忆</string>
+    <string name="tools_memory_auto">自动记忆</string>
+    <string name="tools_memory_auto_desc">后台自动沉淀对话记忆，无需勾选工具</string>
 
     <!-- 本地工具列表页（记忆分区） -->
     <string name="tools_local_section_memory">记忆</string>
