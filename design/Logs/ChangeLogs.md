@@ -12,6 +12,13 @@
 - **有意不做（范围外）**：未读徽章计数、位置记忆改 anchor-id + offset、绝对顶部翻页「贴新页顶」模式——三项与本次根因无关，留下一批。
 - **连带**：`design/docs/渲染/滚动与跟随实现全账.md` §12 重写（12.4 跟随态机 / 12.5 首帧就位 / 12.6 程序滚动三纪律 / 12.7 收缩更正 / 12.8 对标六家含出处）；FILETREE（+`FollowState.kt`、+`MessageListBody.kt` 两个节点，`MessageList`/`MessageListScrollEffects` 两条目改写）；本条。
 
+## 2026-11-07 · 自动化 R8-R9：安全面落地 + 旧 schedule 全退役 + 全量验证
+
+- **改了什么**：① **安全面**：`AutomationDenylist`（执行轮工具清单剔除 schedule_create/update/delete，防递归造任务）+ `AutomationPauseSelfTool`（自暂停：每次 run 构建实例注入 taskId，模型免传参；系统 prompt 写明停止条件自停纪律）；② **旧 schedule 全退役**：四文件删除（ScheduleRuntime/ScheduleWiring/ScheduleRepository/ScheduleRepositoryImpl），DI 注册清除（ChatModule/ChatWiring/RepositoryModule）；③ **删会话/删助手联动**：`SessionDeletion` + `AssistantDeletion` 从 `schedules.deleteBySession` 切到 `automation.deleteByAnchor`（新接口 + DAO SQL）；④ 测试 fake 全同步（AssistantDeletionTest/ScheduleToolsTest/LayoutListFakes/AssistantViewModelTest）。
+- **影响什么逻辑**：schedule_* 工具的后端 = automation_tasks 表（DELIVER 轨）——旧 JSON 存档与 30s 运行器整体消失，时间触发由 TimeTriggerEngine 独占；删会话/助手时自动化任务联动清理（锚级联）。
+- **验证**：12 模块测试套 + `:app:compileDebugKotlin` + `lineGate` 全绿（563 任务）。
+- **连带**：FILETREE（ScheduleRepository/ScheduleRuntime/ScheduleWiring 条目删除 + AutomationSafety 条目新增）；本条。
+
 ## 2026-11-07 · 自动化 R5-R6：Deliver 轨落地 + schedule_* 四工具收编
 
 - **改了什么**：① **Deliver 轨**（R5）：`AutomationDeliverBus`（SharedFlow 投递请求）+ 编排器 `dispatchDeliver`（prompt 框定 `[自动化]` → 总线 → 记 run）+ `AutomationDeliverWiring`（feature:chat，同 ScheduleWiring 模式：收请求 → `programmatic.submit(source=SCHEDULE)` → 进锚会话当一轮对话）；② **schedule_* 收编**（R6）：四工具（create/list/update/delete）后端从 `ScheduleRepository` 切到 `AutomationRepository`（工具接口/JSON schema/输出格式零变化）；`ScheduleToolBase` 重写（`SessionTiming` → `AutomationTrigger` 五档全映射：after_seconds→After〔秒口径〕/at→At/daily→Daily/weekly→Weekly/cron→Cron；`nextFireAt` 预填）；`After` 从 `delayMinutes` 改 `delaySeconds` 对齐工具面；`ScheduleToolsTest` 重写（FakeAutomationRepo + 6 例）。

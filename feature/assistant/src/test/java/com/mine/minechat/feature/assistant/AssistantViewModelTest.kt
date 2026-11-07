@@ -191,7 +191,7 @@ class AssistantViewModelTest {
     ): AssistantViewModel {
         val deletion = AssistantDeletion(
             assistantRepo, FakeMemoryRepository(), FakeSessionRepository(),
-            LayoutScheduleRepository(), TodoListStore(),
+            LayoutAutomationRepository(), TodoListStore(),
             ChatSelection(FakeSelectionStore(), FakeSessionRepository()),
         )
         val cardImport = AssistantCardImport(assistantRepo, worldBookRepo, regexRepo)

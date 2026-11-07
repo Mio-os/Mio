@@ -1554,6 +1554,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── TriggerScheduler.kt · 六选择器下一次到期计算（At/After/Every/Daily/Weekly/Cron；After 锚定创建时刻秒口径、Every 间隔对齐、Daily/Weekly 墙钟 IANA 时区）
 │   │       │   │   ├── CronExpression.kt · 五段 Vixie cron 解析（`*`/N/N-M/N/M/`*/M`/逗号列表 + 两日字段 OR 匹配 + 366 天扫描窗口）
 │   │       │   │   └── TimeTriggerEngine.kt · 30s tick 扫到期任务（首见算 nextFireAt → 到期派发 → 更新 runCount；掉线补跑只取最新一次错过）
+│   │       │   ├── safety/AutomationSafety.kt · 安全面：AutomationDenylist（执行轮工具清单剔除 schedule_create/update/delete，防递归造任务）+ AutomationPauseSelfTool（自暂停：每次 run 构建实例注入 taskId，模型免传参）
 │   │       │   └── di/AutomationModule.kt · automationModule：事件总线 + Deliver 总线 + RunEngine + 编排器 + 时间触发引擎 + 记忆 Runner
 │   │       └── test/java/com/mine/minechat/core/automation/
 │   │           └── trigger/TriggerSchedulerTest.kt · 六选择器 + cron 契约 14 例（At/After/Every/Daily/Weekly/Cron 全覆盖 + 非法表达式 + Event 无固定时刻）

@@ -4,7 +4,6 @@ import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.assistant.AssistantCardImport
 import com.mine.minechat.core.domain.assistant.AssistantDeletion
 import com.mine.minechat.core.domain.repository.MemoryRepository
-import com.mine.minechat.core.domain.repository.ScheduleRepository
 import com.mine.minechat.core.domain.repository.SelectionStore
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.tool.TodoListStore
@@ -115,14 +114,17 @@ internal class LayoutSelectionStore : SelectionStore {
     override fun syncStartupMirror(snapshot: StartupSnapshot) = Unit
 }
 
-// 定时唤醒仓库：布局期零调用（AssistantDeletion 依赖垫片）。
-internal class LayoutScheduleRepository : ScheduleRepository {
-    override suspend fun all(): List<Schedule> = TODO("布局测试不碰日程读写")
-    override suspend fun get(id: String): Schedule? = TODO("布局测试不碰日程读写")
-    override suspend fun add(schedule: Schedule) = TODO("布局测试不碰日程读写")
-    override suspend fun update(schedule: Schedule) = TODO("布局测试不碰日程读写")
-    override suspend fun delete(id: String) = TODO("布局测试不碰日程读写")
-    override suspend fun deleteBySession(sessionId: String) = Unit
+// 自动化仓库：布局期零调用（AssistantDeletion 依赖垫片）。
+internal class LayoutAutomationRepository : com.mine.minechat.core.domain.repository.AutomationRepository {
+    override val tasks: kotlinx.coroutines.flow.Flow<List<com.mine.minechat.core.model.AutomationTask>> get() = TODO("布局测试不碰任务读写")
+    override suspend fun getById(id: String): com.mine.minechat.core.model.AutomationTask? = TODO("布局测试不碰任务读写")
+    override suspend fun upsert(task: com.mine.minechat.core.model.AutomationTask) = TODO("布局测试不碰任务读写")
+    override suspend fun delete(id: String) = TODO("布局测试不碰任务读写")
+    override fun runsOf(taskId: String): kotlinx.coroutines.flow.Flow<List<com.mine.minechat.core.model.AutomationRun>> = TODO("布局测试不碰任务读写")
+    override suspend fun recordRun(run: com.mine.minechat.core.model.AutomationRun) = TODO("布局测试不碰任务读写")
+    override suspend fun clearRuns(taskId: String) = TODO("布局测试不碰任务读写")
+    override suspend fun deleteByAnchor(anchorId: String) = Unit
+    override suspend fun sweepRuns(cutoff: Long) = TODO("布局测试不碰任务读写")
 }
 
 // 组一个列表页 VM（seed 为空 = 空态分支）。
@@ -140,7 +142,7 @@ internal fun layoutListViewModel(seed: List<Assistant> = emptyList()): Assistant
             assistantRepo = assistantRepo,
             memoryRepo = LayoutMemoryRepository(),
             sessionRepo = LayoutSessionRepository(),
-            schedules = LayoutScheduleRepository(),
+            automation = LayoutAutomationRepository(),
             todos = TodoListStore(),
             selection = ChatSelection(LayoutSelectionStore(), LayoutSessionRepository()),
         ),
