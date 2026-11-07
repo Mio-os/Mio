@@ -1,16 +1,21 @@
 package com.mine.minechat.core.tools.local
 
 import com.mine.minechat.core.domain.ChatSelection
-import com.mine.minechat.core.domain.repository.ScheduleRepository
+import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.domain.schedule.ScheduleMath
 import com.mine.minechat.core.domain.tool.SCHEDULE_TOOL_ID
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.domain.tool.ToolCallContext
-import com.mine.minechat.core.model.Schedule
+import com.mine.minechat.core.model.AutomationKind
+import com.mine.minechat.core.model.AutomationTask
+import com.mine.minechat.core.model.AutomationTrigger
+import com.mine.minechat.core.model.ExecutionKind
+import com.mine.minechat.core.model.ReturnPolicy
 import com.mine.minechat.core.model.ScheduleKind
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
+import java.time.ZoneId
 import java.util.UUID
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
@@ -23,10 +28,10 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-// 定时唤醒工具组基类（schedule_create/list/update/delete）：到点由宿主把 Schedule.message 作为显式
-// 用户消息注入会话并拉起一轮（v1 进程内定时器，被杀不响、下次打开补投）。条目落 JSON 文件，按会话隔离。
+// 定时唤醒工具组基类（schedule_create/list/update/delete）：后端 = AutomationRepository（DELIVER 轨任务）。
+// 到点由 TimeTriggerEngine 派发 → AutomationDeliverWiring 注入会话拉起一轮。
 open class ScheduleToolBase(
-    protected val repo: ScheduleRepository,
+    protected val repo: AutomationRepository,
     protected val selection: ChatSelection,
 ) {
     // 会话归属读调用身份（生成链显式下传）；空串 = 无会话直调
@@ -35,49 +40,67 @@ open class ScheduleToolBase(
 
     protected fun err(text: String) = ToolResultContent("❌ $text", isError = true)
 
-    protected fun SessionTiming.describe(): String = when (kind) {
-        ScheduleKind.ONCE -> "一次性 ${ScheduleMath.format(runAt!!)}"
-        ScheduleKind.DAILY -> "每天 ${timeOfDay}"
-        ScheduleKind.WEEKLY -> "每周 " + weekdays.joinToString("、") { ScheduleMath.weekdayName(it) } + " ${timeOfDay}"
-        ScheduleKind.CRON -> "cron「$cron」"
-    }
-
     protected data class SessionTiming(
-        val kind: ScheduleKind,
-        val runAt: Long,
-        val timeOfDay: String? = null,
-        val weekdays: List<Int> = emptyList(),
-        val cron: String? = null,
+        val trigger: AutomationTrigger,
+        val nextFireAt: Long,
+        val describe: String,
     )
 
-    // 解析五档时机参数（恰好一种）：非法 = null（调用方转可读错误）。
+    // 解析五档时机参数（恰好一种）→ AutomationTrigger；非法 = null
     protected fun parseTiming(args: JsonObject, now: Long): SessionTiming? {
         val afterSeconds = args["after_seconds"]?.jsonPrimitive?.contentOrNull?.toLongOrNull()
         val at = args["at"]?.jsonPrimitive?.contentOrNull?.trim()
         val daily = args["daily"]?.jsonPrimitive?.contentOrNull?.trim()
         val weekly = args["weekly"]?.jsonObject
         val cron = args["cron"]?.jsonPrimitive?.contentOrNull?.trim()
-        val forms = listOfNotNull(afterSeconds, at?.takeIf { it.isNotEmpty() }, daily?.takeIf { it.isNotEmpty() }, weekly, cron?.takeIf { it.isNotEmpty() })
+        val zone = ZoneId.systemDefault().id
+        val forms = listOfNotNull(
+            afterSeconds, at?.takeIf { it.isNotEmpty() }, daily?.takeIf { it.isNotEmpty() },
+            weekly, cron?.takeIf { it.isNotEmpty() },
+        )
         if (forms.size != 1) return null
         return when {
             afterSeconds != null -> {
                 if (afterSeconds < 5) return null
-                SessionTiming(ScheduleKind.ONCE, now + afterSeconds * 1000)
+                SessionTiming(
+                    trigger = AutomationTrigger.After(delaySeconds = afterSeconds),
+                    nextFireAt = now + afterSeconds * 1000,
+                    describe = "N 秒后（${afterSeconds}s）",
+                )
             }
-            at != null -> SessionTiming(ScheduleKind.ONCE, ScheduleMath.parseDateTime(at) ?: return null)
+            at != null -> {
+                val runAt = ScheduleMath.parseDateTime(at) ?: return null
+                SessionTiming(
+                    trigger = AutomationTrigger.At(instant = runAt),
+                    nextFireAt = runAt,
+                    describe = "一次性 ${ScheduleMath.format(runAt)}",
+                )
+            }
             daily != null -> {
                 val runAt = ScheduleMath.nextRunAt(ScheduleKind.DAILY, now, timeOfDay = daily) ?: return null
-                SessionTiming(ScheduleKind.DAILY, runAt, timeOfDay = daily)
+                SessionTiming(
+                    trigger = AutomationTrigger.Daily(time = "$daily:00", zone = zone),
+                    nextFireAt = runAt,
+                    describe = "每天 $daily",
+                )
             }
             weekly != null -> {
                 val time = weekly["time"]?.jsonPrimitive?.contentOrNull ?: return null
                 val days = weekly["weekdays"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull?.toIntOrNull() }.orEmpty()
                 val runAt = ScheduleMath.nextRunAt(ScheduleKind.WEEKLY, now, timeOfDay = time, weekdays = days) ?: return null
-                SessionTiming(ScheduleKind.WEEKLY, runAt, timeOfDay = time, weekdays = days)
+                SessionTiming(
+                    trigger = AutomationTrigger.Weekly(time = "$time:00", zone = zone, weekdays = days.toSet()),
+                    nextFireAt = runAt,
+                    describe = "每周 " + days.joinToString("、") { ScheduleMath.weekdayName(it) } + " $time",
+                )
             }
             else -> {
                 val runAt = ScheduleMath.nextRunAt(ScheduleKind.CRON, now, cron = cron) ?: return null
-                SessionTiming(ScheduleKind.CRON, runAt, cron = cron)
+                SessionTiming(
+                    trigger = AutomationTrigger.Cron(expression = cron!!, zone = zone),
+                    nextFireAt = runAt,
+                    describe = "cron「$cron」",
+                )
             }
         }
     }

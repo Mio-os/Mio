@@ -23,10 +23,10 @@ sealed class AutomationTrigger {
     @SerialName("at")
     data class At(val instant: Long) : AutomationTrigger()
 
-    // 相对延迟（一次性，宿主真实时钟锚定；delayMinutes 禁模型自算 cron）
+    // 相对延迟（一次性，宿主真实时钟锚定；秒口径对齐 schedule_create 的 after_seconds）
     @Serializable
     @SerialName("after")
-    data class After(val delayMinutes: Long) : AutomationTrigger()
+    data class After(val delaySeconds: Long) : AutomationTrigger()
 
     // 固定间隔（≥60s，锚定保存时刻）
     @Serializable

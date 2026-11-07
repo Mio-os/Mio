@@ -184,7 +184,7 @@ private fun RunRow(run: com.mine.minechat.core.model.AutomationRun) {
 // 触发器描述（列表副标题）
 private fun triggerDescription(trigger: AutomationTrigger): String = when (trigger) {
     is AutomationTrigger.At -> "一次性 · ${formatTimestamp(trigger.instant)}"
-    is AutomationTrigger.After -> "延迟 ${trigger.delayMinutes} 分钟"
+    is AutomationTrigger.After -> "延迟 ${trigger.delaySeconds} 秒"
     is AutomationTrigger.Every -> "每 ${trigger.intervalSeconds / 60} 分钟"
     is AutomationTrigger.Daily -> "每日 ${trigger.time}"
     is AutomationTrigger.Weekly -> "每周 ${trigger.weekdays.joinToString()} ${trigger.time}"

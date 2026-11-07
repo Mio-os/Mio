@@ -87,6 +87,7 @@ internal class FakeSessionRepository : SessionRepository {
     override suspend fun rename(id: String, title: String) = Unit
     override suspend fun touch(id: String) = Unit
     override suspend fun sweepOrphanChildren() = Unit
+        override suspend fun sweepDerivedSessions(cutoff: Long): Int = 0
     override suspend fun sweepEmptySessions(keep: Collection<String>, graceMs: Long) = Unit
 }
 
@@ -100,6 +101,8 @@ internal class FakeAssistantRepository : AssistantRepository {
     override suspend fun upsert(assistant: Assistant) { byId[assistant.id] = assistant }
     override suspend fun delete(id: String) { byId.remove(id) }
     override suspend fun copy(id: String): Assistant? = null
+        override suspend fun assistantConfig(id: String): SessionConfig = SessionConfig()
+        override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
 }
 
 // 后台路径轮询等待：断言前等异步产物就位；条件成立即真，超时回末次判定。

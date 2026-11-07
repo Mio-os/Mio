@@ -20,7 +20,7 @@ object TriggerScheduler {
             if (trigger.instant > from.toEpochMilli()) trigger.instant else null
 
         is AutomationTrigger.After -> {
-            val fireAt = createdAt + trigger.delayMinutes * 60_000
+            val fireAt = createdAt + trigger.delaySeconds * 1000
             if (fireAt > from.toEpochMilli()) fireAt else null
         }
 

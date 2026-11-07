@@ -75,6 +75,7 @@ class ImageGenToolTest {
         override suspend fun rename(id: String, title: String) = Unit
         override suspend fun touch(id: String) = Unit
         override suspend fun sweepOrphanChildren() = Unit
+        override suspend fun sweepDerivedSessions(cutoff: Long): Int = 0
         override suspend fun sweepEmptySessions(keep: Collection<String>, graceMs: Long) = Unit
     }
 
@@ -86,6 +87,8 @@ class ImageGenToolTest {
         override suspend fun upsert(assistant: Assistant) = Unit
         override suspend fun delete(id: String) = Unit
         override suspend fun copy(id: String): Assistant? = null
+        override suspend fun assistantConfig(id: String): SessionConfig = SessionConfig()
+        override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
     }
 
     private class FakeModelRepo(private val model: ModelInfo?) : ModelRepository {

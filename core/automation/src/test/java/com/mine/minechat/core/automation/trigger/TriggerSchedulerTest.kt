@@ -34,8 +34,8 @@ class TriggerSchedulerTest {
     // ---- After（一次性相对延迟） ----
 
     @Test
-    fun `After 延迟分钟数加在创建时刻上`() {
-        val trigger = AutomationTrigger.After(delayMinutes = 10)
+    fun `After 延迟秒数加在创建时刻上`() {
+        val trigger = AutomationTrigger.After(delaySeconds = 600)
         val createdAt = 1000000000000
         val result = TriggerScheduler.nextFire(trigger, at(createdAt), createdAt)
         assertEquals(createdAt + 600_000, result)
@@ -43,7 +43,7 @@ class TriggerSchedulerTest {
 
     @Test
     fun `After 已过期返回 null`() {
-        val trigger = AutomationTrigger.After(delayMinutes = 10)
+        val trigger = AutomationTrigger.After(delaySeconds = 600)
         val createdAt = 1000000000000
         val result = TriggerScheduler.nextFire(trigger, at(createdAt + 700_000), createdAt)
         assertNull(result)
