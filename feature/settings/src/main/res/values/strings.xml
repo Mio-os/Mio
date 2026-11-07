@@ -182,6 +182,8 @@
     <string name="settings_voice_desc">云端语音合成与识别</string>
     <string name="settings_flow">流程图</string>
     <string name="settings_flow_desc">流程模式的节点编排资产</string>
+    <string name="settings_automation">自动化</string>
+    <string name="settings_automation_desc">定时与事件触发的后台任务</string>
 
     <!-- 应用数据 -->
     <string name="settings_section_data">应用数据</string>

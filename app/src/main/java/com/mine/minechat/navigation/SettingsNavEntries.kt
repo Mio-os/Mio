@@ -19,6 +19,8 @@ import com.mine.minechat.feature.flow.navigation.FlowDetailRoute
 import com.mine.minechat.feature.flow.navigation.FlowRoute
 import com.mine.minechat.feature.globalconfig.GlobalConfigScreen
 import com.mine.minechat.feature.globalconfig.navigation.GlobalConfigRoute
+import com.mine.minechat.feature.automation.AutomationScreen
+import com.mine.minechat.feature.automation.navigation.AutomationRoute
 import com.mine.minechat.feature.knowledge.KnowledgeBaseScreen
 import com.mine.minechat.feature.knowledge.KnowledgeDetailScreen
 import com.mine.minechat.feature.knowledge.navigation.KnowledgeDetailRoute
@@ -188,6 +190,9 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(backStack: NavBackStack<
     entry<GlobalConfigRoute> {
         GlobalConfigScreen(onBack = { backStack.removeLastOrNull() })
     }
+    entry<AutomationRoute> {
+        AutomationScreen(onBack = { backStack.removeLastOrNull() })
+    }
     entry<VoiceRoute> {
         VoiceScreen(
             onBack = { backStack.removeLastOrNull() },
@@ -267,6 +272,7 @@ internal fun HomeSettingsSlot(
         onWorkEnvClick = { pushSubPage(WorkEnvRoute) },
         onVoiceClick = { pushSubPage(VoiceRoute) },
         onFlowClick = { pushSubPage(FlowRoute) },
+        onAutomationClick = { pushSubPage(AutomationRoute()) },
         onNetcaptureClick = { pushSubPage(NetworkCaptureRoute) },
         onLogcatClick = { pushSubPage(LogcatRoute) },
     )

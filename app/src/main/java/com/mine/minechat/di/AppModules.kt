@@ -79,8 +79,8 @@ val appModule = module {
             cache = com.mine.minechat.core.repository.SpeechSoundCacheImpl(androidContext().cacheDir),
         )
     }
-    // 启动引导：首次播种内置服务商/助手/默认预设 + 恢复上次选中 + 记忆沉淀补漏（幂等）
-    single { BootstrapService(get(), get(), get(), get(), get(), get(), get(), get()) }
+    // 启动引导：首次播种内置服务商/助手/默认预设/系统任务 + 恢复上次选中 + 记忆沉淀补漏（幂等）
+    single { BootstrapService(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     // 工具目录装配：本地全套工具（萌百/Hanime1/网页抓取/RAG/工作环境/生图/记忆/子代理/任务清单等），
     // 两处 get() 共用 core:network 的共享 OkHttpClient；列表顺序即 UI 分区排序
     single<ToolCatalog> {

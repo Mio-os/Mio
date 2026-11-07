@@ -16,6 +16,7 @@ import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
 import com.mine.minechat.core.domain.prompt.preset.DefaultPresetFactory
 import com.mine.minechat.core.domain.prompt.preset.DevPresets
 import com.mine.minechat.core.domain.repository.AssistantRepository
+import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SelectionStore
@@ -38,6 +39,9 @@ class BootstrapService(
     private val selection: ChatSelection,
     private val selectionStore: SelectionStore,
     private val consolidationScheduler: MemoryConsolidationScheduler,
+    private val automationRepo: AutomationRepository,
+    private val automationOrchestrator: com.mine.minechat.core.automation.engine.AutomationOrchestrator,
+    private val memoryRunner: com.mine.minechat.core.automation.engine.MemoryConsolidationRunner,
 ) {
     suspend fun run() = coroutineScope {
         // 维护期（备份/恢复）跳过播种
@@ -52,9 +56,11 @@ class BootstrapService(
             seedProviders()
             seedBuiltinPreset()
             seedSystemAssistant()
+            seedAutomationTasks()
             if (assistantRepo.assistantsNow().isEmpty()) {
                 Builtin.assistants.forEach { assistantRepo.upsert(it) }
             }
+            automationOrchestrator.registerRunner(memoryRunner)
         }
         val mid = modelId.await()
         val aid = assistantId.await()
@@ -122,6 +128,33 @@ class BootstrapService(
     private suspend fun seedSystemAssistant() {
         if (assistantRepo.getById(SYSTEM_ASSISTANT_ID) == null) {
             assistantRepo.upsert(Assistant(SYSTEM_ASSISTANT_ID, "系统代理", "系", modelId = ""))
+        }
+    }
+
+    // 播种内置系统自动化任务（幂等：存在即跳过；记忆沉淀 = 首个系统任务）
+    private suspend fun seedAutomationTasks() {
+        if (automationRepo.getById(com.mine.minechat.core.automation.engine.MemoryConsolidationRunner.TASK_ID) == null) {
+            automationRepo.upsert(
+                com.mine.minechat.core.model.AutomationTask(
+                    id = com.mine.minechat.core.automation.engine.MemoryConsolidationRunner.TASK_ID,
+                    title = "记忆沉淀",
+                    prompt = "整理对话记忆，把重要信息沉淀到记忆文件",
+                    kind = com.mine.minechat.core.model.AutomationKind.SYSTEM,
+                    trigger = com.mine.minechat.core.model.AutomationTrigger.Event(
+                        events = setOf(
+                            com.mine.minechat.core.model.AutomationEvent.TURN_FINISHED,
+                            com.mine.minechat.core.model.AutomationEvent.SESSION_LEFT,
+                            com.mine.minechat.core.model.AutomationEvent.APP_HIDDEN,
+                        ),
+                    ),
+                    anchorType = "GLOBAL",
+                    anchorId = "",
+                    execution = com.mine.minechat.core.model.ExecutionKind.ISOLATED,
+                    returnPolicy = com.mine.minechat.core.model.ReturnPolicy.SILENT,
+                    createdAt = System.currentTimeMillis(),
+                    updatedAt = System.currentTimeMillis(),
+                ),
+            )
         }
     }
 

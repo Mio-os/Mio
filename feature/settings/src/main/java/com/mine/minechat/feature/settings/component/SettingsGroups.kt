@@ -50,7 +50,7 @@ internal fun SettingsGeneralGroup(
     }
 }
 
-// 功能配置气泡：工具集合 / 知识库 / 记忆 / 工作环境 / 语音 / 流程图
+// 功能配置气泡：工具集合 / 知识库 / 记忆 / 工作环境 / 语音 / 流程图 / 自动化
 @Composable
 internal fun SettingsFeatureGroup(
     // 「工具集合」聚合页（本地工具 + MCP）
@@ -60,6 +60,7 @@ internal fun SettingsFeatureGroup(
     onWorkEnvClick: () -> Unit,
     onVoiceClick: () -> Unit,
     onFlowClick: () -> Unit = {},
+    onAutomationClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     CardGroup(modifier = modifier, title = { Text(stringResource(R.string.settings_section_feature)) }) {
@@ -81,6 +82,12 @@ internal fun SettingsFeatureGroup(
             icon = AppIcons.Settings_Memory,
             headlineRes = R.string.settings_memory,
             supportingRes = R.string.settings_memory_desc,
+        )
+        settingsEntryItem(
+            onClick = onAutomationClick,
+            icon = AppIcons.Agent,
+            headlineRes = R.string.settings_automation,
+            supportingRes = R.string.settings_automation_desc,
         )
         settingsEntryItem(
             onClick = onWorkEnvClick,
