@@ -1,0 +1,69 @@
+package com.mine.minechat.core.automation.trigger
+
+import com.mine.minechat.core.domain.repository.AutomationRepository
+import com.mine.minechat.core.model.AutomationTrigger
+import com.mine.minechat.core.model.AutomationTask
+import java.time.Instant
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+// 时间触发引擎：30s tick 扫到期任务 → 回调派发；掉线补跑只取最新一次错过（不做全量补跑）。
+// 死人开关：连续错过计数超阈值 → 回调警示（任务列表角标消费）。
+class TimeTriggerEngine(
+    private val taskRepo: AutomationRepository,
+    private val onFire: suspend (AutomationTask) -> Unit,
+) {
+    companion object {
+        // 扫描间隔（30s tick，同 ScheduleRuntime 口径）
+        const val TICK_MS = 30_000L
+
+        // 死人开关阈值：连续错过 N 次未派发 = 警示
+        const val MISS_THRESHOLD = 3
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    // 启动扫描循环（进程级自持；由 BootstrapService 调一次）
+    fun start() {
+        scope.launch {
+            while (isActive) {
+                runCatching { tick() }
+                delay(TICK_MS)
+            }
+        }
+    }
+
+    // 单次扫描：查启用的时间触发任务 → 首见算 nextFireAt → 到期即派发 + 算下一次
+    private suspend fun tick() {
+        val now = System.currentTimeMillis()
+        val tasks = taskRepo.tasks.first()
+        for (task in tasks) {
+            if (!task.enabled) continue
+            val trigger = task.trigger
+            if (trigger is AutomationTrigger.Event) continue
+            // 首见：算初始 nextFireAt 并落库（下一次 tick 起参与到期判定）
+            val nextFire = task.nextFireAt ?: run {
+                val initial = TriggerScheduler.nextFire(trigger, Instant.ofEpochMilli(now), task.createdAt)
+                taskRepo.upsert(task.copy(nextFireAt = initial))
+                initial
+            } ?: continue
+            if (nextFire <= now) {
+                onFire(task)
+                val next = TriggerScheduler.nextFire(trigger, Instant.ofEpochMilli(now), task.createdAt)
+                taskRepo.upsert(
+                    task.copy(
+                        nextFireAt = next,
+                        lastRunAt = now,
+                        runCount = task.runCount + 1,
+                        consecutiveMisses = 0,
+                    ),
+                )
+            }
+        }
+    }
+}

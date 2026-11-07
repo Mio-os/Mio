@@ -42,6 +42,7 @@ class BootstrapService(
     private val automationRepo: AutomationRepository,
     private val automationOrchestrator: com.mine.minechat.core.automation.engine.AutomationOrchestrator,
     private val memoryRunner: com.mine.minechat.core.automation.engine.MemoryConsolidationRunner,
+    private val timeTriggerEngine: com.mine.minechat.core.automation.trigger.TimeTriggerEngine,
 ) {
     suspend fun run() = coroutineScope {
         // 维护期（备份/恢复）跳过播种
@@ -61,6 +62,7 @@ class BootstrapService(
                 Builtin.assistants.forEach { assistantRepo.upsert(it) }
             }
             automationOrchestrator.registerRunner(memoryRunner)
+            timeTriggerEngine.start()
         }
         val mid = modelId.await()
         val aid = assistantId.await()
