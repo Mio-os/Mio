@@ -130,6 +130,8 @@ dependencies {
     implementation(project(":core:knowledge"))
     implementation(project(":core:workenv"))
     implementation(project(":core:memory"))
+    implementation(project(":core:automation"))
+    implementation(project(":feature:automation"))
     implementation(project(":core:backup"))
     implementation(project(":core:designsystem"))
 

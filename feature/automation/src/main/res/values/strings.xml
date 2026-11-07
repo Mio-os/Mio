@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="automation_title">自动化</string>
+    <string name="automation_empty">暂无自动化任务</string>
+    <string name="automation_section_tasks">任务列表</string>
+    <string name="automation_system_badge">内置</string>
+    <string name="automation_no_runs">还没有运行记录</string>
+    <string name="automation_run_completed">完成 · %1$d 秒</string>
+    <string name="automation_run_failed">失败：%1$s</string>
+</resources>

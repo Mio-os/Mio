@@ -2,6 +2,8 @@ package com.mine.minechat.core.database.db
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import com.mine.minechat.core.database.dao.AutomationRunDao
+import com.mine.minechat.core.database.dao.AutomationTaskDao
 import com.mine.minechat.core.database.dao.AssistantDao
 import com.mine.minechat.core.database.dao.AssistantRefDao
 import com.mine.minechat.core.database.dao.McpServerDao
@@ -16,6 +18,8 @@ import com.mine.minechat.core.database.dao.SessionDao
 import com.mine.minechat.core.database.dao.ConfigSnapshotDao
 import com.mine.minechat.core.database.dao.FlowDao
 import com.mine.minechat.core.database.dao.WorldBookDao
+import com.mine.minechat.core.database.entity.AutomationRunEntity
+import com.mine.minechat.core.database.entity.AutomationTaskEntity
 import com.mine.minechat.core.database.entity.AssistantEntity
 import com.mine.minechat.core.database.entity.AssistantRegexScriptEntity
 import com.mine.minechat.core.database.entity.AssistantWorldBookEntity
@@ -55,8 +59,10 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
         AssistantWorldBookEntity::class,
         AssistantRegexScriptEntity::class,
         FlowEntity::class,
+        AutomationTaskEntity::class,
+        AutomationRunEntity::class,
     ],
-    version = 50,
+    version = 51,
     // 无迁移链 ⇒ exportSchema 无消费方，显式关闭免得每次 bump 落一个零消费方 JSON。
     exportSchema = false,
 )
@@ -75,4 +81,6 @@ abstract class MineChatDatabase : RoomDatabase() {
     abstract fun regexScriptDao(): RegexScriptDao
     abstract fun regexGroupDao(): RegexGroupDao
     abstract fun assistantRefDao(): AssistantRefDao
+    abstract fun automationTaskDao(): AutomationTaskDao
+    abstract fun automationRunDao(): AutomationRunDao
 }

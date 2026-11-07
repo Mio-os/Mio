@@ -1,7 +1,7 @@
 package com.mine.minechat.core.model
 
-// 会话种类：普通主会话 / 子代理会话 / 记忆沉淀会话（框架派发，回传 null）；类型是显式列，不从 id 前缀或 parent 是否为空推断
-enum class SessionType { MAIN, SUBAGENT, MEMORY }
+// 会话种类：主会话 / 子代理会话 / 记忆沉淀会话 / 自动化任务会话；类型是显式列，不从 id 前缀或 parent 是否为空推断
+enum class SessionType { MAIN, SUBAGENT, MEMORY, AUTO }
 
 // 会话（属于某个助手）：核心展示字段 id + title；其余字段接 data 层承载持久化
 data class ChatSession(

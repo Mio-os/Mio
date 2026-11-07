@@ -4,6 +4,7 @@ import com.mine.minechat.core.database.di.databaseModule
 import com.mine.minechat.core.datastore.di.dataStoreModule
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AttachmentRepository
+import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.domain.repository.ConfigRepository
 import com.mine.minechat.core.domain.repository.FlowRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
@@ -51,6 +52,7 @@ import com.mine.minechat.core.session.FileSessionLogSource
 import java.io.File
 import com.mine.minechat.core.repository.security.ApiKeyCipher
 import com.mine.minechat.core.repository.security.KeystoreApiKeyCipher
+import com.mine.minechat.core.repository.AutomationRepositoryImpl
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
@@ -100,4 +102,6 @@ val repositoryModule = module {
             logSource = FileSessionLogSource(File(androidContext().filesDir, "session-log")),
         )
     }
+    // 自动化任务仓库（2026-11-07）：任务 CRUD + run 历史 + TTL 清扫
+    single<AutomationRepository> { AutomationRepositoryImpl(get(), get()) }
 }

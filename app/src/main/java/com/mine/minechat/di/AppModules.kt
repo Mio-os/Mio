@@ -1,5 +1,7 @@
 package com.mine.minechat.di
 
+import com.mine.minechat.core.automation.di.automationModule
+import com.mine.minechat.feature.automation.di.automationFeatureModule
 import com.mine.minechat.core.backup.di.dataBackupModule
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AttachmentRepository
@@ -150,5 +152,7 @@ val appModule = module {
         globalConfigModule,
         voiceModule,
         flowFeatureModule,
+        automationModule,
+        automationFeatureModule,
     )
 }
