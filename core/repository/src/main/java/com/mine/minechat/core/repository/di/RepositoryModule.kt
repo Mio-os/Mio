@@ -63,6 +63,9 @@ val repositoryModule = module {
     // 提供商 api_key 落盘编解码（Android Keystore AES-256-GCM）
     single<ApiKeyCipher> { KeystoreApiKeyCipher() }
 
+    // 启动指针 DataStore（模型/助手/会话三指针，ChatSelection 消费）
+    single<SelectionStore> { SelectionStoreImpl(get()) }
+
     // 附件文件仓库：唯一的 Context 依赖 = 私有目录根
     single<AttachmentRepository> { AttachmentRepositoryImpl(androidContext(), get()) }
     // 定时唤醒仓库：JSON 文件持久化 filesDir/schedule/schedules.json（独立于主库）

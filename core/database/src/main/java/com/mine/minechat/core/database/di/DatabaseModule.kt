@@ -5,11 +5,7 @@ import com.mine.minechat.core.database.db.MineChatDatabase
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
-// Room 数据库 + 14 个 DAO 的 Koin 单例注册；schema 变更走 bump version + 清库重建，不写迁移。
-
-
-
-
+// Room 数据库 + 16 个 DAO 的 Koin 单例注册；schema 变更走 bump version + 清库重建，不写迁移。
 val databaseModule = module {
     single {
         Room.databaseBuilder(androidContext(), MineChatDatabase::class.java, "minechat.db")
@@ -30,4 +26,6 @@ val databaseModule = module {
     single { get<MineChatDatabase>().regexScriptDao() }
     single { get<MineChatDatabase>().regexGroupDao() }
     single { get<MineChatDatabase>().assistantRefDao() }
+    single { get<MineChatDatabase>().automationTaskDao() }
+    single { get<MineChatDatabase>().automationRunDao() }
 }

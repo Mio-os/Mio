@@ -1,3 +1,12 @@
+## 2026-11-08 · 出包装机自检揪出 Koin 启动崩溃循环：两处漏注册回补（SelectionStore + automation 两 DAO）
+
+- **触发**：reverseLayout 地基 + 贴顶对齐两批出包装机，冷启动自检发现**崩溃循环**（3 秒内 5 次 FATAL，进程死）。R8 反查（mapping.txt）：`BootstrapService → ChatSelection → SelectionStore 无定义` 与 `AutomationRepositoryImpl → AutomationTaskDao 无定义`。
+- **根因（均非本日滚动批次，系回滚点快照携带的在途改动既有缺陷）**：① 自动化 R8（a1a39bef）删 schedule 注册块时**误删了紧邻的 `single<SelectionStore> { SelectionStoreImpl(get()) }`**（imports 留存故编译不报，单测用 fake 故全绿，唯真机启动暴露）；② 自动化 P1（7e04c349）加 automationTask/automationRun 两 DAO **漏写 DatabaseModule 注册行**（FILETREE 该行早有警示「新 DAO 必须在此注册」，flowDao 2026-11-02 同型事故重演）。两处都是「编译期不校验 Koin 运行时图」的结构盲区。
+- **改了什么**：`RepositoryModule` 回补 `single<SelectionStore> { SelectionStoreImpl(get()) }`；`DatabaseModule` 补 `automationTaskDao()` / `automationRunDao()` 两行（14 → 16 DAO）。其余零改动。
+- **影响什么逻辑**：零行为变化——两处本就该在；修复前**任何包含自动化批次的包都起不来**（上一枚可启动的装机包 = 20261107-01-31，早于自动化 P1 入树）。
+- **验证**：`assembleRelease` ×3 + 装机 ×3 迭代定位（崩溃循环 → SelectionStore 修复后露第二层 → DAO 修复后通过）：冷启动 `Status: ok`（404ms）、**15s 后进程存活（pid 15917）**、crash/主缓冲零 minechat FATAL。真机滚动观感验收清单不变（见 reverseLayout 条目）。
+- **连带**：FILETREE（DatabaseModule 行 14→16 DAO + 第二次漏注册实证；RepositoryModule 行补 SelectionStore/Automation 绑定与 schedule 退役口径）；本条。
+
 ## 2026-11-08 · 短会话对齐策略：贴视觉顶（AI 助手式文档观感），一行对齐参数翻转
 
 - **触发**：reverseLayout 地基落地后用户对「短内容贴底」提出观感异议——MineChat 偏 AI 助手非 IM，新会话的短内容阶段要停留好几轮，贴输入框 = 上方长期大块留白；贴顶 = 「自顶向下写出来」的文档观感（ChatGPT App 同款），且与改动前旧观感一致。用户拍板选 Top。
