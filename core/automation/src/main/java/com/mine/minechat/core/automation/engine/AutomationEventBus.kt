@@ -4,6 +4,9 @@ import com.mine.minechat.core.model.AutomationEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 
 // 事件总线（薄层）：框架各处状态变迁 → 发射事件 → 订阅者（自动化任务）接收。
@@ -37,5 +40,22 @@ class AutomationEventBus {
         }?.forEach { handler ->
             scope.launch { handler(event) }
         }
+    }
+}
+
+// Deliver 轨投递请求（编排器 → 壳层桥 → 程序化提交口）
+data class DeliverRequest(
+    val taskId: String,
+    val sessionId: String,
+    val prompt: String,
+)
+
+// Deliver 总线：编排器发射投递请求，壳层收集并桥进 ChatProgrammaticTurns（同 ScheduleRuntime→ScheduleWiring 模式）
+class AutomationDeliverBus {
+    private val _requests = MutableSharedFlow<DeliverRequest>(extraBufferCapacity = 16)
+    val requests: SharedFlow<DeliverRequest> = _requests.asSharedFlow()
+
+    fun emit(request: DeliverRequest) {
+        _requests.tryEmit(request)
     }
 }

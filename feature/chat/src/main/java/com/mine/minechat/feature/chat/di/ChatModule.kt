@@ -19,6 +19,7 @@ import com.mine.minechat.feature.chat.AgentEventWiring
 import com.mine.minechat.feature.chat.AgentFeedHub
 import com.mine.minechat.feature.chat.ScheduleRuntime
 import com.mine.minechat.feature.chat.ScheduleWiring
+import com.mine.minechat.feature.chat.AutomationDeliverWiring
 import com.mine.minechat.feature.chat.SessionDeletion
 import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.DisplayRegexSlowListStore
@@ -160,6 +161,8 @@ val chatModule = module {
     // 不 createdAtStart：由 ChatWiring 在首个聊天页进场时求值，避免 startKoin 期把整张图拉上主线程。
     single<ScheduleRuntime> { ScheduleRuntime(get()) }
     single<ScheduleWiring> { ScheduleWiring(get(), get<ChatGenerationHost>().programmaticTurns) }
+    // 自动化 Deliver 轨：编排器发投递请求 → 内核（source=SCHEDULE 同款通道）
+    single<AutomationDeliverWiring> { AutomationDeliverWiring(get(), get<ChatGenerationHost>().programmaticTurns) }
     // 事件喂回 v2：收 AgentEventBus → 2s 合并 → 内核 submit(source=JOB|SUBAGENT)
     single<AgentEventWiring> { AgentEventWiring(get(), get<ChatGenerationHost>().programmaticTurns) }
 }

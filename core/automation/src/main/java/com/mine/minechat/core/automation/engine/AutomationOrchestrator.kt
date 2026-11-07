@@ -22,6 +22,7 @@ class AutomationOrchestrator(
     private val taskRepo: AutomationRepository,
     private val runEngine: AutomationRunEngine,
     private val eventBus: AutomationEventBus,
+    private val deliverBus: AutomationDeliverBus,
     private val sessionRepo: SessionRepository,
     private val assistantRepo: AssistantRepository,
 ) {
@@ -76,10 +77,33 @@ class AutomationOrchestrator(
             return
         }
 
-        // 用户任务：走 RunEngine（当前只支持 ISOLATED；DELIVER 轨在 P4 泛化）
-        if (task.execution == ExecutionKind.ISOLATED) {
-            dispatchIsolated(task)
+        // 用户任务：双轨分发
+        when (task.execution) {
+            ExecutionKind.DELIVER -> dispatchDeliver(task)
+            ExecutionKind.ISOLATED -> dispatchIsolated(task)
         }
+    }
+
+    // DELIVER 轨：投递请求发上总线，壳层桥接程序化提交口（prompt 进锚会话当一轮对话）
+    private suspend fun dispatchDeliver(task: AutomationTask) {
+        val sessionId = task.anchorId
+        if (sessionRepo.getById(sessionId) == null) return
+        deliverBus.emit(
+            DeliverRequest(
+                taskId = task.id,
+                sessionId = sessionId,
+                prompt = "[自动化] ${task.prompt}",
+            ),
+        )
+        taskRepo.recordRun(
+            AutomationRun(
+                taskId = task.id,
+                startedAt = System.currentTimeMillis(),
+                finishedAt = System.currentTimeMillis(),
+                status = AutomationRunStatus.COMPLETED,
+                durationMs = 0,
+            ),
+        )
     }
 
     // ISOLATED 轨派发：解析锚 → 构建请求 → RunEngine → 记 run

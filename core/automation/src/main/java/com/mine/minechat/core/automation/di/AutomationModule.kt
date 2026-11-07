@@ -11,6 +11,7 @@ import org.koin.dsl.module
 // 自动化模块装配：事件总线 + RunEngine + 编排器 + 时间触发引擎 + 内置系统任务 Runner
 val automationModule = module {
     single { AutomationEventBus() }
+    single { com.mine.minechat.core.automation.engine.AutomationDeliverBus() }
     single {
         AutomationRunEngine(
             streamRepo = get(),
@@ -23,6 +24,7 @@ val automationModule = module {
             taskRepo = get<AutomationRepository>(),
             runEngine = get(),
             eventBus = get(),
+            deliverBus = get(),
             sessionRepo = get(),
             assistantRepo = get(),
         )
