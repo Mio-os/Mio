@@ -65,4 +65,13 @@ class FollowStateTest {
         s.onGeometry(0f)
         assertTrue(s.isFollowing)
     }
+
+    @Test
+    fun pendingPinIsConsumedOnce() {
+        val s = state()
+        assertFalse(s.takePendingPin())
+        s.markPinIssued()
+        assertTrue(s.takePendingPin())
+        assertFalse(s.takePendingPin())
+    }
 }

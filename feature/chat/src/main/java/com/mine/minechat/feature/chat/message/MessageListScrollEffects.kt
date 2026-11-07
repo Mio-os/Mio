@@ -86,14 +86,16 @@ internal fun MessageListScrollEffects(
                 if (overhang != null) {
                     if (!positioned.value) positioned.value = true
                     latestFollow.onGeometry(overhang)
+                    // 落点已被本次测量消费，在飞标记随之失效
+                    latestFollow.takePendingPin()
                 }
             }
     }
 
-    // 3. 手指落下：把在飞钉底电平改写成当前静止位置，否则它会在下一次测量里把人拽回底
-    LaunchedEffect(listState, touchFlag) {
+    // 3. 手指落下：确有在飞钉底电平才把它改写回当前静止位置，否则它会在下一次测量里把人拽回底
+    LaunchedEffect(listState, touchFlag, followState) {
         snapshotFlow { touchFlag.touching }.collect { touching ->
-            if (touching) {
+            if (touching && latestFollow.takePendingPin()) {
                 listState.requestScrollToItem(
                     listState.firstVisibleItemIndex,
                     listState.firstVisibleItemScrollOffset,
@@ -110,6 +112,7 @@ internal fun MessageListScrollEffects(
             }
             val overhang = listState.lastItemOverhangPx(latestPadding) ?: return@collect
             if (overhang > 0f) {
+                latestFollow.markPinIssued()
                 listState.requestScrollToItem(listState.layoutInfo.totalItemsCount + 4)
             }
         }

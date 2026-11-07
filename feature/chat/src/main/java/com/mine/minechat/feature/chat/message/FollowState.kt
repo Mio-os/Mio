@@ -21,6 +21,21 @@ internal class FollowState(
 
     val isFollowing: Boolean get() = FollowMode.Following == mode
 
+    // 在飞钉底电平标记：手指落下时据此判断要不要作废（没有在飞电平就不写滚动，免白白重测）
+    var pinPending: Boolean = false
+        private set
+
+    fun markPinIssued() {
+        pinPending = true
+    }
+
+    // 消费在飞标记：返回「刚才是否真有钉底在飞」
+    fun takePendingPin(): Boolean {
+        val had = pinPending
+        pinPending = false
+        return had
+    }
+
     // 几何事件：overhang = 末条底边探出锚线多少 px（>0 离底，<0 内容不满一屏）
     fun onGeometry(overhangPx: Float) {
         when {
