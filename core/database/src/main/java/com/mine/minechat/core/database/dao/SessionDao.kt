@@ -20,8 +20,8 @@ interface SessionDao {
     )
     suspend fun latestWithMessages(assistantId: String): SessionEntity?
 
-    // 子代理面板：某父会话名下的子代理会话（新→旧）。
-    @Query("SELECT * FROM session WHERE parent_session_id = :parentSessionId AND session_type = 'SUBAGENT' ORDER BY created_at DESC")
+    // 派生会话面板：某父会话名下的子代理 + 记忆沉淀会话（新→旧）；两者同面板可续话。
+    @Query("SELECT * FROM session WHERE parent_session_id = :parentSessionId AND session_type IN ('SUBAGENT', 'MEMORY') ORDER BY created_at DESC")
     fun observeChildren(parentSessionId: String): Flow<List<SessionEntity>>
 
     // 某助手名下全部会话 id（含子会话）。删助手前收集——行随 FK 级联消失，删后就查不到了。

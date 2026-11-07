@@ -1,9 +1,11 @@
 package com.mine.minechat.core.memory.consolidate
 
 import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryScope
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.SessionType
 import com.mine.minechat.core.model.TokenUsage
 import java.util.UUID
@@ -28,7 +30,8 @@ internal fun failedRun(scope: MemoryScope, started: Long, reason: String) = Memo
     durationMs = System.currentTimeMillis() - started,
 )
 
-// MEMORY 会话：框架派发后台子代理的过程载体（父级回传恒 null；TTL 24h 即弃）
+// MEMORY 会话：框架派发后台子代理的过程载体（父级回传恒 null；TTL 24h 即弃 = 可修正窗口）；
+// config 只挂记忆工具组——续话轮（跟子代理一样可续）经正常管线解析即得记忆工具，可口头纠偏重整。
 internal suspend fun createMemorySession(
     sessionRepo: SessionRepository,
     assistantId: String,
@@ -46,6 +49,7 @@ internal suspend fun createMemorySession(
             parentSessionId = parentSessionId,
             sessionType = SessionType.MEMORY,
             depth = depth,
+            config = SessionConfig(localTools = listOf(MEMORY_TOOL_ID)),
         ),
     )
     return id
