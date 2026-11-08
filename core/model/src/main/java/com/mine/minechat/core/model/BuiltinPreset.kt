@@ -7,5 +7,8 @@ const val BUILTIN_PRESET_ID = "builtin_default"
 const val DSH_PRESET_ID = "builtin_dsh"
 const val ZCODE_PRESET_ID = "builtin_zcode"
 
+// 内置插件开发预设（MineChat 插件格式规范——给模型的自扩展知识面，2026-11-08）
+const val PLUGIN_DEV_PRESET_ID = "builtin_plugin_dev"
+
 // 内置预设全集：删除保护 / 徽标 / 菜单守卫的统一判据
-val BUILTIN_PRESET_IDS = setOf(BUILTIN_PRESET_ID, DSH_PRESET_ID, ZCODE_PRESET_ID)
+val BUILTIN_PRESET_IDS = setOf(BUILTIN_PRESET_ID, DSH_PRESET_ID, ZCODE_PRESET_ID, PLUGIN_DEV_PRESET_ID)

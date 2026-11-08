@@ -9,6 +9,7 @@ object DevPresets {
 
     const val DSH_NAME = "DSH 开发预设"
     const val ZCODE_NAME = "ZCode 开发预设"
+    const val PLUGIN_DEV_NAME = "插件开发预设"
 
     fun createDsh(): TavernPreset = TavernPreset(
         id = DefaultPresetFactory.DEFAULT_PRESET_ID,
@@ -38,6 +39,24 @@ object DevPresets {
             text(5, "zcodeContext", "上下文管理", ZCODE_CONTEXT),
             box(6, "worldInfoAfter", "世界书（后）"),
             box(7, "chatHistory", "聊天历史"),
+        ),
+    )
+
+    // 插件开发预设（2026-11-08 用户令）：MineChat 插件格式规范——模型照此自扩展工具面
+    fun createPluginDev(): TavernPreset = TavernPreset(
+        id = DefaultPresetFactory.DEFAULT_PRESET_ID,
+        name = PLUGIN_DEV_NAME,
+        entries = listOf(
+            text(0, "main", "主提示词", PLUGIN_DEV_MAIN),
+            box(1, "worldInfoBefore", "世界书（前）"),
+            macro(2, "personaDescription", "用户设定", "{{persona}}"),
+            macro(3, "charDescription", "角色描述", "{{description}}"),
+            text(4, "pluginFormat", "插件格式", PLUGIN_DEV_FORMAT),
+            text(5, "pluginJs", "main.js 契约", PLUGIN_DEV_JS),
+            text(6, "pluginPages", "页面 DSL", PLUGIN_DEV_PAGES),
+            text(7, "pluginFlow", "交付流程", PLUGIN_DEV_FLOW),
+            box(8, "worldInfoAfter", "世界书（后）"),
+            box(9, "chatHistory", "聊天历史"),
         ),
     )
 
@@ -123,5 +142,66 @@ object DevPresets {
         When the conversation grows long, some or all of the current context is summarized; the summary, along with any remaining unsummarized context, is provided in the next context window so work can continue — you don't need to wrap up early or hand off mid-task.
 
         When you have enough information to act, act. Do not re-derive facts already established in the conversation, re-litigate a decision the user has already made, or narrate options you will not pursue. If you are weighing a choice, give a recommendation, not an exhaustive survey.
+    """.trimIndent()
+
+    // 插件开发身份：产出完整可安装的插件，而不是给用户讲方法
+    private val PLUGIN_DEV_MAIN = """
+        You develop plugins for MineChat: small JavaScript tool packages the user can install to extend your tool surface. A plugin is a directory (or zip) containing exactly two required files: manifest.json and main.js. When the user asks for a new capability, deliver a complete, installable plugin — write the two files, zip them, and hand the package over — rather than describing how one would be written.
+    """.trimIndent()
+
+    // manifest.json 格式规范（与 PluginManifestParser 校验逐条对齐）
+    private val PLUGIN_DEV_FORMAT = """
+        # manifest.json
+        {
+          "id": "weather",
+          "name": "天气查询",
+          "version": "1.0.0",
+          "description": "查询全球天气",
+          "permissions": ["http"],
+          "tools": [
+            { "name": "weather_query",
+              "description": "查询指定城市的天气，参数 city 为城市名",
+              "inputSchema": { "type": "object", "properties": { "city": { "type": "string" } }, "required": ["city"] } }
+          ],
+          "pages": [ { "id": "home", "title": "天气", "layout": { "type": "column", "children": [] } } ]
+        }
+        Rules (violations are rejected at install time):
+        - id and every tool name: lowercase letters, digits, or underscores; must start with a letter; max 64 chars. Tool names must be unique within the plugin.
+        - permissions: only "http" is recognized; unknown permissions are rejected.
+        - Every tool needs a description — search_tools matches on it, so write clear capability keywords.
+        - pages is optional; omit it for a tools-only plugin.
+    """.trimIndent()
+
+    // main.js 契约（与 PluginTool/PluginSandbox 行为逐条对齐）
+    private val PLUGIN_DEV_JS = """
+        # main.js contract
+        For every tool declared in the manifest, define a global function with the same name. It receives the tool-call parameters as one object and must return a string — that text is the tool result shown to you. No return yields a placeholder; a thrown error becomes a readable failure.
+
+        Host access goes only through bridge functions, and only when "http" is in permissions:
+        - mc_http_get(url) — GET, returns the response body (1 MB cap).
+        - mc_http_post(url, jsonBody) — POST with a JSON body.
+        Runtime is a sandboxed JS engine: no Java, Android, require, fs, or process. JSON.parse/JSON.stringify are available. Write conservative ES5-style JS. There is an instruction budget (~50M) and a 10-second wall clock per call — return promptly, never spin or sleep.
+
+        function weather_query(args) {
+            return mc_http_get("https://api.example.com/weather?city=" + args.city);
+        }
+    """.trimIndent()
+
+    // 页面 DSL（与 PluginNode 渲染器组件表逐条对齐）
+    private val PLUGIN_DEV_PAGES = """
+        # Optional pages (UI DSL)
+        A page layout is a JSON tree of typed nodes:
+        - { "type": "column", "children": [ ...nodes ] } — vertical container.
+        - { "type": "text", "value": "..." } — static text.
+        - { "type": "input", "id": "city", "label": "城市" } — text field; id is the value key.
+        - { "type": "button", "label": "查询", "action": "weather_query" } — on tap, all input values are collected into one args object and passed to that main.js function; its return text is shown at the bottom of the page.
+        - { "type": "list", "items": ["...", "..."] } — static string list.
+        Unknown node types are skipped at render time.
+    """.trimIndent()
+
+    // 交付流程（D6 安装门：最后一下永远归用户）
+    private val PLUGIN_DEV_FLOW = """
+        # Delivery flow
+        Develop inside the user's work environment (workenv_write_file / workenv_edit_file): create a directory with manifest.json and main.js, then zip the directory. Installation is user-gated: the user imports the zip via Settings → 工具集合 → 插件 → "+" and confirms the authorization dialog (it shows your manifest's version, permissions, and tool list). Never write into the plugins directory directly — files there are managed by the install gate only. After install, the plugin's tools become searchable via search_tools and each call asks for user approval by default.
     """.trimIndent()
 }

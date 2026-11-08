@@ -1,3 +1,10 @@
+## 2026-11-08 · 新预设：内置「插件开发预设」——给模型的插件格式规范知识面（补 AI 自扩展的知识缺口）
+
+- **背景**：插件系统落地后模型无插件格式知识（用户指出「要让 AI 自己编写插件，我们没给它提示词」）；按既有形态补第四枚内置预设，不另造通道。
+- **改了什么**：① `BuiltinPreset.kt` 增 `builtin_plugin_dev` + 进 BUILTIN_PRESET_IDS 全集（删除保护/徽标/菜单守卫自动生效）；② `DevPresets.createPluginDev()`：五条目 = 主提示词〔产出完整可安装插件而非讲方法〕+ 插件格式〔manifest 字段约束 + 完整示例，与 PluginManifestParser 校验逐条对齐〕+ main.js 契约〔同名函数/参数对象入/字符串出/mc_http_get·post 桥/沙箱限制（无 Java·预算·10s），与 PluginTool/PluginSandbox 行为对齐〕+ 页面 DSL〔五组件表，与 PluginNode 渲染器对齐〕+ 交付流程〔workenv 开发→zip→用户授权门导入，禁直写 plugins 目录——D6 门语义写进提示词〕；③ `BootstrapService` 播种第四枚（幂等 + 名称纠偏）。
+- **用法**：助手/会话绑定「插件开发预设」即获得全套插件开发知识；条目可就地编辑（systemPrompt 全真）。
+- **验证**：core:domain 单测（含 preset golden）+ app 编译 + lineGate 全绿；**按用户指示未出包**。真机走查归用户（装机后预设列表应出现「插件开发预设」）。
+
 ## 2026-11-08 · UI 修正：插件页签空态——双轴居中（公共 EmptyStateHint）+ 文案精简「暂无插件」（用户真机走查反馈）
 
 - **改了什么**：PluginContent 空态由「滚动容器内顶部 Text」改为公共 `EmptyStateHint(text, fillMaxSize)` 双轴居中（MCP 页同款标准）；⚠ 空态须**脱离 verticalScroll 容器**渲染——scroll 的无限高度约束会让 fillMaxSize 退化成 wrap 高度、垂直居中失效。文案 `tools_plugin_empty` 精简为「暂无插件」。

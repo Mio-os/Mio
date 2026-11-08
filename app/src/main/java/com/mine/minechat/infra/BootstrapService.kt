@@ -3,6 +3,7 @@ package com.mine.minechat.infra
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.BUILTIN_PRESET_ID
 import com.mine.minechat.core.model.DSH_PRESET_ID
+import com.mine.minechat.core.model.PLUGIN_DEV_PRESET_ID
 import com.mine.minechat.core.model.DEFAULT_ASSISTANT_ID
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
@@ -160,11 +161,12 @@ class BootstrapService(
         }
     }
 
-    // 播种三枚内置预设（默认 / DSH / ZCode）：每次启动都查（默认预设的存在是单组装路线兜底的结构前提），幂等
+    // 播种四枚内置预设（默认 / DSH / ZCode / 插件开发）：每次启动都查（默认预设的存在是单组装路线兜底的结构前提），幂等
     private suspend fun seedBuiltinPreset() {
         seedPreset(BUILTIN_PRESET_ID, "默认预设") { DefaultPresetFactory.createMinimal() }
         seedPreset(DSH_PRESET_ID, DevPresets.DSH_NAME) { DevPresets.createDsh() }
         seedPreset(ZCODE_PRESET_ID, DevPresets.ZCODE_NAME) { DevPresets.createZcode() }
+        seedPreset(PLUGIN_DEV_PRESET_ID, DevPresets.PLUGIN_DEV_NAME) { DevPresets.createPluginDev() }
     }
 
     // 播种单枚内置预设：缺失补种 + 名称纠偏 + 形状自愈（marker 出结构槽 = 旧形状整形为新工厂形状）
