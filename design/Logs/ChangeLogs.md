@@ -1,3 +1,10 @@
+## 2026-11-08 · 插件生态 T1 落地：D7 两缺口——per-tool 禁用（fail-closed）+ 常驻例外表（注入粒度工具级）
+
+- **改了什么**：① `ToolSettingsRepository`/`ToolSettingsDataStore`/`ToolSettingsRepositoryImpl` 新增两键：`disabled_tool_names`（per-tool 禁用集）+ `resident_extra_tool_names`（常驻例外表）；② `ToolCatalog.poolTools` 增 `disabledNames` 参数（禁用 = 池外，search_tools 搜不到）；③ `ToolDispatcherImpl` 增 `disabledProvider` 闸——命中目录后先查禁用集再判策略（fail-closed 第四律），装配在 toolModule（现取 ToolSettingsRepository.disabledToolNames）；④ `ToolExposure.residentTools/residentToolsWithRevealed` 增 `extraNames`（例外件无论勾组与否恒常驻，恒无 MCP）；⑤ `ChatGenerationRunner.resolveTurn` 每步现取禁用集 + 例外表（中途拨动下一步生效）；⑥ UI：本地工具详情页每工具一张无题 CardGroup「禁用/常驻」两开关（VM 即时回显 + 落盘）。
+- **影响**：禁用语义 = 搜不到 + 调不到（两能力两道守卫，各一道入口）；常驻 = 勾选组 ∪ 例外表（工具级粒度补齐 #67 组级）；顺手清 FILETREE 两处作废设计残留（pooledLocalGroups/residentToolNames 是 #67 已作废键，树里曾按作废态描述）。
+- **验证**：新增单测 8 例（ToolExposureTest 例外 3 + 禁用池 1 / ToolDispatcherPolicyTest 禁用闸 2 / SearchToolsToolTest 禁用搜不到 1 / LocalToolsDetailViewModelTest 开关 1）；core:domain + core:tools + core:repository + feature:tools + feature:chat 单测全绿；lineGate 绿；编译绿。**真机走查归用户**：设置 → 工具集合 → 本地工具 → 任一组详情 → 每工具禁用/常驻开关；验收点 = 禁用后模型搜不到该工具、点名被拒文案含「已被禁用」。
+- **连带**：FILETREE 九处条目同步；方案.md §6 追加 T1 记录；分家台账 T1 销号。
+
 ## 2026-11-08 · 插件生态方案增补 D11：管理面定址 feature:tools 工具集合页第三分区（纯文档）
 
 - **拍板**（用户令）：插件管理面 = 工具集合页第三分区（本地工具〔LOCAL 源〕/ MCP / 插件〔PLUGIN 源〕三源三分区、职责同构）；插件区 = 已装列表 + 工具清单 + 权限查看 + 启停/禁用 + 导入/卸载；不开独立顶级设置页（D2「不另起系统」的 UI 推论；两次法则无上提，分区组件留 feature:tools 内部）。

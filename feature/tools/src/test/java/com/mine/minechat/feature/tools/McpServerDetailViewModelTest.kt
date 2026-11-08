@@ -101,6 +101,10 @@ class McpServerDetailViewModelTest {
         override suspend fun setMcpLongTask(serverId: String, enabled: Boolean) {
             setLongTaskCalls += serverId to enabled
         }
+        override val disabledToolNames = MutableStateFlow<Set<String>>(emptySet())
+        override suspend fun setToolDisabled(name: String, disabled: Boolean) = Unit
+        override val residentExtraToolNames = MutableStateFlow<Set<String>>(emptySet())
+        override suspend fun setToolResidentExtra(name: String, resident: Boolean) = Unit
     }
 
     private class FakeTool(override val definition: ToolDefinition) : Tool {

@@ -17,4 +17,14 @@ class ToolSettingsRepositoryImpl(
 
     override suspend fun setMcpLongTask(serverId: String, enabled: Boolean) =
         dataStore.setMcpLongTask(serverId, enabled)
+
+    override val disabledToolNames: Flow<Set<String>> = dataStore.disabledToolNames
+
+    override suspend fun setToolDisabled(name: String, disabled: Boolean) =
+        dataStore.setToolDisabled(name, disabled)
+
+    override val residentExtraToolNames: Flow<Set<String>> = dataStore.residentExtraToolNames
+
+    override suspend fun setToolResidentExtra(name: String, resident: Boolean) =
+        dataStore.setToolResidentExtra(name, resident)
 }

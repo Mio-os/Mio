@@ -27,6 +27,8 @@ class SearchToolsTool(
     private val mcpServerRepo: McpServerRepository,
     private val descriptionRepo: ToolDescriptionRepository,
     private val revealRegistry: ToolRevealRegistry,
+    // per-tool 禁用集读口：禁用件不进池（搜不到）
+    private val settingsRepo: com.mine.minechat.core.domain.repository.ToolSettingsRepository,
 ) : Tool {
 
     override val definition: ToolDefinition = ToolDefinition(
@@ -67,7 +69,8 @@ class SearchToolsTool(
             .coerceIn(1, MAX_LIMIT)
 
         val serverIds = mcpServerRepo.servers.first().filter { it.enabled }.map { it.id }
-        val pool = catalog.value.poolTools(serverIds)
+        val disabled = settingsRepo.disabledToolNames.first()
+        val pool = catalog.value.poolTools(serverIds, disabled)
         val overrides = descriptionRepo.overrides.first()
 
         val hits = pool

@@ -2,6 +2,7 @@ package com.mine.minechat.core.tools.local
 
 import com.mine.minechat.core.domain.repository.McpServerRepository
 import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
+import com.mine.minechat.core.domain.repository.ToolSettingsRepository
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.domain.tool.ToolCallContext
 import com.mine.minechat.core.domain.tool.ToolCatalog
@@ -55,16 +56,30 @@ class SearchToolsToolTest {
         override suspend fun setOverride(toolName: String, description: String) = Unit
     }
 
+    private class FakeSettingsRepo(disabled: Set<String> = emptySet()) : ToolSettingsRepository {
+        private val disabledFlow = MutableStateFlow(disabled)
+        override val hanimeCookie: Flow<String> = MutableStateFlow("")
+        override suspend fun setHanimeCookie(cookie: String) = Unit
+        override val mcpLongTaskServerIds: Flow<Set<String>> = MutableStateFlow(emptySet())
+        override suspend fun setMcpLongTask(serverId: String, enabled: Boolean) = Unit
+        override val disabledToolNames: Flow<Set<String>> = disabledFlow
+        override suspend fun setToolDisabled(name: String, disabled: Boolean) = Unit
+        override val residentExtraToolNames: Flow<Set<String>> = MutableStateFlow(emptySet())
+        override suspend fun setToolResidentExtra(name: String, resident: Boolean) = Unit
+    }
+
     private fun searchTool(
         catalog: FakeCatalog,
         mcp: FakeMcpRepo = FakeMcpRepo(),
         descriptions: FakeDescriptionRepo = FakeDescriptionRepo(),
         registry: ToolRevealRegistry = ToolRevealRegistry(),
+        settings: FakeSettingsRepo = FakeSettingsRepo(),
     ) = SearchToolsTool(
         catalog = lazy { catalog },
         mcpServerRepo = mcp,
         descriptionRepo = descriptions,
         revealRegistry = registry,
+        settingsRepo = settings,
     ) to registry
 
     private fun query(text: String): JsonObject = buildJsonObject { put("query", text) }
@@ -144,6 +159,18 @@ class SearchToolsToolTest {
         val result = tool.invokeWith(query("不存在的工具"), "")
         assertFalse(result.isError)
         assertTrue(result.text.contains("没有匹配"), "空命中是正常结果不是错误，给可读建议")
+    }
+
+    @Test
+    fun `禁用件搜不到——池外`() = runBlocking {
+        val catalog = catalogOf(
+            FakeTool("moegirl_search", "moegirl", "萌娘百科搜索"),
+            FakeTool("moegirl_page", "moegirl", "萌娘条目页"),
+        )
+        val (tool, registry) = searchTool(catalog, settings = FakeSettingsRepo(disabled = setOf("moegirl_search")))
+        val result = tool.invokeWith(query("moegirl"), "s1")
+        assertFalse(result.text.contains("moegirl_search"), "禁用件不进池（搜不到）")
+        assertFalse(registry.revealed("s1").contains("moegirl_search"), "禁用件不写激活集")
     }
 
     private fun catalogOf(vararg tools: Tool) = FakeCatalog(tools.toList())

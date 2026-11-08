@@ -47,6 +47,8 @@ internal class HeadlessTurnRunner(
     private val toolCatalog: Lazy<ToolCatalog>,
     private val toolDispatcher: Lazy<ToolDispatcher>,
     private val toolDescriptionRepo: ToolDescriptionRepository,
+    // D7：per-tool 禁用集 + 常驻例外表读口。
+    private val toolSettingsRepo: com.mine.minechat.core.domain.repository.ToolSettingsRepository,
     private val mcpServerRepo: McpServerRepository,
     private val revealRegistry: com.mine.minechat.core.domain.tool.ToolRevealRegistry,
     private val promptAssembler: ChatPromptAssembler,
@@ -68,6 +70,7 @@ internal class HeadlessTurnRunner(
             toolCatalog = toolCatalog.value,
             toolDispatcher = toolDispatcher.value,
             toolDescriptionRepo = toolDescriptionRepo,
+            toolSettingsRepo = toolSettingsRepo,
             mcpServerRepo = mcpServerRepo,
             revealRegistry = revealRegistry,
             promptAssembler = promptAssembler,

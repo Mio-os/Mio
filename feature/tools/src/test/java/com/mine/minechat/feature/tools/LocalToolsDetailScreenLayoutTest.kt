@@ -23,6 +23,7 @@ class LocalToolsDetailScreenLayoutTest {
         val viewModel = LocalToolsDetailViewModel(
             FakeToolCatalog(toolNames.map { fakeTool(it, groupId) }),
             FakeToolDescriptionRepository(),
+            FakeToolSettingsRepository(),
         )
         compose.setContent {
             MineChatTheme {

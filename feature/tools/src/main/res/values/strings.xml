@@ -23,6 +23,10 @@
     <string name="tools_local_section_workenv">工作环境</string>
     <string name="tools_local_tool_section">工具</string>
     <string name="tools_local_tool_description_label">描述</string>
+    <string name="tools_local_tool_disabled">禁用</string>
+    <string name="tools_local_tool_disabled_desc">禁用后模型搜不到、点名调用被拒</string>
+    <string name="tools_local_tool_resident">常驻</string>
+    <string name="tools_local_tool_resident_desc">无论分组开关，恒进模型上下文</string>
     <string name="tools_local_settings">设置</string>
     <string name="tools_local_group_search">工具搜索</string>
     <string name="tools_local_group_search_desc">搜索池内工具并按需揭示</string>

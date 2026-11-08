@@ -15,4 +15,16 @@ interface ToolSettingsRepository {
 
     // 开/关某个 MCP 服务器的「长时任务运行」
     suspend fun setMcpLongTask(serverId: String, enabled: Boolean)
+
+    // per-tool 禁用集：禁用 = 池外（search_tools 搜不到）+ 点名被拒（dispatcher fail-closed）；空集 = 无禁用
+    val disabledToolNames: Flow<Set<String>>
+
+    // 开/关某工具的禁用（禁用优先级最高，压过常驻例外）
+    suspend fun setToolDisabled(name: String, disabled: Boolean)
+
+    // 常驻例外表：例外件无论勾组与否恒常驻（只对本地工具生效、∩ 池子）；空集 = 无例外
+    val residentExtraToolNames: Flow<Set<String>>
+
+    // 开/关某工具的常驻例外
+    suspend fun setToolResidentExtra(name: String, resident: Boolean)
 }

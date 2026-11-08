@@ -43,6 +43,10 @@ class HanimeSettingsViewModelTest {
         override suspend fun setMcpLongTask(serverId: String, enabled: Boolean) {
             TODO()
         }
+        override val disabledToolNames = MutableStateFlow<Set<String>>(emptySet())
+        override suspend fun setToolDisabled(name: String, disabled: Boolean) = Unit
+        override val residentExtraToolNames = MutableStateFlow<Set<String>>(emptySet())
+        override suspend fun setToolResidentExtra(name: String, resident: Boolean) = Unit
     }
 
     @Test

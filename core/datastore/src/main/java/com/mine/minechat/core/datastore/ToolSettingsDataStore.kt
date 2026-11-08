@@ -40,4 +40,32 @@ class ToolSettingsDataStore(private val context: Context) {
             prefs[keyMcpLongTaskServers] = if (enabled) current + serverId else current - serverId
         }
     }
+
+    // per-tool 禁用集（禁用 = 池外搜不到 + dispatcher 点名被拒）
+    private val keyDisabledToolNames = stringSetPreferencesKey("disabled_tool_names")
+
+    val disabledToolNames: Flow<Set<String>> = context.toolSettingsDataStore.data.map { prefs ->
+        prefs[keyDisabledToolNames].orEmpty()
+    }
+
+    suspend fun setToolDisabled(name: String, disabled: Boolean) {
+        context.toolSettingsDataStore.edit { prefs ->
+            val current = prefs[keyDisabledToolNames].orEmpty()
+            prefs[keyDisabledToolNames] = if (disabled) current + name else current - name
+        }
+    }
+
+    // 常驻例外表（例外件无论勾组与否恒常驻）
+    private val keyResidentExtraToolNames = stringSetPreferencesKey("resident_extra_tool_names")
+
+    val residentExtraToolNames: Flow<Set<String>> = context.toolSettingsDataStore.data.map { prefs ->
+        prefs[keyResidentExtraToolNames].orEmpty()
+    }
+
+    suspend fun setToolResidentExtra(name: String, resident: Boolean) {
+        context.toolSettingsDataStore.edit { prefs ->
+            val current = prefs[keyResidentExtraToolNames].orEmpty()
+            prefs[keyResidentExtraToolNames] = if (resident) current + name else current - name
+        }
+    }
 }

@@ -84,7 +84,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ChatMessageOps.kt · 消息级操作（internal，宿主协作类）：onSwipeVersion/onDeleteMessage/onEditMessage/onCompressParamsChange/onModelSelect；门卫 = isGenerating 按显示会话判（他会话生成不拦本会话）、协程走宿主 scope（换页不断落库）、重载走显式 reloadCurrent()；压缩/模型写 = #47 分流写（已建会话写快照 / 新聊天态写助手出厂值）；采样写已退役（#70 D11 归模型级）；**思考写入不在此**（模型级，见 ChatModelThinkingOps）
 │   │       │   ├── ChatModelThinkingOps.kt · 聊天面板思考档位写口（internal）：读 `selection.currentModelId` → 模型 → provider type，基座 = `model.thinking ?: type.defaultThinking()`；改 selectedIndex 后 `modelRepo.upsert`，等于协议默认归一 null；纯函数 `nextThinkingSelection` 供 JVM 单测；不碰会话/助手
 │   │       │   ├── SessionConfigWrites.kt · 会话快照**写入尺子**（internal 顶层纯函数，JVM 可测）：`SessionConfig.withCompressParams`（两值同快照 = 原实例；否则一次 copy 同写）/ `withCompressModel`（同值原实例、空串解绑）；铁律 = 基座只能会话快照；**思考写入尺子与采样写入尺子已退役**（均归模型级）
-│   │       │   ├── ChatGenerationRunner.kt · 生成管线**适配层**（M1，internal）：**identity 显式入参（身份即数据：会话/锚/唤醒源唯一来源，不读全局选中）**→解析模型/服务商→**绑工具（#67 终版：池子 = 本地 100% 入池 + enabled server；常驻 = 助手/会话勾选组〔resolveLocalTools〕；不勾 = 沉池子靠 search_tools 揭示）**→模式路由→ST 拼 prompt→SSE 流式→工具多轮不限轮→轮间预算/溢出恢复→stats 落库；persistPartial 非空即落（计时读 ports.segmentStartedAt=当前段）；**onSteerClaimed 参数（2026-11-07）：步边界插话段切换动作透传给 ChatAgentPorts；steer/followUp/replace 接线带原始 parts 入队**
+│   │       │   ├── ChatGenerationRunner.kt · 生成管线**适配层**（M1，internal）：**identity 显式入参（身份即数据：会话/锚/唤醒源唯一来源，不读全局选中）**→解析模型/服务商→**绑工具（#67 终版 + D7：池子 = 本地 100% 入池 + enabled server − 禁用集；常驻 = 助手/会话勾选组〔resolveLocalTools〕∪ 常驻例外表；不勾 = 沉池子靠 search_tools 揭示）**→模式路由→ST 拼 prompt→SSE 流式→工具多轮不限轮→轮间预算/溢出恢复→stats 落库；persistPartial 非空即落（计时读 ports.segmentStartedAt=当前段）；**onSteerClaimed 参数（2026-11-07）：步边界插话段切换动作透传给 ChatAgentPorts；steer/followUp/replace 接线带原始 parts 入队**
 │   │       │   ├── HeadlessTurnRunner.kt · 任意会话无头生成（SessionTurnService 实现）：start 只提交 TurnRequest.Subagent 数据（P7）；execute = resolve→generate（TurnIdentity：root=父会话）→落库→结算回父（scope.localTools 恒摘 agent 组）；每会话单飞；执行权/排队/取消/恢复归内核
 │   │       │   ├── ChatGenerationInterrupt.kt · 生成中断异常类（internal）：非取消中断（断网/IO/断流）且已把半截内容收尾落库的包装——文案层在原因提示后追加「已保留已生成的内容」；用户主动停止（CancellationException）不走这里（静默无提示）
 │   │       │   ├── GenerationErrorText.kt · 生成异常 → 用户可读文案映射（internal fun generationErrorText，错误分类集中处）：网络族按类型映射中文可行动提示（DNS/超时看门狗/拒连/证书/IO 兜底，原始细节归抓包·日志页）、业务异常自带文案透传、无 message 回退类名、InterruptedWithPersistedPartial 解包 + 追加「已保留已生成的内容」；消费侧按 notifier.isViewing 分流：在看→底栏 Snackbar，不在看→失败通知
@@ -542,8 +542,8 @@ MineChat/  (D:\Mine\MineChat)
 │           ├── java/com/mine/minechat/feature/tools/
 │           │   ├── LocalToolsScreen.kt · 本地工具列表页（**#67 池子管理面之一**）：ToolCatalog.all() 按组动态聚合工具集（含 search 组）；toolSetDisplayName/toolSetSubtitle 组 id→中文名/简介（内聚，详情页共用）
 │   │   │   ├── ToolsHubScreen.kt · **工具集合**页（2026-10-29 用户裁定：本地工具 + MCP 合并）：`SettingsTabsPage` 底部药丸两段 = 本地工具（默认第一）/ MCP；MCP 段复刻独立页的新增/动作/删除三弹层；两段内容体 = LocalToolsContent / McpServersContent(embedded)
-│           │   ├── LocalToolsDetailScreen.kt · 本地工具集详情页：一个工具一张描述卡（工具名 + 可编辑的「给模型的描述」）；有工具级配置项的组（现仅 Hanime1）右上角设置按钮；卡片形态经 ToolDescriptionCard 自由容器
-│           │   ├── LocalToolsDetailViewModel.kt · 工具集详情 VM：load(groupId) 载入 → 防抖写覆盖描述
+│           │   ├── LocalToolsDetailScreen.kt · 本地工具集详情页：一个工具一张描述卡（工具名 + 可编辑的「给模型的描述」）+ 一张无题 CardGroup 两开关（禁用/常驻例外，D7 两轴）；有工具级配置项的组（现仅 Hanime1）右上角设置按钮；卡片形态经 ToolDescriptionCard 自由容器
+│           │   ├── LocalToolsDetailViewModel.kt · 工具集详情 VM：load(groupId) 载入 → 防抖写覆盖描述 + 禁用/常驻例外两开关（即时回显 + 落盘 ToolSettingsRepository）
 │           │   ├── AssistantLocalToolsScreen.kt · 助手·本地工具开关页（纯开关页无页签：SettingsPage + 六分区全套 + 绑定三件原位——知识库/工作环境/生图模型弹窗；**#67：勾选语义 = 常驻**——勾 = 进上下文，不勾 = 沉池子靠 search_tools 揭示）
 │           │   ├── AssistantLocalToolsViewModel.kt · 助手本地工具 VM（load + onToggleTool 即时 upsert + 三绑定流与换绑；#67：勾选 = 常驻组，写 Assistant.localTools）
 │           │   ├── SessionLocalToolsViewModel.kt · 会话·本地工具 VM（#54）：读写**当前会话 config 快照**（继承助手值，勾选语义 = 常驻，#67）；MCP 姊妹 VM 已退役
@@ -576,7 +576,7 @@ MineChat/  (D:\Mine\MineChat)
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │           └── java/com/mine/minechat/feature/tools/
 │               ├── LocalToolsViewModelTest.kt · 本地工具列表单测 4 例（VM 无 viewModelScope 免 setMain）：LOCAL 源过滤 / 组聚合 id==group / 同组聚合 / 空目录
-│               ├── LocalToolsDetailViewModelTest.kt · 工具描述覆盖单测 5 例（虚拟时钟 300ms 防抖）：load 过滤 / overrides 回填 / 299ms 未落 / 连改只落末值 / 间隔已满落两笔
+│               ├── LocalToolsDetailViewModelTest.kt · 工具描述覆盖单测 6 例（虚拟时钟 300ms 防抖）：load 过滤 / overrides 回填 / 299ms 未落 / 连改只落末值 / 间隔已满落两笔 / 禁用与常驻开关即时回显并落盘
 │               ├── AssistantLocalToolsViewModelTest.kt · 助手本地工具 VM 契约单测（绑定三件 + 勾选即时 upsert）
 │               ├── AssistantLocalToolsScreenLayoutTest.kt · 助手·本地工具开关页 Compose 布局冒烟（六分区全套 + 绑定弹窗）
 │               ├── McpServersViewModelTest.kt · MCP 服务器列表单测 3 例（WhileSubscribed 订阅 helper）：幽灵 id 零落库 / toggle 仅翻 enabled 全字段原样 / upsert 三连 + refresh 只试连启用项
@@ -1018,7 +1018,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── UsageStatsRepository.kt · 主页用量统计接口：load() → UsageStats；⚠ 一次性快照非 Flow——流式期每 chunk 更新 message 行会让失效通知触发全表 SUM 反复重算（主页每次进入都是新 nav entry，VM 重建即重拉）；与 StorageStatsRepository 职责不同互不复用：那个算存储占用字节，本仓库算 token 用量与用户消息条数
 │   │   │   │   ├── McpServerRepository.kt · MCP 服务器接口：servers Flow + getById/upsert/delete
 │   │   │   │   ├── ToolDescriptionRepository.kt · 工具描述覆盖接口：overrides Flow（工具名→描述）+ setOverride(toolName, description)
-│   │   │   │   ├── ToolSettingsRepository.kt · 工具级配置仓库（#67 扩展）：hanimeCookie + mcpLongTaskServerIds + **入池组集合 pooledLocalGroups（null=缺省全组，非 null=显式集合可空）+ 常驻工具名 residentToolNames（null=缺省名录，空集=纯聊天）**——两个 null 语义集合是池子/常驻两轴的持久化面
+│   │   │   │   ├── ToolSettingsRepository.kt · 工具级配置仓库：hanimeCookie + mcpLongTaskServerIds + **per-tool 禁用集 disabledToolNames（禁用 = 池外搜不到 + dispatcher 点名被拒，D7 可用性轴）+ 常驻例外表 residentExtraToolNames（例外件无论勾组与否恒常驻，D7 暴露粒度轴）**
 │   │   │   │   ├── VoiceProfilesRepository.kt · 语音配置仓库接口：profiles Flow + save(整体覆盖)。**存储 = provider + model**（一条 VoiceProfile = 一个 provider 连接 + 一个 type=TTS/ASR 的 model；能力参数落 model.capability_config，密钥只住 provider.api_key）
 │   │   │   │   ├── PresetRepository.kt · 预设接口：presets Flow + getById/upsert/delete（ST 组装管线消费；身份定位一律 id，无默认预设概念——未绑定预设走原生简单路线）
 │   │   │   │   ├── WorldBookRepository.kt · 世界书接口：globalWorldBooks Flow + ensurePrivateBook（助手单内置书：有则取第一本/无则自动建）+ getById/getByIds/getPrivateForAssistant/upsert/delete（ST 组装管线，无 observeByOwner）
@@ -1041,7 +1041,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   └── AttachmentPaths.kt · localPathOf(url)：落库 url（Uri.fromFile 的 file:// 形态，含百分号转义）→ 本地绝对路径；⚠ 用 java.net.URI 而非 URLDecoder——「+」在物理名里合法，URLDecoder 会解成空格 ⇒ 差集判定误判成孤儿删掉活文件；非 file 协议返 null；URI 解析失败退回裸剥前缀（宁可少收一个垃圾，不可误删一个真文件）；单测同模块同包（AttachmentPathsTest 6 例）
 │   │   │   ├── tool/               · 工具「接口」（本地/MCP 统一抽象，纯 JVM）
 │   │   │   │   ├── Tool.kt         · 单个工具：definition(ToolDefinition) + suspend invoke(JsonObject, ToolCallContext) → ToolResultContent
-│   │   │   │   ├── ToolCatalog.kt · 工具目录接口（all/findByName/refreshMCP）+ **poolTools 池子**（#67 终版：本地工具 100% 入池——无入池开关，随时可调；MCP 按 enabled server id 过滤，refreshMCP 只收启用清单），distinctBy(name) 防撞名
+│   │   │   │   ├── ToolCatalog.kt · 工具目录接口（all/findByName/refreshMCP）+ **poolTools 池子**（#67 终版：本地工具 100% 入池——无入池开关，随时可调；MCP 按 enabled server id 过滤，refreshMCP 只收启用清单；disabledNames = 禁用件池外，D7），distinctBy(name) 防撞名
 │   │   │   │   ├── TurnIdentity.kt · 一轮生成的派发身份（sessionId/replyId/runSource/rootSessionId/goalRound）：执行体从 TurnRequest 构造、显式下传到每个工具调用；空串 sessionId = 无会话直调哨兵
 │   │   │   │   ├── ToolCallContext.kt · 一次工具调用的完整身份（tool/name/args + 会话/锚/唤醒源/根会话/goal 轮/调用 id）：派发链从 TurnIdentity 构造，随 invoke 实参进工具体——身份是数据不是环境
 │   │   │   │   ├── ToolDispatcher.kt · 工具调度：dispatch(name, args, identity, callId?) → 命中 invoke，未命中返回错误文本
@@ -1055,7 +1055,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── AgentEventBus.kt · 后台事件总线（T6 事件喂回，进程级 SharedFlow）：后台作业/子代理收尾投事件（T1.6 增 `source=BACKGROUND|SUBAGENT`，决定 kernel 的 RunSource），消费方 AgentEventWiring 合并后交内核；容量满静默丢（事件不是真相，面板/文件仍是）
 │   │   │   │   ├── QuestionBus.kt · 模型提问总线（#72 M4）：PendingQuestion（问题/选项/多选）+ QuestionBus（pending StateFlow / ask 挂起等答 / answer 落答）+ QuestionBusImpl（内存挂卡表 + CompletableDeferred，finally 撤卡保取消传播）
 │   │   │   │   └── ToolGroups.kt   · 本地工具组 id 常量（KNOWLEDGE_TOOL_ID="knowledge" + WORKENV_TOOL_ID="workenv" + IMAGE_TOOL_ID="image" + MEMORY_TOOL_ID="memory" + AGENT_TOOL_ID="agent"〔子代理 agent_run + 控制面三件，D14〕+ TODO_TOOL_ID="todo" + SCHEDULE_TOOL_ID="schedule" + SESSION_TOOL_ID="session"〔#72 M3〕+ **JOB_TOOL_ID="job"〔后台作业 job_list，#72 M5-B〕**，ToolDefinition.group/Assistant.localTools 共用语义；放 domain 因 feature:tools / feature:memory 分区页不能依赖实现模块；workenv 八件套工具名全前缀 workenv_、记忆四件全前缀 memory_，防 bindingTools distinctBy(name) 吞撞名）
-│   │   │   │   ├── ToolExposure.kt · #67 常量/纯函数面：SEARCH_TOOL_NAME/SEARCH_TOOL_ID + residentTools（组级常驻 + search 组恒并入〔揭示通道〕）+ **residentToolsWithRevealed（激活制：常驻 ∪ 会话激活集，去重；MCP 也可激活）**
+│   │   │   │   ├── ToolExposure.kt · #67 常量/纯函数面：SEARCH_TOOL_NAME/SEARCH_TOOL_ID + residentTools（组级常驻 + search 组恒并入〔揭示通道〕+ **extraNames 常驻例外表：例外件无论勾组与否恒常驻，恒无 MCP**）+ **residentToolsWithRevealed（激活制：常驻 ∪ 会话激活集，去重；MCP 也可激活）**
 │   │   │   ├── task/               · 任务基建（非聊天任务：模型解析 + 定义 + 压缩引擎；纯 JVM，零 Room/Context）
 │   │   │   │   ├── TaskModelResolver.kt · 任务级模型取值唯一入口（object）：compressModelId(assistant, globalDefault) = assistant.compressModelId.ifBlank { globalDefault }；chatWindowTokens(model) = **压缩分母**（★ 铁律：一切调用点走本入口，禁止直读 assistant.compressModelId / 就地映射 modelId→窗口）：模型存在且手填正数取用户值、未手填回落 `DEFAULT_CONTEXT_TOKENS` 262000、模型行不存在为 0（仅此时压缩不可用；手动自动都拦），不回落聊天模型；详见 design/docs/上下文压缩实现.md
 │   │   │   │   ├── TaskDefinitions.kt · 任务内置常量一处收口：任务 id compress_history + 压缩提示词模板（[system]+[user: 历史文本]；⚠ 占位符只有 {{target_tokens}}/{{locale}} 与 {{user}}/{{char}}，不得含 {{history}} 字面量——它属 user 消息、不是模板）+ **FUSION_PROMPT_TEMPLATE**（多块融合模板，T3：六要素 + 去重合并 + 冲突以更晚为准 + 关键事实原样保留；占位符 target_tokens/locale 字面替换、不跑宏）+ SUMMARY_TARGET_TOKENS 出厂缺省（生效值经 CompressionPlanner 解析）+ 分块 256/下限 200/并发 4/超时 60s
@@ -1409,7 +1409,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── StartupMirror.kt · 启动指针四键 SP 镜像（internal，startup_mirror：模型/助手/会话三指针 + restoreLastSession 开关；写入=指针落盘处顺写 + Bootstrap 每次冷启权威回填；供 ChatSelection 构造期同步读首帧预填，镜像失效最坏=退回异步路径；writeAssistantAndSession 助手+会话两键单次提交，防「新助手+旧会话」错配）
 │   │       ├── SelectionDataStore.kt · 选中态底层读写（模型/助手/会话指针 3 键重启恢复；三 set 顺写启动镜像 + startupSnapshot()/syncStartupMirror() 镜像两口；setAssistantAndSession = 一次镜像提交 + 一次 edit{} 写双键 ⇒ DataStore 与 SP 镜像双双原子）
 │   │       ├── ToolDescriptionDataStore.kt · 工具描述覆盖底层读写（工具名→描述 JSON 落盘 1 键）
-│   │       ├── ToolSettingsDataStore.kt · 工具级配置 DataStore 底层（一个工具组一类 key）：hanime_cookie / mcp_long_task_servers + pooled_local_groups / resident_tool_names（#67：null = key 不存在 = 缺省，缺省值消费方解析）
+│   │       ├── ToolSettingsDataStore.kt · 工具级配置 DataStore 底层（一个工具组一类 key）：hanime_cookie / mcp_long_task_servers / disabled_tool_names（D7 per-tool 禁用集）/ resident_extra_tool_names（D7 常驻例外表）
 │   │       └── di/DataStoreModule.kt · dataStoreModule：五个 DataStore 实例单例（settings 常规域 + settings 偏好域拆分单例 + selection + tool_descriptions + tool_settings；语音配置已迁入主库，不再有 voice DataStore）
 │   ├── network/                    · 网络（Android library · 依赖 core:domain + core:model）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
@@ -1498,7 +1498,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── local/AskUserTool.kt · 模型提问工具（#72 M4，interaction 组）：ask_user_question——question/options(1..8)/multi_select；挂起等用户拍板，答案作工具结果回模型
 │   │   │   ├── local/JobListTool.kt · 后台作业清单工具（#72 M5-B，job 组）：job_list 单件绑 BackgroundJobCenter（后台中心同一数据源，纯读；运行中计数 + 命令/状态/退出码行格式，上限 20 保最近）
 │   │   │   ├── local/SessionSearchTool.kt · 会话检索工具（#72 M3，session 组）：session_search 单件——消息全文（跨会话，命中带会话标题/角色/分片类型/片段）+ 事件日志模式（in_events=true 翻本会话执行记录；缺省回退当前会话）；limit 1..30 缺省 10
-│   │   │   ├── local/SearchToolsTool.kt · **#67 揭示通道 search_tools**（search 组）：搜池子（本地 100% 入池 + enabled server 的 MCP）四档排序 top-K=5 返回 name/组/描述〔瘦身版不带 schema——声明是唯一权威通道，免双份冗余〕，命中写 ToolRevealRegistry 会话激活集（下一轮 resolveTurn 声明进 tools）；写入端留 MineLog 取证探针；catalog 走 Lazy 破装配自引用
+│   │   │   ├── local/SearchToolsTool.kt · **#67 揭示通道 search_tools**（search 组）：搜池子（本地 100% 入池 + enabled server 的 MCP − 禁用集〔D7：禁用件池外搜不到〕）四档排序 top-K=5 返回 name/组/描述〔瘦身版不带 schema——声明是唯一权威通道，免双份冗余〕，命中写 ToolRevealRegistry 会话激活集（下一轮 resolveTurn 声明进 tools）；写入端留 MineLog 取证探针；catalog 走 Lazy 破装配自引用
 │   │   │   ├── local/AgentBackgroundJobs.kt · 子代理调度器（agent_run 唯一执行体）：每父会话活跃上限 5（实例唯一住 AgentToolDeps.backgroundJobs）；start 建子会话行（含出生锚）→ 标记运行 → `turns.start(SessionTurnRequest)`；`onFinished` 只清运行态 + 释放容量（结算由 HeadlessTurnRunner 统一投直接父级）；jobId = 子会话完整 UUID（无 sub- 前缀）；续聊只由子代理页手动调 SessionTurnService
 │   │   │   ├── mcp/                · MCP 远程工具（JSON-RPC 2.0 + SSE/Streamable-HTTP 两传输，实现 domain McpToolRegistry；不做本地 STDIO）
 │   │   │   │   ├── McpJsonRpc.kt   · JSON-RPC 助手（PROTOCOL_VERSION 2025-03-26 + request/notification/resultOf + 空安全取值）
@@ -1507,9 +1507,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── McpTool.kt      · 单个 MCP 工具（invoke → 按 inputSchema 对参数做类型强转后 client.callTool；字符串↔整数/数字/布尔双向，期望类型兼容 oneOf/anyOf 联合（FastMCP/Gradio 的 Optional[int] 形态，只认扁平 type 会整类漏转），转不动原样保留交 server 报错回炉）
 │   │   │   │   └── McpToolRegistryImpl.kt · McpToolRegistry 实现（connectionStates 流 + 会话/工具缓存并发表 + cachedToolCounts 按服务器计数；构造收共享 OkHttpClient 并按 base.newBuilder() 派生——读超时保持 0 仅给 GET SSE 长连接（健康静默≠掉线），抓包拦截器随之覆盖 MCP；另收 ToolSettingsRepository，longTaskOf(serverId) 供每次 tools/call 现读「长时任务运行」开关）
 │   │   │   ├── ToolCatalogImpl.kt  · 工具目录实现（本地 + 缓存 MCP 工具 → all/findByName/refreshMCP）
-│   │   │   ├── ToolDispatcherImpl.kt · 工具分发实现（**唯一执行入口 = 固定管道**）：查目录 → 策略 DENY → tools/pre-execute → invoke → post-execute → 出口 24K 截断；fail-closed 三律（未注册/DENY/ASK 无裁决）——#67：本地 100% 入池无闸，MCP 准入靠 server 关断连清缓存兜底
+│   │   │   ├── ToolDispatcherImpl.kt · 工具分发实现（**唯一执行入口 = 固定管道**）：查目录 → **禁用闸（D7：disabledProvider 现取，命中即拒）** → 策略 DENY → tools/pre-execute → invoke → post-execute → 出口 24K 截断；fail-closed 四律（未注册/已禁用/DENY/ASK 无裁决）——#67：本地 100% 入池无组闸，MCP 准入靠 server 关断连清缓存兜底
 │   │   │   ├── ToolApprovalHook.kt · P3 审批监听器：ASK 工具统一挂 `ToolApprovalGate`（键 sessionId:toolName；无闸 = Deny）；工具实现不持闸
-│   │   │   └── di/ToolModule.kt · toolModule：single<McpToolRegistry>（共享 OkHttpClient）/AgentHookBus（审批闸）/single<ToolDispatcher>
+│   │   │   └── di/ToolModule.kt · toolModule：single<McpToolRegistry>（共享 OkHttpClient）/AgentHookBus（审批闸）/single<ToolDispatcher>（禁用集读口 = ToolSettingsRepository.disabledToolNames 现取，D7）
 │   │   └── src/test/java/com/mine/minechat/core/tools/
 │   │       ├── ToolIdentityTest.kt · 身份即数据回归（4 例）：dispatch 快照身份进 ToolCallContext / 空串哨兵照常进工具 / goal 工具空串可读拒且不落库 / 按身份会话落库
 │   │       ├── ToolDispatcherCapTest.kt · 出口截断契约单测（5 例，2026-10-17 新建测试源集——jupiter 三件套 + useJUnitPlatform 进 build.gradle）：短结果原样 / 超长截断到 24K 且带尾注 / 错误结果同样截断且 isError 保持 / 恰好等于上限不截断 / 图片回显 URI 原样带过不受文本截断影响（2026-10-18：result.copy 语义天然带过 images，钉死防手滑改成整包重建）
@@ -1778,7 +1778,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── McpServerRepositoryImpl.kt · MCP 服务器实现（委托 McpServerDao；upsert 保留 sort_order/created_at，servers Flow 映射）
 │   │       ├── FlowRepositoryImpl.kt · 流程图实现（#65 M0：委托 FlowDao；payload 整包 JSON 编解码〔ignoreUnknownKeys 容旧〕，坏 JSON 回 null 记 W 绝不静默换默认；save 保 created_at；含 toFlowGraph/toEntity 映射对）
 │   │       ├── ToolDescriptionRepositoryImpl.kt · 工具描述覆盖实现（委托 ToolDescriptionDataStore）
-│   │       ├── ToolSettingsRepositoryImpl.kt · 工具级配置实现：委托 ToolSettingsDataStore（null 语义原样透传，缺省值在消费方 poolTools/residentTools 解析）
+│   │       ├── ToolSettingsRepositoryImpl.kt · 工具级配置实现：委托 ToolSettingsDataStore（含 D7 禁用集/常驻例外表四键透传）
 │   │       ├── VoiceProfilesRepositoryImpl.kt · 语音配置实现（M5：**存储 = provider + model**；**只认 `kind=VOICE` 的 provider**——按 (baseUrl, apiKey) 在其内复用、新建也写 VOICE，聊天 providers 永不被匹配/改写；语音参数写 model.capability_config；**启用中标志（enabled）读写 model.enabled 列**，不进 capability_config；删配置只回收 VOICE 无主 provider；profile 读回由两表现拼，网络层形状不变）
 │   │       ├── security/ApiKeyCipher.kt · api_key 落盘编解码（接口 + Android Keystore AES-256-GCM 实现：密钥不可导出、`enc:v1:<base64(iv||ct)>` 落盘、无前缀旧明文兼容读、解密失败回空串+日志）
 │   │       ├── SpeechSoundCacheImpl.kt · 朗读音频缓存实现（落 **cacheDir/tts**——派生数据，系统可随时清 = 免费失效兜底，不自写 LRU）：read 不存在/空文件/IO 失败**一律返 null 当 miss 绝不抛**（否则首次朗读必失败）；write 走临时文件+改名（读者看不到半截），失败静默（缓存写不进不该让朗读失败）；**fileFor**（2026-11-04）= 已落盘文件路径（isFile 且长度 > 0，空文件同 read 当 miss——播放器拿零长度文件会报错）；不做容量管理（与系统清理抢地盘属过度设计）

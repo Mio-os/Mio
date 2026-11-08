@@ -73,6 +73,8 @@ internal class ChatGenerationHost(
     // #67 激活制：会话激活集读口（Lazy 同口径）。
     revealRegistry: Lazy<com.mine.minechat.core.domain.tool.ToolRevealRegistry>,
     promptAssembler: Lazy<ChatPromptAssembler>,
+    // D7：per-tool 禁用集 + 常驻例外表读口（Lazy 同口径）。
+    private val toolSettingsRepo: Lazy<com.mine.minechat.core.domain.repository.ToolSettingsRepository>,
     // 记忆沉淀调度器（M1，Lazy 同口径——避免冷启动首帧连 memory.db 一起拉起）。
     consolidationScheduler: Lazy<com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler>,
     // 会话事件日志（M0，Lazy 同口径）。
@@ -155,6 +157,7 @@ internal class ChatGenerationHost(
             toolCatalog = toolCatalog.value,
             toolDispatcher = toolDispatcher.value,
             toolDescriptionRepo = toolDescriptionRepo.value,
+            toolSettingsRepo = toolSettingsRepo.value,
             mcpServerRepo = mcpServerRepo.value,
             revealRegistry = revealRegistry.value,
             promptAssembler = promptAssembler.value,
