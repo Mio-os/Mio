@@ -1,3 +1,11 @@
+## 2026-11-08 · 材质系统 P5 批次 a：配置地基（MaterialConfig + 编解码 + 引擎三级解析 + DataStore）
+
+- **触发**：用户拍板 P5 编辑器形态（设置页配置界面 + 全局档/槽位覆盖/预设档，无「编辑模式」），令开工。
+- **改了什么**：① `MaterialConfig`（global + slotOverrides 按需诞生）+ `LocalMaterialConfig`；② `MaterialConfigCodec`（JSON 运行时 API 零注解，容错 R6：不可解码整体丢弃回退内置包/未知槽位键透传/坏 JSON 空配置）；③ 引擎三级解析（覆盖 > 全局 > 内置包，`specFor` 纯函数）+ `rememberSurfaceEngine` 自动吃配置（调用点零改动）；④ DataStore `material_config` 键（JSON 透传）。
+- **影响什么逻辑**：零行为变化（空配置 = 现状）。P5 编辑器 UI（全局档填充选择器 + 槽位覆盖 + 预设档 + app 根层 LocalMaterialConfig 接线）为批次 b——UI 落地后用户可试。
+- **验证**：MaterialConfigCodecTest 7 例 + SurfaceEngineSpecPriorityTest 4 例全绿；`:app` 编译 + designsystem 单测 + lineGate 全绿。
+- **连带**：材质系统方案 §6 P5 批次 a；FILETREE（+MaterialConfig/MaterialConfigCodec/两测试节点）；本条。
+
 ## 2026-11-08 · 材质系统 P4 批次 b：Image 图片材质全链，P4 整期完成（六种填充方法全部入册）
 
 - **触发**：用户令 P4-b。

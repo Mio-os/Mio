@@ -108,16 +108,24 @@ private fun resolveImageFill(spec: FillSpec.Image): SurfaceFill.Image {
     )
 }
 
-// 引擎本体：玻璃偏好由页面根注入（rememberSurfaceEngine），采样源逐调用点上报
+// 引擎本体：玻璃偏好由页面根注入（rememberSurfaceEngine），采样源逐调用点上报；
+// 材质配置三级解析（D4/D17）：槽位覆盖 > 全局默认 > 内置包（覆盖/全局存在时玻璃闸只对回退包起作用）
 @Stable
-class SurfaceEngine(val glassEnabled: Boolean) {
+class SurfaceEngine(
+    val glassEnabled: Boolean,
+    internal val config: MaterialConfig = MaterialConfig(),
+) {
+
+    // 三级解析（纯函数，单测口径）
+    internal fun specFor(slot: SurfaceSlot, useGlass: Boolean): SurfaceSpec =
+        config.slotOverrides[slot.name]
+            ?: config.global
+            ?: surfaceSpecPack(useGlass)[slot]
 
     // 槽位解析：玻璃开关 × 采样源在位 → 玻璃规格，否则颗粒规格；只解析本槽，不再整包重建
     @Composable
-    fun surface(slot: SurfaceSlot, hazeState: HazeState?): SurfaceStyle {
-        val spec = surfaceSpecPack(glassEnabled && hazeState != null)[slot]
-        return resolveSurfaceStyle(spec)
-    }
+    fun surface(slot: SurfaceSlot, hazeState: HazeState?): SurfaceStyle =
+        resolveSurfaceStyle(specFor(slot, glassEnabled && hazeState != null))
 
     // 槽位解析（环境采样源，D15）：取最近祖先 Backdrop，各作用域各采各的；
     // 深度超 D16 预算的作用域玻璃自动降颗粒
@@ -143,5 +151,7 @@ private val DefaultEngine = SurfaceEngine(glassEnabled = false)
 val LocalSurfaceEngine = staticCompositionLocalOf { DefaultEngine }
 
 @Composable
-fun rememberSurfaceEngine(glassEnabled: Boolean): SurfaceEngine =
-    remember(glassEnabled) { SurfaceEngine(glassEnabled) }
+fun rememberSurfaceEngine(glassEnabled: Boolean): SurfaceEngine {
+    val config = LocalMaterialConfig.current
+    return remember(glassEnabled, config) { SurfaceEngine(glassEnabled, config) }
+}

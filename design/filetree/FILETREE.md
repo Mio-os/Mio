@@ -1876,6 +1876,8 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   │   ├── SurfaceSpecPacks.kt · SurfaceSlot 13 槽枚举 + SurfaceSpecPack 槽位容器 + mineGlassSpecs/mineSolidSpecs 两内置包（配方与旧 pack 逐值对齐：块面 16dp/输入框 12dp/发丝 1dp/颗粒 0.2）+ surfaceSpecPack(useGlass) 选择口
 │           │   │   │   ├── SurfaceEngine.kt    · 表面引擎：玻璃判据唯一居住地（glassEnabled × 采样源在位）+ resolveColorSpec/resolveSurfaceStyle（Spec→SurfaceStyle）+ LocalSurfaceEngine（默认玻璃关）+ rememberSurfaceEngine + surface(slot) 环境重载（取最近祖先 Backdrop，D15）；页面根注入一次，全树单槽解析
 │           │   │   │   ├── Backdrop.kt       · 背景作用域（D15/D16）：Backdrop(hazeState, depth) + LocalBackdrop（最近祖先背景）+ MaxGlassDepth=2 嵌套预算 + backdropHazeFor 纯提取（深度超预算玻璃降颗粒）
+│           │   │   │   ├── MaterialConfig.kt · 材质配置（P5）：global 全局默认 + slotOverrides 槽位覆盖（键 = 槽位名按需诞生）+ LocalMaterialConfig 广播；全 null = 跟随内置包现状
+│           │   │   │   ├── MaterialConfigCodec.kt · 配置编解码（P5）：Spec 树 ↔ JSON 运行时 JsonObject API（零注解零插件）；容错 R6：不可解码部件整体丢弃回退内置包、未知槽位键透传、坏 JSON 空配置
 │           │   │   │   ├── SurfaceStyle.kt    · 渲染态数据模型：SurfaceFill（Solid 平涂 / Grain 平色+softlight 颗粒 / **Gradient 渐变（色站+CSS 语义角度，P4）** / Glass tint+已解析 HazeBlurStyle）+ SurfaceStroke + SurfaceStyle(fill, stroke, elevation) + untinted()（气泡关 = 无色玻璃 / 完全隐身）
 │           │   │   │   ├── GrainTexture.kt    · 噪点贴图登记处（GrainTextures.softNoise）+ 进程级 BitmapShader REPEAT Brush 缓存（物理像素平铺、一张只解码一次）
 │           │   │   │   └── SurfaceModifier.kt · Modifier.surface 渲染唯一收口：shadow（最外层）→ 填充（Glass=clip+hazeBlur 无源降级 tint；Grain=clip+同层两笔底色+颗粒；Gradient=clip+drawBehind 渐变〔端点按节点尺寸求，CSS 语义角度〕；Image=clip+未就绪保守 scrim 黑0.5/就绪 Crop 覆盖铺图+可读性遮罩〔P4〕；Solid=background(color, shape)）→ 描边；零组合期调用；gradientEndpoints/coverPlacement 纯数学
@@ -2045,7 +2047,9 @@ MineChat/  (D:\Mine\MineChat)
 │       │       ├── SurfaceSpecPackTest.kt · 材质两内置包契约 7 例（纯 JVM）：13 槽全在册 · 玻璃包块面 16/输入框 12 + 发丝零投影 · 颗粒包混色底+Grain · 同配槽跨包一致（snackbar/底栏/弹窗外壳）· 底栏实底不调和 · snackbar 语义双槽 · 选择器翻包
 │       │       ├── BackdropTest.kt · Backdrop 作用域契约 4 例（纯 JVM）：无背景降颗粒 · 页面 depth0 可采 · 嵌套一层 depth1 可采（侧边栏条目场景）· 深度超预算 depth2/3 降颗粒（D16）
 │       │       ├── GradientEndpointsTest.kt · 渐变端点数学 4 例（纯 JVM）：0° 左→右 · 90° 上→下 · 180° 右→左 · 45° 对角中心对称
-│       │       └── ImageCoverTest.kt · 图片覆盖铺法数学 3 例（纯 JVM）：宽图高度撑满水平居中 · 高图宽度撑满垂直居中 · 等比零偏移
+│       │       ├── ImageCoverTest.kt · 图片覆盖铺法数学 3 例（纯 JVM）：宽图高度撑满水平居中 · 高图宽度撑满垂直居中 · 等比零偏移
+│       │       ├── MaterialConfigCodecTest.kt · 配置编解码契约 7 例（纯 JVM）：全量往返 · 空配置往返 · 未知填充种类该槽丢弃 · 未知色源 spec 丢弃 · 未知槽位键保留 · 坏 JSON 空配置 · 渐变校验
+│       │       └── SurfaceEngineSpecPriorityTest.kt · 引擎三级解析契约 4 例（纯 JVM）：覆盖最优先 · 全局次之 · 皆无回退内置包受玻璃闸 · 覆盖存在时玻璃闸不影响该槽
 │       ├── src/test/java/com/mine/minechat/core/designsystem/component/
 │       │   ├── AppSnackbarStateTest.kt · 提示条存活/固定/展开契约 6 例（纯 JVM）：show 覆盖未固定条 · 固定条不被顶掉且新提示排队、关闭后补显 · 排队只留最新一条 · 展开即固定且收起不回退固定 · 无排队时 dismiss 清空 · 存活策略（绿条计时 / 红条常驻 / 固定条常驻）
 │       │   ├── SvgSilhouetteTest.kt · 剪影判定单测 7 例（JUnit5）：currentColor/无 fill 判剪影 · 写死黑白灰单色仍判剪影（#000 与 black 同色不裂两种）· 写死品牌色（粉/gold/rgb 彩色）不判剪影 · 真彩多色不判 · 黑白双色保守判真彩 · fill-opacity/stroke-width/fill-rule 不误当颜色 · 渐变看 stop-color、none/transparent 跳过

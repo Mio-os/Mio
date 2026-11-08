@@ -46,6 +46,8 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.coil.compose)
     implementation(libs.coil.svg)
+    // 材质配置编解码（P5）：运行时 JsonObject API，零注解零插件
+    implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.ui.tooling.preview)
 
     debugImplementation(libs.androidx.ui.tooling)

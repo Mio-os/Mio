@@ -49,6 +49,8 @@ class SettingsDataStore(private val context: Context) {
     private val keyProfilePersona = stringPreferencesKey("user_persona")
     private val keyFontGroupId = stringPreferencesKey("font_group")
     private val keyCustomFonts = stringPreferencesKey("custom_fonts")
+    // 材质配置（P5）：原样存取 JSON（编解码归 designsystem MaterialConfigCodec）；空串 = 未配置
+    private val keyMaterialConfig = stringPreferencesKey("material_config")
     private val keyFontSize = intPreferencesKey("font_size")
     private val keyFontWeight = intPreferencesKey("font_weight")
     // 崩溃兜底调试：常开日志开关（开启后启动即自动录制 logcat，崩溃时自动留档）
@@ -134,6 +136,13 @@ class SettingsDataStore(private val context: Context) {
     // 毛玻璃效果全局一闸：消息侧玻璃 + 输入框
     suspend fun setGlassBlur(enabled: Boolean) {
         context.settingsDataStore.edit { prefs -> prefs[keyGlassBlur] = enabled }
+    }
+
+    // 材质配置（P5）：JSON 原样透传；空串 = 清除（回内置包现状）
+    val materialConfig: Flow<String> = context.settingsDataStore.data.map { prefs -> prefs[keyMaterialConfig] ?: "" }
+
+    suspend fun setMaterialConfig(json: String) {
+        context.settingsDataStore.edit { prefs -> prefs[keyMaterialConfig] = json }
     }
 
     // 侧边栏模式（enum.name 落盘）
