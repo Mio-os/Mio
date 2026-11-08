@@ -36,7 +36,7 @@ internal suspend fun LazyListState.scrollOrYield(block: suspend LazyListState.()
 
 // 消息列表全部滚动副作用（反转布局，原点 = index 0 = 视觉底）：
 // 流式增长/图片落地/展开收起天然钉底（原点不动，零滚动调用）；程序滚动只有显式意图
-// （发送回底 / 回底 FAB / 跟随中新消息 / 跟随带内扫残差），全部挂起式让位手势——
+// （发送回底 / 回底 FAB / 跟随中新消息 / 跟随带内扫残差 / 脱离中读位锚定补偿），全部挂起式让位手势——
 // 无 fire-and-forget 电平，「派发时合法、生效时在手势中」一类事故结构性不存在。
 // 2026-11-08 官方对齐（JetChat Conversation.kt）：回底只挂用户显式意图——
 // 旧「awaitingFirstToken 上升沿回底」已退役（内核相位轮间闪变会拽走在读历史的用户）。
@@ -112,5 +112,32 @@ internal fun MessageListScrollEffects(
             .filter { it }
             .distinctUntilChanged()
             .collect { loadOlder() }
+    }
+
+    // 6. 读位锚定补偿（Scroll Anchoring，use-stick-to-bottom 同义，2026-11-09）：脱离跟随时锚点若坐在
+    //    正在长高/收短的末条消息上，增量会把锚点上方正在读的内容整体顶走（反转布局锚定 = 该消息底边，
+    //    item 内长高 ⇒ 上方子内容整体上移）——按同增量同号补一记滚动让视口跟着内容走、画面冻结；
+    //    现场闸与④一致（手指在屏/滚动中一律不碰，让位手势），且只补「首可见项 = 末条」的增量
+    //    （锚在旧消息上时末条增长发生在锚点之下，天然不动，无需也不许补偿）
+    LaunchedEffect(listState, followState) {
+        var prevKey: Any? = null
+        var prevSize = 0
+        snapshotFlow {
+            val first = listState.layoutInfo.visibleItemsInfo.firstOrNull()
+            if (first == null) null else first.key to first.size
+        }.collect { entry ->
+            if (entry == null) {
+                prevKey = null
+                return@collect
+            }
+            val (key, size) = entry
+            val delta = if (key == prevKey) size - prevSize else 0
+            prevKey = key
+            prevSize = size
+            if (delta == 0) return@collect
+            if (latestFollow.isFollowing || touchFlag.touching || listState.isScrollInProgress) return@collect
+            if (key != latestLastId) return@collect
+            listState.scrollOrYield { scrollBy(delta.toFloat()) }
+        }
     }
 }

@@ -35,7 +35,10 @@ internal class FollowState(
         mode = FollowMode.Following
     }
 
-    // 恢复到历史中段起步：初始即脱离，之后的增长不把读者拽回底
+    // 显式脱离（不自动回跟，恢复只靠用户回带/FAB/发送）：
+    // ① 恢复到历史中段起步：初始即脱离，之后的增长不把读者拽回底；
+    // ② 读位 = 离底意图（2026-11-09 用户拍板「点开在读、在读就别带我走」）：用户点开内容卡在读 ⇒ 立即脱离，
+    //    与 follow()（发送/FAB = 回底意图）互为镜像
     fun startDetached() {
         mode = FollowMode.Detached
     }

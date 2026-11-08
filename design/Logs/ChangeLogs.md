@@ -1,3 +1,13 @@
+## 2026-11-09 · 读位两律：点开即停跟 + 读位锚定补偿（「展开思考被自动带入」根治，用户拍板「点开在读、在读就别带我走」）
+
+- **触发**：用户真机报障——处于底部点「展开思考」往上看，系统仍判自动跟随、被流式带着走；昨日效应⑤退役修的是「脱离后被轮边界拽回」，本复现从未脱离（展开是零滚动动作，纯滚动位判据看不见它），所以那版修复对该场景天然不参与。官方对拍（JetChat Conversation.kt 全文 + use-stick-to-bottom README）：JetChat 无流式/无展开，此问题域无官方现成答案；use-stick-to-bottom（AI chat 域参照）显式实现 Scroll Anchoring——据此拼两层。
+- **改了什么（两律，3 文件小刀）**：
+  1. **判定层·读位 = 显式离底意图**：`MessageList` 增效应——`readingState.isReading` 上升沿 ⇒ `followState.startDetached()`。用户点开任何内容卡（折叠行/摘要/触发卡/思考步，经既有 `rememberReadingToken` 通道）在读 ⇒ 立即脱离跟随，流式钉底/扫残差/新消息回原点全部不再拽人；读位结束**不自动复跟**（回底只靠用户拉回带内 / FAB / 发送），与 `follow()`（发送/FAB = 回底意图）互为镜像；`FollowState.startDetached` KDoc 扩双职责。
+  2. **物理层·读位锚定补偿**：`MessageListScrollEffects` 新效应⑥——Detached 且首可见项 = 末条消息时（反转布局锚定 = 该消息底边），该 item 每次长高/收短 Δ ⇒ 同号补一记 `scrollBy(Δ)` 冻结读位画面（Scroll Anchoring，use-stick-to-bottom 同义）；现场闸与扫残差一致（手指在屏/滚动中一律不碰，挂起式让位手势）；锚在旧消息上时不补（末条增长发生在锚点之下天然不动）。
+- **影响什么逻辑**：展开思考后读历史/读思考，流式尾增长、展开收起、迟到图片都不再顶走正在读的内容（收起回跳家族同根消除）；点开折叠行时被点的头部行留在指尖、内容原地向下揭示（原行为是头部行被顶上移）；纯跟随路径（不点开）零变化。读位 token 通道从「仅供折盒延后」恢复为双消费者（折盒延后 + 跟随脱离）。
+- **验证**：`:feature:chat` 编译 + 全量单测 + 根 `lineGate` + `:app:compileDebugKotlin` 全绿；`minechat-release-20261109-02-37.apk` 已装机（数据保留）。**真机验收（归用户）**：① 生成中在底部点开折叠行/思考行 → 不再被流式带着走，读的内容画面冻结；② 点开时被点的行留在指尖、内容向下揭示；③ 读位收起后不瞬跳回底（FAB 可回）；④ 纯跟随（不点开）流式贴底跟手不回归；⑤ 冷启动首滑不回归。
+- **连带**：`ui-rules.md` §3.9 现实现段补读位两律；`docs/渲染/滚动与跟随实现全账.md` §13.2 表修正（旧⑤退役后编号重排 + 新⑥）+ 新 §13.4 读位两律；FILETREE（FollowState/MessageList/MessageListScrollEffects/ReadingState/ListAnchor 五条目）；本条。
+
 ## 2026-11-09 · 修复：冷启动 StackOverflow（派发统一引入的 Koin 构造环，lazy 断环）
 
 - **触发**：用户真机报障——装 02-05 包后直接闪退，崩溃页重进也闪退。崩溃栈取证（R8 mapping 反查）：`StackOverflowError`，环 = `consolidationScheduler → MemoryConsolidator(turns=eager) → SessionTurnService → HeadlessTurnRunner → get<ChatGenerationHost>()` ×（ChatGenerationHost 构造期回拉 scheduler lazy）无限重入。
