@@ -33,10 +33,11 @@ import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.log.MineLog
+import com.mine.minechat.feature.chat.message.parts.LocalBodyStreaming
+import com.mine.minechat.feature.chat.message.parts.ToolPageCharBudget
 import com.mine.minechat.feature.chat.message.parts.ToolPagingEnableChars
 import com.mine.minechat.feature.chat.message.parts.respectMessageSurface
 import com.mine.minechat.feature.chat.message.parts.toolLineOffsets
-import com.mine.minechat.feature.chat.message.parts.toolVisibleEnd
 import com.mine.minechat.feature.chat.R
 import dev.chrisbanes.haze.HazeState
 import java.util.Locale
@@ -87,19 +88,23 @@ fun MarkdownCodeBlock(
 }
 
 // 代码正文：等宽字体、横向滚动、不换行；按 language 语法着色，未收录/超长退化为纯文本。
-// 行级分段（同 ToolJsonSection 口径）：超 ToolPagingEnableChars 的块首帧只铺一页（300 行/2 万字符），
-// 回屏断行成本按页摊平——分页块恒超 8192 高亮上限 = 纯文本，切片零着色损失。
+// 行级分段（2026-11-08 顿感实测校准）：断行成本驱动 = 行数非字符——行 > 150（≈3.5 屏）或
+// 字符 > 2 万（单行怪物闸）才分页，页 = 150 行/2 万字符；单页断行 ≤~1.5ms，回屏/续载摊到多帧。
 @Composable
 private fun CodeBody(code: String, language: String) {
     val colors = MaterialTheme.codeHighlightColors
-    val offsets = remember(code) { if (code.length > ToolPagingEnableChars) toolLineOffsets(code) else null }
+    val streaming = LocalBodyStreaming.current
+    val totalLines = remember(code) { code.count { it == '\n' } + 1 }
+    val offsets = remember(code, totalLines) {
+        if (totalLines > CodePageLines || code.length > ToolPagingEnableChars) toolLineOffsets(code) else null
+    }
     var pages by rememberSaveable { mutableIntStateOf(1) }
-    val endLine = if (offsets != null) toolVisibleEnd(offsets, pages) else 0
+    val endLine = if (offsets != null) codeVisibleEnd(offsets, pages) else totalLines
     val visible = if (offsets != null) code.substring(0, offsets[endLine]) else code
     val hasMore = offsets != null && endLine < offsets.size - 1
-    // TODO(debug) 空白取证（结案后删）：分页块回屏重组参数账 + 文本测量耗时（顿感直接读数）
-    if (offsets != null) {
-        MineLog.w("CodeProbe", "组合 len=${code.length} 总行=${offsets.size - 1} 已铺行=$endLine 页=$pages")
+    // TODO(debug) 空白取证（结案后删）：全代码块组合参数账（流式期跳过防刷屏）
+    if (!streaming) {
+        MineLog.w("CodeProbe", "组合 len=${code.length} 行=$totalLines 铺行=$endLine 页=$pages")
     }
     // 着色异步化：主线程零 tokenize——缓存命中/空串/超长 = 同步终值；未命中先纯文本
     // 占位（新代码即时可见）、Default 侧补色（流式着色滞后 1~2 帧，详见 [rememberHighlightedAsync]）
@@ -119,14 +124,8 @@ private fun CodeBody(code: String, language: String) {
                 color = MaterialTheme.textColors.primary,
                 modifier = Modifier
                     .horizontalScroll(rememberScrollState())
-                    // 探针只挂分页块：小代码块零开销；量的是 Text 断行测量（顿感的本体）
-                    .then(
-                        if (offsets != null) {
-                            Modifier.codeMeasureProbe(lines = endLine)
-                        } else {
-                            Modifier
-                        },
-                    ),
+                    // 探针全块挂载（顿感本体读数）；流式期直通零计时
+                    .codeMeasureProbe(lines = endLine, logging = !streaming),
             )
         }
         if (hasMore) {
@@ -135,8 +134,39 @@ private fun CodeBody(code: String, language: String) {
     }
 }
 
-// TODO(debug) 空白取证（结案后删）：分页块文本测量耗时探针（release 直写，仅分页块挂载）
-private fun Modifier.codeMeasureProbe(lines: Int): Modifier = layout { measurable, constraints ->
+// 代码块分段常数：激活门槛与页长同值——超过它的块才值得摊，页 = 一帧可负担的断行量
+private const val CodePageLines = 150
+
+// 从 [fromLine] 起一页的末行（不含）：行数或字符预算先到即收；第一行无条件入页（不产生空页）。
+private fun codePageEnd(offsets: IntArray, fromLine: Int): Int {
+    val totalLines = offsets.size - 1
+    if (fromLine >= totalLines) return totalLines
+    var end = fromLine
+    while (end < totalLines) {
+        if (end > fromLine &&
+            (end - fromLine >= CodePageLines || offsets[end + 1] - offsets[fromLine] > ToolPageCharBudget)
+        ) break
+        end++
+    }
+    return end
+}
+
+// [pages] 页对应的已铺末行（超页数夹到末尾，永不超过总行数）。
+private fun codeVisibleEnd(offsets: IntArray, pages: Int): Int {
+    val totalLines = offsets.size - 1
+    var end = 0
+    repeat(pages.coerceAtLeast(1)) {
+        if (end < totalLines) end = codePageEnd(offsets, end)
+    }
+    return end
+}
+
+// TODO(debug) 空白取证（结案后删）：代码块文本断行测量耗时探针（release 直写；logging=false 直通零开销）
+private fun Modifier.codeMeasureProbe(lines: Int, logging: Boolean): Modifier = layout { measurable, constraints ->
+    if (!logging) {
+        val placeable = measurable.measure(constraints)
+        return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
     val start = System.nanoTime()
     val placeable = measurable.measure(constraints)
     val ms = (System.nanoTime() - start) / 1_000_000.0
