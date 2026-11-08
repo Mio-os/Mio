@@ -14,6 +14,9 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
@@ -124,7 +127,7 @@ fun EditorToggleField(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(Dimens.editorFieldCorner))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), RoundedCornerShape(Dimens.editorFieldCorner))
             .padding(horizontal = Dimens.editorFieldPaddingH, vertical = Dimens.editorFieldPaddingV),
         verticalAlignment = Alignment.CenterVertically,
     ) {

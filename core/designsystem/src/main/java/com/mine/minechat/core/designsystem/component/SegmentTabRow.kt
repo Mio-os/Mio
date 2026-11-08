@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalMinimumInteractiveComponentEnforcement
 import androidx.compose.material3.MaterialTheme
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -92,7 +95,7 @@ fun SegmentTabRow(
                     shape = RoundedCornerShape(Dimens.segmentTabCorner),
                 )
                 .clip(RoundedCornerShape(Dimens.segmentTabCorner))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), RoundedCornerShape(Dimens.segmentTabCorner))
                 .padding(Dimens.segmentTabInnerPadding),
         ) {
             val gapPx = with(density) { Dimens.segmentTabGap.toPx() }
@@ -139,7 +142,7 @@ fun SegmentTabRow(
                         .width(with(density) { span.width.coerceAtLeast(0f).toDp() })
                         .height(Dimens.segmentTabHeight)
                         .clip(RoundedCornerShape(Dimens.segmentTabButtonCorner))
-                        .background(MaterialTheme.colorScheme.surfaceBright),
+                        .surface(solidStyle(SchemeColorSlot.SurfaceBright), RoundedCornerShape(Dimens.segmentTabButtonCorner)),
                 )
 
                 // 可点范围 = 当前窗口内的段（窗口连续滚动时用四舍五入决定命中归属）

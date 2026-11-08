@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,10 +56,13 @@ fun SheetDetailSection(
                 }
             }
         }
+        val sectionShape = RoundedCornerShape(Dimens.cardGroupCorner)
         Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(Dimens.cardGroupCorner),
-            color = MaterialTheme.colorScheme.surfaceBright,
+            modifier = Modifier
+                .fillMaxWidth()
+                .surface(solidStyle(SchemeColorSlot.SurfaceBright), sectionShape),
+            shape = sectionShape,
+            color = Color.Transparent,
         ) {
             Column(
                 modifier = Modifier.padding(Dimens.spacingM),

@@ -9,6 +9,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.RectangleShape
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -62,11 +66,11 @@ fun AppNavHost(
     val backStack = rememberNavBackStack(ChatRoute)
     // 锚点基建：chat 胶囊上报，两层消费
     val homeAnchor = remember { HomeZoomAnchor() }
-    // 铺一层不透明页面底色，防转场露出白色 window 背景
+    // 铺一层不透明页面底色（surface 纯色槽），防转场露出白色 window 背景
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surfaceContainer),
+            .surface(solidStyle(SchemeColorSlot.SurfaceContainer), RectangleShape),
     ) {
         SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
             CompositionLocalProvider(

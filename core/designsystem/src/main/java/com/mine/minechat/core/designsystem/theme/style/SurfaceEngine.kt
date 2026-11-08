@@ -99,6 +99,12 @@ class SurfaceEngine(val glassEnabled: Boolean) {
 fun solidStyle(slot: SchemeColorSlot, alpha: Float = 1f): SurfaceStyle =
     resolveSurfaceStyle(SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Scheme(slot), alpha)))
 
+// M3 宿主 adapter：槽位纯色 → Color 值（Scaffold containerColor / 渐隐 Brush 等
+// 需要「色值」而非 Modifier 的场合；无材质限制，未来换 Spec 即换面）
+@Composable
+fun solidColor(slot: SchemeColorSlot): Color =
+    (solidStyle(slot).fill as? SurfaceFill.Solid)?.color ?: Color.Transparent
+
 // 默认引擎 = 玻璃关（@Preview / 未注入页面 / 恒颗粒表面一律落颗粒包，与旧 surfaceStylePack(false) 同观感）
 private val DefaultEngine = SurfaceEngine(glassEnabled = false)
 

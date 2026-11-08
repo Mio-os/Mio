@@ -19,6 +19,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidColor
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -121,7 +125,7 @@ private fun Wheel(
                 .padding(horizontal = 40.dp)
                 .height(wheelItemHeight)
                 .clip(RoundedCornerShape(wheelHighlightRadius))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), RoundedCornerShape(wheelHighlightRadius)),
         )
         LazyColumn(
             state = listState,
@@ -160,7 +164,7 @@ private fun WheelItem(label: String, selected: Boolean) {
 // 顶部/底部渐隐遮罩：让选项淡入淡出到弹层底色，模拟滚轮桶型
 @Composable
 private fun BoxScope.FadeMask(atTop: Boolean) {
-    val sheetColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val sheetColor = solidColor(SchemeColorSlot.SurfaceContainerLow)
     val brush = if (atTop) {
         Brush.verticalGradient(listOf(sheetColor, sheetColor.copy(alpha = 0f)))
     } else {

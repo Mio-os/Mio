@@ -8,6 +8,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -39,9 +43,11 @@ fun SegmentTabAction(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.size(Dimens.segmentTabActionSize),
+        modifier = modifier
+            .size(Dimens.segmentTabActionSize)
+            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), CircleShape),
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = Color.Transparent,
         shadowElevation = Dimens.segmentTabElevation,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
     ) {

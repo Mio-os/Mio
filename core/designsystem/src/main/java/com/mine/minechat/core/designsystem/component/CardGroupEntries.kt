@@ -17,6 +17,11 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.RectangleShape
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidColor
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -160,7 +165,7 @@ internal fun CardGroupListItem(
                     )
                 } else Modifier
             ),
-        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceBright),
+        colors = ListItemDefaults.colors(containerColor = solidColor(SchemeColorSlot.SurfaceBright)),
     ) {
         item.headlineContent()
     }
@@ -209,7 +214,7 @@ internal fun CardGroupExpandableListItem(
                     indication = LocalIndication.current,
                     onClick = { item.onExpandedChange(!item.expanded) },
                 ),
-            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceBright),
+            colors = ListItemDefaults.colors(containerColor = solidColor(SchemeColorSlot.SurfaceBright)),
         ) {
             item.headlineContent()
         }
@@ -217,7 +222,7 @@ internal fun CardGroupExpandableListItem(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceBright),
+                    .surface(solidStyle(SchemeColorSlot.SurfaceBright), RectangleShape),
             ) {
                 item.expandedContent()
             }
@@ -250,7 +255,7 @@ internal fun CardGroupHeader(
                             bottomEnd = bottomCorner,
                         )
                     )
-                    .background(MaterialTheme.colorScheme.surfaceBright)
+                    .surface(solidStyle(SchemeColorSlot.SurfaceBright), RectangleShape)
                     .padding(
                         start = Dimens.cardGroupHeaderStart,
                         top = Dimens.cardGroupHeaderTop,

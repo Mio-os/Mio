@@ -1,3 +1,11 @@
+## 2026-11-08 · 材质系统 P2 收官：T2 adapter + 措辞中性化（无闸无名单，观感不变）
+
+- **触发**：用户裁定「不要任何例外/基础性过滤/黑白名单，到时候用什么加什么」——窗口玻璃不受限，唯一前置是跨窗采样语义（库行为事实）。
+- **改了什么**：① 方案 D13/F4/§3.2 矩阵/§3.7/§3.10 的「暂缓/❌/永不」措辞全清成中性事实（窗口玻璃无任何限制，P3 LocalBackdrop 落地即用）；② 新增 `solidColor(slot)` M3 宿主 adapter；③ T2 实测 44 件窗口宿主大多走 M3 默认容器色（零读取），显式读取的 12 文件全迁移——WheelSheet/AppNavHost/CardGroupEntries/EditorFields/SegmentTabRow/ValuePill/SegmentTabAction/SettingsPage/SettingsTabsPage/SheetDetailSection/SettingsLayout。
+- **影响什么逻辑**：观感零变化。**P2 整期完成**：目录内组件不再自读 colorScheme 取容器色（文字色归 #74 语义层）；引擎无任何材质过滤/名单。
+- **验证**：`:app:compileDebugKotlin` + `:core:designsystem:testDebugUnitTest` + `lineGate` 全绿。
+- **连带**：材质系统方案 §6 T2 记录（P2 收官）；本条。
+
 ## 2026-11-08 · 材质系统 P2·T1 批次 c：feature 页面件 16 文件收口，T1 全部完成（观感不变）
 
 - **触发**：T1 批次 b 交付后续批（材质系统 P2）。

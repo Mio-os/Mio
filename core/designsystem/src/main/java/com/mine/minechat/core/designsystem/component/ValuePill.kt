@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,7 +28,7 @@ fun ValuePill(text: String, modifier: Modifier = Modifier) {
         modifier = modifier
             .height(Dimens.valuePillHeight)
             .clip(RoundedCornerShape(percent = 50))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), RoundedCornerShape(percent = 50))
             .padding(horizontal = Dimens.valuePillPaddingH),
     ) {
         Text(
