@@ -28,6 +28,17 @@ class SessionRepositoryImpl(
     override fun observeChildren(parentSessionId: String): Flow<List<ChatSession>> =
         sessionDao.observeChildren(parentSessionId).map { rows -> rows.toDomainList() }
 
+    // 沉淀会话列表（2026-11-09 面板分家）：parentSessionId 空 = 全局域（builtin_system 名下）
+    override fun observeMemorySessions(parentSessionId: String?): Flow<List<ChatSession>> =
+        if (parentSessionId == null) {
+            sessionDao.observeGlobalMemorySessions().map { rows -> rows.toDomainList() }
+        } else {
+            sessionDao.observeMemoryChildren(parentSessionId).map { rows -> rows.toDomainList() }
+        }
+
+    override fun observeMemorySessionsOfAssistant(assistantId: String): Flow<List<ChatSession>> =
+        sessionDao.observeMemorySessionsOfAssistant(assistantId).map { rows -> rows.toDomainList() }
+
     override suspend fun sessionIdsOfAssistant(assistantId: String): List<String> =
         sessionDao.idsByAssistant(assistantId)
 

@@ -9,8 +9,15 @@ interface SessionRepository {
     // 某助手的会话列表
     fun observeByAssistant(assistantId: String): Flow<List<ChatSession>>
 
-    // 某父会话名下的子代理会话，子代理面板用
+    // 某父会话名下的真子代理会话，子代理面板用（2026-11-09 面板分家：只列 SUBAGENT）
     fun observeChildren(parentSessionId: String): Flow<List<ChatSession>>
+
+    // 沉淀会话列表（记忆页/后台中心消费）：parentSessionId 非空 = 会话域（源会话名下）；
+    // 空 = 全局域（挂 builtin_system 名下）；助手域走 observeMemorySessionsOfAssistant。
+    fun observeMemorySessions(parentSessionId: String?): Flow<List<ChatSession>>
+
+    // 沉淀会话列表（助手域）：源会话属于该助手的 MEMORY 子会话并集。
+    fun observeMemorySessionsOfAssistant(assistantId: String): Flow<List<ChatSession>>
 
     // 某助手名下全部会话 id（含子会话），删助手前收集附属存储清单用
     suspend fun sessionIdsOfAssistant(assistantId: String): List<String>

@@ -19,10 +19,9 @@
     <string name="memory_consolidation_never">还没沉淀过；聊天后自动触发</string>
     <string name="memory_consolidation_organize">立即沉淀</string>
     <!-- 沉淀历史弹窗（底栏左侧圆；这个域、这条沉淀路的历史 + 状态） -->
-    <string name="memory_history_title">沉淀历史</string>
-    <string name="memory_history_empty">还没有沉淀记录</string>
+    <string name="memory_history_title">沉淀会话</string>
+    <string name="memory_history_empty">暂无沉淀会话</string>
     <string name="memory_history_close">关闭</string>
-    <string name="memory_history_clear">清空历史</string>
     <!-- 导出（VM zip 打包逻辑已备，UI 暂无出口——恢复时补回顶栏/页尾动作行 + SAF launcher） -->
 
     <!-- 助手记忆页（三级同构：两页签「角色画像 / 综合记忆」，标题同全局页就叫「记忆」） -->

@@ -57,7 +57,5 @@
     <string name="model_select_current">当前模型</string>
 
     <!-- 沉淀历史 run 行（记忆页历史弹窗 + 聊天页后台中心沉淀弹窗共用） -->
-    <string name="memory_run_changed">更新 %1$d 处 · %2$s</string>
-    <string name="memory_run_no_change">无变更 · %1$s</string>
-    <string name="memory_run_failed">失败：%1$s</string>
+
 </resources>

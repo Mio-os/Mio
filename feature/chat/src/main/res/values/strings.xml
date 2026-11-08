@@ -109,6 +109,7 @@
     <string name="chat_background_subagents">子代理</string>
     <string name="chat_background_jobs">后台任务</string>
     <string name="chat_background_consolidation">记忆沉淀</string>
+    <string name="chat_background_consolidation_empty">暂无沉淀会话</string>
     <string name="chat_background_none">暂无</string>
     <string name="chat_background_running_count">进行中 %1$d</string>
     <string name="chat_background_total_count">共 %1$d</string>

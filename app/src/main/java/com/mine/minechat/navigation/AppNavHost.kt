@@ -215,6 +215,8 @@ private fun AppNavDisplay(
                             ),
                         )
                     },
+                    // 点沉淀会话行 → 进该 MEMORY 子会话页（沉淀过程可回看可续话）
+                    onOpenMemorySession = { id -> backStack.add(SubagentChatRoute(id)) },
                 )
             }
             entry<UserProfileRoute> {

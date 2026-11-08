@@ -14,6 +14,7 @@ import com.mine.minechat.feature.assistant.AssistantCardExtensionsScreen
 import com.mine.minechat.feature.assistant.AssistantCardMetaScreen
 import com.mine.minechat.feature.assistant.AssistantCardSystemScreen
 import com.mine.minechat.feature.assistant.AssistantDetailScreen
+import com.mine.minechat.feature.chat.navigation.SubagentChatRoute
 import com.mine.minechat.feature.memory.AssistantMemoryScreen
 import com.mine.minechat.feature.memory.navigation.AssistantMemoryRoute
 import com.mine.minechat.feature.memory.navigation.MemoryFileEditRoute
@@ -87,6 +88,8 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(backStack: NavBackStack
                     ),
                 )
             },
+            // 点沉淀会话行 → 进该 MEMORY 子会话页（沉淀过程可回看可续话）
+            onOpenMemorySession = { id -> backStack.add(SubagentChatRoute(id)) },
         )
     }
     entry<AssistantLocalToolsRoute> { key ->

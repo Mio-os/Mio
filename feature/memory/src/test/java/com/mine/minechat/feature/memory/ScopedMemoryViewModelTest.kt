@@ -1,9 +1,8 @@
 package com.mine.minechat.feature.memory
 
 import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
-import com.mine.minechat.core.domain.repository.MemoryRepository
+import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.MemoryCategory
-import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
@@ -25,8 +24,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-// [ScopedMemoryViewModel] 契约单测（仓库/调度器全 fake，纯 JVM）：bind 去重/换域切流、未 bind 空默认、
-// 新建清洗定栏、重名拦截、写结果文案、organize/clearHistory 走绑定域。
+// [ScopedMemoryViewModel] 契约单测（仓库/调度器/会话仓全 fake，纯 JVM）：bind 去重/换域切流、未 bind 空默认、
+// 新建清洗定栏、重名拦截、写结果文案、organize 走绑定域、沉淀会话列表三域分流。
 @OptIn(ExperimentalCoroutinesApi::class)
 class ScopedMemoryViewModelTest {
 
@@ -38,59 +37,6 @@ class ScopedMemoryViewModelTest {
     @AfterEach
     fun tearDown() {
         Dispatchers.resetMain()
-    }
-
-    private data class WriteCall(
-        val scope: MemoryScope,
-        val category: MemoryCategory,
-        val name: String,
-        val content: String,
-        val ifVersion: String?,
-    )
-
-    private class FakeMemoryRepository : MemoryRepository {
-        val filesFlowScopes = mutableListOf<MemoryScope>()
-        val runsFlowScopes = mutableListOf<MemoryScope>()
-        private val fileStates = mutableMapOf<MemoryScope, MutableStateFlow<List<MemoryFile>>>()
-        val getFileCalls = mutableListOf<Triple<MemoryScope, MemoryCategory, String>>()
-        var getFileResult: MemoryFile? = null
-        val writeFileCalls = mutableListOf<WriteCall>()
-        var writeFileResult: MemoryWriteResult = MemoryWriteResult.Success(null)
-        val clearRunsScopes = mutableListOf<MemoryScope>()
-        override fun filesFlow(scope: MemoryScope): Flow<List<MemoryFile>> {
-            filesFlowScopes += scope
-            return fileStates.getOrPut(scope) { MutableStateFlow(emptyList()) }
-        }
-        override suspend fun getFiles(scope: MemoryScope): List<MemoryFile> = TODO()
-        override suspend fun getFile(scope: MemoryScope, category: MemoryCategory, name: String): MemoryFile? {
-            getFileCalls += Triple(scope, category, name)
-            return getFileResult
-        }
-        override suspend fun writeFile(scope: MemoryScope, category: MemoryCategory, name: String, content: String, ifVersion: String?): MemoryWriteResult {
-            writeFileCalls += WriteCall(scope, category, name, content, ifVersion)
-            if (writeFileResult is MemoryWriteResult.Success) {
-                fileStates.getOrPut(scope) { MutableStateFlow(emptyList()) }.value +=
-                    MemoryFile(category = category, name = name, content = content, updatedAt = 0L)
-            }
-            return writeFileResult
-        }
-        override suspend fun replaceInFile(scope: MemoryScope, category: MemoryCategory, name: String, oldStr: String, newStr: String, ifVersion: String?): MemoryWriteResult = TODO()
-        override suspend fun appendToFile(scope: MemoryScope, category: MemoryCategory, name: String, line: String, ifVersion: String?): MemoryWriteResult = TODO()
-        override suspend fun deleteFile(scope: MemoryScope, category: MemoryCategory, name: String, ifVersion: String?): MemoryWriteResult = TODO()
-        override suspend fun updateFileFields(scope: MemoryScope, category: MemoryCategory, name: String, newName: String, description: String, aliases: List<String>, body: String): MemoryWriteResult = TODO()
-        override suspend fun deleteScopeFiles(scope: MemoryScope): Unit = TODO()
-        override suspend fun setPinned(scope: MemoryScope, category: MemoryCategory, name: String, pinned: Boolean, sortOrder: Int): Unit = TODO()
-        override suspend fun reorderPinned(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>): Unit = TODO()
-        override suspend fun deleteSessionMemory(sessionId: String): Unit = TODO()
-        override suspend fun deleteGlobalProgressByMessages(messageIds: List<String>): Unit = TODO()
-        override fun runsFlow(scope: MemoryScope): Flow<List<MemoryConsolidationRun>> {
-            runsFlowScopes += scope
-            return MutableStateFlow(emptyList())
-        }
-        override suspend fun clearRuns(scope: MemoryScope) { clearRunsScopes += scope }
-        fun emitFiles(scope: MemoryScope, files: List<MemoryFile>) {
-            fileStates.getOrPut(scope) { MutableStateFlow(emptyList()) }.value = files
-        }
     }
 
     private class FakeScheduler : MemoryConsolidationScheduler {
@@ -114,14 +60,17 @@ class ScopedMemoryViewModelTest {
     // 打开三条 WhileSubscribed 订阅（stateIn 无订阅者时 value 停在初值）
     private fun kotlinx.coroutines.test.TestScope.subscribe(vm: ScopedMemoryViewModel) {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.files.toList(mutableListOf()) }
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.runs.toList(mutableListOf()) }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.memorySessions.toList(mutableListOf()) }
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.consolidationStatus.toList(mutableListOf()) }
     }
+
+    private fun vm(repo: FakeMemoryRepository, scheduler: FakeScheduler = FakeScheduler(), sessions: FakeSessionRepo = FakeSessionRepo()) =
+        ScopedMemoryViewModel(repo, sessions, scheduler)
 
     @Test
     fun `bind同域去重换域切流重发`() = runTest {
         val repo = FakeMemoryRepository()
-        val vm = ScopedMemoryViewModel(repo, FakeScheduler())
+        val vm = vm(repo)
         subscribe(vm)
         vm.bind(MemoryScope.assistant("a1"))
         vm.bind(MemoryScope.assistant("a1"))
@@ -136,30 +85,44 @@ class ScopedMemoryViewModelTest {
     }
 
     @Test
+    fun `沉淀会话列表三域分流`() = runTest {
+        val sessions = FakeSessionRepo()
+        val vm = vm(FakeMemoryRepository(), sessions = sessions)
+        subscribe(vm)
+        vm.bind(MemoryScope.session("s1"))
+        assertEquals(listOf("s1"), sessions.memoryByParent, "会话域 = 源会话名下")
+        vm.bind(MemoryScope.assistant("a1"))
+        assertEquals(listOf("a1"), sessions.memoryByAssistant, "助手域 = 该助手会话并集")
+        vm.bind(MemoryScope.global())
+        assertEquals(listOf<String?>(null), sessions.memoryByParent.filter { it == null }, "全局域 = builtin_system 名下（parent 空）")
+        sessions.emit(listOf(ChatSession(id = "m1", title = "全局记忆沉淀")))
+        assertEquals(listOf("m1"), vm.memorySessions.value.map { it.id })
+    }
+
+    @Test
     fun `未bind三流空默认且不进仓库`() = runTest {
         val repo = FakeMemoryRepository()
         val scheduler = FakeScheduler()
-        val vm = ScopedMemoryViewModel(repo, scheduler)
+        val sessions = FakeSessionRepo()
+        val vm = vm(repo, scheduler, sessions)
         subscribe(vm)
         assertEquals(emptyList<MemoryFile>(), vm.files.value)
-        assertEquals(emptyList<MemoryConsolidationRun>(), vm.runs.value)
+        assertEquals(emptyList<ChatSession>(), vm.memorySessions.value)
         assertEquals(MemoryConsolidationStatus(), vm.consolidationStatus.value)
         assertTrue(repo.filesFlowScopes.isEmpty(), "未 bind → flowOf(emptyList())，不碰仓库")
-        assertTrue(repo.runsFlowScopes.isEmpty())
+        assertTrue(sessions.memoryByParent.isEmpty() && sessions.memoryByAssistant.isEmpty())
         assertTrue(scheduler.statusFlowScopes.isEmpty())
     }
 
     @Test
-    fun `未bind时新建整理清史全不进仓库`() = runTest {
+    fun `未bind时新建整理全不进仓库`() = runTest {
         val repo = FakeMemoryRepository()
         val scheduler = FakeScheduler()
-        val vm = ScopedMemoryViewModel(repo, scheduler)
+        val vm = vm(repo, scheduler)
         vm.createFile("x")
         vm.organize()
-        vm.clearHistory()
         assertTrue(repo.getFileCalls.isEmpty())
         assertTrue(repo.writeFileCalls.isEmpty())
-        assertTrue(repo.clearRunsScopes.isEmpty())
         assertTrue(scheduler.organizeScopes.isEmpty())
         assertNull(vm.message.value, "未 bind 在 blank 判定之前：连空白名提示都不弹")
     }
@@ -167,7 +130,7 @@ class ScopedMemoryViewModelTest {
     @Test
     fun `bind后新建清洗名钉域页签定栏带frontmatter模板`() = runTest {
         val repo = FakeMemoryRepository()
-        val vm = ScopedMemoryViewModel(repo, FakeScheduler())
+        val vm = vm(repo)
         vm.bind(MemoryScope.global())
         vm.createFile("a/b")
         val w0 = repo.writeFileCalls[0]
@@ -184,7 +147,7 @@ class ScopedMemoryViewModelTest {
     @Test
     fun `空白名提示且不查仓库`() = runTest {
         val repo = FakeMemoryRepository()
-        val vm = ScopedMemoryViewModel(repo, FakeScheduler())
+        val vm = vm(repo)
         vm.bind(MemoryScope.session("s1"))
         vm.createFile("  ")
         assertEquals("文件名不能为空", vm.message.value)
@@ -195,7 +158,7 @@ class ScopedMemoryViewModelTest {
     @Test
     fun `重名新建提示且不写`() = runTest {
         val repo = FakeMemoryRepository().apply { getFileResult = file("x") }
-        val vm = ScopedMemoryViewModel(repo, FakeScheduler())
+        val vm = vm(repo)
         vm.bind(MemoryScope.assistant("a1"))
         vm.createFile("x")
         assertEquals("已存在同名文件：x", vm.message.value)
@@ -205,37 +168,35 @@ class ScopedMemoryViewModelTest {
 
     @Test
     fun `写结果冲突与拒绝文案`() = runTest {
-        val vm = ScopedMemoryViewModel(FakeMemoryRepository().apply {
+        val vm = vm(FakeMemoryRepository().apply {
             writeFileResult = MemoryWriteResult.Conflict(file("x"))
-        }, FakeScheduler())
+        })
         vm.bind(MemoryScope.global())
         vm.createFile("x")
         assertEquals("已存在同名文件：x", vm.message.value)
-        val vm2 = ScopedMemoryViewModel(FakeMemoryRepository().apply {
+        val vm2 = vm(FakeMemoryRepository().apply {
             writeFileResult = MemoryWriteResult.Rejected("敏感内容")
-        }, FakeScheduler())
+        })
         vm2.bind(MemoryScope.global())
         vm2.createFile("y")
         assertEquals("写入被拒绝：y", vm2.message.value)
     }
 
     @Test
-    fun `整理与清史走当前绑定域`() = runTest {
+    fun `整理走当前绑定域`() = runTest {
         val repo = FakeMemoryRepository()
         val scheduler = FakeScheduler()
-        val vm = ScopedMemoryViewModel(repo, scheduler)
+        val vm = vm(repo, scheduler)
         vm.bind(MemoryScope.session("s1"))
         vm.organize()
-        vm.clearHistory()
         assertEquals(listOf(MemoryScope.session("s1")), scheduler.organizeScopes)
-        assertEquals(listOf(MemoryScope.session("s1")), repo.clearRunsScopes)
     }
 
     // 页签切换动效契约：两栏必须同时可寻址，不能只暴露「当前页签」的单投影。
     @Test
     fun `两栏展示列表同时可寻址且互不影响`() = runTest {
         val repo = FakeMemoryRepository()
-        val vm = ScopedMemoryViewModel(repo, FakeScheduler())
+        val vm = vm(repo)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.shownByCategory.toList(mutableListOf()) }
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.shownFiles.toList(mutableListOf()) }
         vm.bind(MemoryScope.assistant("a1"))
@@ -260,7 +221,7 @@ class ScopedMemoryViewModelTest {
     @Test
     fun `空白栏不回落到另一栏`() = runTest {
         val repo = FakeMemoryRepository()
-        val vm = ScopedMemoryViewModel(repo, FakeScheduler())
+        val vm = vm(repo)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.shownByCategory.toList(mutableListOf()) }
         vm.bind(MemoryScope.global())
         repo.emitFiles(

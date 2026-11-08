@@ -7,6 +7,7 @@ import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import com.mine.minechat.feature.assistant.navigation.AssistantRoute
+import com.mine.minechat.feature.chat.navigation.SubagentChatRoute
 import com.mine.minechat.feature.datadetails.AssistantUsageScreen
 import com.mine.minechat.feature.datadetails.DataDetailsScreen
 import com.mine.minechat.feature.datadetails.navigation.AssistantUsageRoute
@@ -147,6 +148,8 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(backStack: NavBackStack<
             onFileClick = { name, category ->
                 backStack.add(MemoryFileEditRoute(name = name, category = category.name.lowercase(), scope = "global"))
             },
+            // 点沉淀会话行 → 进该 MEMORY 子会话页（沉淀过程可回看可续话）
+            onOpenMemorySession = { id -> backStack.add(SubagentChatRoute(id)) },
         )
     }
     entry<MemoryFileEditRoute> { key ->

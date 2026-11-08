@@ -23,6 +23,8 @@ fun SessionMemoryScreen(
     viewModel: ScopedMemoryViewModel = koinViewModel(),
     onBack: () -> Unit = {},
     onFileClick: (name: String, category: MemoryCategory) -> Unit,
+    // 点沉淀会话行 → 进该 MEMORY 子会话页（app 壳接线 SubagentChatRoute）
+    onOpenMemorySession: (String) -> Unit = {},
 ) {
     LaunchedEffect(sessionId) {
         if (sessionId.isNotBlank()) viewModel.bind(MemoryScope.session(sessionId))
@@ -30,7 +32,7 @@ fun SessionMemoryScreen(
     val shownByCategory by viewModel.shownByCategory.collectAsStateWithLifecycle()
     val tab by viewModel.tab.collectAsStateWithLifecycle()
     val status by viewModel.consolidationStatus.collectAsStateWithLifecycle()
-    val runs by viewModel.runs.collectAsStateWithLifecycle()
+    val sessions by viewModel.memorySessions.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
 
     val snackbarState = rememberAppSnackbarState()
@@ -57,8 +59,8 @@ fun SessionMemoryScreen(
     if (showHistoryDialog) {
         MemoryHistoryDialog(
             status = status,
-            runs = runs,
-            onClear = viewModel::clearHistory,
+            sessions = sessions,
+            onOpenSession = { id -> showHistoryDialog = false; onOpenMemorySession(id) },
             onDismiss = { showHistoryDialog = false },
         )
     }

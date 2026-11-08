@@ -20,9 +20,25 @@ interface SessionDao {
     )
     suspend fun latestWithMessages(assistantId: String): SessionEntity?
 
-    // 派生会话面板：某父会话名下的子代理/记忆沉淀/自动化会话（新→旧）；三者同面板可续话。
-    @Query("SELECT * FROM session WHERE parent_session_id = :parentSessionId AND session_type IN ('SUBAGENT', 'MEMORY', 'AUTO') ORDER BY created_at DESC")
+    // 子代理面板：某父会话名下的真子代理会话（新→旧）；2026-11-09 面板分家——只列 SUBAGENT，
+    // MEMORY/AUTO 各归各的面板（沉淀会话列表 / 自动化页），不再混列。
+    @Query("SELECT * FROM session WHERE parent_session_id = :parentSessionId AND session_type = 'SUBAGENT' ORDER BY created_at DESC")
     fun observeChildren(parentSessionId: String): Flow<List<SessionEntity>>
+
+    // 沉淀会话列表（会话域）：某源会话名下的 MEMORY 子会话（新→旧）。
+    @Query("SELECT * FROM session WHERE parent_session_id = :parentSessionId AND session_type = 'MEMORY' ORDER BY created_at DESC")
+    fun observeMemoryChildren(parentSessionId: String): Flow<List<SessionEntity>>
+
+    // 沉淀会话列表（全局域）：挂 builtin_system 名下的 MEMORY 会话（parent 为空，新→旧）。
+    @Query("SELECT * FROM session WHERE parent_session_id IS NULL AND session_type = 'MEMORY' ORDER BY created_at DESC")
+    fun observeGlobalMemorySessions(): Flow<List<SessionEntity>>
+
+    // 沉淀会话列表（助手域）：源会话属于该助手的 MEMORY 子会话并集（新→旧）。
+    @Query(
+        "SELECT * FROM session WHERE session_type = 'MEMORY' AND parent_session_id IN " +
+            "(SELECT id FROM session WHERE assistant_id = :assistantId) ORDER BY created_at DESC",
+    )
+    fun observeMemorySessionsOfAssistant(assistantId: String): Flow<List<SessionEntity>>
 
     // 某助手名下全部会话 id（含子会话）。删助手前收集——行随 FK 级联消失，删后就查不到了。
     @Query("SELECT id FROM session WHERE assistant_id = :assistantId")

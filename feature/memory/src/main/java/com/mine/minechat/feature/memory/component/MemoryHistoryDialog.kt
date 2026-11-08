@@ -16,21 +16,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.mine.minechat.core.designsystem.component.MemoryRunList
+import com.mine.minechat.core.designsystem.component.MemorySessionList
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
-import com.mine.minechat.core.model.MemoryConsolidationRun
+import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.MemoryConsolidationStatus
-import com.mine.minechat.core.model.MemoryScope
-import com.mine.minechat.core.model.MemoryScopeType
 import com.mine.minechat.feature.memory.R
 
-// 沉淀历史弹窗（全局/助手页共用）：状态行 + run 历史列表 + 清空历史。
+// 沉淀会话弹窗（全局/助手/会话三记忆页共用，2026-11-09 面板分家）：
+// 状态行 + 该域的 MEMORY 子会话平铺列表（点行进子会话页看过程/续话）；空列表显空态。
+// run 账本行退役——过程即会话，账本只喂状态行；run 行 24h TTL 自清。
 @Composable
 internal fun MemoryHistoryDialog(
     status: MemoryConsolidationStatus,
-    runs: List<MemoryConsolidationRun>,
-    onClear: () -> Unit,
+    sessions: List<ChatSession>,
+    onOpenSession: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
@@ -49,24 +49,16 @@ internal fun MemoryHistoryDialog(
                     color = MaterialTheme.textColors.tertiary,
                 )
                 Spacer(Modifier.height(8.dp))
-                if (runs.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.memory_history_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                } else {
-                    MemoryRunList(runs)
-                }
+                MemorySessionList(
+                    sessions = sessions,
+                    onOpen = onOpenSession,
+                    emptyText = stringResource(R.string.memory_history_empty),
+                )
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.memory_history_close)) }
         },
-        dismissButton = if (runs.isNotEmpty()) {
-            {
-                TextButton(onClick = onClear) { Text(stringResource(R.string.memory_history_clear)) }
-            }
-        } else null,
     )
 }
 
@@ -102,26 +94,11 @@ private fun MemoryHistoryDialogPreview() {
     MineChatTheme {
         MemoryHistoryDialog(
             status = MemoryConsolidationStatus(),
-            runs = listOf(
-                MemoryConsolidationRun(
-                    scope = MemoryScope(MemoryScopeType.GLOBAL, ""),
-                    finishedAt = System.currentTimeMillis() - 5 * 60 * 1000,
-                    fullReview = true,
-                    changedFiles = listOf("背景", "用户"),
-                    deletedFiles = emptyList(),
-                    durationMs = 34_500,
-                ),
-                MemoryConsolidationRun(
-                    scope = MemoryScope(MemoryScopeType.GLOBAL, ""),
-                    finishedAt = System.currentTimeMillis() - 3600_000,
-                    fullReview = true,
-                    changedFiles = emptyList(),
-                    deletedFiles = emptyList(),
-                    error = "网络超时",
-                    durationMs = 2_000,
-                ),
+            sessions = listOf(
+                ChatSession(id = "m1", title = "记忆沉淀", updatedAt = 1_700_000_000_000),
+                ChatSession(id = "m2", title = "记忆沉淀", updatedAt = 1_699_900_000_000),
             ),
-            onClear = {},
+            onOpenSession = {},
             onDismiss = {},
         )
     }

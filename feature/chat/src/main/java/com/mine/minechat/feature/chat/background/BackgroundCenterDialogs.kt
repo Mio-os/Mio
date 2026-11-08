@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.MemoryRunList
+import com.mine.minechat.core.designsystem.component.MemorySessionList
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.chat.R
@@ -43,7 +43,10 @@ internal fun BackgroundCenterDialogHost(
             onDismiss = onDismiss,
         )
         BackgroundDialog.Jobs -> BackgroundJobsDialog(onDismiss = onDismiss)
-        BackgroundDialog.Consolidation -> BackgroundConsolidationDialog(onDismiss = onDismiss)
+        BackgroundDialog.Consolidation -> BackgroundConsolidationDialog(
+            onOpen = onOpenSubagent,
+            onDismiss = onDismiss,
+        )
     }
 }
 
@@ -91,18 +94,22 @@ internal fun BackgroundDialogScaffold(
 
 // 子代理列表已拆 BackgroundSubagentsDialog.kt（守 300 行硬门）。
 
-// 沉淀弹窗：只列本会话沉淀历史（与「本会话记忆」页历史弹窗同一份 run 列表）；
-// 无全局块、无状态行、无重试——重试归记忆页底部沉淀钮。
+// 沉淀弹窗（2026-11-09 面板分家）：列本会话的 MEMORY 沉淀子会话（平铺行式，点行进子会话页）；
+// 无全局块、无状态行、无重试——重试归记忆页底部沉淀钮；run 账本行退役（过程即会话）。
 @Composable
-internal fun BackgroundConsolidationDialog(onDismiss: () -> Unit) {
+internal fun BackgroundConsolidationDialog(onOpen: (String) -> Unit, onDismiss: () -> Unit) {
     val viewModel: BackgroundCenterViewModel = koinViewModel()
-    val runs by viewModel.sessionRuns.collectAsStateWithLifecycle()
+    val sessions by viewModel.memorySessions.collectAsStateWithLifecycle()
 
     BackgroundDialogScaffold(
         title = stringResource(R.string.chat_background_consolidation),
         onDismiss = onDismiss,
     ) {
-        MemoryRunList(runs)
+        MemorySessionList(
+            sessions = sessions,
+            onOpen = onOpen,
+            emptyText = stringResource(R.string.chat_background_consolidation_empty),
+        )
     }
 }
 

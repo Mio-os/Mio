@@ -1,3 +1,11 @@
+## 2026-11-09 · 面板分家：子代理只列子代理，沉淀显示改会话列表（派发统一续篇）
+
+- **触发**：用户拍板——「会话的子代理就放到子代理里面……记忆沉淀就放记忆沉淀的子代理会话」「跟侧边栏的会话是一样的，直接就是个会话列表」。方案档案 = `design/功能/子代理派发统一/方案.md` §10（同日修订）。
+- **改了什么**：① `observeChildren` 收口只列 SUBAGENT（子代理面板不再混列 MEMORY/AUTO；AUTO 归自动化页）；② 沉淀会话三域查询——`observeMemorySessions(parentId?)`（会话域/全局域 builtin_system 名下）+ `observeMemorySessionsOfAssistant`（助手域源会话并集）；③ 记忆页历史弹窗（三页共用）与后台中心沉淀弹窗改列该域 MEMORY 子会话：平铺行式公共件 `MemorySessionList`（会话名+时间，点行进子会话页，空态），app 三处导航接线 `onOpenMemorySession → SubagentChatRoute`；④ run 账本行与「清空历史」退役（`MemoryRunList`+布局测试+`memory_run_*` 文案删除；`clearRuns` 仓储口保留给删会话/删助手级联；`ScopedMemoryViewModel.clearHistory`/`BackgroundCenterViewModel.sessionRuns` 死代码拔除）。
+- **影响什么逻辑**：子代理面板纯净（真子代理 only）；沉淀过程从「账本行」升格为「可进可续的会话列表」，三个记忆页（会话/助手/全局）与后台中心五个入口一致。
+- **验证**：受影响模块编译 + 记忆页 VM 单测（新增三域分流例，清史例随退役删除）+ lineGate；装机随批收尾。
+- **连带**：方案 §10；`docs/子代理会话实现.md` §6；FILETREE（SessionDao/SessionRepository/MemoryHistoryDialog/ScopedMemoryViewModel/BackgroundCenter 两件/MemorySessionList 新件/MemoryRunList 删除/三屏+三导航接线）；本条。
+
 ## 2026-11-09 · 子代理派发统一 + 会话分叉：沉淀走主管线 / 真 fork / 侧边栏「创建分支」（D12 退役）
 
 - **触发**：用户拍板派发统一四律（「它本来就是个主聊天，只不过是被派发了而已」）+ 新功能「创建分支」；`任务代理/方案.md` D12（TaskAgentRunner 服务沉淀）退役，立法档案 = `design/功能/子代理派发统一/方案.md`。
