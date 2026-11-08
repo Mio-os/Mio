@@ -1,3 +1,11 @@
+## 2026-11-08 · 材质系统 P3 批次 a：Backdrop 作用域 + PageBackdrop 公共件 + 聊天页收编
+
+- **触发**：用户目验修复通过，令继续 P3（Backdrop 作用域化）。
+- **改了什么**：① `Backdrop.kt`：Backdrop(hazeState, depth) + `LocalBackdrop`（最近祖先背景）+ MaxGlassDepth=2 嵌套预算 + `backdropHazeFor` 纯提取（深度超预算玻璃降颗粒，D16）；② SurfaceEngine 增 `surface(slot)` 环境重载（D15：取最近祖先 Backdrop，嵌套各采各的）；③ `PageBackdrop` 公共件：纯色兜底 + 自定义渐变层或图片 + 渐变遮罩 + 自带 hazeSource + provide LocalBackdrop（任意页面/容器可配背景、嵌套 depth+1）；④ 聊天页 `AssistantBackground` 收编为首个实例（hazeSource 移入 PageBackdrop、链序逐节点一致；ChatScreenFrame 撤外挂 hazeSource）+ `BackdropTest` 4 例。
+- **影响什么逻辑**：聊天页观感不变（收编为纯结构迁移）；消费面（侧边栏背景/各页面背景配置）机制就绪、随 P5 或用户点名接入——无闸无名单，用什么加什么。
+- **验证**：BackdropTest 4 例全绿；`:app` 编译 + chat/designsystem 单测 + lineGate 全绿。真机目验归用户：聊天页背景与玻璃观感与上版一致。
+- **连带**：材质系统方案 §6 P3 批次 a；FILETREE（+Backdrop/PageBackdrop/BackdropTest 三节点 + AssistantBackground/ChatScreenFrame/SurfaceEngine 三条目改写）；本条。
+
 ## 2026-11-08 · 修复：发送钮 32→48dp 撑大（材质迁移事故，用户真机报障 + M3 反编译定罪）
 
 - **触发**：用户真机报障「输入框右下角发送按钮变那么大」。

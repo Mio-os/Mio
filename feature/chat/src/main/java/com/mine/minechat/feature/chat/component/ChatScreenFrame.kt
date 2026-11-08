@@ -8,7 +8,6 @@ import androidx.compose.ui.Modifier
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.feature.chat.background.AssistantBackground
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
 
 // ChatScreen 的抽屉宿主框：挤压变换宿主 ChatDrawerHost + 背景层 + 内容插槽；背景层即毛玻璃 hazeSource，随挤压变换整体缩放平移
 @Composable
@@ -29,7 +28,8 @@ internal fun ChatScreenFrame(
             Box(Modifier.fillMaxSize()) {
                 AssistantBackground(
                     assistant = currentAssistant,
-                    modifier = Modifier.fillMaxSize().hazeSource(hazeState),
+                    hazeState = hazeState,
+                    modifier = Modifier.fillMaxSize(),
                 )
                 content()
             }

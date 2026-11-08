@@ -92,6 +92,12 @@ class SurfaceEngine(val glassEnabled: Boolean) {
         val spec = surfaceSpecPack(glassEnabled && hazeState != null)[slot]
         return resolveSurfaceStyle(spec)
     }
+
+    // 槽位解析（环境采样源，D15）：取最近祖先 Backdrop，各作用域各采各的；
+    // 深度超 D16 预算的作用域玻璃自动降颗粒
+    @Composable
+    fun surface(slot: SurfaceSlot): SurfaceStyle =
+        surface(slot, backdropHazeFor(LocalBackdrop.current))
 }
 
 // 纯色表面快捷解析：主题槽位 → 渲染态样式（T1 迁移形态；用户点名覆盖时升格为槽位进包）
