@@ -136,6 +136,19 @@
 - **验证**：`:feature:chat:compileDebugKotlin` + `:feature:chat:testDebugUnitTest`（FollowStateTest 8 例重写 + SavedScrollRegistryTest 8 例含锚解析 2 新例）+ 根 `lineGate` + `:app:compileDebugKotlin` 全绿；未出包（按令）。**真机验收清单**（归用户）：① 冷启动 → 立刻下滑 5cm 不被拽回（本 bug 判据）② 流式贴底跟手、上滑停住 ③ 新消息（发送/定时/子代理）跟随可见、读历史不被打扰 ④ 键盘开/关贴底跟、读历史不拽（原点结构下 IME 行为需重证）⑤ 翻旧页不跳 + 预取浮条 ⑥ 切会话/杀进程位置记忆恢复 ⑦ 短会话贴底 ⑧ 回底 FAB 显隐与点击 ⑨ 折盒/展开/思考预览观感不回归。
 - **连带**：`design/claude/ui-rules.md` §3.9 现实现段与「结构级正解未采纳」措辞更新（已采纳）+ §3.10 适用面修订（聊天列表侧补偿退役，通例保留）；`design/docs/渲染/滚动与跟随实现全账.md` 新增 §13（覆盖 §12 实现细节）；FILETREE（message/ 区 7 行改写 + ListTouchFlag/FollowStateTest 两缺行补录）；本条。
 
+## 2026-11-08 · 新消息体 UI（过渡态）：唯一气泡 + 过程折叠行 + 交付栏（旧容器保留待确认）
+
+- **触发**：用户拍板消息流新形态——不再分思考/正文/盒子容器，助手一条消息**只有一个气泡**：过程段（思考-工具-思考连续段）= 默认折叠的一行（实时显示当前活动），正文直接在气泡里输出、**一律不折**，段与正文交替（折叠行/正文/折叠行）；交付卡退役为**气泡下方单行胶囊交付栏**（只装文件、仅一行、多条横滑、点击打开）。**旧容器一律保留**，待用户真机确认观感后统一删除。
+- **改了什么**：
+  1. **`parts/BubbleParts.kt`（新渲染器）**：助手 = 唯一外壳气泡（assistantBubble 槽 + Surface 内侧单点 animateContentSize）——`ThinkingBlock` → ProcessFoldRow、`Text` 正文直排（无二级气泡）、Image/Document/Summary 照旧、Deliverable 跳过（交付栏统一渲染）；用户消息逐块走旧分派 PartBlockItem 原样。`MessageBubble` 接线换用 + 气泡下方挂 DeliverableBar。
+  2. **`parts/ProcessFoldRow.kt` + `ProcessFoldSteps.kt`**：过程折叠行——头部图标随活动换（灯泡 ⇄ MCP）+ 文案实时（正在思考 / 正在调用 %s / 完成定格「已思考 %.1f 秒 · N 个工具」）+ 运行呼吸 + chevron；**流式期也折叠**（行为变化点，旧路径流式直显）；点开 RevealBox 平铺段内行（思考行=实时耗时+点开全文；工具行=diff 徽章+点开行内详情〔ToolDiffBlock 置顶 + ToolJsonSection 参数/结果 + 回显图，旧底部弹窗内容全复用〕）；两层折叠互不联动；展开 = rememberReadingToken 读位；SegmentActivity 纯推导（running 工具 > 未完思考 > 完成定格）。
+  3. **`parts/DeliverableBar.kt`**：交付栏——LazyRow 单行胶囊带（文件图标+文件名+点击 FileProvider 打开；表面随「显示消息气泡」门；空集零占位）。
+  4. strings 增 chat_process_* 四条。
+- **影响什么逻辑**：分组规则 `groupMessageParts`（连续思考/工具聚段）两路径共用不变；正文/成果永不折叠、无「收起时机」概念（折叠只有用户手点）；高度动画收敛为外壳一处 animateContentSize + RevealBox 揭示（§3.9 层位合规）；`foldHold` 参数签名保留暂不消费。**旧路径全部保留**：MessagePartBlocksRenderer/ThinkingBlock/FoldedBoxCard/MessageFold/ToolStep/ReasoningStep/AssistantBodyBubble/DeliverableCard 不删，观感确认后统一退役（届时 thinking/foldedBox/foldedBoxDialog 三表面槽一并收尸）。
+- **验证**：`:feature:chat:compileDebugKotlin` + `:app:compileDebugKotlin` + `lineGate` + `:feature:chat:testDebugUnitTest` 全绿；debug APK 已出（无真机连接，装机待用户连机）。
+- **真机验收（交用户）**：① 发送后气泡只有一行「正在思考」（呼吸）；② 调工具时换 MCP 图标「正在调用XX」；③ 正文开始 → 折叠行定格摘要、正文直接在下方输出；④ 正文后又调工具 → 新折叠行出现在正文下方；⑤ 点折叠行 → 平铺思考/工具行，再点行 → 展开详情（工具详情在行内，不再开底部弹窗）；⑥ 交付 → 气泡下方一行胶囊，点击打开文件；⑦ 历史消息回看 = 同形态。
+- **连带**：FILETREE（BubbleParts/ProcessFoldRow/ProcessFoldSteps/DeliverableBar 四新节点 + MessageBubble/MessagePartBlocksRenderer/MessageBodyBubble 过渡态标注 + strings）；`design/docs/渲染/渲染管线与流式时序.md` §5.2 增新路径段；本条。
+
 ## 2026-11-07 · 插话轮内注入：DSH 语义取代收段重发，四条丢失路径根除
 
 - **触发**：用户实报「思考中插话，消息不显示、有概率被吞」，并拍板「插话 = 运行中插入一条话，先插话再触发子代理/下一轮，DSH 就是这样」。对拍 DSH（dsh-agent-loop preStep 领取 + `turnEnds && nextStep 空` 才 break）与 ZCode（zcode.cjs pendingSteerInputs → drain 成 user 消息进 messageHistory）后定稿：**旧「断轮 → 宿主 takeNext → sendText 重发」时序作废**（插话跨 agent→host→sender→kernel 四层，产生门卫静默丢/程序化轮零投递/runCatching 吞异常/Document 附件退化四条确定丢失路径）。

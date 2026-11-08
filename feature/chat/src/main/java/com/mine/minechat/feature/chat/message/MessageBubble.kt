@@ -27,6 +27,8 @@ import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.TokenUsage
+import com.mine.minechat.feature.chat.message.parts.BubbleParts
+import com.mine.minechat.feature.chat.message.parts.DeliverableBar
 import com.mine.minechat.feature.chat.message.parts.FoldedBoxCard
 import com.mine.minechat.feature.chat.message.parts.LocalBodyStreaming
 import com.mine.minechat.feature.chat.message.parts.LocalMessageSurfaceVisible
@@ -113,10 +115,15 @@ fun MessageBubble(
                     // 消息内容表面显隐门：气泡/代码块/图片框等全部内部表面随「显示消息气泡」同开同关。
                     LocalMessageSurfaceVisible provides config.messageBubble,
                 ) {
-                    MessagePartBlocks(
+                    // 新渲染器（2026-11-08）：助手 = 唯一外壳气泡（折叠行+正文直排），用户走旧分派
+                    BubbleParts(
                         renderParts = renderParts, isUser = isUser, config = config, messageId = message.id,
-                        streaming = streaming, foldHold = foldHold,
                     )
+                    // 交付栏：气泡下方单行胶囊带（空集零占位；旧消息流交付卡待统一退役）
+                    val deliverables = remember(renderParts) {
+                        renderParts.filterIsInstance<ChatMessagePart.Deliverable>()
+                    }
+                    if (deliverables.isNotEmpty()) DeliverableBar(deliverables)
                 }
             }
             val rawText = remember(message.parts) { message.parts.copyableText() }
