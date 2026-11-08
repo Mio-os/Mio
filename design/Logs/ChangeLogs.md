@@ -1,3 +1,11 @@
+## 2026-11-08 · 插件生态 T0 落地：M0 引擎对拍实验——core:plugin 新模块（Rhino 沙箱），D3 终裁 Rhino
+
+- **改了什么**：① `settings.gradle.kts` 新增 `:core:plugin`（core 第 21 模块）+ `libs.versions.toml` 增 rhino 1.9.2（Maven Central 单坐标，零 NDK）；② `core/plugin/PluginSandbox.kt`：Rhino 沙箱封装——ClassShutter 全拒（互操作关死，插件碰宿主唯一通道 = PluginBridge 白名单桥）+ 指令预算/墙钟超时（observeInstructionCount 双守卫）+ PluginSandboxException 可读失败态 + UnguardedRhino 无守卫对照（仅攻防测试引用）；③ 14 例单测：样例执行 6（函数/字符串/JSON/桥收参/未注册能力 undefined/错误转可读）/ 逃逸攻防 5（**无守卫逃逸可达 = 守卫必要性活体证明** + java 直取/Packages/Class.forName/反射伪装四路全拦）/ 资源防线 3（死循环秒级掐断/超时毫秒级兜底/正常脚本零误伤）。
+- **踩坑（注释已钉死）**：`Context()` 无参构造自绑全局工厂——子类不显式传工厂则 observeInstructionCount 回调全数漏进全局空实现（预算/超时静默失效、逃逸闸不受影响、资源测试挂死）；探针实证后修复。
+- **终裁（D3 → Rhino 确认）**：集成路径/可测性/维护三项长期成本实测占优；隔离劣势经攻防实证由三道守卫补齐且守卫必要性有测试钉死；QuickJS 留 D3 修订口。对拍报告 → 方案 §6。
+- **验证**：core:plugin 14 例全绿 + lineGate 绿 + 全仓编译绿。
+- **连带**：architecture.md（§2 树/§2.1 表/§2.2 依赖线/§6 计数 21/§10/§11 包前缀）+ CLAUDE.md（core 21）+ FILETREE（core:plugin 新块 + SearchToolsToolTest 计数）+ 方案 §6 + 分家台账 T0 销号。
+
 ## 2026-11-08 · 插件生态 T1 落地：D7 两缺口——per-tool 禁用（fail-closed）+ 常驻例外表（注入粒度工具级）
 
 - **改了什么**：① `ToolSettingsRepository`/`ToolSettingsDataStore`/`ToolSettingsRepositoryImpl` 新增两键：`disabled_tool_names`（per-tool 禁用集）+ `resident_extra_tool_names`（常驻例外表）；② `ToolCatalog.poolTools` 增 `disabledNames` 参数（禁用 = 池外，search_tools 搜不到）；③ `ToolDispatcherImpl` 增 `disabledProvider` 闸——命中目录后先查禁用集再判策略（fail-closed 第四律），装配在 toolModule（现取 ToolSettingsRepository.disabledToolNames）；④ `ToolExposure.residentTools/residentToolsWithRevealed` 增 `extraNames`（例外件无论勾组与否恒常驻，恒无 MCP）；⑤ `ChatGenerationRunner.resolveTurn` 每步现取禁用集 + 例外表（中途拨动下一步生效）；⑥ UI：本地工具详情页每工具一张无题 CardGroup「禁用/常驻」两开关（VM 即时回显 + 落盘）。

@@ -1517,10 +1517,19 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── local/ReadImageToolTest.kt · read_image 纯函数面（4 例）：降采样步长 2 的幂表驱动 / file URI 双回退与绝对路径 / 相对按 bases / 不存在与带空格
 │   │       ├── local/AgentRunToolTest.kt · 子代理派发契约单测（8 例）：立即回完整 UUID jobId 且真会话落库（快照摘 agent 组）/ 标题与模型覆盖落库 / 继承父快照并扣 agent 组 / 空任务与上下文缺失可读错误 / 归属随派发上下文（锚 = replyId）/ 后台满额拒发 / 生成服务缺失撤回子行 / depth=1 到顶拒派
 │   │       ├── local/TodoWriteToolTest.kt · 任务清单契约单测（7 例，T2）：整表替换回显勾选态 / 多项进行中拒收不落库 / 空表清空 / 缺 text / 未知状态 / 无会话上下文 / 缺省 status 默认 PENDING
-│   │       ├── local/SearchToolsToolTest.kt · 搜索契约单测（5 例，#67 终版）：空关键词拒 / 本地全可搜（常驻与否不影响）/ 禁用 server 的 MCP 工具不进池 / name 精确命中 / 空命中可读提示
+│   │       ├── local/SearchToolsToolTest.kt · 搜索契约单测（6 例，#67 终版 + D7）：空关键词拒 / 本地全可搜（常驻与否不影响）/ 禁用 server 的 MCP 工具不进池 / name 精确命中 / 空命中可读提示 / 禁用件搜不到且不写激活集
 │   │       ├── local/ImageGenToolTest.kt · generate_image 失败矩阵 + 成功路径单测（11 例，2026-10-18）：缺 prompt / 未选中助手 / 未绑定生图模型 / 绑定模型悬空 / 提供商悬空 / 非 OpenAI 兼容 / 生成异常转可读文本 / 未知格式字节报落盘失败（以上全 ❌ 绝不抛）+ 成功落盘且回显 file URI 与文件名（images 单元素 = 展示通道、text 内嵌同名同 URI + Markdown 引导、@TempDir 落单文件字节全等）/ 文件名格式 gen_前缀时间戳随机段嗅探扩展名 / JPEG 嗅探 .jpg；fakes 复刻各仓库最小面 + 真 ChatSelection（FakeSelectionStore 启动快照 priming）
 │   │       ├── local/webgrab/ · 网页抓取纯逻辑单测（65 例，全 JVM 零 Android）：WebGrabFilterTest 18 例（第 3 参 N/区间/开区间/越界夹紧/非法格式，第 4 参行区间/正则三种写法/捕获组/跨行/坏正则，先截取后脚本的语义顺序，tidyMarkdown 折叠空行·全角空格·围栏保护·列表缩进）+ WebGrabComposerTest 11 例（四参处理顺序、HTML 档逐字不清洗、头尾文案、空内容/无命中/坏正则的可读失败）+ WebGrabHeadersTest 11 例（UA 只剥 wv 保真实版本、带端口站点根、目标页带 Referer 与语言、预热不带 Referer、429/403/503 判拒绝且可重试、404/500 不重试）+ WebGrabRetryPolicyTest 7 例（正常页不重试、首次 429/403/503 预热重取、第二次仍拒则报错、预热完成复位、取不出站点根直接报错）+ WebGrabScriptTest 7 例（三档都写同一 buffer 并回长度、HTML 档无清洗标志物、Markdown 关 br 硬换行、turndown 缺失拒拼装、格式解析）+ WebGrabJsUnescapeTest 6 例（中文与转义还原、非字面量原样、不完整转义不吞字符、20 万字大串）+ WebGrabUrlTest 5 例（补 https、协议大小写归一、file/content/javascript/data 全拒）
 │   │       └── local/AgentToolTestSupport.kt · 子代理单测共用装具（非测试类）：五假仓储（Model/Provider/Stream〔reply 可按 nth 出事件 + requests 记录〕/Session/Assistant）+ FakeSelectionStore（snapshot 供 ChatSelection 构造期预填）+ FakeTurnService（记录 SessionTurnRequest，默认立即回 COMPLETED「报告」；resultFor=null 持续占活跃供容量测试；cancel 记录 id）+ `awaitUntil` 后台轮询等待；Session 假件含 sweepOrphanChildren + sessionIdsOfAssistant 空实现（v36 / 2026-11-03 接口成员）
+│   ├── plugin/                    · 插件引擎（Rhino 沙箱；Kotlin JVM · java-library · 唯一外部坐标 org.mozilla:rhino 1.9.2，零 Android 零内部模块；方案 → design/功能/插件生态/方案.md D3——M0 对拍已终裁 Rhino）
+│   │   ├── build.gradle.kts        · [构建配置·不展开]（rhino api + jupiter 三件套 + useJUnitPlatform）
+│   │   └── src/
+│   │       ├── main/java/com/mine/minechat/core/plugin/
+│   │       │   └── PluginSandbox.kt · Rhino 沙箱封装：ClassShutter 全拒（互操作关死——插件碰宿主唯一通道 = 注册过的 PluginBridge 白名单桥，返回值只收 JS 原语）+ 指令预算/墙钟超时（observeInstructionCount 双守卫）+ PluginSandboxException 可读失败态 + UnguardedRhino 无守卫对照（仅攻防测试引用，生产路径禁用）；⚠ 子类 Context 必须显式传本工厂——Context() 无参构造自绑全局工厂，观察回调会全数漏进全局空实现（预算/超时失效而逃逸闸不受影响）
+│   │       └── test/java/com/mine/minechat/core/plugin/
+│   │           ├── PluginSandboxExecuteTest.kt · 样例执行 6 例：字符串加工与函数定义 / JSON 解析序列化 / 桥白名单注册件可调且收参 / 未注册宿主能力 undefined / 脚本错误转可读异常 / undefined 归一 null
+│   │           ├── PluginSandboxEscapeTest.kt · 逃逸攻防 5 例（M0 守卫必要性活体证明）：无守卫时 Java 互操作可达（危险演示，守卫必要性的证据）/ 守卫在场 java 直取被拦 / Packages 绕路被拦 / Class 的 forName 绕路被拦 / 反射伪装被拦
+│   │           └── PluginSandboxResourceTest.kt · 资源防线 3 例：死循环被指令预算秒级掐断 / 墙钟超时毫秒级兜底 / 正常脚本零误伤（10 万循环预算内跑完）
 │   ├── knowledge/                   · 知识库引擎（RAG 形态 A；Android library · 依赖 core:domain + core:model + Room/ksp；独立桶 knowledge.db——衍生数据可重算允许 destructive 重建（与主库现行预览期口径同款）；设计档案 design/功能/RAG检索/方案.md v3.1，铁律 design/claude/st-boundary.md 零隐式注入）
 │   │   ├── CLAUDE.md               · 模块铁律（子目录记忆文件，进入本目录自动加载：独立桶不碰主库/destructive 有意为之/唯一暴露面 search_knowledge 零隐式注入/形态 B 未实施须明令/工具不抛异常/依赖边界/单测门）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（room.schemaLocation → schemas/；JVM 单测 jupiter 三件套）
