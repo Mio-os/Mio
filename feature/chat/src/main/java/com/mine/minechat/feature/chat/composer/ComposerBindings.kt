@@ -51,7 +51,7 @@ data class ComposerBindings(
     val onOpenSessionMemory: (String) -> Unit = {},
 )
 
-// 输入区悬浮卡（待发送/任务清单）的玻璃配置：ChatScaffoldContent 注入，卡读它走输入框同槽表面体系
-data class ComposerGlass(val glassBlur: Boolean = false, val hazeState: HazeState? = null)
+// 输入区悬浮卡（待发送/任务清单）的采样源：ChatScaffoldContent 注入，卡读它走输入框同槽表面体系
+data class ComposerGlass(val hazeState: HazeState? = null)
 
 val LocalComposerGlass = staticCompositionLocalOf { ComposerGlass() }

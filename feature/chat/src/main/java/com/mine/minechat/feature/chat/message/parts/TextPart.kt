@@ -9,12 +9,11 @@ import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownText
 import dev.chrisbanes.haze.HazeState
 
 // 正文容器：Markdown 富文本渲染，颜色走气泡 Surface 的 LocalContentColor；
-// blur/hazeState 透传给嵌的代码块，htmlEnabled 开启时按白名单渲染 HTML 标签。
+// hazeState 透传给嵌的代码块，htmlEnabled 开启时按白名单渲染 HTML 标签。
 @Composable
 fun TextPart(
     content: String,
     modifier: Modifier = Modifier,
-    blur: Boolean = false,
     hazeState: HazeState? = null,
     markdownEnabled: Boolean = true,
     latexEnabled: Boolean = true,
@@ -24,7 +23,6 @@ fun TextPart(
         content = content,
         color = LocalContentColor.current,
         modifier = modifier,
-        blur = blur,
         hazeState = hazeState,
         markdownEnabled = markdownEnabled,
         latexEnabled = latexEnabled,

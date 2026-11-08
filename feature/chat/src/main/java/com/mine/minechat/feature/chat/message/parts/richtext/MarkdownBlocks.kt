@@ -41,23 +41,22 @@ internal val ListBlockTags = setOf("p", "pre", "blockquote", "hr", "h1", "h2", "
 internal fun MarkdownTagBlock(
     node: Element,
     formulas: List<String>,
-    blur: Boolean,
     hazeState: HazeState?,
     htmlEnabled: Boolean,
 ) {
     // 块级单图：整块只有一张图（无其它文本/块内容）→ 渲染成「外框同代码块」的图片块
     val imageSrc = node.singleBlockImageSrc()
     if (imageSrc != null) {
-        MarkdownImageBlock(src = imageSrc, blur = blur, hazeState = hazeState)
+        MarkdownImageBlock(src = imageSrc, hazeState = hazeState)
         return
     }
     val blockStyle = if (htmlEnabled) node.blockSpanStyle(MaterialTheme.colorScheme.surface.luminance()) else null
     if (blockStyle != null) {
         ProvideTextStyle(LocalTextStyle.current.merge(blockStyle)) {
-            TagDispatch(node, formulas, blur, hazeState, htmlEnabled)
+            TagDispatch(node, formulas, hazeState, htmlEnabled)
         }
     } else {
-        TagDispatch(node, formulas, blur, hazeState, htmlEnabled)
+        TagDispatch(node, formulas, hazeState, htmlEnabled)
     }
 }
 
@@ -66,7 +65,6 @@ internal fun MarkdownTagBlock(
 private fun TagDispatch(
     node: Element,
     formulas: List<String>,
-    blur: Boolean,
     hazeState: HazeState?,
     htmlEnabled: Boolean,
 ) {
@@ -75,10 +73,10 @@ private fun TagDispatch(
         "ul", "ol" -> MarkdownList(
             node, formulas,
             ordered = node.tagName().lowercase() == "ol",
-            blur = blur, hazeState = hazeState, htmlEnabled = htmlEnabled,
+            hazeState = hazeState, htmlEnabled = htmlEnabled,
         )
-        "pre" -> MarkdownCodeBlockElement(node, blur, hazeState)
-        "blockquote" -> MarkdownBlockquote(node, formulas, blur, hazeState, htmlEnabled)
+        "pre" -> MarkdownCodeBlockElement(node, hazeState)
+        "blockquote" -> MarkdownBlockquote(node, formulas, hazeState, htmlEnabled)
         // hr 素线：呼吸位由根/容器 spacedBy(12dp) 供给
         "hr" -> HorizontalDivider(
             modifier = Modifier,
@@ -88,31 +86,31 @@ private fun TagDispatch(
         "table" -> MarkdownTable(node, formulas)
         // 原生 HTML 折叠块：htmlEnabled 时渲染折叠卡（MarkdownDetails.kt），否则历史行为剥壳留纯文本
         "details" -> if (htmlEnabled) {
-            MarkdownDetailsBlock(node, formulas, blur, hazeState)
+            MarkdownDetailsBlock(node, formulas, hazeState)
         } else {
-            Paragraph(node.childNodes(), formulas, blur = blur, hazeState = hazeState)
+            Paragraph(node.childNodes(), formulas, hazeState = hazeState)
         }
         "center" -> if (htmlEnabled) {
-            Paragraph(node.childNodes(), formulas, Modifier.fillMaxWidth(), TextAlign.Center, htmlEnabled = true, blur = blur, hazeState = hazeState)
+            Paragraph(node.childNodes(), formulas, Modifier.fillMaxWidth(), TextAlign.Center, htmlEnabled = true, hazeState = hazeState)
         } else {
-            Paragraph(node.childNodes(), formulas, blur = blur, hazeState = hazeState)
+            Paragraph(node.childNodes(), formulas, hazeState = hazeState)
         }
         // 原生 HTML 块容器：htmlEnabled 时递归渲染子块，否则按段落剥壳（历史行为）
         in HtmlContainerTags -> if (htmlEnabled) {
-            HtmlBlockContainer(node, formulas, blur, hazeState)
+            HtmlBlockContainer(node, formulas, hazeState)
         } else {
-            Paragraph(node.childNodes(), formulas, blur = blur, hazeState = hazeState)
+            Paragraph(node.childNodes(), formulas, hazeState = hazeState)
         }
         // p 及其它块元素按段落渲染行内子节点；未知自定义包裹标签含块级子元素时改走容器分派
         // （防 details 等嵌套块级标签被行内化剥壳），纯行内内容仍走 Paragraph 不加 fillMaxWidth。
         else -> if (htmlEnabled && node.hasBlockChildren()) {
-            HtmlBlockContainer(node, formulas, blur, hazeState)
+            HtmlBlockContainer(node, formulas, hazeState)
         } else {
             val align = if (htmlEnabled) node.styleTextAlign() else null
             if (align != null) {
-                Paragraph(node.childNodes(), formulas, Modifier.fillMaxWidth(), align, htmlEnabled = true, blur = blur, hazeState = hazeState)
+                Paragraph(node.childNodes(), formulas, Modifier.fillMaxWidth(), align, htmlEnabled = true, hazeState = hazeState)
             } else {
-                Paragraph(node.childNodes(), formulas, htmlEnabled = htmlEnabled, blur = blur, hazeState = hazeState)
+                Paragraph(node.childNodes(), formulas, htmlEnabled = htmlEnabled, hazeState = hazeState)
             }
         }
     }
@@ -152,7 +150,6 @@ internal fun MarkdownList(
     formulas: List<String>,
     ordered: Boolean,
     level: Int = 0,
-    blur: Boolean = false,
     hazeState: HazeState? = null,
     htmlEnabled: Boolean = false,
 ) {
@@ -186,7 +183,7 @@ internal fun MarkdownList(
                             val run = HtmlWhitespace.runNodes(inlineRun)
                             if (run.isNotEmpty()) {
                                 Paragraph(
-                                    run, formulas, htmlEnabled = htmlEnabled, blur = blur, hazeState = hazeState,
+                                    run, formulas, htmlEnabled = htmlEnabled, hazeState = hazeState,
                                     trimEdges = false,
                                 )
                             }
@@ -203,12 +200,12 @@ internal fun MarkdownList(
                                         MarkdownList(
                                             child, formulas,
                                             ordered = tag == "ol", level = level + 1,
-                                            blur = blur, hazeState = hazeState, htmlEnabled = htmlEnabled,
+                                            hazeState = hazeState, htmlEnabled = htmlEnabled,
                                         )
                                     }
                                     in ListBlockTags -> {
                                         flushInline()
-                                        MarkdownBlock(child, formulas, blur, hazeState, htmlEnabled)
+                                        MarkdownBlock(child, formulas, hazeState, htmlEnabled)
                                     }
                                     else -> inlineRun.add(child)
                                 }
@@ -229,7 +226,6 @@ internal fun MarkdownList(
 internal fun MarkdownBlockquote(
     element: Element,
     formulas: List<String>,
-    blur: Boolean,
     hazeState: HazeState?,
     htmlEnabled: Boolean = false,
 ) {
@@ -249,7 +245,7 @@ internal fun MarkdownBlockquote(
                 .padding(start = BlockQuoteContentInset),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            element.childNodes().forEach { MarkdownBlock(it, formulas, blur, hazeState, htmlEnabled) }
+            element.childNodes().forEach { MarkdownBlock(it, formulas, hazeState, htmlEnabled) }
         }
     }
 }

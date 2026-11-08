@@ -52,7 +52,6 @@ fun MarkdownCodeBlock(
     code: String,
     language: String,
     modifier: Modifier = Modifier,
-    blur: Boolean = false,
     hazeState: HazeState? = null,
     copyText: String = code,
 ) {

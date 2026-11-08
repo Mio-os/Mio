@@ -65,7 +65,6 @@ internal fun rememberChatDisplayBundles(
     // 必须 remember：本函数跟流式 delta 每帧重组，config 每次新建实例会让列表/气泡跳过失效。
     // 键 = 全部取值来源的原子量（primitive/String/枚举），不含整个 Settings 对象（避免每帧深比较）。
     val displayConfig = remember(
-        effectSettings.glassBlur,
         hazeState,
         preferenceSettings.markdown,
         preferenceSettings.latex,
@@ -86,7 +85,6 @@ internal fun rememberChatDisplayBundles(
         currentModel?.displayName,
     ) {
         MessageDisplayConfig(
-            glassBlur = effectSettings.glassBlur,
             hazeState = hazeState,
             markdownEnabled = preferenceSettings.markdown,
             latexEnabled = preferenceSettings.latex,

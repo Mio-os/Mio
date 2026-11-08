@@ -44,7 +44,6 @@ private val ImageBlockErrorIconSize = 40.dp
 internal fun MarkdownImageBlock(
     src: String,
     modifier: Modifier = Modifier,
-    blur: Boolean = false,
     hazeState: HazeState? = null,
 ) {
     val contour = MaterialTheme.shapes.large

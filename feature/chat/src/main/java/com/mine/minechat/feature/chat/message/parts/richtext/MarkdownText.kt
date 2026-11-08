@@ -49,7 +49,6 @@ fun MarkdownText(
     modifier: Modifier = Modifier,
     color: Color = LocalContentColor.current,
     style: TextStyle = MaterialTheme.typography.bodyLarge,
-    blur: Boolean = false,
     hazeState: HazeState? = null,
     markdownEnabled: Boolean = true,
     latexEnabled: Boolean = true,
@@ -140,7 +139,7 @@ fun MarkdownText(
                         System.nanoTime() - dispatchStart,
                     )
                     blocks.subList(0, visibleEnd).forEach { node ->
-                        MarkdownBlock(node, artifact.parsed.formulas, blur, hazeState, htmlEnabled)
+                        MarkdownBlock(node, artifact.parsed.formulas, hazeState, htmlEnabled)
                     }
                     if (paginationEnabled && visibleEnd < blocks.size) {
                         BodyLoadMoreRow(
@@ -159,7 +158,6 @@ fun MarkdownText(
 internal fun MarkdownBlock(
     node: Node,
     formulas: List<String>,
-    blur: Boolean,
     hazeState: HazeState?,
     htmlEnabled: Boolean = false,
 ) {
@@ -170,7 +168,7 @@ internal fun MarkdownBlock(
             if (text.isNotEmpty()) Text(text = text)
         }
 
-        is Element -> MarkdownTagBlock(node, formulas, blur, hazeState, htmlEnabled)
+        is Element -> MarkdownTagBlock(node, formulas, hazeState, htmlEnabled)
     }
 }
 

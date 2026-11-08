@@ -105,8 +105,8 @@ private fun FoldBoxDialog(fold: FoldResult, config: MessageDisplayConfig, onDism
     ) {
         val maxHeight = LocalConfiguration.current.screenHeightDp.dp * FoldDialogMaxHeightFactor
         val dialogStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.FoldedBoxDialog, null)
-        // 弹窗内渲染配置：掐掉玻璃两件（blur 闸 + 采样源）⇒ 全部下游组件自动落颗粒包
-        val dialogConfig = remember(config) { config.copy(glassBlur = false, hazeState = null) }
+        // 弹窗内渲染配置：掐掉采样源 ⇒ 全部下游组件自动落颗粒包
+        val dialogConfig = remember(config) { config.copy(hazeState = null) }
         // 窗口恒为封顶高度（窗口与动画解耦，圆角卡在窗口内自适应），消灭逐帧窗口 resize
         val scrollState = rememberScrollState()
         Box(
@@ -225,7 +225,6 @@ internal fun PartBlockItem(
     when (block) {
         is MessagePartBlock.ThinkingBlock -> ThinkingBlock(
             block.steps,
-            blur = config.glassBlur,
             hazeState = config.hazeState,
             autoCollapse = config.autoCollapseThinking,
         )

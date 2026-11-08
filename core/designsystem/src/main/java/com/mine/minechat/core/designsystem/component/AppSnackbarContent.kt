@@ -48,7 +48,6 @@ import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 internal fun AppSnackbarContent(
     message: String,
     type: AppSnackbarType,
-    glassBlur: Boolean,
     pinned: Boolean,
     expanded: Boolean,
     onPin: () -> Unit,

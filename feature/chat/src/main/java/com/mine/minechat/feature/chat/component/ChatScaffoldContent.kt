@@ -83,8 +83,8 @@ internal fun ChatScaffoldContent(
     // 手势选择器浮层状态（页内图层）：胶囊写、本层渲——同窗 ⇒ 能盖住系统状态栏，也绝不吞触摸
     val pillGestureOverlay = remember { PillGestureOverlayState() }
     // 玻璃配置广播：待发送/任务清单卡读 LocalComposerGlass 接输入框同槽表面（记 key 防每重组换新实例）
-    val composerGlass = remember(composer.glassBlur, composer.hazeState) {
-        ComposerGlass(composer.glassBlur, composer.hazeState)
+    val composerGlass = remember(composer.hazeState) {
+        ComposerGlass(composer.hazeState)
     }
 
     CompositionLocalProvider(
@@ -111,7 +111,6 @@ internal fun ChatScaffoldContent(
                     onMenuClick = onMenuClick,
                     onNewChatClick = onNewChatClick,
                     onOpenSubagent = onOpenSubagent,
-                    glassBlur = composer.glassBlur,
                     hazeState = composer.hazeState,
                 )
             }
@@ -179,7 +178,6 @@ internal fun ChatScaffoldContent(
                     onNewChatClick = onNewChatClick,
                     onOpenSubagent = onOpenSubagent,
                     hazeState = composer.hazeState,
-                    glassBlur = composer.glassBlur,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         // 状态栏（edge-to-edge）让位：悬浮顶栏必须自己躲开刘海/状态栏

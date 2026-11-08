@@ -63,8 +63,7 @@ internal fun ModelChipMenu(
     models: List<ModelInfo>,
     currentModelId: String,
     onSelect: (String) -> Unit,
-    // 毛玻璃开关与采样源：两叉为小面积浮层，允许跨窗采样
-    glassBlur: Boolean = false,
+    // 采样源：两叉为小面积浮层，允许跨窗采样
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -142,7 +141,6 @@ internal fun ModelChipMenu(
             },
             onDismissRequest = close,
             expanded = page == ChipPageModel,
-            glassBlur = glassBlur,
             hazeState = hazeState,
         )
     }

@@ -21,7 +21,6 @@ internal fun Paragraph(
     modifier: Modifier = Modifier,
     textAlign: TextAlign? = null,
     htmlEnabled: Boolean = false,
-    blur: Boolean = false,
     hazeState: HazeState? = null,
     // HTML 空白语义（#40）：块的首尾空白 trim；flushInline 的 run 已在 HtmlWhitespace.runNodes
     // 处理过 ⇒ 传 false 防双扣。文本折叠发生在 InlineParagraphText（TextNode.text()）。
@@ -45,7 +44,7 @@ internal fun Paragraph(
         Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             segments.forEach { segment ->
                 when (segment) {
-                    is ParagraphSegment.Img -> MarkdownImageBlock(segment.src, blur = blur, hazeState = hazeState)
+                    is ParagraphSegment.Img -> MarkdownImageBlock(segment.src, hazeState = hazeState)
                     is ParagraphSegment.Inline -> InlineParagraphText(segment.nodes, formulas, textAlign, htmlEnabled)
                 }
             }

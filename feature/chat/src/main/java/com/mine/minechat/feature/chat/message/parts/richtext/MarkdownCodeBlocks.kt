@@ -42,7 +42,7 @@ internal fun looksLikeHtmlDocument(code: String): Boolean {
 }
 
 @Composable
-internal fun MarkdownCodeBlockElement(element: Element, blur: Boolean, hazeState: HazeState?) {
+internal fun MarkdownCodeBlockElement(element: Element, hazeState: HazeState?) {
     val codeElement = element.selectFirst("code")
     val languageRaw = codeElement?.classNames()
         ?.find { it.startsWith("language-") }
@@ -77,13 +77,13 @@ internal fun MarkdownCodeBlockElement(element: Element, blur: Boolean, hazeState
             blockId = RichBlockId(richContext.messageId, richContext.partIndex, ordinal),
             language = route.language, code = code,
             modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-            blur = blur, hazeState = hazeState,
+            hazeState = hazeState,
         )
     } else {
         MarkdownCodeBlock(
             code = code, language = language,
             modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-            blur = blur, hazeState = hazeState,
+            hazeState = hazeState,
         )
     }
 }

@@ -72,7 +72,6 @@ internal fun Element.detailsParts(): DetailsParts {
 internal fun MarkdownDetailsBlock(
     element: Element,
     formulas: List<String>,
-    blur: Boolean = false,
     hazeState: HazeState? = null,
 ) {
     val parts = element.detailsParts()
@@ -114,7 +113,7 @@ internal fun MarkdownDetailsBlock(
                         .padding(start = DetailsBodyInset, end = DetailsBodyInset, bottom = DetailsHeaderPadding),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    parts.body.forEach { MarkdownBlock(it, formulas, blur, hazeState, htmlEnabled = true) }
+                    parts.body.forEach { MarkdownBlock(it, formulas, hazeState, htmlEnabled = true) }
                 }
             }
         }

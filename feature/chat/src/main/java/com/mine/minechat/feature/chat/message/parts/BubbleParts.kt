@@ -87,7 +87,6 @@ private fun AssistantContentBlock(block: MessagePartBlock.ContentBlock, config: 
             is ChatMessagePart.Text -> TextPart(
                 part.content,
                 modifier = Modifier.animateContentSize(),
-                blur = config.glassBlur,
                 hazeState = config.hazeState,
                 markdownEnabled = config.markdownEnabled,
                 latexEnabled = config.latexEnabled,

@@ -54,12 +54,11 @@ internal fun RichContentBlockCard(
     language: String,
     code: String,
     modifier: Modifier = Modifier,
-    blur: Boolean = false,
     hazeState: HazeState? = null,
 ) {
     val coordinator = LocalRichContentCoordinator.current
     if (coordinator == null) { // 路由判定后宿主被拆的防御位：降级源码卡
-        MarkdownCodeBlock(code = code, language = language, modifier = modifier, blur = blur, hazeState = hazeState)
+        MarkdownCodeBlock(code = code, language = language, modifier = modifier, hazeState = hazeState)
         return
     }
     val isDark = isSystemInDarkTheme()
@@ -130,7 +129,6 @@ internal fun RichContentBlockCard(
                 code = code,
                 language = language,
                 modifier = Modifier.fillMaxWidth(),
-                blur = blur,
                 hazeState = hazeState,
             )
         } else {

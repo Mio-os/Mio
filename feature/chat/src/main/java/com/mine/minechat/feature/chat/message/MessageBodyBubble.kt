@@ -80,7 +80,6 @@ internal fun AssistantBodyBubble(
             ) {
                 TextPart(
                     content,
-                    blur = config.glassBlur,
                     hazeState = config.hazeState,
                     markdownEnabled = config.markdownEnabled,
                     latexEnabled = config.latexEnabled,
@@ -109,7 +108,6 @@ internal fun UserBodyBubble(content: String, config: MessageDisplayConfig, modif
         Column(modifier = Modifier.padding(Dimens.spacingM)) {
             TextPart(
                 content,
-                blur = config.glassBlur,
                 hazeState = config.hazeState,
                 markdownEnabled = config.markdownEnabled,
                 latexEnabled = config.latexEnabled,

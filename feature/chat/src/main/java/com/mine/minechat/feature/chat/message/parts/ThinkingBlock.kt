@@ -53,7 +53,6 @@ private val ThinkingVerticalPadding = 4.dp
 fun ThinkingBlock(
     steps: List<ChatMessagePart>,
     modifier: Modifier = Modifier,
-    blur: Boolean = false,
     hazeState: HazeState? = null,
     autoCollapse: Boolean = true,
 ) {

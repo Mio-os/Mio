@@ -89,7 +89,6 @@ internal fun SummaryBlock(
                 TextPart(
                     part.content,
                     modifier = Modifier.padding(start = SummaryIconSize + SummaryIconGap, top = Dimens.spacingS),
-                    blur = config.glassBlur,
                     hazeState = haze,
                     markdownEnabled = config.markdownEnabled,
                     latexEnabled = config.latexEnabled,

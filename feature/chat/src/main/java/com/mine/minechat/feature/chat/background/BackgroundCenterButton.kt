@@ -67,14 +67,12 @@ private val MenuMaxWidth = 320.dp
 @Composable
 internal fun BackgroundCenterIconButton(
     onOpenSubagent: (String) -> Unit = {},
-    // 毛玻璃开关与采样源：小面积浮层，允许跨窗采样
-    glassBlur: Boolean = false,
+    // 采样源：小面积浮层，允许跨窗采样
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
 ) {
     BackgroundCenterEntry(
         onOpenSubagent = onOpenSubagent,
-        glassBlur = glassBlur,
         hazeState = hazeState,
         modifier = modifier,
     )
@@ -84,13 +82,11 @@ internal fun BackgroundCenterIconButton(
 @Composable
 internal fun BackgroundCenterPillSlot(
     onOpenSubagent: (String) -> Unit = {},
-    glassBlur: Boolean = false,
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
 ) {
     BackgroundCenterEntry(
         onOpenSubagent = onOpenSubagent,
-        glassBlur = glassBlur,
         hazeState = hazeState,
         pillSlot = true,
         modifier = modifier,
@@ -101,7 +97,6 @@ internal fun BackgroundCenterPillSlot(
 @Composable
 private fun BackgroundCenterEntry(
     onOpenSubagent: (String) -> Unit,
-    glassBlur: Boolean,
     hazeState: HazeState?,
     modifier: Modifier = Modifier,
     pillSlot: Boolean = false,

@@ -1,3 +1,11 @@
+## 2026-11-08 · 材质系统 P1 收线：blur/glassBlur 参数与穿线整链铲除（观感零变化）
+
+- **触发**：P1 遗留的惰性参数收线（材质系统 P2 前置）——判据已收进引擎，穿线全部死代码。
+- **改了什么**：① richtext 树整链（MarkdownText/MarkdownBlock/MarkdownTagBlock/TagDispatch/MarkdownList/MarkdownBlockquote/Paragraph/HtmlBlockContainer/MarkdownCodeBlockElement/RichContentBlockCard + 叶子 CodeBlock/ImageBlock/Details/ThinkingBlock/TextPart）blur 参数全删；② composer/顶栏/菜单簇（ComposerBubbleColumn.enableBlur、ChatTopBar 两形态、BackgroundCenter 三件、ModelChipMenu、ConfigBoxMenu、ModelSelectMenu、AppSnackbarHost/AppSnackbarContent）glassBlur 参数全删；③ `MessageDisplayConfig.glassBlur` 字段删除（ChatScreenData 两处构造同步）；④ `ComposerGlass` 收窄为 hazeState 单字段（QueueCard/TodoCard 只读采样源）；⑤ FoldedBoxCard 弹窗 config 掐玻璃只余 hazeState=null。
+- **影响什么逻辑**：零行为变化——组件玻璃偏好一律读 LocalSurfaceEngine（页面级注入），穿线参数不再存在。玻璃偏好合法面只剩：设置本体（EffectSettings/DataStore/设置页开关）、ComposerBindings.glassBlur（喂引擎）、ChatScaffoldContent 注入点。
+- **验证**：`:app:compileDebugKotlin` + `:core:designsystem:testDebugUnitTest` + `:feature:chat:testDebugUnitTest` + `lineGate` 全绿。
+- **连带**：材质系统方案 §6 P1 收线补遗；FILETREE（ChatScaffoldContent/ComposerBindings/FoldedBoxCard/AppSnackbar 四条目改写）；本条。
+
 ## 2026-11-08 · 材质系统 P1 落地：Spec/Resolved 拆分 + 表面引擎 + 判据收拢（观感逐像素不变）
 
 - **触发**：用户令「开始」——按拍板定稿的材质系统方案 P1 开工（回滚点 rollback-before-material-system-20261108）。

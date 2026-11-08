@@ -4,10 +4,9 @@ import com.mine.minechat.core.model.AssistantHeaderDisplay
 import dev.chrisbanes.haze.HazeState
 
 // 消息列表渲染配置：把 ChatScreen 收集到的渲染/展示开关与身份信息打包一处透传。
+// 毛玻璃偏好不在本包——表面引擎 LocalSurfaceEngine 页面级提供，消息树组件读引擎。
 data class MessageDisplayConfig(
     // 渲染
-    // 毛玻璃效果（全局一闸）：消息侧全部玻璃同开同关
-    val glassBlur: Boolean = false,
     val hazeState: HazeState? = null,
     val markdownEnabled: Boolean = true,
     val latexEnabled: Boolean = true,

@@ -27,7 +27,7 @@ internal fun Element.hasBlockChildren(): Boolean =
 // 原生 HTML 块容器（div/section/… 及含块级子元素的自定义标签）：
 // 含块级子元素时行内节点并段、块级子元素逐个递归分派；否则整体按一个段落渲染。
 @Composable
-internal fun HtmlBlockContainer(element: Element, formulas: List<String>, blur: Boolean, hazeState: HazeState?) {
+internal fun HtmlBlockContainer(element: Element, formulas: List<String>, hazeState: HazeState?) {
     val align = element.styleTextAlign()
     if (element.hasBlockChildren()) {
         // 容器内块距（子块 MarkdownBlocks 默认 12dp）——
@@ -42,7 +42,7 @@ internal fun HtmlBlockContainer(element: Element, formulas: List<String>, blur: 
                     val run = HtmlWhitespace.runNodes(inlineRun)
                     if (run.isNotEmpty()) {
                         Paragraph(
-                            run, formulas, Modifier.fillMaxWidth(), align, htmlEnabled = true, blur = blur, hazeState = hazeState,
+                            run, formulas, Modifier.fillMaxWidth(), align, htmlEnabled = true, hazeState = hazeState,
                             trimEdges = false,
                         )
                     }
@@ -52,7 +52,7 @@ internal fun HtmlBlockContainer(element: Element, formulas: List<String>, blur: 
             element.childNodes().forEach { child ->
                 if (child is Element && child.tagName().lowercase() in HtmlDispatchBlockTags) {
                     flushInline()
-                    MarkdownBlock(child, formulas, blur, hazeState, htmlEnabled = true)
+                    MarkdownBlock(child, formulas, hazeState, htmlEnabled = true)
                 } else {
                     inlineRun.add(child)
                 }
@@ -60,6 +60,6 @@ internal fun HtmlBlockContainer(element: Element, formulas: List<String>, blur: 
             flushInline()
         }
     } else {
-        Paragraph(element.childNodes(), formulas, Modifier.fillMaxWidth(), align, htmlEnabled = true, blur = blur, hazeState = hazeState)
+        Paragraph(element.childNodes(), formulas, Modifier.fillMaxWidth(), align, htmlEnabled = true, hazeState = hazeState)
     }
 }

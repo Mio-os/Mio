@@ -54,7 +54,6 @@ internal fun ChatTopBarNormal(
     onNewChatClick: () -> Unit,
     onOpenSubagent: (String) -> Unit = {},
     // 后台中心菜单表面（输入框同款；小面积浮层允许跨窗采毛玻璃）
-    glassBlur: Boolean = false,
     hazeState: HazeState? = null,
 ) {
     CenterAlignedTopAppBar(
@@ -74,7 +73,6 @@ internal fun ChatTopBarNormal(
             // 后台中心入口：钉在「新建」左侧（三分区锚定菜单，表面 = 输入框同款）
             BackgroundCenterIconButton(
                 onOpenSubagent = onOpenSubagent,
-                glassBlur = glassBlur,
                 hazeState = hazeState,
             )
             IconButton(onClick = onNewChatClick) {
@@ -94,7 +92,6 @@ internal fun ChatTopBarSimple(
     onNewChatClick: () -> Unit,
     onOpenSubagent: (String) -> Unit = {},
     hazeState: HazeState?,
-    glassBlur: Boolean,
     modifier: Modifier = Modifier,
 ) {
     // 底盘风格 = 输入框同槽；行层解析一次、菜单圆与右侧胶囊共用
@@ -130,7 +127,6 @@ internal fun ChatTopBarSimple(
         ) {
             BackgroundCenterPillSlot(
                 onOpenSubagent = onOpenSubagent,
-                glassBlur = glassBlur,
                 hazeState = hazeState,
             )
             Box(

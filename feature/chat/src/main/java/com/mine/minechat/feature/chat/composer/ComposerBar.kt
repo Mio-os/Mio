@@ -102,7 +102,6 @@ fun ComposerBar(
     val contextRingState = rememberContextRingState(bindings.contextRing)
     ComposerBubbleColumn(
         modifier = modifier,
-        enableBlur = bindings.glassBlur,
         hazeState = bindings.hazeState,
         contextRing = if (generating) null else contextRingState,
     ) {
@@ -125,7 +124,6 @@ fun ComposerBar(
                     models = bindings.chatModels,
                     currentModelId = bindings.currentModelId,
                     onSelect = { if (!readOnly) bindings.onModelSelect(it) },
-                    glassBlur = bindings.glassBlur,
                     hazeState = bindings.hazeState,
                 )
             },
@@ -154,7 +152,6 @@ fun ComposerBar(
                     onBindingClick = { if (!readOnly) bindings.onOpenSessionConfig(SessionConfigTarget.Inject, effectiveConfig) },
                     onRunModeDetailClick = { if (!readOnly) bindings.onOpenSessionConfig(SessionConfigTarget.RunMode, effectiveConfig) },
                     onCompressClick = { if (!readOnly) bindings.onOpenSessionConfig(SessionConfigTarget.Compress, effectiveConfig) },
-                    glassBlur = bindings.glassBlur,
                     hazeState = bindings.hazeState,
                 )
             },
@@ -179,7 +176,6 @@ fun ComposerBar(
 @Composable
 private fun ComposerBubbleColumn(
     modifier: Modifier = Modifier,
-    enableBlur: Boolean,
     hazeState: HazeState?,
     // 上下文环动画态；null = 不画（生成中让位 / 窗口未知）。只填已用比例，缝本身保持透明。
     contextRing: ContextRingState?,

@@ -128,7 +128,6 @@ fun AppSnackbarHost(
     state: AppSnackbarState,
     modifier: Modifier = Modifier,
     placement: AppSnackbarPlacement = AppSnackbarPlacement.Bottom,
-    glassBlur: Boolean = false,
 ) {
     val entry = state.current
     // 记住最近一条：退场动画期间仍有文案可画；新条到达则同帧换字
@@ -168,7 +167,6 @@ fun AppSnackbarHost(
             AppSnackbarContent(
                 message = retained?.message.orEmpty(),
                 type = retained?.type ?: AppSnackbarType.Success,
-                glassBlur = glassBlur,
                 pinned = retained?.pinned == true,
                 expanded = retained?.expanded == true,
                 onPin = state::pin,

@@ -51,8 +51,7 @@ internal fun ConfigBoxMenus(
     onBindingClick: () -> Unit,
     onRunModeDetailClick: () -> Unit,
     onCompressClick: () -> Unit,
-    // 表面与触发盒同族：玻璃开关 + 采样源（玻璃开 = 毛玻璃，关 = 颗粒 + 发丝描边；小面积浮层跨窗采样）
-    glassBlur: Boolean = false,
+    // 表面与触发盒同族：采样源（玻璃开 = 毛玻璃，关 = 颗粒 + 发丝描边；小面积浮层跨窗采样）
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
 ) {
