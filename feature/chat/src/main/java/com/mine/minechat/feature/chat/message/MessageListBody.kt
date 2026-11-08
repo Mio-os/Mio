@@ -18,8 +18,8 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.renderengine.latex.LocalLatexMeasurer
 import com.mine.minechat.core.renderengine.latex.rememberLatexInlineMeasurer
 
-// 列表壳：公式测量器 + 读位通道下发 + 触摸标志 + 反转 LazyColumn（index 0 = 视觉底原点）+ 右下角回底 FAB。
-// contentPadding 物理上下语义不变：top = 视觉顶（滚动可穿入），bottom = 视觉底（输入栏上方留白）；
+// 列表壳：公式测量器 + 读位通道下发 + 触摸标志 + 正向 LazyColumn（新内容在底，锚定边 = 首可见项顶边）+ 右下角回底 FAB。
+// contentPadding 物理上下语义：top = 视觉顶（滚动可穿入），bottom = 输入栏上方留白（底锚线，与 Effects 读数同源）；
 // 短内容贴视觉顶（AI 助手式文档观感：新会话自顶向下写，非 IM 贴底）。
 @Composable
 internal fun MessageListBody(
@@ -41,17 +41,16 @@ internal fun MessageListBody(
         ) {
             LazyColumn(
                 state = listState,
-                reverseLayout = true,
                 modifier = Modifier
                     .fillMaxSize()
-                    // 纯被动触摸标志：手指在屏时程序扫残差一律不发（Initial pass、零消费，不抢手势）
+                    // 纯被动触摸标志：手指在屏时程序钉底一律不发（Initial pass、零消费，不抢手势）
                     .trackListTouch(touchFlag)
                     .padding(top = innerPadding.calculateTopPadding()),
                 contentPadding = PaddingValues(
                     start = Dimens.spacingL,
                     end = Dimens.spacingL,
                     top = Dimens.spacingL + contentTopInset,
-                    bottom = Dimens.spacingL + listBottomSpacingAboveInput + innerPadding.calculateBottomPadding(),
+                    bottom = bottomAnchorPadding(innerPadding),
                 ),
                 verticalArrangement = Arrangement.spacedBy(Dimens.spacingM, Alignment.Top),
                 horizontalAlignment = Alignment.CenterHorizontally,

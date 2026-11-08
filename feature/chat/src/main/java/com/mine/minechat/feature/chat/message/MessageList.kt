@@ -20,16 +20,23 @@ import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.MessageSource
+import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.chat.voice.LocalTtsPlayback
 import com.mine.minechat.feature.chat.voice.TtsPlaybackPhase
 import com.mine.minechat.feature.chat.voice.TtsPlaybackState
 import kotlinx.coroutines.launch
 
-// 消息列表（反转布局 + 跟随态机）：原点 = index 0 = 视觉底；首帧即就位（无事后追打）、
-// 程序滚动只有显式意图且让位手势。保留产品语义：savedScroll 会话位置记忆、foldHeld 完成折盒延后、
-// MessageListBody 壳（读位通道下发 + FAB）。列表底部在输入框上方额外留白（最后一条消息停在输入框上方 32dp）
+// 消息列表（正向布局 + 跟随态机，2026-11-09 弃 reverseLayout 重写）：新内容在底、锚定边 = 首可见项顶边
+// ⇒ 读位物理冻结零机器；跟随 = 主动贴底（增长/IME/新消息按探出量补滚，晚到的只有新内容）。
+// 首帧即就位（无事后追打）、程序滚动只有显式意图 + 跟随钉底。保留产品语义：savedScroll 会话位置记忆、
+// foldHeld 完成折盒延后、MessageListBody 壳（读位通道下发 + FAB）。
+// 列表底部在输入框上方额外留白（最后一条消息停在输入框上方 32dp）
 internal val listBottomSpacingAboveInput = 32.dp
+
+// 底锚线 contentPadding（Body 布局与 Effects 锚线读数两处同源；锚线 = 视口底 − 此值）
+internal fun bottomAnchorPadding(inner: PaddingValues): Dp =
+    Dimens.spacingL + listBottomSpacingAboveInput + inner.calculateBottomPadding()
 
 @Composable
 fun MessageList(
@@ -56,16 +63,16 @@ fun MessageList(
 ) {
     val density = LocalDensity.current
     val sid = sessionId.orEmpty()
-    // 首帧就位：记忆锚 id → 反转布局下标（数据下标 d ⇒ 布局下标 size-d，index 0 是原点锚）；
-    // 无记忆/哨兵/锚失效 → 0（原点 = 视觉底）—— 首次测量即到底，不再事后滚动
+    // 首帧就位：记忆锚 = 首可见消息（正序下标即布局下标）；无记忆/哨兵/锚失效 ⇒ 过末项起手
+    // （首次测量自动补满视口 = 贴底，11-07 正向版同款已验证口径）
     val saved = savedScroll?.get(sid)
     val anchorDataIndex = saved?.dataIndexOf(messages)
     val listState = rememberLazyListState(
-        initialFirstVisibleItemIndex = if (anchorDataIndex != null) messages.size - anchorDataIndex else 0,
+        initialFirstVisibleItemIndex = anchorDataIndex ?: messages.size + 1,
         initialFirstVisibleItemScrollOffset = if (saved != null && anchorDataIndex != null) saved.offset else 0,
     )
     val scope = rememberCoroutineScope()
-    // 跟随态机 + 触摸标志：程序测「要不要跟随」，触摸测「用户是否在屏」（扫残差的现场闸）
+    // 跟随态机 + 触摸标志：程序测「要不要跟随」，触摸测「用户是否在屏」（钉底的现场闸）
     val followState = remember {
         FollowState(
             detachBandPx = with(density) { FollowBandDp.toPx() },
@@ -98,20 +105,22 @@ fun MessageList(
     }
 
     // 读位 = 显式离底意图（「发送/FAB = 显式回底」的镜像，2026-11-09 用户拍板）：用户点开任何内容卡
-    // （折叠行/摘要/触发卡/思考步）在读 ⇒ 立即脱离跟随——流式钉底/扫残差/新消息回原点全部不再拽人；
+    // （折叠行/摘要/触发卡/思考步）在读 ⇒ 立即脱离跟随——钉底/新消息回底全部不再拽人；
     // 读位结束不自动复跟（回底只靠用户拉回带内 / FAB / 发送）
     LaunchedEffect(readingState.isReading) {
         if (readingState.isReading) followState.startDetached()
     }
 
-    // 全部滚动副作用（跟随态 / 记录 / 新消息回原点 / 预取）——回底只挂用户显式意图
+    // 全部滚动副作用（跟随态 + 主动钉底 / 记录 / 新消息 / 预取）——回底只挂用户显式意图
     val lastMessage = messages.lastOrNull()
     MessageListScrollEffects(
         listState = listState, followState = followState, touchFlag = touchFlag,
         sid = sid, savedScroll = savedScroll,
+        bottomPaddingPx = with(density) { bottomAnchorPadding(innerPadding).toPx() },
         lastMessageId = lastMessage?.id,
         // 用户发送判据：末条为用户行且来源 user（程序化轮的 schedule/goal/子代理行不算发送）
-        lastIsUserSend = lastMessage?.role == ChatRole.User && lastMessage?.source == MessageSource.USER,
+        lastIsUserSend = lastMessage != null &&
+            lastMessage.role == ChatRole.User && lastMessage.source == MessageSource.USER,
         hasOlder = hasOlder, onLoadOlder = onLoadOlder,
     )
 
@@ -126,7 +135,7 @@ fun MessageList(
         onJumpToBottom = {
             followEpoch++ // 内层预览恢复跟尾
             followState.follow()
-            scope.launch { listState.scrollOrYield { scrollToItem(0) } }
+            scope.launch { listState.scrollOrYield { scrollToItem(listState.layoutInfo.totalItemsCount) } }
         },
         modifier = modifier,
     ) {

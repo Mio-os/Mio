@@ -6,6 +6,20 @@
 - **验证**：`minifyReleaseWithR8` 单任务重跑（不出包）BUILD 绿；**新鲜 mapping 实证** `Interpreter` / `optimizer.Codegen` / `Context` 全部原名幸存、Rhino 全量 774 类条目在册。⚠ 取证踩坑记档：AGP 9 起 mapping.txt 真身在 `build/intermediates/mapping/release/minifyReleaseWithR8/`（outputs 下只剩 mapping.prt；旧 outputs/mapping/release/mapping.txt 是历史残留，读它 = 拿陈旧结论骗自己）。
 - **连带**：FILETREE（proguard-rules.pro 条目补 Rhino keep）；本条。
 
+## 2026-11-09 · 列表层正向重写：弃 reverseLayout，读位物理冻结 + 主动贴底（用户定谳「reverseLayout 根本不适用于往下生长」）
+
+- **触发与定谳**：用户真机验收读位律后仍报「还是自动跟随」，并定谳根因——reverseLayout 把「底」钉成滚动原点（index 0 = 视觉底 = 滚动位 0），锚定边 = 首可见项**底边**，item 内增长必然把上方读位整体上顶；Compose 无 API 可在 reverseLayout 下改锚顶边，「底边不钉死」与其定义互斥。官方核证：JetChat 无流式/无消息内增长（问题域不存在）；所有流式聊天 UI（微信/Telegram/WhatsApp/ChatGPT）皆正向 + 新内容在底 + 主动滚底——正向锚定边 = 首可见项**顶边**，增长发生在锚点之下，读位天然冻结。
+- **改了什么（6 文件，以现行代码为底重写、非回滚）**：
+  1. **`MessageListBody`**：`reverseLayout = true` 删除（正向 LazyColumn）；bottom contentPadding 收口 `bottomAnchorPadding`（Body 布局与 Effects 锚线读数单源）；短内容贴顶 spacedBy(Alignment.Top) 不变。
+  2. **`MessageListItems`**：消息时间正序（去 asReversed）；底锚 + 等待转圈从 index 0 迁到**列表末项**（key "scroll-bottom"）；depth = size-1-index。
+  3. **`FollowState`**：判据从原点位 onScrollPosition 改 `onOverhang`（末条底边探出锚线 px；>24dp 脱离 / ≤12dp 复跟滞回；<0 不满一屏恒跟随）；follow()/startDetached() 与读位律原样。
+  4. **`MessageListScrollEffects`** 重写为 4 效应：①位置记录（isAtBottom ≤8px 记哨兵，否则首可见消息 id+偏移）②**跟随态 + 主动钉底同一效应同一读数口**（Following 且无人碰屏且 overhang>0.5px ⇒ 挂起式 scrollBy(overhang) 贴底、**不进态机**——增长/IME 不误判离底；手势/惯性/读位回带才喂 onOverhang；手指在屏未确认滚动不作数）③新消息（用户发送 = 显式回底 ⇒ follow() + scrollToItem(末)，JetChat resetScroll 同构；助手侧/程序化轮不拽人）④预取更早页（首可见 index ≤ 6）。`lastItemOverhangPx/isAtBottom` 锚线数学 = 11-07 正向版九轮 IME 验证口径回迁；**独立 IME 补偿效应不存在**（视口缩 ⇒ 探出量增 ⇒ 同一口钉底）。
+  5. **`MessageList`**：首帧就位改正向口径（记忆锚 = 首可见消息正序下标 + 偏移；无记忆 ⇒ 过末项起手 messages.size+1，首次测量自动补满视口 = 贴底）；FAB 点击 scrollToItem(末)；读位律（isReading 上升沿 ⇒ startDetached）原样保留；预热 preheatIndices 与布局无关零改动。
+  6. **`FollowStateTest`** 8 例改 overhang 判据重写。
+- **影响什么逻辑**：读位冻结从「要靠机器追」变「物理免费」——本周问题族（展开思考被顶走/补偿两帧振荡/IME 补偿机）结构性消失；贴底从锚定原生白拿变主动滚动（晚到的只有新内容、旧内容零位移无抖，scrollOrYield 挂起式让位 + 现场闸排除当年电平机死因）；SavedScroll 锚语义（anchorId+offset）与位置记忆行为不变；旧反向版整体留档全账 §13。
+- **验证**：`:feature:chat` 编译 + 全量单测 + 根 `lineGate` + `:app:compileDebugKotlin` 全绿；`minechat-release-20261109-03-17.apk` 装机（数据保留）。**真机验收（归用户）**：① 生成中点开折叠行/思考行往上看 → 读位画面完全冻结、零漂移零跳动；② 不点开纯跟随 → 流式贴底跟手、新内容平滑进视野；③ 上滑读历史 → 零打扰，FAB 浮现可回底；④ 发送 → 无论在哪回底；⑤ 键盘开/关 → 跟随中贴底、读历史不拽（正向结构下 IME 需重证）；⑥ 冷启动位置记忆恢复 + 短会话贴顶；⑦ 翻旧页预取不跳。
+- **连带**：`ui-rules.md` §3.9 现实现段重写 + §3.5 第 5 条 + §3.10 适用面；全账 §13 标记已被取代（留档）+ 新 §14 现行实现；FILETREE（FollowState/MessageList/MessageListItems/MessageListBody/MessageListScrollEffects/FollowStateTest 六条目）；本条。
+
 ## 2026-11-09 · 读位锚定补偿真机打回：scrollBy 型补偿整体拆除（结构性晚一帧 ⇒ 两帧振荡），判定层读位律保留
 
 - **触发**：用户真机验收上一条（读位两律包 02-37）——「不行，一抖一抖、一跳一跳；原本要拉下去，你又给它补偿回来了」。

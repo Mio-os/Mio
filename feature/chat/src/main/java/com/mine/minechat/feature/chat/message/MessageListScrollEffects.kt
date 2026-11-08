@@ -16,13 +16,19 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.isActive
 
-// 跟随带（dp）：原点项内偏移超过此值 = 脱离（软阈值，MUI 150px / stick-to-bottom 70px 同量级）
+// 跟随带（dp）：末条底边探出锚线超过此值 = 脱离（软阈值，MUI 150px / stick-to-bottom 70px 同量级）
 internal val FollowBandDp = 24.dp
 
 // 复跟带（dp）= 跟随带一半：滞回防边界抖动
 internal val AttachBandDp = 12.dp
 
-// 更早页预取触发带（条）：末可见项（历史端）下标距链首 ≤ 此值 = 快翻到顶了
+// 贴底容差（px）：位置记忆「贴底哨兵」判据（不是跟随判据）
+private const val BottomTolerancePx = 8
+
+// 主动钉底阈值（px）：探出锚线超过此值才补滚（吸收亚像素噪声）
+private const val PinThresholdPx = 0.5f
+
+// 更早页预取触发带（条）：首可见项下标距链首 ≤ 此值 = 快翻到顶了
 private const val olderPrefetchThreshold = 6
 
 // 程序滚动统一口：用户手势持有滚动锁时让位（只吞本次），effect 本体被销毁时照常向上抛
@@ -34,15 +40,24 @@ internal suspend fun LazyListState.scrollOrYield(block: suspend LazyListState.()
     }
 }
 
-// 消息列表全部滚动副作用（反转布局，原点 = index 0 = 视觉底）：
-// 流式增长/图片落地/展开收起天然钉底（原点不动，零滚动调用）；程序滚动只有显式意图
-// （发送回底 / 回底 FAB / 跟随中新消息 / 跟随带内扫残差），全部挂起式让位手势——
-// 无 fire-and-forget 电平，「派发时合法、生效时在手势中」一类事故结构性不存在。
-// ⚠ 读位冻结禁止用滚动补偿（2026-11-09 真机打回）：snapshotFlow 读到的是增长已画完的帧，
-// scrollBy 落在下一帧 ⇒ 每 delta 两帧振荡（一抖一抖）；唯一无抖物理 = 锚定原生（零滚动调用），
-// 读位若要真冻结，唯一正解是把增长源拆出锚点所在 item（详版 → 全账 §13.4）。
-// 2026-11-08 官方对齐（JetChat Conversation.kt）：回底只挂用户显式意图——
-// 旧「awaitingFirstToken 上升沿回底」已退役（内核相位轮间闪变会拽走在读历史的用户）。
+// 末条底边探出锚线多少 px（锚线 = 视口底 − 底 contentPadding）：>0 = 离底多少；null = 尚未布局
+internal fun LazyListState.lastItemOverhangPx(bottomPaddingPx: Float): Float? {
+    val last = layoutInfo.visibleItemsInfo.lastOrNull() ?: return null
+    val anchor = layoutInfo.viewportEndOffset - bottomPaddingPx
+    return (last.offset + last.size) - anchor
+}
+
+// 末条底边是否贴到锚线（位置记忆的「贴底哨兵」判据，不是跟随判据）
+internal fun LazyListState.isAtBottom(bottomPaddingPx: Float): Boolean {
+    val overhang = lastItemOverhangPx(bottomPaddingPx) ?: return false
+    return overhang <= BottomTolerancePx
+}
+
+// 消息列表全部滚动副作用（正向布局，新内容在底，锚定边 = 首可见项顶边）：
+// 跟随 = 主动贴底——增长/IME/新消息按探出量补一记挂起式滚动，晚到的只有新内容、旧内容零位移（无抖）；
+// 读位冻结零机器——脱离后增长发生在锚点之下，画面物理冻结（2026-11-09 用户拍板弃 reverseLayout：
+// 它把底钉成滚动原点，item 内增长必然顶走上方读位，滚动侧补偿结构性晚一帧必成两帧振荡）。
+// 程序滚动只剩显式意图（发送回底 / 回底 FAB）与跟随钉底，全部挂起式让位手势；无 fire-and-forget 电平。
 @Composable
 internal fun MessageListScrollEffects(
     listState: LazyListState,
@@ -50,19 +65,21 @@ internal fun MessageListScrollEffects(
     touchFlag: ListTouchFlag,
     sid: String,
     savedScroll: SavedScrollStore?,
+    bottomPaddingPx: Float,
     lastMessageId: String?,
     lastIsUserSend: Boolean,
     hasOlder: Boolean,
     onLoadOlder: () -> Unit,
 ) {
     val latestFollow by rememberUpdatedState(followState)
+    val latestPadding by rememberUpdatedState(bottomPaddingPx)
 
-    // 1. 位置记录：原点项可见记哨兵，否则记首可见消息 id + 偏移；首帧布局前不记
+    // 1. 位置记录：贴底记哨兵，否则记首可见消息 id + 偏移；首帧布局前不记
     if (savedScroll != null) {
         LaunchedEffect(listState, sid) {
             snapshotFlow {
                 val first = listState.layoutInfo.visibleItemsInfo.firstOrNull() ?: return@snapshotFlow null
-                if (first.index == 0) SavedScroll.Bottom
+                if (listState.isAtBottom(latestPadding)) SavedScroll.Bottom
                 else SavedScroll(first.key as String, listState.firstVisibleItemScrollOffset)
             }
                 .filterNotNull()
@@ -71,47 +88,41 @@ internal fun MessageListScrollEffects(
         }
     }
 
-    // 2. 跟随态：滚动位驱动越带脱离 / 回带复跟（首发射 = 首帧就位的位置，天然正确）
+    // 2. 跟随态 + 主动钉底（同一效应同一读数口，无竞态）：跟随中且无人碰屏时增长先补平、不进态机
+    //    （增长/IME 不误判离底）；手势/惯性/读位回带才把 overhang 喂给态机（滞回判脱离/复跟）；
+    //    手指在屏但未确认滚动 = 意图未确认不作数（静止按屏期间的增长既不钉也不判）
     LaunchedEffect(listState, followState) {
-        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
-            .collect { (index, offset) -> latestFollow.onScrollPosition(index, offset.toFloat()) }
+        snapshotFlow { listState.layoutInfo }.collect {
+            val overhang = listState.lastItemOverhangPx(latestPadding) ?: return@collect
+            if (latestFollow.isFollowing && !touchFlag.touching && !listState.isScrollInProgress && overhang > PinThresholdPx) {
+                listState.scrollOrYield { scrollBy(overhang) }
+            } else if (!touchFlag.touching || listState.isScrollInProgress) {
+                latestFollow.onOverhang(overhang)
+            }
+        }
     }
 
-    // 3. 新消息回原点（JetChat resetScroll 同构）：末条 id 变时——用户发送（source=user 的用户行
-    //    = 发送/插话落行）无条件复跟回原点；助手侧变化（新回复/重生成/换版本）只在跟随时保持
-    //    原点，读历史不打扰；程序化轮（schedule/goal/子代理）的用户行不算发送、永不拽人
+    // 3. 新消息（JetChat resetScroll 同构）：末条 id 变时——用户发送（source=user 的用户行 = 发送/插话落行）
+    //    = 显式回底意图，无条件复跟 + 直滚到底；助手侧/程序化轮（schedule/goal/子代理）不拽人，
+    //    跟随中的可见性由钉底效应按探出量自然保持
     val latestLastId by rememberUpdatedState(lastMessageId)
     val latestLastIsUserSend by rememberUpdatedState(lastIsUserSend)
     LaunchedEffect(listState, followState) {
         snapshotFlow { latestLastId }
             .drop(1)
             .collect {
-                if (latestLastIsUserSend) latestFollow.follow()
-                if (latestFollow.isFollowing) listState.scrollOrYield { scrollToItem(0) }
+                if (latestLastIsUserSend) {
+                    latestFollow.follow()
+                    listState.scrollOrYield { scrollToItem(listState.layoutInfo.totalItemsCount) }
+                }
             }
     }
 
-    // 4. 跟随带内扫残差：内容变化（流式/图片/展开）时把原点项内偏移相对扫平（非电平，让位手势）；
-    //    三重现场闸与显式意图一致：手指在屏 / 滚动中（含惯性）一律不碰
-    LaunchedEffect(listState, followState) {
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo }.collect {
-            if (!latestFollow.isFollowing || touchFlag.touching || listState.isScrollInProgress) {
-                return@collect
-            }
-            if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset > 0) {
-                listState.scrollOrYield { scrollBy(-listState.firstVisibleItemScrollOffset.toFloat()) }
-            }
-        }
-    }
-
-    // 5. 预取更早页：末可见项进历史端带（上升沿，防连环加载）
+    // 4. 预取更早页：首可见项进历史端带（上升沿，防连环加载）
     val loadOlder by rememberUpdatedState(onLoadOlder)
     LaunchedEffect(listState, sid, hasOlder) {
         if (!hasOlder) return@LaunchedEffect
-        snapshotFlow {
-            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()
-            (last?.index ?: 0) >= listState.layoutInfo.totalItemsCount - 1 - olderPrefetchThreshold
-        }
+        snapshotFlow { listState.firstVisibleItemIndex <= olderPrefetchThreshold }
             .filter { it }
             .distinctUntilChanged()
             .collect { loadOlder() }

@@ -20,13 +20,13 @@ import com.mine.minechat.feature.chat.voice.TtsPlaybackController
 import com.mine.minechat.feature.chat.voice.TtsPlaybackPhase
 import com.mine.minechat.feature.chat.voice.TtsPlaybackState
 
-// 列表原点锚（5dp 占位项，反转布局 index 0 = 视觉底）：保证「滚到底」有稳定原点落点
+// 列表底锚（5dp 占位项，列表末项 = 视觉底）：保证「滚到底」有稳定落点，等待转圈同居
 internal val scrollBottomAnchorSize = 5.dp
 // 等待转圈缓收时长
 internal const val GeneratingIndicatorExitMillis = 300
 
-// 消息列表条目 DSL（反转布局：index 0 = 视觉底 = 原点锚 + 等待转圈，消息自新而旧向上排）。
-// ⚠ 新消息插入不会自动进视口（key 锚定保旧位）——跟随时的显式回原点在 MessageListScrollEffects。
+// 消息列表条目 DSL（正向布局：消息时间正序，新内容在底；底锚 + 等待转圈同居列表末项）。
+// ⚠ 新消息插入不自动进视口（key 锚定保旧位）——跟随中的可见性由钉底效应按探出量补滚，是功能不是冗余。
 internal fun LazyListScope.messageItems(
     messages: List<ChatMessage>,
     versions: Map<String, List<String>>,
@@ -48,30 +48,15 @@ internal fun LazyListScope.messageItems(
 ) {
     // 头像涌动：仅命中「正在流式生成的末尾助手消息」（流式回复经 withLive 叠加恒在数据链尾）
     val lastMessageId = messages.lastOrNull()?.id
-    // 原点锚 + 等待转圈同居 index 0：首字符到缓收转圈、结构恒定，避免两步回弹
-    item(key = "scroll-bottom", contentType = "anchor") {
-        Column {
-            AnimatedVisibility(
-                // 首响等待 / 轮间等待 / 流程节点进度任一为真时显示转圈
-                visible = awaitingFirstToken || awaitingRound || flowNode != null,
-                enter = EnterTransition.None,
-                exit = shrinkVertically(tween(GeneratingIndicatorExitMillis)) +
-                    fadeOut(tween(GeneratingIndicatorExitMillis)),
-            ) {
-                GeneratingIndicator(flowNode)
-            }
-            Spacer(Modifier.height(scrollBottomAnchorSize))
-        }
-    }
-    // 反转序 = 自新而旧；key 仍是消息 id，key 锚定跨插入/翻页保位；contentType 官方口径——
+    // 消息正序；key 仍是消息 id，key 锚定跨插入/翻页保位；contentType 官方口径——
     // 触发卡/普通消息分型，同型项复用组合槽（快速滚动 inflation 减半）
     itemsIndexed(
-        messages.asReversed(),
+        messages,
         key = { _, message -> message.id },
         contentType = { _, message ->
             if (message.role == ChatRole.User && message.source != MessageSource.USER) "trigger" else "message"
         },
-    ) { reversedIndex, message ->
+    ) { index, message ->
         // 事件驱动唤醒（role=User 但 source≠user：定时/目标续跑/子代理回报/后台作业/外部调用）：
         // 渲染触发卡（DSH turn-trigger）——不走气泡 chrome（无操作/统计/朗读行），下方回复照常气泡
         if (message.role == ChatRole.User && message.source != MessageSource.USER) {
@@ -95,8 +80,8 @@ internal fun LazyListScope.messageItems(
             config = config,
             skin = skin,
             macroEvaluator = macroEvaluator,
-            // 显示深度：从最新往回数，最新 = 0（ST script.js:1806；反转下标恰 = 显示深度）
-            depth = reversedIndex,
+            // 显示深度：从最新往回数，最新 = 0（ST script.js:1806）
+            depth = messages.size - 1 - index,
             surging = generating && config.avatarSurge &&
                 message.role == ChatRole.Assistant && message.id == lastMessageId,
             // 流式中的末条：操作行+统计行换装同构占位保持高度恒定，生成结束同帧换回真行
@@ -111,5 +96,20 @@ internal fun LazyListScope.messageItems(
                 null
             },
         )
+    }
+    // 底锚 + 等待转圈同居列表末项：首字符到缓收转圈、结构恒定，避免两步回弹
+    item(key = "scroll-bottom", contentType = "anchor") {
+        Column {
+            AnimatedVisibility(
+                // 首响等待 / 轮间等待 / 流程节点进度任一为真时显示转圈
+                visible = awaitingFirstToken || awaitingRound || flowNode != null,
+                enter = EnterTransition.None,
+                exit = shrinkVertically(tween(GeneratingIndicatorExitMillis)) +
+                    fadeOut(tween(GeneratingIndicatorExitMillis)),
+            ) {
+                GeneratingIndicator(flowNode)
+            }
+            Spacer(Modifier.height(scrollBottomAnchorSize))
+        }
     }
 }
