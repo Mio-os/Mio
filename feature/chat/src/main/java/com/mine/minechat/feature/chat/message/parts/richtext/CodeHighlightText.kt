@@ -23,7 +23,9 @@ import kotlinx.coroutines.withContext
 private val codeHighlighter by lazy { CodeHighlighter() }
 
 // 着色长度上限：超长代码块退化为纯文本（不是错误，只是没有高亮）。
-private const val MaxHighlightChars = 8192
+// 2026-11-08 8192→50000：tokenize/建串恒在 Default 后台，上限只护怪物块的布局/内存；
+// 撤分页后整块超限连坐着色消失（用户实报 JS 块无高亮），1 万字符级块应正常着色。
+private const val MaxHighlightChars = 50_000
 
 // B 去抖·静默档：内容稳定满此时长才 tokenize 终版。
 private const val SETTLE_MS = 50L
