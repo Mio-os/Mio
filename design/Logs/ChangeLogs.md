@@ -1,3 +1,10 @@
+## 2026-11-08 · A/B：RevealBox 回旧弹簧（300-400ms）——外壳零动画前提下的观感对比（用户令）
+
+- **背景**：空白已根治（外壳零动画）后，用户要求内容回旧收敛时间对比观感：tween(120ms) vs 旧 spring(NoBouncy, MediumLow ≈300-400ms)。无外壳追尾，单层弹簧不再产生空白——纯节奏对比。
+- **改了什么**：`RevealBox` tween(120) → 回 `spring(NoBouncy, StiffnessMediumLow)`（原参数）。外壳仍零动画（BubbleParts 不动）。
+- **验证**：编译 + lineGate 绿；装机 `minechat-release-20261108-18-36.apk`（数据保留）。观感对比归用户：120ms 干脆 vs 300ms 缓和，二选一后定稿。
+- **连带**：FILETREE（RevealBox 条目口径）；本条。
+
 ## 2026-11-08 · 修：收起折叠行底部空白根治——外壳动画整体退役，正文块自带弹簧（探针实锤）
 
 - **取证（BubbleProbe 探针，debug 包）**：收起折叠行瞬间 gap 逐帧记录——120ms tween 窗口内外壳底边低于末块 **30~101px**、持续 ~150ms 归零。定性：StiffnessHigh 弹簧（40ms 级）追 ~3000px/s 缩速必有 v/ω 稳态滞后——**只要外壳是弹簧，空白物理上不可消除**。

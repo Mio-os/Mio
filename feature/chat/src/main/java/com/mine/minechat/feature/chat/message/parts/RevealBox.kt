@@ -1,7 +1,8 @@
 package com.mine.minechat.feature.chat.message.parts
 
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -15,15 +16,16 @@ import kotlin.math.roundToInt
 
 // 揭示容器：满尺寸测一次 + 高度插值 + clipToBounds 裁剪，展开/收起共用；
 // 展开过的内容保留组合（收起 = 裁到 0 高度），再点开零重建。
-// 2026-11-08 用户拍板：spring(MediumLow ≈300ms) 改 tween(120ms)——快而有过渡，
-// 消除旧观感的弹簧拖尾与外壳追尾空白（旧消费方已不被主路径渲染，无旧观感风险）。
-private const val RevealMillis = 120
-
+// 2026-11-08 用户 A/B 实验：外壳已零动画（BubbleParts 无 animateContentSize），
+// 内容回旧弹簧（NoBouncy + MediumLow ≈300-400ms）观感对比；无外壳追尾，单层弹簧无空白。
 @Composable
 internal fun RevealBox(visible: Boolean, content: @Composable () -> Unit) {
     val progress by animateFloatAsState(
         targetValue = if (visible) 1f else 0f,
-        animationSpec = tween(RevealMillis),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
         label = "revealBox",
     )
     // once-composed 门：展开过的内容保留组合，不随 progress 归零卸载
