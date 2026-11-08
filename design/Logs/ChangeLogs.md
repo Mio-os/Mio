@@ -1,3 +1,10 @@
+## 2026-11-08 · 修：RevealBox 弹簧 → tween(120ms)——折叠展开干脆化（用户拍板「要有但要快」）
+
+- **背景**：新 UI 折叠行展开/收起观感「很弹、延迟高」。两笔定位：① 外壳 animateContentSize 与 RevealBox 双弹簧串联（已改硬 StiffnessHigh 直通）；② RevealBox 本体 spring(MediumLow) ≈300-400ms 卷帘——旧思考卡时代它只干行级小增量（尾巴不可见），新折叠行让它干整段大增量，300ms 半收状态 + 外壳追尾空白被放大到肉眼可见。用户拍板：改 tween(120ms)，快而有过渡。
+- **改了什么**：`RevealBox` 的 `spring(NoBouncy, MediumLow)` → `tween(120)`。旧消费方（ThinkingBlock/FoldBoxItem）已不被主路径渲染，改它只影响新 UI 折叠行/行内展开，无旧观感风险。
+- **验证**：编译 + lineGate 绿；装机 `minechat-release-20261108-18-17.apk`（数据保留）。观感走查归用户：点开/收起应 120ms 一次到位、无弹簧拖尾、无底部空白。
+- **连带**：FILETREE（RevealBox 条目改写）；本条。
+
 ## 2026-11-08 · 修：折叠行展开「很弹」——外壳硬弹簧，拆双弹簧串联
 
 - **现象**：用户实报点开/收起过程折叠行时伸缩观感「很弹」。定位 = 新结构把折叠行放进气泡内，RevealBox 弹簧与气泡外壳 `animateContentSize()`（默认 MediumLow 软弹簧）**串联**——外壳每帧追 RevealBox 的移动目标再弹簧一遍，大增量（一次展开数百 px）双弹簧拖尾 600ms+；旧结构思考卡在气泡外只过单层。reverseLayout 无关（它只负责底边钉死，方向往上长）；debug 包无关（spec 与构建类型无关）。
