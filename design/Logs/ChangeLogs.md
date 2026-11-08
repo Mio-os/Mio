@@ -1,3 +1,11 @@
+## 2026-11-08 · 文档漂移治理：CLAUDE.md + architecture.md 全面对齐源码实测（纯文档，零代码改动）
+
+- **背景**：Operit/ZCode 对比评估中自评暴露文档计数漂移不止一处；用户令治理。取证方式 = 全量实测（模块清单、接口目录、实体/DAO 文件名、工具 name 常量、build.gradle.kts 依赖、包目录树）。
+- **CLAUDE.md（3 处）**：① prompt 六子包 → 七子包（补 memory/）；② 仓库接口 30 → 36（实现分布补 network 的图像/语音/抓包与 repository 的流程/自动化配置）；③ 模块清单 feature 19 + core 17 → 21 + 20；app 装配面由四个代表名改为全量口径（指针 §2.2）。
+- **architecture.md（约 20 处）**：§2 树补 kernel/flow/audio/automation 四模块行；§2.1 职责边界表补 session/agent/kernel/flow/audio/automation/memory/backup 八行，core:network 行「四种 impl」→ 实际七仓库面，core:tools 行由「moegirl 本地工具组」改为实际工具组清单；§2.2 app 装配行补全 + 新增 flow/audio/automation/backup 四条依赖线，core:memory「记忆只走显式工具通道，永不进 prompt 管线」→「宏站位由用户显式摆位：内容经 prompt/memory 注入池供 {{memory_*}}/{{profile_*}} 六宏取值」（prompt/memory 已是既成事实，旧表述字面已被推翻）；§3 feature 19→21、模块清单补 flow/automation、app includes 行同步；§4 六→七子包、接口 30→36 + 实现分布更新 + prompt 树补 memory/ 行；§5.1 主库 15 表→18 表（实体清单补 Flow/Automation/ConfigSnapshot）、12 DAO→15 DAO；§5.2 datastore 树补全 6 个缺失文件（PreferenceSettings/ToolDescription/ToolSettings 三个 DataStore + Preference/Effect/Startup 三个镜像）；§5.3 network 树重写（四种 StreamFormat 含 OpenAiResponses + imagegen/voice/debug/transport/http/stream/request 目录）；§6 core 17→20；§9 workenv 工具行「九件套」→「十四件套」（与 §9 头部及 CLAUDE.md 对齐，旧文自相矛盾）；§10 总结两份清单对齐 21+20；§11 包前缀补 11 个缺失（feature.datamanage/globalconfig/voice/flow/automation + core.session/kernel/flow/audio/automation/backup）。
+- **验证**：残留扫描（30 个/六子包/19 个/17 个/15 表/12 DAO/九件套/四种 impl/永不进 prompt/moegirlTools）两文件零命中；FILETREE 实测结构镜像完整无需动；design/docs/《工作环境实现.md》实测无漂移（十四件套正确）。
+- **影响**：仅文档，无代码/构建影响；后续以本批实测口径为准（接口 36、feature 21、core 20、七子包、18 实体 15 DAO、workenv 十四件套、network 四种流格式）。
+
 ## 2026-11-08 · 修复：自动化页划掉应用即崩溃——feature:automation 漏配 serialization 编译器插件（AutomationRoute 无序列化器）
 
 - **现象**：停留在设置›自动化页面，前台划掉应用（触发 onStop→保存状态）→ `FATAL: Serializer for class 'q00' is not found`（R8 混淆名），冷启动复现。
