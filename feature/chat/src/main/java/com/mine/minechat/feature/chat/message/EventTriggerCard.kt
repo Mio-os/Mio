@@ -32,7 +32,8 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.style.surface
-import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
@@ -85,7 +86,7 @@ internal fun EventTriggerCard(message: ChatMessage, config: MessageDisplayConfig
     val time = remember(message.createdAt) { TriggerTimeFormat.format(Date(message.createdAt)) }
     val scrollState = rememberScrollState()
     val haze = config.hazeState
-    val style = surfaceStylePack(config.glassBlur && haze != null).foldedBox.respectMessageSurface()
+    val style = LocalSurfaceEngine.current.surface(SurfaceSlot.FoldedBox, haze).respectMessageSurface()
     Surface(
         shape = TriggerShape,
         // 填充/描边全由 Modifier.surface 收口，Surface 只做壳（同盒头卡写法）

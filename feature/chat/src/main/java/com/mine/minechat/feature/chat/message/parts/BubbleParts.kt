@@ -17,7 +17,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.style.surface
-import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.ProvideRichContentContext
@@ -47,7 +48,7 @@ internal fun BubbleParts(
         return
     }
     val haze = config.hazeState
-    val style = surfaceStylePack(config.glassBlur && haze != null).assistantBubble.respectMessageSurface()
+    val style = LocalSurfaceEngine.current.surface(SurfaceSlot.AssistantBubble, haze).respectMessageSurface()
     val shape = RoundedCornerShape(16.dp)
     Surface(
         shape = shape,

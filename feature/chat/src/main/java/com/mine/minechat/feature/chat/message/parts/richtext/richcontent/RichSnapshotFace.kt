@@ -80,7 +80,7 @@ internal fun SnapshotFace(
         animationSpec = tween(RichRatioSwapMillis),
         label = "richRatio",
     )
-    // 富内容面不走 surfaceStylePack 收口（裸 border/background），故单独读「显示消息气泡」门
+    // 富内容面不走 surface 收口（裸 border/background），故单独读「显示消息气泡」门
     val surfaceVisible = LocalMessageSurfaceVisible.current
     var cardH by remember { mutableIntStateOf(-1) }
     Box(

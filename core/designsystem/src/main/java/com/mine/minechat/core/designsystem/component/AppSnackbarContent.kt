@@ -39,7 +39,8 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.extendColors
 import com.mine.minechat.core.designsystem.theme.style.surface
-import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 
 // 提示条本体：满宽横条、文字左对齐，表面风格语义双槽（snackbarSuccess/snackbarError）；
 // 收起超行出「详情」、展开限高内滚、点条身固定。本文件只管「条长什么样」，宿主/计时在 AppSnackbar.kt
@@ -55,10 +56,10 @@ internal fun AppSnackbarContent(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val pack = surfaceStylePack(glassBlur)
+    val engine = LocalSurfaceEngine.current
     val style = when (type) {
-        AppSnackbarType.Success -> pack.snackbarSuccess
-        AppSnackbarType.Error -> pack.snackbarError
+        AppSnackbarType.Success -> engine.surface(SurfaceSlot.SnackbarSuccess, null)
+        AppSnackbarType.Error -> engine.surface(SurfaceSlot.SnackbarError, null)
     }
     // 字色：语义饱和档（明暗镜像自动取对值）
     val contentColor = when (type) {

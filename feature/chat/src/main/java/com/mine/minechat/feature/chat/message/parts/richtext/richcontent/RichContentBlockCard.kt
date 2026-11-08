@@ -153,7 +153,7 @@ internal const val RichRatioSwapMillis = 220
 @Composable
 private fun RichPendingFace(language: String, modifier: Modifier = Modifier) {
     val contour = MaterialTheme.shapes.large
-    // 富内容面不走 surfaceStylePack 收口（裸 border/background），故在此单独读「显示消息气泡」门
+    // 富内容面不走 surface 收口（裸 border/background），故在此单独读「显示消息气泡」门
     val visible = LocalMessageSurfaceVisible.current
     Box(
         modifier = modifier

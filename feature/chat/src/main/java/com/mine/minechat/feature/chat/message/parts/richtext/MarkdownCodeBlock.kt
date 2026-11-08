@@ -29,7 +29,8 @@ import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
 import com.mine.minechat.core.designsystem.theme.codeHighlightColors
 import com.mine.minechat.core.designsystem.theme.style.surface
-import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.feature.chat.message.parts.LocalBodyStreaming
@@ -70,7 +71,7 @@ fun MarkdownCodeBlock(
     val contour = MaterialTheme.shapes.large
     // 外观对齐色进风格槽（玻璃/纯色质感两族），填充/描边全由 surface 收口；
     // 再经「显示消息气泡」门（LocalMessageSurfaceVisible）——关 = 颗粒态完全隐身 / 玻璃态无色玻璃
-    val style = surfaceStylePack(blur && hazeState != null).codeBlock.respectMessageSurface()
+    val style = LocalSurfaceEngine.current.surface(SurfaceSlot.CodeBlock, hazeState).respectMessageSurface()
     Box(
         modifier = modifier
             // 长按即复制（手指拖动自然取消 = 与列表滚动零冲突）

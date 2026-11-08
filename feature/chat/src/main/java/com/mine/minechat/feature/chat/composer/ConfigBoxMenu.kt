@@ -22,7 +22,8 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.style.SurfaceStyle
 import com.mine.minechat.core.designsystem.theme.style.surface
-import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.model.RunMode
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.ThinkingConfig
@@ -61,7 +62,7 @@ internal fun ConfigBoxMenus(
         page = null
     }
     // 主菜单与执行模式二级盒共用的板面（与输入框同槽：颗粒/玻璃 + 发丝描边）
-    val surfaceStyle = surfaceStylePack(glassBlur && hazeState != null).composer
+    val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
     Box(modifier = modifier) {
         ConfigBoxMainMenu(
             shown = open && page == null,

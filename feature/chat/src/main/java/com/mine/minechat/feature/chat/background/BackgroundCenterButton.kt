@@ -35,7 +35,8 @@ import com.mine.minechat.core.designsystem.component.CornerCountBadge
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.style.surface
-import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.feature.chat.R
@@ -151,7 +152,7 @@ private fun BackgroundCenterEntry(
             }
         }
         // 透明壳 + 自绘表面：颗粒/玻璃 + 发丝描边（小面积浮层，跨窗采毛玻璃）
-        val surfaceStyle = surfaceStylePack(glassBlur && hazeState != null).composer
+        val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },

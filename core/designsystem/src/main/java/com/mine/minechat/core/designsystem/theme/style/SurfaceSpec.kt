@@ -1,0 +1,66 @@
+package com.mine.minechat.core.designsystem.theme.style
+
+import androidx.compose.runtime.Immutable
+
+// 材质系统 Spec 层（配置态）：纯数据、可序列化；Painter/Brush/HazeBlurStyle 一律不进本层，
+// 只进 SurfaceEngine 解析出的 SurfaceStyle（渲染态）。渲染唯一收口仍是 Modifier.surface。
+
+// 色源：主题槽位 / 语义扩展色 / 玻璃发丝描边（派生）/ 两色调和 / 绝对值
+sealed interface ColorSpec {
+    @Immutable
+    data class Scheme(val slot: SchemeColorSlot) : ColorSpec
+
+    @Immutable
+    data class Extend(val slot: ExtendColorSlot) : ColorSpec
+
+    data object GlassBorder : ColorSpec
+
+    // 底色与叠色按 fraction 调和：MineSolid 混色配方（tint × 背景）的表达
+    @Immutable
+    data class Blend(val base: ColorSpec, val overlay: ColorSpec, val fraction: Float) : ColorSpec
+
+    @Immutable
+    data class Absolute(val argb: Long) : ColorSpec
+}
+
+enum class SchemeColorSlot {
+    Background, SurfaceContainer, SurfaceContainerLow, SurfaceContainerHigh, PrimaryContainer,
+}
+
+enum class ExtendColorSlot { Green1, Green2, Red1, Red2 }
+
+// 填充（互斥单选）：无色 / 纯色 / 渐变；Image 材质随 P4 落地再入册
+sealed interface FillSpec {
+    data object None : FillSpec
+
+    @Immutable
+    data class Solid(val color: ColorSpec) : FillSpec
+
+    // P4 落地（Resolver 当前不支持，resolve 即报错）：色站序列 + 角度
+    @Immutable
+    data class Gradient(val colors: List<ColorSpec>, val stops: List<Float>, val angleDeg: Float) : FillSpec
+}
+
+// 效果（可组合叠加）：毛玻璃 / 磨砂颗粒；Lens 随 P6 落地再入册
+sealed interface EffectSpec {
+    // 毛玻璃：模糊半径 + tint 色源（渲染时按 GlassTintAlpha 叠色）
+    @Immutable
+    data class Glass(val blurDp: Float, val tint: ColorSpec) : EffectSpec
+
+    // 磨砂颗粒：softlight 噪点强度 + 贴图（resId 纯数据，可序列化）
+    @Immutable
+    data class Grain(val alpha: Float, val texture: GrainTexture) : EffectSpec
+}
+
+// 发丝描边：宽 + 色源
+@Immutable
+data class StrokeSpec(val widthDp: Float, val color: ColorSpec)
+
+// 单表面完整外观说明书（配置态）→ SurfaceEngine.resolve → SurfaceStyle（渲染态）
+@Immutable
+data class SurfaceSpec(
+    val fill: FillSpec = FillSpec.None,
+    val effects: List<EffectSpec> = emptyList(),
+    val stroke: StrokeSpec? = null,
+    val elevationDp: Float = 0f,
+)

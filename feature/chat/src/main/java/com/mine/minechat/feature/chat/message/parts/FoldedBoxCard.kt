@@ -38,7 +38,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.style.surface
-import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.R
@@ -59,7 +60,7 @@ internal fun FoldedBoxCard(fold: FoldResult, config: MessageDisplayConfig) {
     var open by remember { mutableStateOf(false) }
     val haze = config.hazeState
     // 盒头卡与气泡同一条「显示消息气泡」门；弹窗内另有重设，不随本门关门
-    val style = surfaceStylePack(config.glassBlur && haze != null).foldedBox.respectMessageSurface()
+    val style = LocalSurfaceEngine.current.surface(SurfaceSlot.FoldedBox, haze).respectMessageSurface()
     Surface(
         shape = BoxCardShape,
         // 填充/描边全由 Modifier.surface 收口，Surface 只做壳（同思考卡/气泡的既有写法）
@@ -103,7 +104,7 @@ private fun FoldBoxDialog(fold: FoldResult, config: MessageDisplayConfig, onDism
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true, dismissOnClickOutside = true),
     ) {
         val maxHeight = LocalConfiguration.current.screenHeightDp.dp * FoldDialogMaxHeightFactor
-        val dialogStyle = surfaceStylePack(false).foldedBoxDialog
+        val dialogStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.FoldedBoxDialog, null)
         // 弹窗内渲染配置：掐掉玻璃两件（blur 闸 + 采样源）⇒ 全部下游组件自动落颗粒包
         val dialogConfig = remember(config) { config.copy(glassBlur = false, hazeState = null) }
         // 窗口恒为封顶高度（窗口与动画解耦，圆角卡在窗口内自适应），消灭逐帧窗口 resize

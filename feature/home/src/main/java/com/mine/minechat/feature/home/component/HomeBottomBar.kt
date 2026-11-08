@@ -30,7 +30,8 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.style.surface
-import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.feature.home.HomeTab
 import com.mine.minechat.feature.home.R
 import com.mine.minechat.feature.home.homeBottomBarHeight
@@ -65,7 +66,7 @@ internal fun HomeBottomBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .surface(surfaceStylePack(false).bottomBar, HomeBarCradleShape()),
+                .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.BottomBar, null), HomeBarCradleShape()),
         ) {
             Row(
                 modifier = Modifier
@@ -112,7 +113,7 @@ private fun HomePlusCircle(
         modifier = modifier
             .size(plusButtonSize)
             // surface 收口：自带圆裁剪 + 底色 + 颗粒 + 发丝；涟漪被圆裁住
-            .surface(surfaceStylePack(false).composer, CircleShape)
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, null), CircleShape)
             .clickable(onClick = onPlusClick),
         contentAlignment = Alignment.Center,
     ) {

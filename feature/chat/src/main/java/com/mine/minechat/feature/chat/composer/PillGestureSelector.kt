@@ -35,7 +35,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.style.surface
-import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.feature.chat.R
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -108,7 +109,7 @@ internal fun PillGestureSelector(state: PillGestureOverlayState) {
     var origin by remember { mutableStateOf(Offset.Zero) }
 
     // 悬浮圆表面：颗粒贴纸 + 发丝描边（同输入框；不采毛玻璃——底下是全页压暗，模糊无收益）
-    val itemStyle = surfaceStylePack(useGlass = false).composer
+    val itemStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, null)
     val highlightColor = MaterialTheme.colorScheme.primary
     val iconPx = with(density) { selectorIconSize.toPx() }
     val centers = remember(pillRect, density) {

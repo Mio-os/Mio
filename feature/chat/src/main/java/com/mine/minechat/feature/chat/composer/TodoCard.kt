@@ -35,7 +35,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.style.surface
-import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.TodoItem
 import com.mine.minechat.core.model.TodoStatus
@@ -56,7 +57,7 @@ internal fun TodoCard(viewModel: TodoViewModel = koinViewModel()) {
     ) {
         // 输入框同槽表面：玻璃开+采样在位 = 毛玻璃+发丝描边；关 = 颗粒+发丝描边（配置经 LocalComposerGlass 广播）
         val glass = LocalComposerGlass.current
-        val surfaceStyle = surfaceStylePack(glass.glassBlur && glass.hazeState != null).composer
+        val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, glass.hazeState)
         Surface(
             modifier = Modifier
                 .fillMaxWidth()

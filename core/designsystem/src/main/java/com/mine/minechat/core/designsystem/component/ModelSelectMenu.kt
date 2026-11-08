@@ -28,7 +28,8 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.R
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.style.surface
-import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.ModelInfo
 import dev.chrisbanes.haze.HazeState
@@ -72,7 +73,7 @@ fun ModelSelectMenu(
 ) {
     // 分组键 = providerId（重名提供商不合并）；组内顺序沿用入参顺序
     val grouped = remember(models) { models.groupBy { it.providerId } }
-    val surfaceStyle = surfaceStylePack(glassBlur && hazeState != null).composer
+    val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
 
     DropdownMenu(
         expanded = expanded,

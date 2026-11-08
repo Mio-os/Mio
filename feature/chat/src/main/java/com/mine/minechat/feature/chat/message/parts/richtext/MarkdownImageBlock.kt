@@ -25,7 +25,8 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.core.designsystem.theme.style.surface
-import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.feature.chat.message.parts.respectMessageSurface
 import dev.chrisbanes.haze.HazeState
 
@@ -50,7 +51,7 @@ internal fun MarkdownImageBlock(
     // 全屏预览开关（组合期瞬时态：滚出销毁即复位，重进重新点开）
     var previewVisible by remember(src) { mutableStateOf(false) }
     // 经「显示消息气泡」门：关 = 相框消失、图片裸贴背景（用户拍板：正是想要的效果）
-    val style = surfaceStylePack(blur && hazeState != null).imageBlock.respectMessageSurface()
+    val style = LocalSurfaceEngine.current.surface(SurfaceSlot.ImageBlock, hazeState).respectMessageSurface()
     Box(
         modifier = modifier
             .surface(style, contour, hazeState)

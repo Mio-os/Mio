@@ -32,7 +32,8 @@ import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.extendColors
 import com.mine.minechat.core.designsystem.theme.style.surface
-import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.chat.R
 
@@ -67,7 +68,7 @@ internal fun ToolDiffBlock(diff: ToolDiff, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .pointerInput(Unit) { detectTapGestures(onLongPress = { copyDiff() }) }
-            .surface(surfaceStylePack(false).codeBlock, contour),
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.CodeBlock, null), contour),
     ) {
         Column(
             modifier = Modifier

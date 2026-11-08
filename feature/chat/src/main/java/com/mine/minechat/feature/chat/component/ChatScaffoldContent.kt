@@ -23,6 +23,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.minechat.core.designsystem.theme.style.rememberSurfaceEngine
 import com.mine.minechat.core.model.ChatHeaderStyle
 import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.minechat.feature.chat.ChatUiState
@@ -88,6 +90,8 @@ internal fun ChatScaffoldContent(
     CompositionLocalProvider(
         LocalPillGestureOverlay provides pillGestureOverlay,
         LocalComposerGlass provides composerGlass,
+        // 表面引擎：玻璃偏好页面级注入一次，消息树/输入栏/顶栏/菜单全树读 LocalSurfaceEngine
+        LocalSurfaceEngine provides rememberSurfaceEngine(composer.glassBlur),
     ) {
     Box {
     Scaffold(

@@ -32,7 +32,8 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.core.designsystem.theme.style.surface
-import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.feature.chat.message.LocalListAnchor
 import com.mine.minechat.feature.chat.message.rememberReadingToken
 import com.mine.minechat.feature.chat.message.parts.respectMessageSurface
@@ -82,7 +83,7 @@ internal fun MarkdownDetailsBlock(
     rememberReadingToken(active = expanded && userToggled, listAnchor = listAnchor)
     val contour = MaterialTheme.shapes.large
     // 经「显示消息气泡」门：关 = 颗粒态完全隐身 / 玻璃态无色玻璃（与气泡同一条契约）
-    val style = surfaceStylePack(blur && hazeState != null).details.respectMessageSurface()
+    val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Details, hazeState).respectMessageSurface()
     Surface(
         shape = contour,
         // 填充/描边全由 Modifier.surface 收口，Surface 只做壳

@@ -34,7 +34,8 @@ import com.mine.minechat.core.agent.InboxSteer
 import com.mine.minechat.core.agent.InboxTurn
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.style.surface
-import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.chat.ChatViewModel
 import com.mine.minechat.feature.chat.R
@@ -65,7 +66,7 @@ internal fun QueueCard(viewModel: ChatViewModel = koinViewModel()) {
     ) {
         // 输入框同槽表面：玻璃开+采样在位 = 毛玻璃+发丝描边；关 = 颗粒+发丝描边（配置经 LocalComposerGlass 广播）
         val glass = LocalComposerGlass.current
-        val surfaceStyle = surfaceStylePack(glass.glassBlur && glass.hazeState != null).composer
+        val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, glass.hazeState)
         Surface(
             modifier = Modifier
                 .fillMaxWidth()

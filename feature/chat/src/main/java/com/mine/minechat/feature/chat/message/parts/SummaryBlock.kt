@@ -29,7 +29,8 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.style.surface
-import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.domain.task.CompressionBudget
@@ -61,7 +62,7 @@ internal fun SummaryBlock(
     // 展开正文 = 用户读位电平（流式期不被下一 chunk 的 Pin 拽走）
     rememberReadingToken(active = expanded && userToggled, listAnchor = LocalListAnchor.current)
     val haze = config.hazeState
-    val style = surfaceStylePack(config.glassBlur && haze != null).summary.respectMessageSurface()
+    val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Summary, haze).respectMessageSurface()
     Surface(
         shape = SummaryCardShape,
         // 填充/描边全由 Modifier.surface 收口，Surface 只做壳

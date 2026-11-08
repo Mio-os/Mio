@@ -18,7 +18,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.style.surface
-import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.feature.chat.message.parts.TextPart
@@ -39,7 +40,7 @@ internal fun AssistantBodyBubble(
 ) {
     val haze = config.hazeState
     // 气泡关闭 = 无 tint：玻璃态无色玻璃，质感态完全隐身（untinted 编码既有语义）
-    val packed = surfaceStylePack(config.glassBlur && haze != null).assistantBubble
+    val packed = LocalSurfaceEngine.current.surface(SurfaceSlot.AssistantBubble, haze)
     // 与其它消息内表面同一条门（LocalMessageSurfaceVisible），收口一致
     val style = packed.respectMessageSurface()
     val shape = RoundedCornerShape(16.dp)
@@ -94,7 +95,7 @@ internal fun AssistantBodyBubble(
 @Composable
 internal fun UserBodyBubble(content: String, config: MessageDisplayConfig, modifier: Modifier = Modifier) {
     val haze = config.hazeState
-    val packed = surfaceStylePack(config.glassBlur && haze != null).userBubble
+    val packed = LocalSurfaceEngine.current.surface(SurfaceSlot.UserBubble, haze)
     val style = packed.respectMessageSurface()
     val shape = MaterialTheme.shapes.large
     Surface(

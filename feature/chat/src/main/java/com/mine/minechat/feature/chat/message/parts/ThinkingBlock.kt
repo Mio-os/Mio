@@ -33,7 +33,8 @@ import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.LocalListAnchor
 import com.mine.minechat.feature.chat.message.rememberReadingToken
 import com.mine.minechat.core.designsystem.theme.style.surface
-import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
@@ -66,7 +67,7 @@ fun ThinkingBlock(
     // 只有用户点过折叠控制才算读位；默认展开（autoCollapse=false）不阻塞流式跟随
     var userToggled by remember { mutableStateOf(false) }
     rememberReadingToken(active = expanded && userToggled, listAnchor = listAnchor)
-    val style = surfaceStylePack(blur && hazeState != null).thinking.respectMessageSurface()
+    val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Thinking, hazeState).respectMessageSurface()
     Surface(
         shape = ThinkingCardShape,
         // 填充/描边全由 Modifier.surface 收口，Surface 只做壳

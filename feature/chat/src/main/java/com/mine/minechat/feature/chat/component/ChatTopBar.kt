@@ -28,7 +28,8 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.style.SurfaceStyle
 import com.mine.minechat.core.designsystem.theme.style.surface
-import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.feature.chat.ChatUiState
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.background.BackgroundCenterIconButton
@@ -97,7 +98,7 @@ internal fun ChatTopBarSimple(
     modifier: Modifier = Modifier,
 ) {
     // 底盘风格 = 输入框同槽；行层解析一次、菜单圆与右侧胶囊共用
-    val surfaceStyle = surfaceStylePack(glassBlur && hazeState != null).composer
+    val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
     Row(
         modifier = modifier
             .fillMaxWidth()

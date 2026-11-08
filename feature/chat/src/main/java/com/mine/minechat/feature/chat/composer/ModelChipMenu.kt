@@ -32,7 +32,8 @@ import com.mine.minechat.core.designsystem.component.ModelSelectMenu
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.style.surface
-import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.feature.chat.R
@@ -103,7 +104,7 @@ internal fun ModelChipMenu(
             shadowElevation = 0.dp,
         ) {
             // 输入框同款表面：颗粒贴纸（玻璃开 = 毛玻璃）+ 发丝描边（小面积浮层跨窗采样）
-            val surfaceStyle = surfaceStylePack(glassBlur && hazeState != null).composer
+            val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
             Column(
                 modifier = Modifier.surface(
                     surfaceStyle,

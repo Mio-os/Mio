@@ -1,0 +1,97 @@
+package com.mine.minechat.core.designsystem.theme.style
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.theme.extendColors
+import com.mine.minechat.core.designsystem.theme.glassBorderColor
+import com.mine.minechat.core.designsystem.theme.glassHazeStyle
+import dev.chrisbanes.haze.HazeState
+
+// 表面引擎：玻璃判据唯一居住地（glassEnabled × 采样源在位）+ 槽位寻址 + 单槽解析。
+// 调用方只报「哪个槽 + 有无采样源」，不再自拼 glassBlur && hazeState != null 判据。
+
+// 色源解析：Spec 的主题引用 → 组合期实色
+@Composable
+internal fun resolveColorSpec(spec: ColorSpec): Color = when (spec) {
+    is ColorSpec.Scheme -> schemeColor(spec.slot)
+    is ColorSpec.Extend -> extendColor(spec.slot)
+    ColorSpec.GlassBorder -> glassBorderColor()
+    is ColorSpec.Blend -> lerp(resolveColorSpec(spec.base), resolveColorSpec(spec.overlay), spec.fraction)
+    is ColorSpec.Absolute -> Color(spec.argb)
+}
+
+@Composable
+private fun schemeColor(slot: SchemeColorSlot): Color {
+    val scheme = MaterialTheme.colorScheme
+    return when (slot) {
+        SchemeColorSlot.Background -> scheme.background
+        SchemeColorSlot.SurfaceContainer -> scheme.surfaceContainer
+        SchemeColorSlot.SurfaceContainerLow -> scheme.surfaceContainerLow
+        SchemeColorSlot.SurfaceContainerHigh -> scheme.surfaceContainerHigh
+        SchemeColorSlot.PrimaryContainer -> scheme.primaryContainer
+    }
+}
+
+@Composable
+private fun extendColor(slot: ExtendColorSlot): Color {
+    val extend = MaterialTheme.extendColors
+    return when (slot) {
+        ExtendColorSlot.Green1 -> extend.green1
+        ExtendColorSlot.Green2 -> extend.green2
+        ExtendColorSlot.Red1 -> extend.red1
+        ExtendColorSlot.Red2 -> extend.red2
+    }
+}
+
+// 单表面解析：配置态 Spec → 渲染态 SurfaceStyle（与旧两包逐像素对齐）。
+// Glass 替换填充（采身后，底填充无意义）；Grain 以 Solid 底为宿主叠噪点。
+@Composable
+fun resolveSurfaceStyle(spec: SurfaceSpec): SurfaceStyle {
+    var fill: SurfaceFill = SurfaceFill.Solid(Color.Transparent)
+    when (val f = spec.fill) {
+        FillSpec.None -> {}
+        is FillSpec.Solid -> fill = SurfaceFill.Solid(resolveColorSpec(f.color))
+        is FillSpec.Gradient -> error("Gradient 材质随 P4 落地，当前不支持")
+    }
+    for (effect in spec.effects) {
+        when (effect) {
+            is EffectSpec.Glass -> {
+                val tint = resolveColorSpec(effect.tint)
+                fill = SurfaceFill.Glass(tint, effect.blurDp.dp, glassHazeStyle(tint, effect.blurDp.dp))
+            }
+            is EffectSpec.Grain -> {
+                val base = (fill as? SurfaceFill.Solid)?.color ?: Color.Transparent
+                fill = SurfaceFill.Grain(base, rememberGrainBrush(effect.texture), effect.alpha)
+            }
+        }
+    }
+    val stroke = spec.stroke?.let { SurfaceStroke(it.widthDp.dp, resolveColorSpec(it.color)) }
+    return SurfaceStyle(fill, stroke, spec.elevationDp.dp)
+}
+
+// 引擎本体：玻璃偏好由页面根注入（rememberSurfaceEngine），采样源逐调用点上报
+@Stable
+class SurfaceEngine(val glassEnabled: Boolean) {
+
+    // 槽位解析：玻璃开关 × 采样源在位 → 玻璃规格，否则颗粒规格；只解析本槽，不再整包重建
+    @Composable
+    fun surface(slot: SurfaceSlot, hazeState: HazeState?): SurfaceStyle {
+        val spec = surfaceSpecPack(glassEnabled && hazeState != null)[slot]
+        return resolveSurfaceStyle(spec)
+    }
+}
+
+// 默认引擎 = 玻璃关（@Preview / 未注入页面 / 恒颗粒表面一律落颗粒包，与旧 surfaceStylePack(false) 同观感）
+private val DefaultEngine = SurfaceEngine(glassEnabled = false)
+
+val LocalSurfaceEngine = staticCompositionLocalOf { DefaultEngine }
+
+@Composable
+fun rememberSurfaceEngine(glassEnabled: Boolean): SurfaceEngine =
+    remember(glassEnabled) { SurfaceEngine(glassEnabled) }

@@ -1,3 +1,11 @@
+## 2026-11-08 · 材质系统 P1 落地：Spec/Resolved 拆分 + 表面引擎 + 判据收拢（观感逐像素不变）
+
+- **触发**：用户令「开始」——按拍板定稿的材质系统方案 P1 开工（回滚点 rollback-before-material-system-20261108）。
+- **改了什么**：① 新增 Spec 层三件：`SurfaceSpec.kt`（ColorSpec 色源〔Scheme/Extend/GlassBorder/Blend/Absolute〕+ FillSpec〔None/Solid/Gradient(P4)〕+ EffectSpec〔Glass/Grain〕+ StrokeSpec + SurfaceSpec，配置态纯数据可序列化）、`SurfaceSpecPacks.kt`（SurfaceSlot 13 槽 + mineGlassSpecs/mineSolidSpecs 两内置包，配方与旧 pack 逐值对齐）、`SurfaceEngine.kt`（`surface(slot, hazeState)` = 玻璃判据唯一居住地 + resolveColorSpec/resolveSurfaceStyle + `LocalSurfaceEngine` 默认玻璃关 + rememberSurfaceEngine）；② 24 处 `surfaceStylePack(bool).slot` 调用点（20 文件）全部改 `LocalSurfaceEngine.current.surface(slot, hazeState)`；③ 注入点 = ChatScaffoldContent（rememberSurfaceEngine(composer.glassBlur)，chat/子代理共用；Home/snackbar/预览走默认引擎）；④ 退役 `SurfaceStylePack.kt` + `SurfacePacks.kt`；⑤ 新增 `SurfaceSpecPackTest` 7 例。
+- **影响什么逻辑**：渲染语义零变化（Spec→Style 映射逐值对拍旧 pack；同配槽断言保证 `false` 位与 snackbar 玻璃参数位迁移后观感不变）。变化 = 架构面：每调用点从「重建整包 13 槽」变「单槽解析」；`glassBlur && hazeState != null` 判据 15+ 处收进引擎一处；blur/glassBlur 参数与穿线本批惰性化保留（P2 迁移整链收线）。P4/P5 的配置态地基（Spec 可序列化）就位。
+- **验证**：SurfaceSpecPackTest 7 例全绿（tests=7 failures=0）；`:app:compileDebugKotlin` + `:core:designsystem:testDebugUnitTest` + `lineGate` 全绿。**真机目验归用户**（§0.0①）：两主题 × 玻璃开关，聊天页气泡/思考卡/代码块/输入栏/顶栏圆底盘/菜单/snackbar 观感应与改前逐像素一致。
+- **连带**：材质系统方案.md §6 实施记录（P1 全录）；FILETREE（style/ 区三新件 + 旧两件删除 + ChatScaffoldContent/ChatTopBar/ModelChipMenu/HomeBottomBar/MessageSurfaceLocal/表面风格 六条目改写 + 测试树 +SurfaceSpecPackTest）；本条。
+
 ## 2026-11-08 · 材质系统拍板定稿：D15–D18 修订（Backdrop 作用域化 / 槽位按需诞生）+ 全局回滚点
 
 - **触发**：用户令「创建全局回滚点，设立方案、规划流程，准备开始」；此前两轮口径修正——①背景不止聊天页（侧边栏嵌套玻璃采侧边栏背景、Home/设置/提供商页可配背景）；②全系统只有一种东西 = 填充方法，角色表不是新机制、槽位只在点名覆盖时诞生。

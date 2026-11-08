@@ -47,7 +47,8 @@ import com.mine.minechat.feature.chat.attachments.AttachmentChips
 import com.mine.minechat.feature.chat.navigation.SessionConfigTarget
 import com.mine.minechat.core.designsystem.theme.contextRingColors
 import com.mine.minechat.core.designsystem.theme.style.surface
-import com.mine.minechat.core.designsystem.theme.style.surfaceStylePack
+import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import dev.chrisbanes.haze.HazeState
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import org.koin.androidx.compose.koinViewModel
@@ -203,7 +204,7 @@ private fun ComposerBubbleColumn(
         bottomEnd = bottomCornerDp,
     )
     // 表面风格（玻璃 = 毛玻璃采样；否则纯色质感 = 混色 + 磨砂颗粒 + 发丝描边），填充/描边全由 surface 收口
-    val surfaceStyle = surfaceStylePack(enableBlur && hazeState != null).composer
+    val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
     // 上下文环两档色
     val ringColors = contextRingColors()
     // 生成周期动态动画（呼吸/旋转）已随胶囊面视觉下移 ComposerBottomRow 胶囊节点（共享元素端点自持动画）
