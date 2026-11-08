@@ -66,7 +66,7 @@ private val MenuMaxWidth = 320.dp
 @Composable
 internal fun BackgroundCenterIconButton(
     onOpenSubagent: (String) -> Unit = {},
-    // 毛玻璃开关与采样源：本菜单为小面积浮层，按破例文档 E-001 允许跨窗采样
+    // 毛玻璃开关与采样源：小面积浮层，允许跨窗采样
     glassBlur: Boolean = false,
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
@@ -150,7 +150,7 @@ private fun BackgroundCenterEntry(
                 }
             }
         }
-        // 透明壳 + 自绘表面：颗粒/玻璃 + 发丝描边（破例 E-001：小面积浮层允许跨窗采毛玻璃）
+        // 透明壳 + 自绘表面：颗粒/玻璃 + 发丝描边（小面积浮层，跨窗采毛玻璃）
         val surfaceStyle = surfaceStylePack(glassBlur && hazeState != null).composer
         DropdownMenu(
             expanded = expanded,

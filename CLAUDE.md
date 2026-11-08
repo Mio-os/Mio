@@ -41,7 +41,7 @@
 | 任务触碰 | 先 Read |
 |---|---|
 | 架构 / 模块 / 依赖方向 / 包结构 / 加模块 | `design/claude/architecture.md` |
-| ST 四件套 / 宏 / 正则 / 世界书 / 预设 / 角色卡 | `design/claude/st-boundary.md` |
+| ST 四件套 / 宏 / 正则 / 世界书 / 预设 / 角色卡 | `design/功能/ST边界/方案.md`（历史档案，立法已退役） |
 | UI / 页面 / 组件 / 路由 / 图标 / 尺寸 / 骨架 | `design/claude/ui-rules.md` |
 | **UI 验收 / 谁来检查 UI / UI 禁区（谁都不许动界面）** | `design/claude/ops.md` §9（速览 → 本文件 §0.0①） |
 | 放资源 / drawable / 品牌 logo / 构建 / 签名 / Baseline / 外来源码行数门豁免 | `design/claude/ops.md` |
@@ -64,7 +64,7 @@ SillyTavern 四件套只是**提示词注入层的参照实现**（借它的可�
 
 ## 3. 铁律速览（只留结论；详版按指针读）
 
-**ST 边界**（→ st-boundary.md）：**只接四件套——预设、正则脚本、世界书、角色卡（V2）**，且只取提示词拼装（注入）逻辑；其余 ST 功能/官方扩展一律不接不超，新增任何「ST 同款」前先对照，不在四件套内 → 拒做。**单组装路线（#73；SIMPLE/PRESET 双路线与注入模式已退役）**：只有预设路线一条，载荷两层（会话快照绑定 → 内置 `builtin_default` 兜底，再缺失 = 工程事故可读报错）。生成类型（normal/continue/impersonate/swipe/regenerate/quiet）+ injection_trigger + forbid_overrides **永不适配、永不接线**：仅存储层保留做导入导出往返保真，管线不消费、UI 不露出（条目编辑器「其他」页签已铲除，不得恢复）。**宏引擎 = 四件套基础设施**（`prompt/macro` 纯 Kotlin 移植 ST Macros 2.0），不算超范围、不得铲除；旧引擎已删（2026-11-06 用户明令）。**预设 12 模板/实用提示词键已裁（B 方案 2026-11-06）**：存储层导入即弃、导出不回写、「模板」页签不存在；**盒子只剩三个**（worldInfoBefore/worldInfoAfter/chatHistory），其余条目一律宏站位可编辑（`CARD_FIELD_MACRO` 单一权威源，含 main=`{{charPrompt}}`/jailbreak=`{{charInstruction}}`）。**助手级「系统提示」已整体移除（2026-11-06 用户令）**：提示工程载体只剩角色卡 + 世界书 + 正则；卡 system_prompt = 助手 mainPromptOverride（卡字段），`{{charPrompt}}` 宏唯一取值口。正则脚本「显示变换」通道属四件套范围内正当能力。**消息树 / 开场白播种不在 ST 借鉴范围**（消息树 = ChatGPT 式分叉树；开场白 = 懒播种 + 创建瞬间快照）。四件套行为以 **ST 源码为最高参照**逐字节对拍（B 方案偏差面见 st-boundary §3）；MineChat 原生自增能力（RAG 等）走自有通道（显式工具调用），零隐式注入 prompt 管线、不碰四件套语义。
+**ST 四件套**（历史档案 → `design/功能/ST边界/方案.md`）：预设、正则脚本、世界书、角色卡（V2）= 提示词注入层的**参照实现**（借可编辑注入 DSL），代码在跑、语义以 ST 源码为参照。原「接入边界」立法（只接四件套、永不适配清单、逐字节对拍铁律、破例册）已于 2026-11-08 随 Agent 转型**整体退役**，不再约束新功能设计。MineChat 原生自增能力（RAG 等）走自有通道（显式工具调用），零隐式注入 prompt 管线。
 
 **架构**（→ architecture.md）：分层 `app → feature/* → core:domain → core:model`；`app → 全部 core 装配面（repository / designsystem / tools / knowledge / workenv / memory / backup / session / agent / kernel / flow / audio / automation，详版 → architecture.md §2.2）`；`feature/chat → core:renderengine + core:highlight`（唯一消费方）。**禁止反向依赖、循环依赖；禁止 feature → app；禁止 feature 间互依赖。** `app` = 薄壳（Koin DI 装配 + 导航 entryProvider + 应用级资源），不写业务规则。`core:model` = 纯 Kotlin java-library，零 Android/Room/网络依赖；`core:domain` = 仓库接口 + 提示词管线（prompt/ 七子包 card/macro/regex/worldbook/preset/pipeline/memory）+ ChatSelection，不碰 Context/Room/网络/UI；`core:database` 不依赖 core:model，主库 schema 变更**一律 bump version + 清库兜底、不写迁移**（`fallbackToDestructiveMigration`，与 knowledge.db 同款；迁移链已整体退役，预览期口径见 §0 与本文件指针，当前版本以 `MineChatDatabase.kt` 为准）；`core:knowledge` = 独立桶 knowledge.db，唯一暴露面 `search_knowledge` 工具，零隐式注入；`core:workenv` = AI 工作环境（文件面 M1 + Linux 面 M2 + M6 工作区拓展均已落地；**默认 shell 只走 proot 容器**，无 proot 即回可读错误；**M6 原生 shell = 显式危险模式**：仅全局授权 + 未限定子集时可开、默认关、独立工具与审批键），文件系统即真相不碰主库（assistant.workenv_id 软引用；M2 主库零迁移），唯一暴露面 `workenv_*` 十四件套工具（文件八件 + proot shell + 原生 shell + bg 四），零隐式注入；`core:renderengine` 原包名 `org.intellij.markdown.*` = vendored 外来源码（改动带 `[MineChat patch]` 标记），`com.mine.minechat.core.renderengine` = 自研适配层，**`com.hrm.*` 只准出现在 latex/ 适配层**；`core:highlight` 自研轻量词法扫描器（**包名统一为 `com.mine.minechat.core.highlight`**，一文件一语言、加语言 = 加文件 + 注册一行），**配色归 `designsystem/theme`、token→AnnotatedString 归 `feature:chat`，禁止回填进该模块**。仓库接口 36 个（以 `core:domain/repository/` 目录为准，防漂移）实现在 repository（聊天系与四件套 CRUD、流程/自动化配置、统计等）/ network（流式/模型目录/嵌入/精排/图像/语音/抓包）/ knowledge / workenv / memory / backup。模块清单（app + feature 21 + core 21，以 `settings.gradle.kts` 为准）、包结构与包前缀速查 → architecture.md。
 

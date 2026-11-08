@@ -62,7 +62,7 @@ internal fun ModelChipMenu(
     models: List<ModelInfo>,
     currentModelId: String,
     onSelect: (String) -> Unit,
-    // 毛玻璃开关与采样源：两叉为小面积浮层，按破例文档 E-001 允许跨窗采样
+    // 毛玻璃开关与采样源：两叉为小面积浮层，允许跨窗采样
     glassBlur: Boolean = false,
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
@@ -102,7 +102,7 @@ internal fun ModelChipMenu(
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
         ) {
-            // 输入框同款表面：颗粒贴纸（玻璃开 = 毛玻璃）+ 发丝描边（破例 E-001：小面积浮层跨窗采样）
+            // 输入框同款表面：颗粒贴纸（玻璃开 = 毛玻璃）+ 发丝描边（小面积浮层跨窗采样）
             val surfaceStyle = surfaceStylePack(glassBlur && hazeState != null).composer
             Column(
                 modifier = Modifier.surface(

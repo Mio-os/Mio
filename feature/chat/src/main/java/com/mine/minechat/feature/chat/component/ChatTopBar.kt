@@ -52,7 +52,7 @@ internal fun ChatTopBarNormal(
     onMenuClick: () -> Unit,
     onNewChatClick: () -> Unit,
     onOpenSubagent: (String) -> Unit = {},
-    // 后台中心菜单表面（输入框同款；破例 E-001 允许跨窗采毛玻璃）
+    // 后台中心菜单表面（输入框同款；小面积浮层允许跨窗采毛玻璃）
     glassBlur: Boolean = false,
     hazeState: HazeState? = null,
 ) {

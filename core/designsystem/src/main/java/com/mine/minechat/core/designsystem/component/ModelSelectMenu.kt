@@ -66,7 +66,7 @@ fun ModelSelectMenu(
     expanded: Boolean = true,
     // 非空时当前模型行支持长按 = 解绑（压缩模型入口用）
     onDeselect: (() -> Unit)? = null,
-    // 表面与触发盒同族：玻璃开关 + 采样源（玻璃开 = 毛玻璃，关 = 颗粒 + 发丝描边；破例 E-001 小面积浮层）
+    // 表面与触发盒同族：玻璃开关 + 采样源（玻璃开 = 毛玻璃，关 = 颗粒 + 发丝描边；小面积浮层跨窗采样）
     glassBlur: Boolean = false,
     hazeState: HazeState? = null,
 ) {
