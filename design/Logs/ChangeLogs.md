@@ -1,3 +1,11 @@
+## 2026-11-08 · 材质系统 P4 批次 a：Gradient 渐变材质全链
+
+- **触发**：用户令继续（材质系统 P4 新材质）。
+- **改了什么**：`SurfaceFill.Gradient(colors, stops?, angleDeg)` 渲染态 + `Modifier.surface` 渐变分支（clip + drawBehind 按节点尺寸求端点）+ `gradientEndpoints` 端点数学（CSS 语义角度：0°=左→右、90°=上→下，中心对称张成，纯函数）+ resolver 补全（FillSpec.Gradient 色源逐个解析）+ `GradientEndpointsTest` 4 例。
+- **影响什么逻辑**：零现有消费方（两内置包无渐变槽）——P5 编辑器选「渐变」时即为可用材质；六种填充方法至此落成五种（None/Solid/Gradient/Glass/Grain），余 Image（批次 b：异步加载 + 保守 scrim）。
+- **验证**：GradientEndpointsTest 4 例全绿；`:app` 编译 + designsystem 单测 + lineGate 全绿。
+- **连带**：材质系统方案 §6 P4 批次 a；FILETREE（SurfaceStyle/SurfaceModifier 条目 + GradientEndpointsTest 节点）；本条。
+
 ## 2026-11-08 · 材质系统 P3 批次 a：Backdrop 作用域 + PageBackdrop 公共件 + 聊天页收编
 
 - **触发**：用户目验修复通过，令继续 P3（Backdrop 作用域化）。

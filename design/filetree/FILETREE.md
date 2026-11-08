@@ -1876,9 +1876,9 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   │   ├── SurfaceSpecPacks.kt · SurfaceSlot 13 槽枚举 + SurfaceSpecPack 槽位容器 + mineGlassSpecs/mineSolidSpecs 两内置包（配方与旧 pack 逐值对齐：块面 16dp/输入框 12dp/发丝 1dp/颗粒 0.2）+ surfaceSpecPack(useGlass) 选择口
 │           │   │   │   ├── SurfaceEngine.kt    · 表面引擎：玻璃判据唯一居住地（glassEnabled × 采样源在位）+ resolveColorSpec/resolveSurfaceStyle（Spec→SurfaceStyle）+ LocalSurfaceEngine（默认玻璃关）+ rememberSurfaceEngine + surface(slot) 环境重载（取最近祖先 Backdrop，D15）；页面根注入一次，全树单槽解析
 │           │   │   │   ├── Backdrop.kt       · 背景作用域（D15/D16）：Backdrop(hazeState, depth) + LocalBackdrop（最近祖先背景）+ MaxGlassDepth=2 嵌套预算 + backdropHazeFor 纯提取（深度超预算玻璃降颗粒）
-│           │   │   │   ├── SurfaceStyle.kt    · 渲染态数据模型：SurfaceFill（Solid 平涂 / Grain 平色+softlight 颗粒 / Glass tint+已解析 HazeBlurStyle）+ SurfaceStroke + SurfaceStyle(fill, stroke, elevation) + untinted()（气泡关 = 无色玻璃 / 完全隐身）
+│           │   │   │   ├── SurfaceStyle.kt    · 渲染态数据模型：SurfaceFill（Solid 平涂 / Grain 平色+softlight 颗粒 / **Gradient 渐变（色站+CSS 语义角度，P4）** / Glass tint+已解析 HazeBlurStyle）+ SurfaceStroke + SurfaceStyle(fill, stroke, elevation) + untinted()（气泡关 = 无色玻璃 / 完全隐身）
 │           │   │   │   ├── GrainTexture.kt    · 噪点贴图登记处（GrainTextures.softNoise）+ 进程级 BitmapShader REPEAT Brush 缓存（物理像素平铺、一张只解码一次）
-│           │   │   │   └── SurfaceModifier.kt · Modifier.surface 渲染唯一收口：shadow（最外层）→ 填充（Glass=clip+hazeBlur 无源降级 tint；Grain=clip+同层两笔底色+颗粒；Solid=background(color, shape)）→ 描边；零组合期调用
+│           │   │   │   └── SurfaceModifier.kt · Modifier.surface 渲染唯一收口：shadow（最外层）→ 填充（Glass=clip+hazeBlur 无源降级 tint；Grain=clip+同层两笔底色+颗粒；Gradient=clip+drawBehind 渐变〔端点按节点尺寸求，CSS 语义角度〕；Solid=background(color, shape)）→ 描边；零组合期调用；gradientEndpoints 端点数学（纯函数）
 │           │   │   └── preset/             · 2 套预设主题（品牌蓝 + Claude）；主题 id 命中不到即回落首个（`Theme.kt` 内联 `PresetThemes.first()`）
 │           │   │       ├── BrandPreset.kt   · 品牌蓝（primary #1F6FEB）
 │           │   │       └── ClaudePreset.kt  · Claude
@@ -2043,7 +2043,8 @@ MineChat/  (D:\Mine\MineChat)
 │       │   ├── TextColorsTest.kt · 文字角色派生契约 5 例（纯 JVM）：Brand/Claude 明暗四套映射直通 · tertiary 高对比原值直通/低对比钳 ≥3:1 · disabled=onSurface@38%（alpha 按 Color 8bit 量化容差 1/255）
 │       │   └── style/
 │       │       ├── SurfaceSpecPackTest.kt · 材质两内置包契约 7 例（纯 JVM）：13 槽全在册 · 玻璃包块面 16/输入框 12 + 发丝零投影 · 颗粒包混色底+Grain · 同配槽跨包一致（snackbar/底栏/弹窗外壳）· 底栏实底不调和 · snackbar 语义双槽 · 选择器翻包
-│       │       └── BackdropTest.kt · Backdrop 作用域契约 4 例（纯 JVM）：无背景降颗粒 · 页面 depth0 可采 · 嵌套一层 depth1 可采（侧边栏条目场景）· 深度超预算 depth2/3 降颗粒（D16）
+│       │       ├── BackdropTest.kt · Backdrop 作用域契约 4 例（纯 JVM）：无背景降颗粒 · 页面 depth0 可采 · 嵌套一层 depth1 可采（侧边栏条目场景）· 深度超预算 depth2/3 降颗粒（D16）
+│       │       └── GradientEndpointsTest.kt · 渐变端点数学 4 例（纯 JVM）：0° 左→右 · 90° 上→下 · 180° 右→左 · 45° 对角中心对称
 │       ├── src/test/java/com/mine/minechat/core/designsystem/component/
 │       │   ├── AppSnackbarStateTest.kt · 提示条存活/固定/展开契约 6 例（纯 JVM）：show 覆盖未固定条 · 固定条不被顶掉且新提示排队、关闭后补显 · 排队只留最新一条 · 展开即固定且收起不回退固定 · 无排队时 dismiss 清空 · 存活策略（绿条计时 / 红条常驻 / 固定条常驻）
 │       │   ├── SvgSilhouetteTest.kt · 剪影判定单测 7 例（JUnit5）：currentColor/无 fill 判剪影 · 写死黑白灰单色仍判剪影（#000 与 black 同色不裂两种）· 写死品牌色（粉/gold/rgb 彩色）不判剪影 · 真彩多色不判 · 黑白双色保守判真彩 · fill-opacity/stroke-width/fill-rule 不误当颜色 · 渐变看 stop-color、none/transparent 跳过

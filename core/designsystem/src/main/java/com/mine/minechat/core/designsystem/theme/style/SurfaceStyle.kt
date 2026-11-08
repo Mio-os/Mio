@@ -20,6 +20,14 @@ sealed interface SurfaceFill {
     @Immutable
     data class Grain(val color: Color, val brush: ShaderBrush, val grainAlpha: Float) : SurfaceFill
 
+    // 渐变平涂：色站 + 角度（CSS 语义：0° = 左→右、90° = 上→下），端点绘制期按节点尺寸求
+    @Immutable
+    data class Gradient(
+        val colors: List<Color>,
+        val stops: List<Float>? = null,
+        val angleDeg: Float = 0f,
+    ) : SurfaceFill
+
     // 毛玻璃：tint + 模糊半径 + 组合期解析好的 HazeBlurStyle（渲染收口零组合期调用）
     @Immutable
     data class Glass(

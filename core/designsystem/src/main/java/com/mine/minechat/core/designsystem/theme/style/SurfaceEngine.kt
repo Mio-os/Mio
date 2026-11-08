@@ -64,7 +64,11 @@ fun resolveSurfaceStyle(spec: SurfaceSpec): SurfaceStyle {
     when (val f = spec.fill) {
         FillSpec.None -> {}
         is FillSpec.Solid -> fill = SurfaceFill.Solid(resolveColorSpec(f.color).copy(alpha = f.alpha))
-        is FillSpec.Gradient -> error("Gradient 材质随 P4 落地，当前不支持")
+        is FillSpec.Gradient -> fill = SurfaceFill.Gradient(
+            colors = f.colors.map { resolveColorSpec(it) },
+            stops = f.stops.takeIf { it.isNotEmpty() },
+            angleDeg = f.angleDeg,
+        )
     }
     for (effect in spec.effects) {
         when (effect) {
