@@ -42,6 +42,8 @@ class SettingsRepositoryImpl(
 
     override val crashAutoLogEnabled: Flow<Boolean> = settingsDataStore.crashAutoLogEnabled
 
+    override val materialConfig: Flow<String> = settingsDataStore.materialConfig
+
     override suspend fun setColorMode(mode: ColorMode) {
         settingsDataStore.setColorMode(mode)
     }
@@ -138,5 +140,9 @@ class SettingsRepositoryImpl(
 
     override suspend fun setCrashAutoLogEnabled(enabled: Boolean) {
         settingsDataStore.setCrashAutoLogEnabled(enabled)
+    }
+
+    override suspend fun setMaterialConfig(json: String) {
+        settingsDataStore.setMaterialConfig(json)
     }
 }

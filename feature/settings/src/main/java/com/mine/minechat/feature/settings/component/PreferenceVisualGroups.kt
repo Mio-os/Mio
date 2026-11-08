@@ -20,6 +20,7 @@ internal fun VisualThemeGroup(
     dynamicColor: Boolean,
     onDynamicColorToggle: (Boolean) -> Unit,
     onThemeConfigClick: () -> Unit,
+    onMaterialClick: () -> Unit,
 ) {
     CardGroup(title = { Text(stringResource(R.string.settings_sub_theme)) }) {
         item(
@@ -31,6 +32,11 @@ internal fun VisualThemeGroup(
             onClick = onThemeConfigClick,
             headlineContent = { Text(stringResource(R.string.settings_custom_theme)) },
             supportingContent = { Text(stringResource(R.string.settings_custom_theme_desc)) },
+        )
+        item(
+            onClick = onMaterialClick,
+            headlineContent = { Text(stringResource(R.string.settings_material_editor)) },
+            supportingContent = { Text(stringResource(R.string.settings_material_editor_desc)) },
         )
     }
 }

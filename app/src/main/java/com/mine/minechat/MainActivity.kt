@@ -6,16 +6,21 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.model.ColorMode
 import com.mine.minechat.core.domain.repository.SettingsRepository
+import com.mine.minechat.core.designsystem.theme.style.LocalMaterialConfig
+import com.mine.minechat.core.designsystem.theme.style.MaterialConfig
+import com.mine.minechat.core.designsystem.theme.style.MaterialConfigCodec
 import com.mine.minechat.feature.chat.ChatSessionNavigator
 import com.mine.minechat.feature.logcat.CrashFallbackScreen
 import com.mine.minechat.feature.logcat.CrashReportStore
@@ -71,26 +76,33 @@ class MainActivity : ComponentActivity() {
                 customThemes = themeSettings.customThemes,
                 scrollBounce = effectSettings.scrollBounce,
             ) {
-                // TTFD 信号：首内容帧提交后再报 reportFullyDrawn，全程只报一次
-                LaunchedEffect(Unit) {
-                    withFrameNanos { }
-                    reportFullyDrawn()
+                // 材质配置（P5）：DataStore JSON → 解码 → 全树广播；改完即时生效
+                val materialConfigJson by settingsRepository.materialConfig.collectAsStateWithLifecycle(initialValue = "")
+                val materialConfig = remember(materialConfigJson) {
+                    if (materialConfigJson.isBlank()) MaterialConfig() else MaterialConfigCodec.decode(materialConfigJson)
                 }
-                // 提示条全局单宿主（详见 AppSnackbarRoot）
-                AppSnackbarRoot {
-                    SelectionRepairEffect()   // 选中助手悬空自愈（库被清/助手重建后配置各面全空）
-                    if (showCrashFallback) {
-                        CrashFallbackScreen(
-                            onEnterApp = {
-                                crashStore.clearCrashMarker()
-                                recreate()
-                            },
-                        )
-                    } else {
-                        AppNavHost(
-                            deepLinkSessionId = deepLinkSessionId.value,
-                            onDeepLinkConsumed = { deepLinkSessionId.value = null },
-                        )
+                CompositionLocalProvider(LocalMaterialConfig provides materialConfig) {
+                    // TTFD 信号：首内容帧提交后再报 reportFullyDrawn，全程只报一次
+                    LaunchedEffect(Unit) {
+                        withFrameNanos { }
+                        reportFullyDrawn()
+                    }
+                    // 提示条全局单宿主（详见 AppSnackbarRoot）
+                    AppSnackbarRoot {
+                        SelectionRepairEffect()   // 选中助手悬空自愈（库被清/助手重建后配置各面全空）
+                        if (showCrashFallback) {
+                            CrashFallbackScreen(
+                                onEnterApp = {
+                                    crashStore.clearCrashMarker()
+                                    recreate()
+                                },
+                            )
+                        } else {
+                            AppNavHost(
+                                deepLinkSessionId = deepLinkSessionId.value,
+                                onDeepLinkConsumed = { deepLinkSessionId.value = null },
+                            )
+                        }
                     }
                 }
             }

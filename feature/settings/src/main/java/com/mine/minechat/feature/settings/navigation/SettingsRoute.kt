@@ -14,6 +14,10 @@ data object SettingsPreferencesRoute : NavKey
 @Serializable
 data object PreferenceVisualRoute : NavKey
 
+// 偏好设置·材质编辑器（P5：全局档 + 槽位覆盖）
+@Serializable
+data object PreferenceMaterialRoute : NavKey
+
 // 偏好设置·聊天子页
 @Serializable
 data object PreferenceChatRoute : NavKey

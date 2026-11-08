@@ -1,3 +1,11 @@
+## 2026-11-08 · 材质系统 P5 批次 b：编辑器 UI 落地（全局档 + 槽位覆盖 + 实时预览，用户可上手）
+
+- **触发**：用户令开始批次 b。
+- **改了什么**：① SettingsRepository/Impl + DataStore `material_config` 流/写贯通；② MainActivity 根层收集 → codec 解码 → `LocalMaterialConfig` provide（改完即时全应用生效）；③ `MaterialEditorScreen`（设置→偏好→外观→主题分区「材质」行进）：全局档 + 13 槽覆盖列表（ModalBottomSheet 逐槽配置）+ 清除全部；④ `MaterialSpecEditor`：方法行（跟随默认/无色/纯色/渐变/图片）+ 主题槽位色板 + 渐变双色站/角度滑条 + 相册选图（takePersistableUriPermission）+ 压暗遮罩滑条 + 实时预览（生产同链）；⑤ `MaterialEditorViewModel` + Koin + `PreferenceMaterialRoute` + 外观页入口行；strings +34。
+- **影响什么逻辑**：默认零变化（空配置 = 现状）。用户首次可亲手配置材质：全局换渐变/图片、单槽覆盖、即时生效即时回退。
+- **验证**：`:app` 编译 + 全仓单测 + lineGate 全绿。真机目验归用户（清单见交付汇报）。
+- **连带**：材质系统方案 §6 P5 批次 b；FILETREE（settings 区 +VM/Screen/SpecEditor 三新件 + 路由/模块/外观页条目改写）；本条。
+
 ## 2026-11-08 · 材质系统 P5 批次 a：配置地基（MaterialConfig + 编解码 + 引擎三级解析 + DataStore）
 
 - **触发**：用户拍板 P5 编辑器形态（设置页配置界面 + 全局档/槽位覆盖/预设档，无「编辑模式」），令开工。

@@ -237,4 +237,39 @@
     <string name="settings_item_chat_header_style_desc">简洁=全屏 / 普通=顶栏</string>
     <string name="settings_chat_header_simple">简洁</string>
     <string name="settings_chat_header_normal">普通</string>
+    <!-- 材质编辑器（P5） -->
+    <string name="settings_material_editor">材质</string>
+    <string name="settings_material_editor_desc">全局默认与槽位覆盖，按需添加</string>
+    <string name="material_global">全局默认</string>
+    <string name="material_global_desc">所有表面的默认填充；未单独覆盖的表面跟随此项</string>
+    <string name="material_slots">槽位覆盖</string>
+    <string name="material_slots_desc">点名单独配置某类表面，未覆盖的跟随全局</string>
+    <string name="material_follow_default">跟随默认</string>
+    <string name="material_fill_none">无色</string>
+    <string name="material_fill_solid">纯色</string>
+    <string name="material_fill_gradient">渐变</string>
+    <string name="material_fill_image">图片</string>
+    <string name="material_color">颜色</string>
+    <string name="material_gradient_start">起始色</string>
+    <string name="material_gradient_end">结束色</string>
+    <string name="material_angle">角度</string>
+    <string name="material_pick_image">选择图片</string>
+    <string name="material_overlay">压暗遮罩</string>
+    <string name="material_preview">预览</string>
+    <string name="material_clear_all">清除全部配置</string>
+    <string name="material_slot_overridden">已覆盖</string>
+    <string name="material_slot_following">跟随全局</string>
+    <string name="material_slot_assistant_bubble">助手气泡</string>
+    <string name="material_slot_user_bubble">用户气泡</string>
+    <string name="material_slot_composer">输入框</string>
+    <string name="material_slot_thinking">思考卡</string>
+    <string name="material_slot_summary">摘要卡</string>
+    <string name="material_slot_code_block">代码块</string>
+    <string name="material_slot_details">折叠卡</string>
+    <string name="material_slot_image_block">图片框</string>
+    <string name="material_slot_snackbar_success">提示条·成功</string>
+    <string name="material_slot_snackbar_error">提示条·报错</string>
+    <string name="material_slot_bottom_bar">底栏</string>
+    <string name="material_slot_folded_box">盒头卡</string>
+    <string name="material_slot_folded_box_dialog">弹窗外壳</string>
 </resources>

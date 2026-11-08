@@ -45,6 +45,9 @@ interface SettingsRepository {
     // 崩溃常开日志开关的持久化数据流（开启后启动即录 logcat，崩溃自动留档）
     val crashAutoLogEnabled: Flow<Boolean>
 
+    // 材质配置（P5，JSON 原样透传，编解码归 designsystem MaterialConfigCodec；空串 = 未配置）
+    val materialConfig: Flow<String>
+
     // 设置颜色模式
     suspend fun setColorMode(mode: ColorMode)
 
@@ -146,4 +149,7 @@ interface SettingsRepository {
 
     // 设置崩溃常开日志开关
     suspend fun setCrashAutoLogEnabled(enabled: Boolean)
+
+    // 整体替换材质配置（空串 = 清除回内置包现状）
+    suspend fun setMaterialConfig(json: String)
 }
