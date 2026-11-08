@@ -16,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -88,8 +87,10 @@ fun MarkdownCodeBlock(
 }
 
 // 代码正文：等宽字体、横向滚动、不换行；按 language 语法着色，未收录/超长退化为纯文本。
-// 行级分段（2026-11-08 顿感实测校准）：断行成本驱动 = 行数非字符——行 > 150（≈3.5 屏）或
-// 字符 > 2 万（单行怪物闸）才分页，页 = 150 行/2 万字符；单页断行 ≤~1.5ms，回屏/续载摊到多帧。
+// 行级分段（2026-11-08 真机探针校准：~20-40µs/行，74 行≈2.7-3.8ms、316 行≈6.4ms，两块同帧≈10ms 必掉帧）：
+// 行 > 50（≈一屏代码）或字符 > 2 万（单行怪物闸）才分页，页 = 50 行/2 万字符——
+// 单页断行 ≤~2.5ms，回屏/续载摊到多帧；页数用普通 remember，出屏即重置（saveable 会带页数
+// 过销毁、回屏一次付全款——探针实锤页=3 整块 6.4ms 还原，分页被自己打败）。
 @Composable
 private fun CodeBody(code: String, language: String) {
     val colors = MaterialTheme.codeHighlightColors
@@ -98,7 +99,7 @@ private fun CodeBody(code: String, language: String) {
     val offsets = remember(code, totalLines) {
         if (totalLines > CodePageLines || code.length > ToolPagingEnableChars) toolLineOffsets(code) else null
     }
-    var pages by rememberSaveable { mutableIntStateOf(1) }
+    var pages by remember { mutableIntStateOf(1) }
     val endLine = if (offsets != null) codeVisibleEnd(offsets, pages) else totalLines
     val visible = if (offsets != null) code.substring(0, offsets[endLine]) else code
     val hasMore = offsets != null && endLine < offsets.size - 1
@@ -134,8 +135,9 @@ private fun CodeBody(code: String, language: String) {
     }
 }
 
-// 代码块分段常数：激活门槛与页长同值——超过它的块才值得摊，页 = 一帧可负担的断行量
-private const val CodePageLines = 150
+// 代码块分段常数：激活门槛与页长同值 = 一屏代码（50 行）；超过它的块才值得摊，
+// 页 = 一帧可负担的断行量（探针实测 ≤~2.5ms）
+private const val CodePageLines = 50
 
 // 从 [fromLine] 起一页的末行（不含）：行数或字符预算先到即收；第一行无条件入页（不产生空页）。
 private fun codePageEnd(offsets: IntArray, fromLine: Int): Int {
