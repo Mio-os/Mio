@@ -583,7 +583,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── WorkEnvBindDialog.kt · 助手绑定工作环境弹窗（照 KnowledgeBindDialog 逐形复刻：首项「不绑定」="" 解绑 + 每区一项；选中即换绑落库收弹窗）
 │           │   │   ├── ImageModelBindDialog.kt · 助手绑定生图模型弹窗（照 WorkEnvBindDialog 逐形复刻：首项「不绑定」="" 解绑 + 每个 IMAGE 模型一项「模型名 · 服务商名」；候选行 = 公共 EntityOptionRow；选中即换绑落库收弹窗；空列表提示先去模型页添加——远端目录含 image 的自动分类）
 │           │   ├── navigation/ToolsRoute.kt · tools 路由：ToolsHub/LocalTools/LocalToolsDetail/HanimeSettings/McpServers/McpServerDetail + AssistantLocalTools（#67：勾选语义 = 常驻；AssistantMcpToolsRoute 退役——MCP 准入 = server.enabled）+ **PluginPageRoute(pluginId, pageId)（D10 参数化路由：所有插件 UI DSL 页共用一个 entry）**
-│           │   └── di/ToolsModule.kt · feature:tools 装配：LocalTools/LocalToolsDetail/Hanime/McpServers/McpServerDetail/**AssistantLocalTools/SessionLocalTools** 六 VM（#67：助手·MCP / 会话·MCP 两 VM 退役——MCP 准入 = server.enabled）+ **Plugin/PluginPage 两 VM（D11/D10）**
+│           │   └── di/ToolsModule.kt · feature:tools 装配：LocalTools/LocalToolsDetail/Hanime/McpServers/McpServerDetail/**AssistantLocalTools/SessionLocalTools** 六 VM（#67：助手·MCP / 会话·MCP 两 VM 退役——MCP 准入 = server.enabled）+ **Plugin/PluginPage 两 VM（D11/D10；显式 viewModel 工厂——带 CoroutineDispatcher 默认参的 VM 走 viewModelOf 反射会把 io 参数当依赖解析而崩溃）**
 │           └── res/values/strings.xml · tools 文案（tools_local_*（分区名 + 组名 + 组副标题，含记忆组 + 子代理组 + **任务清单组（T2）** + 工具禁用/常驻两开关）/ tools_assistant_*（知识 + 工作环境 + 生图 + 记忆 + 子代理 + **任务清单**六组，含空列表提示）/ tools_mcp_* / **tools_plugin_*（D11 插件分区 + D6 授权弹窗 + 页面占位）** / settings_back）
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │           └── java/com/mine/minechat/feature/tools/

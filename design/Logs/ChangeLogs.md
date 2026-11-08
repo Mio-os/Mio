@@ -1,3 +1,11 @@
+## 2026-11-08 · 修复：打开工具集合页即崩溃——PluginViewModel/PluginPageViewModel 带 CoroutineDispatcher 默认参走 viewModelOf 反射装配，Koin 把 io 参数当依赖解析（图无该绑定 → No definition 崩）
+
+- **现象**：装机后打开「设置 → 工具集合」即 FATAL：`Could not create instance for '[Factory: 'v55']'`，Caused by `No definition found for type 'y71'`。
+- **取证**：mapping.txt 反查 `y71` = `kotlinx.coroutines.CoroutineDispatcher`——T3 给两 VM 注入的 `io: CoroutineDispatcher = Dispatchers.IO` 参数，被 `viewModelOf(::PluginViewModel)` 反射装配当成必须从 Koin 图解析的依赖；Koin 反射**看不见 Kotlin 默认值** → 图里无 CoroutineDispatcher 绑定 → 创建 VM 即崩。与 11-08 上午 automation 序列化器崩溃同族（「编译期不校验、运行期才炸」盲区——Koin 漏注册家族）。
+- **改了什么**：ToolsModule 两行——`viewModelOf(::PluginViewModel)` / `viewModelOf(::PluginPageViewModel)` 改显式工厂 `viewModel { PluginViewModel(get(), get()) }` / `viewModel { PluginPageViewModel(get()) }`（构造默认值 io = Dispatchers.IO 照常生效；测试注入不受影响）。**仅此两行**。
+- **验证**：feature:tools 50 例全绿 + assembleRelease 绿；装机 `minechat-release-20261108-15-41.apk`（数据保留）。**复现路径走查归用户**：进工具集合三页签应不再崩。
+- **连带**：FILETREE（ToolsModule 装配行补 ⚠ 注）；本条。
+
 ## 2026-11-08 · 插件生态 T2+T3+T4 落地：M1 最小闭环 + M2 插件 UI + M3 本地部分——插件系统全链打通
 
 - **T2（M1 最小闭环）**：① `PluginManifest` 解析校验（id/工具名白名单 `^[a-z][a-z0-9_]{0,63}$`、未知权限 fail-closed 拒装、工具名查重）；② `PluginBridges` http 权限门（声明才注册；mc_http_get/post = HttpURLConnection 15s 超时 + 1M 截断 + 仅 http/https 入口守卫）；③ `PluginTool`（source=PLUGIN、group=插件 id、**审批默认 ASK**；JS 契约 = main.js 与工具同名函数，invoke 一次求值装载+调用，IO 线程）；④ `PluginManager` 安装门（stageFromZip 含 zip-slip 守卫；installFrom = 语法编译检查 + 工具函数在场干跑 + 撞现役名拒装 + 原子换位；state.json 启停态，损坏按全启用兜底）；⑤ `ToolCatalogImpl` 增 pluginTools 源（装/卸/停即变）；⑥ pool/resident 面纳入 PLUGIN 源（插件可搜、可经例外表常驻；MCP 仍不常驻）。
