@@ -142,6 +142,18 @@
 - **验证**：`:feature:chat:compileDebugKotlin` + `:core:designsystem:compileDebugKotlin` + `lineGate` 硬门全绿（14 个 Screen 软上限警告为存量，与本次无关）。
 - **连带**：docs-rules §3 claude/ 名录、architecture §1/§7 指针、提示词组装管线流程图两处指针、FILETREE（claude/ 区 −2 节点 + ui-rules 条目改写 + ST边界 档案节点 + 5 处引用行清洗）；本条。
 
+## 2026-11-09 · P0 落地：大代码块预览 + 全屏查看器（产品交互取舍取代布局硬扛）
+
+- **背景**：代码块回屏顿感三拍探针定位后，分页方案因「渐进长高跳感」被用户令撤销；与用户 + 外部评审对齐产品级取舍——**聊天流不该为完整阅读 316 行代码付布局成本**（ChatGPT/Claude/DSH 同款限高预览模式）。MineChat 核心价值 = 对话与任务交付，不是源码浏览：正文承担交付、代码块承担预览、查看器承担完整阅读。
+- **改了什么**：
+  1. `MarkdownCodeBlock.CodeBody`：**>50 行（≈一屏，CodePreviewLines）只渲染前 50 行切片** + 底部「查看完整代码（N 行）」行（chat_code_view_full）；切片先切再着色（不白处理不可见内容）；**流式期不收缩**（正在长的块完整可见）；≤50 行块行为与现状完全一致；长按复制面不变（copyText 恒全量）。
+  2. 新 `CodeViewer.kt` 全屏查看器（P0 范围 = 显示/滚动/复制）：Dialog 全屏、壳走 FoldedBoxDialog 槽（独立窗口恒颗粒 §3.11）、标题行（语言·行数 + 复制全量 + 关闭）、行号列固定 + 代码横滚共用一条纵滚（等宽同 lineHeight 对齐）、着色复用 rememberHighlightedAsync（5 万字符内）。查找/换行开关后补不进 v1。
+  3. strings +2（chat_code_view_full / chat_code_full_title）；CodeProbe 探针保留（增「预览=N」字段）。
+- **影响什么逻辑**：聊天列表回屏测量成本从 316 行 6.4ms → 50 行 ≈2.5ms；聊天流高度恒定（预览态从首帧就是终态，**无跳感**——与被撤的分页本质区别：分页原地长高，预览恒高+出口外移）；完整渲染成本挪到查看器、点开才付一次。富内容路由（Mermaid/HTML WebView 卡）不受影响——本改动只在 MarkdownCodeBlock 内部。TextMeasurer 外置缓存按评审意见降级 P2 暂缓。
+- **验证**：编译 + lineGate + `:feature:chat` 单测 + assembleRelease 全绿；`minechat-release-20261109-00-40.apk` 已出，装机时设备断连——**待连机 adb install -r**。
+- **真机验收（交用户）**：① >50 行代码块只显示前 50 行 + 底部「查看完整代码（316 行）」；② 点开 = 全屏查看器（行号+高亮+复制+关闭），滚动流畅；③ 回屏滑动无顿感、无跳感；④ ≤50 行小块照旧完整显示；⑤ 长按预览块复制 = 完整代码。
+- **连带**：FILETREE（MarkdownCodeBlock 改写 + CodeViewer 新节点 + strings）；本条。
+
 ## 2026-11-08 · 修：高亮长度上限 8192→50000——撤分页后大代码块高亮连坐消失（用户实报）
 
 - **现象**：撤分页后 JS 块（10109 字符）整块无高亮。机制：`MaxHighlightChars=8192` 上限一直在——分页版每页切片 ~1.6K 恰好低于上限、每页独立着色（用户所见「能正常渲染」）；撤分页回整块单 Text 后 10109 > 8192 超限退纯文本，高亮连坐消失。
