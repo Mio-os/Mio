@@ -13,9 +13,13 @@ import kotlinx.coroutines.CompletableDeferred
 // 沉淀派发桥（2026-11-09 派发统一立法的核心件）：把「在 MEMORY 会话里跑一轮主聊天生成」桥接成
 // suspend 的 MemoryConsolidationRun。落库口径 = 主管线普通消息树（一轮一条助手消息，parts 累积），
 // 过程可回看走子会话本体；usage/终稿从 SessionTurnResult 透传，变更文件账从工具行解析。
+// ⚠ turns 必须走 Lazy：SessionTurnService → HeadlessTurnRunner → ChatGenerationHost →（构造期）ToolCatalog
+// → AgentRunTool(turns) 回到 SessionTurnService 是一条真实构造环——eager 解析会在冷启动
+// （BootstrapService → 调度器 → consolidator）把 ChatGenerationHost 在半成品期拉进环里 StackOverflow；
+// 派发时才求值，彼时宿主早已就绪（与 ChatModule「Lazy 断构造环」同款纪律）。
 internal class MemoryTurnDispatcher(
     private val progressDao: MemoryProgressDao,
-    private val turns: SessionTurnService,
+    private val turns: Lazy<SessionTurnService>,
 ) {
 
     // 在 memorySessionId 里发一轮任务并等终局；生成服务拒收 = 可读失败行（调用方自决是否撤子会话）。
@@ -29,7 +33,7 @@ internal class MemoryTurnDispatcher(
         progressMessageIds: List<String>,
     ): MemoryConsolidationRun {
         val done = CompletableDeferred<SessionTurnResult>()
-        val accepted = turns.start(
+        val accepted = turns.value.start(
             SessionTurnRequest(
                 sessionId = memorySessionId,
                 input = listOf(ChatMessagePart.Text(task)),

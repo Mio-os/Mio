@@ -1,3 +1,11 @@
+## 2026-11-09 · 修复：冷启动 StackOverflow（派发统一引入的 Koin 构造环，lazy 断环）
+
+- **触发**：用户真机报障——装 02-05 包后直接闪退，崩溃页重进也闪退。崩溃栈取证（R8 mapping 反查）：`StackOverflowError`，环 = `consolidationScheduler → MemoryConsolidator(turns=eager) → SessionTurnService → HeadlessTurnRunner → get<ChatGenerationHost>()` ×（ChatGenerationHost 构造期回拉 scheduler lazy）无限重入。
+- **根因**：派发统一给 `MemoryConsolidator` 加的 `turns = get()` 是**eager 解析**，把 SessionTurnService→ChatGenerationHost 这条边提前到冷启动（BootstrapService → 调度器 → consolidator）；而 ChatGenerationHost 构造期会回拉 consolidationScheduler lazy——三边在「宿主半成品期」首尾相接成环。旧代码里 `ToolCatalog → AgentRunTool(turns)` 同款潜在环一直存在，靠解析顺序运气没炸。
+- **改了什么**：`MemoryTurnDispatcher.turns` 改 `Lazy<SessionTurnService>`（派发时才求值，彼时宿主早已就绪）；MemoryModule `turns = lazy { koin.get<SessionTurnService>() }`——与 ChatModule「Lazy 断开构造环」同款纪律（HeadlessTurnRunner 的 toolCatalog/Dispatcher、宿主六件套全走 lazy 的原因即此）。
+- **验证**：编译 + `minechat-release-20261109-02-12.apk` 装机，冷启动进程存活（PID 稳定 14s+），崩溃缓冲区无新增；回归门（单测/lineGate）随前批已绿。
+- **连带**：FILETREE（MemoryModule/MemoryTurnDispatcher 条目补 Lazy 断环纪律）；子代理派发统一方案 §3 补注；本条。
+
 ## 2026-11-09 · 面板分家：子代理只列子代理，沉淀显示改会话列表（派发统一续篇）
 
 - **触发**：用户拍板——「会话的子代理就放到子代理里面……记忆沉淀就放记忆沉淀的子代理会话」「跟侧边栏的会话是一样的，直接就是个会话列表」。方案档案 = `design/功能/子代理派发统一/方案.md` §10（同日修订）。

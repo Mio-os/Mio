@@ -33,8 +33,11 @@ val memoryModule = module {
     single { get<MemoryDatabase>().memoryProgressDao() }
     single { get<MemoryDatabase>().memoryRunDao() }
     single<MemoryRepository> { MemoryRepositoryImpl(get(), get(), get()) }
-    // 沉淀整理器（派发统一：真 fork + SessionTurnService 主管线；SessionTurnService 实现住 feature:chat，Koin 运行时解析）
+    // 沉淀整理器（派发统一：真 fork + SessionTurnService 主管线）。⚠ turns 必须 Lazy 断构造环：
+    // SessionTurnService → HeadlessTurnRunner → ChatGenerationHost →（构造期）ToolCatalog → AgentRunTool(turns)
+    // 回到 SessionTurnService；eager 解析会在冷启动把半成品的 ChatGenerationHost 拉进环 → StackOverflow。
     single {
+        val koin = getKoin()
         MemoryConsolidator(
             memoryRepo = get(),
             progressDao = get(),
@@ -46,7 +49,7 @@ val memoryModule = module {
             modelRepo = get(),
             providerRepo = get(),
             streamRepo = get(),
-            turns = get(),
+            turns = lazy { koin.get<SessionTurnService>() },
         )
     }
     single<MemoryConsolidationScheduler> {

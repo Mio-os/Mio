@@ -1768,7 +1768,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ConsolidationSupport.kt · 共享助手：skippedRun（跳过不进账本，只进状态面）/ failedRun / createMemorySession（MEMORY 会话锚，**必带 config**）/ aggregateAssistantRun（助手手动档聚合行）
 │   │       │   │   ├── MemoryConsolidationLoop.kt · [墓碑·已退役 2026-11-09] 原私有回环（TaskAgentRunner 底座 + TranscriptSink 逐步转录）；逻辑迁 MemoryTurnDispatcher/MemoryConsolidator；物理删除待 git 收尾
 │   │       │   │   └── MemoryConsolidationSchedulerImpl.kt · 调度器实现（M3 两路）：六触发〔闲置 2min / ≥6 轮 / 离开会话 / ON_STOP+TTL 清扫 / 启动 resumePending 15s 延后 / 压缩后〕；**自动路闸门 = MemoryAutoGate 三级开关（与工具组无关），手动档 force 直入**；**跳过 run 不进历史账本（只进状态面，跳过≠无变更）**；organize(ASSISTANT) 助手手动档 = 并行跑会话路〔≤8，Semaphore(2)，助手模型，聚合行走 ConsolidationSupport.aggregateAssistantRun〕；**sweepDerived(cutoff) = TTL 扫除**（过期 SUBAGENT/MEMORY 会话 + 过期 run 历史）
-│   │       │   └── di/MemoryModule.kt · memoryModule：Room memory.db destructive + 三 DAO + MemoryRepository + consolidator/scheduler 装配（consolidator 新增 forkRepo/turns 两依赖——SessionTurnService 实现住 feature:chat，Koin 运行时解析）
+│   │       │   └── di/MemoryModule.kt · memoryModule：Room memory.db destructive + 三 DAO + MemoryRepository + consolidator/scheduler 装配（consolidator 新增 forkRepo/turns 两依赖；**turns 必须 Lazy 断构造环**——eager 会在冷启动把 SessionTurnService→HeadlessTurnRunner→ChatGenerationHost 拉进环 StackOverflow〔2026-11-09 真机事故，修复见 ChangeLogs〕；SessionTurnService 实现住 feature:chat，Koin 运行时解析）
 │   │       └── test/java/com/mine/minechat/core/memory/
 │   │           ├── guard/MemoryContentGuardTest.kt · 护栏 8 例（身份证/卡号正反例〔含空格卡〕/SSN/手机号与流水号不误杀/干净文本直通）
 │   │           ├── store/ · 名字规范 6 例 + frontmatter 5 例 + 写三态 15 例（Fakes 四元组键 + 重命名/撞名例）+ 助手域 5 例（同名三域互不串/两栏同名共存）+ 历史流 3 例（含 usage 两列往返）+ SESSION 放行 + **常驻保持 3 例（2026-11-03：写入/str_replace+追加/重命名后 pinned/sortOrder 不被整行替换清零）**

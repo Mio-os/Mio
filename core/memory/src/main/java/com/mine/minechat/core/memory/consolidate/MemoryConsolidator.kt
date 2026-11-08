@@ -35,7 +35,7 @@ internal class MemoryConsolidator(
     modelRepo: ModelRepository,
     providerRepo: ProviderRepository,
     streamRepo: ChatStreamRepository,
-    turns: SessionTurnService,
+    turns: Lazy<SessionTurnService>,
 ) {
     private val scopeLocks = mutableMapOf<String, Mutex>()
     private val turnDispatcher = MemoryTurnDispatcher(progressDao, turns)
