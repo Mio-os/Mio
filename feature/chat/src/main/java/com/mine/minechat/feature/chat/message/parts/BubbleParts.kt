@@ -1,6 +1,8 @@
 package com.mine.minechat.feature.chat.message.parts
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -56,11 +58,13 @@ internal fun BubbleParts(
         contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = modifier.surface(style, shape, haze),
     ) {
-        // 高度动画住圆角 Surface 内侧（§3.9）：流式增长/折叠行展开都在这一处摊平
+        // 高度动画住圆角 Surface 内侧（§3.9）：流式增长/折叠行展开都在这一处摊平。
+        // 硬弹簧：折叠行大增量时外壳几乎直通（只剩 RevealBox 一层动画，防双弹簧串联的软弹观感），
+        // 流式小增量照旧平滑。
         Column(
             modifier = Modifier
                 .padding(horizontal = Dimens.spacingM, vertical = BubbleVerticalPadding)
-                .animateContentSize(),
+                .animateContentSize(spring(Spring.DampingRatioNoBouncy, Spring.StiffnessHigh)),
             verticalArrangement = Arrangement.spacedBy(BubbleBlockSpacing),
         ) {
             blocks.forEach { block ->

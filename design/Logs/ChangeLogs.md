@@ -1,3 +1,10 @@
+## 2026-11-08 · 修：折叠行展开「很弹」——外壳硬弹簧，拆双弹簧串联
+
+- **现象**：用户实报点开/收起过程折叠行时伸缩观感「很弹」。定位 = 新结构把折叠行放进气泡内，RevealBox 弹簧与气泡外壳 `animateContentSize()`（默认 MediumLow 软弹簧）**串联**——外壳每帧追 RevealBox 的移动目标再弹簧一遍，大增量（一次展开数百 px）双弹簧拖尾 600ms+；旧结构思考卡在气泡外只过单层。reverseLayout 无关（它只负责底边钉死，方向往上长）；debug 包无关（spec 与构建类型无关）。
+- **改了什么**：`BubbleParts` 外壳 `animateContentSize()` → `animateContentSize(spring(NoBouncy, StiffnessHigh))`——折叠行大增量时外壳 ≈40ms 直通（只剩 RevealBox 一层动画），流式小增量照旧平滑。一行。
+- **验证**：编译 + lineGate 绿；装机 `minechat-debug-20261108-17-56.apk`（数据保留）。观感走查归用户：点开/收起折叠行应干脆无果冻感，流式正文增长平滑不变。
+- **连带**：FILETREE（BubbleParts 条目补硬弹簧口径）；本条。
+
 ## 2026-11-08 · 新预设：内置「插件开发预设」——给模型的插件格式规范知识面（补 AI 自扩展的知识缺口）
 
 - **背景**：插件系统落地后模型无插件格式知识（用户指出「要让 AI 自己编写插件，我们没给它提示词」）；按既有形态补第四枚内置预设，不另造通道。
@@ -4143,7 +4150,8 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 
 - **程序化发送**：ChatSendCoordinator.sendProgrammatic(text) + Host 暴露——定时唤醒/后台事件注入**不再写草稿、不碰输入框**（修掉「文字自动出现在输入框」）；ScheduleWiring / AgentEventWiring 改用此通道。
 - **清单持久化**：TodoListStore 支持落盘（ilesDir/todo/<sessionId>.json，tmp+rename 原子写；默认 null = 纯内存），DI 传入目录；跨轮/重开保留。
-- **并行安全**：unToolCalls 改为**全只读批才并发**（白名单：搜索/读文件/glob/grep/memory_read/schedule_list/bg 状态读），批内含写/未知工具 → 整批串行按提交顺序（对齐 DSH「只读可并发、写独占」）。
+- **并行安全**：
+unToolCalls 改为**全只读批才并发**（白名单：搜索/读文件/glob/grep/memory_read/schedule_list/bg 状态读），批内含写/未知工具 → 整批串行按提交顺序（对齐 DSH「只读可并发、写独占」）。
 - 验证：core:domain / feature:chat 单测 + assembleDebug + lineGate 绿。
 ## 2026-10-22 · 子代理语义对齐 DSH（通知归一 / 上限 5 / 合并窗口 / 忙后补拉）
 
@@ -4159,7 +4167,8 @@ GPT 架构评审 → DS 代码级审计 → GLM 复核定案的 A 桶六件全�
 - **连带**：方案 §6 D6 细化 + 台账 T6 ✅；FILETREE（AgentEventBus / AgentEventWiring / AgentBackgroundJobs）。
 ## 2026-10-22 · 工具异步 T5：并行工具调用（一轮多调用并发、原序回填、并发上限 3）
 
-- **改了什么**：新增 eature:chat/ChatToolBatch.kt（unToolCalls：async 并发 + Semaphore(3) 限流 + 按原调用顺序返回）；ChatGenerationRunner 派发循环改走它（每调用用时各自计量）；workenv 模块铁律 §11 同步「并行派发下审批卡按队列逐张弹」。
+- **改了什么**：新增 eature:chat/ChatToolBatch.kt（
+unToolCalls：async 并发 + Semaphore(3) 限流 + 按原调用顺序返回）；ChatGenerationRunner 派发循环改走它（每调用用时各自计量）；workenv 模块铁律 §11 同步「并行派发下审批卡按队列逐张弹」。
 - **影响什么逻辑**：模型一轮发起多个工具调用时**并发执行**（总耗时 ≈ 最慢那条而非求和），回填/展示顺序与协议语义不变；workenv_shell 等审批卡并发时按 gate 队列逐张弹，不丢卡。
 - **验证**：:feature:chat 新增 ChatToolBatchTest 2 例（顺序保持 + 并发峰值 ≤3 / 单调用抛错不静默吞）+ 既有单测 + :app:assembleDebug + lineGate 绿；未出包（真机目验归用户）。
 - **连带**：方案 §6 T5 记录 + 分家台账 T5 ✅ + 全局 #50；FILETREE（ChatToolBatch / Runner）。
