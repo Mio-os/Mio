@@ -10,6 +10,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -31,11 +34,13 @@ private val BannerCorner = 12.dp
 // 标记条目只读横幅：tertiaryContainer 圆角底 + 提示文案
 @Composable
 internal fun ReadOnlyBanner(modifier: Modifier = Modifier) {
+    // 填充归 surface 收口（tertiaryContainer 纯色槽）
+    val bannerShape = RoundedCornerShape(BannerCorner)
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(BannerCorner))
-            .background(MaterialTheme.colorScheme.tertiaryContainer)
+            .clip(bannerShape)
+            .surface(solidStyle(SchemeColorSlot.TertiaryContainer), bannerShape)
             .padding(Dimens.spacingM),
     ) {
         Text(

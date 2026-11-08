@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,11 +58,14 @@ internal fun <T> SlideSelectChip(
     // 内容平移量：0 = 第 0 档居中，-itemWidth = 第 1 档居中，以此类推
     var offset by remember(currentIndex) { mutableFloatStateOf(-currentIndex * itemWidthPx) }
 
+    val chipShape = RoundedCornerShape(percent = 50)
+    // 填充归 surface 收口（surfaceContainer 纯色槽，与 SettingsPage 背景同色）
     Surface(
-        shape = RoundedCornerShape(percent = 50),
-        // 与设置页背景同色：SettingsPage 的 Scaffold containerColor = surfaceContainer
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.pointerInput(current) {
+        shape = chipShape,
+        color = Color.Transparent,
+        modifier = Modifier
+            .surface(solidStyle(SchemeColorSlot.SurfaceContainer), chipShape)
+            .pointerInput(current) {
             var startOffset = 0f
             var lastCentered = currentIndex
             detectHorizontalDragGestures(

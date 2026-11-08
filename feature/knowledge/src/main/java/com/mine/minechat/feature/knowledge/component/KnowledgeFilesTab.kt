@@ -14,6 +14,10 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -77,7 +81,11 @@ internal fun KnowledgeFilesTab(
 // 陈旧块提示条：换嵌入模型/维度后旧向量不一致会被检索跳过，此处给手动重建入口
 @Composable
 private fun StaleNotice(staleCount: Int, onRebuildClick: () -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceBright)) {
+    // 填充归 surface 收口（surfaceBright 纯色槽）
+    Card(
+        modifier = Modifier.surface(solidStyle(SchemeColorSlot.SurfaceBright), MaterialTheme.shapes.medium),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -103,7 +111,11 @@ private fun KnowledgeDocumentCard(
     doc: KnowledgeDocument,
     onRetry: () -> Unit,
 ) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceBright)) {
+    // 填充归 surface 收口（surfaceBright 纯色槽）
+    Card(
+        modifier = Modifier.fillMaxWidth().surface(solidStyle(SchemeColorSlot.SurfaceBright), MaterialTheme.shapes.medium),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

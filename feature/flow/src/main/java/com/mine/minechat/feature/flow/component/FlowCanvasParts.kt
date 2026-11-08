@@ -11,6 +11,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -66,11 +70,14 @@ internal fun FlowNodeCard(
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.size(FlowNodeW, FlowNodeH)) {
+        // 填充归 surface 收口（surfaceBright 纯色槽）；节点描边是结构线，保持 M3 border
         Surface(
             shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceBright,
+            color = Color.Transparent,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .surface(solidStyle(SchemeColorSlot.SurfaceBright), RoundedCornerShape(12.dp)),
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -99,10 +106,13 @@ internal fun FlowNodeCard(
 @Composable
 internal fun FlowStartCard(portModifier: Modifier, label: String, modifier: Modifier = Modifier) {
     Box(modifier = modifier.size(FlowStartW, FlowStartH)) {
+        // 填充归 surface 收口（primaryContainer 纯色槽）
         Surface(
             shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.primaryContainer,
-            modifier = Modifier.fillMaxSize(),
+            color = Color.Transparent,
+            modifier = Modifier
+                .fillMaxSize()
+                .surface(solidStyle(SchemeColorSlot.PrimaryContainer), RoundedCornerShape(10.dp)),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text(
@@ -122,10 +132,13 @@ internal fun FlowStartCard(portModifier: Modifier, label: String, modifier: Modi
 @Composable
 internal fun FlowEndCard(label: String, modifier: Modifier = Modifier) {
     Box(modifier = modifier.size(FlowEndW, FlowEndH)) {
+        // 填充归 surface 收口（tertiaryContainer 纯色槽）
         Surface(
             shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.tertiaryContainer,
-            modifier = Modifier.fillMaxSize(),
+            color = Color.Transparent,
+            modifier = Modifier
+                .fillMaxSize()
+                .surface(solidStyle(SchemeColorSlot.TertiaryContainer), RoundedCornerShape(10.dp)),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text(
@@ -156,11 +169,12 @@ private fun PortDot(modifier: Modifier, filled: Boolean) {
 // 边标签胶囊：点击编辑边；无条件边显示「编辑」。
 @Composable
 internal fun FlowEdgeChip(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    // 填充归 surface 收口（secondaryContainer 纯色槽）
     Surface(
         shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer,
+        color = Color.Transparent,
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.surface(solidStyle(SchemeColorSlot.SecondaryContainer), RoundedCornerShape(8.dp)),
     ) {
         Text(
             text = text,

@@ -11,6 +11,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -77,9 +81,12 @@ private fun HomeTokenHero(
     state: HomeUiState,
     modifier: Modifier = Modifier,
 ) {
+    // 填充归 surface 收口（surfaceContainerHigh 纯色槽）
     Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier
+            .fillMaxWidth()
+            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), RoundedCornerShape(PanelCorner)),
+        color = Color.Transparent,
         shape = RoundedCornerShape(PanelCorner),
     ) {
         Column(
@@ -125,9 +132,10 @@ private fun HomeStatChip(
     isLoading: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    // 填充归 surface 收口（surfaceContainerHigh 纯色槽）
     Surface(
-        modifier = modifier,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = modifier.surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), RoundedCornerShape(PanelCorner)),
+        color = Color.Transparent,
         shape = RoundedCornerShape(PanelCorner),
     ) {
         Column(

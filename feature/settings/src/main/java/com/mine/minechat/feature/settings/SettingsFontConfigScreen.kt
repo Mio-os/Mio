@@ -16,6 +16,9 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -121,11 +124,13 @@ private fun FontPresetSection(
         color = MaterialTheme.textColors.link,
         modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
     )
+    // 填充归 surface 收口（surfaceBright 纯色槽）
+    val previewShape = RoundedCornerShape(20.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surfaceBright),
+            .clip(previewShape)
+            .surface(solidStyle(SchemeColorSlot.SurfaceBright), previewShape),
     ) {
         PresetFontButtonGroup(
             fontGroupId = fontGroupId,

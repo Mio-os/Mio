@@ -14,6 +14,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -78,8 +82,9 @@ internal fun MountedEntryCard(
                 .graphicsLayer {
                     scaleX = if (isDragging) DraggingScale else 1f
                     scaleY = if (isDragging) DraggingScale else 1f
-                },
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                }
+                .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), MaterialTheme.shapes.medium),
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         ) {
             Row(
                 modifier = Modifier.padding(Dimens.entityCardPadding),
@@ -121,8 +126,10 @@ internal fun UnmountedEntryCard(
     val card: @Composable () -> Unit = {
         Card(
             onClick = onClick,
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            modifier = Modifier
+                .fillMaxWidth()
+                .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), MaterialTheme.shapes.medium),
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         ) {
             Row(
                 modifier = Modifier.padding(Dimens.entityCardPadding),

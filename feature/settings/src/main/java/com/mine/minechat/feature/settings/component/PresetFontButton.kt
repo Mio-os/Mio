@@ -18,6 +18,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,7 +70,7 @@ internal fun PresetFontButton(
             modifier = Modifier
                 .size(width = PresetFontBoxWidth, height = PresetFontBoxHeight)
                 .clip(RoundedCornerShape(PresetFontBoxRadius))
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .surface(solidStyle(SchemeColorSlot.SurfaceContainerHighest), RoundedCornerShape(PresetFontBoxRadius))
                 .border(
                     width = 2.dp,
                     color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,

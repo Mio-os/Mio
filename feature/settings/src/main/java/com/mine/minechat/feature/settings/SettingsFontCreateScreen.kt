@@ -20,6 +20,9 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -161,11 +164,13 @@ private fun FontPreview(latinPath: String, cjkPath: String) {
             text = stringResource(R.string.settings_theme_preview),
             style = MaterialTheme.typography.titleSmall,
         )
+        // 填充归 surface 收口（surfaceBright 纯色槽）
+        val previewShape = RoundedCornerShape(16.dp)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceBright)
+                .clip(previewShape)
+                .surface(solidStyle(SchemeColorSlot.SurfaceBright), previewShape)
                 .padding(16.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

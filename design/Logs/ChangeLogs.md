@@ -1,3 +1,11 @@
+## 2026-11-08 · 材质系统 P2·T1 批次 c：feature 页面件 16 文件收口，T1 全部完成（观感不变）
+
+- **触发**：T1 批次 b 交付后续批（材质系统 P2）。
+- **改了什么**：16 文件容器色改走 Spec——NetworkLogCard / WorldBookEntriesTab / CrashStackCard / SlideSelectChip / ModelThinkingSections / PresetConfigTab / PresetParamFields / PresetEntryCard / KnowledgeFilesTab / FlowCanvasParts（四类节点）/ HomeStatsPanel / 字体与主题预览盒三件 / SettingsTabTopBar / PresetFontButton / PresetEntryTabs；T1 名单中 ModelThinkingLevels 无容器读取面核销。
+- **影响什么逻辑**：观感零变化。出界留档：FilledIconButton 删除钮（D9 一次性控件）、PortDot/选中角标（装饰标记）、HomeScreen @Preview 占位——均不迁。
+- **验证**：`:app:compileDebugKotlin` + `:app:testDebugUnitTest`（全仓）+ `lineGate` 全绿。
+- **连带**：材质系统方案 §6 T1 批次 c（**T1 全部完成**，P2 余量 = T2 44 件窗口 adapter）；本条。
+
 ## 2026-11-08 · 材质系统 P2·T1 批次 b：chat 11 件收口 + Solid alpha 位（观感不变）
 
 - **触发**：T1 批次 a 交付后续批（材质系统 P2，按 R8 分批）。

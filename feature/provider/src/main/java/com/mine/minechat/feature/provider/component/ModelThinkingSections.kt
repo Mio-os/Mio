@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,10 +68,13 @@ internal fun ThinkingSectionTitle(
 // 分区卡片容器：surfaceBright 圆角气泡。
 @Composable
 internal fun ThinkingSectionCard(content: @Composable ColumnScope.() -> Unit) {
+    // 填充归 surface 收口（surfaceBright 纯色槽）
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .surface(solidStyle(SchemeColorSlot.SurfaceBright), RoundedCornerShape(Dimens.cardGroupCorner)),
         shape = RoundedCornerShape(Dimens.cardGroupCorner),
-        color = MaterialTheme.colorScheme.surfaceBright,
+        color = Color.Transparent,
     ) {
         Column(
             modifier = Modifier.padding(Dimens.spacingM),

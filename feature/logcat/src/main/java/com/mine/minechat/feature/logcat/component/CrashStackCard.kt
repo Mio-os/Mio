@@ -9,6 +9,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,9 +46,12 @@ internal fun CrashStackCard(stack: String?, modifier: Modifier = Modifier) {
                     bottom = Dimens.cardGroupTitleVertical,
                 ),
         )
+        // 填充归 surface 收口（surfaceBright 纯色槽）
+        val stackShape = RoundedCornerShape(StackCardCorner)
         Surface(
-            shape = RoundedCornerShape(StackCardCorner),
-            color = MaterialTheme.colorScheme.surfaceBright,
+            shape = stackShape,
+            color = Color.Transparent,
+            modifier = Modifier.surface(solidStyle(SchemeColorSlot.SurfaceBright), stackShape),
         ) {
             SelectionContainer {
                 Text(
