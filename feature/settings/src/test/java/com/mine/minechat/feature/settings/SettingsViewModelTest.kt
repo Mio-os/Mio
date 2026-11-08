@@ -77,6 +77,8 @@ class SettingsViewModelTest {
         override val userProfile: Flow<UserProfile> get() = TODO()
         override fun userProfileSnapshot(): UserProfile = TODO()
         override val crashAutoLogEnabled: Flow<Boolean> get() = TODO()
+
+        override val materialConfig: Flow<String> get() = TODO()
         override suspend fun setColorMode(mode: ColorMode): Unit = TODO()
         override suspend fun setDynamicColor(enabled: Boolean): Unit = TODO()
         override suspend fun setMessageAnimation(enabled: Boolean): Unit = TODO()
@@ -109,6 +111,8 @@ class SettingsViewModelTest {
         override suspend fun setFontSize(size: Int): Unit = TODO()
         override suspend fun setFontWeight(weight: Int): Unit = TODO()
         override suspend fun setCrashAutoLogEnabled(enabled: Boolean): Unit = TODO()
+
+        override suspend fun setMaterialConfig(json: String): Unit = TODO()
     }
 
     private fun theme(id: String, name: String = id) = CustomTheme(id = id, name = name)
