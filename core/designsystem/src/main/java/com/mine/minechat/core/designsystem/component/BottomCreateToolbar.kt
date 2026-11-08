@@ -18,7 +18,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -26,8 +25,7 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.minechat.core.designsystem.theme.style.solidStyle
-import com.mine.minechat.core.designsystem.theme.style.surface
+import com.mine.minechat.core.designsystem.theme.style.solidColor
 
 // 底部悬浮「创建」工具条：圆角胶囊按钮（图标 + 文字）；
 // expanded=true 展开文字，收起为纯图标胶囊；供「条目级」页面复用
@@ -40,16 +38,13 @@ fun BottomCreateToolbar(
     enabled: Boolean = true,
     icon: ImageVector = AppIcons.Add,
 ) {
-    // 填充归 surface 收口（surfaceContainerHigh 纯色槽）；投影仍由 M3 Surface 承担
+    // 带 shadowElevation 的 M3 宿主走 containerColor 适配器（§3.5：外层 surface 与内部投影节点分层错位）
     Surface(
-        modifier = modifier.surface(
-            solidStyle(SchemeColorSlot.SurfaceContainerHigh),
-            MaterialTheme.shapes.extraLarge,
-        ),
+        modifier = modifier,
         shape = MaterialTheme.shapes.extraLarge,
         tonalElevation = Dimens.createToolbarElevation,
         shadowElevation = Dimens.createToolbarElevation,
-        color = Color.Transparent,
+        color = solidColor(SchemeColorSlot.SurfaceContainerHigh),
     ) {
         Button(
             onClick = onClick,
