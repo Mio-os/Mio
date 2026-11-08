@@ -1,3 +1,13 @@
+## 2026-11-08 · 修复：自动化页划掉应用即崩溃——feature:automation 漏配 serialization 编译器插件（AutomationRoute 无序列化器）
+
+- **现象**：停留在设置›自动化页面，前台划掉应用（触发 onStop→保存状态）→ `FATAL: Serializer for class 'q00' is not found`（R8 混淆名），冷启动复现。
+- **取证**：mapping.txt 反查——`q00` = `AutomationRoute`；栈链 = ComponentActivity.onSaveInstanceState → SavedStateEncoder → NavKeySerializer（Nav3 保存返回栈）→ 查 AutomationRoute 序列化器未果。`AutomationRoute.kt` 注解明明写着 `@Serializable`，但旧 APK 的 mapping 里**整个 `AutomationRoute$$serializer` 类不存在**——注解在、编译器插件没跑。
+- **根因**：`feature/automation/build.gradle.kts` 漏两行——plugins 块缺 `alias(libs.plugins.kotlin.serialization)`、dependencies 缺 `kotlinx-serialization-json`（对照 feature:settings 均有）。kotlinx.serialization 是**编译期代码生成**：注解只声明意图，插件才生成 `$$serializer`；缺插件时**编译不报错**（注解经传递依赖可解析）、运行期 Nav3 保存返回栈才炸——同「编译期不校验」型盲区（flowDao / Koin 漏注册同族）。
+- **排查**：全仓扫 22 个 feature 模块（@Serializable 路由 vs 插件配置对拍）——**仅 automation 一家缺配**，其余全正常；无同型残留。
+- **改了什么**：`feature/automation/build.gradle.kts` 补插件别名 + serialization-json 依赖，**仅此两行**。
+- **验证**：`assembleRelease` 绿；新 mapping.txt 确认 `AutomationRoute$$serializer` 已生成（serialize/deserialize 方法在）；装机 `minechat-release-20261108-12-00.apk`（数据保留）+ 冷启动无 FATAL、进程存活。**复现路径走查归用户**：进自动化页 → 前台划掉 → 重新打开应不再崩。
+- **连带**：FILETREE（feature/automation 构建行补插件口径）；本条。
+
 ## 2026-11-08 · 术语对齐：记忆沉淀源码注释「mini agent 回环」→「子代理回环」（用户令，旧术语已退役）
 
 - **触发**：用户纠正——「mini agent」是旧叫法，现行术语统一为「子代理」；追问出处，全仓穷尽共 4 处残留。

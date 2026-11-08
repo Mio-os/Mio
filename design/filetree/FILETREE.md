@@ -879,7 +879,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   └── di/HomeModule.kt · homeModule：viewModelOf(HomeViewModel)（VM 的仓库构造参数由 Koin 自动解析，仓库注册在 RepositoryModule）
 │           └── res/values/strings.xml · 主页文案（home_tab_*：主页/新建/设置 + home_title「MineChat」品牌标题（translatable=false）+ home_stats_*：今日用量/tokens/累计/今日消息/累计消息/占位）
 │   └── automation/                 · 自动化任务页（2026-11-07；任务列表 + run 历史两级页；入口 = 设置›功能配置›「自动化」；namespace com.mine.minechat.feature.automation）
-│       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem/automation + compose bom + nav3 runtime；JUnit5 + useJUnitPlatform）
+│       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem/automation + compose bom + nav3 runtime + **kotlin.serialization 插件〔@Serializable 路由——2026-11-08 崩溃修复补配，缺它 = 划掉应用保存返回栈即 FATAL〕**；JUnit5 + useJUnitPlatform）
 │       └── src/main/
 │           ├── java/com/mine/minechat/feature/automation/
 │           │   ├── AutomationScreen.kt · 任务列表（系统内置+用户同列；CardGroup 行 = 标题/触发描述/enabled 开关）→ 点行进 run 历史（时间/状态/耗时/失败原因）
