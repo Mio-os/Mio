@@ -1,3 +1,10 @@
+## 2026-11-08 · 修：收起折叠行底部空白根治——外壳动画整体退役，正文块自带弹簧（探针实锤）
+
+- **取证（BubbleProbe 探针，debug 包）**：收起折叠行瞬间 gap 逐帧记录——120ms tween 窗口内外壳底边低于末块 **30~101px**、持续 ~150ms 归零。定性：StiffnessHigh 弹簧（40ms 级）追 ~3000px/s 缩速必有 v/ω 稳态滞后——**只要外壳是弹簧，空白物理上不可消除**。
+- **改了什么**：`BubbleParts` 外壳 Column 的 `animateContentSize` **整体删除**（外壳恒等内容高，追尾空白不存在）；流式平滑下移到**正文块**——`AssistantContentBlock` 的 Text 分支给 TextPart 挂 `Modifier.animateContentSize()`（= 旧 AssistantBodyBubble 的弹簧位置，旧观感同源）。折叠行展开/收起自此只过 RevealBox tween(120ms) 一层。探针（TODO(debug) 取证网）已随本次撤除。
+- **验证**：编译 + lineGate 绿；装机 `minechat-release-20261108-18-30.apk`（数据保留）。观感走查归用户：收起折叠行应零空白；流式正文增长平滑（走正文块自己的弹簧）。
+- **连带**：FILETREE（BubbleParts 条目改写）；本条。
+
 ## 2026-11-08 · 修：RevealBox 弹簧 → tween(120ms)——折叠展开干脆化（用户拍板「要有但要快」）
 
 - **背景**：新 UI 折叠行展开/收起观感「很弹、延迟高」。两笔定位：① 外壳 animateContentSize 与 RevealBox 双弹簧串联（已改硬 StiffnessHigh 直通）；② RevealBox 本体 spring(MediumLow) ≈300-400ms 卷帘——旧思考卡时代它只干行级小增量（尾巴不可见），新折叠行让它干整段大增量，300ms 半收状态 + 外壳追尾空白被放大到肉眼可见。用户拍板：改 tween(120ms)，快而有过渡。

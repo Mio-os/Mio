@@ -1,8 +1,6 @@
 package com.mine.minechat.feature.chat.message.parts
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -58,13 +56,11 @@ internal fun BubbleParts(
         contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = modifier.surface(style, shape, haze),
     ) {
-        // 高度动画住圆角 Surface 内侧（§3.9）：流式增长/折叠行展开都在这一处摊平。
-        // 硬弹簧：折叠行大增量时外壳几乎直通（只剩 RevealBox 一层动画，防双弹簧串联的软弹观感），
-        // 流式小增量照旧平滑。
+        // 外壳不挂任何高度动画（2026-11-08 空白根治）：折叠行展开/收起只过 RevealBox 一层，
+        // 外壳恒等内容高——追尾滞后的底部空白在物理上不存在；流式平滑由正文块自己的
+        // animateContentSize 承担（同旧 AssistantBodyBubble：弹簧只包正文，见 AssistantContentBlock）。
         Column(
-            modifier = Modifier
-                .padding(horizontal = Dimens.spacingM, vertical = BubbleVerticalPadding)
-                .animateContentSize(spring(Spring.DampingRatioNoBouncy, Spring.StiffnessHigh)),
+            modifier = Modifier.padding(horizontal = Dimens.spacingM, vertical = BubbleVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(BubbleBlockSpacing),
         ) {
             blocks.forEach { block ->
@@ -86,8 +82,10 @@ private fun AssistantContentBlock(block: MessagePartBlock.ContentBlock, config: 
         messageId, block.partIndex, config.mermaidEnabled, config.richHtmlEnabled,
     ) {
         when (val part = block.part) {
+            // 正文自带高度动画（外壳无动画后的流式平滑层，= 旧 AssistantBodyBubble 的弹簧位置）
             is ChatMessagePart.Text -> TextPart(
                 part.content,
+                modifier = Modifier.animateContentSize(),
                 blur = config.glassBlur,
                 hazeState = config.hazeState,
                 markdownEnabled = config.markdownEnabled,
