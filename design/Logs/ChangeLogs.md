@@ -1,3 +1,12 @@
+## 2026-11-08 · 插件生态 T2+T3+T4 落地：M1 最小闭环 + M2 插件 UI + M3 本地部分——插件系统全链打通
+
+- **T2（M1 最小闭环）**：① `PluginManifest` 解析校验（id/工具名白名单 `^[a-z][a-z0-9_]{0,63}$`、未知权限 fail-closed 拒装、工具名查重）；② `PluginBridges` http 权限门（声明才注册；mc_http_get/post = HttpURLConnection 15s 超时 + 1M 截断 + 仅 http/https 入口守卫）；③ `PluginTool`（source=PLUGIN、group=插件 id、**审批默认 ASK**；JS 契约 = main.js 与工具同名函数，invoke 一次求值装载+调用，IO 线程）；④ `PluginManager` 安装门（stageFromZip 含 zip-slip 守卫；installFrom = 语法编译检查 + 工具函数在场干跑 + 撞现役名拒装 + 原子换位；state.json 启停态，损坏按全启用兜底）；⑤ `ToolCatalogImpl` 增 pluginTools 源（装/卸/停即变）；⑥ pool/resident 面纳入 PLUGIN 源（插件可搜、可经例外表常驻；MCP 仍不常驻）。
+- **T3（M2 插件 UI）**：工具集合页第三分区（D11 三源同构）——PluginContent（已装列表 + 启停 Switch + 动作面板：打开页面/卸载）+ SAF zip 导入 + **PluginInstallDialog 授权安装弹窗**（D6 最后闸：版本/权限/工具清单审视后确认才落地）+ PluginPageRoute 参数化路由（D10 单 entry）+ PluginPageScreen + 渲染器五组件一文件（column/text/input/button/list，D5 全吃 designsystem，未知类型宽容跳过）+ Action Router（输入值 → JSON 实参 → runAction → 结果回填页面底部）。
+- **T4（M3 本地部分）**：.zip/.minepkg 导入 + 版本钉死（重装 = 升级，授权弹窗展示版本）；**市场按 D9 维持远期**（T5 在册，触发条件 = 用户提出分发需求）。
+- **踩坑**：① PowerShell Set-Content 写 UTF-8 中文文件会双重编码毁文件（feature:tools build.gradle 注释吞依赖行）——整文件重写修复，教训 = 中文文件一律走 write 工具；② CardGroup DSL 是非组合上下文，弹层状态须上提；③ VM 用真 Dispatchers.IO 在虚拟时钟下有竞态——IO 调度器改构造注入。
+- **验证**：core:plugin 36 例 + feature:tools 50 例（新增 VM 5 + 页面 VM 3）全绿；lineGate 绿；app 编译绿；assembleRelease 绿。**真机走查归用户**：设置 → 工具集合 → 插件页签 → 「+」导入 zip → 授权弹窗 → 安装 → 列表启停/卸载；有 pages 的插件 → 打开页面 → 输入 → 按钮 → 结果回填。
+- **连带**：FILETREE（core:plugin 四件 + 渲染器六件 + feature:tools 五件 + 路由/装配/文案/测试条目）；方案 §6 T2/T3/T4 记录；分家台账 T2/T3/T4 销号（T5 市场在册远期）；全局台账 #75 状态更新。
+
 ## 2026-11-08 · 插件生态 T0 落地：M0 引擎对拍实验——core:plugin 新模块（Rhino 沙箱），D3 终裁 Rhino
 
 - **改了什么**：① `settings.gradle.kts` 新增 `:core:plugin`（core 第 21 模块）+ `libs.versions.toml` 增 rhino 1.9.2（Maven Central 单坐标，零 NDK）；② `core/plugin/PluginSandbox.kt`：Rhino 沙箱封装——ClassShutter 全拒（互操作关死，插件碰宿主唯一通道 = PluginBridge 白名单桥）+ 指令预算/墙钟超时（observeInstructionCount 双守卫）+ PluginSandboxException 可读失败态 + UnguardedRhino 无守卫对照（仅攻防测试引用）；③ 14 例单测：样例执行 6（函数/字符串/JSON/桥收参/未注册能力 undefined/错误转可读）/ 逃逸攻防 5（**无守卫逃逸可达 = 守卫必要性活体证明** + java 直取/Packages/Class.forName/反射伪装四路全拦）/ 资源防线 3（死循环秒级掐断/超时毫秒级兜底/正常脚本零误伤）。

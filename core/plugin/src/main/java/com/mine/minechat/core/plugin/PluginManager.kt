@@ -72,7 +72,8 @@ class PluginManager(private val pluginsDir: File) {
         }
 
     // zip → 暂存目录（T4 .minepkg 导入第一步）：解压 + zip-slip 守卫 + manifest 预检；授权安装走 installFrom。
-    fun stageFromZip(zipBytes: ByteArray, stagingRoot: File): StagedPlugin {
+    // stagingRoot 缺省 = pluginsDir 同级 plugin-staging（filesDir 下，卸载/清缓存语义清晰）。
+    fun stageFromZip(zipBytes: ByteArray, stagingRoot: File = File(pluginsDir.parentFile, "plugin-staging")): StagedPlugin {
         val stagingDir = File(stagingRoot, "stage-${System.currentTimeMillis()}")
         stagingDir.mkdirs()
         try {

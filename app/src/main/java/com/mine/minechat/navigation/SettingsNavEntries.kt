@@ -59,6 +59,7 @@ import com.mine.minechat.feature.tools.navigation.LocalToolsRoute
 import com.mine.minechat.feature.tools.navigation.McpServerDetailRoute
 import com.mine.minechat.feature.tools.navigation.McpServersRoute
 import com.mine.minechat.feature.tools.navigation.ToolsHubRoute
+import com.mine.minechat.feature.tools.navigation.PluginPageRoute
 import com.mine.minechat.feature.userprofile.navigation.UserProfileRoute
 import com.mine.minechat.feature.voice.VoiceDetailScreen
 import com.mine.minechat.feature.voice.VoiceScreen
@@ -87,6 +88,14 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(backStack: NavBackStack<
             onBack = { backStack.removeLastOrNull() },
             onToolSetClick = { groupId -> backStack.add(LocalToolsDetailRoute(groupId)) },
             onServerClick = { id -> backStack.add(McpServerDetailRoute(id)) },
+            onOpenPage = { pluginId, pageId -> backStack.add(PluginPageRoute(pluginId, pageId)) },
+        )
+    }
+    entry<PluginPageRoute> { key ->
+        com.mine.minechat.feature.tools.PluginPageScreen(
+            pluginId = key.pluginId,
+            pageId = key.pageId,
+            onBack = { backStack.removeLastOrNull() },
         )
     }
     entry<LocalToolsRoute> {

@@ -32,7 +32,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── HomeZoom.kt        · **Container Transform 同款**（2026-10-23 拍板，参照 AOSP TransitionAnimator/MDC MaterialContainerTransform，库拉于 D:\Mine）：pageVisibility（nav3 子转场，预测返回 seek 跟手）→ homeVisibility(zoomPair) + chatVisibility（时长反向）；**HomeZoomPane = morph 形状层**（bounds 自胶囊矩形〔含全圆角〕逐帧 lerp 至全屏、圆角归零——点的胶囊即动画第一帧；视窗式 clipPath 内容 + 形状内铺 surfaceContainerLow 底；Path 成员 rewind 复用）+ **ChatZoomPane = 交叉淡化旧侧**（跌破 0.4 全透明，纯 alpha RenderThread）+ TransitionInputBlocker；⚠ zoomPair 只能外部入参（nav3 拿不到转场目标态）
 │           │   ├── NavForegroundDecorator.kt · 栈顶门控 entry decorator（手势被吞根治层，2026-10-16）：逐 entry（含转场期间的旧页）provide LocalNavForeground（本页 key == 回退栈顶）；判定读 entries 发生在组合内 → 栈一变同帧重组、门控即时切换；实现模式对齐 nav3 官方 BackStackAwareLifecycleNavEntryDecorator（那件降 lifecycle，本件只发信号不动 lifecycle，影响面收窄到返回手势）
 │           │   ├── NavTransitions.kt  · 页面切换转场（Fade/Push/Pop + HomePush(240)/HomePop(200)，Navigation 3 全局共用）：HomePush/HomePop = chat↔home 专项零视觉时长载体——scaleIn/scaleOut 目标恒 1f（零像素变化，只为撑满转场时钟：nav3 不设 KeepUntilTransitionsFinished，载体为 0 会把出场页立刻拆掉、缩放中断；载体时长＝两页 tween 时长 ⇒ 进度与 fraction 同轴）
-│           │   ├── SettingsNavEntries.kt · EntryProviderScope<NavKey> 扩展：设置家族 entry 装配 + HomeSettingsSlot——设置主页不是 entry（是 home 页签），内容经 slot 注入 home 容器；slot 刻意只收 pushSubPage 单入参不收 backStack：子页推栈属非缩放对，收成单入参则缩放对闸门只写一次（2026-10-19 ③起另收 bottomOverlayInset: Dp——悬浮栏总高穿给设置页签垫滚动末端内衬）；其余装配 = 个性化枢纽与**五**子页走 delegate preferenceEntries(backStack)（偏好域 2026-10-24 拆 SettingsPreferenceNavEntries.kt 守 300 行硬门：外观/聊天/**布局**/通用/调试 + 主题/字体配置与创建×4） + 本地工具×3 + MCP×2 + 知识库×2 + 记忆×2（总览/文件编辑，2026-10-19 M1） + 工作环境×4（列表/详情/容器列表/容器信息页，M3） + 数据详情×2 + 数据管理×1 + 全局配置×1 + 语音×1 + 提供商×2 + 抓包×3（列表 + 详情子页）/ 日志×1
+│           │   ├── SettingsNavEntries.kt · EntryProviderScope<NavKey> 扩展：设置家族 entry 装配 + HomeSettingsSlot——设置主页不是 entry（是 home 页签），内容经 slot 注入 home 容器；slot 刻意只收 pushSubPage 单入参不收 backStack：子页推栈属非缩放对，收成单入参则缩放对闸门只写一次（2026-10-19 ③起另收 bottomOverlayInset: Dp——悬浮栏总高穿给设置页签垫滚动末端内衬）；其余装配 = 个性化枢纽与**五**子页走 delegate preferenceEntries(backStack)（偏好域 2026-10-24 拆 SettingsPreferenceNavEntries.kt 守 300 行硬门：外观/聊天/**布局**/通用/调试 + 主题/字体配置与创建×4） + 本地工具×3 + MCP×2 + **插件页面 entry（PluginPageRoute 参数化单 entry，D10）** + 知识库×2 + 记忆×2（总览/文件编辑，2026-10-19 M1） + 工作环境×4（列表/详情/容器列表/容器信息页，M3） + 数据详情×2 + 数据管理×1 + 全局配置×1 + 语音×1 + 提供商×2 + 抓包×3（列表 + 详情子页）/ 日志×1
 │   │   ├── PromptInjectionScreen.kt · **提示注入**页（app 壳）：`SettingsTabsPage` 底部药丸三段 = 预设（默认第一）/ 世界书 / 正则表达式；内容体复用 PresetBody / WorldBookBody / RegexGroupBody（**住 app 是因为三页分属三个 feature，禁止 feature 互依赖**）
 │   │   ├── PromptInjectionRoute.kt · 提示注入路由（app 壳内定义 NavKey）
 │           │   ├── SettingsPreferenceNavEntries.kt · 偏好域 entry 装配（2026-10-24 自 SettingsNavEntries 拆出守 300 行硬门）：preferenceEntries(backStack) = 偏好首页 + 五子页（外观/聊天/**布局**/通用/调试）+ 主题配置与创建×2 + 字体配置与创建×2
@@ -541,7 +541,12 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── src/main/
 │           ├── java/com/mine/minechat/feature/tools/
 │           │   ├── LocalToolsScreen.kt · 本地工具列表页（**#67 池子管理面之一**）：ToolCatalog.all() 按组动态聚合工具集（含 search 组）；toolSetDisplayName/toolSetSubtitle 组 id→中文名/简介（内聚，详情页共用）
-│   │   │   ├── ToolsHubScreen.kt · **工具集合**页（2026-10-29 用户裁定：本地工具 + MCP 合并）：`SettingsTabsPage` 底部药丸两段 = 本地工具（默认第一）/ MCP；MCP 段复刻独立页的新增/动作/删除三弹层；两段内容体 = LocalToolsContent / McpServersContent(embedded)
+│   │   │   ├── ToolsHubScreen.kt · **工具集合**页（2026-10-29 用户裁定：本地工具 + MCP 合并；D11 三源同构）：`SettingsTabsPage` 底部药丸三段 = 本地工具（默认第一）/ MCP / 插件；MCP 段复刻独立页的新增/动作/删除三弹层；插件段 = SAF zip 导入（暂存 → PluginInstallDialog 授权 → 安装）+ 导入失败弹层；两段内容体 = LocalToolsContent / McpServersContent(embedded) / PluginContent
+│           │   ├── PluginContent.kt · 插件分区内容体（D11 第三段）：已装列表 CardGroup 行（名称 + 版本/工具数/权限摘要 + 启停 Switch）→ 点行弹 EntityActionSheet（打开页面〔有 pages 时〕/ 卸载）；空态引导文案
+│           │   ├── PluginViewModel.kt · 插件分区 VM：清单流（PluginManager.plugins）+ importZip（暂存预检，IO 调度器可注入）+ confirmInstall（授权后落地，撞名在安装门拒）+ 启停/卸载/错误流
+│           │   ├── PluginInstallDialog.kt · 授权安装弹窗（D6 安装门 = 提示注入自产插件威胁的最后闸）：manifest 摘要（版本/权限/工具清单）→ 用户确认才落地
+│           │   ├── PluginPageScreen.kt · 插件页面宿主（D10 参数化路由共用页）：SettingsPage + PluginNode 渲染 DSL + 底部动作结果区
+│           │   ├── PluginPageViewModel.kt · 插件页面 VM（D10 + Action Router）：load(pluginId, pageId)（缺页归一 null）/ 输入值收集 / runAction（输入 → JSON 实参 → PluginManager.runAction，IO 可注入）
 │           │   ├── LocalToolsDetailScreen.kt · 本地工具集详情页：一个工具一张描述卡（工具名 + 可编辑的「给模型的描述」）+ 一张无题 CardGroup 两开关（禁用/常驻例外，D7 两轴）；有工具级配置项的组（现仅 Hanime1）右上角设置按钮；卡片形态经 ToolDescriptionCard 自由容器
 │           │   ├── LocalToolsDetailViewModel.kt · 工具集详情 VM：load(groupId) 载入 → 防抖写覆盖描述 + 禁用/常驻例外两开关（即时回显 + 落盘 ToolSettingsRepository）
 │           │   ├── AssistantLocalToolsScreen.kt · 助手·本地工具开关页（纯开关页无页签：SettingsPage + 六分区全套 + 绑定三件原位——知识库/工作环境/生图模型弹窗；**#67：勾选语义 = 常驻**——勾 = 进上下文，不勾 = 沉池子靠 search_tools 揭示）
@@ -567,16 +572,25 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── WorkEnvToolsSection.kt · 「工作环境」分区（组开关 + 绑定工作环境弹窗入口；勾选 = 常驻）
 │           │   │   ├── MemoryToolsSection.kt · 「记忆」分区（两开关行：memory 组开关〔勾选 = 聊天中常驻工具声明〕+ 自动记忆〔后台沉淀，三级继承，与工具组无关〕）
 │           │   │   ├── AgentToolsSection.kt · 「Agent」分区（agent/goal/todo/schedule 四组开关；勾选 = 常驻）
+│           │   │   ├── pluginpage/           · 插件 UI DSL 渲染器（D5 方案 A：一组件一文件，全部吃 designsystem；未知类型跳过不炸——Schema 责任在装包期）
+│           │   │   │   ├── PluginNode.kt · 渲染器入口：按 type 分发 column/text/input/button/list + DSL 取值助手（str/objArray/strArray——缺键宽容 null 不抛）
+│           │   │   │   ├── PluginColumnNode.kt · column：纵向容器（children 递归渲染）
+│           │   │   │   ├── PluginTextNode.kt · text：静态文本
+│           │   │   │   ├── PluginInputNode.kt · input：单行输入（id = 取值键，动作时收集进实参 JSON）
+│           │   │   │   ├── PluginButtonNode.kt · button：动作触发器（action = main.js 函数名；busy 转圈防连点）
+│           │   │   │   └── PluginListNode.kt · list：静态字符串列表（动态数据走 button 动作 → 结果区）
 │           │   │   ├── ImageToolsSection.kt · 「生图」分区（image 组开关 + 绑定生图模型弹窗入口；勾选 = 常驻）
 │           │   │   ├── WorkEnvBindDialog.kt · 助手绑定工作环境弹窗（照 KnowledgeBindDialog 逐形复刻：首项「不绑定」="" 解绑 + 每区一项；选中即换绑落库收弹窗）
 │           │   │   ├── ImageModelBindDialog.kt · 助手绑定生图模型弹窗（照 WorkEnvBindDialog 逐形复刻：首项「不绑定」="" 解绑 + 每个 IMAGE 模型一项「模型名 · 服务商名」；候选行 = 公共 EntityOptionRow；选中即换绑落库收弹窗；空列表提示先去模型页添加——远端目录含 image 的自动分类）
-│           │   ├── navigation/ToolsRoute.kt · tools 路由：ToolsHub/LocalTools/LocalToolsDetail/HanimeSettings/McpServers/McpServerDetail + AssistantLocalTools（#67：勾选语义 = 常驻；AssistantMcpToolsRoute 退役——MCP 准入 = server.enabled）
-│           │   └── di/ToolsModule.kt · feature:tools 装配：LocalTools/LocalToolsDetail/Hanime/McpServers/McpServerDetail/**AssistantLocalTools/SessionLocalTools** 六 VM（#67：助手·MCP / 会话·MCP 两 VM 退役——MCP 准入 = server.enabled）
-│           └── res/values/strings.xml · tools 文案（tools_local_*（分区名 + 组名 + 组副标题，含记忆组 + 子代理组 + **任务清单组（T2）**）/ tools_assistant_*（知识 + 工作环境 + 生图 + 记忆 + 子代理 + **任务清单**六组，含空列表提示）/ tools_mcp_* / settings_back）
+│           │   ├── navigation/ToolsRoute.kt · tools 路由：ToolsHub/LocalTools/LocalToolsDetail/HanimeSettings/McpServers/McpServerDetail + AssistantLocalTools（#67：勾选语义 = 常驻；AssistantMcpToolsRoute 退役——MCP 准入 = server.enabled）+ **PluginPageRoute(pluginId, pageId)（D10 参数化路由：所有插件 UI DSL 页共用一个 entry）**
+│           │   └── di/ToolsModule.kt · feature:tools 装配：LocalTools/LocalToolsDetail/Hanime/McpServers/McpServerDetail/**AssistantLocalTools/SessionLocalTools** 六 VM（#67：助手·MCP / 会话·MCP 两 VM 退役——MCP 准入 = server.enabled）+ **Plugin/PluginPage 两 VM（D11/D10）**
+│           └── res/values/strings.xml · tools 文案（tools_local_*（分区名 + 组名 + 组副标题，含记忆组 + 子代理组 + **任务清单组（T2）** + 工具禁用/常驻两开关）/ tools_assistant_*（知识 + 工作环境 + 生图 + 记忆 + 子代理 + **任务清单**六组，含空列表提示）/ tools_mcp_* / **tools_plugin_*（D11 插件分区 + D6 授权弹窗 + 页面占位）** / settings_back）
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │           └── java/com/mine/minechat/feature/tools/
 │               ├── LocalToolsViewModelTest.kt · 本地工具列表单测 4 例（VM 无 viewModelScope 免 setMain）：LOCAL 源过滤 / 组聚合 id==group / 同组聚合 / 空目录
 │               ├── LocalToolsDetailViewModelTest.kt · 工具描述覆盖单测 6 例（虚拟时钟 300ms 防抖）：load 过滤 / overrides 回填 / 299ms 未落 / 连改只落末值 / 间隔已满落两笔 / 禁用与常驻开关即时回显并落盘
+│               ├── PluginViewModelTest.kt · 插件分区 VM 契约 5 例（真实 PluginManager + TempDir + 虚拟 IO）：导入暂存授权前零落地 / 取消清暂存 / 坏 zip 可读错误 / 撞名拒装 / 启停与卸载
+│               ├── PluginPageViewModelTest.kt · 插件页面 VM 契约 3 例（Action Router）：装载页面定义（缺页归一 null）/ 输入收集进动作实参 / 动作函数缺失可读失败
 │               ├── AssistantLocalToolsViewModelTest.kt · 助手本地工具 VM 契约单测（绑定三件 + 勾选即时 upsert）
 │               ├── AssistantLocalToolsScreenLayoutTest.kt · 助手·本地工具开关页 Compose 布局冒烟（六分区全套 + 绑定弹窗）
 │               ├── McpServersViewModelTest.kt · MCP 服务器列表单测 3 例（WhileSubscribed 订阅 helper）：幽灵 id 零落库 / toggle 仅翻 enabled 全字段原样 / upsert 三连 + refresh 只试连启用项

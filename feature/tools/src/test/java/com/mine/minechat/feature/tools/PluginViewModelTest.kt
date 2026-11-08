@@ -1,0 +1,160 @@
+package com.mine.minechat.feature.tools
+
+import com.mine.minechat.core.domain.tool.Tool
+import com.mine.minechat.core.domain.tool.ToolCatalog
+import com.mine.minechat.core.model.ToolDefinition
+import com.mine.minechat.core.model.ToolResultContent
+import com.mine.minechat.core.model.ToolSource
+import com.mine.minechat.core.plugin.PluginManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+// 插件分区 VM 契约：zip 导入暂存 → 授权安装落地 → 启停/卸载；坏包给可读错误。
+@OptIn(ExperimentalCoroutinesApi::class)
+class PluginViewModelTest {
+
+    @TempDir
+    lateinit var root: File
+
+    private val mainDispatcher = StandardTestDispatcher()
+
+    @BeforeEach
+    fun setUp() {
+        Dispatchers.setMain(mainDispatcher)
+    }
+
+    @AfterEach
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun vm() = PluginViewModel(PluginManager(File(root, "plugins")), FakeCatalog(emptyList()), io = mainDispatcher)
+
+    private fun pluginZip(id: String = "weather"): ByteArray {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            zip.putNextEntry(ZipEntry("manifest.json"))
+            zip.write(
+                """
+                {"id":"$id","name":"天气","version":"1.0.0","permissions":["http"],
+                 "tools":[{"name":"weather_query","description":"查询天气"}]}
+                """.trimIndent().toByteArray(),
+            )
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("main.js"))
+            zip.write("function weather_query(a) { return 'ok'; }".toByteArray())
+            zip.closeEntry()
+        }
+        return out.toByteArray()
+    }
+
+    @Test
+    fun `导入暂存后确认安装落地`() = runTest(mainDispatcher) {
+        val vm = vm()
+        vm.importZip(pluginZip())
+        advanceUntilIdle()
+        val staged = vm.staged.value
+        assertNotNull(staged, "导入后进入待授权态（未落地）")
+        assertTrue(!File(root, "plugins/weather").exists(), "授权前绝不落地（D6 安装门）")
+        vm.confirmInstall()
+        advanceUntilIdle()
+        assertNull(vm.staged.value, "安装后清暂存态")
+        assertEquals(1, vm.plugins.value.size, "已装清单可见")
+    }
+
+    @Test
+    fun `取消安装清暂存不落地`() = runTest(mainDispatcher) {
+        val vm = vm()
+        vm.importZip(pluginZip())
+        advanceUntilIdle()
+        vm.cancelInstall()
+        advanceUntilIdle()
+        assertNull(vm.staged.value)
+        assertTrue(vm.plugins.value.isEmpty(), "取消 = 零落地")
+    }
+
+    @Test
+    fun `坏 zip 给可读错误不停在暂存态`() = runTest(mainDispatcher) {
+        val vm = vm()
+        vm.importZip("not a zip".toByteArray())
+        advanceUntilIdle()
+        assertNotNull(vm.error.value, "坏包给可读错误")
+        assertNull(vm.staged.value, "错误后不留在待授权态")
+        vm.dismissError()
+        assertNull(vm.error.value)
+    }
+
+    @Test
+    fun `撞名拒装给可读错误`() = runTest(mainDispatcher) {
+        val vm = PluginViewModel(PluginManager(File(root, "plugins")), FakeCatalog(listOf("weather_query")), io = mainDispatcher)
+        vm.importZip(pluginZip())
+        advanceUntilIdle()
+        vm.confirmInstall()
+        advanceUntilIdle()
+        assertNotNull(vm.error.value, "撞现役工具名 = 安装门 fail-closed 拒绝")
+        assertFalse(File(root, "plugins/weather").exists())
+    }
+
+    @Test
+    fun `启停与卸载直达管理器`() = runTest(mainDispatcher) {
+        val vm = vm()
+        vm.importZip(pluginZip())
+        advanceUntilIdle()
+        vm.confirmInstall()
+        advanceUntilIdle()
+        vm.setEnabled("weather", false)
+        advanceUntilIdle()
+        assertTrue(vm.plugins.value.none { it.enabled }, "停用即整包下架")
+        vm.uninstall("weather")
+        advanceUntilIdle()
+        assertTrue(vm.plugins.value.isEmpty(), "卸载清场")
+    }
+
+    private class FakeCatalog(existing: List<String>) : ToolCatalog {
+        private val tool = object : Tool {
+            override val definition = ToolDefinition(
+                name = "existing",
+                description = "",
+                inputSchema = kotlinx.serialization.json.JsonObject(emptyMap()),
+                source = ToolSource.LOCAL,
+            )
+
+            override suspend fun invoke(
+                arguments: kotlinx.serialization.json.JsonObject,
+                call: com.mine.minechat.core.domain.tool.ToolCallContext,
+            ): ToolResultContent = ToolResultContent("")
+        }
+
+        private val tools = existing.map { name ->
+            object : Tool {
+                override val definition = tool.definition.copy(name = name)
+                override suspend fun invoke(
+                    arguments: kotlinx.serialization.json.JsonObject,
+                    call: com.mine.minechat.core.domain.tool.ToolCallContext,
+                ): ToolResultContent = ToolResultContent("")
+            }
+        }
+
+        override fun all(): List<Tool> = tools
+        override fun findByName(name: String): Tool? = tools.firstOrNull { it.definition.name == name }
+        override suspend fun refreshMCP(serverIds: List<String>) = Unit
+    }
+}

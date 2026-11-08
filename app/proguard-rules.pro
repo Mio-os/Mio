@@ -9,3 +9,6 @@
 # 保法：整包 keep 类与成员，禁 stripping；`-dontwarn` 防 26/27 机上 ImageDecoder 引用告警。
 -keep class coil3.gif.** { *; }
 -dontwarn coil3.gif.**
+
+# Rhino（core:plugin）引用 java.beans.*——桌面 JVM 类库，Android 缺席，仅 JSON 转换器反射路径用到，运行期不可达
+-dontwarn java.beans.**

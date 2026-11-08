@@ -25,6 +25,13 @@ class ToolsHubScreenLayoutTest {
             FakeToolCatalog(toolNames.map { fakeTool(it, "moegirl") }),
         )
         val mcpViewModel = McpServersViewModel(FakeMcpServerRepository(servers), FakeMcpToolRegistry())
+        val pluginViewModel = PluginViewModel(
+            pluginManager = com.mine.minechat.core.plugin.PluginManager(
+                java.nio.file.Files.createTempDirectory("plugins-test").toFile(),
+            ),
+            catalog = FakeToolCatalog(emptyList()),
+            io = kotlinx.coroutines.Dispatchers.Unconfined,
+        )
         compose.setContent {
             MineChatTheme {
                 ToolsHubScreen(
@@ -33,6 +40,7 @@ class ToolsHubScreenLayoutTest {
                     onServerClick = {},
                     localToolsViewModel = localToolsViewModel,
                     mcpViewModel = mcpViewModel,
+                    pluginViewModel = pluginViewModel,
                 )
             }
         }

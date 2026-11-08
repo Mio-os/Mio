@@ -6,6 +6,8 @@ import com.mine.minechat.feature.tools.LocalToolsDetailViewModel
 import com.mine.minechat.feature.tools.LocalToolsViewModel
 import com.mine.minechat.feature.tools.McpServerDetailViewModel
 import com.mine.minechat.feature.tools.McpServersViewModel
+import com.mine.minechat.feature.tools.PluginPageViewModel
+import com.mine.minechat.feature.tools.PluginViewModel
 import com.mine.minechat.feature.tools.SessionLocalToolsViewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
@@ -19,4 +21,6 @@ val toolsModule = module {
     viewModelOf(::McpServerDetailViewModel)
     viewModelOf(::AssistantLocalToolsViewModel)
     viewModelOf(::SessionLocalToolsViewModel)
+    viewModelOf(::PluginViewModel)
+    viewModelOf(::PluginPageViewModel)
 }

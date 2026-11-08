@@ -31,3 +31,7 @@ data class McpServerDetailRoute(val serverId: String) : NavKey
 // 勾 = 进上下文，不勾 = 沉池子靠 search_tools 揭示。
 @Serializable
 data class AssistantLocalToolsRoute(val assistantId: String) : NavKey
+
+// 插件页面（D10 参数化路由）：所有插件的 UI DSL 页面共用这一个 entry。
+@Serializable
+data class PluginPageRoute(val pluginId: String, val pageId: String) : NavKey

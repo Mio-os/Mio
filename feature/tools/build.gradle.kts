@@ -33,6 +33,7 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:domain"))
     implementation(project(":core:tools"))
+    implementation(project(":core:plugin"))
     implementation(project(":core:designsystem"))
 
     implementation(platform(libs.androidx.compose.bom))
@@ -43,6 +44,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation3.runtime)
+    implementation(libs.androidx.activity.compose)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.koin.core)
@@ -51,7 +53,7 @@ dependencies {
 
     debugImplementation(libs.androidx.ui.tooling)
 
-    // 纯 JVM 单测（VM 契约：本地工具聚合 / 描述覆盖与 Cookie 防抖 / MCP 服务器三态与草稿隔离 / 助手勾选与软绑定——仓库全 fake）
+    // 纯 JVM 单测（VM 契约：本地工具聚合 / 描述覆盖与 Cookie 防抖 / MCP 服务器三态与插槽隔离 / 插件导入与页面动作——仓库全 fake）
     testImplementation(libs.junit.jupiter.api)
     testImplementation(libs.kotlinx.coroutines.test) // Dispatchers.setMain（viewModelScope 落虚拟主调度器）
     testRuntimeOnly(libs.junit.jupiter.engine)
