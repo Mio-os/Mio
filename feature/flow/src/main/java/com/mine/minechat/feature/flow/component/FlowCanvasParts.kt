@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
 import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidColor
 import com.mine.minechat.core.designsystem.theme.style.solidStyle
 import com.mine.minechat.core.designsystem.theme.style.surface
 import androidx.compose.material3.Surface
@@ -169,12 +170,12 @@ private fun PortDot(modifier: Modifier, filled: Boolean) {
 // 边标签胶囊：点击编辑边；无条件边显示「编辑」。
 @Composable
 internal fun FlowEdgeChip(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    // 填充归 surface 收口（secondaryContainer 纯色槽）
+    // 可点击 M3 宿主走 containerColor 适配器（外层 surface 会跟随 48dp 最小触达包装变 48）
     Surface(
         shape = RoundedCornerShape(8.dp),
-        color = Color.Transparent,
+        color = solidColor(SchemeColorSlot.SecondaryContainer),
         onClick = onClick,
-        modifier = modifier.surface(solidStyle(SchemeColorSlot.SecondaryContainer), RoundedCornerShape(8.dp)),
+        modifier = modifier,
     ) {
         Text(
             text = text,

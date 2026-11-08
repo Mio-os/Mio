@@ -12,7 +12,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -20,8 +19,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.minechat.core.designsystem.theme.style.solidStyle
-import com.mine.minechat.core.designsystem.theme.style.surface
+import com.mine.minechat.core.designsystem.theme.style.solidColor
 import com.mine.minechat.feature.chat.R
 import kotlinx.coroutines.flow.StateFlow
 
@@ -98,15 +96,14 @@ private fun ComposerSendStopButton(
     // 生成中：有内容 = 发送（入队）图标，无内容 = 停止图标
     val showStop = generating && !canSend
     val sendStopLabel = stringResource(if (showStop) R.string.chat_stop else R.string.chat_send)
-    // 填充归 surface 收口（surfaceContainerHigh 纯色槽）
+    // 可点击 M3 宿主走 containerColor 适配器：外层 surface 会跟随内部 48dp 最小触达包装节点变 48（32→48 事故）
     Surface(
         onClick = if (showStop) onCancelGenerate else onSendClick,
         modifier = modifier
             .size(ComposerDimens.buttonSize)
-            .semantics { contentDescription = sendStopLabel }
-            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), CircleShape),
+            .semantics { contentDescription = sendStopLabel },
         shape = CircleShape,
-        color = Color.Transparent,
+        color = solidColor(SchemeColorSlot.SurfaceContainerHigh),
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             SendStopIcon(generating = showStop)

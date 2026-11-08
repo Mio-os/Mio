@@ -8,10 +8,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.graphics.Color
 import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.minechat.core.designsystem.theme.style.solidStyle
-import com.mine.minechat.core.designsystem.theme.style.surface
+import com.mine.minechat.core.designsystem.theme.style.solidColor
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -40,14 +38,13 @@ fun SegmentTabAction(
     loading: Boolean = false,
     badgeCount: Int = 0,
 ) {
+    // 可点击 M3 宿主走 containerColor 适配器（44dp < 48 最小触达，外层 surface 会撑到 48）
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier
-            .size(Dimens.segmentTabActionSize)
-            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), CircleShape),
+        modifier = modifier.size(Dimens.segmentTabActionSize),
         shape = CircleShape,
-        color = Color.Transparent,
+        color = solidColor(SchemeColorSlot.SurfaceContainerHigh),
         shadowElevation = Dimens.segmentTabElevation,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
     ) {

@@ -1,3 +1,11 @@
+## 2026-11-08 · 修复：发送钮 32→48dp 撑大（材质迁移事故，用户真机报障 + M3 反编译定罪）
+
+- **触发**：用户真机报障「输入框右下角发送按钮变那么大」。
+- **根因（jadx 反编译 material3 1.5.0-beta01 实证，非推测）**：M3 clickable Surface 内部 `minimumInteractiveComponentSize` 包装节点 `measure` 上报 `max(child, 48dp)`、**不受外层 `.size(32)` 精确约束钳制**；T1 迁移把背景从 M3 containerColor 挪到外层 `Modifier.surface` 后，外层绘制节点跟随包装尺寸 48 → 视觉圆 32 变 48。挪色前 M3 自己的背景画在包装内侧按 32 画，故原观感是 32。
+- **修复**：可点击 M3 宿主一律走 `containerColor` 适配器（`solidColor()`），不用外层 surface——规则入材质方案 §3.5。同坑三处全修：ComposerSendStopButton（32→48，报障位）、SegmentTabAction（44→48）、FlowCanvasParts FlowEdgeChip（边标签胶囊撑高）。非点击宿主不受影响（无最小触达包装）。
+- **验证**：`:app:compileDebugKotlin` + chat/designsystem 单测 + lineGate 全绿。真机目验归用户：发送钮恢复 32dp 灰圆；提供商页两侧动作圆恢复 44dp；流程边标签胶囊恢复原高。
+- **连带**：材质系统方案 §3.5 规则 + §6 事故记录；本条。
+
 ## 2026-11-08 · 材质系统 P2 收官：T2 adapter + 措辞中性化（无闸无名单，观感不变）
 
 - **触发**：用户裁定「不要任何例外/基础性过滤/黑白名单，到时候用什么加什么」——窗口玻璃不受限，唯一前置是跨窗采样语义（库行为事实）。
