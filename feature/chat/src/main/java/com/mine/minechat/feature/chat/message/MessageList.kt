@@ -19,6 +19,7 @@ import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
+import com.mine.minechat.core.model.MessageSource
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.chat.voice.LocalTtsPlayback
 import com.mine.minechat.feature.chat.voice.TtsPlaybackPhase
@@ -96,12 +97,14 @@ fun MessageList(
         if (!readingState.isReading) foldHeld = false
     }
 
-    // 全部滚动副作用（跟随态 / 记录 / 新消息跟随 / 发送回底 / 预取）
+    // 全部滚动副作用（跟随态 / 记录 / 新消息回原点 / 预取）——回底只挂用户显式意图
+    val lastMessage = messages.lastOrNull()
     MessageListScrollEffects(
         listState = listState, followState = followState, touchFlag = touchFlag,
         sid = sid, savedScroll = savedScroll,
-        lastMessageId = messages.lastOrNull()?.id,
-        awaitingFirstToken = awaitingFirstToken,
+        lastMessageId = lastMessage?.id,
+        // 用户发送判据：末条为用户行且来源 user（程序化轮的 schedule/goal/子代理行不算发送）
+        lastIsUserSend = lastMessage?.role == ChatRole.User && lastMessage?.source == MessageSource.USER,
         hasOlder = hasOlder, onLoadOlder = onLoadOlder,
     )
 

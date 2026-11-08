@@ -1,3 +1,11 @@
+## 2026-11-08 · 修：读历史被拽回底部——回底信号官方对齐（JetChat 对拍），效应⑤退役
+
+- **现象**：思考中上滑读历史，列表持续被拽回底部「没有正常脱离」。**探针式定位（代码对拍非猜测）**：效应⑤「awaitingFirstToken 上升沿 → follow() + scrollToItem(0)」——内核相位机（TurnMachine）**每个工具轮边界**都闪一次 AWAITING_FIRST（STREAMING→AWAITING_FIRST 合法转移），于是生成中读历史被每个轮边界强制复跟+拽回。旧 UI 思考卡流式长高没什么可翻历史的，新 UI 折叠行恒高暴露率暴增（跟随机器定稿时真机验收清单本就「剩余」）。
+- **官方对拍**（android/compose-samples Jetchat/Conversation.kt 全文）：谷歌官方模式 = **回底只挂用户显式动作**（发送 resetScroll / FAB onClick 两处 scrollToItem，全程序此外零滚动）+ **跟随 = 只读派生**（derivedStateOf{firstVisibleItemIndex != 0 || offset > 56dp}，无可写态可掰）+ reverseLayout 负责其余。我们的 FollowState（24/12dp 滞回）= 官方派生的加强版，唯一偏离 = 效应⑤的信号源。
+- **改了什么**（结构归位非补丁）：效应⑤整体退役（awaitingFirstToken 回归纯显示职责，参数撤出滚动件）；效应③升级 JetChat 同构——末条 id 变时**用户发送**（role=User 且 source=user：发送/插话落行）**无条件复跟回原点**，助手侧变化只在 Following 保持原点，**程序化轮（schedule/goal/子代理）的用户行不算发送、永不拽人**；follow() 只剩发送与 FAB 两个合法调用方（与 JetChat 逐字同构）。
+- **验证**：`:feature:chat` 全量单测 + 编译 + lineGate 绿；release `minechat-release-20261108-19-11.apk` 已出，装机时设备断连——**待连机后 adb install -r**。真机走查归用户：① 思考/工具轮中上滑读历史 → 不再被拽回（FAB 应浮现）；② 发送消息 → 无论在哪都回底；③ 定时/子代理轮的用户行出现 → 不拽人。
+- **连带**：FILETREE（MessageListScrollEffects 条目改写）；本条。
+
 ## 2026-11-08 · A/B：RevealBox 回旧弹簧（300-400ms）——外壳零动画前提下的观感对比（用户令）
 
 - **背景**：空白已根治（外壳零动画）后，用户要求内容回旧收敛时间对比观感：tween(120ms) vs 旧 spring(NoBouncy, MediumLow ≈300-400ms)。无外壳追尾，单层弹簧不再产生空白——纯节奏对比。

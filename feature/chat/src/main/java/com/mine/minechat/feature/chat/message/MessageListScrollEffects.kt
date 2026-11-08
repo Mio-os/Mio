@@ -38,6 +38,8 @@ internal suspend fun LazyListState.scrollOrYield(block: suspend LazyListState.()
 // 流式增长/图片落地/展开收起天然钉底（原点不动，零滚动调用）；程序滚动只有显式意图
 // （发送回底 / 回底 FAB / 跟随中新消息 / 跟随带内扫残差），全部挂起式让位手势——
 // 无 fire-and-forget 电平，「派发时合法、生效时在手势中」一类事故结构性不存在。
+// 2026-11-08 官方对齐（JetChat Conversation.kt）：回底只挂用户显式意图——
+// 旧「awaitingFirstToken 上升沿回底」已退役（内核相位轮间闪变会拽走在读历史的用户）。
 @Composable
 internal fun MessageListScrollEffects(
     listState: LazyListState,
@@ -46,7 +48,7 @@ internal fun MessageListScrollEffects(
     sid: String,
     savedScroll: SavedScrollStore?,
     lastMessageId: String?,
-    awaitingFirstToken: Boolean,
+    lastIsUserSend: Boolean,
     hasOlder: Boolean,
     onLoadOlder: () -> Unit,
 ) {
@@ -72,12 +74,18 @@ internal fun MessageListScrollEffects(
             .collect { (index, offset) -> latestFollow.onScrollPosition(index, offset.toFloat()) }
     }
 
-    // 3. 新消息跟随：末条 id 变（新轮 / 重生成换版本行）且跟随时回原点；读历史不打扰
+    // 3. 新消息回原点（JetChat resetScroll 同构）：末条 id 变时——用户发送（source=user 的用户行
+    //    = 发送/插话落行）无条件复跟回原点；助手侧变化（新回复/重生成/换版本）只在跟随时保持
+    //    原点，读历史不打扰；程序化轮（schedule/goal/子代理）的用户行不算发送、永不拽人
     val latestLastId by rememberUpdatedState(lastMessageId)
+    val latestLastIsUserSend by rememberUpdatedState(lastIsUserSend)
     LaunchedEffect(listState, followState) {
         snapshotFlow { latestLastId }
             .drop(1)
-            .collect { if (latestFollow.isFollowing) listState.scrollOrYield { scrollToItem(0) } }
+            .collect {
+                if (latestLastIsUserSend) latestFollow.follow()
+                if (latestFollow.isFollowing) listState.scrollOrYield { scrollToItem(0) }
+            }
     }
 
     // 4. 跟随带内扫残差：内容变化（流式/图片/展开）时把原点项内偏移相对扫平（非电平，让位手势）；
@@ -93,15 +101,7 @@ internal fun MessageListScrollEffects(
         }
     }
 
-    // 5. 发送回底：awaitingFirstToken 上升沿 = 用户要最新 ⇒ 显式复跟 + 回原点
-    LaunchedEffect(awaitingFirstToken) {
-        if (awaitingFirstToken) {
-            latestFollow.follow()
-            listState.scrollOrYield { scrollToItem(0) }
-        }
-    }
-
-    // 6. 预取更早页：末可见项进历史端带（上升沿，防连环加载）
+    // 5. 预取更早页：末可见项进历史端带（上升沿，防连环加载）
     val loadOlder by rememberUpdatedState(onLoadOlder)
     LaunchedEffect(listState, sid, hasOlder) {
         if (!hasOlder) return@LaunchedEffect
