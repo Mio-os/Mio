@@ -58,6 +58,7 @@ import com.mine.minechat.feature.worldbook.di.worldBookModule
 import com.mine.minechat.infra.BootstrapService
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
+import com.mine.minechat.core.plugin.PluginManager
 import java.io.File
 
 val appModule = module {
@@ -142,8 +143,10 @@ val appModule = module {
                 revealRegistry = get(),
                 settingsRepo = get(),
             )
-        ToolCatalogImpl(localTools, get(), get())
+        ToolCatalogImpl(localTools, get(), get(), pluginTools = { get<PluginManager>().pluginTools() })
     }
+    // 插件管理器：filesDir/plugins 文件系统即真相；工具面经 ToolCatalog 的 pluginTools 源并入（D2 不另起系统）
+    single { PluginManager(File(androidContext().filesDir, "plugins")) }
     // 各 feature 的 ViewModel 装配（路由与 ViewModel 驻留各自 feature 模块，app 壳只做汇聚）
     includes(
         chatModule, settingsModule, providerModule, assistantModule, dataDetailsModule, dataManageModule,

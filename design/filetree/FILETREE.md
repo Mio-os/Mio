@@ -22,7 +22,7 @@ MineChat/  (D:\Mine\MineChat)
 │           ├── appfunctions/         · **P7 Phase D 跨 app 暴露（2026-11-02）**
 │           │   └── BaseMineChatKernelService.kt · AppFunctionServiceEntryPoint（appfunctions 1.0.0-beta01 + KSP 编译器生成 MineChatKernelService）：3 个 AppFunction——create_chat_session(assistantId)→sessionId / send_message(sessionId, text)→runId（source=EXTERNAL，2026-11-04：外部调用不再默认记成用户输入）/ cancel_generation(sessionId)→Boolean；经 Koin 取内核（ChatModule 注册 kernel 单例）；manifest 注册 BIND_APP_FUNCTION_SERVICE + app_metadata.xml agent 发现描述
 │           ├── di/                    · 装配层（Koin 依赖注入）
-│           │   └── AppModules.kt · Koin 装配汇聚（app = DI 装配层）：ToolCatalog 本地工具清单（11 组 + **SearchToolsTool〔#67 揭示通道，catalog 走 Lazy 破装配自引用〕**）+ 全模块 includes + BootstrapService
+│           │   └── AppModules.kt · Koin 装配汇聚（app = DI 装配层）：ToolCatalog 本地工具清单（11 组 + **SearchToolsTool〔#67 揭示通道，catalog 走 Lazy 破装配自引用〕**）+ **PluginManager 单例（filesDir/plugins；插件工具面经 ToolCatalog 的 pluginTools 源并入，D2 不另起系统）** + 全模块 includes + BootstrapService
 │           ├── navigation/            · 导航图 + 转场（路由定义已下沉各 feature/navigation）
 │           │   ├── SelectionRepair.kt · 选中助手自愈：ChatSelection.currentAssistantId 悬空（清库/助手重建）⇒ 一切 effectiveConfig 派生面全 null，本效应观察助手清单并把选中重指到第一个（2026-10-26 工具页空白的根因）
 │           │   ├── AppNavHost.kt · nav3 导航宿主：backStack + entryProvider 聚合（chat/子代理/会话配置整页/会话记忆/assistant/settings/tools/mcp/memory/home/userprofile/深链）；聊天与子代理页接线整页路由回调（SessionConfigRoute/SessionMemoryRoute/ProviderRoute），工具内容 slot 注入 SessionConfigScreen；configFallback = 配置子页首帧兜底快照（配置盒点击瞬间随回调写值，push 前先写）
@@ -971,7 +971,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── TokenUsage.kt       · 补全 token 用量（输入/缓存/输出，各 provider 归一）
 │   │       ├── GenerationStats.kt  · 任务级生成统计（2026-10-17 统计栏改版）：GenerationStats（请求数/模型·工具耗时/TTFT 和与计数，气泡两块统计栏数据源）+ GenerationStatsCollector 纯函数收集器（轮边界打点：onRoundStart/onFirstToken 同轮幂等/onRoundEnd/onToolRun/onUsage → stats()/usage() 快照；token 求和写 usage 列「累计」新语义；**reset()（2026-11-07）：插话段切换时全归零，新段从零累积**）
 │   │       ├── McpServer.kt        · MCP 服务器模型（id/name/transport·SSE·HTTP·STDIO/url/command/args/headersJson/enabled）
-│   │       ├── Tool.kt             · 工具声明（ToolDefinition + ToolResultContent〔text + isError + images 展示通道 + modelImages 视觉通道 + deliverables 交付卡通道（#72 M4：present 成品 → Deliverable part）〕 + ToolSource 枚举 LOCAL/MCP）
+│   │       ├── Tool.kt             · 工具声明（ToolDefinition + ToolResultContent〔text + isError + images 展示通道 + modelImages 视觉通道 + deliverables 交付卡通道（#72 M4：present 成品 → Deliverable part）〕 + ToolSource 枚举 LOCAL/MCP/PLUGIN）
 │   │       ├── RunSource.kt       · 唤醒源枚举（USER/SCHEDULE/JOB/SUBAGENT/EXTERNAL/GOAL；MessageSource 的枚举镜像源，name.lowercase() 即落库字面量）
 │   │       ├── KnowledgeBase.kt    · 知识库（RAG 形态 A：id/name + 检索配置五项——嵌入模型 id（必选软引用，""=未配置）/排序模型 id（可选，""=零调用）/topK(5)/threshold(0.5)/dimensions(null=请求体不传)；助手经 knowledgeBaseId 软引用换绑；对应 knowledge.db knowledge_base）
 │   │       ├── KnowledgeDocument.kt · 知识库文档（一条 = 一个导入的 txt/md 文件：charCount/chunkCount + KnowledgeDocumentStatus 四态（PENDING/INDEXING/READY/FAILED）+ failReason；原文件不留存（拍板 4），正文全文来源在块里）
@@ -1041,7 +1041,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   └── AttachmentPaths.kt · localPathOf(url)：落库 url（Uri.fromFile 的 file:// 形态，含百分号转义）→ 本地绝对路径；⚠ 用 java.net.URI 而非 URLDecoder——「+」在物理名里合法，URLDecoder 会解成空格 ⇒ 差集判定误判成孤儿删掉活文件；非 file 协议返 null；URI 解析失败退回裸剥前缀（宁可少收一个垃圾，不可误删一个真文件）；单测同模块同包（AttachmentPathsTest 6 例）
 │   │   │   ├── tool/               · 工具「接口」（本地/MCP 统一抽象，纯 JVM）
 │   │   │   │   ├── Tool.kt         · 单个工具：definition(ToolDefinition) + suspend invoke(JsonObject, ToolCallContext) → ToolResultContent
-│   │   │   │   ├── ToolCatalog.kt · 工具目录接口（all/findByName/refreshMCP）+ **poolTools 池子**（#67 终版：本地工具 100% 入池——无入池开关，随时可调；MCP 按 enabled server id 过滤，refreshMCP 只收启用清单；disabledNames = 禁用件池外，D7），distinctBy(name) 防撞名
+│   │   │   │   ├── ToolCatalog.kt · 工具目录接口（all/findByName/refreshMCP）+ **poolTools 池子**（#67 终版 + D2：本地与插件工具 100% 入池——无入池开关，随时可调；MCP 按 enabled server id 过滤，refreshMCP 只收启用清单；disabledNames = 禁用件池外，D7），distinctBy(name) 防撞名
 │   │   │   │   ├── TurnIdentity.kt · 一轮生成的派发身份（sessionId/replyId/runSource/rootSessionId/goalRound）：执行体从 TurnRequest 构造、显式下传到每个工具调用；空串 sessionId = 无会话直调哨兵
 │   │   │   │   ├── ToolCallContext.kt · 一次工具调用的完整身份（tool/name/args + 会话/锚/唤醒源/根会话/goal 轮/调用 id）：派发链从 TurnIdentity 构造，随 invoke 实参进工具体——身份是数据不是环境
 │   │   │   │   ├── ToolDispatcher.kt · 工具调度：dispatch(name, args, identity, callId?) → 命中 invoke，未命中返回错误文本
@@ -1055,7 +1055,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── AgentEventBus.kt · 后台事件总线（T6 事件喂回，进程级 SharedFlow）：后台作业/子代理收尾投事件（T1.6 增 `source=BACKGROUND|SUBAGENT`，决定 kernel 的 RunSource），消费方 AgentEventWiring 合并后交内核；容量满静默丢（事件不是真相，面板/文件仍是）
 │   │   │   │   ├── QuestionBus.kt · 模型提问总线（#72 M4）：PendingQuestion（问题/选项/多选）+ QuestionBus（pending StateFlow / ask 挂起等答 / answer 落答）+ QuestionBusImpl（内存挂卡表 + CompletableDeferred，finally 撤卡保取消传播）
 │   │   │   │   └── ToolGroups.kt   · 本地工具组 id 常量（KNOWLEDGE_TOOL_ID="knowledge" + WORKENV_TOOL_ID="workenv" + IMAGE_TOOL_ID="image" + MEMORY_TOOL_ID="memory" + AGENT_TOOL_ID="agent"〔子代理 agent_run + 控制面三件，D14〕+ TODO_TOOL_ID="todo" + SCHEDULE_TOOL_ID="schedule" + SESSION_TOOL_ID="session"〔#72 M3〕+ **JOB_TOOL_ID="job"〔后台作业 job_list，#72 M5-B〕**，ToolDefinition.group/Assistant.localTools 共用语义；放 domain 因 feature:tools / feature:memory 分区页不能依赖实现模块；workenv 八件套工具名全前缀 workenv_、记忆四件全前缀 memory_，防 bindingTools distinctBy(name) 吞撞名）
-│   │   │   │   ├── ToolExposure.kt · #67 常量/纯函数面：SEARCH_TOOL_NAME/SEARCH_TOOL_ID + residentTools（组级常驻 + search 组恒并入〔揭示通道〕+ **extraNames 常驻例外表：例外件无论勾组与否恒常驻，恒无 MCP**）+ **residentToolsWithRevealed（激活制：常驻 ∪ 会话激活集，去重；MCP 也可激活）**
+│   │   │   │   ├── ToolExposure.kt · #67 常量/纯函数面：SEARCH_TOOL_NAME/SEARCH_TOOL_ID + residentTools（本地与插件按勾选组常驻 + search 组恒并入〔揭示通道〕+ **extraNames 常驻例外表：例外件无论勾组与否恒常驻，恒无 MCP**）+ **residentToolsWithRevealed（激活制：常驻 ∪ 会话激活集，去重；MCP 也可激活）**
 │   │   │   ├── task/               · 任务基建（非聊天任务：模型解析 + 定义 + 压缩引擎；纯 JVM，零 Room/Context）
 │   │   │   │   ├── TaskModelResolver.kt · 任务级模型取值唯一入口（object）：compressModelId(assistant, globalDefault) = assistant.compressModelId.ifBlank { globalDefault }；chatWindowTokens(model) = **压缩分母**（★ 铁律：一切调用点走本入口，禁止直读 assistant.compressModelId / 就地映射 modelId→窗口）：模型存在且手填正数取用户值、未手填回落 `DEFAULT_CONTEXT_TOKENS` 262000、模型行不存在为 0（仅此时压缩不可用；手动自动都拦），不回落聊天模型；详见 design/docs/上下文压缩实现.md
 │   │   │   │   ├── TaskDefinitions.kt · 任务内置常量一处收口：任务 id compress_history + 压缩提示词模板（[system]+[user: 历史文本]；⚠ 占位符只有 {{target_tokens}}/{{locale}} 与 {{user}}/{{char}}，不得含 {{history}} 字面量——它属 user 消息、不是模板）+ **FUSION_PROMPT_TEMPLATE**（多块融合模板，T3：六要素 + 去重合并 + 冲突以更晚为准 + 关键事实原样保留；占位符 target_tokens/locale 字面替换、不跑宏）+ SUMMARY_TARGET_TOKENS 出厂缺省（生效值经 CompressionPlanner 解析）+ 分块 256/下限 200/并发 4/超时 60s
@@ -1506,7 +1506,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── McpClient.kt    · 客户端门面（initialize 握手 + notifications/initialized + listTools/callTool）；唯一超时真源：连接/列表 30s 固定、tools/call 120s、longTask 闭包现读开关后放宽 300s；TimeoutCancellationException/InterruptedIOException 统一译成 McpException
 │   │   │   │   ├── McpTool.kt      · 单个 MCP 工具（invoke → 按 inputSchema 对参数做类型强转后 client.callTool；字符串↔整数/数字/布尔双向，期望类型兼容 oneOf/anyOf 联合（FastMCP/Gradio 的 Optional[int] 形态，只认扁平 type 会整类漏转），转不动原样保留交 server 报错回炉）
 │   │   │   │   └── McpToolRegistryImpl.kt · McpToolRegistry 实现（connectionStates 流 + 会话/工具缓存并发表 + cachedToolCounts 按服务器计数；构造收共享 OkHttpClient 并按 base.newBuilder() 派生——读超时保持 0 仅给 GET SSE 长连接（健康静默≠掉线），抓包拦截器随之覆盖 MCP；另收 ToolSettingsRepository，longTaskOf(serverId) 供每次 tools/call 现读「长时任务运行」开关）
-│   │   │   ├── ToolCatalogImpl.kt  · 工具目录实现（本地 + 缓存 MCP 工具 → all/findByName/refreshMCP）
+│   │   │   ├── ToolCatalogImpl.kt  · 工具目录实现（本地 + **插件（PluginManager 现取——装/卸/停即变）**+ 缓存 MCP 工具 → all/findByName/refreshMCP）
 │   │   │   ├── ToolDispatcherImpl.kt · 工具分发实现（**唯一执行入口 = 固定管道**）：查目录 → **禁用闸（D7：disabledProvider 现取，命中即拒）** → 策略 DENY → tools/pre-execute → invoke → post-execute → 出口 24K 截断；fail-closed 四律（未注册/已禁用/DENY/ASK 无裁决）——#67：本地 100% 入池无组闸，MCP 准入靠 server 关断连清缓存兜底
 │   │   │   ├── ToolApprovalHook.kt · P3 审批监听器：ASK 工具统一挂 `ToolApprovalGate`（键 sessionId:toolName；无闸 = Deny）；工具实现不持闸
 │   │   │   └── di/ToolModule.kt · toolModule：single<McpToolRegistry>（共享 OkHttpClient）/AgentHookBus（审批闸）/single<ToolDispatcher>（禁用集读口 = ToolSettingsRepository.disabledToolNames 现取，D7）
@@ -1521,15 +1521,22 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── local/ImageGenToolTest.kt · generate_image 失败矩阵 + 成功路径单测（11 例，2026-10-18）：缺 prompt / 未选中助手 / 未绑定生图模型 / 绑定模型悬空 / 提供商悬空 / 非 OpenAI 兼容 / 生成异常转可读文本 / 未知格式字节报落盘失败（以上全 ❌ 绝不抛）+ 成功落盘且回显 file URI 与文件名（images 单元素 = 展示通道、text 内嵌同名同 URI + Markdown 引导、@TempDir 落单文件字节全等）/ 文件名格式 gen_前缀时间戳随机段嗅探扩展名 / JPEG 嗅探 .jpg；fakes 复刻各仓库最小面 + 真 ChatSelection（FakeSelectionStore 启动快照 priming）
 │   │       ├── local/webgrab/ · 网页抓取纯逻辑单测（65 例，全 JVM 零 Android）：WebGrabFilterTest 18 例（第 3 参 N/区间/开区间/越界夹紧/非法格式，第 4 参行区间/正则三种写法/捕获组/跨行/坏正则，先截取后脚本的语义顺序，tidyMarkdown 折叠空行·全角空格·围栏保护·列表缩进）+ WebGrabComposerTest 11 例（四参处理顺序、HTML 档逐字不清洗、头尾文案、空内容/无命中/坏正则的可读失败）+ WebGrabHeadersTest 11 例（UA 只剥 wv 保真实版本、带端口站点根、目标页带 Referer 与语言、预热不带 Referer、429/403/503 判拒绝且可重试、404/500 不重试）+ WebGrabRetryPolicyTest 7 例（正常页不重试、首次 429/403/503 预热重取、第二次仍拒则报错、预热完成复位、取不出站点根直接报错）+ WebGrabScriptTest 7 例（三档都写同一 buffer 并回长度、HTML 档无清洗标志物、Markdown 关 br 硬换行、turndown 缺失拒拼装、格式解析）+ WebGrabJsUnescapeTest 6 例（中文与转义还原、非字面量原样、不完整转义不吞字符、20 万字大串）+ WebGrabUrlTest 5 例（补 https、协议大小写归一、file/content/javascript/data 全拒）
 │   │       └── local/AgentToolTestSupport.kt · 子代理单测共用装具（非测试类）：五假仓储（Model/Provider/Stream〔reply 可按 nth 出事件 + requests 记录〕/Session/Assistant）+ FakeSelectionStore（snapshot 供 ChatSelection 构造期预填）+ FakeTurnService（记录 SessionTurnRequest，默认立即回 COMPLETED「报告」；resultFor=null 持续占活跃供容量测试；cancel 记录 id）+ `awaitUntil` 后台轮询等待；Session 假件含 sweepOrphanChildren + sessionIdsOfAssistant 空实现（v36 / 2026-11-03 接口成员）
-│   ├── plugin/                    · 插件引擎（Rhino 沙箱；Kotlin JVM · java-library · 唯一外部坐标 org.mozilla:rhino 1.9.2，零 Android 零内部模块；方案 → design/功能/插件生态/方案.md D3——M0 对拍已终裁 Rhino）
-│   │   ├── build.gradle.kts        · [构建配置·不展开]（rhino api + jupiter 三件套 + useJUnitPlatform）
+│   ├── plugin/                    · 插件引擎（Rhino 沙箱；Kotlin JVM · java-library · 依赖 core:domain + rhino 1.9.2 + serialization/coroutines；方案 → design/功能/插件生态/方案.md D2/D3——插件 = ToolSource.PLUGIN 进同一目录）
+│   │   ├── build.gradle.kts        · [构建配置·不展开]（rhino api + core:domain api + serialization 插件 + jupiter 三件套）
 │   │   └── src/
 │   │       ├── main/java/com/mine/minechat/core/plugin/
-│   │       │   └── PluginSandbox.kt · Rhino 沙箱封装：ClassShutter 全拒（互操作关死——插件碰宿主唯一通道 = 注册过的 PluginBridge 白名单桥，返回值只收 JS 原语）+ 指令预算/墙钟超时（observeInstructionCount 双守卫）+ PluginSandboxException 可读失败态 + UnguardedRhino 无守卫对照（仅攻防测试引用，生产路径禁用）；⚠ 子类 Context 必须显式传本工厂——Context() 无参构造自绑全局工厂，观察回调会全数漏进全局空实现（预算/超时失效而逃逸闸不受影响）
+│   │       │   ├── PluginSandbox.kt · Rhino 沙箱封装：ClassShutter 全拒（互操作关死——插件碰宿主唯一通道 = 注册过的 PluginBridge 白名单桥，返回值只收 JS 原语）+ 指令预算/墙钟超时（observeInstructionCount 双守卫）+ PluginSandboxException 可读失败态 + UnguardedRhino 无守卫对照（仅攻防测试引用，生产路径禁用）；⚠ 子类 Context 必须显式传本工厂——Context() 无参构造自绑全局工厂，观察回调会全数漏进全局空实现（预算/超时失效而逃逸闸不受影响）
+│   │       │   ├── PluginManifest.kt · manifest.json 模型（id/name/version/permissions/tools/pages）+ 解析校验（id·工具名只收小写字母数字下划线；未知权限 fail-closed 拒装；工具名查重）
+│   │       │   ├── PluginBridges.kt · 桥面：按 manifest 权限声明注册（未声明 = JS 侧 undefined）；http 桥 mc_http_get/mc_http_post（HttpURLConnection，15s 超时 + 1M 截断 + 只收 http/https——入口一道守卫）
+│   │       │   ├── PluginTool.kt · 插件工具（Tool 实现）：definition source=PLUGIN·group=插件 id·审批默认 ASK（第三方代码每调先过闸）；JS 契约 = main.js 定义与工具同名函数，invoke 一次求值「装载+调用」，IO 走 Dispatchers.IO
+│   │       │   └── PluginManager.kt · 插件管理器：pluginsDir/<id>/ 文件系统即真相 + state.json 启停态（损坏按全启用兜底）+ stageFromZip（zip-slip 守卫 + manifest 预检）+ installFrom 安装门（语法编译检查 + 工具函数在场干跑 + 撞现役名拒装 + 原子换位）+ pluginTools()（enabled 插件工具面）+ runAction（M2 Action Router）
 │   │       └── test/java/com/mine/minechat/core/plugin/
 │   │           ├── PluginSandboxExecuteTest.kt · 样例执行 6 例：字符串加工与函数定义 / JSON 解析序列化 / 桥白名单注册件可调且收参 / 未注册宿主能力 undefined / 脚本错误转可读异常 / undefined 归一 null
 │   │           ├── PluginSandboxEscapeTest.kt · 逃逸攻防 5 例（M0 守卫必要性活体证明）：无守卫时 Java 互操作可达（危险演示，守卫必要性的证据）/ 守卫在场 java 直取被拦 / Packages 绕路被拦 / Class 的 forName 绕路被拦 / 反射伪装被拦
-│   │           └── PluginSandboxResourceTest.kt · 资源防线 3 例：死循环被指令预算秒级掐断 / 墙钟超时毫秒级兜底 / 正常脚本零误伤（10 万循环预算内跑完）
+│   │           ├── PluginSandboxResourceTest.kt · 资源防线 3 例：死循环被指令预算秒级掐断 / 墙钟超时毫秒级兜底 / 正常脚本零误伤（10 万循环预算内跑完）
+│   │           ├── PluginManifestTest.kt · manifest 契约 8 例：合法全字段 / 未知字段容忍 / id 非法拒 / 未知权限拒装 / 工具名非法缺描述拒 / 工具名重复拒 / 坏 JSON 可读 / inputSchema 透传
+│   │           ├── PluginManagerTest.kt · 管理器契约 8 例：合法安装落地 / 缺工具函数拒装（干跑在场检查）/ 语法坏拒装 / 撞现役名拒装 / 停用下架且状态跨实例持久 / 卸载清场 / zip 暂存到授权安装 / zip-slip 条目拒收
+│   │           └── PluginToolTest.kt · 插件工具契约 6 例：JS 函数收参返回文本 / 定义面（PLUGIN 源 + ASK + group=插件 id）/ 声明 http 桥可见 / 未声明桥不可见 / 脚本错误转 ❌ / 无返回值占位文本
 │   ├── knowledge/                   · 知识库引擎（RAG 形态 A；Android library · 依赖 core:domain + core:model + Room/ksp；独立桶 knowledge.db——衍生数据可重算允许 destructive 重建（与主库现行预览期口径同款）；设计档案 design/功能/RAG检索/方案.md v3.1，铁律 design/claude/st-boundary.md 零隐式注入）
 │   │   ├── CLAUDE.md               · 模块铁律（子目录记忆文件，进入本目录自动加载：独立桶不碰主库/destructive 有意为之/唯一暴露面 search_knowledge 零隐式注入/形态 B 未实施须明令/工具不抛异常/依赖边界/单测门）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（room.schemaLocation → schemas/；JVM 单测 jupiter 三件套）

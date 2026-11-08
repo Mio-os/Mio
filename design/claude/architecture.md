@@ -64,7 +64,7 @@ MineChat/
 | `core:flow` | 流程引擎：FlowGraph DAG 链调度（FlowEngine/Validator/Normalizer），节点协作与历史取段经宿主注入接口 | 碰 Android/UI、绕过 FlowGraphValidator 直跑 |
 | `core:audio` | 录音能力：AudioSource 接口 + AudioRecorder（WAV 封装，纯协程） | 碰 Android/项目模块（零依赖叶子） |
 | `core:automation` | 自动化引擎：事件/时间触发 → Safety 闸门 → AutomationRunEngine → run 记录；编排不关心任务具体做什么 | 碰 Android/UI、绕过闸门直跑 |
-| `core:plugin` | 插件引擎：Rhino 沙箱（互操作关死 + ClassShutter 全拒 + 指令预算 + 墙钟超时 + 白名单桥 = 宿主能力唯一暴露面） | 碰 Android/内部模块（零依赖叶子，只依赖 rhino 坐标）、开放 Java 互操作、生产路径使用无守卫形态（UnguardedRhino 仅测试引用） |
+| `core:plugin` | 插件引擎：Rhino 沙箱（互操作关死 + ClassShutter 全拒 + 指令预算 + 墙钟超时 + 白名单桥 = 宿主能力唯一暴露面）+ manifest 解析校验 + PluginManager 安装门（zip-slip 守卫/干跑/撞名拒装）+ 插件工具（ToolSource.PLUGIN，审批默认 ASK） | 碰 Android、开放 Java 互操作、生产路径使用无守卫形态（UnguardedRhino 仅测试引用）、绕过安装门直写 plugins 目录 |
 | `core:database` | Room 数据库/实体/DAO（实体为纯 Room + String） | 依赖 core:model、放 UI |
 | `core:datastore` | DataStore 设置底层读写（Settings/Selection） | 依赖 database/network、放 UI |
 | `core:network` | 网络请求：SSE 流式 + 远端模型目录 + 嵌入/精排 + 图像生成 + 语音 ASR/TTS 客户端 + 抓包采集（debug/：拦截器 + 响应体三通管 + 环形缓冲） | 依赖 repository、放 UI |
@@ -101,7 +101,7 @@ core:kernel ──→ core:model + core:domain + core:session + core:agent （ru
 core:flow ──→ core:model + core:agent （流程引擎：DAG 链调度，节点协作与历史取段经 FlowCollabRunner/FlowHistorySource 宿主注入）
 core:audio ──→ 无内部模块    （录音 + WAV 封装，纯协程 JVM）
 core:automation ──→ core:model + core:domain （触发/闸门/RunEngine；任务体经 TaskRunner 接口接入，编排不关心具体做什么）
-core:plugin ──→ 无内部模块    （Rhino 沙箱：纯 Kotlin JVM · java-library，唯一外部坐标 org.mozilla:rhino；方案 → design/功能/插件生态/方案.md D3）
+core:plugin ──→ core:domain （Rhino 沙箱 + manifest/manager/插件工具：纯 Kotlin JVM · java-library，外部坐标 org.mozilla:rhino + kotlinx-serialization/coroutines；方案 → design/功能/插件生态/方案.md）
 core:tools ──→ core:model + core:domain    （实现接口 + 用模型：MCP/本地工具引擎）
 core:knowledge ──→ core:model + core:domain （实现知识库两接口；Room 独立桶 knowledge.db 自持，不碰主库）
 core:workenv ──→ core:model + core:domain （实现工作环境接口：WorkEnv/WorkEnvFile 已落地 + LinuxEnv M2 T14 落地；存储 = filesDir/workenv 目录树即真相，无 Room、不碰主库）

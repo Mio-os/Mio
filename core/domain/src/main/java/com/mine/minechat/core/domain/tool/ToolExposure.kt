@@ -6,14 +6,15 @@ import com.mine.minechat.core.model.ToolSource
 // 默认全关（2026-11-06 用户拍板）：无恒驻通道；search_tools 归 "search" 组（可被关闭 = 模型失去揭示通道）。
 const val SEARCH_TOOL_NAME = "search_tools"
 
-// 常驻解析：池内本地工具按勾选组进上下文；extraNames = 常驻例外表（无论勾组与否恒常驻，工具级粒度）；MCP 工具不常驻。
+// 常驻解析：池内本地与插件工具按勾选组进上下文（插件组 id = manifest id，勾选面在工具集合页插件分区）；
+// extraNames = 常驻例外表（无论勾组与否恒常驻，工具级粒度）；MCP 工具不常驻。
 fun residentTools(
     pool: List<Tool>,
     residentGroups: Collection<String>,
     extraNames: Set<String> = emptySet(),
 ): List<Tool> =
     pool.filter {
-        it.definition.source == ToolSource.LOCAL &&
+        (it.definition.source == ToolSource.LOCAL || it.definition.source == ToolSource.PLUGIN) &&
             (it.definition.group in residentGroups || it.definition.name in extraNames)
     }
 

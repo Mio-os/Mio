@@ -2,8 +2,8 @@ package com.mine.minechat.core.model
 
 import kotlinx.serialization.json.JsonObject
 
-// 工具来源：本地（进程内实现）或 MCP（转发远程 MCP server）
-enum class ToolSource { LOCAL, MCP }
+// 工具来源：本地（进程内实现）、MCP（转发远程 MCP server）或插件（Rhino 沙箱执行 JS）
+enum class ToolSource { LOCAL, MCP, PLUGIN }
 
 // 审批策略：工具声明所属档位，由分发管道统一执行；ALLOW=放行，ASK=须过审批闸，DENY=一律拒绝
 enum class ToolApprovalPolicy { ALLOW, ASK, DENY }

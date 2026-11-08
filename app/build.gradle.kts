@@ -127,6 +127,7 @@ dependencies {
     implementation(project(":core:agent"))
     implementation(project(":core:repository"))
     implementation(project(":core:tools"))
+    implementation(project(":core:plugin"))
     implementation(project(":core:knowledge"))
     implementation(project(":core:workenv"))
     implementation(project(":core:memory"))

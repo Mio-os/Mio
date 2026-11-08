@@ -14,7 +14,7 @@ interface ToolCatalog {
     suspend fun refreshMCP(serverIds: List<String>)
 }
 
-// 工具池：本地工具 100% 入池；MCP 准入 = mcpServerIds 传已启用的 server id（enabled 即入池开关，fail-closed）。
+// 工具池：本地与插件工具 100% 入池；MCP 准入 = mcpServerIds 传已启用的 server id（enabled 即入池开关，fail-closed）。
 // 池内工具可被搜索揭示并执行；MCP 工具不常驻。disabledNames = per-tool 禁用集（禁用 = 池外，搜不到也调不到的前半）。
 suspend fun ToolCatalog.poolTools(
     mcpServerIds: List<String>,
@@ -24,6 +24,7 @@ suspend fun ToolCatalog.poolTools(
     return all()
         .filter {
             (it.definition.source == ToolSource.LOCAL ||
+                it.definition.source == ToolSource.PLUGIN ||
                 (it.definition.source == ToolSource.MCP && it.definition.group in mcpServerIds)) &&
                 it.definition.name !in disabledNames
         }

@@ -174,4 +174,28 @@ class ToolExposureTest {
         val pooled = catalog.poolTools(mcpServerIds = listOf("srv-1"), disabledNames = setOf("a", "m1"))
         assertEquals(listOf("b"), pooled.map { it.definition.name }, "禁用 = 池外（搜不到），本地与 MCP 一致")
     }
+
+    // ---- 插件源（D2：插件工具与本地同池同暴露模型） ----
+
+    @Test
+    fun `插件工具恒入池`() = runBlocking {
+        val catalog = FakeCatalog(listOf(FakeTool("p_tool", "weather", ToolSource.PLUGIN)))
+        val pooled = catalog.poolTools(mcpServerIds = emptyList())
+        assertEquals(listOf("p_tool"), pooled.map { it.definition.name }, "PLUGIN 源 100% 入池（安装即准入）")
+    }
+
+    @Test
+    fun `插件工具可经勾选组或例外表常驻`() {
+        val pool = listOf(FakeTool("p_tool", "weather", ToolSource.PLUGIN))
+        assertEquals(
+            listOf("p_tool"),
+            residentTools(pool, listOf("weather")).map { it.definition.name },
+            "插件组 id 勾选 = 整组常驻",
+        )
+        assertEquals(
+            listOf("p_tool"),
+            residentTools(pool, emptyList(), extraNames = setOf("p_tool")).map { it.definition.name },
+            "例外表单件常驻",
+        )
+    }
 }
