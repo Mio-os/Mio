@@ -1,3 +1,11 @@
+## 2026-11-08 · 立闸：Koin 门禁双闸——「缺绑定/反射参数无定义」家族的装机前拦截（用户问「有没有工具能提前检测」）
+
+- **背景**：该家族三案（automation 序列化器缺插件、flowDao 漏注册、今日 CoroutineDispatcher 默认参走 viewModelOf 反射）全是「编译期静默、运行期才炸、单测测不到（VM 手工构造不走 Koin 图）」。
+- **门一 KoinGraphVerifyTest**（koin-test verify 静态校验）：伞模块 includes(appModule, repositoryModule)——**伞内清单必须与 startKoin 的 modules(...) 完全同源**（漏一个顶层模块整族误报；verifyAll 是逐模块独立校验不可用）；extraTypes 白名单 = lambda 体内现算的构造类型（File/CoroutineScope/Context/Application/Koin/ChatProgrammaticTurns〔internal 跨模块反射取 KClass〕/Function0-4）。迭代过程顺手实证了 verify 的能力边界：能抓 flowDao 型缺绑定，**对 optional 参数放行（假阴性）**。
+- **门二 KoinReflectionInjectionGateTest**（定向补刀）：源码扫描 viewModelOf/singleOf/factoryOf 调用点 → kotlin-reflect 查目标构造 optional 参数 → 对拍 Koin 图 mappings 可解性——图外默认参即拦截，报错直指文件与修法（改显式 viewModel { X(get(), …) }）。
+- **实弹验证**：拿今日真实崩溃当靶子——ToolsModule 临时回退 viewModelOf(::PluginViewModel)，门一绿（假阴性实锤）、门二红且报错精确命中 CoroutineDispatcher；恢复后双门全绿。**门禁进 qualityCheck 链（:app:testDebugUnitTest），此后这类问题在装机前必红。**
+- **连带**：libs.versions.toml + app build.gradle 增 koin-test 依赖；FILETREE 补 app/src/test 区块（既有测试补登）；ToolsModule 注释指路门禁。
+
 ## 2026-11-08 · 修复：打开工具集合页即崩溃——PluginViewModel/PluginPageViewModel 带 CoroutineDispatcher 默认参走 viewModelOf 反射装配，Koin 把 io 参数当依赖解析（图无该绑定 → No definition 崩）
 
 - **现象**：装机后打开「设置 → 工具集合」即 FATAL：`Could not create instance for '[Factory: 'v55']'`，Caused by `No definition found for type 'y71'`。

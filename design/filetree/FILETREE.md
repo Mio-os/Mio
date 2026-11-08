@@ -56,6 +56,9 @@ MineChat/  (D:\Mine\MineChat)
 │           └── xml/                   · FileProvider 路径配置（单一 provider 权威 = app 清单 com.mine.minechat.fileprovider）
 │               └── file_paths.xml     · cache-path 两面：camera（.）+ rich_external（richcontent_external/ 单目录——富内容 B 类「外部浏览器打开」T7/T8b；宿主只留最新一枚可再生临时文件）
 │               └── file_paths.xml     · 相机拍照临时缓存路径
+│   ├── src/test/java/com/mine/minechat/
+│   │   ├── navigation/            · 提示注入页布局测试（PromptInjectionLayoutFakes + ScreenLayoutTest，既有补登）
+│   │   └── di/                    · **Koin 门禁双闸（2026-11-08）**：KoinGraphVerifyTest（伞模块 verify——伞内清单须与 startKoin 的 modules 完全同源；缺绑定/反射参数无定义静态拦截；extraTypes 白名单 = lambda 现算类型）+ KoinReflectionInjectionGateTest（viewModelOf/singleOf/factoryOf 目标构造带图外默认参拦截——Koin 运行期注入器不认 Kotlin 默认值而 verify 对 optional 放行，本门补该假阴性；实弹验证 = 拿 11-08 CoroutineDispatcher 崩溃靶子回退必红）
 │   └── src/release/generated/baselineProfiles/ · 真机采集 Baseline Profile（RMX3823/Android 16/API 36，伞任务 :app:generateReleaseBaselineProfile；HRF 29,408 行 3.25MB，旅程 = 冷启动首帧 + 消息列表上滑×2/下滑回尾，includeInStartupProfile=true 故两文件同量；AGP 自动并入 release 的 art profile 合并链、与 src/main 手写种子取并集，再采集 = 重跑任务覆盖更新；装机闸教训 = ddmlib 会话安装可能撞 ColorOS USB 安装确认，先手动 adb install 一次即通）
 │       ├── baseline-prof.txt         · 全量 profile（HSPL/SPL 方法清单：启动 + 滚动热路径）
 │       └── startup-prof.txt          · 启动子集 profile（startup dex 布局优化专用）
