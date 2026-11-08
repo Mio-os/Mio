@@ -20,6 +20,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.SurfaceStyle
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 
 // 骨架几何（私有集中）：行条高度/圆角按「正文一行文字」的量级取值
 private val skeletonLineHeight = 14.dp
@@ -46,7 +50,8 @@ internal fun SessionLoadingSkeleton(
     // 悬浮顶栏内衬：静态骨架不滚动，直接让开整条
     contentTopInset: Dp = 0.dp,
 ) {
-    val blockColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
+    // 填充归 surface 收口（surfaceContainerHigh@0.65 骨架块）
+    val blockStyle = solidStyle(SchemeColorSlot.SurfaceContainerHigh, 0.65f)
     val blockShape = RoundedCornerShape(skeletonCorner)
     Column(
         modifier = modifier
@@ -59,25 +64,25 @@ internal fun SessionLoadingSkeleton(
             ),
     ) {
         // 对话节奏：助手长块（三行）→ 用户一句（右对齐短条）→ 助手收尾块（两行）
-        SkeletonGroup(blockColor, blockShape, listOf(assistantWide, assistantMid, assistantShort))
+        SkeletonGroup(blockStyle, blockShape, listOf(assistantWide, assistantMid, assistantShort))
         Spacer(Modifier.height(skeletonGroupSpacing))
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
             Box(
                 Modifier
                     .fillMaxWidth(userShort)
                     .height(skeletonLineHeight)
-                    .background(blockColor, blockShape)
+                    .surface(blockStyle, blockShape)
             )
         }
         Spacer(Modifier.height(skeletonGroupSpacing))
-        SkeletonGroup(blockColor, blockShape, listOf(0.6f, 0.35f))
+        SkeletonGroup(blockStyle, blockShape, listOf(0.6f, 0.35f))
     }
 }
 
 // 一组左对齐行条（模拟助手侧一条多行消息）
 @Composable
 private fun SkeletonGroup(
-    blockColor: Color,
+    blockStyle: SurfaceStyle,
     blockShape: RoundedCornerShape,
     widths: List<Float>,
 ) {
@@ -88,7 +93,7 @@ private fun SkeletonGroup(
                 Modifier
                     .fillMaxWidth(fraction)
                     .height(skeletonLineHeight)
-                    .background(blockColor, blockShape)
+                    .surface(blockStyle, blockShape)
             )
         }
     }

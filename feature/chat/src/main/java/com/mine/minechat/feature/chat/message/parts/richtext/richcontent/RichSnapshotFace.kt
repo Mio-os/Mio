@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -92,9 +95,10 @@ internal fun SnapshotFace(
                     if (ProbeGate.ON) MineLog.w("RichRepro", "卡高: ${it.size.height} 比值=$ratio")
                 }
             }
+            // 富内容面：描边保持裸 border、填充走 surface 收口；自绘面故单独读「显示消息气泡」门
             .then(if (surfaceVisible) Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, contour) else Modifier)
             .clip(contour)
-            .then(if (surfaceVisible) Modifier.background(MaterialTheme.colorScheme.surfaceContainer) else Modifier)
+            .then(if (surfaceVisible) Modifier.surface(solidStyle(SchemeColorSlot.SurfaceContainer), contour) else Modifier)
             .pointerInput(onActivate) {
                 detectTapGestures(onLongPress = { onActivate?.invoke() }) // 激活双入口之一
             },

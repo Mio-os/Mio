@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +29,9 @@ import com.mine.minechat.core.designsystem.component.rememberVibrator
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.domain.attachment.AttachmentPaths
 import com.mine.minechat.core.model.ChatMessagePart
 import kotlinx.coroutines.withTimeoutOrNull
@@ -87,10 +91,14 @@ private fun AttachmentChip(
     onRemove: () -> Unit,
 ) {
     val vibrate = rememberVibrator()
+    val chipShape = RoundedCornerShape(AttachmentChipCorner)
+    // 填充归 surface 收口（surfaceContainerHigh 纯色槽）
     Surface(
-        shape = RoundedCornerShape(AttachmentChipCorner),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.pointerInput(Unit) {
+        shape = chipShape,
+        color = Color.Transparent,
+        modifier = Modifier
+            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), chipShape)
+            .pointerInput(Unit) {
             detectTapGestures(
                 onPress = {
                     // 按住满 0.6s 未松手 → 震动并移除；提前松手不动作

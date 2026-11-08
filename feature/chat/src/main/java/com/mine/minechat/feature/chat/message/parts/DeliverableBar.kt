@@ -27,6 +27,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.model.ChatMessagePart
 import java.io.File
 
@@ -77,10 +80,14 @@ private fun DeliverablePill(part: ChatMessagePart.Deliverable) {
     }
     // 表面随「显示消息气泡」门：关 = 与气泡一致地裸浮
     val visible = LocalMessageSurfaceVisible.current
+    // 填充归 surface 收口：门开 = surfaceContainerHigh 纯色槽，门关 = 裸浮
+    val pillShape = RoundedCornerShape(PillCorner)
     Surface(
-        shape = RoundedCornerShape(PillCorner),
-        color = if (visible) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent,
-        modifier = Modifier.clickable(onClick = open),
+        shape = pillShape,
+        color = Color.Transparent,
+        modifier = Modifier
+            .then(if (visible) Modifier.surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), pillShape) else Modifier)
+            .clickable(onClick = open),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

@@ -37,6 +37,9 @@ import androidx.compose.ui.window.PopupProperties
 import com.mine.minechat.core.designsystem.format.compactNumber
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.textColors
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.GenerationStats
 import com.mine.minechat.core.model.TokenUsage
@@ -165,10 +168,13 @@ private fun StatsPeekPopup(edgeAligned: Boolean, blockHeightPx: Int, content: @C
         properties = PopupProperties(focusable = false),
         onDismissRequest = {},
     ) {
+        // 填充归 surface 收口（surfaceContainerHigh 纯色槽）
+        val popupShape = RoundedCornerShape(12.dp)
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = popupShape,
             tonalElevation = 2.dp,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = Color.Transparent,
+            modifier = Modifier.surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), popupShape),
         ) {
             // 宽度 = IntrinsicSize.Max（最宽一行的整行宽，一行不折 ⇒ 横向长、纵向窄）
             Column(

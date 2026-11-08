@@ -19,6 +19,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.feature.chat.R
 import kotlinx.coroutines.flow.StateFlow
 
@@ -95,13 +98,15 @@ private fun ComposerSendStopButton(
     // 生成中：有内容 = 发送（入队）图标，无内容 = 停止图标
     val showStop = generating && !canSend
     val sendStopLabel = stringResource(if (showStop) R.string.chat_stop else R.string.chat_send)
+    // 填充归 surface 收口（surfaceContainerHigh 纯色槽）
     Surface(
         onClick = if (showStop) onCancelGenerate else onSendClick,
         modifier = modifier
             .size(ComposerDimens.buttonSize)
-            .semantics { contentDescription = sendStopLabel },
+            .semantics { contentDescription = sendStopLabel }
+            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), CircleShape),
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = Color.Transparent,
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             SendStopIcon(generating = showStop)

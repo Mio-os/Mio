@@ -25,6 +25,9 @@ import coil3.compose.AsyncImage
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.domain.attachment.AttachmentPaths
 import com.mine.minechat.feature.chat.LruMap
 import java.io.File
@@ -72,10 +75,14 @@ internal fun ImageAttachment(url: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun DocumentAttachment(fileName: String, modifier: Modifier = Modifier) {
     val visible = LocalMessageSurfaceVisible.current
+    // 填充归 surface 收口：门开 = surfaceContainerHigh 纯色槽，门关 = 裸浮
+    val fileShape = RoundedCornerShape(AttachmentFileCorner)
     Surface(
-        shape = RoundedCornerShape(AttachmentFileCorner),
-        color = if (visible) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent,
-        modifier = modifier,
+        shape = fileShape,
+        color = Color.Transparent,
+        modifier = modifier.then(
+            if (visible) Modifier.surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), fileShape) else Modifier,
+        ),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

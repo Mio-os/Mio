@@ -15,6 +15,10 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -86,7 +90,9 @@ private fun AttachButton(icon: ImageVector, label: String, onClick: () -> Unit) 
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(attachButtonLabelGap),
     ) {
-        Surface(color = MaterialTheme.colorScheme.surfaceBright, shape = RoundedCornerShape(attachButtonCornerRadius)) {
+        // 填充归 surface 收口（surfaceBright 纯色槽）
+        val buttonShape = RoundedCornerShape(attachButtonCornerRadius)
+        Surface(color = Color.Transparent, shape = buttonShape, modifier = Modifier.surface(solidStyle(SchemeColorSlot.SurfaceBright), buttonShape)) {
             Box(
                 Modifier.padding(
                     horizontal = attachButtonIconHozPadding,

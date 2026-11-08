@@ -1,3 +1,11 @@
+## 2026-11-08 · 材质系统 P2·T1 批次 b：chat 11 件收口 + Solid alpha 位（观感不变）
+
+- **触发**：T1 批次 a 交付后续批（材质系统 P2，按 R8 分批）。
+- **改了什么**：FillSpec.Solid 增 `alpha` 位（容器级透明度收进规格，调用点不再 .copy）+ SchemeColorSlot 增 SurfaceVariant + `solidStyle(slot, alpha)` 扩参；11 件容器色改走 Spec——ChatDrawer 抽屉壳（surface）/ AttachmentChips（surfaceContainerHigh）/ AttachSheetMain（surfaceBright）/ ComposerBottomRow 发送钮 / LoadOlderChip（surfaceVariant@0.92）/ MessageStatsLine 长按浮窗 / AttachmentContent·DeliverableBar（气泡门条件填充）/ RichSnapshotFace·RichContentBlockCard（自绘面填充入收口、描边保持裸 border）/ SessionLoadingSkeleton（surfaceContainerHigh@0.65）。
+- **影响什么逻辑**：观感零变化。出界留档：DrawerSessionRow 高亮 / JumpToBottomFab = surfaceColorAtElevation 交互态调色，非静态材质面不迁；AssistantAvatar 命中为 @Preview 专用。
+- **验证**：`:app:compileDebugKotlin` + `:feature:chat:testDebugUnitTest` + `:core:designsystem:testDebugUnitTest` + `lineGate` 全绿。
+- **连带**：材质系统方案 §6 T1 批次 b；本条。
+
 ## 2026-11-08 · 材质系统 P2·T1 批次 a：designsystem 共享件 7 件收口（观感不变）
 
 - **触发**：用户目验 P1 通过，令继续（材质系统 P2 迁移，按 R8 分批）。

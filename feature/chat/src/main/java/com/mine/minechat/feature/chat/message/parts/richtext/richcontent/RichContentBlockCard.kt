@@ -39,6 +39,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.textColors
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.feature.chat.R
@@ -151,14 +154,14 @@ internal const val RichRatioSwapMillis = 220
 @Composable
 private fun RichPendingFace(language: String, modifier: Modifier = Modifier) {
     val contour = MaterialTheme.shapes.large
-    // 富内容面不走 surface 收口（裸 border/background），故在此单独读「显示消息气泡」门
+    // 富内容面：描边保持裸 border、填充走 surface 收口；自绘面故单独读「显示消息气泡」门
     val visible = LocalMessageSurfaceVisible.current
     Box(
         modifier = modifier
             .aspectRatio(4f / 3f)
             .then(if (visible) Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, contour) else Modifier)
             .clip(contour)
-            .then(if (visible) Modifier.background(MaterialTheme.colorScheme.surfaceContainer) else Modifier),
+            .then(if (visible) Modifier.surface(solidStyle(SchemeColorSlot.SurfaceContainer), contour) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Text(

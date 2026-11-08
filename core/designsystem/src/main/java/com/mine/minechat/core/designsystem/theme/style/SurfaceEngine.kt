@@ -33,6 +33,7 @@ private fun schemeColor(slot: SchemeColorSlot): Color {
         SchemeColorSlot.Background -> scheme.background
         SchemeColorSlot.Surface -> scheme.surface
         SchemeColorSlot.SurfaceBright -> scheme.surfaceBright
+        SchemeColorSlot.SurfaceVariant -> scheme.surfaceVariant
         SchemeColorSlot.SurfaceContainer -> scheme.surfaceContainer
         SchemeColorSlot.SurfaceContainerLow -> scheme.surfaceContainerLow
         SchemeColorSlot.SurfaceContainerHigh -> scheme.surfaceContainerHigh
@@ -62,7 +63,7 @@ fun resolveSurfaceStyle(spec: SurfaceSpec): SurfaceStyle {
     var fill: SurfaceFill = SurfaceFill.Solid(Color.Transparent)
     when (val f = spec.fill) {
         FillSpec.None -> {}
-        is FillSpec.Solid -> fill = SurfaceFill.Solid(resolveColorSpec(f.color))
+        is FillSpec.Solid -> fill = SurfaceFill.Solid(resolveColorSpec(f.color).copy(alpha = f.alpha))
         is FillSpec.Gradient -> error("Gradient 材质随 P4 落地，当前不支持")
     }
     for (effect in spec.effects) {
@@ -95,8 +96,8 @@ class SurfaceEngine(val glassEnabled: Boolean) {
 
 // 纯色表面快捷解析：主题槽位 → 渲染态样式（T1 迁移形态；用户点名覆盖时升格为槽位进包）
 @Composable
-fun solidStyle(slot: SchemeColorSlot): SurfaceStyle =
-    resolveSurfaceStyle(SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Scheme(slot))))
+fun solidStyle(slot: SchemeColorSlot, alpha: Float = 1f): SurfaceStyle =
+    resolveSurfaceStyle(SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Scheme(slot), alpha)))
 
 // 默认引擎 = 玻璃关（@Preview / 未注入页面 / 恒颗粒表面一律落颗粒包，与旧 surfaceStylePack(false) 同观感）
 private val DefaultEngine = SurfaceEngine(glassEnabled = false)

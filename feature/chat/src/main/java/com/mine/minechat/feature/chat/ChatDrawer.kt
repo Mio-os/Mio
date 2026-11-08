@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,6 +28,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.textColors
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
@@ -61,9 +66,13 @@ fun ChatDrawer(
     var multiSelectMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
 
+    // 填充归 surface 收口（surface 纯色槽）；抽屉投影仍由 M3 承担
     Surface(
-        modifier = modifier.fillMaxWidth(0.8f).fillMaxHeight(),
-        color = MaterialTheme.colorScheme.surface,
+        modifier = modifier
+            .fillMaxWidth(0.8f)
+            .fillMaxHeight()
+            .surface(solidStyle(SchemeColorSlot.Surface), RectangleShape),
+        color = Color.Transparent,
         shadowElevation = ChatDimens.drawerElevation,
     ) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {

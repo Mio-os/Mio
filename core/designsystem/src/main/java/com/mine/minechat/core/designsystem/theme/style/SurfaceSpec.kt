@@ -24,7 +24,7 @@ sealed interface ColorSpec {
 }
 
 enum class SchemeColorSlot {
-    Background, Surface, SurfaceBright,
+    Background, Surface, SurfaceBright, SurfaceVariant,
     SurfaceContainer, SurfaceContainerLow, SurfaceContainerHigh, SurfaceContainerHighest,
     PrimaryContainer, SecondaryContainer, TertiaryContainer, Error,
 }
@@ -35,8 +35,9 @@ enum class ExtendColorSlot { Green1, Green2, Red1, Red2 }
 sealed interface FillSpec {
     data object None : FillSpec
 
+    // alpha 容器级透明度（如分页浮条 0.92、骨架块 0.65），收在填充内、调用点不再 .copy
     @Immutable
-    data class Solid(val color: ColorSpec) : FillSpec
+    data class Solid(val color: ColorSpec, val alpha: Float = 1f) : FillSpec
 
     // P4 落地（Resolver 当前不支持，resolve 即报错）：色站序列 + 角度
     @Immutable

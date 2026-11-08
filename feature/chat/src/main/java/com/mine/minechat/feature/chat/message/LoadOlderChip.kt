@@ -21,6 +21,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.feature.chat.ChatUiState
 import com.mine.minechat.feature.chat.R
 
@@ -34,9 +37,11 @@ private val chipElevation = 3.dp
 @Composable
 internal fun LoadOlderChip(visible: Boolean, modifier: Modifier = Modifier) {
     AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut(), modifier = modifier) {
+        // 填充归 surface 收口（surfaceVariant@0.92）；tonalElevation 对显式色本就无效，原样保留
         Surface(
             shape = RoundedCornerShape(chipCorner),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f),
+            color = Color.Transparent,
+            modifier = Modifier.surface(solidStyle(SchemeColorSlot.SurfaceVariant, 0.92f), RoundedCornerShape(chipCorner)),
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             tonalElevation = chipElevation,
         ) {
