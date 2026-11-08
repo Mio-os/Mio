@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.component.TextInputDialog
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.repository.SessionForkRepository
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.feature.chat.ChatDimens
 import com.mine.minechat.feature.chat.R
@@ -120,7 +121,7 @@ private fun DrawerListScrollMemory(
     }
 }
 
-// 会话行 + 长按菜单的接线：置顶 / 删除直落库，重命名 / 进多选冒泡回列表层。
+// 会话行 + 长按菜单的接线：置顶 / 创建分支 / 删除直落库，重命名 / 进多选冒泡回列表层。
 @Composable
 private fun DrawerSessionItemRow(
     session: ChatSession,
@@ -139,6 +140,7 @@ private fun DrawerSessionItemRow(
     modifier: Modifier = Modifier,
 ) {
     val sessionRepo = koinInject<SessionRepository>()
+    val forkRepo = koinInject<SessionForkRepository>()
     val scope = rememberCoroutineScope()
     DrawerSessionRow(
         session = session,
@@ -162,6 +164,11 @@ private fun DrawerSessionItemRow(
         },
         onRename = {
             onRenameRequest(session.id)
+            onMenuDismiss()
+        },
+        onBranch = {
+            // 创建分支 = 全量拷贝（会话行 + 配置快照 + 整棵消息树，含压缩前历史）；新行经列表流上屏
+            scope.launch { runCatching { forkRepo.branchSession(session.id) } }
             onMenuDismiss()
         },
         onDelete = {

@@ -110,9 +110,12 @@ internal class HeadlessTurnRunner(
         kernel.cancelSession(sessionId)
     }
 
-    // 子代理会话的每轮终局都回直接父级（普通会话无 parentSessionId = 不投事件）。
+    // 子代理会话的每轮终局都回直接父级（普通会话无 parentSessionId = 不投事件）；
+    // MEMORY 沉淀会话例外（回传恒 null）——它挂源会话名下只为过程可回看，不向父级投任何结算。
     private suspend fun settle(sessionId: String, result: SessionTurnResult) {
-        val parent = sessionRepo.getById(sessionId)?.parentSessionId ?: return
+        val session = sessionRepo.getById(sessionId) ?: return
+        if (session.sessionType == com.mine.minechat.core.model.SessionType.MEMORY) return
+        val parent = session.parentSessionId ?: return
         events?.emit(SubagentSettlement.event(sessionId, parent, result))
     }
 
@@ -140,11 +143,13 @@ internal class HeadlessTurnRunner(
 
         val replyId = UUID.randomUUID().toString()
         var persisted: Persisted? = null
-        // 子代理轮身份：会话 = 子会话，根 = 父会话（goal 域权限据此拒子代理建目标）
+        // 轮身份：会话 = 本会话，根 = 父会话（goal 域权限据此拒子代理建目标）；
+        // MEMORY 沉淀会话用专属唤醒源——记忆工具的域分流靠它溯源父会话（会话路）/全关（全局路）
+        val isMemory = session.sessionType == com.mine.minechat.core.model.SessionType.MEMORY
         val identity = TurnIdentity(
             sessionId = session.id,
             replyId = replyId,
-            runSource = RunSource.SUBAGENT,
+            runSource = if (isMemory) RunSource.MEMORY else RunSource.SUBAGENT,
             rootSessionId = session.parentSessionId,
         )
         try {

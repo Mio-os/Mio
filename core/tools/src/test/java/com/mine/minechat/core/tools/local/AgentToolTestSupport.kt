@@ -153,3 +153,14 @@ internal class FakeTurnService : SessionTurnService {
         cancelled.add(sessionId)
     }
 }
+
+// 真 fork 假件：只记录 forkWindow 调用（源会话、目标会话、窗口 id 链）。
+internal class FakeSessionForkRepository : com.mine.minechat.core.domain.repository.SessionForkRepository {
+    val calls = Collections.synchronizedList(mutableListOf<Triple<String, String, List<String>>>())
+
+    override suspend fun branchSession(sourceId: String): String? = null
+
+    override suspend fun forkWindow(sourceSessionId: String, targetSessionId: String, messageIds: List<String>) {
+        calls += Triple(sourceSessionId, targetSessionId, messageIds)
+    }
+}

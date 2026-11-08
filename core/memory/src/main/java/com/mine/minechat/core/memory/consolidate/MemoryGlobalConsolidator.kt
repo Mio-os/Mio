@@ -8,16 +8,13 @@ import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
-import com.mine.minechat.core.domain.task.agent.TaskAgentOutcome
-import com.mine.minechat.core.domain.task.agent.TaskAgentRunner
-import com.mine.minechat.core.domain.task.agent.TaskAgentSpec
+import com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID
 import com.mine.minechat.core.memory.dao.MemoryProgressDao
-import com.mine.minechat.core.memory.tool.NoMemoryContextResolver
-import com.mine.minechat.core.memory.tool.memoryAutoTools
-import com.mine.minechat.core.model.ChatSession
+import com.mine.minechat.core.model.MEMORY_GLOBAL_PRESET_ID
 import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.PromptMessage
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.SYSTEM_ASSISTANT_ID
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -26,9 +23,9 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
-// 全局路整理（map-reduce）：每会话并行提取候选 → 融合回环去重合并写 GLOBAL。
-// 会话面 = 自动记忆开着的会话（三级继承解析，≤8 按活跃倒序）；模型 = 全局记忆模型 → 回退首个待整理会话的模型。
-// MEMORY 会话挂系统代理名下（回传恒 null，TTL 即弃）。
+// 全局路整理（map-reduce，2026-11-09 派发统一）：map = 每会话并行提取候选（内部单发文本变换，
+// 同压缩引擎类——无工具无会话）；reduce = 融合去重写 GLOBAL，经 MEMORY 会话走主管线
+// （挂 builtin_system 名下、钉全局记忆预设、工具组默认只勾记忆组；无源会话可 fork，候选走任务消息）。
 internal class MemoryGlobalConsolidator(
     private val memoryRepo: MemoryRepository,
     private val progressDao: MemoryProgressDao,
@@ -39,21 +36,21 @@ internal class MemoryGlobalConsolidator(
     private val modelRepo: ModelRepository,
     private val providerRepo: ProviderRepository,
     streamRepo: ChatStreamRepository,
-    private val agentLoop: MemoryConsolidationLoop,
+    private val turnDispatcher: MemoryTurnDispatcher,
 ) {
     companion object {
         // 全局路 map 并行度：提取是单发小请求，3 路即可；reduce 单走。
         const val EXTRACT_CONCURRENCY = 3
     }
 
-    // 全局路 map 的提取器（单发，无工具——只产候选清单，落库一律在 reduce）。
-    private val runner = TaskAgentRunner(streamRepo)
+    // map 的提取器（单发，无工具——只产候选清单，落库一律在 reduce）。
+    private val runner = com.mine.minechat.core.domain.task.agent.TaskAgentRunner(streamRepo)
 
-    suspend fun run(fullReview: Boolean, onProgress: ((String) -> Unit)?): MemoryConsolidationRun {
+    suspend fun run(fullReview: Boolean): MemoryConsolidationRun {
         val started = System.currentTimeMillis()
         val scope = MemoryScope.global()
         val global = configRepo.global()
-        // 喂料：自动记忆开着的会话（按最后活跃倒序 ≤8）
+        // 会话面 = 自动记忆开着的会话（三级继承解析，≤8 按活跃倒序）
         val sessions = runCatching {
             assistantRepo.assistantsNow()
                 .flatMap { assistant ->
@@ -70,7 +67,7 @@ internal class MemoryGlobalConsolidator(
         val prepared = runCatching { prepareGlobal(sessions) }
             .getOrElse { return failedRun(scope, started, "读取会话数据失败：${it.message}") }
         if (!fullReview && !prepared.hasPending) return skippedRun(scope, started, "无待整理内容")
-        // 模型 = 全局记忆模型（GLOBAL 行 memoryModelId）→ 回退首个待整理会话的当前模型 → 其助手默认模型
+        // 模型 = 全局记忆模型（GLOBAL 行 memoryModelId）→ 回退首个待整理会话的模型 → 其助手默认模型
         val modelId = global.memoryModelId.ifBlank { prepared.modelId ?: "" }
         val modelContext = resolveConsolidationModel(modelRepo, providerRepo, modelId)
         if (modelContext.error != null) return failedRun(scope, started, modelContext.error)
@@ -81,36 +78,31 @@ internal class MemoryGlobalConsolidator(
         if (anyPending && extraction.succeeded == 0) {
             return failedRun(scope, started, "全局候选提取全部失败：${extraction.firstError ?: "未知原因"}")
         }
-        // reduce：带 memory 工具的回环，去重合并写 GLOBAL（候选为空 + fullReview 也跑一遍清理）
-        val tools = memoryAutoTools(NoMemoryContextResolver, memoryRepo)
-        return agentLoop.run(
-            ConsolidationLoopRequest(
-                scope = scope,
-                started = started,
-                fullReview = fullReview,
-                system = MemoryConsolidationPrompts.GLOBAL_SYSTEM,
-                userPrompt = MemoryConsolidationPrompts.globalReducePrompt(
-                    prepared.listing,
-                    extraction.candidates,
-                    fullReview,
-                ),
-                modelContext = modelContext,
-                tools = tools,
-                progressMessageIds = extraction.progressIds,
-                memorySessionId = createMemorySession(
-                    sessionRepo = sessionRepo,
-                    assistantId = SYSTEM_ASSISTANT_ID,
-                    parentSessionId = null,
-                    depth = 0,
-                    modelId = modelId,
-                ),
-                onProgress = onProgress,
+        // reduce：MEMORY 会话一轮主管线生成，去重合并写 GLOBAL（候选为空 + fullReview 也跑一遍清理）
+        val memorySessionId = createMemorySession(
+            sessionRepo = sessionRepo,
+            assistantId = SYSTEM_ASSISTANT_ID,
+            parentSessionId = null,
+            depth = 0,
+            modelId = modelId,
+            config = SessionConfig(
+                presetId = MEMORY_GLOBAL_PRESET_ID,
+                localTools = listOf(MEMORY_TOOL_ID),
             ),
+        )
+        return turnDispatcher.dispatch(
+            scope = scope,
+            started = started,
+            fullReview = fullReview,
+            memorySessionId = memorySessionId,
+            modelId = modelId,
+            task = MemoryConsolidationPrompts.globalReducePrompt(prepared.listing, extraction.candidates, fullReview),
+            progressMessageIds = extraction.progressIds,
         )
     }
 
     // 全局路喂料（map 前段）：每会话差集 + 转录 + 待整理消息 id + 模型 + GLOBAL 清单。
-    private suspend fun prepareGlobal(sessions: List<ChatSession>): GlobalPrepared {
+    private suspend fun prepareGlobal(sessions: List<com.mine.minechat.core.model.ChatSession>): GlobalPrepared {
         val consolidated = progressDao.getConsolidatedMessageIds("GLOBAL", "").toSet()
         val now = System.currentTimeMillis()
         val batches = sessions.mapNotNull { session ->
@@ -181,7 +173,7 @@ internal class MemoryGlobalConsolidator(
     // 单会话候选提取（单发、无工具；失败抛可读原因）。
     private suspend fun extractCandidates(batch: SessionBatch, modelContext: MemoryModelContext): String {
         val outcome = runner.run(
-            TaskAgentSpec(
+            com.mine.minechat.core.domain.task.agent.TaskAgentSpec(
                 seed = listOf(
                     PromptMessage("system", listOf(MemoryConsolidationPrompts.EXTRACTION_SYSTEM)),
                     PromptMessage("user", listOf(MemoryConsolidationPrompts.extractionUserPrompt(batch.transcript))),
@@ -192,9 +184,9 @@ internal class MemoryGlobalConsolidator(
             ),
         )
         return when (outcome) {
-            is TaskAgentOutcome.Success -> outcome.result.text.ifBlank { "（无）" }
-            is TaskAgentOutcome.Failed -> error(outcome.reason)
-            is TaskAgentOutcome.StepsExhausted -> error("候选提取未收尾。")
+            is com.mine.minechat.core.domain.task.agent.TaskAgentOutcome.Success -> outcome.result.text.ifBlank { "（无）" }
+            is com.mine.minechat.core.domain.task.agent.TaskAgentOutcome.Failed -> error(outcome.reason)
+            is com.mine.minechat.core.domain.task.agent.TaskAgentOutcome.StepsExhausted -> error("候选提取未收尾。")
         }
     }
 }

@@ -21,6 +21,7 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
     private val active = ConcurrentHashMap<String, AtomicInteger>()
 
     // 启动后台子代理：返回 jobId（= 子会话 id）或可读失败原因。
+    // forkSourceSessionId + forkMessageIds 非空 = 真 fork：开子后先把父会话窗口按消息树结构拷进来。
     suspend fun start(
         task: String,
         title: String?,
@@ -28,6 +29,8 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
         assistantId: String,
         modelId: String?,
         originMessageId: String?,
+        forkSourceSessionId: String? = null,
+        forkMessageIds: List<String> = emptyList(),
     ): StartOutcome {
         if (!acquire(sessionId)) return StartOutcome.AtCapacity
         val childId = UUID.randomUUID().toString()
@@ -40,6 +43,26 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
                 AgentEvent(childId, sessionId, AgentEvent.Kind.FAILED, "❌ 子代理 $childId 会话创建失败：${reason(e)}"),
             )
             return StartOutcome.Failed("会话创建失败：${reason(e)}")
+        }
+        // 真 fork：父会话窗口拷进子会话（失败 = 整单拒收可读报错，不留缺背景的半吊子子代理）
+        if (forkMessageIds.isNotEmpty()) {
+            val sourceId = forkSourceSessionId
+            val forkRepo = deps.forks
+            if (sourceId.isNullOrBlank() || forkRepo == null) {
+                release(sessionId)
+                runCatching { deps.sessions.delete(childId) }
+                return StartOutcome.Failed("fork 服务未装配，无法携带父会话背景。")
+            }
+            val forked = runCatching { forkRepo.forkWindow(sourceId, childId, forkMessageIds) }
+            if (forked.isFailure) {
+                val why = forked.exceptionOrNull()?.let { reason(it) } ?: "未知原因"
+                release(sessionId)
+                runCatching { deps.sessions.delete(childId) }
+                deps.events?.emit(
+                    AgentEvent(childId, sessionId, AgentEvent.Kind.FAILED, "❌ 子代理 $childId 携带父会话背景失败：$why"),
+                )
+                return StartOutcome.Failed("携带父会话背景失败：$why")
+            }
         }
         deps.live?.markRunning(childId)
         val accepted = deps.turns?.start(

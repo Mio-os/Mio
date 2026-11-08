@@ -11,6 +11,7 @@ import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.session.SessionTurnService
 import com.mine.minechat.core.memory.dao.MemoryFileDao
 import com.mine.minechat.core.memory.dao.MemoryProgressDao
 import com.mine.minechat.core.memory.dao.MemoryRunDao
@@ -32,17 +33,20 @@ val memoryModule = module {
     single { get<MemoryDatabase>().memoryProgressDao() }
     single { get<MemoryDatabase>().memoryRunDao() }
     single<MemoryRepository> { MemoryRepositoryImpl(get(), get(), get()) }
+    // 沉淀整理器（派发统一：真 fork + SessionTurnService 主管线；SessionTurnService 实现住 feature:chat，Koin 运行时解析）
     single {
         MemoryConsolidator(
             memoryRepo = get(),
             progressDao = get(),
             messageRepo = get(),
+            forkRepo = get(),
             sessionRepo = get(),
             assistantRepo = get(),
             configRepo = get(),
             modelRepo = get(),
             providerRepo = get(),
             streamRepo = get(),
+            turns = get(),
         )
     }
     single<MemoryConsolidationScheduler> {

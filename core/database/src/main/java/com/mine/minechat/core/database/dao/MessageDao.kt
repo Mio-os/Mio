@@ -1,6 +1,7 @@
 package com.mine.minechat.core.database.dao
 
 import androidx.room.Dao
+import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Upsert
 import com.mine.minechat.core.database.entity.MessageEntity
@@ -51,6 +52,10 @@ interface MessageDao {
 
     @Upsert
     suspend fun upsert(message: MessageEntity)
+
+    // 批量插入（会话分叉/窗口 fork 的事务体：整批新行一次落库，id 均为调用方重铸的新 id）
+    @Insert
+    suspend fun insertAll(messages: List<MessageEntity>)
 
     @Query("DELETE FROM message WHERE id = :id")
     suspend fun deleteById(id: String)

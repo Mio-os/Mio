@@ -31,6 +31,8 @@ class AgentToolDeps(
     val turns: SessionTurnService? = null,
     // 消息树读口（agent_run fork_parent 的父会话背景快照源；测试可空）。
     val messageRepo: MessageRepository? = null,
+    // 真 fork 拷贝口（fork_parent = 父会话窗口按消息树结构拷进子会话；测试可空）。
+    val forks: com.mine.minechat.core.domain.repository.SessionForkRepository? = null,
 ) {
     // 后台运行器唯一实例（agent_run 的每会话活跃计数）；lazy 破构造环。
     internal val backgroundJobs: AgentBackgroundJobs by lazy { AgentBackgroundJobs(this) }

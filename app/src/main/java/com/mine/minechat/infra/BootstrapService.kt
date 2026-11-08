@@ -5,6 +5,8 @@ import com.mine.minechat.core.model.BUILTIN_PRESET_ID
 import com.mine.minechat.core.model.DSH_PRESET_ID
 import com.mine.minechat.core.model.PLUGIN_DEV_PRESET_ID
 import com.mine.minechat.core.model.DEFAULT_ASSISTANT_ID
+import com.mine.minechat.core.model.MEMORY_GLOBAL_PRESET_ID
+import com.mine.minechat.core.model.MEMORY_PRESET_ID
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.StartupSnapshot
@@ -16,6 +18,7 @@ import com.mine.minechat.core.domain.MaintenanceGate
 import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
 import com.mine.minechat.core.domain.prompt.preset.DefaultPresetFactory
 import com.mine.minechat.core.domain.prompt.preset.DevPresets
+import com.mine.minechat.core.domain.prompt.preset.MemoryPresets
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
@@ -161,12 +164,15 @@ class BootstrapService(
         }
     }
 
-    // 播种四枚内置预设（默认 / DSH / ZCode / 插件开发）：每次启动都查（默认预设的存在是单组装路线兜底的结构前提），幂等
+    // 播种六枚内置预设（默认 / DSH / ZCode / 插件开发 / 记忆沉淀 / 全局记忆沉淀）：每次启动都查
+    // （默认预设的存在是单组装路线兜底的结构前提），幂等
     private suspend fun seedBuiltinPreset() {
         seedPreset(BUILTIN_PRESET_ID, "默认预设") { DefaultPresetFactory.createMinimal() }
         seedPreset(DSH_PRESET_ID, DevPresets.DSH_NAME) { DevPresets.createDsh() }
         seedPreset(ZCODE_PRESET_ID, DevPresets.ZCODE_NAME) { DevPresets.createZcode() }
         seedPreset(PLUGIN_DEV_PRESET_ID, DevPresets.PLUGIN_DEV_NAME) { DevPresets.createPluginDev() }
+        seedPreset(MEMORY_PRESET_ID, "记忆沉淀") { MemoryPresets.createConversation() }
+        seedPreset(MEMORY_GLOBAL_PRESET_ID, "全局记忆沉淀") { MemoryPresets.createGlobal() }
     }
 
     // 播种单枚内置预设：缺失补种 + 名称纠偏 + 形状自愈（marker 出结构槽 = 旧形状整形为新工厂形状）

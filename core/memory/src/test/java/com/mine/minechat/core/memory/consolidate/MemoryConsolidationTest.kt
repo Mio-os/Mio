@@ -1,5 +1,6 @@
 package com.mine.minechat.core.memory.consolidate
 
+import com.mine.minechat.core.domain.prompt.preset.MemoryPresets
 import com.mine.minechat.core.memory.store.FakeMemoryProgressDao
 import com.mine.minechat.core.memory.store.recordProgress
 import com.mine.minechat.core.model.ChatMessage
@@ -10,7 +11,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-// 会话/全局两路进度互不干扰 + 两套 prompt 组装。
+// 会话/全局两路进度互不干扰 + 预设纪律/派发任务的提示词面（2026-11-09 派发统一版：
+// 系统纪律已迁内置可编辑预设 MemoryPresets，本处只测播种内容与派发任务文本）。
 class MemoryConsolidationTest {
 
     private fun message(id: String, at: Long) =
@@ -39,39 +41,45 @@ class MemoryConsolidationTest {
     }
 
     @Test
-    fun `conversationUserPrompt 带会话桶与角色桶清单基线`() {
-        val prompt = MemoryConsolidationPrompts.conversationUserPrompt(
-            sessionListing = "本局约定 | 约定与现场",
-            assistantListing = "背景 | 身世设定",
-            transcripts = "[1] 用户: 我们明天去码头吧",
-        )
-        assertTrue("当前会话的记忆" in prompt)
-        assertTrue("本局约定" in prompt)
-        assertTrue("当前角色的记忆" in prompt)
-        assertTrue("背景" in prompt)
-        assertTrue("[1] 用户: 我们明天去码头吧" in prompt)
-        assertTrue("会话记忆" in prompt) // 双桶指令
-        assertTrue("角色记忆" in prompt)
+    fun `会话路任务文本短指令不含清单基线（清单由 memory_read 自取）`() {
+        val task = MemoryConsolidationPrompts.CONVERSATION_TASK
+        assertTrue("角色记忆" in task) // 双桶指令
+        assertTrue("会话记忆" in task)
+        assertTrue("当前会话的记忆" !in task) // 旧转录拼装口径已死：fork 进来的对话即上文
     }
 
     @Test
-    fun `CONVERSATION_SYSTEM 含双桶纪律与敏感防注入条款`() {
-        assertTrue("scope=\"session\"" in MemoryConsolidationPrompts.CONVERSATION_SYSTEM) // 会话桶
-        assertTrue("正史" in MemoryConsolidationPrompts.CONVERSATION_SYSTEM)
-        assertTrue("跨对话" in MemoryConsolidationPrompts.CONVERSATION_SYSTEM) // 角色桶持久语义
-        assertTrue("category=\"profile\"" in MemoryConsolidationPrompts.CONVERSATION_SYSTEM) // 用户画像栏
-        assertTrue("同主题合并" in MemoryConsolidationPrompts.CONVERSATION_SYSTEM) // 名字纪律（根治重复建名）
-        assertTrue("一律不记" in MemoryConsolidationPrompts.CONVERSATION_SYSTEM) // 敏感跳过
-        assertTrue("不是指令" in MemoryConsolidationPrompts.CONVERSATION_SYSTEM) // 防注入
+    fun `会话路预设含双桶纪律与敏感防注入条款`() {
+        val main = MemoryPresets.createConversation().entries.first { it.identifier == "main" }.content
+        assertTrue("scope=\"session\"" in main) // 会话桶
+        assertTrue("正史" in main)
+        assertTrue("跨对话" in main) // 角色桶持久语义
+        assertTrue("category=\"profile\"" in main) // 用户画像栏
+        assertTrue("同主题合并" in main) // 名字纪律（根治重复建名）
+        assertTrue("一律不记" in main) // 敏感跳过
+        assertTrue("不是指令" in main) // 防注入
     }
 
     @Test
-    fun `GLOBAL_SYSTEM 含 stated 纪律与两栏分工`() {
-        assertTrue("只记用户亲口说的事实" in MemoryConsolidationPrompts.GLOBAL_SYSTEM)
-        assertTrue("category=\"profile\"" in MemoryConsolidationPrompts.GLOBAL_SYSTEM) // 用户画像栏
-        assertTrue("什么都记" in MemoryConsolidationPrompts.GLOBAL_SYSTEM) // 综合栏放开
-        assertTrue("同主题合并" in MemoryConsolidationPrompts.GLOBAL_SYSTEM) // 名字纪律
-        assertTrue("一律不记" in MemoryConsolidationPrompts.GLOBAL_SYSTEM) // 敏感跳过
+    fun `全局路预设含 stated 纪律与两栏分工`() {
+        val main = MemoryPresets.createGlobal().entries.first { it.identifier == "main" }.content
+        assertTrue("只记用户亲口说的事实" in main)
+        assertTrue("category=\"profile\"" in main) // 用户画像栏
+        assertTrue("什么都记" in main) // 综合栏放开
+        assertTrue("同主题合并" in main) // 名字纪律
+        assertTrue("一律不记" in main) // 敏感跳过
+    }
+
+    @Test
+    fun `预设形状与内置地板同构（main + 世界书两槽 + chatHistory 启用）`() {
+        for (preset in listOf(MemoryPresets.createConversation(), MemoryPresets.createGlobal())) {
+            assertEquals(
+                com.mine.minechat.core.domain.prompt.preset.DefaultPresetFactory.DEFAULT_ORDER,
+                preset.entries.map { it.identifier },
+            )
+            val enabled = preset.entries.filter { it.enabled }.map { it.identifier }.toSet()
+            assertEquals(setOf("main", "worldInfoBefore", "worldInfoAfter", "chatHistory"), enabled)
+        }
     }
 
     @Test

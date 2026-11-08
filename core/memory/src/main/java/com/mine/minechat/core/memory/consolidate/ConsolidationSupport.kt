@@ -4,6 +4,7 @@ import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryScope
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.SessionType
 import com.mine.minechat.core.model.TokenUsage
 import java.util.UUID
@@ -28,13 +29,15 @@ internal fun failedRun(scope: MemoryScope, started: Long, reason: String) = Memo
     durationMs = System.currentTimeMillis() - started,
 )
 
-// MEMORY 会话：框架派发后台子代理的过程载体（父级回传恒 null；TTL 24h 即弃）
+// MEMORY 会话：被派发的主聊天（父级回传恒 null；TTL 24h 即弃）。config 必带——
+// preset 钉记忆预设、工具组默认只勾记忆组，用户进子会话可编辑（换预设/开别的组/绑世界书正则）。
 internal suspend fun createMemorySession(
     sessionRepo: SessionRepository,
     assistantId: String,
     parentSessionId: String?,
     depth: Int,
     modelId: String?,
+    config: SessionConfig,
 ): String {
     val id = UUID.randomUUID().toString()
     sessionRepo.upsert(
@@ -46,6 +49,7 @@ internal suspend fun createMemorySession(
             parentSessionId = parentSessionId,
             sessionType = SessionType.MEMORY,
             depth = depth,
+            config = config,
         ),
     )
     return id

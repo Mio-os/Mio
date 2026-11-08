@@ -1,29 +1,17 @@
 package com.mine.minechat.core.memory.tool
 
-import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.MemoryRepository
+import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.tool.Tool
 
-// memory 组工具装配：主对话绑定 ChatSelection（当前会话）；沉淀整理用 memoryAutoTools（显式钉 scope）。
+// memory 组工具装配（2026-11-09 派发统一）：四件全套进组——主聊天勾选可用，记忆沉淀子代理的
+// SessionConfig 默认也勾本组（用户进子会话可编辑增删）；语境一律从调用身份解析，不吃全局选中。
 fun memoryTools(
-    selection: ChatSelection,
-    memoryRepo: MemoryRepository,
-): List<Tool> {
-    val resolver = SelectionMemoryContextResolver(selection)
-    return listOf(
-        MemoryReadTool(resolver, memoryRepo),
-        MemoryWriteTool(resolver, memoryRepo),
-        MemoryEditTool(resolver, memoryRepo),
-        MemoryDeleteTool(resolver, memoryRepo),
-    )
-}
-
-// 沉淀整理用工具集（自动整理摘 delete——推翻删除必须人裁）。
-internal fun memoryAutoTools(
-    resolver: MemoryContextResolver,
+    sessions: SessionRepository,
     memoryRepo: MemoryRepository,
 ): List<Tool> = listOf(
-    MemoryReadTool(resolver, memoryRepo),
-    MemoryWriteTool(resolver, memoryRepo),
-    MemoryEditTool(resolver, memoryRepo),
+    MemoryReadTool(sessions, memoryRepo),
+    MemoryWriteTool(sessions, memoryRepo),
+    MemoryEditTool(sessions, memoryRepo),
+    MemoryDeleteTool(sessions, memoryRepo),
 )

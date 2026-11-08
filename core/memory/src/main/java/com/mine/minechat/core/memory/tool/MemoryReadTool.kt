@@ -1,6 +1,5 @@
 package com.mine.minechat.core.memory.tool
 
-import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.MemoryRepository
 import com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID
 import com.mine.minechat.core.domain.tool.Tool
@@ -26,16 +25,11 @@ import java.time.ZoneId
 private const val MAX_READ_NAMES = 20
 
 // memory_read（零隐式注入：记忆只经显式工具通道）。缺省读三域清单；带 names 读文件全文（附 version）；
-// 全失败态可读文本绝不抛。
+// 全失败态可读文本绝不抛。语境从调用身份解析（见 CallMemoryContextResolver），不吃全局选中。
 class MemoryReadTool internal constructor(
-    private val resolver: MemoryContextResolver,
+    private val sessions: com.mine.minechat.core.domain.repository.SessionRepository,
     private val memoryRepo: MemoryRepository,
 ) : Tool {
-
-    constructor(
-        selection: ChatSelection,
-        memoryRepo: MemoryRepository,
-    ) : this(SelectionMemoryContextResolver(selection), memoryRepo)
 
     override val definition = ToolDefinition(
         name = "memory_read",
@@ -81,12 +75,13 @@ class MemoryReadTool internal constructor(
     )
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
+        val resolver = CallMemoryContextResolver(sessions, call)
         val names = parseNames(arguments)
-        if (names == null) defaultRead() else readNames(names, arguments.argString("scope"), arguments.argString("category"))
+        if (names == null) defaultRead(resolver) else readNames(resolver, names, arguments.argString("scope"), arguments.argString("category"))
     }
 
     // 缺省读：三域清单（每域按栏分组）。
-    private suspend fun defaultRead(): ToolResultContent {
+    private suspend fun defaultRead(resolver: MemoryContextResolver): ToolResultContent {
         val builder = StringBuilder()
         val session = resolver.sessionId()
         if (session != null) {
@@ -122,7 +117,7 @@ class MemoryReadTool internal constructor(
     private fun categoryLabel(category: MemoryCategory): String =
         if (category == MemoryCategory.PROFILE) "用户画像" else "综合记忆"
 
-    private suspend fun readNames(names: List<String>, scopeRaw: String, categoryRaw: String): ToolResultContent {
+    private suspend fun readNames(resolver: MemoryContextResolver, names: List<String>, scopeRaw: String, categoryRaw: String): ToolResultContent {
         val target = resolver.resolveTarget(scopeRaw, categoryRaw)
         if (target.error != null) return ToolResultContent(target.error!!, isError = true)
         val builder = StringBuilder()

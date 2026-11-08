@@ -45,6 +45,7 @@ class AgentControlToolsTest {
         val live = SubagentLiveBus()
         val turns = FakeTurnService()
         val messages = FakeMessageRepository()
+        val forks = FakeSessionForkRepository()
 
         fun deps() = AgentToolDeps(
             models = models,
@@ -56,6 +57,7 @@ class AgentControlToolsTest {
             live = live,
             turns = turns,
             messageRepo = messages,
+            forks = forks,
         )
     }
 
@@ -158,33 +160,39 @@ class AgentControlToolsTest {
         assertTrue(interrupt.invoke(buildJsonObject { put("agent_id", "ghost") }, ctx(interrupt)).isError, "不存在拒")
     }
 
-    // —— fork 背景渲染 ——
+    // —— fork 窗口选取（真 fork：按消息树拷贝，窗口 = 预算内最近轮） ——
 
     @Test
-    fun `fork 渲染角色前缀并跳过非文本段`() {
+    fun `窗口按预算保尾且切口对齐轮边界`() {
+        val messages = (1..50).map { i ->
+            ChatMessage("m$i", ChatRole.User, listOf(ChatMessagePart.Text("行$i-".repeat(10))))
+        }
+        val ids = forkWindowIds(messages, maxChars = 200)
+        assertTrue(ids.isNotEmpty(), "至少保最末一条")
+        assertTrue("m50" in ids, "保最近内容")
+        // 两位数序号每条 40 字符，预算 200 = 尾部 5 条（m46..m50 恰 200），再往前一条即超预算截断
+        assertEquals((46..50).map { "m$it" }, ids)
+        // 预算比单条还小：至少保最末一条
+        assertEquals(listOf("m50"), forkWindowIds(messages, maxChars = 1))
+    }
+
+    @Test
+    fun `窗口首条对齐用户消息且非文本段计零`() {
         val messages = listOf(
             ChatMessage("m1", ChatRole.User, listOf(ChatMessagePart.Text("你好"))),
             ChatMessage("m2", ChatRole.Assistant, listOf(ChatMessagePart.Thinking("思考"), ChatMessagePart.Text("在的"))),
             ChatMessage("m3", ChatRole.User, listOf(ChatMessagePart.Image("file:///x.png"))),
         )
-        assertEquals("【用户】你好\n【助手】在的", renderForkTranscript(messages, 1000))
+        assertEquals(listOf("m1", "m2", "m3"), forkWindowIds(messages, maxChars = 1000), "预算内全拷")
+        // 预算只够尾部：切口若落在助手行上，前移到窗口内第一条用户消息
+        val tail = forkWindowIds(messages, maxChars = 2)
+        assertEquals(listOf("m3"), tail, "纯图消息计 0 也随窗拷贝，切口对齐用户轮")
     }
 
-    @Test
-    fun `fork 渲染超长截尾保最近`() {
-        val messages = (1..50).map { i ->
-            ChatMessage("m$i", ChatRole.User, listOf(ChatMessagePart.Text("行$i-".repeat(10))))
-        }
-        val out = renderForkTranscript(messages, 200)
-        assertTrue(out.startsWith("…（更早内容已截断）"), "截断头标注")
-        assertTrue("行50" in out, "保最近内容")
-        assertTrue(out.length <= "…（更早内容已截断）".length + 200 + 1, "总量受上限约束")
-    }
-
-    // —— agent_run fork 接线 ——
+    // —— agent_run 真 fork 接线 ——
 
     @Test
-    fun `fork 背景进任务且标题不被污染`() = runBlocking {
+    fun `fork 窗口拷进子会话且任务原文直传`() = runBlocking {
         val fakes = fakesWithContext()
         fakes.messages.timeline = SessionTimeline(
             messages = listOf(
@@ -200,14 +208,16 @@ class AgentControlToolsTest {
         }
         val out = run.invoke(args, ctx(run))
         assertFalse(out.isError, out.text)
-        val req = fakes.turns.requests.single()
-        val taskText = req.input.filterIsInstance<ChatMessagePart.Text>().single().content
-        assertTrue("[背景：父会话当前对话记录]" in taskText, "背景段进任务")
-        assertTrue("【用户】我们刚聊了迁移方案" in taskText, "父会话对话被带入")
-        assertTrue("[任务]" in taskText && "基于刚才的方案写实施清单" in taskText, "任务段保留")
-        // 标题兜底用短任务原文（不被长背景污染）
-        val jobId = req.sessionId
-        val childRow = fakes.sessions.byId.getValue(jobId)
+        // 真 fork：父会话窗口按消息树结构拷进子会话（不再是文本转述拼进任务）
+        val (sourceId, targetId, ids) = fakes.forks.calls.single()
+        assertEquals("s1", sourceId)
+        assertEquals(listOf("m1", "m2"), ids)
+        assertEquals(fakes.turns.requests.single().sessionId, targetId)
+        // 任务原文直传（背景在 fork 的消息树里，不进任务文本）
+        val taskText = fakes.turns.requests.single().input.filterIsInstance<ChatMessagePart.Text>().single().content
+        assertEquals("基于刚才的方案写实施清单", taskText)
+        // 标题兜底用短任务原文
+        val childRow = fakes.sessions.byId.getValue(targetId)
         assertEquals("基于刚才的方案写实施清单".take(24), childRow.title)
     }
 
@@ -223,6 +233,7 @@ class AgentControlToolsTest {
         assertFalse(out.isError, out.text)
         val taskText = fakes.turns.requests.single().input.filterIsInstance<ChatMessagePart.Text>().single().content
         assertEquals("独立任务", taskText, "默认不带背景")
+        assertTrue(fakes.forks.calls.isEmpty(), "默认不 fork")
     }
 }
 

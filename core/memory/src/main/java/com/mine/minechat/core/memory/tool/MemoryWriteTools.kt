@@ -1,6 +1,5 @@
 package com.mine.minechat.core.memory.tool
 
-import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.MemoryRepository
 import com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID
 import com.mine.minechat.core.domain.tool.Tool
@@ -23,15 +22,11 @@ import kotlinx.serialization.json.put
 
 // 记忆写入三件工具：memory_write 新建/整文覆写；memory_edit 精确替换；memory_delete 整文件删。
 // 乐观锁冲突回传最新内容供模型同轮合并重试；全失败态可读文本绝不抛。
+// 语境从调用身份解析（见 CallMemoryContextResolver），不吃全局选中。
 class MemoryWriteTool internal constructor(
-    private val resolver: MemoryContextResolver,
+    private val sessions: com.mine.minechat.core.domain.repository.SessionRepository,
     private val memoryRepo: MemoryRepository,
 ) : Tool {
-
-    constructor(
-        selection: ChatSelection,
-        memoryRepo: MemoryRepository,
-    ) : this(SelectionMemoryContextResolver(selection), memoryRepo)
 
     override val definition = ToolDefinition(
         name = "memory_write",
@@ -63,14 +58,14 @@ class MemoryWriteTool internal constructor(
             return@withContext ToolResultContent("❌ 缺少参数 name 或 content。", isError = true)
         }
         val ifVersion = arguments.argString("if_version").ifBlank { null }
-        val target = resolver.resolveTarget(arguments.argString("scope"), arguments.argString("category"))
+        val target = CallMemoryContextResolver(sessions, call).resolveTarget(arguments.argString("scope"), arguments.argString("category"))
         if (target.error != null) return@withContext ToolResultContent(target.error!!, isError = true)
         toolResultOf(name, memoryRepo.writeFile(target.scope!!, target.category!!, name, content, ifVersion))
     }
 }
 
 class MemoryEditTool internal constructor(
-    private val resolver: MemoryContextResolver,
+    private val sessions: com.mine.minechat.core.domain.repository.SessionRepository,
     private val memoryRepo: MemoryRepository,
 ) : Tool {
 
@@ -107,14 +102,14 @@ class MemoryEditTool internal constructor(
         }
         val newStr = arguments.argString("new_str")
         val ifVersion = arguments.argString("if_version").ifBlank { null }
-        val target = resolver.resolveTarget(arguments.argString("scope"), arguments.argString("category"))
+        val target = CallMemoryContextResolver(sessions, call).resolveTarget(arguments.argString("scope"), arguments.argString("category"))
         if (target.error != null) return@withContext ToolResultContent(target.error!!, isError = true)
         toolResultOf(name, memoryRepo.replaceInFile(target.scope!!, target.category!!, name, oldStr, newStr, ifVersion))
     }
 }
 
 class MemoryDeleteTool internal constructor(
-    private val resolver: MemoryContextResolver,
+    private val sessions: com.mine.minechat.core.domain.repository.SessionRepository,
     private val memoryRepo: MemoryRepository,
 ) : Tool {
 
@@ -139,7 +134,7 @@ class MemoryDeleteTool internal constructor(
         val name = arguments.argString("name")
         if (name.isBlank()) return@withContext ToolResultContent("❌ 缺少参数 name。", isError = true)
         val ifVersion = arguments.argString("if_version").ifBlank { null }
-        val target = resolver.resolveTarget(arguments.argString("scope"), arguments.argString("category"))
+        val target = CallMemoryContextResolver(sessions, call).resolveTarget(arguments.argString("scope"), arguments.argString("category"))
         if (target.error != null) return@withContext ToolResultContent(target.error!!, isError = true)
         toolResultOf(name, memoryRepo.deleteFile(target.scope!!, target.category!!, name, ifVersion))
     }

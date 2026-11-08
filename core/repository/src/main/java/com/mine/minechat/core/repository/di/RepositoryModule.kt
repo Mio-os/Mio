@@ -16,6 +16,7 @@ import com.mine.minechat.core.domain.repository.RegexGroupRepository
 import com.mine.minechat.core.domain.repository.RegexRepository
 import com.mine.minechat.core.domain.repository.SelectionStore
 import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.repository.SessionForkRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.domain.repository.StorageStatsRepository
 import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
@@ -38,6 +39,7 @@ import com.mine.minechat.core.repository.RegexGroupRepositoryImpl
 import com.mine.minechat.core.repository.RegexRepositoryImpl
 import com.mine.minechat.core.repository.SelectionStoreImpl
 import com.mine.minechat.core.repository.SessionRepositoryImpl
+import com.mine.minechat.core.repository.SessionForker
 import com.mine.minechat.core.repository.ConfigRepositoryImpl
 import com.mine.minechat.core.repository.FlowRepositoryImpl
 import com.mine.minechat.core.repository.SettingsRepositoryImpl
@@ -77,6 +79,8 @@ val repositoryModule = module {
     single<AssistantRepository> { AssistantRepositoryImpl(get(), get(), get(), get(), get(), get()) }
     single<ConfigRepository> { ConfigRepositoryImpl(configDao = get()) }
     single<SessionRepository> { SessionRepositoryImpl(get(), get(), get(), RoomTransactionRunner(get())) }
+    // 会话分叉/窗口 fork（2026-11-09 派发统一）：侧边栏「创建分支」与子代理派发共用
+    single<SessionForkRepository> { SessionForker(get(), get(), get(), get(), RoomTransactionRunner(get())) }
     // 消息修剪后顺手扫子代理孤儿行（sweep 口 = 上面 SessionRepository 的实现）
     single<MessageRepository> { MessageRepositoryImpl(get(), get(), get(), { get<SessionRepository>().sweepOrphanChildren() }, RoomTransactionRunner(get())) }
     single<StorageStatsRepository> { StorageStatsRepositoryImpl(get(), get()) }

@@ -1,3 +1,11 @@
+## 2026-11-09 · 子代理派发统一 + 会话分叉：沉淀走主管线 / 真 fork / 侧边栏「创建分支」（D12 退役）
+
+- **触发**：用户拍板派发统一四律（「它本来就是个主聊天，只不过是被派发了而已」）+ 新功能「创建分支」；`任务代理/方案.md` D12（TaskAgentRunner 服务沉淀）退役，立法档案 = `design/功能/子代理派发统一/方案.md`。
+- **改了什么**：① **沉淀子代理化到主管线**——`MemoryConsolidator` 会话路改「真 fork（待整理 ≤12 轮窗口按消息树结构拷进 MEMORY 子会话）+ 经 `SessionTurnService` 发一轮任务短指令」，`MemoryTurnDispatcher`（CompletableDeferred 桥接终局 → run 行：usage 透传 / 变更文件账从工具行解析 / 成功才写进度）；私有回环 `MemoryConsolidationLoop`+`TranscriptSink`+`memoryAutoTools` 退役（逐步转录口径死，落库 = 普通消息树一轮一条——多头像问题连根消除）；② **提示词归用户**——沉淀纪律迁内置可编辑预设 `builtin_memory`/`builtin_memory_global`（`MemoryPresets` 工厂 + BootstrapService 幂等播种 + 删除保护入内置全集），MEMORY 会话 config = 源会话 copy（preset 钉记忆预设、localTools=`[memory]`、MCP 清空），用户进子会话可编辑；③ **工具语境从调用身份解析**——`RunSource.MEMORY` 新增（`HeadlessTurnRunner` 对 MEMORY 会话用专属唤醒源、rootSessionId=源会话、结算挡 MEMORY 回传恒 null），记忆工具四件改 `CallMemoryContextResolver`（MEMORY 会话路=源会话域+源助手域 / 全局路两域全关只写 GLOBAL / 主聊天与 SUBAGENT=调用会话自身，不再吃全局选中——顺带根治后台子代理记忆工具串台）；④ **真 fork 机制**——`SessionForkRepository`（domain 接口）+ `SessionForker`/`SessionForkOps`（repository 实现：branchAll 全量 / forkWindow 窗口，行重铸 id 唯一口径、父先子后 BFS 插入序、摘要折叠锚成对改写）+ `MessageDao.insertAll`；⑤ **侧边栏「创建分支」**——长按菜单（多选/置顶/重命名/**创建分支**/删除）→ `branchSession` 全量拷贝（会话行+配置快照+整棵消息树含压缩前历史与全部版本组），新行 = 普通主会话（标题+「（分支）」）；⑥ **agent_run fork_parent 真化**——`forkWindowIds` 纯函数（尾回收 ~8k 字符、切口对齐用户轮）+ `forkWindow` 结构拷贝替代「渲染成文本前缀拼任务」，fork 失败整单拒收撤子行；⑦ 全局路 map 提取保持内部单发（同压缩引擎类），reduce 同口径走 MEMORY 会话（挂 builtin_system、钉全局预设）。
+- **影响什么逻辑**：沉淀 run 的过程在子会话里是结构完整的真对话（fork 保真上文 + 一轮一条助手消息）；记忆工具在后台会话里的域解析不再依赖 UI 选中；`memory_delete` 随统一回归工具组勾选面（旧「自动整理摘 delete」政策随私有路径退役，用户可在子会话配置面自裁）；六触发调度器 / run 账本 / 进度记账 / 24h TTL / 一次性派发不复用全部不变。
+- **验证**：`:core:database/repository/memory/tools/domain` 编译 + 单测（工具语境/预设形状/fork 窗口选取与接线重写）+ `:feature:chat:compileDebugKotlin` + `:app:compileDebugKotlin` 全绿；lineGate / assembleDebug / 装机随批收尾。
+- **连带**：`子代理派发统一/方案.md`（新立法档案）；`docs/子代理会话实现.md`（§1/§4/§5/§7 改写 + §8 分叉 + §9 沉淀子代理新增）；FILETREE（新件 + 改写 + 墓碑）；本条。
+
 ## 2026-11-09 · 修复：图片材质重进黑屏（Coil3 state 是 StateFlow 非 Compose 快照，加载完成不触发重绘）
 
 - **触发**：用户真机报障——选图预览正常，返回重开变黑，拖滑块才恢复；配置未丢但渲染不自动恢复。

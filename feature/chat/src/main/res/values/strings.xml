@@ -162,6 +162,7 @@
     <string name="drawer_pin">置顶</string>
     <string name="drawer_unpin">取消置顶</string>
     <string name="drawer_rename">重命名</string>
+    <string name="drawer_branch">创建分支</string>
     <string name="drawer_delete">删除</string>
     <string name="drawer_selected_count">已选择 %1$d 个会话</string>
     <string name="drawer_exit_multi_select">退出多选</string>

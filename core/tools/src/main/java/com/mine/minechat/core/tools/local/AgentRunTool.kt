@@ -56,7 +56,7 @@ class AgentRunTool(private val deps: AgentToolDeps) : Tool {
                         "fork_parent",
                         buildJsonObject {
                             put("type", "boolean")
-                            put("description", "携带父会话当前对话记录作背景（子代理默认看不到当前对话；适合「基于我们刚才聊的内容继续做」——自动截取最近约 8K 字符）")
+                            put("description", "携带父会话当前对话记录作背景（子代理默认看不到当前对话；适合「基于我们刚才聊的内容继续做」——自动拷贝最近一段对话，按原消息结构保真）")
                         },
                     )
                 },
@@ -94,23 +94,25 @@ class AgentRunTool(private val deps: AgentToolDeps) : Tool {
             return ToolResultContent("❌ 子代理模型不可用：$it", isError = true)
         }
 
-        // fork：携带父会话对话快照作背景（子代理默认看不到当前对话）
+        // fork：真 fork——父会话最近窗口（预算 FORK_MAX_CHARS，切口对齐轮边界）按消息树结构拷进子会话
         val fork = arguments["fork_parent"]?.jsonPrimitive?.booleanOrNull ?: false
-        val fullTask = if (fork) {
-            val transcript = deps.messageRepo?.let { repo ->
-                runCatching { renderForkTranscript(repo.getTimeline(sessionId).messages, FORK_MAX_CHARS) }.getOrNull()
+        val forkIds = if (fork) {
+            deps.messageRepo?.let { repo ->
+                runCatching { forkWindowIds(repo.getTimeline(sessionId).messages, FORK_MAX_CHARS) }.getOrNull()
             }.orEmpty()
-            if (transcript.isBlank()) task else "[背景：父会话当前对话记录]\n$transcript\n\n[任务]\n$task"
-        } else task
+        } else {
+            emptyList()
+        }
 
         val started = deps.backgroundJobs.start(
-            task = fullTask,
-            // 标题兜底用短任务原文（fullTask 带长背景会污染标题）
+            task = task,
             title = title ?: task,
             sessionId = sessionId,
             assistantId = session.assistantId,
             modelId = modelId,
             originMessageId = call.replyId,
+            forkSourceSessionId = sessionId.takeIf { forkIds.isNotEmpty() },
+            forkMessageIds = forkIds,
         )
         val jobId = when (started) {
             is AgentBackgroundJobs.StartOutcome.Started -> started.jobId
@@ -133,17 +135,5 @@ class AgentRunTool(private val deps: AgentToolDeps) : Tool {
     }
 }
 
-// fork 背景上限：父会话快照最多带这么多字符（子代理上下文预算保护）。
+// fork 窗口字符预算：父会话最近对话的拷贝上限（保尾弃头，切口对齐轮边界）。
 internal const val FORK_MAX_CHARS = 8_000
-
-// fork 背景渲染（纯函数 JVM 可测）：只取 user/assistant 的 Text 段按时间序渲染；超长截尾保最近。
-internal fun renderForkTranscript(messages: List<com.mine.minechat.core.model.ChatMessage>, maxChars: Int): String {
-    val lines = messages.mapNotNull { m ->
-        val text = m.parts.filterIsInstance<com.mine.minechat.core.model.ChatMessagePart.Text>()
-            .joinToString("") { it.content }.trim()
-        if (text.isEmpty()) null else (if (m.role == com.mine.minechat.core.model.ChatRole.User) "【用户】" else "【助手】") + text
-    }
-    val all = lines.joinToString("\n")
-    if (all.length <= maxChars) return all
-    return "…（更早内容已截断）\n" + all.takeLast(maxChars)
-}

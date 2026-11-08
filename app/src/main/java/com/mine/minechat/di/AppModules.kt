@@ -99,6 +99,8 @@ val appModule = module {
             turns = get(),
             // fork_parent 的父会话背景快照源
             messageRepo = get(),
+            // fork_parent 真 fork：父会话窗口按消息树结构拷进子会话
+            forks = get(),
         )
         localTools += moegirlTools(get()) + hanimeTools(get(), get()) + webGrabTools(androidContext()) +
             knowledgeTools(get(), get(), get(), get(), get()) +

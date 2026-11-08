@@ -44,6 +44,7 @@ class GreetingSeederTest {
         override val preferenceSettings: Flow<PreferenceSettings> get() = TODO()
         override fun preferenceSettingsSnapshot(): PreferenceSettings = TODO()
         override val fontSettings: Flow<FontSettings> get() = TODO()
+        override val materialConfig: Flow<String> get() = TODO()
         override val crashAutoLogEnabled: Flow<Boolean> get() = TODO()
         override suspend fun setColorMode(mode: ColorMode): Unit = TODO()
         override suspend fun setThemeId(id: String): Unit = TODO()
@@ -79,6 +80,7 @@ class GreetingSeederTest {
         override suspend fun setFontSize(size: Int): Unit = TODO()
         override suspend fun setFontWeight(weight: Int): Unit = TODO()
         override suspend fun setCrashAutoLogEnabled(enabled: Boolean): Unit = TODO()
+        override suspend fun setMaterialConfig(json: String): Unit = TODO()
     }
 
     // 只实现 hasAnyMessage / seedGreeting（记录调用）；其余成员本测试不触达。

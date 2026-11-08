@@ -10,5 +10,12 @@ const val ZCODE_PRESET_ID = "builtin_zcode"
 // 内置插件开发预设（MineChat 插件格式规范——给模型的自扩展知识面，2026-11-08）
 const val PLUGIN_DEV_PRESET_ID = "builtin_plugin_dev"
 
+// 内置记忆沉淀预设（2026-11-09 沉淀子代理化：提示词归用户——沉淀纪律住可编辑预设，不再硬编码进代码）
+const val MEMORY_PRESET_ID = "builtin_memory"
+const val MEMORY_GLOBAL_PRESET_ID = "builtin_memory_global"
+
 // 内置预设全集：删除保护 / 徽标 / 菜单守卫的统一判据
-val BUILTIN_PRESET_IDS = setOf(BUILTIN_PRESET_ID, DSH_PRESET_ID, ZCODE_PRESET_ID, PLUGIN_DEV_PRESET_ID)
+val BUILTIN_PRESET_IDS = setOf(
+    BUILTIN_PRESET_ID, DSH_PRESET_ID, ZCODE_PRESET_ID, PLUGIN_DEV_PRESET_ID,
+    MEMORY_PRESET_ID, MEMORY_GLOBAL_PRESET_ID,
+)

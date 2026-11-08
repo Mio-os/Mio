@@ -57,6 +57,10 @@ internal class FakeMessageDao(initial: List<MessageEntity> = emptyList()) : Mess
         rows.replaceAll { if (it.parentId == oldParentId && it.id != excludeId) it.copy(parentId = newParentId) else it }
     }
 
+    override suspend fun insertAll(messages: List<MessageEntity>) {
+        rows += messages
+    }
+
     override suspend fun upsert(message: MessageEntity) {
         val i = rows.indexOfFirst { it.id == message.id }
         if (i >= 0) rows[i] = message else rows.add(message)

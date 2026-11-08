@@ -171,9 +171,7 @@ internal class MemoryConsolidationSchedulerImpl(
             sessions.map { session ->
                 async {
                     gate.withPermit {
-                        consolidator.consolidateConversation(session.id, forceAssistantModel = true) { line ->
-                            updateState(key) { it.copy(progress = line) } // D13：批量档进度挂 ASSISTANT 键
-                        }
+                        consolidator.consolidateConversation(session.id, forceAssistantModel = true)
                     }
                 }
             }.awaitAll()
@@ -220,9 +218,7 @@ internal class MemoryConsolidationSchedulerImpl(
             updateState(key) { it.copy(running = true) }
         }
         val run = runCatching {
-            consolidator.consolidateConversation(sessionId) { line ->
-                updateState(key) { it.copy(progress = line) } // D13 过程可见态：运行中实时走字
-            }
+            consolidator.consolidateConversation(sessionId)
         }.getOrElse { t ->
                 MemoryConsolidationRun(
                     scope = MemoryScope.session(sessionId),
@@ -252,9 +248,7 @@ internal class MemoryConsolidationSchedulerImpl(
             updateState(key) { it.copy(running = true) }
         }
         val run = runCatching {
-            consolidator.consolidateGlobal(fullReview) { line ->
-                updateState(key) { it.copy(progress = line) } // D13 过程可见态：运行中实时走字
-            }
+            consolidator.consolidateGlobal(fullReview)
         }.getOrElse { t ->
                 MemoryConsolidationRun(
                     scope = MemoryScope.global(),

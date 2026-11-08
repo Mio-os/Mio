@@ -63,6 +63,7 @@ internal fun DrawerSessionRow(
     onMultiSelect: () -> Unit,
     onTogglePin: () -> Unit,
     onRename: () -> Unit,
+    onBranch: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -102,6 +103,7 @@ internal fun DrawerSessionRow(
                 onMultiSelect = onMultiSelect,
                 onTogglePin = onTogglePin,
                 onRename = onRename,
+                onBranch = onBranch,
                 onDelete = onDelete,
             )
         }
@@ -167,7 +169,7 @@ private fun formatMonthDay(date: LocalDate, includeYear: Boolean): String {
     return DateTimeFormatter.ofPattern(pattern).format(date)
 }
 
-// 长按会话标题弹出的圆角选项菜单：多选 / 置顶 / 重命名 / 删除（右对齐 + 圆角）
+// 长按会话标题弹出的圆角选项菜单：多选 / 置顶 / 重命名 / 创建分支 / 删除（右对齐 + 圆角）
 @Composable
 private fun SessionMenu(
     expanded: Boolean,
@@ -177,6 +179,7 @@ private fun SessionMenu(
     onMultiSelect: () -> Unit,
     onTogglePin: () -> Unit,
     onRename: () -> Unit,
+    onBranch: () -> Unit,
     onDelete: () -> Unit,
 ) {
     DropdownMenu(
@@ -197,6 +200,10 @@ private fun SessionMenu(
         DropdownMenuItem(
             text = { Text(stringResource(R.string.drawer_rename)) },
             onClick = onRename,
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.drawer_branch)) },
+            onClick = onBranch,
         )
         DropdownMenuItem(
             text = { Text(stringResource(R.string.drawer_delete)) },
