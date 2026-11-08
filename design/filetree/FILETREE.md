@@ -10,7 +10,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │           └── StartupBenchmarks.kt · 冷启动基准（StartupMode.COLD ×10，对比无 profile CompilationMode.None vs Partial(BaselineProfileMode.Require)）
 │   ├── build.gradle.kts            · [构建配置·不展开]（baseline 构建型：profileable + 不混淆不压缩 + debug 签名，仅供生成模块真机采集；debug 与 release 同签名——adb install -r 覆盖保数据，供 StrictMode/Perfetto 取证；packaging jniLibs useLegacyPackaging=true——core:workenv 伪装 lib*.so 安装期解压落盘才可 exec，条款 ops.md §1.5）
 │   ├── lint-baseline.xml           · Lint 存量基线（P1-3：13 条冻结；app 配 warningsAsErrors，只拦新增）
-│   ├── proguard-rules.pro          · 混淆规则文件（release 走 baseline 构建型不混淆不压缩，规则按需补充，被 :app 的 proguardFiles 消费）；现存 = coil-gif 整包 keep（`-keep class coil3.gif.**`——动态图解码器靠显式注册，R8 会按分支求值把整包裁掉，裁后动态 WebP/GIF 只显示首帧＝只有出包才坏）
+│   ├── proguard-rules.pro          · 混淆规则文件（release 走 baseline 构建型不混淆不压缩，规则按需补充，被 :app 的 proguardFiles 消费）；现存 = coil-gif 整包 keep（`-keep class coil3.gif.**`——动态图解码器靠显式注册，R8 会按分支求值把整包裁掉，裁后动态 WebP/GIF 只显示首帧＝只有出包才坏）+ **Rhino 整包 keep**（`-keep class org.mozilla.javascript.**`——解释器/Codegen 经 Kit.classOrNull 字符串反射按需加载，R8 树摇不可见即被裁，裁后装插件即 NPE 崩〔2026-11-09 真机定罪〕；伴 `-dontwarn java.beans.**` / `-dontwarn jdk.dynalink.**` 消桌面 JVM 缺席类告警）
 │   ├── src/main/                   · 主源集（代码 + 资源）
 │       ├── AndroidManifest.xml       · App 主清单（Application/Activity/权限/启动图标；`android:allowBackup="false"`——预览期关闭系统 Auto Backup，手动导出见数据管理页；深链 intent-filter = VIEW+BROWSABLE + scheme minechat host chat（通知点击入口走 onNewIntent）；launchMode 刻意保持默认 standard，通知侧自带 FLAG_ACTIVITY_NEW_TASK|SINGLE_TOP|CLEAR_TOP）
 │       ├── baseline-prof.txt         · 随包 Baseline Profile（种子版，手写通配规则 HSP：应用壳/聊天首帧/启动数据链/设计系统/vendored markdown/jsoup 解析子集/koin+room+datastore；AGP expandArtProfileWildcards 按真实类展开、R8 依 mapping 重写，混淆无忧；真机生成产物与本文件取并集）

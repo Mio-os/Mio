@@ -1,3 +1,11 @@
+## 2026-11-09 · 修复：装插件即崩（release）——R8 裁掉 Rhino 反射加载的引擎类，整包 keep 补齐
+
+- **现象**：导入 AI 写的 jsonlens.zip（实测完全合规：三工具同名函数齐全、permissions 空正确、页面 DSL 规范）→ 安装预检 compileCheck 即 FATAL。插件无辜，是 release 构建问题。
+- **取证**：mapping 反混淆 k61 = rhino Context、d65 = PluginManager，栈在 compileString；旧 mapping 查无 `Interpreter` / `optimizer.Codegen` = **被 R8 树摇裁掉**——Rhino 用 `Kit.classOrNull`（字符串反射）按需加载引擎类，直接引用不可见 ⇒ 裁 ⇒ classOrNull 返 null ⇒ `getDeclaredConstructor` NPE。单测全绿因测试构建无 R8（release-only 盲区，与 java.beans 同族但那次是告警这次是硬裁）。
+- **改了什么**：proguard-rules.pro 两行——`-keep class org.mozilla.javascript.** { *; }`（整包 keep：Rhino 反射重度用户，零散 keep 修一个漏一串）+ `-dontwarn jdk.dynalink.**`（整包 keep 后桌面 JVM dynalink 可选集成引用变可见，运行期不可达消警）。
+- **验证**：`minifyReleaseWithR8` 单任务重跑（不出包）BUILD 绿；**新鲜 mapping 实证** `Interpreter` / `optimizer.Codegen` / `Context` 全部原名幸存、Rhino 全量 774 类条目在册。⚠ 取证踩坑记档：AGP 9 起 mapping.txt 真身在 `build/intermediates/mapping/release/minifyReleaseWithR8/`（outputs 下只剩 mapping.prt；旧 outputs/mapping/release/mapping.txt 是历史残留，读它 = 拿陈旧结论骗自己）。
+- **连带**：FILETREE（proguard-rules.pro 条目补 Rhino keep）；本条。
+
 ## 2026-11-09 · 读位锚定补偿真机打回：scrollBy 型补偿整体拆除（结构性晚一帧 ⇒ 两帧振荡），判定层读位律保留
 
 - **触发**：用户真机验收上一条（读位两律包 02-37）——「不行，一抖一抖、一跳一跳；原本要拉下去，你又给它补偿回来了」。
