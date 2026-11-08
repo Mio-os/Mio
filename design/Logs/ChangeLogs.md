@@ -1,3 +1,15 @@
+## 2026-11-08 · 滚动卡顿三小刀 + 空白探针（用户令：按谷歌官方对拍的三缺口一次做完，出带探针 release）
+
+- **背景**：长会话滚动「卡卡的但不是那么卡」——官方十二面协作对拍后定位三缺口：① MarkdownCodeBlock 无行级分段（8 万字符一帧断行，工具详情有 300 行分页唯独代码块没有）；② LazyColumn 缺 `contentType`（官方第一硬要求后半，快速滚动组合槽复用缺失）；③ 解析缓存 LRU 128 < 长会话驻留窗（滑回被逐出区 = 主线程现场解析，代码自带取证注释「气泡组合卡顿首要嫌疑」）。
+- **改了什么**：
+  1. **代码块行级分段**（`MarkdownCodeBlock.CodeBody`）：超 `ToolPagingEnableChars`（2 万字符）的块首帧只铺一页（300 行/2 万字符，同 `ToolJsonSection` 口径）+ `BodyLoadMoreRow` 续载（一屏半自动预取）；分页块恒超 8192 高亮上限 = 纯文本，切片零着色损失；`rememberSaveable` 页数、出屏重置回第 1 页。
+  2. **`contentType`**（`MessageListItems`）：普通消息 `"message"` / 触发卡 `"trigger"` / 原点锚 `"anchor"` 分型。
+  3. **缓存扩容**：`MarkdownParseCache` 128→512（10 页，长会话驻留窗全覆盖）、`RichInlineCache` 256→512（同族逐出，防回屏段落重建）。
+  4. **空白探针（TODO(debug)，结案后删，release 直写 MineLog→logcat+文件）**：`CodeProbe`——分页块回屏「组合 len/总行/已铺行/页」参数账 + `codeMeasureProbe` 文本断行测量耗时（顿感本体读数，仅分页块挂载、小代码块零开销）；`ParseProbe`——主线程解析未命中（掉帧现场，扩容后应趋零）。
+- **验证**：编译 + lineGate + `:feature:chat` 全量单测绿；release `minechat-release-20261108-20-10.apk` 已出，装机时设备断连——**待连机 adb install -r**。
+- **真机验收（交用户）**：① 滚到那个 2 万 token 的 JSON/JS 代码块 → 回屏应只铺 300 行 + 「还有 N 行」续载行，顿感消失；② 生成中长会话上下滑 → `adb logcat -s CodeProbe ParseProbe` 看数据：布局耗时（修复后应 <3ms/页）、主线程未命中（应趋零）。
+- **连带**：FILETREE（MarkdownCodeBlock/MessageListItems/MarkdownParseCache/RichInlineCache 条目）；本条。
+
 ## 2026-11-08 · 修：读历史被拽回底部——回底信号官方对齐（JetChat 对拍），效应⑤退役
 
 - **现象**：思考中上滑读历史，列表持续被拽回底部「没有正常脱离」。**探针式定位（代码对拍非猜测）**：效应⑤「awaitingFirstToken 上升沿 → follow() + scrollToItem(0)」——内核相位机（TurnMachine）**每个工具轮边界**都闪一次 AWAITING_FIRST（STREAMING→AWAITING_FIRST 合法转移），于是生成中读历史被每个轮边界强制复跟+拽回。旧 UI 思考卡流式长高没什么可翻历史的，新 UI 折叠行恒高暴露率暴增（跟随机器定稿时真机验收清单本就「剩余」）。

@@ -49,7 +49,7 @@ internal fun LazyListScope.messageItems(
     // 头像涌动：仅命中「正在流式生成的末尾助手消息」（流式回复经 withLive 叠加恒在数据链尾）
     val lastMessageId = messages.lastOrNull()?.id
     // 原点锚 + 等待转圈同居 index 0：首字符到缓收转圈、结构恒定，避免两步回弹
-    item(key = "scroll-bottom") {
+    item(key = "scroll-bottom", contentType = "anchor") {
         Column {
             AnimatedVisibility(
                 // 首响等待 / 轮间等待 / 流程节点进度任一为真时显示转圈
@@ -63,8 +63,15 @@ internal fun LazyListScope.messageItems(
             Spacer(Modifier.height(scrollBottomAnchorSize))
         }
     }
-    // 反转序 = 自新而旧；key 仍是消息 id，key 锚定跨插入/翻页保位
-    itemsIndexed(messages.asReversed(), key = { _, message -> message.id }) { reversedIndex, message ->
+    // 反转序 = 自新而旧；key 仍是消息 id，key 锚定跨插入/翻页保位；contentType 官方口径——
+    // 触发卡/普通消息分型，同型项复用组合槽（快速滚动 inflation 减半）
+    itemsIndexed(
+        messages.asReversed(),
+        key = { _, message -> message.id },
+        contentType = { _, message ->
+            if (message.role == ChatRole.User && message.source != MessageSource.USER) "trigger" else "message"
+        },
+    ) { reversedIndex, message ->
         // 事件驱动唤醒（role=User 但 source≠user：定时/目标续跑/子代理回报/后台作业/外部调用）：
         // 渲染触发卡（DSH turn-trigger）——不走气泡 chrome（无操作/统计/朗读行），下方回复照常气泡
         if (message.role == ChatRole.User && message.source != MessageSource.USER) {

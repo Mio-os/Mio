@@ -63,10 +63,11 @@ internal class InlineCacheKey(
 }
 
 // 段落构建结果的组合外 LRU（SynchronizedLruCache 原语，与 MarkdownParseCache/HighlightCache 同款）。
-// 不用 remember：表格两阶段测量是两套 slotId、LazyColumn 回收滚回是新组合；容量 256 覆盖当前页 + 回滚余量。
+// 不用 remember：表格两阶段测量是两套 slotId、LazyColumn 回收滚回是新组合；容量 512 覆盖长会话驻留窗
+//（2026-11-08 与解析缓存同批扩容，防回屏段落重建）。
 internal object RichInlineCache {
 
-    private const val MAX_ENTRIES = 256
+    private const val MAX_ENTRIES = 512
 
     private val store = SynchronizedLruCache<InlineCacheKey, RenderedParagraph>(MAX_ENTRIES)
 

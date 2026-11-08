@@ -21,8 +21,9 @@ internal class MarkdownArtifact(
 // 冷组合与流式异步路径统一经 parseToArtifactCached 读写，滚回已读消息即命中；LRU 有界、单锁互斥保证跨线程安全。
 internal object MarkdownParseCache {
 
-    // 容量：128 = 2.5 页（PAGE_SIZE=50），覆盖当前页 + 向上翻一页半的回滚深度；满则逐出最久未用。
-    internal const val MAX_ENTRIES = 128
+    // 容量：512 = 10 页，长会话翻页驻留窗（5 页 250 条）全覆盖——LRU 逐出曾是回屏同步解析的主因
+    //（2026-11-08 诊断：128 < 驻留窗，滑回被逐出区 = 主线程现场解析掉帧）；满则逐出最久未用。
+    internal const val MAX_ENTRIES = 512
 
     // 键：内容本体 + latex 开关（同内容两种开关下产物不同，不可共槽）。
     private data class Key(val latex: Boolean, val content: String)
@@ -49,6 +50,8 @@ internal fun parseToArtifactCached(content: String, latex: Boolean): MarkdownArt
     // 分段量 markdown/样式提取/jsoup/清洗各自占比，按「线程 × 长度档」聚合。
     val onMain = Looper.myLooper() == Looper.getMainLooper()
     val where = if (onMain) "主线程" else "后台"
+    // TODO(debug) 空白取证（结案后删）：主线程未命中 = 掉帧现场（缓存扩容后应趋零）
+    if (onMain) MineLog.w("ParseProbe", "主线程未命中 len=${content.length}")
     return RichPerfProbe.cost("解析未命中", "$where len${lenBucket(content.length)}") {
         val parsed = RichPerfProbe.cost("解析段", "markdown") { parseMarkdown(content, latex = latex) }
         // ST 同序：**先**在字符串阶段摘掉 style/script（encodeStyleTags 位），再进解析器
