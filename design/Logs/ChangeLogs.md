@@ -1,3 +1,11 @@
+## 2026-11-08 · 材质系统 P4 批次 b：Image 图片材质全链，P4 整期完成（六种填充方法全部入册）
+
+- **触发**：用户令 P4-b。
+- **改了什么**：`ImageSource`（Uri/Resource，可序列化不存 Painter）+ `FillSpec.Image(source, fit, overlayAlpha)` + `SurfaceFill.Image(painter, fit, overlayColor, overlayAlpha, ready)`（Coil 异步加载，就绪态进渲染态）+ 渲染分支（未就绪保守 scrim 黑 0.5 → 就绪 Crop 覆盖铺图 + 可读性遮罩）+ `coverPlacement` 覆盖数学（纯函数）+ Grain 组合守卫（颗粒只叠纯色底，渐变/图片底不叠）+ `ImageCoverTest` 3 例。
+- **影响什么逻辑**：零现有消费方（观感不变）。**六种填充方法全部入册：None/Solid/Gradient/Image + Glass/Grain 效果**——你最初说的「6 种派发模式」在渲染层全部就位；Lens 随 P6。
+- **验证**：ImageCoverTest 3 例全绿；`:app` 编译 + designsystem 单测 + lineGate 全绿。
+- **连带**：材质系统方案 §6 P4 批次 b（P4 收官）；FILETREE（SurfaceSpec/SurfaceModifier 条目 + ImageCoverTest 节点）；本条。
+
 ## 2026-11-08 · 材质系统 P4 批次 a：Gradient 渐变材质全链
 
 - **触发**：用户令继续（材质系统 P4 新材质）。

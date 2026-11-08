@@ -3,7 +3,9 @@ package com.mine.minechat.core.designsystem.theme.style
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.glassHazeStyle
@@ -26,6 +28,16 @@ sealed interface SurfaceFill {
         val colors: List<Color>,
         val stops: List<Float>? = null,
         val angleDeg: Float = 0f,
+    ) : SurfaceFill
+
+    // 图片贴图：Coil 异步 painter + 就绪态；未就绪绘制保守 scrim（黑 0.5），就绪后按 fit 铺图 + 可读性遮罩
+    @Immutable
+    data class Image(
+        val painter: Painter,
+        val fit: ContentScale,
+        val overlayColor: Color,
+        val overlayAlpha: Float,
+        val ready: Boolean,
     ) : SurfaceFill
 
     // 毛玻璃：tint + 模糊半径 + 组合期解析好的 HazeBlurStyle（渲染收口零组合期调用）

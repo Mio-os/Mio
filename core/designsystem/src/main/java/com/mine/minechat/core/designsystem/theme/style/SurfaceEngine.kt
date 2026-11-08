@@ -11,6 +11,8 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.extendColors
 import com.mine.minechat.core.designsystem.theme.glassBorderColor
 import com.mine.minechat.core.designsystem.theme.glassHazeStyle
+import coil3.compose.AsyncImagePainter
+import coil3.compose.rememberAsyncImagePainter
 import dev.chrisbanes.haze.HazeState
 
 // 表面引擎：玻璃判据唯一居住地（glassEnabled × 采样源在位）+ 槽位寻址 + 单槽解析。
@@ -69,6 +71,7 @@ fun resolveSurfaceStyle(spec: SurfaceSpec): SurfaceStyle {
             stops = f.stops.takeIf { it.isNotEmpty() },
             angleDeg = f.angleDeg,
         )
+        is FillSpec.Image -> fill = resolveImageFill(f)
     }
     for (effect in spec.effects) {
         when (effect) {
@@ -77,13 +80,32 @@ fun resolveSurfaceStyle(spec: SurfaceSpec): SurfaceStyle {
                 fill = SurfaceFill.Glass(tint, effect.blurDp.dp, glassHazeStyle(tint, effect.blurDp.dp))
             }
             is EffectSpec.Grain -> {
-                val base = (fill as? SurfaceFill.Solid)?.color ?: Color.Transparent
-                fill = SurfaceFill.Grain(base, rememberGrainBrush(effect.texture), effect.alpha)
+                // 颗粒只叠纯色底；渐变/图片底不叠（组合规则裁剪，§3.2）——不报错不吞填充
+                val base = (fill as? SurfaceFill.Solid)?.color
+                if (base != null) {
+                    fill = SurfaceFill.Grain(base, rememberGrainBrush(effect.texture), effect.alpha)
+                }
             }
         }
     }
     val stroke = spec.stroke?.let { SurfaceStroke(it.widthDp.dp, resolveColorSpec(it.color)) }
     return SurfaceStyle(fill, stroke, spec.elevationDp.dp)
+}
+
+// 图片填充解析：Coil 异步加载 + 就绪态进渲染态（未就绪保守 scrim，§3.4/G4；加载完成 state 翻转触发重组换_ready）
+@Composable
+private fun resolveImageFill(spec: FillSpec.Image): SurfaceFill.Image {
+    val painter = when (val source = spec.source) {
+        is ImageSource.Uri -> rememberAsyncImagePainter(source.value)
+        is ImageSource.Resource -> rememberAsyncImagePainter(source.resId)
+    }
+    return SurfaceFill.Image(
+        painter = painter,
+        fit = spec.fit,
+        overlayColor = resolveColorSpec(ColorSpec.Scheme(SchemeColorSlot.Background)),
+        overlayAlpha = spec.overlayAlpha,
+        ready = painter.state.value is AsyncImagePainter.State.Success,
+    )
 }
 
 // 引擎本体：玻璃偏好由页面根注入（rememberSurfaceEngine），采样源逐调用点上报

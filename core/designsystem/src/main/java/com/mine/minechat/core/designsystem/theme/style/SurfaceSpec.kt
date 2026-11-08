@@ -1,6 +1,8 @@
 package com.mine.minechat.core.designsystem.theme.style
 
+import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.layout.ContentScale
 
 // 材质系统 Spec 层（配置态）：纯数据、可序列化；Painter/Brush/HazeBlurStyle 一律不进本层，
 // 只进 SurfaceEngine 解析出的 SurfaceStyle（渲染态）。渲染唯一收口仍是 Modifier.surface。
@@ -39,9 +41,26 @@ sealed interface FillSpec {
     @Immutable
     data class Solid(val color: ColorSpec, val alpha: Float = 1f) : FillSpec
 
-    // P4 落地（Resolver 当前不支持，resolve 即报错）：色站序列 + 角度
+    // 渐变：色站序列 + 角度（CSS 语义：0° = 左→右、90° = 上→下）
     @Immutable
     data class Gradient(val colors: List<ColorSpec>, val stops: List<Float>, val angleDeg: Float) : FillSpec
+
+    // 图片贴图（P4）：来源（相册 URI / 打包资源，不存 Painter）+ 铺法 + 可读性遮罩强度
+    @Immutable
+    data class Image(
+        val source: ImageSource,
+        val fit: ContentScale = ContentScale.Crop,
+        val overlayAlpha: Float = 0f,
+    ) : FillSpec
+}
+
+// 图片来源（可序列化，绝不存 Painter / Bitmap）
+sealed interface ImageSource {
+    @Immutable
+    data class Uri(val value: String) : ImageSource
+
+    @Immutable
+    data class Resource(@DrawableRes val resId: Int) : ImageSource
 }
 
 // 效果（可组合叠加）：毛玻璃 / 磨砂颗粒；Lens 随 P6 落地再入册
