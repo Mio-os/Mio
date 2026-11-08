@@ -545,7 +545,7 @@ MineChat/  (D:\Mine\MineChat)
 │           ├── java/com/mine/minechat/feature/tools/
 │           │   ├── LocalToolsScreen.kt · 本地工具列表页（**#67 池子管理面之一**）：ToolCatalog.all() 按组动态聚合工具集（含 search 组）；toolSetDisplayName/toolSetSubtitle 组 id→中文名/简介（内聚，详情页共用）
 │   │   │   ├── ToolsHubScreen.kt · **工具集合**页（2026-10-29 用户裁定：本地工具 + MCP 合并；D11 三源同构）：`SettingsTabsPage` 底部药丸三段 = 本地工具（默认第一）/ MCP / 插件；MCP 段复刻独立页的新增/动作/删除三弹层；插件段 = SAF zip 导入（暂存 → PluginInstallDialog 授权 → 安装）+ 导入失败弹层；两段内容体 = LocalToolsContent / McpServersContent(embedded) / PluginContent
-│           │   ├── PluginContent.kt · 插件分区内容体（D11 第三段）：已装列表 CardGroup 行（名称 + 版本/工具数/权限摘要 + 启停 Switch）→ 点行弹 EntityActionSheet（打开页面〔有 pages 时〕/ 卸载）；空态引导文案
+│           │   ├── PluginContent.kt · 插件分区内容体（D11 第三段）：已装列表 CardGroup 行（名称 + 版本/工具数/权限摘要 + 启停 Switch）→ 点行弹 EntityActionSheet（打开页面〔有 pages 时〕/ 卸载）；空态 = 公共 EmptyStateHint 双轴居中「暂无插件」（脱离滚动容器渲染——scroll 内 fillMaxSize 退化 wrap 高度，MCP 页同款结构）
 │           │   ├── PluginViewModel.kt · 插件分区 VM：清单流（PluginManager.plugins）+ importZip（暂存预检，IO 调度器可注入）+ confirmInstall（授权后落地，撞名在安装门拒）+ 启停/卸载/错误流
 │           │   ├── PluginInstallDialog.kt · 授权安装弹窗（D6 安装门 = 提示注入自产插件威胁的最后闸）：manifest 摘要（版本/权限/工具清单）→ 用户确认才落地
 │           │   ├── PluginPageScreen.kt · 插件页面宿主（D10 参数化路由共用页）：SettingsPage + PluginNode 渲染 DSL + 底部动作结果区

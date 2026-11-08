@@ -29,7 +29,7 @@
     <string name="tools_local_tool_resident_desc">无论分组开关，恒进模型上下文</string>
     <string name="tools_hub_tab_plugin">插件</string>
     <string name="tools_plugin_import">导入插件</string>
-    <string name="tools_plugin_empty">暂无插件——点右上角「+」导入 .zip 插件包</string>
+    <string name="tools_plugin_empty">暂无插件</string>
     <string name="tools_plugin_uninstall">卸载</string>
     <string name="tools_plugin_open_page">打开页面</string>
     <string name="tools_plugin_install_title">安装插件「%1$s」？</string>

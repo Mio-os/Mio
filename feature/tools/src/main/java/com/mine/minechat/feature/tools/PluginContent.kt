@@ -2,6 +2,7 @@ package com.mine.minechat.feature.tools
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -36,16 +37,17 @@ internal fun PluginContent(
     onOpenPage: (pluginId: String, pageId: String) -> Unit,
 ) {
     var sheetFor by remember { mutableStateOf<InstalledPlugin?>(null) }
-    Column(
-        modifier = Modifier.verticalScroll(rememberScrollState()).padding(bottom = Dimens.spacingL),
-        verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
-    ) {
-        if (plugins.isEmpty()) {
-            Text(
-                text = stringResource(R.string.tools_plugin_empty),
-                modifier = Modifier.padding(Dimens.spacingL),
-            )
-        } else {
+    if (plugins.isEmpty()) {
+        // 空态 = 公共 EmptyStateHint 双轴居中（MCP 页同款标准）；脱离滚动容器渲染——scroll 内 fillMaxSize 会退化成 wrap 高度
+        com.mine.minechat.core.designsystem.component.EmptyStateHint(
+            text = stringResource(R.string.tools_plugin_empty),
+            modifier = Modifier.fillMaxSize(),
+        )
+    } else {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()).padding(bottom = Dimens.spacingL),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
+        ) {
             CardGroup {
                 plugins.forEach { plugin ->
                     item(

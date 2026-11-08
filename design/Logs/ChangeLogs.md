@@ -1,3 +1,8 @@
+## 2026-11-08 · UI 修正：插件页签空态——双轴居中（公共 EmptyStateHint）+ 文案精简「暂无插件」（用户真机走查反馈）
+
+- **改了什么**：PluginContent 空态由「滚动容器内顶部 Text」改为公共 `EmptyStateHint(text, fillMaxSize)` 双轴居中（MCP 页同款标准）；⚠ 空态须**脱离 verticalScroll 容器**渲染——scroll 的无限高度约束会让 fillMaxSize 退化成 wrap 高度、垂直居中失效。文案 `tools_plugin_empty` 精简为「暂无插件」。
+- **验证**：feature:tools 编译 + 50 例单测 + lineGate 全绿；**按用户指示未出包**。真机走查归用户。
+
 ## 2026-11-08 · 立闸：Koin 门禁双闸——「缺绑定/反射参数无定义」家族的装机前拦截（用户问「有没有工具能提前检测」）
 
 - **背景**：该家族三案（automation 序列化器缺插件、flowDao 漏注册、今日 CoroutineDispatcher 默认参走 viewModelOf 反射）全是「编译期静默、运行期才炸、单测测不到（VM 手工构造不走 Koin 图）」。
