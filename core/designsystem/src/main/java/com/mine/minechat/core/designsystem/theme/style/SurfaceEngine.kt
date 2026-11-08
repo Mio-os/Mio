@@ -31,10 +31,16 @@ private fun schemeColor(slot: SchemeColorSlot): Color {
     val scheme = MaterialTheme.colorScheme
     return when (slot) {
         SchemeColorSlot.Background -> scheme.background
+        SchemeColorSlot.Surface -> scheme.surface
+        SchemeColorSlot.SurfaceBright -> scheme.surfaceBright
         SchemeColorSlot.SurfaceContainer -> scheme.surfaceContainer
         SchemeColorSlot.SurfaceContainerLow -> scheme.surfaceContainerLow
         SchemeColorSlot.SurfaceContainerHigh -> scheme.surfaceContainerHigh
+        SchemeColorSlot.SurfaceContainerHighest -> scheme.surfaceContainerHighest
         SchemeColorSlot.PrimaryContainer -> scheme.primaryContainer
+        SchemeColorSlot.SecondaryContainer -> scheme.secondaryContainer
+        SchemeColorSlot.TertiaryContainer -> scheme.tertiaryContainer
+        SchemeColorSlot.Error -> scheme.error
     }
 }
 
@@ -86,6 +92,11 @@ class SurfaceEngine(val glassEnabled: Boolean) {
         return resolveSurfaceStyle(spec)
     }
 }
+
+// 纯色表面快捷解析：主题槽位 → 渲染态样式（T1 迁移形态；用户点名覆盖时升格为槽位进包）
+@Composable
+fun solidStyle(slot: SchemeColorSlot): SurfaceStyle =
+    resolveSurfaceStyle(SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Scheme(slot))))
 
 // 默认引擎 = 玻璃关（@Preview / 未注入页面 / 恒颗粒表面一律落颗粒包，与旧 surfaceStylePack(false) 同观感）
 private val DefaultEngine = SurfaceEngine(glassEnabled = false)

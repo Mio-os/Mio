@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -23,6 +24,9 @@ import com.mine.minechat.core.designsystem.R
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.textColors
 
 // 类/容器卡片（全项目列表气泡唯一标准，禁止私有变体）：行首图标 + 名称/副标题 + 可选徽标
@@ -43,11 +47,12 @@ fun EntityCard(
     onMore: (() -> Unit)? = null,
 ) {
     Card(
-        modifier = modifier.fillMaxWidth(),
+        // 填充归 surface 收口（surfaceBright 纯色槽），Card 只做壳与涟漪
+        modifier = modifier
+            .fillMaxWidth()
+            .surface(solidStyle(SchemeColorSlot.SurfaceBright), MaterialTheme.shapes.medium),
         onClick = onClick,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceBright,
-        ),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
     ) {
         Row(
             modifier = Modifier
@@ -142,9 +147,11 @@ private fun EntityCardMoreButton(onMore: (() -> Unit)?) {
 // 标题后的小徽标（如预设「默认」）：primaryContainer 底 + labelSmall
 @Composable
 private fun EntityCardBadge(text: String) {
+    val badgeShape = RoundedCornerShape(Dimens.entityCardBadgeCorner)
     Surface(
-        shape = RoundedCornerShape(Dimens.entityCardBadgeCorner),
-        color = MaterialTheme.colorScheme.primaryContainer,
+        shape = badgeShape,
+        color = Color.Transparent,
+        modifier = Modifier.surface(solidStyle(SchemeColorSlot.PrimaryContainer), badgeShape),
     ) {
         Text(
             text = text,

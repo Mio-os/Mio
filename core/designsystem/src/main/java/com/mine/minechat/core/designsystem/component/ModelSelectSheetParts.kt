@@ -1,6 +1,5 @@
 package com.mine.minechat.core.designsystem.component
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,9 +30,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.textColors
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -80,12 +83,14 @@ internal fun ModelSelectSearchBar(
     query: String,
     onQueryChange: (String) -> Unit,
 ) {
+    // 底盒填充归 surface 收口（surfaceContainerHigh 纯色槽）
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = Color.Transparent,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = Dimens.pageSideInset, vertical = Dimens.spacingS),
+            .padding(horizontal = Dimens.pageSideInset, vertical = Dimens.spacingS)
+            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), CircleShape),
     ) {
         OutlinedTextField(
             value = query,
@@ -154,7 +159,7 @@ internal fun ModelSelectProviderHeader(providerName: String) {
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .surface(solidStyle(SchemeColorSlot.SurfaceContainerLow), RectangleShape)
             .padding(
                 top = Dimens.spacingM,
                 bottom = Dimens.spacingXs,

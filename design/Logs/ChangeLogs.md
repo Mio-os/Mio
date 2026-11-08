@@ -1,3 +1,11 @@
+## 2026-11-08 · 材质系统 P2·T1 批次 a：designsystem 共享件 7 件收口（观感不变）
+
+- **触发**：用户目验 P1 通过，令继续（材质系统 P2 迁移，按 R8 分批）。
+- **改了什么**：SchemeColorSlot 扩位（+Surface/SurfaceBright/SurfaceContainerHighest/Secondary/Tertiary/Error）+ `solidStyle(slot)` 快捷解析入 SurfaceEngine；7 件共享组件容器色改走 Spec——EntityCard（surfaceBright 卡面 + primaryContainer 徽标）、ModelCard（选中/常态条件填充 = D18 状态派发）、CompactTextField（surfaceContainer 底盒，持焦描边为交互态保持 M3 border）、BottomCreateToolbar（surfaceContainerHigh，投影仍归 M3）、ModelCapsule、WideCapsule、ModelSelectSheetParts（搜索框 surfaceContainerHigh + 组头 surfaceContainerLow）——全部透明壳 + `Modifier.surface(solidStyle(槽位), shape)`。
+- **影响什么逻辑**：观感零变化（同色值、同形状、同涟漪；contentColor 显式处保持显式）。变化 = 容器填充全部经 Spec→Resolver→Modifier.surface 单一收口，D17 口径零新槽位（内联说明书，点名覆盖时升格进包）。
+- **验证**：`:app:compileDebugKotlin` + `:core:designsystem:testDebugUnitTest`（含 SharedComponentsSmokeTest 渲染 EntityCard/ModelCard 冒烟）+ `lineGate` 全绿。
+- **连带**：材质系统方案 §6 T1 批次 a 记录；本条。
+
 ## 2026-11-08 · 材质系统 P1 收线：blur/glassBlur 参数与穿线整链铲除（观感零变化）
 
 - **触发**：P1 遗留的惰性参数收线（材质系统 P2 前置）——判据已收进引擎，穿线全部死代码。

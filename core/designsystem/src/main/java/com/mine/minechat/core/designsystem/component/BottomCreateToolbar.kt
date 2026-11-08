@@ -18,12 +18,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 
 // 底部悬浮「创建」工具条：圆角胶囊按钮（图标 + 文字）；
 // expanded=true 展开文字，收起为纯图标胶囊；供「条目级」页面复用
@@ -36,12 +40,16 @@ fun BottomCreateToolbar(
     enabled: Boolean = true,
     icon: ImageVector = AppIcons.Add,
 ) {
+    // 填充归 surface 收口（surfaceContainerHigh 纯色槽）；投影仍由 M3 Surface 承担
     Surface(
-        modifier = modifier,
+        modifier = modifier.surface(
+            solidStyle(SchemeColorSlot.SurfaceContainerHigh),
+            MaterialTheme.shapes.extraLarge,
+        ),
         shape = MaterialTheme.shapes.extraLarge,
         tonalElevation = Dimens.createToolbarElevation,
         shadowElevation = Dimens.createToolbarElevation,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = Color.Transparent,
     ) {
         Button(
             onClick = onClick,

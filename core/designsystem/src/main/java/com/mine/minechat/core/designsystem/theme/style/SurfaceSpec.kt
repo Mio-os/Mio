@@ -24,7 +24,9 @@ sealed interface ColorSpec {
 }
 
 enum class SchemeColorSlot {
-    Background, SurfaceContainer, SurfaceContainerLow, SurfaceContainerHigh, PrimaryContainer,
+    Background, Surface, SurfaceBright,
+    SurfaceContainer, SurfaceContainerLow, SurfaceContainerHigh, SurfaceContainerHighest,
+    PrimaryContainer, SecondaryContainer, TertiaryContainer, Error,
 }
 
 enum class ExtendColorSlot { Green1, Green2, Red1, Red2 }

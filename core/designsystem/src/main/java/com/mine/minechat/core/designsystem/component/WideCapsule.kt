@@ -12,9 +12,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.graphics.Color
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 
 // 宽胶囊：单行文本（null 显示占位、次色）——背景图 / Tavern 绑定气泡共用样式
 @Composable
@@ -23,10 +27,11 @@ fun WideCapsule(
     noneText: String,
     modifier: Modifier = Modifier,
 ) {
+    // 填充归 surface 收口（surfaceContainerHigh 纯色槽）
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), CircleShape),
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = Color.Transparent,
     ) {
         Text(
             text = text ?: noneText,
