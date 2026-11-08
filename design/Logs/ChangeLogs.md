@@ -1,3 +1,11 @@
+## 2026-11-09 · 修复：图片材质重进黑屏（Coil3 state 是 StateFlow 非 Compose 快照，加载完成不触发重绘）
+
+- **触发**：用户真机报障——选图预览正常，返回重开变黑，拖滑块才恢复；配置未丢但渲染不自动恢复。
+- **根因（jadx 反编译 coil3 3.6.3 实证）**：`AsyncImagePainter.state` 是 `StateFlow<State>`（非 Compose 快照 State）——`resolveImageFill` 里 `.value` 普通读取不订阅，图片异步加载完成时无重组 → `ready` 恒 false（保守 scrim 黑块），直到其他状态变化引起重组。
+- **改了什么**：`resolveImageFill` 改 `painter.state.collectAsState()` 订阅——加载完成自动重组换 ready、自动重绘。
+- **验证**：`:app` 编译 + designsystem 单测 + lineGate 全绿（按用户令不出包，装机随下批走）。
+- **连带**：本条。
+
 ## 2026-11-09 · 修复：材质编辑器滑块延迟（拖动帧走磁盘往返，拇指不跟手）
 
 - **触发**：用户真机报障——助手气泡选图片后，压暗遮罩滑块跟手延迟高。

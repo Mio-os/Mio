@@ -3,6 +3,8 @@ package com.mine.minechat.core.designsystem.theme.style
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -92,19 +94,21 @@ fun resolveSurfaceStyle(spec: SurfaceSpec): SurfaceStyle {
     return SurfaceStyle(fill, stroke, spec.elevationDp.dp)
 }
 
-// 图片填充解析：Coil 异步加载 + 就绪态进渲染态（未就绪保守 scrim，§3.4/G4；加载完成 state 翻转触发重组换_ready）
+// 图片填充解析：Coil 异步加载 + 就绪态进渲染态。Coil3 的 painter.state 是 StateFlow
+// （非 Compose 快照 State）——必须 collectAsState 订阅，加载完成自动重组换 ready（黑屏事故定罪）
 @Composable
 private fun resolveImageFill(spec: FillSpec.Image): SurfaceFill.Image {
     val painter = when (val source = spec.source) {
         is ImageSource.Uri -> rememberAsyncImagePainter(source.value)
         is ImageSource.Resource -> rememberAsyncImagePainter(source.resId)
     }
+    val state by painter.state.collectAsState()
     return SurfaceFill.Image(
         painter = painter,
         fit = spec.fit,
         overlayColor = resolveColorSpec(ColorSpec.Scheme(SchemeColorSlot.Background)),
         overlayAlpha = spec.overlayAlpha,
-        ready = painter.state.value is AsyncImagePainter.State.Success,
+        ready = state is AsyncImagePainter.State.Success,
     )
 }
 
