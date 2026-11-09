@@ -22,17 +22,18 @@ data class PluginPageUiState(
     val busy: Boolean = false,
 )
 
-// 插件页面 VM（D10）：装载 manifest 页面定义 + 输入值收集 + 动作执行（Action Router → PluginManager.runAction）。
+// 插件子页面 VM（D10，2026-11-09 改形：每插件一页装载全部声明页面）：
+// 输入值收集 + 动作执行（Action Router → PluginManager.runAction）。
 class PluginPageViewModel(
     private val pluginManager: PluginManager,
     // IO 调度器可注入（测试落虚拟时钟；缺省真 IO——JS 内可发网络）
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
 
-    data class Page(val manifest: PluginManifest, val spec: PluginPageSpec)
+    data class Plugin(val manifest: PluginManifest, val pages: List<PluginPageSpec>)
 
-    private val _page = MutableStateFlow<Page?>(null)
-    val page: StateFlow<Page?> = _page.asStateFlow()
+    private val _plugin = MutableStateFlow<Plugin?>(null)
+    val plugin: StateFlow<Plugin?> = _plugin.asStateFlow()
 
     private val _state = MutableStateFlow(PluginPageUiState())
     val state: StateFlow<PluginPageUiState> = _state.asStateFlow()
@@ -41,14 +42,11 @@ class PluginPageViewModel(
     private val _result = MutableStateFlow<String?>(null)
     val result: StateFlow<String?> = _result.asStateFlow()
 
-    fun load(pluginId: String, pageId: String) {
-        // 缺插件或缺页面都归一为 null（宿主显示占位标题，不留旧页面残影）
-        _page.value = pluginManager.plugins.value
+    fun load(pluginId: String) {
+        // 缺插件归一为 null（宿主显示占位标题，不留旧插件残影）
+        _plugin.value = pluginManager.plugins.value
             .firstOrNull { it.manifest.id == pluginId }
-            ?.let { plugin ->
-                plugin.manifest.pages.firstOrNull { p -> p.id == pageId }
-                    ?.let { Page(plugin.manifest, it) }
-            }
+            ?.let { Plugin(it.manifest, it.manifest.pages) }
     }
 
     fun onInput(inputId: String, value: String) {

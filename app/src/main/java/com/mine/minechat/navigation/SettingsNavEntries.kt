@@ -89,13 +89,12 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(backStack: NavBackStack<
             onBack = { backStack.removeLastOrNull() },
             onToolSetClick = { groupId -> backStack.add(LocalToolsDetailRoute(groupId)) },
             onServerClick = { id -> backStack.add(McpServerDetailRoute(id)) },
-            onOpenPage = { pluginId, pageId -> backStack.add(PluginPageRoute(pluginId, pageId)) },
+            onOpenPlugin = { pluginId -> backStack.add(PluginPageRoute(pluginId)) },
         )
     }
     entry<PluginPageRoute> { key ->
         com.mine.minechat.feature.tools.PluginPageScreen(
             pluginId = key.pluginId,
-            pageId = key.pageId,
             onBack = { backStack.removeLastOrNull() },
         )
     }

@@ -32,6 +32,7 @@ data class McpServerDetailRoute(val serverId: String) : NavKey
 @Serializable
 data class AssistantLocalToolsRoute(val assistantId: String) : NavKey
 
-// 插件页面（D10 参数化路由）：所有插件的 UI DSL 页面共用这一个 entry。
+// 插件子页面（D10 参数化路由，2026-11-09 用户裁定改形）：每插件一个 entry，
+// 页内装载该插件 manifest 声明的全部页面（不再按 pageId 寻址单页）。
 @Serializable
-data class PluginPageRoute(val pluginId: String, val pageId: String) : NavKey
+data class PluginPageRoute(val pluginId: String) : NavKey

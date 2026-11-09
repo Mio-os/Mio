@@ -31,7 +31,7 @@
     <string name="tools_plugin_import">导入插件</string>
     <string name="tools_plugin_empty">暂无插件</string>
     <string name="tools_plugin_uninstall">卸载</string>
-    <string name="tools_plugin_open_page">打开页面</string>
+    <string name="tools_plugin_no_page">该插件没有声明页面</string>
     <string name="tools_plugin_install_title">安装插件「%1$s」？</string>
     <string name="tools_plugin_install_version">版本：%1$s</string>
     <string name="tools_plugin_install_permissions">权限：%1$s</string>

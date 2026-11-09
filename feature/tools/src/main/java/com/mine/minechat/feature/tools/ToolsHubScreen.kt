@@ -28,7 +28,7 @@ fun ToolsHubScreen(
     onBack: () -> Unit = {},
     onToolSetClick: (String) -> Unit = {},
     onServerClick: (String) -> Unit = {},
-    onOpenPage: (pluginId: String, pageId: String) -> Unit = { _, _ -> },
+    onOpenPlugin: (pluginId: String) -> Unit = {},
     localToolsViewModel: LocalToolsViewModel = koinViewModel(),
     mcpViewModel: McpServersViewModel = koinViewModel(),
     pluginViewModel: PluginViewModel = koinViewModel(),
@@ -113,7 +113,7 @@ fun ToolsHubScreen(
                 plugins = plugins,
                 onEnabledChange = pluginViewModel::setEnabled,
                 onUninstall = pluginViewModel::uninstall,
-                onOpenPage = onOpenPage,
+                onOpenPlugin = onOpenPlugin,
             )
         }
     }

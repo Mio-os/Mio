@@ -28,13 +28,14 @@ import com.mine.minechat.core.plugin.PluginPageSpec
 import com.mine.minechat.core.plugin.PluginToolSpec
 import kotlinx.serialization.json.buildJsonObject
 
-// 插件分区内容体（D11 第三段）：已装列表（启停开关）+ 点条目出动作面板（打开页面 / 卸载）。
+// 插件分区内容体（D11 第三段，2026-11-09 用户裁定交互改形）：
+// 点条目直进该插件子页面（同本地工具/MCP 条目待遇）；长按出动作面板（卸载）。
 @Composable
 internal fun PluginContent(
     plugins: List<InstalledPlugin>,
     onEnabledChange: (String, Boolean) -> Unit,
     onUninstall: (String) -> Unit,
-    onOpenPage: (pluginId: String, pageId: String) -> Unit,
+    onOpenPlugin: (String) -> Unit,
 ) {
     var sheetFor by remember { mutableStateOf<InstalledPlugin?>(null) }
     if (plugins.isEmpty()) {
@@ -51,7 +52,8 @@ internal fun PluginContent(
             CardGroup {
                 plugins.forEach { plugin ->
                     item(
-                        onClick = { sheetFor = plugin },
+                        onClick = { onOpenPlugin(plugin.manifest.id) },
+                        onLongClick = { sheetFor = plugin },
                         headlineContent = { Text(plugin.manifest.name) },
                         supportingContent = { Text(pluginSummary(plugin)) },
                         trailingContent = {
@@ -66,20 +68,9 @@ internal fun PluginContent(
         }
     }
     sheetFor?.let { plugin ->
-        val actions = buildList {
-            if (plugin.manifest.pages.isNotEmpty()) {
-                add(
-                    SheetAction(
-                        icon = AppIcons.Agent,
-                        label = stringResource(R.string.tools_plugin_open_page),
-                        onClick = {
-                            onOpenPage(plugin.manifest.id, plugin.manifest.pages.first().id)
-                            sheetFor = null
-                        },
-                    ),
-                )
-            }
-            add(
+        EntityActionSheet(
+            title = plugin.manifest.name,
+            actions = listOf(
                 SheetAction(
                     icon = AppIcons.Settings_Delete,
                     label = stringResource(R.string.tools_plugin_uninstall),
@@ -89,11 +80,7 @@ internal fun PluginContent(
                         sheetFor = null
                     },
                 ),
-            )
-        }
-        EntityActionSheet(
-            title = plugin.manifest.name,
-            actions = actions,
+            ),
             onDismiss = { sheetFor = null },
         )
     }
@@ -128,7 +115,7 @@ private fun PluginContentPreview() {
             ),
             onEnabledChange = { _, _ -> },
             onUninstall = {},
-            onOpenPage = { _, _ -> },
+            onOpenPlugin = {},
         )
     }
 }

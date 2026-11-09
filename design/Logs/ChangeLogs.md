@@ -1,3 +1,17 @@
+## 2026-11-09 · 插件交互改形（用户裁定）：每插件一个子页面 + 点行直进，路由去 pageId
+
+- **用户裁定与现状问题**：① 插件条目应与本地工具/MCP 条目同待遇——点行直进该插件专属子页面（原设计是点行先弹三点动作面板、再点「打开页面」两跳）；② 原路由 `PluginPageRoute(pluginId, pageId)` 只能进 manifest 声明的**第一个页面**（DSL 无页内跳转节点，第二页起永远到不了）。
+- **改了什么（6 文件）**：
+  1. `ToolsRoute.kt`：`PluginPageRoute(pluginId, pageId)` → **`PluginPageRoute(pluginId)`**——每插件一个 entry，页内装载其全部声明页面。
+  2. `PluginPageViewModel.kt`：`load(pluginId, pageId)` → `load(pluginId)`，`Page(manifest, spec)` → `Plugin(manifest, pages)` 全量装载（缺插件归一 null）；Action Router（输入 → JSON 实参 → runAction）不动。
+  3. `PluginPageScreen.kt`：标题 = 插件名；渲染该插件**全部页面**（单页直出、多页 = 页标题小节堆叠）；无页插件 = EmptyStateHint「该插件没有声明页面」占位；底部动作结果区不动。
+  4. `PluginContent.kt`：**点行直进插件子页面**（`onOpenPlugin(id)`），**长按弹 EntityActionSheet（仅卸载）**——「打开页面」动作随直进退役；启停 Switch 不动。
+  5. `ToolsHubScreen.kt` / `SettingsNavEntries.kt`：接线改形（`onOpenPage(String,String)` → `onOpenPlugin(String)`）；strings 删「打开页面」、增「该插件没有声明页面」。
+  6. 顺带修（与本次无关的存量断裂）：`ToolsLayoutTestFakes.kt` 的 `FakeSessionRepository` 补 `observeMemorySessions/observeMemorySessionsOfAssistant` 两 override（记忆沉淀加接口后 fake 未同步，`:feature:tools` 测试编译一直红）。
+- **导航答疑（用户问「插件页和设置页是一个页面吗？」）**：不是——栈上是三个独立 entry：Home（设置页签）→ ToolsHub（插件页签所在）→ PluginPage；返回一次只 pop 一级，插件页返回必落工具集合页插件页签，再返回才到设置主页。代码上不存在一次跨两级 pop 的路径；用户实测如仍见「一按返回直达设置主页」，按验收清单第 5 条回报现象再定点查。
+- **验证**：`:feature:tools:testDebugUnitTest`（PluginPageViewModelTest 3 例改写：按 pluginId 装载全部声明页面〔两页 fixture〕/ 缺插件归一 null / Action Router 两例不动）+ `:app:compileDebugKotlin` + lineGate 全绿。**真机走查归用户**（验收清单见对话）。
+- **连带**：FILETREE 六条（ToolsRoute/PluginContent/PluginPageScreen/PluginPageViewModel/PluginPageViewModelTest/strings 描述）；本条。方案档案 `功能/插件生态/方案.md` 已冻结不改（D10 改形结论以本条为准）。
+
 ## 2026-11-09 · 公式预抽取边界修复：三条件对齐 + 转义奇偶 + 围栏防护补齐 + MathParser 摘挂（待办 #77 当日闭环）
 
 - **改了什么（4 件）**：
