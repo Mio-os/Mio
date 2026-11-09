@@ -29,14 +29,8 @@ import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.feature.chat.message.parts.BubbleParts
 import com.mine.minechat.feature.chat.message.parts.DeliverableBar
-import com.mine.minechat.feature.chat.message.parts.FoldedBoxCard
 import com.mine.minechat.feature.chat.message.parts.LocalBodyStreaming
 import com.mine.minechat.feature.chat.message.parts.LocalMessageSurfaceVisible
-import com.mine.minechat.feature.chat.message.parts.MessagePartBlock
-import com.mine.minechat.feature.chat.message.parts.PartBlockItem
-import com.mine.minechat.feature.chat.message.parts.foldBlocks
-import com.mine.minechat.feature.chat.message.parts.foldKey
-import com.mine.minechat.feature.chat.message.parts.groupMessageParts
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import dev.chrisbanes.haze.HazeState
@@ -48,9 +42,6 @@ private val AvatarBubbleGap = 8.dp
 private val ActionRowGap = 2.dp
 // 思考容器与正文容器之间的行距（外层 spacedBy(4.dp)，两容器不再被大气泡包裹）
 private val BlockSpacing = 4.dp
-// 块装箱 grace 离场两段时长：先原位照渲染（吸收窗），再等收缩动画收完才摘节点
-private const val GraceMillis = 350L
-private const val GraceExitMillis = 400L
 
 // 单条消息气泡：用户靠右、助手靠左（头部行 + 正文容器 + 操作行 + 统计行），随内容收窄。
 // 各区块显隐由 MessageDisplayConfig 开关控制；streaming=true 时操作/统计行换装同构占位；skin+depth 供显示端正则换肤。

@@ -44,7 +44,11 @@ open class GFMFlavourDescriptor(
         override fun getParserSequence(): List<SequentialParser> {
             return listOf(AutolinkParser(listOf(MarkdownTokenTypes.AUTOLINK, GFMTokenTypes.GFM_AUTOLINK)),
                     BacktickParser(),
-                    MathParser(),
+                    // [MineChat patch] 摘除 MathParser 解析链挂载（2026-11-09）——公式定位唯一路径 =
+                    // feature 层 extractMath 预抽取（三条件边界 + \$ 转义奇偶，见 feature/chat MarkdownMath.kt）。
+                    // 解析器级公式与预抽取双轨不一致（latex 关闭时 $x$ 被剥壳成 span.math 且消费侧无人处理；
+                    // $5…$10 货币防护被预抽取先执行绕过），收口单路径后 $ 在解析器层一律字面输出
+                    // （无 provider 的 DOLLAR 叶子由 visitLeaf 按原文输出）。MathParser.kt 本体保留随上游 rebase。
                     ImageParser(),
                     InlineLinkParser(),
                     ReferenceLinkParser(),

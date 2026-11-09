@@ -19,10 +19,16 @@
      参照上游 markdown 库（Apache 2.0）的同功能补丁。
   4. `parser/sequentialparsers/impl/MathParser.kt` — `$` 货币误判防护（`$5 … $10` 不再误解析为公式）。
      参照上游 markdown 库（Apache 2.0）的同功能补丁。
-- **行为基线**：vendored 树 = 上游基线 + 上述三组功能补丁（行为基线见本文件登记）。
-  回归门：`feature/chat` 的 `HtmlPassthroughProbeTest`（探针锁定 HTML passthrough 行为）。
+  5. `flavours/gfm/GFMFlavourDescriptor.kt` — **摘除 MathParser 解析链挂载**（2026-11-09）。
+     公式定位唯一路径 = feature 层 `extractMath` 预抽取；解析器级公式与预抽取双轨不一致
+     （latex 关闭时 `$x$` 被剥壳成 span.math 且消费侧无人处理；`$5…$10` 货币防护被预抽取
+     先执行绕过），收口单路径后 `$` 在解析器层一律字面输出（无 provider 的 DOLLAR 叶子由
+     visitLeaf 按原文输出）。MathParser.kt 本体保留（上游 rebasable，第 4 条防护补丁随文件走）。
+- **行为基线**：vendored 树 = 上游基线 + 上述五组功能补丁（行为基线见本文件登记）。
+  回归门：`feature/chat` 的 `HtmlPassthroughProbeTest`（探针锁定 HTML passthrough 行为）+
+  `MarkdownMathTest` / `MarkdownMathPipelineTest`（公式边界，2026-11-09 起）。
 - **rebase 上游流程**：取上游新版 `src/commonMain/kotlin` 全树覆盖 → 重做 CommonDefs.kt 合并 →
-  重放上述 2/3/4 三组补丁（`git diff` 对照上游新版）→ 跑 `HtmlPassthroughProbeTest` + richtext 全量回归。
+  重放上述 2/3/4/5 四组补丁（`git diff` 对照上游新版）→ 跑 `HtmlPassthroughProbeTest` + richtext 全量回归。
 
 ## ② 公式引擎（已落地，2026-09-19）
 

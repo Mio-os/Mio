@@ -111,3 +111,14 @@ internal fun describePart(part: ChatMessagePart): String = when (part) {
     is ChatMessagePart.Summary -> "Summary(len=${part.content.length}, folded=${part.foldedFromId}→${part.foldedToId}, created=${part.createdAt})"
     is ChatMessagePart.Deliverable -> "Deliverable(path=${part.path}, desc=${part.description})"
 }
+
+// 块的稳定 key（跨追加稳定）：思考链取首步身份，内容块取 partIndex（自 MessageFold.kt 迁入）
+internal fun MessagePartBlock.foldKey(): String = when (this) {
+    is MessagePartBlock.ThinkingBlock -> "chain_" + when (val s = steps.firstOrNull()) {
+        is ChatMessagePart.Thinking -> "t${s.createdAt}"
+        is ChatMessagePart.Tool -> "u${s.name}_${s.arguments.hashCode()}"
+        null -> "empty"
+        else -> "x${hashCode()}"
+    }
+    is MessagePartBlock.ContentBlock -> "content_$partIndex"
+}

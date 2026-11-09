@@ -21,6 +21,7 @@ import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
+import com.mine.minechat.feature.chat.message.UserBodyBubble
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.ProvideRichContentContext
 import com.mine.minechat.feature.chat.message.parts.respectMessageSurface
 
@@ -43,8 +44,25 @@ internal fun BubbleParts(
 ) {
     val blocks = remember(renderParts) { renderParts.groupMessageParts() }
     if (isUser) {
-        // 用户消息无过程段：逐块走旧分派（正文气泡/附件渲染原样保留）
-        blocks.forEach { block -> key(block.foldKey()) { PartBlockItem(block, isUser, config, messageId) } }
+        // 用户消息无过程段：正文气泡 + 附件直排（原 PartBlockItem 内联，旧分派器已退役）
+        blocks.forEach { block ->
+            key(block.foldKey()) {
+                val content = block as? MessagePartBlock.ContentBlock
+                if (content != null) {
+                    ProvideRichContentContext(
+                        messageId, content.partIndex, config.mermaidEnabled, config.richHtmlEnabled,
+                    ) {
+                        when (val part = content.part) {
+                            is ChatMessagePart.Text -> UserBodyBubble(part.content, config)
+                            is ChatMessagePart.Image -> ImageAttachment(part.url)
+                            is ChatMessagePart.Document -> DocumentAttachment(part.fileName)
+                            is ChatMessagePart.Summary -> SummaryBlock(part, config)
+                            else -> Unit
+                        }
+                    }
+                }
+            }
+        }
         return
     }
     val haze = config.hazeState

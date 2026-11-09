@@ -1,3 +1,21 @@
+## 2026-11-09 · 公式预抽取边界修复：三条件对齐 + 转义奇偶 + 围栏防护补齐 + MathParser 摘挂（待办 #77 当日闭环）
+
+- **改了什么（4 件）**：
+  1. `MarkdownMath.kt` 行内正则三条件对齐（开 $ 后非空白 + 内容尾非空白 + 闭 $ 后不跟 $/数字）——`$5 到 $10` 货币不再误抽成公式（修复前预抽取无边界规则，且先于解析器执行把 vendored MathParser 的货币防护整个绕过）；`$x$2` 随之退化为字面文本 = 与解析器语义一致的已接受取舍。
+  2. 同文件 `escapedDollar` 反斜杠奇偶判定——`\$` 是字面美元（`\$a 和 \$b` 不误抽，仅靠数字边界救不了此例，转义判定独立存在），`\\$` 中真 $ 不误伤；扫描期数奇偶，不硬塞 regex lookbehind。
+  3. 同文件 CODE_REGEX 补 `~~~` 围栏（修复前 protectFenceLines 认 ~~~ 而 CODE_REGEX 不认，两处口径不一）+ 流式半围栏（有开无闭护到串尾，闭合帧自愈）；缩进代码块不设防 = 已决策的已知取舍（CommonMark 缩进代码判定需段落延续跟踪，预抽取层做不全）。
+  4. vendored `GFMFlavourDescriptor` 摘除 MathParser 解析链挂载（`[MineChat patch]`）——根治 latex 关闭时 `$x$` 被剥壳成 span.math、定界符静默消失（与「按原文渲染」注释矛盾的独立 bug）；收口后预抽取 = 公式定位唯一路径，$ 在解析器层一律字面（无 provider 的 DOLLAR 叶子由 visitLeaf 原文输出），「同一语法规则两阶段生效导致上游防护被下游绕过」的架构隐患消除。
+- **行为变化**：latex 开启时货币/转义美元/空白邻接 $ 对不再被吞成公式；latex 关闭时 `$x$` 按原文显示（修复前显示裸 `x`）；latex 开启时跨行 $ 对不再被解析器剥壳（此前预抽取拒收后 MathParser 会接手成 span.math）。
+- **验证**：`MarkdownMathTest` 21 例（防回归 11 + 边界锁定 10，原缺口表征断言全部翻转）+ `MarkdownMathPipelineTest` 4 例翻转；feature:chat 全量 390 例绿（含回归门 HtmlPassthroughProbeTest 39 + LatexStreamingToleranceTest 5，vendored 改动后全过）+ lineGate 硬门过。意外收获：三条件顺带拦下缩进代码块内的 `$5 … $10`（内容尾空白），取舍存照改用公式形态输入。
+- **连带**：`core/renderengine/NOTICE.md`（改动清单 +5、rebase 流程三组→四组补丁、回归门补公式两测）+ `core/renderengine/CLAUDE.md` 规则 9 同步；成品文档 `渲染管线与流式时序.md` §9 重写（原「公式未实现」陈旧口径，含 latex 开关真实接线）；FILETREE 三条；待办 #77 移入已消化。
+
+## 2026-11-09 · 公式预抽取边界核查：测试先行落 22 例（对照 rikkahub 3.1.2，不改实现）
+
+- **背景**：对照 rikkahub 3.1.2 公式边界修复发现本管线独立缺口——`extractMath` 预抽取先于解析器执行，vendored MathParser 的 `$` 货币防护被绕过（`$5 到 $10` 误抽成公式）。裁决（用户 + GPT 复核）：不重写、局部修复、**测试先行**——本轮只加测试不改实现。
+- **落地**：`MarkdownMathTest`（18 例）+ `MarkdownMathPipelineTest`（4 例），全绿。防回归组锁死 CJK/标点/括号/加粗紧贴抽取（rikkahub v0.1.4 边界规则误伤场景，本预抽取架构天然免疫）+ 行内/围栏代码跳过；缺口表征组断言现状、逐条留 [预期] 注释（修复时翻转）：货币对、`\$` 转义数字与字母（单条件数字防护救不了字母例，转义判定必须独立）、开侧/闭侧空白、闭侧跟数字、`~~~` 围栏（protectFenceLines 认 ~~~ 而 CODE_REGEX 不认，两处口径不一）、缩进代码块。
+- **新实锤**：latex 关闭时 `$x$` 被 MathParser 剥壳成 `span.math`（消费侧无人处理该 span）→ 定界符静默消失，与 MarkdownMath.kt「按原文渲染」注释直接矛盾（独立 bug，修复轮一并决策）；latex 关闭时货币文本保持原文 = 守卫唯一未被绕过的路径。
+- **验证**：`:feature:chat:testDebugUnitTest` 定向 22 例 0 失败；lineGate 硬门通过。连带：FILETREE 两测试条目；待办 #77（修复轮排期）。
+
 ## 2026-11-09 · 修复：装插件即崩（release）——R8 裁掉 Rhino 反射加载的引擎类，整包 keep 补齐
 
 - **现象**：导入 AI 写的 jsonlens.zip（实测完全合规：三工具同名函数齐全、permissions 空正确、页面 DSL 规范）→ 安装预检 compileCheck 即 FATAL。插件无辜，是 release 构建问题。
@@ -206,6 +224,16 @@
 - **影响什么逻辑**：零行为变化（纯文档 + 注释）。「窗口层永不真玻璃」不再是铁律——弹窗玻璃将来只受跨窗采样技术事实约束；ST 四件套新功能设计不再受「只接四件套 / 永不适配」边界约束。材质系统评审稿 D13/F4/T2 同步从「铁律不动」改「技术暂缓」。
 - **验证**：`:feature:chat:compileDebugKotlin` + `:core:designsystem:compileDebugKotlin` + `lineGate` 硬门全绿（14 个 Screen 软上限警告为存量，与本次无关）。
 - **连带**：docs-rules §3 claude/ 名录、architecture §1/§7 指针、提示词组装管线流程图两处指针、FILETREE（claude/ 区 −2 节点 + ui-rules 条目改写 + ST边界 档案节点 + 5 处引用行清洗）；本条。
+
+## 2026-11-09 · 旧容器统一退役（用户令：观感确认后清除）——8 文件删除 + foldKey 迁移 + PartBlockItem 内联
+
+- **背景**：新 UI（BubbleParts/ProcessFoldRow/ProcessFoldSteps/DeliverableBar）上线并经用户真机确认观感后，按当初约定统一清除旧容器死代码。
+- **删除 8 文件**（全部无活引用，grep 确认）：`MessagePartBlocksRenderer.kt`（旧渲染器）、`ThinkingBlock.kt`（旧思考卡）、`FoldedBoxCard.kt`（盒头卡+弹窗+PartBlockItem）、`MessageFold.kt`（折叠策略）、`ReasoningStep.kt`（旧推理步骤）、`ReasoningPreviewTailPin.kt`（预览尾钉）、`ToolStep.kt`（旧工具步骤+底部弹窗）、`MessageFoldTest.kt`（折叠策略单测）。
+- **迁移**：`foldKey()` 从 MessageFold.kt 迁入 MessagePartBlocks.kt（数据模型收编——BubbleParts 唯一消费者）；用户消息渲染从 PartBlockItem 内联进 BubbleParts（消灭对已删文件的依赖）；`AssistantBodyBubble` 从 MessageBodyBubble.kt 删除（UserBodyBubble 保留——用户消息唯一气泡体）。
+- **R8 修复**：内联代码中 `return@key` 非本地返回生成 `$$$NON_LOCAL_RETURN$$$` 合成类名，R8 无法进 dex——改 if 分支消除。
+- **影响什么逻辑**：零功能变化——新 UI 是唯一渲染路径，删除的全是无调用点的死代码。表面槽 Thinking/FoldedBox/FoldedBoxDialog 仍在 SurfaceSlot 枚举（冻结契约 13 槽，槽位清理由材质系统另批拍板）。
+- **验证**：clean 编译 + lineGate + `:feature:chat` 单测 + assembleRelease 全绿；`minechat-release-20261109-14-45.apk` 已出，装机时设备断连——**待连机 adb install -r**。
+- **连带**：FILETREE（8 条目删除 + MessagePartBlocks/MessageBodyBubble/BubbleParts/MessageBubble 改写）；本条。
 
 ## 2026-11-09 · 双修：幽灵思考解析层根治（isBlank 六通道统一）+ 工具详情容器毛玻璃穿参
 

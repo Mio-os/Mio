@@ -22,16 +22,22 @@ import org.intellij.markdown.parser.LinkMap
 import org.intellij.markdown.parser.MarkdownParser
 import java.net.URI
 
-// 代码段（围栏 + 行内代码）保护：抽取公式时跳过，避免把代码里的 $ 当公式
-private val CODE_REGEX = Regex("```[\\s\\S]*?```|`[^`\\n]*`")
+// 代码区保护（抽取公式时跳过，避免把代码里的 $ 当公式）：闭合围栏（``` 与 ~~~，与 protectFenceLines 同口径）
+// + 流式半围栏（有开无闭护到串尾，闭合帧自愈回闭合分支）+ 行内代码。
+private val CODE_REGEX = Regex("```[\\s\\S]*?```|~~~[\\s\\S]*?~~~|```[\\s\\S]*$|~~~[\\s\\S]*$|`[^`\\n]*`")
 // 块公式定界符：$$…$$（TeX 原始）与 \[…\]（LaTeX 推荐，跨行）
 private val BLOCK_MATH_REGEXES = listOf(
     Regex("\\$\\$([\\s\\S]+?)\\$\\$"),
     Regex("\\\\\\[([\\s\\S]+?)\\\\\\]"),
 )
-// 行内公式定界符：$…$（TeX 原始，非 $$）与 \(…\)（LaTeX 推荐，单行）
+// 行内公式定界符：$…$（TeX 原始，非 $$）与 \(…\)（LaTeX 推荐，单行）。
+// $…$ 三条件与 vendored MathParser 语义对齐（2026-11-09 修复，防「$5 到 $10」货币误抽）：
+//   开 $ 后非空白（(?=\S)）+ 内容尾非空白（[^$\n]*?[^\s$\n]）+ 闭 $ 后不跟 $ 或数字（(?![\$\d]；
+//   $x$2 随之退化为字面文本 = 与解析器语义一致的已接受取舍）。\$ 转义由 escapedDollar 奇偶判定兜
+//   （正则不硬塞 lookbehind）；解析器级 MathParser 已自 GFM 解析链摘除（vendored [MineChat patch]），
+//   本预抽取 = 公式定位唯一路径。
 private val INLINE_MATH_REGEXES = listOf(
-    Regex("\\$(?!\\$)([^$\\n]+?)\\$(?!\\$)"),
+    Regex("\\$(?!\\$)(?=\\S)([^$\\n]*?[^\\s$\\n])\\$(?![\\$\\d])"),
     Regex("\\\\\\(([^\\n]+?)\\\\\\)"),
 )
 // 公式占位符： + (B|I) + idx + 
@@ -97,19 +103,25 @@ internal fun holdTrailingHalfTag(content: String): String {
     return if (tagStart) content.substring(0, lt) else content
 }
 
-// 把 $$…$$ / \[…\]（块）与 $…$ / \(…\)（行内）抽成占位符（跳过代码段），公式源码按序入 formulas。
+// 把 $$…$$ / \[…\]（块）与 $…$ / \(…\)（行内）抽成占位符（跳过代码区与 \$ 转义），公式源码按序入 formulas。
+// 已知取舍：缩进代码块（4 空格）不设防——CommonMark 缩进代码判定需段落延续跟踪，预抽取层做不全，
+// 风险低（模型代码输出走围栏），登记于 MarkdownMathTest。
 internal fun extractMath(content: String, formulas: MutableList<String>): String {
     val protected = CODE_REGEX.findAll(content).map { it.range }.toList()
     fun intersects(a: IntRange, b: IntRange) = a.first <= b.last && b.first <= a.last
     val hits = buildList {
         BLOCK_MATH_REGEXES.forEach { regex ->
             regex.findAll(content).forEach { m ->
-                if (protected.none { intersects(m.range, it) }) add(Triple(m.range, m.groupValues[1], true))
+                if (protected.none { intersects(m.range, it) } && !delimitersEscaped(content, m)) {
+                    add(Triple(m.range, m.groupValues[1], true))
+                }
             }
         }
         INLINE_MATH_REGEXES.forEach { regex ->
             regex.findAll(content).forEach { m ->
-                if (protected.none { intersects(m.range, it) }) add(Triple(m.range, m.groupValues[1], false))
+                if (protected.none { intersects(m.range, it) } && !delimitersEscaped(content, m)) {
+                    add(Triple(m.range, m.groupValues[1], false))
+                }
             }
         }
     }.sortedBy { it.first.first }
@@ -120,6 +132,23 @@ internal fun extractMath(content: String, formulas: MutableList<String>): String
         sb.replace(range.first, range.last + 1, "${if (block) "B" else "I"}$i")
     }
     return sb.toString()
+}
+
+// $ 定界符被 \$ 转义（开或闭任一侧前紧跟奇数个反斜杠）= 字面美元，命中作废；偶数个（含零）=
+// 转义的反斜杠（\\）+ 真 $，照常抽取。只判定界符本身，公式内文的 \$ 属公式内容不动；
+// \(…\) 形态无 $ 不受此判。奇偶在扫描期数，不硬塞 regex lookbehind。
+private fun delimitersEscaped(content: String, m: MatchResult): Boolean =
+    m.value.startsWith("$") &&
+        (escapedDollar(content, m.range.first) || escapedDollar(content, m.range.last))
+
+private fun escapedDollar(content: String, dollarIndex: Int): Boolean {
+    var i = dollarIndex - 1
+    var count = 0
+    while (i >= 0 && content[i] == '\\') {
+        count++
+        i--
+    }
+    return count % 2 == 1
 }
 
 // 若整段文本是单一「块公式占位符」，返回其 latex；否则 null（交给行内渲染）。
