@@ -3,9 +3,6 @@
     <string name="automation_title">自动化</string>
     <string name="automation_empty">暂无自动化任务</string>
     <string name="automation_system_badge">内置</string>
-    <string name="automation_no_runs">还没有运行记录</string>
-    <string name="automation_run_completed">完成 · %1$d 秒</string>
-    <string name="automation_run_failed">失败：%1$s</string>
     <string name="automation_create">新建任务</string>
     <string name="automation_edit">编辑</string>
     <string name="automation_save">保存</string>
@@ -33,6 +30,7 @@
     <string name="automation_event_context_compacted">上下文压缩后</string>
     <string name="automation_event_app_hidden">应用切后台</string>
     <string name="automation_event_app_started">应用启动</string>
+    <string name="automation_event_or_hint">满足任一开启条件即触发（OR）</string>
     <string name="automation_field_required">标题和提示词不能为空</string>
     <string name="automation_field_invalid">触发参数格式不对</string>
 </resources>

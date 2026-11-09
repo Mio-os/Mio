@@ -42,7 +42,7 @@ internal fun triggerTypeOf(trigger: AutomationTrigger): TriggerType = when (trig
     is AutomationTrigger.Event -> TriggerType.EVENT
 }
 
-// 类型标签（组合态解析）
+// 类型标签（组合态解析；事件条件标签/WIRED_EVENTS 共用 AutomationTriggerForm.kt 的共享件）
 @Composable
 private fun TriggerType.label(): String = stringResource(
     when (this) {
@@ -53,26 +53,6 @@ private fun TriggerType.label(): String = stringResource(
         TriggerType.WEEKLY -> R.string.automation_trigger_weekly
         TriggerType.CRON -> R.string.automation_trigger_cron
         TriggerType.EVENT -> R.string.automation_trigger_event
-    },
-)
-
-// 编辑器可接线的事件（2026-11-09 已接线的五件；job_finished 常量保留未接线不进选择器）
-internal val WIRED_EVENTS = listOf(
-    AutomationEvent.TURN_FINISHED,
-    AutomationEvent.SESSION_LEFT,
-    AutomationEvent.CONTEXT_COMPACTED,
-    AutomationEvent.APP_HIDDEN,
-    AutomationEvent.APP_STARTED,
-)
-
-@Composable
-private fun eventLabel(event: String): String = stringResource(
-    when (event) {
-        AutomationEvent.TURN_FINISHED -> R.string.automation_event_turn_finished
-        AutomationEvent.SESSION_LEFT -> R.string.automation_event_session_left
-        AutomationEvent.CONTEXT_COMPACTED -> R.string.automation_event_context_compacted
-        AutomationEvent.APP_HIDDEN -> R.string.automation_event_app_hidden
-        else -> R.string.automation_event_app_started
     },
 )
 

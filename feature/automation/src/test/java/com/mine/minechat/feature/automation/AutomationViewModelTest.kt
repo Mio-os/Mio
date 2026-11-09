@@ -2,6 +2,7 @@ package com.mine.minechat.feature.automation
 
 import com.mine.minechat.core.automation.engine.AutomationDispatcher
 import com.mine.minechat.core.domain.repository.AutomationRepository
+import com.mine.minechat.core.model.AutomationEvent
 import com.mine.minechat.core.model.AutomationRun
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.AutomationTrigger
@@ -59,6 +60,26 @@ class AutomationViewModelTest {
         override suspend fun clearRuns(taskId: String) = Unit
         override suspend fun deleteByAnchor(anchorId: String) = Unit
         override suspend fun sweepRuns(cutoff: Long) = Unit
+    }
+
+    @Test
+    fun `事件条件开关增删事件集`() = runTest(mainDispatcher) {
+        val repo = Repo()
+        val vm = AutomationViewModel(repo, FakeDispatcher())
+        val trigger = AutomationTrigger.Event(setOf(AutomationEvent.APP_HIDDEN))
+        vm.saveTask(null, "t", "p", trigger)
+        advanceUntilIdle()
+        val task = repo.store.value.single()
+        // 开一条
+        vm.setTriggerEvent(task, AutomationEvent.TURN_FINISHED, true)
+        advanceUntilIdle()
+        val opened = repo.store.value.single().trigger as AutomationTrigger.Event
+        assertEquals(setOf(AutomationEvent.APP_HIDDEN, AutomationEvent.TURN_FINISHED), opened.events, "开条件 = 事件集加项")
+        // 关一条
+        vm.setTriggerEvent(repo.store.value.single(), AutomationEvent.APP_HIDDEN, false)
+        advanceUntilIdle()
+        val closed = repo.store.value.single().trigger as AutomationTrigger.Event
+        assertEquals(setOf(AutomationEvent.TURN_FINISHED), closed.events, "关条件 = 事件集删项（OR 组合）")
     }
 
     private class FakeDispatcher : AutomationDispatcher {

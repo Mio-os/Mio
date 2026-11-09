@@ -69,9 +69,31 @@ internal fun triggerDescription(trigger: AutomationTrigger): String = when (trig
     is AutomationTrigger.Daily -> "每日 ${trigger.time}"
     is AutomationTrigger.Weekly -> "每周 ${trigger.weekdays.joinToString()} ${trigger.time}"
     is AutomationTrigger.Cron -> "cron ${trigger.expression}"
-    is AutomationTrigger.Event -> "事件触发"
+    is AutomationTrigger.Event -> "事件触发（OR）"
 }
 
 internal fun formatTimestamp(epochMs: Long): String =
     Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault())
         .format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))
+
+// ── 事件触发条件（已接线五件；job_finished 常量保留未接线不进选择器）──
+
+internal val WIRED_EVENTS = listOf(
+    com.mine.minechat.core.model.AutomationEvent.TURN_FINISHED,
+    com.mine.minechat.core.model.AutomationEvent.SESSION_LEFT,
+    com.mine.minechat.core.model.AutomationEvent.CONTEXT_COMPACTED,
+    com.mine.minechat.core.model.AutomationEvent.APP_HIDDEN,
+    com.mine.minechat.core.model.AutomationEvent.APP_STARTED,
+)
+
+// 事件条件人读标签（列表/详情/编辑器共用）
+@androidx.compose.runtime.Composable
+internal fun eventLabel(event: String): String = androidx.compose.ui.res.stringResource(
+    when (event) {
+        com.mine.minechat.core.model.AutomationEvent.TURN_FINISHED -> R.string.automation_event_turn_finished
+        com.mine.minechat.core.model.AutomationEvent.SESSION_LEFT -> R.string.automation_event_session_left
+        com.mine.minechat.core.model.AutomationEvent.CONTEXT_COMPACTED -> R.string.automation_event_context_compacted
+        com.mine.minechat.core.model.AutomationEvent.APP_HIDDEN -> R.string.automation_event_app_hidden
+        else -> R.string.automation_event_app_started
+    },
+)

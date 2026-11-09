@@ -2,10 +2,7 @@ package com.mine.minechat.feature.automation
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -14,23 +11,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.AutomationKind
-import com.mine.minechat.core.model.AutomationRun
-import com.mine.minechat.core.model.AutomationRunStatus
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.minechat.core.model.AutomationTrigger
 
-// 任务详情页（2026-11-09 D3）：定义摘要 + 启停 + 立即运行 + 运行记录 + 删除（USER）/编辑（USER）。
+// 任务详情页 = 配置页（2026-11-09 用户裁定重写）：总开关 + 立即运行 + 触发条件区——
+// Event 触发（记忆沉淀等）= 已接线条件逐个开关（OR：任一开启条件发生即触发）；
+// 时间触发 = 调度描述 + 编辑入口（USER）。不展示 run 历史。
 @Composable
 internal fun AutomationTaskDetail(
     viewModel: AutomationViewModel,
     onBack: () -> Unit,
 ) {
     val task by viewModel.selectedTask.collectAsStateWithLifecycle()
-    val runs by viewModel.runs.collectAsStateWithLifecycle()
     val current = task ?: return
 
     SettingsPage(
@@ -44,11 +41,14 @@ internal fun AutomationTaskDetail(
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingL)) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
+            modifier = Modifier.padding(bottom = Dimens.spacingL),
+        ) {
             CardGroup {
                 item(
                     headlineContent = { Text(stringResource(R.string.automation_enabled)) },
-                    supportingContent = { Text(triggerDescription(current.trigger)) },
+                    supportingContent = { Text(current.prompt) },
                     trailingContent = {
                         Switch(
                             checked = current.enabled,
@@ -57,24 +57,11 @@ internal fun AutomationTaskDetail(
                     },
                 )
                 item(
-                    headlineContent = { Text(stringResource(R.string.automation_run_now)) },
-                    supportingContent = { Text(current.prompt) },
                     onClick = { viewModel.runNow(current.id) },
+                    headlineContent = { Text(stringResource(R.string.automation_run_now)) },
                 )
             }
-            CardGroup {
-                item(headlineContent = { Text(stringResource(R.string.automation_runs)) })
-            }
-            if (runs.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.automation_no_runs),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.textColors.secondary,
-                    modifier = Modifier.padding(horizontal = Dimens.spacingL),
-                )
-            } else {
-                RunHistory(runs)
-            }
+            TriggerConfig(current, viewModel)
             if (current.kind == AutomationKind.USER) {
                 CardGroup {
                     item(
@@ -92,40 +79,38 @@ internal fun AutomationTaskDetail(
     }
 }
 
+// 触发条件区：Event 触发 = 条件开关（OR 组合）；时间触发 = 调度描述。
 @Composable
-private fun RunHistory(runs: List<AutomationRun>) {
-    // SettingsPage 内容槽自带整页滚动——这里用普通 Column（LazyColumn 嵌滚动 = 无穷高度崩溃；
-    // run 历史仓库侧倒序限量，普通列足够）
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.spacingL),
-        verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-    ) {
-        runs.forEach { run ->
-            RunRow(run)
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+private fun TriggerConfig(task: com.mine.minechat.core.model.AutomationTask, viewModel: AutomationViewModel) {
+    val trigger = task.trigger
+    if (trigger is AutomationTrigger.Event) {
+        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingL)) {
+            CardGroup {
+                WIRED_EVENTS.forEach { event ->
+                    item(
+                        headlineContent = { Text(eventLabel(event)) },
+                        trailingContent = {
+                            Switch(
+                                checked = event in trigger.events,
+                                onCheckedChange = { viewModel.setTriggerEvent(task, event, it) },
+                            )
+                        },
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.automation_event_or_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.textColors.secondary,
+                modifier = Modifier.padding(horizontal = Dimens.spacingL),
+            )
         }
-    }
-}
-
-// 单条 run 行：时间 + 状态 + 耗时
-@Composable
-private fun RunRow(run: AutomationRun) {
-    Column(Modifier.fillMaxWidth().padding(vertical = Dimens.spacingS)) {
-        Text(
-            text = formatTimestamp(run.startedAt),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.textColors.tertiary,
-        )
-        val statusText = when {
-            run.error != null -> stringResource(R.string.automation_run_failed, run.error ?: "")
-            run.status == AutomationRunStatus.COMPLETED ->
-                stringResource(R.string.automation_run_completed, run.durationMs / 1000)
-            else -> run.status.name
+    } else {
+        CardGroup {
+            item(
+                headlineContent = { Text(stringResource(R.string.automation_trigger_label)) },
+                supportingContent = { Text(triggerDescription(trigger)) },
+            )
         }
-        Text(
-            text = statusText,
-            style = MaterialTheme.typography.bodySmall,
-            color = if (run.error != null) MaterialTheme.textColors.danger else MaterialTheme.textColors.primary,
-        )
     }
 }

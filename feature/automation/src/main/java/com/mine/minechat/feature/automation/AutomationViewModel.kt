@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.automation.engine.AutomationDispatcher
 import com.mine.minechat.core.domain.repository.AutomationRepository
-import com.mine.minechat.core.model.AutomationRun
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.AutomationTrigger
 import com.mine.minechat.core.model.ExecutionKind
@@ -41,13 +40,6 @@ class AutomationViewModel(
     private val _page = MutableStateFlow<AutomationPage>(AutomationPage.ListPage)
     val page: StateFlow<AutomationPage> = _page.asStateFlow()
 
-    // 详情页的 run 历史（列表/编辑器态恒空流）
-    val runs: StateFlow<List<AutomationRun>> = _page
-        .flatMapLatest { page ->
-            (page as? AutomationPage.DetailPage)?.let { repo.runsOf(it.taskId) } ?: flowOf(emptyList())
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
     // 详情页任务本体（从任务热流现取，删除后自动变 null）
     val selectedTask: StateFlow<AutomationTask?> = _page
         .flatMapLatest { page ->
@@ -80,6 +72,18 @@ class AutomationViewModel(
 
     fun toggleEnabled(task: AutomationTask, enabled: Boolean) {
         viewModelScope.launch { repo.upsert(task.copy(enabled = enabled, updatedAt = System.currentTimeMillis())) }
+    }
+
+    // 事件条件开关（Event 触发任务）：开关 = 往事件集加/删；OR 组合——任一开启条件发生即触发。
+    // 全关 = 任务不再自动触发（等价停用，但不动总开关——用户自己选的粒度）。
+    fun setTriggerEvent(task: AutomationTask, event: String, enabled: Boolean) {
+        val trigger = task.trigger as? AutomationTrigger.Event ?: return
+        val events = if (enabled) trigger.events + event else trigger.events - event
+        viewModelScope.launch {
+            repo.upsert(
+                task.copy(trigger = AutomationTrigger.Event(events), updatedAt = System.currentTimeMillis()),
+            )
+        }
     }
 
     fun deleteTask(id: String) {
