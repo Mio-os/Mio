@@ -1,3 +1,10 @@
+## 2026-11-09 · 自动化 v2 立项：方案成稿（沉淀彻底归自动化 + 触发多选 + 后台三型，零代码待拍板）
+
+- **用户立法**：「记忆这个层级只关乎存储记忆，不关乎怎么去沉淀」——记忆层降级纯存储；沉淀之类后台任务一律以自动化为开始；后台任务分 3 型（子代理/记忆/通用）；6 种触发方式**可选一可选多**。
+- **方案要点（方案2.md）**：① 触发器单改集合（triggers: List，OR）+ 新增 Rounds(everyNTurns)（6 轮阈值从记忆调度器上提为一等触发器）；Event 族退役（turn_finished 降级为轮次计数信号）；② ExecutionKind 拆四：DELIVER（非后台）+ SUBAGENT/MEMORY/GENERIC（对齐三种派生会话）；③ 记忆调度器整体退役（闲置计时/6 轮常量/failed 标记/三级闸门全删），只留执行体（会话路 fork→MEMORY 会话 / 全域路 organize）；4 发射点退役只留 turn_finished；④ 播种改 triggers=[Rounds(6)]·MEMORY + 旧行自愈；SYSTEM 任务触发器可编辑。
+- **拍板项 D1–D6 待用户批**（六触发器口径 / 第三型=通用 / 三级开关退役 / 闲置退役 / SYSTEM 权限 / 记忆型仅 SYSTEM）；批后按 V1–V4 分期动源码。
+- **改了什么**：新档案 `design/功能/自动化/方案2.md`；分家台账 v2 轮 V1–V4 入册；全局台账 #79。**零代码**。
+
 ## 2026-11-09 · 自动化路由修（用户定谳「子页面返回必须回主页面」）：详情/编辑器从 VM 内部页面态改为一等路由
 
 - **用户报障与定性**：设置 → 自动化 → 点「记忆沉淀」→ 返回，直接落到**设置根页**（跳过自动化列表）。定性 = 路由关系错：详情/编辑器只是 `AutomationViewModel` 里的 `AutomationPage` 状态机（ListPage/DetailPage/EditorPage），**根本没有进返回栈**——系统返回/手势返回走 `NavDisplay.onBack`，直接 pop 掉整条 `AutomationRoute`，栈顶回到 HomeRoute（设置页签）。顶栏左上角箭头调 `viewModel.back()` 才回列表 ⇒ 同一页面两条返回路径行为分叉，这就是铁证。
