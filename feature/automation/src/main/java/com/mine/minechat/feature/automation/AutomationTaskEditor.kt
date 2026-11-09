@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ListItem
@@ -112,9 +111,10 @@ internal fun AutomationTaskEditor(
             ) { Text(stringResource(R.string.automation_save)) }
         },
     ) {
+        // SettingsPage 内容槽自带整页滚动——此处不得再套 verticalScroll（嵌套 = 无穷高度崩溃）
         Column(
-            modifier = Modifier.verticalScroll(rememberScrollState()).padding(bottom = Dimens.spacingL),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
+            modifier = Modifier.padding(bottom = Dimens.spacingL),
         ) {
             OutlinedTextField(
                 value = title,

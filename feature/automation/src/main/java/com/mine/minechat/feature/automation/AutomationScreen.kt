@@ -1,11 +1,8 @@
 package com.mine.minechat.feature.automation
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -65,48 +62,44 @@ private fun TaskListPage(
         if (tasks.isEmpty()) {
             EmptyStateHint(text = stringResource(R.string.automation_empty))
         } else {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()).padding(bottom = Dimens.spacingL),
-                verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
-            ) {
-                CardGroup {
-                    tasks.forEach { task ->
-                        item(
-                            onClick = { viewModel.openTask(task.id) },
-                            headlineContent = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = task.title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    if (task.kind == AutomationKind.SYSTEM) {
-                                        Text(
-                                            text = stringResource(R.string.automation_system_badge),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.textColors.tertiary,
-                                            modifier = Modifier.padding(start = Dimens.spacingS),
-                                        )
-                                    }
-                                }
-                            },
-                            supportingContent = {
+            // SettingsPage 内容槽自带整页滚动——此处不得再套 verticalScroll（嵌套 = 无穷高度崩溃）
+            CardGroup {
+                tasks.forEach { task ->
+                    item(
+                        onClick = { viewModel.openTask(task.id) },
+                        headlineContent = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = triggerDescription(task.trigger),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.textColors.secondary,
+                                    text = task.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
                                 )
-                            },
-                            trailingContent = {
-                                Switch(
-                                    checked = task.enabled,
-                                    onCheckedChange = { viewModel.toggleEnabled(task, it) },
-                                )
-                            },
-                        )
-                    }
+                                if (task.kind == AutomationKind.SYSTEM) {
+                                    Text(
+                                        text = stringResource(R.string.automation_system_badge),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.textColors.tertiary,
+                                        modifier = Modifier.padding(start = Dimens.spacingS),
+                                    )
+                                }
+                            }
+                        },
+                        supportingContent = {
+                            Text(
+                                text = triggerDescription(task.trigger),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.textColors.secondary,
+                            )
+                        },
+                        trailingContent = {
+                            Switch(
+                                checked = task.enabled,
+                                onCheckedChange = { viewModel.toggleEnabled(task, it) },
+                            )
+                        },
+                    )
                 }
             }
         }

@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -96,11 +94,13 @@ internal fun AutomationTaskDetail(
 
 @Composable
 private fun RunHistory(runs: List<AutomationRun>) {
-    LazyColumn(
+    // SettingsPage 内容槽自带整页滚动——这里用普通 Column（LazyColumn 嵌滚动 = 无穷高度崩溃；
+    // run 历史仓库侧倒序限量，普通列足够）
+    Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.spacingL),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
-        items(runs) { run ->
+        runs.forEach { run ->
             RunRow(run)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
