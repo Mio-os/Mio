@@ -1,4 +1,4 @@
-﻿MineChat/  (D:\Mine\MineChat)
+MineChat/  (D:\Mine\MineChat)
 │
 ├── app/                            · ① 前端模块 (presentation)：UI + 交互 + 导航 + DI + 资源
 │   ├── baselineprofile/            · Baseline Profile 生成模块（已 include 进 settings 并被 :app 以 baselineProfile 依赖 + 消费方插件接线，日常构建零产物、只参与配置；真机采集门槛 API 33+ 或 rooted 28+，跑 :app:generateReleaseBaselineProfile，产物自动并入 :app release 的 art profile 合并链）
@@ -32,7 +32,7 @@
 │           │   ├── HomeZoom.kt        · **Container Transform 同款**（2026-10-23 拍板，参照 AOSP TransitionAnimator/MDC MaterialContainerTransform，库拉于 D:\Mine）：pageVisibility（nav3 子转场，预测返回 seek 跟手）→ homeVisibility(zoomPair) + chatVisibility（时长反向）；**HomeZoomPane = morph 形状层**（bounds 自胶囊矩形〔含全圆角〕逐帧 lerp 至全屏、圆角归零——点的胶囊即动画第一帧；视窗式 clipPath 内容 + 形状内铺 surfaceContainerLow 底；Path 成员 rewind 复用）+ **ChatZoomPane = 交叉淡化旧侧**（跌破 0.4 全透明，纯 alpha RenderThread）+ TransitionInputBlocker；⚠ zoomPair 只能外部入参（nav3 拿不到转场目标态）
 │           │   ├── NavForegroundDecorator.kt · 栈顶门控 entry decorator（手势被吞根治层，2026-10-16）：逐 entry（含转场期间的旧页）provide LocalNavForeground（本页 key == 回退栈顶）；判定读 entries 发生在组合内 → 栈一变同帧重组、门控即时切换；实现模式对齐 nav3 官方 BackStackAwareLifecycleNavEntryDecorator（那件降 lifecycle，本件只发信号不动 lifecycle，影响面收窄到返回手势）
 │           │   ├── NavTransitions.kt  · 页面切换转场（Fade/Push/Pop + HomePush(240)/HomePop(200)，Navigation 3 全局共用）：HomePush/HomePop = chat↔home 专项零视觉时长载体——scaleIn/scaleOut 目标恒 1f（零像素变化，只为撑满转场时钟：nav3 不设 KeepUntilTransitionsFinished，载体为 0 会把出场页立刻拆掉、缩放中断；载体时长＝两页 tween 时长 ⇒ 进度与 fraction 同轴）
-│           │   ├── AutomationNavEntries.kt · EntryProviderScope<NavKey> 扩展：自动化家族三页 entry 装配（2026-11-09 自 SettingsNavEntries 拆出守 300 行硬门）——列表 AutomationRoute → 详情 AutomationTaskRoute(taskId) → 编辑器 AutomationTaskEditorRoute(taskId?) 三页各占一条路由；**子页必须是一等路由**（旧形态 = VM 内部页面态不进栈，系统返回直接弹掉整条 AutomationRoute 落回设置根页）；删除 = 详情页弹一层回列表，保存 = 弹回上一层（新建回列表、编辑回详情）
+│           │   ├── AutomationNavEntries.kt · EntryProviderScope<NavKey> 扩展：自动化家族**七页** entry 装配（2026-11-09 自 SettingsNavEntries 拆出守 300 行硬门）——列表 AutomationRoute → 详情 AutomationTaskRoute(taskId) → 偏好设置 AutomationPrefsRoute(taskId) → 模型/预设/工具三页（AutomationModelRoute / AutomationPresetRoute / AutomationToolRoute）+ 编辑器 AutomationTaskEditorRoute(taskId?)；**子页必须是一等路由**（旧形态 = VM 内部页面态不进栈，系统返回直接弹掉整条 AutomationRoute 落回设置根页）；删除 = 详情页弹一层回列表，保存 = 弹回上一层（新建回列表、编辑回详情）
 │           │   ├── SettingsNavEntries.kt · EntryProviderScope<NavKey> 扩展：设置家族 entry 装配 + HomeSettingsSlot——设置主页不是 entry（是 home 页签），内容经 slot 注入 home 容器；slot 刻意只收 pushSubPage 单入参不收 backStack：子页推栈属非缩放对，收成单入参则缩放对闸门只写一次（2026-10-19 ③起另收 bottomOverlayInset: Dp——悬浮栏总高穿给设置页签垫滚动末端内衬）；其余装配 = 个性化枢纽与**五**子页走 delegate preferenceEntries(backStack)（偏好域 2026-10-24 拆 SettingsPreferenceNavEntries.kt 守 300 行硬门：外观/聊天/**布局**/通用/调试 + 主题/字体配置与创建×4） + 本地工具×3 + MCP×2 + **插件详情 entry（PluginPageRoute 参数化单 entry，2026-11-09 复刻）** + 知识库×2 + 记忆×2（总览/文件编辑，2026-10-19 M1） + 工作环境×4（列表/详情/容器列表/容器信息页，M3） + 数据详情×2 + 数据管理×1 + 全局配置×1 + 语音×1 + 提供商×2 + 抓包×3（列表 + 详情子页）/ 日志×1 + **自动化三页走 delegate automationEntries(backStack)（2026-11-09 拆 AutomationNavEntries.kt 守 300 行硬门）**
 │   │   ├── PromptInjectionScreen.kt · **提示注入**页（app 壳）：`SettingsTabsPage` 底部药丸三段 = 预设（默认第一）/ 世界书 / 正则表达式；内容体复用 PresetBody / WorldBookBody / RegexGroupBody（**住 app 是因为三页分属三个 feature，禁止 feature 互依赖**）
 │   │   ├── PromptInjectionRoute.kt · 提示注入路由（app 壳内定义 NavKey）
@@ -852,7 +852,7 @@
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
 │       ├── src/main/
 │           ├── java/com/mine/minechat/feature/memory/
-│           │   ├── ScopedMemoryViewModel.kt · 记忆页 VM（#55 收口：**三 VM 合一**——薄壳唯一接 `bind(scope)`：全局恒 global() / 助手路由 id / 会话当前会话，同值去重换域 flatMapLatest 重订；未 bind = 流空默认且动作零仓库访问；files/status/**memorySessions（2026-11-09 面板分家：三域分流——SESSION→observeMemorySessions(id) / ASSISTANT→observeMemorySessionsOfAssistant / GLOBAL→observeMemorySessions(null)）**/tab/message/organize/createFile 全走绑定域；clearHistory 已退役〔run 行 24h TTL 自清，clearRuns 仓储口留给删会话/删助手级联〕）
+│           │   ├── ScopedMemoryViewModel.kt · 记忆页 VM（#55 收口：**三 VM 合一**——薄壳唯一接 `bind(scope)`：全局恒 global() / 助手路由 id / 会话当前会话，同值去重换域 flatMapLatest 重订；未 bind = 流空默认且动作零仓库访问；files/status/**memorySessions（2026-11-09 面板分家：三域分流——SESSION→observeMemorySessions(id) / ASSISTANT→observeMemorySessionsOfAssistant / GLOBAL→observeMemorySessions(null)）**/tab/message/organize/createFile 全走绑定域；clearHistory 已退役〔run 行 24h TTL 自清，clearRuns 仓储口留给删会话/删助手级联〕；**拖拽管线对齐 ProviderViewModel**：onMove 同步累积在 dragOrder 自身不回读派生流、_files 镜像拖拽中静默仓库回流、onDragFinished 结束一次性写 reorderPinned）
 │           │   ├── MemoryScreen.kt · 设置页薄壳（直连 **AssistantMemoryContent**〔#55 收口：三级归一，页签文案值相同显示零变化〕+ LaunchedEffect bind(global) + MemoryHistoryDialog〔沉淀会话列表，onOpenMemorySession 由 app 壳接线 SubagentChatRoute〕+ `rememberAppSnackbarState()`（全局态，宿主在 app 根层）；@Preview）
 │           │   ├── AssistantMemoryScreen.kt · 助手记忆页薄壳（LaunchedEffect(assistantId) bind(assistant(id))；收 shownByCategory 交内容本体；onOpenMemorySession 同上；@Preview）
 │           │   ├── SessionMemoryScreen.kt · 会话记忆页薄壳（2026-11-05 三域归一收官：LaunchedEffect(sessionId) bind(session(id))，与全局/助手**共用 AssistantMemoryContent 身体**——拖拽排序在会话域回归；入口 = 聊天配置盒「记忆」→ SessionMemoryRoute；点文件 → MemoryFileEditRoute(scope=session)；onOpenMemorySession 同上）
@@ -869,8 +869,9 @@
 │           └── res/values/strings.xml · 记忆文案（memory_*：标题/两栏页签/空态/新建弹窗〔label 栏语义〕/历史弹窗 + 状态四态含 D13 进度版 + assistant_memory_* + **memory_title_session + session_memory_organize（#55 会话页）** + 编辑页四字段〔文件名/描述/别名/正文〕+字节+保存）
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │           └── java/com/mine/minechat/feature/memory/
-│               ├── ScopedMemoryViewModelTest.kt · 记忆单 VM 契约单测（三 VM 合一后的合并面 + 2026-11-09 面板分家：bind 同域去重换域切流重发 / **沉淀会话列表三域分流** / 未 bind 流空默认零仓库访问 / 未 bind 动作全 no-op / bind 后新建清洗钉域页签定栏 + frontmatter 模板 + ifVersion="new" / 空白名提示不进仓库 / 重名拦截走绑定域 / 写结果冲突·拒绝文案 / 整理走当前域；清史例随 clearHistory 退役删除）；假件拆 ScopedMemoryTestFakes.kt（守 300 硬门）
-│               ├── ScopedMemoryTestFakes.kt · VM 测试假件（FakeMemoryRepository〔filesFlow 记域 + get/write 记账〕+ FakeSessionRepo〔沉淀会话两查询口记域 + emit 注入〕）
+│               ├── ScopedMemoryViewModelTest.kt · 记忆单 VM 契约单测（三 VM 合一后的合并面 + 2026-11-09 面板分家：bind 同域去重换域切流重发 / **沉淀会话列表三域分流** / 未 bind 流空默认零仓库访问 / 未 bind 动作全 no-op / bind 后新建清洗钉域页签定栏 + frontmatter 模板 + ifVersion="new" / 空白名提示不进仓库 / 重名拦截走绑定域 / 写结果冲突·拒绝文案 / 整理走当前域 / 两栏同时可寻址互不影响 / 空白栏不回落；拖拽契约拆 ScopedMemoryViewModelDragTest.kt，清史例随 clearHistory 退役删除）；假件拆 ScopedMemoryTestFakes.kt（守 300 硬门）
+│               ├── ScopedMemoryViewModelDragTest.kt · 拖拽契约单测 3 例（对齐 ProviderViewModel：连续换位同步累积在 dragOrder 自身不回读派生流 / 拖拽中仓库回流被闸门挡住 / 无换位松手零写库不误吞回流）
+│               ├── ScopedMemoryTestFakes.kt · VM 测试假件（FakeMemoryRepository〔filesFlow 记域 + get/write 记账 + reorderPinned 记账〕+ FakeSessionRepo〔沉淀会话两查询口记域 + emit 注入〕+ FakeScheduler〔statusFlow/organize 记域〕）
 │               └── MemoryFileEditViewModelTest.kt · 记忆文件编辑 VM 单测 6 例：文件不存在文案与已载不重查 / 装载（aliases joinToString(", ")、bytes、key）/ category·scope 解析 / 别名分词 "a, b，c,," → [a,b,c] / 改名迁移 key·saved 翻转 / 冲突·拒绝文案与 saving·loaded 守卫
 │   ├── datamanage/                 · 数据管理（设置→应用数据第二行；导出/导入单页 + 口令/预览/进度/重启；namespace com.mine.minechat.feature.datamanage；SAF 两段式，VM 只收流不持 Uri）
 │       ├── build.gradle.kts         · [构建配置·不展开]（依赖 core:model/domain/designsystem + Compose/activity-compose/lifecycle/navigation3/coroutines/serialization/Koin）
@@ -907,23 +908,32 @@
 │           │   ├── navigation/HomeRoute.kt · HomeRoute（data object，主页路由；进出场 = nav3 一等路由页 SinglePane，⚠ 不可再当覆盖层渲染——同路由双用即「Key HomeRoute was used multiple times」崩溃；缩放/淡入由 app 壳 HomeZoomPane 按本页在场度演：自胶囊锚点 0.72 长出 + 快速淡入、离场镜像回放，锚点由 chat 胶囊经 LocalHomeZoomAnchor 上报）
 │           │   └── di/HomeModule.kt · homeModule：viewModelOf(HomeViewModel)（VM 的仓库构造参数由 Koin 自动解析，仓库注册在 RepositoryModule）
 │           └── res/values/strings.xml · 主页文案（home_tab_*：主页/新建/设置 + home_title「MineChat」品牌标题（translatable=false）+ home_stats_*：今日用量/tokens/累计/今日消息/累计消息/占位）
-│   └── automation/                 · 自动化任务页（2026-11-09 v2 四轴 + 路由化：列表/详情/编辑器**三页各占一条路由**〔子页进返回栈，系统返回只弹一层〕；入口 = 设置›功能配置›「自动化」；namespace com.mine.minechat.feature.automation）
+│   └── automation/                 · 自动化任务页（2026-11-09 v2 四轴 + 路由化 + **UI 统一**：列表/详情/编辑器/偏好设置/模型/预设/工具**七页各占一条路由**〔子页进返回栈，系统返回只弹一层〕；入口 = 设置›功能配置›「自动化」；namespace com.mine.minechat.feature.automation）
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem/automation + compose bom + nav3 runtime + **kotlin.serialization 插件〔@Serializable 路由——2026-11-08 崩溃修复补配，缺它 = 划掉应用保存返回栈即 FATAL〕**；JUnit5 + useJUnitPlatform）
 │       └── src/main/
 │           ├── java/com/mine/minechat/feature/automation/
-│           │   ├── AutomationScreen.kt · 列表页（系统/用户同列：标题 + 内置角标 / 摘要行「**类型 · 范围 · 触发**」/ enabled 开关；「+」进新建路由，点气泡进详情路由；只发回调不持页面态）
-│           │   ├── AutomationViewModel.kt · 列表 VM：tasks 热流 + toggleEnabled（页面态已移出 VM——子页走路由）
-│           │   ├── AutomationTaskViewModel.kt · 详情 VM：任务本体按 id 从热流现取（触发器/三件套改动自动跟随）+ 启停/立即运行（经 AutomationDispatcher）/删除回调
-│           │   ├── AutomationEditorViewModel.kt · 编辑器 VM（v2 六参）：Loading/Ready 两态加载（既有任务查库快照 = 表单初值来源）+ **候选清单五流**（sessions/assistants/models/presets 主会话与助手过滤系统代理、chatSelectable 模型；toolGroups = ToolCatalog 快照组面）+ save 四轴全量（**SYSTEM 身份锁：触发器/三件套可改，标题/提示词/类型/范围锁死**）
-│           │   ├── AutomationTaskDetail.kt · 任务详情页（独立路由 AutomationTaskRoute）：总开关 + 立即运行 + **触发器清单（多档逐条人读）+ 执行/范围/三件套摘要** + 删除（USER）·编辑（常驻——SYSTEM 也进编辑器改触发条件）；任务未到/已删 = 骨架兜底
-│           │   ├── AutomationTaskEditor.kt · 任务编辑器（独立路由 AutomationTaskEditorRoute；taskId null = 新建）：**四轴全量表单**（标题/提示词〔USER〕+ 执行类型两型并列 + 范围三档 + 触发六档多选 + 三件套）+ 校验分流（必填/至少一档/参数非法/锚未选）+ SYSTEM 身份锁知情行 + 保存弹栈
+│           │   ├── AutomationScreen.kt · 列表页（与提供商列表同款：SettingsPage〔contentScrollable=false〕+ LazyColumn + **EntityCard 气泡**〔图标 + 标题 + 摘要行「**类型 · 范围 · 触发**」+ 内置徽标 + 三点删除弹层〕；**开关已收进详情页**，右上角只留「+」新建；只发回调不持页面态）
+│           │   ├── AutomationViewModel.kt · 列表 VM：tasks 热流 + delete（三点删除；启停归详情页，页面态已移出 VM——子页走路由）
+│           │   ├── AutomationTaskViewModel.kt · 任务详情族 VM（详情/偏好设置/模型/预设/工具**五页共用**）：任务本体按 id 从热流现取 + models/presets 候选流 + **toolSets（ToolCatalog 按 definition.group 归并出组 id + 工具数）** + 按字段拆开的写口（saveTriggers 整组替换 / setModel / setPreset / setToolGroups / toggleEnabled / runNow / delete）
+│           │   ├── AutomationEditorViewModel.kt · 编辑器 VM（五参）：Loading/Ready 两态加载（既有任务查库快照 = 表单初值来源）+ **候选清单四流**（sessions/assistants/models/presets 主会话与助手过滤系统代理、chatSelectable 模型）+ save 四轴全量（**SYSTEM 身份锁：触发器/三件套可改，标题/提示词/类型/范围锁死**）
+│           │   ├── AutomationTaskDetail.kt · 任务详情页 = **配置页**（独立路由 AutomationTaskRoute）：总开关（副标题 = 提示词摘要）+ 任务内容〔USER〕+ 立即运行 / **触发方式六档直接是开关**（勾上即生效）+ 每档参数行 / 执行类型行 → 偏好设置 / 删除（USER）；**右上角不再挂「编辑」**；任务未到/已删 = 骨架兜底
+│           │   ├── AutomationTriggerCard.kt · 详情页「触发方式」区（六档开关行 + 开启后参数行〔「每 N 轮」那行即「第 N 轮」〕；纯 UI，状态 = formStateOf(task.triggers)）
+│           │   ├── AutomationTriggerDialogs.kt · 详情页触发参数弹层（按档分发：一次性〔形态 chips + 时刻/延迟〕/间隔/每日/cron 单值弹窗、每周〔时刻 + 周几 chips〕、每 N 轮〔滚轮 1..30〕；确认即整组重算落库）
+│           │   ├── AutomationSummary.kt · 人读摘要（executionLabel / scopeLabel / taskSummary「类型 · 范围 · 触发」——列表与偏好设置共用）
+│           │   ├── AutomationPageParts.kt · 任务子页公共骨架（TaskPage：按 taskId 载入 → 首帧骨架 → 内容槽）+ PickListCard（模型/预设共用单选清单，首行「跟随范围」）+ EmptyPickHint
+│           │   ├── AutomationPrefsPage.kt · 偏好设置页（详情「执行类型」→ 本页）：谷歌设置列表样式，**模型 / 预设 / 工具 三项分开**各进各的页
+│           │   ├── AutomationModelPage.kt · 模型选择页（全局配置同款：上面模型清单点选，**下面 ModelCapsule 胶囊**显示当前选中）
+│           │   ├── AutomationPresetPage.kt · 预设选择页（同款：上面预设清单，下面 WideCapsule 胶囊显示当前预设）
+│           │   ├── AutomationToolPage.kt · 工具页（**平铺工具集开关，不分区、不造「组」概念**；勾 = 该组工具进本任务上下文；记忆沉淀默认勾「记忆」）
+│           │   ├── AutomationToolLabels.kt · 工具集人读标签纯函数（组 id → 中文名；偏好设置页与工具页共用）
+│           │   ├── AutomationTaskEditor.kt · 任务编辑器（独立路由 AutomationTaskEditorRoute）：**新建 = 四轴全量表单**（标题/提示词 + 执行类型两型 + 范围三档 + 触发六档 + 模型/预设）；**既有任务只改身份与范围**（触发在详情页、配置在偏好设置页）+ 校验分流 + 保存弹栈
 │           │   ├── AutomationEditorFields.kt · 编辑器「执行类型 + 范围」区（两型并列选择 + 范围三档 Switch 行 + 锚选择弹层 OptionPicker——会话/助手共用）
-│           │   ├── AutomationEditorTriggerSections.kt · 编辑器「触发方式」区（六档多选：一次性〔时刻/延迟两形态〕/间隔/每日/每周〔周几 chips〕/cron/**每 N 轮**——每档开关 + 参数框）
-│           │   ├── AutomationEditorConfigSection.kt · 编辑器「配置」区（三件套：模型/预设弹层 + 工具组 chips；「跟随范围」缺省 = 继承锚）+ groupLabel 纯函数（组 id → 中文名）
-│           │   ├── AutomationTriggerForm.kt · 触发器表单纯函数（v2 六档多选）：单档解析（H:mm 宽收归一；cron 由 nextMatch 实测；**parseRounds 正整数**）+ **TriggerFormState 表单态 + formStateOf 回填 + buildTriggers 多档合建〔invalid 标记〕** + triggerDescription/triggersDescription 人读描述
-│           │   ├── navigation/AutomationRoute.kt · 三条路由（NavKey @Serializable）：AutomationRoute（列表，anchorSessionId 可选）/ AutomationTaskRoute(taskId)（详情）/ AutomationTaskEditorRoute(taskId?)（编辑器，null = 新建）
-│           │   └── di/AutomationFeatureModule.kt · automationFeatureModule：viewModelOf 三件（列表/详情/编辑器——编辑器六参 repo+五候选源全 Koin 可解）
-│           └── res/values/strings.xml · 自动化页文案（v2 全量：执行类型/范围/锚选择 + 六档触发标签与占位〔含每 N 轮〕+ 三件套「跟随范围」+ SYSTEM 锁知情行 + 校验分流四条；事件五标签已随 Event 族退役）
+│           │   ├── AutomationEditorTriggerSections.kt · 编辑器「触发方式」区（新建表单：六档多选 + 参数框；一次性〔时刻/延迟两形态〕/间隔/每日/每周〔周几 chips〕/cron/每 N 轮）
+│           │   ├── AutomationEditorConfigSection.kt · 编辑器「配置」区（新建表单：模型/预设弹层；「跟随范围」缺省 = 继承锚；工具已移到详情页偏好设置）
+│           │   ├── AutomationTriggerForm.kt · 触发器表单纯函数：单档解析（H:mm 宽收归一；cron 由 nextMatch 实测；parseRounds 正整数）+ TriggerFormState/formStateOf/buildTriggers〔invalid 标记〕+ **TriggerKind/isEnabled/toggle〔开启就地补默认值〕/paramSummary** + triggerDescription/triggersDescription
+│           │   ├── navigation/AutomationRoute.kt · **七条路由**（NavKey @Serializable）：AutomationRoute（列表）/ AutomationTaskRoute(taskId)（详情）/ AutomationTaskEditorRoute(taskId?)（编辑器）/ AutomationPrefsRoute(taskId)（偏好设置）/ AutomationModelRoute(taskId) / AutomationPresetRoute(taskId) / AutomationToolRoute(taskId)
+│           │   └── di/AutomationFeatureModule.kt · automationFeatureModule：viewModelOf 三件（列表/详情族/编辑器——构造参数全 Koin 可解）
+│           └── res/values/strings.xml · 自动化页文案（v2 全量：执行类型/范围/锚选择 + 六档触发标签与占位 + 偏好设置三页 + 工具页〔工具集计数/勾选说明〕+ 校验分流四条；SYSTEM 锁知情行与 Event 五标签已退役）
 │   └── globalconfig/               · 全局配置（三层配置 GLOBAL 层唯一入口：编辑 config_snapshot 的 scope=GLOBAL 行 = 新建助手的出厂种子，改它不回溯已有助手/会话；入口 = 设置›通用设置›偏好设置下方「全局配置·全局默认参数」；namespace com.mine.minechat.feature.globalconfig）
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + serialization 插件〔@Serializable 路由〕；JVM 单测 jupiter 三件套 + coroutines-test）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）

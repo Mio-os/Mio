@@ -7,7 +7,6 @@ import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
-import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.AutomationKind
 import com.mine.minechat.core.model.AutomationTask
@@ -34,16 +33,15 @@ sealed interface AutomationEditorState {
     data class Ready(val task: AutomationTask?) : AutomationEditorState
 }
 
-// 任务编辑器 VM（2026-11-09 v2 四轴全量）：加载既有任务（编辑态初值）+ 候选清单（范围/三件套选择器）
-// + 保存。用户任务：执行类型 = 主线程/子代理二选一（记忆配方仅 SYSTEM）；范围三档；触发器集合多选；
-// 三件套空 = 继承锚。
+// 任务编辑器 VM（2026-11-09 v2 四轴全量）：加载既有任务（编辑态初值）+ 候选清单（范围/模型/预设）
+// + 保存。用户任务：执行类型 = 主线程/子代理二选一（记忆配方仅 SYSTEM）；范围三档；
+// 触发器与工具只在新建时给（既有任务在详情页/偏好设置页就地改）。
 class AutomationEditorViewModel(
     private val repo: AutomationRepository,
     sessionRepo: SessionRepository,
     assistantRepo: AssistantRepository,
     modelRepo: ModelRepository,
     presetRepo: PresetRepository,
-    toolCatalog: ToolCatalog,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<AutomationEditorState>(AutomationEditorState.Loading)
@@ -68,12 +66,6 @@ class AutomationEditorViewModel(
     // 预设（三件套·预设选择器）
     val presets: StateFlow<List<TavernPreset>> = presetRepo.presets
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    // 本地工具组（三件套·工具组勾选；快照——组集合稳定，MCP 刷新不影响组面）
-    val toolGroups: List<String> = toolCatalog.all()
-        .map { it.definition.group }
-        .filter { it.isNotBlank() }
-        .distinct()
 
     // taskId null = 新建：不必等库，直接 Ready(null)
     fun load(taskId: String?) {

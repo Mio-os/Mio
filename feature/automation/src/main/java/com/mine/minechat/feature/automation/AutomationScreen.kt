@@ -1,35 +1,36 @@
 package com.mine.minechat.feature.automation
 
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.CardGroup
+import com.mine.minechat.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.minechat.core.designsystem.component.EmptyStateHint
+import com.mine.minechat.core.designsystem.component.EntityActionSheet
+import com.mine.minechat.core.designsystem.component.EntityCard
 import com.mine.minechat.core.designsystem.component.SettingsPage
+import com.mine.minechat.core.designsystem.component.SheetAction
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.AutomationKind
 import com.mine.minechat.core.model.AutomationTask
-import com.mine.minechat.core.model.ExecutionKind
 import org.koin.androidx.compose.koinViewModel
 
-// 自动化列表页（2026-11-09 通用任务系统重构 D3）：任务气泡列表（每任务一气泡）。
-// 记忆沉淀 = 列表里一条注册的 SYSTEM 任务，无任何特殊线路。
-// 子页（详情 / 编辑器）走独立路由：列表只发回调，不持有页面态。
+// 自动化列表页（2026-11-09 UI 统一）：与提供商列表同款——SettingsPage + EntityCard 气泡 + 三点动作层。
+// 开关收进详情页（列表不再带 Switch）；右上角只有「+」新建。
 @Composable
 fun AutomationScreen(
     onBack: () -> Unit = {},
@@ -38,6 +39,8 @@ fun AutomationScreen(
     viewModel: AutomationViewModel = koinViewModel(),
 ) {
     val tasks by viewModel.tasks.collectAsStateWithLifecycle()
+    var menuFor by remember { mutableStateOf<AutomationTask?>(null) }
+    var deleteTarget by remember { mutableStateOf<AutomationTask?>(null) }
 
     SettingsPage(
         title = stringResource(R.string.automation_title),
@@ -47,73 +50,84 @@ fun AutomationScreen(
                 Icon(imageVector = AppIcons.Add, contentDescription = stringResource(R.string.automation_create))
             }
         },
+        contentScrollable = false,
     ) {
         if (tasks.isEmpty()) {
             EmptyStateHint(text = stringResource(R.string.automation_empty))
         } else {
-            // SettingsPage 内容槽自带整页滚动——此处不得再套 verticalScroll（嵌套 = 无穷高度崩溃）
-            CardGroup {
-                tasks.forEach { task ->
-                    item(
-                        onClick = { onOpenTask(task.id) },
-                        headlineContent = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = task.title,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                if (task.kind == AutomationKind.SYSTEM) {
-                                    Text(
-                                        text = stringResource(R.string.automation_system_badge),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.textColors.tertiary,
-                                        modifier = Modifier.padding(start = Dimens.spacingS),
-                                    )
-                                }
-                            }
-                        },
-                        supportingContent = {
-                            Text(
-                                text = taskSummary(task),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.textColors.secondary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        trailingContent = {
-                            Switch(
-                                checked = task.enabled,
-                                onCheckedChange = { viewModel.toggleEnabled(task, it) },
-                            )
-                        },
-                    )
-                }
-            }
+            TaskCardList(tasks = tasks, onOpenTask = onOpenTask, onMore = { menuFor = it })
+        }
+    }
+
+    TaskActionSheet(
+        menuFor = menuFor,
+        tasks = tasks,
+        onDeleteRequest = { deleteTarget = it },
+        onDismiss = { menuFor = null },
+    )
+    deleteTarget?.let { task ->
+        ConfirmDeleteDialog(
+            title = stringResource(R.string.automation_delete),
+            message = stringResource(R.string.automation_delete_message, task.title),
+            onDismiss = { deleteTarget = null },
+            onConfirm = {
+                viewModel.delete(task)
+                deleteTarget = null
+            },
+        )
+    }
+}
+
+// 任务气泡列表：每任务一卡（图标 + 标题 + 类型·范围·触发 + 三点），点卡进详情。
+@Composable
+private fun TaskCardList(
+    tasks: List<AutomationTask>,
+    onOpenTask: (String) -> Unit,
+    onMore: (AutomationTask) -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = Dimens.spacingL),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+    ) {
+        items(tasks, key = { it.id }) { task ->
+            EntityCard(
+                title = task.title,
+                subtitle = taskSummary(task),
+                // 内置任务挂徽标（身份锁定，只可改触发与配置）
+                badge = if (task.kind == AutomationKind.SYSTEM) stringResource(R.string.automation_system_badge) else null,
+                onClick = { onOpenTask(task.id) },
+                onMore = { onMore(task) },
+            )
         }
     }
 }
 
-// 列表行摘要：类型 · 范围 · 触发描述（一行说清「怎么跑 · 在哪跑 · 何时跑」）
+// 三点动作层：取列表实时项，避免旧快照失效。
 @Composable
-private fun taskSummary(task: AutomationTask): String {
-    val type = stringResource(
-        when (task.execution) {
-            ExecutionKind.DELIVER -> R.string.automation_execution_deliver
-            else -> R.string.automation_execution_child
-        },
+private fun TaskActionSheet(
+    menuFor: AutomationTask?,
+    tasks: List<AutomationTask>,
+    onDeleteRequest: (AutomationTask) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    menuFor ?: return
+    val task = tasks.firstOrNull { it.id == menuFor.id } ?: menuFor
+    EntityActionSheet(
+        title = task.title,
+        actions = listOf(
+            SheetAction(
+                icon = AppIcons.Settings_Delete,
+                label = stringResource(R.string.automation_delete),
+                destructive = true,
+                onClick = {
+                    onDeleteRequest(task)
+                    onDismiss()
+                },
+            ),
+        ),
+        onDismiss = onDismiss,
     )
-    val scope = stringResource(
-        when (task.anchorType) {
-            "SESSION" -> R.string.automation_scope_session
-            "ASSISTANT" -> R.string.automation_scope_assistant
-            else -> R.string.automation_scope_global
-        },
-    )
-    return "$type · $scope · ${triggersDescription(task.triggers)}"
 }
 
 @Preview(showBackground = true)
@@ -121,13 +135,13 @@ private fun taskSummary(task: AutomationTask): String {
 private fun AutomationScreenPreview() {
     MineChatTheme {
         SettingsPage(title = "自动化", onBack = {}) {
-            CardGroup {
-                item(
-                    headlineContent = { Text("记忆沉淀") },
-                    supportingContent = { Text("子代理 · 全部 · 每 6 轮") },
-                    trailingContent = { Switch(checked = true, onCheckedChange = {}) },
-                )
-            }
+            EntityCard(
+                title = "记忆沉淀",
+                subtitle = "子代理 · 全部 · 每 6 轮",
+                badge = "内置",
+                onClick = {},
+                onMore = {},
+            )
         }
     }
 }

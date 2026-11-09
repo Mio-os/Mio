@@ -160,6 +160,59 @@ internal fun buildTriggers(state: TriggerFormState): TriggerBuildResult {
     return TriggerBuildResult(out, invalid)
 }
 
+// ── 详情页开关（六档逐档开/关）──
+
+// 六档触发器的类型标识：详情页每档一个开关，按档读写同一份 TriggerFormState
+internal enum class TriggerKind { ONCE, EVERY, DAILY, WEEKLY, CRON, ROUNDS }
+
+// 该档当前是否启用
+internal fun TriggerFormState.isEnabled(kind: TriggerKind): Boolean = when (kind) {
+    TriggerKind.ONCE -> onceEnabled
+    TriggerKind.EVERY -> everyEnabled
+    TriggerKind.DAILY -> dailyEnabled
+    TriggerKind.WEEKLY -> weeklyEnabled
+    TriggerKind.CRON -> cronEnabled
+    TriggerKind.ROUNDS -> roundsEnabled
+}
+
+// 开/关一档：开启时就地补默认参数（开关即生效，绝不落半截配置）；
+// 关闭只翻开关，参数留着——再开回来还是上次的值
+internal fun TriggerFormState.toggle(
+    kind: TriggerKind,
+    now: LocalDateTime = LocalDateTime.now(),
+): TriggerFormState = when (kind) {
+    TriggerKind.ONCE -> if (onceEnabled) {
+        copy(onceEnabled = false)
+    } else {
+        copy(onceEnabled = true, onceAtText = onceAtText.ifBlank { now.plusHours(1).format(AT_FORMAT) })
+    }
+    TriggerKind.EVERY -> if (everyEnabled) copy(everyEnabled = false)
+    else copy(everyEnabled = true, everyMinutes = everyMinutes.ifBlank { "60" })
+    TriggerKind.DAILY -> if (dailyEnabled) copy(dailyEnabled = false)
+    else copy(dailyEnabled = true, dailyTime = dailyTime.ifBlank { "09:00" })
+    TriggerKind.WEEKLY -> if (weeklyEnabled) copy(weeklyEnabled = false)
+    else copy(
+        weeklyEnabled = true,
+        weeklyTime = weeklyTime.ifBlank { "09:00" },
+        weeklyWeekdays = weeklyWeekdays.ifEmpty { setOf(1) },
+    )
+    TriggerKind.CRON -> if (cronEnabled) copy(cronEnabled = false)
+    else copy(cronEnabled = true, cronExpr = cronExpr.ifBlank { "0 9 * * *" })
+    TriggerKind.ROUNDS -> if (roundsEnabled) copy(roundsEnabled = false)
+    else copy(roundsEnabled = true, roundsEvery = roundsEvery.ifBlank { "6" })
+}
+
+// 该档参数的人读一行（开关下方那行的副标题）
+internal fun TriggerFormState.paramSummary(kind: TriggerKind): String = when (kind) {
+    TriggerKind.ONCE -> if (onceByClock) onceAtText else "延迟 $onceAfterMinutes 分钟"
+    TriggerKind.EVERY -> "每 $everyMinutes 分钟"
+    TriggerKind.DAILY -> "每日 $dailyTime"
+    TriggerKind.WEEKLY -> weeklyWeekdays.sorted().joinToString("、") { weekdayLabel(it) }
+        .let { "每周$it $weeklyTime" }
+    TriggerKind.CRON -> cronExpr
+    TriggerKind.ROUNDS -> "第 $roundsEvery 轮"
+}
+
 // ── 人读描述（列表副标题 + 详情摘要共用）──
 
 internal fun triggerDescription(trigger: AutomationTrigger): String = when (trigger) {
@@ -176,7 +229,7 @@ internal fun triggerDescription(trigger: AutomationTrigger): String = when (trig
 internal fun triggersDescription(triggers: List<AutomationTrigger>): String =
     triggers.joinToString("、") { triggerDescription(it) }.ifBlank { "未配置触发" }
 
-private fun weekdayLabel(iso: Int): String = when (iso) {
+internal fun weekdayLabel(iso: Int): String = when (iso) {
     1 -> "一"; 2 -> "二"; 3 -> "三"; 4 -> "四"; 5 -> "五"; 6 -> "六"; else -> "日"
 }
 

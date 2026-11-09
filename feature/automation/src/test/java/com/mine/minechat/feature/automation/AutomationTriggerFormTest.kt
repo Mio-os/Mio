@@ -88,4 +88,28 @@ class AutomationTriggerFormTest {
         assertTrue("每 6 轮" in desc, "含轮次描述")
         assertEquals("未配置触发", triggersDescription(emptyList()), "空集合兜底文案")
     }
+
+    @Test
+    fun `详情页开关：开启就地补默认值，关闭留参`() {
+        val now = java.time.LocalDateTime.of(2026, 11, 10, 8, 0)
+        // 六档逐档开：每档开完立刻能构建出合法触发器（绝不落半截配置）
+        TriggerKind.entries.forEach { kind ->
+            val opened = TriggerFormState().toggle(kind, now)
+            assertTrue(opened.isEnabled(kind), "$kind 开启")
+            val built = buildTriggers(opened)
+            assertFalse(built.invalid, "$kind 默认参数即合法")
+            assertEquals(1, built.triggers.size, "$kind 产一器")
+        }
+        // 一次性默认 = 一小时后
+        val once = TriggerFormState().toggle(TriggerKind.ONCE, now)
+        assertEquals("2026-11-10 09:00", once.onceAtText, "一次性默认 = 当前 +1h")
+        // 每 N 轮默认 6 轮，参数行显示「第 6 轮」
+        val rounds = TriggerFormState().toggle(TriggerKind.ROUNDS, now)
+        assertEquals("6", rounds.roundsEvery)
+        assertEquals("第 6 轮", rounds.paramSummary(TriggerKind.ROUNDS), "参数行人读")
+        // 关闭只翻开关，参数留着
+        val closed = rounds.toggle(TriggerKind.ROUNDS, now)
+        assertFalse(closed.isEnabled(TriggerKind.ROUNDS))
+        assertEquals("6", closed.roundsEvery, "关闭不清参数")
+    }
 }

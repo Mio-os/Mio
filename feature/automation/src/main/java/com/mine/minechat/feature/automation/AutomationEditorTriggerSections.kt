@@ -183,7 +183,3 @@ private fun TriggerParamField(
         modifier = Modifier.fillMaxWidth(),
     )
 }
-
-private fun weekdayLabel(iso: Int): String = when (iso) {
-    1 -> "一"; 2 -> "二"; 3 -> "三"; 4 -> "四"; 5 -> "五"; 6 -> "六"; else -> "日"
-}

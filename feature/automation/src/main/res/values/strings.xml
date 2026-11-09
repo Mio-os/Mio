@@ -3,14 +3,16 @@
     <string name="automation_title">自动化</string>
     <string name="automation_empty">暂无自动化任务</string>
     <string name="automation_system_badge">内置</string>
-    <string name="automation_system_locked_hint">内置任务：标题与执行类型固定，可改触发方式与配置三件套</string>
     <string name="automation_create">新建任务</string>
     <string name="automation_edit">编辑</string>
     <string name="automation_save">保存</string>
     <string name="automation_cancel">取消</string>
+    <string name="automation_confirm">确定</string>
     <string name="automation_enabled">启用</string>
     <string name="automation_run_now">立即运行</string>
+    <string name="automation_task_content">任务内容</string>
     <string name="automation_delete">删除</string>
+    <string name="automation_delete_message">删除「%1$s」？该任务的运行记录一并清除。</string>
     <string name="automation_title_label">标题</string>
     <string name="automation_prompt_label">提示词</string>
     <string name="automation_trigger_label">触发方式</string>
@@ -36,26 +38,39 @@
     <string name="automation_trigger_once">一次性</string>
     <string name="automation_trigger_once_at">指定时刻</string>
     <string name="automation_trigger_once_after">延迟（分钟）</string>
-    <string name="automation_trigger_at">指定时刻（一次性）</string>
-    <string name="automation_trigger_after">延迟（分钟后，一次性）</string>
     <string name="automation_trigger_every">固定间隔（分钟）</string>
+    <string name="automation_trigger_every_label">固定间隔</string>
     <string name="automation_trigger_daily">每日</string>
     <string name="automation_trigger_weekly">每周</string>
     <string name="automation_trigger_cron">cron 表达式</string>
+    <string name="automation_trigger_cron_label">cron</string>
     <string name="automation_trigger_rounds">每 N 轮</string>
+    <string name="automation_trigger_rounds_param">第 N 轮</string>
     <string name="automation_trigger_rounds_desc">会话攒够 N 轮待整理时触发（对每个会话独立计数）</string>
+    <string name="automation_rounds_option">第 %1$d 轮</string>
     <string name="automation_hint_datetime">yyyy-MM-dd HH:mm</string>
     <string name="automation_hint_minutes">分钟数</string>
     <string name="automation_hint_time">HH:mm</string>
     <string name="automation_hint_cron">五段 cron，如 0 9 * * 1-5</string>
     <string name="automation_hint_rounds">轮数，如 6</string>
-    <!-- 三件套（空 = 跟随锚；主线程×指定会话沿用时不覆盖） -->
+    <!-- 偏好设置（模型 / 预设 / 工具 三项分开） -->
+    <string name="automation_prefs_title">偏好设置</string>
+    <string name="automation_model_page">模型</string>
+    <string name="automation_preset_page">预设</string>
+    <string name="automation_tool_page">工具</string>
+    <string name="automation_model_select">模型选择</string>
+    <string name="automation_preset_select">预设选择</string>
+    <string name="automation_tool_select">工具</string>
+    <string name="automation_tool_count">%1$d 个工具</string>
+    <string name="automation_tool_hint">勾选 = 该组工具进本任务上下文；不勾 = 跟随范围</string>
+    <string name="automation_pick_empty">暂无可选项</string>
+    <!-- 配置（空 = 跟随锚；主线程×指定会话沿用时不覆盖） -->
     <string name="automation_config_section">配置</string>
-    <string name="automation_config_desc">模型 / 预设 / 工具组；不选 = 跟随范围解析（进既有会话时用该会话自己的配置）</string>
+    <string name="automation_config_desc">模型 / 预设；不选 = 跟随范围解析（进既有会话时用该会话自己的配置）</string>
     <string name="automation_config_follow">跟随范围</string>
     <string name="automation_model_label">模型</string>
     <string name="automation_preset_label">预设</string>
-    <string name="automation_tools_label">工具组</string>
+    <string name="automation_tools_label">工具</string>
     <!-- 校验 -->
     <string name="automation_field_required">标题和提示词不能为空</string>
     <string name="automation_field_invalid">触发参数格式不对</string>

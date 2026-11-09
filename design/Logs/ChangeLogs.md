@@ -1,3 +1,26 @@
+## 2026-11-09 · 记忆页拖拽闪烁回跳修（对齐 ProviderViewModel：拖拽序同步单源 + 拖拽中静默回流）
+
+- **用户报障**：记忆页长按卡片上下拖动时列表一闪一闪、来回跳动；提供商页同款手势正常。
+- **定性（两页对比）**：列表组件同款（同一 reorderable 库 + longPressDraggableHandle），差异在数据管线——提供商页 `onMove` 同步原地改单源 `_providers` 且拖拽中 Room 回流被 `dragging` 闸门挡住；记忆页 `onMove` 回读的是两级异步派生流 `shownFiles.value`（combine→stateIn 两跳，滞后一帧以上），快速拖动时第二次换位按旧序计算 → 换错位 → 下一帧弹回 → 闪烁回跳；且拖拽中仓库回流无闸门（后台沉淀写入即全列换实例）。
+- **改法（ScopedMemoryViewModel，3 处）**：① `onMove` 顺序源改 = `dragOrder` 自身（同步累积，首次换位才从 `shownByCategory.value` 落种），不再回读派生流；② 新增 `_files` 内存镜像 + `dragging` 闸门：拖拽中忽略仓库回流（对齐 ProviderViewModel），`shownByCategory` 改吃 `_files`；③ `onDragFinished` 加 `dragging` 前置守卫（无换位松手零写库），结束清闸门后按最终序一次性 `reorderPinned`。
+- **验证**：`:feature:memory:testDebugUnitTest` 14 例全绿（新增拖拽契约 3 例：连续换位同步累积 / 拖拽中回流被闸门挡住 / 无换位松手零写库；拆 `ScopedMemoryViewModelDragTest.kt` 守 300 硬门，`FakeScheduler` 挪入 ScopedMemoryTestFakes.kt 共用）+ lineGate 硬门过（13 个 Screen 软上限告警为存量）。**按用户令未出包未装机**；真机走查归用户。
+- **连带文档**：FILETREE feature:memory 测试区三行（VM 条目补拖拽管线口径 + 拖拽测试新条目 + 假件描述更新）+ 本条。
+
+## 2026-11-09 · 自动化 UI 统一（用户明令：跟提供商页同款组件 + 详情即配置页 + 工具平铺不分组）
+
+- **用户明令**：① 自动化页跟提供商页**用同一个组件建**（EntityCard），开关放内部、右上角不要编辑按钮；② 详情页取消右上「编辑」；③ 详情页触发方式**直接就是编辑页那 6 个开关**（勾了「每 N 轮」下面出「第 N 轮」一行）；④ 点「执行类型」进**偏好设置页**（谷歌设置列表样式，模型/预设/工具**三项分开**）；⑤ 模型页 = 全局配置同款（上面清单、下面胶囊）；⑥ 工具页 = 主聊天胶囊点「工具」那套，**平铺勾选、不分区、不造「组」概念**；⑦ 记忆沉淀**默认勾「记忆」**（沉淀任务用记忆工具读写记忆，闭环）。
+- **改了什么（列表 + 详情 + 四个新页 + 三条 VM + 播种）**：
+  - **列表**：`CardGroup` 行 + 右侧 Switch → `SettingsPage(contentScrollable=false)` + `LazyColumn` + **`EntityCard`**（图标/标题/摘要「类型 · 范围 · 触发」/内置徽标/三点删除层）；**开关收进详情页**，右上角只留「+」。
+  - **详情 = 配置页**：删右上「编辑」；总开关（副标题 = 提示词摘要）+ 任务内容〔USER〕+ 立即运行 + **六档触发开关**（新 `AutomationTriggerCard`：勾上即生效、参数就地补默认值，参数行点开弹层；「每 N 轮」那行即「第 N 轮」）+ 执行类型行 → 偏好设置 + 删除。
+  - **四个新页 + 四条路由**：偏好设置 `AutomationPrefsRoute`（模型/预设/工具三行）、模型 `AutomationModelRoute`（清单 + `ModelCapsule`）、预设 `AutomationPresetRoute`（清单 + `WideCapsule`）、工具 `AutomationToolRoute`（**平铺工具集开关**，勾 = 该组工具进本任务上下文）。
+  - **VM**：`AutomationTaskViewModel` 扩成**详情族五页共用**（models/presets 候选流 + toolSets〔ToolCatalog 按 group 归并〕+ 按字段拆开的写口 saveTriggers/setModel/setPreset/setToolGroups）；`AutomationViewModel` 去 toggleEnabled 加 delete；`AutomationEditorViewModel` 去 toolCatalog（六参→五参）。
+  - **编辑器**：新建 = 全量四轴表单；**既有任务只改身份与范围**（触发归详情页、配置归偏好设置页，表单不再重复）。
+  - **纯函数**：`TriggerKind` / `isEnabled` / `toggle`（开启就地补默认值：一次性 = 当前 +1h、间隔 60 分、每日 09:00、每周一 09:00、cron `0 9 * * *`、每 6 轮）/ `paramSummary`。
+  - **播种**：内置记忆沉淀任务 `toolGroups = [memory]` + 空值自愈（工具页默认勾「记忆」）。
+- **行为变化**：列表不再有启停开关（进详情页）；详情页就地改一切，不再跳第二个表单页；工具配置从「组 chips」变**平铺开关页**；记忆沉淀默认只开记忆组；SYSTEM 任务不再有编辑入口（身份锁在 VM 内仍生效）。
+- **验证**：`feature:automation` 单测 **16 例全绿**（表单 7〔含 toggle 默认值 1〕+ 列表/详情 5 + 详情族 3 + 编辑器 3）+ `:app:compileDebugKotlin` + `lineGate` 硬门过（13 条既有软告警）。**不出包**（用户令）。
+- **连带文档**：FILETREE 自动化区整块重写（20 条）+ AutomationNavEntries 条目；本条。
+
 ## 2026-11-09 · RAG ANN 索引立项：方案成稿（大库 HNSW 内存快照 + 门槛闸双路径，零代码待拍板）
 
 - **用户明令**：知识库检索添加 ANN 近似最近邻索引（此前对话已确认向量检索语义与 ANN 角色：ANN 只做粗筛提速，最终裁判仍是精确余弦）。

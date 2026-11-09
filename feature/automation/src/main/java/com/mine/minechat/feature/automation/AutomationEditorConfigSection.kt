@@ -1,51 +1,23 @@
 package com.mine.minechat.feature.automation
 
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.rememberScrollState
-import com.mine.minechat.core.designsystem.component.CardGroup
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.theme.Dimens
-import com.mine.minechat.core.domain.tool.AGENT_TOOL_ID
-import com.mine.minechat.core.domain.tool.GOAL_TOOL_ID
-import com.mine.minechat.core.domain.tool.HANIME_TOOL_ID
-import com.mine.minechat.core.domain.tool.IMAGE_TOOL_ID
-import com.mine.minechat.core.domain.tool.INTERACTION_TOOL_ID
-import com.mine.minechat.core.domain.tool.JOB_TOOL_ID
-import com.mine.minechat.core.domain.tool.KNOWLEDGE_TOOL_ID
-import com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID
-import com.mine.minechat.core.domain.tool.MOEGIRL_TOOL_ID
-import com.mine.minechat.core.domain.tool.SCHEDULE_TOOL_ID
-import com.mine.minechat.core.domain.tool.SEARCH_TOOL_ID
-import com.mine.minechat.core.domain.tool.SESSION_TOOL_ID
-import com.mine.minechat.core.domain.tool.TODO_TOOL_ID
-import com.mine.minechat.core.domain.tool.WEBGRAB_TOOL_ID
-import com.mine.minechat.core.domain.tool.WORKENV_TOOL_ID
+import com.mine.minechat.core.designsystem.component.CardGroup
 
-// 编辑器「配置」区：三件套（模型/预设/工具组）；每项「跟随范围」缺省 = 继承锚解析。
-// 纯 UI，状态由 EditorForm 持有。
-
+// 新建表单「配置」区：模型 / 预设两行（工具在详情页的偏好设置里选，此处不重复）。
+// 空 = 跟随范围（进既有会话时用该会话自己的配置）。纯 UI，状态由 EditorForm 持有。
 @Composable
 internal fun ConfigSection(
     modelId: String,
     onModelChange: (String) -> Unit,
     presetId: String,
     onPresetChange: (String) -> Unit,
-    toolGroups: List<String>,
-    selectedGroups: Set<String>,
-    onGroupToggle: (Set<String>) -> Unit,
     viewModel: AutomationEditorViewModel,
 ) {
     val models by viewModel.models.collectAsStateWithLifecycle()
@@ -98,45 +70,4 @@ internal fun ConfigSection(
             onDismiss = { showPresetPicker = false },
         )
     }
-    // 工具组勾选（chips；不勾 = 跟随范围）
-    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-        Text(
-            text = stringResource(R.string.automation_tools_label),
-            style = MaterialTheme.typography.labelLarge,
-        )
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-        ) {
-            toolGroups.forEach { group ->
-                FilterChip(
-                    selected = group in selectedGroups,
-                    onClick = {
-                        onGroupToggle(if (group in selectedGroups) selectedGroups - group else selectedGroups + group)
-                    },
-                    label = { Text(groupLabel(group)) },
-                )
-            }
-        }
-    }
-}
-
-// 工具组人读标签（组 id → 中文名；未知组兜底回 id；纯函数——常量表无资源依赖）
-internal fun groupLabel(groupId: String): String = when (groupId) {
-    MEMORY_TOOL_ID -> "记忆"
-    AGENT_TOOL_ID -> "子代理"
-    SCHEDULE_TOOL_ID -> "定时唤醒"
-    KNOWLEDGE_TOOL_ID -> "知识检索"
-    WORKENV_TOOL_ID -> "工作环境"
-    WEBGRAB_TOOL_ID -> "网页抓取"
-    MOEGIRL_TOOL_ID -> "萌娘百科"
-    HANIME_TOOL_ID -> "Hanime"
-    IMAGE_TOOL_ID -> "生图"
-    TODO_TOOL_ID -> "任务清单"
-    GOAL_TOOL_ID -> "目标"
-    SESSION_TOOL_ID -> "会话工具"
-    INTERACTION_TOOL_ID -> "交互"
-    JOB_TOOL_ID -> "后台作业"
-    SEARCH_TOOL_ID -> "工具发现"
-    else -> groupId
 }

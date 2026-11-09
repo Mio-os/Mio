@@ -152,14 +152,25 @@ class BootstrapService(
                     execution = com.mine.minechat.core.model.ExecutionKind.MEMORY,
                     anchorType = "GLOBAL",
                     anchorId = "",
+                    toolGroups = listOf(com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID),
+                    updatedAt = System.currentTimeMillis(),
+                ),
+            )
+            return
+        }
+        // 工具默认面自愈：沉淀任务默认只开「记忆」（工具页里记忆那项就是开的，闭环）
+        if (existing.toolGroups.isEmpty()) {
+            automationRepo.upsert(
+                existing.copy(
+                    toolGroups = listOf(com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID),
                     updatedAt = System.currentTimeMillis(),
                 ),
             )
         }
     }
 
-    // 记忆沉淀任务行（v2 口径：MEMORY 配方 × GLOBAL 范围 × Rounds(6)；三件套空 = 配方内置
-    // 〔preset 钉 builtin_memory、工具组钉 memory〕，模型继承会话/系统）
+    // 记忆沉淀任务行（v2 口径：MEMORY 配方 × GLOBAL 范围 × Rounds(6)；工具默认只开记忆组，
+    // 预设钉 builtin_memory、模型继承会话/系统）
     private fun memoryTask(now: Long) = com.mine.minechat.core.model.AutomationTask(
         id = com.mine.minechat.core.automation.engine.MemoryConsolidationRunner.TASK_ID,
         title = "记忆沉淀",
@@ -169,6 +180,7 @@ class BootstrapService(
         anchorType = "GLOBAL",
         anchorId = "",
         execution = com.mine.minechat.core.model.ExecutionKind.MEMORY,
+        toolGroups = listOf(com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID),
         returnPolicy = com.mine.minechat.core.model.ReturnPolicy.SILENT,
         createdAt = now,
         updatedAt = now,

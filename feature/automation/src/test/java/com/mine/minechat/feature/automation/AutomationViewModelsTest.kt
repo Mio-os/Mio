@@ -34,7 +34,13 @@ class AutomationViewModelsTest {
     fun `任务被删后详情热流归 null`() = runTest(mainDispatcher) {
         val repo = AutomationViewModelTest.Repo()
         repo.store.value = listOf(testTask("t1"))
-        val vm = AutomationTaskViewModel(repo, AutomationViewModelTest.FakeDispatcher())
+        val vm = AutomationTaskViewModel(
+            repo,
+            AutomationViewModelTest.FakeDispatcher(),
+            FakeModelRepo(),
+            FakePresetRepo(),
+            FakeToolCatalog(),
+        )
         vm.load("t1")
         val job = launch { vm.task.collect {} }
         advanceUntilIdle()

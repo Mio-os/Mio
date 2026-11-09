@@ -73,20 +73,20 @@ class AutomationViewModelTest {
     }
 
     @Test
-    fun `列表启停开关落库`() = runTest(mainDispatcher) {
+    fun `列表三点删除清场`() = runTest(mainDispatcher) {
         val repo = Repo()
-        repo.store.value = listOf(testTask("t1"))
+        repo.store.value = listOf(testTask("t1"), testTask("t2"))
         val vm = AutomationViewModel(repo)
-        vm.toggleEnabled(repo.store.value.single(), false)
+        vm.delete(repo.store.value.first())
         advanceUntilIdle()
-        assertFalse(repo.store.value.single().enabled, "关开关 = enabled 落 false")
+        assertEquals(listOf("t2"), repo.store.value.map { it.id }, "删除只清目标行")
     }
 
     @Test
     fun `详情页按 id 取任务`() = runTest(mainDispatcher) {
         val repo = Repo()
         repo.store.value = listOf(testTask("t1"))
-        val vm = AutomationTaskViewModel(repo, FakeDispatcher())
+        val vm = taskVm(repo, FakeDispatcher())
         vm.load("t1")
         val job = launch { vm.task.collect {} }
         advanceUntilIdle()
@@ -99,7 +99,7 @@ class AutomationViewModelTest {
         val repo = Repo()
         repo.store.value = listOf(testTask("t1"))
         val dispatcher = FakeDispatcher()
-        val vm = AutomationTaskViewModel(repo, dispatcher)
+        val vm = taskVm(repo, dispatcher)
         vm.load("t1")
         val job = launch { vm.task.collect {} }
         advanceUntilIdle()
@@ -112,6 +112,55 @@ class AutomationViewModelTest {
         assertTrue(repo.store.value.isEmpty(), "删除清场")
         job.cancel()
     }
+
+    @Test
+    fun `详情页字段写入按字段拆开互不覆盖`() = runTest(mainDispatcher) {
+        val repo = Repo()
+        repo.store.value = listOf(testTask("t1"))
+        val vm = taskVm(repo, FakeDispatcher())
+        vm.load("t1")
+        val job = launch { vm.task.collect {} }
+        advanceUntilIdle()
+        vm.saveTriggers(listOf(AutomationTrigger.Daily("09:00", "Asia/Shanghai")))
+        advanceUntilIdle()
+        vm.setModel("m1")
+        advanceUntilIdle()
+        vm.setToolGroups(listOf("memory"))
+        advanceUntilIdle()
+        val updated = repo.store.value.single()
+        assertEquals(1, updated.triggers.size, "触发整组替换")
+        assertTrue(updated.triggers.single() is AutomationTrigger.Daily)
+        assertEquals("m1", updated.modelId, "模型写入")
+        assertEquals(listOf("memory"), updated.toolGroups, "工具写入")
+        job.cancel()
+    }
+
+    @Test
+    fun `工具页清单按组归并`() {
+        val vm = taskVm(
+            Repo(),
+            FakeDispatcher(),
+            FakeToolCatalog(
+                listOf(
+                    fakeTool("memory_read", "memory"),
+                    fakeTool("memory_write", "memory"),
+                    fakeTool("agent_run", "agent"),
+                ),
+            ),
+        )
+        assertEquals(
+            listOf(AutomationToolSet("memory", 2), AutomationToolSet("agent", 1)).toSet(),
+            vm.toolSets.toSet(),
+            "同组工具归并成一组，组内计数",
+        )
+    }
+
+    // 详情族 VM 的构造口（模型/预设/工具目录走共用 fake）
+    private fun taskVm(
+        repo: AutomationRepository,
+        dispatcher: AutomationDispatcher,
+        catalog: FakeToolCatalog = FakeToolCatalog(),
+    ) = AutomationTaskViewModel(repo, dispatcher, FakeModelRepo(), FakePresetRepo(), catalog)
 }
 
 // 测试任务样本（三个 VM 测试文件共用）

@@ -13,6 +13,23 @@ data class AutomationRoute(val anchorSessionId: String? = null) : NavKey
 @Serializable
 data class AutomationTaskRoute(val taskId: String) : NavKey
 
-// 任务编辑器子页（taskId null = 新建）：详情 → 编辑；保存后弹回上一层（新建回列表、编辑回详情）
+// 任务编辑器子页（taskId null = 新建）：新建走全量四轴表单；既有任务只改身份与范围
+// （触发方式与三件套已在详情页/偏好设置页就地可改）。
 @Serializable
 data class AutomationTaskEditorRoute(val taskId: String? = null) : NavKey
+
+// 偏好设置子页（详情 → 执行类型）：模型 / 预设 / 工具 三项分开，各进各的页
+@Serializable
+data class AutomationPrefsRoute(val taskId: String) : NavKey
+
+// 模型选择子页（偏好设置 → 模型）
+@Serializable
+data class AutomationModelRoute(val taskId: String) : NavKey
+
+// 预设选择子页（偏好设置 → 预设）
+@Serializable
+data class AutomationPresetRoute(val taskId: String) : NavKey
+
+// 工具选择子页（偏好设置 → 工具）
+@Serializable
+data class AutomationToolRoute(val taskId: String) : NavKey

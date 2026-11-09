@@ -2,12 +2,7 @@ package com.mine.minechat.feature.automation
 
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AutomationRepository
-import com.mine.minechat.core.domain.repository.ModelRepository
-import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
-import com.mine.minechat.core.domain.tool.Tool
-import com.mine.minechat.core.domain.tool.ToolCatalog
-import com.mine.minechat.core.domain.tool.ToolCallContext
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.AutomationKind
 import com.mine.minechat.core.model.AutomationRun
@@ -16,12 +11,8 @@ import com.mine.minechat.core.model.AutomationTrigger
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.ExecutionKind
 import com.mine.minechat.core.model.MemoryScope
-import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.SessionType
-import com.mine.minechat.core.model.TavernPreset
-import com.mine.minechat.core.model.ToolDefinition
-import com.mine.minechat.core.model.ToolResultContent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -32,7 +23,6 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import kotlinx.serialization.json.JsonObject
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -95,35 +85,12 @@ class AutomationEditorViewModelTest {
         override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
     }
 
-    private class FakeModelRepo : ModelRepository {
-        override val models: Flow<List<ModelInfo>> = flowOf(emptyList())
-        override fun modelsSnapshot(): List<ModelInfo> = emptyList()
-        override suspend fun getById(id: String): ModelInfo? = null
-        override suspend fun getByProvider(providerId: String): List<ModelInfo> = emptyList()
-        override suspend fun upsert(model: ModelInfo) = Unit
-        override suspend fun delete(id: String) = Unit
-    }
-
-    private class FakePresetRepo : PresetRepository {
-        override val presets: Flow<List<TavernPreset>> = flowOf(emptyList())
-        override suspend fun getById(id: String): TavernPreset? = null
-        override suspend fun upsert(preset: TavernPreset) = Unit
-        override suspend fun delete(id: String) = Unit
-    }
-
-    private class FakeToolCatalog : ToolCatalog {
-        override fun all(): List<Tool> = emptyList()
-        override fun findByName(name: String): Tool? = null
-        override suspend fun refreshMCP(serverIds: List<String>) = Unit
-    }
-
     private fun editorVm(repo: AutomationRepository) = AutomationEditorViewModel(
         repo = repo,
         sessionRepo = FakeSessionRepo(),
         assistantRepo = FakeAssistantRepo(),
         modelRepo = FakeModelRepo(),
         presetRepo = FakePresetRepo(),
-        toolCatalog = FakeToolCatalog(),
     )
 
     @Test
