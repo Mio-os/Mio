@@ -112,34 +112,6 @@ class SessionLocalToolsViewModel(
         c.copy(localTools = newList.distinct())
     }
 
-    // 自动记忆生效值（三级继承：会话快照 → 助手配置行 → 全局行 → 默认开）
-    val memoryAuto: StateFlow<Boolean> = combine(
-        config,
-        currentAssistant,
-        configRepo.observeGlobal(),
-    ) { c, assistant, global ->
-        c?.memoryAuto
-            ?: assistant?.let { runCatching { assistantRepo.assistantConfig(it.id).memoryAuto }.getOrNull() }
-            ?: global.memoryAuto
-            ?: true
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
-
-    // 自动记忆开关写口：已建会话改本会话快照，新聊天态写助手配置行（均不碰工具组）
-    fun onMemoryAutoChange(enabled: Boolean) {
-        val sid = selection.selectedSessionId.value
-        if (sid.isNullOrBlank()) {
-            viewModelScope.launch {
-                assistantRepo.updateAssistantConfig(selection.currentAssistantId.value) {
-                    it.copy(memoryAuto = enabled)
-                }
-            }
-        } else {
-            viewModelScope.launch {
-                sessionRepo.updateConfig(sid) { c -> (c ?: SessionConfig()).copy(memoryAuto = enabled) }
-            }
-        }
-    }
-
     fun onBindKnowledgeClick() {
         _showBindDialog.value = true
     }

@@ -137,11 +137,11 @@ class TriggerSchedulerTest {
         assertNull(CronExpression.nextMatch("* * * * * *", "Asia/Shanghai", Instant.now()))
     }
 
-    // ---- Event ----
+    // ---- Rounds（2026-11-09 v2 新增；Event 族已退役） ----
 
     @Test
-    fun `Event 无固定到期时刻`() {
-        val trigger = AutomationTrigger.Event(events = setOf("turn_finished"))
+    fun `Rounds 无固定到期时刻`() {
+        val trigger = AutomationTrigger.Rounds(everyNTurns = 6)
         assertNull(TriggerScheduler.nextFire(trigger, Instant.now(), 0))
     }
 }

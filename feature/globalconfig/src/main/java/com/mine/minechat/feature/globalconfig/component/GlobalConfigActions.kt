@@ -11,8 +11,6 @@ internal enum class GlobalConfigPicker {
     CompressModel,
     // 全局默认聊天模型。
     ChatModel,
-    // 全局记忆整理模型。
-    MemoryModel,
     // 上下文压缩三弹层。
     CompressMode,
     CompressTrigger,
@@ -21,6 +19,8 @@ internal enum class GlobalConfigPicker {
 }
 
 // 页面动作集合：openPicker 只开弹层，write*/clear* 是弹层确认后的唯一写口；全部带默认空实现供 Preview/单测构造。
+// 2026-11-09 v2 退役两件：全局记忆整理模型（归宿 = 自动化任务三件套的模型绑定）+ 自动记忆全局开关
+// （归宿 = 自动化页「记忆沉淀」任务的 Switch）。
 internal class GlobalConfigActions(
     val openPicker: (GlobalConfigPicker) -> Unit = {},
     // 压缩方式枚举（true = 自动；存储派生，不新增键）。
@@ -30,9 +30,6 @@ internal class GlobalConfigActions(
     val writeCompressRatio: (Int) -> Unit = {},
     val writeCompressModel: (String) -> Unit = {},
     val writeChatModel: (String) -> Unit = {},
-    val writeMemoryModel: (String) -> Unit = {},
-    // 自动记忆全局默认（三级继承的根）。
-    val writeMemoryAuto: (Boolean) -> Unit = {},
     val writePreset: (String) -> Unit = {},
     val writeWorldBook: (String) -> Unit = {},
     val clearWorldBook: () -> Unit = {},

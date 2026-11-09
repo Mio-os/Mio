@@ -42,12 +42,11 @@ class ScopedMemoryViewModelTest {
     private class FakeScheduler : MemoryConsolidationScheduler {
         val statusFlowScopes = mutableListOf<MemoryScope>()
         val organizeScopes = mutableListOf<MemoryScope>()
-        override fun onTurnFinished(sessionId: String): Unit = TODO()
-        override fun onConversationLeft(sessionId: String): Unit = TODO()
-        override fun onContextCompacted(sessionId: String): Unit = TODO()
-        override fun onAppHidden(): Unit = TODO()
-        override suspend fun resumePending(): Unit = TODO()
-        override fun organize(scope: MemoryScope) { organizeScopes += scope }
+        override suspend fun pendingTurns(sessionId: String): Int = 0
+        override suspend fun consolidateSession(sessionId: String) = TODO()
+        override suspend fun consolidateAssistant(assistantId: String) = TODO()
+        override suspend fun consolidateGlobal(fullReview: Boolean, taskModelId: String) = TODO()
+        override suspend fun organize(scope: MemoryScope) { organizeScopes += scope }
         override suspend fun sweepDerived(cutoff: Long) = Unit
         override fun statusFlow(scope: MemoryScope): Flow<MemoryConsolidationStatus> {
             statusFlowScopes += scope

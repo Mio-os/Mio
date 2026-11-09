@@ -116,8 +116,6 @@ internal class ChatGenerationHost(
 
     internal val sessions = ChatSessionManager(
         _uiState, selection, assistantRepo, sessionRepo, messageRepo, greetings, savedScrolls, skinSnapshots, markdownPreheat, richPreheat,
-        // 自动化事件：切走 = 那边不会再有新消息（沉淀任务经总线收 session_left）
-        onSessionLeft = { sid -> automationEvents.value.emit(com.mine.minechat.core.model.AutomationEvent.SESSION_LEFT, sid) },
     )
 
     private val headerWatcher = ChatHeaderWatcher(_uiState, selection, sessionRepo)
@@ -219,7 +217,6 @@ internal class ChatGenerationHost(
             sessions = sessions,
             writer = writer,
             engine = ContextCompressor(modelRepo, providerRepo.value, chatStreamRepo.value),
-            automationEvents = automationEvents.value,
             errorEvents = _errorEvents,
             noticeEvents = _noticeEvents,
         )

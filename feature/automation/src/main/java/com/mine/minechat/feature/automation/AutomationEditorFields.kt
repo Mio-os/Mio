@@ -1,16 +1,10 @@
 package com.mine.minechat.feature.automation
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -20,135 +14,141 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import com.mine.minechat.core.designsystem.theme.Dimens
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.minechat.core.designsystem.component.CardGroup
+import com.mine.minechat.core.model.ExecutionKind
 
-// 编辑器表单控件：触发器类型选择行 + 按类型参数区（文本框 / 星期 chips / 事件 chips）。
-// 纯 UI，状态由 EditorForm 持有（AutomationTaskEditor.kt）。
+// 编辑器「执行类型 + 范围」区：类型两型切换（主线程/子代理）+ 范围三档（指定会话/指定助手/全部）
+// + 锚选择弹层。纯 UI，状态由 EditorForm 持有。
 
-// 类型标签（组合态解析；事件条件标签/WIRED_EVENTS 共用 AutomationTriggerForm.kt 的共享件）
 @Composable
-private fun TriggerType.label(): String = stringResource(
-    when (this) {
-        TriggerType.AT -> R.string.automation_trigger_at
-        TriggerType.AFTER -> R.string.automation_trigger_after
-        TriggerType.EVERY -> R.string.automation_trigger_every
-        TriggerType.DAILY -> R.string.automation_trigger_daily
-        TriggerType.WEEKLY -> R.string.automation_trigger_weekly
-        TriggerType.CRON -> R.string.automation_trigger_cron
-        TriggerType.EVENT -> R.string.automation_trigger_event
-    },
-)
+internal fun ExecutionScopeSection(
+    execution: ExecutionKind,
+    onExecutionChange: (ExecutionKind) -> Unit,
+    anchorType: String,
+    onAnchorTypeChange: (String) -> Unit,
+    anchorId: String,
+    onAnchorIdChange: (String) -> Unit,
+    viewModel: AutomationEditorViewModel,
+) {
+    val sessions by viewModel.sessions.collectAsStateWithLifecycle()
+    val assistants by viewModel.assistants.collectAsStateWithLifecycle()
+    var showAnchorPicker by remember { mutableStateOf(false) }
+    val sessionName = sessions.firstOrNull { it.id == anchorId }?.title
+    val assistantName = assistants.firstOrNull { it.id == anchorId }?.name
 
-// 类型选择行 + 单选弹层
-@Composable
-internal fun TriggerPicker(type: TriggerType, onSelect: (TriggerType) -> Unit) {
-    var showPicker by remember { mutableStateOf(false) }
-    ListItem(
-        headlineContent = { Text(stringResource(R.string.automation_trigger_label)) },
-        supportingContent = { Text(type.label()) },
-        modifier = Modifier.clickable { showPicker = true },
-    )
-    if (showPicker) {
-        AlertDialog(
-            onDismissRequest = { showPicker = false },
-            title = { Text(stringResource(R.string.automation_trigger_label)) },
-            text = {
-                Column {
-                    TriggerType.entries.forEach { candidate ->
-                        ListItem(
-                            headlineContent = { Text(candidate.label()) },
-                            modifier = Modifier.clickable {
-                                onSelect(candidate)
-                                showPicker = false
-                            },
-                        )
-                    }
-                }
+    CardGroup(title = { Text(stringResource(R.string.automation_execution_label)) }) {
+        item(
+            onClick = {
+                onExecutionChange(if (execution == ExecutionKind.DELIVER) ExecutionKind.CHILD else ExecutionKind.DELIVER)
             },
-            confirmButton = {
-                TextButton(onClick = { showPicker = false }) { Text(stringResource(R.string.automation_cancel)) }
+            headlineContent = {
+                Text(
+                    stringResource(
+                        if (execution == ExecutionKind.DELIVER) R.string.automation_execution_deliver
+                        else R.string.automation_execution_child,
+                    ),
+                )
+            },
+            supportingContent = {
+                Text(
+                    stringResource(
+                        if (execution == ExecutionKind.DELIVER) R.string.automation_execution_deliver_desc
+                        else R.string.automation_execution_child_desc,
+                    ),
+                )
             },
         )
     }
+    CardGroup(title = { Text(stringResource(R.string.automation_scope_label)) }) {
+        item(
+            onClick = { onAnchorTypeChange("SESSION") },
+            headlineContent = { Text(stringResource(R.string.automation_scope_session)) },
+            supportingContent = { Text(stringResource(R.string.automation_scope_session_desc)) },
+            trailingContent = { Switch(checked = anchorType == "SESSION", onCheckedChange = { if (it) onAnchorTypeChange("SESSION") }) },
+        )
+        item(
+            onClick = { onAnchorTypeChange("ASSISTANT") },
+            headlineContent = { Text(stringResource(R.string.automation_scope_assistant)) },
+            supportingContent = { Text(stringResource(R.string.automation_scope_assistant_desc)) },
+            trailingContent = { Switch(checked = anchorType == "ASSISTANT", onCheckedChange = { if (it) onAnchorTypeChange("ASSISTANT") }) },
+        )
+        item(
+            onClick = { onAnchorTypeChange("GLOBAL") },
+            headlineContent = { Text(stringResource(R.string.automation_scope_global)) },
+            supportingContent = { Text(stringResource(R.string.automation_scope_global_desc)) },
+            trailingContent = { Switch(checked = anchorType == "GLOBAL", onCheckedChange = { if (it) onAnchorTypeChange("GLOBAL") }) },
+        )
+        when (anchorType) {
+            "SESSION" -> item(
+                onClick = { showAnchorPicker = true },
+                headlineContent = { Text(stringResource(R.string.automation_anchor_session_label)) },
+                supportingContent = {
+                    Text(
+                        anchorId.takeIf { it.isNotBlank() }?.let { sessionName ?: it }
+                            ?: stringResource(R.string.automation_anchor_unpicked),
+                    )
+                },
+            )
+            "ASSISTANT" -> item(
+                onClick = { showAnchorPicker = true },
+                headlineContent = { Text(stringResource(R.string.automation_anchor_assistant_label)) },
+                supportingContent = {
+                    Text(
+                        anchorId.takeIf { it.isNotBlank() }?.let { assistantName ?: it }
+                            ?: stringResource(R.string.automation_anchor_unpicked),
+                    )
+                },
+            )
+            else -> Unit
+        }
+    }
+    if (showAnchorPicker) {
+        when (anchorType) {
+            "SESSION" -> OptionPicker(
+                titleRes = R.string.automation_anchor_session_label,
+                options = sessions.map { it.id to it.title.ifBlank { "（未命名会话）" } },
+                selectedId = anchorId,
+                onSelect = { onAnchorIdChange(it); showAnchorPicker = false },
+                onDismiss = { showAnchorPicker = false },
+            )
+            "ASSISTANT" -> OptionPicker(
+                titleRes = R.string.automation_anchor_assistant_label,
+                options = assistants.map { it.id to it.name },
+                selectedId = anchorId,
+                onSelect = { onAnchorIdChange(it); showAnchorPicker = false },
+                onDismiss = { showAnchorPicker = false },
+            )
+            else -> Unit
+        }
+    }
 }
 
-// 按类型的参数区：AT/AFTER/EVERY/DAILY/WEEKLY/CRON 用 param1 文本框；WEEKLY 加星期 chips；EVENT 用事件 chips。
+// 通用选项弹层（id + 显示名；选中打勾）
 @Composable
-internal fun TriggerParamFields(
-    type: TriggerType,
-    param1: String,
-    onParam1: (String) -> Unit,
-    weekdays: Set<Int>,
-    onWeekdays: (Set<Int>) -> Unit,
-    events: Set<String>,
-    onEvents: (Set<String>) -> Unit,
+internal fun OptionPicker(
+    titleRes: Int,
+    options: List<Pair<String, String>>,
+    selectedId: String,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
 ) {
-    val label = stringResource(
-        when (type) {
-            TriggerType.AT -> R.string.automation_trigger_at
-            TriggerType.AFTER -> R.string.automation_trigger_after
-            TriggerType.EVERY -> R.string.automation_trigger_every
-            TriggerType.DAILY -> R.string.automation_trigger_daily
-            TriggerType.WEEKLY -> R.string.automation_trigger_weekly
-            TriggerType.CRON -> R.string.automation_trigger_cron
-            TriggerType.EVENT -> R.string.automation_trigger_event
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(titleRes)) },
+        text = {
+            Column {
+                options.forEach { (id, name) ->
+                    ListItem(
+                        headlineContent = { Text(name) },
+                        trailingContent = { if (id == selectedId) Text("✓") },
+                        modifier = Modifier.clickable { onSelect(id) },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.automation_cancel)) }
         },
     )
-    if (type != TriggerType.EVENT) {
-        OutlinedTextField(
-            value = param1,
-            onValueChange = onParam1,
-            label = { Text(label) },
-            placeholder = { Text(paramPlaceholder(type)) },
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-    if (type == TriggerType.WEEKLY) {
-        WeekdayChips(weekdays, onWeekdays)
-    }
-    if (type == TriggerType.EVENT) {
-        EventChips(events, onEvents)
-    }
-}
-
-@Composable
-private fun paramPlaceholder(type: TriggerType): String = stringResource(
-    when (type) {
-        TriggerType.AT -> R.string.automation_hint_datetime
-        TriggerType.AFTER -> R.string.automation_hint_minutes
-        TriggerType.EVERY -> R.string.automation_hint_minutes
-        TriggerType.DAILY -> R.string.automation_hint_time
-        TriggerType.WEEKLY -> R.string.automation_hint_time
-        TriggerType.CRON -> R.string.automation_hint_cron
-        TriggerType.EVENT -> R.string.automation_trigger_event
-    },
-)
-
-@Composable
-private fun WeekdayChips(selected: Set<Int>, onToggle: (Set<Int>) -> Unit) {
-    Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-    ) {
-        (1..7).forEach { day ->
-            FilterChip(
-                selected = day in selected,
-                onClick = { onToggle(if (day in selected) selected - day else selected + day) },
-                label = { Text("周$day") },
-            )
-        }
-    }
-}
-
-@Composable
-private fun EventChips(selected: Set<String>, onToggle: (Set<String>) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-        WIRED_EVENTS.forEach { event ->
-            FilterChip(
-                selected = event in selected,
-                onClick = { onToggle(if (event in selected) selected - event else selected + event) },
-                label = { Text(eventLabel(event)) },
-            )
-        }
-    }
 }

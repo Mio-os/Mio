@@ -66,8 +66,6 @@ internal fun GlobalConfigPickerHosts(
             ModelPicker(state.chatModels, config.compressModelId, actions.writeCompressModel, onDismiss)
         GlobalConfigPicker.ChatModel ->
             ModelPicker(state.chatModels, config.chatModelId, actions.writeChatModel, onDismiss)
-        GlobalConfigPicker.MemoryModel ->
-            ModelPicker(state.chatModels, config.memoryModelId, actions.writeMemoryModel, onDismiss)
         GlobalConfigPicker.CompressMode -> BindingPicker(
             titleRes = R.string.global_config_pick_compress_mode,
             options = listOf(

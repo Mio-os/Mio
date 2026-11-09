@@ -56,7 +56,7 @@ class ScheduleCreateTool(
             prompt = message,
             kind = AutomationKind.USER,
             enabled = !isRecurring,
-            trigger = timing.trigger,
+            triggers = listOf(timing.trigger),
             anchorType = "SESSION",
             anchorId = sid,
             execution = ExecutionKind.DELIVER,
@@ -179,7 +179,7 @@ class ScheduleUpdateTool(
             title = message?.takeIf { it.isNotEmpty() }?.take(40) ?: current.title,
             prompt = message?.takeIf { it.isNotEmpty() } ?: current.prompt,
             enabled = enabled ?: current.enabled,
-            trigger = timing?.trigger ?: current.trigger,
+            triggers = listOfNotNull(timing?.trigger ?: current.triggers.firstOrNull()),
             nextFireAt = timing?.nextFireAt ?: current.nextFireAt,
             updatedAt = now,
         )

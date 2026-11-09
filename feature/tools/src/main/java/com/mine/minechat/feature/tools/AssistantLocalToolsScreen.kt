@@ -74,8 +74,6 @@ fun AssistantLocalToolsScreen(
         MemoryToolsSection(
             config = config,
             onToggleTool = viewModel::onToggleTool,
-            memoryAuto = viewModel.memoryAuto.collectAsStateWithLifecycle().value ?: true,
-            onMemoryAutoChange = viewModel::onMemoryAutoChange,
         )
         // Agent 分区：派发子代理 / 任务清单 / 定时唤醒三开关同区
         AgentToolsSection(config = config, onToggleTool = viewModel::onToggleTool)

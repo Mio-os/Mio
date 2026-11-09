@@ -1,15 +1,14 @@
 package com.mine.minechat.core.automation.engine
 
 import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
-import com.mine.minechat.core.model.AutomationEvent
 import com.mine.minechat.core.model.AutomationRun
 import com.mine.minechat.core.model.AutomationRunStatus
 import com.mine.minechat.core.model.AutomationTask
-import com.mine.minechat.core.model.MemoryScope
 
-// 记忆沉淀 TaskRunner（2026-11-09 通用任务系统重构 D2 归一）：
-// 记忆沉淀在自动化系统里的全部存在 = 一条注册的 SYSTEM 任务——六路直连触发退役，
-// 触发点只发事件，本 runner 按事件名回调调度器对应方法；启停开关 = 自动化页那条任务的 Switch。
+// 记忆沉淀 TaskRunner（2026-11-09 v2 瘦身：事件路由退役——判据已上移为任务上的触发器，
+// 本 runner 只剩「跑一次沉淀」的执行体路由）：
+// payload（Rounds 命中会话）→ 会话路；时间/手动按锚：SESSION → 会话路，ASSISTANT → 批量，
+// GLOBAL → 全域路（手动档 = 全库整理 fullReview）。run 记真实终态（失败/跳过如实入账）。
 class MemoryConsolidationRunner(
     private val scheduler: MemoryConsolidationScheduler,
 ) : AutomationOrchestrator.TaskRunner {
@@ -21,35 +20,39 @@ class MemoryConsolidationRunner(
 
     override val taskIds = setOf(TASK_ID)
 
-    // 事件档 = 按事件回调调度器对应方法；手动档（event = null）= 全域整理（organize(GLOBAL) 同款路径）。
-    // run 行记「已派发」终态——整理是异步启动的，真实结果走记忆自己的 run 账本。
     override suspend fun execute(task: AutomationTask, event: String?, payload: String?): AutomationRun {
         val started = System.currentTimeMillis()
-        return try {
-            when (event) {
-                AutomationEvent.TURN_FINISHED -> payload?.let { scheduler.onTurnFinished(it) }
-                AutomationEvent.SESSION_LEFT -> payload?.let { scheduler.onConversationLeft(it) }
-                AutomationEvent.CONTEXT_COMPACTED -> payload?.let { scheduler.onContextCompacted(it) }
-                AutomationEvent.APP_HIDDEN -> scheduler.onAppHidden()
-                AutomationEvent.APP_STARTED -> scheduler.resumePending()
-                else -> scheduler.organize(MemoryScope.global()) // 手动档 / 未知事件 = 全域整理
+        val run = try {
+            val result = when {
+                !payload.isNullOrBlank() -> scheduler.consolidateSession(payload)
+                task.anchorType == "SESSION" -> scheduler.consolidateSession(task.anchorId)
+                task.anchorType == "ASSISTANT" -> {
+                    scheduler.consolidateAssistant(task.anchorId)
+                    null
+                }
+                else -> scheduler.consolidateGlobal(
+                    fullReview = event == null, // 手动档 = 全库整理
+                    taskModelId = task.modelId,
+                )
             }
-            AutomationRun(
-                taskId = task.id,
-                startedAt = started,
-                finishedAt = System.currentTimeMillis(),
-                status = AutomationRunStatus.COMPLETED,
-                durationMs = System.currentTimeMillis() - started,
-            )
+            when {
+                result?.error != null -> runOf(task, started, AutomationRunStatus.FAILED, result.error)
+                result?.skippedReason != null -> runOf(task, started, AutomationRunStatus.SKIPPED, result.skippedReason)
+                else -> runOf(task, started, AutomationRunStatus.COMPLETED)
+            }
         } catch (t: Throwable) {
-            AutomationRun(
-                taskId = task.id,
-                startedAt = started,
-                finishedAt = System.currentTimeMillis(),
-                status = AutomationRunStatus.FAILED,
-                error = t.message ?: t.javaClass.simpleName,
-                durationMs = System.currentTimeMillis() - started,
-            )
+            runOf(task, started, AutomationRunStatus.FAILED, t.message ?: t.javaClass.simpleName)
         }
+        return run
     }
+
+    private fun runOf(task: AutomationTask, started: Long, status: AutomationRunStatus, error: String? = null) =
+        AutomationRun(
+            taskId = task.id,
+            startedAt = started,
+            finishedAt = System.currentTimeMillis(),
+            status = status,
+            error = error,
+            durationMs = System.currentTimeMillis() - started,
+        )
 }

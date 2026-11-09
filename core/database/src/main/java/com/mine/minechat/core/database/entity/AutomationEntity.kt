@@ -5,7 +5,8 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-// 自动化任务行（automation_tasks）：一个任务 = 一行；trigger 序列化为 JSON（sealed class 多态）。
+// 自动化任务行（automation_tasks）：一个任务 = 一行；triggers 序列化为 JSON 数组（多选 OR）；
+// 三件套（model/preset/tool_groups）空 = 继承锚（2026-11-09 v2）。
 @Entity(tableName = "automation_tasks", indices = [Index("kind"), Index("enabled")])
 data class AutomationTaskEntity(
     @PrimaryKey val id: String,
@@ -14,15 +15,19 @@ data class AutomationTaskEntity(
     // SYSTEM | USER
     @ColumnInfo(name = "kind") val kind: String,
     @ColumnInfo(name = "enabled") val enabled: Boolean,
-    // sealed AutomationTrigger 序列化 JSON
-    @ColumnInfo(name = "trigger_json") val triggerJson: String,
+    // sealed AutomationTrigger 数组序列化 JSON
+    @ColumnInfo(name = "triggers_json") val triggersJson: String,
     // SESSION | ASSISTANT | GLOBAL
     @ColumnInfo(name = "anchor_type") val anchorType: String,
     @ColumnInfo(name = "anchor_id") val anchorId: String,
-    // DELIVER | ISOLATED
+    // DELIVER | CHILD | MEMORY
     @ColumnInfo(name = "execution") val execution: String,
     // TO_SESSION | NOTIFY | SILENT
     @ColumnInfo(name = "return_policy") val returnPolicy: String,
+    // 三件套：模型 / 预设（"" = 继承锚）；工具组（"[]" = 继承锚）
+    @ColumnInfo(name = "model_id") val modelId: String,
+    @ColumnInfo(name = "preset_id") val presetId: String,
+    @ColumnInfo(name = "tool_groups_json") val toolGroupsJson: String,
     @ColumnInfo(name = "recurring") val recurring: Boolean,
     @ColumnInfo(name = "max_runs") val maxRuns: Int?,
     @ColumnInfo(name = "created_at") val createdAt: Long,
@@ -33,7 +38,7 @@ data class AutomationTaskEntity(
     @ColumnInfo(name = "consecutive_misses") val consecutiveMisses: Int,
 )
 
-// 自动化运行行（automation_runs）：一次触发 = 一行；倒序限量查询。
+// 自动化运行行（automation_runs）：一次触发 = 一行；fan-out 逐目标各一条。倒序限量查询。
 @Entity(tableName = "automation_runs", indices = [Index("taskId"), Index("started_at")])
 data class AutomationRunEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,

@@ -31,7 +31,6 @@ internal class MemoryConsolidator(
     private val forkRepo: SessionForkRepository,
     private val sessionRepo: SessionRepository,
     private val assistantRepo: AssistantRepository,
-    configRepo: ConfigRepository,
     modelRepo: ModelRepository,
     providerRepo: ProviderRepository,
     streamRepo: ChatStreamRepository,
@@ -45,7 +44,6 @@ internal class MemoryConsolidator(
         messageRepo = messageRepo,
         sessionRepo = sessionRepo,
         assistantRepo = assistantRepo,
-        configRepo = configRepo,
         modelRepo = modelRepo,
         providerRepo = providerRepo,
         streamRepo = streamRepo,
@@ -102,9 +100,9 @@ internal class MemoryConsolidator(
         )
     }
 
-    // 全局路：map-reduce 委托（域级互斥由本类收口）
-    suspend fun consolidateGlobal(fullReview: Boolean): MemoryConsolidationRun = withScopeLock("GLOBAL") {
-        globalPath.run(fullReview)
+    // 全局路：map-reduce 委托（域级互斥由本类收口）；taskModelId = 任务三件套的模型绑定（空 = 回退会话模型）
+    suspend fun consolidateGlobal(fullReview: Boolean, taskModelId: String = ""): MemoryConsolidationRun = withScopeLock("GLOBAL") {
+        globalPath.run(fullReview, taskModelId)
     }
 
     private suspend fun withScopeLock(key: String, block: suspend () -> MemoryConsolidationRun): MemoryConsolidationRun {

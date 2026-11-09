@@ -14,16 +14,21 @@ import com.mine.minechat.core.model.ExecutionKind
 import com.mine.minechat.core.model.ReturnPolicy
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
 
-// 自动化仓库实现：entity ↔ domain 映射 + trigger JSON 序列化 + CRUD + run 历史 + TTL。
+// 自动化仓库实现：entity ↔ domain 映射 + triggers JSON 数组序列化 + CRUD + run 历史 + TTL。
+// 2026-11-09 v2：trigger 单对象 → triggers 数组（主库 v52 清库重建，旧格式行不共存）；三件套三列。
 class AutomationRepositoryImpl(
     private val taskDao: AutomationTaskDao,
     private val runDao: AutomationRunDao,
 ) : AutomationRepository {
 
     private val json = Json { ignoreUnknownKeys = true }
+    private val triggerList = ListSerializer(AutomationTrigger.serializer())
+    private val stringList = ListSerializer(String.serializer())
 
     override val tasks: Flow<List<AutomationTask>> =
         taskDao.observeAll().map { rows -> rows.map { it.toDomain() } }
@@ -66,11 +71,16 @@ class AutomationRepositoryImpl(
         prompt = prompt,
         kind = AutomationKind.valueOf(kind),
         enabled = enabled,
-        trigger = json.decodeFromString<AutomationTrigger>(triggerJson),
+        triggers = runCatching { json.decodeFromString(triggerList, triggersJson) }
+            .getOrDefault(emptyList()),
         anchorType = anchorType,
         anchorId = anchorId,
         execution = ExecutionKind.valueOf(execution),
         returnPolicy = ReturnPolicy.valueOf(returnPolicy),
+        modelId = modelId,
+        presetId = presetId,
+        toolGroups = runCatching { json.decodeFromString(stringList, toolGroupsJson) }
+            .getOrDefault(emptyList()),
         recurring = recurring,
         maxRuns = maxRuns,
         createdAt = createdAt,
@@ -87,11 +97,14 @@ class AutomationRepositoryImpl(
         prompt = prompt,
         kind = kind.name,
         enabled = enabled,
-        triggerJson = json.encodeToString(trigger),
+        triggersJson = json.encodeToString(triggerList, triggers),
         anchorType = anchorType,
         anchorId = anchorId,
         execution = execution.name,
         returnPolicy = returnPolicy.name,
+        modelId = modelId,
+        presetId = presetId,
+        toolGroupsJson = json.encodeToString(stringList, toolGroups),
         recurring = recurring,
         maxRuns = maxRuns,
         createdAt = createdAt,

@@ -90,11 +90,8 @@ class AssistantRepositoryImpl(
             )
             assistantRefDao.replaceWorldBookRefs(target.id, target.referencedWorldBookIds)
             assistantRefDao.replaceRegexScriptRefs(target.id, target.referencedRegexScriptIds)
-            // 配置行：只在 payload 真变化时写（列表/模型类改动不重复写整包）；
-            // memoryAuto 非助手列所有 → 从现行保留（upsert 不冲掉 updateAssistantConfig 的写）
-            val owned = target.toConfigPayload()
-            val preserved = configDao.get(ConfigScope.ASSISTANT.name, target.id)?.toSessionConfig()?.memoryAuto
-            val payload = owned.copy(memoryAuto = preserved).toConfigRow(ConfigScope.ASSISTANT, target.id, now)
+            // 配置行：只在 payload 真变化时写（列表/模型类改动不重复写整包）
+            val payload = target.toConfigPayload().toConfigRow(ConfigScope.ASSISTANT, target.id, now)
             val current = configDao.get(ConfigScope.ASSISTANT.name, target.id)?.payload
             if (current != payload.payload) configDao.upsert(payload)
         }

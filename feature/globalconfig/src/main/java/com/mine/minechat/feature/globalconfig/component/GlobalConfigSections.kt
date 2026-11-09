@@ -62,7 +62,6 @@ internal fun GlobalModelTab(state: GlobalConfigUiState, actions: GlobalConfigAct
             )
         }
         GlobalCompressSection(config = config, actions = actions)
-        GlobalMemorySection(state = state, actions = actions)
     }
 }
 
@@ -76,32 +75,6 @@ private fun ModelRowSupport(descRes: Int, modelName: String?, noneSelected: Stri
             color = MaterialTheme.textColors.secondary,
         )
         ModelCapsule(modelName = modelName, noneText = noneSelected)
-    }
-}
-
-// 「记忆」分区：自动记忆全局默认开关 + 记忆整理模型行（三级继承的根）。
-@Composable
-private fun GlobalMemorySection(state: GlobalConfigUiState, actions: GlobalConfigActions) {
-    val noneSelected = stringResource(R.string.global_config_none_selected)
-    CardGroup(title = { Text(stringResource(R.string.global_config_memory)) }) {
-        item(
-            headlineContent = { Text(stringResource(R.string.global_config_memory_auto)) },
-            supportingContent = { Text(stringResource(R.string.global_config_memory_auto_desc)) },
-            trailingContent = {
-                Switch(checked = state.memoryAuto, onCheckedChange = actions.writeMemoryAuto)
-            },
-        )
-        item(
-            onClick = { actions.openPicker(GlobalConfigPicker.MemoryModel) },
-            headlineContent = { Text(stringResource(R.string.global_config_memory_model)) },
-            supportingContent = {
-                ModelRowSupport(
-                    descRes = R.string.global_config_memory_model_desc,
-                    modelName = state.memoryModelName,
-                    noneSelected = noneSelected,
-                )
-            },
-        )
     }
 }
 

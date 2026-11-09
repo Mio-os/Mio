@@ -11,14 +11,13 @@ import com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.tools.R
 
-// 「记忆」分区：两开关行——记忆工具（勾选 = 聊天中可读写记忆的工具声明）+ 自动记忆（后台沉淀，三级继承）；
-// 两者独立：自动记忆由框架派发后台子代理跑，不依赖聊天工具声明。
+// 「记忆」分区：记忆工具开关行（勾选 = 聊天中可读写记忆的工具声明）。
+// 2026-11-09 v2 退役「自动记忆」开关行（三级闸门整体退役——启停 = 自动化页「记忆沉淀」任务的 Switch；
+// 后台沉淀由框架派发，不依赖聊天工具声明，两者独立关系不变）。
 @Composable
 internal fun MemoryToolsSection(
     config: SessionConfig?,
     onToggleTool: (String, Boolean) -> Unit,
-    memoryAuto: Boolean = true,
-    onMemoryAutoChange: (Boolean) -> Unit = {},
 ) {
     val c = config ?: return
     CardGroup(title = { Text(stringResource(R.string.tools_assistant_memory_section)) }) {
@@ -32,13 +31,6 @@ internal fun MemoryToolsSection(
                 )
             },
         )
-        item(
-            headlineContent = { Text(stringResource(R.string.tools_memory_auto)) },
-            supportingContent = { Text(stringResource(R.string.tools_memory_auto_desc)) },
-            trailingContent = {
-                Switch(checked = memoryAuto, onCheckedChange = onMemoryAutoChange)
-            },
-        )
     }
 }
 
@@ -49,8 +41,6 @@ private fun MemoryToolsSectionPreview() {
         MemoryToolsSection(
             config = SessionConfig(localTools = listOf(MEMORY_TOOL_ID)),
             onToggleTool = { _, _ -> },
-            memoryAuto = true,
-            onMemoryAutoChange = {},
         )
     }
 }

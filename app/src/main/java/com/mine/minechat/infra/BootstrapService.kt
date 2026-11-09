@@ -43,7 +43,6 @@ class BootstrapService(
     private val selection: ChatSelection,
     private val selectionStore: SelectionStore,
     private val consolidationScheduler: MemoryConsolidationScheduler,
-    private val automationEvents: com.mine.minechat.core.domain.automation.AutomationEventPort,
     private val automationRepo: AutomationRepository,
     private val automationOrchestrator: com.mine.minechat.core.automation.engine.AutomationOrchestrator,
     private val memoryRunner: com.mine.minechat.core.automation.engine.MemoryConsolidationRunner,
@@ -68,6 +67,9 @@ class BootstrapService(
             }
             automationOrchestrator.registerRunner(memoryRunner)
             timeTriggerEngine.start()
+            // Rounds 冷启补评（2026-11-09 v2：启动补漏 app_started 退役的替代语义——
+            // 攒够 N 轮没来得及跑的，启动即补；旁路不挡冷启链）
+            automationOrchestrator.evaluateRoundsColdStart()
         }
         val mid = modelId.await()
         val aid = assistantId.await()
@@ -98,13 +100,6 @@ class BootstrapService(
             }
         } else {
             selection.revokePrimedSession()
-        }
-        // 记忆沉淀启动补漏（7 天窗口）：旁路 + 15s 宽限，不挡冷启链
-        // （2026-11-09 D1/D2：直连退役——发 app_started 事件，注册的沉淀任务经总线收）
-        launch {
-            delay(15_000)
-            runCatching { automationEvents.emit(com.mine.minechat.core.model.AutomationEvent.APP_STARTED) }
-                .onFailure { MineLog.w("MemoryConsolidate", "启动补漏事件发射失败", it as? Exception) }
         }
         // 子代理孤儿扫除：进程死在半路的派发行开机清一次；旁路不挡冷启链
         launch {
@@ -139,54 +134,45 @@ class BootstrapService(
         }
     }
 
-    // 播种内置系统自动化任务（幂等：存在即跳过；记忆沉淀 = 通用任务系统里注册的一条 SYSTEM 任务）
+    // 播种内置系统自动化任务（幂等）：记忆沉淀 = 子代理·记忆配方（MEMORY）× 全部范围 × Rounds(6)。
+    // 2026-11-09 v2：触发器集合多选 + Rounds 上提（旧 Event 五事件触发集 / ISOLATED 执行 = 过期形状，整形自愈）。
     private suspend fun seedAutomationTasks() {
-        val existing = automationRepo.getById(com.mine.minechat.core.automation.engine.MemoryConsolidationRunner.TASK_ID)
+        val current = com.mine.minechat.core.automation.engine.MemoryConsolidationRunner.TASK_ID
+        val existing = automationRepo.getById(current)
         if (existing == null) {
-            automationRepo.upsert(
-                com.mine.minechat.core.model.AutomationTask(
-                    id = com.mine.minechat.core.automation.engine.MemoryConsolidationRunner.TASK_ID,
-                    title = "记忆沉淀",
-                    prompt = "整理对话记忆，把重要信息沉淀到记忆文件",
-                    kind = com.mine.minechat.core.model.AutomationKind.SYSTEM,
-                    // 2026-11-09 D2 归一：五事件全走总线（直连退役）；启停开关 = 自动化页这条任务的 Switch
-                    trigger = com.mine.minechat.core.model.AutomationTrigger.Event(
-                        events = setOf(
-                            com.mine.minechat.core.model.AutomationEvent.TURN_FINISHED,
-                            com.mine.minechat.core.model.AutomationEvent.SESSION_LEFT,
-                            com.mine.minechat.core.model.AutomationEvent.CONTEXT_COMPACTED,
-                            com.mine.minechat.core.model.AutomationEvent.APP_HIDDEN,
-                            com.mine.minechat.core.model.AutomationEvent.APP_STARTED,
-                        ),
-                    ),
-                    anchorType = "GLOBAL",
-                    anchorId = "",
-                    execution = com.mine.minechat.core.model.ExecutionKind.ISOLATED,
-                    returnPolicy = com.mine.minechat.core.model.ReturnPolicy.SILENT,
-                    createdAt = System.currentTimeMillis(),
-                    updatedAt = System.currentTimeMillis(),
-                ),
-            )
+            automationRepo.upsert(memoryTask(now = System.currentTimeMillis()))
             return
         }
-        // 旧行自愈：触发集不是现行五事件（历史播种行）→ 整形为现行口径
-        val current = setOf(
-            com.mine.minechat.core.model.AutomationEvent.TURN_FINISHED,
-            com.mine.minechat.core.model.AutomationEvent.SESSION_LEFT,
-            com.mine.minechat.core.model.AutomationEvent.CONTEXT_COMPACTED,
-            com.mine.minechat.core.model.AutomationEvent.APP_HIDDEN,
-            com.mine.minechat.core.model.AutomationEvent.APP_STARTED,
-        )
-        val trigger = existing.trigger
-        if (trigger is com.mine.minechat.core.model.AutomationTrigger.Event && trigger.events != current) {
+        // 旧行自愈：只认「过期身份形状」（旧 ISOLATED 执行 = v1 播种行）→ 整形为现行口径。
+        // 触发器/开关是用户可改面：MEMORY 行的触发器集合一概不动（用户删掉 Rounds 换成时间触发 = 合法形状）。
+        if (existing.execution != com.mine.minechat.core.model.ExecutionKind.MEMORY) {
             automationRepo.upsert(
                 existing.copy(
-                    trigger = com.mine.minechat.core.model.AutomationTrigger.Event(events = current),
+                    triggers = listOf(com.mine.minechat.core.model.AutomationTrigger.Rounds(6)),
+                    execution = com.mine.minechat.core.model.ExecutionKind.MEMORY,
+                    anchorType = "GLOBAL",
+                    anchorId = "",
                     updatedAt = System.currentTimeMillis(),
                 ),
             )
         }
     }
+
+    // 记忆沉淀任务行（v2 口径：MEMORY 配方 × GLOBAL 范围 × Rounds(6)；三件套空 = 配方内置
+    // 〔preset 钉 builtin_memory、工具组钉 memory〕，模型继承会话/系统）
+    private fun memoryTask(now: Long) = com.mine.minechat.core.model.AutomationTask(
+        id = com.mine.minechat.core.automation.engine.MemoryConsolidationRunner.TASK_ID,
+        title = "记忆沉淀",
+        prompt = "整理对话记忆，把重要信息沉淀到记忆文件",
+        kind = com.mine.minechat.core.model.AutomationKind.SYSTEM,
+        triggers = listOf(com.mine.minechat.core.model.AutomationTrigger.Rounds(6)),
+        anchorType = "GLOBAL",
+        anchorId = "",
+        execution = com.mine.minechat.core.model.ExecutionKind.MEMORY,
+        returnPolicy = com.mine.minechat.core.model.ReturnPolicy.SILENT,
+        createdAt = now,
+        updatedAt = now,
+    )
 
     // 播种六枚内置预设（默认 / DSH / ZCode / 插件开发 / 记忆沉淀 / 全局记忆沉淀）：每次启动都查
     // （默认预设的存在是单组装路线兜底的结构前提），幂等

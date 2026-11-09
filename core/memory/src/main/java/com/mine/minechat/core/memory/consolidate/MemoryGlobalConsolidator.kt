@@ -2,7 +2,6 @@ package com.mine.minechat.core.memory.consolidate
 
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
-import com.mine.minechat.core.domain.repository.ConfigRepository
 import com.mine.minechat.core.domain.repository.MemoryRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
@@ -32,7 +31,6 @@ internal class MemoryGlobalConsolidator(
     private val messageRepo: MessageRepository,
     private val sessionRepo: SessionRepository,
     private val assistantRepo: AssistantRepository,
-    private val configRepo: ConfigRepository,
     private val modelRepo: ModelRepository,
     private val providerRepo: ProviderRepository,
     streamRepo: ChatStreamRepository,
@@ -46,20 +44,15 @@ internal class MemoryGlobalConsolidator(
     // map 的提取器（单发，无工具——只产候选清单，落库一律在 reduce）。
     private val runner = com.mine.minechat.core.domain.task.agent.TaskAgentRunner(streamRepo)
 
-    suspend fun run(fullReview: Boolean): MemoryConsolidationRun {
+    suspend fun run(fullReview: Boolean, taskModelId: String = ""): MemoryConsolidationRun {
         val started = System.currentTimeMillis()
         val scope = MemoryScope.global()
-        val global = configRepo.global()
-        // 会话面 = 自动记忆开着的会话（三级继承解析，≤8 按活跃倒序）
+        // 会话面 = 全部助手的主会话（2026-11-09 v2：三级闸门退役——启停 = 自动化任务 Switch；
+        // 这里只管跑，不判该不该跑），≤8 按活跃倒序
         val sessions = runCatching {
             assistantRepo.assistantsNow()
-                .flatMap { assistant ->
-                    val assistantMemoryAuto = assistantRepo.assistantConfig(assistant.id).memoryAuto
-                    sessionRepo.observeByAssistant(assistant.id).firstOrNull().orEmpty()
-                        .filter { session ->
-                            session.config?.memoryAuto ?: assistantMemoryAuto ?: global.memoryAuto ?: true
-                        }
-                }
+                .filterNot { it.id == com.mine.minechat.core.model.SYSTEM_ASSISTANT_ID }
+                .flatMap { assistant -> sessionRepo.observeByAssistant(assistant.id).firstOrNull().orEmpty() }
                 .sortedByDescending { it.updatedAt }
                 .take(ConsolidationBudget.MAX_CONVERSATIONS_PER_RUN)
         }.getOrElse { return failedRun(scope, started, "读取会话列表失败：${it.message}") }
@@ -67,8 +60,9 @@ internal class MemoryGlobalConsolidator(
         val prepared = runCatching { prepareGlobal(sessions) }
             .getOrElse { return failedRun(scope, started, "读取会话数据失败：${it.message}") }
         if (!fullReview && !prepared.hasPending) return skippedRun(scope, started, "无待整理内容")
-        // 模型 = 全局记忆模型（GLOBAL 行 memoryModelId）→ 回退首个待整理会话的模型 → 其助手默认模型
-        val modelId = global.memoryModelId.ifBlank { prepared.modelId ?: "" }
+        // 模型 = 任务三件套绑定（2026-11-09 v2：全局配置「记忆沉淀模型」设置项退役，归宿 = 任务上绑）
+        // → 回退首个待整理会话的模型 → 其助手默认模型
+        val modelId = taskModelId.ifBlank { prepared.modelId ?: "" }
         val modelContext = resolveConsolidationModel(modelRepo, providerRepo, modelId)
         if (modelContext.error != null) return failedRun(scope, started, modelContext.error)
 

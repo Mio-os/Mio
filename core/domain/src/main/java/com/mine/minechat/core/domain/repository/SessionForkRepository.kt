@@ -12,4 +12,8 @@ interface SessionForkRepository {
     // 窗口 fork：把 messageIds（源会话选中链上的连续片段，链序）按原结构拷进目标会话。
     // 首条挂 null 成根，其余逐条挂前一条新行；目标会话须已存在且为空树。
     suspend fun forkWindow(sourceSessionId: String, targetSessionId: String, messageIds: List<String>)
+
+    // 全量 fork：整棵消息树（全部版本组/摘要行/压缩前历史）按原结构拷进已存在的目标会话
+    // （自动化 CHILD × 指定会话：「copy 整个主会话然后进行处理」）。目标须存在且为空树。
+    suspend fun forkFull(sourceSessionId: String, targetSessionId: String)
 }

@@ -13,6 +13,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 // 时间触发引擎：30s tick 扫到期任务 → 回调派发；掉线补跑只取最新一次错过（不做全量补跑）。
+// 2026-11-09 v2 多触发：nextFireAt = 全部时间触发器的最小值（Rounds 不参与时间面，由编排器事件评估）。
 // 死人开关：连续错过计数超阈值 → 回调警示（任务列表角标消费）。
 class TimeTriggerEngine(
     private val taskRepo: AutomationRepository,
@@ -44,17 +45,17 @@ class TimeTriggerEngine(
         val tasks = taskRepo.tasks.first()
         for (task in tasks) {
             if (!task.enabled) continue
-            val trigger = task.trigger
-            if (trigger is AutomationTrigger.Event) continue
-            // 首见：算初始 nextFireAt 并落库（下一次 tick 起参与到期判定）
+            val timeTriggers = task.triggers.filter { it !is AutomationTrigger.Rounds }
+            if (timeTriggers.isEmpty()) continue
+            // 首见：算初始 nextFireAt（全部时间触发器取最小）并落库（下一次 tick 起参与到期判定）
             val nextFire = task.nextFireAt ?: run {
-                val initial = TriggerScheduler.nextFire(trigger, Instant.ofEpochMilli(now), task.createdAt)
-                taskRepo.upsert(task.copy(nextFireAt = initial))
+                val initial = minNextFire(timeTriggers, Instant.ofEpochMilli(now), task.createdAt)
+                initial?.let { taskRepo.upsert(task.copy(nextFireAt = it)) }
                 initial
             } ?: continue
             if (nextFire <= now) {
                 onFire(task)
-                val next = TriggerScheduler.nextFire(trigger, Instant.ofEpochMilli(now), task.createdAt)
+                val next = minNextFire(timeTriggers, Instant.ofEpochMilli(now), task.createdAt)
                 taskRepo.upsert(
                     task.copy(
                         nextFireAt = next,
@@ -66,4 +67,11 @@ class TimeTriggerEngine(
             }
         }
     }
+
+    // 多触发取最小下一次到期；全部不再触发（一次性耗尽）= null
+    private fun minNextFire(
+        triggers: List<AutomationTrigger>,
+        from: Instant,
+        createdAt: Long,
+    ): Long? = triggers.mapNotNull { TriggerScheduler.nextFire(it, from, createdAt) }.minOrNull()
 }

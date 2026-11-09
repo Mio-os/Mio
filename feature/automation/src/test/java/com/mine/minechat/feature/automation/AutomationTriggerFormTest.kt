@@ -1,14 +1,14 @@
 package com.mine.minechat.feature.automation
 
-import com.mine.minechat.core.model.AutomationEvent
 import com.mine.minechat.core.model.AutomationTrigger
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-// 触发器表单纯函数契约：七种触发器的字符串参数 → AutomationTrigger；非法 = null。
+// 触发器表单纯函数契约（2026-11-09 v2 六档多选）：单档解析 + 表单态 ↔ 触发器集合往返 + 人读描述。
 class AutomationTriggerFormTest {
 
     @Test
@@ -27,28 +27,65 @@ class AutomationTriggerFormTest {
     }
 
     @Test
-    fun `cron 合法性实测`() {
+    fun `cron 与轮次解析`() {
         assertNotNull(parseCron("0 9 * * 1-5"), "工作日九点合法")
         assertNull(parseCron("not a cron"), "坏表达式 = null")
-        assertNull(parseCron("  "), "空串 = null")
+        assertEquals(6, (parseRounds("6") as? AutomationTrigger.Rounds)?.everyNTurns, "每 N 轮正整数")
+        assertNull(parseRounds("0"), "零轮 = null")
+        assertNull(parseRounds("abc"), "非数字 = null")
     }
 
     @Test
-    fun `buildTrigger 七类型分派`() {
-        assertTrue(buildTrigger(TriggerType.AFTER, "30", emptySet(), emptySet()) is AutomationTrigger.After)
-        assertTrue(buildTrigger(TriggerType.EVERY, "15", emptySet(), emptySet()) is AutomationTrigger.Every)
-        assertTrue(
-            buildTrigger(TriggerType.EVENT, "", emptySet(), setOf(AutomationEvent.APP_HIDDEN)) is AutomationTrigger.Event,
+    fun `buildTriggers 多档合建`() {
+        // 两档启用 = 两个触发器
+        val built = buildTriggers(
+            TriggerFormState(
+                everyEnabled = true,
+                everyMinutes = "15",
+                roundsEnabled = true,
+                roundsEvery = "6",
+            ),
         )
-        assertNull(buildTrigger(TriggerType.EVENT, "", emptySet(), emptySet()), "事件空集 = null")
-        assertNull(buildTrigger(TriggerType.AFTER, "abc", emptySet(), emptySet()), "非数字分钟 = null")
+        assertFalse(built.invalid, "两档全合法")
+        assertEquals(2, built.triggers.size, "启用档各产一器")
+        assertTrue(built.triggers.any { it is AutomationTrigger.Every }, "含固定间隔")
+        assertTrue(built.triggers.any { it is AutomationTrigger.Rounds }, "含每 N 轮")
+        // 一档坏参数 = invalid 标记
+        val bad = buildTriggers(TriggerFormState(everyEnabled = true, everyMinutes = "abc"))
+        assertTrue(bad.invalid, "坏参数档 = invalid")
+        // 全关 = 空集合不 invalid（编辑器另有「至少一档」校验）
+        val none = buildTriggers(TriggerFormState())
+        assertFalse(none.invalid)
+        assertTrue(none.triggers.isEmpty())
     }
 
     @Test
-    fun `触发器描述与初值回填`() {
-        val daily = AutomationTrigger.Daily("09:00", "Asia/Shanghai")
-        assertEquals("09:00", initParam1(daily), "编辑回填：每日时刻")
-        val after = AutomationTrigger.After(120)
-        assertEquals("2", initParam1(after), "编辑回填：延迟分钟")
+    fun `表单态与触发器集合往返`() {
+        val triggers = listOf(
+            AutomationTrigger.Daily("09:00", "Asia/Shanghai"),
+            AutomationTrigger.Rounds(6),
+        )
+        val state = formStateOf(triggers)
+        assertTrue(state.dailyEnabled, "每日档回填启用")
+        assertEquals("09:00", state.dailyTime)
+        assertTrue(state.roundsEnabled, "每 N 轮档回填启用")
+        assertEquals("6", state.roundsEvery)
+        // 往返：回填态再构建 = 原集合（顺序无关）
+        val rebuilt = buildTriggers(state)
+        assertFalse(rebuilt.invalid)
+        assertEquals(triggers.toSet(), rebuilt.triggers.toSet(), "回填再构建 = 原集合")
+    }
+
+    @Test
+    fun `触发器集合人读描述`() {
+        val desc = triggersDescription(
+            listOf(
+                AutomationTrigger.Daily("09:00", "Asia/Shanghai"),
+                AutomationTrigger.Rounds(6),
+            ),
+        )
+        assertTrue("每日 09:00" in desc, "含每日描述")
+        assertTrue("每 6 轮" in desc, "含轮次描述")
+        assertEquals("未配置触发", triggersDescription(emptyList()), "空集合兜底文案")
     }
 }

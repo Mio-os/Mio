@@ -71,8 +71,12 @@ internal class FakeSessionRepository : SessionRepository {
         flowOf(byId.values.filter { it.assistantId == assistantId })
     override fun observeChildren(parentSessionId: String): Flow<List<ChatSession>> =
         flowOf(byId.values.filter { it.parentSessionId == parentSessionId })
+    override fun observeMainSessions(): Flow<List<ChatSession>> = flowOf(byId.values.toList())
+    override fun observeMemorySessions(parentSessionId: String?): Flow<List<ChatSession>> = flowOf(emptyList())
+    override fun observeMemorySessionsOfAssistant(assistantId: String): Flow<List<ChatSession>> = flowOf(emptyList())
     override suspend fun sessionIdsOfAssistant(assistantId: String): List<String> =
         byId.values.filter { it.assistantId == assistantId }.map { it.id }
+    override suspend fun mainSessionIds(): List<String> = byId.values.map { it.id }
     override suspend fun getById(id: String): ChatSession? = byId[id]
     override fun observeById(id: String): Flow<ChatSession?> = MutableStateFlow(byId[id])
     override suspend fun latestWithMessages(assistantId: String): ChatSession? = null
@@ -163,4 +167,6 @@ internal class FakeSessionForkRepository : com.mine.minechat.core.domain.reposit
     override suspend fun forkWindow(sourceSessionId: String, targetSessionId: String, messageIds: List<String>) {
         calls += Triple(sourceSessionId, targetSessionId, messageIds)
     }
+
+    override suspend fun forkFull(sourceSessionId: String, targetSessionId: String) = Unit
 }

@@ -10,11 +10,12 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
 
-// 触发器下一次到期时刻计算（六选择器；宿主真实时钟，绝不信模型自报时间）。
+// 触发器下一次到期时刻计算（时间五族；宿主真实时钟，绝不信模型自报时间）。
+// Rounds 无固定到期时刻（turn_finished 信号逐会话评估）→ 恒 null，不参与时间面。
 // 掉线补跑语义由 TimeTriggerEngine 收口（只取最新一次错过）。
 object TriggerScheduler {
 
-    // 计算下一次到期时刻（epoch ms）；null = 不再触发（一次性已过期/已耗尽）
+    // 计算下一次到期时刻（epoch ms）；null = 不再触发（一次性已过期/已耗尽/非时间触发器）
     fun nextFire(trigger: AutomationTrigger, from: Instant, createdAt: Long): Long? = when (trigger) {
         is AutomationTrigger.At ->
             if (trigger.instant > from.toEpochMilli()) trigger.instant else null
@@ -34,7 +35,7 @@ object TriggerScheduler {
         is AutomationTrigger.Daily -> nextDaily(trigger, from)
         is AutomationTrigger.Weekly -> nextWeekly(trigger, from)
         is AutomationTrigger.Cron -> CronExpression.nextMatch(trigger.expression, trigger.zone, from)
-        is AutomationTrigger.Event -> null // 事件触发无固定到期时刻
+        is AutomationTrigger.Rounds -> null // 轮次触发无固定到期时刻（事件面评估）
     }
 
     // 每日墙钟：下一个该时刻（IANA 时区；缺失时刻跳过 = 自然滚到下一天）

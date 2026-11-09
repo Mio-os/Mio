@@ -19,12 +19,12 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.AutomationKind
 import com.mine.minechat.core.model.AutomationTask
-import com.mine.minechat.core.model.AutomationTrigger
+import com.mine.minechat.core.model.ExecutionKind
 import org.koin.androidx.compose.koinViewModel
 
-// 任务详情页 = 配置页（独立路由 AutomationTaskRoute；2026-11-09 用户裁定重写）：
-// 总开关 + 立即运行 + 触发条件区——Event 触发（记忆沉淀等）= 已接线条件逐个开关（OR）；
-// 时间触发 = 调度描述。不展示 run 历史。返回归路由栈管（系统返回 = 回列表）。
+// 任务详情页 = 配置页（独立路由 AutomationTaskRoute；2026-11-09 v2 四轴展示）：
+// 总开关 + 立即运行 + 触发器清单（多档人读）+ 执行/范围/三件套摘要。
+// SYSTEM 任务：编辑入口常驻（身份锁在编辑器内——触发器与三件套可改，标题/类型锁死）。
 @Composable
 fun AutomationTaskDetailScreen(
     taskId: String,
@@ -46,10 +46,8 @@ fun AutomationTaskDetailScreen(
         title = current.title,
         onBack = onBack,
         topBarActions = {
-            if (current.kind == AutomationKind.USER) {
-                TextButton(onClick = { onEdit(current.id) }) {
-                    Text(stringResource(R.string.automation_edit))
-                }
+            TextButton(onClick = { onEdit(current.id) }) {
+                Text(stringResource(R.string.automation_edit))
             }
         },
     ) {
@@ -73,7 +71,8 @@ fun AutomationTaskDetailScreen(
                     headlineContent = { Text(stringResource(R.string.automation_run_now)) },
                 )
             }
-            TriggerConfig(current, viewModel)
+            TriggerSummary(current)
+            ExecutionSummary(current)
             if (current.kind == AutomationKind.USER) {
                 CardGroup {
                     item(
@@ -91,38 +90,88 @@ fun AutomationTaskDetailScreen(
     }
 }
 
-// 触发条件区：Event 触发 = 条件开关（OR 组合）；时间触发 = 调度描述。
+// 触发器清单区（多档逐条人读）
 @Composable
-private fun TriggerConfig(task: AutomationTask, viewModel: AutomationTaskViewModel) {
-    val trigger = task.trigger
-    if (trigger is AutomationTrigger.Event) {
-        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingL)) {
-            CardGroup {
-                WIRED_EVENTS.forEach { event ->
-                    item(
-                        headlineContent = { Text(eventLabel(event)) },
-                        trailingContent = {
-                            Switch(
-                                checked = event in trigger.events,
-                                onCheckedChange = { viewModel.setTriggerEvent(event, it) },
-                            )
-                        },
-                    )
-                }
-            }
-            Text(
-                text = stringResource(R.string.automation_event_or_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.textColors.secondary,
-                modifier = Modifier.padding(horizontal = Dimens.spacingL),
-            )
-        }
-    } else {
-        CardGroup {
+private fun TriggerSummary(task: AutomationTask) {
+    CardGroup(title = { Text(stringResource(R.string.automation_trigger_label)) }) {
+        if (task.triggers.isEmpty()) {
             item(
-                headlineContent = { Text(stringResource(R.string.automation_trigger_label)) },
-                supportingContent = { Text(triggerDescription(trigger)) },
+                headlineContent = {
+                    Text(
+                        text = stringResource(R.string.automation_error_no_trigger),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.textColors.secondary,
+                    )
+                },
             )
+        } else {
+            task.triggers.forEach { trigger ->
+                item(
+                    headlineContent = {
+                        Text(
+                            text = triggerDescription(trigger),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    },
+                )
+            }
         }
     }
+    if (task.triggers.isNotEmpty()) {
+        Text(
+            text = stringResource(R.string.automation_trigger_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.textColors.secondary,
+            modifier = Modifier.padding(horizontal = Dimens.spacingL),
+        )
+    }
+}
+
+// 执行类型 + 范围 + 三件套摘要区
+@Composable
+private fun ExecutionSummary(task: AutomationTask) {
+    CardGroup(title = { Text(stringResource(R.string.automation_execution_label)) }) {
+        item(
+            headlineContent = {
+                Text(
+                    stringResource(
+                        when (task.execution) {
+                            ExecutionKind.DELIVER -> R.string.automation_execution_deliver
+                            ExecutionKind.MEMORY -> R.string.automation_execution_child
+                            else -> R.string.automation_execution_child
+                        },
+                    ),
+                )
+            },
+            supportingContent = { Text(scopeDescription(task)) },
+        )
+        item(
+            headlineContent = { Text(stringResource(R.string.automation_model_label)) },
+            supportingContent = {
+                Text(task.modelId.ifBlank { stringResource(R.string.automation_config_follow) })
+            },
+        )
+        item(
+            headlineContent = { Text(stringResource(R.string.automation_preset_label)) },
+            supportingContent = {
+                Text(task.presetId.ifBlank { stringResource(R.string.automation_config_follow) })
+            },
+        )
+        item(
+            headlineContent = { Text(stringResource(R.string.automation_tools_label)) },
+            supportingContent = {
+                Text(
+                    if (task.toolGroups.isEmpty()) stringResource(R.string.automation_config_follow)
+                    else task.toolGroups.joinToString("、") { groupLabel(it) },
+                )
+            },
+        )
+    }
+}
+
+@Composable
+private fun scopeDescription(task: AutomationTask): String = when (task.anchorType) {
+    "SESSION" -> stringResource(R.string.automation_scope_session)
+    "ASSISTANT" -> stringResource(R.string.automation_scope_assistant)
+    else -> stringResource(R.string.automation_scope_global)
 }

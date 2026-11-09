@@ -75,7 +75,7 @@ fun AutomationScreen(
                         },
                         supportingContent = {
                             Text(
-                                text = triggerDescription(task.trigger),
+                                text = triggersDescription(task.triggers),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.textColors.secondary,
                             )
@@ -101,7 +101,7 @@ private fun AutomationScreenPreview() {
             CardGroup {
                 item(
                     headlineContent = { Text("记忆沉淀") },
-                    supportingContent = { Text("事件触发") },
+                    supportingContent = { Text("每 6 轮") },
                     trailingContent = { Switch(checked = true, onCheckedChange = {}) },
                 )
             }

@@ -49,9 +49,6 @@ class MineChatApp : Application() {
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    // 已 start 未 stop 的 Activity 计数（记忆沉淀触发④口径，见 registerHiddenCallbacks）
-    private var startedActivities = 0
-
     override fun attachBaseContext(base: Context?) {
         super.attachBaseContext(base)
         // 崩溃守护最早安装：此后任何未捕获异常都会留档，供下次启动兜底页消费
@@ -170,8 +167,6 @@ class MineChatApp : Application() {
             val attachments = GlobalContext.get().get<AttachmentRepository>()
             attachments.sweepOrphans()
         }
-        // 记忆沉淀触发：应用切后台时开跑有 pending 的整理；自建 Activity 计数判后台
-        registerActivityLifecycleCallbacks(hiddenCallbacks)
     }
 
     // 主进程判定：:restart 进程不能初始化第二套 Koin/Room/DataStore
@@ -184,34 +179,6 @@ class MineChatApp : Application() {
             }.getOrNull()
         }
         return name == null || name == packageName
-    }
-
-    // 触发④的回调体：Activity 计数归零（切后台）时发自动化事件（沉淀任务经总线收 app_hidden）
-    private val hiddenCallbacks = object : Application.ActivityLifecycleCallbacks {
-        override fun onActivityStarted(activity: Activity) {
-            startedActivities++
-        }
-
-        override fun onActivityStopped(activity: Activity) {
-            startedActivities--
-            if (startedActivities <= 0) {
-                startedActivities = 0
-                // 后台整理 = 模型调用级耗时 → 丢 appScope 后台跑，Koin 取值容错（启动极早期切后台不炸）
-                appScope.launch {
-                    runCatching {
-                        GlobalContext.get()
-                            .get<com.mine.minechat.core.domain.automation.AutomationEventPort>()
-                            .emit(com.mine.minechat.core.model.AutomationEvent.APP_HIDDEN)
-                    }
-                }
-            }
-        }
-
-        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
-        override fun onActivityResumed(activity: Activity) = Unit
-        override fun onActivityPaused(activity: Activity) = Unit
-        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
-        override fun onActivityDestroyed(activity: Activity) = Unit
     }
 
     // 内存压力转发：转发给 feature:chat 的公共静态门（不解析 Koin，保惰性）

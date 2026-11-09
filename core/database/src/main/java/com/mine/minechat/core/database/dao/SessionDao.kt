@@ -12,6 +12,10 @@ interface SessionDao {
     @Query("SELECT * FROM session WHERE assistant_id = :assistantId AND session_type = 'MAIN' ORDER BY pinned DESC, updated_at DESC")
     fun observeByAssistant(assistantId: String): Flow<List<SessionEntity>>
 
+    // 全部主会话（新→旧；自动化任务「指定会话」锚选择器）
+    @Query("SELECT * FROM session WHERE session_type = 'MAIN' ORDER BY updated_at DESC")
+    fun observeAllMain(): Flow<List<SessionEntity>>
+
     // 删除回退：某助手最近一条有真实消息的 MAIN 会话（序同列表：置顶优先、活跃优先）
     @Query(
         "SELECT * FROM session WHERE assistant_id = :assistantId AND session_type = 'MAIN' " +
@@ -43,6 +47,10 @@ interface SessionDao {
     // 某助手名下全部会话 id（含子会话）。删助手前收集——行随 FK 级联消失，删后就查不到了。
     @Query("SELECT id FROM session WHERE assistant_id = :assistantId")
     suspend fun idsByAssistant(assistantId: String): List<String>
+
+    // 全部主会话 id（Rounds 触发器冷启补评用：逐会话查待整理轮次）。
+    @Query("SELECT id FROM session WHERE session_type = 'MAIN'")
+    suspend fun mainSessionIds(): List<String>
 
     // 父会话的子代理会话 id（删父级联删子用）。
     @Query("SELECT id FROM session WHERE parent_session_id = :parentSessionId AND session_type = 'SUBAGENT'")

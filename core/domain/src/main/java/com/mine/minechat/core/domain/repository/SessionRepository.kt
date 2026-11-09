@@ -9,6 +9,9 @@ interface SessionRepository {
     // 某助手的会话列表
     fun observeByAssistant(assistantId: String): Flow<List<ChatSession>>
 
+    // 全部主会话（自动化任务「指定会话」锚选择器）
+    fun observeMainSessions(): Flow<List<ChatSession>>
+
     // 某父会话名下的真子代理会话，子代理面板用（2026-11-09 面板分家：只列 SUBAGENT）
     fun observeChildren(parentSessionId: String): Flow<List<ChatSession>>
 
@@ -21,6 +24,9 @@ interface SessionRepository {
 
     // 某助手名下全部会话 id（含子会话），删助手前收集附属存储清单用
     suspend fun sessionIdsOfAssistant(assistantId: String): List<String>
+
+    // 全部主会话 id（Rounds 触发器冷启补评：逐会话查待整理轮次）
+    suspend fun mainSessionIds(): List<String>
 
     suspend fun getById(id: String): ChatSession?
 

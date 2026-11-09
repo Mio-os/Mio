@@ -31,8 +31,6 @@ fun GlobalConfigScreen(
         writeCompressRatio = viewModel::onCompressRatioSelect,
             writeCompressModel = viewModel::onCompressModelSelect,
             writeChatModel = viewModel::onChatModelSelect,
-            writeMemoryModel = viewModel::onMemoryModelSelect,
-            writeMemoryAuto = viewModel::onMemoryAutoChange,
             writePreset = viewModel::onPresetSelect,
             writeWorldBook = viewModel::onWorldBookSelect,
             clearWorldBook = viewModel::onWorldBookClear,

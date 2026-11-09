@@ -2,6 +2,7 @@ package com.mine.minechat.feature.automation
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -20,26 +21,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.model.AutomationKind
 import com.mine.minechat.core.model.AutomationTask
-import com.mine.minechat.core.model.AutomationTrigger
+import com.mine.minechat.core.model.ExecutionKind
 import org.koin.androidx.compose.koinViewModel
 
-// 触发器类型（七种并列；ordinal 与选择器顺序一致）
-internal enum class TriggerType { AT, AFTER, EVERY, DAILY, WEEKLY, CRON, EVENT }
-
-internal fun triggerTypeOf(trigger: AutomationTrigger): TriggerType = when (trigger) {
-    is AutomationTrigger.At -> TriggerType.AT
-    is AutomationTrigger.After -> TriggerType.AFTER
-    is AutomationTrigger.Every -> TriggerType.EVERY
-    is AutomationTrigger.Daily -> TriggerType.DAILY
-    is AutomationTrigger.Weekly -> TriggerType.WEEKLY
-    is AutomationTrigger.Cron -> TriggerType.CRON
-    is AutomationTrigger.Event -> TriggerType.EVENT
-}
-
-// 任务编辑器页（独立路由 AutomationTaskEditorRoute；taskId null = 新建）：
-// 加载态先出页面骨架（不留空白），Ready 后按任务快照初始化表单。
-// 用户任务 = GLOBAL 锚 · ISOLATED 轨（save 内钉死）。
+// 任务编辑器页（独立路由 AutomationTaskEditorRoute；taskId null = 新建）：四轴全量表单——
+// 执行类型（主线程/子代理）× 范围（指定会话/指定助手/全部）× 触发器集合（六档多选）× 三件套。
+// SYSTEM 任务 = 身份锁（标题/提示词/类型/范围不可改），触发器与三件套可改（触发条件用户自己选）。
 @Composable
 fun AutomationTaskEditorScreen(
     taskId: String?,
@@ -62,20 +51,18 @@ private fun EditorForm(
     onSaved: () -> Unit,
     viewModel: AutomationEditorViewModel,
 ) {
+    val locked = existing?.kind == AutomationKind.SYSTEM
     // 快照到达后按任务 id 重算初值（首帧 Loading 已挡掉空表单）
     val formKey = existing?.id ?: "new"
     var title by rememberSaveable(formKey) { mutableStateOf(existing?.title ?: "") }
     var prompt by rememberSaveable(formKey) { mutableStateOf(existing?.prompt ?: "") }
-    var type by rememberSaveable(formKey) {
-        mutableStateOf(existing?.let { triggerTypeOf(it.trigger) } ?: TriggerType.AFTER)
-    }
-    var param1 by rememberSaveable(formKey) { mutableStateOf(existing?.let { initParam1(it.trigger) } ?: "") }
-    var weekdays by remember(formKey) {
-        mutableStateOf(existing?.let { (it.trigger as? AutomationTrigger.Weekly)?.weekdays } ?: emptySet())
-    }
-    var events by remember(formKey) {
-        mutableStateOf(existing?.let { (it.trigger as? AutomationTrigger.Event)?.events } ?: emptySet())
-    }
+    var execution by remember(formKey) { mutableStateOf(existing?.execution ?: ExecutionKind.CHILD) }
+    var anchorType by remember(formKey) { mutableStateOf(existing?.anchorType ?: "GLOBAL") }
+    var anchorId by remember(formKey) { mutableStateOf(existing?.anchorId ?: "") }
+    var triggerForm by remember(formKey) { mutableStateOf(formStateOf(existing?.triggers ?: emptyList())) }
+    var modelId by remember(formKey) { mutableStateOf(existing?.modelId ?: "") }
+    var presetId by remember(formKey) { mutableStateOf(existing?.presetId ?: "") }
+    var toolGroups by remember(formKey) { mutableStateOf(existing?.toolGroups?.toSet() ?: emptySet()) }
     var errorRes by remember { mutableStateOf<Int?>(null) }
 
     SettingsPage(
@@ -84,11 +71,27 @@ private fun EditorForm(
         topBarActions = {
             TextButton(
                 onClick = {
-                    val trigger = buildTrigger(type, param1, weekdays, events)
-                    when {
-                        title.isBlank() || prompt.isBlank() -> errorRes = R.string.automation_field_required
-                        trigger == null -> errorRes = R.string.automation_field_invalid
-                        else -> viewModel.save(existing?.id, title.trim(), prompt.trim(), trigger, onSaved)
+                    val built = buildTriggers(triggerForm)
+                    errorRes = when {
+                        !locked && (title.isBlank() || prompt.isBlank()) -> R.string.automation_field_required
+                        built.triggers.isEmpty() || built.invalid -> R.string.automation_error_no_trigger
+                        !locked && anchorType != "GLOBAL" && anchorId.isBlank() -> R.string.automation_error_anchor
+                        else -> null
+                    }
+                    if (errorRes == null) {
+                        viewModel.save(
+                            existingId = existing?.id,
+                            title = title.trim(),
+                            prompt = prompt.trim(),
+                            execution = execution,
+                            anchorType = anchorType,
+                            anchorId = anchorId,
+                            triggers = built.triggers,
+                            modelId = modelId,
+                            presetId = presetId,
+                            toolGroups = toolGroups.toList(),
+                            onSaved = onSaved,
+                        )
                     }
                 },
             ) { Text(stringResource(R.string.automation_save)) }
@@ -99,21 +102,44 @@ private fun EditorForm(
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
             modifier = Modifier.padding(bottom = Dimens.spacingL),
         ) {
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                label = { Text(stringResource(R.string.automation_title_label)) },
-                modifier = Modifier.fillMaxWidth(),
+            if (!locked) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text(stringResource(R.string.automation_title_label)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = prompt,
+                    onValueChange = { prompt = it },
+                    label = { Text(stringResource(R.string.automation_prompt_label)) },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                ExecutionScopeSection(
+                    execution = execution,
+                    onExecutionChange = { execution = it },
+                    anchorType = anchorType,
+                    onAnchorTypeChange = { anchorType = it; if (it == "GLOBAL") anchorId = "" },
+                    anchorId = anchorId,
+                    onAnchorIdChange = { anchorId = it },
+                    viewModel = viewModel,
+                )
+            }
+            TriggerSections(
+                state = triggerForm,
+                onChange = { triggerForm = it },
             )
-            OutlinedTextField(
-                value = prompt,
-                onValueChange = { prompt = it },
-                label = { Text(stringResource(R.string.automation_prompt_label)) },
-                minLines = 3,
-                modifier = Modifier.fillMaxWidth(),
+            ConfigSection(
+                modelId = modelId,
+                onModelChange = { modelId = it },
+                presetId = presetId,
+                onPresetChange = { presetId = it },
+                toolGroups = viewModel.toolGroups,
+                selectedGroups = toolGroups,
+                onGroupToggle = { toolGroups = it },
+                viewModel = viewModel,
             )
-            TriggerPicker(type = type, onSelect = { type = it })
-            TriggerParamFields(type, param1, { param1 = it }, weekdays, { weekdays = it }, events, { events = it })
             errorRes?.let {
                 Text(
                     text = stringResource(it),
@@ -125,33 +151,14 @@ private fun EditorForm(
     }
 }
 
-// ── 纯函数（单测直钉）──
-
-// 表单 → 触发器；参数非法 = null
-internal fun buildTrigger(
-    type: TriggerType,
-    param1: String,
-    weekdays: Set<Int>,
-    events: Set<String>,
-): AutomationTrigger? = when (type) {
-    TriggerType.AT -> parseAt(param1)
-    TriggerType.AFTER -> param1.trim().toLongOrNull()?.takeIf { it > 0 }?.let(::parseAfter)
-    TriggerType.EVERY -> param1.trim().toLongOrNull()?.takeIf { it > 0 }?.let(::parseEvery)
-    TriggerType.DAILY -> parseDaily(param1)
-    TriggerType.WEEKLY -> parseWeekly(param1, weekdays)
-    TriggerType.CRON -> parseCron(param1)
-    TriggerType.EVENT -> parseEvent(events)
-}
-
-// 编辑既有任务时参数框初值
-internal fun initParam1(trigger: AutomationTrigger): String = when (trigger) {
-    is AutomationTrigger.At ->
-        java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(trigger.instant), java.time.ZoneId.systemDefault())
-            .format(AT_FORMAT)
-    is AutomationTrigger.After -> (trigger.delaySeconds / 60).toString()
-    is AutomationTrigger.Every -> (trigger.intervalSeconds / 60).toString()
-    is AutomationTrigger.Daily -> trigger.time
-    is AutomationTrigger.Weekly -> trigger.time
-    is AutomationTrigger.Cron -> trigger.expression
-    is AutomationTrigger.Event -> ""
+// 保存按钮的行内错误提示复用（详情页删除确认等场景不需要）
+@Composable
+internal fun ErrorHint(errorRes: Int?) {
+    errorRes?.let {
+        Text(
+            text = stringResource(it),
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
 }

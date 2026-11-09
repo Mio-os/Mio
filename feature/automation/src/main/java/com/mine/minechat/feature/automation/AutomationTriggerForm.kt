@@ -7,8 +7,9 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-// 触发器表单纯函数（编辑器消费，单测直钉）：七种触发器的字符串参数 → AutomationTrigger；
-// 解析失败 = null（编辑器给可读提示，不落库）。时区一律系统缺省（M2 口径）。
+// 触发器表单纯函数（编辑器消费，单测直钉）：六档触发器的表单态 → AutomationTrigger 集合；
+// 解析失败 = 该档 null（编辑器给可读提示，不落库）。时区一律系统缺省（M2 口径）。
+// 2026-11-09 v2：单触发 → 多选集合；Event 档退役；新增 Rounds（每 N 轮）档。
 
 internal val AT_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 internal val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
@@ -57,43 +58,128 @@ internal fun parseCron(expression: String): AutomationTrigger.Cron? {
     return if (next == null) null else trigger
 }
 
-// 事件触发（事件名集合；空集 = null）
-internal fun parseEvent(events: Set<String>): AutomationTrigger.Event? =
-    events.takeIf { it.isNotEmpty() }?.let { AutomationTrigger.Event(it) }
+// 每 N 轮（正整数 → Rounds；非法 = null）
+internal fun parseRounds(text: String): AutomationTrigger.Rounds? =
+    text.trim().toIntOrNull()?.takeIf { it > 0 }?.let { AutomationTrigger.Rounds(it) }
 
-// 触发器描述（列表副标题 + 详情摘要共用）
+// ── 多档表单态 → 触发器集合（编辑器「保存」消费）──
+
+// 六档表单态（每档独立开关 + 参数；启用档至少一个才能保存）
+internal data class TriggerFormState(
+    // 一次性（At/AFTER 两形态合一档）
+    val onceEnabled: Boolean = false,
+    val onceByClock: Boolean = true, // true = 指定时刻 / false = 延迟分钟
+    val onceAtText: String = "",
+    val onceAfterMinutes: String = "",
+    // 固定间隔
+    val everyEnabled: Boolean = false,
+    val everyMinutes: String = "",
+    // 每日
+    val dailyEnabled: Boolean = false,
+    val dailyTime: String = "",
+    // 每周
+    val weeklyEnabled: Boolean = false,
+    val weeklyTime: String = "",
+    val weeklyWeekdays: Set<Int> = emptySet(),
+    // cron
+    val cronEnabled: Boolean = false,
+    val cronExpr: String = "",
+    // 每 N 轮
+    val roundsEnabled: Boolean = false,
+    val roundsEvery: String = "",
+)
+
+// 从既有触发器集合回填表单态（编辑既有任务）
+internal fun formStateOf(triggers: List<AutomationTrigger>): TriggerFormState {
+    val at = triggers.filterIsInstance<AutomationTrigger.At>().firstOrNull()
+    val after = triggers.filterIsInstance<AutomationTrigger.After>().firstOrNull()
+    val every = triggers.filterIsInstance<AutomationTrigger.Every>().firstOrNull()
+    val daily = triggers.filterIsInstance<AutomationTrigger.Daily>().firstOrNull()
+    val weekly = triggers.filterIsInstance<AutomationTrigger.Weekly>().firstOrNull()
+    val cron = triggers.filterIsInstance<AutomationTrigger.Cron>().firstOrNull()
+    val rounds = triggers.filterIsInstance<AutomationTrigger.Rounds>().firstOrNull()
+    return TriggerFormState(
+        onceEnabled = at != null || after != null,
+        onceByClock = at != null || (at == null && after == null),
+        onceAtText = at?.let {
+            LocalDateTime.ofInstant(Instant.ofEpochMilli(it.instant), ZoneId.systemDefault()).format(AT_FORMAT)
+        } ?: "",
+        onceAfterMinutes = after?.let { (it.delaySeconds / 60).toString() } ?: "",
+        everyEnabled = every != null,
+        everyMinutes = every?.let { (it.intervalSeconds / 60).toString() } ?: "",
+        dailyEnabled = daily != null,
+        dailyTime = daily?.time ?: "",
+        weeklyEnabled = weekly != null,
+        weeklyTime = weekly?.time ?: "",
+        weeklyWeekdays = weekly?.weekdays ?: emptySet(),
+        cronEnabled = cron != null,
+        cronExpr = cron?.expression ?: "",
+        roundsEnabled = rounds != null,
+        roundsEvery = rounds?.everyNTurns?.toString() ?: "",
+    )
+}
+
+// 表单态 → 触发器集合；启用档解析失败 → 该档 null（调用方按档给错误提示）
+internal data class TriggerBuildResult(
+    val triggers: List<AutomationTrigger>,
+    // 解析失败的启用档（给可读错误用；空 = 全部通过）
+    val invalid: Boolean,
+)
+
+internal fun buildTriggers(state: TriggerFormState): TriggerBuildResult {
+    val out = mutableListOf<AutomationTrigger>()
+    var invalid = false
+    if (state.onceEnabled) {
+        val t = if (state.onceByClock) {
+            parseAt(state.onceAtText)
+        } else {
+            state.onceAfterMinutes.trim().toLongOrNull()?.takeIf { it > 0 }?.let(::parseAfter)
+        }
+        if (t == null) invalid = true else out += t
+    }
+    if (state.everyEnabled) {
+        val t = state.everyMinutes.trim().toLongOrNull()?.takeIf { it > 0 }?.let(::parseEvery)
+        if (t == null) invalid = true else out += t
+    }
+    if (state.dailyEnabled) {
+        val t = parseDaily(state.dailyTime)
+        if (t == null) invalid = true else out += t
+    }
+    if (state.weeklyEnabled) {
+        val t = parseWeekly(state.weeklyTime, state.weeklyWeekdays)
+        if (t == null) invalid = true else out += t
+    }
+    if (state.cronEnabled) {
+        val t = parseCron(state.cronExpr)
+        if (t == null) invalid = true else out += t
+    }
+    if (state.roundsEnabled) {
+        val t = parseRounds(state.roundsEvery)
+        if (t == null) invalid = true else out += t
+    }
+    return TriggerBuildResult(out, invalid)
+}
+
+// ── 人读描述（列表副标题 + 详情摘要共用）──
+
 internal fun triggerDescription(trigger: AutomationTrigger): String = when (trigger) {
     is AutomationTrigger.At -> "一次性 · " + formatTimestamp(trigger.instant)
     is AutomationTrigger.After -> "延迟 ${trigger.delaySeconds / 60} 分钟"
     is AutomationTrigger.Every -> "每 ${trigger.intervalSeconds / 60} 分钟"
     is AutomationTrigger.Daily -> "每日 ${trigger.time}"
-    is AutomationTrigger.Weekly -> "每周 ${trigger.weekdays.joinToString()} ${trigger.time}"
+    is AutomationTrigger.Weekly -> "每周${trigger.weekdays.joinToString("、") { weekdayLabel(it) }} ${trigger.time}"
     is AutomationTrigger.Cron -> "cron ${trigger.expression}"
-    is AutomationTrigger.Event -> "事件触发（OR）"
+    is AutomationTrigger.Rounds -> "每 ${trigger.everyNTurns} 轮"
+}
+
+// 触发器集合的人读描述（多档顿号连接；空 = 未配置）
+internal fun triggersDescription(triggers: List<AutomationTrigger>): String =
+    triggers.joinToString("、") { triggerDescription(it) }.ifBlank { "未配置触发" }
+
+private fun weekdayLabel(iso: Int): String = when (iso) {
+    1 -> "一"; 2 -> "二"; 3 -> "三"; 4 -> "四"; 5 -> "五"; 6 -> "六"; else -> "日"
 }
 
 internal fun formatTimestamp(epochMs: Long): String =
     Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault())
         .format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))
-
-// ── 事件触发条件（已接线五件；job_finished 常量保留未接线不进选择器）──
-
-internal val WIRED_EVENTS = listOf(
-    com.mine.minechat.core.model.AutomationEvent.TURN_FINISHED,
-    com.mine.minechat.core.model.AutomationEvent.SESSION_LEFT,
-    com.mine.minechat.core.model.AutomationEvent.CONTEXT_COMPACTED,
-    com.mine.minechat.core.model.AutomationEvent.APP_HIDDEN,
-    com.mine.minechat.core.model.AutomationEvent.APP_STARTED,
-)
-
-// 事件条件人读标签（列表/详情/编辑器共用）
-@androidx.compose.runtime.Composable
-internal fun eventLabel(event: String): String = androidx.compose.ui.res.stringResource(
-    when (event) {
-        com.mine.minechat.core.model.AutomationEvent.TURN_FINISHED -> R.string.automation_event_turn_finished
-        com.mine.minechat.core.model.AutomationEvent.SESSION_LEFT -> R.string.automation_event_session_left
-        com.mine.minechat.core.model.AutomationEvent.CONTEXT_COMPACTED -> R.string.automation_event_context_compacted
-        com.mine.minechat.core.model.AutomationEvent.APP_HIDDEN -> R.string.automation_event_app_hidden
-        else -> R.string.automation_event_app_started
-    },
-)

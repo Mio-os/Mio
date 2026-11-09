@@ -50,9 +50,21 @@ internal object SessionForkOps {
                 ),
             )
         }
-        // 整棵消息树：全部版本组/摘要行/压缩前历史逐行重铸 id
+        // 整棵消息树：全部版本组/摘要行/压缩前历史逐行重铸 id（与 forkAll 共用唯一口径）
+        forkAll(messageDao, partDao, sourceId, newId)
+        return true
+    }
+
+    // 全量树拷贝（branchAll / forkFull 共用）：整棵消息树（全部版本组/摘要行/压缩前历史）
+    // 逐行重铸 id 拷进已存在的目标会话；目标须为空树。父先子后插入（BFS 分层）。
+    suspend fun forkAll(
+        messageDao: MessageDao,
+        partDao: MessagePartDao,
+        sourceId: String,
+        targetId: String,
+    ) {
         val messages = messageDao.getBySession(sourceId)
-        if (messages.isEmpty()) return true
+        if (messages.isEmpty()) return
         val partsByMessage = partDao.getBySession(sourceId).groupBy { it.messageId }
         val idMap = messages.associate { it.id to UUID.randomUUID().toString() }
         val groupMap = messages.mapNotNull { it.swipeGroupId }.distinct()
@@ -62,7 +74,7 @@ internal object SessionForkOps {
         val newMessages = ordered.map { m ->
             m.copy(
                 id = idMap.getValue(m.id),
-                sessionId = newId,
+                sessionId = targetId,
                 parentId = m.parentId?.let { idMap.getValue(it) },
                 swipeGroupId = m.swipeGroupId?.let { groupMap.getValue(it) },
             )
@@ -73,7 +85,6 @@ internal object SessionForkOps {
             (partsByMessage[m.id] ?: emptyList()).map { p -> p.recast(idMap.getValue(m.id), idMap) }
         }
         if (newParts.isNotEmpty()) partDao.insertAll(newParts)
-        return true
     }
 
     // 窗口 fork：messageIds = 源会话选中链上的连续片段（链序）；并发删除缺行按原序跳过。

@@ -34,12 +34,6 @@ data class GlobalConfigUiState(
 
     val imageModelName: String? get() = models.firstOrNull { it.id == config.imageModelId }?.displayName
 
-    // 全局记忆整理模型名（查不到 = 未选择，回退会话模型）。
-    val memoryModelName: String? get() = models.firstOrNull { it.id == config.memoryModelId }?.displayName
-
-    // 自动记忆全局默认（null = 出厂默认开）。
-    val memoryAuto: Boolean get() = config.memoryAuto ?: true
-
     // 预设永远有一份：空绑定回退到内置默认预设，解析不到则 null。
     val presetName: String?
         get() = presets.firstOrNull { it.id == config.presetId }?.name

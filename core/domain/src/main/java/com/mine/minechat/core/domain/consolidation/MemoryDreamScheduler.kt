@@ -1,10 +1,13 @@
 package com.mine.minechat.core.domain.consolidation
 
 import com.mine.minechat.core.model.MemoryConsolidationStatus
+import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryScope
 import kotlinx.coroutines.flow.Flow
 
-// 记忆沉淀调度器接口：声明各触发时机（生成收尾/离会话/压缩后/切后台/启动补漏/手动），实现在 core:memory。
+// 记忆沉淀执行面（2026-11-09 v2 瘦身：调度判据整体退役——什么时候跑归自动化任务上的触发器，
+// 本接口只剩「跑一次沉淀」的执行体与纯存储面的数据源/观测面）。
+// 记忆层 = 纯存储：文件仓 + 进度标记（pendingTurns 数据源）+ run 历史 + memory 工具。
 interface MemoryConsolidationScheduler {
 
     companion object {
@@ -12,23 +15,20 @@ interface MemoryConsolidationScheduler {
         const val DERIVED_TTL_MS = 24L * 60 * 60 * 1000
     }
 
-    // 一轮生成成功后：闲置 2 分钟整理，积压 ≥6 轮即触发。
-    fun onTurnFinished(sessionId: String)
+    // Rounds 触发器的评估数据源：该会话的待整理轮次（时间线消息 ∖ 已沉淀标记）
+    suspend fun pendingTurns(sessionId: String): Int
 
-    // 用户离开会话：立即整理，不用等空闲。
-    fun onConversationLeft(sessionId: String)
+    // 会话路：fork 待整理窗口 → MEMORY 子会话 → 沉淀预设 + memory 工具组 → 主管线一轮
+    suspend fun consolidateSession(sessionId: String): MemoryConsolidationRun
 
-    // 上下文压缩成功后：老历史刚折叠进摘要，此刻整理收益最高（有 pending 才跑）。
-    fun onContextCompacted(sessionId: String)
+    // 助手批量：该助手全部会话各跑一遍会话路（≤8 按活跃倒序，并发 2）
+    suspend fun consolidateAssistant(assistantId: String)
 
-    // 应用切后台：空闲计时未必能走完，有 pending 的现在开始。
-    fun onAppHidden()
+    // 全局路：map 提取 + reduce 融合（taskModelId = 任务三件套的模型绑定，空 = 回退会话模型）
+    suspend fun consolidateGlobal(fullReview: Boolean, taskModelId: String = ""): MemoryConsolidationRun
 
-    // 应用启动时补上进程被杀前没来得及整理的对话（7 天窗口）。
-    suspend fun resumePending()
-
-    // 用户手动整理整个域：先处理待整理轮次，再清理一遍域（允许删文件）。
-    fun organize(scope: MemoryScope)
+    // 手动档（记忆页沉淀钮）：SESSION/ASSISTANT/GLOBAL 三域直入（不受触发器影响）
+    suspend fun organize(scope: MemoryScope)
 
     // TTL 扫除：过期派生会话（子代理/记忆沉淀）+ 过期沉淀 run 历史（过程工件即弃）。
     suspend fun sweepDerived(cutoff: Long)

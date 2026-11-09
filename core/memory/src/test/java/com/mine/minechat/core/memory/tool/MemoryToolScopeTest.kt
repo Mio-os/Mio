@@ -32,7 +32,11 @@ class MemoryToolScopeTest {
         override suspend fun getById(id: String): ChatSession? = map[id]
         override fun observeByAssistant(assistantId: String): Flow<List<ChatSession>> = flow { }
         override fun observeChildren(parentSessionId: String): Flow<List<ChatSession>> = flow { }
+        override fun observeMainSessions(): Flow<List<ChatSession>> = flow { }
+        override fun observeMemorySessions(parentSessionId: String?): Flow<List<ChatSession>> = flow { }
+        override fun observeMemorySessionsOfAssistant(assistantId: String): Flow<List<ChatSession>> = flow { }
         override suspend fun sessionIdsOfAssistant(assistantId: String): List<String> = emptyList()
+        override suspend fun mainSessionIds(): List<String> = emptyList()
         override fun observeById(id: String): Flow<ChatSession?> = flow { }
         override suspend fun latestWithMessages(assistantId: String): ChatSession? = null
         override suspend fun upsert(session: ChatSession) = Unit

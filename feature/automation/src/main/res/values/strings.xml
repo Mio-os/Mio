@@ -9,28 +9,55 @@
     <string name="automation_cancel">取消</string>
     <string name="automation_enabled">启用</string>
     <string name="automation_run_now">立即运行</string>
-    <string name="automation_runs">运行记录</string>
     <string name="automation_delete">删除</string>
     <string name="automation_title_label">标题</string>
     <string name="automation_prompt_label">提示词</string>
     <string name="automation_trigger_label">触发方式</string>
+    <string name="automation_trigger_hint">至少启用一种；多种命中任一即触发（OR）</string>
+    <!-- 执行类型（2026-11-09 v2：主线程/子代理两型，记忆配方仅内置任务） -->
+    <string name="automation_execution_label">执行类型</string>
+    <string name="automation_execution_deliver">主线程</string>
+    <string name="automation_execution_child">子代理</string>
+    <string name="automation_execution_deliver_desc">到点把提示词投进目标会话，就当你发了一句话</string>
+    <string name="automation_execution_child_desc">派子会话独立处理（指定会话 = copy 整个主会话再处理），过程可回看、不回主线</string>
+    <!-- 范围（锚） -->
+    <string name="automation_scope_label">范围</string>
+    <string name="automation_scope_session">指定会话</string>
+    <string name="automation_scope_assistant">指定助手</string>
+    <string name="automation_scope_global">全部</string>
+    <string name="automation_scope_session_desc">主线程 = 沿用该会话；子代理 = copy 该会话处理</string>
+    <string name="automation_scope_assistant_desc">主线程 = 该助手每次单开新会话；子代理 = 该助手全部会话各派一个</string>
+    <string name="automation_scope_global_desc">主线程 = 全部助手各执行一次；子代理 = 全部会话各派一个</string>
+    <string name="automation_anchor_session_label">目标会话</string>
+    <string name="automation_anchor_assistant_label">目标助手</string>
+    <string name="automation_anchor_unpicked">未选择</string>
+    <!-- 六种触发器（一次性/间隔/每日/每周/cron/每 N 轮；可多选） -->
+    <string name="automation_trigger_once">一次性</string>
+    <string name="automation_trigger_once_at">指定时刻</string>
+    <string name="automation_trigger_once_after">延迟（分钟）</string>
     <string name="automation_trigger_at">指定时刻（一次性）</string>
     <string name="automation_trigger_after">延迟（分钟后，一次性）</string>
     <string name="automation_trigger_every">固定间隔（分钟）</string>
     <string name="automation_trigger_daily">每日</string>
     <string name="automation_trigger_weekly">每周</string>
     <string name="automation_trigger_cron">cron 表达式</string>
-    <string name="automation_trigger_event">事件触发</string>
+    <string name="automation_trigger_rounds">每 N 轮</string>
+    <string name="automation_trigger_rounds_desc">会话攒够 N 轮待整理时触发（对每个会话独立计数）</string>
     <string name="automation_hint_datetime">yyyy-MM-dd HH:mm</string>
     <string name="automation_hint_minutes">分钟数</string>
     <string name="automation_hint_time">HH:mm</string>
     <string name="automation_hint_cron">五段 cron，如 0 9 * * 1-5</string>
-    <string name="automation_event_turn_finished">一轮生成完成后</string>
-    <string name="automation_event_session_left">离开会话时</string>
-    <string name="automation_event_context_compacted">上下文压缩后</string>
-    <string name="automation_event_app_hidden">应用切后台</string>
-    <string name="automation_event_app_started">应用启动</string>
-    <string name="automation_event_or_hint">满足任一开启条件即触发（OR）</string>
+    <string name="automation_hint_rounds">轮数，如 6</string>
+    <!-- 三件套（空 = 跟随锚；主线程×指定会话沿用时不覆盖） -->
+    <string name="automation_config_section">配置</string>
+    <string name="automation_config_desc">模型 / 预设 / 工具组；不选 = 跟随范围解析（进既有会话时用该会话自己的配置）</string>
+    <string name="automation_config_follow">跟随范围</string>
+    <string name="automation_model_label">模型</string>
+    <string name="automation_preset_label">预设</string>
+    <string name="automation_tools_label">工具组</string>
+    <!-- 校验 -->
     <string name="automation_field_required">标题和提示词不能为空</string>
     <string name="automation_field_invalid">触发参数格式不对</string>
+    <string name="automation_error_no_trigger">至少启用一种触发方式</string>
+    <string name="automation_error_anchor">该范围需要选择目标</string>
 </resources>
