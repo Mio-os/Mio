@@ -23,6 +23,8 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.AutomationKind
+import com.mine.minechat.core.model.AutomationTask
+import com.mine.minechat.core.model.ExecutionKind
 import org.koin.androidx.compose.koinViewModel
 
 // 自动化列表页（2026-11-09 通用任务系统重构 D3）：任务气泡列表（每任务一气泡）。
@@ -75,9 +77,11 @@ fun AutomationScreen(
                         },
                         supportingContent = {
                             Text(
-                                text = triggersDescription(task.triggers),
+                                text = taskSummary(task),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.textColors.secondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         },
                         trailingContent = {
@@ -93,6 +97,25 @@ fun AutomationScreen(
     }
 }
 
+// 列表行摘要：类型 · 范围 · 触发描述（一行说清「怎么跑 · 在哪跑 · 何时跑」）
+@Composable
+private fun taskSummary(task: AutomationTask): String {
+    val type = stringResource(
+        when (task.execution) {
+            ExecutionKind.DELIVER -> R.string.automation_execution_deliver
+            else -> R.string.automation_execution_child
+        },
+    )
+    val scope = stringResource(
+        when (task.anchorType) {
+            "SESSION" -> R.string.automation_scope_session
+            "ASSISTANT" -> R.string.automation_scope_assistant
+            else -> R.string.automation_scope_global
+        },
+    )
+    return "$type · $scope · ${triggersDescription(task.triggers)}"
+}
+
 @Preview(showBackground = true)
 @Composable
 private fun AutomationScreenPreview() {
@@ -101,7 +124,7 @@ private fun AutomationScreenPreview() {
             CardGroup {
                 item(
                     headlineContent = { Text("记忆沉淀") },
-                    supportingContent = { Text("每 6 轮") },
+                    supportingContent = { Text("子代理 · 全部 · 每 6 轮") },
                     trailingContent = { Switch(checked = true, onCheckedChange = {}) },
                 )
             }

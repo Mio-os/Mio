@@ -21,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.AutomationKind
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.ExecutionKind
@@ -74,7 +75,8 @@ private fun EditorForm(
                     val built = buildTriggers(triggerForm)
                     errorRes = when {
                         !locked && (title.isBlank() || prompt.isBlank()) -> R.string.automation_field_required
-                        built.triggers.isEmpty() || built.invalid -> R.string.automation_error_no_trigger
+                        built.triggers.isEmpty() -> R.string.automation_error_no_trigger
+                        built.invalid -> R.string.automation_field_invalid
                         !locked && anchorType != "GLOBAL" && anchorId.isBlank() -> R.string.automation_error_anchor
                         else -> null
                     }
@@ -102,6 +104,14 @@ private fun EditorForm(
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
             modifier = Modifier.padding(bottom = Dimens.spacingL),
         ) {
+            if (locked) {
+                // SYSTEM 身份锁的知情行：可改面说清楚（触发方式与配置），不可改面不渲染输入
+                Text(
+                    text = stringResource(R.string.automation_system_locked_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.textColors.secondary,
+                )
+            }
             if (!locked) {
                 OutlinedTextField(
                     value = title,
@@ -129,6 +139,12 @@ private fun EditorForm(
             TriggerSections(
                 state = triggerForm,
                 onChange = { triggerForm = it },
+            )
+            // 触发规则说明（贴近触发区，错误就地可见）
+            Text(
+                text = stringResource(R.string.automation_trigger_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.textColors.secondary,
             )
             ConfigSection(
                 modelId = modelId,

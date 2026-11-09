@@ -13,6 +13,20 @@
 - **拍板项 D1–D6 待用户批**（六触发器口径 / 第三型=通用 / 三级开关退役 / 闲置退役 / SYSTEM 权限 / 记忆型仅 SYSTEM）；批后按 V1–V4 分期动源码。
 - **改了什么**：新档案 `design/功能/自动化/方案2.md`；分家台账 v2 轮 V1–V4 入册；全局台账 #79。**零代码**。
 
+## 2026-11-09 · 自动化 v2 全量落地（四轴模型 + 记忆纯存储化 + AUTO 收编；主库 v52 清库）
+
+- **用户立法（对话逐轮拍板）**：记忆层只关乎存储不关乎怎么沉淀；沉淀之类后台任务一律以自动化为开始；后台任务分型（最终收敛：主线程/子代理，记忆 = 子代理的预制配方）；6 种触发方式可选一可选多；范围三档（指定会话/指定助手/全部）；三件套（模型/预设/工具组）绑任务、空 = 继承锚；「子代理返回主线」砍掉留 TO_PARENT 回归位。
+- **改了什么（V1–V4，40+ 文件）**：
+  - **模型**：AutomationTrigger +Rounds(每N轮)/−Event；triggers 单改集合；ExecutionKind = DELIVER/CHILD/MEMORY（ISOLATED 退役）；任务 +三件套三字段；SessionConfig.memoryAuto/memoryModelId 退役（旧 JSON 键静默丢弃）。
+  - **DB**：主库 **v51→v52 清库重建**（triggers_json 数组 + model_id/preset_id/tool_groups_json 三列；SessionDao +observeAllMain/mainSessionIds）。
+  - **引擎**：TimeTriggerEngine 多触发取最小 nextFire；编排器 turn_finished 轮次评估（范围过滤+阈值）+ evaluateRoundsColdStart 冷启补评 + DELIVER 三档派发（指定助手/全部 = 每次单开新会话、全部 = 逐助手 fan-out、锚悬空记 SKIPPED）；**AutomationRunEngine（TaskAgentRunner 私有回环+TranscriptSink）退役 → AutomationChildEngine**（AUTO 子会话 + SessionTurnService 主管线一轮；SESSION 锚 forkFull 整树拷贝；工具组剔 schedule 组防递归）；AutomationDenylist/AutomationPauseSelfTool 退役。
+  - **记忆瘦身**：调度器接口收口（pendingTurns/consolidateSession/consolidateAssistant/consolidateGlobal/organize/sweepDerived/statusFlow）；闲置计时/6 轮常量/failed 标记/MemoryAutoGate 全删；AutomationRoundsCounter 窄口（core:domain）；MemoryGlobalConsolidator 去闸门过滤、模型 = 任务三件套透传；4 发射点退役（session_left/context_compacted/app_hidden/app_started），只留 turn_finished；播种 = MEMORY×GLOBAL×Rounds(6)，自愈只认 ISOLATED 过期形状。
+  - **UI**：编辑器四轴表单（执行两型并列选择/范围三档/触发六档多选/三件套选择器带「跟随范围」缺省 + SYSTEM 身份锁知情行）；列表行摘要「类型 · 范围 · 触发」；详情页触发清单+配置摘要；全局配置「记忆」分区退役；工具页「自动记忆」开关行退役。
+- **行为变化**：沉淀启停 = 自动化页任务 Switch（唯一开关）；「每 N 轮」从记忆硬编码 6 轮上提为用户可调触发器；离会即沉淀/闲置 2 分钟/切后台/启动补漏四触发退役（Rounds 冷启补评替代启动补漏）；用户任务可绑模型/预设/工具组；DELIVER 助手级/全部级每次单开新会话。
+- **破坏性**：主库 v52 清库——本地全部数据已清（会话/助手/预设/任务；memory.db 独立桶不受影响），播种自愈。
+- **验证**：core:automation 单测 5（Rounds 调度 + runner 路由/终态映射）+ feature:automation 13（表单 5 + VM 8）+ core:tools/core:memory/feature:memory/feature:chat/core:repository/feature:globalconfig/feature:tools 全绿 + app 编译 + lineGate 硬门过。**真机走查归用户**。
+- **连带文档**：方案2.md §9 实施记录 + 分家台账 V1–V4/T2 销账/T6 入册 + 全局台账 #79 + FILETREE 全区同步。
+
 ## 2026-11-09 · 自动化路由修（用户定谳「子页面返回必须回主页面」）：详情/编辑器从 VM 内部页面态改为一等路由
 
 - **用户报障与定性**：设置 → 自动化 → 点「记忆沉淀」→ 返回，直接落到**设置根页**（跳过自动化列表）。定性 = 路由关系错：详情/编辑器只是 `AutomationViewModel` 里的 `AutomationPage` 状态机（ListPage/DetailPage/EditorPage），**根本没有进返回栈**——系统返回/手势返回走 `NavDisplay.onBack`，直接 pop 掉整条 `AutomationRoute`，栈顶回到 HomeRoute（设置页签）。顶栏左上角箭头调 `viewModel.back()` 才回列表 ⇒ 同一页面两条返回路径行为分叉，这就是铁证。

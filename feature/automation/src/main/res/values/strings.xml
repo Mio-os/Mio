@@ -3,6 +3,7 @@
     <string name="automation_title">自动化</string>
     <string name="automation_empty">暂无自动化任务</string>
     <string name="automation_system_badge">内置</string>
+    <string name="automation_system_locked_hint">内置任务：标题与执行类型固定，可改触发方式与配置三件套</string>
     <string name="automation_create">新建任务</string>
     <string name="automation_edit">编辑</string>
     <string name="automation_save">保存</string>

@@ -38,25 +38,21 @@ internal fun ExecutionScopeSection(
     val assistantName = assistants.firstOrNull { it.id == anchorId }?.name
 
     CardGroup(title = { Text(stringResource(R.string.automation_execution_label)) }) {
+        // 两型并列选择（与范围区同一选择语言：点行/拨开关等效）
         item(
-            onClick = {
-                onExecutionChange(if (execution == ExecutionKind.DELIVER) ExecutionKind.CHILD else ExecutionKind.DELIVER)
+            onClick = { onExecutionChange(ExecutionKind.DELIVER) },
+            headlineContent = { Text(stringResource(R.string.automation_execution_deliver)) },
+            supportingContent = { Text(stringResource(R.string.automation_execution_deliver_desc)) },
+            trailingContent = {
+                Switch(checked = execution == ExecutionKind.DELIVER, onCheckedChange = { if (it) onExecutionChange(ExecutionKind.DELIVER) })
             },
-            headlineContent = {
-                Text(
-                    stringResource(
-                        if (execution == ExecutionKind.DELIVER) R.string.automation_execution_deliver
-                        else R.string.automation_execution_child,
-                    ),
-                )
-            },
-            supportingContent = {
-                Text(
-                    stringResource(
-                        if (execution == ExecutionKind.DELIVER) R.string.automation_execution_deliver_desc
-                        else R.string.automation_execution_child_desc,
-                    ),
-                )
+        )
+        item(
+            onClick = { onExecutionChange(ExecutionKind.CHILD) },
+            headlineContent = { Text(stringResource(R.string.automation_execution_child)) },
+            supportingContent = { Text(stringResource(R.string.automation_execution_child_desc)) },
+            trailingContent = {
+                Switch(checked = execution == ExecutionKind.CHILD, onCheckedChange = { if (it) onExecutionChange(ExecutionKind.CHILD) })
             },
         )
     }
