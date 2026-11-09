@@ -171,6 +171,12 @@ class BootstrapService(
         seedPreset(DSH_PRESET_ID, DevPresets.DSH_NAME) { DevPresets.createDsh() }
         seedPreset(ZCODE_PRESET_ID, DevPresets.ZCODE_NAME) { DevPresets.createZcode() }
         seedPreset(PLUGIN_DEV_PRESET_ID, DevPresets.PLUGIN_DEV_NAME) { DevPresets.createPluginDev() }
+        // 插件开发预设形状自愈（2026-11-09 插件收窄为纯工具源）：旧形状带 pluginPages 条目（UI DSL 已退役）
+        // = 过期规范会继续教模型写无效页面 ⇒ 整形为新工厂形状（该预设 = 产品规范文档，非用户个人内容）
+        val pluginDev = presetRepo.getById(PLUGIN_DEV_PRESET_ID)
+        if (pluginDev != null && pluginDev.entries.any { it.identifier == "pluginPages" }) {
+            presetRepo.upsert(DevPresets.createPluginDev().copy(id = PLUGIN_DEV_PRESET_ID, name = DevPresets.PLUGIN_DEV_NAME))
+        }
         seedPreset(MEMORY_PRESET_ID, "记忆沉淀") { MemoryPresets.createConversation() }
         seedPreset(MEMORY_GLOBAL_PRESET_ID, "全局记忆沉淀") { MemoryPresets.createGlobal() }
     }

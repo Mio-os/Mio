@@ -1,3 +1,13 @@
+## 2026-11-09 · 插件收窄纯工具源（用户裁定）：UI DSL 整链退役 + 条目原地展开 + 「从工作环境安装」免 zip 直装
+
+- **用户裁定**（对照 Operit/ZCode 实证后的方向收窄）：插件**只做成「AI 在工作环境目录里给自己写工具」**——与内置工具、云端 MCP 并列的第三工具源；**不做插件 UI、不做钩子**（「不要越做越多越做越重」）。Operit 式宿主 UI 注入/管线钩子 = 跑偏，不对齐；ZCode/常见 agent 框架的插件 = MCP 工具源，本方向与其一致。
+- **砍掉什么（UI DSL 全链，8 处）**：① `PluginPageRoute` + app 壳 entry + onOpenPlugin 穿线；② PluginPageScreen/PluginPageViewModel/其单测三文件；③ `component/pluginpage/` 五渲染器（column/text/input/button/list）；④ `PluginManifest.pages` + `PluginPageSpec` + 页面 id 查重（旧 manifest 的 pages 键被 ignoreUnknownKeys 静默容忍，装得上但无效）；⑤ `PluginManager.runAction`（Action Router 执行端，唯一消费方是页面 VM）；⑥ 页面文案两条；⑦ 插件开发预设的「页面 DSL」条目与 pages 示例；⑧ ToolsModule 的 PluginPage VM 注册。
+- **管理面改形**：PluginContent 条目改 **CardGroup 可展开行**——点行原地展开 = 工具清单（名 + 给模型的描述）+ 权限行 + 卸载按钮；启停 Switch 常驻行尾；无子页面、无动作面板、无长按。
+- **新增「从工作环境安装」**（用户令「每次 zip 导入很麻烦，加一个」）：`PluginManager.scanDevPlugins()` 扫各工作环境 `/workspace`（= `filesDir/workenv/envs/<id>/files`，AppModules 注 devEnvsRoot）根与一级子目录里 manifest.json+main.js 齐备的目录（env 名宽容取 meta.json，坏 manifest 跳过不炸）→ 候选选择弹窗 → **同一 D6 授权弹窗** → `installFrom(removeSource=false)` 装后**保留生成区源目录（源码真相，重装 = 升级）**。UI 全链收拢新文件 PluginImportHost（「+」出二选一动作面板：zip 导入 / 从工作环境安装）。
+- **连带**：插件开发预设（DevPresets.createPluginDev）改口径——tools only、无 UI 无钩子、交付流程改「/workspace/<插件id>/ 写目录 → 用户从工作环境安装」；BootstrapService 补**过期形状自愈**（已播种旧预设带 pluginPages 条目 = 过期规范会继续教模型写已退役 DSL，整形为新工厂形状——该预设 = 产品规范文档非用户个人内容，**装机后启动即被整形覆盖**）。
+- **验证**：`:core:plugin:test` 12 例（+4：生成区扫描收候选带 env 名 / 生成区安装保留源目录 / 坏 manifest 跳过 / 无根恒空）+ `:feature:tools:testDebugUnitTest` 6 例（VM +1 生成区送审安装）+ `:core:domain:compileKotlin` + `:app:compileDebugKotlin` + lineGate 全绿。**真机走查归用户**（验收清单见对话）。
+- **连带文档**：FILETREE 十九处（删 4 条目 + 改 15）；分家台账 T6 当日销；冻结档案 `方案.md` 不回改（D5/D10 退役结论以本条为准，T3 的 UI DSL 段落作废）。
+
 ## 2026-11-09 · 插件交互改形（用户裁定）：每插件一个子页面 + 点行直进，路由去 pageId
 
 - **用户裁定与现状问题**：① 插件条目应与本地工具/MCP 条目同待遇——点行直进该插件专属子页面（原设计是点行先弹三点动作面板、再点「打开页面」两跳）；② 原路由 `PluginPageRoute(pluginId, pageId)` 只能进 manifest 声明的**第一个页面**（DSL 无页内跳转节点，第二页起永远到不了）。

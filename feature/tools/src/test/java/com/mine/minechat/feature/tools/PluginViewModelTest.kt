@@ -128,6 +128,29 @@ class PluginViewModelTest {
         assertTrue(vm.plugins.value.isEmpty(), "卸载清场")
     }
 
+    @Test
+    fun `生成区候选送审安装且保留源目录`() = runTest(mainDispatcher) {
+        // 生成区形态：workenv/envs/<id>/files/<插件id>/...
+        val env = File(root, "workenv/envs/env1/files/weather").apply { mkdirs() }
+        File(env, "manifest.json").writeText(
+            """{"id":"weather","name":"天气","version":"1.0.0","tools":[{"name":"weather_query","description":"查询天气"}]}""",
+        )
+        File(env, "main.js").writeText("function weather_query(a) { return 'ok'; }")
+        val vm = PluginViewModel(
+            PluginManager(File(root, "plugins"), File(root, "workenv/envs")),
+            FakeCatalog(emptyList()),
+            io = mainDispatcher,
+        )
+        vm.scanDevPlugins()
+        advanceUntilIdle()
+        assertEquals(1, vm.devPlugins.value.size, "生成区扫描出候选")
+        vm.stageDev(vm.devPlugins.value.first())
+        vm.confirmInstall()
+        advanceUntilIdle()
+        assertEquals(1, vm.plugins.value.size, "安装落地")
+        assertTrue(env.exists(), "生成区源目录保留（重装 = 升级）")
+    }
+
     private class FakeCatalog(existing: List<String>) : ToolCatalog {
         private val tool = object : Tool {
             override val definition = ToolDefinition(

@@ -6,6 +6,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import org.mozilla.javascript.Context
 import org.mozilla.javascript.RhinoException
 import java.io.File
@@ -19,13 +22,28 @@ data class InstalledPlugin(
     val dir: File,
 )
 
-// 暂存包（zip 导入后、授权安装前的待审视图）。
-data class StagedPlugin(val manifest: PluginManifest, val stagingDir: File)
+// 暂存包（zip 导入后、授权安装前的待审视图）；keepSource = 安装后保留源目录（工作环境生成区，重装 = 升级）。
+data class StagedPlugin(
+    val manifest: PluginManifest,
+    val stagingDir: File,
+    val keepSource: Boolean = false,
+)
 
-// 插件管理器：目录扫描 / staging 安装门 / 启停卸载 / zip 暂存 / 动作执行。
+// 生成区候选（AI 在工作环境 /workspace 写完的插件，待用户一键安装）。
+data class DevPlugin(
+    val manifest: PluginManifest,
+    val dir: File,
+    val envName: String,
+)
+
+// 插件管理器：目录扫描 / staging 安装门 / 启停卸载 / zip 暂存 / 生成区扫描。
 // 存储 = pluginsDir/<id>/{manifest.json, main.js} 文件系统即真相（无表无迁移，同 workenv 口径）；
 // 启停态 = pluginsDir/state.json（派生便利非安全边界——损坏按全启用兜底；真正的门 = 安装授权 + 卸载）。
-class PluginManager(private val pluginsDir: File) {
+// devEnvsRoot = 工作环境 envs 根（filesDir/workenv/envs，app 装配面注入；null = 无生成区扫描面）。
+class PluginManager(
+    private val pluginsDir: File,
+    private val devEnvsRoot: File? = null,
+) {
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -108,7 +126,8 @@ class PluginManager(private val pluginsDir: File) {
     }
 
     // 授权安装（D6 安装门后的落地）：预检 → 原子换位 → 重扫。existingToolNames = 现役工具名（撞名拒装）。
-    fun installFrom(stagingDir: File, existingToolNames: Set<String>): PluginManifest {
+    // removeSource = 安装后删源目录（zip 暂存默认删；工作环境生成区保留 = 源码真相，重装 = 升级）。
+    fun installFrom(stagingDir: File, existingToolNames: Set<String>, removeSource: Boolean = true): PluginManifest {
         val manifest = precheck(stagingDir)
         val incoming = manifest.tools.map { it.name }.toSet()
         val clash = incoming.intersect(existingToolNames)
@@ -122,9 +141,55 @@ class PluginManager(private val pluginsDir: File) {
             tmp.deleteRecursively()
             throw PluginException("安装落地失败（无法写入 ${target.name}）")
         }
-        stagingDir.deleteRecursively()
+        if (removeSource) stagingDir.deleteRecursively()
         refresh()
         return manifest
+    }
+
+    // 生成区扫描：各工作环境 /workspace（= envs/<id>/files）根与其一级子目录里「manifest.json + main.js」齐备的目录。
+    // 坏 manifest 跳过不炸（列表只展示能装的）；env 名取 meta.json 的 name，缺失回落 env id。
+    fun scanDevPlugins(): List<DevPlugin> {
+        val envsRoot = devEnvsRoot ?: return emptyList()
+        return envsRoot.listFiles { f -> f.isDirectory }.orEmpty()
+            .sortedBy { it.name }
+            .flatMap { envDir ->
+                val envName = readEnvName(envDir)
+                val workspace = File(envDir, "files")
+                candidateDirs(workspace).map { dir ->
+                    DevPlugin(manifest = PluginManifestParser.parse(File(dir, MANIFEST_FILE).readText()), dir = dir, envName = envName)
+                }
+            }
+    }
+
+    // 候选目录 = workspace 根（整个工作区就是一个插件）+ 一级子目录（一插件一目录）。
+    private fun candidateDirs(workspace: File): List<File> {
+        if (!workspace.isDirectory) return emptyList()
+        val result = mutableListOf<File>()
+        if (looksLikePlugin(workspace)) result.add(workspace)
+        workspace.listFiles { f -> f.isDirectory }.orEmpty()
+            .filter { looksLikePlugin(it) }
+            .forEach { result.add(it) }
+        return result.filter { dir ->
+            // 坏 manifest 不进候选（parse 抛 = 跳过）
+            runCatching { PluginManifestParser.parse(File(dir, MANIFEST_FILE).readText()) }.isSuccess
+        }
+    }
+
+    private fun looksLikePlugin(dir: File) = File(dir, MANIFEST_FILE).isFile && File(dir, SCRIPT_FILE).isFile
+
+    // env 显示名：meta.json 的 name 字段（宽容读取，损坏/缺失回落 env 目录名）。
+    private fun readEnvName(envDir: File): String = try {
+        val meta = File(envDir, "meta.json")
+        if (!meta.isFile) envDir.name else envNameOrNull(meta.readText()) ?: envDir.name
+    } catch (e: Throwable) {
+        envDir.name
+    }
+
+    private fun envNameOrNull(text: String): String? = try {
+        (json.parseToJsonElement(text) as? JsonObject)
+            ?.get("name")?.let { (it as? JsonPrimitive)?.contentOrNull }
+    } catch (e: Throwable) {
+        null
     }
 
     // 预检：manifest 解析校验 + main.js 语法编译检查 + 工具函数在场干跑（无桥执行零风险）。
@@ -170,20 +235,6 @@ class PluginManager(private val pluginsDir: File) {
     fun setEnabled(id: String, enabled: Boolean) {
         mutateState { it.copy(enabled = it.enabled + (id to enabled)) }
         refresh()
-    }
-
-    // M2 Action Router：页面动作 → 插件 JS 函数 → 结果文本（桥按权限注册，同工具面）。
-    fun runAction(pluginId: String, function: String, argsJson: String): String {
-        val plugin = _plugins.value.firstOrNull { it.manifest.id == pluginId && it.enabled }
-            ?: throw PluginException("插件不存在或已停用：$pluginId")
-        val bridges = PluginBridges.forPermissions(plugin.manifest.permissions)
-        val call = "${plugin.script}\n;$function($argsJson);"
-        return try {
-            PluginSandbox().execute(call, scriptName = "$pluginId/$function.js", bridges = bridges)?.toString()
-                ?: "（无返回值）"
-        } catch (e: PluginSandboxException) {
-            "❌ ${e.message}"
-        }
     }
 
     private fun readState(): PluginState = try {

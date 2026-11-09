@@ -30,6 +30,50 @@ class PluginManagerTest {
 
     private fun manager() = PluginManager(File(root, "plugins"))
 
+    // 生成区形态：workenv/envs/<id>/{meta.json, files/<插件id>/...}（files 根整区一插件也收）。
+    private fun managerWithDevEnv(): PluginManager {
+        val env = File(root, "workenv/envs/env1").apply { mkdirs() }
+        File(env, "meta.json").writeText("""{"id":"env1","name":"主工作区"}""")
+        val ws = File(env, "files/weather").apply { mkdirs() }
+        File(ws, "manifest.json").writeText(manifestText())
+        File(ws, "main.js").writeText("function weather_query(a) { return 'ok'; }")
+        return PluginManager(File(root, "plugins"), devEnvsRoot = File(root, "workenv/envs"))
+    }
+
+    @Test
+    fun `生成区扫描收候选且带 env 名`() {
+        val m = managerWithDevEnv()
+        val found = m.scanDevPlugins()
+        assertEquals(1, found.size)
+        assertEquals("weather", found[0].manifest.id)
+        assertEquals("主工作区", found[0].envName, "env 名取 meta.json 的 name")
+    }
+
+    @Test
+    fun `生成区安装保留源目录——重装即升级`() {
+        val m = managerWithDevEnv()
+        val dev = m.scanDevPlugins()[0]
+        m.installFrom(dev.dir, existingToolNames = emptySet(), removeSource = false)
+        assertEquals(1, m.plugins.value.size)
+        assertTrue(dev.dir.exists(), "生成区源目录保留（源码真相，重装 = 升级）")
+        assertEquals(1, m.plugins.value.count { it.manifest.id == "weather" })
+    }
+
+    @Test
+    fun `生成区坏 manifest 跳过不炸`() {
+        val env = File(root, "workenv/envs/env1/files/broken").apply { mkdirs() }
+        File(env, "manifest.json").writeText("{ not json")
+        File(env, "main.js").writeText("function x(a){return 1;}")
+        val m = PluginManager(File(root, "plugins"), devEnvsRoot = File(root, "workenv/envs"))
+        assertTrue(m.scanDevPlugins().isEmpty(), "坏 manifest 不进候选")
+    }
+
+    @Test
+    fun `无生成区根时扫描恒空`() {
+        val m = PluginManager(File(root, "plugins"))
+        assertTrue(m.scanDevPlugins().isEmpty())
+    }
+
     @Test
     fun `合法安装落地且工具面可见`() {
         val m = manager()

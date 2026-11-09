@@ -6,7 +6,6 @@ import com.mine.minechat.feature.tools.LocalToolsDetailViewModel
 import com.mine.minechat.feature.tools.LocalToolsViewModel
 import com.mine.minechat.feature.tools.McpServerDetailViewModel
 import com.mine.minechat.feature.tools.McpServersViewModel
-import com.mine.minechat.feature.tools.PluginPageViewModel
 import com.mine.minechat.feature.tools.PluginViewModel
 import com.mine.minechat.feature.tools.SessionLocalToolsViewModel
 import org.koin.core.module.dsl.viewModel
@@ -25,5 +24,4 @@ val toolsModule = module {
     // ⚠ 带 CoroutineDispatcher 默认参的 VM 不走 viewModelOf 反射（Koin 看不见默认值，会把 io 参数当依赖去图里解析 → No definition 崩溃；
     // KoinReflectionInjectionGateTest 门禁会拦截此形态）
     viewModel { PluginViewModel(get(), get()) }
-    viewModel { PluginPageViewModel(get()) }
 }

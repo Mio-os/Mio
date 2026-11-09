@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.tools
 
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,12 +25,12 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import org.koin.androidx.compose.koinViewModel
 
 // 「工具集合」页：底部药丸三段 = 本地工具（默认第一位）/ MCP / 插件（D11 三源同构），内容体复用原页面。
+// 插件段 2026-11-09 改形：纯工具源——导入/安装链 UI 收拢 PluginImportHost，内容体 = PluginContent 原地展开。
 @Composable
 fun ToolsHubScreen(
     onBack: () -> Unit = {},
     onToolSetClick: (String) -> Unit = {},
     onServerClick: (String) -> Unit = {},
-    onOpenPlugin: (pluginId: String) -> Unit = {},
     localToolsViewModel: LocalToolsViewModel = koinViewModel(),
     mcpViewModel: McpServersViewModel = koinViewModel(),
     pluginViewModel: PluginViewModel = koinViewModel(),
@@ -39,27 +41,14 @@ fun ToolsHubScreen(
     val servers by mcpViewModel.servers.collectAsStateWithLifecycle()
     val connectionStates by mcpViewModel.connectionStates.collectAsStateWithLifecycle()
     val plugins by pluginViewModel.plugins.collectAsStateWithLifecycle()
-    val staged by pluginViewModel.staged.collectAsStateWithLifecycle()
-    val pluginError by pluginViewModel.error.collectAsStateWithLifecycle()
     var showCreate by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<McpServer?>(null) }
     var deleteTarget by remember { mutableStateOf<McpServer?>(null) }
-
-    // 插件导入：SAF 选 zip → 暂存预检 → 授权弹窗（D6 安装门）
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val zipPicker = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri != null) {
-            runCatching {
-                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            }.getOrNull()?.let(pluginViewModel::importZip)
-        }
-    }
+    var showPluginImport by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { mcpViewModel.refresh() }
 
-    // 顶栏「+」：MCP 段 = 添加服务；插件段 = 导入 zip；本地工具段无新建语义
+    // 顶栏「+」：MCP 段 = 添加服务；插件段 = 导入二选一（zip / 工作环境）；本地工具段无新建语义
     LaunchedEffect(tab) { if (tab != 1 && tab != 2) showCreate = false }
 
     SettingsTabsPage(
@@ -75,21 +64,11 @@ fun ToolsHubScreen(
         horizontalPadding = true,
         topBarActions = {
             when (tab) {
-                1 -> {
-                    androidx.compose.material3.IconButton(onClick = { showCreate = true }) {
-                        androidx.compose.material3.Icon(
-                            imageVector = com.mine.minechat.core.designsystem.icon.AppIcons.Add,
-                            contentDescription = stringResource(R.string.tools_mcp_add),
-                        )
-                    }
+                1 -> IconButton(onClick = { showCreate = true }) {
+                    Icon(imageVector = AppIcons.Add, contentDescription = stringResource(R.string.tools_mcp_add))
                 }
-                2 -> {
-                    androidx.compose.material3.IconButton(onClick = { zipPicker.launch(arrayOf("application/zip", "application/octet-stream")) }) {
-                        androidx.compose.material3.Icon(
-                            imageVector = com.mine.minechat.core.designsystem.icon.AppIcons.Add,
-                            contentDescription = stringResource(R.string.tools_plugin_import),
-                        )
-                    }
+                2 -> IconButton(onClick = { showPluginImport = true }) {
+                    Icon(imageVector = AppIcons.Add, contentDescription = stringResource(R.string.tools_plugin_import))
                 }
             }
         },
@@ -113,31 +92,16 @@ fun ToolsHubScreen(
                 plugins = plugins,
                 onEnabledChange = pluginViewModel::setEnabled,
                 onUninstall = pluginViewModel::uninstall,
-                onOpenPlugin = onOpenPlugin,
             )
         }
     }
 
-    // 插件授权安装弹窗（D6）与导入失败提示
-    staged?.let { pending ->
-        PluginInstallDialog(
-            staged = pending,
-            onConfirm = pluginViewModel::confirmInstall,
-            onCancel = pluginViewModel::cancelInstall,
-        )
-    }
-    pluginError?.let { message ->
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = pluginViewModel::dismissError,
-            title = { Text(stringResource(R.string.tools_plugin_error_title)) },
-            text = { Text(message) },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = pluginViewModel::dismissError) {
-                    Text(stringResource(R.string.tools_plugin_cancel))
-                }
-            },
-        )
-    }
+    // 插件导入/安装/失败弹层全链（zip + 生成区）
+    PluginImportHost(
+        viewModel = pluginViewModel,
+        sheetVisible = showPluginImport,
+        onDismissSheet = { showPluginImport = false },
+    )
 
     // MCP 的新增/动作/删除弹层（与独立页同源逻辑，页面内局部态）
     if (showCreate) {

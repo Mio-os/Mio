@@ -7,7 +7,8 @@ import kotlinx.serialization.json.JsonObject
 // 插件安装/管理失败：可读中文失败态（manifest 校验 / 安装门 / 卸载的统一出口）。
 class PluginException(message: String) : IllegalStateException(message)
 
-// manifest.json 数据模型（kotlinx-serialization 解析；pages 供 M2 UI Registry 消费）。
+// manifest.json 数据模型（kotlinx-serialization 解析；2026-11-09 用户裁定：插件收窄为纯工具源，pages/UI DSL 整链退役——
+// 旧 manifest 里的 pages 键被 ignoreUnknownKeys 静默容忍，装得上但无效）。
 @Serializable
 data class PluginManifest(
     val id: String,
@@ -16,7 +17,6 @@ data class PluginManifest(
     val description: String = "",
     val permissions: List<String> = emptyList(),
     val tools: List<PluginToolSpec> = emptyList(),
-    val pages: List<PluginPageSpec> = emptyList(),
 )
 
 // manifest 内单工具声明：name 即 main.js 里的同名函数（JS 契约）。
@@ -25,14 +25,6 @@ data class PluginToolSpec(
     val name: String,
     val description: String,
     val inputSchema: JsonObject = JsonObject(emptyMap()),
-)
-
-// manifest 内单页面声明：layout = UI DSL（M2 渲染器消费）。
-@Serializable
-data class PluginPageSpec(
-    val id: String,
-    val title: String,
-    val layout: JsonObject = JsonObject(emptyMap()),
 )
 
 // manifest 解析与校验：id/工具名只收小写字母数字下划线；权限只认已知集合（未知权限 = 拒装，fail-closed）。
@@ -64,7 +56,5 @@ object PluginManifestParser {
         }
         val dup = manifest.tools.groupBy { it.name }.filterValues { it.size > 1 }.keys
         if (dup.isNotEmpty()) throw PluginException("工具名重复：${dup.joinToString()}")
-        val pageIds = manifest.pages.map { it.id }
-        if (pageIds.size != pageIds.distinct().size) throw PluginException("页面 id 重复")
     }
 }

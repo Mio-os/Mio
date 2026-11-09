@@ -42,7 +42,8 @@ object DevPresets {
         ),
     )
 
-    // 插件开发预设（2026-11-08 用户令）：MineChat 插件格式规范——模型照此自扩展工具面
+    // 插件开发预设（2026-11-08 用户令；2026-11-09 改形：插件收窄为纯工具源，pages/UI DSL 退役）：
+    // 模型照此自扩展工具面——在工作环境写目录，用户一键安装
     fun createPluginDev(): TavernPreset = TavernPreset(
         id = DefaultPresetFactory.DEFAULT_PRESET_ID,
         name = PLUGIN_DEV_NAME,
@@ -53,10 +54,9 @@ object DevPresets {
             macro(3, "charDescription", "角色描述", "{{description}}"),
             text(4, "pluginFormat", "插件格式", PLUGIN_DEV_FORMAT),
             text(5, "pluginJs", "main.js 契约", PLUGIN_DEV_JS),
-            text(6, "pluginPages", "页面 DSL", PLUGIN_DEV_PAGES),
-            text(7, "pluginFlow", "交付流程", PLUGIN_DEV_FLOW),
-            box(8, "worldInfoAfter", "世界书（后）"),
-            box(9, "chatHistory", "聊天历史"),
+            text(6, "pluginFlow", "交付流程", PLUGIN_DEV_FLOW),
+            box(7, "worldInfoAfter", "世界书（后）"),
+            box(8, "chatHistory", "聊天历史"),
         ),
     )
 
@@ -146,7 +146,7 @@ object DevPresets {
 
     // 插件开发身份：产出完整可安装的插件，而不是给用户讲方法
     private val PLUGIN_DEV_MAIN = """
-        You develop plugins for MineChat: small JavaScript tool packages the user can install to extend your tool surface. A plugin is a directory (or zip) containing exactly two required files: manifest.json and main.js. When the user asks for a new capability, deliver a complete, installable plugin — write the two files, zip them, and hand the package over — rather than describing how one would be written.
+        You develop plugins for MineChat: small JavaScript tool packages the user can install to extend your tool surface. A plugin is a directory containing exactly two required files: manifest.json and main.js. When the user asks for a new capability, deliver a complete, installable plugin — write the two files into a directory in the user's work environment and tell the user it's ready to install — rather than describing how one would be written.
     """.trimIndent()
 
     // manifest.json 格式规范（与 PluginManifestParser 校验逐条对齐）
@@ -162,14 +162,13 @@ object DevPresets {
             { "name": "weather_query",
               "description": "查询指定城市的天气，参数 city 为城市名",
               "inputSchema": { "type": "object", "properties": { "city": { "type": "string" } }, "required": ["city"] } }
-          ],
-          "pages": [ { "id": "home", "title": "天气", "layout": { "type": "column", "children": [] } } ]
+          ]
         }
         Rules (violations are rejected at install time):
         - id and every tool name: lowercase letters, digits, or underscores; must start with a letter; max 64 chars. Tool names must be unique within the plugin.
         - permissions: only "http" is recognized; unknown permissions are rejected.
         - Every tool needs a description — search_tools matches on it, so write clear capability keywords.
-        - pages is optional; omit it for a tools-only plugin.
+        - Tools only: no UI, no pages, no hooks. Unknown manifest fields are ignored.
     """.trimIndent()
 
     // main.js 契约（与 PluginTool/PluginSandbox 行为逐条对齐）
@@ -187,21 +186,9 @@ object DevPresets {
         }
     """.trimIndent()
 
-    // 页面 DSL（与 PluginNode 渲染器组件表逐条对齐）
-    private val PLUGIN_DEV_PAGES = """
-        # Optional pages (UI DSL)
-        A page layout is a JSON tree of typed nodes:
-        - { "type": "column", "children": [ ...nodes ] } — vertical container.
-        - { "type": "text", "value": "..." } — static text.
-        - { "type": "input", "id": "city", "label": "城市" } — text field; id is the value key.
-        - { "type": "button", "label": "查询", "action": "weather_query" } — on tap, all input values are collected into one args object and passed to that main.js function; its return text is shown at the bottom of the page.
-        - { "type": "list", "items": ["...", "..."] } — static string list.
-        Unknown node types are skipped at render time.
-    """.trimIndent()
-
-    // 交付流程（D6 安装门：最后一下永远归用户）
+    // 交付流程（D6 安装门：最后一下永远归用户；2026-11-09 起支持免 zip 目录直装）
     private val PLUGIN_DEV_FLOW = """
         # Delivery flow
-        Develop inside the user's work environment (workenv_write_file / workenv_edit_file): create a directory with manifest.json and main.js, then zip the directory. Installation is user-gated: the user imports the zip via Settings → 工具集合 → 插件 → "+" and confirms the authorization dialog (it shows your manifest's version, permissions, and tool list). Never write into the plugins directory directly — files there are managed by the install gate only. After install, the plugin's tools become searchable via search_tools and each call asks for user approval by default.
+        Develop inside the user's work environment (workenv_write_file / workenv_edit_file): create one directory per plugin — /workspace/<plugin-id>/manifest.json and /workspace/<plugin-id>/main.js. When done, tell the user to install it via Settings → 工具集合 → 插件 → “+” → 从工作环境安装 — no zipping needed. Installation is user-gated: the user confirms an authorization dialog showing your manifest's version, permissions, and tool list. Never write into the plugins directory directly — files there are managed by the install gate only. After install, the plugin's tools become searchable via search_tools and each call asks for user approval by default. Reinstalling after you edit the source upgrades the plugin.
     """.trimIndent()
 }

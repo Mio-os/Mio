@@ -147,8 +147,10 @@ val appModule = module {
             )
         ToolCatalogImpl(localTools, get(), get(), pluginTools = { get<PluginManager>().pluginTools() })
     }
-    // 插件管理器：filesDir/plugins 文件系统即真相；工具面经 ToolCatalog 的 pluginTools 源并入（D2 不另起系统）
-    single { PluginManager(File(androidContext().filesDir, "plugins")) }
+    // 插件管理器：filesDir/plugins 文件系统即真相；工具面经 ToolCatalog 的 pluginTools 源并入（D2 不另起系统）；
+    // devEnvsRoot = 工作环境 envs 根（布局约定见 core/workenv/CLAUDE.md：filesDir/workenv/envs/<id>/files = 该区 /workspace），
+    // 供「从工作环境安装」扫描 AI 写好的插件目录
+    single { PluginManager(File(androidContext().filesDir, "plugins"), File(androidContext().filesDir, "workenv/envs")) }
     // 各 feature 的 ViewModel 装配（路由与 ViewModel 驻留各自 feature 模块，app 壳只做汇聚）
     includes(
         chatModule, settingsModule, providerModule, assistantModule, dataDetailsModule, dataManageModule,
