@@ -1,3 +1,11 @@
+## 2026-11-09 · 自动化重构 M1+M2（用户裁定「记忆沉淀只是注册的」）：事件总线接活 + 六路直连退役 + 气泡列表/新建/详情
+
+- **用户裁定与定谳**：自动化 = 通用任务系统（参照 ZCode 定时任务体系 + 业界共性，D1–D6 拍板）；记忆沉淀在这个系统里的全部存在 = 一条注册的 SYSTEM 任务。原状取证：事件总线零发射零订阅（6 事件名空转）、记忆沉淀实际走自家六路直连（自动化里那条 Event 触发是摆设）、UI 无新建/编辑且 runNow 是 TODO。
+- **M1 总线接活 + 沉淀归一（8 文件）**：① core:domain 新 `AutomationEventPort`（emit(event, payload)——feature:chat 注入面，不引 core:automation）；② AutomationEventBus 实现 port + subscribeAll + 载荷透传；③ AutomationOrchestrator init 订阅总线、onEvent 一次性现查（修掉旧「每事件挂一条常驻 collect」形态）、TaskRunner.execute 增 (event, payload)、立 AutomationDispatcher 手动触发口；④ MemoryConsolidationRunner 按事件名路由调度器五方法（turn_finished→onTurnFinished(sid)…app_started→resumePending；手动档 = organize(GLOBAL)）；⑤ chat 三触发点改发事件（ChatGenerationHost turn_finished/session_left、ChatCompressor context_compacted——宿主与压缩器的 consolidationScheduler 参数退役换 automationEvents）；⑥ MineChatApp 切后台发 app_hidden；⑦ BootstrapService 启动补漏改发 app_started（15s 延后留在发射点）+ 沉淀任务播种触发集改五事件 + 旧行自愈；⑧ AutomationModule 绑 port/dispatcher 别名。
+- **M2 UI 重构（7 文件）**：AutomationViewModel 重写（页面状态机 List/Detail/Editor + saveTask 钉死 GLOBAL 锚·ISOLATED 轨·SILENT + runNow 经 dispatcher）；AutomationScreen 重写（气泡列表 + 「+」新建）；新 AutomationTaskDetail（定义/启停/立即运行/run 历史/删除/编辑）+ AutomationTaskEditor（七种触发器单选 + 按类型参数 + 周几/事件 chips）+ AutomationTriggerForm（七种解析纯函数：H:mm 宽收归一 HH:mm、cron 合法性由 CronExpression.nextMatch 实测）；strings 全量补。
+- **行为变化**：沉淀启停开关从此 = 自动化页「记忆沉淀」那条任务的 Switch（关掉 = 全域沉淀停）；沉淀触发链单线路化（直连退役，无双触发竞态）；用户可手建七种触发器的自动化任务（ISOLATED 轨后台子代理执行）。
+- **验证**：core:automation 单测 +6（AutomationEventBusTest 3 + MemoryConsolidationRunnerTest 3：事件路由/手动档/失败态）+ feature:automation 单测 +8（AutomationViewModelTest 3 + AutomationTriggerFormTest 5）+ feature:chat 全量（零回归）+ app 编译 + lineGate 全绿。**真机走查归用户**。
+- **连带文档**：新档案 `design/功能/自动化/方案.md`（D1–D6 + §6 实施记录）+ 分家台账（T0/T1 销，T2–T4 在册）+ 全局台账 #78 + FILETREE（app/chat/feature:automation/core:automation/core:domain 五区）。
 ## 2026-11-09 · 插件详情子页复刻（用户裁定：点进去显示工具，同本地工具/MCP 待遇；T6 的「原地展开」作废）
 
 - **用户裁定**：展开行交互否决（「点一下往下拉是啥玩意」）——插件条目必须与本地工具/MCP 条目同待遇：**点进去是一个详情子页面，页内显示工具**。T6 的 PluginContent 可展开行形态当日作废，其余 T6 内容（UI DSL 退役/生成区直装/预设改口径）不动。

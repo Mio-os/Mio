@@ -75,9 +75,8 @@ internal class ChatGenerationHost(
     promptAssembler: Lazy<ChatPromptAssembler>,
     // D7：per-tool 禁用集 + 常驻例外表读口（Lazy 同口径）。
     private val toolSettingsRepo: Lazy<com.mine.minechat.core.domain.repository.ToolSettingsRepository>,
-    // 记忆沉淀调度器（M1，Lazy 同口径——避免冷启动首帧连 memory.db 一起拉起）。
-    consolidationScheduler: Lazy<com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler>,
-    // 会话事件日志（M0，Lazy 同口径）。
+    // 自动化事件端口（2026-11-09 D1：记忆沉淀六路直连退役——触发点只发事件，编排器派发注册任务）。
+    private val automationEvents: Lazy<com.mine.minechat.core.domain.automation.AutomationEventPort>,    // 会话事件日志（M0，Lazy 同口径）。
     sessionRecorder: Lazy<com.mine.minechat.core.session.SessionRecorder>,
     // 生成中插话的两层投递口（见 AgentFeedHub）。
     internal val feed: AgentFeedHub,
@@ -117,8 +116,8 @@ internal class ChatGenerationHost(
 
     internal val sessions = ChatSessionManager(
         _uiState, selection, assistantRepo, sessionRepo, messageRepo, greetings, savedScrolls, skinSnapshots, markdownPreheat, richPreheat,
-        // 记忆沉淀触发③（方案 D5）：切走 = 那边不会再有新消息，有 pending 立即整理
-        onSessionLeft = { sid -> consolidationScheduler.value.onConversationLeft(sid) },
+        // 自动化事件：切走 = 那边不会再有新消息（沉淀任务经总线收 session_left）
+        onSessionLeft = { sid -> automationEvents.value.emit(com.mine.minechat.core.model.AutomationEvent.SESSION_LEFT, sid) },
     )
 
     private val headerWatcher = ChatHeaderWatcher(_uiState, selection, sessionRepo)
@@ -128,11 +127,11 @@ internal class ChatGenerationHost(
         nextId = sessions::nextId,
         _live = _live,
         reload = { sid -> sessions.reload(sid) },
-        // 落库成功 = 确定终局 → 完成通知（正看着该会话时通知器自行抑制）+ 记忆沉淀触发①
-        // （方案 D5：一轮生成成功后 = 闲置 2min / 积压 6 轮的计时起点）
+        // 落库成功 = 确定终局 → 完成通知（正看着该会话时通知器自行抑制）+ 自动化事件 turn_finished
+        // （沉淀任务的闲置 2min / 积压 6 轮计时起点，经总线派发）
         onPersisted = { sid, parts ->
             notifier.notifyDone(sid, parts)
-            consolidationScheduler.value.onTurnFinished(sid)
+            automationEvents.value.emit(com.mine.minechat.core.model.AutomationEvent.TURN_FINISHED, sid)
             settleSubagentToParent(scope, sid, parts, sessionRepo, agentEvents)
         },
         scheduleFlush = { block -> scope.launch { delay(STREAM_COALESCE_MS); block() } }, // 流式增量落屏合并（#10）：一窗口至多写一次 _live（见 StreamFrameCoalescer）
@@ -220,7 +219,7 @@ internal class ChatGenerationHost(
             sessions = sessions,
             writer = writer,
             engine = ContextCompressor(modelRepo, providerRepo.value, chatStreamRepo.value),
-            consolidation = consolidationScheduler.value,
+            automationEvents = automationEvents.value,
             errorEvents = _errorEvents,
             noticeEvents = _noticeEvents,
         )

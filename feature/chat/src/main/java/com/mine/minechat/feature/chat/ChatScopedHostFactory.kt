@@ -11,7 +11,6 @@ import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
-import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
 import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
@@ -52,7 +51,7 @@ internal class ChatScopedHostFactory(private val koin: Koin) {
         revealRegistry = lazy { koin.get<com.mine.minechat.core.domain.tool.ToolRevealRegistry>() },
         promptAssembler = lazy { koin.get<ChatPromptAssembler>() },
         toolSettingsRepo = lazy { koin.get<com.mine.minechat.core.domain.repository.ToolSettingsRepository>() },
-        consolidationScheduler = lazy { koin.get<MemoryConsolidationScheduler>() },
+        automationEvents = lazy { koin.get<com.mine.minechat.core.domain.automation.AutomationEventPort>() },
         sessionRecorder = lazy { koin.get<com.mine.minechat.core.session.SessionRecorder>() },
         feed = koin.get(),
     )

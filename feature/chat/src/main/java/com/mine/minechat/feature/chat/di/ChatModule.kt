@@ -92,7 +92,7 @@ val chatModule = module {
     // 显示端正则脚本流：四路 Room Flow → 渲染端换肤；SIMPLE 下预设内置脚本不收集，模式为唯一权威。
     single { ChatDisplayScripts(get(), get(), get(), get(), get()) }
     // 生成宿主：生命周期随进程不随页面，生成跑在宿主自己的 scope 上，切页/切会话/退后台都不中断。
-    // 六件套 + consolidationScheduler 必须 Lazy：宿主在首帧（VM 创建）就被求值，改非惰性会把重活拉回冷启动首帧。
+    // 六件套 + automationEvents 必须 Lazy：宿主在首帧（VM 创建）就被求值，改非惰性会把重活拉回冷启动首帧。
     single {
         val koin = getKoin()
         ChatGenerationHost(
@@ -117,7 +117,7 @@ val chatModule = module {
             revealRegistry = lazy { koin.get() },
             promptAssembler = lazy { koin.get() },
             toolSettingsRepo = lazy { koin.get() },
-            consolidationScheduler = lazy { koin.get() },
+            automationEvents = lazy { koin.get() },
             sessionRecorder = lazy { koin.get() },
             feed = get(),
             hooks = get(),

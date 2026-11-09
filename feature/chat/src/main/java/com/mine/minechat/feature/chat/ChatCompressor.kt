@@ -2,7 +2,6 @@ package com.mine.minechat.feature.chat
 
 import com.mine.minechat.core.agent.runtime.resolveModelId
 import com.mine.minechat.core.domain.ChatSelection
-import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
 import com.mine.minechat.core.domain.prompt.macro.MacroContext
 import com.mine.minechat.core.domain.prompt.pipeline.PromptRouteResolver
 import com.mine.minechat.core.domain.repository.AssistantRepository
@@ -51,8 +50,8 @@ internal class ChatCompressor(
     private val sessions: ChatSessionManager,
     private val writer: ChatTimelineWriter,
     private val engine: ContextCompressor,
-    // 第⑥触发器：摘要行落库成功后通知沉淀调度器（有 pending 才跑）。
-    private val consolidation: MemoryConsolidationScheduler,
+    // 第⑥触发器（2026-11-09 D1 直连退役）：摘要行落库成功 = 发 context_compacted 事件（沉淀任务经总线收）。
+    private val automationEvents: com.mine.minechat.core.domain.automation.AutomationEventPort,
     // 压缩失败的降级提示（发送路径上失败 = 本轮照发，用户需知情）。
     private val errorEvents: MutableSharedFlow<String>,
     // 手动压缩成功的轻提示。
@@ -163,8 +162,8 @@ internal class ChatCompressor(
                 foldedToId = plan.foldedToId,
                 modelId = success.modelId,
             )
-            // 第⑥触发器（P4-T7）：摘要行落库成功 = 老历史刚被折进摘要，此刻整理一轮收益最高
-            consolidation.onContextCompacted(sessionId)
+            // 第⑥触发器（P4-T7）：摘要行落库成功 = 老历史刚被折进摘要，此刻整理一轮收益最高（经总线派发）
+            automationEvents.emit(com.mine.minechat.core.model.AutomationEvent.CONTEXT_COMPACTED, sessionId)
             val newChain = plan.applyTo(chain, row)
             if (trigger == Trigger.Manual) {
                 noticeEvents.tryEmit("已压缩历史：${foldedRealCount(plan)} 条折叠为摘要")

@@ -43,6 +43,7 @@ class BootstrapService(
     private val selection: ChatSelection,
     private val selectionStore: SelectionStore,
     private val consolidationScheduler: MemoryConsolidationScheduler,
+    private val automationEvents: com.mine.minechat.core.domain.automation.AutomationEventPort,
     private val automationRepo: AutomationRepository,
     private val automationOrchestrator: com.mine.minechat.core.automation.engine.AutomationOrchestrator,
     private val memoryRunner: com.mine.minechat.core.automation.engine.MemoryConsolidationRunner,
@@ -99,10 +100,11 @@ class BootstrapService(
             selection.revokePrimedSession()
         }
         // 记忆沉淀启动补漏（7 天窗口）：旁路 + 15s 宽限，不挡冷启链
+        // （2026-11-09 D1/D2：直连退役——发 app_started 事件，注册的沉淀任务经总线收）
         launch {
             delay(15_000)
-            runCatching { consolidationScheduler.resumePending() }
-                .onFailure { MineLog.w("MemoryConsolidate", "启动补漏失败", it as? Exception) }
+            runCatching { automationEvents.emit(com.mine.minechat.core.model.AutomationEvent.APP_STARTED) }
+                .onFailure { MineLog.w("MemoryConsolidate", "启动补漏事件发射失败", it as? Exception) }
         }
         // 子代理孤儿扫除：进程死在半路的派发行开机清一次；旁路不挡冷启链
         launch {
@@ -137,20 +139,24 @@ class BootstrapService(
         }
     }
 
-    // 播种内置系统自动化任务（幂等：存在即跳过；记忆沉淀 = 首个系统任务）
+    // 播种内置系统自动化任务（幂等：存在即跳过；记忆沉淀 = 通用任务系统里注册的一条 SYSTEM 任务）
     private suspend fun seedAutomationTasks() {
-        if (automationRepo.getById(com.mine.minechat.core.automation.engine.MemoryConsolidationRunner.TASK_ID) == null) {
+        val existing = automationRepo.getById(com.mine.minechat.core.automation.engine.MemoryConsolidationRunner.TASK_ID)
+        if (existing == null) {
             automationRepo.upsert(
                 com.mine.minechat.core.model.AutomationTask(
                     id = com.mine.minechat.core.automation.engine.MemoryConsolidationRunner.TASK_ID,
                     title = "记忆沉淀",
                     prompt = "整理对话记忆，把重要信息沉淀到记忆文件",
                     kind = com.mine.minechat.core.model.AutomationKind.SYSTEM,
+                    // 2026-11-09 D2 归一：五事件全走总线（直连退役）；启停开关 = 自动化页这条任务的 Switch
                     trigger = com.mine.minechat.core.model.AutomationTrigger.Event(
                         events = setOf(
                             com.mine.minechat.core.model.AutomationEvent.TURN_FINISHED,
                             com.mine.minechat.core.model.AutomationEvent.SESSION_LEFT,
+                            com.mine.minechat.core.model.AutomationEvent.CONTEXT_COMPACTED,
                             com.mine.minechat.core.model.AutomationEvent.APP_HIDDEN,
+                            com.mine.minechat.core.model.AutomationEvent.APP_STARTED,
                         ),
                     ),
                     anchorType = "GLOBAL",
@@ -158,6 +164,24 @@ class BootstrapService(
                     execution = com.mine.minechat.core.model.ExecutionKind.ISOLATED,
                     returnPolicy = com.mine.minechat.core.model.ReturnPolicy.SILENT,
                     createdAt = System.currentTimeMillis(),
+                    updatedAt = System.currentTimeMillis(),
+                ),
+            )
+            return
+        }
+        // 旧行自愈：触发集不是现行五事件（历史播种行）→ 整形为现行口径
+        val current = setOf(
+            com.mine.minechat.core.model.AutomationEvent.TURN_FINISHED,
+            com.mine.minechat.core.model.AutomationEvent.SESSION_LEFT,
+            com.mine.minechat.core.model.AutomationEvent.CONTEXT_COMPACTED,
+            com.mine.minechat.core.model.AutomationEvent.APP_HIDDEN,
+            com.mine.minechat.core.model.AutomationEvent.APP_STARTED,
+        )
+        val trigger = existing.trigger
+        if (trigger is com.mine.minechat.core.model.AutomationTrigger.Event && trigger.events != current) {
+            automationRepo.upsert(
+                existing.copy(
+                    trigger = com.mine.minechat.core.model.AutomationTrigger.Event(events = current),
                     updatedAt = System.currentTimeMillis(),
                 ),
             )

@@ -1,84 +1,95 @@
 package com.mine.minechat.core.automation.engine
 
 import com.mine.minechat.core.automation.engine.AutomationRunEngine.IsolatedRequest
-import com.mine.minechat.core.automation.engine.AutomationRunEngine.IsolatedResult
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AutomationRepository
-import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
-import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.model.AutomationRun
 import com.mine.minechat.core.model.AutomationRunStatus
 import com.mine.minechat.core.model.AutomationTask
+import com.mine.minechat.core.model.AutomationTrigger
 import com.mine.minechat.core.model.ExecutionKind
 import com.mine.minechat.core.model.SYSTEM_ASSISTANT_ID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-// 自动化编排器：接收触发（事件总线 / 时间引擎）→ 查任务 → 闸门 → 派发 RunEngine → 记 run。
-// 记忆沉淀等内置系统任务通过 TaskRunner 接口接入——编排器不关心任务具体做什么。
+// 手动触发口（feature:automation 消费面——VM 只认此接口，测试可 fake）
+interface AutomationDispatcher {
+    fun runNow(taskId: String)
+}
+
+// 自动化编排器（2026-11-09 通用任务系统重构 D1/D2）：init 订阅事件总线 → 一次性现查命中任务 →
+// 闸门 → 派发（注册 runner / DELIVER / ISOLATED）→ 记 run。
+// 内置系统任务（记忆沉淀等）通过 TaskRunner 接口接入——编排器不关心任务具体做什么：
+// 记忆沉淀在这个系统里的全部存在 = 一条注册的 SYSTEM 任务。
 class AutomationOrchestrator(
     private val taskRepo: AutomationRepository,
     private val runEngine: AutomationRunEngine,
-    private val eventBus: AutomationEventBus,
+    eventBus: AutomationEventBus,
     private val deliverBus: AutomationDeliverBus,
     private val sessionRepo: SessionRepository,
     private val assistantRepo: AssistantRepository,
-) {
+) : AutomationDispatcher {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    // 任务运行器：内置系统任务（记忆沉淀等）实现此接口接入引擎
+    // 任务运行器：内置系统任务（记忆沉淀等）实现此接口接入引擎。
+    // event = 触发事件名（null = 手动档）；payload = 事件载荷（如 sessionId）。
     interface TaskRunner {
         // 该 runner 处理哪些任务 id
         val taskIds: Set<String>
 
         // 执行一次 run（编排器已过闸门，runner 只管跑）
-        suspend fun execute(task: AutomationTask, onProgress: ((String) -> Unit)?): AutomationRun
+        suspend fun execute(task: AutomationTask, event: String?, payload: String?): AutomationRun
     }
 
     private val runners = mutableMapOf<String, TaskRunner>()
 
-    // 注册任务运行器（内置系统任务在 DI 装配时调用）
+    // 注册任务运行器（内置系统任务在启动装配时调用）
     fun registerRunner(runner: TaskRunner) {
         runner.taskIds.forEach { runners[it] = runner }
     }
 
-    // 事件触发入口（事件总线订阅回调）
-    fun onEvent(event: String) {
+    init {
+        // 订阅全部事件：命中哪些任务每次现查 DB（任务增删改不必重订）
+        eventBus.subscribeAll { event, payload -> onEvent(event, payload) }
+    }
+
+    // 事件触发入口：一次性现查（不挂常驻 collect），派发所有命中的启用任务
+    fun onEvent(event: String, payload: String?) {
         scope.launch {
-            taskRepo.tasks.collect { tasks ->
-                tasks.filter { task ->
-                    task.enabled && task.trigger is com.mine.minechat.core.model.AutomationTrigger.Event &&
-                        (task.trigger as com.mine.minechat.core.model.AutomationTrigger.Event).events.contains(event)
-                }.forEach { task ->
-                    dispatch(task)
+            taskRepo.tasks.first()
+                .filter { task ->
+                    val trigger = task.trigger
+                    task.enabled && trigger is AutomationTrigger.Event &&
+                        trigger.events.contains(event)
                 }
-            }
+                .forEach { task -> dispatch(task, event, payload) }
         }
     }
 
     // 手动触发入口（用户点「立即运行」）
-    fun runNow(taskId: String) {
+    override fun runNow(taskId: String) {
         scope.launch {
-            taskRepo.getById(taskId)?.let { dispatch(it) }
+            taskRepo.getById(taskId)?.let { dispatch(it, event = null, payload = null) }
         }
     }
 
     // 派发一次 run（闸门 → 选 runner → 执行 → 记账）
-    private suspend fun dispatch(task: AutomationTask) {
+    private suspend fun dispatch(task: AutomationTask, event: String?, payload: String?) {
         if (!task.enabled) return
 
         val runner = runners[task.id]
         if (runner != null) {
-            // 内置系统任务：走注册的 runner
-            val run = runner.execute(task) { /* progress */ }
+            // 内置系统任务：走注册的 runner（event/payload 透传——记忆沉淀按事件回调调度器对应方法）
+            val run = runner.execute(task, event, payload)
             taskRepo.recordRun(run)
             return
         }
 
-        // 用户任务：双轨分发
+        // 用户任务：双轨分发（事件触发的用户任务同走此路，载荷不掺 prompt——M1 口径）
         when (task.execution) {
             ExecutionKind.DELIVER -> dispatchDeliver(task)
             ExecutionKind.ISOLATED -> dispatchIsolated(task)
@@ -131,7 +142,7 @@ class AutomationOrchestrator(
         // TODO P2: 模型解析（当前用助手模型；后续支持任务级模型选择）
         // TODO P2: 工具清单解析（当前空清单 + pause_self；后续从锚的 config 解析 + denylist 裁剪）
         // 安全面：denylist 剔除任务管理工具 + pause_self 注入（停止条件自停口）
-        val tools = com.mine.minechat.core.automation.safety.AutomationDenylist.filter(emptyList<Tool>()) +
+        val tools = com.mine.minechat.core.automation.safety.AutomationDenylist.filter(emptyList<com.mine.minechat.core.domain.tool.Tool>()) +
             com.mine.minechat.core.automation.safety.AutomationPauseSelfTool(task.id, taskRepo)
 
         val result = runEngine.runIsolated(

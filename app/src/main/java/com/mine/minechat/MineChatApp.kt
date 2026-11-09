@@ -20,7 +20,6 @@ import coil3.svg.SvgDecoder
 import com.mine.minechat.core.backup.BackupPaths
 import com.mine.minechat.core.backup.RestoreFiles
 import com.mine.minechat.core.backup.RestoreReconciler
-import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
 import com.mine.minechat.core.domain.debug.HttpCaptureGate
 import com.mine.minechat.core.domain.repository.AttachmentRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
@@ -187,7 +186,7 @@ class MineChatApp : Application() {
         return name == null || name == packageName
     }
 
-    // 触发④的回调体：Activity 计数归零（切后台）时触发记忆整理
+    // 触发④的回调体：Activity 计数归零（切后台）时发自动化事件（沉淀任务经总线收 app_hidden）
     private val hiddenCallbacks = object : Application.ActivityLifecycleCallbacks {
         override fun onActivityStarted(activity: Activity) {
             startedActivities++
@@ -199,7 +198,11 @@ class MineChatApp : Application() {
                 startedActivities = 0
                 // 后台整理 = 模型调用级耗时 → 丢 appScope 后台跑，Koin 取值容错（启动极早期切后台不炸）
                 appScope.launch {
-                    runCatching { GlobalContext.get().get<MemoryConsolidationScheduler>().onAppHidden() }
+                    runCatching {
+                        GlobalContext.get()
+                            .get<com.mine.minechat.core.domain.automation.AutomationEventPort>()
+                            .emit(com.mine.minechat.core.model.AutomationEvent.APP_HIDDEN)
+                    }
                 }
             }
         }
