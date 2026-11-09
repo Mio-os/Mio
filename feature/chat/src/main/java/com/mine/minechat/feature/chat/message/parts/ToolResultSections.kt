@@ -19,6 +19,7 @@ import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.parts.richtext.BodyLoadMoreRow
 import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownCodeBlock
+import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -46,7 +47,7 @@ internal fun ToolSection(title: String, content: @Composable () -> Unit) {
 // JSON 分区：参数/结果文本经 MarkdownCodeBlock 美化渲染，长按整块复制（拿整段原文）。
 // 美化移出主线程（超 ToolPrettifyMaxChars 直接按原文铺）；超启用门槛时分行分段，首帧只铺第一页。
 @Composable
-internal fun ToolJsonSection(title: String, body: String) {
+internal fun ToolJsonSection(title: String, body: String, hazeState: HazeState? = null) {
     ToolSection(title = title) {
         val pretty by produceState<String?>(null, body) {
             value = withContext(Dispatchers.Default) {
@@ -69,6 +70,7 @@ internal fun ToolJsonSection(title: String, body: String) {
         MarkdownCodeBlock(
             code = text.substring(0, offsets[endLine]),
             language = "json",
+            hazeState = hazeState,
             copyText = text,
         )
         if (pagingEnabled && endLine < offsets.size - 1) {

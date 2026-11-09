@@ -207,6 +207,14 @@
 - **验证**：`:feature:chat:compileDebugKotlin` + `:core:designsystem:compileDebugKotlin` + `lineGate` 硬门全绿（14 个 Screen 软上限警告为存量，与本次无关）。
 - **连带**：docs-rules §3 claude/ 名录、architecture §1/§7 指针、提示词组装管线流程图两处指针、FILETREE（claude/ 区 −2 节点 + ui-rules 条目改写 + ST边界 档案节点 + 5 处引用行清洗）；本条。
 
+## 2026-11-09 · 双修：幽灵思考解析层根治（isBlank 六通道统一）+ 工具详情容器毛玻璃穿参
+
+- **幽灵思考**：用户实报 OpenAI Completions 下工具轮间频繁出现「思考 0 秒 + 内容全空」的幽灵段。**真身 = 空白字符穿透 `isNullOrEmpty`**——DeepSeek 系推理流常在思考段开头发 `reasoning_content: "\n"` 空白帧；`isNullOrEmpty` 只拦 null/空串不拦空白，穿过解析层后建 `Thinking("\n", createdAt=T)`，模型直接调下一个工具时被 `closeOpenThinking` 立刻关掉 → duration ≈ 0、内容 trimEnd() 后全空，`finalParts` 不滤空白思考 → 全量落库。上轮对 Claude/Gemini 的定位漏了 OpenAI 路径（用户纠正）。**修法 = 六条思考通道统一 `isBlank` 判据**（OpenAI 字段形 / Mistral 块形 / OpenAI Responses / Gemini 字符串形 / Gemini 布尔形 / Claude thinking_delta），入口一道闸。按用户令：只管新不产生，存量落库数据不动（以后清库时自然消失）。
+- **工具详情容器毛玻璃**：用户实报折叠行工具详情的请求参数/响应内容/diff 容器是「黑色」、没吃到特效设置的毛玻璃。**真身 = hazeState 全链缺席**——`ProcessFoldRow` 只收 steps 不收 config，`ToolJsonSection`/`ToolDiffBlock` 签名里没有 hazeState，`MarkdownCodeBlock` 用默认 null → 引擎判据 `glassEnabled && hazeState != null` 恒 false → 恒落颗粒包 → 暗色主题下混色底近黑。**修法 = 从 BubbleParts 穿 `config.hazeState` 到 ProcessFoldRow → FoldStepItem → FoldToolRow → FoldToolDetail → ToolJsonSection/ToolDiffBlock → MarkdownCodeBlock**——工具详情代码块/diff 块从此吃到毛玻璃（双层玻璃 = 气泡玻璃内嵌代码块玻璃，真机观感待验收）。
+- **验证**：编译 + lineGate + `:feature:chat` + `:core:network` 单测 + assembleRelease 全绿；装机 `minechat-release-20261109-12-43.apk`（数据保留）。
+- **真机验收（交用户）**：① 生成一段带工具轮的对话 → 展开折叠行 → 工具详情的请求参数/响应内容/diff 容器应有毛玻璃效果（与正文代码块一致）；② 不再出现「思考 0 秒 + 空」的幽灵段（新生成的消息）；③ 已落库的旧幽灵段仍在（按令不清）。
+- **连带**：FILETREE（ProcessFoldRow/ProcessFoldSteps/ToolResultSections/ToolDiffBlock/DeltaContentParsers/ClaudeStreamFormat 条目口径）；本条。
+
 ## 2026-11-09 · P0 落地：大代码块预览 + 全屏查看器（产品交互取舍取代布局硬扛）
 
 - **背景**：代码块回屏顿感三拍探针定位后，分页方案因「渐进长高跳感」被用户令撤销；与用户 + 外部评审对齐产品级取舍——**聊天流不该为完整阅读 316 行代码付布局成本**（ChatGPT/Claude/DSH 同款限高预览模式）。MineChat 核心价值 = 对话与任务交付，不是源码浏览：正文承担交付、代码块承担预览、查看器承担完整阅读。

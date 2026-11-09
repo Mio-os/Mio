@@ -205,6 +205,7 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
                     "text_delta" -> delta["text"]?.jsonPrimitiveOrNull?.contentOrNull
                         ?.let { listOf(ChatStreamEvent.TextDelta(it)) } ?: emptyList()
                     "thinking_delta" -> delta["thinking"]?.jsonPrimitiveOrNull?.contentOrNull
+                        ?.takeIf { it.isNotBlank() }
                         ?.let { listOf(ChatStreamEvent.ThinkingDelta(it)) } ?: emptyList()
                     else -> emptyList()
                 }

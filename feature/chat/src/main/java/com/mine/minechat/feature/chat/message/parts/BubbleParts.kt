@@ -67,7 +67,7 @@ internal fun BubbleParts(
             blocks.forEach { block ->
                 key(block.foldKey()) {
                     when (block) {
-                        is MessagePartBlock.ThinkingBlock -> ProcessFoldRow(block.steps)
+                        is MessagePartBlock.ThinkingBlock -> ProcessFoldRow(block.steps, hazeState = haze)
                         is MessagePartBlock.ContentBlock -> AssistantContentBlock(block, config, messageId)
                     }
                 }

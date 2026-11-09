@@ -38,6 +38,7 @@ import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.LocalListAnchor
 import com.mine.minechat.feature.chat.message.rememberReadingToken
+import dev.chrisbanes.haze.HazeState
 
 // 过程折叠行（新 UI 2026-11-08 用户拍板）：一条「思考-工具-思考」连续段 = 一行，默认折叠、
 // 点开平铺段内思考行/工具行（行内可再展开，两层互不联动）；正文/成果一律不折、不经此组件。
@@ -77,6 +78,7 @@ private fun stepKeyOf(step: ChainStep): String = when (step) {
 @Composable
 internal fun ProcessFoldRow(
     steps: List<ChatMessagePart>,
+    hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -100,7 +102,7 @@ internal fun ProcessFoldRow(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                chain.forEach { step -> key(stepKeyOf(step)) { FoldStepItem(step) } }
+                chain.forEach { step -> key(stepKeyOf(step)) { FoldStepItem(step, hazeState) } }
             }
         }
     }

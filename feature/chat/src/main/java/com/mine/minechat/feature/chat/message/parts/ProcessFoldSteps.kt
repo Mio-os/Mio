@@ -27,6 +27,7 @@ import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.ListTouchFlag
+import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
@@ -35,10 +36,10 @@ import kotlinx.coroutines.isActive
 
 // 段内行分派：思考 → FoldThinkRow、工具 → FoldToolRow、无主图防御 → 独立图片
 @Composable
-internal fun FoldStepItem(step: ChainStep) {
+internal fun FoldStepItem(step: ChainStep, hazeState: HazeState? = null) {
     when (step) {
         is ChainStep.Think -> FoldThinkRow(step.part)
-        is ChainStep.Tool -> FoldToolRow(step.part, step.images)
+        is ChainStep.Tool -> FoldToolRow(step.part, step.images, hazeState)
         is ChainStep.StandaloneImage -> ImageAttachment(step.part.url)
     }
 }
@@ -91,7 +92,7 @@ private fun FoldThinkRow(part: ChatMessagePart.Thinking) {
 
 // 工具行：MCP 图标 + 工具名（+ diff 徽章）+ 点开参数/结果/diff/回显图（行内，不开弹窗）
 @Composable
-private fun FoldToolRow(part: ChatMessagePart.Tool, images: List<ChatMessagePart.Image>) {
+private fun FoldToolRow(part: ChatMessagePart.Tool, images: List<ChatMessagePart.Image>, hazeState: HazeState?) {
     val hasArguments = part.arguments.isNotBlank()
     val hasResult = part.content.isNotBlank()
     val diff = remember(part.name, part.arguments) { parseToolDiff(part.name, part.arguments) }
@@ -121,7 +122,7 @@ private fun FoldToolRow(part: ChatMessagePart.Tool, images: List<ChatMessagePart
         onExpandedChange = { expanded = it },
         contentVisible = expanded,
         content = {
-            FoldToolDetail(part, diff, images, hasArguments, hasResult)
+            FoldToolDetail(part, diff, images, hasArguments, hasResult, hazeState)
         },
     )
 }
@@ -134,18 +135,19 @@ private fun FoldToolDetail(
     images: List<ChatMessagePart.Image>,
     hasArguments: Boolean,
     hasResult: Boolean,
+    hazeState: HazeState?,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
         if (diff != null) {
             ToolSection(title = stringResource(R.string.chat_tool_diff_title)) {
-                ToolDiffBlock(diff)
+                ToolDiffBlock(diff, hazeState = hazeState)
             }
         }
         if (hasArguments) {
-            ToolJsonSection(title = stringResource(R.string.chat_tool_request), body = part.arguments)
+            ToolJsonSection(title = stringResource(R.string.chat_tool_request), body = part.arguments, hazeState = hazeState)
         }
         if (hasResult) {
-            ToolJsonSection(title = stringResource(R.string.chat_tool_response), body = part.content)
+            ToolJsonSection(title = stringResource(R.string.chat_tool_response), body = part.content, hazeState = hazeState)
         }
         images.forEach { image -> ImageAttachment(image.url) }
     }

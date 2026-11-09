@@ -36,6 +36,7 @@ import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.chat.R
+import dev.chrisbanes.haze.HazeState
 
 // 工具 diff 块私有尺寸（集中声明，见 design/claude/ui-rules.md §3.7；对齐 MarkdownCodeBlock 先例）
 private val DiffBlockPaddingHorizontal = 12.dp
@@ -49,7 +50,7 @@ private val DiffLineHeight = 16.sp
 // diff 行块：删行红/增行绿——全宽背景 + 行首 +/- 符号 + 等宽字体 + 横向滚动，容器复用 codeBlock 风格槽。
 // 长按整块 = 复制 diff 文本；WRITE 形态块顶加「整文件覆盖写入」标注。
 @Composable
-internal fun ToolDiffBlock(diff: ToolDiff, modifier: Modifier = Modifier) {
+internal fun ToolDiffBlock(diff: ToolDiff, hazeState: HazeState? = null, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     // 提示条通道直取全局态
     val snackbar = rememberAppSnackbarState()
@@ -68,7 +69,7 @@ internal fun ToolDiffBlock(diff: ToolDiff, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .pointerInput(Unit) { detectTapGestures(onLongPress = { copyDiff() }) }
-            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.CodeBlock, null), contour),
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.CodeBlock, hazeState), contour),
     ) {
         Column(
             modifier = Modifier

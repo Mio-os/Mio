@@ -21,7 +21,7 @@ internal fun openAiDeltaEvents(delta: JsonObject): List<ChatStreamEvent> {
     val reasoning = delta["reasoning_content"]?.jsonPrimitiveOrNull?.contentOrNull
         ?: delta["reasoning"]?.jsonPrimitiveOrNull?.contentOrNull
     return buildList {
-        if (!reasoning.isNullOrEmpty()) add(ChatStreamEvent.ThinkingDelta(reasoning))
+        if (!reasoning.isNullOrBlank()) add(ChatStreamEvent.ThinkingDelta(reasoning))
         addAll(openAiContentEvents(delta["content"]))
     }
 }
@@ -40,7 +40,7 @@ private fun openAiChunkEvents(chunk: JsonElement): List<ChatStreamEvent> {
     return when (c["type"]?.jsonPrimitiveOrNull?.contentOrNull) {
         "thinking" -> c["thinking"]?.jsonArrayOrNull.orEmpty().mapNotNull { inner ->
             inner.jsonObjectOrNull?.get("text")?.jsonPrimitiveOrNull?.contentOrNull
-                ?.takeIf { it.isNotEmpty() }?.let { ChatStreamEvent.ThinkingDelta(it) }
+                ?.takeIf { it.isNotBlank() }?.let { ChatStreamEvent.ThinkingDelta(it) }
         }
         "text" -> c["text"]?.jsonPrimitiveOrNull?.contentOrNull
             ?.takeIf { it.isNotEmpty() }?.let { listOf(ChatStreamEvent.TextDelta(it)) } ?: emptyList()
@@ -56,7 +56,7 @@ internal fun openAiResponsesThinkingDelta(obj: JsonObject): List<ChatStreamEvent
             obj["delta"]?.jsonPrimitiveOrNull?.contentOrNull
         else -> return null
     }
-    return if (delta.isNullOrEmpty()) emptyList() else listOf(ChatStreamEvent.ThinkingDelta(delta))
+    return if (delta.isNullOrBlank()) emptyList() else listOf(ChatStreamEvent.ThinkingDelta(delta))
 }
 
 // ── Gemini：part 内容路由 ──
@@ -67,7 +67,7 @@ internal fun geminiPartEvents(p: JsonObject): List<ChatStreamEvent> {
     val thoughtText = thought?.takeIf { it.booleanOrNull == null }?.contentOrNull
     val thoughtFlag = thought?.booleanOrNull == true
     return when {
-        !thoughtText.isNullOrEmpty() -> {
+        !thoughtText.isNullOrBlank() -> {
             // TODO(debug) 复现取证（结案后删）：Gemini 思考增量原文
             MineLog.w(
                 "ThinkProbe",
@@ -77,6 +77,7 @@ internal fun geminiPartEvents(p: JsonObject): List<ChatStreamEvent> {
         }
         text == null -> emptyList()
         thoughtFlag -> {
+            if (text.isBlank()) return emptyList()
             // TODO(debug) 复现取证（结案后删）：Gemini 思考增量原文
             MineLog.w(
                 "ThinkProbe",
