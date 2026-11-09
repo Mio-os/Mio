@@ -1,6 +1,5 @@
 package com.mine.minechat.feature.memory
 
-import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.MemoryConsolidationStatus
@@ -9,8 +8,6 @@ import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryWriteResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -37,21 +34,6 @@ class ScopedMemoryViewModelTest {
     @AfterEach
     fun tearDown() {
         Dispatchers.resetMain()
-    }
-
-    private class FakeScheduler : MemoryConsolidationScheduler {
-        val statusFlowScopes = mutableListOf<MemoryScope>()
-        val organizeScopes = mutableListOf<MemoryScope>()
-        override suspend fun pendingTurns(sessionId: String): Int = 0
-        override suspend fun consolidateSession(sessionId: String) = TODO()
-        override suspend fun consolidateAssistant(assistantId: String) = TODO()
-        override suspend fun consolidateGlobal(fullReview: Boolean, taskModelId: String) = TODO()
-        override suspend fun organize(scope: MemoryScope) { organizeScopes += scope }
-        override suspend fun sweepDerived(cutoff: Long) = Unit
-        override fun statusFlow(scope: MemoryScope): Flow<MemoryConsolidationStatus> {
-            statusFlowScopes += scope
-            return MutableStateFlow(MemoryConsolidationStatus())
-        }
     }
 
     private fun file(name: String) = MemoryFile(category = MemoryCategory.PROFILE, name = name, content = "c", updatedAt = 0L)
@@ -215,6 +197,8 @@ class ScopedMemoryViewModelTest {
         assertEquals(listOf("p1"), vm.shownByCategory.value[MemoryCategory.PROFILE]?.map { it.name })
         assertEquals(listOf("c1"), vm.shownByCategory.value[MemoryCategory.COMPREHENSIVE]?.map { it.name })
     }
+
+    // 拖拽契约单测拆至 [ScopedMemoryViewModelDragTest]（守 300 行硬门）。
 
     // 单栏为空是合法态，不得回落到另一栏内容。
     @Test

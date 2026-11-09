@@ -1,9 +1,11 @@
 package com.mine.minechat.feature.memory
 
+import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
 import com.mine.minechat.core.domain.repository.MemoryRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.MemoryCategory
+import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryWriteResult
@@ -53,13 +55,32 @@ internal class FakeMemoryRepository : MemoryRepository {
     override suspend fun updateFileFields(scope: MemoryScope, category: MemoryCategory, name: String, newName: String, description: String, aliases: List<String>, body: String): MemoryWriteResult = TODO()
     override suspend fun deleteScopeFiles(scope: MemoryScope): Unit = TODO()
     override suspend fun setPinned(scope: MemoryScope, category: MemoryCategory, name: String, pinned: Boolean, sortOrder: Int): Unit = TODO()
-    override suspend fun reorderPinned(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>): Unit = TODO()
+    val reorderCalls = mutableListOf<Triple<MemoryScope, MemoryCategory, List<String>>>()
+    override suspend fun reorderPinned(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>) {
+        reorderCalls += Triple(scope, category, orderedNames)
+    }
     override suspend fun deleteSessionMemory(sessionId: String): Unit = TODO()
     override suspend fun deleteGlobalProgressByMessages(messageIds: List<String>): Unit = TODO()
     override fun runsFlow(scope: MemoryScope): Flow<List<com.mine.minechat.core.model.MemoryConsolidationRun>> = TODO()
     override suspend fun clearRuns(scope: MemoryScope): Unit = TODO()
     fun emitFiles(scope: MemoryScope, files: List<MemoryFile>) {
         fileStates.getOrPut(scope) { MutableStateFlow(emptyList()) }.value = files
+    }
+}
+
+// 沉淀调度器假件：只实现状态流与手动沉淀两口（记录调用域），与 VM 契约无关的口 TODO。
+internal class FakeScheduler : MemoryConsolidationScheduler {
+    val statusFlowScopes = mutableListOf<MemoryScope>()
+    val organizeScopes = mutableListOf<MemoryScope>()
+    override suspend fun pendingTurns(sessionId: String): Int = 0
+    override suspend fun consolidateSession(sessionId: String) = TODO()
+    override suspend fun consolidateAssistant(assistantId: String) = TODO()
+    override suspend fun consolidateGlobal(fullReview: Boolean, taskModelId: String) = TODO()
+    override suspend fun organize(scope: MemoryScope) { organizeScopes += scope }
+    override suspend fun sweepDerived(cutoff: Long) = Unit
+    override fun statusFlow(scope: MemoryScope): Flow<MemoryConsolidationStatus> {
+        statusFlowScopes += scope
+        return MutableStateFlow(MemoryConsolidationStatus())
     }
 }
 

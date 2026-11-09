@@ -39,6 +39,16 @@ class ScopedMemoryViewModel(
         .flatMapLatest { it?.let(memoryRepo::filesFlow) ?: flowOf(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    // 展示序的渲染源（内存镜像）；拖拽中忽略仓库回流，避免覆盖拖拽中的顺序（对齐 ProviderViewModel）
+    private val _files = MutableStateFlow<List<MemoryFile>>(emptyList())
+    private var dragging = false
+
+    init {
+        viewModelScope.launch {
+            files.collect { if (!dragging) _files.value = it }
+        }
+    }
+
     val consolidationStatus: StateFlow<MemoryConsolidationStatus> = scope
         .flatMapLatest { it?.let(scheduler::statusFlow) ?: flowOf(MemoryConsolidationStatus()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MemoryConsolidationStatus())
@@ -115,12 +125,12 @@ class ScopedMemoryViewModel(
     // 两栏各自的展示列表（UI 唯一消费面）：常驻在前按 sortOrder、非常驻在后按 name，展示序 = 注入序；
     // 拖拽期间叠加 dragOrder 的内存序。数据按页签可寻址，页签切换动效的两个副本各拿各的。
     val shownByCategory: StateFlow<Map<MemoryCategory, List<MemoryFile>>> =
-        combine(files, dragOrder) { all, dragging ->
+        combine(_files, dragOrder) { all, dragState ->
             MemoryCategory.entries.associateWith { category ->
                 val base = all.filter { it.category == category }.sortedWith(
                     compareBy({ !it.pinned }, { if (it.pinned) it.sortOrder else 0 }, { it.name }),
                 )
-                val (dragCategory, names) = dragging ?: return@associateWith base
+                val (dragCategory, names) = dragState ?: return@associateWith base
                 if (dragCategory != category) return@associateWith base
                 val byName = base.associateBy { it.name }
                 names.mapNotNull { byName[it] }
@@ -142,19 +152,26 @@ class ScopedMemoryViewModel(
         viewModelScope.launch { memoryRepo.setPinned(s, file.category, file.name, pinned, nextOrder) }
     }
 
-    // 拖拽过程换位（仅内存，不落库）；from/to = 当前展示列表下标
+    // 拖拽过程换位（仅内存，不落库）；from/to = 当前展示列表下标。
+    // 顺序源 = dragOrder 自身（同步累积）：换位永远作用在上一次换位的结果上，
+    // 不回读 shownFiles 等派生流——派生流滞后一帧会导致换错位再弹回（页面闪烁回跳的根因）。
     fun onMove(from: Int, to: Int) {
-        val shown = shownFiles.value
-        if (from !in shown.indices || to !in shown.indices || from == to) return
-        val next = shown.toMutableList().apply { add(to, removeAt(from)) }
-        dragOrder.value = categoryOfTab(_tab.value) to next.map { it.name }
+        val category = categoryOfTab(_tab.value)
+        val current = dragOrder.value?.takeIf { it.first == category }?.second
+            ?: shownByCategory.value[category].orEmpty().map { it.name }
+        if (from !in current.indices || to !in current.indices || from == to) return
+        dragging = true
+        val next = current.toMutableList().apply { add(to, removeAt(from)) }
+        dragOrder.value = category to next
     }
 
     // 拖拽结束：按最终 UI 顺序把常驻项全量重写 sortOrder（无拖动零写）
     fun onDragFinished() {
-        val s = scope.value ?: return
+        if (!dragging) return
+        dragging = false
         val (category, names) = dragOrder.value ?: return
         dragOrder.value = null
+        val s = scope.value ?: return
         val ordered = names.filter { name -> files.value.any { it.name == name && it.pinned } }
         if (ordered.isEmpty()) return
         viewModelScope.launch { memoryRepo.reorderPinned(s, category, ordered) }
