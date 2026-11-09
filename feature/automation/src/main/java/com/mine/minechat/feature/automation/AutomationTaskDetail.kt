@@ -8,6 +8,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -17,25 +18,36 @@ import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.AutomationKind
+import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.AutomationTrigger
+import org.koin.androidx.compose.koinViewModel
 
-// 任务详情页 = 配置页（2026-11-09 用户裁定重写）：总开关 + 立即运行 + 触发条件区——
-// Event 触发（记忆沉淀等）= 已接线条件逐个开关（OR：任一开启条件发生即触发）；
-// 时间触发 = 调度描述 + 编辑入口（USER）。不展示 run 历史。
+// 任务详情页 = 配置页（独立路由 AutomationTaskRoute；2026-11-09 用户裁定重写）：
+// 总开关 + 立即运行 + 触发条件区——Event 触发（记忆沉淀等）= 已接线条件逐个开关（OR）；
+// 时间触发 = 调度描述。不展示 run 历史。返回归路由栈管（系统返回 = 回列表）。
 @Composable
-internal fun AutomationTaskDetail(
-    viewModel: AutomationViewModel,
-    onBack: () -> Unit,
+fun AutomationTaskDetailScreen(
+    taskId: String,
+    onBack: () -> Unit = {},
+    onEdit: (String) -> Unit = {},
+    onDeleted: () -> Unit = {},
+    viewModel: AutomationTaskViewModel = koinViewModel(),
 ) {
-    val task by viewModel.selectedTask.collectAsStateWithLifecycle()
-    val current = task ?: return
+    LaunchedEffect(taskId) { viewModel.load(taskId) }
+    val task by viewModel.task.collectAsStateWithLifecycle()
+    val current = task
+    if (current == null) {
+        // 首帧（热流未到）/ 已被删：出页面骨架，不留空白
+        SettingsPage(title = "", onBack = onBack) {}
+        return
+    }
 
     SettingsPage(
         title = current.title,
         onBack = onBack,
         topBarActions = {
             if (current.kind == AutomationKind.USER) {
-                TextButton(onClick = { viewModel.openEditor(current.id) }) {
+                TextButton(onClick = { onEdit(current.id) }) {
                     Text(stringResource(R.string.automation_edit))
                 }
             }
@@ -52,12 +64,12 @@ internal fun AutomationTaskDetail(
                     trailingContent = {
                         Switch(
                             checked = current.enabled,
-                            onCheckedChange = { viewModel.toggleEnabled(current, it) },
+                            onCheckedChange = { viewModel.toggleEnabled(it) },
                         )
                     },
                 )
                 item(
-                    onClick = { viewModel.runNow(current.id) },
+                    onClick = { viewModel.runNow() },
                     headlineContent = { Text(stringResource(R.string.automation_run_now)) },
                 )
             }
@@ -65,7 +77,7 @@ internal fun AutomationTaskDetail(
             if (current.kind == AutomationKind.USER) {
                 CardGroup {
                     item(
-                        onClick = { viewModel.deleteTask(current.id) },
+                        onClick = { viewModel.delete(onDeleted) },
                         headlineContent = {
                             Text(
                                 text = stringResource(R.string.automation_delete),
@@ -81,7 +93,7 @@ internal fun AutomationTaskDetail(
 
 // 触发条件区：Event 触发 = 条件开关（OR 组合）；时间触发 = 调度描述。
 @Composable
-private fun TriggerConfig(task: com.mine.minechat.core.model.AutomationTask, viewModel: AutomationViewModel) {
+private fun TriggerConfig(task: AutomationTask, viewModel: AutomationTaskViewModel) {
     val trigger = task.trigger
     if (trigger is AutomationTrigger.Event) {
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingL)) {
@@ -92,7 +104,7 @@ private fun TriggerConfig(task: com.mine.minechat.core.model.AutomationTask, vie
                         trailingContent = {
                             Switch(
                                 checked = event in trigger.events,
-                                onCheckedChange = { viewModel.setTriggerEvent(task, event, it) },
+                                onCheckedChange = { viewModel.setTriggerEvent(event, it) },
                             )
                         },
                     )

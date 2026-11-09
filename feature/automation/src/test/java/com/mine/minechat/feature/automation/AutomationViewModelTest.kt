@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -19,12 +20,13 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-// 自动化页 VM 契约（2026-11-09 D3/D4）：页面状态机 + 新建用户任务（GLOBAL/ISOLATED 钉死）+
-// 启停/删除/立即运行（经 AutomationDispatcher 口）。
+// 列表页 / 详情页 VM 契约（2026-11-09 路由化后）：启停落库、按 id 取任务并跟随热流、
+// 事件条件开关增删、立即运行经派发口、删除清场并回调外壳弹栈。
 @OptIn(ExperimentalCoroutinesApi::class)
 class AutomationViewModelTest {
 
@@ -41,7 +43,7 @@ class AutomationViewModelTest {
     }
 
     // 内存仓库（StateFlow 即真相）
-    private class Repo : AutomationRepository {
+    internal class Repo : AutomationRepository {
         val store = MutableStateFlow<List<AutomationTask>>(emptyList())
         val runStore = MutableStateFlow<List<AutomationRun>>(emptyList())
 
@@ -62,27 +64,7 @@ class AutomationViewModelTest {
         override suspend fun sweepRuns(cutoff: Long) = Unit
     }
 
-    @Test
-    fun `事件条件开关增删事件集`() = runTest(mainDispatcher) {
-        val repo = Repo()
-        val vm = AutomationViewModel(repo, FakeDispatcher())
-        val trigger = AutomationTrigger.Event(setOf(AutomationEvent.APP_HIDDEN))
-        vm.saveTask(null, "t", "p", trigger)
-        advanceUntilIdle()
-        val task = repo.store.value.single()
-        // 开一条
-        vm.setTriggerEvent(task, AutomationEvent.TURN_FINISHED, true)
-        advanceUntilIdle()
-        val opened = repo.store.value.single().trigger as AutomationTrigger.Event
-        assertEquals(setOf(AutomationEvent.APP_HIDDEN, AutomationEvent.TURN_FINISHED), opened.events, "开条件 = 事件集加项")
-        // 关一条
-        vm.setTriggerEvent(repo.store.value.single(), AutomationEvent.APP_HIDDEN, false)
-        advanceUntilIdle()
-        val closed = repo.store.value.single().trigger as AutomationTrigger.Event
-        assertEquals(setOf(AutomationEvent.TURN_FINISHED), closed.events, "关条件 = 事件集删项（OR 组合）")
-    }
-
-    private class FakeDispatcher : AutomationDispatcher {
+    internal class FakeDispatcher : AutomationDispatcher {
         val fired = mutableListOf<String>()
         override fun runNow(taskId: String) {
             fired += taskId
@@ -90,48 +72,73 @@ class AutomationViewModelTest {
     }
 
     @Test
-    fun `新建任务落库为用户任务且钉死全局锚独立轨`() = runTest(mainDispatcher) {
+    fun `列表启停开关落库`() = runTest(mainDispatcher) {
         val repo = Repo()
-        val vm = AutomationViewModel(repo, FakeDispatcher())
-        vm.saveTask(existingId = null, title = "日报", prompt = "总结今天", trigger = AutomationTrigger.Daily("09:00", "Asia/Shanghai"))
+        repo.store.value = listOf(testTask("t1"))
+        val vm = AutomationViewModel(repo)
+        vm.toggleEnabled(repo.store.value.single(), false)
         advanceUntilIdle()
-        val saved = repo.store.value.single()
-        assertEquals("日报", saved.title)
-        assertEquals("GLOBAL", saved.anchorType, "用户任务 M2 口径：全局锚")
-        assertEquals(ExecutionKind.ISOLATED, saved.execution, "用户任务 M2 口径：独立轨")
-        assertEquals(ReturnPolicy.SILENT, saved.returnPolicy)
-        assertEquals(AutomationPage.ListPage, vm.page.value, "新建保存后回列表")
+        assertFalse(repo.store.value.single().enabled, "关开关 = enabled 落 false")
     }
 
     @Test
-    fun `页面状态机详情编辑返回`() = runTest(mainDispatcher) {
+    fun `详情页按 id 取任务且事件条件开关增删事件集`() = runTest(mainDispatcher) {
         val repo = Repo()
-        val vm = AutomationViewModel(repo, FakeDispatcher())
-        vm.saveTask(null, "t", "p", AutomationTrigger.After(60))
+        repo.store.value = listOf(testTask("t1", trigger = AutomationTrigger.Event(setOf(AutomationEvent.APP_HIDDEN))))
+        val vm = AutomationTaskViewModel(repo, FakeDispatcher())
+        vm.load("t1")
+        val job = launch { vm.task.collect {} }
         advanceUntilIdle()
-        val id = repo.store.value.single().id
-        vm.openTask(id)
-        assertEquals(AutomationPage.DetailPage(id), vm.page.value)
-        vm.openEditor(id)
-        assertEquals(AutomationPage.EditorPage(id), vm.page.value)
-        vm.back()
-        assertEquals(AutomationPage.DetailPage(id), vm.page.value, "编辑态返回 = 详情")
-        vm.back()
-        assertEquals(AutomationPage.ListPage, vm.page.value, "详情返回 = 列表")
+        assertEquals("t1", vm.task.value?.id, "load 后按 id 现取")
+        // 开一条
+        vm.setTriggerEvent(AutomationEvent.TURN_FINISHED, true)
+        advanceUntilIdle()
+        val opened = repo.store.value.single().trigger as AutomationTrigger.Event
+        assertEquals(
+            setOf(AutomationEvent.APP_HIDDEN, AutomationEvent.TURN_FINISHED),
+            opened.events,
+            "开条件 = 事件集加项",
+        )
+        // 关一条
+        vm.setTriggerEvent(AutomationEvent.APP_HIDDEN, false)
+        advanceUntilIdle()
+        val closed = repo.store.value.single().trigger as AutomationTrigger.Event
+        assertEquals(setOf(AutomationEvent.TURN_FINISHED), closed.events, "关条件 = 事件集删项（OR 组合）")
+        job.cancel()
     }
 
     @Test
-    fun `立即运行经派发口且删除清场`() = runTest(mainDispatcher) {
+    fun `立即运行经派发口且删除清场回调`() = runTest(mainDispatcher) {
         val repo = Repo()
+        repo.store.value = listOf(testTask("t1"))
         val dispatcher = FakeDispatcher()
-        val vm = AutomationViewModel(repo, dispatcher)
-        vm.saveTask(null, "t", "p", AutomationTrigger.After(60))
+        val vm = AutomationTaskViewModel(repo, dispatcher)
+        vm.load("t1")
+        val job = launch { vm.task.collect {} }
         advanceUntilIdle()
-        val id = repo.store.value.single().id
-        vm.runNow(id)
-        assertEquals(listOf(id), dispatcher.fired, "runNow 走 AutomationDispatcher 口")
-        vm.deleteTask(id)
+        vm.runNow()
+        assertEquals(listOf("t1"), dispatcher.fired, "runNow 走 AutomationDispatcher 口")
+        var deleted = false
+        vm.delete { deleted = true }
         advanceUntilIdle()
+        assertTrue(deleted, "删除后回调外壳弹回列表")
         assertTrue(repo.store.value.isEmpty(), "删除清场")
+        job.cancel()
     }
 }
+
+// 测试任务样本（三个 VM 测试文件共用）
+internal fun testTask(
+    id: String,
+    title: String = "t",
+    trigger: AutomationTrigger = AutomationTrigger.After(60),
+) = AutomationTask(
+    id = id,
+    title = title,
+    prompt = "p",
+    trigger = trigger,
+    anchorType = "GLOBAL",
+    anchorId = "",
+    execution = ExecutionKind.ISOLATED,
+    returnPolicy = ReturnPolicy.SILENT,
+)

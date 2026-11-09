@@ -1,3 +1,12 @@
+## 2026-11-09 · 自动化路由修（用户定谳「子页面返回必须回主页面」）：详情/编辑器从 VM 内部页面态改为一等路由
+
+- **用户报障与定性**：设置 → 自动化 → 点「记忆沉淀」→ 返回，直接落到**设置根页**（跳过自动化列表）。定性 = 路由关系错：详情/编辑器只是 `AutomationViewModel` 里的 `AutomationPage` 状态机（ListPage/DetailPage/EditorPage），**根本没有进返回栈**——系统返回/手势返回走 `NavDisplay.onBack`，直接 pop 掉整条 `AutomationRoute`，栈顶回到 HomeRoute（设置页签）。顶栏左上角箭头调 `viewModel.back()` 才回列表 ⇒ 同一页面两条返回路径行为分叉，这就是铁证。
+- **改法（路由化，9 文件）**：① `AutomationRoute.kt` 增两条 NavKey：`AutomationTaskRoute(taskId)`（详情）/ `AutomationTaskEditorRoute(taskId?)`（编辑器，null = 新建）；② AutomationViewModel 瘦身为列表 VM（tasks + toggleEnabled），页面状态机整体删除；③ 新 `AutomationTaskViewModel`（详情：按 id 现取热流 + 启停/事件条件/立即运行/删除回调）；④ 新 `AutomationEditorViewModel`（Loading/Ready 两态 + save）；⑤ AutomationScreen 只发 onOpenTask/onCreateTask 回调；⑥ AutomationTaskDetail → `AutomationTaskDetailScreen(taskId, onBack, onEdit, onDeleted)`；⑦ AutomationTaskEditor → `AutomationTaskEditorScreen(taskId, onBack, onSaved)`，表单控件拆 `AutomationEditorFields.kt`；⑧ 新 app 壳 `AutomationNavEntries.kt`（`automationEntries(backStack)`，自 SettingsNavEntries 拆出守 300 行硬门）；⑨ Koin 注册三 VM。
+- **顺带修的两个存量缺陷**：① 编辑既有任务时表单是空的——原代码用 `tasks.firstOrNull`（stateIn 初值 emptyList）在首帧初始化 rememberSaveable，快照到达后不再重算；现改 Loading/Ready 分态 + `rememberSaveable(formKey)`，快照到达后才初始化；② 详情页首帧 `task ?: return` 渲染空白——现改骨架兜底（SettingsPage 空壳），不再闪白。
+- **返回语义（修后）**：列表 → 详情 → 编辑器；系统返回/手势/顶栏箭头三者一致，一次只弹一层——编辑器保存 → 回详情（新建 → 回列表）；详情删除 → 回列表。
+- **验证**：`:feature:automation:testDebugUnitTest` 11 例（列表 1 + 详情 3 + 编辑器 2 + 表单 5，全绿）+ `:app:compileDebugKotlin` + lineGate 硬门全绿。**真机走查归用户**。
+- **连带文档**：ui-rules §3.5 新增「子页必须是一等路由」铁律；FILETREE 三处（AutomationNavEntries 新条目 / SettingsNavEntries 描述 / feature:automation 区重写）；本条。方案档案 `功能/自动化/方案.md` 已冻结不回改（M2 的「页面状态机」口径以本条为准作废）。
+
 ## 2026-11-09 · 自动化重构 M1+M2（用户裁定「记忆沉淀只是注册的」）：事件总线接活 + 六路直连退役 + 气泡列表/新建/详情
 
 - **用户裁定与定谳**：自动化 = 通用任务系统（参照 ZCode 定时任务体系 + 业界共性，D1–D6 拍板）；记忆沉淀在这个系统里的全部存在 = 一条注册的 SYSTEM 任务。原状取证：事件总线零发射零订阅（6 事件名空转）、记忆沉淀实际走自家六路直连（自动化里那条 Event 触发是摆设）、UI 无新建/编辑且 runNow 是 TODO。

@@ -1,6 +1,5 @@
 package com.mine.minechat.feature.automation
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -26,27 +25,15 @@ import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.AutomationKind
 import org.koin.androidx.compose.koinViewModel
 
-// 自动化页（2026-11-09 通用任务系统重构 D3）：任务气泡列表（每任务一气泡）→ 点进详情 / 编辑器。
+// 自动化列表页（2026-11-09 通用任务系统重构 D3）：任务气泡列表（每任务一气泡）。
 // 记忆沉淀 = 列表里一条注册的 SYSTEM 任务，无任何特殊线路。
+// 子页（详情 / 编辑器）走独立路由：列表只发回调，不持有页面态。
 @Composable
 fun AutomationScreen(
     onBack: () -> Unit = {},
+    onOpenTask: (String) -> Unit = {},
+    onCreateTask: () -> Unit = {},
     viewModel: AutomationViewModel = koinViewModel(),
-) {
-    val page by viewModel.page.collectAsStateWithLifecycle()
-
-    when (val p = page) {
-        AutomationPage.ListPage -> TaskListPage(viewModel, onBack)
-        is AutomationPage.DetailPage -> AutomationTaskDetail(viewModel, viewModel::back)
-        is AutomationPage.EditorPage -> AutomationTaskEditor(viewModel, viewModel::back)
-    }
-}
-
-// 任务列表页：气泡 = 任务（系统内置与用户任务同列）；「+」进新建。
-@Composable
-private fun TaskListPage(
-    viewModel: AutomationViewModel,
-    onBack: () -> Unit,
 ) {
     val tasks by viewModel.tasks.collectAsStateWithLifecycle()
 
@@ -54,7 +41,7 @@ private fun TaskListPage(
         title = stringResource(R.string.automation_title),
         onBack = onBack,
         topBarActions = {
-            IconButton(onClick = viewModel::openEditorCreate) {
+            IconButton(onClick = onCreateTask) {
                 Icon(imageVector = AppIcons.Add, contentDescription = stringResource(R.string.automation_create))
             }
         },
@@ -66,7 +53,7 @@ private fun TaskListPage(
             CardGroup {
                 tasks.forEach { task ->
                     item(
-                        onClick = { viewModel.openTask(task.id) },
+                        onClick = { onOpenTask(task.id) },
                         headlineContent = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(

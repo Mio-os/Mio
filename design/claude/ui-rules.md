@@ -86,6 +86,7 @@
 - 路由**不再集中**：每个 feature 在自己的 `navigation/<Name>Route.kt` 里定义（如 `feature/chat/.../navigation/ChatRoute.kt` 的 `ChatRoute`）；app 壳只在 `navigation/AppNavHost.kt` 里 `entryProvider { entry<XxxRoute> { ... } }` 组装。
 - 启动页 = `ChatRoute`，由 `rememberNavBackStack(ChatRoute)` 决定；跳转 = `backStack.add(...)`，返回 = `backStack.removeLastOrNull()`。
 - 带参数页面：`@Serializable data class Xxx(val id: String? = null) : NavKey`。
+- **子页必须是一等路由（2026-11-09 用户定谳，自动化页事故立规）**：任何「列表 → 详情 / 编辑」层级，子页 = 独立 `NavKey` + 独立 entry，**禁止**用 ViewModel 内部状态机（`sealed interface XxxPage`）或 `remember { mutableStateOf(...) }` 在同一个 entry 里切整页。理由：内部页面态不进返回栈 ⇒ 系统返回/手势返回由 `NavDisplay.onBack` 直接 pop 掉整条路由，一跳跨两级落回上上层页面；且顶栏返回箭头（走 VM 的 back()）与系统返回（走栈）行为分叉，同一页面两条返回路径不一致 = 必然事故。判据：子页有没有自己的 `NavKey`；没有 = 违规。
 
 ### 3.6 图标系统规范（自绘 ImageVector，不依赖第三方图标库）
 

@@ -20,7 +20,7 @@ import com.mine.minechat.feature.flow.navigation.FlowDetailRoute
 import com.mine.minechat.feature.flow.navigation.FlowRoute
 import com.mine.minechat.feature.globalconfig.GlobalConfigScreen
 import com.mine.minechat.feature.globalconfig.navigation.GlobalConfigRoute
-import com.mine.minechat.feature.automation.AutomationScreen
+
 import com.mine.minechat.feature.automation.navigation.AutomationRoute
 import com.mine.minechat.feature.knowledge.KnowledgeBaseScreen
 import com.mine.minechat.feature.knowledge.KnowledgeDetailScreen
@@ -201,9 +201,7 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(backStack: NavBackStack<
     entry<GlobalConfigRoute> {
         GlobalConfigScreen(onBack = { backStack.removeLastOrNull() })
     }
-    entry<AutomationRoute> {
-        AutomationScreen(onBack = { backStack.removeLastOrNull() })
-    }
+    automationEntries(backStack) // 自动化三页（列表/详情/编辑器，见 AutomationNavEntries.kt）
     entry<VoiceRoute> {
         VoiceScreen(
             onBack = { backStack.removeLastOrNull() },
