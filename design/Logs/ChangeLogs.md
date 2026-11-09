@@ -1,3 +1,10 @@
+## 2026-11-09 · 插件详情子页复刻（用户裁定：点进去显示工具，同本地工具/MCP 待遇；T6 的「原地展开」作废）
+
+- **用户裁定**：展开行交互否决（「点一下往下拉是啥玩意」）——插件条目必须与本地工具/MCP 条目同待遇：**点进去是一个详情子页面，页内显示工具**。T6 的 PluginContent 可展开行形态当日作废，其余 T6 内容（UI DSL 退役/生成区直装/预设改口径）不动。
+- **改了什么（7 文件）**：① `PluginPageRoute(pluginId)` 复活（参数化单 entry，纯详情页）；② 新 `PluginDetailScreen`——SettingsPage（标题 = 插件名）+ 工具清单（名 + 给模型的描述逐条）+ 版本/权限行 + 卸载行（error 色）；③ 新 `PluginDetailViewModel`（清单流直通页内按 id 现取 + 启停/卸载直达管理器，IO 可注入）；④ PluginContent 回「点行直进」简单列表（启停 Switch 常驻行尾，展开面板删除）；⑤ ToolsHubScreen/SettingsNavEntries 接线；⑥ ToolsModule 注册 PluginDetailViewModel（显式工厂，io 默认参形态同 PluginViewModel）；⑦ strings +2（详情页版本/权限标签）。
+- **验证**：`:feature:tools:testDebugUnitTest`（新增 PluginDetailViewModelTest 2 例：清单流直通按 id 现取 / 启停卸载直达）+ `:app:compileDebugKotlin` + lineGate 全绿。**不出包**（用户令），装机待后续指令。**真机走查归用户**。
+- **连带文档**：FILETREE 八处；分家台账 T7 当日销。
+
 ## 2026-11-09 · 插件收窄纯工具源（用户裁定）：UI DSL 整链退役 + 条目原地展开 + 「从工作环境安装」免 zip 直装
 
 - **用户裁定**（对照 Operit/ZCode 实证后的方向收窄）：插件**只做成「AI 在工作环境目录里给自己写工具」**——与内置工具、云端 MCP 并列的第三工具源；**不做插件 UI、不做钩子**（「不要越做越多越做越重」）。Operit 式宿主 UI 注入/管线钩子 = 跑偏，不对齐；ZCode/常见 agent 框架的插件 = MCP 工具源，本方向与其一致。

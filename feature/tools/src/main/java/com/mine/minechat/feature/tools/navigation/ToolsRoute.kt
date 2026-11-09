@@ -31,3 +31,8 @@ data class McpServerDetailRoute(val serverId: String) : NavKey
 // 勾 = 进上下文，不勾 = 沉池子靠 search_tools 揭示。
 @Serializable
 data class AssistantLocalToolsRoute(val assistantId: String) : NavKey
+
+// 插件详情页（参数化单 entry，2026-11-09 复刻：点插件条目直进，页内 = 工具清单 + 权限 + 卸载，
+// 同本地工具/MCP 详情待遇；纯工具源，无 UI DSL）。
+@Serializable
+data class PluginPageRoute(val pluginId: String) : NavKey

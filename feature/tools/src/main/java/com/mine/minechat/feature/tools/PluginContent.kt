@@ -8,12 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -25,15 +20,14 @@ import com.mine.minechat.core.plugin.InstalledPlugin
 import com.mine.minechat.core.plugin.PluginManifest
 import com.mine.minechat.core.plugin.PluginToolSpec
 
-// 插件分区内容体（D11 第三段，2026-11-09 改形：插件收窄为纯工具源）：
-// 点条目原地展开 = 工具清单 + 权限 + 卸载；启停 Switch 常驻行尾；无子页面无动作面板。
+// 插件分区内容体（D11 第三段，2026-11-09 复刻：同本地工具/MCP 条目待遇）：
+// 点条目直进该插件详情页（工具清单 + 权限 + 卸载）；启停 Switch 常驻行尾；纯工具源无 UI DSL。
 @Composable
 internal fun PluginContent(
     plugins: List<InstalledPlugin>,
     onEnabledChange: (String, Boolean) -> Unit,
-    onUninstall: (String) -> Unit,
+    onOpenPlugin: (String) -> Unit,
 ) {
-    var expandedId by remember { mutableStateOf<String?>(null) }
     if (plugins.isEmpty()) {
         // 空态 = 公共 EmptyStateHint 双轴居中（MCP 页同款标准）；脱离滚动容器渲染——scroll 内 fillMaxSize 会退化成 wrap 高度
         EmptyStateHint(
@@ -47,9 +41,8 @@ internal fun PluginContent(
         ) {
             CardGroup {
                 plugins.forEach { plugin ->
-                    expandableItem(
-                        expanded = expandedId == plugin.manifest.id,
-                        onExpandedChange = { expandedId = if (it) plugin.manifest.id else null },
+                    item(
+                        onClick = { onOpenPlugin(plugin.manifest.id) },
                         headlineContent = { Text(plugin.manifest.name) },
                         supportingContent = { Text(pluginSummary(plugin)) },
                         trailingContent = {
@@ -58,32 +51,9 @@ internal fun PluginContent(
                                 onCheckedChange = { onEnabledChange(plugin.manifest.id, it) },
                             )
                         },
-                        expandedContent = { PluginExpandedPanel(plugin, onUninstall) },
                     )
                 }
             }
-        }
-    }
-}
-
-// 展开面板：工具逐条（名 + 给模型的描述）+ 权限行 + 卸载按钮。
-@Composable
-private fun PluginExpandedPanel(plugin: InstalledPlugin, onUninstall: (String) -> Unit) {
-    Column(
-        modifier = Modifier.padding(bottom = Dimens.spacingM),
-        verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-    ) {
-        plugin.manifest.tools.forEach { tool ->
-            Text("· ${tool.name}：${tool.description}")
-        }
-        plugin.manifest.permissions.takeIf { it.isNotEmpty() }?.let {
-            Text(stringResource(R.string.tools_plugin_install_permissions, it.joinToString(" / ")))
-        }
-        TextButton(onClick = { onUninstall(plugin.manifest.id) }) {
-            Text(
-                text = stringResource(R.string.tools_plugin_uninstall),
-                color = androidx.compose.material3.MaterialTheme.colorScheme.error,
-            )
         }
     }
 }
@@ -115,7 +85,7 @@ private fun PluginContentPreview() {
                 ),
             ),
             onEnabledChange = { _, _ -> },
-            onUninstall = {},
+            onOpenPlugin = {},
         )
     }
 }

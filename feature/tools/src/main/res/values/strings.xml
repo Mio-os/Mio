@@ -34,6 +34,8 @@
     <string name="tools_plugin_dev_empty">工作环境里没有找到可安装的插件（需在工作区写好 manifest.json + main.js）</string>
     <string name="tools_plugin_empty">暂无插件</string>
     <string name="tools_plugin_uninstall">卸载</string>
+    <string name="tools_plugin_detail_version">版本：%1$s</string>
+    <string name="tools_plugin_install_permissions_label">权限</string>
     <string name="tools_plugin_install_title">安装插件「%1$s」？</string>
     <string name="tools_plugin_install_version">版本：%1$s</string>
     <string name="tools_plugin_install_permissions">权限：%1$s</string>
