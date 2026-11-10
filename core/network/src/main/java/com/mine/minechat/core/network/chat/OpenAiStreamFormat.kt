@@ -62,7 +62,9 @@ internal object OpenAiStreamFormat : ChatStreamFormat {
                             put("content", message.texts.joinToString("\n"))
                         }
                         message.toolCalls.isNotEmpty() -> {
-                            // 同轮正文随工具调用一起回传（content 与 tool_calls 可并存）
+                            // 同轮正文随工具调用一起回传（content 与 tool_calls 可并存）；
+                            // reasoning_content = 思考回传（DeepSeek 系思考模式多轮/工具序列要求）
+                            if (message.reasoning.isNotEmpty()) put("reasoning_content", message.reasoning)
                             if (message.texts.isNotEmpty()) put("content", message.texts.joinToString("\n"))
                             put("tool_calls", buildJsonArray {
                                 message.toolCalls.forEach { tc ->
@@ -79,6 +81,8 @@ internal object OpenAiStreamFormat : ChatStreamFormat {
                         }
                         else -> {
                             val images = encodeImages(message)
+                            // 思考回传（DeepSeek 系思考模式多轮要求）：assistant 历史行带思考原文
+                            if (message.reasoning.isNotEmpty()) put("reasoning_content", message.reasoning)
                             if (images.isEmpty() && message.texts.size == 1) {
                                 put("content", message.texts[0])
                             } else {

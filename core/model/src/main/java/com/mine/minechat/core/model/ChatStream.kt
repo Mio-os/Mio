@@ -17,6 +17,8 @@ data class PromptMessage(
     val nativeBlocks: List<NativeBlock> = emptyList(),
     // assistant 回合内容块的原始顺序（Claude 明令不得重排；由格式侧产出，发送侧原样回放）
     val blockOrder: List<BlockKind> = emptyList(),
+    // 历史轮思考原文（回传专用）：OpenAI 格式映射 reasoning_content，其余格式不消费；空 = 无思考或不回传
+    val reasoning: String = "",
 )
 
 // 协议原生内容块 = 原样透传格子：payload 是未解析的原始 JSON（签名是加密串，改写即坏）；

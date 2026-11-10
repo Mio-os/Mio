@@ -140,7 +140,10 @@ internal class ChatGenerationRunner(
             // ST 组装留在这里（消费者侧）：运行时只收「采样快照 + 扁平消息表」
             assembler = { input ->
                 val cur = resolveTurn()
-                val assembled = promptAssembler.assemble(assistant, cur.sessionConfig, cur.model.wireId, history, input, sid)
+                val assembled = promptAssembler.assemble(
+                    assistant, cur.sessionConfig, cur.model.wireId, history, input, sid,
+                    thinkingPassback = cur.provider.thinkingPassback,
+                )
                 ChatAgentPorts.AssembledPrompt(assembled.sampling, assembled.messages)
             },
             chatStreamRepo = chatStreamRepo,

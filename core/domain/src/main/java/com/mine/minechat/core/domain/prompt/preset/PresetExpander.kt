@@ -14,11 +14,14 @@ object PresetExpander {
     const val SLOT_CHAT_HISTORY = "chatHistory"
 
     // 展开产物消息（squash 前形态；segments = 原生 wire 段，不许改写）。
+    // reasoning/thinkingSignatures = 思考回传载荷（透传，见 pipeline.PipelineHistoryMessage）。
     data class PresetMsg(
         val role: String,
         val content: String,
         val slot: String,
         val segments: List<HistorySegment> = emptyList(),
+        val reasoning: String = "",
+        val thinkingSignatures: List<String> = emptyList(),
     )
 
     // 轨迹单行（展开轨迹的 {idx, id, 结果}）。
@@ -31,6 +34,8 @@ object PresetExpander {
         val role: String,
         val content: String,
         val segments: List<HistorySegment> = emptyList(),
+        val reasoning: String = "",
+        val thinkingSignatures: List<String> = emptyList(),
     )
 
     // entries = 挂载条目按 entryIndex 升序；slots = 预计算槽位表；onlyEnabled 时禁用条目记轨迹跳过。
@@ -97,7 +102,7 @@ object PresetExpander {
             if (k < history.size) {
                 val h = history[k]
                 // 结构化行原样带 segments 过展开器（预设不感知、不改写；见 [ChatHistoryLine]）
-                msgs += PresetMsg(h.role, h.content, "chatHistory·${h.role}", h.segments)
+                msgs += PresetMsg(h.role, h.content, "chatHistory·${h.role}", h.segments, h.reasoning, h.thinkingSignatures)
                 trace += PresetTrace(
                     e.entryIndex, e.identifier, "展开·${h.role} ${h.content.length}字符")
             }

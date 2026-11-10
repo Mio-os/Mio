@@ -71,6 +71,7 @@ data class PipelineCard(
 
 // 历史展开后的一段 wire 消息：带工具块的 ChatMessage 拆成段序列原样透传到请求体，不被预设改写。
 // role = assistant/tool/user；nativeBlocks 仅 assistant 段 = 协议专有块原样透传（Claude thinking 签名）。
+// reasoning = 该段之前的思考原文（思考回传载荷，OpenAI reasoning_content；透传不改写）。
 data class HistorySegment(
     val role: String,
     val text: String = "",
@@ -78,25 +79,33 @@ data class HistorySegment(
     val toolCallId: String? = null,
     val toolName: String? = null,
     val nativeBlocks: List<NativeBlock> = emptyList(),
+    val reasoning: String = "",
 )
 
 // 历史消息（chat_hist['messages'] 单项；fromCard=true 的 assistant 空消息回落 first_mes）。
 // content = 正文（正则/宏/展示读它）；segments 非空时请求体按段回放，预设不感知也不改写。
+// reasoning/thinkingSignatures = 思考回传载荷（2026-11-10）：与 segments 同待遇，管线只透传不改写；
+// reasoning = 思考原文（OpenAI reasoning_content），thinkingSignatures = Claude 思考块签名。
 data class PipelineHistoryMessage(
     val role: String,
     val content: String,
     val fromCard: Boolean = false,
     // 原生 wire 段（按序）；空 = 无工具结构，走旧的单条 `role + content` 形态。
     val segments: List<HistorySegment> = emptyList(),
+    val reasoning: String = "",
+    val thinkingSignatures: List<String> = emptyList(),
 )
 
 // 管线消息（msgs 单项）：slot 是槽位/来源标签，content/slot 被正则、宏、squash 就地改写。
 // segments 非空 = 携带原生工具结构的历史行，预设只摆放位置，正则/宏/squash 一律跳过。
+// reasoning/thinkingSignatures = 思考回传载荷，同 segments 待遇：只透传、不改写、不进宏扫描。
 data class PipelineMessage(
     val role: String,
     var content: String,
     var slot: String,
     val segments: List<HistorySegment> = emptyList(),
+    val reasoning: String = "",
+    val thinkingSignatures: List<String> = emptyList(),
 )
 
 // 采样参数（assembler 步骤 12 samp dict）；null = 该键不进请求体。

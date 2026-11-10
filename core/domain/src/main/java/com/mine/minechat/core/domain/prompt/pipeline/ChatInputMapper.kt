@@ -21,8 +21,21 @@ import java.io.File
 object ChatInputMapper {
 
     // 聊天历史 → 管线历史行（role 用 OpenAI 语义 user/assistant）。
-    fun historyOf(history: List<ChatMessage>): List<PipelineHistoryMessage> =
-        history.map { PipelineHistoryMessage(it.role.promptRole(), textOf(it.parts), segments = segmentsOf(it)) }
+    // thinkingPassback（提供商级开关，默认开）：开 = 思考原文/签名随行透传（wire 侧各协议挑自己那份）；
+    // 关 = 思考载荷一律不进请求（工具段照常配对，只剥思考）。
+    fun historyOf(history: List<ChatMessage>, thinkingPassback: Boolean = true): List<PipelineHistoryMessage> =
+        history.map {
+            val role = it.role.promptRole()
+            // 思考载荷只收 assistant 行（思考块只可能由助手流产出；user 行不引入噪声）
+            val collect = thinkingPassback && role == "assistant"
+            PipelineHistoryMessage(
+                role = role,
+                content = textOf(it.parts),
+                segments = segmentsOf(it, thinkingPassback),
+                reasoning = if (collect) reasoningOf(it.parts) else "",
+                thinkingSignatures = if (collect) thinkingSignaturesOf(it.parts) else emptyList(),
+            )
+        }
 
     // 本轮用户输入 → (文本, 图片)。文本 = 各 Text/Document 块按序 '\n' 拼接。
     fun userInputOf(parts: List<ChatMessagePart>): Pair<String, List<PromptImage>> {
@@ -38,7 +51,14 @@ object ChatInputMapper {
     ): List<PromptMessage> {
         val out = msgs.flatMap { m ->
             if (m.segments.isEmpty()) {
-                listOf(PromptMessage(m.role, listOf(m.content)))
+                listOf(
+                    PromptMessage(
+                        m.role,
+                        listOf(m.content),
+                        reasoning = m.reasoning,
+                        nativeBlocks = claudeSignatureBlocks(m.thinkingSignatures),
+                    ),
+                )
             } else {
                 m.segments.map { s ->
                     if (s.role == "assistant") {
@@ -47,6 +67,7 @@ object ChatInputMapper {
                             texts = listOfNotNull(s.text.takeIf { it.isNotBlank() }),
                             toolCalls = s.toolCalls,
                             nativeBlocks = s.nativeBlocks,
+                            reasoning = s.reasoning,
                         )
                     } else if (s.role == "tool") {
                         PromptMessage(
@@ -70,22 +91,27 @@ object ChatInputMapper {
 
     // 一条历史消息 → 原生 wire 段；仅当消息真的带工具块时产出，否则空表走旧单条正文形态。
     // 工具块产出 assistant(tool_use) + tool(result) 立即配对；id/签名取落库真值。
-    private fun segmentsOf(message: ChatMessage): List<HistorySegment> {
+    // thinkingPassback = false 时思考签名块不随段回传（工具配对照常，只剥思考）。
+    private fun segmentsOf(message: ChatMessage, thinkingPassback: Boolean = true): List<HistorySegment> {
         val hasTool = message.parts.any { it is ChatMessagePart.Tool }
         if (!hasTool) return emptyList()
         val out = mutableListOf<HistorySegment>()
-        // 挂起、尚未落到某段上的 thinking 签名（搭在紧随其后的 assistant 段上回传）
+        // 挂起、尚未落到某段上的 thinking 载荷（搭在紧随其后的 assistant 段上回传）；剥思考档不收集
         val pendingSignatures = mutableListOf<String>()
+        val pendingReasoning = StringBuilder()
         for (part in message.parts) {
             when (part) {
-                is ChatMessagePart.Thinking ->
+                is ChatMessagePart.Thinking -> if (thinkingPassback) {
                     part.signature?.takeIf { it.isNotBlank() }?.let { pendingSignatures += it }
+                    if (part.content.isNotBlank()) pendingReasoning.append(part.content).append('\n')
+                }
                 is ChatMessagePart.Text ->
                     if (part.content.isNotBlank()) {
                         out += HistorySegment(
                             role = "assistant",
                             text = part.content,
                             nativeBlocks = drainClaudeThinking(pendingSignatures),
+                            reasoning = drainReasoning(pendingReasoning),
                         )
                     }
                 is ChatMessagePart.Tool -> {
@@ -98,6 +124,7 @@ object ChatInputMapper {
                         role = "assistant",
                         toolCalls = listOf(ToolCall(id = callId, name = part.name, arguments = argJson)),
                         nativeBlocks = drainClaudeThinking(pendingSignatures),
+                        reasoning = drainReasoning(pendingReasoning),
                     )
                     out += HistorySegment(
                         role = "tool",
@@ -115,7 +142,22 @@ object ChatInputMapper {
     // 挂起的 Claude thinking 签名还原成可回传的协议块：thinking 传空串，签名一字不动。
     private fun drainClaudeThinking(signatures: MutableList<String>): List<NativeBlock> {
         if (signatures.isEmpty()) return emptyList()
-        val blocks = signatures.map { sig ->
+        val blocks = claudeSignatureBlocks(signatures)
+        signatures.clear()
+        return blocks
+    }
+
+    // 挂起的思考原文结算给当前 assistant 段（与签名同款 drain 语义）。
+    private fun drainReasoning(pending: StringBuilder): String {
+        if (pending.isEmpty()) return ""
+        val out = pending.toString().trimEnd('\n')
+        pending.clear()
+        return out
+    }
+
+    // Claude thinking 签名列表 → 可回传协议块（纯文本轮与工具段共用同一形态）。
+    private fun claudeSignatureBlocks(signatures: List<String>): List<NativeBlock> =
+        signatures.map { sig ->
             NativeBlock(
                 protocol = ProviderType.Claude,
                 payload = buildJsonObject {
@@ -125,9 +167,17 @@ object ChatInputMapper {
                 },
             )
         }
-        signatures.clear()
-        return blocks
-    }
+
+    // 思考原文（回传载荷）：各 Thinking 块按序 '\n' 拼接；无思考 = 空串。
+    private fun reasoningOf(parts: List<ChatMessagePart>): String =
+        parts.filterIsInstance<ChatMessagePart.Thinking>()
+            .mapNotNull { it.content.takeIf { c -> c.isNotBlank() } }
+            .joinToString("\n")
+
+    // Claude 思考块签名（回传载荷）：按序收非空签名；无签名 = 空表。
+    private fun thinkingSignaturesOf(parts: List<ChatMessagePart>): List<String> =
+        parts.filterIsInstance<ChatMessagePart.Thinking>()
+            .mapNotNull { it.signature?.takeIf { s -> s.isNotBlank() } }
 
     // 内容块 → 单文本：Document 转提示模板，Text/Summary 非空保留，其余忽略。
     private fun textOf(parts: List<ChatMessagePart>): String = parts.mapNotNull { part ->

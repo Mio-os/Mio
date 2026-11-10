@@ -137,6 +137,8 @@ class ChatAgentPorts(
         val toolCalls = mutableListOf<ToolCall>()
         val nativeBlocks = mutableListOf<NativeBlock>()
         val roundTexts = mutableListOf<String>()
+        // 本轮思考原文：思考回传开时随 in-loop assistant 消息发回（DeepSeek 系工具序列要求 reasoning_content）
+        val roundThinking = StringBuilder()
         var blockOrder: List<BlockKind> = emptyList()
         var usage: TokenUsage? = null
         chatStreamRepo.stream(
@@ -156,6 +158,7 @@ class ChatAgentPorts(
                 is ChatStreamEvent.ThinkingDelta -> {
                     markStreamStarted()
                     sawRoundContent = true
+                    roundThinking.append(event.text)
                     appendPart(parts, ChatMessagePart.Thinking(event.text, createdAt = System.currentTimeMillis()))
                     onDelta(parts.toList())
                     streamListener.onThinkingDelta(event.text)
@@ -202,13 +205,14 @@ class ChatAgentPorts(
             text = roundTexts.joinToString(""),
             toolCalls = toolCalls,
             usage = usage,
-            // 原样回传（Claude 工具回环要求块序与签名不得改写）
+            // 原样回传（Claude 工具回环要求块序与签名不得改写）；reasoning = 思考回传（提供商开关，OpenAI 消费）
             assistant = PromptMessage(
                 role = "assistant",
                 texts = roundTexts.joinToString("").takeIf { it.isNotBlank() }?.let { listOf(it) } ?: emptyList(),
                 toolCalls = toolCalls,
                 nativeBlocks = nativeBlocks,
                 blockOrder = blockOrder,
+                reasoning = roundThinking.toString().takeIf { it.isNotEmpty() && cur.provider.thinkingPassback } ?: "",
             ),
             rewritten = rewritten,
         )

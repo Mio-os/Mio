@@ -54,6 +54,7 @@ fun ProviderDetailScreen(
         onBaseUrlChange = viewModel::onBaseUrlChange,
         onApiKeyChange = viewModel::onApiKeyChange,
         onPathChange = viewModel::onPathChange,
+        onToggleThinkingPassback = viewModel::onToggleThinkingPassback,
         onToggleEnabled = viewModel::onToggleEnabled,
         onDeleteModel = viewModel::onDeleteModel,
         onModelClick = onModelClick,

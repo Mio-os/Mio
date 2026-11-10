@@ -59,6 +59,7 @@ class ProviderDetailViewModel(
             apiKey = provider.apiKey,
             path = provider.path,
             enabled = provider.enabled,
+            thinkingPassback = provider.thinkingPassback,
         )
     }
 
@@ -95,6 +96,7 @@ class ProviderDetailViewModel(
                 apiKey = provider.apiKey,
                 path = provider.path,
                 enabled = provider.enabled,
+                thinkingPassback = provider.thinkingPassback,
                 // 归属模型按提供商主键直取
                 models = modelRepo.getByProvider(provider.id),
             )
@@ -205,6 +207,18 @@ class ProviderDetailViewModel(
         }
     }
 
+    // 思考回传切换：即时落库，只改 thinkingPassback，不写表单草稿。
+    fun onToggleThinkingPassback() {
+        val s = _uiState.value
+        if (s.providerId.isBlank()) return
+        val next = !s.thinkingPassback
+        _uiState.update { it.copy(thinkingPassback = next) }
+        viewModelScope.launch {
+            val stored = providerRepo.getById(s.providerId) ?: return@launch
+            providerRepo.upsert(stored.copy(thinkingPassback = next))
+        }
+    }
+
     fun onDeleteModel(id: String) {
         viewModelScope.launch {
             val providerId = _uiState.value.providerId
@@ -252,6 +266,7 @@ class ProviderDetailViewModel(
                     apiKey = s.apiKey,
                     path = s.path,
                     enabled = s.enabled,
+                    thinkingPassback = s.thinkingPassback,
                 ),
             )
         }

@@ -38,6 +38,7 @@ internal fun ProviderEntity.toDomain(cipher: ApiKeyCipher) = Provider(
     enabled = enabled,
     // 旧行/坏值一律回落 MODEL：语音行由语音仓库显式写 VOICE
     kind = runCatching { ProviderKind.valueOf(kind) }.getOrDefault(ProviderKind.MODEL),
+    thinkingPassback = thinkingPassback,
 )
 
 internal fun Provider.toEntity(cipher: ApiKeyCipher) = ProviderEntity(
@@ -49,6 +50,7 @@ internal fun Provider.toEntity(cipher: ApiKeyCipher) = ProviderEntity(
     path = path,
     enabled = enabled,
     kind = kind.name,
+    thinkingPassback = thinkingPassback,
 )
 
 // ---- Model → 已拆出至 MappersModel.kt----

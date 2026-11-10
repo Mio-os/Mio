@@ -11,12 +11,15 @@ internal const val ROLE_SYSTEM = "system"
 internal const val ROLE_USER = "user"
 internal const val ROLE_ASSISTANT = "assistant"
 
-// 历史行：raw = 原文供激活扫描，content = 包装后进消息，segments = 原生 wire 段（不许改写）。
+// 历史行：raw = 原文供激活扫描，content = 包装后进消息，segments = 原生 wire 段（不许改写）；
+// reasoning/thinkingSignatures = 思考回传载荷（透传，见 [PipelineHistoryMessage]）。
 internal data class HistLine(
     val role: String,
     val raw: String,
     val content: String,
     val segments: List<HistorySegment> = emptyList(),
+    val reasoning: String = "",
+    val thinkingSignatures: List<String> = emptyList(),
 )
 
 // 宏上下文：{{user}}/{{persona}} 取配置，其余取覆盖后的卡字段原文。
@@ -50,9 +53,9 @@ internal fun buildHist(
         var content = nz(m.content)
         if (content.isBlank() && m.fromCard && m.role == ROLE_ASSISTANT) content = firstMes
         // 结构化行：正文可为空也算在手（工具段自带内容），且不再套 wrap
-        if (content.isNotBlank() || m.segments.isNotEmpty()) {
+        if (content.isNotBlank() || m.segments.isNotEmpty() || m.reasoning.isNotEmpty()) {
             val wrapped = if (m.segments.isNotEmpty()) content else wrap(m.role, content, wrapRules)
-            out += HistLine(m.role, content, wrapped, m.segments)
+            out += HistLine(m.role, content, wrapped, m.segments, m.reasoning, m.thinkingSignatures)
         }
     }
     return out

@@ -33,6 +33,7 @@ class ProviderDetailContentLayoutTest {
                     onBaseUrlChange = {},
                     onApiKeyChange = {},
                     onPathChange = {},
+                    onToggleThinkingPassback = {},
                     onToggleEnabled = {},
                     onDeleteModel = {},
                     onModelClick = {},

@@ -17,7 +17,7 @@ import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.feature.provider.ProviderDetailUiState
 import com.mine.minechat.feature.provider.R
 
-// 配置页：API 格式只读行 + 名称/APIKey/地址/路径 + 启用开关；保存入口 = 详情页底部右圆。
+// 配置页：API 格式只读行 + 名称/APIKey/地址/路径 + 思考回传/启用开关；保存入口 = 详情页底部右圆。
 @Composable
 fun ProviderConfigContent(
     uiState: ProviderDetailUiState,
@@ -25,6 +25,7 @@ fun ProviderConfigContent(
     onBaseUrlChange: (String) -> Unit,
     onApiKeyChange: (String) -> Unit,
     onPathChange: (String) -> Unit,
+    onToggleThinkingPassback: () -> Unit,
     onToggleEnabled: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -51,6 +52,12 @@ fun ProviderConfigContent(
             onApiKeyChange = onApiKeyChange,
             onBaseUrlChange = onBaseUrlChange,
             onPathChange = onPathChange,
+        )
+        // 思考回传：即时落库的裸行（路径下方、启用上方），历史轮思考内容是否随请求发回
+        PlainToggleRow(
+            label = stringResource(R.string.provider_thinking_passback_label),
+            checked = uiState.thinkingPassback,
+            onCheckedChange = { onToggleThinkingPassback() },
         )
         // 启用开关：即时落库的裸行，不走保存草稿
         PlainToggleRow(

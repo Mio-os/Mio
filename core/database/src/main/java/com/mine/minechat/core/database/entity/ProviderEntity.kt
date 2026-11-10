@@ -18,4 +18,6 @@ data class ProviderEntity(
     @ColumnInfo(name = "sort_order") val sortOrder: Int = 0,
     // MODEL = 通用模型提供商；VOICE = 语音专用渠道。
     @ColumnInfo(name = "provider_kind", defaultValue = "MODEL") val kind: String = "MODEL",
+    // 思考回传开关（历史轮思考内容随请求发回）；默认开。
+    @ColumnInfo(name = "thinking_passback", defaultValue = "1") val thinkingPassback: Boolean = true,
 )

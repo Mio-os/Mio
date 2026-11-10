@@ -26,6 +26,8 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
             // 每请求前的完整历史快照，供消费方增量持久化 transcript
             spec.onHistory?.invoke(history.toList())
             val text = StringBuilder()
+            // 本轮思考原文：思考回传开时随 in-loop assistant 消息发回（DeepSeek 系工具序列要求 reasoning_content）
+            val reasoning = StringBuilder()
             var calls: List<ToolCall> = emptyList()
             var failure: String? = null
             var usage: TokenUsage? = null
@@ -47,6 +49,7 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
                     }
                     is ChatStreamEvent.ThinkingDelta -> {
                         if (!roundHasDelta) { roundHasDelta = true; spec.stats?.onFirstToken(System.currentTimeMillis()) }
+                        reasoning.append(event.text)
                         spec.onThinkingDelta?.invoke(event.text)
                     }
                     is ChatStreamEvent.ToolCalls -> if (definitions.isNotEmpty()) calls = event.calls
@@ -66,8 +69,13 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
                     TaskAgentResult(text = text.toString(), usage = usageTotal, steps = step),
                 )
             }
-            // assistant 回合 + 各工具结果 role=tool 回填
-            history += PromptMessage(role = "assistant", texts = listOf(text.toString()), toolCalls = calls)
+            // assistant 回合 + 各工具结果 role=tool 回填；reasoning = 思考回传（提供商开关，OpenAI 消费）
+            history += PromptMessage(
+                role = "assistant",
+                texts = listOf(text.toString()),
+                toolCalls = calls,
+                reasoning = reasoning.toString().takeIf { it.isNotEmpty() && spec.provider.thinkingPassback } ?: "",
+            )
             val identity = spec.toolIdentity
             for (call in calls) {
                 val tool = spec.tools.find { it.definition.name == call.name }

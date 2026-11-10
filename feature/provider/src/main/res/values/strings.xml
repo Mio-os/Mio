@@ -9,6 +9,8 @@
     <string name="provider_create_cancel">取消</string>
     <string name="provider_state_disabled">已禁用</string>
     <string name="provider_enabled_label">启用提供商</string>
+    <!-- 思考回传（2026-11-10）：历史轮思考内容随请求发回；路径下方、启用上方的裸开关 -->
+    <string name="provider_thinking_passback_label">启用思考回传</string>
     <string name="provider_type_openai">OpenAI chat completions</string>
     <string name="provider_type_openai_responses">OpenAI response</string>
     <string name="provider_type_google">谷歌 Gemini</string>

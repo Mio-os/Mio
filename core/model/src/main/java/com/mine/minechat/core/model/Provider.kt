@@ -34,4 +34,6 @@ data class Provider(
     val path: String = "",
     val enabled: Boolean = true,
     val kind: ProviderKind = ProviderKind.MODEL,
+    // 思考回传（2026-11-10）：历史轮思考内容是否随请求发回（OpenAI=reasoning_content / Claude=thinking 签名块）
+    val thinkingPassback: Boolean = true,
 )

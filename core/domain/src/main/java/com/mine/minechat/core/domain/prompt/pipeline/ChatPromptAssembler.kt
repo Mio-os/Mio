@@ -53,11 +53,13 @@ class ChatPromptAssembler(
         userInput: List<ChatMessagePart>,
         // 当前会话 id（记忆六宏的会话级池锚点；空/null = 会话级池恒空）
         sessionId: String? = null,
+        // 思考回传开关（提供商级，默认开）：历史轮思考原文/签名是否随请求发回
+        thinkingPassback: Boolean = true,
     ): AssembledPrompt {
         val (inputText, images) = ChatInputMapper.userInputOf(userInput)
         // 折叠窗口（阶段 4）：历史只送 ChainWindow.promptWindow 段（压缩后 = 最新摘要行起），老行不删、只是不进 prompt
         val hist = buildList {
-            addAll(ChatInputMapper.historyOf(ChainWindow.promptWindow(history)))
+            addAll(ChatInputMapper.historyOf(ChainWindow.promptWindow(history), thinkingPassback))
             if (inputText.isNotBlank()) add(PipelineHistoryMessage("user", inputText))
         }
 

@@ -27,6 +27,7 @@ internal fun ProviderDetailContent(
     onBaseUrlChange: (String) -> Unit,
     onApiKeyChange: (String) -> Unit,
     onPathChange: (String) -> Unit,
+    onToggleThinkingPassback: () -> Unit,
     onToggleEnabled: () -> Unit,
     onDeleteModel: (String) -> Unit,
     onModelClick: (ModelInfo) -> Unit,
@@ -92,6 +93,7 @@ internal fun ProviderDetailContent(
                 onBaseUrlChange = onBaseUrlChange,
                 onApiKeyChange = onApiKeyChange,
                 onPathChange = onPathChange,
+                onToggleThinkingPassback = onToggleThinkingPassback,
                 onToggleEnabled = onToggleEnabled,
                 // 高度交给页签内容区
                 modifier = Modifier
@@ -135,6 +137,7 @@ private fun ProviderDetailConfigPreview() {
             onBaseUrlChange = {},
             onApiKeyChange = {},
             onPathChange = {},
+            onToggleThinkingPassback = {},
             onToggleEnabled = {},
             onDeleteModel = {},
             onModelClick = {},
@@ -174,6 +177,7 @@ private fun ProviderDetailModelsPreview() {
             onBaseUrlChange = {},
             onApiKeyChange = {},
             onPathChange = {},
+            onToggleThinkingPassback = {},
             onToggleEnabled = {},
             onDeleteModel = {},
             onModelClick = {},
