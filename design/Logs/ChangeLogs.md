@@ -1,3 +1,11 @@
+## 2026-11-10 · 技能文件编辑框改「随内容长高」（用户点名：恒定高度不对齐角色卡模式）
+
+- **用户点名**：min=max=12 的编辑框 = 恒定高度；角色卡 `CardField` 的模式是 **min/max 行数区间**（随内容长高、到顶框内滚）。
+- **改了什么**：`SkillFileEditScreen` 弃 `EditorTextField`（其 12 行 `EditorFieldMaxLines` 硬帽不可越），改**直用 `CursorFollowTextField`**（角色卡同款公共件、min/max 全参数化）：**min 12 起步 → 随内容长高到 30 行 → 到顶框内滚**。
+- **验证**：`:feature:skill:testDebugUnitTest` + `:app:assembleRelease` 绿。
+- **影响面**：纯 feature:skill 编辑页一处；组件零改动。
+- **连带文档**：FILETREE 一行 + 本条。
+
 ## 2026-11-10 · 技能创建流收口（用户裁定三合一）+ 文件编辑页崩溃修复（装机走查回报）
 
 - **真机定罪（crash-20261110-151253-dump.txt 15:12 段）**：`IllegalArgumentException: Expected 1 ≤ minHeightInLines ≤ maxHeightInLines, were 16, 12`——技能文件编辑页 `EditorTextField(minLines = 16)` 超公共组件多行上限 `EditorFieldMaxLines(12)`，点开 SKILL.md 即炸。修 = minLines 12（KDoc 记死上限防再犯）。

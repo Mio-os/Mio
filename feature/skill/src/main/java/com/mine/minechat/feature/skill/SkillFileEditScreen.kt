@@ -17,7 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.EditorTextField
+import com.mine.minechat.core.designsystem.component.CursorFollowTextField
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
@@ -65,13 +65,15 @@ private fun SkillFileEditBody(
     onContentChange: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        EditorTextField(
+        // 直用 CursorFollowTextField（角色卡 CardField 同款）：min 12 起步、随内容长高到 30 行、
+        // 到顶框内滚——EditorTextField 的 12 行硬帽装不下整文件编辑（恒定高度，2026-11-10 用户点名改）
+        CursorFollowTextField(
             label = stringResource(R.string.skill_edit_content),
             value = state.content,
             onValueChange = onContentChange,
             modifier = Modifier.fillMaxWidth(),
-            // 上限 = 公共组件 EditorFieldMaxLines(12)：minLines 不得超过，否则组件断言崩溃（2026-11-10 真机定罪）
             minLines = 12,
+            maxLines = 30,
         )
         Row(modifier = Modifier.padding(horizontal = 4.dp)) {
             state.error?.let { error ->

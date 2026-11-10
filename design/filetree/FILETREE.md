@@ -888,7 +888,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── SkillDetailScreen.kt · 详情页薄壳（**展示该 skill 的文件资产**：目录级浏览〔currentPath 推进/返回上级〕+ 点文件 → SkillFileEditRoute；**右上角加号 → 动作弹层二选一：新建文件/新建文件夹**；条目三点删除 → 确认弹窗；@Preview）
 │           │   │   ├── SkillDetailViewModel.kt · 详情页 VM（load 幂等 / navigate(relPath) 推进 / navigateUp 父目录 / 新建文件=writeText〔**技能根 SKILL.md 预填 frontmatter 模板，其余空文本**〕·新建文件夹=createFolder 落位当前目录 / 删除后重扫；SKILL_MD_NAME 常量）
 │           │   │   ├── SkillDetailUiState.kt · 详情 UiState（currentPath + entries + 新建弹层/弹窗态〔createFileKind 定动作〕+ deleteTarget + error；inSubFolder 派生）
-│           │   │   ├── SkillFileEditScreen.kt · 文件编辑页（EditorTextField 全文编辑 + **右上角保存** + 错误/已保存内联回显；**minLines=12 = 公共组件 EditorFieldMaxLines 上限——超过即组件断言崩溃〔2026-11-10 真机定罪 16>12〕**；超 1MB 文件只读错误）
+│           │   │   ├── SkillFileEditScreen.kt · 文件编辑页（**直用 CursorFollowTextField（角色卡 CardField 同款）min 12 → 随内容长高 max 30、到顶框内滚**——EditorTextField 的 12 行硬帽 = 恒定高度装不下整文件编辑，2026-11-10 用户点名改；+ **右上角保存** + 错误/已保存内联回显；超 1MB 文件只读错误）
 │           │   │   ├── SkillFileEditViewModel.kt · 编辑页 VM（load 一次 → onContentChange → save 直写；saved/error 态）
 │           │   │   ├── component/SkillCreateDialog.kt · 新建技能弹窗（**仅名称输入**——名称 = 目录名，SKILL.md 与附属文件在详情页自建〔2026-11-10 用户裁定〕）
 │           │   │   ├── component/SkillCreateEntryDialog.kt · 技能内新建条目弹窗（isFile 定标题与动作）
