@@ -1,3 +1,14 @@
+## 2026-11-11 · 内核服务化 T9.4 落地（#81 P9 收官件）：装配上移 app——内核 standalone 单例 + KernelUiWiring 接线钩
+
+- **改了什么**：
+  - **app AppModules**：`AgentKernel` 单例 standalone 创建（Main.immediate 调度器〔守 LruMap 主线程契约〕+ FileKernelStore(session-log) + 启动 recover()）——**解析链不再穿 feature:chat**（D2）。
+  - **core:kernel**：`GoalContinuation` 自 feature:chat 随迁（只依赖 goalFor + submitFn 注入）；`KernelUiWiring` 接线钩新接口——ensureWired() = 拉起主宿主完成 executor + 会话生命周期接线后返回内核，**外部面冷调可用性与旧形态（get 即拉宿主）逐字一致**。
+  - **feature:chat**：ChatGenerationHost 的 turnKernel 改构造注入（主宿主 = app 单例；**ChatScopedHostFactory 自建独立内核实例——作用域各持内核是既有语义，执行体接线互不覆写**）；ChatModule 删 AgentKernel 别名、注册 KernelUiWiring；GoalAccess 改 app 单例直取；HeadlessTurnRunner 经接线钩取内核（提交方保证已接线）；GoalContinuation.kt 旧件删除。
+  - **app 外部面**：AppFunctions（BaseMineChatKernelService）与 ADB（KernelDebugReceiver）改经 `KernelUiWiring.ensureWired()` 取内核。
+- **影响面**：内核装配权归 app 壳（D2 达成）；executor/六函数接线仍在主宿主 wireKernelFacade（UI 缝——writer/sessions/runner 是宿主内部件，as-built 边界入档）；行为零漂移（冷调路径逐字保持）。
+- **验证**：`:core:kernel:test` + `:core:agent:test` + `:feature:chat:testDebugUnitTest` + lineGate + `:app:compileDebugKotlin` 全绿；全库 `.turnKernel` 直引只剩接线钩一处。
+- **连带文档**：服务化方案.md §6 + 分家台账 T9.4 勾选 + FILETREE（kernel +2、feature ChatModule/ScopedFactory/TurnKernelFactory 条目刷新、app AppModules 条目补内核单例）+ 本条。
+
 ## 2026-11-11 · 内核服务化 T9.3-StepD+E 落地（#81 P9 主体收官）：TurnPipelines 分派层进 core——四管道搬家完成
 
 - **改了什么**：`core:agent/orchestrate/TurnPipelines.kt`——ChatTurnExecutor 执行体分派层整体随迁 core（TurnExecutor 实现；**Regenerate 管道随迁入住**：目标行角色两分支 user=resetAfter+reload+persistReply / assistant=persistRegenerate）；`FlowTurnPort.kt` FLOW 执行口（只接口化不搬家）；feature FlowTurnService 实现 FlowTurnPort；wireKernelFacade 改装配 core TurnPipelines（headless 惰性取 core SubagentTurnRunner 单例）；**ChatTurnExecutor.kt 删除（D7 双宿主禁令）**。

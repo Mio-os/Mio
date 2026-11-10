@@ -61,17 +61,18 @@ val chatModule = module {
             snapshots = PromptSnapshotStore(root),
         )
     }
-    // GoalAccess：工具 goal_set/goal_complete 与收口续跑共用。
+    // GoalAccess：工具 goal_set/goal_complete 与收口续跑共用（T9.4：内核是 app 单例，goalFor 不依赖执行体接线）。
     single<com.mine.minechat.core.domain.tool.GoalAccess> {
         object : com.mine.minechat.core.domain.tool.GoalAccess {
-            private fun access(sessionId: String) = get<ChatGenerationHost>().turnKernel.goalFor(sessionId)
+            private fun access(sessionId: String) = get<com.mine.minechat.core.kernel.AgentKernel>().goalFor(sessionId)
             override fun get(sessionId: String) = access(sessionId).get(sessionId)
             override fun set(sessionId: String, goal: com.mine.minechat.core.model.Goal?) = access(sessionId).set(sessionId, goal)
         }
     }
-    // 内核单例注册：AppFunctions 经 Koin 取内核，不需要 import feature:chat。
-    single<com.mine.minechat.core.kernel.AgentKernel> {
-        get<ChatGenerationHost>().turnKernel
+    // 内核 UI 缝接线钩（#81 T9.4 D2）：外部面（AppFunctions/ADB/提交方）经 ensureWired() 取内核——
+    // 拉起主宿主完成 executor + 会话生命周期接线后返回，冷调可用性与旧形态（get 即拉宿主）逐字一致。
+    single<com.mine.minechat.core.kernel.KernelUiWiring> {
+        com.mine.minechat.core.kernel.KernelUiWiring { get<ChatGenerationHost>().turnKernel }
     }
     // 子代理回合管线（#81 T9.3 SubagentPipeline，core:agent/orchestrate）：resolve→generate→persist 与结算；
     // ToolCatalog/Dispatcher 用 lazy 断开构造环。
@@ -98,7 +99,8 @@ val chatModule = module {
     // 任意会话一轮生成：实现住本模块，core:tools 只认 domain 接口。
     single {
         HeadlessTurnRunner(
-            kernel = get<ChatGenerationHost>().turnKernel,
+            // 提交方（start → kernel.submit）：经接线钩取内核——拉起主宿主完成执行体接线（与旧形态一致）
+            kernel = get<com.mine.minechat.core.kernel.KernelUiWiring>().ensureWired(),
             pipeline = get(),
         )
     }
@@ -120,6 +122,7 @@ val chatModule = module {
             sessionRepo = get(),
             taskResolver = get(),
             contextBudget = get(),
+            turnKernel = get(),
             messageRepo = get(),
             settingsRepo = get(),
             agentEvents = get(),

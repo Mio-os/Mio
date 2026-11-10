@@ -64,10 +64,25 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 import com.mine.minechat.core.plugin.PluginManager
 import java.io.File
+import kotlinx.coroutines.launch
 
 val appModule = module {
     // 当前选中态（模型/助手/会话指针落 DataStore 持久）
     single { ChatSelection(get(), get()) }
+    // 内核单例（#81 T9.4 D2 装配上移 app）：standalone 创建——解析链不穿 feature:chat；
+    // executor/会话生命周期接线在主 UI 宿主装配面（wireKernelFacade），外部面经 KernelUiWiring.ensureWired() 取已接线内核。
+    // 调度器 = Main.immediate（守 ChatSessionManager LruMap 主线程契约，与主宿主同 dispatcher）。
+    single<com.mine.minechat.core.kernel.AgentKernel> {
+        val scope = kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate,
+        )
+        val kernel = com.mine.minechat.core.kernel.AgentKernel(
+            scope,
+            com.mine.minechat.core.kernel.FileKernelStore(File(androidContext().filesDir, "session-log"), scope),
+        )
+        scope.launch { kernel.recover() } // 启动对账（异步发起不阻塞返回）
+        kernel
+    }
     // 任务清单内存态（会话级清单流，零持久化）：写入方 = todo_write，读取方 = 聊天页进度卡
     single { TodoListStore(File(androidContext().filesDir, "todo")) }
     // 后台事件总线：后台作业/子代理收尾以显式用户消息喂回会话

@@ -85,6 +85,9 @@ internal class ChatGenerationHost(
     // 生成中插话的两层投递口（见 AgentFeedHub）。
     internal val feed: AgentFeedHub,
     private val hooks: com.mine.minechat.core.domain.tool.AgentHookBus = com.mine.minechat.core.domain.tool.AgentHookBus.EMPTY, // P3 四闸（pre-step/request + 工具闸）
+    // 内核（T9.4 装配上移 app：主宿主经 Koin 注入 app 单例；子代理页作用域宿主由 ScopedFactory 自建独立实例——
+    // 作用域宿主各持内核是既有语义，执行体接线互不覆写）。P2：run + inbox 落盘 + 启动对账在装配处。
+    internal val turnKernel: com.mine.minechat.core.kernel.AgentKernel,
 ) {
 
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -138,8 +141,7 @@ internal class ChatGenerationHost(
         },
         scheduleFlush = { block -> scope.launch { delay(STREAM_COALESCE_MS); block() } }, // 流式增量落屏合并（#10）：一窗口至多写一次 _live（见 StreamFrameCoalescer）
     )
-    val turnKernel = createTurnKernel(scope, application.filesDir) // P2：run + inbox 落盘 + 启动对账（public：app 级可访问）
-    internal val goalContinuation = GoalContinuation(turnKernel) // P5：收口自检
+    internal val goalContinuation = com.mine.minechat.core.kernel.GoalContinuation(turnKernel) // P5：收口自检
     internal val launcher = ChatGenerationLauncher(
         scope = scope,
         writer = writer,

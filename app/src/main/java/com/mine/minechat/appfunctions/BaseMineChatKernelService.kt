@@ -22,9 +22,10 @@ import org.koin.core.context.GlobalContext
 )
 abstract class BaseMineChatKernelService : AppFunctionService() {
 
+    // 经接线钩取内核（T9.4：内核是 app 单例；ensureWired 拉起主宿主完成执行体接线——冷调可用性与旧形态一致）
     private val kernel: AgentKernel by lazy {
         val koin = GlobalContext.getOrNull() ?: error("Koin not initialized")
-        koin.get<AgentKernel>()
+        koin.get<com.mine.minechat.core.kernel.KernelUiWiring>().ensureWired()
     }
 
     /**

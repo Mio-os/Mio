@@ -60,7 +60,8 @@ class KernelDebugReceiver : BroadcastReceiver() {
         if (!isDebuggable) return
 
         val kernel = try {
-            GlobalContext.get().get<AgentKernel>()
+            // 经接线钩取内核（T9.4：ensureWired 拉起主宿主完成执行体接线——冷调可用性与旧形态一致）
+            GlobalContext.get().get<com.mine.minechat.core.kernel.KernelUiWiring>().ensureWired()
         } catch (e: Exception) {
             Log.e(TAG, "❌ 内核不可用（Koin 未初始化或宿主未创建）：${e.message}")
             return

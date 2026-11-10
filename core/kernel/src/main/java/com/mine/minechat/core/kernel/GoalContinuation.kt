@@ -1,16 +1,16 @@
-package com.mine.minechat.feature.chat
+package com.mine.minechat.core.kernel
 
-import com.mine.minechat.core.kernel.AgentKernel
-import com.mine.minechat.core.model.RunSource
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.Goal
+import com.mine.minechat.core.model.RunSource
 
-// 收口自检：一轮结束后检查该会话的 goal，未完成且未超预算则自动开下一轮（submitFn 由宿主接线后赋值）；
+// 收口自检（#81 T9.4 自 feature:chat 随迁 core:kernel——只依赖 goalFor + submitFn 注入）：
+// 一轮结束后检查该会话的 goal，未完成且未超预算则自动开下一轮（submitFn 由宿主接线后赋值）；
 // 超预算标 EXHAUSTED；模型收口标 COMPLETED；用户停止不改动 goal（下次还在）。
-internal class GoalContinuation(private val kernel: AgentKernel) {
+class GoalContinuation(private val kernel: AgentKernel) {
 
     // submit 函数：宿主接线后赋值；null = 尚未就绪（不续跑）。
-    internal var submitFn: ((sessionId: String, parts: List<ChatMessagePart>, source: RunSource) -> Boolean)? = null
+    var submitFn: ((sessionId: String, parts: List<ChatMessagePart>, source: RunSource) -> Boolean)? = null
 
     fun check(sessionId: String) {
         if (sessionId.isBlank()) return

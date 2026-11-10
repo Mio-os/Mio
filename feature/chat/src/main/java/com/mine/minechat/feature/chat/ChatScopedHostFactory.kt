@@ -34,6 +34,12 @@ internal class ChatScopedHostFactory(private val koin: Koin) {
         foreground = koin.get(),
         viewState = koin.get(),
         selection = selection,
+        // 作用域宿主自建独立内核实例（T9.4 起主内核是 app 单例；作用域各持内核是既有语义——
+        // 子代理页的发送/排队走自己的内核与执行体接线，互不覆写主宿主）
+        turnKernel = createTurnKernel(
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate),
+            koin.get<Application>().filesDir,
+        ),
         modelRepo = koin.get<ModelRepository>(),
         assistantRepo = koin.get<AssistantRepository>(),
         sessionRepo = koin.get<SessionRepository>(),
