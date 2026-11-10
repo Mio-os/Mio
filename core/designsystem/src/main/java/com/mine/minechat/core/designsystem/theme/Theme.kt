@@ -129,12 +129,16 @@ fun MineChatTheme(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    // 解析目标色板：动态颜色优先（取壁纸配色），否则按 themeId 选预设/自定义主题
-    val target: ColorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    // 解析目标色板：动态颜色优先（取壁纸配色），否则按 themeId 选预设/自定义主题。
+    // remember 钉住实例（ColorScheme 无 equals = 引用相等，逐次重组新建实例会让
+    // animatedColorScheme 的 LaunchedEffect(target) 每次重组都重启动画 → 自激重组风暴 + 动画永钉起点）
+    val target: ColorScheme = remember(context, themeId, customThemes, darkTheme, dynamicColor) {
+        when {
+            dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+                if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            }
+            else -> resolveColorScheme(themeId, customThemes, darkTheme)
         }
-        else -> resolveColorScheme(themeId, customThemes, darkTheme)
     }
 
     val extendColors = if (darkTheme) darkExtendColors() else lightExtendColors()
