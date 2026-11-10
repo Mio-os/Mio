@@ -1,7 +1,7 @@
 ## 2026-11-10 · 技能文件编辑框改「随内容长高」（用户点名：恒定高度不对齐角色卡模式）
 
 - **用户点名**：min=max=12 的编辑框 = 恒定高度；角色卡 `CardField` 的模式是 **min/max 行数区间**（随内容长高、到顶框内滚）。
-- **改了什么**：`SkillFileEditScreen` 弃 `EditorTextField`（其 12 行 `EditorFieldMaxLines` 硬帽不可越），改**直用 `CursorFollowTextField`**（角色卡同款公共件、min/max 全参数化）：**min 12 起步 → 随内容长高到 30 行 → 到顶框内滚**。
+- **改了什么**：`SkillFileEditScreen` 弃 `EditorTextField`（其 12 行 `EditorFieldMaxLines` 硬帽不可越），改**直用 `CursorFollowTextField`**（角色卡同款公共件、min/max 全参数化）：**min 3 → 随内容长高到 6 行 → 到顶框内滚**（区间对齐角色卡描述字段，用户终拍 3-6）。
 - **验证**：`:feature:skill:testDebugUnitTest` + `:app:assembleRelease` 绿。
 - **影响面**：纯 feature:skill 编辑页一处；组件零改动。
 - **连带文档**：FILETREE 一行 + 本条。

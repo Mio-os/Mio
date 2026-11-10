@@ -65,15 +65,15 @@ private fun SkillFileEditBody(
     onContentChange: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        // 直用 CursorFollowTextField（角色卡 CardField 同款）：min 12 起步、随内容长高到 30 行、
-        // 到顶框内滚——EditorTextField 的 12 行硬帽装不下整文件编辑（恒定高度，2026-11-10 用户点名改）
+        // 直用 CursorFollowTextField（角色卡 CardField 同款）：min 3 → 随内容长高 max 6、
+        // 到顶框内滚——行数区间对齐角色卡描述字段（2026-11-10 用户拍板 3-6）
         CursorFollowTextField(
             label = stringResource(R.string.skill_edit_content),
             value = state.content,
             onValueChange = onContentChange,
             modifier = Modifier.fillMaxWidth(),
-            minLines = 12,
-            maxLines = 30,
+            minLines = 3,
+            maxLines = 6,
         )
         Row(modifier = Modifier.padding(horizontal = 4.dp)) {
             state.error?.let { error ->
