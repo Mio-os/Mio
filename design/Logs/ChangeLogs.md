@@ -1,3 +1,10 @@
+## 2026-11-11 · 内核服务化 T9.5 落地（#81 P9 全段收官）：验收 D/E 达成——ServiceTurnTest 机器证明内核自持一轮
+
+- **改了什么**：`core:kernel` 测试三件——`ServiceTurnFakes.kt`（仓库族假件：消息线性链近似 + 内置默认预设回落 + 只真实现消费面）+ `ServiceTurnStack.kt`（工具面假件 + FakePresenter 表现层端口记录器 + buildTurnStack 全栈装配）+ `ServiceTurnTest.kt` **6 例**：自持 Send（内核自落用户行 source=schedule + 经端口落回复 + run COMPLETED）/ UI 姿态预办尊重（不重落用户行）/ 工具轮两步收口（Tool part 回填）/ Regenerate 用户目标（resetAfter 清下游 + persistReply 挂本版本行）/ 助手目标（persistRegenerate 原位替换）/ Subagent 真管线自持（直落 messageRepo + 终局回调 COMPLETED）。**不 import 任何 feature.\***——P9「内核自持一轮」的机器证明（验收 D）；验收 E = 内核 standalone 住 app 单例 + `.turnKernel` 直引只剩接线钩一处。
+- **影响面**：纯测试新增，零生产代码变化；P9（T9.1–T9.5）全段完成。
+- **验证**：ServiceTurnTest 6/6 + 全量 JVM 单测（15 模块）+ lineGate + `:app:assembleRelease` 全绿（2m17s）。
+- **连带文档**：服务化方案.md §6 + 分家台账 T9.5 勾选（含真机走查清单十一条）+ FILETREE（kernel 测试区 +ServiceTurn 三件）+ 本条。
+
 ## 2026-11-11 · 内核服务化 T9.4 落地（#81 P9 收官件）：装配上移 app——内核 standalone 单例 + KernelUiWiring 接线钩
 
 - **改了什么**：

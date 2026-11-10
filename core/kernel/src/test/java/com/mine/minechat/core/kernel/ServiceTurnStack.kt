@@ -1,0 +1,162 @@
+package com.mine.minechat.core.kernel
+
+import com.mine.minechat.core.agent.orchestrate.ChatGenerationRunner
+import com.mine.minechat.core.agent.orchestrate.FlowTurnPort
+import com.mine.minechat.core.agent.orchestrate.SendTurnPipeline
+import com.mine.minechat.core.agent.orchestrate.SubagentTurnRunner
+import com.mine.minechat.core.agent.orchestrate.TurnPipelines
+import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
+import com.mine.minechat.core.domain.session.SessionTaskResolver
+import com.mine.minechat.core.domain.session.TurnPresenter
+import com.mine.minechat.core.domain.tool.Tool
+import com.mine.minechat.core.domain.tool.ToolCatalog
+import com.mine.minechat.core.domain.tool.ToolDispatcher
+import com.mine.minechat.core.domain.tool.ToolRevealRegistry
+import com.mine.minechat.core.domain.tool.TurnIdentity
+import com.mine.minechat.core.domain.task.ContextCompressor
+import com.mine.minechat.core.domain.toolloop.ToolLoopCompactor
+import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.GenerationStats
+import com.mine.minechat.core.model.TokenUsage
+import com.mine.minechat.core.session.SessionRecorder
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.serialization.json.JsonObject
+
+// 验收 D 支撑假件二（工具面 + 表现层端口 + 全栈装配）：真 TurnPipelines/SendTurnPipeline/SubagentTurnRunner
+// + 真 ChatGenerationRunner/ChatPromptAssembler（内置默认预设回落）+ 全假仓储与假网络。
+internal class NoTools : ToolCatalog {
+    override fun all(): List<Tool> = emptyList()
+    override fun findByName(name: String): Tool? = null
+    override suspend fun refreshMCP(serverIds: List<String>) = Unit
+}
+
+internal class CountingDispatcher(private val result: String) : ToolDispatcher {
+    var calls = 0
+    override suspend fun dispatch(name: String, arguments: JsonObject, identity: TurnIdentity, callId: String?): com.mine.minechat.core.model.ToolResultContent {
+        calls++
+        return com.mine.minechat.core.model.ToolResultContent(result)
+    }
+}
+
+// 表现层端口假实现：登记/落库/摘除全记录——断言「管道经端口够到表现层」的事实。
+internal class FakePresenter : TurnPresenter {
+    data class Persisted(val replyId: String, val sessionId: String, val parentOrTarget: String, val parts: List<ChatMessagePart>)
+    val registers = mutableListOf<Triple<String, String, String>>()
+    val persistReplies = mutableListOf<Persisted>()
+    val persistRegenerates = mutableListOf<Persisted>()
+    val removes = mutableListOf<String>()
+    override fun register(replyId: String, sessionId: String, assistantId: String) {
+        registers += Triple(replyId, sessionId, assistantId)
+    }
+    override suspend fun persistReply(replyId: String, sessionId: String, parentId: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, startedAt: Long, finishedAt: Long) {
+        persistReplies += Persisted(replyId, sessionId, parentId, parts)
+    }
+    override suspend fun persistRegenerate(replyId: String, sessionId: String, existingId: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, startedAt: Long, finishedAt: Long) {
+        persistRegenerates += Persisted(replyId, sessionId, existingId, parts)
+    }
+    override fun remove(replyId: String) {
+        removes += replyId
+    }
+}
+
+// 全栈装配：内核（Noop store）+ 真分派层（四管道）+ 真解析/压缩口（budget=null）+ 假表现层。
+internal class TurnStack(
+    val kernel: AgentKernel,
+    val sessions: FakeSessions,
+    val assistants: FakeAssistants,
+    val models: FakeModels,
+    val messages: FakeMessages,
+    val stream: ScriptedStream,
+    val dispatcher: CountingDispatcher,
+    val presenter: FakePresenter,
+)
+
+internal fun buildTurnStack(
+    scope: CoroutineScope,
+    scripts: List<List<com.mine.minechat.core.model.ChatStreamEvent>>,
+): TurnStack {
+    val sessions = FakeSessions().apply {
+        rows["s1"] = com.mine.minechat.core.model.ChatSession(id = "s1", title = "会话", assistantId = "a1", modelId = "m1")
+    }
+    val assistants = FakeAssistants().apply {
+        rows["a1"] = com.mine.minechat.core.model.Assistant(id = "a1", name = "测试", avatar = "", modelId = "m1")
+    }
+    val models = FakeModels().apply {
+        rows["m1"] = com.mine.minechat.core.model.ModelInfo(id = "m1", wireId = "gpt-test", name = "t", providerId = "p1")
+    }
+    val providers = FakeProviders().apply {
+        rows["p1"] = com.mine.minechat.core.model.Provider(id = "p1", name = "p", type = com.mine.minechat.core.model.ProviderType.OpenAI)
+    }
+    val messages = FakeMessages()
+    val stream = ScriptedStream(scripts)
+    val settings = FakeSettings()
+    val dispatcher = CountingDispatcher("ok")
+    val presenter = FakePresenter()
+
+    val resolver = com.mine.minechat.core.agent.orchestrate.SessionTaskResolverImpl(sessions, assistants)
+    val assembler = ChatPromptAssembler(
+        presetRepo = FakePresets(),
+        worldBookRepo = FakeWorldBooks(),
+        regexRepo = FakeRegexes(),
+        settingsRepo = settings,
+        modelRepo = models,
+    )
+    val runner = ChatGenerationRunner(
+        modelRepo = models,
+        providerRepo = providers,
+        chatStreamRepo = stream,
+        toolCatalog = NoTools(),
+        toolDispatcher = dispatcher,
+        toolDescriptionRepo = FakeDescRepo(),
+        mcpServerRepo = FakeMcpRepo(),
+        revealRegistry = ToolRevealRegistry(),
+        promptAssembler = assembler,
+        compactor = ToolLoopCompactor(ContextCompressor(models, providers, stream), settings),
+        recorder = SessionRecorder.Noop,
+    )
+    val sendPipeline = SendTurnPipeline(
+        sessionRepo = sessions,
+        resolver = resolver,
+        modelRepo = models,
+        messageRepo = messages,
+        budget = null,
+        presenter = presenter,
+        runner = { runner },
+        nextId = { java.util.UUID.randomUUID().toString() },
+        reload = {},
+        errorText = { e -> e.message ?: e.javaClass.simpleName },
+        onGoalCheck = null,
+    )
+    val subagent = SubagentTurnRunner(
+        modelRepo = models,
+        providerRepo = providers,
+        chatStreamRepo = stream,
+        toolCatalog = lazyOf(NoTools() as ToolCatalog),
+        toolDispatcher = lazyOf(dispatcher as ToolDispatcher),
+        toolDescriptionRepo = FakeDescRepo(),
+        mcpServerRepo = FakeMcpRepo(),
+        revealRegistry = ToolRevealRegistry(),
+        promptAssembler = assembler,
+        messageRepo = messages,
+        sessionRepo = sessions,
+        resolver = resolver,
+        settingsRepo = settings,
+        events = null,
+        recorder = SessionRecorder.Noop,
+    )
+    val kernel = AgentKernel(scope)
+    kernel.executor = TurnPipelines(
+        sendPipeline = sendPipeline,
+        flowPort = FlowTurnPort { _, _, _ -> error("FLOW 不在本测试面") },
+        headless = { subagent },
+        runner = { runner },
+        presenter = presenter,
+        sessionRepo = sessions,
+        resolver = resolver,
+        messageRepo = messages,
+        reload = {},
+        errorText = { e -> e.message ?: e.javaClass.simpleName },
+        onFailure = { _, _ -> },
+    )
+    return TurnStack(kernel, sessions, assistants, models, messages, stream, dispatcher, presenter)
+}

@@ -1,0 +1,168 @@
+package com.mine.minechat.core.kernel
+
+import com.mine.minechat.core.agent.TurnRequest
+import com.mine.minechat.core.domain.session.SessionTurnRequest
+import com.mine.minechat.core.domain.session.SessionTurnResult
+import com.mine.minechat.core.model.ChatMessage
+import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.ChatRole
+import com.mine.minechat.core.model.ChatStreamEvent
+import com.mine.minechat.core.model.RunSource
+import com.mine.minechat.core.model.TokenUsage
+import com.mine.minechat.core.model.ToolCall
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+// 验收 D（服务化方案 §4）：JVM 测试不 import 任何 feature.*——用真 TurnPipelines（四管道分派）+
+// 真 SendTurnPipeline/SubagentTurnRunner + 真 ChatGenerationRunner/ChatPromptAssembler（内置默认预设回落）
+// + 假仓储/假网络/假表现层，跑通「submit → 解析 → 落用户行 → 生成 → 落回复 → 终局」。
+// 内核自持一轮（会话引擎收编 P9）由本文件机器证明。
+class ServiceTurnTest {
+
+    private fun text(s: String): ChatStreamEvent = ChatStreamEvent.TextDelta(s)
+    private fun done(): ChatStreamEvent = ChatStreamEvent.Done(TokenUsage(promptTokens = 10, completionTokens = 5))
+    private fun toolCall(id: String, name: String): ToolCall = ToolCall(id, name, buildJsonObject { put("x", 1) })
+
+    private fun userRow(id: String, txt: String, parent: String? = null) =
+        ChatMessage(id = id, role = ChatRole.User, parts = listOf(ChatMessagePart.Text(txt)), parentId = parent)
+
+    private fun assistantRow(id: String, txt: String, parent: String? = null) =
+        ChatMessage(id = id, role = ChatRole.Assistant, parts = listOf(ChatMessagePart.Text(txt)), parentId = parent)
+
+    @Test
+    fun `自持 Send：内核自己落用户行并经端口落回复`() = runTest {
+        val stack = buildTurnStack(backgroundScope, listOf(listOf(text("你好"), done())))
+
+        val runId = stack.kernel.submit(
+            TurnRequest.Send("s1", listOf(ChatMessagePart.Text("hi")), source = RunSource.SCHEDULE),
+        )
+        runCurrent()
+        stack.kernel.await(runId)
+
+        // 用户行：内核自落（source = 唤醒源小写）
+        assertEquals(1, stack.messages.rows.count { it.role == ChatRole.User })
+        assertEquals("schedule", stack.messages.lastUserSource)
+        // 表现层：登记一枚在飞 + 落一条回复（经端口，不直写 UI）
+        assertEquals(1, stack.presenter.registers.size)
+        assertEquals(1, stack.presenter.persistReplies.size)
+        assertTrue(stack.presenter.persistReplies[0].parts.any { it is ChatMessagePart.Text && it.content == "你好" })
+        // 终局：run 记录 COMPLETED、会话回 IDLE
+        assertEquals(RunState.COMPLETED, stack.kernel.runs().single { it.runId == runId }.state)
+        assertEquals(SessionState.IDLE, stack.kernel.observe("s1").value.state)
+    }
+
+    @Test
+    fun `UI 姿态 Send：预办事实被尊重（不重落用户行）`() = runTest {
+        val stack = buildTurnStack(backgroundScope, listOf(listOf(text("答"), done())))
+        stack.messages.rows += userRow("u1", "预办的用户行")
+
+        val runId = stack.kernel.submit(
+            TurnRequest.Send(
+                sessionId = "s1",
+                input = listOf(ChatMessagePart.Text("hi")),
+                replyId = "r1",
+                persistedUserId = "u1",
+                promptHistory = listOf(userRow("u1", "预办的用户行")),
+                assistantId = "a1",
+            ),
+        )
+        runCurrent()
+        stack.kernel.await(runId)
+
+        // 预办尊重：用户行不重落、回复挂预办锚
+        assertEquals(1, stack.messages.rows.count { it.role == ChatRole.User }, "预办用户行不重复落库")
+        assertNull(stack.messages.lastUserSource)
+        assertEquals("r1", stack.presenter.persistReplies.single().replyId)
+        assertEquals("u1", stack.presenter.persistReplies.single().parentOrTarget)
+    }
+
+    @Test
+    fun `工具轮：两步收口，工具结果回填进回复 parts`() = runTest {
+        val stack = buildTurnStack(
+            backgroundScope,
+            listOf(
+                listOf(text("先查"), ChatStreamEvent.ToolCalls(listOf(toolCall("c1", "read_file"))), done()),
+                listOf(text("最终答"), done()),
+            ),
+        )
+
+        val runId = stack.kernel.submit(
+            TurnRequest.Send("s1", listOf(ChatMessagePart.Text("hi")), source = RunSource.JOB),
+        )
+        runCurrent()
+        stack.kernel.await(runId)
+
+        assertEquals(2, stack.stream.calls, "两轮请求")
+        assertEquals(1, stack.dispatcher.calls)
+        val parts = stack.presenter.persistReplies.single().parts
+        assertTrue(parts.filterIsInstance<ChatMessagePart.Tool>().any { it.toolCallId == "c1" }, "工具结果回填成 Tool part")
+        assertTrue(parts.any { it is ChatMessagePart.Text && it.content == "最终答" })
+    }
+
+    @Test
+    fun `Regenerate 用户目标：清下游重答，回复挂本版本行`() = runTest {
+        val stack = buildTurnStack(backgroundScope, listOf(listOf(text("重答"), done())))
+        stack.messages.rows += userRow("u0", "原问题")
+        stack.messages.rows += assistantRow("a0", "旧答", parent = "u0")
+
+        val runId = stack.kernel.submit(
+            TurnRequest.Regenerate(sessionId = "s1", targetMessageId = "u0", replyId = "r9", assistantId = "a1"),
+        )
+        runCurrent()
+        stack.kernel.await(runId)
+
+        assertEquals("u0", stack.messages.resetAfterCalled, "用户目标先清下游")
+        assertEquals("r9", stack.presenter.persistReplies.single().replyId)
+        assertEquals("u0", stack.presenter.persistReplies.single().parentOrTarget, "新回复 parentId = 本版本行")
+    }
+
+    @Test
+    fun `Regenerate 助手目标：原位替换走 persistRegenerate`() = runTest {
+        val stack = buildTurnStack(backgroundScope, listOf(listOf(text("新版"), done())))
+        stack.messages.rows += userRow("u0", "问题")
+        stack.messages.rows += assistantRow("a0", "旧答", parent = "u0")
+
+        val runId = stack.kernel.submit(
+            TurnRequest.Regenerate(sessionId = "s1", targetMessageId = "a0", replyId = "r8", assistantId = "a1"),
+        )
+        runCurrent()
+        stack.kernel.await(runId)
+
+        assertNull(stack.messages.resetAfterCalled, "助手目标不清下游")
+        assertEquals("a0", stack.presenter.persistRegenerates.single().parentOrTarget)
+        assertTrue(stack.presenter.persistReplies.isEmpty())
+    }
+
+    @Test
+    fun `Subagent：真子代理管线自持一轮并回调终局`() = runTest {
+        val stack = buildTurnStack(backgroundScope, listOf(listOf(text("子答"), done())))
+        var finished: SessionTurnResult? = null
+
+        val runId = stack.kernel.submit(
+            TurnRequest.Subagent(
+                sessionId = "s1",
+                spec = SessionTurnRequest(
+                    sessionId = "s1",
+                    input = listOf(ChatMessagePart.Text("子代理问")),
+                    onFinished = { finished = it },
+                ),
+            ),
+        )
+        runCurrent()
+        stack.kernel.await(runId)
+
+        // 子代理管线直落 messageRepo（不经表现层端口）
+        assertEquals(1, stack.messages.rows.count { it.role == ChatRole.User })
+        assertEquals(1, stack.messages.rows.count { it.role == ChatRole.Assistant && it.parts.any { p -> p is ChatMessagePart.Text && p.content == "子答" } })
+        assertTrue(stack.presenter.persistReplies.isEmpty(), "子代理不经表现层端口")
+        val result = finished
+        assertEquals(SessionTurnResult.Status.COMPLETED, result?.status)
+        assertTrue(result?.messageId?.isNotEmpty() == true, "终局 messageId 回报内核")
+    }
+}
