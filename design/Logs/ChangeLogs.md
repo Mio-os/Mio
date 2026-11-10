@@ -1,3 +1,10 @@
+## 2026-11-11 · 内核服务化 T9.3-StepB 落地（#81 P9 主体第二刀）：SubagentTurnRunner——子代理管线进 core
+
+- **改了什么**：`core:agent/orchestrate/SubagentTurnRunner.kt`——HeadlessTurnRunner 的管线本体（execute/runTurn/settle + runner lazy 装配）整体随迁 core，依赖全为 core 接口（resolver/仓库/promptAssembler/recorder/事件总线）；feature HeadlessTurnRunner 降为内核客户端薄壳（kernel + pipeline 两参：start 提交数据 / execute 委托 core / cancel 走内核）；**selection 无引用构造参数随迁退役**（零冗余）；ChatModule 注册 SubagentTurnRunner 单例（ToolCatalog lazy 破构造环）。
+- **影响面**：子代理/记忆沉淀/AUTO 任务三条回合路径的管线本体自此住 core；行为零漂移（逐字随迁）；内核客户端语义不变。
+- **验证**：`:core:agent:test` + `:feature:chat:testDebugUnitTest` + lineGate + `:app:compileDebugKotlin` 全绿。
+- **连带文档**：服务化方案.md §6 + FILETREE（orchestrate +1、HeadlessTurnRunner/ChatModule 条目刷新）+ 本条。
+
 ## 2026-11-11 · 内核服务化 T9.3-StepA 落地（#81 P9 主体第一刀）：生成适配层随迁 + TurnPresenter 端口
 
 - **改了什么**：

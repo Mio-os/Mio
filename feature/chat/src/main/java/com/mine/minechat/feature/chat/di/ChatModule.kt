@@ -73,12 +73,11 @@ val chatModule = module {
     single<com.mine.minechat.core.kernel.AgentKernel> {
         get<ChatGenerationHost>().turnKernel
     }
-    // 任意会话一轮生成：实现住本模块，core:tools 只认 domain 接口；ToolCatalog/Dispatcher 用 lazy 断开构造环。
+    // 子代理回合管线（#81 T9.3 SubagentPipeline，core:agent/orchestrate）：resolve→generate→persist 与结算；
+    // ToolCatalog/Dispatcher 用 lazy 断开构造环。
     single {
         val koin = getKoin()
-        HeadlessTurnRunner(
-            kernel = get<ChatGenerationHost>().turnKernel,
-            selection = get(),
+        com.mine.minechat.core.agent.orchestrate.SubagentTurnRunner(
             modelRepo = get(),
             providerRepo = get(),
             chatStreamRepo = get(),
@@ -90,11 +89,17 @@ val chatModule = module {
             promptAssembler = get(),
             messageRepo = get(),
             sessionRepo = get(),
-            assistantRepo = get(),
             resolver = get(),
             settingsRepo = get(),
             events = get(),
             recorder = get(),
+        )
+    }
+    // 任意会话一轮生成：实现住本模块，core:tools 只认 domain 接口。
+    single {
+        HeadlessTurnRunner(
+            kernel = get<ChatGenerationHost>().turnKernel,
+            pipeline = get(),
         )
     }
     // domain 接口别名（core:tools 消费面）：转发到上面的具体型注册
