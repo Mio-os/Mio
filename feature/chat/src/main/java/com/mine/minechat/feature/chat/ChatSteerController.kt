@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.chat
 
+import com.mine.minechat.core.agent.AgentFeedHub
 import com.mine.minechat.core.model.ChatMessagePart
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update

@@ -1,6 +1,8 @@
 package com.mine.minechat.feature.chat
 
 import android.app.Application
+import com.mine.minechat.core.agent.AgentFeedHub
+import com.mine.minechat.core.agent.orchestrate.ChatGenerationRunner
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.greeting.GreetingSeeder
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler

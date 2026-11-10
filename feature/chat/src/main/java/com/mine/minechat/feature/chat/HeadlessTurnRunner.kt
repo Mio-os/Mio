@@ -1,6 +1,7 @@
 package com.mine.minechat.feature.chat
 
 import com.mine.minechat.core.agent.AgentLoopListener
+import com.mine.minechat.core.agent.orchestrate.ChatGenerationRunner
 import com.mine.minechat.core.agent.runtime.GenerationScope
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler

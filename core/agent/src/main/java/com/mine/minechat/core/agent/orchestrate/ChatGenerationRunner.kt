@@ -1,5 +1,6 @@
-package com.mine.minechat.feature.chat
+package com.mine.minechat.core.agent.orchestrate
 
+import com.mine.minechat.core.agent.AgentFeedHub
 import com.mine.minechat.core.agent.AgentLoop
 import com.mine.minechat.core.agent.AgentSessionInfo
 import com.mine.minechat.core.agent.runtime.ChatAgentPorts
@@ -9,7 +10,6 @@ import com.mine.minechat.core.agent.runtime.finalParts
 import com.mine.minechat.core.agent.runtime.resolveLocalTools
 import com.mine.minechat.core.agent.runtime.resolveModelId
 import com.mine.minechat.core.domain.prompt.pipeline.ChatInputMapper
-import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
 import com.mine.minechat.core.domain.repository.McpServerRepository
@@ -30,7 +30,6 @@ import com.mine.minechat.core.model.GenerationStatsCollector
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TokenUsage
-import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.session.SessionRecorder
 import kotlinx.coroutines.CancellationException
@@ -38,9 +37,10 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
-// 聊天生成适配层：解析模型/工具 → 建 ChatAgentPorts → 交给 AgentLoop 跑回合（循环本体在 core:agent）。
+// 聊天生成适配层（T9.3 自 feature:chat 随迁 core:agent/orchestrate）：解析模型/工具 → 建 ChatAgentPorts →
+// 交给 AgentLoop 跑回合（循环本体在 core:agent）。依赖全为 core 接口 + 注入口，纯 JVM 零 UI。
 // 契约：流正常收尾且归一非空才落库；中断也落库（persistPartial）；轮数不设界（maxSteps = Int.MAX_VALUE）。
-internal class ChatGenerationRunner(
+class ChatGenerationRunner(
     private val modelRepo: ModelRepository,
     private val providerRepo: ProviderRepository,
     private val chatStreamRepo: ChatStreamRepository,
@@ -80,12 +80,12 @@ internal class ChatGenerationRunner(
         onRoundAwaiting: () -> Unit,
         persist: suspend (parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, startedAt: Long, finishedAt: Long) -> Unit,
         onDelta: (parts: List<ChatMessagePart>) -> Unit,
-        // 回合/步边界上报：由内核 RunProgress 经 ChatTurnExecutor 传入；默认零成本。
+        // 回合/步边界上报：由内核 RunProgress 经执行体传入；默认零成本。
         listener: com.mine.minechat.core.agent.AgentLoopListener = com.mine.minechat.core.agent.AgentLoopListener.None,
         scope: GenerationScope? = null, // 无头生成覆盖（子代理）；null = 主聊天当前选中 + 助手当前值
         sessionModelId: String? = null, // 本会话的模型（会话级权威，见 [resolveModelId]）
         // 每步现读整个会话行的取值口——中途改模型/注入模式/采样/工具下一步立刻生效；null = 冻结模式（测试/headless）
-        sessionRefresher: (suspend () -> ChatSession?)? = null,
+        sessionRefresher: (suspend () -> com.mine.minechat.core.model.ChatSession?)? = null,
         // 步边界领到插话的段切换动作（落 user 行 + 登记新段在飞态 + 换落库锚）；null = 不支持轮内注入（回退收段）。
         onSteerClaimed: (suspend (List<com.mine.minechat.core.agent.PendingInput>) -> Unit)? = null,
     ) {
@@ -218,3 +218,6 @@ internal class ChatGenerationRunner(
         }
     }
 }
+
+// 中断但半截已落库（取消/失败路径 persistPartial 成功后换装上抛——消费方文案「已保留已生成的内容」）。
+class InterruptedWithPersistedPartial(val original: Throwable) : Exception(original.message, original)

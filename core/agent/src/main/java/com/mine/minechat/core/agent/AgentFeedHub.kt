@@ -1,14 +1,13 @@
-package com.mine.minechat.feature.chat
+package com.mine.minechat.core.agent
 
-import com.mine.minechat.core.agent.InboxSteer
-import com.mine.minechat.core.agent.InboxTurn
 import com.mine.minechat.core.model.ChatMessagePart
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.StateFlow
 
 // 「生成中待发送输入」的接线面：按会话登记当前在飞循环的投递口与快照，供输入栏够到正在跑的那一轮。
 // 两档：steer = 立即插话（下一步边界生效）；followUp = 排队（本轮收口后送达）。没登记则回退普通发送。
-internal class AgentFeedHub {
+// （T9.3 自 feature:chat 随迁 core:agent，纯 JVM 零 UI。）
+class AgentFeedHub {
 
     // 投递口：立即（nextStep）/ 排队（nextTurn）。
     private val steerSinks = ConcurrentHashMap<String, (List<ChatMessagePart>) -> String?>()

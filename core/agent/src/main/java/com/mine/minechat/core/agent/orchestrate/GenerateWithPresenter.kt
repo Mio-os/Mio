@@ -1,21 +1,24 @@
-package com.mine.minechat.feature.chat
+package com.mine.minechat.core.agent.orchestrate
 
 import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.agent.PendingInput
 import com.mine.minechat.core.agent.runtime.GenerationScope
+import com.mine.minechat.core.domain.session.TurnPresenter
 import com.mine.minechat.core.domain.tool.TurnIdentity
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.SessionConfig
 
-// 唯一的生成+落库调用（UI 路径与程序化路径共用）：persist→writer.persistReply 只有这一份；
-// 流式渲染走投影层驱动 writer，onFirstToken/onRoundAwaiting 保留（低频生命周期事件）；register/错误处理/appendUser 由 caller 各自管。
+// 唯一的生成+落库调用（UI 路径与程序化路径共用）：persist→presenter.persistReply 只有这一份；
+// 流式渲染走投影层驱动表现层，onFirstToken/onRoundAwaiting 保留（低频生命周期事件）；
+// register/错误处理/appendUser 由 caller 各自管。（T9.3 自 feature:chat GenerateWithWriter 随迁，
+// writer → TurnPresenter 端口化；表现层实现 = feature:chat ChatTimelineWriter。）
 // 身份即数据：identity 由调用方从 TurnRequest 构造显式传入，随生成链下传到每个工具调用。
 // 插话轮内注入：landSteer 由 caller 注入（落 user 行 + 登记新段在飞态）；锚随段切换，persist 恒读当前段锚。
-internal suspend fun ChatGenerationRunner.generateWithWriter(
+suspend fun ChatGenerationRunner.generateWithPresenter(
     identity: TurnIdentity,
-    writer: ChatTimelineWriter,
+    presenter: TurnPresenter,
     replyId: String,
     sessionId: String,
     userId: String,
@@ -28,7 +31,7 @@ internal suspend fun ChatGenerationRunner.generateWithWriter(
     scope: GenerationScope? = null,
     // 每步现读整个会话行——中途改模型/注入模式/采样/工具下一步立刻生效；null = 冻结模式。
     sessionRefresher: (suspend () -> com.mine.minechat.core.model.ChatSession?)? = null,
-    // 步边界插话落地器（caller 注入，闭包自带依赖：见 SteerInjection.landSteerSegment）；null = 不支持轮内注入（回退收段语义）。
+    // 步边界插话落地器（caller 注入，闭包自带依赖）；null = 不支持轮内注入（回退收段语义）。
     landSteer: (suspend (List<PendingInput>) -> Pair<String, String>)? = null,
 ) {
     var persisted = false
@@ -47,10 +50,10 @@ internal suspend fun ChatGenerationRunner.generateWithWriter(
         persist = { p, usedModelId, usage, lastUsage, stats, startedAt, finishedAt ->
             if (!persisted) {
                 persisted = true
-                writer.persistReply(segReplyId, sessionId, segParentId, p, usedModelId, usage, lastUsage, stats, startedAt, finishedAt)
+                presenter.persistReply(segReplyId, sessionId, segParentId, p, usedModelId, usage, lastUsage, stats, startedAt, finishedAt)
             }
         },
-        // 流式渲染走投影层（kernel.events → KernelEventProjection → writer）
+        // 流式渲染走投影层（kernel.events → 表现层投影）
         onDelta = { },
         listener = listener,
         scope = scope,

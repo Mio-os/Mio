@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.chat
 
+import com.mine.minechat.core.agent.orchestrate.InterruptedWithPersistedPartial
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.ConnectException

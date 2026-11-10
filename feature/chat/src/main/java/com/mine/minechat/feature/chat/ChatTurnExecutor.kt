@@ -1,6 +1,8 @@
 package com.mine.minechat.feature.chat
 
 import com.mine.minechat.core.agent.AgentLoopListener
+import com.mine.minechat.core.agent.orchestrate.ChatGenerationRunner
+import com.mine.minechat.core.agent.orchestrate.generateWithPresenter
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.session.SessionResolution
@@ -74,9 +76,9 @@ internal class ChatTurnExecutor(
             flowService.execute(request, listener, identity)
             return
         }
-        runner().generateWithWriter(
+        runner().generateWithPresenter(
             identity = identity,
-            writer = writer,
+            presenter = writer,
             replyId = replyId,
             sessionId = request.sessionId,
             userId = userId,

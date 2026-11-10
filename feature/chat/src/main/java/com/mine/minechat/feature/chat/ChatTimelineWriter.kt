@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.update
 
 // 在飞生成注册表 + 生成结果落库收尾：注册表键 = LiveGeneration.replyId（会话内唯一），
 // [_live] 全项目只准本类写；流式增量经 StreamFrameCoalescer 落屏合并窗口（约一帧一次）。
+// T9.3：实现 core:domain TurnPresenter 端口——core 管道（orchestrate）经接口够到本类，乐观上屏/流式合并留表现层。
 internal class ChatTimelineWriter(
     private val messageRepo: MessageRepository,
     // 开场白播种协作。
@@ -26,13 +27,19 @@ internal class ChatTimelineWriter(
     private val onPersisted: (String, List<ChatMessagePart>) -> Unit = { _, _ -> },
     // 落屏合并窗口的排期（宿主注入 `scope.launch { delay(STREAM_COALESCE_MS); … }`）。
     scheduleFlush: (block: () -> Unit) -> Unit,
-) {
+) : com.mine.minechat.core.domain.session.TurnPresenter {
 
     // 增量落屏合并器（每个窗口每个在飞生成至多写一次；判据与语义见 [StreamFrameCoalescer]）。
     private val coalescer = StreamFrameCoalescer(scheduleFlush = scheduleFlush, onFlush = ::commitParts)
 
     // 已删除会话的墓碑：删除用例在取消生成之前登记，此后所有落库入口一律静默跳过（挡住删除与落库的竞态）。
     private val deletedSessions = mutableSetOf<String>()
+
+    // ---- TurnPresenter 端口（T9.3）：core 管道经接口够到本类 ----
+
+    // 端口形态登记（三参展开为 LiveGeneration；表现层私有形状不外泄）。
+    override fun register(replyId: String, sessionId: String, assistantId: String) =
+        register(LiveGeneration(replyId = replyId, sessionId = sessionId, assistantId = assistantId))
 
     // 登记会话已删（删除用例调用；必须先于取消/删库，才能挡住已经越过挂起点的迟到写）。
     fun markDeleted(sessionId: String) {
@@ -79,14 +86,14 @@ internal class ChatTimelineWriter(
     }
 
     // 摘掉在飞态（收尾终局；幂等——落库路径与宿主 `finally` 都会调）。先丢弃待补发，防「已摘除又补写」。
-    fun remove(replyId: String) {
+    override fun remove(replyId: String) {
         coalescer.clear(replyId)
         _live.update { it - replyId }
     }
 
     // 新轮收尾：助手回复落库（parts 全量）→ reload → 摘在飞态 → 完成通知——reload 必须先于摘除，
     // 否则屏上会先少掉流式气泡再补上（肉眼可见的一帧空洞）。
-    suspend fun persistReply(
+    override suspend fun persistReply(
         replyId: String,
         sessionId: String,
         parentId: String,
@@ -119,7 +126,7 @@ internal class ChatTimelineWriter(
     }
 
     // 重生成收尾：落库新版本（parts 全量）→ 刷新目标会话时间线（顺序契约同 [persistReply]）。
-    suspend fun persistRegenerate(
+    override suspend fun persistRegenerate(
         replyId: String,
         sessionId: String,
         existingId: String,

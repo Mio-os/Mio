@@ -1,3 +1,13 @@
+## 2026-11-11 · 内核服务化 T9.3-StepA 落地（#81 P9 主体第一刀）：生成适配层随迁 + TurnPresenter 端口
+
+- **改了什么**：
+  - **core:domain**：`session/TurnPresenter.kt` 新端口——core 管道对 UI 的唯一缝（register 在飞气泡登记 / persistReply / persistRegenerate 落库+表现层扇出 / remove 幂等摘除）；流式内容不经本口（走 kernel.events）。
+  - **core:agent**：`AgentFeedHub` 自 feature:chat 随迁（纯 JVM 接线面）；`orchestrate/ChatGenerationRunner.kt` 生成适配层随迁（含 InterruptedWithPersistedPartial）；`orchestrate/GenerateWithPresenter.kt` = 原 GenerateWithWriter 随迁 + writer→TurnPresenter 端口化（generateWithPresenter）。
+  - **feature:chat**：ChatTimelineWriter 实现 TurnPresenter（register 端口形态三参展开 LiveGeneration，persist 两入口/remove 标 override）；四文件删除（AgentFeedHub/ChatGenerationRunner/GenerateWithWriter/ChatGenerationInterrupt）；消费方 import 与调用点改指 core（ChatTurnExecutor/ChatProgrammaticTurns 改调 generateWithPresenter、FlowTurnService/HeadlessTurnRunner/ChatSendCoordinator/ChatSteerController/ChatModule/GenerationErrorText 同步）。
+- **影响面**：行为零漂移（调用链逐字保持，仅包名与端口形态变化）；core:agent/orchestrate 至此持有解析（T9.1）+ 压缩（T9.2）+ 生成适配层（本步）三件——T9.3 四管道搬家的地基齐。
+- **验证**：`:core:agent:test` + `:feature:chat:testDebugUnitTest` + lineGate + `:app:compileDebugKotlin` 全绿。
+- **连带文档**：服务化方案.md §6 实施记录 + FILETREE（domain session +1、agent 主树 +AgentFeedHub、orchestrate +2、feature:chat 四条目删/多条目刷新）+ 本条。
+
 ## 2026-11-11 · 内核服务化 T9.2 落地（#81 P9 第二件）：ContextBudget——压缩判定与执行进 core
 
 - **改了什么**：

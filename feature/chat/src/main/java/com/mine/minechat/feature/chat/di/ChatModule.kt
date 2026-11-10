@@ -1,6 +1,7 @@
 package com.mine.minechat.feature.chat.di
 
 import android.content.Context
+import com.mine.minechat.core.agent.AgentFeedHub
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.minechat.core.domain.prompt.regex.DisplayRegexTransformer
 import com.mine.minechat.core.domain.session.SessionTurnService
@@ -16,7 +17,6 @@ import com.mine.minechat.feature.chat.ChatSessionNavigator
 import com.mine.minechat.feature.chat.HeadlessTurnRunner
 import com.mine.minechat.feature.chat.ChatViewModel
 import com.mine.minechat.feature.chat.AgentEventWiring
-import com.mine.minechat.feature.chat.AgentFeedHub
 import com.mine.minechat.feature.chat.AutomationDeliverWiring
 import com.mine.minechat.feature.chat.SessionDeletion
 import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore

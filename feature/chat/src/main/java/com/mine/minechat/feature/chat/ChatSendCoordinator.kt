@@ -1,6 +1,7 @@
 package com.mine.minechat.feature.chat
 
 import android.app.Application
+import com.mine.minechat.core.agent.AgentFeedHub
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.SessionRepository

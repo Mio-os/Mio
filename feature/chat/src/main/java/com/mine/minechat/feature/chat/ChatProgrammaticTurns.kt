@@ -1,6 +1,8 @@
 package com.mine.minechat.feature.chat
 
 import com.mine.minechat.core.agent.AgentLoopListener
+import com.mine.minechat.core.agent.orchestrate.ChatGenerationRunner
+import com.mine.minechat.core.agent.orchestrate.generateWithPresenter
 import com.mine.minechat.core.agent.runtime.GenerationScope
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
@@ -95,9 +97,9 @@ internal class ChatProgrammaticTurns(
                 runSource = source,
                 rootSessionId = sessionId,
             )
-            runner().generateWithWriter(
+            runner().generateWithPresenter(
                 identity = identity,
-                writer = writer,
+                presenter = writer,
                 replyId = replyId,
                 sessionId = sessionId,
                 userId = userId,
