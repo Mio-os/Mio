@@ -58,6 +58,8 @@ internal class ChatGenerationHost(
     internal val sessionRepo: SessionRepository,
     // 会话任务解析口（T9.1）：程序化轮与执行体共用；装配在 ChatModule（T9.4 上移 app）。
     internal val taskResolver: com.mine.minechat.core.domain.session.SessionTaskResolver,
+    // 上下文压缩决策口（T9.2）：发送前钩子与手动档共用；判定与执行在 core。
+    internal val contextBudget: com.mine.minechat.core.domain.session.ContextBudget,
     // 插话后台落行（redirectSteer）用；扩展动作面在 ChatGenerationHostActions.kt。
     internal val messageRepo: MessageRepository,
     private val settingsRepo: SettingsRepository,
@@ -209,13 +211,11 @@ internal class ChatGenerationHost(
             uiState = _uiState,
             selection = selection,
             assistantRepo = assistantRepo,
-            sessionRepo = sessionRepo,
             messageRepo = messageRepo,
-            modelRepo = modelRepo,
-            settingsRepo = settingsRepo,
             sessions = sessions,
             writer = writer,
-            engine = ContextCompressor(modelRepo, providerRepo.value, chatStreamRepo.value),
+            // 压缩决策口（T9.2）：判定与执行在 core:agent/orchestrate；本壳只做回音映射。
+            budget = contextBudget,
             errorEvents = _errorEvents,
             noticeEvents = _noticeEvents,
         )

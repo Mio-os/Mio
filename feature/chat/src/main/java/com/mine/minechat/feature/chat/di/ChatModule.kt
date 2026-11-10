@@ -42,6 +42,11 @@ val chatModule = module {
     single<com.mine.minechat.core.domain.session.SessionTaskResolver> {
         com.mine.minechat.core.agent.orchestrate.SessionTaskResolverImpl(get(), get())
     }
+    // 上下文压缩决策口（T9.2，服务化方案）：判定 + 执行在 core:agent/orchestrate；引擎 = ContextCompressor。
+    single<com.mine.minechat.core.domain.session.ContextBudget> {
+        val engine = com.mine.minechat.core.domain.task.ContextCompressor(get(), get(), get())
+        com.mine.minechat.core.agent.orchestrate.ContextBudgetImpl(get(), get(), get(), get(), engine::compress)
+    }
     // ST 组装管线接线面：各仓库 → PromptBuilder；Settings/Model 仓储供宏接线，Memory 仓储供记忆注入六宏，
     // Skill 仓储供 {{skill}} 技能目录宏（#72 M6 L1，只承载描述）。
     // 生成中插话两层入口（steer=步内 / followUp=回合后）：宿主与发送协调器共用同一份登记表。
@@ -109,6 +114,7 @@ val chatModule = module {
             assistantRepo = get(),
             sessionRepo = get(),
             taskResolver = get(),
+            contextBudget = get(),
             messageRepo = get(),
             settingsRepo = get(),
             agentEvents = get(),

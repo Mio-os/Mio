@@ -1,3 +1,13 @@
+## 2026-11-11 · 内核服务化 T9.2 落地（#81 P9 第二件）：ContextBudget——压缩判定与执行进 core
+
+- **改了什么**：
+  - **core:domain**：`session/ContextBudget.kt` 新接口——`fold(assistant, sessionId, chain, trigger, pendingInput) → BudgetOutcome`（Compressed{chain, foldedCount} / Skipped{reason?——null=静默} / Failed{reason?}）；绝不抛（取消除外），Skip/失败 ⇒ 原链照发。
+  - **core:agent**：`orchestrate/ContextBudgetImpl.kt`——ChatCompressor 的判定接线（config 五件：compressModelId 经 TaskModelResolver(config) / windowTokens 走 resolveModelId 同发送链路取聊天模型 / trigger·keep·ratio 原样不夹范围）+ 执行（引擎 → insertSummary → 接回缝上）整体下沉；引擎经注入 lambda 保可测（生产 = ContextCompressor::compress）；`ContextBudgetImplTest` 5 例（手动档越线落摘要接缝/自动档未越线/引擎失败/引擎抛异常/会话行不在静默）。
+  - **feature:chat**：ChatCompressor 降为 UI 壳——判定与执行改调 budget.fold，Skip 文案/失败降级提示/手动成功轻提示全留 UI（core 只带原因不带文案，通知时序与文案逐字保持）；构造面瘦身（sessionRepo/modelRepo/settingsRepo/engine 四参退役，换 budget 一参）；ChatModule 注册 ContextBudgetImpl 单例、Host/ScopedFactory 注入。
+- **影响面**：压缩决策自 feature:chat 收编进 core（T9.3 SendPipeline 自持压缩的地基）；UI 行为零漂移；自动压缩功能逻辑无变化。
+- **验证**：`:core:agent:test`（+5）+ `:feature:chat:testDebugUnitTest` + lineGate + `:app:compileDebugKotlin` 全绿。
+- **连带文档**：服务化方案.md §6 实施记录 + 分家台账 T9.2 勾选 + FILETREE（domain session 区 +1、agent orchestrate/ +1、测试区刷新、ChatCompressor/ChatModule 条目刷新）+ 本条。
+
 ## 2026-11-11 · 内核服务化 T9.1 落地（#81 P9 首件）：SessionTaskResolver——会话+助手解析统一进 core
 
 - **改了什么**：

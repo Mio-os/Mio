@@ -1,55 +1,35 @@
 package com.mine.minechat.feature.chat
 
-import com.mine.minechat.core.agent.runtime.resolveModelId
 import com.mine.minechat.core.domain.ChatSelection
-import com.mine.minechat.core.domain.prompt.macro.MacroContext
-import com.mine.minechat.core.domain.prompt.pipeline.PromptRouteResolver
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
-import com.mine.minechat.core.domain.repository.ModelRepository
-import com.mine.minechat.core.domain.repository.SessionRepository
-import com.mine.minechat.core.domain.repository.SettingsRepository
-import com.mine.minechat.core.domain.task.CompressConfig
-import com.mine.minechat.core.domain.task.CompressionBudget
-import com.mine.minechat.core.domain.task.CompressionOutcome
-import com.mine.minechat.core.domain.task.CompressionPlanner
-import com.mine.minechat.core.domain.task.ContextCompressor
-import com.mine.minechat.core.domain.task.Decision
-import com.mine.minechat.core.domain.task.FoldPlan
+import com.mine.minechat.core.domain.session.BudgetOutcome
+import com.mine.minechat.core.domain.session.ContextBudget
 import com.mine.minechat.core.domain.task.SkipReason
-import com.mine.minechat.core.domain.task.TaskModelResolver
 import com.mine.minechat.core.domain.task.Trigger
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessage
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 // 本轮发送该用哪条历史：摘要已接在缝上的新链 + 是否真压过（真压过 ⇒ 调用方需重载一次把摘要卡带上屏）。
 internal data class SendHistory(val chain: List<ChatMessage>, val compressed: Boolean)
 
-// 上下文压缩的聊天侧接线：把「判定 → 生成摘要 → 落摘要行 → 给出本轮该用的链」收成一个协作类，
-// 手动（立即压缩）与自动（发送前钩子）共用，门禁全在 CompressionPlanner.decide。
-// 铁律：失败绝不阻塞发送（forSend 不抛异常，只透传取消）；不碰 prompt 管线，只落摘要行 + 返回内存版链。
-// 提示文案用中文字面量（非组合代码拿不到 Context）。
+// 上下文压缩的聊天侧接线（判定与执行已下沉 core:agent/orchestrate/ContextBudgetImpl，T9.2）：
+// 本类只剩 UI 壳——发送前钩子 / 手动档入口 + Skip/失败回音（文案在此，core 只带原因不带文案）。
+// 铁律：失败绝不阻塞发送（forSend 不抛异常，只透传取消）；不碰 prompt 管线。
 internal class ChatCompressor(
     private val scope: CoroutineScope,
     private val uiState: MutableStateFlow<ChatUiState>,
     private val selection: ChatSelection,
     private val assistantRepo: AssistantRepository,
-    // 压缩四件读会话 config 快照（无会话 = 回退助手一次）。
-    private val sessionRepo: SessionRepository,
     private val messageRepo: MessageRepository,
-    // 只为取分母（聊天模型的上下文窗口）——判定用的那条链与它无关。
-    private val modelRepo: ModelRepository,
-    private val settingsRepo: SettingsRepository,
     private val sessions: ChatSessionManager,
     private val writer: ChatTimelineWriter,
-    private val engine: ContextCompressor,
+    // 压缩决策口（T9.2）：判定 + 执行全在 core；本壳只映射回音。
+    private val budget: ContextBudget,
     // 压缩失败的降级提示（发送路径上失败 = 本轮照发，用户需知情）。
     private val errorEvents: MutableSharedFlow<String>,
     // 手动压缩成功的轻提示。
@@ -64,8 +44,19 @@ internal class ChatCompressor(
         chain: List<ChatMessage>,
         pendingInput: String,
     ): SendHistory {
-        val folded = fold(assistant, sessionId, chain, Trigger.Auto, pendingInput)
-        return SendHistory(folded ?: chain, folded != null)
+        val outcome = budget.fold(assistant, sessionId, chain, Trigger.Auto, pendingInput)
+        return when (outcome) {
+            is BudgetOutcome.Compressed -> SendHistory(outcome.chain, true)
+            is BudgetOutcome.Skipped -> {
+                // 自动档 Skip 静默（notifySkip 内部判 Manual 才出声，语义与下沉前一致）
+                notifySkip(Trigger.Auto, outcome.reason)
+                SendHistory(chain, false)
+            }
+            is BudgetOutcome.Failed -> {
+                notifyFailure(Trigger.Auto, outcome.reason)
+                SendHistory(chain, false)
+            }
+        }
     }
 
     // 手动档（配置窗「立即压缩」）：压当前显示会话，每条 Skip/失败都给 Snackbar（自动档静默）。
@@ -83,102 +74,21 @@ internal class ChatCompressor(
         scope.launch {
             val assistant = assistantRepo.getById(selection.currentAssistantId.value) ?: return@launch
             val chain = messageRepo.getTimeline(sessionId).messages
-            if (fold(assistant, sessionId, chain, Trigger.Manual, pendingInput = "") != null) {
-                // 手动档没有随后的生成收尾来重载 ⇒ 这里自己刷一次，摘要卡当场可见
-                sessions.reload(sessionId)
+            when (val outcome = budget.fold(assistant, sessionId, chain, Trigger.Manual, pendingInput = "")) {
+                is BudgetOutcome.Compressed -> {
+                    noticeEvents.tryEmit("已压缩历史：${outcome.foldedCount} 条折叠为摘要")
+                    // 手动档没有随后的生成收尾来重载 ⇒ 这里自己刷一次，摘要卡当场可见
+                    sessions.reload(sessionId)
+                }
+                is BudgetOutcome.Skipped -> notifySkip(Trigger.Manual, outcome.reason)
+                is BudgetOutcome.Failed -> notifyFailure(Trigger.Manual, outcome.reason)
             }
         }
     }
-
-    // 判定 + 执行。返回接好摘要的新链，或 null = 本轮不压（原链照用）。Skip/失败只对手动档出声。
-    private suspend fun fold(
-        assistant: Assistant,
-        sessionId: String,
-        chain: List<ChatMessage>,
-        trigger: Trigger,
-        pendingInput: String,
-    ): List<ChatMessage>? {
-        // #47 零引用：四件全读会话快照，缺快照才回退助手一次。
-        // 会话行不在 = 刚被删除（删除与发送赛跑）：不再压缩，直接原链返回，让发送链的墓碑门卫收尾。
-        val session = sessionRepo.getById(sessionId) ?: return null
-        val sessionConfig = PromptRouteResolver.effectiveConfig(session.config, assistant)
-        // 分母的模型行走与发送链路同一个解析序（会话模型优先，见 GenerationScope.kt）；压缩无无头覆盖 ⇒ scope = null。
-        val chatModelId = resolveModelId(
-            scope = null,
-            sessionModelId = session.modelId,
-            assistant = assistant,
-        )
-        val config = CompressConfig(
-            modelId = TaskModelResolver.compressModelId(sessionConfig),
-            // 分母 = 聊天模型的窗口（不是压缩模型的，二者常差十倍）；未手填按默认 262000，模型行缺失 ⇒ 0 ⇒ decide 拦下
-            windowTokens = TaskModelResolver.chatWindowTokens(modelRepo.getById(chatModelId)),
-            triggerPercent = sessionConfig.compressTriggerPercent,
-            // 保留比例的分母是**本次实际上下文**，由 decide 内部的 budgetTokens 承担
-            keepPercent = sessionConfig.compressKeepPercent,
-            // 原样摘来不夹范围：生效值由 CompressionPlanner.effectiveRatio 一处解析
-            ratio = sessionConfig.compressRatio,
-        )
-        val budget = CompressionBudget.historyTokens(chain, pendingInput)
-        return when (val decision = CompressionPlanner.decide(chain, config, trigger, budget)) {
-            is Decision.Skip -> {
-                notifySkip(trigger, decision.reason)
-                null
-            }
-            is Decision.Compress -> run(assistant, sessionId, chain, decision.plan, trigger)
-        }
-    }
-
-    // 一次真压缩：引擎 → 落摘要行 → 内存里把摘要接回缝上（顺序即契约）。
-    private suspend fun run(
-        assistant: Assistant,
-        sessionId: String,
-        chain: List<ChatMessage>,
-        plan: FoldPlan,
-        trigger: Trigger,
-    ): List<ChatMessage>? {
-        val profile = settingsRepo.userProfile.first()
-        val macro = MacroContext(user = profile.name, char = assistant.name)
-        val outcome = try {
-            engine.compress(plan, macro, Locale.getDefault().toLanguageTag())
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            return notifyFailure(trigger, e.message)
-        }
-        // 失败即整体失败（§7.2）：`Failed` 无半截文本，本轮原链照发
-        val success = when (outcome) {
-            is CompressionOutcome.Failed -> return notifyFailure(trigger, outcome.reason)
-            is CompressionOutcome.Success -> outcome
-        }
-
-        return try {
-            val row = messageRepo.insertSummary(
-                sessionId = sessionId,
-                id = sessions.nextId(),
-                content = success.content,
-                foldedFromId = plan.foldedFromId,
-                foldedToId = plan.foldedToId,
-                modelId = success.modelId,
-            )
-            val newChain = plan.applyTo(chain, row)
-            if (trigger == Trigger.Manual) {
-                noticeEvents.tryEmit("已压缩历史：${foldedRealCount(plan)} 条折叠为摘要")
-            }
-            newChain
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Throwable) {
-            // 落库门卫（四条）/ 接缝不匹配：链在判定与落库之间被改过 ⇒ 本轮不压，绝不半途改 prompt
-            notifyFailure(trigger, e.message)
-        }
-    }
-
-    // 折叠区里的真消息条数（不含被吸收的上一条摘要行）。
-    private fun foldedRealCount(plan: FoldPlan): Int = plan.foldedMessages.count { !CompressionPlanner.isSummary(it) }
 
     // 手动档的「没压成」回音（自动档静默）；文案对应各自门禁，逐条给。
-    private fun notifySkip(trigger: Trigger, reason: SkipReason) {
-        if (trigger != Trigger.Manual) return
+    private fun notifySkip(trigger: Trigger, reason: SkipReason?) {
+        if (trigger != Trigger.Manual || reason == null) return
         errorEvents.tryEmit(
             when (reason) {
                 SkipReason.ModelNotConfigured ->
@@ -195,11 +105,10 @@ internal class ChatCompressor(
         )
     }
 
-    private fun notifyFailure(trigger: Trigger, reason: String?): List<ChatMessage>? {
+    private fun notifyFailure(trigger: Trigger, reason: String?) {
         val text = reason?.takeIf { it.isNotBlank() } ?: "压缩失败"
         errorEvents.tryEmit(
             if (trigger == Trigger.Auto) "压缩失败：$text（本轮仍用原历史发送）" else "压缩失败：$text",
         )
-        return null
     }
 }
