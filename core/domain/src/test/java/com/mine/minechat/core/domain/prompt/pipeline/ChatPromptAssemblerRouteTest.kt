@@ -161,7 +161,6 @@ class ChatPromptAssemblerRouteTest {
         override fun preferenceSettingsSnapshot(): com.mine.minechat.core.model.PreferenceSettings = error("unused")
         override fun userProfileSnapshot(): UserProfile = error("unused")
         override val fontSettings: Flow<com.mine.minechat.core.model.FontSettings> get() = error("unused")
-        override val materialConfig: Flow<String> get() = error("unused")
         override val crashAutoLogEnabled: Flow<Boolean> get() = error("unused")
         override suspend fun setColorMode(mode: com.mine.minechat.core.model.ColorMode): Unit = error("unused")
         override suspend fun setThemeId(id: String): Unit = error("unused")
@@ -197,7 +196,6 @@ class ChatPromptAssemblerRouteTest {
         override suspend fun setFontSize(size: Int): Unit = error("unused")
         override suspend fun setFontWeight(weight: Int): Unit = error("unused")
         override suspend fun setCrashAutoLogEnabled(enabled: Boolean): Unit = error("unused")
-        override suspend fun setMaterialConfig(json: String): Unit = error("unused")
     }
 
     private class FakeModelRepo : ModelRepository {

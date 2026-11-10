@@ -3,7 +3,6 @@ package com.mine.minechat.navigation
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
-import com.mine.minechat.feature.settings.MaterialEditorScreen
 import com.mine.minechat.feature.settings.PreferenceChatScreen
 import com.mine.minechat.feature.settings.PreferenceDebugScreen
 import com.mine.minechat.feature.settings.PreferenceGeneralScreen
@@ -18,7 +17,6 @@ import com.mine.minechat.feature.settings.navigation.PreferenceChatRoute
 import com.mine.minechat.feature.settings.navigation.PreferenceDebugRoute
 import com.mine.minechat.feature.settings.navigation.PreferenceGeneralRoute
 import com.mine.minechat.feature.settings.navigation.PreferenceLayoutRoute
-import com.mine.minechat.feature.settings.navigation.PreferenceMaterialRoute
 import com.mine.minechat.feature.settings.navigation.PreferenceVisualRoute
 import com.mine.minechat.feature.settings.navigation.SettingsFontConfigRoute
 import com.mine.minechat.feature.settings.navigation.SettingsFontCreateRoute
@@ -45,9 +43,6 @@ internal fun EntryProviderScope<NavKey>.preferenceEntries(backStack: NavBackStac
             onFontConfigClick = { backStack.add(SettingsFontConfigRoute) },
         )
     }
-    entry<PreferenceMaterialRoute> {
-        MaterialEditorScreen(onBack = { backStack.removeLastOrNull() })
-    }
     entry<PreferenceChatRoute> {
         PreferenceChatScreen(onBack = { backStack.removeLastOrNull() })
     }
@@ -58,10 +53,7 @@ internal fun EntryProviderScope<NavKey>.preferenceEntries(backStack: NavBackStac
         PreferenceGeneralScreen(onBack = { backStack.removeLastOrNull() })
     }
     entry<PreferenceDebugRoute> {
-        PreferenceDebugScreen(
-            onBack = { backStack.removeLastOrNull() },
-            onMaterialClick = { backStack.add(PreferenceMaterialRoute) },
-        )
+        PreferenceDebugScreen(onBack = { backStack.removeLastOrNull() })
     }
     entry<SettingsThemeConfigRoute> {
         SettingsThemeConfigScreen(

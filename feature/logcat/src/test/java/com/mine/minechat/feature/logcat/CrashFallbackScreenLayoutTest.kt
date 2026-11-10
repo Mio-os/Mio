@@ -70,7 +70,6 @@ class CrashFallbackScreenLayoutTest {
         override val fontSettings: Flow<FontSettings> = MutableStateFlow(FontSettings())
         override val userProfile: Flow<UserProfile> = MutableStateFlow(UserProfile())
         override val crashAutoLogEnabled: Flow<Boolean> = MutableStateFlow(autoLogEnabled)
-        override val materialConfig: Flow<String> = MutableStateFlow("")
 
         override fun themeSettingsSnapshot(): ThemeSettings = ThemeSettings()
         override fun effectSettingsSnapshot(): EffectSettings = EffectSettings()
@@ -111,6 +110,5 @@ class CrashFallbackScreenLayoutTest {
         override suspend fun setFontSize(size: Int) = Unit
         override suspend fun setFontWeight(weight: Int) = Unit
         override suspend fun setCrashAutoLogEnabled(enabled: Boolean) = Unit
-        override suspend fun setMaterialConfig(json: String) = Unit
     }
 }

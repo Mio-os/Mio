@@ -18,10 +18,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.model.ColorMode
 import com.mine.minechat.core.domain.repository.SettingsRepository
-import com.mine.minechat.core.designsystem.theme.style.LocalMaterialConfig
 import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.minechat.core.designsystem.theme.style.MaterialConfig
-import com.mine.minechat.core.designsystem.theme.style.MaterialConfigCodec
 import com.mine.minechat.core.designsystem.theme.style.rememberSurfaceEngine
 import com.mine.minechat.feature.chat.ChatSessionNavigator
 import com.mine.minechat.feature.logcat.CrashFallbackScreen
@@ -78,35 +75,28 @@ class MainActivity : ComponentActivity() {
                 customThemes = themeSettings.customThemes,
                 scrollBounce = effectSettings.scrollBounce,
             ) {
-                // 材质配置（P5）：DataStore JSON → 解码 → 全树广播；改完即时生效
-                val materialConfigJson by settingsRepository.materialConfig.collectAsStateWithLifecycle(initialValue = "")
-                val materialConfig = remember(materialConfigJson) {
-                    if (materialConfigJson.isBlank()) MaterialConfig() else MaterialConfigCodec.decode(materialConfigJson)
-                }
-                CompositionLocalProvider(LocalMaterialConfig provides materialConfig) {
-                    // 根层引擎（正规化）：全树带配置的派发底座（玻璃关）；聊天页自带玻璃闸引擎覆盖
-                    CompositionLocalProvider(LocalSurfaceEngine provides rememberSurfaceEngine(glassEnabled = false)) {
-                        // TTFD 信号：首内容帧提交后再报 reportFullyDrawn，全程只报一次
-                        LaunchedEffect(Unit) {
-                            withFrameNanos { }
-                            reportFullyDrawn()
-                        }
-                        // 提示条全局单宿主（详见 AppSnackbarRoot）
-                        AppSnackbarRoot {
-                            SelectionRepairEffect()   // 选中助手悬空自愈（库被清/助手重建后配置各面全空）
-                            if (showCrashFallback) {
-                                CrashFallbackScreen(
-                                    onEnterApp = {
-                                        crashStore.clearCrashMarker()
-                                        recreate()
-                                    },
-                                )
-                            } else {
-                                AppNavHost(
-                                    deepLinkSessionId = deepLinkSessionId.value,
-                                    onDeepLinkConsumed = { deepLinkSessionId.value = null },
-                                )
-                            }
+                // 根层引擎：全树渲染派发底座（玻璃关）；聊天页自带玻璃闸引擎覆盖
+                CompositionLocalProvider(LocalSurfaceEngine provides rememberSurfaceEngine(glassEnabled = false)) {
+                    // TTFD 信号：首内容帧提交后再报 reportFullyDrawn，全程只报一次
+                    LaunchedEffect(Unit) {
+                        withFrameNanos { }
+                        reportFullyDrawn()
+                    }
+                    // 提示条全局单宿主（详见 AppSnackbarRoot）
+                    AppSnackbarRoot {
+                        SelectionRepairEffect()   // 选中助手悬空自愈（库被清/助手重建后配置各面全空）
+                        if (showCrashFallback) {
+                            CrashFallbackScreen(
+                                onEnterApp = {
+                                    crashStore.clearCrashMarker()
+                                    recreate()
+                                },
+                            )
+                        } else {
+                            AppNavHost(
+                                deepLinkSessionId = deepLinkSessionId.value,
+                                onDeepLinkConsumed = { deepLinkSessionId.value = null },
+                            )
                         }
                     }
                 }

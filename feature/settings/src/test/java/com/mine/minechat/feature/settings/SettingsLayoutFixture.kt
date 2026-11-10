@@ -37,8 +37,6 @@ internal class SettingsLayoutRepo(
     override val userProfile: Flow<UserProfile> get() = profileFlow
     override val crashAutoLogEnabled: Flow<Boolean> get() = MutableStateFlow(false)
 
-    override val materialConfig: Flow<String> get() = MutableStateFlow("")
-
     override fun themeSettingsSnapshot(): ThemeSettings = themeFlow.value
     override fun effectSettingsSnapshot(): EffectSettings = effectFlow.value
     override fun preferenceSettingsSnapshot(): PreferenceSettings = preferenceFlow.value
@@ -78,8 +76,6 @@ internal class SettingsLayoutRepo(
     override suspend fun setFontSize(size: Int) = Unit
     override suspend fun setFontWeight(weight: Int) = Unit
     override suspend fun setCrashAutoLogEnabled(enabled: Boolean) = Unit
-
-    override suspend fun setMaterialConfig(json: String) = Unit
 }
 
 // 造一个只喂默认/指定设置流的 SettingsViewModel，供各页 Screen 显式传入

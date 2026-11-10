@@ -55,7 +55,6 @@ class UserProfileScreenLayoutTest {
         override val fontSettings: Flow<FontSettings> get() = MutableStateFlow(FontSettings())
         override val userProfile: Flow<UserProfile> get() = profileFlow
         override val crashAutoLogEnabled: Flow<Boolean> get() = MutableStateFlow(false)
-        override val materialConfig: Flow<String> get() = MutableStateFlow("")
 
         override fun themeSettingsSnapshot(): ThemeSettings = ThemeSettings()
         override fun effectSettingsSnapshot(): EffectSettings = EffectSettings()
@@ -96,7 +95,6 @@ class UserProfileScreenLayoutTest {
         override suspend fun setFontSize(size: Int) = Unit
         override suspend fun setFontWeight(weight: Int) = Unit
         override suspend fun setCrashAutoLogEnabled(enabled: Boolean) = Unit
-        override suspend fun setMaterialConfig(json: String) = Unit
     }
 
     private fun screen(profile: UserProfile) {

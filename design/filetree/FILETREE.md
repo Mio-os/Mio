@@ -16,7 +16,7 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── baseline-prof.txt         · 随包 Baseline Profile（种子版，手写通配规则 HSP：应用壳/聊天首帧/启动数据链/设计系统/vendored markdown/jsoup 解析子集/koin+room+datastore；AGP expandArtProfileWildcards 按真实类展开、R8 依 mapping 重写，混淆无忧；真机生成产物与本文件取并集）
 │       ├── java/com/mine/minechat/    · 根包（包名 com.mine.minechat）
 │           ├── MineChatApp.kt         · Application 入口：CrashGuard → MineLog 汇点 → debug 装 StrictMode（FLAG_DEBUGGABLE 门控，release 零开销）→ 恢复对账（APPLYING/ROLLBACK_READY 同步且先于 Room；其余丢 IO）→ startKoin（先于 Coil）→ Coil setSafe + 抓包闸同步 + 附件回收 + onTrimMemory 转发 + mine.log 汇点（**v2：app_hidden 发射点已随事件退役——Activity 计数回调整体删除**）
-│           ├── MainActivity.kt        · 唯一 Activity（启动入口）：installSplashScreen() 静态启动屏交接 → 检出崩溃标记直接承载崩溃兜底调试页；否则收集 themeSettings 定明暗/主题/动态颜色（同步镜像快照，首帧即真主题零闪变）+ 材质配置收集→解码→LocalMaterialConfig 广播 + **根层引擎 provide（正规化：rememberSurfaceEngine(玻璃关) 全树带配置派发底座，聊天页自带玻璃闸引擎覆盖）** + **AppSnackbarRoot 包住全部页面**（提示条全局唯一宿主，2026-10-26）+ 挂导航 + TTFD 信号 reportFullyDrawn（LaunchedEffect(Unit)+withFrameNanos 首内容帧后一次性上报，供 macrobenchmark/Baseline Profile 消费）；深链：handleDeepLink（校验 scheme/host）onCreate 于 setContent 前调一次 + onNewIntent 同路，deepLinkSessionId 一次性值传 AppNavHost（消费后置 null）
+│           ├── MainActivity.kt        · 唯一 Activity（启动入口）：installSplashScreen() 静态启动屏交接 → 检出崩溃标记直接承载崩溃兜底调试页；否则收集 themeSettings 定明暗/主题/动态颜色（同步镜像快照，首帧即真主题零闪变）+ **根层引擎 provide（rememberSurfaceEngine(玻璃关)——全树渲染派发底座，聊天页自带玻璃闸引擎覆盖）** + **AppSnackbarRoot 包住全部页面**（提示条全局唯一宿主，2026-10-26）+ 挂导航 + TTFD 信号 reportFullyDrawn（LaunchedEffect(Unit)+withFrameNanos 首内容帧后一次性上报，供 macrobenchmark/Baseline Profile 消费）；深链：handleDeepLink（校验 scheme/host）onCreate 于 setContent 前调一次 + onNewIntent 同路，deepLinkSessionId 一次性值传 AppNavHost（消费后置 null）
 │           ├── debug/                · **内核 Debug 广播（P7+P6，2026-11-02）**
 │           │   └── KernelDebugReceiver.kt · ADB 直接调内核全部接口（不经 UI）：8 个 action（LIST_ASSISTANTS/LIST_SESSIONS/GET_TIMELINE/CREATE_SESSION/SEND_MESSAGE/CANCEL/STATUS/RUNS/DELETE_SESSION/SET_GOAL；SET_TEMPERATURE 已随采样归模型级退役 #70 D11）；自动启动事件流收集器（logcat -s KernelDebug 实时看 THINK/TEXT/TOOL 流式 + **P8：MODEL 换模步点**）；FLAG_DEBUGGABLE 判定（release 静默 return）；**不用 goAsync()（真机上阻塞后续广播，改 scope.launch）**；SEND_MESSAGE 标 source=EXTERNAL（2026-11-04：外部调用不再默认记成用户输入）
 │           ├── appfunctions/         · **P7 Phase D 跨 app 暴露（2026-11-02）**
@@ -416,12 +416,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── java/com/mine/minechat/feature/settings/
 │   │       │   ├── SettingsUiState.kt · 设置状态：colorMode + themeId/dynamicColor/customThemes + fontGroupId + 偏好开关面（含 mermaid/richHtml 富内容两门，T8）
 │   │       │   ├── SettingsViewModel.kt · 设置 VM：读 themeSettings/effectSettings/preferenceSettings/fontSettings + 各 set（含 onRichHtmlToggle 富内容 B 门）+ 自定义主题保存/删除
-│   │       │   ├── MaterialEditorViewModel.kt · 材质编辑器 VM（P5）：materialConfig 解码态 + setGlobal/setSlotOverride/clearAll 整包持久化（持久化前从仓储取最新值防覆盖丢配置）
 │   │       │   ├── SettingsScreen.kt · 设置主页内容（home 的「设置」页签，由 app 壳经 HomeScreen(settingsSlot) 注入）：钉死顶栏（component/SettingsTabTopBar）+ 滚动列首用户头（component/SettingsUserHeader）+ 五大分区分组气泡（服务配置在 component/SettingsServiceGroup，通用/功能/数据/调试四气泡在 component/SettingsGroups）；不套 SettingsPage 骨架、不铺底色（底色归页签容器）；2026-10-19 ③起底栏悬浮盖板——本页内容全出血铺到屏底从栏底滚过，收 bottomOverlayInset（app 壳经接缝传入的悬浮栏总高）垫滚动末端内衬；18 子页各自套 SettingsPage 骨架（含全局配置 feature:globalconfig / 语音 feature:voice / 技能 feature:skill 三页〔skill M6〕）
 │   │       │   ├── SettingsPreferencesScreen.kt · 偏好设置首页：五入口（外观/聊天/**布局**/通用/调试）融合成一个气泡 → 各自子页（布局 2026-10-24 新增，位置 = 聊天下方、通用上方，图标 AppIcons.Layout，副标题「组件的形式以及布局方式」；调试入口图标 = AppIcons.Settings_Developer，2026-10-24 起换源 developer_tiaoshi.svg）
 │   │       │   ├── PreferenceLayoutScreen.kt · 偏好·布局子页（2026-10-24）：分区「主页面」→ 顶栏布局两档滑动胶囊（简洁默认 / 普通）；简洁 = 悬浮圆底盘按钮 + 吃「毛玻璃效果」闸，普通 = 现行标题顶栏
-│   │       │   ├── Preference{Visual,Chat,General,Debug}Screen.kt · 偏好·外观/聊天/通用/调试四子页（聊天页 = 内容渲染五门〔Markdown/公式/正文 HTML/图表 Mermaid/代码块 HTML——后两门 = 富内容 A/B 门，正文 vs 代码块文案区分坑点 #15〕+ 消息展示六项 + 聊天行为三开关，三分区气泡在 component/PreferenceChatGroups.kt，聊天行为三项仅落盘未接线；通用页 = 启动逻辑单气泡〔已接启动恢复链〕外观页三分区气泡在 component/PreferenceVisualGroups.kt，本页只留接线 + 字号/字重滚轮弹窗；调试页 = 网络「记录 HTTP 响应体」单气泡〔**已接线**：app 订阅偏好流写 HttpCaptureGate，抓包页响应体采集随之开关，拨动下一条请求生效〕+ 材质编辑器内部入口〔正规化后不面向用户，onMaterialClick→PreferenceMaterialRoute〕）
-│   │       │   ├── MaterialEditorScreen.kt · 材质编辑器页（P5，正规化后入口在偏好·调试页）：SettingsPage 骨架 + 全局档 MaterialSpecEditor + 13 槽覆盖列表（ModalBottomSheet 逐槽配置，跟随默认 = 删除覆盖）+ 清除全部；槽位中文标签 slotLabel
+│   │       │   ├── Preference{Visual,Chat,General,Debug}Screen.kt · 偏好·外观/聊天/通用/调试四子页（聊天页 = 内容渲染五门〔Markdown/公式/正文 HTML/图表 Mermaid/代码块 HTML——后两门 = 富内容 A/B 门，正文 vs 代码块文案区分坑点 #15〕+ 消息展示六项 + 聊天行为三开关，三分区气泡在 component/PreferenceChatGroups.kt，聊天行为三项仅落盘未接线；通用页 = 启动逻辑单气泡〔已接启动恢复链〕外观页三分区气泡在 component/PreferenceVisualGroups.kt，本页只留接线 + 字号/字重滚轮弹窗；调试页 = 网络「记录 HTTP 响应体」单气泡〔**已接线**：app 订阅偏好流写 HttpCaptureGate，抓包页响应体采集随之开关，拨动下一条请求生效〕）
 │   │       │   ├── SettingsThemeConfigScreen.kt · 主题配置页壳：VM 注入 + SettingsPage 骨架分发 + 创建模式弹窗与删除确认宿主 + 动态颜色提示；两块区块 UI 在 component/ThemePresetSection.kt（预设主题网格）与 component/CustomThemeSection.kt（区块头「新建」行 + 自定义主题列表 + 四象限色块圆）；区块空态 = 公共 EmptyStateHint（in-flow 档）
 │   │       │   ├── SettingsFontConfigScreen.kt · 字体配置页：预设字体网格 + 自定义字体列表（选中/编辑/删除/新建）；主体只留骨架，FontPresetSection/CustomFontHeaderRow/CustomFontList 为私有子件，区块空态 = 公共 EmptyStateHint（in-flow 档，私有 CenteredEmptyHint 已铲）
 │   │       │   ├── SettingsFontCreateScreen.kt · 创建/编辑字体页：名称 + 预览 + 英文/中文字体槽（添加按钮选文件）+ 保存；两槽同构选文件 launcher 归一 rememberFontCopyLauncher（ManagedActivityResultLauncher<String, Uri?>）
@@ -448,13 +446,12 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ThemeVariantSelector.kt · 调色板按钮(仅一色，齿轮左侧)→「配色风格」弹窗（MCU 九种 Variant 纵向高亮列表，点选即关）
 │   │       │   │   ├── ThemeColorPickerPanel.kt · 种子色取色面板（2D 饱和度×亮度 + 色相滑条 + HSL 手输）：面板只持共享 HSL 状态 + updateColor 唯一写口，三块 UI 内聚为私有子件 SaturationLightnessPicker/HueSliderBar/HslCodeField
 │   │       │   │   ├── PreferenceVisualGroups.kt · 偏好·外观页三分区气泡（VisualThemeGroup/VisualFontGroup/VisualEffectGroup internal + ValuePill 值胶囊 + fontGroupDisplayName/fontWeightLabelRes；字体组整组仅落盘未接线）
-│   │       │   │   ├── MaterialSpecEditor.kt · 材质填充编辑器（P5）：方法行（跟随默认/无色/纯色/渐变/图片）+ 主题槽位色板（schemeSlotColor 纯内联，展示主题本身不吃全局档）+ 渐变双色站与角度滑条 + 相册选图（takePersistableUriPermission）+ 压暗遮罩滑条 + 实时预览（走生产同一条 Spec→Style→surface 链）
 │   │       │   │   ├── PreferenceChatGroups.kt · 偏好·聊天页三分区气泡（ChatRenderGroup 渲染五门 / ChatDisplayGroup 展示六项〔助手头像 = AssistantHeaderChip 二选一〕/ ChatBehaviorGroup 行为三开关 internal；行为三项仅落盘未接线）
 │   │       │   │   ├── ThemePresetSection.kt · 主题配置页预设主题区块（小标题 + 圆角容器内的预设按钮网格；@Preview）
 │   │       │   │   ├── CustomThemeSection.kt · 主题配置页自定义主题区块（区块头「新建」行 + 主题列表 + 四象限色块圆；4 个色块尺寸私有 val；@Preview）
 │   │       │   │   └── PreferencePlaceholder.kt · 偏好占位（SettingsPage/SettingsLayout 已上提 designsystem）
-│   │       │   ├── navigation/SettingsRoute.kt · 设置家族子页路由：SettingsPreferences/Preference×4（Visual/Chat/General/Debug）/SettingsThemeConfig/SettingsFontConfig（data object）+ SettingsThemeCreateRoute(themeId?, colorMode)/SettingsFontCreateRoute(fontGroupId?) + PreferenceMaterialRoute（材质编辑器，P5）
-│   │       │   └── di/SettingsModule.kt · settingsModule：viewModelOf(SettingsViewModel) + viewModelOf(MaterialEditorViewModel)
+│   │       │   ├── navigation/SettingsRoute.kt · 设置家族子页路由：SettingsPreferences/Preference×4（Visual/Chat/General/Debug）/SettingsThemeConfig/SettingsFontConfig（data object）+ SettingsThemeCreateRoute(themeId?, colorMode)/SettingsFontCreateRoute(fontGroupId?)
+│   │       │   └── di/SettingsModule.kt · settingsModule：viewModelOf(SettingsViewModel)
 │   │       └── res/values/strings.xml · 设置文案（settings_*：颜色模式/偏好分组（外观·聊天·通用·调试）+ 子标题（主题/字体/动效/内容渲染/消息展示/聊天行为/启动/网络）/自定义主题/desc 等；内容渲染五门 = settings_item_{markdown,latex,mermaid,html,rich_html}
 │   │   └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │   │       └── java/com/mine/minechat/feature/settings/
@@ -1950,10 +1947,8 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── style/             · 表面风格抽象层（方案 → design/功能/材质系统/方案.md P1；前身 表面风格/方案.md）：组件只交「槽位 + 形状 + 采样源」，不认识具体风格；槽位契约 13 槽冻结（加槽兼容、改语义违约）
 │           │   │   │   ├── SurfaceSpec.kt     · 材质 Spec 层（配置态纯数据可序列化，P1）：ColorSpec（Scheme/Extend/GlassBorder/Blend/Absolute 色源）+ FillSpec（None/Solid/Gradient〔P4〕/Image〔P4：ImageSource Uri|Resource，不存 Painter〕）+ EffectSpec（Glass/Grain）+ StrokeSpec + SurfaceSpec
 │           │   │   │   ├── SurfaceSpecPacks.kt · SurfaceSlot 13 槽枚举 + SurfaceSpecPack 槽位容器 + mineGlassSpecs/mineSolidSpecs 两内置包（配方与旧 pack 逐值对齐：块面 16dp/输入框 12dp/发丝 1dp/颗粒 0.2）+ surfaceSpecPack(useGlass) 选择口
-│           │   │   │   ├── SurfaceEngine.kt    · 表面引擎：玻璃判据唯一居住地（glassEnabled × 采样源在位）+ resolveColorSpec/resolveSurfaceStyle（Spec→SurfaceStyle）+ LocalSurfaceEngine（默认玻璃关）+ rememberSurfaceEngine + surface(slot) 环境重载（取最近祖先 Backdrop，D15）+ **全局接管（正规化）：specWithGlobal/surfaceOrGlobal 全局档优先内联兜底，solidStyle/solidColor 全体内联件（40+）经此吃全局配置（None=无色/Solid=纯色/渐变图片全树生效，空配置=现状），schemeSlotColor 纯内联豁免（编辑器色板）**；页面根注入一次，全树单槽解析
+│           │   │   │   ├── SurfaceEngine.kt    · 表面引擎 = 全树唯一渲染派发层：颜色唯一来源 = 主题（SchemeColorSlot）；输出四种填充（无色/纯色/渐变/图片，渐变图片暂无消费方）；玻璃判据唯一居住地（glassEnabled × 采样源在位）+ resolveColorSpec/resolveSurfaceStyle（Spec→SurfaceStyle）+ LocalSurfaceEngine（默认玻璃关）+ rememberSurfaceEngine + surface(slot) 环境重载（取最近祖先 Backdrop，D15）+ solidStyle/solidColor（内联件主题纯色快捷解析）；页面根注入一次，全树单槽解析；无配置层（Spec 由代码声明：内置包/内联）
 │           │   │   │   ├── Backdrop.kt       · 背景作用域（D15/D16）：Backdrop(hazeState, depth) + LocalBackdrop（最近祖先背景）+ MaxGlassDepth=2 嵌套预算 + backdropHazeFor 纯提取（深度超预算玻璃降颗粒）
-│           │   │   │   ├── MaterialConfig.kt · 材质配置（P5）：global 全局默认 + slotOverrides 槽位覆盖（键 = 槽位名按需诞生）+ LocalMaterialConfig 广播；全 null = 跟随内置包现状
-│           │   │   │   ├── MaterialConfigCodec.kt · 配置编解码（P5）：Spec 树 ↔ JSON 运行时 JsonObject API（零注解零插件）；容错 R6：不可解码部件整体丢弃回退内置包、未知槽位键透传、坏 JSON 空配置
 │           │   │   │   ├── SurfaceStyle.kt    · 渲染态数据模型：SurfaceFill（Solid 平涂 / Grain 平色+softlight 颗粒 / **Gradient 渐变（色站+CSS 语义角度，P4）** / Glass tint+已解析 HazeBlurStyle）+ SurfaceStroke + SurfaceStyle(fill, stroke, elevation) + untinted()（气泡关 = 无色玻璃 / 完全隐身）
 │           │   │   │   ├── GrainTexture.kt    · 噪点贴图登记处（GrainTextures.softNoise）+ 进程级 BitmapShader REPEAT Brush 缓存（物理像素平铺、一张只解码一次）
 │           │   │   │   └── SurfaceModifier.kt · Modifier.surface 渲染唯一收口：shadow（最外层）→ 填充（Glass=clip+hazeBlur 无源降级 tint；Grain=clip+同层两笔底色+颗粒；Gradient=clip+drawBehind 渐变〔端点按节点尺寸求，CSS 语义角度〕；Image=clip+未就绪保守 scrim 黑0.5/就绪 Crop 覆盖铺图+可读性遮罩〔P4〕；Solid=background(color, shape)）→ 描边；零组合期调用；gradientEndpoints/coverPlacement 纯数学
@@ -2127,8 +2122,7 @@ MineChat/  (D:\Mine\MineChat)
 │       │       ├── BackdropTest.kt · Backdrop 作用域契约 4 例（纯 JVM）：无背景降颗粒 · 页面 depth0 可采 · 嵌套一层 depth1 可采（侧边栏条目场景）· 深度超预算 depth2/3 降颗粒（D16）
 │       │       ├── GradientEndpointsTest.kt · 渐变端点数学 4 例（纯 JVM）：0° 左→右 · 90° 上→下 · 180° 右→左 · 45° 对角中心对称
 │       │       ├── ImageCoverTest.kt · 图片覆盖铺法数学 3 例（纯 JVM）：宽图高度撑满水平居中 · 高图宽度撑满垂直居中 · 等比零偏移
-│       │       ├── MaterialConfigCodecTest.kt · 配置编解码契约 7 例（纯 JVM）：全量往返 · 空配置往返 · 未知填充种类该槽丢弃 · 未知色源 spec 丢弃 · 未知槽位键保留 · 坏 JSON 空配置 · 渐变校验
-│       │       └── SurfaceEngineSpecPriorityTest.kt · 引擎三级解析契约 4 例（纯 JVM）：覆盖最优先 · 全局次之 · 皆无回退内置包受玻璃闸 · 覆盖存在时玻璃闸不影响该槽
+│       │       └── SurfaceEnginePackTest.kt · 引擎解析契约 2 例（纯 JVM）：specFor 按玻璃闸索引内置包 · 全槽位一致索引（无配置层，Spec 只来自内置包）
 │       ├── src/test/java/com/mine/minechat/core/designsystem/component/
 │       │   ├── AppSnackbarStateTest.kt · 提示条存活/固定/展开契约 6 例（纯 JVM）：show 覆盖未固定条 · 固定条不被顶掉且新提示排队、关闭后补显 · 排队只留最新一条 · 展开即固定且收起不回退固定 · 无排队时 dismiss 清空 · 存活策略（绿条计时 / 红条常驻 / 固定条常驻）
 │       │   ├── SvgSilhouetteTest.kt · 剪影判定单测 7 例（JUnit5）：currentColor/无 fill 判剪影 · 写死黑白灰单色仍判剪影（#000 与 black 同色不裂两种）· 写死品牌色（粉/gold/rgb 彩色）不判剪影 · 真彩多色不判 · 黑白双色保守判真彩 · fill-opacity/stroke-width/fill-rule 不误当颜色 · 渐变看 stop-color、none/transparent 跳过

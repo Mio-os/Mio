@@ -444,6 +444,14 @@
 - **验证**：`:core:database/repository/memory/tools/domain` 编译 + 单测（工具语境/预设形状/fork 窗口选取与接线重写）+ `:feature:chat:compileDebugKotlin` + `:app:compileDebugKotlin` 全绿；lineGate / assembleDebug / 装机随批收尾。
 - **连带**：`子代理派发统一/方案.md`（新立法档案）；`docs/子代理会话实现.md`（§1/§4/§5/§7 改写 + §8 分叉 + §9 沉淀子代理新增）；FILETREE（新件 + 改写 + 墓碑）；本条。
 
+## 2026-11-11 · 材质系统定稿：配置层整体拆除，引擎 = 纯主题渲染派发层（用户拍板）
+
+- **触发**：用户定调——「没有材质这个玩意儿，只允许主题；一切都是走引擎的，引擎拿主题色」；引擎输出四种填充 = 无色/纯色/渐变/图片（渐变图片暂无消费方，能力保留）。
+- **改了什么**：拆 MaterialConfig/LocalMaterialConfig/Codec、引擎 config 三级解析与 specWithGlobal、编辑器三件 + 路由 + 调试页入口、DataStore 键、Repository 两成员、34 条 strings、7 处测试替身成员、codec/优先级测试；引擎回归纯主题解析（solidStyle/solidColor 直解析内联 Spec）；保留四填充渲染收口 + 渐变/图片数学与测试 + 玻璃闸 + 根层引擎 provide（全树派发底座）；新增 SurfaceEnginePackTest 2 例。
+- **影响什么逻辑**：观感与拆前一致（Spec 来源从可配置收窄为代码声明）；「材质」概念（全局档/槽位覆盖/用户编辑）整体退场；引擎成为全树唯一渲染派发层，颜色唯一来源 = 主题。
+- **验证**：`:app` 编译 + designsystem/domain/settings/logcat/userprofile 单测 + lineGate 全绿。真机目验归用户（观感应与上包一致，外观页/调试页无材质入口）。
+- **连带**：材质系统方案 §6 P5-d；FILETREE（引擎/MainActivity/设置区/测试区条目同步）；本条。
+
 ## 2026-11-11 · 材质系统正规化：引擎接管全局 + 编辑器内部化（用户拍板）
 
 - **触发**：用户令——材质页面退出用户面，引擎接管全局所有 UI 表面（无色/纯色为主力用法）。
