@@ -32,12 +32,16 @@ import com.mine.minechat.feature.flow.component.FlowNodeDialog
 import org.koin.androidx.compose.koinViewModel
 
 // 流程图编辑页：流程图页签 = 画布编辑，设置页签 = 名称 + 描述；变更即存。
+// fallback = 列表页快照（点击瞬间随路由送入），组合期种进 VM——首帧即终态，load() 到场以库真值接管。
 @Composable
 fun FlowEditorScreen(
     flowId: String,
+    fallback: FlowGraph? = null,
     viewModel: FlowEditorViewModel = koinViewModel(),
     onBack: () -> Unit = {},
 ) {
+    // 首帧兜底（先于 collect）：快照组合期一次种进 VM
+    remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
     LaunchedEffect(flowId) { viewModel.load(flowId) }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var tab by remember { mutableIntStateOf(0) }

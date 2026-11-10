@@ -1,18 +1,17 @@
 package com.mine.minechat.feature.tools
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Switch
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import com.mine.minechat.core.designsystem.component.CardGroup
+import com.mine.minechat.core.designsystem.component.EntityCard
+import com.mine.minechat.core.designsystem.component.EntityIcon
 import com.mine.minechat.core.designsystem.component.EmptyStateHint
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -20,13 +19,14 @@ import com.mine.minechat.core.plugin.InstalledPlugin
 import com.mine.minechat.core.plugin.PluginManifest
 import com.mine.minechat.core.plugin.PluginToolSpec
 
-// 插件分区内容体（D11 第三段，2026-11-09 复刻：同本地工具/MCP 条目待遇）：
-// 点条目直进该插件详情页（工具清单 + 权限 + 卸载）；启停 Switch 常驻行尾；纯工具源无 UI DSL。
+// 插件分区内容体（2026-11-10 对齐 MCP 列表同款公共件）：
+// 行 = 左侧图标 + 主标题 + 副标题（版本 · 工具数 · 权限）+ 右侧三点（卸载入口）；
+// 点行直进详情（工具描述卡 + 配置区）；启停开关收进详情页，列表不再带 Switch；纯工具源无 UI DSL。
 @Composable
 internal fun PluginContent(
     plugins: List<InstalledPlugin>,
-    onEnabledChange: (String, Boolean) -> Unit,
-    onOpenPlugin: (String) -> Unit,
+    onOpenPlugin: (InstalledPlugin) -> Unit,
+    onMoreClick: (InstalledPlugin) -> Unit,
 ) {
     if (plugins.isEmpty()) {
         // 空态 = 公共 EmptyStateHint 双轴居中（MCP 页同款标准）；脱离滚动容器渲染——scroll 内 fillMaxSize 会退化成 wrap 高度
@@ -35,24 +35,19 @@ internal fun PluginContent(
             modifier = Modifier.fillMaxSize(),
         )
     } else {
-        Column(
-            modifier = Modifier.verticalScroll(rememberScrollState()).padding(bottom = Dimens.spacingL),
-            verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = Dimens.spacingL, bottom = Dimens.segmentTabClearance),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
-            CardGroup {
-                plugins.forEach { plugin ->
-                    item(
-                        onClick = { onOpenPlugin(plugin.manifest.id) },
-                        headlineContent = { Text(plugin.manifest.name) },
-                        supportingContent = { Text(pluginSummary(plugin)) },
-                        trailingContent = {
-                            Switch(
-                                checked = plugin.enabled,
-                                onCheckedChange = { onEnabledChange(plugin.manifest.id, it) },
-                            )
-                        },
-                    )
-                }
+            items(plugins, key = { it.manifest.id }) { plugin ->
+                EntityCard(
+                    title = plugin.manifest.name,
+                    subtitle = pluginSummary(plugin),
+                    onClick = { onOpenPlugin(plugin) },
+                    leading = { EntityIcon(name = plugin.manifest.name) },
+                    onMore = { onMoreClick(plugin) },
+                )
             }
         }
     }
@@ -84,8 +79,8 @@ private fun PluginContentPreview() {
                     dir = java.io.File("."),
                 ),
             ),
-            onEnabledChange = { _, _ -> },
             onOpenPlugin = {},
+            onMoreClick = {},
         )
     }
 }

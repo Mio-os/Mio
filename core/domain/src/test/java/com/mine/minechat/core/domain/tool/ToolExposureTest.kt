@@ -64,33 +64,7 @@ class ToolExposureTest {
         assertTrue(residentTools(pool, listOf("srv-1")).isEmpty(), "MCP 准入=server.enabled 只管入池；常驻面无 MCP")
     }
 
-    // ---- 常驻例外表（D7：注入粒度组级 → 工具级） ----
-
-    @Test
-    fun `例外件无论勾组与否恒常驻`() {
-        val pool = listOf(
-            FakeTool("workenv_read_file", "workenv"),
-            FakeTool("workenv_shell", "workenv"),
-        )
-        val resident = residentTools(pool, emptyList(), extraNames = setOf("workenv_read_file"))
-        assertEquals(listOf("workenv_read_file"), resident.map { it.definition.name }, "空勾组下例外件照常驻（工具级粒度）")
-    }
-
-    @Test
-    fun `例外表不捞 MCP——常驻面恒无 MCP`() {
-        val pool = listOf(FakeTool("m_tool", "srv-1", ToolSource.MCP))
-        assertTrue(residentTools(pool, emptyList(), extraNames = setOf("m_tool")).isEmpty(), "MCP 不常驻是铁律，例外表也改不动")
-    }
-
-    @Test
-    fun `例外件与勾选组并集去重`() {
-        val pool = listOf(
-            FakeTool("a", "ga"),
-            FakeTool("b", "gb"),
-        )
-        val resident = residentToolsWithRevealed(pool, listOf("ga"), revealedNames = emptySet(), extraNames = setOf("a", "b"))
-        assertEquals(setOf("a", "b"), resident.map { it.definition.name }.toSet(), "勾组件 ∪ 例外件，不重复")
-    }
+    // ---- 常驻例外表（D7）已于 2026-11-10 退役：常驻只认勾选组，工具级例外契约随之删除 ----
 
     // ---- residentToolsWithRevealed（激活制：常驻 ∪ 激活） ----
 
@@ -163,7 +137,7 @@ class ToolExposureTest {
     }
 
     @Test
-    fun `禁用件不进池——本地与 MCP 同判`() = runBlocking {
+    fun `禁用轴退役——池内工具全量在场`() = runBlocking {
         val catalog = FakeCatalog(
             listOf(
                 FakeTool("a", "ga"),
@@ -171,8 +145,8 @@ class ToolExposureTest {
                 FakeTool("m1", "srv-1", ToolSource.MCP),
             ),
         )
-        val pooled = catalog.poolTools(mcpServerIds = listOf("srv-1"), disabledNames = setOf("a", "m1"))
-        assertEquals(listOf("b"), pooled.map { it.definition.name }, "禁用 = 池外（搜不到），本地与 MCP 一致")
+        val pooled = catalog.poolTools(mcpServerIds = listOf("srv-1"))
+        assertEquals(listOf("a", "b", "m1"), pooled.map { it.definition.name }, "D7 禁用轴退役（2026-11-10）：存在即入池可搜")
     }
 
     // ---- 插件源（D2：插件工具与本地同池同暴露模型） ----
@@ -185,17 +159,12 @@ class ToolExposureTest {
     }
 
     @Test
-    fun `插件工具可经勾选组或例外表常驻`() {
+    fun `插件工具经勾选组常驻`() {
         val pool = listOf(FakeTool("p_tool", "weather", ToolSource.PLUGIN))
         assertEquals(
             listOf("p_tool"),
             residentTools(pool, listOf("weather")).map { it.definition.name },
             "插件组 id 勾选 = 整组常驻",
-        )
-        assertEquals(
-            listOf("p_tool"),
-            residentTools(pool, emptyList(), extraNames = setOf("p_tool")).map { it.definition.name },
-            "例外表单件常驻",
         )
     }
 }

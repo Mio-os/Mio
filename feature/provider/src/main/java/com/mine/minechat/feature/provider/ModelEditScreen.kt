@@ -7,6 +7,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -25,13 +26,17 @@ import com.mine.minechat.feature.provider.component.ModelThinkingContent
 import org.koin.androidx.compose.koinViewModel
 
 // 模型新增/编辑子页：modelId 空 = 新增；类型始终可改；两页签 + 顶栏保存 + 返回脏确认。
+// fallback = 模型页快照（点击瞬间随路由送入），组合期种进 VM——首帧即终态，load() 到场以库真值接管。
 @Composable
 fun ModelEditScreen(
     providerId: String,
     modelId: String? = null,
+    fallback: ModelInfo? = null,
     viewModel: ModelEditViewModel = koinViewModel(),
     onBack: () -> Unit = {},
 ) {
+    // 首帧兜底（先于 collect）：快照组合期一次种进 VM
+    remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbar = rememberAppSnackbarState()
     var showDiscard by rememberSaveable { mutableStateOf(false) }

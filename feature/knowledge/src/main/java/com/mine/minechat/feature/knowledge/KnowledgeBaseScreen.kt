@@ -32,7 +32,7 @@ import org.koin.androidx.compose.koinViewModel
 fun KnowledgeBaseScreen(
     viewModel: KnowledgeBaseViewModel = koinViewModel(),
     onBack: () -> Unit = {},
-    onKnowledgeBaseClick: (String) -> Unit = {},
+    onKnowledgeBaseClick: (KnowledgeBase) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     KnowledgeBaseScreenContent(
@@ -53,7 +53,7 @@ fun KnowledgeBaseScreen(
 private fun KnowledgeBaseScreenContent(
     uiState: KnowledgeBaseUiState,
     onBack: () -> Unit,
-    onKnowledgeBaseClick: (String) -> Unit,
+    onKnowledgeBaseClick: (KnowledgeBase) -> Unit,
     onCreateClick: () -> Unit,
     onCreateNameChange: (String) -> Unit,
     onDialogDismiss: () -> Unit,
@@ -105,7 +105,7 @@ private fun KnowledgeBaseScreenContent(
 @Composable
 private fun KnowledgeBaseList(
     summaries: List<KnowledgeSummary>,
-    onKnowledgeBaseClick: (String) -> Unit,
+    onKnowledgeBaseClick: (KnowledgeBase) -> Unit,
     onMoreClick: (KnowledgeSummary) -> Unit,
 ) {
     if (summaries.isEmpty()) {
@@ -119,7 +119,7 @@ private fun KnowledgeBaseList(
                 EntityCard(
                     title = summary.knowledgeBase.name,
                     subtitle = knowledgeSummaryText(summary),
-                    onClick = { onKnowledgeBaseClick(summary.knowledgeBase.id) },
+                    onClick = { onKnowledgeBaseClick(summary.knowledgeBase) },
                     onMore = { onMoreClick(summary) },
                 )
             }

@@ -3,62 +3,56 @@ package com.mine.minechat.navigation
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
-import com.mine.minechat.feature.automation.AutomationModelScreen
-import com.mine.minechat.feature.automation.AutomationPrefsScreen
-import com.mine.minechat.feature.automation.AutomationPresetScreen
 import com.mine.minechat.feature.automation.AutomationScreen
 import com.mine.minechat.feature.automation.AutomationTaskDetailScreen
 import com.mine.minechat.feature.automation.AutomationTaskEditorScreen
-import com.mine.minechat.feature.automation.AutomationToolScreen
-import com.mine.minechat.feature.automation.navigation.AutomationModelRoute
-import com.mine.minechat.feature.automation.navigation.AutomationPrefsRoute
-import com.mine.minechat.feature.automation.navigation.AutomationPresetRoute
+import com.mine.minechat.feature.automation.AutomationToolsScreen
 import com.mine.minechat.feature.automation.navigation.AutomationRoute
 import com.mine.minechat.feature.automation.navigation.AutomationTaskEditorRoute
 import com.mine.minechat.feature.automation.navigation.AutomationTaskRoute
-import com.mine.minechat.feature.automation.navigation.AutomationToolRoute
+import com.mine.minechat.feature.automation.navigation.AutomationTaskToolsRoute
+import com.mine.minechat.feature.tools.TaskToolsBody
 
-// 自动化家族 entry 装配：列表 → 详情 → 偏好设置 → 模型/预设/工具，外加编辑器（新建/改身份）。
-// 每一页各占一条路由：系统返回/手势返回只弹一层，永不跨层落回设置根页。
-internal fun EntryProviderScope<NavKey>.automationEntries(backStack: NavBackStack<NavKey>) {
+// 自动化家族 entry 装配（2026-11-10 收口）：列表 → 详情（= 配置页）→ 编辑器/工具页。
+// 工具页正文 = feature:tools 的 TaskToolsBody，此处（app 薄壳）注入——feature 间禁止互依赖。
+// 快照槽：列表/详情点击先写值再 push，entry 读值送屏——转场首帧即终态（DetailSnapshotSlots）。
+internal fun EntryProviderScope<NavKey>.automationEntries(
+    backStack: NavBackStack<NavKey>,
+    slots: DetailSnapshotSlots,
+) {
     entry<AutomationRoute> {
         AutomationScreen(
             onBack = { backStack.removeLastOrNull() },
-            onOpenTask = { id -> backStack.add(AutomationTaskRoute(id)) },
+            onOpenTask = { task ->
+                slots.automationTask.value = task
+                backStack.add(AutomationTaskRoute(task.id))
+            },
             onCreateTask = { backStack.add(AutomationTaskEditorRoute()) },
         )
     }
     entry<AutomationTaskRoute> { key ->
         AutomationTaskDetailScreen(
             taskId = key.taskId,
+            fallback = slots.automationTask.value,
             onBack = { backStack.removeLastOrNull() },
-            onEdit = { id -> backStack.add(AutomationTaskEditorRoute(id)) },
-            onPrefs = { id -> backStack.add(AutomationPrefsRoute(id)) },
-            // 删除 = 详情页已不存在，弹一层回列表
-            onDeleted = { backStack.removeLastOrNull() },
+            onEdit = { task ->
+                slots.automationTask.value = task
+                backStack.add(AutomationTaskEditorRoute(task.id))
+            },
+            onOpenTools = { id -> backStack.add(AutomationTaskToolsRoute(id)) },
         )
     }
-    entry<AutomationPrefsRoute> { key ->
-        AutomationPrefsScreen(
+    entry<AutomationTaskToolsRoute> { key ->
+        AutomationToolsScreen(
             taskId = key.taskId,
             onBack = { backStack.removeLastOrNull() },
-            onOpenModel = { id -> backStack.add(AutomationModelRoute(id)) },
-            onOpenPreset = { id -> backStack.add(AutomationPresetRoute(id)) },
-            onOpenTool = { id -> backStack.add(AutomationToolRoute(id)) },
+            sections = { localTools, onToggleTool -> TaskToolsBody(localTools, onToggleTool) },
         )
-    }
-    entry<AutomationModelRoute> { key ->
-        AutomationModelScreen(taskId = key.taskId, onBack = { backStack.removeLastOrNull() })
-    }
-    entry<AutomationPresetRoute> { key ->
-        AutomationPresetScreen(taskId = key.taskId, onBack = { backStack.removeLastOrNull() })
-    }
-    entry<AutomationToolRoute> { key ->
-        AutomationToolScreen(taskId = key.taskId, onBack = { backStack.removeLastOrNull() })
     }
     entry<AutomationTaskEditorRoute> { key ->
         AutomationTaskEditorScreen(
             taskId = key.taskId,
+            fallback = slots.automationTask.value,
             onBack = { backStack.removeLastOrNull() },
             // 保存 = 弹回上一层（新建回列表、编辑回详情；详情从热流自动刷新）
             onSaved = { backStack.removeLastOrNull() },

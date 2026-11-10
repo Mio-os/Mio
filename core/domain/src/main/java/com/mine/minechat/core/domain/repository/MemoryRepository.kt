@@ -63,17 +63,16 @@ interface MemoryRepository {
 
     // ---- 注入池 ----
 
-    // 常驻开关：控制文件是否进注入池并写池内顺序，不碰内容与版本
+    // 常驻开关：只管文件进不进注入池，不碰顺序/内容/版本（顺序 = 全列 sort_order，开关不动它）
     suspend fun setPinned(
         scope: MemoryScope,
         category: MemoryCategory,
         name: String,
         pinned: Boolean,
-        sortOrder: Int = 0,
     )
 
-    // 池内注入顺序写回（拖拽结束一次性全量重写）
-    suspend fun reorderPinned(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>)
+    // 全列顺序写回（拖拽结束一次性重写 sort_order，常驻与否都参与排序）
+    suspend fun reorder(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>)
 
     // ---- 会话级清理 ----
 

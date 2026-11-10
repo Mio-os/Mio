@@ -38,6 +38,23 @@ class ModelEditViewModel(
     // 显示名称是否已被人工改过（改过即与模型 ID 脱钩）。
     private var displayNameEdited = false
 
+    // 首帧兜底：模型页快照随路由送入、组合期一次种进（幂等）——转场首帧即终态；
+    // providerType/Kind 由 load() 到场补真值（seed 期默认 MODEL，思考归一化在补齐前不比对默认）。
+    fun seed(model: ModelInfo) {
+        if (seeded || _uiState.value.loaded) return
+        seeded = true
+        original = model
+        _uiState.value = ModelEditUiState(
+            providerId = model.providerId,
+            modelId = model.id,
+            draft = model,
+            isEdit = true,
+            loaded = true,
+        )
+    }
+
+    private var seeded = false
+
     fun load(providerId: String, modelId: String?) {
         viewModelScope.launch {
             displayNameEdited = false

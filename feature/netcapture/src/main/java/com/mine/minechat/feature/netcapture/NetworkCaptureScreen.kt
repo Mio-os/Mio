@@ -20,12 +20,13 @@ import com.mine.minechat.core.model.NetworkLogEntry
 import com.mine.minechat.feature.netcapture.component.NetworkLogCard
 import org.koin.androidx.compose.koinViewModel
 
-// 网络请求抓包页：设置骨架 + 请求气泡列表，点气泡进详情子页；响应体采集受调试开关控制
+// 网络请求抓包页：设置骨架 + 请求气泡列表，点气泡进详情子页；响应体采集受调试开关控制。
+// onEntryClick 带整对象（详情页首帧兜底快照）。
 @Composable
 fun NetworkCaptureScreen(
     viewModel: NetworkCaptureViewModel = koinViewModel(),
     onBack: () -> Unit = {},
-    onEntryClick: (String) -> Unit = {},
+    onEntryClick: (NetworkLogEntry) -> Unit = {},
 ) {
     val entries by viewModel.entries.collectAsStateWithLifecycle()
 
@@ -42,7 +43,7 @@ private fun NetworkCaptureContent(
     entries: List<NetworkLogEntry>,
     onBack: () -> Unit,
     onClearClick: () -> Unit,
-    onEntryClick: (String) -> Unit,
+    onEntryClick: (NetworkLogEntry) -> Unit,
 ) {
     SettingsPage(
         title = stringResource(R.string.netcapture_title),
@@ -60,7 +61,7 @@ private fun NetworkCaptureContent(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
             entries.forEach { entry ->
-                NetworkLogCard(entry = entry, onClick = { onEntryClick(entry.id) })
+                NetworkLogCard(entry = entry, onClick = { onEntryClick(entry) })
             }
         }
     }

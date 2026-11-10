@@ -30,6 +30,16 @@ class FlowEditorViewModel(
     private val _uiState = MutableStateFlow(FlowEditorUiState())
     val uiState: StateFlow<FlowEditorUiState> = _uiState.asStateFlow()
 
+    private var seeded = false
+
+    // 首帧兜底：列表页快照随路由送入、组合期一次种进（幂等）——转场首帧即终态；
+    // 归一化与 load 同款（无坐标自动布局 + 补终局边），load() 到场以库真值接管。
+    fun seed(graph: FlowGraph) {
+        if (seeded || _uiState.value.loaded) return
+        seeded = true
+        _uiState.update { it.copy(graph = FlowGraphNormalizer.ensureEnd(autoLayout(graph)), loaded = true) }
+    }
+
     fun load(flowId: String) {
         viewModelScope.launch {
             flowRepo.getById(flowId)?.let { raw ->

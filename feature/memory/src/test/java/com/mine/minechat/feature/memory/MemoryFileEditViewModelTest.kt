@@ -64,15 +64,18 @@ class MemoryFileEditViewModelTest {
         override suspend fun writeFile(scope: MemoryScope, category: MemoryCategory, name: String, content: String, ifVersion: String?): MemoryWriteResult = TODO()
         override suspend fun replaceInFile(scope: MemoryScope, category: MemoryCategory, name: String, oldStr: String, newStr: String, ifVersion: String?): MemoryWriteResult = TODO()
         override suspend fun appendToFile(scope: MemoryScope, category: MemoryCategory, name: String, line: String, ifVersion: String?): MemoryWriteResult = TODO()
-        override suspend fun deleteFile(scope: MemoryScope, category: MemoryCategory, name: String, ifVersion: String?): MemoryWriteResult = TODO()
+        override suspend fun deleteFile(scope: MemoryScope, category: MemoryCategory, name: String, ifVersion: String?): MemoryWriteResult = MemoryWriteResult.Success(null)
         override suspend fun updateFileFields(scope: MemoryScope, category: MemoryCategory, name: String, newName: String, description: String, aliases: List<String>, body: String): MemoryWriteResult {
             updateCalls += UpdateCall(scope, category, name, newName, description, aliases, body)
             updateGate?.await()
             return updateResult
         }
         override suspend fun deleteScopeFiles(scope: MemoryScope): Unit = TODO()
-        override suspend fun setPinned(scope: MemoryScope, category: MemoryCategory, name: String, pinned: Boolean, sortOrder: Int): Unit = TODO()
-        override suspend fun reorderPinned(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>): Unit = TODO()
+        val setPinnedCalls = mutableListOf<Triple<MemoryScope, MemoryCategory, Pair<String, Boolean>>>()
+        override suspend fun setPinned(scope: MemoryScope, category: MemoryCategory, name: String, pinned: Boolean) {
+            setPinnedCalls += Triple(scope, category, name to pinned)
+        }
+        override suspend fun reorder(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>): Unit = TODO()
         override suspend fun deleteSessionMemory(sessionId: String): Unit = TODO()
         override suspend fun deleteGlobalProgressByMessages(messageIds: List<String>): Unit = TODO()
         override fun runsFlow(scope: MemoryScope): Flow<List<MemoryConsolidationRun>> = TODO()
@@ -206,5 +209,79 @@ class MemoryFileEditViewModelTest {
         assertTrue(vm.uiState.value.saved)
         vm.onBodyChange("改")
         assertFalse(vm.uiState.value.saved, "任何字段编辑翻回未保存")
+    }
+
+    // ---- 常驻开关（2026-11-10 自列表行尾移入编辑页：开关即写库，不随保存走）----
+
+    @Test
+    fun `常驻开关即写库走定位锚钉路由域`() = runTest {
+        val repo = FakeMemoryRepository().apply { getFileResult = file("k") }
+        val vm = loadedVm(repo, scope = "assistant", assistantId = "a7")
+        vm.onNameChange("改名未保存")
+        vm.onPinnedChange(true)
+        val call = repo.setPinnedCalls.single()
+        assertEquals(MemoryScope.assistant("a7"), call.first, "开关钉路由域")
+        assertEquals("k", call.third.first, "名走定位锚：改名未保存仍拨库里的原名")
+        assertTrue(call.third.second, "开常驻只拨 pinned")
+        assertTrue(vm.uiState.value.pinned)
+        assertFalse(vm.uiState.value.saved, "开关不进 saved 语义（内容未动不算已保存）")
+    }
+
+    @Test
+    fun `未loaded常驻开关被拦`() = runTest {
+        val repo = FakeMemoryRepository()
+        MemoryFileEditViewModel(repo).onPinnedChange(true)
+        assertTrue(repo.setPinnedCalls.isEmpty(), "未 loaded 直接 return")
+    }
+
+    @Test
+    fun `load与seed回填pinned`() = runTest {
+        val repo = FakeMemoryRepository().apply { getFileResult = file("k").copy(pinned = true) }
+        assertTrue(loadedVm(repo).uiState.value.pinned, "load 回填 pinned")
+        val vm2 = MemoryFileEditViewModel(FakeMemoryRepository())
+        vm2.seed(file("快照").copy(pinned = true))
+        assertTrue(vm2.uiState.value.pinned, "seed 种入快照 pinned")
+    }
+
+    // ---- 首帧兜底快照（seed：列表页快照随路由送入，对齐工具页 2026-11-06 手法）----
+
+    @Test
+    fun `seed种入快照但loaded保持false且保存被拦`() = runTest {
+        val repo = FakeMemoryRepository()
+        val vm = MemoryFileEditViewModel(repo)
+        vm.seed(
+            MemoryFile(
+                category = MemoryCategory.PROFILE,
+                name = "饮食",
+                content = "---\nname: 饮食\n---\n正文",
+                description = "偏好",
+                aliases = listOf("口味", "忌口"),
+                body = "正文",
+                updatedAt = 1L,
+            ),
+        )
+        val s = vm.uiState.value
+        assertFalse(s.loaded, "seed 只作首帧渲染不做权威：装载前保存仍被 !loaded 拦死")
+        assertEquals("饮食", s.name)
+        assertEquals("偏好", s.description)
+        assertEquals("口味, 忌口", s.aliases)
+        assertEquals("正文", s.body)
+        assertTrue(s.bytes > 0, "字节数按快照 content 计")
+        vm.save()
+        assertTrue(repo.updateCalls.isEmpty(), "未 loaded：seed 态不进仓库")
+    }
+
+    @Test
+    fun `seed幂等且load到场以库真值接管`() = runTest {
+        val repo = FakeMemoryRepository().apply { getFileResult = file("库真值") }
+        val vm = MemoryFileEditViewModel(repo)
+        vm.seed(file("快照"))
+        vm.seed(file("第二次快照"))
+        assertEquals("快照", vm.uiState.value.name, "seed 幂等：只种第一次")
+        vm.load("库真值", "comprehensive", "global", "")
+        val s = vm.uiState.value
+        assertTrue(s.loaded)
+        assertEquals("库真值", s.name, "load 到场以库真值接管 seed 态")
+        assertEquals("库真值", s.key)
     }
 }

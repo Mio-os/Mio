@@ -111,14 +111,14 @@ class RegexViewModelTest {
         val groupVm = RegexViewModel(repo, FakeRegexGroupRepository())
         groupVm.load(null, null, "g9")
         var groupCreatedId = ""
-        groupVm.onCreate("  ") { groupCreatedId = it }
+        groupVm.onCreate("  ") { script -> groupCreatedId = script.id }
         val inGroup = repo.upserts.single()
         assertEquals("新建脚本", inGroup.name, "空白名回落默认名")
         assertEquals(RegexScope.GLOBAL, inGroup.scope, "组详情入口建的仍是全局脚本")
         assertEquals("g9", inGroup.groupId)
         assertNull(inGroup.ownerAssistantId)
         assertNull(inGroup.presetId)
-        assertTrue(groupCreatedId.isNotBlank(), "onCreated 回传新 id 供进编辑器")
+        assertTrue(groupCreatedId.isNotBlank(), "onCreated 回传新脚本（id 供进编辑器路由）")
         // 助手入口：SCOPED + owner 绑定
         repo.upserts.clear()
         val assistantVm = RegexViewModel(repo, FakeRegexGroupRepository())

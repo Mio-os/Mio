@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.LinuxEnvRepository
 import com.mine.minechat.core.domain.repository.WorkEnvFileRepository
 import com.mine.minechat.core.domain.repository.WorkEnvRepository
+import com.mine.minechat.core.model.WorkEnv
 import com.mine.minechat.core.model.WorkEnvFileEntry
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.feature.workenv.component.WorkEnvImportFile
@@ -41,6 +42,16 @@ class WorkEnvDetailViewModel(
     // 导出字节暂存 VM 字段（不进 Screen remember）：SAF 是独立 Activity，宿主可能销毁重建。
     private var pendingExportBytes: ByteArray? = null
 
+    private var seeded = false
+
+    // 首帧兜底：列表页快照随路由送入、组合期一次种进（幂等）——转场首帧即终态；
+    // 文件列表/统计/容器态/能力档案由 load() 到场补真值。
+    fun seed(env: WorkEnv) {
+        if (seeded || _uiState.value.envId.isNotBlank()) return
+        seeded = true
+        _uiState.update { it.copy(envId = env.id, name = env.name, createdAt = env.createdAt) }
+    }
+
     fun load(envId: String) {
         viewModelScope.launch {
             val env = workEnvRepo.getById(envId) ?: return@launch
@@ -49,8 +60,7 @@ class WorkEnvDetailViewModel(
             }
             refreshDir()
             refreshStats()
-        }
-        // M6 工作区拓展：meta 四字段载入；系统授权状态由页面回填
+        }        // M6 工作区拓展：meta 四字段载入；系统授权状态由页面回填
         extensionController.load(envId)
         // 容器面：本区容器状态流 + 落盘路径（一区一容器）
         viewModelScope.launch {

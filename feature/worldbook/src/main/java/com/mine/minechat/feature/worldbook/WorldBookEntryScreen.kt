@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -22,6 +23,7 @@ import com.mine.minechat.core.designsystem.component.LocalNavForeground
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
+import com.mine.minechat.core.model.WorldBookEntry
 import com.mine.minechat.feature.worldbook.R
 import com.mine.minechat.feature.worldbook.component.EntryActivationTab
 import com.mine.minechat.feature.worldbook.component.EntryContentTab
@@ -30,13 +32,17 @@ import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
 // 世界书条目编辑页：SettingsTabsPage 骨架 + 「内容 / 关键字 / 激活」三页签；返回即落库。
+// fallback = 详情页快照（点击瞬间随路由送入），组合期种进 VM——首帧即终态，load() 到场以库真值接管。
 @Composable
 fun WorldBookEntryScreen(
     bookId: String,
     entryId: String,
+    fallback: WorldBookEntry? = null,
     viewModel: WorldBookEntryViewModel = koinViewModel(),
     onBack: () -> Unit = {},
 ) {
+    // 首帧兜底（先于 collect）：快照组合期一次种进 VM
+    remember(viewModel, fallback, bookId) { fallback?.let { viewModel.seed(bookId, it) }; true }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }

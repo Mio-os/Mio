@@ -71,9 +71,8 @@ internal class LayoutMemoryRepository : MemoryRepository {
         category: MemoryCategory,
         name: String,
         pinned: Boolean,
-        sortOrder: Int,
     ) = Unit
-    override suspend fun reorderPinned(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>) = Unit
+    override suspend fun reorder(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>) = Unit
     override suspend fun deleteSessionMemory(sessionId: String) = Unit
     override suspend fun deleteGlobalProgressByMessages(messageIds: List<String>) = Unit
     override fun runsFlow(scope: MemoryScope) = flowOf(emptyList<MemoryConsolidationRun>())
@@ -84,6 +83,10 @@ internal class LayoutMemoryRepository : MemoryRepository {
 internal class LayoutSessionRepository : SessionRepository {
     override fun observeByAssistant(assistantId: String) = flowOf(emptyList<ChatSession>())
     override fun observeChildren(parentSessionId: String) = flowOf(emptyList<ChatSession>())
+    override fun observeMainSessions() = flowOf(emptyList<ChatSession>())
+    override fun observeMemorySessions(parentSessionId: String?) = flowOf(emptyList<ChatSession>())
+    override fun observeMemorySessionsOfAssistant(assistantId: String) = flowOf(emptyList<ChatSession>())
+    override suspend fun mainSessionIds(): List<String> = emptyList()
     override suspend fun sessionIdsOfAssistant(assistantId: String): List<String> = emptyList()
     override suspend fun getById(id: String): ChatSession? = TODO("布局测试不碰会话读写")
     override fun observeById(id: String) = flowOf(null)

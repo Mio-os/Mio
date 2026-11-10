@@ -86,15 +86,15 @@ class WorldBookViewModelTest {
     }
 
     @Test
-    fun `新建空白名回落默认书名零条目并回传新id`() = runTest {
+    fun `新建空白名回落默认书名零条目并回传整书`() = runTest {
         val repo = FakeWorldBookRepository()
         val vm = WorldBookViewModel(repo)
         var createdId = ""
-        vm.onCreate("   ", onCreated = { createdId = it })
+        vm.onCreate("   ", onCreated = { createdId = it.id })
         val saved = repo.upserts.single()
         assertEquals("新建世界书", saved.name, "空白名 trim 后回落「新建世界书」")
         assertTrue(saved.entries.isEmpty(), "新建书零条目")
-        assertEquals(createdId, saved.id, "落库 id 与 onCreated 回传一致（供导航跳详情）")
+        assertEquals(createdId, saved.id, "落库 id 与 onCreated 回传整书一致（供导航跳详情 + 首帧兜底快照）")
         assertTrue(createdId.isNotBlank(), "新行铸新 id 而非复用调用方值")
     }
 

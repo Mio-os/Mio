@@ -10,6 +10,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.domain.task.TaskModelResolver
+import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.chatSelectable
 import com.mine.minechat.feature.assistant.component.CompressSection
@@ -18,12 +19,16 @@ import com.mine.minechat.feature.assistant.component.ModelSettingSection
 import org.koin.androidx.compose.koinViewModel
 
 // 模型配置子页：模型设置 / 上下文压缩两分区，弹层宿主在 AssistantModelConfigSheets；采样已归模型级（#70 D11）。
+// fallback = 详情页快照（点击瞬间随路由送入），组合期种进 VM——首帧即终态，load() 到场以库真值接管。
 @Composable
 fun AssistantModelConfigScreen(
     assistantId: String,
+    fallback: Assistant? = null,
     viewModel: AssistantEditViewModel = koinViewModel(),
     onBack: () -> Unit = {},
 ) {
+    // 首帧兜底（先于 collect）：快照组合期一次种进 VM
+    remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
     val assistant by viewModel.assistant.collectAsStateWithLifecycle()
     val models by viewModel.models.collectAsStateWithLifecycle()
     LaunchedEffect(assistantId) { viewModel.load(assistantId) }

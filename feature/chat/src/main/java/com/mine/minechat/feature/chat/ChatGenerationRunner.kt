@@ -16,7 +16,6 @@ import com.mine.minechat.core.domain.repository.McpServerRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
-import com.mine.minechat.core.domain.repository.ToolSettingsRepository
 import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.core.domain.tool.ToolRevealRegistry
@@ -48,8 +47,6 @@ internal class ChatGenerationRunner(
     private val toolCatalog: ToolCatalog,
     private val toolDispatcher: ToolDispatcher,
     private val toolDescriptionRepo: ToolDescriptionRepository,
-    // per-tool 禁用集 + 常驻例外表读口（D7 两轴：可用性 / 暴露粒度）。
-    private val toolSettingsRepo: ToolSettingsRepository,
     // enabled server id 读口（MCP 准入 = server.enabled）。
     private val mcpServerRepo: McpServerRepository,
     // 会话激活集（search_tools 命中件 → 下一轮声明进 tools）。
@@ -114,18 +111,16 @@ internal class ChatGenerationRunner(
                     providerRepo.getById(m.providerId)?.let { p -> lastGoodModel = m; lastGoodProvider = p }
                 }
             }
-            // 工具按需暴露（每步现取）：池子 = 本地入池 + enabled server 的 MCP 工具 − 禁用集；
-            // 常驻 = 助手/会话勾选的本地组 ∪ 常驻例外表 ∪ 会话激活集（search_tools 命中件下一轮起正式声明）→ 套用用户覆盖描述。
+            // 工具按需暴露（每步现取）：池子 = 本地入池 + enabled server 的 MCP 工具；
+            // 常驻 = 助手/会话勾选的本地组 ∪ 会话激活集（search_tools 命中件下一轮起正式声明）→ 套用用户覆盖描述。
+            // per-tool 禁用/常驻例外（D7）已于 2026-11-10 退役：存在即入池可搜，常驻只认勾选组。
             val overrides = toolDescriptionRepo.overrides.first()
             val serverIds = mcpServerRepo.servers.first().filter { it.enabled }.map { it.id }
-            val disabled = toolSettingsRepo.disabledToolNames.first()
-            val residentExtra = toolSettingsRepo.residentExtraToolNames.first()
             val revealed = revealRegistry.revealed(identity.sessionId)
             val tools = residentToolsWithRevealed(
-                toolCatalog.poolTools(serverIds, disabled),
+                toolCatalog.poolTools(serverIds),
                 resolveLocalTools(scope, config, assistant),
                 revealed,
-                residentExtra,
             ).map { tool ->
                 val override = overrides[tool.definition.name]
                 if (override == null) tool.definition else tool.definition.copy(description = override)

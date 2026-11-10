@@ -17,12 +17,13 @@ import com.mine.minechat.feature.tools.R
 
 // 「工作环境」分区：文件工具组开关 + 绑定工作环境行（软引用换绑，弹窗单选即生效）。
 // 数据面 = SessionConfig（助手页喂出厂合成、会话页喂本会话快照）。
+// onBindWorkEnvClick null = 不渲染绑定行（任务工具体：任务无工作环境存储位，跟锚走）。
 @Composable
 internal fun WorkEnvToolsSection(
     config: SessionConfig?,
     workEnvs: List<WorkEnv>,
     onToggleTool: (String, Boolean) -> Unit,
-    onBindWorkEnvClick: () -> Unit,
+    onBindWorkEnvClick: (() -> Unit)?,
 ) {
     val c = config ?: return
     val boundName = workEnvs.find { it.id == c.workenvId }?.name
@@ -37,20 +38,22 @@ internal fun WorkEnvToolsSection(
                 )
             },
         )
-        item(
-            onClick = onBindWorkEnvClick,
-            headlineContent = { Text(stringResource(R.string.tools_assistant_workenv_bind)) },
-            supportingContent = {
-                Text(boundName ?: stringResource(R.string.tools_assistant_workenv_bind_none))
-            },
-            trailingContent = {
-                Icon(
-                    imageVector = AppIcons.Chevron_Right,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.outline,
-                )
-            },
-        )
+        if (onBindWorkEnvClick != null) {
+            item(
+                onClick = onBindWorkEnvClick,
+                headlineContent = { Text(stringResource(R.string.tools_assistant_workenv_bind)) },
+                supportingContent = {
+                    Text(boundName ?: stringResource(R.string.tools_assistant_workenv_bind_none))
+                },
+                trailingContent = {
+                    Icon(
+                        imageVector = AppIcons.Chevron_Right,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.outline,
+                    )
+                },
+            )
+        }
     }
 }
 

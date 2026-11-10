@@ -17,9 +17,9 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-// [ScopedMemoryViewModel] 拖拽契约单测（对齐 ProviderViewModel）：换位同步累积在 dragOrder 自身上、
-// 不回读派生流（派生流滞后一帧会导致换错位再弹回 = 页面闪烁回跳的根因）；拖拽中仓库回流被闸门挡住；
-// 结束才一次性写回常驻项。
+// [ScopedMemoryViewModel] 拖拽契约单测（对齐 ProviderViewModel）：全列一条持久序；
+// 换位同步累积在 dragOrder 自身上、不回读派生流（派生流滞后一帧会导致换错位再弹回 = 页面闪烁回跳的根因）；
+// 拖拽中仓库回流被闸门挡住；结束一次性全量写回。常驻开关用例已随开关移入编辑页退役（2026-11-10）。
 @OptIn(ExperimentalCoroutinesApi::class)
 class ScopedMemoryViewModelDragTest {
 
@@ -35,8 +35,9 @@ class ScopedMemoryViewModelDragTest {
 
     private fun vm(repo: FakeMemoryRepository) = ScopedMemoryViewModel(repo, FakeSessionRepo(), FakeScheduler())
 
-    private fun pinned(name: String, sortOrder: Int) =
-        MemoryFile(category = MemoryCategory.PROFILE, name = name, content = "c", updatedAt = 0L, pinned = true, sortOrder = sortOrder)
+    // 非常驻文件（pinned 默认 false）：证明排序不依赖常驻开关
+    private fun mem(name: String, sortOrder: Int) =
+        MemoryFile(category = MemoryCategory.PROFILE, name = name, content = "c", updatedAt = 0L, sortOrder = sortOrder)
 
     // 打开两条 WhileSubscribed 订阅（stateIn 无订阅者时 value 停在初值）
     private fun kotlinx.coroutines.test.TestScope.subscribe(vm: ScopedMemoryViewModel) {
@@ -45,19 +46,39 @@ class ScopedMemoryViewModelDragTest {
     }
 
     @Test
-    fun `连续换位同步累积不回读派生流`() = runTest {
+    fun `非常驻项连续换位同步累积并全量写回`() = runTest {
         val repo = FakeMemoryRepository()
         val vm = vm(repo)
         subscribe(vm)
         vm.bind(MemoryScope.global())
-        repo.emitFiles(MemoryScope.global(), listOf(pinned("p1", 0), pinned("p2", 1), pinned("p3", 2)))
+        repo.emitFiles(MemoryScope.global(), listOf(mem("p1", 0), mem("p2", 1), mem("p3", 2)))
         // 两次换位背靠背（不等重组）：p1→尾，再把尾上的 p1→头；净效果 = 原序
         vm.onMove(0, 2)
         assertEquals(listOf("p2", "p3", "p1"), vm.shownByCategory.value[MemoryCategory.PROFILE]?.map { it.name }, "第一换位即时生效")
         vm.onMove(2, 0)
         assertEquals(listOf("p1", "p2", "p3"), vm.shownByCategory.value[MemoryCategory.PROFILE]?.map { it.name }, "第二换位累积在第一换位结果上")
         vm.onDragFinished()
-        assertEquals(listOf("p1", "p2", "p3"), repo.reorderCalls.single().third, "结束按最终序一次性写回")
+        assertEquals(listOf("p1", "p2", "p3"), repo.reorderCalls.single().third, "结束按最终序全量写回（非常驻项也在内）")
+    }
+
+    @Test
+    fun `松手拆覆盖层不回跳镜像即终态`() = runTest {
+        val repo = FakeMemoryRepository()
+        val vm = vm(repo)
+        subscribe(vm)
+        vm.bind(MemoryScope.global())
+        repo.emitFiles(MemoryScope.global(), listOf(mem("p1", 0), mem("p2", 1), mem("p3", 2)))
+        vm.onMove(0, 2)
+        assertEquals(listOf("p2", "p3", "p1"), vm.shownByCategory.value[MemoryCategory.PROFILE]?.map { it.name })
+        // 松手：fake 仓库不回流（模拟 Room 写库+重发的异步窗口）——拆覆盖层后展示必须仍是终序，
+        // 否则就是「弹回旧位 → 回流到场再跳一次」的两段式回跳
+        vm.onDragFinished()
+        assertEquals(
+            listOf("p2", "p3", "p1"),
+            vm.shownByCategory.value[MemoryCategory.PROFILE]?.map { it.name },
+            "拆覆盖层前底序镜像已同步为终态：松手零回跳（对齐 ProviderViewModel）",
+        )
+        assertEquals(listOf("p2", "p3", "p1"), repo.reorderCalls.single().third, "库写仍按终序全量落")
     }
 
     @Test
@@ -66,8 +87,8 @@ class ScopedMemoryViewModelDragTest {
         val vm = vm(repo)
         subscribe(vm)
         vm.bind(MemoryScope.global())
-        val p1 = pinned("p1", 0)
-        val p2 = pinned("p2", 1)
+        val p1 = mem("p1", 0)
+        val p2 = mem("p2", 1)
         repo.emitFiles(MemoryScope.global(), listOf(p1, p2))
         vm.onMove(0, 1)
         assertEquals(listOf("p2", "p1"), vm.shownByCategory.value[MemoryCategory.PROFILE]?.map { it.name })
@@ -76,11 +97,8 @@ class ScopedMemoryViewModelDragTest {
         assertEquals(listOf("p2", "p1"), vm.shownByCategory.value[MemoryCategory.PROFILE]?.map { it.name }, "拖拽中回流被忽略")
         vm.onDragFinished()
         assertEquals(listOf("p2", "p1"), repo.reorderCalls.single().third)
-        // 闸门重开：后续回流恢复进 UI（fake 不回写 sortOrder，展示回落存储序 + 新文件可见）
-        repo.emitFiles(
-            MemoryScope.global(),
-            listOf(p1, p2, MemoryFile(category = MemoryCategory.PROFILE, name = "p3", content = "c", updatedAt = 2L)),
-        )
+        // 闸门重开：后续回流恢复进 UI（fake 不回写 sortOrder，展示仍按库内 sortOrder）
+        repo.emitFiles(MemoryScope.global(), listOf(mem("p1", 0), mem("p2", 1), mem("p3", 2)))
         assertEquals(
             listOf("p1", "p2", "p3"),
             vm.shownByCategory.value[MemoryCategory.PROFILE]?.map { it.name },
@@ -94,11 +112,11 @@ class ScopedMemoryViewModelDragTest {
         val vm = vm(repo)
         subscribe(vm)
         vm.bind(MemoryScope.global())
-        repo.emitFiles(MemoryScope.global(), listOf(pinned("p1", 0)))
+        repo.emitFiles(MemoryScope.global(), listOf(mem("p1", 0)))
         // 长按未换位即松手：onDragFinished 不写库、不误吞后续回流
         vm.onDragFinished()
         assertTrue(repo.reorderCalls.isEmpty(), "无拖动零写")
-        repo.emitFiles(MemoryScope.global(), listOf(pinned("p1", 0).copy(updatedAt = 1L)))
+        repo.emitFiles(MemoryScope.global(), listOf(mem("p1", 0).copy(updatedAt = 1L)))
         assertEquals(listOf(1L), vm.shownByCategory.value[MemoryCategory.PROFILE]?.map { it.updatedAt }, "未拖拽时回流照常进 UI")
     }
 }

@@ -33,7 +33,7 @@ fun ProviderModelsContent(
     showPicker: Boolean,
     onShowPickerChange: (Boolean) -> Unit,
     onDeleteModel: (String) -> Unit,
-    onModelClick: (String) -> Unit,
+    onModelClick: (ModelInfo) -> Unit,
     onAddModel: (ModelInfo) -> Unit,
     availableModelsLoading: Boolean = false,
     modifier: Modifier = Modifier,
@@ -42,7 +42,7 @@ fun ProviderModelsContent(
 
     ModelList(
         models = models,
-        onModelClick = { onModelClick(it.id) },
+        onModelClick = onModelClick,
         onDeleteModel = { deleting = it },
         modifier = modifier,
     )

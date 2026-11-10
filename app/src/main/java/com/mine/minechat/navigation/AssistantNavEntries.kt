@@ -2,6 +2,7 @@ package com.mine.minechat.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavBackStack
@@ -9,6 +10,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import com.mine.minechat.core.designsystem.component.LocalNavAnimatedVisibilityScope
 import com.mine.minechat.core.domain.repository.WorldBookRepository
+import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.feature.assistant.AssistantAltGreetingsScreen
 import com.mine.minechat.feature.assistant.AssistantCardExtensionsScreen
 import com.mine.minechat.feature.assistant.AssistantCardMetaScreen
@@ -41,7 +43,11 @@ import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
 
 // 助手 feature 导航装配：列表 → 详情 → 模型配置/设置/系统提示词/提示工程/工具/记忆等子页；只有 app 壳认识 feature Screen
-internal fun EntryProviderScope<NavKey>.assistantEntries(backStack: NavBackStack<NavKey>) {
+internal fun EntryProviderScope<NavKey>.assistantEntries(
+    backStack: NavBackStack<NavKey>,
+    // 详情页首帧兜底快照槽：AssistantMemoryRoute 点击先写值再 push（entry 渲染在 SettingsNavEntries）
+    slots: DetailSnapshotSlots,
+) {
     entry<AssistantRoute> {
         SharedTransitionBridge {
             AssistantScreen(
@@ -59,10 +65,22 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(backStack: NavBackStack
             AssistantDetailScreen(
                 assistantId = key.assistantId,
                 onBack = { backStack.removeLastOrNull() },
-                onModelConfigClick = { id -> backStack.add(AssistantModelConfigRoute(id)) },
-                onSettingsClick = { id -> backStack.add(AssistantSettingsRoute(id)) },
-                onTavernBindingClick = { id -> backStack.add(AssistantTavernBindingRoute(id)) },
-                onCardClick = { id -> backStack.add(AssistantPromptRoute(id)) },
+                onModelConfigClick = { a ->
+                    slots.assistant.value = a
+                    backStack.add(AssistantModelConfigRoute(a.id))
+                },
+                onSettingsClick = { a ->
+                    slots.assistant.value = a
+                    backStack.add(AssistantSettingsRoute(a.id))
+                },
+                onTavernBindingClick = { a ->
+                    slots.assistant.value = a
+                    backStack.add(AssistantTavernBindingRoute(a.id))
+                },
+                onCardClick = { a ->
+                    slots.assistant.value = a
+                    backStack.add(AssistantPromptRoute(a.id))
+                },
                 onWorldBookClick = { id ->
                     scope.launch {
                         backStack.add(WorldBookDetailRoute(worldBookRepo.ensurePrivateBook(id)))
@@ -78,11 +96,12 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(backStack: NavBackStack
         AssistantMemoryScreen(
             assistantId = key.assistantId,
             onBack = { backStack.removeLastOrNull() },
-            onFileClick = { name, category ->
+            onFileClick = { file ->
+                slots.memoryFile.value = file
                 backStack.add(
                     MemoryFileEditRoute(
-                        name = name,
-                        category = category.name.lowercase(),
+                        name = file.name,
+                        category = file.category.name.lowercase(),
                         scope = "assistant",
                         assistantId = key.assistantId,
                     ),
@@ -101,6 +120,7 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(backStack: NavBackStack
     entry<AssistantModelConfigRoute> { key ->
         AssistantModelConfigScreen(
             assistantId = key.assistantId,
+            fallback = slots.assistant.value,
             onBack = { backStack.removeLastOrNull() },
         )
     }
@@ -108,6 +128,7 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(backStack: NavBackStack
         SharedTransitionBridge {
             AssistantSettingsScreen(
                 assistantId = key.assistantId,
+                fallback = slots.assistant.value,
                 onBack = { backStack.removeLastOrNull() },
             )
         }
@@ -115,40 +136,58 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(backStack: NavBackStack
     entry<AssistantTavernBindingRoute> { key ->
         AssistantTavernBindingScreen(
             assistantId = key.assistantId,
+            fallback = slots.assistant.value,
             onBack = { backStack.removeLastOrNull() },
         )
     }
     entry<AssistantPromptRoute> { key ->
         AssistantPromptScreen(
             assistantId = key.assistantId,
+            fallback = slots.assistant.value,
             onBack = { backStack.removeLastOrNull() },
-            onAltGreetingsClick = { id -> backStack.add(AssistantAltGreetingsRoute(id)) },
-            onExtensionsClick = { id -> backStack.add(AssistantCardExtensionsRoute(id)) },
-            onSystemClick = { id -> backStack.add(AssistantCardSystemRoute(id)) },
-            onMetaClick = { id -> backStack.add(AssistantCardMetaRoute(id)) },
+            onAltGreetingsClick = { a ->
+                slots.assistant.value = a
+                backStack.add(AssistantAltGreetingsRoute(a.id))
+            },
+            onExtensionsClick = { a ->
+                slots.assistant.value = a
+                backStack.add(AssistantCardExtensionsRoute(a.id))
+            },
+            onSystemClick = { a ->
+                slots.assistant.value = a
+                backStack.add(AssistantCardSystemRoute(a.id))
+            },
+            onMetaClick = { a ->
+                slots.assistant.value = a
+                backStack.add(AssistantCardMetaRoute(a.id))
+            },
         )
     }
     entry<AssistantAltGreetingsRoute> { key ->
         AssistantAltGreetingsScreen(
             assistantId = key.assistantId,
+            fallback = slots.assistant.value,
             onBack = { backStack.removeLastOrNull() },
         )
     }
     entry<AssistantCardExtensionsRoute> { key ->
         AssistantCardExtensionsScreen(
             assistantId = key.assistantId,
+            fallback = slots.assistant.value,
             onBack = { backStack.removeLastOrNull() },
         )
     }
     entry<AssistantCardSystemRoute> { key ->
         AssistantCardSystemScreen(
             assistantId = key.assistantId,
+            fallback = slots.assistant.value,
             onBack = { backStack.removeLastOrNull() },
         )
     }
     entry<AssistantCardMetaRoute> { key ->
         AssistantCardMetaScreen(
             assistantId = key.assistantId,
+            fallback = slots.assistant.value,
             onBack = { backStack.removeLastOrNull() },
         )
     }

@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -12,19 +13,26 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.LocalNavForeground
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.model.WorldBook
+import com.mine.minechat.core.model.WorldBookEntry
 import com.mine.minechat.feature.worldbook.R
 import com.mine.minechat.feature.worldbook.component.WorldBookEntriesTab
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
 // 世界书详情页：套 SettingsTabsPage 骨架；名称草稿无保存按钮，离开路径前统一冲刷落库。
+// fallback = 列表页快照（点击瞬间随路由送入），组合期种进 VM——首帧即终态，load() 到场以库真值接管；
+// onEntryClick 带整条目（条目编辑页首帧兜底快照）。
 @Composable
 fun WorldBookDetailScreen(
     bookId: String,
+    fallback: WorldBook? = null,
     viewModel: WorldBookDetailViewModel = koinViewModel(),
     onBack: () -> Unit = {},
-    onEntryClick: (String, String) -> Unit = { _, _ -> },
+    onEntryClick: (WorldBookEntry) -> Unit = {},
 ) {
+    // 首帧兜底（先于 collect）：快照组合期一次种进 VM
+    remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
@@ -47,13 +55,13 @@ fun WorldBookDetailScreen(
         onEntryClick = { entryId ->
             scope.launch {
                 viewModel.saveIfDirty()
-                onEntryClick(bookId, entryId)
+                viewModel.entryOf(entryId)?.let(onEntryClick)
             }
         },
         onCreateEntry = {
             scope.launch {
                 viewModel.saveIfDirty()
-                viewModel.onCreateEntry { entryId -> onEntryClick(bookId, entryId) }
+                viewModel.onCreateEntry { entryId -> viewModel.entryOf(entryId)?.let(onEntryClick) }
             }
         },
         onToggleEntry = viewModel::onToggleEntry,

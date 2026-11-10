@@ -13,7 +13,7 @@
     <string name="tools_local_group_hanime">Hanime1</string>
     <string name="tools_local_group_hanime_desc">Hanime平台里番动漫搜索</string>
     <string name="tools_local_group_webgrab">网页抓取</string>
-    <string name="tools_local_group_webgrab_desc">抓取网页正文（可执行页面 JS）</string>
+    <string name="tools_local_group_webgrab_desc">抓取网页正文</string>
     <string name="tools_local_group_knowledge">RAG 搜索</string>
     <string name="tools_local_group_knowledge_desc">检索本地知识库文档</string>
     <string name="tools_local_group_workenv">工作环境</string>
@@ -23,10 +23,6 @@
     <string name="tools_local_section_workenv">工作环境</string>
     <string name="tools_local_tool_section">工具</string>
     <string name="tools_local_tool_description_label">描述</string>
-    <string name="tools_local_tool_disabled">禁用</string>
-    <string name="tools_local_tool_disabled_desc">禁用后模型搜不到、点名调用被拒</string>
-    <string name="tools_local_tool_resident">常驻</string>
-    <string name="tools_local_tool_resident_desc">无论分组开关，恒进模型上下文</string>
     <string name="tools_hub_tab_plugin">插件</string>
     <string name="tools_plugin_import">导入插件</string>
     <string name="tools_plugin_import_zip">导入 zip 包</string>
@@ -34,7 +30,9 @@
     <string name="tools_plugin_dev_empty">工作环境里没有找到可安装的插件（需在工作区写好 manifest.json + main.js）</string>
     <string name="tools_plugin_empty">暂无插件</string>
     <string name="tools_plugin_uninstall">卸载</string>
-    <string name="tools_plugin_detail_version">版本：%1$s</string>
+    <string name="tools_plugin_uninstall_confirm">卸载后「%1$s」的工具将全部下架，插件目录会被删除。确定卸载？</string>
+    <string name="tools_plugin_enabled">启用插件</string>
+    <string name="tools_plugin_version_label">版本</string>
     <string name="tools_plugin_install_permissions_label">权限</string>
     <string name="tools_plugin_install_title">安装插件「%1$s」？</string>
     <string name="tools_plugin_install_version">版本：%1$s</string>
@@ -133,9 +131,9 @@
     <string name="tools_local_group_goal">目标</string>
     <string name="tools_local_group_goal_desc">设目标后自动连跑多轮直到完成</string>
     <string name="tools_local_group_session">会话检索</string>
-    <string name="tools_local_group_session_desc">跨会话搜消息全文 + 翻本会话执行日志</string>
+    <string name="tools_local_group_session_desc">搜索其他消息和本会话日志</string>
     <string name="tools_local_group_interaction">提问与交付</string>
-    <string name="tools_local_group_interaction_desc">向用户提问等拍板 + 交付文件给用户打开</string>
+    <string name="tools_local_group_interaction_desc">向用户提问并且交付文件</string>
     <string name="tools_local_group_job">后台作业</string>
     <string name="tools_local_group_job_desc">列出容器后台命令等作业及状态</string>
 

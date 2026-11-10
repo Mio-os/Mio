@@ -27,12 +27,12 @@ import com.mine.minechat.feature.flow.component.FlowActionSheet
 import com.mine.minechat.feature.flow.component.FlowCreateDialog
 import org.koin.androidx.compose.koinViewModel
 
-// 流程图列表页（薄壳）：右上加号新建，卡片三点进删除确认。
+// 流程图列表页（薄壳）：右上加号新建，卡片三点进删除确认；onFlowClick 带整图（编辑页首帧兜底快照）。
 @Composable
 fun FlowListScreen(
     viewModel: FlowListViewModel = koinViewModel(),
     onBack: () -> Unit = {},
-    onFlowClick: (String) -> Unit = {},
+    onFlowClick: (FlowGraph) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     FlowListScreenContent(
@@ -52,7 +52,7 @@ fun FlowListScreen(
 internal fun FlowListScreenContent(
     uiState: FlowListUiState,
     onBack: () -> Unit,
-    onFlowClick: (String) -> Unit,
+    onFlowClick: (FlowGraph) -> Unit,
     onCreateClick: () -> Unit,
     onCreateNameChange: (String) -> Unit,
     onDialogDismiss: () -> Unit,
@@ -110,7 +110,7 @@ internal fun FlowListScreenContent(
 @Composable
 private fun FlowListBody(
     flows: List<FlowGraph>,
-    onFlowClick: (String) -> Unit,
+    onFlowClick: (FlowGraph) -> Unit,
     onMoreClick: (FlowGraph) -> Unit,
 ) {
     if (flows.isEmpty()) {
@@ -125,7 +125,7 @@ private fun FlowListBody(
                     title = flow.name.ifBlank { flow.id },
                     subtitle = stringResource(R.string.flow_row_subtitle, flow.nodes.size, flow.edges.size) +
                         flow.description.toSub(),
-                    onClick = { onFlowClick(flow.id) },
+                    onClick = { onFlowClick(flow) },
                     onMore = { onMoreClick(flow) },
                 )
             }

@@ -25,6 +25,13 @@ internal data class MemoryWriteCall(
     val ifVersion: String?,
 )
 
+internal data class MemoryDeleteCall(
+    val scope: MemoryScope,
+    val category: MemoryCategory,
+    val name: String,
+    val ifVersion: String?,
+)
+
 internal class FakeMemoryRepository : MemoryRepository {
     val filesFlowScopes = mutableListOf<MemoryScope>()
     private val fileStates = mutableMapOf<MemoryScope, MutableStateFlow<List<MemoryFile>>>()
@@ -51,12 +58,17 @@ internal class FakeMemoryRepository : MemoryRepository {
     }
     override suspend fun replaceInFile(scope: MemoryScope, category: MemoryCategory, name: String, oldStr: String, newStr: String, ifVersion: String?): MemoryWriteResult = TODO()
     override suspend fun appendToFile(scope: MemoryScope, category: MemoryCategory, name: String, line: String, ifVersion: String?): MemoryWriteResult = TODO()
-    override suspend fun deleteFile(scope: MemoryScope, category: MemoryCategory, name: String, ifVersion: String?): MemoryWriteResult = TODO()
+    val deleteFileCalls = mutableListOf<MemoryDeleteCall>()
+    var deleteFileResult: MemoryWriteResult = MemoryWriteResult.Success(null)
+    override suspend fun deleteFile(scope: MemoryScope, category: MemoryCategory, name: String, ifVersion: String?): MemoryWriteResult {
+        deleteFileCalls += MemoryDeleteCall(scope, category, name, ifVersion)
+        return deleteFileResult
+    }
     override suspend fun updateFileFields(scope: MemoryScope, category: MemoryCategory, name: String, newName: String, description: String, aliases: List<String>, body: String): MemoryWriteResult = TODO()
     override suspend fun deleteScopeFiles(scope: MemoryScope): Unit = TODO()
-    override suspend fun setPinned(scope: MemoryScope, category: MemoryCategory, name: String, pinned: Boolean, sortOrder: Int): Unit = TODO()
+    override suspend fun setPinned(scope: MemoryScope, category: MemoryCategory, name: String, pinned: Boolean) = Unit
     val reorderCalls = mutableListOf<Triple<MemoryScope, MemoryCategory, List<String>>>()
-    override suspend fun reorderPinned(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>) {
+    override suspend fun reorder(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>) {
         reorderCalls += Triple(scope, category, orderedNames)
     }
     override suspend fun deleteSessionMemory(sessionId: String): Unit = TODO()

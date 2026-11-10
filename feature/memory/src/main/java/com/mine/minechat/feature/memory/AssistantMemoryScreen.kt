@@ -27,7 +27,7 @@ fun AssistantMemoryScreen(
     assistantId: String,
     viewModel: ScopedMemoryViewModel = koinViewModel(),
     onBack: () -> Unit = {},
-    onFileClick: (name: String, category: MemoryCategory) -> Unit,
+    onFileClick: (MemoryFile) -> Unit,
     // 点沉淀会话行 → 进该 MEMORY 子会话页（app 壳接线 SubagentChatRoute）
     onOpenMemorySession: (String) -> Unit = {},
 ) {
@@ -79,9 +79,9 @@ fun AssistantMemoryScreen(
         onOrganize = viewModel::organize,
         organizeLabel = stringResource(R.string.assistant_memory_organize),
         onShowHistory = { showHistoryDialog = true },
-        onTogglePin = viewModel::setPinned,
         onMove = viewModel::onMove,
         onDragFinished = viewModel::onDragFinished,
+        onDeleteFile = viewModel::deleteFile,
     )
 }
 
@@ -105,12 +105,11 @@ private fun AssistantMemoryScreenPreview() {
             tab = 0,
             onTabSelect = {},
             onBack = {},
-            onFileClick = { _, _ -> },
+            onFileClick = { },
             onAddFile = {},
             onOrganize = {},
             organizeLabel = "沉淀角色记忆",
             onShowHistory = {},
-            onTogglePin = { _, _ -> },
             onMove = { _, _ -> },
             onDragFinished = {},
         )

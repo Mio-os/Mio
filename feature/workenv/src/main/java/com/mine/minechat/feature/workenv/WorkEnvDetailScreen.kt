@@ -6,22 +6,28 @@ import androidx.core.content.FileProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
+import com.mine.minechat.core.model.WorkEnv
 import com.mine.minechat.feature.workenv.component.WorkEnvDetailContent
 import com.mine.minechat.feature.workenv.component.WorkEnvExtensionActions
 import com.mine.minechat.feature.workenv.component.rememberWorkEnvSafActions
 import org.koin.androidx.compose.koinViewModel
 
 // 工作环境详情页（薄壳）：VM 注入、状态收集、一次性失败提示消费与 SAF 接线转交。
+// fallback = 列表页快照（点击瞬间随路由送入），组合期种进 VM——首帧即终态，load() 到场以库真值接管。
 @Composable
 fun WorkEnvDetailScreen(
     envId: String,
+    fallback: WorkEnv? = null,
     onBack: () -> Unit = {},
     viewModel: WorkEnvDetailViewModel = koinViewModel(),
 ) {
+    // 首帧兜底（先于 collect）：快照组合期一次种进 VM
+    remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
     LaunchedEffect(envId) { viewModel.load(envId) }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarState = rememberAppSnackbarState()

@@ -102,6 +102,8 @@ private fun AppNavDisplay(
     val zoomNav = remember { mutableStateOf(false) }
     // 配置子页首帧兜底快照：配置盒点击瞬间由 chat 侧送入（同一份 effectiveConfig），push 前先写值
     val configFallback = remember { mutableStateOf<SessionConfig?>(null) }
+    // 详情页首帧兜底快照槽（全局铺开，2026-11-10）：各列表点击先写值再 push，entry 读值送屏
+    val slots = remember { DetailSnapshotSlots() }
     val navigator: ChatSessionNavigator = koinInject()
     // morph 进行中信号：转场窗口内启用下方 PredictiveBackHandler 抢手势消费
     var morphActive by remember { mutableStateOf(false) }
@@ -205,11 +207,12 @@ private fun AppNavDisplay(
                 SessionMemoryScreen(
                     sessionId = key.sessionId,
                     onBack = { backStack.removeLastOrNull() },
-                    onFileClick = { name, category ->
+                    onFileClick = { file ->
+                        slots.memoryFile.value = file
                         backStack.add(
                             MemoryFileEditRoute(
-                                name = name,
-                                category = category.name.lowercase(),
+                                name = file.name,
+                                category = file.category.name.lowercase(),
                                 scope = "session",
                                 sessionId = key.sessionId,
                             ),
@@ -254,9 +257,9 @@ private fun AppNavDisplay(
                 }
             }
             // 设置家族 + 助手全家族 + 酒馆三件套装配见同包独立文件
-            settingsEntries(backStack)
-            assistantEntries(backStack)
-            tavernEntries(backStack)
+            settingsEntries(backStack, slots)
+            assistantEntries(backStack, slots)
+            tavernEntries(backStack, slots)
         },
     )
     // 转场空窗手势拦截：必须放 NavDisplay 之后（OnBackPressedDispatcher LIFO，后注册先拿手势）；

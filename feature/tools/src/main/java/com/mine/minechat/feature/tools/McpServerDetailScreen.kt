@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -17,6 +18,7 @@ import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.tool.McpConnectionState
 import com.mine.minechat.core.domain.tool.Tool
+import com.mine.minechat.core.model.McpServer
 import com.mine.minechat.core.model.McpTransport
 import com.mine.minechat.feature.tools.component.McpServerConfigContent
 import com.mine.minechat.feature.tools.component.McpServerToolsContent
@@ -24,12 +26,16 @@ import org.koin.androidx.compose.koinViewModel
 
 // MCP 服务器编辑页：SettingsTabsPage 两页签「配置 / 工具」，保存入口在顶栏右上（仅配置页签显示）。
 // 页签为状态切换、不用 HorizontalPager（避免抢走多行框内的垂直拖动）。
+// fallback = 列表页快照（点击瞬间随路由送入），组合期种进 VM——首帧即终态，load() 到场以库真值接管。
 @Composable
 fun McpServerDetailScreen(
     serverId: String,
+    fallback: McpServer? = null,
     viewModel: McpServerDetailViewModel = koinViewModel(),
     onBack: () -> Unit = {},
 ) {
+    // 首帧兜底（先于 collect）：快照组合期一次种进 VM
+    remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val tools by viewModel.tools.collectAsStateWithLifecycle()
     val overrides by viewModel.overrides.collectAsStateWithLifecycle()

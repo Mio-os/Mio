@@ -30,11 +30,11 @@ import com.mine.minechat.core.model.AutomationTask
 import org.koin.androidx.compose.koinViewModel
 
 // 自动化列表页（2026-11-09 UI 统一）：与提供商列表同款——SettingsPage + EntityCard 气泡 + 三点动作层。
-// 开关收进详情页（列表不再带 Switch）；右上角只有「+」新建。
+// 开关收进详情页（列表不再带 Switch）；右上角只有「+」新建；onOpenTask 带整任务（详情页首帧兜底快照）。
 @Composable
 fun AutomationScreen(
     onBack: () -> Unit = {},
-    onOpenTask: (String) -> Unit = {},
+    onOpenTask: (AutomationTask) -> Unit = {},
     onCreateTask: () -> Unit = {},
     viewModel: AutomationViewModel = koinViewModel(),
 ) {
@@ -82,7 +82,7 @@ fun AutomationScreen(
 @Composable
 private fun TaskCardList(
     tasks: List<AutomationTask>,
-    onOpenTask: (String) -> Unit,
+    onOpenTask: (AutomationTask) -> Unit,
     onMore: (AutomationTask) -> Unit,
 ) {
     LazyColumn(
@@ -94,9 +94,9 @@ private fun TaskCardList(
             EntityCard(
                 title = task.title,
                 subtitle = taskSummary(task),
-                // 内置任务挂徽标（身份锁定，只可改触发与配置）
+                // 内置任务挂徽标；三点对全部任务开（内置 = 空动作层，观感一致；删除口只对用户任务）
                 badge = if (task.kind == AutomationKind.SYSTEM) stringResource(R.string.automation_system_badge) else null,
-                onClick = { onOpenTask(task.id) },
+                onClick = { onOpenTask(task) },
                 onMore = { onMore(task) },
             )
         }
@@ -115,17 +115,22 @@ private fun TaskActionSheet(
     val task = tasks.firstOrNull { it.id == menuFor.id } ?: menuFor
     EntityActionSheet(
         title = task.title,
-        actions = listOf(
-            SheetAction(
-                icon = AppIcons.Settings_Delete,
-                label = stringResource(R.string.automation_delete),
-                destructive = true,
-                onClick = {
-                    onDeleteRequest(task)
-                    onDismiss()
-                },
-            ),
-        ),
+        // 内置任务 = 空动作层（三点留着观感一致，层里无删除）
+        actions = if (task.kind == AutomationKind.USER) {
+            listOf(
+                SheetAction(
+                    icon = AppIcons.Settings_Delete,
+                    label = stringResource(R.string.automation_delete),
+                    destructive = true,
+                    onClick = {
+                        onDeleteRequest(task)
+                        onDismiss()
+                    },
+                ),
+            )
+        } else {
+            emptyList()
+        },
         onDismiss = onDismiss,
     )
 }

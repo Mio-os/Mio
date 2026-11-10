@@ -22,13 +22,12 @@ import kotlinx.serialization.json.put
 // search_tools：搜工具池（本地工具 + enabled MCP），返回 name/组/描述瘦身版，并把命中记入会话激活集
 // （激活制：命中件下一轮起并进 tools 声明才能被调用）。无会话上下文只回结果不记激活。
 // 排序四档：name 精确 > name 包含 > 组名 > 描述分词。构造收 catalog 懒引用以破 Koin 装配自引用环。
+// per-tool 禁用集（D7）已于 2026-11-10 退役：所有工具存在即入池可搜。
 class SearchToolsTool(
     private val catalog: Lazy<ToolCatalog>,
     private val mcpServerRepo: McpServerRepository,
     private val descriptionRepo: ToolDescriptionRepository,
     private val revealRegistry: ToolRevealRegistry,
-    // per-tool 禁用集读口：禁用件不进池（搜不到）
-    private val settingsRepo: com.mine.minechat.core.domain.repository.ToolSettingsRepository,
 ) : Tool {
 
     override val definition: ToolDefinition = ToolDefinition(
@@ -69,8 +68,7 @@ class SearchToolsTool(
             .coerceIn(1, MAX_LIMIT)
 
         val serverIds = mcpServerRepo.servers.first().filter { it.enabled }.map { it.id }
-        val disabled = settingsRepo.disabledToolNames.first()
-        val pool = catalog.value.poolTools(serverIds, disabled)
+        val pool = catalog.value.poolTools(serverIds)
         val overrides = descriptionRepo.overrides.first()
 
         val hits = pool

@@ -1,9 +1,12 @@
 package com.mine.minechat.feature.tools
 
+import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
 import com.mine.minechat.core.plugin.PluginManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -16,7 +19,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
-// 插件详情 VM 契约：清单流直通（页内按 id 现取）+ 启停/卸载直达管理器。
+// 插件详情 VM 契约：清单流直通（页内按 id 现取）+ 启停直达管理器 + 描述覆盖防抖落盘（对齐本地工具）。
+// 卸载不在本页（2026-11-10 收口：列表三点菜单持有）。
 @OptIn(ExperimentalCoroutinesApi::class)
 class PluginDetailViewModelTest {
 
@@ -35,6 +39,14 @@ class PluginDetailViewModelTest {
         Dispatchers.resetMain()
     }
 
+    private class FakeDescriptionRepo : ToolDescriptionRepository {
+        override val overrides = MutableStateFlow<Map<String, String>>(emptyMap())
+        val setCalls = mutableListOf<Pair<String, String>>()
+        override suspend fun setOverride(toolName: String, description: String) {
+            setCalls += toolName to description
+        }
+    }
+
     private fun installedManager(): PluginManager {
         val dir = File(root, "plugins/weather").apply { mkdirs() }
         File(dir, "manifest.json").writeText(
@@ -44,20 +56,33 @@ class PluginDetailViewModelTest {
         return PluginManager(File(root, "plugins"))
     }
 
+    private fun vm(repo: FakeDescriptionRepo = FakeDescriptionRepo()) =
+        PluginDetailViewModel(installedManager(), repo, io = mainDispatcher)
+
     @Test
     fun `清单流直通页内按 id 现取`() = runTest(mainDispatcher) {
-        val vm = PluginDetailViewModel(installedManager(), io = mainDispatcher)
+        val vm = vm()
         assertEquals("天气", vm.plugins.value.firstOrNull { it.manifest.id == "weather" }?.manifest?.name)
     }
 
     @Test
-    fun `启停与卸载直达管理器`() = runTest(mainDispatcher) {
-        val vm = PluginDetailViewModel(installedManager(), io = mainDispatcher)
+    fun `启停直达管理器`() = runTest(mainDispatcher) {
+        val vm = vm()
         vm.setEnabled("weather", false)
         advanceUntilIdle()
         assertTrue(vm.plugins.value.none { it.enabled }, "停用即整包下架")
-        vm.uninstall("weather")
+    }
+
+    @Test
+    fun `描述编辑即时回显并防抖落盘`() = runTest(mainDispatcher) {
+        val repo = FakeDescriptionRepo()
+        val vm = vm(repo)
         advanceUntilIdle()
-        assertTrue(vm.plugins.value.isEmpty(), "详情页卸载清场")
+        vm.onDescriptionChange("weather_query", "查城市天气")
+        assertEquals("查城市天气", vm.overrides.value["weather_query"], "编辑即时回显（不等防抖）")
+        advanceTimeBy(299)
+        assertTrue(repo.setCalls.isEmpty(), "防抖窗口未满不落盘")
+        advanceUntilIdle()
+        assertEquals(listOf("weather_query" to "查城市天气"), repo.setCalls, "300ms 后落盘一笔（与本地工具同一张覆盖表）")
     }
 }

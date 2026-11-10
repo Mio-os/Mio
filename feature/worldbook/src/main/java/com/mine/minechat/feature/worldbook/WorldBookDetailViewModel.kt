@@ -3,6 +3,7 @@ package com.mine.minechat.feature.worldbook
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.WorldBookRepository
+import com.mine.minechat.core.model.WorldBook
 import com.mine.minechat.core.model.WorldBookEntry
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,9 +30,30 @@ class WorldBookDetailViewModel(
             bookId = book.id,
             name = book.name,
             entries = book.entries.toDisplay(),
+            fullEntries = book.entries,
             loaded = true,
         )
     }
+
+    private var seeded = false
+
+    // 首帧兜底：列表页快照随路由送入、组合期一次种进（幂等）——转场首帧即终态；
+    // load() 到场以库真值接管。
+    fun seed(book: WorldBook) {
+        if (seeded || _uiState.value.loaded) return
+        seeded = true
+        _uiState.value = WorldBookDetailUiState(
+            bookId = book.id,
+            name = book.name,
+            entries = book.entries.toDisplay(),
+            fullEntries = book.entries,
+            loaded = true,
+        )
+    }
+
+    // 全文条目按 id 取（行点击携整条目出页用）。
+    fun entryOf(entryId: String): WorldBookEntry? =
+        _uiState.value.fullEntries.firstOrNull { it.entryId == entryId }
 
     fun onNameChange(name: String) = _uiState.update { it.copy(name = name, dirty = true) }
 
@@ -89,7 +111,10 @@ class WorldBookDetailViewModel(
         if (reordered == full.entries) return@launch
         worldBookRepo.upsert(full.copy(entries = reordered))
         _uiState.update {
-            it.copy(entries = it.entries.mapIndexed { index, row -> row.copy(sortOrder = index) })
+            it.copy(
+                entries = it.entries.mapIndexed { index, row -> row.copy(sortOrder = index) },
+                fullEntries = reordered,
+            )
         }
     }
 
@@ -100,7 +125,7 @@ class WorldBookDetailViewModel(
         val full = worldBookRepo.getById(s.bookId) ?: return
         val updated = transform(full.entries)
         worldBookRepo.upsert(full.copy(entries = updated))
-        _uiState.update { it.copy(entries = updated.toDisplay()) }
+        _uiState.update { it.copy(entries = updated.toDisplay(), fullEntries = updated) }
     }
 
     // 领域条目 → 展示行（sortOrder 升序）。

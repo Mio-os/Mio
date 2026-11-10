@@ -73,22 +73,20 @@ class RegexViewModel(
         RegexLevel.GROUP, RegexLevel.GLOBAL -> RegexScope.GLOBAL
     }
 
-    // 新建空脚本落库，onCreated 回传新 id 供进编辑器
-    fun onCreate(name: String, onCreated: (String) -> Unit = {}) = viewModelScope.launch {
-        val newId = UUID.randomUUID().toString()
+    // 新建空脚本落库，onCreated 回传新脚本（编辑页首帧兜底快照用整对象）
+    fun onCreate(name: String, onCreated: (RegexScript) -> Unit = {}) = viewModelScope.launch {
         val own = ownership.value
-        regexRepo.upsert(
-            RegexScript(
-                id = newId,
-                name = name.trim().ifBlank { "新建脚本" },
-                ownerAssistantId = own.ownerAssistantId,
-                presetId = own.presetId,
-                groupId = own.groupId,
-                scope = ownerScope(),
-                findRegex = "",
-            )
+        val script = RegexScript(
+            id = UUID.randomUUID().toString(),
+            name = name.trim().ifBlank { "新建脚本" },
+            ownerAssistantId = own.ownerAssistantId,
+            presetId = own.presetId,
+            groupId = own.groupId,
+            scope = ownerScope(),
+            findRegex = "",
         )
-        onCreated(newId)
+        regexRepo.upsert(script)
+        onCreated(script)
     }
 
     // 导入 ST 正则 JSON：一个文件可含多条，归属随当前入口

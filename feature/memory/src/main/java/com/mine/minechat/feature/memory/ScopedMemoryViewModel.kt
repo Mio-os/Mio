@@ -117,18 +117,32 @@ class ScopedMemoryViewModel(
         _message.value = null
     }
 
-    // ---- 注入池：排序与开关只影响 {{memory_*}}/{{profile_*}} 宏拼池 ----
+    // 删除记忆文件（列表行三点 → 确认弹窗后到这）：免版本校验直删（UI 语义，对齐编辑页分字段直写）
+    fun deleteFile(file: MemoryFile) {
+        val s = scope.value ?: return
+        viewModelScope.launch {
+            val result = memoryRepo.deleteFile(s, file.category, file.name, null)
+            when (result) {
+                is MemoryWriteResult.Success -> _message.value = "已删除「${file.name}」"
+                is MemoryWriteResult.Conflict -> _message.value = "文件已不存在，可能刚被删除：${file.name}"
+                is MemoryWriteResult.Rejected -> _message.value = result.reason
+            }
+        }
+    }
+
+    // ---- 注入池：sort_order = 全列列表序（常驻与否都参与）；常驻开关已移入编辑页（2026-11-10），本 VM 不再碰 pinned ----
 
     // 拖拽中的内存序（null = 跟随仓库流）：拖拽全程只改这里，结束才一次性写库
     private val dragOrder = MutableStateFlow<Pair<MemoryCategory, List<String>>?>(null)
 
-    // 两栏各自的展示列表（UI 唯一消费面）：常驻在前按 sortOrder、非常驻在后按 name，展示序 = 注入序；
-    // 拖拽期间叠加 dragOrder 的内存序。数据按页签可寻址，页签切换动效的两个副本各拿各的。
+    // 两栏各自的展示列表（UI 唯一消费面）：全列按 sortOrder（同值 name 兜底稳定）——
+    // 常驻开关只管进不进注入池，不管前后；拖拽期间叠加 dragOrder 的内存序。
+    // 数据按页签可寻址，页签切换动效的两个副本各拿各的。
     val shownByCategory: StateFlow<Map<MemoryCategory, List<MemoryFile>>> =
         combine(_files, dragOrder) { all, dragState ->
             MemoryCategory.entries.associateWith { category ->
                 val base = all.filter { it.category == category }.sortedWith(
-                    compareBy({ !it.pinned }, { if (it.pinned) it.sortOrder else 0 }, { it.name }),
+                    compareBy({ it.sortOrder }, { it.name }),
                 )
                 val (dragCategory, names) = dragState ?: return@associateWith base
                 if (dragCategory != category) return@associateWith base
@@ -141,16 +155,6 @@ class ScopedMemoryViewModel(
     val shownFiles: StateFlow<List<MemoryFile>> = combine(shownByCategory, _tab) { byCategory, tab ->
         byCategory[categoryOfTab(tab)].orEmpty()
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    // 常驻开关：立即写库（单列 UPDATE）
-    fun setPinned(file: MemoryFile, pinned: Boolean) {
-        val s = scope.value ?: return
-        // 新开的常驻项排到池尾：当前栏常驻项最大 sortOrder + 1
-        val nextOrder = files.value
-            .filter { it.category == file.category && it.pinned && it.name != file.name }
-            .maxOfOrNull { it.sortOrder + 1 } ?: 0
-        viewModelScope.launch { memoryRepo.setPinned(s, file.category, file.name, pinned, nextOrder) }
-    }
 
     // 拖拽过程换位（仅内存，不落库）；from/to = 当前展示列表下标。
     // 顺序源 = dragOrder 自身（同步累积）：换位永远作用在上一次换位的结果上，
@@ -165,16 +169,20 @@ class ScopedMemoryViewModel(
         dragOrder.value = category to next
     }
 
-    // 拖拽结束：按最终 UI 顺序把常驻项全量重写 sortOrder（无拖动零写）
+    // 拖拽结束：先把终序同步写进 _files 镜像（对齐 ProviderViewModel 的「拖拽序即渲染源」语义——
+    // 拆覆盖层前底序已是终态，松手零回跳），再拆覆盖层；随后一次性全量写回库，
+    // Room 回流到达时顺序与镜像一致，亦无视觉变化。
     fun onDragFinished() {
         if (!dragging) return
         dragging = false
         val (category, names) = dragOrder.value ?: return
+        val orderIndex = names.withIndex().associate { (index, name) -> name to index }
+        _files.value = _files.value.map { file ->
+            if (file.category != category) file else orderIndex[file.name]?.let { file.copy(sortOrder = it) } ?: file
+        }
         dragOrder.value = null
         val s = scope.value ?: return
-        val ordered = names.filter { name -> files.value.any { it.name == name && it.pinned } }
-        if (ordered.isEmpty()) return
-        viewModelScope.launch { memoryRepo.reorderPinned(s, category, ordered) }
+        viewModelScope.launch { memoryRepo.reorder(s, category, names) }
     }
 
     private fun categoryOfTab(tab: Int): MemoryCategory = memoryCategoryOfTab(tab)

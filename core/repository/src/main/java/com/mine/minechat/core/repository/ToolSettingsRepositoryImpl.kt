@@ -4,7 +4,8 @@ import com.mine.minechat.core.datastore.ToolSettingsDataStore
 import com.mine.minechat.core.domain.repository.ToolSettingsRepository
 import kotlinx.coroutines.flow.Flow
 
-// 工具级配置实现：委托 ToolSettingsDataStore（preferences 落盘）
+// 工具级配置实现：委托 ToolSettingsDataStore（preferences 落盘）。
+// per-tool 禁用/常驻例外两轴（D7）已于 2026-11-10 退役。
 class ToolSettingsRepositoryImpl(
     private val dataStore: ToolSettingsDataStore,
 ) : ToolSettingsRepository {
@@ -17,14 +18,4 @@ class ToolSettingsRepositoryImpl(
 
     override suspend fun setMcpLongTask(serverId: String, enabled: Boolean) =
         dataStore.setMcpLongTask(serverId, enabled)
-
-    override val disabledToolNames: Flow<Set<String>> = dataStore.disabledToolNames
-
-    override suspend fun setToolDisabled(name: String, disabled: Boolean) =
-        dataStore.setToolDisabled(name, disabled)
-
-    override val residentExtraToolNames: Flow<Set<String>> = dataStore.residentExtraToolNames
-
-    override suspend fun setToolResidentExtra(name: String, resident: Boolean) =
-        dataStore.setToolResidentExtra(name, resident)
 }

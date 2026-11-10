@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import com.mine.minechat.core.designsystem.component.EntityCard
 import com.mine.minechat.core.designsystem.theme.Dimens
-import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.MemoryFile
 import kotlinx.coroutines.flow.distinctUntilChanged
 import sh.calvin.reorderable.ReorderableItem
@@ -25,15 +24,18 @@ private const val DraggingScale = 0.95f
 // 行 key：带上 category 防跨栏复用
 private fun MemoryFile.rowKey(): String = "${category}:${name}"
 
-// 常驻池可拖拽列表：整卡长按即拖拽（单击仍进编辑页），拖拽结束一次性写回 sortOrder。
+// 全列可拖拽列表：整卡长按即拖拽（单击仍进编辑页），拖拽结束一次性写回 sortOrder。
 // 顺序 = 调用方给的 files（VM 已排好），组件不排序、只负责渲与拖。
+// onFileClick 带整文件：列表页快照随点击送出，编辑页首帧兜底（对齐工具页 2026-11-06 手法）。
+// 常驻开关已移入编辑页（2026-11-10 用户裁定）：行尾只剩三点动作（删除）。
 @Composable
 internal fun MemoryReorderableList(
     files: List<MemoryFile>,
-    onFileClick: (name: String, category: MemoryCategory) -> Unit,
-    onTogglePin: ((MemoryFile, Boolean) -> Unit),
+    onFileClick: (MemoryFile) -> Unit,
     onMove: (Int, Int) -> Unit,
     onDragFinished: (() -> Unit)?,
+    // 行尾三点 → 动作弹层（删除）；null = 不渲染三点（无删除入口的宿主）
+    onFileMore: ((MemoryFile) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -56,8 +58,8 @@ internal fun MemoryReorderableList(
                 EntityCard(
                     title = file.name,
                     subtitle = file.description.ifBlank { null },
-                    onClick = { onFileClick(file.name, file.category) },
-                    trailing = { PinSwitch(file = file, onToggle = onTogglePin) },
+                    onClick = { onFileClick(file) },
+                    onMore = onFileMore?.let { more -> { more(file) } },
                     modifier = Modifier
                         .longPressDraggableHandle()
                         .graphicsLayer {

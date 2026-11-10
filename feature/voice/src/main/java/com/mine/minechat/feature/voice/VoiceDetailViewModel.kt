@@ -19,6 +19,19 @@ class VoiceDetailViewModel(
     val uiState: StateFlow<VoiceDetailUiState> = _uiState.asStateFlow()
 
     private var loadedId: String = ""
+    private var seeded = false
+
+    // 首帧兜底：列表页快照随路由送入、组合期一次种进（幂等）——转场首帧即终态；
+    // load() 到场以库真值接管（含老数据补默认值与落库）。
+    fun seed(profile: VoiceProfile) {
+        if (seeded || _uiState.value.loaded) return
+        seeded = true
+        val filled = profile.copy(
+            baseUrl = profile.baseUrl.ifBlank { profile.protocol.defaultBaseUrl(profile.kind) },
+            path = profile.path.ifBlank { profile.protocol.defaultPath(profile.kind) },
+        )
+        _uiState.value = VoiceDetailUiState(draft = filled, savedName = filled.name, loaded = true)
+    }
 
     // 载入指定配置（同 id 幂等）。
     fun load(profileId: String) {

@@ -10,7 +10,6 @@ import com.mine.minechat.core.model.AutomationKind
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.AutomationTrigger
 import com.mine.minechat.core.model.ExecutionKind
-import com.mine.minechat.core.model.ReturnPolicy
 import com.mine.minechat.core.model.ScheduleKind
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent

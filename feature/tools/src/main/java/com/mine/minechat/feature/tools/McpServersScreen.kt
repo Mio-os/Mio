@@ -41,7 +41,7 @@ import java.util.UUID
 fun McpServersScreen(
     viewModel: McpServersViewModel = koinViewModel(),
     onBack: () -> Unit = {},
-    onServerClick: (String) -> Unit = {},
+    onServerClick: (McpServer) -> Unit = {},
 ) {
     val servers by viewModel.servers.collectAsStateWithLifecycle()
     val connectionStates by viewModel.connectionStates.collectAsStateWithLifecycle()
@@ -112,7 +112,7 @@ internal fun McpServersContent(
     toolCounts: Map<String, Int>,
     onBack: () -> Unit,
     onAddClick: () -> Unit,
-    onServerClick: (String) -> Unit,
+    onServerClick: (McpServer) -> Unit,
     onMoreClick: (McpServer) -> Unit,
     // true = 嵌入页签（不套 SettingsPage 骨架，只出列表体）。
     embedded: Boolean = false,
@@ -146,7 +146,7 @@ internal fun McpServersBody(
     connectionStates: Map<String, McpConnectionState>,
     toolCounts: Map<String, Int>,
     onAddClick: () -> Unit,
-    onServerClick: (String) -> Unit,
+    onServerClick: (McpServer) -> Unit,
     onMoreClick: (McpServer) -> Unit,
 ) {
     if (servers.isEmpty()) {
@@ -167,7 +167,7 @@ internal fun McpServersBody(
                 EntityCard(
                     title = server.name,
                     subtitle = mcpSubtitle(server, toolCounts),
-                    onClick = { onServerClick(server.id) },
+                    onClick = { onServerClick(server) },
                     leading = { McpStatusIcon(connected = connected) },
                     onMore = { onMoreClick(server) },
                 )

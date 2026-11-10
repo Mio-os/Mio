@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.KnowledgeBaseRepository
 import com.mine.minechat.core.domain.repository.KnowledgeIndexRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
+import com.mine.minechat.core.model.KnowledgeBase
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +31,25 @@ class KnowledgeDetailViewModel(
 
     private var docsJob: Job? = null
     private var saveJob: Job? = null
+    private var seeded = false
+
+    // 首帧兜底：列表页快照随路由送入、组合期一次种进（幂等）——转场首帧即终态；
+    // 模型清单与文档流由 load() 到场补真值。
+    fun seed(kb: KnowledgeBase) {
+        if (seeded || _uiState.value.kbId.isNotBlank()) return
+        seeded = true
+        _uiState.update {
+            it.copy(
+                kbId = kb.id,
+                name = kb.name,
+                embeddingModelId = kb.embeddingModelId,
+                rerankModelId = kb.rerankModelId,
+                topK = kb.topK,
+                threshold = kb.threshold,
+                dimensionsText = kb.dimensions?.toString() ?: "",
+            )
+        }
+    }
 
     // 进入页面加载：库配置 + 模型清单 + 文档流订阅 + 陈旧块统计
     fun load(kbId: String) {

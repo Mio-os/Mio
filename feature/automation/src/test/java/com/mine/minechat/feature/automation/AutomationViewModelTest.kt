@@ -1,12 +1,10 @@
 package com.mine.minechat.feature.automation
 
-import com.mine.minechat.core.automation.engine.AutomationDispatcher
 import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.model.AutomationRun
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.AutomationTrigger
 import com.mine.minechat.core.model.ExecutionKind
-import com.mine.minechat.core.model.ReturnPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -19,13 +17,13 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-// 列表页 / 详情页 VM 契约（2026-11-09 v2）：启停落库、按 id 取任务并跟随热流、
-// 立即运行经派发口、删除清场并回调外壳弹栈。
+// 列表页 / 详情页 VM 契约（2026-11-10 单页化）：启停落库、按 id 取任务并跟随热流、
+// 执行类型与范围就地可改（内置任务不再写死）、字段写入互不覆盖。
+// 详情页不再有「立即运行 / 删除」入口（启用即进调度器生命周期；删除归列表页三点菜单）。
 @OptIn(ExperimentalCoroutinesApi::class)
 class AutomationViewModelTest {
 
@@ -63,15 +61,6 @@ class AutomationViewModelTest {
         override suspend fun sweepRuns(cutoff: Long) = Unit
     }
 
-    internal class FakeDispatcher : AutomationDispatcher {
-        val fired = mutableListOf<String>()
-        override fun runNow(taskId: String) {
-            fired += taskId
-        }
-
-        override fun evaluateRoundsColdStart() = Unit
-    }
-
     @Test
     fun `列表三点删除清场`() = runTest(mainDispatcher) {
         val repo = Repo()
@@ -86,7 +75,7 @@ class AutomationViewModelTest {
     fun `详情页按 id 取任务`() = runTest(mainDispatcher) {
         val repo = Repo()
         repo.store.value = listOf(testTask("t1"))
-        val vm = taskVm(repo, FakeDispatcher())
+        val vm = taskVm(repo)
         vm.load("t1")
         val job = launch { vm.task.collect {} }
         advanceUntilIdle()
@@ -95,21 +84,29 @@ class AutomationViewModelTest {
     }
 
     @Test
-    fun `立即运行经派发口且删除清场回调`() = runTest(mainDispatcher) {
+    fun `执行类型与范围就地可改`() = runTest(mainDispatcher) {
         val repo = Repo()
-        repo.store.value = listOf(testTask("t1"))
-        val dispatcher = FakeDispatcher()
-        val vm = taskVm(repo, dispatcher)
+        repo.store.value = listOf(
+            testTask("t1").copy(
+                execution = ExecutionKind.CHILD,
+                anchorType = "GLOBAL",
+                anchorId = "",
+            ),
+        )
+        val vm = taskVm(repo)
         vm.load("t1")
         val job = launch { vm.task.collect {} }
         advanceUntilIdle()
-        vm.runNow()
-        assertEquals(listOf("t1"), dispatcher.fired, "runNow 走 AutomationDispatcher 口")
-        var deleted = false
-        vm.delete { deleted = true }
+        vm.setExecution(ExecutionKind.DELIVER)
         advanceUntilIdle()
-        assertTrue(deleted, "删除后回调外壳弹回列表")
-        assertTrue(repo.store.value.isEmpty(), "删除清场")
+        assertEquals(ExecutionKind.DELIVER, repo.store.value.single().execution, "执行类型就地可切")
+        vm.setAnchorType("ASSISTANT")
+        advanceUntilIdle()
+        assertEquals("ASSISTANT", repo.store.value.single().anchorType, "范围可就地切")
+        assertEquals("", repo.store.value.single().anchorId, "切范围清旧目标")
+        vm.setAnchorId("a1")
+        advanceUntilIdle()
+        assertEquals("a1", repo.store.value.single().anchorId, "新目标写入")
         job.cancel()
     }
 
@@ -117,7 +114,7 @@ class AutomationViewModelTest {
     fun `详情页字段写入按字段拆开互不覆盖`() = runTest(mainDispatcher) {
         val repo = Repo()
         repo.store.value = listOf(testTask("t1"))
-        val vm = taskVm(repo, FakeDispatcher())
+        val vm = taskVm(repo)
         vm.load("t1")
         val job = launch { vm.task.collect {} }
         advanceUntilIdle()
@@ -125,7 +122,7 @@ class AutomationViewModelTest {
         advanceUntilIdle()
         vm.setModel("m1")
         advanceUntilIdle()
-        vm.setToolGroups(listOf("memory"))
+        vm.toggleToolGroup("memory", true)
         advanceUntilIdle()
         val updated = repo.store.value.single()
         assertEquals(1, updated.triggers.size, "触发整组替换")
@@ -136,31 +133,31 @@ class AutomationViewModelTest {
     }
 
     @Test
-    fun `工具页清单按组归并`() {
-        val vm = taskVm(
-            Repo(),
-            FakeDispatcher(),
-            FakeToolCatalog(
-                listOf(
-                    fakeTool("memory_read", "memory"),
-                    fakeTool("memory_write", "memory"),
-                    fakeTool("agent_run", "agent"),
-                ),
-            ),
-        )
-        assertEquals(
-            listOf(AutomationToolSet("memory", 2), AutomationToolSet("agent", 1)).toSet(),
-            vm.toolSets.toSet(),
-            "同组工具归并成一组，组内计数",
-        )
+    fun `工具组开关写入去重移除`() = runTest(mainDispatcher) {
+        val repo = Repo()
+        repo.store.value = listOf(testTask("t1"))
+        val vm = taskVm(repo)
+        vm.load("t1")
+        val job = launch { vm.task.collect {} }
+        advanceUntilIdle()
+        vm.toggleToolGroup("memory", true)
+        advanceUntilIdle()
+        vm.toggleToolGroup("memory", true)
+        advanceUntilIdle()
+        assertEquals(listOf("memory"), repo.store.value.single().toolGroups, "重复开 = 去重不叠行")
+        vm.toggleToolGroup("memory", false)
+        advanceUntilIdle()
+        assertEquals(emptyList<String>(), repo.store.value.single().toolGroups, "关 = 移除")
+        job.cancel()
     }
 
-    // 详情族 VM 的构造口（模型/预设/工具目录走共用 fake）
-    private fun taskVm(
-        repo: AutomationRepository,
-        dispatcher: AutomationDispatcher,
-        catalog: FakeToolCatalog = FakeToolCatalog(),
-    ) = AutomationTaskViewModel(repo, dispatcher, FakeModelRepo(), FakePresetRepo(), catalog)
+    // 详情族 VM 的构造口（助手/模型/预设走共用 fake）
+    private fun taskVm(repo: AutomationRepository) = AutomationTaskViewModel(
+        repo,
+        FakeAssistantRepo(),
+        FakeModelRepo(),
+        FakePresetRepo(),
+    )
 }
 
 // 测试任务样本（三个 VM 测试文件共用）
@@ -177,5 +174,4 @@ internal fun testTask(
     anchorType = "GLOBAL",
     anchorId = "",
     execution = execution,
-    returnPolicy = ReturnPolicy.SILENT,
 )

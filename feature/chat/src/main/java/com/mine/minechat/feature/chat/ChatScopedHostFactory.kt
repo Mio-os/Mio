@@ -50,7 +50,6 @@ internal class ChatScopedHostFactory(private val koin: Koin) {
         mcpServerRepo = lazy { koin.get<com.mine.minechat.core.domain.repository.McpServerRepository>() },
         revealRegistry = lazy { koin.get<com.mine.minechat.core.domain.tool.ToolRevealRegistry>() },
         promptAssembler = lazy { koin.get<ChatPromptAssembler>() },
-        toolSettingsRepo = lazy { koin.get<com.mine.minechat.core.domain.repository.ToolSettingsRepository>() },
         // 唯一在用事件 = turn_finished（Rounds 触发器的轮次信号）
         automationEvents = lazy { koin.get<com.mine.minechat.core.domain.automation.AutomationEventPort>() },
         sessionRecorder = lazy { koin.get<com.mine.minechat.core.session.SessionRecorder>() },

@@ -5,19 +5,19 @@ import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.ExecutionKind
 
-// 自动化任务的人读摘要（列表副标题 / 详情副标题 / 偏好设置行共用）：
+// 自动化任务的人读摘要（列表副标题 / 详情底部共用）：
 // 一行说清「怎么跑 · 在哪跑 · 何时跑」。
 
-// 执行类型名（DELIVER = 主线程 / 其余 = 子代理）
+// 执行类型名（两形态）
 @Composable
 internal fun executionLabel(execution: ExecutionKind): String = stringResource(
     when (execution) {
         ExecutionKind.DELIVER -> R.string.automation_execution_deliver
-        else -> R.string.automation_execution_child
+        ExecutionKind.CHILD -> R.string.automation_execution_child
     },
 )
 
-// 范围名（锚类型 → 人读）
+// 范围名（锚类型 → 人读；SESSION = schedule_* 工具内部形态，列表里如实显示）
 @Composable
 internal fun scopeLabel(anchorType: String): String = stringResource(
     when (anchorType) {

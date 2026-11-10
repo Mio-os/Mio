@@ -41,7 +41,7 @@ fun RegexScreen(
     groupId: String? = null,
     viewModel: RegexViewModel = koinViewModel(),
     onBack: () -> Unit = {},
-    onScriptClick: (String) -> Unit = {},
+    onScriptClick: (RegexScript) -> Unit = {},
 ) {
     LaunchedEffect(ownerAssistantId, presetId, groupId) {
         viewModel.load(ownerAssistantId, presetId, groupId)
@@ -73,7 +73,7 @@ private fun RegexScreenContent(
     uiState: RegexUiState,
     onBack: () -> Unit,
     onCreateClick: () -> Unit,
-    onScriptClick: (String) -> Unit,
+    onScriptClick: (RegexScript) -> Unit,
     onToggleDisabled: (String) -> Unit,
     onDelete: (String) -> Unit,
 ) {
@@ -123,7 +123,7 @@ private fun RegexScreenContent(
 @Composable
 private fun RegexScriptList(
     scripts: List<RegexScript>,
-    onScriptClick: (String) -> Unit,
+    onScriptClick: (RegexScript) -> Unit,
     onToggleDisabled: (String) -> Unit,
     onDelete: (String) -> Unit,
 ) {
@@ -137,7 +137,7 @@ private fun RegexScriptList(
                 EntityCard(
                     title = script.name.ifBlank { script.findRegex },
                     subtitle = regexSummary(script),
-                    onClick = { onScriptClick(script.id) },
+                    onClick = { onScriptClick(script) },
                     trailing = {
                         Switch(
                             checked = !script.disabled,

@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -20,6 +21,7 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.RegexPlacement
+import com.mine.minechat.core.model.RegexScript
 import com.mine.minechat.feature.regex.R
 import com.mine.minechat.feature.regex.component.BasicInfoSection
 import com.mine.minechat.feature.regex.component.DepthSection
@@ -28,14 +30,18 @@ import com.mine.minechat.feature.regex.component.PlacementChipGrid
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
-// 正则脚本编辑器：四段表单 + 底部保存；保存与返回同走 save 落库
+// 正则脚本编辑器：四段表单 + 底部保存；保存与返回同走 save 落库。
+// fallback = 列表页快照（点击瞬间随路由送入），组合期种进 VM——首帧即终态，load() 到场以库真值接管。
 @Composable
 fun RegexDetailScreen(
     scriptId: String,
     ownerAssistantId: String? = null,
+    fallback: RegexScript? = null,
     viewModel: RegexDetailViewModel = koinViewModel(),
     onBack: () -> Unit = {},
 ) {
+    // 首帧兜底（先于 collect）：快照组合期一次种进 VM
+    remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 

@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.minechat.core.model.Assistant
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.BindingBubble
 import com.mine.minechat.core.designsystem.component.SettingsPage
@@ -23,12 +24,16 @@ import com.mine.minechat.feature.assistant.component.TavernBindingPickerDialogs
 import org.koin.androidx.compose.koinViewModel
 
 // Tavern 绑定子页：预设 / 世界书 / 正则三个绑定气泡（1:1:1，选中即换绑、长按解绑）。
+// fallback = 详情页快照（点击瞬间随路由送入），组合期种进 VM——首帧即终态，load() 到场以库真值接管。
 @Composable
 fun AssistantTavernBindingScreen(
     assistantId: String,
+    fallback: Assistant? = null,
     viewModel: AssistantTavernBindingViewModel = koinViewModel(),
     onBack: () -> Unit = {},
 ) {
+    // 首帧兜底（先于 collect）：快照组合期一次种进 VM
+    remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
     LaunchedEffect(assistantId) { viewModel.load(assistantId) }
     val assistant by viewModel.assistant.collectAsStateWithLifecycle()
     val presets by viewModel.presets.collectAsStateWithLifecycle()

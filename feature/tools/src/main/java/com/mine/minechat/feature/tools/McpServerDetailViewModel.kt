@@ -41,6 +41,23 @@ class McpServerDetailViewModel(
 
     private var saveJob: Job? = null
 
+    private var seeded = false
+
+    // 首帧兜底：列表页快照随路由送入、组合期一次种进（幂等）——转场首帧即终态；
+    // longTask 标记与工具清单由 load() 到场补真值（seed 期先 false）。
+    fun seed(server: McpServer) {
+        if (seeded || _uiState.value.serverId.isNotBlank()) return
+        seeded = true
+        _uiState.value = McpServerDetailUiState(
+            serverId = server.id,
+            name = server.name,
+            transport = server.transport,
+            url = server.url,
+            headersJson = server.headersJson,
+            enabled = server.enabled,
+        )
+    }
+
     fun load(serverId: String) {
         viewModelScope.launch {
             val server = mcpServerRepo.getById(serverId) ?: return@launch

@@ -3,15 +3,16 @@ package com.mine.minechat.feature.provider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.minechat.core.model.Provider
 import com.mine.minechat.feature.provider.component.ProviderListContent
 import org.koin.androidx.compose.koinViewModel
 
-// 提供商列表页薄壳：注入 VM + 收集 uiState。
+// 提供商列表页薄壳：注入 VM + 收集 uiState；onProviderClick 带整对象（详情页首帧兜底快照）。
 @Composable
 fun ProviderScreen(
     viewModel: ProviderViewModel = koinViewModel(),
     onBack: () -> Unit = {},
-    onProviderClick: (String) -> Unit = {},
+    onProviderClick: (Provider) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     ProviderListContent(

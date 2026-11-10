@@ -2,21 +2,16 @@ package com.mine.minechat.feature.provider.component
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.designsystem.component.EditorTextField
+import com.mine.minechat.core.designsystem.component.PlainToggleRow
 import com.mine.minechat.core.designsystem.component.ReadOnlyFieldRow
-import com.mine.minechat.core.designsystem.component.editorSwitchColors
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.feature.provider.ProviderDetailUiState
@@ -101,28 +96,4 @@ private fun ProviderConnectionFields(
             null
         },
     )
-}
-
-// 裸开关行：透明无气泡，左文字右 Switch。
-@Composable
-private fun PlainToggleRow(
-    label: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.weight(1f),
-        )
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = editorSwitchColors(),
-        )
-    }
 }

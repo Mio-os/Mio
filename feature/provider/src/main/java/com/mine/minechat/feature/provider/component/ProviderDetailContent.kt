@@ -29,7 +29,7 @@ internal fun ProviderDetailContent(
     onPathChange: (String) -> Unit,
     onToggleEnabled: () -> Unit,
     onDeleteModel: (String) -> Unit,
-    onModelClick: (String) -> Unit,
+    onModelClick: (ModelInfo) -> Unit,
     onAddModel: (ModelInfo) -> Unit,
     onAddModelClick: () -> Unit,
     showPicker: Boolean,

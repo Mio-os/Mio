@@ -16,6 +16,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.minechat.core.designsystem.component.EntityActionSheet
+import com.mine.minechat.core.plugin.InstalledPlugin
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.component.SheetAction
 import com.mine.minechat.core.designsystem.icon.AppIcons
@@ -30,7 +31,7 @@ import org.koin.androidx.compose.koinViewModel
 fun ToolsHubScreen(
     onBack: () -> Unit = {},
     onToolSetClick: (String) -> Unit = {},
-    onServerClick: (String) -> Unit = {},
+    onServerClick: (McpServer) -> Unit = {},
     onOpenPlugin: (String) -> Unit = {},
     localToolsViewModel: LocalToolsViewModel = koinViewModel(),
     mcpViewModel: McpServersViewModel = koinViewModel(),
@@ -46,6 +47,9 @@ fun ToolsHubScreen(
     var menuFor by remember { mutableStateOf<McpServer?>(null) }
     var deleteTarget by remember { mutableStateOf<McpServer?>(null) }
     var showPluginImport by remember { mutableStateOf(false) }
+    // 插件三点动作目标（卸载走列表三点，详情页不再持卸载口）
+    var pluginMenuFor by remember { mutableStateOf<InstalledPlugin?>(null) }
+    var pluginDeleteTarget by remember { mutableStateOf<InstalledPlugin?>(null) }
 
     LaunchedEffect(Unit) { mcpViewModel.refresh() }
 
@@ -91,8 +95,8 @@ fun ToolsHubScreen(
             )
             else -> PluginContent(
                 plugins = plugins,
-                onEnabledChange = pluginViewModel::setEnabled,
-                onOpenPlugin = onOpenPlugin,
+                onOpenPlugin = { onOpenPlugin(it.manifest.id) },
+                onMoreClick = { pluginMenuFor = it },
             )
         }
     }
@@ -140,6 +144,37 @@ fun ToolsHubScreen(
             onConfirm = {
                 mcpViewModel.delete(server.id)
                 deleteTarget = null
+            },
+        )
+    }
+
+    // 插件三点动作弹层：取列表实时项（防捕获的旧快照失效）；唯一动作 = 卸载
+    pluginMenuFor?.let { target ->
+        val plugin = plugins.firstOrNull { it.manifest.id == target.manifest.id } ?: target
+        EntityActionSheet(
+            title = plugin.manifest.name,
+            actions = listOf(
+                SheetAction(
+                    icon = AppIcons.Settings_Delete,
+                    label = stringResource(R.string.tools_plugin_uninstall),
+                    destructive = true,
+                    onClick = {
+                        pluginDeleteTarget = plugin
+                        pluginMenuFor = null
+                    },
+                ),
+            ),
+            onDismiss = { pluginMenuFor = null },
+        )
+    }
+    pluginDeleteTarget?.let { plugin ->
+        ConfirmDeleteDialog(
+            title = stringResource(R.string.tools_plugin_uninstall),
+            message = stringResource(R.string.tools_plugin_uninstall_confirm, plugin.manifest.name),
+            onDismiss = { pluginDeleteTarget = null },
+            onConfirm = {
+                pluginViewModel.uninstall(plugin.manifest.id)
+                pluginDeleteTarget = null
             },
         )
     }

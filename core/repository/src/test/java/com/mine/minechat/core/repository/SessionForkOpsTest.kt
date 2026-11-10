@@ -42,6 +42,11 @@ class SessionForkOpsTest {
         override suspend fun rename(id: String, title: String) = error("unused")
         override suspend fun deleteByIds(ids: List<String>) = error("unused")
         override suspend fun derivedIdsExpiredBefore(cutoff: Long): List<String> = error("unused")
+        override fun observeAllMain(): Flow<List<SessionEntity>> = error("unused")
+        override fun observeMemoryChildren(parentSessionId: String): Flow<List<SessionEntity>> = error("unused")
+        override fun observeGlobalMemorySessions(): Flow<List<SessionEntity>> = error("unused")
+        override fun observeMemorySessionsOfAssistant(assistantId: String): Flow<List<SessionEntity>> = error("unused")
+        override suspend fun mainSessionIds(): List<String> = error("unused")
     }
 
     // 最小 ConfigSnapshotDao 假件：branchAll 只消费 get/upsert。

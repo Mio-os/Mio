@@ -43,6 +43,25 @@ class ProviderDetailViewModel(
     private val _uiState = MutableStateFlow(ProviderDetailUiState())
     val uiState: StateFlow<ProviderDetailUiState> = _uiState.asStateFlow()
 
+    private var seeded = false
+
+    // 首帧兜底：列表页快照随路由送入、组合期一次种进（幂等）——转场首帧即终态；
+    // load() 到场以库真值接管；models 热订阅由 load 挂（seed 只种连接配置表单）。
+    fun seed(provider: Provider) {
+        if (seeded || _uiState.value.providerId.isNotBlank()) return
+        seeded = true
+        _uiState.value = ProviderDetailUiState(
+            providerId = provider.id,
+            name = provider.name,
+            savedName = provider.name,
+            type = provider.type,
+            baseUrl = provider.baseUrl,
+            apiKey = provider.apiKey,
+            path = provider.path,
+            enabled = provider.enabled,
+        )
+    }
+
     // 一次性回执（保存 / 连接测试），Screen 收进 Snackbar。
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val events: SharedFlow<String> = _events.asSharedFlow()

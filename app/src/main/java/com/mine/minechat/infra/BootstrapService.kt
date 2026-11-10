@@ -134,43 +134,18 @@ class BootstrapService(
         }
     }
 
-    // 播种内置系统自动化任务（幂等）：记忆沉淀 = 子代理·记忆配方（MEMORY）× 全部范围 × Rounds(6)。
-    // 2026-11-09 v2：触发器集合多选 + Rounds 上提（旧 Event 五事件触发集 / ISOLATED 执行 = 过期形状，整形自愈）。
+    // 播种内置系统自动化任务（幂等）：记忆沉淀 = 子代理形态 × 记忆配方 × 全部范围 × Rounds(6)。
+    // 2026-11-10：只补「行不存在」——配方 = 预设钉记忆沉淀预设 + 工具只开记忆组（数据可见），
+    // 执行走 CHILD 派发命中注册 runner；触发器/执行类型/三件套都是详情页可改的面，启动不回写。
     private suspend fun seedAutomationTasks() {
         val current = com.mine.minechat.core.automation.engine.MemoryConsolidationRunner.TASK_ID
-        val existing = automationRepo.getById(current)
-        if (existing == null) {
+        if (automationRepo.getById(current) == null) {
             automationRepo.upsert(memoryTask(now = System.currentTimeMillis()))
-            return
-        }
-        // 旧行自愈：只认「过期身份形状」（旧 ISOLATED 执行 = v1 播种行）→ 整形为现行口径。
-        // 触发器/开关是用户可改面：MEMORY 行的触发器集合一概不动（用户删掉 Rounds 换成时间触发 = 合法形状）。
-        if (existing.execution != com.mine.minechat.core.model.ExecutionKind.MEMORY) {
-            automationRepo.upsert(
-                existing.copy(
-                    triggers = listOf(com.mine.minechat.core.model.AutomationTrigger.Rounds(6)),
-                    execution = com.mine.minechat.core.model.ExecutionKind.MEMORY,
-                    anchorType = "GLOBAL",
-                    anchorId = "",
-                    toolGroups = listOf(com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID),
-                    updatedAt = System.currentTimeMillis(),
-                ),
-            )
-            return
-        }
-        // 工具默认面自愈：沉淀任务默认只开「记忆」（工具页里记忆那项就是开的，闭环）
-        if (existing.toolGroups.isEmpty()) {
-            automationRepo.upsert(
-                existing.copy(
-                    toolGroups = listOf(com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID),
-                    updatedAt = System.currentTimeMillis(),
-                ),
-            )
         }
     }
 
-    // 记忆沉淀任务行（v2 口径：MEMORY 配方 × GLOBAL 范围 × Rounds(6)；工具默认只开记忆组，
-    // 预设钉 builtin_memory、模型继承会话/系统）
+    // 记忆沉淀任务行（子代理形态 × GLOBAL 范围 × Rounds(6)；配方归数据：预设 = 记忆沉淀预设、
+    // 工具只开记忆组；模型继承会话/系统）
     private fun memoryTask(now: Long) = com.mine.minechat.core.model.AutomationTask(
         id = com.mine.minechat.core.automation.engine.MemoryConsolidationRunner.TASK_ID,
         title = "记忆沉淀",
@@ -179,9 +154,9 @@ class BootstrapService(
         triggers = listOf(com.mine.minechat.core.model.AutomationTrigger.Rounds(6)),
         anchorType = "GLOBAL",
         anchorId = "",
-        execution = com.mine.minechat.core.model.ExecutionKind.MEMORY,
+        execution = com.mine.minechat.core.model.ExecutionKind.CHILD,
+        presetId = MEMORY_PRESET_ID,
         toolGroups = listOf(com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID),
-        returnPolicy = com.mine.minechat.core.model.ReturnPolicy.SILENT,
         createdAt = now,
         updatedAt = now,
     )

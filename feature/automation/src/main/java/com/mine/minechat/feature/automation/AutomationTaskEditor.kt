@@ -27,14 +27,18 @@ import org.koin.androidx.compose.koinViewModel
 
 // 任务编辑器页（独立路由 AutomationTaskEditorRoute）：
 // 新建 = 全量四轴表单（执行类型 × 范围 × 触发器 × 模型/预设）；
-// 既有任务 = 只改身份与范围（触发方式在详情页就地开关，模型/预设/工具在偏好设置页）。
+// 既有任务 = 只改标题与提示词（执行类型/范围/触发/三件套全归详情页就地改）。
+// fallback = 详情页快照（点击瞬间随路由送入），组合期种进 VM——首帧即终态，load() 到场以库真值接管。
 @Composable
 fun AutomationTaskEditorScreen(
     taskId: String?,
+    fallback: AutomationTask? = null,
     onBack: () -> Unit = {},
     onSaved: () -> Unit = {},
     viewModel: AutomationEditorViewModel = koinViewModel(),
 ) {
+    // 首帧兜底（先于 collect）：快照组合期一次种进 VM
+    remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
     LaunchedEffect(taskId) { viewModel.load(taskId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     when (val s = state) {
@@ -74,7 +78,7 @@ private fun EditorForm(
                         title.isBlank() || prompt.isBlank() -> R.string.automation_field_required
                         isCreate && built.triggers.isEmpty() -> R.string.automation_error_no_trigger
                         isCreate && built.invalid -> R.string.automation_field_invalid
-                        anchorType != "GLOBAL" && anchorId.isBlank() -> R.string.automation_error_anchor
+                        isCreate && anchorType == "ASSISTANT" && anchorId.isBlank() -> R.string.automation_error_anchor
                         else -> null
                     }
                     if (errorRes == null) {
@@ -82,13 +86,13 @@ private fun EditorForm(
                             existingId = existing?.id,
                             title = title.trim(),
                             prompt = prompt.trim(),
-                            execution = execution,
-                            anchorType = anchorType,
-                            anchorId = anchorId,
-                            // 既有任务：触发与工具归详情页/偏好设置页，此处原样带回
-                            triggers = if (isCreate) built.triggers else existing?.triggers.orEmpty(),
-                            modelId = if (isCreate) modelId else existing?.modelId.orEmpty(),
-                            presetId = if (isCreate) presetId else existing?.presetId.orEmpty(),
+                            // 既有任务：执行类型/范围/触发/三件套全归详情页，此处原样带回
+                            execution = if (isCreate) execution else existing.execution,
+                            anchorType = if (isCreate) anchorType else existing.anchorType,
+                            anchorId = if (isCreate) anchorId else existing.anchorId,
+                            triggers = if (isCreate) built.triggers else existing.triggers,
+                            modelId = if (isCreate) modelId else existing.modelId,
+                            presetId = if (isCreate) presetId else existing.presetId,
                             toolGroups = existing?.toolGroups.orEmpty(),
                             onSaved = onSaved,
                         )
@@ -115,16 +119,16 @@ private fun EditorForm(
                 minLines = 3,
                 modifier = Modifier.fillMaxWidth(),
             )
-            ExecutionScopeSection(
-                execution = execution,
-                onExecutionChange = { execution = it },
-                anchorType = anchorType,
-                onAnchorTypeChange = { anchorType = it; if (it == "GLOBAL") anchorId = "" },
-                anchorId = anchorId,
-                onAnchorIdChange = { anchorId = it },
-                viewModel = viewModel,
-            )
             if (isCreate) {
+                ExecutionScopeSection(
+                    execution = execution,
+                    onExecutionChange = { execution = it },
+                    anchorType = anchorType,
+                    onAnchorTypeChange = { anchorType = it; if (it == "GLOBAL") anchorId = "" },
+                    anchorId = anchorId,
+                    onAnchorIdChange = { anchorId = it },
+                    viewModel = viewModel,
+                )
                 TriggerSections(
                     state = triggerForm,
                     onChange = { triggerForm = it },

@@ -143,7 +143,6 @@ val appModule = module {
                 mcpServerRepo = get(),
                 descriptionRepo = get(),
                 revealRegistry = get(),
-                settingsRepo = get(),
             )
         ToolCatalogImpl(localTools, get(), get(), pluginTools = { get<PluginManager>().pluginTools() })
     }

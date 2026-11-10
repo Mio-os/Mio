@@ -117,12 +117,13 @@ internal fun LocalToolsContent(
 }
 
 // 知识分区：RAG 搜索开关 + 绑定知识库行；助手页与会话页共用。
+// onBindKnowledgeClick null = 不渲染绑定行（任务工具体：任务无知识库存储位，跟锚走）。
 @Composable
 internal fun KnowledgeToolsContent(
     config: SessionConfig?,
     knowledgeBases: List<KnowledgeBase>,
     onToggleTool: (String, Boolean) -> Unit,
-    onBindKnowledgeClick: () -> Unit,
+    onBindKnowledgeClick: (() -> Unit)?,
 ) {
     val c = config ?: return
     val boundName = knowledgeBases.find { it.id == c.knowledgeBaseId }?.name
@@ -137,20 +138,22 @@ internal fun KnowledgeToolsContent(
                 )
             },
         )
-        item(
-            onClick = onBindKnowledgeClick,
-            headlineContent = { Text(stringResource(R.string.tools_assistant_knowledge_bind)) },
-            supportingContent = {
-                Text(boundName ?: stringResource(R.string.tools_assistant_knowledge_bind_none))
-            },
-            trailingContent = {
-                Icon(
-                    imageVector = AppIcons.Chevron_Right,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.outline,
-                )
-            },
-        )
+        if (onBindKnowledgeClick != null) {
+            item(
+                onClick = onBindKnowledgeClick,
+                headlineContent = { Text(stringResource(R.string.tools_assistant_knowledge_bind)) },
+                supportingContent = {
+                    Text(boundName ?: stringResource(R.string.tools_assistant_knowledge_bind_none))
+                },
+                trailingContent = {
+                    Icon(
+                        imageVector = AppIcons.Chevron_Right,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.outline,
+                    )
+                },
+            )
+        }
     }
 }
 

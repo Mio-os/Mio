@@ -8,6 +8,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -18,6 +19,7 @@ import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.model.KnowledgeBase
 import com.mine.minechat.feature.knowledge.component.KnowledgeConfigTab
 import com.mine.minechat.feature.knowledge.component.KnowledgeFilesTab
 import com.mine.minechat.feature.knowledge.component.importMimeTypes
@@ -25,13 +27,17 @@ import com.mine.minechat.feature.knowledge.component.readImportFile
 import org.koin.androidx.compose.koinViewModel
 
 // 知识库详情页薄壳：「文件 / 配置」两页签，添加文件 = 顶栏右上「+」（仅文件页签）；
-// 名称在配置页签第一位，顶栏标题 = 实体名。SAF 多选导入，逐文件读字节转交 ViewModel
+// 名称在配置页签第一位，顶栏标题 = 实体名。SAF 多选导入，逐文件读字节转交 ViewModel。
+// fallback = 列表页快照（点击瞬间随路由送入），组合期种进 VM——首帧即终态，load() 到场以库真值接管。
 @Composable
 fun KnowledgeDetailScreen(
     kbId: String,
+    fallback: KnowledgeBase? = null,
     onBack: () -> Unit = {},
     viewModel: KnowledgeDetailViewModel = koinViewModel(),
 ) {
+    // 首帧兜底（先于 collect）：快照组合期一次种进 VM
+    remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
     LaunchedEffect(kbId) { viewModel.load(kbId) }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current

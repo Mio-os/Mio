@@ -12,15 +12,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
+import com.mine.minechat.core.model.WorldBook
 import com.mine.minechat.feature.worldbook.R
 import com.mine.minechat.feature.worldbook.WorldBookScreenContent
 import com.mine.minechat.feature.worldbook.WorldBookViewModel
 
 // 世界书列表的逻辑宿主：VM + 创建/导出/删除弹层 + SAF 两段式导出，独立页与「提示注入」页签共用。
+// onBookClick 带整书（详情页首帧兜底快照）。
 @Composable
 fun WorldBookListHost(
     viewModel: WorldBookViewModel,
-    onBookClick: (String) -> Unit,
+    onBookClick: (WorldBook) -> Unit,
     onBack: (() -> Unit)? = null,
     embedded: Boolean = false,
     // 外部「新建」触发令牌：每次自增即打开新建弹窗。

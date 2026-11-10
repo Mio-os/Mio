@@ -31,7 +31,7 @@ import org.koin.androidx.compose.koinViewModel
 fun WorkEnvScreen(
     viewModel: WorkEnvViewModel = koinViewModel(),
     onBack: () -> Unit = {},
-    onWorkEnvClick: (String) -> Unit = {},
+    onWorkEnvClick: (WorkEnv) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     WorkEnvScreenContent(
@@ -52,7 +52,7 @@ fun WorkEnvScreen(
 private fun WorkEnvScreenContent(
     uiState: WorkEnvUiState,
     onBack: () -> Unit,
-    onWorkEnvClick: (String) -> Unit,
+    onWorkEnvClick: (WorkEnv) -> Unit,
     onCreateClick: () -> Unit,
     onCreateNameChange: (String) -> Unit,
     onDialogDismiss: () -> Unit,
@@ -104,7 +104,7 @@ private fun WorkEnvScreenContent(
 @Composable
 private fun WorkEnvList(
     summaries: List<WorkEnvSummary>,
-    onWorkEnvClick: (String) -> Unit,
+    onWorkEnvClick: (WorkEnv) -> Unit,
     onMoreClick: (WorkEnvSummary) -> Unit,
 ) {
     if (summaries.isEmpty()) {
@@ -127,7 +127,7 @@ private fun WorkEnvList(
                     } else {
                         stringResource(R.string.workenv_summary_loading)
                     },
-                    onClick = { onWorkEnvClick(summary.workEnv.id) },
+                    onClick = { onWorkEnvClick(summary.workEnv) },
                     onMore = { onMoreClick(summary) },
                 )
             }

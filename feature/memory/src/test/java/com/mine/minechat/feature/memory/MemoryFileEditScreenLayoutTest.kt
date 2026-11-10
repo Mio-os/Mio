@@ -98,10 +98,9 @@ class MemoryFileEditScreenLayoutTest {
             category: MemoryCategory,
             name: String,
             pinned: Boolean,
-            sortOrder: Int,
         ) = Unit
 
-        override suspend fun reorderPinned(
+        override suspend fun reorder(
             scope: MemoryScope,
             category: MemoryCategory,
             orderedNames: List<String>,

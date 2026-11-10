@@ -36,10 +36,9 @@ class AutomationViewModelsTest {
         repo.store.value = listOf(testTask("t1"))
         val vm = AutomationTaskViewModel(
             repo,
-            AutomationViewModelTest.FakeDispatcher(),
+            FakeAssistantRepo(),
             FakeModelRepo(),
             FakePresetRepo(),
-            FakeToolCatalog(),
         )
         vm.load("t1")
         val job = launch { vm.task.collect {} }

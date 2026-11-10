@@ -45,6 +45,11 @@
     <string name="memory_edit_save">保存</string>
     <string name="memory_edit_saved">已保存</string>
 
+    <!-- 删除记忆文件（唯一入口 = 列表行三点 → 动作弹层 → 确认弹窗） -->
+    <string name="memory_delete">删除</string>
+    <string name="memory_delete_title">删除记忆文件</string>
+    <string name="memory_delete_message">「%1$s」将被永久删除，此操作不可恢复。</string>
+
     <!-- 注入池（常驻开关 + 拖拽排序）：决定哪些文件进 {{memory_*}}/{{profile_*}} 六宏的池 -->
     <string name="memory_pin_switch">常驻注入</string>
     <string name="memory_pin_section">常驻注入顺序</string>

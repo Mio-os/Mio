@@ -66,7 +66,7 @@ class MemoryConsolidationRunnerTest {
         triggers = listOf(AutomationTrigger.Rounds(6)),
         anchorType = anchorType,
         anchorId = if (anchorType == "SESSION") "s1" else if (anchorType == "ASSISTANT") "a1" else "",
-        execution = ExecutionKind.MEMORY,
+        execution = ExecutionKind.CHILD,
         modelId = modelId,
     )
 

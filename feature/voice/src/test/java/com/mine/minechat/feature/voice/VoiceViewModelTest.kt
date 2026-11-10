@@ -139,13 +139,13 @@ class VoiceViewModelTest {
         vm.onCreateConfirm()
         advanceUntilIdle()
 
-        val pending = vm.pendingOpenId.value
-        assertNotNull(pending, "新建后必须有待打开 id，否则用户停在列表看不到配置页")
-        assertEquals(repo.state.value.single().id, pending)
+        val pending = vm.pendingOpenProfile.value
+        assertNotNull(pending, "新建后必须有待打开配置，否则用户停在列表看不到配置页")
+        assertEquals(repo.state.value.single().id, pending!!.id)
     }
 
     @Test
-    fun `待打开 id 消费后清空，返回列表不会反复弹进详情`() = runTest(dispatcher) {
+    fun `待打开配置消费后清空，返回列表不会反复弹进详情`() = runTest(dispatcher) {
         val repo = FakeRepo()
         val vm = VoiceViewModel(repo)
 
@@ -154,10 +154,10 @@ class VoiceViewModelTest {
         vm.onCreateNameChange("x")
         vm.onCreateConfirm()
         advanceUntilIdle()
-        assertNotNull(vm.pendingOpenId.value)
+        assertNotNull(vm.pendingOpenProfile.value)
 
         vm.onPendingOpenConsumed()
-        assertNull(vm.pendingOpenId.value, "不清空的话返回列表会被再次弹进详情页")
+        assertNull(vm.pendingOpenProfile.value, "不清空的话返回列表会被再次弹进详情页")
     }
 
     @Test
@@ -204,7 +204,7 @@ class VoiceViewModelTest {
         advanceUntilIdle()
 
         assertTrue(repo.state.value.isEmpty(), "没名字不该能创建")
-        assertNull(vm.pendingOpenId.value, "没创建就不该有待打开 id")
+        assertNull(vm.pendingOpenProfile.value, "没创建就不该有待打开配置")
     }
 
     @Test

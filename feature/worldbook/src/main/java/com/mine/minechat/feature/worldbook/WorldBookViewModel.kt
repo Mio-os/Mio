@@ -24,21 +24,22 @@ class WorldBookViewModel(
 
     val uiState: StateFlow<WorldBookUiState> = worldBookRepo.globalWorldBooks
         .map { books ->
-            WorldBookUiState(books = books.map { WorldBookListItem(id = it.id, name = it.name) })
+            WorldBookUiState(
+                books = books.map { WorldBookListItem(id = it.id, name = it.name) },
+                fullBooks = books,
+            )
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorldBookUiState())
 
-    // 新建空书落库，onCreated 回传新 id 供跳转详情。
-    fun onCreate(name: String, onCreated: (String) -> Unit = {}) = viewModelScope.launch {
-        val newId = UUID.randomUUID().toString()
-        worldBookRepo.upsert(
-            WorldBook(
-                id = newId,
-                name = name.trim().ifBlank { "新建世界书" },
-                entries = emptyList(),
-            )
+    // 新建空书落库，onCreated 回传整书（详情页首帧兜底快照）。
+    fun onCreate(name: String, onCreated: (WorldBook) -> Unit = {}) = viewModelScope.launch {
+        val book = WorldBook(
+            id = UUID.randomUUID().toString(),
+            name = name.trim().ifBlank { "新建世界书" },
+            entries = emptyList(),
         )
-        onCreated(newId)
+        worldBookRepo.upsert(book)
+        onCreated(book)
     }
 
     // 导入 ST lorebook JSON 为全局共享书；失败经 onResult 回 false 由 Screen 提示。

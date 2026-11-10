@@ -30,6 +30,7 @@ class PresetViewModel(
         .map { list ->
             PresetUiState(
                 presets = list.map { PresetListItem(id = it.id, name = it.name) },
+                fullPresets = list,
             )
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PresetUiState())

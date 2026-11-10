@@ -28,9 +28,9 @@ data class MemoryFile(
     val aliases: List<String> = emptyList(),
     val body: String = "",
     val updatedAt: Long,
-    // 常驻开关：true = 该文件进对应「级 × 栏」注入池（默认关）
+    // 常驻开关：true = 该文件进对应「级 × 栏」注入池（默认关；不影响列表序）
     val pinned: Boolean = false,
-    // 池内注入顺序（升序，越小越前）
+    // 全列列表序（升序，越小越前；注入池按此序挑常驻项拼接）
     val sortOrder: Int = 0,
 ) {
     val version: String = versionOf(content)

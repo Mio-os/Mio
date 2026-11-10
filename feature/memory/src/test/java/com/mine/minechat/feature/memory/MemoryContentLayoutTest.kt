@@ -27,11 +27,10 @@ class MemoryContentLayoutTest {
                     tab = 0,
                     onTabSelect = {},
                     onBack = {},
-                    onFileClick = { _, _ -> },
+                    onFileClick = { },
                     onAddFile = {},
                     onOrganize = {},
                     organizeLabel = "沉淀角色记忆",
-                    onTogglePin = { _, _ -> },
                     onMove = { _, _ -> },
                     onDragFinished = {},
                 )

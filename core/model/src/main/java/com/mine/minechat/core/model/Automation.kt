@@ -3,20 +3,17 @@ package com.mine.minechat.core.model
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-// ── 任务模型（2026-11-09 v2：触发多选 + 执行三型 + 范围 + 三件套）──
+// ── 任务模型（2026-11-10 收口：执行两形态；回传轴退役）──
 
 // 任务种类：内置系统任务（记忆沉淀等，身份锁：标题/类型不可改）| 用户任务
 enum class AutomationKind { SYSTEM, USER }
 
-// 执行类型：主线程 | 子代理
-// DELIVER = 主线程：提示词投进锚会话当一轮对话（就当你发了一句话）；
-// CHILD = 子代理：派子会话处理，不回主线（结果留在子会话，可回看可续话）；
-// MEMORY = 子代理的记忆预制配方（SYSTEM 任务专用：窗口 fork + 沉淀预设 + memory 工具组）。
-// 旧 ISOLATED 退役（2026-11-09 v2）；「子代理返回主线」留作将来 ReturnPolicy.TO_PARENT 的回归位。
-enum class ExecutionKind { DELIVER, CHILD, MEMORY }
-
-// 回传策略（v2 全 SILENT；TO_PARENT = 将来「子代理跑完结论投回父会话」的回归位）
-enum class ReturnPolicy { TO_SESSION, NOTIFY, SILENT }
+// 执行类型（2026-11-10 收口：只有两种形态，别再加第三种）：
+// DELIVER = 主线程：提示词投进目标会话当一轮对话（就当你发了一句话）；
+// CHILD = 子代理：派子会话处理，不回主线（结果留在子会话，可回看可续话）。
+// MEMORY 退役（2026-11-10）：记忆沉淀不是第三种形态，是「子代理 + 沉淀配方」——
+// 内置任务按 id 注册 runner，CHILD 派发命中 runner 即走记忆配方（窗口 fork + 进度记账 + 钉预设工具）。
+enum class ExecutionKind { DELIVER, CHILD }
 
 // 触发器（密封族，六种；任务持集合，OR 语义——任一到期/命中即触发）：
 // 时间五族（At/After/Every/Daily/Weekly/Cron——编辑器里 At/After 合并「一次性」档）
@@ -63,7 +60,7 @@ sealed class AutomationTrigger {
 }
 
 // 一个自动化任务（静态定义）
-// 四轴：执行类型 × 范围（锚）× 触发器集合 × 三件套（空 = 继承锚）
+// 三轴：执行类型 × 范围（锚）× 触发器集合；三件套（模型/预设/工具，空 = 跟随锚）
 data class AutomationTask(
     val id: String,
     val title: String,
@@ -73,15 +70,15 @@ data class AutomationTask(
     // 触发器集合（多选 OR；至少一个才可能触发）
     val triggers: List<AutomationTrigger> = emptyList(),
     // 范围（锚）：决定投递/fork 的目标与三件套的继承源
-    // SESSION = 指定会话 | ASSISTANT = 指定助手（主线程=每次单开新会话；子代理=该助手全部会话）| GLOBAL = 全部
+    // ASSISTANT = 指定助手（主线程=每次单开新会话；子代理=该助手全部会话）| GLOBAL = 全部
+    // （SESSION = schedule_* 工具的内部形态，UI 不再暴露）
     val anchorType: String,  // "SESSION" | "ASSISTANT" | "GLOBAL"
-    val anchorId: String,    // 会话 id | 助手 id | ""
+    val anchorId: String,   // 会话 id | 助手 id | ""
     val execution: ExecutionKind = ExecutionKind.CHILD,
-    // 三件套（任务级配置覆盖；空 = 继承锚解析；主线程×指定会话沿用时不覆盖——进别人的会话用别人的配置）
+    // 三件套（任务级配置覆盖；空 = 跟随锚解析；主线程×指定会话沿用时不覆盖——进别人的会话用别人的配置）
     val modelId: String = "",
     val presetId: String = "",
     val toolGroups: List<String> = emptyList(),
-    val returnPolicy: ReturnPolicy = ReturnPolicy.SILENT,
     val recurring: Boolean = true,
     val maxRuns: Int? = null,
     val createdAt: Long = 0L,

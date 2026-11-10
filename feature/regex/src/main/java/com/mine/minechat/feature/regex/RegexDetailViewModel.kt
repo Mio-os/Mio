@@ -21,6 +21,32 @@ class RegexDetailViewModel(
     private val _uiState = MutableStateFlow(RegexDetailUiState())
     val uiState: StateFlow<RegexDetailUiState> = _uiState.asStateFlow()
 
+    private var seeded = false
+
+    // 首帧兜底：列表页快照随路由送入、组合期一次种进（幂等）——转场首帧即终态；
+    // load() 到场以库真值接管。
+    fun seed(script: RegexScript) {
+        if (seeded || _uiState.value.loaded) return
+        seeded = true
+        _uiState.value = RegexDetailUiState(
+            loaded = true,
+            exists = true,
+            scriptId = script.id,
+            ownerAssistantId = script.ownerAssistantId,
+            name = script.name,
+            findRegex = script.findRegex,
+            replaceString = script.replaceString,
+            trimStringsText = script.trimStrings.joinToString("\n"),
+            placements = script.placement.toSet(),
+            minDepthText = script.minDepth?.toString() ?: "",
+            maxDepthText = script.maxDepth?.toString() ?: "",
+            runOnEdit = script.runOnEdit,
+            markdownOnly = script.markdownOnly,
+            promptOnly = script.promptOnly,
+            substituteRegex = script.substituteRegex,
+        )
+    }
+
     // 进页加载：先重置再灌草稿
     fun load(scriptId: String, ownerAssistantId: String?) = viewModelScope.launch {
         _uiState.value = RegexDetailUiState(scriptId = scriptId, ownerAssistantId = ownerAssistantId)

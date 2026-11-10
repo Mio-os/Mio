@@ -46,6 +46,13 @@ class AssistantTavernBindingViewModel(
         }
     }
 
+    // 首帧兜底：详情页快照随路由送入、组合期一次种进（幂等）——转场首帧即终态；
+    // load() 到场以库真值接管。
+    fun seed(assistant: Assistant) {
+        if (_assistant.value != null) return
+        _assistant.value = assistant
+    }
+
     private fun update(transform: (Assistant) -> Assistant) {
         val current = _assistant.value ?: return
         val updated = transform(current)

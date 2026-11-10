@@ -38,7 +38,7 @@ class WorldBookDetailScreenLayoutTest {
                     bookId = "b1",
                     viewModel = WorldBookDetailViewModel(FakeWorldBookRepository(book)),
                     onBack = {},
-                    onEntryClick = { _, _ -> },
+                    onEntryClick = {},
                 )
             }
         }

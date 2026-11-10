@@ -1,6 +1,7 @@
 package com.mine.minechat.feature.preset
 
 import androidx.compose.runtime.Composable
+import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.feature.preset.component.PresetListHost
 import org.koin.androidx.compose.koinViewModel
 
@@ -9,7 +10,7 @@ import org.koin.androidx.compose.koinViewModel
 fun PresetScreen(
     viewModel: PresetViewModel = koinViewModel(),
     onBack: () -> Unit = {},
-    onPresetClick: (String) -> Unit = {},
+    onPresetClick: (TavernPreset) -> Unit = {},
 ) {
     PresetListHost(
         viewModel = viewModel,

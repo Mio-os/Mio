@@ -3,22 +3,28 @@ package com.mine.minechat.feature.assistant
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.model.Assistant
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.feature.assistant.component.CardField
 import org.koin.androidx.compose.koinViewModel
+
+// 首帧兜底注释（三子页共用）：fallback = 角色卡页快照随路由送入，组合期种进 VM——首帧即终态。
 
 // ── 扩展字段：昵称、群聊开场白 ──
 @Composable
 fun AssistantCardExtensionsScreen(
     assistantId: String,
+    fallback: Assistant? = null,
     viewModel: AssistantEditViewModel = koinViewModel(),
     onBack: () -> Unit = {},
 ) {
+    remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
     val assistant by viewModel.assistant.collectAsStateWithLifecycle()
     LaunchedEffect(assistantId) { viewModel.load(assistantId) }
 
@@ -49,9 +55,11 @@ fun AssistantCardExtensionsScreen(
 @Composable
 fun AssistantCardSystemScreen(
     assistantId: String,
+    fallback: Assistant? = null,
     viewModel: AssistantEditViewModel = koinViewModel(),
     onBack: () -> Unit = {},
 ) {
+    remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
     val assistant by viewModel.assistant.collectAsStateWithLifecycle()
     LaunchedEffect(assistantId) { viewModel.load(assistantId) }
 
@@ -83,9 +91,11 @@ fun AssistantCardSystemScreen(
 @Composable
 fun AssistantCardMetaScreen(
     assistantId: String,
+    fallback: Assistant? = null,
     viewModel: AssistantEditViewModel = koinViewModel(),
     onBack: () -> Unit = {},
 ) {
+    remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
     val assistant by viewModel.assistant.collectAsStateWithLifecycle()
     LaunchedEffect(assistantId) { viewModel.load(assistantId) }
 

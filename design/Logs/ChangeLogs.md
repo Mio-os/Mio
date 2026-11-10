@@ -1,3 +1,164 @@
+## 2026-11-10 · 记忆删除收口单入口 + 常驻开关移入编辑页（装机走查回报）
+
+- **用户明令（装机走查后）**：① 删除只留列表行三点；② 编辑页右上角删除钮撤掉；③ 列表行的常驻开关移入编辑页内部；④ 形态 = 正文下方直接一个开关。
+- **改了什么**：
+  - **列表行**：`MemoryReorderableList` 撤行尾 PinSwitch（行 = 图标 + 标题/描述 + 三点），`onTogglePin` 参数链整条退役（TabBody/Content/三薄壳/`ScopedMemoryViewModel.setPinned` 全删——零消费方零冗余）。
+  - **编辑页**：顶栏删除钮 + 确认弹窗 + `MemoryFileEditViewModel.delete()`/`deleting`/`deleted` 整链撤除（删除唯一入口 = 列表三点）；新增 `MemoryFileEditPinRow`（正文下方：标签 + 直接一个 Switch），`onPinnedChange` 即写库 `setPinned`（单列 UPDATE 不随保存走、名走定位锚——改名未保存仍拨库里的原名、不进 saved 语义），`pinned` 进 load/seed 回填。
+  - **文案**：`memory_delete_file` 键撤（顶栏钮无障碍描述失去宿主）；`memory_pin_switch` 复用为开关行标签。
+- **验证**：`:feature:memory:testDebugUnitTest` 全绿（删除链 3 例换常驻链 3 例：即写库定位锚钉域不进 saved / 未 loaded 拦截 / load·seed 回填；DragTest 常驻开关用例随 VM 侧退役删除）；`:app:compileDebugKotlin` + `lineGate` 过；出 release 装机。
+- **影响面**：纯 feature:memory；常驻语义不变（仍只管进不进注入池、不动 sort_order），仓库接口零变更。
+- **连带文档**：FILETREE（memory 区 6 行改）+ 本条。
+
+## 2026-11-10 · 记忆删除双入口补齐（列表行三点 + 编辑页顶栏删除钮）
+
+- **起因**：用户问「记忆是不是无法删除？没看见删除按钮」——查证结论：仓库层 `deleteFile` 早已在（此前只暴露给 AI 的 `memory_delete` 工具），**人工 UI 全线无删除入口**（列表行只有常驻开关 + 日期，编辑页只有保存），属功能缺口。用户令「开始」即补齐。
+- **改了什么**：
+  - **列表（三级共用链）**：`MemoryReorderableList` 行尾加 `onMore` 三点（EntityCard 标准件）→ 新组件 `MemoryFileActionSheet`（委托公共 `EntityActionSheet`，删除动作 destructive，同知识库页手法）→ 公共 `ConfirmDeleteDialog` 确认 → `ScopedMemoryViewModel.deleteFile`（免版本校验直删 + 三态文案：成功「已删除「名」」/ Conflict「文件已不存在」/ Rejected 透传 reason）。三级薄壳（全局/助手/会话）各接一行 `onDeleteFile = viewModel::deleteFile`；两级弹窗目标态留在 `AssistantMemoryContent` 本体（三级共用，不三处重复）。
+  - **编辑页**：顶栏保存钮左侧加删除图标钮 → 同款 `ConfirmDeleteDialog` → `MemoryFileEditViewModel.delete()`（免版本校验、名走定位锚 key——改名未保存仍删库里的原名、`deleting` 防重入、成功置 `deleted`）→ 页面 `LaunchedEffect(deleted)` 弹回列表（文件已删本页无内容可留）。
+  - **文案**：memory strings 新增四键（删除记忆文件/删除/删除标题/「%s」将被永久删除不可恢复）。
+- **验证**：`:feature:memory:testDebugUnitTest` 全绿（新增删除契约 6 例：列表钉域免校验三态、未 bind 拦截、编辑页定位锚钉域 deleted、未 loaded 拦截、冲突拒绝文案）；`:feature:memory:compileReleaseKotlin` + `:app:compileDebugKotlin` + `lineGate` 全过（MemoryFileEditViewModelTest 291 行贴线未破 300 硬门）。
+- **影响面**：纯 feature:memory 增量，零路由/仓库接口变更；`memory_delete` AI 工具与删会话级联清理路径不动。
+- **连带文档**：FILETREE（memory 区 7 行改 + MemoryFileActionSheet 新行）+ 本条。
+
+## 2026-11-10 · 自动化工具区对齐主聊天（计数入口 + 六分区工具页）+ 底部裸启用开关 + 列表三点回归
+
+- **用户明令**：① 工具配置跟主聊天一模一样——入口显示当前已启用多少（不是一组一组平铺开关），点进同一套六分区；② 底部「启用」不要气泡，跟提供商底部一样裸开关；③ 列表「记忆沉淀」右侧三点加回（内置任务 = 空动作层，观感一致）。
+- **改了什么**：
+  - **工具区**：详情页平铺 15 组开关删除；「配置」分区收口为**三件套三行**（模型/预设/工具），工具行 = 副标题 + 计数胶囊（「N 个工具 / 未启用工具」，口径同聊天配置盒 `toolsSummary`），点行进**任务工具页**（新路由 AutomationTaskToolsRoute）。工具页正文 = feature:tools **TaskToolsBody（新 public 件）**——与会话工具同一套六分区组件（搜索三组/知识/工作环境/生图/记忆/Agent 八组）同一份文案，经 app 薄壳 slot 注入（禁止 feature 互依赖，聊天页同款通道）；差异仅两点：数据面 = 任务 toolGroups、三个资源绑定行不渲染（onBindXxx 回调参数化可空——任务无知识库/工作环境/生图模型存储位，跟锚走）。
+  - **底部启用**：CardGroup 气泡（含「类型·范围·触发」摘要）删除，换 `PlainToggleRow` 裸行；该件从 provider 私有上提 **core:designsystem**（两次法则），提供商改消费公共件零行为变化。
+  - **列表三点**：EntityCard.onMore 对全部任务开；内置任务点开 = 空动作层（只有标题 + 分割线，无删除），删除动作仍只对 USER（DAO 亦拒 SYSTEM）。
+  - **VM**：`AutomationTaskViewModel` 四参（去 toolCatalog/toolSets/AutomationToolSet），写口 setToolGroups → **toggleToolGroup**（开=追加去重/关=移除）；`AutomationToolLabels.kt`（groupLabel）随之死代码删除。
+- **验证**：feature:automation / tools / provider / designsystem 编译过；automation 单测更新后全绿（「工具组开关写入去重移除」新契约替换「按组归并」旧契约）；**整机 :app:compileDebugKotlin 当前被并行会话的导航装配半成品挡住**（AppNavHost:261 把 DetailSnapshotSlots 传给尚未改签名的 assistantEntries——非本任务文件，未触碰，待该会话落地后出包装机）。
+- **连带文档**：FILETREE（automation 区整块 + AutomationNavEntries 四条 + TaskToolsBody/PlainToggleRow/WorkEnvToolsSection/ProviderConfigContent/strings 行）+ 本条。
+
+## 2026-11-10 · 自动化执行收口两形态（MEMORY 退役 + ReturnPolicy 死轴删除）+ 详情页去提示重排（v53 清库）
+
+- **用户拍板**：执行类型只有两种——主线程直接运行 / 子代理；记忆沉淀不是第三种形态，就是「子代理 + 沉淀配方」；「回传主线程」整条轴无用（死代码）。
+- **接口修正**：
+  - `ExecutionKind` 砍成 **DELIVER|CHILD 两值**（MEMORY 退役）；`ReturnPolicy` 枚举 + `return_policy` 列 + `AutomationTask.returnPolicy` 字段整体删除——全库 grep 证实该字段零消费（编排器派发根本不读它，schedule 工具填的 TO_SESSION 是填给没人看的）。
+  - 编排器 `dispatch` 收口两分支：DELIVER → 投递；**CHILD → 先查 `runners[task.id]`，命中 = 记忆配方 runner（窗口 fork + 进度记账 + 钉预设工具），未命中 = 普通子代理引擎**。切换语义天然成立：记忆沉淀切成主线程 = 提示词当普通消息投进会话，切回子代理 = 配方恢复。
+  - 播种行：记忆沉淀 = **CHILD × 配方归数据**（`presetId = builtin_memory` 新增 + `toolGroups = [memory]`）；只补「行不存在」，用户改面不回写。
+  - **主库 v52 → v53 bump 清库重建**（预览期口径，无迁移；⚠ 装机首启清空主库——已事前预告）。
+- **详情页重排（用户四步明令）**：
+  - ① 顶部内容区删除——**内置任务直接从「触发方式」开始**（用户任务保留「任务内容」入口进编辑器改标题/提示词）；
+  - ② 执行类型 = **两段 SegmentedChoiceRow（主线程/子代理），下方零解释文字**；
+  - ③ 范围收口 **指定助手/全部两段**（SESSION 从 UI 退役——schedule_* 工具的内部形态，引擎分支保留），助手目标行点开公共弹窗；
+  - ④ 配置区照抄全局配置页：**模型行 = 主标题 + 副标题 + ModelCapsule（空 = 未选择），点开 ModelSelectSheet（顶部搜索 + 提供商分组 + 长按解绑）；预设行 = WideCapsule，点开单选弹窗（首行「未选择」）**。编辑器「配置」区同款。「跟随范围」「不覆盖」等全部继承文案清除。
+  - 全部解释性 hint 文案清除（执行/范围描述、工具说明、空候选提示等 13 键删除）。
+- **连带**：`AutomationTaskViewModel`/`AutomationEditorViewModel` 去掉 sessionRepo/sessions 流（SESSION 锚 UI 退役）；编辑器 VM 五参→四参、详情 VM 六参→五参；测试假件 `FakeSessionRepo` 删除；顺手修 `SessionForkOpsTest.FakeSessionDao` 缺口（SessionDao 新增五口后测试假件未跟，存量编译错，与本次改动无关）。
+- **验证**：`:app:compileDebugKotlin` 过；`feature:automation` 16 例 + `core:automation`（runner 契约改 CHILD 后 5 例）+ `core:tools` + `core:repository` 单测全绿；`lineGate` 硬门过；出包装机（清库首启重播种）。
+- **连带文档**：FILETREE（Automation.kt 模型行 / AutomationDao v53 行 / 编排器行 / 播种行 / feature:automation 区整块 / strings 行）+ 本条。
+- **补丁（装机后用户走查回报）**：配置区胶囊行副标题与胶囊裸发两个兄弟节点被压死、预设行缺副标题——两处（详情页 + 编辑器）统一套 `Column(spacedBy(Dimens.spacingS))`（对齐全局配置 ModelRowSupport 原样），预设行补副标题；`automation_preset_desc` 新键。
+
+## 2026-11-10 · 自动化单页化（详情 = 配置页；执行类型真可切；删四页 + 删「立即运行」/删除入口）
+
+- **用户明令（四轮）**：① 详情页就是配置页，分区往下排，模型选择在里面；② 执行类型必须能切（记忆沉淀也要能切走，别写死）；③「执行类型」行不该点进偏好设置页；④ 模型/预设直接用项目已有的弹窗件，禁止自造（现有 `SingleOptionPickerDialog` / `SegmentedChoiceRow` / `EmptyStateHint` 不用 = 违规）；⑤ 删掉「跟随范围」这种自造术语；⑥ **启用开关放最下面，不要「立即运行」**（开关本身即进生命周期）；⑦ **详情页不要删除**（列表页三点已有，内置任务本就删不掉）。
+- **根因（旧版真写死，非默认值）**：① `executionLabel` 的 `else` 把 `MEMORY` 显示成「子代理」；② UI 无入口（SYSTEM 不给「任务内容」）+ 编辑器 `locked` 丢弃 `execution` + **编排器先查 `runners[task.id]` 再分流**（runner 命中就无视 execution）+ 启动自愈把 `execution != MEMORY` 强改回 MEMORY 并重置触发器/工具 —— 四重锁；③ `ExecutionCard` 整行 `onClick = onPrefs`（状态行被当导航入口）；④ `models` 用 `stateIn(..., emptyList())` 无快照兜首帧（聊天页有 `modelsSnapshot()` 兜底），空态只吐「暂无可选项」；⑤ 自造 `OptionPicker`（AlertDialog + 字面「✓」）/ `PickListCard` / `EmptyPickHint` / 三个选择页 = 重复造轮子三次。
+- **改法**：
+  - **删四页 + 公共零件**：`AutomationPrefsPage` / `AutomationModelPage` / `AutomationPresetPage` / `AutomationToolPage` / `AutomationPageParts`（TaskPage·PickListCard·EmptyPickHint）；四条路由（Prefs/Model/Preset/Tool）与四个 entry 同步删 → 自动化只剩**三页三路由**（列表 → 详情 → 编辑器）。
+  - **详情页 = 配置页（单页滚动）**：内容〔USER 点进编辑器 / SYSTEM 只读提示词〕→ 触发六档 → **执行类型三段（主线程/子代理/记忆沉淀，`SegmentedChoiceRow`）** → 范围三档 + 目标行 → 模型/预设两行（`SingleOptionPickerDialog`，首行「不覆盖」）→ 工具平铺开关 → **最底部「启用」开关**（副标题 = 类型·范围·触发摘要）。**无立即运行、无删除**。
+  - **执行类型真可切**：`executionLabel` 三型显式映射；编排器 `dispatch` 改为**按 `execution` 单轴分流**（MEMORY 才查 runner，未注册如实记 SKIPPED）；`BootstrapService.seedAutomationTasks` 只补「行不存在」，删掉两条反噬自愈（改回 MEMORY / 塞回 memory 组）。
+  - **文案**：删「跟随范围」，改 `inheritLabel` 按范围说人话（不覆盖 · 用该会话自己的 / 该助手的 / 各助手用自己的）；新增「主线程×指定会话时本页配置不生效」提示；空候选不再死胡同（模型/预设提示去对应设置页添加，会话/助手给空态行）。
+  - **组件复用**：编辑器 `OptionPicker` 删除 → `SingleOptionPickerDialog`；选择语言统一 `SegmentedChoiceRow`；`withInherit` + `EmptyOptionId` 单一实现（详情页与新建表单共用）。
+  - **VM**：`AutomationTaskViewModel` 六参（增 sessions/assistants；models 用 `modelsSnapshot()` 兜首帧），写口拆成 saveTriggers/setExecution/setAnchorType〔切档清目标〕/setAnchorId/setModel/setPreset/setToolGroups/toggleEnabled；**删 runNow/delete**（启用即交给调度器；删除归列表页）。编辑器对既有任务只改标题/提示词（其余原样带回）。
+  - **列表**：三点删除只对 USER 开（内置任务无三点，DAO 亦拒 SYSTEM）。
+- **行为变化**：内置「记忆沉淀」可切成主线程/子代理（切走后提示词按普通任务投递、不再跑沉淀配方，页内有知情行）；启动不再覆盖用户改过的执行类型/触发器/工具；模型候选不再有首帧空清单。
+- **验证**：`:app:compileDebugKotlin` 过；`feature:automation` 单测 **16 例全绿**（新增「执行类型与范围就地可改」契约 1 例，删掉 runNow/delete 旧契约）；`lineGate` 硬门过（13 条 Screen 软上限为存量）；`:app:assembleDebug` 出包并 `adb install -r` 装机（同包保数据）。**UI 走查归用户**（未点未翻，只交验收清单）。
+- **连带文档**：FILETREE 自动化区整块重写（页面/Vm/分区件/路由/文案条目 + AutomationNavEntries 三条 + 编排器分流口径）+ 本条。
+
+## 2026-11-10 · 插件列表对齐 MCP 同款行 + 插件详情收口（工具区 2dp / 配置区底部 / 卸载归列表三点）
+
+- **用户明令**：插件列表做成 MCP 页同款（左图标/主标题/副标题/右三点，卸载进三点）；列表开关删除（启停收进详情）；详情第一分区 = 工具（间隔 2dp，与本地工具一致）；底部配置区 = 启用裸行（同提供商详情，无气泡）+ 版本/权限只显示；卸载不在详情页。
+- **改法**：
+  - **PluginContent**：CardGroup+Switch 行 → **EntityCard 行**（EntityIcon 图标 + 名称 + v版本·N工具·权限摘要 + onMore 三点）；LazyColumn 8dp 行距（MCP 同款）；
+  - **ToolsHubScreen**：插件页签挂三点菜单（EntityActionSheet 卸载 destructive）+ ConfirmDeleteDialog → `PluginViewModel.uninstall`；`setEnabled` 接线随列表开关删除；
+  - **PluginDetailScreen**：第一分区工具 = ToolDescriptionCard 列，**卡间 2dp（cardGroupItemSpacing）**；底部配置区 = PlainToggleRow 启用插件（裸行同提供商）+ ReadOnlyFieldRow 版本/权限；**卸载行删除**；
+  - **LocalToolsDetailScreen**：描述卡间距 spacingL(16dp) → **2dp**（用户拍板「跟插件一样」）；
+  - **PluginDetailViewModel**：uninstall 口删除（归列表）；strings：+卸载确认文案 +版本标签，−tools_plugin_detail_version。
+- **验证**：`:feature:tools:testDebugUnitTest` + `:app:compileDebugKotlin` + lineGate 全绿。未出包；真机走查归用户。
+- **连带文档**：FILETREE 四条目（PluginContent/PluginDetailScreen/PluginDetailViewModel/LocalToolsDetailScreen）+ 本条。
+
+## 2026-11-10 · D7 两轴退役（per-tool 禁用/常驻开关全删）+ 插件详情页对齐本地工具风格
+
+- **用户立法**：所有工具只要存在就恒可被搜索；本地工具不允许设置常驻和禁用——会话/助手勾选组打开即常驻；插件详情照本地工具详情风格重做（多工具并行）。
+- **D7 退役（全链删除，不留死配置面）**：
+  - **domain**：`ToolSettingsRepository` 砍 disabledToolNames/setToolDisabled/residentExtraToolNames/setToolResidentExtra 四口（只剩 hanimeCookie + mcpLongTask）；`ToolExposure.residentTools/residentToolsWithRevealed` 砍 extraNames 参；`ToolCatalog.poolTools` 砍 disabledNames 参。
+  - **core:tools**：`ToolDispatcherImpl` 拆禁用闸（fail-closed 只剩未注册/策略/审批三律）；`SearchToolsTool` 拆禁用过滤与 settingsRepo 依赖（存在即入池可搜）；`ToolModule` 装配收口。
+  - **datastore/repository**：DataStore 两键（disabled_tool_names / resident_extra_tool_names）停读写（残值无害留存）；Impl 四口删除。
+  - **feature:chat**：`ChatGenerationRunner` 拆禁用/例外读数；`ChatGenerationHost`/`HeadlessTurnRunner`/`ChatScopedHostFactory`/`ChatModule` 全链接线删 toolSettingsRepo 透传。
+  - **feature:tools**：`LocalToolsDetailViewModel` 构造砍 settingsRepo（只剩 catalog + descriptionRepo）；`LocalToolsDetailScreen` 删两开关 CardGroup（一工具一张描述卡）；strings 删四键。
+- **插件详情重做**（对齐本地工具详情）：`PluginDetailViewModel` + descriptionRepo——**每个工具一张可编辑「给模型的描述」卡（与本地工具同一张覆盖表，防抖 300ms 落盘，进请求体生效）**+ 插件信息 CardGroup（版本/权限/**新增「启用插件」开关**/卸载）。
+- **验证**：core:domain + core:tools + feature:tools + feature:chat 单测全绿（D7 契约改写为「退役后」语义：禁用闸拆除后点名放行 / 存在即入池可搜；插件详情新增描述防抖契约 1 例）+ `:app:compileDebugKotlin` + lineGate 硬门过。未出包；真机走查归用户。
+- **连带文档**：FILETREE 十三条目（Repository/DataStore/Exposure/Catalog/Dispatcher/SearchTools/Runner/LocalToolsDetail×2/PluginDetail×2/测试区）+ 本条。
+
+## 2026-11-10 · 插件详情页崩溃修（Koin 显式工厂多传 get：PluginDetailViewModel 的 io 调度器被当依赖解析）+ 门禁第二形态立法
+
+- **用户报障**：工具集合 → 插件 → 插件详情直接崩溃（crash-20261110-102402-dump）。dump 里另含 11-09 旧版无限高约束崩溃一条（老包现场，非本次）。
+- **根因**：[ToolsModule] `viewModel { PluginDetailViewModel(get(), get()) }`——构造 `(pluginManager, io: CoroutineDispatcher = Dispatchers.IO)` 第二个 get() 让 Koin 解析 `CoroutineDispatcher`，全图无此定义 → 进页即 `No definition found` 崩溃。隔壁 PluginViewModel 三参只显式传两个（io 吃默认）写法正确，抄形时一行之差。
+- **修法**：`viewModel { PluginDetailViewModel(get()) }`（io 吃构造默认值）；同款形态全库扫描仅此一处。
+- **门禁第二形态立法**（防复发）：`KoinReflectionInjectionGateTest` 新增「显式工厂 get() 只能砸在图内类型上」契约——扫描 `viewModel/single/factory { X(get(), …) }`，前 N 参（N = get 个数）逐一核 Koin 图，砸在图外类型即拦截。**门禁自身排掉三个坑**（已写进注释）：① `Module.mappings` 只含直接声明，须沿 `includedModules` 递归走 includes 闭包；② Koin 4.2 键格式 = `FQN::限定符`，比对前剥 `::`；③ koin-android 隐式注册的 `Context`/`Application` 不在 mappings，运行期恒可解析，白名单放行（首轮 22 处假阳性 → 修图后 5 处全为此形态 → 白名单后 0）。
+- **验证**：`:app:testDebugUnitTest`（KoinReflectionInjectionGateTest 两形态）+ `:app:compileDebugKotlin` + lineGate 全绿。未出包；真机走查归用户。
+- **连带文档**：本条。
+
+## 2026-11-10 · 记忆页松手回跳修（拖拽收尾对齐 ProviderViewModel：拆覆盖层前先同步终序进 _files 镜像）
+
+- **用户报障**：记忆页换位已正常，但松手最终一瞬「卡突然跑上去又下来」闪一下；提供商页无此问题。
+- **根因**：记忆页是四列表中唯一「拖拽序 = 覆盖层（dragOrder）叠在派生底序上」的——`onDragFinished` 先拆覆盖层再异步写库，拆的瞬间底序（_files 旧 sortOrder）回弹旧位，Room 回流到场再跳新位 = **两段式回跳**；提供商页拖拽序即渲染源本体（原地改），松手无回跳窗口。
+- **修法**：`onDragFinished` 先把终序同步写进 `_files` 镜像（按拖拽序重排该栏 sortOrder），再拆 `dragOrder`——拆时底序已 = 终态，视觉零变化；Room 回流到达顺序一致亦无变化。
+- **全库扫描结论（四拖拽列表逐一核验）**：提供商（原地改单源 ✓）/ 世界书条目（onMove 原地改展示列 + load-once 无流订阅，无回弹源 ✓）/ 预设条目（normalizeEntryOrder 原地改 + 无流订阅 ✓）/ 记忆（唯一覆盖层结构，本轮修）——**同款病仅记忆页一处，已绝迹**。
+- **验证**：`:feature:memory:testDebugUnitTest` 16 例全绿（新增契约 1 例：松手拆覆盖层后 fake 不回流仍持终序 = 无回跳窗口）+ `:app:compileDebugKotlin` + lineGate 硬门过。未出包（按令）；真机走查归用户。
+- **连带文档**：本条。
+
+## 2026-11-10 · 详情页首帧兜底全局铺开·第二批（5 族 13 页收官）：助手子页族 + 世界书/预设（列表 VM 数据形手术）+ 自动化
+
+- **助手族（7 页）**：详情页吃 `assistantRepo.assistants` **Eagerly 热流本就首帧终态（不修）**；6 子页（设定/模型配置/Tavern 绑定/角色卡/备用开场白/角色卡三子页）共用两 VM（AssistantEditViewModel / AssistantTavernBindingViewModel）走 `getById` 冷查——两 VM 加 `seed(assistant)`；详情页四回调与角色卡页四回调改带整对象，AssistantNavEntries 推栈写槽、entry 送 fallback。
+- **世界书族（4 页，数据形手术）**：列表 VM `WorldBookUiState` +`fullBooks`（行点击现查整书）、`onCreate` 回传整书；详情 VM `+fullEntries`（load/mutateEntries/onDragFinished 三处同步维护）+ `seed(book)` + `entryOf()`；条目 VM `seed(bookId, entry)`；onBookClick/onEntryClick 全链带整对象（列表页 + 提示注入聚合页两入口）。
+- **预设族（4 页，同款手术）**：列表 `PresetUiState` +`fullPresets`；详情 `seed(preset)` + `entryOf(index)`；条目 `seed(presetId, entryIndex, entry)`；onPresetClick/onEntryClick 全链带整对象。
+- **自动化族（2 页）**：`tasks` 是冷 Room 流（详情确有双拍）——详情页**渲染路径合并**（`task ?: fallback.id 对上路由`，写口仍走 VM 热流）；编辑器 `AutomationEditorViewModel.seed(task)`（Loading 态才种）；列表 onOpenTask/详情 onEdit 带整任务，`automationEntries` 增 slots 参；**槽 +automationTask（十六槽）**。
+- **LocalToolsDetail 核验不修**：`load` 是同步目录查询，工具清单首帧即终态；描述覆盖迟到属罕见小补拍。
+- **验证**：assistant / worldbook / preset / automation 四模块单测全绿 + `:app:compileDebugKotlin` + lineGate 硬门过。**两批合计 14 族 24 页全部收官**；真机走查归用户。
+- **连带文档**：FILETREE（DetailSnapshotSlots 十六槽行）+ 本条。
+
+## 2026-11-10 · 详情页首帧兜底全局铺开·第一批（9 族 11 页）：DetailSnapshotSlots 统一快照槽 + 各 VM seed，列表点击先写值再 push
+
+- **用户明令**：「全部开始」——按 2026-11-10 清扫清单批量治理「异步 load → 首帧空壳 → 数据帧裸弹」双拍（记忆编辑页首修已验证手法，本轮铺开）。
+- **基建**：新 `DetailSnapshotSlots`（app 壳唯一持有，十五槽）——各列表点击「先写值再 push」、entry 读值送屏、Screen 组合期 `remember`（先于 collect）一次种进 VM `seed()`（幂等）；**seed 只作首帧渲染不做权威**：各 VM `load()` 到场以库真值接管；进程恢复槽空 = 回落旧异步路径。`settingsEntries/assistantEntries/tavernEntries` 三装配同收 slots 参；SettingsNavEntries 涨破 300 硬门 ⇒ 提供商三条 entry 拆新文件 `ProviderNavEntries.kt`。
+- **第一批落地（9 族 11 页）**：
+  - **提供商详情**（`ProviderDetailViewModel.seed(provider)`——连接配置四框首帧即终态；models 热订阅仍由 load 挂）+ **模型编辑**（`ModelEditViewModel.seed(model)`——providerType/Kind 由 load 补真值）；onProviderClick/onModelClick 全链改带整对象。
+  - **正则详情**（`RegexDetailViewModel.seed(script)`；`RegexViewModel.onCreate` 回传整脚本供新建即兜底）。
+  - **语音详情**（`VoiceDetailViewModel.seed(profile)` 含老数据补默认值同款逻辑；`VoiceViewModel.pendingOpenId` → `pendingOpenProfile` 整对象回传）。
+  - **Flow 编辑**（`FlowEditorViewModel.seed(graph)` 与 load 同款归一化：autoLayout + ensureEnd）。
+  - **MCP 服务器详情**（`McpServerDetailViewModel.seed(server)`；longTask 标记与工具清单由 load 补）+ **知识库详情**（`KnowledgeDetailViewModel.seed(kb)`；模型清单/文档流由 load 补）+ **工作环境详情**（`WorkEnvDetailViewModel.seed(env)` 只种 meta；文件/统计/容器态/能力档案仍异步——能力档案 2026-11 已先行异步化）。
+  - **抓包详情**（combine 派生 VM 无可种态 ⇒ 只读页走**渲染路径合并**：`uiState.entry == null && fallback.id == 路由 id` 时首帧直渲快照，流到场接管）。
+- **验证**：九模块单测全绿（provider 14 / regex / voice / flow / tools / knowledge / workenv / netcapture / memory 27）+ `:app:compileDebugKotlin` + lineGate 硬门过。**按用户令未出包未装机**；真机走查归用户。
+- **第二批待办（已列清单，未动）**：助手详情 + 6 子页（AssistantViewModel onCreate 回传改造 + 各子页 VM seed）；世界书详情/条目、预设详情/条目（**列表页只有展示行**——需 VM 数据形手术：列表 VM 并存全量对象、详情 VM 存全文条目）；自动化详情/编辑器（⚠ 另一会话正在 feature:automation 作业，待其收尾后补）；LocalToolsDetail（父页无整对象，需另核其首帧形态）。
+- **连带文档**：FILETREE（DetailSnapshotSlots / ProviderNavEntries 两新条目 + AppNavHost 描述）+ 本条。
+
+## 2026-11-10 · 记忆编辑页首帧兜底（对齐工具页 2026-11-06 手法）：列表快照随路由送入，转场首帧即终态
+
+- **用户报障**：从记忆列表进编辑页的一瞬间（首次/冷启动尤甚）「文件名原本没有、突然显示出来内容」一卡一卡的；提供商详情页同款。定性 = **两段式渲染**：路由只带定位参数 → VM 初始 UiState 全空 → 转场首帧渲染一页空输入框 → `load()` 异步回来一次性灌满 = 第二拍整页裸弹；冷启动首查 DB + 首次组合 + 正文大文本一帧全量断行，三重叠加砸在转场帧上。与工具页 2026-11-06 定案同款病（RikkaHub 对照：设置常驻内存 StateFlow + `stateIn` 初值取内存当前值 + 详情页热流 find——首帧即终态，双拍结构性不存在）。
+- **改法（本轮只修记忆编辑页，按用户令）**：
+  - **快照链**：`onFileClick` 全链改带整 `MemoryFile`（列表行 → 三宿主壳 → app 壳）——列表页手里本就握着整文件（含 content）；
+  - **app 壳**：`AppNavDisplay` 挂 `memoryFileFallback` 槽（同 `configFallback` 先例），三个 push 点（SettingsNavEntries 全局 / AssistantNavEntries 助手 / AppNavHost 会话）**先写值再动栈**，`MemoryFileEditRoute` entry 以 `fallback` 送屏；`settingsEntries`/`assistantEntries` 增槽参；
+  - **Screen**：`fallback` 组合期 `remember`（先于 collect）一次种进 VM——首帧渲染即终态；进程恢复槽空 = 回落旧异步路径（同工具页残余档）；
+  - **VM**：新增 `seed(file)`——幂等、**loaded 保持 false**（装载前保存仍被 `!loaded` 拦死，种入值只作首帧渲染不做权威），`load()` 到场以库真值接管。
+- **验证**：`:feature:memory:testDebugUnitTest` 27 例全绿（新增 seed 契约 2 例：种入不入库·loaded 拦保存 / 幂等·库真值接管）+ `:app:compileDebugKotlin` + lineGate 硬门过。**按用户令未出包未装机**；真机走查归用户。
+- **连带文档**：FILETREE 五条目（AppNavHost 槽 / VM seed / Screen fallback / VM 测试 8 例 / settings·assistant entries 参）+ 本条。
+- **全局清扫结论（另列清单待拍板，未动源码）**：同款「异步 load → 首帧空壳 → 数据帧裸弹」页面全库共 20+，详见对话清单；提供商详情/模型编辑/世界书详情与条目/预设详情与条目/正则详情/语音详情/Flow 编辑/MCP 详情/知识库详情/助手详情族/自动化详情/抓包详情均在列；会话配置四页与助手本地工具页已修（2026-11-06）、WorkEnv 详情部分修过（能力档案异步化）。
+
+## 2026-11-10 · 记忆页全列排序落地（用户拍板「无论常驻与否都可换位」）：sort_order 升格全列列表序 + pinned 降格纯进池开关
+
+- **用户立法（对话逐轮拍板）**：记忆列表所有卡都可换位，常驻与否不影响；常驻开关只决定**谁进注入池**，不决定**谁在前**——池内顺序 = 全局序中的相对先后（例：1、2 不常驻 3、4 常驻，池 = 3、4 按列表序；关 3 开 2 ⇒ 池 = 2、4）。
+- **改法（沿既有 sort_order 列升格语义，零 schema 变更）**：
+  - **域接口**（MemoryRepository）：`setPinned` 砍掉 sortOrder 参数（开关只拨 pinned）；`reorderPinned` → `reorder`（全列顺序写回，常驻与否都参与）。
+  - **DAO**：`setPinned` 改只更新 pinned 一列；新增 `maxSortOrder`（新建排尾用）；删无人用的 `getPinned`（拼池走 getFiles+filter）。
+  - **实现**（MemoryRepositoryImpl）：`upsertContent` 新文件（current 空）sortOrder = 该级该栏 max+1 排全列末尾（原默认 0 会撞序插队）。
+  - **VM**（ScopedMemoryViewModel）：展示 comparator 改整列 `compareBy(sortOrder, name)`（原「常驻恒浮顶」退役）；`setPinned` 删 nextOrder 计算（开关不动序、卡留原位）；`onDragFinished` 删 pinned 过滤、全量写回 reorder。
+  - **拼池零改动**：MemoryPoolBuilder 本就「filter pinned + 按 sortOrder」= 新语义天然成立。
+- **顺手修的存量破损（与本次改动无关、被 core:domain/feature:assistant 测试不常跑掩盖）**：4 个 SessionRepository 测试假件缺「面板分家/v2」新成员（observeMainSessions/observeMemorySessions×2/mainSessionIds）——ChatSelectionTest / AssistantDeletionTest（core:domain）+ AssistantViewModelTest / LayoutListFakes（feature:assistant），全部补空桩。
+- **验证**：core:memory 21 例（常驻保持 3 例改新语义 + 全列排序 2 例新增：新文件排尾 / reorder 全量·开关不动序）+ core:domain 全绿 + feature:memory 15 例（DragTest 4 例：非常驻连续换位全量写回 / 回流闸门 / 无换位零写 / 开关只拨 pinned）+ feature:assistant 全绿 + `:app:compileDebugKotlin` + lineGate 硬门过。**按用户令未出包未装机**；真机走查归用户。
+- **连带文档**：FILETREE 十条目（VM/TabBody/ReorderableList/DragTest/Fakes/MemoryRepository 接口/Entity/DAO/Impl/store 测试区）+ 本条。
+
 ## 2026-11-09 · 记忆页拖拽闪烁回跳修（对齐 ProviderViewModel：拖拽序同步单源 + 拖拽中静默回流）
 
 - **用户报障**：记忆页长按卡片上下拖动时列表一闪一闪、来回跳动；提供商页同款手势正常。

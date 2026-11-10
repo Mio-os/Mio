@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -23,20 +24,28 @@ import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
+import com.mine.minechat.core.model.PresetEntry
 import com.mine.minechat.feature.preset.component.EntryActivationTab
 import com.mine.minechat.feature.preset.component.EntryBasicTab
 import com.mine.minechat.feature.preset.component.ReadOnlyBanner
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
-// 预设条目编辑页：SettingsTabsPage 骨架 +「基础/激活」页签；返回即落库，marker 条目只读
+// 预设条目编辑页：SettingsTabsPage 骨架 +「基础/激活」页签；返回即落库，marker 条目只读。
+// fallback = 详情页快照（点击瞬间随路由送入），组合期种进 VM——首帧即终态，load() 到场以库真值接管。
 @Composable
 fun PresetEntryScreen(
     presetId: String,
     entryIndex: Int,
+    fallback: PresetEntry? = null,
     viewModel: PresetEntryViewModel = koinViewModel(),
     onBack: () -> Unit = {},
 ) {
+    // 首帧兜底（先于 collect）：快照组合期一次种进 VM
+    remember(viewModel, fallback, presetId, entryIndex) {
+        fallback?.let { viewModel.seed(presetId, entryIndex, it) }
+        true
+    }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }

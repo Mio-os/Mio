@@ -18,12 +18,13 @@ import com.mine.minechat.feature.tools.R
 
 // 「生图」分区：图片生成工具组开关 + 绑定生图模型行（软引用换绑，弹窗单选即生效）。
 // 数据面 = SessionConfig（助手页喂出厂合成、会话页喂本会话快照）。
+// onBindImageModelClick null = 不渲染绑定行（任务工具体：任务无声图模型存储位，跟锚走）。
 @Composable
 internal fun ImageToolsSection(
     config: SessionConfig?,
     imageModels: List<ModelInfo>,
     onToggleTool: (String, Boolean) -> Unit,
-    onBindImageModelClick: () -> Unit,
+    onBindImageModelClick: (() -> Unit)?,
 ) {
     val c = config ?: return
     val bound = imageModels.find { it.id == c.imageModelId }
@@ -38,23 +39,25 @@ internal fun ImageToolsSection(
                 )
             },
         )
-        item(
-            onClick = onBindImageModelClick,
-            headlineContent = { Text(stringResource(R.string.tools_assistant_image_bind)) },
-            supportingContent = {
-                Text(
-                    bound?.let { "${it.name} · ${it.providerName}" }
-                        ?: stringResource(R.string.tools_assistant_image_bind_none),
-                )
-            },
-            trailingContent = {
-                Icon(
-                    imageVector = AppIcons.Chevron_Right,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.outline,
-                )
-            },
-        )
+        if (onBindImageModelClick != null) {
+            item(
+                onClick = onBindImageModelClick,
+                headlineContent = { Text(stringResource(R.string.tools_assistant_image_bind)) },
+                supportingContent = {
+                    Text(
+                        bound?.let { "${it.name} · ${it.providerName}" }
+                            ?: stringResource(R.string.tools_assistant_image_bind_none),
+                    )
+                },
+                trailingContent = {
+                    Icon(
+                        imageVector = AppIcons.Chevron_Right,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.outline,
+                    )
+                },
+            )
+        }
     }
 }
 

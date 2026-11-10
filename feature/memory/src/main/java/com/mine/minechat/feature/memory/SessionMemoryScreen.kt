@@ -9,7 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
-import com.mine.minechat.core.model.MemoryCategory
+import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.feature.memory.component.CreateFileDialog
 import com.mine.minechat.feature.memory.component.MemoryHistoryDialog
@@ -22,7 +22,7 @@ fun SessionMemoryScreen(
     sessionId: String,
     viewModel: ScopedMemoryViewModel = koinViewModel(),
     onBack: () -> Unit = {},
-    onFileClick: (name: String, category: MemoryCategory) -> Unit,
+    onFileClick: (MemoryFile) -> Unit,
     // 点沉淀会话行 → 进该 MEMORY 子会话页（app 壳接线 SubagentChatRoute）
     onOpenMemorySession: (String) -> Unit = {},
 ) {
@@ -76,8 +76,8 @@ fun SessionMemoryScreen(
         onOrganize = viewModel::organize,
         organizeLabel = stringResource(R.string.session_memory_organize),
         onShowHistory = { showHistoryDialog = true },
-        onTogglePin = viewModel::setPinned,
         onMove = viewModel::onMove,
         onDragFinished = viewModel::onDragFinished,
+        onDeleteFile = viewModel::deleteFile,
     )
 }

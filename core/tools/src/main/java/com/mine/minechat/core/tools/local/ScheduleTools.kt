@@ -10,7 +10,6 @@ import com.mine.minechat.core.model.AutomationKind
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.AutomationTrigger
 import com.mine.minechat.core.model.ExecutionKind
-import com.mine.minechat.core.model.ReturnPolicy
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
@@ -60,7 +59,6 @@ class ScheduleCreateTool(
             anchorType = "SESSION",
             anchorId = sid,
             execution = ExecutionKind.DELIVER,
-            returnPolicy = ReturnPolicy.TO_SESSION,
             createdAt = now,
             updatedAt = now,
             nextFireAt = timing.nextFireAt,

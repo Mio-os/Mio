@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
+import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.feature.preset.PresetViewModel
 import com.mine.minechat.feature.preset.R
 
@@ -18,7 +19,7 @@ import com.mine.minechat.feature.preset.R
 @Composable
 fun PresetListHost(
     viewModel: PresetViewModel,
-    onPresetClick: (String) -> Unit,
+    onPresetClick: (TavernPreset) -> Unit,
     onBack: (() -> Unit)? = null,
     embedded: Boolean = false,
     // 外部「新建」触发令牌：每次自增即打开新建弹窗

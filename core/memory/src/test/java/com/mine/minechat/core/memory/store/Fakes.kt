@@ -42,10 +42,9 @@ class FakeMemoryFileDao : MemoryFileDao {
         category: String,
         name: String,
         pinned: Boolean,
-        sortOrder: Int,
     ) {
         val key = QuadrupleKey(scopeType, scopeId, category, name)
-        files[key]?.let { files[key] = it.copy(pinned = pinned, sortOrder = sortOrder) }
+        files[key]?.let { files[key] = it.copy(pinned = pinned) }
     }
 
     override suspend fun setSortOrder(
@@ -59,13 +58,10 @@ class FakeMemoryFileDao : MemoryFileDao {
         files[key]?.let { files[key] = it.copy(sortOrder = sortOrder) }
     }
 
-    override suspend fun getPinned(
-        scopeType: String,
-        scopeId: String,
-        category: String,
-    ): List<MemoryFileEntity> = files.values
-        .filter { it.scopeType == scopeType && it.scopeId == scopeId && it.category == category && it.pinned }
-        .sortedWith(compareBy({ it.sortOrder }, { it.name }))
+    override suspend fun maxSortOrder(scopeType: String, scopeId: String, category: String): Int? =
+        files.values
+            .filter { it.scopeType == scopeType && it.scopeId == scopeId && it.category == category }
+            .maxOfOrNull { it.sortOrder }
 
     // 四元组键（scope_type, scope_id, category, name）。
     data class QuadrupleKey(

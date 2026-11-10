@@ -6,7 +6,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 // 自动化任务行（automation_tasks）：一个任务 = 一行；triggers 序列化为 JSON 数组（多选 OR）；
-// 三件套（model/preset/tool_groups）空 = 继承锚（2026-11-09 v2）。
+// 三件套（model/preset/tool_groups）空 = 跟随锚（2026-11-10 v53：execution 收口两值，return_policy 列退役）。
 @Entity(tableName = "automation_tasks", indices = [Index("kind"), Index("enabled")])
 data class AutomationTaskEntity(
     @PrimaryKey val id: String,
@@ -17,14 +17,12 @@ data class AutomationTaskEntity(
     @ColumnInfo(name = "enabled") val enabled: Boolean,
     // sealed AutomationTrigger 数组序列化 JSON
     @ColumnInfo(name = "triggers_json") val triggersJson: String,
-    // SESSION | ASSISTANT | GLOBAL
+    // SESSION | ASSISTANT | GLOBAL（SESSION = schedule_* 工具内部形态，UI 不暴露）
     @ColumnInfo(name = "anchor_type") val anchorType: String,
     @ColumnInfo(name = "anchor_id") val anchorId: String,
-    // DELIVER | CHILD | MEMORY
+    // DELIVER | CHILD
     @ColumnInfo(name = "execution") val execution: String,
-    // TO_SESSION | NOTIFY | SILENT
-    @ColumnInfo(name = "return_policy") val returnPolicy: String,
-    // 三件套：模型 / 预设（"" = 继承锚）；工具组（"[]" = 继承锚）
+    // 三件套：模型 / 预设（"" = 跟随锚）；工具组（"[]" = 跟随锚）
     @ColumnInfo(name = "model_id") val modelId: String,
     @ColumnInfo(name = "preset_id") val presetId: String,
     @ColumnInfo(name = "tool_groups_json") val toolGroupsJson: String,

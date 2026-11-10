@@ -7,6 +7,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
+import com.mine.minechat.core.model.TavernPreset
+import com.mine.minechat.core.model.WorldBook
 import com.mine.minechat.feature.preset.PresetViewModel
 import com.mine.minechat.feature.preset.component.PresetListHost
 import com.mine.minechat.feature.regex.RegexGroupViewModel
@@ -20,8 +22,8 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun PromptInjectionScreen(
     onBack: () -> Unit = {},
-    onPresetClick: (String) -> Unit = {},
-    onBookClick: (String) -> Unit = {},
+    onPresetClick: (TavernPreset) -> Unit = {},
+    onBookClick: (WorldBook) -> Unit = {},
     onGroupClick: (String) -> Unit = {},
     presetViewModel: PresetViewModel = koinViewModel(),
     worldBookViewModel: WorldBookViewModel = koinViewModel(),

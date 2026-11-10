@@ -29,12 +29,12 @@ import java.time.format.DateTimeFormatter
 // onTogglePin 非 null 时行尾出现常驻开关——只影响注入池归属，不改变文件与排序。
 internal fun CardGroupScope.memoryFileItems(
     files: List<MemoryFile>,
-    onFileClick: (name: String, category: MemoryCategory) -> Unit,
+    onFileClick: (MemoryFile) -> Unit,
     onTogglePin: ((MemoryFile, Boolean) -> Unit)? = null,
 ) {
     files.forEach { file ->
         item(
-            onClick = { onFileClick(file.name, file.category) },
+            onClick = { onFileClick(file) },
             leadingContent = { EntityIcon(name = file.name) },
             headlineContent = { Text(file.name) },
             supportingContent = if (file.description.isBlank()) null else {
@@ -102,7 +102,7 @@ private fun MemoryFileItemsPreview() {
                         updatedAt = System.currentTimeMillis(),
                     ),
                 ),
-                onFileClick = { _, _ -> },
+                onFileClick = { },
                 onTogglePin = { _, _ -> },
             )
         }

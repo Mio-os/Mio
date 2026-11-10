@@ -27,7 +27,7 @@ import org.koin.androidx.compose.koinViewModel
 fun MemoryScreen(
     viewModel: ScopedMemoryViewModel = koinViewModel(),
     onBack: () -> Unit = {},
-    onFileClick: (name: String, category: MemoryCategory) -> Unit,
+    onFileClick: (MemoryFile) -> Unit,
     // 点沉淀会话行 → 进该 MEMORY 子会话页（app 壳接线 SubagentChatRoute）
     onOpenMemorySession: (String) -> Unit = {},
 ) {
@@ -80,9 +80,9 @@ fun MemoryScreen(
         onOrganize = viewModel::organize,
         organizeLabel = stringResource(R.string.memory_consolidation_organize),
         onShowHistory = { showHistoryDialog = true },
-        onTogglePin = viewModel::setPinned,
         onMove = viewModel::onMove,
         onDragFinished = viewModel::onDragFinished,
+        onDeleteFile = viewModel::deleteFile,
     )
 }
 
@@ -106,12 +106,11 @@ private fun MemoryScreenPreview() {
             tab = 0,
             onTabSelect = {},
             onBack = {},
-            onFileClick = { _, _ -> },
+            onFileClick = { },
             onAddFile = {},
             onOrganize = {},
             organizeLabel = "立即沉淀",
             onShowHistory = {},
-            onTogglePin = { _, _ -> },
             onMove = { _, _ -> },
             onDragFinished = {},
         )

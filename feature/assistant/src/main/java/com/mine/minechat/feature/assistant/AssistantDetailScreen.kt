@@ -37,15 +37,16 @@ import org.koin.androidx.compose.koinViewModel
 private val DetailAvatarSize = 96.dp
 
 // 助手详情＝导航中枢：头部 + 基础设定 / 功能配置 / 提示工程三组入口，本页仅展示 + 跳转。
+// 四编辑子页回调带整对象（各自编辑页首帧兜底快照）；仓库 assistants 为 Eagerly 热流，本页首帧本就有数据。
 @Composable
 fun AssistantDetailScreen(
     assistantId: String? = null,
     viewModel: AssistantDetailViewModel = koinViewModel(),
     onBack: () -> Unit = {},
-    onModelConfigClick: (String) -> Unit = {},
-    onSettingsClick: (String) -> Unit = {},
-    onTavernBindingClick: (String) -> Unit = {},
-    onCardClick: (String) -> Unit = {},
+    onModelConfigClick: (Assistant) -> Unit = {},
+    onSettingsClick: (Assistant) -> Unit = {},
+    onTavernBindingClick: (Assistant) -> Unit = {},
+    onCardClick: (Assistant) -> Unit = {},
     onWorldBookClick: (String) -> Unit = {},
     onRegexClick: (String) -> Unit = {},
     onToolsClick: (String) -> Unit = {},
@@ -54,13 +55,15 @@ fun AssistantDetailScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(assistantId) { viewModel.load(assistantId) }
 
+    // 组内点击只带 id；此处用当前助手整对象接出（子页快照用）
+    val a = uiState.assistant
     AssistantDetailContent(
         uiState = uiState,
         onBack = onBack,
-        onModelConfigClick = onModelConfigClick,
-        onSettingsClick = onSettingsClick,
-        onTavernBindingClick = onTavernBindingClick,
-        onCardClick = onCardClick,
+        onModelConfigClick = { _ -> a?.let(onModelConfigClick) },
+        onSettingsClick = { _ -> a?.let(onSettingsClick) },
+        onTavernBindingClick = { _ -> a?.let(onTavernBindingClick) },
+        onCardClick = { _ -> a?.let(onCardClick) },
         onWorldBookClick = onWorldBookClick,
         onRegexClick = onRegexClick,
         onToolsClick = onToolsClick,

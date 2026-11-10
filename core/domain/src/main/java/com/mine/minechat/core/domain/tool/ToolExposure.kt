@@ -7,15 +7,14 @@ import com.mine.minechat.core.model.ToolSource
 const val SEARCH_TOOL_NAME = "search_tools"
 
 // 常驻解析：池内本地与插件工具按勾选组进上下文（插件组 id = manifest id，勾选面在工具集合页插件分区）；
-// extraNames = 常驻例外表（无论勾组与否恒常驻，工具级粒度）；MCP 工具不常驻。
+// MCP 工具不常驻。常驻例外表（D7）已退役——常驻只认勾选组（2026-11-10）。
 fun residentTools(
     pool: List<Tool>,
     residentGroups: Collection<String>,
-    extraNames: Set<String> = emptySet(),
 ): List<Tool> =
     pool.filter {
         (it.definition.source == ToolSource.LOCAL || it.definition.source == ToolSource.PLUGIN) &&
-            (it.definition.group in residentGroups || it.definition.name in extraNames)
+            it.definition.group in residentGroups
     }
 
 // 常驻 ∪ 激活：常驻集加上 search_tools 命中记入激活集的工具，下一轮起正式声明进 tools 供模型调用。
@@ -23,9 +22,8 @@ fun residentToolsWithRevealed(
     pool: List<Tool>,
     residentGroups: Collection<String>,
     revealedNames: Set<String>,
-    extraNames: Set<String> = emptySet(),
 ): List<Tool> {
-    val resident = residentTools(pool, residentGroups, extraNames)
+    val resident = residentTools(pool, residentGroups)
     if (revealedNames.isEmpty()) return resident
     val residentNames = resident.map { it.definition.name }.toSet()
     val revealed = pool.filter { it.definition.name in revealedNames && it.definition.name !in residentNames }

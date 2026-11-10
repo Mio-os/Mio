@@ -25,8 +25,8 @@ class VoiceViewModel(
     val uiState: StateFlow<VoiceUiState> = _uiState.asStateFlow()
 
     // 新建成功后待打开的详情页 id（一次性事件，页面消费后清空）。
-    private val _pendingOpenId = MutableStateFlow<String?>(null)
-    val pendingOpenId: StateFlow<String?> = _pendingOpenId.asStateFlow()
+    private val _pendingOpenProfile = MutableStateFlow<VoiceProfile?>(null)
+    val pendingOpenProfile: StateFlow<VoiceProfile?> = _pendingOpenProfile.asStateFlow()
 
     private var page = PageState()
 
@@ -113,13 +113,13 @@ class VoiceViewModel(
         publish()
         viewModelScope.launch {
             repo.save(profileCache + profile)
-            _pendingOpenId.value = id
+            _pendingOpenProfile.value = profile
         }
     }
 
     // 页面完成导航后清空一次性事件。
     fun onPendingOpenConsumed() {
-        _pendingOpenId.value = null
+        _pendingOpenProfile.value = null
     }
 
     // ---- 启用开关 ----

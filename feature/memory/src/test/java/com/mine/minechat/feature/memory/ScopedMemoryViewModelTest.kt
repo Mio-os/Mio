@@ -173,6 +173,41 @@ class ScopedMemoryViewModelTest {
         assertEquals(listOf(MemoryScope.session("s1")), scheduler.organizeScopes)
     }
 
+    @Test
+    fun `删除走绑定域免版本校验成功文案`() = runTest {
+        val repo = FakeMemoryRepository()
+        val vm = vm(repo)
+        vm.bind(MemoryScope.assistant("a1"))
+        vm.deleteFile(file("x"))
+        val call = repo.deleteFileCalls.single()
+        assertEquals(MemoryScope.assistant("a1"), call.scope, "删除钉死当前绑定域")
+        assertEquals(MemoryCategory.PROFILE, call.category, "栏随文件")
+        assertEquals("x", call.name)
+        assertNull(call.ifVersion, "UI 删除免版本校验（对齐编辑页分字段直写）")
+        assertEquals("已删除「x」", vm.message.value)
+    }
+
+    @Test
+    fun `未bind删除不进仓库`() = runTest {
+        val repo = FakeMemoryRepository()
+        val vm = vm(repo)
+        vm.deleteFile(file("x"))
+        assertTrue(repo.deleteFileCalls.isEmpty())
+        assertNull(vm.message.value)
+    }
+
+    @Test
+    fun `删除冲突与拒绝文案`() = runTest {
+        val vm = vm(FakeMemoryRepository().apply { deleteFileResult = MemoryWriteResult.Conflict(null) })
+        vm.bind(MemoryScope.global())
+        vm.deleteFile(file("x"))
+        assertEquals("文件已不存在，可能刚被删除：x", vm.message.value)
+        val vm2 = vm(FakeMemoryRepository().apply { deleteFileResult = MemoryWriteResult.Rejected("名字非法") })
+        vm2.bind(MemoryScope.global())
+        vm2.deleteFile(file("y"))
+        assertEquals("名字非法", vm2.message.value, "拒绝透传仓库 reason")
+    }
+
     // 页签切换动效契约：两栏必须同时可寻址，不能只暴露「当前页签」的单投影。
     @Test
     fun `两栏展示列表同时可寻址且互不影响`() = runTest {

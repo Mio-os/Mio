@@ -1,5 +1,8 @@
 package com.mine.minechat.feature.automation
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -9,9 +12,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.CardGroup
+import com.mine.minechat.core.designsystem.component.ModelCapsule
+import com.mine.minechat.core.designsystem.component.ModelSelectSheet
+import com.mine.minechat.core.designsystem.component.OptionPickerItem
+import com.mine.minechat.core.designsystem.component.SingleOptionPickerDialog
+import com.mine.minechat.core.designsystem.component.WideCapsule
+import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.textColors
 
-// 新建表单「配置」区：模型 / 预设两行（工具在详情页的偏好设置里选，此处不重复）。
-// 空 = 跟随范围（进既有会话时用该会话自己的配置）。纯 UI，状态由 EditorForm 持有。
+// 新建表单「配置」区：模型 / 预设两行（全局配置同款：主标题 + 副标题 + 胶囊，空 = 未选择）。
+// 工具建完在详情页勾。纯 UI，状态由 EditorForm 持有。
 @Composable
 internal fun ConfigSection(
     modelId: String,
@@ -24,47 +34,65 @@ internal fun ConfigSection(
     val presets by viewModel.presets.collectAsStateWithLifecycle()
     var showModelPicker by remember { mutableStateOf(false) }
     var showPresetPicker by remember { mutableStateOf(false) }
-    val modelName = models.firstOrNull { it.id == modelId }?.displayName
-    val presetName = presets.firstOrNull { it.id == presetId }?.name
+    val none = stringResource(R.string.automation_none_selected)
+    val untitled = stringResource(R.string.automation_anchor_untitled)
 
     CardGroup(title = { Text(stringResource(R.string.automation_config_section)) }) {
-        item(
-            headlineContent = { Text(stringResource(R.string.automation_config_desc)) },
-        )
         item(
             onClick = { showModelPicker = true },
             headlineContent = { Text(stringResource(R.string.automation_model_label)) },
             supportingContent = {
-                Text(
-                    modelId.takeIf { it.isNotBlank() }?.let { modelName ?: it }
-                        ?: stringResource(R.string.automation_config_follow),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+                    Text(
+                        text = stringResource(R.string.automation_model_desc),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.textColors.secondary,
+                    )
+                    ModelCapsule(
+                        modelName = models.firstOrNull { it.id == modelId }?.displayName,
+                        noneText = none,
+                    )
+                }
             },
         )
         item(
             onClick = { showPresetPicker = true },
             headlineContent = { Text(stringResource(R.string.automation_preset_label)) },
             supportingContent = {
-                Text(
-                    presetId.takeIf { it.isNotBlank() }?.let { presetName ?: it }
-                        ?: stringResource(R.string.automation_config_follow),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+                    Text(
+                        text = stringResource(R.string.automation_preset_desc),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.textColors.secondary,
+                    )
+                    WideCapsule(
+                        text = presets.firstOrNull { it.id == presetId }?.name,
+                        noneText = none,
+                    )
+                }
             },
         )
     }
     if (showModelPicker) {
-        OptionPicker(
-            titleRes = R.string.automation_model_label,
-            options = models.map { it.id to it.displayName },
-            selectedId = modelId,
-            onSelect = { onModelChange(it); showModelPicker = false },
+        ModelSelectSheet(
+            models = models,
+            currentModelId = modelId,
+            onSelect = { id ->
+                onModelChange(id)
+                showModelPicker = false
+            },
             onDismiss = { showModelPicker = false },
+            onDeselect = {
+                onModelChange("")
+                showModelPicker = false
+            },
         )
     }
     if (showPresetPicker) {
-        OptionPicker(
-            titleRes = R.string.automation_preset_label,
-            options = presets.map { it.id to it.name },
+        SingleOptionPickerDialog(
+            title = stringResource(R.string.automation_preset_label),
+            options = listOf(OptionPickerItem("", none)) +
+                presets.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) },
             selectedId = presetId,
             onSelect = { onPresetChange(it); showPresetPicker = false },
             onDismiss = { showPresetPicker = false },

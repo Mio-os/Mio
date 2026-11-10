@@ -6,12 +6,10 @@ import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
-import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.AutomationKind
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.AutomationTrigger
-import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.ExecutionKind
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.SYSTEM_ASSISTANT_ID
@@ -33,12 +31,11 @@ sealed interface AutomationEditorState {
     data class Ready(val task: AutomationTask?) : AutomationEditorState
 }
 
-// 任务编辑器 VM（2026-11-09 v2 四轴全量）：加载既有任务（编辑态初值）+ 候选清单（范围/模型/预设）
-// + 保存。用户任务：执行类型 = 主线程/子代理二选一（记忆配方仅 SYSTEM）；范围三档；
-// 触发器与工具只在新建时给（既有任务在详情页/偏好设置页就地改）。
+// 任务编辑器 VM（2026-11-10 收口四参）：加载既有任务（编辑态初值）+ 候选清单（助手/模型/预设）
+// + 保存。新建 = 两型（主线程/子代理）× 范围两档（指定助手/全部）× 触发器 × 模型/预设；
+// 既有任务只改标题与提示词，其余原样带回。
 class AutomationEditorViewModel(
     private val repo: AutomationRepository,
-    sessionRepo: SessionRepository,
     assistantRepo: AssistantRepository,
     modelRepo: ModelRepository,
     presetRepo: PresetRepository,
@@ -47,11 +44,14 @@ class AutomationEditorViewModel(
     private val _state = MutableStateFlow<AutomationEditorState>(AutomationEditorState.Loading)
     val state: StateFlow<AutomationEditorState> = _state.asStateFlow()
 
-    // ---- 候选清单（范围与三件套选择器）----
+    // 首帧兜底：详情页快照随路由送入、组合期一次种进（幂等）——转场首帧即终态；
+    // load() 到场以库真值接管。
+    fun seed(task: AutomationTask) {
+        if (_state.value != AutomationEditorState.Loading) return
+        _state.value = AutomationEditorState.Ready(task)
+    }
 
-    // 全部主会话（「指定会话」锚选择器）
-    val sessions: StateFlow<List<ChatSession>> = sessionRepo.observeMainSessions()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    // ---- 候选清单（范围与配置选择器）----
 
     // 全部助手（「指定助手」锚选择器；系统代理不显）
     val assistants: StateFlow<List<Assistant>> = assistantRepo.assistants

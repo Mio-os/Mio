@@ -28,6 +28,7 @@ import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.model.WorldBook
 import com.mine.minechat.feature.worldbook.R
 import com.mine.minechat.feature.worldbook.component.WorldBookActionSheet
 import com.mine.minechat.feature.worldbook.component.WorldBookListHost
@@ -38,7 +39,7 @@ import org.koin.androidx.compose.koinViewModel
 fun WorldBookScreen(
     viewModel: WorldBookViewModel = koinViewModel(),
     onBack: () -> Unit = {},
-    onBookClick: (String) -> Unit = {},
+    onBookClick: (WorldBook) -> Unit = {},
 ) {
     WorldBookListHost(
         viewModel = viewModel,
@@ -52,7 +53,7 @@ internal fun WorldBookScreenContent(
     uiState: WorldBookUiState,
     onBack: () -> Unit,
     onCreateClick: () -> Unit,
-    onBookClick: (String) -> Unit,
+    onBookClick: (WorldBook) -> Unit,
     onExport: (String) -> Unit,
     onDelete: (String) -> Unit,
     // true = 嵌入页签（不套 SettingsPage 骨架，已自带滚动）。
@@ -109,7 +110,7 @@ internal fun WorldBookScreenContent(
 fun WorldBookBody(
     uiState: WorldBookUiState,
     onCreateClick: () -> Unit,
-    onBookClick: (String) -> Unit,
+    onBookClick: (WorldBook) -> Unit,
     onMore: (WorldBookListItem) -> Unit,
 ) {
     if (uiState.books.isEmpty()) {
@@ -123,7 +124,8 @@ fun WorldBookBody(
             uiState.books.forEach { book ->
                 EntityCard(
                     title = book.name,
-                    onClick = { onBookClick(book.id) },
+                    // 行点击携整书（fullBooks 现查现取）：详情页首帧兜底快照
+                    onClick = { uiState.fullBooks.firstOrNull { it.id == book.id }?.let(onBookClick) },
                     onMore = { onMore(book) },
                 )
             }

@@ -134,9 +134,9 @@ class AssistantViewModelTest {
         ): MemoryWriteResult = TODO()
         override suspend fun deleteScopeFiles(scope: MemoryScope) { TODO() }
         override suspend fun setPinned(
-            scope: MemoryScope, category: MemoryCategory, name: String, pinned: Boolean, sortOrder: Int,
+            scope: MemoryScope, category: MemoryCategory, name: String, pinned: Boolean,
         ) { TODO() }
-        override suspend fun reorderPinned(
+        override suspend fun reorder(
             scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>,
         ) { TODO() }
         override suspend fun deleteSessionMemory(sessionId: String) { TODO() }
@@ -161,6 +161,10 @@ class AssistantViewModelTest {
     private class FakeSessionRepository : SessionRepository {
         override fun observeByAssistant(assistantId: String): Flow<List<ChatSession>> = TODO()
         override fun observeChildren(parentSessionId: String): Flow<List<ChatSession>> = TODO()
+        override fun observeMainSessions(): Flow<List<ChatSession>> = TODO()
+        override fun observeMemorySessions(parentSessionId: String?): Flow<List<ChatSession>> = TODO()
+        override fun observeMemorySessionsOfAssistant(assistantId: String): Flow<List<ChatSession>> = TODO()
+        override suspend fun mainSessionIds(): List<String> = TODO()
         override suspend fun sessionIdsOfAssistant(assistantId: String): List<String> = TODO()
         override suspend fun getById(id: String): ChatSession? = TODO()
         override fun observeById(id: String): Flow<ChatSession?> = TODO()

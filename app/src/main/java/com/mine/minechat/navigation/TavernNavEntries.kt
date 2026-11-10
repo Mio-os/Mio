@@ -24,19 +24,28 @@ import com.mine.minechat.feature.worldbook.navigation.WorldBookRoute
 
 // 全局酒馆三件套导航装配：预设/世界书 列表 → 详情 → 条目编辑；正则 组列表 → 脚本编辑。
 // 助手级世界书不走列表（单内置书）；脚本列表路由支持 ownerAssistantId/presetId/groupId 三作用域
-internal fun EntryProviderScope<NavKey>.tavernEntries(backStack: NavBackStack<NavKey>) {
+internal fun EntryProviderScope<NavKey>.tavernEntries(
+    backStack: NavBackStack<NavKey>,
+    // 详情页首帧兜底快照槽：列表点击先写值再 push，对应 entry 读值送屏（首帧即终态）
+    slots: DetailSnapshotSlots,
+) {
     entry<PresetRoute> {
         PresetScreen(
             onBack = { backStack.removeLastOrNull() },
-            onPresetClick = { id -> backStack.add(PresetDetailRoute(presetId = id)) },
+            onPresetClick = { preset ->
+                slots.preset.value = preset
+                backStack.add(PresetDetailRoute(presetId = preset.id))
+            },
         )
     }
     entry<PresetDetailRoute> { key ->
         PresetDetailScreen(
             presetId = key.presetId,
+            fallback = slots.preset.value,
             onBack = { backStack.removeLastOrNull() },
-            onEntryClick = { presetId, entryIndex ->
-                backStack.add(PresetEntryRoute(presetId = presetId, entryIndex = entryIndex))
+            onEntryClick = { entry ->
+                slots.presetEntry.value = entry
+                backStack.add(PresetEntryRoute(presetId = key.presetId, entryIndex = entry.entryIndex))
             },
             onNavigateToRegex = { presetId -> backStack.add(RegexRoute(presetId = presetId)) },
         )
@@ -45,21 +54,27 @@ internal fun EntryProviderScope<NavKey>.tavernEntries(backStack: NavBackStack<Na
         PresetEntryScreen(
             presetId = key.presetId,
             entryIndex = key.entryIndex,
+            fallback = slots.presetEntry.value,
             onBack = { backStack.removeLastOrNull() },
         )
     }
     entry<WorldBookRoute> {
         WorldBookScreen(
             onBack = { backStack.removeLastOrNull() },
-            onBookClick = { id -> backStack.add(WorldBookDetailRoute(bookId = id)) },
+            onBookClick = { book ->
+                slots.worldBook.value = book
+                backStack.add(WorldBookDetailRoute(bookId = book.id))
+            },
         )
     }
     entry<WorldBookDetailRoute> { key ->
         WorldBookDetailScreen(
             bookId = key.bookId,
+            fallback = slots.worldBook.value,
             onBack = { backStack.removeLastOrNull() },
-            onEntryClick = { bookId, entryId ->
-                backStack.add(WorldBookEntryRoute(bookId = bookId, entryId = entryId))
+            onEntryClick = { entry ->
+                slots.worldBookEntry.value = entry
+                backStack.add(WorldBookEntryRoute(bookId = key.bookId, entryId = entry.entryId))
             },
         )
     }
@@ -67,6 +82,7 @@ internal fun EntryProviderScope<NavKey>.tavernEntries(backStack: NavBackStack<Na
         WorldBookEntryScreen(
             bookId = key.bookId,
             entryId = key.entryId,
+            fallback = slots.worldBookEntry.value,
             onBack = { backStack.removeLastOrNull() },
         )
     }
@@ -83,14 +99,18 @@ internal fun EntryProviderScope<NavKey>.tavernEntries(backStack: NavBackStack<Na
             presetId = key.presetId,
             groupId = key.groupId,
             onBack = { backStack.removeLastOrNull() },
-            // 新建：Screen 内弹窗命名落库 → 携真实 id 进编辑器
-            onScriptClick = { id -> backStack.add(RegexDetailRoute(scriptId = id)) },
+            // 新建：Screen 内弹窗命名落库 → 携整脚本进编辑器
+            onScriptClick = { script ->
+                slots.regexScript.value = script
+                backStack.add(RegexDetailRoute(scriptId = script.id))
+            },
         )
     }
     entry<RegexDetailRoute> { key ->
         RegexDetailScreen(
             scriptId = key.scriptId,
             ownerAssistantId = key.ownerAssistantId,
+            fallback = slots.regexScript.value,
             onBack = { backStack.removeLastOrNull() },
         )
     }

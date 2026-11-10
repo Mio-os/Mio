@@ -3,6 +3,7 @@ package com.mine.minechat.feature.worldbook
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.WorldBookRepository
+import com.mine.minechat.core.model.WorldBookEntry
 import com.mine.minechat.core.model.WorldInfoPosition
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,6 +18,36 @@ class WorldBookEntryViewModel(
 
     private val _uiState = MutableStateFlow(WorldBookEntryUiState())
     val uiState: StateFlow<WorldBookEntryUiState> = _uiState.asStateFlow()
+
+    private var seeded = false
+
+    // 首帧兜底：详情页快照随路由送入、组合期一次种进（幂等）——转场首帧即终态；
+    // load() 到场以库真值接管。
+    fun seed(bookId: String, entry: WorldBookEntry) {
+        if (seeded || _uiState.value.loaded) return
+        seeded = true
+        _uiState.value = WorldBookEntryUiState(
+            loaded = true,
+            exists = true,
+            bookId = bookId,
+            entryId = entry.entryId,
+            title = entry.title,
+            keysText = entry.keys.joinToString("\n"),
+            keysecondaryText = entry.keysecondary.joinToString("\n"),
+            content = entry.content,
+            constant = entry.constant,
+            selective = entry.selective,
+            selectiveLogic = entry.selectiveLogic,
+            caseSensitive = entry.caseSensitive,
+            matchWholeWords = entry.matchWholeWords,
+            positionCode = entry.position.code,
+            depthText = entry.depth.toString(),
+            role = entry.role,
+            sortOrderText = entry.sortOrder.toString(),
+            probabilityText = entry.probability.toString(),
+            useProbability = entry.useProbability,
+        )
+    }
 
     // 进页加载：先重置再灌草稿，避免上一条目残影。
     fun load(bookId: String, entryId: String) = viewModelScope.launch {

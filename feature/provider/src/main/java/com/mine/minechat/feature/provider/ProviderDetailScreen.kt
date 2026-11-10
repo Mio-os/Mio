@@ -5,23 +5,30 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
+import com.mine.minechat.core.model.ModelInfo
+import com.mine.minechat.core.model.Provider
 import com.mine.minechat.feature.provider.component.ProviderDetailContent
 import org.koin.androidx.compose.koinViewModel
 
 // 提供商详情页 Screen 薄壳：两页签（配置/模型），动作由底部两圆驱动，弹层态与 Snackbar 在此持有。
+// fallback = 列表页快照（点击瞬间随路由送入），组合期种进 VM——首帧即终态，load() 到场以库真值接管。
 @Composable
 fun ProviderDetailScreen(
     providerId: String,
+    fallback: Provider? = null,
     viewModel: ProviderDetailViewModel = koinViewModel(),
     onBack: () -> Unit = {},
-    onModelClick: (String) -> Unit = {},
+    onModelClick: (ModelInfo) -> Unit = {},
     onAddModelClick: () -> Unit = {},
 ) {
+    // 首帧兜底（先于 collect）：快照组合期一次种进 VM
+    remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showPicker by rememberSaveable { mutableStateOf(false) }

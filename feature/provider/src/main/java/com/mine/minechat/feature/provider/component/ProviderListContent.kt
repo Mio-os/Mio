@@ -43,7 +43,7 @@ private val DraggingScale = 0.95f
 internal fun ProviderListContent(
     uiState: ProviderUiState,
     onBack: () -> Unit,
-    onProviderClick: (String) -> Unit,
+    onProviderClick: (Provider) -> Unit,
     onMove: (Int, Int) -> Unit,
     onDragFinished: () -> Unit,
     onDeleteRequest: (String) -> Unit,
@@ -104,7 +104,7 @@ private fun ProviderReorderableList(
     providers: List<Provider>,
     onMove: (Int, Int) -> Unit,
     onDragFinished: () -> Unit,
-    onProviderClick: (String) -> Unit,
+    onProviderClick: (Provider) -> Unit,
     onMoreClick: (Provider) -> Unit,
 ) {
     val listState = rememberLazyListState()
@@ -131,7 +131,7 @@ private fun ProviderReorderableList(
                 EntityCard(
                     title = provider.name,
                     subtitle = providerSubtitle(provider),
-                    onClick = { onProviderClick(provider.id) },
+                    onClick = { onProviderClick(provider) },
                     onMore = { onMoreClick(provider) },
                     // 行首图标走 EntityCard 内置品牌分发器
                     iconType = BrandIconType.Provider,

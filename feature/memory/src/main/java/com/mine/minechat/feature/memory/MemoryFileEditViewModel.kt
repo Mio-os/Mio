@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.MemoryRepository
 import com.mine.minechat.core.model.MemoryCategory
+import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryWriteResult
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,6 +16,7 @@ import kotlinx.coroutines.sync.withLock
 
 // 记忆文件编辑页 VM：scope/assistantId 由路由钉死，四元组定位 = 级 + 栏 + 名。
 // 字段直写免校验覆盖（护栏在仓库层）；改名 = 重命名文件，key = 加载时的定位锚。
+// 常驻开关（2026-11-10 自列表行移入）：开关即写库（单列 UPDATE），不随保存走。
 class MemoryFileEditViewModel(
     private val memoryRepo: MemoryRepository,
 ) : ViewModel() {
@@ -32,6 +34,7 @@ class MemoryFileEditViewModel(
         val aliases: String = "",
         val body: String = "",
         val bytes: Int = 0,
+        val pinned: Boolean = false,
         val saving: Boolean = false,
         val error: String? = null,
         val saved: Boolean = false,
@@ -41,6 +44,24 @@ class MemoryFileEditViewModel(
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
 
     private val saveLock = Mutex()
+    private var seeded = false
+
+    // 首帧兜底：列表页快照随路由送入、组合期一次种进（对齐工具页 2026-11-06 手法）——
+    // 转场首帧即终态，不再「空输入框滑入 → 数据帧弹满」；load() 到场以库真值接管。
+    // loaded 保持 false：装载前保存仍被 !loaded 拦死，种入值只作首帧渲染不做权威。
+    fun seed(file: MemoryFile) {
+        if (seeded || _uiState.value.loaded) return
+        seeded = true
+        _uiState.value = _uiState.value.copy(
+            key = file.name,
+            name = file.name,
+            description = file.description,
+            aliases = file.aliases.joinToString(", "),
+            body = file.body,
+            bytes = file.content.toByteArray().size,
+            pinned = file.pinned,
+        )
+    }
 
     // scope + 路由 assistantId/sessionId → 域（global 两 id 均忽略）
     private fun fileScope(scope: String, assistantId: String, sessionId: String): MemoryScope = when (scope) {
@@ -74,6 +95,7 @@ class MemoryFileEditViewModel(
                 aliases = file.aliases.joinToString(", "),
                 body = file.body,
                 bytes = file.content.toByteArray().size,
+                pinned = file.pinned,
             )
         }
     }
@@ -85,6 +107,21 @@ class MemoryFileEditViewModel(
     fun onAliasesChange(value: String) = update { it.copy(aliases = value, saved = false) }
 
     fun onBodyChange(value: String) = update { it.copy(body = value, saved = false) }
+
+    // 常驻开关：即写库（单列 UPDATE，不随保存走、不进 saved 语义）；名走定位锚——改名未保存仍拨库里的原名
+    fun onPinnedChange(pinned: Boolean) {
+        val state = _uiState.value
+        if (!state.loaded) return
+        update { it.copy(pinned = pinned) }
+        viewModelScope.launch {
+            memoryRepo.setPinned(
+                fileScope(state.scope, state.assistantId, state.sessionId),
+                state.category,
+                state.key,
+                pinned,
+            )
+        }
+    }
 
     fun save() {
         val state = _uiState.value

@@ -182,14 +182,13 @@ internal class MemoryRepositoryImpl(
         category: MemoryCategory,
         name: String,
         pinned: Boolean,
-        sortOrder: Int,
     ) = fileLock.withLock {
         val normalized = normalizeMemoryName(name) ?: return@withLock
         val (type, id) = scope.toColumns()
-        fileDao.setPinned(type, id, category.toColumn(), normalized, pinned, sortOrder)
+        fileDao.setPinned(type, id, category.toColumn(), normalized, pinned)
     }
 
-    override suspend fun reorderPinned(
+    override suspend fun reorder(
         scope: MemoryScope,
         category: MemoryCategory,
         orderedNames: List<String>,
@@ -226,7 +225,8 @@ internal class MemoryRepositoryImpl(
 
     // ---- 内部收口 ----
 
-    // 内容两道闸（敏感护栏 + 48KB）通过后落库；常驻/顺序必须从 current 继承（@Upsert 整行替换，漏带即被默认值清零）。
+    // 内容两道闸（敏感护栏 + 48KB）通过后落库；常驻/顺序必须从 current 继承（@Upsert 整行替换，漏带即被默认值清零）；
+    // 新文件（current 空）排到该级该栏全列末尾（max sort_order + 1），常驻与否不影响排位。
     private suspend fun upsertContent(
         type: String,
         id: String,
@@ -246,7 +246,7 @@ internal class MemoryRepositoryImpl(
         val entity = MemoryFileEntity(
             type, id, category.toColumn(), normalized, content, System.currentTimeMillis(),
             pinned = current?.pinned ?: false,
-            sortOrder = current?.sortOrder ?: 0,
+            sortOrder = current?.sortOrder ?: (fileDao.maxSortOrder(type, id, category.toColumn()) ?: -1) + 1,
         )
         fileDao.upsert(entity)
         return MemoryWriteResult.Success(entity.toDomain())

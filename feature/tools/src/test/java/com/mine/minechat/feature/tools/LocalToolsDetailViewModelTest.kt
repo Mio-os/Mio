@@ -1,7 +1,6 @@
 package com.mine.minechat.feature.tools
 
 import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
-import com.mine.minechat.core.domain.repository.ToolSettingsRepository
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.model.ToolDefinition
@@ -19,13 +18,13 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.JsonObject
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 // LocalToolsDetailViewModel 契约单测（纯 JVM，目录与描述仓库全 fake）：
 // load 只收本组工具、描述编辑即时回显 + 300ms 防抖落盘（虚拟时钟推进，目标时刻须严格越过才执行）。
+// per-tool 禁用/常驻两开关（D7）已于 2026-11-10 退役，相关契约随之删除。
 @OptIn(ExperimentalCoroutinesApi::class)
 class LocalToolsDetailViewModelTest {
 
@@ -61,27 +60,6 @@ class LocalToolsDetailViewModelTest {
         }
     }
 
-    private class FakeSettingsRepository : ToolSettingsRepository {
-        override val hanimeCookie = MutableStateFlow("")
-        override suspend fun setHanimeCookie(cookie: String) = Unit
-        override val mcpLongTaskServerIds = MutableStateFlow<Set<String>>(emptySet())
-        override suspend fun setMcpLongTask(serverId: String, enabled: Boolean) = Unit
-        val disabled = MutableStateFlow<Set<String>>(emptySet())
-        val disabledCalls = mutableListOf<Pair<String, Boolean>>()
-        override val disabledToolNames = disabled
-        override suspend fun setToolDisabled(name: String, dis: Boolean) {
-            disabledCalls += name to dis
-            disabled.value = if (dis) disabled.value + name else disabled.value - name
-        }
-        val residentExtra = MutableStateFlow<Set<String>>(emptySet())
-        val residentCalls = mutableListOf<Pair<String, Boolean>>()
-        override val residentExtraToolNames = residentExtra
-        override suspend fun setToolResidentExtra(name: String, resident: Boolean) {
-            residentCalls += name to resident
-            residentExtra.value = if (resident) residentExtra.value + name else residentExtra.value - name
-        }
-    }
-
     private fun tool(name: String, group: String, source: ToolSource = ToolSource.LOCAL) = FakeTool(
         ToolDefinition(
             name = name,
@@ -95,8 +73,7 @@ class LocalToolsDetailViewModelTest {
     private fun vm(
         catalog: ToolCatalog,
         repo: FakeDescriptionRepository = FakeDescriptionRepository(),
-        settings: FakeSettingsRepository = FakeSettingsRepository(),
-    ) = LocalToolsDetailViewModel(catalog, repo, settings)
+    ) = LocalToolsDetailViewModel(catalog, repo)
 
     @Test
     fun `load只收本组且仅本地源的工具`() = runTest(mainDispatcher) {
@@ -162,22 +139,5 @@ class LocalToolsDetailViewModelTest {
         vm.onDescriptionChange("t1", "B")
         advanceTimeBy(301)
         assertEquals(listOf("t1" to "A", "t1" to "B"), repo.setCalls, "两次编辑互不吞并，各落各的")
-    }
-
-    @Test
-    fun `禁用与常驻开关即时回显并落盘`() = runTest(mainDispatcher) {
-        val settings = FakeSettingsRepository()
-        val vm = vm(FakeCatalog(listOf(tool("t1", "moegirl"))), settings = settings)
-        advanceUntilIdle()
-        vm.setDisabled("t1", true)
-        assertTrue(vm.disabled.value.contains("t1"), "禁用开关即时回显（不等落盘）")
-        advanceUntilIdle()
-        assertEquals(listOf("t1" to true), settings.disabledCalls, "禁用落盘一笔")
-        vm.setResidentExtra("t1", true)
-        assertTrue(vm.residentExtra.value.contains("t1"), "常驻例外开关即时回显")
-        advanceUntilIdle()
-        assertEquals(listOf("t1" to true), settings.residentCalls, "常驻例外落盘一笔")
-        vm.setDisabled("t1", false)
-        assertFalse(vm.disabled.value.contains("t1"), "关禁用即时移出集合")
     }
 }

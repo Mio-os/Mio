@@ -24,6 +24,26 @@ class PresetDetailViewModel(
     private val _uiState = MutableStateFlow(PresetDetailUiState())
     val uiState: StateFlow<PresetDetailUiState> = _uiState.asStateFlow()
 
+    private var seeded = false
+
+    // 首帧兜底：列表页快照随路由送入、组合期一次种进（幂等）——转场首帧即终态；
+    // regexCount 订阅与 load() 到场以库真值接管。
+    fun seed(preset: TavernPreset) {
+        if (seeded || _uiState.value.loaded) return
+        seeded = true
+        _uiState.value = PresetDetailUiState(
+            presetId = preset.id,
+            name = preset.name,
+            params = preset.modelParams,
+            entries = preset.entries,
+            loaded = true,
+        )
+    }
+
+    // 全文条目按下标取（行点击携整条目出页用）。
+    fun entryOf(entryIndex: Int): PresetEntry? =
+        _uiState.value.entries.firstOrNull { it.entryIndex == entryIndex }
+
     // 内置正则计数收集任务
     private var regexCountJob: Job? = null
 

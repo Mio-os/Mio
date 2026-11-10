@@ -3,6 +3,7 @@ package com.mine.minechat.feature.preset
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.PresetRepository
+import com.mine.minechat.core.model.PresetEntry
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,6 +17,29 @@ class PresetEntryViewModel(
 
     private val _uiState = MutableStateFlow(PresetEntryUiState())
     val uiState: StateFlow<PresetEntryUiState> = _uiState.asStateFlow()
+
+    private var seeded = false
+
+    // 首帧兜底：详情页快照随路由送入、组合期一次种进（幂等）——转场首帧即终态；
+    // load() 到场以库真值接管。
+    fun seed(presetId: String, entryIndex: Int, entry: PresetEntry) {
+        if (seeded || _uiState.value.loaded) return
+        seeded = true
+        _uiState.value = PresetEntryUiState(
+            loaded = true,
+            exists = true,
+            presetId = presetId,
+            entryIndex = entryIndex,
+            identifier = entry.identifier,
+            marker = entry.marker,
+            name = entry.name,
+            content = entry.content,
+            role = entry.role,
+            injectionPosition = entry.injectionPosition ?: 0,
+            injectionDepthText = (entry.injectionDepth ?: 4).toString(),
+            injectionOrderText = (entry.injectionOrder ?: 100).toString(),
+        )
+    }
 
     // 加载条目草稿；先重置再填充，防旧草稿残留
     fun load(presetId: String, entryIndex: Int) = viewModelScope.launch {

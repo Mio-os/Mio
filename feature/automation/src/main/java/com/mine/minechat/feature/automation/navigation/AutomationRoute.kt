@@ -7,29 +7,15 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class AutomationRoute(val anchorSessionId: String? = null) : NavKey
 
-// 任务详情子页（列表 → 详情）：独立路由 ⇒ 系统返回/手势返回只弹这一层，回列表。
-// 2026-11-09 修：详情/编辑器原为 VM 内部页面状态机（不进栈），系统返回直接弹掉整个
-// AutomationRoute 落回设置根页——子页必须是一等路由，返回才归栈管。
+// 任务详情 = 配置页（列表 → 详情，仅两层）：执行类型 / 范围 / 模型 / 预设 / 工具 / 触发 / 启停全在本页就地改。
+// 2026-11-10 删掉「偏好设置 → 模型/预设/工具」三层子页：详情页即配置面。
 @Serializable
 data class AutomationTaskRoute(val taskId: String) : NavKey
 
-// 任务编辑器子页（taskId null = 新建）：新建走全量四轴表单；既有任务只改身份与范围
-// （触发方式与三件套已在详情页/偏好设置页就地可改）。
+// 任务编辑器子页（taskId null = 新建）：新建走全量四轴表单；既有任务只改标题/提示词（其余在详情页）。
 @Serializable
 data class AutomationTaskEditorRoute(val taskId: String? = null) : NavKey
 
-// 偏好设置子页（详情 → 执行类型）：模型 / 预设 / 工具 三项分开，各进各的页
+// 任务工具子页（详情「配置 → 工具」）：六分区工具开关（正文 = feature:tools TaskToolsBody 经 app slot 注入）。
 @Serializable
-data class AutomationPrefsRoute(val taskId: String) : NavKey
-
-// 模型选择子页（偏好设置 → 模型）
-@Serializable
-data class AutomationModelRoute(val taskId: String) : NavKey
-
-// 预设选择子页（偏好设置 → 预设）
-@Serializable
-data class AutomationPresetRoute(val taskId: String) : NavKey
-
-// 工具选择子页（偏好设置 → 工具）
-@Serializable
-data class AutomationToolRoute(val taskId: String) : NavKey
+data class AutomationTaskToolsRoute(val taskId: String) : NavKey

@@ -27,10 +27,10 @@ interface AutomationDispatcher {
     fun evaluateRoundsColdStart()
 }
 
-// 自动化编排器（2026-11-09 v2 四轴：执行类型 × 范围 × 触发器集合 × 三件套）：
+// 自动化编排器（2026-11-10 收口三轴：执行类型 × 范围 × 触发器集合）：
 // 时间面 = TimeTriggerEngine 到期回调 runNow；轮次面 = turn_finished 信号 → Rounds 逐任务逐会话评估；
-// 派发按执行类型分流（注册 runner / 主线程 DELIVER / 子代理 CHILD），范围矩阵在各自分流内解析。
-// 内置系统任务（记忆沉淀）通过 TaskRunner 接口接入——编排器不关心任务具体做什么。
+// 派发按执行类型分流（DELIVER 投递 / CHILD 子代理），范围矩阵在各自分流内解析。
+// 内置系统任务（记忆沉淀）通过 TaskRunner 接口接入——按任务 id 注册，CHILD 派发时命中即走。
 class AutomationOrchestrator(
     private val taskRepo: AutomationRepository,
     private val childEngine: AutomationChildEngine,
@@ -108,32 +108,23 @@ class AutomationOrchestrator(
         }
     }
 
-    // 派发一次 run（闸门 → 选 runner → 执行 → 记账）
+    // 派发一次 run（闸门 → 按执行类型分流 → 记账）。
+    // 2026-11-10 收口：执行类型只有两种——DELIVER 投递 / CHILD 子代理。
+    // CHILD 派发先查 runners[task.id]：内置任务（记忆沉淀）注册了 runner 即走记忆配方
+    // （窗口 fork + 进度记账 + 钉预设工具），没有注册走普通子代理引擎。配方不是第三种形态。
     private suspend fun dispatch(task: AutomationTask, event: String?, payload: String?) {
         if (!task.enabled) return
 
-        val runner = runners[task.id]
-        if (runner != null) {
-            // 内置系统任务：走注册的 runner（MEMORY 配方——沉淀执行体）
-            val run = runner.execute(task, event, payload)
-            taskRepo.recordRun(run)
-            return
-        }
-
-        // 用户任务按执行类型分流（Rounds 命中 = payload 定目标；时间/手动 = 范围矩阵解析）
         when (task.execution) {
             ExecutionKind.DELIVER -> dispatchDeliver(task, payload)
-            ExecutionKind.CHILD -> dispatchChild(task, payload)
-            // MEMORY 型用户不可建（D6）；未注册 runner 的 MEMORY 行如实记跳过
-            ExecutionKind.MEMORY -> taskRepo.recordRun(
-                AutomationRun(
-                    taskId = task.id,
-                    startedAt = System.currentTimeMillis(),
-                    finishedAt = System.currentTimeMillis(),
-                    status = AutomationRunStatus.SKIPPED,
-                    error = "记忆型任务未注册执行体。",
-                ),
-            )
+            ExecutionKind.CHILD -> {
+                val runner = runners[task.id]
+                if (runner != null) {
+                    taskRepo.recordRun(runner.execute(task, event, payload))
+                } else {
+                    dispatchChild(task, payload)
+                }
+            }
         }
     }
 

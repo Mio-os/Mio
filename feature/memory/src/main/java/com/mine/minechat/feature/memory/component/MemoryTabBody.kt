@@ -19,10 +19,10 @@ import com.mine.minechat.feature.memory.R
 @Composable
 internal fun ColumnScope.MemoryTabBody(
     shown: List<MemoryFile>,
-    onFileClick: (name: String, category: MemoryCategory) -> Unit,
-    onTogglePin: (file: MemoryFile, pinned: Boolean) -> Unit,
+    onFileClick: (MemoryFile) -> Unit,
     onMove: (from: Int, to: Int) -> Unit,
     onDragFinished: () -> Unit,
+    onFileMore: ((MemoryFile) -> Unit)? = null,
 ) {
     if (shown.isEmpty()) {
         Box(
@@ -39,9 +39,9 @@ internal fun ColumnScope.MemoryTabBody(
         MemoryReorderableList(
             files = shown,
             onFileClick = onFileClick,
-            onTogglePin = onTogglePin,
             onMove = onMove,
             onDragFinished = onDragFinished,
+            onFileMore = onFileMore,
             modifier = Modifier.fillMaxWidth(),
         )
     }

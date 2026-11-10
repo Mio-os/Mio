@@ -21,6 +21,7 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.BUILTIN_PRESET_IDS
+import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.feature.preset.PresetListItem
 import com.mine.minechat.feature.preset.PresetUiState
 import com.mine.minechat.feature.preset.R
@@ -30,7 +31,7 @@ import com.mine.minechat.feature.preset.R
 internal fun PresetListContent(
     uiState: PresetUiState,
     onBack: () -> Unit,
-    onPresetClick: (String) -> Unit,
+    onPresetClick: (TavernPreset) -> Unit,
     onCreateClick: () -> Unit,
     onCopy: (String) -> Unit,
     onExport: (String) -> Unit,
@@ -165,7 +166,7 @@ private fun PresetListContentPreview() {
 @Composable
 fun PresetBody(
     uiState: PresetUiState,
-    onPresetClick: (String) -> Unit,
+    onPresetClick: (TavernPreset) -> Unit,
     onMore: (PresetListItem) -> Unit,
 ) {
     if (uiState.presets.isEmpty()) {
@@ -182,7 +183,8 @@ fun PresetBody(
                     title = displayName,
                     // 内置预设：徽标 + 无删除入口
                     badge = if (preset.id in BUILTIN_PRESET_IDS) stringResource(R.string.preset_builtin_badge) else null,
-                    onClick = { onPresetClick(preset.id) },
+                    // 行点击携整预设（fullPresets 现查现取）：详情页首帧兜底快照
+                    onClick = { uiState.fullPresets.firstOrNull { it.id == preset.id }?.let(onPresetClick) },
                     onMore = { onMore(preset) },
                 )
             }
