@@ -1,9 +1,10 @@
 package com.mine.minechat.feature.chat
 
 import com.mine.minechat.core.agent.AgentLoopListener
-import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.session.SessionResolution
+import com.mine.minechat.core.domain.session.SessionTaskResolver
 import com.mine.minechat.core.domain.tool.TurnIdentity
 import com.mine.minechat.core.kernel.TurnExecutor
 import com.mine.minechat.core.kernel.TurnRequest
@@ -22,7 +23,8 @@ internal class ChatTurnExecutor(
     private val runner: () -> ChatGenerationRunner,
     private val writer: ChatTimelineWriter,
     private val sessionRepo: SessionRepository,
-    private val assistantRepo: AssistantRepository,
+    // 会话任务解析口（T9.1）：会话 + 助手统一解析；失败静默返回（与旧逐仓直查同语义）。
+    private val resolver: SessionTaskResolver,
     private val messageRepo: MessageRepository,
     private val sessions: ChatSessionManager,
     // 失败回音（宿主注入：看得见 → errorEvents；看不见 → 失败通知）
@@ -63,8 +65,11 @@ internal class ChatTurnExecutor(
             }
             return
         }
-        // UI 主路径：提交前已完成——只剩生成本体
-        val assistant = request.assistantId?.let { assistantRepo.getById(it) } ?: return
+        // UI 主路径：提交前已完成——只剩生成本体；助手解析走内核解析口（显式 id，缺/失 = 不生成）
+        val aid = request.assistantId ?: return
+        val resolution = resolver.resolve(request.sessionId, aid)
+        if (resolution !is SessionResolution.Resolved) return
+        val assistant = resolution.assistant
         if (session.config?.runMode == RunMode.FLOW) {
             flowService.execute(request, listener, identity)
             return
@@ -92,8 +97,11 @@ internal class ChatTurnExecutor(
 
     private suspend fun regenerate(request: TurnRequest.Regenerate, listener: AgentLoopListener) {
         if (request.replyId.isBlank() || request.assistantId.isBlank()) return
-        val assistant = assistantRepo.getById(request.assistantId) ?: return
-        val session = sessionRepo.getById(request.sessionId) ?: return
+        // 会话 + 助手经解析口一次拿全（失败静默返回，与旧逐仓直查同语义）
+        val resolution = resolver.resolve(request.sessionId, request.assistantId)
+        if (resolution !is SessionResolution.Resolved) return
+        val session = resolution.session
+        val assistant = resolution.assistant
         // 目标行从库里解析（角色决定分支；UI 侧已用快照做过前置校验，这里再验一次防中途被删）
         val target = messageRepo.getTimeline(request.sessionId).messages
             .firstOrNull { it.id == request.targetMessageId } ?: return

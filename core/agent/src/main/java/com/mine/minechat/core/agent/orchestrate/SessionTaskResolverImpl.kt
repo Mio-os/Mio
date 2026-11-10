@@ -1,0 +1,20 @@
+package com.mine.minechat.core.agent.orchestrate
+
+import com.mine.minechat.core.domain.repository.AssistantRepository
+import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.session.SessionResolution
+import com.mine.minechat.core.domain.session.SessionTaskResolver
+
+// 会话任务解析实现（服务化方案 T9.1）：会话 → 助手（显式 id 优先，回退会话归属）；纯 JVM，仓库接口注入。
+class SessionTaskResolverImpl(
+    private val sessionRepo: SessionRepository,
+    private val assistantRepo: AssistantRepository,
+) : SessionTaskResolver {
+    override suspend fun resolve(sessionId: String, assistantId: String?): SessionResolution {
+        val session = sessionRepo.getById(sessionId)
+            ?: return SessionResolution.Failed(SessionResolution.Reason.SESSION_MISSING)
+        val assistant = assistantRepo.getById(assistantId ?: session.assistantId)
+            ?: return SessionResolution.Failed(SessionResolution.Reason.ASSISTANT_MISSING)
+        return SessionResolution.Resolved(session, assistant)
+    }
+}

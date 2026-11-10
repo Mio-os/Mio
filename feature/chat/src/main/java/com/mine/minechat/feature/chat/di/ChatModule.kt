@@ -38,6 +38,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
 val chatModule = module {
+    // 会话任务解析口（T9.1，服务化方案）：会话 + 助手统一解析；执行体/程序化轮/子代理共用。
+    single<com.mine.minechat.core.domain.session.SessionTaskResolver> {
+        com.mine.minechat.core.agent.orchestrate.SessionTaskResolverImpl(get(), get())
+    }
     // ST 组装管线接线面：各仓库 → PromptBuilder；Settings/Model 仓储供宏接线，Memory 仓储供记忆注入六宏，
     // Skill 仓储供 {{skill}} 技能目录宏（#72 M6 L1，只承载描述）。
     // 生成中插话两层入口（steer=步内 / followUp=回合后）：宿主与发送协调器共用同一份登记表。
@@ -82,6 +86,7 @@ val chatModule = module {
             messageRepo = get(),
             sessionRepo = get(),
             assistantRepo = get(),
+            resolver = get(),
             settingsRepo = get(),
             events = get(),
             recorder = get(),
@@ -103,6 +108,7 @@ val chatModule = module {
             modelRepo = get(),
             assistantRepo = get(),
             sessionRepo = get(),
+            taskResolver = get(),
             messageRepo = get(),
             settingsRepo = get(),
             agentEvents = get(),

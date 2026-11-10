@@ -1,3 +1,13 @@
+## 2026-11-11 · 内核服务化 T9.1 落地（#81 P9 首件）：SessionTaskResolver——会话+助手解析统一进 core
+
+- **改了什么**：
+  - **core:domain**：`session/SessionTaskResolver.kt` 新接口——`resolve(sessionId, assistantId?) → SessionResolution`（Resolved{session, assistant} / Failed{SESSION_MISSING·ASSISTANT_MISSING}）；显式 assistantId 优先、缺省回退会话归属；模型链/生效配置/历史刻意不在本口（四消费方哨兵语义各异，T9.3 管道合一时收口）。
+  - **core:agent**：新包 `orchestrate/`（T9.3 四管道搬家目的地）首件 `SessionTaskResolverImpl`（仓库接口注入，纯 JVM）+ `SessionTaskResolverTest` 5 例（显式命中不读归属/显式缺失即 Failed/缺省回退/回退后缺失/会话缺失不查助手）。
+  - **feature:chat 四消费方接线**（行为零漂移）：ChatTurnExecutor（send UI 支路显式 id 缺=不生成、regenerate 失败静默——与旧逐仓直查同语义；assistantRepo 直查参数退役）、HeadlessTurnRunner（失败文案逐字保持「子代理会话已不存在/会话所属助手已不存在」）、ChatProgrammaticTurns（回退归属、失败静默；assistantRepo 参数退役）；ChatGenerationHost +taskResolver 构造参、ChatModule 注册 SessionTaskResolverImpl 单例、ChatScopedHostFactory 同步。
+- **影响面**：会话+助手解析从三处重复直查收口为一处内核解析口；各路径失败语义逐字保持（静默/可读文案各自不变）；模型/配置/历史解析不动（T9.3）。
+- **验证**：`:core:domain:test` 587 例 + `:core:agent:test`（+5）+ `:feature:chat:testDebugUnitTest` + lineGate + `:app:compileDebugKotlin` 全绿。
+- **连带文档**：服务化方案.md §6 实施记录 + 分家台账 T9.1 勾选 + FILETREE（domain session 区 +1、agent orchestrate/ 新包 + 测试区 +1、feature:chat 四条目刷新）+ 本条。
+
 ## 2026-11-11 · 内核服务化立项（#81）：方案成稿——会话引擎收编 + 协议定界 + 接入面预留
 
 - **背景（用户令「设计方案，流程。准备开始做了」+ 理念拍板）**：内核管理所有处理、UI 与处理完全分离、处理层像后端（第二套 UI/外部设备直接接入，UI 只发事件）。前置深读 = 全链取证（kernel/agent/宿主装配）+ ZCode 对标（`D:\Mine\ZCode`：无头核心子进程 `app-server --stdio` + Channel RPC + PersistentProtocol + 四面瘦客户端——理念与用户目标一致）。

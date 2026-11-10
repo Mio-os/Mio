@@ -56,6 +56,8 @@ internal class ChatGenerationHost(
     internal val modelRepo: ModelRepository,
     internal val assistantRepo: AssistantRepository,
     internal val sessionRepo: SessionRepository,
+    // 会话任务解析口（T9.1）：程序化轮与执行体共用；装配在 ChatModule（T9.4 上移 app）。
+    internal val taskResolver: com.mine.minechat.core.domain.session.SessionTaskResolver,
     // 插话后台落行（redirectSteer）用；扩展动作面在 ChatGenerationHostActions.kt。
     internal val messageRepo: MessageRepository,
     private val settingsRepo: SettingsRepository,
@@ -167,7 +169,7 @@ internal class ChatGenerationHost(
         )
     }
     // T1.6：程序化一轮（定时 / 作业 / 子代理）——统一走内核，不再伪造用户发送
-    internal val programmaticTurns by lazy { ChatProgrammaticTurns(turnKernel, sessionRepo, assistantRepo, modelRepo, messageRepo, sessions, _uiState, writer, { runner }, goalContinuation::check, compressor) }
+    internal val programmaticTurns by lazy { ChatProgrammaticTurns(turnKernel, sessionRepo, taskResolver, modelRepo, messageRepo, sessions, _uiState, writer, { runner }, goalContinuation::check, compressor) }
     internal val regenerator by lazy {
         ChatRegenerator(
             uiState = _uiState,

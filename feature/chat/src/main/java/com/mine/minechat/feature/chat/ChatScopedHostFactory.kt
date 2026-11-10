@@ -37,6 +37,7 @@ internal class ChatScopedHostFactory(private val koin: Koin) {
         modelRepo = koin.get<ModelRepository>(),
         assistantRepo = koin.get<AssistantRepository>(),
         sessionRepo = koin.get<SessionRepository>(),
+        taskResolver = koin.get(),
         messageRepo = koin.get<MessageRepository>(),
         settingsRepo = koin.get<SettingsRepository>(),
         agentEvents = koin.get(),

@@ -2,10 +2,11 @@ package com.mine.minechat.feature.chat
 
 import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.agent.runtime.GenerationScope
-import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.session.SessionResolution
+import com.mine.minechat.core.domain.session.SessionTaskResolver
 import com.mine.minechat.core.domain.tool.TurnIdentity
 import com.mine.minechat.core.kernel.AgentKernel
 import com.mine.minechat.core.kernel.TurnRequest
@@ -24,7 +25,8 @@ import kotlinx.coroutines.withContext
 internal class ChatProgrammaticTurns(
     private val kernel: AgentKernel,
     private val sessionRepo: SessionRepository,
-    private val assistantRepo: AssistantRepository,
+    // 会话任务解析口（T9.1）：会话 + 助手统一解析；失败静默返回（与旧逐仓直查同语义）。
+    private val resolver: SessionTaskResolver,
     private val modelRepo: ModelRepository,
     private val messageRepo: MessageRepository,
     private val sessions: ChatSessionManager,
@@ -59,8 +61,11 @@ internal class ChatProgrammaticTurns(
         source: RunSource,
         listener: AgentLoopListener,
     ) {
-        val session = sessionRepo.getById(sessionId) ?: return
-        val assistant = assistantRepo.getById(session.assistantId) ?: return
+        // 会话 + 助手经解析口一次拿全（T9.1，回退会话归属；失败静默返回）
+        val resolution = resolver.resolve(sessionId)
+        if (resolution !is SessionResolution.Resolved) return
+        val session = resolution.session
+        val assistant = resolution.assistant
         // 模型解析与 UI 路径对齐：不提前兜底 assistant，让 resolveModelId 的完整回退链自己处理
         // （保证两条路径用同一个模型，含思考配置）
         val modelId = session.modelId?.takeIf { it.isNotBlank() }

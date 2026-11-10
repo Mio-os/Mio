@@ -53,6 +53,8 @@ internal class HeadlessTurnRunner(
     private val messageRepo: MessageRepository,
     private val sessionRepo: SessionRepository,
     private val assistantRepo: AssistantRepository,
+    // 会话任务解析口（T9.1）：会话 + 助手统一解析；失败文案在此映射（与旧逐仓直查逐字一致）。
+    private val resolver: com.mine.minechat.core.domain.session.SessionTaskResolver,
     settingsRepo: SettingsRepository,
     private val events: AgentEventBus?,
     // 会话事件日志：子代理回合同样留痕，与主聊天共用同一份记录器。
@@ -117,10 +119,20 @@ internal class HeadlessTurnRunner(
     }
 
     private suspend fun runTurn(request: SessionTurnRequest, listener: AgentLoopListener): SessionTurnResult {
-        val session = sessionRepo.getById(request.sessionId)
-            ?: return failed("子代理会话已不存在（${request.sessionId}）。")
-        val assistant = assistantRepo.getById(session.assistantId)
-            ?: return failed("会话所属助手已不存在。")
+        // 会话 + 助手经解析口一次拿全（T9.1）；失败文案逐字保持旧直查口径
+        val resolution = resolver.resolve(request.sessionId)
+        if (resolution is com.mine.minechat.core.domain.session.SessionResolution.Failed) {
+            return failed(
+                if (resolution.reason == com.mine.minechat.core.domain.session.SessionResolution.Reason.SESSION_MISSING) {
+                    "子代理会话已不存在（${request.sessionId}）。"
+                } else {
+                    "会话所属助手已不存在。"
+                }
+            )
+        }
+        val resolved = resolution as com.mine.minechat.core.domain.session.SessionResolution.Resolved
+        val session = resolved.session
+        val assistant = resolved.assistant
         val modelId = request.modelId?.takeIf { it.isNotBlank() }
             ?: session.modelId?.takeIf { it.isNotBlank() }
             ?: assistant.modelId

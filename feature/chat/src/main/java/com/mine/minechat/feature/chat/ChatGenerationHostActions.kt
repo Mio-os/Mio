@@ -105,7 +105,7 @@ internal fun ChatGenerationHost.wireKernelFacade() {
         runner = { runner },
         writer = writer,
         sessionRepo = sessionRepo,
-        assistantRepo = assistantRepo,
+        resolver = taskResolver,
         messageRepo = messageRepo,
         sessions = sessions,
         // 失败回音：看得见 → Snackbar；看不见 → 失败通知
