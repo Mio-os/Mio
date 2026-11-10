@@ -173,7 +173,23 @@ internal class ChatGenerationHost(
         )
     }
     // T1.6：程序化一轮（定时 / 作业 / 子代理）——统一走内核，不再伪造用户发送
-    internal val programmaticTurns by lazy { ChatProgrammaticTurns(turnKernel, sessionRepo, taskResolver, modelRepo, messageRepo, sessions, _uiState, writer, { runner }, goalContinuation::check, compressor) }
+    // T9.3：管道本体已随迁 core:agent/orchestrate/SendTurnPipeline（budget/presenter/nextId/reload/errorText 宿主注入）
+    internal val sendPipeline by lazy {
+        com.mine.minechat.core.agent.orchestrate.SendTurnPipeline(
+            sessionRepo = sessionRepo,
+            resolver = taskResolver,
+            modelRepo = modelRepo,
+            messageRepo = messageRepo,
+            budget = contextBudget,
+            presenter = writer,
+            runner = { runner },
+            nextId = sessions::nextId,
+            reload = { sid -> sessions.reload(sid) },
+            errorText = ::generationErrorText,
+            onGoalCheck = goalContinuation::check,
+        )
+    }
+    internal val programmaticTurns by lazy { ChatProgrammaticTurns(turnKernel) }
     internal val regenerator by lazy {
         ChatRegenerator(
             uiState = _uiState,

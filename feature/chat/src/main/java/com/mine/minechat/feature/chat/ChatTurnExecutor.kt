@@ -18,7 +18,8 @@ import kotlinx.coroutines.CancellationException
 // Regenerate（助手目标原位替换/用户目标删下游重答）、Subagent（HeadlessTurnRunner）；失败回音走 onFailure，取消原样上抛。
 // 身份即数据：每条路径从 TurnRequest 构造 TurnIdentity 显式下传——重生成/流程节点与主发送同一条身份通道。
 internal class ChatTurnExecutor(
-    private val programmatic: ChatProgrammaticTurns,
+    // Send(程序化) 管道（T9.3 本体已随迁 core）：runSend 全管道 + landSteer 段切换共用。
+    private val sendPipeline: com.mine.minechat.core.agent.orchestrate.SendTurnPipeline,
     private val flowService: FlowTurnService,
     // 子代理执行体：Koin 惰性取，首次真正派发时才解析
     private val headless: () -> HeadlessTurnRunner,
@@ -63,7 +64,7 @@ internal class ChatTurnExecutor(
             if (session.config?.runMode == RunMode.FLOW) {
                 flowService.execute(request, listener, identity)
             } else {
-                programmatic.runSend(request, listener)
+                sendPipeline.runSend(request, listener)
             }
             return
         }
@@ -92,7 +93,7 @@ internal class ChatTurnExecutor(
             sessionRefresher = { sessionRepo.getById(request.sessionId) },
             // 步边界插话轮内注入（regenerate 路径刻意不接：回退收段语义，宿主轮末投递）
             landSteer = { steers ->
-                landSteerSegment(writer, messageRepo, sessions, request.sessionId, assistant.id.orEmpty(), steers)
+                sendPipeline.landSteer(request.sessionId, assistant.id.orEmpty(), steers)
             },
         )
     }

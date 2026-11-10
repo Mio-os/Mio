@@ -1,3 +1,10 @@
+## 2026-11-11 · 内核服务化 T9.3-StepC 落地（#81 P9 主体第四刀）：SendTurnPipeline——程序化管道进 core
+
+- **改了什么**：`core:agent/orchestrate/SendTurnPipeline.kt`——ChatProgrammaticTurns.runTurn 管道本体随迁 core（runSend = 解析〔SessionTaskResolver〕→压缩〔ContextBudget 可空〕→appendUser+touch 包 NonCancellable→generateWithPresenter〔presenter 端口〕→失败走事件流→finally 幂等摘在飞→goal 续跑检查）；**landSteer 段切换落地器自 SteerInjection 随迁 core**（UI 主路径共用：逐条 appendUser→reload→登记新段→返回新段锚；presenter 端口替代 writer 直引）；budget/presenter/nextId/reload/errorText/onGoalCheck 全宿主注入（core 只带事实不带文案）。feature ChatProgrammaticTurns 降为提交入口（kernel 一参，只剩 submit——AgentEventWiring/AutomationDeliverWiring/GoalContinuation 消费面零改动）；ChatTurnExecutor 改持 sendPipeline（程序化分支直调 core 管道 + UI 分支 landSteer 共用 core 落地器）；SteerInjection.kt 删除；死代码 `persisted` 恒 false 守卫随迁清理（remove 幂等语义不变）。
+- **影响面**：定时/后台作业/子代理回报/goal 续跑四条程序化路径的管道本体住 core；行为零漂移（逐字随迁）。
+- **验证**：`:core:agent:test` + `:core:kernel:test` + `:feature:chat:testDebugUnitTest` + lineGate + `:app:compileDebugKotlin` 全绿。
+- **连带文档**：服务化方案.md §6 + FILETREE（orchestrate +1、ChatProgrammaticTurns/ChatTurnExecutor 条目刷新、SteerInjection 条目删）+ 本条。
+
 ## 2026-11-11 · 内核服务化 T9.3-StepC 前置落地（#81 P9 主体第三刀）：TurnRequest/TurnExecutor 下移 core:agent
 
 - **改了什么**：`TurnRequest.kt`（sealed 请求家族 + TurnExecutor 执行缝）自 core:kernel 下移 `core:agent`（包 `com.mine.minechat.core.agent`）——执行体分派层（TurnPipelines）落 core:agent 的前置：core:agent 不可反向依赖 core:kernel（kernel → agent 单向），而执行体实现 TurnExecutor 必须看得见它。纯数据 + 接口下移，无环。消费方 import 更新：core:kernel 主源（KernelApi/AgentKernel）+ 测试三件 + feature:chat 七件 + app 两件（KernelDebugReceiver/AppFunctions）。

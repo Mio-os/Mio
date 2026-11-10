@@ -98,7 +98,7 @@ internal fun ChatGenerationHost.wireKernelFacade() {
         recorder = org.koin.core.context.GlobalContext.get().get(),
     )
     turnKernel.executor = ChatTurnExecutor(
-        programmatic = programmaticTurns,
+        sendPipeline = sendPipeline,
         flowService = flowService,
         // 惰性取（装配期直取会撞 Koin 环）
         headless = { org.koin.core.context.GlobalContext.get().get<HeadlessTurnRunner>() },
