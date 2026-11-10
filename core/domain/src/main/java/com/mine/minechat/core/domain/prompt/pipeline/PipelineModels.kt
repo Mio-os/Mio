@@ -160,6 +160,8 @@ data class PipelineConfig(
     val dropEmpty: Boolean = true,
     // 记忆注入池（{{memory_*}}/{{profile_*}} 六宏取值源，MineChat 原生扩展）；由 ChatPromptAssembler 查库后传入。
     val memoryPools: MemoryPools = MemoryPools.EMPTY,
+    // 技能目录池（{{skill}} 宏取值源，#72 M6 L1）：「名字：描述」目录行，只承载描述；由 ChatPromptAssembler 查库后传入。
+    val skillCatalog: String = "",
 )
 
 // 组装产物（build() 返回中 VM/golden 消费的部分）。

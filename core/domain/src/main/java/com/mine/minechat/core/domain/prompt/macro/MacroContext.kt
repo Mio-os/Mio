@@ -53,6 +53,9 @@ class MacroContext(
     // 记忆注入池取值源（MineChat 原生扩展）：组装前由 ChatPromptAssembler 查库算好，此处只作透传载体；
     // 宏引擎同步纯函数，不可在 handler 内查库。缺省 EMPTY = 六宏全空。
     var memoryPools: MemoryPools = MemoryPools.EMPTY,
+    // 技能目录池取值源（{{skill}} 宏，#72 M6 L1）：同上——suspend 侧预取的「名字：描述」目录行；
+    // 只承载描述不承载正文；缺省空串 = 宏展开为空（不摆位不注入）。
+    var skillCatalog: String = "",
 )
 
 // 宏引擎的聊天历史条目（`{{lastMessage}}` 系用）；role 取 OpenAI 语义 user/assistant/system。

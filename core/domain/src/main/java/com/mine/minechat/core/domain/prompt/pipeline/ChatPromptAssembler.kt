@@ -5,11 +5,13 @@ import com.mine.minechat.core.domain.prompt.card.AssistantCardMapper
 import com.mine.minechat.core.domain.prompt.memory.MemoryPoolBuilder
 import com.mine.minechat.core.domain.prompt.memory.MemoryPools
 import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
+import com.mine.minechat.core.domain.prompt.skill.SkillCatalogBuilder
 import com.mine.minechat.core.domain.repository.MemoryRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.RegexRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
+import com.mine.minechat.core.domain.repository.SkillRepository
 import com.mine.minechat.core.domain.repository.WorldBookRepository
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.BUILTIN_PRESET_ID
@@ -37,6 +39,8 @@ class ChatPromptAssembler(
     private val modelRepo: ModelRepository,
     // 记忆注入池来源（{{memory_*}}/{{profile_*}} 六宏）；null = 不注入（记忆功能未装配/单测）
     private val memoryRepo: MemoryRepository? = null,
+    // 技能目录池来源（{{skill}} 宏，#72 M6 L1）；null = 不注入（技能功能未装配/单测）
+    private val skillRepo: SkillRepository? = null,
 ) {
 
     suspend fun assemble(
@@ -63,7 +67,9 @@ class ChatPromptAssembler(
         val memoryPools = memoryRepo
             ?.let { MemoryPoolBuilder(it).build(sessionId, assistant.id) }
             ?: MemoryPools.EMPTY
-        val config = configOf(modelWireId, profile, memoryPools)
+        // 技能目录宏（{{skill}}）取值源：同款 suspend 侧预取——只承载描述，正文由 skill 工具按需加载
+        val skillCatalog = skillRepo?.let { SkillCatalogBuilder.build(it) }.orEmpty()
+        val config = configOf(modelWireId, profile, memoryPools, skillCatalog)
 
         // 单组装路线（提示词工程统一）：载荷两层（快照绑定 → 内置兜底）；卡 system_prompt 经 {{charPrompt}} 宏站位进 main 条目
         val cfg = PromptRouteResolver.effectiveConfig(sessionConfig, assistant)
@@ -107,6 +113,7 @@ class ChatPromptAssembler(
         modelWireId: String,
         profile: UserProfile,
         memoryPools: MemoryPools = MemoryPools.EMPTY,
+        skillCatalog: String = "",
     ) = PipelineConfig(
         // 客户端容忍：无开场白的助手是常态，只强制角色名
         cardRequire = listOf("name"),
@@ -119,8 +126,9 @@ class ChatPromptAssembler(
         model = modelWireId,
         userName = profile.name,
         persona = profile.persona,
-        // 记忆注入六宏取值源（本函数调用方在 suspend 侧查库算好后传入）
+        // 记忆注入六宏 + 技能目录宏取值源（本函数调用方在 suspend 侧查库算好后传入）
         memoryPools = memoryPools,
+        skillCatalog = skillCatalog,
     )
 
     // 编辑落库通道（ST messageEditCompleted 的 MineChat 形态）：宏落库烘焙（幂等）、正则不落库（消费端补跑默认档）。

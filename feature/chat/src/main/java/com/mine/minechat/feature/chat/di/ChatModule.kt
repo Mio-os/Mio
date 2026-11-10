@@ -38,10 +38,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
 val chatModule = module {
-    // ST 组装管线接线面：各仓库 → PromptBuilder；Settings/Model 仓储供宏接线，Memory 仓储供记忆注入六宏。
+    // ST 组装管线接线面：各仓库 → PromptBuilder；Settings/Model 仓储供宏接线，Memory 仓储供记忆注入六宏，
+    // Skill 仓储供 {{skill}} 技能目录宏（#72 M6 L1，只承载描述）。
     // 生成中插话两层入口（steer=步内 / followUp=回合后）：宿主与发送协调器共用同一份登记表。
     single { AgentFeedHub() }
-    single { ChatPromptAssembler(get(), get(), get(), get(), get(), get()) }
+    single { ChatPromptAssembler(get(), get(), get(), get(), get(), get(), get()) }
     // 会话事件日志：写口 filesDir/session-log 单写者顺序落盘，prompt 快照内容寻址；写失败静默不影响生成。
     single<SessionRecorder> {
         val context: Context = get()

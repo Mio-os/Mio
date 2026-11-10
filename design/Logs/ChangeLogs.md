@@ -1,3 +1,14 @@
+## 2026-11-10 · {{skill}} L1 目录注入宏落地（#72 M6 T6.4-①，宏池形态）+ 临时技能双形态封闭
+
+- **用户拍板**：① 临时 skill **暂时封闭**；② 目录注入先做，且**不走 DSH 持久消息**——做成跟记忆一样的**混用池子**：新宏 `{{skill}}` 只承载**描述**（不是正文），全部技能按序入池，**由宏引擎决定位置**（用户在预设摆宏才生效）。
+- **改了什么**：
+  - **core:domain**：`prompt/macro/engine/definitions/SkillMacros.kt`（{{skill}} 注册，handler 读 dynamicMacros["skill"] 兜底空串）+ `prompt/skill/SkillCatalogBuilder.kt`（suspend 预取：全部技能「· 名字：描述」行按仓库扫描序，**只描述不正文**，空目录空串）+ 全链接线——MacroContext.skillCatalog / TavernMacroResolver dynamicMacros.put("skill") / PipelineConfig.skillCatalog / PromptBuildSteps 透传 / MacroSystem 注册序（memory 后追加 skill）/ MemoryMacros stringValue() internal 共用。
+  - **装配**：ChatPromptAssembler 增 skillRepo 第七参（suspend 侧与 memoryPools 并列预取）+ feature:chat ChatModule get() 注入（SkillRepository 接口，Koin 按类型解析 app 单例）。
+  - **纪律**：不摆位不注入 = 零隐式注入（同记忆六宏）；宏已注册 ⇒ 空目录展开空串**不泄漏 {{skill}} 原文**；正文仍走 skill 工具按需加载。
+- **验证**：`:core:domain:test` 全绿（新增 15 例：SkillMacrosTest 5 + SkillCatalogBuilderTest 2 + SkillMacrosInPipelineTest 4——预设条目展开/空目录丢空不泄漏/角色由预设定/不摆位不注入 + 既有记忆宏回归全过）；lineGate 过。
+- **影响面**：core:domain 管线 + feature:chat 装配一行；既有宏零扰动（dynamicMacros 新增键不互踩，coexist 用例钉死）；catalogDigest 留作工具面缓存判据（持久消息形态已弃）。
+- **连带文档**：FILETREE（macro/skill 两新行 + 五行改）+ 方案.md D8 定稿句 + 分家台账 T6.4-①销号/②封闭 + 技能实现.md §1/§2/§5/§6 + 本条。
+
 ## 2026-11-10 · Skill 功能全链落地：core:skill + feature:skill + workenv skills 第三根 + proot /skills bind（#72 M6 D8）
 
 - **背景**：用户四轮设计问答定稿（双形态/文件存储/标准格式/HTTP 安装管线/全局目录 L2-L3 通道），明令「创建全局回滚点、规划流程、设定目标、执行任务、开始更改」——回滚点 `96dd6ba9` 先落，功能全链当日交付。

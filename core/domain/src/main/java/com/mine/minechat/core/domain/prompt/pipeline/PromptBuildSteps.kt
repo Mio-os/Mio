@@ -27,8 +27,9 @@ internal fun macroContextOf(d: PipelineCard, config: PipelineConfig) = MacroCont
     charPrompt = d.systemPrompt, charInstruction = d.postHistoryInstructions,
     creatorNotes = d.creatorNotes, charVersion = d.characterVersion,
     model = config.model,
-    // 记忆六宏取值源（suspend 侧已查库算好，此处只透传）
+    // 记忆六宏 + 技能目录宏取值源（suspend 侧已查库算好，此处只透传）
     memoryPools = config.memoryPools,
+    skillCatalog = config.skillCatalog,
 )
 
 // 卡字段各自过一遍宏（nz 后 strip 非空才 apply）。

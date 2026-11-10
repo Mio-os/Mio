@@ -87,7 +87,7 @@ class TavernMacroResolver(
                 firstMessage = context.firstMessage,
                 alternateGreetings = context.alternateGreetings,
             ),
-            // {{input}} 与记忆六宏（MineChat 原生扩展）：以动态宏覆盖注入，池子由 assemble() 算好此处纯透传。
+            // {{input}} 与记忆六宏 + 技能目录宏（MineChat 原生扩展）：以动态宏覆盖注入，池子由 assemble() 算好此处纯透传。
             dynamicMacros = buildMap {
                 put("input", DynamicMacroStringValue(context.input))
                 val pools = context.memoryPools
@@ -97,6 +97,7 @@ class TavernMacroResolver(
                 put("profile_session", DynamicMacroStringValue(pools.profileSession))
                 put("profile_assistant", DynamicMacroStringValue(pools.profileAssistant))
                 put("profile_global", DynamicMacroStringValue(pools.profileGlobal))
+                put("skill", DynamicMacroStringValue(context.skillCatalog))
             },
             original = context.original,
             variables = MacroVariableStores(varLocal, varGlobal),

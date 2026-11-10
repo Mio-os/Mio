@@ -37,6 +37,6 @@ internal fun registerMemoryMacros(registry: MacroRegistry) {
     ))
 }
 
-// 动态宏值 → 字符串（缺省空串）
-private fun com.mine.minechat.core.domain.prompt.macro.engine.DynamicMacroValue?.stringValue(): String =
+// 动态宏值 → 字符串（缺省空串；SkillMacros 同款复用）
+internal fun com.mine.minechat.core.domain.prompt.macro.engine.DynamicMacroValue?.stringValue(): String =
     (this as? com.mine.minechat.core.domain.prompt.macro.engine.DynamicMacroStringValue)?.value ?: ""
