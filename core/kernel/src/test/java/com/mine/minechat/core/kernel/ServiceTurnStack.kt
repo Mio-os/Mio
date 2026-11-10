@@ -145,6 +145,8 @@ internal fun buildTurnStack(
         recorder = SessionRecorder.Noop,
     )
     val kernel = AgentKernel(scope)
+    // 会话生命周期接线（宿主面）：快照口的时间线来源。
+    kernel.getTimelineFn = { sid -> messages.getTimeline(sid).messages }
     kernel.executor = TurnPipelines(
         sendPipeline = sendPipeline,
         flowPort = FlowTurnPort { _, _, _ -> error("FLOW 不在本测试面") },

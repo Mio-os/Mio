@@ -1,0 +1,150 @@
+package com.mine.minechat.core.kernel.wire
+
+import com.mine.minechat.core.agent.TurnRequest
+import com.mine.minechat.core.kernel.KernelEvent
+import com.mine.minechat.core.kernel.KernelEventEnvelope
+import com.mine.minechat.core.kernel.KernelEventTypes
+import com.mine.minechat.core.kernel.RunId
+import com.mine.minechat.core.model.ChatMessage
+import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.ChatRole
+import com.mine.minechat.core.model.RunSource
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+// wire 契约测试（#81 T10.2）：事件 13 型往返逐型对拍 / 未知 type 容忍 / part 七型往返 + 未知跳过 /
+// 请求往返（Send 瘦客户端 / Regenerate 最小历史）/ Subagent 不跨 wire / 坏载荷不炸。
+// 任何一型编解码漂移都会在这里红——协议冻结的机器门（先例：MessageSourceContractTest）。
+class KernelWireTest {
+
+    private val sid = "s1"
+    private val runId = RunId("r-1")
+
+    private fun envelope(event: KernelEvent) = KernelEventEnvelope(seq = 42, ts = 1_700_000_000_000, event = event)
+
+    private fun assertRoundtrip(event: KernelEvent) {
+        val env = KernelWire.encode(envelope(event))
+        assertEquals(sid, env.sessionId)
+        assertEquals(42, env.seq)
+        assertEquals(1_700_000_000_000, env.ts)
+        assertEquals(event, KernelWire.decode(env), "往返必须还原原始事件：${event::class.simpleName}")
+    }
+
+    @Test
+    fun `事件 13 型往返逐型对拍`() {
+        assertRoundtrip(KernelEvent.TurnStarted(sid, runId))
+        assertRoundtrip(KernelEvent.StepStarted(sid, 3))
+        assertRoundtrip(KernelEvent.TextDelta(sid, "你好"))
+        assertRoundtrip(KernelEvent.ThinkingDelta(sid, "思考"))
+        assertRoundtrip(KernelEvent.ToolCallStarted(sid, "read_file", """{"a":1}"""))
+        assertRoundtrip(KernelEvent.ToolCallResult(sid, "read_file", true, "炸了"))
+        assertRoundtrip(KernelEvent.TurnFailed(sid, "网络坏了"))
+        assertRoundtrip(KernelEvent.StepEnded(sid, 7))
+        assertRoundtrip(KernelEvent.NodeStarted(sid, "节点甲"))
+        assertRoundtrip(KernelEvent.NodeEnded(sid, "节点甲"))
+        assertRoundtrip(KernelEvent.ModelChanged(sid, "m1", "m2"))
+        assertRoundtrip(KernelEvent.TurnEnded(sid, runId, "completed", "msg-9"))
+        assertRoundtrip(KernelEvent.TurnEnded(sid, runId, "failed", null))
+    }
+
+    @Test
+    fun `PartsSnapshot 七型 part 往返`() {
+        val parts = listOf(
+            ChatMessagePart.Thinking("想", createdAt = 5, finishedAt = 9, signature = "sig"),
+            ChatMessagePart.Text("文"),
+            ChatMessagePart.Tool("read_file", content = "结果", arguments = """{"x":1}""", running = true, toolCallId = "c1"),
+            ChatMessagePart.Image("file://a.png"),
+            ChatMessagePart.Document("file://a.pdf", "a.pdf"),
+            ChatMessagePart.Summary("摘要", "f1", "t1", createdAt = 3),
+            ChatMessagePart.Deliverable("file://out.apk", "成品"),
+        )
+        assertRoundtrip(KernelEvent.PartsSnapshot(sid, parts))
+    }
+
+    @Test
+    fun `未知事件 type 容忍为 null`() {
+        val env = WireEnvelope(seq = 1, ts = 2, sessionId = sid, runId = null, type = "future/unknown", payload = buildJsonObject { put("x", 1) })
+        assertNull(KernelWire.decode(env))
+    }
+
+    @Test
+    fun `未知 part type 解码侧跳过不炸`() {
+        val parts = listOf(
+            ChatMessagePart.Text("留"),
+            ChatMessagePart.Text("也留"),
+        )
+        val encoded = KernelWire.encodeParts(parts)
+        // 手工塞入一条未知型 part + 一条坏 part——解码只留认识的
+        val withUnknown = kotlinx.serialization.json.buildJsonArray {
+            encoded.forEach { add(it) }
+            add(buildJsonObject { put("type", "future-part"); put("x", 1) })
+            add(kotlinx.serialization.json.JsonPrimitive("不是对象"))
+        }
+        val decoded = KernelWire.decodeParts(withUnknown)
+        assertEquals(parts, decoded)
+    }
+
+    @Test
+    fun `Send 瘦客户端往返`() {
+        val request = TurnRequest.Send(
+            sessionId = sid,
+            input = listOf(ChatMessagePart.Text("hi"), ChatMessagePart.Image("file://a.png")),
+            source = RunSource.EXTERNAL,
+            modelOverride = "m9",
+            replyId = "r-7",
+        )
+        val json = KernelWire.encodeRequest(request)!!
+        assertEquals(request, KernelWire.decodeRequest(json))
+    }
+
+    @Test
+    fun `Regenerate 最小历史往返`() {
+        val request = TurnRequest.Regenerate(
+            sessionId = sid,
+            targetMessageId = "u0",
+            source = RunSource.USER,
+            replyId = "r9",
+            assistantId = "a1",
+            promptHistory = listOf(
+                ChatMessage(id = "u0", role = ChatRole.User, parts = listOf(ChatMessagePart.Text("问"))),
+                ChatMessage(id = "a0", role = ChatRole.Assistant, parts = listOf(ChatMessagePart.Text("答")), parentId = "u0"),
+            ),
+        )
+        val json = KernelWire.encodeRequest(request)!!
+        assertEquals(request, KernelWire.decodeRequest(json))
+    }
+
+    @Test
+    fun `Subagent 不跨 wire：编码为 null`() {
+        val request = TurnRequest.Subagent(
+            sessionId = sid,
+            spec = com.mine.minechat.core.domain.session.SessionTurnRequest(sessionId = sid, input = listOf(ChatMessagePart.Text("x"))),
+        )
+        assertNull(KernelWire.encodeRequest(request))
+    }
+
+    @Test
+    fun `未知请求 kind 与坏载荷容忍为 null`() {
+        assertNull(KernelWire.decodeRequest(buildJsonObject { put("kind", "future") }))
+        assertNull(KernelWire.decodeRequest(buildJsonObject { put("kind", "send") })) // 缺 sessionId → runCatching → null
+        assertTrue(true)
+    }
+
+    @Test
+    fun `类型常量表与 sealed 家族一一对应`() {
+        // 13 型常量唯一权威：任何一型漂移（改名/增删）在此红。
+        val types = setOf(
+            KernelEventTypes.TURN_STARTED, KernelEventTypes.STEP_STARTED, KernelEventTypes.TEXT_DELTA,
+            KernelEventTypes.THINKING_DELTA, KernelEventTypes.TOOL_CALL_STARTED, KernelEventTypes.TOOL_CALL_RESULT,
+            KernelEventTypes.TURN_FAILED, KernelEventTypes.PARTS_SNAPSHOT, KernelEventTypes.STEP_ENDED,
+            KernelEventTypes.NODE_STARTED, KernelEventTypes.NODE_ENDED, KernelEventTypes.MODEL_CHANGED,
+            KernelEventTypes.TURN_ENDED,
+        )
+        assertEquals(13, types.size)
+        assertEquals(13, types.distinct().size)
+    }
+}

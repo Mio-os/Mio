@@ -1,3 +1,13 @@
+## 2026-11-11 · 内核服务化 P10 全段落地（#81）：协议定界——信封+seq / wire 编解码器 / 快照+基线订阅
+
+- **改了什么**：
+  - **T10.1**：`KernelEventEnvelope(seq, ts, event)` + `KernelEventTypes` 13 型常量表（单一权威）；AgentKernel emit 点双流同源——新增 `wireEvents: SharedFlow<KernelEventEnvelope>`（seq 每会话 AtomicLong 单调盖章），**原始 events 流不动，UI 消费零改动**。
+  - **T10.2**：`core:kernel/wire/KernelWire.kt`——`WireEnvelope(seq, ts, sessionId, runId?, type, payload)` + 事件 13 型全编解码（未知 type → null 容忍）+ part 七型编解码（未知 part type 解码侧跳过，坏行跳过纪律）+ 请求 Send/Regenerate ⇄ JsonObject（**Subagent 不跨 wire**〔进程内回调〕；**Send 预办字段不跨 wire**〔跨进程提交一律自持姿态，D4〕）；`KernelWireTest` 9 例契约测试（13 型往返逐型 / 七型 part 往返 / 未知 type·part·kind 容忍 / Send·Regenerate 往返 / 常量表锁 13 型）。
+  - **T10.3**：`AgentKernel.snapshot(sid) → SessionSnapshot(view + live + timeline)`（第二消费者中途接入的起手式）；**跨进程/重启基线 = 既有 core:session 事件日志（M0），不另建第二事件真相**；ServiceTurnTest 新增中途接入用例（先订阅后提交：seq 单调不重复 + 每个 wire 信封编码往返活体校验 + snapshot 终局拿全）。
+- **影响面**：纯增量（UI/生产路径零改动）；协议自此冻结：传输层（进程内/AppFunctions/ADB/未来 WS）都是同一 wire schema 的 channel 特例（D6）。
+- **验证**：`:core:kernel:test`（+16：KernelWireTest 9 + ServiceTurnTest 7）+ `:core:agent:test` + `:feature:chat:testDebugUnitTest` + lineGate + `:app:compileDebugKotlin` 全绿。
+- **连带文档**：服务化方案.md §6 + 分家台账 P10 三项勾选 + FILETREE（kernel 主树 wire/ 新包 + KernelEvent/KernelTypes/AgentKernel 条目刷新 + 测试区 +2）+ 本条。
+
 ## 2026-11-11 · 内核服务化 T9.5 落地（#81 P9 全段收官）：验收 D/E 达成——ServiceTurnTest 机器证明内核自持一轮
 
 - **改了什么**：`core:kernel` 测试三件——`ServiceTurnFakes.kt`（仓库族假件：消息线性链近似 + 内置默认预设回落 + 只真实现消费面）+ `ServiceTurnStack.kt`（工具面假件 + FakePresenter 表现层端口记录器 + buildTurnStack 全栈装配）+ `ServiceTurnTest.kt` **6 例**：自持 Send（内核自落用户行 source=schedule + 经端口落回复 + run COMPLETED）/ UI 姿态预办尊重（不重落用户行）/ 工具轮两步收口（Tool part 回填）/ Regenerate 用户目标（resetAfter 清下游 + persistReply 挂本版本行）/ 助手目标（persistRegenerate 原位替换）/ Subagent 真管线自持（直落 messageRepo + 终局回调 COMPLETED）。**不 import 任何 feature.\***——P9「内核自持一轮」的机器证明（验收 D）；验收 E = 内核 standalone 住 app 单例 + `.turnKernel` 直引只剩接线钩一处。

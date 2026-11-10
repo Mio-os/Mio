@@ -10,6 +10,7 @@ import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.RunSource
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.ToolCall
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
@@ -137,6 +138,36 @@ class ServiceTurnTest {
         assertNull(stack.messages.resetAfterCalled, "助手目标不清下游")
         assertEquals("a0", stack.presenter.persistRegenerates.single().parentOrTarget)
         assertTrue(stack.presenter.persistReplies.isEmpty())
+    }
+
+    @Test
+    fun `信封流与快照：seq 单调、wire 往返、中途接入拿全状态`() = runTest {
+        val stack = buildTurnStack(backgroundScope, listOf(listOf(text("你好"), done())))
+        val envelopes = mutableListOf<com.mine.minechat.core.kernel.KernelEventEnvelope>()
+        val job = backgroundScope.launch { stack.kernel.wireEvents.collect { envelopes += it } }
+        runCurrent() // 先订阅再提交——中途接入姿态
+
+        val runId = stack.kernel.submit(
+            TurnRequest.Send("s1", listOf(ChatMessagePart.Text("hi")), source = RunSource.EXTERNAL),
+        )
+        runCurrent()
+        stack.kernel.await(runId)
+        job.cancel()
+
+        // 信封：seq 每会话单调不重复
+        assertTrue(envelopes.isNotEmpty(), "信封流与原始事件同源双发")
+        assertEquals(envelopes.map { it.seq }.sorted(), envelopes.map { it.seq }, "seq 单调不减")
+        assertEquals(envelopes.map { it.seq }.distinct().size, envelopes.size, "seq 不重复")
+        // 每个 wire 信封可编码往返（协议冻结的活体校验）
+        envelopes.forEach { env ->
+            assertEquals(env.event, com.mine.minechat.core.kernel.wire.KernelWire.decode(com.mine.minechat.core.kernel.wire.KernelWire.encode(env)))
+        }
+        // 快照：终局后状态 + 在飞相位 + 时间线一次拿全（第二消费者中途接入的起手式）
+        // 时间线含内核自落的用户行；助手行走表现层端口（假件只记录不落表——落库断言见自持 Send 用例）
+        val snap = stack.kernel.snapshot("s1")
+        assertEquals(SessionState.IDLE, snap.view.state)
+        assertNull(snap.live)
+        assertEquals(1, snap.timeline.count { it.role == ChatRole.User })
     }
 
     @Test

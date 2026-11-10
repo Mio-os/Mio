@@ -43,6 +43,11 @@ class AgentKernel(
     // 内核事件流（无订阅者时静默丢弃）。
     private val _events = kotlinx.coroutines.flow.MutableSharedFlow<KernelEvent>(extraBufferCapacity = 128)
     val events: kotlinx.coroutines.flow.SharedFlow<KernelEvent> = _events.asSharedFlow()
+    // 信封事件流（#81 T10.1）：seq 每会话单调（emit 时盖章）；第二消费者（外部面/传输层）订阅口，UI 主路径不受影响。
+    private val _wireEvents = kotlinx.coroutines.flow.MutableSharedFlow<KernelEventEnvelope>(extraBufferCapacity = 128)
+    val wireEvents: kotlinx.coroutines.flow.SharedFlow<KernelEventEnvelope> = _wireEvents.asSharedFlow()
+    // 每会话事件序号（emit 时单调递增；热订阅接续点）。
+    private val seqs = ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicLong>()
 
     override fun inboxFor(sessionId: String): com.mine.minechat.core.agent.SessionInbox =
         inboxes.getOrPut(sessionId) {
@@ -125,6 +130,13 @@ class AgentKernel(
 
     override fun observe(sessionId: String): StateFlow<SessionView> =
         views.getOrPut(sessionId) { MutableStateFlow(sessionIdView(sessionId)) }.asStateFlow()
+
+    // 该会话的快照（#81 T10.3）：状态视图 + 在飞相位 + 时间线一次拿全（时间线经宿主接线；未接线 = 空）。
+    suspend fun snapshot(sessionId: String): SessionSnapshot = SessionSnapshot(
+        view = observe(sessionId).value,
+        live = liveRuns.liveFor(sessionId).value,
+        timeline = getTimelineFn?.invoke(sessionId) ?: emptyList(),
+    )
 
     // 该会话的在飞轮相位（UI 唯一派生源；null = 无在飞）。
     fun liveFor(sessionId: String): StateFlow<KernelLive?> = liveRuns.liveFor(sessionId)
@@ -209,7 +221,17 @@ class AgentKernel(
         records = records,
         store = store,
         liveRuns = liveRuns,
-        emit = { e -> _events.tryEmit(e) },
+        emit = { e ->
+            _events.tryEmit(e)
+            // 信封盖章（T10.1）：seq 每会话单调 + ts；与原始事件同一 emit 点，双流同源。
+            _wireEvents.tryEmit(
+                KernelEventEnvelope(
+                    seq = seqs.getOrPut(e.sessionId) { java.util.concurrent.atomic.AtomicLong() }.incrementAndGet(),
+                    ts = System.currentTimeMillis(),
+                    event = e,
+                ),
+            )
+        },
         publish = { publish(it) },
     )
 

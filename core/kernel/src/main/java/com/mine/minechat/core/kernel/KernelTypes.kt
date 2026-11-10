@@ -1,5 +1,6 @@
 package com.mine.minechat.core.kernel
 
+import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.RunSource
 
 // 内核公开类型：RunId / SessionView 等对外契约（RunSource 住 core:model，供工具面读唤醒源）。
@@ -53,4 +54,12 @@ data class KernelLive(
     val phase: TurnPhase = TurnPhase.ASSEMBLING,
     // 流程 Run 当前节点名
     val flowNode: String? = null,
+)
+
+// 会话快照（#81 T10.3）：第二消费者中途接入的起手式——状态视图 + 在飞相位 + 时间线一次拿全；
+// 热订阅接 wireEvents（seq 单调做接续点），跨进程/重启基线读 core:session 事件日志重建（不另建第二事件真相）。
+data class SessionSnapshot(
+    val view: SessionView,
+    val live: KernelLive?,
+    val timeline: List<ChatMessage>,
 )
