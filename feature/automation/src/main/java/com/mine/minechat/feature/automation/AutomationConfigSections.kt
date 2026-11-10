@@ -23,7 +23,7 @@ import com.mine.minechat.core.model.ExecutionKind
 
 // 详情页各配置分区（2026-11-10 收口）：执行类型 / 范围 / 配置（模型·预设·工具三行）。
 // 配置三行 = 全局配置同款（主标题 + 副标题 + 胶囊，空 = 未选择）；
-// 工具行值 = 已启用工具数（口径同聊天配置盒 toolsSummary），点行进工具页（六分区，住 feature:tools）。
+// 工具行值 = 已启用工具数（口径同聊天配置盒 toolsSummary），点行进工具页（七分区，住 feature:tools）。
 
 // 详情页弹层种类（模型 / 预设 / 助手）
 internal enum class DetailPicker { MODEL, PRESET, ASSISTANT }

@@ -77,7 +77,7 @@ class AutomationTaskViewModel(
 
     fun setPreset(presetId: String) = update { it.copy(presetId = presetId) }
 
-    // 工具组开关（工具页六分区回调）：开 = 追加去重，关 = 移除
+    // 工具组开关（工具页七分区回调）：开 = 追加去重，关 = 移除
     fun toggleToolGroup(groupId: String, enabled: Boolean) = update {
         it.copy(
             toolGroups = if (enabled) (it.toolGroups + groupId).distinct() else it.toolGroups - groupId,

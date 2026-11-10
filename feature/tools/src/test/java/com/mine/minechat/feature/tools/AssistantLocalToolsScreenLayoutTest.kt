@@ -46,7 +46,7 @@ class AssistantLocalToolsScreenLayoutTest {
         screen(emptyList())
     }
 
-    // 有数据：config 非空 ⇒ 六个分区全渲染。
+    // 有数据：config 非空 ⇒ 七个分区全渲染。
     @Test
     fun `助手本地工具页有数据能完成布局`() {
         screen(listOf(fakeAssistant()))

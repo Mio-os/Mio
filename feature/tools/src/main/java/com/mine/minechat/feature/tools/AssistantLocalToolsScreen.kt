@@ -30,6 +30,7 @@ import com.mine.minechat.feature.tools.component.ImageToolsSection
 import com.mine.minechat.feature.tools.component.KnowledgeBindDialog
 import com.mine.minechat.feature.tools.component.MemoryToolsSection
 import com.mine.minechat.feature.tools.component.SearchToolsSection
+import com.mine.minechat.feature.tools.component.SkillToolsSection
 import com.mine.minechat.feature.tools.component.WorkEnvBindDialog
 import com.mine.minechat.feature.tools.component.WorkEnvToolsSection
 import org.koin.androidx.compose.koinViewModel
@@ -75,6 +76,7 @@ fun AssistantLocalToolsScreen(
             config = config,
             onToggleTool = viewModel::onToggleTool,
         )
+        SkillToolsSection(config = config, onToggleTool = viewModel::onToggleTool)
         // Agent 分区：派发子代理 / 任务清单 / 定时唤醒三开关同区
         AgentToolsSection(config = config, onToggleTool = viewModel::onToggleTool)
     }
@@ -188,6 +190,7 @@ private fun AssistantLocalToolsPreview() {
             onBindImageModelClick = {},
         )
         MemoryToolsSection(config = config, onToggleTool = { _, _ -> })
+        SkillToolsSection(config = config, onToggleTool = { _, _ -> })
         AgentToolsSection(config = config, onToggleTool = { _, _ -> })
     }
 }

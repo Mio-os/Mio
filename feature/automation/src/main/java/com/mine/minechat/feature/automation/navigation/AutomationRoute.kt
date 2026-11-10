@@ -16,6 +16,6 @@ data class AutomationTaskRoute(val taskId: String) : NavKey
 @Serializable
 data class AutomationTaskEditorRoute(val taskId: String? = null) : NavKey
 
-// 任务工具子页（详情「配置 → 工具」）：六分区工具开关（正文 = feature:tools TaskToolsBody 经 app slot 注入）。
+// 任务工具子页（详情「配置 → 工具」）：七分区工具开关（正文 = feature:tools TaskToolsBody 经 app slot 注入）。
 @Serializable
 data class AutomationTaskToolsRoute(val taskId: String) : NavKey

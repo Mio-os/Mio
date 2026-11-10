@@ -8,7 +8,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import org.koin.androidx.compose.koinViewModel
 
-// 任务工具页（详情「配置 → 工具」→ 本页）：正文 = feature:tools 的六分区 TaskToolsBody，
+// 任务工具页（详情「配置 → 工具」→ 本页）：正文 = feature:tools 的七分区 TaskToolsBody，
 // 经 app 薄壳 slot 注入（禁止 feature 互依赖）；开关写 task.toolGroups（开 = 常驻，关 = 沉池靠 search_tools 揭示）。
 @Composable
 fun AutomationToolsScreen(

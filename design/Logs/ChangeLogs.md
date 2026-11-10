@@ -1,3 +1,44 @@
+## 2026-11-11 · 技能组配置面补齐（skill 工具目录页可见、会话/助手/任务配置页漏更修复）
+
+- **症状（用户报）**：skill 工具在「本地工具」目录页可见，但会话配置弹窗、助手开关页、自动化任务工具页配置时看不到技能分区——skill 组无处可开（默认全关 ⇒ skill/skill_list 永远进不了 localTools）。
+- **定罪**：M6 落地时只更新了目录展示面（`LocalToolsScreen` 按注册表过滤分区 + 字串），**配置开关面是硬编码分区组件清单**（`SessionLocalToolsBody`/`AssistantLocalToolsScreen`/`TaskToolsBody` 三体逐一拼装六分区），`SkillToolsSection` 组件压根没建、也没拼进三体——漏更实锤。
+- **改了什么**：
+  - **新组件**：`feature/tools/component/SkillToolsSection.kt`——「技能」分区单开关行（skill 组，勾选 = 常驻、不勾 = 沉池靠 search_tools 揭示），照 `MemoryToolsSection` 同形。
+  - **三体拼装**：会话（`SessionLocalToolsBody`）/ 助手（`AssistantLocalToolsScreen`）/ 任务（`TaskToolsBody`）均插在记忆与 Agent 分区之间（顺序对齐目录页），开关经既有 `onToggleTool` 通道写 `localTools`/`toolGroups`，VM 零改动（组 id 泛化）。
+  - **字串**：`tools_assistant_skill_section/group/group_desc` 三条（开关页口径「启用 skill 编目与全文回传」）。
+  - **注释纠偏**：三体 + feature:automation 四处「六分区」注释 →「七分区」（纯注释）。
+- **影响面**：仅工具配置 UI 分区清单 +1；工具注册表、VM 写入链、引擎注入判定零改动（`SKILL_TOOL_ID` 既有）。
+- **验证**：`:feature:tools`/`:feature:automation` `compileDebugKotlin` + `:feature:tools:testDebugUnitTest` + lineGate 全绿（不出包）。
+- **连带文档**：`design/docs/技能实现.md` §3 + `design/docs/配置面板实现.md` §3 + FILETREE（新增 SkillToolsSection 条目 + 六分区字样纠偏）+ 本条。
+
+## 2026-11-11 · 颜色模式应用内切换不实时生效修复（屏幕冻结在旧配色，退出重进才刷新）
+
+- **症状（用户报，两轮）**：① 系统深色 + 应用内改浅色，界面仍深色；② 应用内切换颜色模式无实时更新，退出应用重进才生效。写入链路本身健康（真机取证：DataStore `color_mode` 落盘 ✓、主题流毫秒级回流 ✓、镜像同步 ✓）。
+- **定罪（真机三探针 + javap）**：`animatedColorScheme` 的动画被**自激重组风暴**钉死在起点——
+  1. material3 `ColorScheme` **无 equals/hashCode 重写（引用相等，javap 实锤）**；
+  2. `MineChatTheme` 每次重组都 `resolveColorScheme(...)` 新建实例 ⇒ `LaunchedEffect(target)` 拿实例当 key，**每次重组都重启动画**（`snapTo(0)` + 重开 `animateTo`）；
+  3. `progress.value` 逐帧读取驱动重组 → 重组又重启动画 → **自激风暴**（第一版探针实测主题作用域 125 重组/秒）；
+  4. 每次 `animateTo` 在推进第一帧前就被下一次重启掐死 ⇒ `progress` 恒 0 ⇒ `lerpScheme(from, to, 0)` 恒返回旧色板 `from` ⇒ **屏幕冻结**；
+  5. 冷启动首组合 `to == target`（同一实例）不触发动画、无风暴，直接渲染持久化值 ⇒ 正是「退出重进就能刷新」的机理。
+  五点文件探针（WRITE→FLOW→UI→THEME→RENDER）实测：切换后写入→流交付→组合层更新全链 20~40ms 畅通，`darkTheme` 确实传入 `MineChatTheme`——断点唯一落在渲染端动画层。
+- **修法（Theme.kt 一处）**：目标色板 `remember(context, themeId, customThemes, darkTheme, dynamicColor)` 钉住实例——重组间引用稳定 ⇒ 动画只在真实切换时重启一次、360ms 干净跑完；风暴（125 重组/秒）随之消灭。修复后探针实测动画收敛曲线完整（0.184→0.659→0.918→targetBg，~400ms 一次到位）。
+- **知情项**：动态颜色（壁纸质）不再随重组刷新，需主题键变化才重解析——可接受权衡（本机 dynamicColor=false；换壁纸后切一次颜色模式即刷新）。
+- **验证**：`:core:designsystem:testDebugUnitTest` + `lineGate` 硬门 + `:app:assembleDebug`/`assembleRelease` 全绿；真机用户确认应用内切换实时生效（360ms 渐变）。取证过程中临时装过带探针的 debug 包（同签名覆盖、数据全保留），已出干净包装回。
+- **影响面**：仅 `Theme.kt` 目标色板解析一处；枚举映射/写入链路/设置 UI 零改动。
+
+## 2026-11-10 · 提供商级「思考回传」开关落地（历史轮思考随请求发回，默认开）
+
+- **背景（先问答后立项）**：用户发现 OpenAI 格式第二轮起请求体里没有思考字段。上网核实：DeepSeek V4 新思考模式（`thinking:{type:enabled}`）多轮/工具序列要求 assistant 消息回传 `reasoning_content`，不发会 400（langchain/Roo-Code/OpenHands/Reasonix 同款修复量产）；Claude 有官方「保留思考」（签名块回放）；Gemini 须原样 thoughtSignature（未落库，暂无 wire 效果）。旧 deepseek-reasoner「输入带 reasoning_content 报 400」规则已随模型退役反转。
+- **改了什么**：
+  - **模型/DB**：`Provider.thinkingPassback`（默认 true）+ `ProviderEntity.thinking_passback` 列；**主库 v53 → v54（清库重建，破坏性：装机后主库数据全清，含 API Key，需重配）**。
+  - **管线贯通**：思考原文/Claude 签名作为回传载荷随历史行透传——`PipelineHistoryMessage/HistLine/ChatHistoryLine/PresetMsg/PipelineMessage` +reasoning/thinkingSignatures、`HistorySegment`+reasoning，与 segments 同待遇（正则/宏/squash 只透传不改写，dropEmpty 不丢思考行）；收口在 `ChatInputMapper.historyOf(…, thinkingPassback)`（唯一入口守卫：关 = 载荷一律不进请求，工具配对照常只剥思考；只收 assistant 行）。
+  - **wire**：`PromptMessage`+reasoning；OpenAI 格式 assistant 行（纯文本/工具两形态）发 `reasoning_content`；Claude 复用既有 thinking 签名块通道（纯文本轮新增回放，工具段原有回放同受开关控制）；Gemini/Responses 不消费（文档记明留待后续）。
+  - **in-loop 工具环**：`ChatAgentPorts`/`TaskAgentRunner` 的 assistant 消息带本轮思考原文（受同一开关控制）——DeepSeek 思考模式工具序列 400 的对症修复。
+  - **UI**：提供商配置页「路径」下方、「启用提供商」上方新增裸开关「启用思考回传」（`PlainToggleRow`，默认开，即时落库同启用开关）。
+- **验证**：`:core:model/domain/network/repository/database/agent:test` 全绿 + `:feature:provider/chat:testDebugUnitTest` + lineGate + `:app:compileDebugKotlin`（新增 ThinkingPassbackTest 8 例 + ReasoningPassbackWireTest 5 例）。
+- **影响面**：提示词管线（新增透传字段，不改写行为零变化）、三协议请求体（开关关 = 与旧行为逐字节一致）、提供商页一行开关；Gemini/Responses 请求体零变化。
+- **连带文档**：`design/docs/提供商页面.md` §5 + `design/docs/发送请求生命周期.md` 消息形状表 + FILETREE（新增 2 测试文件条目）+ 本条。
+
 ## 2026-11-10 · HEAD 预存断裂修复 ×2（nav3 升级全量验证时暴露，非本次引入）
 
 - **定罪**：两处都在 HEAD 提交时即红/编不过（工作区当时仅本次 nav3 两文件改动），且 kernel/logcat/userprofile 均无 navigation3 依赖面——与 nav3 升级零关联。

@@ -108,6 +108,11 @@
     <string name="tools_local_group_skill">技能</string>
     <string name="tools_local_group_skill_desc">按需加载的技能包（编目 + 全文回传）</string>
 
+    <!-- 助手·本地工具开关页（技能组，#72 M6 配置面补齐） -->
+    <string name="tools_assistant_skill_section">技能</string>
+    <string name="tools_assistant_skill_group">技能</string>
+    <string name="tools_assistant_skill_group_desc">启用 skill 编目与全文回传，按需加载技能包</string>
+
     <!-- 本地工具列表页（Agent 分区，2026-10-22 合并：子代理 / 任务清单 / 定时唤醒均属 Agent） -->
     <string name="tools_local_section_agent">Agent</string>
     <string name="tools_local_group_agent">子代理</string>
