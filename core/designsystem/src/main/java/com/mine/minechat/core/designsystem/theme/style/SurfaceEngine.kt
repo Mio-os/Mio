@@ -136,18 +136,36 @@ class SurfaceEngine(
     @Composable
     fun surface(slot: SurfaceSlot): SurfaceStyle =
         surface(slot, backdropHazeFor(LocalBackdrop.current))
+
+    // 全局接管解析（正规化）：全局档优先、内联兜底——非槽位表面（内联件）经此吃全局配置
+    internal fun specWithGlobal(fallback: SurfaceSpec): SurfaceSpec = config.global ?: fallback
+
+    // 全局接管渲染态：None→透明纯色（适配器场景 = 无色）
+    @Composable
+    fun surfaceOrGlobal(fallback: SurfaceSpec): SurfaceStyle = resolveSurfaceStyle(specWithGlobal(fallback))
 }
 
-// 纯色表面快捷解析：主题槽位 → 渲染态样式（T1 迁移形态；用户点名覆盖时升格为槽位进包）
+// 内联表面快捷解析（正规化后）：全局档优先、内联兜底——全体内联件自动吃全局配置
+// （空配置 = 内联纯色 = 现状观感；全局 None = 无色、Solid = 换纯色、渐变/图片全树生效）
 @Composable
 fun solidStyle(slot: SchemeColorSlot, alpha: Float = 1f): SurfaceStyle =
-    resolveSurfaceStyle(SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Scheme(slot), alpha)))
+    LocalSurfaceEngine.current.surfaceOrGlobal(
+        SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Scheme(slot), alpha)),
+    )
 
-// M3 宿主 adapter：槽位纯色 → Color 值（Scaffold containerColor / 渐隐 Brush 等
-// 需要「色值」而非 Modifier 的场合；无材质限制，未来换 Spec 即换面）
+// M3 宿主 adapter（正规化后）：全局档优先；全局渐变/图片适配器吃不了 → 回内联纯色
 @Composable
-fun solidColor(slot: SchemeColorSlot): Color =
-    (solidStyle(slot).fill as? SurfaceFill.Solid)?.color ?: Color.Transparent
+fun solidColor(slot: SchemeColorSlot): Color {
+    val inline = SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Scheme(slot)))
+    return when (val f = LocalSurfaceEngine.current.surfaceOrGlobal(inline).fill) {
+        is SurfaceFill.Solid -> f.color
+        else -> (resolveSurfaceStyle(inline).fill as SurfaceFill.Solid).color
+    }
+}
+
+// 主题槽位实色（纯内联，不吃全局档）：编辑器色板等「展示主题本身」的场合
+@Composable
+fun schemeSlotColor(slot: SchemeColorSlot): Color = schemeColor(slot)
 
 // 默认引擎 = 玻璃关（@Preview / 未注入页面 / 恒颗粒表面一律落颗粒包，与旧 surfaceStylePack(false) 同观感）
 private val DefaultEngine = SurfaceEngine(glassEnabled = false)

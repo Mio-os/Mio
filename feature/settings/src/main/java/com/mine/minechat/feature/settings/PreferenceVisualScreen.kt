@@ -28,7 +28,6 @@ fun PreferenceVisualScreen(
     onBack: () -> Unit = {},
     onThemeConfigClick: () -> Unit = {},
     onFontConfigClick: () -> Unit = {},
-    onMaterialClick: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showFontSizeSheet by remember { mutableStateOf(false) }
@@ -53,7 +52,6 @@ fun PreferenceVisualScreen(
         onScrollBounceToggle = viewModel::onScrollBounceToggle,
         onThemeConfigClick = onThemeConfigClick,
         onFontConfigClick = onFontConfigClick,
-        onMaterialClick = onMaterialClick,
         onFontSizeClick = { showFontSizeSheet = true },
         onFontWeightClick = { showFontWeightSheet = true },
     )
@@ -107,7 +105,6 @@ private fun PreferenceVisualScreenContent(
     onScrollBounceToggle: (Boolean) -> Unit,
     onThemeConfigClick: () -> Unit,
     onFontConfigClick: () -> Unit,
-    onMaterialClick: () -> Unit,
     onFontSizeClick: () -> Unit,
     onFontWeightClick: () -> Unit,
 ) {
@@ -119,7 +116,6 @@ private fun PreferenceVisualScreenContent(
             dynamicColor = dynamicColor,
             onDynamicColorToggle = onDynamicColorToggle,
             onThemeConfigClick = onThemeConfigClick,
-            onMaterialClick = onMaterialClick,
         )
         VisualFontGroup(
             fontSize = fontSize,
@@ -169,7 +165,6 @@ private fun PreferenceVisualScreenPreview() {
             onScrollBounceToggle = {},
             onThemeConfigClick = {},
             onFontConfigClick = {},
-            onMaterialClick = {},
             onFontSizeClick = {},
             onFontWeightClick = {},
         )

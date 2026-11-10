@@ -444,6 +444,14 @@
 - **验证**：`:core:database/repository/memory/tools/domain` 编译 + 单测（工具语境/预设形状/fork 窗口选取与接线重写）+ `:feature:chat:compileDebugKotlin` + `:app:compileDebugKotlin` 全绿；lineGate / assembleDebug / 装机随批收尾。
 - **连带**：`子代理派发统一/方案.md`（新立法档案）；`docs/子代理会话实现.md`（§1/§4/§5/§7 改写 + §8 分叉 + §9 沉淀子代理新增）；FILETREE（新件 + 改写 + 墓碑）；本条。
 
+## 2026-11-11 · 材质系统正规化：引擎接管全局 + 编辑器内部化（用户拍板）
+
+- **触发**：用户令——材质页面退出用户面，引擎接管全局所有 UI 表面（无色/纯色为主力用法）。
+- **改了什么**：① 引擎 `specWithGlobal/surfaceOrGlobal` + `solidStyle/solidColor` 升格「全局档优先、内联兜底」——40+ 内联件零调用点改动自动吃全局配置；② MainActivity 根层 provide 带配置引擎（玻璃关），底栏/提示条槽位覆盖自此生效，聊天页玻璃引擎覆盖不变；③ 材质编辑器入口从外观页撤下、移进偏好·调试页（内部工具保留）；④ 编辑器色板 `schemeSlotColor` 纯内联豁免（展示主题本身不吃全局档）；⑤ 引擎单测 +2。
+- **影响什么逻辑**：空配置 = 现状观感逐像素不变；全局档设 None/Solid/渐变/图片→全树表面（含设置页卡片/气泡/底栏/提示条）即时跟随；M3 容器色适配器对渐变/图片回内联纯色。
+- **验证**：`:app` 编译 + designsystem/settings 单测 + lineGate 全绿。真机目验归用户（清单见交付汇报）。
+- **连带**：材质系统方案 §6 P5-c；FILETREE（SurfaceEngine/MainActivity/外观页/调试页/编辑器条目）；本条。
+
 ## 2026-11-09 · 修复：图片材质重进黑屏（Coil3 state 是 StateFlow 非 Compose 快照，加载完成不触发重绘）
 
 - **触发**：用户真机报障——选图预览正常，返回重开变黑，拖滑块才恢复；配置未丢但渲染不自动恢复。

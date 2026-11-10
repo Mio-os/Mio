@@ -43,7 +43,6 @@ internal fun EntryProviderScope<NavKey>.preferenceEntries(backStack: NavBackStac
             onBack = { backStack.removeLastOrNull() },
             onThemeConfigClick = { backStack.add(SettingsThemeConfigRoute) },
             onFontConfigClick = { backStack.add(SettingsFontConfigRoute) },
-            onMaterialClick = { backStack.add(PreferenceMaterialRoute) },
         )
     }
     entry<PreferenceMaterialRoute> {
@@ -59,7 +58,10 @@ internal fun EntryProviderScope<NavKey>.preferenceEntries(backStack: NavBackStac
         PreferenceGeneralScreen(onBack = { backStack.removeLastOrNull() })
     }
     entry<PreferenceDebugRoute> {
-        PreferenceDebugScreen(onBack = { backStack.removeLastOrNull() })
+        PreferenceDebugScreen(
+            onBack = { backStack.removeLastOrNull() },
+            onMaterialClick = { backStack.add(PreferenceMaterialRoute) },
+        )
     }
     entry<SettingsThemeConfigRoute> {
         SettingsThemeConfigScreen(

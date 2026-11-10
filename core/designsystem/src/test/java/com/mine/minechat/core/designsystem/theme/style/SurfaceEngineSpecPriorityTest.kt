@@ -45,4 +45,18 @@ class SurfaceEngineSpecPriorityTest {
         )
         assertEquals(overrideSpec, engine.specFor(SurfaceSlot.Composer, useGlass = false))
     }
+
+    @Test
+    fun `全局接管 - 全局档优先于内联兜底`() {
+        val fallback = SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Absolute(9)))
+        val engine = SurfaceEngine(glassEnabled = false, config = MaterialConfig(global = globalSpec))
+        assertEquals(globalSpec, engine.specWithGlobal(fallback))
+    }
+
+    @Test
+    fun `全局接管 - 空全局回内联兜底`() {
+        val fallback = SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Absolute(9)))
+        val engine = SurfaceEngine(glassEnabled = false, config = MaterialConfig())
+        assertEquals(fallback, engine.specWithGlobal(fallback))
+    }
 }

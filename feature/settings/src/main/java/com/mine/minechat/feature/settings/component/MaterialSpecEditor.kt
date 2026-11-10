@@ -37,6 +37,7 @@ import com.mine.minechat.core.designsystem.theme.style.ImageSource
 import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
 import com.mine.minechat.core.designsystem.theme.style.SurfaceSpec
 import com.mine.minechat.core.designsystem.theme.style.resolveSurfaceStyle
+import com.mine.minechat.core.designsystem.theme.style.schemeSlotColor
 import com.mine.minechat.core.designsystem.theme.style.solidColor
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.feature.settings.R
@@ -146,7 +147,8 @@ private fun ColorPaletteRow(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(CircleShape)
-                        .background(solidColor(slot))
+                        // 色板展示主题槽位本身：纯内联，不吃全局档
+                        .background(schemeSlotColor(slot))
                         .then(
                             if (slot == selected) {
                                 Modifier.border(2.dp, Color.Black.copy(alpha = 0.6f), CircleShape)

@@ -12,17 +12,19 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.settings.component.preferenceSwitch
 import org.koin.androidx.compose.koinViewModel
 
-// 偏好·调试子页：网络调试开关（HTTP 响应体记录），写入即同步到拦截器
+// 偏好·调试子页：网络调试开关 + 材质编辑器内部入口（正规化后编辑器不再面向用户）
 @Composable
 fun PreferenceDebugScreen(
     viewModel: SettingsViewModel = koinViewModel(),
     onBack: () -> Unit = {},
+    onMaterialClick: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     PreferenceDebugScreenContent(
         httpBody = uiState.httpBody,
         onBack = onBack,
         onHttpBodyToggle = viewModel::onHttpBodyToggle,
+        onMaterialClick = onMaterialClick,
     )
 }
 
@@ -31,6 +33,7 @@ private fun PreferenceDebugScreenContent(
     httpBody: Boolean,
     onBack: () -> Unit,
     onHttpBodyToggle: (Boolean) -> Unit,
+    onMaterialClick: () -> Unit,
 ) {
     SettingsPage(
         title = stringResource(R.string.settings_group_debug),
@@ -38,6 +41,13 @@ private fun PreferenceDebugScreenContent(
     ) {
         CardGroup(title = { Text(stringResource(R.string.settings_sub_network)) }) {
             preferenceSwitch(R.string.settings_item_http_body, R.string.settings_item_http_body_desc, httpBody, onHttpBodyToggle)
+        }
+        CardGroup {
+            item(
+                onClick = onMaterialClick,
+                headlineContent = { Text(stringResource(R.string.settings_material_editor)) },
+                supportingContent = { Text(stringResource(R.string.settings_material_editor_desc)) },
+            )
         }
     }
 }
@@ -50,6 +60,7 @@ private fun PreferenceDebugScreenPreview() {
             httpBody = false,
             onBack = {},
             onHttpBodyToggle = {},
+            onMaterialClick = {},
         )
     }
 }
