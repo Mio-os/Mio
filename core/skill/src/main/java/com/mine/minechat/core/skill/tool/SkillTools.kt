@@ -40,13 +40,15 @@ class SkillListTool(private val repo: SkillRepository) : Tool {
             if (e is CancellationException) throw e
             return ToolResultContent("❌ 技能目录扫描失败：${e.message ?: e.javaClass.simpleName}", isError = true)
         }
-        if (result.summaries.isEmpty()) {
-            return ToolResultContent("当前没有已安装的技能（空目录）。")
+        // 只列可加载的（SKILL.md 在场）；缺 SKILL.md 的技能目录不进编目
+        val loadable = result.summaries.filter { it.hasSkillMd }
+        if (loadable.isEmpty()) {
+            return ToolResultContent("当前没有可用的技能（没有含 SKILL.md 的技能目录）。")
         }
-        val lines = result.summaries.joinToString("\n") {
+        val lines = loadable.joinToString("\n") {
             "· ${SkillFrontmatter.catalogLine(it.name, it.description)}"
         }
-        return ToolResultContent("可用技能 ${result.summaries.size} 个：\n$lines")
+        return ToolResultContent("可用技能 ${loadable.size} 个：\n$lines")
     }
 }
 

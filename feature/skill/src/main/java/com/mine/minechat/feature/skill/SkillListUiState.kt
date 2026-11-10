@@ -8,7 +8,6 @@ data class SkillListUiState(
     val loading: Boolean = true,
     val showCreateDialog: Boolean = false,
     val createName: String = "",
-    val createDescription: String = "",
     val deleteTarget: SkillSummary? = null,
     val error: String? = null,
 ) {

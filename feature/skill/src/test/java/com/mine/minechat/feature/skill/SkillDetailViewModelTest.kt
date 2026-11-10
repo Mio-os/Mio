@@ -69,6 +69,20 @@ class SkillDetailViewModelTest {
     }
 
     @Test
+    fun createSkillMdAtRootPrefillsTemplate() = runTest(dispatcher) {
+        // 技能根新建 SKILL.md 预填 frontmatter 模板（2026-11-10 用户裁定：SKILL.md 由用户自建）
+        val vm = SkillDetailViewModel(repo)
+        vm.load("a")
+        advanceUntilIdle()
+        vm.onCreateFileClick()
+        vm.onNameChange("SKILL.md")
+        vm.onCreateConfirm()
+        advanceUntilIdle()
+        assertEquals("SKILL.md", repo.lastWritePath)
+        assertTrue(repo.lastWriteContent?.contains("name: a") == true)
+    }
+
+    @Test
     fun createFolderLandsInCurrentFolder() = runTest(dispatcher) {
         val vm = SkillDetailViewModel(repo)
         vm.load("a")
@@ -107,7 +121,8 @@ private class FakeTreeRepo : SkillRepository {
         listOf(SkillSummary("a", "描述", 2, true, 0)),
     )
 
-    override suspend fun create(name: String, description: String) = true
+    override suspend fun create(name: String) = true
+    override fun skillMdTemplate(skillName: String) = "---\nname: $skillName\ndescription: 占位\n---\n"
     override suspend fun delete(name: String) = true
 
     override suspend fun tree(name: String, relPath: String): List<SkillFileEntry> = if (relPath.isBlank()) {

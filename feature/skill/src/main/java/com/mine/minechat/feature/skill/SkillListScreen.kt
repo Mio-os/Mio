@@ -41,7 +41,6 @@ fun SkillListScreen(
         onSkillClick = onSkillClick,
         onCreateClick = viewModel::onCreateClick,
         onNameChange = viewModel::onNameChange,
-        onDescriptionChange = viewModel::onDescriptionChange,
         onDialogDismiss = viewModel::onDialogDismiss,
         onCreateConfirm = viewModel::onCreateConfirm,
         onDeleteRequest = viewModel::onDeleteRequest,
@@ -57,7 +56,6 @@ private fun SkillListScreenContent(
     onSkillClick: (SkillSummary) -> Unit,
     onCreateClick: () -> Unit,
     onNameChange: (String) -> Unit,
-    onDescriptionChange: (String) -> Unit,
     onDialogDismiss: () -> Unit,
     onCreateConfirm: () -> Unit,
     onDeleteRequest: (SkillSummary) -> Unit,
@@ -104,7 +102,6 @@ private fun SkillListScreenContent(
     SkillListDialogs(
         uiState = uiState,
         onNameChange = onNameChange,
-        onDescriptionChange = onDescriptionChange,
         onDialogDismiss = onDialogDismiss,
         onCreateConfirm = onCreateConfirm,
         onDeleteConfirm = onDeleteConfirm,
@@ -139,12 +136,11 @@ private fun SkillListBody(
     }
 }
 
-// 弹窗组：新建（名称 + 描述）+ 删除确认
+// 弹窗组：新建（仅名称——目录即技能，SKILL.md 详情页自建）+ 删除确认
 @Composable
 private fun SkillListDialogs(
     uiState: SkillListUiState,
     onNameChange: (String) -> Unit,
-    onDescriptionChange: (String) -> Unit,
     onDialogDismiss: () -> Unit,
     onCreateConfirm: () -> Unit,
     onDeleteConfirm: () -> Unit,
@@ -152,10 +148,8 @@ private fun SkillListDialogs(
     if (uiState.showCreateDialog) {
         SkillCreateDialog(
             name = uiState.createName,
-            description = uiState.createDescription,
             canSubmit = uiState.canCreate,
             onNameChange = onNameChange,
-            onDescriptionChange = onDescriptionChange,
             onDismiss = onDialogDismiss,
             onConfirm = onCreateConfirm,
         )
@@ -185,7 +179,6 @@ private fun SkillListScreenEmptyPreview() {
             onSkillClick = {},
             onCreateClick = {},
             onNameChange = {},
-            onDescriptionChange = {},
             onDialogDismiss = {},
             onCreateConfirm = {},
             onDeleteRequest = {},
@@ -209,7 +202,6 @@ private fun SkillListScreenListPreview() {
             onSkillClick = {},
             onCreateClick = {},
             onNameChange = {},
-            onDescriptionChange = {},
             onDialogDismiss = {},
             onCreateConfirm = {},
             onDeleteRequest = {},

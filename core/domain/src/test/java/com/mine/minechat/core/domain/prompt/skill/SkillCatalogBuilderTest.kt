@@ -8,7 +8,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-// 技能目录池构造器单测：格式（· 名字：描述）/ 顺序 = 仓库扫描序 / 空目录 = 空串
+// 技能目录池构造器单测：格式（· 名字：描述）/ 顺序 = 仓库扫描序 / 缺 SKILL.md 不进编目 / 空目录 = 空串
 class SkillCatalogBuilderTest {
 
     @Test
@@ -27,12 +27,25 @@ class SkillCatalogBuilderTest {
         assertEquals("", SkillCatalogBuilder.build(FakeRepo(emptyList())))
     }
 
+    @Test
+    fun skillWithoutSkillMdExcluded() = runTest {
+        // 缺 SKILL.md = 不可加载，进目录只会误导模型命中后调 skill 失败
+        val repo = FakeRepo(
+            listOf(
+                SkillSummary("空技能", "（缺 SKILL.md）", 0, false, 0),
+                SkillSummary("ok", "可用", 1, true, 0),
+            ),
+        )
+        assertEquals("· ok：可用", SkillCatalogBuilder.build(repo))
+    }
+
     private class FakeRepo(
         private val summaries: List<SkillSummary>,
     ) : SkillRepository {
         override val errorMessage: String? = null
         override suspend fun list() = ListSkillResult(summaries)
-        override suspend fun create(name: String, description: String) = true
+        override suspend fun create(name: String) = true
+        override fun skillMdTemplate(skillName: String) = "---\nname: $skillName\n---\n"
         override suspend fun delete(name: String) = true
         override suspend fun tree(name: String, relPath: String): List<SkillFileEntry>? = emptyList()
         override suspend fun readText(name: String, relPath: String): String? = null

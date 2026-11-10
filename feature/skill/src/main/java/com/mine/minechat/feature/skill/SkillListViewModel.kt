@@ -33,23 +33,18 @@ class SkillListViewModel(
 
     fun onNameChange(name: String) = _uiState.update { it.copy(createName = name) }
 
-    fun onDescriptionChange(description: String) = _uiState.update { it.copy(createDescription = description) }
-
     fun onDialogDismiss() = _uiState.update {
-        it.copy(showCreateDialog = false, createName = "", createDescription = "", deleteTarget = null)
+        it.copy(showCreateDialog = false, createName = "", deleteTarget = null)
     }
 
-    // 确认创建：<name>/SKILL.md（frontmatter 模板）；失败回错误文本
+    // 确认创建：只建目录（名称即技能名）；SKILL.md 由用户在详情页自建（2026-11-10 用户裁定）
     fun onCreateConfirm() {
         val name = _uiState.value.createName.trim()
-        val description = _uiState.value.createDescription.trim()
         if (name.isEmpty()) return
         viewModelScope.launch {
-            val ok = repo.create(name, description)
+            val ok = repo.create(name)
             if (ok) {
-                _uiState.update {
-                    it.copy(showCreateDialog = false, createName = "", createDescription = "", error = null)
-                }
+                _uiState.update { it.copy(showCreateDialog = false, createName = "", error = null) }
                 refresh()
             } else {
                 _uiState.update { it.copy(error = repo.errorMessage ?: "创建失败") }

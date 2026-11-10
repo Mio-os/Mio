@@ -10,8 +10,11 @@ interface SkillRepository {
     // 技能摘要列表（目录名序）；扫描失败 = 空列表 + errorMessage
     suspend fun list(): ListSkillResult
 
-    // 创建技能：<name>/SKILL.md（frontmatter 模板带 name + description）；name 非法/撞名 = false + 错误
-    suspend fun create(name: String, description: String): Boolean
+    // 创建技能：只建目录（名称即目录名）；SKILL.md 与附属文件由用户在详情页自建——不自动生成
+    suspend fun create(name: String): Boolean
+
+    // SKILL.md frontmatter 模板（用户在详情页新建 SKILL.md 时预填；name = 技能目录名，description 占位待编辑）
+    fun skillMdTemplate(skillName: String): String
 
     // 删除整个技能目录；false = 不存在
     suspend fun delete(name: String): Boolean

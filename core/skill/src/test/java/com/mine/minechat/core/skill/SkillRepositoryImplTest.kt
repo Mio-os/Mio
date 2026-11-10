@@ -21,18 +21,21 @@ class SkillRepositoryImplTest {
     @Test
     fun createThenListAndTree() = runTest {
         val (repo, _) = newRepo()
-        assertTrue(repo.create("写作风格", "统一行文风格"))
-        val list = repo.list()
-        assertEquals(1, list.summaries.size)
-        val summary = list.summaries.first()
-        assertEquals("写作风格", summary.name)
-        assertEquals("统一行文风格", summary.description)
-        assertTrue(summary.hasSkillMd)
-        assertEquals(1, summary.fileCount)
+        assertTrue(repo.create("写作风格"))
+        // 创建 = 只建目录（SKILL.md 不自动生成，2026-11-10 用户裁定）
+        val created = repo.list().summaries.single()
+        assertEquals("写作风格", created.name)
+        assertFalse(created.hasSkillMd)
+        assertEquals(0, created.fileCount)
 
-        // 附属文件与目录
+        // 用户在详情页自建 SKILL.md（模板预填）+ 附属文件与目录
+        assertTrue(repo.writeText("写作风格", "SKILL.md", repo.skillMdTemplate("写作风格")))
         assertTrue(repo.createFolder("写作风格", "references"))
         assertTrue(repo.writeText("写作风格", "references/api.md", "# API 笔记"))
+        val listed = repo.list().summaries.single()
+        assertTrue(listed.hasSkillMd)
+        assertEquals(2, listed.fileCount)
+
         val tree = repo.tree("写作风格", "")
         assertNotNull(tree)
         assertEquals(2, tree.size) // SKILL.md + references/
@@ -44,9 +47,19 @@ class SkillRepositoryImplTest {
     }
 
     @Test
+    fun skillMdTemplateCarriesFrontmatter() {
+        val (repo, _) = newRepo()
+        val template = repo.skillMdTemplate("a")
+        assertTrue(template.startsWith("---\n"))
+        assertTrue(template.contains("name: a"))
+        assertTrue(template.contains("description:"))
+    }
+
+    @Test
     fun readTextReturnsSkillMd() = runTest {
         val (repo, _) = newRepo()
-        assertTrue(repo.create("a", "描述"))
+        assertTrue(repo.create("a"))
+        assertTrue(repo.writeText("a", "SKILL.md", repo.skillMdTemplate("a")))
         val text = repo.readText("a", "SKILL.md")
         assertNotNull(text)
         assertTrue(text.contains("name: a"))
@@ -62,23 +75,23 @@ class SkillRepositoryImplTest {
     @Test
     fun createDuplicateRejected() = runTest {
         val (repo, _) = newRepo()
-        assertTrue(repo.create("a", "x"))
-        assertFalse(repo.create("a", "y"))
+        assertTrue(repo.create("a"))
+        assertFalse(repo.create("a"))
         assertEquals("已有同名技能", repo.errorMessage)
     }
 
     @Test
     fun createIllegalNameRejected() = runTest {
         val (repo, _) = newRepo()
-        assertFalse(repo.create("../escape", "x"))
-        assertFalse(repo.create("a/b", "x"))
-        assertFalse(repo.create("  ", "x"))
+        assertFalse(repo.create("../escape"))
+        assertFalse(repo.create("a/b"))
+        assertFalse(repo.create("  "))
     }
 
     @Test
     fun pathEscapeRejected() = runTest {
         val (repo, _) = newRepo()
-        assertTrue(repo.create("a", "x"))
+        assertTrue(repo.create("a"))
         // .. 前缀一律拒（守卫设在入口，canonical 化不参与放行）
         assertNull(repo.readText("a", "../../主库.db"))
         assertNull(repo.readText("a", "../a/SKILL.md"))
@@ -89,7 +102,7 @@ class SkillRepositoryImplTest {
     @Test
     fun deleteEntryAndDeleteSkill() = runTest {
         val (repo, _) = newRepo()
-        assertTrue(repo.create("a", "x"))
+        assertTrue(repo.create("a"))
         assertTrue(repo.writeText("a", "notes.md", "n"))
         assertTrue(repo.deleteEntry("a", "notes.md"))
         assertFalse(repo.deleteEntry("a", "")) // 拒删技能根
@@ -120,12 +133,12 @@ class SkillRepositoryImplTest {
     @Test
     fun catalogDigestStableAndSensitive() = runTest {
         val (repo, _) = newRepo()
-        assertTrue(repo.create("a", "x"))
-        assertTrue(repo.create("b", "y"))
+        assertTrue(repo.create("a"))
+        assertTrue(repo.create("b"))
         val d1 = catalogDigest(repo.list().summaries)
         val d2 = catalogDigest(repo.list().summaries)
         assertEquals(d1, d2) // 同目录稳定
-        assertTrue(repo.create("c", "z"))
+        assertTrue(repo.create("c"))
         val d3 = catalogDigest(repo.list().summaries)
         assertTrue(d1 != d3) // 目录变化必变
     }

@@ -53,7 +53,7 @@ class SkillDetailViewModel(
         it.copy(showCreateSheet = false, showCreateDialog = false, createName = "", deleteTarget = null)
     }
 
-    // 确认新建：文件（空文本落盘）/ 文件夹；名字拼进当前目录
+    // 确认新建：文件（技能根新建 SKILL.md 预填 frontmatter 模板，其余空文本）/ 文件夹；名字拼进当前目录
     fun onCreateConfirm() {
         val state = _uiState.value
         val name = state.createName.trim()
@@ -61,7 +61,12 @@ class SkillDetailViewModel(
         val relPath = joinRel(state.currentPath, name)
         viewModelScope.launch {
             val ok = if (state.createFileKind) {
-                repo.writeText(state.skillName, relPath, "")
+                val content = if (state.currentPath.isBlank() && name == SKILL_MD_NAME) {
+                    repo.skillMdTemplate(state.skillName)
+                } else {
+                    ""
+                }
+                repo.writeText(state.skillName, relPath, content)
             } else {
                 repo.createFolder(state.skillName, relPath)
             }
@@ -100,4 +105,9 @@ class SkillDetailViewModel(
 
     private fun joinRel(parent: String, child: String): String =
         if (parent.isBlank()) child else "$parent/$child"
+
+    companion object {
+        // 技能指令文件的标准名（Agent Skills 开放标准；新建它时预填 frontmatter 模板）
+        const val SKILL_MD_NAME = "SKILL.md"
+    }
 }

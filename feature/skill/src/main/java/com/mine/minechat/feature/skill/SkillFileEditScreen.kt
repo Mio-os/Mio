@@ -70,7 +70,8 @@ private fun SkillFileEditBody(
             value = state.content,
             onValueChange = onContentChange,
             modifier = Modifier.fillMaxWidth(),
-            minLines = 16,
+            // 上限 = 公共组件 EditorFieldMaxLines(12)：minLines 不得超过，否则组件断言崩溃（2026-11-10 真机定罪）
+            minLines = 12,
         )
         Row(modifier = Modifier.padding(horizontal = 4.dp)) {
             state.error?.let { error ->

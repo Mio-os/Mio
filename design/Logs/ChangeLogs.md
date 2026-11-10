@@ -1,3 +1,15 @@
+## 2026-11-10 · 技能创建流收口（用户裁定三合一）+ 文件编辑页崩溃修复（装机走查回报）
+
+- **真机定罪（crash-20261110-151253-dump.txt 15:12 段）**：`IllegalArgumentException: Expected 1 ≤ minHeightInLines ≤ maxHeightInLines, were 16, 12`——技能文件编辑页 `EditorTextField(minLines = 16)` 超公共组件多行上限 `EditorFieldMaxLines(12)`，点开 SKILL.md 即炸。修 = minLines 12（KDoc 记死上限防再犯）。
+- **用户裁定（创建流三合一）**：① 创建技能**只要名称**（描述字段撤——描述住 SKILL.md frontmatter，用户自己写）；② 创建 = **只建目录，不自动生成 SKILL.md**；③ SKILL.md 由用户在详情页当普通文件自建——**技能根新建 SKILL.md 预填 frontmatter 模板**（name = 技能名，description 占位待编辑）。
+- **改了什么**：
+  - **SkillRepository（domain 接口）**：`create(name)` 签名收窄（描述参数删）+ 新增 `skillMdTemplate(skillName)`（模板唯一权威住 core:skill，防 feature 层复制格式知识漂移）。
+  - **core:skill**：create = mkdirs only；skillMdTemplate = SkillFrontmatter.template + 占位描述；**编目过滤——`skill_list` 只列 SKILL.md 在场的技能**（缺它 = 不可加载，进编目只会误导模型命中后调 skill 失败）；`{{skill}}` 目录池同过滤（SkillCatalogBuilder.filter { hasSkillMd }）。
+  - **feature:skill**：新建弹窗只剩名称输入；详情页新建文件时技能根 `SKILL.md` 预填模板（其余空文本）；空态文案指路「技能指令写在 SKILL.md」；编辑页 minLines 修复。
+- **验证**：`:core:domain:test` + `:core:skill:test` + `:feature:skill:testDebugUnitTest` + lineGate + assembleRelease 全绿（新增/改例：SKILL.md 模板预填、缺 SKILL.md 不进编目、create 只建目录）。
+- **影响面**：技能 UI 创建流 + 仓库签名 + 编目过滤；workenv/工具面零变化；旧技能目录（已带 SKILL.md）不受影响。
+- **连带文档**：FILETREE（skill 区 7 行改）+ 技能实现.md §1/§3 + 分家台账 T6.1 附记 + 本条。
+
 ## 2026-11-10 · {{skill}} L1 目录注入宏落地（#72 M6 T6.4-①，宏池形态）+ 临时技能双形态封闭
 
 - **用户拍板**：① 临时 skill **暂时封闭**；② 目录注入先做，且**不走 DSH 持久消息**——做成跟记忆一样的**混用池子**：新宏 `{{skill}}` 只承载**描述**（不是正文），全部技能按序入池，**由宏引擎决定位置**（用户在预设摆宏才生效）。

@@ -24,18 +24,24 @@ class SkillToolsTest {
         val tools = skillTools(repo)
         val listTool = tools.first { it.definition.name == "skill_list" }
         val result = listTool.invoke(buildJsonObject { }, call(listTool))
-        assertTrue(result.text.contains("没有已安装的技能"))
+        assertTrue(result.text.contains("没有可用的技能"))
         assertFalse(result.isError)
     }
 
     @Test
     fun listAndLoadSkill() = runTest {
-        assertTrue(repo.create("excel", "Excel 公式排错"))
+        assertTrue(repo.create("excel"))
+        // SKILL.md 用户自建（模板预填）——缺它不进编目
+        val beforeList = repo.list().summaries.single()
+        assertTrue(!beforeList.hasSkillMd)
         val tools = skillTools(repo)
         val listTool = tools.first { it.definition.name == "skill_list" }
+        val emptyResult = listTool.invoke(buildJsonObject { }, call(listTool))
+        assertTrue(emptyResult.text.contains("没有可用的技能"))
+
+        assertTrue(repo.writeText("excel", "SKILL.md", repo.skillMdTemplate("excel")))
         val listResult = listTool.invoke(buildJsonObject { }, call(listTool))
         assertTrue(listResult.text.contains("excel"))
-        assertTrue(listResult.text.contains("Excel 公式排错"))
 
         val skillTool = tools.first { it.definition.name == "skill" }
         val loadResult = skillTool.invoke(

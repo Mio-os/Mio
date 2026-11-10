@@ -883,22 +883,22 @@ MineChat/  (D:\Mine\MineChat)
 │           ├── main/
 │           │   ├── java/com/mine/minechat/feature/skill/
 │           │   │   ├── SkillListScreen.kt · 列表页薄壳（SettingsPage + **右上角加号 → 新建技能弹窗**；EntityCard 列〔副题 = 描述 · N 个文件〕+ 三点 → EntityActionSheet 删除 → ConfirmDeleteDialog；空态 EmptyStateHint；@Preview 双帧）
-│           │   │   ├── SkillListViewModel.kt · 列表页 VM（扫描刷新制：init refresh + 每操作后重扫——文件系统即真相无流可订；弹窗态独立持有；创建失败回 errorMessage）
+│           │   │   ├── SkillListViewModel.kt · 列表页 VM（扫描刷新制：init refresh + 每操作后重扫——文件系统即真相无流可订；弹窗态独立持有；**创建只收名称、失败回 errorMessage**）
 │           │   │   ├── SkillListUiState.kt · 列表 UiState（summaries + loading + 创建弹窗三件 + deleteTarget + error；canCreate = 名非空）
 │           │   │   ├── SkillDetailScreen.kt · 详情页薄壳（**展示该 skill 的文件资产**：目录级浏览〔currentPath 推进/返回上级〕+ 点文件 → SkillFileEditRoute；**右上角加号 → 动作弹层二选一：新建文件/新建文件夹**；条目三点删除 → 确认弹窗；@Preview）
-│           │   │   ├── SkillDetailViewModel.kt · 详情页 VM（load 幂等 / navigate(relPath) 推进 / navigateUp 父目录 / 新建文件=writeText 空文本·新建文件夹=createFolder 落位当前目录 / 删除后重扫）
+│           │   │   ├── SkillDetailViewModel.kt · 详情页 VM（load 幂等 / navigate(relPath) 推进 / navigateUp 父目录 / 新建文件=writeText〔**技能根 SKILL.md 预填 frontmatter 模板，其余空文本**〕·新建文件夹=createFolder 落位当前目录 / 删除后重扫；SKILL_MD_NAME 常量）
 │           │   │   ├── SkillDetailUiState.kt · 详情 UiState（currentPath + entries + 新建弹层/弹窗态〔createFileKind 定动作〕+ deleteTarget + error；inSubFolder 派生）
-│           │   │   ├── SkillFileEditScreen.kt · 文件编辑页（EditorTextField minLines=16 全文编辑 + **右上角保存** + 错误/已保存内联回显；超 1MB 文件只读错误）
+│           │   │   ├── SkillFileEditScreen.kt · 文件编辑页（EditorTextField 全文编辑 + **右上角保存** + 错误/已保存内联回显；**minLines=12 = 公共组件 EditorFieldMaxLines 上限——超过即组件断言崩溃〔2026-11-10 真机定罪 16>12〕**；超 1MB 文件只读错误）
 │           │   │   ├── SkillFileEditViewModel.kt · 编辑页 VM（load 一次 → onContentChange → save 直写；saved/error 态）
-│           │   │   ├── component/SkillCreateDialog.kt · 新建技能弹窗（名称 + 描述两 EditorTextField——描述写 frontmatter 供模型分流）
+│           │   │   ├── component/SkillCreateDialog.kt · 新建技能弹窗（**仅名称输入**——名称 = 目录名，SKILL.md 与附属文件在详情页自建〔2026-11-10 用户裁定〕）
 │           │   │   ├── component/SkillCreateEntryDialog.kt · 技能内新建条目弹窗（isFile 定标题与动作）
 │           │   │   ├── navigation/SkillRoute.kt · 三路由（SkillRoute 列表 / SkillDetailRoute(skillName) / SkillFileEditRoute(skillName+relPath)）
 │           │   │   └── di/SkillFeatureModule.kt · skillFeatureModule：viewModelOf 三 VM
 │           │   └── res/values/strings.xml · 技能文案（skill_*：标题/空态/摘要行/新建弹窗/删除确认×2/详情页新建二选一/路径行/编辑页三键）
 │           └── src/test/
 │               └── java/com/mine/minechat/feature/skill/
-│                   ├── SkillListViewModelTest.kt · 列表 VM 契约 4 例（创建弹窗状态机全链 / 创建失败回错误不关弹窗 / dismiss 复位 / 删除确认后重扫；FakeRepo 内存态）
-│                   └── SkillDetailViewModelTest.kt · 详情 VM 契约 4 例（目录推进回退 / 新建文件落位当前目录 / 新建文件夹落位 / 删除后重扫；FakeTreeRepo 两目录内存树）
+│                   ├── SkillListViewModelTest.kt · 列表 VM 契约 3 例（创建弹窗状态机全链〔只名称〕 / 创建失败回错误不关弹窗 / dismiss 复位 + 删除确认后重扫；FakeRepo 内存态）
+│                   └── SkillDetailViewModelTest.kt · 详情 VM 契约 5 例（目录推进回退 / 新建文件落位当前目录 / **技能根新建 SKILL.md 预填模板** / 新建文件夹落位 / 删除后重扫；FakeTreeRepo 两目录内存树）
 │   ├── datamanage/                 · 数据管理（设置→应用数据第二行；导出/导入单页 + 口令/预览/进度/重启；namespace com.mine.minechat.feature.datamanage；SAF 两段式，VM 只收流不持 Uri）
 │       ├── build.gradle.kts         · [构建配置·不展开]（依赖 core:model/domain/designsystem + Compose/activity-compose/lifecycle/navigation3/coroutines/serialization/Koin）
 │       ├── AndroidManifest.xml      · 声明 `RestartActivity`：`:restart` 独立进程 / exported=false / 不透明主题 / 独立 taskAffinity
@@ -1105,7 +1105,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── TtsRepository.kt · 语音合成接口：synthesize(provider,modelName,voice,text,responseFormat,protocol) → ByteArray 音频字节。**只走云端 HTTP**（不自带本地引擎，用户自部署填自己 baseUrl 即同一入口）；**protocol** = 协议族（OpenAI 兼容 = 四键 JSON 二进制直返；MiMo = chat/completions + `audio` 键回 JSON base64，2026-11-04 官方文档确认）；返回字节而非文件（载体现实至少六种：二进制/JSON base64/JSON hex/SSE 分片/NDJSON/裸 PCM，统一成字节后播放层只认一种）；**本层不截断文本**（上游硬上限 OpenAI 4096 / 硅基流动 128000，静默截断丢内容且用户无从知晓，责任在调用方）；失败抛可读异常（实现见 core:network 的 voice/）
 │   │   │   │   ├── WorkEnvRepository.kt · 工作区接口：workEnvs Flow（createdAt 倒排）+ getById（meta 损坏=null）/create(id=UUID)/rename/**setRootfsId/getRootfsId（M3 容器绑定读写两腿：''=跟随默认，不校验目标在装——悬空由 shell 前置报错）**/delete（递归删整目录，不回清助手绑定列）；助手软引用——删工作区不动绑定列，工具查不到报「已删除」（实现见 core:workenv）
 │   │   │   │   ├── WorkEnvFileRepository.kt · 工作区文件面接口（用户侧：浏览/预览/导入/导出/统计/能力档案；AI 八件套工具不经本接口直走引擎，两面共用同一 PathGuard 与限额）：listDir（500 截断）/readText（512K 截断 truncated）/importFile（20M 上限、同名 (1) 后缀，返回实际落位路径）/delete/exportZip（files/ 子树整包）/stats/capabilities（suspend+IO 调度——首调真 exec 数枚进程，绝不可主线程即取）；越界/非法路径 = null/false 绝不抛异常（实现见 core:workenv）
-│   │   │   │   ├── SkillRepository.kt   · 技能仓库接口（#72 M6：管理面 + AI 工具面共用实现〔core:skill〕）：list 摘要扫描〔ListSkillResult = summaries + errorMessage〕/create〔name+description → SKILL.md 模板〕/delete/tree〔目录级浏览〕/readText〔1MB 上限〕/writeText〔不存在即创建〕/createFolder/deleteEntry〔拒删技能根〕；契约 = 失败 null/false + errorMessage 绝不抛；实现见 core:skill
+│   │   │   │   ├── SkillRepository.kt   · 技能仓库接口（#72 M6：管理面 + AI 工具面共用实现〔core:skill〕）：list 摘要扫描〔ListSkillResult = summaries + errorMessage〕/create(name)〔**只建目录——SKILL.md 不自动生成，2026-11-10 用户裁定**〕/skillMdTemplate〔SKILL.md frontmatter 模板预填——模板唯一权威防 feature 层复制格式知识〕/delete/tree〔目录级浏览〕/readText〔1MB 上限〕/writeText〔不存在即创建〕/createFolder/deleteEntry〔拒删技能根〕；契约 = 失败 null/false + errorMessage 绝不抛；实现见 core:skill
 │   │   │   │   ├── LinuxEnvRepository.kt · **工作区容器接口**（M4 2026-10-29「一个工作区就是一个容器」重写，仓库接口第 16 个）：install(envId)/startInstall(envId)〔后台受理，立即返回〕/status〔envId→五态流〕/installFailures/clearInstallFailure/reinstall/uninstall/imageInfo/statusOf(envId)/containerPath(envId)〔落盘绝对路径，配置页胶囊数据源〕/defaultContainerUrl；**登记面（containers/addContainer/removeContainer/containerState）随容器层整体退役**；镜像源 = RootfsRegistry 内置常量，**sha256 一律不校验**（→ M4方案.md）
 │   │   │   │   ├── MemoryRepository.kt · 记忆仓库接口（四元组定位 scope+category+name：文件库 content 层 write/replace/append/delete + updateFileFields 字段层〔带重命名语义，锁内写新删旧〕+ **注入池两口：setPinned〔只拨常驻开关，不动顺序〕/ reorder〔全列顺序写回，常驻与否都参与〕** + 会话清理 + 沉淀历史 runsFlow/clearRuns）
 │   │   │   │   └── AttachmentRepository.kt · 附件垃圾回收接口：clearPending()（待发目录整目录盲删——按定义那里的文件不被任何消息行引用）+ sweepOrphans(keepYoungerThanMs)（已发目录「目录枚举 − message_part 引用集」差集清扫；⚠ 引用集必须单表无 JOIN 查询——JOIN 会缩引用集删活文件）；年龄闸 5min（挡「改名完成但行未落库」，promote 后须 setLastModified）；目录名常量 UploadDirName/PendingDirName
@@ -1181,7 +1181,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       │   │       ├── MemoryPools.kt · 六池数据类（session/assistant/global + profileSession/Assistant/Global，全缺省空串 + EMPTY）；语义 = 该级「常驻开关开启」文件按 sortOrder 拼好的正文
 │   │   │       │   │       └── MemoryPoolBuilder.kt · 池装配（suspend，只依赖 MemoryRepository 接口）：六级各取「pinned 文件按 sortOrder 升序」→ **只放 body、不加标题/分隔标签**、多文件 `\n\n` 分隔、空正文跳过；住 domain 避免反向依赖；由 ChatPromptAssembler.assemble 调用
 │   │   │       │   └── ../skill/ · 技能目录池（MineChat 原生扩展，`{{skill}}` 宏取值源，#72 M6 L1）
-│   │   │       │       └── SkillCatalogBuilder.kt · 目录装配（suspend，只依赖 SkillRepository 接口）：全部技能「· 名字：描述」行按仓库扫描序拼接——**只承载分流描述不承载正文**；空目录 = 空串（宏已注册不泄漏语法）；由 ChatPromptAssembler.assemble 调用
+│   │   │       │       └── SkillCatalogBuilder.kt · 目录装配（suspend，只依赖 SkillRepository 接口）：技能「· 名字：描述」行按仓库扫描序拼接——**只承载分流描述不承载正文** + **只收 SKILL.md 在场的可加载技能（缺它进编目只会误导模型命中后调 skill 失败）**；空目录 = 空串（宏已注册不泄漏语法）；由 ChatPromptAssembler.assemble 调用
 │   │   │       │   ├── PipelineModels.kt · 数据契约：nz 换行归一 + CF_KEYS + PipelineCard（ST 键名 field/withField 访问）/ **HistorySegment（原生 wire 段：assistant 带 toolCalls / tool 带 toolCallId+toolName，2026-10-28 结构化历史骨架）** / PipelineHistoryMessage〔content=正文，segments=原生结构载荷，空=旧单条形态〕 / PipelineMessage〔同上 + segments 非空即「原生行」：正则/宏/squash 一律跳过〕 / SamplingParams / PipelineConfig（cfg 六段合一，默认=配置.py 实配；手动采样三件套除外——默认 null=未设不进请求体，无兜底）/ PipelineResult
 │   │   │       │   ├── PipelineWorldInfo.kt · 世界书子链（assembler 步骤 4 整段）：合并→位置覆盖→开关过滤→内容过宏→WORLD_INFO 正则（macroEval={eng.apply} 钩子 ≡ ST engine.js:444/:460）→递归激活→8 位分桶→BEFORE/AFTER 拼接→@深度分组→OUTLET 写宏引擎输出口
 │   │   │       │   ├── PipelineRegexRouting.kt · 正则派发路由（ST 语义对拍）：按消息类型路由（USER_INPUT/AI_OUTPUT 只跑对应聊天位、WORLD_INFO 走世界书通道；系统块等零聊天正则）+ 深度窗口（latest = 1 闭区间）+ 短暂性四象限（纯显示皮跳过）+ disabled/placement 等过滤 + 显示镜像 displayApplies/displayVisible（⚠ 显示深度 latest = 0 别与提示词混）+ inDepthWindow（-1 = 不限深）
@@ -1829,11 +1829,11 @@ MineChat/  (D:\Mine\MineChat)
 │   │   └── src/
 │   │       ├── main/java/com/mine/minechat/core/skill/
 │   │       │   ├── SkillFrontmatter.kt · frontmatter 解析与模板（宽容子集：必填 name+description 单层 key: value，未知字段〔when_to_use/paths/license 等〕一律忽略；结构不符/缺必填 = 整条丢弃 null 绝不放行半残技能；description 1024 截断；template() 新建模板含引导正文；catalogLine 编目行）
-│   │       │   ├── SkillRepositoryImpl.kt · SkillRepository 实现（skillsDir 文件系统即真相：目录 bundle `<name>/SKILL.md` + 平铺 `<name>.md` 双形态扫描；创建 = 目录 + frontmatter 模板；tree 目录级浏览〔目录优先名称序〕；readText 1MB 上限；失败态一律 null/false + errorMessage 绝不抛；**路径守卫 = skillDir canonicalFile 前缀校验 + `..` 前缀入口拒**；sanitizeName 允许中文〔目录名即技能名〕拒分隔符/点开头；companion catalogDigest sha256 编目摘要〔L1 目录注入「变化才重发」判据，注入管线后续增量〕）
-│   │       │   └── tool/SkillTools.kt · skill_list（编目：name+description 分流表）+ skill(name)（SKILL.md 全文回传 = 显式注入零隐式管线；尾注指路 workenv skills/ 根读附属文件与 shell 跑脚本）+ skillTools(repo) 聚合口；组 = SKILL_TOOL_ID，审批默认 ALLOW（纯读；脚本执行走 workenv_shell 既有 ASK 闸）
+│   │       │   ├── SkillRepositoryImpl.kt · SkillRepository 实现（skillsDir 文件系统即真相：目录 bundle `<name>/SKILL.md` + 平铺 `<name>.md` 双形态扫描；**create = mkdirs only——SKILL.md 不自动生成，用户详情页自建〔2026-11-10 用户裁定〕+ skillMdTemplate 模板口〔frontmatter 唯一权威〕**；tree 目录级浏览〔目录优先名称序〕；readText 1MB 上限；失败态一律 null/false + errorMessage 绝不抛；**路径守卫 = skillDir canonicalFile 前缀校验 + `..` 前缀入口拒**；sanitizeName 允许中文〔目录名即技能名〕拒分隔符/点开头；companion catalogDigest sha256 编目摘要〔L1 目录注入「变化才重发」判据，注入管线后续增量〕）
+│   │       │   └── tool/SkillTools.kt · skill_list（编目：name+description 分流表；**只列 SKILL.md 在场的可加载技能——缺它进编目只会误导模型命中后调 skill 失败**）+ skill(name)（SKILL.md 全文回传 = 显式注入零隐式管线；尾注指路 workenv skills/ 根读附属文件与 shell 跑脚本）+ skillTools(repo) 聚合口；组 = SKILL_TOOL_ID，审批默认 ALLOW（纯读；脚本执行走 workenv_shell 既有 ASK 闸）
 │   │       └── test/java/com/mine/minechat/core/skill/
 │   │           ├── SkillFrontmatterTest.kt · 解析契约 8 例（标准含未知字段宽容/缺 description 拒/缺 name 拒/无 frontmatter null/未闭合 null/模板回环/超长截断/编目行格式）
-│   │           ├── SkillRepositoryImplTest.kt · 仓库契约 10 例（创建列表树全链/读 SKILL.md/技能缺席 null/撞名拒/非法名拒/../越界全拒〔入口一道守卫〕/删条目拒删根+整删/平铺形态/坏 frontmatter 降级描述仍列出/digest 稳定且敏感；@TempDir 真盘）
+│   │           ├── SkillRepositoryImplTest.kt · 仓库契约 11 例（创建只建目录+SKILL.md 自建全链/模板含 frontmatter/读 SKILL.md/技能缺席 null/撞名拒/非法名拒/../越界全拒〔入口一道守卫〕/删条目拒删根+整删/平铺形态/坏 frontmatter 降级描述仍列出/digest 稳定且敏感；@TempDir 真盘）
 │   │           └── tool/SkillToolsTest.kt · 工具契约 4 例（空目录可读/编目+全文回传含 workenv 指路/缺技能 ❌/缺参 ❌ + 组断言）
 │   ├── renderengine/               · 渲染引擎（Android library · markdown 侧 vendored JetBrains/markdown，原包名 org.intellij.markdown = 可对上游 rebase，改动带 [MineChat patch] 标记，清单见 NOTICE.md；公式侧 latex-renderer 直接依赖不 vendor，com.hrm.* 唯一接触点 = latex/LatexEngine.kt）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]

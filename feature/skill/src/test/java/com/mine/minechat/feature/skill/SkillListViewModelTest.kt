@@ -45,13 +45,11 @@ class SkillListViewModelTest {
         vm.onCreateClick()
         assertTrue(vm.uiState.value.showCreateDialog)
         vm.onNameChange("风格")
-        vm.onDescriptionChange("行文风格")
         assertTrue(vm.uiState.value.canCreate)
         vm.onCreateConfirm()
         advanceUntilIdle()
         assertFalse(vm.uiState.value.showCreateDialog)
         assertEquals("风格", repo.createdName)
-        assertEquals("行文风格", repo.createdDescription)
         // 假仓库起始 1 条（a），建完 2 条
         assertEquals(2, vm.uiState.value.summaries.size)
         assertTrue(vm.uiState.value.summaries.any { it.name == "风格" })
@@ -99,7 +97,6 @@ class SkillListViewModelTest {
 // 测试假仓库：内存态 + 可注入失败
 private class FakeRepo : SkillRepository {
     var createdName: String? = null
-    var createdDescription: String? = null
     var deletedName: String? = null
     var failCreate = false
 
@@ -111,13 +108,14 @@ private class FakeRepo : SkillRepository {
 
     override suspend fun list() = ListSkillResult(summaries.toList())
 
-    override suspend fun create(name: String, description: String): Boolean {
+    override suspend fun create(name: String): Boolean {
         if (failCreate) return false
         createdName = name
-        createdDescription = description
-        summaries += SkillSummary(name, description, 1, true, 0)
+        summaries += SkillSummary(name, "描述", 0, false, 0)
         return true
     }
+
+    override fun skillMdTemplate(skillName: String) = "---\nname: $skillName\ndescription: 占位\n---\n"
 
     override suspend fun delete(name: String): Boolean {
         deletedName = name

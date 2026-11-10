@@ -39,7 +39,7 @@ class SkillRepositoryImpl(
         ListSkillResult(summaries)
     }
 
-    override suspend fun create(name: String, description: String): Boolean = withContext(Dispatchers.IO) {
+    override suspend fun create(name: String): Boolean = withContext(Dispatchers.IO) {
         lastError = null
         val safeName = sanitizeName(name)
         if (safeName == null) {
@@ -51,17 +51,16 @@ class SkillRepositoryImpl(
             lastError = "已有同名技能"
             return@withContext false
         }
+        // 只建目录：SKILL.md 与附属文件由用户在详情页自建（2026-11-10 用户裁定，不自动生成）
         if (!dir.mkdirs()) {
             lastError = "创建目录失败"
             return@withContext false
         }
-        val desc = description.trim().ifEmpty { "（未填写描述）" }
-        val ok = runCatching {
-            File(dir, SkillFrontmatter.FILE_NAME).writeText(SkillFrontmatter.template(safeName, desc))
-        }.isSuccess
-        if (!ok) lastError = "写入 SKILL.md 失败"
-        ok
+        true
     }
+
+    override fun skillMdTemplate(skillName: String): String =
+        SkillFrontmatter.template(skillName, "（一句话描述：这个技能做什么、什么时候用）")
 
     override suspend fun delete(name: String): Boolean = withContext(Dispatchers.IO) {
         lastError = null
