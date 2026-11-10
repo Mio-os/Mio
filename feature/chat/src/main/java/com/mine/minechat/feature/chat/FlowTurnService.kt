@@ -24,6 +24,7 @@ import kotlinx.coroutines.CancellationException
 
 // 流程模式执行服务：FLOW run 的完整执行体——resolve 会话/助手/图 → 用户输入 run 开始即落库 →
 // FlowEngine 按链跑节点协作（伪 assistant 复用 ChatGenerationRunner 全套管线），终节点收口落库一条 assistant；中间产出不进树。
+// T9.3：实现 core:agent/orchestrate/FlowTurnPort（只接口化不搬家——FlowEngine/会话缓存/审计接线是宿主装配面）。
 internal class FlowTurnService(
     private val runner: () -> ChatGenerationRunner,
     private val sessionRepo: SessionRepository,
@@ -35,11 +36,11 @@ internal class FlowTurnService(
     // 会话事件日志：node/start·end·output 三 type 审计/重放。
     private val recorder: com.mine.minechat.core.session.SessionRecorder =
         com.mine.minechat.core.session.SessionRecorder.Noop,
-) {
+) : com.mine.minechat.core.agent.orchestrate.FlowTurnPort {
 
     // FLOW run 执行体：UI 主路径带 persistedUserId（用户行已落库，直接当终局父锚）；
     // 程序化/外部不带——本服务自己落用户行。
-    suspend fun execute(request: TurnRequest.Send, listener: AgentLoopListener, identity: TurnIdentity) {
+    override suspend fun execute(request: TurnRequest.Send, listener: AgentLoopListener, identity: TurnIdentity) {
         val persistedUserId = request.persistedUserId
         val sessionId = request.sessionId
         val session = sessionRepo.getById(sessionId)

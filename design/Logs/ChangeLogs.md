@@ -1,3 +1,10 @@
+## 2026-11-11 · 内核服务化 T9.3-StepD+E 落地（#81 P9 主体收官）：TurnPipelines 分派层进 core——四管道搬家完成
+
+- **改了什么**：`core:agent/orchestrate/TurnPipelines.kt`——ChatTurnExecutor 执行体分派层整体随迁 core（TurnExecutor 实现；**Regenerate 管道随迁入住**：目标行角色两分支 user=resetAfter+reload+persistReply / assistant=persistRegenerate）；`FlowTurnPort.kt` FLOW 执行口（只接口化不搬家）；feature FlowTurnService 实现 FlowTurnPort；wireKernelFacade 改装配 core TurnPipelines（headless 惰性取 core SubagentTurnRunner 单例）；**ChatTurnExecutor.kt 删除（D7 双宿主禁令）**。
+- **影响面**：T9.3 四管道搬家全部完成——Send-UI / Send-程序化 / Regenerate / Subagent 执行体全住 `core:agent/orchestrate`，feature:chat 只剩 UI 缝（presenter 实现 / FlowTurnPort 实现 / 注入回调）；行为零漂移（逐字随迁）。
+- **验证**：`:core:agent:test` + `:core:kernel:test` + `:feature:chat:testDebugUnitTest` + lineGate + `:app:compileDebugKotlin` 全绿。
+- **连带文档**：服务化方案.md §6 + 分家台账 T9.3 勾选 + FILETREE（orchestrate +2、ChatTurnExecutor 条目删、FlowTurnService 条目刷新）+ 本条。
+
 ## 2026-11-11 · 内核服务化 T9.3-StepC 落地（#81 P9 主体第四刀）：SendTurnPipeline——程序化管道进 core
 
 - **改了什么**：`core:agent/orchestrate/SendTurnPipeline.kt`——ChatProgrammaticTurns.runTurn 管道本体随迁 core（runSend = 解析〔SessionTaskResolver〕→压缩〔ContextBudget 可空〕→appendUser+touch 包 NonCancellable→generateWithPresenter〔presenter 端口〕→失败走事件流→finally 幂等摘在飞→goal 续跑检查）；**landSteer 段切换落地器自 SteerInjection 随迁 core**（UI 主路径共用：逐条 appendUser→reload→登记新段→返回新段锚；presenter 端口替代 writer 直引）；budget/presenter/nextId/reload/errorText/onGoalCheck 全宿主注入（core 只带事实不带文案）。feature ChatProgrammaticTurns 降为提交入口（kernel 一参，只剩 submit——AgentEventWiring/AutomationDeliverWiring/GoalContinuation 消费面零改动）；ChatTurnExecutor 改持 sendPipeline（程序化分支直调 core 管道 + UI 分支 landSteer 共用 core 落地器）；SteerInjection.kt 删除；死代码 `persisted` 恒 false 守卫随迁清理（remove 幂等语义不变）。

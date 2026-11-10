@@ -97,17 +97,20 @@ internal fun ChatGenerationHost.wireKernelFacade() {
         org.koin.core.context.GlobalContext.get().get(), sessions,
         recorder = org.koin.core.context.GlobalContext.get().get(),
     )
-    turnKernel.executor = ChatTurnExecutor(
+    // 唯一执行体装配（T9.3 分派层已随迁 core:agent/orchestrate/TurnPipelines）：内核只调度，
+    // 四条管道（Send-UI/Send-程序化/Regenerate/Subagent）在 core 分派；UI 缝全注入（presenter/reload/errorText/onFailure）。
+    turnKernel.executor = com.mine.minechat.core.agent.orchestrate.TurnPipelines(
         sendPipeline = sendPipeline,
-        flowService = flowService,
-        // 惰性取（装配期直取会撞 Koin 环）
-        headless = { org.koin.core.context.GlobalContext.get().get<HeadlessTurnRunner>() },
+        flowPort = flowService,
+        // 子代理执行体：Koin 惰性取 core 管线单例，首次真正派发时才解析
+        headless = { org.koin.core.context.GlobalContext.get().get<com.mine.minechat.core.agent.orchestrate.SubagentTurnRunner>() },
         runner = { runner },
-        writer = writer,
+        presenter = writer,
         sessionRepo = sessionRepo,
         resolver = taskResolver,
         messageRepo = messageRepo,
-        sessions = sessions,
+        reload = { sid -> sessions.reload(sid) },
+        errorText = ::generationErrorText,
         // 失败回音：看得见 → Snackbar；看不见 → 失败通知
         onFailure = { sid, text ->
             if (notifier.isViewing(sid)) _errorEvents.tryEmit(text) else notifier.notifyFailure(sid, text)
