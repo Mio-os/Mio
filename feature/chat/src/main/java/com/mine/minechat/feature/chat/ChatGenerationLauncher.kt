@@ -1,7 +1,7 @@
 package com.mine.minechat.feature.chat
 
+import com.mine.minechat.core.agent.TurnRequest
 import com.mine.minechat.core.kernel.RunId
-import com.mine.minechat.core.kernel.TurnRequest
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope

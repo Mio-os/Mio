@@ -1,6 +1,8 @@
 package com.mine.minechat.core.kernel
 
 import com.mine.minechat.core.agent.AgentLoop
+import com.mine.minechat.core.agent.TurnExecutor
+import com.mine.minechat.core.agent.TurnRequest
 import com.mine.minechat.core.agent.runtime.ChatAgentPorts
 import com.mine.minechat.core.agent.runtime.ResolvedTurn
 import com.mine.minechat.core.domain.repository.ChatStreamRepository

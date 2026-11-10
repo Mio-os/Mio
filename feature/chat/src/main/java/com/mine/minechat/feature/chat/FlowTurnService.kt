@@ -11,8 +11,8 @@ import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.flow.FlowCollabRunner
 import com.mine.minechat.core.flow.FlowEngine
 import com.mine.minechat.core.flow.FlowHistorySource
+import com.mine.minechat.core.agent.TurnRequest
 import com.mine.minechat.core.domain.tool.TurnIdentity
-import com.mine.minechat.core.kernel.TurnRequest
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart

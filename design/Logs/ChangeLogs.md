@@ -1,3 +1,10 @@
+## 2026-11-11 · 内核服务化 T9.3-StepC 前置落地（#81 P9 主体第三刀）：TurnRequest/TurnExecutor 下移 core:agent
+
+- **改了什么**：`TurnRequest.kt`（sealed 请求家族 + TurnExecutor 执行缝）自 core:kernel 下移 `core:agent`（包 `com.mine.minechat.core.agent`）——执行体分派层（TurnPipelines）落 core:agent 的前置：core:agent 不可反向依赖 core:kernel（kernel → agent 单向），而执行体实现 TurnExecutor 必须看得见它。纯数据 + 接口下移，无环。消费方 import 更新：core:kernel 主源（KernelApi/AgentKernel）+ 测试三件 + feature:chat 七件 + app 两件（KernelDebugReceiver/AppFunctions）。
+- **影响面**：零行为变化（纯包名迁移）；kernel 的 submit/cancel/observe 语义不变；core:agent 自此拥有 TurnRequest 词汇表，Step D/E 的 Regenerate/Send 管道与执行体分派层可落 orchestrate。
+- **验证**：`:core:kernel:test` + `:core:agent:test` + `:feature:chat:testDebugUnitTest` + lineGate + `:app:compileDebugKotlin` 全绿。
+- **连带文档**：服务化方案.md §6 + FILETREE（kernel 区 -1、agent 主树 +1）+ 本条。
+
 ## 2026-11-11 · 内核服务化 T9.3-StepB 落地（#81 P9 主体第二刀）：SubagentTurnRunner——子代理管线进 core
 
 - **改了什么**：`core:agent/orchestrate/SubagentTurnRunner.kt`——HeadlessTurnRunner 的管线本体（execute/runTurn/settle + runner lazy 装配）整体随迁 core，依赖全为 core 接口（resolver/仓库/promptAssembler/recorder/事件总线）；feature HeadlessTurnRunner 降为内核客户端薄壳（kernel + pipeline 两参：start 提交数据 / execute 委托 core / cancel 走内核）；**selection 无引用构造参数随迁退役**（零冗余）；ChatModule 注册 SubagentTurnRunner 单例（ToolCatalog lazy 破构造环）。

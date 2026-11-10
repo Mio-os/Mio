@@ -2,6 +2,8 @@ package com.mine.minechat.core.kernel
 import java.util.ArrayDeque
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import com.mine.minechat.core.agent.TurnExecutor
+import com.mine.minechat.core.agent.TurnRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope

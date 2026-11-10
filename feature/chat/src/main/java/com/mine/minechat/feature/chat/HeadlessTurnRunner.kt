@@ -1,12 +1,12 @@
 package com.mine.minechat.feature.chat
 
 import com.mine.minechat.core.agent.AgentLoopListener
+import com.mine.minechat.core.agent.TurnRequest
 import com.mine.minechat.core.agent.orchestrate.SubagentTurnRunner
 import com.mine.minechat.core.domain.session.SessionTurnRequest
 import com.mine.minechat.core.domain.session.SessionTurnService
 import com.mine.minechat.core.kernel.AgentKernel
 import com.mine.minechat.core.kernel.SessionState
-import com.mine.minechat.core.kernel.TurnRequest
 
 // 任意会话一轮生成的无头入口（内核客户端薄壳，T9.3 管线本体已随迁 core:agent/orchestrate/SubagentTurnRunner）：
 // 执行权/排队/取消/observe 全归内核；start() 非空闲即返回 false（不排队），cancel() 走 kernel.cancelSession。

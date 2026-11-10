@@ -18,7 +18,7 @@ internal class ChatRegenerator(
     private val greetings: ChatGreetingSeeder,
     private val writer: ChatTimelineWriter,
     // 宿主注入：登记 Job + 终态清理在飞态；构建器完成提交前准备后交数据请求。
-    private val launch: (String, suspend () -> com.mine.minechat.core.kernel.TurnRequest?) -> Job,
+    private val launch: (String, suspend () -> com.mine.minechat.core.agent.TurnRequest?) -> Job,
 ) {
 
     // 重新生成入口：生成中/虚拟开场白/无会话/找不到目标 → 不启动（null）；否则返回生成协程 Job。
@@ -59,7 +59,7 @@ internal class ChatRegenerator(
             // 未分页时零额外读、原样返回。
             val history = sessions.chainForPrompt(sessionId, messages).takeWhile { it.id != target.id }
             // 只交数据——「原位替换 vs persistRegenerate」由执行体按目标行角色分派
-            com.mine.minechat.core.kernel.TurnRequest.Regenerate(
+            com.mine.minechat.core.agent.TurnRequest.Regenerate(
                 sessionId = sessionId,
                 targetMessageId = target.id,
                 replyId = replyId,
@@ -84,7 +84,7 @@ internal class ChatRegenerator(
             val assistant = assistantRepo.getById(assistantId) ?: return@launch null
             // 同 regenerateBranch，切前缀前先补全链；且必须在 resetAfter 之前取（读未被本方法动过的链）。
             val history = sessions.chainForPrompt(sessionId, messages).takeWhile { it.id != target.id }
-            com.mine.minechat.core.kernel.TurnRequest.Regenerate(
+            com.mine.minechat.core.agent.TurnRequest.Regenerate(
                 sessionId = sessionId,
                 targetMessageId = target.id,
                 replyId = replyId,

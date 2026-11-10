@@ -1,6 +1,7 @@
 package com.mine.minechat.feature.chat
 
 import com.mine.minechat.core.agent.AgentLoopListener
+import com.mine.minechat.core.agent.TurnRequest
 import com.mine.minechat.core.agent.orchestrate.ChatGenerationRunner
 import com.mine.minechat.core.agent.orchestrate.generateWithPresenter
 import com.mine.minechat.core.agent.runtime.GenerationScope
@@ -11,7 +12,6 @@ import com.mine.minechat.core.domain.session.SessionResolution
 import com.mine.minechat.core.domain.session.SessionTaskResolver
 import com.mine.minechat.core.domain.tool.TurnIdentity
 import com.mine.minechat.core.kernel.AgentKernel
-import com.mine.minechat.core.kernel.TurnRequest
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.RunSource
 import com.mine.minechat.core.model.log.MineLog

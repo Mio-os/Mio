@@ -193,7 +193,7 @@ internal class ChatSendCoordinator(
             // 已取消（本轮多半压在压缩上）⇒ 不提交：上面那段落库已把本条消息钉进库里，屏上是真实气泡
             if (currentCoroutineContext().isActive) {
             // ⑪ 生成：只交数据——replyId/persistedUserId/promptHistory 全是提交前事实；FREE/FLOW 分派在 ChatTurnExecutor。
-                com.mine.minechat.core.kernel.TurnRequest.Send(
+                com.mine.minechat.core.agent.TurnRequest.Send(
                     sessionId = session.id,
                     input = persistedParts,
                     replyId = replyId,

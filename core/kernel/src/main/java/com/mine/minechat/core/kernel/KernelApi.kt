@@ -1,6 +1,8 @@
 package com.mine.minechat.core.kernel
 
 import com.mine.minechat.core.agent.SessionInbox
+import com.mine.minechat.core.agent.TurnExecutor
+import com.mine.minechat.core.agent.TurnRequest
 import com.mine.minechat.core.domain.tool.GoalAccess
 import kotlinx.coroutines.flow.StateFlow
 

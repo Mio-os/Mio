@@ -1,6 +1,5 @@
-package com.mine.minechat.core.kernel
+package com.mine.minechat.core.agent
 
-import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.domain.session.SessionTurnRequest
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
@@ -8,6 +7,8 @@ import com.mine.minechat.core.model.RunSource
 
 // 一次「会话任务」的纯数据请求：sealed 家族，每条 turn 一种形状，executor 按种类分派。
 // Send / Regenerate 全是基础类型 + 模型消息（可序列化）；Subagent 携带进程内回调，只走进程内提交。
+// （#81 T9.3 自 core:kernel 下移 core:agent——执行体分派层（TurnPipelines）落 core:agent 的前置；
+//   kernel → agent 单向依赖不变，agent 不得反向引用 kernel。）
 sealed interface TurnRequest {
     val sessionId: String
     val source: RunSource

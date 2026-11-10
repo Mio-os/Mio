@@ -2,6 +2,8 @@ package com.mine.minechat.core.kernel
 
 import com.mine.minechat.core.model.RunSource
 import com.mine.minechat.core.agent.AgentLoopListener
+import com.mine.minechat.core.agent.TurnExecutor
+import com.mine.minechat.core.agent.TurnRequest
 import com.mine.minechat.core.agent.PendingInput
 import com.mine.minechat.core.agent.PendingKind
 import com.mine.minechat.core.model.ChatMessagePart
