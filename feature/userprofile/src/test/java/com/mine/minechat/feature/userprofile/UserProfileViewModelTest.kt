@@ -60,6 +60,7 @@ class UserProfileViewModelTest {
         override fun preferenceSettingsSnapshot(): PreferenceSettings = TODO()
         override val fontSettings: Flow<FontSettings> get() = TODO()
         override val crashAutoLogEnabled: Flow<Boolean> get() = TODO()
+        override val materialConfig: Flow<String> get() = TODO()
         override suspend fun setColorMode(mode: ColorMode): Unit = TODO()
         override suspend fun setThemeId(id: String): Unit = TODO()
         override suspend fun setDynamicColor(enabled: Boolean): Unit = TODO()
@@ -91,6 +92,7 @@ class UserProfileViewModelTest {
         override suspend fun setFontSize(size: Int): Unit = TODO()
         override suspend fun setFontWeight(weight: Int): Unit = TODO()
         override suspend fun setCrashAutoLogEnabled(enabled: Boolean): Unit = TODO()
+        override suspend fun setMaterialConfig(json: String): Unit = TODO()
     }
 
     @Test

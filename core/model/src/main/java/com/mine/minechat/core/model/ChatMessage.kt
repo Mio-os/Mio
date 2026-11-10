@@ -17,6 +17,8 @@ object MessageSource {
     const val JOB = "job"
     // 外部调用（AppFunctions / 调试接收器）
     const val EXTERNAL = "external"
+    // 记忆沉淀轮（MEMORY 子会话里被派发的主聊天生成）
+    const val MEMORY = "memory"
 }
 
 // 一条消息：角色 + 有序内容块列表 + 消息树字段（parentId/swipeGroupId/versionIndex/isSelected，同轮多版本左右切换）

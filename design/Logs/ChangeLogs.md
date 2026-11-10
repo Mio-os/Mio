@@ -1,4 +1,21 @@
-## 2026-11-10 · 技能文件编辑框改「随内容长高」（用户点名：恒定高度不对齐角色卡模式）
+## 2026-11-10 · HEAD 预存断裂修复 ×2（nav3 升级全量验证时暴露，非本次引入）
+
+- **定罪**：两处都在 HEAD 提交时即红/编不过（工作区当时仅本次 nav3 两文件改动），且 kernel/logcat/userprofile 均无 navigation3 依赖面——与 nav3 升级零关联。
+  1. **MessageSource.MEMORY 缺常量**：`RunSource.MEMORY`（2026-11-09 记忆沉淀加的枚举）没配 `MessageSource.MEMORY`，`MessageSourceContractTest` 双向镜像契约自 11-09 起即红。修 = `core/model/ChatMessage.kt` 补 `MEMORY = "memory"` + 契约测试集合补一项——换算链 `RunSource.name.lowercase()` 本就产出该字面量，常量补齐即契约闭合。
+  2. **materialConfig 测试替身漏实现 ×3**：`SettingsRepository` 新增 `materialConfig`/`setMaterialConfig` 后，`feature:logcat` CrashFallbackScreenLayoutTest 与 `feature:userprofile` 两测试的 Fake 没跟上（编不过）。修 = 三替身各补两成员，同 settings/domain 既有替身同款姿势（全库扫过 `: SettingsRepository` 共 7 处替身，其余 4 处已带）。
+- **验证**：`test` 全量 JVM 单测绿 + `:app:assembleRelease` 绿。
+- **影响面**：纯常量/测试补齐；落库字面量与换算链零变化（"memory" 字面量换算链本就存在）。FILETREE 各条（RunSource MEMORY 条、契约测试「2 例」条）仍准确，不记。
+
+## 2026-11-10 · nav3 1.2.0 → 1.3.0-alpha04：返回转场「末帧回动」对症升级（predictive back handoff 官方修复）
+
+- **症状（用户报）**：进子页流畅，子页返回主页时**最终一帧主页回动一下再回正**。
+- **定罪（三败上网线，先搜后动）**：官方 Issue Tracker / 发行说明实锤——**b/430807423**「Fixed predictive back animation handoff in NavDisplay by migrating to **DeferredAnimatedContent**」落 **1.3.0-alpha01**（2026-09-23），即预测返回手势段（系统驱动）→ 应用内转场段（AnimatedContent tween）的**交接缺陷**，表现正是收尾跳变；本项目 nav3 1.2.0 **不含此修复**。另 alpha04 顺带修「pop 未完成又 push 同 entry 不渲染」（b/500880831 同族中断类）。已排除项：b/456218398（1.1.7 已修）/ b/459419800（1.1.0-rc01 已修）/ b/450967248（1.0.0-alpha11 已修）均在 1.2.0 内。
+- **改了什么**：`gradle/libs.versions.toml` `nav3Core` 1.2.0 → **1.3.0-alpha04**（navigation3-runtime + navigation3-ui 同源）。**零源码改动**——alpha02 唯一 API 变更（SceneInfo 加 title/url）为纯增量，`assembleRelease` 一次过。
+- **验证**：`:app:assembleRelease` 绿（lint 无错误）+ 全量 JVM 单测绿；**装机与真机观感归用户**（RMX3823 当时未连 adb，装机随后补）。
+- **影响面与回归盯点**：全 App 导航骨架。⚠ 1.3.0 把 NavDisplay 转场底座 AnimatedContent → DeferredAnimatedContent，而 HomeZoom 缩放对（chat↔home）与预测返回 seek 链路**深度依赖该内部行为**（pageVisibility 借 `LocalNavAnimatedContentScope.current.transition`）⇒ 真机验收必须覆盖缩放对往返 + 手势返回；若 1.3.0 又改 `defaultContentKey` 公式，哨兵日志（AppNav「缩放对判定失效」）会喊出来——`NavContentKeys` 同源取值设计自动跟走。
+- **连带文档**：本条（FILETREE 无结构变化不记；`design/docs/性能/性能技术实现.md` 版本表为历史快照口径，未动）。
+
+
 
 - **用户点名**：min=max=12 的编辑框 = 恒定高度；角色卡 `CardField` 的模式是 **min/max 行数区间**（随内容长高、到顶框内滚）。
 - **改了什么**：`SkillFileEditScreen` 弃 `EditorTextField`（其 12 行 `EditorFieldMaxLines` 硬帽不可越），改**直用 `CursorFollowTextField`**（角色卡同款公共件、min/max 全参数化）：**min 3 → 随内容长高到 6 行 → 到顶框内滚**（区间对齐角色卡描述字段，用户终拍 3-6）。

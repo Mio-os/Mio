@@ -11,6 +11,7 @@ class MessageSourceContractTest {
     private val messageSources = setOf(
         MessageSource.USER, MessageSource.SCHEDULE, MessageSource.GOAL,
         MessageSource.SUBAGENT, MessageSource.JOB, MessageSource.EXTERNAL,
+        MessageSource.MEMORY,
     )
 
     @Test
