@@ -57,7 +57,7 @@ class WorkEnvGlobTool(
                     val startRel = normalizedStart(resolved)
                     val outcome = ctx.engine.search.glob(resolved.root, startRel, pattern)
                     if (outcome.entries.isEmpty()) return@run plain("没有匹配的文件（engine=${outcome.engine}）")
-                    val entries = outcome.entries.map { RootResolver.prefix(it, resolved.external) }
+                    val entries = outcome.entries.map { RootResolver.prefix(it, resolved) }
                     val lines = entries.map { entry ->
                         if (entry.isDirectory) {
                             "${entry.relPath}/"
@@ -124,7 +124,7 @@ class WorkEnvGrepTool(
                         maxResults = WorkEnvLimits.SEARCH_MAX_RESULTS,
                     )
                     if (outcome.hits.isEmpty()) return@run plain("没有匹配（engine=${outcome.engine}）")
-                    val lines = outcome.hits.map { RootResolver.prefix(it, resolved.external) }
+                    val lines = outcome.hits.map { RootResolver.prefix(it, resolved) }
                         .map { "${it.relPath}:${it.lineNumber}: ${it.text}" }
                     val head = "命中 ${outcome.hits.size} 条（engine=${outcome.engine}）" +
                         if (outcome.truncated) "，已达上限 ${WorkEnvLimits.SEARCH_MAX_RESULTS} 截断" else ""

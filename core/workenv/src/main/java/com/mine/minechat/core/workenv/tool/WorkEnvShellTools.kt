@@ -29,7 +29,8 @@ class WorkEnvShellTool(
         name = TOOL_NAME,
         description = "在工作区的 Linux 环境（容器）内执行一条非交互 shell 命令。" +
             "工作区文件挂载在 /workspace（默认工作目录）；开启工作区拓展后，外部目录挂载在 /ext" +
-            "（工作区与外部目录同时存在，互不覆盖）；rg/jq/busybox 已在 PATH；" +
+            "（工作区与外部目录同时存在，互不覆盖）；全局技能目录挂载在 /skills" +
+            "（技能脚本可原地执行，如 sh /skills/<技能名>/scripts/x.sh）；rg/jq/busybox 已在 PATH；" +
             "可用 apk add 装包但全局生效（共享底座，影响该环境所有会话）；" +
             "避免交互式/前台常驻命令（top、vim、裸 cat 等，会挂到超时）。" +
             "stdout+stderr 合流回传，超 128KB 截断；每条命令需用户审批，被拒会收到可读错误。",

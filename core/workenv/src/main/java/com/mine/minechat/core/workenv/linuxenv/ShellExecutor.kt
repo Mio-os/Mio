@@ -29,9 +29,10 @@ class ShellExecutor(
     private val locator: BinaryLocator,
     private val store: WorkEnvStore,
     private val abiProvider: () -> String,
-    // /workspace 恒工作区 files/；外部根挂 /ext（未开启 = null）
+    // /workspace 恒工作区 files/；外部根挂 /ext（未开启 = null）；技能根挂 /skills（全局，null = 不挂）
     private val workspaceRoot: (String) -> File? = { store.filesDirFor(it) },
     private val externalRoot: (String) -> File? = { null },
+    private val skillsRoot: () -> File? = { null },
 ) {
 
     private val farmDir = File(baseDir, BIN_DIR_NAME)
@@ -84,6 +85,7 @@ class ShellExecutor(
         val tmpDir: File,
         val cwd: String,
         val externalDir: File?,
+        val skillsDir: File?,
     )
 
     private fun prepare(envId: String, rawCwd: String): Prep {
@@ -112,7 +114,7 @@ class ShellExecutor(
         val tmpDir = File(baseDir, TMP_DIR_NAME).apply { mkdirs() }
         farm.ensure()
         RootfsPatcher.patch(rootDir)
-        return Prep(envId, imageId, rootDir, workspace, envTmpDir, prootExec, prootLoader, tmpDir, ProotCommand.containerCwd(rawCwd), externalRoot(envId))
+        return Prep(envId, imageId, rootDir, workspace, envTmpDir, prootExec, prootLoader, tmpDir, ProotCommand.containerCwd(rawCwd), externalRoot(envId), skillsRoot())
     }
 
     // ---- 两形态执行 ----
@@ -150,6 +152,7 @@ class ShellExecutor(
         nativeLibraryDir = locator.nativeLibraryDir,
         tail = tail,
         externalDir = prep.externalDir,
+        skillsDir = prep.skillsDir,
     )
 
     private fun env(prep: Prep): Map<String, String> = ProotCommand.env(prep.prootLoader, prep.tmpDir)

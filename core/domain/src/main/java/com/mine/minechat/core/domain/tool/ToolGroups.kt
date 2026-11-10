@@ -44,3 +44,6 @@ const val IMAGE_TOOL_ID = "image"
 
 // ---- 记忆分区 ----
 const val MEMORY_TOOL_ID = "memory"
+
+// ---- 技能分区（skill/skill_list；目录资产住 filesDir/skills，文件操作走 workenv skills/ 根） ----
+const val SKILL_TOOL_ID = "skill"

@@ -28,7 +28,8 @@ class WorkEnvListFilesTool(
     override val definition = ToolDefinition(
         name = TOOL_NAME,
         description = "列出工作环境目录内容：返回 path 下的文件与子目录（目录以 / 后缀），" +
-            "path 省略 = 工作区根目录。单次最多 ${WorkEnvLimits.LIST_MAX_ENTRIES} 条。",
+            "path 省略 = 工作区根目录。路径三根：默认工作区；ext/ 前缀 = 外部目录（需开启）；" +
+            "skills/ 前缀 = 全局技能目录（可读可写）。单次最多 ${WorkEnvLimits.LIST_MAX_ENTRIES} 条。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -56,7 +57,7 @@ class WorkEnvListFilesTool(
                     val relPath = str(arguments, "path").orEmpty()
                     val resolved = ctx.resolvePath(root, relPath)
                     val entries = FileOps.list(resolved.root, resolved.rel)
-                        .map { RootResolver.prefix(it, resolved.external) }
+                        .map { RootResolver.prefix(it, resolved) }
                     if (entries.isEmpty()) return@run plain("（目录为空：${relPath.ifBlank { "/" }}）")
                     val lines = entries.map { entry ->
                         if (entry.isDirectory) {

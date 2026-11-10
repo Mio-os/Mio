@@ -43,6 +43,7 @@ import com.mine.minechat.feature.regex.navigation.RegexGroupRoute
 import com.mine.minechat.feature.regex.navigation.RegexRoute
 import com.mine.minechat.feature.settings.SettingsScreen
 import com.mine.minechat.feature.settings.navigation.SettingsPreferencesRoute
+import com.mine.minechat.feature.skill.navigation.SkillRoute
 import com.mine.minechat.feature.tools.HanimeSettingsScreen
 import com.mine.minechat.feature.tools.LocalToolsDetailScreen
 import com.mine.minechat.feature.tools.LocalToolsScreen
@@ -157,6 +158,7 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
             onBack = { backStack.removeLastOrNull() },
         )
     }
+    skillEntries(backStack) // 技能三页（列表/详情/文件编辑，见 SkillNavEntries.kt，守 300 硬门拆出）
     entry<MemoryRoute> {
         MemoryScreen(
             onBack = { backStack.removeLastOrNull() },
@@ -211,7 +213,6 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
             onBack = { backStack.removeLastOrNull() },
         )
     }
-
     entry<DataDetailsRoute> {
         DataDetailsScreen(
             onBack = { backStack.removeLastOrNull() },
@@ -287,6 +288,7 @@ internal fun HomeSettingsSlot(
         onDataManageClick = { pushSubPage(DataManageRoute) },
         onToolsClick = { pushSubPage(ToolsHubRoute) },
         onKnowledgeClick = { pushSubPage(KnowledgeRoute) },
+        onSkillClick = { pushSubPage(SkillRoute) },
         onMemoryClick = { pushSubPage(MemoryRoute) },
         onWorkEnvClick = { pushSubPage(WorkEnvRoute) },
         onVoiceClick = { pushSubPage(VoiceRoute) },

@@ -91,4 +91,32 @@ class ProotCommandTest {
         assertEquals(File(dir, "tmp").absolutePath, env["PROOT_TMP_DIR"])
         assertEquals(File(dir, "tmp").absolutePath, env["TMPDIR"])
     }
+
+    @Test
+    fun `技能根在场追加上下两个 bind_缺席不绑`() {
+        val skills = File(dir, "skills")
+        // 在场：external 与 skills 各追加一段，bind 数 = 4 固定 + 2
+        val withBoth = ProotCommand.argv(
+            prootExec = proot, rootDir = root, cwd = ProotCommand.WORKSPACE_DIR,
+            workspaceDir = files, envTmpDir = envTmp, binFarmDir = farm, nativeLibraryDir = libDir,
+            tail = ProotCommand.sessionTail(),
+            hostDirExists = { false },
+            externalDir = File(dir, "ext"),
+            skillsDir = skills,
+        )
+        assertEquals(6, withBoth.count { it == "-b" })
+        val extSegment = withBoth.first { it.endsWith(":${ProotCommand.EXT_DIR}") }
+        assertTrue(extSegment.startsWith(File(dir, "ext").absolutePath))
+        val skillsSegment = withBoth.first { it.endsWith(":${ProotCommand.SKILLS_DIR}") }
+        assertTrue(skillsSegment.startsWith(skills.absolutePath))
+        // 缺席 = 零新增段
+        val without = ProotCommand.argv(
+            prootExec = proot, rootDir = root, cwd = ProotCommand.WORKSPACE_DIR,
+            workspaceDir = files, envTmpDir = envTmp, binFarmDir = farm, nativeLibraryDir = libDir,
+            tail = ProotCommand.sessionTail(),
+            hostDirExists = { false },
+        )
+        assertEquals(4, without.count { it == "-b" })
+        assertTrue(without.none { it.endsWith(":${ProotCommand.SKILLS_DIR}") })
+    }
 }

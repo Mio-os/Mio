@@ -61,12 +61,12 @@ class WorkEnvToolContext(
         return Root.Ok(workenvId, roots.workspace, env.name, roots.external, roots.externalError)
     }
 
-    // 双根路径解析：默认 workspace，`ext/...` 走外部；外部不可用 = 可读错误
+    // 三根路径解析：默认 workspace，`ext/...` 走外部，`skills/...` 走全局技能根；外部不可用 = 可读错误
     fun resolvePath(root: Root.Ok, raw: String): RootResolver.Resolved {
         if (RootResolver.isExternal(raw) && root.external == null) {
             throw WorkEnvFileException(root.externalError ?: "未开启外部目录（工作区详情 → 配置 → 工作区拓展）")
         }
-        return RootResolver.resolve(root.dir, root.external, raw)
+        return RootResolver.resolve(root.dir, root.external, engine.skillsDir, raw)
     }
 
     // 读本区拓展配置（原生 shell 用；工作区不存在 = null）

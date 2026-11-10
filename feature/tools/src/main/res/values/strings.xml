@@ -104,6 +104,9 @@
     <string name="tools_local_section_memory">记忆</string>
     <string name="tools_local_group_memory">记忆</string>
     <string name="tools_local_group_memory_desc">跨对话的长期记忆</string>
+    <string name="tools_local_section_skill">技能</string>
+    <string name="tools_local_group_skill">技能</string>
+    <string name="tools_local_group_skill_desc">按需加载的技能包（编目 + 全文回传）</string>
 
     <!-- 本地工具列表页（Agent 分区，2026-10-22 合并：子代理 / 任务清单 / 定时唤醒均属 Agent） -->
     <string name="tools_local_section_agent">Agent</string>

@@ -25,6 +25,8 @@ class WorkEnvEngine(
     private val allFilesGranted: () -> Boolean = { false },
     // 共享存储根（/storage/emulated/0）
     private val sharedRoot: () -> File? = { null },
+    // 全局技能根（filesDir/skills）：跨工作区共享的 AI 可读可写资产目录；null = 技能根不可用
+    val skillsDir: File? = null,
 ) {
 
     constructor(context: Context) : this(
@@ -32,6 +34,7 @@ class WorkEnvEngine(
         nativeLibraryDir = File(context.applicationInfo.nativeLibraryDir),
         allFilesGranted = { ExternalStorageAccess.isGranted(context) },
         sharedRoot = { ExternalStorageAccess.sharedRoot() },
+        skillsDir = File(context.filesDir, "skills"),
     )
 
     init {
@@ -78,6 +81,7 @@ class WorkEnvEngine(
             abiProvider,
             workspaceRoot = { roots(it)?.workspace ?: store.filesDirFor(it) },
             externalRoot = { roots(it)?.external },
+            skillsRoot = { skillsDir },
         )
     }
 

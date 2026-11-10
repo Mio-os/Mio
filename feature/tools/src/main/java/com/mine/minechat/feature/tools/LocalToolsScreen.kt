@@ -31,6 +31,7 @@ import com.mine.minechat.core.domain.tool.KNOWLEDGE_TOOL_ID
 import com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID
 import com.mine.minechat.core.domain.tool.SCHEDULE_TOOL_ID
 import com.mine.minechat.core.domain.tool.SEARCH_TOOL_ID
+import com.mine.minechat.core.domain.tool.SKILL_TOOL_ID
 import com.mine.minechat.core.domain.tool.TODO_TOOL_ID
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.domain.tool.WORKENV_TOOL_ID
@@ -122,6 +123,12 @@ private fun ColumnScope.LocalToolsBody(
             toolSets = toolSets.filter { it.id == MEMORY_TOOL_ID },
             onToolSetClick = onToolSetClick,
         )
+        // 分区「技能」：按需加载的技能包（skill/skill_list，来自 core:skill 的 skill 组）
+        ToolSetGroup(
+            title = stringResource(R.string.tools_local_section_skill),
+            toolSets = toolSets.filter { it.id == SKILL_TOOL_ID },
+            onToolSetClick = onToolSetClick,
+        )
         // 分区「Agent」：全部 harness 能力八组——子代理 / 目标 / 任务清单 / 定时 / 会话检索 / 提问交付 / 作业 / 工具搜索
         ToolSetGroup(
             title = stringResource(R.string.tools_local_section_agent),
@@ -176,6 +183,7 @@ private fun toolSetSubtitle(id: String): String? = when (id) {
     INTERACTION_TOOL_ID -> stringResource(R.string.tools_local_group_interaction_desc)
     JOB_TOOL_ID -> stringResource(R.string.tools_local_group_job_desc)
     SEARCH_TOOL_ID -> stringResource(R.string.tools_local_group_search_desc)
+    SKILL_TOOL_ID -> stringResource(R.string.tools_local_group_skill_desc)
     else -> null
 }
 
@@ -196,6 +204,7 @@ internal fun toolSetDisplayName(id: String): String = when (id) {
     INTERACTION_TOOL_ID -> stringResource(R.string.tools_local_group_interaction)
     JOB_TOOL_ID -> stringResource(R.string.tools_local_group_job)
     SEARCH_TOOL_ID -> stringResource(R.string.tools_local_group_search)
+    SKILL_TOOL_ID -> stringResource(R.string.tools_local_group_skill)
     else -> id
 }
 

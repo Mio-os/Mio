@@ -1,3 +1,16 @@
+## 2026-11-10 · Skill 功能全链落地：core:skill + feature:skill + workenv skills 第三根 + proot /skills bind（#72 M6 D8）
+
+- **背景**：用户四轮设计问答定稿（双形态/文件存储/标准格式/HTTP 安装管线/全局目录 L2-L3 通道），明令「创建全局回滚点、规划流程、设定目标、执行任务、开始更改」——回滚点 `96dd6ba9` 先落，功能全链当日交付。
+- **改了什么**：
+  - **core:skill 新模块**（Kotlin JVM · java-library）：`SkillFrontmatter`（Agent Skills 开放标准宽容子集——必填 name+description、未知字段忽略、半残整条丢弃）+ `SkillRepositoryImpl`（filesDir/skills 文件系统即真相：目录 bundle + 平铺 .md 双形态扫描、创建/树/读写/删、canonical 前缀守卫拒 `..` 越界、失败态 null/false+errorMessage 绝不抛；catalogDigest sha256 备 L1 注入）+ `SkillTools`（`skill_list` 编目 + `skill(name)` 全文回传 = 显式注入零隐式管线；尾注指路 workenv skills/ 根与 shell 跑脚本；组 = SKILL_TOOL_ID、审批 ALLOW——纯读，脚本执行走 workenv_shell 既有 ASK 闸）。
+  - **core:workenv 三根 + bind**：`RootResolver` 加 `skills/` 第三根（Resolved.skills 双旗 + skillsPrefix/prefix(Resolved) 前缀回填 + 缺根可读错误）；`WorkEnvEngine` 收 `skillsDir`（Context 构造 = filesDir/skills，工具三根与容器 bind 共源）；`WorkEnvToolContext.resolvePath` 三根解析；`WorkEnvMoveTools` 跨根拒扩到三旗；`ProotCommand` 可选 `-b skills:/skills`（技能脚本容器内原地执行）+ `ShellExecutor` skillsRoot 注入缝透传；list/glob/grep/shell 四工具描述加三根/`/skills` 指路。
+  - **feature:skill 新模块**（设置→功能配置：**知识库下方、记忆上方**）：列表页（SettingsPage + **右上角加号 → 新建技能弹窗〔名称+描述→SKILL.md frontmatter 模板〕** + EntityCard 列 + 三点删除确认）+ 详情页（**展示该 skill 文件资产**：目录级浏览/返回上级 + **右上角加号 → 新建文件/新建文件夹** + 条目删除）+ 文件编辑页（全文编辑 + 右上角保存，1MB 上限）。三 VM + 三路由 + Koin 装配。
+  - **接线**：settings 功能配置气泡加「技能」入口（Ic_Settings_Skill 自绘四角闪星双星）；feature:tools 本地工具页加「技能」分区与组名映射；app 装配 SkillRepositoryImpl 单例 + skillTools 入 ToolCatalog + SettingsNavEntries 三 entry；settings.gradle.kts + app 依赖登记（core 17 + feature 21）。
+- **验证**：`:core:skill:test`（22 例）+ `:core:workenv:testDebugUnitTest`（159 例，+RootResolverTest 6 例 + ProotCommandTest 技能 bind 例）+ `:feature:skill:testDebugUnitTest`（8 例）全绿；`:app:assembleDebug` 编译绿；`lineGate` 过。**真机走查归用户**（验收清单随交付汇报）。
+- **影响面**：新增两模块 + workenv 三根扩展（workspace/ext 语义零变化——skills 只增不改）；主库零迁移；`skill(name, file=...)` 早期提案作废（附属文件走 workenv 文件工具直读，skill 工具不带第二套读口）。
+- **待后续**：L1 目录注入（digest 驱动持久消息，digest 函数已备）+ 临时技能双形态（会话级/回合级启用位）+ 内置包 assets + HTTP 安装管线（GitHub zipball/npm tarball）——台账见 工具补全/待办清单.md M6 余项。
+- **连带文档**：FILETREE（core/skill + feature/skill 两新树 + workenv/app/settings/tools/designsystem/model/domain 十余行）+ 方案.md D8 增补版 + 两级台账 + `design/docs/技能实现.md`（新）+ architecture.md 模块清单。
+
 ## 2026-11-10 · 记忆删除收口单入口 + 常驻开关移入编辑页（装机走查回报）
 
 - **用户明令（装机走查后）**：① 删除只留列表行三点；② 编辑页右上角删除钮撤掉；③ 列表行的常驻开关移入编辑页内部；④ 形态 = 正文下方直接一个开关。

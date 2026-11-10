@@ -111,8 +111,8 @@ class WorkEnvMoveFileTool(
                         ?: return@run err("缺少目标路径参数 destination。")
                     val src = ctx.resolvePath(root, source)
                     val dst = ctx.resolvePath(root, destination)
-                    if (src.external != dst.external) {
-                        return@run err("暂不支持跨根移动（workspace ↔ ext）；请先复制到目标根再删除源文件。")
+                    if (src.external != dst.external || src.skills != dst.skills) {
+                        return@run err("暂不支持跨根移动（workspace ↔ ext ↔ skills）；请先复制到目标根再删除源文件。")
                     }
                     FileOps.move(src.root, src.rel, dst.rel)
                     ok("已移动：$source → $destination")

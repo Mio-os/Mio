@@ -12,6 +12,9 @@ object ProotCommand {
     // 容器内外部根挂载点（公共存储根 / 子集目录；未开启 = 不存在）
     const val EXT_DIR = "/ext"
 
+    // 容器内全局技能根挂载点（宿主 filesDir/skills；AI 可读可写资产 + 脚本执行视野）
+    const val SKILLS_DIR = "/skills"
+
     // 容器内宿主工具 farm 挂载点（bin/ 身份 bind，进 PATH 尾段）
     const val FARM_DIR = "/opt/mcbin"
 
@@ -51,6 +54,8 @@ object ProotCommand {
         hostDirExists: (String) -> Boolean = { File(it).exists() },
         // 外部根；非空时追加 -b external:/ext
         externalDir: File? = null,
+        // 全局技能根；非空时追加 -b skills:/skills（技能脚本原地执行）
+        skillsDir: File? = null,
     ): List<String> {
         val command = mutableListOf(
             prootExec.absolutePath,
@@ -63,6 +68,7 @@ object ProotCommand {
             "-b", "${nativeLibraryDir.absolutePath}:${nativeLibraryDir.absolutePath}",
         )
         externalDir?.let { command += listOf("-b", "${it.absolutePath}:$EXT_DIR") }
+        skillsDir?.let { command += listOf("-b", "${it.absolutePath}:$SKILLS_DIR") }
         SYSTEM_BINDS.filter(hostDirExists).forEach { path ->
             command += "-b"
             command += path

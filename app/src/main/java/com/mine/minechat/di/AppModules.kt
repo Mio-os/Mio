@@ -12,6 +12,9 @@ import com.mine.minechat.core.knowledge.di.knowledgeModule
 import com.mine.minechat.core.knowledge.tool.knowledgeTools
 import com.mine.minechat.core.memory.di.memoryModule
 import com.mine.minechat.core.memory.tool.memoryTools
+import com.mine.minechat.core.skill.SkillRepositoryImpl
+import com.mine.minechat.core.skill.tool.skillTools
+import com.mine.minechat.core.domain.repository.SkillRepository
 import com.mine.minechat.core.tools.ToolCatalogImpl
 import com.mine.minechat.core.tools.di.toolModule
 import com.mine.minechat.core.tools.local.AgentRunTool
@@ -50,6 +53,7 @@ import com.mine.minechat.feature.preset.di.presetModule
 import com.mine.minechat.feature.provider.di.providerModule
 import com.mine.minechat.feature.regex.di.regexModule
 import com.mine.minechat.feature.settings.di.settingsModule
+import com.mine.minechat.feature.skill.di.skillFeatureModule
 import com.mine.minechat.feature.tools.di.toolsModule
 import com.mine.minechat.feature.userprofile.di.userProfileModule
 import com.mine.minechat.feature.voice.di.voiceModule
@@ -112,6 +116,8 @@ val appModule = module {
                 outDir = File(androidContext().cacheDir, "read_image"),
             ) +
             memoryTools(get(), get()) +
+            // 技能两件套（#72 M6 D8）：skill_list 编目 + skill 全文回传；附属文件走 workenv skills/ 根
+            skillTools(get()) +
             AgentRunTool(agentDeps) +
             // 子代理控制面：列 / 续话 / 停止（#72 M2）
             agentControlTools(agentDeps) +
@@ -150,6 +156,8 @@ val appModule = module {
     // devEnvsRoot = 工作环境 envs 根（布局约定见 core/workenv/CLAUDE.md：filesDir/workenv/envs/<id>/files = 该区 /workspace），
     // 供「从工作环境安装」扫描 AI 写好的插件目录
     single { PluginManager(File(androidContext().filesDir, "plugins"), File(androidContext().filesDir, "workenv/envs")) }
+    // 技能仓库：filesDir/skills 文件系统即真相（全局资产，装一次跨工作区/会话共享）
+    single<SkillRepository> { SkillRepositoryImpl(File(androidContext().filesDir, "skills")) }
     // 各 feature 的 ViewModel 装配（路由与 ViewModel 驻留各自 feature 模块，app 壳只做汇聚）
     includes(
         chatModule, settingsModule, providerModule, assistantModule, dataDetailsModule, dataManageModule,
@@ -161,5 +169,6 @@ val appModule = module {
         flowFeatureModule,
         automationModule,
         automationFeatureModule,
+        skillFeatureModule,
     )
 }
