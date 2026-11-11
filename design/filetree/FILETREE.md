@@ -2080,7 +2080,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │       ├── AppIcons.kt     · 统一入口（object AppIcons 聚合 imagevector 全部图标；命名 `页面_作用`，新增图标 = 加一个 Ic_ 文件 + 此处加一行）
 │           │       └── imagevector/    · 图标原料（81 个 internal，以目录为准）
 │           │           ├── IcAdd.kt               · 新增（加号）
-│           │           ├── Ic_Agent.kt           · 通用·Agent / 子代理（双环交叠，fill；源 design/SVG/agent.svg——**内容包围盒归一化**：group 等比 1.157767 + pivot(8,8) + 平移 +4 ⇒ 内容 18×18 居中 (12,12)，源 viewBox「0 0 24 24」不实，见 ui-rules §3.6 铁律 6；聊天配置区「子代理」tile）
+│           │           ├── Ic_Agent.kt           · 通用·Agent / 自动化 / 子代理（齿轮双节点，fill；2026-11-11 换源 design/SVG/automation.svg〔原 agent.svg 双环交叠退役〕——**内容包围盒归一化**：bbox (1.98,3.00)-(22.04,21.00)、中心 (12.0075,12)、最长边 20.06 ⇒ group 等比 0.89724 + pivot(12.0075,12) + 平移 (−0.0075,0) ⇒ 内容最长边 18、中心 (12,12)，源 viewBox「0 0 24 24」不实，见 ui-rules §3.6 铁律 6；消费 = 设置「自动化」入口 / 聊天后台中心「子代理」行 / EventTriggerCard SUBAGENT 源）
 │           │           ├── Ic_Assistant_CharacterCard.kt · 助手详情·角色卡（人像+文本行卡片，fill；源 Material Symbols 960 空间换算）
 │           │           ├── Ic_Assistant_SystemPrompt.kt  · 助手详情·系统提示（双圆点+双文本行卡片，fill；源 Material Symbols 960 空间换算）
 │           │           ├── Ic_Assistant_TavernBinding.kt · 助手详情·Tavern 绑定（圆角方框+中心圆环+顶部圆点 link，fill；源 design/SVG/link.svg，Material Symbols 960 空间换算）
@@ -2270,6 +2270,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   └── MobileUse/            · 手机自动化操控（方案.md 🔨 成稿待拍板：无障碍通道 11 件 mobile_* 工具一组 + core:mobile 新模块〔服务/桥/瘦身 XML 序列化〕+ 本地工具页第八分区「Mobile use」入口 + 详情页右上角设置按钮承载无障碍状态与「去启用」；待办清单.md = 分家台账 = 全局 #82）
 │   ├── 全局配置/                  · 三层配置 GLOBAL 层种子页（方案.md = 拍板 D1–D8：全局 = 新建助手的出厂种子、不回溯已有助手 / 命名 GlobalConfig / 独立模块 feature:globalconfig / M1 编 18 键中的 14 键、thinking+工具勾组留 M2 / 写口唯一 updateGlobal / 恢复出厂整包回缺省；验收口径 + 图标归一化参数在 §3–§4；待办清单.md = 分家台账 = 全局 #57）
 │   ├── 网页抓取工具/               · 无界面 WebView 取页工具 url_content（方案.md = 拍板 D1–D7：不封装 search〔模型自己拼引擎 URL〕/ 必须执行页面动态 JS〔Android 唯一内核 = WebView〕/ 不显示页面 / 四参 url·format·slice·script / HTML 档零清洗 / 处理顺序抓→格式→截取→脚本不可换 / 原 TestAPK 不动；§2 取证 = TestAPK 里从未跑过搜索、gutenberg 抓空壳两案；§5 风险 D9 时延·D10 内存·D11 SSRF 未拦截·D12 风控·D13 turndown 溯源·D14 子资源不拦；§4.2 真机验收清单；全局 #58）
+│   ├── 谷歌搜索工具/               · 谷歌本地工具组 google_search/images/lens（方案.md 🔨 成稿待拍板：裁 noapi-google-search-mcp 38 工具为最小三件，其余 35 件不搬；反扒只搬基础五条〔真实 UA/cookie 持久/consent SOCS 预植/拒绝态可读错误+预热重试/串行闸+冷却+缓存 TTL〕，CAPTCHA 神经网络与拟人鼠标明确丢弃；复用 WebGrab 基建〔GrabFormat sealed 化加 Custom 档，webgrab 零回归硬门槛〕；Lens 双通道 = URL uploadbyurl〔稳〕/ 本地图 FileProvider+onShowFileChooser〔脆后验〕；抽取 JS 单文件隔离选择器漂移；T0 真机取证先行〔手机 UA SERP DOM 未实测〕；待办清单.md = 分家台账 T0–T6 = 全局 #83）
 │   └── 语音服务/                   · 云端 TTS / ASR 接入（方案.md = 拍板 D1–D6：单一 feature:voice / 端点由用户自填、无预置厂商清单 / TTS 永不内置本地引擎 / ASR 预留本地模型作为同一页的第二种服务来源、不另开页 / 零隐式注入不进提示词管线 / 录音权限与前台服务后置到录音功能落地那版；§3 分 M1 骨架·M2 接口层·M3+ 播放录音；§4 真机验收清单；全局 #59）
 │   └── 网络传输层模块化/           · core:network 四层重构（方案.md = 四层职责 Transport/Codec/Capability/Persistence + 19 文件归属表 + 无中心网关的调用链 + L1/L2/L3 三级扩展模型〔硅基流动/MiniMax/火山 三次演练〕+ B1–B6 批次与验收 + §9 实施记录〔B1–B3 已落地：transport 三件 + 全量迁移 + 双写消除〕；明确排除 RetryPolicy / RequestContext / 全局 provider 层 / 统一响应体生命周期）
 │   ├── testcases/                   · 测试材料用例库（喂 :core:domain:derive 推算跑手；运行产物 out/ 不进树）

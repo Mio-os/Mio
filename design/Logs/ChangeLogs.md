@@ -1,3 +1,17 @@
+## 2026-11-11 · 谷歌搜索工具立项：noapi-google-search-mcp 裁剪方案成稿（零源码）
+
+- **用户令**：内置该 MCP 项目的本地工具版，但「不要太多，只内置谷歌的一些基础反扒逻辑，以及搜索工具和图搜图工具之类的」；GLM 接手设计方案并交付。
+- **改了什么**：纯文档立项，零源码——新建 `design/功能/谷歌搜索工具/`（方案.md：拍板 D1–D9——只取 `google_search`/`google_images`/`google_lens` 三件，其余 35 件不搬清单 + 反扒只搬基础五条、CAPTCHA 神经网络（258 行）与拟人鼠标明确丢弃 + 复用 WebGrab 基建（GrabFormat sealed 化加 Custom 档，webgrab 65 例零回归硬门槛）+ Lens 双通道（URL uploadbyurl 稳 / 本地图 FileProvider+onShowFileChooser 脆后验）+ 抽取 JS 单文件隔离漂移 + 缓存 TTL/同域冷却新增 + T0 真机取证先行〔手机 UA 的 SERP DOM 形态未实测〕+ §2 现状核实〔源项目 6486 行读毕、SERP 无 JS 直拉实测 HTTP 200 仅 JS 壳 ⇒ WebView 跑 JS 必经〕+ §5 风险 R1–R9；待办清单.md = 分家台账 T0–T6）。
+- **影响什么逻辑**：无（方案待拍板，未动源码）；拍板后实施顺序 = T0 取证 → T1 webgrab sealed 化 → T2 纯逻辑 → T3 抽取终稿 → T4/T5 工具壳 → T6 装机，装配触点四行级（ToolGroups/AppModules/feature:tools/core:agent ToolBatch 白名单）。
+- **连带更新**：全局台账 #83 挂入 `design/docs/待办清单.md` + FILETREE 功能区一行 + 本条。
+
+## 2026-11-11 · Agent 图标换源：Ic_Agent 改用 automation.svg（自动化/子代理共用的那枚脸）
+
+- **用户令**：自动化与子代理入口现在是同一枚图标（`AppIcons.Agent` 三消费点：设置「自动化」入口 / 聊天后台中心「子代理」行 / EventTriggerCard SUBAGENT 源）——把这张脸换成 `design/SVG/automation.svg`（齿轮双节点），改 `Ic_Agent` 一处全局生效，不动消费点。
+- **改了什么**：`Ic_Agent.kt` 路径数据整体替换为 automation.svg 单路径（原 agent.svg 双环交叠退役）；按 ui-rules §3.6 铁律 6 以**内容包围盒**归一化——脚本精量 bbox (1.9767, 3.0000)-(22.0382, 21.0000)、中心 (12.0075, 12.0000)、最长边 20.0615 ⇒ `group(scale 0.89724, pivot (12.0075, 12), translation (−0.0075, 0))`，内容最长边 18、中心 (12,12)（源 viewBox「0 0 24 24」照例不实，x 向实占 1.98~22.04）。
+- **验证**：临时单测钉过 addPathNodes 解析 + ImageVector 构建（跑完即删）+ `:core:designsystem` 编译全绿。未出包——18dp 实际观感归用户验收（设置页自动化入口 / 后台中心子代理行 / 子代理事件卡三处应同为新齿轮脸，尺寸与邻图一致）。
+- **连带文档**：FILETREE（Ic_Agent 行）+ 本条。
+
 ## 2026-11-11 · 模型选择器全量统一：老版底部弹层退役，全 App 只剩平铺锚定菜单
 
 - **用户令**：模型选择器仍两态并存（聊天页压缩配置/胶囊模型叉 = 新版 `ModelSelectMenu` 平铺锚定菜单；全局配置/助手/自动化×2/知识库五入口 = 老版 `ModelSelectSheet` 底部弹层）——全局统一换成新版，老版删除。
