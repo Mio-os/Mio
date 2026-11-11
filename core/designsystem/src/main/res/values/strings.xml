@@ -51,9 +51,7 @@
     <string name="swipe_cancel">取消</string>
     <string name="swipe_delete">删除</string>
 
-    <!-- 模型选择弹层（聊天页 / 助手模型配置共用） -->
-    <string name="model_picker_search_hint">搜索模型</string>
-    <string name="model_select_no_match">没有匹配的模型</string>
+    <!-- 模型选择锚定菜单（全 App 唯一模型选择形态） -->
     <string name="model_select_current">当前模型</string>
 
     <!-- 沉淀历史 run 行（记忆页历史弹窗 + 聊天页后台中心沉淀弹窗共用） -->

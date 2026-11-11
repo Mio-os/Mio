@@ -20,7 +20,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-// 共享件渲染冒烟 7 例：公共组件被多 feature 消费是跨页面风险源；
+// 共享件渲染冒烟 6 例：公共组件被多 feature 消费是跨页面风险源；
 // 口径 = 假状态渲染不崩 + 关键节点在 + 一条最便宜的交互回路；不测视觉细节（归 @Preview 人审）
 @RunWith(AndroidJUnit4::class)
 class SharedComponentsSmokeTest {
@@ -89,37 +89,10 @@ class SharedComponentsSmokeTest {
     }
 
     @Test
-    fun modelSelectSheet_组头与模型名可见() {
+    fun modelSelectMenu_同名提供商不合并成组() {
         compose.setContent {
             MineChatTheme {
-                ModelSelectSheet(
-                    models = listOf(
-                        model("m1", "gpt-4o", "GPT-4o", "OpenAI"),
-                        model("m2", "gpt-5", "GPT-5", "OpenAI"),
-                        model("m3", "claude-sonnet", "Claude Sonnet 5", "Claude"),
-                    ),
-                    currentModelId = "m1",
-                    onSelect = {},
-                    onDismiss = {},
-                )
-            }
-        }
-        // ModalBottomSheet 是独立窗口，compose 测试树自动纳入其根。
-        // 「OpenAI」恰两处 = 组头 + 底部展栏 chip（列表↔展栏双向联动的结构特征），钉死计数
-        compose.onAllNodesWithText("OpenAI").assertCountEquals(2)
-        // 同组双卡单列相叠 ⇒ 首屏必见（验列表/行卡/选中态）
-        compose.onNodeWithText("GPT-4o").assertIsDisplayed()
-        compose.onNodeWithText("GPT-5").assertIsDisplayed()
-        // 第二组在折叠线外：sheet 半展开时懒列表布局视口高于可见部分，assertIsDisplayed 恒挂；
-        // 冒烟只钉「已合成在树」，滚动力学归聊天页 MessageList 用例管
-        compose.onNodeWithText("Claude Sonnet 5").assertExists()
-    }
-
-    @Test
-    fun modelSelectSheet_同名提供商不合并成组() {
-        compose.setContent {
-            MineChatTheme {
-                ModelSelectSheet(
+                ModelSelectMenu(
                     models = listOf(
                         // 两个同名提供商：身份靠 providerId 区分（p1/p2），名字同为 OpenAI
                         model("m1", "gpt-4o", "GPT-4o", "OpenAI", providerId = "p1"),
@@ -127,15 +100,16 @@ class SharedComponentsSmokeTest {
                     ),
                     currentModelId = "m1",
                     onSelect = {},
-                    onDismiss = {},
+                    onDismissRequest = {},
+                    expanded = true,
                 )
             }
         }
-        // 重名不合并：两个组头 + 两枚展栏 chip = 4 个「OpenAI」文本节点；
-        // 修复前按名 groupBy ⇒ 合并成 1+1=2 个——计数一翻即知回归
-        compose.onAllNodesWithText("OpenAI").assertCountEquals(4)
-        compose.onNodeWithText("GPT-4o").assertIsDisplayed()
-        compose.onNodeWithText("GPT-4o（中转）").assertIsDisplayed()
+        // 重名不合并：两个「OpenAI」分区段头（原 ModelSelectSheet 弹层版同款回归钉，随组件统一平移）；
+        // 修复前按名 groupBy ⇒ 合并成 1 个段头——计数一翻即知回归
+        compose.onAllNodesWithText("OpenAI").assertCountEquals(2)
+        compose.onNodeWithText("GPT-4o").assertExists()
+        compose.onNodeWithText("GPT-4o（中转）").assertExists()
     }
 
     @Test

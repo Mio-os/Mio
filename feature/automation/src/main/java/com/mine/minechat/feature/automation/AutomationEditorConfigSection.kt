@@ -1,6 +1,7 @@
 package com.mine.minechat.feature.automation
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -13,7 +14,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.ModelCapsule
-import com.mine.minechat.core.designsystem.component.ModelSelectSheet
+import com.mine.minechat.core.designsystem.component.ModelSelectMenu
 import com.mine.minechat.core.designsystem.component.OptionPickerItem
 import com.mine.minechat.core.designsystem.component.SingleOptionPickerDialog
 import com.mine.minechat.core.designsystem.component.WideCapsule
@@ -21,7 +22,7 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
 
 // 新建表单「配置」区：模型 / 预设两行（全局配置同款：主标题 + 副标题 + 胶囊，空 = 未选择）。
-// 工具建完在详情页勾。纯 UI，状态由 EditorForm 持有。
+// 模型行行内锚定平铺菜单（长按当前项解绑写空串）；工具建完在详情页勾。纯 UI，状态由 EditorForm 持有。
 @Composable
 internal fun ConfigSection(
     modelId: String,
@@ -40,7 +41,25 @@ internal fun ConfigSection(
     CardGroup(title = { Text(stringResource(R.string.automation_config_section)) }) {
         item(
             onClick = { showModelPicker = true },
-            headlineContent = { Text(stringResource(R.string.automation_model_label)) },
+            headlineContent = {
+                Box {
+                    Text(stringResource(R.string.automation_model_label))
+                    ModelSelectMenu(
+                        models = models,
+                        currentModelId = modelId,
+                        onSelect = {
+                            onModelChange(it)
+                            showModelPicker = false
+                        },
+                        onDismissRequest = { showModelPicker = false },
+                        expanded = showModelPicker,
+                        onDeselect = {
+                            onModelChange("")
+                            showModelPicker = false
+                        },
+                    )
+                }
+            },
             supportingContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                     Text(
@@ -70,21 +89,6 @@ internal fun ConfigSection(
                         noneText = none,
                     )
                 }
-            },
-        )
-    }
-    if (showModelPicker) {
-        ModelSelectSheet(
-            models = models,
-            currentModelId = modelId,
-            onSelect = { id ->
-                onModelChange(id)
-                showModelPicker = false
-            },
-            onDismiss = { showModelPicker = false },
-            onDeselect = {
-                onModelChange("")
-                showModelPicker = false
             },
         )
     }

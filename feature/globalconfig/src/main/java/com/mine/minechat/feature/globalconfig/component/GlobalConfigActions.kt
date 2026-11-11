@@ -1,16 +1,13 @@
 package com.mine.minechat.feature.globalconfig.component
 
 // 本页会打开的弹层枚举（同一时刻只有一个）：只描述开哪一层，不携带值。
+// 模型选择不走本枚举：三个模型行各自行内锚定 ModelSelectMenu（2026-11-11 统一换平铺菜单）。
 internal enum class GlobalConfigPicker {
     Preset,
     WorldBook,
     Regex,
     KnowledgeBase,
     WorkEnv,
-    ImageModel,
-    CompressModel,
-    // 全局默认聊天模型。
-    ChatModel,
     // 上下文压缩三弹层。
     CompressMode,
     CompressTrigger,

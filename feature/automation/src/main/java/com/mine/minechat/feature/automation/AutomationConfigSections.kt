@@ -1,16 +1,20 @@
 package com.mine.minechat.feature.automation
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.ModelCapsule
-import com.mine.minechat.core.designsystem.component.ModelSelectSheet
+import com.mine.minechat.core.designsystem.component.ModelSelectMenu
 import com.mine.minechat.core.designsystem.component.OptionPickerItem
 import com.mine.minechat.core.designsystem.component.SegmentedChoiceRow
 import com.mine.minechat.core.designsystem.component.SingleOptionPickerDialog
@@ -20,13 +24,14 @@ import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.ExecutionKind
+import com.mine.minechat.core.model.ModelInfo
 
 // 详情页各配置分区（2026-11-10 收口）：执行类型 / 范围 / 配置（模型·预设·工具三行）。
 // 配置三行 = 全局配置同款（主标题 + 副标题 + 胶囊，空 = 未选择）；
 // 工具行值 = 已启用工具数（口径同聊天配置盒 toolsSummary），点行进工具页（七分区，住 feature:tools）。
 
-// 详情页弹层种类（模型 / 预设 / 助手）
-internal enum class DetailPicker { MODEL, PRESET, ASSISTANT }
+// 详情页弹层种类（预设 / 助手；模型选择已迁 ConfigSection 行内锚定菜单）
+internal enum class DetailPicker { PRESET, ASSISTANT }
 
 // 执行类型：主线程 / 子代理，就地分段切换，无解释
 @Composable
@@ -79,17 +84,20 @@ internal fun ScopeSection(
     }
 }
 
-// 配置：模型 / 预设 / 工具三行（三件套聚一个分区；工具行值 = 已启用数，点行进工具页）
+// 配置：模型 / 预设 / 工具三行（三件套聚一个分区；工具行值 = 已启用数，点行进工具页）。
+// 模型行行内锚定平铺菜单（长按当前项 = 解绑写空串）。
 @Composable
 internal fun ConfigSection(
     task: AutomationTask,
+    models: List<ModelInfo>,
     modelName: String?,
     presetName: String?,
-    onOpenModel: () -> Unit,
+    onModelChange: (String) -> Unit,
     onOpenPreset: () -> Unit,
     onOpenTools: () -> Unit,
 ) {
     val none = stringResource(R.string.automation_none_selected)
+    var showModelPicker by remember { mutableStateOf(false) }
     val toolsValue = if (task.toolGroups.isEmpty()) {
         stringResource(R.string.automation_tools_none)
     } else {
@@ -97,8 +105,26 @@ internal fun ConfigSection(
     }
     CardGroup(title = { Text(stringResource(R.string.automation_config_section)) }) {
         item(
-            onClick = onOpenModel,
-            headlineContent = { Text(stringResource(R.string.automation_model_label)) },
+            onClick = { showModelPicker = true },
+            headlineContent = {
+                Box {
+                    Text(stringResource(R.string.automation_model_label))
+                    ModelSelectMenu(
+                        models = models,
+                        currentModelId = task.modelId,
+                        onSelect = {
+                            onModelChange(it)
+                            showModelPicker = false
+                        },
+                        onDismissRequest = { showModelPicker = false },
+                        expanded = showModelPicker,
+                        onDeselect = {
+                            onModelChange("")
+                            showModelPicker = false
+                        },
+                    )
+                }
+            },
             supportingContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                     Text(
@@ -141,7 +167,7 @@ internal fun ConfigSection(
     }
 }
 
-// 弹层宿主：模型 = ModelSelectSheet（长按当前项解绑）；预设/助手 = 单选弹窗
+// 弹层宿主：预设/助手 = 单选弹窗（模型选择已迁 ConfigSection 行内锚定菜单）
 @Composable
 internal fun DetailPickerHost(
     picker: DetailPicker,
@@ -149,26 +175,12 @@ internal fun DetailPickerHost(
     viewModel: AutomationTaskViewModel,
     onDismiss: () -> Unit,
 ) {
-    val models by viewModel.models.collectAsStateWithLifecycle()
     val presets by viewModel.presets.collectAsStateWithLifecycle()
     val assistants by viewModel.assistants.collectAsStateWithLifecycle()
     val none = stringResource(R.string.automation_none_selected)
     val untitled = stringResource(R.string.automation_anchor_untitled)
 
     when (picker) {
-        DetailPicker.MODEL -> ModelSelectSheet(
-            models = models,
-            currentModelId = task.modelId,
-            onSelect = { id ->
-                viewModel.setModel(id)
-                onDismiss()
-            },
-            onDismiss = onDismiss,
-            onDeselect = {
-                viewModel.setModel("")
-                onDismiss()
-            },
-        )
         DetailPicker.PRESET -> SingleOptionPickerDialog(
             title = stringResource(R.string.automation_preset_label),
             options = listOf(OptionPickerItem("", none)) +

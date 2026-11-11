@@ -14,7 +14,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.ModelSelectSheet
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
@@ -131,14 +130,10 @@ private fun KnowledgeDetailContent(
             onThresholdChange = onThresholdChange,
             onThresholdChangeFinished = onThresholdChangeFinished,
             onDimensionsChange = onDimensionsChange,
+            onModelSelect = onModelSelect,
+            onModelSheetDismiss = onModelSheetDismiss,
         )
     }
-
-    KnowledgeModelSheetHost(
-        uiState = uiState,
-        onModelSelect = onModelSelect,
-        onModelSheetDismiss = onModelSheetDismiss,
-    )
 }
 
 // 两页签分发：文件页签（列表）/ 配置页签（名称第一位）
@@ -160,6 +155,8 @@ private fun KnowledgeDetailTabBody(
     onThresholdChange: (Float) -> Unit,
     onThresholdChangeFinished: () -> Unit,
     onDimensionsChange: (String) -> Unit,
+    onModelSelect: (String) -> Unit,
+    onModelSheetDismiss: () -> Unit,
 ) {
     if (tab == 0) {
         KnowledgeFilesTab(
@@ -182,26 +179,11 @@ private fun KnowledgeDetailTabBody(
             onThresholdChange = onThresholdChange,
             onThresholdChangeFinished = onThresholdChangeFinished,
             onDimensionsChange = onDimensionsChange,
+            onModelSelect = onModelSelect,
+            onModelSheetDismiss = onModelSheetDismiss,
             modifier = tabModifier,
         )
     }
-}
-
-// 模型选择弹层（嵌入 / 排序共用，清单已按 ModelType 过滤）
-@Composable
-private fun KnowledgeModelSheetHost(
-    uiState: KnowledgeDetailUiState,
-    onModelSelect: (String) -> Unit,
-    onModelSheetDismiss: () -> Unit,
-) {
-    val sheet = uiState.modelSheet ?: return
-    val embedding = sheet == KnowledgeModelSheet.EMBEDDING
-    ModelSelectSheet(
-        models = if (embedding) uiState.embeddingModels else uiState.rerankModels,
-        currentModelId = if (embedding) uiState.embeddingModelId else uiState.rerankModelId,
-        onSelect = onModelSelect,
-        onDismiss = onModelSheetDismiss,
-    )
 }
 
 @Preview(showBackground = true)

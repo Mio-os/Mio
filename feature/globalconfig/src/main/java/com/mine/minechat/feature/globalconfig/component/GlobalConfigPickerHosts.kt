@@ -4,16 +4,15 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.designsystem.component.CompressWheels
-import com.mine.minechat.core.designsystem.component.ModelSelectSheet
 import com.mine.minechat.core.designsystem.component.OptionPickerItem
 import com.mine.minechat.core.designsystem.component.SingleOptionPickerDialog
 import com.mine.minechat.core.designsystem.component.WheelSheet
-import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.BUILTIN_PRESET_ID
 import com.mine.minechat.feature.globalconfig.GlobalConfigUiState
 import com.mine.minechat.feature.globalconfig.R
 
 // 本页全部弹层的唯一挂载点：按 picker 分发，null = 没有弹层打开；弹层全走现成公共件。
+// 模型选择不在此挂载：三个模型行各自行内锚定 ModelSelectMenu（GlobalConfigSections）。
 @Composable
 internal fun GlobalConfigPickerHosts(
     picker: GlobalConfigPicker?,
@@ -60,12 +59,6 @@ internal fun GlobalConfigPickerHosts(
             onSelect = actions.writeWorkEnv,
             onDismiss = onDismiss,
         )
-        GlobalConfigPicker.ImageModel ->
-            ModelPicker(state.imageModels, config.imageModelId, actions.writeImageModel, onDismiss)
-        GlobalConfigPicker.CompressModel ->
-            ModelPicker(state.chatModels, config.compressModelId, actions.writeCompressModel, onDismiss)
-        GlobalConfigPicker.ChatModel ->
-            ModelPicker(state.chatModels, config.chatModelId, actions.writeChatModel, onDismiss)
         GlobalConfigPicker.CompressMode -> BindingPicker(
             titleRes = R.string.global_config_pick_compress_mode,
             options = listOf(
@@ -156,26 +149,3 @@ private fun CompressWheelPicker(
 }
 
 // 采样滚轮（温度 / Top-p）已随采样归模型级退役（#70 D11：编辑在 provider 模型页）。
-
-// 模型选择：公共 ModelSelectSheet，长按当前项 = 解绑（写空串）。
-@Composable
-private fun ModelPicker(
-    models: List<ModelInfo>,
-    currentModelId: String,
-    onSelect: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    ModelSelectSheet(
-        models = models,
-        currentModelId = currentModelId,
-        onSelect = { id ->
-            onSelect(id)
-            onDismiss()
-        },
-        onDismiss = onDismiss,
-        onDeselect = {
-            onSelect("")
-            onDismiss()
-        },
-    )
-}

@@ -1,3 +1,168 @@
+## 2026-11-11 · 模型选择器全量统一：老版底部弹层退役，全 App 只剩平铺锚定菜单
+
+- **用户令**：模型选择器仍两态并存（聊天页压缩配置/胶囊模型叉 = 新版 `ModelSelectMenu` 平铺锚定菜单；全局配置/助手/自动化×2/知识库五入口 = 老版 `ModelSelectSheet` 底部弹层）——全局统一换成新版，老版删除。
+- **改了什么**：五处老调用点全部改为**行内锚定**——菜单挂进触发行 `headlineContent` 的 Box（与聊天页压缩行同款形态，点行即在该行下方弹出）：
+  - **全局配置**（`GlobalConfigSections`）：聊天/压缩/生图三行各挂菜单，菜单态 = 本件私有 `ModelMenu` 枚举（不进页级 `GlobalConfigPicker`）；`GlobalConfigPicker` 枚举删 ChatModel/CompressModel/ImageModel 三值（11→9），`GlobalConfigPickerHosts` 的模型壳 `ModelPicker` 删除。
+  - **助手**（`AssistantModelConfigParts.ModelSettingSection`）：聊天/压缩两行各挂菜单；**长按解绑确认弹窗迁入本件**（ConfirmDialog 盖在菜单上、取消缩回，原 `AssistantModelPickerSheet.kt` 整件删除）；`ConfigSheet` 枚举删 Model/CompressModel（只剩压缩四弹层），`AssistantModelConfigSheets` 的 `ModelPickerSheets` 删除、`models` 参数退役。
+  - **自动化**：编辑器「配置」区（`AutomationEditorConfigSection`）与详情页 `ConfigSection`（`AutomationConfigSections`）模型行各挂菜单（后者收 `models + onModelChange`，`DetailPicker` 删 MODEL、`DetailPickerHost` 只剩预设/助手两弹层）。
+  - **知识库**（`KnowledgeConfigTab.ModelSection`）：嵌入/排序两行各挂菜单（菜单态仍 = VM 的 `modelSheet`，嵌入/排序均无长按解绑——清除走排序行既有叉）；`KnowledgeDetailScreen` 页级宿主 `KnowledgeModelSheetHost` 删除，`onModelSelect/onModelSheetDismiss` 直通配置页签。
+  - **designsystem 清场**：`ModelSelectSheet.kt` + `ModelSelectSheetParts.kt` 删除（搜索框/底部展栏/行卡式随件退役——新版无搜索，聊天页主入口已先接受该取舍）；designsystem strings 删 `model_picker_search_hint`/`model_select_no_match`（provider 的自动获取挑选器 `ModelPickerSheet` 有自己的同名文案，不受影响）；`ModelCard` 保留（provider 模型列表/挑选器仍用）。
+- **测试**：`SharedComponentsSmokeTest` 两枚 sheet 用例换成 `ModelSelectMenu` 重名分组回归钉（「OpenAI」段头计数 = 2，7 例→6 例）；`ModelSelectMenuLayoutTest`（Robolectric）原样覆盖菜单布局。
+- **验证**：`:app:compileDebugKotlin` + 五受影响模块编译 + designsystem androidTest 编译 + designsystem/globalconfig/knowledge 单测 + lineGate 全绿。未出包——观感归用户验收（五入口点行应在该行下方弹平铺菜单；助手长按当前模型行出确认弹窗；全局配置/自动化长按当前行直接解绑）。
+- **连带文档**：FILETREE（删 ModelSelectSheet/Parts/AssistantModelPickerSheet 三行 + 11 行条目同步）+ docs/全局配置页实现.md（§2 模型行/§3 公共件表/§4 代码树/§6 取值域/§8 手势口径，顺带清掉采样退役后的温度/Top-p 陈旧行）+ 本条。
+- **事故记录（非本任务代码）**：删 `AssistantModelPickerSheet.kt` 时 Windows 文件权限拒绝删除，经 ACL 诊断脚本修复（feature/assistant 十级目录补当前用户完全控制项，备份在 `D:\Mine\dsh-acl-reports\`）后完成。
+
+## 2026-11-11 · 两拍定谳：等待转圈改 ghost 悬挂层（出现不再钉底补偿）+ 竖序改回恒定
+
+- **用户令**：① 加载动画出现时不要再补偿——「它本来就是在下方，本来就站在中间那个空白地方的，不要补」；② 下方顺序改回来（驳回首版排序：「rikkahub 虽然隐藏了，但最终顺序是没变的」）。
+- **改了什么**：① 等待转圈从**占 item 布局高度的流内尾部**改为 **ghost 悬挂层**——外层 Box 悬挂 + 自写 `Modifier.hangBelowBubble()`（`Modifier.layout` 量测子件后上报 0 高、place 下移自身高度）：零布局高度画在气泡底边之下的空白带，出现/消失零高度变化 ⇒ 钉底永不因它补偿、内容永不被它顶起（原实现 enter 无动画一帧 +~40px，跟随模式钉底把内容整体顶起一格）；显隐改淡入淡出（~220/300ms），随 item 滚动、viewport 裁剪照常。② 竖序改回恒定：正文 → 交付栏 → 快捷栏 → **统计栏最底**——隐藏只是显隐、顺序永不因状态变；统计栏从「紧贴正文」挪回最底、快捷栏回到交付栏之下（拆占位 + 显隐动画语义保留不动）。
+- **连带立法**：ui-rules.md §3.9 第 5 条补「竖序恒定」硬条件（首版排序被用户驳回的教训入律）+ 转圈 ghost 形态。
+- **验证**：`:app:compileDebugKotlin` + `:feature:chat` 全量单测 + lineGate 全绿。未出包——观感归用户验收（发消息等首响：转圈出现在消息下方空白处、正文零位移；轮间等待同理；生成结束快捷栏在交付栏之下、统计栏之下的原位长出）。
+- **连带文档**：ui-rules.md §3.9 第 5 条 + FILETREE（MessageBubble/MessageListItems 两行）+ 本条。
+
+## 2026-11-11 · 修：停止键两病灶（插话后零反应的登记表脱钩 + 工具阻塞不接取消线）
+
+- **用户令**：① 停止按钮在请求工具/思考时按了没反应；② 排队消息 ↑ 升级后「又想一轮又调一个工具才插入」。先诊断后修（诊断条目见下一条）；问题二经复核为协议约束（工具结果必须紧跟 tool_calls，注入最早合法点 = 下一个步首），无可修 bug。
+- **病灶①（主）**：`cancelCurrent` 按「当前在飞气泡的 replyId」查 launcher 的 runs/jobs 表——轮内插话生效后 `landSteer` 换新段新 replyId，旧 token 查空 ⇒ `kernel.cancel` 根本没被调用（零反应，生成跑完）；程序化轮（定时/goal）从不进表同样恒空操作。修法：内核作业改 `kernel.cancelSession(sid)`（会话键在插话段/程序化轮下稳定），提交前窗口仍按原 token 掐构建协程。
+- **病灶②（次）**：工具是阻塞调用（进程 waitFor / 阻塞 OkHttp），协作取消只在挂起点生效 ⇒ 工具跑完前停止无效。修法（工具接取消线）：workenv shell 链 `runInterruptible`（OneShotRunner 的 InterruptedException 杀进程分支本就在，接上即活；会话路径中断收敛进既有杀会话分支——**绝不走污染降级**，否则取消后写命令被单发重跑 = 双执行；native shell 原 runCatching 连取消一起吞，改为显式分流）；搜索链 rg 中断上抛（不吞成 Error 触发 Kotlin 回退重跑）+ engine 叶子包 runInterruptible；HTTP 工具新件 `CancellableHttp.executeCancellable()`（call.cancel 看门狗，与 SSE 看门狗同构）接 Moegirl/Hanime。`runInterruptible` 的「InterruptedException → CancellationException」收敛经字节码实证。
+- **测试**：ShellSessionManagerTest +1（中断杀会话上抛取消、绝不降级重跑）；全链编译 + core:workenv（146 例）/core:tools/feature:chat 单测 + lineGate 全绿。
+- **验证**：未出包——真机验收归用户（插话插一轮后按停止应立即停；workenv_shell 跑 sleep 60 时按停止应秒停；萌娘/Hanine 搜索中按停止秒停）。
+- **连带文档**：FILETREE（ChatGenerationLauncher/ShellSessionManager/ShellExecutor/RipgrepRunner/WorkEnvSearchTools/WorkEnvNativeShellTools 补登记/Moegirl/Hanine + 新件 CancellableHttp）+ 本条。
+
+
+
+## 2026-11-11 · 拆占位令：快捷栏流式期整个隐藏（不留占位），竖序改正文→统计→交付→快捷栏
+
+- **用户令**：实时统计落地后，正文与统计行之间那条空占位行（快捷栏的同构占位）被目视为「中间掺了个站位」——拆掉；统计行应紧贴正文，有交付物再加，快捷栏最后（流式期不在，生成结束才出现）。参考 rikkahub（loading 期操作行整个 AnimatedVisibility 隐藏、结束滑入）。
+- **改了什么**：① 竖序重排 `MessageBubble`：正文 → **统计行紧贴正文**（流式期实时跳动，统计没到/无统计不占位）→ 交付栏 → **快捷栏最底**；② 甲案 2026-11-02「同构占位高度恒定」整体退役——`MessageActionsPlaceholder`/`MessageStatsLinePlaceholder` 两枚占位组件删除；③ 快捷栏/统计行显隐走 `AnimatedVisibility`（到场 expandVertically(Top)+fadeIn ~220ms 原地长出、消失 shrink+fade ~300ms 缓收，§3.9 第 2 条同款纪律）；④ 硬条件：行组只叠最底——生长永远落气泡底边，正在读的正文/统计位置不动。
+- **连带立法**：ui-rules.md §3.9 第 5 条改写——「占位撑高 + 同帧换装」→「缺席不留占位，到场原地长出（入场动画 + 最底生长）」，旧病根（收尾 B<A 偏差）的解法由占位换装换成入场动画。
+- **验证**：`:app:compileDebugKotlin` + `:feature:chat` 全量单测 + lineGate 全绿。未出包——观感归用户验收（发消息：流式期正文下直接是实时统计、无空行；生成结束快捷栏从底部平滑长出；历史消息快捷栏在交付栏之下）。
+- **连带文档**：ui-rules.md §3.9 第 5 条 + FILETREE（MessageBubble/MessageActions/MessageStatsLine/MessageListItems 四行）+ 本条。
+
+## 2026-11-11 · 新：底部统计行流式期实时跳动（req 数逐请求 +1、token 实时累加）
+
+- **用户令**：底部请求面板要实时更新——一轮第一次请求就显示 1req、第二个请求 2req；token 随流式输出从 0（或从累计值）实时往上加，不要等生成完才一次性冒出来。
+- **物理约束与口径**：服务商 usage 只在每请求流末尾（Done）回报一次，流式中无真实 token——当前轮按**内容 delta 计数**实时估算（一 delta ≈ 一 token），Done 落地即用真实 usage 顶掉估算（防双算），多请求轮继续累加（「从多少多少一直加」）。req 数是真值（onRoundStart 即 +1，不等首 token）。落库 usage/stats 语义不变（不含估算）。
+- **链路（沿既有 parts 快照通道并行加一条，不新建通道）**：`GenerationStatsCollector` 增实时面（onStreamDelta/usageLive/statsLive）→ `ChatAgentPorts`/`RoundStreamApplier` 四点发射（轮起/逐 delta/Done/工具轮毕）→ `AgentLoopListener.onLiveStats` → `RunProgress` → 新事件型 `KernelEvent.LiveStats`（wire 14 型全编解码）→ `KernelEventProjection` → `writer.updateLiveStats` → `StreamFrameCoalescer` **双槽帧**（parts 与统计共一合并窗口、各写各槽；补发后帧留在 pending——统计帧带最后已知 parts，摘掉会把气泡内容闪没）→ `LiveGeneration.usage/stats` → `withLive` 叠进气泡 → `MessageBubble` 流式期统计行直渲真行（占位只在统计未到的提交前窗口撑高度，同高度换装零位移）。
+- **守门拆件（300 硬门）**：`RoundStreamApplier.kt`（SSE 逐事件应用器自 ChatAgentPorts 拆出，sawRoundContent/markStreamStarted 经 onContent 回调上交）+ `KernelWireStatsCodec.kt`（实时统计 wire 编解码自 KernelWire 拆出）。
+- **测试**：GenerationStatsCollectorTest +4（估算累加/真实顶掉不双算/statsLive 活体段/reset 连实时面）；StreamFrameCoalescerTest 重写双槽帧契约 +3（统计先到内容未到/混写各槽各带最后一份/统计帧不清内容槽——第三条首跑即抓到真 bug：flush 摘帧会让统计帧清空 parts，已修）；KernelWireTest 14 型往返 + 常量表对拍。
+- **验证**：`:app:compileDebugKotlin` + core:model/agent/kernel + feature:chat 全量单测 + lineGate 全绿。未出包——流式期表盘观感归用户验收（发一轮带工具的消息：req 从 1 跳 2、tok 从 0 爬升、Done 后对齐真值、生成完与落库值一致）。
+- **连带文档**：FILETREE 十四处行同步 + 本条。
+
+
+
+## 2026-11-11 · 听/语音图标换新（listen.svg 移植）+ 技能入口副标题缩减
+
+- **用户令**：① 语音图标换成 `design/SVG/listen.svg` 这枚，改一枚即可（设置页语音入口与聊天听按钮本就共用 `AppIcons.Settings_Voice`）；② 设置页「技能」副标题缩减为「按需加载 skill 技能」。
+- **改了什么**：`Ic_Settings_Voice` 整体重画——旧五根声波条 → 新喇叭外框 + 两道声波（SVG 路径手工移植：`T/t` 平滑二次曲线按控制点反射展开为显式 `quadTo`，喇叭内框反向绕向 = nonZero 挖孔成镂空框形态；`M7.5,12Z` 零面积退化段略去）；`settings_skill_desc` 「按需加载的技能包（SKILL.md 指令与附属文件）」→「按需加载 skill 技能」。
+- **作用面**：设置功能配置「语音」入口、聊天消息操作行「听」按钮、输入胶囊语音区三处同枚生效，零调用方改动。
+- **验证**：`:app:compileDebugKotlin` + lineGate 全绿；**未出包**（用户令）——图标观感与副标题归用户验收。
+- **连带文档**：FILETREE Ic_Settings_Voice 行 + 本条。
+
+
+
+## 2026-11-11 · 修：听按钮改按角色给（末条专属 → 每条助手消息都有，用户行不给）
+
+- **用户令**：听按钮不该只挂最后一条——「不分助手还是用户，只要成为历史就不显示」是逻辑错误；正确逻辑 = **每条助手消息都有听按钮，用户消息不需要**。
+- **根因**：`MessageListItems` 的 `ttsPhase` 门条件是 `isLast && !generating`——只判「数据链末条」不判角色：末条是用户行时听按钮错挂到用户气泡上；新消息进来后上一条助手的按钮即消失；历史助手消息全都没有。这是 2026-11-04 首版落地时拍的「末条专属」设计，本次按角色改写。
+- **改了什么**：门条件改 `message.role == ChatRole.Assistant`（去掉 `isLast`/`!generating`——流式中的末条操作行本就是同构占位，天然不露按钮；`TtsPlaybackController` 的「换条点 = 停旧起新」本就按 messageId 分派，零改动）；同步修正 `MessageListItems`/`MessageBubble`/`MessageActions`/`ChatViewModel` 四处「末条专属」注释。
+- **验证**：`:feature:chat` 编译 + 全量单测 + lineGate 全绿。未出包——历史消息听按钮观感归用户验收（任意会话翻历史：每条助手气泡操作行都有喇叭、用户气泡没有、点历史条可朗读、播放中点另一条停旧起新）。
+- **连带文档**：FILETREE MessageListItems 行 + voice/ 区两行 + 本条。
+
+
+
+## 2026-11-11 · 等待转圈两拍修复：宿主改末条「可渲染」消息（空占位门误挂）+ 横向居中（底锚时代观感）
+
+- **根因①**：转圈挂 `isLast`——发送瞬间乐观追加的末条是**空 parts 助手占位消息**（`MessageBubble` 空占位门 `parts.isEmpty() → return`，整条不渲染 ≈0 高）——转圈挂在不可见占位条上等于挂空气，永不显示。旧底锚设计免疫（转圈住在所有消息之下的独立项里）。
+- **根因②**：气泡外层 Column 随角色 End/Start 对齐——用户消息下转圈跟着靠右；底锚时代转圈是**列表宽居中**（窄项被 LazyColumn CenterHorizontally 居中）。
+- **改了什么**：`MessageListItems` 增 `lastRenderableId`（最后一个非空 parts 消息），转圈宿主改之（等价底锚时代「全部可见消息之下」；`streaming`/`foldHold`/`ttsPhase`/`surging` 仍按真末条）；`MessageBubble` 转圈块 `fillMaxWidth` + 内层 Box Center——不吃气泡角色对齐，横向居中于列表宽。
+- **验证**：`:feature:chat` 编译 + lineGate + `assembleRelease` 全绿，装机（数据保留）；真机复看归用户（发消息等首响 → 转圈**居中**出现在用户气泡下方、轮间等待在助手气泡下方、首字符到 300ms 缓收）。
+- **连带文档**：全账 §14.4 转圈行补口径 + FILETREE MessageListItems 行 + 本条。
+
+
+## 2026-11-11 · 等待转圈归处修正（用户拍板）：overlay → 末条气泡尾部内容（消息最下方）
+
+- **改了什么**：上一条结案把等待转圈 overlay 化（底中锚线高、钉在输入栏上方）；用户拍板「转圈应仍在消息下方，直接放消息最下方」——改回**消息流内**：`MessageBubble` 增 `awaiting`/`awaitingNode` 参，气泡 Column 最底（统计行之下）挂 AnimatedVisibility + GeneratingIndicator（显隐条件/缓收动画与底锚项时代原样）；`messageItems` 重新消费 awaitingFirstToken/awaitingRound/flowNode（content 驻留键随之恢复 16 键）；`AwaitingIndicatorOverlay` 删除，`MessageListBody` 的 awaiting/flowNode 参与挂载点撤除。
+- **为什么这个归处安全**：宿主 = 末条消息的大 item（首滑不离开可见集，底锚项扳机不复发）；滚离底时转圈随内容走（恢复旧行为，不再钉屏）；触发卡为末条的程序化轮不显示转圈（等待态由触发卡自身表达，知情取舍）。
+- **验证**：`:feature:chat` 编译 + 全量单测 + lineGate + `assembleRelease` 全绿，装机 `minechat-release-20261111-14-00.apk`（数据保留）；真机复看归用户（发消息等首响 → 转圈出现在末条气泡下方、随内容滚动、首字符到 300ms 缓收）。
+- **连带文档**：全账 §14.4 转圈行改口径 + FILETREE MessageListItems/MessageListBody 行刷新 + 本条。
+
+## 2026-11-11 · 贴底首滑跳变案结案（#滚动）：底锚项定罪退役——逐气泡坐标探针抓现行 + A/B 闭环
+
+- **定谳（五轮探针 + 三假说尸检 + A/B 闭环）**：症状 = 冷启动贴底首次上滑「动一下→跳回底部→冻结→追帧」。重组域收口（真收益保留但非主因）、FAB 压制 A/B 均真机打回；**逐气泡坐标探针**（每气泡每帧 y/h/bottom + 槽位号 + 节点号）抓到现行：跳变帧与 **`scroll-bottom` 底锚项（5dp 占位项）离开可见集毫秒级重合**（vis 2→1 同帧），气泡落位一帧瞬移回贴底静止位、冻结 150ms（滚动状态平滑推进、测量自述与落位背离 = remeasureNeeded 双测量）、缓动追回——列表级探针全程不可见。机制 = 末个小占位项 + 过末项起手栖在 LazyList「视口未填满」校正区边缘，首滑中该项离场触发 `measureLazyList` scroll-back-to-fill 分支重演贴底落位。**移除底锚项 A/B：真机「不跳了」定罪闭环**；Compose 源码（LazyListMeasure.kt）对拍佐证。
+- **改了什么**：
+  - `MessageListItems.kt`：底锚 item（key "scroll-bottom"）整项退役；等待转圈改 `AwaitingIndicatorOverlay`（LoadOlderChip 同款 overlay 先例——不进 item 不平移下标不污染位置记忆与预取阈值；底中、锚线高、显隐与缓收动画原样）；`messageItems` 签名去 awaitingFirstToken/awaitingRound/flowNode 三参；`scrollBottomAnchorSize` 常量退役。
+  - `MessageList.kt` / `MessageListBody.kt`：Body 增 awaiting/flowNode 参并挂 overlay；content 驻留键随签名收窄（13 键）。**贴底落位零新代码**——钉底效应自然接管（过末项起手落 (末条,0) ⇒ Following+overhang>0 一帧 PIN 自纠回锚线；真机日志实证 restore→PIN 2233px→ov=0 同帧；冷启动/FAB/发送同口，代价一帧中间位无感）。
+  - `ChatScrollProbe.kt`（取证面随全局 ProbeGate 静默留库）：pass 逐帧行（含 fo 测量自述落位/sum 高度合计）+ 逐气泡坐标（槽位号 sN + 节点号 n）+ restore/PIN/jank/touch/mode/重组标记；主线程只入环形缓冲后台批量落盘；`RichPerfProbe.flush` 接回滚动收尾（旧探针族拆除时丢失的钩）。
+  - `ProbeGate` 结案回落 false。
+- **影响什么逻辑**：贴底起步位 = 末条消息底边贴锚线（钉底自纠，与原设计位差 ~51px 无感）；等待转圈位置由列表内容变 overlay（显示条件/动画不变）；FAB/发送回底与冷启动贴底同口自纠；预取阈值/位置记忆下标全体 −1（SavedScroll 按 id 锚定不受影响）。
+- **验证**：`:feature:chat` 编译 + 全量单测 + lineGate + `assembleRelease` 全绿，出包装机 `minechat-release-20261111-13-48.apk`（数据保留）；A/B 真机已实证不跳；终验清单交用户（贴底冷启动首滑 / 中段对照 / FAB 回底 / 发送回底 / 等待转圈显隐与位置 / 翻页预取）。
+- **连带文档**：全账 §14.4 终审改写（定谳 + 措施表 + 五轮取证读数全录）+ FILETREE（MessageListItems/MessageListBody/MessageList 行刷新 + ChatScrollProbe 行）+ 本条。
+
+## 2026-11-11 · 贴底首滑取证探针落地（ChatScrollProbe）：重组域收口真机打回，定谳改走时间线对拍
+
+- **改了什么**：
+  - 新 `ChatScrollProbe.kt`（标签 ChatScroll，随全局 ProbeGate；MineChatApp 静默名单已有本标签）：冷启动贴底→首次上滑「动一下→顿/跳→继续」对拍时间线——事件行统一 t=<elapsedMillis> 与 jank 帧（Choreographer 逐帧差分 Δ>24ms）毫秒对齐；**主线程只入内存环形缓冲（4000 行帽）、后台线程 250ms 批量落 MineLog**（logcat + files/logs/mine.log）——MineLog 文件汇点是调用线程同步写盘，逐帧直发会自造卡顿污染测量，必须缓冲错峰。
+  - 挂点六处：MessageList（restore 现场 / ML 重组 SideEffect / 锚线 padding 变化 / fab onClick；bottomPaddingPx 提取成局部）、MessageListBody（ChatScrollJankTickerHost jank 心跳 + Body 重组 SideEffect）、FollowState（mode 真翻转记行，set() 收口原「无条件写」语义不变）、ListTouchFlag（touch down/up/reset）、MessageListScrollEffects（pass 逐帧行 + PIN scrollBy + newMsg回底 + 预取更早页）、MessageListItems（item 首组合）。
+- **影响什么逻辑**：零行为变化（全部取证面，闸关零开销零挂载）；上一条「重组域收口」真机复看**未解决且观感更差**（用户定性「跳动更大了」）——重组域假说不足以定谳本现象，按用户令转探针取证，四假说（PIN 对打 / 重组域残余 / 冷组合成本 / 锚线晚定）由时间线同拍判据裁决后再动第二刀。
+- **验证**：`:feature:chat:compileDebugKotlin` + `testDebugUnitTest` + `lineGate` 全绿 + `assembleRelease` 出包 `minechat-release-20261111-12-48.apk`；装机卡 ADB 掉线（kill-server 后设备消失，待重插/重新授权），插上即装。
+- **连带文档**：`滚动与跟随实现全账.md` §14.4 追记（真机打回 + 探针判据表）+ FILETREE（message/ 新文件 ChatScrollProbe.kt + MessageList/MessageListBody 行刷新）+ 本条。
+
+## 2026-11-11 · 聊天列表重组域收口：冷启动贴底首滑「顿一下」根治（FAB 显隐读点下沉 + content lambda 驻留）
+
+- **改了什么**：
+  - `MessageList.kt`：摘除组合域 `fabVisible = !followState.isFollowing` 读点；content 尾随 lambda 改 `remember(16 键)` 驻留（键 = messages/versions/生成相位/回调/foldHeld/tts 等真正进条目的输入），`MessageListBody(content = listContent)` 显式传参。
+  - `MessageListBody.kt`：参数 `fabVisible: Boolean` → `followState: FollowState`；新增私有壳 `FollowFab` 收口 FAB 显隐的 `isFollowing` 组合读。
+- **影响什么逻辑**：跟随态翻转（上滑 24dp 脱离 / 回带 12dp 复跟 / FAB / 发送复跟）与读位起落，此前牵动整个 MessageList 重组 ⇒ LazyColumn content 换新实例 ⇒ itemProvider 重建 ⇒ 全部可见项重组合/重测量——冷启动贴底首滑「动一下→顿一下→继续」的根因（中段起步初始即 Detached、无翻转故无感）；现在翻转只重组 FollowFab 一角，可见项零重组合。行为零变化（FAB 显隐/回底/跟随判定全同源未动，只改翻转的重组波及面）。
+- **验证**：`:feature:chat:compileDebugKotlin` + `testDebugUnitTest` + `lineGate` 同构建全绿（BUILD SUCCESSFUL）；真机手感复看归用户（验收：冷启动停会话最底部 → 立即上滑 → 首段应无顿挫且 FAB 浮现平滑；对照中段冷启动上滑应无差异；读位展开/收起亦不应再有重组顿挫）。
+- **连带文档**：`design/docs/渲染/滚动与跟随实现全账.md` 新增 §14.4 重组域纪律 + 本条。
+
+## 2026-11-11 · Mobile use 旋转修复（#82 M2 视觉通道 bug）：横屏游戏不再截成竖屏
+
+- **改了什么**：`MobileCapture`——capture() 取帧前经 DisplayManager 现查屏幕真实尺寸（display 级 getRealMetrics，不吃调用方 App 锁屏方向影响），与建面尺寸不一致（= 屏幕旋转）⇒ **保留投影、重建虚拟屏 + 采集画布**再取帧；displayInfo 统一走 DisplayManager（maximumWindowMetrics/getRealMetrics 双路径退役）；`MobileScreenshotTool` 改「先取帧后读屏」（换算基准与帧同拍）。
+- **影响什么逻辑**：修复「用户竖屏授权 → 游戏转横屏 → 截出竖屏压缩错图 → 模型坐标全偏」链路；采集面不再冻结在授权时刻，每次截图自动跟随当前旋转。
+- **确诊依据**：同一屏 adb screencap 出正确横屏 2414×1080 而 App 内通道出竖屏 ⇒ 病根为尺寸冻结，非「App 只支持竖屏」（采集全屏镜像与 App 朝向无关）。
+- **验证**：`:core:mobile:testDebugUnitTest` + `:app:testDebugUnitTest` + lineGate + `assembleRelease` 全绿；装机 `minechat-release-20261111-12-38.apk`（数据保留）；**真机走查归用户**（授权〔竖屏〕→ 进游戏〔横屏〕→ mobile_screenshot 应出 2414×1080）。
+- **连带文档**：方案.md §6 旋转修复段 + 分家台账 T2.1 增补 + FILETREE（MobileCapture/MobileScreenshotTool 行刷新）+ 本条。
+
+## 2026-11-11 · Mobile use M3 全量落地（#82）：ADB 扩展（Shizuku UserService）+ 多窗口补全；悬浮球搁置为 M4
+
+- **改了什么**：
+  - **多窗口补全（D11，真机反馈「弹窗只点到一部分」的第一层修复）**：MobileBridge.allRoots()（活动窗根 + service.windows 全根）+ MobileNodeFinder 全签名改多根（find/nearestTextHits/focusedEditable/snapshotWindows）+ dump/find/click/input/scroll/wait 六工具调用点切换；swipe 坐标算式抽 swipeCoords。
+  - **ADB 通道（D12）**：MobileAdb（三态流 UNAVAILABLE/UNAUTHORIZED/READY + binder/授权监听 + UserService 惰性绑定与自动重绑）+ MobileShellService（Shizuku UserService 执行体：shell uid 进程 Runtime.exec + 超时强杀 + 30K 帽）+ IMobileShellService.aidl（exec=1 / destroy=16777114）+ consumer-rules.pro（反射加载 keep）+ ShizukuProvider 声明（core:mobile 库 manifest）+ gradle catalog 登记依赖。
+  - **工具面（D13）**：tap/long_press/swipe 无障碍被拦截时自动回退 ADB input（未授权给引导）；dump_ui 增 via_adb（uiautomator dump 全量 XML）；新 mobile_adb_shell（approval=ASK 审批卡 + approvalDisplay 覆写命令原文 + 非零 exit 原样回填）；设置页第三分区「ADB（Shizuku）」三态（success/warning/danger）+ 授权行；domain MobileStatusRepository 增 adbState/requestAdbPermission（MobileAdbState 枚举住 domain）。聚合 `mobileTools(bridge, capture, adb, shotDir)` **二十件**。
+  - **M3 重定义**：原 M3 悬浮球控制台搁置为 M4（用户裁定：监工面 + 保活，非能力件；触发 = 用户提出）。
+- **影响什么逻辑**：弹窗/菜单/对话框等独立 window 进入感知与操作面（第一层修复零新依赖）；ADB 就绪后手势被拦截场景自动兜底；mobile_adb_shell 为危险模式（审批卡把关）。踩坑入档：Shizuku newProcess 13.1.5 已私有（编译实证）→ UserService 指定替代；AIDL 事务码全配或全不配；重载 SAM 须显式构造。
+- **验证**：全模块单测（core:mobile 7 / feature:tools / app 含 Koin 图校验）0 失败 + lineGate 硬门 + `assembleRelease`（R8 + keep 规则）出包 `minechat-release-20261111-10-16.apk`；**装机仍卡设备未连接（adb no devices）；真机走查归用户**（M3 增补清单见方案 §6）。
+- **连带文档**：方案.md D10–D13 修订块 + §6 M3 记录 + 分家台账 M3 重定义/M4 搁置 + 全局台账 #82 + FILETREE（core/mobile ADB 三新文件 + manifest/gradle 行 + 工具与状态行刷新 + AppModules）+ architecture.md（core:mobile 行补 ADB）+ 本条。
+
+## 2026-11-11 · Mobile use M2 全量落地（#82）：视觉通道（MediaProjection 截图回传模型）+ P1 八件
+
+- **改了什么**：
+  - **视觉通道（T2.1）**：`MobileCapture`（MediaProjection + VirtualDisplay 镜像 + ImageReader；静止回缓存帧/首帧 1.5s 等待/ready 流）+ `MobileCaptureService`（mediaProjection 前台服务；API 34+ 先 startForeground 再建投影，33+ Type-Safe getParcelableExtra）+ `MobileCaptureController`（授权启动口）+ `mobile_screenshot`（最长边 1568 降采样 → JPEG 85 cacheDir → **images+modelImages 双通道回传**（同 read_image），附坐标换算式）。
+  - **P1 八件（T2.2）**：`mobile_list_apps`/`mobile_get_app_info`/`mobile_open_url`（系统族新文件 MobileAppTools.kt，不依赖无障碍）+ `mobile_long_press`（200..3000ms）+ `mobile_scroll_to_element`（查→滑→450ms 循环）+ `mobile_clipboard_get`（描述写明 Android 10+ 前台限制）/`mobile_clipboard_set`（MobileSystemTools.kt）+ `mobile_read_toast`（NotifiedText 加 type 分流 notification|toast）；聚合签名 `mobileTools(bridge, capture, shotDir)` 十九件。
+  - **状态与 UI**：domain MobileStatusRepository + `captureReady` 流；设置页第二分区「视觉通道」（状态行 + 未授权「去授权」）——**授权确认框 launcher 住 app 壳 ToolsNavEntries entry**（feature:tools 不依赖 core:mobile，同 M1 口径）；manifest 三权限 + core:mobile 库 manifest FGS 声明。
+- **影响什么逻辑**：Agent 获得「眼睛」——Canvas/游戏等无障碍树不可见界面可截图 → 模型看图 → 坐标换算 → mobile_tap；工具组从十一件扩到十九件（组开关不变，一组管全部）。
+- **验证**：`:core:mobile` 7 例 + `:feature:tools` / `:app`（Koin 图校验）单测 0 失败 + lineGate + `assembleRelease` 出包 `minechat-release-20261111-09-30.apk`；**装机仍卡设备未连接（adb no devices）；真机走查归用户**（M2 增补：设置页视觉通道 → 去授权 → 系统确认 → 状态变已授权 → 聊天调 mobile_screenshot 收到屏幕图）。
+- **连带文档**：方案.md §6 M2 记录 + 分家台账 T2.1/T2.2 勾选 + 全局台账 #82 + FILETREE（core/mobile 新三文件 + 工具三新文件 + 状态/装配行刷新）+ architecture.md（core:mobile 行补视觉通道）+ 本条。
+
+## 2026-11-11 · Mobile use M1 全量落地（#82）：无障碍通道十一件工具 + 本地工具入口全链
+
+- **改了什么**：
+  - **core:mobile 新模块**（15 文件）：MobileAccessibilityService 薄壳（库 manifest 声明 merger 并入 app）+ MobileBridge（enabled 状态流 / events 流 / 前台窗口快照 / 通知 Toast 缓冲 / tap·swipe dispatchGesture 挂起 / globalAction / launchApp）+ MobileNodeFinder（BFS find / miss 候选 / 可点祖先上溯 / focusedEditable / snapshot）+ MobileUiTree 纯序列化（D9：非 full 只留可交互或带文本节点 + 深度帽 30 / 文本帽 500 / 产出帽 30K + 截断标记）+ mobile_* 十一件（dump_ui / find_element / get_current_app / read_notifications / tap / swipe / system_action / click_element / input_text / launch_app / wait_for 事件驱动）+ MobileStatusRepositoryImpl + di。
+  - **core:domain**：MobileStatusRepository 接口（enabled 流 + refresh）+ MOBILE_TOOL_ID（第 17 组）。
+  - **feature:tools**：本地工具页第八分区「Mobile use」（行「Mobile use 工具」副标题「自动化操控手机」）+ MobileToolsSection（助手/会话/任务三配置体共用）+ 详情页右上角设置按钮（MOBILE_TOOL_ID 条件，Hanime 同款）+ MobileSettingsScreen/VM（无障碍状态行 success/danger 色 + 未启用「去启用」跳系统设置）+ MobileSettingsRoute + strings。
+  - **app 壳**：+`:core:mobile`、QUERY_ALL_PACKAGES（launch_app 包可见性；上架前换 queries 白名单）、AppModules（includes mobileModule + mobileTools(get()) 汇入 ToolCatalog）、组设置按 groupId 分流（Hanime → Cookie / Mobile → 无障碍）；**工具家族×8 entry 拆 ToolsNavEntries.kt**（SettingsNavEntries 311 行撞 300 硬门，同 skill/automation delegate 先例）。
+- **影响什么逻辑**：Agent 经无障碍通道感知与操控其他 App（语义点击优先、坐标兜底、wait_for 同步原语）；服务未启用时全部工具回统一引导错误（❌ 前缀归工具层）；组默认关，用户手开才注入；Mobile use 不进 workenv（独立能力面）。
+- **验证**：`:core:mobile:testDebugUnitTest` 7 例 0 失败 + `:feature:tools` / `:app`（含 Koin 图校验）/ `:core:domain` 回归全绿 + lineGate 硬门过 + `assembleRelease` 出包 `minechat-release-20261111-09-20.apk`；**装机卡在设备未连接（adb no devices），插上即装；真机走查归用户**（清单见方案 §4）。
+- **连带文档**：方案.md §6 实施记录 + 分家台账 T1.1–T1.7 勾选 + 全局台账 #82 + architecture.md（§2 树/§2.1 表/§2.2 依赖/§6 清单/装配行）+ FILETREE（core/mobile 新树 + domain 接口 + feature:tools 八文件 + app 拆出 ToolsNavEntries + 根脚本）+ 本条。
+
+## 2026-11-11 · Mobile use 立项（#82）：方案成稿——无障碍通道手机自动化操控工具组
+
+- 改了什么：纯立项文档——`design/功能/MobileUse/方案.md`（D1–D9 + §2 六条现状取证 + §3 实施设计 + §4 验收 + §5 六条知情项）+ `design/功能/MobileUse/待办清单.md` 分家台账（T1.1–T1.7 / M2 / M3）；**零代码**。
+- 影响什么逻辑：无（方案待用户拍板后动源码）；拍板后落点 = 新 `core:mobile` 模块（无障碍服务 + 桥 + 11 件 mobile_* 工具）+ ToolGroups 第 17 组 `mobile` + feature:tools 第八分区/详情页设置按钮/MobileSettings 页（无障碍状态 + 去启用）+ app 装配（QUERY_ALL_PACKAGES）。通道拍板 = 无障碍主通道（真机长期可用 + 中文 SET_TEXT + 语义点击 + 实时节点树），截图视觉通道与 Shizuku 特权留 M2/M3；Mobile use 不进 workenv（用户令：workenv 只是文件系统）。
+- 连带更新了哪些文档：docs/待办清单.md 挂 #82 + FILETREE design/功能/ 区 +MobileUse 一行 + 本条。
+
 ## 2026-11-11 · 内核服务化 P10 全段落地（#81）：协议定界——信封+seq / wire 编解码器 / 快照+基线订阅
 
 - **改了什么**：

@@ -81,9 +81,10 @@ fun AutomationTaskDetailScreen(
             )
             ConfigSection(
                 task = current,
+                models = models,
                 modelName = models.firstOrNull { it.id == current.modelId }?.displayName,
                 presetName = presets.firstOrNull { it.id == current.presetId }?.name,
-                onOpenModel = { picker = DetailPicker.MODEL },
+                onModelChange = viewModel::setModel,
                 onOpenPreset = { picker = DetailPicker.PRESET },
                 onOpenTools = { onOpenTools(current.id) },
             )

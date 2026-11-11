@@ -11,7 +11,7 @@ android {
 
     defaultConfig {
         minSdk = 26
-        // Compose 渲染冒烟（③-3b，2026-09-26 立项）：共享件（EntityCard/ModelCard/ModelSelectSheet/
+        // Compose 渲染冒烟（③-3b，2026-09-26 立项）：共享件（EntityCard/ModelCard/ModelSelectMenu/
         // CursorFollowTextField）被全部 feature 消费，是 ④ 拆包 B批的跨页面风险源——拆包前后各跑一遍真机冒烟
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

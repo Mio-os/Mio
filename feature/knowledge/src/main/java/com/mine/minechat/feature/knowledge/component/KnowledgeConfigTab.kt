@@ -1,6 +1,7 @@
 package com.mine.minechat.feature.knowledge.component
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,11 +28,14 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.HollowThumbSlider
+import com.mine.minechat.core.designsystem.component.ModelSelectMenu
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
+import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.feature.knowledge.KnowledgeDetailUiState
+import com.mine.minechat.feature.knowledge.KnowledgeModelSheet
 import com.mine.minechat.feature.knowledge.R
 
 // 配置 TAB 私有尺寸（单文件独用 → 文件顶部集中声明）
@@ -51,6 +55,8 @@ internal fun KnowledgeConfigTab(
     onThresholdChange: (Float) -> Unit,
     onThresholdChangeFinished: () -> Unit,
     onDimensionsChange: (String) -> Unit,
+    onModelSelect: (String) -> Unit,
+    onModelSheetDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -70,6 +76,8 @@ internal fun KnowledgeConfigTab(
             onEmbeddingModelClick = onEmbeddingModelClick,
             onRerankModelClick = onRerankModelClick,
             onRerankClear = onRerankClear,
+            onModelSelect = onModelSelect,
+            onModelSheetDismiss = onModelSheetDismiss,
         )
         RetrievalSection(
             uiState = uiState,
@@ -97,18 +105,30 @@ internal fun KnowledgeConfigTab(
     }
 }
 
-// 模型分组：嵌入模型（必选）+ 排序模型（可选，已选时给清除叉）
+// 模型分组：嵌入模型（必选）+ 排序模型（可选，已选时给清除叉）。
+// 两行各自行内锚定平铺模型菜单（候选已按 ModelType 过滤，菜单态住 ViewModel 的 modelSheet）。
 @Composable
 private fun ModelSection(
     uiState: KnowledgeDetailUiState,
     onEmbeddingModelClick: () -> Unit,
     onRerankModelClick: () -> Unit,
     onRerankClear: () -> Unit,
+    onModelSelect: (String) -> Unit,
+    onModelSheetDismiss: () -> Unit,
 ) {
     CardGroup(title = { Text(stringResource(R.string.knowledge_config_models)) }) {
         item(
             onClick = onEmbeddingModelClick,
-            headlineContent = { Text(stringResource(R.string.knowledge_config_embedding)) },
+            headlineContent = {
+                ModelMenuHeadline(
+                    titleRes = R.string.knowledge_config_embedding,
+                    models = uiState.embeddingModels,
+                    currentModelId = uiState.embeddingModelId,
+                    expanded = uiState.modelSheet == KnowledgeModelSheet.EMBEDDING,
+                    onSelect = onModelSelect,
+                    onDismiss = onModelSheetDismiss,
+                )
+            },
             supportingContent = {
                 Text(
                     uiState.embeddingModelName
@@ -119,7 +139,16 @@ private fun ModelSection(
         )
         item(
             onClick = onRerankModelClick,
-            headlineContent = { Text(stringResource(R.string.knowledge_config_rerank)) },
+            headlineContent = {
+                ModelMenuHeadline(
+                    titleRes = R.string.knowledge_config_rerank,
+                    models = uiState.rerankModels,
+                    currentModelId = uiState.rerankModelId,
+                    expanded = uiState.modelSheet == KnowledgeModelSheet.RERANK,
+                    onSelect = onModelSelect,
+                    onDismiss = onModelSheetDismiss,
+                )
+            },
             supportingContent = {
                 Text(
                     uiState.rerankModelName
@@ -140,6 +169,28 @@ private fun ModelSection(
                     ConfigChevron()
                 }
             },
+        )
+    }
+}
+
+// 模型行头：标题 + 行内锚定的平铺模型菜单（嵌入/排序均无长按解绑：清除走排序行的叉）。
+@Composable
+private fun ModelMenuHeadline(
+    titleRes: Int,
+    models: List<ModelInfo>,
+    currentModelId: String,
+    expanded: Boolean,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Box {
+        Text(text = stringResource(titleRes))
+        ModelSelectMenu(
+            models = models,
+            currentModelId = currentModelId,
+            onSelect = onSelect,
+            onDismissRequest = onDismiss,
+            expanded = expanded,
         )
     }
 }
@@ -239,6 +290,8 @@ private fun KnowledgeConfigTabPreview() {
             onThresholdChange = {},
             onThresholdChangeFinished = {},
             onDimensionsChange = {},
+            onModelSelect = {},
+            onModelSheetDismiss = {},
         )
     }
 }

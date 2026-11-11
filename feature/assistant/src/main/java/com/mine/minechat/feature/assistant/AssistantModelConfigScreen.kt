@@ -36,21 +36,25 @@ fun AssistantModelConfigScreen(
     // 弹层可选清单只留 CHAT；名字解析/窗口判据仍吃全量 models
     val chatModels = remember(models) { models.chatSelectable() }
 
-    // 同一时刻至多一个弹层 ⇒ 一枚可空枚举即可
+    // 同一时刻至多一个弹层 ⇒ 一枚可空枚举即可（模型选择不走此态：行内锚定菜单住 ModelSettingSection）
     var openSheet by remember { mutableStateOf<ConfigSheet?>(null) }
 
     val a = assistant
     SettingsPage(title = stringResource(R.string.assistant_model_config), onBack = onBack) {
         if (a != null) {
             // 压缩模型一律经 TaskModelResolver 取，胶囊与压缩分区判据共用这一处解析
-            val compressModelName = resolveModelName(models, TaskModelResolver.compressModelId(a))
+            val compressModelId = TaskModelResolver.compressModelId(a)
+            val compressModelName = resolveModelName(models, compressModelId)
 
             // ── 模型设置分区 ──
             ModelSettingSection(
+                models = chatModels,
                 modelName = resolveModelName(models, a.modelId),
+                currentModelId = a.modelId,
                 compressModelName = compressModelName,
-                onModelClick = { openSheet = ConfigSheet.Model },
-                onCompressModelClick = { openSheet = ConfigSheet.CompressModel },
+                currentCompressModelId = compressModelId,
+                onModelSelect = viewModel::onModelSelect,
+                onCompressModelSelect = viewModel::onCompressModelSelect,
             )
 
             // ── 上下文压缩分区──
@@ -75,15 +79,13 @@ fun AssistantModelConfigScreen(
     AssistantModelConfigSheets(
         open = openSheet,
         assistant = a,
-        models = chatModels,
         onClose = { openSheet = null },
         viewModel = viewModel,
     )
 }
 
-// 模型配置页的弹层目标态。
+// 模型配置页的弹层目标态（模型选择已迁行内菜单，只剩压缩四弹层）。
 internal enum class ConfigSheet {
-    Model, CompressModel,
     CompressMode, CompressTrigger, CompressKeep, CompressRatio,
 }
 
