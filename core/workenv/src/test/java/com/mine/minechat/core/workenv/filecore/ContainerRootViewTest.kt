@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
@@ -76,5 +77,38 @@ class ContainerRootViewTest {
         val v = view()
         // 从 workspace 深处上跳，最多回视图根，不会跑到 envDir 之外
         assertEquals(File(envDir, "rootfs").canonicalFile, v.resolve("workspace/../../..").canonicalFile)
+    }
+
+    @Test
+    fun `新建文件与目录落位当前目录`() {
+        val v = view()
+        assertEquals("workspace/新文件.md", v.createEntry("workspace", "新文件.md", isDirectory = false))
+        assertEquals("workspace/新目录", v.createEntry("workspace", "新目录", isDirectory = true))
+        assertTrue(File(envDir, "files/新文件.md").isFile, "workspace 前缀转发：文件落在真实 files/")
+        assertTrue(File(envDir, "files/新目录").isDirectory)
+        assertFalse(File(envDir, "rootfs/workspace").exists(), "不得在 rootfs 里造出 workspace 残影")
+    }
+
+    @Test
+    fun `新建同名已存在拒绝`() {
+        val v = view()
+        v.createEntry("workspace", "a.md", isDirectory = false)
+        assertThrows<WorkEnvFileException> { v.createEntry("workspace", "a.md", isDirectory = false) }
+        assertThrows<WorkEnvFileException> { v.createEntry("workspace", "a.md", isDirectory = true) }
+    }
+
+    @Test
+    fun `新建名称非法拒绝`() {
+        val v = view()
+        // 空白 / 含分隔符 / 点号
+        listOf("  ", "a/b", "a\\b", ".", "..").forEach { bad ->
+            assertThrows<WorkEnvFileException>("名称不可用必须拒绝：$bad") {
+                v.createEntry("workspace", bad, isDirectory = false)
+            }
+        }
+        // 视图根层挂载点同名（会被注入挂载点遮蔽）
+        assertThrows<WorkEnvFileException> { v.createEntry("", "workspace", isDirectory = true) }
+        // 子目录里挂载点同名不拦（无遮蔽冲突）
+        assertEquals("workspace/workspace", v.createEntry("workspace", "workspace", isDirectory = true))
     }
 }

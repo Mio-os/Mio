@@ -19,6 +19,10 @@ data class LocalToolsDetailRoute(val groupId: String) : NavKey
 @Serializable
 data object HanimeSettingsRoute : NavKey
 
+// Mobile use 设置页（无障碍状态 + 后续工具级配置）：从本地工具 → Mobile use 详情右上角设置进入。
+@Serializable
+data object MobileSettingsRoute : NavKey
+
 // MCP 服务器管理页：从设置「功能配置 → MCP」进入。
 @Serializable
 data object McpServersRoute : NavKey

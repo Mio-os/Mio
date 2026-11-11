@@ -121,26 +121,6 @@ class WorkEnvDetailViewModelTest {
     }
 
     @Test
-    fun `面包屑中间段与根寻址`() = runTest(mainDispatcher) {
-        val repo = FakeWorkEnvRepository().apply { stored["e1"] = WorkEnv(id = "e1", name = "区") }
-        val fileRepo = FakeWorkEnvFileRepository()
-        val vm = WorkEnvDetailViewModel(repo, fileRepo, FakeLinuxEnvRepository())
-        vm.load("e1")
-        advanceUntilIdle()
-        vm.onEntryClick(entry("c", "a/b/c", isDirectory = true)) // 下钻最深
-        runCurrent()
-        assertEquals("a/b/c", vm.uiState.value.currentPath)
-        fileRepo.listDirCalls.clear()
-        vm.onBreadcrumbClick(1)
-        runCurrent()
-        assertEquals("a/b", vm.uiState.value.currentPath, "面包屑第 2 段（0 起）= 前 2 段拼路径")
-        vm.onBreadcrumbClick(-1)
-        runCurrent()
-        assertEquals("", vm.uiState.value.currentPath, "index=-1 回容器根 /")
-        assertEquals(listOf("e1" to "a/b", "e1" to ""), fileRepo.listDirCalls)
-    }
-
-    @Test
     fun `导入三中一败计数回调与导出命名兜底`() = runTest(mainDispatcher) {
         val repo = FakeWorkEnvRepository().apply { stored["e1"] = WorkEnv(id = "e1", name = "区") }
         val fileRepo = FakeWorkEnvFileRepository().apply { importFail += "bad" }

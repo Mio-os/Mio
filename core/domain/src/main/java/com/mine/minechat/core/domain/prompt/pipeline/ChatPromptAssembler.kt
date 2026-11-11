@@ -55,6 +55,8 @@ class ChatPromptAssembler(
         sessionId: String? = null,
         // 思考回传开关（提供商级，默认开）：历史轮思考原文/签名是否随请求发回
         thinkingPassback: Boolean = true,
+        // 管线级系统提示覆盖（按轮指令，流程节点 prompt 通道；空 = 无覆盖）
+        systemPromptOverride: String = "",
     ): AssembledPrompt {
         val (inputText, images) = ChatInputMapper.userInputOf(userInput)
         // 折叠窗口（阶段 4）：历史只送 ChainWindow.promptWindow 段（压缩后 = 最新摘要行起），老行不删、只是不进 prompt
@@ -71,9 +73,9 @@ class ChatPromptAssembler(
             ?: MemoryPools.EMPTY
         // 技能目录宏（{{skill}}）取值源：同款 suspend 侧预取——只承载描述，正文由 skill 工具按需加载
         val skillCatalog = skillRepo?.let { SkillCatalogBuilder.build(it) }.orEmpty()
-        val config = configOf(modelWireId, profile, memoryPools, skillCatalog)
+        val config = configOf(modelWireId, profile, memoryPools, skillCatalog, systemPromptOverride)
 
-        // 单组装路线（提示词工程统一）：载荷两层（快照绑定 → 内置兜底）；卡 system_prompt 经 {{charPrompt}} 宏站位进 main 条目
+        // 单组装路线（提示词工程统一）：载荷两层（快照绑定 → 内置兜底）；系统提示由预设条目承载（2026-11-11）
         val cfg = PromptRouteResolver.effectiveConfig(sessionConfig, assistant)
         val payload = PromptRouteResolver.resolvePreset(
             configPresetId = cfg.presetId,
@@ -116,6 +118,7 @@ class ChatPromptAssembler(
         profile: UserProfile,
         memoryPools: MemoryPools = MemoryPools.EMPTY,
         skillCatalog: String = "",
+        systemPromptOverride: String = "",
     ) = PipelineConfig(
         // 客户端容忍：无开场白的助手是常态，只强制角色名
         cardRequire = listOf("name"),
@@ -131,6 +134,8 @@ class ChatPromptAssembler(
         // 记忆注入六宏 + 技能目录宏取值源（本函数调用方在 suspend 侧查库算好后传入）
         memoryPools = memoryPools,
         skillCatalog = skillCatalog,
+        // 按轮系统提示覆盖（流程节点 prompt；空 = 无覆盖）
+        systemPromptOverride = systemPromptOverride,
     )
 
     // 编辑落库通道（ST messageEditCompleted 的 MineChat 形态）：宏落库烘焙（幂等）、正则不落库（消费端补跑默认档）。
@@ -163,6 +168,6 @@ class ChatPromptAssembler(
         }.ifEmpty { listOf(ChatMessagePart.Text(baked)) }
     }
 
-    // 助手 → 角色卡管线视图：systemPrompt = 卡字段 mainPromptOverride（{{charPrompt}} 宏站位取值口）
+    // 助手 → 角色卡管线视图（PromptBuilder 的 card 段；系统指令已随卡字段退役，常驻系统提示由预设承载）
     private fun cardOf(a: Assistant) = AssistantCardMapper.pipelineCardOf(a)
 }

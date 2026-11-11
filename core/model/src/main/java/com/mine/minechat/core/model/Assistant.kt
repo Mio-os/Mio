@@ -38,7 +38,8 @@ const val SAMPLING_TOP_P_MIN = 0f
 const val SAMPLING_TOP_P_MAX = 1f
 
 // 助手（角色）：身份 + 角色卡 + 绑定模型 + ST 绑定 + 压缩配置；name 同时是角色卡的角色名
-// 助手级「系统提示」已移除（2026-11-06 用户令）：提示工程载体只剩角色卡（system_prompt = 卡字段 mainPromptOverride）
+// 提示工程载体只剩预设（2026-11-11 用户令）：卡字段 mainPromptOverride/postHistoryInstructions 等九项已删，
+// 系统提示由用户在预设里自己写；流程节点 prompt 走管线级 systemPromptOverride 通道（不经助手）
 data class Assistant(
     val id: String,
     val name: String,
@@ -50,19 +51,8 @@ data class Assistant(
     val scenario: String = "",
     val firstMessage: String = "",
     val mesExamples: String = "",
-    // ---- 角色卡：扩展项 ----
-    val nickname: String = "",
-    val groupOnlyGreetings: List<String> = emptyList(),
+    // ---- 角色卡：备用开场白 ----
     val alternateGreetings: List<String> = emptyList(),
-    // ---- 角色卡：系统指令 ----
-    val mainPromptOverride: String = "",
-    val postHistoryInstructions: String = "",
-    // ---- 角色卡：附加信息 ----
-    val creatorNotes: String = "",
-    val creator: String = "",
-    val characterVersion: String = "",
-    val source: String = "",
-    val cardTags: List<String> = emptyList(),
     // ---- 其余 ----
     val background: String = "",
     val useGradientBackground: Boolean = false,

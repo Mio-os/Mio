@@ -24,15 +24,18 @@ object DefaultPresetFactory {
 
     // 内置条目的宏站位（单一权威源）：marker=false 普通内容条目，默认内容 = 对应卡字段宏；
     // StPresetMapper 导入换算与 BootstrapService 存量形状自愈同源取此表。
+    // 2026-11-11 用户令：main/jailbreak 不再内置宏站位——系统提示由用户在预设里自己写（卡字段指令已退役）
     val CARD_FIELD_MACRO = mapOf(
-        "main" to "{{charPrompt}}",
-        "jailbreak" to "{{charInstruction}}",
         "charDescription" to "{{description}}",
         "charPersonality" to "{{personality}}",
         "scenario" to "{{scenario}}",
         "personaDescription" to "{{persona}}",
         "dialogueExamples" to "{{mesExamplesRaw}}",
     )
+
+    // 导入期 marker → 普通内容条目的转换面（StPresetMapper 消费）：卡字段宏站位条目 + main/jailbreak
+    //（后两者无宏默认，转普通条目保留自有内容、默认空——2026-11-11 卡字段指令退役）
+    val CONTENT_MARKER_IDS: Set<String> = CARD_FIELD_MACRO.keys + setOf("main", "jailbreak")
 
     // 用户模板启用面：仅 enhanceDefinitions 关（ST 默认）
     private val USER_ENABLED = DEFAULT_ORDER.filter { it != "enhanceDefinitions" }.toSet()
@@ -43,7 +46,7 @@ object DefaultPresetFactory {
     // 用户新建模板：全量结构，仅 enhanceDefinitions 默认关
     fun create(): TavernPreset = build(enabled = USER_ENABLED)
 
-    // 内置地板：极简——main 宏站位（卡 system_prompt）+ 世界书两槽 + chatHistory
+    // 内置地板：极简——main（用户自写系统提示，默认空）+ 世界书两槽 + chatHistory
     fun createMinimal(): TavernPreset = build(enabled = MINIMAL_ENABLED)
 
     private fun build(enabled: Set<String>) = TavernPreset(

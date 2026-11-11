@@ -16,10 +16,6 @@
     "scenario": "废土探险",
     "persona": "旅人设定",
     "mesExamplesRaw": "<START>示例对话",
-    "charPrompt": "系统提示词",
-    "charInstruction": "越狱指令",
-    "creatorNotes": "作者备注",
-    "charVersion": "1.2.3",
     "model": "deepseek-chat",
     "maxPrompt": "8192",
     "input": "用户最新输入",
@@ -104,11 +100,13 @@
     },
     {
       "input": "{{charPrompt}}",
-      "expected": "系统提示词"
+      "expected": "{{charPrompt}}",
+      "note": "R-2026-11-11:卡字段 mainPromptOverride 退役,宏不再注册→原样保留(同 jailbreak 例)"
     },
     {
       "input": "{{charInstruction}}",
-      "expected": "越狱指令"
+      "expected": "{{charInstruction}}",
+      "note": "R-2026-11-11:卡字段 postHistoryInstructions 退役,宏不再注册→原样保留"
     },
     {
       "input": "{{jailbreak}}",
@@ -117,11 +115,13 @@
     },
     {
       "input": "{{creatorNotes}}",
-      "expected": "作者备注"
+      "expected": "{{creatorNotes}}",
+      "note": "R-2026-11-11:卡字段 creatorNotes 退役,宏不再注册→原样保留"
     },
     {
       "input": "{{charVersion}}",
-      "expected": "1.2.3"
+      "expected": "{{charVersion}}",
+      "note": "R-2026-11-11:卡字段 characterVersion 退役,宏不再注册→原样保留"
     },
     {
       "input": "{{lastMessage}}",

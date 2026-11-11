@@ -107,9 +107,5 @@ private fun extensionFor(mime: String, fileName: String): String {
     }
 }
 
-// 附件（图片/文件）承载的本地 url；文本/思考/工具分片返回 null
-private fun ChatMessagePart.fileUrlOrNull(): String? = when (this) {
-    is ChatMessagePart.Image -> url
-    is ChatMessagePart.Document -> url
-    else -> null
-}
+// 附件（图片/文件）承载的本地 url 与本地路径解析移住 InAppFiles.kt（internal，供引用守卫共用）。
+

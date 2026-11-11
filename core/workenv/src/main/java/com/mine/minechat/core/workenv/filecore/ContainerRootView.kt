@@ -140,6 +140,26 @@ internal class ContainerRootView(
         return if (relDir.trim('/').isEmpty()) target.name else "${relDir.trim('/')}/${target.name}"
     }
 
+    // 新建空文件或目录：目标目录 = 视图路径；名称拒绝空白/路径分隔符/`.`/`..`，
+    // 视图根层另拒挂载点同名（会被注入的 workspace/tmp/ext 遮蔽）；同名已存在 = 可读异常
+    fun createEntry(relDir: String, name: String, isDirectory: Boolean): String {
+        val safe = name.trim()
+        if (safe.isEmpty() || safe.contains('/') || safe.contains('\\') || safe == "." || safe == "..") {
+            throw WorkEnvFileException("名称不可用: $name")
+        }
+        val relNorm = relDir.trim('/')
+        if (relNorm.isEmpty() && safe in setOf(WORKSPACE, TMP, EXT)) {
+            throw WorkEnvFileException("名称与挂载点同名: $safe")
+        }
+        val dir = resolve(relDir).apply { mkdirs() }
+        if (!dir.isDirectory) throw WorkEnvFileException("目标不是目录: $relDir")
+        val target = File(dir, safe)
+        if (target.exists()) throw WorkEnvFileException("已存在同名条目: $safe")
+        val created = if (isDirectory) target.mkdir() else target.createNewFile()
+        if (!created) throw WorkEnvFileException("创建失败: $safe")
+        return if (relNorm.isEmpty()) safe else "$relNorm/$safe"
+    }
+
     // 删除（文件或目录递归）；挂载点根（workspace/tmp/ext）一律拒绝，返回 0
     fun delete(relPath: String): Int {
         if (relPath.trim('/').isEmpty() || isMountRoot(relPath)) return 0

@@ -1,7 +1,6 @@
 package com.mine.minechat.core.repository
 
 import com.mine.minechat.core.database.entity.ModelEntity
-import com.mine.minechat.core.model.ModelAbility
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.Modality
@@ -23,7 +22,6 @@ internal fun ModelInfo.toEntity() = ModelEntity(
     type = type.name,
     inputModalities = inputModalities.joinToString(",") { it.name },
     outputModalities = outputModalities.joinToString(",") { it.name },
-    abilities = abilities.joinToString(",") { it.name },
     contextTokens = contextTokens,
     temperature = temperature,
     topP = topP,
@@ -41,7 +39,6 @@ internal fun ModelEntity.toDomain(providerName: String) = ModelInfo(
     type = runCatching { ModelType.valueOf(type) }.getOrDefault(ModelType.CHAT),
     inputModalities = inputModalities.toModalities(),
     outputModalities = outputModalities.toModalities(),
-    abilities = abilities.toAbilities(),
     contextTokens = contextTokens,
     temperature = temperature,
     topP = topP,
@@ -57,7 +54,3 @@ private fun String.toThinkingConfig(): ThinkingConfig? =
 private fun String.toModalities(): Set<Modality> =
     if (isBlank()) setOf(Modality.TEXT)
     else split(",").mapNotNull { runCatching { Modality.valueOf(it.trim()) }.getOrNull() }.toSet()
-
-private fun String.toAbilities(): Set<ModelAbility> =
-    if (isBlank()) emptySet()
-    else split(",").mapNotNull { runCatching { ModelAbility.valueOf(it.trim()) }.getOrNull() }.toSet()

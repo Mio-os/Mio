@@ -131,7 +131,6 @@ class VoiceProfilesRepositoryImpl(
         type = kind.name,
         inputModalities = if (kind == VoiceKind.TTS) "TEXT" else "AUDIO",
         outputModalities = if (kind == VoiceKind.TTS) "AUDIO" else "TEXT",
-        abilities = "",
         contextTokens = 0,
         thinkingConfig = "",
         capabilityConfig = encodeCapability(this),

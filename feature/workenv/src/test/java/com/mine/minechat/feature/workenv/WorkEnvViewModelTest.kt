@@ -63,6 +63,7 @@ class WorkEnvViewModelTest {
         override suspend fun exportTo(envId: String, relPath: String, dest: java.io.File): Boolean = true
         override suspend fun readText(envId: String, relPath: String, maxBytes: Int): WorkEnvFileText? = TODO()
         override suspend fun importFile(envId: String, relDir: String, name: String, bytes: ByteArray): String? = TODO()
+        override suspend fun createEntry(envId: String, relDir: String, name: String, isDirectory: Boolean): Boolean = TODO()
         override suspend fun delete(envId: String, relPath: String): Boolean = TODO()
         override suspend fun exportZip(envId: String): ByteArray? = TODO()
         override suspend fun stats(envId: String): WorkEnvStats = statsResults[envId] ?: WorkEnvStats(0, 0L)

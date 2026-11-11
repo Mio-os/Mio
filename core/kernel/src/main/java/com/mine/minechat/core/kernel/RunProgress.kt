@@ -63,6 +63,9 @@ internal class RunProgress(
     override fun onPartsSnapshot(parts: List<com.mine.minechat.core.model.ChatMessagePart>) =
         emit(KernelEvent.PartsSnapshot(sessionId, parts))
 
+    override fun onLiveStats(usage: com.mine.minechat.core.model.TokenUsage, stats: com.mine.minechat.core.model.GenerationStats) =
+        emit(KernelEvent.LiveStats(sessionId, usage, stats))
+
     override fun onTurnFailed(message: String) {
         if (machine.onFailed()) publishPhase()
         emit(KernelEvent.TurnFailed(sessionId, message))
@@ -89,8 +92,21 @@ internal class RunProgress(
         emit(KernelEvent.ModelChanged(sessionId, fromModelId, toModelId))
     }
 
+    // 瞬态重试事实 → 在飞态（UI 派生「重试 n/m · 原因」）；相位不动（仍是等首字），
+    // 熄灭由 publishPhase 单点收口：离开 AWAITING_FIRST 即视为本次尝试已有进展/已终局。
+    override fun onRetry(attempt: Int, maxAttempts: Int, reason: String, delayMs: Long) {
+        liveRuns.update(sessionId) {
+            it.copy(retry = KernelRetry(attempt, maxAttempts, reason, delayMs))
+        }
+    }
+
     private fun publishPhase() {
-        liveRuns.update(sessionId) { it.copy(phase = machine.phase) }
+        liveRuns.update(sessionId) {
+            it.copy(
+                phase = machine.phase,
+                retry = if (machine.phase == TurnPhase.AWAITING_FIRST) it.retry else null,
+            )
+        }
     }
 
     private fun report(turn: Int, step: Int) {

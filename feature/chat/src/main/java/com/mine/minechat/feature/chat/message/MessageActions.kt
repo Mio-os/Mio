@@ -54,7 +54,7 @@ internal fun MessageActions(
     onSwipeVersion: (String, Int) -> Unit,
     onDelete: (String) -> Unit,
     onEdit: (String, String) -> Unit,
-    // 末条消息的朗读相位（null = 非末条，不显示听按钮）。
+    // 助手消息的朗读相位（null = 用户行/无朗读能力，不显示听按钮）。
     ttsPhase: TtsPlaybackPhase? = null,
     // 听开关（入参 = 待合成文本）；null = 无朗读能力。
     onListen: ((String) -> Unit)? = null,
@@ -78,7 +78,7 @@ internal fun MessageActions(
                 description = stringResource(R.string.chat_regenerate),
                 onClick = onRegenerate,
             )
-            // 听按钮（末条专属）：空闲 = 喇叭 / 合成中 = 转圈 / 播放中 = 停止
+            // 听按钮（助手消息专属）：空闲 = 喇叭 / 合成中 = 转圈 / 播放中 = 停止
             if (ttsPhase != null && onListen != null) {
                 ListenActionIcon(phase = ttsPhase, onClick = { onListen(message.parts.copyableText()) })
             }
@@ -204,18 +204,6 @@ private fun ListenActionIcon(
                 .clip(CircleShape)
                 .clickable(onClick = onClick)
                 .padding(horizontal = ActionButtonPaddingH, vertical = ActionButtonPaddingV)
-                .size(ActionIconSize),
-        )
-    }
-}
-
-// 操作行占位：与真操作行同构的空骨架（行高 32dp），流式期撑住终态行高，结束同帧换装真行、底边零位移。
-@Composable
-internal fun MessageActionsPlaceholder() {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Spacer(
-            Modifier
-                .padding(vertical = ActionButtonPaddingV)
                 .size(ActionIconSize),
         )
     }

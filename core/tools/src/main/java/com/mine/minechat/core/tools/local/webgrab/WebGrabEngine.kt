@@ -25,7 +25,9 @@ internal class WebGrabEngine(
     private val main = Handler(Looper.getMainLooper())
 
     // 串行闸：WebView 重资源，并发抓取只会互抢内存。
-    private val gate = Mutex()
+    // SHARED_GATE 为模块级共享——谷歌工具组（结构化抽取与 Lens 上传）与 url_content 同一把闸，
+    // 两装配实例也互斥，渲染进程内存安全跨组成立。
+    private val gate = SHARED_GATE
 
     suspend fun grab(url: String, format: GrabFormat): GrabOutcome = gate.withLock {
         suspendCancellableCoroutine { cont ->
@@ -43,6 +45,9 @@ internal class WebGrabEngine(
     }
 
     internal companion object {
+        // 模块级唯一串行闸（webgrab 与 google 两组共用）。
+        val SHARED_GATE = Mutex()
+
         const val LOAD_TIMEOUT_MS = 20_000L
         const val POLL_INTERVAL_MS = 250L
 

@@ -13,6 +13,7 @@ import com.mine.minechat.feature.tools.component.ImageModelBindDialog
 import com.mine.minechat.feature.tools.component.ImageToolsSection
 import com.mine.minechat.feature.tools.component.KnowledgeBindDialog
 import com.mine.minechat.feature.tools.component.MemoryToolsSection
+import com.mine.minechat.feature.tools.component.MobileToolsSection
 import com.mine.minechat.feature.tools.component.SkillToolsSection
 import com.mine.minechat.feature.tools.component.WorkEnvBindDialog
 import com.mine.minechat.feature.tools.component.WorkEnvToolsSection
@@ -65,6 +66,7 @@ fun SessionLocalToolsBody(
         )
         SkillToolsSection(config = shown, onToggleTool = viewModel::onToggleTool)
         AgentToolsSection(config = shown, onToggleTool = viewModel::onToggleTool)
+        MobileToolsSection(config = shown, onToggleTool = viewModel::onToggleTool)
     }
 
     if (showBindDialog) {

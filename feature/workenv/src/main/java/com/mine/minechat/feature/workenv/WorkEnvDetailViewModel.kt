@@ -23,7 +23,9 @@ private const val EXPORT_FALLBACK_NAME = "workenv"
 // 预期内失败日志标签（导出写入第二段）
 private const val TAG = "WorkEnvDetail"
 
-// 工作环境详情页 ViewModel：目录浏览/预览/导入/导出/改名/删除；改名防抖落库，切页签先 saveNow。
+// 工作环境详情页 ViewModel：装载与页签/改名/导出收口；文件面委托 WorkEnvBrowseController、
+// 容器面委托 WorkEnvContainerController、拓展面委托 WorkEnvExtensionController。
+// 改名防抖落库，切页签先 saveNow。
 class WorkEnvDetailViewModel(
     private val workEnvRepo: WorkEnvRepository,
     private val fileRepo: WorkEnvFileRepository,
@@ -37,6 +39,15 @@ class WorkEnvDetailViewModel(
         name = { _uiState.value.name },
         repo = workEnvRepo,
         scope = viewModelScope,
+    )
+
+    // ---- 文件面（逻辑在 controller，VM 只转发）----
+
+    private val browseController = WorkEnvBrowseController(
+        fileRepo = fileRepo,
+        scope = viewModelScope,
+        state = { _uiState.value },
+        update = { transform -> _uiState.update(transform) },
     )
 
     // 导出字节暂存 VM 字段（不进 Screen remember）：SAF 是独立 Activity，宿主可能销毁重建。
@@ -58,8 +69,8 @@ class WorkEnvDetailViewModel(
             _uiState.update {
                 it.copy(envId = env.id, name = env.name, createdAt = env.createdAt)
             }
-            refreshDir()
-            refreshStats()
+            browseController.refreshDir()
+            browseController.refreshStats()
         }        // M6 工作区拓展：meta 四字段载入；系统授权状态由页面回填
         extensionController.load(envId)
         // 容器面：本区容器状态流 + 落盘路径（一区一容器）
@@ -94,7 +105,7 @@ class WorkEnvDetailViewModel(
         nameController.saveNow()
         _uiState.update { it.copy(tab = tab) }
         // 切到文件页签时重列一次：AI/容器可能刚写过文件
-        if (tab == 1) viewModelScope.launch { refreshDir() }
+        if (tab == 1) viewModelScope.launch { browseController.refreshDir() }
     }
 
     fun onNameChange(name: String) {
@@ -102,54 +113,28 @@ class WorkEnvDetailViewModel(
         nameController.schedule()
     }
 
-    // 条目点击：目录下钻；文本进预览弹层，二进制交系统打开；读取失败 = 一次性提示。
-    // 二进制文件：发布「请外部打开」事件（导出与 ACTION_VIEW 由 Screen 做）。
-    private fun openBinaryExternally(entry: WorkEnvFileEntry) = _uiState.update {
-        it.copy(pendingOpenFile = PendingOpenFile(relPath = entry.relPath, displayName = entry.name))
-    }
+    // ---- 文件面转发 ----
 
-    // 外部打开已消费（Screen 拉起后清位）。
-    fun onOpenExternallyConsumed() = _uiState.update { it.copy(pendingOpenFile = null) }
+    fun onEntryClick(entry: WorkEnvFileEntry) = browseController.onEntryClick(entry)
 
-    // 把待打开文件原样字节导出到 dest（Screen 侧 cacheDir 副本）。
+    fun onBreadcrumbClick(index: Int) = browseController.onBreadcrumbClick(index)
+
+    fun onNavigateUp() = browseController.onNavigateUp()
+
+    fun onCreateEntry(name: String, isDirectory: Boolean) =
+        browseController.onCreateEntry(name, isDirectory)
+
+    fun onOpenExternallyConsumed() = browseController.onOpenExternallyConsumed()
+
     suspend fun exportForExternalOpen(relPath: String, dest: java.io.File): Boolean =
-        fileRepo.exportTo(_uiState.value.envId, relPath, dest)
-    fun onEntryClick(entry: WorkEnvFileEntry) {
-        if (entry.isDirectory) {
-            _uiState.update { it.copy(currentPath = entry.relPath) }
-            viewModelScope.launch { refreshDir() }
-        } else {
-            viewModelScope.launch {
-                val text = fileRepo.readText(_uiState.value.envId, entry.relPath)
-                if (text == null) {
-                    _uiState.update { it.copy(errorText = R.string.workenv_read_failed) }
-                    return@launch
-                }
-                if (text.binary) {
-                    openBinaryExternally(entry)
-                    return@launch
-                }
-                _uiState.update {
-                    it.copy(
-                        preview = WorkEnvPreview(
-                            fileName = entry.name,
-                            text = text.text,
-                            truncated = text.truncated,
-                            totalBytes = text.totalBytes,
-                        ),
-                    )
-                }
-            }
-        }
-    }
+        browseController.exportForExternalOpen(relPath, dest)
 
-    // 面包屑点击：index = -1 回根，否则回第 index 段对应目录。
-    fun onBreadcrumbClick(index: Int) {
-        val breadcrumb = _uiState.value.breadcrumb
-        val path = if (index < 0) "" else breadcrumb.take(index + 1).joinToString("/")
-        _uiState.update { it.copy(currentPath = path) }
-        viewModelScope.launch { refreshDir() }
-    }
+    fun onDeleteFileRequest(entry: WorkEnvFileEntry) = browseController.onDeleteFileRequest(entry)
+
+    fun onDeleteFileConfirm() = browseController.onDeleteFileConfirm()
+
+    internal fun onImportFiles(files: List<WorkEnvImportFile>, onResult: (ok: Int, fail: Int) -> Unit) =
+        browseController.onImportFiles(files, onResult)
 
     // 关闭当前弹层（预览/删除确认/安装弹窗，统一清空）。
     fun onDialogDismiss() {
@@ -157,7 +142,6 @@ class WorkEnvDetailViewModel(
             it.copy(
                 preview = null,
                 deleteFileTarget = null,
-                showDeleteEnvDialog = false,
                 showInstallDialog = false,
             )
         }
@@ -185,35 +169,7 @@ class WorkEnvDetailViewModel(
         _uiState.update { it.copy(errorText = null) }
     }
 
-    fun onDeleteFileRequest(entry: WorkEnvFileEntry) {
-        _uiState.update { it.copy(deleteFileTarget = entry) }
-    }
-
-    fun onDeleteFileConfirm() {
-        val target = _uiState.value.deleteFileTarget ?: return
-        _uiState.update { it.copy(deleteFileTarget = null) }
-        viewModelScope.launch {
-            val deleted = fileRepo.delete(_uiState.value.envId, target.relPath)
-            if (!deleted) _uiState.update { it.copy(errorText = R.string.workenv_delete_failed) }
-            refreshDir()
-            refreshStats()
-        }
-    }
-
-    // SAF 多选导入到当前目录：逐文件落位，结果计数回调给 Screen 发 snackbar。
-    internal fun onImportFiles(files: List<WorkEnvImportFile>, onResult: (ok: Int, fail: Int) -> Unit) {
-        viewModelScope.launch {
-            val state = _uiState.value
-            var ok = 0
-            files.forEach { file ->
-                val landed = fileRepo.importFile(state.envId, state.currentPath, file.name, file.bytes)
-                if (landed != null) ok++
-            }
-            refreshDir()
-            refreshStats()
-            onResult(ok, files.size - ok)
-        }
-    }
+    // ---- 导出两段式（SAF 字节暂存住 VM）----
 
     // 两段式导出第一段：压 zip 字节暂存，回调建议文件名（null = 失败）。
     fun onExportClick(onReady: (String?) -> Unit) {
@@ -246,36 +202,7 @@ class WorkEnvDetailViewModel(
             .isSuccess
     }
 
-    fun onDeleteEnvRequest() {
-        _uiState.update { it.copy(showDeleteEnvDialog = true) }
-    }
-
-    // 删整区后回调 onDone（Screen 传 onBack 退页）。
-    fun onDeleteEnvConfirm(onDone: () -> Unit) {
-        _uiState.update { it.copy(showDeleteEnvDialog = false) }
-        viewModelScope.launch {
-            workEnvRepo.delete(_uiState.value.envId)
-            onDone()
-        }
-    }
-
-    // 刷新当前目录：失败落空列表 + 一次性提示，不伪装成「空目录」。
-    private suspend fun refreshDir() {
-        val state = _uiState.value
-        val entries = fileRepo.listDir(state.envId, state.currentPath)
-        _uiState.update {
-            if (entries == null) {
-                it.copy(entries = emptyList(), errorText = R.string.workenv_list_failed)
-            } else {
-                it.copy(entries = entries)
-            }
-        }
-    }
-
-    private suspend fun refreshStats() {
-        val stats = fileRepo.stats(_uiState.value.envId)
-        _uiState.update { it.copy(stats = stats) }
-    }
+    // ---- 工作区拓展（逻辑在 controller，VM 只转发）----
 
     private val extensionController = WorkEnvExtensionController(
         envId = { _uiState.value.envId },
@@ -284,8 +211,6 @@ class WorkEnvDetailViewModel(
         repo = workEnvRepo,
         scope = viewModelScope,
     )
-
-    // ---- 工作区拓展（逻辑在 controller，VM 只转发）----
 
     fun onAllFilesPermissionState(granted: Boolean) = extensionController.onPermissionState(granted)
 

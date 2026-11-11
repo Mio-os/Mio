@@ -15,14 +15,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.feature.chat.attachments.InAppFile
 import com.mine.minechat.feature.chat.attachments.cameraPart
 import com.mine.minechat.feature.chat.attachments.discardPendingFile
 import com.mine.minechat.feature.chat.attachments.importContentUris
+import com.mine.minechat.feature.chat.attachments.listInAppFiles
 import com.mine.minechat.feature.chat.attachments.newCameraFile
 import kotlinx.coroutines.launch
 import java.io.File
 
-// 附件短 sheet：单层只有 相机/图库/文件 三按钮，选完即收；配置区已迁配置盒（锚定菜单 + 整页路由）。
+// 附件短 sheet：主面四按钮（相机/图库/文件/应用内），选完即收；配置区已迁配置盒（锚定菜单 + 整页路由）。
+// 应用内 = 复用选择器：同一 ModalBottomSheet 内主面 ↔ 选择器内容互换，进入时扫真相目录。
 @Composable
 internal fun AttachSheet(
     show: Boolean,
@@ -30,14 +33,35 @@ internal fun AttachSheet(
     onDismiss: () -> Unit,
 ) {
     val pickers = rememberAttachPickers(onPicked = onPicked, onDismiss = onDismiss)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var showInApp by remember { mutableStateOf(false) }
+    var inAppFiles by remember { mutableStateOf<List<InAppFile>>(emptyList()) }
 
     if (show) {
-        ModalBottomSheet(onDismissRequest = onDismiss) {
-            AttachSheetMain(
-                onCamera = pickers.onCamera,
-                onGallery = pickers.onGallery,
-                onFile = pickers.onFile,
-            )
+        ModalBottomSheet(onDismissRequest = { showInApp = false; onDismiss() }) {
+            if (showInApp) {
+                InAppFilesPicker(
+                    files = inAppFiles,
+                    onConfirm = { parts ->
+                        showInApp = false
+                        onPicked(parts)
+                        onDismiss()
+                    },
+                )
+            } else {
+                AttachSheetMain(
+                    onCamera = pickers.onCamera,
+                    onGallery = pickers.onGallery,
+                    onFile = pickers.onFile,
+                    onInApp = {
+                        scope.launch {
+                            inAppFiles = listInAppFiles(context)
+                            showInApp = true
+                        }
+                    },
+                )
+            }
         }
     }
 }

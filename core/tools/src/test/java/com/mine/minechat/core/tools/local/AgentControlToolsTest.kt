@@ -11,7 +11,6 @@ import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.GenerationStats
-import com.mine.minechat.core.model.ModelAbility
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
@@ -32,7 +31,7 @@ import org.junit.jupiter.api.Test
 // 停止（真停/幂等/拒他属）+ fork 背景渲染（角色/截尾/跳非文本段）+ agent_run fork 接线（背景进任务、标题不污染）。
 class AgentControlToolsTest {
 
-    private val model = ModelInfo(id = "m1", wireId = "wire-1", name = "小模型", providerId = "p1", abilities = setOf(ModelAbility.TOOL))
+    private val model = ModelInfo(id = "m1", wireId = "wire-1", name = "小模型", providerId = "p1")
     private val provider = Provider(id = "p1", name = "测试商", type = ProviderType.OpenAI, enabled = true)
 
     private class Fakes {

@@ -10,7 +10,6 @@ import com.mine.minechat.core.designsystem.component.SegmentTabAction
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.model.ModelAbility
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.feature.provider.ProviderDetailUiState
@@ -164,10 +163,7 @@ private fun ProviderDetailModelsPreview() {
                 type = ProviderType.OpenAI,
                 models = listOf(
                     ModelInfo(id = "m1", wireId = "gpt-4o", name = "GPT-4o", providerId = "p1", providerName = "OpenAI"),
-                    ModelInfo(
-                        id = "m2", wireId = "o1", name = "o1", providerId = "p1", providerName = "OpenAI",
-                        abilities = setOf(ModelAbility.REASONING),
-                    ),
+                    ModelInfo(id = "m2", wireId = "o1", name = "o1", providerId = "p1", providerName = "OpenAI"),
                 ),
             ),
             tab = 1,

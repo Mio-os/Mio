@@ -11,6 +11,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.minechat.core.designsystem.component.NewEntryDialog
+import com.mine.minechat.core.designsystem.component.SegmentTabAction
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
@@ -20,7 +22,8 @@ import com.mine.minechat.core.model.WorkEnvStats
 import com.mine.minechat.feature.workenv.R
 import com.mine.minechat.feature.workenv.WorkEnvDetailUiState
 
-// 详情页无状态骨架：SettingsTabsPage + 配置/文件/设置三页签分发 + 弹层挂载。
+// 详情页无状态骨架：SettingsTabsPage + 配置/文件两页签分发 + 弹层挂载。
+// 底部药丸两侧动作圆随页签切换：配置页 = 详情/导出数据，文件页 = 返回上一级/新建。
 @Composable
 internal fun WorkEnvDetailContent(
     uiState: WorkEnvDetailUiState,
@@ -29,33 +32,67 @@ internal fun WorkEnvDetailContent(
     onNameChange: (String) -> Unit,
     onEntryClick: (WorkEnvFileEntry) -> Unit,
     onBreadcrumbClick: (Int) -> Unit,
+    onNavigateUp: () -> Unit,
+    onCreateEntry: (String, Boolean) -> Unit,
     onDialogDismiss: () -> Unit,
     onDeleteFileRequest: (WorkEnvFileEntry) -> Unit,
     onDeleteFileConfirm: () -> Unit,
     onImportClick: () -> Unit,
     onExportClick: () -> Unit,
-    onDeleteEnvRequest: () -> Unit,
-    onDeleteEnvConfirm: () -> Unit,
     onInstallClick: () -> Unit,
     onReinstallClick: () -> Unit,
     onInstallUrlChange: (String) -> Unit,
     onInstallConfirm: () -> Unit,
     extensionActions: WorkEnvExtensionActions = WorkEnvExtensionActions(),
 ) {
-    // 条目三点动作弹层的目标（页面内局部态）
+    // 页面内局部态：三点弹层目标 / 详情弹层 / 新建弹窗
     var fileMenuFor by remember { mutableStateOf<WorkEnvFileEntry?>(null) }
+    var showInfoSheet by remember { mutableStateOf(false) }
+    var showNewEntryDialog by remember { mutableStateOf(false) }
     SettingsTabsPage(
         title = uiState.name.ifBlank { stringResource(R.string.workenv_detail_title) },
         tabs = listOf(
             stringResource(R.string.workenv_tab_config),
             stringResource(R.string.workenv_tab_files),
-            stringResource(R.string.workenv_tab_settings),
         ),
         selectedTab = uiState.tab,
         onTabSelect = onTabSelect,
         onBack = onBack,
         horizontalPadding = true,
         topBarActions = { WorkEnvImportAction(visible = uiState.tab == 1, onClick = onImportClick) },
+        bottomBarLeading = {
+            if (uiState.tab == 0) {
+                SegmentTabAction(
+                    icon = AppIcons.Workenv_Info,
+                    contentDescription = stringResource(R.string.workenv_action_info),
+                    onClick = { showInfoSheet = true },
+                )
+            } else {
+                SegmentTabAction(
+                    icon = AppIcons.Back,
+                    contentDescription = stringResource(R.string.workenv_action_navigate_up),
+                    onClick = onNavigateUp,
+                    // 容器根没有上一级：圆保留而禁用，不闪藏避免布局跳
+                    enabled = !uiState.atContainerRoot,
+                )
+            }
+        },
+        bottomBarTrailing = {
+            if (uiState.tab == 0) {
+                SegmentTabAction(
+                    // 分享图标 = Web「用其他应用打开」同款（Open_External）
+                    icon = AppIcons.Open_External,
+                    contentDescription = stringResource(R.string.workenv_action_export),
+                    onClick = onExportClick,
+                )
+            } else {
+                SegmentTabAction(
+                    icon = AppIcons.Add,
+                    contentDescription = stringResource(R.string.workenv_action_new),
+                    onClick = { showNewEntryDialog = true },
+                )
+            }
+        },
     ) { animatedTab ->
         WorkEnvDetailTabBody(
             uiState = uiState,
@@ -70,35 +107,59 @@ internal fun WorkEnvDetailContent(
             onNameChange = onNameChange,
             onInstallClick = onInstallClick,
             onReinstallClick = onReinstallClick,
-                onExportClick = onExportClick,
-            onDeleteEnvRequest = onDeleteEnvRequest,
             extensionActions = extensionActions,
         )
     }
-    WorkEnvDetailOverlays(
+    if (showInfoSheet) {
+        WorkEnvInfoSheet(uiState = uiState, onDismiss = { showInfoSheet = false })
+    }
+    if (showNewEntryDialog) {
+        NewEntryDialog(
+            onConfirm = { name, isDirectory ->
+                showNewEntryDialog = false
+                onCreateEntry(name, isDirectory)
+            },
+            onDismiss = { showNewEntryDialog = false },
+        )
+    }
+    fileMenuFor?.let { entry ->
+        WorkEnvFileActionSheet(
+            entry = entry,
+            onDelete = {
+                onDeleteFileRequest(entry)
+                fileMenuFor = null
+            },
+            onDismiss = { fileMenuFor = null },
+        )
+    }
+    WorkEnvFilePreviewSheet(preview = uiState.preview, onDismiss = onDialogDismiss)
+    WorkEnvDetailDialogs(
         uiState = uiState,
-        fileMenuFor = fileMenuFor,
-        onFileMenuDismiss = { fileMenuFor = null },
-        onDeleteFileRequest = onDeleteFileRequest,
         onDialogDismiss = onDialogDismiss,
         onDeleteFileConfirm = onDeleteFileConfirm,
-        onDeleteEnvConfirm = onDeleteEnvConfirm,
-        onInstallUrlChange = onInstallUrlChange,
-        onInstallConfirm = onInstallConfirm,
     )
+    if (uiState.showInstallDialog) {
+        WorkEnvContainerInstallDialog(
+            isReinstall = uiState.installIsReinstall,
+            url = uiState.installUrl,
+            onUrlChange = onInstallUrlChange,
+            onConfirm = onInstallConfirm,
+            onDismiss = onDialogDismiss,
+        )
+    }
 }
 
-// 顶栏右上「+」导入入口（仅文件页签显示）。
+// 顶栏右上「导入」入口（仅文件页签显示；图标 = 导入，与右下「新建」加号区分）。
 @Composable
 private fun WorkEnvImportAction(visible: Boolean, onClick: () -> Unit) {
     if (visible) {
         IconButton(onClick = onClick) {
-            Icon(AppIcons.Add, contentDescription = stringResource(R.string.workenv_import_files))
+            Icon(AppIcons.Datamanage_Import, contentDescription = stringResource(R.string.workenv_import_files))
         }
     }
 }
 
-// 三页签分发：配置 / 文件 / 设置。
+// 两页签分发：配置 / 文件。
 @Composable
 private fun WorkEnvDetailTabBody(
     uiState: WorkEnvDetailUiState,
@@ -111,73 +172,24 @@ private fun WorkEnvDetailTabBody(
     onNameChange: (String) -> Unit,
     onInstallClick: () -> Unit,
     onReinstallClick: () -> Unit,
-    onExportClick: () -> Unit,
-    onDeleteEnvRequest: () -> Unit,
     extensionActions: WorkEnvExtensionActions = WorkEnvExtensionActions(),
 ) {
     when (tab) {
         0 -> WorkEnvConfigTab(
             uiState = uiState,
+            onNameChange = onNameChange,
             onInstallClick = onInstallClick,
             onReinstallClick = onReinstallClick,
             modifier = tabModifier,
             extensionActions = extensionActions,
         )
-        1 -> WorkEnvFilesTab(
+        else -> WorkEnvFilesTab(
             breadcrumb = uiState.breadcrumb,
             entries = uiState.entries,
             onEntryClick = onEntryClick,
             onBreadcrumbClick = onBreadcrumbClick,
             onEntryMore = onEntryMore,
             modifier = tabModifier,
-        )
-        else -> WorkEnvSettingsTab(
-            uiState = uiState,
-            onNameChange = onNameChange,
-            onExportClick = onExportClick,
-            onDeleteEnvClick = onDeleteEnvRequest,
-            modifier = tabModifier,
-        )
-    }
-}
-
-// 页面弹层挂载：动作弹层 / 文件预览 / 删除确认 / 安装弹窗。
-@Composable
-private fun WorkEnvDetailOverlays(
-    uiState: WorkEnvDetailUiState,
-    fileMenuFor: WorkEnvFileEntry?,
-    onFileMenuDismiss: () -> Unit,
-    onDeleteFileRequest: (WorkEnvFileEntry) -> Unit,
-    onDialogDismiss: () -> Unit,
-    onDeleteFileConfirm: () -> Unit,
-    onDeleteEnvConfirm: () -> Unit,
-    onInstallUrlChange: (String) -> Unit,
-    onInstallConfirm: () -> Unit,
-) {
-    fileMenuFor?.let { entry ->
-        WorkEnvFileActionSheet(
-            entry = entry,
-            onDelete = {
-                onDeleteFileRequest(entry)
-                onFileMenuDismiss()
-            },
-            onDismiss = onFileMenuDismiss,
-        )
-    }
-    WorkEnvFilePreviewSheet(preview = uiState.preview, onDismiss = onDialogDismiss)
-    WorkEnvDetailDialogs(
-        uiState = uiState,
-        onDialogDismiss = onDialogDismiss,
-        onDeleteFileConfirm = onDeleteFileConfirm,
-        onDeleteEnvConfirm = onDeleteEnvConfirm,
-    )
-    if (uiState.showInstallDialog) {
-        WorkEnvContainerInstallDialog(
-            isReinstall = uiState.installIsReinstall,
-            url = uiState.installUrl,
-            onUrlChange = onInstallUrlChange,
-            onConfirm = onInstallConfirm,
-            onDismiss = onDialogDismiss,
         )
     }
 }
@@ -196,7 +208,7 @@ private fun previewUiState(tab: Int) = WorkEnvDetailUiState(
 
 @Preview(showBackground = true)
 @Composable
-private fun WorkEnvDetailFilesTabPreview() {
+private fun WorkEnvDetailConfigTabPreview() {
     MineChatTheme {
         WorkEnvDetailContent(
             uiState = previewUiState(tab = 0),
@@ -205,13 +217,13 @@ private fun WorkEnvDetailFilesTabPreview() {
             onNameChange = {},
             onEntryClick = {},
             onBreadcrumbClick = {},
+            onNavigateUp = {},
+            onCreateEntry = { _, _ -> },
             onDialogDismiss = {},
             onDeleteFileRequest = {},
             onDeleteFileConfirm = {},
             onImportClick = {},
             onExportClick = {},
-            onDeleteEnvRequest = {},
-            onDeleteEnvConfirm = {},
             onInstallClick = {},
             onReinstallClick = {},
             onInstallUrlChange = {},
@@ -222,7 +234,7 @@ private fun WorkEnvDetailFilesTabPreview() {
 
 @Preview(showBackground = true)
 @Composable
-private fun WorkEnvDetailSettingsTabPreview() {
+private fun WorkEnvDetailFilesTabPreview() {
     MineChatTheme {
         WorkEnvDetailContent(
             uiState = previewUiState(tab = 1),
@@ -231,13 +243,13 @@ private fun WorkEnvDetailSettingsTabPreview() {
             onNameChange = {},
             onEntryClick = {},
             onBreadcrumbClick = {},
+            onNavigateUp = {},
+            onCreateEntry = { _, _ -> },
             onDialogDismiss = {},
             onDeleteFileRequest = {},
             onDeleteFileConfirm = {},
             onImportClick = {},
             onExportClick = {},
-            onDeleteEnvRequest = {},
-            onDeleteEnvConfirm = {},
             onInstallClick = {},
             onReinstallClick = {},
             onInstallUrlChange = {},

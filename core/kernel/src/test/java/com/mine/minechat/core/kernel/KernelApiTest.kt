@@ -220,6 +220,24 @@ class KernelApiTest {
         assertEquals(null, live.value, "run 终局在飞态清空")
     }
 
+    // 瞬态重试事实 → 在飞态（UI 转圈旁的「重试 n/m · 原因」）；离开等首字相位即熄。
+    @Test
+    fun `liveFor 重试态随事实亮灭`() = runTest {
+        val gate = GateExecutor()
+        val kernel = kernel(backgroundScope, gate)
+
+        kernel.submit(send("s1"))
+        runCurrent()
+
+        val live = kernel.liveFor("s1")
+        gate.listener.onRetry(1, 3, "429 请求过频", 2_000)
+        assertEquals(KernelRetry(1, 3, "429 请求过频", 2_000), live.value?.retry)
+        assertEquals(TurnPhase.AWAITING_FIRST, live.value?.phase, "重试不改相位（仍是等首字）")
+
+        gate.listener.onFirstToken()
+        assertNull(live.value?.retry, "首字到达即熄重试态")
+    }
+
     // 步边界换模事实 → 内核事件流（T8.2 审计面）。
     @Test
     fun `步边界换模上报进内核事件流`() = runTest {

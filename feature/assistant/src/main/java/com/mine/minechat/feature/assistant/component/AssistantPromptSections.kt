@@ -141,49 +141,6 @@ internal fun PromptAdvancedFields(
     }
 }
 
-// 「更多设置」三入口：扩展字段 / 系统指令 / 附加信息（各跳一子页）。
-@Composable
-internal fun PromptMoreSettingsGroup(
-    onExtensionsClick: () -> Unit,
-    onSystemClick: () -> Unit,
-    onMetaClick: () -> Unit,
-) {
-    Text(
-        text = stringResource(R.string.card_more_settings),
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.textColors.secondary,
-    )
-    CardGroup {
-        item(
-            onClick = onExtensionsClick,
-            leadingContent = {
-                Icon(AppIcons.Settings_Feature, null, Modifier.size(CardEntryIconSize), tint = MaterialTheme.colorScheme.primary)
-            },
-            headlineContent = { Text(stringResource(R.string.card_extra_fields)) },
-            supportingContent = { Text(stringResource(R.string.card_extra_fields_desc)) },
-            trailingContent = { ArrowTrailing() },
-        )
-        item(
-            onClick = onSystemClick,
-            leadingContent = {
-                Icon(AppIcons.Settings_Preference, null, Modifier.size(CardEntryIconSize), tint = MaterialTheme.colorScheme.primary)
-            },
-            headlineContent = { Text(stringResource(R.string.card_system_instructions)) },
-            supportingContent = { Text(stringResource(R.string.card_system_instructions_desc)) },
-            trailingContent = { ArrowTrailing() },
-        )
-        item(
-            onClick = onMetaClick,
-            leadingContent = {
-                Icon(AppIcons.Settings_Assistant, null, Modifier.size(CardEntryIconSize), tint = MaterialTheme.colorScheme.primary)
-            },
-            headlineContent = { Text(stringResource(R.string.card_additional_info)) },
-            supportingContent = { Text(stringResource(R.string.card_additional_info_desc)) },
-            trailingContent = { ArrowTrailing() },
-        )
-    }
-}
-
 // 入口行右侧箭头。
 @Composable
 private fun ArrowTrailing() {

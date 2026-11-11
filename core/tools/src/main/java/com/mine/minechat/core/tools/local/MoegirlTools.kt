@@ -5,6 +5,7 @@ import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
+import com.mine.minechat.core.tools.util.executeCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -29,14 +30,15 @@ private const val SITE_BASE = "https://moegirl.icu"
 
 // 萌娘百科本地工具组 id（存进 Assistant.localTools，勾选后其 search/page/sections 三子工具全部可用）。
 
-private fun moegirlGet(params: Map<String, String>, http: OkHttpClient): String {
+// 可取消阻塞 HTTP（协程取消 → call.cancel 掐 socket）——工具在生成里跑，用户按停要能立刻醒
+private suspend fun moegirlGet(params: Map<String, String>, http: OkHttpClient): String {
     val qs = params.entries.joinToString("&") { (k, v) -> "$k=${URLEncoder.encode(v, "UTF-8")}" }
     val request = Request.Builder()
         .url("$API_BASE?$qs")
         .header("User-Agent", "Mozilla/5.0")
         .header("Accept", "*/*")
         .build()
-    return http.newCall(request).execute().use { response -> response.body?.string() ?: "{}" }
+    return http.newCall(request).executeCancellable().use { response -> response.body?.string() ?: "{}" }
 }
 
 private fun cleanWikiText(text: String): String = text

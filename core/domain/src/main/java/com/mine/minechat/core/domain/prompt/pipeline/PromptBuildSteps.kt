@@ -27,8 +27,6 @@ internal fun macroContextOf(d: PipelineCard, config: PipelineConfig) = MacroCont
     user = config.userName, char = d.name,
     description = d.description, personality = d.personality,
     scenario = d.scenario, persona = config.persona, mesExamplesRaw = d.mesExample,
-    charPrompt = d.systemPrompt, charInstruction = d.postHistoryInstructions,
-    creatorNotes = d.creatorNotes, charVersion = d.characterVersion,
     model = config.model,
     // 记忆六宏 + 技能目录宏取值源（suspend 侧已查库算好，此处只透传）
     memoryPools = config.memoryPools,

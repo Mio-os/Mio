@@ -45,7 +45,7 @@ class ChatViewModel internal constructor(
     // 当前显示会话的 UI 状态（= 基底 ⊕ 该会话在飞生成叠加，派生处见 [ChatGenerationHost.uiState]）。
     val uiState: StateFlow<ChatUiState> = host.uiState
 
-    // 消息朗读编排（末条消息「听」→ TTS → 分段播放）。lazy 同 [voiceInput]：首次点听才实例化。
+    // 消息朗读编排（每条助手消息的「听」→ TTS → 分段播放）。lazy 同 [voiceInput]：首次点听才实例化。
     internal val ttsPlayback: com.mine.minechat.feature.chat.voice.TtsPlaybackController by lazy {
         com.mine.minechat.feature.chat.voice.TtsPlaybackController(
             profiles = profiles,

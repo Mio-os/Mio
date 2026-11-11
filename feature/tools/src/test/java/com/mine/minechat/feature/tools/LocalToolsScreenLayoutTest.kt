@@ -53,4 +53,22 @@ class LocalToolsScreenLayoutTest {
         }
         compose.waitForIdle()
     }
+
+    // Mobile use 分区：mobile 组工具落进第八分区气泡。
+    @Test
+    fun `本地工具页Mobile分区能完成布局`() {
+        val viewModel = LocalToolsViewModel(
+            FakeToolCatalog(listOf(fakeTool("mobile_dump_ui", "mobile"))),
+        )
+        compose.setContent {
+            MineChatTheme {
+                LocalToolsScreen(
+                    viewModel = viewModel,
+                    onBack = {},
+                    onToolSetClick = {},
+                )
+            }
+        }
+        compose.waitForIdle()
+    }
 }

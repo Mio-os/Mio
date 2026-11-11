@@ -1,8 +1,11 @@
 package com.mine.minechat.feature.chat.message
 
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -16,10 +19,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
+import com.mine.minechat.core.kernel.KernelRetry
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.MessageSource
+import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.chat.voice.LocalTtsPlayback
@@ -45,6 +50,8 @@ fun MessageList(
     awaitingFirstToken: Boolean = false,
     awaitingRound: Boolean = false,
     flowNode: String? = null,
+    // 瞬态重试态（内核 KernelLive.retry 直投）：转圈旁显「正在重试 n/m · 原因」
+    retrying: KernelRetry? = null,
     hasOlder: Boolean = false,
     onLoadOlder: () -> Unit = {},
     versions: Map<String, List<String>>,
@@ -83,6 +90,21 @@ fun MessageList(
     val ttsController = LocalTtsPlayback.current
     val ttsState = ttsController?.state?.collectAsStateWithLifecycle()?.value
 
+    // 取证（随全局 ProbeGate）：槽位号 + 恢复现场一行 + 重组/销毁标记（双槽/泄漏槽可分辨——「来源标清楚」）
+    // ⚠ 起手态由 anchorDataIndex 派生，不读 followState.isFollowing——探针不得把组合读加回本域
+    val probeSlot = remember { ChatScrollProbe.nextSlot() }
+    if (ProbeGate.ON) {
+        ChatScrollProbe.ev(
+            "restore",
+            "saved=${saved?.let { if (it.anchorId.isEmpty()) "Bottom" else "${it.anchorId.takeLast(6)}:${it.offset}" } ?: "null"} " +
+                "anchorIdx=$anchorDataIndex initIdx=${anchorDataIndex ?: messages.size + 1} " +
+                "size=${messages.size} mode=${if (anchorDataIndex != null) "D" else "F"}",
+            slot = probeSlot,
+        )
+        SideEffect { ChatScrollProbe.ev("ML重组", slot = probeSlot) }
+        DisposableEffect(Unit) { onDispose { ChatScrollProbe.ev("slot销毁", slot = probeSlot) } }
+    }
+
     // 读位计数（仅供折盒延后）+ 外层显式滚动世代（内层预览恢复跟尾的信号）
     val readingState = remember { ReadingState() }
     var followEpoch by remember { mutableStateOf(0) }
@@ -113,10 +135,12 @@ fun MessageList(
 
     // 全部滚动副作用（跟随态 + 主动钉底 / 记录 / 新消息 / 预取）——回底只挂用户显式意图
     val lastMessage = messages.lastOrNull()
+    val bottomPaddingPx = with(density) { bottomAnchorPadding(innerPadding).toPx() }
+    ChatScrollProbe.padding(bottomPaddingPx)
     MessageListScrollEffects(
         listState = listState, followState = followState, touchFlag = touchFlag,
-        sid = sid, savedScroll = savedScroll,
-        bottomPaddingPx = with(density) { bottomAnchorPadding(innerPadding).toPx() },
+        sid = sid, savedScroll = savedScroll, probeSlot = probeSlot,
+        bottomPaddingPx = bottomPaddingPx,
         lastMessageId = lastMessage?.id,
         // 用户发送判据：末条为用户行且来源 user（程序化轮的 schedule/goal/子代理行不算发送）
         lastIsUserSend = lastMessage != null &&
@@ -124,33 +148,46 @@ fun MessageList(
         hasOlder = hasOlder, onLoadOlder = onLoadOlder,
     )
 
-    // 「回到底部」FAB：跟随态脱离即浮现
-    val fabVisible = !followState.isFollowing
+    // content lambda 驻留（键 = 真正进条目的输入）：MessageList 域内其余状态翻转（读位起落/跟随翻转）
+    // 不再重建 itemProvider ⇒ 可见项零重组合；键判等同值即命中（值语义，compose_stability.conf 同口径）
+    val listContent: LazyListScope.() -> Unit = remember(
+        messages, versions, generating, awaitingFirstToken, awaitingRound, flowNode, retrying,
+        config, skin, macroEvaluator, ttsController, ttsState,
+        onRegenerate, onSwipeVersion, onDelete, onEdit, foldHeld,
+    ) {
+        {
+            messageItems(
+                messages = messages, versions = versions,
+                generating = generating,
+                awaitingFirstToken = awaitingFirstToken, awaitingRound = awaitingRound,
+                flowNode = flowNode,
+                retrying = retrying,
+                config = config, skin = skin, macroEvaluator = macroEvaluator,
+                onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
+                onDelete = onDelete, onEdit = onEdit,
+                foldHold = foldHeld,
+                ttsController = ttsController,
+                ttsState = ttsState,
+                probeSlot = probeSlot,
+            )
+        }
+    }
 
+    // 「回到底部」FAB：跟随态脱离即浮现（显隐读点下沉 Body 侧 FollowFab，翻转只重组 FAB 一角）
     MessageListBody(
         listState = listState,
         innerPadding = innerPadding, contentTopInset = contentTopInset,
         listAnchor = listAnchor, touchFlag = touchFlag,
-        fabVisible = fabVisible,
+        followState = followState, probeSlot = probeSlot,
         onJumpToBottom = {
+            ChatScrollProbe.ev("fab onClick")
             followEpoch++ // 内层预览恢复跟尾
             followState.follow()
             scope.launch { listState.scrollOrYield { scrollToItem(listState.layoutInfo.totalItemsCount) } }
         },
         modifier = modifier,
-    ) {
-        messageItems(
-            messages = messages, versions = versions,
-            generating = generating, awaitingFirstToken = awaitingFirstToken, awaitingRound = awaitingRound,
-            flowNode = flowNode,
-            config = config, skin = skin, macroEvaluator = macroEvaluator,
-            onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
-            onDelete = onDelete, onEdit = onEdit,
-            foldHold = foldHeld,
-            ttsController = ttsController,
-            ttsState = ttsState,
-        )
-    }
+        content = listContent,
+    )
 }
 
 @Preview(showBackground = true, heightDp = 600)

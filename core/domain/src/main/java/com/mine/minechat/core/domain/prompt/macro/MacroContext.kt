@@ -17,10 +17,6 @@ class MacroContext(
     var scenario: String = "",
     var persona: String = "",
     var mesExamplesRaw: String = "",
-    var charPrompt: String = "",
-    var charInstruction: String = "",
-    var creatorNotes: String = "",
-    var charVersion: String = "",
     // 状态
     var model: String = "",
     var maxPrompt: String = "",

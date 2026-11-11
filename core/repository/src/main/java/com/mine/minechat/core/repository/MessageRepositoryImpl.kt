@@ -248,4 +248,10 @@ class MessageRepositoryImpl(
         // 清掉的子树里若含派发消息，其子代理行就地扫除
         sweepSubagentOrphans()
     }
+
+    override suspend fun isAttachmentReferenced(path: String): Boolean =
+        messagePartDao.isAttachmentReferenced(attachmentGuardTypes, path)
 }
+
+// 引用守卫只认图片/文件两类分片；必须非空（Room 对空集合生成 IN () 是非法 SQL），与差集清扫同律。
+private val attachmentGuardTypes = listOf("image", "document")

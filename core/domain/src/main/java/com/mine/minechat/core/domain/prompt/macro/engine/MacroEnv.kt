@@ -24,18 +24,15 @@ data class MacroEnvNames(
     val notChar: String = "",
 )
 
-// ST MacroEnvCharacter（角色卡字段，默认空待接线）。
+// ST MacroEnvCharacter（角色卡字段，默认空待接线）；charPrompt/charInstruction/creatorNotes/version
+// 已随卡字段退役（2026-11-11）：系统提示由预设承载，{{charPrompt}} 系宏不再注册。
 data class MacroEnvCharacter(
     val description: String = "",
     val personality: String = "",
     val scenario: String = "",
     val persona: String = "",
-    val charPrompt: String = "",
-    val charInstruction: String = "",
     val mesExamplesRaw: String = "",
     val charDepthPrompt: String = "",
-    val creatorNotes: String = "",
-    val version: String = "",
     val firstMessage: String = "",
     val alternateGreetings: List<String> = emptyList(),
 )
@@ -90,7 +87,6 @@ data class MacroEnvSettings(
     val instruct: MacroEnvInstruct = MacroEnvInstruct(),
     val syspromptEnabled: Boolean = false,
     val syspromptContent: String = "",
-    val preferCharacterPrompt: Boolean = false,
     val exampleSeparator: String = "",
     val chatStart: String = "",
 )

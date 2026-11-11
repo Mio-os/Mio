@@ -212,8 +212,6 @@ class AssistantViewModelTest {
         fields = CharacterCardFields(
             name = "Seraphina",
             description = "吸血鬼猎人",
-            systemPrompt = "扮演Seraphina",
-            tags = listOf("奇幻"),
         ),
         book = null,
         regexScripts = emptyList(),
@@ -274,7 +272,6 @@ class AssistantViewModelTest {
         val saved = repo.upserts.single()
         assertEquals("m1", saved.modelId, "有模型 → 首模型 id")
         assertEquals("Seraphina", saved.name, "卡名即助手名（列表展示名同源）")
-        assertEquals("扮演Seraphina", saved.mainPromptOverride, "卡的 system_prompt 落位 mainPromptOverride（映射唯一出处）")
         assertEquals(saved.id, created)
         assertTrue(worldBookRepo.books.isEmpty(), "卡无内嵌书 → 不建私有书")
         assertTrue(regexRepo.scripts.isEmpty(), "卡无内嵌正则 → 不落私有脚本")

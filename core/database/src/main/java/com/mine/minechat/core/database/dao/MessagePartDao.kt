@@ -69,6 +69,11 @@ interface MessagePartDao {
     @Query("SELECT content FROM message_part WHERE type IN (:types)")
     suspend fun loadAllAttachmentPaths(types: List<String>): List<String>
 
+    // 附件引用守卫：该路径是否仍被任何消息分片引用（复用附件移除待发 chip 时防误删历史文件）。
+    // 与差集清扫同律：单表无 JOIN；types 须传常量非空列表。
+    @Query("SELECT EXISTS(SELECT 1 FROM message_part WHERE type IN (:types) AND content = :path LIMIT 1)")
+    suspend fun isAttachmentReferenced(types: List<String>, path: String): Boolean
+
     // 会话检索（#72 M3）：content LIKE 全文命中，跨会话（sessionId 空 = 全部）；ESCAPE '\' 防通配注入。
     @Query(
         """

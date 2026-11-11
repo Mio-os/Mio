@@ -7,6 +7,13 @@
     <string name="common_cancel">取消</string>
     <string name="common_close">关闭</string>
 
+    <!-- 新建条目弹窗（工作区/技能文件树共用） -->
+    <string name="common_new_entry_title">新建</string>
+    <string name="common_name_label">名称</string>
+    <string name="common_new_choice_file">文件</string>
+    <string name="common_new_choice_folder">文件夹</string>
+    <string name="common_create">创建</string>
+
     <!-- 提示条（AppSnackbar）：折叠详情 + 固定态 -->
     <string name="snackbar_detail">详情</string>
     <string name="snackbar_collapse">收起</string>
@@ -22,7 +29,7 @@
     <string name="font_name_serif">衬线</string>
     <string name="font_name_monospace">等宽</string>
 
-    <!-- 模型元数据（类型 / 模态 / 能力） -->
+    <!-- 模型元数据（类型 / 模态） -->
     <string name="model_type_chat">聊天</string>
     <string name="model_type_embedding">嵌入</string>
     <string name="model_type_image">图像</string>
@@ -32,20 +39,7 @@
     <string name="model_modality_text">文本</string>
     <string name="model_modality_image">图像</string>
     <string name="model_modality_audio">音频</string>
-    <string name="model_modality_text_short">文</string>
-    <string name="model_modality_image_short">图</string>
-    <string name="model_modality_audio_short">音</string>
-    <string name="model_ability_tool">工具</string>
-    <string name="model_ability_reasoning">推理</string>
     <string name="model_card_settings">模型设置</string>
-
-    <!-- 模型标签（气泡内英文短标，8sp） -->
-    <string name="model_tag_chat">Chat</string>
-    <string name="model_tag_embed">Embed</string>
-    <string name="model_tag_image">Image</string>
-    <string name="model_tag_rerank">Rerank</string>
-    <string name="model_tag_tts">TTS</string>
-    <string name="model_tag_asr">ASR</string>
 
     <!-- 条目卡片滑动操作 -->
     <string name="swipe_cancel">取消</string>

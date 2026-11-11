@@ -43,6 +43,7 @@ MineChat/
     ├── audio/         #   录音能力：AudioSource 接口 + AudioRecorder（WAV 封装，纯协程零项目依赖）
     ├── memory/         #   记忆引擎：独立桶 memory.db（文件库/会话现场卡/整理进度三表，scope 复合键天然三域）+ memory_* 四件工具（scope 缺省 assistant）+ 两路沉淀（会话路 = 卡+角色库双产物一次跑 / 全局路 = 跨会话 [stated]+/world/；M3 并二，方案 = design/功能/记忆/方案.md + M2方案.md + M3方案.md）
     ├── skill/          #   技能引擎：全局文件资产 filesDir/skills（Agent Skills 开放标准宽容子集）+ SkillRepository 实现 + skill/skill_list 工具（全文回传显式注入；成品文档 = design/docs/技能实现.md）
+    ├── mobile/         #   手机自动化操控引擎（Mobile use M1）：AccessibilityService 薄壳 + MobileBridge + mobile_* 十一件工具（感知/手势/控件/wait_for）；方案 = design/功能/MobileUse/方案.md
     ├── automation/    #   自动化引擎：事件/时间触发（cron）→ Safety 闸门 → RunEngine → run 记录；内置系统任务（记忆沉淀等）经 TaskRunner 接口接入
     ├── renderengine/   #   渲染引擎：vendored JetBrains/markdown（原包名 + CJK 强调/表格/货币补丁）+ 公式适配层 latex/（huarangmeng/latex，见 §6）
     ├── highlight/      #   代码语法高亮：自研轻量词法扫描器（无状态线性扫描 + 每语言一文件；2026-10-05 退役 vendored 树，纯 Kotlin JVM 零依赖，5 门语言；历史见其 NOTICE.md）
@@ -73,6 +74,7 @@ MineChat/
 | `core:knowledge` | 知识库引擎（RAG 形态 A）：knowledge.db 三表 Room + 切块/嵌入/余弦检索/精排 + search_knowledge 工具 + 知识库两仓库实现 | 依赖 app/feature、放 UI、碰主库 |
 | `core:workenv` | AI 工作环境引擎（文件面 M1 + Linux 面 M2 + M6 拓展）：L0 文件沙箱（PathGuard/限额/原子写）+ L1 静态二进制（ripgrep / busybox·jq 容器农场）+ L2 proot LinuxEnv（rootfs 安装链 + 常驻会话 shell + 审批闸门）+ **M6 工作区拓展（全局全文件权限 / 子集目录 / 原生 shell 危险模式；activeRoot 统一工具与 /workspace）** + envs 目录树即真相 + 三仓库实现 + `workenv_*` 十四件套 | 依赖 app/feature、放 UI、碰主库、**默认 shell 裸跑宿主**（默认只走 proot；原生 shell 仅显式危险模式、全局且无子集） |
 | `core:memory` | 记忆引擎：memory.db 独立桶 + memory_* 四工具 + 两路沉淀 + 注入池宏源（prompt/memory，{{memory_*}}/{{profile_*}} 六宏取值，宏站位由用户显式摆位） | 碰主库、隐式注入（不摆位不注入） |
+| `core:mobile` | 手机自动化操控引擎（Mobile use M1+M2+M3）：无障碍服务薄壳 + MobileBridge（enabled 状态流/事件流/**多窗口根**/手势/launch/剪贴板）+ MobileUiTree 瘦身 XML + MobileCapture 视觉通道（MediaProjection 截图回传模型）+ MobileAdb ADB 通道（Shizuku UserService shell uid）+ mobile_* 二十件工具 + MobileStatusRepository 实现 | 依赖 app/feature、放 UI、进 workenv（独立能力面，方案 = design/功能/MobileUse/方案.md） |
 | `core:skill` | 技能引擎：全局技能目录 filesDir/skills 文件系统即真相（frontmatter 宽容解析 + 仓库 + skill/skill_list 工具——全文回传显式注入零隐式管线；附属文件读写走 workenv `skills/` 第三根、脚本执行走 workenv_shell 既有审批闸） | 碰 Android、放 UI、新增执行通道、隐式注入 |
 | `core:backup` | 数据备份引擎：三库文件级快照/恢复 + .mcb 加密容器 + 恢复状态机（消费面 = feature:datamanage） | 依赖 app、放 UI |
 | `core:renderengine` | 渲染引擎：vendored 第三方源码（原包名 `org.intellij.markdown`，可对上游 rebase）+ 自研渲染适配层（`com.mine.minechat.core.renderengine` 包；latex/ 公式适配层 = `com.hrm.*` 唯一接触点） | 依赖 app/feature、放 UI、改 vendored 代码原包名、把自研代码混进原包名树、feature 层直接 import `com.hrm.*` |
@@ -87,7 +89,7 @@ app ──→ feature/*               （依赖功能模块：entryProvider 组�
 app ──→ core:domain             （用模型 + 仓库接口 + ChatSelection）
   └──→ core:repository          （DI 注入仓库实现：repositoryModule 汇聚 database/datastore/network）
 app ──→ core:designsystem       （主题 / 组件 / 图标 / 品牌 logo 资产）
-app ──→ core:tools / core:knowledge / core:workenv / core:memory / core:backup / core:automation / core:flow / core:audio / core:session / core:agent / core:kernel （DI 装配 + ToolCatalog 本地工具汇合：moegirl/hanime/WebGrab/图像/agent 控制组/goal/todo/schedule/ask_user/present/会话检索·工具检索 + knowledgeTools(…) + workenvTools(…) + memoryTools(…)）
+app ──→ core:tools / core:knowledge / core:workenv / core:memory / core:mobile / core:backup / core:automation / core:flow / core:audio / core:session / core:agent / core:kernel （DI 装配 + ToolCatalog 本地工具汇合：moegirl/hanime/WebGrab/图像/agent 控制组/goal/todo/schedule/ask_user/present/会话检索·工具检索 + knowledgeTools(…) + workenvTools(…) + memoryTools(…) + mobileTools(…)）
 feature/* ──→ core:domain       （仓库接口 + ChatSelection + 领域模型）
           ──→ core:model        （领域模型）
           ──→ core:designsystem （主题 / 组件 / 图标）
@@ -108,6 +110,7 @@ core:tools ──→ core:model + core:domain    （实现接口 + 用模型：M
 core:knowledge ──→ core:model + core:domain （实现知识库两接口；Room 独立桶 knowledge.db 自持，不碰主库）
 core:workenv ──→ core:model + core:domain （实现工作环境接口：WorkEnv/WorkEnvFile 已落地 + LinuxEnv M2 T14 落地；存储 = filesDir/workenv 目录树即真相，无 Room、不碰主库）
 core:memory ──→ core:model + core:domain （实现 MemoryRepository + MemoryConsolidationScheduler：Room 独立桶 memory.db 自持不碰主库；memory_* 四工具〔scope 缺省 assistant〕+ 两路沉淀〔会话路 SESSION 键 = 卡+角色库双产物 / 全局路 GLOBAL 键 = [stated]+/world/〕；**零隐式注入 = 宏站位由用户显式摆位**：记忆内容经 `prompt/memory` 注入池（MemoryPools 三级×两栏 6 池）供给 {{memory_*}}/{{profile_*}} 六宏取值，不摆位不注入；方案 = design/功能/记忆/方案.md + M2方案.md）
+core:mobile ──→ core:model + core:domain （实现 MobileStatusRepository；AccessibilityService 薄壳 + MobileBridge + MobileUiTree 瘦身 XML + MobileCapture 视觉通道〔MediaProjection FGS〕+ MobileAdb ADB 通道〔Shizuku UserService，外部坐标 dev.rikka.shizuku〕+ mobile_* 二十件工具〔组 MOBILE_TOOL_ID，经 mobileTools(…) 汇入 app ToolCatalog；adb_shell 走 ASK 审批〕；服务未启用统一回引导错误，❌ 前缀归工具层；方案 = design/功能/MobileUse/方案.md）
 core:skill ──→ core:model + core:domain （实现 SkillRepository + skill/skill_list 工具：全局技能目录 filesDir/skills 文件系统即真相；Agent Skills 开放标准宽容子集 frontmatter；全文回传 = 显式注入零隐式管线；附属文件经 workenv skills/ 第三根读写、脚本经 workenv_shell 执行；方案 → design/功能/工具补全/方案.md D8 增补版 + 成品 = design/docs/技能实现.md）
 core:backup ──→ core:model + core:domain + core:database + core:datastore + core:memory + core:knowledge （三库文件级快照/恢复，消费面 = feature:datamanage）
 core:renderengine ──→ 无内部模块    （markdown 侧 vendored 零依赖；公式侧仅外部坐标 latex-renderer + Compose 基础设施）
@@ -130,7 +133,7 @@ app/src/main/
 ├── AndroidManifest.xml
 ├── java/com/mine/minechat/
 │   ├── MineChatApp.kt / MainActivity.kt
-│   ├── di/AppModules.kt          # Koin 装配：appModule（single ChatSelection + BootstrapService + single<ToolCatalog>（工具装配上移 app：本地工具组 + knowledgeTools(…) + skillTools(…) 汇合）+ SkillRepositoryImpl(filesDir/skills) 单例 + includes(22 个 feature module + toolModule + knowledgeModule + workenvModule + memoryModule + dataBackupModule + automationModule)）
+│   ├── di/AppModules.kt          # Koin 装配：appModule（single ChatSelection + BootstrapService + single<ToolCatalog>（工具装配上移 app：本地工具组 + knowledgeTools(…) + skillTools(…) + mobileTools(…) 汇合）+ SkillRepositoryImpl(filesDir/skills) 单例 + includes(22 个 feature module + toolModule + knowledgeModule + workenvModule + memoryModule + mobileModule + dataBackupModule + automationModule)）
 │   ├── navigation/               # AppNavHost（entryProvider 组装各 feature 路由↔Screen + 主页缩放基建（HomeZoomAnchor 锚点下发；进度改由 nav3 每内容子转场提供）+ 转场三 spec 按 Scene.key 分流（chat↔home 走 HomePush/HomePop 零视觉时长载体）+ 出入栈崩溃双守卫；设置家族、助手全家族与全局酒馆三件套三组 entry 拆至同包 SettingsNavEntries/AssistantNavEntries/TavernNavEntries）+ NavTransitions（转场；含主页专项载体）+ HomeZoom（缩放驱动：pageVisibility 在场度 + chatVisibility/homeVisibility 分向时长 + ChatZoomPane/HomeZoomPane 两页缩放容器 + TransitionInputBlocker 转场期输入拦截）——主页真换页 2026-09-22：home 为 nav3 一等路由页，原 HomeOverlayScene 覆盖层已删（同路由双渲染 = release 崩溃「Key HomeRoute was used multiple times」根因）
 │   └── infra/BootstrapService.kt # 启动播种（ChatSelection 已上提 core:domain）+ 启动逻辑恢复链（2026-09-21：设置「启动时回到原会话」开 = 校验指针会话存在且归属当前助手后 restoreSession；关/失效 = 懒播种；助手回填走 restoreAssistant 纯内存，任何分支不建空会话；2026-10-15 根治：权威键悬空（指向已删助手）当空走兜底、兜底取首/播种判空一律 assistantsNow 直查——读 Flow 快照会拿 upsert 前旧值 = 兜底静默跳过）
 └── res/                          # 应用级资源（values/strings.xml 仅 app_name；drawable/mipmap/theme 启动资源）
@@ -315,7 +318,7 @@ core/repository/src/main/java/com/mine/minechat/core/repository/
 
 ## 6. 包结构：横向共享（`core:model` / `core:designsystem`）
 
-> `core` 拆 **22 个子模块**（数量以 `settings.gradle.kts` 为准，防漂移）：`model`（领域模型）、`domain`（业务 + 接口，见 §4）、`session`（会话事件日志，M0，见 §12）、`agent`（Agent 主循环，M1，见 §13）、`kernel`（运行调度壳，P1，见 §14）、`flow`（流程引擎）、`audio`（录音能力）、`automation`（自动化引擎）、`database` / `datastore` / `network`（数据叶子，见 §5）、`tools`（工具引擎：MCP + 本地工具）、`plugin`（插件引擎：Rhino 沙箱，方案 → design/功能/插件生态/方案.md）、`knowledge`（知识库引擎，见 §7）、`workenv`（AI 工作环境引擎，见 §9）、`memory`（记忆引擎）、`skill`（技能引擎：全局文件资产 + skill/skill_list 工具，成品 = design/docs/技能实现.md）、`backup`（数据备份引擎，消费面 = feature:datamanage）、`renderengine`（渲染引擎，见 §8）、`highlight`（代码语法高亮，自研轻量引擎，历史溯源见其 NOTICE.md）、`repository`（实现汇聚，见 §5.4）、`designsystem`（设计系统）。
+> `core` 拆 **23 个子模块**（数量以 `settings.gradle.kts` 为准，防漂移）：`model`（领域模型）、`domain`（业务 + 接口，见 §4）、`session`（会话事件日志，M0，见 §12）、`agent`（Agent 主循环，M1，见 §13）、`kernel`（运行调度壳，P1，见 §14）、`flow`（流程引擎）、`audio`（录音能力）、`automation`（自动化引擎）、`database` / `datastore` / `network`（数据叶子，见 §5）、`tools`（工具引擎：MCP + 本地工具）、`plugin`（插件引擎：Rhino 沙箱，方案 → design/功能/插件生态/方案.md）、`knowledge`（知识库引擎，见 §7）、`workenv`（AI 工作环境引擎，见 §9）、`memory`（记忆引擎）、`skill`（技能引擎：全局文件资产 + skill/skill_list 工具，成品 = design/docs/技能实现.md）、`mobile`（手机自动化操控引擎：无障碍通道 mobile_* 十一件，方案 → design/功能/MobileUse/方案.md）、`backup`（数据备份引擎，消费面 = feature:datamanage）、`renderengine`（渲染引擎，见 §8）、`highlight`（代码语法高亮，自研轻量引擎，历史溯源见其 NOTICE.md）、`repository`（实现汇聚，见 §5.4）、`designsystem`（设计系统）。
 
 ### 6.1 `core:model` — 领域模型（纯 Kotlin · java-library，零 Android 依赖）
 
@@ -326,7 +329,7 @@ core/model/src/main/java/com/mine/minechat/core/model/   # ★ 领域模型
 ├── ChatStream.kt       # PromptMessage / ChatStreamRequest / ChatStreamEvent sealed
 ├── ChatSession.kt      # 会话（id/标题 + assistantId/modelId/时间戳）
 ├── TokenUsage.kt       # 补全 token 用量归一
-├── ModelInfo.kt        # 模型信息（id=UUID 主键 / wireId=请求用模型名 / providerId=身份 FK / providerName=仅展示；+ ModelType/Modality/ModelAbility 枚举 + contextTokens 模型级上下文窗口（0=未手填 ⇒ 默认 262000；消费方 = 压缩分母 / 工具预算）+ DEFAULT_CONTEXT_TOKENS 常量）
+├── ModelInfo.kt        # 模型信息（id=UUID 主键 / wireId=请求用模型名 / providerId=身份 FK / providerName=仅展示；+ ModelType/Modality 枚举 + contextTokens 模型级上下文窗口（0=未手填 ⇒ 默认 262000；消费方 = 压缩分母 / 工具预算）+ DEFAULT_CONTEXT_TOKENS 常量）
 ├── Provider.kt         # 提供商（+ ProviderType 枚举 + **ProviderKind 枚举 MODEL/VOICE**：种类决定归属页面与可挂模型类型，`allows/modelTypes` 为单一判据）
 ├── Assistant.kt        # 助手人设
 ├── ThemeSettings.kt    # 主题设置模型
@@ -345,7 +348,7 @@ core/designsystem/src/main/
 ├── assets/icons/                      # 品牌 logo SVG（536 个，见 ops.md §1.4）
 ├── java/com/mine/minechat/core/designsystem/
 │   ├── theme/                         # 颜色/字体/尺寸/形状/主题（PresetTheme · CustomThemeScheme · Type · Shape · Dimens · ExtendColors · Theme + color/ HCT + preset/ 2 套预设（品牌蓝 + Claude；光谱/马卡龙/莫兰迪/千禧风已删 2026-09-19））
-│   ├── component/                     # 公共组件（Vibration · CardGroup · EntityIcon（全局唯一图标派发器：图片/品牌 SVG/首字 + 背景/尺寸/形状 style）· ModelMetaLabel · ModelMetaTags · Tag · EntityCard（全项目列表气泡唯一标准：subtitle/badge/trailing 槽位，禁止私有列表卡变体） · SwipeDeleteCard · SegmentedChoiceRow/SegmentedMultiChoiceRow（M3 分段单/多选，无打勾仅高亮）· SegmentTabRow（页内胶囊页签）· SectionLabel（列表分区主色小标题，预设条目+世界书详情共用）+ 页面骨架 SettingsPage（整页单滚动）/SettingsTabsPage（固定页签+页签内滚，IME inset 骨架统一消费）· SettingsLayout/SettingsCollapsingTopBar/rememberSettingsTopAppBarState + 编辑器 CursorFollowTextField/EditorFields 家族）
+│   ├── component/                     # 公共组件（Vibration · CardGroup · EntityIcon（全局唯一图标派发器：图片/品牌 SVG/首字 + 背景/尺寸/形状 style）· ModelMetaLabel · Tag · EntityCard（全项目列表气泡唯一标准：subtitle/badge/trailing 槽位，禁止私有列表卡变体） · SwipeDeleteCard · SegmentedChoiceRow/SegmentedMultiChoiceRow（M3 分段单/多选，无打勾仅高亮）· SegmentTabRow（页内胶囊页签）· SectionLabel（列表分区主色小标题，预设条目+世界书详情共用）+ 页面骨架 SettingsPage（整页单滚动）/SettingsTabsPage（固定页签+页签内滚，IME inset 骨架统一消费）· SettingsLayout/SettingsCollapsingTopBar/rememberSettingsTopAppBarState + 编辑器 CursorFollowTextField/EditorFields 家族）
 │   └── icon/                          # 自绘图标（AppIcons 统一入口 + imagevector/ 原料库）
 └── res/values/strings.xml             # 组件字符串（预设主题名×2 / 预设字体名×3 / 模型元数据×8 / 滑动操作×2 / 模型选择×2 / 通用 more / settings_back）
 ```

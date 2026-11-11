@@ -87,4 +87,9 @@ interface MessageRepository {
 
     // 截断：删除该消息下整棵子树，保留该消息本身与之前；用于用户消息重试
     suspend fun resetAfter(messageId: String)
+
+    // 附件引用守卫：该本地路径是否仍被任何消息分片引用（图片/文件两类）。
+    // 复用附件（应用内再引用）移除待发 chip 时先查此口，有引用只摘 chip 不删文件。
+    // 默认 false（无引用 = 放行删除）：测试假件与旧实现零改动；生产实现覆写真查询。
+    suspend fun isAttachmentReferenced(path: String): Boolean = false
 }

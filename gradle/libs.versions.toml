@@ -37,6 +37,8 @@ baselineprofile = "1.5.0"
 # 拉到 JVM 上测。这类错误纯 VM 单测抓不到（状态机是对的，崩在测量阶段），
 # 唯一替代是真机进页——代价是每页都要人肉走一遍。4.17 起 android-all 提供 17-robolectric（=API 37）。
 robolectric = "4.17"
+# Shizuku API（Mobile use M3 ADB 通道：shell uid 执行 input/uiautomator/am 等；provider = ShizukuProvider 声明类）
+shizuku = "13.1.5"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -70,6 +72,8 @@ koin-core = { module = "io.insert-koin:koin-core", version.ref = "koin" }
 koin-android = { module = "io.insert-koin:koin-android", version.ref = "koin" }
 koin-compose = { module = "io.insert-koin:koin-androidx-compose", version.ref = "koin" }
 koin-test = { module = "io.insert-koin:koin-test", version.ref = "koin" }
+shizuku-api = { group = "dev.rikka.shizuku", name = "api", version.ref = "shizuku" }
+shizuku-provider = { group = "dev.rikka.shizuku", name = "provider", version.ref = "shizuku" }
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }

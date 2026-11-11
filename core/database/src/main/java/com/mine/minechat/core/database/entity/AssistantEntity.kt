@@ -18,19 +18,8 @@ data class AssistantEntity(
     val scenario: String = "",
     @ColumnInfo(name = "first_message") val firstMessage: String = "",
     @ColumnInfo(name = "mes_examples") val mesExamples: String = "",
-    // ---- 角色卡：扩展项（列表存 JSON 字符串） ----
-    val nickname: String = "",
-    @ColumnInfo(name = "group_only_greetings") val groupOnlyGreetings: String = "[]",
+    // ---- 角色卡：备用开场白（列表存 JSON 字符串） ----
     @ColumnInfo(name = "alternate_greetings") val alternateGreetings: String = "[]",
-    // ---- 角色卡：系统指令 ----
-    @ColumnInfo(name = "main_prompt_override") val mainPromptOverride: String = "",
-    @ColumnInfo(name = "post_history_instructions") val postHistoryInstructions: String = "",
-    // ---- 角色卡：附加信息 ----
-    @ColumnInfo(name = "creator_notes") val creatorNotes: String = "",
-    val creator: String = "",
-    @ColumnInfo(name = "character_version") val characterVersion: String = "",
-    val source: String = "",
-    @ColumnInfo(name = "card_tags") val cardTags: String = "[]",
     // ---- 其余 ----
     val background: String = "",
     @ColumnInfo(name = "use_gradient_background") val useGradientBackground: Boolean = false,

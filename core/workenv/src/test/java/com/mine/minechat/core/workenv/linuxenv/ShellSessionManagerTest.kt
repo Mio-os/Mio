@@ -122,5 +122,30 @@ class ShellSessionManagerTest {
         assertFalse(session.killed) // busy 期间没被收割/重建
     }
 
+    // 取消线回归（2026-11-11 修「停止按钮对在跑的 shell 无效」）：线程中断（runInterruptible 打来）
+    // 必须杀会话 + 收敛为取消上抛——绝不走「污染降级」，否则写命令会被单发重跑一遍（双执行）。
+    @Test
+    fun `线程中断杀会话上抛取消_绝不降级重跑`() = runBlocking {
+        val session = object : CommandSession {
+            var killed = false
+            override val alive: Boolean get() = !killed
+            override fun execute(command: String, timeoutMs: Long): SessionOutcome =
+                throw InterruptedException("stop")
+            override fun kill() {
+                killed = true
+            }
+        }
+        var oneShotRan = false
+        val thrown = runCatching {
+            manager.execute("e1", "write-cmd", 30_000, { session }) { _, _ ->
+                oneShotRan = true
+                oneShot("", 0)
+            }
+        }.exceptionOrNull()
+        assertTrue(thrown is kotlinx.coroutines.CancellationException, "中断须收敛为取消上抛：$thrown")
+        assertTrue(session.killed, "会话必须杀掉")
+        assertFalse(oneShotRan, "取消绝不走降级重跑（写命令双执行）")
+    }
+
     private var busyClock = 1_000_000L
 }

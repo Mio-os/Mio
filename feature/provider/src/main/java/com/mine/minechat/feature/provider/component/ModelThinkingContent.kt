@@ -39,18 +39,6 @@ internal fun ModelThinkingContent(
             .padding(bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
     ) {
-        ThinkingSectionCard {
-            Text(
-                text = stringResource(R.string.model_thinking_protocol, providerTypeName(type)),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.textColors.secondary,
-            )
-            Text(
-                text = stringResource(R.string.model_thinking_live_hint),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.textColors.secondary,
-            )
-        }
         if (state.draft.type != ModelType.CHAT) {
             ThinkingSectionCard {
                 Text(

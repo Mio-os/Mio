@@ -25,6 +25,9 @@ interface WorkEnvFileRepository {
     // SAF 导入落位（用户侧上限 20MB）；同名自动 ` (1)` 后缀。返回实际落位相对路径，null = 失败
     suspend fun importFile(envId: String, relDir: String, name: String, bytes: ByteArray): String?
 
+    // 新建空文件或目录（落位 relDir）；false = 工作区不存在/名称非法/同名已存在
+    suspend fun createEntry(envId: String, relDir: String, name: String, isDirectory: Boolean): Boolean
+
     // 删文件或目录（递归）；false = 不存在/路径非法/拒绝删根
     suspend fun delete(envId: String, relPath: String): Boolean
 

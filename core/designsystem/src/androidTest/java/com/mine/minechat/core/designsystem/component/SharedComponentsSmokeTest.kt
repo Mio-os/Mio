@@ -13,7 +13,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mine.minechat.core.designsystem.R
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.model.ModelAbility
 import com.mine.minechat.core.model.ModelInfo
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -74,12 +73,11 @@ class SharedComponentsSmokeTest {
     }
 
     @Test
-    fun modelCard_名称与能力标签渲染() {
+    fun modelCard_名称与副标渲染() {
         compose.setContent {
             MineChatTheme {
                 ModelCard(
-                    model = model("m1", "gpt-4o", "GPT-4o", "OpenAI")
-                        .copy(abilities = setOf(ModelAbility.TOOL, ModelAbility.REASONING)),
+                    model = model("m1", "gpt-4o", "GPT-4o", "OpenAI"),
                     selected = true,
                     onClick = {},
                 )

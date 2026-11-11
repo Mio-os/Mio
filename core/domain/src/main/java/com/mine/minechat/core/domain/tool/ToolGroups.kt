@@ -6,6 +6,7 @@ package com.mine.minechat.core.domain.tool
 
 // ---- 搜索分区各组（独立开关） ----
 const val MOEGIRL_TOOL_ID = "moegirl"
+const val GOOGLE_TOOL_ID = "google"
 const val HANIME_TOOL_ID = "hanime"
 const val WEBGRAB_TOOL_ID = "webgrab"
 
@@ -47,3 +48,6 @@ const val MEMORY_TOOL_ID = "memory"
 
 // ---- 技能分区（skill/skill_list；目录资产住 filesDir/skills，文件操作走 workenv skills/ 根） ----
 const val SKILL_TOOL_ID = "skill"
+
+// ---- Mobile use 分区（mobile_* 十一件；无障碍通道，实现在 core:mobile；方案 → design/功能/MobileUse/方案.md） ----
+const val MOBILE_TOOL_ID = "mobile"

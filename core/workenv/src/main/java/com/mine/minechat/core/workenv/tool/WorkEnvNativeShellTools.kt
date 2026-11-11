@@ -10,6 +10,8 @@ import com.mine.minechat.core.workenv.linuxenv.OneShotRunner
 import com.mine.minechat.core.workenv.tool.WorkEnvToolContext.Companion.err
 import com.mine.minechat.core.workenv.tool.WorkEnvToolContext.Companion.plain
 import com.mine.minechat.core.workenv.tool.WorkEnvToolContext.Companion.str
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runInterruptible
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
@@ -80,14 +82,22 @@ class WorkEnvNativeShellTool(
             ?: return err("工作目录不存在：${str(arguments, "cwd")}")
 
         val started = System.currentTimeMillis()
-        val outcome = runCatching {
-            OneShotRunner.run(
-                argv = listOf("/system/bin/sh", "-c", command),
-                env = emptyMap(),
-                timeoutMs = timeout * 1000L,
-                workingDirectory = cwd,
-            )
-        }.getOrElse { return err("原生 shell 启动失败：${it.message ?: it.javaClass.simpleName}") }
+        // 同款取消线：runInterruptible（取消 → 线程中断 → OneShotRunner 杀进程）；取消直接上抛，
+        // 绝不吞成工具错误文本（原 runCatching 连 CancellationException 一起吞，取消会假死到超时）
+        val outcome = try {
+            runInterruptible {
+                OneShotRunner.run(
+                    argv = listOf("/system/bin/sh", "-c", command),
+                    env = emptyMap(),
+                    timeoutMs = timeout * 1000L,
+                    workingDirectory = cwd,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return err("原生 shell 启动失败：${e.message ?: e.javaClass.simpleName}")
+        }
         val elapsed = System.currentTimeMillis() - started
         val body = outcome.output.trimEnd().ifEmpty { "（无输出）" }
         val tail = if (outcome.truncated) "\n……（输出超 128KB 已截断，仅保留开头）" else ""

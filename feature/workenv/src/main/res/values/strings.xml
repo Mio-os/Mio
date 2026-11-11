@@ -17,7 +17,6 @@
     <string name="workenv_detail_title">工作环境详情</string>
     <string name="workenv_tab_config">配置</string>
     <string name="workenv_tab_files">文件</string>
-    <string name="workenv_tab_settings">设置</string>
     <string name="workenv_config_section">容器配置</string>
     <string name="workenv_config_container_status">容器状态</string>
     <string name="workenv_config_container_info">容器镜像</string>
@@ -57,12 +56,13 @@
     <string name="workenv_extension_path_failed">该目录无法解析为真实路径（请换一个目录或先授予全文件访问）</string>
     <string name="workenv_container_op_failed">容器操作失败，请重试</string>
     <string name="workenv_import_files">导入文件</string>
-    <string name="workenv_files_empty">暂无文件，点击右上角 + 导入，或让 AI 通过工具写入</string>
+    <string name="workenv_files_empty">暂无文件，点右上角「导入」或右下角「新建」</string>
 
-    <!-- 详情页失败提示（一次性 snackbar：读文件 / 列目录 / 删条目） -->
+    <!-- 详情页失败提示（一次性 snackbar：读文件 / 列目录 / 删条目 / 新建条目） -->
     <string name="workenv_read_failed">文件读取失败（可能已被删除或超出读取上限）</string>
     <string name="workenv_list_failed">目录读取失败</string>
     <string name="workenv_delete_failed">删除失败</string>
+    <string name="workenv_create_failed">创建失败：名称为空、非法或已存在</string>
 
     <!-- 文件预览 sheet -->
     <string name="workenv_preview_truncated">仅预览开头部分（文件共 %1$s，超出预览上限）</string>
@@ -71,35 +71,30 @@
     <string name="workenv_delete_file_title">删除</string>
     <string name="workenv_delete_file_message">将删除「%1$s」；若是目录会连同其下全部内容递归删除，不可恢复。</string>
 
-    <!-- 设置 TAB：基本信息 -->
-    <string name="workenv_settings_info">基本信息</string>
+    <!-- 详情弹层（配置页左圆入口）：基本信息 + 能力档案（各项只报正常/不正常） -->
+    <string name="workenv_action_info">详情</string>
+    <string name="workenv_action_export">导出数据</string>
+    <string name="workenv_action_navigate_up">返回上一级</string>
+    <string name="workenv_action_new">新建</string>
+    <string name="workenv_info_section">基本信息</string>
     <string name="workenv_info_id">ID</string>
     <string name="workenv_info_created">创建时间</string>
     <string name="workenv_info_files">文件数</string>
     <string name="workenv_info_size">占用</string>
-
-    <!-- 设置 TAB：能力档案（M2 起 busybox / jq / Shell / Linux 镜像四行活状态） -->
-    <string name="workenv_settings_capability">能力档案</string>
+    <string name="workenv_capability_section">能力档案</string>
     <string name="workenv_cap_engine">搜索引擎</string>
-    <string name="workenv_cap_engine_ripgrep">ripgrep（内置）</string>
-    <string name="workenv_cap_engine_kotlin">Kotlin（回退）</string>
     <string name="workenv_cap_abi">ABI</string>
     <string name="workenv_cap_shell">Shell</string>
-    <string name="workenv_cap_shell_ok">可用（proot 容器）</string>
-    <string name="workenv_cap_shell_missing">不可用（proot 缺席）</string>
     <string name="workenv_cap_busybox">busybox</string>
     <string name="workenv_cap_jq">jq</string>
-    <string name="workenv_cap_present">在场</string>
-    <string name="workenv_cap_absent">缺席</string>
     <string name="workenv_cap_rootfs">Linux 镜像</string>
+    <string name="workenv_cap_normal">正常</string>
+    <string name="workenv_cap_abnormal">不正常</string>
     <string name="workenv_container_bind_title">绑定容器</string>
     <string name="workenv_container_bind_default">跟随默认（默认配置第一个）</string>
     <string name="workenv_container_bind_missing">绑定的容器已删除，请重新绑定</string>
 
-    <!-- 设置 TAB：数据 -->
-    <string name="workenv_settings_data">数据</string>
-    <string name="workenv_export">导出 zip</string>
-    <string name="workenv_delete_env">删除工作环境</string>
+    <!-- 数据：导出（配置页右圆） -->
     <string name="workenv_export_success">导出成功</string>
     <string name="workenv_export_failed">导出失败：工作区不存在或超过 20MB 上限</string>
     <string name="workenv_export_write_failed">导出失败：写入所选位置出错</string>

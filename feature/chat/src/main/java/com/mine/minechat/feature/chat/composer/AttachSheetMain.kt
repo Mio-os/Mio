@@ -32,8 +32,9 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.feature.chat.R
 
-// 附件区私有尺寸（集中声明，design/claude/ui-rules.md §3.7）
-private val attachButtonIconHozPadding = 32.dp
+// 附件区私有尺寸（集中声明，design/claude/ui-rules.md §3.7）；
+// 横向内边距 20dp：四按钮一行收窄适配（4×(24+40) + 3×16 间隔 = 304dp ≤ 360dp 窄屏）。
+private val attachButtonIconHozPadding = 20.dp
 private val attachButtonIconVerPadding = 16.dp
 private val attachButtonLabelGap = 2.dp
 private val attachButtonCornerRadius = 8.dp
@@ -41,12 +42,13 @@ private val attachSheetHozPadding = 16.dp
 private val attachButtonGap = 16.dp
 private val attachSheetBottomSpace = 12.dp
 
-// 附件短 sheet 主面：只放附件区（拍照/图库/文件三按钮），单层无换页。
+// 附件短 sheet 主面：只放附件区（拍照/图库/文件/应用内四按钮），单层无换页。
 @Composable
 internal fun AttachSheetMain(
     onCamera: () -> Unit,
     onGallery: () -> Unit,
     onFile: () -> Unit,
+    onInApp: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -69,6 +71,11 @@ internal fun AttachSheetMain(
                 icon = AppIcons.Composer_File,
                 label = stringResource(R.string.chat_attach_file),
                 onClick = onFile,
+            )
+            AttachButton(
+                icon = AppIcons.History,
+                label = stringResource(R.string.chat_attach_inapp),
+                onClick = onInApp,
             )
         }
         Spacer(Modifier.navigationBarsPadding().height(attachSheetBottomSpace))

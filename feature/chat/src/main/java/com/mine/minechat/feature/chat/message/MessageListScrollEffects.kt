@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.model.log.ProbeGate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -65,6 +66,7 @@ internal fun MessageListScrollEffects(
     touchFlag: ListTouchFlag,
     sid: String,
     savedScroll: SavedScrollStore?,
+    probeSlot: Int,
     bottomPaddingPx: Float,
     lastMessageId: String?,
     lastIsUserSend: Boolean,
@@ -92,9 +94,28 @@ internal fun MessageListScrollEffects(
     //    （增长/IME 不误判离底）；手势/惯性/读位回带才把 overhang 喂给态机（滞回判脱离/复跟）；
     //    手指在屏但未确认滚动 = 意图未确认不作数（静止按屏期间的增长既不钉也不判）
     LaunchedEffect(listState, followState) {
+        var wasScrolling = false
         snapshotFlow { listState.layoutInfo }.collect {
             val overhang = listState.lastItemOverhangPx(latestPadding) ?: return@collect
+            // 取证：每段滚动收尾吐一次正文构建/富内容账面（flush 内部空账早退，闸关零成本）
+            val scrolling = listState.isScrollInProgress
+            if (wasScrolling && !scrolling) RichPerfProbe.flush("滚动停")
+            wasScrolling = scrolling
+            // 取证行整调用点包闸：sumOf 有迭代分配，闸关时不许跑
+            if (ProbeGate.ON) ChatScrollProbe.pass(
+                probeSlot,
+                listState.firstVisibleItemIndex,
+                listState.firstVisibleItemScrollOffset,
+                listState.layoutInfo.visibleItemsInfo.firstOrNull()?.offset ?: 0,
+                overhang,
+                touchFlag.touching,
+                listState.isScrollInProgress,
+                latestFollow.isFollowing,
+                listState.layoutInfo.visibleItemsInfo.size,
+                listState.layoutInfo.visibleItemsInfo.sumOf { it.size },
+            )
             if (latestFollow.isFollowing && !touchFlag.touching && !listState.isScrollInProgress && overhang > PinThresholdPx) {
+                ChatScrollProbe.ev("PIN", "scrollBy=${overhang.toInt()}px", slot = probeSlot)
                 listState.scrollOrYield { scrollBy(overhang) }
             } else if (!touchFlag.touching || listState.isScrollInProgress) {
                 latestFollow.onOverhang(overhang)
@@ -112,6 +133,7 @@ internal fun MessageListScrollEffects(
             .drop(1)
             .collect {
                 if (latestLastIsUserSend) {
+                    ChatScrollProbe.ev("newMsg回底", "total=${listState.layoutInfo.totalItemsCount}", slot = probeSlot)
                     latestFollow.follow()
                     listState.scrollOrYield { scrollToItem(listState.layoutInfo.totalItemsCount) }
                 }
@@ -125,6 +147,9 @@ internal fun MessageListScrollEffects(
         snapshotFlow { listState.firstVisibleItemIndex <= olderPrefetchThreshold }
             .filter { it }
             .distinctUntilChanged()
-            .collect { loadOlder() }
+            .collect {
+                ChatScrollProbe.ev("预取更早页", "firstIdx=${listState.firstVisibleItemIndex}")
+                loadOlder()
+            }
     }
 }

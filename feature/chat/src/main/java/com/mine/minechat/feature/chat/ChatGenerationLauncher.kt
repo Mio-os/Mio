@@ -90,11 +90,15 @@ internal class ChatGenerationLauncher(
     // 停止生成：只取消当前显示会话那条；队列有待发消息时由 launchPendingDelivery 送达。
     fun cancelCurrent() {
         val sid = uiState.value.sessionId
-        val live = writer.liveFor(sid) ?: return
-        val runId = runs[live.replyId]
-        // 先让内核停作业（触发半截落库），等待协程随后自然结束
-        runId?.let { kernel.cancel(it) }
-        jobs[live.replyId]?.cancel()
+        val live = writer.liveFor(sid)
+        // 内核作业按会话取消（2026-11-11 修「插话后按停止零反应」）：插话段切换后在飞气泡换新 replyId，
+        // runs/jobs 只登记原 token，按它查必落空；会话键在插话段切换/程序化轮下都稳定。
+        if (sid != null) kernel.cancelSession(sid)
+        if (live == null) return
+        // 提交前窗口（内核尚无 run，cancelSession 够不着）：掐请求构建协程；此刻必无插话，live 键 = 原 token。
+        val token = live.replyId
+        runs[token]?.let { kernel.cancel(it) }
+        jobs[token]?.cancel()
     }
 
     // 删除会话用：取消该会话全部在飞生成并返回 Job 供调用方 join（必须 join 后再删库，否则迟到写会撞 FK）。

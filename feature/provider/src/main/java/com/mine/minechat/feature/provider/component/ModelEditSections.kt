@@ -14,13 +14,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.SegmentedChoiceRow
 import com.mine.minechat.core.designsystem.component.SegmentedMultiChoiceRow
-import com.mine.minechat.core.designsystem.component.abilityLabel
 import com.mine.minechat.core.designsystem.component.modalityLabel
 import com.mine.minechat.core.designsystem.component.modelTypeLabel
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.DEFAULT_CONTEXT_TOKENS
-import com.mine.minechat.core.model.ModelAbility
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.Modality
@@ -69,8 +67,11 @@ internal fun ModelEditContent(
         )
         if (model.type == ModelType.CHAT) {
             SectionLabel(stringResource(R.string.model_section_chat))
-            ContextTokensField(model = model, onDraftChange = onDraftChange)
-            SamplingFields(model = model, onDraftChange = onDraftChange)
+            // 三个数值参数（上下文窗口/温度/Top-p）小组内紧挨：组内 8dp，组与其他区块仍走外层 16dp
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+                ContextTokensField(model = model, onDraftChange = onDraftChange)
+                SamplingFields(model = model, onDraftChange = onDraftChange)
+            }
             ModalitySelector(
                 title = stringResource(R.string.model_input_modality_label),
                 selected = model.inputModalities,
@@ -79,16 +80,6 @@ internal fun ModelEditContent(
                         it.copy(
                             inputModalities = if (checked) it.inputModalities + modality
                             else it.inputModalities - modality,
-                        )
-                    }
-                },
-            )
-            AbilitySelector(
-                selected = model.abilities,
-                onToggle = { ability, checked ->
-                    onDraftChange {
-                        it.copy(
-                            abilities = if (checked) it.abilities + ability else it.abilities - ability,
                         )
                     }
                 },
@@ -115,12 +106,15 @@ private fun ContextTokensField(
 }
 
 // 模型级采样双件：小数输入，留空 = 关闭（不进请求体）；越界红框提示区间（两键量程不同，各自校验）。
+// supportingText 必须传 null（不是空串）——M3 只要非 null 就保留支持文本插槽，空串会白撑一段底部空白，
+// 导致「温度→Top P」的视觉间距大于「上下文窗口→温度」。
 @Composable
 private fun SamplingFields(
     model: ModelInfo,
     onDraftChange: ((ModelInfo) -> ModelInfo) -> Unit,
 ) {
     val rangeError = stringResource(R.string.model_sampling_out_of_range)
+    val temperatureError = inputError(model.temperature, SAMPLING_TEMPERATURE_MIN..SAMPLING_TEMPERATURE_MAX, rangeError)
     EditorTextField(
         label = stringResource(R.string.model_temperature_label),
         value = model.temperature?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "",
@@ -129,9 +123,10 @@ private fun SamplingFields(
         },
         placeholder = stringResource(R.string.model_sampling_placeholder),
         keyboardType = KeyboardType.Decimal,
-        isError = inputError(model.temperature, SAMPLING_TEMPERATURE_MIN..SAMPLING_TEMPERATURE_MAX, rangeError) != null,
-        supportingText = inputError(model.temperature, SAMPLING_TEMPERATURE_MIN..SAMPLING_TEMPERATURE_MAX, rangeError).orEmpty(),
+        isError = temperatureError != null,
+        supportingText = temperatureError,
     )
+    val topPError = inputError(model.topP, SAMPLING_TOP_P_MIN..SAMPLING_TOP_P_MAX, rangeError)
     EditorTextField(
         label = stringResource(R.string.model_top_p_label),
         value = model.topP?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "",
@@ -140,8 +135,8 @@ private fun SamplingFields(
         },
         placeholder = stringResource(R.string.model_sampling_placeholder),
         keyboardType = KeyboardType.Decimal,
-        isError = inputError(model.topP, SAMPLING_TOP_P_MIN..SAMPLING_TOP_P_MAX, rangeError) != null,
-        supportingText = inputError(model.topP, SAMPLING_TOP_P_MIN..SAMPLING_TOP_P_MAX, rangeError).orEmpty(),
+        isError = topPError != null,
+        supportingText = topPError,
     )
 }
 
@@ -184,21 +179,6 @@ private fun ModalitySelector(
         selected = selected,
         onToggle = onToggle,
         label = { modalityLabel(it) },
-    )
-}
-
-// 能力多选（工具 / 推理）。
-@Composable
-private fun AbilitySelector(
-    selected: Set<ModelAbility>,
-    onToggle: (ModelAbility, Boolean) -> Unit,
-) {
-    SectionLabel(stringResource(R.string.model_ability_label))
-    SegmentedMultiChoiceRow(
-        options = ModelAbility.entries,
-        selected = selected,
-        onToggle = onToggle,
-        label = { abilityLabel(it) },
     )
 }
 

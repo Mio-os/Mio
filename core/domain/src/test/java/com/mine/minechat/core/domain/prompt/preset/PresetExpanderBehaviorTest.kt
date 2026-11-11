@@ -48,22 +48,22 @@ class PresetExpanderBehaviorTest {
             "main" to "应被忽略")
         val r = PresetExpander.expand(preset.entries, slots,
             listOf(PresetExpander.ChatHistoryLine("user", "你好")))
-        // main marker=false → 自有引导词（槽位 main 键被无视）；卡字段条目 = 宏站位内容；
+        // main/jailbreak 默认内容已空（2026-11-11 卡字段指令宏站位退役）→ SKIP_EMPTY 不占位；
         // worldInfoAfter 槽位空；enhanceDefinitions 停用；nsfw 空内容
-        assertEquals(listOf("main", "worldInfoBefore", "personaDescription",
+        assertEquals(listOf("worldInfoBefore", "personaDescription",
             "charDescription", "charPersonality", "scenario", "dialogueExamples",
-            "chatHistory·user", "jailbreak"),
+            "chatHistory·user"),
             r.msgs.map { it.slot })
-        assertEquals("{{charPrompt}}", r.msgs.first().content)
+        assertEquals("世界书前置", r.msgs.first().content)
         assertEquals("{{description}}", r.msgs.first { it.slot == "charDescription" }.content)
         fun resOf(id: String) = r.trace.first { it.identifier == id }.result
-        assertEquals("OK role=system 14字符", resOf("main"))
+        assertEquals(PresetExpander.SKIP_EMPTY, resOf("main"))
         assertEquals("OK role=system 11字符", resOf("personaDescription"))
         assertEquals("OK role=system 15字符", resOf("charDescription"))
         assertEquals("OK role=system 15字符", resOf("charPersonality"))
         assertEquals("OK role=system 12字符", resOf("scenario"))
         assertEquals("OK role=system 18字符", resOf("dialogueExamples"))
-        assertEquals("OK role=system 19字符", resOf("jailbreak"))
+        assertEquals(PresetExpander.SKIP_EMPTY, resOf("jailbreak"))
         assertEquals(PresetExpander.SKIP_SLOT_EMPTY, resOf("worldInfoAfter"))
         assertEquals(PresetExpander.SKIP_DISABLED, resOf("enhanceDefinitions"))
         assertEquals(PresetExpander.SKIP_EMPTY, resOf("nsfw"))

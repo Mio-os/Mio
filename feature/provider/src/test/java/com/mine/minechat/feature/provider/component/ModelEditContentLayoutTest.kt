@@ -2,7 +2,6 @@ package com.mine.minechat.feature.provider.component
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.model.ModelAbility
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.feature.provider.ModelEditUiState
@@ -58,7 +57,6 @@ class ModelEditContentLayoutTest {
                     providerId = "p1",
                     type = ModelType.CHAT,
                     contextTokens = 400_000,
-                    abilities = setOf(ModelAbility.REASONING),
                 ),
                 isEdit = true,
                 loaded = true,

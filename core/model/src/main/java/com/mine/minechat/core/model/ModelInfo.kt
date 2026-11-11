@@ -9,10 +9,7 @@ const val DEFAULT_CONTEXT_TOKENS = 262_000
 // 输入 / 输出模态。AUDIO = 语音（TTS 输出 / ASR 输入）
 enum class Modality { TEXT, IMAGE, AUDIO }
 
-// 模型能力
-enum class ModelAbility { TOOL, REASONING }
-
-// 模型信息：所属提供商 + 类型/模态/能力；id = 主键身份，wireId = 请求用模型名（绝不当身份），providerId = 归属提供商主键
+// 模型信息：所属提供商 + 类型/模态；id = 主键身份，wireId = 请求用模型名（绝不当身份），providerId = 归属提供商主键
 data class ModelInfo(
     val id: String,
     val wireId: String,
@@ -22,7 +19,6 @@ data class ModelInfo(
     val type: ModelType = ModelType.CHAT,
     val inputModalities: Set<Modality> = setOf(Modality.TEXT),
     val outputModalities: Set<Modality> = setOf(Modality.TEXT),
-    val abilities: Set<ModelAbility> = emptySet(),
     // 模型级上下文窗口（token）；0 = 未手填 ⇒ 消费侧按 DEFAULT_CONTEXT_TOKENS 生效
     val contextTokens: Int = 0,
     // 模型级采样双件（null = 关闭 = 不进请求体）；预设自带采样在场时预设优先；改动对所有会话实时生效（不进会话快照）

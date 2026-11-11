@@ -10,11 +10,13 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.core.renderengine.latex.LocalLatexMeasurer
 import com.mine.minechat.core.renderengine.latex.rememberLatexInlineMeasurer
 
@@ -27,13 +29,17 @@ internal fun MessageListBody(
     innerPadding: PaddingValues,
     listAnchor: ListAnchor,
     touchFlag: ListTouchFlag,
-    fabVisible: Boolean,
+    followState: FollowState,
+    probeSlot: Int,
     onJumpToBottom: () -> Unit,
     modifier: Modifier = Modifier,
     contentTopInset: Dp = 0.dp,
     content: LazyListScope.() -> Unit,
 ) {
     val latexMeasurer = rememberLatexInlineMeasurer()
+    // 取证（随全局 ProbeGate）：jank 心跳 + Body 重组标记（判「content lambda 是否换新实例」）
+    ChatScrollJankTickerHost(probeSlot)
+    if (ProbeGate.ON) SideEffect { ChatScrollProbe.ev("Body重组", slot = probeSlot) }
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalLatexMeasurer provides latexMeasurer,
@@ -59,8 +65,8 @@ internal fun MessageListBody(
         }
 
         // 回底 FAB：右下角悬浮于输入栏上方，点击 = 显式回原点（含内层预览恢复跟尾）
-        JumpToBottomFab(
-            visible = fabVisible,
+        FollowFab(
+            followState = followState,
             onClick = onJumpToBottom,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -70,4 +76,16 @@ internal fun MessageListBody(
                 ),
         )
     }
+}
+
+// FAB 显隐跟随态读点收口：isFollowing 的组合读只住本壳——跟随翻转只重组 FAB 一角，
+// MessageList/Body/LazyColumn/content 全不受牵连（可见项零重组合零重测量）。
+// 注：2026-11-11 A/B 实证（压制 FAB 顿感仍在）FAB 浮现已排除出顿感成因，维持原显隐语义。
+@Composable
+private fun FollowFab(
+    followState: FollowState,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    JumpToBottomFab(visible = !followState.isFollowing, onClick = onClick, modifier = modifier)
 }

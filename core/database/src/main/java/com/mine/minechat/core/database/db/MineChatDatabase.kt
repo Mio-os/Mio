@@ -62,7 +62,7 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
         AutomationTaskEntity::class,
         AutomationRunEntity::class,
     ],
-    version = 54,
+    version = 56,
     // 无迁移链 ⇒ exportSchema 无消费方，显式关闭免得每次 bump 落一个零消费方 JSON。
     exportSchema = false,
 )

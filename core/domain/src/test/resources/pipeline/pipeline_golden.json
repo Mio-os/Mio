@@ -497,11 +497,6 @@
      },
      {
       "role": "system",
-      "content": "越狱位",
-      "slot": "jailbreak"
-     },
-     {
-      "role": "system",
       "content": "记忆扩展：User",
       "slot": "1_memory"
      }
@@ -610,7 +605,7 @@
      {
       "idx": 13,
       "id": "jailbreak",
-      "结果": "OK role=system 19字符"
+      "结果": "跳过·空内容"
      }
     ]
    }
@@ -828,8 +823,8 @@
      },
      {
       "role": "system",
-      "content": "越狱\n向量库内容",
-      "slot": "jailbreak+chromadb"
+      "content": "向量库内容",
+      "slot": "chromadb"
      }
     ],
     "sampling": {
@@ -884,7 +879,7 @@
      {
       "idx": 6,
       "id": "jailbreak",
-      "结果": "OK role=system 19字符"
+      "结果": "跳过·空内容"
      }
     ]
    }

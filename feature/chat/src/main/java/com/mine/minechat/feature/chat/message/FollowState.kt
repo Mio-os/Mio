@@ -26,21 +26,28 @@ internal class FollowState(
     // 位置事件：overhang = 末条底边探出锚线多少 px（>0 离底，<0 不满一屏）
     fun onOverhang(overhangPx: Float) {
         when {
-            overhangPx > detachBandPx -> mode = FollowMode.Detached
-            overhangPx <= attachBandPx -> mode = FollowMode.Following
+            overhangPx > detachBandPx -> set(FollowMode.Detached, overhangPx)
+            overhangPx <= attachBandPx -> set(FollowMode.Following, overhangPx)
         }
     }
 
     // 显式回底（发送 / 回底 FAB）：用户要最新，立即复跟
-    fun follow() {
-        mode = FollowMode.Following
-    }
+    fun follow() = set(FollowMode.Following, Float.NaN)
 
     // 显式脱离（不自动回跟，恢复只靠用户回带/FAB/发送）：
     // ① 恢复到历史中段起步：初始即脱离，之后的增长不把读者拽回底；
     // ② 读位 = 离底意图（2026-11-09 用户拍板「点开在读、在读就别带我走」）：用户点开内容卡在读 ⇒ 立即脱离，
     //    与 follow()（发送/FAB = 回底意图）互为镜像
-    fun startDetached() {
-        mode = FollowMode.Detached
+    fun startDetached() = set(FollowMode.Detached, Float.NaN)
+
+    // 原语义保留：态不变也照写（快照同值写不失效）；取证只在真翻转时记一行
+    private fun set(target: FollowMode, overhangPx: Float) {
+        val prev = mode
+        mode = target
+        if (prev == target) return
+        ChatScrollProbe.ev(
+            "mode ${prev.name}→${target.name}",
+            if (overhangPx.isNaN()) "" else "ov=${overhangPx.toInt()}",
+        )
     }
 }

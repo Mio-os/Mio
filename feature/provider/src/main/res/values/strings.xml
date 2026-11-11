@@ -59,15 +59,12 @@
     <string name="model_sampling_placeholder">留空 = 关闭（不进请求体）</string>
     <string name="model_sampling_out_of_range">超出取值范围</string>
     <string name="model_input_modality_label">输入模态</string>
-    <string name="model_ability_label">能力</string>
     <string name="model_discard_title">放弃修改？</string>
     <string name="model_discard_message">当前修改尚未保存，返回将丢弃。</string>
     <string name="model_discard_confirm">放弃</string>
     <!-- 模型编辑页页签 / 思考字段（模型级） -->
     <string name="model_tab_basic">基本配置</string>
     <string name="model_tab_thinking">思考字段</string>
-    <string name="model_thinking_protocol">协议：%1$s（由提供商决定，只读）</string>
-    <string name="model_thinking_live_hint">保存后对使用此模型的所有会话立即生效</string>
     <string name="model_thinking_non_chat">当前模型类型不是聊天模型，思考字段不参与请求；切回「聊天」后可编辑。</string>
     <string name="model_thinking_template_section">请求体模板</string>
     <string name="model_thinking_template_reset">重置模板</string>
@@ -81,7 +78,6 @@
     <string name="model_thinking_level_delete">删除该档位</string>
     <string name="model_thinking_select_section">当前档位</string>
     <string name="model_thinking_preview_section">生成的请求体片段</string>
-    <string name="model_thinking_preview_hint">发送时合并进请求体；值为 null 的键不发送</string>
     <string name="model_picker_title">可用模型</string>
     <string name="model_picker_search_hint">搜索模型</string>
     <string name="model_picker_select_all">全选</string>

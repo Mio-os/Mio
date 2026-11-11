@@ -54,6 +54,17 @@ data class KernelLive(
     val phase: TurnPhase = TurnPhase.ASSEMBLING,
     // 流程 Run 当前节点名
     val flowNode: String? = null,
+    // 瞬态重试事实（null = 不在重试）：UI 在转圈旁显「重试 n/m · 原因」；离开等首字相位即清
+    val retry: KernelRetry? = null,
+)
+
+// 一次瞬态重试：第 attempt 次（上限 maxAttempts）+ 人话原因 + 本次退避时长。
+// 只上报事实，文案拼装归 UI（feature:chat）。
+data class KernelRetry(
+    val attempt: Int,
+    val maxAttempts: Int,
+    val reason: String,
+    val delayMs: Long,
 )
 
 // 会话快照（#81 T10.3）：第二消费者中途接入的起手式——状态视图 + 在飞相位 + 时间线一次拿全；

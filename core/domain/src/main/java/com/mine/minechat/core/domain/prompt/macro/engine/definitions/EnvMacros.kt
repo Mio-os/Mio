@@ -22,9 +22,8 @@ internal fun registerEnvMacros(registry: MacroRegistry) {
     registry.registerMacro("groupNotMuted", MacroDefinitionOptions(handler = { it.env.names.groupNotMuted }))
     registry.registerMacro("notChar", MacroDefinitionOptions(handler = { it.env.names.notChar }))
 
-    // 角色卡字段（MacroEnv.character）
-    registry.registerMacro("charPrompt", MacroDefinitionOptions(handler = { it.env.character.charPrompt }))
-    registry.registerMacro("charInstruction", MacroDefinitionOptions(handler = { it.env.character.charInstruction }))
+    // 角色卡字段（MacroEnv.character）；{{charPrompt}}/{{charInstruction}}/{{charCreatorNotes}}/{{charVersion}}
+    // 已随卡字段退役（2026-11-11 用户令）：系统提示由预设承载，不再注册
     registry.registerMacro("charDescription", MacroDefinitionOptions(
         aliases = listOf(MacroAlias("description")),
         handler = { it.env.character.description },
@@ -54,10 +53,6 @@ internal fun registerEnvMacros(registry: MacroRegistry) {
     ))
 
     registry.registerMacro("charDepthPrompt", MacroDefinitionOptions(handler = { it.env.character.charDepthPrompt }))
-    registry.registerMacro("charCreatorNotes", MacroDefinitionOptions(
-        aliases = listOf(MacroAlias("creatorNotes")),
-        handler = { it.env.character.creatorNotes },
-    ))
 
     // {{charFirstMessage::index}} —— 0（缺省）= 主问候；i≥1 → alternateGreetings[i-1]（越界/负 → ''）
     registry.registerMacro("charFirstMessage", MacroDefinitionOptions(
@@ -73,15 +68,6 @@ internal fun registerEnvMacros(registry: MacroRegistry) {
                 ctx.env.character.alternateGreetings.getOrNull(i.toInt() - 1) ?: "" // [i-1] ?? ''
             }
         },
-    ))
-
-    // {{charVersion}}（legacy 别名 version / char_version 均 hidden）
-    registry.registerMacro("charVersion", MacroDefinitionOptions(
-        aliases = listOf(
-            MacroAlias("version", visible = false),
-            MacroAlias("char_version", visible = false),
-        ),
-        handler = { it.env.character.version },
     ))
 
     // 系统 / 设备

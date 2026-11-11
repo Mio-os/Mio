@@ -33,7 +33,7 @@ data class WireEnvelope(
 )
 
 // 内核 wire 编解码器（#81 T10.2，core:kernel/wire/）：
-// - 事件：KernelEventEnvelope ⇄ WireEnvelope（13 型全编解码；未知 type → null 容忍）。
+// - 事件：KernelEventEnvelope ⇄ WireEnvelope（14 型全编解码；未知 type → null 容忍）。
 // - 请求：TurnRequest.Send/Regenerate ⇄ JsonObject（**Subagent 不跨 wire**——携带进程内回调，只走进程内提交）；
 //   Send 的预办字段（persistedUserId/promptHistory/assistantId）是进程内姿态（D4），不跨 wire——跨进程提交一律自持。
 // - part：ChatMessagePart 七型编解码；未知 part type 解码侧跳过（坏行跳过纪律，绝不炸）。
@@ -60,6 +60,10 @@ object KernelWire {
             }
             is KernelEvent.TurnFailed -> obj { put("message", e.message) }
             is KernelEvent.PartsSnapshot -> obj { put("parts", encodeParts(e.parts)) }
+            is KernelEvent.LiveStats -> obj {
+                put("usage", KernelWireStatsCodec.encodeUsage(e.usage))
+                put("stats", KernelWireStatsCodec.encodeStats(e.stats))
+            }
             is KernelEvent.StepEnded -> obj { put("step", e.step) }
             is KernelEvent.NodeStarted -> obj { put("name", e.name) }
             is KernelEvent.NodeEnded -> obj { put("name", e.name) }
@@ -91,6 +95,7 @@ object KernelWire {
                 is KernelEvent.ToolCallResult -> KernelEventTypes.TOOL_CALL_RESULT
                 is KernelEvent.TurnFailed -> KernelEventTypes.TURN_FAILED
                 is KernelEvent.PartsSnapshot -> KernelEventTypes.PARTS_SNAPSHOT
+                is KernelEvent.LiveStats -> KernelEventTypes.LIVE_STATS
                 is KernelEvent.StepEnded -> KernelEventTypes.STEP_ENDED
                 is KernelEvent.NodeStarted -> KernelEventTypes.NODE_STARTED
                 is KernelEvent.NodeEnded -> KernelEventTypes.NODE_ENDED
@@ -113,6 +118,11 @@ object KernelWire {
             KernelEventTypes.TOOL_CALL_RESULT -> KernelEvent.ToolCallResult(env.sessionId, str(p, "name"), bool(p, "isError") ?: false, str(p, "result"))
             KernelEventTypes.TURN_FAILED -> KernelEvent.TurnFailed(env.sessionId, str(p, "message"))
             KernelEventTypes.PARTS_SNAPSHOT -> KernelEvent.PartsSnapshot(env.sessionId, decodeParts(p["parts"]))
+            KernelEventTypes.LIVE_STATS -> KernelEvent.LiveStats(
+                env.sessionId,
+                KernelWireStatsCodec.decodeUsage(p["usage"]) ?: com.mine.minechat.core.model.TokenUsage(),
+                KernelWireStatsCodec.decodeStats(p["stats"]) ?: com.mine.minechat.core.model.GenerationStats(),
+            )
             KernelEventTypes.STEP_ENDED -> KernelEvent.StepEnded(env.sessionId, int(p, "step"))
             KernelEventTypes.NODE_STARTED -> KernelEvent.NodeStarted(env.sessionId, str(p, "name"))
             KernelEventTypes.NODE_ENDED -> KernelEvent.NodeEnded(env.sessionId, str(p, "name"))
@@ -265,6 +275,8 @@ object KernelWire {
                 )
             }.getOrNull()
         }.orEmpty()
+
+    // ---- 实时统计编解码（LiveStats 载荷）已拆至同包 KernelWireStatsCodec.kt（守 300 硬门）----
 
     // ---- 小工具 ----
 

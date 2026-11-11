@@ -34,13 +34,12 @@ internal fun WorkEnvFileActionSheet(
     )
 }
 
-// 详情页两枚删除确认弹窗（删文件/目录 + 删整个工作区，互斥出现）。
+// 详情页删除确认弹窗（删文件/目录递归）。
 @Composable
 internal fun WorkEnvDetailDialogs(
     uiState: WorkEnvDetailUiState,
     onDialogDismiss: () -> Unit,
     onDeleteFileConfirm: () -> Unit,
-    onDeleteEnvConfirm: () -> Unit,
 ) {
     uiState.deleteFileTarget?.let { target ->
         ConfirmDeleteDialog(
@@ -48,18 +47,6 @@ internal fun WorkEnvDetailDialogs(
             message = stringResource(R.string.workenv_delete_file_message, target.name),
             onDismiss = onDialogDismiss,
             onConfirm = onDeleteFileConfirm,
-        )
-    }
-    if (uiState.showDeleteEnvDialog) {
-        ConfirmDeleteDialog(
-            title = stringResource(R.string.workenv_delete_title),
-            message = stringResource(
-                R.string.workenv_delete_message,
-                uiState.name,
-                uiState.stats.fileCount,
-            ),
-            onDismiss = onDialogDismiss,
-            onConfirm = onDeleteEnvConfirm,
         )
     }
 }
@@ -82,7 +69,6 @@ private fun WorkEnvDetailDialogsPreview() {
             ),
             onDialogDismiss = {},
             onDeleteFileConfirm = {},
-            onDeleteEnvConfirm = {},
         )
     }
 }

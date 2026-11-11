@@ -29,13 +29,13 @@ class WorkEnvDetailContentLayoutTest {
                     onNameChange = {},
                     onEntryClick = {},
                     onBreadcrumbClick = {},
+                    onNavigateUp = {},
+                    onCreateEntry = { _, _ -> },
                     onDialogDismiss = {},
                     onDeleteFileRequest = {},
                     onDeleteFileConfirm = {},
                     onImportClick = {},
                     onExportClick = {},
-                    onDeleteEnvRequest = {},
-                    onDeleteEnvConfirm = {},
                     onInstallClick = {},
                     onReinstallClick = {},
                     onInstallUrlChange = {},
@@ -46,13 +46,13 @@ class WorkEnvDetailContentLayoutTest {
         compose.waitForIdle()
     }
 
-    // 配置页签：未装容器 + 空实体名的默认分支。
+    // 配置页签：名称框 + 未装容器 + 底部详情/导出两动作圆。
     @Test
     fun `工作环境详情配置页能完成布局`() {
         content(WorkEnvDetailUiState())
     }
 
-    // 文件页签空态：默认 workspace 且目录为空。
+    // 文件页签空态：默认 workspace 且目录为空 + 返回上一级/新建两动作圆。
     @Test
     fun `工作环境详情文件页空态能完成布局`() {
         content(WorkEnvDetailUiState(tab = 1))
@@ -72,9 +72,9 @@ class WorkEnvDetailContentLayoutTest {
         )
     }
 
-    // 设置页签：名称 + 基本信息 + 能力档案 + 数据区。
+    // 文件页签停容器根：返回上一级圆禁用分支。
     @Test
-    fun `工作环境详情设置页能完成布局`() {
-        content(WorkEnvDetailUiState(tab = 2))
+    fun `工作环境详情文件页容器根能完成布局`() {
+        content(WorkEnvDetailUiState(tab = 1, currentPath = ""))
     }
 }

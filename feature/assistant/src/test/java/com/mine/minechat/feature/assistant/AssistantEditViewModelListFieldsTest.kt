@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-// AssistantEditViewModel 列表型字段契约单测（纯 JVM）：cardTags / groupOnlyGreetings 切分清洗 + 备用开场白增删改。
+// AssistantEditViewModel 列表型字段契约单测（纯 JVM）：备用开场白增删改（cardTags/groupOnlyGreetings 已随卡字段退役）。
 @OptIn(ExperimentalCoroutinesApi::class)
 class AssistantEditViewModelListFieldsTest {
 
@@ -82,34 +82,14 @@ class AssistantEditViewModelListFieldsTest {
 
     private fun assistant(
         id: String = "e1",
-        cardTags: List<String> = emptyList(),
-        groupOnlyGreetings: List<String> = emptyList(),
         alternateGreetings: List<String> = emptyList(),
     ) = Assistant(
         id = id,
         name = "名",
         avatar = "",
         modelId = "m1",
-        cardTags = cardTags,
-        groupOnlyGreetings = groupOnlyGreetings,
         alternateGreetings = alternateGreetings,
     )
-
-    @Test
-    fun `标签串按逗号切分trim去空并立即落库`() = runTest {
-        val (vm, repo) = loadedVm(assistant())
-        vm.onCardTagsChange(" 战斗 , 魔法 ,,治愈 ")
-        assertEquals(listOf("战斗", "魔法", "治愈"), vm.assistant.value?.cardTags, "split(',') + trim + 非空过滤")
-        assertEquals(listOf("战斗", "魔法", "治愈"), repo.upserts.single().cardTags, "setter 即 upsert（无保存按钮）")
-    }
-
-    @Test
-    fun `群聊开场白按行切分去空行并落库`() = runTest {
-        val (vm, repo) = loadedVm(assistant())
-        vm.onGroupGreetingsChange("早\n\n午\n ")
-        assertEquals(listOf("早", "午"), vm.assistant.value?.groupOnlyGreetings, "lines() + 空白行过滤")
-        assertEquals(listOf("早", "午"), repo.upserts.single().groupOnlyGreetings)
-    }
 
     @Test
     fun `备用开场白追加空串按序号改写删除恰删指定条`() = runTest {

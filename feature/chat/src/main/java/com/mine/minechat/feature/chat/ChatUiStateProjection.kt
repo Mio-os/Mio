@@ -51,6 +51,8 @@ internal fun uiStateProjection(
             awaitingRound = current != null && phase == TurnPhase.AWAITING_ROUND,
             // 节点进度 = 纯内核事实（KernelLive）
             flowNode = kLive?.flowNode,
+            // 重试态 = 纯内核事实（同源：转圈旁的「重试 n/m · 原因」）
+            retrying = kLive?.retry,
         )
     }.stateIn(scope, SharingStarted.Eagerly, base.value)
 }

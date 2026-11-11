@@ -110,6 +110,9 @@ internal class FakeMessagePartDao(private val messages: FakeMessageDao) : Messag
     override suspend fun loadAllAttachmentPaths(types: List<String>): List<String> =
         error("附件差集清扫不属树形态测试的范围")
 
+    override suspend fun isAttachmentReferenced(types: List<String>, path: String): Boolean =
+        error("附件引用守卫不属树形态测试的范围")
+
     override suspend fun searchContent(pattern: String, sessionId: String?, limit: Int): List<PartSearchRow> =
         error("会话检索不属树形态测试的范围")
 }

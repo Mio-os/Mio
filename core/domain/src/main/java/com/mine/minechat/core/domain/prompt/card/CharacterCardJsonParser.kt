@@ -179,16 +179,7 @@ object CharacterCardJsonParser {
             scenario = data.str("scenario"),
             firstMessage = data.str("first_mes"),
             mesExamples = data.str("mes_example"),
-            systemPrompt = data.str("system_prompt"),
-            postHistoryInstructions = data.str("post_history_instructions"),
-            creatorNotes = data.str("creator_notes"),
             alternateGreetings = data.strList("alternate_greetings"),
-            groupOnlyGreetings = data.strList("group_only_greetings"),
-            nickname = data.str("nickname"),
-            tags = data.strList("tags").ifEmpty { root.strList("tags") },
-            creator = data.str("creator").ifBlank { root.str("creator") },
-            characterVersion = data.str("character_version"),
-            source = data.str("source").ifBlank { root.str("source") },
         )
     }
 

@@ -78,7 +78,7 @@ class AssistantCardImportTest {
         val regexes = FakeRegexRepo()
         val entries = listOf(WorldBookEntry(entryId = "e1", keys = listOf("王国"), content = "正文"))
         val card = ParsedCharacterCard(
-            fields = CharacterCardFields(name = "爱丽丝", systemPrompt = "卡系统提示", tags = listOf("奇幻")),
+            fields = CharacterCardFields(name = "爱丽丝", description = "卡描述"),
             book = ImportedBook(name = "私有书", entries = entries),
             regexScripts = listOf(
                 RegexScript(id = "st-local-uuid-1", name = "去思维链", scope = RegexScope.SCOPED, findRegex = "x"),
@@ -88,11 +88,10 @@ class AssistantCardImportTest {
 
         val newId = AssistantCardImport(assistants, books, regexes).import(card, modelId = "m1")
 
-        // 助手：16 字段经 mapper（name/mainPromptOverride/tags 落位）+ 本机壳
+        // 助手：七字段经 mapper + 本机壳（系统指令/附加信息已随卡字段退役）
         val a = assistants.getById(newId)!!
         assertEquals("爱丽丝", a.name)
-        assertEquals("卡系统提示", a.mainPromptOverride)
-        assertEquals(listOf("奇幻"), a.cardTags)
+        assertEquals("卡描述", a.description)
         assertEquals("m1", a.modelId)
         assertEquals("", a.avatar)
         // 书：私有化 + enabled + 条目保真

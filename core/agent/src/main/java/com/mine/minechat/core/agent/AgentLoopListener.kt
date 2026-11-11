@@ -39,6 +39,9 @@ interface AgentLoopListener {
     // 完整 parts 快照（投影层据此渲染流式内容）。
     fun onPartsSnapshot(parts: List<com.mine.minechat.core.model.ChatMessagePart>) {}
 
+    // 流式期实时统计快照（req 数 / token 估算 / 活体耗时）：表盘实时跳动的事实源，不落库。
+    fun onLiveStats(usage: com.mine.minechat.core.model.TokenUsage, stats: com.mine.minechat.core.model.GenerationStats) {}
+
     // 失败上报（caller 的 catch 调这里；内核转发 TurnFailed 事件）。
     fun onTurnFailed(message: String) {}
 
@@ -58,6 +61,10 @@ interface AgentLoopListener {
 
     // 步边界换模事实：端口每步现取模型，与上一步不同时上报（内核转 ModelChanged 事件）。
     fun onModelChanged(fromModelId: String, toModelId: String) {}
+
+    // 瞬态重试事实：本次请求失败、判定退避后重来（attempt 从 1 起；reason = 人话原因）。
+    // UI 靠它在转圈旁显「重试 n/上限 · 原因」——不上报就等于用户面对一个哑转圈。
+    fun onRetry(attempt: Int, maxAttempts: Int, reason: String, delayMs: Long) {}
 
     // 步边界领到了立即插话且已轮内注入（段已收尾、新段继续）：纯通知，落库由端口侧完成。
     fun onSteerClaimed(messages: List<PendingInput>) {}

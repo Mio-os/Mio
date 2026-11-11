@@ -1,5 +1,5 @@
 // 来源：VectorDrawable drawable/deepthink.xml（filled 填充，viewport 1024×1024）
-// 语义：模型列表「思考 / Reasoning」能力标签图标（ModelAbility.REASONING，与「工具」标签并列）。
+// 语义：思考图标（聊天页思考菜单 / 思考过程折叠行等；原「模型列表思考能力标签」已随能力标签行移除）。
 // 做法：按原始 pathData 用 addPathNodes 解析，避免逐命令手抄（路径含大量 arc 命令）。
 // 注意：viewport=1024 与 HugeIcons 24×24 不符，同 Ic_Settings_Provider（960）保留原始视口；
 //       正式入 core/designsystem/icon/imagevector 时再决定统一 24×24 或保留。

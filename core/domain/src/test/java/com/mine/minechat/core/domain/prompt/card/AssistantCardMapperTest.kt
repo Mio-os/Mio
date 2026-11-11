@@ -12,8 +12,9 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.Base64
 
-// AssistantCardMapper 收口单测：16 字段三方向对拍、本机配置保留、管线/宏上下文映射，
+// AssistantCardMapper 收口单测：七字段三方向对拍、本机配置保留、管线/宏上下文映射，
 // 外加 card_golden.json 全链金往返（字段零损）。
+// 2026-11-11 卡字段裁剪：系统指令/附加信息等九项已退役，金往返只对拍保留字段。
 class AssistantCardMapperTest {
 
     private val profile = UserProfile(name = "测试用户", persona = "用户设定")
@@ -25,16 +26,7 @@ class AssistantCardMapperTest {
         scenario = "背景",
         firstMessage = "你好！",
         mesExamples = "<START>示例",
-        systemPrompt = "卡系统提示",
-        postHistoryInstructions = "后置指令",
-        creatorNotes = "备注",
         alternateGreetings = listOf("备用一", "备用二"),
-        groupOnlyGreetings = listOf("群聊"),
-        nickname = "小爱",
-        tags = listOf("女性", "奇幻"),
-        creator = "作者",
-        characterVersion = "1.0",
-        source = "原作",
     )
 
     // 本机配置浓样本：overlay/fromCard 都不得动这些位（采样已下沉模型级 #70 D11，助手不再带 temperature）。
@@ -50,7 +42,7 @@ class AssistantCardMapperTest {
     )
 
     @Test
-    fun `fromCard fills all 16 card fields with clean local shell`() {
+    fun `fromCard fills all 7 card fields with clean local shell`() {
         val a = AssistantCardMapper.fromCard(fields, id = "new", modelId = "m9")
         assertEquals(fields.name, a.name)
         assertEquals(fields.description, a.description)
@@ -58,17 +50,7 @@ class AssistantCardMapperTest {
         assertEquals(fields.scenario, a.scenario)
         assertEquals(fields.firstMessage, a.firstMessage)
         assertEquals(fields.mesExamples, a.mesExamples)
-        // 落位：卡的 system_prompt → mainPromptOverride
-        assertEquals(fields.systemPrompt, a.mainPromptOverride)
-        assertEquals(fields.postHistoryInstructions, a.postHistoryInstructions)
-        assertEquals(fields.creatorNotes, a.creatorNotes)
         assertEquals(fields.alternateGreetings, a.alternateGreetings)
-        assertEquals(fields.groupOnlyGreetings, a.groupOnlyGreetings)
-        assertEquals(fields.nickname, a.nickname)
-        assertEquals(fields.tags, a.cardTags)
-        assertEquals(fields.creator, a.creator)
-        assertEquals(fields.characterVersion, a.characterVersion)
-        assertEquals(fields.source, a.source)
         // 本机壳
         assertEquals("new", a.id)
         assertEquals("m9", a.modelId)
@@ -76,7 +58,7 @@ class AssistantCardMapperTest {
     }
 
     @Test
-    fun `overlay replaces 16 fields and keeps local config`() {
+    fun `overlay replaces 7 fields and keeps local config`() {
         val a = AssistantCardMapper.overlay(local, fields)
         assertEquals(fields.name, a.name)
         assertEquals(fields.description, a.description)
@@ -84,16 +66,7 @@ class AssistantCardMapperTest {
         assertEquals(fields.scenario, a.scenario)
         assertEquals(fields.firstMessage, a.firstMessage)
         assertEquals(fields.mesExamples, a.mesExamples)
-        assertEquals(fields.systemPrompt, a.mainPromptOverride)
-        assertEquals(fields.postHistoryInstructions, a.postHistoryInstructions)
-        assertEquals(fields.creatorNotes, a.creatorNotes)
         assertEquals(fields.alternateGreetings, a.alternateGreetings)
-        assertEquals(fields.groupOnlyGreetings, a.groupOnlyGreetings)
-        assertEquals(fields.nickname, a.nickname)
-        assertEquals(fields.tags, a.cardTags)
-        assertEquals(fields.creator, a.creator)
-        assertEquals(fields.characterVersion, a.characterVersion)
-        assertEquals(fields.source, a.source)
         // 本机配置原样保留
         assertEquals("a1", a.id)
         assertEquals("m1", a.modelId)
@@ -113,29 +86,19 @@ class AssistantCardMapperTest {
     }
 
     @Test
-    fun `pipelineCardOf maps card system prompt`() {
-        val both = local.copy(mainPromptOverride = "覆盖提示")
-        // systemPrompt = 卡字段 mainPromptOverride（{{charPrompt}} 宏站位取值口）
-        assertEquals("覆盖提示", AssistantCardMapper.pipelineCardOf(both).systemPrompt)
-        // override 空白 → 空（助手级系统提示已移除，无回落）
-        assertEquals("", AssistantCardMapper.pipelineCardOf(local).systemPrompt)
-        // 其余字段直映（10 字段）
-        val card = AssistantCardMapper.pipelineCardOf(both)
+    fun `pipelineCardOf maps card fields`() {
+        val card = AssistantCardMapper.pipelineCardOf(local)
         assertEquals(local.name, card.name)
         assertEquals(local.description, card.description)
         assertEquals(local.personality, card.personality)
         assertEquals(local.scenario, card.scenario)
         assertEquals(local.firstMessage, card.firstMes)
         assertEquals(local.mesExamples, card.mesExample)
-        assertEquals(local.postHistoryInstructions, card.postHistoryInstructions)
-        assertEquals(local.creatorNotes, card.creatorNotes)
-        assertEquals(local.characterVersion, card.characterVersion)
     }
 
     @Test
-    fun `macroContextOf maps card fields and charPrompt fallback`() {
-        val both = local.copy(mainPromptOverride = "覆盖提示")
-        val ctx = AssistantCardMapper.macroContextOf(both, profile)
+    fun `macroContextOf maps card fields`() {
+        val ctx = AssistantCardMapper.macroContextOf(local, profile)
         assertEquals(profile.name, ctx.user)
         assertEquals(profile.persona, ctx.persona)
         assertEquals(local.name, ctx.char)
@@ -143,12 +106,6 @@ class AssistantCardMapperTest {
         assertEquals(local.personality, ctx.personality)
         assertEquals(local.scenario, ctx.scenario)
         assertEquals(local.mesExamples, ctx.mesExamplesRaw)
-        assertEquals(local.postHistoryInstructions, ctx.charInstruction)
-        assertEquals(local.creatorNotes, ctx.creatorNotes)
-        assertEquals(local.characterVersion, ctx.charVersion)
-        assertEquals("覆盖提示", ctx.charPrompt)
-        // override 空白 → 空（助手级系统提示已移除，无回落）
-        assertEquals("", AssistantCardMapper.macroContextOf(local, profile).charPrompt)
     }
 
     // ── 金往返：真实卡材料（Python 合成 golden 7 用例）全链零损 ──
@@ -159,7 +116,7 @@ class AssistantCardMapperTest {
     ).jsonArray
 
     @Test
-    fun `golden round trip parse-assistant-writer preserves 16 fields`() {
+    fun `golden round trip parse-assistant-writer preserves 7 fields`() {
         assertTrue(cases.size > 0)
         for (case in cases) {
             val c = case.jsonObject

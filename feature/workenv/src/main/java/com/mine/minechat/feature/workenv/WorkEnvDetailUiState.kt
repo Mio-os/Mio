@@ -22,7 +22,7 @@ data class WorkEnvPreview(
     val binary: Boolean = false,
 )
 
-// 工作环境详情页 UI 状态（配置 / 文件 / 设置三页签共用；一个工作区一个容器）。
+// 工作环境详情页 UI 状态（配置 / 文件两页签共用；一个工作区一个容器）。
 
 // 真实数据区在容器视图里的路径（proot -b files/:/workspace）。
 internal const val CONTAINER_WORKSPACE = "workspace"
@@ -39,7 +39,6 @@ data class WorkEnvDetailUiState(
     val createdAt: Long = 0L,
     val preview: WorkEnvPreview? = null,
     val deleteFileTarget: WorkEnvFileEntry? = null,
-    val showDeleteEnvDialog: Boolean = false,
     // 本区容器状态（五态，唯一容器）。
     val containerStatus: LinuxEnvStatus = LinuxEnvStatus.NotInstalled,
     // 本区容器落盘绝对路径（「配置」页展示）。

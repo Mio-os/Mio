@@ -96,10 +96,7 @@ object PipelineDeriveRunner {
             val fd = parsed.fields
             card = PipelineCard(
                 name = fd.name, description = fd.description, personality = fd.personality,
-                scenario = fd.scenario, firstMes = fd.firstMessage, mesExample = fd.mesExamples,
-                systemPrompt = fd.systemPrompt,
-                postHistoryInstructions = fd.postHistoryInstructions,
-                creatorNotes = fd.creatorNotes, characterVersion = fd.characterVersion)
+                scenario = fd.scenario, firstMes = fd.firstMessage, mesExample = fd.mesExamples)
             parsed.book?.let { b ->
                 cardBook = WorldBook(id = "card-book", name = b.name,
                     ownerAssistantId = "derive", entries = b.entries)

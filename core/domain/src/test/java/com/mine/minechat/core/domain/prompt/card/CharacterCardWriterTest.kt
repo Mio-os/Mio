@@ -17,7 +17,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 // CharacterCardWriter 往返测试：「导出 → parse 再导入」无损。
-// 覆盖 16 字段键面、内嵌私有书与脚本、无私有资产整键不落、spec 容器键、prettyJson 文本路径。
+// 覆盖 7 字段键面、内嵌私有书与脚本、无私有资产整键不落、spec 容器键、prettyJson 文本路径。
+// 2026-11-11 卡字段裁剪：系统指令/附加信息等九项已退役，只往返保留七字段。
 class CharacterCardWriterTest {
 
     private val assistant = Assistant(
@@ -30,16 +31,7 @@ class CharacterCardWriterTest {
         scenario = "剧情背景",
         firstMessage = "你好呀！",
         mesExamples = "<START>示例对话",
-        nickname = "小爱",
-        groupOnlyGreetings = listOf("群聊开场白"),
         alternateGreetings = listOf("备用开场白一", "备用开场白二"),
-        mainPromptOverride = "主提示词覆盖",
-        postHistoryInstructions = "后置指令",
-        creatorNotes = "创作者备注",
-        creator = "作者",
-        characterVersion = "1.0",
-        source = "原作",
-        cardTags = listOf("女性", "奇幻"),
     )
 
     private val book = WorldBook(
@@ -92,7 +84,7 @@ class CharacterCardWriterTest {
         CharacterCardJsonParser.parse("爱丽丝.json", json.toString().toByteArray(Charsets.UTF_8))
 
     @Test
-    fun `card json round-trips 16 fields through parser`() {
+    fun `card json round-trips 7 fields through parser`() {
         val f = parse(CharacterCardWriter.toJson(assistant, book, scripts)).fields
         assertEquals(assistant.name, f.name)
         assertEquals(assistant.description, f.description)
@@ -100,17 +92,7 @@ class CharacterCardWriterTest {
         assertEquals(assistant.scenario, f.scenario)
         assertEquals(assistant.firstMessage, f.firstMessage)
         assertEquals(assistant.mesExamples, f.mesExamples)
-        // 落位反向：卡的 system_prompt ← Assistant.mainPromptOverride
-        assertEquals(assistant.mainPromptOverride, f.systemPrompt)
-        assertEquals(assistant.postHistoryInstructions, f.postHistoryInstructions)
-        assertEquals(assistant.creatorNotes, f.creatorNotes)
         assertEquals(assistant.alternateGreetings, f.alternateGreetings)
-        assertEquals(assistant.groupOnlyGreetings, f.groupOnlyGreetings)
-        assertEquals(assistant.nickname, f.nickname)
-        assertEquals(assistant.cardTags, f.tags)
-        assertEquals(assistant.creator, f.creator)
-        assertEquals(assistant.characterVersion, f.characterVersion)
-        assertEquals(assistant.source, f.source)
     }
 
     @Test

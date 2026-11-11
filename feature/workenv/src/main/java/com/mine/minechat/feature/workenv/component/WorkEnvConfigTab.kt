@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.component.CardGroup
+import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.WideCapsule
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -23,11 +24,12 @@ import com.mine.minechat.core.model.RootfsImageInfo
 import com.mine.minechat.feature.workenv.R
 import com.mine.minechat.feature.workenv.WorkEnvDetailUiState
 
-// 工作区详情「配置」页签：容器状态 + 绑定容器两组气泡 + 工作区拓展区。
+// 工作区详情「配置」页签：名称框 + 容器状态 + 绑定容器两组气泡 + 工作区拓展区。
 // 首次点击弹「安装容器」，已有容器长按弹「重装容器」。
 @Composable
 internal fun WorkEnvConfigTab(
     uiState: WorkEnvDetailUiState,
+    onNameChange: (String) -> Unit,
     onInstallClick: () -> Unit,
     onReinstallClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -42,6 +44,17 @@ internal fun WorkEnvConfigTab(
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
     ) {
         CardGroup(title = { Text(stringResource(R.string.workenv_config_section)) }) {
+            // ⓪ 名称（原设置页签迁入，容器状态上方；单行框不在多行宿主禁令面）
+            item(
+                headlineContent = { Text(stringResource(R.string.workenv_name_label)) },
+                supportingContent = {
+                    EditorTextField(
+                        label = stringResource(R.string.workenv_name_label),
+                        value = uiState.name,
+                        onValueChange = onNameChange,
+                    )
+                },
+            )
             // ① 容器状态 / 容器镜像 / 胶囊 = 镜像展示名
             item(
                 headlineContent = { Text(stringResource(R.string.workenv_config_container_status)) },
@@ -160,6 +173,7 @@ private fun WorkEnvConfigTabNotCreatedPreview() {
     MineChatTheme {
         WorkEnvConfigTab(
             uiState = WorkEnvDetailUiState(envId = "env-1", name = "测试工作区"),
+            onNameChange = {},
             onInstallClick = {},
             onReinstallClick = {},
             modifier = Modifier.fillMaxWidth(),
@@ -185,6 +199,7 @@ private fun WorkEnvConfigTabInstalledPreview() {
                 ),
                 containerPath = "/data/user/0/com.mine.minechat/files/workenv/envs/env-1/rootfs/root",
             ),
+            onNameChange = {},
             onInstallClick = {},
             onReinstallClick = {},
             modifier = Modifier.fillMaxWidth(),

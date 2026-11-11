@@ -1,6 +1,13 @@
 package com.mine.minechat.feature.chat.message
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
@@ -42,9 +50,14 @@ private val AvatarBubbleGap = 8.dp
 private val ActionRowGap = 2.dp
 // 思考容器与正文容器之间的行距（外层 spacedBy(4.dp)，两容器不再被大气泡包裹）
 private val BlockSpacing = 4.dp
+// 统计行/快捷栏显隐动画时长（§3.9：首现原地长出、消失一律缓收；rikkahub 同款 AnimatedVisibility 语义）
+private const val ChromeEnterMillis = 220
+private const val ChromeExitMillis = 300
 
-// 单条消息气泡：用户靠右、助手靠左（头部行 + 正文容器 + 操作行 + 统计行），随内容收窄。
-// 各区块显隐由 MessageDisplayConfig 开关控制；streaming=true 时操作/统计行换装同构占位；skin+depth 供显示端正则换肤。
+// 单条消息气泡：用户靠右、助手靠左（头部行 + 正文 + 交付栏 + 快捷栏 + 统计栏——**竖序恒定**，
+// 显隐只是显隐：流式期快捷栏整个隐藏（不留占位），生成结束原地长出；统计栏流式期实时跳动），
+// 随内容收窄。各区块显隐由 MessageDisplayConfig 开关控制；等待转圈 = ghost 悬挂层（零布局高度）；
+// skin+depth 供显示端正则换肤。
 @Composable
 fun MessageBubble(
     message: ChatMessage,
@@ -62,10 +75,17 @@ fun MessageBubble(
     streaming: Boolean = false,
     // 完成折盒被读位延后（D2）：true 时按流式态直显，等读位结束后再折
     foldHold: Boolean = false,
-    // 末条消息的朗读相位（null = 非末条，不显示听按钮）。
+    // 助手消息的朗读相位（null = 用户行/无朗读能力，不显示听按钮）。
     ttsPhase: com.mine.minechat.feature.chat.voice.TtsPlaybackPhase? = null,
     // 听开关（入参 = 待合成文本）；null = 无朗读能力。
     onListen: ((String) -> Unit)? = null,
+    // 等待转圈（末条专属）：首响/轮间/流程节点进度任一为真时亮起。**ghost 悬挂层（2026-11-11 用户令
+    //「它本来就站在空白地方，不要补」）：零布局高度画在气泡底边之下的空白带**——不占 item 高度 ⇒
+    // 出现/消失零高度变化，钉底永不因它补偿、内容永不被它顶起；挂在 item 上随内容滚动，viewport 裁剪照常。
+    awaiting: Boolean = false,
+    awaitingNode: String? = null,
+    // 重试态文案（null = 未在重试）：与转圈同层，取代节点名优先显示
+    awaitingRetry: String? = null,
 ) {
     val isUser = message.role == ChatRole.User
     // 空占位门：发送瞬间的空 parts 占位整条不渲染（≈0 高），首内容到达后原地长出。
@@ -81,49 +101,54 @@ fun MessageBubble(
         skin = skin,
         macroEvaluator = macroEvaluator,
     )
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
-    ) {
-        // 头部行：助手侧始终显示（二选一发头像内容）；用户侧随「显示用户头像」开关（关则整行不显示，也不留间距）
-        val showHeader = if (isUser) config.userAvatar else true
-        if (showHeader) {
-            MessageHeader(isUser = isUser, config = config, createdAt = message.createdAt, surging = surging)
-            Spacer(Modifier.height(AvatarBubbleGap))
-        }
+    // 外层 Box = 气泡体 + 转圈 ghost 悬挂层（层叠不占布局）
+    Box(modifier = modifier.fillMaxWidth()) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(ActionRowGap),
+            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
         ) {
-            // 思考 / 正文两个独立容器，块间 4dp 行距；本容器不得挂 animateContentSize——
-            // 高度动画必须住在各自圆角 Surface 内侧，否则圆角底边被裁出直角切口。
+        // 头部行：助手侧始终显示（二选一发头像内容）；用户侧随「显示用户头像」开关（关则整行不显示，也不留间距）
+            val showHeader = if (isUser) config.userAvatar else true
+            if (showHeader) {
+                MessageHeader(isUser = isUser, config = config, createdAt = message.createdAt, surging = surging)
+                Spacer(Modifier.height(AvatarBubbleGap))
+            }
             Column(
-                verticalArrangement = Arrangement.spacedBy(BlockSpacing),
+                verticalArrangement = Arrangement.spacedBy(ActionRowGap),
                 horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
             ) {
-                CompositionLocalProvider(
-                    LocalBodyStreaming provides streaming,
-                    // 消息内容表面显隐门：气泡/代码块/图片框等全部内部表面随「显示消息气泡」同开同关。
-                    LocalMessageSurfaceVisible provides config.messageBubble,
+                // 思考 / 正文两个独立容器，块间 4dp 行距；本容器不得挂 animateContentSize——
+                // 高度动画必须住在各自圆角 Surface 内侧，否则圆角底边被裁出直角切口。
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(BlockSpacing),
+                    horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
                 ) {
-                    // 新渲染器（2026-11-08）：助手 = 唯一外壳气泡（折叠行+正文直排），用户走旧分派
-                    BubbleParts(
-                        renderParts = renderParts, isUser = isUser, config = config, messageId = message.id,
-                    )
+                    CompositionLocalProvider(
+                        LocalBodyStreaming provides streaming,
+                        // 消息内容表面显隐门：气泡/代码块/图片框等全部内部表面随「显示消息气泡」同开同关。
+                        LocalMessageSurfaceVisible provides config.messageBubble,
+                    ) {
+                        // 新渲染器（2026-11-08）：助手 = 唯一外壳气泡（折叠行+正文直排），用户走旧分派
+                        BubbleParts(
+                            renderParts = renderParts, isUser = isUser, config = config, messageId = message.id,
+                        )
+                    }
                     // 交付栏：气泡下方单行胶囊带（空集零占位；旧消息流交付卡待统一退役）
                     val deliverables = remember(renderParts) {
                         renderParts.filterIsInstance<ChatMessagePart.Deliverable>()
                     }
                     if (deliverables.isNotEmpty()) DeliverableBar(deliverables)
                 }
-            }
-            val rawText = remember(message.parts) { message.parts.copyableText() }
-            val displayText = remember(renderParts) { renderParts.copyableText() }
-            // 操作行 + 统计行：流式期由同构占位撑住高度，生成结束同帧换装真行——高度零增量、底边零位移。
-            Column(verticalArrangement = Arrangement.spacedBy(ActionRowGap)) {
-                if (streaming) {
-                    MessageActionsPlaceholder()
-                } else {
+                val rawText = remember(message.parts) { message.parts.copyableText() }
+                val displayText = remember(renderParts) { renderParts.copyableText() }
+                // 快捷栏（交付栏之下、统计栏之上；竖序恒定——隐藏只是显隐，流式期整个不在不留占位，
+                // 生成结束原地长出〔rikkahub 同款 AnimatedVisibility 语义〕，消失一律缓收）
+                AnimatedVisibility(
+                    visible = !streaming,
+                    enter = expandVertically(tween(ChromeEnterMillis), expandFrom = Alignment.Top) +
+                        fadeIn(tween(ChromeEnterMillis)),
+                    exit = shrinkVertically(tween(ChromeExitMillis)) + fadeOut(tween(ChromeExitMillis)),
+                ) {
                     MessageActions(
                         messageId = message.id,
                         versions = versions,
@@ -139,21 +164,49 @@ fun MessageBubble(
                         onSwipeVersion = onSwipeVersion,
                         onDelete = onDelete,
                         onEdit = onEdit,
-                        // 听（末条专属）：朗读面 = 复制面，空文本不露按钮
+                        // 听（助手消息专属）：朗读面 = 复制面，空文本不露按钮
                         ttsPhase = if (rawText.isNotBlank()) ttsPhase else null,
                         onListen = onListen?.let { listen -> { listen(rawText) } },
                     )
                 }
+                // 统计栏（最底；竖序恒定）：流式期实时跳动，统计没到/无统计不占位——首现原地长出，消失缓收
                 if (config.tokenStats) {
-                    if (streaming) {
-                        MessageStatsLinePlaceholder()
-                    } else {
+                    AnimatedVisibility(
+                        visible = message.usage != null || message.stats != null,
+                        enter = expandVertically(tween(ChromeEnterMillis), expandFrom = Alignment.Top) +
+                            fadeIn(tween(ChromeEnterMillis)),
+                        exit = shrinkVertically(tween(ChromeExitMillis)) + fadeOut(tween(ChromeExitMillis)),
+                    ) {
                         MessageStatsLine(message)
                     }
                 }
             }
         }
+
+        // 等待转圈 ghost 悬挂层：零布局高度画在气泡底边之下（起点贴底边、画进下方空白带）——
+        // 不占 item 高度 ⇒ 出现/消失零高度变化，钉底永不因它补偿、内容永不被它顶起（2026-11-11 用户令
+        //「它本来就站在空白地方，不要补」）；挂在 item 上随内容滚动，viewport 裁剪照常；淡入淡出缓收。
+        AnimatedVisibility(
+            visible = awaiting,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = fadeIn(tween(ChromeEnterMillis)),
+            exit = fadeOut(tween(ChromeExitMillis)),
+        ) {
+            Box(
+                modifier = Modifier.fillMaxWidth().hangBelowBubble(),
+                contentAlignment = Alignment.Center,
+            ) {
+                GeneratingIndicator(flowNode = awaitingNode, retryLabel = awaitingRetry)
+            }
+        }
     }
+}
+
+// ghost 悬挂布局：量测子件后**上报零高度**（宽度照实上报，BottomCenter 对齐用），
+// 绘制位置下移自身高度——起点贴宿主底边，整体画进下方空白带；不占任何布局高度。
+private fun Modifier.hangBelowBubble(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, 0) { placeable.place(0, placeable.height) }
 }
 
 @Preview(showBackground = true)

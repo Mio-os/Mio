@@ -10,6 +10,8 @@
     <string name="tools_mcp_title_session">MCP · 本会话</string>
     <string name="tools_local_group_moegirl">萌娘百科</string>
     <string name="tools_local_group_moegirl_desc">萌娘百科专用搜索</string>
+    <string name="tools_local_group_google">谷歌搜索</string>
+    <string name="tools_local_group_google_desc">网页/新闻/图片搜索与识图</string>
     <string name="tools_local_group_hanime">Hanime1</string>
     <string name="tools_local_group_hanime_desc">Hanime平台里番动漫搜索</string>
     <string name="tools_local_group_webgrab">网页抓取</string>
@@ -174,4 +176,38 @@
     <string name="tools_hub_title">工具集合</string>
     <string name="tools_hub_tab_local">本地工具</string>
     <string name="tools_hub_tab_mcp">MCP</string>
+
+    <!-- 本地工具列表页（Mobile use 分区，Mobile use M1：无障碍通道手机自动化操控） -->
+    <string name="tools_local_section_mobile">Mobile use</string>
+    <string name="tools_local_group_mobile">Mobile use 工具</string>
+    <string name="tools_local_group_mobile_desc">自动化操控手机</string>
+
+    <!-- Mobile use 设置页 -->
+    <string name="tools_mobile_settings_title">Mobile use 设置</string>
+    <string name="tools_mobile_settings_accessibility_section">无障碍</string>
+    <string name="tools_mobile_settings_accessibility_row">无障碍服务</string>
+    <string name="tools_mobile_settings_accessibility_state_on">已启用</string>
+    <string name="tools_mobile_settings_accessibility_state_off">未启用</string>
+    <string name="tools_mobile_settings_accessibility_desc">Mobile use 工具需要无障碍服务才能读取屏幕内容并代替你操作其他应用。去系统设置开启后返回本页，状态会自动更新；部分系统更新后可能需要重新开启。</string>
+    <string name="tools_mobile_settings_accessibility_enable">去启用</string>
+    <string name="tools_mobile_settings_accessibility_enable_desc">跳转到系统无障碍设置，找到「MineChat 自动化操控」并开启</string>
+
+    <!-- Mobile use 设置页（视觉通道，M2：MediaProjection 截图） -->
+    <string name="tools_mobile_settings_capture_section">视觉通道</string>
+    <string name="tools_mobile_settings_capture_row">屏幕截图</string>
+    <string name="tools_mobile_settings_capture_state_on">已授权</string>
+    <string name="tools_mobile_settings_capture_state_off">未授权</string>
+    <string name="tools_mobile_settings_capture_desc">授权后 Agent 可截取当前屏幕（作为图片回传给它看），用于无障碍树看不到的界面（Canvas/游戏/图片）。授权在本应用进程存活期间有效，重启后需重新授权。</string>
+    <string name="tools_mobile_settings_capture_enable">去授权</string>
+    <string name="tools_mobile_settings_capture_enable_desc">弹出系统屏幕采集确认框，选择「立即开始」</string>
+
+    <!-- Mobile use 设置页（ADB 通道，M3：Shizuku shell 权限） -->
+    <string name="tools_mobile_settings_adb_section">ADB（Shizuku）</string>
+    <string name="tools_mobile_settings_adb_row">ADB 通道</string>
+    <string name="tools_mobile_settings_adb_state_ready">已就绪</string>
+    <string name="tools_mobile_settings_adb_state_unauthorized">未授权</string>
+    <string name="tools_mobile_settings_adb_state_unavailable">未安装或未运行</string>
+    <string name="tools_mobile_settings_adb_desc">经 Shizuku 以 ADB（shell）权限执行系统级操作：点击被拦截时 input 兜底（安全弹窗/自绘菜单）、uiautomator dump 全量界面 XML、am/pm 等。需先安装「Shizuku」应用并通过无线调试启动，再回来授权。</string>
+    <string name="tools_mobile_settings_adb_authorize">授权</string>
+    <string name="tools_mobile_settings_adb_authorize_desc">Shizuku 已在运行，点此弹出授权确认</string>
 </resources>

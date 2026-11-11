@@ -1,0 +1,108 @@
+package com.mine.minechat.navigation
+
+import android.app.Activity
+import android.media.projection.MediaProjectionManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.navigation3.runtime.EntryProviderScope
+import androidx.navigation3.runtime.NavBackStack
+import androidx.navigation3.runtime.NavKey
+import com.mine.minechat.core.domain.tool.HANIME_TOOL_ID
+import com.mine.minechat.core.mobile.MobileCaptureController
+import com.mine.minechat.feature.tools.HanimeSettingsScreen
+import com.mine.minechat.feature.tools.LocalToolsDetailScreen
+import com.mine.minechat.feature.tools.LocalToolsScreen
+import com.mine.minechat.feature.tools.McpServerDetailScreen
+import com.mine.minechat.feature.tools.McpServersScreen
+import com.mine.minechat.feature.tools.MobileSettingsScreen
+import com.mine.minechat.feature.tools.ToolsHubScreen
+import com.mine.minechat.feature.tools.navigation.HanimeSettingsRoute
+import com.mine.minechat.feature.tools.navigation.LocalToolsDetailRoute
+import com.mine.minechat.feature.tools.navigation.LocalToolsRoute
+import com.mine.minechat.feature.tools.navigation.MobileSettingsRoute
+import com.mine.minechat.feature.tools.navigation.McpServerDetailRoute
+import com.mine.minechat.feature.tools.navigation.McpServersRoute
+import com.mine.minechat.feature.tools.navigation.PluginPageRoute
+import com.mine.minechat.feature.tools.navigation.ToolsHubRoute
+
+// 工具家族 entry 装配（工具集合/插件/本地工具/组详情/组设置/MCP）——自 SettingsNavEntries 拆出守 300 硬门。
+internal fun EntryProviderScope<NavKey>.toolsEntries(
+    backStack: NavBackStack<NavKey>,
+    slots: DetailSnapshotSlots,
+) {
+    entry<ToolsHubRoute> {
+        ToolsHubScreen(
+            onBack = { backStack.removeLastOrNull() },
+            onToolSetClick = { groupId -> backStack.add(LocalToolsDetailRoute(groupId)) },
+            onServerClick = { server ->
+                slots.mcpServer.value = server
+                backStack.add(McpServerDetailRoute(server.id))
+            },
+            onOpenPlugin = { pluginId -> backStack.add(PluginPageRoute(pluginId)) },
+        )
+    }
+    entry<PluginPageRoute> { key ->
+        com.mine.minechat.feature.tools.PluginDetailScreen(
+            pluginId = key.pluginId,
+            onBack = { backStack.removeLastOrNull() },
+        )
+    }
+    entry<LocalToolsRoute> {
+        LocalToolsScreen(
+            onBack = { backStack.removeLastOrNull() },
+            onToolSetClick = { groupId -> backStack.add(LocalToolsDetailRoute(groupId)) },
+        )
+    }
+    entry<LocalToolsDetailRoute> { key ->
+        LocalToolsDetailScreen(
+            groupId = key.groupId,
+            onBack = { backStack.removeLastOrNull() },
+            // 设置按钮按 groupId 分流（页面内判断显示）：Hanime1 → Cookie 配置；Mobile use → 无障碍状态与启用引导
+            onSettingsClick = {
+                backStack.add(
+                    if (key.groupId == HANIME_TOOL_ID) HanimeSettingsRoute else MobileSettingsRoute,
+                )
+            },
+        )
+    }
+    entry<MobileSettingsRoute> {
+        // 视觉通道授权流（M2）：系统确认框 + 授权结果都由 app 壳承载——feature:tools 不依赖 core:mobile
+        val context = LocalContext.current
+        val captureLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.StartActivityForResult(),
+        ) { result ->
+            if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+                MobileCaptureController.start(context, result.resultCode, result.data!!)
+            }
+        }
+        MobileSettingsScreen(
+            onBack = { backStack.removeLastOrNull() },
+            onEnableCaptureClick = {
+                context.getSystemService(MediaProjectionManager::class.java)
+                    ?.let { captureLauncher.launch(it.createScreenCaptureIntent()) }
+            },
+        )
+    }
+    entry<HanimeSettingsRoute> {
+        HanimeSettingsScreen(
+            onBack = { backStack.removeLastOrNull() },
+        )
+    }
+    entry<McpServersRoute> {
+        McpServersScreen(
+            onBack = { backStack.removeLastOrNull() },
+            onServerClick = { server ->
+                slots.mcpServer.value = server
+                backStack.add(McpServerDetailRoute(server.id))
+            },
+        )
+    }
+    entry<McpServerDetailRoute> { key ->
+        McpServerDetailScreen(
+            serverId = key.serverId,
+            fallback = slots.mcpServer.value,
+            onBack = { backStack.removeLastOrNull() },
+        )
+    }
+}

@@ -1,0 +1,55 @@
+package com.mine.minechat.core.mobile
+
+import java.io.InputStream
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+// Shizuku UserService 执行体（M3 ADB 通道）：本类由 Shizuku 以 shell uid 加载运行，
+// Runtime.exec 执行单条命令（官方 newProcess 已私有化，UserService 是指定替代）。
+// ⚠ 类名被 R8 混淆后 ComponentName 反射加载即断链——keep 规则见 consumer-rules.pro。
+class MobileShellService : IMobileShellService.Stub() {
+
+    override fun exec(command: String, timeoutMs: Int): String {
+        return runCatching {
+            val process = Runtime.getRuntime().exec(arrayOf("sh", "-c", command))
+            var stdout = ""
+            var stderr = ""
+            val readers = listOf(
+                thread { stdout = readAll(process.inputStream) },
+                thread { stderr = readAll(process.errorStream) },
+            )
+            val exited = runCatching {
+                process.waitFor(timeoutMs.coerceAtLeast(1_000).toLong(), TimeUnit.MILLISECONDS)
+            }.getOrDefault(false)
+            if (!exited) process.destroy()
+            readers.forEach { reader -> runCatching { reader.join(JOIN_CAP_MS) } }
+            buildString {
+                append("exit=")
+                if (exited) {
+                    append(runCatching { process.exitValue() }.getOrDefault(FAILED_EXIT))
+                } else {
+                    append(FAILED_EXIT)
+                    append("\n[超时 已强杀]")
+                }
+                append('\n')
+                append(stdout.take(CAP))
+                if (stderr.isNotBlank()) append("\n[stderr] ").append(stderr.take(CAP))
+            }
+        }.getOrElse { "exit=$FAILED_EXIT\n执行失败：${it.message}" }
+    }
+
+    override fun destroy() {
+        // Shizuku 解绑回调：终止本进程（daemon=false 本就随调用方进程死，此处兜底）
+        thread { Runtime.getRuntime().exit(0) }.start()
+    }
+
+    private fun readAll(stream: InputStream): String = runCatching {
+        stream.use { it.readBytes().toString(Charsets.UTF_8) }
+    }.getOrDefault("")
+
+    companion object {
+        private const val FAILED_EXIT = -999
+        private const val CAP = 30_000
+        private const val JOIN_CAP_MS = 2_000L
+    }
+}

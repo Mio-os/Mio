@@ -141,11 +141,6 @@ internal fun ThinkingPreviewSection(body: String) {
             ),
             color = MaterialTheme.textColors.primary,
         )
-        Text(
-            text = stringResource(R.string.model_thinking_preview_hint),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.textColors.secondary,
-        )
     }
 }
 

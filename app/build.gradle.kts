@@ -131,6 +131,7 @@ dependencies {
     implementation(project(":core:knowledge"))
     implementation(project(":core:workenv"))
     implementation(project(":core:memory"))
+    implementation(project(":core:mobile"))
     implementation(project(":core:skill"))
     implementation(project(":core:automation"))
     implementation(project(":feature:automation"))

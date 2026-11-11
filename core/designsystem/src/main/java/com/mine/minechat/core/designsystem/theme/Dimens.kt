@@ -33,9 +33,6 @@ object Dimens {
     val tagLargeWidth = 40.dp
     val tagLargeHeight = 15.dp
     val tagLargeCorner = 7.5.dp
-    // 模型行放宽档（TagSize.META：宽自适应 = 内容 + 6×2，高内容撑 = 行高 16sp + 竖 1×2，胶囊 50%；ModelMetaTags 专用）
-    val tagMetaPaddingH = 6.dp
-    val tagMetaPaddingV = 1.dp
 
     // ── 实体图标（ui/component/EntityIcon · 全项目列表行首统一分发器）──
     val entityIconBase = 32.dp

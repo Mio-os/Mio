@@ -2,12 +2,11 @@ package com.mine.minechat.core.memory.consolidate
 
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
-import com.mine.minechat.core.model.ModelAbility
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.Provider
 
 // 沉淀整理的模型解析：模型 = 会话当前模型（回退助手默认），
-// 须 CHAT 类型 + TOOL 能力 + OpenAI 兼容 wire + 服务商启用，否则跳过并回可读原因。
+// 须 CHAT 类型 + OpenAI 兼容 wire + 服务商启用，否则跳过并回可读原因。
 internal data class MemoryModelContext(
     val wireId: String = "",
     val provider: Provider? = null,
@@ -23,9 +22,6 @@ internal suspend fun resolveConsolidationModel(
     val model = modelRepo.getById(modelId)
         ?: return MemoryModelContext(error = "模型已不存在（id=$modelId），跳过本次整理。")
     if (model.type != ModelType.CHAT) return MemoryModelContext(error = "模型非聊天类型，跳过本次整理。")
-    if (ModelAbility.TOOL !in model.abilities) {
-        return MemoryModelContext(error = "当前模型不支持工具调用（缺 TOOL 能力），跳过本次整理。")
-    }
     val provider = providerRepo.getById(model.providerId)
         ?: return MemoryModelContext(error = "模型所属服务商不存在，跳过本次整理。")
     if (provider.type != com.mine.minechat.core.model.ProviderType.OpenAI) {

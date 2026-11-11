@@ -137,8 +137,10 @@ internal class FlowTurnService(
         val nodeConfig = config.copy(runMode = com.mine.minechat.core.model.RunMode.DEFAULT)
         runner().generate(
             identity = identity,
-            assistant = assistant.copy(mainPromptOverride = node.prompt),
+            assistant = assistant,
             sessionConfig = nodeConfig,
+            // 节点指令走管线级按轮覆盖（原 mainPromptOverride 携带已随卡字段退役，2026-11-11）
+            systemPromptOverride = node.prompt,
             history = history,
             userInput = listOf(ChatMessagePart.Text(input?.takeIf { it.isNotBlank() } ?: "（上游无输出）")),
             onFirstToken = {},

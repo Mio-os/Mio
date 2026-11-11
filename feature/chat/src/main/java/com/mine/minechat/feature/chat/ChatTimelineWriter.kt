@@ -77,12 +77,19 @@ internal class ChatTimelineWriter(
 
     // 流式增量：交给合并窗口——窗口尾随补发，每个窗口至多落屏一次；[parts] 是全量快照，合并只影响「什么时候写」。
     fun updateParts(replyId: String, parts: List<ChatMessagePart>) {
-        coalescer.submit(replyId, parts)
+        coalescer.submitParts(replyId, parts)
+    }
+
+    // 流式期实时统计（req 数 / token 估算 / 活体耗时）：与内容共用同一合并窗口，各写各的槽。
+    fun updateLiveStats(replyId: String, usage: TokenUsage, stats: GenerationStats) {
+        coalescer.submitStats(replyId, usage, stats)
     }
 
     // 真正写 [_live]（合并窗口的唯一落点）。O(1) 一次 map 覆盖，**不重建消息列表**——叠加由派生流按需做。
-    private fun commitParts(replyId: String, parts: List<ChatMessagePart>) {
-        _live.update { m -> m[replyId]?.let { m + (replyId to it.copy(parts = parts)) } ?: m }
+    private fun commitParts(replyId: String, parts: List<ChatMessagePart>, usage: TokenUsage?, stats: GenerationStats?) {
+        _live.update { m ->
+            m[replyId]?.let { m + (replyId to it.copy(parts = parts, usage = usage, stats = stats)) } ?: m
+        }
     }
 
     // 摘掉在飞态（收尾终局；幂等——落库路径与宿主 `finally` 都会调）。先丢弃待补发，防「已摘除又补写」。

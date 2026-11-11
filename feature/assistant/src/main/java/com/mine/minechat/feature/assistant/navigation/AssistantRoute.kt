@@ -31,18 +31,6 @@ data class AssistantPromptRoute(val assistantId: String) : NavKey
 @Serializable
 data class AssistantAltGreetingsRoute(val assistantId: String) : NavKey
 
-// 角色卡·扩展字段子页：昵称 / 群聊开场白
-@Serializable
-data class AssistantCardExtensionsRoute(val assistantId: String) : NavKey
-
-// 角色卡·系统指令子页：Main Prompt 覆盖 / 后置指令
-@Serializable
-data class AssistantCardSystemRoute(val assistantId: String) : NavKey
-
-// 角色卡·附加信息子页：版本 / 作者 / 来源 / 备注 / 标签
-@Serializable
-data class AssistantCardMetaRoute(val assistantId: String) : NavKey
-
 // ── 共享元素转场 key：同一助手在转场两端用同一 key 配对飞行 ──
 
 // 头像 key：列表 → 详情 → 设定三页整元素飞行

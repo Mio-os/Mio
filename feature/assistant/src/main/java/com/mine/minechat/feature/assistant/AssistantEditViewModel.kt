@@ -67,19 +67,6 @@ class AssistantEditViewModel(
     fun onScenarioChange(value: String) = update { it.copy(scenario = value) }
     fun onFirstMessageChange(value: String) = update { it.copy(firstMessage = value) }
     fun onMesExamplesChange(value: String) = update { it.copy(mesExamples = value) }
-    fun onNicknameChange(value: String) = update { it.copy(nickname = value) }
-    fun onGroupGreetingsChange(value: String) = update {
-        it.copy(groupOnlyGreetings = value.lines().filter { line -> line.isNotBlank() })
-    }
-    fun onMainPromptOverrideChange(value: String) = update { it.copy(mainPromptOverride = value) }
-    fun onPostHistoryInstructionsChange(value: String) = update { it.copy(postHistoryInstructions = value) }
-    fun onCreatorNotesChange(value: String) = update { it.copy(creatorNotes = value) }
-    fun onCreatorChange(value: String) = update { it.copy(creator = value) }
-    fun onCharacterVersionChange(value: String) = update { it.copy(characterVersion = value) }
-    fun onSourceChange(value: String) = update { it.copy(source = value) }
-    fun onCardTagsChange(value: String) = update {
-        it.copy(cardTags = value.split(",").map { it.trim() }.filter { it.isNotBlank() })
-    }
 
     // 备用开场白：按序号改单条。
     fun onAlternateGreetingChange(index: Int, value: String) = update {

@@ -1,6 +1,10 @@
 package com.mine.minechat.core.agent.runtime
 
 import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import kotlin.math.min
 import kotlin.random.Random
 
@@ -48,6 +52,24 @@ object LlmRetryPolicy {
         val m = message ?: return false
         return listOf("connection", "timeout", "timed out", "reset", "unavailable", "overloaded", "eof", "提前断开")
             .any { m.contains(it, ignoreCase = true) }
+    }
+
+    // 重试原因（人话，UI 转圈旁直显）：状态码优先，其次异常族——用户至少知道「为什么在重试」。
+    // 429 是最常见的一档（请求过频），网络族按「连不上 / 超时 / 断开」分开说，避免统一糊成「网络错误」。
+    fun reasonOf(e: Throwable): String = when (e) {
+        is LlmRequestFailed -> when (e.statusCode) {
+            429 -> "429 请求过频"
+            408 -> "408 请求超时"
+            null -> "网络瞬断"
+            else -> "服务端错误 ${e.statusCode}"
+        }
+        // SocketTimeoutException / InterruptedIOException 是 IOException 的子类，必须先于父类分支
+        is SocketTimeoutException -> "请求超时"
+        is InterruptedIOException -> "请求超时"
+        is UnknownHostException -> "无法连接服务器"
+        is ConnectException -> "无法连接服务器"
+        is IOException -> "网络断开"
+        else -> "请求失败"
     }
 
     // 指数退避：1s × 2^n + 70%~130% 抖动；Retry-After 在场时取 max(指数, Retry-After)；均受上限约束。

@@ -118,22 +118,4 @@
     <string name="card_greetings_delete">删除</string>
     <string name="card_greetings_delete_confirm">确定删除第 %1$d 条备用开场白吗？</string>
     <string name="card_greetings_item_label">备用开场白 %1$d</string>
-    <string name="card_more_settings">更多设置</string>
-    <string name="card_extra_fields">扩展字段</string>
-    <string name="card_extra_fields_desc">昵称与群聊开场白</string>
-    <string name="card_system_instructions">系统指令</string>
-    <string name="card_system_instructions_desc">Main Prompt 覆盖与后置指令</string>
-    <string name="card_system_instructions_placeholder">用于覆盖预设中的 main prompt，通常留空</string>
-    <string name="card_additional_info">附加信息</string>
-    <string name="card_additional_info_desc">版本、作者、来源、备注与标签</string>
-    <string name="card_nickname">昵称</string>
-    <string name="card_nickname_placeholder">用于替代 {{char}}</string>
-    <string name="card_group_greeting">群聊开场白</string>
-    <string name="card_version">版本号</string>
-    <string name="card_author">作者</string>
-    <string name="card_source">来源</string>
-    <string name="card_source_placeholder">填写 ID 或 URL</string>
-    <string name="card_notes">备注</string>
-    <string name="card_tags">标签</string>
-    <string name="card_tags_placeholder">用英文逗号分隔，如 fantasy, elf, tsundere</string>
 </resources>

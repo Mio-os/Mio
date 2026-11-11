@@ -1,6 +1,7 @@
 package com.mine.minechat.core.workenv.linuxenv
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
@@ -18,13 +19,14 @@ internal class ShellSessionManager(
     private val strikes = ConcurrentHashMap<String, Int>()
     private val cooldownUntil = ConcurrentHashMap<String, Long>()
 
-    // 执行一条命令：会话优先、坏则降级；结果 mode 尾注 session|oneshot
+    // 执行一条命令：会话优先、坏则降级；结果 mode 尾注 session|oneshot。
+    // oneShot 为 suspend：单发叶子包 runInterruptible（协程取消 → 线程中断 → OneShotRunner 杀进程上抛）。
     suspend fun execute(
         sessionKey: String,
         command: String,
         timeoutMs: Long,
         sessionBuilder: () -> CommandSession?,
-        oneShot: (String, Long) -> ShellResult,
+        oneShot: suspend (String, Long) -> ShellResult,
     ): ShellResult = mutexFor(sessionKey).withLock {
         reapIfIdle(sessionKey)
         if (inCooldown(sessionKey)) return@withLock oneShot(command, timeoutMs)
@@ -41,8 +43,10 @@ internal class ShellSessionManager(
         if (session == null) return@withLock oneShot(command, timeoutMs)
 
         val started = now()
+        // 会话叶子包 runInterruptible：取消 → 线程中断 → poll 抛 InterruptedException → 收敛为
+        // CancellationException 落进下方杀会话分支——绝不走「污染降级」（取消时降级重跑 = 写命令双执行）。
         val outcome = try {
-            session.execute(command, timeoutMs)
+            runInterruptible { session.execute(command, timeoutMs) }
         } catch (e: CancellationException) {
             killAndDrop(sessionKey, session)
             throw e
@@ -83,11 +87,11 @@ internal class ShellSessionManager(
     }
 
     // 污染降级：计一次连坏（满 3 次进冷却期），当条改单发跑完
-    private fun degrade(
+    private suspend fun degrade(
         sessionKey: String,
         command: String,
         timeoutMs: Long,
-        oneShot: (String, Long) -> ShellResult,
+        oneShot: suspend (String, Long) -> ShellResult,
     ): ShellResult {
         val count = (strikes[sessionKey] ?: 0) + 1
         strikes[sessionKey] = count

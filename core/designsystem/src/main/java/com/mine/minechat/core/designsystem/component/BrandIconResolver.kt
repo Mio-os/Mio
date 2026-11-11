@@ -3,7 +3,8 @@ package com.mine.minechat.core.designsystem.component
 import android.content.Context
 import java.util.concurrent.ConcurrentHashMap
 
-// 品牌图标类别：决定 assets/icons 子目录与匹配规则（Provider/Tool 精确 slug + 别名，Model 正则 + 精确 + 别名）
+// 品牌图标类别：决定 assets/icons 子目录与匹配规则
+//（Provider/Tool = 精确 slug + 人工别名；Model = 名字归一化后查别名表，一图标一规则）
 enum class BrandIconType(val dir: String) {
     Provider("provider"),
     Model("model"),
@@ -52,7 +53,7 @@ object BrandIconResolver {
     // 剪影判定缓存：assets 路径 → 是否剪影稿（每文件只读一次文本）
     private val silhouetteCache = ConcurrentHashMap<String, Boolean>()
 
-    // 提供商/模型别名：只做确定性映射，不做子串；键/值都是 normalize 后的 slug
+    // 提供商/工具别名（模型不走这张表，见 MODEL_ICON_ALIASES）：只做确定性映射，不做子串；键/值都是 normalize 后的 slug
     internal val aliases = mapOf(
         "claude" to "anthropic",
         "anthropicclaude" to "anthropic",
@@ -98,15 +99,11 @@ object BrandIconResolver {
                 return fileFor(providerIconKeyFor(key, map.keys))
             }
             BrandIconType.Model -> {
-                // 剔除最后一个 '/' 之前的内容：'/ 前是网关溯源标签，非模型本体
-                val realName = name.substringAfterLast('/')
-                val realKey = normalize(realName)
-                if (realKey.isEmpty()) return null
-                // 只做 正则 → 精确 → 别名；不做模糊子串
-                matchBrand(realName.lowercase())?.let { brand -> fileFor(normalize(brand))?.let { return it } }
-                fileFor(realKey)?.let { return it }
-                fileFor(aliases[realKey])?.let { return it }
-                return null
+                // 模型名归一化（剥前缀 → 截到首个非字母数字字符 → 小写）后查别名表；
+                // 不做正则、不做子串、不做模糊匹配（规则即数据，见 MODEL_ICON_ALIASES）
+                val modelKey = modelKeyOf(name)
+                if (modelKey.isEmpty()) return null
+                return fileFor(modelIconKeyFor(modelKey, map.keys))
             }
             BrandIconType.Tool -> {
                 // 工具名是代码注册的固定标识：精确 + 别名即够
@@ -136,82 +133,41 @@ object BrandIconResolver {
         return value
     }
 
-    // 品牌对应的资产文件名基名，未命中返回 null；顺序靠前者更具体
-    private fun matchBrand(lower: String): String? = when {
-        BRAND_OPENAI.containsMatchIn(lower) -> "openai"
-        BRAND_GEMINI.containsMatchIn(lower) -> "gemini"
-        BRAND_GOOGLE.containsMatchIn(lower) -> "google"
-        BRAND_CLAUDE.containsMatchIn(lower) -> "claude"
-        BRAND_ANTHROPIC.containsMatchIn(lower) -> "claude"
-        BRAND_DEEPSEEK.containsMatchIn(lower) -> "deepseek"
-        BRAND_QWEN.containsMatchIn(lower) -> "qwen"
-        BRAND_GROK.containsMatchIn(lower) -> "grok"
-        BRAND_XAI.containsMatchIn(lower) -> "xai"
-        BRAND_DOUBAO.containsMatchIn(lower) -> "doubao"
-        BRAND_OPENROUTER.containsMatchIn(lower) -> "openrouter"
-        BRAND_ZHIPU.containsMatchIn(lower) -> "zhipu"
-        BRAND_MISTRAL.containsMatchIn(lower) -> "mistral"
-        BRAND_OLLAMA.containsMatchIn(lower) -> "ollama"
-        BRAND_META.containsMatchIn(lower) -> "meta"
-        BRAND_HUNYUAN.containsMatchIn(lower) -> "hunyuan"
-        BRAND_GEMMA.containsMatchIn(lower) -> "gemma"
-        BRAND_PERPLEXITY.containsMatchIn(lower) -> "perplexity"
-        BRAND_MINIMAX.containsMatchIn(lower) -> "minimax"
-        BRAND_KIMI.containsMatchIn(lower) -> "kimi"
-        BRAND_MOONSHOT.containsMatchIn(lower) -> "moonshot"
-        BRAND_STEP.containsMatchIn(lower) -> "stepfun"
-        BRAND_INTERN.containsMatchIn(lower) -> "internlm"
-        BRAND_COHERE.containsMatchIn(lower) -> "cohere"
-        BRAND_CEREBRAS.containsMatchIn(lower) -> "cerebras"
-        BRAND_NVIDIA.containsMatchIn(lower) -> "nvidia"
-        BRAND_GROQ.containsMatchIn(lower) -> "groq"
-        BRAND_SILICON.containsMatchIn(lower) -> "siliconcloud"
-        BRAND_AIHUBMIX.containsMatchIn(lower) -> "aihubmix"
-        BRAND_BYTEDANCE.containsMatchIn(lower) -> "bytedance"
-        BRAND_ALIYUN.containsMatchIn(lower) -> "alibabacloud"
-        BRAND_BAIDU.containsMatchIn(lower) -> "baidu"
-        BRAND_GITHUB.containsMatchIn(lower) -> "github"
-        BRAND_CLOUDFLARE.containsMatchIn(lower) -> "cloudflare"
-        BRAND_AGNES.containsMatchIn(lower) -> "agnesai"
-        else -> null
+    // 模型名归一化（模型图标的唯一匹配入口）：
+    // 1) 只保留最后一个 '/' 之后 —— 任意多级网关前缀都能剥（xxx/yyyy/zai-org/GLM-5.3-Flash → GLM-5.3-Flash）
+    // 2) 从首字符起连续取「英文字母 / 数字」，撞到第一个别的字符即停（不枚举连接符：横杠/点/下划线/空格谁挡停谁）
+    // 3) 小写
+    // 例：GLM-5.3-Flash → GLM → glm；GPT-4o → GPT → gpt；hy3 → hy3；hybrid → hybrid（不截断）
+    internal fun modelKeyOf(name: String): String {
+        val tail = name.substringAfterLast('/')
+        val head = tail.takeWhile { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }
+        return head.lowercase()
     }
 
-    // 品牌正则（作用在 lowercased 原始名上）
-    private val BRAND_OPENAI = Regex("(gpt|openai|o\\d)")
-    private val BRAND_GEMINI = Regex("gemini|nano-banana")
-    private val BRAND_GOOGLE = Regex("google")
-    private val BRAND_CLAUDE = Regex("claude")
-    private val BRAND_ANTHROPIC = Regex("anthropic")
-    private val BRAND_DEEPSEEK = Regex("deepseek")
-    private val BRAND_QWEN = Regex("qwen|qwq|qvq|tongyi")
-    private val BRAND_GROK = Regex("grok")
-    private val BRAND_XAI = Regex("xai")
-    private val BRAND_DOUBAO = Regex("doubao")
-    private val BRAND_OPENROUTER = Regex("openrouter")
-    private val BRAND_ZHIPU = Regex("zhipu|glm|智谱")
-    private val BRAND_MISTRAL = Regex("mistral")
-    private val BRAND_OLLAMA = Regex("ollama")
-    private val BRAND_META = Regex("meta\\b|(?<!o)llama")
-    private val BRAND_HUNYUAN = Regex("hunyuan|tencent|混元")
-    private val BRAND_GEMMA = Regex("gemma")
-    private val BRAND_PERPLEXITY = Regex("perplexity")
-    private val BRAND_MINIMAX = Regex("minimax")
-    private val BRAND_KIMI = Regex("kimi")
-    private val BRAND_MOONSHOT = Regex("moonshot|月之暗面")
-    private val BRAND_STEP = Regex("stepfun|阶跃|step[- ]?\\d")
-    private val BRAND_INTERN = Regex("intern|书生")
-    private val BRAND_COHERE = Regex("cohere|command")
-    private val BRAND_CEREBRAS = Regex("cerebras")
-    private val BRAND_NVIDIA = Regex("nvidia")
-    private val BRAND_GROQ = Regex("groq")
-    private val BRAND_SILICON = Regex("silicon|硅基")
-    private val BRAND_AIHUBMIX = Regex("aihubmix")
-    private val BRAND_BYTEDANCE = Regex("bytedance|火山")
-    private val BRAND_ALIYUN = Regex("aliyun|阿里云|百炼|bailian")
-    private val BRAND_BAIDU = Regex("baidu|文心|wenxin|ernie")
-    private val BRAND_GITHUB = Regex("github")
-    private val BRAND_CLOUDFLARE = Regex("cloudflare")
-    private val BRAND_AGNES = Regex("agnes")
+    // 模型图标匹配：归一化名与某图标的别名集合任一成员**完全相等** ⇒ 该图标；
+    // 别名表未命中则按图标基名 1:1（即「没说的一律 1:1」）。
+    // 纯函数，JVM 可测；禁止加任何正则 / 子串 / 前缀 / 最长匹配
+    internal fun modelIconKeyFor(key: String, availableKeys: Set<String>): String? {
+        if (key.isEmpty()) return null
+        MODEL_ICON_ALIASES.entries.firstOrNull { key in it.value }?.let { entry ->
+            if (entry.key in availableKeys) return entry.key
+        }
+        return key.takeIf { it in availableKeys }
+    }
+
+    // 模型图标别名表（单一权威源）：key = 图标文件名基名（已去 -color / -on-dark / -on-light 后缀），
+    // value = 该图标额外认的模型名。图标自己的基名天然命中，此表只增补「同一个图标的其它叫法」。
+    // ⚠ 别名只准写字面英文/数字：归一化会把中文起点截成空串（混元 这类中文名永远命不中）。
+    internal val MODEL_ICON_ALIASES: Map<String, Set<String>> = mapOf(
+        // 混元：HY3 / HY4 两个短型号 + 腾讯系旧名，共用同一枚图标（裸 hy 不登记——hybrid 之类不得被带走）
+        "hunyuan" to setOf("hy3", "hy4", "tencent"),
+        // OpenAI：GPT 系只认 gpt 一条（o1/o3 这类型号名不单独登记，命中不了就回落首字母）
+        "openai" to setOf("gpt"),
+        // AgnesAI：agnes 是同一家的短写法
+        "agnesai" to setOf("agnes"),
+        // Qwen：版本号粘在品牌词上的命名族（qwen3/qwen3.5/qwen3.7/qwen3.8 剥完都是 qwen3；qwen 3.6 剥完是 qwen 本身）
+        "qwen" to setOf("qwen3", "qwen4"),
+    )
 
     private fun cacheFor(context: Context): Map<BrandIconType, Map<String, AssetVariants>> =
         cached ?: load(context).also { cached = it }

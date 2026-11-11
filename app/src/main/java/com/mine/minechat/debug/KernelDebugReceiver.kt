@@ -51,6 +51,7 @@ class KernelDebugReceiver : BroadcastReceiver() {
                 is KernelEvent.NodeEnded -> Log.i(TAG, "  🔶 [$sid] NODE_END ${event.name}")
                 is KernelEvent.ModelChanged -> Log.i(TAG, "  🔁 [$sid] MODEL ${event.fromModelId.take(12)} → ${event.toModelId.take(12)}")
                 is KernelEvent.PartsSnapshot -> {} // 高频快照（每 delta 一次），不打日志防刷屏
+                is KernelEvent.LiveStats -> {} // 高频实时统计（每 delta 一次），同上不打
             }
         }
     }

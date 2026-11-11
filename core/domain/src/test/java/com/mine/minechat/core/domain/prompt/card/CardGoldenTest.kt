@@ -16,7 +16,8 @@ import org.junit.jupiter.api.Test
 import java.util.Base64
 
 // golden 单测：读 card_golden.json（7 用例，Python 合成），走 CharacterCardJsonParser 完整容器层
-// 逐字节断言 16 字段 / 内嵌书 / 内嵌正则，与 Python 基准对拍。
+// 逐字节断言 7 字段 / 内嵌书 / 内嵌正则，与 Python 基准对拍。
+// 2026-11-11 卡字段裁剪：只对拍保留七字段（系统指令/附加信息等九项已退役）。
 class CardGoldenTest {
 
     private val cases: JsonArray = Json.parseToJsonElement(
@@ -47,18 +48,7 @@ class CardGoldenTest {
         assertEquals(e.str("scenario"), f.scenario, "$id scenario")
         assertEquals(e.str("firstMessage"), f.firstMessage, "$id firstMessage")
         assertEquals(e.str("mesExamples"), f.mesExamples, "$id mesExamples")
-        assertEquals(e.str("systemPrompt"), f.systemPrompt, "$id systemPrompt")
-        assertEquals(
-            e.str("postHistoryInstructions"), f.postHistoryInstructions,
-            "$id postHistoryInstructions")
-        assertEquals(e.str("creatorNotes"), f.creatorNotes, "$id creatorNotes")
         assertEquals(e.strList("alternateGreetings"), f.alternateGreetings, "$id alternateGreetings")
-        assertEquals(e.strList("groupOnlyGreetings"), f.groupOnlyGreetings, "$id groupOnlyGreetings")
-        assertEquals(e.str("nickname"), f.nickname, "$id nickname")
-        assertEquals(e.strList("tags"), f.tags, "$id tags")
-        assertEquals(e.str("creator"), f.creator, "$id creator")
-        assertEquals(e.str("characterVersion"), f.characterVersion, "$id characterVersion")
-        assertEquals(e.str("source"), f.source, "$id source")
     }
 
     private fun assertBook(id: String, e: kotlinx.serialization.json.JsonElement?, actual: ImportedBook?) {

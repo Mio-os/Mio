@@ -4,6 +4,7 @@ import com.mine.minechat.core.model.LinuxEnvStatus
 import com.mine.minechat.core.workenv.probe.BinaryLocator
 import com.mine.minechat.core.workenv.store.WorkEnvStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -125,13 +126,18 @@ class ShellExecutor(
         null
     }
 
-    private fun runOneShot(prep: Prep, command: String, timeoutMs: Long): ShellResult {
+    // 单发执行（会话路径经 Manager 的 oneShot 回调进来；后台作业走 executeDetached）：
+    // 阻塞叶子包 runInterruptible——协程取消（用户按停止）→ 线程中断 → OneShotRunner
+    // 的 InterruptedException 分支杀进程上抛 → 收敛为 CancellationException，命令不再跑到超时。
+    private suspend fun runOneShot(prep: Prep, command: String, timeoutMs: Long): ShellResult {
         val started = System.currentTimeMillis()
-        val outcome = OneShotRunner.run(
-            argv = argv(prep, ProotCommand.oneshotTail(prep.cwd, command)),
-            env = env(prep),
-            timeoutMs = timeoutMs,
-        )
+        val outcome = runInterruptible {
+            OneShotRunner.run(
+                argv = argv(prep, ProotCommand.oneshotTail(prep.cwd, command)),
+                env = env(prep),
+                timeoutMs = timeoutMs,
+            )
+        }
         return ShellResult(
             exit = outcome.exit,
             output = outcome.output,

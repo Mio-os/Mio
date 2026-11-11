@@ -6,7 +6,6 @@ import com.mine.minechat.core.domain.tool.SubagentLiveBus
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatSession
-import com.mine.minechat.core.model.ModelAbility
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
@@ -28,7 +27,6 @@ class AgentRunToolTest {
 
     private val model = ModelInfo(
         id = "m1", wireId = "wire-1", name = "小模型", providerId = "p1",
-        abilities = setOf(ModelAbility.TOOL),
     )
     private val provider = Provider(id = "p1", name = "测试商", type = ProviderType.OpenAI, enabled = true)
 
@@ -114,7 +112,7 @@ class AgentRunToolTest {
     @Test
     fun `标题与模型覆盖落库`() = runBlocking {
         val fakes = fakesWithContext()
-        fakes.models.add(ModelInfo(id = "m2", wireId = "wire-2", name = "另一模型", providerId = "p1", abilities = setOf(ModelAbility.TOOL)))
+        fakes.models.add(ModelInfo(id = "m2", wireId = "wire-2", name = "另一模型", providerId = "p1"))
 
         val result = tool(fakes).invokeWith(
             buildJsonObject {

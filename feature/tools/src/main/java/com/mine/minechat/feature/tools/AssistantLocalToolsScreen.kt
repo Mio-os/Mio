@@ -29,6 +29,7 @@ import com.mine.minechat.feature.tools.component.ImageModelBindDialog
 import com.mine.minechat.feature.tools.component.ImageToolsSection
 import com.mine.minechat.feature.tools.component.KnowledgeBindDialog
 import com.mine.minechat.feature.tools.component.MemoryToolsSection
+import com.mine.minechat.feature.tools.component.MobileToolsSection
 import com.mine.minechat.feature.tools.component.SearchToolsSection
 import com.mine.minechat.feature.tools.component.SkillToolsSection
 import com.mine.minechat.feature.tools.component.WorkEnvBindDialog
@@ -79,6 +80,8 @@ fun AssistantLocalToolsScreen(
         SkillToolsSection(config = config, onToggleTool = viewModel::onToggleTool)
         // Agent 分区：派发子代理 / 任务清单 / 定时唤醒三开关同区
         AgentToolsSection(config = config, onToggleTool = viewModel::onToggleTool)
+        // Mobile use 分区：手机自动化操控（mobile_* 十一件）
+        MobileToolsSection(config = config, onToggleTool = viewModel::onToggleTool)
     }
 
     config?.let { current ->
@@ -192,5 +195,6 @@ private fun AssistantLocalToolsPreview() {
         MemoryToolsSection(config = config, onToggleTool = { _, _ -> })
         SkillToolsSection(config = config, onToggleTool = { _, _ -> })
         AgentToolsSection(config = config, onToggleTool = { _, _ -> })
+        MobileToolsSection(config = config, onToggleTool = { _, _ -> })
     }
 }

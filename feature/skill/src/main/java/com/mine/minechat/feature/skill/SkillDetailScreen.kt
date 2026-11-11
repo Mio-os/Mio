@@ -24,16 +24,16 @@ import com.mine.minechat.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.minechat.core.designsystem.component.EmptyStateHint
 import com.mine.minechat.core.designsystem.component.EntityActionSheet
 import com.mine.minechat.core.designsystem.component.EntityCard
+import com.mine.minechat.core.designsystem.component.NewEntryDialog
 import com.mine.minechat.core.designsystem.component.SheetAction
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.SkillFileEntry
-import com.mine.minechat.feature.skill.component.SkillCreateEntryDialog
 import org.koin.androidx.compose.koinViewModel
 
-// 技能详情页薄壳：展示该技能的文件资产（目录级浏览），点文件进编辑页；右上 + 新建文件/文件夹
+// 技能详情页薄壳：展示该技能的文件资产（目录级浏览），点文件进编辑页；右上「+」直开新建弹窗
 @Composable
 fun SkillDetailScreen(
     skillName: String,
@@ -54,39 +54,33 @@ fun SkillDetailScreen(
             }
         },
         onNavigateUp = viewModel::navigateUp,
-        onCreateClick = viewModel::onCreateClick,
-        onCreateFileClick = viewModel::onCreateFileClick,
-        onCreateFolderClick = viewModel::onCreateFolderClick,
-        onNameChange = viewModel::onNameChange,
+        onCreateEntry = viewModel::onCreateEntry,
         onDialogDismiss = viewModel::onDialogDismiss,
-        onCreateConfirm = viewModel::onCreateConfirm,
         onDeleteRequest = viewModel::onDeleteRequest,
         onDeleteConfirm = viewModel::onDeleteConfirm,
     )
 }
 
-// 详情页主体：SettingsPage + 顶栏加号 + 路径行 + 条目列 + 弹层/弹窗
+// 详情页主体：SettingsPage + 顶栏加号 + 路径行 + 条目列 + 新建/删除弹窗
 @Composable
 private fun SkillDetailScreenContent(
     uiState: SkillDetailUiState,
     onBack: () -> Unit,
     onEntryClick: (SkillFileEntry) -> Unit,
     onNavigateUp: () -> Unit,
-    onCreateClick: () -> Unit,
-    onCreateFileClick: () -> Unit,
-    onCreateFolderClick: () -> Unit,
-    onNameChange: (String) -> Unit,
+    onCreateEntry: (name: String, isDirectory: Boolean) -> Unit,
     onDialogDismiss: () -> Unit,
-    onCreateConfirm: () -> Unit,
     onDeleteRequest: (SkillFileEntry) -> Unit,
     onDeleteConfirm: () -> Unit,
 ) {
     var menuFor by remember { mutableStateOf<SkillFileEntry?>(null) }
+    // 新建弹窗 = 页面局部态（对齐工作区格式：草稿住公共 NewEntryDialog 本件）
+    var showCreateDialog by remember { mutableStateOf(false) }
     SettingsPage(
         title = uiState.skillName.ifBlank { stringResource(R.string.skill_title) },
         onBack = onBack,
         topBarActions = {
-            IconButton(onClick = onCreateClick) {
+            IconButton(onClick = { showCreateDialog = true }) {
                 Icon(
                     imageVector = AppIcons.Add,
                     contentDescription = stringResource(R.string.skill_create_entry),
@@ -102,32 +96,13 @@ private fun SkillDetailScreenContent(
             onMoreClick = { menuFor = it },
         )
     }
-    if (uiState.showCreateSheet) {
-        EntityActionSheet(
-            title = stringResource(R.string.skill_create_entry),
-            onDismiss = onDialogDismiss,
-            actions = listOf(
-                SheetAction(
-                    icon = AppIcons.Settings_Edit,
-                    label = stringResource(R.string.skill_create_file),
-                    onClick = onCreateFileClick,
-                ),
-                SheetAction(
-                    icon = AppIcons.Workenv_Folder,
-                    label = stringResource(R.string.skill_create_folder),
-                    onClick = onCreateFolderClick,
-                ),
-            ),
-        )
-    }
-    if (uiState.showCreateDialog) {
-        SkillCreateEntryDialog(
-            isFile = uiState.createFileKind,
-            name = uiState.createName,
-            canSubmit = uiState.canCreate,
-            onNameChange = onNameChange,
-            onDismiss = onDialogDismiss,
-            onConfirm = onCreateConfirm,
+    if (showCreateDialog) {
+        NewEntryDialog(
+            onConfirm = { name, isDirectory ->
+                showCreateDialog = false
+                onCreateEntry(name, isDirectory)
+            },
+            onDismiss = { showCreateDialog = false },
         )
     }
     menuFor?.let { target ->
@@ -235,12 +210,8 @@ private fun SkillDetailScreenPreview() {
             onBack = {},
             onEntryClick = {},
             onNavigateUp = {},
-            onCreateClick = {},
-            onCreateFileClick = {},
-            onCreateFolderClick = {},
-            onNameChange = {},
+            onCreateEntry = { _, _ -> },
             onDialogDismiss = {},
-            onCreateConfirm = {},
             onDeleteRequest = {},
             onDeleteConfirm = {},
         )

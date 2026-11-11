@@ -8,11 +8,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -181,26 +180,6 @@ private fun StatsPeekPopup(edgeAligned: Boolean, blockHeightPx: Int, content: @C
                 modifier = Modifier.width(IntrinsicSize.Max).padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
                 content()
-            }
-        }
-    }
-}
-
-// 统计行占位：与真行同构的空骨架（行高逐字节一致，禁写死 dp），流式期撑住终态行高，
-// 生成结束同帧换装真行；零内容零交互
-@Composable
-internal fun MessageStatsLinePlaceholder() {
-    // 与真行同构：两块 + 同一 StatsBlockGap
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(StatsBlockGap),
-        modifier = Modifier.padding(horizontal = StatsRowPaddingH),
-    ) {
-        repeat(2) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.size(StatsIconSize))
-                Spacer(Modifier.width(StatsItemGap))
-                Text(text = "", style = MaterialTheme.typography.labelSmall)
             }
         }
     }

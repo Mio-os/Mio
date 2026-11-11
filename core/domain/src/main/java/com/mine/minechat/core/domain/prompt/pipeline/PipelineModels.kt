@@ -17,9 +17,9 @@ import com.mine.minechat.core.model.WorldInfoPosition
 internal fun nz(t: String): String = t.replace("\r\n", "\n").replace("\r", "\n")
 
 // 过宏的角色卡字段清单（assembler 步骤 3 CF 循环键，顺序一致）。
+// 2026-11-11 裁剪：system_prompt/post_history_instructions/creator_notes 已随卡字段退役
 internal val CF_KEYS = listOf(
-    "name", "description", "personality", "scenario", "first_mes",
-    "mes_example", "system_prompt", "post_history_instructions", "creator_notes")
+    "name", "description", "personality", "scenario", "first_mes", "mes_example")
 
 // 角色卡管线视图（card['data'] 单源），经 field/withField 以 ST JSON 键名访问（校验/覆盖用）。
 data class PipelineCard(
@@ -31,12 +31,6 @@ data class PipelineCard(
     val firstMes: String = "",
     // mes_example 对话示例（dialogueExamples 槽 / {{mesExamplesRaw}} 宏）。
     val mesExample: String = "",
-    // system_prompt：非空时覆盖预设 main 槽（{{charPrompt}} 宏）。
-    val systemPrompt: String = "",
-    // post_history_instructions：非空时写 jailbreak 槽（{{charInstruction}}/{{jailbreak}} 宏）。
-    val postHistoryInstructions: String = "",
-    val creatorNotes: String = "",
-    val characterVersion: String = "",
 ) {
     // ST 键名 → 字段值；未知键 null。
     fun field(stKey: String): String? = when (stKey) {
@@ -46,10 +40,6 @@ data class PipelineCard(
         "scenario" -> scenario
         "first_mes" -> firstMes
         "mes_example" -> mesExample
-        "system_prompt" -> systemPrompt
-        "post_history_instructions" -> postHistoryInstructions
-        "creator_notes" -> creatorNotes
-        "character_version" -> characterVersion
         else -> null
     }
 
@@ -61,10 +51,6 @@ data class PipelineCard(
         "scenario" -> copy(scenario = value)
         "first_mes" -> copy(firstMes = value)
         "mes_example" -> copy(mesExample = value)
-        "system_prompt" -> copy(systemPrompt = value)
-        "post_history_instructions" -> copy(postHistoryInstructions = value)
-        "creator_notes" -> copy(creatorNotes = value)
-        "character_version" -> copy(characterVersion = value)
         else -> this
     }
 }
@@ -158,6 +144,9 @@ data class PipelineConfig(
     val model: String = "",
     // 历史包装规则 role → 模板（{content} 占位）。
     val historyWrap: Map<String, String> = emptyMap(),
+    // 管线级系统提示覆盖（MineChat 原生，2026-11-11）：非空时作为首条 system 消息注入（流程节点 prompt 通道；
+    // 系统提示的常驻载体是预设，本覆盖只服务按轮指令，不经助手/卡字段）。
+    val systemPromptOverride: String = "",
     // 扩展提示词（键见 PromptBuilder.EXT_KEYS；空白值跳过）。
     val extensionPrompts: Map<String, String> = emptyMap(),
     // 手动采样三件套（仅 usePresetSampling=false 或无预设时进结果）；null = 未设、键不进请求体。

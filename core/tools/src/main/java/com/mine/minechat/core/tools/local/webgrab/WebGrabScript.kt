@@ -1,11 +1,26 @@
 package com.mine.minechat.core.tools.local.webgrab
 
-// 抓取格式（工具第 2 参）：markdown（默认，正文清洗）/ html（整页源码）/ text（纯文本）。
-internal enum class GrabFormat(val wire: String) {
-    MARKDOWN("markdown"),
-    HTML("html"),
-    TEXT("text"),
-    ;
+// 抓取格式：markdown（默认，正文清洗）/ html（整页源码）/ text（纯文本）三档对外；
+// Custom = 内部结构化抽取档（谷歌工具组用，不经 parse 对外解析）——produceJs 自带
+// __dshBuf 赋值与长度尾巴，产出 JSON 单串，走同一条分块读回链路。
+internal sealed interface GrabFormat {
+    val wire: String
+
+    data object MARKDOWN : GrabFormat {
+        override val wire = "markdown"
+    }
+
+    data object HTML : GrabFormat {
+        override val wire = "html"
+    }
+
+    data object TEXT : GrabFormat {
+        override val wire = "text"
+    }
+
+    data class Custom(val produceJs: String) : GrabFormat {
+        override val wire = "custom"
+    }
 
     companion object {
         // 宽松解析：接受 md/markdown/HTML/text/纯文本等写法，未知值回 null（调用方报可读错误）。

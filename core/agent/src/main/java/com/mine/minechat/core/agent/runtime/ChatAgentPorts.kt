@@ -13,14 +13,11 @@ import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.core.domain.toolloop.ToolLoopBudget
 import com.mine.minechat.core.domain.toolloop.ToolLoopCompactor
 import com.mine.minechat.core.model.Assistant
-import com.mine.minechat.core.model.BlockKind
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
-import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.ChatStreamRequest
 import com.mine.minechat.core.model.GenerationStats
 import com.mine.minechat.core.model.GenerationStatsCollector
-import com.mine.minechat.core.model.NativeBlock
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.SessionConfig
@@ -89,6 +86,7 @@ class ChatAgentPorts(
         streamStarted = false
         sawRoundContent = false
         stats.onRoundStart(System.currentTimeMillis())
+        emitLiveStats(stats, streamListener) // 请求已发出：req 数此刻 +1（不等首 token）
         var retries = 0
         while (true) {
             try {
@@ -112,7 +110,10 @@ class ChatAgentPorts(
                 val decision = LlmRetryPolicy.classify(e, sawRoundContent, retries)
                 if (decision is LlmRetryPolicy.Decision.Retry) {
                     retries++
-                    if (ProbeGate.ON) MineLog.w("MineChat", "[重试] step=$step 第 $retries/${LlmRetryPolicy.MAX_RETRIES} 次（${e.message?.take(40)}），${decision.delayMs}ms 后重试")
+                    val reason = LlmRetryPolicy.reasonOf(e)
+                    if (ProbeGate.ON) MineLog.w("MineChat", "[重试] step=$step 第 $retries/${LlmRetryPolicy.MAX_RETRIES} 次（$reason），${decision.delayMs}ms 后重试")
+                    // 重试是事实、不是内部细节：上报内核，UI 在转圈旁显次数与原因（本轮相位不动，仍是等首字）
+                    streamListener.onRetry(retries, LlmRetryPolicy.MAX_RETRIES, reason, decision.delayMs)
                     kotlinx.coroutines.delay(decision.delayMs)
                     continue
                 }
@@ -134,13 +135,15 @@ class ChatAgentPorts(
             streamListener.onModelChanged(prevModel, cur.model.id)
         }
         lastModelId = cur.model.id
-        val toolCalls = mutableListOf<ToolCall>()
-        val nativeBlocks = mutableListOf<NativeBlock>()
-        val roundTexts = mutableListOf<String>()
-        // 本轮思考原文：思考回传开时随 in-loop assistant 消息发回（DeepSeek 系工具序列要求 reasoning_content）
-        val roundThinking = StringBuilder()
-        var blockOrder: List<BlockKind> = emptyList()
-        var usage: TokenUsage? = null
+        // 逐事件应用器（拆至 RoundStreamApplier.kt）：内容落 parts + 实时统计上报；
+        // sawRoundContent/markStreamStarted 是跨重试状态，经 onContent 回调回这里
+        val applier = RoundStreamApplier(
+            parts = parts,
+            stats = stats,
+            onDelta = onDelta,
+            streamListener = streamListener,
+            onContent = { sawRoundContent = true; markStreamStarted() },
+        )
         chatStreamRepo.stream(
             ChatStreamRequest(
                 messages = messages,
@@ -153,66 +156,21 @@ class ChatAgentPorts(
                 topP = sampling?.topP?.toFloat() ?: cur.model.topP,
                 extraBody = (cur.model.thinking ?: cur.provider.type.defaultThinking()).buildExtraBody(),
             ),
-        ).collect { event ->
-            when (event) {
-                is ChatStreamEvent.ThinkingDelta -> {
-                    markStreamStarted()
-                    sawRoundContent = true
-                    roundThinking.append(event.text)
-                    appendPart(parts, ChatMessagePart.Thinking(event.text, createdAt = System.currentTimeMillis()))
-                    onDelta(parts.toList())
-                    streamListener.onThinkingDelta(event.text)
-                    streamListener.onPartsSnapshot(parts.toList())
-                }
-                is ChatStreamEvent.TextDelta -> {
-                    markStreamStarted()
-                    sawRoundContent = true
-                    roundTexts.add(event.text)
-                    appendPart(parts, ChatMessagePart.Text(event.text))
-                    onDelta(parts.toList())
-                    streamListener.onTextDelta(event.text)
-                    streamListener.onPartsSnapshot(parts.toList())
-                }
-                is ChatStreamEvent.ToolCallStart -> {
-                    markStreamStarted()
-                    sawRoundContent = true
-                    closeOpenThinking(parts)
-                    parts.add(ChatMessagePart.Tool(event.name, running = true))
-                    onDelta(parts.toList())
-                    streamListener.onToolCallStart(event.name, "")
-                    // 工具占位帧必须进投影（否则工具行不出现、思考块计时不停）
-                    streamListener.onPartsSnapshot(parts.toList())
-                }
-                is ChatStreamEvent.ToolCalls -> toolCalls.addAll(event.calls)
-                is ChatStreamEvent.NativeBlockReceived -> {
-                    nativeBlocks.add(event.block)
-                    attachThinkingSignature(parts, event.block)
-                }
-                is ChatStreamEvent.ContentOrder -> blockOrder = event.kinds
-                is ChatStreamEvent.Done -> {
-                    usage = event.usage
-                    event.usage?.let { stats.onUsage(it) }
-                }
-                // 带状态码抛出（LlmRetryPolicy 据此分类重试）
-                is ChatStreamEvent.Failed -> throw LlmRetryPolicy.LlmRequestFailed(
-                    event.statusCode, event.retryAfterMs, "生成失败：${event.message}",
-                )
-            }
-        }
+        ).collect { applier.apply(it) }
         stats.onRoundEnd(System.currentTimeMillis())
-        lastRoundUsage = usage
+        lastRoundUsage = applier.usage
         return AgentStepResult(
-            text = roundTexts.joinToString(""),
-            toolCalls = toolCalls,
-            usage = usage,
+            text = applier.texts.joinToString(""),
+            toolCalls = applier.toolCalls,
+            usage = applier.usage,
             // 原样回传（Claude 工具回环要求块序与签名不得改写）；reasoning = 思考回传（提供商开关，OpenAI 消费）
             assistant = PromptMessage(
                 role = "assistant",
-                texts = roundTexts.joinToString("").takeIf { it.isNotBlank() }?.let { listOf(it) } ?: emptyList(),
-                toolCalls = toolCalls,
-                nativeBlocks = nativeBlocks,
-                blockOrder = blockOrder,
-                reasoning = roundThinking.toString().takeIf { it.isNotEmpty() && cur.provider.thinkingPassback } ?: "",
+                texts = applier.texts.joinToString("").takeIf { it.isNotBlank() }?.let { listOf(it) } ?: emptyList(),
+                toolCalls = applier.toolCalls,
+                nativeBlocks = applier.nativeBlocks,
+                blockOrder = applier.blockOrder,
+                reasoning = applier.thinking.toString().takeIf { it.isNotEmpty() && cur.provider.thinkingPassback } ?: "",
             ),
             rewritten = rewritten,
         )
@@ -237,6 +195,7 @@ class ChatAgentPorts(
             onDelta = { p -> onDelta(p); streamListener.onPartsSnapshot(p) },
         )
         lastResultChars = output.resultChars
+        emitLiveStats(stats, streamListener) // 工具用时已累计：表盘活体段跟上
         // 轮间等待指示：工具跑完即亮转圈，下一轮首 delta 熄灭
         onRoundAwaiting()
         streamListener.onRoundAwaiting() // 内核事实口与消费方回调并存

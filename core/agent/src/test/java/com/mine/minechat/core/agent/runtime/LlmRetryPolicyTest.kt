@@ -97,4 +97,23 @@ class LlmRetryPolicyTest {
         val d = LlmRetryPolicy.classify(LlmRetryPolicy.LlmRequestFailed(429, 10_000, "r"), false, 0) as LlmRetryPolicy.Decision.Retry
         assertTrue(d.delayMs >= 7000) // 至少 10s 的 70%
     }
+
+    // ---- 重试原因（UI 转圈旁的可见性文案原料）----
+
+    @Test
+    fun `重试原因按异常见给`() {
+        assertEquals("429 请求过频", LlmRetryPolicy.reasonOf(LlmRetryPolicy.LlmRequestFailed(429, null, "rate")))
+        assertEquals("408 请求超时", LlmRetryPolicy.reasonOf(LlmRetryPolicy.LlmRequestFailed(408, null, "timeout")))
+        assertEquals("服务端错误 503", LlmRetryPolicy.reasonOf(LlmRetryPolicy.LlmRequestFailed(503, null, "unavailable")))
+        assertEquals("网络瞬断", LlmRetryPolicy.reasonOf(LlmRetryPolicy.LlmRequestFailed(null, null, "连接提前断开")))
+    }
+
+    @Test
+    fun `网络族原因按最具体的那档给`() {
+        assertEquals("请求超时", LlmRetryPolicy.reasonOf(java.net.SocketTimeoutException("timeout")))
+        assertEquals("请求超时", LlmRetryPolicy.reasonOf(java.io.InterruptedIOException("timeout")))
+        assertEquals("无法连接服务器", LlmRetryPolicy.reasonOf(java.net.UnknownHostException("host")))
+        assertEquals("无法连接服务器", LlmRetryPolicy.reasonOf(java.net.ConnectException("refused")))
+        assertEquals("网络断开", LlmRetryPolicy.reasonOf(IOException("connection reset")))
+    }
 }

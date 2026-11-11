@@ -40,9 +40,6 @@ class AssistantPromptScreenLayoutTest {
                     viewModel = viewModel,
                     onBack = {},
                     onAltGreetingsClick = {},
-                    onExtensionsClick = {},
-                    onSystemClick = {},
-                    onMetaClick = {},
                 )
             }
         }

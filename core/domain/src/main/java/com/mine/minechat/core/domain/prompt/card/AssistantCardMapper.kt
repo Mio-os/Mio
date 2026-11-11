@@ -6,9 +6,10 @@ import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.UserProfile
 
 // [Assistant] ↔ 角色卡字段的唯一映射点：导卡建助手、整卡覆盖、导出与管线/宏上下文全在此收口。
+// 卡字段七项（2026-11-11 用户令裁剪：系统指令/附加信息等九项已退役，系统提示由预设承载）。
 object AssistantCardMapper {
 
-    // 卡字段 → 新建助手：16 字段整卡填充；id/modelId 由调用方生成，本机配置走默认。
+    // 卡字段 → 新建助手：七字段整卡填充；id/modelId 由调用方生成，本机配置走默认。
     fun fromCard(fields: CharacterCardFields, id: String, modelId: String): Assistant = Assistant(
         id = id,
         name = fields.name,
@@ -19,19 +20,10 @@ object AssistantCardMapper {
         scenario = fields.scenario,
         firstMessage = fields.firstMessage,
         mesExamples = fields.mesExamples,
-        nickname = fields.nickname,
-        groupOnlyGreetings = fields.groupOnlyGreetings,
         alternateGreetings = fields.alternateGreetings,
-        mainPromptOverride = fields.systemPrompt,
-        postHistoryInstructions = fields.postHistoryInstructions,
-        creatorNotes = fields.creatorNotes,
-        creator = fields.creator,
-        characterVersion = fields.characterVersion,
-        source = fields.source,
-        cardTags = fields.tags,
     )
 
-    // 卡字段 → 覆盖已有助手的 16 卡字段（整卡导入）；id/模型等本机配置原样保留。
+    // 卡字段 → 覆盖已有助手的七卡字段（整卡导入）；id/模型等本机配置原样保留。
     fun overlay(assistant: Assistant, fields: CharacterCardFields): Assistant = assistant.copy(
         name = fields.name,
         description = fields.description,
@@ -39,16 +31,7 @@ object AssistantCardMapper {
         scenario = fields.scenario,
         firstMessage = fields.firstMessage,
         mesExamples = fields.mesExamples,
-        nickname = fields.nickname,
-        groupOnlyGreetings = fields.groupOnlyGreetings,
         alternateGreetings = fields.alternateGreetings,
-        mainPromptOverride = fields.systemPrompt,
-        postHistoryInstructions = fields.postHistoryInstructions,
-        creatorNotes = fields.creatorNotes,
-        creator = fields.creator,
-        characterVersion = fields.characterVersion,
-        source = fields.source,
-        cardTags = fields.tags,
     )
 
     // 助手 → 卡字段（导出方向）
@@ -59,19 +42,10 @@ object AssistantCardMapper {
         scenario = assistant.scenario,
         firstMessage = assistant.firstMessage,
         mesExamples = assistant.mesExamples,
-        systemPrompt = assistant.mainPromptOverride,
-        postHistoryInstructions = assistant.postHistoryInstructions,
-        creatorNotes = assistant.creatorNotes,
         alternateGreetings = assistant.alternateGreetings,
-        groupOnlyGreetings = assistant.groupOnlyGreetings,
-        nickname = assistant.nickname,
-        tags = assistant.cardTags,
-        creator = assistant.creator,
-        characterVersion = assistant.characterVersion,
-        source = assistant.source,
     )
 
-    // 助手 → 管线卡视图（PromptBuilder 的 card 段）：systemPrompt = 卡字段 mainPromptOverride。
+    // 助手 → 管线卡视图（PromptBuilder 的 card 段）
     fun pipelineCardOf(assistant: Assistant): PipelineCard = PipelineCard(
         name = assistant.name,
         description = assistant.description,
@@ -79,13 +53,9 @@ object AssistantCardMapper {
         scenario = assistant.scenario,
         firstMes = assistant.firstMessage,
         mesExample = assistant.mesExamples,
-        systemPrompt = assistant.mainPromptOverride,
-        postHistoryInstructions = assistant.postHistoryInstructions,
-        creatorNotes = assistant.creatorNotes,
-        characterVersion = assistant.characterVersion,
     )
 
-    // 助手 + 用户档案 → 宏上下文（开场白播种用；charPrompt = 卡字段 mainPromptOverride）
+    // 助手 + 用户档案 → 宏上下文（开场白播种用）
     fun macroContextOf(assistant: Assistant, profile: UserProfile): MacroContext = MacroContext(
         user = profile.name,
         char = assistant.name,
@@ -94,9 +64,5 @@ object AssistantCardMapper {
         scenario = assistant.scenario,
         persona = profile.persona,
         mesExamplesRaw = assistant.mesExamples,
-        charPrompt = assistant.mainPromptOverride,
-        charInstruction = assistant.postHistoryInstructions,
-        creatorNotes = assistant.creatorNotes,
-        charVersion = assistant.characterVersion,
     )
 }

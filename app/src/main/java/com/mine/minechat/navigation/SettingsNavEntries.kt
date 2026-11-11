@@ -44,19 +44,7 @@ import com.mine.minechat.feature.regex.navigation.RegexRoute
 import com.mine.minechat.feature.settings.SettingsScreen
 import com.mine.minechat.feature.settings.navigation.SettingsPreferencesRoute
 import com.mine.minechat.feature.skill.navigation.SkillRoute
-import com.mine.minechat.feature.tools.HanimeSettingsScreen
-import com.mine.minechat.feature.tools.LocalToolsDetailScreen
-import com.mine.minechat.feature.tools.LocalToolsScreen
-import com.mine.minechat.feature.tools.McpServerDetailScreen
-import com.mine.minechat.feature.tools.McpServersScreen
-import com.mine.minechat.feature.tools.navigation.HanimeSettingsRoute
-import com.mine.minechat.feature.tools.navigation.LocalToolsDetailRoute
-import com.mine.minechat.feature.tools.ToolsHubScreen
-import com.mine.minechat.feature.tools.navigation.LocalToolsRoute
-import com.mine.minechat.feature.tools.navigation.McpServerDetailRoute
-import com.mine.minechat.feature.tools.navigation.McpServersRoute
 import com.mine.minechat.feature.tools.navigation.ToolsHubRoute
-import com.mine.minechat.feature.tools.navigation.PluginPageRoute
 import com.mine.minechat.feature.userprofile.navigation.UserProfileRoute
 import com.mine.minechat.feature.voice.VoiceDetailScreen
 import com.mine.minechat.feature.voice.VoiceScreen
@@ -90,58 +78,7 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
             onGroupClick = { id -> backStack.add(RegexRoute(groupId = id)) },
         )
     }
-    entry<ToolsHubRoute> {
-        ToolsHubScreen(
-            onBack = { backStack.removeLastOrNull() },
-            onToolSetClick = { groupId -> backStack.add(LocalToolsDetailRoute(groupId)) },
-            onServerClick = { server ->
-                slots.mcpServer.value = server
-                backStack.add(McpServerDetailRoute(server.id))
-            },
-            onOpenPlugin = { pluginId -> backStack.add(PluginPageRoute(pluginId)) },
-        )
-    }
-    entry<PluginPageRoute> { key ->
-        com.mine.minechat.feature.tools.PluginDetailScreen(
-            pluginId = key.pluginId,
-            onBack = { backStack.removeLastOrNull() },
-        )
-    }
-    entry<LocalToolsRoute> {
-        LocalToolsScreen(
-            onBack = { backStack.removeLastOrNull() },
-            onToolSetClick = { groupId -> backStack.add(LocalToolsDetailRoute(groupId)) },
-        )
-    }
-    entry<LocalToolsDetailRoute> { key ->
-        LocalToolsDetailScreen(
-            groupId = key.groupId,
-            onBack = { backStack.removeLastOrNull() },
-            // 设置按钮仅 Hanime1 组显示（页面内按 groupId 判断），跳工具级配置页（Cookie）
-            onSettingsClick = { backStack.add(HanimeSettingsRoute) },
-        )
-    }
-    entry<HanimeSettingsRoute> {
-        HanimeSettingsScreen(
-            onBack = { backStack.removeLastOrNull() },
-        )
-    }
-    entry<McpServersRoute> {
-        McpServersScreen(
-            onBack = { backStack.removeLastOrNull() },
-            onServerClick = { server ->
-                slots.mcpServer.value = server
-                backStack.add(McpServerDetailRoute(server.id))
-            },
-        )
-    }
-    entry<McpServerDetailRoute> { key ->
-        McpServerDetailScreen(
-            serverId = key.serverId,
-            fallback = slots.mcpServer.value,
-            onBack = { backStack.removeLastOrNull() },
-        )
-    }
+    toolsEntries(backStack, slots) // 工具家族（工具集合/插件/本地工具/组设置/MCP，见 ToolsNavEntries.kt，守 300 硬门拆出）
     entry<KnowledgeRoute> {
         KnowledgeBaseScreen(
             onBack = { backStack.removeLastOrNull() },

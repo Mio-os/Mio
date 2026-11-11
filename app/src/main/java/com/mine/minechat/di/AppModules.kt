@@ -12,6 +12,8 @@ import com.mine.minechat.core.knowledge.di.knowledgeModule
 import com.mine.minechat.core.knowledge.tool.knowledgeTools
 import com.mine.minechat.core.memory.di.memoryModule
 import com.mine.minechat.core.memory.tool.memoryTools
+import com.mine.minechat.core.mobile.di.mobileModule
+import com.mine.minechat.core.mobile.tool.mobileTools
 import com.mine.minechat.core.skill.SkillRepositoryImpl
 import com.mine.minechat.core.skill.tool.skillTools
 import com.mine.minechat.core.domain.repository.SkillRepository
@@ -31,6 +33,7 @@ import com.mine.minechat.core.tools.local.AskUserTool
 import com.mine.minechat.core.tools.local.JobListTool
 import com.mine.minechat.core.tools.local.PresentTool
 import com.mine.minechat.core.tools.local.SessionSearchTool
+import com.mine.minechat.core.tools.local.google.googleTools
 import com.mine.minechat.core.tools.local.hanimeTools
 import com.mine.minechat.core.tools.local.imageTools
 import com.mine.minechat.core.tools.local.moegirlTools
@@ -121,7 +124,14 @@ val appModule = module {
             // fork_parent 真 fork：父会话窗口按消息树结构拷进子会话
             forks = get(),
         )
-        localTools += moegirlTools(get()) + hanimeTools(get(), get()) + webGrabTools(androidContext()) +
+        localTools += moegirlTools(get()) +
+            // 谷歌四件（search/news/images/lens）：无 key 直抓谷歌，复用 WebGrab 引擎与共享串行闸；
+            // bases 与 read_image 同款（filesDir + 上传目录），Lens 本地图按此解析
+            googleTools(
+                androidContext(),
+                bases = listOf(androidContext().filesDir, File(androidContext().filesDir, AttachmentRepository.UploadDirName)),
+            ) +
+            hanimeTools(get(), get()) + webGrabTools(androidContext()) +
             knowledgeTools(get(), get(), get(), get(), get()) +
             workenvTools(get(), get(), get(), get()) +
             imageTools(get(), get(), get(), get(), get(), get(), File(androidContext().filesDir, AttachmentRepository.UploadDirName)) +
@@ -133,6 +143,9 @@ val appModule = module {
             memoryTools(get(), get()) +
             // 技能两件套（#72 M6 D8）：skill_list 编目 + skill 全文回传；附属文件走 workenv skills/ 根
             skillTools(get()) +
+            // Mobile use 二十件（#82 M1+M2+M3）：无障碍通道 + 视觉通道 + ADB 通道（截图经 cacheDir 落盘回传模型；
+            // 手势被拦截时 ADB input 兜底；adb_shell 危险模式走审批卡）
+            mobileTools(get(), get(), get(), File(androidContext().cacheDir, "mobile_screenshot")) +
             AgentRunTool(agentDeps) +
             // 子代理控制面：列 / 续话 / 停止（#72 M2）
             agentControlTools(agentDeps) +
@@ -176,7 +189,7 @@ val appModule = module {
     // 各 feature 的 ViewModel 装配（路由与 ViewModel 驻留各自 feature 模块，app 壳只做汇聚）
     includes(
         chatModule, settingsModule, providerModule, assistantModule, dataDetailsModule, dataManageModule,
-        toolModule, knowledgeModule, workenvModule, memoryModule, toolsModule, netcaptureModule, logcatModule,
+        toolModule, knowledgeModule, workenvModule, memoryModule, mobileModule, toolsModule, netcaptureModule, logcatModule,
         presetModule, worldBookModule, regexModule, userProfileModule, knowledgeFeatureModule,
         workenvFeatureModule, memoryFeatureModule, homeModule, dataBackupModule,
         globalConfigModule,

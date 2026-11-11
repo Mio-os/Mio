@@ -66,19 +66,21 @@ object StPresetMapper {
     ): PresetEntry {
         val marker = p.boolOrNull("marker") ?: false
         val rawContent = p.strOrNull("content") ?: ""
-        // 卡字段 marker 条目导入即转宏站位普通条目（可就地编辑，默认内容 = 对应宏；非空自有内容保留）
-        val cardMacro = if (marker) DefaultPresetFactory.CARD_FIELD_MACRO[identifier] else null
+        // 指令/卡字段类 marker 条目导入即转普通内容条目（可就地编辑，默认内容 = 对应宏站位；
+        // main/jailbreak 无宏默认 → 空串，非空自有内容保留——2026-11-11 卡字段指令退役）
+        val asContent = marker && identifier in DefaultPresetFactory.CONTENT_MARKER_IDS
+        val cardMacro = if (asContent) DefaultPresetFactory.CARD_FIELD_MACRO[identifier] else null
         return PresetEntry(
             entryIndex = entryIndex, identifier = identifier,
             name = p.strOrNull("name") ?: identifier,
             enabled = enabled,
             role = p.strOrNull("role") ?: "system",
-            content = if (cardMacro != null) rawContent.ifBlank { cardMacro } else rawContent,
+            content = if (asContent) rawContent.ifBlank { cardMacro ?: "" } else rawContent,
             injectionPosition = p.intOrNull("injection_position"),
             injectionDepth = p.intOrNull("injection_depth"),
             injectionOrder = p.intOrNull("injection_order"),
             systemPrompt = p.boolOrNull("system_prompt") ?: false,
-            marker = if (cardMacro != null) false else marker,
+            marker = if (asContent) false else marker,
             forbidOverrides = p.boolOrNull("forbid_overrides") ?: false,
             injectionTrigger = (p["injection_trigger"] as? JsonArray).orEmpty()
                 .mapNotNull { (it as? JsonPrimitive)?.contentOrNull },

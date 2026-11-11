@@ -1,32 +1,26 @@
 package com.mine.minechat.feature.chat.message
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
+import com.mine.minechat.core.kernel.KernelRetry
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.MessageSource
+import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.feature.chat.voice.TtsPlaybackController
 import com.mine.minechat.feature.chat.voice.TtsPlaybackPhase
 import com.mine.minechat.feature.chat.voice.TtsPlaybackState
 
-// 列表底锚（5dp 占位项，列表末项 = 视觉底）：保证「滚到底」有稳定落点，等待转圈同居
-internal val scrollBottomAnchorSize = 5.dp
 // 等待转圈缓收时长
 internal const val GeneratingIndicatorExitMillis = 300
 
-// 消息列表条目 DSL（正向布局：消息时间正序，新内容在底；底锚 + 等待转圈同居列表末项）。
+// 消息列表条目 DSL（正向布局：消息时间正序，新内容在底；纯消息项，无底锚）。
 // ⚠ 新消息插入不自动进视口（key 锚定保旧位）——跟随中的可见性由钉底效应按探出量补滚，是功能不是冗余。
+// 等待转圈 = 末条气泡尾部内容（MessageBubble awaiting 参，消息最下方统计行之下）——宿主大 item
+// 首滑不离开可见集（底锚项退役后的迁址，2026-11-11 案定谳见全账 §14.4）。
 internal fun LazyListScope.messageItems(
     messages: List<ChatMessage>,
     versions: Map<String, List<String>>,
@@ -34,6 +28,7 @@ internal fun LazyListScope.messageItems(
     awaitingFirstToken: Boolean,
     awaitingRound: Boolean,
     flowNode: String?,
+    retrying: KernelRetry?,
     config: MessageDisplayConfig,
     skin: DisplaySkinHandle?,
     macroEvaluator: DisplayMacroEvaluator?,
@@ -45,9 +40,17 @@ internal fun LazyListScope.messageItems(
     foldHold: Boolean = false,
     ttsController: TtsPlaybackController? = null,
     ttsState: TtsPlaybackState? = null,
+    // 取证槽位号（逐气泡坐标探针的来源标）
+    probeSlot: Int = 0,
 ) {
     // 头像涌动：仅命中「正在流式生成的末尾助手消息」（流式回复经 withLive 叠加恒在数据链尾）
     val lastMessageId = messages.lastOrNull()?.id
+    // 等待转圈宿主 = 末条「可渲染」消息：发送瞬间乐观追加的末条是空 parts 助手占位
+    //（MessageBubble 空占位门整条不渲染）——转圈挂真末条等于挂空气；挂最后一个非空气泡
+    // = 底锚项时代「在全部可见消息之下」的等价位。
+    val lastRenderableId = messages.lastOrNull { it.parts.isNotEmpty() }?.id
+    // 重试文案只拼一次（逐条目重拼是白烧的组合期分配）
+    val retryText = retrying?.let { retryLabel(it.attempt, it.maxAttempts, it.reason) }
     // 消息正序；key 仍是消息 id，key 锚定跨插入/翻页保位；contentType 官方口径——
     // 触发卡/普通消息分型，同型项复用组合槽（快速滚动 inflation 减半）
     itemsIndexed(
@@ -57,15 +60,21 @@ internal fun LazyListScope.messageItems(
             if (message.role == ChatRole.User && message.source != MessageSource.USER) "trigger" else "message"
         },
     ) { index, message ->
+        // 取证（随全局 ProbeGate）：条目首次进屏组合时刻（冷组合成本归属判据）
+        if (ProbeGate.ON) remember(message.id) {
+            ChatScrollProbe.ev("item首组合", "idx=$index id=${message.id.takeLast(6)}")
+            true
+        }
         // 事件驱动唤醒（role=User 但 source≠user：定时/目标续跑/子代理回报/后台作业/外部调用）：
         // 渲染触发卡（DSH turn-trigger）——不走气泡 chrome（无操作/统计/朗读行），下方回复照常气泡
         if (message.role == ChatRole.User && message.source != MessageSource.USER) {
-            EventTriggerCard(message = message, config = config)
+            EventTriggerCard(message = message, config = config, modifier = Modifier.traceBubbleBounds(probeSlot, message.id))
             return@itemsIndexed
         }
         val isLast = message.id == lastMessageId
-        // 相位只给末条（null = 不显示听按钮）；非本条的加载/播放中一律视作空闲
-        val ttsPhase = if (isLast && !generating && ttsController != null) {
+        // 相位按角色给：每条助手消息都有听按钮（用户行不需要朗读）；null = 不显示。
+        // 非本条的加载/播放中一律视作空闲；流式中的末条操作行是占位，天然不露按钮。
+        val ttsPhase = if (message.role == ChatRole.Assistant && ttsController != null) {
             if (ttsState?.activeMessageId == message.id) ttsState.phase else TtsPlaybackPhase.Idle
         } else {
             null
@@ -73,6 +82,7 @@ internal fun LazyListScope.messageItems(
         MessageBubble(
             message = message,
             versions = versions[message.id],
+            modifier = Modifier.traceBubbleBounds(probeSlot, message.id),
             onRegenerate = onRegenerate,
             onSwipeVersion = onSwipeVersion,
             onDelete = onDelete,
@@ -84,7 +94,7 @@ internal fun LazyListScope.messageItems(
             depth = messages.size - 1 - index,
             surging = generating && config.avatarSurge &&
                 message.role == ChatRole.Assistant && message.id == lastMessageId,
-            // 流式中的末条：操作行+统计行换装同构占位保持高度恒定，生成结束同帧换回真行
+            // 流式中的末条：快捷栏整个隐藏（无占位，2026-11-11 拆占位令），生成结束原地长出
             streaming = generating && isLast,
             // 读位延后折：只在「末条刚结束、用户还在读」的窗口里生效
             foldHold = if (isLast) foldHold else false,
@@ -95,21 +105,14 @@ internal fun LazyListScope.messageItems(
             } else {
                 null
             },
+            // 等待转圈（ghost 悬挂层，零布局高度画在气泡底边之下空白带——不占 item 高度、
+            // 钉底永不因它补偿）：末条可渲染气泡（空占位/触发卡为末条时不显示——
+            // 程序化轮的等待态由触发卡自身表达）
+            awaiting = message.id == lastRenderableId &&
+                (awaitingFirstToken || awaitingRound || flowNode != null),
+            awaitingNode = flowNode,
+            // 重试态（只在等首字相位出现）：转圈旁显「正在重试 n/m · 原因」
+            awaitingRetry = retryText,
         )
-    }
-    // 底锚 + 等待转圈同居列表末项：首字符到缓收转圈、结构恒定，避免两步回弹
-    item(key = "scroll-bottom", contentType = "anchor") {
-        Column {
-            AnimatedVisibility(
-                // 首响等待 / 轮间等待 / 流程节点进度任一为真时显示转圈
-                visible = awaitingFirstToken || awaitingRound || flowNode != null,
-                enter = EnterTransition.None,
-                exit = shrinkVertically(tween(GeneratingIndicatorExitMillis)) +
-                    fadeOut(tween(GeneratingIndicatorExitMillis)),
-            ) {
-                GeneratingIndicator(flowNode)
-            }
-            Spacer(Modifier.height(scrollBottomAnchorSize))
-        }
     }
 }

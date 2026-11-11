@@ -3,6 +3,12 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Mobile use：launch_app 需要包可见性（预览期本地分发取简；上架前换 <queries> 白名单，见 MobileUse 方案 §5④） -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- Mobile use M2 视觉通道：MediaProjection 截图（授权由系统确认框发起；FGS 类型 Android 14+ 强制） -->
+    <uses-permission android:name="android.permission.MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- M6 工作区拓展：全文件访问（30+ 特殊权限；26–29 走传统读写权限） -->

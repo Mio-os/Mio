@@ -6,7 +6,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-// 模型实体，表 `model`：归属 provider（级联删）；type/modalities/abilities 存枚举 name 字符串。
+// 模型实体，表 `model`：归属 provider（级联删）；type/modalities 存枚举 name 字符串。
 // id = 主键（UUID），wire_id = 请求用模型名；context_tokens 0 = 未手填（消费侧用默认窗口）。
 @Entity(
     tableName = "model",
@@ -28,7 +28,6 @@ data class ModelEntity(
     @ColumnInfo(name = "model_type") val type: String = "CHAT",
     @ColumnInfo(name = "input_modalities") val inputModalities: String = "TEXT",
     @ColumnInfo(name = "output_modalities") val outputModalities: String = "TEXT",
-    val abilities: String = "",
     @ColumnInfo(name = "context_tokens", defaultValue = "0") val contextTokens: Int = 0,
     // 模型级采样双件（null = 关闭 = 不进请求体）
     val temperature: Float? = null,

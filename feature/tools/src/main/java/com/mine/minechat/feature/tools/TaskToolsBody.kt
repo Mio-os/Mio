@@ -8,6 +8,7 @@ import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.tools.component.AgentToolsSection
 import com.mine.minechat.feature.tools.component.ImageToolsSection
 import com.mine.minechat.feature.tools.component.MemoryToolsSection
+import com.mine.minechat.feature.tools.component.MobileToolsSection
 import com.mine.minechat.feature.tools.component.SkillToolsSection
 import com.mine.minechat.feature.tools.component.WorkEnvToolsSection
 
@@ -44,5 +45,6 @@ fun TaskToolsBody(
         MemoryToolsSection(config = config, onToggleTool = onToggleTool)
         SkillToolsSection(config = config, onToggleTool = onToggleTool)
         AgentToolsSection(config = config, onToggleTool = onToggleTool)
+        MobileToolsSection(config = config, onToggleTool = onToggleTool)
     }
 }

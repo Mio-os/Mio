@@ -124,11 +124,7 @@ class PipelineGoldenTest {
     private fun cardOf(k: JsonObject) = PipelineCard(
         name = k.strOr("name") ?: "", description = k.strOr("description") ?: "",
         personality = k.strOr("personality") ?: "", scenario = k.strOr("scenario") ?: "",
-        firstMes = k.strOr("firstMes") ?: "", mesExample = k.strOr("mesExample") ?: "",
-        systemPrompt = k.strOr("systemPrompt") ?: "",
-        postHistoryInstructions = k.strOr("postHistoryInstructions") ?: "",
-        creatorNotes = k.strOr("creatorNotes") ?: "",
-        characterVersion = k.strOr("characterVersion") ?: "")
+        firstMes = k.strOr("firstMes") ?: "", mesExample = k.strOr("mesExample") ?: "")
 
     private fun configOf(k: JsonObject) = PipelineConfig(
         cardRequire = k.strList("cardRequire"),

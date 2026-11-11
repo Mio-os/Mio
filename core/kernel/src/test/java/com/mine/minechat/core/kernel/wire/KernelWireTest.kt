@@ -35,7 +35,7 @@ class KernelWireTest {
     }
 
     @Test
-    fun `事件 13 型往返逐型对拍`() {
+    fun `事件 14 型往返逐型对拍`() {
         assertRoundtrip(KernelEvent.TurnStarted(sid, runId))
         assertRoundtrip(KernelEvent.StepStarted(sid, 3))
         assertRoundtrip(KernelEvent.TextDelta(sid, "你好"))
@@ -49,6 +49,13 @@ class KernelWireTest {
         assertRoundtrip(KernelEvent.ModelChanged(sid, "m1", "m2"))
         assertRoundtrip(KernelEvent.TurnEnded(sid, runId, "completed", "msg-9"))
         assertRoundtrip(KernelEvent.TurnEnded(sid, runId, "failed", null))
+        assertRoundtrip(
+            KernelEvent.LiveStats(
+                sid,
+                com.mine.minechat.core.model.TokenUsage(promptTokens = 6800, cachedTokens = 6000, completionTokens = 356),
+                com.mine.minechat.core.model.GenerationStats(requestCount = 2, modelTimeMs = 9100, toolTimeMs = 800, ttftSumMs = 1400, ttftCount = 2),
+            ),
+        )
     }
 
     @Test
@@ -136,15 +143,15 @@ class KernelWireTest {
 
     @Test
     fun `类型常量表与 sealed 家族一一对应`() {
-        // 13 型常量唯一权威：任何一型漂移（改名/增删）在此红。
+        // 14 型常量唯一权威：任何一型漂移（改名/增删）在此红。
         val types = setOf(
             KernelEventTypes.TURN_STARTED, KernelEventTypes.STEP_STARTED, KernelEventTypes.TEXT_DELTA,
             KernelEventTypes.THINKING_DELTA, KernelEventTypes.TOOL_CALL_STARTED, KernelEventTypes.TOOL_CALL_RESULT,
-            KernelEventTypes.TURN_FAILED, KernelEventTypes.PARTS_SNAPSHOT, KernelEventTypes.STEP_ENDED,
-            KernelEventTypes.NODE_STARTED, KernelEventTypes.NODE_ENDED, KernelEventTypes.MODEL_CHANGED,
-            KernelEventTypes.TURN_ENDED,
+            KernelEventTypes.TURN_FAILED, KernelEventTypes.PARTS_SNAPSHOT, KernelEventTypes.LIVE_STATS,
+            KernelEventTypes.STEP_ENDED, KernelEventTypes.NODE_STARTED, KernelEventTypes.NODE_ENDED,
+            KernelEventTypes.MODEL_CHANGED, KernelEventTypes.TURN_ENDED,
         )
-        assertEquals(13, types.size)
-        assertEquals(13, types.distinct().size)
+        assertEquals(14, types.size)
+        assertEquals(14, types.distinct().size)
     }
 }

@@ -6,6 +6,7 @@ import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
+import com.mine.minechat.core.tools.util.executeCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -41,7 +42,8 @@ private sealed interface Fetch {
     data class Fail(val message: String) : Fetch
 }
 
-private fun hanimeGet(url: String, cookie: String, http: OkHttpClient): Fetch = try {
+// 可取消阻塞 HTTP（协程取消 → call.cancel 掐 socket）——工具在生成里跑，用户按停要能立刻醒
+private suspend fun hanimeGet(url: String, cookie: String, http: OkHttpClient): Fetch = try {
     val request = Request.Builder()
         .url(url)
         .header("User-Agent", UA)
@@ -50,7 +52,7 @@ private fun hanimeGet(url: String, cookie: String, http: OkHttpClient): Fetch = 
         .header("Referer", "$HANIME_BASE_URL/")
         .apply { if (cookie.isNotBlank()) header("Cookie", cookie) }
         .build()
-    http.newCall(request).execute().use { response ->
+    http.newCall(request).executeCancellable().use { response ->
         val body = response.body?.string() ?: ""
         when {
             response.code == 403 || response.code == 503 ||

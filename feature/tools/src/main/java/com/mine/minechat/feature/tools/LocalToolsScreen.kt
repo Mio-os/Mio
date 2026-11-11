@@ -29,6 +29,7 @@ import com.mine.minechat.core.domain.tool.GOAL_TOOL_ID
 import com.mine.minechat.core.domain.tool.IMAGE_TOOL_ID
 import com.mine.minechat.core.domain.tool.KNOWLEDGE_TOOL_ID
 import com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID
+import com.mine.minechat.core.domain.tool.MOBILE_TOOL_ID
 import com.mine.minechat.core.domain.tool.SCHEDULE_TOOL_ID
 import com.mine.minechat.core.domain.tool.SEARCH_TOOL_ID
 import com.mine.minechat.core.domain.tool.SKILL_TOOL_ID
@@ -39,6 +40,7 @@ import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
 import com.mine.minechat.core.domain.tool.HANIME_TOOL_ID
+import com.mine.minechat.core.domain.tool.GOOGLE_TOOL_ID
 import com.mine.minechat.core.domain.tool.MOEGIRL_TOOL_ID
 import com.mine.minechat.core.domain.tool.WEBGRAB_TOOL_ID
 import com.mine.minechat.feature.tools.R
@@ -91,11 +93,11 @@ private fun ColumnScope.LocalToolsBody(
     toolSets: List<ToolSet>,
     onToolSetClick: (String) -> Unit,
 ) {
-        // 分区「搜索」：萌娘百科 + Hanime1 + 网页抓取（三组独立开关，白名单过滤）
+        // 分区「搜索」：萌娘百科 + 谷歌搜索 + Hanime1 + 网页抓取（四组独立开关，白名单过滤）
         ToolSetGroup(
             title = stringResource(R.string.tools_local_section_search),
             toolSets = toolSets.filter {
-                it.id == MOEGIRL_TOOL_ID || it.id == HANIME_TOOL_ID || it.id == WEBGRAB_TOOL_ID
+                it.id == MOEGIRL_TOOL_ID || it.id == GOOGLE_TOOL_ID || it.id == HANIME_TOOL_ID || it.id == WEBGRAB_TOOL_ID
             },
             onToolSetClick = onToolSetClick,
         )
@@ -139,6 +141,12 @@ private fun ColumnScope.LocalToolsBody(
             },
             onToolSetClick = onToolSetClick,
         )
+        // 分区「Mobile use」：手机自动化操控（mobile_* 十一件，来自 core:mobile 的 mobile 组）
+        ToolSetGroup(
+            title = stringResource(R.string.tools_local_section_mobile),
+            toolSets = toolSets.filter { it.id == MOBILE_TOOL_ID },
+            onToolSetClick = onToolSetClick,
+        )
     }
 
 // 工具集分组：一个 CardGroup 气泡装本分区全部工具集，空清单整组不渲染。
@@ -170,6 +178,7 @@ private fun CardGroupScope.toolSetItem(toolSet: ToolSet, onClick: (String) -> Un
 @Composable
 private fun toolSetSubtitle(id: String): String? = when (id) {
     MOEGIRL_TOOL_ID -> stringResource(R.string.tools_local_group_moegirl_desc)
+    GOOGLE_TOOL_ID -> stringResource(R.string.tools_local_group_google_desc)
     HANIME_TOOL_ID -> stringResource(R.string.tools_local_group_hanime_desc)
     WEBGRAB_TOOL_ID -> stringResource(R.string.tools_local_group_webgrab_desc)
     KNOWLEDGE_TOOL_ID -> stringResource(R.string.tools_local_group_knowledge_desc)
@@ -184,6 +193,7 @@ private fun toolSetSubtitle(id: String): String? = when (id) {
     JOB_TOOL_ID -> stringResource(R.string.tools_local_group_job_desc)
     SEARCH_TOOL_ID -> stringResource(R.string.tools_local_group_search_desc)
     SKILL_TOOL_ID -> stringResource(R.string.tools_local_group_skill_desc)
+    MOBILE_TOOL_ID -> stringResource(R.string.tools_local_group_mobile_desc)
     else -> null
 }
 
@@ -191,6 +201,7 @@ private fun toolSetSubtitle(id: String): String? = when (id) {
 @Composable
 internal fun toolSetDisplayName(id: String): String = when (id) {
     MOEGIRL_TOOL_ID -> stringResource(R.string.tools_local_group_moegirl)
+    GOOGLE_TOOL_ID -> stringResource(R.string.tools_local_group_google)
     HANIME_TOOL_ID -> stringResource(R.string.tools_local_group_hanime)
     WEBGRAB_TOOL_ID -> stringResource(R.string.tools_local_group_webgrab)
     KNOWLEDGE_TOOL_ID -> stringResource(R.string.tools_local_group_knowledge)
@@ -205,6 +216,7 @@ internal fun toolSetDisplayName(id: String): String = when (id) {
     JOB_TOOL_ID -> stringResource(R.string.tools_local_group_job)
     SEARCH_TOOL_ID -> stringResource(R.string.tools_local_group_search)
     SKILL_TOOL_ID -> stringResource(R.string.tools_local_group_skill)
+    MOBILE_TOOL_ID -> stringResource(R.string.tools_local_group_mobile)
     else -> id
 }
 
@@ -215,6 +227,7 @@ private fun LocalToolsScreenPreview() {
         LocalToolsScreenContent(
             toolSets = listOf(
                 ToolSet(id = MOEGIRL_TOOL_ID, tools = listOf(mockTool("moegirl_search", "搜索ACG、二次元、动漫、游戏相关条目"))),
+                ToolSet(id = GOOGLE_TOOL_ID, tools = listOf(mockTool("google_search", "谷歌网页搜索：标题、链接与摘要"))),
                 ToolSet(id = HANIME_TOOL_ID, tools = listOf(mockTool("hanime_search", "Hanime平台里番动漫搜索，返回列表"))),
                 ToolSet(id = WEBGRAB_TOOL_ID, tools = listOf(mockTool("url_content", "抓取网页内容并清洗成 Markdown/HTML/纯文本"))),
                 ToolSet(id = KNOWLEDGE_TOOL_ID, tools = listOf(mockTool("search_knowledge", "检索知识库中的文档资料"))),

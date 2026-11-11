@@ -35,14 +35,12 @@ internal fun registerInstructMacros(registry: MacroRegistry) {
     registerSimple(registry, listOf("defaultSystemPrompt", "instructSystem", "instructSystemPrompt"),
         { it.syspromptContent }, sysEnabled)
 
-    // {{systemPrompt}} —— 自定义系统提示，优先角色卡主提示
+    // {{systemPrompt}} —— 自定义系统提示（sysprompt 开启时取设置内容；卡字段优先级已随 mainPromptOverride 退役）
     registry.registerMacro("systemPrompt", MacroDefinitionOptions(
         handler = { ctx ->
             val s = ctx.env.settings
             when {
                 !s.syspromptEnabled -> ""
-                s.preferCharacterPrompt && ctx.env.character.charPrompt.isNotEmpty() ->
-                    ctx.env.character.charPrompt
                 else -> s.syspromptContent // ?? '' 由字段默认值覆盖
             }
         },

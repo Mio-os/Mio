@@ -17,7 +17,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.model.ModelAbility
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.feature.provider.component.ModelEditContent
@@ -145,7 +144,6 @@ private fun ModelEditChatPreview() {
                     providerId = "p1",
                     type = ModelType.CHAT,
                     contextTokens = 400_000,
-                    abilities = setOf(ModelAbility.REASONING),
                 ),
                 isEdit = true,
                 loaded = true,

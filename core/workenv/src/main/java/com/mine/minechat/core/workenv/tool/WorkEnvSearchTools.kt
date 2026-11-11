@@ -15,6 +15,7 @@ import com.mine.minechat.core.workenv.tool.WorkEnvToolContext.Companion.fmtBytes
 import com.mine.minechat.core.workenv.tool.WorkEnvToolContext.Companion.plain
 import com.mine.minechat.core.workenv.tool.WorkEnvToolContext.Companion.str
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
@@ -55,7 +56,7 @@ class WorkEnvGlobTool(
                     val pattern = str(arguments, "pattern") ?: return@run err("缺少模式参数 pattern。")
                     val resolved = ctx.resolvePath(root, str(arguments, "path").orEmpty())
                     val startRel = normalizedStart(resolved)
-                    val outcome = ctx.engine.search.glob(resolved.root, startRel, pattern)
+                    val outcome = runInterruptible { ctx.engine.search.glob(resolved.root, startRel, pattern) }
                     if (outcome.entries.isEmpty()) return@run plain("没有匹配的文件（engine=${outcome.engine}）")
                     val entries = outcome.entries.map { RootResolver.prefix(it, resolved) }
                     val lines = entries.map { entry ->
@@ -115,14 +116,17 @@ class WorkEnvGrepTool(
                     val pattern = str(arguments, "pattern") ?: return@run err("缺少模式参数 pattern。")
                     val resolved = ctx.resolvePath(root, str(arguments, "path").orEmpty())
                     val startRel = normalizedStart(resolved)
-                    val outcome = ctx.engine.search.grep(
-                        root = resolved.root,
-                        startRel = startRel,
-                        pattern = pattern,
-                        ignoreCase = WorkEnvToolContext.bool(arguments, "ignore_case"),
-                        globPattern = str(arguments, "glob"),
-                        maxResults = WorkEnvLimits.SEARCH_MAX_RESULTS,
-                    )
+                    // 阻塞叶子包 runInterruptible（rg 进程链）：取消 → 线程中断 → rg 被杀上抛，不再跑完
+                    val outcome = runInterruptible {
+                        ctx.engine.search.grep(
+                            root = resolved.root,
+                            startRel = startRel,
+                            pattern = pattern,
+                            ignoreCase = WorkEnvToolContext.bool(arguments, "ignore_case"),
+                            globPattern = str(arguments, "glob"),
+                            maxResults = WorkEnvLimits.SEARCH_MAX_RESULTS,
+                        )
+                    }
                     if (outcome.hits.isEmpty()) return@run plain("没有匹配（engine=${outcome.engine}）")
                     val lines = outcome.hits.map { RootResolver.prefix(it, resolved) }
                         .map { "${it.relPath}:${it.lineNumber}: ${it.text}" }

@@ -23,14 +23,17 @@ internal fun Modifier.trackListTouch(flag: ListTouchFlag): Modifier = pointerInp
         awaitEachGesture {
             awaitFirstDown(pass = PointerEventPass.Initial, requireUnconsumed = false)
             flag.touching = true
+            ChatScrollProbe.ev("touch down")
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 if (event.changes.none { it.pressed }) break
             }
             flag.touching = false
+            ChatScrollProbe.ev("touch up")
         }
     } finally {
         // 修饰符移除时若还有指针按着，不能让 touching 永久粘住
         flag.touching = false
+        ChatScrollProbe.ev("touch reset")
     }
 }

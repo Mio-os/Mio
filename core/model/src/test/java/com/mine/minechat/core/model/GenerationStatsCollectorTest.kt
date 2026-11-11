@@ -89,4 +89,49 @@ class GenerationStatsCollectorTest {
         assertEquals(0L, snap.toolTimeMs)
         assertEquals(999L, c.stats().toolTimeMs)
     }
+
+    // ---- 流式期实时面（usageLive/statsLive）----
+
+    @Test
+    fun `流式期输出估算 - 已完轮真实值加当前轮 delta 计数`() {
+        val c = GenerationStatsCollector()
+        c.onRoundStart(0); c.onRoundEnd(500)
+        c.onUsage(TokenUsage(promptTokens = 6800, completionTokens = 350))
+        c.onRoundStart(1000) // 新一轮：估算从零起
+        repeat(120) { c.onStreamDelta() }
+        val u = c.usageLive()
+        assertEquals(6800, u.promptTokens, "输入是上一轮真实值（本轮还没回报）")
+        assertEquals(350 + 120, u.completionTokens, "输出 = 已完轮真实 + 当前轮估算")
+        assertEquals(350, c.usage().completionTokens, "落库快照不含估算")
+    }
+
+    @Test
+    fun `真实 usage 回报即顶掉本轮估算 - 不双算`() {
+        val c = GenerationStatsCollector()
+        c.onRoundStart(0)
+        repeat(120) { c.onStreamDelta() }
+        c.onUsage(TokenUsage(promptTokens = 1000, completionTokens = 118))
+        assertEquals(118, c.usageLive().completionTokens, "Done 落地后估算清零，只剩真实值")
+    }
+
+    @Test
+    fun `statsLive 模型用时含在飞轮活体段 - 轮收口后不再重复计`() {
+        val c = GenerationStatsCollector()
+        c.onRoundStart(0); c.onRoundEnd(1000)
+        c.onRoundStart(2000)
+        assertEquals(1500L, c.statsLive(now = 2500).modelTimeMs, "1000 已完 + 500 在飞")
+        c.onRoundEnd(3000)
+        assertEquals(2000L, c.statsLive(now = 3500).modelTimeMs, "收口后活体段停止，只剩已累计值")
+    }
+
+    @Test
+    fun `reset 连实时面一起归零`() {
+        val c = GenerationStatsCollector()
+        c.onRoundStart(0)
+        repeat(10) { c.onStreamDelta() }
+        c.reset()
+        c.onRoundStart(5000)
+        assertEquals(0, c.usageLive().completionTokens, "复位后估算不得跨段残留")
+        assertEquals(0L, c.statsLive(now = 5000).modelTimeMs)
+    }
 }

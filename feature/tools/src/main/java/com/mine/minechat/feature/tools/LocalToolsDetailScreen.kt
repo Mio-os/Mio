@@ -19,6 +19,7 @@ import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
 import com.mine.minechat.core.domain.tool.HANIME_TOOL_ID
+import com.mine.minechat.core.domain.tool.MOBILE_TOOL_ID
 import com.mine.minechat.core.domain.tool.MOEGIRL_TOOL_ID
 import com.mine.minechat.feature.tools.R
 import com.mine.minechat.feature.tools.component.ToolDescriptionCard
@@ -28,7 +29,7 @@ import org.koin.androidx.compose.koinViewModel
 
 // 本地工具集详情页：一个工具一张可编辑「给模型的描述」卡（多工具并行）。
 // per-tool 禁用/常驻两开关（D7）已于 2026-11-10 退役：所有工具存在即可搜，常驻 = 助手/会话勾选组。
-// 有工具级配置项的组（现仅 Hanime1）右上角显示设置按钮。
+// 有工具级配置项的组（Hanime1 → Cookie 配置；Mobile use → 无障碍状态）右上角显示设置按钮。
 @Composable
 fun LocalToolsDetailScreen(
     groupId: String,
@@ -63,7 +64,7 @@ private fun LocalToolsDetailContent(
         title = toolSetDisplayName(groupId),
         onBack = onBack,
         topBarActions = {
-            if (groupId == HANIME_TOOL_ID) {
+            if (groupId == HANIME_TOOL_ID || groupId == MOBILE_TOOL_ID) {
                 IconButton(onClick = onSettingsClick) {
                     Icon(
                         imageVector = AppIcons.Settings_Preference,

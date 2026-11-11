@@ -38,26 +38,14 @@ object CharacterCardWriter {
 
     private fun dataOf(fields: CharacterCardFields, book: WorldBook?, regexScripts: List<RegexScript>) =
         buildJsonObject {
-            // 基础六项（name 即角色名）
+            // 基础六项（name 即角色名）+ 备用开场白；系统指令/附加信息等九项已随卡字段退役（2026-11-11）
             put("name", fields.name)
             put("description", fields.description)
             put("personality", fields.personality)
             put("scenario", fields.scenario)
             put("first_mes", fields.firstMessage)
             put("mes_example", fields.mesExamples)
-            // 系统指令（system_prompt 落位在 AssistantCardMapper.toCardFields）
-            put("system_prompt", fields.systemPrompt)
-            put("post_history_instructions", fields.postHistoryInstructions)
-            // 扩展项
-            put("creator_notes", fields.creatorNotes)
             put("alternate_greetings", strArray(fields.alternateGreetings))
-            put("group_only_greetings", strArray(fields.groupOnlyGreetings))
-            put("nickname", fields.nickname)
-            // 附加信息
-            put("tags", strArray(fields.tags))
-            put("creator", fields.creator)
-            put("character_version", fields.characterVersion)
-            put("source", fields.source)
             // 内嵌私有资产（空则不落键，与导入侧缺失语义对称）
             book?.let { put("character_book", StLorebookWriter.toCardBookJson(it)) }
             if (regexScripts.isNotEmpty()) {

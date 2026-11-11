@@ -38,6 +38,9 @@ class WorkEnvFileRepositoryImpl(private val engine: WorkEnvEngine) : WorkEnvFile
             viewFor(envId)?.importBytes(relDir, name, bytes)
         }
 
+    override suspend fun createEntry(envId: String, relDir: String, name: String, isDirectory: Boolean): Boolean =
+        io("createEntry") { viewFor(envId)?.createEntry(relDir, name, isDirectory) } != null
+
     override suspend fun delete(envId: String, relPath: String): Boolean =
         io("delete") {
             val view = viewFor(envId) ?: return@io false

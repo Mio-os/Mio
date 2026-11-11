@@ -141,6 +141,7 @@ internal class WebGrabSession(
                 GrabFormat.HTML -> WebGrabScript.html()
                 GrabFormat.TEXT -> WebGrabScript.text()
                 GrabFormat.MARKDOWN -> WebGrabScript.markdown(turndownJs)
+                is GrabFormat.Custom -> format.produceJs
             }
         } catch (e: IllegalArgumentException) {
             finishFail(e.message ?: "抓取脚本不可用")

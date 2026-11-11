@@ -1,3 +1,196 @@
+## 2026-11-12 · 瞬态重试 UI 可见化：转圈旁显「正在重试 n/m · 原因」（哑转圈投诉根治）
+
+- **用户令**：请求失败自动重试时 UI 毫无表示，转圈照转、用户以为卡死——起码要看见重试次数与原因（429 请求过频 / 网络断开 / 超时之类）。
+- **先答后改**：确认改前**确实零 UI 显示**——重试完全静默（仅 ProbeGate 日志、且开关默认关），失败到 Snackbar 之间最长可哑转圈 1+2+4s×3 次退避。
+- **改了什么（事实链五层）**：
+  - `LlmRetryPolicy.reasonOf(e)`（core:agent）：重试原因人话映射——429 请求过频 / 408 请求超时 / 服务端错误 5xx / 请求超时（SocketTimeout/InterruptedIO 子类先于 IOException 父类分支）/ 无法连接服务器（DNS/连接拒绝）/ 网络断开 / 网络瞬断（无状态码瞬态消息）。
+  - `AgentLoopListener.onRetry(attempt, maxAttempts, reason, delayMs)`：重试事实上报口（默认空实现零成本）；`ChatAgentPorts.request` 重试分支在退避 delay 前上报，ProbeGate 日志同步改用同一 reason。
+  - `KernelLive.retry: KernelRetry?`（KernelTypes 新四元组：attempt/max/reason/delayMs，只报事实文案归 UI）；`RunProgress.onRetry` 写入、**熄灭单点收口在 publishPhase**（离开 AWAITING_FIRST 即清——首字/工具批/收口/失败共用一处，不补第二道防文案粘死）。重试不改相位（仍是等首字）。
+  - 投影链：`ChatUiState.retrying`（KernelLive.retry 直投）→ `ChatUiStateProjection` → `ChatSessionSwitcher`（同款会话闸）→ `MessageList/MessageListItems`（文案只拼一次）→ `MessageBubble.awaitingRetry` → `GeneratingIndicator(retryLabel)`：**重试文案优先于 flowNode 节点名**、文字用 `textColors.danger` 警示色；`RetryLabel.kt` 纯函数拼「正在重试 n/m · 原因」，delayMs 有意不上屏（静置期会立刻变谎话）。
+- **影响什么逻辑**：重试判定/退避/上限（3 次）零变化；只加可见性。UI 侧零新增布局高度（沿用 ghost 悬挂层 Row 定高 28dp）。
+- **验证**：LlmRetryPolicyTest +2（reasonOf 状态码/网络族最具体档）+ KernelApiTest +1（onRetry 落 KernelLive.retry、不改相位、首字即清，13→14 例）+ RetryLabelTest 新 2 例全绿；`lineGate` 硬门通过；`:app:assembleDebug` + `assembleRelease` 绿（`minechat-release-20261112-00-43.apk`，11,209,975 B）→ `adb install -r` Success（lastUpdateTime 00:46:24）+ 冷启动存活零崩溃。**真机限流/断网场景复现验收归用户**（UI 禁区）。
+- **连带文档**：FILETREE（AgentLoopListener/ChatAgentPorts/LlmRetryPolicy/RunProgress/KernelTypes/KernelApiTest/ChatUiState/ChatUiStateProjection/ChatSessionSwitcher/MessageListItems/MessageBubble/GeneratingIndicator/RetryLabel/RetryLabelTest 各行）+ 发送请求生命周期.md（§7 瞬态重试段 + 顺序契约 #11 + 文件索引）+ 性能技术实现.md §7.3（「全仓无自动重试」口径收窄为「LLM 主请求有请求级瞬态重试，其余能力仍无」）+ 本条。
+
+## 2026-11-12 · 真机崩溃修复：转场空窗 PredictiveBackHandler 的 `Flow.last()` 空流抛 NoSuchElementException
+
+- **用户实报**：包启动一会儿，切到后台再回前台即崩溃，crash 转储落在设备 Download（`crash-20261112-001917-dump.txt`）。
+- **取证链**：拉 crash 转储 → 栈为 R8 混淆（`xz4.g → rc0.E → e72.invokeSuspend…`）→ 官方 retrace（d8.jar + mapping.txt）反混淆得 `FlowKt__ReduceKt.last(FlowKt__Reduce.kt:154)`，即 **`Flow.last()` 在空流上抛 `NoSuchElementException: Expected at least one element`**；再用 mapping 的 inline 信息（`Search-String 'FlowKt\.last'` → 上下文 25 行）定位内联宿主 = **`AppNavHostKt$AppNavDisplay$8$1` 第 269 行** → [AppNavHost.kt](app/src/main/java/com/mine/minechat/navigation/AppNavHost.kt#L267) 转场空窗手势拦截块。
+- **根因**：`PredictiveBackHandler(enabled = morphActive) { progress -> progress.last() … }` 只 catch `CancellationException`；`enabled` 翻转/回前台重启时手势流可能**一个值都没发就结束**，`last()` 抛的 `NoSuchElementException` 不是取消异常 ⇒ 逃逸 → 主线程 FATAL。**属既有隐患（非本轮图标/别名改动引入）**，本次机器切换/回前台恰好触发。
+- **改了什么**：`progress.last()` → `progress.lastOrNull() != null`（同样「等流结束取末值」，空流返 null ⇒ 不动作、不抛）；import 同步改 `flow.lastOrNull`；注释钉死禁用 last 的理由。
+- **验证**：`:app:compileDebugKotlin` + `lineGate` 绿 → `:app:assembleRelease` 绿（`minechat-release-20261112-00-24.apk`，11,209,459 B）→ `adb install -r` Success（lastUpdateTime 00:26:18）+ 冷启动存活（pid 32729）。**手势路径复现验收归用户**（UI 禁区）。
+- **连带文档**：FILETREE（AppNavHost 行补手势拦截与 lastOrNull 铁律）+ 本条。
+
+## 2026-11-12 · 包装机（图标匹配重构 + 语音图标 + 采样框间距）：数据保留、零崩溃
+
+- **装机**：`minechat-release-20261112-00-14.apk`（11,209,639 字节，:app:assembleRelease 2m24s）→ `ca772abf`（RMX3823 · Android 16）`adb install -r` **Success**；`lastUpdateTime` 00:17:33 吻合 + 装机侧 base.apk 字节 11,209,639 与新包一致。
+- **数据**：本次无 schema 变更（v56 未动）⇒ **数据保留，未触发清库**。
+- **冷启动取证**：清 crash 缓冲 → `am start` → 8 秒后进程存活（pid 21875）+ crash 缓冲空 = **零崩溃**（首读报 `error: closed` 系 logd 瞬时，复读为空）。
+- **本包内容**：模型图标匹配重构（正则链拆除 → 归一化 + 一图标一规则别名表，含 qwen3/qwen4 族）、语音图标换 speech2 描边稿、模型编辑页采样框 supportingText 空串修复。
+
+## 2026-11-11 · 语音图标换源：Ic_Settings_Voice 实心喇叭 → speech2.svg 描边稿
+
+- **用户令**：语音图标换成 `design/SVG/speech2.svg`，只改根文件、名称与引用零改动。
+- **格式核查（先答后改）**：viewBox 24 一致；但新源是 **Heroicons 描边稿**（`fill=none` / `stroke-width=2` / 圆头圆角），原图标是 fill 填充、四段闭合路径——**渲染机制不同，不能照搬**。精量（含描边半宽）：bbox (1.250, 2.311)-(22.750, 21.689)、中心 **(12.000, 12.000) 本就居中不偏移**、最长边 21.5001 = 基准 18 的 **1.19 倍（会偏大一圈）**。
+- **改了什么**（`Ic_Settings_Voice.kt` 单文件）：path 换 speech2 的 `d`（五个子路径，`a` 圆弧交 `addPathNodes` 直解，无手工展开）；**改 stroke 渲染**——`fill = null` + `stroke = SolidColor(Color.Black)` + `strokeLineWidth = 2f` + `StrokeCap.Round` + `StrokeJoin.Round`；按铁律 6 包归一化 group（`scale 0.83721`、pivot (12,12)、无平移）。`AppIcons.Settings_Voice` 与三处消费点零改动。
+- **影响什么逻辑**：纯视觉——线宽缩放后 ≈1.674（24 视口），18dp 渲染约 1.26dp，比其它描边图标（≈1.1dp）略粗；`Icon(tint=)` 仍生效（黑描边即 alpha 遮罩，主题色不受影响）。
+- **验证**：临时单测钉 addPathNodes 解析（含圆弧）+ ImageVector 构建（跑完即删）+ `:core:designsystem:testDebugUnitTest` 绿 + `assembleDebug` 绿。未出包——实际观感归用户验收。
+- **连带文档**：FILETREE（Ic_Settings_Voice 一行重写）+ 本条。
+
+## 2026-11-11 · 模型编辑页采样框视觉间距修复：supportingText 空串 → null（不再白占插槽）
+
+- **用户实报**：「上下文窗口→温度」的间距小于「温度→Top P」。
+- **根因**：布局 arrangement 三框同为 8dp，但温度/TopP 传的是 `supportingText = inputError(...).orEmpty()`——合法态是**空串而非 null**，M3 `OutlinedTextField` 只要非 null 就保留下方支持文本插槽，白撑出一段底部空白叠进后一项间距。上下文窗口框没传该参数（null）⇒ 只有它的下方不多空白 ⇒「温度→Top P」被撑大。
+- **改了什么**：`ModelEditSections.kt` `SamplingFields`——两框改为先算 `temperatureError`/`topPError` 局部值，`isError = error != null`、`supportingText = error`（合法态 null = 不占插槽，越界才出红框+提示）；顺带收掉原先 `inputError(...)` 每框算两遍的重复。
+- **影响什么逻辑**：纯视觉——三参数小组恢复等距（组内 8dp / 组外 16dp 的分组语义不变）；越界红框与提示文案行为完全不变。
+- **验证**：`:feature:provider:compileDebugKotlin` + `testDebugUnitTest` 绿 + `assembleDebug` 绿 + `lineGate` 硬门通过。未出包。
+- **连带文档**：本条（FILETREE 该行未写 supportingText 细节，无需改）。
+
+## 2026-11-11 · Qwen 版本族补别名：qwen3 / qwen4 两条覆盖六种模型名写法
+
+- **用户令**：qwen 添加 `qwen3` `qwen3.5` `qwen 3.6` `qwen3.7` `qwen3.8` `qwen4` 六个模型名。
+- **改了什么**：`MODEL_ICON_ALIASES` 加 `"qwen" to setOf("qwen3", "qwen4")`——别名表存的是**归一化后的 key**（归一化结果不含点号/空格），故六个名字实际只落两个 key：`qwen3`（qwen3 / qwen3.5 / qwen3.7 / qwen3.8 点号截断后同形）、`qwen4`；`qwen 3.6` 空格截断后是 `qwen` 本身 ⇒ 基名天然命中。
+- **验证**：`ModelIconMatchTest` **11 例全绿**（新增 Qwen 族一例 + 端到端六条命中 + 原「qwen3 不误命」断言改为 gemini3）+ `assembleDebug` 绿。未出包。
+- **连带文档**：FILETREE 两条（BrandIconResolver 别名现状 + ModelIconMatchTest 11 例）+ 本条。
+
+## 2026-11-11 · 模型图标匹配重构：正则链整体拆除 → 名字归一化 + 一图标一规则别名表
+
+- **用户令**：全量精确匹配，不再靠正则猜品牌——① 剥掉最后一个 `/` 之前的所有前缀（**任意多级**）；② 从首字符起连续取英文字母/数字，撞到第一个别的字符即停（**不枚举连接符**：横杠/点/下划线/空格谁挡停谁）；③ 小写；④ 与「该图标认的别名清单」**完全相等**才命中，多一个少一个都不行；⑤ 一个图标 = 一条规则，没特别交代的一律 1:1（图标基名即唯一别名）；⑥ 别名不带版本号（GLM-5.x 剥完就是 glm，以后出新版本不用补）。
+- **改了什么**（`core/designsystem/BrandIconResolver.kt` 单文件）：
+  - **删**：`matchBrand()` 十八条有序正则 + `BRAND_*` 十八条正则定义（整体退役）、模型分支的 `matchBrand → 精确 → aliases` 三步链。
+  - **加**：`modelKeyOf(name)`（归一化三步，纯函数）+ `modelIconKeyFor(key, availableKeys)`（查别名表 → 未登记回落基名 1:1，纯函数）+ **`MODEL_ICON_ALIASES`** 单一权威源：`hunyuan = {hy3, hy4, tencent}`、`openai = {gpt}`、`agnesai = {agnes}`（图标基名自身天然命中，表只增补「同一个图标的其它叫法」）。
+  - 提供商/工具两链零改动（`aliases` 表随之只服务 provider/tool，注释同步）。
+- **新增单测** `ModelIconMatchTest.kt` **10 例**：归一化（多级前缀 / 截断 / 小写 / 中文起点空串 / hybrid 不截断）、别名表（混元四别名、GPT 只认 gpt 且 o3 不命中、agnes·agnesai）、基名 1:1 八枚、未登记不误命（hybrid/o3/qwen3/空串）、端到端九例。
+- **规则后果（知情，如实钉死）**：`hy-3` 剥完是 `hy`（横杠处截断）⇒ 不等于 hy3/hy4，**不命中**（用户的模型名是 `hy3`/`hy4` 无横杠）；**`qwen3-max` 剥完是 `qwen3` ⇒ 不等于 `qwen`，不命中**（版本号粘在品牌词上、无分隔符的命名族会出现这种情况，需要时往别名表加一条即可）。
+- **验证**：`:core:designsystem:testDebugUnitTest` 绿（新 10 例 + 既有 8 例零回归）+ `assembleDebug` 绿 + `lineGate` 硬门通过。未出包。
+- **连带文档**：FILETREE 两条（BrandIconResolver 匹配链重写 + ModelIconMatchTest 登记）+ 本条。
+
+## 2026-11-11 · 角色卡裁剪包装机：v56 清库首启验证通过
+
+- **装机**：`minechat-release-20261111-23-12.apk`（11,210,891 字节，:app:assembleRelease）→ `ca772abf`（RMX3823 · Android 16）`adb install -r`——**adb 误报 failed 但实装成功**（lastUpdateTime 23:16:56 与安装时刻吻合 + 装机侧 base.apk 字节数 11,210,891 与新包逐字节同大小）；firstInstallTime 2026-11-01 不变（数据保留，**首启主库 v56 清库重建**——预期内破坏性，本次任务的既定后果）。
+- **冷启动取证**：清 crash 缓冲 → `am start` → 8 秒后进程存活（pid 28967）+ crash 缓冲空 = **零崩溃**；Room fallbackToDestructiveMigration 重建无异常。
+
+## 2026-11-11 · 角色卡字段大裁剪：九项退役（系统指令/附加信息/昵称/群聊开场白）+ 宏引擎四宏下架 + 流程节点 prompt 改管线通道（主库 v56 清库）
+
+- **用户令**：角色卡只留七字段（名称/描述/开场白/备用开场白/性格/背景/对话示例）——① 附加信息页全删（版本号/作者/来源/备注/标签，连库列）；② 系统指定页删（Main Prompt/后置指令两字段）；③ 扩展字段删（昵称/群聊开场白）；④ 内置预设 main 槽的 `{{charPrompt}}` 默认注入清除——**Main Prompt 本来就是用户在预设里自己写的**，不是我们内置的；⑤ 宏引擎同链路死宏一并删（用户裁定「那些也是要删的」）。
+- **改了什么**：
+  - **数据面**：`Assistant` 九字段 + `AssistantEntity` 九列删除，主库 **v55→v56** 清库；Mappers 双向映射收口。
+  - **UI**：`AssistantCardSubPages.kt`（三子页）+ 三路由 + 导航接线 + `PromptMoreSettingsGroup` 入口组 + VM 九 setter + 17 条字符串全删；角色卡页只剩基础字段 + 备用开场白/更多角色字段气泡组。
+  - **卡面**：`CharacterCardFields` 16→7 字段；解析器只读七字段（导入丢弃九项）、导出器只写七键；`AssistantCardMapper` 五方向全对齐。
+  - **宏引擎**：`{{charPrompt}}`/`{{charInstruction}}`/`{{charCreatorNotes}}`/`{{charVersion}}` 四宏注册删除 + MacroEnvCharacter/MacroContext 载体字段删除 + `{{systemPrompt}}` 宏 prefer_character_prompt 分支删除；未注册宏在预设文本里原样保留（ST 语义）。
+  - **内置预设**：`CARD_FIELD_MACRO` 删 main/jailbreak 两站位（main 默认空，用户自写）；`StPresetMapper` marker 转换面与宏默认解耦（`CONTENT_MARKER_IDS`：指令类 marker 照旧转普通条目保内容，main/jailbreak 无宏默认转空）——修掉「删宏后 marker 内容被当结构槽丢弃」的塌陷。
+  - **管线**：`PipelineCard` 删四字段、CF_KEYS 六键；`PipelineConfig` 新增 **systemPromptOverride**（PromptBuilder 步骤 7.5：非空 = 首条 system 消息）；`ChatPromptAssembler.assemble`/`ChatGenerationRunner.generate` 透传该参。
+  - **流程节点指令通道**：`FlowTurnService` 原 `assistant.copy(mainPromptOverride = node.prompt)` 改 `generate(systemPromptOverride = node.prompt)`——旧链路在默认预设删宏后本就断，新通道不依赖预设文本。
+  - **金样对齐**：macro_golden 四例改「未注册→原样保留」（含 R-2026-11-11 备注）；pipeline_golden 两例（full_chain/squash_on）jailbreak 输出移除、trace 改跳过·空内容；card/pipeline/preset 金往返与单测夹具全对齐七字段。
+- **影响什么逻辑**：提示工程载体只剩预设（卡 system_prompt 通道整体消失）；导入 V2 卡时九字段直接丢弃、导出不再写；流程节点指令位置从「预设 main 槽宏站位」变为「首条 system 消息」；装机后主库全清（含内置预设重新播种新形状）。
+- **验证**：`assembleDebug` 全绿 + `:core:model`/`:core:domain`/`:core:repository`/`:core:agent`/`:feature:assistant`/`:feature:chat`/`:core:tools`/`:core:memory` 单测全绿 + `lineGate` 硬门通过。未出包。
+- **连带文档**：FILETREE 二十余处（Assistant/AssistantEntity/库 v56/Mappers/card 四件/管线六件/宏五件/预设两件/assistant feature 六件/FlowTurnService/ChatGenerationRunner/测试五件）+ 本条。
+
+## 2026-11-11 · 模型列表行尾换三点 + 编辑页三参数紧挨 + 思考页去两处提示（用户裁定：思考页其余一字不动）
+
+- **用户令**：① 提供商模型页每行右侧「设置」按钮换 3 个点；② 模型编辑页聊天参数里温度和 Top-p 隔太远，三参数（上下文窗口/温度/Top-p）应紧挨；③ 思考字段页**只删**顶部提示卡（协议只读 + 保存实时生效两条）和预览分区末尾「发送时合并进请求体；值为 null 的键不发送」一行，**其余一字不动**（用户三连强调）；做完编译验证不出包。
+- **改了什么**：
+  - `ModelCard.kt`：行尾按钮 `Settings_Preference` → `More_Vertical`（EntityCard 行尾「更多」同款竖排三点）；点击行为/热区/无障碍名（模型设置）不变，仅换图标。
+  - `ModelEditSections.kt`：CHAT 区三数值字段包进小组，组内 `spacedBy(16dp→8dp)`，组与输入模态等区块仍隔外层 16dp。
+  - `ModelThinkingContent.kt`：删顶部 ThinkingSectionCard（协议 + 实时生效提示）；分区顺序/档位映射/当前档位/预览全部原样。
+  - `ModelThinkingSections.kt`：`ThinkingPreviewSection` 删尾部 hint Text（预览正文保留）。
+  - strings：删 `model_thinking_protocol` / `model_thinking_live_hint` / `model_thinking_preview_hint` 三条。
+- **验证**：`:core:designsystem:compileDebugKotlin` + `:feature:provider:compileDebugKotlin` + 两模块 `testDebugUnitTest` 全绿（ModelThinkingContentLayoutTest 2 例冒烟零回归）。未出包。
+- **连带文档**：FILETREE 四处（ModelEditSections〔顺手修上一任务漏改的「能力」残留〕/ModelThinkingContent/ModelCard）+ 本条。
+
+## 2026-11-11 · 混元模型图标补短名别名 hy（词边界防误中）
+
+- **用户令**：混元模型可叫 hunyuan 也可叫 hy——图标匹配记住 hy。
+- **改了什么**：`BrandIconResolver.kt` `BRAND_HUNYUAN` 正则 + `\\bhy\\b`（词边界：`hy`、`hy-xxx`、`HY/turbo` 命中；`hybrid` 等仅含字母对的**不**误中）。
+- **验证**：`:core:designsystem:testDebugUnitTest` 绿。
+- **连带文档**：本条。
+
+## 2026-11-11 · 模型品牌图标键纠偏：GLM 正则命中回资产键 glm（原误回 zhipu 扑空）
+
+- **用户令**：GLM 就是 GLM——模型资产是一个图标对应多个命中别名，`zhipu/智谱` 是别名不是资产键（智谱是提供商）；提供商与模型各有匹配模式，别混。此前 `zai-rtg/GLM-5.1` 等全部命中 `zhipu` 键但在模型目录无此资产 ⇒ 扑空回落首字母 G。
+- **改了什么**：`BrandIconResolver.kt` 模型匹配链一处——`matchBrand` 里 `BRAND_ZHIPU → "zhipu"` 改 `BRAND_GLM → "glm"`（正则 `zhipu|glm|智谱` 别名集不变，val 更名对齐资产键 + 注释钉「智谱是提供商别混键」）。提供商链（精确 slug → 人工别名）零触碰。
+- **影响什么逻辑**：模型名含 glm/zhipu/智谱 的行卡命中 `glm-color.svg`；提供商/工具图标解析零变化。
+- **验证**：`:core:designsystem:testDebugUnitTest` 绿（BrandIconResolverTest 8 例无 zhipu 断言，零回归）。
+- **连带文档**：本条（FILETREE BrandIconResolver 行未提具体键名，无需改）。
+
+## 2026-11-11 · 新建弹窗统一：上提公共 NewEntryDialog（两端对齐）+ 技能详情页对齐工作区格式
+
+- **用户令**：两处能新建文件/文件夹（技能详情页「+」两步流〔动作弹层二选一 → 名称弹窗〕与工作区一步弹窗）——**完全以工作区格式统一**：点「新建/＋」= 名称 + 文件/文件夹二选一一个弹窗；且文件/文件夹两 chip 要**两端对齐**（原左对齐挤在左边）。
+- **改了什么**：
+  - **公共件上提（两次法则）**：`core/designsystem/component/NewEntryDialog.kt`（名称 EditorTextField + 文件/文件夹 FilterChip 二选一〔leading = Workenv_File/Folder 图标〕；**两 chip 各 weight(1f) 半宽、两端对齐贴满弹窗左右缘**；草稿住本件关闭即弃，确认上抛 (name, isDirectory)）；文案进 designsystem strings（common_new_entry_title/name_label/new_choice_file/new_choice_folder/create，取消复用 common_cancel）。
+  - **feature:workenv**：`WorkEnvNewEntryDialog.kt` 删除改用公共件；workenv strings −3（new_entry_title/choice_file/choice_folder）。
+  - **feature:skill**：详情页「+」**直开公共弹窗**——原「EntityActionSheet 二选一 → SkillCreateEntryDialog 名称弹窗」两步流整体退役；`SkillCreateEntryDialog.kt` 删除；VM 创建簇合并为 `onCreateEntry(name, isDirectory)`（**技能根 SKILL.md 预填 frontmatter 模板特例保留**）；UiState 删 showCreateSheet/showCreateDialog/createFileKind/createName/canCreate 四瞬时态（弹窗 = Screen 局部态，对齐工作区）；skill strings −5（create_file/create_folder/entry_name_label/file_name_hint/folder_name_hint）。
+- **影响什么逻辑**：技能详情页新建从两步变一步（行为等价：文件/文件夹落位当前目录、SKILL.md 模板不变）；工作区新建弹窗观感变化（chip 半宽两端对齐）；技能列表页「新建技能」（仅名称）不在范围未动。
+- **验证**：`:core:designsystem:compileDebugKotlin` + `:feature:skill:testDebugUnitTest`（5 例改调 onCreateEntry 全绿）+ `:feature:workenv:testDebugUnitTest` 全绿 + `:app:compileDebugKotlin` + `lineGate` 硬门通过。**未出包**。
+- **连带文档**：`design/docs/技能实现.md` §3 + `design/docs/工作环境实现.md` §8/§11 + FILETREE（技能 5 处 + 工作区 3 处 + designsystem 公共件 1 新）+ 本条。
+
+## 2026-11-11 · 工作区详情页瘦身：设置页签整体退役（两页签 + 底部动作圆）+ 文件页左右手势圆（返回上一级/新建）
+
+- **用户令**：文件页面包屑（特别是根斜杠）几乎点不到、直接回根目录比登天还难——新建左右手势圆；设置页签**完全移除**，底部公共组件 3→2；名称放配置页容器配置分区（容器状态上方）；配置页选中时左右两圆 = 左「详情」右「导出」（分享图标用 Web「用其他应用打开」同款）；详情弹层含基本信息/能力档案（能力各项只检测报「正常/不正常」不展开明细）；文件页左圆 = 返回上一级、右圆 = 新建（新建文件/文件夹，先做入口，文件编辑器后补）；右上角 = 导入（与新建区分）。
+- **改了什么**：
+  - **设置页签退役**：`WorkEnvSettingsTab.kt` 删除——名称 → `WorkEnvConfigTab` 容器配置分区**首位 item**（容器状态上方）；基本信息/能力档案 → 新建 `WorkEnvInfoSheet`（ModalBottomSheet，能力检测项只报「正常/不正常」，ABI 保持原值，版本明细不展开）；导出 → 配置页右圆（`Open_External` 分享图标，两段式 SAF 链路零改动）；删整区 → 列表页三点（唯一入口，详情页不再提供）。
+  - **底部公共组件 3→2**：`WorkEnvDetailContent` tabs = 配置/文件两页签；底部药丸两侧动作圆随页签切换（`SegmentTabAction`，提供商详情页同款）：配置页 = 详情（`Workenv_Info` 新图标）/导出数据；文件页 = 返回上一级（`Back`，`atContainerRoot` 禁用不闪藏）/新建（`Add`）。顶栏右上「+」换**导入图标**（`Datamanage_Import`），与右下「新建」加号区分。
+  - **新建链路（新）**：新弹窗 `WorkEnvNewEntryDialog`（名称 + 文件/文件夹 FilterChip 二选一，草稿关闭即弃）→ `WorkEnvDetailViewModel.onCreateEntry` → 接口新方法 `WorkEnvFileRepository.createEntry(envId, relDir, name, isDirectory)` → `ContainerRootView.createEntry`（名称拒空白/分隔符/`.`/`..`，视图根层拒挂载点同名，同名已存在 = 可读异常；repo 收敛 false + 一次性提示）。
+  - **返回上一级（新）**：`onNavigateUp` = 面包屑去尾一段（容器根不动）——解决「根斜杠难点」痛点；面包屑保留可点段照旧。
+  - **VM 拆门**：文件面动作自 `WorkEnvDetailViewModel` 拆出 `WorkEnvBrowseController`（导航/新建/删除/导入/预览/外部打开/刷新，对齐 Name/Container/Extension 四 controller 形制）——VM 308 行超 300 硬门，拆后 ~240。
+  - **图标**：新增 `Ic_Workenv_Info`（圆框 + i，描边 1.5 同族，包围盒中心 (12,12) 含描边最长边 18）；`Ic_Workenv_Export` 无消费方删除。
+  - **strings**：+12（详情弹层两组/正常/不正常/新建弹窗三枚/四动作圆无障碍名/创建失败）；−12（设置 TAB 三组标题/在场缺席/搜索引擎与 Shell 状态串/导出 zip/删工作区）；文件空态文案改指「右上导入 + 右下新建」。
+- **影响什么逻辑**：详情页 UiState 删 `showDeleteEnvDialog`（删整区流程整体撤出详情页）；`onTabSelect` 语义不变（0=配置 1=文件，切文件页重列照旧）；SAF 导入/导出链路、容器安装链路、拓展面零改动。
+- **验证**：`:core:workenv:testDebugUnitTest`（26 文件 160 例，ContainerRootViewTest +3：新建落位真实 files/、同名拒、名称非法与挂载点同名拒）+ `:feature:workenv:testDebugUnitTest`（VM 测试拆出 `WorkEnvDetailBrowseTest` 3 例：面包屑回退/返回上一级根上不动/新建失败提示）全绿 + `:app:compileDebugKotlin` + `lineGate` 硬门通过（15 个软上限告警均为既有存量）+ `:app:assembleRelease` 绿 → `minechat-release-20261111-20-10.apk`（11,218,934 B）。**装机待设备连接**（装机时 `adb install -r` 覆盖安装，数据保留）。
+- **连带文档**：`design/docs/工作环境实现.md`（§8 UI 面重写 + §11 文件索引）+ FILETREE（workenv feature 8 处 + domain 接口 + core:workenv 三处 + 图标区）+ 全局台账 **#85** + workenv 分家台账同日节（含后补「文件编辑器」待办）+ 本条。
+
+## 2026-11-11 · 记忆图标换源：Ic_Settings_Memory 书签 → cookie 曲奇（design/SVG/cookie.svg）
+
+- **用户令**：cookie = 本地缓存的类比（有长期有短期、可增删改查）——「记忆」图标从书签换成 cookie；只换根文件路径，名称与引用零改动。
+- **改了什么**：`Ic_Settings_Memory.kt` 单文件——pathData 整体替换为 cookie.svg 曲线路径（q/T 全套二次曲线，addPathNodes 直解），viewport 960→24；按 ui-rules §3.6 铁律 6 内容包围盒归一化：bbox (2.0000, 1.9800)-(22.0033, 22.0000)、中心 (12.0017, 11.99)、最长边 20.02 ⇒ `group(scale 0.89910, pivot (12.0017, 11.99), translation (-0.0017, 0.01))`，内容最长边 18、中心 (12,12)。`AppIcons.Settings_Memory` 入口与三处消费点（设置功能配置入口 / 助手详情 / 聊天配置区）零改动。
+- **验证**：临时单测钉 addPathNodes 解析 + ImageVector 构建（跑完即删）+ `:core:designsystem:testDebugUnitTest` 绿。未出包——实际观感归用户验收。
+- **连带文档**：FILETREE（Ic_Settings_Memory 一行）+ 本条。
+
+## 2026-11-11 · 模型「工具/思考」能力标签整体退役：ModelAbility 删除 + 标签行换纯文字副标（主库 v55 清库）
+
+- **用户令**：现代模型工具调用已普及、思考由 ThinkingConfig + 回传自证，手填能力标签是冗余元数据——删 `ModelAbility`（TOOL/REASONING）字段与全部 UI；模型行卡名称下的 4 枚标签（类型 Chat / 模态 文→文 / 工具图标 / 思考图标）整行铲掉，换一行纯文字副标：类型中文名，仅 CHAT 追加输入模态（用户拍板：纯文本聊天模型也带模态文字；非 CHAT 用中文类型名；语音分「语音合成」「语音识别」）。
+- **改了什么**：
+  - **core:model**：`ModelInfo.abilities` 字段 + `ModelAbility` 枚举删除。
+  - **core:database**：`ModelEntity.abilities` 列删除，主库 **version 54→55**（清库重建，不写迁移）。
+  - **core:repository**：`MappersModel` abilities 双向映射 + `toAbilities()` 删除；`VoiceProfilesRepositoryImpl` 夹具行清理。
+  - **core:memory**：`MemoryConsolidationModelResolver` 的 TOOL 门控删除——顺带修掉「abilities 默认 emptySet ⇒ 未手勾能力的模型记忆整理一直静默跳过」的潜在失效；真不支持的模型跑出来就是没写入。
+  - **core:designsystem**：`ModelMetaTags.kt` 整文件删除（4 标签行唯一来源，提供商模型列表/自动获取挑选器/模型选择器三消费面同灭）；`ModelCard` 换 `ModelSubtitleText`（bodySmall 次色：「聊天 · 文本、图像」/「聊天 · 文本」/「嵌入」…）；`ModelMetaLabel` 只剩 modelTypeLabel/modalityLabel；`Tag` 删 META 放宽档（唯一消费方已死）+ `Dimens.tagMetaPaddingH/V` 删除；strings 删 model_tag_* 六枚 + model_ability_tool/reasoning + model_modality_*_short 三枚。
+  - **feature:provider**：模型编辑页「能力」多选区（AbilitySelector）删除 + `model_ability_label` 字符串；预览/测试夹具清理。
+  - **测试**：AgentRunToolTest/AgentControlToolsTest/ModelEditContentLayoutTest/SharedComponentsSmokeTest 夹具去 abilities。
+  - **图标保留**：`Model_Thinking`（聊天思考菜单/过程折叠行）、`Model_TagArrow`（EventTriggerCard）、`Settings_Mcp`（MCP 设置）各有活消费方，仅标签行用法消失。
+- **影响什么逻辑**：模型行卡三消费面视觉从标签行变文字行（高度动画纪律无涉——恒定一行副标）；记忆整理不再被能力字段拦截；主库升级全清（服务商/模型/会话/预设须重建，破坏性已事前预告）。
+- **验证**：`assembleDebug` 全绿（2m35s）+ `:core:model:test` / `:core:repository` / `:core:memory` / `:core:tools` / `:core:designsystem` / `:core:database` / `:feature:provider` 单测全绿 + `lineGate` 硬门通过（软上限超限 15 文件均为既有存量，非本次触碰）。未出包未装机。
+- **连带文档**：FILETREE（ModelInfo/MineChatDatabase v55/MappersModel/MappersCodec/Tag/ModelMetaLabel/删 ModelMetaTags/ModelCard 八处）+ `design/claude/architecture.md` 两处（ModelInfo 行、component 清单）+ `design/icons/Ic_Model_Thinking.kt` 语义注释 + 本条。
+
+## 2026-11-11 · 附件复用 P1：胶囊第 4 项「应用内」（复用零拷贝）+ 移除 chip 引用守卫
+
+- **用户令**：胶囊弹层三选项（拍照/图库/文件）加第 4 项「应用内」——弹出 App 里所有图片/文件，点击即再用。
+- **改了什么**：
+  - **数据面 `attachments/InAppFiles.kt`**（新）：listInAppFiles 扫真相目录（非空常规文件按时间倒序）→ InAppFile（part 复用原 url **零拷贝** + 本地绝对路径 + isImageFileName 五后缀甄别）；`fileUrlOrNull`/`localPathOrNull` 自 AttachmentFiles 收编为 internal（守卫与落盘共用）。
+  - **选取面 `composer/InAppFilesPicker.kt`**（新）：单一 LazyVerticalGrid（图片 3 列缩略图格 + 文件整行 span 3），点格切换选中（角标勾），底部「添加 (N)」确认；缩略图 model 用本地绝对路径（绕开落库 url 百分号转义态）。
+  - **接线**：AttachSheet 同一 ModalBottomSheet 内主面 ↔ 选择器内容互换（进应用内先扫目录）；AttachSheetMain 第 4 按钮（History 图标，横向内边距 32→20dp 四钮一行适配窄屏）；strings 五条。
+  - **引用守卫（D2 安全件）**：移除待发 chip 原会无条件删文件——复用文件可能仍被历史行引用。三层口：MessagePartDao `isAttachmentReferenced`（EXISTS，单表无 JOIN 与差集清扫同律）→ MessageRepository **默认实现 false**（10+ 测试假件零改动）→ MessageRepositoryImpl 覆真；`onRemoveAttachment` 有引用只摘 chip 不删文件、无引用照删（原行为不变）。
+- **验证**：`:feature:chat:testDebugUnitTest` **400 例 0 失败**（InAppFilesTest 新增 4 例）+ `:core:repository` / `:core:database` / `:core:domain` 测试回归 + `:app:compileDebugKotlin` + `lineGate` 全绿。**未出包**。中途一次 `ModelMetaTags` 假错（designsystem 未触碰文件 Unresolved ModelAbility）为跨模块增量态，重跑自愈非代码缺陷。
+- **P2 待拍板**（方案 §1.3 两问）：哈希去重 / 清理管理面 + 级联删行 + 树手术 / Document 缺文件静默丢块。
+- **连带文档**：新建 `design/功能/附件复用/`（方案.md D1–D3 + 待办清单.md 分家台账）+ 全局台账 #84 + FILETREE（composer 2 改 1 新 + attachments 1 改 1 新 + 测试 1 新 + core 三层守卫口 + strings）+ 本条。
+
+## 2026-11-11 · 谷歌工具装机 + 走查首轮 429 定性：出口 IP 问题（用户裁定），与工具无关
+
+- **装机**：`minechat-release-20261111-18-25.apk`（11,197,458 字节，:app:assembleRelease）→ `ca772abf`（RMX3823 · Android 16）`adb install -r` 成功、**数据保留**（firstInstallTime 2026-11-01 21:24:00 不变、lastUpdateTime 18:25:19）、冷启动零崩溃（清 crash 缓冲后重启为空、进程存活 PID 16800）。
+- **走查发现**：首轮全部 429（logcat：搜索页 429 → 预热重试 google.com 首页仍 429 → 再试仍 429，预热重试链路按设计工作）。**取证**（先诊断后动手，零补丁）：设备侧 curl 同机同网裸请求 google 首页/搜索页均 200；单独加 X-Requested-With / Sec-CH-UA（WebView 品牌）/ SOCS 占位 cookie 也均 200 ⇒ 非请求头指纹问题。
+- **定性（用户裁定）**：网络出口 IP 被谷歌拉黑，**换 IP 即恢复**，与工具无关，不再深究机制。已入方案 §5 R3 作活体案例（换网络出口 = 风控第一修复手段）。
+- **连带文档**：方案.md（R3 实测块）+ 分家台账（T6.2 装机全勾；T6.3 进行中）+ 本条。
+
+## 2026-11-11 · 谷歌搜索工具全量落地：四件本地工具（search/news/images/lens）复用 WebGrab 基建
+
+- **用户令**：方案拍板动工——「工具集合」本地工具搜索分区、萌娘百科下方加「谷歌搜索」组、里面 4 个工具；做完编译验证**不出包**（比原方案三件多一件 news，D1 修订块在案）。
+- **改了什么**：
+  - **webgrab 两处最小扩展**（65 例单测零回归）：`GrabFormat` enum → **sealed**（三档语义逐字不变 + 新增 `Custom(produceJs)` 结构化档——谷歌组注入自定义抽取脚本，产出 JSON 单串走同一条判稳/分块读回链）；`WebGrabEngine` 串行闸改**模块级 `SHARED_GATE`**（与谷歌组共用同一把 Mutex，跨装配实例互斥）。
+  - **新包 `core/tools/local/google/` 九文件**：GoogleTools（GoogleGrabber 共用流程：缓存命中 → 冷却 2s → SOCS cookie 预植 → Custom 档抓取 → /sorry/ 与风控文本识别 → 格式化 → 回缓存；结构化零命中走兜底文案不缓存不算错）+ GoogleSearchTools（search 七参/news 两参）+ GoogleImageTools（只回链接不回图片本体）+ GoogleLensTool（URL→uploadbyurl 直取；本地/base64→上传会话）+ **GoogleLensSession（本地上传改用 DataTransfer 纯 JS 喂 input.files——不走 onShowFileChooser/WebChromeClient，零 webgrab 基建改动即成，比原方案设计更简）**+ GoogleScript（抽取 JS 单文件 = 选择器漂移唯一隔离点；零命中带 raw 页面片段兜底）+ GoogleUrl/GoogleJson/GoogleCache（纯 Kotlin 可测层；缓存 TTL 10min + 同域冷却 2s）。
+  - **装配四触点**：ToolGroups +`GOOGLE_TOOL_ID="google"`；AppModules `googleTools(androidContext(), bases)` 排萌百之后（装配顺序即 UI 顺序 = 搜索分区第二行）；feature:tools strings 两行 + LocalToolsScreen 三处映射 + SearchToolsSection 第二行开关；core:agent ToolBatch 只读白名单 +4 件名。
+- **验证**：`:core:tools:testDebugUnitTest` **174 例 0 失败**（google 新增 25 例：Url 10 + Json 8 + Cache 7；webgrab 65 例零回归）+ `:core:agent:test` 绿 + `:app:compileDebugKotlin` / `:feature:tools:compileDebugKotlin` 绿 + `lineGate` 绿。**未出包未装机（用户明令）。**
+- **知情项**：手机 UA 的 SERP/Lens DOM 形态未实测——抽取终稿按源项目桌面形态初稿 + 兜底链，随真机走查（方案 §4.2 八条）取证修正；SOCS cookie 为占位值，走查见同意页即替换。
+- **连带文档**：方案.md（D1 修订块 + §6 实施记录 + 状态行）+ 分家台账（T1–T5/T6.1 全勾，T0 并入走查）+ 全局台账 #83 状态改事实 + docs/网页抓取工具实现.md（§5 串行闸 SHARED_GATE + §8 GrabFormat sealed）+ FILETREE（google 包九文件 + 测试 25 例 + webgrab 两行 + ToolGroups/SearchToolsSection/strings/AppModules 四行）+ 本条。
+
 ## 2026-11-11 · 谷歌搜索工具立项：noapi-google-search-mcp 裁剪方案成稿（零源码）
 
 - **用户令**：内置该 MCP 项目的本地工具版，但「不要太多，只内置谷歌的一些基础反扒逻辑，以及搜索工具和图搜图工具之类的」；GLM 接手设计方案并交付。

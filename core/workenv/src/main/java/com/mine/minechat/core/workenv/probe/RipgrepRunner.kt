@@ -84,6 +84,10 @@ class RipgrepRunner(private val binary: File?) {
             }
         } catch (e: java.util.concurrent.TimeoutException) {
             return RunResult.Error("ripgrep 超时（${WorkEnvLimits.RG_TIMEOUT_MS}ms）")
+        } catch (e: InterruptedException) {
+            // 协程取消（用户按停止）经 runInterruptible 打来的线程中断：上抛交收敛为 CancellationException，
+            // 绝不吞成 Error——那会让已取消的搜索再触发 Kotlin 回退重跑一遍
+            throw e
         } catch (e: Exception) {
             return RunResult.Error("ripgrep 运行失败: ${e.message ?: e.javaClass.simpleName}")
         } finally {

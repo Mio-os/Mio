@@ -22,6 +22,11 @@ internal class KernelEventProjection(
                         val live = writer.liveFor(event.sessionId) ?: return@collect
                         writer.updateParts(live.replyId, event.parts)
                     }
+                    is KernelEvent.LiveStats -> {
+                        // 实时统计（req 数 / token 估算 / 活体耗时）：同款找在飞态，同窗口合并落屏
+                        val live = writer.liveFor(event.sessionId) ?: return@collect
+                        writer.updateLiveStats(live.replyId, event.usage, event.stats)
+                    }
                     is KernelEvent.TurnFailed -> {
                         // 内核说"这一轮失败了" → 弹 Snackbar
                         errorEvents.tryEmit(event.message)

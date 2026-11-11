@@ -41,7 +41,7 @@ class ChatPromptAssemblerRouteTest {
 
     @Test
     fun `未绑回落内置地板`() = runBlocking {
-        // 内置地板：main 宏站位（{{charPrompt}}）解析空 → 丢空；地板 = 世界书两槽 + 历史（零系统注入）
+        // 内置地板：main 默认空 → 丢空；地板 = 世界书两槽 + 历史（零系统注入）
         val result = assembler(presets = builtinOnly())
             .assemble(assistant(presetId = ""), sessionConfig = SessionConfig(presetId = ""), modelWireId = "gpt", history = emptyList(), userInput = userInput)
         assertEquals("user", result.messages.first().role)
@@ -108,7 +108,6 @@ class ChatPromptAssemblerRouteTest {
         avatar = "",
         modelId = "m1",
         description = "角色描述正文",
-        mainPromptOverride = "",
         presetId = presetId,
     )
 

@@ -90,6 +90,12 @@ object PromptBuilder {
             trace = emptyList()
         }
 
+        // ── 7.5 管线级系统提示覆盖（MineChat 原生，2026-11-11）：非空时作为首条 system 消息注入。
+        // 按轮指令通道（流程节点 prompt）；常驻系统提示的载体是预设，不经卡字段。
+        if (config.systemPromptOverride.isNotBlank()) {
+            msgs = listOf(PipelineMessage(ROLE_SYSTEM, config.systemPromptOverride, "systemOverride")) + msgs
+        }
+
         // ── 8. 扩展提示词（值 strip 非空才注入 system，内容过宏）──
         for (k in EXT_KEYS) {
             val v = config.extensionPrompts[k]
@@ -150,7 +156,7 @@ object PromptBuilder {
 
     // ── 私有步骤 ──
 
-    // SLOT 构造：世界书两槽 = 唯一结构性盒子；main/jailbreak 覆盖槽已退役——卡指令走条目宏站位（{{charPrompt}}/{{charInstruction}}）。
+    // SLOT 构造：世界书两槽 = 唯一结构性盒子；main/jailbreak 已退役——系统提示由预设条目承载（卡指令宏站位已删）。
     private fun buildSlots(wi: PipelineWorldInfo.Outputs): Map<String, String> = mapOf(
         "worldInfoBefore" to wi.wiBefore,
         "worldInfoAfter" to wi.wiAfter,

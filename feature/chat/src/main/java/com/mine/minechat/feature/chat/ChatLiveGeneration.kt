@@ -3,6 +3,8 @@ package com.mine.minechat.feature.chat
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
+import com.mine.minechat.core.model.GenerationStats
+import com.mine.minechat.core.model.TokenUsage
 
 // 在飞生成的表现层注册项（进程级宿主持有）：内容累积（parts）与气泡身份（replyId/replacedId/swipeGroupId）。
 // 轮相位状态已上提内核（KernelLive），本类不是状态真相源；不落库不进缓存，由 withLive 读取时叠加。
@@ -20,6 +22,9 @@ internal data class LiveGeneration(
     val parts: List<ChatMessagePart> = emptyList(),
     // 本次生成的目标助手 id（通知标题/归属校验用）。
     val assistantId: String = "",
+    // 流式期实时统计（表盘实时跳动）：req 数 / token 估算 / 活体耗时；首个请求发出前为 null（占位行撑着）。
+    val usage: TokenUsage? = null,
+    val stats: GenerationStats? = null,
 )
 
 // 把在飞生成态叠加到消息基底（DB/缓存快照）上，幂等：基底已含 replyId → 只替换该条；
@@ -33,6 +38,8 @@ internal fun List<ChatMessage>.withLive(live: LiveGeneration?): List<ChatMessage
         role = ChatRole.Assistant,
         parts = live.parts,
         swipeGroupId = live.swipeGroupId ?: live.replyId,
+        usage = live.usage,
+        stats = live.stats,
     )
     val replacedId = live.replacedId
     return when {

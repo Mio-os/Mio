@@ -37,43 +37,27 @@ class SkillDetailViewModel(
         navigate(parent)
     }
 
-    fun onCreateClick() = _uiState.update { it.copy(showCreateSheet = true) }
+    fun onDialogDismiss() = _uiState.update { it.copy(deleteTarget = null) }
 
-    fun onCreateFileClick() = _uiState.update {
-        it.copy(showCreateSheet = false, showCreateDialog = true, createFileKind = true, createName = "")
-    }
-
-    fun onCreateFolderClick() = _uiState.update {
-        it.copy(showCreateSheet = false, showCreateDialog = true, createFileKind = false, createName = "")
-    }
-
-    fun onNameChange(name: String) = _uiState.update { it.copy(createName = name) }
-
-    fun onDialogDismiss() = _uiState.update {
-        it.copy(showCreateSheet = false, showCreateDialog = false, createName = "", deleteTarget = null)
-    }
-
-    // 确认新建：文件（技能根新建 SKILL.md 预填 frontmatter 模板，其余空文本）/ 文件夹；名字拼进当前目录
-    fun onCreateConfirm() {
+    // 新建条目（「+」直开公共 NewEntryDialog）：isDirectory = 文件夹 / 文件（技能根新建
+    // SKILL.md 预填 frontmatter 模板，其余空文本）；名字拼进当前目录；失败 = 可读错误文本。
+    fun onCreateEntry(name: String, isDirectory: Boolean) {
+        val safe = name.trim()
+        if (safe.isEmpty()) return
         val state = _uiState.value
-        val name = state.createName.trim()
-        if (name.isEmpty()) return
-        val relPath = joinRel(state.currentPath, name)
+        val relPath = joinRel(state.currentPath, safe)
         viewModelScope.launch {
-            val ok = if (state.createFileKind) {
-                val content = if (state.currentPath.isBlank() && name == SKILL_MD_NAME) {
+            val ok = if (isDirectory) {
+                repo.createFolder(state.skillName, relPath)
+            } else {
+                val content = if (state.currentPath.isBlank() && safe == SKILL_MD_NAME) {
                     repo.skillMdTemplate(state.skillName)
                 } else {
                     ""
                 }
                 repo.writeText(state.skillName, relPath, content)
-            } else {
-                repo.createFolder(state.skillName, relPath)
             }
             if (ok) {
-                _uiState.update {
-                    it.copy(showCreateDialog = false, createName = "", error = null)
-                }
                 reload()
             } else {
                 _uiState.update { it.copy(error = repo.errorMessage ?: "创建失败") }

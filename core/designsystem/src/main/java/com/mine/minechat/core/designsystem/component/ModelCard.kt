@@ -28,15 +28,15 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
 import com.mine.minechat.core.designsystem.theme.style.solidStyle
 import com.mine.minechat.core.designsystem.theme.style.surface
-import com.mine.minechat.core.model.ModelAbility
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.Modality
 
-// 模型行卡专属尺寸（私有集中）：竖内边距 12 / 名称→标签 2；横内边距与图标→文字间距走公共 EntityCard 标准
+// 模型行卡专属尺寸（私有集中）：竖内边距 12 / 名称→副标 2；横内边距与图标→文字间距走公共 EntityCard 标准
 private val ModelCardPaddingV = 12.dp
-private val ModelCardNameToTagsGap = 2.dp
-// 行尾「设置」按钮：尺寸 = 底部导航页签图标槽（24dp）；点击热区 = 按钮本身，不走 IconButton 48dp 扩张
+private val ModelCardNameToSubtitleGap = 2.dp
+// 行尾「更多」按钮（三点，点击进设置/编辑）：尺寸 = 底部导航页签图标槽（24dp）；点击热区 = 按钮本身，不走 IconButton 48dp 扩张
 private val ModelCardSettingsSize = 24.dp
 
 // 模型行卡（单列通栏一行）：提供商模型列表 / 模型挑选器 / 聊天模型选择器共用。
@@ -78,7 +78,7 @@ fun ModelCard(
             EntityIcon(name = model.wireId, type = BrandIconType.Model)
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(ModelCardNameToTagsGap),
+                verticalArrangement = Arrangement.spacedBy(ModelCardNameToSubtitleGap),
             ) {
                 Text(
                     text = model.name,
@@ -86,12 +86,12 @@ fun ModelCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                ModelMetaTags(model = model)
+                ModelSubtitleText(model = model)
             }
-            // 行尾「设置」按钮：子级 clickable 先于外层 combinedClickable 消费点击，不会连带触发整卡 onClick
+            // 行尾「更多」三点按钮（EntityCard 行尾同款 More_Vertical）：子级 clickable 先于外层 combinedClickable 消费点击，不会连带触发整卡 onClick
             if (onOpenSettings != null) {
                 Icon(
-                    imageVector = AppIcons.Settings_Preference,
+                    imageVector = AppIcons.More_Vertical,
                     contentDescription = stringResource(R.string.model_card_settings),
                     modifier = Modifier
                         .size(ModelCardSettingsSize)
@@ -100,6 +100,35 @@ fun ModelCard(
             }
         }
     }
+}
+
+// 副标文字：类型中文名（聊天/嵌入/图像/重排/语音合成/语音识别）；仅 CHAT 追加输入模态
+//（「聊天 · 文本、图像」，TEXT/IMAGE 定序、「、」连接）；非 CHAT 只显示类型名
+@Composable
+private fun ModelSubtitleText(model: ModelInfo) {
+    Text(
+        text = modelSubtitleText(model),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.textColors.secondary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun modelSubtitleText(model: ModelInfo): String {
+    val type = modelTypeLabel(model.type)
+    if (model.type != ModelType.CHAT) return type
+    val text = stringResource(R.string.model_modality_text)
+    val image = stringResource(R.string.model_modality_image)
+    val modalities = buildString {
+        if (Modality.TEXT in model.inputModalities) append(text)
+        if (Modality.IMAGE in model.inputModalities) {
+            if (isNotEmpty()) append("、")
+            append(image)
+        }
+    }
+    return if (modalities.isEmpty()) type else "$type · $modalities"
 }
 
 @Preview(showBackground = true)
@@ -114,13 +143,12 @@ private fun ModelCardPreview() {
                 model = ModelInfo(
                     id = "m1", wireId = "gpt-4o", name = "GPT-4o", providerId = "p1", providerName = "OpenAI",
                     inputModalities = setOf(Modality.TEXT, Modality.IMAGE),
-                    abilities = setOf(ModelAbility.TOOL),
                 ),
                 selected = true,
                 onClick = {},
             )
             ModelCard(
-                model = ModelInfo(id = "m2", wireId = "o1", name = "o1", providerId = "p1", providerName = "OpenAI", abilities = setOf(ModelAbility.REASONING)),
+                model = ModelInfo(id = "m2", wireId = "o1", name = "o1", providerId = "p1", providerName = "OpenAI"),
                 onClick = {},
                 onLongClick = {},
                 onOpenSettings = {},

@@ -25,20 +25,17 @@ import com.mine.minechat.core.designsystem.theme.extendColors
 // 徽章语义类型：决定 Tag 的底色 / 文字色
 enum class TagType { DEFAULT, SUCCESS, ERROR, WARNING, INFO }
 
-// 标签大小档：SMALL = 固定小标签；LARGE = 固定类型标签；META = 模型行放宽档（ModelMetaTags 专用）
-enum class TagSize { SMALL, LARGE, META }
+// 标签大小档：SMALL = 固定小标签；LARGE = 固定类型标签
+enum class TagSize { SMALL, LARGE }
 
 // 标签字号（私有集中，随 [TagSize] 选档；lineHeight 对齐对应档位的高度）
 private val tagSmallFontSize = 8.sp
 private val tagSmallLineHeight = 12.sp
 private val tagLargeFontSize = 10.sp
 private val tagLargeLineHeight = 15.sp
-// META 档 labelSmall（11sp / 行高 16sp）：标签高 = 行高 + 竖内衬 1×2 = 18dp 内容撑出，不写死
-private val tagMetaFontSize = 11.sp
-private val tagMetaLineHeight = 16.sp
 
 // 语义色徽章：圆角胶囊 + 一行小字，标注模型类型 / 能力 / 状态等；
-// 三档尺寸（SMALL / LARGE / META），五档语义色走 extendColors
+// 两档尺寸（SMALL / LARGE），五档语义色走 extendColors
 @Composable
 fun Tag(
     modifier: Modifier = Modifier,
@@ -63,7 +60,6 @@ fun Tag(
     }
     val large = size == TagSize.LARGE
     val (fontSize, lineHeight) = when (size) {
-        TagSize.META -> tagMetaFontSize to tagMetaLineHeight
         TagSize.LARGE -> tagLargeFontSize to tagLargeLineHeight
         TagSize.SMALL -> tagSmallFontSize to tagSmallLineHeight
     }
@@ -78,26 +74,12 @@ fun Tag(
     ) {
         Row(
             modifier = modifier
-                .then(
-                    if (size == TagSize.META) {
-                        // 模型行放宽档：宽自适应（内容 + 6×2 内衬），高内容撑（行高 16sp + 竖 1×2），胶囊
-                        Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(background)
-                            .padding(
-                                horizontal = Dimens.tagMetaPaddingH,
-                                vertical = Dimens.tagMetaPaddingV,
-                            )
-                    } else {
-                        Modifier
-                            .size(
-                                width = if (large) Dimens.tagLargeWidth else Dimens.tagWidth,
-                                height = if (large) Dimens.tagLargeHeight else Dimens.tagHeight,
-                            )
-                            .clip(RoundedCornerShape(if (large) Dimens.tagLargeCorner else Dimens.tagCorner))
-                            .background(background)
-                    },
+                .size(
+                    width = if (large) Dimens.tagLargeWidth else Dimens.tagWidth,
+                    height = if (large) Dimens.tagLargeHeight else Dimens.tagHeight,
                 )
+                .clip(RoundedCornerShape(if (large) Dimens.tagLargeCorner else Dimens.tagCorner))
+                .background(background)
                 .let { if (onClick != null) it.clickable { onClick() } else it },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
@@ -122,8 +104,6 @@ private fun TagPreview() {
             Tag(type = TagType.WARNING) { Text("警告") }
             Tag(type = TagType.INFO) { Text("信息") }
             Tag(type = TagType.INFO, size = TagSize.LARGE) { Text("Chat") }
-            Tag(type = TagType.SUCCESS, size = TagSize.META) { Text("Vision") }
-            Tag(type = TagType.WARNING, size = TagSize.META) { Text("Tools") }
         }
     }
 }

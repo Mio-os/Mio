@@ -12,9 +12,6 @@ import com.mine.minechat.core.designsystem.component.LocalNavAnimatedVisibilityS
 import com.mine.minechat.core.domain.repository.WorldBookRepository
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.feature.assistant.AssistantAltGreetingsScreen
-import com.mine.minechat.feature.assistant.AssistantCardExtensionsScreen
-import com.mine.minechat.feature.assistant.AssistantCardMetaScreen
-import com.mine.minechat.feature.assistant.AssistantCardSystemScreen
 import com.mine.minechat.feature.assistant.AssistantDetailScreen
 import com.mine.minechat.feature.chat.navigation.SubagentChatRoute
 import com.mine.minechat.feature.memory.AssistantMemoryScreen
@@ -26,9 +23,6 @@ import com.mine.minechat.feature.assistant.AssistantScreen
 import com.mine.minechat.feature.assistant.AssistantSettingsScreen
 import com.mine.minechat.feature.assistant.AssistantTavernBindingScreen
 import com.mine.minechat.feature.assistant.navigation.AssistantAltGreetingsRoute
-import com.mine.minechat.feature.assistant.navigation.AssistantCardExtensionsRoute
-import com.mine.minechat.feature.assistant.navigation.AssistantCardMetaRoute
-import com.mine.minechat.feature.assistant.navigation.AssistantCardSystemRoute
 import com.mine.minechat.feature.assistant.navigation.AssistantDetailRoute
 import com.mine.minechat.feature.assistant.navigation.AssistantModelConfigRoute
 import com.mine.minechat.feature.assistant.navigation.AssistantPromptRoute
@@ -149,43 +143,10 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(
                 slots.assistant.value = a
                 backStack.add(AssistantAltGreetingsRoute(a.id))
             },
-            onExtensionsClick = { a ->
-                slots.assistant.value = a
-                backStack.add(AssistantCardExtensionsRoute(a.id))
-            },
-            onSystemClick = { a ->
-                slots.assistant.value = a
-                backStack.add(AssistantCardSystemRoute(a.id))
-            },
-            onMetaClick = { a ->
-                slots.assistant.value = a
-                backStack.add(AssistantCardMetaRoute(a.id))
-            },
         )
     }
     entry<AssistantAltGreetingsRoute> { key ->
         AssistantAltGreetingsScreen(
-            assistantId = key.assistantId,
-            fallback = slots.assistant.value,
-            onBack = { backStack.removeLastOrNull() },
-        )
-    }
-    entry<AssistantCardExtensionsRoute> { key ->
-        AssistantCardExtensionsScreen(
-            assistantId = key.assistantId,
-            fallback = slots.assistant.value,
-            onBack = { backStack.removeLastOrNull() },
-        )
-    }
-    entry<AssistantCardSystemRoute> { key ->
-        AssistantCardSystemScreen(
-            assistantId = key.assistantId,
-            fallback = slots.assistant.value,
-            onBack = { backStack.removeLastOrNull() },
-        )
-    }
-    entry<AssistantCardMetaRoute> { key ->
-        AssistantCardMetaScreen(
             assistantId = key.assistantId,
             fallback = slots.assistant.value,
             onBack = { backStack.removeLastOrNull() },

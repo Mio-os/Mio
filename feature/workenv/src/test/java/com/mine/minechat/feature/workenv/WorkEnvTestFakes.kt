@@ -80,10 +80,14 @@ internal class FakeLinuxEnvRepository : LinuxEnvRepository {
 }
 
 internal class FakeWorkEnvFileRepository : WorkEnvFileRepository {
+    // 新建条目记账（envId + relDir + name + isDirectory 四元）
+    data class CreateCall(val envId: String, val relDir: String, val name: String, val isDirectory: Boolean)
     val listDirCalls = mutableListOf<Pair<String, String>>()
     val readTextCalls = mutableListOf<Pair<String, String>>()
     val importCalls = mutableListOf<Triple<String, String, String>>()
     val importFail = mutableSetOf<String>()
+    val createCalls = mutableListOf<CreateCall>()
+    val createFail = mutableSetOf<String>()
     val exportZipCalls = mutableListOf<String>()
     var exportZipBytes: ByteArray? = null
     var readTextResult: WorkEnvFileText? = null
@@ -100,6 +104,10 @@ internal class FakeWorkEnvFileRepository : WorkEnvFileRepository {
     override suspend fun importFile(envId: String, relDir: String, name: String, bytes: ByteArray): String? {
         importCalls += Triple(envId, relDir, name)
         return if (name in importFail) null else "files/$name"
+    }
+    override suspend fun createEntry(envId: String, relDir: String, name: String, isDirectory: Boolean): Boolean {
+        createCalls += CreateCall(envId, relDir, name, isDirectory)
+        return name !in createFail
     }
     override suspend fun delete(envId: String, relPath: String): Boolean = TODO()
     override suspend fun exportZip(envId: String): ByteArray? {
