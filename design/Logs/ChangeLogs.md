@@ -25,6 +25,14 @@
 - **影响**：纯文档立项，未动源码；T1–T3 待用户拍板排期。
 - **连带文档**：功能/事件流方言桥/{方案.md, 待办清单.md} 新建 + design/docs/待办清单.md #87 + FILETREE（功能区一行）+ 本条。
 
+## 2026-11-13 · A2UI M2.8（#86）：卡吃毛玻璃的最后一环——官方 Card 不透明容器透壳
+
+- **用户令**：A2UI 卡加上毛玻璃效果，跟消息一样受设置里的毛玻璃开关控制。
+- **链路核查**：壳的开关控制链路本来就通（CodeBlock 槽 + `glassEnabled && hazeState != null` 逐调用点评判，与气泡/代码块同一判据同一开关）——**被盖住的是可见性**：官方 Card 渲染源码实证 = `Surface(color = CardDefaults.outlinedCardColors().containerColor)`（不透明 `surface` 槽底）+ 自带 `outlinedCardBorder`（`outline` 槽描边）——玻璃画在内容身后，被这层不透明底整块盖死，开关开了也看不见。
+- **修法**：`A2uiShell` 内把 MaterialTheme 的 `surface`/`outline` 两槽改透明（`colorScheme.copy(surface = Transparent, outline = Transparent)` 包住卡内容）——官方 Card 容器与内描边消失，玻璃/颗粒壳从身后透出；**其余组件色原样**（按钮 primary、chips、文字色不碰——用户令「颜色仍是 A2UI 赋予的颜色」）。两族全通：玻璃开 = 毛玻璃 + 发丝；玻璃关 = 颗粒 + 发丝（观感跟开关走，同消息）。
+- **验证**：`:feature:chat` 单测全绿 + `lineGate` 硬门；**未出包（用户前期令「不出 release」仍有效）**。观感复验归用户（开关开：卡=毛玻璃；开关关：卡=颗粒——与消息/代码块同步）。
+- **连带文档**：A2UI实现.md + 分家台账 T2.10 + FILETREE（A2uiCard 行）+ 本条。
+
 ## 2026-11-13 · A2UI M2.7 修复（#86）：回 home 重进卡消失终判——收集循环挂组合域，官方 finally 清面
 
 - **用户实报**：重启（冷启）卡正常，但回 home 再回来重组时卡又没了——M2.5 修复后仍复现，用户令打探针出 debug 包装机取证。

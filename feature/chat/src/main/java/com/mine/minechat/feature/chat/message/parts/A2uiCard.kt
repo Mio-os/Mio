@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.Preview
@@ -75,11 +76,20 @@ internal fun A2uiCard(
 
 // A2UI 卡壳（M2.6 用户裁定：与代码块完全同款 = CodeBlock 槽表面——颗粒/发丝描边/毛玻璃；
 // 颜色仍是 A2UI 渲染器自己赋予的 Material 色，壳只叠一层玻璃不换内脏色；「显示消息气泡」门同走）。
+// M2.8 官方 Card 容器透壳：官方 Card = 不透明 surface 底 + 自带 outline 描边（源码实证
+// CardDefaults.outlinedCardColors → OutlinedCardTokens.ContainerColor），直接盖死身后的玻璃/颗粒壳——
+// 卡内把 surface/outline 两槽改透明，玻璃壳透出；其余组件色（按钮/chips/文字）原样保留。
 @Composable
 private fun A2uiShell(hazeState: HazeState?, content: @Composable () -> Unit) {
     val contour = MaterialTheme.shapes.large
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.CodeBlock, hazeState).respectMessageSurface()
-    Box(modifier = Modifier.fillMaxWidth().surface(style, contour, hazeState)) { content() }
+    val innerScheme = MaterialTheme.colorScheme.copy(
+        surface = Color.Transparent,
+        outline = Color.Transparent,
+    )
+    Box(modifier = Modifier.fillMaxWidth().surface(style, contour, hazeState)) {
+        MaterialTheme(colorScheme = innerScheme) { content() }
+    }
 }
 
 // 占位行：块开但还没有已闭合信封——固定小尺寸，不随流抖动（壳与卡同款表面）
