@@ -47,7 +47,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-// 生成宿主：全部生成态与业务编排上提到进程级单例，ChatViewModel 退化为按 nav entry 创建的门面（只转发）。
+// 生成宿主：生成态 + UI 缝装配与投影（进程级单例），ChatViewModel 退化为按 nav entry 创建的门面（只转发）；
+// 调度归 core:kernel（AgentKernel），管道本体归 core:agent/orchestrate（TurnPipelines 等，#81 服务化）——本类只做装配串联与投影。
 // 在飞生成各半有专类（本类只做串联）：内容 ChatTimelineWriter、生命周期 ChatGenerationLauncher、通知 notifier、压缩 compressor。
 // ⚠ 调度器 = Main.immediate：守住 ChatSessionManager 内 LruMap「仅限主线程访问」契约。
 internal class ChatGenerationHost(
@@ -200,7 +201,7 @@ internal class ChatGenerationHost(
             sessions = sessions,
             greetings = greetings,
             writer = writer,
-            // P7 收官：只交数据请求（构建器做提交前准备），执行在内核装配的 ChatTurnExecutor
+            // P7 收官：只交数据请求（构建器做提交前准备），执行在内核装配的 TurnPipelines（T9.3 管道本体已随迁 core:agent/orchestrate）
             launch = { token, build -> launcher.launch(token, _uiState.value.sessionId ?: token, { _uiState.value.sessionId }, request = build) },
         )
     }

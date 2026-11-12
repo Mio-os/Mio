@@ -1,3 +1,10 @@
+## 2026-11-13 · 取证探针 BackProbe：VIVO iQOO13 全页面侧滑返回失灵案断链定位
+
+- **案情**：iQOO 13（Android 17 / OriginOS 7）全 app 侧滑返回失灵（左右缘皆无响应、所有页面），OPPO 正常机一切正常。Android 16+ targetSdk 36 起返回派发只走 OnBackInvokedCallback 新链（onBackPressed / KEYCODE_BACK 均停摆，业界多框架同枪），疑断链在 nav3 1.3.0-alpha04 内部回调链或 androidx 桥接/OEM 层；自带 LogCat 取证 app 进程内一片死寂（仅「Close vivo delay for GC JIT」ART 噪声行），因 framework 派发成功路径本不打日志，「死寂」无法区分「没派发」与「派发了被静默吞掉」。
+- **探针**：`AppNavHost.kt` AppNavDisplay 尾部（NavDisplay 与 morph PredictiveBackHandler 之后 = LIFO 栈顶）加 `BackHandler(enabled = ProbeGate.ON)`：系统返回到达即记 `BackProbe` 日志（MineLog → logcat + files/logs/mine.log 双落点）+ 按 onBack 同款协议 pop。三态判读：①健康机有日志且能返回 = 探针自身正常；②故障机有日志且能返回 = 派发链活着，断点在 nav3 内部回调链；③故障机无日志无动作 = 返回派发根本没进 app 进程（桥接/OEM 层，走 NavigationEvent 迁移或系统侧取证）。
+- **ProbeGate 开闸**：`ON = true`（本案取证期；结案回落 false）。
+- **验证**：`:app:assembleRelease` 出包（release 同样输出 MineLog，自带 LogCat 可抓）；`lineGate` 绿。
+
 ## 2026-11-13 · SettingsTabsPage 拆左右框（用户令）：骨架只出上下两向，水平边距全部页面自管
 
 - **用户原话（UI 最高指令）**：所有页面自己带边界参数，默认无框，把公共组件的框拆掉——组件自带间距就不再套框，左右滑动时内容完整显示；流程图画布左右全屏（顶部导航栏、底部页签条不动）。

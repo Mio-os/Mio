@@ -102,7 +102,6 @@ val chatModule = module {
         HeadlessTurnRunner(
             // 提交方（start → kernel.submit）：经接线钩取内核——拉起主宿主完成执行体接线（与旧形态一致）
             kernel = get<com.mine.minechat.core.kernel.KernelUiWiring>().ensureWired(),
-            pipeline = get(),
         )
     }
     // domain 接口别名（core:tools 消费面）：转发到上面的具体型注册

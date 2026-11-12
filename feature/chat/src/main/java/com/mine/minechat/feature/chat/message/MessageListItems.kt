@@ -15,7 +15,7 @@ import com.mine.minechat.feature.chat.voice.TtsPlaybackState
 
 // 消息列表条目 DSL（正向布局：消息时间正序，新内容在底；纯消息项，无底锚）。
 // ⚠ 新消息插入不自动进视口（key 锚定保旧位）——跟随中的可见性由钉底效应按探出量补滚，是功能不是冗余。
-// 等待指示器 = **列表末项**（2026-11-12 照 RikkaHub 形态：`item` 进内容流）——消息少时就在消息下方，
+// 等待指示器 = **列表末项**（2026-11-12 形态：`item` 进内容流）——消息少时就在消息下方，
 // 随内容滚动；间距由 LazyColumn 的 verticalArrangement 统一给。显示条件按用户口径（首字延迟）收在调用方。
 internal fun LazyListScope.messageItems(
     messages: List<ChatMessage>,
@@ -97,7 +97,7 @@ internal fun LazyListScope.messageItems(
             },
         )
     }
-    // 等待指示器：列表末项（消息下方）——RikkaHub 同款结构（item 进内容流），
+    // 等待指示器：列表末项（消息下方）——item 进内容流结构，
     // 与上一条消息的间距由 LazyColumn verticalArrangement 统一给（同 12dp）。
     if (awaiting) {
         item(key = GeneratingIndicatorItemKey) {

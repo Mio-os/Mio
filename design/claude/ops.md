@@ -57,7 +57,7 @@ core/designsystem/src/main/res/     # 模块自有资源（designsystem 内聚�
   - 非品牌 logo 的「跟随主题」功能图标仍走自绘 ImageVector（`Color.Black` + `tint`，见 `design/claude/ui-rules.md` §3.6），两条线不混用。
 - **新增图标须知**：丢进对应子目录即可，**无需登记任何表**；剪影稿一律写 `fill="currentColor"`（写死 `#000`/`#fff` 也能识别，但 `currentColor` 是作者本意）；画稿要**铺满 `viewBox`**（尺寸由调用方 `Modifier.size` + `ContentScale.Fit` 定，文件自带 `width/height` 不生效）；**同品牌 `x.svg` 与 `x-color.svg` 不可并存**（归一后同 key）；但 `x-on-light.svg` / `x-on-dark.svg` **可以且应该并存**，表示明暗变体；同一主题变体不要重复（后者覆盖前者，顺序不可依赖）。
 - **与 res/、design/ 的分界**：res/ 收编译期资源；`design/` 收**未被代码引用的外来素材/草稿**；品牌 logo 的**成品 SVG**（被运行时引用）→ `assets/icons/`。
-- **文件树例外**：`assets/icons/` 下品牌 logo 存量 **72 个**（官方全彩/黑白 SVG；含 Kimi 明暗两版），文件名自描述，**不逐一写进 `FILETREE.md`**；查某品牌有无 / 叫什么文件名，**直接看 `assets/icons/` 目录本身**。⚠ **只准住 `provider` / `model` / `tools` 三个子目录**——`BrandIconResolver` 只扫这三目录（`BrandIconType.dir`）、只从这三目录开文件，根目录散件永不被读 = 纯 APK 死重量（2026-10-07 已清 477 个）。
+- **文件树例外**：`assets/icons/` 下品牌 logo 存量以目录为准（官方全彩/黑白 SVG；provider/model 两子目录），文件名自描述，**不逐一写进 `FILETREE.md`**；查某品牌有无 / 叫什么文件名，**直接看 `assets/icons/` 目录本身**。⚠ **只准住 `provider` / `model` / `tools` 三个子目录**——`BrandIconResolver` 只扫这三目录（`BrandIconType.dir`）、只从这三目录开文件，根目录散件永不被读 = 纯 APK 死重量（2026-10-07 已清 477 个）。
 
 ### 1.5 原生可执行二进制（jniLibs 伪装封装，2026-10-04 WorkEnv M1 立规）
 
@@ -84,7 +84,7 @@ core/designsystem/src/main/res/     # 模块自有资源（designsystem 内聚�
   - 四个键名**全大写**：`STORE_FILE`（以项目根为基准）/ `STORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`；判据 = Properties 非空，即文件存在就启用，填错则 `:app:packageRelease` 失败。
 - **Baseline Profile（冷启动 AOT，2026-09-21 落地，基建）**：
   - 随包种子规则 = `app/src/main/baseline-prof.txt`（手写通配 HSP 规则，AGP 原生合并：`mergeReleaseArtProfile` → `expandReleaseArtProfileWildcards` 按真实类展开通配 → R8 依 mapping 重写 → 打进 APK `assets/dexopt/baseline.prof`，无需任何插件）。
-  - 真机生成器 = `app/baselineprofile/`（`com.android.test` + `androidx.baselineprofile` 插件）——**休眠态，未写进 `settings.gradle.kts`**；启用 = settings 里 `include(":app:baselineprofile")`，真机 API 33+ 跑 `:app:baselineprofile:generateReleaseBaselineProfile`，产物与种子文件**取并集**回写；收益验证跑 `StartupBenchmarks`（CompilationMode.None vs Partial 对比）。
+  - 真机生成器 = `app/baselineprofile/`（`com.android.test` + `androidx.baselineprofile` 插件）——**已激活**（settings 已 `include(":app:baselineprofile")` 且接线进 `:app` 依赖，产物并入 release 合并链）；真机 API 33+ 跑 `:app:baselineprofile:generateReleaseBaselineProfile`，产物与种子文件**取并集**回写；收益验证跑 `StartupBenchmarks`（CompilationMode.None vs Partial 对比）。
   - `baseline` build type（`app/build.gradle.kts`）：initWith release + minify/shrink 关 + profileable + debug 签名，专供上述生成/基准任务使用，**不出包**。
 - **jniLibs 伪装二进制（2026-10-04，WorkEnv M1）**：`app/build.gradle.kts` 的 `packaging { jniLibs { useLegacyPackaging = true } }` 是原生可执行二进制能跑的前提，条款详版 → **§1.5**。
 - 包名统一 `com.mine.minechat`；模块包前缀速查见 `design/claude/architecture.md` §10。
@@ -95,7 +95,7 @@ core/designsystem/src/main/res/     # 模块自有资源（designsystem 内聚�
 
 > 2026-09-28 文档框架整改：FILETREE 镜像范围、design/ 区列举档位、条目写体（原 §3.1 全文迁居）、不逐一列举例外清单、ChangeLogs 条目格式、待办与功能档案规则的**唯一权威源 = `design/claude/docs-rules.md`**，本文件不再重复维护。本节只管「什么触发必须改什么」。
 
-- **改代码必改树**：只要在 `app`、`feature`、`core`（十一子模块）、`keystore/` 或仓库根文件内创建、删除、移动文件/文件夹，必须**同任务内**同步更新 `design/filetree/FILETREE.md` 对应节点（新增写进树、删除移出树、移动改路径），不允许「改了代码不改树」。`design/` 区按 docs-rules.md §4 档位列举，不适用逐文件同步。
+- **改代码必改树**：只要在 `app`、`feature`、`core`（子模块清单以 `settings.gradle.kts` 为准）、`keystore/` 或仓库根文件内创建、删除、移动文件/文件夹，必须**同任务内**同步更新 `design/filetree/FILETREE.md` 对应节点（新增写进树、删除移出树、移动改路径），不允许「改了代码不改树」。`design/` 区按 docs-rules.md §4 档位列举，不适用逐文件同步。
 - **改事必改日志**：每次任务完成后，必须在 `design/Logs/ChangeLogs.md` **顶部追加**一条记录（最新在上；条目格式 docs-rules.md §5.1）；纯问答/分析类（未改任何文件）可不记。
 - **改成品必改成品文档**：触碰已落地的实现逻辑时，**同任务**修订 `design/docs/` 对应成品实现文档（时态与模板 docs-rules.md §5.3）。
 

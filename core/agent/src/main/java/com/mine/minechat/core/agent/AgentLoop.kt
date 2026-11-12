@@ -165,6 +165,7 @@ class AgentLoop<I>(
                 messages = ports.beforeNextStep(step, messages)
             }
         } catch (e: CancellationException) {
+            listener.onTurnAborted()
             recorder.turnEnd(info.sessionId, TurnEndReason.ABORTED, null)
             throw e
         } catch (t: Throwable) {

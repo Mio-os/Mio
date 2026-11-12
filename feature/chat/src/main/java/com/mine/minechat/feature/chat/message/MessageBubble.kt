@@ -49,7 +49,7 @@ private val AvatarBubbleGap = 8.dp
 private val ActionRowGap = 2.dp
 // 思考容器与正文容器之间的行距（外层 spacedBy(4.dp)，两容器不再被大气泡包裹）
 private val BlockSpacing = 4.dp
-// 统计行/快捷栏显隐动画时长（§3.9：首现原地长出、消失一律缓收；rikkahub 同款 AnimatedVisibility 语义）
+// 统计行/快捷栏显隐动画时长（§3.9：首现原地长出、消失一律缓收；AnimatedVisibility 展开+淡入语义）
 private const val ChromeEnterMillis = 220
 private const val ChromeExitMillis = 300
 
@@ -134,7 +134,7 @@ fun MessageBubble(
                 val rawText = remember(message.parts) { message.parts.copyableText() }
                 val displayText = remember(renderParts) { renderParts.copyableText() }
                 // 快捷栏（交付栏之下、统计栏之上；竖序恒定——隐藏只是显隐，流式期整个不在不留占位，
-                // 生成结束原地长出〔rikkahub 同款 AnimatedVisibility 语义〕，消失一律缓收）
+                // 生成结束原地长出〔AnimatedVisibility 展开+淡入〕，消失一律缓收）
                 AnimatedVisibility(
                     visible = !streaming,
                     enter = expandVertically(tween(ChromeEnterMillis), expandFrom = Alignment.Top) +

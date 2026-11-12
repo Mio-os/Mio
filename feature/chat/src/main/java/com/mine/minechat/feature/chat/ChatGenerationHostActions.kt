@@ -89,7 +89,7 @@ internal fun ChatGenerationHost.onNewChat() {
 // 停止生成：只取消当前显示会话那条（其他会话的生成不受影响）。
 internal fun ChatGenerationHost.onCancelGenerate() = launcher.cancelCurrent()
 
-// 唯一执行体装配：内核只调度，四条管道（Send-UI/Send-程序化/Regenerate/Subagent）在 ChatTurnExecutor 分派。
+// 唯一执行体装配口：内核只调度，四条管道（Send-UI/Send-程序化/Regenerate/Subagent）的分派在 core（见下方 wireKernelFacade）。
 internal fun ChatGenerationHost.wireKernelFacade() {
     // flowRepo/recorder 经 GlobalContext 取（装配期 Koin 环限制）
     val flowService = FlowTurnService(

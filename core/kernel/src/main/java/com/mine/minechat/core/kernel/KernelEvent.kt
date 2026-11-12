@@ -5,6 +5,7 @@ sealed class KernelEvent {
     abstract val sessionId: String
 
     data class TurnStarted(override val sessionId: String, val runId: RunId) : KernelEvent()
+
     data class StepStarted(override val sessionId: String, val step: Int) : KernelEvent()
     data class TextDelta(override val sessionId: String, val text: String) : KernelEvent()
     data class ThinkingDelta(override val sessionId: String, val text: String) : KernelEvent()
@@ -22,7 +23,15 @@ sealed class KernelEvent {
     data class NodeEnded(override val sessionId: String, val name: String) : KernelEvent()
     // 步边界换模标记（T8.2 审计面：中途改模型在哪个请求边界生效）。
     data class ModelChanged(override val sessionId: String, val fromModelId: String, val toModelId: String) : KernelEvent()
-    data class TurnEnded(override val sessionId: String, val runId: RunId, val reason: String, val messageId: String?) : KernelEvent()
+    // reason 与 core:model TurnEndReason 字面量一致（completed/aborted/failed）；usage = 回合计账快照
+    // （最近 LiveStats 的用量，缺席 = 本轮模型未上报——消费端按「未上报」处理，不得编零）。
+    data class TurnEnded(
+        override val sessionId: String,
+        val runId: RunId,
+        val reason: String,
+        val messageId: String?,
+        val usage: com.mine.minechat.core.model.TokenUsage? = null,
+    ) : KernelEvent()
 }
 
 // 内核事件信封（#81 服务化 T10.1）：seq = 每会话单调（内核 emit 时盖章，热订阅接续点）；

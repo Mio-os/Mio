@@ -32,7 +32,7 @@ import com.mine.minechat.feature.chat.R
 private enum class RunPickerKind { Mode, Flow }
 
 // 执行模式页内容体（配置盒「执行模式」整页路由的正文）：执行模式（自由/流程，显式切换不从绑定推导）+
-// 流程图（软引用，长按解绑）。FLOW 引擎未接时页顶常驻说明行，切了 FLOW 发送会被可读错误回绝。
+// 流程图（软引用，长按解绑）。FLOW 已接入（FlowTurnPort 装配进内核分派层），按绑定流程图逐步执行。
 @Composable
 internal fun RunModeDetailBody(
     config: SessionConfig?,

@@ -75,6 +75,7 @@ object KernelWire {
                 put("runId", e.runId.value)
                 put("reason", e.reason)
                 e.messageId?.let { put("messageId", it) }
+                e.usage?.let { put("usage", KernelWireStatsCodec.encodeUsage(it)) }
             }
         }
         return WireEnvelope(
@@ -127,7 +128,13 @@ object KernelWire {
             KernelEventTypes.NODE_STARTED -> KernelEvent.NodeStarted(env.sessionId, str(p, "name"))
             KernelEventTypes.NODE_ENDED -> KernelEvent.NodeEnded(env.sessionId, str(p, "name"))
             KernelEventTypes.MODEL_CHANGED -> KernelEvent.ModelChanged(env.sessionId, str(p, "fromModelId"), str(p, "toModelId"))
-            KernelEventTypes.TURN_ENDED -> KernelEvent.TurnEnded(env.sessionId, RunId(str(p, "runId")), str(p, "reason"), opt(p, "messageId"))
+            KernelEventTypes.TURN_ENDED -> KernelEvent.TurnEnded(
+                env.sessionId,
+                RunId(str(p, "runId")),
+                str(p, "reason"),
+                opt(p, "messageId"),
+                KernelWireStatsCodec.decodeUsage(p["usage"]),
+            )
             else -> null
         }
     }

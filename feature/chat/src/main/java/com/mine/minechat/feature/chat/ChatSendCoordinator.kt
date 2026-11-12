@@ -122,7 +122,7 @@ internal class ChatSendCoordinator(
             )
         }
 
-        // 执行权交给内核：构建器做提交前准备，完成后交数据请求——生成本体在 ChatTurnExecutor（FREE/FLOW 分派也在那）。
+        // 执行权交给内核：构建器做提交前准备，完成后交数据请求——生成本体在内核装配的 core:agent/orchestrate/TurnPipelines（FREE/FLOW 分派也在那）。
         var runSessionId: String? = previousSessionId
         launcher.launch(replyId, s.sessionId ?: replyId, steerSession = { runSessionId }) {
             // 点击后被切助手/助手已删：目标失效 → 撤回乐观气泡 + 恢复草稿与待发附件 + Snackbar 告知（两态各有文案）。用户输入不丢。
@@ -192,7 +192,7 @@ internal class ChatSendCoordinator(
 
             // 已取消（本轮多半压在压缩上）⇒ 不提交：上面那段落库已把本条消息钉进库里，屏上是真实气泡
             if (currentCoroutineContext().isActive) {
-            // ⑪ 生成：只交数据——replyId/persistedUserId/promptHistory 全是提交前事实；FREE/FLOW 分派在 ChatTurnExecutor。
+            // ⑪ 生成：只交数据——replyId/persistedUserId/promptHistory 全是提交前事实；FREE/FLOW 分派在内核装配的 TurnPipelines。
                 com.mine.minechat.core.agent.TurnRequest.Send(
                     sessionId = session.id,
                     input = persistedParts,

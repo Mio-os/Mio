@@ -24,7 +24,7 @@ data class MacroEnvNames(
     val notChar: String = "",
 )
 
-// ST MacroEnvCharacter（角色卡字段，默认空待接线）；charPrompt/charInstruction/creatorNotes/version
+// ST MacroEnvCharacter（角色卡字段，经 TavernMacroResolver.buildEnv 注入——已接线）；charPrompt/charInstruction/creatorNotes/version
 // 已随卡字段退役（2026-11-11）：系统提示由预设承载，{{charPrompt}} 系宏不再注册。
 data class MacroEnvCharacter(
     val description: String = "",

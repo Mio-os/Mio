@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
 import com.mine.minechat.core.designsystem.theme.style.solidStyle
 import com.mine.minechat.core.designsystem.theme.style.surface
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -36,6 +37,7 @@ import com.mine.minechat.core.designsystem.component.HomeZoomAnchor
 import com.mine.minechat.core.designsystem.component.LocalHomeZoomAnchor
 import com.mine.minechat.core.designsystem.component.LocalSharedTransitionScope
 import com.mine.minechat.core.model.log.MineLog
+import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.chat.ChatScreen
 import com.mine.minechat.feature.chat.SessionConfigScreen
@@ -276,6 +278,17 @@ private fun AppNavDisplay(
             }
         } catch (e: CancellationException) {
             throw e
+        }
+    }
+    // 取证探针（BackProbe / VIVO iQOO13 全页面侧滑返回失灵案 2026-11-13）：ProbeGate.ON 时
+    // 顶到 LIFO 栈顶接管系统返回——记到达日志 + 按 onBack 同款协议 pop。三态判读：
+    // ①健康机（OPPO）有日志且能返回 = 探针自身工作正常；②故障机有日志且能返回 = 派发链活着，
+    // 断点在 nav3 内部回调链；③故障机无日志无动作 = 返回派发根本没进 app 进程（桥接/OEM 层）。
+    BackHandler(enabled = ProbeGate.ON) {
+        MineLog.w("BackProbe", "system back arrived: dispatch chain alive (probe consumed)")
+        if (backStack.size > 1) {
+            zoomNav.value = backStack.last() is HomeRoute
+            backStack.removeLastOrNull()
         }
     }
 }

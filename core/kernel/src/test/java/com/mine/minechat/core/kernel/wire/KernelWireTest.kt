@@ -50,6 +50,12 @@ class KernelWireTest {
         assertRoundtrip(KernelEvent.TurnEnded(sid, runId, "completed", "msg-9"))
         assertRoundtrip(KernelEvent.TurnEnded(sid, runId, "failed", null))
         assertRoundtrip(
+            KernelEvent.TurnEnded(
+                sid, runId, "aborted", null,
+                com.mine.minechat.core.model.TokenUsage(promptTokens = 6800, cachedTokens = 6000, completionTokens = 356),
+            ),
+        )
+        assertRoundtrip(
             KernelEvent.LiveStats(
                 sid,
                 com.mine.minechat.core.model.TokenUsage(promptTokens = 6800, cachedTokens = 6000, completionTokens = 356),

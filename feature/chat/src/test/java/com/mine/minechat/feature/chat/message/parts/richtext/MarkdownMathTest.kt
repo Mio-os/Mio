@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test
 
 // 公式预抽取边界单测（extractMath / blockMathLatex）——2026-11-09 修复轮翻转版。
 //
-// 修复内容（对照 rikkahub 3.1.2 公式边界修复的独立核查产物，裁决 = 不重写、局部修复）：
+// 修复内容（公式边界修复的独立核查产物，裁决 = 不重写、局部修复）：
 //   ① $…$ 三条件对齐 vendored MathParser 语义（开 $ 后非空白 + 内容尾非空白 + 闭 $ 后不跟 $/数字）；
 //   ② \$ 转义奇偶判定（扫描期数反斜杠，不硬塞 regex lookbehind）；
 //   ③ CODE_REGEX 补 ~~~ 围栏（与 protectFenceLines 同口径）+ 流式半围栏护到串尾；
@@ -111,7 +111,7 @@ class MarkdownMathTest {
 
     @Test
     fun `货币对不抽取`() {
-        // 三条件之「闭 $ 后不跟数字 + 内容尾非空白」拦截 $5 … $10；rikkahub 3.1.2 修的是反向问题
+        // 三条件之「闭 $ 后不跟数字 + 内容尾非空白」拦截 $5 … $10；同类实现修的是反向问题
         // （边界规则太严丢公式），本例锁的是我们自己的反向端：规则太松吞货币。
         val (text, formulas) = extract("价格 \$5 到 \$10")
         assertEquals(emptyList<String>(), formulas)

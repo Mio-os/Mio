@@ -45,6 +45,9 @@ interface AgentLoopListener {
     // 失败上报（caller 的 catch 调这里；内核转发 TurnFailed 事件）。
     fun onTurnFailed(message: String) {}
 
+    // 回合中断终局上报（AgentLoop 的 CancellationException 出口调这里；内核转发 TurnEnded(aborted)）。
+    fun onTurnAborted() {}
+
     // 流程节点开始（内核转发 NodeStarted——进度投影消费）。
     fun onNodeStarted(name: String) {}
 
