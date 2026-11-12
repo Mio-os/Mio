@@ -1,3 +1,11 @@
+## 2026-11-12 · A2UI M2.4（#86）：「风格槽错误」终判 ChoicePicker 形状 + 提示词按官方 schema 全量重写 + 映射面字面愈合
+
+- **终判（用户复制 raw 回报 + androidx 源码实证）**：错误槽 = ChoicePicker。官方 schema——options 每项必须是 `{"label":…,"value":…}` 对象（两键必填，纯字符串 safeCast 直接拒）、value 必须是**字符串数组**（单选也是数组）；模型照我 GenUiInstructions 里的含糊签名吐了纯字符串数组 + 单字符串绑定 → 渲染器 Error 态 → ErrorFallback 错误占位。**根因 = 我 M1 抄目录指南简写没查 schema 细节，模型错得合规。**
+- **全量 schema 审计（154KB 官方源码逐组件过）另抓两处**：Button 的 `variant` 与 `action` **都必填**（我签名未标注）；Tabs 实为 `tabs: [{"title":…,"child":…}]`（我写的 `titles/children` 是错的）；Slider 有 `label`。全部修正。
+- **两刀**：① **提示词面根治**——GenUiInstructions 组件签名按官方 schema 重写（标注「形状严格，错形渲染错误占位」），示例卡加 ChoicePicker 行（`options:[{label,value}]` + `value:["minimal"]` 实物教学）；存量装机经 M2.3 的 gen-ui 内容整形自愈自动拿新规范。② **映射面字面愈合（A2uiEnvelopeMapper.healChoicePicker）**——options 纯字符串数组自动升 `{label,value}`、value 字面单字符串包数组；path 绑定不动（解析在渲染端，形状未知不猜）——模型再吐旧形状也不炸错误占位。
+- **验证**：`:feature:chat` 单测 + `:core:domain` 单测 + `lineGate` 硬门 + `:app:compileDebugKotlin` 全绿；**未出包（用户令）**。真机复验归用户（风格卡 ChoicePicker 正常渲染 chips/可点选）。
+- **连带文档**：A2UI实现.md + 分家台账 T2.6 + FILETREE（A2uiEnvelopeMapper/GenUiInstructions 行）+ 本条。
+
 ## 2026-11-12 · A2UI M2.3（#86）：撤高度帽 + 纵向 List 映射改写 Column（零限高零崩）+ 复制/编辑通道补 raw + 编辑重切
 
 - **用户裁定（三点全对，M2.2 的帽是我的错误决策）**：① 卡片写多高渲染多高——限高裁内容 = 破坏交互（按钮被裁掉），撤；② 显示走 a2ui、原文归用户——复制/编辑必须拿得到模型吐的原始 JSON；③ 卡上「风格」槽的错误占位要查。
@@ -15,6 +23,19 @@
 - **连带修**：feature:preset `PresetViewModelTest` 播种结构 12 项 → 13 项（M1 加 genUi 的漏网测试，全量检测抓出——仅 enhanceDefinitions+genUi 默认停用）。
 - **验证（全量检测，未出包〔用户令〕）**：`test + testDebugUnitTest`（全模块）+ `lineGate` 硬门 + `:app:compileDebugKotlin` 全绿。真机复验归用户（带 List 的卡不崩、卡内列表可滚）。
 - **连带文档**：A2UI实现.md（高度帽知情项）+ 分家台账 T2.4 + FILETREE（A2uiCard/GenUiInstructions 行）+ 本条。
+
+## 2026-11-12 · 等待指示器终版：改回「列表末项 item」（照 RikkaHub 形态，撤回方案 B 浮层）
+
+- **用户实报**：方案 B 装机后只有一条消息时，指示器仍钉在输入框上方——并指出 2026-11-11 已拍板「转圈应在消息下方」，我把它改回了你否掉的 overlay 形态。
+- **现场核对 RikkaHub**（本轮真读，非凭记忆）：[ChatList.kt:413-444](D:\Mine\rikkahub\app\src\main\java\me\rerere\rikkahub\ui\pages\chat\ChatList.kt#L413) —— 指示器是 `item(LoadingIndicatorKey)`，排在消息 items 之后、`ScrollBottomKey`（5dp 滚动锚）之前；`Row(padding 8dp, spacedBy 8dp)` + `ContainedLoadingIndicator(28dp)` + 可选状态文本；列表 `verticalArrangement = spacedBy(12.dp)`、`contentPadding.bottom = 32.dp + innerPadding.bottom`；自动滚动 `requestScrollToItem(lastIndex + 10)`。**它是内容流里的一项，不是浮层**。
+- **改了什么**：
+  - `MessageListItems.kt`：末尾追加 `if (awaiting) item(key = "generating-indicator") { GeneratingIndicator(...) }`（key 常量 + 显示条件由调用方给）；间距由 LazyColumn `verticalArrangement(12dp)` 统一。
+  - `MessageListBody.kt`：**删除方案 B 浮层**（AnimatedVisibility 段 + 三参 + 三个私有常量 + 四个动画 import），恢复无指示器的纯列表壳。
+  - `MessageList.kt`：`awaiting/flowNode/awaitingRetry` 回传给条目 DSL（并进 content lambda 的 remember 键），不再传 Body。
+- **现形态**：指示器 = 列表最后一项 ⇒ 消息少时紧跟消息下方、随内容滚动；贴底时底边距输入框 = 锚线 48dp（比 RikkaHub 32dp 多 16dp 呼吸）；与上一条间距 12dp（同 RikkaHub）。
+- **代价（如实记录）**：指示器出现/消失会改变列表总高一行（28 + 12dp），贴底跟随时由钉底效应补滚一帧（RikkaHub 亦如此，靠 requestScrollToItem 消化）。
+- **验证**：`assembleDebug` 绿 + `feature:chat` 单测绿 + `lineGate` 硬门通过。未出包（用户未指令）。
+- **连带文档**：FILETREE 两条（MessageListItems / MessageListBody）+ 本条。
 
 ## 2026-11-12 · 修：等待指示器浮层被输入栏整层遮挡（bottom inset 漏叠 innerPadding.bottom）
 

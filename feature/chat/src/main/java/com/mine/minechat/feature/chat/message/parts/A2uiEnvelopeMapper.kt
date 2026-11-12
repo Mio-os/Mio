@@ -55,13 +55,31 @@ internal object A2uiEnvelopeMapper {
             // 横向 List 不改（宽度有界天然安全）。
             val isVerticalList = rawType == "List" &&
                 (co["direction"] as? JsonPrimitive)?.content != "horizontal"
+            val properties = plainMapOfComponent(co, strip = if (isVerticalList) setOf("direction") else emptySet())
+                .toMutableMap()
+            healChoicePicker(if (isVerticalList) "Column" else rawType, properties)
             A2uiComponentPayload(
                 id = id,
                 type = if (isVerticalList) "Column" else rawType,
-                properties = plainMapOfComponent(co, strip = if (isVerticalList) setOf("direction") else emptySet()),
+                properties = properties,
             )
         }
         return A2uiUpdateComponentsMessage(surfaceId, components)
+    }
+
+    // ChoicePicker 字面形状愈合（M2.4，真机「风格槽错误」定罪后的兜底刀）：官方 schema 实证——
+    // options 每项必须是 {label, value}（两键必填）、value 必须是字符串数组；模型常吐纯字符串数组/
+    // 单字符串值（照旧版提示词规格），渲染器 safeCast 直接拒 → ErrorFallback 错误占位。
+    // 提示词面已改精确形状（根治）；此刀兜字面量（path 绑定不动——解析在渲染端，形状未知不猜）。
+    private fun healChoicePicker(type: String, props: MutableMap<String, Any?>) {
+        if (type != "ChoicePicker") return
+        (props["options"] as? List<*>)?.let { options ->
+            props["options"] = options.map { item ->
+                if (item is String) linkedMapOf("label" to item, "value" to item) else item
+            }
+        }
+        val value = props["value"]
+        if (value is String) props["value"] = listOf(value)
     }
 
     private fun plainMapOfComponent(co: JsonObject, strip: Set<String> = emptySet()): Map<String, Any?> =

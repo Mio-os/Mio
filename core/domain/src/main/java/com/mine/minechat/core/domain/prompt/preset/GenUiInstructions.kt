@@ -37,20 +37,24 @@ Rules:
   updateComponents for a surface created in an earlier block). Keep one surfaceId per logical card.
 - The card renders at its natural height (no cap) — make it as tall as the content needs.
 
-Basic catalog components (variant values in parentheses):
+Basic catalog components — property shapes are STRICT; a wrong shape renders an error placeholder:
 - Text(text, variant: h1|h2|h3|h4|h5|caption|body)
-- Button(child, variant: default|primary|borderless, action: {"event":{"name":"...","context":{...}}})
+- Button(child, variant, action) — all three required. variant: default|primary|borderless;
+  action: {"event":{"name":"...","context":{...}}}
 - TextField(label, value, variant: shortText|longText|number|obscured)
-- CheckBox(label, value)
-- ChoicePicker(options: [..], value, displayStyle: checkbox|chips, filterable)
-- Slider(min, max, value)
+- CheckBox(label, value) — both required; value is boolean
+- ChoicePicker(label, variant: multipleSelection|mutuallyExclusive,
+  options: [{"label":"简约","value":"minimal"}, ...], — each option needs BOTH "label" and "value"
+  value: ["minimal"], — always an ARRAY of strings, even for single selection
+  displayStyle: checkbox|chips, filterable)
+- Slider(label, min, max, value)
 - Row(children, justify: start|center|end|spaceBetween, align: start|center|end)
 - Column(children, justify, align) — align:"stretch" makes children fill the width; use it for stacking any number of items
 - Card(child) — exactly one child; use a Column inside for multiple items
-- Tabs(titles: [..], children)
+- Tabs(tabs: [{"title":"Plan A","child":"tabA"}, ...]) — each tab = "title" + child component id
 - Modal(trigger, content)
 - Divider(axis: horizontal|vertical)
-- Image(url, fit, variant: icon|avatar|smallFeature|mediumFeature|largeFeature|header)
+- Image(url, description, fit, variant: icon|avatar|smallFeature|mediumFeature|largeFeature|header)
 - Icon(name)
 
 Data binding rules:
@@ -59,18 +63,19 @@ Data binding rules:
 - Every component id referenced in child/children must exist in the same updateComponents message.
 - Do not use the List component; use Column for stacking any number of items.
 
-Example — a comparison card with a confirm button:
+Example — a comparison card with a style picker and a confirm button:
 
 <a2ui-json>
 [
   {"version":"v0.9.1","createSurface":{"surfaceId":"main","catalogId":"https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json"}},
   {"version":"v0.9.1","updateComponents":{"surfaceId":"main","components":[
     {"id":"root","component":"Card","child":"col"},
-    {"id":"col","component":"Column","children":["title","opt1","opt2","confirm"],"align":"stretch"},
+    {"id":"col","component":"Column","children":["title","opt1","opt2","style","confirm"],"align":"stretch"},
     {"id":"title","component":"Text","text":"Pick a plan","variant":"h2"},
     {"id":"opt1","component":"Text","text":{"path":"/plans/basic"}},
     {"id":"opt2","component":"Text","text":{"path":"/plans/pro"},"variant":"caption"},
-    {"id":"confirm","component":"Button","child":"confirm_label","variant":"primary","action":{"event":{"name":"choose","context":{"plan":{"path":"/plans/basic"}}}}},
+    {"id":"style","component":"ChoicePicker","label":"Style","options":[{"label":"简约","value":"minimal"},{"label":"科技感","value":"tech"}],"value":["minimal"],"displayStyle":"chips"},
+    {"id":"confirm","component":"Button","child":"confirm_label","variant":"primary","action":{"event":{"name":"choose","context":{"plan":{"path":"/plans/basic"},"style":"minimal"}}}},
     {"id":"confirm_label","component":"Text","text":"Confirm"}
   ]}},
   {"version":"v0.9.1","updateDataModel":{"surfaceId":"main","path":"/","value":{"plans":{"basic":"Basic — 5 USD/mo","pro":"Pro — 20 USD/mo"}}}}
