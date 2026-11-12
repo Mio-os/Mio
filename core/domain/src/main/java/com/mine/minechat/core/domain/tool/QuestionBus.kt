@@ -6,13 +6,20 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.ConcurrentHashMap
 
-// 一张待答提问卡（#72 M4）：options = 选项文案；multiSelect = 可多选。
+// 一张待答提问卡（#72 M4）：options = 选项（label + 可选说明）；multiSelect = 可多选；
+// header = 短标题（多题连发时区分，单题可缺省）。answer = 用户点选的 label（多选「、」连接）或自填文本。
+data class QuestionOption(
+    val label: String,
+    val description: String? = null,
+)
+
 data class PendingQuestion(
     val id: String,
     val question: String,
-    val options: List<String>,
+    val options: List<QuestionOption>,
     val multiSelect: Boolean,
     val createdAt: Long,
+    val header: String? = null,
 )
 
 // 模型提问总线：挂起点 = ask_user_question 工具 invoke 内部；UI 消费 = feature:chat AskUserDialog。

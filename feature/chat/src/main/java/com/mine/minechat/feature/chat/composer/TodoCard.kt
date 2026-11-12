@@ -39,6 +39,7 @@ import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.TodoItem
+import com.mine.minechat.core.model.TodoPriority
 import com.mine.minechat.core.model.TodoStatus
 import com.mine.minechat.feature.chat.R
 import org.koin.androidx.compose.koinViewModel
@@ -143,7 +144,12 @@ private fun TodoRow(item: TodoItem) {
             modifier = Modifier.width(18.dp),
         )
         Text(
-            text = item.text,
+            // 高优先级条目带「❗」前缀（完成后不再标，与划线语义一致）
+            text = if (item.priority == TodoPriority.HIGH && item.status != TodoStatus.COMPLETED) {
+                "❗ ${item.text}"
+            } else {
+                item.text
+            },
             style = MaterialTheme.typography.bodySmall,
             color = textColor,
             maxLines = 2,

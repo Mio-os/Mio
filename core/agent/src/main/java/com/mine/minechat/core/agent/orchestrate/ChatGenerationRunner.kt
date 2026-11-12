@@ -88,7 +88,7 @@ class ChatGenerationRunner(
         sessionRefresher: (suspend () -> com.mine.minechat.core.model.ChatSession?)? = null,
         // 步边界领到插话的段切换动作（落 user 行 + 登记新段在飞态 + 换落库锚）；null = 不支持轮内注入（回退收段）。
         onSteerClaimed: (suspend (List<com.mine.minechat.core.agent.PendingInput>) -> Unit)? = null,
-        // 按轮系统提示覆盖（流程节点 prompt 通道，2026-11-11）：非空时作为首条 system 消息注入；空 = 无覆盖
+        // 按轮系统提示覆盖（流程分支路由指令通道，2026-11-12 随节点 SIMPLE 槽退役改用途）：非空时作为首条 system 消息注入；空 = 无覆盖
         systemPromptOverride: String = "",
     ) {
         // FLOW 会话不经此路径执行的兜底守卫：绕过分派层带 FLOW 进来时可读回绝，绝不静默跑自由模式

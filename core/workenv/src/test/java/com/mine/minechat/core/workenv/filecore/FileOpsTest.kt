@@ -53,6 +53,43 @@ class FileOpsTest {
     }
 
     @Test
+    fun `行区间读取返回区间与总行数`() {
+        File(root, "r.txt").writeText((1..10).joinToString("\n") { "L$it" })
+        val range = FileOps.readTextRange(root, "r.txt", offset = 3, limit = 4)
+        assertEquals(listOf("L3", "L4", "L5", "L6"), range.lines)
+        assertEquals(3, range.startLine)
+        assertEquals(10, range.totalLines)
+        assertFalse(range.truncatedByBytes)
+    }
+
+    @Test
+    fun `行区间读取省略行尾、offset 到 EOF`() {
+        File(root, "r.txt").writeText((1..5).joinToString("\n") { "L$it" })
+        val toEof = FileOps.readTextRange(root, "r.txt", offset = 4, limit = Int.MAX_VALUE)
+        assertEquals(listOf("L4", "L5"), toEof.lines)
+        assertEquals(5, toEof.totalLines)
+    }
+
+    @Test
+    fun `行区间读取字节帽截断、非法入参可读拒绝`() {
+        File(root, "r.txt").writeText((1..100).joinToString("\n") { "x".repeat(50) })
+        val capped = FileOps.readTextRange(root, "r.txt", offset = 1, limit = 100, maxBytes = 500)
+        assertTrue(capped.truncatedByBytes)
+        assertTrue(capped.lines.size < 100, "字节帽内收行")
+        assertEquals(100, capped.totalLines)
+        assertTrue(assertThrows(WorkEnvFileException::class.java) { FileOps.readTextRange(root, "r.txt", 0, 5) }.message!!.contains("offset"))
+        assertTrue(assertThrows(WorkEnvFileException::class.java) { FileOps.readTextRange(root, "r.txt", 1, 0) }.message!!.contains("limit"))
+        assertTrue(assertThrows(WorkEnvFileException::class.java) { FileOps.readTextRange(root, "r.txt", 999, 5) }.message!!.contains("超出文件总行数"))
+    }
+
+    @Test
+    fun `行区间读取空文件与不存在文件可读拒绝`() {
+        File(root, "empty.txt").writeText("")
+        assertTrue(assertThrows(WorkEnvFileException::class.java) { FileOps.readTextRange(root, "empty.txt", 1, 5) }.message!!.contains("文件为空"))
+        assertTrue(assertThrows(WorkEnvFileException::class.java) { FileOps.readTextRange(root, "ghost.txt", 1, 5) }.message!!.contains("不存在"))
+    }
+
+    @Test
     fun `写文本自动建父目录、覆盖旧内容`() {
         FileOps.write(root, "deep/er/w.txt", "v1")
         assertEquals("v1", File(root, "deep/er/w.txt").readText())

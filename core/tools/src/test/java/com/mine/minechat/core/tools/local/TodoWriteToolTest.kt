@@ -37,6 +37,14 @@ class TodoWriteToolTest {
         com.mine.minechat.core.domain.tool.ToolCallContext(tool = this, name = definition.name, arguments = arguments, sessionId = sessionId),
     )
 
+    private suspend fun TodoReadTool.invokeWith(
+        arguments: JsonObject = JsonObject(emptyMap()),
+        sessionId: String = "s1",
+    ) = invoke(
+        arguments,
+        com.mine.minechat.core.domain.tool.ToolCallContext(tool = this, name = definition.name, arguments = arguments, sessionId = sessionId),
+    )
+
     private fun args(vararg items: Pair<String, String>) = buildJsonObject {
         put(
             "items",
@@ -91,7 +99,57 @@ class TodoWriteToolTest {
         val result = tool(fakes).invokeWith(buildJsonObject { put("items", buildJsonArray { add(buildJsonObject { put("status", "PENDING") }) }) })
 
         assertTrue(result.isError)
-        assertTrue("text 不能为空" in result.text)
+        assertTrue("content 不能为空" in result.text)
+    }
+
+    @Test
+    fun `content 新名与 priority 解析`() = runBlocking {
+        val fakes = Fakes().apply { selectionStore.snapshot = com.mine.minechat.core.model.StartupSnapshot(sessionId = "s1") }
+        val result = tool(fakes).invokeWith(
+            buildJsonObject {
+                put(
+                    "items",
+                    buildJsonArray {
+                        add(buildJsonObject { put("content", "高优先事项"); put("priority", "HIGH") })
+                        add(buildJsonObject { put("content", "低优先事项"); put("priority", "LOW") })
+                    },
+                )
+            },
+        )
+
+        assertFalse(result.isError)
+        val items = fakes.store.list("s1").value
+        assertEquals(com.mine.minechat.core.model.TodoPriority.HIGH, items[0].priority)
+        assertEquals(com.mine.minechat.core.model.TodoPriority.LOW, items[1].priority)
+    }
+
+    @Test
+    fun `未知优先级可读错误`() = runBlocking {
+        val fakes = Fakes().apply { selectionStore.snapshot = com.mine.minechat.core.model.StartupSnapshot(sessionId = "s1") }
+        val result = tool(fakes).invokeWith(
+            buildJsonObject {
+                put(
+                    "items",
+                    buildJsonArray { add(buildJsonObject { put("text", "A"); put("priority", "URGENT") }) },
+                )
+            },
+        )
+
+        assertTrue(result.isError)
+        assertTrue("未知优先级" in result.text)
+    }
+
+    @Test
+    fun `todo_read 回读清单与空态`() = runBlocking {
+        val fakes = Fakes().apply { selectionStore.snapshot = com.mine.minechat.core.model.StartupSnapshot(sessionId = "s1") }
+        val read = TodoReadTool(fakes.store, ChatSelection(fakes.selectionStore, fakes.sessions))
+        assertTrue("任务清单为空" in read.invokeWith(JsonObject(emptyMap())).text)
+
+        tool(fakes).invokeWith(args("写开头" to "COMPLETED", "写结尾" to "IN_PROGRESS"))
+        val out = read.invokeWith(JsonObject(emptyMap()))
+        assertFalse(out.isError)
+        assertTrue("[x] 写开头" in out.text && "[>] 写结尾" in out.text, out.text)
+        assertTrue("2 项 · 1 完成 · 1 进行中" in out.text)
     }
 
     @Test

@@ -40,6 +40,7 @@ class WorkEnvShellTool(
                 "properties",
                 buildJsonObject {
                     put("command", prop("shell 命令文本，如：ls -la /workspace"))
+                    put("description", prop("这条命令要干什么的简短说明（≤60 字，审批卡展示用）"))
                     put("cwd", prop("工作目录：容器内绝对路径，或相对 /workspace 的路径；缺省 /workspace"))
                     put("timeout_seconds", prop("超时秒数（$TIMEOUT_MIN_SECONDS..$TIMEOUT_MAX_SECONDS），缺省 $DEFAULT_TIMEOUT_SECONDS", type = "integer"))
                 },
@@ -51,8 +52,11 @@ class WorkEnvShellTool(
         approval = ToolApprovalPolicy.ASK,
     )
 
-    override fun approvalDisplay(arguments: JsonObject): String =
-        str(arguments, "command") ?: TOOL_NAME
+    override fun approvalDisplay(arguments: JsonObject): String {
+        val command = str(arguments, "command") ?: TOOL_NAME
+        val description = str(arguments, "description")?.take(60) ?: return command
+        return "$description：$command"
+    }
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = ctx.run {
         when (val root = ctx.resolveRoot(call.sessionId)) {
@@ -93,7 +97,7 @@ class WorkEnvShellTool(
     companion object {
         const val TOOL_NAME = "workenv_shell"
         const val TIMEOUT_MIN_SECONDS = 5
-        const val TIMEOUT_MAX_SECONDS = 300
+        const val TIMEOUT_MAX_SECONDS = 600
         private val DEFAULT_TIMEOUT_SECONDS = ShellExecutor.DEFAULT_TIMEOUT_SECONDS
     }
 }

@@ -36,6 +36,57 @@ object FileOps {
         return WorkEnvFileText(text = String(head, Charsets.UTF_8), truncated = true, totalBytes = total)
     }
 
+    // 按行区间读文本（offset 1 = 第一行；limit 缺省 = 读到 EOF）：逐行扫全文件计总行数，
+    // 收行累计字节超 maxBytes 即停（truncatedByBytes=true）；offset 超总行数抛可读异常
+    fun readTextRange(
+        root: File,
+        relPath: String,
+        offset: Int,
+        limit: Int,
+        maxBytes: Int = WorkEnvLimits.READ_MAX_BYTES,
+    ): TextRange {
+        val file = resolveOrThrow(root, relPath)
+        if (!file.exists()) throw WorkEnvFileException("文件不存在: $relPath")
+        if (!file.isFile) throw WorkEnvFileException("不是文件: $relPath")
+        if (offset < 1) throw WorkEnvFileException("offset 必须 ≥ 1（1 = 第一行）")
+        if (limit < 1) throw WorkEnvFileException("limit 必须 ≥ 1")
+        val lines = mutableListOf<String>()
+        var totalLines = 0
+        var bytes = 0
+        var truncatedByBytes = false
+        file.useLines { seq ->
+            for (line in seq) {
+                totalLines++
+                if (totalLines < offset || lines.size >= limit) continue
+                val lineBytes = line.toByteArray(Charsets.UTF_8).size + 1
+                // 字节帽：只停收行，不停计数（尾注要报全量总行数）
+                if (bytes + lineBytes > maxBytes) {
+                    truncatedByBytes = true
+                } else {
+                    bytes += lineBytes
+                    lines += line
+                }
+            }
+        }
+        if (offset > totalLines) {
+            throw WorkEnvFileException("起始行 $offset 超出文件总行数 $totalLines${if (totalLines == 0) "（文件为空）" else ""}")
+        }
+        return TextRange(
+            lines = lines,
+            startLine = offset,
+            totalLines = totalLines,
+            truncatedByBytes = truncatedByBytes,
+        )
+    }
+
+    // 行区间读取结果（filecore 内部口径，不进 core:model——只有 workenv 工具消费）
+    data class TextRange(
+        val lines: List<String>,
+        val startLine: Int,
+        val totalLines: Int,
+        val truncatedByBytes: Boolean,
+    )
+
     // 写文本：自动建父目录；超上限拒绝；临时文件 + 原子替换
     fun write(root: File, relPath: String, content: String) {
         val bytes = content.toByteArray(Charsets.UTF_8)

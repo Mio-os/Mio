@@ -56,7 +56,90 @@ class InteractionToolsTest {
         )
         assertEquals("用户回答：A 方案", out.text)
         assertEquals("用哪种格式？", bus.asked.single().question)
-        assertEquals(listOf("JSON", "CSV"), bus.asked.single().options)
+        assertEquals(listOf("JSON", "CSV"), bus.asked.single().options.map { it.label })
+    }
+
+    @Test
+    fun `questions 数组多题逐卡作答`() = runBlocking {
+        val bus = FakeBus()
+        val tool = AskUserTool(bus)
+        val out = tool.invoke(
+            buildJsonObject {
+                put(
+                    "questions",
+                    kotlinx.serialization.json.buildJsonArray {
+                        add(
+                            kotlinx.serialization.json.buildJsonObject {
+                                put("question", "用哪种格式？")
+                                put("header", "格式")
+                                put(
+                                    "options",
+                                    kotlinx.serialization.json.buildJsonArray {
+                                        add(kotlinx.serialization.json.JsonPrimitive("JSON"))
+                                        add(kotlinx.serialization.json.JsonPrimitive("CSV"))
+                                    },
+                                )
+                            },
+                        )
+                        add(
+                            kotlinx.serialization.json.buildJsonObject {
+                                put("question", "要不要表头？")
+                                put(
+                                    "options",
+                                    kotlinx.serialization.json.buildJsonArray {
+                                        add(kotlinx.serialization.json.JsonPrimitive("要"))
+                                    },
+                                )
+                                put("multi_select", true)
+                            },
+                        )
+                    },
+                )
+            },
+            ctx(tool),
+        )
+        assertEquals(2, bus.asked.size)
+        assertEquals("格式", bus.asked[0].header)
+        assertEquals(true, bus.asked[1].multiSelect)
+        assertTrue("「格式」用户回答：A 方案" in out.text && "「第 2 题」用户回答：A 方案" in out.text, out.text)
+    }
+
+    @Test
+    fun `富选项对象解析出说明`() = runBlocking {
+        val bus = FakeBus()
+        val tool = AskUserTool(bus)
+        tool.invoke(
+            buildJsonObject {
+                put(
+                    "questions",
+                    kotlinx.serialization.json.buildJsonArray {
+                        add(
+                            kotlinx.serialization.json.buildJsonObject {
+                                put("question", "选哪个？")
+                                put(
+                                    "options",
+                                    kotlinx.serialization.json.buildJsonArray {
+                                        add(
+                                            kotlinx.serialization.json.buildJsonObject {
+                                                put("label", "A")
+                                                put("description", "方案 A 说明")
+                                            },
+                                        )
+                                        add(kotlinx.serialization.json.JsonPrimitive("B"))
+                                    },
+                                )
+                            },
+                        )
+                    },
+                )
+            },
+            ctx(tool),
+        )
+        val options = bus.asked.single().options
+        assertEquals(2, options.size)
+        assertEquals("A", options[0].label)
+        assertEquals("方案 A 说明", options[0].description)
+        assertEquals(null, options[1].description)
     }
 
     @Test
@@ -83,6 +166,18 @@ class InteractionToolsTest {
                 ctx(tool),
             ).isError,
             "超 8 项拒",
+        )
+        assertTrue(
+            tool.invoke(
+                buildJsonObject {
+                    put(
+                        "questions",
+                        kotlinx.serialization.json.buildJsonArray { repeat(5) { add(kotlinx.serialization.json.buildJsonObject { put("question", "q"); put("options", kotlinx.serialization.json.buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive("a")) }) }) } },
+                    )
+                },
+                ctx(tool),
+            ).isError,
+            "超 4 题拒",
         )
         assertTrue(bus.asked.isEmpty(), "拒在挂卡前")
     }

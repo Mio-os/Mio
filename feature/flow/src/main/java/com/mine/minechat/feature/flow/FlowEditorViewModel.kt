@@ -3,16 +3,20 @@ package com.mine.minechat.feature.flow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.FlowRepository
+import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.flow.FlowGraphNormalizer
 import com.mine.minechat.core.model.FlowEdge
 import com.mine.minechat.core.model.FLOW_END
 import com.mine.minechat.core.model.FLOW_START
 import com.mine.minechat.core.model.FlowGraph
 import com.mine.minechat.core.model.FlowNode
+import com.mine.minechat.core.model.TavernPreset
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -25,10 +29,15 @@ data class FlowEditorUiState(
 // 流程图编辑页 ViewModel：变更即整包落库；删节点连带删其关联边。
 class FlowEditorViewModel(
     private val flowRepo: FlowRepository,
+    presetRepo: PresetRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(FlowEditorUiState())
     val uiState: StateFlow<FlowEditorUiState> = _uiState.asStateFlow()
+
+    // 预设头表（节点编辑弹窗选择器用；仅头，明细不占内存）
+    val presets: StateFlow<List<TavernPreset>> = presetRepo.presets
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private var seeded = false
 

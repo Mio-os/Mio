@@ -14,8 +14,11 @@ object WorkEnvLimits {
     // 单次目录列表 / glob 结果上限（条）
     const val LIST_MAX_ENTRIES: Int = 500
 
-    // 单次 grep 命中上限（条）
-    const val SEARCH_MAX_RESULTS: Int = 100
+    // 单次 grep 返回条数默认上限（head_limit 缺省值；对齐 ZCode Grep 默认 250）
+    const val SEARCH_MAX_RESULTS: Int = 250
+
+    // grep 引擎单次扫描命中硬顶（offset+head_limit 的钳制上限；护机底线）
+    const val SEARCH_HARD_CAP: Int = 1_000
 
     // 搜索结果单行展示上限（字符），超出截断加省略号
     const val MAX_LINE_CHARS: Int = 200

@@ -24,6 +24,7 @@ import com.mine.minechat.core.tools.local.agentControlTools
 import com.mine.minechat.core.tools.local.goalTools
 import com.mine.minechat.core.tools.local.AgentToolDeps
 import com.mine.minechat.core.tools.local.TodoWriteTool
+import com.mine.minechat.core.tools.local.TodoReadTool
 import com.mine.minechat.core.tools.local.ScheduleCreateTool
 import com.mine.minechat.core.tools.local.ScheduleDeleteTool
 import com.mine.minechat.core.tools.local.ScheduleListTool
@@ -168,7 +169,7 @@ val appModule = module {
                 },
             ) +
             goalTools(get()) +
-            TodoWriteTool(get(), get()) +
+            TodoWriteTool(get(), get()) + TodoReadTool(get(), get()) +
             ScheduleCreateTool(get(), get()) + ScheduleListTool(get(), get()) +
             ScheduleUpdateTool(get(), get()) + ScheduleDeleteTool(get(), get()) +
             // 工具揭示：命中记入会话激活集（下一轮声明进 tools 才可调）；catalog 走 Lazy 破装配自引用

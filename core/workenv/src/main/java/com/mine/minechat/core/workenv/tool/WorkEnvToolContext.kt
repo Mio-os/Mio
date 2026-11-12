@@ -14,6 +14,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import java.util.regex.PatternSyntaxException
@@ -99,6 +100,10 @@ class WorkEnvToolContext(
         // 取布尔参数（缺省 false）
         fun bool(arguments: JsonObject, key: String): Boolean =
             arguments[key]?.jsonPrimitive?.booleanOrNull ?: false
+
+        // 取整数参数（缺省/非法 = null）
+        fun int(arguments: JsonObject, key: String): Int? =
+            arguments[key]?.jsonPrimitive?.intOrNull
 
         fun fmtBytes(bytes: Long): String = when {
             bytes < 1024 -> "$bytes B"

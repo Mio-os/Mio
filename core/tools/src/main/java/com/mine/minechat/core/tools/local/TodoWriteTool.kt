@@ -5,6 +5,7 @@ import com.mine.minechat.core.domain.tool.TODO_TOOL_ID
 import com.mine.minechat.core.domain.tool.TodoListStore
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.model.TodoItem
+import com.mine.minechat.core.model.TodoPriority
 import com.mine.minechat.core.model.TodoStatus
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
@@ -48,7 +49,8 @@ class TodoWriteTool(
                                     put(
                                         "properties",
                                         buildJsonObject {
-                                            put("text", buildJsonObject { put("type", "string"); put("description", "任务描述") })
+                                            put("content", buildJsonObject { put("type", "string"); put("description", "任务描述") })
+                                            put("text", buildJsonObject { put("type", "string"); put("description", "任务描述（content 的兼容旧名）") })
                                             put(
                                                 "status",
                                                 buildJsonObject {
@@ -57,6 +59,16 @@ class TodoWriteTool(
                                                         add("PENDING"); add("IN_PROGRESS"); add("COMPLETED")
                                                     })
                                                     put("description", "状态（缺省 PENDING）")
+                                                },
+                                            )
+                                            put(
+                                                "priority",
+                                                buildJsonObject {
+                                                    put("type", "string")
+                                                    put("enum", buildJsonArray {
+                                                        add("HIGH"); add("MEDIUM"); add("LOW")
+                                                    })
+                                                    put("description", "优先级（缺省 MEDIUM）")
                                                 },
                                             )
                                         },
@@ -82,13 +94,17 @@ class TodoWriteTool(
             ?: return ToolResultContent("❌ items 必须是数组（[{text, status}]）。", isError = true)
         val items = array.map { element ->
             val obj = runCatching { element.jsonObject }.getOrNull()
-                ?: return ToolResultContent("❌ items 每项必须是对象（{text, status}）。", isError = true)
-            val text = obj["text"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-            if (text.isEmpty()) return ToolResultContent("❌ 任务条目 text 不能为空。", isError = true)
+                ?: return ToolResultContent("❌ items 每项必须是对象（{content, status, priority}）。", isError = true)
+            // content 新名优先，text 兼容旧名
+            val text = (obj["content"] ?: obj["text"])?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            if (text.isEmpty()) return ToolResultContent("❌ 任务条目 content 不能为空。", isError = true)
             val rawStatus = obj["status"]?.jsonPrimitive?.contentOrNull
             val status = rawStatus.toTodoStatus()
                 ?: return ToolResultContent("❌ 未知状态「$rawStatus」（只认 PENDING/IN_PROGRESS/COMPLETED）。", isError = true)
-            TodoItem(text = text, status = status)
+            val rawPriority = obj["priority"]?.jsonPrimitive?.contentOrNull
+            val priority = rawPriority.toTodoPriority()
+                ?: return ToolResultContent("❌ 未知优先级「$rawPriority」（只认 HIGH/MEDIUM/LOW）。", isError = true)
+            TodoItem(text = text, status = status, priority = priority)
         }
         if (items.count { it.status == TodoStatus.IN_PROGRESS } > 1) {
             return ToolResultContent("❌ 同时只允许一项 in_progress（当前给了多项）。", isError = true)
@@ -114,6 +130,14 @@ class TodoWriteTool(
         "PENDING" -> TodoStatus.PENDING
         "IN_PROGRESS" -> TodoStatus.IN_PROGRESS
         "COMPLETED" -> TodoStatus.COMPLETED
+        else -> null
+    }
+
+    private fun String?.toTodoPriority(): TodoPriority? = when (this?.uppercase()) {
+        null, "" -> TodoPriority.MEDIUM
+        "HIGH" -> TodoPriority.HIGH
+        "MEDIUM" -> TodoPriority.MEDIUM
+        "LOW" -> TodoPriority.LOW
         else -> null
     }
 

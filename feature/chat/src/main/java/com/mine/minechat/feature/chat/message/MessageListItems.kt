@@ -5,7 +5,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
-import com.mine.minechat.core.kernel.KernelRetry
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.MessageSource
@@ -14,21 +13,14 @@ import com.mine.minechat.feature.chat.voice.TtsPlaybackController
 import com.mine.minechat.feature.chat.voice.TtsPlaybackPhase
 import com.mine.minechat.feature.chat.voice.TtsPlaybackState
 
-// 等待转圈缓收时长
-internal const val GeneratingIndicatorExitMillis = 300
-
 // 消息列表条目 DSL（正向布局：消息时间正序，新内容在底；纯消息项，无底锚）。
 // ⚠ 新消息插入不自动进视口（key 锚定保旧位）——跟随中的可见性由钉底效应按探出量补滚，是功能不是冗余。
-// 等待转圈 = 末条气泡尾部内容（MessageBubble awaiting 参，消息最下方统计行之下）——宿主大 item
-// 首滑不离开可见集（底锚项退役后的迁址，2026-11-11 案定谳见全账 §14.4）。
+// 等待转圈已迁出条目：改由列表壳 MessageListBody 的浮层承载（2026-11-12 方案 B，贴锚线固定位、
+// 与气泡内容解耦、不参与 item 布局）。
 internal fun LazyListScope.messageItems(
     messages: List<ChatMessage>,
     versions: Map<String, List<String>>,
     generating: Boolean,
-    awaitingFirstToken: Boolean,
-    awaitingRound: Boolean,
-    flowNode: String?,
-    retrying: KernelRetry?,
     config: MessageDisplayConfig,
     skin: DisplaySkinHandle?,
     macroEvaluator: DisplayMacroEvaluator?,
@@ -45,12 +37,6 @@ internal fun LazyListScope.messageItems(
 ) {
     // 头像涌动：仅命中「正在流式生成的末尾助手消息」（流式回复经 withLive 叠加恒在数据链尾）
     val lastMessageId = messages.lastOrNull()?.id
-    // 等待转圈宿主 = 末条「可渲染」消息：发送瞬间乐观追加的末条是空 parts 助手占位
-    //（MessageBubble 空占位门整条不渲染）——转圈挂真末条等于挂空气；挂最后一个非空气泡
-    // = 底锚项时代「在全部可见消息之下」的等价位。
-    val lastRenderableId = messages.lastOrNull { it.parts.isNotEmpty() }?.id
-    // 重试文案只拼一次（逐条目重拼是白烧的组合期分配）
-    val retryText = retrying?.let { retryLabel(it.attempt, it.maxAttempts, it.reason) }
     // 消息正序；key 仍是消息 id，key 锚定跨插入/翻页保位；contentType 官方口径——
     // 触发卡/普通消息分型，同型项复用组合槽（快速滚动 inflation 减半）
     itemsIndexed(
@@ -105,14 +91,6 @@ internal fun LazyListScope.messageItems(
             } else {
                 null
             },
-            // 等待转圈（ghost 悬挂层，零布局高度画在气泡底边之下空白带——不占 item 高度、
-            // 钉底永不因它补偿）：末条可渲染气泡（空占位/触发卡为末条时不显示——
-            // 程序化轮的等待态由触发卡自身表达）
-            awaiting = message.id == lastRenderableId &&
-                (awaitingFirstToken || awaitingRound || flowNode != null),
-            awaitingNode = flowNode,
-            // 重试态（只在等首字相位出现）：转圈旁显「正在重试 n/m · 原因」
-            awaitingRetry = retryText,
         )
     }
 }

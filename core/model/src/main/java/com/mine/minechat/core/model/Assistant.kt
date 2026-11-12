@@ -39,7 +39,7 @@ const val SAMPLING_TOP_P_MAX = 1f
 
 // 助手（角色）：身份 + 角色卡 + 绑定模型 + ST 绑定 + 压缩配置；name 同时是角色卡的角色名
 // 提示工程载体只剩预设（2026-11-11 用户令）：卡字段 mainPromptOverride/postHistoryInstructions 等九项已删，
-// 系统提示由用户在预设里自己写；流程节点 prompt 走管线级 systemPromptOverride 通道（不经助手）
+// 系统提示由用户在预设里自己写；流程节点同律绑预设（不经助手），分支路由指令走管线级 systemPromptOverride 通道
 data class Assistant(
     val id: String,
     val name: String,

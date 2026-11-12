@@ -44,6 +44,7 @@ fun FlowEditorScreen(
     remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
     LaunchedEffect(flowId) { viewModel.load(flowId) }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val presets by viewModel.presets.collectAsStateWithLifecycle()
     var tab by remember { mutableIntStateOf(0) }
     var nodeTarget by remember { mutableStateOf<FlowNode?>(null) }
     var edgeTarget by remember { mutableStateOf<FlowEdge?>(null) }
@@ -85,6 +86,7 @@ fun FlowEditorScreen(
     nodeTarget?.let { target ->
         FlowNodeDialog(
             initial = target,
+            presets = presets,
             onDismiss = { nodeTarget = null },
             onConfirm = { viewModel.upsertNode(it); nodeTarget = null },
         )
@@ -152,7 +154,7 @@ private fun FlowEditorScreenPreview() {
             graph = FlowGraph(
                 id = "f1", name = "资料整理",
                 nodes = listOf(
-                    FlowNode(id = "n1", name = "抽取要点", x = 80f, y = 180f, prompt = "提炼成事实"),
+                    FlowNode(id = "n1", name = "抽取要点", x = 80f, y = 180f, presetId = "p1"),
                     FlowNode(id = "n2", name = "终答", x = 80f, y = 360f, history = com.mine.minechat.core.model.FlowHistory.FULL),
                 ),
                 edges = listOf(

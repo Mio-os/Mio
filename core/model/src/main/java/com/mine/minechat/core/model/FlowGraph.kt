@@ -12,15 +12,16 @@ const val FLOW_END = "END"
 @Serializable
 enum class FlowHistory { NONE, RECENT, FULL }
 
-// 流程节点：一次完整 Agent 协作（提示词 + 多步工具循环 + 收口），模型恒用会话 modelId
+// 流程节点：一次完整 Agent 协作（预设 + 多步工具循环 + 收口），模型恒用会话 modelId
 @Serializable
 data class FlowNode(
     val id: String,
     val name: String,
     val x: Float = 0f,
     val y: Float = 0f,
-    // 系统提示词（SIMPLE 语义）
-    val prompt: String = "",
+    // 预设绑定（2026-11-12 取代 SIMPLE 提示词槽）：空 = 沿用会话原预设；非空 = 本节点协作换用该预设
+    // （提示词管线整体跟预设走：条目/宏/预设正则；悬空 id 由 PromptRouteResolver 回落内置默认）
+    val presetId: String = "",
     // 历史策略（RECENT 配 recentTurns）
     val history: FlowHistory = FlowHistory.NONE,
     val recentTurns: Int = 0,

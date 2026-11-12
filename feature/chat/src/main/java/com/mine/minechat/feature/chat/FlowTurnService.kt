@@ -71,8 +71,8 @@ internal class FlowTurnService(
         }
 
         val engine = FlowEngine(
-            collab = FlowCollabRunner { node, nodeHistory, input, isFinal, l ->
-                runCollab(identity, sessionId, userId, replyId, assistant, config, modelId, node, nodeHistory, input, isFinal, l)
+            collab = FlowCollabRunner { node, nodeHistory, input, isFinal, routeHint, l ->
+                runCollab(identity, sessionId, userId, replyId, assistant, config, modelId, node, nodeHistory, input, isFinal, routeHint, l)
             },
             historySource = FlowHistorySource { sid, strategy, k ->
                 when (strategy) {
@@ -116,7 +116,7 @@ internal class FlowTurnService(
         )
     }
 
-    // 一场节点协作：伪 assistant + 引擎给的历史/输入 → 收口产出文本（登记簿由引擎登记）。
+    // 一场节点协作：伪 assistant + 引擎给的历史/输入/分支指令 → 收口产出文本（登记簿由引擎登记）。
     private suspend fun runCollab(
         identity: TurnIdentity,
         sessionId: String,
@@ -129,18 +129,23 @@ internal class FlowTurnService(
         history: List<ChatMessage>,
         input: String?,
         isFinal: Boolean,
+        routeHint: String?,
         listener: AgentLoopListener,
     ): String {
         val captured = mutableListOf<ChatMessagePart>()
         // runMode 中和：ChatGenerationRunner 的 FLOW 守卫会拦「runMode=FLOW 的 config 走自由管线」，而节点协作
-        // 就是流程路径本身（复用 SIMPLE 管线）；runMode 在生成管线里零消费——只中和它，其余槽（注入模式/工具勾组/采样）原样带进节点协作
-        val nodeConfig = config.copy(runMode = com.mine.minechat.core.model.RunMode.DEFAULT)
+        // 就是流程路径本身；presetId 按节点切换（空 = 会话原预设，同 AutomationChildEngine 三件套覆盖式）；
+        // 其余槽（注入模式/工具勾组/采样）原样带进节点协作
+        val nodeConfig = config.copy(
+            runMode = com.mine.minechat.core.model.RunMode.DEFAULT,
+            presetId = node.presetId.ifBlank { config.presetId },
+        )
         runner().generate(
             identity = identity,
             assistant = assistant,
             sessionConfig = nodeConfig,
-            // 节点指令走管线级按轮覆盖（原 mainPromptOverride 携带已随卡字段退役，2026-11-11）
-            systemPromptOverride = node.prompt,
+            // 分支路由指令走管线级按轮覆盖（节点提示词本体已由预设管线供给，2026-11-12 随 SIMPLE 槽退役）
+            systemPromptOverride = routeHint.orEmpty(),
             history = history,
             userInput = listOf(ChatMessagePart.Text(input?.takeIf { it.isNotBlank() } ?: "（上游无输出）")),
             onFirstToken = {},

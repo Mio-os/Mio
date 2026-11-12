@@ -19,7 +19,7 @@ class FlowGraphJsonTest {
             nodes = listOf(
                 FlowNode(
                     id = "n1", name = "抽取要点", x = 120f, y = 240f,
-                    prompt = "把 {{user}} 的对话提炼成事实：{{node.上游.output}}",
+                    presetId = "p-整理",
                     history = FlowHistory.RECENT, recentTurns = 3,
                 ),
                 FlowNode(id = "n2", name = "终答", x = 40f, y = 400f, history = FlowHistory.FULL, input = "自定义：{{flow.input}}"),
@@ -29,6 +29,7 @@ class FlowGraphJsonTest {
         val back = json.decodeFromString(FlowGraph.serializer(), json.encodeToString(FlowGraph.serializer(), g))
         assertEquals(g, back)
         assertEquals(FlowHistory.RECENT, back.nodes.first().history, "历史策略（D15 槽2）必须往返不丢")
+        assertEquals("p-整理", back.nodes.first().presetId, "预设绑定（取代 SIMPLE 提示词槽）必须往返不丢")
         assertEquals("自定义：{{flow.input}}", back.nodes.last().input, "输入槽（D15 槽4）必须往返不丢")
     }
 
@@ -43,12 +44,13 @@ class FlowGraphJsonTest {
 
     @Test
     fun `未知字段容忍旧载荷可读`() {
-        // 瘦身前的旧字段被忽略，行不丢
-        val legacy = """{"id":"f3","name":"旧图","nodes":[{"id":"n1","name":"旧节点","type":"LLM","toolName":"x","routes":["a"],"futureKey":123}],"futureKey":1}"""
+        // 瘦身前的旧字段被忽略，行不丢（含 2026-11-12 退役的 SIMPLE 提示词槽 prompt）
+        val legacy = """{"id":"f3","name":"旧图","nodes":[{"id":"n1","name":"旧节点","type":"LLM","toolName":"x","routes":["a"],"prompt":"旧提示词","futureKey":123}],"futureKey":1}"""
         val back = json.decodeFromString(FlowGraph.serializer(), legacy)
         assertEquals("f3", back.id)
         assertEquals(1, back.nodes.size)
         assertEquals(FlowHistory.NONE, back.nodes.first().history)
+        assertEquals("", back.nodes.first().presetId, "旧载荷无预设绑定 = 沿用会话原预设")
     }
 
     @Test

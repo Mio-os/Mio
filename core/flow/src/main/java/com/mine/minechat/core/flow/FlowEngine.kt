@@ -10,8 +10,9 @@ import com.mine.minechat.core.model.FlowNode
 
 // 协作执行口：宿主注入，一场节点协作 = 一次受限 AgentLoop。
 fun interface FlowCollabRunner {
-    // 跑一场节点协作：prompt 已展开 flow 宏；input = 上游信物或展开后的自定义文本；isFinal = 终节点（收口落库由实现负责）。返回收口产出文本。
-    suspend fun run(node: FlowNode, history: List<ChatMessage>, input: String?, isFinal: Boolean, listener: AgentLoopListener): String
+    // 跑一场节点协作：input = 上游信物或展开后的自定义文本；routeHint = 分支路由指令（分支节点非空，
+    // 由宿主拼进提示词管线末段）；isFinal = 终节点（收口落库由实现负责）。返回收口产出文本。
+    suspend fun run(node: FlowNode, history: List<ChatMessage>, input: String?, isFinal: Boolean, routeHint: String?, listener: AgentLoopListener): String
 }
 
 // 历史取段口：宿主注入，按策略取会话树历史段（RECENT(k) = 链尾 k 轮）。
@@ -23,7 +24,8 @@ fun interface FlowHistorySource {
 class FlowExecutionException(message: String) : IllegalStateException(message)
 
 // 流程引擎：START → 节点 → … 链调度（DAG），上游收口产出 = 下游输入信物；每节点产出按名登记供宏 {{node.X.output}}/{{flow.input}} 引用。
-// 分支节点在提示词尾注入【分支路由】指令，按 [ROUTE:标签] 选边（剥离标记后登记/下传），未命中回落默认边，皆无即抛异常。
+// 节点提示词管线由 presetId 决定（空 = 会话原预设）；分支节点由宿主按 routeHint 注入【分支路由】指令，
+// 模型按 [ROUTE:标签] 选边（剥离标记后登记/下传），未命中回落默认边，皆无即抛异常。
 class FlowEngine(
     private val collab: FlowCollabRunner,
     private val historySource: FlowHistorySource,
@@ -49,18 +51,18 @@ class FlowEngine(
             val history = historySource.history(sessionId, node.history, node.recentTurns)
             val input = node.input?.let { expandFlowMacros(it, ledger, userInput) } ?: token
             val branch = outEdges.size > 1
-            val prompt = buildString {
-                append(expandFlowMacros(node.prompt, ledger, userInput))
-                if (branch) {
-                    val labels = outEdges.map { it.route.trim() }.filter { it.isNotBlank() }
-                    append("\n\n【分支路由】完成回答后，在最末尾单独一行输出：[ROUTE:标签]，标签必须从这些里选一个：${labels.joinToString(" / ")}")
-                }
+            val routeHint = if (branch) {
+                val labels = outEdges.map { it.route.trim() }.filter { it.isNotBlank() }
+                "【分支路由】完成回答后，在最末尾单独一行输出：[ROUTE:标签]，标签必须从这些里选一个：${labels.joinToString(" / ")}"
+            } else {
+                null
             }
             val raw = collab.run(
-                node = node.copy(prompt = prompt),
+                node = node,
                 history = history,
                 input = input,
                 isFinal = endEdge != null,
+                routeHint = routeHint,
                 listener = listener,
             )
             val output = ROUTE_MARK.replace(raw, "").trim()

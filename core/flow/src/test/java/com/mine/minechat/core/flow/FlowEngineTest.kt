@@ -12,6 +12,7 @@ import com.mine.minechat.core.model.FlowHistory
 import com.mine.minechat.core.model.FlowNode
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -32,6 +33,7 @@ class FlowEngineTest {
             history: List<ChatMessage>,
             input: String?,
             isFinal: Boolean,
+            routeHint: String?,
             listener: AgentLoopListener,
         ): String {
             if (isFinal) finalCalls.add(node.name)
@@ -69,8 +71,8 @@ class FlowEngineTest {
         )
     }
 
-    private fun node(id: String, name: String = id, prompt: String = "", history: FlowHistory = FlowHistory.NONE, input: String? = null) =
-        FlowNode(id = id, name = name, prompt = prompt, history = history, input = input)
+    private fun node(id: String, name: String = id, history: FlowHistory = FlowHistory.NONE, input: String? = null, presetId: String = "") =
+        FlowNode(id = id, name = name, presetId = presetId, history = history, input = input)
 
     @Test
     fun `顺序链全链跑通——传递统一律与登记簿`() = runTest {
@@ -78,8 +80,8 @@ class FlowEngineTest {
         val engine = FlowEngine(collab = FakeCollab(finalCalls), historySource = historyStub(5))
         val listener = RecordingListener()
         val g = graph(
-            node("a", prompt = "第一步：{{flow.input}}"),
-            node("b", prompt = "引用A：{{node.第一步.output}}"),
+            node("a", presetId = "p-第一步"),
+            node("b"),
             node("c", history = FlowHistory.FULL),
         )
         val out = engine.execute(g, sessionId = "s1", userInput = "用户问题", listener = listener)
@@ -88,7 +90,7 @@ class FlowEngineTest {
         assertTrue(out.startsWith("[c收到:"), "终节点产出应为最终输出：$out")
         // 传递统一律：b 的输入 = a 的收口产出
         assertTrue(out.contains("[a收到:用户问题|历史0条]"), "上游产出应沿链传递：$out")
-        // 登记簿宏展开的正确性由独立测试覆盖（fake 协作不消费 prompt）
+        // 登记簿宏展开的正确性由独立测试覆盖（fake 协作不消费 input 宏）
         assertEquals(listOf("c"), finalCalls, "只有终节点标 isFinal（落库只此一次）")
         assertEquals(
             listOf("start:a", "end:a", "start:b", "end:b", "start:c", "end:c"),
@@ -127,7 +129,7 @@ class FlowEngineTest {
     @Test
     fun `历史策略 NONE 与 FULL 都进了协作请求`() = runTest {
         val histories = mutableListOf<Int>()
-        val collab = FlowCollabRunner { _, history, _, _, _ -> histories.add(history.size); "ok" }
+        val collab = FlowCollabRunner { _, history, _, _, _, _ -> histories.add(history.size); "ok" }
         val engine = FlowEngine(collab = collab, historySource = historyStub(5))
         engine.execute(
             graph(node("a"), node("b", history = FlowHistory.FULL)),
@@ -138,7 +140,7 @@ class FlowEngineTest {
 
     // 分支执行：fake 协作按节点名给产出。
     private fun branchEngine(outputs: Map<String, String>, visited: MutableList<String>) = FlowEngine(
-        collab = FlowCollabRunner { node, _, _, _, _ ->
+        collab = FlowCollabRunner { node, _, _, _, _, _ ->
             visited.add(node.name)
             outputs.getValue(node.name)
         },
@@ -159,18 +161,18 @@ class FlowEngineTest {
 
     @Test
     fun `分支——ROUTE 标记剥离后进登记簿`() = runTest {
-        // 验证登记簿存的是剥离 ROUTE 后的产出
-        val prompts = mutableListOf<String>()
+        // 验证登记簿存的是剥离 ROUTE 后的产出（经下游输入槽宏引用可见）
+        val inputs = mutableListOf<String>()
         val engine = FlowEngine(
-            collab = FlowCollabRunner { node, _, _, _, _ ->
-                prompts.add(node.prompt)
-                if (node.name == "甲") "答案甲\n[ROUTE:走乙]" else "答案乙"
+            collab = FlowCollabRunner { _, _, input, _, _, _ ->
+                inputs.add(input.orEmpty())
+                if (inputs.size == 1) "答案甲\n[ROUTE:走乙]" else "答案乙"
             },
             historySource = historyStub(0),
         )
         val g = FlowGraph(
             id = "f", name = "t",
-            nodes = listOf(node("a", name = "甲"), node("b", name = "乙", prompt = "引用：{{node.甲.output}}")),
+            nodes = listOf(node("a", name = "甲"), node("b", name = "乙", input = "引用：{{node.甲.output}}")),
             edges = listOf(
                 FlowEdge(FLOW_START, "a"),
                 FlowEdge("a", "b", route = "走乙"),
@@ -178,8 +180,26 @@ class FlowEngineTest {
             ),
         )
         engine.execute(g, "s1", "问", RecordingListener())
-        assertTrue(prompts[1].contains("引用：答案甲"), "登记簿/宏应拿到剥离 ROUTE 后的产出：${prompts[1]}")
-        assertTrue(!prompts[1].contains("ROUTE"), "ROUTE 标记不得泄漏进下游提示词：${prompts[1]}")
+        assertTrue(inputs[1].contains("引用：答案甲"), "登记簿/宏应拿到剥离 ROUTE 后的产出：${inputs[1]}")
+        assertTrue(!inputs[1].contains("ROUTE"), "ROUTE 标记不得泄漏进下游输入：${inputs[1]}")
+    }
+
+    @Test
+    fun `分支——路由指令独立传参且带标签清单`() = runTest {
+        val hints = mutableListOf<String?>()
+        val engine = FlowEngine(
+            collab = FlowCollabRunner { _, _, _, _, routeHint, _ ->
+                hints.add(routeHint)
+                if (hints.size == 1) "答案甲 [ROUTE:走乙]" else "答案乙"
+            },
+            historySource = historyStub(0),
+        )
+        engine.execute(branchGraph(), "s1", "问", RecordingListener())
+        assertTrue(
+            hints.first()?.let { it.contains("【分支路由】") && it.contains("走乙") } == true,
+            "分支节点应收到含标签清单的路由指令：${hints.first()}",
+        )
+        assertNull(hints[1], "非分支节点不收路由指令")
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.mine.minechat.core.domain.tool
 
 import com.mine.minechat.core.model.TodoItem
+import com.mine.minechat.core.model.TodoPriority
 import com.mine.minechat.core.model.TodoStatus
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -77,7 +78,10 @@ class TodoListStore(private val dir: File? = null) {
                     "items",
                     buildJsonArray {
                         items.forEach { item ->
-                            add(buildJsonObject { put("text", item.text); put("status", item.status.name) })
+                            add(buildJsonObject {
+                                put("text", item.text); put("status", item.status.name)
+                                put("priority", item.priority.name)
+                            })
                         }
                     },
                 )
@@ -98,6 +102,9 @@ class TodoListStore(private val dir: File? = null) {
             val text = obj["text"]?.jsonPrimitive?.contentOrNull.orEmpty()
             val status = obj["status"]?.jsonPrimitive?.contentOrNull
                 ?.let { runCatching { TodoStatus.valueOf(it) }.getOrNull() } ?: TodoStatus.PENDING
-            TodoItem(text = text, status = status)
+            // 旧盘文件无 priority → 缺省 MEDIUM
+            val priority = obj["priority"]?.jsonPrimitive?.contentOrNull
+                ?.let { runCatching { TodoPriority.valueOf(it) }.getOrNull() } ?: TodoPriority.MEDIUM
+            TodoItem(text = text, status = status, priority = priority)
         }.orEmpty()
 }

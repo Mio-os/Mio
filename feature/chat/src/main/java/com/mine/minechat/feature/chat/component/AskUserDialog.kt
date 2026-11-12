@@ -30,6 +30,7 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.tool.PendingQuestion
+import com.mine.minechat.core.domain.tool.QuestionOption
 import com.mine.minechat.feature.chat.R
 
 // 本文件私有尺寸（页面级不进 theme/Dimens）
@@ -60,7 +61,7 @@ internal fun AskUserDialog(
                     contentDescription = null,
                     modifier = Modifier.then(Modifier).heightIn(max = titleIconSize),
                 )
-                Text(stringResource(R.string.chat_ask_user_title))
+                Text(question.header?.takeIf { it.isNotBlank() } ?: stringResource(R.string.chat_ask_user_title))
             }
         },
         text = {
@@ -72,23 +73,43 @@ internal fun AskUserDialog(
             ) {
                 SelectionContainer { Text(question.question, style = MaterialTheme.typography.bodyMedium) }
                 if (question.multiSelect) {
-                    // 多选：chip 勾选 + 确认
+                    // 多选：chip 勾选 + 确认；带说明的选项在 chip 下补一行小字
                     question.options.forEach { option ->
-                        FilterChip(
-                            selected = option in selected,
-                            onClick = {
-                                selected = if (option in selected) selected - option else selected + option
-                            },
-                            label = { Text(option) },
-                        )
+                        Column {
+                            FilterChip(
+                                selected = option.label in selected,
+                                onClick = {
+                                    selected = if (option.label in selected) selected - option.label else selected + option.label
+                                },
+                                label = { Text(option.label) },
+                            )
+                            option.description?.let {
+                                Text(
+                                    it,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                 } else {
-                    // 单选：点选项即回
+                    // 单选：点选项即回；带说明的选项在按钮内补一行小字
                     question.options.forEach { option ->
                         TextButton(
-                            onClick = { onAnswer(option) },
+                            onClick = { onAnswer(option.label) },
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text(option) }
+                        ) {
+                            Column {
+                                Text(option.label)
+                                option.description?.let {
+                                    Text(
+                                        it,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
                 OutlinedTextField(
@@ -120,7 +141,11 @@ private fun AskUserDialogSinglePreview() {
             question = PendingQuestion(
                 id = "q1",
                 question = "数据导出用哪种格式？",
-                options = listOf("JSON（结构化）", "CSV（表格）", "Markdown（可读）"),
+                options = listOf(
+                    QuestionOption("JSON（结构化）", "字段完整，可再导入"),
+                    QuestionOption("CSV（表格）"),
+                    QuestionOption("Markdown（可读）"),
+                ),
                 multiSelect = false,
                 createdAt = 0L,
             ),
@@ -137,9 +162,10 @@ private fun AskUserDialogMultiPreview() {
             question = PendingQuestion(
                 id = "q2",
                 question = "报表要包含哪些板块？",
-                options = listOf("日活", "留存", "付费", "崩溃率"),
+                options = listOf("日活", "留存", "付费", "崩溃率").map { QuestionOption(it) },
                 multiSelect = true,
                 createdAt = 0L,
+                header = "报表板块",
             ),
             onAnswer = {},
         )

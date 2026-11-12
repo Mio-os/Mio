@@ -1,4 +1,27 @@
-## 2026-11-12 · 瞬态重试 UI 可见化：转圈旁显「正在重试 n/m · 原因」（哑转圈投诉根治）
+## 2026-11-12 · 流程节点退役 SIMPLE 提示词槽，改节点级预设绑定（FlowNode.prompt → presetId + routeHint 独立传参）
+
+- **用户令**：流程节点不该是「简单提示词」——第一轮跑完，第二轮要能换个预设做其他任务；simple 提示词直接放弃（先答后改：确认现状 prompt 仅覆盖系统提示词单槽、其余全继承会话，预设是它的严格超集，留两套违反零冗余）。
+- **改了什么**：
+  - `core/model/FlowGraph.kt`：`FlowNode.prompt` 删除，换 `FlowNode.presetId`（空 = 沿用会话原预设；非空 = 本节点协作换用该预设——提示词管线整体跟预设走：条目/宏/预设正则；悬空 id 由 PromptRouteResolver 回落内置默认，零额外守卫）。
+  - `core/flow/FlowEngine.kt`：分支路由指令不再拼进节点 prompt，改 `FlowCollabRunner.run` 新参 `routeHint`（分支节点非空、含标签清单；非分支 null）；`expandFlowMacros` 只再服务输入槽。
+  - `feature/chat/FlowTurnService.kt`：节点协作 config 加 `presetId = node.presetId.ifBlank { config.presetId }`（同 AutomationChildEngine 三件套覆盖式）；`systemPromptOverride` 通道改载 routeHint。
+  - `feature/flow`：FlowEditorViewModel 挂 `presets` StateFlow（PresetRepository 头表）；FlowNodeDialog 提示词输入框换预设选择行（SingleOptionPickerDialog，首项「沿用会话预设」，与自动化任务同款）；strings `flow_field_prompt` 退役，新增 `flow_field_preset`/`flow_preset_session`/`flow_preset_untitled`。
+- **影响什么逻辑**：链调度/登记簿/分支选边语义零变化；节点提示词来源从「会话预设 + 按轮覆盖一句话」变为「节点自选预设」；**破坏性（已预告）**：老图 payload 里 prompt 键被 ignoreUnknownKeys 静默丢弃，旧节点提示词不再生效（预览期口径，无迁移）。模型/工具勾组/采样仍跟会话，世界书仍跟助手。
+- **验证**：`:core:model:test`（FlowGraphJsonTest 往返键换 presetId + 旧载荷容忍例补 prompt 键）+ `:core:flow:test`（FlowEngineTest 改签名、宏断言迁输入槽、新增 routeHint 传参例）+ `:feature:flow`/`:feature:chat` compileDebugKotlin 全绿；`lineGate` + `:app:assembleDebug` BUILD SUCCESSFUL（48s）。装机未完成：adb 无设备（真机未连），APK 已出在 `app/build/outputs/apk/debug/app-debug.apk`，设备连上后 `adb install -r` 即可。**真机验收归用户**：节点弹窗预设选择器、链上第二节点换预设跑一轮。
+- **连带文档**：待办清单.md #65 追加 2026-11-12 状态行 + 本条。方案档案（`design/功能/流程编排/方案.md`）按冻结铁律不回改。
+
+
+## 2026-11-12 · 工具参数对齐 ZCode（M8）：read 分段读 / grep 三模式分页 / shell 600s+说明 / ask_user 批量 / todo priority+read / agent_send 摘要
+
+- **用户令**：对拍 ZCode（D:\Mine\ZCode）工具面后拍板「相似工具参数跟它对齐 + 补常见缺口」（重样 26 对：占我 37%、占彼 50%；对拍底稿见会话记录）。
+- **workenv 三件**（权威 = `design/功能/workenv/M8方案.md` 新档案）：
+  - `workenv_read_file` + `offset`（起始行，1 起）/`limit`（行数，省略到 EOF）——分段读输出行号前缀 + 尾注「共 X 行，返回 a–b 行」；整读语义零改动，超 512KB 截断提示改指 offset 续读。新原语 `FileOps.readTextRange`（字符帽只停收行不停计数）。
+  - `workenv_grep` + `output_mode`（content 缺省/files_with_matches/count）+ `context/context_before/context_after`（现场读文件拼块，块间 `--`）+ `show_line_numbers`（缺省 true）+ `head_limit`（缺省 250，`SEARCH_MAX_RESULTS` 100→250）+ `offset` 翻页（新 `SEARCH_HARD_CAP`=1000 引擎扫描硬顶）。**引擎（rg/kotlin）argv 零改动**，后处理归新纯函数 `GrepPages`（双轨语义天然一致）。
+  - `workenv_shell` `timeout_seconds` 300→600 + 新 `description`（≤60 字，审批卡 displayText 变 `description：command`）；native_shell 不动（危险模式短超时是安全属性）。
+- **#72 工具四件**：`ask_user_question` 改 `questions` 数组（1–4 题逐卡作答，旧扁平写法兼容；选项支持 `{label, description}` 富对象）——`PendingQuestion.options` 改 `List<QuestionOption>` + 新 `header`，AskUserDialog 渲染标题与选项说明；`todo_write` 条目 + `priority`（HIGH/MEDIUM/LOW，缺省 MEDIUM）+ `content` 新名（`text` 兼容），`TodoItem`/TodoListStore 落盘格式加 priority（旧盘缺省 MEDIUM），TodoCard 高优先级「❗」前缀；**新 `todo_read`**（回读清单，对齐 ZCode TodoRead）；`agent_send` + `summary`（≤60 字，摘要先上子代理实时卡）。
+- **验证**：FileOpsTest +5（行区间）+ GrepPagesTest 新 6 例 + InteractionToolsTest +2（多题/富选项）+ TodoWriteToolTest +3（priority/todo_read）全绿；`:core:workenv / :core:tools / :core:domain` testDebugUnitTest 绿；`assembleDebug` 绿。**真机验收归用户**（提问卡多题/选项说明、进度卡 ❗、审批卡 description、分段读续读）。
+- **连带文档**：M8方案.md 新档 + 工作环境实现.md（§6 schema 行 + §7 工具表 read/grep 两行）+ 待办清单.md #72 状态行 + FILETREE（GrepPages/GrepPagesTest/TodoReadTool/M8方案.md 各行）+ 本条。
+
 
 - **用户令**：请求失败自动重试时 UI 毫无表示，转圈照转、用户以为卡死——起码要看见重试次数与原因（429 请求过频 / 网络断开 / 超时之类）。
 - **先答后改**：确认改前**确实零 UI 显示**——重试完全静默（仅 ProbeGate 日志、且开关默认关），失败到 Snackbar 之间最长可哑转圈 1+2+4s×3 次退避。
@@ -10,6 +33,20 @@
 - **影响什么逻辑**：重试判定/退避/上限（3 次）零变化；只加可见性。UI 侧零新增布局高度（沿用 ghost 悬挂层 Row 定高 28dp）。
 - **验证**：LlmRetryPolicyTest +2（reasonOf 状态码/网络族最具体档）+ KernelApiTest +1（onRetry 落 KernelLive.retry、不改相位、首字即清，13→14 例）+ RetryLabelTest 新 2 例全绿；`lineGate` 硬门通过；`:app:assembleDebug` + `assembleRelease` 绿（`minechat-release-20261112-00-43.apk`，11,209,975 B）→ `adb install -r` Success（lastUpdateTime 00:46:24）+ 冷启动存活零崩溃。**真机限流/断网场景复现验收归用户**（UI 禁区）。
 - **连带文档**：FILETREE（AgentLoopListener/ChatAgentPorts/LlmRetryPolicy/RunProgress/KernelTypes/KernelApiTest/ChatUiState/ChatUiStateProjection/ChatSessionSwitcher/MessageListItems/MessageBubble/GeneratingIndicator/RetryLabel/RetryLabelTest 各行）+ 发送请求生命周期.md（§7 瞬态重试段 + 顺序契约 #11 + 文件索引）+ 性能技术实现.md §7.3（「全仓无自动重试」口径收窄为「LLM 主请求有请求级瞬态重试，其余能力仍无」）+ 本条。
+
+## 2026-11-12 · 等待指示器改「贴锚线浮层」：从气泡 ghost 悬挂层迁到列表壳（方案 B，净空 20dp 恒等）
+
+- **用户实报**：等待指示器（风格加载指示器）常被输入框挡住、比 RikkaHub 低。对比取证：我们的指示器底边距输入框仅 **20dp**（48dp 空白带 − 28dp 转圈），RikkaHub 的（列表 item 形态）**32dp** —— 差 12dp；且 ghost 挂 item ⇒ 列表未贴底时会被视口裁、贴底时净空被气泡内容吃死。
+- **用户拍板方案 B**：指示器不挂在气泡下，改贴锚线固定位、与内容长度彻底解耦。
+- **改了什么**：
+  - `MessageListBody.kt`：新增 `awaiting/awaitingNode/awaitingRetry` 入参与**浮层**——Box 内 `AnimatedVisibility(align BottomCenter, padding(bottom = GeneratingIndicatorBottomInset 20dp))`（220ms 淡入 / 300ms 缓收，与 chrome 同拍）；锚点 = 列表壳底（输入栏上沿），与 item 无关。
+  - `MessageList.kt`：等待态计算上移——`lastRenderable` 末条非空消息为事件触发卡时抑制（程序化轮由触发卡自表达，等价原语义）；`retryLabel` 只拼一次后作为 `awaitingRetry` 下传。
+  - `MessageListItems.kt`：条目 DSL 删 `awaiting*/retrying` 四参 + `lastRenderableId`/`retryText` + 空常量 `GeneratingIndicatorExitMillis`。
+  - `MessageBubble.kt`：删 `awaiting*/awaitingRetry` 三参 + ghost `AnimatedVisibility` 段 + `hangBelowBubble()` 修饰器 + `androidx.compose.ui.layout.layout` import。
+- **净空几何**：浮层底距输入栏上沿 **20dp**、指示器高 28dp ⇒ 顶边距输入栏 48dp = **恰在锚线**（气泡贴底时气泡底边所在处）⇒ 与气泡无缝衔接、不压气泡；未贴底时指示器原地不动（不随内容滚、不被裁）。
+- **行为变化（改进）**：新会话发送瞬间（消息链里只有空 parts 占位）现在也显示指示器——原实现挂在「末条可渲染气泡」上，无气泡时反而不亮。
+- **验证**：`:feature:chat:compileDebugKotlin` 绿 + `feature:chat` 单测绿 + `assembleDebug` 绿 + `lineGate` 硬门通过。**未出包（用户明令）**。
+- **连带文档**：FILETREE 三条（MessageListItems / MessageListBody / MessageBubble）+ 本条。
 
 ## 2026-11-12 · 真机崩溃修复：转场空窗 PredictiveBackHandler 的 `Flow.last()` 空流抛 NoSuchElementException
 

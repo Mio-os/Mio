@@ -148,10 +148,18 @@ fun MessageList(
         hasOlder = hasOlder, onLoadOlder = onLoadOlder,
     )
 
+    // 等待指示器（浮层，2026-11-12 方案 B 迁到列表壳）：首响/轮间/流程节点任一为真 ⇒ 亮起。
+    // 末条可渲染消息是「事件触发卡」时由触发卡自身表达等待态（程序化轮）⇒ 浮层不重复显示。
+    val lastRenderable = messages.lastOrNull { it.parts.isNotEmpty() }
+    val suppressIndicator = lastRenderable != null &&
+        lastRenderable.role == ChatRole.User && lastRenderable.source != MessageSource.USER
+    val awaiting = !suppressIndicator && (awaitingFirstToken || awaitingRound || flowNode != null)
+    val awaitingRetry = retrying?.let { retryLabel(it.attempt, it.maxAttempts, it.reason) }
+
     // content lambda 驻留（键 = 真正进条目的输入）：MessageList 域内其余状态翻转（读位起落/跟随翻转）
     // 不再重建 itemProvider ⇒ 可见项零重组合；键判等同值即命中（值语义，compose_stability.conf 同口径）
     val listContent: LazyListScope.() -> Unit = remember(
-        messages, versions, generating, awaitingFirstToken, awaitingRound, flowNode, retrying,
+        messages, versions, generating,
         config, skin, macroEvaluator, ttsController, ttsState,
         onRegenerate, onSwipeVersion, onDelete, onEdit, foldHeld,
     ) {
@@ -159,9 +167,6 @@ fun MessageList(
             messageItems(
                 messages = messages, versions = versions,
                 generating = generating,
-                awaitingFirstToken = awaitingFirstToken, awaitingRound = awaitingRound,
-                flowNode = flowNode,
-                retrying = retrying,
                 config = config, skin = skin, macroEvaluator = macroEvaluator,
                 onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
                 onDelete = onDelete, onEdit = onEdit,
@@ -179,6 +184,9 @@ fun MessageList(
         innerPadding = innerPadding, contentTopInset = contentTopInset,
         listAnchor = listAnchor, touchFlag = touchFlag,
         followState = followState, probeSlot = probeSlot,
+        awaiting = awaiting,
+        awaitingNode = flowNode,
+        awaitingRetry = awaitingRetry,
         onJumpToBottom = {
             ChatScrollProbe.ev("fab onClick")
             followEpoch++ // 内层预览恢复跟尾

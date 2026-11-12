@@ -20,24 +20,33 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.component.EditorTextField
+import com.mine.minechat.core.designsystem.component.OptionPickerItem
+import com.mine.minechat.core.designsystem.component.SingleOptionPickerDialog
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.FlowHistory
 import com.mine.minechat.core.model.FlowNode
+import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.feature.flow.R
 
-// 节点编辑弹窗：配置名称 / 系统提示词 / 历史策略 / 输入消息。
+// 节点编辑弹窗：配置名称 / 预设绑定 / 历史策略 / 输入消息。
 @Composable
 fun FlowNodeDialog(
     initial: FlowNode?,
+    presets: List<TavernPreset>,
     onDismiss: () -> Unit,
     onConfirm: (FlowNode) -> Unit,
 ) {
     var name by remember { mutableStateOf(initial?.name.orEmpty()) }
-    var prompt by remember { mutableStateOf(initial?.prompt.orEmpty()) }
+    var presetId by remember { mutableStateOf(initial?.presetId.orEmpty()) }
     var history by remember { mutableStateOf(initial?.history ?: FlowHistory.NONE) }
     var turns by remember { mutableStateOf(initial?.recentTurns?.takeIf { it > 0 }?.toString().orEmpty()) }
     var inputCustom by remember { mutableStateOf(initial?.input ?: "") }
+    var showPresetPicker by remember { mutableStateOf(false) }
+    val untitled = stringResource(R.string.flow_preset_untitled)
+    val sessionPreset = stringResource(R.string.flow_preset_session)
+    val presetLabel = presetId.ifBlank { sessionPreset }
+        .let { id -> presets.firstOrNull { it.id == id }?.name?.ifBlank { untitled } ?: id }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -48,12 +57,20 @@ fun FlowNodeDialog(
                 verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
             ) {
                 EditorTextField(label = stringResource(R.string.flow_field_name), value = name, onValueChange = { name = it })
-                EditorTextField(
-                    label = stringResource(R.string.flow_field_prompt),
-                    value = prompt,
-                    onValueChange = { prompt = it },
-                    minLines = 4,
+                // 预设绑定行：点击弹选择器；空 = 沿用会话原预设
+                Text(
+                    text = stringResource(R.string.flow_field_preset),
+                    style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
                 )
+                TextButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { showPresetPicker = true },
+                ) {
+                    Text(
+                        text = presetLabel,
+                        style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                    )
+                }
                 Text(
                     text = stringResource(R.string.flow_history_label),
                     style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
@@ -90,7 +107,7 @@ fun FlowNodeDialog(
                     onConfirm(
                         (initial ?: FlowNode(id = "", name = "")).copy(
                             name = name.trim(),
-                            prompt = prompt,
+                            presetId = presetId,
                             history = history,
                             recentTurns = turns.toIntOrNull() ?: 0,
                             input = inputCustom.ifBlank { null },
@@ -101,6 +118,16 @@ fun FlowNodeDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.flow_cancel)) } },
     )
+    if (showPresetPicker) {
+        SingleOptionPickerDialog(
+            title = stringResource(R.string.flow_field_preset),
+            options = listOf(OptionPickerItem("", sessionPreset)) +
+                presets.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) },
+            selectedId = presetId,
+            onSelect = { presetId = it; showPresetPicker = false },
+            onDismiss = { showPresetPicker = false },
+        )
+    }
 }
 
 @Composable
@@ -123,6 +150,11 @@ internal fun <T> ChipRow(
 @Composable
 private fun FlowNodeDialogPreview() {
     MineChatTheme {
-        FlowNodeDialog(initial = FlowNode(id = "n1", name = "抽取要点", prompt = "把内容提炼成事实"), onDismiss = {}, onConfirm = {})
+        FlowNodeDialog(
+            initial = FlowNode(id = "n1", name = "抽取要点", presetId = "p1"),
+            presets = listOf(TavernPreset(id = "p1", name = "整理预设")),
+            onDismiss = {},
+            onConfirm = {},
+        )
     }
 }

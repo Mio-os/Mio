@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test
 // QuestionBus 契约单测（#72 M4）：挂起等作答 / 取消传播撤卡 / 未知 id 静默忽略 / 排队队首。
 class QuestionBusTest {
 
-    private fun question(id: String) = PendingQuestion(id, "选哪个？", listOf("A", "B"), multiSelect = false, createdAt = 0L)
+    private fun question(id: String) = PendingQuestion(id, "选哪个？", listOf("A", "B").map { QuestionOption(it) }, multiSelect = false, createdAt = 0L)
 
     @Test
     fun `挂起等作答`() = runBlocking {

@@ -10,8 +10,10 @@ import com.mine.minechat.core.workenv.filecore.PathGuard
 import com.mine.minechat.core.workenv.filecore.RootResolver
 import com.mine.minechat.core.workenv.filecore.WorkEnvFileException
 import com.mine.minechat.core.workenv.filecore.WorkEnvLimits
+import com.mine.minechat.core.workenv.tool.WorkEnvToolContext.Companion.bool
 import com.mine.minechat.core.workenv.tool.WorkEnvToolContext.Companion.err
 import com.mine.minechat.core.workenv.tool.WorkEnvToolContext.Companion.fmtBytes
+import com.mine.minechat.core.workenv.tool.WorkEnvToolContext.Companion.int
 import com.mine.minechat.core.workenv.tool.WorkEnvToolContext.Companion.plain
 import com.mine.minechat.core.workenv.tool.WorkEnvToolContext.Companion.str
 import kotlinx.coroutines.Dispatchers
@@ -19,8 +21,10 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 // workenv_glob：按 glob 模式找文件（双轨引擎，尾注 engine）
@@ -81,16 +85,19 @@ class WorkEnvGlobTool(
     }
 }
 
-// workenv_grep：正则搜内容（双轨引擎，`路径:行号: 内容` + 尾注 engine）
+// workenv_grep：正则搜内容（双轨引擎，尾注 engine）；output_mode 三模式 + 上下文行 + 分页
 class WorkEnvGrepTool(
     private val ctx: WorkEnvToolContext,
 ) : Tool {
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
-        description = "按正则搜索工作环境文件内容：返回「路径:行号: 行内容」，最多 " +
-            "${WorkEnvLimits.SEARCH_MAX_RESULTS} 条；自动跳过二进制与超大文件，超长行截断。" +
-            "glob 参数可限定文件范围，ignore_case 忽略大小写。",
+        description = "按正则搜索工作环境文件内容。output_mode：content（缺省）=「路径:行号: 行内容」；" +
+            "files_with_matches = 去重文件路径清单；count = 每文件命中数（路径: N）。" +
+            "context / context_before / context_after 给命中行附上下文（仅 content 模式）；" +
+            "head_limit 限单次返回条数（缺省 ${WorkEnvLimits.SEARCH_MAX_RESULTS}），" +
+            "offset 跳过前 N 条翻页（offset+head_limit 至多探到 ${WorkEnvLimits.SEARCH_HARD_CAP} 条）。" +
+            "自动跳过二进制与超大文件，超长行截断；glob 参数可限定文件范围，ignore_case 忽略大小写。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -100,6 +107,20 @@ class WorkEnvGrepTool(
                     put("path", prop("起始目录（相对工作区根），省略 = 根目录"))
                     put("glob", prop("文件过滤 glob，如 *.kt；省略 = 全部文件"))
                     put("ignore_case", prop("忽略大小写，缺省 false", type = "boolean"))
+                    put(
+                        "output_mode",
+                        buildJsonObject {
+                            put("type", "string")
+                            put("enum", buildJsonArray { add("content"); add("files_with_matches"); add("count") })
+                            put("description", "输出模式，缺省 content")
+                        },
+                    )
+                    put("context_before", prop("命中行前附 N 行上下文（仅 content），缺省 0", type = "integer"))
+                    put("context_after", prop("命中行后附 N 行上下文（仅 content），缺省 0", type = "integer"))
+                    put("context", prop("前后各附 N 行上下文（等价同时设 context_before/context_after）", type = "integer"))
+                    put("show_line_numbers", prop("行内容前带行号，缺省 true", type = "boolean"))
+                    put("head_limit", prop("单次返回条数上限，缺省 ${WorkEnvLimits.SEARCH_MAX_RESULTS}", type = "integer"))
+                    put("offset", prop("跳过前 N 条再返回（翻页），缺省 0", type = "integer"))
                 },
             )
             put("required", buildJsonArray { add("pattern") })
@@ -114,32 +135,89 @@ class WorkEnvGrepTool(
                 is WorkEnvToolContext.Root.Err -> root.content
                 is WorkEnvToolContext.Root.Ok -> {
                     val pattern = str(arguments, "pattern") ?: return@run err("缺少模式参数 pattern。")
+                    val rawMode = str(arguments, "output_mode")
+                    val mode = when {
+                        rawMode == null -> MODE_CONTENT
+                        rawMode in OUTPUT_MODES -> rawMode
+                        else -> return@run err("output_mode 只认 content / files_with_matches / count。")
+                    }
                     val resolved = ctx.resolvePath(root, str(arguments, "path").orEmpty())
                     val startRel = normalizedStart(resolved)
+                    val headLimit = int(arguments, "head_limit")?.coerceIn(1, WorkEnvLimits.SEARCH_HARD_CAP)
+                        ?: WorkEnvLimits.SEARCH_MAX_RESULTS
+                    val resultOffset = int(arguments, "offset")?.coerceIn(0, WorkEnvLimits.SEARCH_HARD_CAP) ?: 0
+                    val context = int(arguments, "context")?.coerceAtLeast(0) ?: 0
+                    val before = maxOf(int(arguments, "context_before")?.coerceAtLeast(0) ?: 0, context)
+                    val after = maxOf(int(arguments, "context_after")?.coerceAtLeast(0) ?: 0, context)
+                    val showNumbers = arguments["show_line_numbers"]?.jsonPrimitive?.booleanOrNull ?: true
+                    // 引擎扫描上限 = 本页探测范围（护机硬顶收口）
+                    val scan = (resultOffset + headLimit).coerceAtMost(WorkEnvLimits.SEARCH_HARD_CAP)
                     // 阻塞叶子包 runInterruptible（rg 进程链）：取消 → 线程中断 → rg 被杀上抛，不再跑完
                     val outcome = runInterruptible {
                         ctx.engine.search.grep(
                             root = resolved.root,
                             startRel = startRel,
                             pattern = pattern,
-                            ignoreCase = WorkEnvToolContext.bool(arguments, "ignore_case"),
+                            ignoreCase = bool(arguments, "ignore_case"),
                             globPattern = str(arguments, "glob"),
-                            maxResults = WorkEnvLimits.SEARCH_MAX_RESULTS,
+                            maxResults = scan,
                         )
                     }
-                    if (outcome.hits.isEmpty()) return@run plain("没有匹配（engine=${outcome.engine}）")
-                    val lines = outcome.hits.map { RootResolver.prefix(it, resolved) }
-                        .map { "${it.relPath}:${it.lineNumber}: ${it.text}" }
-                    val head = "命中 ${outcome.hits.size} 条（engine=${outcome.engine}）" +
-                        if (outcome.truncated) "，已达上限 ${WorkEnvLimits.SEARCH_MAX_RESULTS} 截断" else ""
-                    plain(head + "\n" + lines.joinToString("\n"))
+                    render(outcome, resolved, mode, resultOffset, headLimit, before, after, showNumbers)
                 }
             }
         }
     }
 
+    // 结果渲染：三模式共用「头行 + 条目」形；空结果/翻页越界各自可读
+    private fun render(
+        outcome: com.mine.minechat.core.workenv.probe.GrepOutcome,
+        resolved: RootResolver.Resolved,
+        mode: String,
+        offset: Int,
+        headLimit: Int,
+        before: Int,
+        after: Int,
+        showNumbers: Boolean,
+    ): ToolResultContent {
+        val hits = outcome.hits
+        if (hits.isEmpty()) return plain("没有匹配（engine=${outcome.engine}）")
+        // 根前缀回填（workspace 空、ext/、skills/）
+        val prefix = when {
+            resolved.skills -> "${RootResolver.SKILLS_PREFIX}/"
+            resolved.external -> "${RootResolver.EXT_PREFIX}/"
+            else -> ""
+        }
+        // 全量条目（content = 命中行；files/count = 聚合后的文件条目）
+        val all: List<String> = when (mode) {
+            MODE_CONTENT -> GrepPages.contextLines(hits, resolved.root, before, after, showNumbers, prefix)
+            MODE_FILES -> GrepPages.fileLines(hits, prefix)
+            else -> GrepPages.countLines(hits, prefix)
+        }
+        val page = GrepPages.page(all, offset, headLimit)
+        if (page.isEmpty()) {
+            return plain("offset=$offset 超出范围（共 ${all.size} 条，engine=${outcome.engine}）")
+        }
+        val unit = when (mode) {
+            MODE_CONTENT -> "条"; else -> "个文件"
+        }
+        val head = buildString {
+            append("共 ${all.size} $unit（engine=${outcome.engine}）")
+            if (outcome.truncated) append("，扫描达上限 ${WorkEnvLimits.SEARCH_HARD_CAP} 截断")
+            append("，返回第 ${offset + 1}–${offset + page.size} $unit")
+            if (GrepPages.hasMore(all.size, offset, page.size, outcome.truncated)) {
+                append("，更多可用 offset=${offset + page.size} 翻页")
+            }
+        }
+        return plain(head + "\n" + page.joinToString("\n"))
+    }
+
     companion object {
         const val TOOL_NAME = "workenv_grep"
+        const val MODE_CONTENT = "content"
+        const val MODE_FILES = "files_with_matches"
+        const val MODE_COUNT = "count"
+        private val OUTPUT_MODES = setOf(MODE_CONTENT, MODE_FILES, MODE_COUNT)
     }
 }
 

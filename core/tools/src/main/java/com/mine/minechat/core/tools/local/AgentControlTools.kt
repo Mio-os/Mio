@@ -90,6 +90,13 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
                             put("description", "要发给子代理的消息（自包含；子代理看得到它自己的历史）")
                         },
                     )
+                    put(
+                        "summary",
+                        buildJsonObject {
+                            put("type", "string")
+                            put("description", "这条补充指令的简短摘要（≤60 字，子代理页实时展示用；可省略）")
+                        },
+                    )
                 },
             )
             put("required", buildJsonArray { add("agent_id"); add("message") })
@@ -105,6 +112,10 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
         if (agentId.isEmpty()) return ToolResultContent("❌ 缺少参数 agent_id。", isError = true)
         val message = arguments["message"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         if (message.isEmpty()) return ToolResultContent("❌ 缺少参数 message。", isError = true)
+        val summary = arguments["summary"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        if (summary.length > 60) {
+            return ToolResultContent("❌ summary 太长（${summary.length} 字，上限 60）。", isError = true)
+        }
         val turns = deps.turns ?: return ToolResultContent("❌ 生成服务不可用。", isError = true)
         val child = ownedChild(deps, agentId, parent)
             ?: return ToolResultContent("❌ 子代理不存在（id 不对、已删除或不属于当前会话）。", isError = true)
@@ -112,6 +123,10 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
             return ToolResultContent("❌ 子代理「${child.title}」还在运行中，等它完成或先用 agent_interrupt 停止。", isError = true)
         }
         deps.live?.markRunning(agentId)
+        // 摘要先上实时卡（子代理页立刻可见这次发了什么；子代理开跑后被其输出自然接替）
+        if (summary.isNotEmpty()) {
+            deps.live?.pushSteps(agentId, listOf(ChatMessagePart.Text("📩 $summary")))
+        }
         val accepted = turns.start(
             SessionTurnRequest(
                 sessionId = agentId,
@@ -124,7 +139,8 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
             deps.live?.markEnded(agentId)
             return ToolResultContent("❌ 续话被拒收（子会话已在运行）。", isError = true)
         }
-        return ToolResultContent("✅ 已把消息发给子代理「${child.title}」，它会在完成时回报本会话。")
+        val summaryNote = if (summary.isEmpty()) "" else "（摘要：$summary）"
+        return ToolResultContent("✅ 已把消息发给子代理「${child.title}」$summaryNote，它会在完成时回报本会话。")
     }
 }
 

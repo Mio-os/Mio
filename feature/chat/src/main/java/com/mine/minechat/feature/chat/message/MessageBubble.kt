@@ -24,7 +24,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
@@ -79,13 +78,6 @@ fun MessageBubble(
     ttsPhase: com.mine.minechat.feature.chat.voice.TtsPlaybackPhase? = null,
     // 听开关（入参 = 待合成文本）；null = 无朗读能力。
     onListen: ((String) -> Unit)? = null,
-    // 等待转圈（末条专属）：首响/轮间/流程节点进度任一为真时亮起。**ghost 悬挂层（2026-11-11 用户令
-    //「它本来就站在空白地方，不要补」）：零布局高度画在气泡底边之下的空白带**——不占 item 高度 ⇒
-    // 出现/消失零高度变化，钉底永不因它补偿、内容永不被它顶起；挂在 item 上随内容滚动，viewport 裁剪照常。
-    awaiting: Boolean = false,
-    awaitingNode: String? = null,
-    // 重试态文案（null = 未在重试）：与转圈同层，取代节点名优先显示
-    awaitingRetry: String? = null,
 ) {
     val isUser = message.role == ChatRole.User
     // 空占位门：发送瞬间的空 parts 占位整条不渲染（≈0 高），首内容到达后原地长出。
@@ -101,7 +93,7 @@ fun MessageBubble(
         skin = skin,
         macroEvaluator = macroEvaluator,
     )
-    // 外层 Box = 气泡体 + 转圈 ghost 悬挂层（层叠不占布局）
+    // 外层 Box = 气泡体（等待转圈已迁到列表壳浮层，2026-11-12 方案 B）
     Box(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -182,31 +174,7 @@ fun MessageBubble(
                 }
             }
         }
-
-        // 等待转圈 ghost 悬挂层：零布局高度画在气泡底边之下（起点贴底边、画进下方空白带）——
-        // 不占 item 高度 ⇒ 出现/消失零高度变化，钉底永不因它补偿、内容永不被它顶起（2026-11-11 用户令
-        //「它本来就站在空白地方，不要补」）；挂在 item 上随内容滚动，viewport 裁剪照常；淡入淡出缓收。
-        AnimatedVisibility(
-            visible = awaiting,
-            modifier = Modifier.align(Alignment.BottomCenter),
-            enter = fadeIn(tween(ChromeEnterMillis)),
-            exit = fadeOut(tween(ChromeExitMillis)),
-        ) {
-            Box(
-                modifier = Modifier.fillMaxWidth().hangBelowBubble(),
-                contentAlignment = Alignment.Center,
-            ) {
-                GeneratingIndicator(flowNode = awaitingNode, retryLabel = awaitingRetry)
-            }
-        }
     }
-}
-
-// ghost 悬挂布局：量测子件后**上报零高度**（宽度照实上报，BottomCenter 对齐用），
-// 绘制位置下移自身高度——起点贴宿主底边，整体画进下方空白带；不占任何布局高度。
-private fun Modifier.hangBelowBubble(): Modifier = layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints)
-    layout(placeable.width, 0) { placeable.place(0, placeable.height) }
 }
 
 @Preview(showBackground = true)
