@@ -8,7 +8,10 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 android {
     namespace = "com.mine.minechat.feature.chat"
-    compileSdk = 37
+    // A2UI 渲染件（2026-11-12 正式迁入）：a2ui alpha 的 compileSdk 37.1 硬要求，仅本模块吃、不外溢
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         minSdk = 26
@@ -63,6 +66,13 @@ dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":core:renderengine"))
     implementation(project(":core:highlight"))
+    // A2UI（方案档案 D3/D8）：愈合器（信封派生）+ 渲染五工件（alpha02）
+    implementation(project(":core:a2ui"))
+    implementation(libs.a2ui.compose.runtime)
+    implementation(libs.a2ui.compose.ui)
+    implementation(libs.a2ui.model)
+    implementation(libs.a2ui.engine)
+    implementation(libs.material3.a2ui)
 
     implementation(platform(libs.androidx.compose.bom))
     // 显式声明（生成通知用到 NotificationCompat / NotificationManagerCompat / ContextCompat；原先只是传递可得）

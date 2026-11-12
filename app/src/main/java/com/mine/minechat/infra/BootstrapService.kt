@@ -165,6 +165,15 @@ class BootstrapService(
     // （默认预设的存在是单组装路线兜底的结构前提），幂等
     private suspend fun seedBuiltinPreset() {
         seedPreset(BUILTIN_PRESET_ID, "默认预设") { DefaultPresetFactory.createMinimal() }
+        // gen-ui 条目自愈（2026-11-12 A2UI 迁入）：存量默认预设缺 genUi 条目 → 追加工厂形状
+        // （默认关；用户已有的 genUi 条目不回写——与「被误删自愈」同律，改过即用户的）
+        presetRepo.getById(BUILTIN_PRESET_ID)?.let { existing ->
+            if (existing.entries.none { it.identifier == "genUi" }) {
+                presetRepo.upsert(
+                    existing.copy(entries = existing.entries + DefaultPresetFactory.genUiEntry(existing.entries.size)),
+                )
+            }
+        }
         seedPreset(DSH_PRESET_ID, DevPresets.DSH_NAME) { DevPresets.createDsh() }
         seedPreset(ZCODE_PRESET_ID, DevPresets.ZCODE_NAME) { DevPresets.createZcode() }
         seedPreset(PLUGIN_DEV_PRESET_ID, DevPresets.PLUGIN_DEV_NAME) { DevPresets.createPluginDev() }

@@ -23,7 +23,10 @@ val releaseKeystoreProperties = Properties().apply {
 
 android {
     namespace = "com.mine.minechat"
-    compileSdk = 37
+    // 37.1（minorApiLevel=1）：a2ui alpha 工件的 minCompileSdk 硬要求（消费 feature:chat 传递面，2026-11-12 A2UI 迁入）
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "com.mine.minechat"

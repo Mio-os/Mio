@@ -110,6 +110,7 @@ internal fun describePart(part: ChatMessagePart): String = when (part) {
     is ChatMessagePart.Document -> "Document(file=${part.fileName})"
     is ChatMessagePart.Summary -> "Summary(len=${part.content.length}, folded=${part.foldedFromId}→${part.foldedToId}, created=${part.createdAt})"
     is ChatMessagePart.Deliverable -> "Deliverable(path=${part.path}, desc=${part.description})"
+    is ChatMessagePart.A2ui -> "A2ui(len=${part.raw.length}${if (part.closed) " ·CLOSED·" else ""})"
 }
 
 // 块的稳定 key（跨追加稳定）：思考链取首步身份，内容块取 partIndex（自 MessageFold.kt 迁入）

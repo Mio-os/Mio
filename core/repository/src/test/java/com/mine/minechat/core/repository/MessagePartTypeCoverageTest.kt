@@ -84,6 +84,12 @@ class MessagePartTypeCoverageTest {
                 row = { id -> MessagePartEntity(id, "m1", MessagePartType.DELIVERABLE, 0, "file://report.json", "本周统计报表") },
                 domain = ChatMessagePart.Deliverable("file://report.json", "本周统计报表"),
             ),
+            TypeSample(
+                constantName = "A2UI",
+                literal = MessagePartType.A2UI,
+                row = { id -> MessagePartEntity(id, "m1", MessagePartType.A2UI, 0, "<a2ui-json>[1]</a2ui-json>") },
+                domain = ChatMessagePart.A2ui("<a2ui-json>[1]</a2ui-json>"),
+            ),
         )
 
         // MessagePartType 的常量（object 的 const val = 类上的 static final String 字段）

@@ -16,5 +16,6 @@ class MessagePartTypeContractTest {
         assertEquals("document", MessagePartType.DOCUMENT)
         assertEquals("summary", MessagePartType.SUMMARY)
         assertEquals("deliverable", MessagePartType.DELIVERABLE)
+        assertEquals("a2ui", MessagePartType.A2UI)
     }
 }

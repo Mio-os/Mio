@@ -1,3 +1,31 @@
+## 2026-11-12 · A2UI 迁入定谳（问答 + 全局回滚点）：自研愈合器独立成位、双端流式走一个大块
+
+- **用户令**：A2UI 正式迁入 main 前先建全局回滚点；愈合器（模型流半截 JSON 增量解析）自研且**必须单独放一个位置**——谷歌日后出 Kotlin 版即可整块删除换官方。
+- **定谳（本会话多轮收敛，未动代码）**：
+  - **版本实查**：协议 A2UI 1.0（2026-11-11 发布）；Android 渲染器 `androidx.a2ui` 1.0.0-alpha02（2026-10-21，五工件 = engine/model/compose-runtime/compose-ui/material3-a2ui，全 alpha 无 stable；a2ui-spike 分支钉 alpha01 落后一档）；Agent SDK 三家 = TS `@a2ui/agent` 0.1.0 / Python `a2ui-agent-sdk` 0.11.0 / Dart `a2ui_agent` 0.3.0，**Kotlin 无**。
+  - **流式定谳**：`<a2ui-json>` 单块内容 = 信封数组，官方愈合器逐元素弹信封（TS/Python 源码实证：TS `json-reader.js` 552 行 + `response-stream.js` 606 行，愈合规则 = 尾逗号/裸换行/弯引号/progressiveKeys/URL 不提前闭合；GROWING_KEYS 仅 updateComponents/updateDataModel 边长边发）——**「一个大块 + 双端流式」成立，不需要模型分多块**；Kotlin 缺口 = 移植该愈合器约 1200–1500 行（TS 测试套件为验收底稿）。渲染端 `A2uiJsonReader` 是完整 JSON 拉取式 token 接口（无愈合），证实缺口只在 Agent 侧。
+  - **渲染纪律定谳**：v1 = 块级流式（占位钉死 → 信封逐个到 → 卡片原地长出，§3.9 摊平）；流中断/块非法 → 该块降级源码块（半截落库语义同款）；字符级流式 = 自研愈合器到位后自然获得，不另立项。
+  - **归属判定**：主体在 core 层——愈合器独立成位（新 core 模块或 core 内隔离包，零 Android 依赖、标注「谷歌出 KT 版即删」）+ core:agent SSE 管线接线 + core:model 新 part 类型 + core:domain 提示词面（catalog 签名注入）；渲染面在 feature:chat（androidx.a2ui Compose 渲染 + 占位/长出纪律）；DI/依赖在 app。
+- **全局回滚点**：tag `pre-a2ui-migration-20261112` 钉 a868b7ff（工作区干净）。回退 = `git reset --hard pre-a2ui-migration-20261112`。
+- **插曲（环境取证）**：打标签时 `.git` 写入被拒，实跑 ACL 诊断脚本（diagnose-windows-sandbox-acl）判定 `NOT_THIS_CLASS`（用户对 .git FullControl、无外来包 ACE）——定罪为 DSH 工作区写模式刻意挡 `.git`，切完全访问后标签一次成功；报告存 `D:\Mine\acl-reports\`。
+- **后续**：正式开工时另立方案档案（`design/功能/A2UI/方案.md`）+ 分家台账 + FILETREE。
+
+## 2026-11-12 · A2UI 正式迁入 M1 全链（#86）：core:a2ui 自研愈合器（独立可删位）+ A2ui part + 管线接线 + 默认预设内置条目 gen-ui（默认关）+ feature:chat 渲染卡
+
+- **用户令**：准备在正式版迁入 A2UI；愈合器自研且单独放一个位置（谷歌日后出 Kotlin 版即删）；A2UI 格式写进默认预设添加内置条目「gen-ui」默认关闭。
+- **方案**：`design/功能/A2UI/方案.md`（D1–D9 拍板 + 分期 M1/M2/M3）+ 分家台账 + `design/docs/A2UI实现.md`（成品文档）。全局回滚点 = tag `pre-a2ui-migration-20261112`（钉 a868b7ff，开工前建）。
+- **core:a2ui 新模块**（纯 JVM 零 Android，自研独立可删位——替代关系写死：官方出 Kotlin Agent SDK 整删换同接口 adapter）：`A2uiStreamSplitter`（chunk→Prose/BlockOpened/BlockAppended/BlockClosed；哨签跨 chunk 劈半续扫 + 栅栏双侧剥除）+ `A2uiEnvelopeReader`（块体→已闭合信封规范 JSON；半截丢弃已闭合照收 + 愈合〔尾逗号/裸换行/弯引号两段取优〕+ 元素级隔离 + blockBodyOf）——移植自官方 TS Agent SDK json-reader 语义，JVM 单测 23 例全绿。
+- **core:model**：`ChatMessagePart.A2ui(raw)`（raw = 标签全文单一真相；closed 由尾标签推导不落库）+ `A2uiProtocol`（哨签/目录常量单一权威）。
+- **core:agent**：RoundStreamApplier TextDelta 接分裂器——块外正文照旧、块落 A2ui part（BlockOpened 占位起步/BlockAppended 增长/Done 收口放行扣尾）；texts 原样累积（轮内历史含块原文）。
+- **core:domain**：ChatInputMapper `textOf`/`segmentsOf` 映 A2ui.raw 回历史（模型跨轮看得见自己的卡）；DefaultPresetFactory DEFAULT_ORDER 12→13（genUi 殿后）+ `genUiEntry(index)` 独立构造；`GenUiInstructions`（Direct JSON 格式规范 + Basic Catalog 18 组件签名 + 流式友好规则，英文纪律，默认关 = 零成本）；BootstrapService 存量缺条目追加自愈（用户已有不回写）。
+- **持久化/协议**：MessagePartType.A2UI（"a2ui"，content=raw，无 schema 变更）+ MessagePartMapping 双向；KernelWire part 编解码拆 `KernelWireParts.kt`（守 300 硬门——KernelWire 301 行被 a2ui 两臂顶爆）+ a2ui 型；护栏测试同步（契约 7 常量 / 覆盖样本 / wire 八型往返）。
+- **feature:chat**：`A2uiCard`（占位/信封级渐进长出〔fed 游标只喂新到者〕/未闭合或被拒降级源码块；stableKey=messageId:partIndex 保 processor 跨流式实例存活）+ `A2uiEnvelopeMapper`（信封→协议消息直映——androidx 的 A2uiJsonMessageParser 需自供 A2uiJsonReader，alpha02 无默认件，直映更薄）；BubbleParts 分派 + describePart 八型。
+- **依赖**：androidx.a2ui **1.0.0-alpha02** 五工件（spike 的 alpha01 升一档；**API 已断裂**——A2uiMessageParser 变 fun interface / catalog 改 functions 必填 / processor = 接口 + compose-ui 顶层工厂，javap 对 AAR 验真为准）；仅 feature:chat 消费；compileSdk 37.1（minorApiLevel=1 DSL）app + feature:chat 两处。
+- **验证**：core:a2ui 23 例 + 触面模块单测（domain/agent/kernel/repository）全绿；lineGate 硬门过；assembleDebug 绿。**装机未完成：adb 无设备**（真机未连），APK 已出 `app/build/outputs/apk/debug/app-debug.apk`，设备连上后 `adb install -r` 即可。**真机走查归用户**：开 gen-ui 条目出卡（占位→渐进长出→按钮无反应属预期 M2）/ 关条目零变化 / 流断降级源码块 / 重开会话卡恢复。
+- **连带文档**：方案档案 + 分家台账 + A2UI实现.md + FILETREE（core:a2ui 区/A2uiProtocol/A2uiCard/A2uiEnvelopeMapper/KernelWireParts/GenUiInstructions/ChatMessagePart/ChatInputMapper/DefaultPresetFactory/RoundStreamApplier/MessagePartType/BootstrapService/PresetViewModel 13 项/BubbleParts/KernelWire/wire 测试/settings/toml 各行）+ 待办清单 #86 + 本条。
+
+
+
 ## 2026-11-12 · 流程节点退役 SIMPLE 提示词槽，改节点级预设绑定（FlowNode.prompt → presetId + routeHint 独立传参）
 
 - **用户令**：流程节点不该是「简单提示词」——第一轮跑完，第二轮要能换个预设做其他任务；simple 提示词直接放弃（先答后改：确认现状 prompt 仅覆盖系统提示词单槽、其余全继承会话，预设是它的严格超集，留两套违反零冗余）。

@@ -1,0 +1,70 @@
+package com.mine.minechat.core.domain.prompt.preset
+
+// Gen-UI（A2UI）内置条目内容：Direct JSON 格式规范 + Basic Catalog 签名 + 流式友好规则。
+// 行为纪律保留英文原文（模型遵从度，2026-11-07 内置预设同律）；条目名中文。
+// wire = v0.9.1 信封 + v0_9 basic catalog（androidx.a2ui 渲染器实测口径，方案档案 D6）。
+internal object GenUiInstructions {
+
+    const val ENTRY_IDENTIFIER = "genUi"
+    const val ENTRY_NAME = "Gen-UI"
+
+    val TEXT = """
+## Gen-UI: Answer with Interactive Cards (A2UI)
+
+When an interactive card serves the user better than prose — comparisons, option pickers, forms to confirm, data summaries, multi-item results — embed an A2UI card in your reply inside sentinel tags. Everything outside the tags is normal prose; never put the card JSON anywhere else.
+
+<a2ui-json>
+[
+  {"version":"v0.9.1","createSurface":{"surfaceId":"main","catalogId":"https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json"}},
+  {"version":"v0.9.1","updateComponents":{"surfaceId":"main","components":[ ...component tree... ]}},
+  {"version":"v0.9.1","updateDataModel":{"surfaceId":"main","path":"/","value":{ ...data... }}}
+]
+</a2ui-json>
+
+Rules:
+- The content inside the tags is a JSON array of envelope messages. Write each envelope as one complete JSON object before starting the next; the UI renders progressively as each object closes.
+- Order: createSurface first, then updateComponents, then updateDataModel. One card = one block = one surfaceId.
+- Every envelope carries "version":"v0.9.1". Use the catalogId exactly as shown.
+- Components form a flat adjacency list: each has a unique "id", references children by id, and exactly one component has "id":"root".
+- Bind dynamic values with {"path":"/json/pointer"} and put the data under updateDataModel; literals may be used directly.
+- Keep prose outside the tags. Do not wrap the tags in code fences. Do not emit the tags unless you intend a card.
+- If the card is no longer needed, send {"version":"v0.9.1","deleteSurface":{"surfaceId":"main"}}.
+
+Basic catalog components (variant values in parentheses):
+- Text(text, variant: h1|h2|h3|h4|h5|caption|body)
+- Button(child, variant: default|primary|borderless, action: {"event":{"name":"...","context":{...}}})
+- TextField(label, value, variant: shortText|longText|number|obscured)
+- CheckBox(label, value)
+- ChoicePicker(options: [..], value, displayStyle: checkbox|chips, filterable)
+- Slider(min, max, value)
+- Row(children, justify: start|center|end|spaceBetween, align: start|center|end)
+- Column(children, justify, align) — align:"stretch" makes children fill the width
+- List(children, direction: vertical|horizontal)
+- Card(child) — exactly one child; use a Column inside for multiple items
+- Tabs(titles: [..], children)
+- Modal(trigger, content)
+- Divider(axis: horizontal|vertical)
+- Image(url, fit, variant: icon|avatar|smallFeature|mediumFeature|largeFeature|header)
+- Icon(name)
+
+Example — a comparison card with a confirm button:
+
+<a2ui-json>
+[
+  {"version":"v0.9.1","createSurface":{"surfaceId":"main","catalogId":"https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json"}},
+  {"version":"v0.9.1","updateComponents":{"surfaceId":"main","components":[
+    {"id":"root","component":"Card","child":"col"},
+    {"id":"col","component":"Column","children":["title","opt1","opt2","confirm"],"align":"stretch"},
+    {"id":"title","component":"Text","text":"Pick a plan","variant":"h2"},
+    {"id":"opt1","component":"Text","text":{"path":"/plans/basic"}},
+    {"id":"opt2","component":"Text","text":{"path":"/plans/pro"},"variant":"caption"},
+    {"id":"confirm","component":"Button","child":"confirm_label","variant":"primary","action":{"event":{"name":"choose","context":{"plan":{"path":"/plans/basic"}}}}},
+    {"id":"confirm_label","component":"Text","text":"Confirm"}
+  ]}},
+  {"version":"v0.9.1","updateDataModel":{"surfaceId":"main","path":"/","value":{"plans":{"basic":"Basic — 5 USD/mo","pro":"Pro — 20 USD/mo"}}}}
+]
+</a2ui-json>
+
+Use a card when it genuinely helps; otherwise answer in plain prose. Cards are visual answers, not decoration.
+""".trim()
+}

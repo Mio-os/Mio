@@ -36,7 +36,7 @@ data class WireEnvelope(
 // - 事件：KernelEventEnvelope ⇄ WireEnvelope（14 型全编解码；未知 type → null 容忍）。
 // - 请求：TurnRequest.Send/Regenerate ⇄ JsonObject（**Subagent 不跨 wire**——携带进程内回调，只走进程内提交）；
 //   Send 的预办字段（persistedUserId/promptHistory/assistantId）是进程内姿态（D4），不跨 wire——跨进程提交一律自持。
-// - part：ChatMessagePart 七型编解码；未知 part type 解码侧跳过（坏行跳过纪律，绝不炸）。
+// - part：ChatMessagePart 八型编解码（拆至同包 KernelWireParts.kt）；未知 part type 解码侧跳过（坏行跳过纪律，绝不炸）。
 // 纯手工 JsonObject（无 @Serializable 插件）——与 FileKernelStore 同款风格。
 object KernelWire {
 
@@ -177,76 +177,7 @@ object KernelWire {
         }
     }.getOrNull()
 
-    // ---- part 编解码（七型；未知 type 解码侧跳过）----
-
-    fun encodeParts(parts: List<ChatMessagePart>): JsonArray = buildJsonArray { parts.forEach { add(encodePart(it)) } }
-
-    fun decodeParts(element: kotlinx.serialization.json.JsonElement?): List<ChatMessagePart> =
-        element?.jsonArray?.mapNotNull { runCatching { decodePart(it.jsonObject) }.getOrNull() }.orEmpty()
-
-    private fun encodePart(part: ChatMessagePart): JsonObject = when (part) {
-        is ChatMessagePart.Thinking -> obj {
-            put("type", "thinking")
-            put("content", part.content)
-            put("createdAt", part.createdAt)
-            part.finishedAt?.let { put("finishedAt", it) }
-            part.signature?.let { put("signature", it) }
-        }
-        is ChatMessagePart.Text -> obj { put("type", "text"); put("content", part.content) }
-        is ChatMessagePart.Tool -> obj {
-            put("type", "tool")
-            put("name", part.name)
-            put("content", part.content)
-            put("arguments", part.arguments)
-            put("running", part.running)
-            part.toolCallId?.let { put("toolCallId", it) }
-        }
-        is ChatMessagePart.Image -> obj { put("type", "image"); put("url", part.url) }
-        is ChatMessagePart.Document -> obj {
-            put("type", "document")
-            put("url", part.url)
-            put("fileName", part.fileName)
-        }
-        is ChatMessagePart.Summary -> obj {
-            put("type", "summary")
-            put("content", part.content)
-            put("foldedFromId", part.foldedFromId)
-            put("foldedToId", part.foldedToId)
-            put("createdAt", part.createdAt)
-        }
-        is ChatMessagePart.Deliverable -> obj {
-            put("type", "deliverable")
-            put("path", part.path)
-            put("description", part.description)
-        }
-    }
-
-    private fun decodePart(json: JsonObject): ChatMessagePart? = when (str(json, "type")) {
-        "thinking" -> ChatMessagePart.Thinking(
-            content = str(json, "content"),
-            createdAt = long(json, "createdAt"),
-            finishedAt = optLong(json, "finishedAt"),
-            signature = opt(json, "signature"),
-        )
-        "text" -> ChatMessagePart.Text(str(json, "content"))
-        "tool" -> ChatMessagePart.Tool(
-            name = str(json, "name"),
-            content = str(json, "content"),
-            arguments = str(json, "arguments"),
-            running = bool(json, "running") ?: false,
-            toolCallId = opt(json, "toolCallId"),
-        )
-        "image" -> ChatMessagePart.Image(str(json, "url"))
-        "document" -> ChatMessagePart.Document(str(json, "url"), str(json, "fileName"))
-        "summary" -> ChatMessagePart.Summary(
-            content = str(json, "content"),
-            foldedFromId = str(json, "foldedFromId"),
-            foldedToId = str(json, "foldedToId"),
-            createdAt = long(json, "createdAt"),
-        )
-        "deliverable" -> ChatMessagePart.Deliverable(str(json, "path"), str(json, "description"))
-        else -> null
-    }
+    // ---- part 编解码（八型；未知 type 解码侧跳过）已拆至同包 KernelWireParts.kt（守 300 硬门）----
 
     // ---- 历史编解码（消息最小形状：id/role/parts/parentId——组装面只消费这些）----
 
@@ -278,19 +209,19 @@ object KernelWire {
 
     // ---- 实时统计编解码（LiveStats 载荷）已拆至同包 KernelWireStatsCodec.kt（守 300 硬门）----
 
-    // ---- 小工具 ----
+    // ---- 小工具（internal：同包拆件 KernelWireParts/StatsCodec 复用）----
 
-    private fun obj(block: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit): JsonObject = buildJsonObject(block)
+    internal fun obj(block: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit): JsonObject = buildJsonObject(block)
 
-    private fun str(o: JsonObject, key: String): String = o[key]!!.jsonPrimitive.content
+    internal fun str(o: JsonObject, key: String): String = o[key]!!.jsonPrimitive.content
 
-    private fun opt(o: JsonObject, key: String): String? = o[key]?.jsonPrimitive?.content
+    internal fun opt(o: JsonObject, key: String): String? = o[key]?.jsonPrimitive?.content
 
-    private fun int(o: JsonObject, key: String): Int = o[key]!!.jsonPrimitive.content.toInt()
+    internal fun int(o: JsonObject, key: String): Int = o[key]!!.jsonPrimitive.content.toInt()
 
-    private fun long(o: JsonObject, key: String): Long = o[key]!!.jsonPrimitive.longOrNull ?: 0L
+    internal fun long(o: JsonObject, key: String): Long = o[key]!!.jsonPrimitive.longOrNull ?: 0L
 
-    private fun optLong(o: JsonObject, key: String): Long? = o[key]?.jsonPrimitive?.longOrNull
+    internal fun optLong(o: JsonObject, key: String): Long? = o[key]?.jsonPrimitive?.longOrNull
 
-    private fun bool(o: JsonObject, key: String): Boolean? = o[key]?.jsonPrimitive?.booleanOrNull
+    internal fun bool(o: JsonObject, key: String): Boolean? = o[key]?.jsonPrimitive?.booleanOrNull
 }

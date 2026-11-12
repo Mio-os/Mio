@@ -1,6 +1,9 @@
 package com.mine.minechat.core.agent.runtime
 
+import com.mine.minechat.core.a2ui.A2uiSplitEvent
+import com.mine.minechat.core.a2ui.A2uiStreamSplitter
 import com.mine.minechat.core.agent.AgentLoopListener
+import com.mine.minechat.core.model.A2uiProtocol
 import com.mine.minechat.core.model.BlockKind
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatStreamEvent
@@ -30,6 +33,10 @@ internal class RoundStreamApplier(
     var usage: TokenUsage? = null
         private set
 
+    // A2UI 流分裂器（per-round）：TextDelta 经它分派——块外正文照旧落 Text part，
+    // <a2ui-json> 块落 A2ui part（raw 含标签全文）；texts 原样累积不受影响（轮内历史含块原文）。
+    private val a2ui = A2uiStreamSplitter()
+
     fun apply(event: ChatStreamEvent) {
         when (event) {
             is ChatStreamEvent.ThinkingDelta -> {
@@ -45,7 +52,7 @@ internal class RoundStreamApplier(
             is ChatStreamEvent.TextDelta -> {
                 onContent()
                 texts.add(event.text)
-                appendPart(parts, ChatMessagePart.Text(event.text))
+                applyA2ui(a2ui.feed(event.text))
                 onDelta(parts.toList())
                 stats.onStreamDelta()
                 streamListener.onTextDelta(event.text)
@@ -68,6 +75,8 @@ internal class RoundStreamApplier(
             }
             is ChatStreamEvent.ContentOrder -> blockOrder = event.kinds
             is ChatStreamEvent.Done -> {
+                // 收口：扣住的尾巴放行（块未闭 → raw 半截，closed=false 终态，渲染面降级源码块）
+                applyA2ui(a2ui.close())
                 usage = event.usage
                 event.usage?.let { stats.onUsage(it) }
                 // 真实 usage 落地：估算被顶掉，缓存%此刻显形
@@ -77,6 +86,23 @@ internal class RoundStreamApplier(
             is ChatStreamEvent.Failed -> throw LlmRetryPolicy.LlmRequestFailed(
                 event.statusCode, event.retryAfterMs, "生成失败：${event.message}",
             )
+        }
+    }
+
+    // 分裂事件落 parts：Prose 走既有合并刀路；块事件维护末位 A2ui part 的 raw（closed 由尾标签推导）
+    private fun applyA2ui(events: List<A2uiSplitEvent>) {
+        if (events.isEmpty()) return
+        for (event in events) when (event) {
+            is A2uiSplitEvent.Prose -> appendPart(parts, ChatMessagePart.Text(event.text))
+            A2uiSplitEvent.BlockOpened -> {
+                closeOpenThinking(parts)
+                parts.add(ChatMessagePart.A2ui(A2uiProtocol.OPEN_TAG))
+            }
+            is A2uiSplitEvent.BlockAppended -> {
+                val last = parts.lastOrNull() as? ChatMessagePart.A2ui ?: continue
+                parts[parts.lastIndex] = last.copy(raw = last.raw + event.text)
+            }
+            A2uiSplitEvent.BlockClosed -> Unit // 闭标签已随最后一次 BlockAppended 进 raw
         }
     }
 }

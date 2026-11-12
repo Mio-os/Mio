@@ -114,6 +114,8 @@ private fun AssistantContentBlock(block: MessagePartBlock.ContentBlock, config: 
             is ChatMessagePart.Document -> DocumentAttachment(part.fileName)
             is ChatMessagePart.Summary -> SummaryBlock(part, config)
             is ChatMessagePart.Deliverable -> Unit
+            // A2UI 卡片（stableKey = messageId:partIndex——流式期 part 实例每 delta 换新，processor 跨实例存活）
+            is ChatMessagePart.A2ui -> A2uiCard(part, stableKey = "$messageId:${block.partIndex}")
             else -> Unit
         }
     }

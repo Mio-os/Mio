@@ -59,7 +59,7 @@ class KernelWireTest {
     }
 
     @Test
-    fun `PartsSnapshot 七型 part 往返`() {
+    fun `PartsSnapshot 八型 part 往返`() {
         val parts = listOf(
             ChatMessagePart.Thinking("想", createdAt = 5, finishedAt = 9, signature = "sig"),
             ChatMessagePart.Text("文"),
@@ -68,6 +68,7 @@ class KernelWireTest {
             ChatMessagePart.Document("file://a.pdf", "a.pdf"),
             ChatMessagePart.Summary("摘要", "f1", "t1", createdAt = 3),
             ChatMessagePart.Deliverable("file://out.apk", "成品"),
+            ChatMessagePart.A2ui("<a2ui-json>[1]</a2ui-json>"),
         )
         assertRoundtrip(KernelEvent.PartsSnapshot(sid, parts))
     }

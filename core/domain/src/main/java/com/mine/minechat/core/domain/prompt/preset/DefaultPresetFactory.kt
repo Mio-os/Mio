@@ -16,7 +16,7 @@ object DefaultPresetFactory {
     val DEFAULT_ORDER = listOf(
         "main", "worldInfoBefore", "personaDescription", "charDescription",
         "charPersonality", "scenario", "enhanceDefinitions", "nsfw",
-        "worldInfoAfter", "dialogueExamples", "chatHistory", "jailbreak",
+        "worldInfoAfter", "dialogueExamples", "chatHistory", "jailbreak", "genUi",
     )
 
     // 结构性槽位（盒子，组装期动态填内容）：世界书两槽 + 聊天历史；此外不存在任何 marker。
@@ -37,10 +37,12 @@ object DefaultPresetFactory {
     //（后两者无宏默认，转普通条目保留自有内容、默认空——2026-11-11 卡字段指令退役）
     val CONTENT_MARKER_IDS: Set<String> = CARD_FIELD_MACRO.keys + setOf("main", "jailbreak")
 
-    // 用户模板启用面：仅 enhanceDefinitions 关（ST 默认）
-    private val USER_ENABLED = DEFAULT_ORDER.filter { it != "enhanceDefinitions" }.toSet()
+    // 用户模板启用面：仅 enhanceDefinitions 关（ST 默认）；genUi 同样默认关（开了才教模型吐卡）
+    private val USER_ENABLED = DEFAULT_ORDER
+        .filter { it != "enhanceDefinitions" && it != GenUiInstructions.ENTRY_IDENTIFIER }
+        .toSet()
 
-    // 内置地板启用面：main + 世界书两槽 + chatHistory
+    // 内置地板启用面：main + 世界书两槽 + chatHistory（genUi 默认关——开了模型才会吐 A2UI 卡）
     private val MINIMAL_ENABLED = setOf("main", "worldInfoBefore", "worldInfoAfter", "chatHistory")
 
     // 用户新建模板：全量结构，仅 enhanceDefinitions 默认关
@@ -63,9 +65,24 @@ object DefaultPresetFactory {
         name = nameOf(identifier),
         enabled = identifier in enabled,
         role = "system",
-        content = CARD_FIELD_MACRO[identifier] ?: "",
+        content = CARD_FIELD_MACRO[identifier] ?: contentOf(identifier),
         systemPrompt = true,
         marker = identifier in STRUCTURAL_MARKERS,
+    )
+
+    // 非宏内置条目的内容源：genUi = A2UI Direct JSON 格式规范（GenUiInstructions）
+    private fun contentOf(identifier: String): String =
+        if (identifier == GenUiInstructions.ENTRY_IDENTIFIER) GenUiInstructions.TEXT else ""
+
+    // genUi 条目的独立构造（BootstrapService 存量自愈用：缺条目 → 追加，用户改过不回写）
+    fun genUiEntry(entryIndex: Int): PresetEntry = PresetEntry(
+        entryIndex = entryIndex,
+        identifier = GenUiInstructions.ENTRY_IDENTIFIER,
+        name = GenUiInstructions.ENTRY_NAME,
+        enabled = false,
+        role = "system",
+        content = GenUiInstructions.TEXT,
+        systemPrompt = true,
     )
 
     private fun nameOf(identifier: String) = when (identifier) {
@@ -81,6 +98,7 @@ object DefaultPresetFactory {
         "charPersonality" -> "Char Personality"
         "scenario" -> "Scenario"
         "personaDescription" -> "Persona Description"
+        GenUiInstructions.ENTRY_IDENTIFIER -> GenUiInstructions.ENTRY_NAME
         else -> identifier
     }
 }

@@ -114,6 +114,16 @@ object ChatInputMapper {
                             reasoning = drainReasoning(pendingReasoning),
                         )
                     }
+                // A2UI 卡片块：raw（标签全文）原样回喂——模型看得见自己吐过的卡，跨轮续作不瞎
+                is ChatMessagePart.A2ui ->
+                    if (part.raw.isNotBlank()) {
+                        out += HistorySegment(
+                            role = "assistant",
+                            text = part.raw,
+                            nativeBlocks = drainClaudeThinking(pendingSignatures),
+                            reasoning = drainReasoning(pendingReasoning),
+                        )
+                    }
                 is ChatMessagePart.Tool -> {
                     // 调用与结果同处一个 part：先发 tool_use，再发配对结果
                     val argJson = runCatching {
@@ -179,12 +189,13 @@ object ChatInputMapper {
         parts.filterIsInstance<ChatMessagePart.Thinking>()
             .mapNotNull { it.signature?.takeIf { s -> s.isNotBlank() } }
 
-    // 内容块 → 单文本：Document 转提示模板，Text/Summary 非空保留，其余忽略。
+    // 内容块 → 单文本：Document 转提示模板，Text/Summary/A2ui 非空保留，其余忽略。
     private fun textOf(parts: List<ChatMessagePart>): String = parts.mapNotNull { part ->
         when (part) {
             is ChatMessagePart.Document -> documentAsPrompt(part)
             is ChatMessagePart.Text -> part.content.takeIf { it.isNotBlank() }
             is ChatMessagePart.Summary -> part.content.takeIf { it.isNotBlank() }
+            is ChatMessagePart.A2ui -> part.raw.takeIf { it.isNotBlank() }
             else -> null
         }
     }.joinToString("\n")

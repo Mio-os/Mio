@@ -18,6 +18,9 @@ datastore = "1.2.1"
 nav3Core = "1.3.0-alpha04"
 reorderable = "3.1.0"
 jsoup = "1.23.2"
+# A2UI 渲染器五工件（2026-11-12 正式迁入，方案档案 D8）：alpha 列车，仅 feature:chat 消费；
+# compileSdk 37.1（minorApiLevel=1）硬要求不外溢
+a2ui = "1.0.0-alpha02"
 latexRenderer = "1.5.6"
 haze = "2.0.1"
 androidxWebkit = "1.17.1"
@@ -101,6 +104,13 @@ robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "
 junit-vintage-engine = { group = "org.junit.vintage", name = "junit-vintage-engine", version.ref = "junitPlatform" }
 androidx-appfunctions = { group = "androidx.appfunctions", name = "appfunctions", version = "1.0.0-beta01" }
 androidx-appfunctions-compiler = { group = "androidx.appfunctions", name = "appfunctions-compiler", version = "1.0.0-beta01" }
+# A2UI 五工件（a2ui-spike 分支同款拓扑，alpha01→alpha02）：引擎/模型（协议解析+校验）+
+# compose 渲染两件 + material3 现成 Basic Catalog 渲染
+a2ui-compose-runtime = { group = "androidx.a2ui.compose", name = "compose-runtime", version.ref = "a2ui" }
+a2ui-compose-ui = { group = "androidx.a2ui.compose", name = "compose-ui", version.ref = "a2ui" }
+a2ui-model = { group = "androidx.a2ui", name = "a2ui-model", version.ref = "a2ui" }
+a2ui-engine = { group = "androidx.a2ui", name = "a2ui-engine", version.ref = "a2ui" }
+material3-a2ui = { group = "androidx.compose.material3", name = "material3-a2ui", version.ref = "a2ui" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

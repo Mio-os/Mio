@@ -13,4 +13,7 @@ internal object MessagePartType {
 
     // 交付物分片的 type 值（#72 M4 present）
     const val DELIVERABLE = "deliverable"
+
+    // A2UI 卡片分片的 type 值（content = 标签全文 raw，closed 由尾标签推导不落列）
+    const val A2UI = "a2ui"
 }

@@ -41,7 +41,8 @@ class PresetExpanderBehaviorTest {
         assertEquals(DefaultPresetFactory.DEFAULT_PRESET_ID, preset.id)
         assertEquals(DefaultPresetFactory.DEFAULT_ORDER,
             preset.entries.map { it.identifier })
-        assertEquals(listOf("enhanceDefinitions"),
+        // genUi（Gen-UI）同 enhanceDefinitions 默认关（2026-11-12 A2UI 迁入，方案档案 D5）
+        assertEquals(listOf("enhanceDefinitions", "genUi"),
             preset.entries.filter { !it.enabled }.map { it.identifier })
         val slots = mapOf(
             "worldInfoBefore" to "世界书前置", "worldInfoAfter" to "",

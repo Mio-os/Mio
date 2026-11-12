@@ -1,0 +1,52 @@
+# A2UI 实现（Gen-UI 卡片通道）
+
+> 成品实现文档（2026-11-12 M1 落地）。方案与拍板 → `design/功能/A2UI/方案.md`（D1–D9）；任务台账 → 同目录 `待办清单.md`（全局 #86）。
+> 全局回滚点 = tag `pre-a2ui-migration-20261112`（回退 `git reset --hard pre-a2ui-migration-20261112`）。
+
+## 1. 一句话与链路
+
+模型在正文里吐 `<a2ui-json>[…信封数组…]</a2ui-json>` 哨签块，端侧愈合器截取、androidx.a2ui 渲染器用原生 Compose 画交互卡；与富内容 HTML 通道平行互不干扰。
+
+```
+模型 SSE TextDelta
+  → RoundStreamApplier（core:agent）：texts 原样累积（轮内历史含块原文）
+  → A2uiStreamSplitter（core:a2ui）feed(chunk)
+      Prose(t)      → appendPart(Text)            ← 块外正文照旧
+      BlockOpened   → 落 A2ui part（raw = 开标签起步）
+      BlockAppended → raw += t（含闭标签）
+      BlockClosed   → closed 由 raw 尾标签推导
+  → 消息树 ChatMessagePart.A2ui(raw) ── message_part(type="a2ui", content=raw)
+  → feature:chat A2uiCard：
+      raw → A2uiEnvelopeReader.readClosed → 已闭合信封规范 JSON 串
+      → A2uiEnvelopeMapper.parse → A2uiServerToClientMessage
+      → A2uiMessageProcessor.processMessage（androidx.a2ui）→ A2uiSurface 原生卡
+```
+
+## 2. 关键设计（对应方案 D1–D9）
+
+- **raw 单一真相（D2）**：`ChatMessagePart.A2ui(raw)` 只存标签全文；`closed = raw.endsWith("</a2ui-json>")` 推导，不落库。渲染派生（信封）、历史回传（prompt）、降级显示（源码块）全从 raw 取——零冗余。
+- **愈合器独立成位（D3）**：`core:a2ui` 纯 JVM 模块，对外只暴露 `A2uiStreamSplitter`（流分裂）与 `A2uiEnvelopeReader`（信封读取）两个纯函数件；**谷歌出 Kotlin Agent SDK 时整删换同接口 adapter**。
+  - 分裂器语义：哨签跨 chunk 劈半续扫（真前缀尾巴扣住不放行）、紧邻 markdown 栅栏双侧剥除（含栅栏自身劈半）、块内只认闭标签。
+  - 读取器语义：半截元素丢弃已闭合照收（信封级渐进派生源）；愈合 = 尾逗号 / 字符串裸换行·Tab 按内容收下 / 弯引号拉直两段取优；元素级隔离（烂元素截停前面照收）；产物 = kotlinx canonical strict JSON（可直接喂渲染器）。
+- **流式姿态（D4）**：块开 → 占位行（无已闭合信封时）；信封逐个闭合逐个投喂（fed 游标只喂新到者——createSurface 重复投喂会被拒）；卡片原地长出（animateContentSize 同正文刀路）；流断未闭合 / 信封被拒 → 降级原文源码块（半截落库语义）。
+- **提示词面（D5）**：默认预设内置条目 `genUi`（名「Gen-UI」，**默认关**，DEFAULT_ORDER 第 13 位殿后）；内容 = Direct JSON 格式规范 + Basic Catalog 18 组件签名 + 流式友好规则（GenUiInstructions，英文纪律）。存量行自愈 = BootstrapService 查缺追加 genUiEntry（用户已有不回写）。关闭时零成本：模型不吐标签，分裂器纯透传。
+- **历史回传**：轮内 = `applier.texts` 原样（含块）；跨轮 = ChatInputMapper `textOf`/`segmentsOf` 把 raw 映回正文——模型看得见自己吐过的卡，跨轮续作不瞎。
+- **渲染件（D8）**：androidx.a2ui 1.0.0-alpha02 五工件，仅 feature:chat 消费；compileSdk 37.1（minorApiLevel=1 DSL）在 app + feature:chat 两处，不外溢。**alpha02 API 与 spike 的 alpha01 已断裂**（A2uiMessageParser 变 fun interface、materialA2uiBasicCatalogV1 改 functions 必填、processor 是接口 + compose-ui 顶层工厂函数）——升级时以 javap 对 AAR 验真为准，勿信 androidx-main 源码树（已跑到 alpha02 前面）。
+- **信封映射（feature:chat A2uiEnvelopeMapper）**：androidx 的 A2uiJsonMessageParser 需自供 A2uiJsonReader 实现（alpha02 无默认件）——愈合器产物已是规范 JSON，kotlinx 解析直映 `A2uiServerToClientMessage` 更薄；`{"path":…}` 绑定原样保留为 Map 交给渲染器解析。
+
+## 3. 持久化与协议面
+
+- Room：`message_part.type = "a2ui"`，content = raw（自由字面量，无 schema 变更）；护栏 = MessagePartTypeContractTest（7 常量）+ MessagePartTypeCoverageTest（a2ui 样本往返）。
+- 内核 wire：`{"type":"a2ui","raw":…}`（KernelWireParts.kt，KernelWire 拆件守 300 硬门）；KernelWireTest 八型往返。
+
+## 4. 未做与边界（M2/M3，见方案档案分期）
+
+- **按钮 action 回传未接回回合**（outboundEvents 通道已备，M2 走 kernel 轮内注入）；openUrl 同为桩。
+- **跨块同 surface 编排 / regenerate 卡片重建** = M2。
+- **Express 格式 / 自定义 catalog（designsystem 映射）/ 协议 1.0** = M3（触发 = 官方动作）。
+- 一个块 = 一张卡（一 surfaceId 块内自洽）；多块多卡各自独立。
+
+## 5. 验收与走查
+
+- 机器侧全绿：core:a2ui 23 例（分裂器 9 + 读取器 14）+ 触面模块单测 + lineGate 硬门 + assembleDebug。
+- **真机走查（归用户）**：① 默认预设 → 开「Gen-UI」条目 → 让模型出一张含 Button/TextField 的卡 → 占位 → 卡片渐进长出 → 点击按钮无反应属预期（M2）；② 关条目 → 模型不再吐标签、消息流零变化；③ 流式中断 → 该块降级源码块；④ 重开会话 → 卡片从库恢复渲染。
