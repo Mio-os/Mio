@@ -15,8 +15,8 @@ import com.mine.minechat.feature.chat.voice.TtsPlaybackState
 
 // 消息列表条目 DSL（正向布局：消息时间正序，新内容在底；纯消息项，无底锚）。
 // ⚠ 新消息插入不自动进视口（key 锚定保旧位）——跟随中的可见性由钉底效应按探出量补滚，是功能不是冗余。
-// 等待转圈已迁出条目：改由列表壳 MessageListBody 的浮层承载（2026-11-12 方案 B，贴锚线固定位、
-// 与气泡内容解耦、不参与 item 布局）。
+// 等待指示器 = **列表末项**（2026-11-12 照 RikkaHub 形态：`item` 进内容流）——消息少时就在消息下方，
+// 随内容滚动；间距由 LazyColumn 的 verticalArrangement 统一给。显示条件按用户口径（首字延迟）收在调用方。
 internal fun LazyListScope.messageItems(
     messages: List<ChatMessage>,
     versions: Map<String, List<String>>,
@@ -32,6 +32,10 @@ internal fun LazyListScope.messageItems(
     foldHold: Boolean = false,
     ttsController: TtsPlaybackController? = null,
     ttsState: TtsPlaybackState? = null,
+    // 等待指示器（流内末项）：请求在途无 chunk 期间为真
+    awaiting: Boolean = false,
+    awaitingNode: String? = null,
+    awaitingRetry: String? = null,
     // 取证槽位号（逐气泡坐标探针的来源标）
     probeSlot: Int = 0,
 ) {
@@ -93,4 +97,14 @@ internal fun LazyListScope.messageItems(
             },
         )
     }
+    // 等待指示器：列表末项（消息下方）——RikkaHub 同款结构（item 进内容流），
+    // 与上一条消息的间距由 LazyColumn verticalArrangement 统一给（同 12dp）。
+    if (awaiting) {
+        item(key = GeneratingIndicatorItemKey) {
+            GeneratingIndicator(flowNode = awaitingNode, retryLabel = awaitingRetry)
+        }
+    }
 }
+
+// 等待指示器 item 的稳定 key（与消息 id 不冲突）
+private const val GeneratingIndicatorItemKey = "generating-indicator"

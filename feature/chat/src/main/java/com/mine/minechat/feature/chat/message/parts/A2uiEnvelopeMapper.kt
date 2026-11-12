@@ -47,14 +47,25 @@ internal object A2uiEnvelopeMapper {
         val components = (o["components"] as? JsonArray ?: return null).mapNotNull { c ->
             val co = c as? JsonObject ?: return@mapNotNull null
             val id = co.string("id") ?: return@mapNotNull null
-            val type = co.string("component") ?: return@mapNotNull null
-            A2uiComponentPayload(id, type, plainMapOfComponent(co))
+            val rawType = co.string("component") ?: return@mapNotNull null
+            // 纵向 List → Column 改写（M2.3 崩溃根治，零限高方案）：官方 List(vertical) 实现是
+            // LazyColumn（MaterialA2uiBasicCatalogV1List 源码实证），聊天 LazyColumn 给气泡的是
+            // 无限最大高，滚动件撞无限高即 FATAL。Column 与 List 的 children/align 同构——改写后
+            // 全量平铺、写多高渲染多高、不崩；direction 属性随改写剥除（Column 不认）；
+            // 横向 List 不改（宽度有界天然安全）。
+            val isVerticalList = rawType == "List" &&
+                (co["direction"] as? JsonPrimitive)?.content != "horizontal"
+            A2uiComponentPayload(
+                id = id,
+                type = if (isVerticalList) "Column" else rawType,
+                properties = plainMapOfComponent(co, strip = if (isVerticalList) setOf("direction") else emptySet()),
+            )
         }
         return A2uiUpdateComponentsMessage(surfaceId, components)
     }
 
-    private fun plainMapOfComponent(co: JsonObject): Map<String, Any?> =
-        co.entries.filter { it.key != "id" && it.key != "component" }
+    private fun plainMapOfComponent(co: JsonObject, strip: Set<String> = emptySet()): Map<String, Any?> =
+        co.entries.filter { it.key != "id" && it.key != "component" && it.key !in strip }
             .associate { (k, v) -> k to plain(v) }
 
     private fun updateDataModel(element: JsonElement): A2uiUpdateDataModelMessage? {

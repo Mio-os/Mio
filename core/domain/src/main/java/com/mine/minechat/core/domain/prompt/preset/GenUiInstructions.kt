@@ -35,8 +35,7 @@ Rules:
   Treat it as the user's answer carried by that action and continue the task from there.
 - You may update a card across several blocks in the same reply (e.g. a later block sends updateDataModel or
   updateComponents for a surface created in an earlier block). Keep one surfaceId per logical card.
-- The card is capped at about 60% of the screen height. List scrolls inside the card, but taller content
-  clips: keep List to roughly 8 items or fewer, and prefer Tabs or multiple cards for long content.
+- The card renders at its natural height (no cap) — make it as tall as the content needs.
 
 Basic catalog components (variant values in parentheses):
 - Text(text, variant: h1|h2|h3|h4|h5|caption|body)
@@ -46,14 +45,19 @@ Basic catalog components (variant values in parentheses):
 - ChoicePicker(options: [..], value, displayStyle: checkbox|chips, filterable)
 - Slider(min, max, value)
 - Row(children, justify: start|center|end|spaceBetween, align: start|center|end)
-- Column(children, justify, align) — align:"stretch" makes children fill the width
-- List(children, direction: vertical|horizontal)
+- Column(children, justify, align) — align:"stretch" makes children fill the width; use it for stacking any number of items
 - Card(child) — exactly one child; use a Column inside for multiple items
 - Tabs(titles: [..], children)
 - Modal(trigger, content)
 - Divider(axis: horizontal|vertical)
 - Image(url, fit, variant: icon|avatar|smallFeature|mediumFeature|largeFeature|header)
 - Icon(name)
+
+Data binding rules:
+- Bind only to LEAF values (strings, numbers, booleans) and make sure updateDataModel provides every path
+  you bind. Binding to a missing path or to an object/array renders an error placeholder on the card.
+- Every component id referenced in child/children must exist in the same updateComponents message.
+- Do not use the List component; use Column for stacking any number of items.
 
 Example — a comparison card with a confirm button:
 

@@ -1,9 +1,5 @@
 package com.mine.minechat.feature.chat.message
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,12 +20,6 @@ import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.core.renderengine.latex.LocalLatexMeasurer
 import com.mine.minechat.core.renderengine.latex.rememberLatexInlineMeasurer
 
-// 等待指示器浮层（2026-11-12 方案 B）：底边距视口底（= 输入栏上沿）的净空；
-// 锚点 = 列表壳底、与 item 内容无关 ⇒ 不随气泡滚动、不被裁、间距恒等于设计值。
-private val GeneratingIndicatorBottomInset = 20.dp
-private const val GeneratingIndicatorEnterMillis = 220
-private const val GeneratingIndicatorExitMillis = 300
-
 // 列表壳：公式测量器 + 读位通道下发 + 触摸标志 + 正向 LazyColumn（新内容在底，锚定边 = 首可见项顶边）+ 右下角回底 FAB。
 // contentPadding 物理上下语义：top = 视觉顶（滚动可穿入），bottom = 输入栏上方留白（底锚线，与 Effects 读数同源）；
 // 短内容贴视觉顶（AI 助手式文档观感：新会话自顶向下写，非 IM 贴底）。
@@ -42,10 +32,6 @@ internal fun MessageListBody(
     followState: FollowState,
     probeSlot: Int,
     onJumpToBottom: () -> Unit,
-    // 等待指示器（首响 / 轮间 / 流程节点）：浮层绘制，不参与 item 布局
-    awaiting: Boolean = false,
-    awaitingNode: String? = null,
-    awaitingRetry: String? = null,
     modifier: Modifier = Modifier,
     contentTopInset: Dp = 0.dp,
     content: LazyListScope.() -> Unit,
@@ -76,22 +62,6 @@ internal fun MessageListBody(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 content = content,
             )
-        }
-
-        // 等待指示器浮层：贴视口底固定净空（净空 = 输入栏上沿往上 20dp），与气泡内容彻底解耦——
-        // 贴底时气泡底边在锚线（48dp），指示器占 [底−48, 底−20]，正好落进空白带不压气泡；
-        // 未贴底时指示器原地不动（不跟 item 滚、不被视口裁）。
-        // ⚠ 必须叠加 innerPadding.bottom：本层 Box 的坐标系含输入栏区域（同 LazyColumn contentPadding
-        // 与 FollowFab 两处先例），漏掉它 = 指示器被画到输入栏后面完全不可见（2026-11-12 实报）。
-        AnimatedVisibility(
-            visible = awaiting,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = innerPadding.calculateBottomPadding() + GeneratingIndicatorBottomInset),
-            enter = fadeIn(tween(GeneratingIndicatorEnterMillis)),
-            exit = fadeOut(tween(GeneratingIndicatorExitMillis)),
-        ) {
-            GeneratingIndicator(flowNode = awaitingNode, retryLabel = awaitingRetry)
         }
 
         // 回底 FAB：右下角悬浮于输入栏上方，点击 = 显式回原点（含内层预览恢复跟尾）

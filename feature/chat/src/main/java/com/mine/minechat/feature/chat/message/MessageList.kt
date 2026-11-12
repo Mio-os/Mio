@@ -148,8 +148,8 @@ fun MessageList(
         hasOlder = hasOlder, onLoadOlder = onLoadOlder,
     )
 
-    // 等待指示器（浮层，2026-11-12 方案 B 迁到列表壳）：首响/轮间/流程节点任一为真 ⇒ 亮起。
-    // 末条可渲染消息是「事件触发卡」时由触发卡自身表达等待态（程序化轮）⇒ 浮层不重复显示。
+    // 等待指示器（列表末项，2026-11-12 照 RikkaHub 形态）：首响/轮间/流程节点任一为真 ⇒ 亮起。
+    // 末条可渲染消息是「事件触发卡」时由触发卡自身表达等待态（程序化轮）⇒ 指示器项不重复显示。
     val lastRenderable = messages.lastOrNull { it.parts.isNotEmpty() }
     val suppressIndicator = lastRenderable != null &&
         lastRenderable.role == ChatRole.User && lastRenderable.source != MessageSource.USER
@@ -162,6 +162,7 @@ fun MessageList(
         messages, versions, generating,
         config, skin, macroEvaluator, ttsController, ttsState,
         onRegenerate, onSwipeVersion, onDelete, onEdit, foldHeld,
+        awaiting, flowNode, awaitingRetry,
     ) {
         {
             messageItems(
@@ -173,6 +174,9 @@ fun MessageList(
                 foldHold = foldHeld,
                 ttsController = ttsController,
                 ttsState = ttsState,
+                awaiting = awaiting,
+                awaitingNode = flowNode,
+                awaitingRetry = awaitingRetry,
                 probeSlot = probeSlot,
             )
         }
@@ -184,9 +188,6 @@ fun MessageList(
         innerPadding = innerPadding, contentTopInset = contentTopInset,
         listAnchor = listAnchor, touchFlag = touchFlag,
         followState = followState, probeSlot = probeSlot,
-        awaiting = awaiting,
-        awaitingNode = flowNode,
-        awaitingRetry = awaitingRetry,
         onJumpToBottom = {
             ChatScrollProbe.ev("fab onClick")
             followEpoch++ // 内层预览恢复跟尾

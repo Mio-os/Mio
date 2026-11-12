@@ -1,3 +1,12 @@
+## 2026-11-12 · A2UI M2.3（#86）：撤高度帽 + 纵向 List 映射改写 Column（零限高零崩）+ 复制/编辑通道补 raw + 编辑重切
+
+- **用户裁定（三点全对，M2.2 的帽是我的错误决策）**：① 卡片写多高渲染多高——限高裁内容 = 破坏交互（按钮被裁掉），撤；② 显示走 a2ui、原文归用户——复制/编辑必须拿得到模型吐的原始 JSON；③ 卡上「风格」槽的错误占位要查。
+- **官方取证（androidx 源码实读）**：`MaterialA2uiBasicCatalogV1List` 的 List(vertical) 实现就是 **LazyColumn**（+ fillMaxWidth）——官方组件本身是滚动件、对无限高零兜底，崩溃是 Compose 物理规律非玄学；但官方从未推荐限高裁剪。另证：官方每子组件有 Loading/Error/Success 三态（`observeA2uiComponentState`），**Error 态渲染 ErrorFallback 错误占位**——「风格」槽错误 = 该槽组件引用/数据路径解析失败，待用户复制 raw 终判。
+- **四刀**：① **撤帽**——A2uiCard 的 `heightIn(max=屏高×0.6)` 整体删除。② **纵向 List → Column 映射改写（崩溃根治换刀）**——A2uiEnvelopeMapper 在 updateComponents 映射时把 `component:"List"` 且非横向改写为 `"Column"`（children/align 同构，`direction` 属性随改写剥除）——全量平铺、零限高、零崩溃、按钮全在；横向 List 不动（宽度有界天然安全）。③ **复制/编辑通道补 raw**——`copyableText()` 补 `A2ui -> part.raw`（复制、编辑预填、双路复制全通）；TTS 分家走新 `speakableText()`（不念 JSON）。④ **编辑保存重切**——`applyEditReceipt` 换 A2uiStreamSplit器：编辑文本含 `<a2ui-json>` 块 → 重切成 Text + A2ui parts（卡还是卡不退化纯文本），文本层（Text+A2ui）在首位置整体拼接、思考/工具/附件原样保留——**同时杀旧雷**：旧实现把每个 Text part 都替换成全文，A2UI 卡把散文切成两段 Text，编辑一次 = 散文重复两份。
+- **连带**：GenUiInstructions 重写数据绑定规则（只绑叶子值 + 每个引用 id 必须在同信封 + 禁用 List 用 Column）——压「风格槽错误」发生率；**gen-ui 条目内容整形自愈**（BootstrapService：内容 = 产品规范文档非用户个人内容，过期即覆盖——旧规范还在教模型「限 60%/List 8 项」；enabled 位是用户选择不回写；同插件开发预设先例）；core:domain 挂 core:a2ui 依赖（编辑重切用分裂器）。
+- **验证（全量检测）**：`test + testDebugUnitTest`（全模块）+ `lineGate` 硬门 + `:app:compileDebugKotlin` 全绿。真机复验归用户：带纵向 List 的卡全量平铺不崩不裁、复制/编辑拿得到 raw、「风格」槽错误卡复制 raw 回报定罪。
+- **连带文档**：A2UI实现.md（M2.3 段）+ 分家台账 T2.5 + FILETREE（A2uiCard/A2uiEnvelopeMapper/MessageActions/ChatPromptAssembler/BootstrapService/GenUiInstructions 行）+ 本条。
+
 ## 2026-11-12 · A2UI M2.2 崩溃修复（#86）：卡内 List(vertical) 撞「垂直滚动件禁拿无限高」FATAL
 
 - **用户报（真机 release 崩溃，crash.txt 取证）**：A2UI 卡在场时应用 FATAL，炸点在绘制相（dispatchDraw → 预取测量）。

@@ -165,13 +165,24 @@ class BootstrapService(
     // （默认预设的存在是单组装路线兜底的结构前提），幂等
     private suspend fun seedBuiltinPreset() {
         seedPreset(BUILTIN_PRESET_ID, "默认预设") { DefaultPresetFactory.createMinimal() }
-        // gen-ui 条目自愈（2026-11-12 A2UI 迁入）：存量默认预设缺 genUi 条目 → 追加工厂形状
-        // （默认关；用户已有的 genUi 条目不回写——与「被误删自愈」同律，改过即用户的）
+        // gen-ui 条目自愈（2026-11-12 A2UI 迁入；M2.3 收口产品规范口径）：缺 → 追加工厂形状；
+        // 内容过期 → 整形为新工厂形状（gen-ui 内容 = 产品规范文档非用户个人内容——旧规范会继续教
+        // 模型已退役的规则，同插件开发预设「过期形状自愈」先例，启动即覆盖）；enabled 位是用户
+        // 选择不回写（开着就是开着）。
         presetRepo.getById(BUILTIN_PRESET_ID)?.let { existing ->
-            if (existing.entries.none { it.identifier == "genUi" }) {
-                presetRepo.upsert(
-                    existing.copy(entries = existing.entries + DefaultPresetFactory.genUiEntry(existing.entries.size)),
-                )
+            val factoryContent = DefaultPresetFactory.genUiEntry(0).content
+            val entries = existing.entries
+            val refreshed = when {
+                entries.none { it.identifier == "genUi" } ->
+                    entries + DefaultPresetFactory.genUiEntry(entries.size)
+                entries.any { it.identifier == "genUi" && it.content != factoryContent } ->
+                    entries.map { e ->
+                        if (e.identifier == "genUi") e.copy(content = factoryContent) else e
+                    }
+                else -> entries
+            }
+            if (refreshed != entries) {
+                presetRepo.upsert(existing.copy(entries = refreshed))
             }
         }
         seedPreset(DSH_PRESET_ID, DevPresets.DSH_NAME) { DevPresets.createDsh() }

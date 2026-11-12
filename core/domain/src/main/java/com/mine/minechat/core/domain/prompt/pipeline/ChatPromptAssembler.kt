@@ -1,5 +1,7 @@
 package com.mine.minechat.core.domain.prompt.pipeline
 
+import com.mine.minechat.core.a2ui.A2uiSplitEvent
+import com.mine.minechat.core.a2ui.A2uiStreamSplitter
 import com.mine.minechat.core.domain.chat.ChainWindow
 import com.mine.minechat.core.domain.prompt.card.AssistantCardMapper
 import com.mine.minechat.core.domain.prompt.memory.MemoryPoolBuilder
@@ -14,6 +16,7 @@ import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.domain.repository.SkillRepository
 import com.mine.minechat.core.domain.repository.WorldBookRepository
 import com.mine.minechat.core.model.Assistant
+import com.mine.minechat.core.model.A2uiProtocol
 import com.mine.minechat.core.model.BUILTIN_PRESET_ID
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
@@ -140,6 +143,9 @@ class ChatPromptAssembler(
 
     // 编辑落库通道（ST messageEditCompleted 的 MineChat 形态）：宏落库烘焙（幂等）、正则不落库（消费端补跑默认档）。
     // 宏上下文与显示端同构（char/user/persona/model/chatId/历史全量时间线）；返回新 parts，空 parts 兜底单 Text。
+    // M2.3：编辑文本含 <a2ui-json> 块 → 经 A2uiStreamSplitter 重切成 Text + A2ui parts（卡还是卡，不退化
+    // 纯文本）；文本层（Text+A2ui）整体替换、在首个文本层位置拼接，思考/工具/附件原样保留——同时杀旧雷：
+    // 旧实现把每个 Text part 都替换成全文，A2UI 卡把散文切成两段 Text，编辑一次 = 散文重复两份。
     suspend fun applyEditReceipt(
         assistant: Assistant?,
         modelId: String,
@@ -163,9 +169,53 @@ class ChatPromptAssembler(
             messages = history,
         )
         val baked = evaluator.eval(newText)
-        return parts.map { part ->
-            if (part is ChatMessagePart.Text) part.copy(content = baked) else part
-        }.ifEmpty { listOf(ChatMessagePart.Text(baked)) }
+        val textLayer = splitTextLayer(baked)
+        val result = mutableListOf<ChatMessagePart>()
+        var spliced = false
+        for (part in parts) {
+            val isTextLayer = part is ChatMessagePart.Text || part is ChatMessagePart.A2ui
+            if (isTextLayer) {
+                if (!spliced) {
+                    result.addAll(textLayer)
+                    spliced = true
+                }
+            } else {
+                result.add(part)
+            }
+        }
+        if (!spliced) result.addAll(textLayer)
+        return result.ifEmpty { listOf(ChatMessagePart.Text(baked)) }
+    }
+
+    // 编辑文本 → 文本层 parts（Text + A2ui）：与生成期同一把分裂器、同一套事件语义（BlockOpened 起
+    // raw 含开标签、BlockAppended 增长、闭标签随最后一次追加），散文段间合并为单 Text。
+    private fun splitTextLayer(text: String): List<ChatMessagePart> {
+        val splitter = A2uiStreamSplitter()
+        val out = mutableListOf<ChatMessagePart>()
+        val prose = StringBuilder()
+        fun flushProse() {
+            if (prose.isNotEmpty()) {
+                out.add(ChatMessagePart.Text(prose.toString()))
+                prose.clear()
+            }
+        }
+        val events = splitter.feed(text) + splitter.close()
+        for (event in events) {
+            when (event) {
+                is A2uiSplitEvent.Prose -> prose.append(event.text)
+                A2uiSplitEvent.BlockOpened -> {
+                    flushProse()
+                    out.add(ChatMessagePart.A2ui(A2uiProtocol.OPEN_TAG))
+                }
+                is A2uiSplitEvent.BlockAppended -> {
+                    val last = out.lastOrNull() as? ChatMessagePart.A2ui ?: continue
+                    out[out.lastIndex] = last.copy(raw = last.raw + event.text)
+                }
+                A2uiSplitEvent.BlockClosed -> Unit
+            }
+        }
+        flushProse()
+        return out
     }
 
     // 助手 → 角色卡管线视图（PromptBuilder 的 card 段；系统指令已随卡字段退役，常驻系统提示由预设承载）

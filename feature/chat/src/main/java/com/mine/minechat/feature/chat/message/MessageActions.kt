@@ -80,7 +80,7 @@ internal fun MessageActions(
             )
             // 听按钮（助手消息专属）：空闲 = 喇叭 / 合成中 = 转圈 / 播放中 = 停止
             if (ttsPhase != null && onListen != null) {
-                ListenActionIcon(phase = ttsPhase, onClick = { onListen(message.parts.copyableText()) })
+                ListenActionIcon(phase = ttsPhase, onClick = { onListen(message.parts.speakableText()) })
             }
             MessageActionIcon(
                 icon = AppIcons.Chat_More,
@@ -99,10 +99,11 @@ internal fun MessageActions(
         )
     }
 
-    // 编辑对话框挂在面板之外：面板 dismiss 拆除不影响它正常弹出
+    // 编辑对话框挂在面板之外：面板 dismiss 拆除不影响它正常弹出。
+    // 预填 = copyableText（M2.3：含 A2UI 卡 raw 原文——编辑框里看得见、改得着模型吐的原始 JSON）
     if (showEditDialog) {
         MessageEditDialog(
-            initial = message.parts.filterIsInstance<ChatMessagePart.Text>().joinToString("\n") { it.content },
+            initial = message.parts.copyableText(),
             onConfirm = { text ->
                 showEditDialog = false
                 onEdit(message.id, text)
@@ -209,8 +210,21 @@ private fun ListenActionIcon(
     }
 }
 
-// 提取可复制纯文本（Text + 压缩摘要正文，跳过思考/工具）。
+// 提取可复制纯文本（Text + 压缩摘要正文 + A2UI 卡 raw 原文〔M2.3：显示走卡、原文归用户——复制/编辑
+// 预填必须拿得到模型吐的原始 JSON〕，跳过思考/工具）。
 internal fun List<ChatMessagePart>.copyableText(): String =
+    mapNotNull { part ->
+        when (part) {
+            is ChatMessagePart.Text -> part.content
+            is ChatMessagePart.Summary -> part.content
+            is ChatMessagePart.A2ui -> part.raw
+            else -> null
+        }
+    }.joinToString("\n") { it }
+
+// 朗读文本（M2.3 与复制分家）：不含 A2UI raw——朗读念 JSON 是垃圾；也不含摘要（原 copyableText 语义里
+// TTS 一直只吃 Text+Summary，此处维持，复制侧多拿 raw 不影响听）。
+internal fun List<ChatMessagePart>.speakableText(): String =
     mapNotNull { part ->
         when (part) {
             is ChatMessagePart.Text -> part.content
