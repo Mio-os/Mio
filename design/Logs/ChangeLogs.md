@@ -1,3 +1,12 @@
+## 2026-11-12 · A2UI M2.2 崩溃修复（#86）：卡内 List(vertical) 撞「垂直滚动件禁拿无限高」FATAL
+
+- **用户报（真机 release 崩溃，crash.txt 取证）**：A2UI 卡在场时应用 FATAL，炸点在绘制相（dispatchDraw → 预取测量）。
+- **定罪（R8 mapping.txt 逐帧反查）**：抛点 = `LazyListKt$rememberLazyListMeasurePolicy`（LazyColumn 测量策略的无限高检查）；链 = 聊天 LazyColumn【item 内容按 Compose 规矩拿无限最大高】→ 气泡链原样透传 → A2uiSurface（AnimatedContent/EnterExit 面切换动画层全在栈）→ 卡内 **List(vertical) 组件**（渲染器实现 = LazyColumn）→ 💥；栈含 `LazyLayoutBeyondBoundsProviderModifierNode + LookaheadPassDelegate` = 越界预取在量一条未进视口的卡时引爆——「无缘无故崩在 draw」由此来。气泡里此前从未有过纵向滚动件，A2UI List 是第一个。
+- **修法两刀**：① **容器加界（根治，全类覆盖）**——A2uiSurfaceHost Column 挂 `heightIn(max = 屏高×0.6)`：往下传有界高，卡内 List 拿有限 maxHeight 自己内部滚动；超高非滚动卡在帽处裁断（半屏高的气泡卡本属病态，帽即纪律）。② **提示词面配合（非修复）**——GenUiInstructions 加「卡帽 ~60% 屏高；List 限 ~8 项，更长内容用 Tabs 或多卡」。
+- **连带修**：feature:preset `PresetViewModelTest` 播种结构 12 项 → 13 项（M1 加 genUi 的漏网测试，全量检测抓出——仅 enhanceDefinitions+genUi 默认停用）。
+- **验证（全量检测，未出包〔用户令〕）**：`test + testDebugUnitTest`（全模块）+ `lineGate` 硬门 + `:app:compileDebugKotlin` 全绿。真机复验归用户（带 List 的卡不崩、卡内列表可滚）。
+- **连带文档**：A2UI实现.md（高度帽知情项）+ 分家台账 T2.4 + FILETREE（A2uiCard/GenUiInstructions 行）+ 本条。
+
 ## 2026-11-12 · 修：等待指示器浮层被输入栏整层遮挡（bottom inset 漏叠 innerPadding.bottom）
 
 - **用户实报**：生成等待转圈完全不可见。

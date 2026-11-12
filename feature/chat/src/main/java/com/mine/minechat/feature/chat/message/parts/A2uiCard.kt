@@ -6,6 +6,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -18,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.Preview
@@ -103,12 +105,17 @@ private fun A2uiSurfaceHost(
     }
     val surfaces by host.processor.activeSurfaces.collectAsStateWithLifecycle()
     val mine = surfaces.filter { host.owner[it.id] == partIndex }
+    // 高度帽（M2.2 崩溃修复）：聊天 LazyColumn 给 item 的是【无限最大高】，气泡链原样透传——
+    // 卡内 List(vertical)（渲染器实现 = LazyColumn）撞「垂直滚动件禁拿无限高」即 FATAL（2026-11-12
+    // 真机实报，R8 反查 = LazyListMeasurePolicy 抛点）。帽 = 屏高×0.6：往下传有界高，List 内部滚动；
+    // 超高非滚动卡在帽处裁断（半屏高的气泡卡本属病态，帽即纪律）。
+    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.6f).dp
     // 高度动画只服务流式增长期（M2.1 修复）：完成态卡高度恒定——回屏重入挂动画 = LazyColumn 锚点被
     // 0→全高的弹簧逐帧顶（「滑一半弹回 0.5s 前」的病根）；完成态零动画 = 回屏首帧即终高。
     val growthModifier = if (streaming) {
-        Modifier.fillMaxWidth().animateContentSize()
+        Modifier.fillMaxWidth().heightIn(max = maxHeight).animateContentSize()
     } else {
-        Modifier.fillMaxWidth()
+        Modifier.fillMaxWidth().heightIn(max = maxHeight)
     }
     Column(
         verticalArrangement = Arrangement.spacedBy(6.dp),

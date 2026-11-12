@@ -35,6 +35,8 @@ Rules:
   Treat it as the user's answer carried by that action and continue the task from there.
 - You may update a card across several blocks in the same reply (e.g. a later block sends updateDataModel or
   updateComponents for a surface created in an earlier block). Keep one surfaceId per logical card.
+- The card is capped at about 60% of the screen height. List scrolls inside the card, but taller content
+  clips: keep List to roughly 8 items or fewer, and prefer Tabs or multiple cards for long content.
 
 Basic catalog components (variant values in parentheses):
 - Text(text, variant: h1|h2|h3|h4|h5|caption|body)
