@@ -29,7 +29,6 @@ import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.model.A2uiProtocol
 import com.mine.minechat.core.model.ChatMessagePart
-import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.feature.chat.A2uiActionBus
 import dev.chrisbanes.haze.HazeState
 
@@ -54,22 +53,10 @@ internal fun A2uiCard(
     }
     val rejected = host.rejected[ordinal] ?: false
 
-    // TODO(debug) A2uiProbe 断点探针（M2.7 病灶取证：回 home 重进卡消失，结案后删）
-    val branch = when {
-        rejected -> "source-rejected"
-        !streaming && !part.closed -> "source-unclosed"
-        envelopes.isEmpty() -> "placeholder-empty"
-        else -> "host"
-    }
-    MineLog.w(
-        "A2uiProbe",
-        "card pIdx=$partIndex ord=$ordinal closed=${part.closed} envN=${envelopes.size} " +
-            "rejected=$rejected streaming=$streaming -> $branch",
-    )
-    when (branch) {
-        "source-rejected" -> A2uiSourceBlock(part.raw, "⚠ 卡片格式被拒", hazeState)
-        "source-unclosed" -> A2uiSourceBlock(part.raw, "⚠ 卡片未完成", hazeState)
-        "placeholder-empty" -> A2uiPlaceholder(hazeState)
+    when {
+        rejected -> A2uiSourceBlock(part.raw, "⚠ 卡片格式被拒", hazeState)
+        !streaming && !part.closed -> A2uiSourceBlock(part.raw, "⚠ 卡片未完成", hazeState)
+        envelopes.isEmpty() -> A2uiPlaceholder(hazeState)
         else -> A2uiSurfaceHost(envelopes, partIndex, ordinal, host, hazeState)
     }
 }
@@ -124,8 +111,6 @@ private fun A2uiSurfaceHost(
         // 段重启检测：已喂信封前缀对不上（steer 清 parts 后同消息重吐卡）→ 删旧面清账本从零重喂
         val previous = host.fedEnvelopes[ordinal]
         if (fedCount > 0 && (envelopes.size < fedCount || previous == null || envelopes.take(fedCount) != previous)) {
-            // TODO(debug) A2uiProbe（结案后删）
-            MineLog.w("A2uiProbe", "feed RESET-detect ord=$ordinal fed=$fedCount prevNull=${previous == null} envN=${envelopes.size}")
             host.resetForRestart()
             fedCount = 0
         }
@@ -143,8 +128,6 @@ private fun A2uiSurfaceHost(
             fedCount++
             host.fed[ordinal] = fedCount
             host.fedEnvelopes[ordinal] = envelopes.take(fedCount)
-            // TODO(debug) A2uiProbe（结案后删）
-            MineLog.w("A2uiProbe", "feed ord=$ordinal n=$fedCount ok=$ok")
             if (!ok) {
                 host.rejected[ordinal] = true
                 break
@@ -153,13 +136,6 @@ private fun A2uiSurfaceHost(
     }
     val surfaces by host.processor.activeSurfaces.collectAsStateWithLifecycle()
     val mine = surfaces.filter { host.owner[it.id] == partIndex }
-    // TODO(debug) A2uiProbe（结案后删）：每次重组的面账——回 home 重进卡消失的现场就在这
-    MineLog.w(
-        "A2uiProbe",
-        "surf pIdx=$partIndex ord=$ordinal surfaces=${surfaces.size} mine=${mine.size} " +
-            "fed=${host.fed[ordinal] ?: 0} epoch=$restartEpoch " +
-            "owner=${host.owner.entries.joinToString { (k, v) -> "$k->$v" }}",
-    )
     // 高度动画只服务流式增长期（M2.1 修复）：完成态卡高度恒定——回屏重入挂动画 = LazyColumn 锚点被
     // 0→全高的弹簧逐帧顶（「滑一半弹回 0.5s 前」的病根）；完成态零动画 = 回屏首帧即终高。
     // ⚠ 不限高（用户令 2026-11-12：写多高渲染多高）——List 纵向滚动件的无限高崩溃由

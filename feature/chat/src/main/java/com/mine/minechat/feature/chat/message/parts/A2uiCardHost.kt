@@ -16,7 +16,6 @@ import androidx.compose.material3.a2ui.catalog.MaterialA2uiBasicCatalogV1Default
 import androidx.compose.material3.a2ui.catalog.materialA2uiBasicCatalogV1
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
-import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.feature.chat.A2uiActionBus
 import com.mine.minechat.feature.chat.A2uiActionEvent
 import kotlinx.coroutines.CoroutineScope
@@ -94,8 +93,6 @@ internal class A2uiCardHost(context: Context, bus: A2uiActionBus) {
 
     /** 段重启（插话 steer 后同消息重吐卡）：删本宿主全部面 + 清账本；各卡经 restartEpoch 重新从零投喂 */
     fun resetForRestart() {
-        // TODO(debug) A2uiProbe（结案后删）
-        MineLog.w("A2uiProbe", "RESET deleting=${owner.keys.joinToString()}")
         owner.keys.toList().forEach { surfaceId ->
             runCatching { processor.processMessage(A2uiDeleteSurfaceMessage(surfaceId)) }
         }

@@ -25,6 +25,13 @@
 - **影响**：纯文档立项，未动源码；T1–T3 待用户拍板排期。
 - **连带文档**：功能/事件流方言桥/{方案.md, 待办清单.md} 新建 + design/docs/待办清单.md #87 + FILETREE（功能区一行）+ 本条。
 
+## 2026-11-13 · A2UI M2.7/M2.8 结案（#86）：探针五点删除 + release 出包装机
+
+- **用户裁定**：M2.7（回 home 卡消失，收集循环搬宿主 scope）+ M2.8（官方 Card 容器透壳吃毛玻璃）真机复验通过——结案。
+- **探针删除**：A2uiProbe 五点（BubbleParts 宿主解析 / A2uiCard 分支 / A2uiSurfaceHost 面账与投喂 / resetForRestart / collect 闸）全部摘除，MineLog 引用一并清理。
+- **出包装机**：`装机包/minechat-release-20261113-00-35.apk`（11.12 MB，R8 + 签名）→ RMX3823 覆盖装（数据保留，`lastUpdateTime = 00:38:58`）。含 M2.1–M2.8 全链：宿主寄存表 / List→Column / 复制编辑 raw / ChoicePicker schema / 卡序号账本 / 收集循环宿主 scope / 卡壳表面 + Card 透壳。
+- **验证**：`:feature:chat` 单测全绿 + `lineGate` 硬门 + `:app:assembleRelease` 绿。
+
 ## 2026-11-13 · A2UI M2.8（#86）：卡吃毛玻璃的最后一环——官方 Card 不透明容器透壳
 
 - **用户令**：A2UI 卡加上毛玻璃效果，跟消息一样受设置里的毛玻璃开关控制。

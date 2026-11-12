@@ -22,7 +22,6 @@ import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.model.ChatMessagePart
-import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
 import com.mine.minechat.feature.chat.message.UserBodyBubble
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.ProvideRichContentContext
@@ -86,15 +85,6 @@ internal fun BubbleParts(
         registry.hostOf(messageId) { A2uiCardHost(appContext, actionBus) }
     } else {
         null
-    }
-    if (a2uiHost != null) {
-        // TODO(debug) A2uiProbe（结案后删）：宿主解析现场——回 home 重进后 hash 变 = 寄存表 miss（新宿主）
-        MineLog.w(
-            "A2uiProbe",
-            "host msg=${messageId.takeLast(6)} hash=${System.identityHashCode(a2uiHost)} " +
-                "a2uiN=${renderParts.count { it is ChatMessagePart.A2ui }} " +
-                "ord=${a2uiOrdinals.entries.joinToString { (k, v) -> "$k->$v" }}",
-        )
     }
     Surface(
         shape = shape,
