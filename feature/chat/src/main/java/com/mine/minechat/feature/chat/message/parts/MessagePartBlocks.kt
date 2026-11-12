@@ -47,6 +47,16 @@ fun List<ChatMessagePart>.groupMessageParts(): List<MessagePartBlock> {
     return result
 }
 
+// 卡序号表（partIndex → 消息内第几张 A2ui 卡）：A2UI 宿主账本的稳定身份。
+// 绝对 partIndex 会漂移——落库收尾 finalParts 丢弃空白 Text 分片，其后分片下标全部前移；
+// 卡序号只数 A2ui 分片，不受空白 Text 增删影响（M2.5 修复：回 home/退出重进后卡消失的根因）。
+fun List<ChatMessagePart>.a2uiOrdinals(): Map<Int, Int> {
+    var n = 0
+    val out = LinkedHashMap<Int, Int>()
+    forEachIndexed { index, part -> if (part is ChatMessagePart.A2ui) out[index] = n++ }
+    return out
+}
+
 // 折叠盒渲染步：思考 → Think；工具 → Tool 并吞并紧随的回显图；无主图 → StandaloneImage 兜底独立渲染
 internal sealed interface ChainStep {
     data class Think(val part: ChatMessagePart.Thinking) : ChainStep

@@ -1,3 +1,39 @@
+## 2026-11-12 · 全仓宏观文档漂移清洗：产品定位/技术栈/框架全量对齐（含 #87 附带）
+
+- **审计方式**：四路取证——①architecture.md 专项审计（17 项漂移）②根 CLAUDE + claude 规则四文件（13 项）③design/docs 成品文档 16 份（24 项，#81 服务化与压缩换键两大族）④app/feature/core main 源码注释宏观断言（9 项 4 组）+ FILETREE×磁盘机械比对（解析含 `...`/聚合节点容忍）。
+- **宏观定位/框架类（最伤）**：①core:a2ui 在 architecture.md 六处连锁零收录（§2 树/§2.1 表/§2.2 依赖/§6 清单/§10 总结/§11 前缀）——全部补齐（24 子模块口径）；②§1「逐字节对拍」（已退役立法）与「harness 面（在建）」（已投产）两处定位修正；③§12「只写不读」、§13「steer UI 未接」、§14「四闸未开/P6 未消费」三条状态断言被 P3/P6/P10 与 steer 接线推翻——改现在时（P4 与 interrupted 仍未开=唯一真边界）；④CLAUDE.md：feature 21+core 21→22+24、仓库接口 36→39、装配面漏 plugin/skill、prompt 七子包→八子包。
+- **计数类**：icons 536/72/500+ 三处互相矛盾→统一「以目录为准」（实测 78）；mobile 十一件→二十件；AgentPorts「五个方法」漏 beforeNextStep；renderengine vendored 96→96 .kt+3 .flex+1 .rb；baseline profile「休眠态」→已激活；「十一子模块」死数两处删除。
+- **design/docs 链路类（#81 服务化族）**：发送请求生命周期.md 全篇无内核→补内核段（submit/排队/分派）+ 在飞=排队 + 注入模式双路线退役 + 三协议→四协议 + 索引六行修正；组装管线流程图.md 半新半旧内部矛盾→总览/护栏/索引全按 §2.2 单组装路线统一（删分叉图/PromptSimpleRoute/裸卡回退护栏）；子代理会话实现（HeadlessTurnRunner=内核薄壳+SubagentTurnRunner）、会话删除（kernel.cancel/forget/5s join）、上下文压缩（主语换 ContextBudgetImpl、压缩比三面可编、目标 token 键退役）、上下文环/工作环境（十四件套+四参）/语音（version=56）/全局配置（compressRatio）——24 项全清。
+- **代码注释（9 处 4 组）**：ChatTurnExecutor 亡灵注释 ×5（ChatGenerationHostActions/ChatSendCoordinator×2/ChatGenerationHost/HeadlessTurnRunner）+ ChatGenerationHost 头注释旧定位 + RunModeDetailPage「FLOW 引擎未接」（连用户可见 strings chat_runmode_m0_hint 同改）+ MacroEnv「待接线」；**HeadlessTurnRunner 死代码删除**（execute() 全仓零调用 + pipeline 构造参，ChatModule 装配同步）。验证：`:app:compileDebugKotlin` + `:feature:chat:testDebugUnitTest` 全绿。
+- **FILETREE 结构性修复**：composer 块错挂 6 条迁回 feature/chat 根 + ScheduleRuntime/ScheduleWiring（文件已删）移出 + ChatModule 条目同步；已删残留 9 节点清除（AssistantCardSubPages 历史节点/Plugin*Node 六件/domain tool AgentToolCore/SpeechServiceTest/MemoryConsolidationScheduler→MemoryDreamScheduler 换位）；FlowEntity dao→entity 归位 + AutomationEntity 独立节点；Preference{} 括号行展开四节点；L519 双条目粘连拆分；缺登记补齐（MemoryDreamScheduler/VoiceProfileAsProvider/NoOverscrollFactory/QuestionBusTest/TodoListStoreTest/voice 测试三件 + core/domain 测试新块 session/schedule/macro/memory/skill/pipeline 七件）；聚合行计数改「以目录为准」（icons）。**余量立台账 #88**（feature 布局测试族全量补登记，纯机械待拍板）。
+- **目录铁律执行**：design/临时/（禁建顶级目录）两 crash 散件迁 design/功能/A2UI/mining/ 后删目录。
+- **连带文档**：CLAUDE.md / architecture.md / ops.md / docs-rules.md / ui-rules.md（示例图标换现存 Ic_Chat_CopyOutline）/ FILETREE 多行 / design/docs 九份 / 全局台账 #88 / 本条。
+
+## 2026-11-12 · 事件流方言桥 T1+T2（#87）：内核生命周期括号事件补发 + AG-UI 方言桥落地
+
+- **T1 内核补账**：`KernelEvent.TurnEnded` 加 `usage: TokenUsage?`（KernelEvent.kt）+ `KernelWire` 编解码扩型（可选字段）+ `KernelWireTest` 补往返例（9→10 例）。**取证扩面（重要发现）**：`TurnStarted/TurnEnded` 此前只在 wire 层定义、**生产路径从未发过**——`RunProgress` 补齐生产点（onTurnStart → TurnStarted；completed/failed/aborted 三出口 → TurnEnded，usage = 本 run 最近 LiveStats 快照，messageId = 已知 resultMessageId）；`AgentLoopListener` 增默认口 `onTurnAborted`，`AgentLoop` 中断出口先调它再记 session-log turn/end(aborted)。session-log 信封零改动（方案 D3）。
+- **T2 方言桥**：新包 `core/kernel/wire/agui/`（独立可删位，零 Android/零网络）——`AguiEventTypes`（AG-UI 1.0 type 字面量宽容子集 + outcome 常量）+ `AguiWire`（出向 `translate(envelope, state)`：14 内核型映射 + 状态机合成 TEXT/REASONING 的 START/END 与 TOOL_CALL 的 START/ARGS/END 表现括号、无头事实丢弃〔热订阅纪律〕、failed 前后双发去重、取消显式 outcome=cancelled / 成功缺省不发、usage 会计翻译〔cached 子集 / total 桥内计算 / reasoning 缺席不编零〕；入向 `parseRunInput` → TurnRequest.Send〔最后一条 user 消息，EXTERNAL 源，垃圾形状 null〕）+ `AguiWireTest` 契约门 12 例。
+- **验证**：`:core:agent:test` + `:core:kernel:test` 全绿 + `lineGate` 硬门 + `:app:compileDebugKotlin` 绿。无 UI 变化：进程内 UI 消费原始 events 流零改动（KernelEventProjection else 分支自然收容新事件）。
+- **影响逻辑**：内核事件流自此具备完整 run 括号（started/ended 三态）——外部方言消费方与 AG-UI 客户端可正确判「说完/断了/出错/取消」；任何订阅 wireEvents 的第二消费面自动获得方言就绪输出（M3 传输壳未开，触发锁 #81 P11）。
+- **连带文档**：方案 §6 实施记录 + 分家台账（T1/T2 销号，T3 触发锁）+ 全局台账 #87 改落地态 + FILETREE（KernelEvent/RunProgress/AgentLoopListener/AgentLoop/KernelWire 五行更新 + wire/agui 两文件 + 测试两行登记）+ 本条。
+
+## 2026-11-12 · 事件流方言桥立项（#87）：方案成稿，零代码
+
+- **立项**（起因 = 用户问「彻头彻尾的标准化事件流（AG-UI 那种）简单吗」）：新建 `design/功能/事件流方言桥/方案.md`（D1–D9 + 分期 M1/M2/M3 + 出向映射表 + usage 翻译规则 + 不做清单）+ 分家台账（T1–T3）+ 全局台账 #87 + FILETREE 一行。
+- **取证结论**：#81 服务化 P10 已把内核事件流、信封、wire 编解码做完（KernelEvent 14 型 + KernelWire + wireEvents 双流同源 + session-log 基线重放），缺的只有「对外方言」——AG-UI 1.0 官方规范取证（8 家族 31 型，生产者强制面仅 run 生命周期，其余全可选）。
+- **关键拍板**：一流一真相（AG-UI = 导出方言不进内核 schema）；内核只补事实（TurnEnded 加 usage）不补表现（START/END 括号由桥状态机合成）；桥独立可删位（AG-UI 出 Kotlin SDK 即整删，对齐 core:a2ui 先例）；STATE 家族不做（消息树 + 单向投影立法优先）；Subagent 家族不发（服务化 D4 印证）；传输面触发锁继承 #81 P11。
+- **影响**：纯文档立项，未动源码；T1–T3 待用户拍板排期。
+- **连带文档**：功能/事件流方言桥/{方案.md, 待办清单.md} 新建 + design/docs/待办清单.md #87 + FILETREE（功能区一行）+ 本条。
+
+## 2026-11-12 · A2UI M2.5 修复（#86）：回 home / 退出重进后卡片消失——宿主账本按不稳定 partIndex 记账
+
+- **用户实报（完整流程：全部生成 + 落库之后）**：正文还在，A2UI 卡没了；回 home 再回来、退出应用再进都复现。
+- **定罪（逐行实读落库/回读两端后排除了持久化）**：写 `appendAssistant→persistParts` 全量、读 `getBySession`（`SELECT mp.*` 无类型过滤）、映射 `toPart` 对称、换肤/分组/渲染全放行 A2ui ⇒ **卡在库里，丢在渲染侧**。真凶 = `A2uiCardHost` 账本（`fed`/`fedEnvelopes`/`rejected`/`owner`）**按绝对 `partIndex` 记账**，而该下标在「流式态 → 落库回读态」之间**会漂移**：落库收尾 `finalParts` 丢弃空白 Text 分片，其后分片下标全部前移。宿主进程级常驻（M2.1 寄存表；回 home / 按返回退出再进，进程未死），旧下标的账本对新下标的查询对不上 ⇒ 从零重投 ⇒ 对已存在 surfaceId **重复 createSurface 被拒** ⇒ 卡降级成源码块；且 `owner[sid]` 仍是旧下标，渲染过滤问新下标 ⇒ 即使没被拒也画不出来。
+- **修法**：账本键从绝对 `partIndex` 换成 **A2ui 卡序号**（消息内第几张卡，只数 A2ui 分片——空白 Text 增删不影响，跨两种形态稳定）；`owner` 值仍是当前绝对 `partIndex`（渲染过滤要用），改为**每次组合幂等重登记**（先登记后投喂，下标漂移时这里自愈）。新增纯函数 `List<ChatMessagePart>.a2uiOrdinals()` + `A2uiOrdinalTest` 4 例回归（含「空白分片被丢弃后序号不变」病根用例）。
+- **改面**：A2uiCardHost（账本语义 + 注释）/ A2uiCard（ordinal 入参 + 归属幂等重登记）/ BubbleParts（卡序号表下传）/ MessagePartBlocks（+a2uiOrdinals 纯函数）/ 新增 A2uiOrdinalTest。
+- **验证**：`:feature:chat` 单测（含新 4 例）全绿 + `lineGate` 硬门 + `:app:compileDebugKotlin` 绿；**未出包（用户令「改完编译验证」）**。真机复验归用户：生成带卡消息 → 回 home → 回来 / 退出再进 → 卡仍在且可交互。
+- **连带文档**：A2UI实现.md + 分家台账 T2.7 + FILETREE（A2uiCardHost/A2uiCard/BubbleParts/MessagePartBlocks 行 + 新测试文件）+ 本条。
+
 ## 2026-11-12 · A2UI M2.4（#86）：「风格槽错误」终判 ChoicePicker 形状 + 提示词按官方 schema 全量重写 + 映射面字面愈合
 
 - **终判（用户复制 raw 回报 + androidx 源码实证）**：错误槽 = ChoicePicker。官方 schema——options 每项必须是 `{"label":…,"value":…}` 对象（两键必填，纯字符串 safeCast 直接拒）、value 必须是**字符串数组**（单选也是数组）；模型照我 GenUiInstructions 里的含糊签名吐了纯字符串数组 + 单字符串绑定 → 渲染器 Error 态 → ErrorFallback 错误占位。**根因 = 我 M1 抄目录指南简写没查 schema 细节，模型错得合规。**

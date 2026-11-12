@@ -36,19 +36,19 @@ import com.mine.minechat.feature.chat.A2uiActionBus
 // - 归属：消息级共享 processor（A2uiCardHost，M2）——后块可编排前块的面；各卡只画自己块建的面；
 // - 降级：流结束仍未闭合 / 信封解析或投喂被拒 → 原文源码块（半截落库语义，元素级隔离不连坐）。
 @Composable
-internal fun A2uiCard(part: ChatMessagePart.A2ui, partIndex: Int, host: A2uiCardHost) {
+internal fun A2uiCard(part: ChatMessagePart.A2ui, partIndex: Int, ordinal: Int, host: A2uiCardHost) {
     val streaming = LocalBodyStreaming.current
     val envelopes = remember(part.raw) {
         runCatching { A2uiEnvelopeReader.readClosed(A2uiEnvelopeReader.blockBodyOf(part.raw)) }
             .getOrDefault(emptyList())
     }
-    val rejected = host.rejected[partIndex] ?: false
+    val rejected = host.rejected[ordinal] ?: false
 
     when {
         rejected -> A2uiSourceBlock(part.raw, "⚠ 卡片格式被拒")
         !streaming && !part.closed -> A2uiSourceBlock(part.raw, "⚠ 卡片未完成")
         envelopes.isEmpty() -> A2uiPlaceholder()
-        else -> A2uiSurfaceHost(envelopes, partIndex, host)
+        else -> A2uiSurfaceHost(envelopes, partIndex, ordinal, host)
     }
 }
 
@@ -71,33 +71,41 @@ private fun A2uiPlaceholder() {
 
 // 渲染宿主：信封增量投喂进消息级 processor；只画本 partIndex 建的面（跨块更新经共享 activeSurfaces 自然生效）。
 // 投喂键挂 restartEpoch——插话段重启后账本清零，全体卡重新从零投喂。
+// 账本键 = [ordinal]（卡序号，跨「流式/落库回读」稳定）；归属 owner 值 = [partIndex]（当前绝对下标，
+// 每次组合幂等重登记——落库丢空白分片导致下标前移时，归属自动跟上，不再出现「喂过但画不出」）。
 @Composable
 private fun A2uiSurfaceHost(
     envelopes: List<String>,
     partIndex: Int,
+    ordinal: Int,
     host: A2uiCardHost,
 ) {
     val streaming = LocalBodyStreaming.current
     val restartEpoch = host.restartEpoch.intValue
     LaunchedEffect(envelopes, restartEpoch) {
-        var fedCount = host.fed[partIndex] ?: 0
+        var fedCount = host.fed[ordinal] ?: 0
         // 段重启检测：已喂信封前缀对不上（steer 清 parts 后同消息重吐卡）→ 删旧面清账本从零重喂
-        val previous = host.fedEnvelopes[partIndex]
+        val previous = host.fedEnvelopes[ordinal]
         if (fedCount > 0 && (envelopes.size < fedCount || previous == null || envelopes.take(fedCount) != previous)) {
             host.resetForRestart()
             fedCount = 0
         }
+        // 归属幂等重登记（先登记后投喂——面出现前归属已定；下标漂移时这里就是自愈点）
+        envelopes.forEach { envelope ->
+            when (val message = A2uiEnvelopeMapper.parse(envelope)) {
+                is A2uiCreateSurfaceMessage -> host.owner[message.surfaceId] = partIndex
+                is A2uiDeleteSurfaceMessage -> host.owner.remove(message.surfaceId)
+                else -> Unit
+            }
+        }
         while (fedCount < envelopes.size) {
             val message = A2uiEnvelopeMapper.parse(envelopes[fedCount])
-            // 归属登记在建面/删面信封上（先登记后投喂——面出现前归属已定）
-            if (message is A2uiCreateSurfaceMessage) host.owner[message.surfaceId] = partIndex
-            if (message is A2uiDeleteSurfaceMessage) host.owner.remove(message.surfaceId)
             val ok = message != null && runCatching { host.processor.processMessage(message) }.isSuccess
             fedCount++
-            host.fed[partIndex] = fedCount
-            host.fedEnvelopes[partIndex] = envelopes.take(fedCount)
+            host.fed[ordinal] = fedCount
+            host.fedEnvelopes[ordinal] = envelopes.take(fedCount)
             if (!ok) {
-                host.rejected[partIndex] = true
+                host.rejected[ordinal] = true
                 break
             }
         }
@@ -162,6 +170,7 @@ private fun A2uiCardStreamingPreview() {
         A2uiCard(
             ChatMessagePart.A2ui(A2uiProtocol.OPEN_TAG),
             partIndex = 0,
+            ordinal = 0,
             host = A2uiCardHost(LocalContext.current, A2uiActionBus()),
         )
     }
@@ -177,6 +186,7 @@ private fun A2uiCardClosedPreview() {
                     "https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json\"}}]</a2ui-json>",
             ),
             partIndex = 0,
+            ordinal = 0,
             host = A2uiCardHost(LocalContext.current, A2uiActionBus()),
         )
     }

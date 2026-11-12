@@ -48,16 +48,23 @@ internal class A2uiCardHost(context: Context, bus: A2uiActionBus) {
         ),
     )
 
-    // partIndex → 已投喂信封数（增量投喂游标——createSurface 重复投喂会被拒，只喂新到者）
+    // ⚠ 账本键 = **A2ui 分片序号**（消息内第几张卡），不是绝对 partIndex（M2.5 修复）：
+    // partIndex 在「流式态」与「落库回读态」之间会漂移——落库收尾 finalParts 丢弃空白 Text 分片，
+    // 其后所有分片下标前移；宿主进程级常驻（回 home / 按返回退出再进，进程未死），旧下标的账本
+    // 与新下标的查询对不上 ⇒ 从零重投 ⇒ 对已存在 surfaceId 重复 createSurface 被拒 ⇒ 卡降级。
+    // A2ui 分片序号不受空白 Text 增删影响，是跨两种形态稳定的身份。
+
+    // 卡序号 → 已投喂信封数（增量投喂游标——createSurface 重复投喂会被拒，只喂新到者）
     val fed = mutableStateMapOf<Int, Int>()
 
-    // partIndex → 已投喂信封串快照（段重启检测：新内容不以旧前缀开头 = steer 重吐，整账本重置）
+    // 卡序号 → 已投喂信封串快照（段重启检测：新内容不以旧前缀开头 = steer 重吐，整账本重置）
     val fedEnvelopes = mutableStateMapOf<Int, List<String>>()
 
-    // partIndex → 拒收降级标记（元素级隔离：一个块烂不影响别的块）
+    // 卡序号 → 拒收降级标记（元素级隔离：一个块烂不影响别的块）
     val rejected = mutableStateMapOf<Int, Boolean>()
 
-    // surfaceId → 建面所在的 partIndex（渲染归属：各卡只画自己块里建的面；deleteSurface 时摘除）
+    // surfaceId → 建面所在的 partIndex（渲染归属：各卡只画自己块里建的面；deleteSurface 时摘除）。
+    // 值仍是绝对 partIndex（渲染过滤要用当前下标），由各卡每次组合幂等重登记——下标漂移也能自愈。
     val owner = mutableStateMapOf<String, Int>()
 
     // 段重启纪元：重置后 +1——各卡投喂 LaunchedEffect 挂此键，账本清零后全体重喂
@@ -89,8 +96,7 @@ internal class A2uiCardHost(context: Context, bus: A2uiActionBus) {
         fedEnvelopes.clear()
         rejected.clear()
         restartEpoch.intValue++
-    }
-}
+    }}
 
 // A2UI 宿主寄存表（M2.1 修复：宿主出组合域）：messageId → host，访问序 LRU 上限 [limit]——
 // 出屏不销毁（状态/首帧全高两修的根基）；被淘汰的宿主回屏重建 = 回到模型原值（同修复前行为，可接受降级）。
