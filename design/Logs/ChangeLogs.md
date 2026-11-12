@@ -25,6 +25,14 @@
 - **影响**：纯文档立项，未动源码；T1–T3 待用户拍板排期。
 - **连带文档**：功能/事件流方言桥/{方案.md, 待办清单.md} 新建 + design/docs/待办清单.md #87 + FILETREE（功能区一行）+ 本条。
 
+## 2026-11-12 · A2UI M2.6（#86）：卡壳吃表面引擎——与代码块完全同款（颗粒/描边/毛玻璃），不动 A2UI 内部色
+
+- **用户裁定**：A2UI 卡是气泡内嵌内容块，外观与代码块完全同款——噪声颗粒、发丝描边、毛玻璃都吃到；**颜色仍是 A2UI 渲染器自己赋予的 Material 色，壳只叠一层玻璃，不换内脏色**；不做例外、不新增槽位（按代码块槽走，D17 合规）。
+- **改法**：`A2uiCard.kt` 新增 `A2uiShell(hazeState) { content }` 私有壳——`LocalSurfaceEngine.surface(SurfaceSlot.CodeBlock, haze).respectMessageSurface()` + `Modifier.surface(style, MaterialTheme.shapes.large, haze)`，与 `MarkdownCodeBlock` 逐字同款；**三处全吃**：卡本体（A2uiSurface 外壳）、占位行（卡片生成中）、降级源码块（⚠ 被拒/未完成）——后两者原是裸 `surfaceVariant` 素脸；hazeState 经 `AssistantContentBlock` 从 `config.hazeState` 下传。「显示消息气泡」门同走（关 = 颗粒态隐身/玻璃态无色玻璃，与气泡/代码块一致）。
+- **边界**：官方渲染器内部组件（按钮/chips/输入框/文字色）仍走 MaterialTheme——app 色板已换肤自动跟主题；壳是壳、内脏是内脏，愈合器零新增耦合。
+- **验证**：`:feature:chat` 单测全绿 + `lineGate` 硬门 + `:app:compileDebugKotlin` 绿；**未出包（用户令「做完编验证不要出包」）**。观感复验归用户（卡/代码块并排看：颗粒、描边、毛玻璃一致）。
+- **连带文档**：A2UI实现.md + 分家台账 T2.8 + FILETREE（A2uiCard 行）+ 本条。
+
 ## 2026-11-12 · A2UI M2.5 修复（#86）：回 home / 退出重进后卡片消失——宿主账本按不稳定 partIndex 记账
 
 - **用户实报（完整流程：全部生成 + 落库之后）**：正文还在，A2UI 卡没了；回 home 再回来、退出应用再进都复现。

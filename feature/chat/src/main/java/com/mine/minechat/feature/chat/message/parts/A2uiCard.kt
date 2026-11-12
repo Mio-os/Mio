@@ -4,13 +4,11 @@ import androidx.a2ui.model.protocol.A2uiCreateSurfaceMessage
 import androidx.a2ui.model.protocol.A2uiDeleteSurfaceMessage
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.a2ui.A2uiSurface
 import androidx.compose.runtime.Composable
@@ -25,9 +23,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.a2ui.A2uiEnvelopeReader
+import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
+import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.model.A2uiProtocol
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.A2uiActionBus
+import dev.chrisbanes.haze.HazeState
 
 // A2UI 卡片渲染（方案档案 D4 + M2 跨块编排）：
 // - 占位：块开且尚无已闭合信封 → 固定小占位行（占位已在，不参与高度轨迹）；
@@ -36,7 +38,13 @@ import com.mine.minechat.feature.chat.A2uiActionBus
 // - 归属：消息级共享 processor（A2uiCardHost，M2）——后块可编排前块的面；各卡只画自己块建的面；
 // - 降级：流结束仍未闭合 / 信封解析或投喂被拒 → 原文源码块（半截落库语义，元素级隔离不连坐）。
 @Composable
-internal fun A2uiCard(part: ChatMessagePart.A2ui, partIndex: Int, ordinal: Int, host: A2uiCardHost) {
+internal fun A2uiCard(
+    part: ChatMessagePart.A2ui,
+    partIndex: Int,
+    ordinal: Int,
+    host: A2uiCardHost,
+    hazeState: HazeState?,
+) {
     val streaming = LocalBodyStreaming.current
     val envelopes = remember(part.raw) {
         runCatching { A2uiEnvelopeReader.readClosed(A2uiEnvelopeReader.blockBodyOf(part.raw)) }
@@ -45,21 +53,26 @@ internal fun A2uiCard(part: ChatMessagePart.A2ui, partIndex: Int, ordinal: Int, 
     val rejected = host.rejected[ordinal] ?: false
 
     when {
-        rejected -> A2uiSourceBlock(part.raw, "⚠ 卡片格式被拒")
-        !streaming && !part.closed -> A2uiSourceBlock(part.raw, "⚠ 卡片未完成")
-        envelopes.isEmpty() -> A2uiPlaceholder()
-        else -> A2uiSurfaceHost(envelopes, partIndex, ordinal, host)
+        rejected -> A2uiSourceBlock(part.raw, "⚠ 卡片格式被拒", hazeState)
+        !streaming && !part.closed -> A2uiSourceBlock(part.raw, "⚠ 卡片未完成", hazeState)
+        envelopes.isEmpty() -> A2uiPlaceholder(hazeState)
+        else -> A2uiSurfaceHost(envelopes, partIndex, ordinal, host, hazeState)
     }
 }
 
-// 占位行：块开但还没有已闭合信封——固定小尺寸，不随流抖动
+// A2UI 卡壳（M2.6 用户裁定：与代码块完全同款 = CodeBlock 槽表面——颗粒/发丝描边/毛玻璃；
+// 颜色仍是 A2UI 渲染器自己赋予的 Material 色，壳只叠一层玻璃不换内脏色；「显示消息气泡」门同走）。
 @Composable
-private fun A2uiPlaceholder() {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.padding(vertical = 2.dp),
-    ) {
+private fun A2uiShell(hazeState: HazeState?, content: @Composable () -> Unit) {
+    val contour = MaterialTheme.shapes.large
+    val style = LocalSurfaceEngine.current.surface(SurfaceSlot.CodeBlock, hazeState).respectMessageSurface()
+    Box(modifier = Modifier.fillMaxWidth().surface(style, contour, hazeState)) { content() }
+}
+
+// 占位行：块开但还没有已闭合信封——固定小尺寸，不随流抖动（壳与卡同款表面）
+@Composable
+private fun A2uiPlaceholder(hazeState: HazeState?) {
+    A2uiShell(hazeState) {
         Text(
             text = "卡片生成中…",
             style = MaterialTheme.typography.bodySmall,
@@ -79,6 +92,7 @@ private fun A2uiSurfaceHost(
     partIndex: Int,
     ordinal: Int,
     host: A2uiCardHost,
+    hazeState: HazeState?,
 ) {
     val streaming = LocalBodyStreaming.current
     val restartEpoch = host.restartEpoch.intValue
@@ -121,22 +135,21 @@ private fun A2uiSurfaceHost(
     } else {
         Modifier.fillMaxWidth()
     }
-    Column(
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = growthModifier,
-    ) {
-        mine.forEach { surface -> key(surface.id) { A2uiSurface(surfaceModel = surface) } }
+    // 卡壳与代码块同款（M2.6）：颗粒/描边/毛玻璃由表面引擎收口，A2UI 内部组件色原样透出
+    A2uiShell(hazeState) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = growthModifier,
+        ) {
+            mine.forEach { surface -> key(surface.id) { A2uiSurface(surfaceModel = surface) } }
+        }
     }
 }
 
-// 降级源码块：未完成/被拒的块原文直出（等宽小字），不吞不留死占位
+// 降级源码块：未完成/被拒的块原文直出（等宽小字），不吞不留死占位（壳与卡同款表面）
 @Composable
-private fun A2uiSourceBlock(raw: String, caption: String) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+private fun A2uiSourceBlock(raw: String, caption: String, hazeState: HazeState?) {
+    A2uiShell(hazeState) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(caption, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
             Text(
@@ -152,14 +165,14 @@ private fun A2uiSourceBlock(raw: String, caption: String) {
 @Preview(showBackground = true)
 @Composable
 private fun A2uiPlaceholderPreview() {
-    MaterialTheme { A2uiPlaceholder() }
+    MaterialTheme { A2uiPlaceholder(hazeState = null) }
 }
 
 @Preview(showBackground = true)
 @Composable
 private fun A2uiSourceBlockPreview() {
     MaterialTheme {
-        A2uiSourceBlock("<a2ui-json>[{\"version\":\"v0.9.1\",", "⚠ 卡片未完成")
+        A2uiSourceBlock("<a2ui-json>[{\"version\":\"v0.9.1\",", "⚠ 卡片未完成", hazeState = null)
     }
 }
 
@@ -172,6 +185,7 @@ private fun A2uiCardStreamingPreview() {
             partIndex = 0,
             ordinal = 0,
             host = A2uiCardHost(LocalContext.current, A2uiActionBus()),
+            hazeState = null,
         )
     }
 }
@@ -188,6 +202,7 @@ private fun A2uiCardClosedPreview() {
             partIndex = 0,
             ordinal = 0,
             host = A2uiCardHost(LocalContext.current, A2uiActionBus()),
+            hazeState = null,
         )
     }
 }

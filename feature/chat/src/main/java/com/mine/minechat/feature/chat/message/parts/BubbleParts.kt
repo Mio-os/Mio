@@ -108,8 +108,7 @@ internal fun BubbleParts(
                         is MessagePartBlock.ThinkingBlock -> ProcessFoldRow(block.steps, hazeState = haze)
                         is MessagePartBlock.ContentBlock -> AssistantContentBlock(
                             block, config, messageId, a2uiHost, a2uiOrdinals[block.partIndex] ?: 0,
-                        )
-                    }
+                        )                    }
                 }
             }
         }
@@ -144,7 +143,7 @@ private fun AssistantContentBlock(
             is ChatMessagePart.Deliverable -> Unit
             // A2UI 卡片（M2：partIndex 标渲染归属、ordinal 标账本身份；宿主由 BubbleParts 按消息建——含 A2ui part 必非空）
             is ChatMessagePart.A2ui if a2uiHost != null ->
-                A2uiCard(part, block.partIndex, a2uiOrdinal, a2uiHost)
+                A2uiCard(part, block.partIndex, a2uiOrdinal, a2uiHost, config.hazeState)
             else -> Unit
         }
     }
