@@ -29,6 +29,12 @@ Rules:
 - Bind dynamic values with {"path":"/json/pointer"} and put the data under updateDataModel; literals may be used directly.
 - Keep prose outside the tags. Do not wrap the tags in code fences. Do not emit the tags unless you intend a card.
 - If the card is no longer needed, send {"version":"v0.9.1","deleteSurface":{"surfaceId":"main"}}.
+- Card interactions come back to you as the next user message in the machine-generated form:
+  [a2ui-action] {"name":"<event name>","context":{...}}
+  "name" is the event you declared on the Button; "context" carries the values resolved at tap time.
+  Treat it as the user's answer carried by that action and continue the task from there.
+- You may update a card across several blocks in the same reply (e.g. a later block sends updateDataModel or
+  updateComponents for a surface created in an earlier block). Keep one surfaceId per logical card.
 
 Basic catalog components (variant values in parentheses):
 - Text(text, variant: h1|h2|h3|h4|h5|caption|body)

@@ -16,6 +16,7 @@ import com.mine.minechat.feature.chat.ChatScopedHostFactory
 import com.mine.minechat.feature.chat.ChatSessionNavigator
 import com.mine.minechat.feature.chat.HeadlessTurnRunner
 import com.mine.minechat.feature.chat.ChatViewModel
+import com.mine.minechat.feature.chat.A2uiActionBus
 import com.mine.minechat.feature.chat.AgentEventWiring
 import com.mine.minechat.feature.chat.AutomationDeliverWiring
 import com.mine.minechat.feature.chat.SessionDeletion
@@ -181,4 +182,6 @@ val chatModule = module {
     single<AutomationDeliverWiring> { AutomationDeliverWiring(get(), get<ChatGenerationHost>().programmaticTurns) }
     // 事件喂回 v2：收 AgentEventBus → 2s 合并 → 内核 submit(source=JOB|SUBAGENT)
     single<AgentEventWiring> { AgentEventWiring(get(), get<ChatGenerationHost>().programmaticTurns) }
+    // A2UI 卡片交互总线（M2）：A2uiCardHost 拦截器投递 → ChatScreen 挂载点消费成程序化一轮（EXTERNAL）
+    single { A2uiActionBus() }
 }

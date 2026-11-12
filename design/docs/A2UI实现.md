@@ -39,14 +39,22 @@
 - Room：`message_part.type = "a2ui"`，content = raw（自由字面量，无 schema 变更）；护栏 = MessagePartTypeContractTest（7 常量）+ MessagePartTypeCoverageTest（a2ui 样本往返）。
 - 内核 wire：`{"type":"a2ui","raw":…}`（KernelWireParts.kt，KernelWire 拆件守 300 硬门）；KernelWireTest 八型往返。
 
-## 4. 未做与边界（M2/M3，见方案档案分期）
+## 4. M2（2026-11-12 落地）：action 回传 + 跨块编排
 
-- **按钮 action 回传未接回回合**（outboundEvents 通道已备，M2 走 kernel 轮内注入）；openUrl 同为桩。
-- **跨块同 surface 编排 / regenerate 卡片重建** = M2。
-- **Express 格式 / 自定义 catalog（designsystem 映射）/ 协议 1.0** = M3（触发 = 官方动作）。
-- 一个块 = 一张卡（一 surfaceId 块内自洽）；多块多卡各自独立。
+- **action 回传链路**：按钮点击 → `A2uiActionInterceptor`（processor 工厂第二参，官方拦截点）在点击现场投 `A2uiActionBus`（进程级单例，提问卡 QuestionBus 同款拓扑——避免回调穿五层渲染树）→ ChatScreen `A2uiActionMount` 消费 → `ChatViewModel.onA2uiAction` → `ChatProgrammaticTurns.submit(EXTERNAL)`——**生成中内核排队，本轮收口后消费**。action → 用户消息文本 `[a2ui-action] {"name":"…","context":{…}}`（可见可追溯；GenUiInstructions 教模型认识该格式）。
+- **跨块同 surface**：`A2uiCardHost` 消息级宿主（BubbleParts 按 messageId remember，仅含 A2ui part 的消息才建）——共享 processor + `owner` 归属账本（surfaceId→partIndex）：后块 updateComponents/updateDataModel/deleteSurface 可编排前块的面；各卡只画自己块建的面。**regenerate = 新版本行新 messageId ⇒ 新宿主自然重建**（无需 deleteSurface 手术）；滚动离屏再回 = 宿主重建 + 全量重喂 = 卡片原地恢复。
+- **插话段重启**（steer 清 parts 重长）：卡内投喂前做**信封前缀对拍**（fed/fedEnvelopes 快照）——新内容不以旧前缀开头 = 段重启 → `resetForRestart()` 删旧面清账本 + `restartEpoch` 纪元 → 全体卡从零重喂（不修则同 surfaceId 重吐被拒 → 假降级）。
+- **openUrl 已真开**：默认 `Functions(context)` 内置 `IntentUrlOpener`（ACTION_VIEW + CATEGORY_BROWSABLE 白名单）——M1 即生效，M2 验证收案。
 
-## 5. 验收与走查
+## 5. 未做与边界（M3，见方案档案分期）
+
+- **Express 格式 / 自定义 catalog（designsystem 映射）/ 协议 1.0（双向函数调用）** = M3（触发 = 官方动作）。
+- 媒体三渲染器（Image/Video/AudioPlayer）仍为空桩——图/视/音走 Coil/Media3 = 远期。
+- 按钮 action 的 context 值是**点击现场解析值**（渲染器解析 `{"path"}` 绑定后的值），不是模型原文字面。
+
+## 6. 验收与走查
 
 - 机器侧全绿：core:a2ui 23 例（分裂器 9 + 读取器 14）+ 触面模块单测 + lineGate 硬门 + assembleDebug。
-- **真机走查（归用户）**：① 默认预设 → 开「Gen-UI」条目 → 让模型出一张含 Button/TextField 的卡 → 占位 → 卡片渐进长出 → 点击按钮无反应属预期（M2）；② 关条目 → 模型不再吐标签、消息流零变化；③ 流式中断 → 该块降级源码块；④ 重开会话 → 卡片从库恢复渲染。
+- **真机走查（归用户）**：① 默认预设 → 开「Gen-UI」条目 → 让模型出一张含 Button/TextField 的卡 → 占位 → 卡片渐进长出；② **点按钮 → 出现 `[a2ui-action]` 用户消息 → 模型接着办**（生成中点 = 排队，收口后消费）；③ 关条目 → 模型不再吐标签、消息流零变化；④ 流式中断 → 该块降级源码块；⑤ 重开会话 → 卡片从库恢复渲染；⑥ **插话打断出卡中的回复再续 → 新卡重建不降级**。
+
+（M1 版本的 §4/§5 已并入上文 §4/§5。）

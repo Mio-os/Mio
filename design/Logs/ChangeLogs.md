@@ -10,6 +10,17 @@
 - **插曲（环境取证）**：打标签时 `.git` 写入被拒，实跑 ACL 诊断脚本（diagnose-windows-sandbox-acl）判定 `NOT_THIS_CLASS`（用户对 .git FullControl、无外来包 ACE）——定罪为 DSH 工作区写模式刻意挡 `.git`，切完全访问后标签一次成功；报告存 `D:\Mine\acl-reports\`。
 - **后续**：正式开工时另立方案档案（`design/功能/A2UI/方案.md`）+ 分家台账 + FILETREE。
 
+## 2026-11-12 · A2UI M2 落地（#86）：按钮 action 回传接回回合 + 跨块同 surface 编排 + 插话段重启
+
+- **用户令**：继续 M2（M1 机器面全绿后连做，装机仍挂真机未连）。
+- **action 回传（T2.1，方案档案 D7 收口）**：`A2uiActionBus`（新，进程级单例——提问卡 QuestionBus 同款拓扑，避免回调穿五层渲染树）+ `A2uiCardHost` 经官方拦截点 `A2uiActionInterceptor`（processor 工厂第二参）在点击现场投递 → ChatScreen `A2uiActionMount` 消费 → `ChatViewModel.onA2uiAction` → `ChatProgrammaticTurns.submit(EXTERNAL)`——**生成中内核排队、本轮收口后消费**（程序化轮通道天然语义，无需插话 drain）；action → 用户消息文本 `[a2ui-action] {"name":"…","context":{…}}`（可见可追溯，手写小 JSON 发射器序列化 context Any? 树）；GenUiInstructions 补该格式规则 + 跨块编排提示。**openUrl 验证已真开**：默认 `Functions(context)` 内置 `IntentUrlOpener`（ACTION_VIEW + CATEGORY_BROWSABLE），M1 即生效零代码。
+- **跨块同 surface（T2.2，方案档案 D9 收口）**：`A2uiCardHost` 消息级宿主（新，message/parts）——共享 processor + `owner` 归属账本（surfaceId→partIndex）：后块 updateComponents/updateDataModel/deleteSurface 可编排前块的面，各卡只画自己块建的面；BubbleParts 按 messageId remember（仅含 A2ui part 才建）——**regenerate = 新版本行新 id = 新宿主自然重建**；**插话段重启**：信封前缀对拍（fed/fedEnvelopes 快照）检测 steer 清 parts 后重吐 → `resetForRestart()` 删旧面清账本 + `restartEpoch` 纪元 → 全体卡从零重喂（不修则同 surfaceId 重吐被 processor 拒 → 假降级）。
+- **改面**：A2uiCard（签名 part+partIndex+host；投喂挂 restartEpoch 键；渲染 owner 过滤）/ BubbleParts（宿主创建 + collectMessages 单点 + 下传）/ ChatViewModel（onA2uiAction）/ ChatScreen（A2uiActionMount）/ ChatModule（bus 单例）/ GenUiInstructions（action 格式 + 跨块规则）。
+- **验证**：`:feature:chat` 单测全绿 + `lineGate` 硬门过 + `assembleDebug` 绿；**装机未完成：adb 无设备**（包已出）。**真机走查归用户**（新增两条：点按钮出 `[a2ui-action]` 消息且模型接着办 / 插话打断出卡回复再续新卡重建不降级）。
+- **连带文档**：方案档案 §6 实施记录 + A2UI实现.md（§4 M2 / §5 边界 / §6 走查六条）+ 分家台账 M2 销号 + FILETREE（A2uiActionBus/A2uiCardHost 新行 + A2uiCard/BubbleParts/ChatViewModel/ChatScreen/ChatModule/GenUiInstructions 行改）+ 待办清单 #86 状态 + 本条。
+
+
+
 ## 2026-11-12 · A2UI 正式迁入 M1 全链（#86）：core:a2ui 自研愈合器（独立可删位）+ A2ui part + 管线接线 + 默认预设内置条目 gen-ui（默认关）+ feature:chat 渲染卡
 
 - **用户令**：准备在正式版迁入 A2UI；愈合器自研且单独放一个位置（谷歌日后出 Kotlin 版即删）；A2UI 格式写进默认预设添加内置条目「gen-ui」默认关闭。

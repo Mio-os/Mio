@@ -203,6 +203,9 @@ fun ChatScreen(
     // 模型提问卡（#72 M4）：QuestionBus pending 队首弹窗，作答回落 bus resolve
     AskUserMount()
 
+    // A2UI 卡片交互挂载点（M2）：总线 action → 程序化一轮（EXTERNAL；生成中内核排队）
+    A2uiActionMount(onSubmit = viewModel::onA2uiAction)
+
     // 富内容激活层：全局唯一活 WebView 全屏覆盖，挂根处随激活态显隐
     RichContentActivationLayer(host = richHost)
 }
@@ -230,5 +233,14 @@ private fun AskUserMount(bus: com.mine.minechat.core.domain.tool.QuestionBus = k
             question = question,
             onAnswer = { answer -> bus.answer(question.id, answer) },
         )
+    }
+}
+
+// A2UI 卡片交互挂载点（M2）：collect A2uiActionBus（进程级单例，A2uiCardHost 拦截器在点击现场投递），
+// action → 用户消息文本 → viewModel 程序化提交。总线在聊天页可见期才收听——点击只发生在屏上，零丢失窗口。
+@Composable
+private fun A2uiActionMount(bus: A2uiActionBus = koinInject(), onSubmit: (String) -> Unit) {
+    LaunchedEffect(bus) {
+        bus.actions.collect { action -> onSubmit(action.toUserText()) }
     }
 }

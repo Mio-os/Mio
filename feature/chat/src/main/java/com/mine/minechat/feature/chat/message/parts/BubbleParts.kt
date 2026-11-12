@@ -8,11 +8,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
@@ -24,6 +26,7 @@ import com.mine.minechat.feature.chat.message.MessageDisplayConfig
 import com.mine.minechat.feature.chat.message.UserBodyBubble
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.ProvideRichContentContext
 import com.mine.minechat.feature.chat.message.parts.respectMessageSurface
+import org.koin.compose.koinInject
 
 // 新消息体渲染器（2026-11-08 拍板）：助手 = 唯一外壳气泡装全部——过程折叠行 + 正文直排交替，
 // 正文/成果一律不折；用户消息走旧分派原样（无思考/工具）。旧渲染路径（MessagePartBlocks/
@@ -68,6 +71,18 @@ internal fun BubbleParts(
     val haze = config.hazeState
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.AssistantBubble, haze).respectMessageSurface()
     val shape = RoundedCornerShape(16.dp)
+    // A2UI 消息级宿主（M2 跨块编排）：仅含 A2ui part 的消息才建（processor + 归属账本）；
+    // 按 messageId remember——regenerate 新版本行 = 新 id = 新宿主自然重建；collectMessages 单点（共享 processor 只喂一次）
+    val a2uiHost = if (renderParts.any { it is ChatMessagePart.A2ui }) {
+        val context = LocalContext.current
+        val actionBus = koinInject<com.mine.minechat.feature.chat.A2uiActionBus>()
+        remember(messageId) { A2uiCardHost(context, actionBus) }
+    } else {
+        null
+    }
+    if (a2uiHost != null) {
+        LaunchedEffect(a2uiHost) { a2uiHost.processor.collectMessages() }
+    }
     Surface(
         shape = shape,
         // 填充/描边全由 Modifier.surface 收口，Surface 只做壳（同旧气泡写法）
@@ -86,7 +101,7 @@ internal fun BubbleParts(
                 key(block.foldKey()) {
                     when (block) {
                         is MessagePartBlock.ThinkingBlock -> ProcessFoldRow(block.steps, hazeState = haze)
-                        is MessagePartBlock.ContentBlock -> AssistantContentBlock(block, config, messageId)
+                        is MessagePartBlock.ContentBlock -> AssistantContentBlock(block, config, messageId, a2uiHost)
                     }
                 }
             }
@@ -96,7 +111,12 @@ internal fun BubbleParts(
 
 // 助手内容块分派：正文直排（无二级气泡）；交付卡不进消息流（交付栏统一渲染）
 @Composable
-private fun AssistantContentBlock(block: MessagePartBlock.ContentBlock, config: MessageDisplayConfig, messageId: String) {
+private fun AssistantContentBlock(
+    block: MessagePartBlock.ContentBlock,
+    config: MessageDisplayConfig,
+    messageId: String,
+    a2uiHost: A2uiCardHost?,
+) {
     ProvideRichContentContext(
         messageId, block.partIndex, config.mermaidEnabled, config.richHtmlEnabled,
     ) {
@@ -114,8 +134,9 @@ private fun AssistantContentBlock(block: MessagePartBlock.ContentBlock, config: 
             is ChatMessagePart.Document -> DocumentAttachment(part.fileName)
             is ChatMessagePart.Summary -> SummaryBlock(part, config)
             is ChatMessagePart.Deliverable -> Unit
-            // A2UI 卡片（stableKey = messageId:partIndex——流式期 part 实例每 delta 换新，processor 跨实例存活）
-            is ChatMessagePart.A2ui -> A2uiCard(part, stableKey = "$messageId:${block.partIndex}")
+            // A2UI 卡片（M2：partIndex 标渲染归属；宿主由 BubbleParts 按消息建——含 A2ui part 必非空）
+            is ChatMessagePart.A2ui if a2uiHost != null ->
+                A2uiCard(part, block.partIndex, a2uiHost)
             else -> Unit
         }
     }

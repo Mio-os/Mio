@@ -3,6 +3,7 @@ package com.mine.minechat.feature.chat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.RunSource
 import com.mine.minechat.feature.chat.composer.onAddPastedText
 import com.mine.minechat.feature.chat.composer.onRemoveAttachment
 import com.mine.minechat.feature.chat.message.SavedScrollStore
@@ -105,6 +106,17 @@ class ChatViewModel internal constructor(
     fun onEditQueued(id: String) = host.onEditQueued(id)
 
     fun onRegenerate(messageId: String) = host.onRegenerate(messageId)
+
+    // A2UI 卡片按钮回传（M2，方案档案 D7 收口）：action 文本 → 程序化一轮（EXTERNAL 源——
+    // 非用户键入但用户可见可追溯；生成中内核排队，本轮收口后消费）。空会话无卡可点，静默返回。
+    fun onA2uiAction(text: String) {
+        val sessionId = uiState.value.sessionId ?: return
+        host.programmaticTurns.submit(
+            sessionId = sessionId,
+            parts = listOf(ChatMessagePart.Text(text)),
+            source = RunSource.EXTERNAL,
+        )
+    }
 
     fun onSwipeVersion(messageId: String, delta: Int) = host.onSwipeVersion(messageId, delta)
 
