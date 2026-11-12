@@ -25,6 +25,16 @@
 - **影响**：纯文档立项，未动源码；T1–T3 待用户拍板排期。
 - **连带文档**：功能/事件流方言桥/{方案.md, 待办清单.md} 新建 + design/docs/待办清单.md #87 + FILETREE（功能区一行）+ 本条。
 
+## 2026-11-13 · A2UI M2.7 修复（#86）：回 home 重进卡消失终判——收集循环挂组合域，官方 finally 清面
+
+- **用户实报**：重启（冷启）卡正常，但回 home 再回来重组时卡又没了——M2.5 修复后仍复现，用户令打探针出 debug 包装机取证。
+- **探针现场（A2uiProbe 五点布防，真机流水）**：首次组合 feed n=1..3 ok → surfaces=1 mine=1 卡正常；回 home → `collect exit`（收集随 activity 销毁被取消）→ 回来重组：`fed=3 owner=main->2 账本全在，但 surfaces=0`——面从处理器蒸发，投喂键没变不重喂 → 卡渲染空壳。
+- **官方源码定罪（A2uiCoreMessageProcessor.collectMessages）**：`finally { surfaceGroup.clear() + dispose() }`——**收集循环一退出就清空全部面**（官方 dispose 契约，防泄漏）；官方文档明示 collectMessages 必须住「宿主生命周期 scope（点名 ViewModel 级）」。**我的病根 = 收集器挂在组合域 LaunchedEffect**——activity 销毁取消收集 → 官方清面 → 回屏账本在面没了。M2.1 设计时「activeSurfaces 是 StateFlow 无收集者也保得住面」的假设被官方 finally 击破。
+- **修法**：收集循环搬进**宿主自己的进程级 scope**（`CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)`，init 即启动、永不随组合死——宿主住寄存表 = 消息级生命周期，正是官方 ViewModel 等价物）；`collectOnce` 单点闸连同 `collecting` 标志整体退役（不再有第二次启动，闸无存在意义）；寄存表 LRU 逐出前 `host.dispose()`（scope.cancel → 官方 finally 清面释放，淘汰不留泄漏）。
+- **探针保留**：A2uiProbe 五点（TODO(debug) 结案后删）随本版装机，用户真机复验通过后结案删除。
+- **验证**：`:feature:chat` 单测全绿 + `lineGate` + debug 出包装机（minechat-debug-20261113-00-10.apk，与 release 同签名覆盖装数据保留）。真机复验归用户：回 home → 回来 → 卡在、可交互。
+- **连带文档**：A2UI实现.md（收集循环生命周期铁律）+ 分家台账 T2.9 + FILETREE（A2uiCardHost/BubbleParts 行）+ 本条。
+
 ## 2026-11-12 · A2UI M2.6（#86）：卡壳吃表面引擎——与代码块完全同款（颗粒/描边/毛玻璃），不动 A2UI 内部色
 
 - **用户裁定**：A2UI 卡是气泡内嵌内容块，外观与代码块完全同款——噪声颗粒、发丝描边、毛玻璃都吃到；**颜色仍是 A2UI 渲染器自己赋予的 Material 色，壳只叠一层玻璃，不换内脏色**；不做例外、不新增槽位（按代码块槽走，D17 合规）。

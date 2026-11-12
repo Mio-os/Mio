@@ -16,8 +16,14 @@ import androidx.compose.material3.a2ui.catalog.MaterialA2uiBasicCatalogV1Default
 import androidx.compose.material3.a2ui.catalog.materialA2uiBasicCatalogV1
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.feature.chat.A2uiActionBus
 import com.mine.minechat.feature.chat.A2uiActionEvent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 // A2UI 消息级渲染宿主（M2，方案档案 D9）：一条消息共享一个 processor——跨块同 surface 编排的根基
@@ -70,24 +76,26 @@ internal class A2uiCardHost(context: Context, bus: A2uiActionBus) {
     // 段重启纪元：重置后 +1——各卡投喂 LaunchedEffect 挂此键，账本清零后全体重喂
     val restartEpoch = mutableIntStateOf(0)
 
-    // collectMessages 单点闸：宿主常驻后，回屏的 LaunchedEffect 会再次触发收集——
-    // 重复收集同一 processor 的内部队列属未定义行为，此闸保证全进程至多一个在飞收集协程
-    //（出屏取消时 finally 复位，回屏重启；activeSurfaces 是 StateFlow，无收集者也保得住已算好的面）。
-    private var collecting = false
+    // 收集循环宿主 scope（M2.7 修复，真机探针实锤 + 官方源码定罪）：官方契约 = collectMessages
+    // 必须住在「宿主生命周期」scope（文档点名 ViewModel 级）——**绝不能挂组合域**（LaunchedEffect）：
+    // 收集循环退出时官方 finally 会 surfaceGroup.clear() 清空全部面（dispose 契约，防泄漏），
+    // 回 home → activity 销毁取消收集 → 面全清 → 回屏后账本在面没了 = 卡消失。
+    // 宿主住进程级寄存表 = 消息级生命周期，创建即启动收集，LRU 淘汰时 [dispose] 取消 → 官方清面释放。
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    /** 单点收集：已在收集则直接返回（宿主常驻跨多段组合域的唯一入口） */
-    suspend fun collectOnce() {
-        if (collecting) return
-        collecting = true
-        try {
-            processor.collectMessages()
-        } finally {
-            collecting = false
-        }
+    init {
+        scope.launch { processor.collectMessages() }
+    }
+
+    /** 淘汰释放（寄存表 LRU 逐出时调）：取消收集循环 → 官方 finally 清面；宿主随 GC 走 */
+    fun dispose() {
+        scope.cancel()
     }
 
     /** 段重启（插话 steer 后同消息重吐卡）：删本宿主全部面 + 清账本；各卡经 restartEpoch 重新从零投喂 */
     fun resetForRestart() {
+        // TODO(debug) A2uiProbe（结案后删）
+        MineLog.w("A2uiProbe", "RESET deleting=${owner.keys.joinToString()}")
         owner.keys.toList().forEach { surfaceId ->
             runCatching { processor.processMessage(A2uiDeleteSurfaceMessage(surfaceId)) }
         }
@@ -100,11 +108,16 @@ internal class A2uiCardHost(context: Context, bus: A2uiActionBus) {
 
 // A2UI 宿主寄存表（M2.1 修复：宿主出组合域）：messageId → host，访问序 LRU 上限 [limit]——
 // 出屏不销毁（状态/首帧全高两修的根基）；被淘汰的宿主回屏重建 = 回到模型原值（同修复前行为，可接受降级）。
+// 淘汰即释放（M2.7）：逐出前 [A2uiCardHost.dispose] 取消收集循环 → 官方 finally 清面防泄漏。
 // 删消息/换会话不挂清理口：LRU 自然淘汰，免三处穿层接线（零冗余防线——一道守卫设在一个位置）。
 // 仅主线程访问（组合域唯一写读方），不加同步。
 internal class A2uiCardHostRegistry(private val limit: Int = 32) {
     private val hosts = object : LinkedHashMap<String, A2uiCardHost>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, A2uiCardHost>?): Boolean = size > limit
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, A2uiCardHost>?): Boolean {
+            val evict = size > limit
+            if (evict) eldest?.value?.dispose()
+            return evict
+        }
     }
 
     fun hostOf(messageId: String, create: () -> A2uiCardHost): A2uiCardHost = hosts.getOrPut(messageId, create)
