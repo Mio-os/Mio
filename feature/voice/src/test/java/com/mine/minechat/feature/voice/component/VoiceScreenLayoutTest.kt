@@ -54,7 +54,6 @@ class VoiceScreenLayoutTest {
                     onApiKeyChange = {},
                     onPathChange = {},
                     onFormatChange = {},
-                    onMaxCharsChange = {},
                 )
             }
         }
@@ -82,7 +81,6 @@ class VoiceScreenLayoutTest {
                     onApiKeyChange = {},
                     onPathChange = {},
                     onFormatChange = {},
-                    onMaxCharsChange = {},
                 )
             }
         }
@@ -109,7 +107,6 @@ class VoiceScreenLayoutTest {
                     onApiKeyChange = {},
                     onPathChange = {},
                     onFormatChange = {},
-                    onMaxCharsChange = {},
                 )
             }
         }
@@ -132,7 +129,6 @@ class VoiceScreenLayoutTest {
                     onApiKeyChange = {},
                     onPathChange = {},
                     onFormatChange = {},
-                    onMaxCharsChange = {},
                 )
             }
         }
@@ -155,7 +151,6 @@ class VoiceScreenLayoutTest {
                     onApiKeyChange = {},
                     onPathChange = {},
                     onFormatChange = {},
-                    onMaxCharsChange = {},
                 )
             }
         }

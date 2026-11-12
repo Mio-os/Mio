@@ -74,15 +74,7 @@ class VoiceDetailViewModel(
 
     fun onFormatSelect(format: String) = edit { it.copy(format = format) }
 
-    // 分段上限：写入点夹取在 MIN..MAX，避免 0 进分段器。
-    fun onMaxCharsChange(raw: Int) = edit {
-        it.copy(
-            maxCharsPerSegment = raw.coerceIn(
-                VoiceProfile.MIN_CHARS_PER_SEGMENT,
-                VoiceProfile.MAX_CHARS_PER_SEGMENT,
-            ),
-        )
-    }
+    // 分段上限不进 UI（固定用 VoiceProfile.DEFAULT_MAX_CHARS_PER_SEGMENT）：语音页只留「能用起来」的字段
 
     // 改一份草稿并立即落库（取全表 → 换掉自己 → 存）。
     private fun edit(transform: (VoiceProfile) -> VoiceProfile) {

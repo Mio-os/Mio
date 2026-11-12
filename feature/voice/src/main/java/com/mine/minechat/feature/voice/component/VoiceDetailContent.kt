@@ -11,7 +11,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
 import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.EmptyStateHint
 import com.mine.minechat.core.designsystem.component.OptionPickerItem
@@ -38,7 +37,6 @@ internal fun VoiceDetailContent(
     onApiKeyChange: (String) -> Unit,
     onPathChange: (String) -> Unit,
     onFormatChange: (String) -> Unit,
-    onMaxCharsChange: (String) -> Unit,
 ) {
     val draft = state.draft
     // 空态要双轴居中 ⇒ 需有界高度，故关掉骨架滚动
@@ -66,13 +64,14 @@ internal fun VoiceDetailContent(
                 onApiKeyChange = onApiKeyChange,
                 onPathChange = onPathChange,
                 onFormatChange = onFormatChange,
-                onMaxCharsChange = onMaxCharsChange,
             )
         }
     }
 }
 
 // 表单主体：协议（只读）→ 名称 / 模型 → 连接三项 → 合成专属（仅 TTS）。
+// 占位/long hint一律不写：与提供商配置页同款只留标签，错误才出说明（placeholder 只在真需要提示默认值时用，
+// 语音页的默认值由协议决定、不需要用户记住）。
 @Composable
 private fun VoiceConfigForm(
     draft: VoiceProfile,
@@ -84,7 +83,6 @@ private fun VoiceConfigForm(
     onApiKeyChange: (String) -> Unit,
     onPathChange: (String) -> Unit,
     onFormatChange: (String) -> Unit,
-    onMaxCharsChange: (String) -> Unit,
 ) {
     // 不自套 verticalScroll：滚动由 SettingsPage 骨架承担。
     Column(
@@ -101,41 +99,33 @@ private fun VoiceConfigForm(
             label = stringResource(R.string.voice_create_name),
             value = draft.name,
             onValueChange = onNameChange,
-            placeholder = stringResource(R.string.voice_create_name_placeholder),
         )
 
         EditorTextField(
             label = stringResource(R.string.voice_model),
             value = draft.model,
             onValueChange = onModelChange,
-            placeholder = stringResource(
-                if (draft.kind == VoiceKind.TTS) R.string.voice_model_placeholder
-                else R.string.voice_asr_model_placeholder,
-            ),
-            supportingText = stringResource(R.string.voice_detail_model_hint),
             isError = draft.model.isBlank(),
+            // 只在空值时给一句为什么红，平时不占一行
+            supportingText = if (draft.model.isBlank()) stringResource(R.string.voice_detail_model_hint) else null,
         )
 
-        // 服务地址：清空则回落到协议默认（placeholder 可见）
         EditorTextField(
             label = stringResource(R.string.voice_detail_base_url),
             value = draft.baseUrl,
             onValueChange = onBaseUrlChange,
-            placeholder = draft.protocol.defaultBaseUrl(draft.kind),
         )
 
         EditorTextField(
             label = stringResource(R.string.voice_detail_path),
             value = draft.path,
             onValueChange = onPathChange,
-            placeholder = draft.protocol.defaultPath(draft.kind),
         )
 
         EditorTextField(
             label = stringResource(R.string.voice_create_api_key),
             value = draft.apiKey,
             onValueChange = onApiKeyChange,
-            placeholder = stringResource(R.string.voice_create_api_key_hint),
         )
 
         if (draft.kind == VoiceKind.TTS) {
@@ -144,20 +134,18 @@ private fun VoiceConfigForm(
                 onVoiceChange = onVoiceChange,
                 onInstructionChange = onInstructionChange,
                 onFormatChange = onFormatChange,
-                onMaxCharsChange = onMaxCharsChange,
             )
         }
     }
 }
 
-// TTS 专属：音色 / 风格指令（仅 MiMo）/ 音频格式（弹层单选）/ 单段字符上限。
+// TTS 专属三项：音色 / 风格指令（仅 MiMo）/ 音频格式（弹层单选）。
 @Composable
 private fun TtsOnlyFields(
     draft: VoiceProfile,
     onVoiceChange: (String) -> Unit,
     onInstructionChange: (String) -> Unit,
     onFormatChange: (String) -> Unit,
-    onMaxCharsChange: (String) -> Unit,
 ) {
     var showFormats by remember { mutableStateOf(false) }
 
@@ -165,7 +153,6 @@ private fun TtsOnlyFields(
         label = stringResource(R.string.voice_tts_voice),
         value = draft.voice,
         onValueChange = onVoiceChange,
-        placeholder = stringResource(R.string.voice_tts_voice_placeholder),
     )
 
     // 风格指令：MiMo 专有（作为 user 消息），其余协议无此通道故不显示——避免填了不生效
@@ -175,7 +162,6 @@ private fun TtsOnlyFields(
             value = draft.instruction,
             onValueChange = onInstructionChange,
             minLines = 3,
-            placeholder = stringResource(R.string.voice_tts_instruction_placeholder),
             supportingText = stringResource(R.string.voice_tts_instruction_hint),
         )
     }
@@ -185,18 +171,6 @@ private fun TtsOnlyFields(
         label = stringResource(R.string.voice_tts_format),
         value = draft.format.uppercase(),
         onClick = { showFormats = true },
-    )
-
-    EditorTextField(
-        label = stringResource(R.string.voice_tts_max_chars),
-        value = draft.maxCharsPerSegment.toString(),
-        onValueChange = onMaxCharsChange,
-        keyboardType = KeyboardType.Number,
-        supportingText = stringResource(
-            R.string.voice_tts_max_chars_hint,
-            VoiceProfile.MIN_CHARS_PER_SEGMENT,
-            VoiceProfile.MAX_CHARS_PER_SEGMENT,
-        ),
     )
 
     if (showFormats) {
