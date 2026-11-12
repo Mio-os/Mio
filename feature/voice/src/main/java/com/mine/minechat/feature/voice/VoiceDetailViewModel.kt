@@ -63,6 +63,9 @@ class VoiceDetailViewModel(
 
     fun onVoiceChange(voice: String) = edit { it.copy(voice = voice) }
 
+    // 风格指令（MiMo 的 user message）；空串 = 不发 user 消息
+    fun onInstructionChange(instruction: String) = edit { it.copy(instruction = instruction) }
+
     fun onBaseUrlChange(url: String) = edit { it.copy(baseUrl = url) }
 
     fun onApiKeyChange(key: String) = edit { it.copy(apiKey = key) }

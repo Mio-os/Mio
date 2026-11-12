@@ -7,6 +7,7 @@ import com.mine.minechat.core.model.VoiceProtocol
 interface TtsRepository {
 
     // 合成一段文本为音频字节；text 长度上限由调用方分段，本层不截断；responseFormat 默认 mp3
+    // instruction = 风格指令（空 = 不发）；合成目标文本本身永远不被当指令
     suspend fun synthesize(
         provider: Provider,
         modelName: String,
@@ -14,5 +15,6 @@ interface TtsRepository {
         text: String,
         responseFormat: String = "mp3",
         protocol: VoiceProtocol = VoiceProtocol.OpenAICompat,
+        instruction: String = "",
     ): ByteArray
 }

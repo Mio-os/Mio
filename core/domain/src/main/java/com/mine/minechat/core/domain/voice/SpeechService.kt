@@ -96,6 +96,8 @@ class SpeechService(
             responseFormat = profile.format,
             // 协议族决定报文形态（四键 JSON 直返 vs chat/completions + base64 响应），必须透传
             protocol = profile.protocol,
+            // 风格指令是 user 消息，目标文本才是 assistant 消息（两者不可互换）
+            instruction = profile.instruction,
         )
         if (cache != null && key != null) cache.write(key, audio)
         return audio
@@ -109,6 +111,7 @@ class SpeechService(
         voice = profile.voice,
         format = profile.format,
         maxCharsPerSegment = profile.maxCharsPerSegment,
+        instruction = profile.instruction,
     )
 
     // 方向与必填校验：错误在入口就炸

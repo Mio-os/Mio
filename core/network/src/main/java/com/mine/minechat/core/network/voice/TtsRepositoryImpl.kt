@@ -25,6 +25,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.Base64
 
 // 语音合成客户端（L1 配置级协议族，OpenAI 兼容 POST {base}/audio/speech + MiMo chat 形态）；非流式整段返回字节
+// MiMo 的两条消息角色不可互换：目标文本 = assistant，风格指令 = user（详见 buildMiMoTtsBody）
 class TtsRepositoryImpl(
     http: HttpClients,
 ) : TtsRepository {
@@ -41,6 +42,7 @@ class TtsRepositoryImpl(
         text: String,
         responseFormat: String,
         protocol: VoiceProtocol,
+        instruction: String,
     ): ByteArray = withContext(Dispatchers.IO) {
         require(text.isNotBlank()) { "待合成文本为空" }
         // 语音协议族只有 OpenAI 形态的鉴权与端点约定；Claude/Gemini 无 TTS 端点，显式拒绝
@@ -58,7 +60,7 @@ class TtsRepositoryImpl(
             VoiceProtocol.MiMo -> postAudio(
                 url = Endpoint.baseUrl(provider) + Endpoint.path(provider),
                 provider = provider,
-                payload = buildMiMoTtsBody(modelName, voice, text, responseFormat),
+                payload = buildMiMoTtsBody(modelName, voice, text, responseFormat, instruction),
                 decode = ::parseMiMoTtsAudio,
             )
         }
@@ -102,20 +104,33 @@ internal fun buildTtsBody(
     put("response_format", responseFormat)
 }
 
-// MiMo TTS 请求体：chat/completions 形态——文本进 user message，音色/容器收进顶层 audio 键；voice 为空省略
+// MiMo TTS 请求体：chat/completions 形态。**角色是硬规则**（官方 speech-synthesis-v2.5 文档）：
+// 合成目标文本必须住 role=assistant 的 content（放 user 会被当成「指令」而非播报内容）；
+// user 消息才是可选指令位（风格/音色描述，voicedesign 模型必填），无指令时整条不发；
+// 音色/容器进顶层 audio 键；voice 为空省略
 internal fun buildMiMoTtsBody(
     modelName: String,
     voice: String,
     text: String,
     responseFormat: String,
+    instruction: String = "",
 ): JsonObject = buildJsonObject {
     put("model", modelName)
     put(
         "messages",
         buildJsonArray {
+            // 指令在前（user），目标文本在后（assistant）——顺序即对话形状
+            if (instruction.isNotBlank()) {
+                add(
+                    buildJsonObject {
+                        put("role", "user")
+                        put("content", instruction)
+                    },
+                )
+            }
             add(
                 buildJsonObject {
-                    put("role", "user")
+                    put("role", "assistant")
                     put("content", text)
                 },
             )
@@ -128,6 +143,8 @@ internal fun buildMiMoTtsBody(
             if (voice.isNotBlank()) put("voice", voice)
         },
     )
+    // 显式非流式：本层按整包 base64 取音频，收到 SSE 分片会被当坏 JSON
+    put("stream", false)
 }
 
 // MiMo TTS 响应解析：choices[0].message.audio.data = base64 音频；缺键给可读错误

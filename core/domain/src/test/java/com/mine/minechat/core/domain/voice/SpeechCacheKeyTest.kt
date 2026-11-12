@@ -15,7 +15,8 @@ class SpeechCacheKeyTest {
         voice: String = "alloy",
         format: String = "mp3",
         maxChars: Int = 3000,
-    ) = SpeechCacheKey.of(text, providerId, model, voice, format, maxChars)
+        instruction: String = "",
+    ) = SpeechCacheKey.of(text, providerId, model, voice, format, maxChars, instruction)
 
     @Test
     fun `同配置同文本得到同键（缓存能命中）`() {
@@ -61,6 +62,12 @@ class SpeechCacheKeyTest {
     fun `换分段上限换键`() {
         // 上限影响切分位置，同样的原文会切出不同的段落，产物不同
         assertNotEquals(key(maxChars = 3000), key(maxChars = 1000))
+    }
+
+    @Test
+    fun `换风格指令换键`() {
+        // 指令改了 = 同一个音色要演出不同的语气，复用旧音频等于指令没生效
+        assertNotEquals(key(instruction = ""), key(instruction = "温柔低语"))
     }
 
     @Test

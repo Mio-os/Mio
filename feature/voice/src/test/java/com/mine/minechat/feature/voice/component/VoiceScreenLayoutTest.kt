@@ -49,6 +49,35 @@ class VoiceScreenLayoutTest {
                     onNameChange = {},
                     onModelChange = {},
                     onVoiceChange = {},
+                    onInstructionChange = {},
+                    onBaseUrlChange = {},
+                    onApiKeyChange = {},
+                    onPathChange = {},
+                    onFormatChange = {},
+                    onMaxCharsChange = {},
+                )
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    // MiMo TTS 多一块「风格指令」多行输入区，单独钉一条（多行分支走 CursorFollowTextField）。
+    @Test
+    fun `详情页能完成布局（MiMo TTS 含风格指令）`() {
+        compose.setContent {
+            MineChatTheme {
+                VoiceDetailContent(
+                    state = VoiceDetailUiState(
+                        draft = profile(VoiceKind.TTS, VoiceProtocol.MiMo)
+                            .copy(instruction = "温柔低沉的御姐音，语速略慢"),
+                        savedName = "小米合成",
+                        loaded = true,
+                    ),
+                    onBack = {},
+                    onNameChange = {},
+                    onModelChange = {},
+                    onVoiceChange = {},
+                    onInstructionChange = {},
                     onBaseUrlChange = {},
                     onApiKeyChange = {},
                     onPathChange = {},
@@ -75,6 +104,7 @@ class VoiceScreenLayoutTest {
                     onNameChange = {},
                     onModelChange = {},
                     onVoiceChange = {},
+                    onInstructionChange = {},
                     onBaseUrlChange = {},
                     onApiKeyChange = {},
                     onPathChange = {},
@@ -97,6 +127,7 @@ class VoiceScreenLayoutTest {
                     onNameChange = {},
                     onModelChange = {},
                     onVoiceChange = {},
+                    onInstructionChange = {},
                     onBaseUrlChange = {},
                     onApiKeyChange = {},
                     onPathChange = {},
@@ -119,6 +150,7 @@ class VoiceScreenLayoutTest {
                     onNameChange = {},
                     onModelChange = {},
                     onVoiceChange = {},
+                    onInstructionChange = {},
                     onBaseUrlChange = {},
                     onApiKeyChange = {},
                     onPathChange = {},

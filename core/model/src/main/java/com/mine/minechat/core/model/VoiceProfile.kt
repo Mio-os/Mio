@@ -21,6 +21,9 @@ data class VoiceProfile(
     val model: String = "",
     // 音色（仅 TTS；空 = 服务端默认音色）
     val voice: String = "",
+    // 风格指令（仅 TTS；空 = 不发 user 消息）。协议侧语义：MiMo 的 user message，
+    // 可写音色描述（voicedesign 模型必填）/语气/语速；合成目标文本永远住 assistant 消息
+    val instruction: String = "",
     // 音频容器格式（仅 TTS）
     val format: String = DEFAULT_FORMAT,
     // 单段字符上限（仅 TTS；分段器输入）

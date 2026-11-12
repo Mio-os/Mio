@@ -30,6 +30,7 @@ fun VoiceDetailScreen(
         onNameChange = viewModel::onNameChange,
         onModelChange = viewModel::onModelChange,
         onVoiceChange = viewModel::onVoiceChange,
+        onInstructionChange = viewModel::onInstructionChange,
         onBaseUrlChange = viewModel::onBaseUrlChange,
         onApiKeyChange = viewModel::onApiKeyChange,
         onPathChange = viewModel::onPathChange,

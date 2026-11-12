@@ -21,6 +21,7 @@ import com.mine.minechat.core.designsystem.component.SingleOptionPickerDialog
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.VoiceKind
 import com.mine.minechat.core.model.VoiceProfile
+import com.mine.minechat.core.model.VoiceProtocol
 import com.mine.minechat.feature.voice.R
 import com.mine.minechat.feature.voice.VoiceDetailUiState
 
@@ -32,6 +33,7 @@ internal fun VoiceDetailContent(
     onNameChange: (String) -> Unit,
     onModelChange: (String) -> Unit,
     onVoiceChange: (String) -> Unit,
+    onInstructionChange: (String) -> Unit,
     onBaseUrlChange: (String) -> Unit,
     onApiKeyChange: (String) -> Unit,
     onPathChange: (String) -> Unit,
@@ -59,6 +61,7 @@ internal fun VoiceDetailContent(
                 onNameChange = onNameChange,
                 onModelChange = onModelChange,
                 onVoiceChange = onVoiceChange,
+                onInstructionChange = onInstructionChange,
                 onBaseUrlChange = onBaseUrlChange,
                 onApiKeyChange = onApiKeyChange,
                 onPathChange = onPathChange,
@@ -76,6 +79,7 @@ private fun VoiceConfigForm(
     onNameChange: (String) -> Unit,
     onModelChange: (String) -> Unit,
     onVoiceChange: (String) -> Unit,
+    onInstructionChange: (String) -> Unit,
     onBaseUrlChange: (String) -> Unit,
     onApiKeyChange: (String) -> Unit,
     onPathChange: (String) -> Unit,
@@ -138,6 +142,7 @@ private fun VoiceConfigForm(
             TtsOnlyFields(
                 draft = draft,
                 onVoiceChange = onVoiceChange,
+                onInstructionChange = onInstructionChange,
                 onFormatChange = onFormatChange,
                 onMaxCharsChange = onMaxCharsChange,
             )
@@ -145,11 +150,12 @@ private fun VoiceConfigForm(
     }
 }
 
-// TTS 专属三项：音色 / 音频格式（弹层单选）/ 单段字符上限。
+// TTS 专属：音色 / 风格指令（仅 MiMo）/ 音频格式（弹层单选）/ 单段字符上限。
 @Composable
 private fun TtsOnlyFields(
     draft: VoiceProfile,
     onVoiceChange: (String) -> Unit,
+    onInstructionChange: (String) -> Unit,
     onFormatChange: (String) -> Unit,
     onMaxCharsChange: (String) -> Unit,
 ) {
@@ -161,6 +167,18 @@ private fun TtsOnlyFields(
         onValueChange = onVoiceChange,
         placeholder = stringResource(R.string.voice_tts_voice_placeholder),
     )
+
+    // 风格指令：MiMo 专有（作为 user 消息），其余协议无此通道故不显示——避免填了不生效
+    if (draft.protocol == VoiceProtocol.MiMo) {
+        EditorTextField(
+            label = stringResource(R.string.voice_tts_instruction),
+            value = draft.instruction,
+            onValueChange = onInstructionChange,
+            minLines = 3,
+            placeholder = stringResource(R.string.voice_tts_instruction_placeholder),
+            supportingText = stringResource(R.string.voice_tts_instruction_hint),
+        )
+    }
 
     // 格式：只读值行 + 点开公共单选弹层
     ReadOnlyFieldRow(

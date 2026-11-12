@@ -215,6 +215,44 @@ class VoiceProfilesRepositoryImplTest {
     }
 
     @Test
+    fun `风格指令落 capability_config 并原样读回`() = runTest {
+        val (_, models, repo) = repo()
+        repo.save(listOf(profile("t1").copy(instruction = "温柔低沉的御姐音，语速略慢")))
+
+        assertTrue(models.rows.single().capabilityConfig.contains("\"instruction\""), "指令必须进 capability_config")
+        assertEquals("温柔低沉的御姐音，语速略慢", repo.profiles.first().single().instruction)
+    }
+
+    @Test
+    fun `老数据没有 instruction 键时读回空串`() = runTest {
+        val providers = FakeProviderDao()
+        val models = FakeModelDao()
+        providers.upsert(
+            ProviderEntity(
+                id = "pv",
+                name = "语音",
+                type = ProviderType.OpenAI.name,
+                baseUrl = "https://api.example.com/v1",
+                apiKey = "enc:sk-1",
+                kind = ProviderKind.VOICE.name,
+            ),
+        )
+        models.upsert(
+            ModelEntity(
+                id = "t1",
+                wireId = "tts-1",
+                displayName = "旧配置",
+                providerId = "pv",
+                type = ModelType.TTS.name,
+                capabilityConfig = """{"protocol":"MiMo","path":"/chat/completions","voice":"Chloe","format":"wav","maxCharsPerSegment":3000}""",
+            ),
+        )
+        val repo = VoiceProfilesRepositoryImpl(providers, models, FakeCipher(), directTx)
+
+        assertEquals("", repo.profiles.first().single().instruction, "缺键 = 无指令 = 不发 user 消息")
+    }
+
+    @Test
     fun `空 key 的自建服务也能存`() = runTest {
         val (providers, _, repo) = repo()
         repo.save(listOf(profile("t1", key = "")))

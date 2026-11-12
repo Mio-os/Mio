@@ -47,6 +47,9 @@
     <string name="voice_tts_format">音频格式</string>
     <string name="voice_tts_voice">音色</string>
     <string name="voice_tts_voice_placeholder">留空则用服务端默认音色</string>
+    <string name="voice_tts_instruction">风格指令</string>
+    <string name="voice_tts_instruction_placeholder">如 温柔低沉的御姐音，语速略慢、尾音带笑意</string>
+    <string name="voice_tts_instruction_hint">小米 MiMo 专用：以 user 消息下发，可写音色描述/语气/语速；留空则不发送（音色设计模型必填）</string>
     <string name="voice_tts_max_chars">单段字符上限</string>
     <string name="voice_tts_max_chars_hint">超长文本按此上限分段合成（%1$d – %2$d）</string>
 

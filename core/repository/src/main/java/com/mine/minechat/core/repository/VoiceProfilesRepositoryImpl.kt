@@ -115,6 +115,8 @@ class VoiceProfilesRepositoryImpl(
             path = config.path,
             model = wireId,
             voice = config.voice,
+            // 风格指令（MiMo 的 user message）；老数据无此键 = 空串 = 不发 user
+            instruction = config.instruction,
             // 格式空值回落协议默认（MiMo 不吃 mp3）
             format = config.format.ifBlank { config.protocolOrDefault().defaultTtsFormat },
             maxCharsPerSegment = config.maxCharsPerSegment
@@ -142,6 +144,7 @@ class VoiceProfilesRepositoryImpl(
         put("protocol", profile.protocol.name)
         put("path", profile.path)
         put("voice", profile.voice)
+        put("instruction", profile.instruction)
         put("format", profile.format)
         put("maxCharsPerSegment", profile.maxCharsPerSegment)
     }.toString()
@@ -154,6 +157,7 @@ class VoiceProfilesRepositoryImpl(
             protocol = obj["protocol"]?.jsonPrimitive?.contentOrNull ?: VoiceProtocol.DEFAULT.name,
             path = obj["path"]?.jsonPrimitive?.contentOrNull.orEmpty(),
             voice = obj["voice"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            instruction = obj["instruction"]?.jsonPrimitive?.contentOrNull.orEmpty(),
             format = obj["format"]?.jsonPrimitive?.contentOrNull.orEmpty(),
             maxCharsPerSegment = obj["maxCharsPerSegment"]?.jsonPrimitive?.intOrNull
                 ?: VoiceProfile.DEFAULT_MAX_CHARS_PER_SEGMENT,
@@ -165,6 +169,7 @@ class VoiceProfilesRepositoryImpl(
         val protocol: String = VoiceProtocol.DEFAULT.name,
         val path: String = "",
         val voice: String = "",
+        val instruction: String = "",
         val format: String = "",
         val maxCharsPerSegment: Int = VoiceProfile.DEFAULT_MAX_CHARS_PER_SEGMENT,
     ) {

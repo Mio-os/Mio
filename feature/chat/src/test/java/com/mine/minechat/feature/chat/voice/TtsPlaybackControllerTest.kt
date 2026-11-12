@@ -52,6 +52,7 @@ class TtsPlaybackControllerTest {
             text: String,
             responseFormat: String,
             protocol: VoiceProtocol,
+            instruction: String,
         ): ByteArray {
             calls++
             return byteArrayOf(1, 2, 3)
