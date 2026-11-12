@@ -58,7 +58,6 @@ internal fun WorkEnvDetailContent(
         selectedTab = uiState.tab,
         onTabSelect = onTabSelect,
         onBack = onBack,
-        horizontalPadding = true,
         topBarActions = { WorkEnvImportAction(visible = uiState.tab == 1, onClick = onImportClick) },
         bottomBarLeading = {
             if (uiState.tab == 0) {
@@ -97,9 +96,11 @@ internal fun WorkEnvDetailContent(
         WorkEnvDetailTabBody(
             uiState = uiState,
             tab = animatedTab,
-            // 重复两页签的 weight(1f) + 顶距一次求值传入（页签内部各自滚动）
+            // 重复两页签的 weight(1f) + 顶距一次求值传入（页签内部各自滚动）；
+            // 骨架无框：水平边距自管
             tabModifier = Modifier
                 .weight(1f)
+                .padding(horizontal = Dimens.pageSideInset)
                 .padding(top = Dimens.spacingM),
             onEntryClick = onEntryClick,
             onBreadcrumbClick = onBreadcrumbClick,

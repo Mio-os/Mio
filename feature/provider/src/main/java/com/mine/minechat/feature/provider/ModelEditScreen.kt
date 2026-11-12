@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.provider
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -16,6 +17,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
+import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.ModelType
@@ -75,7 +77,6 @@ fun ModelEditScreen(
         ),
         selectedTab = selectedTab,
         onTabSelect = { selectedTab = it },
-        horizontalPadding = true,
         topBarActions = {
             TextButton(
                 onClick = { viewModel.save(leave) },
@@ -91,12 +92,12 @@ fun ModelEditScreen(
                 onWireIdChange = viewModel::onWireIdChange,
                 onNameChange = viewModel::onNameChange,
                 onDraftChange = viewModel::onDraftChange,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).padding(horizontal = Dimens.pageSideInset),
             )
             else -> ModelThinkingContent(
                 state = state,
                 onThinkingChange = viewModel::onThinkingChange,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).padding(horizontal = Dimens.pageSideInset),
             )
         }
     }

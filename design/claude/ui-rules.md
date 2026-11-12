@@ -97,18 +97,18 @@
 ```
 core/designsystem/src/main/java/com/mine/minechat/core/designsystem/icon/
 ├── imagevector/            # 原料库：一个文件 = 一个图标（internal，绕不开入口）
-│   ├── Ic_Chat_Copy.kt
+│   ├── Ic_Chat_CopyOutline.kt
 │   ├── Ic_Chat_Retry.kt
 │   └── ...
 └── AppIcons.kt             # 统一入口：object AppIcons 聚合全部图标
 ```
 
-**单个图标文件**（`Ic_Chat_Copy.kt`）：
+**单个图标文件**（`Ic_Chat_CopyOutline.kt`）：
 
 ```kotlin
-internal val Ic_Chat_Copy: ImageVector by lazy {
+internal val Ic_Chat_CopyOutline: ImageVector by lazy {
     ImageVector.Builder(
-        name = "Ic_Chat_Copy",
+        name = "Ic_Chat_CopyOutline",
         defaultWidth = Dimens.iconMedium, defaultHeight = Dimens.iconMedium,   // 兜底默认尺寸（统一走 Dimens.iconMedium）
         viewportWidth = 24f, viewportHeight = 24f,       // 画布坐标系（坐标 0..24）
     ).apply {
@@ -121,7 +121,7 @@ internal val Ic_Chat_Copy: ImageVector by lazy {
 
 ```kotlin
 object AppIcons {
-    val Chat_Copy: ImageVector get() = Ic_Chat_Copy
+    val Chat_CopyOutline: ImageVector get() = Ic_Chat_CopyOutline
     val Chat_Retry: ImageVector get() = Ic_Chat_Retry
 }
 ```
@@ -130,8 +130,8 @@ object AppIcons {
 
 | 东西 | 命名 | 例子 | 可见性 |
 |---|---|---|---|
-| 文件 | `Ic_页面_作用.kt` | `Ic_Chat_Copy.kt` | — |
-| 单个图标 | `Ic_页面_作用` | `Ic_Chat_Copy` | `internal`（模块私有） |
+| 文件 | `Ic_页面_作用.kt` | `Ic_Chat_CopyOutline.kt` | — |
+| 单个图标 | `Ic_页面_作用` | `Ic_Chat_CopyOutline` | `internal`（模块私有） |
 | 入口 | `AppIcons.页面_作用` | `AppIcons.Chat_Copy` | `public` |
 
 **尺寸三参数**（谁决定显示多大）：
@@ -264,7 +264,7 @@ object AppIcons {
 - **不受骨架约束的页面（自建合理，非欠账）**：① 根级/全屏沉浸页 —— `ChatScreen`（聊天主界面，自带毛玻璃背景 + 悬浮顶栏 + 输入栏；子代理入口直接复用同一页，仅会话作用域不同）、`HomeScreen`（双页签容器 + 悬浮底栏，底栏是**真实底部导航**不是页签药丸）、`SettingsScreen`（设置主页，顶栏钉死无返回、内容全出血从悬浮底栏下穿过）；② **经 `component/` 间接套骨架的薄壳页**（Screen 自身不出现骨架调用，属正常分层）—— `PresetScreen`/`ProviderScreen`（→ `XxxListContent`）、`PresetDetailScreen`/`ProviderDetailScreen`/`WorkEnvDetailScreen`（→ `XxxDetailContent`）、`DataManageScreen`（→ `DataManageContent`）、记忆三级 `MemoryScreen`/`AssistantMemoryScreen`/`SessionMemoryScreen`（→ `MemoryContent`）。**判定时勿只看 Screen 文件本身**——间接消费是合法形态。
 - `SettingsPage` 参数面：`contentScrollable`（false = 内容区不套 verticalScroll、Column 高度有界；列表页/空态双轴居中/自持 LazyColumn 页用，详见 §3.8）、`bottomBar`（可选底栏槽）。折叠联动不受影响——nestedScroll 连接恒在骨架上，子级滚动位移照样冒泡收顶栏。**两骨架一律没有 `snackbarHost` 槽**（2026-10-26 全局单宿主化整条删除，见 `design/功能/提示条单宿主/方案.md`）——页面不得自挂提示条宿主，也不再因此手搭 Scaffold。
 - `SettingsTabsPage` 参数面同款（`bottomBarLeading` / `bottomBarTrailing` / `content(animatedTab)` 三项 + **页签形态恒为翻页器（2026-10-31 统一：`swipeable` 与 `contentTransition` 两参数已删、`AnimatedContent` 分支整段退役）**——`HorizontalPager` 横拖跟手/物理吸附、点药丸 = 同一位置被动画送过去、**视口高度恒定**、每页各自独立竖滚；**唯一位置 = `pagerState`（`currentPage + currentPageOffsetFraction`）**（2026-10-31 重写：内容与药丸**同读这一个量** ⇒ 不存在「等落定才动」，也不存在两段动画交接。旧「拖动双通道 `progress` 插值 / 点击弹簧」已整体删除——那套在落定瞬间会掉回上一页基线再跑一遍 = 用户报的「到站后又瞬移回去」）：点药丸 = 给**同一位置**下达移动任务（`animateScrollToPage`）；横拖页面、**横拖气泡本体**（骨架给药丸 `Modifier.draggable` 回调：手指位移 ÷ 格距 = 位置增量，**拖滑块语义——向右 = 前进**，松手按「就近 + 甩动」吸附）= 直接写位置，上下两个写入口一一对应；指示器形态 = **elastic 拉伸**（`SegmentTabMath.indicatorSpan`：以线性位置为中心对称张开，张开量 `δ(u) = decelerate(u) − u`，中途峰值 ≈ 一格+41% 格距、到站收回整格 ⇒ 拖动/点击/拖药丸三种输入同一套；方向用 `[-1,1]` 连续权重 `rememberTabDirection` 混合，换向不跳），拖动/点击同一套身体感；**窗口起点 = `segmentWindowStartContinuous`（同一位置的连续推导，字条与指示器同一时钟）**——旧「整数窗口 + 260ms 补间」已删（那套跨半格闪一格）；`selectedTab` 仍是**语义**事实源（内容页 + 无障碍选中态），**回写只认手势造成的落定**（`SwipeTabSync`；药丸点击作废悬挂手势 ⇒ 程序化翻页的过路落定静默，2026-10-27 修「快速连点卡手」）；beyondViewportPageCount=1 预组合相邻页；**手势红线改为运行时规则**——键盘在场（IME inset > 0）骨架自动关横拖（`userScrollEnabled = false`，药丸拖动同一闸），框内竖滚让给输入框，**不再有「哪一页能滑」的页级台账**（原「含 CursorFollowTextField 的页面禁用」开关已删））** 等），**同样没有 `snackbarHost` 槽**：需要提示条的页签页只需 `rememberAppSnackbarState().show(...)`，宿主在 app 根层（`design/功能/提示条单宿主/方案.md`）。
-- **页签条 = 底部悬浮药丸（2026-10-07 批一底部化 + 同日悬浮/宽度/人因学三轮修正，用户拍板）**：`SettingsTabsPage` 的 `tabs`/`selectedTab`/`onTabSelect` 是骨架参数，页签条由骨架渲染为**悬浮覆盖层**（content 全高，`SegmentTabRow` 药丸浮于内容之上 + 投影，内容从条底下穿过——世界书悬浮「添加条目」按钮同款语义）——**调用方 content 里禁止自放页签条**；tabs 传 null = 单页形态（世界书详情同款借用）。**宽度动态撑开（禁止写死）**：左右各留 `pageSideInset` 屏幕边距，药丸在范围内 `fillMaxWidth` 撑满、分段 `weight(1f)` 等分（纯 wrap 随文字 =「小虫」被用户否决；wrap 模式残留 `fillMaxSize` 曾致首段吃满全宽、余段推出屏——悬浮 wrap 结构里子项禁用无约束 fillMaxSize）。**人因学位置/尺寸**：底边距 `segmentTabBottomMargin` 28dp（12dp 贴底被用户判「太低」——落拇指遮挡区 + 周边视野边缘 + 悬浮感不成立）；段高 36 / 容器 44dp（iOS HIG 触控甜区）；分段 Surface 需 `LocalMinimumInteractiveComponentEnforcement=false`（否则 M3 48dp 最小触达把布局撑虚胖）。**键盘沉降内置**：键盘弹出悬浮条沉降隐藏、收起浮回（IME inset 快照态驱动），页面零代码。**宿主滚动容器底部避让规约：各 tab 的列表/表单滚动容器 bottom = `Dimens.segmentTabClearance`**（108dp，内容可穿、静止时最后内容露在条上方；世界书悬浮「添加条目」按钮仍用 `fabClearance`=88，两 token 分工）。选中段 = `surfaceBright` 浮起胶囊（原 primaryContainer 品牌蓝「太重」同日收敛；再早「选中段与容器同色」缺陷批一修复）。**页边距 = 排版留白，不是动画裁剪边界（2026-10-24 用户裁定「纸」语义）**：`horizontalPadding = true` 时 `pageSideInset` 在**页签形态下沉到滑动页内部**（随内容一起滑），`clipToBounds` 裁剪盒回到**整屏宽**——旧版挂在外层，裁剪矩形 = 屏宽−32dp，边距带静止不动，观感是「四周一圈框把内容框住、像被裁了」；单页形态（`tabs == null`）无动画无裁剪，边距仍挂外层、行为逐字不变。裁剪只负责「不画到屏外」，禁止再借它制造内容边界。
+- **页签条 = 底部悬浮药丸（2026-10-07 批一底部化 + 同日悬浮/宽度/人因学三轮修正，用户拍板）**：`SettingsTabsPage` 的 `tabs`/`selectedTab`/`onTabSelect` 是骨架参数，页签条由骨架渲染为**悬浮覆盖层**（content 全高，`SegmentTabRow` 药丸浮于内容之上 + 投影，内容从条底下穿过——世界书悬浮「添加条目」按钮同款语义）——**调用方 content 里禁止自放页签条**；tabs 传 null = 单页形态（世界书详情同款借用）。**宽度动态撑开（禁止写死）**：左右各留 `pageSideInset` 屏幕边距，药丸在范围内 `fillMaxWidth` 撑满、分段 `weight(1f)` 等分（纯 wrap 随文字 =「小虫」被用户否决；wrap 模式残留 `fillMaxSize` 曾致首段吃满全宽、余段推出屏——悬浮 wrap 结构里子项禁用无约束 fillMaxSize）。**人因学位置/尺寸**：底边距 `segmentTabBottomMargin` 28dp（12dp 贴底被用户判「太低」——落拇指遮挡区 + 周边视野边缘 + 悬浮感不成立）；段高 36 / 容器 44dp（iOS HIG 触控甜区）；分段 Surface 需 `LocalMinimumInteractiveComponentEnforcement=false`（否则 M3 48dp 最小触达把布局撑虚胖）。**键盘沉降内置**：键盘弹出悬浮条沉降隐藏、收起浮回（IME inset 快照态驱动），页面零代码。**宿主滚动容器底部避让规约：各 tab 的列表/表单滚动容器 bottom = `Dimens.segmentTabClearance`**（108dp，内容可穿、静止时最后内容露在条上方；世界书悬浮「添加条目」按钮仍用 `fabClearance`=88，两 token 分工）。选中段 = `surfaceBright` 浮起胶囊（原 primaryContainer 品牌蓝「太重」同日收敛；再早「选中段与容器同色」缺陷批一修复）。**骨架无左右框（2026-11-13 用户裁定「组件自带间距，骨架不套框」；`horizontalPadding` 参数已删）**：骨架只出上（顶栏）/下（页签条避让）两向，content 左右**全出血**；水平边距一律由**页面内容自管**——需要留白的在滚动容器**外侧**静态收 `pageSideInset`（先 padding 后 verticalScroll/LazyColumn），全出血内容（流程图画布等）不补；与独立页共用的列表体（工具集合/提示注入聚合页）由聚合页在 content 外层统一收口，防与 `SettingsPage` 的框叠成双层。裁剪只负责「不画到屏外」，禁止再借它制造内容边界。
 - **页签内容数据必须「按页签可寻址」（2026-10-25 用户逐帧取证，铁律）**：`SettingsTabsPage` 的 `content` 回调入参 `animatedTab` = **该副本自己的页签字号**（离场副本拿旧值、进场副本拿新值），`Slide` 转场靠两份副本各自渲染自己的那一份才能拼成「一张连续胶片」。**页面读全局「当前页签」投影（如 `viewModel.tab` / `uiState.tab` 单值派生的唯一列表）即违规**——点击瞬间该投影已切到新值，两份副本同时重组、离场页被换成新页签数据：左→右时内容原地蒸发、右→左时内容原地冒出，然后才滑一段空动画（与手机翻屏「两页无缝衔接」的根本差别，用户 2026-10-25 逐帧指出）。正确形态 = **VM 暴露按栏/按页签可寻址的多份数据（Map<Key, List<T>>）**，页面在 content 内用 `animatedTab` 取自己那一份；单栏为空是合法独立态（空态页跟着一起滑），不得回落到另一栏。**同病自查清单**：`content(as animatedTab)` 里出现 `selectedTab`/`tab` 派生数据、或 VM 只给单一「当前页签」流 = 违规。无此病参照 = `HomeScreen`（`when (tab)` 按入参分发，两页各自独立，2026-10-25 核）。
 - **硬约束：公共页面骨架必须消费 IME inset（imePadding 内置在骨架里）**——这是 `CursorFollowTextField` 外层顶起（bringIntoView）协议的物理前提；material3 `Scaffold` 的 innerPadding 不含 IME（`ScaffoldDefaults.contentWindowInsets` = systemBars，反编译已证实），骨架不消费键盘 inset 则视口永不压缩、顶起永远空转（历史缺陷：四页手搭骨架全漏 imePadding，键盘盖住多行输入框）。
 - 默认「品牌蓝」主题色板在 `core/designsystem/theme/preset/BrandPreset.kt`（primary `#1F6FEB`、primaryContainer `#D9E2FF`、surfaceContainerLow `#F3F4F9`、surfaceContainerHigh `#E6E8EF`、onSurfaceVariant `#44464F`…），按槽位一一对位即可。

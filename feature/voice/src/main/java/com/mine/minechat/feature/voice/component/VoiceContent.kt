@@ -55,7 +55,6 @@ internal fun VoiceContent(
         ),
         selectedTab = tab,
         onTabSelect = { tab = it },
-        horizontalPadding = true,
         topBarActions = {
             IconButton(onClick = { onAddClick(kind) }) {
                 Icon(
@@ -123,6 +122,8 @@ private fun VoiceProfileList(
     androidx.compose.foundation.layout.Column(
         modifier = Modifier
             .fillMaxWidth()
+            // 骨架无框：水平边距自管（在滚动容器外，静态收口）
+            .padding(horizontal = Dimens.pageSideInset)
             .verticalScroll(rememberScrollState())
             .padding(bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),

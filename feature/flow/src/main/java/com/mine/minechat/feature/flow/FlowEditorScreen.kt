@@ -31,7 +31,7 @@ import com.mine.minechat.feature.flow.component.FlowEdgeDialog
 import com.mine.minechat.feature.flow.component.FlowNodeDialog
 import org.koin.androidx.compose.koinViewModel
 
-// 流程图编辑页：流程图页签 = 画布编辑，设置页签 = 名称 + 描述；变更即存。
+// 流程图编辑页：流程图页签 = 画布编辑（左右全出血），设置页签 = 名称 + 描述；变更即存。
 // fallback = 列表页快照（点击瞬间随路由送入），组合期种进 VM——首帧即终态，load() 到场以库真值接管。
 @Composable
 fun FlowEditorScreen(
@@ -60,7 +60,6 @@ fun FlowEditorScreen(
         ),
         selectedTab = tab,
         onTabSelect = { tab = it },
-        horizontalPadding = true,
     ) { page ->
         when (page) {
             0 -> FlowCanvas(
@@ -121,7 +120,7 @@ fun FlowEditorScreen(
     }
 }
 
-// 设置页签：名称 + 描述表单。
+// 设置页签：名称 + 描述表单（骨架无框，水平边距自管）。
 @Composable
 private fun FlowSettingsBody(
     name: String,
@@ -132,6 +131,7 @@ private fun FlowSettingsBody(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .padding(horizontal = Dimens.pageSideInset)
             .verticalScroll(rememberScrollState())
             .padding(bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),

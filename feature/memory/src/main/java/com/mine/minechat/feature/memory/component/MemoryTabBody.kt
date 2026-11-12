@@ -3,12 +3,14 @@ package com.mine.minechat.feature.memory.component
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.MemoryFile
@@ -36,13 +38,16 @@ internal fun ColumnScope.MemoryTabBody(
             )
         }
     } else {
+        // 骨架无框：列表水平边距自管（在 LazyColumn 外，静态收口）
         MemoryReorderableList(
             files = shown,
             onFileClick = onFileClick,
             onMove = onMove,
             onDragFinished = onDragFinished,
             onFileMore = onFileMore,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Dimens.pageSideInset),
         )
     }
 }

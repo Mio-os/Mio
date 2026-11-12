@@ -102,7 +102,6 @@ private fun KnowledgeDetailContent(
         selectedTab = uiState.tab,
         onTabSelect = onTabSelect,
         onBack = onBack,
-        horizontalPadding = true,
         topBarActions = {
             if (uiState.tab == 0) {
                 IconButton(onClick = onAddFileClick) {
@@ -111,8 +110,10 @@ private fun KnowledgeDetailContent(
             }
         },
     ) { animatedTab ->
+        // 骨架无框：页签体水平边距自管
         val tabModifier = Modifier
             .weight(1f)
+            .padding(horizontal = Dimens.pageSideInset)
             .padding(top = Dimens.spacingM)
         KnowledgeDetailTabBody(
             uiState = uiState,

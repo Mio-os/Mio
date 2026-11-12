@@ -97,20 +97,26 @@ private fun PresetEntryContent(
         selectedTab = selectedTab,
         onTabSelect = onTabSelect,
         onBack = onBack,
-        horizontalPadding = true,
     ) { animatedTab ->
         if (uiState.loaded && !uiState.exists) {
             EntryMissingHint()
         } else {
             if (uiState.marker) {
-                ReadOnlyBanner(modifier = Modifier.padding(bottom = Dimens.spacingM))
+                ReadOnlyBanner(
+                    // 骨架无框：横幅水平边距自管
+                    modifier = Modifier.padding(
+                        start = Dimens.pageSideInset,
+                        end = Dimens.pageSideInset,
+                        bottom = Dimens.spacingM,
+                    ),
+                )
             }
             when (animatedTab) {
                 0 -> EntryBasicTab(
                     uiState = uiState,
                     onNameChange = onNameChange,
                     onContentChange = onContentChange,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).padding(horizontal = Dimens.pageSideInset),
                 )
                 else -> EntryActivationTab(
                     uiState = uiState,
@@ -118,7 +124,7 @@ private fun PresetEntryContent(
                     onPositionChange = onPositionChange,
                     onDepthTextChange = onDepthTextChange,
                     onOrderTextChange = onOrderTextChange,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).padding(horizontal = Dimens.pageSideInset),
                 )
             }
         }

@@ -52,7 +52,6 @@ internal fun AssistantMemoryContent(
         ),
         selectedTab = tab,
         onTabSelect = onTabSelect,
-        horizontalPadding = true,
         // 顶栏只留「新建」；历史/手动沉淀挪到底部两圆
         topBarActions = {
             IconButton(onClick = onAddFile) {

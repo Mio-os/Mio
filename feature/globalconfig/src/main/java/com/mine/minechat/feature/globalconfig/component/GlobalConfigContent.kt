@@ -43,7 +43,6 @@ internal fun GlobalConfigContent(
         tabs = GlobalConfigTabs.map { stringResource(it) },
         selectedTab = tab,
         onTabSelect = { tab = it },
-        horizontalPadding = true,
     ) { page ->
         GlobalConfigTabPage(page = page, state = state, actions = actions)
     }
@@ -60,6 +59,8 @@ private fun ColumnScope.GlobalConfigTabPage(
         modifier = Modifier
             .weight(1f)
             .fillMaxWidth()
+            // 骨架无框：水平边距自管（在滚动容器外，静态收口）
+            .padding(horizontal = Dimens.pageSideInset)
             .verticalScroll(rememberScrollState())
             .padding(top = Dimens.spacingS)
             .padding(bottom = Dimens.segmentTabClearance),

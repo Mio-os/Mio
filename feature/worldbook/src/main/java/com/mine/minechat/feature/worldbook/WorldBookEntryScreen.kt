@@ -21,6 +21,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.LocalNavForeground
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
+import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.WorldBookEntry
@@ -114,12 +115,12 @@ private fun WorldBookEntryContent(
         selectedTab = selectedTab,
         onTabSelect = onTabSelect,
         onBack = onBack,
-        horizontalPadding = true,
     ) { animatedTab ->
         if (uiState.loaded && !uiState.exists) {
             EntryMissingHint()
         } else {
-            val tabModifier = Modifier.weight(1f)
+            // 骨架无框：页签体水平边距自管
+            val tabModifier = Modifier.weight(1f).padding(horizontal = Dimens.pageSideInset)
             WorldBookEntryTabBody(
                 uiState = uiState,
                 selectedTab = animatedTab,

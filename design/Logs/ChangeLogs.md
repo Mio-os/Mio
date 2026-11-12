@@ -1,3 +1,16 @@
+## 2026-11-13 · SettingsTabsPage 拆左右框（用户令）：骨架只出上下两向，水平边距全部页面自管
+
+- **用户原话（UI 最高指令）**：所有页面自己带边界参数，默认无框，把公共组件的框拆掉——组件自带间距就不再套框，左右滑动时内容完整显示；流程图画布左右全屏（顶部导航栏、底部页签条不动）。
+- **骨架拆框（`core:designsystem`）**：`SettingsTabsPage` 删 `horizontalPadding` 参数，外层 Column 与 `SwipeableTabsContent` 每页内层 Column 的 `pageSideInset` 水平 padding 全拆——content 左右**全出血**，骨架只保留上（折叠顶栏）/下（页签条避让由各页滚动容器 bottom = `segmentTabClearance` 自管）两向；`SettingsTabsPager.kt` 删 `pageSidePadding` 形参；预览改自管边距同款口径。
+- **11 个原 `horizontalPadding = true` 消费页收参 + 自补边距**（视觉位置不变，边距从骨架层挪到页面层，均在滚动容器**外侧**静态收口）：
+  - 流程图编辑页（`FlowEditorScreen`）：**画布页签不补 = 左右全出血**（用户本轮起点诉求），设置页签 `FlowSettingsBody` 自补；
+  - 表单类在 `tabModifier`/调用点 modifier 上补：预设条目页（`ReadOnlyBanner` 横幅同补）、模型编辑页、世界书条目页、知识库详情、工作环境详情、全局配置（滚动 Column 链上补）；
+  - 列表类在列表体上补：记忆页（`MemoryTabBody` → `MemoryReorderableList` modifier）、语音页（`VoiceProfileList` Column 链）；
+  - **共用列表体由聚合页统一收口**（防与独立页 `SettingsPage` 的框叠成双层）：工具集合页（`ToolsHubScreen` 三段：本地工具/MCP/插件）、app 壳提示注入聚合页（`PromptInjectionScreen` 三段：预设/世界书/正则）——各套一层 `Box(padding(horizontal = pageSideInset))`。
+- **原 6 个无框页（预设详情/提供商详情/世界书详情/MCP 详情/网络日志详情等）零改动**：它们的页签体本就自管 `pageSideInset`，行为不变。
+- **文档同步**：ui-rules.md §4「页签条」条款改写为「骨架无左右框」新法（裁剪只负责不画到屏外不变）；FILETREE `SettingsTabsPage.kt` 条目同步为现状。
+- **验证**：`:app:compileDebugKotlin` + `lineGate` 绿；观感归用户真机验收（重点：流程图画布左右顶到屏幕边、其余页签内容左右留白与改前一致、横滑转场内容完整不被框裁）。
+
 ## 2026-11-13 · 主页底栏描边改版（用户令）：只描网兜顶线，左/右/底三边不描
 
 - **用户原话**：底部导航栏的描边——顶部描，底部不描，左边和右边也不描。

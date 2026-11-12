@@ -1,12 +1,17 @@
 package com.mine.minechat.navigation
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
+import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.core.model.WorldBook
 import com.mine.minechat.feature.preset.PresetViewModel
@@ -62,30 +67,36 @@ fun PromptInjectionScreen(
         ),
         selectedTab = tab,
         onTabSelect = { tab = it },
-        horizontalPadding = true,
     ) { animatedTab ->
-        when (animatedTab) {
-            0 -> PresetListHost(
-                viewModel = presetViewModel,
-                onPresetClick = onPresetClick,
-                onBack = null,
-                embedded = true,
-                createToken = presetToken,
-            )
-            1 -> WorldBookListHost(
-                viewModel = worldBookViewModel,
-                onBookClick = onBookClick,
-                onBack = null,
-                embedded = true,
-                createToken = bookToken,
-            )
-            else -> RegexGroupListHost(
-                viewModel = regexGroupViewModel,
-                onGroupClick = onGroupClick,
-                onBack = null,
-                embedded = true,
-                createToken = regexToken,
-            )
+        // 骨架无框：三个列表体与各自独立页共用（独立页由 SettingsPage 给框），页签形态由本页统一收口水平边距
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = Dimens.pageSideInset),
+        ) {
+            when (animatedTab) {
+                0 -> PresetListHost(
+                    viewModel = presetViewModel,
+                    onPresetClick = onPresetClick,
+                    onBack = null,
+                    embedded = true,
+                    createToken = presetToken,
+                )
+                1 -> WorldBookListHost(
+                    viewModel = worldBookViewModel,
+                    onBookClick = onBookClick,
+                    onBack = null,
+                    embedded = true,
+                    createToken = bookToken,
+                )
+                else -> RegexGroupListHost(
+                    viewModel = regexGroupViewModel,
+                    onGroupClick = onGroupClick,
+                    onBack = null,
+                    embedded = true,
+                    createToken = regexToken,
+                )
+            }
         }
     }
 }

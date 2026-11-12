@@ -39,7 +39,9 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 
 // 页签式设置/编辑页统一骨架：折叠顶栏 + 悬浮底部页签条 + 页签内滚内容区；
-// 位置唯一源 = pagerState 连续坐标，骨架统一消费 IME inset（页面禁自行处理键盘、禁手搭 Scaffold）
+// 位置唯一源 = pagerState 连续坐标，骨架统一消费 IME inset（页面禁自行处理键盘、禁手搭 Scaffold）。
+// 骨架无左右框（2026-11-13 拆 horizontalPadding）：水平边距一律由页面内容自管——
+// 骨架只出上（顶栏）/下（页签条避让）两向，内容左右全出血，滑到边上也能完整显示。
 @Composable
 fun SettingsTabsPage(
     title: String,
@@ -47,7 +49,6 @@ fun SettingsTabsPage(
     tabs: List<String>? = null,
     selectedTab: Int = 0,
     onTabSelect: (Int) -> Unit = {},
-    horizontalPadding: Boolean = false,
     topBarActions: @Composable RowScope.() -> Unit = {},
     // 底部条左侧动作圆（null = 无；非空时药丸收窄、与圆并排）
     bottomBarLeading: (@Composable () -> Unit)? = null,
@@ -126,16 +127,9 @@ fun SettingsTabsPage(
                 .onSizeChanged { pageWidthPx = it.width.toFloat() }
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
         ) {
-            // 水平页边距只加在内容上——底栏自己只吃一份 pageSideInset，两层叠加会把药丸挤窄；
-            // 页边距是排版留白不是裁剪边界：页签形态下沉到滑动页内部
-            val outerSidePadding =
-                if (horizontalPadding && tabs == null) Modifier.padding(horizontal = Dimens.pageSideInset) else Modifier
-            val pageSidePadding =
-                if (horizontalPadding && tabs != null) Modifier.padding(horizontal = Dimens.pageSideInset) else Modifier
+            // 骨架无左右框：水平边距由各页 content 自管；底栏药丸自己只吃一份 pageSideInset
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(outerSidePadding),
+                modifier = Modifier.fillMaxSize(),
             ) {
                 if (pagerState == null) {
                     // 单页形态：无页签条、无额外容器
@@ -147,7 +141,6 @@ fun SettingsTabsPage(
                         tabs = tabs.orEmpty(),
                         selectedTab = selectedTab,
                         onTabSelect = onTabSelect,
-                        pageSidePadding = pageSidePadding,
                         sync = sync,
                         userScrollEnabled = !keyboardVisible,
                         content = content,
@@ -180,12 +173,13 @@ private fun SettingsTabsPagePreview() {
             selectedTab = 0,
             onTabSelect = {},
             onBack = {},
-            horizontalPadding = true,
         ) { _ ->
+            // 骨架无框：预览内容自管水平边距（正式页面同款口径）
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .padding(horizontal = Dimens.pageSideInset)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
             ) {

@@ -1,5 +1,8 @@
 package com.mine.minechat.feature.tools
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -11,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -20,6 +24,7 @@ import com.mine.minechat.core.plugin.InstalledPlugin
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.component.SheetAction
 import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.McpServer
 import com.mine.minechat.feature.tools.component.McpServerEditorDialog
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -66,7 +71,6 @@ fun ToolsHubScreen(
         ),
         selectedTab = tab,
         onTabSelect = { tab = it },
-        horizontalPadding = true,
         topBarActions = {
             when (tab) {
                 1 -> IconButton(onClick = { showCreate = true }) {
@@ -78,26 +82,29 @@ fun ToolsHubScreen(
             }
         },
     ) { animatedTab ->
-        when (animatedTab) {
-            0 -> LocalToolsContent(
-                toolSets = localToolsViewModel.toolSets,
-                onToolSetClick = onToolSetClick,
-            )
-            1 -> McpServersContent(
-                servers = servers,
-                connectionStates = connectionStates,
-                toolCounts = mcpViewModel.toolCounts(),
-                onBack = {},
-                onAddClick = { showCreate = true },
-                onServerClick = onServerClick,
-                onMoreClick = { menuFor = it },
-                embedded = true,
-            )
-            else -> PluginContent(
-                plugins = plugins,
-                onOpenPlugin = { onOpenPlugin(it.manifest.id) },
-                onMoreClick = { pluginMenuFor = it },
-            )
+        // 骨架无框：三段内容体与独立页共用（独立页由 SettingsPage 给框），页签形态由本页统一收口水平边距
+        Box(modifier = Modifier.fillMaxSize().padding(horizontal = Dimens.pageSideInset)) {
+            when (animatedTab) {
+                0 -> LocalToolsContent(
+                    toolSets = localToolsViewModel.toolSets,
+                    onToolSetClick = onToolSetClick,
+                )
+                1 -> McpServersContent(
+                    servers = servers,
+                    connectionStates = connectionStates,
+                    toolCounts = mcpViewModel.toolCounts(),
+                    onBack = {},
+                    onAddClick = { showCreate = true },
+                    onServerClick = onServerClick,
+                    onMoreClick = { menuFor = it },
+                    embedded = true,
+                )
+                else -> PluginContent(
+                    plugins = plugins,
+                    onOpenPlugin = { onOpenPlugin(it.manifest.id) },
+                    onMoreClick = { pluginMenuFor = it },
+                )
+            }
         }
     }
 

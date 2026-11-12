@@ -54,7 +54,6 @@ internal fun SwipeableTabsContent(
     tabs: List<String>,
     selectedTab: Int,
     onTabSelect: (Int) -> Unit,
-    pageSidePadding: Modifier,
     sync: SwipeTabSync,
     // 手指横拖开关（骨架按键盘是否在场给）：编辑态关掉横拖；点药丸不受影响
     userScrollEnabled: Boolean = true,
@@ -99,11 +98,9 @@ internal fun SwipeableTabsContent(
         beyondViewportPageCount = 1,
         userScrollEnabled = userScrollEnabled,
     ) { page ->
-        // 每页同款内层 Column：页边距随页滑 + 给 content 提供 ColumnScope
+        // 每页同款内层 Column：给 content 提供 ColumnScope（骨架无框，水平边距由页面内容自管）
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(pageSidePadding),
+            modifier = Modifier.fillMaxSize(),
         ) {
             content(page)
         }
