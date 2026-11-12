@@ -47,18 +47,17 @@ internal fun ModelEditContent(
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
     ) {
         SectionLabel(stringResource(R.string.model_section_basic))
+        // 模型 ID 与显示名一律不给示例（用户令：不允许举例模型——报什么名就填什么名）
         EditorTextField(
             label = stringResource(R.string.model_id_label),
             value = model.wireId,
             onValueChange = onWireIdChange,
-            placeholder = stringResource(R.string.model_id_placeholder),
             readOnly = state.isEdit,
         )
         EditorTextField(
             label = stringResource(R.string.model_display_name_label),
             value = model.name,
             onValueChange = onNameChange,
-            placeholder = stringResource(R.string.model_display_name_placeholder),
         )
         ModelTypeSelector(
             model = model,

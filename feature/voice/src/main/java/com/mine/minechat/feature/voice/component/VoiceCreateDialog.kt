@@ -43,7 +43,6 @@ internal fun VoiceCreateDialog(
                     label = stringResource(R.string.voice_create_name),
                     value = name,
                     onValueChange = onNameChange,
-                    placeholder = stringResource(R.string.voice_create_name_placeholder),
                 )
                 Text(
                     text = stringResource(R.string.voice_create_name_hint),
