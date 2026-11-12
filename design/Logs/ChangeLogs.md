@@ -1,3 +1,11 @@
+## 2026-11-12 · 修：等待指示器浮层被输入栏整层遮挡（bottom inset 漏叠 innerPadding.bottom）
+
+- **用户实报**：生成等待转圈完全不可见。
+- **定罪**：MessageListBody 浮层的 Box 坐标系含输入栏区域（同 LazyColumn contentPadding / FollowFab 两处先例），指示器 `padding(bottom = GeneratingIndicatorBottomInset)` 漏叠 `innerPadding.calculateBottomPadding()` ⇒ 被画到输入栏后面。
+- **修**：`bottom = innerPadding.calculateBottomPadding() + GeneratingIndicatorBottomInset`——净空恒 20dp 恢复，贴底时指示器顶恰在锚线 48dp 处不压气泡。
+- **验证**：随 M2.1 全链编译/单测绿（同工作区状态）；真机复验归用户（生成时转圈可见、落输入栏上方空白带）。
+- **连带**：FILETREE MessageListBody 行已含本修注记（随 M2.1 提交先行入库）；本条。
+
 ## 2026-11-12 · A2UI 迁入定谳（问答 + 全局回滚点）：自研愈合器独立成位、双端流式走一个大块
 
 - **用户令**：A2UI 正式迁入 main 前先建全局回滚点；愈合器（模型流半截 JSON 增量解析）自研且**必须单独放一个位置**——谷歌日后出 Kotlin 版即可整块删除换官方。

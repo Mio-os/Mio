@@ -81,11 +81,13 @@ internal fun MessageListBody(
         // 等待指示器浮层：贴视口底固定净空（净空 = 输入栏上沿往上 20dp），与气泡内容彻底解耦——
         // 贴底时气泡底边在锚线（48dp），指示器占 [底−48, 底−20]，正好落进空白带不压气泡；
         // 未贴底时指示器原地不动（不跟 item 滚、不被视口裁）。
+        // ⚠ 必须叠加 innerPadding.bottom：本层 Box 的坐标系含输入栏区域（同 LazyColumn contentPadding
+        // 与 FollowFab 两处先例），漏掉它 = 指示器被画到输入栏后面完全不可见（2026-11-12 实报）。
         AnimatedVisibility(
             visible = awaiting,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = GeneratingIndicatorBottomInset),
+                .padding(bottom = innerPadding.calculateBottomPadding() + GeneratingIndicatorBottomInset),
             enter = fadeIn(tween(GeneratingIndicatorEnterMillis)),
             exit = fadeOut(tween(GeneratingIndicatorExitMillis)),
         ) {
