@@ -76,6 +76,7 @@ private fun A2uiSurfaceHost(
     partIndex: Int,
     host: A2uiCardHost,
 ) {
+    val streaming = LocalBodyStreaming.current
     val restartEpoch = host.restartEpoch.intValue
     LaunchedEffect(envelopes, restartEpoch) {
         var fedCount = host.fed[partIndex] ?: 0
@@ -102,11 +103,16 @@ private fun A2uiSurfaceHost(
     }
     val surfaces by host.processor.activeSurfaces.collectAsStateWithLifecycle()
     val mine = surfaces.filter { host.owner[it.id] == partIndex }
+    // 高度动画只服务流式增长期（M2.1 修复）：完成态卡高度恒定——回屏重入挂动画 = LazyColumn 锚点被
+    // 0→全高的弹簧逐帧顶（「滑一半弹回 0.5s 前」的病根）；完成态零动画 = 回屏首帧即终高。
+    val growthModifier = if (streaming) {
+        Modifier.fillMaxWidth().animateContentSize()
+    } else {
+        Modifier.fillMaxWidth()
+    }
     Column(
         verticalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .animateContentSize(),
+        modifier = growthModifier,
     ) {
         mine.forEach { surface -> key(surface.id) { A2uiSurface(surfaceModel = surface) } }
     }

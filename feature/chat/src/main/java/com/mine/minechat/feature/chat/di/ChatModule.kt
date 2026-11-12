@@ -184,4 +184,6 @@ val chatModule = module {
     single<AgentEventWiring> { AgentEventWiring(get(), get<ChatGenerationHost>().programmaticTurns) }
     // A2UI 卡片交互总线（M2）：A2uiCardHost 拦截器投递 → ChatScreen 挂载点消费成程序化一轮（EXTERNAL）
     single { A2uiActionBus() }
+    // A2UI 宿主寄存表（M2.1 修复：宿主出组合域，messageId→host 访问序 LRU 32——出屏不销毁、回屏复用）
+    single { com.mine.minechat.feature.chat.message.parts.A2uiCardHostRegistry() }
 }

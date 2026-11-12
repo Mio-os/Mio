@@ -10,6 +10,17 @@
 - **插曲（环境取证）**：打标签时 `.git` 写入被拒，实跑 ACL 诊断脚本（diagnose-windows-sandbox-acl）判定 `NOT_THIS_CLASS`（用户对 .git FullControl、无外来包 ACE）——定罪为 DSH 工作区写模式刻意挡 `.git`，切完全访问后标签一次成功；报告存 `D:\Mine\acl-reports\`。
 - **后续**：正式开工时另立方案档案（`design/功能/A2UI/方案.md`）+ 分家台账 + FILETREE。
 
+## 2026-11-12 · A2UI M2.1 修复（#86）：宿主出屏销毁两病根——出屏状态回炉 + 回屏 0→全高弹跳列表
+
+- **用户报（真机观感，两案并发同一根因）**：① 卡片出屏再回屏，之前点选/输入的状态被重置；② 列表滑到一半突然弹回 ~0.5s 前的位置要重新滑（0.5s ≈ animateContentSize 弹簧时长）。
+- **定罪**：`A2uiCardHost` 生命周期绑组合域（BubbleParts `remember(messageId)`）——LazyColumn 出屏即销毁、回屏重建：① 重建 = 全新 processor 全量重喂 → 双向绑定值（TextField/CheckBox/ChoicePicker/Slider）回炉到模型原值；② 回屏首帧 activeSurfaces 为空 → 卡以 ≈0 高入列 → LaunchedEffect 异步重喂 → 卡在 animateContentSize 弹簧里长回全高（~300–500ms）→ LazyColumn 锚点被逐帧顶 = 弹跳。
+- **修法两刀**：① **宿主出组合域**——`A2uiCardHostRegistry`（进程级单例，messageId→host 访问序 LRU 32；删消息/换会话不挂清理口，LRU 自然淘汰免三处穿层接线——被淘汰宿主回屏重建 = 回到模型原值，同修复前可接受降级）；宿主改持 applicationContext（IntentUrlOpener 内部本就自持 app context，宿主常驻不持 Activity 引用）；`collectOnce()` 单点收集闸（宿主跨多段组合域，重复收集 processor 内部队列属未定义；activeSurfaces 是 StateFlow 无收集者也保住已算好的面）。② **完成态卡摘 animateContentSize**——高度动画只服务流式增长期；完成态卡高度恒定，回屏重入零动画 = 首帧即终高。
+- **效果**：回屏 = 寄存表现成宿主 + activeSurfaces 直接可读 → 首帧全高零增长零弹跳；数据模型状态全程常驻不回炉。**知情边界**：Tabs 选中/Modal 开合等住在官方渲染器组合内部的状态、卡内 List 滚动位——宿主常驻也救不了（组合域内部状态），回屏仍回默认（M3 验证项，除非卡片走数据模型绑定）。
+- **改面**：A2uiCardHost（+Registry +collectOnce）/ BubbleParts（寄存表取宿主 + applicationContext）/ A2uiCard（完成态摘动画）/ ChatModule（registry 单例）。
+- **验证**：`:feature:chat` 单测全绿 + `lineGate` 硬门过 + `:app:compileDebugKotlin` 绿；**未出包（用户令「编译验证不出包」）**。真机复验归用户（出屏回屏状态保留 / 滑动无弹跳）。
+- **连带文档**：A2UI实现.md（宿主生命周期改写 + 知情边界）+ 分家台账 T2.3 + FILETREE（A2uiCardHost/BubbleParts/ChatModule 行）+ 本条。
+
+
 ## 2026-11-12 · A2UI M2 落地（#86）：按钮 action 回传接回回合 + 跨块同 surface 编排 + 插话段重启
 
 - **用户令**：继续 M2（M1 机器面全绿后连做，装机仍挂真机未连）。

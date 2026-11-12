@@ -71,17 +71,19 @@ internal fun BubbleParts(
     val haze = config.hazeState
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.AssistantBubble, haze).respectMessageSurface()
     val shape = RoundedCornerShape(16.dp)
-    // A2UI 消息级宿主（M2 跨块编排）：仅含 A2ui part 的消息才建（processor + 归属账本）；
-    // 按 messageId remember——regenerate 新版本行 = 新 id = 新宿主自然重建；collectMessages 单点（共享 processor 只喂一次）
+    // A2UI 消息级宿主（M2.1 修复：住进程级寄存表，**出屏不销毁、回屏原样复**——状态不回炉 + 首帧全高不弹跳）；
+    // applicationContext 入宿主（IntentUrlOpener 内部本就自持 app context，宿主常驻不持 Activity 引用）；
+    // collectOnce 单点收集（宿主跨多段组合域，重复收集属未定义）。
     val a2uiHost = if (renderParts.any { it is ChatMessagePart.A2ui }) {
-        val context = LocalContext.current
+        val appContext = LocalContext.current.applicationContext
         val actionBus = koinInject<com.mine.minechat.feature.chat.A2uiActionBus>()
-        remember(messageId) { A2uiCardHost(context, actionBus) }
+        val registry = koinInject<A2uiCardHostRegistry>()
+        registry.hostOf(messageId) { A2uiCardHost(appContext, actionBus) }
     } else {
         null
     }
     if (a2uiHost != null) {
-        LaunchedEffect(a2uiHost) { a2uiHost.processor.collectMessages() }
+        LaunchedEffect(a2uiHost) { a2uiHost.collectOnce() }
     }
     Surface(
         shape = shape,

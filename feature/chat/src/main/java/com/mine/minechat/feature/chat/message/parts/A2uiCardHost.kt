@@ -22,8 +22,10 @@ import java.util.Locale
 
 // A2UI 消息级渲染宿主（M2，方案档案 D9）：一条消息共享一个 processor——跨块同 surface 编排的根基
 // （后块 updateComponents/updateDataModel/deleteSurface 能摸到前块建的面）。
-// 生命周期：BubbleParts 按 messageId remember——regenerate = 新版本行新 messageId ⇒ 新宿主自然重建；
-// 插话段重启（steer 清 parts 重长）= 同 messageId 新内容 ⇒ [resetForRestart] 删旧面清账本从零重喂。
+// 生命周期（M2.1 修复）：住 [A2uiCardHostRegistry] 进程级寄存表（LRU）——**出屏不销毁、回屏原样复用**：
+// 数据模型状态（TextField/勾选/拖动等双向绑定值）不回炉 + 回屏首帧即全高（feed 早已完成，零增长零弹跳）；
+// regenerate = 新版本行新 messageId ⇒ 新宿主自然重建；插话段重启（steer 清 parts 重长）= 同 messageId 新内容
+// ⇒ [resetForRestart] 删旧面清账本从零重喂。
 internal class A2uiCardHost(context: Context, bus: A2uiActionBus) {
 
     val processor: A2uiMessageProcessor = A2uiMessageProcessor(
@@ -61,6 +63,22 @@ internal class A2uiCardHost(context: Context, bus: A2uiActionBus) {
     // 段重启纪元：重置后 +1——各卡投喂 LaunchedEffect 挂此键，账本清零后全体重喂
     val restartEpoch = mutableIntStateOf(0)
 
+    // collectMessages 单点闸：宿主常驻后，回屏的 LaunchedEffect 会再次触发收集——
+    // 重复收集同一 processor 的内部队列属未定义行为，此闸保证全进程至多一个在飞收集协程
+    //（出屏取消时 finally 复位，回屏重启；activeSurfaces 是 StateFlow，无收集者也保得住已算好的面）。
+    private var collecting = false
+
+    /** 单点收集：已在收集则直接返回（宿主常驻跨多段组合域的唯一入口） */
+    suspend fun collectOnce() {
+        if (collecting) return
+        collecting = true
+        try {
+            processor.collectMessages()
+        } finally {
+            collecting = false
+        }
+    }
+
     /** 段重启（插话 steer 后同消息重吐卡）：删本宿主全部面 + 清账本；各卡经 restartEpoch 重新从零投喂 */
     fun resetForRestart() {
         owner.keys.toList().forEach { surfaceId ->
@@ -72,6 +90,18 @@ internal class A2uiCardHost(context: Context, bus: A2uiActionBus) {
         rejected.clear()
         restartEpoch.intValue++
     }
+}
+
+// A2UI 宿主寄存表（M2.1 修复：宿主出组合域）：messageId → host，访问序 LRU 上限 [limit]——
+// 出屏不销毁（状态/首帧全高两修的根基）；被淘汰的宿主回屏重建 = 回到模型原值（同修复前行为，可接受降级）。
+// 删消息/换会话不挂清理口：LRU 自然淘汰，免三处穿层接线（零冗余防线——一道守卫设在一个位置）。
+// 仅主线程访问（组合域唯一写读方），不加同步。
+internal class A2uiCardHostRegistry(private val limit: Int = 32) {
+    private val hosts = object : LinkedHashMap<String, A2uiCardHost>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, A2uiCardHost>?): Boolean = size > limit
+    }
+
+    fun hostOf(messageId: String, create: () -> A2uiCardHost): A2uiCardHost = hosts.getOrPut(messageId, create)
 }
 
 // 媒体三渲染器空桩（图/视/音走 Coil/Media3 = 远期；openUrl 默认 Functions(context) 已真开 Intent）
