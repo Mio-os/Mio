@@ -1,3 +1,51 @@
+## 2026-11-13 · 主页底栏描边改版（用户令）：只描网兜顶线，左/右/底三边不描
+
+- **用户原话**：底部导航栏的描边——顶部描，底部不描，左边和右边也不描。
+- **改动面（仅 `HomeBottomBar` 一处，设计系统共享配方零触碰）**：栏体原本走 `Modifier.border` 沿网兜形状整圈描 1dp 发丝；现拆掉整圈 border（`barStyle.copy(stroke = null)` 局部覆写，BottomBar 槽位配方不动，其他消费方不受影响），改为 `drawBehind` 里 `drawCradleTopStroke` 只沿顶线描——平缘 → 左翼贝塞尔下潜 → 兜弧绕过 + 圆 → 右翼回平缘，左/右/底三边零描边。
+- **几何收口**：形状顶边与描边线共用新抽出的 `Density.cradleTopPath(w)`（形状 createOutline 也改走它再闭合底边），改曲线只改一处、线形永不漂移；线整体下移半宽保整宽可见（clip 裁掉外半，与 border 内缩观感一致），描边宽/色仍取槽位配方解析出的 `SurfaceStroke`（1dp 玻璃发丝）。
+- **不动的**：中间 + 圆的整圈发丝照旧（它是圆钮自己的轮廓，不是栏边）；Grain 底/颗粒/栏高/网兜三参全部不变。
+- **验证**：`:feature:home:compileDebugKotlin` + `lineGate` 绿；观感归用户真机验收（顶线在栏顶缘 + 兜弧段顺圆下潜，三边无竖线/底线）。
+
+## 2026-11-12 · GitHub 仓库改为「仅分发包」（用户令）：旧 fork 代码与旧 tag 全清
+
+- **云端核查**：`github.com/Mr060805/MineChat` 即旧 fork（RikkaHub 分支，AGPL-3.0，16 star / 4 fork）；远端原有 6 个 ref（`main` + 旧 tag `0`/`0.2`/`0.4`/`0.5`），本地副本在 `D:\Mine\MR`（4 提交、1007 文件、190 MB）。
+- **用户裁定**：只清 MineChat 一个仓库（MineAvata、dsh-purge 原样保留）；保留仓库、走「孤儿分支强推」以保住 URL 与 star/fork 计数；由我提权执行。
+- **已执行**：新建本地发布仓 `D:\Mine\MineChat-Release`（`README.md` + `minechat-release-20261112-23-05.apk`，SHA-256 `023B0A…36F6`）→ 孤儿提交 → `--force-with-lease` 覆盖 `main`（`3094e7b` → `eb8a772`）→ 删旧 tag `0`/`0.2`/`0.4`/`0.5`。远端现为 **1 提交 / 1 分支 / 0 tag / 2 文件**，Releases 页已空；实测新克隆可下载且 APK 哈希一致。
+- **README 口径**（用户三次改稿）：开头只陈述「是什么」——「运行在 Android 上的 AI Agent 客户端，以 Agent 运行器为核心」（**不许写「从零自研」**，也不写「不是聊天壳子」这类对比说法）；删掉「关于本仓库」整段（「只保留最新一版…」「项目已转为闭源…」两行不要）；补「最推荐 Android 13（API 33）以上」与「使用方法」——输入区胶囊三手势：点按 = 附件面板、双击 = 回主页、长按 = 浮出手势选择器（左配置 / 中语音滑入即录、滑离即停 / 右加号占位）。
+- **手势取证**：`ComposerPillButton`（点按 `onAttachTap`、双击 `onPillDoubleClick`→`HomeRoute`、长按弹选择器）、`PillGestureSelector`（`ZoneConfig`/`ZoneVoice`/`ZonePlus`）、`ShortDoubleTapGestureLayer`（200 ms 双击窗口）、`ComposerBar`（生成中有内容=入队 / 无内容=停止）。
+- **源头不变**：`D:\Mine\MineChat` 仍零 remote，闭源源码不入任何远端。
+- **遗留（需用户或 token）**：仓库简介仍是旧的「兼容酒馆角色卡，预设，世界书」文案；旧代码仍在 4 个 fork 及 GitHub 侧旧对象（按 commit SHA 仍可达）中，未撤回。
+
+## 2026-11-12 · 全仓禁「举例模型」占位（用户令）+ 语音页瘦身出包装机
+
+- **用户原话**：模型占位写着「例如 TTS-…」，一举例就是好几个模型；ASR 同样举例——**不允许举例模型**。
+- **核对结果**：语音 TTS/ASR 的模型示例占位（`voice_model_placeholder` = 「如 tts-1 / FunAudioLLM/CosyVoice2-0.5B」、`voice_asr_model_placeholder` = 「如 whisper-1 / FunAudioLLM/SenseVoiceSmall」）在上一提交 `7735b374` 已删——用户看到的是 18:23 的旧包（那轮只改代码、未出包未装机，所以屏幕上还是旧文案）。
+- **本轮补齐（全仓清零模型举例）**：提供商 › 模型编辑页「模型 ID」的 `例如 gpt-4o` 与「显示名称」的 `例如 GPT-4o` 两处占位删除；语音新建弹窗名称框的「如 硅基流动-中文女声」一并删除；连带 3 条字符串资源删除。
+- **仍保留的「例如」均为非模型类**：cron 五段式、轮数、降维示例（1024 → 512）、上下文窗口数值占位 262000——它们说的是格式/默认值，不是模型名。
+- **装机**：`assembleDebug` 出包 `minechat-debug-20261112-21-53.apk`，`adb install -r` 覆盖安装成功（设备 8ea2cba8，**数据保留**）。
+- **验证**：`:feature:provider` + `:feature:voice` 单测绿、`lineGate` 硬门过、`assembleDebug` 绿；页面观感归用户复看。
+- **连带**：FILETREE ModelEditSections / VoiceCreateDialog 两行 + 本条。
+
+## 2026-11-12 · 语音 TTS 配置页瘦身（用户令）：删占位与常驻说明，删「单段字符上限」
+
+- **用户原话**：TTS 页面东西太多，特别是那个「单位」；你看提供商/模型页哪有那么多占位，TTS 写那么多占位干嘛；让你选模型、什么 URL 之类的，通通删除，不需要占位。
+- **删了什么**：① **单段字符上限输入框**（连同 200–128000 范围提示）——分段上限回落到 `VoiceProfile.DEFAULT_MAX_CHARS_PER_SEGMENT`，不再给用户调；② **全页 placeholder**：名称 / 模型 / 服务地址 / 端点路径 / API 密钥 / 音色 / 风格指令（含地址与路径上按协议回显默认 URL 的占位）；③ **常驻 supportingText**：模型「必填：不填模型无法使用」改成**只在空值时**出现（与提供商配置页错误态同款），API 密钥「留空不带鉴权」、音色「留空用服务端默认」、字符上限范围提示全删；④ 因此无引用的 7 条字符串资源删除。
+- **保留**：协议只读行 / 名称 / 模型 / 服务地址 / 端点路径 / API 密钥（与提供商配置页同构）+ TTS 三项（音色 / 风格指令〔仅 MiMo 协议渲染〕/ 音频格式=只读值行点弹层）；风格指令保留一句必填说明——voicedesign 模型不填会被服务端直接拒，属「填错才出事」的提示而非占位。
+- **数据零变更**：`maxCharsPerSegment` 仍在 capability_config 与仓库编解码里（存量值原样保留，新配置用默认 3000），只是不再有 UI 入口；无 schema 变更。
+- **验证**：`:feature:voice:testDebugUnitTest`（含 MiMo 详情页布局例）绿 + `:app:compileDebugKotlin` 绿 + `lineGate` 硬门过；页面观感归用户验收。
+- **连带**：FILETREE VoiceDetailContent / VoiceDetailViewModel 两行 + 本条。
+
+## 2026-11-12 · 语音 TTS MiMo 角色修正（用户实报）：目标文本必须住 assistant，user 只是可选风格指令位
+
+- **用户实报**：小米 MiMo TTS 的请求里只有一个 `user` 消息，把「助手要播的文本」也塞进了 user；官方文档要求 user 与 assistant 两条消息登场，现在等于把助手消息篡改成了 user。
+- **官方取证**（`https://mimo.mi.com/docs/zh-CN/quick-start/usage-guide/audio/speech-synthesis-v2.5`，代理抓全文逐段核对）：调用规则原文「语音合成的目标文本需填写在 `role` 为 `assistant` 的消息中，**不可**放在 `user` 角色的消息内」；`user` 为**可选**，放自然语言风格指令（音色/语气/语速，`mimo-v2.5-tts-voicedesign` 模型必填，其内容就是音色描述）；官方非流式示例 = `messages:[{user:指令},{assistant:目标文本}]` + `audio:{format,voice}`，响应 `choices[0].message.audio.data` base64。
+- **定罪**：2026-11-04 首版把目标文本写成 `messages[0](user)` —— 模型会把播报内容当「指令」而不是要合成的话。这是报文形状错（角色），不是参数错。
+- **修法**（`buildMiMoTtsBody`）：目标文本改住 `assistant`；新增可选 `instruction` 住前一条 `user`（空串则整条不发——官方口径 user 本就是可选）；补 `stream:false` 显式非流式（与 ASR 同款理由：收到 SSE 分片会被当坏 JSON）。
+- **风格指令落地**（「user + assistant」两条消息要有内容来源）：`VoiceProfile.instruction` 新字段 → `TtsRepository.synthesize(instruction)` → `SpeechService` 透传 → 落 `model.capability_config` 的 `instruction` 键 → 详情页**仅在协议 = 小米 MiMo 时**渲染多行输入框（其余协议无此通道，显示出来只会让人填了不生效）；`SpeechCacheKey` 加指令因子（否则改语气仍复用旧音频）。
+- **兼容/破坏性**：无 schema 变更（capability_config JSON 加键，老数据缺键读回空串 = 不发 user 消息）；缓存键配方变化 ⇒ 旧朗读缓存自然不再命中、重合成一次，无需清理。
+- **验证**：`:core:model:test` + `:core:domain:test`（SpeechCacheKeyTest 11 例）+ `:core:network:test`（MiMoTtsTest 11 例）+ `:core:repository:testDebugUnitTest`（10 例）+ `:feature:voice:testDebugUnitTest`（新增 MiMo TTS 详情页布局例）+ `:feature:chat:testDebugUnitTest` 全绿；`lineGate` 硬门通过；`:app:compileDebugKotlin` 绿。**真机/真 key 验收归用户**（配 MiMo TTS、填一句风格指令 → 朗读中文，听到的应是播报内容而非把文本当指令）。
+- **连带文档**：`design/docs/语音配置实现.md`（capability_config 形状 + MiMo 角色硬规则）+ FILETREE（TtsRepository / TtsRepositoryImpl / MiMoTtsTest / SpeechCacheKey / SpeechCacheKeyTest / VoiceProfile / VoiceProfilesRepositoryImpl / VoiceProfilesRepositoryImplTest / VoiceDetailContent / VoiceDetailViewModel 行）+ 本条。
+
 ## 2026-11-12 · 全仓宏观文档漂移清洗：产品定位/技术栈/框架全量对齐（含 #87 附带）
 
 - **审计方式**：四路取证——①architecture.md 专项审计（17 项漂移）②根 CLAUDE + claude 规则四文件（13 项）③design/docs 成品文档 16 份（24 项，#81 服务化与压缩换键两大族）④app/feature/core main 源码注释宏观断言（9 项 4 组）+ FILETREE×磁盘机械比对（解析含 `...`/聚合节点容忍）。
