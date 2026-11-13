@@ -3,8 +3,11 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Mobile use：launch_app 需要包可见性（预览期本地分发取简；上架前换 <queries> 白名单，见 MobileUse 方案 §5④） -->
-    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- Mobile use：launch_app 需要包可见性（预览期本地分发取简；上架前换 <queries> 白名单，见 MobileUse 方案 §5④；
+         lint 点名静默 = QueryAllPackagesPermission：已知取舍非漏检，换 <queries> 时随待办一并摘除） -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
     <!-- Mobile use M2 视觉通道：MediaProjection 截图（授权由系统确认框发起；FGS 类型 Android 14+ 强制） -->
     <uses-permission android:name="android.permission.MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -73,24 +76,8 @@
                 <action android:name="android.app.appfunctions.AppFunctionService" />
             </intent-filter>
         </service>
-        <!-- Debug 广播：ADB 直接调内核（debug 构建才生效，release 静默 return） -->
-        <receiver
-            android:name=".debug.KernelDebugReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="com.mine.minechat.DEBUG_LIST_ASSISTANTS" />
-                <action android:name="com.mine.minechat.DEBUG_LIST_SESSIONS" />
-                <action android:name="com.mine.minechat.DEBUG_GET_TIMELINE" />
-                <action android:name="com.mine.minechat.DEBUG_CREATE_SESSION" />
-                <action android:name="com.mine.minechat.DEBUG_SEND_MESSAGE" />
-                <action android:name="com.mine.minechat.DEBUG_CANCEL" />
-                <action android:name="com.mine.minechat.DEBUG_STATUS" />
-                <action android:name="com.mine.minechat.DEBUG_RUNS" />
-                <action android:name="com.mine.minechat.DEBUG_DELETE_SESSION" />
-                <action android:name="com.mine.minechat.DEBUG_SET_GOAL" />
-                <action android:name="com.mine.minechat.DEBUG_SET_TEMPERATURE" />
-            </intent-filter>
-        </receiver>
+        <!-- Debug 广播 KernelDebugReceiver 的注册已迁 src/debug/AndroidManifest.xml（2026-11-13）：
+             release 不合并 = 组件不存在（类内 FLAG_DEBUGGABLE 判定保留作双保险）。 -->
         <property
             android:name="android.app.appfunctions.app_metadata"
             android:resource="@xml/app_metadata" />

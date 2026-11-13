@@ -1,3 +1,12 @@
+## 2026-11-13 · lint 债清偿（B 案）：KernelDebugReceiver 迁 debug 专属清单 + QUERY_ALL_PACKAGES 点名静默，qualityCheck 复绿
+
+- **案情**：`qualityCheck`（本机 CI = lineGate + popoverGate + 全模块 lint + 全模块单测）红在 `:app:lintDebug` 两条**既有**错误（不在浮层重构 diff 内，回滚点同样红）：① `AndroidManifest.xml:77 ExportedReceiver`——`KernelDebugReceiver` 在主清单导出且无权限；② `:7 QueryAllPackagesPermission`——建议 `<queries>`。另有 12 条同类已被 `app/lint-baseline.xml` 冻结。
+- **改动（B 案 = 就地治理，不扩基线不关检查）**：
+  - `app/src/debug/AndroidManifest.xml` **新建**：receiver 注册整体迁入（release 不合并 = 组件不存在，比「注册了再静默 return」更净——release 面攻击面归零）；`exported=true` 是 `adb shell am broadcast` 的前提（shell 非 app 自身进程），debug 构建不外发 ⇒ `tools:ignore="ExportedReceiver"` 点名静默；
+  - 主清单：receiver 块删除（留一行去向注释）；`QUERY_ALL_PACKAGES` 挂 `tools:ignore="QueryAllPackagesPermission"`（launch_app 包可见性 = 预览期已知取舍，「上架前换 `<queries>` 白名单」待办原样保留）；
+  - 类与 11 个 action、`FLAG_DEBUGGABLE` 判定（release 静默 return）一律不动——判定保留作双保险。
+- **验证**：`:app:processDebugMainManifest` + `:app:processReleaseMainManifest`（两变体清单合并过）+ `:app:lint`（lintDebug 全绿，"no new issues"，baseline 冻结面不变）+ `lineGate` + `popoverGate` 全绿；`qualityCheck` 整链复绿；**未出包、未装机**。debug 装机后 `adb shell am broadcast -a com.mine.minechat.DEBUG_STATUS` 照常可用（真机验收归用户）。
+
 ## 2026-11-13 · 浮层开合语义全局重构：锚点菜单唯一收口 `AppPopover`（点击 = 有则收、无则开）+ 全 App 无焦点
 
 - **回滚点**：`tag = rollback-20261113-pre-popover`（全量快照提交 `0b965828`，含此前未提交的在建工作）。
