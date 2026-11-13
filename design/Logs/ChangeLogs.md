@@ -6,12 +6,13 @@
   - **冻结规则（`prefixFrozen`，两条触发）**：① `beforeNextStep` 返回结构与入参不等（轮间瘦身真动手：清旧占位/前缀摘要）⇒ 冻结；② `result.rewritten != null`（溢出恢复改写消息表）⇒ 冻结。理由：重拼会以原始尾部覆盖压缩产物，且越线 RUN 会每步重复触发摘要调用（烧钱）；冻结后行为与改前逐字节一致。判据用 `PromptMessage` data class 结构相等（未越线时 `shrinkIfNeeded` 原样返回，不误冻结）。
   - `AgentPorts.assemble` 契约成文：每个 REQ 开局都调一次、实现方每次现读库、返回完整消息表（前缀+历史+输入）。
   - `ChatGenerationRunner.generate` + `generateWithPresenter` 加可空 `assistantRefresher: (suspend () -> Assistant)?`；assembler 内 `assistantRefresher?.invoke() ?: assistant`——**角色卡/背景/备用开场白改动下一个请求即生效**；助手被中途删 = 实现方返回 null ⇒ 回落冻结快照（本 RUN 用旧卡跑完，不炸）。
-  - 三条主聊天管道接入（`TurnPipelines.send` UI 主路径 / `SendTurnPipeline.runSend` 程序化 / `TurnPipelines.regenerate`），实现 = `resolver.resolve(...) as? Resolved`；**子代理刻意不接**（spec 全冻结口径不变，重拼产出与冻结值相同，零行为漂移）。
+  - 三条主聊天管道接入（`TurnPipelines.send` UI 主路径 / `SendTurnPipeline.runSend` 程序化 / `TurnPipelines.regenerate`），实现 = `resolver.resolve(...) as? Resolved`；**子代理刻意不接 assistantRefresher**（模型/工具仍随 spec 冻结，T8.3 关切面不变）；**重拼对子代理同样生效**——其提示词内容随库实时（自身 memory 工具写入、并发改库会进下一步请求），与本功能语义一致，非逐字节冻结。
 - **顺带修掉**：轮内换模型后 `{{model}}` 宏过期（2026-11-08 T8.2 记的知情边界）——重拼用 `cur.model.wireId` 现值，自动清零；预设采样参数也随每步重算（端口 `sampling` 每次 assemble 覆盖）。
 - **验证**：`:core:agent:test` 全绿（新增 `AgentLoopReassembleTest` 4 例：每请求重组装且新前缀接回尾巴 / 轮间瘦身改写后冻结 / 溢出恢复改写后冻结 / 插话跨重拼只出现一次；`FakeAgentPorts` 加 `onAssemble` + `assembledSteps`）+ `:core:kernel:test` + `:feature:chat:testDebugUnitTest` + `:app:compileDebugKotlin` + `lineGate` 全绿；按用户令**未出包未装机**。
 - **预期收益（真机待验）**：生成中改预设/世界书/正则/角色卡 ⇒ 下一个工具轮请求即带新内容，logcat `prompt/assembled`（每步事件）可直证；越线 RUN 保持原行为。
 - **文档**：`docs/提示词组装管线流程图.md` 结论②与文件索引同任务修订（该文此前「每步重新组装」的表述与代码不符，现已成真并补冻结规则）；FILETREE 六处同步（AgentLoop/AgentPorts/ChatGenerationRunner 条目 + 新测试文件 + FakeAgentPorts 夹具 + 测试计数）；`docs/待办清单.md` 立 #89（M1 落地、M2 工具面待开工）。
-- **知情项**：`{{time}}/{{random}}` 等动态宏随每步重掷 ⇒ 用了它们的预设前缀每步变（缓存 miss，ST 同款语义；要钉死可加 RUN 级 `nowProvider`，未做）；大世界书每步全扫（毫秒级，先不记忆化）；越线 RUN 冻结重拼 = 配置改动顺延下一轮（回执须如实告知）。
+- **知情项**：`{{time}}/{{random}}` 等动态宏随每步重掷 ⇒ 用了它们的预设前缀每步变（缓存 miss，ST 同款语义；要钉死可加 RUN 级 `nowProvider`，未做）；大世界书每步全扫（毫秒级，先不记忆化）；越线 RUN 冻结重拼 = 配置改动顺延下一轮（回执须如实告知）；**组装器异常暴露时机随重拼前移到当步**（此前下一个 RUN 才暴露）——宏引擎 fail-soft 已核实（未注册宏/求值失败一律降级返回原文，坏宏不炸组装；[MacroEngine.kt:63-81](core/domain/src/main/java/com/mine/minechat/core/domain/prompt/macro/engine/MacroEngine.kt#L63)），剩余可抛点仅「内置预设缺失」工程事故兜底（repo check 防删 + Bootstrap 播种，正常不可达）与 DB 损坏，该抛就抛不吞。
+- **审查（2026-11-14 GLM 复核）**：生产面 `AgentLoop(` 构造唯一（ChatGenerationRunner:167），TaskAgentRunner/压缩不经 AgentLoop（grep 零命中）——爆炸半径封闭；`:core:domain:test` 补跑 + `:core:agent:test` 复跑 = **694 例 0 失败**；逐项推演通过的不变量：prefixLen≤size（未冻结时 messages 只增不减，两个缩减点均同步置冻结）、Claude 工具配对（重拼只换前缀区段、tail 元素按引用原样接回）、插话不重不丢（重拼后领取追加天然落尾巴）、冻结判据不误报（未越线时 beforeNextStep 返回结构等价副本）、双冻结触发互不覆盖（rewritten 请求内 / shrink 轮末）；`subList().toList()` 为纳秒级防御拷贝（视图即取即用，评估后保留）；compactor 兜底用冻结 assistant 与 assembler 的 live 值微不同步（仅兜底路径 + 摘要宏角色名，影响≈0，不接线）。
 
 ## 2026-11-13 · 后台作业完成事件喂回：bg_run 终态投 AgentEvent，补齐「做完喊一声」缺口（用户批准方案后实施）
 
