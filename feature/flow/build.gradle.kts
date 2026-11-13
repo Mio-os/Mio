@@ -51,6 +51,11 @@ dependencies {
     implementation(libs.koin.compose)
 
     debugImplementation(libs.androidx.ui.tooling)
+
+    // 纯 JVM 单测（边路由几何 FlowEdgeRoutingTest）：jupiter 三件套（同 core 模板）
+    testImplementation(libs.junit.jupiter.api)
+    testRuntimeOnly(libs.junit.jupiter.engine)
+    testRuntimeOnly(libs.junit.platform.launcher)
 }
 
 tasks.withType<Test>().configureEach {

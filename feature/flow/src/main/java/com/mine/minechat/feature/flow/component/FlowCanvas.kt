@@ -233,11 +233,13 @@ internal fun FlowCanvas(
                 if (edge.to != FLOW_END && graph.nodes.none { it.id == edge.to }) return@forEach
                 val from = sourceAnchor(edge.from)
                 val to = targetAnchor(edge.to)
+                // 标签 chip 落点 = 路由最长段中点（坐在真实线段上，不悬空）
+                val labelPos = edgeLabelPos(from, to)
                 FlowEdgeChip(
                     text = edge.route.ifBlank { stringResource(R.string.flow_edge_edit) },
                     onClick = { onEdgeTap(edge) },
                     modifier = Modifier
-                        .offset(((from.x + to.x) / 2 - 30).dp, ((from.y + to.y) / 2 - 10).dp),
+                        .offset((labelPos.x - 30).dp, (labelPos.y - 10).dp),
                 )
             }
         }

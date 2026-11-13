@@ -1,3 +1,15 @@
+## 2026-11-13 · 流程图边路由重写：固定 40dp 贝塞尔 → smoothstep 正交圆角折线（用户报「转弯好难受」）
+
+- **案情（用户报）**：流程图箭头方向别扭、转弯处难受。上网查证（[mmdflux 边路由 PRD](https://github.com/kevinswiber/mmdflux/blob/c7405b64865938b2df4d33d26389d51691409913/docs/edge-routing-heuristics.md)：Purchase 1997 / Xu 2012 / Ware 2002 实验 + draw.io/React Flow/ELK 生产口径）：通用流程图事实标准 = **正交 + 圆角**（draw.io 默认「rounded」、React Flow `smoothstep`）；重曲率曲线用户觉得好看但**读得更慢错得更多**（Xu 2012），且「转弯必须发生在可预期位置、以可预期角度」。旧实现三病同源（固定 40dp 控制点）：① 转弯摊成整条对角线（中段 80%+ 是斜直线，「弯」不存在）；② 并排/近高摆放拱出深 U 回环；③ 箭头取曲线 85%→100% 弦方向，弯晚的边箭头斜着打滑进港（进近段 < 箭头 × 1.5，违反 R-ORTH-7）。
+- **改动（`FlowEdgeLayer.kt` 重写 + `FlowCanvas.kt` 一处）**：
+  - **`edgeWaypoints` 路由**：前向边（目标在源下）= 竖直出发 → **中缝横移** → 竖直进近的 Z 形（2 弯；x 对齐经共线合并退化为直线 0 弯）；平行/回边 = 深横移（沉到两卡底之下）→ 侧通道（目标卡半宽 + 10dp 之外）上翻 → 越顶横移 → 直落端口（4 弯，绕行即逆流信号，**两卡体均不穿**——旧贝塞尔可穿）；
+  - 90° 弯 10dp 圆角（半径钳相邻半段长防越段，kappa 0.5523 四分之一圆三次近似）；
+  - **箭头方向 = 末段方向**（恒竖直向下入港，与端口切线完全重合——③ 根治）；
+  - **`edgeLabelPos`**：边标签 chip 落点 = 路由最长段中点（R-LABEL-1 口径，chip 坐在真实线段上；旧版取两锚点包围盒中点，曲线早从那荡开 = 标签悬空）；
+  - 连接预览虚线同路由。
+- **测试**：feature:flow 首建 JVM 单测（jupiter 三件套）`FlowEdgeRoutingTest` 4 例——对齐退化直线 / 中缝 Z + 末段竖直 / 回边侧通道不穿卡体 / 标签最长段中点，全绿。
+- **验证**：`:feature:flow:compileDebugKotlin` + `:feature:flow:testDebugUnitTest`（4/4）+ `:app:compileDebugKotlin` + `lineGate` + `popoverGate` 全绿；**未出包、未装机**。真机验收：常规上下连线 = 直角圆角 Z（不再斜拉）、并排两卡 = 浅 Z（不再拱 U）、箭头恒垂直入港、回边绕行不穿卡、边标签压在线上。
+
 ## 2026-11-13 · 出包装机：语音图标 + AppPopover 浮层重构 + lint 清偿三笔合并上真机
 
 - **出包**：`minechat-release-20261113-13-46.apk`（`assembleRelease` 全绿，已收档 装机包/）。
