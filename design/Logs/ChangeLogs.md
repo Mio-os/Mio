@@ -1,3 +1,10 @@
+## 2026-11-13 · 出包装机：语音图标 + AppPopover 浮层重构 + lint 清偿三笔合并上真机
+
+- **出包**：`minechat-release-20261113-13-46.apk`（`assembleRelease` 全绿，已收档 装机包/）。
+- **装机**：`adb install -r` 覆盖安装 ca772abf **成功（数据保留）**，`lastUpdateTime=13:49:03`。
+- **release 面实证**：`dumpsys package` 查 `KernelDebugReceiver` **不存在**——debug receiver 迁 `src/debug/` 在 release 包生效（本条随上条 lint 清偿提交 `9b1662b6` 一并上机）。
+- **本包含**：语音图标落墨归档（`2857beec`）+ AppPopover 浮层开合/无焦点/拦截层/返回键 13 处收口（`e2897b1e`）+ lint 债清偿（`9b1662b6`）。真机验收清单见各条目记录，归用户。
+
 ## 2026-11-13 · lint 债清偿（B 案）：KernelDebugReceiver 迁 debug 专属清单 + QUERY_ALL_PACKAGES 点名静默，qualityCheck 复绿
 
 - **案情**：`qualityCheck`（本机 CI = lineGate + popoverGate + 全模块 lint + 全模块单测）红在 `:app:lintDebug` 两条**既有**错误（不在浮层重构 diff 内，回滚点同样红）：① `AndroidManifest.xml:77 ExportedReceiver`——`KernelDebugReceiver` 在主清单导出且无权限；② `:7 QueryAllPackagesPermission`——建议 `<queries>`。另有 12 条同类已被 `app/lint-baseline.xml` 冻结。
