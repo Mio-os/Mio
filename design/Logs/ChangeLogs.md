@@ -1,7 +1,7 @@
-## 2026-11-14 · 配置管理工具组 appconfig（M2 全量）：AI 直调仓库写口改助手/预设/世界书/正则（21 件）
+## 2026-11-14 · 配置管理工具组 appconfig（M2 全量）：AI 直调仓库写口改助手/预设/世界书/正则（22 件）
 
 - **背景（用户裁定口径）**：原则 = **AI 的能力集与 UI 的能力集严格相等**——用户能操作的 AI 都能操作，用户操作不到的 AI 也操作不到；工具**直达逻辑层写口**（repository/domain），与 ViewModel 是**同一个函数**，原地改库，**零中间文件、零导入导出、零 UI 层调用**。前置 M1（REQ 级重拼）已落地，所以「改完下一个请求即生效」在本组回执里是真话。
-- **工具面（21 件，`APP_CONFIG_TOOL_ID = "appconfig"`，默认关）**：
+- **工具面（22 件，`APP_CONFIG_TOOL_ID = "appconfig"`，默认关）**：
   - 助手 4：`assistant_list`（索引层）/ `assistant_get`（卡七项 + 配置全表 + 绑定解析）/ `assistant_create`（与 UI 新建同一 `upsert`）/ `assistant_update`（RMW 补丁，29 键全表）。
   - 预设 6：`preset_list` / `preset_get`（头 + 条目索引，正文按 identifier 单取）/ `preset_create`（default 模板或 copy_from 连内置正则）/ `preset_update`（名称 + 采样参数）/ `preset_entry_update`（op=update/add/delete/toggle/move，marker 槽禁删禁改）/ `preset_delete`。
   - 世界书 7：`worldbook_list` / `worldbook_get` / `worldbook_create`（带 owner = 私有）/ `worldbook_update` / `worldbook_entry_upsert`（15 字段，存在则改否则新建）/ `worldbook_entry_delete` / `worldbook_delete`。
