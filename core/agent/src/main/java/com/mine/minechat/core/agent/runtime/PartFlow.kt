@@ -130,6 +130,16 @@ data class ToolRoundOutput(
     val outcomes: List<AgentToolOutcome>,
 )
 
+// 中断收尾标记（对齐 ZCode interrupt-marker：被停止的轮次给模型留「工具未完成」事实，
+// 而非让下一轮看见空 tool_result 猜谜——取消与失败两路共用同一文案，与 ZCode「外部故障中止同样是中止」口径一致）。
+const val INTERRUPTED_TOOL_RESULT = "[工具未完成：回合在执行中被中断（停止或出错），此调用没有产生结果]"
+
+// 中断收尾：执行中的工具行（running=true = 从未收尾）写中断标记并去执行态；已完成的工具行一字不动。
+// 必须在 finalParts 之前调用——finalParts 只清 running 态不补内容，空 content 会原样上线成空 tool_result。
+fun markInterruptedTools(parts: List<ChatMessagePart>): List<ChatMessagePart> = parts.map { p ->
+    if (p is ChatMessagePart.Tool && p.running) p.copy(content = INTERRUPTED_TOOL_RESULT, running = false) else p
+}
+
 // 收尾归一：滤纯空白正文、思考段补结束时间、工具行去「执行中」态；全空返回空列表（空响应由收尾处判错）。
 fun finalParts(parts: List<ChatMessagePart>): List<ChatMessagePart> {
     val finished = parts

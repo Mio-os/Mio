@@ -139,6 +139,30 @@ class AgentLoopTest {
     }
 
     @Test
+    fun `两段式领取：注入动作抛异常时插话留在档（未 confirm 不出队）`() = runTest {
+        lateinit var loop: AgentLoop<List<PromptMessage>>
+        val ports = FakePorts(
+            listOf(step("", listOf(call("c1"))), step("收")),
+            onRequest = { step -> if (step == 1) loop.steer(PromptMessage("user", listOf("补充一句"))) },
+            steerInjection = true,
+            steerThrows = true,
+        )
+        loop = AgentLoop(ports, info, RecordingRecorder())
+
+        val thrown = runCatching { loop.run(userInput) }.exceptionOrNull()
+
+        // 端口异常原样上抛（失败语义不变）
+        assertTrue(thrown is IllegalStateException)
+        // 关键：插话从未出队（未 confirm）——落库失败的输入不丢，宿主收口后驱动器照常送达
+        assertEquals(1, loop.steers.value.size, "注入失败 ⇒ 插话留在立即档")
+        assertEquals("补充一句", inboxText(loop), "留档条目文本完好")
+    }
+
+    // 从 inbox 立即档快照之外拿原文（peek 再看一眼——两段式下条目仍在档）
+    private fun inboxText(loop: AgentLoop<List<PromptMessage>>): String? =
+        loop.takeNextPending().singleOrNull()?.message?.texts?.singleOrNull()
+
+    @Test
     fun `无插话时：正常跑完全程，finish 一次、不触发分段`() = runTest {
         val rec = RecordingRecorder()
         val ports = FakePorts(listOf(step("第一答")))

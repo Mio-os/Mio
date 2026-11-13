@@ -31,6 +31,9 @@ sealed interface TurnRequest {
         val promptHistory: List<ChatMessage>? = null,
         // 点击时刻快照的助手 id；null = 从会话行解析
         val assistantId: String? = null,
+        // 内核待发队列送达（驱动器续跑）时的确定性用户行 id（q_ + inbox 条目 id）：
+        // 崩溃后重投走 upsert 幂等不重复；null = 执行器自生成（UI 主路径/常规提交）。
+        val inboxUserId: String? = null,
     ) : TurnRequest
 
     data class Regenerate(

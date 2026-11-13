@@ -8,6 +8,7 @@ import com.mine.minechat.core.agent.runtime.GenerationScope
 import com.mine.minechat.core.agent.runtime.finalParts
 import com.mine.minechat.core.agent.runtime.resolveLocalTools
 import com.mine.minechat.core.agent.runtime.resolveModelId
+import com.mine.minechat.core.agent.runtime.markInterruptedTools
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
 import com.mine.minechat.core.domain.repository.McpServerRepository
@@ -179,9 +180,10 @@ class ChatGenerationRunner(
         )
         // 生成中插话的输入侧已直连内核会话 inbox（2026-11-13 单队列改造）：不再经在飞循环的
         // attach/detach 登记面（AgentFeedHub 退役）——循环只消费（步边界领取/收口判定），入队归 UI/内核路由。
-        // 中断收尾（取消 / 失败共用）：NonCancellable——点停止的瞬间连接报错也不能打断落库
+        // 中断收尾（取消 / 失败共用）：NonCancellable——点停止的瞬间连接报错也不能打断落库。
+        // 执行中的工具行先写中断标记（模型下一轮可见「被停止」而非空结果），再走常规收尾归一。
         suspend fun persistPartial(): Boolean = withContext(NonCancellable) {
-            val final = finalParts(parts.toList())
+            val final = finalParts(markInterruptedTools(parts.toList()))
             if (final.isEmpty()) return@withContext false
             persist(final, model.id, stats.usage(), ports.lastRoundUsage, stats.stats(), ports.segmentStartedAt, System.currentTimeMillis())
             true

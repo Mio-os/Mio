@@ -3,6 +3,7 @@ package com.mine.minechat.core.kernel
 import com.mine.minechat.core.agent.PendingInput
 import com.mine.minechat.core.agent.SessionInbox
 import com.mine.minechat.core.agent.TurnRequest
+import com.mine.minechat.core.agent.inboxRowId
 import com.mine.minechat.core.agent.pendingInputMessage
 import com.mine.minechat.core.agent.pendingInputPreview
 import com.mine.minechat.core.model.ChatMessagePart
@@ -31,6 +32,28 @@ internal class KernelTurnRouting(
     // 会话 busy 判据（Send 路由的唯一开关）：在飞 ∥ 内核队列还有货。
     fun busy(sessionId: String): Boolean =
         active[sessionId] != null || queues[sessionId]?.isNotEmpty() == true
+
+    // ---- 待发队列挂起位（C1，ZCode held 语义：用户停止 ⇒ 队列保留等显式继续） ----
+
+    private val drainHeld: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    // 用户停止时置位：驱动器收口不再自动续跑（finish 里读）。
+    fun hold(sessionId: String) {
+        drainHeld.add(sessionId)
+    }
+
+    // 该会话当前是否挂起（finish 续跑闸门）。
+    fun isHeld(sessionId: String): Boolean = drainHeld.contains(sessionId)
+
+    // 用户再动作（submit）= 显式继续：解除挂起。
+    fun release(sessionId: String) {
+        drainHeld.remove(sessionId)
+    }
+
+    // 会话删除清场。
+    fun clearHeld(sessionId: String) {
+        drainHeld.remove(sessionId)
+    }
 
     // busy 时 Send → 会话 inbox：盖排队号（QUEUED 记录 + await 句柄），驱动续跑按入队序接上。
     // UI 姿态的 Send（persistedUserId 非空 = 用户行已落库）不路由——那条链路语义由内核队列保留。
@@ -63,6 +86,8 @@ internal class KernelTurnRouting(
             sessionId = sessionId,
             input = item.parts ?: rebuildParts(item),
             source = item.source,
+            // 确定性用户行 id（q_ + inbox id）：崩溃后重投走 upsert 幂等，与插话落地（landSteer）同一把刀
+            inboxUserId = inboxRowId(item.id),
         )
     }
 

@@ -1,3 +1,24 @@
+## 2026-11-14 · 核心运行时 11 项缺陷修复（对拍 DSH/ZCode 审计落地批）：中断标记 / 插话两段式领取 / 停止挂起队列 / goal disarm / 删助手内核钩子
+
+- **背景（用户令「对齐两个语义之后逐条更改」）**：DSH/ZCode 源码级对拍审计（19 条缺陷榜单）经用户审批后落地 11 项；两项关键语义对齐原版——C1 停止行为对齐 ZCode held（`turn.ts:1039-1073`：停止 → 队列 `queueAutoDrain=false` 保留输入等显式继续 + 中断标记，MineChat 原行为「停止即静默续跑」两原型都不认）；E1 goal 解除对齐 DSH goal-round-driver disarm（`index.js:91-98/273-285`：「remove automatic authority while preserving the durable phase」——中止即解除、goal 本体保留）。
+- **逐条修复（11 项）**：
+  - **B1 中断工具无结果**：`PartFlow.markInterruptedTools` + `ChatGenerationRunner.persistPartial` 接线——取消/失败半截落库时执行中（running=true）的工具行写 `[工具未完成：回合在执行中被中断…]` 标记（对齐 ZCode interrupt-marker），模型下一轮看见中断事实而非空 tool_result；已完成行一字不动。
+  - **A1-steer 插话先落库后出队（对齐 ZCode persist-then-history）**：`SessionInbox` +`peekSteers/confirmSteers` 两段式领取，`AgentLoop` 步首 peek → 端口落库成功才 confirm 出队（失败/崩溃窗口内条目仍在档不丢，try/catch restore 舞步退役）；`landSteer` 行 id 改确定性 `q_+inbox id`（重投走 upsert 幂等），首条父锚排除本批 id 防自挂。
+  - **A1-turn 排队消息先落库再压缩**：`SendTurnPipeline.runSend` 把 `appendUser+touch` 上移到 `budget.fold` 之前——丢失窗口从「fold 可能跑整轮压缩的秒级」缩到毫秒级；模型缺失也改为可读失败（不再静默吞掉一次唤醒）。
+  - **G1 静默 return 分流**：`TurnPipelines`/`SendTurnPipeline` 按 `SessionResolution.Reason` 分流——会话缺/目标行缺 = 保持静默（删会话的取消语义），助手缺/aid 空/模型缺 = `onTurnFailed` 可读文案。
+  - **B6 工具出口保头保尾**：`ToolDispatcherImpl.capOutput` 改头 20K +「中段已截断」标记 + 尾 4K（总帽 24K 不变，对齐 DSH tool-result-pruner head/tail 口径——尾部住着退出码/错误摘要/结论行）。
+  - **C1 停止挂起队列（ZCode held）**：`KernelTurnRouting` +held 位四法（hold/isHeld/release/clearHeld）；`AgentKernel.cancelSessionAndHold` = 取消在飞 + 挂起续跑（finish 双通道全关、排队项留档）；`submit` 自动解除（= 显式继续）。主聊天停止键（`ChatGenerationLauncher.cancelCurrent`）与子代理页（`ObservedTurnLive.cancel`）走挂起版；程序化取消（agent_interrupt/删除前）保留旧语义。**行为变更：停止后待发队列不再自动发送，用户下一次发送即继续。**
+  - **E1 goal 停止解除（DSH disarm）**：`KernelGoalStore.disarmIfGoalRun`（自 AgentKernel 拆出）——取消 GOAL 轮 ⇒ goal ACTIVE→STOPPED 本体保留，重新 goal_set 才恢复；非 GOAL 取消/失败轮不碰；`GoalContinuation` 改先提交后计数（submit 被拒不烧预算）。**行为变更：用户停止 goal 轮后 goal 不再自动续跑。**
+  - **A2 inbox 落盘补 parts**：`FileKernelStore.inboxToJson/parsePending` 补 parts 全量落盘（八型编解码复用 KernelWireParts，Document 附件卡重启不退化）；存量行无字段 = null 走兜底；runId 刻意不落盘（重启另起新号防撞）。
+  - **D1 双内核同写 runs.jsonl**：`TurnKernelFactory` store 目录改 `session-log/scoped`——作用域内核与 app 单例内核不再互擦行（排队任务重启后凭空消失的根源）；事件日志仍同根互不相扰。
+  - **E3 事件消费移出主线程**：`AgentEventWiring` scope `Main.immediate` → `Dispatchers.Default`（kernel.submit 是 synchronized，线程安全）——主线程拥挤不再威胁 16 格缓冲。
+  - **G2 删助手绕过内核**：`AssistantDeletion` +双钩子（onBeforeCascade 级联前取消在飞+join 帽 5s / onAfterCascade 级联后 forget 清内核状态与 inbox/goal 落盘文件），顺序镜像 SessionDeletion；`AssistantModule` 装配钩子（feature:assistant 加 core:kernel 依赖）。
+- **拆件（守 300 硬门）**：`KernelGoalStore.kt`（goal 仓库+disarm）、`KernelHostPorts.kt`（宿主接线口，AgentKernel 属性委托转发保 API）自 AgentKernel 拆出；`AssistantDeletionHooksTest.kt` 自 AssistantDeletionTest 拆出。
+- **测试（新增 15 例 + 改写 2 例）**：FinalPartsTest +2（B1 标记/不产空结果行）、AgentLoopTest +1（注入抛异常插话留档——两段式验收）、AgentInboxTest +3（peek/confirm 口径）、KernelDriverTest +3（C1 held：挂起不续跑/submit 解除/普通取消不挂起）、KernelGoalTest +4（E1：disarm/非 GOAL 不碰/提交被拒不烧预算/STOPPED 不续跑）、FileKernelStoreTest +2（A2 parts 往返/存量兼容）、AssistantDeletionHooksTest 新 2 例（G2 钩子顺序）；ToolDispatcherCapTest 改写 2 例（B6 保头保尾断言）、FakeAgentPorts +steerThrows 开关。
+- **验证**：`:core:domain:test` + `:core:agent:test` + `:core:kernel:test` + `:core:tools:test`（--rerun-tasks 全量）+ `:feature:chat:testDebugUnitTest` + `:feature:assistant:testDebugUnitTest` + `:app:compileDebugKotlin` + `lineGate` 全绿；按用户令**未出包未装机**。
+- **行为变更面（真机验收提示）**：①停止后待发队列挂起（下一次发送继续）；②停止 goal 轮 = goal 停（不再自动续）；③中断的工具行在历史里带「工具未完成」标记；④超长工具结果尾部 4K 保留；⑤程序化轮助手/模型缺失时发失败事件（Snackbar/通知）而非静默。
+- **文档**：FILETREE 22 处同步（主体条目 17 处 + KernelGoalStore/KernelHostPorts/AssistantDeletionHooksTest 三新条目 + 测试计数更新）。
+
 ## 2026-11-14 · appconfig 起齐（M3）：删/复制/导卡 + 会话快照 + 全局种子，能力集与 UI 逐项对齐（27 件）
 
 - **背景（用户令「先做起齐」）**：M2 已落 22 件，但逐项对 UI 仍有 5 个写口没有工具面：助手删除、助手复制、角色卡导入、**当前会话配置快照**、全局种子。补齐后「AI 能做的 = 用户能做的」在数据层无缺口。

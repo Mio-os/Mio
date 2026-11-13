@@ -42,6 +42,12 @@ class AgentInbox<I>(
     // 领取（步边界 / 整轮收口）。
     fun claim(target: ClaimTarget): List<PendingInput> = pending.claim(target)
 
+    // 立即档只读快照（两段式领取的读半段——见 SessionInbox.peekSteers）。
+    fun peekSteers(): List<PendingInput> = pending.peekSteers()
+
+    // 两段式领取的确认半段（按 id 移除已落库条目——见 SessionInbox.confirmSteers）。
+    fun confirmSteers(items: List<PendingInput>) = pending.confirmSteers(items)
+
     // 取一条待送达输入（立即档优先；宿主逐条送达用）。
     fun takeNext(): PendingInput? = pending.takeNext()
 

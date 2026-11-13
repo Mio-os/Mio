@@ -84,9 +84,10 @@ internal class ObservedTurnLive(
         if (kernel.observe(sessionId).value.state == SessionState.RUNNING) placeholder()
     }
 
-    // 停止按钮：外派轮跑在那个内核上，停它才是页面「停止」的真语义（页面自建内核无可停）
+    // 停止按钮：外派轮跑在那个内核上，停它才是页面「停止」的真语义（页面自建内核无可停）。
+    // 走挂起版（C1）：打断当前轮 + 待发队列不自动续跑，用户下一次动作显式继续。
     fun cancel() {
-        kernel.cancelSession(sessionId)
+        kernel.cancelSessionAndHold(sessionId)
     }
 
     private fun placeholder() {

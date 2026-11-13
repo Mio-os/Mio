@@ -69,14 +69,14 @@ internal class ChatGenerationLauncher(
         return job
     }
 
-    // 停止生成：只取消当前显示会话那条；停止语义 = 打断当前轮、待发队列保留——
-    // 内核驱动器在取消收口后照常续跑消费下一条（与旧「停止后待发消息照送」一致）。
+    // 停止生成：只取消当前显示会话那条；停止语义 = 打断当前轮 + **挂起待发队列**（C1，ZCode held：
+    // 排队项保留在档、不自动续跑，用户下一次发送 = 显式继续自动解除）。
     fun cancelCurrent() {
         val sid = uiState.value.sessionId
         val live = writer.liveFor(sid)
         // 内核作业按会话取消（2026-11-11 修「插话后按停止零反应」）：插话段切换后在飞气泡换新 replyId，
         // runs/jobs 只登记原 token，按它查必落空；会话键在插话段切换/程序化轮下都稳定。
-        if (sid != null) kernel.cancelSession(sid)
+        if (sid != null) kernel.cancelSessionAndHold(sid)
         if (live == null) return
         // 提交前窗口（内核尚无 run，cancelSession 够不着）：掐请求构建协程；此刻必无插话，live 键 = 原 token。
         val token = live.replyId

@@ -3,6 +3,7 @@ package com.mine.minechat.core.agent.orchestrate
 import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.agent.PendingInput
 import com.mine.minechat.core.agent.TurnRequest
+import com.mine.minechat.core.agent.inboxRowId
 import com.mine.minechat.core.agent.runtime.GenerationScope
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
@@ -26,7 +27,7 @@ import kotlinx.coroutines.withContext
 // 已受理 ⇒ 本条必落库（appendUser+touch 包 NonCancellable，与 UI 主路径同律）。
 class SendTurnPipeline(
     private val sessionRepo: SessionRepository,
-    // 会话任务解析口（T9.1）：会话 + 助手统一解析；失败静默返回。
+    // 会话任务解析口（T9.1）：会话 + 助手统一解析；会话缺 = 静默、助手缺 = 可读失败（见 runSend）。
     private val resolver: SessionTaskResolver,
     private val modelRepo: ModelRepository,
     private val messageRepo: MessageRepository,
@@ -50,32 +51,50 @@ class SendTurnPipeline(
     suspend fun runSend(request: TurnRequest.Send, listener: AgentLoopListener) {
         val sessionId = request.sessionId
         val parts = request.input
-        // 会话 + 助手经解析口一次拿全（T9.1，回退会话归属；失败静默返回）
+        // 会话 + 助手经解析口一次拿全（T9.1，回退会话归属）。
+        // 失败分流：会话没了 = 静默（删会话的取消语义）；助手没了 = 可读失败——静默会凭空吞掉一次唤醒。
         val resolution = resolver.resolve(sessionId)
-        if (resolution !is SessionResolution.Resolved) return
+        if (resolution !is SessionResolution.Resolved) {
+            if ((resolution as? SessionResolution.Failed)?.reason == SessionResolution.Reason.ASSISTANT_MISSING) {
+                listener.onTurnFailed("会话所属的助手已被删除，无法生成回复")
+            }
+            return
+        }
         val session = resolution.session
         val assistant = resolution.assistant
-        // 模型解析与 UI 路径对齐：不提前兜底 assistant，让 resolveModelId 的完整回退链自己处理
-        // （保证两条路径用同一个模型，含思考配置）
-        val modelId = session.modelId?.takeIf { it.isNotBlank() }
-        if (modelId != null && modelRepo.getById(modelId) == null) return
 
         val history = messageRepo.getTimeline(sessionId).messages
-        // 压缩下沉：管线自动判断（与 UI 发送路径同一决策）；折叠链进 prompt，原链做锚
-        val newText = parts.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
-        val sent = budget?.fold(assistant, sessionId, history, Trigger.Auto, newText)
-        val promptChain = if (sent is BudgetOutcome.Compressed) sent.chain else history
-        val userId = nextId()
+        // 驱动器续跑的待发项带确定性行 id（q_ + inbox id）：崩溃后重投走 upsert 幂等不重复；
+        // 父锚排除自身——重投时链尾可能已含上次半途落库的本行，不自挂。
+        val userId = request.inboxUserId ?: nextId()
         val replyId = nextId()
         // 永远走 live 叠加，withLive 按会话过滤渲染——无论谁发起（UI/ADB/定时/子代理），UI 都实时看到流式输出。
         presenter.register(replyId, sessionId, assistant.id)
         try {
+            // 先落库再压缩（对齐 ZCode persist-then-history）：排队消息的丢失窗口从
+            // 「fold 可能跑整轮压缩的秒级」缩到读链的毫秒级；fold 与生成用预读链，输入分离传入，语义不变。
             withContext(NonCancellable) {
                 // 落库口径：role 恒 User（模型历史锚），source 记「谁叫醒的」（RunSource 枚举名小写即 MessageSource 字面量）
-                messageRepo.appendUser(sessionId, userId, parts, history.lastOrNull()?.id, request.source.name.lowercase())
+                messageRepo.appendUser(
+                    sessionId, userId, parts,
+                    history.lastOrNull { it.id != userId }?.id,
+                    request.source.name.lowercase(),
+                )
                 sessionRepo.touch(sessionId)
             }
             reload(sessionId)
+            // 模型解析与 UI 路径对齐：不提前兜底 assistant，让 resolveModelId 的完整回退链自己处理
+            // （保证两条路径用同一个模型，含思考配置）。放在落库之后：模型没了也先让用户行在库 +
+            // 可读失败，不静默吞掉一次唤醒。
+            val modelId = session.modelId?.takeIf { it.isNotBlank() }
+            if (modelId != null && modelRepo.getById(modelId) == null) {
+                listener.onTurnFailed("会话绑定的模型已被删除，请重新选择模型")
+                return
+            }
+            // 压缩下沉：管线自动判断（与 UI 发送路径同一决策）；折叠链进 prompt，原链做锚
+            val newText = parts.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
+            val sent = budget?.fold(assistant, sessionId, history, Trigger.Auto, newText)
+            val promptChain = if (sent is BudgetOutcome.Compressed) sent.chain else history
             // 程序化轮身份：会话 + 预生成终稿锚 + 唤醒源（goal 续跑 = GOAL，定时 = SCHEDULE）；根会话 = 自身
             val identity = TurnIdentity(
                 sessionId = sessionId,
@@ -124,14 +143,18 @@ class SendTurnPipeline(
     // 步边界插话段切换落地器（T9.3 自 feature:chat SteerInjection.landSteerSegment 随迁；UI 主路径共用）：
     // 逐条 appendUser（原始 parts 保真，首条挂链尾、后续串链）→ reload 上屏 → 登记新段在飞态 → 返回新段锚
     // （新段助手行 id + 末条插话行 id）。消息树形状与旧「断轮重发」一致（U1→A1→U2→A2，段 2 同 run 内继续）。
+    // 行 id = 确定性（q_ + inbox id）：崩溃后重投走 upsert 幂等不重复；首条父锚排除本批 id——
+    // 重投时链尾可能已含上次半途落库的本批行，不自挂。
     suspend fun landSteer(sessionId: String, assistantId: String, steers: List<PendingInput>): Pair<String, String> {
         var parentId: String? = null
         var lastUserId = ""
+        val batchIds = steers.map { inboxRowId(it.id) }.toSet()
         for (steer in steers) {
-            val id = nextId()
+            val id = inboxRowId(steer.id)
             val parts = steer.parts ?: rebuildParts(steer)
-            // 首条挂链尾（段 1 已由 finishSegment 落库；空段时为原链尾），后续条目依次串链
-            val parent = parentId ?: messageRepo.getTimeline(sessionId).messages.lastOrNull()?.id
+            // 首条挂链尾（段 1 已由 finishSegment 落库；空段时为原链尾），后续条目依次串链；
+            // 排除本批行自身（重投场景链尾即本批上次半途落库的行）
+            val parent = parentId ?: messageRepo.getTimeline(sessionId).messages.lastOrNull { it.id !in batchIds }?.id
             messageRepo.appendUser(sessionId, id, parts, parent)
             parentId = id
             lastUserId = id

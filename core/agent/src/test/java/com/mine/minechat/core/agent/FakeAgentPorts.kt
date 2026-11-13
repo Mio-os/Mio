@@ -13,6 +13,8 @@ internal class FakePorts(
     private val assistantOverride: PromptMessage? = null,
     // 轮内注入开关：false = 不支持（循环回退收段语义）
     private val steerInjection: Boolean = false,
+    // 注入动作抛异常（两段式领取测试：未 confirm 的插话必须留在档）
+    private val steerThrows: Boolean = false,
     // 逐请求组装（REQ 级重拼）：null = 恒等回 input；非 null = 按 step 现造前缀（模拟现读库）
     private val onAssemble: ((Int) -> List<PromptMessage>)? = null,
 ) : AgentPorts<List<PromptMessage>> {
@@ -33,6 +35,7 @@ internal class FakePorts(
     }
 
     override suspend fun onSteerClaimed(steers: List<PendingInput>): Boolean {
+        if (steerThrows) error("注入失败：宿主落库异常")
         claimedSteers = steers
         return steerInjection
     }

@@ -166,4 +166,66 @@ class KernelDriverTest {
         runCurrent()
         assertTrue(awaited.isCompleted, "续跑收口后排队号兑现")
     }
+
+    // ---- C1：用户停止挂起队列（ZCode held 语义——排队项保留在档等显式继续） ----
+
+    @Test
+    fun `用户停止挂起待发队列：收口不自动续跑，排队项保留`() = runTest {
+        val exec = GatedExecutor()
+        val kernel = kernel(backgroundScope, exec)
+
+        val first = kernel.submit(send("s1", "第一轮"))
+        runCurrent()
+        kernel.submit(send("s1", "排队的插话")) // busy → inbox
+        runCurrent()
+
+        kernel.cancelSessionAndHold("s1") // 用户停止：挂起位
+        runCurrent()
+        assertEquals(listOf("第一轮"), exec.texts, "挂起后取消收口不得自动续跑下一条")
+        assertTrue(kernel.inboxFor("s1").hasPending(), "排队项保留在档（held）")
+        assertEquals(RunState.CANCELLED, kernel.runs().first { it.runId == first }.state)
+    }
+
+    @Test
+    fun `挂起后 submit 即显式继续：队列恢复自动续跑`() = runTest {
+        val exec = GatedExecutor()
+        val kernel = kernel(backgroundScope, exec)
+
+        kernel.submit(send("s1", "第一轮"))
+        runCurrent()
+        kernel.submit(send("s1", "排队的插话")) // busy → inbox
+        runCurrent()
+        kernel.cancelSessionAndHold("s1")
+        runCurrent()
+
+        // 用户显式动作（submit 新消息）= 解除挂起
+        kernel.submit(send("s1", "用户再发送"))
+        runCurrent()
+        // 无在飞 ⇒ 新提交直接开跑（inbox 项仍排队等收口续跑）
+        assertEquals(listOf("第一轮", "用户再发送"), exec.texts, "显式继续后新提交直接开跑")
+
+        finishRound(exec)
+        runCurrent()
+        assertEquals(listOf("第一轮", "用户再发送", "排队的插话"), exec.texts, "解除挂起后收口恢复队列消费")
+        finishRound(exec)
+        runCurrent()
+        assertEquals(SessionState.IDLE, kernel.observe("s1").value.state)
+    }
+
+    @Test
+    fun `程序化取消不挂起队列（agent_interrupt 与删除前取消走旧语义）`() = runTest {
+        val exec = GatedExecutor()
+        val kernel = kernel(backgroundScope, exec)
+
+        val first = kernel.submit(send("s1", "第一轮"))
+        runCurrent()
+        kernel.submit(send("s1", "排队的插话"))
+        runCurrent()
+
+        kernel.cancelSession("s1") // 程序化取消（非挂起版）
+        runCurrent()
+        assertEquals(listOf("第一轮", "排队的插话"), exec.texts, "普通取消收口后照常续跑（旧语义保留）")
+        finishRound(exec)
+        runCurrent()
+    }
 }

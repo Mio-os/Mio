@@ -49,21 +49,27 @@ class ToolDispatcherCapTest {
     }
 
     @Test
-    fun `超长结果截断到上限并带尾注`() {
-        val huge = "x".repeat(30_000)
+    fun `超长结果保头保尾中段截断带说明`() {
+        // 33K：头 20K（H）+ 中段 9K（M）+ 尾 4K（T）
+        val huge = "H".repeat(20_000) + "M".repeat(9_000) + "T".repeat(4_000)
         val out = dispatch(ToolResultContent(huge))
-        assertEquals(24_000, out.text.takeWhile { it == 'x' }.length)
-        assertTrue(out.text.endsWith("（输出超 24K 字符已截断；如需完整内容请改用文件重定向或分批读取）"))
-        // 前缀原样保留（截的是「回传」，不是内容本身）
-        assertTrue(out.text.startsWith("x".repeat(24_000)))
+        // 头部原样保留（截的是「回传」，不是内容本身）
+        assertTrue(out.text.startsWith("H".repeat(20_000)))
+        // 尾部原样保留：退出码/错误摘要/结论行住在尾部，只保头会切掉信息密度最高的一段
+        assertTrue(out.text.endsWith("T".repeat(4_000)))
+        // 中段换说明标记，正文 M 一字不出关
+        assertTrue(out.text.contains("[...中段已截断：省略约 9000 字符"))
+        assertFalse(out.text.contains("M"))
     }
 
     @Test
     fun `错误结果同样截断且 isError 保持`() {
         val out = dispatch(ToolResultContent("e".repeat(30_000), isError = true))
         assertTrue(out.isError)
-        assertEquals(24_000, out.text.takeWhile { it == 'e' }.length)
+        assertEquals(20_000, out.text.takeWhile { it == 'e' }.length)
         assertTrue(out.text.contains("已截断"))
+        // 尾部同样是 e（保尾不丢错误正文）
+        assertTrue(out.text.endsWith("e".repeat(4_000)))
     }
 
     @Test

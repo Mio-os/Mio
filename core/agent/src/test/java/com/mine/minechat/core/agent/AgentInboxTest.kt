@@ -140,4 +140,44 @@ class AgentInboxTest {
         assertTrue(inbox.hasSteer())
         assertTrue(inbox.hasTurn())
     }
+
+    // ---- 两段式领取（persist-then-claim，对齐 ZCode steering 的先落库再进历史） ----
+
+    @Test
+    fun `peekSteers 只读不出队，confirmSteers 才移除`() {
+        val inbox = AgentInbox<List<PromptMessage>>()
+        inbox.offerSteer(msg("插话一"), "插话一")
+        inbox.offerSteer(msg("插话二"), "插话二")
+
+        val peeked = inbox.peekSteers()
+        assertEquals(listOf("插话一", "插话二"), peeked.map { it.preview })
+        assertEquals(2, inbox.steers.value.size, "peek 不得取走条目")
+
+        inbox.confirmSteers(peeked)
+        assertTrue(inbox.steers.value.isEmpty(), "confirm 后立即档清空")
+        assertFalse(inbox.hasSteer())
+    }
+
+    @Test
+    fun `confirmSteers 幂等且只删命中 id（部分被撤回静默跳过）`() {
+        val inbox = AgentInbox<List<PromptMessage>>()
+        val first = inbox.offerSteer(msg("插话一"), "插话一")
+        inbox.offerSteer(msg("插话二"), "插话二")
+        val firstItem = inbox.peekSteers().first { it.id == first }
+
+        inbox.confirmSteers(listOf(firstItem))
+        assertEquals(listOf("插话二"), inbox.steers.value.map { it.preview }, "只删命中的那条")
+        inbox.confirmSteers(listOf(firstItem)) // 重复 confirm：已不在档，无副作用
+        assertEquals(listOf("插话二"), inbox.steers.value.map { it.preview })
+    }
+
+    @Test
+    fun `未 confirm 的条目可被用户撤回（两段式不挡撤回）`() {
+        val inbox = AgentInbox<List<PromptMessage>>()
+        val id = inbox.offerSteer(msg("要撤的"), "要撤的")
+        inbox.peekSteers() // peek 之后条目仍在档
+
+        assertTrue(inbox.removeSteer(id), "peek 过的条目仍可撤回")
+        assertTrue(inbox.steers.value.isEmpty())
+    }
 }

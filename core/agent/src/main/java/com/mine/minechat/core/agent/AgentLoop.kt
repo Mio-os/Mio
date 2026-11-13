@@ -83,16 +83,15 @@ class AgentLoop<I>(
                 deferSteer = false
                 // 步首领取立即插话（上一步工具已回填完）：注入后本步请求带上——不结束轮次、不经宿主投递。
                 if (checkSteer && inbox.hasSteer()) {
-                    val steers = inbox.claim(ClaimTarget.STEP)
+                    // 两段式领取（persist-then-claim，对齐 ZCode）：peek 不出队 → 端口先落库（landSteer
+                    // 确定性行 id）→ 成功才 confirm 出队。崩溃窗口内条目仍在档，重启重投幂等不丢文本；
+                    // 端口抛异常也无需回滚——从未出队。
+                    val steers = inbox.peekSteers()
                     if (steers.isNotEmpty()) {
-                        val injected = try {
-                            ports.finishSegment(AgentRunResult(AgentStatus.COMPLETED, step))
-                            ports.onSteerClaimed(steers)
-                        } catch (t: Throwable) {
-                            inbox.restore(steers)
-                            throw t
-                        }
+                        ports.finishSegment(AgentRunResult(AgentStatus.COMPLETED, step))
+                        val injected = ports.onSteerClaimed(steers)
                         if (injected) {
+                            inbox.confirmSteers(steers)
                             listener.onSteerClaimed(steers)
                             recorder.custom(
                                 info.sessionId,
@@ -104,8 +103,7 @@ class AgentLoop<I>(
                             )
                             messages = messages + steers.map { it.message }
                         } else {
-                            // 端口不支持轮内注入：回退收段语义（放回队列，本段收尾交宿主开新一轮）
-                            inbox.restore(steers)
+                            // 端口不支持轮内注入：回退收段语义（未 confirm，条目留在档，宿主收口后驱动器续跑送达）
                             if (step == 0) {
                                 deferSteer = true
                                 continue

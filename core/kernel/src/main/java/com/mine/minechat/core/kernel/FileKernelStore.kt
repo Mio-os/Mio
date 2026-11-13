@@ -2,6 +2,9 @@ package com.mine.minechat.core.kernel
 
 import com.mine.minechat.core.agent.PendingInput
 import com.mine.minechat.core.agent.PendingKind
+import com.mine.minechat.core.kernel.wire.KernelWire
+import com.mine.minechat.core.kernel.wire.decodeParts
+import com.mine.minechat.core.kernel.wire.encodeParts
 import com.mine.minechat.core.model.PromptImage
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.log.MineLog
@@ -138,6 +141,10 @@ class FileKernelStore(
             preview = o.str("preview"),
             message = PromptMessage(role = o.str("role"), texts = texts, images = images),
             source = source,
+            // A2：原始 parts 落盘回读（Document 附件卡等不再退化为 Text+Image 重建）；
+            // 缺席（存量文件）= null ⇒ 送达方走现行兜底重建。runId 刻意不落盘（重启另起新号，
+            // 避免与恢复态撞车；外部 await 方本就活不过重启）。
+            parts = o["parts"]?.let { KernelWire.decodeParts(it) },
         )
     }.getOrNull()
 
@@ -247,6 +254,10 @@ class FileKernelStore(
                     put("texts", JsonArray(item.message.texts.map { JsonPrimitive(it) }))
                     put("images", JsonArray(item.message.images.map { JsonPrimitive(it.url) }))
                     put("source", JsonPrimitive(item.source.name))
+                    // A2：原始 parts 全量落盘（八型编解码复用 KernelWireParts）——重启恢复后
+                    // Document 附件卡原样回读，不再退化为 Text+Image；null（无 parts）不写字段，
+                    // 回读侧缺席 = null 走兜底重建。
+                    item.parts?.let { put("parts", KernelWire.encodeParts(it)) }
                 })
             }
         })

@@ -33,4 +33,30 @@ class FinalPartsTest {
         val parts = finalParts(listOf(ChatMessagePart.Tool("search", running = true)))
         assertEquals(false, (parts[0] as ChatMessagePart.Tool).running)
     }
+
+    @Test
+    fun `中断收尾执行中工具写标记且去执行态`() {
+        val parts = markInterruptedTools(
+            listOf(
+                ChatMessagePart.Tool("search", running = true),
+                ChatMessagePart.Tool("done_tool", content = "结果", running = false),
+                ChatMessagePart.Text("正文"),
+            ),
+        )
+        val interrupted = parts[0] as ChatMessagePart.Tool
+        assertEquals(INTERRUPTED_TOOL_RESULT, interrupted.content)
+        assertEquals(false, interrupted.running)
+        // 已完成的工具行一字不动（空结果不误标——running=false 才是「没收尾」的可靠信号）
+        val done = parts[1] as ChatMessagePart.Tool
+        assertEquals("结果", done.content)
+        assertEquals(false, done.running)
+        assertEquals("正文", (parts[2] as ChatMessagePart.Text).content)
+    }
+
+    @Test
+    fun `中断标记后接 finalParts 不再产出空结果工具行`() {
+        val marked = markInterruptedTools(listOf(ChatMessagePart.Tool("search", running = true)))
+        val final = finalParts(marked)
+        assertEquals(INTERRUPTED_TOOL_RESULT, (final[0] as ChatMessagePart.Tool).content)
+    }
 }

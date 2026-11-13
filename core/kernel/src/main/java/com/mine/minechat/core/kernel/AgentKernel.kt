@@ -39,8 +39,8 @@ class AgentKernel(
     private val inboxes = ConcurrentHashMap<String, com.mine.minechat.core.agent.SessionInbox>()
     // 启动对账发现的「上一轮中断」标记（submit 即清）。
     private val interrupted = ConcurrentHashMap<String, RunId>()
-    // 会话级目标（per-session，跨 run 存活）。
-    private val goals = ConcurrentHashMap<String, com.mine.minechat.core.model.Goal>()
+    // 会话级目标（per-session，跨 run 存活；E1 disarm 语义见 KernelGoalStore）。
+    private val goalStore = KernelGoalStore(store)
     private var recovered = false
     // 内核事件流（无订阅者时静默丢弃）。
     private val _events = kotlinx.coroutines.flow.MutableSharedFlow<KernelEvent>(extraBufferCapacity = 128)
@@ -48,7 +48,6 @@ class AgentKernel(
     // 信封事件流（#81 T10.1）：seq 每会话单调（emit 时盖章）；第二消费者（外部面/传输层）订阅口，UI 主路径不受影响。
     private val _wireEvents = kotlinx.coroutines.flow.MutableSharedFlow<KernelEventEnvelope>(extraBufferCapacity = 128)
     val wireEvents: kotlinx.coroutines.flow.SharedFlow<KernelEventEnvelope> = _wireEvents.asSharedFlow()
-    // 每会话事件序号（emit 时单调递增；热订阅接续点）。
     private val seqs = ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicLong>()
 
     override fun inboxFor(sessionId: String): com.mine.minechat.core.agent.SessionInbox =
@@ -59,39 +58,31 @@ class AgentKernel(
         }
 
     // 该会话的 goal 读写口（工具与续跑共用）。
-    override fun goalFor(sessionId: String): com.mine.minechat.core.domain.tool.GoalAccess =
-        object : com.mine.minechat.core.domain.tool.GoalAccess {
-            override fun get(sid: String): com.mine.minechat.core.model.Goal? = goals[sessionId]
+    override fun goalFor(sessionId: String): com.mine.minechat.core.domain.tool.GoalAccess = goalStore.access(sessionId)
 
-            override fun set(sid: String, goal: com.mine.minechat.core.model.Goal?) {
-                if (goal == null) goals.remove(sessionId) else goals[sessionId] = goal
-                store.saveGoal(sessionId, goal)
-            }
-        }
-
-    // 会话生命周期（宿主接线；null = 不可用）。
-    var createSessionFn: (suspend (String) -> String?)? = null
-    var deleteSessionFn: (suspend (String) -> Unit)? = null
-    suspend fun createSession(assistantId: String): String? = createSessionFn?.invoke(assistantId)
-    suspend fun deleteSession(sessionId: String) { cancelSession(sessionId); forget(sessionId); deleteSessionFn?.invoke(sessionId) }
-    // 数据查询（宿主接线）
-    var listAssistantsFn: (suspend () -> List<com.mine.minechat.core.model.Assistant>)? = null
-    var listSessionsFn: (suspend (String?) -> List<com.mine.minechat.core.model.ChatSession>)? = null
-    var getTimelineFn: (suspend (String) -> List<com.mine.minechat.core.model.ChatMessage>)? = null
-    suspend fun listAssistants() = listAssistantsFn?.invoke() ?: emptyList()
-    suspend fun listSessions(assistantId: String? = null) = listSessionsFn?.invoke(assistantId) ?: emptyList()
-    suspend fun getTimeline(sessionId: String) = getTimelineFn?.invoke(sessionId) ?: emptyList()
-    // 会话配置修改口（宿主接线；transform 收原 config，null = 未落库哨兵）——改完正在跑的循环下一步立刻生效
-    var updateSessionConfigFn: (suspend (String, (com.mine.minechat.core.model.SessionConfig?) -> com.mine.minechat.core.model.SessionConfig) -> Unit)? = null
-    suspend fun updateSessionConfig(sessionId: String, transform: (com.mine.minechat.core.model.SessionConfig?) -> com.mine.minechat.core.model.SessionConfig) { updateSessionConfigFn?.invoke(sessionId, transform) }
+    // 宿主接线口（会话生命周期 / 数据查询 / 配置修改——实现在 KernelHostPorts；转发保外部 API）。
+    internal val hostPorts = KernelHostPorts(cancelAndForget = { sid -> cancelSession(sid); forget(sid) })
+    var createSessionFn: (suspend (String) -> String?)? by hostPorts::createSessionFn
+    var deleteSessionFn: (suspend (String) -> Unit)? by hostPorts::deleteSessionFn
+    suspend fun createSession(assistantId: String): String? = hostPorts.createSession(assistantId)
+    suspend fun deleteSession(sessionId: String) = hostPorts.deleteSession(sessionId)
+    var listAssistantsFn: (suspend () -> List<com.mine.minechat.core.model.Assistant>)? by hostPorts::listAssistantsFn
+    var listSessionsFn: (suspend (String?) -> List<com.mine.minechat.core.model.ChatSession>)? by hostPorts::listSessionsFn
+    var getTimelineFn: (suspend (String) -> List<com.mine.minechat.core.model.ChatMessage>)? by hostPorts::getTimelineFn
+    suspend fun listAssistants() = hostPorts.listAssistants()
+    suspend fun listSessions(assistantId: String? = null) = hostPorts.listSessions(assistantId)
+    suspend fun getTimeline(sessionId: String) = hostPorts.getTimeline(sessionId)
+    var updateSessionConfigFn: (suspend (String, (com.mine.minechat.core.model.SessionConfig?) -> com.mine.minechat.core.model.SessionConfig) -> Unit)? by hostPorts::updateSessionConfigFn
+    suspend fun updateSessionConfig(sessionId: String, transform: (com.mine.minechat.core.model.SessionConfig?) -> com.mine.minechat.core.model.SessionConfig) = hostPorts.updateSessionConfig(sessionId, transform)
 
     // 唯一提交口：只收数据；执行体在装配期注入（null = 可读失败）。
     override fun submit(request: TurnRequest): RunId {
         val exec = executor ?: error("TurnExecutor not configured — submit(TurnRequest) requires host wiring")
         synchronized(lock) {
             interrupted.remove(request.sessionId)
-            // busy 会话的 Send 不占内核队列：改入会话 inbox（驱动器收口即续跑按 FIFO 消费——
-            // 单队列语义，双队列交接竞态根除；UI 姿态 Send 除外，见 KernelTurnRouting）。
+            routing.release(request.sessionId) // 用户再动作 = 显式继续（解除 C1 挂起位）
+            // busy 会话的 Send 不占内核队列：改入会话 inbox（驱动器收口即续跑按 FIFO 消费——单队列
+            // 语义，双队列交接竞态根除；UI 姿态 Send 除外，见 KernelTurnRouting）。
             if (request is TurnRequest.Send && request.persistedUserId == null && routing.busy(request.sessionId)) {
                 return routing.routeBusySend(request)
             }
@@ -112,20 +103,26 @@ class AgentKernel(
 
     override fun cancel(runId: RunId): Boolean {
         synchronized(lock) {
+            val rec = records[runId]
             jobs.remove(runId)?.let {
                 it.cancel()
+                goalStore.disarmIfGoalRun(rec)
                 return true
             }
             // busy 路由的 inbox 排队项：按排队号从会话队列摘除（2026-11-13 单队列路由）
-            if (routing.cancelInboxQueued(runId)) return true
+            if (routing.cancelInboxQueued(runId)) {
+                goalStore.disarmIfGoalRun(rec)
+                return true
+            }
             // 排队中：直接从队列摘掉
-            val sid = records[runId]?.sessionId ?: return false
+            val sid = rec?.sessionId ?: return false
             val queue = queues[sid] ?: return false
             val removed = queue.removeIf { it.first == runId }
             if (removed) {
                 records[runId] = records.getValue(runId).copy(state = RunState.CANCELLED)
                 store.saveRun(records.getValue(runId))
                 done.remove(runId)?.complete(Unit)
+                goalStore.disarmIfGoalRun(records[runId])
                 publish(sid)
             }
             return removed
@@ -135,6 +132,13 @@ class AgentKernel(
     override fun cancelSession(sessionId: String): RunId? {
         val running = synchronized(lock) { active[sessionId] }
         return running?.takeIf { cancel(it) }
+    }
+
+    // 用户停止（C1，ZCode held）：取消在飞 + 挂起待发队列自动续跑（排队项保留在档，submit 自动解除）。
+    // 程序化取消（agent_interrupt / 删除前取消）不走这里：模型管理自己的子代理 / 删完即 forget。
+    fun cancelSessionAndHold(sessionId: String): RunId? {
+        routing.hold(sessionId)
+        return cancelSession(sessionId)
     }
 
     override fun observe(sessionId: String): StateFlow<SessionView> =
@@ -155,7 +159,8 @@ class AgentKernel(
     }
 
     override fun runs(): List<RunRecord> = records.values.toList()
-    // 启动对账：把落盘的 run 读回来，未收尾的一律标 INTERRUPTED，不自动续跑（幂等）。
+
+    // 启动对账：落盘 run 读回来，未收尾一律标 INTERRUPTED，不自动续跑（幂等）。
     suspend fun recover() {
         if (recovered) return
         val snapshot = store.load()
@@ -164,10 +169,7 @@ class AgentKernel(
         synchronized(lock) {
             snapshot.runs.forEach { rec ->
                 if (records.containsKey(rec.runId)) return@forEach
-                val state = when (rec.state) {
-                    RunState.RUNNING, RunState.QUEUED -> RunState.INTERRUPTED
-                    else -> rec.state
-                }
+                val state = if (rec.state == RunState.RUNNING || rec.state == RunState.QUEUED) RunState.INTERRUPTED else rec.state
                 val restored = rec.copy(state = state)
                 records[rec.runId] = restored
                 if (state == RunState.INTERRUPTED) {
@@ -176,7 +178,7 @@ class AgentKernel(
                 }
             }
             snapshot.inboxes.forEach { (sid, items) -> inboxFor(sid).restore(items) }
-            snapshot.goals.forEach { (sid, goal) -> goals[sid] = goal }
+            snapshot.goals.forEach { (sid, goal) -> goalStore.restore(sid, goal) }
             snapshot.runs.map { it.sessionId }.distinct().forEach { publish(it) }
         }
         fixed.forEach { store.saveRun(it) }
@@ -188,7 +190,8 @@ class AgentKernel(
             records.values.removeIf { it.sessionId == sessionId }
             queues.remove(sessionId)
             interrupted.remove(sessionId)
-            goals.remove(sessionId)
+            routing.clearHeld(sessionId)
+            goalStore.remove(sessionId)
             liveRuns.forget(sessionId)
         }
         inboxes.remove(sessionId)?.let { /* 队列随会话删除，无需再落 */ }
@@ -256,15 +259,16 @@ class AgentKernel(
                 if (rec.state != RunState.CANCELLED) records[runId] = rec.copy(state = state)
             }
             records[runId]?.let { store.saveRun(it) }
-            // 驱动器续跑（DSH kick 语义）：收口时 inbox 还有待发 ⇒ 号不释放，同锁取一条开下一轮
-            // （立即档优先）；内核队列（Regenerate 等）只在 inbox 空后才轮到——待发输入永远先于新提交。
+            // 驱动器续跑（DSH kick 语义）：收口时 inbox 还有待发 ⇒ 号不释放，同锁取一条开下一轮（立即档优先）；
+            // 内核队列（Regenerate 等）只在 inbox 空后才轮到。C1：挂起位（用户停止，ZCode held）⇒ 两条续跑通道全关。
+            val held = routing.isHeld(sessionId)
             val exec = executor
-            val inboxNext = if (exec != null) routing.takeInboxNext(sessionId) else null
+            val inboxNext = if (exec != null && !held) routing.takeInboxNext(sessionId) else null
             if (inboxNext != null && exec != null) {
                 startLocked(inboxNext.first, inboxNext.second, exec)
                 return
             }
-            val next = queues[sessionId]?.pollFirst()
+            val next = if (!held) queues[sessionId]?.pollFirst() else null
             if (next != null && exec != null) startLocked(next.first, next.second, exec) else publish(sessionId)
         }
     }

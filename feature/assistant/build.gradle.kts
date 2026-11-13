@@ -33,6 +33,8 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:domain"))
     implementation(project(":core:designsystem"))
+    // G2：删助手级联的内核钩子装配（cancel+join → forget；feature → core 合法，feature:chat 同款）
+    implementation(project(":core:kernel"))
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)

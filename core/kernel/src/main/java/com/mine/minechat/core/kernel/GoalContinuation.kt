@@ -23,12 +23,14 @@ class GoalContinuation(private val kernel: AgentKernel) {
             access.set(sessionId, goal.copy(status = Goal.Status.EXHAUSTED, turnCount = next))
             return
         }
-        access.set(sessionId, goal.copy(turnCount = next))
         val submit = submitFn ?: return
-        submit(
+        // 先提交后计数（对齐 DSH attempt reservation 的最小语义）：submit 被拒（空文本/未接线）
+        // 不烧预算——静默吞掉一次唤醒还白扣一轮，是用户可直接感知的「goal 莫名其妙少了一轮」。
+        val accepted = submit(
             sessionId,
             listOf(ChatMessagePart.Text("[目标继续 $next/${goal.maxTurns}] ${goal.text}")),
             RunSource.GOAL,
         )
+        if (accepted) access.set(sessionId, goal.copy(turnCount = next))
     }
 }

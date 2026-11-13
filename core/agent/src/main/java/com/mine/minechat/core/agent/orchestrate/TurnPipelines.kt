@@ -73,10 +73,21 @@ class TurnPipelines(
             }
             return
         }
-        // UI 主路径：提交前已完成——只剩生成本体；助手解析走内核解析口（显式 id，缺/失 = 不生成）
-        val aid = request.assistantId ?: return
+        // UI 主路径：提交前已完成——只剩生成本体；助手解析走内核解析口（显式 id）。
+        // 失败分流：会话没了 = 静默（删会话的取消语义）；助手缺/失 = 可读失败——
+        // 用户行已落库，静默等于消息石沉大海（run 还被记成 COMPLETED）。
+        val aid = request.assistantId
+        if (aid == null) {
+            listener.onTurnFailed("会话缺少助手归属，无法生成回复")
+            return
+        }
         val resolution = resolver.resolve(request.sessionId, aid)
-        if (resolution !is SessionResolution.Resolved) return
+        if (resolution !is SessionResolution.Resolved) {
+            if ((resolution as? SessionResolution.Failed)?.reason == SessionResolution.Reason.ASSISTANT_MISSING) {
+                listener.onTurnFailed("会话所属的助手已被删除，无法生成回复")
+            }
+            return
+        }
         val assistant = resolution.assistant
         if (session.config?.runMode == RunMode.FLOW) {
             flowPort.execute(request, listener, identity)
@@ -110,10 +121,19 @@ class TurnPipelines(
     // Regenerate 管道（T9.3 随分派层入住 core）：目标行角色分派——
     // user = resetAfter 删下游重答（新回复 parentId = 本版本行 = 分叉树锚点）/ assistant = 原位替换新版本。
     private suspend fun regenerate(request: TurnRequest.Regenerate, listener: AgentLoopListener) {
-        if (request.replyId.isBlank() || request.assistantId.isBlank()) return
-        // 会话 + 助手经解析口一次拿全（失败静默返回，与旧逐仓直查同语义）
+        if (request.replyId.isBlank() || request.assistantId.isBlank()) {
+            listener.onTurnFailed("重生成请求缺少目标，无法执行")
+            return
+        }
+        // 会话 + 助手经解析口一次拿全：会话缺 = 静默（删会话语义）；助手缺 = 可读失败——
+        // 用户点了重生成却什么都不发生，是最典型的「哑死」。
         val resolution = resolver.resolve(request.sessionId, request.assistantId)
-        if (resolution !is SessionResolution.Resolved) return
+        if (resolution !is SessionResolution.Resolved) {
+            if ((resolution as? SessionResolution.Failed)?.reason == SessionResolution.Reason.ASSISTANT_MISSING) {
+                listener.onTurnFailed("会话所属的助手已被删除，无法重生成")
+            }
+            return
+        }
         val session = resolution.session
         val assistant = resolution.assistant
         // 目标行从库里解析（角色决定分支；UI 侧已用快照做过前置校验，这里再验一次防中途被删）

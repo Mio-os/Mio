@@ -65,9 +65,17 @@ class ToolDispatcherImpl(
     private companion object {
         // 出口统一上限：只截文本不改 isError；失败信息同样可能超长。
         const val OUTPUT_CAP_CHARS = 24_000
+        // 保头保尾（对齐 DSH tool-result-pruner 的 head/tail 口径）：尾部往往是退出码、
+        // 错误摘要、结论行——只保头会把信息密度最高的一段切掉，模型只能凭前半段瞎猜。
+        const val OUTPUT_HEAD_CHARS = 20_000
+        const val OUTPUT_TAIL_CHARS = 4_000
 
-        fun capOutput(text: String): String =
-            if (text.length <= OUTPUT_CAP_CHARS) text
-            else text.take(OUTPUT_CAP_CHARS) + "\n\n（输出超 ${OUTPUT_CAP_CHARS / 1000}K 字符已截断；如需完整内容请改用文件重定向或分批读取）"
+        fun capOutput(text: String): String {
+            if (text.length <= OUTPUT_CAP_CHARS) return text
+            val omitted = text.length - OUTPUT_HEAD_CHARS - OUTPUT_TAIL_CHARS
+            return text.take(OUTPUT_HEAD_CHARS) +
+                "\n\n[...中段已截断：省略约 $omitted 字符；如需该段请分批读取或改用文件重定向...]\n\n" +
+                text.takeLast(OUTPUT_TAIL_CHARS)
+        }
     }
 }

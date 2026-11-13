@@ -16,7 +16,9 @@ internal class AgentEventWiring(
     private val bus: AgentEventBus,
     private val programmatic: ChatProgrammaticTurns,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    // E3：消费协程移出主线程（Default）——主线程拥挤（滚动/重组高峰）不再威胁 16 格缓冲
+    // （collect 块内零挂起，但调度器饿死时事件照样堆积）；drain 里 kernel.submit 是 synchronized，线程安全。
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val pending = mutableMapOf<String, MutableList<AgentEvent>>()
     private var flushJob: Job? = null
 

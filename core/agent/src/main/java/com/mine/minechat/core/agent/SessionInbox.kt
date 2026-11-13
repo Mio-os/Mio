@@ -146,6 +146,17 @@ class SessionInbox(
         return claimed
     }
 
+    // 立即档只读快照（不取走）：两段式领取（persist-then-claim）的读半段——
+    // 落库成功前条目留在档，崩溃后仍在持久化队列里，不丢文本（对齐 ZCode persistUserPrompt-then-history）。
+    fun peekSteers(): List<PendingInput> = nextStep.toList()
+
+    // 两段式领取的确认半段：按 id 移除已落库条目（中途被 UI 撤回的 id 静默跳过）。
+    fun confirmSteers(items: List<PendingInput>) {
+        if (items.isEmpty()) return
+        val ids = items.mapTo(mutableSetOf()) { it.id }
+        if (nextStep.removeAll { it.id in ids }) publish()
+    }
+
     // 取一条待送达输入（宿主送达用，逐条串行开轮）：立即档优先，其次排队档。
     fun takeNext(): PendingInput? {
         val next = when {
@@ -211,6 +222,12 @@ fun pendingInputMessage(parts: List<ChatMessagePart>): PromptMessage {
     val (text, images) = ChatInputMapper.userInputOf(parts)
     return PromptMessage("user", listOfNotNull(text.takeIf { it.isNotBlank() }), images = images)
 }
+
+// 待发输入的落库行 id 前缀：同一条输入无论经插话落地（landSteer）还是驱动器送达（runSend）
+// 都派生同一个确定性 id——崩溃后重投走 upsert 幂等，不产生重复行（两段式领取的配套件）。
+const val INBOX_ROW_ID_PREFIX = "q_"
+
+fun inboxRowId(itemId: String): String = INBOX_ROW_ID_PREFIX + itemId
 
 // 待发输入的预览文本（输入区排队栏与内核路由共用；纯图/纯附件给占位词）。
 fun pendingInputPreview(parts: List<ChatMessagePart>): String {
