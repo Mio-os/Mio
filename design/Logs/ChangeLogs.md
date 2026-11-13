@@ -15,7 +15,8 @@
   - **G2 删助手绕过内核**：`AssistantDeletion` +双钩子（onBeforeCascade 级联前取消在飞+join 帽 5s / onAfterCascade 级联后 forget 清内核状态与 inbox/goal 落盘文件），顺序镜像 SessionDeletion；`AssistantModule` 装配钩子（feature:assistant 加 core:kernel 依赖）。
 - **拆件（守 300 硬门）**：`KernelGoalStore.kt`（goal 仓库+disarm）、`KernelHostPorts.kt`（宿主接线口，AgentKernel 属性委托转发保 API）自 AgentKernel 拆出；`AssistantDeletionHooksTest.kt` 自 AssistantDeletionTest 拆出。
 - **测试（新增 15 例 + 改写 2 例）**：FinalPartsTest +2（B1 标记/不产空结果行）、AgentLoopTest +1（注入抛异常插话留档——两段式验收）、AgentInboxTest +3（peek/confirm 口径）、KernelDriverTest +3（C1 held：挂起不续跑/submit 解除/普通取消不挂起）、KernelGoalTest +4（E1：disarm/非 GOAL 不碰/提交被拒不烧预算/STOPPED 不续跑）、FileKernelStoreTest +2（A2 parts 往返/存量兼容）、AssistantDeletionHooksTest 新 2 例（G2 钩子顺序）；ToolDispatcherCapTest 改写 2 例（B6 保头保尾断言）、FakeAgentPorts +steerThrows 开关。
-- **验证**：`:core:domain:test` + `:core:agent:test` + `:core:kernel:test` + `:core:tools:test`（--rerun-tasks 全量）+ `:feature:chat:testDebugUnitTest` + `:feature:assistant:testDebugUnitTest` + `:app:compileDebugKotlin` + `lineGate` 全绿；按用户令**未出包未装机**。
+- **验证**：`:core:domain:test` + `:core:agent:test` + `:core:kernel:test` + `:core:tools:test`（--rerun-tasks 全量）+ `:feature:chat:testDebugUnitTest` + `:feature:assistant:testDebugUnitTest` + `:app:compileDebugKotlin` + `lineGate` 全绿。
+- **装机**：`minechat-debug-20261114-01-42.apk`（01:43）与 `minechat-release-20261114-01-44.apk`（01:46，11.2MB，已收档 `装机包/`）先后 `adb install -r` 成功（数据保留，设备 lastUpdateTime=2026-11-14 01:46:50 实证）。
 - **行为变更面（真机验收提示）**：①停止后待发队列挂起（下一次发送继续）；②停止 goal 轮 = goal 停（不再自动续）；③中断的工具行在历史里带「工具未完成」标记；④超长工具结果尾部 4K 保留；⑤程序化轮助手/模型缺失时发失败事件（Snackbar/通知）而非静默。
 - **文档**：FILETREE 22 处同步（主体条目 17 处 + KernelGoalStore/KernelHostPorts/AssistantDeletionHooksTest 三新条目 + 测试计数更新）。
 
