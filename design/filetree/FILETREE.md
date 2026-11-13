@@ -2198,7 +2198,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │           ├── Ic_Settings_Memory.kt    · 设置·记忆（cookie 曲奇 fill；源 design/SVG/cookie.svg〔24 栅格 + 铁律 6 包围盒归一化 group：scale 0.89910 / 平移 (-0.0017, 0.01)〕，语义类比 = 本地缓存〔有长短期、可增删改查〕；设置功能配置入口 + 助手详情 + 聊天配置区三处共用，AppIcons.Settings_Memory）
 │           │           ├── Ic_Settings_Skill.kt    · 设置·技能（skill M6：四角闪星双星 fill 自绘——主星中心 (10.5,13.5) + 右上伴星 (17.8,6.2)，喻「按需点亮的能力包」；设置功能配置入口〔知识库下方、记忆上方〕+ AppIcons.Settings_Skill）
 │           │           ├── Ic_Settings_Model.kt      · 设置·模型
-│           │           ├── Ic_Settings_Voice.kt      · 听/语音（喇叭 + 两道声波，**描边稿**：fill=null + stroke-width 2 + 圆头圆角，源 design/SVG/speech2.svg〔24 栅格，Heroicons 风格；a 圆弧交 addPathNodes 直解〕；按铁律 6 含描边半宽归一化 group——bbox (1.250,2.311)-(22.750,21.689)、中心 (12,12) 本就居中、最长边 21.5 ⇒ scale 0.83721 无平移；⚠ 不可改回 fill 填充；ASR/TTS 共用，设置功能配置入口 + 聊天听按钮 + 输入胶囊语音区，AppIcons.Settings_Voice）
+│           │           ├── Ic_Settings_Voice.kt      · 听/语音（喇叭 + 两道声波，**描边稿**：fill=null + stroke-width 2 + 圆头圆角，源 design/SVG/speech2.svg〔24 栅格，Heroicons 风格；a 圆弧交 addPathNodes 直解〕；按铁律 6 **描边稿口径（几何包围盒，不含描边半宽）**归一化 group——几何 bbox 19.5、中心 (12,12) 本就居中 ⇒ scale 0.92308 无平移，落墨 19.85×17.89 / 线宽 1.846；⚠ 不可改回 fill 填充；ASR/TTS 共用，设置功能配置入口 + 聊天听按钮 + 输入胶囊语音区，AppIcons.Settings_Voice）
 │           │           ├── Ic_Settings_Moon.kt       · 设置·月亮（深色）
 │           │           ├── Ic_Settings_Netcapture.kt · 设置·网络捕获（网络请求抓包，功能调试分区入口）
 │           │           ├── Ic_Settings_Config.kt     · 全局配置（设计源 design/SVG/config.svg，单 path + EvenOdd；内容包围盒归一化 group 0.360458 + pivot(28.557,27.147) + 平移(-16.557,-15.147) ⇒ 中心 (12,12)、最长边 18；设置通用气泡「全局配置」入口）

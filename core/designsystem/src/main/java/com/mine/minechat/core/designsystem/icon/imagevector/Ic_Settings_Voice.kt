@@ -11,8 +11,14 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 
 // 听/语音（喇叭 + 两道声波，描边风格；源 design/SVG/speech2.svg：24 栅格 / fill=none / stroke-width 2 / 圆头圆角）：
 // 设置页语音入口 / 聊天听按钮 / 输入胶囊语音区共用一枚。
-// 按 ui-rules §3.6 铁律 6 以内容包围盒归一化（含描边半宽）：bbox (1.250, 2.311)-(22.750, 21.689)、
-// 中心 (12.000, 12.000) 本就居中、最长边 21.5001 ⇒ scale = 18/21.5001 = 0.83721，无平移。
+// 按 ui-rules §3.6 铁律 6 归一化——**描边稿按几何包围盒（路径中心线，不含描边半宽）**：
+// 落墨 bbox（含描边）(1.250, 2.311)-(22.750, 21.689)，几何 bbox (2.250, 3.311)-(21.750, 20.689)、
+// 中心 (12.000, 12.000) 本就居中、几何最长边 19.5000 ⇒ scale = 18/19.5000 = 0.92308，无平移。
+// 折算落墨 = 19.846 宽 × 17.888 高、线宽 2 × 0.92308 = 1.846（与同排手绘描边邻居
+// Chat_Retry 落墨 20/24、线宽 2 对齐；Material Symbols 实心件 18×18）。
+// ⚠ 2026-11-13 用户报「语音图标看着比一圈都小」：旧口径把描边半宽算进包围盒再缩到 18
+//   ⇒ 落墨只剩 18 宽 × 16.22 高（短边仅 0.676 画框）、线宽被缩到 1.674，视觉上比邻居小一档。
+//   描边稿不要再按含描边包围盒归一化。
 // ⚠ 本图标是描边稿（fill = null + stroke）：不能改成 fill 填充，填出来是轮廓内腔而非字形。
 internal val Ic_Settings_Voice: ImageVector by lazy {
     ImageVector.Builder(
@@ -23,8 +29,8 @@ internal val Ic_Settings_Voice: ImageVector by lazy {
         viewportHeight = 24f,
     ).apply {
         group(
-            scaleX = 0.83721f,
-            scaleY = 0.83721f,
+            scaleX = 0.92308f,
+            scaleY = 0.92308f,
             pivotX = 12f,
             pivotY = 12f,
         ) {
