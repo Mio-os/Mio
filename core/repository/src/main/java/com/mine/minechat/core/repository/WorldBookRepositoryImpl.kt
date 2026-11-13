@@ -56,6 +56,10 @@ class WorldBookRepositoryImpl(
     }
 
     override suspend fun delete(id: String) {
+        // 助手私有书 = 助手的组成部分（UI 无独立删除入口，随助手 FK 级联走）⇒ 逻辑层同口径挡死：
+        // 否则删除入口被 AI 工具/内部调用绕开 UI，出现「用户做不到、机器做得到」的能力越界
+        val header = worldBookDao.getById(id) ?: return
+        check(header.ownerAssistantId == null) { "助手私有世界书不可单独删除（随助手一起删除）" }
         worldBookDao.deleteById(id)
     }
 

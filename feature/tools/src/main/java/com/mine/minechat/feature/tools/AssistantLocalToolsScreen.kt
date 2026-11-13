@@ -25,6 +25,7 @@ import com.mine.minechat.core.domain.tool.MOEGIRL_TOOL_ID
 import com.mine.minechat.core.domain.tool.WEBGRAB_TOOL_ID
 import com.mine.minechat.feature.tools.R
 import com.mine.minechat.feature.tools.component.AgentToolsSection
+import com.mine.minechat.feature.tools.component.AppConfigToolsSection
 import com.mine.minechat.feature.tools.component.ImageModelBindDialog
 import com.mine.minechat.feature.tools.component.ImageToolsSection
 import com.mine.minechat.feature.tools.component.KnowledgeBindDialog
@@ -82,6 +83,8 @@ fun AssistantLocalToolsScreen(
         AgentToolsSection(config = config, onToggleTool = viewModel::onToggleTool)
         // Mobile use 分区：手机自动化操控（mobile_* 十一件）
         MobileToolsSection(config = config, onToggleTool = viewModel::onToggleTool)
+        // 配置管理分区：AI 改助手/预设/世界书/正则（appconfig，与手工编辑同一套写口）
+        AppConfigToolsSection(config = config, onToggleTool = viewModel::onToggleTool)
     }
 
     config?.let { current ->

@@ -51,3 +51,8 @@ const val SKILL_TOOL_ID = "skill"
 
 // ---- Mobile use 分区（mobile_* 十一件；无障碍通道，实现在 core:mobile；方案 → design/功能/MobileUse/方案.md） ----
 const val MOBILE_TOOL_ID = "mobile"
+
+// ---- 配置管理分区（appconfig：AI 管理助手/预设/世界书/正则 的写口） ----
+// 口径 = AI 的能力集与 UI 的能力集严格相等：工具直调 repository 写口（与 ViewModel 同一个函数），
+// 零中间文件、零导入导出；UI 藏起来的入口（a1 删除 / 私有书删除）由 repo 守卫兜住，工具不自设闸。
+const val APP_CONFIG_TOOL_ID = "appconfig"

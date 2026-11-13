@@ -181,6 +181,9 @@
     <string name="tools_local_section_mobile">Mobile use</string>
     <string name="tools_local_group_mobile">Mobile use 工具</string>
     <string name="tools_local_group_mobile_desc">自动化操控手机</string>
+    <string name="tools_local_section_appconfig">配置管理</string>
+    <string name="tools_local_group_appconfig">配置管理工具</string>
+    <string name="tools_local_group_appconfig_desc">让 AI 改助手 / 预设 / 世界书 / 正则（与手工编辑同一套写口）</string>
 
     <!-- Mobile use 设置页 -->
     <string name="tools_mobile_settings_title">Mobile use 设置</string>

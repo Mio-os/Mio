@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.tools.component.AgentToolsSection
+import com.mine.minechat.feature.tools.component.AppConfigToolsSection
 import com.mine.minechat.feature.tools.component.ImageModelBindDialog
 import com.mine.minechat.feature.tools.component.ImageToolsSection
 import com.mine.minechat.feature.tools.component.KnowledgeBindDialog
@@ -67,6 +68,7 @@ fun SessionLocalToolsBody(
         SkillToolsSection(config = shown, onToggleTool = viewModel::onToggleTool)
         AgentToolsSection(config = shown, onToggleTool = viewModel::onToggleTool)
         MobileToolsSection(config = shown, onToggleTool = viewModel::onToggleTool)
+        AppConfigToolsSection(config = shown, onToggleTool = viewModel::onToggleTool)
     }
 
     if (showBindDialog) {

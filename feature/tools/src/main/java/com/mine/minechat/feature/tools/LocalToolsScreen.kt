@@ -22,6 +22,7 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.tool.AGENT_TOOL_ID
+import com.mine.minechat.core.domain.tool.APP_CONFIG_TOOL_ID
 import com.mine.minechat.core.domain.tool.SESSION_TOOL_ID
 import com.mine.minechat.core.domain.tool.INTERACTION_TOOL_ID
 import com.mine.minechat.core.domain.tool.JOB_TOOL_ID
@@ -147,6 +148,12 @@ private fun ColumnScope.LocalToolsBody(
             toolSets = toolSets.filter { it.id == MOBILE_TOOL_ID },
             onToolSetClick = onToolSetClick,
         )
+        // 分区「配置管理」：AI 改助手/预设/世界书/正则（appconfig 组，写口与手工编辑同一套）
+        ToolSetGroup(
+            title = stringResource(R.string.tools_local_section_appconfig),
+            toolSets = toolSets.filter { it.id == APP_CONFIG_TOOL_ID },
+            onToolSetClick = onToolSetClick,
+        )
     }
 
 // 工具集分组：一个 CardGroup 气泡装本分区全部工具集，空清单整组不渲染。
@@ -194,6 +201,7 @@ private fun toolSetSubtitle(id: String): String? = when (id) {
     SEARCH_TOOL_ID -> stringResource(R.string.tools_local_group_search_desc)
     SKILL_TOOL_ID -> stringResource(R.string.tools_local_group_skill_desc)
     MOBILE_TOOL_ID -> stringResource(R.string.tools_local_group_mobile_desc)
+    APP_CONFIG_TOOL_ID -> stringResource(R.string.tools_local_group_appconfig_desc)
     else -> null
 }
 
@@ -217,6 +225,7 @@ internal fun toolSetDisplayName(id: String): String = when (id) {
     SEARCH_TOOL_ID -> stringResource(R.string.tools_local_group_search)
     SKILL_TOOL_ID -> stringResource(R.string.tools_local_group_skill)
     MOBILE_TOOL_ID -> stringResource(R.string.tools_local_group_mobile)
+    APP_CONFIG_TOOL_ID -> stringResource(R.string.tools_local_group_appconfig)
     else -> id
 }
 

@@ -11,6 +11,7 @@ import com.mine.minechat.core.domain.repository.AttachmentRepository
 import com.mine.minechat.core.domain.repository.ConfigRepository
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ConfigScope
+import com.mine.minechat.core.model.DEFAULT_ASSISTANT_ID
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.SYSTEM_ASSISTANT_ID
 import java.util.UUID
@@ -100,6 +101,9 @@ class AssistantRepositoryImpl(
     override suspend fun delete(id: String) {
         // 系统代理 = 框架事务公共锚，不可删
         check(id != SYSTEM_ASSISTANT_ID) { "系统代理不可删除" }
+        // 内置默认助手 = UI 不给删除入口（列表三点菜单不渲染）⇒ 逻辑层同口径挡死：
+        // 会话按 id 可达（AI 工具/内部调用），关系闸不能只住在 UI 菜单里
+        check(id != DEFAULT_ASSISTANT_ID) { "默认助手不可删除（要改请先复制一份）" }
         // 删助手：FK 级联清掉私有世界书/正则、引用连接行与会话树；附件文件交给差集清扫
         assistantDao.getById(id)?.let { assistantDao.delete(it) }
         configDao.delete(ConfigScope.ASSISTANT.name, id)

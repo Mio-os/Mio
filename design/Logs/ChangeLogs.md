@@ -1,3 +1,21 @@
+## 2026-11-14 · 配置管理工具组 appconfig（M2 全量）：AI 直调仓库写口改助手/预设/世界书/正则（21 件）
+
+- **背景（用户裁定口径）**：原则 = **AI 的能力集与 UI 的能力集严格相等**——用户能操作的 AI 都能操作，用户操作不到的 AI 也操作不到；工具**直达逻辑层写口**（repository/domain），与 ViewModel 是**同一个函数**，原地改库，**零中间文件、零导入导出、零 UI 层调用**。前置 M1（REQ 级重拼）已落地，所以「改完下一个请求即生效」在本组回执里是真话。
+- **工具面（21 件，`APP_CONFIG_TOOL_ID = "appconfig"`，默认关）**：
+  - 助手 4：`assistant_list`（索引层）/ `assistant_get`（卡七项 + 配置全表 + 绑定解析）/ `assistant_create`（与 UI 新建同一 `upsert`）/ `assistant_update`（RMW 补丁，29 键全表）。
+  - 预设 6：`preset_list` / `preset_get`（头 + 条目索引，正文按 identifier 单取）/ `preset_create`（default 模板或 copy_from 连内置正则）/ `preset_update`（名称 + 采样参数）/ `preset_entry_update`（op=update/add/delete/toggle/move，marker 槽禁删禁改）/ `preset_delete`。
+  - 世界书 7：`worldbook_list` / `worldbook_get` / `worldbook_create`（带 owner = 私有）/ `worldbook_update` / `worldbook_entry_upsert`（15 字段，存在则改否则新建）/ `worldbook_entry_delete` / `worldbook_delete`。
+  - 正则 5：`regex_list`（global/assistant/preset/group 四 scope）/ `regex_get` / `regex_upsert`（scope 由归属派生，placement 枚举校验）/ `regex_delete` / `regex_group`（list/create/rename/delete）。
+- **零守卫原则（关键）**：工具层不自设权限闸——内置预设删不掉由 `PresetRepositoryImpl.check` 抛出、dispatcher 捕获后原样回填「内置预设不可删除（要改请复制一份）」；工具只是 `.fold` 成 ❌ 文本。**内置预设内容可改**（UI 同样可改，此前提议的「拒改」已按用户口径撤销）。
+- **两处 UI 关系闸下沉到逻辑层（唯一一处，配套改动）**：① `AssistantRepositoryImpl.delete` 补 `check(id != DEFAULT_ASSISTANT_ID)`——a1 在 UI 三点菜单里不渲染删除项，但 repo 原本不挡，AI 走 repo 就能删掉用户删不掉的东西；② `WorldBookRepositoryImpl.delete` 补 `check(header.ownerAssistantId == null)`——私有书 UI 无独立删除入口（随助手 FK 级联）。两处都在**既有守卫旁一行**，UI 侧不改（菜单显隐仍是 UX）。
+- **引用校验（与 UI 能力对齐，不是额外设防）**：`assistant_update` 对 model_id/preset_id/referenced_* 做存在性校验——UI 只能从选择器挑已存在的项，工具若不校验就会写进死引用而模型以为成功。
+- **回执分档（如实）**：卡字段/名称 → 下一个请求起生效（M1 重拼兑现）；avatar/背景 → 立即可见；绑定/工具组/模型/压缩/路由 → **仅影响之后新建的会话**（#47 会话=实例快照，UI 同样改不了已有会话的快照）；删除类 → 说明级联面（预设内置正则随删/绑定回落内置）。
+- **UI 接线**：新分区「配置管理」（`AppConfigToolsSection`，单开关行）+ 列表页分区 + 助手页/会话页两处配置体各一句；`ToolGroups` +1 常量；`AppModules` localTools 装配 `AppConfigDeps`（七仓库 + ChatSelection 兜底）。
+- **测试**：`:core:tools:testDebugUnitTest` —— 新增 `AppConfigToolsTest` **10 例**（RMW 只改给定键 / 未知驼峰键点名 / 空补丁拒绝 / 快照类回执分档 / create 模型回落 / 内置预设删除原样回填且库里仍在 / 条目级 marker 禁删 / 世界书条目不增不丢 / 私有书拒删 / regex scope 派生 / 补丁空数组语义）；`FakePresetRepository`/`FakeWorldBookRepository` 忠实复刻两个守卫。
+- **验证**：`:core:tools:testDebugUnitTest`（189+10 例）、`:feature:tools:testDebugUnitTest`、`:core:agent:test`、`:core:domain:test`、`:feature:chat:testDebugUnitTest`、`:app:compileDebugKotlin`、`lineGate`（拆出 PresetEntryTool/PresetView/WorldBookView/JsonArgs 守 300 硬门）全绿；按用户令**未出包未装机**。
+- **文档**：FILETREE 同步（appconfig 九文件 + 测试两件 + ToolGroups/AppModules/两处 repo 条目 + 三分区页条目）；待办 #89 状态更新（M1+M2 落地）。
+- **知情项**：条目级 RMW 与 UI 同构 ⇒ 人机同时编辑同一本书/预设时后写覆盖先写（UI 自身同病，预览期不引入乐观锁）；`assistant_update` 的 `local_tools` 等数组是整组替换（与 UI 开关即时 upsert 语义一致）；预设 `model_params` 只暴露 5 个常用键（12 键老板仍在库里）；`flow_id` 只校验非空不校验存在性（UI 绑图同样宽松）。
+
 ## 2026-11-14 · REQ 级重拼注入（M1）：每个请求开局现读重拼前缀，配置改完下一个请求即生效
 
 - **背景（用户裁定）**：配置类工具（让 AI 改助手/预设/世界书/正则）要「改的才有意义」，前提是注入在**请求粒度**成立。取证现状：`AgentLoop` 只在回合开局 `ports.assemble(0, input)` 拼一次（此后只 append 工具回填），`assemble` 的 `step` 形参从未在 step>0 使用；真冻结的只有**采样 + 提示词前缀**；`ChatPromptAssembler` 本身已是「每次调用现读全部库」的纯函数——即管线是热的、只是没人每步调。外部对拍：DSH 每步 `systemPrompt.assemble` 重渲染后经 `project` 差量落 `system/message`（事件账本架构的必需层），ZCode 每回合冻结前缀、仅在换模型/guide/回退/配置变更时 `rebuildContextPrefix`（`system-prompt-contract.md` 明文）。MineChat 提示词是请求时刻派生的**非账本事实**（2026-09 已立「注入是请求时刻的临时组装行为」），故直接重算即可，**不引投影层**。

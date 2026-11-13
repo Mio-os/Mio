@@ -21,6 +21,8 @@ import com.mine.minechat.core.tools.ToolCatalogImpl
 import com.mine.minechat.core.tools.di.toolModule
 import com.mine.minechat.core.tools.local.AgentRunTool
 import com.mine.minechat.core.tools.local.agentControlTools
+import com.mine.minechat.core.tools.local.appconfig.AppConfigDeps
+import com.mine.minechat.core.tools.local.appconfig.appConfigTools
 import com.mine.minechat.core.tools.local.goalTools
 import com.mine.minechat.core.tools.local.AgentToolDeps
 import com.mine.minechat.core.tools.local.TodoWriteTool
@@ -126,6 +128,20 @@ val appModule = module {
             forks = get(),
         )
         localTools += moegirlTools(get()) +
+            // 配置管理（appconfig）：AI 改助手/预设/世界书/正则——全部直调 domain 仓库写口，
+            // 与 UI 的 ViewModel 是同一个函数（零中间文件、零导入导出）；组默认关。
+            appConfigTools(
+                AppConfigDeps(
+                    assistants = get(),
+                    sessions = get(),
+                    presets = get(),
+                    worldBooks = get(),
+                    regexes = get(),
+                    regexGroups = get(),
+                    models = get(),
+                    selection = get(),
+                ),
+            ) +
             // 谷歌四件（search/news/images/lens）：无 key 直抓谷歌，复用 WebGrab 引擎与共享串行闸；
             // bases 与 read_image 同款（filesDir + 上传目录），Lens 本地图按此解析
             googleTools(
