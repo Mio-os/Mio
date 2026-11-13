@@ -1,3 +1,9 @@
+## 2026-11-13 · home 底栏中槽圆钮「+」换聊天气泡图标（甲方辨识度反馈）
+
+- **案情**：home 底栏中间圆钮图标原为「+」（`AppIcons.Add`），甲方辨识不出这是回聊天页的入口（误以为新建/添加类操作）；用户裁定换用数据详情页「文本」行左侧那个消息气泡图标（现成入口，不新绘）。
+- **改动（单点引用替换）**：`HomeBottomBar.kt` `HomePlusCircle` 内 `AppIcons.Add` → `AppIcons.Chat_Text`（圆角气泡+两行文字，`Ic_Chat_Text`）；圆钮几何（48dp 圆 / 网兜曲线 / 圆心 46dp 锚）、primary tint、contentDescription（`home_tab_new`「新建」）全不动。FILETREE 同步清三处过时描述（HomeScreen「点 +」→「点中间圆钮（聊天气泡图标）」；HomeBottomBar「②中间 + 独立圆」→「②中间独立圆钮（图标 = Chat_Text 聊天气泡）」；「整页缩放焦点即 + 中心」→「即圆钮中心」）。
+- **验证**：`:app:compileDebugKotlin` + `lineGate` 全绿（未出包）；真机验收：home 底栏中间圆钮显示聊天气泡、点按出栈回聊天页、左右页签高亮互不干扰。
+
 ## 2026-11-13 · 取证探针 BackProbe：VIVO iQOO13 全页面侧滑返回失灵案断链定位
 
 - **案情**：iQOO 13（Android 17 / OriginOS 7）全 app 侧滑返回失灵（左右缘皆无响应、所有页面），OPPO 正常机一切正常。Android 16+ targetSdk 36 起返回派发只走 OnBackInvokedCallback 新链（onBackPressed / KEYCODE_BACK 均停摆，业界多框架同枪），疑断链在 nav3 1.3.0-alpha04 内部回调链或 androidx 桥接/OEM 层；自带 LogCat 取证 app 进程内一片死寂（仅「Close vivo delay for GC JIT」ART 噪声行），因 framework 派发成功路径本不打日志，「死寂」无法区分「没派发」与「派发了被静默吞掉」。

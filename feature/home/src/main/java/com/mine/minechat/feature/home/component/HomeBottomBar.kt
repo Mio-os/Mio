@@ -126,7 +126,7 @@ private fun HomePlusCircle(
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = AppIcons.Add,
+            imageVector = AppIcons.Chat_Text,
             contentDescription = stringResource(R.string.home_tab_new),
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(plusIconSize),
