@@ -133,7 +133,8 @@ class PresetCreateTool(private val deps: AppConfigDeps) : Tool {
 class PresetUpdateTool(private val deps: AppConfigDeps) : Tool {
     override val definition = ToolDefinition(
         name = "preset_update",
-        description = "改预设头：name / 采样参数（temperature、top_p、top_k、openai_max_tokens、squash_system_messages）。" +
+        description = "改预设头：name / 采样参数（PresetModelParams 11 键全表：temperature、top_p、top_k、top_a、" +
+            "min_p、repetition_penalty、frequency_penalty、presence_penalty、openai_max_tokens、stream、squash_system_messages）。" +
             "内置预设同样可改（与 UI 一致；但启动自愈可能纠正 genUi 条目与名称）。",
         inputSchema = buildJsonObject {
             put("type", "object")
@@ -145,7 +146,13 @@ class PresetUpdateTool(private val deps: AppConfigDeps) : Tool {
                     put("temperature", buildJsonObject { put("type", "number"); put("description", "0..2") })
                     put("top_p", buildJsonObject { put("type", "number"); put("description", "0..1") })
                     put("top_k", buildJsonObject { put("type", "integer"); put("description", "采样 top_k") })
+                    put("top_a", buildJsonObject { put("type", "number"); put("description", "采样 top_a") })
+                    put("min_p", buildJsonObject { put("type", "number"); put("description", "采样 min_p") })
+                    put("repetition_penalty", buildJsonObject { put("type", "number"); put("description", "重复惩罚") })
+                    put("frequency_penalty", buildJsonObject { put("type", "number"); put("description", "频率惩罚") })
+                    put("presence_penalty", buildJsonObject { put("type", "number"); put("description", "存在惩罚") })
                     put("openai_max_tokens", buildJsonObject { put("type", "integer"); put("description", "回复 token 上限") })
+                    put("stream", buildJsonObject { put("type", "boolean"); put("description", "是否流式") })
                     put("squash_system_messages", buildJsonObject { put("type", "boolean"); put("description", "是否合并 system 消息") })
                 },
             )
@@ -164,13 +171,23 @@ class PresetUpdateTool(private val deps: AppConfigDeps) : Tool {
             temperature = arguments.doubleOrNull("temperature") ?: p.temperature,
             topP = arguments.doubleOrNull("top_p") ?: p.topP,
             topK = arguments.intOrNull("top_k") ?: p.topK,
+            topA = arguments.doubleOrNull("top_a") ?: p.topA,
+            minP = arguments.doubleOrNull("min_p") ?: p.minP,
+            repetitionPenalty = arguments.doubleOrNull("repetition_penalty") ?: p.repetitionPenalty,
+            frequencyPenalty = arguments.doubleOrNull("frequency_penalty") ?: p.frequencyPenalty,
+            presencePenalty = arguments.doubleOrNull("presence_penalty") ?: p.presencePenalty,
             maxTokens = arguments.intOrNull("openai_max_tokens") ?: p.maxTokens,
+            stream = arguments.boolOrNull("stream") ?: p.stream,
             squashSystemMessages = arguments.boolOrNull("squash_system_messages") ?: p.squashSystemMessages,
         )
         if (name == null && params == p) return ToolResultContent("❌ 没有可应用的字段。", isError = true)
         val next = preset.copy(name = name?.trim() ?: preset.name, modelParams = params)
+        val touched = buildList {
+            if (name != null) add("name")
+            if (params != p) add("采样参数")
+        }.joinToString(", ")
         return runCatching { deps.presets.upsert(next) }.fold(
-            onSuccess = { ToolResultContent("✅ 已写入预设 ${next.id}（${next.name}）：" + listOfNotNull(name?.let { "name" }).ifEmpty { listOf("采样参数") }.joinToString(", ") + "。下一个请求起生效。") },
+            onSuccess = { ToolResultContent("✅ 已写入预设 ${next.id}（${next.name}）：$touched。下一个请求起生效。") },
             onFailure = { ToolResultContent("❌ 写入失败：${it.message}", isError = true) },
         )
     }

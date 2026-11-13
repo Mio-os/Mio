@@ -1,3 +1,19 @@
+## 2026-11-14 · appconfig 起齐（M3）：删/复制/导卡 + 会话快照 + 全局种子，能力集与 UI 逐项对齐（27 件）
+
+- **背景（用户令「先做起齐」）**：M2 已落 22 件，但逐项对 UI 仍有 5 个写口没有工具面：助手删除、助手复制、角色卡导入、**当前会话配置快照**、全局种子。补齐后「AI 能做的 = 用户能做的」在数据层无缺口。
+- **新增 5 件（组 `appconfig` → 27 件）**：
+  - `assistant_delete`：装配注入**删除能力端口**（`{ id -> AssistantDeletion.delete(id) }`，与 UI 三点菜单同一个级联用例）；删前先 `sessionIdsOfAssistant` 取清单算影响面，回执带「级联影响：N 个会话 + 记忆域 + 定时/待办」——UI 确认弹窗的机器等价物。a1/系统代理的拒绝仍来自 repo 守卫。
+  - `assistant_copy`：`AssistantRepository.copy`（新 id + 「（副本）」后缀）；如实写明私有书/正则不随副本（与 UI 一致）。
+  - `assistant_card_import`：**直吃 ST V2/V3 卡 JSON 文本** → `CharacterCardJsonParser.parse` → `AssistantCardImport.import`（含内嵌世界书与正则）。**不落中间文件、不让用户二次导入**（这正是用户点的「别绕弯」）；PNG 卡明确留给 UI（图片字节不适合工具参数）。
+  - `session_config_update`：写**本会话配置快照** = UI 聊天面板同一个 `SessionRepository.updateConfig`。这是「助手级绑定改动只影响新会话」的解法——想让绑定/工具组/压缩/路由对**当前**会话生效，改这里；空快照会话以助手当前值为底（与 `SessionConfig.of` 同口径）。回执「下一个请求起生效」。
+  - `global_config_update`：写全局种子 = 设置›全局配置页同一个 `ConfigRepository.updateGlobal`；回执写明「仅影响之后新建的助手」。
+- **附带补齐**：`preset_update` 采样参数从 5 键扩到 `PresetModelParams` **11 键全表**（top_a/min_p/repetition/frequency/presence/stream 补上）。
+- **抽象收口**：新增 `SessionConfigPatch`（17 键纯函数补丁 + 字段说明，会话快照与全局种子共用）；JSON 取值层已在 M2 收口为 `JsonArgs.kt`，本轮无重复实现。
+- **测试**：`AppConfigToolsTest` 9 例（内容面，迁到共用夹具）+ 新增 `AppConfigLifecycleTest` **5 例**（会话快照拒写死引用且不落半截 / 全局种子不回溯 / 删除走端口且回报 N 会话级联面 / 卡 JSON 直建助手 / 补丁数组语义）。合计 appconfig **14 例**全绿。
+- **验证**：`:core:tools:testDebugUnitTest`（193+ 例）、`:feature:tools:testDebugUnitTest`、`:core:agent:test`、`:core:domain:test`、`:feature:chat:testDebugUnitTest`、`:app:compileDebugKotlin`、`lineGate`（测试拆两文件 + 夹具上提守 300 硬门）全绿；**未出包未装机**（等用户统一验证）。
+- **文档**：FILETREE（appconfig 四新增文件 + 测试两件 + 组计数 27）；ChangeLogs 本条；待办 #89 状态更新。
+- **知情项**：`assistant_delete` 不给 `assistant_id` 时回落当前会话助手（已风险提示，建议显式给）；删除能力以端口注入是为了让工具只依赖「能力」而非整个用例对象（装配点仍接同一个 `AssistantDeletion`）；`session_config_update` 的 `chat_model_id` 只在全局种子有意义（会话级不消费，回执已说明）。
+
 ## 2026-11-14 · 配置管理工具组 appconfig（M2 全量）：AI 直调仓库写口改助手/预设/世界书/正则（22 件）
 
 - **背景（用户裁定口径）**：原则 = **AI 的能力集与 UI 的能力集严格相等**——用户能操作的 AI 都能操作，用户操作不到的 AI 也操作不到；工具**直达逻辑层写口**（repository/domain），与 ViewModel 是**同一个函数**，原地改库，**零中间文件、零导入导出、零 UI 层调用**。前置 M1（REQ 级重拼）已落地，所以「改完下一个请求即生效」在本组回执里是真话。

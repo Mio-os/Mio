@@ -1634,11 +1634,12 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── local/HanimeTools.kt · Hanime1 本地工具（hanime_search/details 两子工具 + hanimeTools(settings, base) 聚合 + HANIME_TOOL_ID；OkHttp 抓 HTML + 浏览器头，Cookie 经 ToolSettingsRepository invoke 现读；Cloudflare 拦截返回可读指引文本，绝不抛异常；hanimeGet(url, cookie, http) 收共享客户端派生件（connect 15s/read 20s）**走 executeCancellable（2026-11-11 停止线）**）
 │   │   │   ├── local/HanimeParser.kt · Hanime1 页面解析（移植 Python BeautifulSoup → jsoup：搜索列表/详情 watch 页（直链/标签/系列清单）+ extractVid + 数据类）
 │   │   │   ├── local/webgrab/      · 网页抓取工具组（`url_content` 单件，组 id WEBGRAB_TOOL_ID = "webgrab"；**只取网页不封装搜索**——搜索引擎 URL 由模型自己拼；WebView 执行页面 JS 后清洗成 markdown/html/text；设计档案 design/功能/网页抓取工具/方案.md）
-│   │   │   ├── local/appconfig/   · **配置管理工具组（APP_CONFIG_TOOL_ID = "appconfig"，2026-11-14 M2）**：让 AI 改助手/预设/世界书/正则——口径「AI 能力集 = UI 能力集」，全部直调 domain 仓库写口（与 ViewModel 同一个函数），原地改库、零中间文件零导入导出；22 件 = 助手 4 / 预设 6 / 世界书 7 / 正则 5（含 regex_group）；默认关，开组即授权（组内无审批）
+│   │   │   ├── local/appconfig/   · **配置管理工具组（APP_CONFIG_TOOL_ID = "appconfig"，2026-11-14 M2+M3）**：让 AI 改助手/预设/世界书/正则/配置层——口径「AI 能力集 = UI 能力集」，全部直调 domain 仓库写口与 domain 用例（与 ViewModel 同一个函数），原地改库、零中间文件零导入导出；**27 件 = 助手 4 + 生命周期 3（删/复制/导卡）+ 预设 6 + 世界书 7 + 正则 5 + 配置层 2（会话快照/全局种子）**；默认关，开组即授权（组内无审批）
 │   │   │   │   ├── AppConfigTools.kt · 组聚合入口 `appConfigTools(deps)`（四组拼接）
 │   │   │   │   ├── AppConfigDeps.kt · 依赖包（七个仓库口 + 可选 ChatSelection 兜底；`assistantIdOf(sessionId)` = 会话行归属 → 选中态，子代理/记忆会话按各自行解析）
 │   │   │   │   ├── AssistantPatch.kt · 助手字段补丁纯函数：`KEYS`（29 键全表）/`PROMPT_KEYS`（卡七项，下一个请求生效）/`DISPLAY_KEYS`（纯展示）/`SESSION_SNAPSHOT_KEYS`（#47 会话快照，仅新会话）；`apply` 只改出现键（RMW）、空数组 = 显式清空、非字符串元素丢弃；`unknownKeys` 供回执点名驼峰误用
 │   │   │   │   ├── AssistantConfigTools.kt · 助手四件：`assistant_list`（索引层，不返卡正文）/`assistant_get`（卡七项 + 配置全表 + 绑定解析）/`assistant_create`（与 UI 新建同一 upsert，模型回落链：会话 → 首个 CHAT）/`assistant_update`（RMW 只改给定键 + 引用存在性校验〔UI 只能从选择器挑 ⇒ 同口径〕+ 回执三档分生效面）
+│   │   │   │   ├── AssistantLifecycleTools.kt · 助手生命周期三件（**2026-11-14 M3**）：ssistant_delete（走装配注入的删除能力端口 = AssistantDeletion 级联用例；先取会话清单算影响面再删）ssistant_copy（repo.copy，名称加「（副本）」，私有书/正则不随副本 = 与 UI 一致）ssistant_card_import（直吃 ST V2/V3 卡 JSON 文本 → CharacterCardJsonParser → AssistantCardImport，含内嵌书与正则；PNG 卡仍归 UI）；impactText 纯函数钉级联文案
 │   │   │   │   ├── AssistantView.kt · 助手视图层：`resolveTarget`（显式 id → 会话归属）+ `bindingNames`（预设名走 PromptRouteResolver 同一回落，避免与管线分叉）+ `renderAssistant`
 │   │   │   │   ├── PresetConfigTools.kt · 预设五件：list/get（头 + 条目索引，正文按 identifier 单取）/create（default 模板 或 copy_from 连内置正则）/update（名称 + 采样参数）/delete（内置由 repo check 拒，工具零守卫）
 │   │   │   │   ├── PresetEntryTool.kt · 预设条目级单件：op=update/add/delete/toggle/move；结构性槽位（marker）禁删禁改正文；挂载在前归一 + entryIndex 重排（与 UI normalizeEntryOrder 同口径）
@@ -1646,6 +1647,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── WorldBookConfigTools.kt · 世界书六件：list（全局 + 助手私有）/get（摘要，正文按 include_content 或 entry_id）/create（带 owner = 私有，已有则回现有 id）/update（name/enabled）/entry_upsert（15 字段，给 entry_id 存在 = 改，否则新建；position 枚举校验）/entry_delete/delete（私有书由 repo 守卫拒）
 │   │   │   │   ├── WorldBookView.kt · 世界书渲染（头 + 条目摘要 + 按需正文）
 │   │   │   │   ├── RegexConfigTools.kt · 正则五件：list（global/assistant/preset/group 四 scope）/get/upsert（scope 由归属派生：owner→SCOPED、preset→PRESET、否则 GLOBAL；placement 枚举校验）/delete/regex_group（list/create/rename/delete）
+│   │   │   │   ├── SessionConfigPatch.kt · 会话配置补丁纯函数（**M3**）：17 键表（预设/书/正则/工具组/三软引用/压缩四件/路由/chat_model_id）；会话快照与全局种子共用同一张键表与取值宽容层
+│   │   │   │   ├── SessionConfigTools.kt · 配置层两件（**M3**）：session_config_update（写本会话快照 = UI 聊天面板同一口，**当前会话下一步即生效**，是「让助手级绑定改动当轮生效」的唯一合法途径）/ global_config_update（写全局种子 = 设置›全局配置页同一口，只影响之后新建助手）；引用存在性校验共用
 │   │   │   │   └── JsonArgs.kt · 入参取值宽容层（类型不符 = 未提供；空数组 ≠ 缺键；数字不悄悄转 id）
 │   │   │   │   ├── WebGrabTools.kt · 工具壳（url_content 定义四参 url/format/slice/script + 四参解析 + 委派组装 + fail 统一 ❌ 前缀；webGrabTools(context) 聚合；loadTurndown 从 assets 读 26KB 一次并 AtomicReference 缓存）
 │   │   │   │   ├── WebGrabEngine.kt · 引擎门面（串行闸 = 模块级 SHARED_GATE——**与谷歌工具组共用同一把 Mutex，跨装配实例也互斥（#83）** + 常量真源：加载 20s / 判稳 250ms×16 / 分块 10 万字符 / 上限 2M / 视口宽=屏宽高=3 屏；UA 常量已删——一律取系统真实值，见 WebGrabHeaders）
@@ -1699,7 +1702,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── ToolDispatcherCapTest.kt · 出口截断契约单测（5 例，2026-10-17 新建测试源集——jupiter 三件套 + useJUnitPlatform 进 build.gradle）：短结果原样 / 超长截断到 24K 且带尾注 / 错误结果同样截断且 isError 保持 / 恰好等于上限不截断 / 图片回显 URI 原样带过不受文本截断影响（2026-10-18：result.copy 语义天然带过 images，钉死防手滑改成整包重建）
 │   │       ├── local/AgentControlToolsTest.kt · 控制面 + fork 契约单测（#72 M2 + 2026-11-09 派发统一）：list 空提示与运行态 / send 落子会话·三拒 / interrupt 真停与幂等·拒他属 / **fork 窗口选取（预算保尾至少一条 / 切口对齐用户轮 / 非文本段计零）** / **fork 真 fork 接线（窗口拷进子会话 + 任务原文直传 + 标题不污染）/ 不 fork 原文直传零拷贝**；附 FakeMessageRepository（只喂 timeline）+ FakeSessionForkRepository（记录 forkWindow 调用）
 │   │       ├── local/appconfig/AppConfigToolsTest.kt · appconfig 契约单测（10 例，2026-11-14 M2）：update RMW 只改给定键·未知驼峰键点名 / 空补丁可读错误 / 快照类字段回执分档 / create 落行+模型回落 / **内置预设删除回后端同一句人话且库里仍在** / 条目级只动目标且 marker 禁删 / 世界书条目 upsert 不增不丢 / **私有书 delete 被守卫拒** / regex scope 由归属派生 / 补丁空数组=清空且数字元素丢弃
-│   │       ├── local/appconfig/AppConfigTestSupport.kt · 假件：预设（复刻内置删守卫）/ 世界书（复刻私有书守卫）/ 正则 / 正则组，写入语义对齐真仓库（整组重建）
+│   │       ├── local/appconfig/AppConfigTestSupport.kt · 假件与共用夹具（**2026-11-14 M3 扩**）：预设（复刻内置删守卫）/ 世界书（复刻私有书守卫）/ 正则 / 正则组 / 全局种子；ppConfigTestDeps/	oolCall/yName 供两个测试类共用（守 300 硬门）
+│   │       ├── local/appconfig/AppConfigLifecycleTest.kt · 生命周期+配置层契约单测（5 例，M3）：会话快照拒写死引用且不落半截 / 全局种子只影响新助手 / **删除走端口且回报 N 会话级联面** / **卡 JSON 直建助手（不落中间文件）** / 补丁空数组=清空且数字元素丢弃
 │   │       ├── local/ReadImageToolTest.kt · read_image 纯函数面（4 例）：降采样步长 2 的幂表驱动 / file URI 双回退与绝对路径 / 相对按 bases / 不存在与带空格
 │   │       ├── local/AgentRunToolTest.kt · 子代理派发契约单测（8 例）：立即回完整 UUID jobId 且真会话落库（快照摘 agent 组）/ 标题与模型覆盖落库 / 继承父快照并扣 agent 组 / 空任务与上下文缺失可读错误 / 归属随派发上下文（锚 = replyId）/ 后台满额拒发 / 生成服务缺失撤回子行 / depth=1 到顶拒派
 │   │       ├── local/TodoWriteToolTest.kt · 任务清单契约单测（10 例，T2 + M8）：整表替换回显勾选态 / 多项进行中拒收不落库 / 空表清空 / 缺 content / 未知状态 / 无会话上下文 / 缺省 status 默认 PENDING + **M8：content 新名与 priority 解析（HIGH/LOW）/ 未知优先级拒 / todo_read 回读与空态**

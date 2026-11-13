@@ -139,6 +139,10 @@ val appModule = module {
                     regexes = get(),
                     regexGroups = get(),
                     models = get(),
+                    config = get(),
+                    // 删除能力端口：装配点接 domain 用例（与 UI 三点菜单同一个 AssistantDeletion）
+                    deleteAssistant = { id -> get<com.mine.minechat.core.domain.assistant.AssistantDeletion>().delete(id) },
+                    cardImport = get(),
                     selection = get(),
                 ),
             ) +

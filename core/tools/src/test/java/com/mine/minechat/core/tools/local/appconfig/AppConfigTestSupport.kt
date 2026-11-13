@@ -1,10 +1,16 @@
 package com.mine.minechat.core.tools.local.appconfig
 
+import com.mine.minechat.core.domain.tool.Tool
+import com.mine.minechat.core.domain.tool.ToolCallContext
 import com.mine.minechat.core.model.RegexGroup
 import com.mine.minechat.core.model.RegexScript
 import com.mine.minechat.core.model.TavernPreset
+import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.WorldBook
 import com.mine.minechat.core.model.WorldBookEntry
+import com.mine.minechat.core.tools.local.FakeAssistantRepository
+import com.mine.minechat.core.tools.local.FakeModelRepository
+import com.mine.minechat.core.tools.local.FakeSessionRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.RegexGroupRepository
 import com.mine.minechat.core.domain.repository.RegexRepository
@@ -87,6 +93,71 @@ internal class FakeRegexGroupRepository : RegexGroupRepository {
     override suspend fun delete(id: String) { groups.remove(id) }
 }
 
+// 全局种子假件（复刻 ConfigRepositoryImpl：缺行 = 出厂默认，读-改-写一跳）
+internal class FakeConfigRepository : com.mine.minechat.core.domain.repository.ConfigRepository {
+    var seed = com.mine.minechat.core.model.SessionConfig()
+    override fun observeGlobal(): Flow<com.mine.minechat.core.model.SessionConfig> =
+        MutableStateFlow(seed)
+
+    override suspend fun global(): com.mine.minechat.core.model.SessionConfig = seed
+    override suspend fun updateGlobal(transform: (com.mine.minechat.core.model.SessionConfig) -> com.mine.minechat.core.model.SessionConfig) {
+        val next = transform(seed)
+        if (next != seed) seed = next
+    }
+}
+
 // 世界书条目夹具
 internal fun entry(id: String, title: String, content: String = "") =
     WorldBookEntry(entryId = id, title = title, content = content)
+
+// ---- 共用夹具：依赖包 / 调用上下文 / 工具清单（两个测试类共用，守 300 行硬门） ----
+internal fun appConfigTestDeps(
+    assistants: FakeAssistantRepository = FakeAssistantRepository(),
+    sessions: FakeSessionRepository = FakeSessionRepository(),
+    presets: FakePresetRepository = FakePresetRepository(),
+    books: FakeWorldBookRepository = FakeWorldBookRepository(),
+    regexes: FakeRegexRepository = FakeRegexRepository(),
+    groups: FakeRegexGroupRepository = FakeRegexGroupRepository(),
+    models: FakeModelRepository = FakeModelRepository(),
+    config: FakeConfigRepository = FakeConfigRepository(),
+    deleted: MutableList<String> = mutableListOf(),
+): AppConfigDeps = AppConfigDeps(
+    assistants = assistants,
+    sessions = sessions,
+    presets = presets,
+    worldBooks = books,
+    regexes = regexes,
+    regexGroups = groups,
+    models = models,
+    config = config,
+    deleteAssistant = { id -> deleted += id; assistants.delete(id) },
+    cardImport = com.mine.minechat.core.domain.assistant.AssistantCardImport(assistants, books, regexes),
+    selection = null,
+)
+
+// 只满足 ToolCallContext.tool 的非空字段（工具体不读它）
+private val dummyTool = object : Tool {
+    override val definition = ToolDefinition(
+        name = "dummy",
+        description = "",
+        inputSchema = kotlinx.serialization.json.buildJsonObject {},
+        source = com.mine.minechat.core.model.ToolSource.LOCAL,
+    )
+
+    override suspend fun invoke(arguments: kotlinx.serialization.json.JsonObject, call: ToolCallContext) =
+        com.mine.minechat.core.model.ToolResultContent("")
+}
+
+internal fun toolCall(sessionId: String = "s1") = ToolCallContext(
+    tool = dummyTool,
+    name = "x",
+    arguments = kotlinx.serialization.json.buildJsonObject {},
+    sessionId = sessionId,
+    replyId = "r1",
+    runSource = com.mine.minechat.core.model.RunSource.USER,
+    rootSessionId = sessionId,
+)
+
+internal fun allAppConfigTools(d: AppConfigDeps): List<Tool> = appConfigTools(d)
+
+internal fun List<Tool>.byName(name: String): Tool = first { it.definition.name == name }
