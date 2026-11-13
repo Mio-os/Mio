@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.minechat.core.designsystem.component.AppPopover
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.component.FocuslessScrimDialog
@@ -137,7 +138,8 @@ private fun SubagentRow(
     onMenuDismiss: () -> Unit,
     onDeleteClick: () -> Unit,
 ) {
-    Box {
+    // 打开时补拦截层 + 返回键归属（无焦点菜单窗口自身收不到返回键/外点，见 AppPopover）
+    AppPopover(expanded = menuExpanded, onDismiss = onMenuDismiss) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -170,8 +172,8 @@ private fun SubagentRow(
         DropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = onMenuDismiss,
-            // 不抢焦点：宿主弹窗已 decorative，行菜单同口径（键盘/焦点链全程不断）
-            properties = PopupProperties(focusable = false),
+            // 不抢焦点：宿主弹窗已无焦点，行菜单同口径（键盘/焦点链全程不断）；外点/返回归 AppPopover
+            properties = PopupProperties(focusable = false, dismissOnClickOutside = false, dismissOnBackPress = false),
         ) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.drawer_delete)) },

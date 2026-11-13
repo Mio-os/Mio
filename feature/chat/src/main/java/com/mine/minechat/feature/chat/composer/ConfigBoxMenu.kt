@@ -1,7 +1,5 @@
 package com.mine.minechat.feature.chat.composer
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
@@ -21,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
+import com.mine.minechat.core.designsystem.component.AppPopover
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.style.SurfaceStyle
 import com.mine.minechat.core.designsystem.theme.style.surface
@@ -62,11 +61,10 @@ internal fun ConfigBoxMenus(
         onOpenChange(false)
         page = null
     }
-    // 无焦点菜单收不到返回键：开着时由本件兜「先关菜单」（否则返回会直接 pop 聊天页）
-    BackHandler(enabled = open) { close() }
+    // 无焦点菜单收不到返回键 + 外点不触发 dismiss：开合/拦截层/返回键归属统一走 AppPopover
     // 主菜单与执行模式二级盒共用的板面（与输入框同槽：颗粒/玻璃 + 发丝描边）
     val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
-    Box(modifier = modifier) {
+    AppPopover(expanded = open, onDismiss = close, modifier = modifier) {
         ConfigBoxMainMenu(
             shown = open && page == null,
             thinking = thinking,
@@ -130,8 +128,8 @@ private fun ConfigBoxMainMenu(
         containerColor = Color.Transparent,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        // 不抢焦点 = 键盘在场也不收（长按配置盒是输入态快捷面板）
-        properties = PopupProperties(focusable = false),
+        // 不抢焦点 = 键盘在场也不收（长按配置盒是输入态快捷面板）；外点/返回归 AppPopover
+        properties = PopupProperties(focusable = false, dismissOnClickOutside = false, dismissOnBackPress = false),
     ) {
         Column(
             modifier = Modifier.surface(surfaceStyle, RoundedCornerShape(configMenuCorner), hazeState),
@@ -194,7 +192,7 @@ private fun ConfigBoxRunModeMenu(
         containerColor = Color.Transparent,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        properties = PopupProperties(focusable = false),
+        properties = PopupProperties(focusable = false, dismissOnClickOutside = false, dismissOnBackPress = false),
     ) {
         Column(
             modifier = Modifier.surface(surfaceStyle, RoundedCornerShape(configMenuCorner), hazeState),

@@ -1,7 +1,6 @@
 package com.mine.minechat.feature.assistant.component
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -11,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import com.mine.minechat.core.designsystem.component.AppPopover
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.ConfirmDialog
 import com.mine.minechat.core.designsystem.component.ModelCapsule
@@ -43,7 +43,7 @@ internal fun ModelSettingSection(
 
     CardGroup(title = { Text(stringResource(R.string.assistant_model_setting_section)) }) {
         item(
-            onClick = { menu = ModelMenu.CHAT },
+            onClick = { menu = if (menu == ModelMenu.CHAT) null else ModelMenu.CHAT },
             headlineContent = {
                 ModelMenuHeadline(
                     titleRes = R.string.assistant_chat_model,
@@ -64,7 +64,7 @@ internal fun ModelSettingSection(
             },
         )
         item(
-            onClick = { menu = ModelMenu.COMPRESS },
+            onClick = { menu = if (menu == ModelMenu.COMPRESS) null else ModelMenu.COMPRESS },
             headlineContent = {
                 ModelMenuHeadline(
                     titleRes = R.string.assistant_compress_model,
@@ -102,7 +102,7 @@ internal fun ModelSettingSection(
     }
 }
 
-// 模型行头：标题 + 行内锚定的平铺模型菜单。
+// 模型行头：标题 + 行内锚定的平铺模型菜单（开合/拦截层/返回键归 AppPopover）。
 @Composable
 private fun ModelMenuHeadline(
     titleRes: Int,
@@ -113,7 +113,7 @@ private fun ModelMenuHeadline(
     onDeselect: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    Box {
+    AppPopover(expanded = expanded, onDismiss = onDismiss) {
         Text(text = stringResource(titleRes))
         ModelSelectMenu(
             models = models,

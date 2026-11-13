@@ -1,7 +1,6 @@
 package com.mine.minechat.feature.chat.component
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,8 +24,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.PopupProperties
+import com.mine.minechat.core.designsystem.component.AppPopover
 import com.mine.minechat.core.designsystem.component.EntityIcon
 import com.mine.minechat.core.designsystem.component.entityAvatarStyle
+import com.mine.minechat.core.designsystem.component.rememberAppPopoverState
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
@@ -47,22 +49,24 @@ internal fun AssistantSwitcher(
     current: Assistant?,
     onSelect: (String) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    // 记录展示栏（触发器行）宽度，下拉菜单等宽并居中铺开
     var triggerWidth by remember { mutableStateOf(0) }
     val density = LocalDensity.current
+    // 锚点浮层收口：开合 + 拦截层 + 返回键归属统一走 AppPopover（二次点触发行 = 收）
+    val popover = rememberAppPopoverState()
 
-    Box {
+    AppPopover(state = popover) {
         AssistantSwitcherTrigger(
             current = current,
             onWidthChanged = { triggerWidth = it },
-            onClick = { expanded = true },
+            onClick = popover::toggle,
         )
         DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
+            expanded = popover.expanded,
+            onDismissRequest = popover::dismiss,
             modifier = Modifier.width(with(density) { triggerWidth.toDp() }),
             shape = MaterialTheme.shapes.large,
+            // 无焦点窗口：不抢焦点、不收键盘；外点/返回键归 AppPopover 的拦截层
+            properties = PopupProperties(focusable = false, dismissOnClickOutside = false, dismissOnBackPress = false),
         ) {
             assistants.forEach { a ->
                 Row(
@@ -70,7 +74,7 @@ internal fun AssistantSwitcher(
                         .fillMaxWidth()
                         .clickable {
                             onSelect(a.id)
-                            expanded = false
+                            popover.dismiss()
                         }
                         .padding(
                             horizontal = drawerMenuItemHorizontalPadding,

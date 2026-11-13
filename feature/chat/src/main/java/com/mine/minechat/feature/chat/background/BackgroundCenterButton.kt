@@ -33,7 +33,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.minechat.core.designsystem.component.AppPopover
 import com.mine.minechat.core.designsystem.component.CornerCountBadge
+import com.mine.minechat.core.designsystem.component.rememberAppPopoverState
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.style.surface
@@ -108,10 +110,10 @@ private fun BackgroundCenterEntry(
     val runningIds by viewModel.runningSubagentIds.collectAsStateWithLifecycle()
     val jobs by viewModel.jobs.collectAsStateWithLifecycle()
     val sessionStatus by viewModel.sessionStatus.collectAsStateWithLifecycle()
-    var expanded by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<BackgroundDialog?>(null) }
-    // 无焦点菜单/弹窗收不到返回键：开着时由本件兜「先关」（否则返回会直接 pop 聊天页）
-    BackHandler(enabled = expanded) { expanded = false }
+    // 锚点浮层收口：菜单开合/拦截层/返回键归属统一走 AppPopover（二次点入口 = 收）
+    val popover = rememberAppPopoverState()
+    // 无焦点弹窗收不到返回键：开着时由本件兜「先关」（否则返回会直接 pop 聊天页）
     BackHandler(enabled = dialog != null) { dialog = null }
 
     val runningSubagents = children.count { it.id in runningIds }
@@ -119,14 +121,14 @@ private fun BackgroundCenterEntry(
     val consolidating = sessionStatus?.running == true
     val activeCount = runningSubagents + runningJobs + if (consolidating) 1 else 0
 
-    Box(modifier = modifier) {
+    AppPopover(state = popover, modifier = modifier) {
         if (pillSlot) {
             // 胶囊槽：40dp 方槽内 20dp 图标（底盘归宿主胶囊，本槽只管点击与内容）
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(pillSlotSize)
-                    .clickable { expanded = true },
+                    .clickable(onClick = popover::toggle),
             ) {
                 // 定尺寸图标盒：角标裸数字外溢画不撑槽（同提供商页获取模型，无气泡不被裁）
                 Box(Modifier.size(pillSlotIconSize)) {
@@ -140,7 +142,7 @@ private fun BackgroundCenterEntry(
                 }
             }
         } else {
-            IconButton(onClick = { expanded = true }) {
+            IconButton(onClick = popover::toggle) {
                 Box(Modifier.size(entryIconSize)) {
                     Icon(
                         imageVector = AppIcons.Chat_Task,
@@ -154,13 +156,13 @@ private fun BackgroundCenterEntry(
         // 透明壳 + 自绘表面：颗粒/玻璃 + 发丝描边（小面积浮层，跨窗采毛玻璃）
         val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
         DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
+            expanded = popover.expanded,
+            onDismissRequest = popover::dismiss,
             containerColor = Color.Transparent,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
-            // 不抢焦点 = 键盘在场也不收（顶栏后台中心是输入态可达的快捷面板）
-            properties = PopupProperties(focusable = false),
+            // 不抢焦点 = 键盘在场也不收（顶栏后台中心是输入态可达的快捷面板）；外点/返回归 AppPopover
+            properties = PopupProperties(focusable = false, dismissOnClickOutside = false, dismissOnBackPress = false),
         ) {
             Column(
                 // 宽度动态撑开：取「最宽那一行」的自然宽，各行 fillMaxWidth ⇒ 状态列对齐成一条；只做上限保护
@@ -173,17 +175,17 @@ private fun BackgroundCenterEntry(
                     icon = AppIcons.Agent,
                     title = stringResource(R.string.chat_background_subagents),
                     status = subagentMenuLine(children.size, runningSubagents),
-                ) { expanded = false; dialog = BackgroundDialog.Subagents }
+                ) { popover.dismiss(); dialog = BackgroundDialog.Subagents }
                 MenuRow(
                     icon = AppIcons.Chat_Task,
                     title = stringResource(R.string.chat_background_jobs),
                     status = jobsMenuLine(jobs.size, runningJobs),
-                ) { expanded = false; dialog = BackgroundDialog.Jobs }
+                ) { popover.dismiss(); dialog = BackgroundDialog.Jobs }
                 MenuRow(
                     icon = AppIcons.Settings_Memory,
                     title = stringResource(R.string.chat_background_consolidation),
                     status = consolidationMenuLine(sessionStatus),
-                ) { expanded = false; dialog = BackgroundDialog.Consolidation }
+                ) { popover.dismiss(); dialog = BackgroundDialog.Consolidation }
             }
         }
     }

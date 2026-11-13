@@ -66,6 +66,9 @@ private val ModelSelectedCheckSize = 16.dp
 // 提供商 = 分区：段头是「提供商图标 + 名称」缩进 12dp，其下模型行缩进 24dp（靠间距表达归属，不用分隔线）。
 // 当前模型 = 名称主色 + 行尾小对勾（低亮，不做整行高亮底）。
 //
+// 宿主契约：**必须挂在 `AppPopover` 下**（锚点浮层收口件）——开合状态、拦截层、返回键归属全在那边，
+// 本件只负责面板外观与条目排布。
+//
 // ⚠ 列表不得用 LazyColumn：M3 DropdownMenu 内容挂 `Modifier.width(IntrinsicSize.Max)` 会索取固有宽度，
 // SubcomposeLayout 答不出 ⇒ 开窗即崩（2026-11-06 真机两次）。普通 Column 可答，条目量级几十，不虚拟化。
 @Composable
@@ -79,8 +82,6 @@ fun ModelSelectMenu(
     onDeselect: (() -> Unit)? = null,
     // 表面与触发盒同族：采样源（玻璃开 = 毛玻璃，关 = 颗粒 + 发丝描边；小面积浮层跨窗采样）
     hazeState: HazeState? = null,
-    // true = 不抢窗口焦点（聊天输入态用：键盘保持不收）。代价 = 返回键不再拦菜单，宿主需自兜「先关菜单」
-    focusless: Boolean = false,
 ) {
     // 分组键 = providerId（重名提供商不合并）；组内顺序沿用入参顺序
     val grouped = remember(models) { models.groupBy { it.providerId } }
@@ -110,7 +111,14 @@ fun ModelSelectMenu(
         containerColor = Color.Transparent,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        properties = PopupProperties(focusable = !focusless),
+        // 无焦点：不抢窗口焦点、不收键盘、不断焦点链（全局浮层口径，2026-11-13）。
+        // 外点关闭与返回键归属一并交给宿主 `AppPopover` 的拦截层/BackHandler——
+        // focusless 窗口收不到 ACTION_OUTSIDE，Popup 自带判定在这里恒不触发，故显式关掉防双入口。
+        properties = PopupProperties(
+            focusable = false,
+            dismissOnClickOutside = false,
+            dismissOnBackPress = false,
+        ),
     ) {
         Column(
             modifier = Modifier

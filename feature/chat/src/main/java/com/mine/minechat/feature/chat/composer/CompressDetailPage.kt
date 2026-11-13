@@ -2,7 +2,6 @@ package com.mine.minechat.feature.chat.composer
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.component.AppPopover
 import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.ModelSelectMenu
 import com.mine.minechat.core.designsystem.component.SheetDetailSection
@@ -62,11 +62,12 @@ internal fun CompressDetailBody(
     Column(modifier = Modifier.fillMaxWidth()) {
         // 分区一：压缩模型（行即菜单锚点）
         SheetDetailSection(title = stringResource(R.string.chat_config_section_model)) {
-            Box {
+            // 开合/拦截层/返回键归 AppPopover：开着时二次点本行 = 收（不穿透到行）
+            AppPopover(expanded = showModelPicker, onDismiss = { showModelPicker = false }) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { showModelPicker = true }
+                        .clickable { showModelPicker = !showModelPicker }
                         .padding(vertical = Dimens.spacingS),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

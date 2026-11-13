@@ -103,12 +103,17 @@ class KnowledgeDetailViewModel(
         scheduleSave()
     }
 
+    // 行点击 = 取反：本行菜单开着就收，开着别的行就切到本行（全局浮层口径 2026-11-13）
     fun onEmbeddingModelClick() {
-        _uiState.update { it.copy(modelSheet = KnowledgeModelSheet.EMBEDDING) }
+        _uiState.update {
+            it.copy(modelSheet = if (it.modelSheet == KnowledgeModelSheet.EMBEDDING) null else KnowledgeModelSheet.EMBEDDING)
+        }
     }
 
     fun onRerankModelClick() {
-        _uiState.update { it.copy(modelSheet = KnowledgeModelSheet.RERANK) }
+        _uiState.update {
+            it.copy(modelSheet = if (it.modelSheet == KnowledgeModelSheet.RERANK) null else KnowledgeModelSheet.RERANK)
+        }
     }
 
     fun onModelSheetDismiss() {

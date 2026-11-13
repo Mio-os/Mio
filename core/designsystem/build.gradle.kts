@@ -41,6 +41,9 @@ dependencies {
     api(libs.haze.blur.material3)
 
     implementation(platform(libs.androidx.compose.bom))
+    // 浮层收口件 AppPopover 的返回键归属（BackHandler）——无焦点浮层收不到返回键，
+    // 归属必须由收口件统一承担，宿主否则要逐处手补（2026-11-13）
+    implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.material3)

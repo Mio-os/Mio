@@ -1,3 +1,14 @@
+## 2026-11-13 · 浮层开合语义全局重构：锚点菜单唯一收口 `AppPopover`（点击 = 有则收、无则开）+ 全 App 无焦点
+
+- **回滚点**：`tag = rollback-20261113-pre-popover`（全量快照提交 `0b965828`，含此前未提交的在建工作）。
+- **案情（用户报）**：主聊天页点模型头像弹菜单，再点一次**还是弹**；全局配置页同样（只是菜单盖住行、点不到）。定性 = 全仓 **24 处**触发点写成 `xxx = true`（只开不收），其中 **13 处是锚点浮层**（真正会疼）；聚焦态菜单靠「外部点击被弹窗吞掉」偶然能收，**无焦点**菜单（`PopupProperties(focusable = false)`）连外部点击都收不了——focusless 窗口收不到 `ACTION_OUTSIDE`，Popup 的 `onDismissRequest` **恒不触发**（`FocuslessScrimDialog` 头注释早有实证），于是「点外部」也无效，只能靠选中条目或返回键逃出。
+- **用户裁定（两条）**：① 「点一次没有就弹出来，已经弹着再点一次就是收回去」；② 浮层「本来就是弹出来的、没有抢焦点的语义」，全局一律**不抢窗口焦点**。
+- **新增公共件**：`core/designsystem/component/AppPopover.kt` —— 一个收口件同时给四件事：**toggle**（`AppPopoverState.toggle()/open()/dismiss()` + Saver）、**无焦点**（`focusable = false`）、**拦截层**（开着时全屏透明 focusless Popup 接住一切点按 = 收；`dismissOnClickOutside=false` 避免双入口）、**返回键归属**（自注册 BackHandler，宿主不再逐处补）。两形态：`AppPopover(state)`（单锚点）/ `AppPopover(expanded, onDismiss)`（派生状态/多行共用一张菜单）。**拦截层是这套语义的地基**：二次点锚点落在拦截层上 ⇒ 等于 toggle，同时**不穿透**到底层控件（不会顺手触发背后的行/气泡）。
+- **迁移（13 处锚点全收口）**：聊天模型 chip（`ModelChipMenu`）、抽屉助手切换器（`AssistantSwitcher`）、后台中心两形态入口（`BackgroundCenterButton`）、配置盒主菜单 + 执行模式二级盒（`ConfigBoxMenu`）、抽屉会话行长按菜单（`DrawerSessionRow`）、子代理行长按菜单（`BackgroundSubagentsDialog`）、全局配置三行模型（`GlobalConfigSections`）、助手模型设置两行（`AssistantModelConfigParts`）、知识库两行模型（`KnowledgeConfigTab` + VM 两个 Click 改取反）、自动化详情/编辑器模型行（`AutomationConfigSections` / `AutomationEditorConfigSection`）、压缩页模型行（`CompressDetailPage`）。逐处删除本件手写的 `BackHandler` 兜底与 `= true` 赋值（单一守卫：拦截层 + 收口件）。
+- **焦点口径分三类（不一刀切）**：锚点菜单 = 无焦点 + 拦截层；**输入对话框**（`AlertDialog`/`TextInputDialog` 40+ 处）= 保持可聚焦（抢焦点就是功能：要拿键盘）；页级浮窗（思考档位 / 后台中心二级窗）= `FocuslessScrimDialog`。表单下拉 `ExposedDropdownMenuBox` 由 Material 自管，不在收口范围。
+- **`ModelSelectMenu`**：`focusless` 参数**删除**（一律无焦点），`PopupProperties` 改 `focusable=false + dismissOnClickOutside=false + dismissOnBackPress=false`，宿主契约写明「必须挂 `AppPopover` 下」。附带效果：任何页面开模型菜单都不再收键盘、不再动焦点链。
+- **机械闸门**：根 `build.gradle.kts` 新增 `popoverGate` 任务（`app/`、`feature/`、`core/` 出现 `DropdownMenu(` 必须同文件出现 `AppPopover`；`core/designsystem/component/` 豁免；`ExposedDropdownMenu` 不算），已并入 `qualityCheck`；规则立法 → `ui-rules.md` **§3.12 浮层语义**。已知取舍：拦截层只吃点按、拖动仍可穿透（与 `FocuslessScrimDialog` 同口径）。
+- **验证**：`:core:designsystem` + `:feature:chat` + `:feature:globalconfig` + `:feature:assistant` + `:feature:knowledge` + `:feature:automation` `compileDebugKotlin` 全绿；`lineGate` + `popoverGate` 全绿；按用户令**未出包、未装机**。真机验收清单见汇报（13 处逐个「点开 → 再点一次收」+ 点外部收 + 不穿透 + 键盘不收 + 返回键先收浮层）。
 ## 2026-11-13 · 语音图标「看着比一圈都小」定性并修真：描边稿改按几何包围盒归一化（0.83721 → 0.92308）
 
 - **案情（用户报）**：消息快捷栏「开始语音」/ 设置页语音入口 / 胶囊手势选择器中区共用 `AppIcons.Settings_Voice`，肉眼比一圈邻居小一档（快捷栏尤其明显）。定性：非嵌入尺寸错（三处槽位 16dp / 24dp / 24dp 与邻居一致），是**这枚图标自身落墨最小**——旧口径把**描边半宽**算进内容包围盒（21.5×19.38）再缩到最长边 18 ⇒ 落墨仅 **18 宽 × 16.22 高**（短边只占画框 0.676）、线宽同步缩到 **1.674**；同排手绘描边邻居 `Chat_Retry` 落墨 20、`Chat_CopyOutline` 落墨 22、Material Symbols 实心件 18×18，故它「宽度少一截、高度少两截、线还更细」三重叠加。

@@ -1,7 +1,6 @@
 package com.mine.minechat.feature.globalconfig.component
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -12,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import com.mine.minechat.core.designsystem.component.AppPopover
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.ModelCapsule
 import com.mine.minechat.core.designsystem.component.ModelSelectMenu
@@ -39,7 +39,7 @@ internal fun GlobalModelTab(state: GlobalConfigUiState, actions: GlobalConfigAct
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingL)) {
         CardGroup(title = { Text(stringResource(R.string.global_config_section_model_select)) }) {
             item(
-                onClick = { menu = ModelMenu.CHAT },
+                onClick = { menu = if (menu == ModelMenu.CHAT) null else ModelMenu.CHAT },
                 headlineContent = {
                     ModelMenuHeadline(
                         titleRes = R.string.global_config_chat_model,
@@ -59,7 +59,7 @@ internal fun GlobalModelTab(state: GlobalConfigUiState, actions: GlobalConfigAct
                 },
             )
             item(
-                onClick = { menu = ModelMenu.COMPRESS },
+                onClick = { menu = if (menu == ModelMenu.COMPRESS) null else ModelMenu.COMPRESS },
                 headlineContent = {
                     ModelMenuHeadline(
                         titleRes = R.string.global_config_compress_model,
@@ -79,7 +79,7 @@ internal fun GlobalModelTab(state: GlobalConfigUiState, actions: GlobalConfigAct
                 },
             )
             item(
-                onClick = { menu = ModelMenu.IMAGE },
+                onClick = { menu = if (menu == ModelMenu.IMAGE) null else ModelMenu.IMAGE },
                 headlineContent = {
                     ModelMenuHeadline(
                         titleRes = R.string.global_config_image_model,
@@ -104,6 +104,7 @@ internal fun GlobalModelTab(state: GlobalConfigUiState, actions: GlobalConfigAct
 }
 
 // 模型行头：标题 + 行内锚定的平铺模型菜单（长按当前项 = 解绑写空串）。
+// 开合收口在 AppPopover：开着时二次点本行 = 收（点击落在拦截层，不穿透到行）。
 @Composable
 private fun ModelMenuHeadline(
     titleRes: Int,
@@ -113,7 +114,7 @@ private fun ModelMenuHeadline(
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    Box {
+    AppPopover(expanded = expanded, onDismiss = onDismiss) {
         Text(text = stringResource(titleRes))
         ModelSelectMenu(
             models = models,

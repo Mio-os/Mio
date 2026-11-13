@@ -151,6 +151,53 @@ tasks.register("lineGate") {
 }
 
 /**
+ * 浮层收口**机械校验**（规则权威 = `design/claude/ui-rules.md` §3.12「浮层语义」）。
+ *
+ * 判据：任何一处 `DropdownMenu(` 都必须与 `AppPopover` 出现在同一文件里 —— 菜单只负责面板外观，
+ * 开合/无焦点/拦截层/返回键归属四件事必须挂在收口件上（2026-11-13「只开不收」事故的根因就是漏掉这层）。
+ * 豁免 = `core/designsystem/component/`（收口件与面板件本体：AppPopover / ModelSelectMenu / EditorFields）。
+ * `ExposedDropdownMenu`（表单下拉，Material 管开合）不在判定内。
+ *
+ * 跑法：`./gradlew popoverGate`（改浮层代码后自查；已并入 qualityCheck）。
+ */
+tasks.register("popoverGate") {
+    group = "verification"
+    description = "浮层收口门：DropdownMenu 必须与 AppPopover 同文件（禁裸菜单绕过无焦点/拦截层/返回键口径）"
+
+    val codeRoots = listOf("app", "feature", "core")
+    val exemptPrefixes = listOf("core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/")
+    val menuRegex = Regex("(?<!Exposed)DropdownMenu\\(")
+    val adopter = "AppPopover"
+
+    doLast {
+        val root = layout.projectDirectory.asFile
+        val offenders = mutableListOf<String>()
+        codeRoots.forEach { top ->
+            val dir = File(root, top)
+            if (!dir.isDirectory) return@forEach
+            dir.walkTopDown()
+                .onEnter { it.name != "build" && it.name != ".gradle" }
+                .filter { it.isFile && it.extension == "kt" }
+                .forEach { f ->
+                    val rel = f.relativeTo(root).invariantSeparatorsPath
+                    if (exemptPrefixes.any { rel.startsWith(it) }) return@forEach
+                    val text = f.readText()
+                    if (menuRegex.containsMatchIn(text) && !text.contains(adopter)) offenders += rel
+                }
+        }
+        if (offenders.isEmpty()) {
+            logger.lifecycle("popoverGate ✓ 所有菜单锚点均挂在 AppPopover 收口件下")
+        } else {
+            offenders.forEach { logger.error("popoverGate ✗ 裸 DropdownMenu（未挂 AppPopover）: $it") }
+            throw GradleException(
+                "popoverGate：${offenders.size} 处菜单绕过 AppPopover 收口——" +
+                    "会同时丢掉「无焦点 / 外点与二次点即收（拦截层）/ 返回键归属」三件事，见 ui-rules §3.12"
+            )
+        }
+    }
+}
+
+/**
  * 质量门（P1-3）：一条命令跑完 `lineGate` + **全模块 lint** + **全模块单测**。
  *
  * 为什么不是 `check`：`check` 不聚合子项目、也不含 lineGate；本地 git 无 CI，这就是本机的 CI。
@@ -173,6 +220,7 @@ gradle.projectsEvaluated {
     }
     tasks.named("qualityCheck") {
         dependsOn("lineGate")
+        dependsOn("popoverGate")
         dependsOn(lintTasks)
         dependsOn(testTasks)
     }

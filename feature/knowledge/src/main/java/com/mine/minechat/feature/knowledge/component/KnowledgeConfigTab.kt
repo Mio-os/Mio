@@ -1,7 +1,6 @@
 package com.mine.minechat.feature.knowledge.component
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.component.AppPopover
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.HollowThumbSlider
@@ -173,7 +173,8 @@ private fun ModelSection(
     }
 }
 
-// 模型行头：标题 + 行内锚定的平铺模型菜单（嵌入/排序均无长按解绑：清除走排序行的叉）。
+// 模型行头：标题 + 行内锚定的平铺模型菜单（嵌入/排序均无长按解绑：清除走排序行的叉；
+// 开合/拦截层/返回键归 AppPopover）。
 @Composable
 private fun ModelMenuHeadline(
     titleRes: Int,
@@ -183,7 +184,7 @@ private fun ModelMenuHeadline(
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    Box {
+    AppPopover(expanded = expanded, onDismiss = onDismiss) {
         Text(text = stringResource(titleRes))
         ModelSelectMenu(
             models = models,

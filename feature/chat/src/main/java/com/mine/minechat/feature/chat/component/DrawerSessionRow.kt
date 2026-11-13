@@ -30,6 +30,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.PopupProperties
+import com.mine.minechat.core.designsystem.component.AppPopover
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
@@ -93,8 +95,9 @@ internal fun DrawerSessionRow(
         ) {
             DrawerSessionRowContent(session = session, multiSelectMode = multiSelectMode, inSelection = inSelection)
         }
-        // 0 尺寸 wrapper Box 不可删：DropdownMenu 的 popup 锚点 = 其宿主节点，让整行当锚点菜单会下移一整行
-        Box {
+        // 0 尺寸 wrapper 不可删：DropdownMenu 的 popup 锚点 = 其宿主节点，让整行当锚点菜单会下移一整行；
+// 收口件 AppPopover 在同一节点上补拦截层 + 返回键归属（长按菜单无焦点窗口自身收不到返回键/外点）。
+        AppPopover(expanded = menuOpen, onDismiss = onMenuDismiss) {
             SessionMenu(
                 expanded = menuOpen,
                 pinned = session.pinned,
@@ -188,6 +191,8 @@ private fun SessionMenu(
         modifier = Modifier.width(ChatDimens.drawerMenuWidth),
         offset = DpOffset(offsetX, 0.dp),
         shape = RoundedCornerShape(DrawerMenuCorner),
+        // 无焦点（不动焦点链/不收键盘）；外点与返回键归宿主 AppPopover
+        properties = PopupProperties(focusable = false, dismissOnClickOutside = false, dismissOnBackPress = false),
     ) {
         DropdownMenuItem(
             text = { Text(stringResource(R.string.drawer_multi_select)) },

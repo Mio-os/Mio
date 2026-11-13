@@ -250,6 +250,22 @@ object AppIcons {
 
 ---
 
+### 3.12 浮层语义：锚点菜单唯一收口 `AppPopover`（2026-11-13 用户立法；全局）
+
+- **语义铁律（用户原话）**：**点一次没弹出来就弹出来，已经弹着再点一次就是收回去**。任何「永远只弹不收」的触发点都算违规。
+- **实现口径**：锚点菜单只准走公共件 `AppPopover`（`core/designsystem/component/AppPopover.kt`），它一次给四件事：
+  1. **toggle**：状态 = `AppPopoverState`（`toggle()` / `open()` / `dismiss()`）；触发点写 `onClick = state::toggle`，**禁止**写 `xxx = true`（「只开不收」事故的根因就是这个赋值）；
+  2. **无焦点**：浮层 `PopupProperties(focusable = false)`——不抢窗口焦点、不收键盘、不断焦点链（全局口径）；
+  3. **拦截层**：开着时铺一层全屏透明 Popup 接住点按（点它 = 收）⇒「二次点锚点 = 收」「点外部 = 收」同时成立，且**不穿透**到底层控件；
+  4. **返回键归属**：收口件自己注册 `BackHandler`，宿主不再逐处手补（否则返回会直接 pop 页面）。
+- **为什么拦截层不可省**：无焦点窗口收不到 `ACTION_OUTSIDE`，**Popup 的 `onDismissRequest` 在 focusless 下不触发**（`FocuslessScrimDialog` 同款实证）。只把 `expanded` 改成取反，会撞上「外部点击 dismiss 与穿透点击同帧双触发 ⇒ 收了又弹」，比原来更糟。
+- **三类浮层，焦点策略别一刀切**：① **锚点菜单** = 无焦点 + 拦截层（`AppPopover`）；② **输入对话框**（`AlertDialog` / `TextInputDialog` 等 40+ 处）= 保持可聚焦——它们的「抢焦点」就是功能本身（要拿键盘，剥掉等于打不了字）；③ **页级浮窗**（思考档位 / 后台中心二级窗）= `FocuslessScrimDialog`（无焦点 + 遮罩）。**表单下拉**（`ExposedDropdownMenuBox`）由 Material 自管开合，不在此列。
+- **锚点唯一**：菜单锚点 = `DropdownMenu` 的宿主节点；想拿整行当锚点会把菜单下移一整行（`DrawerSessionRow` 的 0 尺寸 wrapper 注释即此）。
+- **机械闸门**：`./gradlew popoverGate`——`app/`、`feature/`、`core/` 任一文件出现 `DropdownMenu(` 必须同文件出现 `AppPopover`（`core/designsystem/component/` 豁免），否则**构建失败**；已并入 `qualityCheck`。
+- **已知取舍**：整段手势归拦截层窗口（点按与拖动都不落到背后）⇒ 浮层开着时底层既不可滚也不会被误触，与 `FocuslessScrimDialog` 同口径；这是标准菜单语义，不算副作用。
+
+---
+
 ### 3.15 文字颜色语义层门禁（2026-11-06 #74 P2 落地立规；方案与角色派生 → design/功能/文字颜色语义层/方案.md）
 
 - **文字颜色只准三个入口**：`MaterialTheme.textColors.*`（8 角色闭集，`core/designsystem/theme/TextColors.kt` 唯一派生口）／容器相对 `on*Container`（在对应容器内）／缺省继承 `LocalContentColor`。**`Text` 的 `color=` 直接读 `MaterialTheme.colorScheme.*` 即违规**（背景/描边/图标 tint 不受限，仍走 colorScheme）。

@@ -1,7 +1,6 @@
 package com.mine.minechat.feature.automation
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -12,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.minechat.core.designsystem.component.AppPopover
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.ModelCapsule
 import com.mine.minechat.core.designsystem.component.ModelSelectMenu
@@ -40,9 +40,10 @@ internal fun ConfigSection(
 
     CardGroup(title = { Text(stringResource(R.string.automation_config_section)) }) {
         item(
-            onClick = { showModelPicker = true },
+            onClick = { showModelPicker = !showModelPicker },
             headlineContent = {
-                Box {
+                // 开合/拦截层/返回键归 AppPopover：开着时二次点本行 = 收（不穿透到行）
+                AppPopover(expanded = showModelPicker, onDismiss = { showModelPicker = false }) {
                     Text(stringResource(R.string.automation_model_label))
                     ModelSelectMenu(
                         models = models,
