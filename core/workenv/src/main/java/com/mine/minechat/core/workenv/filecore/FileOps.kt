@@ -1,5 +1,8 @@
 package com.mine.minechat.core.workenv.filecore
 
+import com.mine.minechat.core.domain.attachment.filekind.FileClassifier
+import com.mine.minechat.core.domain.attachment.filekind.FileFormats
+import com.mine.minechat.core.domain.attachment.filekind.FileKind
 import com.mine.minechat.core.model.WorkEnvFileEntry
 import com.mine.minechat.core.model.WorkEnvFileText
 import com.mine.minechat.core.model.WorkEnvStats
@@ -23,11 +26,13 @@ object FileOps {
             .map { toEntry(root, it) }
     }
 
-    // 读文本：超 maxBytes 头部截断（truncated=true，totalBytes 报全量）
+    // 读文本：超 maxBytes 头部截断（truncated=true，totalBytes 报全量）。
+    // 非文本（魔数/扩展名/内容归一化判定）抛可读异常——二进制乱码进上下文比拒绝更有害（2026-11-13 门）
     fun readText(root: File, relPath: String, maxBytes: Int = WorkEnvLimits.READ_MAX_BYTES): WorkEnvFileText {
         val file = resolveOrThrow(root, relPath)
         if (!file.exists()) throw WorkEnvFileException("文件不存在: $relPath")
         if (!file.isFile) throw WorkEnvFileException("不是文件: $relPath")
+        requireTextual(file, relPath)
         val total = file.length()
         if (total <= maxBytes) {
             return WorkEnvFileText(text = file.readText(), truncated = false, totalBytes = total)
@@ -48,6 +53,7 @@ object FileOps {
         val file = resolveOrThrow(root, relPath)
         if (!file.exists()) throw WorkEnvFileException("文件不存在: $relPath")
         if (!file.isFile) throw WorkEnvFileException("不是文件: $relPath")
+        requireTextual(file, relPath)
         if (offset < 1) throw WorkEnvFileException("offset 必须 ≥ 1（1 = 第一行）")
         if (limit < 1) throw WorkEnvFileException("limit 必须 ≥ 1")
         val lines = mutableListOf<String>()
@@ -186,6 +192,17 @@ object FileOps {
     }
 
     // ---- 内部 ----
+
+    // 文本通道准入门：归一化分类非 Text 即拒（可读错误带型名与大小）；Text 型自带 NUL 准入带，
+    // 改名的二进制（.txt 挂 mp4 内容）同样被拦。readText / readTextRange / edit 共用。
+    private fun requireTextual(file: File, relPath: String) {
+        val cls = FileClassifier.classify(file)
+        if (cls.kind != FileKind.Text) {
+            throw WorkEnvFileException(
+                "不是文本文件（${cls.kind.label}，${FileFormats.fmtBytes(file.length())}）: $relPath——二进制内容不支持文本读取",
+            )
+        }
+    }
 
     // 相对路径 → 根内文件；空串 = 根本身；非法/越界抛可读异常
     fun resolveOrThrow(root: File, relPath: String): File {

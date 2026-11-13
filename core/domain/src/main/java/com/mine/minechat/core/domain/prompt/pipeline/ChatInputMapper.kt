@@ -1,6 +1,6 @@
 package com.mine.minechat.core.domain.prompt.pipeline
 
-import com.mine.minechat.core.domain.attachment.AttachmentPaths
+import com.mine.minechat.core.domain.attachment.filekind.DocumentPromptText
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
@@ -14,7 +14,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
-import java.io.File
 
 // 聊天层输入输出转换（ChatViewModel 接线面）：历史/本轮输入 → 管线消息，管线产物 → PromptMessage。
 // 图片不进管线，组装后挂到产物最后一条 user 消息；工具块历史以原生 wire 段原样回传。
@@ -200,28 +199,10 @@ object ChatInputMapper {
         }
     }.joinToString("\n")
 
-    // 文件 → 文本提示模板：`## The File: NAME` 前缀 + <file>…</file> 包裹原文。
-    private fun documentAsPrompt(document: ChatMessagePart.Document): String {
-        val content = readDocumentText(document.url)
-        return """
-            ## The File: ${document.fileName}
-            <file>
-            $content
-            </file>
-        """.trimIndent()
-    }
-
-    private fun readDocumentText(url: String): String {
-        val file = urlToFile(url)
-        if (file == null || !file.exists()) return "[ERROR: 文件不存在]"
-        return runCatching { file.readText() }.getOrElse { "[ERROR: 读取文件失败]" }
-    }
-
-    // `file://` 地址 → java.io.File；须经 AttachmentPaths.localPathOf 解码，非 file:// 返回 null。
-    private fun urlToFile(url: String): File? {
-        val path = AttachmentPaths.localPathOf(url) ?: return null
-        return if (path.isBlank()) null else File(path)
-    }
+    // 文件 → 文本提示：归一化漏斗（2026-11-13）——Text 内联（256KB 帽）、视频/音频/压缩包等
+    // 七型降一行占位符，二进制绝不进文本通道；[ERROR] 语义与旧实现逐字一致（有测试钉死）。
+    private fun documentAsPrompt(document: ChatMessagePart.Document): String =
+        DocumentPromptText.of(document.url, document.fileName)
 
     private fun ChatRole.promptRole(): String = when (this) {
         ChatRole.User -> "user"

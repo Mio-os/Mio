@@ -3,6 +3,8 @@ package com.mine.minechat.feature.chat.attachments
 import android.content.Context
 import android.net.Uri
 import com.mine.minechat.core.domain.attachment.AttachmentPaths
+import com.mine.minechat.core.domain.attachment.filekind.FileClassifier
+import com.mine.minechat.core.domain.attachment.filekind.FileKind
 import com.mine.minechat.core.domain.repository.AttachmentRepository
 import com.mine.minechat.core.model.ChatMessagePart
 import kotlinx.coroutines.Dispatchers
@@ -24,21 +26,21 @@ internal data class InAppFile(
     val isImage: Boolean,
 )
 
-// 扫描真相目录（filesDir/upload/）：只收非空常规文件；空目录回空表。
+// 扫描真相目录（filesDir/upload/）：只收非空常规文件，导入暂存（.tmp_ 前缀）不进列表（孤儿清扫兜底）；空目录回空表。
 internal suspend fun listInAppFiles(context: Context): List<InAppFile> = withContext(Dispatchers.IO) {
     val dir = File(context.filesDir, AttachmentRepository.UploadDirName)
     dir.listFiles()
-        ?.filter { it.isFile && it.length() > 0L }
+        ?.filter { it.isFile && it.length() > 0L && !it.name.startsWith(".") }
         ?.sortedByDescending { it.lastModified() }
         ?.mapNotNull(::inAppFileOf)
         .orEmpty()
 }
 
-// 文件 → 可复用条目：扩展名甄别图片（落盘时扩展名即 mime 的忠实记录），其余归文件。
-// 文档展示名 = 落盘机器名原样（原始名未随拷贝保存，不发明误导名；去重轮次可加元数据表补真名）。
+// 文件 → 可复用条目：归一化分类甄别图片（与导入面 partOf 同一权威，不再各持一张扩展名小表），
+// 其余归文件。文档展示名 = 落盘机器名原样（原始名未随拷贝保存，不发明误导名；去重轮次可加元数据表补真名）。
 private fun inAppFileOf(file: File): InAppFile? {
     val url = Uri.fromFile(file).toString()
-    val isImage = isImageFileName(file.name)
+    val isImage = isImageFile(file.name, FileClassifier.readHead(file))
     val name = file.name
     val part = if (isImage) ChatMessagePart.Image(url) else ChatMessagePart.Document(url, name)
     return InAppFile(
@@ -51,12 +53,10 @@ private fun inAppFileOf(file: File): InAppFile? {
     )
 }
 
-// 图片扩展名甄别（与本仓附件落盘扩展名口径一致：extensionFor 只产这些图片后缀）。
-internal fun isImageFileName(name: String): Boolean {
-    val lower = name.lowercase()
-    return lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png") ||
-        lower.endsWith(".gif") || lower.endsWith(".webp")
-}
+// 图片甄别（导入 partOf / 应用内库共用判据）：魔数+扩展名归一化分类，Image 型才归图片——
+// heic/bmp/tiff 等旧白名单漏掉的图也能正确进 vision 通道，伪装图片的二进制归文件。
+internal fun isImageFile(name: String, head: ByteArray): Boolean =
+    FileClassifier.classify(name, head).kind == FileKind.Image
 
 // 附件（图片/文件）承载的本地 url；文本/思考/工具分片返回 null（供引用守卫取路径）。
 internal fun ChatMessagePart.fileUrlOrNull(): String? = when (this) {

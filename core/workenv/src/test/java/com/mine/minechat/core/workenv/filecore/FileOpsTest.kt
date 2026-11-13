@@ -155,4 +155,45 @@ class FileOpsTest {
         assertEquals(2, stats.fileCount)
         assertEquals(7L, stats.totalBytes)
     }
+
+    // ---- 二进制准入门（2026-11-13 归一化层）：非文本读一律可读拒绝 ----
+
+    @Test
+    fun `读视频文件拒绝并给带型名的可读错误`() {
+        File(root, "v.mp4").writeBytes(
+            byteArrayOf(0, 0, 0, 24) + "ftyp".toByteArray(Charsets.US_ASCII) +
+                "isom".toByteArray(Charsets.US_ASCII) + ByteArray(64),
+        )
+        val e = assertThrows(WorkEnvFileException::class.java) { FileOps.readText(root, "v.mp4") }
+        assertTrue(e.message!!.contains("不是文本文件"), "可读错误须点名非文本，实际=${e.message}")
+        assertTrue(e.message!!.contains("视频文件"), "型名进错误文案，实际=${e.message}")
+    }
+
+    @Test
+    fun `伪装 txt 的改名二进制同样拒绝`() {
+        File(root, "fake.txt").writeBytes("ab\u0000cd\u0000ef".toByteArray(Charsets.ISO_8859_1))
+        val e = assertThrows(WorkEnvFileException::class.java) { FileOps.readText(root, "fake.txt") }
+        assertTrue(e.message!!.contains("不是文本文件"))
+    }
+
+    @Test
+    fun `行区间读二进制同样拒绝`() {
+        File(root, "v.mp4").writeBytes(
+            byteArrayOf(0, 0, 0, 24) + "ftyp".toByteArray(Charsets.US_ASCII) +
+                "isom".toByteArray(Charsets.US_ASCII) + ByteArray(64),
+        )
+        val e = assertThrows(WorkEnvFileException::class.java) { FileOps.readTextRange(root, "v.mp4", 1, 10) }
+        assertTrue(e.message!!.contains("不是文本文件"))
+    }
+
+    @Test
+    fun `未知后缀按内容扫描_干净文本放行乱码拒绝`() {
+        File(root, "noext").writeText("plain body\nline2\n")
+        assertEquals("plain body\nline2\n", FileOps.readText(root, "noext").text)
+        File(root, "weird.dat").writeBytes("ab\u0000cd".toByteArray(Charsets.ISO_8859_1))
+        assertTrue(
+            assertThrows(WorkEnvFileException::class.java) { FileOps.readText(root, "weird.dat") }
+                .message!!.contains("不是文本文件"),
+        )
+    }
 }

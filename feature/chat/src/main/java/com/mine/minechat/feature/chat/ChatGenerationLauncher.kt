@@ -11,14 +11,13 @@ import kotlinx.coroutines.launch
 
 // 生成协程的登记 / 终态清理 / 错误投递：「在飞生成」的生命周期半段（令牌 → Job → 终局），
 // 内容半段在 ChatTimelineWriter；launch 收请求构建器（返回 TurnRequest，null = 不提交），执行交内核。
+// 待发输入不经这里重发：内核驱动器收口即续跑（KernelTurnRouting，2026-11-13 单队列改造）。
 internal class ChatGenerationLauncher(
     private val scope: CoroutineScope,
     private val writer: ChatTimelineWriter,
     private val uiState: MutableStateFlow<ChatUiState>,
     // 生成失败且用户看不见该会话时的投递口（宿主注入：失败通知）。
     private val onFailure: (sessionId: String, text: String) -> Unit,
-    // 待送达输送口：本轮完整收口后把队首那条作为新用户消息发出（宿主注入 → 正常发送链路）。
-    private val onRedirect: suspend (sessionId: String, pendingId: String, parts: List<com.mine.minechat.core.model.ChatMessagePart>) -> Unit = { _, _, _ -> },
     // 执行权归属：一轮生成的 job 由内核持有，本类只做等待与终态清理。
     private val kernel: com.mine.minechat.core.kernel.AgentKernel = com.mine.minechat.core.kernel.AgentKernel(scope),
     // 收口后 goal 续跑检查（宿主注入；null = 不检查）。
@@ -59,8 +58,7 @@ internal class ChatGenerationLauncher(
                 jobs.remove(token)
                 runs.remove(token)
                 if (clearSession != null) {
-                    launchPendingDelivery(runId, clearSession)
-                    // 收口后 goal 续跑检查
+                    // 收口后 goal 续跑检查（待发输入不在这里送——内核驱动器收口瞬间已续跑消费）
                     onGoalCheck?.invoke(clearSession)
                 }
             }
@@ -71,23 +69,8 @@ internal class ChatGenerationLauncher(
         return job
     }
 
-    // 待送达输送：等内核真正收尾后领取待发输入（先取全部立即插话、再多取一条排队），交宿主按新用户消息发出。
-    // 另起协程再 await：本 Job 可能被 cancelCurrent 取消，等内核真正结束才是安全点。
-    private fun launchPendingDelivery(runId: RunId?, sessionId: String) {
-        scope.launch {
-            runId?.let { runCatching { kernel.await(it) } }
-            // 一次只送一条（立即档优先），天然串行、顺序不丢；下一条由下一轮收口后再取。
-            val next = kernel.inboxFor(sessionId).takeNext() ?: return@launch
-            // 原始 parts 优先（Document 卡保真）；缺失才由 PromptMessage 重建
-            val parts = next.parts ?: next.message.texts.map { com.mine.minechat.core.model.ChatMessagePart.Text(it) } +
-                next.message.images.map { com.mine.minechat.core.model.ChatMessagePart.Image(it.url) }
-            // 送达失败（DB/异常）不吞：重新回队等下一轮收口再送，绝不静默丢
-            runCatching { onRedirect(sessionId, next.id, parts) }
-                .onFailure { kernel.inboxFor(sessionId).offerTurn(next.message, next.preview, next.parts) }
-        }
-    }
-
-    // 停止生成：只取消当前显示会话那条；队列有待发消息时由 launchPendingDelivery 送达。
+    // 停止生成：只取消当前显示会话那条；停止语义 = 打断当前轮、待发队列保留——
+    // 内核驱动器在取消收口后照常续跑消费下一条（与旧「停止后待发消息照送」一致）。
     fun cancelCurrent() {
         val sid = uiState.value.sessionId
         val live = writer.liveFor(sid)

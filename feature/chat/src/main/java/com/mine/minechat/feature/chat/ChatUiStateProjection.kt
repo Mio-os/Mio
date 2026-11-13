@@ -5,6 +5,8 @@ import com.mine.minechat.core.kernel.KernelLive
 import com.mine.minechat.core.kernel.SessionState
 import com.mine.minechat.core.kernel.TurnPhase
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -17,11 +19,15 @@ import kotlinx.coroutines.flow.stateIn
 
 // UI 状态投影：ChatUiState = 基底（UI 事实）⊕ 表现在飞（writer _live）⊕ 内核状态（kernel.observe/liveFor）的纯派生，
 // 任何字段不得由调用方直写；轮相位（等首字/轮间等待）与节点进度均从内核在飞态派生。
+// observed 非空 = 本页显示会话的轮可能由**另一个内核**执行（子代理页：父代理派发走 app 单例内核），
+// 内容/相位/运行态三源都并上那一份——主聊天宿主不传，行为与改动前逐字一致。
+@OptIn(ExperimentalCoroutinesApi::class) // flatMapLatest：随显示会话切换内核订阅（行为已稳定，仅标注消警）
 internal fun uiStateProjection(
     scope: CoroutineScope,
     base: MutableStateFlow<ChatUiState>,
     live: MutableStateFlow<Map<String, LiveGeneration>>,
     kernel: AgentKernel,
+    observed: ObservedTurnLive? = null,
 ): StateFlow<ChatUiState> {
     // generating 真相源 = 内核会话态（RUNNING）——随当前显示会话 flatMapLatest
     val kernelGenerating: StateFlow<Boolean> =
@@ -35,24 +41,43 @@ internal fun uiStateProjection(
             if (sid.isNullOrBlank()) flowOf(null)
             else kernel.liveFor(sid)
         }.stateIn(scope, SharingStarted.Eagerly, null)
-    return combine(base, live, kernelGenerating, kernelLive) { b, l, generating, kLive ->
-        val current = l.liveFor(b.sessionId)
-        // 回合相位派生（T8.1 状态机单一真相；null = 内核尚不知情的提交前窗）
-        val phase = kLive?.phase
-        b.copy(
+    // 外派轮观察面三源（无观察面 = 常量流；会话按 id 比对，观察面只服务它被建定的那个会话）
+    val observedGenerating: Flow<Boolean> = observed?.generating ?: flowOf(false)
+    val observedKernelLive: Flow<KernelLive?> = observed?.kernelLive ?: flowOf(null)
+    val observedLive: Flow<LiveGeneration?> = observed?.live ?: flowOf(null)
+    val observedSession = observed?.sessionId
+    val own = combine(base, live, kernelGenerating, kernelLive) { b, l, generating, kLive ->
+        OwnSnapshot(b, l, generating, kLive)
+    }
+    return combine(own, observedGenerating, observedKernelLive, observedLive) { o, obsRunning, obsKLive, obsBubble ->
+        val current = o.live.liveFor(o.base.sessionId)
+            ?: obsBubble?.takeIf { it.sessionId == o.base.sessionId }
+        // 轮相位：自己的内核在飞优先，其次外派轮的内核（两者只会有一份在飞）
+        val inFlight = o.kernelLive ?: obsKLive
+        val phase = inFlight?.phase
+        o.base.copy(
             // 待发输入不再画临时气泡：一律住输入框上方栏（排队/已就绪两档），消息流只认真实历史
-            messages = b.messages.withLive(current),
-            // generating 从 kernel.observe 派生（唯一真相）
-            generating = generating,
+            messages = o.base.messages.withLive(current),
+            // generating = 自己内核 RUNNING ∪ 外派轮内核 RUNNING（该会话）
+            generating = o.generating ||
+                (obsRunning && observedSession != null && o.base.sessionId == observedSession),
             // 等首字 = 表现在飞在且内核未报首字（组装/请求在途都算；提交前的压缩窗也算等）
             awaitingFirstToken = current != null &&
                 (phase == null || phase == TurnPhase.ASSEMBLING || phase == TurnPhase.AWAITING_FIRST),
             // 轮间等待 = 工具回填窗
             awaitingRound = current != null && phase == TurnPhase.AWAITING_ROUND,
             // 节点进度 = 纯内核事实（KernelLive）
-            flowNode = kLive?.flowNode,
+            flowNode = inFlight?.flowNode,
             // 重试态 = 纯内核事实（同源：转圈旁的「重试 n/m · 原因」）
-            retrying = kLive?.retry,
+            retrying = inFlight?.retry,
         )
     }.stateIn(scope, SharingStarted.Eagerly, base.value)
 }
+
+// 自家内核侧的派生快照（combine 超过 5 源要分段，这里先按自己的四源合成一份）。
+private class OwnSnapshot(
+    val base: ChatUiState,
+    val live: Map<String, LiveGeneration>,
+    val generating: Boolean,
+    val kernelLive: KernelLive?,
+)

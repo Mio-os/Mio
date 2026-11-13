@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -70,6 +71,8 @@ fun SubagentChatScreen(
     }
     val scopedHost = remember(current.id, scopedSelection) { factories.create(current.id, scopedSelection) }
     val host = scopedHost.host
+    // 宿主是进程级缓存（按会话 getOrPut）：外派轮落库后重进本页仍是旧快照，进场补读一次时间线
+    LaunchedEffect(current.id) { host.reloadDisplayed() }
     val activeSelection = scopedHost.selection
     val viewModel = remember(host, speech, voiceProfiles) {
         ChatViewModel(host, speech = lazyOf(speech), profiles = voiceProfiles)

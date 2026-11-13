@@ -2,6 +2,7 @@ package com.mine.minechat.core.workenv.linuxenv
 
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -149,5 +150,58 @@ class BackgroundJobRegistryTest {
         assertEquals(2, reg.snapshots.value.size)
         assertEquals("e1", reg.snapshots.value[a.id]?.envId)
         assertEquals("e2", reg.snapshots.value[b.id]?.envId)
+    }
+
+    // ---- 终态回调（onSettled）：三种终态都带终态作业回调一次，状态提交之后才回调 ----
+
+    // 回调写在注册表协程线程、测试线程轮询读——AtomicReference 保可见性
+    private fun awaitSettled(settled: () -> BackgroundJob?): BackgroundJob = runBlocking {
+        withTimeout(2_000) {
+            while (true) {
+                settled()?.let { return@withTimeout it }
+                delay(5)
+            }
+            error("unreachable")
+        }
+    }
+
+    @Test
+    fun `终态回调带完成态作业`() {
+        val reg = registry()
+        val settled = AtomicReference<BackgroundJob?>()
+        val job = reg.start("e1", "make", ::outputFor, onSettled = { settled.set(it) }) { ok("done") }
+
+        val done = awaitSettled { settled.get() }
+        assertEquals(BackgroundJobState.FINISHED, done.state)
+        assertEquals(job.id, done.id)
+        assertEquals("done", done.outputFile.readText()) // 回调时输出已落盘
+    }
+
+    @Test
+    fun `终态回调带失败态作业`() {
+        val reg = registry()
+        val settled = AtomicReference<BackgroundJob?>()
+        val job = reg.start("e1", "boom", ::outputFor, onSettled = { settled.set(it) }) { error("镜像损坏") }
+
+        val done = awaitSettled { settled.get() }
+        assertEquals(BackgroundJobState.FAILED, done.state)
+        assertEquals(job.id, done.id)
+        assertTrue("镜像损坏" in (done.error ?: ""))
+    }
+
+    @Test
+    fun `终态回调带取消态作业`() {
+        val reg = registry()
+        val settled = AtomicReference<BackgroundJob?>()
+        val job = reg.start("e1", "sleep 999", ::outputFor, onSettled = { settled.set(it) }) {
+            delay(60_000) // 挂起直到被 cancel
+            ok("never")
+        }
+        runBlocking { delay(20) }
+        reg.cancel(job.id)
+
+        val done = awaitSettled { settled.get() }
+        assertEquals(BackgroundJobState.CANCELLED, done.state)
+        assertEquals(job.id, done.id)
     }
 }

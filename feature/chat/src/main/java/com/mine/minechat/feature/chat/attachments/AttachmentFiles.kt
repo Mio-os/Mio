@@ -4,11 +4,14 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.mine.minechat.core.domain.attachment.AttachmentPaths
+import com.mine.minechat.core.domain.attachment.filekind.FileClassifier
+import com.mine.minechat.core.domain.attachment.filekind.FileKind
 import com.mine.minechat.core.domain.repository.AttachmentRepository
 import com.mine.minechat.core.model.ChatMessagePart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.security.MessageDigest
 
 // 附件落盘 helper：选择即落真相目录 filesDir/upload/（单段式，无暂存转正），移除即删，孤儿由 sweepOrphans 清扫兜底
 
@@ -33,7 +36,7 @@ internal suspend fun importContentUri(context: Context, uri: Uri): ChatMessagePa
             val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
             val fileName = queryDisplayName(context, uri) ?: "file"
             val target = copyIntoUpload(context, uri, mime, fileName) ?: return@runCatching null
-            partOf(mime, target, fileName)
+            partOf(target, fileName)
         }.getOrNull()
     }
 
@@ -66,23 +69,51 @@ internal suspend fun discardPendingFile(context: Context, file: File) {
 private fun uploadDir(context: Context): File =
     File(context.filesDir, AttachmentRepository.UploadDirName).apply { if (!exists()) mkdirs() }
 
+// 拷贝即哈希（DigestOutputStream 同一遍 IO 顺手算 SHA-256，零额外读盘）：先落 .tmp_ 暂存，
+// 算完换内容寻址名 upload_<sha256前16>.<ext>——同内容重导入 = 同名命中 → 删暂存复用既有文件
+// （零重复磁盘 + 派生缓存键天然一致）；renameTo 失败且目标在场也按复用收口（竞态兜底）。
 private fun copyIntoUpload(context: Context, uri: Uri, mime: String, fileName: String): File? {
-    val target = File(uploadDir(context), newName(mime, fileName, uri.hashCode()))
-    context.contentResolver.openInputStream(uri)?.use { input ->
-        target.outputStream().use { output -> input.copyTo(output) }
-    } ?: return null
-    return target
+    val ext = extensionFor(mime, fileName)
+    val dir = uploadDir(context)
+    val temp = File(dir, ".tmp_${System.currentTimeMillis()}_${uri.hashCode()}.$ext")
+    val sha = context.contentResolver.openInputStream(uri)?.use { input ->
+        val md = MessageDigest.getInstance("SHA-256")
+        temp.outputStream().use { output ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buf)
+                if (read < 0) break
+                md.update(buf, 0, read)
+                output.write(buf, 0, read)
+            }
+        }
+        md.digest()
+    } ?: run { temp.delete(); return null }
+    val final = File(dir, "upload_${sha.toHex16()}.$ext")
+    if (final.exists()) {
+        temp.delete()
+        return final
+    }
+    if (temp.renameTo(final)) return final
+    if (final.exists()) {
+        temp.delete()
+        return final
+    }
+    temp.delete()
+    return null
 }
 
-// mime 甄别：image/ 开头 → Image，其余 → Document
-private fun partOf(mime: String, target: File, fileName: String): ChatMessagePart {
+private fun ByteArray.toHex16(): String =
+    joinToString("") { "%02x".format(it.toInt() and 0xFF) }.take(16)
+
+// 归一化甄别（2026-11-13）：魔数+扩展名分类说了算——provider mime 不可靠（SAF 常给
+// application/octet-stream，也会把视频错标 image/*）。Image 型才进 vision 通道，
+// 其余归 Document（Video/Audio/… 由 prompt 面归一化器降占位符，不再全量 readText）。
+private fun partOf(target: File, fileName: String): ChatMessagePart {
     val url = Uri.fromFile(target).toString()
-    return if (mime.startsWith("image/")) ChatMessagePart.Image(url)
+    return if (FileClassifier.classify(target).kind == FileKind.Image) ChatMessagePart.Image(url)
     else ChatMessagePart.Document(url, fileName)
 }
-
-private fun newName(mime: String, fileName: String, salt: Int): String =
-    "upload_${System.currentTimeMillis()}_${salt}.${extensionFor(mime, fileName)}"
 
 private fun queryDisplayName(context: Context, uri: Uri): String? {
     var name: String? = null

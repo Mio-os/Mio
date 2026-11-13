@@ -33,6 +33,8 @@ class AgentKernel(
     private val done = ConcurrentHashMap<RunId, CompletableDeferred<Unit>>()
     // 会话在飞轮相位单一真相（每会话至多一条；实住 KernelLiveRegistry）。
     private val liveRuns = KernelLiveRegistry()
+    // 单队列路由（busy Send → inbox；收口驱动续跑；cancel 摘 inbox 项）——三法全在 lock 内调用。
+    private val routing = KernelTurnRouting(records, done, active, queues, ::inboxFor, store, ::now, ::publish)
     // 会话级消息队列（按会话常驻，跨 run 存活）。
     private val inboxes = ConcurrentHashMap<String, com.mine.minechat.core.agent.SessionInbox>()
     // 启动对账发现的「上一轮中断」标记（submit 即清）。
@@ -86,9 +88,14 @@ class AgentKernel(
     // 唯一提交口：只收数据；执行体在装配期注入（null = 可读失败）。
     override fun submit(request: TurnRequest): RunId {
         val exec = executor ?: error("TurnExecutor not configured — submit(TurnRequest) requires host wiring")
-        val runId = RunId(UUID.randomUUID().toString())
         synchronized(lock) {
             interrupted.remove(request.sessionId)
+            // busy 会话的 Send 不占内核队列：改入会话 inbox（驱动器收口即续跑按 FIFO 消费——
+            // 单队列语义，双队列交接竞态根除；UI 姿态 Send 除外，见 KernelTurnRouting）。
+            if (request is TurnRequest.Send && request.persistedUserId == null && routing.busy(request.sessionId)) {
+                return routing.routeBusySend(request)
+            }
+            val runId = RunId(UUID.randomUUID().toString())
             records[runId] = RunRecord(runId, request.sessionId, request.source, RunState.QUEUED, now())
             store.saveRun(records.getValue(runId))
             done[runId] = CompletableDeferred()
@@ -99,8 +106,8 @@ class AgentKernel(
             } else {
                 startLocked(runId, request, exec)
             }
+            return runId
         }
-        return runId
     }
 
     override fun cancel(runId: RunId): Boolean {
@@ -109,6 +116,8 @@ class AgentKernel(
                 it.cancel()
                 return true
             }
+            // busy 路由的 inbox 排队项：按排队号从会话队列摘除（2026-11-13 单队列路由）
+            if (routing.cancelInboxQueued(runId)) return true
             // 排队中：直接从队列摘掉
             val sid = records[runId]?.sessionId ?: return false
             val queue = queues[sid] ?: return false
@@ -247,8 +256,15 @@ class AgentKernel(
                 if (rec.state != RunState.CANCELLED) records[runId] = rec.copy(state = state)
             }
             records[runId]?.let { store.saveRun(it) }
-            val next = queues[sessionId]?.pollFirst()
+            // 驱动器续跑（DSH kick 语义）：收口时 inbox 还有待发 ⇒ 号不释放，同锁取一条开下一轮
+            // （立即档优先）；内核队列（Regenerate 等）只在 inbox 空后才轮到——待发输入永远先于新提交。
             val exec = executor
+            val inboxNext = if (exec != null) routing.takeInboxNext(sessionId) else null
+            if (inboxNext != null && exec != null) {
+                startLocked(inboxNext.first, inboxNext.second, exec)
+                return
+            }
+            val next = queues[sessionId]?.pollFirst()
             if (next != null && exec != null) startLocked(next.first, next.second, exec) else publish(sessionId)
         }
     }

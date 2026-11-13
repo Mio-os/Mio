@@ -1,6 +1,5 @@
 package com.mine.minechat.core.agent.orchestrate
 
-import com.mine.minechat.core.agent.AgentFeedHub
 import com.mine.minechat.core.agent.AgentLoop
 import com.mine.minechat.core.agent.AgentSessionInfo
 import com.mine.minechat.core.agent.runtime.ChatAgentPorts
@@ -9,7 +8,6 @@ import com.mine.minechat.core.agent.runtime.GenerationScope
 import com.mine.minechat.core.agent.runtime.finalParts
 import com.mine.minechat.core.agent.runtime.resolveLocalTools
 import com.mine.minechat.core.agent.runtime.resolveModelId
-import com.mine.minechat.core.domain.prompt.pipeline.ChatInputMapper
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
 import com.mine.minechat.core.domain.repository.McpServerRepository
@@ -56,8 +54,6 @@ class ChatGenerationRunner(
     private val compactor: ToolLoopCompactor,
     // 会话事件日志（默认空实现）：埋点绝不抛、绝不影响生成。
     private val recorder: SessionRecorder = SessionRecorder.Noop,
-    // 生成中插话的两层投递口（见 AgentFeedHub）。
-    private val feed: AgentFeedHub = AgentFeedHub(),
     // 会话级 inbox：插话队列由内核持有，跨 run 存活（默认独立一份，测试/旧装配用）。
     private val inboxFor: (String) -> com.mine.minechat.core.agent.AgentInbox<List<ChatMessagePart>> =
         { com.mine.minechat.core.agent.AgentInbox() },
@@ -175,23 +171,8 @@ class ChatGenerationRunner(
             // pre-step / request 四闸
             hooks = hooks,
         )
-        // 生成中插话：两层入口登记到当前循环（没有登记 = UI 回退到普通发送）
-        val logSid = sid
-        // 插话 / 排队共用一条待送达队列：只入队，绝不注入当前回合（next-turn 语义）
-        fun promptOf(parts: List<ChatMessagePart>): PromptMessage {
-            val (text, images) = ChatInputMapper.userInputOf(parts)
-            return PromptMessage("user", listOfNotNull(text.takeIf { it.isNotBlank() }), images = images)
-        }
-        feed.attach(
-            sessionId = logSid,
-            steer = { parts -> loop.steer(promptOf(parts), previewOf(parts), parts) },
-            followUp = { parts -> loop.followUp(promptOf(parts), previewOf(parts), parts) },
-            queued = loop.queued,
-            ready = loop.steers,
-            remove = { id -> loop.removeQueued(id) || loop.removeSteer(id) },
-            promote = { id -> loop.promote(id) },
-            replace = { id, parts -> loop.replacePending(id, promptOf(parts), previewOf(parts), parts) },
-        )
+        // 生成中插话的输入侧已直连内核会话 inbox（2026-11-13 单队列改造）：不再经在飞循环的
+        // attach/detach 登记面（AgentFeedHub 退役）——循环只消费（步边界领取/收口判定），入队归 UI/内核路由。
         // 中断收尾（取消 / 失败共用）：NonCancellable——点停止的瞬间连接报错也不能打断落库
         suspend fun persistPartial(): Boolean = withContext(NonCancellable) {
             val final = finalParts(parts.toList())
@@ -206,18 +187,6 @@ class ChatGenerationRunner(
             throw e
         } catch (e: Throwable) {
             throw if (persistPartial()) InterruptedWithPersistedPartial(e) else e
-        } finally {
-            feed.detach(logSid)
-        }
-    }
-
-    // 排队条目的预览文本（输入区显示用；纯图/纯附件给占位词）。
-    private fun previewOf(parts: List<ChatMessagePart>): String {
-        val text = ChatInputMapper.userInputOf(parts).first.trim()
-        return when {
-            text.isNotEmpty() -> text.take(60)
-            parts.any { it is ChatMessagePart.Image } -> "[图片]"
-            else -> "[附件]"
         }
     }
 }

@@ -35,26 +35,8 @@ internal fun ChatGenerationHost.onEditQueued(id: String): Boolean = sender.editP
 // 会话删除时清内核侧的 run 记录与 inbox 快照。
 internal fun ChatGenerationHost.forgetSession(sessionId: String) = turnKernel.forget(sessionId)
 
-// 待发送送达（双档语义）：本轮收口后把队首那条作为新用户消息发出，开新一轮。
-// 会话在屏上 → 完整发送链路；不在屏上 → 只落用户行 + reload 缓存，不抢屏、不跨会话起生成。
-internal fun ChatGenerationHost.redirectSteer(
-    sessionId: String,
-    pendingId: String,
-    parts: List<com.mine.minechat.core.model.ChatMessagePart>,
-) {
-    if (parts.isEmpty()) return
-    if (sessionId == uiState.value.sessionId) {
-        sender.sendRedirect(parts)
-        return
-    }
-    launchInternal {
-        runCatching {
-            val tail = messageRepo.getTimeline(sessionId).messages.lastOrNull()?.id
-            messageRepo.appendUser(sessionId, sessions.nextId(), parts, tail)
-            sessions.reload(sessionId)
-        }
-    }
-}
+// 待发输入送达已随 2026-11-13 单队列改造退役（redirectSteer 拆除）：内核驱动器收口即续跑消费，
+// 不再经宿主重发——「收口 → 取件 → 重新组装 → 重新领号」的交接窗是插话被并发提交抢号的病灶。
 
 internal fun ChatGenerationHost.onRegenerate(messageId: String) = regenerator.regenerate(messageId)
 
@@ -87,7 +69,18 @@ internal fun ChatGenerationHost.onNewChat() {
 }
 
 // 停止生成：只取消当前显示会话那条（其他会话的生成不受影响）。
-internal fun ChatGenerationHost.onCancelGenerate() = launcher.cancelCurrent()
+// 外派轮（父代理派发）跑在观察面内核上，本内核无可停 ⇒ 一并取消，页面「停止」才不是死键。
+internal fun ChatGenerationHost.onCancelGenerate() {
+    launcher.cancelCurrent()
+    observedTurn?.cancel()
+}
+
+// 进页面补读一次时间线：子代理页宿主是进程级缓存（工厂按会话 getOrPut），外派轮落库后
+// 重进页面拿到的仍是上次的基底——进场重读，与主聊天「落库即刷屏」对齐。
+internal fun ChatGenerationHost.reloadDisplayed() {
+    val sid = uiState.value.sessionId ?: return
+    launchInternal { sessions.reload(sid) }
+}
 
 // 唯一执行体装配口：内核只调度，四条管道（Send-UI/Send-程序化/Regenerate/Subagent）的分派在 core（见下方 wireKernelFacade）。
 internal fun ChatGenerationHost.wireKernelFacade() {

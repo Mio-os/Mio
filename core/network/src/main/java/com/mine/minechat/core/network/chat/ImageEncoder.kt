@@ -6,6 +6,9 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.util.Base64
 import com.mine.minechat.core.domain.attachment.AttachmentPaths
+import com.mine.minechat.core.domain.attachment.filekind.FileClassifier
+import com.mine.minechat.core.domain.attachment.filekind.FileKind
+import com.mine.minechat.core.domain.attachment.filekind.FileMagic
 import java.io.ByteArrayOutputStream
 import java.io.File
 
@@ -21,8 +24,10 @@ internal object ImageEncoder {
     fun encode(url: String): EncodedImage? {
         val file = urlToFile(url) ?: return null
         if (!file.exists()) return null
-        val mime = guessMimeType(file)
-        return if (mime == "image/gif") {
+        // 魔数嗅探走统一判定层（2026-11-13 起私有 guessMimeType 退役）：GIF 原样直传，
+        // 其余（含魔数不中/非图）一律重编码 JPEG——解码失败自然回 null，行为与旧实现一致
+        val magic = FileMagic.sniff(FileClassifier.readHead(file, 32))
+        return if (magic != null && magic.kind == FileKind.Image && magic.mime == "image/gif") {
             EncodedImage("image/gif", Base64.encodeToString(file.readBytes(), Base64.NO_WRAP))
         } else {
             compressToJpeg(file)?.let { EncodedImage("image/jpeg", it) }
@@ -72,21 +77,6 @@ internal object ImageEncoder {
         }
         if (matrix.isIdentity) return bitmap
         return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-    }
-
-    // 读文件头嗅探真实 mime（不依赖扩展名）
-    private fun guessMimeType(file: File): String {
-        val header = runCatching {
-            ByteArray(16).also { buf -> file.inputStream().use { it.read(buf) } }
-        }.getOrNull() ?: return "image/jpeg"
-        return when {
-            header.size >= 3 && header[0] == 0xFF.toByte() && header[1] == 0xD8.toByte() -> "image/jpeg"
-            header.size >= 8 && header[0] == 0x89.toByte() && header[1] == 0x50.toByte() -> "image/png"
-            header.size >= 6 && header[0] == 'G'.code.toByte() && header[1] == 'I'.code.toByte() && header[2] == 'F'.code.toByte() -> "image/gif"
-            header.size >= 12 && header[0] == 'R'.code.toByte() && header[1] == 'I'.code.toByte() &&
-                header[2] == 'F'.code.toByte() && header[3] == 'F'.code.toByte() -> "image/webp"
-            else -> "image/jpeg"
-        }
     }
 
     // 必须经 AttachmentPaths.localPathOf 解码落库 url（百分号转义形态），否则路径不存在

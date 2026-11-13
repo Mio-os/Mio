@@ -1,0 +1,91 @@
+package com.mine.minechat.core.kernel
+
+import com.mine.minechat.core.agent.PendingInput
+import com.mine.minechat.core.agent.SessionInbox
+import com.mine.minechat.core.agent.TurnRequest
+import com.mine.minechat.core.agent.pendingInputMessage
+import com.mine.minechat.core.agent.pendingInputPreview
+import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.RunSource
+import java.util.ArrayDeque
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CompletableDeferred
+
+// 内核单队列路由（DSH kick 语义的 MineChat 落地）：busy 会话的 Send 不进内核队列、改入会话 inbox；
+// 收口时驱动器同锁续跑按 FIFO 消费——全会话单队列，根除「收口 → 宿主重发 → 被并发提交抢号」的
+// 双队列交接竞态（2026-11-13 插话被子代理回报插队案）。三法都必须在 AgentKernel 的 lock 内调用
+// （状态迁移与 startLocked 同临界区，号从未释放）。
+internal class KernelTurnRouting(
+    private val records: ConcurrentHashMap<RunId, RunRecord>,
+    private val done: ConcurrentHashMap<RunId, CompletableDeferred<Unit>>,
+    private val active: ConcurrentHashMap<String, RunId>,
+    private val queues: ConcurrentHashMap<String, ArrayDeque<Pair<RunId, TurnRequest>>>,
+    // 内核会话级 inbox 取值口（与 AgentKernel.inboxFor 同一份——落盘/恢复同源）。
+    private val inboxFor: (String) -> SessionInbox,
+    private val store: KernelStore,
+    private val now: () -> Long,
+    private val publish: (String) -> Unit,
+) {
+
+    // 会话 busy 判据（Send 路由的唯一开关）：在飞 ∥ 内核队列还有货。
+    fun busy(sessionId: String): Boolean =
+        active[sessionId] != null || queues[sessionId]?.isNotEmpty() == true
+
+    // busy 时 Send → 会话 inbox：盖排队号（QUEUED 记录 + await 句柄），驱动续跑按入队序接上。
+    // UI 姿态的 Send（persistedUserId 非空 = 用户行已落库）不路由——那条链路语义由内核队列保留。
+    fun routeBusySend(request: TurnRequest.Send): RunId {
+        val runId = RunId(UUID.randomUUID().toString())
+        registerQueued(runId, request.sessionId, request.source)
+        inboxFor(request.sessionId).offerTurn(
+            message = pendingInputMessage(request.input),
+            preview = pendingInputPreview(request.input),
+            parts = request.input,
+            source = request.source,
+            runId = runId.value,
+        )
+        publish(request.sessionId)
+        return runId
+    }
+
+    // 驱动续跑取件（finish 内调用）：inbox 有待发 ⇒ 取一条（立即档优先）造 Send；空 ⇒ null 交回内核队列轮询。
+    // 返回的 (runId, request) 由 AgentKernel.startLocked 同锁开跑——上一位收口的瞬间号就易主，无裸奔窗。
+    fun takeInboxNext(sessionId: String): Pair<RunId, TurnRequest.Send>? {
+        val inbox = inboxFor(sessionId)
+        var item = inbox.takeNext() ?: return null
+        // 空输入项（入队口都有非空守卫，理论不可达）跳过取下一条，不空转
+        while (item.parts.isNullOrEmpty() && item.message.texts.isEmpty() && item.message.images.isEmpty()) {
+            item = inbox.takeNext() ?: return null
+        }
+        val runId = item.runId?.let { RunId(it) } ?: RunId(UUID.randomUUID().toString())
+        if (item.runId == null) registerQueued(runId, sessionId, item.source)
+        return runId to TurnRequest.Send(
+            sessionId = sessionId,
+            input = item.parts ?: rebuildParts(item),
+            source = item.source,
+        )
+    }
+
+    // cancel 用：按排队号从 inbox 摘除 busy 路由项；命中则记 CANCELLED 并完成 await 句柄。
+    fun cancelInboxQueued(runId: RunId): Boolean {
+        val rec = records[runId] ?: return false
+        if (rec.state != RunState.QUEUED) return false
+        if (inboxFor(rec.sessionId).removeByRunId(runId.value) == null) return false
+        records[runId] = rec.copy(state = RunState.CANCELLED)
+        store.saveRun(records.getValue(runId))
+        done.remove(runId)?.complete(Unit)
+        publish(rec.sessionId)
+        return true
+    }
+
+    private fun registerQueued(runId: RunId, sessionId: String, source: RunSource) {
+        records[runId] = RunRecord(runId, sessionId, source, RunState.QUEUED, now())
+        store.saveRun(records.getValue(runId))
+        done[runId] = CompletableDeferred()
+    }
+
+    // 兜底重建：原始 parts 缺失（重启恢复的存量项）时由 PromptMessage 还原（Text+Image）。
+    private fun rebuildParts(item: PendingInput): List<ChatMessagePart> =
+        item.message.texts.map { ChatMessagePart.Text(it) } +
+            item.message.images.map { ChatMessagePart.Image(it.url) }
+}

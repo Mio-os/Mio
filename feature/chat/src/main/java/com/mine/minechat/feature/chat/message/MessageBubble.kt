@@ -123,11 +123,20 @@ fun MessageBubble(
                     ) {
                         // 长按选字复制（官方 SelectionContainer，2026-11-13）：一条消息一个选择域，不跨气泡连选；
                         // 只作用于 Text 家族节点——附件图/文档卡/A2UI 卡/公式 Canvas 的点按交互照常不受影响。
+                        // ⚠ SelectionContainer 不是布局透明件（foundation 1.12.1/1.13.0-a03 反汇编实证：内部
+                        // SimpleLayout 把全部子节点原地摆在 (0,0)、尺寸取最大子节点）。BubbleParts 用户分支 =
+                        // 无容器内联多子发射（正文气泡/图/文件卡的竖排全靠宿主列），裸塞进去 = 图与文件卡
+                        // 顶边重合原地叠放（2026-11-13 真机实测）；必须给显式竖排容器还原宿主列原语义。
                         SelectionContainer {
-                            // 新渲染器（2026-11-08）：助手 = 唯一外壳气泡（折叠行+正文直排），用户走旧分派
-                            BubbleParts(
-                                renderParts = renderParts, isUser = isUser, config = config, messageId = message.id,
-                            )
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(BlockSpacing),
+                                horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
+                            ) {
+                                // 新渲染器（2026-11-08）：助手 = 唯一外壳气泡（折叠行+正文直排），用户走旧分派
+                                BubbleParts(
+                                    renderParts = renderParts, isUser = isUser, config = config, messageId = message.id,
+                                )
+                            }
                         }
                     }
                     // 交付栏：气泡下方单行胶囊带（空集零占位；旧消息流交付卡待统一退役）

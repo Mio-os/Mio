@@ -1,7 +1,9 @@
 package com.mine.minechat.core.agent
 
+import com.mine.minechat.core.domain.prompt.pipeline.ChatInputMapper
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.PromptMessage
+import com.mine.minechat.core.model.RunSource
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +30,11 @@ data class PendingInput(
     val message: PromptMessage,
     // 原始 UI parts（含 Document 附件卡）；null = 送达方由 message 重建（Text+Image）。
     val parts: List<ChatMessagePart>? = null,
+    // 唤醒源（审计 + 驱动续跑的 RunRecord 归因）：手打/插话 = USER，后台回报/定时/goal 各归其名。
+    val source: RunSource = RunSource.USER,
+    // 内核排队号：busy 会话的 Send 经内核路由入队时盖的 RunId（驱动续跑按它接上外部 await 方）。
+    // 进程内字段，不落盘——重启后由驱动器另起新号。
+    val runId: String? = null,
 )
 
 // 会话级双档待送达队列：立即档（nextStep，步边界生效）与排队档（nextTurn，整轮收口后取一条）。
@@ -54,12 +61,22 @@ class SessionInbox(
     val turns: StateFlow<List<InboxTurn>> = _turns.asStateFlow()
 
     // 投一条立即插话（步边界生效）。
-    fun offerSteer(message: PromptMessage, preview: String, parts: List<ChatMessagePart>? = null): String =
-        offer(PendingKind.STEER, nextStep, message, preview, parts)
+    fun offerSteer(
+        message: PromptMessage,
+        preview: String,
+        parts: List<ChatMessagePart>? = null,
+        source: RunSource = RunSource.USER,
+        runId: String? = null,
+    ): String = offer(PendingKind.STEER, nextStep, message, preview, parts, source, runId)
 
     // 投一条排队（整轮收口后生效）。
-    fun offerTurn(message: PromptMessage, preview: String, parts: List<ChatMessagePart>? = null): String =
-        offer(PendingKind.TURN, nextTurn, message, preview, parts)
+    fun offerTurn(
+        message: PromptMessage,
+        preview: String,
+        parts: List<ChatMessagePart>? = null,
+        source: RunSource = RunSource.USER,
+        runId: String? = null,
+    ): String = offer(PendingKind.TURN, nextTurn, message, preview, parts, source, runId)
 
     private fun offer(
         kind: PendingKind,
@@ -67,9 +84,11 @@ class SessionInbox(
         message: PromptMessage,
         preview: String,
         parts: List<ChatMessagePart>?,
+        source: RunSource,
+        runId: String?,
     ): String {
         val id = (if (kind == PendingKind.STEER) "s" else "t") + seq.incrementAndGet()
-        target.add(PendingInput(id, kind, preview, message, parts))
+        target.add(PendingInput(id, kind, preview, message, parts, source, runId))
         publish()
         return id
     }
@@ -138,6 +157,29 @@ class SessionInbox(
         return next
     }
 
+    // 撤下并取回一条（修改用：原文 parts 回填输入框）；已被取走 = null。
+    fun removeAndGet(id: String): PendingInput? = removeInternal(nextStep, id) ?: removeInternal(nextTurn, id)
+
+    // 按内核排队号摘一条（cancel 用：busy 时 Send 经内核路由入队的项）。
+    fun removeByRunId(runId: String): PendingInput? =
+        removeInternalBy(nextStep, runId) ?: removeInternalBy(nextTurn, runId)
+
+    private fun removeInternal(list: MutableList<PendingInput>, id: String): PendingInput? {
+        val index = list.indexOfFirst { it.id == id }
+        if (index < 0) return null
+        val item = list.removeAt(index)
+        publish()
+        return item
+    }
+
+    private fun removeInternalBy(list: MutableList<PendingInput>, runId: String): PendingInput? {
+        val index = list.indexOfFirst { it.runId == runId }
+        if (index < 0) return null
+        val item = list.removeAt(index)
+        publish()
+        return item
+    }
+
     // 是否还有任一档待发。
     fun hasPending(): Boolean = nextStep.isNotEmpty() || nextTurn.isNotEmpty()
 
@@ -161,5 +203,21 @@ class SessionInbox(
         _steers.value = nextStep.map { InboxSteer(it.id, it.preview) }
         _turns.value = nextTurn.map { InboxTurn(it.id, it.preview) }
         onMutated?.invoke(all)
+    }
+}
+
+// 待发输入的模型消息（入队共用件：UI 排队与内核 busy 路由同一把刀——Document 已在入队时拍平，无法还原）。
+fun pendingInputMessage(parts: List<ChatMessagePart>): PromptMessage {
+    val (text, images) = ChatInputMapper.userInputOf(parts)
+    return PromptMessage("user", listOfNotNull(text.takeIf { it.isNotBlank() }), images = images)
+}
+
+// 待发输入的预览文本（输入区排队栏与内核路由共用；纯图/纯附件给占位词）。
+fun pendingInputPreview(parts: List<ChatMessagePart>): String {
+    val text = ChatInputMapper.userInputOf(parts).first.trim()
+    return when {
+        text.isNotEmpty() -> text.take(60)
+        parts.any { it is ChatMessagePart.Image } -> "[图片]"
+        else -> "[附件]"
     }
 }

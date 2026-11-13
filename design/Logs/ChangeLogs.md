@@ -1,4 +1,85 @@
-## 2026-11-13 · 流程图边路由重写：固定 40dp 贝塞尔 → smoothstep 正交圆角折线（用户报「转弯好难受」）
+## 2026-11-13 · 后台作业完成事件喂回：bg_run 终态投 AgentEvent，补齐「做完喊一声」缺口（用户批准方案后实施）
+
+- **背景（用户裁定）**：对拍 DSH/ZCode 后确认差异——后台命令完成后 DSH 走会话事件主动通知模型，MineChat 的 `workenv_bg_run` 完成后静默（只写 `bg/<id>.log` + 内存态翻终态），模型只能靠自己轮询 `bg_status/bg_output`；而 `AgentEventBus → AgentEventWiring → kernel.submit` 管道已为子代理接通，`AgentEvent.Source.BACKGROUND` 枚举早已预留——缺的只是上游投事件这一段线。用户拍板：A = 事件不带输出体（只报状态+取货路径）；B = CANCELLED 不投（取消者已知：工具结果/后台中心面板）。
+- **改动（4 文件 + 1 拆分 + 1 新测试）**：
+  - `BackgroundJobRegistry.start()` 加 `onSettled: ((BackgroundJob) -> Unit)? = null` 终态回调——三终态（FINISHED/FAILED/CANCELLED）都在状态提交并发布后带终态作业回调一次；**参数序刻意放在 `execute` 之前**（尾随 lambda 恒绑最后一个参数，既有调用点零改动——首版放错序编译炸穿全测试文件，实测钉住此坑）；回调经 `runCatching` 不逃逸（护 CANCELLED 分支随后重抛的 CancellationException）。
+  - `workenv_bg_run` 接线：捕获 `call.sessionId`，`onSettled` → `settlementEvent(job, sessionId)` 纯函数映射 → `ctx.events.emit(AgentEvent)`（source=BACKGROUND）；守卫唯一一道在此入口：无总线或 sessionId 空 = 不投，作业照常跑。
+  - `WorkEnvToolContext` / `workenvTools()` 各加可空 `events: AgentEventBus?`（null = 测试/未装配不发事件）；`AppModules` 装配点 `workenvTools(get(), get(), get(), get(), get())` 接 Koin 单例总线（与子代理结算、AgentEventWiring 同一实例）。
+  - `BgResultText` 拆独立文件（守 300 行硬门）+ 新增 `settledFinished/settledFailed` 完成事件文案——只报状态、用时、截断标记与 `bg/<id>.log` 取货路径，不带输出体（大输出走 bg_output 分片读，事件不背；事件非真相，输出文件与 job_list 仍是兜底）。
+- **消费链（零改动复用）**：事件进 `AgentEventBus` → `AgentEventWiring` 2s 合并 → `kernel.submit(source=JOB)` → 该会话排一轮（不打断在飞生成），模型下一轮看到「【后台作业完成】bg-xxx · exit=0 · 输出在 bg/bg-xxx.log」自行决定是否读输出。`DevPresets` 里「you are notified when it finishes — do not busy-poll」一句由假变真，零改动。
+- **测试**：`:core:workenv:testDebugUnitTest` **182 例 0 失败**——BackgroundJobRegistryTest +3（三终态回调，AtomicReference 保跨线程可见性）、BgResultTextTest +2（完成/失败事件文案直钉）、WorkEnvBgRunToolTest 新 3 例（终态→事件映射：完成投 FINISHED/失败投 FAILED/取消与运行不投）。
+- **验证**：`:app:assembleDebug` + `lineGate` 绿；按用户令**未出包未装机**。
+- **文档**：FILETREE 五处同步（Registry 加回调契约、ToolContext/WorkEnvTools 签名、BackgroundTools 加事件语义 + BgResultText.kt 新条目、测试计数 28 文件 182 例）；`工具异步` 方案档案已冻结不回改（完工后增量走 ChangeLogs，docs/ 无对应成品文档故不新建——KDoc + 本条目承载）。
+- **已知局限（知情项，不设防）**：app 被杀 = 作业死 = 事件不发（注册表零持久化既有口径）；事件总线 tryEmit 容量 16 满即丢（事件非真相口径，文件/面板兜底）；聊天页从未打开的极端场景 AgentEventWiring 未启动事件会丢——均为既有口径，不为极端加防线（零冗余）。
+
+## 2026-11-13 · TTS「能用却报错」：「<混淆类名> was cancelled」——取消被 runCatching 写成失败（用户报「UF7 was cancelled」）
+
+- **案情（用户报）**：TTS 播放一切正常，界面却弹一条报错，文案形如「UF7，was cancelled」；用户自己也不知道出处，只知道「能用 + 报错」并存。
+- **先否字面量**：全仓 `grep UF7` / `grep "was cancelled"` **零命中**（`was cancelled` 只在 `BaseMineChatKernelService.kt` 一处 KDoc 注释里，不进任何用户可见文案）⇒ 这不是我们写死的中文错误文案，只剩两条来路：① 提供商原始响应体（`TtsRepositoryImpl.postAudio` 非 2xx 时把响应体截 400 字原样拼进提示条）② 异常 `message` 直接上屏。
+- **真凶（本次抓到，先红后绿实证）**：`TtsPlaybackController.start()` 两处 `runCatching` 包着挂起调用（`resolveProfile()` / `SpeechService.synthesizeToFiles()`），**连 `CancellationException` 一起吞**再喂给 `fail(e.message)`。取消有且只有两条来路：点「停止」、换一条点「听」（都经 `stop()` → `job.cancel()`）；合成在飞（Loading）时踩任一条 ⇒ 合成挂起点抛取消异常 ⇒ 被 runCatching 捕获 ⇒ 立刻写进 `TtsPlaybackState.error` ⇒ `ChatScreen` 的 `LaunchedEffect(ttsState.error)` 弹全局红条。音频由 `MediaPlayer` 独立播，取消只砍协程 ⇒ **声音照常 + 屏上报错**，与用户描述逐字吻合。
+- **「UF7」这个怪前缀是什么**：`kotlinx.coroutines` 的取消异常 message 模板 = **「<协程类 simple name> was cancelled」**（单测红现场原文就是 `StandaloneCoroutine was cancelled`）。release 包经 R8 后该类名被混淆成 2~4 字符短名——本仓 mapping 实测同类形状：`StandaloneCoroutine -> ng7`、`SupervisorCoroutine -> vl7`、`ScopeCoroutine -> wo6`，`uf7` 这一版分给了 `SplashScreen$Impl31`。混淆名**随构建批次漂移**（代码一变编号就变），用户装的那版里该类拿到 `uf7` ⇒ 屏上就是他看到的「UF7 was cancelled」。debug 包/单测里是完整类名，所以开发侧从来看不到这个怪串。
+- **改动（一处两段）**：`TtsPlaybackController.start()` 两处 `runCatching` → 显式 `try/catch`：**`CancellationException` 先重抛**，其余异常照旧收敛为可读文案（`读取语音配置失败` / `语音合成失败` 与 HTTP 非 2xx 文案逐字不变）。类 KDoc 补「取消 = 用户意图，不是失败」契约段 + 死因注释（含 release 混淆名前缀说明，防复发）。
+- **未采纳**：给 `fail()` 加 messageId/在飞代次守卫——取消已被重抛堵死，再加一层属冗余防线（违 §0.5 零冗余）。
+- **同病灶不做（登记理由）**：`VoiceInputController` 四处 `runCatching` 同形，但它的取消只可能来自 scope 死亡（`release()/cancel()` 全仓**零调用点**），报错文案到不了屏 ⇒ 改它是防御性冗余，不动。
+- **测试**：`TtsPlaybackControllerTest` +2 例（`合成中被停止 = 静默回空闲，不冒取消错误`、`换条消息时旧合成被取消不打断新朗读`），`FakeTts` 加 `holdMs` 挂起参数占住「Loading 合成在飞」窗口。**修前红**：`AssertionFailedError: 停止是用户意图，不许弹「was cancelled」这类报错 ==> expected: <null> but was: <StandaloneCoroutine was cancelled>`；**修后绿**。
+- **验证**：`:feature:chat:testDebugUnitTest` **403 例 0 失败**（`--rerun-tasks` 全量重跑）+ `lineGate` 硬门通过 + `:app:assembleRelease` 出包 `minechat-release-20261113-18-54.apk`（已收档 `装机包/`）+ **已装机**（`adb install -r` ca772abf，数据保留）。
+- **真机验收清单（UI 归用户）**：① 长消息点「听」，合成转圈期间再点一次 → 转圈消失回空闲，**不弹红条**；② 合成期间直接点另一条的「听」 → 旧条停、新条照常播，**不弹红条**；③ 故意把配置改坏（错密钥/错模型名）→ 仍要弹「认证失败（401）…」这类**真**错误（证明真失败没被吞）；④ 播放中点「听」= 停止，静默无报错。
+- **文档**：`design/filetree/FILETREE.md` 两处（Controller 条目加「取消 ≠ 失败」契约、测试条目加两例）。
+- ⚠ **工作区并发**：`git status` 有他批 40+ 文件在飞（filekind / 子代理观察面 / 单队列等），本次仅碰 4 文件（1 主源 + 1 测试 + ChangeLogs + FILETREE），沿用同日先例**未做 git 提交**，待并行批次定稿一并收扫。
+
+## 2026-11-13 · 修「图 + 文件卡顶边重合叠放」：SelectionContainer 非布局透明件（反汇编定罪）
+
+- **案情（用户报）**：一次性发送一张图片 + 一个文件，消息里两者**重合**——不是中间隔开竖排，而是文件卡的顶边与图片的顶边直接重合（文件卡矮、图片高 = 文件卡贴在图片顶部区域上）。
+- **根因（反汇编实证，非推理）**：2026-11-13「长按选字」把 `BubbleParts` 包进官方 `SelectionContainer`（MessageBubble.kt），而 **foundation 1.12.1 的 SelectionContainer 不是布局透明件**——javap 反汇编定罪：内部 `SimpleLayout` 的 MeasurePolicy 把**全部子节点原地摆在 (0,0)**、尺寸取最大子节点（`place$default(scope, placeable, 0, 0, 0f)`；1.13.0-alpha03 同款同偏移）。`BubbleParts` 用户分支恰是**无容器内联多子发射**（正文气泡/图/文件卡竖排全靠宿主列，2026-11-08 拍板内联）——内联子节点全落进 SimpleLayout 的 (0,0)：高图 + 矮文件卡顶边重合、后画者压上层，与用户描述逐字吻合。全仓其余 8 处 SelectionContainer（6 文件：netcapture×4 / workenv×1 / logcat×1 / chat 弹层×2）全是单子节点（单 Text/单 Column），(0,0) 摆放视觉不变，不受影响。
+- **改动（单点）**：`MessageBubble.kt` 在 SelectionContainer 内给 BubbleParts 包**显式竖排列**——`spacedBy(BlockSpacing=4dp)` + `End/Start` 对齐，与外层宿主列同参，逐项还原套 SelectionContainer 之前的布局语义（间距/对齐/换行宽度等值）；就地注释钉死「SelectionContainer 非透明件」事实防复发。
+- **影响什么逻辑**：用户消息多 part（文本 + 图 + 文件卡任意组合）恢复竖排 4dp 间距、右对齐；助手消息单外壳不受影响（单子节点）；选字语义零变化（SelectionContainer 只认 Text 节点，新增包装层是纯布局）。
+- **验证**：`:app:compileDebugKotlin` + `:feature:chat:testDebugUnitTest` + `lineGate` 全绿 + `:app:assembleRelease` 出包 `minechat-release-20261113-18-17.apk`（已收档 `装机包/`）；**已装机**（`adb install -r` ca772abf，数据保留）——真机验收清单：① 一条消息发图 + 文件 → 按发送顺序竖排、中间 ~4dp、整体右对齐，不再叠；② 文本 + 图 + 文件三组合 → 三段竖排不叠；③ 助手消息（思考 + 正文 + 图）观感不变；④ 长按正文选字复制照常。
+- ⚠ **工作区并发**：`ChangeLogs.md`/`FILETREE.md` 混有同日在飞批次（filekind / 子代理观察面 / 单队列）条目，沿用同日先例——**本次未做 git 提交**，待并行批次定稿后一并收扫（本任务代码改动仅 MessageBubble.kt 一处，与其余批次零文件交集）。
+
+## 2026-11-13 · 文件归一化判定层（filekind）：全链路「这是什么文件」的唯一权威——聊天附件与 workenv 工具面共吃一张判定表，二进制永不进文本通道
+
+- **案情（用户报）**：文件里输入视频「解码非常慢」，且「每次输入，上一次已经解码过的，这一次又解码了」；用户令全量后缀过滤、严格分清文本文档/视频/图片等二进制、统一归一化，无论工作区打开文件还是发送文件都要过这套机制。
+- **根因（评估实证，非推理）**：全链路没有「文件是什么类型」的权威判定，各消费点各自瞎猜——① 聊天面 `ChatInputMapper.readDocumentText` 对**任何** Document 全量 `file.readText()`（本机 50MB 二进制实测：0.37s 解码出 ≈5000 万乱码字符、约 100MB 堆〔UTF-16 char〕；真机放大 3~5 倍，大文件直接 OOM），且 `historyOf`/`userInputOf`/`previewOf` 三读点**每次请求、agent 每步**都重读，历史窗口内每条带附件行逐轮重复；② 附件身份 = 时间戳名 `upload_<ms>_<盐>`，同内容重导入 = **新路径 + 新磁盘副本**，任何缓存结构上不可能命中（「重新解码」的直接根）；③ workenv AI 面 `workenv_read_file`（`FileOps.readText/readTextRange`）无二进制门，读 mp4 得 512KB 乱码字符进上下文（UI 面 `ContainerRootView` 自带 NUL 门 + binary 标记、搜索面 `KotlinSearch` NUL 嗅探与 rg 对齐——两处已达标不动）；④ `CompressionBudget` 对 Document **零计额**（附件行永远折叠不出窗口）；⑤ 导入甄别只信 SAF provider mime（常给 `octet-stream`、视频可被错标 `image/*`）+ `isImageFileName` 五后缀小表与导入面各持一张表（heic 旧表漏掉 ⇒ 库里重发与新鲜导入路由不一致）。
+- **改法（M1 内核 + M2 双入口 + M3 身份缓存，一次落地）**：
+  - **M1 判定内核** `core/domain/attachment/filekind/` 六件（纯 JVM，两消费面本就依赖 core:domain，workenv 模块铁律第 7 条兼容）：`FileKind`（八型枚举 Text/Image/Video/Audio/Pdf/Office/Archive/Binary——型即策略 + 中文型名 + `FileFormats.fmtBytes`）/ `FileMagic`（~30 魔数签名，只收「长且独特」——弱签名〔BMP "BM"〕会误伤文本一律不收；ftyp 按 brand 分流 heic/avif→Image、M4A→Audio、qt→quicktime、其余→Video；RIFF 分流 WEBP/WAVE/AVI；zip 族 PK 交扩展名细分；MPEG-TS = 0x47@0/188/376 三点〔与 `.ts`=TypeScript 不冲突〕）/ `ExtensionTable` + `ExtensionTableText`（~180 后缀全量五半表；`.svg` 刻意归 Text——XML 源码模型可读，比被 vision 通道静默丢弃有用）/ `FileClassifier`（三源合判：**魔数赢** → 后缀归类 + **NUL 准入带** → 未知后缀内容扫描〔NUL + 控制字符率 ≤10%，git/VS Code 同款〕；`readHead` 读失败回空数组绝不丢附件）/ `DocumentPromptText`（prompt 面归一化器：Text 内联帽 256KB 超帽截断带尾注、其余七型一行占位符 `[型名: 名 | 大小]`；**[ERROR: 文件不存在/读取文件失败] 与旧实现逐字一致**；进程内 LRU 键 = 路径|大小|mtime、总量帽 2M 字符）。
+  - **M2 双入口接线**：① `ChatInputMapper.documentAsPrompt` → 归一化漏斗（三读点全收口，旧 `readDocumentText`/`urlToFile` 退役）；② `AttachmentFiles.partOf` 魔数甄别替代 provider mime（Image 型才进 vision 通道）+ `InAppFiles.isImageFile(name, head)` 同权威（heic/bmp 补齐、伪装图片归文件；列表滤 `.tmp_` 暂存）；③ `CompressionBudget` 附件计额（Text 按 min(大小,帽)/3 粗估、占位符定值 32、未知后缀按文本方向估——宁过额不漏计）；④ `FileOps.requireTextual` 二进制门（readText/readTextRange/edit 共用，可读错误带型名与大小；`workenv_read_file` 工具描述注明勿对二进制重试）；⑤ `ImageEncoder` GIF 判定改走 `FileMagic`（私有 `guessMimeType` 退役，行为零变化）。
+  - **M3 身份与缓存**：`copyIntoUpload` 拷贝即哈希（`DigestOutputStream` 同一遍 IO 算 SHA-256，零额外读盘）→ 暂存 `.tmp_<ms>` 换**内容寻址名 `upload_<sha16>.<ext>`**——同内容重导入 = 同名命中**复用既有文件**（零重复磁盘 + 缓存键天然一致）；长按移除的 `isAttachmentReferenced` 引用守卫原样覆盖共享文件；`savePastedText`/相机件不哈希（内容唯一/系统直写，收益为零）。
+  - **裁定记录**：`.ts` 归 Text（TypeScript 优先，真 TS 流走三点魔数）；`.svg` 归 Text、`.svgz` 归 Archive；workenv 非文本读 = **拒绝**（工具面模型见错误可自纠，占位符会伪装成内容）；Text 内联帽 256KB（聊天附件给模型看，workenv 512KB 续读通道独立存在）；`MultipartForm.mediaTypeFor`（ASR 服务端契约）与 `RichContentAssetMap.mimeOfAsset`（WebView 资产域刻意自决）**登记不并**。
+- **影响什么逻辑**：发视频/音频/压缩包附件 → prompt 里只有一行占位符（模型不再吃乱码、不再逐轮重读全文件）；同文件重发 → 原路径复用零拷贝；文本附件 >256KB → 截断内联带尾注；heic/bmp 等图从应用内库重发 → 正确进 vision 通道；AI 在工作区读二进制 → 可读错误（型名+大小）而非乱码；预算把附件行计入 → 可被折叠出窗口。**零 schema**（型是派生值不落库、哈希进名纯增量）、零 UI 改动、`[ERROR]` 语义与旧实现逐字兼容。
+- **测试**：新增 `FileClassifierTest` 15 例（裁定三规则逐条：魔数赢改名 mp4→Video / ftyp 三品牌 / MPEG-TS 三点与 .ts 不冲突 / zip 族细分与伪装 txt 仍 Archive / NUL 降级 / 控制字符率边界 / 八型全可达 / svg·svgz·ts·mts 归属稳定）+ `DocumentPromptTextTest` 5 例（内联模板 / 截断尾注 / 视频占位符 / [ERROR] 两形 / 伪装文本降级）+ `CompressionBudgetTest` +4（文本按大小粗估 / 视频定值 / 缺失定值 / 超帽封顶）+ `ChatInputMapperAttachmentTest` +1（视频降占位符不再全量读）+ `FileOpsTest` +4（视频拒绝带型名 / 伪装 txt 拒绝 / 行区间拒绝 / 未知后缀扫描双向）+ `InAppFilesTest` 重写 6 例（heic 升级 / 伪装图片归文件 / 无后缀魔数图片）。
+- **验证**：`:core:domain:test` + `:core:workenv:testDebugUnitTest` + `:core:network:testDebugUnitTest` + `:feature:chat:testDebugUnitTest` 全绿 + `lineGate` 硬门通过（新文件全部 ≤300 行；超软上限的全是既有 Screen 文件）+ `:app:assembleRelease` 绿（`minechat-release-20261113-17-46.apk` 已收档 `装机包/`）。**未装机**（`adb devices` 无设备）——真机验收清单：① 发一个 mp4 → 模型回复应引用「收到视频附件」而非乱码，连发两轮无卡顿差异；② 同一视频重新选一次 → `files/upload/` 不多出新副本（新名 `upload_<sha16>.mp4`）；③ 发 >256KB 的 txt → 模型看到开头 + 截断说明；④ 应用内库里重发一张 heic → 作为图片进请求；⑤ 让 AI `workenv_read_file` 一个 zip → 得到「不是文本文件（压缩包，…）」而非乱码。
+- **文档**：`design/docs/性能/性能技术实现.md` §11.1 新行（归一化判定层）、`design/filetree/FILETREE.md`（新 8 条目 + 7 处描述改写）、`design/docs/待办清单.md` #3（占位符通道半面闭环注记）。
+- ⚠ **工作区并发**：本任务的代码文件与在飞的单队列 / 子代理观察面两批改动**零文件交集**，但 `ChangeLogs.md`/`FILETREE.md` 混有对方今日条目——沿用同日先例（并行在飞不混提交），**本次未做 git 提交**；待并行批次定稿后一并收扫。
+
+## 2026-11-13 · 子代理页实时流断线修复：外派轮观察面（用户报「派发的子代理跑着，页面没有实时发送/没有步进」）
+
+- **案情（用户报）**：让主代理派发一个子代理，子代理页（独立的会话）**没有逐字流、没有「正在发送中」、没有步进**，只有完成后结算回父会话；主会话基本没这问题。「它本来就是一个子代理、是同一棵树的另一条分支，为什么做不到跟主会话一样？」
+- **根因（读侧断线，不是内核没上报）**：轮由**主内核**执行、页面由**另一个内核**观察，两条链在类型上都是 `String sessionId` 键，语义却是「宿主所有」而非「会话所有」——`TurnPipelines` 四个分支里只有 `is TurnRequest.Subagent -> headless().execute(...)` 不经 `generateWithPresenter`，`SubagentTurnRunner` 构造器**根本没有 `TurnPresenter`**（纯 JVM 零 UI 的取舍 = 类型层面够不到 UI），落库是裸 `messageRepo.appendAssistant`（无 `reload`）。于是：① 主宿主 `KernelEventProjection` 收到 `PartsSnapshot(subagentId)` 时 `writer.liveFor` 恒 null → **静默丢弃**；② `SubagentLiveBus.live` 逐 delta 都在写，但全仓零读者（只有 `runningIds` 给后台中心画圆点）；③ 子代理页的 `generating / awaitingFirstToken / awaitingRound / flowNode / retrying` 全取自它自建的作用域内核（恒 IDLE）；④ 基底消息是一次性 `suspend` 读（非 Room Flow），外派轮落库又不经本宿主 writer ⇒ 连「落库后刷一次」的兜底也没有。2026-10-22 老页面曾手工拼 `SubagentLiveBus` 的 live，2026-10-26「子代理页回归主聊天」时随 `SubagentChatParts.kt` 一并删除；2026-11-03 只把这半个问题记成「留 ② 既有边界」（`ChangeLogs` 同日条目）。
+- **改了什么**：
+  - 新增 `feature/chat/ObservedTurnLive.kt`（100 行）：**外派轮观察面**——订阅那个内核的 `events` / `observe` / `liveFor`；`TurnStarted` 立空占位（首现 = 占位已在）+ 重读时间线；`PartsSnapshot` / `LiveStats` 经既有 `StreamFrameCoalescer` 16ms 合帧写成**合成在飞气泡**（id = `observed-<sid>`：`TurnRequest.Subagent.replyId` 恒 null，没有内核锚）；离开 RUNNING 即丢待补发 + 摘气泡 + 重读时间线（合成 id ≠ DB 真行 id ⇒ 先摘后读，避免一帧双气泡）；`cancel()` = 对那个内核 `cancelSession`。只读不写、零持久化。
+  - `ChatUiStateProjection.kt` 增第四源 `observed`（三源并上观察面）：`current` = writer 在飞气泡优先、观察面合成气泡兜底；`generating` = 自家内核 RUNNING ∪ 观察面内核 RUNNING（同会话）；`KernelLive`（相位/节点/重试）自家优先、观察面兜底。
+  - `ChatGenerationHost.kt` 增可选 `observedTurn: ObservedTurnLive? = null`（默认 null ⇒ **主聊天宿主零行为变化**，仍各持内核、执行体接线互不覆写），只进投影不改其它状态；**宿主行数已顶到 299/300 硬门**，故观察面实例化搬进工厂（见下条）而非宿主内建。
+  - `ChatScopedHostFactory.kt`：构建作用域宿主时建 `ObservedTurnLive`（kernel = app 单例内核 = `KernelUiWiring.ensureWired()` 那一个；sessionId = 本子会话；收口回调经宿主缓存 `sessions.reload`）后作 ctor 参数注入。
+  - `ChatGenerationHostActions.kt`：`onCancelGenerate` 追加 `observedTurn?.cancel()`（派发轮跑在观察面内核上，本内核无可停 ⇒ 页面「停止」不再是死键）；新增 `reloadDisplayed()`。
+  - `SubagentChatScreen.kt`：进场 `LaunchedEffect` 调 `host.reloadDisplayed()`（作用域宿主是进程级缓存，外派轮落库后重进本页否则仍是旧快照）。
+- **影响什么逻辑**：子代理页对**父代理派发的轮**现在与主会话同构——逐字正文/思考块、工具行（running→done）、等首字与轮间转圈、重试文案、节点进度、实时 token 统计、可停；页内自己发消息仍走自建内核的原路径（不受影响）；主聊天宿主不传观察面，路径逐字不变。`SubagentLiveBus` 与后台中心的运行态圆点保持原样（未改其语义）。无 schema 变更、不清库。
+- **测试**：新增 `ObservedTurnLiveTest` 4 例（真 `AgentKernel` + 可闸执行体 + 虚拟时钟）：开跑立空占位并重读时间线 / 逐字快照过 16ms 合并窗后落屏（窗口内只留最后一份）/ 收口摘气泡并重读时间线（开跑 + 收口各一次）/ 只投影本会话事件。
+- **验证**：`:feature:chat:compileDebugKotlin` + `:app:assembleDebug` + `:feature:chat:testDebugUnitTest` **398 例 0 失败**（含新增 4 例）+ `:app:assembleRelease`（出包 `minechat-release-20261113-17-03.apk`，已收档 `装机包/`）+ `lineGate`（硬门通过）全绿；**未装机**（`adb devices` 无设备）。
+- ⚠ **工作区并发**：本次改动与另一条在飞改造（单队列 / `KernelTurnRouting`：`feed` 退场、`isSessionBusy` 单一判据、`core:kernel` 新增路由件）落在同一批文件上；为不把对方未定稿的改动混进提交，**本次未做 git 提交**（`ChatGenerationHost` 行数已顶 299/300，观察面因此放在工厂建）。
+- **文档**：`design/docs/子代理会话实现.md` §6（新增「实时观察面」与「进场补读」两条）、`design/filetree/FILETREE.md`（新文件 2 + 6 处描述）。
+
+## 2026-11-13 · 单队列改造：内核驱动器续跑（DSH kick 语义）——根除「插话被并发提交抢号」的双队列交接竞态
+
+- **案情（真机取证，备份库逐毫秒对齐）**：工具链自检长跑（8min）收口瞬间，用户插话（排队档）与子代理回报几乎同秒到达。旧链路 = 两条队列两个消费者：插话躺 `SessionInbox` 等「收口 → 宿主 launchPendingDelivery → sendRedirect → sendText → 重新 submit 领号」，回报在跑期间就 `kernel.submit` 排进内核队列——收口后回报先领号跑了 4 分 13 秒（47 parts、交付卡+总结卡齐全），插话重发后只能排在其后；显示层 `liveFor` 取 `firstOrNull` 把回报回合的流式产出画进插话气泡（"插话在跑"的幻觉），回报收口落库挂到平行支被 `flattenTimeline` 取最早孩子整支吞掉（库里完好、界面永远不可见），插话轮 15:45 才开跑把同批工具重测一遍。对拍 DSH 源码（app.asar `dsh-agent-loop`）：`kick()` = `while (await this.turn())` + `turn()` 末尾 `if (!this.inbox.hasPending) return false`——**队列非空则同一驱动器原地开下一轮、号不释放**；子代理回报走 `parent.steer/followup` 进同一个 inbox，全会话单队列。2026-11-07 变更日志「有意不做：DSH kick 循环不做」即此病灶。
+- **改动（四层，一次落地）**：
+  1. **core:kernel**：新 `KernelTurnRouting.kt`——busy 会话的 Send（UI 姿态除外）提交即改入会话 inbox（盖排队号 = QUEUED RunRecord + await 句柄）；`AgentKernel.finish()` 收口时**同锁**取 inbox 下一条（立即档优先）原地开下一轮，inbox 空才轮到内核队列；`cancel()` 增按排队号摘 inbox 路由项。
+  2. **core:agent**：`PendingInput` + `source`（唤醒源随项落盘，插话/回报可审计区分）+ `runId`（进程内排队号）；`SessionInbox` + `removeAndGet`/`removeByRunId` + 文件尾共用件 `pendingInputMessage`/`pendingInputPreview`；`FileKernelStore` inbox 项落 source（缺席回 USER）。
+  3. **feature:chat**：`ChatSteerController` 全操作直连内核 inbox（宿主注入 `turnKernel.inboxFor`）；发送/重生成门卫统一为宿主 `isSessionBusy`（内核态 ∪ 表现在飞令牌——旧 `_live` 判据在段切换瞬窗假阴性）；`launchPendingDelivery`/`onRedirect`/`redirectSteer`/`sendRedirect` 整链退役；`KernelEventProjection` 按内核在飞锚（KernelLive.replyId）精确对号在飞令牌（修「取首条画错气泡」幻觉层）；**`AgentFeedHub` 整类退役删除**（attach/detach 登记窗口是入队不可达的窗口源，队列早已内核化后它只剩纯转发）。
+  4. **行为变更（知情项）**：停止语义保留（停当前轮、队列照送——驱动器取消收口后续跑）；busy 时外部/ADB/AppFunctions/定时/goal/子代理回报的 Send 全部自动归队 inbox 按入队序消费（不再与用户插话抢号）；收口后 inbox 多条 → 逐轮排空（DSH 同构，旧「一次收口只送一条」是宿主交接的产物）。
+- **验证**：`:core:kernel:test`（19 例：KernelApiTest 14 例改 2 处断言 + 新 KernelDriverTest 5 例——FIFO 续跑不被插队 / inbox 空才轮到内核队列 / 立即档优先 / 停止语义保留 / await 兑现）+ `:core:agent:test` + `:feature:chat:testDebugUnitTest` + `lineGate` + `assembleRelease` 全绿（并行会话同步施工 ObservedTurnLive，已合流无冲突）。**未出包、未装机**。真机验收归用户：① 生成中排队一条 + 同时触发子代理回报 → 收口后**插话先跑**、回报随后，消息树单链无平行支；② 生成中发送 → 排队卡可撤/改/升级立即，段切换瞬间连点发送不再双发；③ 停止 → 当前轮停、排队条照送；④ 后台回报到达时屏上气泡不再串轮。
+- **遗留（另批）**：旧案会话的孤儿支（4 分 13 秒回答在库里但 `flattenTimeline` 不可达）需一次性数据修复（re-parent 或孤儿查看入口），本批不动树遍历（新孤儿已被单队列结构性防止）。
+
+## 2026-11-13 · 流程图边路由重写：固定 40dp 贝塞尔 → smoothstep 正交圆角折线（用户报「转弯难受」，对齐 draw.io/React Flow 事实标准）
 
 - **案情（用户报）**：流程图箭头方向别扭、转弯处难受。上网查证（[mmdflux 边路由 PRD](https://github.com/kevinswiber/mmdflux/blob/c7405b64865938b2df4d33d26389d51691409913/docs/edge-routing-heuristics.md)：Purchase 1997 / Xu 2012 / Ware 2002 实验 + draw.io/React Flow/ELK 生产口径）：通用流程图事实标准 = **正交 + 圆角**（draw.io 默认「rounded」、React Flow `smoothstep`）；重曲率曲线用户觉得好看但**读得更慢错得更多**（Xu 2012），且「转弯必须发生在可预期位置、以可预期角度」。旧实现三病同源（固定 40dp 控制点）：① 转弯摊成整条对角线（中段 80%+ 是斜直线，「弯」不存在）；② 并排/近高摆放拱出深 U 回环；③ 箭头取曲线 85%→100% 弦方向，弯晚的边箭头斜着打滑进港（进近段 < 箭头 × 1.5，违反 R-ORTH-7）。
 - **改动（`FlowEdgeLayer.kt` 重写 + `FlowCanvas.kt` 一处）**：

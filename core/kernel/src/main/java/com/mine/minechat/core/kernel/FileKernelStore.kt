@@ -23,6 +23,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 
 // KernelStore 的文件实现：runs.jsonl + inbox/ + goals/，与事件日志同目录。
@@ -127,11 +128,16 @@ class FileKernelStore(
         val o = el.jsonObject
         val texts = o["texts"]?.jsonArray?.map { it.jsonPrimitive.content } ?: emptyList()
         val images = o["images"]?.jsonArray?.map { PromptImage(it.jsonPrimitive.content) } ?: emptyList()
+        // source 缺席（存量文件）回 USER；坏值不炸整条
+        val source = o["source"]?.jsonPrimitive?.contentOrNull
+            ?.let { name -> runCatching { com.mine.minechat.core.model.RunSource.valueOf(name) }.getOrNull() }
+            ?: com.mine.minechat.core.model.RunSource.USER
         PendingInput(
             id = o.str("id"),
             kind = enumValueOf(o.str("kind")),
             preview = o.str("preview"),
             message = PromptMessage(role = o.str("role"), texts = texts, images = images),
+            source = source,
         )
     }.getOrNull()
 
@@ -240,6 +246,7 @@ class FileKernelStore(
                     put("role", JsonPrimitive(item.message.role))
                     put("texts", JsonArray(item.message.texts.map { JsonPrimitive(it) }))
                     put("images", JsonArray(item.message.images.map { JsonPrimitive(it.url) }))
+                    put("source", JsonPrimitive(item.source.name))
                 })
             }
         })

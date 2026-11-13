@@ -91,7 +91,8 @@ class WorkEnvReadFileTool(
         name = TOOL_NAME,
         description = "读取工作环境中的文本文件：不带 offset/limit 返回全文（超过 ${WorkEnvLimits.READ_MAX_BYTES / 1024}KB " +
             "时只返回开头部分并提示剩余字节数，此时改用 offset/limit 分段续读）；" +
-            "带 offset（起始行号，1 起）/limit（行数）按行分段读，输出每行带行号并尾注总行数与返回区间。",
+            "带 offset（起始行号，1 起）/limit（行数）按行分段读，输出每行带行号并尾注总行数与返回区间。" +
+            "图片/视频/音频/压缩包等二进制文件不支持文本读取（返回可读错误并注明类型），不要对其重试。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(

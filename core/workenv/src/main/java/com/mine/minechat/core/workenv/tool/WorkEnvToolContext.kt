@@ -4,6 +4,7 @@ import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.session.resolveSessionRuntime
+import com.mine.minechat.core.domain.tool.AgentEventBus
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.WorkEnvExtension
 import com.mine.minechat.core.workenv.WorkEnvEngine
@@ -26,6 +27,9 @@ class WorkEnvToolContext(
     private val selection: ChatSelection,
     private val assistantRepo: AssistantRepository,
     private val sessionRepo: SessionRepository,
+    // 后台作业完成事件总线（bg_run 终态投 AgentEvent，AgentEventWiring 消费拉起一轮）；
+    // null = 测试/未装配不发事件，作业执行不受影响
+    val events: AgentEventBus? = null,
 ) {
 
     // 解析结果：Ok = 工作区文件根；Err = 现成可读错误

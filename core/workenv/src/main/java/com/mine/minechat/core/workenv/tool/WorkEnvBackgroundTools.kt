@@ -1,5 +1,6 @@
 package com.mine.minechat.core.workenv.tool
 
+import com.mine.minechat.core.domain.tool.AgentEvent
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.domain.tool.WORKENV_TOOL_ID
 import com.mine.minechat.core.model.ToolApprovalPolicy
@@ -22,6 +23,8 @@ import java.io.File
 
 // 后台作业三件套：bg_run（审批后启动即回 jobId）→ bg_status（查态）→ bg_output（offset 增量读输出）。
 // 审批由分发管道统一（approval = ASK）；执行走 ShellExecutor；输出完成时落 files/bg/<id>.log。
+// 终态事件：bg_run 作业结束时经 AgentEventBus 投一条完成/失败事件（AgentEventWiring 合并后拉起一轮，
+// 模型下一轮可见「活干完了」）；CANCELLED 不投（取消者已知——工具结果/后台中心面板）。
 class WorkEnvBgRunTool(
     private val ctx: WorkEnvToolContext,
 ) : Tool {
@@ -61,6 +64,13 @@ class WorkEnvBgRunTool(
                 val command = str(arguments, "command") ?: return@run err("缺少命令参数 command。")
                 val timeout = arguments["timeout_seconds"]?.jsonPrimitive?.intOrNull
                     ?.coerceIn(TIMEOUT_MIN_SECONDS, TIMEOUT_MAX_SECONDS) ?: DEFAULT_TIMEOUT_SECONDS
+                // 完成事件守卫（唯一一道，设在此入口）：无总线或无会话身份 = 不投事件，作业照常跑
+                val events = ctx.events
+                val sessionId = call.sessionId
+                val onSettled: ((BackgroundJob) -> Unit)? =
+                    if (events == null || sessionId.isBlank()) null else { job ->
+                        settlementEvent(job, sessionId)?.let { events.emit(it) }
+                    }
                 val job = ctx.engine.bgJobs.start(
                     envId = root.envId,
                     command = command,
@@ -69,6 +79,7 @@ class WorkEnvBgRunTool(
                         val logRoot = ctx.engine.store.filesDirFor(root.envId) ?: root.dir
                         File(logRoot, "bg/$id.log")
                     },
+                    onSettled = onSettled,
                 ) {
                     // 独立通道：不占会话锁、不建常驻会话 ⇒ 不被 TTL 收割
                     ctx.engine.shell.executeDetached(
@@ -93,6 +104,16 @@ class WorkEnvBgRunTool(
         const val TIMEOUT_MIN_SECONDS = 60
         const val TIMEOUT_MAX_SECONDS = 7_200
         const val DEFAULT_TIMEOUT_SECONDS = 1_800
+
+        // 终态 → 完成事件映射（纯函数直钉单测）：FINISHED/FAILED 投事件，CANCELLED/RUNNING 不投
+        internal fun settlementEvent(job: BackgroundJob, sessionId: String): AgentEvent? =
+            when (job.state) {
+                BackgroundJobState.FINISHED ->
+                    AgentEvent(job.id, sessionId, AgentEvent.Kind.FINISHED, BgResultText.settledFinished(job))
+                BackgroundJobState.FAILED ->
+                    AgentEvent(job.id, sessionId, AgentEvent.Kind.FAILED, BgResultText.settledFailed(job))
+                else -> null
+            }
     }
 }
 
@@ -207,62 +228,3 @@ class WorkEnvBgCancelTool(private val ctx: WorkEnvToolContext) : Tool {
     }
 }
 
-// 三件套文案拼装（纯函数）
-internal object BgResultText {
-    const val RUNNING_NO_OUTPUT = "作业运行中，暂无输出（完成后输出落 bg/<id>.log）"
-    const val SLICE_MAX_CHARS = 20_000
-
-    fun started(job: BackgroundJob): String =
-        "已启动后台作业 jobId=${job.id}（输出将落 bg/${job.id}.log；用 workenv_bg_status 查状态，workenv_bg_output 读输出）"
-
-    fun status(job: BackgroundJob): String = when (job.state) {
-        BackgroundJobState.RUNNING -> "running · 已运行 ${formatElapsed(job.elapsedMs)} · 输出落 bg/${job.id}.log"
-        BackgroundJobState.FINISHED ->
-            "finished · exit=${job.exit} · 用时 ${formatElapsed(job.elapsedMs)} · 输出落 bg/${job.id}.log" +
-                if (job.truncated) "（超 128KB 已截断）" else ""
-        BackgroundJobState.FAILED ->
-            "failed · ${job.error ?: "未知原因"} · 用时 ${formatElapsed(job.elapsedMs)} · 输出落 bg/${job.id}.log"
-        BackgroundJobState.CANCELLED ->
-            "cancelled · 已取消 · 用时 ${formatElapsed(job.elapsedMs)}"
-    }
-
-    // cancel 工具的回话（RUNNING = 取消请求已发；终态 = 幂等「无需取消」）
-    fun cancelResult(job: BackgroundJob): String = when (job.state) {
-        BackgroundJobState.RUNNING -> "已请求取消作业 ${job.id}（进程内终止；可用 workenv_bg_status 确认）"
-        else -> "作业 ${job.id} 已结束（${stateWord(job.state)}），无需取消"
-    }
-
-    private fun stateWord(state: BackgroundJobState): String = when (state) {
-        BackgroundJobState.RUNNING -> "running"
-        BackgroundJobState.FINISHED -> "finished"
-        BackgroundJobState.FAILED -> "failed"
-        BackgroundJobState.CANCELLED -> "cancelled"
-    }
-
-    fun output(job: BackgroundJob, offset: Int): String {
-        if (job.state == BackgroundJobState.RUNNING) return "作业运行中，暂无输出（完成后输出落 bg/${job.id}.log）"
-        val text = runCatching { job.outputFile.readText() }.getOrDefault("")
-        val from = offset.coerceIn(0, text.length)
-        val to = minOf(text.length, from + SLICE_MAX_CHARS)
-        val slice = text.substring(from, to)
-        return buildString {
-            append("[offset=$from]")
-            append('\n')
-            append(if (slice.isEmpty()) "（无输出）" else slice)
-            append('\n')
-            append(
-                if (to >= text.length) "（输出共 ${text.length} 字符；已到末尾；完整文件 = bg/${job.id}.log）"
-                else "（输出共 ${text.length} 字符；下次从 offset=$to 继续；完整文件 = bg/${job.id}.log）",
-            )
-        }
-    }
-
-    private fun formatElapsed(ms: Long): String {
-        val seconds = ms / 1000.0
-        return when {
-            seconds < 1.0 -> "<1 秒"
-            seconds < 60.0 -> "${(seconds * 10).toLong() / 10.0} 秒"
-            else -> "${seconds.toInt() / 60} 分 ${seconds.toInt() % 60} 秒"
-        }
-    }
-}

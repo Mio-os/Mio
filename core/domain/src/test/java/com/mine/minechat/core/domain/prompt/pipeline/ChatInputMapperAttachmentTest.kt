@@ -51,4 +51,25 @@ class ChatInputMapperAttachmentTest {
         // localPathOf 对非 file:// 返回 null ⇒ 与改前 `File("https://…").exists()==false` 同一降级语义
         assertTrue(text.contains("[ERROR: 文件不存在]"))
     }
+
+    // 2026-11-13 归一化：视频等二进制附件降一行占位符，不再全量 readText（改前 50MB 视频进 5000 万乱码字符）
+    @Test
+    fun `视频文档降级占位符不再全量读文本`() {
+        val real = File.createTempFile("upload_9_9", ".mp4")
+        try {
+            real.writeBytes(
+                byteArrayOf(0, 0, 0, 24) + "ftyp".toByteArray(Charsets.US_ASCII) +
+                    "isom".toByteArray(Charsets.US_ASCII) + ByteArray(2048),
+            )
+            val (text, images) = ChatInputMapper.userInputOf(
+                listOf(ChatMessagePart.Document(androidFileUrlOf(real), "片段.mp4")),
+            )
+            assertTrue(text.contains("[视频文件: 片段.mp4 | "), "应降占位符，实际=$text")
+            assertFalse(text.contains("<file>"), "二进制绝不进文本通道")
+            assertFalse(text.contains("[ERROR"), "文件在场不得报错")
+            assertTrue(images.isEmpty(), "Document 不产图")
+        } finally {
+            real.delete()
+        }
+    }
 }

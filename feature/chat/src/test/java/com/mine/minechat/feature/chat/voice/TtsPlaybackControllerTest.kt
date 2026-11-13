@@ -9,10 +9,12 @@ import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.VoiceKind
 import com.mine.minechat.core.model.VoiceProfile
 import com.mine.minechat.core.model.VoiceProtocol
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -42,8 +44,8 @@ class TtsPlaybackControllerTest {
         override suspend fun save(profiles: List<VoiceProfile>) { state.value = profiles }
     }
 
-    // 假 TTS 仓：返回固定字节，只记录入参。
-    private class FakeTts : TtsRepository {
+    // 假 TTS 仓：返回固定字节，只记录入参；[holdMs] > 0 时合成挂起（供取消用例占住「合成中」窗口）。
+    private class FakeTts(private val holdMs: Long = 0) : TtsRepository {
         var calls = 0
         override suspend fun synthesize(
             provider: Provider,
@@ -55,6 +57,7 @@ class TtsPlaybackControllerTest {
             instruction: String,
         ): ByteArray {
             calls++
+            if (holdMs > 0) delay(holdMs)
             return byteArrayOf(1, 2, 3)
         }
     }
@@ -103,10 +106,11 @@ class TtsPlaybackControllerTest {
         profiles: FakeProfiles,
         cache: FakeCache = FakeCache(),
         player: FakePlayer = FakePlayer(),
+        tts: FakeTts = FakeTts(),
         scope: TestScope,
     ) = TtsPlaybackController(
         profiles = profiles,
-        speech = SpeechService(tts = FakeTts(), asr = NoAsr, cache = cache),
+        speech = SpeechService(tts = tts, asr = NoAsr, cache = cache),
         player = player,
         scope = scope,
     ) to player
@@ -154,6 +158,33 @@ class TtsPlaybackControllerTest {
         c.toggle("m1", "hi")
         advanceUntilIdle()
         assertEquals(TtsPlaybackPhase.Idle, c.state.value.phase, "转圈态点第二下必须能取消，否则用户被锁死")
+    }
+
+    @Test
+    fun `合成中被停止 = 静默回空闲，不冒取消错误`() = runTest(dispatcher) {
+        // holdMs 让合成挂起，占住「Loading 合成在飞」窗口 → 用户在飞期间按停止
+        val (c, _) = controller(FakeProfiles(listOf(ttsProfile())), tts = FakeTts(holdMs = 1_000), scope = this)
+        c.toggle("m1", "第一句")
+        advanceTimeBy(200)
+        c.stop()
+        advanceUntilIdle()
+
+        assertEquals(TtsPlaybackPhase.Idle, c.state.value.phase)
+        // 取消是用户意图，不是失败：协程取消异常（"… was cancelled"）绝不许变成错误提示（旧码在此吐一条）
+        assertNull(c.state.value.error, "停止是用户意图，不许弹「was cancelled」这类报错")
+    }
+
+    @Test
+    fun `换条消息时旧合成被取消不打断新朗读`() = runTest(dispatcher) {
+        val (c, _) = controller(FakeProfiles(listOf(ttsProfile())), tts = FakeTts(holdMs = 1_000), scope = this)
+        c.toggle("m1", "第一句")
+        advanceTimeBy(200)
+        c.toggle("m2", "第二句")
+        advanceUntilIdle()
+
+        assertEquals(TtsPlaybackPhase.Playing, c.state.value.phase)
+        assertEquals("m2", c.state.value.activeMessageId)
+        assertNull(c.state.value.error, "旧句的取消收尾不许把新句踢回空闲，也不许冒错误")
     }
 
     @Test

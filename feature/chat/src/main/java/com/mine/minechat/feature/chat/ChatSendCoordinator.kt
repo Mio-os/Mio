@@ -1,7 +1,6 @@
 package com.mine.minechat.feature.chat
 
 import android.app.Application
-import com.mine.minechat.core.agent.AgentFeedHub
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
@@ -36,10 +35,11 @@ internal class ChatSendCoordinator(
     private val compressor: ChatCompressor,
     // 界面级提示（不落通知）：仅「已切换助手，本次发送已取消」一处。
     private val errorEvents: MutableSharedFlow<String>,
-    // 生成中插话的两层投递口（见 AgentFeedHub）；未在生成时返回 false，回退到普通发送。
-    private val feed: AgentFeedHub,
     // 待发输入控制（排队/升级/改/删由宿主持有，UI 不为此构造整个 sender）。
     private val steerCtl: ChatSteerController,
+    // 会话 busy 单一判据（宿主注入：内核态 ∪ 表现在飞令牌）。旧判据只看 _live——
+    // 插话段切换摘/登记令牌的瞬窗会假阴性，双发造兄弟行（2026-11-13 案）；内核态是更长更稳的真相。
+    private val isSessionBusy: (String?) -> Boolean,
 ) {
 
     // 常规发送（读草稿）：空闲 = 发送；生成中 = 排队（见 sendText）。
@@ -61,21 +61,18 @@ internal class ChatSendCoordinator(
     // 修改一条待发输入：撤下队列、原文回填输入框。
     fun editPending(id: String): Boolean = steerCtl.edit(id)
 
-    // 插话送达（next-turn 语义）：本轮已收口，把插话当作新用户消息走完整发送链路（建会话/落库/起新生成）。
-    fun sendRedirect(parts: List<ChatMessagePart>) {
-        val text = parts.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
-        sendText(text, parts.filterNot { it is ChatMessagePart.Text }, fromDraft = false)
-    }
+    // 插话送达（next-turn 语义）已随 2026-11-13 单队列改造退役：待发输入由内核驱动器收口即续跑消费，
+    // 不再经宿主重发（redirectSteer/sendRedirect 链路整体拆除——双队列交接竞态的病灶之一）。
 
     private fun sendText(rawText: String, attachments: List<ChatMessagePart>, fromDraft: Boolean) {
         val s = uiState.value
-        // 生成中：这次发送 = 排队（等本轮完整收口）。要立即生效，由输入框上方栏的 ↑ 升级。
+        // 生成中：这次发送 = 排队（等本轮完整收口，内核驱动器续跑消费）。要立即生效，由输入框上方栏的 ↑ 升级。
         // 排的是本条内容（重投递=那条插话，草稿=草稿版入口自清），被拦下也无损回排。
-        if (writer.isGenerating(s.sessionId)) {
+        if (isSessionBusy(s.sessionId)) {
             val queued = if (fromDraft) queueNextTurn() else steerCtl.queueNextTurn(rawText, attachments)
             if (queued) return
         }
-        if (writer.isGenerating(s.sessionId)) return
+        if (isSessionBusy(s.sessionId)) return
         // 无助手门卫（同步）：无当前助手原地拒绝——不上乐观气泡、不清草稿、不丢附件（内存空指针同步可判，不必等协程查库）。
         if (selection.currentAssistantId.value.isBlank()) {
             errorEvents.tryEmit("未选择助手，请在侧边栏选择助手")

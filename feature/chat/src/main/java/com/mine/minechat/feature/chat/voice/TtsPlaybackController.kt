@@ -9,6 +9,7 @@ import com.mine.minechat.core.domain.voice.SpeechService
 import com.mine.minechat.core.model.VoiceKind
 import com.mine.minechat.core.model.VoiceProfile
 import com.mine.minechat.core.model.log.MineLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,12 +53,20 @@ internal class TtsPlaybackController(
         }
     }
 
+    // ⚠ 本协程只在两条路被取消：用户点「停止」与换条点听顶替（都经 [stop]）——取消是用户意图，不是失败。
+    // 合成挂起点抛的是 CancellationException，它**必须先重抛**：runCatching 会连它一起吞，
+    // 再被 fail() 写成一条报错 ⇒ 播放一切正常却弹出「… was cancelled」（release 包前缀是 R8 混淆后的类名，
+    // 现场看到的就是「UF7 was cancelled」这类怪串）。
     private fun start(messageId: String, text: String) {
         stop()
         // Loading 同步置位（不等协程），保证「加载中再点取消」不被漏判成又一次 start。
         _state.value = TtsPlaybackState(phase = TtsPlaybackPhase.Loading, activeMessageId = messageId)
         job = scope.launch {
-            val profile = runCatching { resolveProfile() }.getOrElse { e ->
+            val profile = try {
+                resolveProfile()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 fail(e.message ?: "读取语音配置失败")
                 return@launch
             }
@@ -65,7 +74,11 @@ internal class TtsPlaybackController(
                 fail("语音合成未就绪：请到「设置 › 功能配置 › 语音 › 语音合成」启用一条配置并填好模型")
                 return@launch
             }
-            val files = runCatching { speech.synthesizeToFiles(profile, text) }.getOrElse { e ->
+            val files = try {
+                speech.synthesizeToFiles(profile, text)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 fail(e.message ?: "语音合成失败")
                 return@launch
             }

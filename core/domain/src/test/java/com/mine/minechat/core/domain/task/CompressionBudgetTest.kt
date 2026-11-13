@@ -1,6 +1,11 @@
 package com.mine.minechat.core.domain.task
 
+import com.mine.minechat.core.domain.attachment.filekind.DocumentPromptText
+import com.mine.minechat.core.model.ChatMessage
+import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.TokenUsage
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -101,5 +106,48 @@ class CompressionBudgetTest {
         )
         // 窗口 = [s4, u5] → 无锚点 → (2+4) + (2+4) = 12；9000 那个锚点属于缝之前，不得参与
         assertEquals(12, CompressionBudget.historyTokens(chain))
+    }
+
+    // ---- 附件计额（2026-11-13 归一化后 Document 不再零计）----
+
+    private fun docMsg(url: String, fileName: String) =
+        ChatMessage("m", ChatRole.User, listOf(ChatMessagePart.Document(url, fileName)))
+
+    // Text 型按 min(文件大小, 内联帽)/3 字节粗估：300B 文本 ≈ 100 token + 4 固定开销。
+    @Test
+    fun `文本附件按大小粗估计额`() {
+        val f = File.createTempFile("doc", ".txt")
+        try {
+            f.writeText("x".repeat(300))
+            assertEquals(104, CompressionBudget.estimateMessagesTokens(listOf(docMsg("file://" + f.absolutePath, "a.txt"))))
+        } finally {
+            f.delete()
+        }
+    }
+
+    // 视频等二进制附件在 prompt 里只是一行占位符，按定值计（不再零计——否则预算永远漏掉附件行）。
+    @Test
+    fun `视频附件按占位符定值计额`() {
+        assertEquals(36, CompressionBudget.estimateMessagesTokens(listOf(docMsg("file:///no/such/v.mp4", "v.mp4"))))
+    }
+
+    // 文本附件但文件缺失/非本地：按占位符定值计。
+    @Test
+    fun `文本附件文件缺失按占位符计额`() {
+        assertEquals(36, CompressionBudget.estimateMessagesTokens(listOf(docMsg("file:///no/such/a.txt", "a.txt"))))
+        assertEquals(36, CompressionBudget.estimateMessagesTokens(listOf(docMsg("https://example.com/a.txt", "a.txt"))))
+    }
+
+    // 超帽文本附件按内联帽封顶计额（内联产物最长就这么多）。
+    @Test
+    fun `超帽文本附件按内联帽封顶`() {
+        val f = File.createTempFile("big", ".txt")
+        try {
+            f.writeText("x".repeat(300 * 1024))
+            val expected = 4 + DocumentPromptText.INLINE_CAP_BYTES / 3
+            assertEquals(expected, CompressionBudget.estimateMessagesTokens(listOf(docMsg("file://" + f.absolutePath, "big.txt"))))
+        } finally {
+            f.delete()
+        }
     }
 }

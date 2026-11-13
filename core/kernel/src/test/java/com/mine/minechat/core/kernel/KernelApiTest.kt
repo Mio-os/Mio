@@ -67,9 +67,10 @@ class KernelApiTest {
         runCurrent()
 
         assertEquals(1, gate.requests, "第二个不应并发执行")
-        // 有在飞 = RUNNING；queued 只表示"后面还排着几条"
+        // 有在飞 = RUNNING；busy 的 Send 不进内核队列、改入会话 inbox（2026-11-13 单队列路由）
         assertEquals(SessionState.RUNNING, kernel.observe("s1").value.state)
-        assertEquals(1, kernel.observe("s1").value.queued)
+        assertEquals(0, kernel.observe("s1").value.queued, "内核队列不收 busy Send")
+        assertTrue(kernel.inboxFor("s1").hasPending(), "busy Send 应入会话 inbox")
         assertEquals(RunState.QUEUED, kernel.runs().first { it.runId == second }.state)
     }
 
@@ -112,11 +113,12 @@ class KernelApiTest {
 
         kernel.submit(send("s1"))
         runCurrent()
-        val queued = kernel.submit(send("s1"))
+        val queued = kernel.submit(send("s1")) // busy → 会话 inbox（带排队号）
         runCurrent()
 
         assertTrue(kernel.cancel(queued))
         runCurrent()
+        assertTrue(!kernel.inboxFor("s1").hasPending(), "取消应把 inbox 里的路由项一并摘除")
         assertEquals(0, kernel.observe("s1").value.queued)
         assertEquals(RunState.CANCELLED, kernel.runs().first { it.runId == queued }.state)
     }

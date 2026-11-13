@@ -51,11 +51,15 @@ class BackgroundJobRegistry(
         _snapshots.value = jobs.toMap()
     }
 
-    // 启动一个后台作业：execute 在注册表作用域里跑；输出完成时整段写入 outputFile
+    // 启动一个后台作业：execute 在注册表作用域里跑；输出完成时整段写入 outputFile。
+    // onSettled = 终态回调：三种终态（FINISHED/FAILED/CANCELLED）都在状态提交并发布后带终态作业回调一次；
+    // 注册表不管事件语义，发不发、发给谁由调用方决定（守卫设在调用方入口，此处不重复设防）。
+    // 注意参数序：onSettled 在 execute 之前——尾随 lambda 恒绑最后一个参数（execute），既有调用点零改动。
     fun start(
         envId: String,
         command: String,
         outputFile: (jobId: String) -> File,
+        onSettled: ((BackgroundJob) -> Unit)? = null,
         execute: suspend () -> ShellResult,
     ): BackgroundJob {
         val id = "bg-" + UUID.randomUUID().toString().take(8)
@@ -100,7 +104,11 @@ class BackgroundJobRegistry(
                     state = BackgroundJobState.CANCELLED,
                     finishedAt = now(),
                     error = "已取消",
-                ).also { jobs[id] = it; publish() }
+                ).also {
+                    jobs[id] = it
+                    publish()
+                    notifySettled(onSettled, it)
+                }
                 throw e
             } catch (e: Exception) {
                 job.copy(
@@ -113,6 +121,7 @@ class BackgroundJobRegistry(
             }
             jobs[id] = next
             publish()
+            notifySettled(onSettled, next)
         }
         return job
     }
@@ -133,5 +142,11 @@ class BackgroundJobRegistry(
             file.parentFile?.mkdirs()
             file.writeText(text)
         }
+    }
+
+    // 终态回调出口：回调异常不得逃逸——CANCELLED 分支尤其不能吞掉随后重抛的 CancellationException
+    private fun notifySettled(onSettled: ((BackgroundJob) -> Unit)?, job: BackgroundJob) {
+        if (onSettled == null) return
+        runCatching { onSettled(job) }
     }
 }

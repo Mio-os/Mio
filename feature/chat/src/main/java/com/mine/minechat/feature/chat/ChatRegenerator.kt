@@ -17,15 +17,17 @@ internal class ChatRegenerator(
     private val sessions: ChatSessionManager,
     private val greetings: ChatGreetingSeeder,
     private val writer: ChatTimelineWriter,
+    // 会话 busy 单一判据（内核态 ∪ 表现在飞）：生成中/排队中不允许重生成。
+    private val isSessionBusy: (String) -> Boolean,
     // 宿主注入：登记 Job + 终态清理在飞态；构建器完成提交前准备后交数据请求。
     private val launch: (String, suspend () -> com.mine.minechat.core.agent.TurnRequest?) -> Job,
 ) {
 
-    // 重新生成入口：生成中/虚拟开场白/无会话/找不到目标 → 不启动（null）；否则返回生成协程 Job。
+    // 重新生成入口：busy/虚拟开场白/无会话/找不到目标 → 不启动（null)；否则返回生成协程 Job。
     fun regenerate(messageId: String): Job? {
         val s = uiState.value
         val sessionId = s.sessionId?.takeIf { it.isNotBlank() } ?: return null
-        if (writer.isGenerating(sessionId) || greetings.isVirtual(messageId)) return null
+        if (isSessionBusy(sessionId) || greetings.isVirtual(messageId)) return null
         val target = s.messages.find { it.id == messageId } ?: return null
         val assistantId = selection.currentAssistantId.value
         return when (target.role) {

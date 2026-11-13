@@ -18,13 +18,15 @@ internal class KernelEventProjection(
             kernel.events.collect { event ->
                 when (event) {
                     is KernelEvent.PartsSnapshot -> {
-                        // 找到该会话的在飞态；没注册（不在屏/已收口）= 静默跳过
-                        val live = writer.liveFor(event.sessionId) ?: return@collect
+                        // 内核在飞锚优先（2026-11-13 修「取首条画错气泡」：多令牌并存时
+                        // 按内核 KernelLive.replyId 精确对号，不再按注册顺序 firstOrNull——
+                        // 否则 A 轮的流式产出会画进 B 轮的气泡，造「插话在跑」的幻觉）。
+                        val live = liveFor(event.sessionId) ?: return@collect
                         writer.updateParts(live.replyId, event.parts)
                     }
                     is KernelEvent.LiveStats -> {
-                        // 实时统计（req 数 / token 估算 / 活体耗时）：同款找在飞态，同窗口合并落屏
-                        val live = writer.liveFor(event.sessionId) ?: return@collect
+                        // 实时统计（req 数 / token 估算 / 活体耗时）：同款按内核锚对号
+                        val live = liveFor(event.sessionId) ?: return@collect
                         writer.updateLiveStats(live.replyId, event.usage, event.stats)
                     }
                     is KernelEvent.TurnFailed -> {
@@ -37,5 +39,11 @@ internal class KernelEventProjection(
                 }
             }
         }
+    }
+
+    // 该会话的表现层在飞令牌：内核在飞锚（KernelLive.replyId）精确对号，缺席回退会话首条。
+    private fun liveFor(sessionId: String): com.mine.minechat.feature.chat.LiveGeneration? {
+        val anchored = kernel.liveFor(sessionId).value?.replyId?.let { writer.live(it) }
+        return anchored ?: writer.liveFor(sessionId)
     }
 }

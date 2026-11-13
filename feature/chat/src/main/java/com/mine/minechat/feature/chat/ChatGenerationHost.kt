@@ -1,7 +1,6 @@
 package com.mine.minechat.feature.chat
 
 import android.app.Application
-import com.mine.minechat.core.agent.AgentFeedHub
 import com.mine.minechat.core.agent.orchestrate.ChatGenerationRunner
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.greeting.GreetingSeeder
@@ -63,7 +62,7 @@ internal class ChatGenerationHost(
     internal val taskResolver: com.mine.minechat.core.domain.session.SessionTaskResolver,
     // 上下文压缩决策口（T9.2）：发送前钩子与手动档共用；判定与执行在 core。
     internal val contextBudget: com.mine.minechat.core.domain.session.ContextBudget,
-    // 插话后台落行（redirectSteer）用；扩展动作面在 ChatGenerationHostActions.kt。
+    // 消息仓（消息级操作 / 内核数据查询接线用）；扩展动作面在 ChatGenerationHostActions.kt。
     internal val messageRepo: MessageRepository,
     private val settingsRepo: SettingsRepository,
     private val agentEvents: AgentEventBus,
@@ -83,12 +82,13 @@ internal class ChatGenerationHost(
     // 自动化事件端口（2026-11-09 D1：记忆沉淀六路直连退役——触发点只发事件，编排器派发注册任务）。
     private val automationEvents: Lazy<com.mine.minechat.core.domain.automation.AutomationEventPort>,    // 会话事件日志（M0，Lazy 同口径）。
     sessionRecorder: Lazy<com.mine.minechat.core.session.SessionRecorder>,
-    // 生成中插话的两层投递口（见 AgentFeedHub）。
-    internal val feed: AgentFeedHub,
     private val hooks: com.mine.minechat.core.domain.tool.AgentHookBus = com.mine.minechat.core.domain.tool.AgentHookBus.EMPTY, // P3 四闸（pre-step/request + 工具闸）
     // 内核（T9.4 装配上移 app：主宿主经 Koin 注入 app 单例；子代理页作用域宿主由 ScopedFactory 自建独立实例——
     // 作用域宿主各持内核是既有语义，执行体接线互不覆写）。P2：run + inbox 落盘 + 启动对账在装配处。
     internal val turnKernel: com.mine.minechat.core.kernel.AgentKernel,
+    // 外派轮观察面（子代理页）：显示会话的轮可能由**另一个内核**执行（父代理派发走 app 单例），
+    // 由 ChatScopedHostFactory 建好注入；页面据此拿到逐字/相位/步进并停止。主聊天宿主不传（null）。
+    internal val observedTurn: ObservedTurnLive? = null,
 ) {
 
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -150,7 +150,7 @@ internal class ChatGenerationHost(
         onFailure = { sid, text ->
             if (notifier.isViewing(sid)) _errorEvents.tryEmit(text) else notifier.notifyFailure(sid, text)
         },
-        kernel = turnKernel, onRedirect = { sid, id, parts -> redirectSteer(sid, id, parts) }, // 待送达输送
+        kernel = turnKernel, // 待发输入不经宿主重发：内核驱动器收口即续跑（KernelTurnRouting）
         onGoalCheck = goalContinuation::check, // P5
     )
     internal val runner by lazy {
@@ -167,7 +167,6 @@ internal class ChatGenerationHost(
             // 工具循环轮间瘦身（design/功能/工具循环预算/方案.md）：独立压缩引擎，超时 120s（生成中用户在等，比会话级 60s 宽）
             compactor = ToolLoopCompactor(ContextCompressor(modelRepo, providerRepo.value, chatStreamRepo.value, timeoutMs = 120_000), settingsRepo),
             recorder = sessionRecorder.value,
-            feed = feed,
             // 插话队列取自内核（会话级、跨 run 存活）——撤回因此有权威状态
             inboxFor = { sid ->
                 com.mine.minechat.core.agent.AgentInbox(sharedQueue = turnKernel.inboxFor(sid))
@@ -201,13 +200,22 @@ internal class ChatGenerationHost(
             sessions = sessions,
             greetings = greetings,
             writer = writer,
+            // 会话 busy 单一判据（内核态 ∪ 表现在飞）：生成中/排队中不允许重生成
+            isSessionBusy = ::isSessionBusy,
             // P7 收官：只交数据请求（构建器做提交前准备），执行在内核装配的 TurnPipelines（T9.3 管道本体已随迁 core:agent/orchestrate）
             launch = { token, build -> launcher.launch(token, _uiState.value.sessionId ?: token, { _uiState.value.sessionId }, request = build) },
         )
     }
 
-    // 待发输入控制（排队 / 升级立即 / 改 / 删）：提到宿主上，只依赖 _uiState + feed（避免连带构造 sender → runner → ToolCatalog 整条链）。
-    internal val steerCtl = ChatSteerController(_uiState, feed)
+    // 会话 busy 单一判据（2026-11-13 单队列改造）：内核态（在飞/排队）∪ 表现在飞令牌
+    // （新聊天槽位提交前窗口）。旧判据只看 _live——插话段切换摘/登记令牌的瞬窗会假阴性（双发造兄弟行）。
+    internal fun isSessionBusy(sessionId: String?): Boolean =
+        writer.isGenerating(sessionId) ||
+            (sessionId != null && turnKernel.observe(sessionId).value.state !=
+                com.mine.minechat.core.kernel.SessionState.IDLE)
+
+    // 待发输入控制（排队 / 升级立即 / 改 / 删）：提到宿主上，直连内核会话 inbox（权威队列，任何时刻可入可撤）。
+    internal val steerCtl = ChatSteerController(_uiState) { turnKernel.inboxFor(it) }
 
     internal val sender: ChatSendCoordinator by lazy {
         ChatSendCoordinator(
@@ -222,8 +230,8 @@ internal class ChatGenerationHost(
             launcher = launcher,
             compressor = compressor,
             errorEvents = _errorEvents,
-            feed = feed,
             steerCtl = steerCtl,
+            isSessionBusy = ::isSessionBusy,
         )
     }
     internal val compressor by lazy {
@@ -258,7 +266,7 @@ internal class ChatGenerationHost(
         regenerate = ::onRegenerate,
     )
     // #64 P6：对外 UI 状态 = 纯派生投影（实现在 ChatUiStateProjection）——基底 ⊕ 在飞表现 ⊕ 内核状态，任何字段不得直写。
-    val uiState: StateFlow<ChatUiState> = uiStateProjection(scope, _uiState, _live, turnKernel)
+    val uiState: StateFlow<ChatUiState> = uiStateProjection(scope, _uiState, _live, turnKernel, observedTurn)
     // 会话维度滚动位置记忆（与 sessionDrafts 同域）：跨 Home 真换页存活，且落盘跨进程存活（Phase 3）。
     val sessionScrolls: SavedScrollStore get() = sessions.sessionScrolls
     init {
