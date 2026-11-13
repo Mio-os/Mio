@@ -39,7 +39,13 @@ internal fun AttachSheet(
     var inAppFiles by remember { mutableStateOf<List<InAppFile>>(emptyList()) }
 
     if (show) {
-        ModalBottomSheet(onDismissRequest = { showInApp = false; onDismiss() }) {
+        // dragHandle = null：M3 默认把手的按压发亮/长按 tooltip/点按收面板随包装层整体退役（用户令），
+        // 朴素把手作内容首元素补位（InertSheetDragHandle）
+        ModalBottomSheet(
+            onDismissRequest = { showInApp = false; onDismiss() },
+            dragHandle = null,
+        ) {
+            com.mine.minechat.feature.chat.component.InertSheetDragHandle()
             if (showInApp) {
                 InAppFilesPicker(
                     files = inAppFiles,

@@ -29,6 +29,9 @@ internal fun BackgroundJobsDialog(onDismiss: () -> Unit) {
     val jobs by viewModel.jobs.collectAsStateWithLifecycle()
     var detail by remember { mutableStateOf<BackgroundJobSnapshot?>(null) }
 
+    // 无焦点弹窗收不到返回键：详情页在场时返回 = 先回列表（否则整窗被宿主关掉）
+    androidx.activity.compose.BackHandler(enabled = detail != null) { detail = null }
+
     detail?.let { job ->
         BackgroundJobDetailDialog(job = job, onBack = { detail = null }, onDismiss = onDismiss)
         return

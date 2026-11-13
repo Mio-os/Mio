@@ -2,6 +2,7 @@ package com.mine.minechat.core.designsystem.component
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,13 +19,22 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.PopupProperties
 import com.mine.minechat.core.designsystem.R
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.style.surface
@@ -69,17 +79,38 @@ fun ModelSelectMenu(
     onDeselect: (() -> Unit)? = null,
     // 表面与触发盒同族：采样源（玻璃开 = 毛玻璃，关 = 颗粒 + 发丝描边；小面积浮层跨窗采样）
     hazeState: HazeState? = null,
+    // true = 不抢窗口焦点（聊天输入态用：键盘保持不收）。代价 = 返回键不再拦菜单，宿主需自兜「先关菜单」
+    focusless: Boolean = false,
 ) {
     // 分组键 = providerId（重名提供商不合并）；组内顺序沿用入参顺序
     val grouped = remember(models) { models.groupBy { it.providerId } }
     val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
 
+    // 页面水平居中（2026-11-13 用户令：不再跟随锚点左对齐）：零尺寸探针与 DropdownMenu 同父，
+    // 读「锚点父盒」在窗内的左缘（DropdownMenu 即以该父盒为锚），offset 把菜单中心推到窗口中心；
+    // 垂直不动，仍由锚点上方/下方自动翻面。
+    val density = LocalDensity.current
+    val windowWidthPx = with(density) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
+    var anchorLeftPx by remember { mutableStateOf(0f) }
+    Box(
+        modifier = Modifier
+            .size(0.dp)
+            .onGloballyPositioned { coords ->
+                anchorLeftPx = coords.parentCoordinates?.boundsInWindow()?.left ?: 0f
+            },
+    )
+    val centerOffsetX = with(density) {
+        ((windowWidthPx - ModelMenuWidth.toPx()) / 2f - anchorLeftPx).toDp()
+    }
+
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
+        offset = DpOffset(centerOffsetX, 0.dp),
         containerColor = Color.Transparent,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
+        properties = PopupProperties(focusable = !focusless),
     ) {
         Column(
             modifier = Modifier

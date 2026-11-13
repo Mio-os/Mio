@@ -3,6 +3,10 @@ package com.mine.minechat.feature.preset.component
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -47,6 +51,8 @@ internal fun PresetListContent(
             uiState = uiState,
             onPresetClick = onPresetClick,
             onMore = { menuFor = it },
+            // 页签形态骨架不代管滚动：本件自建滚动 + 页签条避让（工作区容器同款）
+            scrollable = true,
         )
         PresetMenuSheet(
             menuFor = menuFor,
@@ -168,6 +174,8 @@ fun PresetBody(
     uiState: PresetUiState,
     onPresetClick: (TavernPreset) -> Unit,
     onMore: (PresetListItem) -> Unit,
+    // true = 页签形态：本件自建滚动 + 悬浮页签条底部避让；独立页由 SettingsPage 骨架滚
+    scrollable: Boolean = false,
 ) {
     if (uiState.presets.isEmpty()) {
         EmptyStateHint(
@@ -176,7 +184,20 @@ fun PresetBody(
         )
     } else {
         // 卡片间距 spacingS（比骨架默认档紧一档）
-        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (scrollable) {
+                        Modifier
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = Dimens.segmentTabClearance)
+                    } else {
+                        Modifier
+                    },
+                ),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+        ) {
             uiState.presets.forEach { preset ->
                 val displayName = preset.name.ifBlank { stringResource(R.string.preset_untitled) }
                 EntityCard(

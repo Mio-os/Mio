@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -70,6 +72,8 @@ internal fun RegexGroupScreenContent(
             uiState = uiState,
             onGroupClick = onGroupClick,
             onMore = { menuFor = it },
+            // 页签形态骨架不代管滚动：本件自建滚动 + 页签条避让（工作区容器同款）
+            scrollable = true,
         )
         RegexGroupMenuSheet(
             menuFor = menuFor,
@@ -107,6 +111,8 @@ fun RegexGroupBody(
     uiState: RegexGroupUiState,
     onGroupClick: (String) -> Unit,
     onMore: (RegexGroup) -> Unit,
+    // true = 页签形态：本件自建滚动 + 悬浮页签条底部避让；独立页由 SettingsPage 骨架滚
+    scrollable: Boolean = false,
 ) {
     if (uiState.groups.isEmpty()) {
         EmptyStateHint(
@@ -115,7 +121,20 @@ fun RegexGroupBody(
         )
     } else {
         // 卡片间距用紧一档的 spacingS
-        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (scrollable) {
+                        Modifier
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = Dimens.segmentTabClearance)
+                    } else {
+                        Modifier
+                    },
+                ),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+        ) {
             uiState.groups.forEach { group ->
                 EntityCard(
                     title = group.name,

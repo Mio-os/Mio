@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -56,7 +58,7 @@ internal fun WorldBookScreenContent(
     onBookClick: (WorldBook) -> Unit,
     onExport: (String) -> Unit,
     onDelete: (String) -> Unit,
-    // true = 嵌入页签（不套 SettingsPage 骨架，已自带滚动）。
+    // true = 嵌入页签（不套 SettingsPage 骨架，列表体自管滚动）。
     embedded: Boolean = false,
 ) {
     var menuFor by remember { mutableStateOf<WorldBookListItem?>(null) }
@@ -68,6 +70,8 @@ internal fun WorldBookScreenContent(
             onCreateClick = onCreateClick,
             onBookClick = onBookClick,
             onMore = { menuFor = it },
+            // 页签形态骨架不代管滚动：本件自建滚动 + 页签条避让（工作区容器同款）
+            scrollable = true,
         )
         WorldBookMenuSheet(
             menuFor = menuFor,
@@ -112,6 +116,8 @@ fun WorldBookBody(
     onCreateClick: () -> Unit,
     onBookClick: (WorldBook) -> Unit,
     onMore: (WorldBookListItem) -> Unit,
+    // true = 页签形态：本件自建滚动 + 悬浮页签条底部避让；独立页由 SettingsPage 骨架滚。
+    scrollable: Boolean = false,
 ) {
     if (uiState.books.isEmpty()) {
         EmptyStateHint(
@@ -120,7 +126,20 @@ fun WorldBookBody(
         )
     } else {
         // 卡片间距 spacingS：列表气泡间距比骨架默认分组间距紧一档。
-        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (scrollable) {
+                        Modifier
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = Dimens.segmentTabClearance)
+                    } else {
+                        Modifier
+                    },
+                ),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+        ) {
             uiState.books.forEach { book ->
                 EntityCard(
                     title = book.name,

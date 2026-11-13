@@ -48,9 +48,15 @@ class PresetListContentLayoutTest {
         content(listOf(PresetListItem("p1", "默认预设")))
     }
 
-    // 嵌入页签形态（不套骨架，父级已自带滚动）
+    // 嵌入页签形态（不套骨架，列表体自建滚动；weight 有界高度由聚合页提供）
     @Test
     fun `预设列表页嵌入形态能完成布局`() {
         content(emptyList(), embedded = true)
+    }
+
+    // 嵌入页签有数据：滚动容器 + 页签条避让的布局冒烟
+    @Test
+    fun `预设列表页嵌入形态有数据能完成布局`() {
+        content(listOf(PresetListItem("p1", "默认预设")), embedded = true)
     }
 }

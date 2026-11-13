@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -120,10 +121,14 @@ fun MessageBubble(
                         // 消息内容表面显隐门：气泡/代码块/图片框等全部内部表面随「显示消息气泡」同开同关。
                         LocalMessageSurfaceVisible provides config.messageBubble,
                     ) {
-                        // 新渲染器（2026-11-08）：助手 = 唯一外壳气泡（折叠行+正文直排），用户走旧分派
-                        BubbleParts(
-                            renderParts = renderParts, isUser = isUser, config = config, messageId = message.id,
-                        )
+                        // 长按选字复制（官方 SelectionContainer，2026-11-13）：一条消息一个选择域，不跨气泡连选；
+                        // 只作用于 Text 家族节点——附件图/文档卡/A2UI 卡/公式 Canvas 的点按交互照常不受影响。
+                        SelectionContainer {
+                            // 新渲染器（2026-11-08）：助手 = 唯一外壳气泡（折叠行+正文直排），用户走旧分派
+                            BubbleParts(
+                                renderParts = renderParts, isUser = isUser, config = config, messageId = message.id,
+                            )
+                        }
                     }
                     // 交付栏：气泡下方单行胶囊带（空集零占位；旧消息流交付卡待统一退役）
                     val deliverables = remember(renderParts) {

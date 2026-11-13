@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.chat.background
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.CornerCountBadge
 import com.mine.minechat.core.designsystem.icon.AppIcons
@@ -108,6 +110,9 @@ private fun BackgroundCenterEntry(
     val sessionStatus by viewModel.sessionStatus.collectAsStateWithLifecycle()
     var expanded by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<BackgroundDialog?>(null) }
+    // 无焦点菜单/弹窗收不到返回键：开着时由本件兜「先关」（否则返回会直接 pop 聊天页）
+    BackHandler(enabled = expanded) { expanded = false }
+    BackHandler(enabled = dialog != null) { dialog = null }
 
     val runningSubagents = children.count { it.id in runningIds }
     val runningJobs = jobs.count { it.state == "running" }
@@ -154,6 +159,8 @@ private fun BackgroundCenterEntry(
             containerColor = Color.Transparent,
             tonalElevation = 0.dp,
             shadowElevation = 0.dp,
+            // 不抢焦点 = 键盘在场也不收（顶栏后台中心是输入态可达的快捷面板）
+            properties = PopupProperties(focusable = false),
         ) {
             Column(
                 // 宽度动态撑开：取「最宽那一行」的自然宽，各行 fillMaxWidth ⇒ 状态列对齐成一条；只做上限保护

@@ -17,13 +17,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.MemorySessionList
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.chat.R
+import com.mine.minechat.feature.chat.component.FocuslessScrimDialog
 import org.koin.androidx.compose.koinViewModel
 
 // 二级弹窗高度帽：列表超长在弹窗内滚动，不铺满全屏
@@ -50,17 +49,15 @@ internal fun BackgroundCenterDialogHost(
     }
 }
 
-// 弹窗壳：圆角面 + 标题行（关闭钮）+ 高度帽内容区；宽度 = 侧边栏同口径（屏宽 80%，Dialog 默认宽度关闭）
+// 弹窗壳：圆角面 + 标题行（关闭钮）+ 高度帽内容区；宽度 = 侧边栏同口径（屏宽 80%）。
+// 壳 = FocuslessScrimDialog（不抢窗口焦点：键盘在场不收）；返回键由宿主 BackHandler 兜（后台中心持有弹窗态）。
 @Composable
 internal fun BackgroundDialogScaffold(
     title: String,
     onDismiss: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
+    FocuslessScrimDialog(onDismiss = onDismiss) {
         Surface(
             shape = MaterialTheme.shapes.large,
             tonalElevation = 6.dp,

@@ -4,8 +4,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -39,9 +41,15 @@ fun WorldBookListHost(
 
     var showCreateDialog by remember { mutableStateOf(false) }
 
+    // 令牌消费水位（saveable，与令牌同寿命）：只认「自增」的边沿，返回本页不重放旧令牌
+    var consumedToken by rememberSaveable { mutableIntStateOf(0) }
+
     // 令牌自增即开窗（独立页用自己的 onCreateClick，令牌恒 0 不触发）
     androidx.compose.runtime.LaunchedEffect(createToken) {
-        if (createToken > 0) showCreateDialog = true
+        if (createToken > consumedToken) {
+            consumedToken = createToken
+            showCreateDialog = true
+        }
     }
 
     // 书导出两段式：VM 序列化暂存 → SAF 选择文件 → 回调写入，成功/失败均提示

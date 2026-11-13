@@ -4,8 +4,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -28,9 +30,15 @@ fun RegexGroupListHost(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showCreateDialog by remember { mutableStateOf(false) }
 
+    // 令牌消费水位（saveable，与令牌同寿命）：只认「自增」的边沿，返回本页不重放旧令牌
+    var consumedToken by rememberSaveable { mutableIntStateOf(0) }
+
     // 顶栏「+」在聚合页侧：令牌自增即开窗
     androidx.compose.runtime.LaunchedEffect(createToken) {
-        if (createToken > 0) showCreateDialog = true
+        if (createToken > consumedToken) {
+            consumedToken = createToken
+            showCreateDialog = true
+        }
     }
     val snackbarState = rememberAppSnackbarState()
     val context = LocalContext.current

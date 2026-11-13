@@ -2,17 +2,20 @@ package com.mine.minechat.feature.chat.background
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,9 +29,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.feature.chat.R
+import com.mine.minechat.feature.chat.component.FocuslessScrimDialog
 import org.koin.androidx.compose.koinViewModel
 
 // 子代理行私有尺寸（集中声明）：行内边距 / 运行中小圆点
@@ -77,28 +82,47 @@ internal fun BackgroundSubagentsDialog(
         }
     }
 
-    // 删除确认（删子会话连带消息与附属数据，两级：长按菜单 → 确认弹窗）
+    // 无焦点弹窗收不到返回键：确认在场时返回 = 先关确认
+    androidx.activity.compose.BackHandler(enabled = deleteTarget != null) { deleteTarget = null }
+
+    // 删除确认（删子会话连带消息与附属数据，两级：长按菜单 → 确认弹窗）；
+    // 壳 = FocuslessScrimDialog：宿主弹窗已无焦点，确认同口径（键盘/焦点链全程不断）
     deleteTarget?.let { target ->
-        AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            title = { Text(stringResource(R.string.chat_subagent_delete_title)) },
-            text = { Text(stringResource(R.string.chat_subagent_delete_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.deleteSubagent(target.id)
-                        deleteTarget = null
-                    },
-                ) {
-                    Text(stringResource(R.string.drawer_delete))
+        FocuslessScrimDialog(onDismiss = { deleteTarget = null }) {
+            Surface(
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.widthIn(min = 280.dp, max = 560.dp),
+            ) {
+                Column(modifier = Modifier.padding(24.dp)) {
+                    Text(
+                        text = stringResource(R.string.chat_subagent_delete_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
+                    Text(
+                        text = stringResource(R.string.chat_subagent_delete_message),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 16.dp, bottom = 24.dp),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(onClick = { deleteTarget = null }) {
+                            Text(stringResource(R.string.chat_config_dialog_cancel))
+                        }
+                        TextButton(
+                            onClick = {
+                                viewModel.deleteSubagent(target.id)
+                                deleteTarget = null
+                            },
+                        ) {
+                            Text(stringResource(R.string.drawer_delete))
+                        }
+                    }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) {
-                    Text(stringResource(R.string.chat_config_dialog_cancel))
-                }
-            },
-        )
+            }
+        }
     }
 }
 
@@ -143,7 +167,12 @@ private fun SubagentRow(
                 )
             }
         }
-        DropdownMenu(expanded = menuExpanded, onDismissRequest = onMenuDismiss) {
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = onMenuDismiss,
+            // 不抢焦点：宿主弹窗已 decorative，行菜单同口径（键盘/焦点链全程不断）
+            properties = PopupProperties(focusable = false),
+        ) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.drawer_delete)) },
                 onClick = onDeleteClick,

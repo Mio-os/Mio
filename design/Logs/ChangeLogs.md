@@ -11,6 +11,64 @@
 - **改动（单点引用替换）**：`HomeBottomBar.kt` `HomePlusCircle` 内 `AppIcons.Add` → `AppIcons.Chat_Text`（圆角气泡+两行文字，`Ic_Chat_Text`）；圆钮几何（48dp 圆 / 网兜曲线 / 圆心 46dp 锚）、primary tint、contentDescription（`home_tab_new`「新建」）全不动。FILETREE 同步清三处过时描述（HomeScreen「点 +」→「点中间圆钮（聊天气泡图标）」；HomeBottomBar「②中间 + 独立圆」→「②中间独立圆钮（图标 = Chat_Text 聊天气泡）」；「整页缩放焦点即 + 中心」→「即圆钮中心」）。
 - **验证**：`:app:compileDebugKotlin` + `lineGate` 全绿（未出包）；真机验收：home 底栏中间圆钮显示聊天气泡、点按出栈回聊天页、左右页签高亮互不干扰。
 
+## 2026-11-13 · sheet 把手三拍「还原」（用户驳二拍）：M3 原装 = 32×4 横条，白块（按压涟漪）一并还原
+
+- **二拍翻案**：二拍把把手画成 4×48 竖条（outline 色、零按压反馈），用户驳回——「要的是横条，白块给我还原」。复核字节码发现二拍接错线：`VerticalDragHandle`（4×48 竖条）**不是** ModalBottomSheet 的默认；真正默认 = `BottomSheetDefaults.DragHandle`（单例 lambda 实证）：**32×4 横条 + onSurfaceVariant 色 + 上下各 22dp 留白（padding(vertical 22dp)）**；「白块」= 共享布局包装层 `clickable` 的 bounded ripple（宿主 = 全宽 × 48dp 把手区，按压白色高亮即此）。
+- **改动**：`InertSheetDragHandle` 按 M3 原装还原——横条 32×4（onSurfaceVariant）+ 22/22 留白 + 按压白块（`clickable(interactionSource, indication = ripple())`，宿主 = 全宽 × 把手区，与 M3 包装层同构）；**两行为维持删除不还原**：长按 tooltip、点按收面板（onClick 空操作）。AttachSheet / MessageMoreSheet 两消费处自动同款。
+- **验证**：`:app:compileDebugKotlin` + `:feature:chat:testDebugUnitTest` + `lineGate` + `assembleRelease` 全绿；出包 `minechat-release-20261113-12-36.apk`（已收档 装机包/；已装机 ca772abf，adb install -r 数据保留）；真机验收：附件/更多面板把手 = 居中横条、上下留白 22dp 档、按住出白色高亮块、松手消失、点按不收面板、长按无 tooltip、下滑收面板照常。
+
+## 2026-11-13 · sheet 把手二拍：几何照 M3（4×48 竖条 + 上下各 22dp 留白），按压仍零反馈
+
+- **案情**：把手去交互后用户观感「矮了」。反编译 material3-android 1.5.0-beta01 AAR（javap 读常量）实证：旧默认把手区 = 22 + 48（Expressive 竖条，按压 12×52 变宽变色即「白条」）+ 22 = **92dp**，昨晚补位件只有 12 + 4 + 8 = **24dp**——变矮真因 = 包装层 padding(vertical 22dp) + 48dp 竖条本体随 `dragHandle = null` 一起消失；白色高亮是按压涂装、不占静止高度，非原因。
+- **改动**：`InertSheetDragHandle` 几何对齐 M3——32×4 横胶囊 → **4×48 竖条**（CircleShape 全圆头 = CornerFull 同款），padding 12/8 → **22/22**（BottomSheetDefaults.DragHandle 同款 vertical 22dp），静止色 onSurfaceVariant@40% → **colorScheme.outline**（DragHandleTokens 静止槽）。交互维持零：无按压态/无水纹/无 tooltip/无点按收面板——按住不出任何白条（用户令）。AttachSheet / MessageMoreSheet 两消费处自动同款。
+- **验证**：`:app:compileDebugKotlin` + `:feature:chat:testDebugUnitTest` + `lineGate` + `assembleRelease` 全绿；出包 `minechat-release-20261113-12-27.apk`（已收档 装机包/；已装机 ca772abf，adb install -r 数据保留）；真机验收：附件/更多面板把手 = 细竖条、上下留白恢复 92dp 档、按住无任何发白/变宽、下滑收面板照常。
+
+## 2026-11-13 · sheet 把手去交互（用户令）：按压发亮/长按 tooltip/点按收面板三行为根除
+
+- **案情**：附件面板顶部拖拽把手——点一下「亮一下」（M3 `VerticalDragHandle` 自带按压态：形状/尺寸/颜色切 pressed 变体 + ripple），长按弹「拖拽手柄」tooltip（`DragHandleWithTooltip`），展开态点按还会收面板（包装层 `clickable`）。三行为全部源自 M3 默认把手的包装层，用户令全禁。
+- **修法**：`ModalBottomSheet(dragHandle = null)`——包装层（clickable + tooltip + 默认把手的按压态）随 null **整体消失**，三行为同源根除；新建 `InertSheetDragHandle`（纯视觉 32×4dp 圆头胶囊，零手势）作 sheet 内容首元素补位。把手区域无手势 ⇒ 下滑收面板/拖拽照常（事件直落 sheet Surface 的 draggable）。附件面板（`AttachSheet`）与消息「更多」面板（`MessageMoreSheet`）两处同款把手一并处理。
+- **验证**：`:app:compileDebugKotlin` + `:feature:chat:testDebugUnitTest` + `lineGate` 全绿（未出包）；真机验收：点把手不亮、长按无 tooltip、点把手不收面板、下滑收面板照常、把手外观（居中细条）可接受。
+
+## 2026-11-13 · 模型选择菜单改页面水平居中（不再跟随锚点左对齐）
+
+- **用户裁定**：菜单此前锚点左对齐（聊天页贴 chip、设置页贴各行胶囊），各页位置不一致；统一改**窗口水平居中**。
+- **实现**：`ModelSelectMenu` 内加零尺寸探针 Box（与 DropdownMenu 同父），`onGloballyPositioned` 读**锚点父盒**窗内左缘（`parentCoordinates.boundsInWindow().left`——DropdownMenu 即以该父盒为锚，与父布局类型无关），按 `offset = (窗宽 − 320dp)/2 − 锚点左缘` 把菜单中心推到窗口中心；**垂直不动**（仍锚点上方/下方自动翻面：聊天页从 chip 上方长出、设置页在行附近弹）。8 个消费页（聊天/全局配置/自动化两处/助手配置/知识库/压缩页）经同一组件自动统一。
+- **验证**：`:app:compileDebugKotlin` + `:core:designsystem` / `:feature:chat` 单测 + `lineGate` 全绿（未出包）；真机验收：各页开菜单均水平居中、聊天页从输入区上方长出、设置页在行附近上下翻面。
+
+## 2026-11-13 · 模型 chip 两叉退役：单击直进模型选择
+
+- **用户裁定**：点模型 chip 的意图 90% 是换模型，先过「思考/模型」两叉每回多付一步；思考入口已在长按配置盒（带当前档位值摘要），两叉里的思考叉属重复 UI，砍。
+- **改动**：`ModelChipMenu` 重写——删两叉容器（52dp 双槽 + `ChipPage` 三态 + 其 focusless DropdownMenu + 思考弹窗挂载），chip 单击直接开 `ModelSelectMenu`（focusless 保留：键盘在场不收、浮输入框上方、BackHandler 兜返回先关菜单）；`thinking` / `onThinkingLevelSelect` 两参随删，`ComposerBar` 调用点瘦身（`bindings.thinking` / `bindings.onThinkingLevelSelect` 仍服务配置盒，`ComposerBindings` 不动）。
+- **思考唯一入口** = 长按胶囊 → 配置盒 →「思考」行（同一个 `ThinkingLevelDialog`，行为不变）。
+- **测试**：`ModelChipMenuLayoutTest` 改钉「点 chip 直接出菜单」（LazyColumn 固有宽度闪退回归点保留在新路径上）。
+- **验证**：`:app:compileDebugKotlin` + `:feature:chat:testDebugUnitTest` + `lineGate` 全绿（未出包）；真机验收：点 chip 直出模型列表、选完即收、键盘在场不收、返回键先关菜单、配置盒思考行照常。
+
+## 2026-11-13 · 消息正文长按选字复制（官方 SelectionContainer）
+
+- **改动（单点）**：`MessageBubble.kt` 在 `CompositionLocalProvider`（流式门 + 表面门）内、`BubbleParts` 外包一层官方 `SelectionContainer`——长按正文/段落/代码块文字即进系统选字（拖选柄 + 工具条复制/全选），用户与助手消息同款；一条消息一个选择域（不跨气泡连选——聊天 App 通例）。
+- **作用域**：只作用于 Text 家族节点；附件图/文档卡/A2UI 卡的点按交互不受影响；公式块走 Canvas 栅格化 = 选择盲区（已知，见缺陷清单）。
+- **已知缺陷清单（仅记录待裁，未修）**：① 触发手势写死长按，无法改双击——与「长按气泡弹操作菜单」（方案 B）天然冲突，要共存只能 vendored 抽官方选择源码改手势（KurobaTextSelection 同路）；② 工具条菜单项写死复制/粘贴/剪切/全选四项，`LocalTextToolbar` 只能换皮不能加自定义项（如「复制显示文本」）；③ 全量注册性能：容器内每个 Text 节点都注册 SelectionRegistrar，长消息多段落开销待真机观察（掉帧再议 vendored/bettertext）；④ 选择手柄图标不可定制（只能改色）；⑤ 嵌套容器语义糙（内层把文字从外层拿走，官方无防嵌套门；当前消息体无嵌套场景）；⑥ 公式 Canvas 自绘选不了（兜底方向 = 公式块加「复制 LaTeX 源码」入口）。
+- **验证**：`:app:compileDebugKotlin` + `:feature:chat:testDebugUnitTest` + `lineGate` 全绿（未出包）；真机验收点：长按消息文字出选字柄并能复制、代码块文字可选、链接点击不误触选字、流式生成中长按不炸、长消息列表滚动不掉帧。
+
+## 2026-11-13 · 输入态浮层不收键盘（A 路线）+ 抽屉打开收键盘
+
+- **案情一（键盘被弹层抢走）**：输入框聚焦时点模型 chip / 长按配置盒 / 思考档位 / 顶栏后台中心，键盘先收再弹层——根因 = M3 `DropdownMenu` 默认 `PopupProperties(focusable = true)`（弹出即新窗口抢焦点）与 Dialog/AlertDialog 窗口固有抢焦点。
+- **修法（菜单类 = 参数级）**：`ModelChipMenu` 两叉、`ConfigBoxMenu` 主菜单/执行模式二级、`BackgroundCenterButton` 菜单全部传 `PopupProperties(focusable = false)`；`ModelSelectMenu`（公共件，8 消费页）加 `focusless` 参默认 false，仅聊天 `ModelChipMenu` 传 true（其余页返回键拦菜单行为不变）。
+- **修法（弹窗类 = 换壳）**：本版 Compose `DialogProperties` **已无 `decorative`**（编译实证：候选构造无焦点控制项）⇒ Dialog/AlertDialog 无法参数化关抢焦点。新建 `FocuslessScrimDialog`（focusless `Popup` + 全屏遮罩点外即关 + 居中卡，内容层自吞点按防误关）统一换壳：`ThinkingLevelDialog`（重建居中卡 320dp + 滑条 + 完成）、`BackgroundDialogScaffold`（子代理/任务/沉淀/任务详情四弹窗共用壳）、子代理删除确认。
+- **返回键兜底（focusless 收不到系统返回）**：`ModelChipMenu`（page 开着即关）、`ConfigBoxMenus`（open 即关）、`BackgroundCenterButton`（菜单/弹窗两级各一条）、`BackgroundJobsDialog`（详情返回先回列表）、`BackgroundSubagentsDialog`（确认返回先关确认）。
+- **案情二（该收的不收）**：键盘在场开侧边栏，键盘不收、压在抽屉底下。修法：`ChatScreen` 持 `drawerState` 处 `snapshotFlow(targetValue)` → Open 即 `keyboard.hide()`（菜单钮/左缘手势皆覆盖；焦点保留，关抽屉后点输入框照常唤起）。
+- **不动清单（有意保留抢焦点）**：自带文本输入的弹窗（AskUser/MessageEdit/Rename/TextInput/SingleOptionPicker——它们需要自己的键盘）；`AttachSheet`/`MessageMoreSheet`（ModalBottomSheet 无 focusless 参数，要改 = B 路线自绘，另行裁定）；抽屉内菜单（抽屉打开即已收键盘，保留 focusable 让返回键先关菜单）；全屏内容查看器（图片预览/代码查看）。
+- **验证**：`:app:compileDebugKotlin` + `:feature:chat` / `:core:designsystem` 单测 + `lineGate` 全绿；真机验收点：键盘在场依次开模型菜单/思考弹窗/后台中心菜单与二级窗（键盘全程不收、菜单浮输入框上方）、返回键逐级先关浮层、抽屉打开键盘即收。
+
+## 2026-11-13 · 提示注入聚合页两案收口：新建令牌重放（边沿消费）+ 三页签滚动缺失（工作区容器同款）
+
+- **案情一（新建弹窗重放）**：「提示注入」页点「+」新建预设 → 进详情 → 返回列表，新建弹窗又自动弹出。根因 = 令牌 `presetToken` 用 `rememberSaveable`（跨导航存活），而 `PresetListHost` 的 `LaunchedEffect(createToken) { if (createToken > 0) … }` 把「电平」当「边沿」用：返回本页重新组合时 effect 必然重跑一次，旧令牌（>0）再次命中 → 重放最后一次事件。世界书/正则两个 Host 同款写法，同潜伏。
+- **修法一（边沿消费水位）**：三个 Host（`PresetListHost` / `WorldBookListHost` / `RegexGroupListHost`）各加 `consumedToken`（`rememberSaveable`，与令牌同寿命）；effect 只认 `createToken > consumedToken` 的自增边沿，消费后水位跟上——返回本页时水位与令牌一同恢复，旧令牌不再重放；独立页令牌恒 0 照旧不触发。
+- **案情二（页签无法滚动）**：`SettingsTabsPage` 骨架不代管滚动（页签内滚由内容自管），而三个嵌入列表体（`PresetBody` / `WorldBookBody` / `RegexGroupBody`）是裸 `Column`——无滚动容器、无有界高度、无页签条避让，内容超屏即裁、顶栏折叠也不生效。
+- **修法二（工作区容器同款三件套）**：`PromptInjectionScreen` 页签容器 Box 改 `weight(1f) + fillMaxWidth + pageSideInset + 顶距 spacingM`（对齐 `WorkEnvDetailContent` 的 `tabModifier` 口径）；三个 Body 加 `scrollable` 参，嵌入分支传 `true` 时列表 Column 自建 `verticalScroll` + 底部 `segmentTabClearance`（同 `WorkEnvFilesTab`）；独立页路径（`SettingsPage` 骨架滚）与空态（不进滚动容器、`fillMaxSize` 需有界）行为不变。
+- **测试**：三个布局冒烟测试各补「嵌入形态有数据」一条（滚动容器 + 避让路径入冒烟覆盖）；世界书测试 helper 收 `embedded` 参统一入口。
+- **验证**：`:app:compileDebugKotlin` 绿；`:feature:preset / :feature:worldbook / :feature:regex` 三模块 `testDebugUnitTest` 全绿；`lineGate` 硬门绿（软上限警告均为既有文件）。观感归用户真机验收（三页签可滚、末卡不被页签条盖、返回不再弹新建）。
+
 ## 2026-11-13 · 取证探针 BackProbe：VIVO iQOO13 全页面侧滑返回失灵案断链定位
 
 - **案情**：iQOO 13（Android 17 / OriginOS 7）全 app 侧滑返回失灵（左右缘皆无响应、所有页面），OPPO 正常机一切正常。Android 16+ targetSdk 36 起返回派发只走 OnBackInvokedCallback 新链（onBackPressed / KEYCODE_BACK 均停摆，业界多框架同枪），疑断链在 nav3 1.3.0-alpha04 内部回调链或 androidx 桥接/OEM 层；自带 LogCat 取证 app 进程内一片死寂（仅「Close vivo delay for GC JIT」ART 噪声行），因 framework 派发成功路径本不打日志，「死寂」无法区分「没派发」与「派发了被静默吞掉」。

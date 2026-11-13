@@ -11,6 +11,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import com.mine.minechat.core.designsystem.component.LocalNavForeground
@@ -147,6 +149,15 @@ fun ChatScreen(
     // 侧边栏打开时返回键优先关抽屉，避免落到返回栈把根页 Chat pop 掉退出 App。
     // 栈顶门：push 配置子页转场期间若抽屉开着，以 LocalNavForeground 加门，非栈顶时禁用。
     BackHandler(enabled = drawerState.isOpen && LocalNavForeground.current) { scope.launch { drawerState.close() } }
+
+    // 抽屉打开（菜单钮或左缘手势）即收键盘：侧边栏是导航面，不该压在键盘底下继续显示；
+    // 输入框焦点保留（不 clearFocus），关抽屉后点输入框照常唤起。
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(drawerState) {
+        snapshotFlow { drawerState.targetValue }.collect { target ->
+            if (target == DrawerValue.Open) keyboard?.hide()
+        }
+    }
 
     // ===== 富内容宿主穿线：协调器 + 激活器两个 Local 盖住整棵会话树（不捅穿五层参数链） =====
     val richHost: RichContentHost = koinInject()

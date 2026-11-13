@@ -1,7 +1,7 @@
 package com.mine.minechat.navigation
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -68,11 +68,14 @@ fun PromptInjectionScreen(
         selectedTab = tab,
         onTabSelect = { tab = it },
     ) { animatedTab ->
-        // 骨架无框：三个列表体与各自独立页共用（独立页由 SettingsPage 给框），页签形态由本页统一收口水平边距
+        // 骨架无框：三个列表体与各自独立页共用（独立页由 SettingsPage 给框），页签形态由本页统一收口水平边距；
+        // 工作区容器同款逻辑：weight 钉有界高度 + 顶距，页签体内自建滚动（SettingsTabsPage 骨架不代管滚动）
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = Dimens.pageSideInset),
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = Dimens.pageSideInset)
+                .padding(top = Dimens.spacingM),
         ) {
             when (animatedTab) {
                 0 -> PresetListHost(

@@ -47,9 +47,15 @@ class RegexGroupScreenLayoutTest {
         content(listOf(RegexGroup(id = "g1", name = "去思维链套装", scriptCount = 2)))
     }
 
-    // 嵌入页签形态（不套骨架）
+    // 嵌入页签形态（不套骨架，列表体自建滚动；weight 有界高度由聚合页提供）
     @Test
     fun `正则组列表页嵌入形态能完成布局`() {
         content(emptyList(), embedded = true)
+    }
+
+    // 嵌入页签有数据：滚动容器 + 页签条避让的布局冒烟
+    @Test
+    fun `正则组列表页嵌入形态有数据能完成布局`() {
+        content(listOf(RegexGroup(id = "g1", name = "去思维链套装", scriptCount = 2)), embedded = true)
     }
 }

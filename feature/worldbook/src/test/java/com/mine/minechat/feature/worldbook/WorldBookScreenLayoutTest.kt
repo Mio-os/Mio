@@ -16,7 +16,7 @@ class WorldBookScreenLayoutTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun content(books: List<WorldBookListItem>) {
+    private fun content(books: List<WorldBookListItem>, embedded: Boolean = false) {
         compose.setContent {
             MineChatTheme {
                 WorldBookScreenContent(
@@ -26,6 +26,7 @@ class WorldBookScreenLayoutTest {
                     onBookClick = {},
                     onExport = {},
                     onDelete = {},
+                    embedded = embedded,
                 )
             }
         }
@@ -44,22 +45,15 @@ class WorldBookScreenLayoutTest {
         content(listOf(WorldBookListItem("w1", "主线设定集")))
     }
 
-    // 嵌入页签形态（不套骨架，父级自带滚动）。
+    // 嵌入页签形态（不套骨架，列表体自建滚动；weight 有界高度由聚合页提供）。
     @Test
     fun `世界书列表页嵌入形态能完成布局`() {
-        compose.setContent {
-            MineChatTheme {
-                WorldBookScreenContent(
-                    uiState = WorldBookUiState(books = emptyList()),
-                    onBack = {},
-                    onCreateClick = {},
-                    onBookClick = {},
-                    onExport = {},
-                    onDelete = {},
-                    embedded = true,
-                )
-            }
-        }
-        compose.waitForIdle()
+        content(emptyList(), embedded = true)
+    }
+
+    // 嵌入页签有数据：滚动容器 + 页签条避让的布局冒烟。
+    @Test
+    fun `世界书列表页嵌入形态有数据能完成布局`() {
+        content(listOf(WorldBookListItem("w1", "主线设定集")), embedded = true)
     }
 }

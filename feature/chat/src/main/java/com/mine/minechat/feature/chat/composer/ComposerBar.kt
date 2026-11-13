@@ -119,8 +119,6 @@ fun ComposerBar(
             modelChip = {
                 ModelChipMenu(
                     modelName = bindings.modelName,
-                    thinking = bindings.thinking,
-                    onThinkingLevelSelect = { if (!readOnly) bindings.onThinkingLevelSelect(it) },
                     models = bindings.chatModels,
                     currentModelId = bindings.currentModelId,
                     onSelect = { if (!readOnly) bindings.onModelSelect(it) },
