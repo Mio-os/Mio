@@ -63,9 +63,22 @@ class AgentLoop<I>(
         var step = 0
         try {
             var messages = ports.assemble(0, input)
+            // 逐请求重拼（REQ 级实时注入）：prefixLen = 上次组装产物条数，其后全部是本 RUN 在飞尾巴
+            // （assistant 工具调用 / 工具结果 / 插话）。prefixFrozen = 本 RUN 已被轮间瘦身或溢出恢复
+            // 改写过消息表——再重拼会冲掉清旧占位与摘要行，并可能每步重复触发摘要调用。
+            var prefixLen = messages.size
+            var prefixFrozen = false
             // 首步前端口不支持注入时推迟领取（步末收口支再处理），防步首重复 claim 死循环
             var deferSteer = false
             while (true) {
+                // ★ 每个 REQ 都按当时的库真值重拼前缀（预设/世界书/正则/角色卡/记忆/技能/模型宏），
+                // 只替换前缀区段、原样接回本 RUN 尾巴——历史与工具配对结构不动（ST 每请求现注入语义）。
+                if (step > 0 && !prefixFrozen) {
+                    val tail = messages.subList(prefixLen, messages.size).toList()
+                    val fresh = ports.assemble(step, input)
+                    messages = fresh + tail
+                    prefixLen = fresh.size
+                }
                 val checkSteer = !deferSteer
                 deferSteer = false
                 // 步首领取立即插话（上一步工具已回填完）：注入后本步请求带上——不结束轮次、不经宿主投递。
@@ -122,7 +135,11 @@ class AgentLoop<I>(
                 }
                 val result = ports.request(step, messages)
                 // 端口回传的改写消息表立刻接管，下一步看到的就是它
-                result.rewritten?.let { messages = it }
+                // （改写 = 溢出恢复等结构性变更 ⇒ 本 RUN 停止重拼，避免与压缩产物打架）
+                result.rewritten?.let {
+                    messages = it
+                    prefixFrozen = true
+                }
 
                 recorder.assistantMessage(info.sessionId, step, result.text, result.toolCalls.map { it.id })
                 recorder.stepEnd(info.sessionId, step, result.usage)
@@ -162,7 +179,11 @@ class AgentLoop<I>(
                     )
                 }
                 messages = messages + (result.assistant ?: assistantMessage(result)) + tools.messages
-                messages = ports.beforeNextStep(step, messages)
+                val shrunk = ports.beforeNextStep(step, messages)
+                // 瘦身真改动了结构（清旧占位/前缀摘要）⇒ 本 RUN 冻结重拼：
+                // 重拼会以原始尾部覆盖压缩产物，且越线 RUN 会每步重复触发摘要调用。
+                if (shrunk != messages) prefixFrozen = true
+                messages = shrunk
             }
         } catch (e: CancellationException) {
             listener.onTurnAborted()

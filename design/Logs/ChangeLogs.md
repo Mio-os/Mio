@@ -1,3 +1,18 @@
+## 2026-11-14 · REQ 级重拼注入（M1）：每个请求开局现读重拼前缀，配置改完下一个请求即生效
+
+- **背景（用户裁定）**：配置类工具（让 AI 改助手/预设/世界书/正则）要「改的才有意义」，前提是注入在**请求粒度**成立。取证现状：`AgentLoop` 只在回合开局 `ports.assemble(0, input)` 拼一次（此后只 append 工具回填），`assemble` 的 `step` 形参从未在 step>0 使用；真冻结的只有**采样 + 提示词前缀**；`ChatPromptAssembler` 本身已是「每次调用现读全部库」的纯函数——即管线是热的、只是没人每步调。外部对拍：DSH 每步 `systemPrompt.assemble` 重渲染后经 `project` 差量落 `system/message`（事件账本架构的必需层），ZCode 每回合冻结前缀、仅在换模型/guide/回退/配置变更时 `rebuildContextPrefix`（`system-prompt-contract.md` 明文）。MineChat 提示词是请求时刻派生的**非账本事实**（2026-09 已立「注入是请求时刻的临时组装行为」），故直接重算即可，**不引投影层**。
+- **改动（5 文件 + 1 新测试）**：
+  - `AgentLoop.runTurn`：回合开局记 `prefixLen`；**每个请求开局**（step>0 且未冻结）`tail = messages.subList(prefixLen, size)` → `fresh = ports.assemble(step, input)` → `messages = fresh + tail`、`prefixLen = fresh.size`——只换前缀、尾巴原样，历史与工具配对结构不动（插话在重拼后领取追加，天然落尾巴）。
+  - **冻结规则（`prefixFrozen`，两条触发）**：① `beforeNextStep` 返回结构与入参不等（轮间瘦身真动手：清旧占位/前缀摘要）⇒ 冻结；② `result.rewritten != null`（溢出恢复改写消息表）⇒ 冻结。理由：重拼会以原始尾部覆盖压缩产物，且越线 RUN 会每步重复触发摘要调用（烧钱）；冻结后行为与改前逐字节一致。判据用 `PromptMessage` data class 结构相等（未越线时 `shrinkIfNeeded` 原样返回，不误冻结）。
+  - `AgentPorts.assemble` 契约成文：每个 REQ 开局都调一次、实现方每次现读库、返回完整消息表（前缀+历史+输入）。
+  - `ChatGenerationRunner.generate` + `generateWithPresenter` 加可空 `assistantRefresher: (suspend () -> Assistant)?`；assembler 内 `assistantRefresher?.invoke() ?: assistant`——**角色卡/背景/备用开场白改动下一个请求即生效**；助手被中途删 = 实现方返回 null ⇒ 回落冻结快照（本 RUN 用旧卡跑完，不炸）。
+  - 三条主聊天管道接入（`TurnPipelines.send` UI 主路径 / `SendTurnPipeline.runSend` 程序化 / `TurnPipelines.regenerate`），实现 = `resolver.resolve(...) as? Resolved`；**子代理刻意不接**（spec 全冻结口径不变，重拼产出与冻结值相同，零行为漂移）。
+- **顺带修掉**：轮内换模型后 `{{model}}` 宏过期（2026-11-08 T8.2 记的知情边界）——重拼用 `cur.model.wireId` 现值，自动清零；预设采样参数也随每步重算（端口 `sampling` 每次 assemble 覆盖）。
+- **验证**：`:core:agent:test` 全绿（新增 `AgentLoopReassembleTest` 4 例：每请求重组装且新前缀接回尾巴 / 轮间瘦身改写后冻结 / 溢出恢复改写后冻结 / 插话跨重拼只出现一次；`FakeAgentPorts` 加 `onAssemble` + `assembledSteps`）+ `:core:kernel:test` + `:feature:chat:testDebugUnitTest` + `:app:compileDebugKotlin` + `lineGate` 全绿；按用户令**未出包未装机**。
+- **预期收益（真机待验）**：生成中改预设/世界书/正则/角色卡 ⇒ 下一个工具轮请求即带新内容，logcat `prompt/assembled`（每步事件）可直证；越线 RUN 保持原行为。
+- **文档**：`docs/提示词组装管线流程图.md` 结论②与文件索引同任务修订（该文此前「每步重新组装」的表述与代码不符，现已成真并补冻结规则）；FILETREE 六处同步（AgentLoop/AgentPorts/ChatGenerationRunner 条目 + 新测试文件 + FakeAgentPorts 夹具 + 测试计数）；`docs/待办清单.md` 立 #89（M1 落地、M2 工具面待开工）。
+- **知情项**：`{{time}}/{{random}}` 等动态宏随每步重掷 ⇒ 用了它们的预设前缀每步变（缓存 miss，ST 同款语义；要钉死可加 RUN 级 `nowProvider`，未做）；大世界书每步全扫（毫秒级，先不记忆化）；越线 RUN 冻结重拼 = 配置改动顺延下一轮（回执须如实告知）。
+
 ## 2026-11-13 · 后台作业完成事件喂回：bg_run 终态投 AgentEvent，补齐「做完喊一声」缺口（用户批准方案后实施）
 
 - **背景（用户裁定）**：对拍 DSH/ZCode 后确认差异——后台命令完成后 DSH 走会话事件主动通知模型，MineChat 的 `workenv_bg_run` 完成后静默（只写 `bg/<id>.log` + 内存态翻终态），模型只能靠自己轮询 `bg_status/bg_output`；而 `AgentEventBus → AgentEventWiring → kernel.submit` 管道已为子代理接通，`AgentEvent.Source.BACKGROUND` 枚举早已预留——缺的只是上游投事件这一段线。用户拍板：A = 事件不带输出体（只报状态+取货路径）；B = CANCELLED 不投（取消者已知：工具结果/后台中心面板）。

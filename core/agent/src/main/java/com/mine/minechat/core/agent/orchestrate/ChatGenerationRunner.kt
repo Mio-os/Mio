@@ -82,6 +82,9 @@ class ChatGenerationRunner(
         sessionModelId: String? = null, // 本会话的模型（会话级权威，见 [resolveModelId]）
         // 每步现读整个会话行的取值口——中途改模型/注入模式/采样/工具下一步立刻生效；null = 冻结模式（测试/headless）
         sessionRefresher: (suspend () -> com.mine.minechat.core.model.ChatSession?)? = null,
+        // 每步现读助手行的取值口——改角色卡/背景/备用开场白下一个请求即生效；null = 本 RUN 冻结（子代理/测试）。
+        // 助手被中途删除时实现方返回 null，回落冻结快照（本 RUN 用旧卡跑完，不炸）。
+        assistantRefresher: (suspend () -> Assistant?)? = null,
         // 步边界领到插话的段切换动作（落 user 行 + 登记新段在飞态 + 换落库锚）；null = 不支持轮内注入（回退收段）。
         onSteerClaimed: (suspend (List<com.mine.minechat.core.agent.PendingInput>) -> Unit)? = null,
         // 按轮系统提示覆盖（流程分支路由指令通道，2026-11-12 随节点 SIMPLE 槽退役改用途）：非空时作为首条 system 消息注入；空 = 无覆盖
@@ -135,11 +138,14 @@ class ChatGenerationRunner(
             assistant = assistant,
             identity = identity,
             resolveTurn = resolveTurn,
-            // ST 组装留在这里（消费者侧）：运行时只收「采样快照 + 扁平消息表」
+            // ST 组装留在这里（消费者侧）：运行时只收「采样快照 + 扁平消息表」。
+            // 每个 REQ 都现读助手行（角色卡/开场白）+ 会话行（配置/模型）后整包重拼——
+            // 配置类工具的「已生效」就是这条链兑现的。
             assembler = { input ->
                 val cur = resolveTurn()
+                val liveAssistant = assistantRefresher?.invoke() ?: assistant
                 val assembled = promptAssembler.assemble(
-                    assistant, cur.sessionConfig, cur.model.wireId, history, input, sid,
+                    liveAssistant, cur.sessionConfig, cur.model.wireId, history, input, sid,
                     thinkingPassback = cur.provider.thinkingPassback,
                     systemPromptOverride = systemPromptOverride,
                 )

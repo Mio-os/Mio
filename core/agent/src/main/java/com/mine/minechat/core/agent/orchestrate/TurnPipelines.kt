@@ -96,6 +96,10 @@ class TurnPipelines(
             listener = listener,
             // 每步现读整个会话行——中途改模型/配置/工具下一步立刻生效
             sessionRefresher = { sessionRepo.getById(request.sessionId) },
+            // 每步现读助手行——角色卡/背景改动下一个请求即生效（助手被删 = null ⇒ 回落冻结快照）
+            assistantRefresher = {
+                (resolver.resolve(request.sessionId, aid) as? SessionResolution.Resolved)?.assistant
+            },
             // 步边界插话轮内注入（regenerate 路径刻意不接：回退收段语义，宿主轮末投递）
             landSteer = { steers ->
                 sendPipeline.landSteer(request.sessionId, assistant.id.orEmpty(), steers)
@@ -152,6 +156,10 @@ class TurnPipelines(
             listener = listener,
             // 重生成轮同样每步现读会话行
             sessionRefresher = { sessionRepo.getById(request.sessionId) },
+            // 重生成轮同样每步现读助手行（角色卡改动下一个请求即生效）
+            assistantRefresher = {
+                (resolver.resolve(request.sessionId, request.assistantId) as? SessionResolution.Resolved)?.assistant
+            },
         )
     }
 }

@@ -99,6 +99,10 @@ class SendTurnPipeline(
                 scope = GenerationScope(sessionId = sessionId),
                 // 每步现读整个会话行——中途改模型/配置/工具下一步立刻生效
                 sessionRefresher = { sessionRepo.getById(sessionId) },
+                // 每步现读助手行——角色卡/背景改动下一个请求即生效（助手被删 = null ⇒ 回落冻结快照）
+                assistantRefresher = {
+                    (resolver.resolve(sessionId) as? SessionResolution.Resolved)?.assistant
+                },
                 // 步边界插话轮内注入：程序化轮（定时/子代理/goal）与 UI 轮同一循环同语义
                 landSteer = { steers -> landSteer(sessionId, assistant.id.orEmpty(), steers) },
             )

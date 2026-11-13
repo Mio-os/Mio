@@ -13,17 +13,24 @@ internal class FakePorts(
     private val assistantOverride: PromptMessage? = null,
     // 轮内注入开关：false = 不支持（循环回退收段语义）
     private val steerInjection: Boolean = false,
+    // 逐请求组装（REQ 级重拼）：null = 恒等回 input；非 null = 按 step 现造前缀（模拟现读库）
+    private val onAssemble: ((Int) -> List<PromptMessage>)? = null,
 ) : AgentPorts<List<PromptMessage>> {
 
     val requestedMessages = mutableListOf<List<PromptMessage>>()
     val finished = mutableListOf<AgentRunResult>()
+    // 每次 assemble 被调用的 step（重拼契约断言用）
+    val assembledSteps = mutableListOf<Int>()
     // 分段收尾次数（立即插话打断本段）。
     var segments = 0
     var toolsExecuted = 0
     // 领到的插话（轮内注入时）。
     var claimedSteers: List<PendingInput>? = null
 
-    override suspend fun assemble(step: Int, input: List<PromptMessage>): List<PromptMessage> = input
+    override suspend fun assemble(step: Int, input: List<PromptMessage>): List<PromptMessage> {
+        assembledSteps += step
+        return onAssemble?.invoke(step) ?: input
+    }
 
     override suspend fun onSteerClaimed(steers: List<PendingInput>): Boolean {
         claimedSteers = steers

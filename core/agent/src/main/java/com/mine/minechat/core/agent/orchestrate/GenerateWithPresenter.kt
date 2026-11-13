@@ -31,6 +31,8 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
     scope: GenerationScope? = null,
     // 每步现读整个会话行——中途改模型/注入模式/采样/工具下一步立刻生效；null = 冻结模式。
     sessionRefresher: (suspend () -> com.mine.minechat.core.model.ChatSession?)? = null,
+    // 每步现读助手行——改角色卡/背景/备用开场白下一个请求即生效；null = 本 RUN 冻结。
+    assistantRefresher: (suspend () -> Assistant?)? = null,
     // 步边界插话落地器（caller 注入，闭包自带依赖）；null = 不支持轮内注入（回退收段语义）。
     landSteer: (suspend (List<PendingInput>) -> Pair<String, String>)? = null,
 ) {
@@ -59,6 +61,7 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
         scope = scope,
         sessionModelId = modelId,
         sessionRefresher = sessionRefresher,
+        assistantRefresher = assistantRefresher,
         onSteerClaimed = landSteer?.let { lander ->
             {
                 val (nextReply, nextParent) = lander(it)

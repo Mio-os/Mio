@@ -52,6 +52,9 @@ data class AgentToolsResult(
 interface AgentPorts<I> {
 
     // 组装本步请求（ST 管线 / 压缩都在这层）。
+    // 调用契约：循环在**每个 REQ 开局**都调一次（step=0 首拼，step>0 重拼前缀），
+    // 实现方每次都要现读库（预设/世界书/正则/角色卡/宏取值源），不得缓存跨步复用——
+    // 这就是「改完配置下一个请求即生效」的唯一落点。返回值 = 完整消息表（前缀 + 历史 + 输入）。
     suspend fun assemble(step: Int, input: I): List<PromptMessage>
 
     // 发一次模型请求并消费流；返回正文 + 工具调用 + 用量。
