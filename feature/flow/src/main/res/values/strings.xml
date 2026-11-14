@@ -83,4 +83,5 @@
     <string name="flow_info_edit_hint">明确这一路要提取什么，结果会交给主节点处理。</string>
     <string name="flow_info_name_hint">名称须唯一、非空，且不含 . { }</string>
     <string name="flow_main_settings">主处理</string>
+    <string name="flow_pick_preset">选择预设</string>
 </resources>
