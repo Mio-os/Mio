@@ -1,3 +1,8 @@
+## 2026-11-15 · 预设入口保留原表单排版
+
+- 按用户澄清恢复预设标题与全宽按钮，仅点击后的选择沿用公共 SingleOptionPickerDialog；不改变节点/子任务其余排版。
+- assembleDebug 与 lineGate 硬门通过，已覆盖安装 RMX3823（数据保留），入口外观及弹层交用户验收；同步实现文档与 FILETREE。
+
 ## 2026-11-15 · 流程预设选择恢复公共组件
 
 - 节点与子任务预设绑定统一使用全局配置同款 CardGroup/WideCapsule 入口与 SingleOptionPickerDialog，移除自行实现的 DropdownMenu。
