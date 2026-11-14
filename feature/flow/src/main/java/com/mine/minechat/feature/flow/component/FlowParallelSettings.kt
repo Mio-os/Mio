@@ -1,12 +1,12 @@
 package com.mine.minechat.feature.flow.component
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.component.EntityCard
@@ -19,45 +19,63 @@ import java.util.UUID
 
 @Composable
 internal fun FlowParallelSettings(
-    tasks: List<FlowInfoTask>, parallelism: Int, presets: List<TavernPreset>,
-    onTasks: (List<FlowInfoTask>) -> Unit, onParallelism: (Int) -> Unit,
+    enabled: Boolean, tasks: List<FlowInfoTask>, presets: List<TavernPreset>,
+    onEnabled: (Boolean) -> Unit, onTasks: (List<FlowInfoTask>) -> Unit,
+    onEdit: (FlowInfoTask) -> Unit,
 ) {
-    var editing by remember { mutableStateOf<FlowInfoTask?>(null) }
-    val defaultNames = listOf(stringResource(R.string.flow_info_sources), stringResource(R.string.flow_info_role),
-        stringResource(R.string.flow_info_task), stringResource(R.string.flow_info_constraints))
-    val defaultInstruction = stringResource(R.string.flow_info_default_instruction)
+    val defaultNames = listOf(stringResource(R.string.flow_info_sources), stringResource(R.string.flow_info_task))
+    val instruction = stringResource(R.string.flow_info_default_instruction)
+    val taskLabel = stringResource(R.string.flow_info_task_name)
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-            Text(stringResource(R.string.flow_info_enable))
-            Switch(checked = tasks.isNotEmpty(), onCheckedChange = { enabled ->
-                onTasks(if (enabled) defaultNames.map {
-                    FlowInfoTask(UUID.randomUUID().toString(), it, instruction = "$defaultInstruction：$it")
-                } else emptyList())
+        FlowToggleRow(stringResource(R.string.flow_info_enable), stringResource(R.string.flow_info_intro), enabled) {
+            if (it && tasks.isEmpty()) onTasks(defaultNames.map { name ->
+                FlowInfoTask(UUID.randomUUID().toString(), name, instruction = "$instruction：$name")
             })
+            onEnabled(it)
         }
-        if (tasks.isNotEmpty()) {
-            Text(stringResource(R.string.flow_info_help))
-            ChipRow((1..8).map { it to it.toString() }, parallelism, onParallelism)
-            tasks.forEach { task ->
-                EntityCard(title = task.name, subtitle = task.instruction, onClick = { editing = task })
+        AnimatedVisibility(enabled) {
+            Column(Modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+                Text(stringResource(R.string.flow_info_count, tasks.size), style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary)
+                tasks.forEachIndexed { index, task ->
+                    FlowInfoTaskCard(task, index, presets, onClick = { onEdit(task) })
+                }
+                OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled = tasks.size < 8, onClick = {
+                    val number = generateSequence(1) { it + 1 }.first { n -> tasks.none { it.name == "$taskLabel $n" } }
+                    val name = "$taskLabel $number"
+                    onTasks(tasks + FlowInfoTask(UUID.randomUUID().toString(), name, instruction = "$instruction：$name"))
+                }) { Text(stringResource(if (tasks.size < 8) R.string.flow_info_add else R.string.flow_info_limit)) }
+                Text(stringResource(R.string.flow_info_help), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            TextButton(enabled = tasks.size < 8, onClick = {
-                editing = FlowInfoTask(UUID.randomUUID().toString(), "", instruction = "")
-            }) { Text(stringResource(R.string.flow_info_add)) }
         }
     }
-    editing?.let { task ->
-        FlowInfoTaskDialog(task, presets, tasks, onDismiss = { editing = null }, onSave = { updated ->
-            onTasks(if (tasks.any { it.id == updated.id }) tasks.map { if (it.id == updated.id) updated else it } else tasks + updated)
-            editing = null
-        }, onDelete = if (tasks.size > 2 && tasks.any { it.id == task.id }) {
-            { onTasks(tasks.filterNot { it.id == task.id }); editing = null }
-        } else null)
+}
+
+@Composable
+private fun FlowInfoTaskCard(task: FlowInfoTask, index: Int, presets: List<TavernPreset>, onClick: () -> Unit) {
+    val preset = presets.firstOrNull { it.id == task.presetId }?.name ?: stringResource(R.string.flow_preset_session)
+    EntityCard(title = task.name, subtitle = "$preset · ${task.instruction.replace('\n', ' ')}",
+        badge = stringResource(if (task.toolsEnabled) R.string.flow_info_with_tools else R.string.flow_info_text_only),
+        leading = { Text((index + 1).toString(), style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary) }, onClick = onClick)
+}
+
+@Composable
+internal fun FlowToggleRow(title: String, description: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.spacingM),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onChecked)
     }
 }
 
 @Preview
 @Composable
 private fun FlowParallelSettingsPreview() {
-    MineChatTheme { FlowParallelSettings(emptyList(), 4, emptyList(), {}, {}) }
+    MineChatTheme { FlowParallelSettings(true, listOf(FlowInfoTask("1", "资料提取"),
+        FlowInfoTask("2", "任务逻辑")), emptyList(), {}, {}, {}) }
 }

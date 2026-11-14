@@ -65,12 +65,22 @@
     <string name="flow_info_constraints">约束检查</string>
     <string name="flow_info_default_instruction">基于输入与可用上下文，提取有依据的信息，标明未知项，不编造事实。重点</string>
     <string name="flow_info_enable">先并行提取信息</string>
-    <string name="flow_info_help">子任务全部成功后，才按本节点预设继续处理。下方数字为并发上限；默认注入全部结果，也可在输入中用 {{info.子任务名.output}} 指定位置。</string>
+    <string name="flow_info_help">至少保留两个子任务，点击卡片编辑。结果自动汇总，也可用 {{info.子任务名.output}} 指定注入位置。</string>
     <string name="flow_info_add">添加子任务</string>
     <string name="flow_info_edit">信息提取子任务</string>
     <string name="flow_info_instruction">提取指令</string>
     <string name="flow_info_tools">允许使用会话工具</string>
-    <string name="flow_info_tools_hint">默认只分析输入。开启后可检索或调用会话工具；各路共享会话资源，请避免同时修改同一文件。每路最多 16 步、5 分钟。</string>
+    <string name="flow_info_tools_hint">关闭时只分析输入；开启后可检索或调用工具。各任务共享资源，避免同时修改同一文件。</string>
     <string name="flow_info_remove">删除子任务</string>
     <string name="flow_info_badge">并行 %1$d 路 → 主处理</string>
+    <string name="flow_info_intro">先收集信息，全部完成后继续主处理</string>
+    <string name="flow_info_count">子任务 · %1$d / 8</string>
+    <string name="flow_info_limit">已达 8 个子任务上限</string>
+    <string name="flow_info_task_name">子任务</string>
+    <string name="flow_info_with_tools">工具</string>
+    <string name="flow_info_text_only">仅文本</string>
+    <string name="flow_info_minimum">至少保留两个子任务，可自由修改名称和指令。</string>
+    <string name="flow_info_edit_hint">明确这一路要提取什么，结果会交给主节点处理。</string>
+    <string name="flow_info_name_hint">名称须唯一、非空，且不含 . { }</string>
+    <string name="flow_main_settings">主处理</string>
 </resources>
