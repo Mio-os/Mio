@@ -24,6 +24,8 @@ fun WorkEnvDetailScreen(
     envId: String,
     fallback: WorkEnv? = null,
     onBack: () -> Unit = {},
+    // 文本文件 → 高级文本编辑页（不再走底部预览弹层）；二进制仍导出交系统打开
+    onOpenFile: (envId: String, relPath: String) -> Unit = { _, _ -> },
     viewModel: WorkEnvDetailViewModel = koinViewModel(),
 ) {
     // 首帧兜底（先于 collect）：快照组合期一次种进 VM
@@ -87,7 +89,14 @@ fun WorkEnvDetailScreen(
         onBack = onBack,
         onTabSelect = viewModel::onTabSelect,
         onNameChange = viewModel::onNameChange,
-        onEntryClick = viewModel::onEntryClick,
+        onEntryClick = { entry ->
+            if (entry.isDirectory) {
+                viewModel.onEntryClick(entry)
+            } else {
+                // 文件：交给高级文本编辑页判定（二进制/超限由编辑页自己给出可读原因）
+                onOpenFile(uiState.envId, entry.relPath)
+            }
+        },
         onBreadcrumbClick = viewModel::onBreadcrumbClick,
         onNavigateUp = viewModel::onNavigateUp,
         onCreateEntry = viewModel::onCreateEntry,

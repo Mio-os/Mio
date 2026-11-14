@@ -58,6 +58,8 @@ internal fun ChatScaffoldContent(
     onSwipeVersion: (String, Int) -> Unit,
     onDeleteMessage: (String) -> Unit,
     onEditMessage: (String, String) -> Unit,
+    // 编辑进全屏编辑器（app 层注入导航）；null ⇒ 消息更多面板里退回内置小框
+    onExpandEdit: ((String, String) -> Unit)? = null,
     // 分页：拼接更早一页（顶部预取 / 浮条共用同一入口）
     onLoadOlder: () -> Unit,
     // 顶栏布局：简洁（悬浮圆按钮，默认）/ 普通（标题顶栏）
@@ -160,6 +162,7 @@ internal fun ChatScaffoldContent(
                 skin = skin, macroEvaluator = macroEvaluator, savedScroll = savedScroll,
                 onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
                 onDeleteMessage = onDeleteMessage, onEditMessage = onEditMessage,
+                onExpandEdit = onExpandEdit,
                 onLoadOlder = onLoadOlder,
                 innerPadding = listInnerPadding,
                 contentTopInset = listContentTopInset,

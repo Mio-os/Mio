@@ -110,7 +110,17 @@ internal class ChatSendCoordinator(
         val replyId = sessions.nextId()
         // 登记在飞生成（同步，先于任何 suspend）：门卫当场生效（同窗口连点第二次发送被拦），「等待首响应」转圈立刻上屏。
         // 新聊天槽位的 sessionId 暂为 null，落库后由 attachSession 定死。
-        writer.register(LiveGeneration(replyId = replyId, sessionId = s.sessionId, assistantId = assistantId))
+        // 模型快照：本条消息的模型身份就此定死（落库值与生成中图标同源），中途切模型不回溯本条。
+        // 空 = 选中态尚未定（会回落助手出厂模型）⇒ 交 null，消息头按「当前模型」兜底。
+        val liveModelId = selection.currentModelId.value.takeIf { it.isNotBlank() }
+        writer.register(
+            LiveGeneration(
+                replyId = replyId,
+                sessionId = s.sessionId,
+                assistantId = assistantId,
+                modelId = liveModelId,
+            ),
+        )
         uiState.update {
             it.copy(
                 messages = optimistic,

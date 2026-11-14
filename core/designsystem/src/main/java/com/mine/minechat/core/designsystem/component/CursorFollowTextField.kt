@@ -41,6 +41,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import kotlin.math.roundToInt
@@ -57,14 +58,17 @@ fun CursorFollowTextField(
     modifier: Modifier = Modifier,
     minLines: Int = 3,
     maxLines: Int = 10,
-    shape: Shape = RoundedCornerShape(Dimens.cursorFieldCorner),
+    shape: Shape = RoundedCornerShape(Dimens.editorFieldCorner),
     placeholder: String? = null,
     labelStyle: TextStyle? = null,
     textStyle: TextStyle = MaterialTheme.typography.bodyLarge,
     // 默认 = 编辑器统一配色（M3 出厂同款：失焦描边 outline 槽）
     colors: TextFieldColors = editorFieldColors(),
     readOnly: Boolean = false,
+    enabled: Boolean = true,
     keyboardType: KeyboardType = KeyboardType.Text,
+    isError: Boolean = false,
+    supportingText: String? = null,
 ) {
     val state = rememberTextFieldState(value)
     val fieldScroll = rememberScrollState()
@@ -89,10 +93,13 @@ fun CursorFollowTextField(
             .onFocusChanged { hasFocus = it.isFocused }
             .bringIntoViewRequester(bringer),
         readOnly = readOnly,
+        enabled = enabled,
         label = label?.let { l -> { if (labelStyle != null) Text(l, style = labelStyle) else Text(l) } },
         placeholder = placeholder?.let { { Text(it) } },
         shape = shape,
         textStyle = textStyle,
+        isError = isError,
+        supportingText = supportingText?.let { { Text(it) } },
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = minLines, maxHeightInLines = maxLines),
         colors = colors,

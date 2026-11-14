@@ -94,9 +94,11 @@ internal class ChatSessionManager(
             SessionCache.from(timeline, placeholder).also { cacheBySession[sid] = it }
         }
         // 换肤快照 / 正文解析 / 富内容三类装载期预热同程预取：写屏前完成，首帧命中、不闪原文（幂等，重复调无害）。
+        // 富块宽高比真值（seedAspects）必须**等完**再写屏：它只读索引，但决定首帧占位高是否准（见 RichAspectIndex）。
         if (cache != null && !sid.isNullOrBlank()) {
             skinSnapshots.promote(sid, cache.messages)
             markdownPreheat.preheatWindow(cache.messages, savedScrolls[sid]?.dataIndexOf(cache.messages))
+            richPreheat.seedAspects()
             richPreheat.preheat(cache.messages, savedScrolls[sid]?.dataIndexOf(cache.messages))
         }
         if (_uiState.value.sessionId == sid) {
@@ -123,6 +125,7 @@ internal class ChatSessionManager(
         skinSnapshots.promote(sessionId, cache.messages)
         // 正文解析装载期预热（同 switchSession）：新内容的首帧窗先于写屏入缓存；富快照态同程预恢复
         markdownPreheat.preheatWindow(cache.messages, savedScrolls[sessionId]?.dataIndexOf(cache.messages))
+        richPreheat.seedAspects() // 真高先于写屏（幂等早退；同 switchSession）
         richPreheat.preheat(cache.messages, savedScrolls[sessionId]?.dataIndexOf(cache.messages))
         if (_uiState.value.sessionId == sessionId) {
             _uiState.update {
@@ -155,6 +158,7 @@ internal class ChatSessionManager(
             cacheBySession[sid] = cache
             // 新页先于滚到即解析（解析层预热）：记忆位经页前移偏移恰指新页前缘；富快照同程预恢复
             markdownPreheat.preheatWindow(cache.messages, savedScrolls[sid]?.dataIndexOf(cache.messages))
+            richPreheat.seedAspects() // 真高先于写屏（幂等早退；同 switchSession）
             richPreheat.preheat(cache.messages, savedScrolls[sid]?.dataIndexOf(cache.messages))
             if (_uiState.value.sessionId == sid) {
                 _uiState.update {

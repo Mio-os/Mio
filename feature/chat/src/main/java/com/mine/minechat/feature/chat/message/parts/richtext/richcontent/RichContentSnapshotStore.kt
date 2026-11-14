@@ -56,6 +56,12 @@ internal class RichContentSnapshotStore(
     private var index: LinkedHashMap<String, Entry>? = null
     private val lock = Any()
 
+    // 索引预热（装载点可等待口）：把索引读进内存并发布宽高比快照，让首帧组合就能同步取到真高。
+    // 只读索引不碰数据文件（O(条目数) 一次 JSON），故装载点等它不付 IO 罚。
+    suspend fun warmUp() = withContext(Dispatchers.IO) {
+        synchronized(lock) { loadedIndex() }
+    }
+
     // 命中查询（IO 线程）：坏文件/缺文件/坏索引 → null（当空，绝不炸）。
     suspend fun get(key: Key): RichSnapshotPayload? = withContext(Dispatchers.IO) {
         val keyHash = keyHashOf(key)
@@ -123,6 +129,7 @@ internal class RichContentSnapshotStore(
             runCatching { indexFile().deleteQuietly() }
             index = null
         }
+        RichAspectIndex.publish(emptyList()) // 仓已空 ⇒ 组合期读口同步归零（不留陈旧真高）
     }
 
     // 宿主 init 一次：按 mtime 真值裁条目帽/字节帽（挤最老）+ 删孤儿文件，索引同步重写。
@@ -221,11 +228,13 @@ internal class RichContentSnapshotStore(
         }
         val result = loaded.entries
         index = result
+        RichAspectIndex.publish(result.values) // 首帧占位高的真值来源（组合期同步读，见 RichAspectIndex）
         return result
     }
 
     private fun writeIndex() {
         val idx = index ?: return
+        RichAspectIndex.publish(idx.values) // 新落仓/条目淘汰同步到组合期读口（本帧后即可用真高）
         writeAtomic(indexFile(), json.encodeToString(IndexFile.serializer(), IndexFile(entries = idx)).toByteArray(Charsets.UTF_8))
     }
 

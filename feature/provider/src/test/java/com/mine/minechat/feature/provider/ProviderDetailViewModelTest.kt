@@ -12,9 +12,6 @@ import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -25,7 +22,6 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import java.util.UUID
 
 // ProviderDetailViewModel 契约单测（纯 JVM，仓库全 fake）：load 回填 / 保存校验 / 启用切换 / 模型增删。
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -40,71 +36,6 @@ class ProviderDetailViewModelTest {
     fun tearDown() {
         Dispatchers.resetMain()
     }
-
-    private class FakeProviderRepository : ProviderRepository {
-        override val providers: Flow<List<Provider>> = MutableStateFlow(emptyList())
-        val stored = mutableMapOf<String, Provider>()
-        val upserts = mutableListOf<Provider>()
-        override suspend fun getById(id: String): Provider? = stored[id]
-        override suspend fun upsert(provider: Provider) {
-            upserts += provider
-            stored[provider.id] = provider
-        }
-        override suspend fun delete(id: String) { stored.remove(id) }
-        override suspend fun reorder(orderedIds: List<String>) {}
-    }
-
-    private class FakeModelRepository : ModelRepository {
-        // 冷流订阅时回放当前库值，对齐真仓库语义
-        override val models: Flow<List<ModelInfo>> = flow { emit(stored.toList()) }
-        val stored = mutableListOf<ModelInfo>()
-        val upserts = mutableListOf<ModelInfo>()
-        val deletes = mutableListOf<String>()
-        override fun modelsSnapshot(): List<ModelInfo> = stored.toList()
-        override suspend fun getById(id: String): ModelInfo? = stored.firstOrNull { it.id == id }
-        override suspend fun getByProvider(providerId: String): List<ModelInfo> = stored.filter { it.providerId == providerId }
-        override suspend fun upsert(model: ModelInfo) {
-            upserts += model
-            // id 空 = 新挂载，铸新 UUID 主键
-            val assigned = if (model.id.isBlank()) model.copy(id = UUID.randomUUID().toString()) else model
-            stored.removeAll { it.id == assigned.id }
-            stored += assigned
-        }
-        override suspend fun delete(id: String) { deletes += id; stored.removeAll { it.id == id } }
-    }
-
-    private class FakeRemoteModelRepository : RemoteModelRepository {
-        var toReturn: List<ModelInfo> = emptyList()
-        var error: Throwable? = null
-        val calls = mutableListOf<Pair<Provider, Boolean>>()
-        override suspend fun listModels(provider: Provider, forceRefresh: Boolean): List<ModelInfo> {
-            calls += provider to forceRefresh
-            error?.let { throw it }
-            return toReturn
-        }
-    }
-
-    private class FakeChatStreamRepository(
-        var events: List<ChatStreamEvent> = listOf(ChatStreamEvent.Done()),
-    ) : ChatStreamRepository {
-        val requests = mutableListOf<ChatStreamRequest>()
-        var error: Throwable? = null
-        override fun stream(request: ChatStreamRequest): Flow<ChatStreamEvent> = flow {
-            requests += request
-            error?.let { throw it }
-            events.forEach { emit(it) }
-        }
-    }
-
-    private fun storedProvider(
-        id: String = "p1",
-        name: String = "库内名",
-        baseUrl: String = "https://old",
-        path: String = "/old",
-        enabled: Boolean = false,
-    ) = Provider(id = id, name = name, type = ProviderType.Claude, baseUrl = baseUrl, apiKey = "key", path = path, enabled = enabled)
-
-    private fun model(id: String, providerId: String) = ModelInfo(id = id, wireId = id, name = id, providerId = providerId)
 
     @Test
     fun `load命中回填全字段与归属模型`() = runTest {

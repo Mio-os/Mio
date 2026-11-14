@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
+import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.settings.R
 import kotlin.math.roundToInt
@@ -209,19 +209,13 @@ private fun HslCodeField(
     isError: Boolean,
     onValueChange: (String) -> Unit,
 ) {
-    OutlinedTextField(
+    EditorTextField(
+        label = "HSL",
         value = value,
         onValueChange = onValueChange,
-        label = { Text("HSL") },
-        placeholder = { Text(stringResource(R.string.settings_hsl_placeholder)) },
-        modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
+        placeholder = stringResource(R.string.settings_hsl_placeholder),
         isError = isError,
-        supportingText = if (isError) {
-            { Text(stringResource(R.string.settings_hsl_error)) }
-        } else {
-            null
-        },
+        supportingText = if (isError) stringResource(R.string.settings_hsl_error) else null,
     )
 }
 

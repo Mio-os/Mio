@@ -30,6 +30,32 @@ internal class NoTools : ToolCatalog {
     override suspend fun refreshMCP(serverIds: List<String>) = Unit
 }
 
+// 带真实工具声明的目录（{{hasTool::*}} 门禁端到端用）：工具只需 name/group/source 三字段
+// 就能走通 residentTools → toolDefinitions → 提示词门禁这条链；invoke 在本测试不会被调到。
+internal class StubToolCatalog(private val tools: List<Tool>) : ToolCatalog {
+    override fun all(): List<Tool> = tools
+    override fun findByName(name: String): Tool? = tools.firstOrNull { it.definition.name == name }
+    override suspend fun refreshMCP(serverIds: List<String>) = Unit
+}
+
+// 一枚只有声明的工具（不执行）。
+internal class StubTool(
+    name: String,
+    group: String,
+) : Tool {
+    override val definition = com.mine.minechat.core.model.ToolDefinition(
+        name = name,
+        description = "stub",
+        inputSchema = kotlinx.serialization.json.JsonObject(emptyMap()),
+        source = com.mine.minechat.core.model.ToolSource.LOCAL,
+        group = group,
+    )
+    override suspend fun invoke(
+        arguments: JsonObject,
+        call: com.mine.minechat.core.domain.tool.ToolCallContext,
+    ): com.mine.minechat.core.model.ToolResultContent = error("stub tool 不应被调用")
+}
+
 internal class CountingDispatcher(private val result: String) : ToolDispatcher {
     var calls = 0
     override suspend fun dispatch(name: String, arguments: JsonObject, identity: TurnIdentity, callId: String?): com.mine.minechat.core.model.ToolResultContent {
@@ -74,6 +100,10 @@ internal class TurnStack(
 internal fun buildTurnStack(
     scope: CoroutineScope,
     scripts: List<List<com.mine.minechat.core.model.ChatStreamEvent>>,
+    // 可注入自定义预设（缺省 = 内置地板）：{{hasTool::*}} 门禁端到端要放带门禁条目的预设。
+    preset: com.mine.minechat.core.model.TavernPreset? = null,
+    // 可注入工具目录（缺省 = 空）：门禁端到端要能声明真实工具名。
+    toolCatalog: ToolCatalog = NoTools(),
 ): TurnStack {
     val sessions = FakeSessions().apply {
         rows["s1"] = com.mine.minechat.core.model.ChatSession(id = "s1", title = "会话", assistantId = "a1", modelId = "m1")
@@ -95,7 +125,7 @@ internal fun buildTurnStack(
 
     val resolver = com.mine.minechat.core.agent.orchestrate.SessionTaskResolverImpl(sessions, assistants)
     val assembler = ChatPromptAssembler(
-        presetRepo = FakePresets(),
+        presetRepo = FakePresets(preset),
         worldBookRepo = FakeWorldBooks(),
         regexRepo = FakeRegexes(),
         settingsRepo = settings,
@@ -105,7 +135,7 @@ internal fun buildTurnStack(
         modelRepo = models,
         providerRepo = providers,
         chatStreamRepo = stream,
-        toolCatalog = NoTools(),
+        toolCatalog = toolCatalog,
         toolDispatcher = dispatcher,
         toolDescriptionRepo = FakeDescRepo(),
         mcpServerRepo = FakeMcpRepo(),

@@ -28,6 +28,7 @@ internal fun LazyListScope.messageItems(
     onSwipeVersion: (String, Int) -> Unit,
     onDelete: (String) -> Unit,
     onEdit: (String, String) -> Unit,
+    onExpandEdit: ((String, String) -> Unit)? = null,
     // 完成折盒读位延后（仅作用末条）
     foldHold: Boolean = false,
     ttsController: TtsPlaybackController? = null,
@@ -77,6 +78,7 @@ internal fun LazyListScope.messageItems(
             onSwipeVersion = onSwipeVersion,
             onDelete = onDelete,
             onEdit = onEdit,
+            onExpandEdit = onExpandEdit,
             config = config,
             skin = skin,
             macroEvaluator = macroEvaluator,

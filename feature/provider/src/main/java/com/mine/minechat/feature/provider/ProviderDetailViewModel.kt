@@ -131,11 +131,12 @@ class ProviderDetailViewModel(
         }
     }
 
-    // 连接测试：用未保存草稿 + 第一个 CHAT 模型发最小请求，按耗时回执；不落库。
-    fun onTestConnection() {
+    // 连接测试：用未保存草稿 + 指定 CHAT 模型（null = 该提供商第一个 CHAT 模型）发最小请求，按耗时回执；不落库。
+    // modelId = 库主键（挑选器传下来的）；非 CHAT 或已删 ⇒ 回落第一个 CHAT，绝不因此不打网络。
+    fun onTestConnection(modelId: String? = null) {
         val s = _uiState.value
         if (s.testing) return
-        val model = s.models.firstOrNull { it.type == ModelType.CHAT }
+        val model = pickTestModel(s.models, modelId)
         if (model == null) {
             notify("请先在模型页添加一个聊天模型")
             return
@@ -277,3 +278,10 @@ class ProviderDetailViewModel(
 
 // 单行输入去换行：只拿掉 \n / \r，保留空格。
 private fun String.singleLine(): String = filterNot { it == '\n' || it == '\r' }
+
+// 连接测试的模型选择：指定 id 命中且为 CHAT ⇒ 用它；否则回落该提供商第一个 CHAT（旧行为，守旧消息/删模型）。
+internal fun pickTestModel(models: List<ModelInfo>, modelId: String?): ModelInfo? {
+    val picked = modelId?.let { id -> models.firstOrNull { it.id == id } }
+    if (picked?.type == ModelType.CHAT) return picked
+    return models.firstOrNull { it.type == ModelType.CHAT }
+}

@@ -36,6 +36,10 @@ internal fun ProviderDetailContent(
     onShowPickerChange: (Boolean) -> Unit,
     onSave: () -> Unit,
     onTestConnection: () -> Unit,
+    // 测试模型挑选弹层（2026-11-14）：多模型提供商点左圆先选模型再测
+    showTestPicker: Boolean = false,
+    onShowTestPickerChange: (Boolean) -> Unit = {},
+    onTestModelPick: (String) -> Unit = {},
     // 只打开挑选器；获取在进入模型页时已自动发起。
     onOpenModelPicker: () -> Unit,
 ) {
@@ -113,6 +117,18 @@ internal fun ProviderDetailContent(
                     .fillMaxSize(),
             )
         }
+    }
+
+    // 测试连接前的模型挑选：只在该提供商挂了多个聊天模型时才由 Screen 打开（单个直接测，不多一次点）
+    if (showTestPicker) {
+        ProviderTestModelSheet(
+            models = uiState.models,
+            onPick = { modelId ->
+                onShowTestPickerChange(false)
+                onTestModelPick(modelId)
+            },
+            onDismiss = { onShowTestPickerChange(false) },
+        )
     }
 }
 

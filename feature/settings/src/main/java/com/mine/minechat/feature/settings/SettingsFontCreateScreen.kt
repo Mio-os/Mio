@@ -23,7 +23,6 @@ import androidx.compose.material3.MaterialTheme
 import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
 import com.mine.minechat.core.designsystem.theme.style.solidStyle
 import com.mine.minechat.core.designsystem.theme.style.surface
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,6 +44,7 @@ import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.settings.R
 import com.mine.minechat.core.model.CustomFontGroup
 import com.mine.minechat.core.designsystem.component.CardGroup
+import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -103,12 +103,10 @@ private fun SettingsFontCreateScreenContent(
         ),
         onBack = onBack,
     ) {
-        OutlinedTextField(
+        EditorTextField(
+            label = stringResource(R.string.settings_font_group_name),
             value = currentGroup.name,
             onValueChange = { currentGroup = currentGroup.copy(name = it) },
-            label = { Text(stringResource(R.string.settings_font_group_name)) },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
         )
 
         FontPreview(currentGroup.latinPath, currentGroup.cjkPath)

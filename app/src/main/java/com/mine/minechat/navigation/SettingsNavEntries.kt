@@ -1,11 +1,15 @@
 package com.mine.minechat.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import com.mine.minechat.core.editor.source.EditorSessionRegistry
+import com.mine.minechat.core.editor.ui.EditorSourcePage
 import com.mine.minechat.feature.assistant.navigation.AssistantRoute
 import com.mine.minechat.feature.chat.navigation.SubagentChatRoute
 import com.mine.minechat.feature.datadetails.AssistantUsageScreen
@@ -51,8 +55,10 @@ import com.mine.minechat.feature.voice.VoiceScreen
 import com.mine.minechat.feature.voice.navigation.VoiceDetailRoute
 import com.mine.minechat.feature.voice.navigation.VoiceRoute
 import com.mine.minechat.feature.workenv.WorkEnvDetailScreen
+import com.mine.minechat.feature.workenv.WorkEnvFileEditScreen
 import com.mine.minechat.feature.workenv.WorkEnvScreen
 import com.mine.minechat.feature.workenv.navigation.WorkEnvDetailRoute
+import com.mine.minechat.feature.workenv.navigation.WorkEnvFileEditRoute
 import com.mine.minechat.feature.workenv.navigation.WorkEnvRoute
 import com.mine.minechat.feature.worldbook.navigation.WorldBookDetailRoute
 import com.mine.minechat.feature.worldbook.navigation.WorldBookRoute
@@ -63,6 +69,8 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
     backStack: NavBackStack<NavKey>,
     // 详情页首帧兜底快照槽：各列表点击先写值再 push，对应 entry 读值送屏（首帧即终态）
     slots: DetailSnapshotSlots,
+    // NavHost 级编辑会话注册表（输入框放大 → 全屏编辑器跨 Entry 取源）
+    editorSessions: EditorSessionRegistry,
 ) {
     entry<PromptInjectionRoute> {
         PromptInjectionScreen(
@@ -132,7 +140,28 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
             envId = key.envId,
             fallback = slots.workEnv.value,
             onBack = { backStack.removeLastOrNull() },
+            // 文件页点文本文件 → 高级文本编辑页（不再走底部预览弹层）
+            onOpenFile = { envId, relPath -> backStack.add(WorkEnvFileEditRoute(envId = envId, relPath = relPath)) },
         )
+    }
+    entry<WorkEnvFileEditRoute> { key ->
+        WorkEnvFileEditScreen(
+            envId = key.envId,
+            relPath = key.relPath,
+            onBack = { backStack.removeLastOrNull() },
+        )
+    }
+    // 通用文本编辑页（输入框放大入口）：从 NavHost 级注册表取源，编辑实时写回宿主。
+    // 本页 Pop 只退出编辑器，不触发宿主页保存逻辑（宿主仍在栈里）。
+    entry<TextEditorRoute> { key ->
+        val source = remember(key.sessionId) { editorSessions.get(key.sessionId) }
+        if (source == null) {
+            // 源不在 = 会话已被清理（宿主已 Pop，或进程重建丢了内存会话）。
+            // 不提供无归属的空白编辑面：直接退回，交由宿主原有机制处理。
+            LaunchedEffect(key.sessionId) { backStack.removeLastOrNull() }
+        } else {
+            EditorSourcePage(source = source, onBack = { backStack.removeLastOrNull() })
+        }
     }
     entry<FlowRoute> {
         FlowListScreen(

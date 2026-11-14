@@ -10,7 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
-import com.mine.minechat.core.designsystem.component.CursorFollowTextField
+import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
@@ -43,13 +43,11 @@ internal fun ToolDescriptionCard(
                     color = MaterialTheme.textColors.secondary,
                 )
             }
-            CursorFollowTextField(
+            EditorTextField(
+                label = label,
                 value = value,
                 onValueChange = onValueChange,
-                label = label,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = Dimens.spacingXs),
+                modifier = Modifier.padding(top = Dimens.spacingXs),
                 minLines = minLines,
                 maxLines = maxLines,
                 labelStyle = MaterialTheme.typography.bodySmall,

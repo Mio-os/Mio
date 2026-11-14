@@ -164,4 +164,38 @@ class WorldBookEntryViewModelTest {
         assertTrue(t.constant, "开关草稿回写")
         assertEquals(other, saved.entries.first { it.entryId == "e2" }, "兄弟条目原样不动（绝不清空其他条目）")
     }
+
+    // ── 回归：输入框放大接入后「进全屏编辑器再返回」不得清掉未落库草稿 ──
+    // 病因：本页返回时重建 Composition，LaunchedEffect(bookId, entryId) 重跑 load()；
+    // 若无条件重置 uiState 再读库，编辑器改好但尚未 save() 的草稿会被库里旧值覆盖
+    // （真机表现：返回后条目内容空了 / 没更新）。load 必须是「同一条目幂等」。
+    @Test
+    fun `重复load同一条目不清掉未落库草稿`() = runTest {
+        val repo = seeded(WorldBookEntry(entryId = "e1", title = "e1", keys = listOf("k"), content = "库里原文"))
+        val vm = WorldBookEntryViewModel(repo)
+        vm.load("b", "e1")
+        assertEquals("库里原文", vm.uiState.value.content)
+
+        // 模拟在编辑器里改过（尚未落库）
+        vm.onContentChange("编辑器里改的新内容")
+
+        // 模拟从编辑器返回 → 页面重建 → LaunchedEffect 再次触发 load
+        vm.load("b", "e1")
+
+        assertEquals("编辑器里改的新内容", vm.uiState.value.content, "重复 load 同条目必须保住未落库草稿")
+        assertTrue(repo.upserts.isEmpty(), "此时仍未落库（用户没离开本页）")
+    }
+
+    @Test
+    fun `切换到另一条目仍然重新加载`() = runTest {
+        val repo = seeded(
+            WorldBookEntry(entryId = "e1", title = "e1", keys = listOf("k1"), content = "内容e1"),
+            WorldBookEntry(entryId = "e2", title = "e2", keys = listOf("k2"), content = "内容e2"),
+        )
+        val vm = WorldBookEntryViewModel(repo)
+        vm.load("b", "e1")
+        vm.onContentChange("改过的 e1")
+        vm.load("b", "e2")
+        assertEquals("内容e2", vm.uiState.value.content, "换条目必须重读库，不能保留上一条草稿")
+    }
 }

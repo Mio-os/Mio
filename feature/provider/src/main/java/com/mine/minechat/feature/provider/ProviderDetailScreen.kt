@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
 import com.mine.minechat.core.model.ModelInfo
+import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.feature.provider.component.ProviderDetailContent
 import org.koin.androidx.compose.koinViewModel
@@ -32,11 +33,19 @@ fun ProviderDetailScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showPicker by rememberSaveable { mutableStateOf(false) }
+    var showTestPicker by rememberSaveable { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val snackbarState = rememberAppSnackbarState()
 
     LaunchedEffect(providerId) { viewModel.load(providerId) }
     LaunchedEffect(Unit) { viewModel.events.collect { snackbarState.show(it) } }
+
+    // 测连接入口：多个 CHAT 模型 ⇒ 先选再测（单模型直接测，不添一次多余点）；
+    // 无 CHAT 模型也直接走 VM——它的「请先添加聊天模型」提示是唯一可读出口。
+    val chatModelCount = uiState.models.count { it.type == ModelType.CHAT }
+    val onTestClick = {
+        if (chatModelCount > 1) showTestPicker = true else viewModel.onTestConnection()
+    }
 
     ProviderDetailContent(
         uiState = uiState,
@@ -63,7 +72,10 @@ fun ProviderDetailScreen(
         showPicker = showPicker,
         onShowPickerChange = { showPicker = it },
         onSave = { viewModel.onSave() },
-        onTestConnection = viewModel::onTestConnection,
+        onTestConnection = onTestClick,
+        showTestPicker = showTestPicker,
+        onShowTestPickerChange = { showTestPicker = it },
+        onTestModelPick = { modelId -> viewModel.onTestConnection(modelId) },
         onOpenModelPicker = { showPicker = true },
     )
 }

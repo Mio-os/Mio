@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import com.mine.minechat.core.designsystem.component.CardGroup
+import com.mine.minechat.core.designsystem.component.EditorTextField
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -174,12 +174,10 @@ private fun TriggerParamField(
     placeholder: String,
     onValueChange: (String) -> Unit,
 ) {
-    OutlinedTextField(
+    EditorTextField(
+        label = label,
         value = value,
         onValueChange = onValueChange,
-        label = { Text(label) },
-        placeholder = { Text(placeholder) },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
+        placeholder = placeholder,
     )
 }

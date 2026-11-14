@@ -133,6 +133,8 @@ dependencies {
     implementation(project(":core:plugin"))
     implementation(project(":core:knowledge"))
     implementation(project(":core:workenv"))
+    // 通用文本编辑页（输入框放大 → 全屏编辑器路由装配）
+    implementation(project(":core:editor"))
     implementation(project(":core:memory"))
     implementation(project(":core:mobile"))
     implementation(project(":core:skill"))

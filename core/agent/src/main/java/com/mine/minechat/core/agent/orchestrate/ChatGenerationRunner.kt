@@ -149,6 +149,10 @@ class ChatGenerationRunner(
                     liveAssistant, cur.sessionConfig, cur.model.wireId, history, input, sid,
                     thinkingPassback = cur.provider.thinkingPassback,
                     systemPromptOverride = systemPromptOverride,
+                    // {{hasTool::*}} 门禁取值源 = 本步真实工具表（常驻 ∪ search_tools 已揭示）：
+                    // 与下方 streamOnce 送进请求体的 cur.toolDefinitions 同一份，故提示词里声明的工具
+                    // 恒等于模型真能调到的（ZCode session_guidance 的查证式声明）。揭示后下一步自动开闸。
+                    toolNames = cur.toolDefinitions.mapTo(HashSet()) { it.name },
                 )
                 ChatAgentPorts.AssembledPrompt(assembled.sampling, assembled.messages)
             },

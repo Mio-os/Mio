@@ -22,6 +22,9 @@ internal data class LiveGeneration(
     val parts: List<ChatMessagePart> = emptyList(),
     // 本次生成的目标助手 id（通知标题/归属校验用）。
     val assistantId: String = "",
+    // 本轮实际用的模型主键（模型头像按条显示用；null = 未定/程序化外派轮未知 ⇒ 回落当前模型）。
+    // 只在登记时写一次：生成中途改模型不回溯本气泡（那条消息记的就是它开跑时的模型）。
+    val modelId: String? = null,
     // 流式期实时统计（表盘实时跳动）：req 数 / token 估算 / 活体耗时；首个请求发出前为 null（占位行撑着）。
     val usage: TokenUsage? = null,
     val stats: GenerationStats? = null,
@@ -38,6 +41,8 @@ internal fun List<ChatMessage>.withLive(live: LiveGeneration?): List<ChatMessage
         role = ChatRole.Assistant,
         parts = live.parts,
         swipeGroupId = live.swipeGroupId ?: live.replyId,
+        // 在飞气泡也带模型身份：消息头按条取模型，否则生成中会先回落当前模型、落库才跳成真身份
+        modelId = live.modelId,
         usage = live.usage,
         stats = live.stats,
     )

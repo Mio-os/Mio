@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -15,7 +14,6 @@ import androidx.compose.ui.graphics.Color
 import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
 import com.mine.minechat.core.designsystem.theme.style.solidStyle
 import com.mine.minechat.core.designsystem.theme.style.surface
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,7 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.mine.minechat.core.designsystem.component.editorFieldColors
+import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.editorSwitchColors
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -118,20 +116,17 @@ internal fun NullableDoubleField(
         }
         if (enabled) {
             val parsed = input.toDoubleOrNull()
-            OutlinedTextField(
+            EditorTextField(
+                label = null,
                 value = input,
                 onValueChange = { text ->
                     input = text
                     text.toDoubleOrNull()?.takeIf { it in range }?.let(onUpdate)
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = Dimens.spacingS),
-                singleLine = true,
+                modifier = Modifier.padding(top = Dimens.spacingS),
                 isError = parsed == null || parsed !in range,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                supportingText = { Text(hint) },
-                colors = editorFieldColors(),
+                keyboardType = KeyboardType.Decimal,
+                supportingText = hint,
             )
         }
     }
@@ -168,20 +163,17 @@ internal fun NullableIntField(
         }
         if (enabled) {
             val parsed = input.toIntOrNull()
-            OutlinedTextField(
+            EditorTextField(
+                label = null,
                 value = input,
                 onValueChange = { text ->
                     input = text
                     text.toIntOrNull()?.takeIf { it in range }?.let(onUpdate)
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = Dimens.spacingS),
-                singleLine = true,
+                modifier = Modifier.padding(top = Dimens.spacingS),
                 isError = parsed == null || parsed !in range,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                supportingText = { Text(hint) },
-                colors = editorFieldColors(),
+                keyboardType = KeyboardType.Number,
+                supportingText = hint,
             )
         }
     }

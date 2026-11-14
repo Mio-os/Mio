@@ -42,6 +42,7 @@ internal fun ChatSessionSwitcher(
     onSwipeVersion: (String, Int) -> Unit,
     onDeleteMessage: (String) -> Unit,
     onEditMessage: (String, String) -> Unit,
+    onExpandEdit: ((String, String) -> Unit)? = null,
     onLoadOlder: () -> Unit,
     innerPadding: PaddingValues,
     // 悬浮顶栏内衬（只推首项起点，见 MessageListBody KDoc）
@@ -83,6 +84,7 @@ internal fun ChatSessionSwitcher(
                     onSwipeVersion = onSwipeVersion,
                     onDelete = onDeleteMessage,
                     onEdit = onEditMessage,
+                    onExpandEdit = onExpandEdit,
                     innerPadding = innerPadding,
                     config = displayConfig,
                     sessionId = sid,

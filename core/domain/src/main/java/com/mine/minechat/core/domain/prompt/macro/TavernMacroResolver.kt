@@ -120,6 +120,8 @@ class TavernMacroResolver(
             ),
             lastGenerationType = context.lastGenerationType,
             nowMillis = nowProvider().toInstant().toEpochMilli(),
+            // {{hasTool::*}} 门禁取值源：注册表查找一律 trim + lowercase，此处同律归一
+            toolNames = context.toolNames.mapTo(HashSet()) { it.trim().lowercase() },
         ),
     )
 

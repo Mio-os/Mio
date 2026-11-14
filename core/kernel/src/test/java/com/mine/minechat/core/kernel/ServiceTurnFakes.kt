@@ -126,10 +126,14 @@ internal class FakeMessages : MessageRepository {
 }
 
 // 每次请求依次吐下一段脚本；用尽则吐「Done(null)」。
+// requests = 逐次请求快照（只读留档）：{{hasTool::*}} 门禁的取值源必须与该步进请求体的
+// toolDefinitions 同一份，这条断言只有拿到真实请求体才能做（2026-11-14）。
 internal class ScriptedStream(scripts: List<List<ChatStreamEvent>>) : ChatStreamRepository {
     var calls = 0
+    val requests = mutableListOf<ChatStreamRequest>()
     private val scripts = scripts
     override fun stream(request: ChatStreamRequest): Flow<ChatStreamEvent> = flow {
+        requests += request
         val script = scripts.getOrElse(calls) { listOf(ChatStreamEvent.Done(null)) }
         calls++
         script.forEach { emit(it) }
@@ -185,11 +189,17 @@ internal class FakeSettings : SettingsRepository {
 }
 
 // 内置默认预设回落（BUILTIN_PRESET_ID 由 core:model 常量提供）。
-internal class FakePresets : PresetRepository {
+internal class FakePresets(
+    // 可注入自定义预设（缺省 = 内置地板）：门禁端到端测试要放带 {{hasTool}} 条目的预设。
+    private val custom: TavernPreset? = null,
+) : PresetRepository {
     override val presets: Flow<List<TavernPreset>> =
-        MutableStateFlow(listOf(DefaultPresetFactory.createMinimal()))
-    override suspend fun getById(id: String): TavernPreset? =
-        if (id == com.mine.minechat.core.model.BUILTIN_PRESET_ID) DefaultPresetFactory.createMinimal() else null
+        MutableStateFlow(listOf(custom ?: DefaultPresetFactory.createMinimal()))
+    override suspend fun getById(id: String): TavernPreset? = when {
+        custom != null && id == custom.id -> custom
+        id == com.mine.minechat.core.model.BUILTIN_PRESET_ID -> DefaultPresetFactory.createMinimal()
+        else -> null
+    }
     override suspend fun upsert(preset: TavernPreset): Unit = error("unused")
     override suspend fun delete(id: String): Unit = error("unused")
 }

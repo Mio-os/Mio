@@ -38,6 +38,8 @@ internal class ChatTimelineWriter(
     // ---- TurnPresenter 端口（T9.3）：core 管道经接口够到本类 ----
 
     // 端口形态登记（三参展开为 LiveGeneration；表现层私有形状不外泄）。
+    // 端口不带模型（core 只签名不带库主键语义），模型身份由 UI 侧自带登记路径写；
+    // 程序化轮走这条 ⇒ modelId = null，消息头回落当前模型（真值于落库时由 modelId 列补齐）。
     override fun register(replyId: String, sessionId: String, assistantId: String) =
         register(LiveGeneration(replyId = replyId, sessionId = sessionId, assistantId = assistantId))
 

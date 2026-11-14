@@ -19,6 +19,7 @@ import com.mine.minechat.core.designsystem.theme.style.solidStyle
 import com.mine.minechat.core.designsystem.theme.style.surface
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -31,7 +32,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -65,18 +68,25 @@ fun editorFieldColors() = OutlinedTextFieldDefaults.colors(
 @Composable
 fun editorSwitchColors() = SwitchDefaults.colors()
 
-// 文本输入行：minLines>1 时为多行区（光标跟随标准框），否则单行；
-// isError/supportingText 错误态仅单行分支生效
+// 文本输入行（全项目唯一标准）：minLines>1 时为多行区（光标跟随标准框），否则单行；
+// isError/supportingText/maxLines 两分支同口径生效；visualTransformation 仅单行分支
+// （多行走的 OutlinedTextField(state=) 重载无此参数，项目内也无多行遮蔽场景）
+//
 @Composable
 fun EditorTextField(
-    label: String,
+    label: String?,
     value: String,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     minLines: Int = 1,
+    maxLines: Int = EditorFieldMaxLines,
     placeholder: String? = null,
     readOnly: Boolean = false,
+    enabled: Boolean = true,
     keyboardType: KeyboardType = KeyboardType.Text,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    labelStyle: TextStyle? = null,
+    textStyle: TextStyle? = null,
     isError: Boolean = false,
     supportingText: String? = null,
 ) {
@@ -88,10 +98,15 @@ fun EditorTextField(
             label = label,
             modifier = modifier,
             minLines = minLines,
-            maxLines = EditorFieldMaxLines,
+            maxLines = maxLines,
             placeholder = placeholder,
             readOnly = readOnly,
+            enabled = enabled,
             keyboardType = keyboardType,
+            labelStyle = labelStyle,
+            textStyle = textStyle ?: MaterialTheme.typography.bodyLarge,
+            isError = isError,
+            supportingText = supportingText,
             shape = RoundedCornerShape(Dimens.editorFieldCorner),
             colors = editorFieldColors(),
         )
@@ -100,14 +115,17 @@ fun EditorTextField(
             value = value,
             onValueChange = if (readOnly) { _ -> } else onValueChange,
             readOnly = readOnly,
-            label = { Text(label) },
+            enabled = enabled,
+            label = label?.let { l -> { if (labelStyle != null) Text(l, style = labelStyle) else Text(l) } },
             placeholder = placeholder?.let { { Text(it) } },
             modifier = modifier.fillMaxWidth(),
             // singleLine=true 才是真单行：关软换行 + 回车转 IME 动作不插 \n
             singleLine = true,
+            textStyle = textStyle ?: LocalTextStyle.current,
             isError = isError,
             supportingText = supportingText?.let { { Text(it) } },
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+            visualTransformation = visualTransformation,
             shape = RoundedCornerShape(Dimens.editorFieldCorner),
             colors = editorFieldColors(),
         )

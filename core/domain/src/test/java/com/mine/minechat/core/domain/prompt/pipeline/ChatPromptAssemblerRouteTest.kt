@@ -85,6 +85,63 @@ class ChatPromptAssemblerRouteTest {
         assertTrue(result.messages.any { m -> m.texts.any { it.contains("角色描述正文") } }, "哨兵回退 = 助手当时值")
     }
 
+    // ---- {{hasTool::*}} 门禁经 assemble 全链（2026-11-14）----
+    // 覆盖此前唯一没测到的接缝：assemble(toolNames=) → configOf → PromptBuilder，
+    // 而不只是 PromptBuilder.build(PipelineConfig(toolNames=)) 那一层。
+
+    private val gatedRule = "{{if::{{hasTool::workenv_glob}}::- Use workenv_glob instead of shell find.}}"
+
+    private fun gatedPreset() = TavernPreset(
+        id = "p1",
+        name = "门禁预设",
+        entries = listOf(
+            PresetEntry(entryIndex = 0, identifier = "main", role = "system", systemPrompt = true),
+            PresetEntry(
+                entryIndex = 1, identifier = "zcodeTools", name = "工具纪律",
+                role = "system", content = gatedRule, systemPrompt = true,
+            ),
+        ),
+    )
+
+    @Test
+    fun `工具在场门禁经 assemble 放行`() = runBlocking {
+        val result = assembler(presets = mapOf("p1" to gatedPreset()))
+            .assemble(
+                assistant(presetId = "p1"), sessionConfig = SessionConfig(presetId = "p1"),
+                modelWireId = "gpt", history = emptyList(), userInput = userInput,
+                toolNames = setOf("workenv_glob"),
+            )
+        assertTrue(
+            result.messages.any { m -> m.texts.any { it.contains("Use workenv_glob instead of shell find.") } },
+            "assemble(toolNames=) 应透传到宏引擎；实际=${result.messages.map { it.texts }}",
+        )
+    }
+
+    @Test
+    fun `工具缺席门禁经 assemble 塌空`() = runBlocking {
+        val result = assembler(presets = mapOf("p1" to gatedPreset()))
+            .assemble(
+                assistant(presetId = "p1"), sessionConfig = SessionConfig(presetId = "p1"),
+                modelWireId = "gpt", history = emptyList(), userInput = userInput,
+                toolNames = emptySet(),
+            )
+        val all = result.messages.joinToString("") { it.texts.joinToString("") }
+        assertTrue(!all.contains("workenv_glob"), "工具不在场时不得声明；实际=$all")
+        assertTrue(!all.contains("hasTool") && !all.contains("{{"), "不得泄漏宏语法；实际=$all")
+    }
+
+    @Test
+    fun `不传 toolNames 默认为全关`() = runBlocking {
+        // 旧调用方（未接线 / 未升级）零改动 = 门禁全关，绝不因缺省而误开
+        val result = assembler(presets = mapOf("p1" to gatedPreset()))
+            .assemble(
+                assistant(presetId = "p1"), sessionConfig = SessionConfig(presetId = "p1"),
+                modelWireId = "gpt", history = emptyList(), userInput = userInput,
+            )
+        val all = result.messages.joinToString("") { it.texts.joinToString("") }
+        assertTrue(!all.contains("workenv_glob"), "缺省应全关；实际=$all")
+    }
+
     // ---- 夹具 ----
 
     // 自定义预设夹具：main 覆盖位 + charDescription 宏站位条目（注入判据）。

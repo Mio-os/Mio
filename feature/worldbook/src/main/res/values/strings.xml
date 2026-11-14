@@ -28,6 +28,7 @@
 
     <!-- 世界书·条目编辑 -->
     <string name="worldbook_entry_title">条目详情</string>
+    <string name="worldbook_entry_expand_editor">全屏编辑</string>
     <string name="worldbook_entry_missing">条目不存在或已删除</string>
     <string name="worldbook_entry_tab_content">内容</string>
     <string name="worldbook_entry_tab_keys">关键字</string>

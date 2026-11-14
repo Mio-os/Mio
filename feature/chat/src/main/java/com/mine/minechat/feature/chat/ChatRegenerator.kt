@@ -52,6 +52,8 @@ internal class ChatRegenerator(
                 replacedId = target.id,
                 swipeGroupId = groupId,
                 assistantId = assistantId,
+                // 重生成 = 此刻要用的模型；原版本的模型不沿用（用户改了模型再重试就是要换）
+                modelId = selection.currentModelId.value.takeIf { it.isNotBlank() },
             ),
         )
 
@@ -80,7 +82,14 @@ internal class ChatRegenerator(
     ): Job {
         // 提示词与 onSendClick 同构：这条之前的历史 + 本条用户输入（含图片/文件附件原样重发）；回补见协程内
         val replyId = sessions.nextId()
-        writer.register(LiveGeneration(replyId = replyId, sessionId = sessionId, assistantId = assistantId))
+        writer.register(
+            LiveGeneration(
+                replyId = replyId,
+                sessionId = sessionId,
+                assistantId = assistantId,
+                modelId = selection.currentModelId.value.takeIf { it.isNotBlank() },
+            ),
+        )
 
         return launch(replyId) {
             val assistant = assistantRepo.getById(assistantId) ?: return@launch null

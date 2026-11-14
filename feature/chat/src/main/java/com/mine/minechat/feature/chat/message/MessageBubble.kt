@@ -66,6 +66,7 @@ fun MessageBubble(
     onSwipeVersion: (String, Int) -> Unit,
     onDelete: (String) -> Unit,
     onEdit: (String, String) -> Unit,
+    onExpandEdit: ((String, String) -> Unit)? = null,
     modifier: Modifier = Modifier,
     config: MessageDisplayConfig = MessageDisplayConfig(),
     skin: DisplaySkinHandle? = null,
@@ -103,7 +104,14 @@ fun MessageBubble(
         // 头部行：助手侧始终显示（二选一发头像内容）；用户侧随「显示用户头像」开关（关则整行不显示，也不留间距）
             val showHeader = if (isUser) config.userAvatar else true
             if (showHeader) {
-                MessageHeader(isUser = isUser, config = config, createdAt = message.createdAt, surging = surging)
+                // modelId 传本条的模型（落库字段）：切模型不改写历史气泡的头像/名称
+                MessageHeader(
+                    isUser = isUser,
+                    config = config,
+                    createdAt = message.createdAt,
+                    surging = surging,
+                    modelId = message.modelId,
+                )
                 Spacer(Modifier.height(AvatarBubbleGap))
             }
             Column(
@@ -170,6 +178,7 @@ fun MessageBubble(
                         onSwipeVersion = onSwipeVersion,
                         onDelete = onDelete,
                         onEdit = onEdit,
+                        onExpandEdit = onExpandEdit,
                         // 听（助手消息专属）：朗读面 = 复制面，空文本不露按钮
                         ttsPhase = if (rawText.isNotBlank()) ttsPhase else null,
                         onListen = onListen?.let { listen -> { listen(rawText) } },

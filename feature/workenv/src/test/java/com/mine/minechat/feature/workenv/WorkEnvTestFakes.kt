@@ -110,10 +110,28 @@ internal class FakeWorkEnvFileRepository : WorkEnvFileRepository {
         return name !in createFail
     }
     override suspend fun delete(envId: String, relPath: String): Boolean = TODO()
+    // 编辑器保存通道记账（envId + relPath + content + 写回编码）
+    val writeCalls = mutableListOf<WriteCall>()
+    data class WriteCall(val envId: String, val relPath: String, val content: String, val encodingName: String)
+    var writeResult: Boolean = true
+    override suspend fun writeText(
+        envId: String,
+        relPath: String,
+        content: String,
+        encodingName: String,
+    ): Boolean {
+        writeCalls += WriteCall(envId, relPath, content, encodingName)
+        return writeResult
+    }
     override suspend fun exportZip(envId: String): ByteArray? {
         exportZipCalls += envId
         return exportZipBytes
     }
+    // M1.5 只读档：默认不提供窗口化源
+    override suspend fun openWindowed(
+        envId: String,
+        relPath: String,
+    ): com.mine.minechat.core.model.text.WindowedTextSource? = null
     override suspend fun stats(envId: String): WorkEnvStats = WorkEnvStats(0, 0L)
     override suspend fun capabilities(): WorkEnvCapability = cap
 }

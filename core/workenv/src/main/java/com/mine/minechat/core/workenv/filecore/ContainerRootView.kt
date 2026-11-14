@@ -1,6 +1,8 @@
 package com.mine.minechat.core.workenv.filecore
 
 import com.mine.minechat.core.model.WorkEnvFileEntry
+import com.mine.minechat.core.model.text.TextCodec
+import com.mine.minechat.core.model.text.TextEncoding
 import java.io.File
 
 // 容器根视图（UI 全权限视野）：把容器里看到的 `/` 映射回宿主真实文件。
@@ -83,6 +85,16 @@ internal class ContainerRootView(
     fun isMountRoot(relPath: String): Boolean =
         relPath.trim('/') in setOf(WORKSPACE, TMP, EXT)
 
+    // 打开窗口化只读源（M1.5 大文件只读档）：整份不进内存，按行窗口读盘。
+    // 编码按头部采样检测；建稀疏行索引需要流式扫一遍（纯字节，不 decode）。
+    fun openWindowed(relPath: String): com.mine.minechat.core.model.text.WindowedTextSource {
+        val file = resolve(relPath)
+        if (!file.exists()) throw WorkEnvFileException("文件不存在: $relPath")
+        if (!file.isFile) throw WorkEnvFileException("不是文件: $relPath")
+        val encoding = file.inputStream().use { TextCodec.detect(TextCodec.sniffBytes(it)) }
+        return FileWindowedTextSource(file, encoding.displayName)
+    }
+
     // 读文本（超 maxBytes 头部截断）——直接读真实文件，不经 FileOps 的相对路径解析
     fun readText(relPath: String, maxBytes: Int): com.mine.minechat.core.model.WorkEnvFileText {
         val file = resolve(relPath)
@@ -98,11 +110,17 @@ internal class ContainerRootView(
                 binary = true,
             )
         }
+        // 编码检测：先嗅头部采样再整份解码——以前直接 UTF-8 硬读会把 GBK 文件读成乱码，
+        // 用户一保存原文件就永久损毁。检测结果随结果回传，保存时按原编码写回。
+        val encoding = file.inputStream().use { TextCodec.detect(TextCodec.sniffBytes(it)) }
         if (total <= maxBytes) {
+            // 流式解码：不落地整份 ByteArray（10MB 文件按旧写法要多占 10MB 峰值内存）
+            val text = file.inputStream().use { TextCodec.decodeStream(it, encoding) }
             return com.mine.minechat.core.model.WorkEnvFileText(
-                text = file.readText(),
+                text = text,
                 truncated = false,
                 totalBytes = total,
+                encoding = encoding.displayName,
             )
         }
         val head = file.inputStream().use { stream ->
@@ -116,9 +134,10 @@ internal class ContainerRootView(
             buf.copyOf(read)
         }
         return com.mine.minechat.core.model.WorkEnvFileText(
-            text = String(head, Charsets.UTF_8),
+            text = TextCodec.decode(head, encoding),
             truncated = true,
             totalBytes = total,
+            encoding = encoding.displayName,
         )
     }
 
@@ -158,6 +177,43 @@ internal class ContainerRootView(
         val created = if (isDirectory) target.mkdir() else target.createNewFile()
         if (!created) throw WorkEnvFileException("创建失败: $safe")
         return if (relNorm.isEmpty()) safe else "$relNorm/$safe"
+    }
+
+    // 写文本（编辑器保存通道）：临时文件 + 原子替换（与 FileOps.write 同款语义）。
+    // 这里不能转调 FileOps.write(envDir, relPath)——本视图的 resolve 会把 /workspace、ext 等
+    // 挂载点转发到真实目录，目标可能落在 envDir 之外，只能直接对已解析的 File 落盘。
+    // encoding 必须传「读进来时检测到的那个」：按原编码写回，否则 GBK 文件会被存成 UTF-8 乱码。
+    fun writeText(
+        relPath: String,
+        content: String,
+        encoding: TextEncoding = TextEncoding.Utf8,
+    ) {
+        val norm = relPath.trim('/')
+        if (norm.isEmpty()) throw WorkEnvFileException("路径为空，不能写入")
+        if (isMountRoot(relPath)) throw WorkEnvFileException("目标是挂载点，不能写为文件: $relPath")
+        val target = resolve(norm)
+        if (target.isDirectory) throw WorkEnvFileException("目标是目录，不能写为文件: $relPath")
+        val bytes = TextCodec.encode(content, encoding)
+        // 编辑器保存走独立上限（64MB 档），不能用 AI 写入的 2MB ——
+        // 否则「能打开 10MB 文件、改一个字却存不进去」＝数据丢失。
+        if (bytes.size.toLong() > WorkEnvLimits.EDITOR_WRITE_MAX_BYTES) {
+            throw WorkEnvFileException(
+                "内容过大：${bytes.size} 字节，超过编辑器上限 ${WorkEnvLimits.EDITOR_WRITE_MAX_BYTES} 字节",
+            )
+        }
+        target.parentFile?.mkdirs()
+        val temp = File(target.parentFile, "${target.name}.tmp-${System.nanoTime()}")
+        try {
+            temp.writeBytes(bytes)
+            java.nio.file.Files.move(
+                temp.toPath(),
+                target.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+            )
+        } catch (e: Exception) {
+            temp.delete()
+            throw WorkEnvFileException("写入失败: ${e.message ?: e.javaClass.simpleName}")
+        }
     }
 
     // 删除（文件或目录递归）；挂载点根（workspace/tmp/ext）一律拒绝，返回 0

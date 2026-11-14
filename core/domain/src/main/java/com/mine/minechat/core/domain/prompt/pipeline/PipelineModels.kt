@@ -160,6 +160,9 @@ data class PipelineConfig(
     val memoryPools: MemoryPools = MemoryPools.EMPTY,
     // 技能目录池（{{skill}} 宏取值源，#72 M6 L1）：「名字：描述」目录行，只承载描述；由 ChatPromptAssembler 查库后传入。
     val skillCatalog: String = "",
+    // 当步真实可调用工具名集（{{hasTool::*}} 门禁取值源，2026-11-14）：常驻 ∪ search_tools 已揭示；
+    // 由 ChatGenerationRunner 每步现取后传入。空集 = 门禁全关（照旧不声明，绝不撒谎）。
+    val toolNames: Set<String> = emptySet(),
 )
 
 // 组装产物（build() 返回中 VM/golden 消费的部分）。

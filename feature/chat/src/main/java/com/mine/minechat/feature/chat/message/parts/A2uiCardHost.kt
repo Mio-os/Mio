@@ -121,6 +121,9 @@ internal class A2uiCardHostRegistry(private val limit: Int = 32) {
 }
 
 // 媒体三渲染器空桩（图/视/音走 Coil/Media3 = 远期；openUrl 默认 Functions(context) 已真开 Intent）
+// + tabs 换自研实现（2026-11-14）：官方 Tab 标题带 = 固定 TabRow 等分宽 + 单行 Ellipsis，
+//   窄卡里 5 个 tab 标题全被砍成「…」；换成 PrimaryScrollableTabRow = 自然宽 + 超宽横滑。
+//   详见 A2uiTabs.kt（唯一自研 catalog 组件；官方改可滚动即整删撤这一行）。
 private fun basicCatalog(context: Context) = materialA2uiBasicCatalogV1(
     image = MaterialA2uiBasicCatalogV1Defaults.image(
         A2uiImageRenderer { _, _, _, modifier, _ -> Box(modifier) },
@@ -131,6 +134,9 @@ private fun basicCatalog(context: Context) = materialA2uiBasicCatalogV1(
     audioPlayer = MaterialA2uiBasicCatalogV1Defaults.audioPlayer(
         A2uiAudioPlayerRenderer { _, _, modifier, _ -> Box(modifier) },
     ),
+    tabs = MineChatA2uiTabs,
+    // 卡内输入框派发公共 EditorTextField（单行/多行同一件），详见 A2uiTextField.kt
+    textField = MineChatA2uiTextField,
     functions = A2uiBasicCatalogV1.Functions(
         context,
         localeProvider = A2uiLocaleProvider { Locale.getDefault() },

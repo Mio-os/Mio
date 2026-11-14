@@ -11,11 +11,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
@@ -30,8 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.ModelCard
-import com.mine.minechat.core.designsystem.component.editorFieldColors
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.feature.provider.R
@@ -103,15 +101,12 @@ private fun ModelPickerSearchField(
     query: String,
     onQueryChange: (String) -> Unit,
 ) {
-    // 无 label 只有 placeholder，保留裸框、穿公共皮肤
-    OutlinedTextField(
+    // 无 label 只有 placeholder
+    EditorTextField(
+        label = null,
         value = query,
         onValueChange = onQueryChange,
-        modifier = Modifier.fillMaxWidth(),
-        placeholder = { Text(stringResource(R.string.model_picker_search_hint)) },
-        singleLine = true,
-        shape = RoundedCornerShape(Dimens.editorFieldCorner),
-        colors = editorFieldColors(),
+        placeholder = stringResource(R.string.model_picker_search_hint),
     )
 }
 

@@ -21,6 +21,16 @@ class WorldBookEntryViewModel(
 
     private var seeded = false
 
+    // 「已从库加载过哪一条」——只用于免疫重复 load，不参与 UI。
+    //
+    // ⚠ 为什么要单独一个字段而不是看 uiState.loaded（2026-11-14，输入框放大接入暴露）：
+    // 本页会被「进全屏编辑器再返回」重建 Composition，LaunchedEffect(bookId, entryId) 随之重跑。
+    // 若无条件重置，编辑器里改好但还没落库的草稿（用户并未离开本页 ⇒ save() 未触发）
+    // 会被清成库里旧值 —— 表现就是「返回后条目内容空了 / 没更新」。
+    // 但也不能用 uiState.loaded 当门：seed() 灌完快照就已 loaded=true，
+    // 那会挡掉「load() 到场以库真值接管」这个原有设计。故用独立字段。
+    private var loadedFor: Pair<String, String>? = null
+
     // 首帧兜底：详情页快照随路由送入、组合期一次种进（幂等）——转场首帧即终态；
     // load() 到场以库真值接管。
     fun seed(bookId: String, entry: WorldBookEntry) {
@@ -50,7 +60,15 @@ class WorldBookEntryViewModel(
     }
 
     // 进页加载：先重置再灌草稿，避免上一条目残影。
+    //
+    // ⚠ 幂等门（2026-11-14，输入框放大接入暴露）：同一条目已加载过就直接返回。
+    // 本页会被「进全屏编辑器再返回」重建 Composition，LaunchedEffect(bookId, entryId)
+    // 随之重跑；若无条件重置，编辑器里改好的草稿（还没落库，因为用户并未离开本页）
+    // 会被清成库里的旧值 —— 表现为「返回后条目内容空了/没更新」。
     fun load(bookId: String, entryId: String) = viewModelScope.launch {
+        // 同一条目已从库加载过 ⇒ 直接返回，保住未落库的草稿（见 loadedFor 注释）
+        if (loadedFor == (bookId to entryId)) return@launch
+        loadedFor = bookId to entryId
         _uiState.value = WorldBookEntryUiState(bookId = bookId, entryId = entryId)
 
         // 书或条目不存在：置 loaded=true、exists=false，供页面显示「条目不存在」空态。

@@ -1,12 +1,9 @@
 package com.mine.minechat.core.designsystem.component
 
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.R
@@ -30,13 +27,11 @@ fun TextInputDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            OutlinedTextField(
+            EditorTextField(
+                label = label,
                 value = value,
                 onValueChange = onValueChange,
-                modifier = Modifier.fillMaxWidth(),
-                label = label?.let { { Text(it) } },
-                placeholder = placeholder?.let { { Text(it) } },
-                singleLine = true,
+                placeholder = placeholder,
             )
         },
         confirmButton = {

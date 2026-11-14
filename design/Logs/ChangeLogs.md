@@ -1,3 +1,200 @@
+## 2026-11-15 · 公共编辑器文本变更判定与键盘光标跟随
+
+- EditableBlock 仅在 text 改变时回灌文档，点击定位与选区/组合状态变化不再误标未保存。
+- 新增 EditorCursorFollow：持焦时依据真实光标矩形、选区、排版和 IME 高度请求外层列表滚动，保留分块虚拟化。
+- 同步公共文本编辑器实现文档与 FILETREE；界面验收交用户。
+
+## 2026-11-14 · 工具门禁宏 `{{hasTool::*}}` + 删除内置 DSH 预设 + ZCode 预设补上与 ZCode 对齐的工具纪律
+
+- **背景（用户令，三步）**：① 先做宏；② 删掉内置 DSH 预设；③ 把门禁逻辑写进 ZCode 预设（"我们只有我们的 z code 预设跟 zcode 提示词对齐"）。起因 = 对拍 `D:\Mine\ZCode` 后发现 ZCode 的 `session_guidance` 是**查证式声明**——只在 runtime 当下工具表里真有该工具时才输出那句能力指引（`builder.ts:184-186` 原注释：宣称一个不存在的工具只会让它相信自己有一个没有的工具）。MineChat 此前没有任何运行时声明，只有 2026-11-07 硬写进 DSH 预设的静态工具名（`workenv_read_file`/`workenv_glob`/`todo_write`/`search_tools`）——用户关掉工具组或工具改名后，模型仍被指使去用一个拿不到的工具，即**会撒谎的常量**。
+- **① 新宏 `{{hasTool::名}}`**（`core/domain/prompt/macro/engine/definitions/ToolGateMacros.kt`，注册进 `MacroSystem.registerBuiltinMacros`）：
+  - 值只出 `"true"` / `""`（布尔），**不承载任何工具名清单 / schema / 审批档位**——文本与摆位仍归用户（Agent形态 D7"提示词归用户"铁律不动）。可作 `{{if}}` 条件直接消费：`{{if::{{hasTool::x}}::这句话}}`。
+  - 取值源 = `MacroEnv.toolNames`（新增字段，缺省空集）。新建 `MacroContext.toolNames`（缺省空集）→ `TavernMacroResolver.buildEnv` 归一（trim + lowercase，同注册表查找律）→ `PipelineConfig.toolNames` → `PromptBuildSteps.macroContextOf` 透传。
+  - `ChatPromptAssembler.assemble(..., toolNames)` 新增参数；`ChatGenerationRunner` 的 assembler lambda 里**第一行 `resolveTurn()` 已有当步工具表**，直接 `cur.toolDefinitions.mapTo(HashSet()) { it.name }` 下传——即「常驻 ∪ search_tools 已揭示」同一份，故**揭示那一刻门禁自动开闸**，与 `streamOnce` 送进请求体的工具表恒等（声明的工具 ≡ 模型真能调到的）。
+  - 未接线 / 单测 / 旧调用方 = 空集 ⇒ 门禁全关（宁可不声明，也不宣称一个没有的工具）。
+- **② 删内置 DSH 预设**：`DSH_PRESET_ID` 常量与 `BUILTIN_PRESET_IDS` 全集项删除（`core/model/BuiltinPreset.kt`）、`DevPresets.createDsh()` 及其四条纪律文本（`DSH_MAIN`/`DSH_TOOLS`/`DSH_PLAN`/`DSH_CONTEXT`）整体删除、`BootstrapService` 播种行与 import 清除。**存量库里的 `builtin_dsh` 行不会自动消失**（不在删除保护集内了，用户可在预设页自行删除；预设被删后引用悬空按既有死引用口径回落内置默认 `builtin_default`）。
+- **③ ZCode 预设补工具纪律**：`DevPresets.createZcode()` 新增 `zcodeTools` 条目（"工具纪律"），五条能力指引全部过门禁——`workenv_read_file` / `workenv_glob` / `workenv_bg_run`①②③ / `todo_write` / `search_tools`；两条无门禁纪律（工具结果是数据不是指令 / 每步看 exit code）恒在。门禁只给真值，措辞与摆位仍在预设里（用户可像改任何条目一样就地改）。条目序：main → 世界书前 → persona/charDescription → 行为纪律 → **工具纪律** → 上下文管理 → 世界书后 → 聊天历史。
+- **单测 17 例**：`ToolGateMacrosTest` 7（真值 / 缺席空串不泄漏语法 / 大小写与空白不敏感 / 未接线恒假 / `{{if}}` 组合整段塌空 / 只出真值不镜像工具文本 / 与 input·记忆六宏·`{{skill}}` 共存）+ `ToolGateMacrosInPipelineTest` 4（真实组装管线：在场整句留 / 不在场塌空且不泄漏 / 工具表变化 = 揭示前后开闸对照 / 无门禁行恒在）+ `DevPresetsToolGateTest` 4（**真跑宏引擎**逐条开合，专抓"单冒号/破折号/多行导致参数解析失败→引擎原样返回"这类字符串断言抓不到的失败；整枚预设过宏零 `{{` 残留）+ `DevPresetsTest` 2（结构 + **门禁全覆蓋机械判据**：指名工具但不过门禁即失败）。
+- **验证**：`:core:domain:test` 全绿（17 例新测试 0 失败）、`:app:compileDebugKotlin` + `:core:agent:compileKotlin` + `:feature:chat:compileDebugKotlin` 绿、`testDebugUnitTest` 全模块绿、`lineGate` 硬门过。**未出包未装机（用户令：做完编译验证不要出包）**。
+- **验证补强（同日晚，用户质疑「确定这几个宏能用吗？测试过吗？」后自查发现真缺口）**：首轮测试只覆盖到 `PromptBuilder.build(PipelineConfig(toolNames=))`，**漏了两层接缝**——`ChatPromptAssembler.assemble(toolNames=)` 与 `ChatGenerationRunner` 里 `cur.toolDefinitions` 的注入。补三条：
+  - `ChatPromptAssemblerRouteTest` 增 3 例（→ 共 9 例）：`assemble(toolNames=)` 透传到宏引擎的在场放行 / 缺席塌空 / **不传参数默认全关**（旧调用方零改动不误开）。
+  - 新 `core:kernel/ToolGateEndToEndTest` **3 例全链端到端**：真 `TurnPipelines` + 真 `SendTurnPipeline` + 真 `ChatGenerationRunner` + 真 `ChatPromptAssembler`，只假仓储/网络/表现层。核心断言 = **提示词里声明的工具 ≡ 该次请求体 `tools` 字段**（`declared == exposed` 逐名对拍）——「门禁不会撒谎」的机器证明，只有拿到真实请求才能验。另两例：未勾组全塌空不泄漏、只开部分组逐条独立开闸。
+  - 支撑改造：`ScriptedStream` 增 `requests` 留档；`FakePresets` / `buildTurnStack` 增可选注入（预设 + `ToolCatalog`）；新增 `StubToolCatalog` / `StubTool`（只声明不执行）。
+  - **测试首跑即抓到真 bug**：助手未绑 `presetId` ⇒ 落回内置地板（main 空）⇒ 门禁条目根本没进 prompt，断言失败。这正是「只跑单点单测看不出接线错」的实证，已修（夹具补 `presetId = "p1"`）。**门禁测试总数 29 例**（宏 7 / 管线 4 / 预设真跑引擎 4 / 结构判据 2 / assembler 全链 3 / kernel 端到端 3 / 其余既有 6）。
+  - `--rerun-tasks` 强制重跑 `:core:domain` + `:core:kernel` 全绿（防 UP-TO-DATE 缓存掩盖）。
+- **明确的边界**：本轮只接工具门禁，**三类东西没做**——① 工具描述仍走 `tools` 字段（不做成宏：会双通道重复、拆散 description 与 schema、让 MCP/插件作者写的外部文本进宏求值器）；② 环境/日期/模型身份仍不做运行时公告与差分（`{{time}}` 系宏每请求重算）；③ 稳定/动态分段 + 会话前缀快照未做（现状 `AgentLoop` 每请求整前缀重拼 ⇒ provider prefix cache 不命中，属结构性收益，须单独立项并动 schema）。
+
+## 2026-11-14 · 输入框放大接入全屏编辑器 POC-1（世界书条目首个接入）+ 数据所有权审计定稿
+
+- **背景（用户令）**：统一输入框之后要接编辑器。用户明确两点：① 输入框与全屏编辑器是**同级两个编辑表面**，改的是**同一份数据**（"毛笔钢笔写同一张纸"），不允许双份草稿 + 退出回传；② 编辑器必须是**独立路由页**（与工作区点文件一致），复用 `core:editor` 的 `AdvancedEditorPage`，不是 Dialog。
+- **审计（先做事实，后写代码）**：18 处多行输入逐个核实数据所有者 → 落盘 `design/功能/输入框放大编辑器/数据所有权审计.md`。结论 **A 类 12（已有 VM）/ C 类 4（参数透传，真宿主在上层 VM）/ B 类 2（`remember`/`rememberSaveable` 局部，无可引用对象）**。本轮只接 A 类首个（世界书），B 类不纳入首批。
+- **架构（四职责分离，互不揉）**：Navigation 负责进独立编辑器页；`EditorSessionRegistry` 负责找到当前会话；`EditorSource` 负责统一读写能力；宿主 VM 持有唯一数据。
+- **新增 `core:editor`**：
+  - `source/EditorSource.kt` —— 契约 = `text: Flow<String>` / `currentText()` / `updateText()` / `readOnly` / `title`。**不含 `save()`**：写状态 ≠ 持久化，落库归宿主业务（否则 core:editor 得认识 18 种保存机制）。**暴露 String 层**，不引入第二份 `EditorDocumentState` 作真相。
+  - `source/EditorSessionRegistry.kt` —— `register` / `get`（**幂等，不用消费式 take**，Activity 重建后编辑器会重新 get）/ `remove` / `removeByHost`。普通类不是 `object`：作用域 = NavHost，避免多 NavHost 串会话与永久滞留。
+  - `source/LocalEditorSessions.kt` —— `staticCompositionLocalOf`，未装配直接 `error()`（装配漏 = 编码错误，早失败）。
+  - `ui/EditorSourcePage.kt` —— 通用编辑页：`EditorDocument.of(source.currentText())` 建文档，整块回灌即 `source.updateText()`（实时写宿主）、`source.text` 外部变化回流进文档（双向）、`onSave = null`（顶栏无保存钮）、Pop 时零回写。
+- **新增 `app/navigation`**：`TextEditorRoute`（只带可序列化 sessionId）、`EditorRouteFactory.editorRouteFor`（注册源 + 返路由，收口两步防漏）、`EditorSessionNavDecorator`（**用 `NavEntryDecorator.onPop` 清理，不用 `DisposableEffect`**）。
+- **关键机制（已反汇编核实，非推测）**：`NavEntryDecorator.onPop` 的触发条件是 `keysInComposition.remove(contentKey)` 为真**且** `keysInBackstack.contains(contentKey)` 为假（`DecoratedNavEntriesKt` 的 dispose 实现）——**宿主被编辑器遮挡不触发，只有真正 Pop 才触发**。这条是方案成立的物理前提：若在宿主 `DisposableEffect` 里注销，宿主被遮挡时就会清掉会话，编辑器刚打开即取不到源。
+- **`AppNavHost` 接线**：`EditorSessionRegistry` 由 NavHost `remember` 持有（不是进程单例）、经 `LocalEditorSessions` provide、装饰器列表加清理项、`settingsEntries` / `tavernEntries` 收注册表参数。**行数超 300 硬门 ⇒ `AppNavDisplay` 整体拆到 `AppNavDisplay.kt`**（`private` → `internal`）。
+- **`EditorTextField` 加 `onExpand`**：多行分支右上角挂放大钮（`AppIcons.Chat_Expand` 四角方框图标，半透明圆底 36dp 触摸区 / 18dp 图标）；**不传 `onExpand` 时走原路径零变化**（不引入额外布局层）；单行恒不挂。Dimens 新增 `expandIconTouchSize` / `expandIconGlyphSize` / `expandIconInset` / `expandIconScrimAlpha`。
+- **世界书首个接入**：`WorldBookContentEditorSource`（`text` 投影自 `uiState.content`、`updateText` 直调 `onContentChange`，**零状态复制**）；`WorldBookEntryScreen` 加 `onOpenEditor` 参数、`EntryContentTab` 加 `onExpandContent`、`TavernNavEntries` 注入 `editorSessions.editorRouteFor(sessionId = "worldbook:<book>:<entry>:content", hostKey = key)`。
+- **保存边界（关键）**：编辑器 Pop **不触发宿主 onBack**（世界书"返回即落库"仍由用户真正离开世界书页执行，且 `save()` 读 `_uiState.value` 最新文本 ⇒ 编辑器改的内容会被正确落库）。工作区文件那条路**零改动**（编码/磁盘变化守卫全部保持）。
+- **单测**：`EditorSessionRegistryTest` **6 例**（同实例 / get 幂等 / 未知返 null / remove 只删目标 / removeByHost 按宿主清 / 同 id 重注册覆盖不累积）。
+- **验证**：`:app:compileDebugKotlin` 绿 + `./gradlew testDebugUnitTest` 全模块绿 + `lineGate` 硬门过 + `:app:assembleRelease` 绿；**已装机** `minechat-release-20261114-23-09.apk` → `8ea2cba8`（RMX1971 / Android 11），`lastUpdateTime = 2026-11-14 23:13:07`，数据保留。
+- **未做的（明确记录）**：其余 A 类 11 处、C 类 4 处、B 类 2 处均未接（POC 通过后再推）；进程死亡恢复未做（内存 Registry 非持久化，需另设计 `SavedStateHandle` 或持久化草稿）；Activity 重建后的会话重建未验证。
+
+## 2026-11-14 · 富内容快照首帧真高：冷启动「整块掉落」根治（`RichAspectIndex` + 装载点可等待播种）
+
+- **用户实报（三现场对比实证，用户自己定性的）**：同一页带 HTML 渲染代码块，① 双击胶囊进 Home 再返回 = **不跳**；② 杀进程冷启动 = **跳一下**（位图下方文字从原位往下掉，输入框高度位置因位置记忆仍准）；③ 且跳动只在「位图靠屏幕中上、只显示中下底部」时明显——靠最下/靠中/贴底三种现场都正常。
+- **排查结论（读码定位，非推测）**：**位图缓存没坏，坏的是「首帧拿不到高度真值」**。
+  - `RichContentCoordinator.warmRestore`（`:89`）两条路径同步性不同：内存 `payloadMemory`（LRU 8，进程活着必命中）**全同步**，`restore()` 在首帧 measure 前就置 Ready；冷启动走 `latestKeyFor`(IO) → `get`(IO) → `RichBitmapCache.await`(解码)，三个挂起点全部晚于首帧。
+  - 首帧占位 `RichPendingFace` 硬编码 **`aspectRatio(4f/3f)`**；而真实比值**早已持久化**在 `RichContentSnapshotStore.Entry.aspectRatio`（索引 JSON 里）——记了，但组合层从来不读。
+  - `RichContentBlockCard` 原注释「高度差由气泡层 `animateContentSize` 摊平」**是错的**：`BubbleParts.kt:96` 自 2026-11-08 空白根治起外壳零动画，只有 `TextPart` 自己挂了。故真高到达 = 一帧硬切。
+  - `RichSnapshotFace` 的 `animateFloatAsState(targetValue=...)` 在 Ready 首帧等于目标值 ⇒ 不做动画，加剧硬切。
+  - **为什么只在「靠中上」明显**：`SavedScroll` 粒度 = 消息 id + item 内像素偏移（`SavedScroll.kt:7`）。anchor 消息顶边永远准（LazyColumn 按 index 定位，不需要前面高度）；该 item **内部**的高度变化表现为「位图下方内容下移、上方不动」⇒ 顶边在视口顶附近时肉眼一跳；顶已落在位图中下部时增长全在视口上方（Detached 不补滚）⇒ 反而正确；贴底重启（`Bottom` 哨兵 → 起手 Following）则由钉底补滚把整个视口顶上去。
+- **修法**：新增 `RichAspectIndex`（进程级 `language|sourceHash → 宽/高` 内存索引，`@Volatile` 整表发布 + 无锁同步读，组合期零 IO）；`RichContentSnapshotStore` 在 **索引载入 / 写索引 / 清仓**三处 `publish`，并新增 `warmUp()`（只读索引不碰数据文件）；`RichContentPreheat.seedAspects()` 作为**可等待口**，在 `switchSession` / `reload` / `loadOlder` / 开场白投影四处**先于写屏**等完；`RichPendingFace` 与 `SnapshotFace` 未就绪分支都优先取真值，位图到达**只换图不改高**。
+- **键刻意不含宽桶/主题戳**：截高 = 一屏时比值 = 1/屏幕比；不足一屏时高度随宽度重排同比缩放 ⇒ 比值宽度无关。同键多条目按 `timestampMs` 取最新（与 `latestKeyFor` 同裁决）。非正比值当坏条目返 null（宁可回 4:3 也不用它）。
+- **未覆盖（记录在案）**：该源码**首次**渲染（磁盘无条目）仍走 4:3 —— 无真值可用的必然情况。读位漂移（③ 的根因，记忆粒度不足）本轮**未动**，属独立问题。
+- **验证**：`:feature:chat:compileDebugKotlin` 绿 + `:app:compileDebugKotlin` 绿 + `:feature:chat:testDebugUnitTest` **426 例全绿**（含新增 `RichAspectIndexTest` 6 例）+ `lineGate` 硬门过。**未出包未装机**。
+- **台账**：FILETREE 新增 `RichAspectIndex.kt` / `RichAspectIndexTest.kt` 两条 + `RichContentSnapshotStore`（warmUp）/ `RichContentPreheat`（seedAspects）/ `RichContentBlockCard`（真高占位）三条补记；`design/docs/渲染/富内容快照与激活实现.md` §4 新增「首帧真高」小节。
+
+## 2026-11-14 · 富内容激活层改真全屏：页面铺满整窗（状态栏区 + 导航栏区），让位下沉到悬浮钮
+
+- **用户实报**：代码块 HTML 富渲染进入激活层后，顶部状态栏那一条**没有被 HTML 覆盖**——透出底下的主聊天页文字（实际 = Dialog 窗口在状态栏下沿才开始画 + 一层蒙版压暗）。用户裁定正确 UI = **HTML 铺满整屏（含状态栏区、含底部系统导航栏区），只有悬浮图标要回避系统图标**。
+- **根因**：`RichContentActivationLayer` 把让位做在了容器上——`Box.windowInsetsPadding(WindowInsets.statusBars)`，于是容器可用区从状态栏下沿起算，里面 `fillMaxSize()` 的 WebView 只能从那儿画；且 Dialog 默认 `decorFitsSystemWindows = true`，底部导航栏那截同样被系统 inset 掉。
+- **修法（一处收口，与 `ImagePreviewDialog` 同一套已落地配方）**：① `DialogProperties` 加 `decorFitsSystemWindows = false` ⇒ 对话框窗口铺到物理边；② 容器 Box 去掉 `windowInsetsPadding(statusBars)`，只留 `fillMaxSize()` + 背景色；③ 让位改加在悬浮钮自身：左上 `Close` 与右上 `[Open_External][Freeze][Refresh]` 的 `Row` 各加 `.statusBarsPadding()`。
+- **影响面**：仅激活层（全屏活 WebView 覆盖）。卡片快照、后台渲染、桥协议、视口契约（`RichViewportContract` 的 MATCH_PARENT / vh 兜底）均未动。
+- **验证**：`:feature:chat:compileDebugKotlin` 绿 + `:app:compileDebugKotlin` 绿 + `lineGate` 硬门过。**未出包、未装机**（用户要求攒着一起验证）。
+- **台账**：`design/docs/渲染/富内容快照与激活实现.md` §5 规格行改为「页面铺满整窗 + 让位只在 chip 层」；FILETREE 无增删（未加文件）。
+
+## 2026-11-14 · 输入框收敛补完：A2UI 卡内输入框归口 `EditorTextField`（唯一三处例外之外，规则面清空）
+
+- **背景**：上一笔收敛后用户追问「还有哪些没收」，并明确裁定：**除三处例外（思考档位 `CompactTextField`、聊天主输入框 `ComposerBar`、工作区文本编辑器 `EditableBlock`）外，其余全部由 `EditorTextField` 的单行/多行派发，无一例外**。
+- **本轮补掉的缺口 = A2UI 卡片内的输入框**。`androidx.a2ui` alpha02 的 `materialA2uiBasicCatalogV1(...)` 有 `textField =` 注入位（反汇编 `MaterialA2uiBasicCatalogV1Kt.materialA2uiBasicCatalogV1` 19 个形参实证），官方实现 `MaterialA2uiBasicCatalogV1TextField` 直接调 `OutlinedTextField` ⇒ 卡内框 4dp 圆角、M3 默认配色、多行无限高且无光标跟随，与全 App 不一致。
+- **新增 `feature:chat/message/parts/A2uiTextField.kt`（`MineChatA2uiTextField`，`[MineChat patch]`）**：把卡内 `TextField` 转派 `EditorTextField`。语义照官方反汇编逐条对齐——`variant`：`LongText` → 多行（3~12 行封顶内滚）、`Number` → 数字键盘、`Obscured` → 密码键盘 + `PasswordVisualTransformation`、`ShortText` → 单行；`checks`（`!condition` 首条）与 `validationRegexp`（**文本非空才判**，官方同位 `length > 0`）→ `isError` + `supportingText`。接入 = `A2uiCardHost.basicCatalog` 加一行 `textField = MineChatA2uiTextField`。
+- **`EditorTextField` 再补一个能力 `enabled`**（A2UI schema 有该字段，是真实消费方；原收敛时按「无消费方」未加）。`CursorFollowTextField` 同步透传。
+- **踩坑（写进代码注释防再踩）**：`A2uiBasicCatalogV1.TextField.TypedContent` 的 `value` 是 **`String?`**（javap 擦除后显示 `String`，按非空写报 `overrides nothing`）；`TypedContent` 仍是**扩展接收者**签名，与 Tabs 同款。
+- **新增单测 `A2uiTextFieldTest` 8 例**（纯函数 `a2uiKeyboardType` / `a2uiFieldError`）：四变体键盘映射、`checks` 首条失败优先于 regexp、空串跳过 regexp、合法值两道全过。
+- **12 处多行框 `maxLines` 逐个审过，结论 = 全部保持默认 12 行，无需改**：世界书内容 6~12、预设内容 6~12、记忆正文 6~12、用户档案人设 4~12、语音风格指令 3~12、正则替换/裁剪 3~12、流程描述 3~12、世界书 keys 3~12。判据 = 这 12 处**全部住在可竖滚页容器内**（`verticalScroll` 或 `SettingsPage`），框外页面能滚 ⇒ 12 行封顶 + 框内滚是正确形态；反之若无上限则页面被单框撑爆、外层滚动失效。**沿用的隐忧（记录在案，未改）**：`CursorFieldFollow` 每次跟随都 `textMeasurer.measure` 全文（`CursorFollowTextField.kt` 注释自陈「TextFieldState 未暴露真实排版」），长文本输入时是 O(n) 测量；封顶 12 行恰好把这个成本限制在可见区，属现状合理。
+- **两处上一轮的误报已核实推翻**：`NewEntryDialog` 早就有 `enabled = name.isNotBlank()`（非空门控已存在，我上轮报「缺」是错的）；`TextInputDialog.label` 本就是 `String? = null`（无需改）。
+- **验证**：`:app:compileDebugKotlin` 绿 + `./gradlew testDebugUnitTest` **全模块全绿**（含新增 8 例）+ `lineGate` 硬门过。
+- **台账**：`ui-rules.md` 参数面补 `enabled`、例外改为「唯一三处」、A2UI 归口写进规则；FILETREE 新增 `A2uiTextField.kt` 与 `A2uiTextFieldTest.kt` 两条。**未出包未装机**。
+
+## 2026-11-14 · 输入框全量收敛：单行/多行统一到 `EditorTextField`（26 处手写框清零，业务侧直调 CursorFollowTextField 归零）
+
+- **背景（用户令）**：上一轮对话把「收敛」误做成「放大层」，用户明确纠正：本轮只做**单行与多行输入框收敛**，放大层不属此轮。范围重新定为「手写 `OutlinedTextField` 与业务侧直调 `CursorFollowTextField` 全部并入 `EditorTextField`」。
+- **收口前实测分布（非估算）**：`EditorTextField` 64 处（单行 52 / 多行 12）+ 直调 `CursorFollowTextField` 6 处 + `CompactTextField` 2 处 + 手写 `OutlinedTextField` 26 处（其中 3 处是公共件自己又写了一遍）+ 聊天 `TextField` 1 处 + `BasicTextField` 2 处（`CompactTextField` 本体与 `core:editor` 分块编辑器）。
+- **补能力（`EditorTextField`，缺口按真实消费方定，不预先设想）**：① `label` 改可空（`ModelPickerSheet` 只要 placeholder）；② `maxLines` 参数化（原多行分支**硬编码 12 行**，`McpServerConfigContent` 请求头与 `AutomationTaskEditor` 提示词需无上限）；③ `visualTransformation`（`DataManageDialogs` 3 处密码框，缺则并过去丢遮蔽）；④ `labelStyle`（角色卡 `CardField` 字段名小字口径）；⑤ `textStyle`（思考模板等宽体）；⑥ **多行分支补齐 `isError`/`supportingText`**——原来这两个参数在多行分支静默失效（代码注释自陈），现由 `CursorFollowTextField` 新增同名参数承接，两分支同口径。
+- **圆角归一**：`CursorFollowTextField` 默认圆角从 `cursorFieldCorner`(14dp) 改 `editorFieldCorner`(12dp)，`cursorFieldCorner` 常量删除——原先同一 `CardField` 内单行 12dp / 多行 14dp 自相矛盾（依据 `design/Logs/ChangeLogs.md:8695` 那笔「圆角 14dp 视为收益」的历史口径退役）。
+- **收敛清单（26 → 0 + 6 → 0）**：公共件自清 3（`TextInputDialog` / `CreateImportDialog` / `CompressParamsDialog`）；纯文本业务框 15（MCP 配置 3、MCP 弹窗 2、字体/主题新建 2、记忆新建文件、问询弹窗、触发器参数 2、任务编辑器标题、触发器弹窗 2、助手新建）；带能力框 8（数据管理密码 3、预设参数 2、HSL 色值、模型搜索、MCP 请求头 + 任务提示词）；`CardField` 单行分支；直调 `CursorFollowTextField` 5（角色卡开场白、技能文件、消息编辑、思考模板、工具描述卡）。
+- **三处刻意不并入（不是遗漏）**：`CompactTextField`（`ui-rules.md` 表格化分家口径，2 处）；`ComposerBar` 的 `TextField`（5 行封顶 + 底部锚线 + 钉底协议绑定聊天列表滚动契约）；`core:editor` 的 `EditableBlock` `BasicTextField`（分块虚拟化，每块独立排版）。
+- **`visualTransformation` 只做单行分支**：多行走 `OutlinedTextField(state=)` 重载，该重载**没有** `visualTransformation` 参数（只有 `outputTransformation`）；首次尝试给多行加即编译失败。项目内无多行密码场景，按零冗余防线不加伪接口，改在 KDoc 与 `ui-rules` 注明「新增多行密码框须先解决该重载」。
+- **已知视觉变化（用户知情项）**：并过来的弹窗框圆角由 M3 出厂 4dp 变 12dp、配色统一到 `editorFieldColors()`（数据管理密码框、MCP 配置、自动化弹窗边框/label 色会变）；`PresetParamFields` 配色本就同源，仅圆角变；`ModelPickerSheet` 零变化（原本已是 12dp + 统一配色）。
+- **验证**：`:app:compileDebugKotlin` 绿 + `./gradlew testDebugUnitTest` **全模块全绿** + `lineGate` 硬门过（新 `EditorFields.kt` 仍在 300 行内）。
+- **台账**：`ui-rules.md` 输入框分家条款改写为「唯一入口 + 三处例外 + 参数面」；FILETREE 两处组件条目同步；`cursorFieldCorner` 常量与文档引用同步删除。**未出包未装机**，真机走查待用户。
+
+## 2026-11-14 · A2UI Tabs 标题带横滑（#86 M2.9）：5 个 tab 的标题不再被砍成「…」，特例单独开横向滚动
+
+- **背景（用户实报 + 用户令）**：默认预设出的角色卡里 5 个 tab（人设/性格/场景/开场白/示例）标题全变成「…」。用户令：**必须横着排的特例（tab 标题带）单独开横向滚动**，底部正文不许横滑、该往下无限延伸；并让我先排查还有没有同类特例。
+- **定罪（官方 alpha02 AAR 反汇编实证，非推测）**：`androidx.compose.material3.a2ui` 的 `MaterialA2uiBasicCatalogV1Tabs.TypedContent` 调的是**固定** `TabRowKt.PrimaryTabRow`（`TabRowWithSubcomposeImpl`）——把卡片可用宽**等分给每个 tab**；再叠标题 `maxLines=1 + softWrap=false + TextOverflow.Ellipsis`（源码行 74）⇒ 窄卡每格只剩 ~45dp（≈3 汉字），其余全砍。**卡宽本身没被写死**（= 气泡可用宽），写死的是「等分 + 单行 + Ellipsis」三件套。
+- **修法（用户选 A 案：自研 Tabs 渲染器，只换容器）**：新增 `feature/chat/.../parts/A2uiTabs.kt` → `MineChatA2uiTabs`（实现 `A2uiBasicCatalogV1.Tabs`），经**本就存在的** catalog 注入点 `basicCatalog(tabs = …)` 替换官方件（媒体三桩同款口子），容器换 `PrimaryScrollableTabRow`（每 tab 取**自然宽**、总宽超出即横向拖动；`edgePadding = 0` 与卡内正文左缘对齐），标题仍单行（tab 语义要求横排）但不再被等分挤扁。**纵向语义零改动**：面板里的 Text/Column 照旧往下无限延伸。
+- **踩坑两条（写进成品文档，防再踩）**：① `MaterialA2uiDefaults`（LoadingIndicator/ErrorFallback/transitionSpec）与 `a2uiAccessibility` 在 Kotlin 侧是 **`internal`**——javap 只看得到 public 字节码，编译报 `INVISIBLE_REFERENCE`；故三态占位/转场/无障碍描述在自研件里自绘（120dp 定高转圈、220ms 淡入淡出、`contentDescription` 拼 label+description）。② `TypedContent` 是**扩展接收者**签名（`override fun A2uiComponentScope.TypedContent(tabs, accessibility, modifier)`），按 javap 的普通参数列表抄会报「overrides nothing」。
+- **同类特例全量扫描（除 Tabs 外本轮均未改，记录在案）**：`Button` 错误占位文案 `Ellipsis + maxLines=1`（只在 ErrorFallback，正常 label 默认 Clip）；`ChoicePicker` 单行 chip `Ellipsis + widthIn` 限宽（选项列表本体是 FlowRow 换行，安全）；`Row` 无横向滚动（子项被压窄换行，隐性问题）；横向 `List` 官方 = `LazyRow` 天然可滑。
+- **越界兜底**：选中态 `rememberSaveable` + `a2uiTabIndex(raw, size)` 钳制（纯函数）——`updateComponents` 换面让 tabs 变短时不钳 = `tabs[index]` 直接 IndexOutOfBounds（画卡即崩）。
+- **测试**：新增 `A2uiTabIndexTest` **4 例**（合法下标原样 / 换面变短钳回末位〔崩溃回归〕/ 负下标钳 0 / 空表返 0 不抛），全绿。
+- **验证**：`:feature:chat:compileDebugKotlin` 绿 + `:feature:chat:testDebugUnitTest`（新增 4 例）绿 + `lineGate` 硬门过（新文件 189 行）+ `:app:assembleDebug` 绿。
+- **真机走查（归用户）**：出那张 5 tab 的卡 → 标题完整显示不再有「…」→ 手指在标题带上左右拖能滑到最后一个 tab → **面板内容照旧往下长、不跟着横滑** → 横滑与聊天列表纵向滚动不打架。
+- **淘汰条件**：官方把 Tabs 改成可滚动（或 catalog 暴露滚动开关）⇒ 删 `A2uiTabs.kt` + 撤 `basicCatalog` 那一行。
+- **文档**：`design/docs/A2UI实现.md` §4 新增 M2.9 整段 + §6 走查补第 ⑦ 条；分家台账 T2.11。
+
+## 2026-11-14 · 高级文本编辑器 M0+M0.5+M1 落地（新模块 core:editor + 编码层下沉 + 工作区写链路）
+
+- **背景（用户定调）**：工作区里有一大堆文本格式（TXT/MD/JSON/YAML/日志…），现在点文件只在底部弹出**限高预览 sheet**；用户要求「一个公共的高级文本编辑页，所有文件都能进来」。用户两次纠正方案口径：① 编辑器面向**工作区真实文件**，与 LLM 输出上限无关——**不许拿 LLM 那点输出量当编辑器上限**；② 10MB 不是合理上限（分块之后排版成本已与文件大小脱钩），改**动态上限**。已拍板：动态上限、钳到 64MB、只读档要做、降级顺序 = 可编辑 → 只读 → 外部打开。
+- **技术判据（调研取证，非推测）**：`BasicTextField` **不做文本布局虚拟化**，每次按键重测整篇来定位光标（SyntaxMP 编辑器构建文档原文：`does not virtualize text layout`），所以大文件可编辑**只有一条路 = 分块虚拟化**（每块独立输入框，屏幕外不组合）。另查实：`TextFieldBuffer.addStyle` 区间**跨 `\n` 会着色不均或整段丢失**，故样式区间必须按行切分。
+- **新增模块 `core:editor`**（公共件，认识"文本"不认识任何业务实体）：
+  - `doc/TextBuffer.kt` 间隙缓冲（一个 CharArray + 中间空洞）——不用 String 的理由是每次按键全量复制；`doc/LineIndex.kt` 行偏移 IntArray + 增量维护（编辑点之前的行不动、被删区间行消失、之后的行统一平移 delta、新增行只在新插入区间内）+ 二分；`doc/EditorDocument.kt` 文档模型（唯一构造入口 `of()`、块切分、块回灌、撤销存**操作增量**非快照、脏标记、修订号）。
+  - `format/FileKind.kt` + `FileKindResolver.kt` 格式识别三级（完整文件名 → 复合后缀 → 单后缀），**认不出回落纯文本永不抛**——覆盖 md/json/yaml/toml/xml/html/css/js/ts/kt/java/py/c/cpp/sh/sql 与无后缀文件名（Dockerfile/Makefile/.gitignore/gradlew）。
+  - `limit/EditorLimits.kt` 容量策略纯函数：可编辑上限 `min(maxMemory×0.35÷2.2, 64MB)` 下限 8MB（真正瓶颈是内存不是排版）+ 三档降级 + 大文件默认关换行。
+  - `ui/` 页面层：`AdvancedEditorPage`（LazyColumn 分块 + 顶栏 + 状态栏）、`EditableBlock`（单块编辑面，10MB 能成立的关键单元）、`VisibleBlockHighlighter`（token → 不跨行样式区间）、`AdvancedEditorUiState`。
+- **编码层下沉 `core:model/text/`（本次最要紧的一条，防数据损坏）**：`TextEncoding` + `TextCodec`。原代码 `ContainerRootView.readText` 直接 `file.readText()`（默认 UTF-8）、`FileOps` 同理——**GBK 中文文件被读成乱码，用户一保存原文件内容就永久损毁**。现改为：嗅头部采样 → 检测编码（BOM → 严格 UTF-8 → 无 BOM UTF-16 → GB18030 → Latin-1 兜底）→ 整份解码；`WorkEnvFileText` 增 `encoding` 字段带回，保存时**按原编码写回**。住 model 而非 editor 的原因：core:workenv 读写文件也要用，而 workenv 不能反向依赖带 Compose 的编辑器。
+- **工作区写链路补齐（真缺口）**：`WorkEnvFileRepository` 原本**完全没有写方法**（只有 list/read/import/create/delete/export）。新增 `writeText(envId, relPath, content, encodingName)` → `WorkEnvFileRepositoryImpl`（走既有 `io(op)` 收敛点：取消先重抛、其余收敛 null）→ `ContainerRootView.writeText`（临时文件 + `Files.move` 原子替换，与 `FileOps.write` 同款语义；**不能转调 FileOps.write**——本视图 resolve 会把 `/workspace`、`ext` 转发到真实目录，目标可能落在 envDir 之外）。
+- **UI 接线**：`WorkEnvFileEditRoute(envId, relPath)` + `WorkEnvFileEditScreen` + `WorkEnvFileEditViewModel`（三道守卫全前置：① `truncated`/`binary` 强制只读〔截断态允许保存 = 把用户大文件砍成读取上限〕；② 超可编辑上限降只读〔带可见原因，不静默〕；③ 保存前比 `size+lastModified`，AI 侧 `workenv_write_file` 随时能改同一文件）；文件页点文件**直接进编辑页**，不再走底部预览弹层；目录仍走原下钻。
+- **两次法则上提**：`token → SpanStyle` 映射自 `feature/chat/.../richtext/CodeHighlightText.kt` 搬到 `core:designsystem/format/CodeSpanStyles.kt`（编辑器是第二个消费方），chat 改 import、行为不变；`core:highlight` **内核零改动**（编辑器只消费公开 API `highlight`/`supports`）。
+- **影响什么逻辑**：工作区文件从「只读预览」变为「可编辑 + 按原编码保存」；`WorkEnvFileText` 多一个字段（默认 UTF-8 兼容旧路径）；读写文本的编码不再硬编码 UTF-8。零 schema、零主库变更、零迁移。
+- **测试**：`core:editor` 新册 **65 例**（TextBuffer 7 含 500 步随机对拍 / LineIndex 8 含 400 步对拍 / EditorDocument 12 含 200 步对拍 / FileKindResolver 7 / EditorLimits 8 含同文件跨堆降档 / VisibleBlockHighlighter 7 含"区间不跨换行"不变量）；`core:model` 新增 `TextCodecTest` **13 例**（GB18030 不被误判为 UTF-8 且往返逐字节还原 / 四种 BOM / 采样截断不算非法 / 兜底不丢字节）；`feature:workenv` 新增 `WorkEnvFileEditViewModelTest` **8 例**（三道守卫 + 按原编码写回 + 撤销）。
+- **验证**：`:core:editor:testDebugUnitTest`、`:core:model:test`、`:core:workenv:testDebugUnitTest`、`:feature:workenv:testDebugUnitTest`、`:app:compileDebugKotlin`、`lineGate` 全绿。
+- **出包装机（2026-11-14 16:40）**：`:app:assembleRelease`（R8 + shrinkResources + lintVital）绿、2m43s → `装机包/minechat-release-20261114-16-40.apk`（**11,744,155 B**）→ `ca772abf`（RMX3823 · Android 16）`adb install -r` **Success**：`firstInstallTime` 仍为 2026-11-01 21:24:00（**数据保留**，零 schema 变更零清库）、`lastUpdateTime=2026-11-14 16:44:15`（与装机时刻吻合）、装机侧 `base.apk` 字节数与新包**逐字节同大小**；冷启动 `MainActivity` 进程存活（pid 32444）、logcat 无 FATAL。⚠ 本轮 USB 链路反复掉线（构建 2m43s 期间与每次 adb 调用后均掉），均经 `adb kill-server`/`start-server` 重连后继续，非包问题。
+- **文档**：FILETREE 四处同步（新增 `core/editor/` 整节 + `core/model/text/` 两件 + `core/designsystem/format/CodeSpanStyles.kt` + `WorkEnv.kt` 的 encoding 字段说明）。
+- **知情项**：① **跨块连续选区做不了**（分块方案固有代价，块内选区正常，块全选/全文全选后续补）；② 10MB 上限**必须真机标定**（M4 未做，当前系数 0.35/2.2/64MB/8MB 是起步值）；③ 只读档（视口窗口读盘，上限 200MB）**M1.5 未做**；④ 字段级 `onExpand`（角色卡/预设/世界书/正则/记忆/消息，M2）未做；⑤ 实时着色**接在页面但暂未接进 EditableBlock 的 decoration**（映射层与着色器已就绪并有测试）；⑥ `core:editor` 尚未 di/路由自持——目前由 feature 侧直接调用页面组件。
+
+### 追加（同日 · 用户真机报三处：顶栏压系统栏 / 背景灰 / 文字黑）
+
+- **根因同源**：编辑器**没套公共骨架、自己手搭 Column**（违 ui-rules「设置/编辑页只准套 SettingsPage」），于是①没 `statusBarsPadding`（顶栏压进状态栏）、②底色写死 `colorScheme.surface`（#1F1E1D）而非骨架的 `SurfaceContainer`（#2B2A27）⇒ 与全 App 底色不同一眼看出、③`BasicTextField.textStyle` 的 `color = Color.Unspecified` **不继承 LocalContentColor**，落 Compose 默认黑 ⇒ 深色主题下黑字不可读。连带：IME inset 也漏（`imePadding` 在骨架里）。
+- **改法（用户拍板「公共组件加参数，默认为折叠」）**：
+  - `SettingsCollapsingTopBar` / `SettingsPage` 各加 **`collapsible: Boolean = true`**；false 时 `TopAppBarDefaults.pinnedScrollBehavior`（M3 四档行为之一，字节码已核实 `TopAppBarDefaults` 提供 `pinned/enterAlways/exitUntilCollapsed/centerAlways`），**大标题区整块不组合**（不是高度设 0——否则 pinned 下会白留 44dp）、标题实色常驻返回栏。默认档行为逐字不变，其余 40+ 调用点零改动。
+  - `AdvancedEditorPage` 改套 `SettingsPage(collapsible = false, contentScrollable = false)`：状态下沿 / IME / 底色 / 材质配方一次性交回骨架；顶栏动作（撤销/保存/只读标）走 `topBarActions` 槽；删掉自建 `ui/EditorTopBar.kt`。
+  - `editorTextStyle` 改 `@Composable` 并显式取 `MaterialTheme.colorScheme.onSurface`；顺带删掉 BasicTextField 上无意义的 `background(Color.Transparent)`。
+- **验证**：`:core:designsystem` / `:core:editor` / `:feature:workenv` / `:app:compileDebugKotlin` 编译通过；`:core:editor` 52 例、`:core:model`、`:core:highlight`、`:core:workenv`、`:feature:workenv`、`:feature:chat` 全量单测绿；`lineGate` 绿。FILETREE 三处同步（SettingsPage / SettingsLayout / AdvancedEditorPage，EditorTopBar 条目未入树故无需删）。
+- **知情项**：pinned 档下顶栏不再折叠，标题恒为 `titleMedium`（比折叠档收起后的 `titleLarge` 略小——因无大标题区，标题只此一处）；`SettingsTabsPage` 暂未加该参数（编辑器用不到，两次法则未成立）。
+- **出包装机（2026-11-14 17:23）**：`:app:assembleRelease` 绿、2m23s → `装机包/minechat-release-20261114-17-23.apk`（**11,750,343 B**）→ `ca772abf` `adb install -r` **Success**：`firstInstallTime` 仍为 2026-11-01 21:24:00（**数据保留**、零 schema 变更）、`lastUpdateTime=2026-11-14 17:26:36`、设备侧 `base.apk` 字节数与新包**一致**。**按用户令未启动界面**（上次违禁 `am start` 已纠正：装机只做 `install -r`，不 `am start`/不截图/不翻页）。
+
+### 追加（同日 · 用户报「保存点不动」→ 全链路复查修 9 处）
+
+- **用户报的两个现象**：① 右上角保存**点不动**（删了字也存不了）；② 顶栏左侧那个「历史」时钟图标不明所以。
+- **② 撤销入口是我自作主张加的，已按用户令整体删除**——顶栏只留保存。撤销栈代码保留在 `EditorDocument`（有界 200 条），但不再给 UI 入口。
+- **① 根因 = Compose 跳过重组，不是保存逻辑坏**：`dirty/canUndo/lineCount/charCount` 原本是 `document?.xxx` **派生属性**，而 `document` 是可变对象（`dirty` 是普通 var）。`_uiState.update { it.copy() }` 造出的新 UiState **字段全等** ⇒ `==` 成立 ⇒ Compose 判定「参数没变」直接跳过整页重组 ⇒ `canSave` 永远停在首帧的 `false`。**后果不止保存键**：状态栏行数字符数不跳、脏点不出现、撤销键永灰。**修法**：这四个值改成 UiState 的**显式字段**，每次编辑经 `syncDoc()` 写进去，equals 才能感知变化。
+- **全链路复查另修 8 处（都是真缺陷，非推测）**：
+  1. **读写上限与编辑器容量策略完全对不上（最致命）**：`readText` 缺省 512KB、`writeText` 卡 AI 的 2MB —→ 编辑器号称能开 64MB，**实际 512KB 以上一进去就是截断态被迫只读，2MB 以上必然保存失败**。新增 `EDITOR_WRITE_MAX_BYTES = 64MB`（与 AI 的 2MB 分成两把尺子），VM 读文件时显式传 `EditorLimits.editableBytes(heap)` 而不是吃缺省值。
+  2. **无 BOM 的 UTF-16 与带 BOM 合用档位**：`detect` 返回 `Utf16Le`，而 `decode` 无条件跳 2 字节 ⇒ **吃掉两个真实字符**；`encode` 还凭空写进一个原本不存在的 BOM。拆成 `Utf16LeNoBom`/`Utf16BeNoBom` 两档，`bomSkip` 收口（decode 与 decodeStream 同源）。
+  3. **检测顺序错**：NUL 字节在 UTF-8 里也是合法字符 ⇒ 纯 ASCII 的 UTF-16 文件能顺利通过 UTF-8 校验，被判成 UTF-8（显示夹 NUL 乱码，保存时把 NUL 当正常字符写回 = 毁文件）。**无 BOM UTF-16 必须判在 UTF-8 之前**；顺带把 LE/BE 也分开（拿 LE 解 BE 数据是另一套字符，不是「差不多」）。
+  4. **`replaceBlock` 的 `trimEnd('\n')+'\n'` 归一化在吞输入**：块尾连敲多个空行被吞成一个；「全选块内容删除」永远删不掉末尾换行（表现为删不干净）。删掉归一化，块边界该不该合并归用户输入决定。
+  5. **脏态返回静默丢改动**：块内每次输入都已回灌文档，按返回直接 pop = 改动蒸发且无任何提示。顶栏返回 + **系统返回（`BackHandler(enabled=dirty)`）** 双路径都先弹 `ConfirmDialog`。
+  6. **守卫③会误拒正常保存**：目录条目超 500 条时 `listDir` 截断 ⇒ 查不到 entry ⇒ 基线记 0 ⇒ 下次保存判「磁盘已变」拒写。基线改 nullable，**拿不全就跳过守卫**（宁可放过一次覆盖风险，也不能让「改完存不进去」成为常态）。
+  7. **snackbar 反复弹**：`state.snackbar` 是状态字段且从不清位，每次重组都重弹同一条。加 `onSnackbarConsumed()` 消费。
+  8. **大文件读取多占一份内存**：`readBytes()` 整份落地再解码（10MB 文件多 10MB 峰值）。新增 `TextCodec.decodeStream` 流式解码。
+- **测试**：`:core:editor` 52 例（EditorDocumentTest 15→**17**：新增块尾多空行保留 / 删换行接行 / 整块清空不波及下一块）；`:core:model` TextCodecTest 13→**16**（新增无 BOM UTF-16 不吃首字符 / 往返不新增 BOM / 带无 BOM 互不污染 / 流式与整份一致）；`:feature:workenv` 8 例（撤销用例改写为**状态同步守卫**——钉住「编辑后 dirty/canSave/charCount 必须真的变」，正是本次保存键失效的根因）。全绿 + `lineGate` 绿 + `:app:compileDebugKotlin` 绿。
+- **知情项**：① 只读档（>可编辑上限的文件）仍按可编辑上限读 + 明确告知只读，**真正的大文件窗口化查看 = M1.5 未做**；② 跨块连续选区仍做不了（分块方案固有权衡）；③ 着色暂未接进 `EditableBlock`。
+- **出包装机（2026-11-14 17:57）**：`:app:assembleRelease` 绿、2m19s → `装机包/minechat-release-20261114-17-57.apk`（**11,750,435 B**）→ `ca772abf` `adb install -r` **Success**：`firstInstallTime` 仍 2026-11-01 21:24:00（**数据保留**）、`lastUpdateTime=2026-11-14 17:59:59`、设备侧 `base.apk` 字节数与本包**一致**。全程未启动界面。
+
+## 2026-11-14 · M1.5 只读档落地（窗口化读盘，可看至 200MB）
+
+- **背景**：上一批交付时把「只读档」写成了名义档——`EditorLimits` 判出 `OpenPolicy.ReadOnly` 后，代码仍按可编辑上限读一段进内存再标只读，等于「100MB 日志只能看前几十 MB」。用户令按 M1.5 → M2 → M3 → M4 顺序补齐，本批做 M1.5。
+- **核心矛盾（决定方案）**：编辑器分块虚拟化只解决**排版成本**；读取仍是整份 `decode`，200MB 文件光转 String 就要 400MB 堆 —— **先 OOM 在读取，走不到排版**。所以「能看 200MB」的前提是**读取也必须窗口化**。
+- **新增 `WindowedTextSource`（住 core:model）**：`totalBytes / encodingName / lineCount / readLines(from,to)`。接口放 model 的理由与 TextCodec 同：实现方在 core:workenv（要 File IO）、消费方在 core:editor（要渲染），两边都不该反向依赖对方。
+- **新增 `FileWindowedTextSource`（住 core:workenv/filecore）**，两个机制：
+  - **稀疏行索引**：每 1024 行记一次「该行起始字节偏移」。千万行 ⇒ 约 1 万锚 ≈ 80KB；**全量索引（每行一条）要 80MB = 把省下的内存又吃回去**，所以刻意稀疏。
+  - **定锚重读**：读第 N 行 ⇒ 取 N 之前最近锚点，从该字节位置顺读若干行跳到 N。单次最多多读 1024 行（约 20KB），代价恒定。
+  - 建索引**流式扫字节不 decode**；UTF-16 保持 2 字节对齐（跨 64KB 块不劈码元）；行数口径 = 换行数+1（与 `EditorDocument.LineIndex` 一致，尾部换行产生的空行要补）。
+- **新增只读浏览 UI**：`ReadOnlyViewerUiState` + `ReadOnlyTextPage`。渲染 = LazyColumn 分页（item 数 = ceil(行数/200)），**每页进可见区才读盘**，屏幕外不占内存 ⇒「能滚多远」只受磁盘限制，不受堆限制。字色显式取 `onSurface`（编辑页踩过 `Color.Unspecified` 落默认黑的坑，不重犯）。
+- **VM 分派**：`OpenPolicy.ReadOnly` 走 `openReadOnly`（**不建 `EditorDocument`** —— 建了就等于整份进内存），`ExternalOnly` 才给「文件过大」错误。只读态走**独立状态流** `readOnlyState`（与 `uiState` 互斥，混一个 state 会让「既有 document 又有 viewer」这种非法组合成为可能）。
+- **连带修 3 处**：
+  1. `load()` 开头**必须复位**（关旧窗口化源 + 清只读态）——路由复用同一 VM 打开另一文件时，否则会拿上一文件的页缓存渲染新文件（已写测试钉住）。
+  2. `openReadOnly` 从 `launch` 改 **suspend 就地执行**——原来在 `load` 的协程里再套一层 launch，导致「打开完成」与「调用返回」脱钩，宿主拿到的还是空状态。
+  3. `Overrides.onCleared` 释放窗口化源。
+- **测试**：`:core:workenv` 新增 `FileWindowedTextSourceTest` **11 例**（UTF-8 小文件任意窗口对拍 / 跨稀疏锚点 3000 行 / 从锚点中间读 / **UTF-16 LE·BE 跨 64KB 块** / GB18030 / 空文件 / 无换行单行 / 尾部换行 / CRLF 不残留 \r / 越界收窄不抛）；`:feature:workenv` 新增 `WorkEnvReadOnlyTierTest` **5 例**（只读档不建文档且不预读 / 按页读且同页不重复读 / 打开失败可读原因 / 超 200MB 不当文本打开 / 换文件清旧态并关源）。**测试里不写死 40MB**——按 `EditorLimits` 实数算，否则在堆大的机器上会落进可编辑档而静默失去意义。
+- **过程中修的真 bug（对拍发现）**：① `want` 算成 `end - anchorLine`（应为 `end - start`）导致每次多读一页；② 尾部换行的空行 `BufferedReader.readLine` 不返回，需按「文件是否以换行结尾」补；③ 空文件读不出行（应恒有一行空串）。
+- **验证**：`:core:workenv` 全量 156 例、`:feature:workenv` 37 例、`:core:editor` 54 例、`:core:model`、`:core:highlight`、`:core:domain`、`:feature:chat:compileDebugKotlin`、`:app:compileDebugKotlin` 全绿；`lineGate` 硬门通过（新测试文件曾 326 行触门，已拆出 `WorkEnvReadOnlyTierTest`）。
+- **知情项**：① 稀疏索引在**打开时**扫一遍全文（200MB 约一秒级），大文件打开有可感延迟，未做进度提示；② `endsWithNewline` 用末尾字节判定，若文件尾被截断（非换行结尾）则不多补空行（符合预期）；③ 只读页无搜索/跳行，属 M3 范围。
+- **出包装机（2026-11-14 18:30）**：`:app:assembleRelease` 绿、2m34s → `装机包/minechat-release-20261114-18-30.apk`（**11,756,643 B**）→ **设备换为 `8ea2cba8`**（RMX3823，此前 `ca772abf` 已不在线）`adb install -r` **Success**：`firstInstallTime=2026-10-15 21:11:39`（未变，**数据保留**）、`lastUpdateTime=2026-11-14 18:33:58`、设备侧 `base.apk` 字节数与本包**一致**。全程未启动界面。
+
+## 2026-11-14 · 消息头模型身份按条取 + 提供商测连接可选模型（用户报两问题）
+
+- **背景（用户报，先答后改）**：① 提供商配置页左侧「测连接」在多模型提供商下只能测字母序第一个，没有「过滤后选模型」的入口；② 聊天页把「助手头像显示」切成「模型」后，**只要切换模型，全部历史气泡的图标与名称都被统一改成当前模型**——而 `message.model_id` 早已落库，本该各显各的。
+- **问题②根因（取证）**：`grep` 整个 `feature/chat/.../message/` 包，`.modelId` **零命中**——落库字段从未被渲染端读过。消息头读的是页面级 `MessageDisplayConfig.modelName`（`ChatScreenData.kt` 的 `currentModel?.displayName`，且它在 `remember` 键里）⇒ 切模型 = 键变 = config 重建 = 全列 `MessageHeader` 重组 = 所有气泡一起换成新模型。与用户观察逐字吻合。
+- **改法（②，渲染层收口）**：
+  - 新增 `MessageModelIndex`（`MessageDisplayConfig.kt` 内，`@Immutable`）：键 = `message.modelId` 库主键；**故意不重写 equals**（引用判等）——否则流式每帧都会把可见条目拖进一次全量 Map 深比较。
+  - `MessageHeader` 增必传 `modelId`，模型头像与名称一律查 `config.modelIndex`；命中 = 那条消息当时那轮的模型，查不到（用户行/旧数据/模型已删）才回落当前模型文案。图标匹配优先 `wireId`（中文 displayName 归一化后命不中品牌表，这是既有陷阱）。
+  - `MessageBubble` 把 `message.modelId` 下传。
+  - `ChatScreenData` 以 `remember(models)` 建索引并进 `remember` 键 + 新增 `modelWireName`。
+  - **在飞气泡**：`LiveGeneration` 增 `modelId`，`withLive` 把它叠到合成 `ChatMessage` 上——否则生成中先回落当前模型、落库瞬间跳变。写入点 = `ChatSendCoordinator`（发送瞬时快照选中模型）/ `ChatRegenerator`（两处，重生成按「此刻模型」）；`TurnPresenter` 端口签名不动（程序化轮 `modelId = null` 回落当前模型，落库时由 `model_id` 列补齐）。
+- **改法（①，机能补齐）**：`ProviderDetailViewModel.onTestConnection(modelId: String? = null)` + 抽纯函数 `pickTestModel`（指定命中且为 CHAT ⇒ 用它；否则回落第一个 CHAT——旧行为即「无指定」分支，删模型/传旧 id 绝不因此不打网络）。新增 `ProviderTestModelSheet` 弹层（**只列已挂载 CHAT 模型**，远端目录不进——它测不出连接配置；行 = 品牌图标 + 名称 + wire 名副标，点行即测并关层，空集给可读提示）。`ProviderDetailContent` 挂该层，`ProviderDetailScreen` 定入口语义：**CHAT 模型数 > 1 才先弹选择器，单个直接测**（不添多余一次点），`showTestPicker` 走 `rememberSaveable`。
+- **影响什么逻辑**：切模型只影响「接下来」的消息与输入栏胶囊；历史气泡模型图标/名称恒为生成时那轮。测连接从「恒第一个 CHAT」变为「可指定，未指定时行为与旧版逐字一致」。零 schema 变更、零 UI 布局重构（挑选层复用 `EntityOptionRow` 与 `ModelCard` 同族资产）。
+- **测试**：`MessageModelIndexTest` **5 例**（按条命中 / 未命中与空 id 返 null / 切模型不改写历史身份 / 在飞气泡带本轮身份含原位替换路径 / 无模型不伪造）；`ProviderTestModelPickTest` **3 例**（指定优先 / 无效回落 / `pickTestModel` 四分支）；`ProviderDetailViewModelTest` 原有 10 例保留（「无指定 ⇒ 第一个 CHAT」即旧语义，现在被解释为回落分支）。两模块全绿（provider 43 例 / chat 全量）。
+- **验证**：`:feature:provider:compileDebugKotlin`、`:feature:chat:compileDebugKotlin`、`:feature:provider:testDebugUnitTest`、`:feature:chat:testDebugUnitTest`、`:app:compileDebugKotlin`、`lineGate` 全绿；按用户令 **未出包未装机**。
+- **文档**：FILETREE 六处同步（`MessageDisplayConfig`/`MessageHeader`/`ChatLiveGeneration`/`ProviderDetailContent` + 新增 `ProviderTestModelSheet.kt` 条目 + 测试三件含新增 `ProviderDetailFakes.kt`）；`design/docs/提供商页面.md` §3 连接测试整节改写（选模型语义/回落口径/空集提示）+ 抬头日期。
+- **知情项**：① `assistantHeader = Assistant`（默认档）时模型图标本就不显示，本次不影响该档观感；② 模型被删后历史气泡回落当前模型（不伪造已删模型的身份）；③ 程序化轮（定时/子代理/goal）在生成中的气泡仍回落当前模型，落库后转正——其轮内模型由会话行决定，不在登记点可读。
+
 ## 2026-11-14 · 核心运行时 11 项缺陷修复（对拍 DSH/ZCode 审计落地批）：中断标记 / 插话两段式领取 / 停止挂起队列 / goal disarm / 删助手内核钩子
 
 - **背景（用户令「对齐两个语义之后逐条更改」）**：DSH/ZCode 源码级对拍审计（19 条缺陷榜单）经用户审批后落地 11 项；两项关键语义对齐原版——C1 停止行为对齐 ZCode held（`turn.ts:1039-1073`：停止 → 队列 `queueAutoDrain=false` 保留输入等显式继续 + 中断标记，MineChat 原行为「停止即静默续跑」两原型都不认）；E1 goal 解除对齐 DSH goal-round-driver disarm（`index.js:91-98/273-285`：「remove automatic authority while preserving the durable phase」——中止即解除、goal 本体保留）。

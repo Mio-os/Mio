@@ -33,6 +33,9 @@ data class WorkEnvFileText(
     val totalBytes: Long = 0L,
     // 二进制文件：文本面为空、不可当文本渲染；UI 改走导出 + ACTION_VIEW 交系统打开
     val binary: Boolean = false,
+    // 检测到的编码名（如 "UTF-8" / "GB18030"）：编辑器保存时必须按原编码写回，
+    // 否则 GBK 文件会被当成 UTF-8 存成乱码、原内容永久损毁
+    val encoding: String = "UTF-8",
 )
 
 // 设备能力档案（详情页「能力档案」区展示；CapabilityProbe 真 exec 探测，惰性一次 + 内存缓存）

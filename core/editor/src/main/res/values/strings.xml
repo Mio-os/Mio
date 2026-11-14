@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="editor_back">返回</string>
+    <string name="editor_save">保存</string>
+    <string name="editor_saving">保存中…</string>
+    <string name="editor_saved">已保存</string>
+    <string name="editor_save_failed">保存失败</string>
+    <string name="editor_wrap_on">换行：开</string>
+    <string name="editor_wrap_off">换行：关</string>
+    <string name="editor_readonly">只读</string>
+    <string name="editor_loading">正在载入…</string>
+    <string name="editor_empty">（空文件）</string>
+    <string name="editor_status">%(lineCount)d 行 · %(charCount)d 字符</string>
+    <string name="editor_discard_title">放弃未保存的修改？</string>
+    <string name="editor_discard_message">你对「%1$s」的修改尚未保存，离开后将丢失。</string>
+    <string name="editor_discard_confirm">放弃</string>
+</resources>

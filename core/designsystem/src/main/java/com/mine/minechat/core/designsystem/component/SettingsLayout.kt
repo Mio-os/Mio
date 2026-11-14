@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.R
 import com.mine.minechat.core.designsystem.icon.AppIcons
@@ -51,8 +52,9 @@ fun SettingsCollapsingTopBar(
     onBack: () -> Unit,
     topAppBarState: TopAppBarState,
     actions: @Composable RowScope.() -> Unit = {},
+    collapsible: Boolean = true,
 ) {
-    val collapsedFraction = topAppBarState.collapsedFraction
+    val collapsedFraction = if (collapsible) topAppBarState.collapsedFraction else 1f
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -72,28 +74,40 @@ fun SettingsCollapsingTopBar(
                     contentDescription = stringResource(R.string.settings_back),
                 )
             }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.alpha(collapsedFraction),
-            )
+            if (collapsible) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.alpha(collapsedFraction),
+                )
+            } else {
+                // 固定档无大标题区，标题只此一处，故实色常驻
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Spacer(modifier = Modifier.weight(1f))
             actions()
         }
-        // 大标题区：随折叠高度收紧，标题渐隐
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(SettingsLargeTitleExtra * (1f - collapsedFraction)),
-            contentAlignment = Alignment.BottomStart,
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineMedium,
+        // 大标题区：随折叠高度收紧、标题渐隐；固定档整块不组合（不占高度）
+        if (collapsible) {
+            Box(
                 modifier = Modifier
-                    .padding(start = 20.dp, bottom = 6.dp)
-                    .alpha(1f - collapsedFraction),
-            )
+                    .fillMaxWidth()
+                    .height(SettingsLargeTitleExtra * (1f - collapsedFraction)),
+                contentAlignment = Alignment.BottomStart,
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier
+                        .padding(start = 20.dp, bottom = 6.dp)
+                        .alpha(1f - collapsedFraction),
+                )
+            }
         }
     }
 }

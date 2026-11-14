@@ -41,6 +41,7 @@ include(":core:backup")
 include(":core:designsystem")
 include(":core:renderengine")
 include(":core:highlight")
+include(":core:editor") // 高级文本编辑器（分块虚拟化 + 编码层 + 格式识别；面向工作区大文本）
 include(":core:a2ui") // A2UI 愈合器（自研、独立可删位——官方出 Kotlin Agent SDK 时整删换 adapter，方案档案 D3）
 include(":feature:chat")
 include(":feature:settings")

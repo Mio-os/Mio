@@ -20,6 +20,7 @@ import com.mine.minechat.core.designsystem.component.EntityIconStyle
 import com.mine.minechat.core.designsystem.component.entityAvatarStyle
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.AssistantHeaderDisplay
+import com.mine.minechat.core.model.ModelInfo
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -36,26 +37,30 @@ private val dateTimeFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getD
 
 // 消息头部行：头像 + 名称 + 时间；助手头像二选一（助手/模型），用户整行随「显示用户头像」开关。
 // surging=true 时头像轮廓为旋转花边；createdAt<=0 时不显示时间。
+// modelId = 本条消息生成时用的模型（库主键，落库字段）——模型头像/名称按它取，不读页面当前模型。
 @Composable
 internal fun MessageHeader(
     isUser: Boolean,
     config: MessageDisplayConfig,
     createdAt: Long,
     surging: Boolean = false,
+    modelId: String? = null,
     modifier: Modifier = Modifier,
 ) {
     // 用户侧：头像开关关闭则整行不显示；助手侧：始终显示（二选一只换头像内容）
     if (isUser && !config.userAvatar) return
 
     val timeText = if (config.dateTime && createdAt > 0L) formatDateTime(createdAt) else null
+    // 本条模型：命中该消息自己的模型才有「它当时的名字」；未命中（旧数据/已删）回落当前模型文案
+    val ownModel = config.modelIndex[modelId]
 
     if (!isUser) {
         Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-            AssistantHeaderAvatar(config = config, surging = surging)
+            AssistantHeaderAvatar(config = config, surging = surging, ownModel = ownModel)
             HeaderTextColumn(
                 name = when (config.assistantHeader) {
                     AssistantHeaderDisplay.Assistant -> config.assistantName
-                    AssistantHeaderDisplay.Model -> config.modelName
+                    AssistantHeaderDisplay.Model -> ownModel?.displayName ?: config.modelName
                 },
                 timeText = timeText,
                 modifier = Modifier.padding(start = HeaderAvatarGap),
@@ -108,9 +113,16 @@ private fun HeaderTextColumn(
 
 // 助手消息头部头像：二选一——助手头像或模型品牌 logo；surging 时轮廓随花边旋转涌动。
 // surging 翻转须用 key 整体重建头像节点：item 缓存绘制路径下纯 clip outline 变更不触发重绘。
+// ownModel 非空 = 本条消息当时那轮的模型（图标认 wire 名，中文显示名归一化后命不中品牌表）。
 @Composable
-private fun AssistantHeaderAvatar(config: MessageDisplayConfig, surging: Boolean) {
+private fun AssistantHeaderAvatar(
+    config: MessageDisplayConfig,
+    surging: Boolean,
+    ownModel: ModelInfo?,
+) {
     val shape = rememberAvatarSurgeShape(surging)
+    // 品牌匹配名：优先本条模型的 wire 名 → 当前模型 wire 名 → 显示名兜底（首字母）
+    val iconName = ownModel?.wireId ?: config.modelWireName.ifBlank { config.modelName }
     key(surging) {
         when (config.assistantHeader) {
             AssistantHeaderDisplay.Assistant -> EntityIcon(
@@ -119,7 +131,7 @@ private fun AssistantHeaderAvatar(config: MessageDisplayConfig, surging: Boolean
                 style = entityAvatarStyle(HeaderAvatarSize, shape),
             )
             AssistantHeaderDisplay.Model -> EntityIcon(
-                name = config.modelName,
+                name = iconName,
                 type = BrandIconType.Model,
                 style = EntityIconStyle(
                     size = HeaderAvatarSize,

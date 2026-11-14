@@ -33,6 +33,8 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:domain"))
     implementation(project(":core:designsystem"))
+    // 高级文本编辑器（公共件：分块虚拟化 + 编码层 + 格式识别）
+    implementation(project(":core:editor"))
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)

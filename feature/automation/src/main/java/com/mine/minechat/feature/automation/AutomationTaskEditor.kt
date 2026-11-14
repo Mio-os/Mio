@@ -2,10 +2,8 @@ package com.mine.minechat.feature.automation
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -18,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
@@ -106,18 +105,18 @@ private fun EditorForm(
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
             modifier = Modifier.padding(bottom = Dimens.spacingL),
         ) {
-            OutlinedTextField(
+            EditorTextField(
+                label = stringResource(R.string.automation_title_label),
                 value = title,
                 onValueChange = { title = it },
-                label = { Text(stringResource(R.string.automation_title_label)) },
-                modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            EditorTextField(
+                label = stringResource(R.string.automation_prompt_label),
                 value = prompt,
                 onValueChange = { prompt = it },
-                label = { Text(stringResource(R.string.automation_prompt_label)) },
                 minLines = 3,
-                modifier = Modifier.fillMaxWidth(),
+                // 任务提示词本就可能很长：不设上限，随内容长高（原为无上限手写框）
+                maxLines = Int.MAX_VALUE,
             )
             if (isCreate) {
                 ExecutionScopeSection(

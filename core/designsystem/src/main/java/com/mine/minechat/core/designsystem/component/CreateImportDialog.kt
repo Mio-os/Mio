@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,12 +35,10 @@ fun CreateImportDialog(
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingL)) {
-                OutlinedTextField(
+                EditorTextField(
+                    label = nameLabel,
                     value = name,
                     onValueChange = onNameChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(nameLabel) },
-                    singleLine = true,
                 )
                 Button(onClick = onCreateClick, modifier = Modifier.fillMaxWidth()) {
                     Text(createLabel)

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -20,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.SegmentedChoiceRow
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -98,19 +98,15 @@ private fun McpEditorFields(
             onSelect = onTransportChange,
             label = { it.name },
         )
-        OutlinedTextField(
+        EditorTextField(
+            label = stringResource(R.string.tools_mcp_name),
             value = name,
             onValueChange = onNameChange,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.tools_mcp_name)) },
-            singleLine = true,
         )
-        OutlinedTextField(
+        EditorTextField(
+            label = stringResource(R.string.tools_mcp_url),
             value = url,
             onValueChange = onUrlChange,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.tools_mcp_url)) },
-            singleLine = true,
         )
         Row(
             modifier = Modifier.fillMaxWidth(),

@@ -52,6 +52,14 @@
 - **子组件错误占位（M2.4 已终判）**：官方每子组件 Loading/Error/Success 三态，Error 态渲染 ErrorFallback。「风格槽」错误定罪 = **ChoicePicker 形状**——官方 schema：options 每项 `{"label":…,"value":…}` 两键必填（纯字符串 safeCast 拒）、value 恒字符串数组；根因 = M1 提示词签名含糊（模型照抄错形）。修 = GenUiInstructions 按官方 schema 全量重写（连带修 Button variant/action 必填、Tabs `tabs:[{title,child}]`）+ 示例卡 ChoicePicker 实物教学 + `A2uiEnvelopeMapper.healChoicePicker` 字面愈合（纯字符串 options 升 {label,value}、单字符串 value 包数组；path 绑定不猜）。**教训**：提示词里的组件签名必须逐个对官方 schema 抄，不能抄目录指南简写。
 - **插话段重启**（steer 清 parts 重长）：卡内投喂前做**信封前缀对拍**（fed/fedEnvelopes 快照）——新内容不以旧前缀开头 = 段重启 → `resetForRestart()` 删旧面清账本 + `restartEpoch` 纪元 → 全体卡从零重喂（不修则同 surfaceId 重吐被拒 → 假降级）。
 - **openUrl 已真开**：默认 `Functions(context)` 内置 `IntentUrlOpener`（ACTION_VIEW + CATEGORY_BROWSABLE 白名单）——M1 即生效，M2 验证收案。
+- **Tabs 横向滚动（2026-11-14 M2.9，唯一自研 catalog 组件）**：默认预设卡里 5 个 tab 的标题全被砍成「…」。
+  - **病根（官方 alpha02 反汇编实证）**：官方 `MaterialA2uiBasicCatalogV1Tabs.TypedContent` 走**固定** `PrimaryTabRow`（`TabRowKt.TabRowWithSubcomposeImpl`）——把卡片可用宽**等分给每个 tab**；叠加标题 `maxLines=1 + softWrap=false + TextOverflow.Ellipsis`（`MaterialA2uiBasicCatalogV1Tabs.kt:74`）⇒ 窄卡每格只剩 ~45dp ≈ 3 个汉字，其余全成省略号。**卡宽本身没有被写死**（= 气泡可用宽），写死的是「等分 + 单行 + Ellipsis」三件套。
+  - **修法**：`A2uiTabs.kt` 自研 `MineChatA2uiTabs`（实现 `A2uiBasicCatalogV1.Tabs`），经 `basicCatalog(tabs = …)` 注入替换官方件（该注入点本就存在，媒体三桩同款）。只换容器：`PrimaryScrollableTabRow`（每 tab 取**自然宽**、总宽超出即**横向拖动**；`edgePadding = 0` 与卡内正文左缘对齐），标题仍单行但不再被等分挤扁。**纵向语义不动**——面板里的 Text/Column 照旧往下无限延伸。
+  - **官方 internal 不可跨模块**（踩坑记录）：`MaterialA2uiDefaults`（LoadingIndicator/ErrorFallback/transitionSpec）与 `a2uiAccessibility` 在 Kotlin 侧是 `internal`，javap 只看得到 public 字节码、编译仍报 `INVISIBLE_REFERENCE`——三态占位/转场/无障碍描述在自研件里自绘（定高转圈 120dp、220ms 淡入淡出、`contentDescription` 拼接 label+description），与官方观感对齐但不共享实现。
+  - **`TypedContent` 是 context/扩展接收者签名**（Kotlin 2.2+）：实际形态 `context(scope) fun A2uiComponentScope.TypedContent(tabs, accessibility, modifier)`——覆盖时写成 `override fun A2uiComponentScope.TypedContent(...)`，别按 javap 的普通参数列表抄。
+  - **选中态越界兜底**：`rememberSaveable` 保选中下标 + `a2uiTabIndex(raw, size)` 钳制（纯函数，`A2uiTabIndexTest` 4 例）——`updateComponents` 换面让 tabs 变短时不钳 = `tabs[index]` 直接 IndexOutOfBounds（画卡即崩）。
+  - **同类问题清单（同一轮反汇编全量扫描，除 Tabs 外均未改）**：`Button` 错误占位文案 Ellipsis+maxLines=1（只在 ErrorFallback，正常 label 默认 Clip）、`ChoicePicker` 单行 chip `Ellipsis + widthIn` 限宽（选项列表本体是 FlowRow 换行，安全）、`Row` 无横向滚动（子项被压窄换行，隐性问题）、横向 `List` 官方 = `LazyRow` 天然可滑。**淘汰条件**：官方把 Tabs 改成可滚动（或 catalog 暴露滚动开关）⇒ 删 `A2uiTabs.kt` + 撤 `basicCatalog` 那一行。
+
 
 ## 5. 未做与边界（M3，见方案档案分期）
 
@@ -62,6 +70,6 @@
 ## 6. 验收与走查
 
 - 机器侧全绿：core:a2ui 23 例（分裂器 9 + 读取器 14）+ 触面模块单测 + lineGate 硬门 + assembleDebug。
-- **真机走查（归用户）**：① 默认预设 → 开「Gen-UI」条目 → 让模型出一张含 Button/TextField 的卡 → 占位 → 卡片渐进长出；② **点按钮 → 出现 `[a2ui-action]` 用户消息 → 模型接着办**（生成中点 = 排队，收口后消费）；③ 关条目 → 模型不再吐标签、消息流零变化；④ 流式中断 → 该块降级源码块；⑤ 重开会话 → 卡片从库恢复渲染；⑥ **插话打断出卡中的回复再续 → 新卡重建不降级**。
+- **真机走查（归用户）**：① 默认预设 → 开「Gen-UI」条目 → 让模型出一张含 Button/TextField 的卡 → 占位 → 卡片渐进长出；② **点按钮 → 出现 `[a2ui-action]` 用户消息 → 模型接着办**（生成中点 = 排队，收口后消费）；③ 关条目 → 模型不再吐标签、消息流零变化；④ 流式中断 → 该块降级源码块；⑤ 重开会话 → 卡片从库恢复渲染；⑥ **插话打断出卡中的回复再续 → 新卡重建不降级**；⑦ **Tabs 标题带横滑（M2.9）**：出那张 5 tab 的卡 → 标题应完整显示（不再有「…」）→ 手指在标题带上左右拖能滑到最后一个 tab → **面板内容照旧往下长、不跟着横滑** → 横滑与聊天列表纵向滚动不打架。
 
 （M1 版本的 §4/§5 已并入上文 §4/§5。）

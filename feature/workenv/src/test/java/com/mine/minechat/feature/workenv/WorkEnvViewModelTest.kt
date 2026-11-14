@@ -65,7 +65,17 @@ class WorkEnvViewModelTest {
         override suspend fun importFile(envId: String, relDir: String, name: String, bytes: ByteArray): String? = TODO()
         override suspend fun createEntry(envId: String, relDir: String, name: String, isDirectory: Boolean): Boolean = TODO()
         override suspend fun delete(envId: String, relPath: String): Boolean = TODO()
+        override suspend fun writeText(
+            envId: String,
+            relPath: String,
+            content: String,
+            encodingName: String,
+        ): Boolean = TODO()
         override suspend fun exportZip(envId: String): ByteArray? = TODO()
+        override suspend fun openWindowed(
+            envId: String,
+            relPath: String,
+        ): com.mine.minechat.core.model.text.WindowedTextSource? = TODO()
         override suspend fun stats(envId: String): WorkEnvStats = statsResults[envId] ?: WorkEnvStats(0, 0L)
         override suspend fun capabilities(): WorkEnvCapability = TODO()
     }

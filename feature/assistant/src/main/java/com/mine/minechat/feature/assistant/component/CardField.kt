@@ -6,24 +6,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.mine.minechat.core.designsystem.component.CursorFollowTextField
+import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
 // 角色卡字段卡私有尺寸（16dp 卡内边距）
 private val CardFieldPadding = 16.dp
 
-// 角色卡字段卡：标题 + 输入框的卡片式字段（多行走 CursorFollowTextField，单行走 OutlinedTextField）。
+// 角色卡字段卡：标题 + 输入框的卡片式字段（单行/多行同走 EditorTextField）。
 @Composable
 internal fun CardField(
     title: String,
@@ -46,28 +44,16 @@ internal fun CardField(
                 Text(text = title, style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.weight(1f))
             }
-            if (singleLine) {
-                OutlinedTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(label, style = MaterialTheme.typography.bodySmall) },
-                    shape = RoundedCornerShape(Dimens.cursorFieldCorner),
-                    singleLine = true,
-                    placeholder = placeholder?.let { { Text(it) } },
-                )
-            } else {
-                CursorFollowTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    label = label,
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = minLines,
-                    maxLines = maxLines,
-                    placeholder = placeholder,
-                    labelStyle = MaterialTheme.typography.bodySmall,
-                )
-            }
+            // 单行/多行同走公共件：label 小字口径与多行分支一致
+            EditorTextField(
+                label = label,
+                value = value,
+                onValueChange = onValueChange,
+                minLines = if (singleLine) 1 else minLines,
+                maxLines = maxLines,
+                placeholder = placeholder,
+                labelStyle = MaterialTheme.typography.bodySmall,
+            )
         }
     }
 }

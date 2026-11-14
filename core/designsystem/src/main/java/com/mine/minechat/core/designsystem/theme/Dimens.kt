@@ -91,8 +91,7 @@ object Dimens {
     val cursorFieldTextTopInset = 24.dp
     // 光标行底安全边距（兜底顶部估值误差，宁可多滚一行）
     val cursorFieldBottomMargin = 24.dp
-    // 默认圆角（对齐角色卡 CardField 原视觉 14dp）
-    val cursorFieldCorner = 14.dp
+    // 圆角不再单列：多行框统一走 editorFieldCorner（与单行同口径，同字段卡内不得两档）
 
     // ── 公共分段页签条──
     // 容器高 = segmentTabHeight + innerPadding×2 = 44 → corner 22 即全圆药丸

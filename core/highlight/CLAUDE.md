@@ -20,11 +20,12 @@
      防御网不是许可）。
 4. **渲染与配色的归属（放错位置就是架构违规）**：
    - 色板（15 槽位 × 明暗两套）→ `core:designsystem/theme/CodeHighlightColors.kt`
-   - tokens → `AnnotatedString` 映射 → `feature/chat/.../richtext/CodeHighlightText.kt`
+   - **scope → SpanStyle 映射（唯一一份）→ `core:designsystem/format/CodeSpanStyles.kt`**
+     （2026-11-14 自 `feature/chat/.../richtext/CodeHighlightText.kt` 上提：编辑器成为第二个消费方，映射再放消费方必然漂移）
+   - tokens → `AnnotatedString` 的组装（各自保留）→ `feature/chat/.../richtext/CodeHighlightText.kt`（整块）与 `core:editor/ui/VisibleBlockHighlighter.kt`（按行切分 + 窗口化）
    - 组合外 LRU 缓存 → `feature/chat/.../richtext/HighlightCache.kt`
 
-   本模块不导出任何颜色。token 的 scope 词表沿用 highlight.js 习惯，**映射表在消费方**
-   `CodeHighlightText.kt`——加新 scope 前先查那张表（含逐层回退），别发明映射不到的词。
+   本模块不导出任何颜色。token 的 scope 词表沿用 highlight.js 习惯，**映射表只有一份**（见上）——加新 scope 前先查那张表（含逐层回退），别发明映射不到的词。
 5. **加语言 = 加一个文件 + 注册一行**：在 `languages/` 新建 `XxxLanguage.kt`，照
    `JsonLanguage.kt`（最小）或 `PythonLanguage.kt`（带子语言）的写法：
    `syntax("xxx", setOf(别名…)) { rule(正则, scope) … }`，再到 `languages/Languages.kt`
@@ -37,5 +38,8 @@
    `<style>` 内文不着色等），见 `NOTICE.md` ③。不得顺手「修掉」，要动先重新决策。
 8. **回归门**：`./gradlew :core:highlight:test`（19 例：golden 6 + API/并发 13）。动引擎或
    语言文件后必须跑；改 `Samples.kt` = 改基线，须同步复核预期。消费侧回归 `:feature:chat:test`。
-9. 唯一消费方 = `feature:chat`（richtext 管线的代码块渲染）。⚠ 其他模块要复用先过「两次法则」，
-   且**只准经 `CodeHighlighter` 公开 API**（`highlight` / `supports`），不得伸手进 `core/` 内部类型。
+9. 消费方 = `feature:chat`（richtext 管线的代码块渲染）+ **`core:editor`（高级文本编辑器可见块着色，2026-11-14 新增）**。
+   其他模块要复用先过「两次法则」，且**只准经 `CodeHighlighter` 公开 API**（`highlight` / `supports`），不得伸手进 `core/` 内部类型。
+   - ⚠ 第二个消费方出现后，`token → SpanStyle` 映射已**上提到 `core:designsystem/format/CodeSpanStyles.kt`**（唯一一份）——加新 scope 去那里加，**不要在各消费方各写一张表**（必然漂移）。
+   - 编辑器口径与聊天不同：只染**可见块**（窗口化），且样式区间**必须按行切分**（跨 `\n` 的 addStyle 会着色不均或整段丢失）。这两条钉在 `core:editor/ui/VisibleBlockHighlighter.kt` 与其测试里，**不要把编辑器需求回填进本模块**。
+

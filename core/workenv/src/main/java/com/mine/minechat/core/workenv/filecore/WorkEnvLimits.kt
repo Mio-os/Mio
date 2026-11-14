@@ -11,6 +11,13 @@ object WorkEnvLimits {
     // AI 单次写入上限（字节），超出直接拒绝
     const val WRITE_MAX_BYTES: Long = 2L * 1024 * 1024
 
+    // 编辑器保存上限（字节）——与 AI 写入是两把尺子：
+    // AI 一次生成几千字就够，2MB 限制是防止模型乱写撑爆磁盘；
+    // 而用户在编辑器里打开一个 10MB 的日志/JSON 改一行再保存是正常需求，
+    // 用 2MB 卡住等于「能打开不能存」＝数据丢失。这里的上限与 core:editor 的可编辑档对齐
+    // （64MB 钳制值），实际可达大小由 EditorLimits 按堆动态算，本值只是最后一道物理护栏。
+    const val EDITOR_WRITE_MAX_BYTES: Long = 64L * 1024 * 1024
+
     // 单次目录列表 / glob 结果上限（条）
     const val LIST_MAX_ENTRIES: Int = 500
 

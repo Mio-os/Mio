@@ -7,12 +7,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,13 +45,17 @@ internal fun RichContentActivationLayer(
     val act = activation ?: return
     Dialog(
         onDismissRequest = host::activationBack, // 手势返回 = 页内回退；无历史吞掉（退出只认左上钮）
-        properties = DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false),
+        properties = DialogProperties(
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false,
+            // 富内容页铺满整窗（含状态栏 / 导航栏区）：让位只做在悬浮钮上，不做在容器上。
+            decorFitsSystemWindows = false,
+        ),
     ) {
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .windowInsetsPadding(WindowInsets.statusBars), // 系统状态栏让位：页面顶 = 状态栏底边
+                .background(MaterialTheme.colorScheme.background),
         ) {
             AndroidView(
                 factory = { host.acquireActivationWebView() }, // 只换父；装载等布局落定（见下方效果）
@@ -65,16 +67,16 @@ internal fun RichContentActivationLayer(
             }
             // 装载时机 = 首帧布局之后（视图拿到真实尺寸，初始视口才正确）
             LaunchedEffect(act) { host.awaitActivationLayoutAndLoad(act) }
-            // 左上：退出（唯一退出口）
+            // 左上：退出（唯一退出口）—— 让位只在此层做：钮避开状态栏图标
             FloatingChip(
                 icon = AppIcons.Close,
                 contentDescription = stringResource(R.string.chat_rich_close),
                 onClick = host::dismiss,
-                modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(8.dp),
             )
             // 右上：分享（B 类）/ 定格（B 类）/ 刷新
             Row(
-                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (act.html != null) {

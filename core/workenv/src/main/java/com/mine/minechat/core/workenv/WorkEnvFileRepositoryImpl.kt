@@ -6,6 +6,8 @@ import com.mine.minechat.core.model.WorkEnvFileEntry
 import com.mine.minechat.core.model.WorkEnvFileText
 import com.mine.minechat.core.model.WorkEnvStats
 import com.mine.minechat.core.model.log.MineLog
+import com.mine.minechat.core.model.text.TextEncoding
+import com.mine.minechat.core.model.text.WindowedTextSource
 import com.mine.minechat.core.workenv.filecore.ContainerRootView
 import com.mine.minechat.core.workenv.filecore.FileOps
 import com.mine.minechat.core.workenv.filecore.WorkEnvLimits
@@ -46,6 +48,20 @@ class WorkEnvFileRepositoryImpl(private val engine: WorkEnvEngine) : WorkEnvFile
             val view = viewFor(envId) ?: return@io false
             view.delete(relPath) > 0
         } ?: false
+
+    // 编辑器保存通道：复用容器视图的原子写（临时文件 + replace），按读入时检测到的编码写回
+    override suspend fun writeText(
+        envId: String,
+        relPath: String,
+        content: String,
+        encodingName: String,
+    ): Boolean = io("writeText") {
+        viewFor(envId)?.writeText(relPath, content, TextEncoding.fromName(encodingName))
+    } != null
+
+    // M1.5 窗口化只读源：建源要流式扫全文建稀疏索引，必须 IO 调度
+    override suspend fun openWindowed(envId: String, relPath: String): WindowedTextSource? =
+        io("openWindowed") { viewFor(envId)?.openWindowed(relPath) }
 
     override suspend fun exportZip(envId: String): ByteArray? = io("exportZip") {
         // 导出只打真实数据区（files/）：系统文件不是用户资产且会爆 zip 上限

@@ -1,8 +1,6 @@
 package com.mine.minechat.feature.memory.component
 
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -10,9 +8,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.memory.R
 
@@ -28,12 +26,10 @@ internal fun CreateFileDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.memory_create_file_title)) },
         text = {
-            OutlinedTextField(
+            EditorTextField(
+                label = label,
                 value = name,
                 onValueChange = { name = it },
-                label = { Text(label) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
             )
         },
         confirmButton = {

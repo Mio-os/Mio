@@ -52,6 +52,9 @@ class MacroContext(
     // 技能目录池取值源（{{skill}} 宏，#72 M6 L1）：同上——suspend 侧预取的「名字：描述」目录行；
     // 只承载描述不承载正文；缺省空串 = 宏展开为空（不摆位不注入）。
     var skillCatalog: String = "",
+    // 本步真实可调用工具名集（{{hasTool::*}} 门禁取值源，2026-11-14）：组装时由调用方按当步工具表现取
+    //（常驻 ∪ search_tools 已揭示）；缺省空集 = 门禁全关（不接线就不声明）。
+    var toolNames: Set<String> = emptySet(),
 )
 
 // 宏引擎的聊天历史条目（`{{lastMessage}}` 系用）；role 取 OpenAI 语义 user/assistant/system。

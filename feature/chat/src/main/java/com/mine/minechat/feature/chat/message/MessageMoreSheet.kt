@@ -21,9 +21,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.CardGroupScope
-import com.mine.minechat.core.designsystem.component.CursorFollowTextField
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -129,7 +129,8 @@ internal fun MessageEditDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.chat_edit)) },
         text = {
-            CursorFollowTextField(
+            EditorTextField(
+                label = null,
                 value = draft,
                 onValueChange = { draft = it },
                 minLines = 3,

@@ -64,6 +64,8 @@ dependencies {
     implementation(project(":core:flow"))
     implementation(project(":core:audio"))
     implementation(project(":core:designsystem"))
+    // 消息编辑 → 全屏编辑器（EditorSource 契约 + 会话注册）
+    implementation(project(":core:editor"))
     implementation(project(":core:renderengine"))
     implementation(project(":core:highlight"))
     // A2UI（方案档案 D3/D8）：愈合器（信封派生）+ 渲染五工件（alpha02）

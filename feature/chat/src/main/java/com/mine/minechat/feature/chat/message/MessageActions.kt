@@ -54,6 +54,9 @@ internal fun MessageActions(
     onSwipeVersion: (String, Int) -> Unit,
     onDelete: (String) -> Unit,
     onEdit: (String, String) -> Unit,
+    // 编辑进全屏编辑器（导航层注入）：参数 = 消息 id + 预填原文。
+    // 非 null ⇒「编辑」直接跳编辑器，不弹 3~8 行小框；null ⇒ 退回内置弹窗。
+    onExpandEdit: ((String, String) -> Unit)? = null,
     // 助手消息的朗读相位（null = 用户行/无朗读能力，不显示听按钮）。
     ttsPhase: TtsPlaybackPhase? = null,
     // 听开关（入参 = 待合成文本）；null = 无朗读能力。
@@ -93,7 +96,14 @@ internal fun MessageActions(
     if (showMoreSheet) {
         MessageMoreSheet(
             onDelete = { onDelete(message.id) },
-            onEdit = { showEditDialog = true },
+            // 有全屏入口就直接进编辑器；否则退回内置小框
+            onEdit = {
+                if (onExpandEdit != null) {
+                    onExpandEdit(message.id, message.parts.copyableText())
+                } else {
+                    showEditDialog = true
+                }
+            },
             onCopyDisplay = onCopyDisplay,
             onDismiss = { showMoreSheet = false },
         )

@@ -7,11 +7,9 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import com.mine.minechat.core.designsystem.format.codeSpanStyleFor
 import com.mine.minechat.core.highlight.CodeHighlighter
 import com.mine.minechat.core.highlight.HighlightToken
 import com.mine.minechat.core.designsystem.theme.CodeHighlightColors
@@ -106,60 +104,12 @@ private fun buildHighlightedString(
     codeHighlighter.highlight(code, language).forEach { token ->
         when (token) {
             is HighlightToken.Plain -> append(token.content)
-            is HighlightToken.Styled -> withStyle(styleForScopeTier(token.type, colors)) {
+            is HighlightToken.Styled -> withStyle(codeSpanStyleFor(token.type, colors)) {
                 append(token.content)
             }
         }
     }
 }
 
-// 把 token 的 scope 解析成 SpanStyle：scope 可带层级（title.function 等），
-// 先整串查表，未命中逐层回退到父 scope，耗尽则用 fallback。
-private fun styleForScopeTier(type: String, colors: CodeHighlightColors): SpanStyle {
-    var scope = type
-    while (true) {
-        styleForScope(scope, colors)?.let { return it }
-        val separator = scope.lastIndexOf('.')
-        if (separator == -1) return SpanStyle(color = colors.fallback)
-        scope = scope.substring(0, separator)
-    }
-}
-
-// scope → 样式表（槽位分配与 Atom One 官方主题的 class→色分组一致，溯源见 core/highlight/NOTICE.md）；
-// 若干 scope 刻意共用一个色槽，是官方主题的既定映射。
-private fun styleForScope(scope: String, colors: CodeHighlightColors): SpanStyle? = when (scope) {
-    "comment", "quote" -> SpanStyle(color = colors.comment, fontStyle = FontStyle.Italic)
-
-    "keyword", "doctag", "formula" -> SpanStyle(color = colors.keyword)
-
-    "string", "regexp", "addition" -> SpanStyle(color = colors.string)
-
-    "attribute" -> SpanStyle(color = colors.attrValue)
-
-    "attr", "template-variable" -> SpanStyle(color = colors.attrName)
-
-    "number", "type", "selector-class", "selector-attr", "selector-pseudo" ->
-        SpanStyle(color = colors.number)
-
-    "literal", "char", "operator" -> SpanStyle(color = colors.operator)
-
-    "built_in" -> SpanStyle(color = colors.className)
-
-    "title", "function", "symbol", "bullet", "link", "meta", "selector-id" ->
-        SpanStyle(color = colors.function)
-
-    "section", "name", "selector-tag", "deletion", "subst", "property" ->
-        SpanStyle(color = colors.property)
-
-    "tag" -> SpanStyle(color = colors.tag)
-
-    "variable" -> SpanStyle(color = colors.variable)
-
-    "punctuation", "params" -> SpanStyle(color = colors.punctuation)
-
-    "emphasis" -> SpanStyle(color = colors.fallback, fontStyle = FontStyle.Italic)
-
-    "strong" -> SpanStyle(color = colors.fallback, fontWeight = FontWeight.Bold)
-
-    else -> null
-}
+// scope → SpanStyle 映射已上提到 core:designsystem/format/CodeSpanStyles.kt（2026-11-14）：
+// 编辑器成为第二个消费方后触发两次法则，映射只能有一份，否则配色必然漂移。

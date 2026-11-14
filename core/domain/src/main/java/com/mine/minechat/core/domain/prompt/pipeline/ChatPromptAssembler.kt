@@ -60,6 +60,9 @@ class ChatPromptAssembler(
         thinkingPassback: Boolean = true,
         // 管线级系统提示覆盖（按轮指令，流程节点 prompt 通道；空 = 无覆盖）
         systemPromptOverride: String = "",
+        // 当步真实可调用工具名集（{{hasTool::*}} 门禁取值源，2026-11-14）：由调用方按当步工具表现取后传入；
+        // 空集 = 门禁全关（单测/未接线调用照旧不声明）
+        toolNames: Set<String> = emptySet(),
     ): AssembledPrompt {
         val (inputText, images) = ChatInputMapper.userInputOf(userInput)
         // 折叠窗口（阶段 4）：历史只送 ChainWindow.promptWindow 段（压缩后 = 最新摘要行起），老行不删、只是不进 prompt
@@ -76,7 +79,7 @@ class ChatPromptAssembler(
             ?: MemoryPools.EMPTY
         // 技能目录宏（{{skill}}）取值源：同款 suspend 侧预取——只承载描述，正文由 skill 工具按需加载
         val skillCatalog = skillRepo?.let { SkillCatalogBuilder.build(it) }.orEmpty()
-        val config = configOf(modelWireId, profile, memoryPools, skillCatalog, systemPromptOverride)
+        val config = configOf(modelWireId, profile, memoryPools, skillCatalog, systemPromptOverride, toolNames)
 
         // 单组装路线（提示词工程统一）：载荷两层（快照绑定 → 内置兜底）；系统提示由预设条目承载（2026-11-11）
         val cfg = PromptRouteResolver.effectiveConfig(sessionConfig, assistant)
@@ -122,6 +125,7 @@ class ChatPromptAssembler(
         memoryPools: MemoryPools = MemoryPools.EMPTY,
         skillCatalog: String = "",
         systemPromptOverride: String = "",
+        toolNames: Set<String> = emptySet(),
     ) = PipelineConfig(
         // 客户端容忍：无开场白的助手是常态，只强制角色名
         cardRequire = listOf("name"),
@@ -139,6 +143,8 @@ class ChatPromptAssembler(
         skillCatalog = skillCatalog,
         // 按轮系统提示覆盖（流程节点 prompt；空 = 无覆盖）
         systemPromptOverride = systemPromptOverride,
+        // {{hasTool::*}} 门禁取值源（当步真实工具表；空集 = 门禁全关）
+        toolNames = toolNames,
     )
 
     // 编辑落库通道（ST messageEditCompleted 的 MineChat 形态）：宏落库烘焙（幂等）、正则不落库（消费端补跑默认档）。

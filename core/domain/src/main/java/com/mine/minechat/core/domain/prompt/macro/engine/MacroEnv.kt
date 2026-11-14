@@ -112,6 +112,9 @@ data class MacroEnv(
     val lastGenerationType: String = "",
     val nowMillis: Long = System.currentTimeMillis(),
     val pickRerollSeed: Long? = null,
+    // 本步真实可调用工具名集（已 lowercase）：{{hasTool::*}} 门禁取值源（MineChat 原生扩展）。
+    // 只作布尔判定用，**不进 prompt**——文本与摆位仍归预设（见 ToolGateMacros）。
+    val toolNames: Set<String> = emptySet(),
 )
 
 // ST MacroEnvRawContext：环境原料，由调用方显式携带。
@@ -138,6 +141,8 @@ data class MacroEnvRawContext(
     val lastGenerationType: String = "",
     val nowMillis: Long? = null,
     val pickRerollSeed: Long? = null,
+    // 本步真实可调用工具名集（{{hasTool::*}} 门禁取值源）；缺省空 = 门禁全关（未接线不撒谎）。
+    val toolNames: Set<String> = emptySet(),
 )
 
 // ST MacroEnvBuilder（单例 + provider 列表 → object 直接构造）。
@@ -176,6 +181,7 @@ object MacroEnvBuilder {
             lastGenerationType = ctx.lastGenerationType,
             nowMillis = ctx.nowMillis ?: System.currentTimeMillis(),
             pickRerollSeed = ctx.pickRerollSeed,
+            toolNames = ctx.toolNames,
         )
     }
 

@@ -28,10 +28,17 @@ fun SettingsPage(
     bottomBar: (@Composable () -> Unit)? = null,
     topBarActions: @Composable RowScope.() -> Unit = {},
     contentScrollable: Boolean = true,
+    collapsible: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val topAppBarState = rememberSettingsTopAppBarState()
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(topAppBarState)
+    // collapsible=false = M3 pinned 语义：nestedScrollConnection 空转、顶部偏移恒 0，
+    // 顶栏永远贴顶不参与滚动（编辑器这类「边滚边操作、按钮不能跑」的页面用）
+    val scrollBehavior = if (collapsible) {
+        TopAppBarDefaults.exitUntilCollapsedScrollBehavior(topAppBarState)
+    } else {
+        TopAppBarDefaults.pinnedScrollBehavior(topAppBarState)
+    }
 
     Scaffold(
         containerColor = solidColor(SchemeColorSlot.SurfaceContainer),
@@ -41,6 +48,7 @@ fun SettingsPage(
                 onBack = onBack,
                 topAppBarState = topAppBarState,
                 actions = topBarActions,
+                collapsible = collapsible,
             )
         },
         bottomBar = bottomBar ?: {},

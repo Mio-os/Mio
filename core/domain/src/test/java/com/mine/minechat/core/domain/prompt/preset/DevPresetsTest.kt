@@ -8,13 +8,13 @@ import org.junit.jupiter.api.Test
 class DevPresetsTest {
 
     @Test
-    fun `dsh preset structure`() {
-        val p = DevPresets.createDsh()
-        assertEquals("DSH 开发预设", p.name)
+    fun `zcode preset structure`() {
+        val p = DevPresets.createZcode()
+        assertEquals("ZCode 开发预设", p.name)
         assertEquals(
             listOf(
                 "main", "worldInfoBefore", "personaDescription", "charDescription",
-                "dshTools", "dshPlan", "dshContext", "worldInfoAfter", "chatHistory",
+                "zcodeBehavior", "zcodeTools", "zcodeContext", "worldInfoAfter", "chatHistory",
             ),
             p.entries.map { it.identifier },
         )
@@ -23,30 +23,23 @@ class DevPresetsTest {
             listOf("worldInfoBefore", "worldInfoAfter", "chatHistory"),
             p.entries.filter { it.marker }.map { it.identifier },
         )
-        assertEquals("{{persona}}", p.entries.first { it.identifier == "personaDescription" }.content)
-        assertEquals("{{description}}", p.entries.first { it.identifier == "charDescription" }.content)
-        assertTrue(p.entries.all { it.enabled && it.systemPrompt && it.role == "system" })
-        assertTrue(p.entries.first { it.identifier == "main" }.content.contains("DSH discipline"))
-        assertTrue(p.entries.first { it.identifier == "dshTools" }.content.contains("workenv_bg_run"))
-    }
-
-    @Test
-    fun `zcode preset structure`() {
-        val p = DevPresets.createZcode()
-        assertEquals("ZCode 开发预设", p.name)
-        assertEquals(
-            listOf(
-                "main", "worldInfoBefore", "personaDescription", "charDescription",
-                "zcodeBehavior", "zcodeContext", "worldInfoAfter", "chatHistory",
-            ),
-            p.entries.map { it.identifier },
-        )
-        assertEquals(
-            listOf("worldInfoBefore", "worldInfoAfter", "chatHistory"),
-            p.entries.filter { it.marker }.map { it.identifier },
-        )
         assertTrue(p.entries.all { it.enabled && it.systemPrompt && it.role == "system" })
         assertTrue(p.entries.first { it.identifier == "main" }.content.contains("interactive agent"))
         assertTrue(p.entries.first { it.identifier == "zcodeBehavior" }.content.contains("surrounding code"))
     }
+
+    // 工具纪律每条能力指引都必须过 {{hasTool}} 门禁（查证式声明：工具不在本步工具表里就不说这一句）
+    @Test
+    fun `zcode tool discipline is fully gated`() {
+        val tools = DevPresets.createZcode().entries.first { it.identifier == "zcodeTools" }.content
+        listOf("workenv_read_file", "workenv_glob", "workenv_bg_run", "todo_write", "search_tools")
+            .forEach { name -> assertTrue(tools.contains("{{hasTool::$name}}"), "门禁缺失：$name") }
+        // 指名工具的行必须带门禁（否则工具改名 / 组被关时会静默过期成假声明）
+        val ungated = tools.lines()
+            .filter { line -> TOOL_NAME_MARKERS.any { line.contains(it) } }
+            .filterNot { it.contains("{{hasTool::") }
+        assertTrue(ungated.isEmpty(), "存在未过门禁的工具指名：$ungated")
+    }
+
+    private val TOOL_NAME_MARKERS = listOf("workenv_", "todo_", "search_tools")
 }

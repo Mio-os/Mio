@@ -2,7 +2,6 @@ package com.mine.minechat.infra
 
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.BUILTIN_PRESET_ID
-import com.mine.minechat.core.model.DSH_PRESET_ID
 import com.mine.minechat.core.model.PLUGIN_DEV_PRESET_ID
 import com.mine.minechat.core.model.DEFAULT_ASSISTANT_ID
 import com.mine.minechat.core.model.MEMORY_GLOBAL_PRESET_ID
@@ -161,7 +160,7 @@ class BootstrapService(
         updatedAt = now,
     )
 
-    // 播种六枚内置预设（默认 / DSH / ZCode / 插件开发 / 记忆沉淀 / 全局记忆沉淀）：每次启动都查
+    // 播种内置预设（默认 / ZCode / 插件开发 / 记忆沉淀 / 全局记忆沉淀）：每次启动都查
     // （默认预设的存在是单组装路线兜底的结构前提），幂等
     private suspend fun seedBuiltinPreset() {
         seedPreset(BUILTIN_PRESET_ID, "默认预设") { DefaultPresetFactory.createMinimal() }
@@ -185,7 +184,6 @@ class BootstrapService(
                 presetRepo.upsert(existing.copy(entries = refreshed))
             }
         }
-        seedPreset(DSH_PRESET_ID, DevPresets.DSH_NAME) { DevPresets.createDsh() }
         seedPreset(ZCODE_PRESET_ID, DevPresets.ZCODE_NAME) { DevPresets.createZcode() }
         seedPreset(PLUGIN_DEV_PRESET_ID, DevPresets.PLUGIN_DEV_NAME) { DevPresets.createPluginDev() }
         // 插件开发预设形状自愈（2026-11-09 插件收窄为纯工具源）：旧形状带 pluginPages 条目（UI DSL 已退役）

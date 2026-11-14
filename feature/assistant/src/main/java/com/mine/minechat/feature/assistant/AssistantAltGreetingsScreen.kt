@@ -28,7 +28,7 @@ import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.model.Assistant
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.CursorFollowTextField
+import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.EmptyStateHint
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.icon.AppIcons
@@ -152,7 +152,8 @@ private fun GreetingCard(
                         .clickable(onClick = onDelete),
                 )
             }
-            CursorFollowTextField(
+            EditorTextField(
+                label = null,
                 value = text,
                 onValueChange = onTextChange,
                 minLines = 3,

@@ -71,6 +71,10 @@ internal fun RichContentBlockCard(
         val spec = remember(blockId, language, code, widthPx, isDark) {
             RichRenderSpec(id = blockId, language = language, source = code, widthPx = widthPx, themeStamp = if (isDark) "dark" else "light")
         }
+        // 首帧真高：磁盘索引内存快照（纯内存读，零 IO）——位图/Ready 都还没到时先按真高占位，
+        // 杜绝「4:3 假矮 → 真高硬切」的整块掉落（冷启动唯一跳动源）。
+        // 刻意不 remember：索引由装载点 seedAspects 保证先于写屏就绪，后续 put 的发布也能被重组合读到。
+        val knownAspect = RichAspectIndex.aspectFor(spec.language, spec.sourceHash) ?: 0f
         val state by coordinator.stateFor(blockId).collectAsState()
         // 首渲成型信号：流式消息挂起首渲，流结束才一次性渲完整块；挂起期照常显示源码卡。
         val streaming = LocalRichStreamingMessageId.current == blockId.messageId
@@ -125,6 +129,8 @@ internal fun RichContentBlockCard(
                 spec = spec,
                 onCopy = onCopyCode,
                 modifier = Modifier.fillMaxWidth(),
+                // 磁盘索引真值：位图未解码前就按真高占位（冷启动零跳；同进程内通常已 Ready 命中故不生效）
+                knownAspect = knownAspect,
             )
         } else if (state is RichBlockState.Failed || streaming) {
             // 失败定格 = 源码正面（D18 降级链不动）；流式挂起 = 直播代码（模型正在敲的字要可见）
@@ -136,7 +142,8 @@ internal fun RichContentBlockCard(
             )
         } else {
             // 首渲在飞（无粘性快照）= 中性占位面，源码文本不闪；Ready 原子换图。
-            RichPendingFace(language = language, modifier = Modifier.fillMaxWidth())
+            // 占位高优先用真值（见 knownAspect）：位图到达只换图不改高，气泡高度零跳变。
+            RichPendingFace(language = language, aspectRatio = knownAspect, modifier = Modifier.fillMaxWidth())
         }
     }
 }
@@ -149,16 +156,19 @@ private class StickyFace {
 // 换图宽高比过渡时长（快照面比值动画时长）。
 internal const val RichRatioSwapMillis = 220
 
-// 中性占位面：首渲在飞时的安静面——与 SnapshotFace 同壳 + 4:3 缺省比 + 居中语言徽标；
-// Ready 落地原子换图，高度差由气泡层 animateContentSize 摊平。零动画零 IO 纯静态壳。
+// 中性占位面：首渲在飞时的安静面——与 SnapshotFace 同壳 + 居中语言徽标。
+// aspectRatio > 0 = 磁盘索引真高（首现已知尺寸 ⇒ Ready 落地只换图不改高）；
+// 否则 4:3 缺省（该源码从未渲染过，无真值可用——唯一还剩跳变的现场）。
+// ⚠ 高度差不由气泡层 animateContentSize 摊平（BubbleParts 外壳零动画，2026-11-08 空白根治）：
+// 所以占位高必须一开始就准，靠动画兜不住。
 @Composable
-private fun RichPendingFace(language: String, modifier: Modifier = Modifier) {
+private fun RichPendingFace(language: String, aspectRatio: Float, modifier: Modifier = Modifier) {
     val contour = MaterialTheme.shapes.large
     // 富内容面：描边保持裸 border、填充走 surface 收口；自绘面故单独读「显示消息气泡」门
     val visible = LocalMessageSurfaceVisible.current
     Box(
         modifier = modifier
-            .aspectRatio(4f / 3f)
+            .aspectRatio(aspectRatio.takeIf { it > 0f } ?: (4f / 3f))
             .then(if (visible) Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, contour) else Modifier)
             .clip(contour)
             .then(if (visible) Modifier.surface(solidStyle(SchemeColorSlot.SurfaceContainer), contour) else Modifier),

@@ -21,6 +21,7 @@ import com.mine.minechat.feature.chat.navigation.SessionConfigTarget
 import com.mine.minechat.feature.chat.voice.VoiceInputWiring
 import com.mine.minechat.feature.chat.composer.ContextRingData
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
+import com.mine.minechat.feature.chat.message.messageModelIndex
 import dev.chrisbanes.haze.HazeState
 
 // ChatScreen 薄壳的装配车间：展示三合一（rememberChatDisplayBundles）、输入栏捆绑包（buildComposerBindings）、
@@ -61,9 +62,14 @@ internal fun rememberChatDisplayBundles(
     val currentAssistantId by selection.currentAssistantId.collectAsStateWithLifecycle()
     val currentAssistant = assistants.firstOrNull { it.id == currentAssistantId }
     val currentModel = models.firstOrNull { it.id == currentModelId }
+    // 消息头按条取模型：键 = 库主键（message.modelId 落的就是它），历史气泡因此恒显示「当时那轮」的
+    // 图标与名称，切模型只影响之后的新消息。只随模型表重建（messages 每帧换实例，绝不拿它当键）。
+    val modelIndex = remember(models) { messageModelIndex(models) }
     // 消息列表渲染配置：渲染/展示开关 + 身份（用户/助手/模型）一次性打包，替代逐项透传。
     // 必须 remember：本函数跟流式 delta 每帧重组，config 每次新建实例会让列表/气泡跳过失效。
     // 键 = 全部取值来源的原子量（primitive/String/枚举），不含整个 Settings 对象（避免每帧深比较）。
+    // ⚠ modelIndex / modelWireName 是「当前模型」的键，不是「内容」的键：切模型必须让 config 换新，
+    // 但历史气泡的图标由各自 modelId 查表得到 ⇒ 换新也不会改写它们。
     val displayConfig = remember(
         hazeState,
         preferenceSettings.markdown,
@@ -83,6 +89,8 @@ internal fun rememberChatDisplayBundles(
         currentAssistant?.name,
         currentAssistant?.avatar,
         currentModel?.displayName,
+        currentModel?.wireId,
+        modelIndex,
     ) {
         MessageDisplayConfig(
             hazeState = hazeState,
@@ -104,6 +112,8 @@ internal fun rememberChatDisplayBundles(
             assistantName = currentAssistant?.name.orEmpty(),
             assistantAvatarImage = currentAssistant?.avatar.orEmpty(),
             modelName = currentModel?.displayName.orEmpty(),
+            modelWireName = currentModel?.wireId.orEmpty(),
+            modelIndex = modelIndex,
         )
     }
     // 显示端正则的宏上下文（ST substituteParams 等价）：身份稳定单实例作气泡换肤 remember 键；每次重组刷新上下文

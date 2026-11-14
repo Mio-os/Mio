@@ -23,9 +23,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mine.minechat.core.designsystem.component.CursorFollowTextField
+import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.ThinkingLevelSlider
-import com.mine.minechat.core.designsystem.component.editorFieldColors
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.provider.R
@@ -110,7 +109,8 @@ internal fun ThinkingTemplateSection(
         actionLabel = stringResource(R.string.model_thinking_template_reset),
         onAction = onReset,
     ) {
-        CursorFollowTextField(
+        EditorTextField(
+            label = null,
             value = template,
             onValueChange = onTemplateChange,
             minLines = 3,
@@ -119,7 +119,6 @@ internal fun ThinkingTemplateSection(
                 fontFamily = FontFamily.Monospace,
                 fontSize = MonoFontSize,
             ),
-            colors = editorFieldColors(),
         )
         Text(
             text = stringResource(R.string.model_thinking_template_hint),

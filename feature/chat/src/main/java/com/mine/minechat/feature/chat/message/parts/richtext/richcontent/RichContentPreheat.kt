@@ -29,6 +29,16 @@ internal class RichContentPreheat(
 
     private var job: Job? = null
 
+    // 首帧真高播种（装载点可等待口）：把磁盘快照索引读进内存并发布宽高比快照（RichAspectIndex），
+    // 让首帧组合就能拿到已渲染过的富块真实高、占位不再谎报 4:3。
+    // 只读索引（一次 JSON，O(条目数)），不碰数据文件、不解码位图 ⇒ 装载点等它不付 IO 罚。
+    // 富渲染双开关全关时零成本早退。与 preheat 的差别：本口是时序保证（返回即生效），preheat 是竞速预热。
+    suspend fun seedAspects() {
+        val prefs = settingsRepo.preferenceSettings.first()
+        if (!prefs.markdown || (!prefs.mermaid && !prefs.richHtml)) return
+        richHost.store.warmUp()
+    }
+
     // 预恢复一窗消息：anchor 语义与 MarkdownPreheat.preheat 同（记忆滚动位/新者先行）。
     fun preheat(messages: List<ChatMessage>, anchor: Int?) {
         if (messages.isEmpty()) return

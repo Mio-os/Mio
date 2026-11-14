@@ -105,6 +105,7 @@ internal class ChatGreetingSeeder(
                 val allVersions = allVersionMessages()
                 skinSnapshots.promoteNow(DisplaySkinSnapshotStore.NEW_CHAT_SESSION_KEY, allVersions)
                 markdownPreheat.preheatNow(allVersions)
+                richPreheat.seedAspects() // 富块真高先于投影就绪（首帧占位不谎报，见 RichAspectIndex）
             }
             applyVirtual()
         } finally {
@@ -197,7 +198,6 @@ internal class ChatGreetingSeeder(
             richPreheat.preheat(allVersions, null)
         }
     }
-
     // 全版本虚拟消息列表（冷启等待与 applyVirtual 预热共用；id = 稳定 vg）。
     private fun allVersionMessages(): List<ChatMessage> = preview.texts.map { t ->
         ChatMessage(id = VIRTUAL_ID, role = ChatRole.Assistant, parts = listOf(ChatMessagePart.Text(t)))

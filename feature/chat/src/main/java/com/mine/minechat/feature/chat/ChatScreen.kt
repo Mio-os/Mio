@@ -14,6 +14,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.minechat.core.editor.source.LocalEditorSessions
+import com.mine.minechat.core.editor.source.EditorSessionRegistry
+import com.mine.minechat.feature.chat.message.MessageTextEditorSource
 import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import com.mine.minechat.core.designsystem.component.LocalNavForeground
 import com.mine.minechat.core.domain.ChatSelection
@@ -70,6 +73,12 @@ fun ChatScreen(
     onOpenSessionMemory: (String) -> Unit = {},
     // 点子代理行 → 子代理会话页（app 壳接线到本 feature 路由，同 chat 家族）
     onOpenSubagent: (String) -> Unit = {},
+    // 消息「编辑」→ 全屏编辑器。参数 = 消息 id + 预填文本；
+    // 传了就直接跳编辑器，不传退回内置小弹窗（其它宿主不受影响）。
+    // 消息「编辑」→ 全屏编辑器。本页自己注册编辑源（写口 = 本页 VM），
+    // 只向 app 要一个「压这条编辑路由」的函数（app 侧 = backStack.add(TextEditorRoute(it))）。
+    // 两个都传才启用；否则退回内置小弹窗。
+    onPushTextEditorRoute: ((String) -> Unit)? = null,
     // 会话作用域页（子代理）覆写：切会话/新建/选模型不落全局 selection，而由入口页接管。
     onSessionSelect: ((String) -> Unit)? = null,
     onNewChatClick: (() -> Unit)? = null,
@@ -101,6 +110,26 @@ fun ChatScreen(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val pushSidebar = effectSettings.sidebarMode == SidebarMode.Push
     val scope = rememberCoroutineScope()
+    // 消息「编辑」→ 全屏编辑器：本页注册编辑源（写口 = 本页 VM 的 onEditMessage），
+    // app 只负责把路由压栈。app 未接线时保持 null ⇒ 消息面板退回内置小弹窗。
+    val editorSessions = LocalEditorSessions.current
+    val expandEditCallback: ((String, String) -> Unit)? =
+        if (onPushTextEditorRoute != null && editorSessions != null) {
+            { messageId, initialText ->
+                val sessionId = "message:$messageId"
+                editorSessions.register(
+                    sessionId = sessionId,
+                    source = MessageTextEditorSource(
+                        initialText = initialText,
+                        onCommit = { text -> viewModel.onEditMessage(messageId, text) },
+                        title = null,
+                    ),
+                )
+                onPushTextEditorRoute.invoke(sessionId)
+            }
+        } else {
+            null
+        }
     // 通知接线：维护「聊天页在屏」+ 首次点发送时申请通知权限
     val notifyGate = rememberChatNotificationGate(viewModel.notifier)
     // 输入栏胶囊显示名（唯一口径 ModelInfo.displayName：无名回退 wire 名）；id 是库主键（UUID）不可读
@@ -197,6 +226,7 @@ fun ChatScreen(
                 onNewChatClick = onNewChatClick ?: viewModel::onNewChat, onRegenerate = viewModel::onRegenerate,
                 onSwipeVersion = viewModel::onSwipeVersion, onDeleteMessage = viewModel::onDeleteMessage,
                 onEditMessage = viewModel::onEditMessage,
+                onExpandEdit = expandEditCallback,
                 onLoadOlder = viewModel::onLoadOlder,
                 // 顶栏布局（设置·布局·主页面）：简洁 = 悬浮圆按钮 / 普通 = 标题顶栏
                 chatHeaderStyle = effectSettings.chatHeaderStyle,

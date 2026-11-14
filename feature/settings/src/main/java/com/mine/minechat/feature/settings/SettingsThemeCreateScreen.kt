@@ -3,7 +3,6 @@ package com.mine.minechat.feature.settings
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -17,6 +16,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.theme.LocalDarkMode
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -93,12 +93,10 @@ private fun SettingsThemeCreateScreenContent(
             )
         },
     ) {
-        OutlinedTextField(
+        EditorTextField(
+            label = stringResource(R.string.settings_theme_name),
             value = currentTheme.name,
             onValueChange = { currentTheme = currentTheme.copy(name = it) },
-            label = { Text(stringResource(R.string.settings_theme_name)) },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
         )
 
         ThemePreview(draftScheme)

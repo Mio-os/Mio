@@ -30,6 +30,9 @@
     <string name="provider_save">保存</string>
     <!-- 底部动作圆（2026-10-22）：只显示图标，描述必须给读屏 -->
     <string name="provider_test_connection">测试连接</string>
+    <!-- 测试连接前选模型（2026-11-14）：只列已挂载 CHAT 模型，点行即测 -->
+    <string name="provider_test_model_title">选择要测试的模型</string>
+    <string name="provider_test_model_empty">还没有聊天模型。请先到「模型」页添加，再来测试连接。</string>
     <string name="provider_fetch_models">获取模型</string>
     <string name="provider_path_label">路径</string>
     <string name="provider_base_url_error">API 地址不能为空</string>

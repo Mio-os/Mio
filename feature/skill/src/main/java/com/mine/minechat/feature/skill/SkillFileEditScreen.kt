@@ -17,7 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.CursorFollowTextField
+import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
@@ -65,13 +65,11 @@ private fun SkillFileEditBody(
     onContentChange: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        // 直用 CursorFollowTextField（角色卡 CardField 同款）：min 3 → 随内容长高 max 6、
-        // 到顶框内滚——行数区间对齐角色卡描述字段（2026-11-10 用户拍板 3-6）
-        CursorFollowTextField(
+        // 行数区间对齐角色卡描述字段（3-6）：min 3 → 随内容长高 max 6、到顶框内滚
+        EditorTextField(
             label = stringResource(R.string.skill_edit_content),
             value = state.content,
             onValueChange = onContentChange,
-            modifier = Modifier.fillMaxWidth(),
             minLines = 3,
             maxLines = 6,
         )

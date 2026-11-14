@@ -3,10 +3,8 @@ package com.mine.minechat.feature.automation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -14,8 +12,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.TextInputDialog
 import com.mine.minechat.core.designsystem.component.WheelSheet
 import com.mine.minechat.core.designsystem.theme.Dimens
@@ -111,18 +109,13 @@ private fun OnceParamDialog(
                         label = { Text(afterLabel) },
                     )
                 }
-                OutlinedTextField(
+                EditorTextField(
+                    label = null,
                     value = draft,
                     onValueChange = { draft = it },
-                    singleLine = true,
-                    placeholder = {
-                        Text(
-                            stringResource(
-                                if (byClock) R.string.automation_hint_datetime else R.string.automation_hint_minutes,
-                            ),
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = stringResource(
+                        if (byClock) R.string.automation_hint_datetime else R.string.automation_hint_minutes,
+                    ),
                 )
             }
         },
@@ -158,12 +151,11 @@ private fun WeeklyParamDialog(
         title = { Text(stringResource(R.string.automation_trigger_weekly)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingM)) {
-                OutlinedTextField(
+                EditorTextField(
+                    label = null,
                     value = time,
                     onValueChange = { time = it },
-                    singleLine = true,
-                    placeholder = { Text(stringResource(R.string.automation_hint_time)) },
-                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = stringResource(R.string.automation_hint_time),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
                     (1..7).forEach { day ->

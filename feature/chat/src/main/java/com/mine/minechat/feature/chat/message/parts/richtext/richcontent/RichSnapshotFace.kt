@@ -38,6 +38,7 @@ import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.parts.LocalMessageSurfaceVisible
 
 // 富内容快照面：换版本/换代次时宽高比走值动画（修饰链不动、仅目标值过渡），位图未就绪持上一就绪比值防空盒。
+// knownAspect = 磁盘索引真值（>0 时优先）：位图未解码前就按真高站位，冷启动首帧零跳变。
 @Composable
 internal fun SnapshotFace(
     payload: RichSnapshotPayload,
@@ -45,6 +46,7 @@ internal fun SnapshotFace(
     spec: RichRenderSpec,
     onCopy: () -> Unit,
     modifier: Modifier = Modifier,
+    knownAspect: Float = 0f,
 ) {
     val activator = LocalRichContentActivator.current
     val onActivate: (() -> Unit)? = activator?.let { invoke ->
@@ -61,13 +63,14 @@ internal fun SnapshotFace(
         }
     }
     // 持上一就绪比值（useOldImageOnUrlChange 通例）：换版卡高恒定，气泡高度零跳变；
-    // 首次从未就绪才用 4:3 中性（防线：盒里无图不高张）。
+    // 首次从未就绪才用磁盘真值（knownAspect），再没有才是 4:3 中性（首现免不了，见 RichAspectIndex）。
     var heldRatio by remember { mutableFloatStateOf(-1f) }
     val readyRatio = payload.aspectRatio.takeIf { it > 0f } ?: (4f / 3f)
     SideEffect { if (bitmapReady) heldRatio = readyRatio }
     val targetRatio = when {
         bitmapReady -> readyRatio
         heldRatio > 0f -> heldRatio
+        knownAspect > 0f -> knownAspect // 真高：解码未完成也先占到位，出图只换图不改高
         else -> 4f / 3f
     }
     SideEffect {

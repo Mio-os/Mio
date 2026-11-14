@@ -10,13 +10,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.SegmentedChoiceRow
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
@@ -99,26 +99,23 @@ private fun McpServerTextFields(
     onUrlChange: (String) -> Unit,
     onHeadersChange: (String) -> Unit,
 ) {
-    OutlinedTextField(
+    EditorTextField(
+        label = stringResource(R.string.tools_mcp_name),
         value = uiState.name,
         onValueChange = onNameChange,
-        modifier = Modifier.fillMaxWidth(),
-        label = { Text(stringResource(R.string.tools_mcp_name)) },
-        singleLine = true,
     )
-    OutlinedTextField(
+    EditorTextField(
+        label = stringResource(R.string.tools_mcp_url),
         value = uiState.url,
         onValueChange = onUrlChange,
-        modifier = Modifier.fillMaxWidth(),
-        label = { Text(stringResource(R.string.tools_mcp_url)) },
-        singleLine = true,
     )
-    OutlinedTextField(
+    EditorTextField(
+        label = stringResource(R.string.tools_mcp_headers),
         value = uiState.headersJson,
         onValueChange = onHeadersChange,
-        modifier = Modifier.fillMaxWidth(),
-        label = { Text(stringResource(R.string.tools_mcp_headers)) },
         minLines = 3,
+        // 请求头 JSON 原文可能较长：不设上限，随内容长高（限高原为 12 行内滚）
+        maxLines = Int.MAX_VALUE,
     )
 }
 
