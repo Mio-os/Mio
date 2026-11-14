@@ -76,14 +76,14 @@ internal class FlowTurnService(
             runId, identity, assistant, config, modelId, userId, replyId,
             retainContext = graph.nodes.any { it.parallelTasks.isNotEmpty() })
         val engine = FlowEngine(
-            collab = FlowCollabRunner { node, nodeHistory, input, isFinal, routeHint, l ->
-                executor.main(node, nodeHistory, input, isFinal, routeHint, l)
+            collab = FlowCollabRunner { node, nodeHistory, input, isFinal, routeHint, l, results ->
+                executor.main(node, nodeHistory, input, isFinal, routeHint, l, results)
             },
             historySource = FlowHistorySource { sid, strategy, k ->
                 when (strategy) {
                     FlowHistory.NONE -> emptyList()
-                    FlowHistory.FULL -> messageRepo.getTimeline(sid).messages
-                    FlowHistory.RECENT -> messageRepo.getTimeline(sid).messages.takeLast(k.coerceAtLeast(1) * 2)
+                    FlowHistory.FULL -> messageRepo.getTimeline(sid).messages.filterNot { it.id == userId }
+                    FlowHistory.RECENT -> messageRepo.getTimeline(sid).messages.filterNot { it.id == userId }.takeLast(k.coerceAtLeast(1) * 2)
                 }
             },
             parallelInfo = com.mine.minechat.core.flow.ParallelInfoStage(runId, executions,

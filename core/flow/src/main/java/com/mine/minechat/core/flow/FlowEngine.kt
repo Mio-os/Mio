@@ -7,12 +7,13 @@ import com.mine.minechat.core.model.FLOW_START
 import com.mine.minechat.core.model.FlowGraph
 import com.mine.minechat.core.model.FlowHistory
 import com.mine.minechat.core.model.FlowNode
+import com.mine.minechat.core.model.FlowTaskExecution
 
 // 协作执行口：宿主注入，一场节点协作 = 一次受限 AgentLoop。
 fun interface FlowCollabRunner {
     // 跑一场节点协作：input = 上游信物或展开后的自定义文本；routeHint = 分支路由指令（分支节点非空，
     // 由宿主拼进提示词管线末段）；isFinal = 终节点（收口落库由实现负责）。返回收口产出文本。
-    suspend fun run(node: FlowNode, history: List<ChatMessage>, input: String?, isFinal: Boolean, routeHint: String?, listener: AgentLoopListener): String
+    suspend fun run(node: FlowNode, history: List<ChatMessage>, input: String?, isFinal: Boolean, routeHint: String?, listener: AgentLoopListener, infoResults: List<FlowTaskExecution>): String
 }
 
 // 历史取段口：宿主注入，按策略取会话树历史段（RECENT(k) = 链尾 k 轮）。
@@ -51,11 +52,12 @@ class FlowEngine(
             listener.onNodeStarted(node.name)
             val history = historySource.history(sessionId, node.history, node.recentTurns)
             var input = node.input?.let { expandFlowMacros(it, ledger, userInput) } ?: token
-            if (node.parallelTasks.isNotEmpty()) {
-                val results = requireNotNull(parallelInfo) { "并行信息执行器未装配" }
+            val infoResults = if (node.parallelTasks.isNotEmpty()) {
+                requireNotNull(parallelInfo) { "并行信息执行器未装配" }
                     .execute(node, history, "原始任务：${userInput.orEmpty()}\n当前阶段输入：${token.orEmpty()}")
-                input = injectInfoResults(input, results)
-            }
+            } else emptyList()
+            // 旧输入槽中的结果宏只保留名称引用，正文统一进入独立 assistant 历史。
+            infoResults.forEach { input = input?.replace("{{info.${it.name}.output}}", "【${it.name}】") }
             val branch = outEdges.size > 1
             val routeHint = if (branch) {
                 val labels = outEdges.map { it.route.trim() }.filter { it.isNotBlank() }
@@ -70,6 +72,7 @@ class FlowEngine(
                 isFinal = endEdge != null,
                 routeHint = routeHint,
                 listener = listener,
+                infoResults = infoResults,
             )
             val output = ROUTE_MARK.replace(raw, "").trim()
             ledger[node.name] = output

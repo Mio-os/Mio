@@ -35,6 +35,7 @@ class FlowEngineTest {
             isFinal: Boolean,
             routeHint: String?,
             listener: AgentLoopListener,
+            infoResults: List<com.mine.minechat.core.model.FlowTaskExecution>,
         ): String {
             if (isFinal) finalCalls.add(node.name)
             return "[${node.name}收到:$input|历史${history.size}条]"
@@ -129,7 +130,7 @@ class FlowEngineTest {
     @Test
     fun `历史策略 NONE 与 FULL 都进了协作请求`() = runTest {
         val histories = mutableListOf<Int>()
-        val collab = FlowCollabRunner { _, history, _, _, _, _ -> histories.add(history.size); "ok" }
+        val collab = FlowCollabRunner { _, history, _, _, _, _, _ -> histories.add(history.size); "ok" }
         val engine = FlowEngine(collab = collab, historySource = historyStub(5))
         engine.execute(
             graph(node("a"), node("b", history = FlowHistory.FULL)),
@@ -140,7 +141,7 @@ class FlowEngineTest {
 
     // 分支执行：fake 协作按节点名给产出。
     private fun branchEngine(outputs: Map<String, String>, visited: MutableList<String>) = FlowEngine(
-        collab = FlowCollabRunner { node, _, _, _, _, _ ->
+        collab = FlowCollabRunner { node, _, _, _, _, _, _ ->
             visited.add(node.name)
             outputs.getValue(node.name)
         },
@@ -164,7 +165,7 @@ class FlowEngineTest {
         // 验证登记簿存的是剥离 ROUTE 后的产出（经下游输入槽宏引用可见）
         val inputs = mutableListOf<String>()
         val engine = FlowEngine(
-            collab = FlowCollabRunner { _, _, input, _, _, _ ->
+            collab = FlowCollabRunner { _, _, input, _, _, _, _ ->
                 inputs.add(input.orEmpty())
                 if (inputs.size == 1) "答案甲\n[ROUTE:走乙]" else "答案乙"
             },
@@ -188,7 +189,7 @@ class FlowEngineTest {
     fun `分支——路由指令独立传参且带标签清单`() = runTest {
         val hints = mutableListOf<String?>()
         val engine = FlowEngine(
-            collab = FlowCollabRunner { _, _, _, _, routeHint, _ ->
+            collab = FlowCollabRunner { _, _, _, _, routeHint, _, _ ->
                 hints.add(routeHint)
                 if (hints.size == 1) "答案甲 [ROUTE:走乙]" else "答案乙"
             },

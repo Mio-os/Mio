@@ -29,6 +29,22 @@ class ChatPromptAssemblerRouteTest {
 
     private val userInput = listOf(ChatMessagePart.Text("你好"))
 
+    @Test
+    fun `独立助手汇聚历史保留角色顺序且空输入不追加用户消息`() = runBlocking {
+        val history = listOf(
+            com.mine.minechat.core.model.ChatMessage("u", com.mine.minechat.core.model.ChatRole.User,
+                listOf(ChatMessagePart.Text("你好"))),
+            com.mine.minechat.core.model.ChatMessage("info", com.mine.minechat.core.model.ChatRole.Assistant,
+                listOf(ChatMessagePart.Text("【并行信息提取结果】\n【资料】\n已收集的信息"))),
+        )
+        val result = assembler(presets = builtinOnly()).assemble(assistant(presetId = ""),
+            sessionConfig = SessionConfig(presetId = ""), modelWireId = "gpt", history = history, userInput = emptyList())
+        assertEquals(listOf("user", "assistant"), result.messages.map { it.role })
+        assertEquals("你好", result.messages[0].texts.single())
+        assertEquals("【并行信息提取结果】\n【资料】\n已收集的信息", result.messages[1].texts.single())
+    }
+
+
     // ---- 单路线组合 ----
 
     @Test

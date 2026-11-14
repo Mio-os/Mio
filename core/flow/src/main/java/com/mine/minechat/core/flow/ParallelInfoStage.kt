@@ -78,11 +78,6 @@ class ParallelInfoStage(
     companion object { private const val TASK_TIMEOUT_MS = 300_000L }
 }
 
-// 模板明确引用时按位置注入；未引用时将全部带来源的结果附于输入尾部，只注入一次。
-internal fun injectInfoResults(input: String?, results: List<FlowTaskExecution>): String {
-    var text = input.orEmpty()
-    val explicit = results.any { text.contains("{{info.${it.name}.output}}") }
-    results.forEach { text = text.replace("{{info.${it.name}.output}}", it.output) }
-    return if (explicit) text else text + "\n\n【并行信息提取结果】\n" +
-        results.joinToString("\n\n") { "【${it.name}】\n${it.output}" }
-}
+// 同组结果全部按配置顺序合并，消息角色与历史位置由主节点上下文装配负责。
+fun formatInfoResults(results: List<FlowTaskExecution>): String =
+    "【并行信息提取结果】\n" + results.joinToString("\n\n") { "【${it.name}】\n${it.output}" }

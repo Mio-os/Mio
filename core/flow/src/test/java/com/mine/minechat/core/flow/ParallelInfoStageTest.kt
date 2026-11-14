@@ -28,8 +28,8 @@ class ParallelInfoStageTest {
     private fun node(parallelism: Int = 4) = FlowNode(id = "n", name = "main", parallelism = parallelism,
         parallelTasks = List(4) { FlowInfoTask("t$it", "task$it", instruction = "extract $it") })
 
-    private fun engine(node: FlowNode, stage: ParallelInfoStage, runMain: (String?) -> String): Pair<FlowEngine, FlowGraph> =
-        FlowEngine(FlowCollabRunner { _, _, input, _, _, _ -> runMain(input) },
+    private fun engine(node: FlowNode, stage: ParallelInfoStage, runMain: (String?, List<FlowTaskExecution>) -> String): Pair<FlowEngine, FlowGraph> =
+        FlowEngine(FlowCollabRunner { _, _, input, _, _, _, results -> runMain(input, results) },
             FlowHistorySource { _, _, _ -> emptyList() }, stage) to
             FlowGraph(id = "g", name = "graph", nodes = listOf(node),
                 edges = listOf(FlowEdge(FLOW_START, node.id), FlowEdge(node.id, FLOW_END)))
@@ -45,7 +45,11 @@ class ParallelInfoStageTest {
             gates[task.id.last().digitToInt()].await()
             FlowInfoOutput("output-${task.id}")
         })
-        val (engine, graph) = engine(node(), stage) { mainCalls++; it.orEmpty() }
+        val (engine, graph) = engine(node(), stage) { input, results ->
+            mainCalls++
+            assertEquals("question", input)
+            formatInfoResults(results)
+        }
         val job = async { engine.execute(graph, "session", "question", AgentLoopListener.None) }
         runCurrent()
         assertEquals(4, started)
@@ -84,7 +88,7 @@ class ParallelInfoStageTest {
             FlowInfoOutput("kept")
         })
         var mainCalls = 0
-        val (engine, graph) = engine(node(), stage) { mainCalls++; "unexpected" }
+        val (engine, graph) = engine(node(), stage) { _, _ -> mainCalls++; "unexpected" }
         assertFailsWith<FlowExecutionException> { engine.execute(graph, "s", "q", AgentLoopListener.None) }
         assertEquals(0, mainCalls)
         assertEquals(3, records.tasks.values.count { it.output == "kept" })
@@ -112,8 +116,20 @@ class ParallelInfoStageTest {
     }
 
     @Test
-    fun `explicit output slots replace once without appending duplicate results`() {
+    fun `result formatting contains task labels and every result`() {
         val result = FlowTaskExecution("t", "n", "facts", "q", output = "evidence")
-        assertEquals("use evidence", injectInfoResults("use {{info.facts.output}}", listOf(result)))
+        assertEquals("【并行信息提取结果】\n【facts】\nevidence", formatInfoResults(listOf(result)))
+    }
+
+    @Test
+    fun `legacy input reference cannot move result text into user or exclude other tasks`() = runTest {
+        val stage = ParallelInfoStage("r", Records(), FlowInfoRunner { task, _, _, _ -> FlowInfoOutput("result-${task.id}") })
+        val (engine, graph) = engine(node().copy(input = "结合 {{info.task0.output}} 回答 {{flow.input}}"), stage) { input, results ->
+            assertEquals("结合 【task0】 回答 你好", input)
+            assertEquals(4, results.size)
+            assertTrue(results.all { it.output.startsWith("result-") })
+            "done"
+        }
+        assertEquals("done", engine.execute(graph, "s", "你好", AgentLoopListener.None))
     }
 }

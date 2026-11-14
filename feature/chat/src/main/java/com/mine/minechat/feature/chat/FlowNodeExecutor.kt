@@ -60,10 +60,11 @@ internal class FlowNodeExecutor(
 
     suspend fun main(
         node: FlowNode, history: List<ChatMessage>, input: String?, isFinal: Boolean,
-        routeHint: String?, listener: AgentLoopListener,
+        routeHint: String?, listener: AgentLoopListener, infoResults: List<FlowTaskExecution>,
     ): String {
         val id = "$runId/${node.id}/main"
         val inputText = input?.takeIf { it.isNotBlank() } ?: "（上游无输出）"
+        val prompt = flowMainPrompt(id, context(history), inputText, infoResults)
         var row = FlowTaskExecution(id, node.id, node.name, inputText)
         var captured = emptyList<ChatMessagePart>()
         executions.task(runId, row)
@@ -71,8 +72,8 @@ internal class FlowNodeExecutor(
             runner.generate(
                 identity = identity.copy(replyId = if (isFinal) replyId else id), assistant = assistant,
                 sessionConfig = config.copy(runMode = RunMode.DEFAULT, presetId = node.presetId.ifBlank { config.presetId }),
-                systemPromptOverride = routeHint.orEmpty(), history = context(history),
-                userInput = listOf(ChatMessagePart.Text(inputText)),
+                systemPromptOverride = routeHint.orEmpty(), history = prompt.history,
+                userInput = prompt.userInput,
                 onFirstToken = {}, onRoundAwaiting = {}, onDelta = {},
                 persist = { parts, mid, usage, lastUsage, stats, _, finishedAt ->
                     totals.put(id, usage, stats)
@@ -93,7 +94,7 @@ internal class FlowNodeExecutor(
             row = row.copy(status = FlowExecutionStatus.SUCCEEDED)
             executions.task(runId, row)
             if (retainContext) {
-                mainHistory += ChatMessage("$id/input", ChatRole.User, listOf(ChatMessagePart.Text(inputText)))
+                mainHistory += prompt.addedHistory
                 mainHistory += ChatMessage("$id/output", ChatRole.Assistant, captured)
             }
             return row.output

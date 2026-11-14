@@ -111,6 +111,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ChatProgrammaticTurns.kt · 程序化一轮提交入口（T1.6；**T9.3 管道本体已随迁 core:agent/orchestrate/SendTurnPipeline，本类只剩 submit**）：定时/后台作业/子代理/goal 统一入口——`submit` 只交 `TurnRequest.Send` 数据（空文本/空会话 false 未提交；受理即返回，不代表成功）；执行体经分派层落 core 管道（runSend）；appendUser 落 source=RunSource.name.lowercase()（谁叫醒的随消息落库）
 │   │       │   ├── A2uiActionBus.kt · **A2UI 卡片交互总线（M2）**：进程级单例（提问卡 QuestionBus 同款拓扑——避免 onAction 回调穿五层渲染树）；A2uiCardHost 拦截器点击现场投递（tryEmit 满则丢——点击可重试不排队）→ ChatScreen 挂载点消费成程序化一轮；A2uiActionEvent(eventName/context/surfaceId/componentId) + toUserText()（action → `[a2ui-action] {"name":…,"context":…}` 用户消息文本；手写小 JSON 发射器序列化 context Any? 树）
 │   │       │   ├── FlowTurnService.kt · 流程执行宿主：一个父 run 调度整图、节点事件审计与唯一终局；主回复入消息树，执行记录入独立运行库。
+│   │       │   ├── FlowMainPrompt.kt · 主节点上下文装配：原始用户输入后追加一条助手汇聚历史，避免重复输入并保留后续主链上下文。
 │   │       │   ├── FlowNodeExecutor.kt · 节点执行适配：主链上下文保留、独立子任务、最终消息保存。
 │   │       │   ├── FlowUsageTotals.kt · 按执行 id 汇总用量与耗时，累计快照覆盖写。
 │   │       │   ├── KernelEventProjection.kt · **内容投影层（#10 投影层——勿与 #64 P6 里程碑撞名）**：订阅 kernel.events → PartsSnapshot/LiveStats 到达时**按内核在飞锚（KernelLive.replyId）精确对号** writer 在飞态并更新 parts（2026-11-13 修「取首条画错气泡」：多令牌并存时 A 轮产出不再画进 B 轮气泡——「插话在跑」幻觉层；锚缺席回退会话首条）+ TurnFailed → Snackbar；**NodeStarted 不在此消费（节点进度住内核 KernelLive.flowNode，UI 从 kernel.liveFor 派生）**；宿主 wireKernelFacade 挂载
@@ -349,6 +350,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │   │   │   └── java/com/mine/minechat/feature/chat/
 │   │   │       ├── GenerationErrorTextTest.kt · 生成异常 → 文本映射单测（4 例）：网络族异常按类型映射中文提示（DNS/超时看门狗/连接拒绝/证书/IO 兜底）/ 业务异常文本透传 / 无 message 退类名 / InterruptedWithPersistedPartial 拆 cause + 注明已保留
+│   │   │       ├── FlowMainPromptTest.kt · 四路单消息汇聚、user/assistant 角色顺序、历史延续与普通节点回归。
 │   │   │       ├── FlowExecutionIsolationTest.kt · 主节点终局隔离、正文显示与累计用量测试。
 │   │   │       ├── FinalPartsTest.kt          · 收尾归一单测（6 例）：全空·纯空白返回空列表（不再落「（空回复）」兜底）/ 正常正文原样保留 / 思考段未结束补结束时间 / 工具执行中态去除 / **markInterruptedTools 执行中行写标记且已完成行不动（B1，2026-11-14）** / **标记后接 finalParts 不再产出空结果工具行（B1）**
 │   │   │       ├── ToolSelectionTest.kt · 生成配置解析单测（#67 终版 7 例）：本地组勾选解析四态（快照优先 / scope 优先 / 回退助手 / 空快照显式全关）+ 模型解析三态
@@ -1547,7 +1549,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── ParallelInfoStage.kt · 父 run 内结构化并行：并发限额、超时、取消、结果汇聚与失败阻断。
 │   │   └── src/test/java/com/mine/minechat/core/flow/
 │   │       ├── FlowEngineTest.kt   · 执行链（headless）：顺序链全链（传递统一律+事件序+isFinal 唯一）/ 宏展开（登记簿+flow.input+未命中保留）/ 自定义输入槽覆盖信物 / 历史策略 NONE·FULL / **分支四例**（标记剥离进登记簿·全角冒号命中·无标记回落默认边·无默认边可读失败）
-│   │       ├── ParallelInfoStageTest.kt · 并行汇聚、限流、失败保留、取消、超时与模板注入测试。
+│   │       ├── ParallelInfoStageTest.kt · 并行汇聚、限流、失败保留、取消、超时与结果格式测试。
 │   │       └── FlowGraphRulesTest.kt · 装配期规则：空图 / 环（前置报环）/ 孤岛 / 多默认边·标签重复拒收 + 带标签分支合法 / **终局结构六例**（终局边带标签·非唯一出口·节点无出口·无终局边·END 作节点 id·边离开 END）/ **归一化**（补终局边通过验证且幂等）
 │   ├── database/                   · Room 持久化（Android library · 依赖 Room + ksp）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（**无 androidTest / 不导出 schema**；无迁移链与 `schemas/`，清库重建是唯一升级路径）
