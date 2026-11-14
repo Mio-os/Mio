@@ -100,7 +100,7 @@ internal fun QueueCard(viewModel: ChatViewModel = koinViewModel()) {
                     QueueRow(
                         preview = item.preview,
                         ready = false,
-                        onPromote = { viewModel.onPromoteQueued(item.id) },
+                        onPromote = if (state.flowNode == null) ({ viewModel.onPromoteQueued(item.id); Unit }) else null,
                         onEdit = { onEdit(item.id) },
                         onRemove = { viewModel.onRemoveQueued(item.id) },
                     )

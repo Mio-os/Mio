@@ -59,4 +59,18 @@
     <string name="flow_field_input">输入消息（可选）</string>
     <string name="flow_field_input_hint">留空 = 上游产出作为输入；支持 {{node.名称.output}}/{{flow.input}} 宏</string>
     <string name="flow_input_custom_tag">自定义输入</string>
+    <string name="flow_info_sources">资料提取</string>
+    <string name="flow_info_role">角色状态</string>
+    <string name="flow_info_task">任务逻辑</string>
+    <string name="flow_info_constraints">约束检查</string>
+    <string name="flow_info_default_instruction">基于输入与可用上下文，提取有依据的信息，标明未知项，不编造事实。重点</string>
+    <string name="flow_info_enable">先并行提取信息</string>
+    <string name="flow_info_help">子任务全部成功后，才按本节点预设继续处理。下方数字为并发上限；默认注入全部结果，也可在输入中用 {{info.子任务名.output}} 指定位置。</string>
+    <string name="flow_info_add">添加子任务</string>
+    <string name="flow_info_edit">信息提取子任务</string>
+    <string name="flow_info_instruction">提取指令</string>
+    <string name="flow_info_tools">允许使用会话工具</string>
+    <string name="flow_info_tools_hint">默认只分析输入。开启后可检索或调用会话工具；各路共享会话资源，请避免同时修改同一文件。每路最多 16 步、5 分钟。</string>
+    <string name="flow_info_remove">删除子任务</string>
+    <string name="flow_info_badge">并行 %1$d 路 → 主处理</string>
 </resources>

@@ -17,6 +17,7 @@ internal class RunProgress(
     private val emit: (KernelEvent) -> Unit,
     private val publish: (String) -> Unit,
 ) : AgentLoopListener {
+    override val executionId: String get() = runId.value
 
     // 本 run 的回合相位机（T8.1：KernelLive.phase 唯一驱动源）
     private val machine = TurnMachine()

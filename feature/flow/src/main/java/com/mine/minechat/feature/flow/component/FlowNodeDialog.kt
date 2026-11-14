@@ -43,6 +43,8 @@ fun FlowNodeDialog(
     var turns by remember { mutableStateOf(initial?.recentTurns?.takeIf { it > 0 }?.toString().orEmpty()) }
     var inputCustom by remember { mutableStateOf(initial?.input ?: "") }
     var showPresetPicker by remember { mutableStateOf(false) }
+    var parallelTasks by remember { mutableStateOf(initial?.parallelTasks.orEmpty()) }
+    var parallelism by remember { mutableStateOf(initial?.parallelism ?: 4) }
     val untitled = stringResource(R.string.flow_preset_untitled)
     val sessionPreset = stringResource(R.string.flow_preset_session)
     val presetLabel = presetId.ifBlank { sessionPreset }
@@ -57,6 +59,8 @@ fun FlowNodeDialog(
                 verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
             ) {
                 EditorTextField(label = stringResource(R.string.flow_field_name), value = name, onValueChange = { name = it })
+                FlowParallelSettings(parallelTasks, parallelism, presets,
+                    onTasks = { parallelTasks = it }, onParallelism = { parallelism = it })
                 // 预设绑定行：点击弹选择器；空 = 沿用会话原预设
                 Text(
                     text = stringResource(R.string.flow_field_preset),
@@ -111,6 +115,8 @@ fun FlowNodeDialog(
                             history = history,
                             recentTurns = turns.toIntOrNull() ?: 0,
                             input = inputCustom.ifBlank { null },
+                            parallelTasks = parallelTasks,
+                            parallelism = parallelism,
                         )
                     )
                 },

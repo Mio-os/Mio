@@ -273,4 +273,15 @@
     <string name="event_trigger_external">外部请求</string>
     <string name="event_trigger_default">事件触发</string>
 
-    </resources>
+        <string name="chat_flow_record_summary">%1$s · %2$s · 已完成 %3$d/%4$d · 查看记录</string>
+    <string name="chat_flow_records">流程运行记录</string>
+    <string name="chat_flow_task_list">点击节点查看输入、结果和工具记录</string>
+    <string name="chat_flow_close">关闭</string>
+    <string name="chat_flow_queued">等待执行</string>
+    <string name="chat_flow_running">执行中</string>
+    <string name="chat_flow_succeeded">已完成</string>
+    <string name="chat_flow_failed">失败</string>
+    <string name="chat_flow_cancelled">已取消</string>
+    <string name="chat_flow_interrupted">已中断</string>
+    <string name="chat_flow_usage">输入 %1$d / 输出 %2$d token（未上报时为 0）</string>
+</resources>

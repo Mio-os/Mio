@@ -8,6 +8,10 @@ import org.koin.dsl.module
 // Room 数据库 + 16 个 DAO 的 Koin 单例注册；schema 变更走 bump version + 清库重建，不写迁移。
 val databaseModule = module {
     single {
+        Room.databaseBuilder(androidContext(), com.mine.minechat.core.database.db.FlowExecutionDatabase::class.java,
+            "flow-execution.db").build()
+    }
+    single {
         Room.databaseBuilder(androidContext(), MineChatDatabase::class.java, "minechat.db")
             .fallbackToDestructiveMigration(dropAllTables = true)
             .build()

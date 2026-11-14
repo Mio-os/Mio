@@ -17,4 +17,5 @@ data class ToolCallContext(
     val goalRound: Int? = null,
     // 服务商原样工具调用 id（审批/审计用；直调路径可空）
     val callId: String? = null,
+    val toolScopeId: String? = null,
 )

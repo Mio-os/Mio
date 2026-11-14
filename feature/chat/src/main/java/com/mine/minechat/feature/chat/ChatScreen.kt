@@ -232,7 +232,10 @@ fun ChatScreen(
                 chatHeaderStyle = effectSettings.chatHeaderStyle,
                 // 后台中心子代理弹窗点行 → 进子代理会话页（app 壳接线；原配置区入口已退役）
                 onOpenSubagent = onOpenSubagent,
-                todoCard = todoCard,
+                todoCard = {
+                    com.mine.minechat.feature.chat.component.FlowExecutionCard(uiState.sessionId)
+                    todoCard()
+                },
                 queueCard = queueCard,
             )
         }

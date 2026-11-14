@@ -16,6 +16,18 @@ object FlowGraphValidator {
         if (graph.nodes.isEmpty()) throw FlowValidationException("流程图没有任何节点")
         if (ids.size != graph.nodes.size) throw FlowValidationException("存在重复的节点 id")
         graph.nodes.forEach { node ->
+            if (node.parallelTasks.isNotEmpty()) {
+                if (node.parallelTasks.size !in 2..8 || node.parallelism !in 1..8) {
+                    throw FlowValidationException("并行信息节点需 2～8 个子任务，并发数为 1～8")
+                }
+                val tasks = node.parallelTasks
+                if (tasks.map { it.id }.distinct().size != tasks.size || tasks.any { it.id.isBlank() }) {
+                    throw FlowValidationException("并行子任务 id 不可为空或重复")
+                }
+                if (tasks.map { it.name }.distinct().size != tasks.size || tasks.any {
+                        it.name.isBlank() || it.name.any { c -> c in ".{}" } || it.instruction.isBlank()
+                    }) throw FlowValidationException("子任务名称须唯一且不含 .{}，提取指令不可为空")
+            }
             if (node.id == FLOW_START || node.id == FLOW_END) {
                 throw FlowValidationException("节点 id 不能是保留字 $FLOW_START / $FLOW_END")
             }

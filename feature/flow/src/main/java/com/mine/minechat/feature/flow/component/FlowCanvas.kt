@@ -170,7 +170,7 @@ internal fun FlowCanvas(
                     val currentNode by rememberUpdatedState(node)
                     FlowNodeCard(
                         node = node,
-                        subtitle = nodeSubtitle(node),
+                        subtitle = if (node.parallelTasks.isEmpty()) nodeSubtitle(node) else stringResource(R.string.flow_info_badge, node.parallelTasks.size),
                         portModifier = Modifier.pointerInput(node.id) {
                             detectDragGestures(
                                 onDragStart = {

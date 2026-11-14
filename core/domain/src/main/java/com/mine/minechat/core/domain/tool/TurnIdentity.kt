@@ -12,4 +12,5 @@ data class TurnIdentity(
     val rootSessionId: String? = null,
     // goal 续轮的轮号（#71 M4 预留；普通轮 null）
     val goalRound: Int? = null,
+    val toolScopeId: String? = null,
 )

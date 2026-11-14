@@ -27,6 +27,18 @@ data class FlowNode(
     val recentTurns: Int = 0,
     // 输入消息：null = 上游收口产出（默认信物）；非 null = 自定义文本（可含 flow 宏）
     val input: String? = null,
+    // 非空 = 本节点请求前强制并行提取，全部返回后按本节点预设继续主逻辑。
+    val parallelTasks: List<FlowInfoTask> = emptyList(),
+    val parallelism: Int = 4,
+)
+
+@Serializable
+data class FlowInfoTask(
+    val id: String,
+    val name: String,
+    val presetId: String = "",
+    val instruction: String = "",
+    val toolsEnabled: Boolean = false,
 )
 
 // 流程边：from 可为 FLOW_START；route = 分支标签（空 = 无条件/默认边），引擎按 [ROUTE:标签] 选边

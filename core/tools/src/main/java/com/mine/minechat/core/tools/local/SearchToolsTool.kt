@@ -86,7 +86,7 @@ class SearchToolsTool(
             )
         }
         // 激活制：命中件记入会话激活集，下一轮起被正式声明进 tools 数组；无会话身份（直调/测试）只回结果不记激活。
-        val sid = call.sessionId.takeIf { it.isNotBlank() }
+        val sid = (call.toolScopeId ?: call.sessionId).takeIf { it.isNotBlank() }
         if (sid != null) {
             revealRegistry.reveal(sid, hits.map { it.tool.definition.name })
             MineLog.w("ToolReveal", "搜索命中 → 写入激活集 sid=$sid names=${hits.map { it.tool.definition.name }}")

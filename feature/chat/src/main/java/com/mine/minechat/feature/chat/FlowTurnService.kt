@@ -33,7 +33,8 @@ internal class FlowTurnService(
     private val messageRepo: MessageRepository,
     private val flowRepo: FlowRepository,
     private val sessions: ChatSessionManager,
-    // 会话事件日志：node/start·end·output 三 type 审计/重放。
+    private val executions: com.mine.minechat.core.domain.repository.FlowExecutionRepository,
+    // 会话节点边界日志；正文与子执行结果存入流程运行库。
     private val recorder: com.mine.minechat.core.session.SessionRecorder =
         com.mine.minechat.core.session.SessionRecorder.Noop,
 ) : com.mine.minechat.core.agent.orchestrate.FlowTurnPort {
@@ -70,9 +71,13 @@ internal class FlowTurnService(
             sessions.reload(sessionId)
         }
 
+        val runId = listener.executionId ?: replyId
+        val executor = FlowNodeExecutor(runner(), executions, messageRepo, sessionRepo,
+            runId, identity, assistant, config, modelId, userId, replyId,
+            retainContext = graph.nodes.any { it.parallelTasks.isNotEmpty() })
         val engine = FlowEngine(
             collab = FlowCollabRunner { node, nodeHistory, input, isFinal, routeHint, l ->
-                runCollab(identity, sessionId, userId, replyId, assistant, config, modelId, node, nodeHistory, input, isFinal, routeHint, l)
+                executor.main(node, nodeHistory, input, isFinal, routeHint, l)
             },
             historySource = FlowHistorySource { sid, strategy, k ->
                 when (strategy) {
@@ -81,9 +86,14 @@ internal class FlowTurnService(
                     FlowHistory.RECENT -> messageRepo.getTimeline(sid).messages.takeLast(k.coerceAtLeast(1) * 2)
                 }
             },
+            parallelInfo = com.mine.minechat.core.flow.ParallelInfoStage(runId, executions,
+                com.mine.minechat.core.flow.FlowInfoRunner(executor::info)),
         )
+        executions.begin(com.mine.minechat.core.model.FlowExecution(runId, sessionId, replyId,
+            graph, text, System.currentTimeMillis()))
+        listener.onTurnStart(1)
         try {
-            // 审计包装：节点事件双写——listener（→RunProgress→KernelEvent 投影）+ session-log（node 三 type）
+            // 节点边界双写：内核投影与会话日志。
             val audited = object : AgentLoopListener by listener {
                 override fun onNodeStarted(name: String) {
                     listener.onNodeStarted(name)
@@ -96,10 +106,20 @@ internal class FlowTurnService(
                 }
             }
             engine.execute(graph, sessionId, text.ifBlank { null }, audited)
+            executions.finish(runId, com.mine.minechat.core.model.FlowExecutionStatus.SUCCEEDED)
             sessions.reload(sessionId)
+            listener.onResult(replyId)
+            executor.reportUsage(listener)
+            listener.onCompleted(com.mine.minechat.core.agent.AgentRunResult(com.mine.minechat.core.agent.AgentStatus.COMPLETED, 0))
         } catch (e: CancellationException) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                executions.finish(runId, com.mine.minechat.core.model.FlowExecutionStatus.CANCELLED)
+            }
+            listener.onTurnAborted()
             throw e
         } catch (e: Throwable) {
+            executions.finish(runId, com.mine.minechat.core.model.FlowExecutionStatus.FAILED, e.message)
+            executor.reportUsage(listener)
             MineLog.w(TAG, "[flow] $sessionId 流程执行失败：${e.message}")
             listener.onTurnFailed(generationErrorText(e))
         }
@@ -114,69 +134,6 @@ internal class FlowTurnService(
                 if (output != null) put("output", kotlinx.serialization.json.JsonPrimitive(output))
             },
         )
-    }
-
-    // 一场节点协作：伪 assistant + 引擎给的历史/输入/分支指令 → 收口产出文本（登记簿由引擎登记）。
-    private suspend fun runCollab(
-        identity: TurnIdentity,
-        sessionId: String,
-        userId: String,
-        replyId: String,
-        assistant: Assistant,
-        config: SessionConfig,
-        modelId: String?,
-        node: FlowNode,
-        history: List<ChatMessage>,
-        input: String?,
-        isFinal: Boolean,
-        routeHint: String?,
-        listener: AgentLoopListener,
-    ): String {
-        val captured = mutableListOf<ChatMessagePart>()
-        // runMode 中和：ChatGenerationRunner 的 FLOW 守卫会拦「runMode=FLOW 的 config 走自由管线」，而节点协作
-        // 就是流程路径本身；presetId 按节点切换（空 = 会话原预设，同 AutomationChildEngine 三件套覆盖式）；
-        // 其余槽（注入模式/工具勾组/采样）原样带进节点协作
-        val nodeConfig = config.copy(
-            runMode = com.mine.minechat.core.model.RunMode.DEFAULT,
-            presetId = node.presetId.ifBlank { config.presetId },
-        )
-        runner().generate(
-            identity = identity,
-            assistant = assistant,
-            sessionConfig = nodeConfig,
-            // 分支路由指令走管线级按轮覆盖（节点提示词本体已由预设管线供给，2026-11-12 随 SIMPLE 槽退役）
-            systemPromptOverride = routeHint.orEmpty(),
-            history = history,
-            userInput = listOf(ChatMessagePart.Text(input?.takeIf { it.isNotBlank() } ?: "（上游无输出）")),
-            onFirstToken = {},
-            onRoundAwaiting = {},
-            persist = { parts, mid, usage, lastUsage, stats, startedAt, finishedAt ->
-                captured.clear()
-                captured += parts
-                if (isFinal) {
-                    messageRepo.appendAssistant(
-                        sessionId = sessionId,
-                        id = replyId,
-                        parentId = userId,
-                        parts = parts,
-                        modelId = mid,
-                        usage = usage,
-                        lastUsage = lastUsage,
-                        stats = stats,
-                        createdAt = startedAt,
-                        finishedAt = finishedAt,
-                    )
-                    sessionRepo.touch(sessionId)
-                }
-            },
-            onDelta = {},
-            listener = listener,
-            scope = GenerationScope(sessionId = sessionId),
-            sessionModelId = modelId,
-        )
-        val output = captured.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
-        logNode(sessionId, com.mine.minechat.core.model.session.SessionEventTypes.NODE_OUTPUT, node.name, output)
-        return output
     }
 
     private companion object {
@@ -194,7 +151,7 @@ internal fun FlowTurnService(
     val koin = org.koin.core.context.GlobalContext.get()
     return FlowTurnService(
         runner, sessionRepo, assistantRepo,
-        koin.get(), koin.get(), koin.get(), sessions,
+        koin.get(), koin.get(), koin.get(), sessions, koin.get(),
         recorder = koin.get(),
     )
 }

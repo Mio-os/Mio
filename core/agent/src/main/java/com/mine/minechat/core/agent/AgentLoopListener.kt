@@ -3,6 +3,7 @@ package com.mine.minechat.core.agent
 // 循环生命周期上报口：回合/步边界事实 → 消费者（生产 = core:kernel）。
 // 纪律：实现方必须非阻塞、不抛；只上报时序事实，不做业务（落库/UI 归端口）。
 interface AgentLoopListener {
+    val executionId: String? get() = null
 
     // 回合开始。
     fun onTurnStart(turn: Int) {}

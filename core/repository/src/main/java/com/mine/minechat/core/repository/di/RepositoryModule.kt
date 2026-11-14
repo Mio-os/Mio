@@ -98,6 +98,9 @@ val repositoryModule = module {
     }
     // 流程图资产：Room flow 表，payload 整包 JSON；死引用读侧过滤
     single<FlowRepository> { FlowRepositoryImpl(get()) }
+    single<com.mine.minechat.core.domain.repository.FlowExecutionRepository> {
+        com.mine.minechat.core.repository.FlowExecutionRepositoryImpl(get())
+    }
     // 会话检索（#72 M3）：消息全文 LIKE + 事件日志；读口与 ChatModule 的 session-log 同根
     single<SessionQuery> {
         SessionQueryImpl(

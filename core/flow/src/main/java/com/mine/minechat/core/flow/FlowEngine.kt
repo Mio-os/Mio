@@ -29,6 +29,7 @@ class FlowExecutionException(message: String) : IllegalStateException(message)
 class FlowEngine(
     private val collab: FlowCollabRunner,
     private val historySource: FlowHistorySource,
+    private val parallelInfo: ParallelInfoStage? = null,
 ) {
 
     // 一次流程 Run：验证 → 链走 → 协作 → 登记 → 终局返回收口产出。
@@ -49,7 +50,12 @@ class FlowEngine(
             val endEdge = outEdges.firstOrNull { it.to == FLOW_END }
             listener.onNodeStarted(node.name)
             val history = historySource.history(sessionId, node.history, node.recentTurns)
-            val input = node.input?.let { expandFlowMacros(it, ledger, userInput) } ?: token
+            var input = node.input?.let { expandFlowMacros(it, ledger, userInput) } ?: token
+            if (node.parallelTasks.isNotEmpty()) {
+                val results = requireNotNull(parallelInfo) { "并行信息执行器未装配" }
+                    .execute(node, history, "原始任务：${userInput.orEmpty()}\n当前阶段输入：${token.orEmpty()}")
+                input = injectInfoResults(input, results)
+            }
             val branch = outEdges.size > 1
             val routeHint = if (branch) {
                 val labels = outEdges.map { it.route.trim() }.filter { it.isNotBlank() }

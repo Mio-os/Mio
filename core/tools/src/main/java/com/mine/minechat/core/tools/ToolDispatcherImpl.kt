@@ -39,6 +39,7 @@ class ToolDispatcherImpl(
             runSource = identity.runSource,
             rootSessionId = identity.rootSessionId,
             goalRound = identity.goalRound,
+            toolScopeId = identity.toolScopeId,
             callId = callId,
         )
         val decision = hooks.toolPreExecute(context)

@@ -1,0 +1,143 @@
+package com.mine.minechat.feature.chat
+
+import com.mine.minechat.core.agent.AgentLoopListener
+import com.mine.minechat.core.agent.AgentRunResult
+import com.mine.minechat.core.agent.orchestrate.ChatGenerationRunner
+import com.mine.minechat.core.agent.runtime.GenerationScope
+import com.mine.minechat.core.domain.repository.FlowExecutionRepository
+import com.mine.minechat.core.domain.repository.MessageRepository
+import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.tool.TurnIdentity
+import com.mine.minechat.core.flow.FlowInfoOutput
+import com.mine.minechat.core.model.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+
+// 一次流程的节点适配器：父主链上下文持续保留，子执行只读其快照、不写父消息树。
+internal class FlowNodeExecutor(
+    private val runner: ChatGenerationRunner,
+    private val executions: FlowExecutionRepository,
+    private val messages: MessageRepository,
+    private val sessions: SessionRepository,
+    private val runId: String,
+    private val identity: TurnIdentity,
+    private val assistant: Assistant,
+    private val config: SessionConfig,
+    private val modelId: String?,
+    private val userId: String,
+    private val replyId: String,
+    private val retainContext: Boolean,
+) {
+    private val mainHistory = mutableListOf<ChatMessage>()
+    private val totals = FlowUsageTotals()
+    private val flowStartedAt = System.currentTimeMillis()
+    // 分支查询历史策略不同，但主链已经发生的输入/正文/工具块始终保留。
+    private fun context(history: List<ChatMessage>) = history + mainHistory.toList()
+
+    fun reportUsage(listener: AgentLoopListener) {
+        totals.snapshot().let { (usage, stats) -> listener.onLiveStats(usage, stats) }
+    }
+
+    suspend fun info(task: FlowInfoTask, history: List<ChatMessage>, input: String, id: String): FlowInfoOutput {
+        var result = FlowInfoOutput("")
+        runner.generate(
+            identity = identity.copy(replyId = id, toolScopeId = id), assistant = assistant,
+            sessionConfig = config.copy(runMode = RunMode.DEFAULT, presetId = task.presetId.ifBlank { config.presetId }),
+            history = context(history), userInput = listOf(ChatMessagePart.Text(input)),
+            onFirstToken = {}, onRoundAwaiting = {}, onDelta = {},
+            persist = { parts, _, usage, _, stats, _, _ ->
+                totals.put(id, usage, stats)
+                result = FlowInfoOutput(textOf(parts), detailsOf(parts), usage?.promptTokens ?: 0, usage?.completionTokens ?: 0)
+            },
+            // 独立 listener 和 inbox：子回合不能关闭父 run，也不能抢走插话。
+            listener = AgentLoopListener.None, scope = GenerationScope(sessionId = identity.sessionId),
+            sessionModelId = modelId, isolatedInbox = true, toolsEnabled = task.toolsEnabled,
+            maxSteps = 16, recordingSessionId = id.replace('/', '_'),
+        )
+        return result
+    }
+
+    suspend fun main(
+        node: FlowNode, history: List<ChatMessage>, input: String?, isFinal: Boolean,
+        routeHint: String?, listener: AgentLoopListener,
+    ): String {
+        val id = "$runId/${node.id}/main"
+        val inputText = input?.takeIf { it.isNotBlank() } ?: "（上游无输出）"
+        var row = FlowTaskExecution(id, node.id, node.name, inputText)
+        var captured = emptyList<ChatMessagePart>()
+        executions.task(runId, row)
+        try {
+            runner.generate(
+                identity = identity.copy(replyId = if (isFinal) replyId else id), assistant = assistant,
+                sessionConfig = config.copy(runMode = RunMode.DEFAULT, presetId = node.presetId.ifBlank { config.presetId }),
+                systemPromptOverride = routeHint.orEmpty(), history = context(history),
+                userInput = listOf(ChatMessagePart.Text(inputText)),
+                onFirstToken = {}, onRoundAwaiting = {}, onDelta = {},
+                persist = { parts, mid, usage, lastUsage, stats, _, finishedAt ->
+                    totals.put(id, usage, stats)
+                    captured = parts
+                    row = row.copy(output = textOf(parts), details = detailsOf(parts),
+                        inputTokens = usage?.promptTokens ?: 0, outputTokens = usage?.completionTokens ?: 0)
+                    if (isFinal) {
+                        val (totalUsage, totalStats) = totals.snapshot()
+                        messages.appendAssistant(identity.sessionId, replyId, userId, parts, mid,
+                            totalUsage, lastUsage, totalStats, flowStartedAt, finishedAt)
+                        sessions.touch(identity.sessionId)
+                    }
+                },
+                listener = FlowMainListener(listener, isFinal, id, totals),
+                scope = GenerationScope(sessionId = identity.sessionId), sessionModelId = modelId,
+                isolatedInbox = true, recordingSessionId = id.replace('/', '_'),
+            )
+            row = row.copy(status = FlowExecutionStatus.SUCCEEDED)
+            executions.task(runId, row)
+            if (retainContext) {
+                mainHistory += ChatMessage("$id/input", ChatRole.User, listOf(ChatMessagePart.Text(inputText)))
+                mainHistory += ChatMessage("$id/output", ChatRole.Assistant, captured)
+            }
+            return row.output
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) { executions.task(runId, row.copy(status = FlowExecutionStatus.CANCELLED)) }
+            throw e
+        } catch (e: Exception) {
+            executions.task(runId, row.copy(status = FlowExecutionStatus.FAILED, error = e.message))
+            throw e
+        }
+    }
+}
+
+// 主节点只能上报进度；完成/取消/失败的顶层括号由整个流程统一发送一次。
+internal class FlowMainListener(
+    private val parent: AgentLoopListener, private val visible: Boolean,
+    private val id: String, private val totals: FlowUsageTotals,
+) : AgentLoopListener {
+    override fun onStepStart(turn: Int, step: Int) = parent.onStepStart(turn, step)
+    override fun onStepEnd(turn: Int, step: Int) = parent.onStepEnd(turn, step)
+    override fun onTools(turn: Int, step: Int, count: Int) = parent.onTools(turn, step, count)
+    override fun onRetry(attempt: Int, maxAttempts: Int, reason: String, delayMs: Long) =
+        parent.onRetry(attempt, maxAttempts, reason, delayMs)
+    override fun onFirstToken() { if (visible) parent.onFirstToken() }
+    override fun onRoundAwaiting() { if (visible) parent.onRoundAwaiting() }
+    override fun onPartsSnapshot(parts: List<ChatMessagePart>) { if (visible) parent.onPartsSnapshot(parts) }
+    override fun onTextDelta(text: String) { if (visible) parent.onTextDelta(text) }
+    override fun onThinkingDelta(text: String) { if (visible) parent.onThinkingDelta(text) }
+    override fun onToolCallStart(name: String, arguments: String) { if (visible) parent.onToolCallStart(name, arguments) }
+    override fun onToolCallResult(name: String, isError: Boolean, result: String) {
+        if (visible) parent.onToolCallResult(name, isError, result)
+    }
+    override fun onLiveStats(usage: TokenUsage, stats: GenerationStats) {
+        totals.put(id, usage, stats)
+        if (visible) totals.snapshot().let { (u, s) -> parent.onLiveStats(u, s) }
+    }
+}
+
+private fun textOf(parts: List<ChatMessagePart>) = parts.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
+private fun detailsOf(parts: List<ChatMessagePart>) = parts.joinToString("\n\n") {
+    when (it) {
+        is ChatMessagePart.Text -> it.content
+        is ChatMessagePart.Thinking -> "【思考】\n${it.content}"
+        is ChatMessagePart.Tool -> "【工具 ${it.name}】\n${it.arguments}\n${it.content}"
+        else -> it.toString()
+    }
+}

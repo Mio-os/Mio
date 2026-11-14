@@ -90,6 +90,11 @@ class ChatGenerationRunner(
         onSteerClaimed: (suspend (List<com.mine.minechat.core.agent.PendingInput>) -> Unit)? = null,
         // 按轮系统提示覆盖（流程分支路由指令通道，2026-11-12 随节点 SIMPLE 槽退役改用途）：非空时作为首条 system 消息注入；空 = 无覆盖
         systemPromptOverride: String = "",
+        // 流程内协作不消费父队列；子任务可以禁工具并限制内部请求步数。
+        isolatedInbox: Boolean = false,
+        toolsEnabled: Boolean = true,
+        maxSteps: Int = Int.MAX_VALUE,
+        recordingSessionId: String? = null,
     ) {
         // FLOW 会话不经此路径执行的兜底守卫：绕过分派层带 FLOW 进来时可读回绝，绝不静默跑自由模式
         if ((sessionConfig ?: SessionConfig()).runMode == com.mine.minechat.core.model.RunMode.FLOW) {
@@ -118,7 +123,7 @@ class ChatGenerationRunner(
             // per-tool 禁用/常驻例外（D7）已于 2026-11-10 退役：存在即入池可搜，常驻只认勾选组。
             val overrides = toolDescriptionRepo.overrides.first()
             val serverIds = mcpServerRepo.servers.first().filter { it.enabled }.map { it.id }
-            val revealed = revealRegistry.revealed(identity.sessionId)
+            val revealed = revealRegistry.revealed(identity.toolScopeId ?: identity.sessionId)
             val tools = residentToolsWithRevealed(
                 toolCatalog.poolTools(serverIds),
                 resolveLocalTools(scope, config, assistant),
@@ -127,7 +132,7 @@ class ChatGenerationRunner(
                 val override = overrides[tool.definition.name]
                 if (override == null) tool.definition else tool.definition.copy(description = override)
             }
-            ResolvedTurn(lastGoodModel, lastGoodProvider, config, tools)
+            ResolvedTurn(lastGoodModel, lastGoodProvider, config, if (toolsEnabled) tools else emptyList())
         }
         val parts = mutableListOf<ChatMessagePart>()
         val startedAt = System.currentTimeMillis()
@@ -171,12 +176,12 @@ class ChatGenerationRunner(
         )
         val loop = AgentLoop(
             ports = ports,
-            info = AgentSessionInfo(sid, assistant.id.orEmpty(), model.wireId),
+            info = AgentSessionInfo(recordingSessionId ?: sid, assistant.id.orEmpty(), model.wireId),
             recorder = recorder,
             // 插话队列 = 内核持有的会话级队列（跨 run 存活，撤回有权威状态）
-            inbox = inboxFor(sid),
+            inbox = if (isolatedInbox) com.mine.minechat.core.agent.AgentInbox() else inboxFor(sid),
             // 轮数不设界（方案 D1）；库层默认 64 只约束其他消费者
-            maxSteps = Int.MAX_VALUE,
+            maxSteps = maxSteps,
             // 真实 turn/step 上报给内核（覆盖外层调度壳的单步粗报）
             listener = listener,
             // pre-step / request 四闸
@@ -199,6 +204,8 @@ class ChatGenerationRunner(
             throw e
         } catch (e: Throwable) {
             throw if (persistPartial()) InterruptedWithPersistedPartial(e) else e
+        } finally {
+            identity.toolScopeId?.let(revealRegistry::clear)
         }
     }
 }

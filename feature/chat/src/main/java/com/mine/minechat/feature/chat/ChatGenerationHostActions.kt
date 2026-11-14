@@ -27,7 +27,8 @@ internal fun ChatGenerationHost.onRemoveQueued(sessionId: String?, id: String): 
 
 // 把一条排队项升级为立即插话（当前轮下一个步边界生效）。
 internal fun ChatGenerationHost.onPromoteQueued(sessionId: String?, id: String): Boolean =
-    sessionId?.takeIf { it.isNotBlank() }?.let { turnKernel.inboxFor(it).promote(id) } ?: false
+    sessionId?.takeIf { it.isNotBlank() && uiState.value.flowNode == null }
+        ?.let { turnKernel.inboxFor(it).promote(id) } ?: false
 
 // 修改一条待发输入：撤下队列、原文回填输入框（含附件）。
 internal fun ChatGenerationHost.onEditQueued(id: String): Boolean = sender.editPending(id)
@@ -88,6 +89,7 @@ internal fun ChatGenerationHost.wireKernelFacade() {
     val flowService = FlowTurnService(
         { runner }, sessionRepo, assistantRepo, modelRepo, messageRepo,
         org.koin.core.context.GlobalContext.get().get(), sessions,
+        executions = org.koin.core.context.GlobalContext.get().get(),
         recorder = org.koin.core.context.GlobalContext.get().get(),
     )
     // 唯一执行体装配（T9.3 分派层已随迁 core:agent/orchestrate/TurnPipelines）：内核只调度，

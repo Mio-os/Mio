@@ -1,3 +1,10 @@
+## 2026-11-15 · 单 run 并行信息节点与全局回滚点
+
+- 先提交全部在途任务，建立固定标签 rollback/pre-parallel-info-20261115（ad8a9a09），在 codex/parallel-info-nodes 分支实现试验；本机另存基线 APK。
+- 流程节点支持 2～8 个预设/指令任务，父 run 内并发采集、全成功后注入主节点继续；子执行隔离 listener/inbox/工具发现集，父取消传递，失败保留成功结果并阻断主请求。
+- 独立 flow-execution.db 事务保存运行与事件，主库 schema 不变；聊天页可回看任务结果，主消息累计统计全部请求。
+- 补充并行调度、生命周期隔离、统计和 JSON 兼容测试；同步流程实现/回滚文档、发送生命周期与 FILETREE。UI 操作和真实服务商验收交用户。67 项 model、20 项 flow、428 项 chat 单测全部通过；assembleDebug 与 lineGate 硬门通过（存量 Screen 软门警告保留）；已覆盖安装 RMX3823，数据保留。
+
 ## 2026-11-15 · 公共编辑器文本变更判定与键盘光标跟随
 
 - EditableBlock 仅在 text 改变时回灌文档，点击定位与选区/组合状态变化不再误标未保存。
