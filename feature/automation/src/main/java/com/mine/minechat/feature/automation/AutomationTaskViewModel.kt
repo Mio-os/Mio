@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 // 任务详情页 = 配置页（2026-11-10 收口）：本 VM 供详情页与工具页一站式读写全轴——
 // 执行类型 / 范围（含目标）/ 模型 / 预设 / 工具 / 触发器 / 启停，各写入口按字段拆开互不覆盖。
@@ -40,6 +42,7 @@ class AutomationTaskViewModel(
 ) : ViewModel() {
 
     private val taskId = MutableStateFlow<String?>(null)
+    private val updateMutex = Mutex()
 
     val task: StateFlow<AutomationTask?> = taskId
         .flatMapLatest { id ->
@@ -82,6 +85,8 @@ class AutomationTaskViewModel(
         task.copy(triggers = triggers, nextFireAt = task.nextFireAt.takeIf { task.triggers == triggers })
     }
 
+    fun setTitle(title: String) = update { it.copy(title = title) }
+
     // 四轴写入口（各改各的字段）
     fun setExecution(execution: ExecutionKind) = update {
         it.copy(execution = execution, returnResult = execution == ExecutionKind.INJECT)
@@ -111,8 +116,10 @@ class AutomationTaskViewModel(
     private fun update(block: (AutomationTask) -> AutomationTask) {
         val id = taskId.value ?: return
         viewModelScope.launch {
-            val current = repo.getById(id) ?: return@launch
-            repo.upsert(block(current).copy(updatedAt = System.currentTimeMillis()))
+            updateMutex.withLock {
+                val current = repo.getById(id) ?: return@withLock
+                repo.upsert(block(current).copy(updatedAt = System.currentTimeMillis()))
+            }
         }
     }
 }

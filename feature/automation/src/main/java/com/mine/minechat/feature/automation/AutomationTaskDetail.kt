@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.CardGroup
+import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.PlainToggleRow
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.theme.Dimens
@@ -27,14 +28,13 @@ import org.koin.androidx.compose.koinViewModel
 
 // 任务详情页 = 配置页（2026-11-10 收口，一级路由）：
 // 触发 → 执行类型（主线程/子代理）→ 范围（指定助手/全部）→ 配置（模型/预设/工具三行）→ 启用（底部裸开关）。
-// 内置任务无内容区（直接从触发开始）；全轴就地可改；无立即运行、无删除、无解释文字。
+// 名称、触发、执行、范围和配置在本页就地修改。
 // fallback = 列表页快照（点击瞬间随路由送入）：热流未到时首帧直渲——首帧即终态，流到场即接管。
 @Composable
 fun AutomationTaskDetailScreen(
     taskId: String,
     fallback: AutomationTask? = null,
     onBack: () -> Unit = {},
-    onEdit: (AutomationTask) -> Unit = {},
     onOpenTools: (String) -> Unit = {},
     viewModel: AutomationTaskViewModel = koinViewModel(),
     inherited: Boolean = false,
@@ -63,18 +63,22 @@ fun AutomationTaskDetailScreen(
     var pickingPreset by remember { mutableStateOf(false) }
     var pickingAssistant by remember { mutableStateOf(false) }
     val form = formStateOf(current.triggers)
+    var title by remember(current.id) { mutableStateOf(current.title) }
 
     SettingsPage(title = current.title, onBack = onBack) {
         Column(
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
             modifier = Modifier.padding(bottom = Dimens.spacingL),
         ) {
-            CardGroup {
-                item(
-                    onClick = { onEdit(current) },
-                    headlineContent = { Text(stringResource(R.string.automation_task_content)) },
-                )
-            }
+            EditorTextField(
+                label = stringResource(R.string.automation_title_label),
+                value = title,
+                onValueChange = { value ->
+                    title = value
+                    if (value.isNotBlank()) viewModel.setTitle(value)
+                },
+                maxLines = 1,
+            )
             TriggerSections(form, viewModel::saveTrigger, current.enabled)
             if (current.kind != AutomationKind.SYSTEM) {
                 ExecutionSection(current, viewModel::setExecution, viewModel::setPosition, viewModel::setReturn)

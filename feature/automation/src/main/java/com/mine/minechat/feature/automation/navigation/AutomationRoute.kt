@@ -12,7 +12,7 @@ data class AutomationRoute(val anchorSessionId: String? = null) : NavKey
 @Serializable
 data class AutomationTaskRoute(val taskId: String, val inherited: Boolean = false) : NavKey
 
-// 任务编辑器子页（taskId null = 新建）：新建走全量四轴表单；既有任务只改标题/提示词（其余在详情页）。
+// 新建任务表单。已有任务直接在详情配置页修改。
 @Serializable
 data class AutomationTaskEditorRoute(val taskId: String? = null, val anchorSessionId: String? = null) : NavKey
 

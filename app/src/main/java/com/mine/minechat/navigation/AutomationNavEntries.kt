@@ -39,10 +39,6 @@ internal fun EntryProviderScope<NavKey>.automationEntries(
             onOpenSource = { backStack.add(AutomationTaskRoute(key.taskId)) },
             fallback = slots.automationTask.value,
             onBack = { backStack.removeLastOrNull() },
-            onEdit = { task ->
-                slots.automationTask.value = task
-                backStack.add(AutomationTaskEditorRoute(task.id))
-            },
             onOpenTools = { id -> backStack.add(AutomationTaskToolsRoute(id)) },
         )
     }
@@ -55,9 +51,8 @@ internal fun EntryProviderScope<NavKey>.automationEntries(
     }
     entry<AutomationTaskEditorRoute> { key ->
         AutomationTaskEditorScreen(
-            taskId = key.taskId,
+            taskId = null,
             anchorSessionId = key.anchorSessionId,
-            fallback = slots.automationTask.value,
             onBack = { backStack.removeLastOrNull() },
             // 保存 = 弹回上一层（新建回列表、编辑回详情；详情从热流自动刷新）
             onSaved = { backStack.removeLastOrNull() },

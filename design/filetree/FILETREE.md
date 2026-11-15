@@ -1012,7 +1012,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── AutomationViewModel.kt · 共享规则热流、会话范围解析与用户任务删除。
 │           │   ├── AutomationTaskViewModel.kt · 详情配置与工具页写入口，触发条件按类型更新。
 │           │   ├── AutomationEditorViewModel.kt · 编辑器 VM（**四参，2026-11-10 收口**）：Loading/Ready 两态加载 + 候选清单三流（assistants/models/presets，助手过滤系统代理、模型 chatSelectable）+ save 全量（`locked` = SYSTEM 身份守卫；编辑器对 SYSTEM 无入口，执行类型/范围/三件套的日常改动全走详情页）
-│           │   ├── AutomationTaskDetail.kt · 规则配置、固定会话范围及继承来源详情。
+│           │   ├── AutomationTaskDetail.kt · 在任务详情直接编辑名称、触发条件和配置，提供继承来源详情。
 │           │   ├── AutomationTriggerCard.kt · 展示已配置条件，提供添加、编辑、移除和 CRON 计划时间。
 │           │   ├── AutomationTriggerDialogs.kt · 触发参数弹窗，分派指定日期、间隔、重复日程、CRON 与轮次编辑。
 │           │   ├── AutomationCronPreview.kt · CRON 参数弹层与下次计划时间展示。
