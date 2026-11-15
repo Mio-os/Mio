@@ -2458,6 +2458,9 @@ MineChat/  (D:\Mine\MineChat)
 │   ├── 全局配置/                  · 三层配置 GLOBAL 层种子页（方案.md = 拍板 D1–D8：全局 = 新建助手的出厂种子、不回溯已有助手 / 命名 GlobalConfig / 独立模块 feature:globalconfig / M1 编 18 键中的 14 键、thinking+工具勾组留 M2 / 写口唯一 updateGlobal / 恢复出厂整包回缺省；验收口径 + 图标归一化参数在 §3–§4；待办清单.md = 分家台账 = 全局 #57）
 │   ├── 网页抓取工具/               · 无界面 WebView 取页工具 url_content（方案.md = 拍板 D1–D7：不封装 search〔模型自己拼引擎 URL〕/ 必须执行页面动态 JS〔Android 唯一内核 = WebView〕/ 不显示页面 / 四参 url·format·slice·script / HTML 档零清洗 / 处理顺序抓→格式→截取→脚本不可换 / 原 TestAPK 不动；§2 取证 = TestAPK 里从未跑过搜索、gutenberg 抓空壳两案；§5 风险 D9 时延·D10 内存·D11 SSRF 未拦截·D12 风控·D13 turndown 溯源·D14 子资源不拦；§4.2 真机验收清单；全局 #58）
 │   ├── 谷歌搜索工具/               · 谷歌本地工具组 google_search/images/lens（方案.md 🔨 成稿待拍板：裁 noapi-google-search-mcp 38 工具为最小三件，其余 35 件不搬；反扒只搬基础五条〔真实 UA/cookie 持久/consent SOCS 预植/拒绝态可读错误+预热重试/串行闸+冷却+缓存 TTL〕，CAPTCHA 神经网络与拟人鼠标明确丢弃；复用 WebGrab 基建〔GrabFormat sealed 化加 Custom 档，webgrab 零回归硬门槛〕；Lens 双通道 = URL uploadbyurl〔稳〕/ 本地图 FileProvider+onShowFileChooser〔脆后验〕；抽取 JS 单文件隔离选择器漂移；T0 真机取证先行〔手机 UA SERP DOM 未实测〕；待办清单.md = 分家台账 T0–T6 = 全局 #83）
+│   ├── 联网搜索/                   · 联网搜索设计
+│   │   ├── 方案.md                 · 原生搜索协议、独立搜索 API、工具与引用接线设计
+│   │   └── 待办清单.md             · 联网搜索实施和验收台账
 │   ├── 附件复用/                   · 附件复用（方案.md 🔨 P1 已落地：胶囊第 4 项「应用内」直取 upload 真相目录、复用零拷贝 + 移除 chip 引用守卫〔isAttachmentReferenced 三层口〕+ InAppFilesPicker 选取面；P2 待拍板两问 = 哈希去重/清理级联+树手术/Document 缺失静默丢；待办清单.md = 分家台账 P1/P2 = 全局 #84）
 │   └── 语音服务/                   · 云端 TTS / ASR 接入（方案.md = 拍板 D1–D6：单一 feature:voice / 端点由用户自填、无预置厂商清单 / TTS 永不内置本地引擎 / ASR 预留本地模型作为同一页的第二种服务来源、不另开页 / 零隐式注入不进提示词管线 / 录音权限与前台服务后置到录音功能落地那版；§3 分 M1 骨架·M2 接口层·M3+ 播放录音；§4 真机验收清单；全局 #59）
 │   └── 网络传输层模块化/           · core:network 四层重构（方案.md = 四层职责 Transport/Codec/Capability/Persistence + 19 文件归属表 + 无中心网关的调用链 + L1/L2/L3 三级扩展模型〔硅基流动/MiniMax/火山 三次演练〕+ B1–B6 批次与验收 + §9 实施记录〔B1–B3 已落地：transport 三件 + 全量迁移 + 双写消除〕；明确排除 RetryPolicy / RequestContext / 全局 provider 层 / 统一响应体生命周期）
