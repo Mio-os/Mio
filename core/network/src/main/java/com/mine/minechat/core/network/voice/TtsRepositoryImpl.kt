@@ -6,6 +6,11 @@ import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.VoiceProtocol
 import com.mine.minechat.core.network.http.HttpClients
 import com.mine.minechat.core.network.transport.HttpFailure
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.channels.trySendBlocking
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -74,6 +79,40 @@ class TtsRepositoryImpl internal constructor(
         check(audio.isNotEmpty()) { "${protocol.label} 返回空音频" }
         return audio
     }
+
+    override fun streamPcm(
+        provider: Provider,
+        modelName: String,
+        voice: String,
+        text: String,
+        protocol: VoiceProtocol,
+        instruction: String,
+    ): Flow<ByteArray> = callbackFlow {
+        require(text.isNotBlank()) { "待合成文本为空" }
+        require(protocol == VoiceProtocol.MiMo && provider.type == ProviderType.OpenAI) {
+            "此语音配置不支持流式朗读"
+        }
+        val request = ttsPost(provider, protocol, modelName, voice, text, "pcm16", instruction, stream = true)
+        val call = client.newCall(request)
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) { close(ttsIoFailure(protocol, e)) }
+
+            override fun onResponse(call: Call, response: Response) {
+                val result = runCatching {
+                    response.use {
+                        check(it.isSuccessful) { ttsHttpFailure(protocol, it) }
+                        val body = checkNotNull(it.body) { "MiMo 返回空响应" }
+                        body.charStream().buffered().useLines { lines ->
+                            readMiMoPcm(lines) { chunk -> trySendBlocking(chunk).isSuccess }
+                        }
+                    }
+                }
+                val failure = result.exceptionOrNull()
+                close(if (failure is IOException) ttsIoFailure(protocol, failure) else failure)
+            }
+        })
+        awaitClose { call.cancel() }
+    }.buffer(0)
 }
 
 private suspend fun <T> OkHttpClient.readTts(
@@ -145,6 +184,7 @@ internal fun buildMiMoTtsBody(
     text: String,
     responseFormat: String,
     instruction: String = "",
+    stream: Boolean = false,
 ): JsonObject = buildJsonObject {
     put("model", modelName)
     put(
@@ -174,8 +214,7 @@ internal fun buildMiMoTtsBody(
             if (voice.isNotBlank()) put("voice", voice)
         },
     )
-    // 显式非流式：本层按整包 base64 取音频，收到 SSE 分片会被当坏 JSON
-    put("stream", false)
+    put("stream", stream)
 }
 
 // MiMo TTS 响应解析：choices[0].message.audio.data = base64 音频；缺键给可读错误

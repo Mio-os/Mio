@@ -1,17 +1,21 @@
 package com.mine.minechat.feature.chat.voice
 
+import com.mine.minechat.core.audio.PcmStreamPlayer
 import com.mine.minechat.core.domain.repository.AsrRepository
 import com.mine.minechat.core.domain.repository.TtsRepository
 import com.mine.minechat.core.domain.repository.VoiceProfilesRepository
 import com.mine.minechat.core.domain.voice.SpeechService
 import com.mine.minechat.core.domain.voice.SpeechSoundCache
 import com.mine.minechat.core.model.Provider
+import com.mine.minechat.core.model.TtsPlaybackMode
 import com.mine.minechat.core.model.VoiceKind
 import com.mine.minechat.core.model.VoiceProfile
 import com.mine.minechat.core.model.VoiceProtocol
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -45,7 +49,10 @@ class TtsPlaybackControllerTest {
     }
 
     // 假 TTS 仓：返回固定字节，只记录入参；[holdMs] > 0 时合成挂起（供取消用例占住「合成中」窗口）。
-    private class FakeTts(private val holdMs: Long = 0) : TtsRepository {
+    private class FakeTts(
+        private val holdMs: Long = 0,
+        private val pcm: (String) -> Flow<ByteArray> = { error("未选择流式") },
+    ) : TtsRepository {
         var calls = 0
         override suspend fun synthesize(
             provider: Provider,
@@ -60,6 +67,11 @@ class TtsPlaybackControllerTest {
             if (holdMs > 0) delay(holdMs)
             return byteArrayOf(1, 2, 3)
         }
+
+        override fun streamPcm(
+            provider: Provider, modelName: String, voice: String, text: String,
+            protocol: VoiceProtocol, instruction: String,
+        ): Flow<ByteArray> = pcm(text)
     }
 
     // 假缓存：write 记键，fileFor 对已写键给假文件。
@@ -108,12 +120,61 @@ class TtsPlaybackControllerTest {
         player: FakePlayer = FakePlayer(),
         tts: FakeTts = FakeTts(),
         scope: TestScope,
+        pcmPlayer: PcmStreamPlayer = PcmStreamPlayer { _, _, _, _ -> error("未选择流式") },
     ) = TtsPlaybackController(
         profiles = profiles,
         speech = SpeechService(tts = tts, asr = NoAsr, cache = cache),
         player = player,
         scope = scope,
+        pcmPlayer = pcmPlayer,
     ) to player
+
+    @Test
+    fun `流式收到首块就播放且切换时取消旧消息`() = runTest(dispatcher) {
+        val oldEnded = CompletableDeferred<Unit>()
+        val holdOld = CompletableDeferred<Unit>()
+        val holdTail = CompletableDeferred<Unit>()
+        val profile = ttsProfile().copy(protocol = VoiceProtocol.MiMo, ttsPlaybackMode = TtsPlaybackMode.Streaming)
+        val played = mutableListOf<Byte>()
+        val (c, files) = controller(
+            FakeProfiles(listOf(profile)), scope = this,
+            tts = FakeTts(pcm = { text ->
+                flow {
+                    if (text == "旧") {
+                        try {
+                            emit(byteArrayOf(1, 0))
+                            holdOld.await()
+                        } finally {
+                            oldEnded.complete(Unit)
+                        }
+                    } else {
+                        check(oldEnded.isCompleted)
+                        emit(byteArrayOf(2, 0))
+                    }
+                }
+            }),
+            pcmPlayer = PcmStreamPlayer { rate, channels, chunks, start ->
+                assertEquals(24_000, rate)
+                assertEquals(1, channels)
+                chunks.collect { bytes -> played += bytes[0]; start() }
+                holdTail.await()
+            },
+        )
+        c.toggle("old", "旧")
+        advanceUntilIdle()
+        assertEquals(TtsPlaybackPhase.Playing, c.state.value.phase)
+        assertEquals(listOf<Byte>(1), played)
+        c.toggle("new", "新")
+        advanceUntilIdle()
+        assertEquals(listOf<Byte>(1, 2), played)
+        assertEquals("new", c.state.value.activeMessageId)
+        assertEquals(TtsPlaybackPhase.Playing, c.state.value.phase)
+        assertEquals(0, files.playedFiles)
+        holdTail.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(TtsPlaybackPhase.Idle, c.state.value.phase)
+        assertNull(c.state.value.error)
+    }
 
     @Test
     fun `点听走完 加载中到播放中，播放器吃缓存文件`() = runTest(dispatcher) {

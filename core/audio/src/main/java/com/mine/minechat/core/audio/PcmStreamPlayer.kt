@@ -1,0 +1,120 @@
+package com.mine.minechat.core.audio
+
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import android.os.Build
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.coroutineContext
+
+fun interface PcmStreamPlayer {
+    /** 播完才返回。取消会丢弃待播音频并释放设备。 */
+    suspend fun play(sampleRate: Int, channelCount: Int, pcm: Flow<ByteArray>, onStarted: () -> Unit)
+}
+
+class AudioTrackPcmPlayer : PcmStreamPlayer {
+    override suspend fun play(
+        sampleRate: Int,
+        channelCount: Int,
+        pcm: Flow<ByteArray>,
+        onStarted: () -> Unit,
+    ) = withContext(Dispatchers.IO) {
+        val channelMask = when (channelCount) {
+            1 -> AudioFormat.CHANNEL_OUT_MONO
+            2 -> AudioFormat.CHANNEL_OUT_STEREO
+            else -> error("当前设备播放器不支持该声道数")
+        }
+        val frameBytes = channelCount * 2
+        val desiredFrames = sampleRate / 5
+        val encoding = AudioFormat.ENCODING_PCM_16BIT
+        val minimumBytes = AudioTrack.getMinBufferSize(sampleRate, channelMask, encoding)
+        check(minimumBytes > 0) { "设备不支持该流式音频格式" }
+        val track = AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build(),
+            )
+            .setAudioFormat(
+                AudioFormat.Builder().setSampleRate(sampleRate).setChannelMask(channelMask)
+                    .setEncoding(encoding).build(),
+            )
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .setBufferSizeInBytes(maxOf(minimumBytes, desiredFrames * frameBytes))
+            .build()
+        try {
+            check(track.state == AudioTrack.STATE_INITIALIZED) { "无法启动流式播放器" }
+            val session = PcmTrackSession(track, sampleRate, frameBytes, desiredFrames, onStarted)
+            pcm.collect { session.write(it) }
+            session.finish()
+        } finally {
+            if (track.playState == AudioTrack.PLAYSTATE_PLAYING) runCatching { track.pause() }
+            runCatching { track.flush() }
+            track.release()
+        }
+    }
+}
+
+private class PcmTrackSession(
+    private val track: AudioTrack,
+    private val sampleRate: Int,
+    private val frameBytes: Int,
+    desiredFrames: Int,
+    private val onStarted: () -> Unit,
+) {
+    private val preloadFrames = if (Build.VERSION.SDK_INT >= 31) {
+        track.setStartThresholdInFrames(minOf(desiredFrames, track.bufferSizeInFrames))
+    } else track.bufferSizeInFrames
+    private var submittedFrames = 0L
+    private var playing = false
+
+    suspend fun write(pcm: ByteArray) {
+        check(pcm.size % frameBytes == 0) { "流式音频块不完整" }
+        var offset = 0
+        while (offset < pcm.size) {
+            coroutineContext.ensureActive()
+            val count = if (playing) pcm.size - offset else {
+                minOf(pcm.size - offset, ((preloadFrames - submittedFrames) * frameBytes).toInt())
+            }
+            val written = track.write(pcm, offset, count, AudioTrack.WRITE_NON_BLOCKING)
+            check(written >= 0) { "流式播放器写入失败（$written）" }
+            if (written == 0) {
+                delay(5)
+                continue
+            }
+            offset += written
+            submittedFrames += written / frameBytes
+            if (!playing && submittedFrames >= preloadFrames) start()
+        }
+    }
+
+    suspend fun finish() {
+        val audioFrames = submittedFrames
+        check(audioFrames > 0) { "这条消息没有可播放的音频" }
+        if (!playing) {
+            if (Build.VERSION.SDK_INT >= 31) {
+                track.setStartThresholdInFrames(audioFrames.toInt())
+                start()
+            } else {
+                // 旧系统用一小段静音补足设备启动门槛，完成判定仍以真实音频为准。
+                write(ByteArray(((preloadFrames - audioFrames) * frameBytes).toInt()))
+            }
+        }
+        val maxDrainMillis = track.bufferSizeInFrames * 1000L / sampleRate + 2000
+        val finished = withTimeoutOrNull(maxDrainMillis) {
+            while ((track.playbackHeadPosition.toLong() and 0xffffffffL) < audioFrames) delay(10)
+            true
+        }
+        check(finished == true) { "流式播放器未能播完音频" }
+    }
+
+    private fun start() {
+        track.play()
+        playing = true
+        onStarted()
+    }
+}

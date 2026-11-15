@@ -344,7 +344,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── LruMap.kt · 有界 LRU map（internal）：LinkedHashMap(accessOrder=true) + removeEldestEntry（形态与 core:model 的 SynchronizedLruCache 同源，差别 = 本类刻意不加锁；不用 android.util.LruCache——纯 JVM 单测可跑，后者在 local test 是空壳 stub）；⚠ 仅主线程访问（无锁：加锁反而掩盖契约违反）；accessOrder=true ⇒ get 也算访问
 │   │       │   ├── voice/           · 语音面（输入：长按胶囊录音 → 松手识别 → 回填草稿；朗读：每条助手消息「听」→ TTS → 分段播放）
 │   │       │   │   ├── VoiceInputController.kt · 聊天语音输入状态机，执行长按录音、松手转写与草稿回填；只用启用且就绪的 ASR。
-│   │       │   │   ├── TtsPlaybackController.kt · 消息朗读状态机：选启用且就绪的配置，合成文件后按顺序播放；停止或切换时取消在途任务。
+│   │       │   │   ├── TtsPlaybackController.kt · 聊天朗读状态机。按配置选整段或 PCM 流，切换会话时取消旧网络和播放器。
 │   │       │   │   ├── VoiceTranscriber.kt · 识别依赖面（fun interface）：只 `transcribe(profile, audio, fileName, language)`。收窄的唯一目的 = 状态机可纯 JVM 测（SpeechService 是 final class 且兼管 TTS/ASR）；生产实现 = `SpeechService.transcribe` 的 object 表达式（⚠ suspend SAM 不能用 lambda 简写）
 │   │       │   │   └── VoiceInputWiring.kt · UI 接线（`rememberVoiceInputWiring`）：RECORD_AUDIO 运行时申请 + 错误文案转全局 Snackbar；**授权成功不自动开录**，只提示「请再长按一次」（弹框期间手指大概率已抬，自动开录会录到「放下手机」片段且**松手事件已错过 ⇒ 录音永不停止**）；返 `VoiceInputWiring(state, amplitude, onLongPressStart, onLongPressEnd)` 喂 ComposerBindings（state/amplitude = 胶囊波形的驱动流）
 │   │       │   ├── navigation/ChatRoute.kt · @Serializable NavKey：ChatRoute（启动路由）+ SubagentChatRoute(subagentId)〔子代理会话只读页，2026-10-22〕
@@ -414,7 +414,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │           ├── parts/ToolResultPagingTest.kt · 工具文本分段 6 例：偏移表含末位且可切行 / 300 行先到 / 2 万字符先到 / 超长单行不拆 / 多页无重叠 / 页数夹边界与空文本 0 行
 │   │   │           ├── composer/LargePasteTest.kt · 超长粘贴判据 5 例：尾部追加 / 中间插入 / 头部插入 / 非纯插入归 null（等长·缩短·首尾全改）/ 阈值 5 万口径
 │   │   │           ├── attachments/InAppFilesTest.kt · 应用内附件库纯逻辑 6 例（#84，2026-11-13 改测归一化甄别 isImageFile）：魔数命中的图片归图片（五后缀各验）/ **heic 魔数升级归图片（旧五后缀白名单漏掉的高频格式补齐）** / 后缀大小写不敏感 / 视频与文本与 pdf 归文件 / **伪装图片后缀的二进制归文件**（mp4 内容挂 .jpg 后缀——魔数赢，不进 vision 通道）/ 无后缀魔数图片仍归图片 / svg 归文件走文本通道（扫描与建 part 走 Uri 与文件系统，JVM 不可测——以编译 + 真机为准）
-│   │   │           ├── voice/TtsPlaybackControllerTest.kt · TTS 播放编排单测（分段播放/缓存命中/失败整体失败/**合成中被取消必须静默且不打断新朗读**；细目以文件为准）
+│   │   │           ├── voice/TtsPlaybackControllerTest.kt · 回归整段朗读、首个 PCM 块开播、切换取消和实际播完才回空闲。
 │   │   │           ├── voice/VoiceInputConfigTest.kt · 语音输入状态机配置解析与异常路径单测（短录音不发请求 / 配置缺失给指向配置页文案 / 失败必回 Idle）
 │   │   │           ├── voice/VoiceInputControllerTest.kt · 语音输入状态机录音起停时序单测（按下录音进 Recording 等；细目以文件为准）
 │   │   │           ├── DisplaySanitizeTest.kt      · 显示端清洗验收（17 例，真链路 = **线上真 flavour**（含段内 EOL→br 覆写）→ 字符串阶段摘 style → jsoup → 清洗）：九类形态（AI 原生 markdown / 原生结构标签 / 未知标签换行**成 br**〔#40：EOL→br 管线保正文换行〕/ details / 原生 style 提 CSS / 正则裸片段 / 正则整份 HTML 文档 / 纯文本 / 未闭合 title·style 吞正文必须保住 / 闭合 script 不漏源码）逐条断言保字 + CSS·JS 不当正文；另含「模板空白不放大且正文不丢（#40：DOM 保真相，渲染层折叠）」「代码块内空白原样保留」「6 万字巨型 style 后正文必须可见且不触发兜底」「兜底纯文本不留空壳行」「守恒兜底触发例」「拆片形态不崩溃且 br 原位原数（闪退回归 × br 永生）」
@@ -1052,11 +1052,12 @@ MineChat/  (D:\Mine\MineChat)
 │       │   ├── java/com/mine/minechat/feature/voice/
 │       │   │   ├── VoiceUiState.kt · TTS / ASR 列表、模板弹层与删除确认状态，详情状态持有配置草稿
 │       │   │   ├── VoiceViewModel.kt · 语音列表 VM。按方向预填模板名、地址、路径和模型，管理启用与删除。
-│       │   │   ├── VoiceDetailViewModel.kt · 详情页 VM：**编辑即落库、无保存按钮**（字段少且彼此独立，用户常「进来填一个就走」）；切协议时**清空 path 与 baseUrl**（两者都是按协议+方向算的默认值，留旧值会发到错误端点且用户看不出为何 400）；分段上限**不进 UI**（固定用 `VoiceProfile.DEFAULT_MAX_CHARS_PER_SEGMENT`，语音页只留「能用起来」的字段）；`onInstructionChange` = 风格指令（MiMo user 消息，空串 = 不发）；id 不存在 ⇒ notFound，**不自动新建**
+│       │   │   ├── VoiceDetailViewModel.kt · 单条语音配置的详情 VM。编辑即保存，包括协议支持的 TTS 播放方式。
 │       │   │   ├── VoiceScreen.kt · 语音列表薄壳，收集状态，挂载模板与删除弹层并消费待打开详情
-│       │   │   ├── VoiceDetailScreen.kt · 详情页薄壳（按 profileId 载入 + 转写口）
+│       │   │   ├── VoiceDetailScreen.kt · 按 profileId 载入语音配置并转发字段编辑与播放方式选择。
 │       │   │   ├── component/VoiceContent.kt · 列表页内容（`SettingsTabsPage` 双页签〔语音合成/语音识别〕+ 右上「+」按当前页签方向新建 + `EntityCard` 列表（副标题 = 模型 · 无密钥? · 音色? · **使用中?**〔enabled 时追加〕）+ 三点菜单（**启用开关在前**——菜单项显示目标状态：未启用 ⇒「启用」/ 启用中 ⇒「未启用」；删除断后）+ `EmptyStateHint` 空态；列表自持 `verticalScroll`——**页签骨架不提供滚动**；页签形态恒为 Pager〔2026-10-31 统一，无开关〕；`bottomBarLeading/Trailing` 传空 lambda 留两侧圆位）
-│       │   │   ├── component/VoiceDetailContent.kt · 语音详情，使用 SettingsPage。按协议显示模型或资源 ID、检查工作空间地址，并提供音色和格式单选。
+│       │   │   ├── component/VoiceDetailContent.kt · 语音配置表单，按协议显示连接、模型、音色、格式与播放方式。
+│       │   │   ├── component/TtsPlaybackModeField.kt · 选择整段合成或流式播放。
 │       │   │   ├── component/VoiceDeleteDialog.kt · 删除确认弹窗，复用公共 ConfirmDeleteDialog
 │       │   │   ├── component/VoiceProtocolSheet.kt · 可滚动的语音模板底部列表，显示该方向支持的协议及默认路径。
 │       │   │   ├── component/VoiceFormats.kt · 常见音频容器格式序列（mp3/wav/opus/aac/flac/pcm，顺序 = 推荐度；详情页「点一行循环切换」取它）
@@ -1133,8 +1134,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── Schedule.kt         · 定时唤醒域模型（工具异步 T3）：ScheduleKind 四态（ONCE/DAILY/WEEKLY/CRON）+ Schedule（id/sessionId/message/kind/runAt/timeOfDay/weekdays/cron/createdAt/lastFiredAt/enabled）
 │   │       ├── StorageStats.kt     · 数据占用快照（文本字节/图片·文件磁盘大小 + AssistantUsage 每助手聚合）；⚠ textCharCount 口径 = Unicode 码点（SQLite LENGTH 语义，astral 字符计 1）
 │   │       ├── UsageStats.kt       · 主页统计快照（今日/累计 token + 今日/累计用户消息数；一次性聚合非实时流，Long 防溢出）；token=SUM(prompt)+SUM(completion) 且 cached 不并入、不按 is_selected 过滤；消息数只算 role 用户且 is_selected；权威定义 → design/功能/主页统计/方案.md §4
-│   │       ├── VoiceProfile.kt     · 语音配置领域视图。按协议与方向确定生效地址、模型、音色、格式和就绪条件。
-│   │       ├── VoiceProtocol.kt    · 语音协议枚举，声明两方向的端点、默认模型以及配置能力。
+│   │       ├── VoiceProfile.kt     · 语音配置领域视图，按方向解析有效连接、模型及流式播放方式。
+│   │       ├── VoiceProtocol.kt    · 按语音方向声明端点与默认模型。支持流式播放的协议声明 PCM 格式。
+│   │       ├── Pcm16Format.kt · 原始 PCM 的采样率、声道数和每帧字节数。
 │   │       ├── cache/SynchronizedLruCache.kt · 纯 Kotlin 有界 LRU 原语（core/feature 两侧唯一实现）：LinkedHashMap(accessOrder=true) + removeEldestEntry + synchronized(store) 单锁；get 也刷新新鲜度；require(maxEntries>0)；不用 android.util.LruCache——local test 是空壳 stub 测不了逐出；无锁主线程变体见 feature/chat/LruMap.kt
 │   │       ├── log/MineLog.kt      · 进程级日志汇点（预期内失败唯一落点）：w/e 两级 + install(Sink) 装配；缺省空实现 ⇒ JVM 单测零副作用（全仓未开 returnDefaultValues），Android 侧由 app 壳装到 android.util.Log；热路径成功分支禁调
 │   │       ├── log/ProbeGate.kt    · 取证探针全局唯一开关（2026-10-16 用户令：全仓只此一闸、默认关）：ON 一值两层接入——发射层（app 壳按关态 MineLog.silence 静默 4 个取证标签：RichRepro/GeoProbe/ThinkProbe/RichPerf）+ 直连层（裸 Log.d 工具执行·latex 失败 + 混在契约标签下的反查零候选/B 系列读数行内判闸）；**机械层已退役**〔2026-10-18 十八拍结案：UI 帧滚动几何族整体拆除（StreamProbe/ThinkingProbe/ThinkingTimeline/FrameGeometryProbe+Host+Ime/FrameJankProbe 及全部挂点）；现役测量工具 = RichPerfProbe（P1 正文构建）+ BodyBuildProbe（大段 Text 测量），内部自闸 ON〕；契约失败收容/AppNav 哨兵/功能性探测量（RichVisualGate 视觉就绪探测、B 复量确认轮、REPAIR_VH_JS 兜底修复）不在管辖
@@ -1188,7 +1190,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── ReplyImageRepository.kt · 回复去重预约与同回复图片追加接口。
 │   │   │   │   ├── MediaRepository.kt · 媒体去向、网关配对和读写端口。
 │   │   │   │   ├── ImageGenerationRepository.kt · 生图接口（2026-10-18 图片生成 M1，仓库接口第 17 个）：generate(provider,modelName,prompt) → ByteArray 图片字节（OpenAI 兼容 POST {base}/images/generations 恒两键 {model,prompt}；b64 直解码 / url 经同一 client 下载——签名 URL 有时效拿到字节才算成功；失败抛可读异常由工具层转 ❌ 文本，实现见 core:network）
-│   │   │   │   ├── TtsRepository.kt · 语音合成仓库接口，接收一段文本和显式协议，返回完整且可播放的音频字节。
+│   │   │   │   ├── TtsRepository.kt · 语音合成仓库端口，提供完整音频字节与可取消的 PCM 流。
 │   │   │   │   ├── WorkEnvRepository.kt · 工作区接口：workEnvs Flow（createdAt 倒排）+ getById（meta 损坏=null）/create(id=UUID)/rename/**setRootfsId/getRootfsId（M3 容器绑定读写两腿：''=跟随默认，不校验目标在装——悬空由 shell 前置报错）**/delete（递归删整目录，不回清助手绑定列）；助手软引用——删工作区不动绑定列，工具查不到报「已删除」（实现见 core:workenv）
 │   │   │   │   ├── WorkEnvFileRepository.kt · 工作区文件面接口（用户侧：浏览/预览/导入/新建/导出/统计/能力档案；AI 八件套工具不经本接口直走引擎，两面共用同一 PathGuard 与限额）：listDir（500 截断）/readText（512K 截断 truncated）/importFile（20M 上限、同名 (1) 后缀，返回实际落位路径）/createEntry（新建空文件或目录，同名已存在/名称非法 = false，2026-11-11）/delete/exportZip（files/ 子树整包）/stats/capabilities（suspend+IO 调度——首调真 exec 数枚进程，绝不可主线程即取）；越界/非法路径 = null/false 绝不抛异常（实现见 core:workenv）
 │   │   │   │   ├── SkillRepository.kt   · 技能仓库接口（#72 M6：管理面 + AI 工具面共用实现〔core:skill〕）：list 摘要扫描〔ListSkillResult = summaries + errorMessage〕/create(name)〔**只建目录——SKILL.md 不自动生成，2026-11-10 用户裁定**〕/skillMdTemplate〔SKILL.md frontmatter 模板预填——模板唯一权威防 feature 层复制格式知识〕/delete/tree〔目录级浏览〕/readText〔1MB 上限〕/writeText〔不存在即创建〕/createFolder/deleteEntry〔拒删技能根〕；契约 = 失败 null/false + errorMessage 绝不抛；实现见 core:skill
@@ -1268,11 +1270,11 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── GreetingPreview.kt · 预览态值对象（不可变）：版本文本（首位 = 主开场白，其余 = 备用）+ 当前预览位；swiped 边界钳制 / edited 只改当前位，均返回新实例；空实例 = 无待发开场白（投影清气泡与落库拒播的统一判据）
 │   │   │   │   └── GreetingSeeder.kt · 播种域用例（settingsRepo + messageRepo）：resolveGreetings 候选裁决（主开场白空 → 整组不播，备用非空也不播；档案只在候选非空后取）+ 逐条独立宏解析（Default 纯 CPU，条内 setvar 不跨条污染；{{user}}/{{persona}} ← 档案，映射唯一出处 = AssistantCardMapper.macroContextOf）；persistPending 守卫先行（hasAnyMessage 旧会话拒播，先于错配重解析省一次解析）→ 错配按目标助手现场重解析 → seedGreeting 落库返回选中版本行 id（= 用户消息 parentId；selectedIndex 落库前钳界）
 │   │   │   ├── voice/              · 语音合成编排（包 com.mine.minechat.core.domain.voice；**业务规则层**——切几段/在哪切/要不要复用/失败怎么算，传输细节归 core:network）
-│   │   │   │   ├── SpeechService.kt · 配置校验、按协议分段、顺序合成和缓存；播放路径逐段落盘，仅持有文件路径。
+│   │   │   │   ├── SpeechService.kt · 按协议分段并顺序合成，整段交出文件路径，流式连续交出 PCM。
 │   │   │   │   ├── SpeechModels.kt · 数据模型：SpeechSegment（段序号+原文+音频字节；带 ByteArray 故手写 equals/hashCode，否则单测「内容相同应相等」假红）+ SpeechResult（段列表+总字符数，concatBytes 合并）+ SpeechProgress sealed（Segmented 已切好 N 段 / SegmentReady 第 i 段完成）
 │   │   │   │   ├── TextSegmenter.kt · 长文分段器（internal，纯函数）：四级退让 = 段落边界 `\n\n` → 句末标点（中英）→ 次级停顿（逗号等）→ 硬切；切点均**保留分隔符在段尾**（切掉会让朗读少了收尾语气）。三条不变量：每段 ≤ maxChars / 拼接后与原文完全一致 / 切点恒推进。**硬切避开代理对**——判据必须是**高**代理（窗口是 substring(0,maxChars)，切点落在代理对中间时留在窗口里的是高位），判低代理方向写反 ⇒ emoji 被劈两半、两段各得孤立代理符、渲染 U+FFFD、读出乱码音且**不报错**（本次实测抓到的真 bug）
 │   │   │   │   ├── SpeechCacheKey.kt · 按文本、配置身份、端点、模型、音色、风格与格式计算缓存键，不纳入 API Key。
-│   │   │   │   ├── SpeechSoundCache.kt · 缓存接口（read 返 null = miss **绝不抛**，否则首次朗读必失败；write 失败静默；**fileFor** 2026-11-04 = 已落盘文件给播放层直喂 MediaPlayer，空文件同 read 口径当 miss）；实现在 core:repository（domain 是纯 JVM 拿不到目录权限）
+│   │   │   │   ├── SpeechSoundCache.kt · 朗读缓存端口，支持完整文件及可逐块读写的 PCM。
 │   │   │   │   └── VoiceProfileAsProvider.kt · VoiceProfile 到临时 Provider 的投影；传输协议由调用方显式传入。
 │   │   │   └── prompt/             · 提示词组装（ST 兼容语义；包 com.mine.minechat.core.domain.prompt）
 │   │   │       ├── pipeline/       · ST 组装管线（对照 st_pipeline/assembler.py build() 十三步逐语义复刻，golden 单测 9 用例全链对 Python 逐字节验收；详见 design/功能/ST组装管线/方案.md）
@@ -1693,11 +1695,12 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── media/R2Client.kt · R2 SigV4 预签名、桶连接验证及条件上传。
 │   │   │   ├── media/MediaGatewayClient.kt · 版本 1 媒体网关的认证 HTTP 客户端。
 │   │   │   ├── imagegen/ImageGenerationRepositoryImpl.kt · 生图客户端（2026-10-18 图片生成 M1，POST {base}/images/generations：地址与鉴权走 `transport/Endpoint` + `transport/Auth`，私有 baseUrl 已删；请求体恒两键 {model,prompt}——最小请求=最大兼容不发 size/n/response_format；双形双载体解析 parseImagePayload 纯函数：OpenAI data[].b64_json|url + SiliconFlow images[].url，多张防御收首、b64 优先 url；url 载体经同一 client GET 下载为字节（签名 URL 有时效，拿到字节才算成功）；读超时 120s（生图 5~60s 常态）；非 2xx/缺字段/解码失败抛可读异常——错误文本会进模型可见面）
-│   │   │   ├── voice/TtsRepositoryImpl.kt · 可取消的 HTTP 语音合成入口，按协议组装完整音频；Qwen 独立下载签名链接。
+│   │   │   ├── voice/TtsRepositoryImpl.kt · 语音合成 HTTP 客户端。MiMo SSE 逐块交付 PCM，取消时关闭请求。
 │   │   │   ├── voice/AsrRepositoryImpl.kt · 语音转写 HTTP 客户端，按协议构造请求并读取整段结果，可取消在途调用。
 │   │   │   ├── voice/AsrRequestShape.kt · 语音识别请求体分派，包含 multipart 与多模态 JSON 构造。
 │   │   │   ├── voice/NativeAsrFormats.kt · DeepSeek WAV 限额与 multipart、豆包业务结果、阶跃 SSE 结果及两家 Base64 报文。
-│   │   │   ├── voice/TtsWireRequest.kt · TTS 原生协议的端点参数、鉴权头及请求体构建。
+│   │   │   ├── voice/TtsWireRequest.kt · 按 TTS 协议构造鉴权、地址和请求，MiMo 按模式设置 stream 与音频格式。
+│   │   │   ├── voice/MiMoPcmStream.kt · MiMo SSE 音频块解码、完成与提前断开检测。
 │   │   │   ├── voice/TtsAudioResponse.kt · MiniMax 十六进制、Qwen 下载请求与豆包音频分帧解析。
 │   │   │   ├── voice/TtsWave.kt · 校验 RIFF WAV 的分块和音频长度，并补齐流式未知长度头。
 │   │   │   ├── debug/NetworkLogStore.kt · 网络抓包内存存储（StateFlow 环形缓冲：条数 50 + **正文总字符预算 800 万**双闸，`trimNetworkLogs` 纯函数从最旧挤且至少留 1 条；`bodyCharsOf` = 请求体 + 响应体**共用同一本账**——响应体接线不放开总预算，只挤出更旧的条目）
@@ -1733,6 +1736,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── imagegen/ImageGenParseTest.kt · 生图响应解析 + 请求体契约单测（9 例，2026-10-18）：data b64 解码 / data url 收址 / 同项 b64 与 url 并存 b64 优先 / data 多张收首 / images 形（SiliconFlow）收首 / data 空 url 跳过落 images 形兜底 / 缺字段抛可读异常（错误文本进模型可见面须可转述）/ 非法 b64 抛可读异常 / 请求体恒两键 {model,prompt}（D3 最小请求契约，多余键不发）
 │   │       ├── voice/TtsBodyTest.kt · TTS 请求体契约单测 8 例（钉「最小请求 = 最大兼容」这条 L1 能被任意兼容层吃下的前提）：四键齐全且字段名符合契约 / **恰好四键不多发**（speed 各家默认语速不同、instructions 仅 gpt-4o-mini-tts 系支持，多发即部分兼容层 400）/ voice 为空省略该键而非空串 / voice 纯空白同样省略（isNotBlank 非 isNotEmpty）/ response_format 由调用方决定原样透传（OpenAI 六种 vs 硅基流动四种，本层不做白名单）/ 长文本原样透传不截断（截断责任在调用方）/ 引号换行反斜杠安全转义且序列化后仍是合法 JSON / 纯数字文本仍是字符串不是数字字面量
 │   │       ├── voice/NativeTtsContractTest.kt · 八种原生报文与鉴权、WAV、签名下载、分帧及连接取消测试。
+│   │       ├── voice/MiMoPcmStreamTest.kt · 验证 HTTP SSE 首块早于完成帧交付，覆盖断流与坏帧。
 │   │       ├── voice/NativeAsrContractTest.kt · 四家 ASR 的鉴权、音频上传、限额、完整文本、静音和断流测试。
 │   │       ├── voice/MiMoTtsTest.kt · MiMo TTS 契约 11 例（2026-11-04 立项，2026-11-12 按官方文档修角色）：**目标文本住 assistant 且绝不落 user** / 无指令时 messages 只有一条 assistant / 有指令时 user 在前·assistant 在后且内容各归各 / 音色与格式进顶层 audio 键（input·response_format 键不得出现）/ 音色空省键 / `stream:false` 显式非流式 / base64 响应解码 / 非 JSON·缺音频字段·坏 base64 三类可读错误 / 两协议默认格式各归各（mp3 vs wav）
 │   │       ├── util/MergeJsonTest.kt · 深度合并单测 8 例：顶层 null 摘键 / **嵌套 null 递归摘除**（含空 thinkingConfig 父键整体不落、兄弟键不受影响）/嵌套非 null 合并且保基底兄弟键 / 嵌套 null 只摘自己那层不清空非空父对象 / 标量覆盖 / 空片段与 null 片段原样返回 / 基底无该键时嵌套对象整体并入 / 基底无该键时全 null 嵌套对象不落键
@@ -1927,6 +1931,7 @@ MineChat/  (D:\Mine\MineChat)
 │   ├── audio/                      · 麦克风录音（语音输入底座；**只做采集与封装，不做识别、不管权限**）：`AudioSource` 接口（便于编排层单测替换）+ `AudioRecorder` 实现（16kHz/单声道/16bit PCM = 云端 ASR 共同下限；停止时自封 44 字节 WAV 头〔裸 PCM 按 wav 解码会 400〕；采集协程与 `stop()` 用 join 收尾保证末帧不丢；初始化失败给可读文案而非 AudioRecord 错误码）；**实时响度 `amplitude: StateFlow<Float>`**（2026-11-04：采集循环每块 PCM 算 RMS→dBFS→[-50,-10]dB 归一化 0..1，50ms 节流发布，波形 UI 的数据源）；Android library · 依赖 coroutines；manifest 仅声明 `RECORD_AUDIO`（运行时申请归 UI 层；**不声明前台服务**——当前是「手指按着才录」的前台可见手势，非后台录音）
 │   │   ├── src/main/java/com/mine/minechat/core/audio/
 │   │   │   ├── AudioSource.kt · 录音能力接口：`isRecording` / **`amplitude: StateFlow<Float>`**（0..1 归一化实时响度，录音期才有值 ~20Hz，非录音期恒 0）/ `start(scope)` / `stop(): ByteArray?` / `cancel()`。**语义约定**：start 幂等（已在录不产生第二条流）/ stop 返 WAV 字节、没录到东西返 null（调用方据 null 区分「太短」与「有音频」）/ 异常文案必须面向用户可读。抽接口的唯一目的是让 `VoiceInputController` 状态机可纯 JVM 测（构造真 AudioRecord 必须真机）
+│   │   ├── PcmStreamPlayer.kt · 基于 AudioTrack 的可取消 PCM 播放，包含预缓冲与尾部排空。
 │   │   └── AudioRecorder.kt · 实现体：`AudioRecord` + `VOICE_RECOGNITION` 源、缓冲取 minBuf×4（过小丢帧=漏字 / 过大残留=多一句）、采集循环跑独立 IO 协程、**循环内每块 PCM 算 RMS→dBFS→[-50,-10]dB 归一化并 50ms 节流发布 amplitude**（`pcmRmsDb`/`dbToAmplitude` 纯函数 JVM 可测；垫噪底 = 安静环境不死线）、`wrapWav()` 纯函数封 WAV 头（头部采样率与 `SampleRate` 常量同源——写错会**变调但不报错**）
 │   │   └── src/test/java/com/mine/minechat/core/audio/
 │   │       ├── WavWrapTest.kt · 8 例（总长度/四标记位置/采样率=16000 且与常量同源/声道位深/字节率与块对齐/两长度字段自洽/PCM 原样搬运/空 PCM 不崩）
@@ -2190,9 +2195,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── FlowExecutionRepositoryImpl.kt · 运行快照与事件事务保存、并发合并、启动中断标记。
 │   │       ├── ToolDescriptionRepositoryImpl.kt · 工具描述覆盖实现（委托 ToolDescriptionDataStore）
 │   │       ├── ToolSettingsRepositoryImpl.kt · 工具级配置实现：委托 ToolSettingsDataStore（hanimeCookie + mcpLongTask 两键；D7 两轴已于 2026-11-10 退役）
-│   │       ├── VoiceProfilesRepositoryImpl.kt · 语音配置实现（M5：**存储 = provider + model**；**只认 `kind=VOICE` 的 provider**——按 (baseUrl, apiKey) 在其内复用、新建也写 VOICE，聊天 providers 永不被匹配/改写；语音参数写 model.capability_config（protocol/path/voice/**instruction**/format/maxCharsPerSegment——`instruction` 2026-11-12 新增，缺键读回空串 = 不发 user 消息，零迁移）；**启用中标志（enabled）读写 model.enabled 列**，不进 capability_config；删配置只回收 VOICE 无主 provider；profile 读回由两表现拼，网络层形状不变）
+│   │       ├── VoiceProfilesRepositoryImpl.kt · 语音配置落盘到 VOICE provider 与 model。密钥独存，播放方式保存在能力 JSON。
 │   │       ├── security/ApiKeyCipher.kt · api_key 落盘编解码（接口 + Android Keystore AES-256-GCM 实现：密钥不可导出、`enc:v1:<base64(iv||ct)>` 落盘、无前缀旧明文兼容读、解密失败回空串+日志）
-│   │       ├── SpeechSoundCacheImpl.kt · cacheDir/tts 文件缓存，临时文件写完再发布，取消时清理未发布文件。
+│   │       ├── SpeechSoundCacheImpl.kt · cacheDir/tts 朗读缓存实现，流式 PCM 缓存由 PcmWavCache 读写。
+│   │       ├── PcmWavCache.kt · 后台逐块写音频，整段成功后发布 WAV，按 PCM 分块读取。
 │   │       ├── R2MediaStore.kt · 直连 R2 的图片哈希、对象键与读取签名。
 │   │       ├── MediaRepositoryImpl.kt · 网关配置、保存、短链与本机原件映射。
 │   │       ├── ReplyImageRepositoryImpl.kt · 自动生图回执与原回复图片事务。
@@ -2204,6 +2210,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── ModelCapabilityConfigRoundTripTest.kt · capability_config 往返 2 例（TTS JSON 原样往返 / 未配置空串）：非 CHAT 能力参数（voice/format/protocol/path）落库不丢
 │   │       ├── VoiceProfilesRepositoryImplTest.kt · 语音配置落盘往返测试，覆盖连接隔离、密钥独存、启用态以及无模型的多音色配置。
 │   │       ├── McpArgsMappingTest.kt · mcp_server.args 列编解码契约 4 例（2026-11-03）：含逗号参数整存整取 / 落库形态 = JSON 数组（旧逗号拼接停写）/ 旧逗号行宽容读回切分 / 空参与空串往返空表
+│   │       ├── PcmWavCacheTest.kt · 验证 WAV 成功发布、分块读取和取消清理。
 │   │       ├── MessageLastUsageRoundTripTest.kt · 最后一轮 usage 三列往返保真 2 例（三列真值 / 全空为 null）：上下文环的分子来源，漏列不编译错但环会永远只剩轨道
 │   │       ├── AssistantCompressPercentsRoundTripTest.kt · 压缩两比例往返保真 4 例（关闭档 0 / 真值 75 与 35 / 取值域上界不被夹掉 / 同批压缩列一并往返〔compressModelId、compressTargetTokens〕）：守的是与上一条同源的**静默丢失**——漏一列不编译错，拨好的触发比例读回变 0（= 关闭自动）或默认 30%，界面看着像「我没开过」；口径 = design/功能/自动压缩/方案.md §3.1
 │   │       ├── PromptModeRoundTripTest.kt · assistant.prompt_mode 列往返保真 4 例（SIMPLE 默认 / PRESET 真值 / 库列脏值回退 SIMPLE 不崩 / 同批绑定列防串位）：守映射两侧不漏列不串位——拨好的档位读回变 SIMPLE = 「ST 没生效了」静默丢失；会话侧（config 快照）的守门 = SessionConfigRoundTripTest；口径 = design/功能/提示词模式路由/方案.md

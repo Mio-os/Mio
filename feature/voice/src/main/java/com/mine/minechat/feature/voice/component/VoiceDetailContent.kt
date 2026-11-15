@@ -18,6 +18,7 @@ import com.mine.minechat.core.designsystem.component.ReadOnlyFieldRow
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.component.SingleOptionPickerDialog
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.model.TtsPlaybackMode
 import com.mine.minechat.core.model.VoiceKind
 import com.mine.minechat.core.model.VoiceProfile
 import com.mine.minechat.core.model.VoiceProtocol
@@ -37,6 +38,7 @@ internal fun VoiceDetailContent(
     onApiKeyChange: (String) -> Unit,
     onPathChange: (String) -> Unit,
     onFormatChange: (String) -> Unit,
+    onPlaybackModeChange: (TtsPlaybackMode) -> Unit = {},
 ) {
     val draft = state.draft
     // 空态要双轴居中 ⇒ 需有界高度，故关掉骨架滚动
@@ -64,6 +66,7 @@ internal fun VoiceDetailContent(
                 onApiKeyChange = onApiKeyChange,
                 onPathChange = onPathChange,
                 onFormatChange = onFormatChange,
+                onPlaybackModeChange = onPlaybackModeChange,
             )
         }
     }
@@ -83,6 +86,7 @@ private fun VoiceConfigForm(
     onApiKeyChange: (String) -> Unit,
     onPathChange: (String) -> Unit,
     onFormatChange: (String) -> Unit,
+    onPlaybackModeChange: (TtsPlaybackMode) -> Unit,
 ) {
     // 不自套 verticalScroll：滚动由 SettingsPage 骨架承担。
     Column(
@@ -105,7 +109,7 @@ private fun VoiceConfigForm(
 
         VoiceConnectionFields(draft, onBaseUrlChange, onPathChange, onApiKeyChange)
         if (draft.kind == VoiceKind.TTS) {
-            TtsOnlyFields(draft, onVoiceChange, onInstructionChange, onFormatChange)
+            TtsOnlyFields(draft, onVoiceChange, onInstructionChange, onFormatChange, onPlaybackModeChange)
         }
     }
 }
@@ -162,9 +166,8 @@ private fun TtsOnlyFields(
     onVoiceChange: (String) -> Unit,
     onInstructionChange: (String) -> Unit,
     onFormatChange: (String) -> Unit,
+    onPlaybackModeChange: (TtsPlaybackMode) -> Unit,
 ) {
-    var showFormats by remember { mutableStateOf(false) }
-
     TtsVoiceField(draft, onVoiceChange)
 
     // 风格指令：MiMo 专有（作为 user 消息），其余协议无此通道故不显示——避免填了不生效
@@ -178,11 +181,19 @@ private fun TtsOnlyFields(
         )
     }
 
-    // 格式：只读值行 + 点开公共单选弹层
-    if (draft.protocol.fixedTtsFormat) {
+    if (draft.protocol.streamingPcm != null) {
+        TtsPlaybackModeField(draft.ttsPlaybackMode, onPlaybackModeChange)
+    }
+    TtsFormatField(draft, onFormatChange)
+}
+
+@Composable
+private fun TtsFormatField(draft: VoiceProfile, onFormatChange: (String) -> Unit) {
+    var showFormats by remember { mutableStateOf(false) }
+    if (draft.protocol.fixedTtsFormat || draft.streamingTtsFormat != null) {
         ReadOnlyFieldRow(
             label = stringResource(R.string.voice_tts_format),
-            value = draft.effectiveTtsFormat.uppercase(),
+            value = if (draft.streamingTtsFormat == null) draft.effectiveTtsFormat.uppercase() else "PCM16",
         )
     } else {
         ReadOnlyFieldRow(

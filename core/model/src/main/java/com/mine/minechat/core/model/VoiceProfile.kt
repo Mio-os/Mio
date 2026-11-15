@@ -3,6 +3,8 @@ package com.mine.minechat.core.model
 // 语音配置方向：合成（TTS）/ 识别（ASR）
 enum class VoiceKind { TTS, ASR }
 
+enum class TtsPlaybackMode { Batch, Streaming }
+
 // 一条语音配置的领域视图（存储 = provider + model，本类不落盘；秘密只准住 provider.api_key）
 // 每条 = 一套可挂载的语音服务；kind 决定它出现在哪个页签
 data class VoiceProfile(
@@ -30,6 +32,7 @@ data class VoiceProfile(
     val maxCharsPerSegment: Int = DEFAULT_MAX_CHARS_PER_SEGMENT,
     // 启用中 = 该方向当前正在使用的那一条（每方向至多一条启用，用户在列表三点里切换）
     val enabled: Boolean = false,
+    val ttsPlaybackMode: TtsPlaybackMode = TtsPlaybackMode.Batch,
 ) {
     // 实际使用的基址（配置优先 → 协议默认兜底 → 去尾斜杠）
     val effectiveBaseUrl: String
@@ -58,6 +61,9 @@ data class VoiceProfile(
         get() = if (protocol.fixedTtsFormat) protocol.defaultTtsFormat else format
 
     val effectiveVoice: String get() = voice.ifBlank { protocol.defaultVoice }
+
+    val streamingTtsFormat: Pcm16Format?
+        get() = protocol.streamingPcm.takeIf { kind == VoiceKind.TTS && ttsPlaybackMode == TtsPlaybackMode.Streaming }
 
     val configurationIssue: String?
         get() = when {

@@ -22,6 +22,7 @@ internal fun ttsPost(
     text: String,
     format: String,
     instruction: String,
+    stream: Boolean = false,
 ): Request {
     val url = Endpoint.url(provider).toHttpUrl().newBuilder()
     val request = Request.Builder()
@@ -42,13 +43,14 @@ internal fun ttsPost(
             if (protocol == VoiceProtocol.FishAudio) request.header("model", model)
         }
     }
-    val payload = ttsPayload(protocol, model, voice.ifBlank { protocol.defaultVoice }, text, format, instruction)
+    val payload = ttsPayload(protocol, model, voice.ifBlank { protocol.defaultVoice }, text, format, instruction, stream)
         .toString().toByteArray(Charsets.UTF_8)
     if (protocol == VoiceProtocol.DeepSeek) {
         require(text.length <= protocol.maxTtsSegmentChars && payload.size <= 64 * 1024) {
             "DeepSeek 单段文本超长，请缩短文本"
         }
     }
+    if (stream) request.header("Accept", "text/event-stream")
     return request.url(url.build()).post(TtsJsonBody(payload)).build()
 }
 
@@ -67,9 +69,10 @@ private fun ttsPayload(
     text: String,
     format: String,
     instruction: String,
+    stream: Boolean,
 ): JsonObject = when (protocol) {
     VoiceProtocol.OpenAICompat -> buildTtsBody(model, voice, text, format)
-    VoiceProtocol.MiMo -> buildMiMoTtsBody(model, voice, text, format, instruction)
+    VoiceProtocol.MiMo -> buildMiMoTtsBody(model, voice, text, format, instruction, stream)
     VoiceProtocol.StepFun -> buildTtsBody(model, voice, text, format, language = "zh")
     VoiceProtocol.DeepSeek -> buildJsonObject {
         put("text", text)

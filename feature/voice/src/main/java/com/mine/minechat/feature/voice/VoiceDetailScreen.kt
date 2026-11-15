@@ -35,5 +35,6 @@ fun VoiceDetailScreen(
         onApiKeyChange = viewModel::onApiKeyChange,
         onPathChange = viewModel::onPathChange,
         onFormatChange = viewModel::onFormatSelect,
+        onPlaybackModeChange = viewModel::onPlaybackModeSelect,
     )
 }

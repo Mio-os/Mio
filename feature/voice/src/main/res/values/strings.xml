@@ -38,6 +38,9 @@
 
     <!-- TTS 专属 -->
     <string name="voice_tts_format">音频格式</string>
+    <string name="voice_tts_playback_mode">播放方式</string>
+    <string name="voice_tts_playback_batch">整段合成</string>
+    <string name="voice_tts_playback_streaming">流式播放</string>
     <string name="voice_tts_voice">音色</string>
     <string name="voice_tts_instruction">风格指令</string>
     <string name="voice_tts_instruction_hint">小米 MiMo 专用；音色设计（voicedesign）模型必填</string>

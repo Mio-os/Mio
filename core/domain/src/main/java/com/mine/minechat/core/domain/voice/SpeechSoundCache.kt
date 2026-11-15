@@ -1,5 +1,7 @@
 package com.mine.minechat.core.domain.voice
 
+import com.mine.minechat.core.model.Pcm16Format
+import kotlinx.coroutines.flow.Flow
 import java.io.File
 
 // 朗读音频缓存接口（实现在 core:repository，那里才有文件目录权限）。
@@ -14,4 +16,8 @@ interface SpeechSoundCache {
 
     // 取已落盘的缓存文件（播放层直接喂 MediaPlayer，音频不进内存）；不存在返回 null
     suspend fun fileFor(key: String): File?
+
+    suspend fun readPcm(key: String, format: Pcm16Format): Flow<ByteArray>? = null
+
+    fun storePcm(key: String, format: Pcm16Format, chunks: Flow<ByteArray>): Flow<ByteArray> = chunks
 }

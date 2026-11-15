@@ -1,9 +1,11 @@
 package com.mine.minechat.core.repository
 
 import com.mine.minechat.core.domain.voice.SpeechSoundCache
+import com.mine.minechat.core.model.Pcm16Format
 import com.mine.minechat.core.model.log.MineLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.io.File
@@ -15,6 +17,12 @@ class SpeechSoundCacheImpl(
 ) : SpeechSoundCache {
 
     private val root = File(cacheDir, "tts")
+    private val pcmCache = PcmWavCache(root)
+
+    override suspend fun readPcm(key: String, format: Pcm16Format): Flow<ByteArray>? = pcmCache.read(key, format)
+
+    override fun storePcm(key: String, format: Pcm16Format, chunks: Flow<ByteArray>): Flow<ByteArray> =
+        pcmCache.write(key, format, chunks)
 
     override suspend fun read(key: String): ByteArray? = withContext(Dispatchers.IO) {
         runCatching {

@@ -54,6 +54,26 @@ class SpeechService(
         }
     }
 
+    // 连续交付各段的 PCM；缓存命中和实时合成都喂同一个播放器。
+    fun streamPcm(profile: VoiceProfile, text: String): Flow<ByteArray> = flow {
+        requireProfile(profile, VoiceKind.TTS)
+        val format = checkNotNull(profile.streamingTtsFormat) { "当前配置未启用流式朗读" }
+        gate.withLock {
+            for (segment in ttsSegments(profile, text)) {
+                val key = cacheKey(profile, segment, pcmVariant = "stream-pcm16-${format.sampleRate}-${format.channelCount}")
+                val chunks = cache?.readPcm(key, format) ?: run {
+                    val upstream = tts.streamPcm(
+                        provider = profile.asProvider(), modelName = profile.model,
+                        voice = profile.effectiveVoice, text = segment, protocol = profile.protocol,
+                        instruction = profile.instruction,
+                    )
+                    cache?.storePcm(key, format, upstream) ?: upstream
+                }
+                chunks.collect { emit(it) }
+            }
+        }
+    }
+
     // 播放只需要文件路径：逐段落盘，长文不同时持有各段音频字节。
     suspend fun synthesizeToFiles(profile: VoiceProfile, text: String): List<File> = gate.withLock {
         requireProfile(profile, VoiceKind.TTS)
@@ -122,16 +142,16 @@ class SpeechService(
     }
 
     // 段级缓存键（写入与回查共用同一配方）
-    private fun cacheKey(profile: VoiceProfile, segmentText: String): String = SpeechCacheKey.of(
+    private fun cacheKey(profile: VoiceProfile, segmentText: String, pcmVariant: String? = null): String = SpeechCacheKey.of(
         text = segmentText,
         providerId = profile.id,
         model = profile.model,
         voice = profile.effectiveVoice,
-        format = profile.effectiveTtsFormat,
+        format = pcmVariant ?: profile.effectiveTtsFormat,
         maxCharsPerSegment = profile.maxCharsPerSegment,
         instruction = profile.instruction,
         endpoint = profile.protocol.name + ":" + profile.effectiveBaseUrl + profile.effectivePath,
-    ) + "." + profile.effectiveTtsFormat.filter { it in 'a'..'z' || it in '0'..'9' }
+    ) + "." + (if (pcmVariant == null) profile.effectiveTtsFormat else "wav").filter { it in 'a'..'z' || it in '0'..'9' }
 
     // 方向与必填校验：错误在入口就炸
     private fun requireProfile(profile: VoiceProfile, expected: VoiceKind) {

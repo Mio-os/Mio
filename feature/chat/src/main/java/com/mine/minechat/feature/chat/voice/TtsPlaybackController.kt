@@ -4,6 +4,8 @@ import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.mine.minechat.core.audio.AudioTrackPcmPlayer
+import com.mine.minechat.core.audio.PcmStreamPlayer
 import com.mine.minechat.core.domain.repository.VoiceProfilesRepository
 import com.mine.minechat.core.domain.voice.SpeechService
 import com.mine.minechat.core.model.VoiceKind
@@ -17,6 +19,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 
 // 消息朗读状态：空闲 / 合成中 / 播放中。
@@ -31,18 +35,21 @@ data class TtsPlaybackState(
 )
 
 // 消息朗读编排：三态分派（空闲起 / 合成中取消 / 播放中停止，换消息停旧起新）。
-// 选启用中且 ready 的 TTS 配置；播放层分段顺序播（先全合成完再播，配合转圈态）。
+// 选启用且就绪的 TTS 配置，按该配置启动整段或 PCM 播放。
 internal class TtsPlaybackController(
     private val profiles: VoiceProfilesRepository,
     private val speech: SpeechService,
     private val player: SegmentPlayer,
     private val scope: CoroutineScope,
+    private val pcmPlayer: PcmStreamPlayer = AudioTrackPcmPlayer(),
 ) {
 
     private val _state = MutableStateFlow(TtsPlaybackState())
     val state: StateFlow<TtsPlaybackState> = _state.asStateFlow()
 
     private var job: Job? = null
+    private val playbackGate = Mutex()
+    private var sessionId = 0L
 
     // 点「听」：三态分派（空闲起 / 合成中取消 / 播放中停止）。
     fun toggle(messageId: String, text: String) {
@@ -53,49 +60,54 @@ internal class TtsPlaybackController(
         }
     }
 
-    // ⚠ 本协程只在两条路被取消：用户点「停止」与换条点听顶替（都经 [stop]）——取消是用户意图，不是失败。
-    // 合成挂起点抛的是 CancellationException，它**必须先重抛**：runCatching 会连它一起吞，
-    // 再被 fail() 写成一条报错 ⇒ 播放一切正常却弹出「… was cancelled」（release 包前缀是 R8 混淆后的类名，
-    // 现场看到的就是「UF7 was cancelled」这类怪串）。
     private fun start(messageId: String, text: String) {
         stop()
-        // Loading 同步置位（不等协程），保证「加载中再点取消」不被漏判成又一次 start。
+        val session = sessionId
         _state.value = TtsPlaybackState(phase = TtsPlaybackPhase.Loading, activeMessageId = messageId)
         job = scope.launch {
-            val profile = try {
-                resolveProfile()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                fail(e.message ?: "读取语音配置失败")
-                return@launch
-            }
-            if (profile == null) {
-                fail("语音合成未就绪：请到「设置 › 功能配置 › 语音 › 语音合成」启用一条已填好必填项的配置")
-                return@launch
-            }
-            val files = try {
-                speech.synthesizeToFiles(profile, text)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                fail(e.message ?: "语音合成失败")
-                return@launch
-            }
-            if (files.isEmpty()) {
-                fail("这条消息没有可朗读的文本")
-                return@launch
-            }
-            _state.value = TtsPlaybackState(phase = TtsPlaybackPhase.Playing, activeMessageId = messageId)
-            player.play(files) {
-                // 播完自然收尾（用户没点停止的那条路）
-                if (_state.value.activeMessageId == messageId) _state.value = TtsPlaybackState()
+            playbackGate.withLock {
+                try {
+                    playMessage(session, messageId, text)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (sessionId == session) fail(e.message ?: "语音合成失败")
+                }
             }
         }
     }
 
+    private suspend fun playMessage(session: Long, messageId: String, text: String) {
+        val profile = resolveProfile()
+            ?: error("语音合成未就绪：请到「设置 › 功能配置 › 语音 › 语音合成」启用一条已填好必填项的配置")
+        val pcm = profile.streamingTtsFormat
+        if (pcm != null) {
+            check(text.isNotBlank()) { "这条消息没有可朗读的文本" }
+            pcmPlayer.play(pcm.sampleRate, pcm.channelCount, speech.streamPcm(profile, text)) {
+                scope.launch { markPlaying(session, messageId) }
+            }
+            complete(session)
+        } else {
+            val files = speech.synthesizeToFiles(profile, text)
+            check(files.isNotEmpty()) { "这条消息没有可朗读的文本" }
+            markPlaying(session, messageId)
+            player.play(files) { complete(session) }
+        }
+    }
+
+    private fun markPlaying(session: Long, messageId: String) {
+        if (sessionId == session && _state.value.phase == TtsPlaybackPhase.Loading) {
+            _state.value = TtsPlaybackState(phase = TtsPlaybackPhase.Playing, activeMessageId = messageId)
+        }
+    }
+
+    private fun complete(session: Long) {
+        if (sessionId == session) _state.value = TtsPlaybackState()
+    }
+
     // 停止 / 取消：杀在途合成 + 停播放器，回空闲。
     fun stop() {
+        sessionId++
         job?.cancel()
         job = null
         player.stop()
@@ -170,16 +182,18 @@ internal class MediaPlayerSegmentPlayer : SegmentPlayer {
         player = mp
         runCatching {
             mp.setDataSource(next.path)
-            mp.setOnPreparedListener { it.start() }
+            mp.setOnPreparedListener { if (player === it) it.start() }
             mp.setOnCompletionListener {
+                if (player !== it) return@setOnCompletionListener
                 it.release()
-                if (player === mp) player = null
+                player = null
                 playNext()
             }
             mp.setOnErrorListener { mp2, what, extra ->
+                if (player !== mp2) return@setOnErrorListener true
                 MineLog.w("TtsPlayback", "段播放失败 what=$what extra=$extra")
                 mp2.release()
-                if (player === mp2) player = null
+                player = null
                 playNext() // 单段坏掉跳下一段，不停在半句
                 true // 已处理：不让系统弹错误对话框
             }

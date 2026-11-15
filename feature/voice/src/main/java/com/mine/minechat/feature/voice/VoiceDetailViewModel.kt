@@ -3,6 +3,7 @@ package com.mine.minechat.feature.voice
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.VoiceProfilesRepository
+import com.mine.minechat.core.model.TtsPlaybackMode
 import com.mine.minechat.core.model.VoiceProfile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -73,6 +74,8 @@ class VoiceDetailViewModel(
     fun onPathChange(path: String) = edit { it.copy(path = path) }
 
     fun onFormatSelect(format: String) = edit { it.copy(format = format) }
+
+    fun onPlaybackModeSelect(mode: TtsPlaybackMode) = edit { it.copy(ttsPlaybackMode = mode) }
 
     // 分段上限不进 UI（固定用 VoiceProfile.DEFAULT_MAX_CHARS_PER_SEGMENT）：语音页只留「能用起来」的字段
 

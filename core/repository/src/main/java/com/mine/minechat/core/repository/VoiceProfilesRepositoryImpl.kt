@@ -8,6 +8,7 @@ import com.mine.minechat.core.domain.repository.VoiceProfilesRepository
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.ProviderKind
 import com.mine.minechat.core.model.ProviderType
+import com.mine.minechat.core.model.TtsPlaybackMode
 import com.mine.minechat.core.model.VoiceKind
 import com.mine.minechat.core.model.VoiceProfile
 import com.mine.minechat.core.model.VoiceProtocol
@@ -122,6 +123,7 @@ class VoiceProfilesRepositoryImpl(
             maxCharsPerSegment = config.maxCharsPerSegment
                 .takeIf { it > 0 } ?: VoiceProfile.DEFAULT_MAX_CHARS_PER_SEGMENT,
             enabled = enabled,
+            ttsPlaybackMode = config.ttsPlaybackMode,
         )
     }
 
@@ -147,6 +149,7 @@ class VoiceProfilesRepositoryImpl(
         put("instruction", profile.instruction)
         put("format", profile.format)
         put("maxCharsPerSegment", profile.maxCharsPerSegment)
+        if (profile.kind == VoiceKind.TTS) put("ttsPlaybackMode", profile.ttsPlaybackMode.name)
     }.toString()
 
     private fun decodeCapability(raw: String): VoiceCapability {
@@ -161,6 +164,9 @@ class VoiceProfilesRepositoryImpl(
             format = obj["format"]?.jsonPrimitive?.contentOrNull.orEmpty(),
             maxCharsPerSegment = obj["maxCharsPerSegment"]?.jsonPrimitive?.intOrNull
                 ?: VoiceProfile.DEFAULT_MAX_CHARS_PER_SEGMENT,
+            ttsPlaybackMode = TtsPlaybackMode.entries.firstOrNull {
+                it.name == obj["ttsPlaybackMode"]?.jsonPrimitive?.contentOrNull
+            } ?: TtsPlaybackMode.Batch,
         )
     }
 
@@ -172,6 +178,7 @@ class VoiceProfilesRepositoryImpl(
         val instruction: String = "",
         val format: String = "",
         val maxCharsPerSegment: Int = VoiceProfile.DEFAULT_MAX_CHARS_PER_SEGMENT,
+        val ttsPlaybackMode: TtsPlaybackMode = TtsPlaybackMode.Batch,
     ) {
         // 坏枚举值回落默认协议
         fun protocolOrDefault(): VoiceProtocol =

@@ -24,6 +24,7 @@ enum class VoiceProtocol(
     val voiceChoices: Map<String, String> = emptyMap(),
     val maxTtsSegmentChars: Int = VoiceProfile.MAX_CHARS_PER_SEGMENT,
     val supportsInstruction: Boolean = false,
+    val streamingPcm: Pcm16Format? = null,
 ) {
     // OpenAI 兼容族：/audio/speech + /audio/transcriptions；覆盖 OpenAI、硅基流动、Groq、自建等
     OpenAICompat(
@@ -49,6 +50,7 @@ enum class VoiceProtocol(
         requiresApiKey = false,
         requiresVoice = false,
         supportsInstruction = true,
+        streamingPcm = Pcm16Format(sampleRate = 24_000, channelCount = 1),
     ),
     DeepSeek(
         label = "DeepSeek",
