@@ -49,6 +49,9 @@ fun MediaSettingsRouteContent(onBack: () -> Unit, repository: MediaRepository = 
         }
     }
     MediaSettingsScreen(settings, working, result, onBack,
+        onConnectR2 = { endpoint, bucket, accessKey, secret ->
+            perform { repository.connectR2(endpoint, bucket, accessKey, secret) }
+        },
         onPair = { endpoint, code -> perform { repository.pair(endpoint, code) } },
         onCloudOutput = { enabled -> perform { repository.setCloudOutput(enabled) } },
         onOutbound = { endpoint, model -> perform { repository.setOutbound(endpoint, model) } },
@@ -61,6 +64,7 @@ private fun MediaSettingsScreen(
     working: Boolean,
     result: Boolean?,
     onBack: () -> Unit,
+    onConnectR2: (String, String, String, String) -> Unit,
     onPair: (String, String) -> Unit,
     onCloudOutput: (Boolean) -> Unit,
     onOutbound: (String, String) -> Unit,
@@ -68,6 +72,7 @@ private fun MediaSettingsScreen(
     var gateway by remember(settings.gateway) { mutableStateOf(settings.gateway) }
     var code by remember { mutableStateOf("") }
     SettingsPage(title = stringResource(R.string.settings_media_title), onBack = onBack) {
+        R2MediaSettings(settings, working, onConnectR2)
         OutlinedTextField(gateway, { gateway = it }, Modifier.fillMaxWidth(), singleLine = true,
             enabled = !working, label = { Text(stringResource(R.string.settings_media_gateway)) })
         OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth(), singleLine = true,
@@ -79,7 +84,7 @@ private fun MediaSettingsScreen(
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.settings_media_cloud_output), Modifier.weight(1f))
-            Switch(settings.cloudOutput, onCloudOutput, enabled = !working && settings.gateway.isNotBlank())
+            Switch(settings.cloudOutput, onCloudOutput, enabled = !working && (settings.gateway.isNotBlank() || settings.r2Bucket.isNotBlank()))
         }
         OutboundMediaSettings(settings, working, onOutbound)
         result?.let {
@@ -91,7 +96,7 @@ private fun MediaSettingsScreen(
 @Preview
 @Composable
 private fun MediaSettingsPreview() {
-    MineChatTheme { MediaSettingsScreen(MediaSettings(), false, null, {}, { _, _ -> }, {}, { _, _ -> }) }
+    MineChatTheme { MediaSettingsScreen(MediaSettings(), false, null, {}, { _, _, _, _ -> }, { _, _ -> }, {}, { _, _ -> }) }
 }
 
 @Composable

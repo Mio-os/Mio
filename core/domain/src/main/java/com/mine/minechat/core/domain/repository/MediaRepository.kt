@@ -9,10 +9,13 @@ data class MediaSettings(
     val cloudOutput: Boolean = false,
     val outboundEndpoint: String = "",
     val outboundModel: String = "",
+    val r2Endpoint: String = "",
+    val r2Bucket: String = "",
 )
 
 interface MediaRepository {
     val settings: StateFlow<MediaSettings>
+    suspend fun connectR2(endpoint: String, bucket: String, accessKey: String, secret: String)
     suspend fun pair(gateway: String, code: String)
     suspend fun setCloudOutput(enabled: Boolean)
     suspend fun setOutbound(endpoint: String, model: String)

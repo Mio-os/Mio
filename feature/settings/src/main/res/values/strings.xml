@@ -247,9 +247,16 @@
     <string name="settings_media_pair">连接网关</string>
     <string name="settings_media_cloud_output">生成图片保存到云端</string>
     <string name="settings_media_success">设置已保存</string>
-    <string name="settings_media_failed">媒体设置失败，请检查网关地址、配对码和网关状态</string>
+    <string name="settings_media_failed">媒体设置失败，请检查端点、网络和凭据权限</string>
     <string name="settings_media_outbound_consent">允许指定 OpenAI 兼容接口通过限时链接读取所发送的图片。清空两项并保存可关闭。</string>
     <string name="settings_media_outbound_endpoint">提供商完整请求端点</string>
     <string name="settings_media_outbound_model">模型请求名</string>
     <string name="settings_media_outbound_apply">保存图片 URL 授权</string>
+    <string name="settings_media_r2_title">Cloudflare R2 直连</string>
+    <string name="settings_media_r2_endpoint">R2 S3 API Endpoint</string>
+    <string name="settings_media_r2_bucket">R2 桶名</string>
+    <string name="settings_media_r2_access">Access Key ID</string>
+    <string name="settings_media_r2_secret">Secret Access Key</string>
+    <string name="settings_media_r2_connect">连接并使用 R2</string>
+    <string name="settings_media_r2_active">当前云端存储：R2 · %1$s</string>
 </resources>

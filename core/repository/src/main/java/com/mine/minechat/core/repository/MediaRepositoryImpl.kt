@@ -13,7 +13,9 @@ import com.mine.minechat.core.domain.repository.MediaRepository
 import com.mine.minechat.core.domain.repository.MediaSettings
 import com.mine.minechat.core.network.media.MediaGatewayClient
 import com.mine.minechat.core.network.media.MediaGatewayClient.Companion.field
+import com.mine.minechat.core.network.media.R2Signer
 import com.mine.minechat.core.repository.security.ApiKeyCipher
+import java.net.URI
 import java.io.File
 import java.io.OutputStream
 import java.security.MessageDigest
@@ -26,14 +28,34 @@ import org.json.JSONObject
 
 internal class MediaRepositoryImpl(context: Context, private val cipher: ApiKeyCipher) : MediaRepository {
     private val client = MediaGatewayClient()
+    private val r2 = R2MediaStore(context.cacheDir)
     private val preferences = context.getSharedPreferences("media_settings", Context.MODE_PRIVATE)
     private val credentials = AtomicFile(File(context.noBackupFilesDir, "media-credentials.json"))
     private val saved = File(File(context.filesDir, AttachmentRepository.UploadDirName), "media")
     private val mutable = MutableStateFlow(MediaSettings(
         preferences.getString("gateway", "").orEmpty(), preferences.getBoolean("cloud", false),
         preferences.getString("outboundEndpoint", "").orEmpty(), preferences.getString("outboundModel", "").orEmpty(),
+        preferences.getString("r2Endpoint", "").orEmpty(), preferences.getString("r2Bucket", "").orEmpty(),
     ))
     override val settings = mutable.asStateFlow()
+
+    override suspend fun connectR2(endpoint: String, bucket: String, accessKey: String, secret: String) =
+        withContext(Dispatchers.IO) {
+            val url = URI(endpoint.trim())
+            require(url.scheme == "https" && url.userInfo == null && url.port == -1 &&
+                url.rawQuery == null && url.rawFragment == null && url.path in listOf("", "/")) { "请输入 R2 S3 API Endpoint" }
+            val host = requireNotNull(url.host).lowercase()
+            val name = bucket.trim()
+            r2.verify(host, name, accessKey.trim(), secret.trim())
+            val storage = "r2-" + MessageDigest.getInstance("SHA-256").digest("$host/$name".toByteArray()).hex()
+            synchronized(credentials) {
+                saveCredential(storage, JSONObject().put("host", host).put("bucket", name)
+                    .put("access", encrypt(accessKey.trim())).put("secret", encrypt(secret.trim())))
+                check(preferences.edit().putString("storage", storage).putString("r2Endpoint", "https://$host")
+                    .putString("r2Bucket", name).commit())
+                mutable.value = mutable.value.copy(r2Endpoint = "https://$host", r2Bucket = name)
+            }
+        }
 
     override suspend fun pair(gateway: String, code: String) = withContext(Dispatchers.IO) {
         val endpoint = client.endpoint(gateway)
@@ -43,27 +65,17 @@ internal class MediaRepositoryImpl(context: Context, private val cipher: ApiKeyC
         val capabilities = client.capabilities(endpoint, token)
         check(token.isNotEmpty() && validId(storage) && capabilities.field("version") == "1" &&
             capabilities.field("storageId") == storage) { "网关协议不兼容" }
-        val encrypted = cipher.encrypt(token)
-        check(encrypted != token && encrypted.isNotBlank()) { "无法安全保存设备凭据" }
         synchronized(credentials) {
-            val stored = loadCredentials()
-            stored.put(storage, JSONObject().put("gateway", endpoint).put("token", encrypted))
-            val output = credentials.startWrite()
-            try {
-                output.write(stored.toString().toByteArray())
-                credentials.finishWrite(output)
-            } catch (failure: Exception) {
-                credentials.failWrite(output)
-                throw failure
-            }
-            check(preferences.edit().putString("gateway", endpoint).putString("storage", storage).commit())
-            mutable.value = mutable.value.copy(gateway = endpoint)
+            saveCredential(storage, JSONObject().put("gateway", endpoint).put("token", encrypt(token)))
+            check(preferences.edit().putString("gateway", endpoint).putString("storage", storage)
+                .remove("r2Endpoint").remove("r2Bucket").commit())
+            mutable.value = mutable.value.copy(gateway = endpoint, r2Endpoint = "", r2Bucket = "")
         }
     }
 
     override suspend fun setCloudOutput(enabled: Boolean) = withContext(Dispatchers.IO) {
         synchronized(credentials) {
-            if (enabled) connection(activeStorage())
+            if (enabled) verifyActiveStorage()
             check(preferences.edit().putBoolean("cloud", enabled).commit())
             mutable.value = mutable.value.copy(cloudOutput = enabled)
         }
@@ -75,7 +87,7 @@ internal class MediaRepositoryImpl(context: Context, private val cipher: ApiKeyC
         require(target.isBlank() == wire.isBlank()) { "请同时填写提供商端点与模型请求名" }
         if (target.isNotBlank()) {
             client.endpoint(target)
-            connection(activeStorage())
+            verifyActiveStorage()
         }
         synchronized(credentials) {
             check(preferences.edit().putString("outboundEndpoint", target).putString("outboundModel", wire).commit())
@@ -86,6 +98,7 @@ internal class MediaRepositoryImpl(context: Context, private val cipher: ApiKeyC
     override suspend fun outboundImageUrl(reference: String): String = withContext(Dispatchers.IO) {
         if (reference.startsWith(MediaReferencePrefix)) {
             val (storage, id) = ids(reference)
+            if (storage.startsWith("r2-")) return@withContext r2.originalUrl(r2Signer(storage), id, outbound = true)
             val (gateway, token) = connection(storage)
             return@withContext client.lease(gateway, token, id, "outbound").field("url").https()
         }
@@ -107,7 +120,9 @@ internal class MediaRepositoryImpl(context: Context, private val cipher: ApiKeyC
             check(total == size) { "图片已更改，请重新选取" }
         }
         val digest = sha.digest().hex()
-        val (gateway, token) = connection(activeStorage())
+        val storage = activeStorage()
+        if (storage.startsWith("r2-")) return@withContext r2.putOutbound(r2Signer(storage), digest, image)
+        val (gateway, token) = connection(storage)
         val reservation = client.reserve(gateway, token, UUID.randomUUID().toString(), digest, size, "outbound")
         val asset = if (reservation.field("assetId").isNotEmpty()) reservation else
             client.upload(gateway, token, reservation.field("uploadId"), image)
@@ -117,6 +132,10 @@ internal class MediaRepositoryImpl(context: Context, private val cipher: ApiKeyC
 
     override suspend fun storeCloudImage(image: ImageBytes): String = withContext(Dispatchers.IO) {
         val storage = activeStorage()
+        if (storage.startsWith("r2-")) {
+            val hash = r2.putOriginal(r2Signer(storage), image)
+            return@withContext "$MediaReferencePrefix$storage/$hash"
+        }
         val (gateway, token) = connection(storage)
         val reservation = client.reserve(gateway, token, UUID.randomUUID().toString(), null, null, "original")
         val digest = MessageDigest.getInstance("SHA-256")
@@ -132,6 +151,7 @@ internal class MediaRepositoryImpl(context: Context, private val cipher: ApiKeyC
 
     override suspend fun previewUrl(reference: String): String = withContext(Dispatchers.IO) {
         val (storage, id) = ids(reference)
+        if (storage.startsWith("r2-")) return@withContext r2.originalUrl(r2Signer(storage), id, outbound = false)
         val (gateway, token) = connection(storage)
         client.lease(gateway, token, id, "preview").field("url").https()
     }
@@ -148,13 +168,17 @@ internal class MediaRepositoryImpl(context: Context, private val cipher: ApiKeyC
     override suspend fun saveLocal(reference: String): File = withContext(Dispatchers.IO) {
         localCopy(reference)?.let { return@withContext it }
         val (storage, asset) = ids(reference)
-        val (gateway, token) = connection(storage)
-        val lease = client.lease(gateway, token, asset, "preview")
-        val url = lease.field("url").https()
-        val expectedHash = lease.field("sha256")
-        val expectedSize = lease.field("size").toLongOrNull()
-        check(expectedHash.matches(Regex("[a-f0-9]{64}")) && expectedSize != null &&
-            expectedSize in 1..MediaGatewayClient.MaxImageBytes) { "网关缺少媒体校验信息" }
+        val (url, expectedHash, expectedSize) = if (storage.startsWith("r2-")) {
+            Triple(r2.originalUrl(r2Signer(storage), asset, outbound = false), asset, null)
+        } else {
+            val (gateway, token) = connection(storage)
+            val lease = client.lease(gateway, token, asset, "preview")
+            val size = lease.field("size").toLongOrNull()
+            val hash = lease.field("sha256")
+            check(hash.matches(Regex("[a-f0-9]{64}")) && size != null &&
+                size in 1..MediaGatewayClient.MaxImageBytes) { "网关缺少媒体校验信息" }
+            Triple(lease.field("url").https(), hash, size)
+        }
         check(saved.isDirectory || saved.mkdirs() || saved.isDirectory) { "无法创建本机媒体目录" }
         val staging = File.createTempFile(".media-", ".tmp", saved)
         try {
@@ -183,7 +207,7 @@ internal class MediaRepositoryImpl(context: Context, private val cipher: ApiKeyC
                 else -> error("无法识别图片格式")
             }
             val actualHash = hash.digest().hex()
-            check(actualHash == expectedHash && staging.length() == expectedSize) { "下载图片校验失败" }
+            check(actualHash == expectedHash && (expectedSize == null || staging.length() == expectedSize)) { "下载图片校验失败" }
             val file = File(saved, "$actualHash.$extension")
             val index = AtomicFile(File(saved, ".$storage-$asset"))
             synchronized(saved) {
@@ -211,6 +235,33 @@ internal class MediaRepositoryImpl(context: Context, private val cipher: ApiKeyC
 
     private fun String.https() = apply {
         check(startsWith("https://")) { "网关返回了无效的媒体地址" }
+    }
+
+    private fun verifyActiveStorage() {
+        val storage = activeStorage()
+        if (storage.startsWith("r2-")) r2Signer(storage) else connection(storage)
+    }
+
+    private fun r2Signer(storage: String): R2Signer = synchronized(credentials) {
+        val record = loadCredentials().optJSONObject(storage) ?: error("请重新连接此 R2 桶")
+        R2Signer(record.getString("host"), record.getString("bucket"),
+            cipher.decrypt(record.getString("access")), cipher.decrypt(record.getString("secret")))
+    }
+
+    private fun encrypt(secret: String): String = cipher.encrypt(secret).also {
+        check(it.isNotBlank() && it != secret) { "无法安全保存媒体凭据" }
+    }
+
+    private fun saveCredential(storage: String, record: JSONObject) {
+        val stored = loadCredentials().put(storage, record)
+        val output = credentials.startWrite()
+        try {
+            output.write(stored.toString().toByteArray())
+            credentials.finishWrite(output)
+        } catch (failure: Exception) {
+            credentials.failWrite(output)
+            throw failure
+        }
     }
 
     private fun activeStorage() = preferences.getString("storage", "").orEmpty()
