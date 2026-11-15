@@ -67,6 +67,9 @@ val repositoryModule = module {
 
     // 提供商 api_key 落盘编解码（Android Keystore AES-256-GCM）
     single<ApiKeyCipher> { KeystoreApiKeyCipher() }
+    single<com.mine.minechat.core.domain.repository.MediaRepository> {
+        com.mine.minechat.core.repository.MediaRepositoryImpl(androidContext(), get())
+    }
 
     // 启动指针 DataStore（模型/助手/会话三指针，ChatSelection 消费）
     single<SelectionStore> { SelectionStoreImpl(get()) }

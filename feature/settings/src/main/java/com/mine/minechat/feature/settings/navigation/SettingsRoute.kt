@@ -6,6 +6,9 @@ import kotlinx.serialization.Serializable
 
 // 设置家族子页路由（主页是 home 容器的页签，无路由对象）
 
+@Serializable
+data object MediaSettingsRoute : NavKey
+
 // 偏好设置
 @Serializable
 data object SettingsPreferencesRoute : NavKey

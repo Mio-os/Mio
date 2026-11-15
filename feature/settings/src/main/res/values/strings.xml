@@ -240,4 +240,16 @@
     <string name="settings_chat_header_simple">简洁</string>
     <string name="settings_chat_header_normal">普通</string>
     <!-- 材质编辑器（P5） -->
+    <string name="settings_media_title">媒体中转</string>
+    <string name="settings_media_desc">生成图片保存位置和云端连接</string>
+    <string name="settings_media_gateway">网关 HTTPS 地址</string>
+    <string name="settings_media_code">一次性配对码</string>
+    <string name="settings_media_pair">连接网关</string>
+    <string name="settings_media_cloud_output">生成图片保存到云端</string>
+    <string name="settings_media_success">设置已保存</string>
+    <string name="settings_media_failed">媒体设置失败，请检查网关地址、配对码和网关状态</string>
+    <string name="settings_media_outbound_consent">允许指定 OpenAI 兼容接口通过限时链接读取所发送的图片。清空两项并保存可关闭。</string>
+    <string name="settings_media_outbound_endpoint">提供商完整请求端点</string>
+    <string name="settings_media_outbound_model">模型请求名</string>
+    <string name="settings_media_outbound_apply">保存图片 URL 授权</string>
 </resources>

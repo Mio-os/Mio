@@ -83,6 +83,8 @@ dependencies {
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
+    implementation(libs.okhttp)
     implementation(libs.coil.svg) // 富内容 ③：A 类快照 SVG 矢量解码（D12）
     implementation(libs.androidx.material3)
     implementation(libs.androidx.lifecycle.runtime.compose)

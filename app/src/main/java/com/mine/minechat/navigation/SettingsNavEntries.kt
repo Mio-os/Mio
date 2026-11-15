@@ -18,6 +18,8 @@ import com.mine.minechat.feature.datadetails.navigation.AssistantUsageRoute
 import com.mine.minechat.feature.datadetails.navigation.DataDetailsRoute
 import com.mine.minechat.feature.datamanage.DataManageScreen
 import com.mine.minechat.feature.datamanage.navigation.DataManageRoute
+import com.mine.minechat.feature.settings.MediaSettingsRouteContent
+import com.mine.minechat.feature.settings.navigation.MediaSettingsRoute
 import com.mine.minechat.feature.flow.FlowEditorScreen
 import com.mine.minechat.feature.flow.FlowListScreen
 import com.mine.minechat.feature.flow.navigation.FlowDetailRoute
@@ -188,6 +190,7 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
     entry<AssistantUsageRoute> {
         AssistantUsageScreen(onBack = { backStack.removeLastOrNull() })
     }
+    entry<MediaSettingsRoute> { MediaSettingsRouteContent(onBack = { backStack.removeLastOrNull() }) }
     entry<DataManageRoute> {
         DataManageScreen(onBack = { backStack.removeLastOrNull() })
     }
@@ -252,6 +255,7 @@ internal fun HomeSettingsSlot(
         onPresetClick = { pushSubPage(PromptInjectionRoute) },
         onDataUsageClick = { pushSubPage(DataDetailsRoute) },
         onDataManageClick = { pushSubPage(DataManageRoute) },
+        onMediaClick = { pushSubPage(MediaSettingsRoute) },
         onToolsClick = { pushSubPage(ToolsHubRoute) },
         onKnowledgeClick = { pushSubPage(KnowledgeRoute) },
         onSkillClick = { pushSubPage(SkillRoute) },

@@ -163,6 +163,14 @@ class MessagePartTypeCoverageTest {
     }
 
     @Test
+    fun `云端稳定图片引用经过消息映射原样读回`() = runBlocking {
+        val reference = "minechat-media://v1/storage-id/asset-id"
+        val image = ChatMessagePart.Image(reference)
+        val entity = image.toPartEntity("image-id", "message-id", 0)
+        assertEquals(image, entity.toPart())
+    }
+
+    @Test
     fun `未知 type 丢弃分片并留一行 W，已知分片零日志`() {
         val sink = CapturingLogSink()
         var unknown: ChatMessagePart? = null

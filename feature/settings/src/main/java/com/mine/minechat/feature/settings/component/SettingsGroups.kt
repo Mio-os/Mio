@@ -123,6 +123,7 @@ internal fun SettingsDataGroup(
     onDataUsageClick: () -> Unit,
     onDataManageClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onMediaClick: () -> Unit = {},
 ) {
     CardGroup(modifier = modifier, title = { Text(stringResource(R.string.settings_section_data)) }) {
         settingsEntryItem(
@@ -136,6 +137,12 @@ internal fun SettingsDataGroup(
             icon = AppIcons.Settings_Knowledge,
             headlineRes = R.string.settings_data_manage,
             supportingRes = R.string.settings_data_manage_desc,
+        )
+        settingsEntryItem(
+            onClick = onMediaClick,
+            icon = AppIcons.Settings_DataUsage,
+            headlineRes = R.string.settings_media_title,
+            supportingRes = R.string.settings_media_desc,
         )
     }
 }

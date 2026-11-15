@@ -82,7 +82,7 @@ internal object OpenAiStreamFormat : ChatStreamFormat {
                             })
                         }
                         else -> {
-                            val images = encodeImages(message)
+                            val images = imageUrls(message)
                             val clips = videos[index].orEmpty()
                             // 思考回传（DeepSeek 系思考模式多轮要求）：assistant 历史行带思考原文
                             if (message.reasoning.isNotEmpty()) put("reasoning_content", message.reasoning)
@@ -102,7 +102,7 @@ internal object OpenAiStreamFormat : ChatStreamFormat {
                                     images.forEach { img ->
                                         add(buildJsonObject {
                                             put("type", "image_url")
-                                            put("image_url", buildJsonObject { put("url", "data:${img.mime};base64,${img.base64}") })
+                                            put("image_url", buildJsonObject { put("url", img) })
                                         })
                                     }
                                 })

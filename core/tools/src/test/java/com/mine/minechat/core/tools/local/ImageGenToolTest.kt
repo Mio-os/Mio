@@ -253,15 +253,15 @@ class ImageGenToolTest {
     }
 
     @Test
-    fun `文件名格式 gen 前缀时间戳随机段与嗅探扩展名`(@TempDir dir: File) {
+    fun `文件名格式 gen 前缀完整哈希与嗅探扩展名`(@TempDir dir: File) {
         invokePrompt(buildTool(dir = dir), "a cat")
         val name = dir.listFiles()?.singleOrNull()?.name ?: error("应恰好落一个文件")
-        assertTrue(Regex("gen_\\d+_[0-9a-f]{4}\\.png").matches(name), "实际：$name")
+        assertTrue(Regex("gen_[0-9a-f]{64}\\.png").matches(name), "实际：$name")
     }
 
     @Test
     fun `JPEG 字节嗅探为 jpg 扩展名`(@TempDir dir: File) {
-        invokePrompt(buildTool(repo = FakeImageGenRepo(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1, 2)), dir = dir), "a cat")
+        invokePrompt(buildTool(repo = FakeImageGenRepo(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 2)), dir = dir), "a cat")
         val name = dir.listFiles()?.singleOrNull()?.name ?: error("应恰好落一个文件")
         assertTrue(name.endsWith(".jpg"))
     }

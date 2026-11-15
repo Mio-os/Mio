@@ -1,6 +1,7 @@
 package com.mine.minechat.feature.chat.message.parts
 
 import android.graphics.BitmapFactory
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -55,19 +56,30 @@ private fun imageAspectRatio(file: File): Float? {
 // 消息气泡里的图片附件：随宽度等比铺开、圆角裁切（用户消息靠右、助手靠左对齐）
 @Composable
 internal fun ImageAttachment(url: String, modifier: Modifier = Modifier, widthScale: Float = 1f) {
+    if (url.startsWith(com.mine.minechat.core.domain.repository.MediaReferencePrefix)) {
+        CloudImageAttachment(url, modifier)
+        return
+    }
     // ⚠ 经 localPathOf 解码：落库 url 是百分号转义形态，裸剥前缀 ⇒ 气泡图裂图
     val file = File(AttachmentPaths.localPathOf(url) ?: url)
     // 尺寸预定（r2）：首帧布局即最终高度；探不到退回原行为（零高 → 解码落地长出）
     val aspect = remember(file) { imageAspectRatio(file) }
-    AsyncImage(
-        model = file,
-        contentDescription = null,
-        contentScale = ContentScale.FillWidth,
-        modifier = modifier
-            .fillMaxWidth(AttachmentImageMaxWidthFraction * widthScale)
-            .then(if (aspect != null) Modifier.aspectRatio(aspect) else Modifier)
-            .clip(RoundedCornerShape(AttachmentImageCorner)),
-    )
+    Column(modifier) {
+        AsyncImage(
+            model = file,
+            contentDescription = null,
+            contentScale = ContentScale.FillWidth,
+            modifier = Modifier
+                .fillMaxWidth(AttachmentImageMaxWidthFraction * widthScale)
+                .then(if (aspect != null) Modifier.aspectRatio(aspect) else Modifier)
+                .clip(RoundedCornerShape(AttachmentImageCorner)),
+        )
+        if (aspect != null) ImageBase64Export(file.nameWithoutExtension) { target ->
+            file.inputStream().use { source ->
+                com.mine.minechat.core.domain.attachment.writeMediaBase64(source, target)
+            }
+        }
+    }
 }
 
 // 消息气泡里的文件附件：图标 + 文件名的小卡片（仅占位非交互）

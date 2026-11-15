@@ -87,7 +87,7 @@ internal object OpenAiResponsesStreamFormat : ChatStreamFormat {
             }
 
             else -> {
-                val images = encodeImages(message)
+                val images = imageUrls(message)
                 if (images.isEmpty() && message.texts.size <= 1) {
                     arr.add(textMessage(message.role, message.texts.firstOrNull().orEmpty()))
                 } else {
@@ -102,7 +102,7 @@ internal object OpenAiResponsesStreamFormat : ChatStreamFormat {
                                     add(
                                         buildJsonObject {
                                             put("type", "input_image")
-                                            put("image_url", "data:${image.mime};base64,${image.base64}")
+                                            put("image_url", image)
                                         },
                                     )
                                 }

@@ -310,4 +310,10 @@
     <string name="chat_flow_failed">失败</string>
     <string name="chat_flow_cancelled">已取消</string>
     <string name="chat_flow_interrupted">已中断</string>
+    <string name="image_base64_export">导出 Base64</string>
+    <string name="image_base64_exported">已导出 Base64</string>
+    <string name="image_base64_export_failed">Base64 导出失败</string>
+    <string name="image_cloud_retry">重新加载图片</string>
+    <string name="image_cloud_save_local">保存到本机</string>
+    <string name="image_cloud_saved">已保存到本机</string>
 </resources>

@@ -45,10 +45,16 @@ class ChatStreamRepositoryImpl(
     // 首字节前/进流后的停滞阈值（秒），仅为单测可注入；不传即生产行为
     private val idleTimeoutBeforeFirstByteSeconds: Long = IdleTimeoutBeforeFirstByteSeconds,
     private val idleTimeoutStreamingSeconds: Long = IdleTimeoutStreamingSeconds,
+    private val media: com.mine.minechat.core.domain.repository.MediaRepository? = null,
 ) : ChatStreamRepository {
 
     // 共享连接池派生：建连/写超时沿用基座，读超时作停滞看门狗（进流后由 stream 收窄）
     private val client = http.derived(readTimeoutSeconds = idleTimeoutBeforeFirstByteSeconds)
+    private val mediaClient = http.derived(idleTimeoutBeforeFirstByteSeconds) {
+        interceptors().clear()
+        followRedirects(false)
+        retryOnConnectionFailure(false)
+    }
     private val nativeClient = http.derived(idleTimeoutBeforeFirstByteSeconds) {
         followRedirects(false)
         retryOnConnectionFailure(false)
@@ -133,8 +139,16 @@ class ChatStreamRepositoryImpl(
             emit(ChatStreamEvent.Failed("内置搜索与自定义工具选择配置冲突"))
             return@flow
         }
-        val wire = format.buildRequest(request.withImageCapability())
-        val call = (if (native != null) nativeClient else client).newCall(wire)
+        val images = try {
+            request.withImageCapability().prepareMediaUrls(media)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            emit(ChatStreamEvent.Failed("图片中转失败，请检查网关连接和图片格式"))
+            return@flow
+        }
+        val wire = format.buildRequest(images.request)
+        val call = (if (images.signed) mediaClient else if (native != null) nativeClient else client).newCall(wire)
         val job = currentCoroutineContext().job
         // 取消看门狗：收集器被取消时立即 call.cancel() 掐 socket，唤醒阻塞中的读
         coroutineScope {

@@ -35,7 +35,7 @@ val networkModule = module {
     single { HttpClients(get()) }
     single<OkHttpClient> { get<HttpClients>().base }
     single<WebSearchRepository> { WebSearchClient(get()) }
-    single<ChatStreamRepository> { ChatStreamRepositoryImpl(get()) }
+    single<ChatStreamRepository> { ChatStreamRepositoryImpl(get(), media = getOrNull()) }
     single<RemoteModelRepository> { RemoteModelRepositoryImpl(get()) }
     single<EmbeddingRepository> { EmbeddingRepositoryImpl(get()) }
     single<RerankRepository> { RerankRepositoryImpl(get()) }

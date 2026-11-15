@@ -40,6 +40,7 @@ fun SettingsScreen(
     onPresetClick: () -> Unit = {},
     onDataUsageClick: () -> Unit = {},
     onDataManageClick: () -> Unit = {},
+    onMediaClick: () -> Unit = {},
     onToolsClick: () -> Unit = {},
     onKnowledgeClick: () -> Unit = {},
     onSkillClick: () -> Unit = {},
@@ -65,6 +66,7 @@ fun SettingsScreen(
         onPresetClick = onPresetClick,
         onDataUsageClick = onDataUsageClick,
         onDataManageClick = onDataManageClick,
+        onMediaClick = onMediaClick,
         onToolsClick = onToolsClick,
         onKnowledgeClick = onKnowledgeClick,
         onSkillClick = onSkillClick,
@@ -92,6 +94,7 @@ private fun SettingsScreenContent(
     onPresetClick: () -> Unit,
     onDataUsageClick: () -> Unit,
     onDataManageClick: () -> Unit,
+    onMediaClick: () -> Unit = {},
     onToolsClick: () -> Unit,
     onKnowledgeClick: () -> Unit,
     onSkillClick: () -> Unit,
@@ -142,6 +145,7 @@ private fun SettingsScreenContent(
             SettingsDataGroup(
                 onDataUsageClick = onDataUsageClick,
                 onDataManageClick = onDataManageClick,
+                onMediaClick = onMediaClick,
             )
             SettingsDebugGroup(
                 onNetcaptureClick = onNetcaptureClick,

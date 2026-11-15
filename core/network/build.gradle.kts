@@ -18,6 +18,7 @@ android {
 }
 
 dependencies {
+    implementation("com.fasterxml.jackson.core:jackson-core:2.22.3")
     api(project(":core:domain"))
     api(project(":core:model"))
 

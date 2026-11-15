@@ -157,7 +157,7 @@ val appModule = module {
             hanimeTools(get(), get()) + webGrabTools(androidContext()) +
             knowledgeTools(get(), get(), get(), get(), get()) +
             workenvTools(get(), get(), get(), get(), get()) +
-            imageTools(get(), get(), get(), get(), get(), get(), File(androidContext().filesDir, AttachmentRepository.UploadDirName)) +
+            imageTools(get(), get(), get(), get(), get(), get(), File(androidContext().filesDir, AttachmentRepository.UploadDirName), get()) +
             // 视觉通道：read_image（相对路径按文件目录 + 上传目录解析；降采样产物落 cache）
             ReadImageTool(
                 bases = listOf(androidContext().filesDir, File(androidContext().filesDir, AttachmentRepository.UploadDirName)),

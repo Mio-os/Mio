@@ -261,6 +261,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │       ├── ToolResultPaging.kt     · 工具文本分行分段策略（纯函数 JVM 可测）：toolLineOffsets（行起始表含末位）/ 页 = 300 行或 2 万字符取先到 / 单行永不拆页 / 启用门槛 2 万字符 / 美化门槛 20 万字符
 │   │       │   │       ├── ToolDiff.kt           · 识别支持的工具并解码参数，产出截断的差异内容和完整计数。
 │   │       │   │       ├── ToolDiffBlock.kt       · 工具 diff 渲染件（同方案）：ToolDiffBlock 红绿行块——全宽背景 + 行首 +/- 符号 + 等宽 12sp/16sp + 横向滚动〔IntrinsicSize.Max 钉列宽防锯齿〕，容器复用 codeBlock 风格槽同质感同圆角，长按复制〔「已复制」绿条通道对齐代码块〕，截断尾注 + 覆盖写标注（Kind 派生）；DiffLineRow 行件自管色（按行种类读红绿档，调用点零颜色知识）；ToolDiffBadge 行尾徽章（labelSmall 染色、零值省略、不撑行高）；配色 = ExtendColors 红绿档 slot1 底 + slot8 字〔明暗同索引对称，零新增色板〕）
+│   │       │   │       ├── CloudImageAttachment.kt · 云图预览、续签、本机保存和导出入口。
+│   │       │   │       ├── ImageBase64Export.kt · 系统文件选择及流式 Base64 导出。
 │   │       │   │       ├── AttachmentContent.kt    · 附件渲染（图片等比铺开 + 文件卡片；气泡图 Coil model 经 localPathOf 解码——裸剥前缀会裂转义扩展名图；**尺寸预定 2026-10-18 跳变修**：AsyncImage 解码前零高 = 内容事后长出可见跳动，本地文件 BitmapFactory 只解 bounds（亚毫秒）+ LruMap 64 路径缓存拿宽高比先 aspectRatio 占位，首帧即最终高度，探不到退原行为）
 │   │       │   │       ├── SummaryBlock.kt     · 压缩摘要卡（方案 → design/功能/上下文压缩/方案.md）：只读卡片——Settings_ContextCompress 图标 +「上下文摘要」+ ≈N token（estimateTokens 现算）+ 右箭头展开收起（rememberSaveable；二十一拍展开 = rememberReadingToken(active = expanded && userToggled)，流式期不被下一 chunk 拽走；userToggled 防进程重启后把恢复的展开态误当读位），hint 恒显，展开后 TextPart 渲染摘要正文（三开关与气泡同源；外观走表面风格槽 summary）；⚠ 永不接删除等写操作（parent_id CASCADE 连带删整段下游 = 唯一丢用户数据处，见 MessageActions 特判）
 │   │       │   │       ├── ChatPartsDimens.kt    · 内容块共享尺寸
@@ -461,6 +463,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── java/com/mine/minechat/feature/settings/
 │   │       │   ├── SettingsUiState.kt · 设置状态：colorMode + themeId/dynamicColor/customThemes + fontGroupId + 偏好开关面（含 mermaid/richHtml 富内容两门，T8）
 │   │       │   ├── SettingsViewModel.kt · 设置 VM：读 themeSettings/effectSettings/preferenceSettings/fontSettings + 各 set（含 onRichHtmlToggle 富内容 B 门）+ 自定义主题保存/删除
+│   │       │   ├── MediaSettingsScreen.kt · 网关配对、生成去向和图片 URL 授权。
 │   │       │   ├── SettingsScreen.kt · 设置主页内容（home 的「设置」页签，由 app 壳经 HomeScreen(settingsSlot) 注入）：钉死顶栏（component/SettingsTabTopBar）+ 滚动列首用户头（component/SettingsUserHeader）+ 五大分区分组气泡（服务配置在 component/SettingsServiceGroup，通用/功能/数据/调试四气泡在 component/SettingsGroups）；不套 SettingsPage 骨架、不铺底色（底色归页签容器）；2026-10-19 ③起底栏悬浮盖板——本页内容全出血铺到屏底从栏底滚过，收 bottomOverlayInset（app 壳经接缝传入的悬浮栏总高）垫滚动末端内衬；18 子页各自套 SettingsPage 骨架（含全局配置 feature:globalconfig / 语音 feature:voice / 技能 feature:skill 三页〔skill M6〕）
 │   │       │   ├── SettingsPreferencesScreen.kt · 偏好设置首页：五入口（外观/聊天/**布局**/通用/调试）融合成一个气泡 → 各自子页（布局 2026-10-24 新增，位置 = 聊天下方、通用上方，图标 AppIcons.Layout，副标题「组件的形式以及布局方式」；调试入口图标 = AppIcons.Settings_Developer，2026-10-24 起换源 developer_tiaoshi.svg）
 │   │       │   ├── PreferenceLayoutScreen.kt · 偏好·布局子页（2026-10-24）：分区「主页面」→ 顶栏布局两档滑动胶囊（简洁默认 / 普通）；简洁 = 悬浮圆底盘按钮 + 吃「毛玻璃效果」闸，普通 = 现行标题顶栏
@@ -1176,6 +1179,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── RerankRepository.kt · 排序精排接口：rerank(provider,modelName,query,documents,topN) → List<RerankHit> 降序（可选增强——失败调用方降级纯向量结果，实现见 core:network）
 │   │   │   │   └── MobileStatusRepository.kt · 无障碍状态口（Mobile use）：accessibilityEnabled Flow（服务生命周期 + 系统设置双源）+ captureReady Flow（M2 视觉通道）+ adbState Flow（M3 ADB/Shizuku 三态，MobileAdbState 枚举住本文件）+ requestAdbPermission() + suspend refresh()；实现在 core:mobile，唯一消费方 = feature:tools Mobile use 设置页
 │   │   │   │   ├── ReplyImageRepository.kt · 回复去重预约与同回复图片追加接口。
+│   │   │   │   ├── MediaRepository.kt · 媒体去向、网关配对和读写端口。
 │   │   │   │   ├── ImageGenerationRepository.kt · 生图接口（2026-10-18 图片生成 M1，仓库接口第 17 个）：generate(provider,modelName,prompt) → ByteArray 图片字节（OpenAI 兼容 POST {base}/images/generations 恒两键 {model,prompt}；b64 直解码 / url 经同一 client 下载——签名 URL 有时效拿到字节才算成功；失败抛可读异常由工具层转 ❌ 文本，实现见 core:network）
 │   │   │   │   ├── TtsRepository.kt · 语音合成接口：synthesize(provider,modelName,voice,text,responseFormat,protocol,instruction) → ByteArray 音频字节。**只走云端 HTTP**（不自带本地引擎，用户自部署填自己 baseUrl 即同一入口）；**protocol** = 协议族（OpenAI 兼容 = 四键 JSON 二进制直返；MiMo = chat/completions + `audio` 键回 JSON base64，2026-11-04 官方文档确认）；**instruction** = 风格指令（MiMo 的 `role:user` 消息，空 = 整条不发；目标文本另走 assistant，两者不可互换）；返回字节而非文件（载体现实至少六种：二进制/JSON base64/JSON hex/SSE 分片/NDJSON/裸 PCM，统一成字节后播放层只认一种）；**本层不截断文本**（上游硬上限 OpenAI 4096 / 硅基流动 128000，静默截断丢内容且用户无从知晓，责任在调用方）；失败抛可读异常（实现见 core:network 的 voice/）
 │   │   │   │   ├── WorkEnvRepository.kt · 工作区接口：workEnvs Flow（createdAt 倒排）+ getById（meta 损坏=null）/create(id=UUID)/rename/**setRootfsId/getRootfsId（M3 容器绑定读写两腿：''=跟随默认，不校验目标在装——悬空由 shell 前置报错）**/delete（递归删整目录，不回清助手绑定列）；助手软引用——删工作区不动绑定列，工具查不到报「已删除」（实现见 core:workenv）
@@ -1186,6 +1190,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   └── AttachmentRepository.kt · 附件垃圾回收接口：clearPending()（待发目录整目录盲删——按定义那里的文件不被任何消息行引用）+ sweepOrphans(keepYoungerThanMs)（已发目录「目录枚举 − message_part 引用集」差集清扫；⚠ 引用集必须单表无 JOIN 查询——JOIN 会缩引用集删活文件）；年龄闸 5min（挡「改名完成但行未落库」，promote 后须 setLastModified）；目录名常量 UploadDirName/PendingDirName
 │   │   │   ├── attachment/         · 附件路径工具 + 文件归一化判定层（纯 JVM，无 Android 依赖）
 │   │   │   │   ├── GeneratedImageFiles.kt · 生成图片格式识别与附件写入。
+│   │   │   │   ├── ImageBytes.kt · 单次写入图片源与 SHA-256 本机原件提交。
+│   │   │   │   ├── MediaBase64.kt · 流式裸 Base64 编码。
 │   │   │   │   ├── AttachmentPaths.kt · localPathOf(url)：落库 url（Uri.fromFile 的 file:// 形态，含百分号转义）→ 本地绝对路径；⚠ 用 java.net.URI 而非 URLDecoder——「+」在物理名里合法，URLDecoder 会解成空格 ⇒ 差集判定误判成孤儿删掉活文件；非 file 协议返 null；URI 解析失败退回裸剥前缀（宁可少收一个垃圾，不可误删一个真文件）；单测同模块同包（AttachmentPathsTest 6 例）
 │   │   │   │   └── filekind/       · **文件归一化判定层**（2026-11-13 附件归一化：全链路「这是什么文件」的唯一权威，聊天附件与 workenv 工具面共用；三源合判 = 魔数 → 扩展名全量表 → 内容扫描，安全不变式 = **Text 型须头块无 NUL 才进文本通道**〔git/VS Code 同款〕，二进制永不进文本通道）
 │   │   │   │       ├── FileKind.kt · 归一化八型枚举（Text/Image/Video/Audio/Pdf/Office/Archive/Binary——型即策略：Text 独占文本通道、Image 走 vision、其余占位符）+ 中文型名 label（占位符与可读错误共用）+ defaultMime（魔数未中时 best-effort）+ FileFormats.fmtBytes 字节人性化
@@ -1402,6 +1408,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ToolLoopBudgetTest.kt · 轮间预算估算器单测 7 例：增量口径算术 / provider 未回报走兜底 / 兜底口径算术 / 触发线 = 窗口 × 0.8 / 三家上下文超限文案全认 / 普通失败（断流·超时·空响应）不误认 / chars↔token 同尺
 │   │       │   │   └── ToolLoopCompactorTest.kt · 轮间瘦身不变量单测 7 例：清旧只动文本（条数/配对/nativeBlocks 原样）/ nativeBlocks 不被清旧碰 / tool 消息不多于保留数恒等返回 / 切分 system 保住 + 尾部不切孤儿 / 边界落 tool 上前移吃进 assistant 伙伴 / body 不足不切 / 组装 = system + user 摘要行 + tail 原样
 │   │       │   ├── attachment/
+│   │       │   │   ├── MediaBase64Test.kt · 编码填充、缓冲边界与解码对拍。
 │   │       │   │   ├── AttachmentPathsTest.kt · 附件路径解码单测 6 例（与 AttachmentPaths 同包）：裸路径原样 / %20 空格解码 / 中文扩展名百分号解码 / ⚠「+」不被当空格（裸形与 %2B 形各一）/ 非 file 协议（https·content·空串）→ null / 裸空格非法 URI 退回剥前缀；口径钉死防真被引用的附件被当孤儿删掉（丢用户数据）
 │   │       │   │   └── filekind/
 │   │       │   │       ├── FileClassifierTest.kt · 判定器契约 15 例：裁定三规则逐条钉（魔数赢改名 mp4→Video / ftyp 三品牌分型 / MPEG-TS 三点与 TypeScript 后缀不冲突 / zip 族细分 docx·apk·伪装 txt 仍 Archive / 干净文本按后缀 / NUL 降级 Binary / 空文件按后缀 / 未知后缀扫描双向 / 控制字符率边界）+ kindByExtension 大小写与八型全可达 + svg·svgz·ts·mts 归属稳定
@@ -1657,6 +1664,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── chat/ChatRequestMedia.kt · 图片输入能力过滤与占位、请求级 MP4 容量限制、最新用户轮优先与 Base64 编码
 │   │   │   ├── chat/ChatStreamFormat.kt · 流式协议抽象（internal interface：buildRequest/accumulateToolCalls/parseDelta/parseUsage/marksStreamEnd（本轮语义结束哨兵，默认 false——Claude 走 message_stop 不需实现）+ 共享助手 streamJson/ToolCallAcc 累加器（含 **thoughtSignature** 槽——Gemini part 级签名，其余协议恒 null）/图片编码/URL 拼接）
 │   │   │   ├── chat/DeltaContentParsers.kt · 各 wire 格式 delta 内容路由（思考+正文分流）**唯一权威源**（2026-11-06 自三 format 拆出，按接口格式分节；新变体 = 加一条探测 + 一条样本单测）——**Chat Completions**（openAiDeltaEvents）：reasoning_content→reasoning 兄弟字段按序探测 + content 形状分流（字符串=正文；数组=Mistral 块列表：thinking 块取 thinking[].text、text 块取 text、未知块跳过，过渡帧思考块与正文块同帧保序）；**Responses**（openAiResponsesThinkingDelta）：reasoning_summary_text/reasoning_text.delta 事件 type 收口，非思考事件返 null 交回格式侧继续分派；**Gemini**（geminiPartEvents）：part 级路由——thought 字符串形（3 系）即思考、thought 布尔形（2.5）text 即思考、无 thought 的 text 是正文；**Claude 不在本表**（思考是块通道，权威源在 ClaudeStreamFormat.accumulateNativeBlocks + claudeNativeBlockOf，签名须原样回传）；Gemini ThinkProbe 取证日志与辅助函数随路由迁入本文件（TODO(debug) 结案后删）
+│   │   │   ├── chat/ChatMediaUrls.kt · 已授权端点的图片短链请求组装。
 │   │   │   ├── chat/OpenAiStreamFormat.kt · OpenAI 兼容 SSE 实现（地址与鉴权走 `transport/Endpoint` + `transport/Auth`（Bearer）；请求体/tools function 包装/tool_calls 分片累积/usage 含缓存命中/finish_reason 结束哨兵 marksStreamEnd（正则匹配，不为热点路径加 JSON 解析）；**assistant 历史行思考回传开时带 reasoning_content（纯文本轮与工具轮两形态，2026-11-10）**；delta→事件委托 DeltaContentParsers（含 Mistral content 数组块）；请求体尾部 deepMerge extraBody）
 │   │   │   ├── chat/OpenAiResponsesStreamFormat.kt · OpenAI **Responses API**（`POST /responses`，2026-10-31）：请求体专有骨架（`input[]` 平铺项 / 扁平 tools（name 与 type 同级）/ `store:false` 无状态全量回放 / `max_output_tokens` / 顶部 `reasoning` 由思考模板注入）；input 映射——system·user 文本或 `input_text`+`input_image` 数组、assistant 文本独立消息项 + 每个工具调用拆成 `function_call` 项（call_id/name/arguments）、工具结果 `function_call_output`；流式——思考事件先走 DeltaContentParsers（`response.reasoning_summary_text.delta`/`reasoning_text.delta`→思考）、`response.output_text.delta`→正文、`response.completed`/`incomplete`→Done（无 `[DONE]` 哨兵）、`error`/`response.failed`→Failed；工具调用按 `output_index` 归并（output_item.added 起槽 → function_call_arguments.delta 拼参 → done 的整串覆盖分片）；usage 取 `response.usage.input_tokens/output_tokens/input_tokens_details.cached_tokens`
 │   │   │   ├── chat/ClaudeBetaHeaders.kt · Claude **思考类 beta 能力 ⇒ `anthropic-beta` 头**的配对推导（2026-10-13）。官方把「前缀绑定」与「进度更新摘要」做成**字段 + beta 头成对**（缺头即 400 `That setting requires the \`thinking-binding-controls-2026-08-01\` value in the \`anthropic-beta\` header.`），而本项目思考配置是**用户自由书写的 JSON 模板**、没有「头」这个编辑面 ⇒ 用户照文档写对字段也必 400；此处把配对一处收口：模板真用了 `thinking.block_binding`（且非 null）→ 加 `thinking-binding-controls-2026-08-01`，`thinking.display == "updates"` → 加 `thinking-display-updates-2026-08-18`，两者并存逗号合并，**都不需要则一个头都不发**（不改多数用户的请求形状）。⚠ 实测边界：Merge 网关**不透传该头**（用「必须带头否则 400」的 `display:"updates"` 判别：无头亦 200、bogus 值亦 200）⇒ 配对逻辑**只有文档依据、未能端到端验证**
@@ -1673,6 +1681,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── http/HttpClients.kt · 全应用唯一 OkHttp 装配点（base = ConnectionPool(5,5,MINUTES) + NetworkDebugInterceptor + connect 30s/write 30s/read 60s 兜底；derived(readTimeoutSeconds){…} 经 newBuilder() 派生（共享池与 Dispatcher 只覆写读超时——读超时强制逐站点声明）；core:tools/Coil 按 OkHttpClient 类型取 base 自行派生（无编译期依赖））
 │   │   │   ├── embedding/EmbeddingRepositoryImpl.kt · 文本嵌入客户端（RAG，拍板 5 一期仅 OpenAI 兼容 POST {base}/embeddings：{model, input[], dimensions?}——null 不写键；地址与鉴权走 `transport/Endpoint` + `transport/Auth`，私有 baseUrl/post 已删；data[] 按 index 排序保序；读超时 60s；非 2xx/非 JSON 抛友好异常，错误前缀由 label 参数给）
 │   │   │   ├── embedding/RerankRepositoryImpl.kt · 排序精排客户端（POST {base}/rerank：Jina/SiliconFlow 同款 {model, query, documents, top_n}；地址与鉴权同嵌入走 `transport`；results[] 按 relevance_score 降序；失败抛异常=调用方降级纯向量，不配置零调用）
+│   │   │   ├── imagegen/StreamingImagePayload.kt · 增量读取生图 JSON 和解码流。
+│   │   │   ├── media/MediaGatewayClient.kt · 版本 1 媒体网关的认证 HTTP 客户端。
 │   │   │   ├── imagegen/ImageGenerationRepositoryImpl.kt · 生图客户端（2026-10-18 图片生成 M1，POST {base}/images/generations：地址与鉴权走 `transport/Endpoint` + `transport/Auth`，私有 baseUrl 已删；请求体恒两键 {model,prompt}——最小请求=最大兼容不发 size/n/response_format；双形双载体解析 parseImagePayload 纯函数：OpenAI data[].b64_json|url + SiliconFlow images[].url，多张防御收首、b64 优先 url；url 载体经同一 client GET 下载为字节（签名 URL 有时效，拿到字节才算成功）；读超时 120s（生图 5~60s 常态）；非 2xx/缺字段/解码失败抛可读异常——错误文本会进模型可见面）
 │   │   │   ├── voice/TtsRepositoryImpl.kt · 语音合成客户端（云端 HTTP，**按协议分派**：OpenAI 兼容 = L1 配置级 POST {base}/audio/speech 四键 {model,input,voice,response_format}，不发 speed/instructions，voice 空省键，二进制直返；**MiMo（2026-11-04，2026-11-12 按官方文档修角色）= chat/completions**——**目标文本住 `role:assistant` 消息**（官方硬规则：放 user 会被当「指令」而非播报内容）、可选风格指令住前一条 `user` 消息（空则整条不发）、音色/容器进顶层 `audio` 键、`stream:false` 显式非流式〔`buildMiMoTtsBody` 纯函数〕，响应 `choices[0].message.audio.data` base64 经 `parseMiMoTtsAudio` 解码，缺键/非 JSON 给可读错误而非把 JSON 当音频；地址/鉴权/判错全走 `transport` 三件，未新增 transport·codec 件；非 2xx 先读文本再吐人话；读超时 60s；只做非流式，不做文本截断〔截断责任在调用方〕）
 │   │   │   ├── debug/NetworkLogStore.kt · 网络抓包内存存储（StateFlow 环形缓冲：条数 50 + **正文总字符预算 800 万**双闸，`trimNetworkLogs` 纯函数从最旧挤且至少留 1 条；`bodyCharsOf` = 请求体 + 响应体**共用同一本账**——响应体接线不放开总预算，只挤出更旧的条目）
@@ -1703,6 +1713,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── chat/ClaudeBlockOrderTest.kt · Claude **块序保真**回归 10 例（2026-10-13）。官方：最新 assistant 消息内 thinking 块的序列必须与模型生成时一致，**不得重排**、编辑或部分丢弃（含 redacted_thinking）。与 ClaudeThinkingBlockTest 的分工：那个管**块内容**，这个只管**块序列**，两者独立失效故独立成文件。用例：块序按 content_block_start 的 **index** 记录 / **交错回合不被重排**（text,thinking,tool_use 原样保留——按类型分组输出会改写成 thinking,text,tool_use ⇒ 400）/ 多段思考与工具交错全部保序且签名各自归位 / redacted_thinking 参与块序 / 块序缺失时退回专有块-正文-工具 / **块序未覆盖的尾块仍发出不得丢弃**（partially drop 同样违规）/ 别家协议块不参与回放 / 重复 start 不重复计数 / **块 start 乱序到达仍按 index 还原真实位次** / 多段正文槽位共享合并正文且内容不丢
 │   │       ├── chat/GeminiFunctionResponseTest.kt · Gemini **工具结果消息形态**回归 4 例（2026-10-13，**真机实证**）。用真 key 打 `generativelanguage.googleapis.com` 得到两条硬结论：① `role` 必须是 `user`，写 `function` 即 400（`Role 'function' is not supported`）；② `functionResponse.name` 必须是**函数名**，空名即 400（`function_response.name: Name cannot be empty.`），拿调用 id 充数同样不对。用例：role 必须是 user 而非 function / name 用函数名而非调用 id / 响应体原样放 result 键 / toolName 缺失时退化为空串不崩溃
 │   │       ├── chat/GeminiThoughtSignatureTest.kt · Gemini `thoughtSignature` **往返**回归 13 例（收侧 accumulateToolCalls + 发侧请求体两端同钉——只钉一端会漏「收对了但发丢了」，而 400 恰由发丢了触发）：单个 FC 签名收下 / **并行只有第一个带签名、第二个保持 null** / 签名落在空 text 部件时回填首个缺签名者 / **同 chunk 内联签名优先、孤儿不得错配给第二个并行调用**（防伪造出第二个签名）/ 顺序多步各自保留 / 非 Gemini 网关无签名字段 / 签名写回 model 消息的 functionCall part / 并行回传时只有第一个 part 带键 / **Gemini 3 缺真签名时首个 FC 补占位值 `skip_thought_signature_validator`、后续并行 FC 不补** / 有真签名不被覆盖 / **2.5 系不注入占位值**（签名可选）/ 非 gemini-3 模型名不注入 / 纯文本消息不受影响
+│   │       ├── imagegen/StreamingImagePayloadTest.kt · 大 Base64、URL 及截断响应合同用例。
 │   │       ├── imagegen/ImageGenParseTest.kt · 生图响应解析 + 请求体契约单测（9 例，2026-10-18）：data b64 解码 / data url 收址 / 同项 b64 与 url 并存 b64 优先 / data 多张收首 / images 形（SiliconFlow）收首 / data 空 url 跳过落 images 形兜底 / 缺字段抛可读异常（错误文本进模型可见面须可转述）/ 非法 b64 抛可读异常 / 请求体恒两键 {model,prompt}（D3 最小请求契约，多余键不发）
 │   │       ├── voice/TtsBodyTest.kt · TTS 请求体契约单测 8 例（钉「最小请求 = 最大兼容」这条 L1 能被任意兼容层吃下的前提）：四键齐全且字段名符合契约 / **恰好四键不多发**（speed 各家默认语速不同、instructions 仅 gpt-4o-mini-tts 系支持，多发即部分兼容层 400）/ voice 为空省略该键而非空串 / voice 纯空白同样省略（isNotBlank 非 isNotEmpty）/ response_format 由调用方决定原样透传（OpenAI 六种 vs 硅基流动四种，本层不做白名单）/ 长文本原样透传不截断（截断责任在调用方）/ 引号换行反斜杠安全转义且序列化后仍是合法 JSON / 纯数字文本仍是字符串不是数字字面量
 │   │       ├── voice/MiMoTtsTest.kt · MiMo TTS 契约 11 例（2026-11-04 立项，2026-11-12 按官方文档修角色）：**目标文本住 assistant 且绝不落 user** / 无指令时 messages 只有一条 assistant / 有指令时 user 在前·assistant 在后且内容各归各 / 音色与格式进顶层 audio 键（input·response_format 键不得出现）/ 音色空省键 / `stream:false` 显式非流式 / base64 响应解码 / 非 JSON·缺音频字段·坏 base64 三类可读错误 / 两协议默认格式各归各（mp3 vs wav）
@@ -2163,6 +2174,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── VoiceProfilesRepositoryImpl.kt · 语音配置实现（M5：**存储 = provider + model**；**只认 `kind=VOICE` 的 provider**——按 (baseUrl, apiKey) 在其内复用、新建也写 VOICE，聊天 providers 永不被匹配/改写；语音参数写 model.capability_config（protocol/path/voice/**instruction**/format/maxCharsPerSegment——`instruction` 2026-11-12 新增，缺键读回空串 = 不发 user 消息，零迁移）；**启用中标志（enabled）读写 model.enabled 列**，不进 capability_config；删配置只回收 VOICE 无主 provider；profile 读回由两表现拼，网络层形状不变）
 │   │       ├── security/ApiKeyCipher.kt · api_key 落盘编解码（接口 + Android Keystore AES-256-GCM 实现：密钥不可导出、`enc:v1:<base64(iv||ct)>` 落盘、无前缀旧明文兼容读、解密失败回空串+日志）
 │   │       ├── SpeechSoundCacheImpl.kt · 朗读音频缓存实现（落 **cacheDir/tts**——派生数据，系统可随时清 = 免费失效兜底，不自写 LRU）：read 不存在/空文件/IO 失败**一律返 null 当 miss 绝不抛**（否则首次朗读必失败）；write 走临时文件+改名（读者看不到半截），失败静默（缓存写不进不该让朗读失败）；**fileFor**（2026-11-04）= 已落盘文件路径（isFile 且长度 > 0，空文件同 read 当 miss——播放器拿零长度文件会报错）；不做容量管理（与系统清理抢地盘属过度设计）
+│   │       ├── MediaRepositoryImpl.kt · 网关配置、保存、短链与本机原件映射。
 │   │       ├── ReplyImageRepositoryImpl.kt · 自动生图回执与原回复图片事务。
 │   │       ├── AttachmentRepositoryImpl.kt · 附件垃圾回收实现（Android library 侧唯一需 androidContext() 者）：clearPending 删 cacheDir/pending 全部文件 + 清 camera_* 残留；sweepOrphans = loadAllAttachmentPaths 经 localPathOf 解引用集 → 比 filesDir/upload 枚举，未引用且 mtime 早于 cutoff（年龄闸）者删；文件 IO 在 Dispatchers.IO
 │   │       └── di/RepositoryModule.kt · repositoryModule：绑定 domain 接口→实现 + includes(database/dataStore/network)；ApiKeyCipher 单例（Keystore），Provider/VoiceProfiles 两实现共用；SelectionStore 单例（ChatSelection 消费，启动指针 DataStore）；Assistant/Session/Message 三实现均注入 AttachmentRepository——五条 FK 级联删除路径事务后补 sweepOrphans；Message/Provider/Model 三实现均接 RoomTransactionRunner(get())（删除与软引用清扫必须同事务）；MessageRepositoryImpl 另注子代理孤儿扫除口（v36：{ get<SessionRepository>().sweepOrphanChildren() }）；AutomationRepository 绑定（taskDao/runDao 两参）；schedule 存档注册已退役（schedule_* 工具切 AutomationRepository）；**SessionForkRepository 绑定 SessionForker（2026-11-09 分叉/窗口 fork）**
@@ -2410,6 +2422,14 @@ MineChat/  (D:\Mine\MineChat)
 │       └── src/androidTest/java/com/mine/minechat/core/designsystem/component/
 │           └── SharedComponentsSmokeTest.kt · 共享件渲染冒烟 6 例（JUnit4）：EntityCard 渲染与「更多」不穿透 onClick · ModelCard · ModelSelectMenu **同名提供商不合并成组**（重名回归钉，2026-11-11 随组件统一自 ModelSelectSheet 版平移——计数「OpenAI」段头 = 2）· CursorFollowTextField snapshotFlow 上报 · EntityOptionRow 名称渲染与整行点击回调；口径 = 假状态渲染不崩 + 关键节点在，不测像素（视觉归 @Preview）
 │
+├── gateway/                       · 独立 HTTP 服务
+│   └── media/                     · 图片上传、短链签发和对象运营账本
+│       ├── Dockerfile             · 参考网关容器
+│       ├── requirements.txt       · ASGI 与 S3 SDK 依赖
+│       ├── gateway.py              · 网关协议、SQLite 账本和临时对象清理
+│       ├── storage.py              · R2、AWS S3 和自定义 S3 适配
+│       ├── probe.py                · 真实桶部署探针
+│       └── test_gateway.py         · 网关协议与三套预设的签名用例
 ├── design/                         · 文档与素材区（六文体分类与目录归属权威 = design/claude/docs-rules.md；根目录只许存量散件 svg_to_path.py，禁止新增散件；列举档位按 docs-rules.md §4.2，草稿区素材增删不触发同步）
 │   ├── claude/                     · 权威详版规则区（根 CLAUDE.md 只留铁律速览 + 按需读取路由；细节禁止回填根文件）
 │   │   ├── architecture.md         · ★ 架构权威详版（分层 / 依赖方向 / app+feature+core 模块包结构 / DB 预览期破坏性口径 / 包前缀速查）
@@ -2431,6 +2451,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── 后台中心实现.md           · ★ 后台中心成品实现（聊天页右上角入口两形态 + 徽章口径 + 三行菜单与状态列规则；三弹窗：子代理/后台任务/记忆沉淀〔**2026-11-09 面板分家：列本会话 MEMORY 沉淀子会话（公共 MemorySessionList 平铺会话列表，点行进子会话页），run 账本行退役**；无全局块·无状态行·无重试〕；数据源与重试归属）
 │   │   ├── Harness会话权限实现.md · 会话权限成品规则与真机验收清单
 │   │   ├── 自动化任务实现.md · 触发来源、沉淀范围、轮次游标与 CRON 计划时间。
+│   │   ├── 公共媒体转换实现.md     · 图片媒体层实现、网关部署合同和用户验收清单。
 │   │   ├── 工作环境实现.md           · ★ WorkEnv 成品实现（文件面 L0/L1 + Linux 面 L2 + 多容器 M3 现在形：三层能力 / 目录树即真相·两级绑定 / 容器登记表与安装链 / proot 执行链·绑定解析 / 审批闸门 / 十三件套工具（含 T1 后台作业四件套 bg_run/status/output/cancel：唯一注册表·独立通道·cancel·完成时落盘 bg/）/ UI 三页 / 护栏知情项 / 文件索引）
 │   │   ├── 技能实现.md               · ★ Skill 成品实现（2026-11-10：全局文件资产 filesDir/skills + Agent Skills 开放标准宽容子集 / 三条通道——skill 工具宿主直读 L2、workenv skills/ 第三根 L3 读写、proot /skills bind 脚本原地执行 / 模块与接线 / 安全模型〔审批+围栏，技能无安装门与插件分界〕/ 后续增量 T6.4）
 │   │   ├── 子代理会话实现.md         · ★ 子代理成品实现（隐藏普通会话 + parentSessionId / 能力与配置继承但不继承父数据 / SessionTurnService·HeadlessTurnRunner 走主 PromptBuilder+ChatGenerationRunner / 终局只结算直接父级 / 每父 5 条在飞 / 子页面可写现状与待办 / **外派轮实时观察面（2026-11-13：ObservedTurnLive，派发轮在子代理页与主会话同构可见可停）**）
