@@ -5,7 +5,9 @@ import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.session.SessionResolution
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatSession
+import com.mine.minechat.core.model.RunMode
 import com.mine.minechat.core.model.SessionConfig
+import com.mine.minechat.core.model.SessionType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
@@ -15,6 +17,23 @@ import org.junit.jupiter.api.Test
 
 // 会话任务解析单测（服务化方案 T9.1）：显式优先 / 回退会话归属 / 两类失败原因。
 class SessionTaskResolverTest {
+
+    @Test
+    fun `记忆沉淀续聊使用原预设而不会重跑继承的父流程`() = runTest {
+        val inherited = SessionConfig(presetId = "memory-preset", runMode = RunMode.FLOW, flowId = "parent-flow")
+        val sessions = FakeSessions().apply {
+            rows["memory"] = session("memory", "a1").copy(sessionType = SessionType.MEMORY, config = inherited)
+            rows["main"] = session("main", "a1").copy(config = inherited)
+        }
+        val assistants = FakeAssistants().apply { rows["a1"] = assistant("a1") }
+        val resolver = SessionTaskResolverImpl(sessions, assistants)
+        val memory = resolver.resolve("memory") as SessionResolution.Resolved
+        val main = resolver.resolve("main") as SessionResolution.Resolved
+
+        assertEquals(inherited.copy(runMode = RunMode.FREE), memory.session.config)
+        assertEquals(inherited, main.session.config)
+        assertEquals(inherited, sessions.rows["memory"]?.config)
+    }
 
     private class FakeSessions : SessionRepository {
         val rows = mutableMapOf<String, ChatSession>()

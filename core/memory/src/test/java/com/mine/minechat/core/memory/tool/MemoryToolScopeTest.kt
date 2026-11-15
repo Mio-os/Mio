@@ -1,5 +1,6 @@
 package com.mine.minechat.core.memory.tool
 
+import com.mine.minechat.core.domain.prompt.memory.MemoryPoolBuilder
 import com.mine.minechat.core.domain.repository.MemoryRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.memory.store.FakeMemoryFileDao
@@ -7,6 +8,8 @@ import com.mine.minechat.core.memory.store.FakeMemoryProgressDao
 import com.mine.minechat.core.memory.store.FakeMemoryRunDao
 import com.mine.minechat.core.memory.store.MemoryRepositoryImpl
 import com.mine.minechat.core.model.ChatSession
+import com.mine.minechat.core.model.MemoryCategory
+import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.RunSource
 import com.mine.minechat.core.model.SessionType
 import kotlinx.coroutines.flow.Flow
@@ -23,7 +26,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 // 工具域栏分流单测（2026-11-09 派发统一版）：语境从**调用身份**解析——
-// 缺省 = 调用会话自身；RunSource.MEMORY = 溯源父会话（会话路）；全局沉淀无父级 ⇒ 两域全关。
+// 记忆工具按持久化会话树解析共享归属；全局沉淀只用全局记忆。
 class MemoryToolScopeTest {
 
     // 会话身份假仓：getById 即真相，其余口与域栏分流无关
@@ -59,6 +62,9 @@ class MemoryToolScopeTest {
             id = "m1", title = "记忆沉淀", assistantId = "a1",
             parentSessionId = "s1", sessionType = SessionType.MEMORY, depth = 1,
         ),
+        ChatSession("sub", "子代理", "a1", parentSessionId = "s1", sessionType = SessionType.SUBAGENT),
+        ChatSession("auto", "自动作业", "a1", parentSessionId = "sub", sessionType = SessionType.AUTO),
+        ChatSession("global-memory", "全局沉淀", "system", sessionType = SessionType.MEMORY),
     )
 
     private val fileDao = FakeMemoryFileDao()
@@ -235,47 +241,41 @@ class MemoryToolScopeTest {
         assertEquals(0, fileDao.files.size)
     }
 
-    // ---- 沉淀路（RunSource.MEMORY）：溯源父会话 ----
-
     @Test
-    fun `MEMORY 会话路 write 落源会话的 SESSION 域与源助手的 ASSISTANT 域`() = suspendToolTest {
-        // 会话域：钉的是父会话 s1，不是 MEMORY 会话 m1 自己
-        val sessionResult = write(
-            "本局约定", "- 只在本局有效\n", scope = "session",
-            sessionId = "m1", runSource = RunSource.MEMORY, rootSessionId = "s1",
-        )
-        assertFalse(sessionResult.isError)
-        assertEquals(1, fileDao.files.values.count { it.scopeType == "SESSION" && it.scopeId == "s1" })
-        assertEquals(0, fileDao.files.values.count { it.scopeType == "SESSION" && it.scopeId == "m1" })
-
-        // 角色域：缺省 assistant = 源会话 s1 的助手 a1
-        val assistantResult = write(
-            "背景", "- 角色设定\n",
-            sessionId = "m1", runSource = RunSource.MEMORY, rootSessionId = "s1",
-        )
-        assertFalse(assistantResult.isError)
-        assertEquals(1, fileDao.files.values.count { it.scopeType == "ASSISTANT" && it.scopeId == "a1" })
+    fun `沉淀后人工续聊修改的文件立即由主会话和其他子会话读取`() = suspendToolTest {
+        val scope = MemoryScope.session("s1")
+        assertFalse(write("项目", "项目 A", "session", sessionId = "m1", runSource = RunSource.MEMORY).isError)
+        assertFalse(write("项目", "项目 B", "session", sessionId = "m1", runSource = RunSource.USER, rootSessionId = "m1").isError)
+        assertEquals(1, fileDao.files.values.count { it.scopeType == "SESSION" })
+        repo.setPinned(scope, MemoryCategory.COMPREHENSIVE, "项目", true)
+        val pools = MemoryPoolBuilder(repo)
+        for (id in listOf("s1", "m1", "sub", "auto")) {
+            assertEquals("项目 B", pools.buildForSession(sessions, id).session)
+        }
+        val childWrite = write("决定", "继续测试", "session", sessionId = "sub", runSource = RunSource.SUBAGENT)
+        assertFalse(childWrite.isError)
+        assertTrue("继续测试" in repo.getFile(scope, MemoryCategory.COMPREHENSIVE, "决定")!!.body)
     }
 
     @Test
     fun `MEMORY 全局沉淀无父级时两域全关只写 GLOBAL`() = suspendToolTest {
         val sessionResult = write(
             "本局约定", "- 临时\n", scope = "session",
-            sessionId = "m1", runSource = RunSource.MEMORY, rootSessionId = null,
+            sessionId = "global-memory", runSource = RunSource.MEMORY, rootSessionId = null,
         )
         assertTrue(sessionResult.isError)
         assertTrue("会话语境" in sessionResult.text)
 
         val assistantResult = write(
             "背景", "- 设定\n",
-            sessionId = "m1", runSource = RunSource.MEMORY, rootSessionId = null,
+            sessionId = "global-memory", runSource = RunSource.MEMORY, rootSessionId = null,
         )
         assertTrue(assistantResult.isError)
         assertTrue("没有选中助手" in assistantResult.text)
 
         val globalResult = write(
             "世界大事", "- 公共信息\n", scope = "global",
-            sessionId = "m1", runSource = RunSource.MEMORY, rootSessionId = null,
+            sessionId = "global-memory", runSource = RunSource.MEMORY, rootSessionId = null,
         )
         assertFalse(globalResult.isError)
         assertEquals(1, fileDao.files.values.count { it.scopeType == "GLOBAL" })

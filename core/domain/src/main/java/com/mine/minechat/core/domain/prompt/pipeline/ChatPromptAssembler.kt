@@ -13,6 +13,7 @@ import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.RegexRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
+import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.repository.SkillRepository
 import com.mine.minechat.core.domain.repository.WorldBookRepository
 import com.mine.minechat.core.model.Assistant
@@ -44,6 +45,7 @@ class ChatPromptAssembler(
     private val memoryRepo: MemoryRepository? = null,
     // 技能目录池来源（{{skill}} 宏，#72 M6 L1）；null = 不注入（技能功能未装配/单测）
     private val skillRepo: SkillRepository? = null,
+    private val sessionRepo: SessionRepository? = null,
 ) {
 
     suspend fun assemble(
@@ -54,7 +56,7 @@ class ChatPromptAssembler(
         modelWireId: String,
         history: List<ChatMessage>,
         userInput: List<ChatMessagePart>,
-        // 当前会话 id（记忆六宏的会话级池锚点；空/null = 会话级池恒空）
+        // 执行会话 id：记忆六宏通过会话树找到归属，其他组装仍使用执行会话。
         sessionId: String? = null,
         // 思考回传开关（提供商级，默认开）：历史轮思考原文/签名是否随请求发回
         thinkingPassback: Boolean = true,
@@ -76,9 +78,14 @@ class ChatPromptAssembler(
         // 宏接线：{{user}}/{{persona}} ← 用户档案（组装时读当前值）
         val profile = settingsRepo.userProfile.first()
         // 记忆六宏取值源：suspend 侧查库算好（宏引擎是同步纯函数，不能自己查库）
-        val memoryPools = memoryRepo
-            ?.let { MemoryPoolBuilder(it).build(sessionId, assistant.id) }
-            ?: MemoryPools.EMPTY
+        val memoryPools = memoryRepo?.let {
+            val builder = MemoryPoolBuilder(it)
+            if (sessionRepo != null && !sessionId.isNullOrBlank()) {
+                builder.buildForSession(sessionRepo, sessionId)
+            } else {
+                builder.build(sessionId, assistant.id)
+            }
+        } ?: MemoryPools.EMPTY
         // 技能目录宏（{{skill}}）取值源：同款 suspend 侧预取——只承载描述，正文由 skill 工具按需加载
         val skillCatalog = skillRepo?.let { SkillCatalogBuilder.build(it) }.orEmpty()
         val config = configOf(modelWireId, profile, memoryPools, skillCatalog, systemPromptOverride, toolNames)

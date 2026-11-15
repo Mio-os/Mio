@@ -26,6 +26,7 @@ import com.mine.minechat.core.domain.toolloop.ToolLoopCompactor
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.RunSource
 import com.mine.minechat.core.model.SessionConfig
+import com.mine.minechat.core.model.RunMode
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.session.SessionRecorder
 import java.util.UUID
@@ -114,7 +115,8 @@ class SubagentTurnRunner(
         if (modelId.isBlank()) return failed("未绑定聊天模型。")
         modelRepo.getById(modelId) ?: return failed("模型已不存在（id=$modelId）。")
 
-        val config = session.config ?: SessionConfig.of(assistant)
+        // 派发的一轮执行任务指令，父会话绑定的流程不替代派发任务。
+        val config = (session.config ?: SessionConfig.of(assistant)).copy(runMode = RunMode.FREE)
         val history = messageRepo.getTimeline(session.id).messages
         val userId = UUID.randomUUID().toString()
         messageRepo.appendUser(
@@ -128,7 +130,7 @@ class SubagentTurnRunner(
         val replyId = UUID.randomUUID().toString()
         var persisted: Persisted? = null
         // 轮身份：会话 = 本会话，根 = 父会话（goal 域权限据此拒子代理建目标）；
-        // MEMORY 沉淀会话用专属唤醒源——记忆工具的域分流靠它溯源父会话（会话路）/全关（全局路）
+        // MEMORY 沉淀保留专属唤醒源，记忆归属由执行会话的持久化父子关系解析。
         val isMemory = session.sessionType == com.mine.minechat.core.model.SessionType.MEMORY
         val identity = TurnIdentity(
             sessionId = session.id,

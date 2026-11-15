@@ -12,6 +12,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavEntry
@@ -38,6 +39,8 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
+import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.session.resolveMemoryOwner
 import com.mine.minechat.core.editor.source.EditorSessionRegistry
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.model.log.ProbeGate
@@ -53,10 +56,12 @@ import com.mine.minechat.feature.home.HomeScreen
 import com.mine.minechat.feature.home.navigation.HomeRoute
 import com.mine.minechat.feature.memory.SessionMemoryScreen
 import com.mine.minechat.feature.memory.navigation.MemoryFileEditRoute
+import com.mine.minechat.feature.memory.navigation.MemoryRoute
 import com.mine.minechat.feature.memory.navigation.SessionMemoryRoute
 import com.mine.minechat.feature.userprofile.UserProfileScreen
 import com.mine.minechat.feature.userprofile.navigation.UserProfileRoute
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -75,6 +80,14 @@ internal fun AppNavDisplay(
     // 详情页首帧兜底快照槽（全局铺开，2026-11-10）：各列表点击先写值再 push，entry 读值送屏
     val slots = remember { DetailSnapshotSlots() }
     val navigator: ChatSessionNavigator = koinInject()
+    val sessions: SessionRepository = koinInject()
+    val navigationScope = rememberCoroutineScope()
+    val openSessionMemory: (String) -> Unit = { sessionId ->
+        navigationScope.launch {
+            val owner = sessions.resolveMemoryOwner(sessionId) ?: return@launch
+            backStack.add(owner.sessionId?.let(::SessionMemoryRoute) ?: MemoryRoute)
+        }
+    }
     // morph 进行中信号：转场窗口内启用下方 PredictiveBackHandler 抢手势消费
     var morphActive by remember { mutableStateOf(false) }
     // 通知深链消费：先落聊天页再选中目标会话；pop 循环复用缩放对规则（先写闸门再动栈），幂等
@@ -141,7 +154,7 @@ internal fun AppNavDisplay(
                             configFallback.value = snapshot
                             backStack.add(SessionConfigRoute(target))
                         },
-                        onOpenSessionMemory = { sid -> backStack.add(SessionMemoryRoute(sid)) },
+                        onOpenSessionMemory = openSessionMemory,
                         onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
                         // 消息「编辑」→ 全屏编辑器（独立路由页，与工作区文件编辑同形态）。
                         // 本页已自行注册编辑源（写口 = 本页 VM），app 只把路由压栈。
@@ -164,7 +177,7 @@ internal fun AppNavDisplay(
                         configFallback.value = snapshot
                         backStack.add(SessionConfigRoute(target))
                     },
-                    onOpenSessionMemory = { sid -> backStack.add(SessionMemoryRoute(sid)) },
+                    onOpenSessionMemory = openSessionMemory,
                     onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
                 )
             }

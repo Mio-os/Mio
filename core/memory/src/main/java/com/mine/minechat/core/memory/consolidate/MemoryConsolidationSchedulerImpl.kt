@@ -6,6 +6,7 @@ import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.session.resolveMemoryOwner
 import com.mine.minechat.core.memory.dao.MemoryProgressDao
 import com.mine.minechat.core.memory.dao.MemoryRunDao
 import com.mine.minechat.core.model.ChatSession
@@ -73,17 +74,19 @@ internal class MemoryConsolidationSchedulerImpl(
 
     override suspend fun consolidateSession(sessionId: String): MemoryConsolidationRun {
         if (MaintenanceGate.isActive()) return skippedOf(sessionId)
-        val key = "SESSION:$sessionId"
+        val ownerId = sessionRepo.resolveMemoryOwner(sessionId)?.sessionId
+            ?: return skippedOf(sessionId, "找不到这条会话所属的主会话记忆。")
+        val key = "SESSION:$ownerId"
         // 同 scope 进行中 = 跳过（不排队——下一次触发自然再评估）
         val entered = checkLock.withLock {
             val running = state.value[key]?.running == true
             if (!running) updateState(key) { it.copy(running = true) }
             !running
         }
-        if (!entered) return skippedOf(sessionId, "该会话沉淀进行中。")
+        if (!entered) return skippedOf(ownerId, "该会话沉淀进行中。")
         try {
-            val run = runCatching { consolidator.consolidateConversation(sessionId) }
-                .getOrElse { t -> failedRun(MemoryScope.session(sessionId), System.currentTimeMillis(), t.message ?: t.javaClass.simpleName) }
+            val run = runCatching { consolidator.consolidateConversation(ownerId) }
+                .getOrElse { t -> failedRun(MemoryScope.session(ownerId), System.currentTimeMillis(), t.message ?: t.javaClass.simpleName) }
             if (run.error != null) MineLog.w(TAG, "会话沉淀失败：${run.error}")
             if (run.skippedReason == null) recordRun(run)
             updateState(key) { it.copy(running = false, lastRun = run, progress = null) }

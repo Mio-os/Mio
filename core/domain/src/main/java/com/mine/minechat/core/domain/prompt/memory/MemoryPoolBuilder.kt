@@ -1,12 +1,19 @@
 package com.mine.minechat.core.domain.prompt.memory
 
 import com.mine.minechat.core.domain.repository.MemoryRepository
+import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.session.resolveMemoryOwner
 import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.MemoryScope
 
 // 记忆注入池装配：{{memory_*}} / {{profile_*}} 六宏的取值源，由 ChatPromptAssembler 调用。
 // 每级每栏取常驻文件正文按序拼接，只放 body、空池为空串；跨级不合并，顺序由预设摆位决定。
 class MemoryPoolBuilder(private val repo: MemoryRepository) {
+
+    suspend fun buildForSession(sessions: SessionRepository, sessionId: String): MemoryPools {
+        val owner = sessions.resolveMemoryOwner(sessionId)
+        return build(owner?.sessionId, owner?.assistantId)
+    }
 
     // 六级一次查齐，池拼装在 IO 线程。
     suspend fun build(sessionId: String?, assistantId: String?): MemoryPools {

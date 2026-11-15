@@ -1217,6 +1217,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── SessionQuery.kt · 会话检索口（#72 M3）：searchMessages（消息全文跨会话）+ searchEvents（本会话事件日志）+ SessionQueryHit（会话/标题/角色/分片类型/片段）+ 纯函数 escapeLikePattern（LIKE 通配转义配 ESCAPE）/ buildSnippet（命中窗口片段）
 │   │   │   │   ├── SessionRuntime.kt · 工具执行时的会话事实（resolveSessionRuntime）：sessionId 显式入参（调用方传 ToolCallContext.sessionId），空/缺回退 ChatSelection.selectedSessionId；按 session.assistantId 取助手，config 缺快照才 SessionConfig.of(assistant)；供 KnowledgeTool / WorkEnvToolContext / ImageGenTool 统一读会话配置，不读全局选中
 │   │   │   │   ├── SubagentSettlement.kt · 子代理终局 → 直接父级 AgentEvent（source=SUBAGENT）：完成/停止/失败都投；完成与停止带报告帧，空停止/空完成转 FAILED；只带最终正文，思考与工具过程不跨层
+│   │   │   │   ├── ConversationMemoryOwner.kt · 沿父子关系解析共享记忆归属，识别全局沉淀。
 │   │   │   │   ├── SessionTaskResolver.kt · 会话任务解析口（#81 服务化 T9.1）：resolve(sessionId, assistantId?) → SessionResolution（Resolved{session, assistant} / Failed{SESSION_MISSING·ASSISTANT_MISSING}）；显式 assistantId 优先、缺省回退会话归属；模型链/生效配置/历史刻意不在本口（各消费方哨兵语义各异，管道合一时收口）；实现 = core:agent/orchestrate/SessionTaskResolverImpl
 │   │   │   │   ├── ContextBudget.kt · 上下文压缩决策口（#81 服务化 T9.2）：fold(assistant, sessionId, chain, trigger, pendingInput) → BudgetOutcome（Compressed{chain, foldedCount} / Skipped{reason?—null=静默} / Failed{reason?}）；绝不抛（取消除外），Skip/失败 ⇒ 原链照发；门禁全在 CompressionPlanner.decide；实现 = core:agent/orchestrate/ContextBudgetImpl
 │   │   │   │   ├── TurnPresenter.kt · 轮次表现层端口（#81 服务化 T9.3）：core 管道对 UI 的唯一缝——register（在飞气泡登记）/ persistReply / persistRegenerate（落库+表现层扇出）/ remove（幂等摘除）；实现 = feature:chat ChatTimelineWriter；流式内容不经本口（走 kernel.events）
@@ -1972,7 +1973,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── MemoryMappers.kt · 实体↔域（toDomain 解析 frontmatter 字段 / toColumns GLOBAL id 归一空串 / memoryNameOf / usesFileStore SESSION 拒绝）
 │   │       │   │   └── MemoryRepositoryImpl.kt · 仓库实现（fileLock 单 Mutex；四元组定位；versionMatches 三态；updateFileFields 重命名 = 锁内写新删旧撞名即拒、**改名后常驻/顺序跟旧行走**；upsertContent 护栏+48KB 门、**pinned/sortOrder 从已有行继承**——@Upsert 整行替换，漏带即被默认值清零 = 置顶记忆被一次编辑/沉淀改写就静默掉出注入池〔2026-11-03 修复〕；**新文件排全列末尾**〔current 空 → max sort_order + 1，2026-11-10〕；replaceAt 吞行换行）
 │   │       │   ├── tool/            · 记忆工具四件（方案 D3；300 行硬门拆四文件）
-│   │       │   │   ├── MemoryContextResolver.kt · 工具语境解析（internal，只解析 sessionId/assistantId 两锚点——域分流的语境源）：**CallMemoryContextResolver（2026-11-09 派发统一）按调用身份解析**——主聊天/SUBAGENT = 调用会话自身（行不存在 = 无会话语境，懒读一次两语境共用）/ MEMORY 沉淀 = 溯源父会话（rootSessionId：会话域 = 源会话、角色域 = 源会话助手；全局沉淀无父级两域全关只写 GLOBAL）；不再吃全局选中（根治后台子代理记忆工具串台）
+│   │       │   │   ├── MemoryContextResolver.kt · 沿会话树解析记忆工具的共享会话和助手范围。
 │   │       │   │   ├── MemoryReadTool.kt · memory_read：缺省读三段清单（会话+角色+全局，每域按「用户画像/综合记忆」栏分组）；names+scope+category 定位读全文附 version；容字符串单串；语境逐 invoke 现解析
 │   │       │   │   ├── MemoryWriteTools.kt · 写入三件（四元组参数面：scope 缺省 assistant + category 缺省 comprehensive + name + content）：write/edit/delete + resolveTarget 级栏语境分流 + toolResultOf 三态文案（冲突回传最新内容）；语境逐 invoke 现解析
 │   │       │   │   └── MemoryTools.kt · 装配口：memoryTools(sessions, memoryRepo) 四件全套进组（主聊天勾选可用，记忆沉淀子代理 SessionConfig 默认勾本组，用户进子会话可编辑增删）+ fileScopeOf/resolveFileScope 域分流（scope 三值缺省 assistant）；**memoryAutoTools（摘 delete 固定集）已退役 2026-11-09——工具面归 SessionConfig 勾选**

@@ -33,7 +33,7 @@ class MemoryReadTool internal constructor(
 
     override val definition = ToolDefinition(
         name = "memory_read",
-        description = "读取记忆。不带参数时返回三段清单：当前会话的记忆、当前角色自己的记忆、全局记忆" +
+        description = "读取记忆。不带参数时返回三段清单：所属主会话的共享记忆、当前角色自己的记忆、全局记忆" +
             "（每段按「用户画像 / 综合记忆」两栏分组）。带 names 时读取具体文件全文" +
             "（scope = 级缺省读当前角色，category = 栏缺省综合）。" +
             "分工：关于用户本人的长期事实在全局；关于本角色/剧情/设定的在当前角色名下；只在本局有效的在会话域。",
@@ -56,7 +56,7 @@ class MemoryReadTool internal constructor(
                         buildJsonObject {
                             put("type", "string")
                             put("enum", buildJsonArray { add("assistant"); add("session"); add("global") })
-                            put("description", "级：assistant = 当前角色的记忆（缺省）/ session = 当前会话域 / global = 用户全局记忆")
+                            put("description", "级：assistant = 当前角色的记忆（缺省）/ session = 所属主会话的共享记忆 / global = 用户全局记忆")
                         },
                     )
                     put(

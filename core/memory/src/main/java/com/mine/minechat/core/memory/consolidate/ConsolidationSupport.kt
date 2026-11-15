@@ -5,6 +5,7 @@ import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.SessionConfig
+import com.mine.minechat.core.model.RunMode
 import com.mine.minechat.core.model.SessionType
 import com.mine.minechat.core.model.TokenUsage
 import java.util.UUID
@@ -49,7 +50,7 @@ internal suspend fun createMemorySession(
             parentSessionId = parentSessionId,
             sessionType = SessionType.MEMORY,
             depth = depth,
-            config = config,
+            config = config.copy(runMode = RunMode.FREE),
         ),
     )
     return id

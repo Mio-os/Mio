@@ -31,7 +31,7 @@ class MemoryWriteTool internal constructor(
     override val definition = ToolDefinition(
         name = "memory_write",
         description = "新建或整体覆盖一份记忆文件。name = 简洁主题词（中文优先，同一主题合并进已有文件别另起新名）。" +
-            "scope = 级（隔离范围）：\"assistant\" = 当前角色自己的记忆〔缺省〕/ \"session\" = 本会话域〔随本会话存亡〕" +
+            "scope = 级（隔离范围）：\"assistant\" = 当前角色自己的记忆〔缺省〕/ \"session\" = 所属主会话的共享记忆" +
             " / \"global\" = 用户全局记忆〔所有角色可见〕。category = 栏（记什么）：\"comprehensive\" = 综合记忆〔缺省，" +
             "剧情/设定/关系/事件，什么都可记〕/ \"profile\" = 用户画像〔只记用户本人的事实〕。" +
             "if_version 传最近一次读到的 version（新建传 \"new\"）。仅在用户明确要求记住某事时使用。",
@@ -176,7 +176,7 @@ internal suspend fun MemoryContextResolver.resolveTarget(scopeRaw: String, categ
 private fun kotlinx.serialization.json.JsonObjectBuilder.putScopeSchema() = put("scope", buildJsonObject {
     put("type", "string")
     put("enum", buildJsonArray { add("assistant"); add("session"); add("global") })
-    put("description", "级：assistant = 当前角色的记忆（缺省）/ session = 当前会话域（随本会话存亡）/ global = 用户全局记忆")
+    put("description", "级：assistant = 当前角色的记忆（缺省）/ session = 所属主会话的共享记忆/ global = 用户全局记忆")
 })
 
 private fun kotlinx.serialization.json.JsonObjectBuilder.putCategorySchema() = put("category", buildJsonObject {
