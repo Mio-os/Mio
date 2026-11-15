@@ -1,14 +1,14 @@
 package com.mine.minechat.core.domain.tool
 
-const val WEB_SEARCH_TOOL_ID = "web_search_api"
-const val NATIVE_WEB_SEARCH_ID = "native_web_search"
-const val DISABLE_WEB_SEARCH_ID = "disable_web_search"
+fun List<String>.withToolGroup(group: String, enabled: Boolean): List<String> =
+    if (enabled) (this + group).distinct() else (this - group).distinct()
 
 // 本地工具组 id 常量（feature 层不能依赖工具实现模块，故放 core:domain）。
 // 组 = 开关粒度（一开关管一组工具）；分区 = UI 显示归类（一分区可含多组，各组独立开关）。
 // 默认全部关闭——用户手开才注入；search_tools 揭示 = 单次会话生效。
 
 // ---- 搜索分区各组（独立开关） ----
+const val WEB_SEARCH_TOOL_ID = "web_search_api"
 const val MOEGIRL_TOOL_ID = "moegirl"
 const val GOOGLE_TOOL_ID = "google"
 const val HANIME_TOOL_ID = "hanime"

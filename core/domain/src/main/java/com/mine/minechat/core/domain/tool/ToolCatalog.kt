@@ -23,7 +23,7 @@ suspend fun ToolCatalog.poolTools(
     mcpServerIds: List<String>,
 ): List<Tool> {
     refreshMCP(mcpServerIds)
-    return currentTools().filter { !it.definition.isExcluded() && it.isAvailable() }
+    return currentTools().filter { it.isAvailable() }
         .filter {
             it.definition.source == ToolSource.LOCAL ||
                 it.definition.source == ToolSource.PLUGIN ||

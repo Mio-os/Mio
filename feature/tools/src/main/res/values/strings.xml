@@ -213,7 +213,7 @@
     <string name="tools_mobile_settings_adb_desc">经 Shizuku 以 ADB（shell）权限执行系统级操作：点击被拦截时 input 兜底（安全弹窗/自绘菜单）、uiautomator dump 全量界面 XML、am/pm 等。需先安装「Shizuku」应用并通过无线调试启动，再回来授权。</string>
     <string name="tools_mobile_settings_adb_authorize">授权</string>
     <string name="tools_mobile_settings_adb_authorize_desc">Shizuku 已在运行，点此弹出授权确认</string>
-    <string name="tools_web_search">网页搜索</string>
+    <string name="tools_web_search">网络搜索</string>
     <string name="tools_web_search_desc">配置独立的搜索工具</string>
     <string name="tools_web_search_add">添加搜索服务</string>
     <string name="tools_web_search_save">保存</string>
@@ -228,8 +228,4 @@
     <string name="tools_web_search_available">可用</string>
     <string name="tools_web_search_off">已关闭</string>
     <string name="tools_web_search_unconfigured">待配置</string>
-    <string name="tools_web_search_disable">关闭通用网页搜索</string>
-    <string name="tools_web_search_disable_desc">本轮不提供内置搜索、网页搜索工具或谷歌网页检索。新闻和图搜可独立使用。</string>
-    <string name="tools_native_search">模型内置搜索</string>
-    <string name="tools_native_search_desc">需要官方 OpenAI Responses、Gemini 或 Claude 兼容模型。Gemini 本轮停用客户端工具。</string>
 </resources>

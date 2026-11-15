@@ -6,7 +6,6 @@ import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.core.domain.tool.ToolGateDecision
 import com.mine.minechat.core.domain.tool.TurnIdentity
-import com.mine.minechat.core.domain.tool.isExcluded
 import com.mine.minechat.core.model.ToolApprovalPolicy
 import com.mine.minechat.core.model.ToolResultContent
 import kotlinx.coroutines.CancellationException
@@ -36,7 +35,6 @@ class ToolDispatcherImpl(
         if (name.isBlank()) return denied("本次 tool_call 未返回工具名 name")
         if (identity.offeredToolNames?.contains(name) == false) return denied("当前运行未声明此工具")
         val tool = catalog.resolveTool(name) ?: return denied("未注册或未启用工具 '$name'")
-        if (tool.definition.isExcluded()) return denied("当前运行未启用此工具")
         if (!tool.isAvailable()) return denied("此工具当前不可用")
         if (tool.definition.approval == ToolApprovalPolicy.DENY) return denied("策略禁止工具 '$name'")
 

@@ -6,7 +6,6 @@ import com.mine.minechat.core.domain.repository.WebSearchSettingsRepository
 import com.mine.minechat.core.domain.tool.McpConnectionState
 import com.mine.minechat.core.domain.tool.McpToolRegistry
 import com.mine.minechat.core.domain.tool.Tool
-import com.mine.minechat.core.domain.tool.ToolExposureContext
 import com.mine.minechat.core.domain.tool.TurnIdentity
 import com.mine.minechat.core.domain.tool.WEB_SEARCH_TOOL_ID
 import com.mine.minechat.core.domain.tool.poolTools
@@ -22,7 +21,6 @@ import com.mine.minechat.core.tools.local.WebSearchTools
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.jupiter.api.Assertions.*
@@ -44,11 +42,13 @@ class WebSearchServicesTest {
         val source = WebSearchTools(settings, search)
         val catalog = ToolCatalogImpl(emptyList(), Registry, Servers, configuredTools = source::registered)
         val dispatcher = ToolDispatcherImpl(catalog)
-        suspend fun visible() = residentTools(catalog.poolTools(emptyList()), emptyList()).map { it.definition.name }
+        suspend fun visible(vararg groups: String) =
+            residentTools(catalog.poolTools(emptyList()), groups.toList()).map { it.definition.name }
         val arguments = Json.parseToJsonElement("""{"queries":["Android"]}""").jsonObject
         suspend fun dispatch(name: String) = dispatcher.dispatch(name, arguments, TurnIdentity("test"), null)
 
-        assertEquals(listOf("zhipu_search", "brave_search", "research_search"), visible())
+        assertEquals(emptyList<String>(), visible())
+        assertEquals(listOf("zhipu_search", "brave_search", "research_search"), visible(WEB_SEARCH_TOOL_ID))
         assertEquals(ToolAccess.READ, catalog.resolveTool("research_search")?.definition?.access)
         assertFalse(dispatch(zhipu.toolName).isError)
         assertFalse(dispatch(brave.toolName).isError)
@@ -57,17 +57,14 @@ class WebSearchServicesTest {
         assertTrue(dispatch("web_search").isError)
         assertTrue(dispatch(draft.toolName).isError)
         settings.setServiceEnabled(brave.id, false)
-        assertEquals(listOf("zhipu_search", "research_search"), visible())
+        assertEquals(listOf("zhipu_search", "research_search"), visible(WEB_SEARCH_TOOL_ID))
         assertTrue(dispatch(brave.toolName).isError)
         settings.setServiceEnabled(zhipu.id, false)
-        assertEquals(listOf("research_search"), visible())
+        assertEquals(listOf("research_search"), visible(WEB_SEARCH_TOOL_ID))
         assertTrue(dispatch(zhipu.toolName).isError)
         settings.setServiceEnabled(brave.id, true)
-        assertEquals(listOf("brave_search", "research_search"), visible())
-        withContext(ToolExposureContext(emptySet(), setOf(WEB_SEARCH_TOOL_ID))) {
-            assertEquals(emptyList<String>(), visible())
-            assertTrue(dispatch(brave.toolName).isError)
-        }
+        assertEquals(listOf("brave_search", "research_search"), visible(WEB_SEARCH_TOOL_ID))
+        assertEquals(emptyList<String>(), visible())
     }
 
     private fun service(name: String, engine: WebSearchEngine, key: String) =

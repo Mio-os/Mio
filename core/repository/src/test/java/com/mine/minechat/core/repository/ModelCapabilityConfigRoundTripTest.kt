@@ -2,6 +2,11 @@ package com.mine.minechat.core.repository
 
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.ModelType
+import com.mine.minechat.core.model.NativeWebSearch
+import com.mine.minechat.core.model.Provider
+import com.mine.minechat.core.model.ProviderType
+import com.mine.minechat.core.model.resolveNativeWebSearch
+import com.mine.minechat.core.model.withNativeWebSearchEnabled
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
@@ -29,5 +34,23 @@ class ModelCapabilityConfigRoundTripTest {
         val entity = ModelInfo(id = "m1", wireId = "w", name = "n", providerId = "p1").toEntity()
         assertEquals("", entity.capabilityConfig)
         assertEquals("", entity.toDomain("p").capabilityConfig)
+    }
+    @Test
+    fun `内置搜索按模型持久化且保留其他能力字段`() {
+        val provider = Provider(id = "p1", name = "OpenAI", type = ProviderType.OpenAIResponses)
+        val model = ModelInfo(
+            id = "m1", wireId = "gpt-5", name = "GPT-5", providerId = "p1",
+            capabilityConfig = """{"chatVideoInput":{"mode":"Enabled"}}""",
+        )
+        assertEquals(null, model.resolveNativeWebSearch(provider))
+
+        val enabled = model.withNativeWebSearchEnabled(true).toEntity().toDomain("OpenAI")
+        assertEquals(NativeWebSearch.OPENAI, enabled.resolveNativeWebSearch(provider))
+        assertEquals(null, enabled.resolveNativeWebSearch(provider.copy(baseUrl = "https://example.com/v1")))
+        assertEquals(null, enabled.copy(type = ModelType.IMAGE).resolveNativeWebSearch(provider))
+
+        val disabled = enabled.withNativeWebSearchEnabled(false).toEntity().toDomain("OpenAI")
+        assertEquals(null, disabled.resolveNativeWebSearch(provider))
+        assertEquals(model.capabilityConfig, disabled.capabilityConfig)
     }
 }

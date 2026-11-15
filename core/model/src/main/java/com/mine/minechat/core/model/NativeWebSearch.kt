@@ -2,6 +2,7 @@ package com.mine.minechat.core.model
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 @Serializable
 enum class NativeWebSearch(val label: String) {
@@ -21,6 +22,21 @@ fun Provider.nativeWebSearch(modelId: String): NativeWebSearch? {
         ProviderType.OpenAI -> null
     }
 }
+
+private const val NATIVE_SEARCH_CAPABILITY = "nativeWebSearch"
+
+val ModelInfo.nativeWebSearchEnabled: Boolean
+    get() = capabilities()[NATIVE_SEARCH_CAPABILITY] == JsonPrimitive(true)
+
+fun ModelInfo.withNativeWebSearchEnabled(enabled: Boolean): ModelInfo {
+    val updated = capabilities().toMutableMap()
+    if (enabled) updated[NATIVE_SEARCH_CAPABILITY] = JsonPrimitive(true)
+    else updated.remove(NATIVE_SEARCH_CAPABILITY)
+    return copy(capabilityConfig = JsonObject(updated).toString())
+}
+
+fun ModelInfo.resolveNativeWebSearch(provider: Provider): NativeWebSearch? =
+    if (type == ModelType.CHAT && nativeWebSearchEnabled) provider.nativeWebSearch(wireId) else null
 
 @Serializable
 data class WebCitation(

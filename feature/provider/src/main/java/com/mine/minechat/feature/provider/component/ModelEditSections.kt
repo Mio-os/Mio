@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import com.mine.minechat.core.designsystem.component.EditorTextField
+import com.mine.minechat.core.designsystem.component.PlainToggleRow
 import com.mine.minechat.core.designsystem.component.SegmentedChoiceRow
 import com.mine.minechat.core.designsystem.component.SegmentedMultiChoiceRow
 import com.mine.minechat.core.designsystem.component.modalityLabel
@@ -21,6 +22,8 @@ import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.DEFAULT_CONTEXT_TOKENS
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.nativeWebSearch
+import com.mine.minechat.core.model.nativeWebSearchEnabled
+import com.mine.minechat.core.model.withNativeWebSearchEnabled
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.Modality
 import com.mine.minechat.core.model.Provider
@@ -94,7 +97,11 @@ internal fun ModelEditContent(
             state.provider?.let { provider ->
                 VideoInputSelector(provider, model, onDraftChange)
                 provider.nativeWebSearch(model.wireId)?.let { search ->
-                    Text(stringResource(R.string.model_native_web_search, search.label), style = MaterialTheme.typography.bodySmall)
+                    PlainToggleRow(
+                        label = stringResource(R.string.model_native_web_search, search.label),
+                        checked = model.nativeWebSearchEnabled,
+                        onCheckedChange = { enabled -> onDraftChange { it.withNativeWebSearchEnabled(enabled) } },
+                    )
                 }
             }
         }

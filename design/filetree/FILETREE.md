@@ -645,7 +645,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── McpServerToolsContent.kt · 工具页（按连接状态提示 + 每工具一张 `ToolDescriptionCard`〔可编辑「给模型的描述」CursorFollowTextField 3~6 行；同页同因不从 CardGroup.supporting 走〕）
 │           │   │   ├── ToolDescriptionCard.kt · 工具页「标题 + 长文本编辑」公共卡（本地工具详情 / MCP 工具清单 / Hanime Cookie 三处共用）：Card { Column { 标题; 可选说明; CursorFollowTextField } }；硬约束：多行可编辑框不许进 CardGroup supporting 槽
 │           │   │   ├── KnowledgeBindDialog.kt · 助手绑定知识库弹窗（单选列表：首项「不绑定」="" 软引用解绑 + 每库一项；候选行 = 公共 EntityOptionRow；选中即换绑落库收弹窗）
-│           │   │   ├── SearchToolsSection.kt · 「搜索」分区：**工具搜索恒亮说明行（#67：揭示通道恒驻不设开关）** + 萌娘百科/谷歌搜索/Hanime1/网页抓取四组开关（谷歌组排在萌百下方，#83；勾选语义 = 常驻——助手页喂出厂值、会话页喂本会话快照）
+│           │   │   ├── SearchToolsSection.kt · 搜索分区的网络搜索、萌娘百科、谷歌搜索、Hanime1 和网页抓取常驻集合开关
 │           │   │   ├── WorkEnvToolsSection.kt · 「工作环境」分区（组开关 + 绑定工作环境弹窗入口；勾选 = 常驻；**onBindWorkEnvClick 可空 = 绑定行可省略〔2026-11-10 任务工具体〕**）
 │           │   │   ├── MemoryToolsSection.kt · 「记忆」分区（**v2 单开关行**：memory 组开关〔勾选 = 聊天中常驻工具声明〕；「自动记忆」开关行已随三级闸门退役——启停 = 自动化页「记忆沉淀」任务 Switch）
 │           │   │   ├── MobileToolsSection.kt · 「Mobile use」分区（mobile M1：mobile 组开关行，勾选 = mobile_* 十一件常驻；会话/助手/任务三配置体共用，Agent 分区之后）
@@ -1091,7 +1091,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── ChatMessagePart.kt  · 消息内容块 sealed（Thinking/Text/Tool/Image/Document/Summary/Deliverable/**A2ui**）；思考块唯一来源 = 上游原生思考字段（ChatStreamEvent.ThinkingDelta），正文即正文不做推断性改写；**Thinking.signature = Claude 加密签名、Tool.toolCallId = 服务商原样调用 id（2026-10-28 B 轮，跨任务原样回传的前提：缺签名 Claude 400、缺 id 配对失败）**；**A2ui（2026-11-12 A2UI 迁入）= raw 单一真相**（哨兵标签全文，closed 由尾标签推导不落库）；Summary = 真树一等节点：所在消息 role 恒 Assistant 且唯一 part，树上插在折叠段末条之后并把后续重挂到自己名下，「折叠」只体现在读取窗口 ChainWindow；⚠ modelId 不在 part、落 message.model_id
 │   │       ├── A2uiProtocol.kt    · A2UI 协议常量（哨兵开/闭标签 + v0_9 basic catalog id——单一权威；消费方 = core:a2ui / core:agent / feature:chat）
 │   │       ├── ModelInfo.kt        · 模型信息（id=UUID 主键 / wireId=请求用模型名 / providerId=身份 FK / providerName=仅展示 + 名称/类型/输入·输出模态 + ModelType·Modality 枚举 + contextTokens 模型级上下文窗口（纯数字，0=未手填；消费方 = 压缩分母与工具循环预算，经 `TaskModelResolver.chatWindowTokens` 解析——未手填回落 `DEFAULT_CONTEXT_TOKENS` = 262000，模型行不存在才为 0）+ **`temperature/topP: Float?` 模型级采样双件**（#70 D11：null = 关闭不进请求体，请求侧来源，不进会话快照）+ **`thinking: ThinkingConfig?` 模型级思考配置**（null = 跟随该 provider type 默认；请求侧唯一来源，不进入会话快照）+ **`capabilityConfig: String`**（TTS/ASR/未来 IMAGE·VIDEO 的能力私有参数 JSON；禁止放密钥）+ `chatSelectable()` 列表扩展 = 聊天侧三弹层可选清单统一判据（只留 CHAT；名字解析必须仍用全量）+ `displayName` 计算属性 = 显示名唯一口径（name 空白回落 wireId，模型名解析消费点共用）。**ModelType = CHAT/EMBEDDING/IMAGE/RERANK/TTS/ASR**；Modality 增 AUDIO）
-│   │       ├── NativeWebSearch.kt · 内置搜索能力、引用与报告模型
+│   │       ├── NativeWebSearch.kt · 模型内置搜索开关、官方能力解析、引用与报告模型
 │   │       ├── WebSearch.kt · 独立搜索引擎、连接和统一结果模型
 │   │       ├── Provider.kt         · 提供商（名称仅展示 + **图标精确 slug/别名匹配（无模糊）**/API 格式（**创建即定型、不可切换**）/单份 BaseUrl·Path·ApiKey 共用/启用 + ProviderType 枚举**四档**：OpenAI（/chat/completions）/ OpenAIResponses（/responses）/ Google / Claude，各带默认地址与路径；两种 OpenAI 是两套协议，仅 baseUrl 相同；**`kind: ProviderKind`（MODEL / VOICE）是显式身份**：MODEL = 聊天/嵌入/图像/重排通用提供商，VOICE = TTS/ASR 专用渠道，`allows(type)` / `modelTypes()` 是「谁挂什么模型」的单一判据；**`thinkingPassback`（2026-11-10 默认开）= 思考回传开关**：历史轮思考内容是否随请求发回（OpenAI=reasoning_content / Claude=thinking 签名块），收口在 ChatInputMapper.historyOf）
 │   │       ├── Assistant.kt        · 助手模型（名称/头像/绑定模型/背景/流式/角色卡七字段〔2026-11-11 用户令裁剪：系统指令/附加信息/昵称/群聊开场白等九项已删，提示工程载体只剩预设〕/ST 绑定段（**思考已下沉到模型级，本类不再持有 thinking；采样 temperature/topP 已随 #70 D11 归模型级，本类不再持有**） + presetId + 世界书/正则开关与引用 + knowledgeBaseId 知识库软引用 + workenvId 工作环境软引用 + imageModelId 生图模型软引用（''=未绑定，2026-10-18 图片生成 M1；删模型/删提供商由 clearOrphanModelRefs 主动清空、工具查到悬空报可读错误）+ 压缩四项 compressModelId / compressTriggerPercent / compressKeepPercent / compressTargetTokens + **runMode 执行模式出厂值 / flowId 流程图软引用（#65 M0；D5：绑了图 ≠ 切流程模式）**）；⚠ compressModelId ''=未配置⇒压缩不可用、取值经 TaskModelResolver 勿直读；compressTriggerPercent 0=关闭自动；保留段**不再是配置项**，按 token 累加算（compressKeepCount 与「保留 N 条」均不存在）；compressTargetTokens 生效值只由 CompressionPlanner.effectiveTargetTokens 一处解析；压缩取值域常量十二条落本文件（触发/保留各自 MIN·MAX·STEP + OFF + 两个默认档 + 摘要目标 MIN·MAX·DEFAULT + **DEFAULT_COMPRESS_TRIGGER_PERCENT(75)**〔2026-10-27 压缩方式切「自动」的默认触发档〕）
@@ -1211,7 +1211,6 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │       └── DocumentPromptText.kt · 附件归一化，文本按 256 KiB 帽内联，其余类型输出标签，视频另外保留 MIME；按路径、显示名、大小和 mtime 缓存
 │   │   │   ├── tool/               · 工具「接口」（本地/MCP 统一抽象，纯 JVM）
 │   │   │   │   ├── Tool.kt         · 单个工具：definition(ToolDefinition) + suspend invoke(JsonObject, ToolCallContext) → ToolResultContent
-│   │   │   │   ├── ToolExposureContext.kt · 当前生成的工具排除范围
 │   │   │   │   ├── ToolCatalog.kt · 工具目录接口（all/findByName/refreshMCP）+ **poolTools 池子**（#67 终版 + D2 + 2026-11-10 D7 退役：本地与插件工具 100% 入池——无入池开关，存在即可搜可调；MCP 按 enabled server id 过滤，refreshMCP 只收启用清单），distinctBy(name) 防撞名
 │   │   │   │   ├── SessionPermissions.kt · 会话权限门面、存储和资源状态端口
 │   │   │   │   ├── TurnIdentity.kt · 一轮生成的派发身份（sessionId/replyId/runSource/rootSessionId/goalRound）：执行体从 TurnRequest 构造、显式下传到每个工具调用；空串 sessionId = 无会话直调哨兵

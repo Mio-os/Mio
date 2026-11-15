@@ -70,7 +70,7 @@ fun Provider.resolveVideoInput(model: ModelInfo): VideoInputFormat? {
     }
 }
 
-private fun ModelInfo.capabilities(): Map<String, JsonElement> =
+internal fun ModelInfo.capabilities(): Map<String, JsonElement> =
     if (capabilityConfig.isBlank()) emptyMap()
     else runCatching { Json.decodeFromString<JsonObject>(capabilityConfig) }.getOrNull().orEmpty()
 
