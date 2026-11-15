@@ -1,7 +1,6 @@
 package com.mine.minechat.feature.chat.composer
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -34,12 +33,11 @@ internal fun ConfigBoxCompressRow(config: SessionConfig?, onConfigure: () -> Uni
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(AppIcons.Settings_ContextCompress, null, Modifier.size(compressRowIconSize))
-            Column(Modifier.weight(1f).padding(start = compressRowGap)) {
-                Text(stringResource(R.string.chat_config_compress), style = MaterialTheme.typography.bodyLarge)
-                Text(compressSummary(config), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Icon(AppIcons.Chevron_Right, null, Modifier.size(compressRowIconSize))
+            Text(
+                stringResource(R.string.chat_config_compress),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f).padding(start = compressRowGap),
+            )
         }
         TextButton(
             onClick = onCompress,

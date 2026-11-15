@@ -96,7 +96,7 @@ internal fun ConfigBoxMenus(
             )
         }
         if (permissions != null) {
-            ConfigBoxPermissionMenu(open && page == ConfigBoxPage.Permission, permissions, close)
+            ConfigBoxPermissionMenu(open && page == ConfigBoxPage.Permission, permissions, close, surfaceStyle, hazeState)
         }
         ConfigBoxRunModeMenu(
             shown = open && page == ConfigBoxPage.RunMode,

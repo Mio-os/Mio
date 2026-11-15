@@ -165,9 +165,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ModelChipMenu.kt · 【2026-11-13 收口 AppPopover：单击 toggle、菜单无焦点、外点/二次点与返回键归收口件】底部行左侧模型 chip（回归原样式——32dp 热区圆 + 品牌图标/通用占位，无箭头无文字）：**单击 → 直接弹 ModelSelectMenu（2026-11-13 两叉退役：思考入口已在长按配置盒，不再借道 chip）**；菜单 focusless（键盘在场不收、浮输入框上方）+ 本件 BackHandler 兜「先关菜单」
 │   │       │   │   ├── ThinkingLevelDialog.kt · 思考档位弹窗（2026-11-05 旧样式恢复：居中卡 + 公共 ThinkingLevelSlider +「完成」，点档即写回模型、不关窗可连续调；**2026-11-13 换 FocuslessScrimDialog 壳：不抢焦点、键盘在场不收**）——chip 思考叉与配置菜单「思考」行共用（窄盒版 ThinkingLevelMenu 已退役）
 │   │       │   │   ├── ChatPermissions.kt · 会话权限状态与确认、审批弹窗接线
-│   │       │   │   ├── ConfigBoxPermissionMenu.kt · 会话配置权限二级菜单
+│   │       │   │   ├── ConfigBoxPermissionMenu.kt · 会话权限二级菜单：共享 Composer 描边、颗粒或毛玻璃表面，选中档位用右侧勾标记。
 │   │       │   │   ├── ConfigBoxMenu.kt · 配置菜单宿主：AppPopover 无焦点主菜单及二级菜单；压缩配置导航与立即执行独立。
-│   │       │   │   ├── ConfigBoxCompressRow.kt · 压缩菜单独立点击区：左侧配置导航，右侧立即执行。
+│   │       │   │   ├── ConfigBoxCompressRow.kt · 压缩菜单单行标题与独立立即执行按钮；不显示副标题和导航箭头。
 │   │       │   │   ├── ConfigBoxRows.kt · 配置盒菜单行 + 五个值摘要（ConfigBoxRow：图标+标题+右对齐值；thinking/binding/runMode/tools/compress 摘要——原 ConfigTiles 同口径，2026-11-05 自 ConfigBoxMenu 拆出守 300 硬门）
 │   │       │   │   ├── ToolsDetailPage.kt · 工具页内容体（2026-11-05 整页化：ToolsDetailBody 单页只剩本地工具——勾选 = 常驻、不勾 = 沉池子靠搜索；内容由 app 薄壳 slot 注入，宿主 = SessionConfigScreen）
 │   │       │   │   ├── ComposerBar.kt · 输入栏（ComposerBubbleColumn 毛玻璃壳 + 草稿/附件缩略 + 底部行装配）：模型 chip/配置盒以槽位下传 ComposerBottomRow；PromptModeViewModel（生效快照）+ RunModeViewModel（执行模式快捷切）本层创建；附件短 sheet 单击胶囊唤出
@@ -187,7 +187,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── PillGestureSelector.kt · 手势选择器浮层体（2026-11-06：**页内图层**，宿主 = ChatScaffoldContent 根 → 同窗 ⇒ 覆盖系统状态栏区、无 pointerInput 不参与命中 ⇒ 绝不吞触摸）：`PillGestureOverlayState`（pillRect/shown/hoveredZone）+ `LocalPillGestureOverlay` + **全页压暗**（黑 34%·随进度渐显，Apple HIG「dimming the screen behind the preview and the menu」口径）+ 三枚 **52dp 悬浮圆**按 **±45° / 半径 120dp** 等角扇弧排布（相邻圆心两两相隔 45°，左 ⚙ / 中 语音 / 右 ＋）+ **颗粒贴纸 + 1dp 发丝描边 + 10dp 投影**（与输入框同款表面；不采毛玻璃）+ 高亮（主色 1.5dp 描边 + 主色图标）+ **渐显渐隐**（整层 200/160ms，三圆错峰：中先出、两侧延后 30% 进度，入场 scale 0.72→1）+ `selectorCenterOffsets`/`zoneOf` 几何单一出口；坐标用 root 系（减浮层 `positionInRoot` 原点）
 │   │       │   │   ├── ComposerPillWaveform.kt · 录音波形曲线（形态：**单侧单线平滑曲线**，非条形图；2026-11-04 真机后用户裁定改单线——对称镜像把起伏空间上下对半劈、动态感减半）：rememberPillWaveform（50ms 节拍把 `AudioSource.amplitude` 0..1 值推进 48 点滚动历史≈2.4s 窗，amplitude 只读 .value 不 collect——历史推进是唯一状态写点，每拍恰一次重组；每轮录音清空残影）+ pushSample（新值入头，波形向右流与输入法同向）+ drawPillWaveform（**基线锚胶囊下 68%、峰只往上走**的单线，中点三次曲线平滑，1.5dp 描边不填充，圆角裁剪防出血）
 │   │       │   │   ├── ComposerDimens.kt   · 输入栏共享尺寸（internal object ComposerDimens：barMargin = 12dp（一值管输入气泡离屏左右/离底 + 胶囊底距 + 按钮行内距 + 键盘跟随坡长）/ buttonSize / pillWidth / cardCorner + cardBottomGap（输入区悬浮卡圆角与底距，两侧边距同走 barMargin））
-│   │       │   │   ├── CompressDetailPage.kt · 上下文压缩配置正文：模型选择、参数校验与保存；合法且保存流确认当前参数才允许执行。
+│   │       │   │   ├── CompressDetailPage.kt · 上下文压缩配置正文与参数校验：模型卡和参数区分组，合法且保存流确认当前参数才允许执行。
+│   │       │   │   ├── CompressModelRow.kt · 全局配置同款压缩模型卡：主副标题、ModelCapsule 占位与行内模型菜单。
 │   │       │   │   ├── InjectPickerDialogs.kt · 注入页选择弹层（`InjectPickerKind` 四值：注入方式 / 预设 / 世界书 / 正则；限高内滚 + `EntityOptionRow` 点行即选；从 InjectDetailPage 拆出守 300 行硬门）；2026-10-26：弹层本体上提公共件 `SingleOptionPickerDialog`（聊天注入页 + 全局配置页共用），本文件只把会话候选拼成 `OptionPickerItem`
 │   │       │   │   ├── InjectDetailPage.kt · 注入页内容体（2026-11-05 整页化：InjectDetailBody，**与助手 Tavern 绑定页同构**）：四个独立分区气泡（公共 `BindingBubble`：注入方式 / 预设 / 世界书 / 正则）；点行弹选择、无绑定的世界书·正则长按解绑；**无「助手绑定页」入口**、**页内零说明文案**；宿主 = SessionConfigScreen
 │   │       │   │   └── SendStopIcon.kt     · 发送↔停止图标切换（箭头↔方块，双 Animatable alpha/rotation 旋转交叉淡入淡出，350ms）

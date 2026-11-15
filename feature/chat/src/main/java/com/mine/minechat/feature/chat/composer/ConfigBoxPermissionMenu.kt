@@ -1,36 +1,83 @@
 package com.mine.minechat.feature.chat.composer
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
+import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
+import com.mine.minechat.core.designsystem.theme.style.SurfaceStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.model.SessionPermission
+import com.mine.minechat.core.model.SessionPermissionState
 import com.mine.minechat.feature.chat.R
+import dev.chrisbanes.haze.HazeState
 
-// AppPopover lives in ConfigBoxMenus and owns the shared anchor and dismissal layer.
+private val permissionMenuCorner = 20.dp
+private val permissionCheckSize = 18.dp
+private val permissionMenuElevation = 0.dp
+
+// AppPopover 由 ConfigBoxMenus 承载；表面与主菜单共享 Composer 配方及采样源。
 @Composable
 internal fun ConfigBoxPermissionMenu(
     open: Boolean,
     controls: PermissionControls,
     close: () -> Unit,
+    surfaceStyle: SurfaceStyle,
+    hazeState: HazeState?,
 ) {
     DropdownMenu(
         expanded = open,
         onDismissRequest = close,
+        containerColor = Color.Transparent,
+        tonalElevation = permissionMenuElevation,
+        shadowElevation = permissionMenuElevation,
         properties = PopupProperties(focusable = false, dismissOnClickOutside = false, dismissOnBackPress = false),
     ) {
+        PermissionMenuContent(controls, close, surfaceStyle, hazeState)
+    }
+}
+
+@Composable
+private fun PermissionMenuContent(
+    controls: PermissionControls,
+    close: () -> Unit,
+    surfaceStyle: SurfaceStyle,
+    hazeState: HazeState?,
+) {
+    Column(Modifier.surface(surfaceStyle, RoundedCornerShape(permissionMenuCorner), hazeState)) {
         SessionPermission.entries.forEach { mode ->
-            val name = permissionLabel(mode)
+            val isSelected = controls.state.mode == mode
             DropdownMenuItem(
-                text = {
-                    Text(if (controls.state.mode == mode) stringResource(R.string.chat_permission_current, name) else name)
+                text = { Text(permissionLabel(mode)) },
+                modifier = Modifier.semantics { selected = isSelected },
+                trailingIcon = {
+                    if (isSelected) Icon(
+                        AppIcons.Settings_Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(permissionCheckSize),
+                    )
                 },
                 enabled = controls.enabled,
                 onClick = {
                     close()
-                    if (mode != controls.state.mode) controls.select(mode)
+                    if (!isSelected) controls.select(mode)
                 },
             )
         }
@@ -40,5 +87,16 @@ internal fun ConfigBoxPermissionMenu(
             else -> storageLabel(controls.state.storage)
         }
         DropdownMenuItem(text = { Text(note) }, enabled = false, onClick = {})
+    }
+}
+
+@Preview(showBackground = true, widthDp = 320)
+@Composable
+private fun PermissionMenuPreview() {
+    MineChatTheme {
+        PermissionMenuContent(
+            PermissionControls(SessionPermissionState(), true, {}), {},
+            LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, null), null,
+        )
     }
 }

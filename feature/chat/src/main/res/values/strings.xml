@@ -74,6 +74,7 @@
     <string name="chat_config_section_params">参数</string>
     <string name="chat_config_compress_model">压缩模型</string>
     <string name="chat_config_compress_model_unset">未选择</string>
+    <string name="chat_config_compress_model_desc">单独配置的模型，未选择则压缩不可用</string>
     <string name="chat_config_dialog_done">完成</string>
     <string name="chat_config_dialog_cancel">取消</string>
     <string name="chat_config_tools_local">本地工具</string>

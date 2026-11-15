@@ -1,9 +1,7 @@
 package com.mine.minechat.feature.chat.composer
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -19,10 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
-import com.mine.minechat.core.designsystem.component.AppPopover
 import com.mine.minechat.core.designsystem.component.EditorTextField
-import com.mine.minechat.core.designsystem.component.ModelSelectMenu
 import com.mine.minechat.core.designsystem.component.SheetDetailSection
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -53,87 +48,60 @@ internal fun CompressDetailBody(
     onParamsChange: (ratio: Int, keepPercent: Int) -> Unit,
     onCompressNow: () -> Unit,
 ) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
+    ) {
+        CompressModelRow(compressModelId, compressModels, onCompressModelChange)
+        CompressParameters(ratio, keepPercent, modelReady, onParamsChange, onCompressNow)
+    }
+}
+
+@Composable
+private fun CompressParameters(
+    ratio: Int,
+    keepPercent: Int,
+    modelReady: Boolean,
+    onParamsChange: (Int, Int) -> Unit,
+    onCompressNow: () -> Unit,
+) {
     var ratioText by remember(ratio) { mutableStateOf(ratio.toString()) }
     var keepText by remember(keepPercent) { mutableStateOf(keepPercent.toString()) }
     val rangeError = stringResource(R.string.chat_config_compress_field_out_of_range)
-    var showModelPicker by remember { mutableStateOf(false) }
-    val compressModelName = compressModels.firstOrNull { it.id == compressModelId }?.displayName
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        // 分区一：压缩模型（行即菜单锚点）
-        SheetDetailSection(title = stringResource(R.string.chat_config_section_model)) {
-            // 开合/拦截层/返回键归 AppPopover：开着时二次点本行 = 收（不穿透到行）
-            AppPopover(expanded = showModelPicker, onDismiss = { showModelPicker = false }) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showModelPicker = !showModelPicker }
-                        .padding(vertical = Dimens.spacingS),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.chat_config_compress_model),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = compressModelName ?: stringResource(R.string.chat_config_compress_model_unset),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.textColors.secondary,
-                    )
-                }
-                ModelSelectMenu(
-                    models = compressModels,
-                    currentModelId = compressModelId,
-                    onSelect = {
-                        onCompressModelChange(it)
-                        showModelPicker = false
-                    },
-                    onDismissRequest = { showModelPicker = false },
-                    expanded = showModelPicker,
-                    // 长按当前项 = 解绑（写空串，运行期回落聊天模型；对齐全局配置页同款口径）
-                    onDeselect = {
-                        onCompressModelChange("")
-                        showModelPicker = false
-                    },
-                )
-            }
+    // 分区二：压缩参数（压缩比 / 保留比例）+ 手动压缩
+    SheetDetailSection(title = stringResource(R.string.chat_config_section_params)) {
+        EditorTextField(
+            label = stringResource(R.string.chat_config_compress_ratio_label),
+            value = ratioText,
+            onValueChange = {
+                ratioText = it.filter { c -> c.isDigit() }
+                commitCompress(ratioText, keepText, onParamsChange)
+            },
+            keyboardType = KeyboardType.Number,
+            isError = compressError(ratioText, CompressRatioRange, rangeError) != null,
+            supportingText = compressError(ratioText, CompressRatioRange, rangeError).orEmpty(),
+        )
+        EditorTextField(
+            label = stringResource(R.string.chat_config_compress_keep_label),
+            value = keepText,
+            onValueChange = {
+                keepText = it.filter { c -> c.isDigit() }
+                commitCompress(ratioText, keepText, onParamsChange)
+            },
+            keyboardType = KeyboardType.Number,
+            isError = compressError(keepText, CompressKeepRange, rangeError) != null,
+            supportingText = compressError(keepText, CompressKeepRange, rangeError).orEmpty(),
+        )
+        if (!modelReady) {
+            Text(
+                text = stringResource(R.string.chat_config_compress_model_required),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.textColors.danger,
+            )
         }
-        // 分区二：压缩参数（压缩比 / 保留比例）+ 手动压缩
-        SheetDetailSection(title = stringResource(R.string.chat_config_section_params)) {
-            EditorTextField(
-                label = stringResource(R.string.chat_config_compress_ratio_label),
-                value = ratioText,
-                onValueChange = {
-                    ratioText = it.filter { c -> c.isDigit() }
-                    commitCompress(ratioText, keepText, onParamsChange)
-                },
-                keyboardType = KeyboardType.Number,
-                isError = compressError(ratioText, CompressRatioRange, rangeError) != null,
-                supportingText = compressError(ratioText, CompressRatioRange, rangeError).orEmpty(),
-            )
-            EditorTextField(
-                label = stringResource(R.string.chat_config_compress_keep_label),
-                value = keepText,
-                onValueChange = {
-                    keepText = it.filter { c -> c.isDigit() }
-                    commitCompress(ratioText, keepText, onParamsChange)
-                },
-                keyboardType = KeyboardType.Number,
-                isError = compressError(keepText, CompressKeepRange, rangeError) != null,
-                supportingText = compressError(keepText, CompressKeepRange, rangeError).orEmpty(),
-            )
-            if (!modelReady) {
-                Text(
-                    text = stringResource(R.string.chat_config_compress_model_required),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.textColors.danger,
-                )
-            }
-            TextButton(onClick = onCompressNow, enabled = modelReady && compressDraftReady(ratioText, keepText, ratio, keepPercent),
-                modifier = Modifier.align(Alignment.End)) {
-                Text(stringResource(R.string.chat_config_compress_now))
-            }
+        TextButton(onClick = onCompressNow, enabled = modelReady && compressDraftReady(ratioText, keepText, ratio, keepPercent),
+            modifier = Modifier.align(Alignment.End)) {
+            Text(stringResource(R.string.chat_config_compress_now))
         }
     }
 }
