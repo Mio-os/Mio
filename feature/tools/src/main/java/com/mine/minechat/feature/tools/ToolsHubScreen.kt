@@ -35,6 +35,7 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun ToolsHubScreen(
     onBack: () -> Unit = {},
+    onSkillClick: () -> Unit = {},
     onToolSetClick: (String) -> Unit = {},
     onServerClick: (McpServer) -> Unit = {},
     onOpenPlugin: (String) -> Unit = {},
@@ -87,6 +88,7 @@ fun ToolsHubScreen(
             when (animatedTab) {
                 0 -> LocalToolsContent(
                     toolSets = localToolsViewModel.toolSets,
+                    onSkillClick = onSkillClick,
                     onToolSetClick = onToolSetClick,
                 )
                 1 -> McpServersContent(
@@ -155,36 +157,15 @@ fun ToolsHubScreen(
         )
     }
 
-    // 插件三点动作弹层：取列表实时项（防捕获的旧快照失效）；唯一动作 = 卸载
-    pluginMenuFor?.let { target ->
-        val plugin = plugins.firstOrNull { it.manifest.id == target.manifest.id } ?: target
-        EntityActionSheet(
-            title = plugin.manifest.name,
-            actions = listOf(
-                SheetAction(
-                    icon = AppIcons.Settings_Delete,
-                    label = stringResource(R.string.tools_plugin_uninstall),
-                    destructive = true,
-                    onClick = {
-                        pluginDeleteTarget = plugin
-                        pluginMenuFor = null
-                    },
-                ),
-            ),
-            onDismiss = { pluginMenuFor = null },
-        )
-    }
-    pluginDeleteTarget?.let { plugin ->
-        ConfirmDeleteDialog(
-            title = stringResource(R.string.tools_plugin_uninstall),
-            message = stringResource(R.string.tools_plugin_uninstall_confirm, plugin.manifest.name),
-            onDismiss = { pluginDeleteTarget = null },
-            onConfirm = {
-                pluginViewModel.uninstall(plugin.manifest.id)
-                pluginDeleteTarget = null
-            },
-        )
-    }
+    PluginActionDialogs(
+        plugins = plugins,
+        menuTarget = pluginMenuFor,
+        deleteTarget = pluginDeleteTarget,
+        onMenuDismiss = { pluginMenuFor = null },
+        onDeleteRequest = { pluginDeleteTarget = it; pluginMenuFor = null },
+        onDeleteDismiss = { pluginDeleteTarget = null },
+        onUninstall = pluginViewModel::uninstall,
+    )
 }
 
 @Preview(showBackground = true)

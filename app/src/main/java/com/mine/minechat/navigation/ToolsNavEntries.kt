@@ -22,6 +22,7 @@ import com.mine.minechat.feature.tools.LocalToolsScreen
 import com.mine.minechat.feature.tools.McpServerDetailScreen
 import com.mine.minechat.feature.tools.McpServersScreen
 import com.mine.minechat.feature.tools.MobileSettingsScreen
+import com.mine.minechat.feature.skill.navigation.SkillRoute
 import com.mine.minechat.feature.tools.ToolsHubScreen
 import com.mine.minechat.feature.tools.navigation.HanimeSettingsRoute
 import com.mine.minechat.feature.tools.navigation.LocalToolsDetailRoute
@@ -39,6 +40,7 @@ internal fun EntryProviderScope<NavKey>.toolsEntries(
 ) {
     entry<ToolsHubRoute> {
         ToolsHubScreen(
+            onSkillClick = { backStack.add(SkillRoute) },
             onBack = { backStack.removeLastOrNull() },
             onToolSetClick = { groupId -> backStack.add(LocalToolsDetailRoute(groupId)) },
             onServerClick = { server ->

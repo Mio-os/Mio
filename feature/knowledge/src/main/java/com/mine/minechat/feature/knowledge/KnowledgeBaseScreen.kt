@@ -2,6 +2,7 @@ package com.mine.minechat.feature.knowledge
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,10 +34,12 @@ fun KnowledgeBaseScreen(
     viewModel: KnowledgeBaseViewModel = koinViewModel(),
     onBack: () -> Unit = {},
     onKnowledgeBaseClick: (KnowledgeBase) -> Unit = {},
+    page: (@Composable (() -> Unit, @Composable ColumnScope.() -> Unit) -> Unit)? = null,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     KnowledgeBaseScreenContent(
         uiState = uiState,
+        page = page,
         onBack = onBack,
         onKnowledgeBaseClick = onKnowledgeBaseClick,
         onCreateClick = viewModel::onCreateClick,
@@ -50,7 +53,7 @@ fun KnowledgeBaseScreen(
 
 // 列表页主体：SettingsPage 骨架 + 顶栏加号 + 列表体 + 新建/删除弹窗
 @Composable
-private fun KnowledgeBaseScreenContent(
+internal fun KnowledgeBaseScreenContent(
     uiState: KnowledgeBaseUiState,
     onBack: () -> Unit,
     onKnowledgeBaseClick: (KnowledgeBase) -> Unit,
@@ -60,25 +63,31 @@ private fun KnowledgeBaseScreenContent(
     onCreateConfirm: () -> Unit,
     onDeleteRequest: (KnowledgeSummary) -> Unit,
     onDeleteConfirm: () -> Unit,
+    page: (@Composable (() -> Unit, @Composable ColumnScope.() -> Unit) -> Unit)? = null,
 ) {
     var menuFor by remember { mutableStateOf<KnowledgeSummary?>(null) }
-    SettingsPage(
-        title = stringResource(R.string.knowledge_title),
-        onBack = onBack,
-        topBarActions = {
-            IconButton(onClick = onCreateClick) {
-                Icon(
-                    imageVector = AppIcons.Add,
-                    contentDescription = stringResource(R.string.knowledge_create_title),
-                )
-            }
-        },
-        contentScrollable = uiState.summaries.isNotEmpty(),
-    ) {
+    val body: @Composable ColumnScope.() -> Unit = {
         KnowledgeBaseList(
             summaries = uiState.summaries,
             onKnowledgeBaseClick = onKnowledgeBaseClick,
             onMoreClick = { menuFor = it },
+        )
+    }
+    if (page != null) {
+        page(onCreateClick) {
+            KnowledgeBasePanel(uiState.summaries, onKnowledgeBaseClick) { menuFor = it }
+        }
+    } else {
+        SettingsPage(
+            title = stringResource(R.string.knowledge_title),
+            onBack = onBack,
+            topBarActions = {
+                IconButton(onClick = onCreateClick) {
+                    Icon(AppIcons.Add, contentDescription = stringResource(R.string.knowledge_create_title))
+                }
+            },
+            contentScrollable = uiState.summaries.isNotEmpty(),
+            content = body,
         )
     }
 
@@ -99,116 +108,4 @@ private fun KnowledgeBaseScreenContent(
         onCreateConfirm = onCreateConfirm,
         onDeleteConfirm = onDeleteConfirm,
     )
-}
-
-// 列表体：空态 EmptyStateHint 双轴居中 / 知识库卡片列（副题 = 摘要行，三点转动作弹层）
-@Composable
-private fun KnowledgeBaseList(
-    summaries: List<KnowledgeSummary>,
-    onKnowledgeBaseClick: (KnowledgeBase) -> Unit,
-    onMoreClick: (KnowledgeSummary) -> Unit,
-) {
-    if (summaries.isEmpty()) {
-        EmptyStateHint(
-            text = stringResource(R.string.knowledge_empty),
-            modifier = Modifier.fillMaxSize(),
-        )
-    } else {
-        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-            summaries.forEach { summary ->
-                EntityCard(
-                    title = summary.knowledgeBase.name,
-                    subtitle = knowledgeSummaryText(summary),
-                    onClick = { onKnowledgeBaseClick(summary.knowledgeBase) },
-                    onMore = { onMoreClick(summary) },
-                )
-            }
-        }
-    }
-}
-
-// 新建弹窗 + 删除确认弹窗（状态全来自 uiState，关闭共用 onDialogDismiss）
-@Composable
-private fun KnowledgeBaseDialogs(
-    uiState: KnowledgeBaseUiState,
-    onCreateNameChange: (String) -> Unit,
-    onDialogDismiss: () -> Unit,
-    onCreateConfirm: () -> Unit,
-    onDeleteConfirm: () -> Unit,
-) {
-    if (uiState.showCreateDialog) {
-        KnowledgeCreateDialog(
-            name = uiState.createName,
-            canSubmit = uiState.canCreate,
-            onNameChange = onCreateNameChange,
-            onDismiss = onDialogDismiss,
-            onConfirm = onCreateConfirm,
-        )
-    }
-    uiState.deleteTarget?.let { target ->
-        ConfirmDeleteDialog(
-            title = stringResource(R.string.knowledge_delete_title),
-            message = stringResource(
-                R.string.knowledge_delete_message,
-                target.knowledgeBase.name,
-                target.docCount,
-            ),
-            onDismiss = onDialogDismiss,
-            onConfirm = onDeleteConfirm,
-        )
-    }
-}
-
-// 摘要行：「N 个文档」恒显，索引中/失败计数按需追加
-@Composable
-private fun knowledgeSummaryText(summary: KnowledgeSummary): String = buildList {
-    add(stringResource(R.string.knowledge_summary_docs, summary.docCount))
-    if (summary.hasIndexing) add(stringResource(R.string.knowledge_summary_indexing, summary.indexingCount))
-    if (summary.hasFailed) add(stringResource(R.string.knowledge_summary_failed, summary.failedCount))
-}.joinToString(" · ")
-
-@Preview(showBackground = true)
-@Composable
-private fun KnowledgeBaseScreenEmptyPreview() {
-    MineChatTheme {
-        KnowledgeBaseScreenContent(
-            uiState = KnowledgeBaseUiState(),
-            onBack = {},
-            onKnowledgeBaseClick = {},
-            onCreateClick = {},
-            onCreateNameChange = {},
-            onDialogDismiss = {},
-            onCreateConfirm = {},
-            onDeleteRequest = {},
-            onDeleteConfirm = {},
-        )
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun KnowledgeBaseScreenListPreview() {
-    MineChatTheme {
-        KnowledgeBaseScreenContent(
-            uiState = KnowledgeBaseUiState(
-                summaries = listOf(
-                    KnowledgeSummary(knowledgeBase = KnowledgeBase(id = "kb1", name = "世界观设定"), docCount = 3),
-                    KnowledgeSummary(
-                        knowledgeBase = KnowledgeBase(id = "kb2", name = "参考资料"),
-                        docCount = 5,
-                        indexingCount = 1,
-                        failedCount = 2,
-                    ),
-                ),
-            ),
-            onBack = {},
-            onKnowledgeBaseClick = {},
-            onCreateClick = {},
-            onCreateNameChange = {},
-            onDialogDismiss = {},
-            onCreateConfirm = {},
-            onDeleteRequest = {},
-            onDeleteConfirm = {},
-        )
-    }
 }

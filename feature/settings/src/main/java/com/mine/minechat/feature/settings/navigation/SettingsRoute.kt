@@ -51,3 +51,14 @@ data class SettingsThemeCreateRoute(
     val themeId: String? = null,
     val colorMode: ThemeColorMode = ThemeColorMode.One,
 ) : NavKey
+@Serializable
+data object ModelServicesRoute : NavKey
+
+@Serializable
+data object AssistantConfigRoute : NavKey
+
+@Serializable
+data object ExecutionRoute : NavKey
+
+@Serializable
+data class KnowledgeMemoryRoute(val initialTab: Int = 0) : NavKey

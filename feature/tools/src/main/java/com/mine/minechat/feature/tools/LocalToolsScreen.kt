@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.component.CardGroup
+import com.mine.minechat.core.designsystem.component.settingsEntryItem
 import com.mine.minechat.core.designsystem.component.CardGroupScope
 import com.mine.minechat.core.designsystem.component.EntityIcon
 import com.mine.minechat.core.designsystem.component.SettingsPage
@@ -77,6 +78,7 @@ internal fun LocalToolsContent(
     toolSets: List<ToolSet>,
     onToolSetClick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onSkillClick: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -85,6 +87,16 @@ internal fun LocalToolsContent(
             .padding(bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
     ) {
+        onSkillClick?.let { openSkills ->
+            CardGroup {
+                settingsEntryItem(
+                    onClick = openSkills,
+                    icon = AppIcons.Settings_Skill,
+                    headlineRes = R.string.tools_skill_manager,
+                    supportingRes = R.string.tools_skill_manager_desc,
+                )
+            }
+        }
         LocalToolsBody(toolSets = toolSets, onToolSetClick = onToolSetClick)
     }
 }

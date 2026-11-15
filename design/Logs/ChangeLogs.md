@@ -1,3 +1,10 @@
+## 2026-11-16 · 设置入口收拢与知识记忆双页签
+
+- 设置增加模型服务、助手与默认配置、自动化与流程聚合入口。知识库与全局记忆共用底部双页签，记忆分类与沉淀动作进入页内，技能管理进入工具集合。
+- 两个 feature 通过 app 内容槽装配，旧路由指定页签跳转，保存外层页签和记忆分类读位。新增三个页签状态回归用例，同步成品文档、FILETREE 与 #100 台账。
+- settings 12、knowledge 11、memory 29、tools 38 项 ViewModel 测试通过。App Debug 编译、Release 构建和 lineGate 硬门通过，未触碰的 Screen 软上限告警继续列于构建日志。
+- 已用 adb install -r 覆盖安装 RMX3823 / ca772abf（Android 16），设备 lastUpdateTime 为 2026-11-16 01:09:51，数据保留。UI 验收按 ops §9 交用户，清单见设置导航实现文档。
+
 ## 2026-11-16 · 建立全局回滚点并补齐重构流程
 
 - 全部现有可追踪改动提交为 21bcfb84，创建附注标签 rollback/global-before-service-reorganization-20261116-005534，核验标签与干净工作区。

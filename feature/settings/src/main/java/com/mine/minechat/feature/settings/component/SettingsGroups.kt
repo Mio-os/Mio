@@ -20,7 +20,6 @@ internal fun SettingsGeneralGroup(
     colorMode: ColorMode,
     onColorModeSelect: (ColorMode) -> Unit,
     onPreferencesClick: () -> Unit,
-    onGlobalConfigClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     CardGroup(modifier = modifier, title = { Text(stringResource(R.string.settings_section_general)) }) {
@@ -41,79 +40,31 @@ internal fun SettingsGeneralGroup(
             headlineRes = R.string.settings_preferences,
             supportingRes = R.string.settings_preferences_desc,
         )
-        settingsEntryItem(
-            onClick = onGlobalConfigClick,
-            icon = AppIcons.Settings_Config,
-            headlineRes = R.string.settings_global_config,
-            supportingRes = R.string.settings_global_config_desc,
-        )
+
     }
 }
 
-// 功能配置气泡：工具集合 / 知识库 / 技能 / 记忆 / 工作环境 / 语音 / 流程图 / 自动化
+// Agent 配置入口。
 @Composable
 internal fun SettingsFeatureGroup(
-    // 「工具集合」聚合页（本地工具 + MCP）
+    onAssistantConfigClick: () -> Unit,
     onToolsClick: () -> Unit,
-    onKnowledgeClick: () -> Unit,
-    onSkillClick: () -> Unit = {},
-    onMemoryClick: () -> Unit,
+    onKnowledgeMemoryClick: () -> Unit,
     onWorkEnvClick: () -> Unit,
-    onVoiceClick: () -> Unit,
-    onFlowClick: () -> Unit = {},
-    onAutomationClick: () -> Unit = {},
+    onExecutionClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     CardGroup(modifier = modifier, title = { Text(stringResource(R.string.settings_section_feature)) }) {
-        // 本地工具 + MCP 合并成「工具集合」入口
-        settingsEntryItem(
-            onClick = onToolsClick,
-            icon = AppIcons.Settings_Mcp,
-            headlineRes = R.string.settings_tools_hub,
-            supportingRes = R.string.settings_tools_hub_desc,
-        )
-        settingsEntryItem(
-            onClick = onKnowledgeClick,
-            icon = AppIcons.Settings_Knowledge,
-            headlineRes = R.string.settings_knowledge,
-            supportingRes = R.string.settings_knowledge_desc,
-        )
-        settingsEntryItem(
-            onClick = onSkillClick,
-            icon = AppIcons.Settings_Skill,
-            headlineRes = R.string.settings_skill,
-            supportingRes = R.string.settings_skill_desc,
-        )
-        settingsEntryItem(
-            onClick = onMemoryClick,
-            icon = AppIcons.Settings_Memory,
-            headlineRes = R.string.settings_memory,
-            supportingRes = R.string.settings_memory_desc,
-        )
-        settingsEntryItem(
-            onClick = onAutomationClick,
-            icon = AppIcons.Agent,
-            headlineRes = R.string.settings_automation,
-            supportingRes = R.string.settings_automation_desc,
-        )
-        settingsEntryItem(
-            onClick = onWorkEnvClick,
-            icon = AppIcons.Settings_WorkEnv,
-            headlineRes = R.string.settings_workenv,
-            supportingRes = R.string.settings_workenv_desc,
-        )
-        settingsEntryItem(
-            onClick = onVoiceClick,
-            icon = AppIcons.Settings_Voice,
-            headlineRes = R.string.settings_voice,
-            supportingRes = R.string.settings_voice_desc,
-        )
-        settingsEntryItem(
-            onClick = onFlowClick,
-            icon = AppIcons.Settings_Flow,
-            headlineRes = R.string.settings_flow,
-            supportingRes = R.string.settings_flow_desc,
-        )
+        settingsEntryItem(onAssistantConfigClick, AppIcons.Settings_Assistant,
+            R.string.settings_assistant_config, R.string.settings_assistant_config_desc)
+        settingsEntryItem(onToolsClick, AppIcons.Settings_Mcp,
+            R.string.settings_tools_hub, R.string.settings_tools_hub_desc)
+        settingsEntryItem(onKnowledgeMemoryClick, AppIcons.Settings_Knowledge,
+            R.string.settings_knowledge_memory, R.string.settings_knowledge_memory_desc)
+        settingsEntryItem(onWorkEnvClick, AppIcons.Settings_WorkEnv,
+            R.string.settings_workenv, R.string.settings_workenv_desc)
+        settingsEntryItem(onExecutionClick, AppIcons.Settings_Flow,
+            R.string.settings_execution, R.string.settings_execution_desc)
     }
 }
 
@@ -186,7 +137,6 @@ private fun SettingsGeneralGroupPreview() {
             colorMode = ColorMode.System,
             onColorModeSelect = {},
             onPreferencesClick = {},
-            onGlobalConfigClick = {},
         )
     }
 }
@@ -195,14 +145,7 @@ private fun SettingsGeneralGroupPreview() {
 @Composable
 private fun SettingsFeatureGroupPreview() {
     MineChatTheme {
-        SettingsFeatureGroup(
-            onToolsClick = {},
-            onKnowledgeClick = {},
-            onSkillClick = {},
-            onMemoryClick = {},
-            onWorkEnvClick = {},
-            onVoiceClick = {},
-        )
+        SettingsFeatureGroup({}, {}, {}, {}, {})
     }
 }
 

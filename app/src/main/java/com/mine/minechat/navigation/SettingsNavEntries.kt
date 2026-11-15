@@ -47,6 +47,10 @@ import com.mine.minechat.feature.preset.navigation.PresetRoute
 import com.mine.minechat.feature.provider.navigation.ProviderRoute
 import com.mine.minechat.feature.regex.navigation.RegexGroupRoute
 import com.mine.minechat.feature.regex.navigation.RegexRoute
+import com.mine.minechat.feature.settings.navigation.ModelServicesRoute
+import com.mine.minechat.feature.settings.navigation.AssistantConfigRoute
+import com.mine.minechat.feature.settings.navigation.KnowledgeMemoryRoute
+import com.mine.minechat.feature.settings.navigation.ExecutionRoute
 import com.mine.minechat.feature.settings.SettingsScreen
 import com.mine.minechat.feature.settings.navigation.SettingsPreferencesRoute
 import com.mine.minechat.feature.skill.navigation.SkillRoute
@@ -89,14 +93,9 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
         )
     }
     toolsEntries(backStack, slots) // 工具家族（工具集合/插件/本地工具/组设置/MCP，见 ToolsNavEntries.kt，守 300 硬门拆出）
+    configurationHubEntries(backStack, slots)
     entry<KnowledgeRoute> {
-        KnowledgeBaseScreen(
-            onBack = { backStack.removeLastOrNull() },
-            onKnowledgeBaseClick = { kb ->
-                slots.knowledgeBase.value = kb
-                backStack.add(KnowledgeDetailRoute(kbId = kb.id))
-            },
-        )
+        LaunchedEffect(Unit) { backStack[backStack.lastIndex] = KnowledgeMemoryRoute(0) }
     }
     entry<KnowledgeDetailRoute> { key ->
         KnowledgeDetailScreen(
@@ -107,15 +106,7 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
     }
     skillEntries(backStack) // 技能三页（列表/详情/文件编辑，见 SkillNavEntries.kt，守 300 硬门拆出）
     entry<MemoryRoute> {
-        MemoryScreen(
-            onBack = { backStack.removeLastOrNull() },
-            onFileClick = { file ->
-                slots.memoryFile.value = file
-                backStack.add(MemoryFileEditRoute(name = file.name, category = file.category.name.lowercase(), scope = "global"))
-            },
-            // 点沉淀会话行 → 进该 MEMORY 子会话页（沉淀过程可回看可续话）
-            onOpenMemorySession = { id -> backStack.add(SubagentChatRoute(id)) },
-        )
+        LaunchedEffect(Unit) { backStack[backStack.lastIndex] = KnowledgeMemoryRoute(1) }
     }
     entry<MemoryFileEditRoute> { key ->
         MemoryFileEditScreen(
@@ -249,21 +240,15 @@ internal fun HomeSettingsSlot(
         bottomOverlayInset = bottomOverlayInset,
         onUserProfileClick = { pushSubPage(UserProfileRoute) },
         onPreferencesClick = { pushSubPage(SettingsPreferencesRoute) },
-        onGlobalConfigClick = { pushSubPage(GlobalConfigRoute) },
-        onProviderClick = { pushSubPage(ProviderRoute) },
-        onAssistantClick = { pushSubPage(AssistantRoute) },
-        onPresetClick = { pushSubPage(PromptInjectionRoute) },
         onDataUsageClick = { pushSubPage(DataDetailsRoute) },
         onDataManageClick = { pushSubPage(DataManageRoute) },
         onMediaClick = { pushSubPage(MediaSettingsRoute) },
+        onModelServicesClick = { pushSubPage(ModelServicesRoute) },
+        onAssistantConfigClick = { pushSubPage(AssistantConfigRoute) },
+        onKnowledgeMemoryClick = { pushSubPage(KnowledgeMemoryRoute()) },
+        onExecutionClick = { pushSubPage(ExecutionRoute) },
         onToolsClick = { pushSubPage(ToolsHubRoute) },
-        onKnowledgeClick = { pushSubPage(KnowledgeRoute) },
-        onSkillClick = { pushSubPage(SkillRoute) },
-        onMemoryClick = { pushSubPage(MemoryRoute) },
         onWorkEnvClick = { pushSubPage(WorkEnvRoute) },
-        onVoiceClick = { pushSubPage(VoiceRoute) },
-        onFlowClick = { pushSubPage(FlowRoute) },
-        onAutomationClick = { pushSubPage(AutomationRoute()) },
         onNetcaptureClick = { pushSubPage(NetworkCaptureRoute) },
         onLogcatClick = { pushSubPage(LogcatRoute) },
     )

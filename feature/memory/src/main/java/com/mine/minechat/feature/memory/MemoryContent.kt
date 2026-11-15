@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.memory
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -38,41 +39,12 @@ internal fun AssistantMemoryContent(
     onDragFinished: () -> Unit,
     // 删除确认后回薄壳（VM 直删当前绑定域）；三点与两级弹窗状态留在本体（三级共用）
     onDeleteFile: (MemoryFile) -> Unit = {},
+    page: (@Composable (() -> Unit, @Composable ColumnScope.() -> Unit) -> Unit)? = null,
 ) {
     // 三点动作弹层 / 删除确认弹窗的目标（行三点 → 弹层 → 确认）
     var menuFor by remember { mutableStateOf<MemoryFile?>(null) }
-    var confirmFor by remember { mutableStateOf<MemoryFile?>(null) }
 
-    SettingsTabsPage(
-        title = title,
-        onBack = onBack,
-        tabs = listOf(
-            stringResource(R.string.assistant_memory_tab_view),
-            stringResource(R.string.assistant_memory_tab_comprehensive),
-        ),
-        selectedTab = tab,
-        onTabSelect = onTabSelect,
-        // 顶栏只留「新建」；历史/手动沉淀挪到底部两圆
-        topBarActions = {
-            IconButton(onClick = onAddFile) {
-                Icon(AppIcons.Add, contentDescription = stringResource(R.string.memory_tab_add_file))
-            }
-        },
-        bottomBarLeading = {
-            SegmentTabAction(
-                icon = AppIcons.History,
-                contentDescription = stringResource(R.string.memory_history_title),
-                onClick = onShowHistory,
-            )
-        },
-        bottomBarTrailing = {
-            SegmentTabAction(
-                icon = AppIcons.Refresh,
-                contentDescription = organizeLabel,
-                onClick = onOrganize,
-            )
-        },
-    ) { animatedTab ->
+    val body: @Composable ColumnScope.(Int) -> Unit = { animatedTab ->
         // 这一份副本自己的栏：离场副本拿旧字号、进场副本拿新字号（骨架契约）
         val category = memoryCategoryOfTab(animatedTab)
         MemoryTabBody(
@@ -83,26 +55,22 @@ internal fun AssistantMemoryContent(
             onFileMore = { menuFor = it },
         )
     }
+    if (page != null) {
+        page(onAddFile) {
+            MemoryInlineContent(
+                tab = tab,
+                onTabSelect = onTabSelect,
+                onShowHistory = onShowHistory,
+                onOrganize = onOrganize,
+                organizeLabel = organizeLabel,
+                content = body,
+            )
+        }
+    } else {
+        MemoryStandalonePage(title, tab, onTabSelect, onBack, onAddFile,
+            onShowHistory, onOrganize, organizeLabel, body)
+    }
 
-    menuFor?.let { target ->
-        MemoryFileActionSheet(
-            file = target,
-            onDelete = {
-                confirmFor = target
-                menuFor = null
-            },
-            onDismiss = { menuFor = null },
-        )
-    }
-    confirmFor?.let { target ->
-        ConfirmDeleteDialog(
-            title = stringResource(R.string.memory_delete_title),
-            message = stringResource(R.string.memory_delete_message, target.name),
-            onDismiss = { confirmFor = null },
-            onConfirm = {
-                onDeleteFile(target)
-                confirmFor = null
-            },
-        )
-    }
+    MemoryFileMenus(menuFor, onDismiss = { menuFor = null }, onDeleteFile = onDeleteFile)
+
 }
