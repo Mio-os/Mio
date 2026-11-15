@@ -7,12 +7,22 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.lazy.LazyListState
+import com.mine.minechat.core.model.ChatMessage
+import kotlinx.coroutines.flow.collectLatest
+import com.mine.minechat.feature.chat.message.parts.richtext.loadMarkdownArtifact
 import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+
+internal val LocalThinkingSkin =
+    staticCompositionLocalOf<@Composable (ChatMessagePart.Thinking) -> String> { { it.content } }
 
 // 换肤现算专用调度器：限 2 路，避免冷路径占满全部核与流式生成抢 CPU。
 private val SkinDispatcher = Dispatchers.Default.limitedParallelism(2)
@@ -33,15 +43,19 @@ internal fun rememberDisplaySkinnedParts(
     depth: Int,
     skin: DisplaySkinHandle?,
     macroEvaluator: DisplayMacroEvaluator?,
+    includeThinking: Boolean = true,
+    markdownLatex: Boolean? = null,
 ): List<ChatMessagePart> {
     val scripts = skin?.scripts
     if (scripts.isNullOrEmpty()) return parts
     val scriptsStamp = skin.scriptsStamp
     val macroStamp = macroEvaluator?.contextStamp.orEmpty()
     // 皮肤世代内存活：规则指纹/深度/角色一变即重建 ⇒ 续接判据自动失效，首帧回落原文重算
-    val lastShown = remember(role, scriptsStamp, depth) { LastShown() }
-    var shown by remember(parts, role, scriptsStamp, depth) {
-        val cached = skinnedPartsIfCached(role, parts, depth, scriptsStamp, macroStamp)
+    val lastShown = remember(role, scriptsStamp, depth, macroStamp) { LastShown() }
+    val cached = remember(parts, role, scriptsStamp, depth, macroStamp, includeThinking) {
+        skinnedPartsIfCached(role, parts, depth, scriptsStamp, macroStamp, includeThinking)
+    }
+    var shown by remember(cached) {
         val keep = lastShown.parts
         val keepRaw = lastShown.raw
         // 判据两端同为**原文**：上一版上屏时的输入原文 是否 本帧原文的纯前缀
@@ -54,18 +68,20 @@ internal fun rememberDisplaySkinnedParts(
     }
     // 现算节流计时器：无键 remember（跨内容变更存活；离开组合自然重置，0 = 首见即算）
     val lastComputeAt = remember { mutableLongStateOf(0L) }
-    LaunchedEffect(parts, role, scriptsStamp, depth, macroStamp) {
-        val cached = skinnedPartsIfCached(role, parts, depth, scriptsStamp, macroStamp)
-        if (cached.missing == 0) {
-            shown = cached.parts
-            lastShown.parts = cached.parts
-            lastShown.raw = parts
-            return@LaunchedEffect
-        }
+    LaunchedEffect(parts, role, scriptsStamp, depth, macroStamp, includeThinking, markdownLatex) {
+        if (cached.missing == 0) return@LaunchedEffect
         val sinceComputeMs = (System.nanoTime() - lastComputeAt.longValue) / 1_000_000
         if (sinceComputeMs < PERIOD_MS) delay(SETTLE_MS) // 增长期重启只付一个 delay 的取消
         val built = withContext(SkinDispatcher) {
-            transformPartsCached(role, parts, depth, scripts, scriptsStamp, macroStamp, macroEvaluator)
+            transformPartsCached(role, parts, depth, scripts, scriptsStamp, macroStamp, macroEvaluator, includeThinking)
+                .also { result ->
+                    if (markdownLatex != null) result.fresh.forEach { fresh ->
+                        val rendered = fresh.part as? ChatMessagePart.Text
+                        if (rendered != null && rendered != parts[fresh.index] && rendered.content.isNotBlank()) {
+                            loadMarkdownArtifact(rendered.content, markdownLatex)
+                        }
+                    }
+                }
         }
         // 计算期间键若已变，本效应在 withContext 返回处被取消 → 下列写入不执行（旧结果不回写屏）
         lastComputeAt.value = System.nanoTime()
@@ -77,6 +93,39 @@ internal fun rememberDisplaySkinnedParts(
         skin.recordSettled(messageId, role, depth, macroStamp, parts, built.fresh)
     }
     return shown
+}
+
+// 滚动窗只为已换肤的正文补热，精确沿用条目的深度和宏指纹；原文由装载入口处理。
+@Composable
+internal fun PreheatSkinnedBodyWindow(
+    listState: LazyListState,
+    messages: List<ChatMessage>,
+    skin: DisplaySkinHandle?,
+    macroStamp: String,
+    latex: Boolean,
+) {
+    if (skin == null || skin.scripts.isEmpty()) return
+    val latestMessages by rememberUpdatedState(messages)
+    LaunchedEffect(listState, skin, macroStamp, latex, messages.size) {
+        snapshotFlow { listState.firstVisibleItemIndex / 4 }.collectLatest { band ->
+            val window = latestMessages
+            withContext(SkinDispatcher) {
+                for (index in (band * 4 - 4).coerceAtLeast(0) until (band * 4 + 12).coerceAtMost(window.size)) {
+                    val message = window[index]
+                    val depth = window.lastIndex - index
+                    message.parts.forEach { part ->
+                        if (part is ChatMessagePart.Text) {
+                            val key = DisplayRegexPartCache.Key(message.role, depth, skin.scriptsStamp, macroStamp, part)
+                            val product = DisplayRegexPartCache.get(key) as? ChatMessagePart.Text
+                            if (product != null && product.content != part.content && product.content.isNotBlank()) {
+                                loadMarkdownArtifact(product.content, latex)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 // 世代内存活的已上屏值 holder：非 Compose 态；raw 为产出上屏结果的输入原文，续接判据只认 raw。

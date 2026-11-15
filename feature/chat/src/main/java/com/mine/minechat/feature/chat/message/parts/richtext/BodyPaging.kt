@@ -5,7 +5,7 @@ import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
 
 // 单条正文块级分段策略（纯函数）：切分单位 = DOM 顶层块（绝不按字符切，避免撕开代码块/表格/公式），
-// 页 = 20 块或 20000 渲染字符取先到者，单块永不跨页；只在整条超过 BodyPagingEnableChars 时启用。
+// 页 = 20 块或 20000 渲染字符取先到者，单块永不跨页；正文很长或顶层块很多时启用。
 // 渲染字符 = 块 wholeText() 长度，空结构块按 StructuralBlockChars 折算占一行预算。
 internal const val BodyPageMaxBlocks = 20
 
@@ -14,6 +14,7 @@ internal const val BodyPageCharBudget = 20_000
 
 // 超过此字符数才启用分段（低于此整条一次铺）。
 internal const val BodyPagingEnableChars = 20_000
+internal const val BodyPagingEnableBlocks = 40
 
 // 零文本结构块（图片/空段落/分隔线）的渲染字符折算。
 private const val StructuralBlockChars = 80

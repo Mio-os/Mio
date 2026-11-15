@@ -1,12 +1,17 @@
 package com.mine.minechat.feature.chat.message.parts.richtext
 
-import android.os.Looper
-import com.mine.minechat.core.domain.chat.ChainPager
 import com.mine.minechat.core.model.cache.SynchronizedLruCache
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.feature.chat.message.RichPerfProbe
+import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
+import org.jsoup.nodes.Element
+import java.util.IdentityHashMap
 
 // 单条消息的完整渲染前置产物：markdown 解析结果（html + 公式表）+ jsoup DOM（已清洗）+ 清洗报告。
 // DOM 下游全程只读可跨组合共享；nodeIndex = 节点身份序号表（记忆化键的"产物世代"来源），必须随产物一起被 LRU 逐出。
@@ -15,7 +20,37 @@ internal class MarkdownArtifact(
     val document: Document,
     val display: SanitizedDisplay,
     val nodeIndex: RichNodeIndex = RichNodeIndex(),
-)
+    sourceLength: Int = 0,
+) {
+    val blocks = document.body().childNodes()
+    val blockPrefixChars = if (sourceLength > BodyPagingEnableChars || blocks.size > BodyPagingEnableBlocks) {
+        bodyPrefixChars(blocks)
+    } else {
+        IntArray(0)
+    }
+    val preElements: List<Element> = document.select("pre").toList()
+    val preOrdinals = IdentityHashMap<Element, Int>()
+    val codeBlocks = IdentityHashMap<Element, MarkdownCodeSource>()
+    val tables = IdentityHashMap<Element, TableModel?>()
+
+    init {
+        preElements.forEachIndexed { index, element ->
+            preOrdinals[element] = index
+            codeBlocks[element] = markdownCodeSource(element)
+        }
+        document.select("table").forEach { tables[it] = buildTableModel(it) }
+    }
+}
+
+internal val LocalMarkdownArtifact = staticCompositionLocalOf<MarkdownArtifact?> { null }
+private val MarkdownDispatcher = Dispatchers.Default.limitedParallelism(2)
+private val MarkdownParseLocks = Array(32) { Mutex() }
+
+internal suspend fun loadMarkdownArtifact(content: String, latex: Boolean): MarkdownArtifact =
+    MarkdownParseCache.get(content, latex) ?: withContext(MarkdownDispatcher) {
+        val lockIndex = (content.hashCode() and Int.MAX_VALUE) % MarkdownParseLocks.size
+        MarkdownParseLocks[lockIndex].withLock { parseToArtifactCached(content, latex) }
+    }
 
 // Markdown 解析产物的组合外缓存：键 =（内容, latex 开关），值 = MarkdownArtifact。
 // 冷组合与流式异步路径统一经 parseToArtifactCached 读写，滚回已读消息即命中；LRU 有界、单锁互斥保证跨线程安全。
@@ -46,13 +81,7 @@ internal object MarkdownParseCache {
 // jsoup 失败退空文档；清洗步 = ST 的 DOMPurify.sanitize 等价物 + head 前移 + 文本守恒兜底。
 internal fun parseToArtifactCached(content: String, latex: Boolean): MarkdownArtifact {
     MarkdownParseCache.get(content, latex)?.let { return it }
-    // TODO(debug) 复现取证（结案后删）：冷组合下本函数同步跑在主线程，是「气泡组合」卡顿首要嫌疑；
-    // 分段量 markdown/样式提取/jsoup/清洗各自占比，按「线程 × 长度档」聚合。
-    val onMain = Looper.myLooper() == Looper.getMainLooper()
-    val where = if (onMain) "主线程" else "后台"
-    // TODO(debug) 空白取证（结案后删）：主线程未命中 = 掉帧现场（缓存扩容后应趋零）
-    if (onMain) MineLog.w("ParseProbe", "主线程未命中 len=${content.length}")
-    return RichPerfProbe.cost("解析未命中", "$where len${lenBucket(content.length)}") {
+    return RichPerfProbe.cost("解析未命中", "后台 len${lenBucket(content.length)}") {
         val parsed = RichPerfProbe.cost("解析段", "markdown") { parseMarkdown(content, latex = latex) }
         // ST 同序：**先**在字符串阶段摘掉 style/script（encodeStyleTags 位），再进解析器
         val stage = RichPerfProbe.cost("解析段", "样式提取") { HtmlStyleExtractor.extract(parsed.html) }
@@ -73,7 +102,9 @@ internal fun parseToArtifactCached(content: String, latex: Boolean): MarkdownArt
             }
         }
         val document = if (display.fallback) plainTextDocument(content) else rawDoc
-        MarkdownArtifact(parsed, document, display).also { MarkdownParseCache.put(content, latex, it) }
+        MarkdownArtifact(
+            parsed, document, display, sourceLength = content.length,
+        ).also { MarkdownParseCache.put(content, latex, it) }
     }
 }
 

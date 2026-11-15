@@ -33,20 +33,9 @@ internal class MarkdownPreheat(
             val prefs = settingsRepo.preferenceSettings.first()
             if (!prefs.markdown) return@launch
             val latex = prefs.latex
-            coroutineScope {
-                for (index in preheatIndices(messages.size, anchor)) {
-                    ensureActive()
-                    launch {
-                        messages[index].parts.forEach { part ->
-                            when (part) {
-                                is ChatMessagePart.Text ->
-                                    if (part.content.isNotBlank()) parseToArtifactCached(part.content, latex)
-                                is ChatMessagePart.Summary -> parseToArtifactCached(part.content, latex)
-                                else -> Unit
-                            }
-                        }
-                    }
-                }
+            for (index in preheatIndices(messages.size, anchor)) {
+                ensureActive()
+                preheatMessage(messages[index], latex)
             }
         }
     }
@@ -59,16 +48,7 @@ internal class MarkdownPreheat(
         if (!prefs.markdown) return
         val latex = prefs.latex
         withContext(Dispatchers.Default) {
-            messages.forEach { message ->
-                message.parts.forEach { part ->
-                    when (part) {
-                        is ChatMessagePart.Text ->
-                            if (part.content.isNotBlank()) parseToArtifactCached(part.content, latex)
-                        is ChatMessagePart.Summary -> parseToArtifactCached(part.content, latex)
-                        else -> Unit
-                    }
-                }
-            }
+            messages.forEach { preheatMessage(it, latex) }
         }
     }
 
@@ -83,21 +63,22 @@ internal class MarkdownPreheat(
             coroutineScope {
                 for (index in preheatWindowIndices(messages.size, anchor)) {
                     ensureActive()
-                    launch {
-                        messages[index].parts.forEach { part ->
-                            when (part) {
-                                is ChatMessagePart.Text ->
-                                    if (part.content.isNotBlank()) parseToArtifactCached(part.content, latex)
-                                is ChatMessagePart.Summary -> parseToArtifactCached(part.content, latex)
-                                else -> Unit
-                            }
-                        }
-                    }
+                    launch { preheatMessage(messages[index], latex) }
                 }
             }
         }
         // 窗外其余消息仍后台补：窗内已入缓存，重复调用 = 命中直返。
         preheat(messages, anchor)
+    }
+
+    private suspend fun preheatMessage(message: ChatMessage, latex: Boolean) {
+        message.parts.forEach { part ->
+            when (part) {
+                is ChatMessagePart.Text -> if (part.content.isNotBlank()) loadMarkdownArtifact(part.content, latex)
+                is ChatMessagePart.Summary -> loadMarkdownArtifact(part.content, latex)
+                else -> Unit
+            }
+        }
     }
 }
 

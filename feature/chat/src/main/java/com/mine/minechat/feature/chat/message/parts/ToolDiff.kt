@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.chat.message.parts
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -25,9 +27,16 @@ internal data class ToolDiff(
     internal enum class Kind { EDIT, WRITE, DELETE, MOVE }
 }
 
+private val ToolDiffDispatcher = Dispatchers.Default.limitedParallelism(2)
+
+internal fun isDiffTool(name: String): Boolean = name in DiffToolNames
+
+internal suspend fun loadToolDiff(name: String, arguments: String): ToolDiff? =
+    withContext(ToolDiffDispatcher) { parseToolDiff(name, arguments) }
+
 // 解析入口：按工具名白名单分发；不认识/解析失败 → null。
 internal fun parseToolDiff(name: String, arguments: String): ToolDiff? {
-    if (arguments.isBlank()) return null
+    if (!isDiffTool(name) || arguments.isBlank()) return null
     val obj = runCatching { ToolDiffJson.parseToJsonElement(arguments) }.getOrNull() as? JsonObject
         ?: return null
     return when (name) {
@@ -90,3 +99,7 @@ private const val MaxLinesPerSide = 50
 
 // 单行字符上限。
 private const val MaxCharsPerLine = 500
+
+private val DiffToolNames = setOf(
+    "workenv_edit_file", "workenv_write_file", "workenv_delete_file", "workenv_move_file",
+)

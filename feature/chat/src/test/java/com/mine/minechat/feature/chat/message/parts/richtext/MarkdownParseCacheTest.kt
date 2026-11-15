@@ -1,6 +1,7 @@
 package com.mine.minechat.feature.chat.message.parts.richtext
 
 import org.jsoup.Jsoup
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -16,6 +17,22 @@ class MarkdownParseCacheTest {
             Jsoup.parse(html),
             SanitizedDisplay(emptyList(), expectedText = 0, visibleText = 0, anomalies = emptyList(), fallback = false),
         )
+
+    @Test
+    fun `short body skips paging scan but many blocks get a page budget`() {
+        assertTrue(artifact("<p>short</p>").blockPrefixChars.isEmpty())
+        val dense = artifact("<p>x</p>".repeat(BodyPagingEnableBlocks + 1))
+        assertEquals(dense.blocks.size + 1, dense.blockPrefixChars.size)
+        assertTrue(bodyVisibleEnd(dense.blockPrefixChars, 1) < dense.blocks.size)
+    }
+
+    @Test
+    fun `artifact keeps code source order and table model`() {
+        val a = artifact("<pre><code class=language-kotlin>x</code></pre><table><tr><td>y</td></tr></table><pre>z</pre>")
+        assertEquals(listOf("x", "z"), a.preElements.map { a.codeBlocks.getValue(it).code })
+        assertEquals(listOf(0, 1), a.preElements.map { a.preOrdinals.getValue(it) })
+        assertEquals(1, a.tables.values.single()?.columnCount)
+    }
 
     @BeforeEach
     fun setUp() {

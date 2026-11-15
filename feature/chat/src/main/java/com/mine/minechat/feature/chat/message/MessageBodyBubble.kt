@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.chat.message
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +35,7 @@ internal fun UserBodyBubble(content: String, config: MessageDisplayConfig, modif
         Column(modifier = Modifier.padding(Dimens.spacingM)) {
             TextPart(
                 content,
+                modifier = Modifier.animateContentSize(),
                 hazeState = config.hazeState,
                 markdownEnabled = config.markdownEnabled,
                 latexEnabled = config.latexEnabled,

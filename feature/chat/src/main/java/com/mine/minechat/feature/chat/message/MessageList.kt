@@ -80,6 +80,9 @@ fun MessageList(
         initialFirstVisibleItemIndex = anchorDataIndex ?: messages.size + 1,
         initialFirstVisibleItemScrollOffset = if (saved != null && anchorDataIndex != null) saved.offset else 0,
     )
+    if (config.markdownEnabled) {
+        PreheatSkinnedBodyWindow(listState, messages, skin, macroEvaluator?.contextStamp.orEmpty(), config.latexEnabled)
+    }
     val scope = rememberCoroutineScope()
     // 跟随态机 + 触摸标志：程序测「要不要跟随」，触摸测「用户是否在屏」（钉底的现场闸）
     val followState = remember {
