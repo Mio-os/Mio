@@ -21,7 +21,13 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.flowOn
+import com.mine.minechat.core.model.NativeSearchReport
+import com.mine.minechat.core.model.NativeWebSearch
+import com.mine.minechat.core.model.PromptMessage
+import com.mine.minechat.core.model.nativeWebSearch
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
@@ -43,6 +49,10 @@ class ChatStreamRepositoryImpl(
 
     // 共享连接池派生：建连/写超时沿用基座，读超时作停滞看门狗（进流后由 stream 收窄）
     private val client = http.derived(readTimeoutSeconds = idleTimeoutBeforeFirstByteSeconds)
+    private val nativeClient = http.derived(idleTimeoutBeforeFirstByteSeconds) {
+        followRedirects(false)
+        retryOnConnectionFailure(false)
+    }
 
     // 按 provider 类型分派原生格式实现
     private fun formatOf(type: ProviderType): ChatStreamFormat = when (type) {
@@ -52,9 +62,79 @@ class ChatStreamRepositoryImpl(
         ProviderType.Google -> GeminiStreamFormat
     }
 
-    override fun stream(request: ChatStreamRequest): Flow<ChatStreamEvent> = flow {
+    override fun stream(request: ChatStreamRequest): Flow<ChatStreamEvent> =
+        if (request.nativeWebSearch == NativeWebSearch.CLAUDE) continueClaudeSearch(request) else streamOnce(request)
+
+    private fun continueClaudeSearch(request: ChatStreamRequest): Flow<ChatStreamEvent> = channelFlow {
+        val result = withTimeoutOrNull(180_000L) {
+            streamClaudeTurns(request) { send(it) }
+            true
+        }
+        if (result == null) send(ChatStreamEvent.Failed("Claude 网页搜索继续超时"))
+    }
+
+    private suspend fun streamClaudeTurns(
+        request: ChatStreamRequest,
+        send: suspend (ChatStreamEvent) -> Unit,
+    ) {
+        var current = request
+        var report: NativeSearchReport? = null
+        var usage: TokenUsage? = null
+        val previousBlocks = mutableListOf<NativeBlock>()
+        var finished = false
+        for (attempt in 0..2) {
+            val blocks = mutableListOf<NativeBlock>()
+            streamOnce(current).collect { event ->
+                when (event) {
+                    is ChatStreamEvent.NativeBlockReceived -> blocks.add(event.block)
+                    is ChatStreamEvent.SearchReport -> if (event.report.running) {
+                        if (report == null && previousBlocks.isEmpty()) send(event)
+                    } else {
+                        val prior = report
+                        val next = event.report
+                        report = next.copy(
+                            used = next.used || prior?.used == true,
+                            citations = (prior?.citations.orEmpty() + next.citations).distinct().take(40),
+                            error = next.error ?: prior?.error,
+                        )
+                    }
+                    is ChatStreamEvent.Done -> {
+                        usage = mergeSearchUsage(usage, event.usage)
+                        if (!event.paused) {
+                            val all = previousBlocks + blocks
+                            all.forEach { send(ChatStreamEvent.NativeBlockReceived(it)) }
+                            report?.let { send(ChatStreamEvent.SearchReport(it.copy(claudeReplay = all.map(NativeBlock::payload)))) }
+                            send(event.copy(usage = usage))
+                            finished = true
+                        }
+                    }
+                    is ChatStreamEvent.Failed -> { send(event); finished = true }
+                    else -> send(event)
+                }
+            }
+            if (finished) return
+            if (blocks.isEmpty()) break
+            previousBlocks.addAll(blocks)
+            current = current.copy(messages = current.messages + PromptMessage("assistant", emptyList(), nativeBlocks = blocks))
+        }
+        send(ChatStreamEvent.Failed("Claude 网页搜索超过继续次数"))
+    }
+
+    private fun streamOnce(request: ChatStreamRequest): Flow<ChatStreamEvent> = flow {
+        val native = request.nativeWebSearch
+        if (native != null && request.provider.nativeWebSearch(request.modelId) != native) {
+            emit(ChatStreamEvent.Failed("模型或端点不支持请求的内置搜索"))
+            return@flow
+        }
+        val search = native?.let(::NativeSearchStream)
+        val claudeSearch = native == NativeWebSearch.CLAUDE
         val format = formatOf(request.provider.type)
-        val call = client.newCall(format.buildRequest(request.withImageCapability()))
+        if (native != null && request.extraBody?.keys?.any { it == "tool_choice" || it == "toolConfig" || it == "tool_config" } == true) {
+            emit(ChatStreamEvent.Failed("内置搜索与自定义工具选择配置冲突"))
+            return@flow
+        }
+        val wire = format.buildRequest(request.withImageCapability())
+        val call = (if (native != null) nativeClient else client).newCall(wire)
         val job = currentCoroutineContext().job
         // 取消看门狗：收集器被取消时立即 call.cancel() 掐 socket，唤醒阻塞中的读
         coroutineScope {
@@ -77,6 +157,8 @@ class ChatStreamRepositoryImpl(
                     source.timeout().timeout(idleTimeoutBeforeFirstByteSeconds, TimeUnit.SECONDS)
                     var sawFirstLine = false
                     var endedByParser = false
+                    var parserDone = false
+                    var searchStarted = false
                     // 语义结束标记：流到尾仍为 false = 被提前掐断
                     var sawEndSentinel = false
                     var usage: TokenUsage? = null
@@ -106,9 +188,14 @@ class ChatStreamRepositoryImpl(
                         // tool_calls 按 index 分片归并；工具名一到先发 ToolCallStart
                         format.accumulateToolCalls(payload, toolCallsAcc)
                         // 协议专有块同步累积，流尾封块回传
-                        format.accumulateNativeBlocks(payload, nativeBlocksAcc)
+                        search?.accept(payload)
+                        if (!searchStarted && native != null && search?.hasSearchActivity == true) {
+                            searchStarted = true
+                            emit(ChatStreamEvent.SearchReport(NativeSearchReport(native, used = true, running = true)))
+                        }
+                        if (!claudeSearch) format.accumulateNativeBlocks(payload, nativeBlocksAcc)
                         // 块序列（Claude 交错顺序须原样回传）
-                        format.accumulateBlockOrder(payload, blockOrder)
+                        if (!claudeSearch) format.accumulateBlockOrder(payload, blockOrder)
                         // 单事件解析失败不打断整条流
                         val events = runCatching { format.parseDelta(payload) }.getOrDefault(emptyList())
                         // 已知名字的工具调用先发 ToolCallStart（每个只发一次），UI 立即渲染执行中行
@@ -119,7 +206,8 @@ class ChatStreamRepositoryImpl(
                             }
                         }
                         if (events.isEmpty()) continue
-                        events.forEach { emit(if (it is ChatStreamEvent.Done) ChatStreamEvent.Done(usage) else it) }
+                        events.filterNot { it is ChatStreamEvent.Done }.forEach { emit(it) }
+                        if (events.any { it is ChatStreamEvent.Done }) parserDone = true
                         if (events.any { it is ChatStreamEvent.Done || it is ChatStreamEvent.Failed }) {
                             endedByParser = true
                             break
@@ -145,10 +233,12 @@ class ChatStreamRepositoryImpl(
                         claudeNativeBlockOf(acc)?.let { emit(ChatStreamEvent.NativeBlockReceived(it)) }
                     }
                     when {
-                        // parser 已发过 Done/Failed：正常收尾，不再补
+                        parserDone || sawEndSentinel || (!endedByParser && pendingCalls.isNotEmpty()) -> {
+                            search?.nativeBlocks()?.forEach { emit(ChatStreamEvent.NativeBlockReceived(it)) }
+                            search?.report()?.let { emit(ChatStreamEvent.SearchReport(it)) }
+                            emit(ChatStreamEvent.Done(usage, paused = search?.paused == true))
+                        }
                         endedByParser -> Unit
-                        // 见过结束标记或已收齐工具调用 → 正常收尾
-                        sawEndSentinel || pendingCalls.isNotEmpty() -> emit(ChatStreamEvent.Done(usage))
                         // 流被提前掐断：出声报截断，不静默当成功
                         else -> emit(ChatStreamEvent.Failed("连接提前断开，未收到生成结束标记"))
                     }
@@ -163,6 +253,15 @@ class ChatStreamRepositoryImpl(
             }
         }
     }.flowOn(Dispatchers.IO)
+}
+
+private fun mergeSearchUsage(previous: TokenUsage?, next: TokenUsage?): TokenUsage? {
+    if (previous == null || next == null) return previous ?: next
+    return TokenUsage(
+        previous.promptTokens + next.promptTokens,
+        previous.cachedTokens + next.cachedTokens,
+        previous.completionTokens + next.completionTokens,
+    )
 }
 
 // HTTP 非 2xx → 用户可读文案的 internal 别名（实现在 transport/HttpFailure，全能力共用）

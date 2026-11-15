@@ -16,6 +16,14 @@ private val Context.toolSettingsDataStore: DataStore<Preferences> by preferences
 // 工具级配置的 DataStore 读写（本地工具组自身的持久化设置），供 ToolSettingsRepositoryImpl 调用；新工具组配置在本文件加 key
 class ToolSettingsDataStore(private val context: Context) {
 
+    private val webSearchKey = stringPreferencesKey("web_search_config")
+
+    val webSearchConfig = context.toolSettingsDataStore.data.map { it[webSearchKey] }
+
+    suspend fun editWebSearchConfig(transform: (String?) -> String) {
+        context.toolSettingsDataStore.edit { it[webSearchKey] = transform(it[webSearchKey]) }
+    }
+
     private val keyHanimeCookie = stringPreferencesKey("hanime_cookie")
 
     // MCP「长时任务运行」白名单（装 serverId 集合：服务器 id 运行期生成，静态 key 无从预置）

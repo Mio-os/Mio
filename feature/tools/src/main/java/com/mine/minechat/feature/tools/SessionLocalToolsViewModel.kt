@@ -1,6 +1,7 @@
 package com.mine.minechat.feature.tools
 
 import androidx.lifecycle.ViewModel
+import com.mine.minechat.core.domain.tool.withToolGroup
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.prompt.pipeline.PromptRouteResolver
@@ -108,8 +109,7 @@ class SessionLocalToolsViewModel(
     }
 
     fun onToggleTool(toolId: String, enabled: Boolean) = writeConfig { c ->
-        val newList = if (enabled) c.localTools + toolId else c.localTools - toolId
-        c.copy(localTools = newList.distinct())
+        c.copy(localTools = c.localTools.withToolGroup(toolId, enabled))
     }
 
     fun onBindKnowledgeClick() {

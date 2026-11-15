@@ -20,6 +20,7 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.DEFAULT_CONTEXT_TOKENS
 import com.mine.minechat.core.model.ModelInfo
+import com.mine.minechat.core.model.nativeWebSearch
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.Modality
 import com.mine.minechat.core.model.Provider
@@ -90,7 +91,12 @@ internal fun ModelEditContent(
                     }
                 },
             )
-            state.provider?.let { VideoInputSelector(it, model, onDraftChange) }
+            state.provider?.let { provider ->
+                VideoInputSelector(provider, model, onDraftChange)
+                provider.nativeWebSearch(model.wireId)?.let { search ->
+                    Text(stringResource(R.string.model_native_web_search, search.label), style = MaterialTheme.typography.bodySmall)
+                }
+            }
         }
     }
 }

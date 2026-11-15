@@ -9,6 +9,8 @@ import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.GenerationStatsCollector
 import com.mine.minechat.core.model.NativeBlock
+import com.mine.minechat.core.model.NativeSearchReport
+import com.mine.minechat.core.model.NativeWebSearch
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.ToolCall
 
@@ -23,6 +25,7 @@ internal class RoundStreamApplier(
     private val streamListener: AgentLoopListener,
     // 任一内容事件到达（Thinking/Text/ToolCallStart）：ports 侧置 sawRoundContent + markStreamStarted
     private val onContent: () -> Unit,
+    private val geminiGrounding: Boolean = false,
 ) {
     val texts = mutableListOf<String>()
     // 本轮思考原文：思考回传开时随 in-loop assistant 消息发回（DeepSeek 系工具序列要求 reasoning_content）
@@ -36,6 +39,8 @@ internal class RoundStreamApplier(
     // A2UI 流分裂器（per-round）：TextDelta 经它分派——块外正文照旧落 Text part，
     // <a2ui-json> 块落 A2ui part（raw 含标签全文）；texts 原样累积不受影响（轮内历史含块原文）。
     private val a2ui = A2uiStreamSplitter()
+    private var searchPlaceholder: Int? = null
+    private val groundedText = StringBuilder()
 
     fun apply(event: ChatStreamEvent) {
         when (event) {
@@ -51,11 +56,18 @@ internal class RoundStreamApplier(
             }
             is ChatStreamEvent.TextDelta -> {
                 onContent()
-                texts.add(event.text)
-                applyA2ui(a2ui.feed(event.text))
+                if (geminiGrounding) {
+                    groundedText.append(event.text)
+                    updateGeminiReport(NativeSearchReport(
+                        NativeWebSearch.GEMINI, used = false, running = true,
+                    ))
+                } else {
+                    texts.add(event.text)
+                    applyA2ui(a2ui.feed(event.text))
+                    streamListener.onTextDelta(event.text)
+                }
                 onDelta(parts.toList())
                 stats.onStreamDelta()
-                streamListener.onTextDelta(event.text)
                 streamListener.onPartsSnapshot(parts.toList())
                 emitLiveStats(stats, streamListener)
             }
@@ -73,6 +85,28 @@ internal class RoundStreamApplier(
                 nativeBlocks.add(event.block)
                 attachThinkingSignature(parts, event.block)
             }
+            is ChatStreamEvent.SearchReport -> {
+                onContent()
+                closeOpenThinking(parts)
+                if (geminiGrounding) {
+                    updateGeminiReport(event.report)
+                    onDelta(parts.toList())
+                    streamListener.onPartsSnapshot(parts.toList())
+                    return
+                }
+                val part = ChatMessagePart.WebSearch(event.report)
+                val prior = searchPlaceholder
+                if (prior != null) {
+                    if (event.report.running) return
+                    parts.removeAt(prior)
+                    searchPlaceholder = null
+                } else if (event.report.running) {
+                    searchPlaceholder = parts.size
+                }
+                parts.add(part)
+                onDelta(parts.toList())
+                streamListener.onPartsSnapshot(parts.toList())
+            }
             is ChatStreamEvent.ContentOrder -> blockOrder = event.kinds
             is ChatStreamEvent.Done -> {
                 // 收口：扣住的尾巴放行（块未闭 → raw 半截，closed=false 终态，渲染面降级源码块）
@@ -86,6 +120,28 @@ internal class RoundStreamApplier(
             is ChatStreamEvent.Failed -> throw LlmRetryPolicy.LlmRequestFailed(
                 event.statusCode, event.retryAfterMs, "生成失败：${event.message}",
             )
+        }
+    }
+
+    private fun updateGeminiReport(report: NativeSearchReport) {
+        val index = searchPlaceholder ?: parts.size.also { searchPlaceholder = it }
+        if (!report.running && !report.used && report.error == null) {
+            if (index < parts.size) parts.removeAt(index)
+            val text = groundedText.toString()
+            if (text.isNotBlank()) {
+                texts.add(text)
+                applyA2ui(a2ui.feed(text))
+                streamListener.onTextDelta(text)
+            }
+            parts.add(ChatMessagePart.WebSearch(report))
+            return
+        }
+        val part = ChatMessagePart.WebSearch(report.copy(answer = groundedText.toString()))
+        if (index == parts.size) {
+            closeOpenThinking(parts)
+            parts.add(part)
+        } else {
+            parts[index] = part
         }
     }
 

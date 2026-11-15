@@ -8,6 +8,13 @@ import com.mine.minechat.core.agent.runtime.ResolvedTurn
 import com.mine.minechat.core.agent.runtime.GenerationScope
 import com.mine.minechat.core.agent.runtime.finalParts
 import com.mine.minechat.core.agent.runtime.resolveLocalTools
+import com.mine.minechat.core.domain.tool.NATIVE_WEB_SEARCH_ID
+import com.mine.minechat.core.domain.tool.DISABLE_WEB_SEARCH_ID
+import com.mine.minechat.core.domain.tool.ToolExposureContext
+import com.mine.minechat.core.domain.tool.configuredWebSearchEngine
+import com.mine.minechat.core.model.NativeWebSearch
+import com.mine.minechat.core.model.WEB_SEARCH_NAME
+import com.mine.minechat.core.model.nativeWebSearch
 import com.mine.minechat.core.agent.runtime.resolveModelId
 import com.mine.minechat.core.agent.runtime.markInterruptedTools
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
@@ -109,13 +116,20 @@ class ChatGenerationRunner(
         val provider = providerRepo.getById(model.providerId) ?: error("未找到服务商「${model.providerName}」，可能已被删除。")
         // 每步现取整包（模型+服务商+会话配置+工具表）——中途改 session 行任何字段下一步立刻生效；
         // 模型/服务商解析失败沿用上一份；配置/工具刷新失败沿用提交时冻结值。
+        val initialGroups = resolveLocalTools(scope, sessionConfig, assistant)
+        val disabledSearch = DISABLE_WEB_SEARCH_ID in initialGroups
+        val native = if (toolsEnabled && !disabledSearch && NATIVE_WEB_SEARCH_ID in initialGroups) {
+            provider.nativeWebSearch(model.wireId)
+                ?: error("此模型或端点不支持内置搜索。请关闭模型内置搜索后重试。")
+        } else null
+        val excluded = if (disabledSearch || native != null) setOf(WEB_SEARCH_NAME, "google_search") else emptySet()
         var lastGoodModel = model
         var lastGoodProvider = provider
         val resolveTurn: suspend () -> ResolvedTurn = {
             val session = sessionRefresher?.invoke()
             val config = session?.config ?: sessionConfig
             val mid = session?.modelId?.takeIf { it.isNotBlank() } ?: lastGoodModel.id
-            if (mid != lastGoodModel.id || sessionRefresher != null) {
+            if (native == null && (mid != lastGoodModel.id || sessionRefresher != null)) {
                 modelRepo.getById(mid)?.let { m ->
                     providerRepo.getById(m.providerId)?.let { p -> lastGoodModel = m; lastGoodProvider = p }
                 }
@@ -134,7 +148,8 @@ class ChatGenerationRunner(
                 val override = overrides[tool.definition.name]
                 if (override == null) tool.definition else tool.definition.copy(description = override)
             }
-            ResolvedTurn(lastGoodModel, lastGoodProvider, config, if (toolsEnabled) tools else emptyList())
+            val offered = if (toolsEnabled && native != NativeWebSearch.GEMINI) tools else emptyList()
+            ResolvedTurn(lastGoodModel, lastGoodProvider, config, offered, native)
         }
         val parts = mutableListOf<ChatMessagePart>()
         val startedAt = System.currentTimeMillis()
@@ -203,7 +218,7 @@ class ChatGenerationRunner(
             true
         }
         try {
-            loop.run(userInput)
+            withContext(ToolExposureContext(excluded, initialGroups.configuredWebSearchEngine())) { loop.run(userInput) }
         } catch (e: CancellationException) {
             persistPartial()
             throw e

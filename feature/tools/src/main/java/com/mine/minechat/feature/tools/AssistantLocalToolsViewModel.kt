@@ -1,6 +1,7 @@
 package com.mine.minechat.feature.tools
 
 import androidx.lifecycle.ViewModel
+import com.mine.minechat.core.domain.tool.withToolGroup
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.KnowledgeBaseRepository
@@ -69,8 +70,7 @@ class AssistantLocalToolsViewModel(
 
     fun onToggleTool(toolId: String, enabled: Boolean) {
         val current = _assistant.value ?: return
-        val newList = if (enabled) current.localTools + toolId else current.localTools - toolId
-        val updated = current.copy(localTools = newList.distinct())
+        val updated = current.copy(localTools = current.localTools.withToolGroup(toolId, enabled))
         _assistant.value = updated
         viewModelScope.launch { assistantRepo.upsert(updated) }
     }

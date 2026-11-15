@@ -84,4 +84,5 @@
     <string name="model_video_url" translatable="false">video_url</string>
     <string name="model_video_auto_supported">当前模型可直传视频</string>
     <string name="model_video_auto_unknown">当前模型未识别到直传能力</string>
+    <string name="model_native_web_search">支持 %1$s 内置搜索</string>
 </resources>

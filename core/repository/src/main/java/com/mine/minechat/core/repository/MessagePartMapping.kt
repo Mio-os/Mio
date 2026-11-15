@@ -4,6 +4,7 @@ import com.mine.minechat.core.database.dao.MessagePartDao
 import com.mine.minechat.core.database.entity.MessagePartEntity
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.log.MineLog
+import kotlinx.serialization.json.Json
 
 // message_part 行 ↔ domain 分片的唯一互转点（读 toPart/partsOf，写 toPartEntity/persistParts）
 
@@ -15,6 +16,7 @@ internal fun MessagePartEntity.toPart(): ChatMessagePart? = when (type) {
     MessagePartType.IMAGE -> ChatMessagePart.Image(content)
     MessagePartType.DOCUMENT -> ChatMessagePart.Document(content, name.orEmpty())
     MessagePartType.DELIVERABLE -> ChatMessagePart.Deliverable(content, name.orEmpty())
+    MessagePartType.WEB_SEARCH -> ChatMessagePart.WebSearch(Json.decodeFromString(content))
     MessagePartType.A2UI -> ChatMessagePart.A2ui(content)
     MessagePartType.SUMMARY -> ChatMessagePart.Summary(
         content = content,
@@ -54,6 +56,7 @@ internal fun ChatMessagePart.toPartEntity(id: String, messageId: String, index: 
     is ChatMessagePart.Image -> MessagePartEntity(id, messageId, MessagePartType.IMAGE, index, url)
     is ChatMessagePart.Document -> MessagePartEntity(id, messageId, MessagePartType.DOCUMENT, index, url, fileName)
     is ChatMessagePart.Deliverable -> MessagePartEntity(id, messageId, MessagePartType.DELIVERABLE, index, path, description)
+    is ChatMessagePart.WebSearch -> MessagePartEntity(id, messageId, MessagePartType.WEB_SEARCH, index, Json.encodeToString(report.forStorage()))
     is ChatMessagePart.A2ui -> MessagePartEntity(id, messageId, MessagePartType.A2UI, index, raw)
     is ChatMessagePart.Summary -> MessagePartEntity(
         id = id,

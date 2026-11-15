@@ -1,6 +1,7 @@
 package com.mine.minechat.core.kernel.wire
 
 import com.mine.minechat.core.model.ChatMessagePart
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
@@ -52,6 +53,10 @@ private fun KernelWire.encodePart(part: ChatMessagePart): JsonObject = when (par
         put("path", part.path)
         put("description", part.description)
     }
+    is ChatMessagePart.WebSearch -> obj {
+        put("type", "web_search")
+        put("report", Json.encodeToString(part.report.forStorage()))
+    }
     is ChatMessagePart.A2ui -> obj {
         put("type", "a2ui")
         put("raw", part.raw)
@@ -82,6 +87,7 @@ private fun KernelWire.decodePart(json: JsonObject): ChatMessagePart? = when (st
         createdAt = long(json, "createdAt"),
     )
     "deliverable" -> ChatMessagePart.Deliverable(str(json, "path"), str(json, "description"))
+    "web_search" -> ChatMessagePart.WebSearch(Json.decodeFromString(str(json, "report")))
     "a2ui" -> ChatMessagePart.A2ui(str(json, "raw"))
     else -> null
 }

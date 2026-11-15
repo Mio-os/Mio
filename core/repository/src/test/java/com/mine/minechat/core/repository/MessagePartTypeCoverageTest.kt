@@ -2,6 +2,8 @@ package com.mine.minechat.core.repository
 
 import com.mine.minechat.core.database.entity.MessagePartEntity
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.NativeSearchReport
+import com.mine.minechat.core.model.NativeWebSearch
 import com.mine.minechat.core.model.log.MineLog
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -85,6 +87,12 @@ class MessagePartTypeCoverageTest {
                 domain = ChatMessagePart.Deliverable("file://report.json", "本周统计报表"),
             ),
             TypeSample(
+                constantName = "WEB_SEARCH",
+                literal = MessagePartType.WEB_SEARCH,
+                row = { id -> MessagePartEntity(id, "m1", MessagePartType.WEB_SEARCH, 0, """{"channel":"OPENAI","used":true}""") },
+                domain = ChatMessagePart.WebSearch(NativeSearchReport(NativeWebSearch.OPENAI, true)),
+            ),
+            TypeSample(
                 constantName = "A2UI",
                 literal = MessagePartType.A2UI,
                 row = { id -> MessagePartEntity(id, "m1", MessagePartType.A2UI, 0, "<a2ui-json>[1]</a2ui-json>") },
@@ -97,6 +105,13 @@ class MessagePartTypeCoverageTest {
             MessagePartType::class.java.declaredFields
                 .filter { Modifier.isStatic(it.modifiers) && it.type == String::class.java }
                 .associate { it.name to (it.get(null) as String) }
+    }
+
+    @Test
+    fun `Gemini grounding 数据只保留历史占位`() {
+        val report = NativeSearchReport(NativeWebSearch.GEMINI, true, suggestionsHtml = "<div>source</div>", answer = "grounded")
+        val row = ChatMessagePart.WebSearch(report).toPartEntity("p", "m", 0)
+        assertEquals(ChatMessagePart.WebSearch(NativeSearchReport(NativeWebSearch.GEMINI, true)), row.toPart())
     }
 
     @Test

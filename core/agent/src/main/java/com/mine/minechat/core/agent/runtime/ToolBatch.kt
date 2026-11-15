@@ -22,6 +22,7 @@ private val READ_ONLY_TOOLS = setOf(
     "moegirl_search",
     "hanime_search",
     "google_search",
+    "web_search",
     "google_news",
     "google_images",
     "google_lens",

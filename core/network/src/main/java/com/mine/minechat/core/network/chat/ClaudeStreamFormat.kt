@@ -3,6 +3,7 @@ package com.mine.minechat.core.network.chat
 import com.mine.minechat.core.model.BlockKind
 import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.ChatStreamRequest
+import com.mine.minechat.core.model.NativeWebSearch
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.TokenUsage
@@ -47,8 +48,14 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
         request.topP?.let { put("top_p", it) }
         val system = request.messages.asSequence().filter { it.role == "system" }.joinToString("\n") { it.texts.joinToString("\n") }
         if (system.isNotEmpty()) put("system", system)
-        if (request.tools.isNotEmpty()) {
+        val search = request.nativeWebSearch == NativeWebSearch.CLAUDE
+        if (request.tools.isNotEmpty() || search) {
             put("tools", buildJsonArray {
+                if (search) add(buildJsonObject {
+                    put("type", "web_search_20250305")
+                    put("name", "web_search")
+                    put("max_uses", 3)
+                })
                 request.tools.forEach { tool ->
                     add(buildJsonObject {
                         put("name", tool.name)
@@ -58,7 +65,8 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
                 }
             })
         }
-        put("messages", messagesJson(request.messages.filter { it.role != "system" }))
+        val messages = request.messages.filter { it.role != "system" }
+        put("messages", messagesJson(if (search) messages else messages.map(::withoutSearchReplay)))
     }.deepMerge(request.extraBody?.withoutReservedKeys()).toString()
 
     // 归一消息 → Claude 消息数组（工具调用转 tool_use 块、连续 tool 结果合并成 tool_result 块）

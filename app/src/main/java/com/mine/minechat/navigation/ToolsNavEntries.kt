@@ -11,6 +11,9 @@ import androidx.navigation3.runtime.NavKey
 import com.mine.minechat.core.domain.tool.HANIME_TOOL_ID
 import com.mine.minechat.core.mobile.MobileCaptureController
 import com.mine.minechat.feature.tools.HanimeSettingsScreen
+import com.mine.minechat.feature.tools.WebSearchSettingsScreen
+import com.mine.minechat.feature.tools.navigation.WebSearchSettingsRoute
+import com.mine.minechat.core.domain.tool.WEB_SEARCH_TOOL_ID
 import com.mine.minechat.feature.tools.LocalToolsDetailScreen
 import com.mine.minechat.feature.tools.LocalToolsScreen
 import com.mine.minechat.feature.tools.McpServerDetailScreen
@@ -61,7 +64,11 @@ internal fun EntryProviderScope<NavKey>.toolsEntries(
             // 设置按钮按 groupId 分流（页面内判断显示）：Hanime1 → Cookie 配置；Mobile use → 无障碍状态与启用引导
             onSettingsClick = {
                 backStack.add(
-                    if (key.groupId == HANIME_TOOL_ID) HanimeSettingsRoute else MobileSettingsRoute,
+                    when (key.groupId) {
+                        HANIME_TOOL_ID -> HanimeSettingsRoute
+                        WEB_SEARCH_TOOL_ID -> WebSearchSettingsRoute
+                        else -> MobileSettingsRoute
+                    },
                 )
             },
         )
@@ -83,6 +90,9 @@ internal fun EntryProviderScope<NavKey>.toolsEntries(
                     ?.let { captureLauncher.launch(it.createScreenCaptureIntent()) }
             },
         )
+    }
+    entry<WebSearchSettingsRoute> {
+        WebSearchSettingsScreen(onBack = { backStack.removeLastOrNull() })
     }
     entry<HanimeSettingsRoute> {
         HanimeSettingsScreen(

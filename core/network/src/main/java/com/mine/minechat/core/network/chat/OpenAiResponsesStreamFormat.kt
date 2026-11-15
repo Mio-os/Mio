@@ -2,6 +2,7 @@ package com.mine.minechat.core.network.chat
 
 import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.ChatStreamRequest
+import com.mine.minechat.core.model.NativeWebSearch
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.network.transport.Auth
@@ -40,8 +41,10 @@ internal object OpenAiResponsesStreamFormat : ChatStreamFormat {
         request.maxTokens?.let { put("max_output_tokens", it) }
         request.temperature?.let { put("temperature", it) }
         request.topP?.let { put("top_p", it) }
-        if (request.tools.isNotEmpty()) {
+        val search = request.nativeWebSearch == NativeWebSearch.OPENAI
+        if (request.tools.isNotEmpty() || search) {
             put("tools", buildJsonArray {
+                if (search) add(buildJsonObject { put("type", "web_search") })
                 request.tools.forEach { tool ->
                     add(buildJsonObject {
                         // Responses 的工具声明是扁平的（name 与 type 同级）

@@ -150,6 +150,7 @@ fun finalParts(parts: List<ChatMessagePart>): List<ChatMessagePart> {
                 p is ChatMessagePart.Thinking && p.finishedAt == null -> p.copy(finishedAt = System.currentTimeMillis())
                 // 工具行不带「执行中」态落库
                 p is ChatMessagePart.Tool && p.running -> p.copy(running = false)
+                p is ChatMessagePart.WebSearch && p.report.running -> p.copy(report = p.report.copy(running = false, error = "搜索已中断"))
                 else -> p
             }
         }

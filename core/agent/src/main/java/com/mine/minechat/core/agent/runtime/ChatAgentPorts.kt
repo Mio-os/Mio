@@ -16,6 +16,7 @@ import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatStreamRequest
+import com.mine.minechat.core.model.NativeWebSearch
 import com.mine.minechat.core.model.GenerationStats
 import com.mine.minechat.core.model.GenerationStatsCollector
 import com.mine.minechat.core.model.PromptMessage
@@ -144,6 +145,7 @@ class ChatAgentPorts(
             onDelta = onDelta,
             streamListener = streamListener,
             onContent = { sawRoundContent = true; markStreamStarted() },
+            geminiGrounding = cur.nativeWebSearch == NativeWebSearch.GEMINI,
         )
         chatStreamRepo.stream(
             ChatStreamRequest(
@@ -151,6 +153,7 @@ class ChatAgentPorts(
                 modelId = cur.model.wireId,
                 provider = cur.provider,
                 tools = cur.toolDefinitions,
+                nativeWebSearch = cur.nativeWebSearch,
                 maxTokens = sampling?.maxTokens,
                 // 采样：预设/管线采样在场优先（PRESET 路线 ST 语义）；否则模型级双件（null = 不进请求体）
                 temperature = sampling?.temperature?.toFloat() ?: cur.model.temperature,

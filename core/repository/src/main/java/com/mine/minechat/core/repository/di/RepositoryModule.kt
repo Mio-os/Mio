@@ -47,6 +47,8 @@ import com.mine.minechat.core.repository.SettingsRepositoryImpl
 import com.mine.minechat.core.repository.StorageStatsRepositoryImpl
 import com.mine.minechat.core.repository.ToolDescriptionRepositoryImpl
 import com.mine.minechat.core.repository.ToolSettingsRepositoryImpl
+import com.mine.minechat.core.repository.WebSearchSettingsRepositoryImpl
+import com.mine.minechat.core.domain.repository.WebSearchSettingsRepository
 import com.mine.minechat.core.repository.UsageStatsRepositoryImpl
 import com.mine.minechat.core.repository.VoiceProfilesRepositoryImpl
 import com.mine.minechat.core.repository.WorldBookRepositoryImpl
@@ -88,6 +90,7 @@ val repositoryModule = module {
     single<UsageStatsRepository> { UsageStatsRepositoryImpl(get()) }
     single<McpServerRepository> { McpServerRepositoryImpl(get()) }
     single<ToolDescriptionRepository> { ToolDescriptionRepositoryImpl(get()) }
+    single<WebSearchSettingsRepository> { WebSearchSettingsRepositoryImpl(get()) }
     single<ToolSettingsRepository> { ToolSettingsRepositoryImpl(get()) }
     single<PresetRepository> { PresetRepositoryImpl(get(), get()) }
     single<WorldBookRepository> { WorldBookRepositoryImpl(get(), get()) }

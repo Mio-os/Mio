@@ -5,6 +5,7 @@ internal object MessagePartType {
     const val THINKING = "thinking"
     const val TOOL = "tool"
     const val TEXT = "text"
+    const val WEB_SEARCH = "web_search"
     const val IMAGE = "image"
     const val DOCUMENT = "document"
 

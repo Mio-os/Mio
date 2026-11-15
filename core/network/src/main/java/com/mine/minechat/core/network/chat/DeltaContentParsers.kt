@@ -108,5 +108,5 @@ private fun esc(s: String): String = s
     .replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
 
 // 取字符串字段（null/类型不符 → null）
-private fun JsonObject.string(key: String): String? =
+internal fun JsonObject.string(key: String): String? =
     this[key]?.jsonPrimitiveOrNull?.contentOrNull

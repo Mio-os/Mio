@@ -1,0 +1,49 @@
+package com.mine.minechat.core.model
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+
+@Serializable
+enum class NativeWebSearch(val label: String) {
+    OPENAI("OpenAI"), GEMINI("Gemini"), CLAUDE("Claude"),
+}
+
+private val openAiModels = Regex("(?:gpt-(?:4\\.1|5(?:\\.[0-9]+)?)(?:-(?:mini|nano|pro))?|gpt-(?:5\\.6|6(?:\\.1)?)-(?:astra|sol|terra|luna)|o3(?:-pro)?)(?:-20\\d\\d-\\d\\d-\\d\\d)?")
+private val geminiModels = Regex("gemini-(?:2\\.5-(?:pro|flash(?:-lite)?)|3(?:\\.[0-9]+)?-(?:pro|flash(?:-lite)?)(?:-preview)?|4-(?:carbon|argon|hydrogen))(?:-preview-\\d{2}-\\d{2})?")
+private val claudeModels = Regex("claude-(?:(?:opus|sonnet|haiku)-[45](?:-[0-9]+)?|3-7-sonnet|3-5-haiku)(?:-(?:20\\d{6}|latest))?")
+
+fun Provider.nativeWebSearch(modelId: String): NativeWebSearch? {
+    if (requestEndpoint() != type.defaultBaseUrl + type.defaultPath) return null
+    return when (type) {
+        ProviderType.OpenAIResponses -> NativeWebSearch.OPENAI.takeIf { openAiModels.matches(modelId) && modelId != "gpt-5-nano" }
+        ProviderType.Google -> NativeWebSearch.GEMINI.takeIf { geminiModels.matches(modelId.removePrefix("models/")) }
+        ProviderType.Claude -> NativeWebSearch.CLAUDE.takeIf { claudeModels.matches(modelId) }
+        ProviderType.OpenAI -> null
+    }
+}
+
+@Serializable
+data class WebCitation(
+    val url: String,
+    val title: String,
+    val quote: String? = null,
+    val start: Int? = null,
+    val end: Int? = null,
+)
+
+@Serializable
+data class NativeSearchReport(
+    val channel: NativeWebSearch,
+    val used: Boolean,
+    val citations: List<WebCitation> = emptyList(),
+    val suggestionsHtml: String? = null,
+    val error: String? = null,
+    val claudeReplay: List<JsonObject> = emptyList(),
+    val running: Boolean = false,
+    val answer: String = "",
+) {
+    // Google grounding data is presented with the original reply and carries no durable payload.
+    fun forStorage(): NativeSearchReport = if (channel == NativeWebSearch.GEMINI) {
+        copy(citations = emptyList(), suggestionsHtml = null, answer = "")
+    } else this
+}

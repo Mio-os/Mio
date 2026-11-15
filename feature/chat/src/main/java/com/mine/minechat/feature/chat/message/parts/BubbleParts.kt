@@ -47,7 +47,10 @@ internal fun BubbleParts(
     modifier: Modifier = Modifier,
     flowRun: FlowExecution? = null,
 ) {
-    val blocks = remember(renderParts) { renderParts.groupMessageParts() }
+    val blocks = remember(renderParts, config.markdownEnabled) {
+        val parts = if (config.markdownEnabled && !isUser) renderParts.withInlineSearchCitations() else renderParts
+        parts.groupMessageParts()
+    }
     // 卡序号表（partIndex → 消息内第几张卡）：宿主账本的稳定身份——落库收尾丢空白 Text 分片会让
     // 绝对下标前移，卡序号不受影响（M2.5 修复：回 home/退出重进后卡消失的根因）
     val a2uiOrdinals = remember(renderParts) { renderParts.a2uiOrdinals() }
@@ -141,6 +144,7 @@ private fun AssistantContentBlock(
             is ChatMessagePart.Image -> ImageAttachment(part.url)
             is ChatMessagePart.Document -> DocumentAttachment(part.fileName)
             is ChatMessagePart.Summary -> SummaryBlock(part, config)
+            is ChatMessagePart.WebSearch -> NativeSearchSources(part.report)
             is ChatMessagePart.Deliverable -> Unit
             // A2UI 卡片（M2：partIndex 标渲染归属、ordinal 标账本身份；宿主由 BubbleParts 按消息建——含 A2ui part 必非空）
             is ChatMessagePart.A2ui if a2uiHost != null ->

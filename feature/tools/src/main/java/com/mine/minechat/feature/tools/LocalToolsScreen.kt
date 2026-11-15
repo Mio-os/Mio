@@ -42,6 +42,7 @@ import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
 import com.mine.minechat.core.domain.tool.HANIME_TOOL_ID
 import com.mine.minechat.core.domain.tool.GOOGLE_TOOL_ID
+import com.mine.minechat.core.domain.tool.WEB_SEARCH_TOOL_ID
 import com.mine.minechat.core.domain.tool.MOEGIRL_TOOL_ID
 import com.mine.minechat.core.domain.tool.WEBGRAB_TOOL_ID
 import com.mine.minechat.feature.tools.R
@@ -98,7 +99,7 @@ private fun ColumnScope.LocalToolsBody(
         ToolSetGroup(
             title = stringResource(R.string.tools_local_section_search),
             toolSets = toolSets.filter {
-                it.id == MOEGIRL_TOOL_ID || it.id == GOOGLE_TOOL_ID || it.id == HANIME_TOOL_ID || it.id == WEBGRAB_TOOL_ID
+                it.id == WEB_SEARCH_TOOL_ID || it.id == MOEGIRL_TOOL_ID || it.id == GOOGLE_TOOL_ID || it.id == HANIME_TOOL_ID || it.id == WEBGRAB_TOOL_ID
             },
             onToolSetClick = onToolSetClick,
         )
@@ -185,6 +186,7 @@ private fun CardGroupScope.toolSetItem(toolSet: ToolSet, onClick: (String) -> Un
 @Composable
 private fun toolSetSubtitle(id: String): String? = when (id) {
     MOEGIRL_TOOL_ID -> stringResource(R.string.tools_local_group_moegirl_desc)
+    WEB_SEARCH_TOOL_ID -> stringResource(R.string.tools_web_search_desc)
     GOOGLE_TOOL_ID -> stringResource(R.string.tools_local_group_google_desc)
     HANIME_TOOL_ID -> stringResource(R.string.tools_local_group_hanime_desc)
     WEBGRAB_TOOL_ID -> stringResource(R.string.tools_local_group_webgrab_desc)
@@ -209,6 +211,7 @@ private fun toolSetSubtitle(id: String): String? = when (id) {
 @Composable
 internal fun toolSetDisplayName(id: String): String = when (id) {
     MOEGIRL_TOOL_ID -> stringResource(R.string.tools_local_group_moegirl)
+    WEB_SEARCH_TOOL_ID -> stringResource(R.string.tools_web_search)
     GOOGLE_TOOL_ID -> stringResource(R.string.tools_local_group_google)
     HANIME_TOOL_ID -> stringResource(R.string.tools_local_group_hanime)
     WEBGRAB_TOOL_ID -> stringResource(R.string.tools_local_group_webgrab)

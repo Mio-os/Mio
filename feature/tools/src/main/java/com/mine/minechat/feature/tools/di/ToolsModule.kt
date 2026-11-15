@@ -2,6 +2,7 @@ package com.mine.minechat.feature.tools.di
 
 import com.mine.minechat.feature.tools.AssistantLocalToolsViewModel
 import com.mine.minechat.feature.tools.HanimeSettingsViewModel
+import com.mine.minechat.feature.tools.WebSearchSettingsViewModel
 import com.mine.minechat.feature.tools.LocalToolsDetailViewModel
 import com.mine.minechat.feature.tools.LocalToolsViewModel
 import com.mine.minechat.feature.tools.MobileSettingsViewModel
@@ -19,6 +20,7 @@ val toolsModule = module {
     viewModelOf(::LocalToolsViewModel)
     viewModelOf(::LocalToolsDetailViewModel)
     viewModelOf(::HanimeSettingsViewModel)
+    viewModelOf(::WebSearchSettingsViewModel)
     viewModelOf(::MobileSettingsViewModel)
     viewModelOf(::McpServersViewModel)
     viewModelOf(::McpServerDetailViewModel)

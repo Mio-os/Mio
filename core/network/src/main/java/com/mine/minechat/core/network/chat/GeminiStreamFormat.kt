@@ -2,6 +2,7 @@ package com.mine.minechat.core.network.chat
 
 import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.ChatStreamRequest
+import com.mine.minechat.core.model.NativeWebSearch
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.VideoInputFormat
 import com.mine.minechat.core.network.transport.Auth
@@ -33,8 +34,9 @@ internal object GeminiStreamFormat : ChatStreamFormat {
 
     override fun buildRequest(request: ChatStreamRequest): Request = Request.Builder()
         // 模型名进路径段 + ?alt=sse 是协议开关，能力专有拼法留在能力侧
-        .url("${Endpoint.baseUrl(request.provider)}${Endpoint.path(request.provider)}/${request.modelId}:streamGenerateContent?alt=sse")
+        .url("${Endpoint.baseUrl(request.provider)}${Endpoint.path(request.provider)}/${request.modelId.removePrefix("models/")}:streamGenerateContent?alt=sse")
         .apply { Auth.headers(request.provider).forEach { (k, v) -> addHeader(k, v) } }
+        .tag(NativeWebSearch::class.java, request.nativeWebSearch)
         .addHeader("Content-Type", "application/json")
         .post(body(request).toRequestBody(jsonMediaType()))
         .build()
@@ -47,7 +49,9 @@ internal object GeminiStreamFormat : ChatStreamFormat {
                 put("parts", buildJsonArray { add(buildJsonObject { put("text", system) }) })
             })
         }
-        if (request.tools.isNotEmpty()) {
+        if (request.nativeWebSearch == NativeWebSearch.GEMINI) {
+            put("tools", buildJsonArray { add(buildJsonObject { put("google_search", buildJsonObject {}) }) })
+        } else if (request.tools.isNotEmpty()) {
             put("tools", buildJsonArray {
                 add(buildJsonObject {
                     put("functionDeclarations", buildJsonArray {

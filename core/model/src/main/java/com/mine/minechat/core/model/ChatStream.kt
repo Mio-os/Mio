@@ -58,6 +58,7 @@ data class ChatStreamRequest(
     val extraBody: JsonObject? = null,
     val inputModalities: Set<Modality>? = null,
     val videoInputFormat: VideoInputFormat? = null,
+    val nativeWebSearch: NativeWebSearch? = null,
 )
 
 // 流式事件（累积器据此逐字拼装正文/思考/工具调用）
@@ -75,10 +76,12 @@ sealed interface ChatStreamEvent {
     data class ContentOrder(val kinds: List<BlockKind>) : ChatStreamEvent
 
     // 流结束：携带本次补全的 token 用量（服务端不回则为 null）
-    data class Done(val usage: TokenUsage? = null) : ChatStreamEvent
+    data class Done(val usage: TokenUsage? = null, val paused: Boolean = false) : ChatStreamEvent
 
     // 协议专有块完整到达（流尾收齐后发出，供编排侧原样回传）；只驱动回传、不参与渲染
     data class NativeBlockReceived(val block: NativeBlock) : ChatStreamEvent
+
+    data class SearchReport(val report: NativeSearchReport) : ChatStreamEvent
 
     // statusCode = HTTP 非 2xx 的状态码（无码 = null）；retryAfterMs = 429 Retry-After 头
     data class Failed(val message: String, val statusCode: Int? = null, val retryAfterMs: Long? = null) : ChatStreamEvent

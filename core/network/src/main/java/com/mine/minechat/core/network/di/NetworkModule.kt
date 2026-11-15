@@ -19,6 +19,8 @@ import com.mine.minechat.core.network.imagegen.ImageGenerationRepositoryImpl
 import com.mine.minechat.core.network.model.RemoteModelRepositoryImpl
 import com.mine.minechat.core.network.voice.AsrRepositoryImpl
 import com.mine.minechat.core.network.voice.TtsRepositoryImpl
+import com.mine.minechat.core.domain.repository.WebSearchRepository
+import com.mine.minechat.core.network.search.WebSearchClient
 import okhttp3.OkHttpClient
 import org.koin.dsl.module
 
@@ -32,6 +34,7 @@ val networkModule = module {
     // 共享 OkHttp：各站点注入 HttpClients 派生读超时；core:tools 与 Coil 按类型取 base 共享连接池
     single { HttpClients(get()) }
     single<OkHttpClient> { get<HttpClients>().base }
+    single<WebSearchRepository> { WebSearchClient(get()) }
     single<ChatStreamRepository> { ChatStreamRepositoryImpl(get()) }
     single<RemoteModelRepository> { RemoteModelRepositoryImpl(get()) }
     single<EmbeddingRepository> { EmbeddingRepositoryImpl(get()) }

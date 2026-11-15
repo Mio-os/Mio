@@ -4,6 +4,7 @@ import com.mine.minechat.core.model.BlockKind
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.ProviderType
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -13,6 +14,10 @@ import kotlinx.serialization.json.put
 // assistant 消息的 content 数组：按 blockOrder 原样回放块序列；blockOrder 为空时退回「专有块 → 正文 → 工具」
 internal fun claudeAssistantContent(m: PromptMessage): JsonArray = buildJsonArray {
     val natives = m.nativeBlocks.filter { it.protocol == ProviderType.Claude }
+    if (natives.any { it.payload.string("type") in ClaudeReplayTypes }) {
+        natives.forEach { add(it.payload) }
+        return@buildJsonArray
+    }
     var ti = 0
     var ci = 0
     var ni = 0
@@ -59,6 +64,17 @@ internal fun claudeAssistantContent(m: PromptMessage): JsonArray = buildJsonArra
     }
 }
 
+private val ClaudeReplayTypes = setOf("server_tool_use", "web_search_tool_result", "text", "tool_use")
+
+internal fun withoutSearchReplay(message: PromptMessage): PromptMessage {
+    if (message.nativeBlocks.none { it.protocol == ProviderType.Claude && it.payload.string("type") in ClaudeReplayTypes }) {
+        return message
+    }
+    return message.copy(nativeBlocks = message.nativeBlocks.filterNot {
+        it.protocol == ProviderType.Claude && it.payload.string("type") in ClaudeReplayTypes
+    })
+}
+
 // 把 Claude 专有块累积器封成可回传的 NativeBlock（无签名者返回 null）；
 // thinking → {type, thinking, signature}，redacted_thinking → {type, data}
 internal fun claudeNativeBlockOf(acc: NativeBlockAcc): com.mine.minechat.core.model.NativeBlock? {
@@ -66,12 +82,12 @@ internal fun claudeNativeBlockOf(acc: NativeBlockAcc): com.mine.minechat.core.mo
     val signature = acc.signature
     if (signature.isNullOrEmpty()) return null
     val payload = buildJsonObject {
-        put("type", kotlinx.serialization.json.JsonPrimitive(type))
+        put("type", JsonPrimitive(type))
         if (type == "redacted_thinking") {
-            put("data", kotlinx.serialization.json.JsonPrimitive(signature))
+            put("data", JsonPrimitive(signature))
         } else {
-            put("thinking", kotlinx.serialization.json.JsonPrimitive(acc.text.toString()))
-            put("signature", kotlinx.serialization.json.JsonPrimitive(signature))
+            put("thinking", JsonPrimitive(acc.text.toString()))
+            put("signature", JsonPrimitive(signature))
         }
     }
     return com.mine.minechat.core.model.NativeBlock(ProviderType.Claude, payload)

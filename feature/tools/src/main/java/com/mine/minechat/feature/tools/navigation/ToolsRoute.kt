@@ -19,6 +19,9 @@ data class LocalToolsDetailRoute(val groupId: String) : NavKey
 @Serializable
 data object HanimeSettingsRoute : NavKey
 
+@Serializable
+data object WebSearchSettingsRoute : NavKey
+
 // Mobile use 设置页（无障碍状态 + 后续工具级配置）：从本地工具 → Mobile use 详情右上角设置进入。
 @Serializable
 data object MobileSettingsRoute : NavKey

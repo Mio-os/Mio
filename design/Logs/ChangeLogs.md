@@ -1,3 +1,10 @@
+## 2026-11-15 · 联网搜索首批接入
+
+- 接入 OpenAI Responses、Gemini 和 Claude 官方内置搜索，并处理搜索状态、引用与 Claude 暂停续传。Gemini Grounding 现场显示，历史保留搜索状态。
+- 新增本地工具 `web_search` 与搜索配置页，接入智谱、Brave、Exa、DeepSeek、SearXNG。
+- 同步成品实现、验收清单、FILETREE 与待办，无主库结构变化。
+
+
 ## 2026-11-15 · 公共媒体转换最终审批稿
 
 - 补齐 R2、AWS S3、自定义 S3、HTTP 和 WebDAV 接入的配置字段、支持范围及联调条件。

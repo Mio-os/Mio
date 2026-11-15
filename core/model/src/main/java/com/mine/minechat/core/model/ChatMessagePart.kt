@@ -63,6 +63,10 @@ sealed interface ChatMessagePart {
     @SerialName("deliverable")
     data class Deliverable(val path: String, val description: String) : ChatMessagePart
 
+    @Serializable
+    @SerialName("web_search")
+    data class WebSearch(val report: NativeSearchReport) : ChatMessagePart
+
     // A2UI 卡片块：raw = 哨兵标签全文（含 <a2ui-json>/</a2ui-json>）——单一真相，
     // 信封派生（渲染）与历史回传（prompt）都从 raw 取；closed 由尾标签推导不落库（方案档案 D2）。
     // 流式中途被截（闭标签未到）⇒ closed=false 终态 ⇒ 渲染面降级源码块（半截落库语义）。
