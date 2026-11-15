@@ -102,42 +102,28 @@ class ProviderViewModelTest {
     }
 
     @Test
-    fun `点加号先出格式弹层，选完才进名称弹窗`() = runTest {
+    fun `点模板即以默认名称保存并打开详情`() = runTest {
+        val expectedNames = listOf("阿里云百炼", "火山方舟", "OpenAI", "OpenAI", "Gemini", "Anthropic")
         val repo = FakeProviderRepository()
         val vm = ProviderViewModel(repo)
         subscribe(vm)
-
-        vm.onAddClick()
-        assertTrue(vm.uiState.value.showTemplateSheet, "第一步必须是底部模板弹层")
-        assertFalse(vm.uiState.value.showCreateDialog, "选格式之前不该出现名称弹窗")
-
-        vm.onTemplatePick(ProviderTemplate.OpenAiResponses)
-        assertFalse(vm.uiState.value.showTemplateSheet)
-        assertTrue(vm.uiState.value.showCreateDialog)
-        assertEquals(ProviderType.OpenAIResponses, vm.uiState.value.createType)
-    }
-
-    @Test
-    fun `创建空白名拦截合法名trim并回填格式默认连接`() = runTest {
-        val repo = FakeProviderRepository()
-        val vm = ProviderViewModel(repo)
-        subscribe(vm)
-        vm.onAddClick()
-        vm.onTemplatePick(ProviderTemplate.Gemini)
-        vm.onCreateNameChange("   ")
-        vm.onCreateConfirm()
-        assertTrue(repo.upserts.isEmpty(), "空白名不落库")
-        assertTrue(vm.uiState.value.showCreateDialog, "弹窗保持打开")
-        vm.onCreateNameChange("  GPT  ")
-        vm.onCreateConfirm()
-        val saved = repo.upserts.single()
-        assertEquals("GPT", saved.name)
-        assertEquals(ProviderType.Google, saved.type)
-        assertEquals(ProviderType.Google.defaultBaseUrl, saved.baseUrl, "创建即回填所选格式默认地址（格式创建即定型）")
-        assertEquals(ProviderType.Google.defaultPath, saved.path)
-        assertTrue(saved.id.isNotBlank(), "新行铸新 id")
-        assertFalse(vm.uiState.value.showCreateDialog)
-        assertEquals("", vm.uiState.value.createName, "弹窗表单重置")
+        ProviderTemplate.entries.zip(expectedNames).forEach { (template, name) ->
+            vm.onAddClick()
+            assertTrue(vm.uiState.value.showTemplateSheet)
+            vm.onTemplatePick(template)
+            vm.onTemplatePick(template)
+            assertFalse(vm.uiState.value.showTemplateSheet)
+            val saved = repo.upserts.last()
+            assertEquals(name, saved.name)
+            assertEquals(template.type, saved.type)
+            assertEquals(template.baseUrl, saved.baseUrl)
+            assertEquals(template.type.defaultPath, saved.path)
+            assertEquals(saved, vm.pendingOpenProvider.value)
+            vm.onPendingOpenConsumed()
+            assertEquals(null, vm.pendingOpenProvider.value)
+        }
+        assertEquals(expectedNames.size, repo.upserts.size)
+        assertEquals(expectedNames.size, repo.upserts.map { it.id }.distinct().size)
     }
 
     @Test

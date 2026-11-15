@@ -500,8 +500,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
 │   │   ├── src/main/
 │   │       ├── java/com/mine/minechat/feature/provider/
-│   │       │   ├── ProviderUiState.kt · 提供商列表状态（Provider 列表 + 新建**两步**：`showTemplateSheet` 底部模板弹层 / `showCreateDialog` 名称弹窗 + 删除确认弹窗——三点弹层触发）
-│   │       │   ├── ProviderViewModel.kt · 提供商列表 VM（读 ProviderRepository + onMove 排序 + 三点弹层删除确认弹窗 + **新建两步**：onAddClick 开底部格式弹层 → onFormatPick 转名称弹窗 → 创建时按所选格式赋唯一一份默认地址/路径（**格式创建即定型**，2026-10-20）；启用切换已收编至详情页配置 TAB）
+│   │       │   ├── ProviderUiState.kt · 提供商列表、模板选择与删除确认状态
+│   │       │   ├── ProviderViewModel.kt · 提供商列表 VM，管理排序与删除，点模板按默认配置落库，成功后发布待打开详情
 │   │       │   ├── ProviderTemplate.kt · 官方渠道与通用 API 格式模板定义，集中配置名称、地址和图标
 │   │       │   ├── ProviderScreen.kt · 提供商列表页薄壳（VM 注入 + 收集 uiState；骨架见 component/ProviderListContent）
 │   │       │   ├── ProviderDetailUiState.kt · 提供商详情状态（格式/名称/APIKey + savedName 已存名快照（顶栏标题绑此，保存成功才回写；2026-10-22 不再画 logo）+ **单份**地址&路径 + enabled + thinkingPassback（思考回传开关，2026-11-10 默认开）+ 归属模型 + 自动获取目录 + 保存校验错误标 + testing 连接测试中）
@@ -514,8 +514,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ProviderListContent.kt · 列表页无状态骨架（SettingsPage 骨架 contentScrollable=false——列表体自持 LazyColumn fillMaxSize，页边距/底距归骨架；右上新建 / 公共 EntityCard 纵列表 + 整卡长按拖拽排序（reorderable + 拖拽缩放 0.95）+ 行尾三点弹层入口 / 三点动作弹层·新建·公共 ConfirmDeleteDialog 挂载；副标题=格式名·已禁用文字表达，禁用不整卡着色）；主件只留菜单目标态，拖拽机器整台下沉 ProviderReorderableList
 │   │       │   │   ├── ProviderDetailContent.kt · 详情页无状态骨架（2026-10-22 底栏改版）：套公共 SettingsTabsPage（折叠顶栏纯文字标题 = savedName + 悬浮药丸两页 配置/模型，**瞬切无横滑**）+ 底部 `[圆 · 药丸 · 圆]` 两动作圆（公共 SegmentTabAction）；配置页圆 = 测连接/保存、模型页圆 = 打开获取挑选器/手动添加（进模型编辑子页）；获取圆只读进入模型页自动获取的缓存/加载态，**不重复发请求**；获取圆图标 = Ic_Model_Get 带缺口对号圆，右上角 M3 数字角标 = 远端目录获取数（availableModels.size，沿旧工具泡口径「获取数非已挂载数」，0 不显示；2026-10-27）；**2026-11-14 挂测试模型挑选层**（showTestPicker 由 Screen 按「CHAT 模型数 > 1」决定打开）；键盘沉降与 imePadding 由骨架统一消费
 │   │       │   │   ├── ProviderTestModelSheet.kt · 测连接前的模型挑选弹层（2026-11-14）：只列**已挂载 CHAT 模型**（远端未落库目录不进——它测不出连接配置），行 = EntityOptionRow（名称 + wire 名副标题 + 品牌图标），点行即用该模型发最小请求并关层；列表封顶 420dp 内滚；空集给「先去模型页添加」可读提示
-│   │       │   │   ├── ProviderDialogs.kt · 弹窗：新建**第二步**名称弹窗（回显只读「API 格式」行 `ReadOnlyFieldRow` + 名称输入走公共 EditorTextField；格式已在第一步底部弹层选定）；三点动作弹层 ProviderActionSheet=公共 EntityActionSheet 薄委托（仅删除，关弹层后进公共 ConfirmDeleteDialog）；providerTypeName 类型显示名与配置页只读行/列表副标题共用
-│   │       │   │   ├── ProviderTemplateSheet.kt · 单标题底部模板列表，点任一项进入名称弹窗
+│   │       │   │   ├── ProviderDialogs.kt · 提供商格式显示名和删除动作菜单
+│   │       │   │   ├── ProviderTemplateSheet.kt · 底部模板列表，显示名称和端点路径，点选直接创建并进入配置
 │   │       │   │   ├── ProviderConfigContent.kt · 提供商配置内容（**首行 API 格式只读行 = 公共 `ReadOnlyFieldRow`**——创建即定型、无切换入口；四输入框走公共 EditorTextField：名称/APIKey/API 地址/路径，地址·路径带 isError+supportingText 错误态；**思考回传开关（2026-11-10）= 公共 PlainToggleRow 裸行**，位置在「路径」下方、「启用提供商」上方，默认开、即时落库，语义 = 历史轮思考内容是否随请求发回；**启用开关 = 公共 PlainToggleRow 裸行无气泡即时落库**（2026-11-10 两次法则上提 designsystem，私有原件已删；Switch 配色走公共 editorSwitchColors）；保存入口 = 详情页底部右圆（2026-10-22；顶栏文字保存已撤）；连接三字段内聚 ProviderConnectionFields）
 │   │       │   │   ├── ProviderModelsContent.kt · 归属模型内容（2026-10-31 模型编辑改独立子页：本件不再挂表单弹层；单列模型行卡列表〔整卡/行尾「设置」同路 → onModelClick 导航到 ModelEditRoute〕；挑选器弹层由详情页 showPicker 驱动；卡片长按 = 删除确认，挑选器**取消勾选**卸载走静默路径；列表底部避让 = segmentTabClearance）
 │   │       │   │   ├── ModelEditSections.kt · 模型编辑页表单体（基本区：模型 ID 编辑只读/显示名，**两个框都不给示例占位**（2026-11-12 用户令：不允许举例模型）/**类型候选 = providerKind.modelTypes()（MODEL 只四档：聊天/嵌入/图像/重排）**；CHAT 区：**三数值参数小组（上下文窗口/温度/Top-p）组内 8dp 紧挨**——上下文窗口纯数字空串=0〔占位 262000〕+ 采样双件温度/Top-p 小数框〔#70 D11：留空 = 关闭不进请求体，量程 SAMPLING_* 各自校验，两位小数 Locale.US〕；输入模态走公共 SegmentedMultiChoiceRow，能力多选已随 ModelAbility 退役）
@@ -1028,23 +1028,23 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── AndroidManifest.xml     · 模块清单（空壳；不申请任何权限——录音权限与前台服务类型随录音功能落地时才加）
 │       ├── src/main/
 │       │   ├── java/com/mine/minechat/feature/voice/
-│       │   │   ├── VoiceUiState.kt · 列表页 `VoiceUiState`（ttsProfiles/asrProfiles 两份独立列表〔页签切换两份内容同场，单投影会让离场页瞬间换数据〕+ **`VoiceCreateStage` 两步流程态**〔None/Protocol/Name〕+ 新建草稿〔协议 + 名称，`createProtocols` = 该方向可用协议：ASR 两项 / TTS 一项〕+ 删除确认态；`canCreate` 只判名称非空）；详情页 `VoiceDetailUiState`（draft 编辑值 / savedName 顶栏标题 / loaded / notFound；`canSave`）
-│       │   │   ├── VoiceViewModel.kt · 列表页 VM：自持 MutableStateFlow + init 镜像仓库流（**不用 combine+stateIn(WhileSubscribed)**——那个形态无订阅时停在 initialValue，单测里 uiState.value 永远空表且 advanceUntilIdle 也不启动上游）；新建 = **点加号先出底部协议弹层**（该方向仅一个协议时直接进名称弹窗）→ 选完再取名，落库时按所选协议**自动填服务地址/路径**，随即经 `pendingOpenId` 一次性事件推入详情（消费后必须清空，否则返回列表又被弹进详情）；`onToggleEnabled` = 启用开关（目标条翻转 + 同方向其余强制停用 = 每方向至多一条使用中，异方向互不影响）；删除按 id 过滤回写
+│       │   │   ├── VoiceUiState.kt · TTS / ASR 列表、模板弹层与删除确认状态，详情状态持有配置草稿
+│       │   │   ├── VoiceViewModel.kt · 语音列表 VM，点选模板后以模板名与方向默认地址和路径落库，再打开详情，管理启用与删除
 │       │   │   ├── VoiceDetailViewModel.kt · 详情页 VM：**编辑即落库、无保存按钮**（字段少且彼此独立，用户常「进来填一个就走」）；切协议时**清空 path 与 baseUrl**（两者都是按协议+方向算的默认值，留旧值会发到错误端点且用户看不出为何 400）；分段上限**不进 UI**（固定用 `VoiceProfile.DEFAULT_MAX_CHARS_PER_SEGMENT`，语音页只留「能用起来」的字段）；`onInstructionChange` = 风格指令（MiMo user 消息，空串 = 不发）；id 不存在 ⇒ notFound，**不自动新建**
-│       │   │   ├── VoiceScreen.kt · 列表页薄壳（koinViewModel + 收集 + 按 `createStage` 挂**底部协议弹层 / 名称弹窗** + 删除弹窗 + 消费 pendingOpenId 转 onOpenProfile）
+│       │   │   ├── VoiceScreen.kt · 语音列表薄壳，收集状态，挂载模板与删除弹层并消费待打开详情
 │       │   │   ├── VoiceDetailScreen.kt · 详情页薄壳（按 profileId 载入 + 转写口）
 │       │   │   ├── component/VoiceContent.kt · 列表页内容（`SettingsTabsPage` 双页签〔语音合成/语音识别〕+ 右上「+」按当前页签方向新建 + `EntityCard` 列表（副标题 = 模型 · 无密钥? · 音色? · **使用中?**〔enabled 时追加〕）+ 三点菜单（**启用开关在前**——菜单项显示目标状态：未启用 ⇒「启用」/ 启用中 ⇒「未启用」；删除断后）+ `EmptyStateHint` 空态；列表自持 `verticalScroll`——**页签骨架不提供滚动**；页签形态恒为 Pager〔2026-10-31 统一，无开关〕；`bottomBarLeading/Trailing` 传空 lambda 留两侧圆位）
 │       │   │   ├── component/VoiceDetailContent.kt · 详情页内容（`SettingsPage` 骨架，**与提供商配置页同构**）：协议只读行（公共 `ReadOnlyFieldRow`，创建即定型、无切换入口）→ 名称 / 模型 → **服务地址（唯一一个输入框，创建时按协议自动填好）** / 端点路径 / API 密钥 → TTS 专属三项（音色 / **风格指令**〔2026-11-12：仅协议 = 小米 MiMo 时渲染的多行 `EditorTextField`，对应 user 消息；其余协议无此通道故不显示，避免填了不生效〕 / 音频格式=只读值行点开公共 `SingleOptionPickerDialog`）；**全页零占位/零常驻说明**（2026-11-12 用户令：与提供商配置页同款只留标签，placeholder 与常驻 supportingText 全删；仅模型空值给一句红字、MiMo 风格指令留一句必填说明）；**已删**：单段字符上限（分段上限回落到常量默认）、模型/地址/路径/密钥/音色的示例占位；**已删除**：类型行、只读「服务地址」卡与「自定义服务地址」输入框的双份、点按循环切换伪交互；**滚动归属二选一**：表单页交给骨架滚、空态页传 `contentScrollable=false` 换有界高度给 `fillMaxSize` 双轴居中——写错即真机进页崩
-│       │   │   ├── component/VoiceCreateDialog.kt · 新建**第二步**名称弹窗（AlertDialog，名称框〔**不给示例占位**，2026-11-12 用户令〕+ 去向说明；协议已在底部弹层选定，这里不再出现协议选择）+ `VoiceDeleteDialog`（复用公共 ConfirmDeleteDialog）
-│       │   │   ├── component/VoiceProtocolSheet.kt · 新建**第一步**底部协议弹层（ModalBottomSheet，头「选择协议」+ 分割线 + 公共 `EntityOptionRow` 单选行 + 定型提示；点行即选、选完由 VM 转入名称弹窗；仅该方向协议多于一个时出现——ASR 两项 / TTS 跳过）
+│       │   │   ├── component/VoiceDeleteDialog.kt · 删除确认弹窗，复用公共 ConfirmDeleteDialog
+│       │   │   ├── component/VoiceProtocolSheet.kt · 底部语音模板列表，显示协议名称及当前方向的默认请求路径
 │       │   │   ├── component/VoiceFormats.kt · 常见音频容器格式序列（mp3/wav/opus/aac/flac/pcm，顺序 = 推荐度；详情页「点一行循环切换」取它）
 │       │   │   ├── component/VoiceTargetForTab.kt · 页签字号 → `VoiceKind` 映射（内容按 `animatedTab` 取各自列表）
 │       │   │   ├── navigation/VoiceRoute.kt · `VoiceRoute`（列表·data object）+ `VoiceDetailRoute(profileId)`（单条配置页）
 │       │   │   └── di/VoiceModule.kt · voiceModule：viewModelOf(VoiceViewModel / VoiceDetailViewModel)
 │       │   ├── res/values/strings.xml · 语音文案（voice_*：列表/两页签/新建云配置/详情各字段/TTS 专属/删除确认）
 │       │   └── src/test/java/com/mine/minechat/feature/voice/
-│       │       ├── VoiceViewModelTest.kt · 14 例（两页签分流 / 落名称与空模型 / 补默认基址与路径 / 新建后抛 id / 消费后清空 / 保留已有 / 方向不串 / 空名不建 / 删除定位 / 删除展示可读名 / 初始空态 + 启用开关两例等；协议两步流四例拆至 VoiceViewModelProtocolTest）
-│       │       ├── VoiceViewModelProtocolTest.kt · 协议两步流 4 例（2026-11-04 拆出守硬门）：ASR/TTS 点加号均先出协议弹层（各两项）→ 选完进名称 / 选 MiMo 建 TTS 与 ASR 均按小米默认地址与 /chat/completions 路径落库
+│       │       ├── VoiceViewModelTest.kt · 列表与创建逻辑测试，覆盖模板默认名、跳转、取消、启用和删除
+│       │       ├── VoiceViewModelProtocolTest.kt · TTS / ASR 模板直建、默认名称与请求端点测试
 │       │       └── component/VoiceScreenLayoutTest.kt · **Compose 布局冒烟 6 例**（Robolectric/JVM，详情页 TTS/ASR/空态/载入态 + 列表页有数据/空态）：只 `setContent`+`waitForIdle`，抓布局期约束违反（双层滚动/无限高度测量）；**不点不测外观**，与 UI 禁区不冲突。有效性已验证：注回双层滚动 ⇒ 2/6 红
 │
 ├── core/                           · ④ 横向共享层（16 子模块：model / domain / session / agent / database / datastore / network / tools / knowledge / workenv / audio / memory / repository / backup / designsystem / renderengine / highlight）

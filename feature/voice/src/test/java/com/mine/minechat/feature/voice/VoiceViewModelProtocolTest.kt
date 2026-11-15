@@ -16,10 +16,12 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-// 新建协议两步流专项：先弹协议层再进名称弹窗，协议决定自动填的地址/路径。
+// 新建协议两步流专项：先弹模板再直接创建，协议决定自动填的地址/路径。
 @OptIn(ExperimentalCoroutinesApi::class)
 class VoiceViewModelProtocolTest {
 
@@ -45,11 +47,11 @@ class VoiceViewModelProtocolTest {
     }
 
     @Test
-    fun `点加号 ASR 先出协议弹层，选完才进名称弹窗`() = runTest(dispatcher) {
+    fun `点 ASR 模板直接创建并打开详情`() = runTest(dispatcher) {
         val vm = VoiceViewModel(FakeRepo())
 
         vm.onCreateClick(VoiceKind.ASR)
-        assertEquals(VoiceCreateStage.Protocol, state(vm).createStage, "第一步必须是底部协议弹层")
+        assertTrue(state(vm).showTemplateSheet)
         assertEquals(
             listOf(VoiceProtocol.OpenAICompat, VoiceProtocol.MiMo),
             state(vm).createProtocols,
@@ -57,16 +59,16 @@ class VoiceViewModelProtocolTest {
 
         vm.onCreateProtocolPick(VoiceProtocol.MiMo)
         val s = state(vm)
-        assertEquals(VoiceCreateStage.Name, s.createStage, "选完协议才进名称弹窗")
-        assertEquals(VoiceProtocol.MiMo, s.createProtocol)
+        assertFalse(s.showTemplateSheet)
+        assertEquals(VoiceProtocol.MiMo.label, vm.pendingOpenProfile.value?.name)
     }
 
     @Test
-    fun `点加号 TTS 先出协议弹层，选完才进名称弹窗`() = runTest(dispatcher) {
+    fun `点 TTS 模板直接创建并打开详情`() = runTest(dispatcher) {
         val vm = VoiceViewModel(FakeRepo())
 
         vm.onCreateClick(VoiceKind.TTS)
-        assertEquals(VoiceCreateStage.Protocol, state(vm).createStage, "第一步必须是底部协议弹层")
+        assertTrue(state(vm).showTemplateSheet)
         assertEquals(
             listOf(VoiceProtocol.OpenAICompat, VoiceProtocol.MiMo),
             state(vm).createProtocols,
@@ -74,8 +76,8 @@ class VoiceViewModelProtocolTest {
 
         vm.onCreateProtocolPick(VoiceProtocol.MiMo)
         val s = state(vm)
-        assertEquals(VoiceCreateStage.Name, s.createStage, "选完协议才进名称弹窗")
-        assertEquals(VoiceProtocol.MiMo, s.createProtocol)
+        assertFalse(s.showTemplateSheet)
+        assertEquals(VoiceProtocol.MiMo.label, vm.pendingOpenProfile.value?.name)
     }
 
     @Test
@@ -85,8 +87,6 @@ class VoiceViewModelProtocolTest {
 
         vm.onCreateClick(VoiceKind.TTS)
         vm.onCreateProtocolPick(VoiceProtocol.MiMo)
-        vm.onCreateNameChange("小米合成")
-        vm.onCreateConfirm()
         advanceUntilIdle()
 
         val created = repo.state.value.single()
@@ -102,8 +102,6 @@ class VoiceViewModelProtocolTest {
 
         vm.onCreateClick(VoiceKind.ASR)
         vm.onCreateProtocolPick(VoiceProtocol.MiMo)
-        vm.onCreateNameChange("小米识别")
-        vm.onCreateConfirm()
         advanceUntilIdle()
 
         val created = repo.state.value.single()

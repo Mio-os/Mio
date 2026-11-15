@@ -96,18 +96,16 @@ class VoiceViewModelTest {
     }
 
     @Test
-    fun `新建只落名称，模型留空等详情页填`() = runTest(dispatcher) {
+    fun `新建使用模板名，模型留空等详情页填`() = runTest(dispatcher) {
         val repo = FakeRepo()
         val vm = VoiceViewModel(repo)
 
         vm.onCreateClick(VoiceKind.TTS)
         vm.onCreateProtocolPick(VoiceProtocol.OpenAICompat)
-        vm.onCreateNameChange("我的合成")
-        vm.onCreateConfirm()
         advanceUntilIdle()
 
         val created = repo.state.value.single()
-        assertEquals("我的合成", created.name)
+        assertEquals(VoiceProtocol.OpenAICompat.label, created.name)
         assertEquals("", created.model, "新建阶段不该有模型——那是详情页的事")
         assertEquals(VoiceKind.TTS, created.kind)
     }
@@ -119,8 +117,6 @@ class VoiceViewModelTest {
 
         vm.onCreateClick(VoiceKind.ASR)
         vm.onCreateProtocolPick(VoiceProtocol.OpenAICompat)
-        vm.onCreateNameChange("识别")
-        vm.onCreateConfirm()
         advanceUntilIdle()
 
         val created = repo.state.value.single()
@@ -135,8 +131,6 @@ class VoiceViewModelTest {
 
         vm.onCreateClick(VoiceKind.TTS)
         vm.onCreateProtocolPick(VoiceProtocol.OpenAICompat)
-        vm.onCreateNameChange("要跳转的")
-        vm.onCreateConfirm()
         advanceUntilIdle()
 
         val pending = vm.pendingOpenProfile.value
@@ -151,8 +145,6 @@ class VoiceViewModelTest {
 
         vm.onCreateClick(VoiceKind.TTS)
         vm.onCreateProtocolPick(VoiceProtocol.OpenAICompat)
-        vm.onCreateNameChange("x")
-        vm.onCreateConfirm()
         advanceUntilIdle()
         assertNotNull(vm.pendingOpenProfile.value)
 
@@ -167,8 +159,6 @@ class VoiceViewModelTest {
 
         vm.onCreateClick(VoiceKind.TTS)
         vm.onCreateProtocolPick(VoiceProtocol.OpenAICompat)
-        vm.onCreateNameChange("第三条")
-        vm.onCreateConfirm()
         advanceUntilIdle()
 
         assertEquals(3, repo.state.value.size, "已有配置必须保留")
@@ -183,8 +173,6 @@ class VoiceViewModelTest {
 
         vm.onCreateClick(VoiceKind.TTS)
         vm.onCreateProtocolPick(VoiceProtocol.OpenAICompat)
-        vm.onCreateNameChange("新的合成")
-        vm.onCreateConfirm()
         advanceUntilIdle()
 
         val s = state(vm)
@@ -193,17 +181,16 @@ class VoiceViewModelTest {
     }
 
     @Test
-    fun `名称为空时不创建`() = runTest(dispatcher) {
+    fun `关闭模板后忽略迟到的选择`() = runTest(dispatcher) {
         val repo = FakeRepo()
         val vm = VoiceViewModel(repo)
 
         vm.onCreateClick(VoiceKind.TTS)
+        vm.onCreateProtocolDismiss()
         vm.onCreateProtocolPick(VoiceProtocol.OpenAICompat)
-        vm.onCreateNameChange("   ")
-        vm.onCreateConfirm()
         advanceUntilIdle()
 
-        assertTrue(repo.state.value.isEmpty(), "没名字不该能创建")
+        assertTrue(repo.state.value.isEmpty())
         assertNull(vm.pendingOpenProfile.value, "没创建就不该有待打开配置")
     }
 
@@ -236,7 +223,7 @@ class VoiceViewModelTest {
         val s = state(VoiceViewModel(FakeRepo()))
         assertTrue(s.ttsProfiles.isEmpty())
         assertTrue(s.asrProfiles.isEmpty())
-        assertEquals(VoiceCreateStage.None, s.createStage)
+        assertFalse(s.showTemplateSheet)
         assertFalse(s.showDeleteDialog)
     }
 }

@@ -7,6 +7,7 @@ import com.mine.minechat.core.domain.repository.ProviderRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
@@ -37,9 +38,6 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
         ProviderUiState(
             providers = providers,
             showTemplateSheet = dialog.showTemplateSheet,
-            showCreateDialog = dialog.show,
-            createType = dialog.template.type,
-            createName = dialog.name,
             showDeleteDialog = dialog.showDelete,
             deleteTargetId = dialog.deleteTargetId,
             deleteTargetName = dialog.deleteTargetName,
@@ -87,51 +85,36 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
         dialogState.update { it.copy(showDelete = false) }
     }
 
-    // 右上角 +：打开底部模板弹层。
+    private val _pendingOpenProvider = MutableStateFlow<Provider?>(null)
+    val pendingOpenProvider = _pendingOpenProvider.asStateFlow()
+
     fun onAddClick() = dialogState.update { it.copy(showTemplateSheet = true) }
 
-    internal fun onTemplatePick(template: ProviderTemplate) = dialogState.update {
-        it.copy(showTemplateSheet = false, show = true, template = template, name = template.defaultName)
+    internal fun onTemplatePick(template: ProviderTemplate) {
+        if (!dialogState.value.showTemplateSheet) return
+        onDismissTemplate()
+        val provider = Provider(
+            id = UUID.randomUUID().toString(),
+            name = template.defaultName,
+            type = template.type,
+            baseUrl = template.baseUrl,
+            path = template.type.defaultPath,
+        )
+        viewModelScope.launch {
+            providerRepo.upsert(provider)
+            _pendingOpenProvider.value = provider
+        }
     }
 
-    // 关掉格式弹层 = 放弃新建。
     fun onDismissTemplate() = dialogState.update { it.copy(showTemplateSheet = false) }
 
-    // 关闭名称弹窗并重置表单。
-    fun onDismissCreate() {
-        dialogState.value = DialogState()
-    }
-
-    // 名称弹窗内改名称。
-    fun onCreateNameChange(name: String) = dialogState.update { it.copy(name = name) }
-
-    // 「创建」：写入 Room 并关闭弹窗。
-    fun onCreateConfirm() {
-        val draft = dialogState.value
-        val name = draft.name.trim()
-        if (name.isBlank()) return
-        val type = draft.template.type
-        viewModelScope.launch {
-            providerRepo.upsert(
-                Provider(
-                    id = UUID.randomUUID().toString(),
-                    name = name,
-                    type = type,
-                    // 按所选格式回填默认地址/路径
-                    baseUrl = draft.template.baseUrl,
-                    path = type.defaultPath,
-                ),
-            )
-        }
-        onDismissCreate()
+    fun onPendingOpenConsumed() {
+        _pendingOpenProvider.value = null
     }
 }
 
 private data class DialogState(
     val showTemplateSheet: Boolean = false,
-    val show: Boolean = false,
-    val template: ProviderTemplate = ProviderTemplate.OpenAiChat,
-    val name: String = "",
     val showDelete: Boolean = false,
     val deleteTargetId: String = "",
     val deleteTargetName: String = "",

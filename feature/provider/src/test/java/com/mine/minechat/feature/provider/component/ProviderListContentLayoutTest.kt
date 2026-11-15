@@ -34,9 +34,6 @@ class ProviderListContentLayoutTest {
                     onAddClick = {},
                     onTemplatePick = {},
                     onDismissTemplate = {},
-                    onDismissCreate = {},
-                    onCreateNameChange = {},
-                    onCreateConfirm = {},
                 )
             }
         }

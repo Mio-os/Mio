@@ -69,7 +69,7 @@ private fun ProviderTemplateRow(template: ProviderTemplate, onClick: () -> Unit)
         },
         headlineContent = { Text(template.channel?.title ?: providerTypeName(template.type)) },
         supportingContent = {
-            Text(stringResource(template.subtitle), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(template.type.defaultPath, maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
     )
 }

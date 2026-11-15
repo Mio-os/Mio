@@ -1,6 +1,7 @@
 package com.mine.minechat.feature.provider
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.model.Provider
@@ -15,6 +16,13 @@ fun ProviderScreen(
     onProviderClick: (Provider) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val pendingProvider by viewModel.pendingOpenProvider.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingProvider) {
+        pendingProvider?.let { provider ->
+            viewModel.onPendingOpenConsumed()
+            onProviderClick(provider)
+        }
+    }
     ProviderListContent(
         uiState = uiState,
         onBack = onBack,
@@ -27,8 +35,5 @@ fun ProviderScreen(
         onAddClick = viewModel::onAddClick,
         onTemplatePick = viewModel::onTemplatePick,
         onDismissTemplate = viewModel::onDismissTemplate,
-        onDismissCreate = viewModel::onDismissCreate,
-        onCreateNameChange = viewModel::onCreateNameChange,
-        onCreateConfirm = viewModel::onCreateConfirm,
     )
 }

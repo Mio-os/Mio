@@ -6,7 +6,6 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.model.VoiceProfile
 import com.mine.minechat.feature.voice.component.VoiceContent
-import com.mine.minechat.feature.voice.component.VoiceCreateDialog
 import com.mine.minechat.feature.voice.component.VoiceDeleteDialog
 import com.mine.minechat.feature.voice.component.VoiceProtocolSheet
 import org.koin.androidx.compose.koinViewModel
@@ -39,23 +38,13 @@ fun VoiceScreen(
         onDeleteRequest = viewModel::onDeleteRequest,
     )
 
-    when (state.createStage) {
-        // 第一步：底部弹层选协议
-        VoiceCreateStage.Protocol -> VoiceProtocolSheet(
+    if (state.showTemplateSheet) {
+        VoiceProtocolSheet(
             protocols = state.createProtocols,
-            selected = state.createProtocol,
+            kind = state.createKind,
             onSelect = viewModel::onCreateProtocolPick,
             onDismiss = viewModel::onCreateProtocolDismiss,
         )
-        // 第二步：名称弹窗
-        VoiceCreateStage.Name -> VoiceCreateDialog(
-            name = state.createName,
-            canSubmit = state.canCreate,
-            onNameChange = viewModel::onCreateNameChange,
-            onDismiss = viewModel::onCreateNameDismiss,
-            onConfirm = viewModel::onCreateConfirm,
-        )
-        VoiceCreateStage.None -> Unit
     }
 
     if (state.showDeleteDialog) {

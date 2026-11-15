@@ -53,9 +53,6 @@ internal fun ProviderListContent(
     onAddClick: () -> Unit,
     onTemplatePick: (ProviderTemplate) -> Unit,
     onDismissTemplate: () -> Unit,
-    onDismissCreate: () -> Unit,
-    onCreateNameChange: (String) -> Unit,
-    onCreateConfirm: () -> Unit,
 ) {
     var menuFor by remember { mutableStateOf<Provider?>(null) }
 
@@ -91,11 +88,8 @@ internal fun ProviderListContent(
         uiState = uiState,
         onDeleteConfirm = onDeleteConfirm,
         onDismissDelete = onDismissDelete,
-        onDismissCreate = onDismissCreate,
         onTemplatePick = onTemplatePick,
         onDismissTemplate = onDismissTemplate,
-        onCreateNameChange = onCreateNameChange,
-        onCreateConfirm = onCreateConfirm,
     )
 }
 
@@ -174,27 +168,13 @@ private fun ProviderListDialogs(
     uiState: ProviderUiState,
     onDeleteConfirm: () -> Unit,
     onDismissDelete: () -> Unit,
-    onDismissCreate: () -> Unit,
     onTemplatePick: (ProviderTemplate) -> Unit,
     onDismissTemplate: () -> Unit,
-    onCreateNameChange: (String) -> Unit,
-    onCreateConfirm: () -> Unit,
 ) {
     if (uiState.showTemplateSheet) {
         ProviderTemplateSheet(
             onSelect = onTemplatePick,
             onDismiss = onDismissTemplate,
-        )
-    }
-
-    if (uiState.showCreateDialog) {
-        ProviderCreateDialog(
-            type = uiState.createType,
-            name = uiState.createName,
-            canSubmit = uiState.canCreate,
-            onNameChange = onCreateNameChange,
-            onDismiss = onDismissCreate,
-            onConfirm = onCreateConfirm,
         )
     }
 
@@ -236,11 +216,8 @@ private fun ProviderListContentPreview() {
             onDeleteConfirm = {},
             onDismissDelete = {},
             onAddClick = {},
-            onDismissCreate = {},
             onTemplatePick = {},
             onDismissTemplate = {},
-            onCreateNameChange = {},
-            onCreateConfirm = {},
         )
     }
 }

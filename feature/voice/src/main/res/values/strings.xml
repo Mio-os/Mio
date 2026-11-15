@@ -19,13 +19,8 @@
     <string name="voice_in_use">使用中</string>
 
     <!-- 新建云配置：第一步底部协议弹层 + 第二步名称弹窗 -->
-    <string name="voice_create_title">新建云配置</string>
-    <string name="voice_create_protocol_title">选择协议</string>
-    <string name="voice_create_protocol_fixed">协议创建后不可更改，换协议请删除后重建</string>
+    <string name="voice_create_protocol_title">选择语音模板</string>
     <string name="voice_create_name">名称</string>
-    <string name="voice_create_name_hint">创建后再进去配置模型、服务地址与密钥</string>
-    <string name="voice_create_submit">创建</string>
-    <string name="voice_create_cancel">取消</string>
 
     <!-- 配置页 -->
     <string name="voice_detail_title">云配置</string>

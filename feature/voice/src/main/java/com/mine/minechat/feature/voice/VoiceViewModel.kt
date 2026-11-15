@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-// 语音配置列表页 VM：镜像仓库流维护全表，提供新建（选协议→取名→跳详情）、启用切换、删除。
+// 语音配置列表页 VM：镜像仓库流维护全表，提供新建（选模板→跳详情）、启用切换、删除。
 class VoiceViewModel(
     private val repo: VoiceProfilesRepository,
 ) : ViewModel() {
@@ -43,10 +43,8 @@ class VoiceViewModel(
         _uiState.value = VoiceUiState(
             ttsProfiles = profileCache.filter { it.kind == VoiceKind.TTS },
             asrProfiles = profileCache.filter { it.kind == VoiceKind.ASR },
-            createStage = page.createStage,
+            showTemplateSheet = page.showTemplateSheet,
             createKind = page.createKind,
-            createProtocol = page.createProtocol,
-            createName = page.createName,
             showDeleteDialog = page.showDeleteDialog,
             deleteTargetId = page.deleteTargetId,
             deleteTargetName = page.deleteTargetName,
@@ -54,10 +52,8 @@ class VoiceViewModel(
     }
 
     private data class PageState(
-        val createStage: VoiceCreateStage = VoiceCreateStage.None,
+        val showTemplateSheet: Boolean = false,
         val createKind: VoiceKind = VoiceKind.TTS,
-        val createProtocol: VoiceProtocol = VoiceProtocol.DEFAULT,
-        val createName: String = "",
         val showDeleteDialog: Boolean = false,
         val deleteTargetId: String = "",
         val deleteTargetName: String = "",
@@ -71,51 +67,29 @@ class VoiceViewModel(
     // ---- 新建 ----
 
     fun onCreateClick(kind: VoiceKind) {
-        val usable = VoiceProtocol.entries.filter { it.supports(kind) }
-        // 单协议方向没有可选的，直接进名称弹窗
-        page = PageState(
-            createStage = if (usable.size > 1) VoiceCreateStage.Protocol else VoiceCreateStage.Name,
-            createKind = kind,
-            createProtocol = usable.first(),
-        )
-        publish()
+        updatePage { it.copy(createKind = kind, showTemplateSheet = true) }
     }
 
-    // 弹层选定协议，转入名称弹窗。
-    fun onCreateProtocolPick(protocol: VoiceProtocol) = updatePage {
-        it.copy(createStage = VoiceCreateStage.Name, createProtocol = protocol)
-    }
-
-    // 关掉协议弹层 = 放弃新建。
-    fun onCreateProtocolDismiss() = updatePage { it.copy(createStage = VoiceCreateStage.None) }
-
-    fun onCreateNameChange(name: String) = updatePage { it.copy(createName = name) }
-
-    // 关掉名称弹窗 = 放弃新建。
-    fun onCreateNameDismiss() = updatePage { it.copy(createStage = VoiceCreateStage.None) }
-
-    // 确认新建：按所选协议自动填服务地址/路径，模型留空待详情页配。
-    fun onCreateConfirm() {
-        val p = page
-        if (p.createStage != VoiceCreateStage.Name) return
-        if (p.createName.isBlank()) return
-        val id = UUID.randomUUID().toString()
+    fun onCreateProtocolPick(protocol: VoiceProtocol) {
+        val kind = page.createKind
+        if (!page.showTemplateSheet || !protocol.supports(kind)) return
+        onCreateProtocolDismiss()
         val profile = VoiceProfile(
-            id = id,
-            name = p.createName.trim(),
-            kind = p.createKind,
-            protocol = p.createProtocol,
-            baseUrl = p.createProtocol.defaultBaseUrl(p.createKind),
-            path = p.createProtocol.defaultPath(p.createKind),
+            id = UUID.randomUUID().toString(),
+            name = protocol.label,
+            kind = kind,
+            protocol = protocol,
+            baseUrl = protocol.defaultBaseUrl(kind),
+            path = protocol.defaultPath(kind),
             model = "",
         )
-        page = PageState()
-        publish()
         viewModelScope.launch {
-            repo.save(profileCache + profile)
+            repo.save(repo.profiles.first() + profile)
             _pendingOpenProfile.value = profile
         }
     }
+
+    fun onCreateProtocolDismiss() = updatePage { it.copy(showTemplateSheet = false) }
 
     // 页面完成导航后清空一次性事件。
     fun onPendingOpenConsumed() {
