@@ -49,7 +49,6 @@ fun AutomationTaskDetailScreen(
         return
     }
 
-    var paramFor by remember { mutableStateOf<TriggerKind?>(null) }
     var picker by remember { mutableStateOf<DetailPicker?>(null) }
     val form = formStateOf(current.triggers)
 
@@ -67,10 +66,9 @@ fun AutomationTaskDetailScreen(
                     )
                 }
             }
-            TriggerCard(
-                form = form,
-                onToggle = { kind -> viewModel.saveTriggers(buildTriggers(form.toggle(kind)).triggers) },
-                onParam = { paramFor = it },
+            TriggerSections(
+                state = form,
+                onChange = viewModel::saveTrigger,
                 taskEnabled = current.enabled,
             )
             ExecutionSection(task = current, onPick = viewModel::setExecution)
@@ -98,12 +96,6 @@ fun AutomationTaskDetailScreen(
         }
     }
 
-    TriggerParamDialogHost(
-        kind = paramFor,
-        form = form,
-        onConfirm = { next -> viewModel.saveTriggers(buildTriggers(next).triggers) },
-        onDismiss = { paramFor = null },
-    )
     picker?.let { p ->
         DetailPickerHost(picker = p, task = current, viewModel = viewModel, onDismiss = { picker = null })
     }

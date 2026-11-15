@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.automation
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,6 +9,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import java.time.LocalDateTime
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,11 +40,9 @@ internal fun TriggerParamDialogHost(
             onConfirm = { onConfirm(form.copy(everyMinutes = it)) },
             onDismiss = onDismiss,
         )
-        TriggerKind.DAILY -> FieldParamDialog(
-            title = stringResource(R.string.automation_trigger_daily),
-            initial = form.dailyTime,
-            placeholder = stringResource(R.string.automation_hint_time),
-            onConfirm = { onConfirm(form.copy(dailyTime = it)) },
+        TriggerKind.DAILY -> AutomationTimeDialog(
+            initial = parsePickerTime(form.dailyTime),
+            onConfirm = { onConfirm(form.copy(dailyTime = it.format(TIME_FORMAT))) },
             onDismiss = onDismiss,
         )
         TriggerKind.WEEKLY -> WeeklyParamDialog(form, onConfirm, onDismiss)
@@ -50,7 +51,7 @@ internal fun TriggerParamDialogHost(
     }
 }
 
-// 单值弹窗（间隔 / 每日共用）：草稿本地持有，确认才回传
+// 间隔参数确认后才回传。
 @Composable
 private fun FieldParamDialog(
     title: String,
@@ -65,7 +66,7 @@ private fun FieldParamDialog(
         value = draft,
         onValueChange = { draft = it },
         confirmLabel = stringResource(R.string.automation_confirm),
-        confirmEnabled = draft.isNotBlank(),
+        confirmEnabled = draft.toLongOrNull()?.let { it in 1..(Long.MAX_VALUE / 60_000) } == true,
         placeholder = placeholder,
         onConfirm = {
             onConfirm(draft.trim())
@@ -83,7 +84,13 @@ private fun OnceParamDialog(
     onDismiss: () -> Unit,
 ) {
     var byClock by remember { mutableStateOf(form.onceByClock) }
-    var draft by remember { mutableStateOf(if (form.onceByClock) form.onceAtText else form.onceAfterMinutes) }
+    var delay by remember { mutableStateOf(form.onceAfterMinutes) }
+    var dateTime by remember {
+        mutableStateOf(
+            runCatching { LocalDateTime.parse(form.onceAtText, AT_FORMAT) }
+                .getOrElse { LocalDateTime.now().plusHours(1).withSecond(0).withNano(0) },
+        )
+    }
     val atLabel = stringResource(R.string.automation_trigger_once_at)
     val afterLabel = stringResource(R.string.automation_trigger_once_after)
     AlertDialog(
@@ -94,32 +101,35 @@ private fun OnceParamDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                     FilterChip(
                         selected = byClock,
-                        onClick = { byClock = true; draft = form.onceAtText },
+                        onClick = { byClock = true },
                         label = { Text(atLabel) },
                     )
                     FilterChip(
                         selected = !byClock,
-                        onClick = { byClock = false; draft = form.onceAfterMinutes },
+                        onClick = { byClock = false },
                         label = { Text(afterLabel) },
                     )
                 }
-                EditorTextField(
-                    label = null,
-                    value = draft,
-                    onValueChange = { draft = it },
-                    placeholder = stringResource(
-                        if (byClock) R.string.automation_hint_datetime else R.string.automation_hint_minutes,
-                    ),
-                )
+                if (byClock) {
+                    AutomationDateTimeFields(dateTime, onChange = { dateTime = it })
+                } else {
+                    EditorTextField(
+                        label = null,
+                        value = delay,
+                        onValueChange = { delay = it },
+                        placeholder = stringResource(R.string.automation_hint_minutes),
+                    )
+                }
             }
         },
         confirmButton = {
             TextButton(
-                enabled = draft.isNotBlank(),
+                enabled = if (byClock) dateTime > LocalDateTime.now()
+                else delay.toLongOrNull()?.let { it in 1..(Long.MAX_VALUE / 60_000) } == true,
                 onClick = {
                     onConfirm(
-                        if (byClock) form.copy(onceByClock = true, onceAtText = draft.trim())
-                        else form.copy(onceByClock = false, onceAfterMinutes = draft.trim()),
+                        if (byClock) form.copy(onceByClock = true, onceAtText = dateTime.format(AT_FORMAT))
+                        else form.copy(onceByClock = false, onceAfterMinutes = delay.trim()),
                     )
                     onDismiss()
                 },
@@ -138,21 +148,22 @@ private fun WeeklyParamDialog(
     onConfirm: (TriggerFormState) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var time by remember { mutableStateOf(form.weeklyTime) }
+    var time by remember { mutableStateOf(parsePickerTime(form.weeklyTime)) }
     var days by remember { mutableStateOf(form.weeklyWeekdays) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.automation_trigger_weekly)) },
+        title = { Text(stringResource(R.string.automation_trigger_repeat)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingM)) {
-                EditorTextField(
-                    label = null,
-                    value = time,
-                    onValueChange = { time = it },
-                    placeholder = stringResource(R.string.automation_hint_time),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
-                    (1..7).forEach { day ->
+                AutomationTimeField(time, onChange = { time = it })
+                TextButton(onClick = { days = EveryWeekday }) {
+                    Text(stringResource(R.string.automation_trigger_daily))
+                }
+                Row(
+                    modifier = androidx.compose.ui.Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+                ) {
+                    EveryWeekday.forEach { day ->
                         FilterChip(
                             selected = day in days,
                             onClick = { days = if (day in days) days - day else days + day },
@@ -164,9 +175,9 @@ private fun WeeklyParamDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = time.isNotBlank() && days.isNotEmpty(),
+                enabled = days.isNotEmpty(),
                 onClick = {
-                    onConfirm(form.copy(weeklyTime = time.trim(), weeklyWeekdays = days))
+                    onConfirm(form.copy(weeklyTime = time.format(TIME_FORMAT), weeklyWeekdays = days))
                     onDismiss()
                 },
             ) { Text(stringResource(R.string.automation_confirm)) }

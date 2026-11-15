@@ -12,6 +12,8 @@ import java.time.format.DateTimeFormatter
 // 解析失败 = 该档 null（编辑器给可读提示，不落库）。时区一律系统缺省（M2 口径）。
 // 2026-11-09 v2：单触发 → 多选集合；Event 档退役；新增 Rounds（每 N 轮）档。
 
+internal val EveryWeekday = (1..7).toSet()
+
 internal val AT_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 internal val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 // 解析用 H:mm（单位数小时也收，如 "9:00"）；归一输出恒 HH:mm
@@ -33,17 +35,19 @@ internal fun parseEvery(minutes: Long): AutomationTrigger.Every =
     AutomationTrigger.Every(minutes * 60)
 
 // 每日墙钟（H:mm → Daily；坏时刻 = null）
-internal fun parseDaily(text: String): AutomationTrigger.Daily? = try {
-    AutomationTrigger.Daily(LocalTime.parse(text.trim(), TIME_PARSE).format(TIME_FORMAT), ZoneId.systemDefault().id)
+internal fun parseDaily(text: String, zone: String = ZoneId.systemDefault().id): AutomationTrigger.Daily? = try {
+    AutomationTrigger.Daily(LocalTime.parse(text.trim(), TIME_PARSE).format(TIME_FORMAT), zone)
 } catch (e: Throwable) {
     null
 }
 
 // 每周墙钟（H:mm + ISO 星期集合 1-7 → Weekly；坏时刻/空集合 = null）
-internal fun parseWeekly(text: String, weekdays: Set<Int>): AutomationTrigger.Weekly? {
+internal fun parseWeekly(
+    text: String, weekdays: Set<Int>, zone: String = ZoneId.systemDefault().id,
+): AutomationTrigger.Weekly? {
     if (weekdays.isEmpty()) return null
     return try {
-        AutomationTrigger.Weekly(LocalTime.parse(text.trim(), TIME_PARSE).format(TIME_FORMAT), ZoneId.systemDefault().id, weekdays)
+        AutomationTrigger.Weekly(LocalTime.parse(text.trim(), TIME_PARSE).format(TIME_FORMAT), zone, weekdays)
     } catch (e: Throwable) {
         null
     }
@@ -75,10 +79,12 @@ internal data class TriggerFormState(
     // 每日
     val dailyEnabled: Boolean = false,
     val dailyTime: String = "",
+    val dailyZone: String = ZoneId.systemDefault().id,
     // 每周
     val weeklyEnabled: Boolean = false,
     val weeklyTime: String = "",
     val weeklyWeekdays: Set<Int> = emptySet(),
+    val weeklyZone: String = ZoneId.systemDefault().id,
     // cron
     val cronEnabled: Boolean = false,
     val cronExpr: String = "",
@@ -108,9 +114,11 @@ internal fun formStateOf(triggers: List<AutomationTrigger>): TriggerFormState {
         everyMinutes = every?.let { (it.intervalSeconds / 60).toString() } ?: "",
         dailyEnabled = daily != null,
         dailyTime = daily?.time ?: "",
+        dailyZone = daily?.zone ?: ZoneId.systemDefault().id,
         weeklyEnabled = weekly != null,
         weeklyTime = weekly?.time ?: "",
         weeklyWeekdays = weekly?.weekdays ?: emptySet(),
+        weeklyZone = weekly?.zone ?: ZoneId.systemDefault().id,
         cronEnabled = cron != null,
         cronExpr = cron?.expression ?: "",
         cronZone = cron?.zone ?: ZoneId.systemDefault().id,
@@ -142,11 +150,11 @@ internal fun buildTriggers(state: TriggerFormState): TriggerBuildResult {
         if (t == null) invalid = true else out += t
     }
     if (state.dailyEnabled) {
-        val t = parseDaily(state.dailyTime)
+        val t = parseDaily(state.dailyTime, state.dailyZone)
         if (t == null) invalid = true else out += t
     }
     if (state.weeklyEnabled) {
-        val t = parseWeekly(state.weeklyTime, state.weeklyWeekdays)
+        val t = parseWeekly(state.weeklyTime, state.weeklyWeekdays, state.weeklyZone)
         if (t == null) invalid = true else out += t
     }
     if (state.cronEnabled) {
@@ -164,6 +172,15 @@ internal fun buildTriggers(state: TriggerFormState): TriggerBuildResult {
 
 // 六档触发器的类型标识：详情页每档一个开关，按档读写同一份 TriggerFormState
 internal enum class TriggerKind { ONCE, EVERY, DAILY, WEEKLY, CRON, ROUNDS }
+
+internal fun AutomationTrigger.kind(): TriggerKind = when (this) {
+    is AutomationTrigger.At, is AutomationTrigger.After -> TriggerKind.ONCE
+    is AutomationTrigger.Every -> TriggerKind.EVERY
+    is AutomationTrigger.Daily -> TriggerKind.DAILY
+    is AutomationTrigger.Weekly -> TriggerKind.WEEKLY
+    is AutomationTrigger.Cron -> TriggerKind.CRON
+    is AutomationTrigger.Rounds -> TriggerKind.ROUNDS
+}
 
 // 该档当前是否启用
 internal fun TriggerFormState.isEnabled(kind: TriggerKind): Boolean = when (kind) {
@@ -207,8 +224,7 @@ internal fun TriggerFormState.paramSummary(kind: TriggerKind): String = when (ki
     TriggerKind.ONCE -> if (onceByClock) onceAtText else "延迟 $onceAfterMinutes 分钟"
     TriggerKind.EVERY -> "每 $everyMinutes 分钟"
     TriggerKind.DAILY -> "每日 $dailyTime"
-    TriggerKind.WEEKLY -> weeklyWeekdays.sorted().joinToString("、") { weekdayLabel(it) }
-        .let { "每周$it $weeklyTime" }
+    TriggerKind.WEEKLY -> repeatSummary(weeklyWeekdays, weeklyTime)
     TriggerKind.CRON -> cronExpr
     TriggerKind.ROUNDS -> "第 $roundsEvery 轮"
 }
@@ -220,10 +236,14 @@ internal fun triggerDescription(trigger: AutomationTrigger): String = when (trig
     is AutomationTrigger.After -> "延迟 ${trigger.delaySeconds / 60} 分钟"
     is AutomationTrigger.Every -> "每 ${trigger.intervalSeconds / 60} 分钟"
     is AutomationTrigger.Daily -> "每日 ${trigger.time}"
-    is AutomationTrigger.Weekly -> "每周${trigger.weekdays.joinToString("、") { weekdayLabel(it) }} ${trigger.time}"
+    is AutomationTrigger.Weekly -> repeatSummary(trigger.weekdays, trigger.time)
     is AutomationTrigger.Cron -> "cron ${trigger.expression}"
     is AutomationTrigger.Rounds -> "每 ${trigger.everyNTurns} 轮"
 }
+
+private fun repeatSummary(days: Set<Int>, time: String): String =
+    if (days == EveryWeekday) "每日 $time"
+    else "每周${days.sorted().joinToString("、", transform = ::weekdayLabel)} $time"
 
 // 触发器集合的人读描述（多档顿号连接；空 = 未配置）
 internal fun triggersDescription(triggers: List<AutomationTrigger>): String =

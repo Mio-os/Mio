@@ -986,18 +986,19 @@ MineChat/  (D:\Mine\MineChat)
 │           ├── java/com/mine/minechat/feature/automation/
 │           │   ├── AutomationScreen.kt · 列表页（SettingsPage〔contentScrollable=false〕+ LazyColumn + **EntityCard 气泡**〔标题 + 摘要行「类型 · 范围 · 触发」+ 内置徽标 + 三点〕；**三点对全部任务开**——内置任务 = 空动作层〔观感一致〕，删除动作只对 USER；**开关在详情页底部**；右上角「+」新建）
 │           │   ├── AutomationViewModel.kt · 列表 VM：tasks 热流 + delete（三点删除；启停归详情页，页面态已移出 VM——子页走路由）
-│           │   ├── AutomationTaskViewModel.kt · 任务详情/工具页 VM（**2026-11-10 收口，四参**）：任务本体按 id 从热流现取 + models〔**modelsSnapshot 兜首帧**〕/presets/assistants 三流 + 按字段拆开的写口（saveTriggers 整组替换 / setExecution / setAnchorType〔切档即清目标〕/ setAnchorId / setModel / setPreset / **toggleToolGroup〔开=追加去重·关=移除〕** / toggleEnabled）；**不含 runNow / delete**（启用即进调度器生命周期；删除归列表页三点）
+│           │   ├── AutomationTaskViewModel.kt · 详情配置与工具页写入口，触发条件按类型更新。
 │           │   ├── AutomationEditorViewModel.kt · 编辑器 VM（**四参，2026-11-10 收口**）：Loading/Ready 两态加载 + 候选清单三流（assistants/models/presets，助手过滤系统代理、模型 chatSelectable）+ save 全量（`locked` = SYSTEM 身份守卫；编辑器对 SYSTEM 无入口，执行类型/范围/三件套的日常改动全走详情页）
-│           │   ├── AutomationTaskDetail.kt · 详情页 = **配置页**（自动化一级路由）：〔USER 才有内容入口，SYSTEM 直接从触发开始〕→ 触发六档开关 → **执行类型两段**〔主线程/子代理，SegmentedChoiceRow，无解释文字〕→ **范围两段**〔指定助手/全部 + 助手目标行〕→ **配置三行**〔模型/预设/工具——全局配置同款：主标题+副标题+胶囊；工具行值 = 已启用工具数（口径同聊天 toolsSummary），点行进工具页〕→ **底部裸启用开关**（PlainToggleRow，提供商同款，无气泡无标题）；**无立即运行、无删除、无解释文字**；任务未到/已删 = 骨架兜底
-│           │   ├── AutomationTriggerCard.kt · 详情页「触发方式」区（六档开关行 + 开启后参数行〔「每 N 轮」那行即「第 N 轮」〕；纯 UI，状态 = formStateOf(task.triggers)）
-│           │   ├── AutomationTriggerDialogs.kt · 按档分派详情触发参数弹层；CRON 使用专用预览与确认。
+│           │   ├── AutomationTaskDetail.kt · 任务详情配置页，复用触发条件编辑入口。
+│           │   ├── AutomationTriggerCard.kt · 展示已配置条件，提供添加、编辑、移除和 CRON 计划时间。
+│           │   ├── AutomationTriggerDialogs.kt · 触发参数弹窗，分派指定日期、间隔、重复日程、CRON 与轮次编辑。
 │           │   ├── AutomationCronPreview.kt · CRON 参数弹层与下次计划时间展示。
 │           │   ├── AutomationSummary.kt · 人读摘要（executionLabel 两型 / scopeLabel / taskSummary「类型 · 范围 · 触发」——列表与详情底部共用）
 │           │   ├── AutomationConfigSections.kt · 【2026-11-13 模型行改 toggle + AppPopover 收口】**2026-11-10 新** 详情页分区件：ExecutionSection〔SegmentedChoiceRow 两段，无解释〕/ ScopeSection〔指定助手/全部 + 目标行〕/ ConfigSection〔**三件套三行**：模型行 = ModelCapsule + **行内锚定 ModelSelectMenu**〔2026-11-11 统一平铺菜单，长按当前项解绑写空串〕、预设行 = WideCapsule + 单选弹窗〔首行未选择〕、**工具行 = 计数胶囊（N 个工具/未启用工具，口径同聊天 toolsSummary）+ 点行进工具页**〕/ DetailPickerHost〔PRESET/ASSISTANT 两类弹层；MODEL 已随行内菜单退役〕
 │           │   ├── AutomationToolsScreen.kt · **2026-11-10 新** 任务工具页（详情「配置 → 工具」→ 本页）：正文经 `sections` slot 注入（app 薄壳喂 feature:tools TaskToolsBody——禁止 feature 互依赖）；开关写 task.toolGroups
 │           │   ├── AutomationTaskEditor.kt · 任务编辑器（独立路由 AutomationTaskEditorRoute）：**新建 = 全量表单**（标题/提示词 + 执行类型两段 + 范围两段〔指定助手/全部〕+ 触发六档 + 模型/预设）；**既有任务只改标题与提示词**（其余全归详情页，保存时原样带回）+ 校验分流（锚校验仅新建·仅指定助手）+ 保存弹栈
 │           │   ├── AutomationEditorFields.kt · 编辑器「执行类型 + 范围」区（**两段 SegmentedChoiceRow ×2**〔主线程/子代理、指定助手/全部〕+ 助手目标弹层 SingleOptionPickerDialog；无解释文字）
-│           │   ├── AutomationEditorTriggerSections.kt · 编辑器「触发方式」区（新建表单：六档多选 + 参数框；一次性〔时刻/延迟两形态〕/间隔/每日/每周〔周几 chips〕/cron/每 N 轮）
+│           │   ├── AutomationEditorTriggerSections.kt · 新建和详情共用的触发条件编辑入口。
+│           │   ├── AutomationSchedulePickers.kt · 一次性日期和重复日程的 Material 3 日期时间弹窗。
 │           │   ├── AutomationEditorConfigSection.kt · 【2026-11-13 模型行改 toggle + AppPopover 收口】编辑器「配置」区（新建表单：模型/预设两行，**全局配置同款**——模型行 ModelCapsule + 行内锚定 ModelSelectMenu〔2026-11-11 统一平铺菜单，长按当前项解绑〕、预设行 WideCapsule + 单选弹窗〔首行未选择〕；工具建完在详情页勾）
 │           │   ├── AutomationTriggerForm.kt · 触发器表单纯函数：单档解析（H:mm 宽收归一；cron 由 nextMatch 实测；parseRounds 正整数）+ TriggerFormState/formStateOf/buildTriggers〔invalid 标记〕+ **TriggerKind/isEnabled/toggle〔开启就地补默认值〕/paramSummary** + triggerDescription/triggersDescription
 │           │   ├── navigation/AutomationRoute.kt · **四条路由**（NavKey @Serializable）：AutomationRoute（列表）/ AutomationTaskRoute(taskId)（详情 = 配置页）/ AutomationTaskEditorRoute(taskId?)（编辑器）/ **AutomationTaskToolsRoute(taskId)（工具页）**；偏好设置 + 模型/预设/工具四条二级路由已删
@@ -2413,6 +2414,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── Home真换页/               · Home 由覆盖层改 nav3 一等路由页（方案.md ★ 实施档案）
 │   │   ├── 主页统计/                 · 主页统计面板 + 底部导航栏配色修正（方案.md ★ 设计方案）
 │   │   ├── 消息分页/                 · 消息时间线分页 ChainPager 页界策略（方案.md ★ 细化方案）
+│   │   ├── Agent自动化/ · 会话生命周期动作设计。
+│   │   │   ├── 方案.md · 触发配置、前置检索、后置生图和会话绑定。
+│   │   │   └── 待办清单.md · 实施与验收台账。
 │   │   ├── 上下文压缩/               · 自动文本压缩：摘要 = 折叠缝真实消息行 + 滞回触发（方案.md ★ 拍板 13 条 + 待办清单.md 分家台账 = 全局 #15）⚠ 判定口径（上闸/下闸/门禁）以 `功能/自动压缩/方案.md` 为准（本档案冻结不回改）；**树形态与摘要行语义仍以本档案为准**
 │   │   ├── 模型上下文窗口/           · 模型级 `context_tokens` 字段（方案.md 已冻结：DB 列 / 实体·domain·映射 / 表单数字框〔留空 = 未手填，占位写默认 262000〕；消费方 = 压缩分母 + 工具循环预算；分家台账 = 全局 #16）
 │   │   ├── 自动压缩/                 · 压缩判定按模型上下文窗口百分比（方案.md ★ **已落地**：拍板 D1–D7 / 分母 = 聊天模型窗口〔`TaskModelResolver.chatWindowTokens`，未手填默认 262000、模型行缺失才为 0 ⇒ 压缩不可用〕/ 保留段按 token 累加〔无「保留 N 条」概念〕/ 门禁 = 4 档 / 配置键 = compress_trigger_percent·compress_keep_percent（DB v23 重建表，无 compress_keep_count / compress_threshold） / 两个配置面各换尺子〔助手模型配置页 + 聊天配置区弹窗〕+ 待办清单.md 分家台账 = 全局 #17；判定口径以 `功能/上下文压缩/方案.md` 为准但不回改其档案，树与摘要行语义仍以那份为准）

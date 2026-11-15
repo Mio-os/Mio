@@ -130,7 +130,7 @@ private fun EditorForm(
                 )
                 TriggerSections(
                     state = triggerForm,
-                    onChange = { triggerForm = it },
+                    onChange = { next, _ -> triggerForm = next },
                 )
                 Text(
                     text = stringResource(R.string.automation_trigger_hint),

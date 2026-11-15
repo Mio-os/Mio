@@ -67,8 +67,14 @@ class AutomationTaskViewModel(
 
     fun toggleEnabled(enabled: Boolean) = update { it.copy(enabled = enabled) }
 
-    // 详情页六档开关：整组替换（开关语义 = 该档在/不在集合里）
-    fun saveTriggers(triggers: List<AutomationTrigger>) = update { it.copy(triggers = triggers, nextFireAt = it.nextFireAt.takeIf { _ -> it.triggers == triggers }) }
+    internal fun saveTrigger(form: TriggerFormState, kind: TriggerKind) = update { task ->
+        val replacement = buildTriggers(form).triggers.firstOrNull { it.kind() == kind }
+        val triggers = task.triggers.toMutableList()
+        val index = triggers.indexOfFirst { it.kind() == kind }
+        triggers.removeAll { it.kind() == kind }
+        if (replacement != null) triggers.add(if (index < 0) triggers.size else index, replacement)
+        task.copy(triggers = triggers, nextFireAt = task.nextFireAt.takeIf { task.triggers == triggers })
+    }
 
     // 四轴写入口（各改各的字段）
     fun setExecution(execution: ExecutionKind) = update { it.copy(execution = execution) }

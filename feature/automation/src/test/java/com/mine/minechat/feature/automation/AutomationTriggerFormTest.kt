@@ -112,4 +112,15 @@ class AutomationTriggerFormTest {
         assertFalse(closed.isEnabled(TriggerKind.ROUNDS))
         assertEquals("6", closed.roundsEvery, "关闭不清参数")
     }
+
+    @Test
+    fun `recurring form preserves saved time zones and summarizes all days as daily`() {
+        val existing = listOf(
+            AutomationTrigger.Daily("08:00", "Europe/Paris"),
+            AutomationTrigger.Weekly("10:00", "Asia/Shanghai", EveryWeekday),
+        )
+        val form = formStateOf(existing)
+        assertEquals(existing, buildTriggers(form).triggers)
+        assertEquals("每日 10:00", form.paramSummary(TriggerKind.WEEKLY))
+    }
 }

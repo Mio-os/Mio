@@ -14,6 +14,12 @@
     <string name="automation_delete_message">删除「%1$s」？该任务的运行记录一并清除。</string>
     <string name="automation_title_label">标题</string>
     <string name="automation_prompt_label">提示词</string>
+    <string name="automation_trigger_add">添加触发条件</string>
+    <string name="automation_trigger_remove">移除</string>
+    <string name="automation_trigger_group_time">按时间</string>
+    <string name="automation_trigger_group_rounds">按轮次</string>
+    <string name="automation_select_date">选择日期</string>
+    <string name="automation_select_time">选择时间</string>
     <string name="automation_trigger_label">触发方式</string>
     <string name="automation_trigger_hint">至少启用一种；多种命中任一即触发（OR）</string>
     <!-- 执行类型（2026-11-10 收口：只有主线程 / 子代理两种） -->
@@ -36,6 +42,7 @@
     <string name="automation_trigger_every">固定间隔（分钟）</string>
     <string name="automation_trigger_every_label">固定间隔</string>
     <string name="automation_trigger_daily">每日</string>
+    <string name="automation_trigger_repeat">按星期重复</string>
     <string name="automation_trigger_weekly">每周</string>
     <string name="automation_trigger_cron">自定义日程（CRON）</string>
     <string name="automation_trigger_cron_label">自定义日程（CRON）</string>
