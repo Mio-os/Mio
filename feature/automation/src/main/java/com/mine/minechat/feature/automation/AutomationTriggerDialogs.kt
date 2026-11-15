@@ -45,18 +45,12 @@ internal fun TriggerParamDialogHost(
             onDismiss = onDismiss,
         )
         TriggerKind.WEEKLY -> WeeklyParamDialog(form, onConfirm, onDismiss)
-        TriggerKind.CRON -> FieldParamDialog(
-            title = stringResource(R.string.automation_trigger_cron_label),
-            initial = form.cronExpr,
-            placeholder = stringResource(R.string.automation_hint_cron),
-            onConfirm = { onConfirm(form.copy(cronExpr = it)) },
-            onDismiss = onDismiss,
-        )
+        TriggerKind.CRON -> CronParamDialog(form, onConfirm, onDismiss)
         TriggerKind.ROUNDS -> RoundsParamDialog(form, onConfirm, onDismiss)
     }
 }
 
-// 单值弹窗（间隔 / 每日 / cron 共用）：草稿本地持有，确认才回传
+// 单值弹窗（间隔 / 每日共用）：草稿本地持有，确认才回传
 @Composable
 private fun FieldParamDialog(
     title: String,

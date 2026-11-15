@@ -37,11 +37,14 @@
     <string name="automation_trigger_every_label">固定间隔</string>
     <string name="automation_trigger_daily">每日</string>
     <string name="automation_trigger_weekly">每周</string>
-    <string name="automation_trigger_cron">cron 表达式</string>
-    <string name="automation_trigger_cron_label">cron</string>
+    <string name="automation_trigger_cron">自定义日程（CRON）</string>
+    <string name="automation_trigger_cron_label">自定义日程（CRON）</string>
+    <string name="automation_cron_next">下次计划运行 · %1$s（%2$s）</string>
+    <string name="automation_cron_invalid">表达式无效或没有可匹配的日期</string>
+    <string name="automation_cron_disabled">任务已停用</string>
     <string name="automation_trigger_rounds">每 N 轮</string>
     <string name="automation_trigger_rounds_param">第 N 轮</string>
-    <string name="automation_trigger_rounds_desc">会话攒够 N 轮待整理时触发（对每个会话独立计数）</string>
+    <string name="automation_trigger_rounds_desc">按会话分别累计，达到设定轮数时触发</string>
     <string name="automation_rounds_option">第 %1$d 轮</string>
     <string name="automation_hint_datetime">yyyy-MM-dd HH:mm</string>
     <string name="automation_hint_minutes">分钟数</string>

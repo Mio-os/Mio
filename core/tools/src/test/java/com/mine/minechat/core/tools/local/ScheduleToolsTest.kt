@@ -24,6 +24,9 @@ import org.junit.jupiter.api.Test
 class ScheduleToolsTest {
 
     private class FakeAutomationRepo : AutomationRepository {
+        override suspend fun claimRounds(task: AutomationTask, sessionId: String, turns: List<Long>, threshold: Int): Boolean = error("Unexpected rounds claim")
+        override suspend fun advanceSchedule(task: AutomationTask, nextFireAt: Long?, firedAt: Long?): Boolean = error("Unexpected schedule advance")
+
         val rows = mutableMapOf<String, AutomationTask>()
         private val flow = MutableStateFlow<List<AutomationTask>>(emptyList())
         override val tasks: Flow<List<AutomationTask>> = flow

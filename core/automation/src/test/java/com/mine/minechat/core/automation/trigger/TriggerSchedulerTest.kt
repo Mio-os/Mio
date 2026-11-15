@@ -144,4 +144,28 @@ class TriggerSchedulerTest {
         val trigger = AutomationTrigger.Rounds(everyNTurns = 6)
         assertNull(TriggerScheduler.nextFire(trigger, Instant.now(), 0))
     }
+
+    @Test
+    fun `cron rejects invalid numbers even inside a wildcard list`() {
+        val from = Instant.parse("2026-11-07T02:00:00Z")
+        val invalid = listOf("*/0 * * * *", "99 * * * *", "5-2 * * * *", "*,61 * * * *",
+            "0 0 30 2 *", "0 0 * * 8", "0 0 * * 1,")
+        invalid.forEach { assertNull(CronExpression.nextMatch(it, "Asia/Shanghai", from), it) }
+        assertNull(CronExpression.nextMatch("0 9 * * *", "invalid/zone", from))
+    }
+
+    @Test
+    fun `cron finds a leap day even across a skipped century leap year`() {
+        val result = CronExpression.nextMatch("0 0 29 2 *", "UTC", Instant.parse("2096-02-29T00:00:00Z"))
+        assertEquals(Instant.parse("2104-02-29T00:00:00Z").toEpochMilli(), result)
+    }
+
+    @Test
+    fun `cron skips nonexistent local times and matches both repeated times`() {
+        val zone = "America/New_York"
+        val spring = CronExpression.nextMatch("30 2 * * *", zone, Instant.parse("2026-03-08T05:00:00Z"))
+        val fall = CronExpression.nextMatch("30 1 * * *", zone, Instant.parse("2026-11-01T05:30:00Z"))
+        assertEquals(Instant.parse("2026-03-09T06:30:00Z").toEpochMilli(), spring)
+        assertEquals(Instant.parse("2026-11-01T06:30:00Z").toEpochMilli(), fall)
+    }
 }

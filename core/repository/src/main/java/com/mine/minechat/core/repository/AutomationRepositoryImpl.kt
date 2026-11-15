@@ -5,6 +5,7 @@ import com.mine.minechat.core.database.dao.AutomationTaskDao
 import com.mine.minechat.core.database.entity.AutomationRunEntity
 import com.mine.minechat.core.database.entity.AutomationTaskEntity
 import com.mine.minechat.core.domain.repository.AutomationRepository
+import com.mine.minechat.core.datastore.AutomationRoundsStore
 import com.mine.minechat.core.model.AutomationKind
 import com.mine.minechat.core.model.AutomationRun
 import com.mine.minechat.core.model.AutomationRunStatus
@@ -23,6 +24,7 @@ import kotlinx.serialization.encodeToString
 class AutomationRepositoryImpl(
     private val taskDao: AutomationTaskDao,
     private val runDao: AutomationRunDao,
+    private val roundsStore: AutomationRoundsStore,
 ) : AutomationRepository {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -39,8 +41,23 @@ class AutomationRepositoryImpl(
         taskDao.upsert(task.toEntity())
     }
 
+    override suspend fun claimRounds(
+        task: AutomationTask,
+        sessionId: String,
+        turns: List<Long>,
+        threshold: Int,
+    ): Boolean {
+        if (turns.size < threshold) return false
+        val current = getById(task.id) ?: return false
+        if (!current.enabled || current.updatedAt != task.updatedAt) return false
+        return roundsStore.claim(task.id, sessionId, task.createdAt, turns, threshold)
+    }
+
+    override suspend fun advanceSchedule(task: AutomationTask, nextFireAt: Long?, firedAt: Long?): Boolean =
+        taskDao.advanceSchedule(task.id, task.updatedAt, task.nextFireAt, nextFireAt, firedAt) == 1
+
     override suspend fun delete(id: String) {
-        taskDao.delete(id)
+        if (taskDao.delete(id) > 0) roundsStore.deleteTask(id)
     }
 
     override fun runsOf(taskId: String): Flow<List<AutomationRun>> =

@@ -10,7 +10,7 @@ import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.core.model.MemoryScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -71,23 +71,23 @@ class MemoryConsolidationRunnerTest {
     )
 
     @Test
-    fun `payload 命中会话走会话路`() = runTest {
+    fun `payload 命中会话走会话路`() = runBlocking {
         val scheduler = FakeScheduler()
-        MemoryConsolidationRunner(scheduler).execute(task(), event = "turn_finished", payload = "s9")
+        MemoryConsolidationRunner(scheduler).execute(task(), source = TriggerSource.ROUNDS, payload = "s9")
         assertEquals(listOf("consolidateSession(s9)"), scheduler.calls, "Rounds 命中会话 = 会话路")
     }
 
     @Test
-    fun `无载荷按锚分派且手动档全库整理`() = runTest {
+    fun `无载荷按锚分派且手动档全库整理`() = runBlocking {
         val scheduler = FakeScheduler()
         val runner = MemoryConsolidationRunner(scheduler)
         // GLOBAL 锚 + 时间触发 = 全域路（非全库）
-        runner.execute(task(), event = "time", payload = null)
+        runner.execute(task(), source = TriggerSource.TIME, payload = null)
         // GLOBAL 锚 + 手动档 = 全库整理（fullReview = true）
-        runner.execute(task(), event = null, payload = null)
+        runner.execute(task(), source = TriggerSource.MANUAL, payload = null)
         // SESSION 锚 = 会话路；ASSISTANT 锚 = 批量
-        runner.execute(task("SESSION"), event = null, payload = null)
-        runner.execute(task("ASSISTANT"), event = null, payload = null)
+        runner.execute(task("SESSION"), source = TriggerSource.MANUAL, payload = null)
+        runner.execute(task("ASSISTANT"), source = TriggerSource.MANUAL, payload = null)
         assertEquals(
             listOf(
                 "consolidateGlobal(fullReview=false, model=)",
@@ -100,27 +100,27 @@ class MemoryConsolidationRunnerTest {
     }
 
     @Test
-    fun `任务三件套模型透传全局路`() = runTest {
+    fun `任务三件套模型透传全局路`() = runBlocking {
         val scheduler = FakeScheduler()
-        MemoryConsolidationRunner(scheduler).execute(task(modelId = "m1"), event = "time", payload = null)
+        MemoryConsolidationRunner(scheduler).execute(task(modelId = "m1"), source = TriggerSource.TIME, payload = null)
         assertTrue(scheduler.calls.single().contains("model=m1"), "任务模型绑定透传")
     }
 
     @Test
-    fun `调度器抛错记失败态不炸`() = runTest {
+    fun `调度器抛错记失败态不炸`() = runBlocking {
         val scheduler = FakeScheduler(throwOnGlobal = true)
-        val run = MemoryConsolidationRunner(scheduler).execute(task(), event = null, payload = null)
+        val run = MemoryConsolidationRunner(scheduler).execute(task(), source = TriggerSource.MANUAL, payload = null)
         assertEquals(AutomationRunStatus.FAILED, run.status)
         assertTrue(run.error!!.contains("boom"), "错误文本可读")
     }
 
     @Test
-    fun `跳过与失败如实入账`() = runTest {
+    fun `跳过与失败如实入账`() = runBlocking {
         val skipped = MemoryConsolidationRunner(FakeScheduler(skipped = true))
-            .execute(task(), event = "time", payload = null)
+            .execute(task(), source = TriggerSource.TIME, payload = null)
         assertEquals(AutomationRunStatus.SKIPPED, skipped.status, "无待整理 = SKIPPED")
         val failed = MemoryConsolidationRunner(FakeScheduler(throwOnGlobal = true))
-            .execute(task(), event = "time", payload = null)
+            .execute(task(), source = TriggerSource.TIME, payload = null)
         assertEquals(AutomationRunStatus.FAILED, failed.status)
     }
 }

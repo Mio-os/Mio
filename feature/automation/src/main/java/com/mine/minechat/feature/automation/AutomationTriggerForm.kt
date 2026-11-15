@@ -1,6 +1,7 @@
 package com.mine.minechat.feature.automation
 
 import com.mine.minechat.core.model.AutomationTrigger
+import com.mine.minechat.core.automation.trigger.CronExpression
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -49,14 +50,11 @@ internal fun parseWeekly(text: String, weekdays: Set<Int>): AutomationTrigger.We
 }
 
 // cron（五段表达式 → Cron；合法性由 CronExpression.nextMatch 实测——能算出未来时刻才算合法）
-internal fun parseCron(expression: String): AutomationTrigger.Cron? {
-    val expr = expression.trim()
-    if (expr.isEmpty()) return null
-    val trigger = AutomationTrigger.Cron(expr, ZoneId.systemDefault().id)
-    val next = com.mine.minechat.core.automation.trigger.CronExpression
-        .nextMatch(expr, trigger.zone, Instant.now())
-    return if (next == null) null else trigger
-}
+internal fun parseCron(expression: String, zone: String = ZoneId.systemDefault().id): AutomationTrigger.Cron? =
+    cronNext(expression, zone, Instant.now())?.let { AutomationTrigger.Cron(expression.trim(), zone) }
+
+internal fun cronNext(expression: String, zone: String, from: Instant): Long? =
+    CronExpression.nextMatch(expression, zone, from)
 
 // 每 N 轮（正整数 → Rounds；非法 = null）
 internal fun parseRounds(text: String): AutomationTrigger.Rounds? =
@@ -84,6 +82,7 @@ internal data class TriggerFormState(
     // cron
     val cronEnabled: Boolean = false,
     val cronExpr: String = "",
+    val cronZone: String = ZoneId.systemDefault().id,
     // 每 N 轮
     val roundsEnabled: Boolean = false,
     val roundsEvery: String = "",
@@ -114,6 +113,7 @@ internal fun formStateOf(triggers: List<AutomationTrigger>): TriggerFormState {
         weeklyWeekdays = weekly?.weekdays ?: emptySet(),
         cronEnabled = cron != null,
         cronExpr = cron?.expression ?: "",
+        cronZone = cron?.zone ?: ZoneId.systemDefault().id,
         roundsEnabled = rounds != null,
         roundsEvery = rounds?.everyNTurns?.toString() ?: "",
     )
@@ -150,7 +150,7 @@ internal fun buildTriggers(state: TriggerFormState): TriggerBuildResult {
         if (t == null) invalid = true else out += t
     }
     if (state.cronEnabled) {
-        val t = parseCron(state.cronExpr)
+        val t = parseCron(state.cronExpr, state.cronZone)
         if (t == null) invalid = true else out += t
     }
     if (state.roundsEnabled) {

@@ -37,6 +37,7 @@ val automationModule = module {
             sessionRepo = get(),
             assistantRepo = get(),
             roundsCounter = get(),
+            messageRepo = get(),
         )
     }
     // 手动触发口别名（feature:automation 消费面）
@@ -45,7 +46,7 @@ val automationModule = module {
     single {
         TimeTriggerEngine(
             taskRepo = get<AutomationRepository>(),
-            onFire = { task -> get<AutomationOrchestrator>().runNow(task.id) },
+            onFire = { task -> get<AutomationOrchestrator>().runScheduled(task) },
         )
     }
     // 记忆沉淀 = 首个内置系统任务（TaskRunner 注册进编排器；MEMORY 配方执行体）

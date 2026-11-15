@@ -75,8 +75,8 @@ private fun EditorForm(
                     val built = buildTriggers(triggerForm)
                     errorRes = when {
                         title.isBlank() || prompt.isBlank() -> R.string.automation_field_required
-                        isCreate && built.triggers.isEmpty() -> R.string.automation_error_no_trigger
                         isCreate && built.invalid -> R.string.automation_field_invalid
+                        isCreate && built.triggers.isEmpty() -> R.string.automation_error_no_trigger
                         isCreate && anchorType == "ASSISTANT" && anchorId.isBlank() -> R.string.automation_error_anchor
                         else -> null
                     }

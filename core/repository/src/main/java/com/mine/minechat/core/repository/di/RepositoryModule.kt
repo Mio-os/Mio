@@ -5,6 +5,7 @@ import com.mine.minechat.core.datastore.di.dataStoreModule
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AttachmentRepository
 import com.mine.minechat.core.domain.repository.AutomationRepository
+import com.mine.minechat.core.datastore.AutomationRoundsStore
 import com.mine.minechat.core.domain.repository.ConfigRepository
 import com.mine.minechat.core.domain.repository.FlowRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
@@ -110,5 +111,5 @@ val repositoryModule = module {
         )
     }
     // 自动化任务仓库（2026-11-07）：任务 CRUD + run 历史 + TTL 清扫
-    single<AutomationRepository> { AutomationRepositoryImpl(get(), get()) }
+    single<AutomationRepository> { AutomationRepositoryImpl(get(), get(), AutomationRoundsStore(androidContext())) }
 }

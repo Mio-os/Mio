@@ -40,7 +40,7 @@ class TimeTriggerEngine(
     }
 
     // 单次扫描：查启用的时间触发任务 → 首见算 nextFireAt → 到期即派发 + 算下一次
-    private suspend fun tick() {
+    internal suspend fun tick() {
         val now = System.currentTimeMillis()
         val tasks = taskRepo.tasks.first()
         for (task in tasks) {
@@ -48,22 +48,16 @@ class TimeTriggerEngine(
             val timeTriggers = task.triggers.filter { it !is AutomationTrigger.Rounds }
             if (timeTriggers.isEmpty()) continue
             // 首见：算初始 nextFireAt（全部时间触发器取最小）并落库（下一次 tick 起参与到期判定）
-            val nextFire = task.nextFireAt ?: run {
-                val initial = minNextFire(timeTriggers, Instant.ofEpochMilli(now), task.createdAt)
-                initial?.let { taskRepo.upsert(task.copy(nextFireAt = it)) }
-                initial
-            } ?: continue
-            if (nextFire <= now) {
-                onFire(task)
+            val nextFire = task.nextFireAt
+            if (nextFire == null || nextFire <= now) {
                 val next = minNextFire(timeTriggers, Instant.ofEpochMilli(now), task.createdAt)
-                taskRepo.upsert(
-                    task.copy(
-                        nextFireAt = next,
-                        lastRunAt = now,
-                        runCount = task.runCount + 1,
-                        consecutiveMisses = 0,
-                    ),
-                )
+                val firedAt = now.takeIf {
+                    nextFire != null && timeTriggers.any { trigger ->
+                        TriggerScheduler.nextFire(trigger, Instant.ofEpochMilli(nextFire - 1), task.createdAt) == nextFire
+                    }
+                }
+                if (next == null && nextFire == null) continue
+                if (taskRepo.advanceSchedule(task, next, firedAt) && firedAt != null) onFire(task)
             }
         }
     }

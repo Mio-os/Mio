@@ -155,6 +155,7 @@ internal fun TriggerSections(
                 placeholder = stringResource(R.string.automation_hint_cron),
                 onValueChange = { onChange(state.copy(cronExpr = it)) },
             )
+            CronNextLabel(rememberCronNext(state.cronExpr, state.cronZone), state.cronZone)
         }
         if (state.roundsEnabled) {
             TriggerParamField(

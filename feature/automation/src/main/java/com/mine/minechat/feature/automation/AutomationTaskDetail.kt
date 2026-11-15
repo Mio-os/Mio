@@ -71,6 +71,7 @@ fun AutomationTaskDetailScreen(
                 form = form,
                 onToggle = { kind -> viewModel.saveTriggers(buildTriggers(form.toggle(kind)).triggers) },
                 onParam = { paramFor = it },
+                taskEnabled = current.enabled,
             )
             ExecutionSection(task = current, onPick = viewModel::setExecution)
             ScopeSection(

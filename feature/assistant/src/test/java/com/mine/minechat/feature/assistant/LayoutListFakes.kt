@@ -119,6 +119,9 @@ internal class LayoutSelectionStore : SelectionStore {
 
 // 自动化仓库：布局期零调用（AssistantDeletion 依赖垫片）。
 internal class LayoutAutomationRepository : com.mine.minechat.core.domain.repository.AutomationRepository {
+    override suspend fun claimRounds(task: com.mine.minechat.core.model.AutomationTask, sessionId: String, turns: List<Long>, threshold: Int): Boolean = error("Unexpected rounds claim")
+    override suspend fun advanceSchedule(task: com.mine.minechat.core.model.AutomationTask, nextFireAt: Long?, firedAt: Long?): Boolean = error("Unexpected schedule advance")
+
     override val tasks: kotlinx.coroutines.flow.Flow<List<com.mine.minechat.core.model.AutomationTask>> get() = TODO("布局测试不碰任务读写")
     override suspend fun getById(id: String): com.mine.minechat.core.model.AutomationTask? = TODO("布局测试不碰任务读写")
     override suspend fun upsert(task: com.mine.minechat.core.model.AutomationTask) = TODO("布局测试不碰任务读写")

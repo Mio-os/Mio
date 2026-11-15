@@ -127,6 +127,7 @@ class AutomationEditorViewModel(
                         execution = if (locked) existing.execution else execution,
                         anchorType = if (locked) existing.anchorType else anchorType,
                         anchorId = if (locked) existing.anchorId else anchorId,
+                        nextFireAt = existing.nextFireAt.takeIf { triggers == existing.triggers },
                         updatedAt = now,
                     ),
                 )

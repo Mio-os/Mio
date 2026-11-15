@@ -991,7 +991,8 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── AutomationEditorViewModel.kt · 编辑器 VM（**四参，2026-11-10 收口**）：Loading/Ready 两态加载 + 候选清单三流（assistants/models/presets，助手过滤系统代理、模型 chatSelectable）+ save 全量（`locked` = SYSTEM 身份守卫；编辑器对 SYSTEM 无入口，执行类型/范围/三件套的日常改动全走详情页）
 │           │   ├── AutomationTaskDetail.kt · 详情页 = **配置页**（自动化一级路由）：〔USER 才有内容入口，SYSTEM 直接从触发开始〕→ 触发六档开关 → **执行类型两段**〔主线程/子代理，SegmentedChoiceRow，无解释文字〕→ **范围两段**〔指定助手/全部 + 助手目标行〕→ **配置三行**〔模型/预设/工具——全局配置同款：主标题+副标题+胶囊；工具行值 = 已启用工具数（口径同聊天 toolsSummary），点行进工具页〕→ **底部裸启用开关**（PlainToggleRow，提供商同款，无气泡无标题）；**无立即运行、无删除、无解释文字**；任务未到/已删 = 骨架兜底
 │           │   ├── AutomationTriggerCard.kt · 详情页「触发方式」区（六档开关行 + 开启后参数行〔「每 N 轮」那行即「第 N 轮」〕；纯 UI，状态 = formStateOf(task.triggers)）
-│           │   ├── AutomationTriggerDialogs.kt · 详情页触发参数弹层（按档分发：一次性〔形态 chips + 时刻/延迟〕/间隔/每日/cron 单值弹窗、每周〔时刻 + 周几 chips〕、每 N 轮〔滚轮 1..30〕；确认即整组重算落库）
+│           │   ├── AutomationTriggerDialogs.kt · 按档分派详情触发参数弹层；CRON 使用专用预览与确认。
+│           │   ├── AutomationCronPreview.kt · CRON 参数弹层与下次计划时间展示。
 │           │   ├── AutomationSummary.kt · 人读摘要（executionLabel 两型 / scopeLabel / taskSummary「类型 · 范围 · 触发」——列表与详情底部共用）
 │           │   ├── AutomationConfigSections.kt · 【2026-11-13 模型行改 toggle + AppPopover 收口】**2026-11-10 新** 详情页分区件：ExecutionSection〔SegmentedChoiceRow 两段，无解释〕/ ScopeSection〔指定助手/全部 + 目标行〕/ ConfigSection〔**三件套三行**：模型行 = ModelCapsule + **行内锚定 ModelSelectMenu**〔2026-11-11 统一平铺菜单，长按当前项解绑写空串〕、预设行 = WideCapsule + 单选弹窗〔首行未选择〕、**工具行 = 计数胶囊（N 个工具/未启用工具，口径同聊天 toolsSummary）+ 点行进工具页**〕/ DetailPickerHost〔PRESET/ASSISTANT 两类弹层；MODEL 已随行内菜单退役〕
 │           │   ├── AutomationToolsScreen.kt · **2026-11-10 新** 任务工具页（详情「配置 → 工具」→ 本页）：正文经 `sections` slot 注入（app 薄壳喂 feature:tools TaskToolsBody——禁止 feature 互依赖）；开关写 task.toolGroups
@@ -1605,18 +1606,20 @@ MineChat/  (D:\Mine\MineChat)
 │   ├── datastore/                  · DataStore 设置（Android library · 依赖 core:model）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
-│   │   └── src/main/java/com/mine/minechat/core/datastore/
-│   │       ├── SettingsDataStore.kt · 个性化设置底层读写（颜色模式/主题/动态颜色/自定义主题 JSON + 特效 5 键 + 用户档案 3 键 + 字体组 1 键 + 崩溃日志开关 1 键；偏好域 2026-10-14 拆至 PreferenceSettingsDataStore；themeSettings/userProfile 每次发射顺写各自 SP 镜像 + 同名 Snapshot() 首帧同步快照；effectSettings 顺写 effect 镜像 + effectSettingsSnapshot()——毛玻璃/涌动/侧边栏重进首帧不闪默认态）
-│   │       ├── PreferenceSettingsDataStore.kt · 偏好开关域底层读写（十六键自成一体拆出：markdown/latex/mermaid/html/rich_html/auto_scroll/haptic/nav_button/restore_last_session/user_avatar/message_bubble/assistant_header/date_time/token_stats/fold_thinking/http_body + 流 + 十六 setter；preferenceSettings 每次发射顺写偏好 SP 镜像 + preferenceSettingsSnapshot() 首帧同步快照——根治重进首帧富路由两门误判「关」闪源码卡；与 SettingsDataStore 共用同一 settings DataStore 实例；restore_last_session setter 顺写启动镜像）
-│   │       ├── PreferenceMirror.kt · 偏好开关十六键 SP 镜像（internal，preference_mirror：write 随偏好流发射顺写 + snapshot 同步读出；供 ChatScreenData 的 initialValue——双击往返重进时 mermaid/richHtml 不再以默认「关」起步把 html/mermaid 围栏闪成一帧源码卡再翻快照卡〔真机取证路由双判 3/3〕；DataStore 仍为唯一权威源，镜像失效最坏 = 闪一帧等同旧行为）
-│   │       ├── EffectMirror.kt · 特效五键 SP 镜像（internal，effect_mirror：avatar_surge/message_animation/glass_blur/sidebar_mode/chat_header_style；write 随特效流发射顺写 + snapshot 同步读出；供 Chat 首帧 initialValue 零闪默认态——顶栏布局键位 2026-10-24 新增，否则重进首帧会闪一帧简洁/普通错档）
-│   │       ├── ThemeMirror.kt · 主题四键 SharedPreferences 镜像（internal，theme_mirror 微型 SP 文件：write 随主题流发射顺写 + snapshot 同步读出供 MainActivity 首帧 initialValue——根治「先默认主题 1-2 秒后闪切」；DataStore 仍为唯一权威源，镜像失效最坏 = 闪一帧等同旧行为）
-│   │       ├── ProfileMirror.kt · 用户档案三键 SP 镜像（internal，profile_mirror：名称/头像/设定；write 随 userProfile 流发射顺写 + snapshot 同步读出；供头像共享元素两端与聊天页用户头做 initialValue——根治转场首帧飞兜底首字母「M」〔overlay 画的是目标端冷组合首帧〕；DataStore 仍为唯一权威源，镜像失效最坏 = 闪一帧等同旧行为）
-│   │       ├── StartupMirror.kt · 启动指针四键 SP 镜像（internal，startup_mirror：模型/助手/会话三指针 + restoreLastSession 开关；写入=指针落盘处顺写 + Bootstrap 每次冷启权威回填；供 ChatSelection 构造期同步读首帧预填，镜像失效最坏=退回异步路径；writeAssistantAndSession 助手+会话两键单次提交，防「新助手+旧会话」错配）
-│   │       ├── SelectionDataStore.kt · 选中态底层读写（模型/助手/会话指针 3 键重启恢复；三 set 顺写启动镜像 + startupSnapshot()/syncStartupMirror() 镜像两口；setAssistantAndSession = 一次镜像提交 + 一次 edit{} 写双键 ⇒ DataStore 与 SP 镜像双双原子）
-│   │       ├── ToolDescriptionDataStore.kt · 工具描述覆盖底层读写（工具名→描述 JSON 落盘 1 键）
-│   │       ├── ToolSettingsDataStore.kt · 工具级配置 DataStore 底层（一个工具组一类 key）：hanime_cookie / mcp_long_task_servers；D7 两键（disabled_tool_names / resident_extra_tool_names）随轴退役，残值不读不写
-│   │       └── di/DataStoreModule.kt · dataStoreModule：五个 DataStore 实例单例（settings 常规域 + settings 偏好域拆分单例 + selection + tool_descriptions + tool_settings；语音配置已迁入主库，不再有 voice DataStore）
+│   │   ├── src/main/java/com/mine/minechat/core/datastore/
+│   │   │   ├── AutomationRoundsStore.kt · 按任务与会话持久化轮次游标，原子领取批次。
+│   │   │   ├── SettingsDataStore.kt · 个性化设置底层读写（颜色模式/主题/动态颜色/自定义主题 JSON + 特效 5 键 + 用户档案 3 键 + 字体组 1 键 + 崩溃日志开关 1 键；偏好域 2026-10-14 拆至 PreferenceSettingsDataStore；themeSettings/userProfile 每次发射顺写各自 SP 镜像 + 同名 Snapshot() 首帧同步快照；effectSettings 顺写 effect 镜像 + effectSettingsSnapshot()——毛玻璃/涌动/侧边栏重进首帧不闪默认态）
+│   │   │   ├── PreferenceSettingsDataStore.kt · 偏好开关域底层读写（十六键自成一体拆出：markdown/latex/mermaid/html/rich_html/auto_scroll/haptic/nav_button/restore_last_session/user_avatar/message_bubble/assistant_header/date_time/token_stats/fold_thinking/http_body + 流 + 十六 setter；preferenceSettings 每次发射顺写偏好 SP 镜像 + preferenceSettingsSnapshot() 首帧同步快照——根治重进首帧富路由两门误判「关」闪源码卡；与 SettingsDataStore 共用同一 settings DataStore 实例；restore_last_session setter 顺写启动镜像）
+│   │   │   ├── PreferenceMirror.kt · 偏好开关十六键 SP 镜像（internal，preference_mirror：write 随偏好流发射顺写 + snapshot 同步读出；供 ChatScreenData 的 initialValue——双击往返重进时 mermaid/richHtml 不再以默认「关」起步把 html/mermaid 围栏闪成一帧源码卡再翻快照卡〔真机取证路由双判 3/3〕；DataStore 仍为唯一权威源，镜像失效最坏 = 闪一帧等同旧行为）
+│   │   │   ├── EffectMirror.kt · 特效五键 SP 镜像（internal，effect_mirror：avatar_surge/message_animation/glass_blur/sidebar_mode/chat_header_style；write 随特效流发射顺写 + snapshot 同步读出；供 Chat 首帧 initialValue 零闪默认态——顶栏布局键位 2026-10-24 新增，否则重进首帧会闪一帧简洁/普通错档）
+│   │   │   ├── ThemeMirror.kt · 主题四键 SharedPreferences 镜像（internal，theme_mirror 微型 SP 文件：write 随主题流发射顺写 + snapshot 同步读出供 MainActivity 首帧 initialValue——根治「先默认主题 1-2 秒后闪切」；DataStore 仍为唯一权威源，镜像失效最坏 = 闪一帧等同旧行为）
+│   │   │   ├── ProfileMirror.kt · 用户档案三键 SP 镜像（internal，profile_mirror：名称/头像/设定；write 随 userProfile 流发射顺写 + snapshot 同步读出；供头像共享元素两端与聊天页用户头做 initialValue——根治转场首帧飞兜底首字母「M」〔overlay 画的是目标端冷组合首帧〕；DataStore 仍为唯一权威源，镜像失效最坏 = 闪一帧等同旧行为）
+│   │   │   ├── StartupMirror.kt · 启动指针四键 SP 镜像（internal，startup_mirror：模型/助手/会话三指针 + restoreLastSession 开关；写入=指针落盘处顺写 + Bootstrap 每次冷启权威回填；供 ChatSelection 构造期同步读首帧预填，镜像失效最坏=退回异步路径；writeAssistantAndSession 助手+会话两键单次提交，防「新助手+旧会话」错配）
+│   │   │   ├── SelectionDataStore.kt · 选中态底层读写（模型/助手/会话指针 3 键重启恢复；三 set 顺写启动镜像 + startupSnapshot()/syncStartupMirror() 镜像两口；setAssistantAndSession = 一次镜像提交 + 一次 edit{} 写双键 ⇒ DataStore 与 SP 镜像双双原子）
+│   │   │   ├── ToolDescriptionDataStore.kt · 工具描述覆盖底层读写（工具名→描述 JSON 落盘 1 键）
+│   │   │   ├── ToolSettingsDataStore.kt · 工具级配置 DataStore 底层（一个工具组一类 key）：hanime_cookie / mcp_long_task_servers；D7 两键（disabled_tool_names / resident_extra_tool_names）随轴退役，残值不读不写
+│   │   │   └── di/DataStoreModule.kt · dataStoreModule：五个 DataStore 实例单例（settings 常规域 + settings 偏好域拆分单例 + selection + tool_descriptions + tool_settings；语音配置已迁入主库，不再有 voice DataStore）
+│   │   └── src/test/java/com/mine/minechat/core/datastore/AutomationRoundsStoreTest.kt · 任务与会话隔离、余量、持久化及并发领取契约。
 │   ├── network/                    · 网络（Android library · 依赖 core:domain + core:model）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
@@ -1815,17 +1818,17 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── engine/
 │   │       │   │   ├── AutomationEventBus.kt · 事件总线（2026-11-09 D1 接活：实现 domain AutomationEventPort + 载荷透传 + subscribeAll〔编排器全订阅：命中任务由 DB 现查〕；异步不阻塞发射点；**v2 后唯一在用事件 = turn_finished〔Rounds 轮次信号〕**）+ AutomationDeliverBus（主线程轨投递请求 SharedFlow，编排器 → 壳层桥）+ DeliverRequest
 │   │       │   │   ├── AutomationChildEngine.kt · **子代理执行体（2026-11-09 v2 新，取代 AutomationRunEngine——AUTO 收编 #76 余项）**：锚解析（payload〔Rounds 命中会话〕> SESSION 锚 > ASSISTANT/GLOBAL 全新子会话）→ 三件套覆盖（preset/toolGroups，**剔 schedule 组防递归**；模型链 = 任务 > 源会话 > 助手）→ 建 AUTO 子会话 → SESSION 锚 forkFull 整树拷贝 → SessionTurnService 主管线一轮（任务提示词 = 代发的第一条消息）；⚠ turns 必须 Lazy 断构造环
-│   │       │   │   ├── AutomationOrchestrator.kt · 编排器（**2026-11-10 收口**）：init 订阅总线 + AutomationDispatcher 手动触发口（+ **evaluateRoundsColdStart 冷启补评**）+ turn_finished 轮次评估（范围过滤 + Rounds 阈值判定 → payload 派发）+ TaskRunner 接口（内置系统任务接入面）+ **分发按 execution 两型**（DELIVER 三档范围〔指定会话沿用·助手级单开·全部助手 fan-out 逐目标独立 run，锚悬空记 SKIPPED〕；CHILD → **先查 runners[task.id]**，命中 = 记忆配方 runner，未命中 = ChildEngine 普通子代理）
-│   │       │   │   └── MemoryConsolidationRunner.kt · 记忆沉淀 TaskRunner（2026-11-09 v2 瘦身：**事件路由退役**——payload 命中会话 → 会话路；时间/手动按锚〔SESSION→会话路/ASSISTANT→批量/GLOBAL→全域路，手动档 fullReview〕；任务三件套模型透传全局路；run 记真实终态〔失败/跳过如实入账〕；TASK_ID = builtin_memory_consolidation）
+│   │       │   │   ├── AutomationOrchestrator.kt · 分派手动、时间与轮次触发；普通轮次按任务与会话领取，内置记忆使用自身进度。
+│   │       │   │   └── MemoryConsolidationRunner.kt · 按触发来源与范围执行记忆沉淀；定时全局走增量，手动全局走全库。
 │   │       │   ├── trigger/
 │   │       │   │   ├── TriggerScheduler.kt · 时间五族下一次到期计算（At/After/Every/Daily/Weekly/Cron；**Rounds 恒 null 不参与时间面——轮次面由编排器事件评估**；After 锚定创建时刻秒口径、Every 间隔对齐、Daily/Weekly 墙钟 IANA 时区）
-│   │       │   │   ├── CronExpression.kt · 五段 Vixie cron 解析（`*`/N/N-M/N/M/`*/M`/逗号列表 + 两日字段 OR 匹配 + 366 天扫描窗口）
-│   │       │   │   └── TimeTriggerEngine.kt · 30s tick 扫到期任务（**v2 多触发：nextFireAt = 全部时间触发器最小值**；首见算初始 → 到期派发 → 更新 runCount；掉线补跑只取最新一次错过）
+│   │       │   │   ├── CronExpression.kt · 严格解析五段数字表达式，按规则和时区计算下次匹配。
+│   │       │   │   └── TimeTriggerEngine.kt · 进程内定期扫描，条件更新到期点后派发；错过的时点合并一次。
 │   │       │   └── di/AutomationModule.kt · automationModule（2026-11-09 v2）：事件总线（= AutomationEventPort 实现）+ AutomationDispatcher 别名（编排器）+ Deliver 总线 + **ChildEngine（turns Lazy 断环）** + 编排器（roundsCounter 注入 + init 即订阅总线）+ 时间触发引擎 + 记忆 Runner
 │   │       └── test/java/com/mine/minechat/core/automation/
 │   │           ├── engine/AutomationEventBusTest.kt · 总线契约 3 例（2026-11-09 新）：指定事件集订阅按名收 / 全订阅无差别收 / 退订后不再达
 │   │           ├── engine/MemoryConsolidationRunnerTest.kt · runner 执行体路由契约 5 例（2026-11-09 v2）：payload 命中会话走会话路 / 无载荷按锚分派 + 手动档全库整理 / 任务模型透传 / 调度器抛错记失败态不炸 / 跳过与失败如实入账
-│   │           └── trigger/TriggerSchedulerTest.kt · 时间五族 + cron + **Rounds 恒 null** 契约（At/After/Every/Daily/Weekly/Cron 全覆盖 + 非法表达式）
+│   │           └── trigger/TriggerSchedulerTest.kt · 验证时间触发器及 CRON 的严格校验、跨闰年和夏令时。
 │   ├── backup/                     · 整机备份/覆盖恢复引擎（M1；Android library · namespace com.mine.minechat.core.backup · 依赖 core:model/domain/database/datastore/memory/knowledge + coroutines/serialization/Koin；方案 design/功能/数据管理/方案.md；对账零 Koin 在 app startKoin 前跑）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（compileSdk 37 / minSdk 26；JUnit5 + useJUnitPlatform）
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
@@ -2382,6 +2385,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── 提供商页面.md             · ★ 提供商详情成品实现（SettingsTabsPage 两页签 + 底栏 `[圆·药丸·圆]`：配置=测连接/保存、模型=获取/添加；连接测试最小请求；状态与文件索引）
 │   │   ├── 配置面板实现.md           · ★ 配置弹窗成品实现（三级页：主格栅七块 / 长按思考进详情〔档位·档位表·模板·预览〕/ 参数页；页宿主滑动与高度纪律、七块的点击与写入形态、写入尺子一览、测试地图）
 │   │   ├── 后台中心实现.md           · ★ 后台中心成品实现（聊天页右上角入口两形态 + 徽章口径 + 三行菜单与状态列规则；三弹窗：子代理/后台任务/记忆沉淀〔**2026-11-09 面板分家：列本会话 MEMORY 沉淀子会话（公共 MemorySessionList 平铺会话列表，点行进子会话页），run 账本行退役**；无全局块·无状态行·无重试〕；数据源与重试归属）
+│   │   ├── 自动化任务实现.md · 触发来源、沉淀范围、轮次游标与 CRON 计划时间。
 │   │   ├── 工作环境实现.md           · ★ WorkEnv 成品实现（文件面 L0/L1 + Linux 面 L2 + 多容器 M3 现在形：三层能力 / 目录树即真相·两级绑定 / 容器登记表与安装链 / proot 执行链·绑定解析 / 审批闸门 / 十三件套工具（含 T1 后台作业四件套 bg_run/status/output/cancel：唯一注册表·独立通道·cancel·完成时落盘 bg/）/ UI 三页 / 护栏知情项 / 文件索引）
 │   │   ├── 技能实现.md               · ★ Skill 成品实现（2026-11-10：全局文件资产 filesDir/skills + Agent Skills 开放标准宽容子集 / 三条通道——skill 工具宿主直读 L2、workenv skills/ 第三根 L3 读写、proot /skills bind 脚本原地执行 / 模块与接线 / 安全模型〔审批+围栏，技能无安装门与插件分界〕/ 后续增量 T6.4）
 │   │   ├── 子代理会话实现.md         · ★ 子代理成品实现（隐藏普通会话 + parentSessionId / 能力与配置继承但不继承父数据 / SessionTurnService·HeadlessTurnRunner 走主 PromptBuilder+ChatGenerationRunner / 终局只结算直接父级 / 每父 5 条在飞 / 子页面可写现状与待办 / **外派轮实时观察面（2026-11-13：ObservedTurnLive，派发轮在子代理页与主会话同构可见可停）**）

@@ -24,13 +24,21 @@ interface AutomationTaskDao {
     suspend fun upsert(entity: AutomationTaskEntity)
 
     @Query("DELETE FROM automation_tasks WHERE id = :id AND kind != 'SYSTEM'")
-    suspend fun delete(id: String)
+    suspend fun delete(id: String): Int
 
     @Query("DELETE FROM automation_tasks WHERE anchor_id = :anchorId")
     suspend fun deleteByAnchor(anchorId: String)
 
-    @Query("UPDATE automation_tasks SET next_fire_at = :nextFireAt, last_run_at = :lastRunAt, run_count = :runCount, consecutive_misses = :misses WHERE id = :id")
-    suspend fun updateObservation(id: String, nextFireAt: Long?, lastRunAt: Long?, runCount: Int, misses: Int)
+    @Query("""
+        UPDATE automation_tasks SET next_fire_at = :nextFireAt,
+            last_run_at = COALESCE(:firedAt, last_run_at),
+            run_count = run_count + CASE WHEN :firedAt IS NULL THEN 0 ELSE 1 END,
+            consecutive_misses = CASE WHEN :firedAt IS NULL THEN consecutive_misses ELSE 0 END
+        WHERE id = :id AND enabled = 1 AND updated_at = :updatedAt AND next_fire_at IS :previousFireAt
+    """)
+    suspend fun advanceSchedule(
+        id: String, updatedAt: Long, previousFireAt: Long?, nextFireAt: Long?, firedAt: Long?,
+    ): Int
 }
 
 // 自动化运行 DAO：run 历史（倒序限量）+ TTL 清扫。

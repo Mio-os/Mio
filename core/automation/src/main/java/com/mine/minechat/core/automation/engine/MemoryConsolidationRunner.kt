@@ -20,7 +20,7 @@ class MemoryConsolidationRunner(
 
     override val taskIds = setOf(TASK_ID)
 
-    override suspend fun execute(task: AutomationTask, event: String?, payload: String?): AutomationRun {
+    override suspend fun execute(task: AutomationTask, source: TriggerSource, payload: String?): AutomationRun {
         val started = System.currentTimeMillis()
         val run = try {
             val result = when {
@@ -31,7 +31,7 @@ class MemoryConsolidationRunner(
                     null
                 }
                 else -> scheduler.consolidateGlobal(
-                    fullReview = event == null, // 手动档 = 全库整理
+                    fullReview = source == TriggerSource.MANUAL,
                     taskModelId = task.modelId,
                 )
             }

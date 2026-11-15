@@ -16,6 +16,12 @@ interface AutomationRepository {
     // 新增或更新
     suspend fun upsert(task: AutomationTask)
 
+    // 原子领取普通轮次任务的一个到期批次。时间戳按升序传入。
+    suspend fun claimRounds(task: AutomationTask, sessionId: String, turns: List<Long>, threshold: Int): Boolean
+
+    // 只更新调度观测字段，由旧配置版本和到期点约束。
+    suspend fun advanceSchedule(task: AutomationTask, nextFireAt: Long?, firedAt: Long?): Boolean
+
     // 删除（系统任务拒删）
     suspend fun delete(id: String)
 

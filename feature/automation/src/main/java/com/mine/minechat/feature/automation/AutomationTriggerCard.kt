@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.automation
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,6 +16,7 @@ internal fun TriggerCard(
     form: TriggerFormState,
     onToggle: (TriggerKind) -> Unit,
     onParam: (TriggerKind) -> Unit,
+    taskEnabled: Boolean = true,
 ) {
     CardGroup(title = { Text(stringResource(R.string.automation_trigger_label)) }) {
         TriggerKind.entries.forEach { kind ->
@@ -29,7 +31,14 @@ internal fun TriggerCard(
                 item(
                     onClick = { onParam(kind) },
                     headlineContent = { Text(paramLabel(kind, form)) },
-                    supportingContent = { Text(form.paramSummary(kind)) },
+                    supportingContent = {
+                        Column {
+                            Text(form.paramSummary(kind))
+                            if (kind == TriggerKind.CRON) {
+                                CronNextLabel(rememberCronNext(form.cronExpr, form.cronZone), form.cronZone, taskEnabled)
+                            }
+                        }
+                    },
                 )
             }
         }

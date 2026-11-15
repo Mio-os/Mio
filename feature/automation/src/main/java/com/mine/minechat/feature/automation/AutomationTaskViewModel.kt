@@ -68,7 +68,7 @@ class AutomationTaskViewModel(
     fun toggleEnabled(enabled: Boolean) = update { it.copy(enabled = enabled) }
 
     // 详情页六档开关：整组替换（开关语义 = 该档在/不在集合里）
-    fun saveTriggers(triggers: List<AutomationTrigger>) = update { it.copy(triggers = triggers) }
+    fun saveTriggers(triggers: List<AutomationTrigger>) = update { it.copy(triggers = triggers, nextFireAt = it.nextFireAt.takeIf { _ -> it.triggers == triggers }) }
 
     // 四轴写入口（各改各的字段）
     fun setExecution(execution: ExecutionKind) = update { it.copy(execution = execution) }
@@ -91,7 +91,10 @@ class AutomationTaskViewModel(
     fun setAnchorId(anchorId: String) = update { it.copy(anchorId = anchorId) }
 
     private fun update(block: (AutomationTask) -> AutomationTask) {
-        val current = task.value ?: return
-        viewModelScope.launch { repo.upsert(block(current).copy(updatedAt = System.currentTimeMillis())) }
+        val id = taskId.value ?: return
+        viewModelScope.launch {
+            val current = repo.getById(id) ?: return@launch
+            repo.upsert(block(current).copy(updatedAt = System.currentTimeMillis()))
+        }
     }
 }

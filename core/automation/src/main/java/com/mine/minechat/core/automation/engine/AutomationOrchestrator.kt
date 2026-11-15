@@ -4,12 +4,16 @@ import com.mine.minechat.core.domain.automation.AutomationRoundsCounter
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.model.AutomationEvent
 import com.mine.minechat.core.model.AutomationRun
 import com.mine.minechat.core.model.AutomationRunStatus
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.AutomationTrigger
 import com.mine.minechat.core.model.ChatSession
+import com.mine.minechat.core.model.ChatRole
+import com.mine.minechat.core.model.MessageSource
+import com.mine.minechat.core.model.SessionType
 import com.mine.minechat.core.model.ExecutionKind
 import com.mine.minechat.core.model.SYSTEM_ASSISTANT_ID
 import java.util.UUID
@@ -27,8 +31,10 @@ interface AutomationDispatcher {
     fun evaluateRoundsColdStart()
 }
 
+enum class TriggerSource { MANUAL, TIME, ROUNDS }
+
 // 自动化编排器（2026-11-10 收口三轴：执行类型 × 范围 × 触发器集合）：
-// 时间面 = TimeTriggerEngine 到期回调 runNow；轮次面 = turn_finished 信号 → Rounds 逐任务逐会话评估；
+// 时间面 = TimeTriggerEngine 到期回调 runScheduled；轮次面 = turn_finished 信号 → Rounds 逐任务逐会话评估；
 // 派发按执行类型分流（DELIVER 投递 / CHILD 子代理），范围矩阵在各自分流内解析。
 // 内置系统任务（记忆沉淀）通过 TaskRunner 接口接入——按任务 id 注册，CHILD 派发时命中即走。
 class AutomationOrchestrator(
@@ -39,17 +45,18 @@ class AutomationOrchestrator(
     private val sessionRepo: SessionRepository,
     private val assistantRepo: AssistantRepository,
     private val roundsCounter: AutomationRoundsCounter,
+    private val messageRepo: MessageRepository,
 ) : AutomationDispatcher {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     // 任务运行器：内置系统任务（记忆沉淀等）实现此接口接入引擎。
-    // event = 触发信号（null = 手动档）；payload = 载荷（Rounds 命中的会话 id）。
+    // payload = Rounds 命中的会话 id。
     interface TaskRunner {
         // 该 runner 处理哪些任务 id
         val taskIds: Set<String>
 
         // 执行一次 run（编排器已过闸门，runner 只管跑）
-        suspend fun execute(task: AutomationTask, event: String?, payload: String?): AutomationRun
+        suspend fun execute(task: AutomationTask, source: TriggerSource, payload: String?): AutomationRun
     }
 
     private val runners = mutableMapOf<String, TaskRunner>()
@@ -78,6 +85,7 @@ class AutomationOrchestrator(
         val session = sessionRepo.getById(sessionId) ?: return
         val tasks = taskRepo.tasks.first()
             .filter { task -> task.enabled && task.triggers.any { it is AutomationTrigger.Rounds } }
+        var ordinaryTurns: List<Long>? = null
         for (task in tasks) {
             // 范围过滤：指定会话只认锚会话；指定助手只认该助手名下会话；全部 = 任何会话
             val inScope = when (task.anchorType) {
@@ -88,10 +96,29 @@ class AutomationOrchestrator(
             if (!inScope) continue
             val threshold = task.triggers.filterIsInstance<AutomationTrigger.Rounds>()
                 .minOfOrNull { it.everyNTurns } ?: continue
-            if (roundsCounter.pendingTurns(sessionId) >= threshold) {
-                dispatch(task, event = AutomationEvent.TURN_FINISHED, payload = sessionId)
+            val reached = if (task.id == MemoryConsolidationRunner.TASK_ID) {
+                roundsCounter.pendingTurns(sessionId) >= threshold
+            } else if (session.sessionType == SessionType.MAIN) {
+                val turns = ordinaryTurns ?: completedHumanTurns(sessionId).also { ordinaryTurns = it }
+                taskRepo.claimRounds(task, sessionId, turns, threshold)
+            } else {
+                false
             }
+            if (reached) dispatch(task, source = TriggerSource.ROUNDS, payload = sessionId)
         }
+    }
+
+    private suspend fun completedHumanTurns(sessionId: String): List<Long> {
+        val messages = messageRepo.getTimeline(sessionId).messages
+        val completedParents = messages.asSequence()
+            .filter { it.role == ChatRole.Assistant && it.finishedAt != null }
+            .mapNotNull { it.parentId }
+            .toHashSet()
+        return messages.asSequence()
+            .filter { it.role == ChatRole.User && it.source == MessageSource.USER && it.id in completedParents }
+            .map { it.createdAt }
+            .sorted()
+            .toList()
     }
 
     // 冷启补评：全部主会话逐会话走同一评估（对齐时间触发器的补跑语义）
@@ -104,15 +131,19 @@ class AutomationOrchestrator(
     // 手动触发入口（用户点「立即运行」）
     override fun runNow(taskId: String) {
         scope.launch {
-            taskRepo.getById(taskId)?.let { dispatch(it, event = null, payload = null) }
+            taskRepo.getById(taskId)?.let { dispatch(it, source = TriggerSource.MANUAL, payload = null) }
         }
+    }
+
+    internal fun runScheduled(task: AutomationTask) {
+        scope.launch { dispatch(task, source = TriggerSource.TIME, payload = null) }
     }
 
     // 派发一次 run（闸门 → 按执行类型分流 → 记账）。
     // 2026-11-10 收口：执行类型只有两种——DELIVER 投递 / CHILD 子代理。
     // CHILD 派发先查 runners[task.id]：内置任务（记忆沉淀）注册了 runner 即走记忆配方
     // （窗口 fork + 进度记账 + 钉预设工具），没有注册走普通子代理引擎。配方不是第三种形态。
-    private suspend fun dispatch(task: AutomationTask, event: String?, payload: String?) {
+    private suspend fun dispatch(task: AutomationTask, source: TriggerSource, payload: String?) {
         if (!task.enabled) return
 
         when (task.execution) {
@@ -120,7 +151,7 @@ class AutomationOrchestrator(
             ExecutionKind.CHILD -> {
                 val runner = runners[task.id]
                 if (runner != null) {
-                    taskRepo.recordRun(runner.execute(task, event, payload))
+                    taskRepo.recordRun(runner.execute(task, source, payload))
                 } else {
                     dispatchChild(task, payload)
                 }
