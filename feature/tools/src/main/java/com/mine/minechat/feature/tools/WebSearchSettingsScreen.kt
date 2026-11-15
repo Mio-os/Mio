@@ -6,13 +6,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.ConfirmDeleteDialog
+import com.mine.minechat.core.designsystem.component.PlainToggleRow
+import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -31,7 +29,7 @@ fun WebSearchSettingsScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(id, engine) { viewModel.load(id, engine) }
     LaunchedEffect(state.finished) { if (state.finished) onBack() }
-    WebSearchSettingsContent(state, onBack, viewModel::onEdit, viewModel::onSave, viewModel::onTest, viewModel::onRemove)
+    WebSearchSettingsContent(state, onBack, viewModel::onEdit, viewModel::onSave, viewModel::onTest, viewModel::onSetEnabled)
 }
 
 @Composable
@@ -41,10 +39,9 @@ private fun WebSearchSettingsContent(
     onEdit: ((WebSearchService) -> WebSearchService) -> Unit,
     onSave: () -> Unit,
     onTest: () -> Unit,
-    onRemove: () -> Unit,
+    onSetEnabled: (Boolean) -> Unit,
 ) {
     val service = state.draft
-    var deleting by rememberSaveable { mutableStateOf(false) }
     SettingsPage(title = service?.connection?.engine?.label ?: "搜索服务", onBack = onBack) {
         if (service != null) {
             SearchServiceFields(service, state.creating, state.busy, onEdit)
@@ -52,21 +49,16 @@ private fun WebSearchSettingsContent(
             TextButton(onClick = onTest, enabled = !state.busy && service.connection.configured) {
                 Text("测试连接（可能计费）")
             }
-            if (!state.creating) {
-                TextButton(onClick = { deleting = true }, enabled = !state.busy) { Text("删除服务") }
-            }
+            PlainToggleRow(
+                label = stringResource(R.string.tools_web_search_service_enabled),
+                checked = service.enabled,
+                onCheckedChange = onSetEnabled,
+                enabled = !state.busy,
+            )
             state.status?.let { Text(it) }
         } else if (!state.loading) {
             Text("此服务已删除")
         }
-    }
-    if (deleting && service != null) {
-        ConfirmDeleteDialog(
-            title = "删除搜索服务",
-            message = "删除「${service.displayName}」？",
-            onDismiss = { deleting = false },
-            onConfirm = { deleting = false; onRemove() },
-        )
     }
 }
 

@@ -27,6 +27,7 @@ internal fun ToolDescriptionCard(
     hint: String? = null,
     minLines: Int = 3,
     maxLines: Int = 6,
+    readOnly: Boolean = false,
 ) {
     Card(modifier = modifier) {
         Column(
@@ -50,6 +51,7 @@ internal fun ToolDescriptionCard(
                 modifier = Modifier.padding(top = Dimens.spacingXs),
                 minLines = minLines,
                 maxLines = maxLines,
+                readOnly = readOnly,
                 labelStyle = MaterialTheme.typography.bodySmall,
             )
         }

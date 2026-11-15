@@ -16,7 +16,7 @@ class WebSearchListViewModel(private val repository: WebSearchSettingsRepository
         viewModelScope.launch { repository.setEnabled(enabled) }
     }
 
-    fun onSetServiceEnabled(id: String, enabled: Boolean) {
-        viewModelScope.launch { repository.setServiceEnabled(id, enabled) }
+    fun onRemove(id: String) {
+        viewModelScope.launch { repository.remove(id) }
     }
 }

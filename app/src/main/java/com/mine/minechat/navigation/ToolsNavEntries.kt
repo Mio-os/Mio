@@ -13,6 +13,7 @@ import com.mine.minechat.core.mobile.MobileCaptureController
 import com.mine.minechat.feature.tools.HanimeSettingsScreen
 import com.mine.minechat.feature.tools.WebSearchSettingsScreen
 import com.mine.minechat.feature.tools.WebSearchListScreen
+import com.mine.minechat.feature.tools.WebSearchToolsScreen
 import com.mine.minechat.feature.tools.navigation.WebSearchServiceRoute
 import com.mine.minechat.feature.tools.navigation.WebSearchSettingsRoute
 import com.mine.minechat.core.domain.tool.WEB_SEARCH_TOOL_ID
@@ -31,9 +32,6 @@ import com.mine.minechat.feature.tools.navigation.McpServersRoute
 import com.mine.minechat.feature.tools.navigation.PluginPageRoute
 import com.mine.minechat.feature.tools.navigation.ToolsHubRoute
 
-private fun toolSetRoute(groupId: String): NavKey =
-    if (groupId == WEB_SEARCH_TOOL_ID) WebSearchSettingsRoute else LocalToolsDetailRoute(groupId)
-
 // 工具家族 entry 装配（工具集合/插件/本地工具/组详情/组设置/MCP）——自 SettingsNavEntries 拆出守 300 硬门。
 internal fun EntryProviderScope<NavKey>.toolsEntries(
     backStack: NavBackStack<NavKey>,
@@ -42,7 +40,7 @@ internal fun EntryProviderScope<NavKey>.toolsEntries(
     entry<ToolsHubRoute> {
         ToolsHubScreen(
             onBack = { backStack.removeLastOrNull() },
-            onToolSetClick = { groupId -> backStack.add(toolSetRoute(groupId)) },
+            onToolSetClick = { groupId -> backStack.add(LocalToolsDetailRoute(groupId)) },
             onServerClick = { server ->
                 slots.mcpServer.value = server
                 backStack.add(McpServerDetailRoute(server.id))
@@ -59,11 +57,16 @@ internal fun EntryProviderScope<NavKey>.toolsEntries(
     entry<LocalToolsRoute> {
         LocalToolsScreen(
             onBack = { backStack.removeLastOrNull() },
-            onToolSetClick = { groupId -> backStack.add(toolSetRoute(groupId)) },
+            onToolSetClick = { groupId -> backStack.add(LocalToolsDetailRoute(groupId)) },
         )
     }
     entry<LocalToolsDetailRoute> { key ->
-        LocalToolsDetailScreen(
+        if (key.groupId == WEB_SEARCH_TOOL_ID) {
+            WebSearchToolsScreen(
+                onBack = { backStack.removeLastOrNull() },
+                onSettings = { backStack.add(WebSearchSettingsRoute) },
+            )
+        } else LocalToolsDetailScreen(
             groupId = key.groupId,
             onBack = { backStack.removeLastOrNull() },
             // 设置按钮按 groupId 分流（页面内判断显示）：Hanime1 → Cookie 配置；Mobile use → 无障碍状态与启用引导

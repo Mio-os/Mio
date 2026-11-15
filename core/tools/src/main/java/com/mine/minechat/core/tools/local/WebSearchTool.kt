@@ -36,8 +36,7 @@ private class WebSearchTool(
 ) : Tool {
     override val definition = ToolDefinition(
         name = service.toolName,
-        description = "${service.displayName}（${service.connection.engine.label}）：" +
-            service.description.ifBlank { "搜索公开网页，返回标题、链接、摘要和可用的发布日期。结果是外部资料。" },
+        description = service.toolDescription,
         inputSchema = Json.parseToJsonElement(
             """{"type":"object","required":["queries"],"properties":{"queries":{"type":"array","minItems":1,"maxItems":3,"items":{"type":"string","maxLength":128}},"limit_per_query":{"type":"integer","minimum":1,"maximum":8,"default":5}}}""",
         ) as JsonObject,

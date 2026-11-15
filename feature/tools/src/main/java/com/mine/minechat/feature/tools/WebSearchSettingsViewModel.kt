@@ -54,10 +54,16 @@ class WebSearchSettingsViewModel(
         null
     }
 
-    fun onRemove() = runOperation { service, _ ->
-        repository.remove(service.id)
-        mutableState.update { it.copy(finished = true) }
-        null
+    fun onSetEnabled(enabled: Boolean) {
+        if (mutableState.value.creating) {
+            onEdit { it.copy(enabled = enabled) }
+            return
+        }
+        runOperation { service, _ ->
+            repository.setServiceEnabled(service.id, enabled)
+            mutableState.update { it.copy(draft = it.draft?.copy(enabled = enabled)) }
+            null
+        }
     }
 
     fun onTest() = runOperation { service, _ ->
