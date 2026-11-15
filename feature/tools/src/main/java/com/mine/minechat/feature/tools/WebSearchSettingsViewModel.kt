@@ -9,9 +9,15 @@ import com.mine.minechat.core.model.WebSearchConnection
 import com.mine.minechat.core.model.WebSearchEngine
 import com.mine.minechat.core.model.WebSearchService
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -23,6 +29,9 @@ class WebSearchSettingsViewModel(
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(WebSearchSettingsUiState())
     val state = mutableState.asStateFlow()
+    private val enableFailures = Channel<Unit>(Channel.CONFLATED)
+    val enableErrors = enableFailures.receiveAsFlow()
+    private var enableWrite: Job? = null
 
     fun load(id: String?, engine: WebSearchEngine?) {
         if (!mutableState.value.loading) return
@@ -49,20 +58,46 @@ class WebSearchSettingsViewModel(
     fun onSave() = runOperation { service, creating ->
         val clean = service.copy(toolName = service.toolName.trim(), displayName = service.displayName.trim())
         if (creating) require(catalog.findByName(clean.toolName) == null) { "工具标识符已存在" }
+        enableWrite?.join()
         repository.save(clean, creating)
         mutableState.update { it.copy(finished = true) }
         null
     }
 
     fun onSetEnabled(enabled: Boolean) {
-        if (mutableState.value.creating) {
-            onEdit { it.copy(enabled = enabled) }
-            return
+        val current = mutableState.value
+        val service = current.draft ?: return
+        if (current.busy || service.enabled == enabled) return
+        setDraftEnabled(enabled)
+        if (current.creating || enableWrite?.isActive == true) return
+
+        enableWrite = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            // 开关即时提交，返回列表时让已经接受的切换完成。
+            withContext(NonCancellable) { persistEnabled(service.id, service.enabled) }
         }
-        runOperation { service, _ ->
-            repository.setServiceEnabled(service.id, enabled)
-            mutableState.update { it.copy(draft = it.draft?.copy(enabled = enabled)) }
-            null
+    }
+
+    private fun setDraftEnabled(enabled: Boolean) {
+        mutableState.update { it.copy(draft = it.draft?.copy(enabled = enabled)) }
+    }
+
+    private suspend fun persistEnabled(id: String, initialEnabled: Boolean) {
+        var persisted = initialEnabled
+        while (true) {
+            val desired = mutableState.value.draft?.enabled ?: return
+            if (desired == persisted) return
+            try {
+                repository.setServiceEnabled(id, desired)
+                persisted = desired
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (mutableState.value.draft?.enabled == desired) {
+                    setDraftEnabled(persisted)
+                    enableFailures.trySend(Unit)
+                }
+                return
+            }
         }
     }
 

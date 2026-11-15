@@ -626,7 +626,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── WebSearchListViewModel.kt · 观察搜索服务配置与删除实例
 │           │   ├── WebSearchSettingsScreen.kt · 搜索服务的厂商配置与启用开关
 │           │   ├── WebSearchSettingsUiState.kt · 搜索连接草稿与测试状态
-│           │   ├── WebSearchSettingsViewModel.kt · 搜索连接保存、删除与试搜
+│           │   ├── WebSearchSettingsViewModel.kt · 搜索连接保存、试搜与独立启用写入
 │           │   ├── HanimeSettingsScreen.kt · Hanime1 工具设置页（Cookie 配置：说明文 + `ToolDescriptionCard`〔自由容器卡，CursorFollowTextField 3~8 行〕，防抖落盘即时生效；后续该组工具级配置往本页加）
 │           │   ├── HanimeSettingsViewModel.kt · Hanime1 设置 VM（cookie StateFlow + 防抖 500ms 写 ToolSettingsRepository）
 │           │   ├── MobileSettingsScreen.kt · Mobile use 设置页（mobile M1+M2+M3）：分区「无障碍」= 状态行 + 未启用「去启用」行（ACTION_ACCESSIBILITY_SETTINGS）；分区「视觉通道」（M2）= 截图授权状态行 + 未授权「去授权」行（onEnableCaptureClick 回调，系统确认框 launcher 住 app 壳 entry）；分区「ADB（Shizuku）」（M3）= 三态状态行（success/warning/danger）+ 未授权「授权」行；本模块不依赖 core:mobile
@@ -659,6 +659,7 @@ MineChat/  (D:\Mine\MineChat)
 │           └── res/values/strings.xml · tools 文案（tools_local_*（分区名 + 组名 + 组副标题，含记忆组 + 子代理组 + **任务清单组（T2）** + **技能组（#72 M6）** + **mobile 组（mobile M1：分区名 + 组名「Mobile use 工具」+ 副标题「自动化操控手机」）** + **谷歌组（#83：组名「谷歌搜索」+ 副标题「网页/新闻/图片搜索与识图」）** + 工具禁用/常驻两开关）/ tools_assistant_*（知识 + 工作环境 + 生图 + 记忆 + **技能（2026-11-11 配置面补齐）** + 子代理 + **任务清单**七组，含空列表提示）/ **tools_mobile_settings_*（mobile M1：设置页标题 + 无障碍状态行 + 去启用行）** / tools_mcp_* / **tools_plugin_*（D11 插件分区 + D6 授权弹窗 + 导入二选一/生成区空态/详情页版本·权限标签）** / settings_back）
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │           └── java/com/mine/minechat/feature/tools/
+│               ├── WebSearchSettingsViewModelTest.kt · 服务开关即时回显、顺序写入与失败回退测试
 │               ├── LocalToolsViewModelTest.kt · 本地工具列表单测 4 例（VM 无 viewModelScope 免 setMain）：LOCAL 源过滤 / 组聚合 id==group / 同组聚合 / 空目录
 │               ├── LocalToolsDetailViewModelTest.kt · 工具描述覆盖单测 6 例（虚拟时钟 300ms 防抖）：load 过滤 / overrides 回填 / 299ms 未落 / 连改只落末值 / 间隔已满落两笔 / 禁用与常驻开关即时回显并落盘
 │               ├── PluginDetailViewModelTest.kt · 插件详情 VM 契约 2 例：清单流直通页内按 id 现取 / 启停与卸载直达管理器

@@ -219,6 +219,7 @@
     <string name="tools_web_search_save">保存</string>
     <string name="tools_web_search_config">搜索服务配置</string>
     <string name="tools_web_search_service_enabled">启用服务</string>
+    <string name="tools_web_search_enable_error">服务启用状态保存失败，请重试</string>
     <string name="tools_web_search_no_tools">暂无</string>
     <string name="tools_web_search_delete">删除服务</string>
     <string name="tools_web_search_delete_title">删除搜索服务</string>

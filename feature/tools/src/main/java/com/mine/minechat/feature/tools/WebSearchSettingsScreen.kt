@@ -12,6 +12,8 @@ import com.mine.minechat.core.designsystem.component.PlainToggleRow
 import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.SettingsPage
+import com.mine.minechat.core.designsystem.component.AppSnackbarType
+import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.WebSearchConnection
 import com.mine.minechat.core.model.WebSearchEngine
@@ -26,6 +28,11 @@ fun WebSearchSettingsScreen(
     viewModel: WebSearchSettingsViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbar = rememberAppSnackbarState()
+    val enableError = stringResource(R.string.tools_web_search_enable_error)
+    LaunchedEffect(viewModel, snackbar, enableError) {
+        viewModel.enableErrors.collect { snackbar.show(enableError, AppSnackbarType.Error) }
+    }
     LaunchedEffect(id, engine) { viewModel.load(id, engine) }
     LaunchedEffect(state.finished) { if (state.finished) onBack() }
     WebSearchSettingsContent(state, onBack, viewModel::onEdit, viewModel::onSave, viewModel::onTest, viewModel::onSetEnabled)
