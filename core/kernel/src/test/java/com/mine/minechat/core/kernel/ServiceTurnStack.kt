@@ -105,6 +105,7 @@ internal fun buildTurnStack(
     // 可注入工具目录（缺省 = 空）：门禁端到端要能声明真实工具名。
     toolCatalog: ToolCatalog = NoTools(),
     flowPort: FlowTurnPort = FlowTurnPort { _, _, _, _, _ -> error("FLOW 不在本测试面") },
+    workspaceSource: com.mine.minechat.core.domain.workspace.WorkspaceSource? = null,
 ): TurnStack {
     val sessions = FakeSessions().apply {
         rows["s1"] = com.mine.minechat.core.model.ChatSession(id = "s1", title = "会话", assistantId = "a1", modelId = "m1")
@@ -131,6 +132,7 @@ internal fun buildTurnStack(
         regexRepo = FakeRegexes(),
         settingsRepo = settings,
         modelRepo = models,
+        workspaceSource = workspaceSource,
     )
     val runner = ChatGenerationRunner(
         modelRepo = models,

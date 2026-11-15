@@ -7,7 +7,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -24,9 +30,23 @@ internal fun WorkEnvBindDialog(
     currentId: String,
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
+    workspaceContext: Boolean = false,
+    onContextSelect: ((String, Boolean) -> Unit)? = null,
+    changing: Boolean = false,
+    error: String? = null,
 ) {
+    var selected by remember(currentId) { mutableStateOf(currentId) }
+    var contextEnabled by remember(currentId, workspaceContext) { mutableStateOf(workspaceContext) }
+    val choose: (String) -> Unit = {
+        if (!changing) {
+            if (onContextSelect == null) onSelect(it) else {
+                contextEnabled = it.isNotBlank() && (it != currentId || workspaceContext)
+                selected = it
+            }
+        }
+    }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!changing) onDismiss() },
         title = { Text(stringResource(R.string.tools_assistant_workenv_bind)) },
         text = {
             Column(
@@ -35,21 +55,35 @@ internal fun WorkEnvBindDialog(
             ) {
                 EntityOptionRow(
                     name = stringResource(R.string.tools_assistant_workenv_bind_none),
-                    selected = currentId.isBlank(),
-                    onClick = { onSelect("") },
+                    selected = selected.isBlank(),
+                    onClick = { choose("") },
                 )
                 workEnvs.forEach { env ->
                     EntityOptionRow(
                         name = env.name,
-                        selected = env.id == currentId,
-                        onClick = { onSelect(env.id) },
+                        selected = env.id == selected,
+                        onClick = { choose(env.id) },
                     )
+                }
+                if (onContextSelect != null && selected.isNotBlank()) {
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Checkbox(contextEnabled, { contextEnabled = it }, enabled = !changing)
+                        Text(stringResource(R.string.tools_workspace_context))
+                    }
+                }
+                if (onContextSelect != null && selected != currentId) Text(stringResource(R.string.tools_workspace_rebind_hint))
+                if (error != null) Text(error)
+            }
+        },
+        confirmButton = {
+            if (onContextSelect != null) {
+                TextButton(enabled = !changing, onClick = { onContextSelect(selected, contextEnabled) }) {
+                    Text(stringResource(if (changing) R.string.tools_workspace_changing else R.string.tools_workspace_apply))
                 }
             }
         },
-        confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, enabled = !changing) {
                 Text(stringResource(R.string.tools_assistant_workenv_bind_cancel))
             }
         },

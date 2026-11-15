@@ -31,6 +31,8 @@ data class SessionConfig(
     val runMode: RunMode = RunMode.DEFAULT,
     // 绑定的流程图 id（软引用，"" = 未绑定；死引用读时过滤）
     val flowId: String = "",
+    val workspaceContext: Boolean = false,
+    val workspaceBindingId: String = "",
     // ---- 记忆（2026-11-09 v2 退役三级开关与全局沉淀模型：启停 = 自动化页「记忆沉淀」任务的
     // Switch；沉淀模型 = 任务三件套的 modelId 绑定；旧 JSON 行的 memoryAuto/memoryModelId 键被
     // ignoreUnknownKeys 静默丢弃）----

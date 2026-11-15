@@ -38,6 +38,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
 val chatModule = module {
+    single<com.mine.minechat.core.domain.workspace.WorkspaceRebinder> {
+        com.mine.minechat.feature.chat.ChatWorkspaceRebinder(get(), get(), get())
+    }
     single { com.mine.minechat.feature.chat.FlowTaskLive() }
     // 会话任务解析口（T9.1，服务化方案）：会话 + 助手统一解析；执行体/程序化轮/子代理共用。
     single<com.mine.minechat.core.domain.session.SessionTaskResolver> {
@@ -50,7 +53,9 @@ val chatModule = module {
     }
     // ST 组装管线接线面：各仓库 → PromptBuilder；Settings/Model 仓储供宏接线，Memory 仓储供记忆注入六宏，
     // Skill 仓储供 {{skill}} 技能目录宏（#72 M6 L1，只承载描述）。
-    single { ChatPromptAssembler(get(), get(), get(), get(), get(), get(), get(), sessionRepo = get()) }
+    single {
+        ChatPromptAssembler(get(), get(), get(), get(), get(), get(), get(), get(), get(), get())
+    }
     // 会话事件日志：写口 filesDir/session-log 单写者顺序落盘，prompt 快照内容寻址；写失败静默不影响生成。
     single<SessionRecorder> {
         val context: Context = get()
@@ -180,7 +185,7 @@ val chatModule = module {
     // 不 createdAtStart：由 ChatWiring 在首个聊天页进场时求值，避免 startKoin 期把整张图拉上主线程。
     single<AutomationDeliverWiring> { AutomationDeliverWiring(get(), get<ChatGenerationHost>().programmaticTurns) }
     // 事件喂回 v2：收 AgentEventBus → 2s 合并 → 内核 submit(source=JOB|SUBAGENT)
-    single<AgentEventWiring> { AgentEventWiring(get(), get<ChatGenerationHost>().programmaticTurns) }
+    single<AgentEventWiring> { AgentEventWiring(get(), get<ChatGenerationHost>().programmaticTurns, get()) }
     // A2UI 卡片交互总线（M2）：A2uiCardHost 拦截器投递 → ChatScreen 挂载点消费成程序化一轮（EXTERNAL）
     single { A2uiActionBus() }
     // A2UI 宿主寄存表（M2.1 修复：宿主出组合域，messageId→host 访问序 LRU 32——出屏不销毁、回屏复用）

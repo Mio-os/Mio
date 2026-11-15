@@ -14,7 +14,8 @@ class DevPresetsTest {
         assertEquals(
             listOf(
                 "main", "worldInfoBefore", "personaDescription", "charDescription",
-                "zcodeBehavior", "zcodeTools", "zcodeContext", "worldInfoAfter", "chatHistory",
+                "zcodeBehavior", "zcodeTools", "zcodeContext", "worldInfoAfter",
+                "workenvEnvironment", "workenvInstructions", "workenvSkills", "chatHistory",
             ),
             p.entries.map { it.identifier },
         )

@@ -105,6 +105,9 @@ fun ComposerBar(
         hazeState = bindings.hazeState,
         contextRing = if (generating) null else contextRingState,
     ) {
+        if (!readOnly) ComposerWorkspace(effectiveConfig?.workenvId.orEmpty(), bindings.sessionId) {
+            bindings.onOpenSessionConfig(SessionConfigTarget.Tools, effectiveConfig)
+        }
         // 待发送附件行：图片缩略图 / 文件图标 + 名称，可逐个移除（无附件时不占位）
         AttachmentChips(
             attachments = attachments,

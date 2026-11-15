@@ -115,6 +115,7 @@ fun WorkEnvDetailScreen(
             onPermissionState = viewModel::onAllFilesPermissionState,
             onDirectoryPicked = viewModel::onExtensionDirectoryPicked,
             onDirectoryClear = viewModel::onExtensionDirectoryClear,
+            onExternalProjectChange = viewModel::onExternalProjectChange,
         ),
     )
 }

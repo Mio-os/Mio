@@ -19,7 +19,7 @@ internal object AssistantPatch {
     val KEYS: Set<String> = setOf(
         "name", "description", "personality", "scenario", "first_message", "mes_examples",
         "alternate_greetings", "avatar", "background", "use_gradient_background", "background_opacity",
-        "model_id", "local_tools", "enabled_mcp_tools", "knowledge_base_id", "workenv_id", "image_model_id",
+        "model_id", "local_tools", "enabled_mcp_tools", "knowledge_base_id", "image_model_id",
         "preset_id", "world_book_enabled", "regex_enabled", "referenced_worldbook_ids",
         "referenced_regex_script_ids", "compress_model_id", "compress_trigger_percent",
         "compress_keep_percent", "compress_ratio", "run_mode", "flow_id",
@@ -81,7 +81,6 @@ internal object AssistantPatch {
         list("local_tools") { next.copy(localTools = it.distinct()) }
         list("enabled_mcp_tools") { next.copy(enabledMcpTools = it.distinct()) }
         str("knowledge_base_id") { next.copy(knowledgeBaseId = it) }
-        str("workenv_id") { next.copy(workenvId = it) }
         str("image_model_id") { next.copy(imageModelId = it) }
 
         // ---- 注入绑定 ----
@@ -127,7 +126,6 @@ internal object AssistantPatch {
         "local_tools" -> "启用的本地工具组 id 数组（[] = 全关）"
         "enabled_mcp_tools" -> "启用的 MCP 工具 id 数组"
         "knowledge_base_id" -> "绑定知识库 id（\"\" = 解绑）"
-        "workenv_id" -> "绑定工作环境 id（\"\" = 解绑）"
         "image_model_id" -> "绑定生图模型 id（\"\" = 解绑）"
         "preset_id" -> "绑定预设 id（\"\" = 内置默认）"
         "world_book_enabled" -> "助手私有世界书总开关（布尔）"

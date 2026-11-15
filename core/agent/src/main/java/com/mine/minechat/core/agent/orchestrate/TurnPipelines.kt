@@ -77,6 +77,7 @@ class TurnPipelines(
         }
         val (session, assistant) = resolution
         val config = session.config ?: SessionConfig.of(assistant)
+        if (request.workspaceBindingId != null && request.workspaceBindingId != config.workspaceBindingId) return
         // 一次解析、一次分派；两个执行体都消费同一个快照，不在入口重新查执行模式。
         if (config.runMode == RunMode.FLOW) {
             flowPort.execute(request, listener, identity, resolution, replay = null)

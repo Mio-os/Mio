@@ -25,6 +25,7 @@ data class WorkEnvMeta(
     val extTreeUri: String = "",
     // 子集真实路径；空 = 不限定
     val extPath: String = "",
+    val projectDirectory: String = "",
 ) {
     // 领域视图
     val extension: WorkEnvExtension
@@ -69,5 +70,6 @@ object WorkEnvMetaIo {
         name = meta.name,
         createdAt = meta.createdAt,
         updatedAt = meta.updatedAt,
+        projectDirectory = meta.projectDirectory,
     )
 }

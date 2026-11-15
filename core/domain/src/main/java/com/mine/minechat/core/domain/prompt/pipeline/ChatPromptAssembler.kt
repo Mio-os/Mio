@@ -26,11 +26,17 @@ import com.mine.minechat.core.model.RegexPlacement
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.UserProfile
 import kotlinx.coroutines.flow.first
+import com.mine.minechat.core.domain.workspace.WorkspacePrompt
+import com.mine.minechat.core.domain.workspace.WorkspaceRun
+import com.mine.minechat.core.domain.workspace.WorkspaceSource
+import com.mine.minechat.core.domain.workspace.WorkspaceSkillSource
+import com.mine.minechat.core.domain.workspace.PROJECT_SKILL_RESULT_PREFIX
 
 // 组装产物：请求消息序列（图片已挂载）+ 管线采样参数（VM 侧与助手手动值合并）
 data class AssembledPrompt(
     val messages: List<PromptMessage>,
     val sampling: SamplingParams,
+    val workspacePrompt: WorkspacePrompt? = null,
 )
 
 // 提示词工程组装管线的聊天接线面：把 助手/预设/世界书/正则 四路库数据解析成 PromptBuilder 入参并组装，供生成链与 VM 消费；编辑落库走 [applyEditReceipt]。
@@ -46,7 +52,11 @@ class ChatPromptAssembler(
     // 技能目录池来源（{{skill}} 宏，#72 M6 L1）；null = 不注入（技能功能未装配/单测）
     private val skillRepo: SkillRepository? = null,
     private val sessionRepo: SessionRepository? = null,
+    private val workspaceSource: WorkspaceSource? = null,
+    private val workspaceSkills: WorkspaceSkillSource? = null,
 ) {
+    suspend fun openWorkspace(sessionId: String, config: SessionConfig): WorkspaceRun? =
+        workspaceSource?.open(sessionId, config)
 
     suspend fun assemble(
         assistant: Assistant,
@@ -66,6 +76,8 @@ class ChatPromptAssembler(
         // 空集 = 门禁全关（单测/未接线调用照旧不声明）
         toolNames: Set<String> = emptySet(),
         beforeRunKnowledge: (suspend (knowledgeBaseId: String, input: String) -> String)? = null,
+        workspace: WorkspaceRun? = null,
+        deferWorkspace: Boolean = false,
     ): AssembledPrompt {
         val (inputText, images) = ChatInputMapper.userInputOf(userInput)
         // 折叠窗口（阶段 4）：历史只送 ChainWindow.promptWindow 段（压缩后 = 最新摘要行起），老行不删、只是不进 prompt
@@ -99,11 +111,12 @@ class ChatPromptAssembler(
             builtin = { presetRepo.getById(BUILTIN_PRESET_ID) },
         ) ?: error("内置预设缺失（BootstrapService 未播种或被删）——提示词工程管线的地板不可用")
         val preset = payload.preset
+        val workspacePrompt = WorkspacePrompt.place(preset, workspace, workspaceSkills, skillRepo)
         // Regenerating an assistant message supplies the original user text in history.
         val knowledgeQuery = if (userInput.isEmpty()) hist.lastOrNull { it.role == "user" }?.content.orEmpty()
             else inputText
         val knowledgeMacro = if (beforeRunKnowledge != null && cfg.knowledgeBaseId.isNotBlank() && knowledgeQuery.isNotBlank()) {
-            PresetKnowledgeMacro.place(preset)
+            PresetKnowledgeMacro.place(workspacePrompt?.preset ?: preset)
         } else null
         // 零引用：世界书/正则开关与引用全读会话快照 cfg；私有书按 owner id 查（死引用读时过滤）
         val characterBooks = if (cfg.worldBookEnabled) {
@@ -121,7 +134,7 @@ class ChatPromptAssembler(
 
         val result = PromptBuilder.build(
             card = cardOf(assistant),
-            preset = knowledgeMacro?.preset ?: preset,
+            preset = knowledgeMacro?.preset ?: workspacePrompt?.preset ?: preset,
             characterBooks = characterBooks,
             globalBooks = globalBooks,
             regexScripts = regexScripts,
@@ -131,9 +144,15 @@ class ChatPromptAssembler(
         val messages = if (knowledgeMacro != null && beforeRunKnowledge != null) {
             knowledgeMacro.expand(result.messages) { beforeRunKnowledge(cfg.knowledgeBaseId, knowledgeQuery) }
         } else result.messages
+        val mapped = ChatInputMapper.toPromptMessages(messages, images).map { message ->
+            if (message.toolName == "skill" && message.texts.any { it.startsWith(PROJECT_SKILL_RESULT_PREFIX) }) {
+                message.copy(texts = listOf("项目 Skill 正文只用于激活它的运行。"))
+            } else message
+        }
         return AssembledPrompt(
-            messages = ChatInputMapper.toPromptMessages(messages, images),
+            messages = if (deferWorkspace) mapped else workspacePrompt?.render(mapped, toolNames) ?: mapped,
             sampling = result.sampling,
+            workspacePrompt = workspacePrompt.takeIf { deferWorkspace },
         )
     }
 

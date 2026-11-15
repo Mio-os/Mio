@@ -63,6 +63,7 @@ class ChatAgentPorts(
     data class AssembledPrompt(
         val sampling: SamplingParams?,
         val messages: List<PromptMessage>,
+        val workspace: com.mine.minechat.core.domain.workspace.WorkspacePrompt? = null,
     )
 
     // ResolvedTurn 已拆至同包 ResolvedTurn.kt（守 300 硬门）。
@@ -76,6 +77,7 @@ class ChatAgentPorts(
     // 当前段起点（插话段复位时刷新；persist 计时用）
     var segmentStartedAt = startedAt; private set
     private var sampling: SamplingParams? = null
+    private var workspacePrompt: com.mine.minechat.core.domain.workspace.WorkspacePrompt? = null
     private var streamStarted = false
     private var sawRoundContent = false
     private var lastResultChars = 0
@@ -84,6 +86,7 @@ class ChatAgentPorts(
 
     override suspend fun assemble(step: Int, input: List<ChatMessagePart>): List<PromptMessage> {
         val assembled = assembler(input)
+        workspacePrompt = assembled.workspace
         sampling = assembled.sampling // 采样参数在此快照，供后续每步请求复用
         return assembled.messages
     }
@@ -155,9 +158,11 @@ class ChatAgentPorts(
         offeredWebSearch = cur.toolDefinitions.asSequence()
             .filter { it.source == ToolSource.LOCAL && it.group == WEB_SEARCH_TOOL_ID }
             .map { it.name }.toSet()
+        val outgoing = workspacePrompt?.render(messages, offeredTools.orEmpty(), cur.windowTokens) ?: messages
+        check(identity.workspace?.files?.isCurrent() != false) { "工作目录或授权已变更，请重新发起运行。" }
         chatStreamRepo.stream(
             ChatStreamRequest(
-                messages = messages,
+                messages = outgoing,
                 modelId = cur.model.wireId,
                 provider = cur.provider,
                 tools = cur.toolDefinitions,

@@ -39,7 +39,7 @@ class WorkEnvBgRunTool(
                 "properties",
                 buildJsonObject {
                     put("command", prop("shell 命令文本，如：make -j8 > build.log 2>&1"))
-                    put("cwd", prop("工作目录：容器内绝对路径，或相对 /workspace 的路径；缺省 /workspace"))
+                    put("cwd", prop("工作目录：容器内绝对路径或相对项目根的路径，省略时使用项目根"))
                     put(
                         "timeout_seconds",
                         prop("超时秒数（$TIMEOUT_MIN_SECONDS..$TIMEOUT_MAX_SECONDS），缺省 $DEFAULT_TIMEOUT_SECONDS", type = "integer"),
@@ -68,7 +68,9 @@ class WorkEnvBgRunTool(
                 val sessionId = call.sessionId
                 val onSettled: ((BackgroundJob) -> Unit)? =
                     if (events == null || sessionId.isBlank()) null else { job ->
-                        settlementEvent(job, sessionId)?.let { events.emit(it) }
+                        settlementEvent(job, sessionId)?.let {
+                            events.emit(it.copy(workspaceBindingId = root.environment.bindingId))
+                        }
                     }
                 val job = ctx.engine.bgJobs.start(
                     envId = root.envId,
@@ -81,7 +83,7 @@ class WorkEnvBgRunTool(
                     ctx.engine.shell.executeAuthorized(
                         envId = root.envId,
                         command = command,
-                        cwd = str(arguments, "cwd") ?: "",
+                        cwd = root.shellCwd(str(arguments, "cwd")),
                         timeoutMs = timeout * 1000L,
                         external = root.external,
                     )

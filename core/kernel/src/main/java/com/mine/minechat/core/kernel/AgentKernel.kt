@@ -31,18 +31,15 @@ class AgentKernel(
     private val active = ConcurrentHashMap<String, RunId>()
     private val jobs = ConcurrentHashMap<RunId, Job>()
     private val done = ConcurrentHashMap<RunId, CompletableDeferred<Unit>>()
-    // 会话在飞轮相位单一真相（每会话至多一条；实住 KernelLiveRegistry）。
     private val liveRuns = KernelLiveRegistry()
     // 单队列路由（busy Send → inbox；收口驱动续跑；cancel 摘 inbox 项）——三法全在 lock 内调用。
     private val routing = KernelTurnRouting(records, done, active, queues, ::inboxFor, store, ::now, ::publish)
     // 会话级消息队列（按会话常驻，跨 run 存活）。
     private val inboxes = ConcurrentHashMap<String, com.mine.minechat.core.agent.SessionInbox>()
-    // 启动对账发现的「上一轮中断」标记（submit 即清）。
     private val interrupted = ConcurrentHashMap<String, RunId>()
     // 会话级目标（per-session，跨 run 存活；E1 disarm 语义见 KernelGoalStore）。
     private val goalStore = KernelGoalStore(store)
     private var recovered = false
-    // 内核事件流（无订阅者时静默丢弃）。
     private val _events = kotlinx.coroutines.flow.MutableSharedFlow<KernelEvent>(extraBufferCapacity = 128)
     val events: kotlinx.coroutines.flow.SharedFlow<KernelEvent> = _events.asSharedFlow()
     // 信封事件流（#81 T10.1）：seq 每会话单调（emit 时盖章）；第二消费者（外部面/传输层）订阅口，UI 主路径不受影响。
@@ -57,7 +54,6 @@ class AgentKernel(
             )
         }
 
-    // 该会话的 goal 读写口（工具与续跑共用）。
     override fun goalFor(sessionId: String): com.mine.minechat.core.domain.tool.GoalAccess = goalStore.access(sessionId)
 
     // 宿主接线口（会话生命周期 / 数据查询 / 配置修改——实现在 KernelHostPorts；转发保外部 API）。
@@ -75,15 +71,19 @@ class AgentKernel(
     var updateSessionConfigFn: (suspend (String, (com.mine.minechat.core.model.SessionConfig?) -> com.mine.minechat.core.model.SessionConfig) -> Unit)? by hostPorts::updateSessionConfigFn
     suspend fun updateSessionConfig(sessionId: String, transform: (com.mine.minechat.core.model.SessionConfig?) -> com.mine.minechat.core.model.SessionConfig) = hostPorts.updateSessionConfig(sessionId, transform)
 
-    // 唯一提交口：只收数据；执行体在装配期注入（null = 可读失败）。
+    private val reconfiguring = mutableSetOf<String>()
+
     override fun submit(request: TurnRequest): RunId {
         val exec = executor ?: error("TurnExecutor not configured — submit(TurnRequest) requires host wiring")
         synchronized(lock) {
+            check(request.sessionId !in reconfiguring) { "正在切换工作区，请稍后重试。" }
             interrupted.remove(request.sessionId)
             routing.release(request.sessionId) // 用户再动作 = 显式继续（解除 C1 挂起位）
             // busy 会话的 Send 不占内核队列：改入会话 inbox（驱动器收口即续跑按 FIFO 消费——单队列
             // 语义，双队列交接竞态根除；UI 姿态 Send 除外，见 KernelTurnRouting）。
-            if (request is TurnRequest.Send && request.persistedUserId == null && routing.busy(request.sessionId)) {
+            if (request is TurnRequest.Send && request.persistedUserId == null && request.workspaceBindingId == null &&
+                routing.busy(request.sessionId)
+            ) {
                 return routing.routeBusySend(request)
             }
             val runId = RunId(UUID.randomUUID().toString())
@@ -99,6 +99,10 @@ class AgentKernel(
             }
             return runId
         }
+    }
+
+    fun submitWorkspaceEvent(request: TurnRequest.Send): Boolean = synchronized(lock) {
+        if (request.sessionId in reconfiguring) false else { submit(request); true }
     }
 
     override fun cancel(runId: RunId): Boolean {
@@ -134,6 +138,23 @@ class AgentKernel(
         return running?.takeIf { cancel(it) }
     }
 
+    suspend fun reconfigureSessions(ids: Set<String>, change: suspend () -> Unit) {
+        val runs = synchronized(lock) {
+            check(ids.none { it in reconfiguring }) { "正在切换工作区。" }
+            reconfiguring.addAll(ids)
+            ids.mapNotNull { id ->
+                routing.hold(id)
+                active[id]?.also { cancel(it) }
+            }
+        }
+        try {
+            runs.forEach { await(it) }
+            change()
+        } finally {
+            synchronized(lock) { reconfiguring.removeAll(ids) }
+        }
+    }
+
     // 用户停止（C1，ZCode held）：取消在飞 + 挂起待发队列自动续跑（排队项保留在档，submit 自动解除）。
     // 程序化取消（agent_interrupt / 删除前取消）不走这里：模型管理自己的子代理 / 删完即 forget。
     fun cancelSessionAndHold(sessionId: String): RunId? {
@@ -151,7 +172,6 @@ class AgentKernel(
         timeline = getTimelineFn?.invoke(sessionId) ?: emptyList(),
     )
 
-    // 该会话的在飞轮相位（UI 唯一派生源；null = 无在飞）。
     fun liveFor(sessionId: String): StateFlow<KernelLive?> = liveRuns.liveFor(sessionId)
 
     override suspend fun await(runId: RunId) {
@@ -199,7 +219,6 @@ class AgentKernel(
         publish(sessionId)
     }
 
-    // ---- 内部 ----
     // 必须在 lock 内调用；负责登记在飞 + 起协程。
     private fun startLocked(runId: RunId, request: TurnRequest, exec: TurnExecutor) {
         active[request.sessionId] = runId
@@ -225,7 +244,6 @@ class AgentKernel(
         jobs[runId] = job
     }
 
-    // 单 run 上报口：事实 → RunRecord + 回合相位机（T8.1）+ 事件流。
     private fun runProgress(runId: RunId, sessionId: String) = RunProgress(
         runId = runId,
         sessionId = sessionId,
@@ -277,24 +295,6 @@ class AgentKernel(
         views.getOrPut(sessionId) { MutableStateFlow(sessionIdView(sessionId)) }.value = sessionIdView(sessionId)
     }
 
-    private fun sessionIdView(sessionId: String): SessionView {
-        val running = active[sessionId]
-        val queued = queues[sessionId]?.size ?: 0
-        val rec = running?.let { records[it] }
-        return SessionView(
-            sessionId = sessionId,
-            state = when {
-                running != null -> SessionState.RUNNING
-                queued > 0 -> SessionState.QUEUED
-                else -> SessionState.IDLE
-            },
-            activeRunId = running,
-            queued = queued,
-            activeTurn = rec?.turn ?: 0,
-            activeStep = rec?.step ?: 0,
-            activeSource = rec?.source,
-            interrupted = running == null && interrupted.containsKey(sessionId),
-        )
-    }
+    private fun sessionIdView(id: String): SessionView = routing.view(id, interrupted.containsKey(id))
     private fun now(): Long = System.currentTimeMillis()
 }

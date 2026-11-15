@@ -24,6 +24,8 @@ internal fun WorkEnvToolsSection(
     workEnvs: List<WorkEnv>,
     onToggleTool: (String, Boolean) -> Unit,
     onBindWorkEnvClick: (() -> Unit)?,
+    workDirectory: String? = null,
+    onProjectSourcesClick: (() -> Unit)? = null,
 ) {
     val c = config ?: return
     val boundName = workEnvs.find { it.id == c.workenvId }?.name
@@ -43,7 +45,14 @@ internal fun WorkEnvToolsSection(
                 onClick = onBindWorkEnvClick,
                 headlineContent = { Text(stringResource(R.string.tools_assistant_workenv_bind)) },
                 supportingContent = {
-                    Text(boundName ?: stringResource(R.string.tools_assistant_workenv_bind_none))
+                    Text(
+                        when {
+                            boundName != null && workDirectory != null -> "$boundName · $workDirectory"
+                            boundName != null -> boundName
+                            c.workenvId.isNotBlank() -> stringResource(R.string.tools_workspace_invalid)
+                            else -> stringResource(R.string.tools_assistant_workenv_bind_none)
+                        },
+                    )
                 },
                 trailingContent = {
                     Icon(
@@ -52,6 +61,12 @@ internal fun WorkEnvToolsSection(
                         tint = MaterialTheme.colorScheme.outline,
                     )
                 },
+            )
+        }
+        if (onProjectSourcesClick != null && c.workspaceContext && workDirectory != null) {
+            item(
+                onClick = onProjectSourcesClick,
+                headlineContent = { Text(stringResource(R.string.tools_workspace_sources)) },
             )
         }
     }

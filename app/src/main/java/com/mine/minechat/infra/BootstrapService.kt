@@ -213,6 +213,10 @@ class BootstrapService(
             }
         }
         seedPreset(ZCODE_PRESET_ID, DevPresets.ZCODE_NAME) { DevPresets.createZcode() }
+        presetRepo.getById(ZCODE_PRESET_ID)?.let { existing ->
+            val updated = DevPresets.addWorkspaceEntries(existing)
+            if (updated != existing) presetRepo.upsert(updated)
+        }
         seedPreset(PLUGIN_DEV_PRESET_ID, DevPresets.PLUGIN_DEV_NAME) { DevPresets.createPluginDev() }
         // 插件开发预设形状自愈（2026-11-09 插件收窄为纯工具源）：旧形状带 pluginPages 条目（UI DSL 已退役）
         // = 过期规范会继续教模型写无效页面 ⇒ 整形为新工厂形状（该预设 = 产品规范文档，非用户个人内容）

@@ -138,4 +138,7 @@
     <string name="workenv_container_missing">容器不存在或已删除</string>
     <string name="workenv_open_external_failed">没有可以打开此文件的应用</string>
     <string name="workenv_preview_clipped">文件过大，仅显示前 %1$d 个字符</string>
+    <string name="workenv_project_directory">项目工作目录</string>
+    <string name="workenv_project_external">使用已授权的外部子目录</string>
+    <string name="workenv_project_unavailable">外部项目目录不可用，请重新选择或切回私有目录。</string>
 </resources>

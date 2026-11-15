@@ -32,6 +32,7 @@ internal data class WorkEnvExtensionActions(
     val onPermissionState: (Boolean) -> Unit = {},
     val onDirectoryPicked: (String, String?) -> Unit = { _, _ -> },
     val onDirectoryClear: () -> Unit = {},
+    val onExternalProjectChange: (Boolean) -> Unit = {},
 )
 
 @Composable
@@ -76,6 +77,7 @@ internal fun WorkEnvExtensionSection(
     }
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(Dimens.spacingL)) {
+        WorkEnvProjectDirectory(uiState, actions.onExternalProjectChange)
         CardGroup(title = { Text(stringResource(R.string.workenv_extension_section)) }) {
             item(
                 headlineContent = { Text(stringResource(R.string.workenv_extension_global)) },
@@ -170,5 +172,26 @@ internal fun WorkEnvExtensionSection(
                 },
             )
         }
+    }
+}
+
+@Composable
+private fun WorkEnvProjectDirectory(state: WorkEnvDetailUiState, onChange: (Boolean) -> Unit) {
+    val external = state.projectDirectory.isNotBlank()
+    val available = state.allFilesGranted && state.extensionPath.isNotBlank()
+    CardGroup(title = { Text(stringResource(R.string.workenv_project_directory)) }) {
+        item(
+            headlineContent = { Text(stringResource(R.string.workenv_project_external)) },
+            supportingContent = {
+                Text(
+                    when {
+                        !external -> "/workspace"
+                        available && state.projectDirectory == state.extensionPath -> "/ext"
+                        else -> stringResource(R.string.workenv_project_unavailable)
+                    },
+                )
+            },
+            trailingContent = { Switch(external, onChange, enabled = available || external) },
+        )
     }
 }

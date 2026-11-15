@@ -1,6 +1,7 @@
 package com.mine.minechat.core.domain.prompt.macro.engine.definitions
 
 import com.mine.minechat.core.domain.prompt.macro.engine.MacroRegistry
+import com.mine.minechat.core.domain.prompt.macro.engine.MacroDefinitionOptions
 import kotlin.random.Random
 
 // 内建宏总装配：按 ST macro-system.js 顺序注册七组宏 + MineChat 扩展
@@ -17,4 +18,7 @@ fun registerBuiltinMacros(registry: MacroRegistry, random: Random = Random.Defau
     registerMemoryMacros(registry)
     registerSkillMacros(registry)
     registerToolGateMacros(registry)
+    for (name in listOf("cwd", "executionEnvironment", "project_instructions", "project_agents", "project_claude", "project_gemini")) {
+        registry.registerMacro(name, MacroDefinitionOptions(handler = { "" }))
+    }
 }

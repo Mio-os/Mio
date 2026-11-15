@@ -50,7 +50,7 @@ internal class ChatSessionManager(
         val session = ChatSession(
             id = nextId(), title = "", assistantId = assistant.id,
             modelId = selection.currentModelId.value.ifBlank { assistant.modelId }.ifBlank { null },
-            config = SessionConfig.of(assistant), // #47 创建定型：读助手当时值整包冻结，助手后改不回溯
+            config = selection.applyDraftWorkspace(SessionConfig.of(assistant)),
             sessionType = SessionType.MAIN, depth = 0,
         )
         sessionRepo.upsert(session)

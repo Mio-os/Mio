@@ -22,4 +22,6 @@ data class ToolCallContext(
     val permissionEnvironment: PermissionEnvironment? = null,
     val permissionGrantId: String? = null,
     val interactiveDelegation: Boolean = false,
+    val workspace: com.mine.minechat.core.domain.workspace.WorkspaceRun? = null,
+    val workspaceConfig: com.mine.minechat.core.model.SessionConfig? = null,
 )

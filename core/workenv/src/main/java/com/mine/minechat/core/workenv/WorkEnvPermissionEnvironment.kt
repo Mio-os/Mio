@@ -10,8 +10,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.transformLatest
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 
@@ -23,7 +21,8 @@ internal class WorkEnvPermissionEnvironment(
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     override fun observe(sessionId: String) = combine(
         sessions.observeById(sessionId).distinctUntilChanged { old, new ->
-            old?.config?.workenvId == new?.config?.workenvId && old?.assistantId == new?.assistantId
+            old?.config?.workenvId == new?.config?.workenvId &&
+                old?.config?.workspaceBindingId == new?.config?.workspaceBindingId && old?.assistantId == new?.assistantId
         },
         engine.store.changes,
     ) { _, _ -> get(sessionId) }.transformLatest { initial ->
@@ -40,7 +39,7 @@ internal class WorkEnvPermissionEnvironment(
         if (sessionId.isBlank()) return@withContext PermissionEnvironment()
         val session = sessions.getById(sessionId) ?: return@withContext PermissionEnvironment()
         val id = session.config?.workenvId ?: assistants.assistantConfig(session.assistantId).workenvId
-        engine.permissionEnvironment(id)
+        engine.permissionEnvironment(id).copy(bindingId = session.config?.workspaceBindingId.orEmpty())
     }
 }
 
@@ -55,5 +54,5 @@ internal fun WorkEnvEngine.Roots.permissionEnvironment(id: String): PermissionEn
         extension.global -> SessionStorageAccess.SHARED_UNAVAILABLE
         else -> SessionStorageAccess.NONE
     }
-    return PermissionEnvironment(id, storage, external?.path.orEmpty(), extension.nativeShell)
+    return PermissionEnvironment(id, storage, external?.path.orEmpty(), extension.nativeShell, projectCwd)
 }

@@ -118,6 +118,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── KernelEventProjection.kt · **内容投影层（#10 投影层——勿与 #64 P6 里程碑撞名）**：订阅 kernel.events → PartsSnapshot/LiveStats 到达时**按内核在飞锚（KernelLive.replyId）精确对号** writer 在飞态并更新 parts（2026-11-13 修「取首条画错气泡」：多令牌并存时 A 轮产出不再画进 B 轮气泡——「插话在跑」幻觉层；锚缺席回退会话首条）+ TurnFailed → Snackbar；**NodeStarted 不在此消费（节点进度住内核 KernelLive.flowNode，UI 从 kernel.liveFor 派生）**；宿主 wireKernelFacade 挂载
 │   │       │   ├── ObservedTurnLive.kt · **外派轮观察面（2026-11-13；「子代理页看不到派发轮实时流」的读侧修复）**：本页显示会话的轮可能由**另一个内核**执行（父代理 agent_run 经 HeadlessTurnRunner → app 单例内核），页面自建作用域内核只负责页内发送 ⇒ 「谁发起」≠「谁显示」。本类订阅那个内核的 events / observe / liveFor：TurnStarted 立空占位（首现 = 占位已在）+ 重读时间线（user 行此刻已落库）；PartsSnapshot/LiveStats 经 StreamFrameCoalescer 16ms 合帧落屏（合成气泡 id `observed-<sid>`——外派轮内核锚恒 null）；离开 RUNNING 即丢待补发 + 摘气泡 + 重读时间线（终局行已落库；合成 id ≠ DB 真行 id ⇒ 先摘后读，避免一帧重复气泡）；cancel = 对那个内核 cancelSessionAndHold（页面「停止」不再是死键；**2026-11-14 C1：走挂起版——停止后待发队列不自动续跑，用户再动作显式继续**）。零持久化、不进 writer `_live`（发送门卫与通知语义仍归发起方宿主）
 │   │       │   ├── AgentEventWiring.kt · 事件喂回接线（T6/T1.6）：AgentEventBus → 2s 合并窗口 → `ChatProgrammaticTurns.submit(source=JOB|SUBAGENT)`；不再按「当前会话可见/空闲」分流，也不再落 dangling user 行；**2026-11-14 E3：消费协程移 Dispatchers.Default——主线程拥挤（滚动/重组高峰）不再威胁 16 格缓冲（kernel.submit 是 synchronized，线程安全）**
+│   │       │   ├── ChatWorkspaceRebinder.kt · 停止会话及子任务后写入新工作区绑定代次
 │   │       │   ├── AutomationDeliverWiring.kt · 自动化 Deliver 轨投递接线：收 AutomationDeliverBus.requests → `programmatic.submit(source=SCHEDULE)`；prompt 已由编排器框定 `[自动化]` 前缀
 │   │       │   ├── ChatScreen.kt · 聊天页（导航页壳）：ChatViewModel 门面 + ChatWiring 懒启动 + buildComposerBindings 聚合 + 抽屉/列表/输入栏；**2026-11-13 抽屉打开（菜单钮/左缘手势皆覆盖，snapshotFlow(targetValue)）即收键盘（焦点保留，点输入框照常唤起）**；配置盒/记忆整页路由经回调上行（app 壳接线 SessionConfigRoute/SessionMemoryRoute）；**A2uiActionMount（M2）：A2uiActionBus → viewModel.onA2uiAction 消费挂载点（与 AskUserMount 同区）**
 │   │       │   ├── SessionConfigScreen.kt · 会话配置整页宿主（2026-11-05 配置盒改版：SessionConfigRoute 四目标 Tools/Inject/RunMode/Compress，套 SettingsPage 骨架）：fallbackConfig = 宿主快照首帧兜底（2026-11-06，VM 流到场即接管）；工具页无自建 VM（快照即首帧正文，真值流在 slot 内）；注入/执行模式页用各自 VM；压缩页直连 ChatGenerationHost（写回音 + 手动压缩回音本页收集——聊天页被压住时其收集器不在线）
@@ -171,6 +172,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ConfigBoxRows.kt · 配置盒菜单行 + 五个值摘要（ConfigBoxRow：图标+标题+右对齐值；thinking/binding/runMode/tools/compress 摘要——原 ConfigTiles 同口径，2026-11-05 自 ConfigBoxMenu 拆出守 300 硬门）
 │   │       │   │   ├── ToolsDetailPage.kt · 工具页内容体（2026-11-05 整页化：ToolsDetailBody 单页只剩本地工具——勾选 = 常驻、不勾 = 沉池子靠搜索；内容由 app 薄壳 slot 注入，宿主 = SessionConfigScreen）
 │   │       │   │   ├── ComposerBar.kt · 输入栏（ComposerBubbleColumn 毛玻璃壳 + 草稿/附件缩略 + 底部行装配）：模型 chip/配置盒以槽位下传 ComposerBottomRow；PromptModeViewModel（生效快照）+ RunModeViewModel（执行模式快捷切）本层创建；附件短 sheet 单击胶囊唤出
+│   │       │   │   ├── ComposerWorkspace.kt · 输入区工作区与默认目录入口
 │   │       │   │   ├── ComposerDraftSync.kt · 草稿双向同步（自 ComposerBar 拆出，2026-10-23）：外部 draft → 输入框、输入 → VM；**超长粘贴转文件** = 单次插入段 > `LargePasteThreshold` 时截出插入段交 `onLargePaste`（宿主落盘成待发文件），输入框只留其余内容；`externalSet` 标记跳过外部灌入那一拍（切会话恢复大草稿不得被误转文件）
 │   │       │   │   ├── LargePaste.kt · 超长粘贴判据（纯函数 JVM 可测）：`LargePasteThreshold = 50_000`（单次插入段，不看输入框总长）+ `insertedSpan(prev, next)` 前后缀对齐法取纯插入区间
 │   │       │   │   ├── ChatAttachmentEntries.kt · 输入栏两个写入口实现（自 ChatGenerationHost 拆出守 300 硬门）：`onAddPastedText`（>5 万字符 → `savePastedText` 落盘为 Document 附件、**静默零提示**〔chip 即回执〕，仅写盘失败出声）、`onRemoveAttachment`（摘 chip + **引用守卫**〔#84：`messageRepo.isAttachmentReferenced` 有引用只摘 chip 不删文件——复用附件可能仍被历史行引用；新鲜导入无引用照删〕）
@@ -654,6 +656,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── AppConfigToolsSection.kt · 「配置管理」分区（**2026-11-14 M2**：appconfig 组单开关行——勾选 = AI 获得助手/预设/世界书/正则写口；会话/助手两配置体共用，Mobile use 之后；口径「开组即授权」，组内工具无审批）
 │           │   │   ├── ImageToolsSection.kt · 「生图」分区（image 组开关 + 绑定生图模型弹窗入口；勾选 = 常驻）
 │           │   │   ├── WorkEnvBindDialog.kt · 助手绑定工作环境弹窗（照 KnowledgeBindDialog 逐形复刻：首项「不绑定」="" 解绑 + 每区一项；选中即换绑落库收弹窗）
+│           │   │   ├── WorkspaceSourcesDialog.kt · 项目规则、技能来源和发现诊断
 │           │   │   ├── ImageModelBindDialog.kt · 助手绑定生图模型弹窗（照 WorkEnvBindDialog 逐形复刻：首项「不绑定」="" 解绑 + 每个 IMAGE 模型一项「模型名 · 服务商名」；候选行 = 公共 EntityOptionRow；选中即换绑落库收弹窗；空列表提示先去模型页添加——远端目录含 image 的自动分类）
 │           │   ├── navigation/ToolsRoute.kt · tools 路由：ToolsHub/LocalTools/LocalToolsDetail/HanimeSettings/**MobileSettings（mobile M1：无障碍状态与启用引导）**/McpServers/McpServerDetail + AssistantLocalTools（#67：勾选语义 = 常驻；AssistantMcpToolsRoute 退役——MCP 准入 = server.enabled）+ **PluginPageRoute(pluginId)（2026-11-09 复刻：插件详情参数化单 entry）**
 │           │   └── di/ToolsModule.kt · feature:tools 装配：LocalTools/LocalToolsDetail/Hanime/**MobileSettings（mobile M1）**/McpServers/McpServerDetail/**AssistantLocalTools/SessionLocalTools** 七 VM（#67：助手·MCP / 会话·MCP 两 VM 退役——MCP 准入 = server.enabled）+ **Plugin/PluginDetail 两 VM（D11；显式 viewModel 工厂——带 CoroutineDispatcher 默认参的 VM 走 viewModelOf 反射会把 io 参数当依赖解析而崩溃）**
@@ -1152,6 +1155,12 @@ MineChat/  (D:\Mine\MineChat)
 │   ├── domain/                     · 业务引擎 + 仓库接口（纯 Kotlin · java-library · 依赖 core:model）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── src/main/java/com/mine/minechat/core/domain/
+│   │   │   ├── workspace/
+│   │   │   │   ├── WorkspaceRun.kt · 执行会话工作区、目录作用域、读取快照与指令预算
+│   │   │   │   ├── ProjectInstructions.kt · 项目指令识别、相对引用及来源诊断
+│   │   │   │   ├── WorkspacePrompt.kt · 在实际请求中展开预设工作区宏
+│   │   │   │   ├── WorkspaceRebinder.kt · 会话工作区换绑口
+│   │   │   │   └── WorkspaceSkillSource.kt · 项目技能目录契约
 │   │   │   ├── repository/         · 仓库「接口」（只定义不实现，实现见 core/repository）
 │   │   │   │   ├── SelectionStore.kt · 当前选中接口（DataStore）：modelId/assistantId/sessionId Flow + 对应 setter + setAssistantAndSession 双键一次写齐（单次 edit + 单次镜像提交 ⇒ 防跨助手串台）+ startupSnapshot() 同步读 SP 镜像（非 suspend，首帧预填）+ syncStartupMirror() 权威回填（BootstrapService 冷启调用）；会话指针持久受 restoreLastSession 设置门控
 │   │   │   │   ├── TodoListStore.kt · 任务清单内存态（T2）：按会话 id 隔离的 `MutableStateFlow<List<TodoItem>>`（同会话引用稳定）+ replace 整表替换 + clear + `preload(sid)`（IO 预加载，切会话不再主线程读盘，P1-1）；**可选落盘**（App 装配 `filesDir/todo/<sid>.json`，tmp+rename；**M8：落盘格式加 priority，旧盘缺省 MEDIUM**）+ **delete(sessionId) 删会话联动清内存+文件（2026-10-31）**；写入 = todo_write、读取 = todo_read 与聊天页进度卡
@@ -1364,6 +1373,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │           └── CharacterCardWriter.kt · Assistant(+私有书+私有正则)→角色卡 V2 JSON 导出序列化器（CharacterCardJsonParser.mapFields 读取面逐字镜像；Assistant→卡字段映射唯一出处 = AssistantCardMapper.toCardFields）：toJson/toPrettyJson 出 {spec:chara_card_v2, spec_version:"2.0" 字符串——ST 原生卡实证, data:{…}}（spec 键写给 ST、自家 parser 不读）；data 七键（2026-11-11 卡字段裁剪：系统指令/附加信息等九键退役），头像不在 V2 JSON（ST 图在 PNG chunk，JSON-only 导出丢头像、PNG 属二期）；character_book=私有书卡内嵌面（委托 StLorebookWriter.toCardBookJson，无私书不写键）、extensions.regex_scripts=StRegexWriter 数组（空则整键不写）
 │   │   └── src/test/               · JVM 单测（gradlew :core:domain:test；JUnit5 + kotlin-test）
 │   │       ├── java/com/mine/minechat/core/domain/
+│   │       │   ├── workspace/
+│   │       │   │   └── WorkspacePromptTest.kt · 验证显式宏、去重、目录作用域和权限失效
 │   │       │   ├── ChatSelectionTest.kt · restoreAssistant 让位三态判据契约单测 5 例（fake SelectionStore/SessionRepository，runBlocking；2026-10-15 根治首启空助手卡死）：空指针在会话操作后仍必灌（首启卡死回归用例）/ 预填猜测可被权威值纠偏（镜像漂移修正）/ 用户显式切换后不被盘上旧值覆盖 / 切回预填同值后不被旧盘值顶掉 / 深链确定意图不被覆盖
 │   │       │   ├── tool/
 │   │       │   │   ├── SubagentLiveBusTest.kt · 实时总线 4 例（修一/修三 2026-10-22）：思考段起点只记首 delta / 工具行起跑与结果两态 / 步边界快照替换清缓冲与工具行 / markEnded 清槽退出运行集
@@ -1998,6 +2009,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   └── WorkEnvTools.kt · workenvTools(engine, selection, assistantRepo, sessionRepo, events) 聚合函数（app ToolCatalog 唯一装配口，照 knowledgeTools 先例；十四实例共享同一 ctx，events 透传 ctx 供 bg_run 终态投事件）
 │   │       │   ├── WorkEnvPermissionEnvironment.kt · 工作区范围及设备授权状态
 │   │       │   ├── WorkEnvEngine.kt · 工作区与容器执行门面，持有后台作业注册表和应用私有 jobs 目录
+│   │       │   ├── WorkEnvWorkspaceSource.kt · 受授权项目根解析和运行环境取值
 │   │       │   ├── WorkEnvRepositoryImpl.kt · WorkEnvRepository 实现（Store 阻塞文件操作统一包 Dispatchers.IO；setRootfsId/getRootfsId 容器绑定两腿同 IO 调度；**引擎惰性**：构造收 `() -> WorkEnvEngine` + by lazy，次构造直收引擎给单测）
 │   │       │   ├── WorkEnvFileRepositoryImpl.kt · WorkEnvFileRepository 实现（用户侧 null/false 契约唯一收敛点：io(op){}——CancellationException 先重抛、其余异常收敛 null/false 并落 MineLog.w（TAG=WorkEnvRepo + 操作名）；delete/createEntry 收敛 Boolean、stats 兜零值、capabilities suspend+IO 调度（首调真 exec 多枚））
 │   │       │   └── di/WorkEnvModule.kt · workenvModule：WorkEnvEngine(androidContext()) 单例 + 三 domain 接口绑定（WorkEnvRepository〔`WorkEnvRepositoryImpl { get() }` 引擎惰性〕/ WorkEnvFileRepository / LinuxEnvRepository〔engine.linuxEnv 门面〕）+ ToolApprovalGate 单例（WorkEnvApprovalGate，workenv_shell 与 T17 弹窗 UI 消费同一实例）+ BackgroundJobCenter 单例（#70，feature:chat 后台中心消费）；AI 工具面 workenvTools 在 app ToolCatalog 现场组——工具实例持运行期选择态，对齐 knowledgeTools 先例
@@ -2105,11 +2117,13 @@ MineChat/  (D:\Mine\MineChat)
 │   │   └── src/
 │   │       ├── main/java/com/mine/minechat/core/skill/
 │   │       │   ├── SkillFrontmatter.kt · frontmatter 解析与模板（宽容子集：必填 name+description 单层 key: value，未知字段〔when_to_use/paths/license 等〕一律忽略；结构不符/缺必填 = 整条丢弃 null 绝不放行半残技能；description 1024 截断；template() 新建模板含引导正文；catalogLine 编目行）
+│   │       │   ├── ProjectSkills.kt · 发现项目 Skill 并解析其 YAML 目录字段
 │   │       │   ├── SkillRepositoryImpl.kt · SkillRepository 实现（skillsDir 文件系统即真相：目录 bundle `<name>/SKILL.md` + 平铺 `<name>.md` 双形态扫描；**create = mkdirs only——SKILL.md 不自动生成，用户详情页自建〔2026-11-10 用户裁定〕+ skillMdTemplate 模板口〔frontmatter 唯一权威〕**；tree 目录级浏览〔目录优先名称序〕；readText 1MB 上限；失败态一律 null/false + errorMessage 绝不抛；**路径守卫 = skillDir canonicalFile 前缀校验 + `..` 前缀入口拒**；sanitizeName 允许中文〔目录名即技能名〕拒分隔符/点开头；companion catalogDigest sha256 编目摘要〔L1 目录注入「变化才重发」判据，注入管线后续增量〕）
 │   │       │   └── tool/SkillTools.kt · skill_list（编目：name+description 分流表；**只列 SKILL.md 在场的可加载技能——缺它进编目只会误导模型命中后调 skill 失败**）+ skill(name)（SKILL.md 全文回传 = 显式注入零隐式管线；尾注指路 workenv skills/ 根读附属文件与 shell 跑脚本）+ skillTools(repo) 聚合口；组 = SKILL_TOOL_ID，审批默认 ALLOW（纯读；脚本执行走 workenv_shell 既有 ASK 闸）
 │   │       └── test/java/com/mine/minechat/core/skill/
 │   │           ├── SkillFrontmatterTest.kt · 解析契约 8 例（标准含未知字段宽容/缺 description 拒/缺 name 拒/无 frontmatter null/未闭合 null/模板回环/超长截断/编目行格式）
 │   │           ├── SkillRepositoryImplTest.kt · 仓库契约 11 例（创建只建目录+SKILL.md 自建全链/模板含 frontmatter/读 SKILL.md/技能缺席 null/撞名拒/非法名拒/../越界全拒〔入口一道守卫〕/删条目拒删根+整删/平铺形态/坏 frontmatter 降级描述仍列出/digest 稳定且敏感；@TempDir 真盘）
+│   │           ├── ProjectSkillsTest.kt · 验证标准布局、YAML 和目录作用域
 │   │           └── tool/SkillToolsTest.kt · 工具契约 4 例（空目录可读/编目+全文回传含 workenv 指路/缺技能 ❌/缺参 ❌ + 组断言）
 │   ├── renderengine/               · 渲染引擎（Android library · markdown 侧 vendored JetBrains/markdown，原包名 org.intellij.markdown = 可对上游 rebase，改动带 [MineChat patch] 标记，清单见 NOTICE.md；公式侧 latex-renderer 直接依赖不 vendor，com.hrm.* 唯一接触点 = latex/LatexEngine.kt）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]

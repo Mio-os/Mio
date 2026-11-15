@@ -228,4 +228,15 @@
     <string name="tools_web_search_available">可用</string>
     <string name="tools_web_search_off">已关闭</string>
     <string name="tools_web_search_unconfigured">待配置</string>
+    <string name="tools_workspace_invalid">工作区不可用</string>
+    <string name="tools_workspace_context">允许预设宏与 Skill 工具加载项目内容</string>
+    <string name="tools_workspace_rebind_hint">切换工作区会结束当前运行。聊天历史保留。</string>
+    <string name="tools_workspace_changing">正在停止并切换…</string>
+    <string name="tools_workspace_apply">应用</string>
+    <string name="tools_workspace_sources">项目来源</string>
+    <string name="tools_workspace_source_inactive">%1$s（当前预设未启用）</string>
+    <string name="tools_workspace_sources_empty">项目根没有可加载的指令或 Skill。</string>
+    <string name="tools_workspace_source_overridden">%1$s（同目录指令已覆盖）</string>
+    <string name="tools_workspace_source_unreadable">%1$s（不可读取、为空或超限）</string>
+    <string name="tools_workspace_source_limit">%1$s（引用达到上限）</string>
 </resources>

@@ -35,6 +35,10 @@ fun SessionLocalToolsBody(
     val showBindDialog by viewModel.showBindDialog.collectAsState()
     val workEnvs by viewModel.workEnvs.collectAsState()
     val showWorkEnvBindDialog by viewModel.showWorkEnvBindDialog.collectAsState()
+    val workDirectory by viewModel.workDirectory.collectAsState()
+    val workspaceChanging by viewModel.workspaceChanging.collectAsState()
+    val workspaceError by viewModel.workspaceError.collectAsState()
+    val workspaceSources by viewModel.workspaceSources.collectAsState()
     val imageModels by viewModel.imageModels.collectAsState()
     val showImageModelBindDialog by viewModel.showImageModelBindDialog.collectAsState()
 
@@ -54,6 +58,8 @@ fun SessionLocalToolsBody(
             workEnvs = workEnvs,
             onToggleTool = viewModel::onToggleTool,
             onBindWorkEnvClick = viewModel::onBindWorkEnvClick,
+            workDirectory = workDirectory,
+            onProjectSourcesClick = viewModel::openWorkspaceSources,
         )
         ImageToolsSection(
             config = shown,
@@ -83,8 +89,12 @@ fun SessionLocalToolsBody(
         WorkEnvBindDialog(
             workEnvs = workEnvs,
             currentId = shown.workenvId,
-            onSelect = viewModel::onWorkEnvSelect,
+            onSelect = { viewModel.onWorkEnvSelect(it, shown.workspaceContext || it != shown.workenvId) },
             onDismiss = viewModel::onWorkEnvBindDialogDismiss,
+            workspaceContext = shown.workspaceContext,
+            onContextSelect = viewModel::onWorkEnvSelect,
+            changing = workspaceChanging,
+            error = workspaceError,
         )
     }
     if (showImageModelBindDialog) {
@@ -94,5 +104,8 @@ fun SessionLocalToolsBody(
             onSelect = viewModel::onImageModelSelect,
             onDismiss = viewModel::onImageModelBindDialogDismiss,
         )
+    }
+    workspaceSources?.let {
+        com.mine.minechat.feature.tools.component.WorkspaceSourcesDialog(it, viewModel::closeWorkspaceSources)
     }
 }

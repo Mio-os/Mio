@@ -51,6 +51,8 @@ class ToolDispatcherImpl(
             permissionGrantId = identity.permissionGrantId,
             interactiveDelegation = identity.interactiveDelegation,
             callId = callId,
+            workspace = identity.workspace,
+            workspaceConfig = identity.workspaceConfig,
         )
         val decision = hooks.toolPreExecute(context)
         if (decision is ToolGateDecision.Deny) return denied(decision.reason)

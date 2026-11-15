@@ -144,13 +144,15 @@ class ChatGenerationRunner(
         val startedAt = System.currentTimeMillis()
         // sessionId 供记忆注入六宏的会话级池（{{memory_session}}/{{profile_session}}）——身份是唯一来源
         val sid = identity.sessionId
+        val workspaceConfig = sessionConfig ?: SessionConfig.of(assistant)
+        val workspace = promptAssembler.openWorkspace(sid, workspaceConfig)
         val stats = GenerationStatsCollector()
         // Workflow nodes own separate model sequences inside one outer Run.
         val runKnowledge = beforeRunKnowledge?.takeUnless { isolatedInbox }?.let { RunKnowledgeContext(it, identity) }
         val ports = ChatAgentPorts(
             scope = scope,
             assistant = assistant,
-            identity = identity,
+            identity = identity.copy(workspace = workspace, workspaceConfig = workspaceConfig),
             resolveTurn = resolveTurn,
             // ST 组装留在这里（消费者侧）：运行时只收「采样快照 + 扁平消息表」。
             // 每个 REQ 都现读助手行（角色卡/开场白）+ 会话行（配置/模型）后整包重拼——
@@ -167,8 +169,10 @@ class ChatGenerationRunner(
                     // 恒等于模型真能调到的（ZCode session_guidance 的查证式声明）。揭示后下一步自动开闸。
                     toolNames = cur.toolDefinitions.mapTo(HashSet()) { it.name },
                     beforeRunKnowledge = runKnowledge?.forAssembly(liveAssistant.id, cur.model.id),
+                    workspace = workspace,
+                    deferWorkspace = true,
                 )
-                ChatAgentPorts.AssembledPrompt(assembled.sampling, assembled.messages)
+                ChatAgentPorts.AssembledPrompt(assembled.sampling, assembled.messages, assembled.workspacePrompt)
             },
             chatStreamRepo = chatStreamRepo,
             toolDispatcher = toolDispatcher,

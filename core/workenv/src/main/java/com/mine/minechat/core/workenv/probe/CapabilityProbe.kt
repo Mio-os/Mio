@@ -119,7 +119,7 @@ class CapabilityProbe(
         null
     }
 
-    private companion object {
+    internal companion object {
         const val PROOT_EXEC_TOOL = "proot_exec"
         const val PROOT_LOADER_TOOL = "proot_loader"
     }

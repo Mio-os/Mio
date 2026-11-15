@@ -16,6 +16,9 @@ val workenvModule = module {
     single { WorkEnvEngine(androidContext()) }
     // 引擎惰性：仓库构造不拉引擎，避免启动期触盘
     single<WorkEnvRepository> { WorkEnvRepositoryImpl { get() } }
+    single<com.mine.minechat.core.domain.workspace.WorkspaceSource> {
+        com.mine.minechat.core.workenv.WorkEnvWorkspaceSource(get(), get())
+    }
     single<WorkEnvFileRepository> { WorkEnvFileRepositoryImpl(get()) }
     single<LinuxEnvRepository> { get<WorkEnvEngine>().linuxEnv }
     single<com.mine.minechat.core.domain.tool.PermissionEnvironmentSource> {

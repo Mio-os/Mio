@@ -164,7 +164,7 @@ val appModule = module {
             ) +
             memoryTools(get(), get()) +
             // 技能两件套（#72 M6 D8）：skill_list 编目 + skill 全文回传；附属文件走 workenv skills/ 根
-            skillTools(get()) +
+            skillTools(get(), get()) +
             // Mobile use 二十件（#82 M1+M2+M3）：无障碍通道 + 视觉通道 + ADB 通道（截图经 cacheDir 落盘回传模型；
             // 手势被拦截时 ADB input 兜底；adb_shell 危险模式走审批卡）
             mobileTools(get(), get(), get(), File(androidContext().cacheDir, "mobile_screenshot")) +
@@ -213,6 +213,9 @@ val appModule = module {
     single { PluginManager(File(androidContext().filesDir, "plugins"), File(androidContext().filesDir, "workenv/envs")) }
     // 技能仓库：filesDir/skills 文件系统即真相（全局资产，装一次跨工作区/会话共享）
     single<SkillRepository> { SkillRepositoryImpl(File(androidContext().filesDir, "skills")) }
+    single<com.mine.minechat.core.domain.workspace.WorkspaceSkillSource> {
+        com.mine.minechat.core.skill.ProjectSkills()
+    }
     // 各 feature 的 ViewModel 装配（路由与 ViewModel 驻留各自 feature 模块，app 壳只做汇聚）
     includes(
         chatModule, settingsModule, providerModule, assistantModule, dataDetailsModule, dataManageModule,

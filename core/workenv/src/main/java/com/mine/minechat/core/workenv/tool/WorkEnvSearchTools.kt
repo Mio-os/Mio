@@ -184,12 +184,7 @@ class WorkEnvGrepTool(
     ): ToolResultContent {
         val hits = outcome.hits
         if (hits.isEmpty()) return plain("没有匹配（engine=${outcome.engine}）")
-        // 根前缀回填（workspace 空、ext/、skills/）
-        val prefix = when {
-            resolved.skills -> "${RootResolver.SKILLS_PREFIX}/"
-            resolved.external -> "${RootResolver.EXT_PREFIX}/"
-            else -> ""
-        }
+        val prefix = resolved.prefix
         // 全量条目（content = 命中行；files/count = 聚合后的文件条目）
         val all: List<String> = when (mode) {
             MODE_CONTENT -> GrepPages.contextLines(hits, resolved.root, before, after, showNumbers, prefix)

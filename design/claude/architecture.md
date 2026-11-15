@@ -408,7 +408,9 @@ core/knowledge/src/main/java/com/mine/minechat/core/knowledge/
 
 ## 9. `core:workenv`（AI 工作环境引擎 · 文件面 + Linux 面）
 
-> 独立模块 + **文件系统即真相**存储（`filesDir/workenv/envs/<id>/{meta.json, files/}`，无 Room 桶、不碰主库——主库侧只有 assistant.workenv_id 软引用列（''=未绑定，删工作区不回清）；meta 损坏 = null 不抛；M2 全程主库零迁移）。能力分层：L0 纯 Kotlin 文件沙箱（PathGuard + 限额 + 原子写）/ L1 静态二进制伪装 `lib*.so` 进 jniLibs（ripgrep = grep 引擎，缺席自动回落 Kotlin；busybox+jq = 容器内 /opt/mcbin 农场消费；封装条款 ops.md §1.5）/ L2 proot LinuxEnv（**M2 已落地**：rootfs 全局共享单镜像〔Alpine 注册表代码写死 + sha256 硬验 + failover 四源〕、常驻会话 shell〔坏则降级单发〕、审批闸门〔挂起点内嵌工具 invoke，零管线改动〕；**默认 shell 只走 proot 容器**；**M6 原生 shell = 显式危险模式**：仅全文件授权 + 全局 + 无子集、独立审批键）。唯一暴露面 = 显式工具 `workenv_*` 十四件套（文件八件 + proot shell + 原生 shell + bg 四；结果只走 Tool.invoke 文本通道回炉，**零隐式注入 prompt 管线、与 ST 四件套零接触**，纪律对齐 core:knowledge）。UI 消费面：feature/workenv 三页 + feature/chat 审批弹窗（ShellApprovalDialog + ChatScreen ShellApprovalMount 接线）。权威方案档案：`design/功能/workenv/方案.md`（M1，冻结）+ `M2方案.md`；成品实现文档：`design/docs/工作环境实现.md`；二进制溯源登记：`core/workenv/NOTICE.md`；局部铁律另见 `core/workenv/CLAUDE.md`。
+项目根解析归 WorkEnv，支持私有根和显式选定的已授权外部子目录。会话绑定代次存现有配置 JSON。工作区契约与预设宏组装归 `core:domain/workspace`，实际项目文件读取归 WorkEnv，Skill 编目与激活归 `core:skill`。动态内容由有效预设摆位决定。详见 [工作环境实现](../docs/工作环境实现.md#101-会话项目根与动态宏)。
+
+> 独立模块 + **文件系统即真相**存储（`filesDir/workenv/envs/<id>/{meta.json, files/}`，无 Room 桶、不碰主库——主库侧只有 assistant.workenv_id 软引用列（''=未绑定，删工作区不回清）；meta 损坏 = null 不抛；M2 全程主库零迁移）。能力分层：L0 纯 Kotlin 文件沙箱（PathGuard + 限额 + 原子写）/ L1 静态二进制伪装 `lib*.so` 进 jniLibs（ripgrep = grep 引擎，缺席自动回落 Kotlin；busybox+jq = 容器内 /opt/mcbin 农场消费；封装条款 ops.md §1.5）/ L2 proot LinuxEnv（**M2 已落地**：rootfs 全局共享单镜像〔Alpine 注册表代码写死 + sha256 硬验 + failover 四源〕、常驻会话 shell〔坏则降级单发〕、审批闸门〔挂起点内嵌工具 invoke，零管线改动〕；**默认 shell 只走 proot 容器**；**M6 原生 shell = 显式危险模式**：仅全文件授权 + 全局 + 无子集、独立审批键）。执行由显式工具 `workenv_*` 十四件套提供（文件八件 + proot shell + 原生 shell + bg 四）。UI 消费面：feature/workenv 三页 + feature/chat 审批弹窗（ShellApprovalDialog + ChatScreen ShellApprovalMount 接线）。权威方案档案：`design/功能/workenv/方案.md`（M1，冻结）+ `M2方案.md`；成品实现文档：`design/docs/工作环境实现.md`；二进制溯源登记：`core/workenv/NOTICE.md`；局部铁律另见 `core/workenv/CLAUDE.md`。
 
 ```
 core/workenv/src/main/java/com/mine/minechat/core/workenv/

@@ -15,7 +15,7 @@ internal object SessionConfigPatch {
         "preset_id", "world_book_enabled", "referenced_worldbook_ids",
         "regex_enabled", "referenced_regex_script_ids",
         "local_tools", "enabled_mcp_tools",
-        "knowledge_base_id", "workenv_id", "image_model_id",
+        "knowledge_base_id", "image_model_id",
         "compress_model_id", "compress_trigger_percent", "compress_keep_percent", "compress_ratio",
         "run_mode", "flow_id",
         // 仅全局种子有语义（新建助手时带进 assistant.modelId）
@@ -51,7 +51,6 @@ internal object SessionConfigPatch {
         list("local_tools") { next.copy(localTools = it.distinct()) }
         list("enabled_mcp_tools") { next.copy(enabledMcpTools = it.distinct()) }
         str("knowledge_base_id") { next.copy(knowledgeBaseId = it) }
-        str("workenv_id") { next.copy(workenvId = it) }
         str("image_model_id") { next.copy(imageModelId = it) }
         str("compress_model_id") { next.copy(compressModelId = it) }
         int("compress_trigger_percent") { next.copy(compressTriggerPercent = it.coerceIn(0, 100)) }
@@ -75,7 +74,6 @@ internal object SessionConfigPatch {
         "local_tools" -> "本地工具组 id 数组（[] = 全关）"
         "enabled_mcp_tools" -> "MCP 工具 id 数组"
         "knowledge_base_id" -> "知识库 id（\"\" = 解绑）"
-        "workenv_id" -> "工作环境 id（\"\" = 解绑）"
         "image_model_id" -> "生图模型 id（\"\" = 解绑）"
         "compress_model_id" -> "压缩模型 id（\"\" = 未配置）"
         "compress_trigger_percent" -> "自动压缩触发百分比 0..100（0 = 关）"

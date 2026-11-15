@@ -7,6 +7,11 @@ import com.mine.minechat.core.model.PresetEntry
 import com.mine.minechat.core.model.RunSource
 import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.core.model.TokenUsage
+import com.mine.minechat.core.domain.workspace.WorkspaceFiles
+import com.mine.minechat.core.domain.workspace.WorkspaceRun
+import com.mine.minechat.core.domain.workspace.WorkspaceSource
+import com.mine.minechat.core.domain.workspace.WorkspaceText
+import com.mine.minechat.core.model.SessionConfig
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -41,6 +46,49 @@ class ToolGateEndToEndTest {
     // 提示词全文（system + user 所有文本块拼起来）。
     private fun promptOf(request: com.mine.minechat.core.model.ChatStreamRequest): String =
         request.messages.joinToString("\n") { it.texts.joinToString("\n") }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun `workspace macro values reach the provider only from the execution session preset`() = runTest {
+        val files = object : WorkspaceFiles {
+            override suspend fun directoryFor(path: String): String = ""
+            override suspend fun directories(path: String, limit: Int) = emptyList<String>()
+            override suspend fun read(path: String, limit: Int) =
+                if (path == "AGENTS.md") WorkspaceText(path, "project value {{user}}") else null
+            override suspend fun isCurrent() = true
+            override suspend fun environment(tools: Set<String>) = tools.sorted().joinToString()
+        }
+        val preset = gatedPreset().copy(entries = listOf(
+            PresetEntry(0, "environment", content = "{{cwd}} {{executionEnvironment}}"),
+            PresetEntry(1, "project", content = "{{project_agents}}"),
+            PresetEntry(2, "chatHistory", marker = true),
+        ))
+        val group = com.mine.minechat.core.domain.tool.WORKENV_TOOL_ID
+        val stack = buildTurnStack(
+            backgroundScope,
+            listOf(listOf(ChatStreamEvent.TextDelta("答"), done())),
+            preset = preset,
+            toolCatalog = StubToolCatalog(listOf(StubTool("workenv_glob", group))),
+            workspaceSource = object : WorkspaceSource {
+                override suspend fun open(sessionId: String, config: SessionConfig): WorkspaceRun {
+                    assertTrue(sessionId == "s1" && config.workenvId == "work-a")
+                    return WorkspaceRun(config, "/ext", files)
+                }
+            },
+        )
+        val session = stack.sessions.rows.getValue("s1")
+        stack.sessions.rows["s1"] = session.copy(config = SessionConfig(
+            presetId = preset.id, workenvId = "work-a", workspaceContext = true, localTools = listOf(group),
+        ))
+        val run = stack.kernel.submit(TurnRequest.Send("s1", listOf(ChatMessagePart.Text("hi"))))
+        runCurrent()
+        stack.kernel.await(run)
+        val request = stack.stream.requests.single()
+        val prompt = promptOf(request)
+        assertTrue("/ext ${request.tools.single().name}" in prompt)
+        assertTrue("project value {{user}}" in prompt)
+        assertTrue("MCWS" !in prompt)
+    }
 
     @Test
     fun `工具在场时提示词声明与该请求体工具表一致`() = runTest {

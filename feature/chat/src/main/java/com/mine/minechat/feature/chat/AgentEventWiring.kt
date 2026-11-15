@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 internal class AgentEventWiring(
     private val bus: AgentEventBus,
     private val programmatic: ChatProgrammaticTurns,
+    private val sessions: com.mine.minechat.core.domain.repository.SessionRepository,
 ) {
     // E3：消费协程移出主线程（Default）——主线程拥挤（滚动/重组高峰）不再威胁 16 格缓冲
     // （collect 块内零挂起，但调度器饿死时事件照样堆积）；drain 里 kernel.submit 是 synchronized，线程安全。
@@ -40,11 +41,15 @@ internal class AgentEventWiring(
         }
     }
 
-    private fun drain() {
+    private suspend fun drain() {
         val batch = synchronized(pending) {
             pending.toMap().also { pending.clear() }
         }
-        batch.forEach { (sessionId, events) ->
+        batch.forEach { (sessionId, queued) ->
+            val session = sessions.getById(sessionId) ?: return@forEach
+            val events = queued.filter { it.workspaceBindingId == null ||
+                it.workspaceBindingId == session.config?.workspaceBindingId.orEmpty() }
+            if (events.isEmpty()) return@forEach
             // 同批只要有子代理报告就按 SUBAGENT 归因（子代理是更具体的唤醒源）
             val source = if (events.any { it.source == AgentEvent.Source.SUBAGENT }) {
                 RunSource.SUBAGENT
@@ -55,6 +60,7 @@ internal class AgentEventWiring(
                 sessionId = sessionId,
                 parts = listOf(ChatMessagePart.Text(merge(events))),
                 source = source,
+                workspaceBindingId = events.firstNotNullOfOrNull { it.workspaceBindingId },
             )
         }
     }

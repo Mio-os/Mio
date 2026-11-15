@@ -30,7 +30,7 @@ class WorkEnvListFilesTool(
         name = TOOL_NAME,
         access = com.mine.minechat.core.model.ToolAccess.READ,
         description = "列出工作环境目录内容：返回 path 下的文件与子目录（目录以 / 后缀），" +
-            "path 省略 = 工作区根目录。路径三根：默认工作区；ext/ 前缀 = 外部目录（需开启）；" +
+            "path 省略 = 项目根目录。workspace/ 指向私有目录，ext/ 指向已授权外部目录；" +
             "skills/ 前缀 = 全局技能目录（可读可写）。单次最多 ${WorkEnvLimits.LIST_MAX_ENTRIES} 条。",
         inputSchema = buildJsonObject {
             put("type", "object")

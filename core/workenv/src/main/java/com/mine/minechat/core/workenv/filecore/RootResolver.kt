@@ -17,7 +17,15 @@ object RootResolver {
         val external: Boolean,
         // 命中全局技能根（skills/ 前缀）；跨根 move 判据用
         val skills: Boolean = false,
-    )
+        val qualifyWorkspace: Boolean = false,
+    ) {
+        val prefix: String get() = when {
+            external -> "$EXT_PREFIX/"
+            skills -> "$SKILLS_PREFIX/"
+            qualifyWorkspace -> "$WORKSPACE_PREFIX/"
+            else -> ""
+        }
+    }
 
     fun isExternal(raw: String): Boolean {
         val normalized = raw.trim().replace('\\', '/')
@@ -33,8 +41,13 @@ object RootResolver {
         resolve(workspace, external, null, raw)
 
     // skills = 全局技能根（app filesDir/skills；AI 可读可写的一等目录，与 workspace/ext 平级）
-    fun resolve(workspace: File, external: File?, skills: File?, raw: String): Resolved {
-        val normalized = raw.trim().replace('\\', '/')
+    fun resolve(workspace: File, external: File?, skills: File?, raw: String, defaultExternal: Boolean = false): Resolved {
+        val input = raw.trim().replace('\\', '/')
+        val unprefixed = input.removePrefix("/")
+        val normalized = when (unprefixed.substringBefore('/')) {
+            EXT_PREFIX, SKILLS_PREFIX, WORKSPACE_PREFIX -> unprefixed
+            else -> input
+        }
         if (isExternal(normalized)) {
             val root = external ?: throw WorkEnvFileException(
                 "未开启外部目录（工作区详情 → 配置 → 工作区拓展）",
@@ -52,7 +65,11 @@ object RootResolver {
             normalized.startsWith("$WORKSPACE_PREFIX/") -> normalized.removePrefix("$WORKSPACE_PREFIX/")
             else -> normalized
         }
-        return Resolved(workspace, rel, false)
+        if (defaultExternal && normalized.substringBefore('/') != WORKSPACE_PREFIX) {
+            val root = external ?: throw WorkEnvFileException("项目目录已失效，请重新选择。")
+            return Resolved(root, rel, true)
+        }
+        return Resolved(workspace, rel, false, qualifyWorkspace = defaultExternal)
     }
 
     // 外部根的结果回填 ext/ 前缀，保证 UI 与 AI 的相对路径一致
@@ -70,13 +87,9 @@ object RootResolver {
         hit.copy(relPath = "$SKILLS_PREFIX/${hit.relPath}")
 
     // 按解析结果统一回填前缀（ext/ 或 skills/；workspace 不带前缀）
-    fun prefix(entry: WorkEnvFileEntry, resolved: Resolved): WorkEnvFileEntry = when {
-        resolved.skills -> skillsPrefix(entry)
-        else -> prefix(entry, resolved.external)
-    }
+    fun prefix(entry: WorkEnvFileEntry, resolved: Resolved): WorkEnvFileEntry =
+        entry.copy(relPath = resolved.prefix + entry.relPath)
 
-    fun prefix(hit: GrepHit, resolved: Resolved): GrepHit = when {
-        resolved.skills -> skillsPrefix(hit)
-        else -> prefix(hit, resolved.external)
-    }
+    fun prefix(hit: GrepHit, resolved: Resolved): GrepHit =
+        hit.copy(relPath = resolved.prefix + hit.relPath)
 }

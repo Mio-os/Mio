@@ -66,8 +66,13 @@ class WorkEnvDetailViewModel(
     fun load(envId: String) {
         viewModelScope.launch {
             val env = workEnvRepo.getById(envId) ?: return@launch
+            val cwd = workEnvRepo.projectCwd(envId)
             _uiState.update {
-                it.copy(envId = env.id, name = env.name, createdAt = env.createdAt)
+                it.copy(
+                    envId = env.id, name = env.name, createdAt = env.createdAt,
+                    projectDirectory = env.projectDirectory,
+                    currentPath = cwd?.removePrefix("/") ?: it.currentPath,
+                )
             }
             browseController.refreshDir()
             browseController.refreshStats()
@@ -222,4 +227,17 @@ class WorkEnvDetailViewModel(
         extensionController.onDirectoryPicked(treeUri, path)
 
     fun onExtensionDirectoryClear() = extensionController.onDirectoryClear()
+
+    fun onExternalProjectChange(enabled: Boolean) {
+        val id = _uiState.value.envId
+        viewModelScope.launch {
+            if (workEnvRepo.setExternalProject(id, enabled)) {
+                val workspace = workEnvRepo.getById(id) ?: return@launch
+                _uiState.update {
+                    it.copy(projectDirectory = workspace.projectDirectory, currentPath = if (enabled) "ext" else "workspace")
+                }
+                browseController.refreshDir()
+            }
+        }
+    }
 }

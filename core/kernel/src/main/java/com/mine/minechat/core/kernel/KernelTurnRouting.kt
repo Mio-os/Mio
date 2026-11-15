@@ -113,4 +113,23 @@ internal class KernelTurnRouting(
     private fun rebuildParts(item: PendingInput): List<ChatMessagePart> =
         item.message.texts.map { ChatMessagePart.Text(it) } +
             item.message.images.map { ChatMessagePart.Image(it.url) }
+    fun view(sessionId: String, interrupted: Boolean): SessionView {
+        val running = active[sessionId]
+        val queued = queues[sessionId]?.size ?: 0
+        val rec = running?.let { records[it] }
+        return SessionView(
+            sessionId = sessionId,
+            state = when {
+                running != null -> SessionState.RUNNING
+                queued > 0 -> SessionState.QUEUED
+                else -> SessionState.IDLE
+            },
+            activeRunId = running,
+            queued = queued,
+            activeTurn = rec?.turn ?: 0,
+            activeStep = rec?.step ?: 0,
+            activeSource = rec?.source,
+            interrupted = running == null && interrupted,
+        )
+    }
 }

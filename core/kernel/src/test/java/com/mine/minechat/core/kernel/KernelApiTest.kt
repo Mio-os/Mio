@@ -18,7 +18,6 @@ import org.junit.jupiter.api.Test
 
 // 内核调度测试：runId / 排队 / 续跑 / 取消 / 跨会话并行 / turn+step 可见 / 来源透传 / 未装配可读失败。
 class KernelApiTest {
-
     // 可闸住的假执行体：挂起直到 gate 完成，用于观察"正在跑"。
     private class GateExecutor : TurnExecutor {
         val gate = CompletableDeferred<Unit>()
@@ -41,6 +40,31 @@ class KernelApiTest {
 
     private fun send(sid: String, source: RunSource = RunSource.USER) =
         TurnRequest.Send(sid, listOf(ChatMessagePart.Text("hi")), source)
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun `workspace reconfiguration waits for both runs and rejects old wakeups`() = runTest {
+        val gate = GateExecutor()
+        val kernel = kernel(backgroundScope, gate)
+        kernel.submit(send("parent"))
+        kernel.submit(send("child"))
+        runCurrent()
+        val ready = CompletableDeferred<Unit>()
+        val done = CompletableDeferred<Unit>()
+        val change = launch {
+            kernel.reconfigureSessions(setOf("parent", "child")) {
+                assertNull(kernel.observe("parent").value.activeRunId)
+                assertNull(kernel.observe("child").value.activeRunId)
+                ready.complete(Unit)
+                done.await()
+            }
+        }
+        ready.await()
+        assertEquals(false, kernel.submitWorkspaceEvent(send("parent", RunSource.JOB).copy(workspaceBindingId = "")))
+        done.complete(Unit)
+        change.join()
+        assertTrue(kernel.submitWorkspaceEvent(send("parent", RunSource.JOB).copy(workspaceBindingId = "new")))
+    }
 
     @Test
     fun `submit 返回 runId 且会话进入 RUNNING`() = runTest {

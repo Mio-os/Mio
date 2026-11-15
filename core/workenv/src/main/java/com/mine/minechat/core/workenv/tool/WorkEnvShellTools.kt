@@ -29,7 +29,7 @@ class WorkEnvShellTool(
         name = TOOL_NAME,
         access = com.mine.minechat.core.model.ToolAccess.SHELL,
         description = "在工作区的 Linux 环境（容器）内执行一条非交互 shell 命令。" +
-            "工作区文件挂载在 /workspace（默认工作目录）；开启工作区拓展后，外部目录挂载在 /ext" +
+            "私有文件挂载在 /workspace，已授权外部目录挂载在 /ext；默认 cwd 为当前项目根" +
             "（工作区与外部目录同时存在，互不覆盖）；全局技能目录挂载在 /skills" +
             "（技能脚本可原地执行，如 sh /skills/<技能名>/scripts/x.sh）；rg/jq/busybox 已在 PATH；" +
             "可用 apk add 装包但全局生效（共享底座，影响该环境所有会话）；" +
@@ -42,7 +42,7 @@ class WorkEnvShellTool(
                 buildJsonObject {
                     put("command", prop("shell 命令文本，如：ls -la /workspace"))
                     put("description", prop("这条命令要干什么的简短说明（≤60 字，审批卡展示用）"))
-                    put("cwd", prop("工作目录：容器内绝对路径，或相对 /workspace 的路径；缺省 /workspace"))
+                    put("cwd", prop("工作目录：容器内绝对路径或相对项目根的路径，省略时使用项目根"))
                     put("timeout_seconds", prop("超时秒数（$TIMEOUT_MIN_SECONDS..$TIMEOUT_MAX_SECONDS），缺省 $DEFAULT_TIMEOUT_SECONDS", type = "integer"))
                 },
             )
@@ -78,7 +78,7 @@ class WorkEnvShellTool(
         val result = ctx.engine.shell.executeAuthorized(
             envId = root.envId,
             command = command,
-            cwd = str(arguments, "cwd") ?: "",
+            cwd = root.shellCwd(str(arguments, "cwd")),
             timeoutMs = timeout * 1_000L,
             external = root.external,
         )

@@ -23,9 +23,24 @@ object DevPresets {
             text(5, "zcodeTools", "工具纪律", ZCODE_TOOLS),
             text(6, "zcodeContext", "上下文管理", ZCODE_CONTEXT),
             box(7, "worldInfoAfter", "世界书（后）"),
-            box(8, "chatHistory", "聊天历史"),
+            macro(8, "workenvEnvironment", "执行环境", "{{executionEnvironment}}"),
+            macro(9, "workenvInstructions", "项目指令", "{{project_instructions}}"),
+            macro(10, "workenvSkills", "可用技能", "{{skill}}"),
+            box(11, "chatHistory", "聊天历史"),
         ),
     )
+
+    fun addWorkspaceEntries(preset: TavernPreset): TavernPreset {
+        val entries = preset.entries.sortedBy { it.entryIndex }
+        val missing = createZcode().entries.filter { candidate ->
+            candidate.identifier.startsWith("workenv") &&
+                entries.none { it.identifier == candidate.identifier || it.content.contains(candidate.content, ignoreCase = true) }
+        }
+        if (missing.isEmpty()) return preset
+        val index = entries.indexOfFirst { it.identifier == "chatHistory" }.takeIf { it >= 0 } ?: entries.size
+        return preset.copy(entries = (entries.take(index) + missing + entries.drop(index))
+            .mapIndexed { position, entry -> entry.copy(entryIndex = position) })
+    }
 
     // 插件开发预设（2026-11-08 用户令；2026-11-09 改形：插件收窄为纯工具源，pages/UI DSL 退役）：
     // 模型照此自扩展工具面——在工作环境写目录，用户一键安装

@@ -27,6 +27,14 @@ class ChatSelection(
     private val _selectedSessionId = MutableStateFlow<String?>(null)
     val selectedSessionId: StateFlow<String?> = _selectedSessionId.asStateFlow()
 
+    val draftWorkspace = MutableStateFlow<com.mine.minechat.core.model.SessionConfig?>(null)
+
+    fun applyDraftWorkspace(config: com.mine.minechat.core.model.SessionConfig): com.mine.minechat.core.model.SessionConfig =
+        draftWorkspace.value?.let { draft ->
+            draftWorkspace.value = null
+            config.copy(workenvId = draft.workenvId, workspaceContext = draft.workspaceContext, workspaceBindingId = draft.workspaceBindingId)
+        } ?: config
+
     // 首帧预填的会话指针：权威校验失效时只撤销此值
     private var primedSessionId: String? = null
 
@@ -71,6 +79,7 @@ class ChatSelection(
         val from = _currentAssistantId.value
         // 同助手重复点击零查询零写盘早退
         if (id == from) return
+        draftWorkspace.value = null
         selectionTouched = true
         primedAssistantId = null // 用户显式切换 = 意图取代预填猜测（见 restoreAssistant 判据②）
         if (from.isNotBlank()) lastSessionByAssistant[from] = _selectedSessionId.value.orEmpty()

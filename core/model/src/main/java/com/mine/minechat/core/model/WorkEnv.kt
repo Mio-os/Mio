@@ -9,6 +9,7 @@ data class WorkEnv(
     val name: String,
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
+    val projectDirectory: String = "",
 )
 
 // 工作区内一个文件/目录条目（列表与搜索结果共用）；relPath 相对工作区根、`/` 分隔

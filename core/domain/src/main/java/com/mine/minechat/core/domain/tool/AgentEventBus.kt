@@ -11,6 +11,7 @@ data class AgentEvent(
     val text: String,
     // 生产者：子代理终局 = SUBAGENT，后台作业 = BACKGROUND；决定 kernel 的 RunSource。
     val source: Source = Source.BACKGROUND,
+    val workspaceBindingId: String? = null,
 ) {
     enum class Kind { FINISHED, FAILED }
     enum class Source { BACKGROUND, SUBAGENT }

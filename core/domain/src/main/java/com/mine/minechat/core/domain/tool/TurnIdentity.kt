@@ -16,4 +16,6 @@ data class TurnIdentity(
     val permissionGrantId: String? = null,
     val interactiveDelegation: Boolean = false,
     val offeredToolNames: Set<String>? = null,
+    val workspace: com.mine.minechat.core.domain.workspace.WorkspaceRun? = null,
+    val workspaceConfig: com.mine.minechat.core.model.SessionConfig? = null,
 )
