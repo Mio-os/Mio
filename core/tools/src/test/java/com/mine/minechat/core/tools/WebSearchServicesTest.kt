@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test
 
 class WebSearchServicesTest {
     @Test
-    fun `每条配置独立暴露和派发 总开关与实例开关即时生效`() = runBlocking {
+    fun `每条配置独立暴露和派发 实例开关即时生效`() = runBlocking {
         val zhipu = service("zhipu_search", WebSearchEngine.ZHIPU, "k1")
         val brave = service("brave_search", WebSearchEngine.BRAVE, "k2")
         val second = service("research_search", WebSearchEngine.BRAVE, "k3")
@@ -59,14 +59,14 @@ class WebSearchServicesTest {
         settings.setServiceEnabled(brave.id, false)
         assertEquals(listOf("zhipu_search", "research_search"), visible())
         assertTrue(dispatch(brave.toolName).isError)
-        settings.setEnabled(false)
-        assertEquals(emptyList<String>(), visible())
+        settings.setServiceEnabled(zhipu.id, false)
+        assertEquals(listOf("research_search"), visible())
         assertTrue(dispatch(zhipu.toolName).isError)
-        settings.setEnabled(true)
-        assertEquals(listOf("zhipu_search", "research_search"), visible())
+        settings.setServiceEnabled(brave.id, true)
+        assertEquals(listOf("brave_search", "research_search"), visible())
         withContext(ToolExposureContext(emptySet(), setOf(WEB_SEARCH_TOOL_ID))) {
             assertEquals(emptyList<String>(), visible())
-            assertTrue(dispatch(zhipu.toolName).isError)
+            assertTrue(dispatch(brave.toolName).isError)
         }
     }
 
@@ -75,9 +75,6 @@ class WebSearchServicesTest {
 
     private class Settings(initial: WebSearchSettings) : WebSearchSettingsRepository {
         override val settings = MutableStateFlow(initial)
-        override suspend fun setEnabled(enabled: Boolean) {
-            settings.value = settings.value.copy(enabled = enabled)
-        }
         override suspend fun setServiceEnabled(id: String, enabled: Boolean) {
             settings.value = settings.value.copy(services = settings.value.services.map {
                 if (it.id == id) it.copy(enabled = enabled) else it

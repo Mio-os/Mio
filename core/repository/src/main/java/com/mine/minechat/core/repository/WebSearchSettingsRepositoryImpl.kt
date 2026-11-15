@@ -9,6 +9,7 @@ import com.mine.minechat.core.model.WebSearchSettings
 import com.mine.minechat.core.model.WebSearchToolNamePattern
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 
@@ -36,8 +37,6 @@ internal class WebSearchSettingsRepositoryImpl(
         }
     }
 
-    override suspend fun setEnabled(enabled: Boolean) = update { it.copy(enabled = enabled) }
-
     override suspend fun setServiceEnabled(id: String, enabled: Boolean) = update { settings ->
         settings.copy(services = settings.services.map { if (it.id == id) it.copy(enabled = enabled) else it })
     }
@@ -54,7 +53,13 @@ internal class WebSearchSettingsRepositoryImpl(
 internal fun decodeWebSearchSettings(raw: String?): WebSearchSettings {
     if (raw == null) return WebSearchSettings()
     val node = Json.parseToJsonElement(raw).jsonObject
-    if ("connections" !in node && "defaultEngine" !in node) return Json.decodeFromString(raw)
+    if ("connections" !in node && "defaultEngine" !in node) {
+        val settings = Json.decodeFromJsonElement<WebSearchSettings>(JsonObject(node - "enabled"))
+        if (node["enabled"]?.let { Json.decodeFromJsonElement<Boolean>(it) } == false) {
+            return settings.copy(services = settings.services.map { it.copy(enabled = false) })
+        }
+        return settings
+    }
     val defaultEngine = node["defaultEngine"]?.let { Json.decodeFromJsonElement<WebSearchEngine?>(it) }
     val connections = node["connections"]?.let {
         Json.decodeFromJsonElement<Map<WebSearchEngine, WebSearchConnection>>(it)

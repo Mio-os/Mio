@@ -20,7 +20,6 @@ import com.mine.minechat.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.minechat.core.designsystem.component.EntityActionSheet
 import com.mine.minechat.core.designsystem.component.EntityCard
 import com.mine.minechat.core.designsystem.component.OptionPickerItem
-import com.mine.minechat.core.designsystem.component.PlainToggleRow
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.component.SheetAction
 import com.mine.minechat.core.designsystem.component.SingleOptionPickerDialog
@@ -40,7 +39,7 @@ fun WebSearchListScreen(
     viewModel: WebSearchListViewModel = koinViewModel(),
 ) {
     val settings by viewModel.state.collectAsStateWithLifecycle()
-    WebSearchListContent(settings, onBack, onAdd, onEdit, viewModel::onSetEnabled, viewModel::onRemove)
+    WebSearchListContent(settings, onBack, onAdd, onEdit, viewModel::onRemove)
 }
 
 @Composable
@@ -49,7 +48,6 @@ private fun WebSearchListContent(
     onBack: () -> Unit,
     onAdd: (WebSearchEngine) -> Unit,
     onEdit: (String) -> Unit,
-    onToggle: (Boolean) -> Unit,
     onRemove: (String) -> Unit,
 ) {
     var add by rememberSaveable { mutableStateOf(false) }
@@ -67,15 +65,10 @@ private fun WebSearchListContent(
         },
     ) {
         if (settings != null) {
-            PlainToggleRow(
-                label = stringResource(R.string.tools_web_search_enabled),
-                checked = settings.enabled,
-                onCheckedChange = onToggle,
-            )
             if (services.isEmpty()) Text(stringResource(R.string.tools_web_search_empty))
             Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                 services.forEach { service ->
-                    key(service.id) { SearchServiceCard(service, settings.enabled, onEdit) { menuId = service.id } }
+                    key(service.id) { SearchServiceCard(service, onEdit) { menuId = service.id } }
                 }
             }
         }
@@ -102,13 +95,11 @@ private fun WebSearchListContent(
 @Composable
 private fun SearchServiceCard(
     service: WebSearchService,
-    collectionEnabled: Boolean,
     onEdit: (String) -> Unit,
     onMore: () -> Unit,
 ) {
     val status = when {
         !service.enabled -> R.string.tools_web_search_off
-        !collectionEnabled -> R.string.tools_web_search_group_off
         !service.connection.configured -> R.string.tools_web_search_unconfigured
         else -> R.string.tools_web_search_available
     }
@@ -158,5 +149,5 @@ private fun SearchServiceActions(
 @Preview
 @Composable
 private fun WebSearchListPreview() {
-    MineChatTheme { WebSearchListContent(WebSearchSettings(), {}, {}, {}, {}, {}) }
+    MineChatTheme { WebSearchListContent(WebSearchSettings(), {}, {}, {}, {}) }
 }

@@ -129,6 +129,17 @@ class LocalToolsDetailViewModelTest {
     }
 
     @Test
+    fun `两条工具的描述各自防抖`() = runTest(mainDispatcher) {
+        val repo = FakeDescriptionRepository()
+        val vm = vm(FakeCatalog(emptyList()), repo)
+        advanceUntilIdle()
+        vm.onDescriptionChange("brave_search", "Brave")
+        vm.onDescriptionChange("exa_search", "Exa")
+        advanceUntilIdle()
+        assertEquals(mapOf("brave_search" to "Brave", "exa_search" to "Exa"), repo.setCalls.toMap())
+    }
+
+    @Test
     fun `间隔已满300ms的两次编辑共落两笔`() = runTest(mainDispatcher) {
         val repo = FakeDescriptionRepository()
         val vm = vm(FakeCatalog(listOf(tool("t1", "moegirl"))), repo)

@@ -6,6 +6,8 @@ import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.model.ToolSource
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,11 +31,12 @@ class LocalToolsDetailViewModel(
     private val _overrides = MutableStateFlow<Map<String, String>>(emptyMap())
     val overrides: StateFlow<Map<String, String>> = _overrides.asStateFlow()
 
-    private var saveJob: Job? = null
+    private val saveJobs = mutableMapOf<String, Job>()
 
     init {
         viewModelScope.launch {
-            _overrides.value = descriptionRepo.overrides.first()
+            val stored = descriptionRepo.overrides.first()
+            _overrides.update { stored + it }
         }
     }
 
@@ -42,13 +45,23 @@ class LocalToolsDetailViewModel(
         _tools.value = catalog.all().filter { it.definition.source == ToolSource.LOCAL && it.definition.group == groupId }
     }
 
+    override fun onCleared() {
+        val pending = saveJobs.keys.associateWith { _overrides.value.getValue(it) }
+        if (pending.isNotEmpty()) {
+            CoroutineScope(Dispatchers.IO).launch {
+                pending.forEach { (toolName, description) -> descriptionRepo.setOverride(toolName, description) }
+            }
+        }
+    }
+
     // 编辑某工具的「给模型的描述」：先即时回显，再防抖落盘。
     fun onDescriptionChange(toolName: String, text: String) {
         _overrides.update { it + (toolName to text) }
-        saveJob?.cancel()
-        saveJob = viewModelScope.launch {
+        saveJobs.remove(toolName)?.cancel()
+        saveJobs[toolName] = viewModelScope.launch {
             delay(300)
             descriptionRepo.setOverride(toolName, text)
+            saveJobs.remove(toolName)
         }
     }
 }

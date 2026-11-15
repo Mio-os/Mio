@@ -1,6 +1,5 @@
 package com.mine.minechat.feature.tools
 
-import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,10 +41,17 @@ private fun WebSearchSettingsContent(
     onSetEnabled: (Boolean) -> Unit,
 ) {
     val service = state.draft
-    SettingsPage(title = service?.connection?.engine?.label ?: "搜索服务", onBack = onBack) {
+    SettingsPage(
+        title = service?.connection?.engine?.label ?: "搜索服务",
+        onBack = onBack,
+        topBarActions = {
+            TextButton(onClick = onSave, enabled = service != null && !state.busy) {
+                Text(stringResource(R.string.tools_web_search_save))
+            }
+        },
+    ) {
         if (service != null) {
             SearchServiceFields(service, state.creating, state.busy, onEdit)
-            Button(onClick = onSave, enabled = !state.busy) { Text("保存") }
             TextButton(onClick = onTest, enabled = !state.busy && service.connection.configured) {
                 Text("测试连接（可能计费）")
             }
@@ -74,7 +80,6 @@ private fun SearchServiceFields(
         "工具标识符", service.toolName, { value -> onEdit { it.copy(toolName = value) } },
         readOnly = !creating, enabled = !busy,
     )
-    EditorTextField("给模型的描述", service.description, { value -> onEdit { it.copy(description = value) } }, enabled = !busy)
     val connection = service.connection
     if (connection.engine == WebSearchEngine.SEARXNG) {
         EditorTextField(

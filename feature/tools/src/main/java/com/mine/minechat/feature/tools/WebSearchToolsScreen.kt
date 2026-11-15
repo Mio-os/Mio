@@ -2,10 +2,10 @@ package com.mine.minechat.feature.tools
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.minechat.core.designsystem.component.EmptyStateHint
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
@@ -26,21 +27,26 @@ fun WebSearchToolsScreen(
     onBack: () -> Unit,
     onSettings: () -> Unit,
     viewModel: WebSearchListViewModel = koinViewModel(),
+    descriptionViewModel: LocalToolsDetailViewModel = koinViewModel(),
 ) {
     val settings by viewModel.state.collectAsStateWithLifecycle()
-    WebSearchToolsContent(settings, onBack, onSettings)
+    val overrides by descriptionViewModel.overrides.collectAsStateWithLifecycle()
+    WebSearchToolsContent(settings, overrides, onBack, onSettings, descriptionViewModel::onDescriptionChange)
 }
 
 @Composable
 private fun WebSearchToolsContent(
     settings: WebSearchSettings?,
+    overrides: Map<String, String>,
     onBack: () -> Unit,
     onSettings: () -> Unit,
+    onDescriptionChange: (String, String) -> Unit,
 ) {
     val tools = settings?.available.orEmpty()
     SettingsPage(
         title = stringResource(R.string.tools_web_search),
         onBack = onBack,
+        contentScrollable = tools.isNotEmpty(),
         topBarActions = {
             IconButton(onClick = onSettings) {
                 Icon(
@@ -51,19 +57,19 @@ private fun WebSearchToolsContent(
             }
         },
     ) {
-        if (settings != null && tools.isEmpty()) {
-            Text(stringResource(R.string.tools_web_search_no_tools))
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(Dimens.cardGroupItemSpacing)) {
-            tools.forEach { tool ->
-                key(tool.id) {
-                    ToolDescriptionCard(
-                        title = tool.toolName,
-                        value = tool.toolDescription,
-                        onValueChange = {},
-                        label = stringResource(R.string.tools_local_tool_description_label),
-                        readOnly = true,
-                    )
+        if (tools.isEmpty()) {
+            if (settings != null) EmptyStateHint(stringResource(R.string.tools_web_search_no_tools), Modifier.fillMaxSize())
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.cardGroupItemSpacing)) {
+                tools.forEach { tool ->
+                    key(tool.id) {
+                        ToolDescriptionCard(
+                            title = tool.toolName,
+                            value = overrides[tool.toolName] ?: tool.toolDescription,
+                            onValueChange = { onDescriptionChange(tool.toolName, it) },
+                            label = stringResource(R.string.tools_local_tool_description_label),
+                        )
+                    }
                 }
             }
         }
@@ -73,5 +79,5 @@ private fun WebSearchToolsContent(
 @Preview
 @Composable
 private fun WebSearchToolsPreview() {
-    MineChatTheme { WebSearchToolsContent(WebSearchSettings(), {}, {}) }
+    MineChatTheme { WebSearchToolsContent(WebSearchSettings(), emptyMap(), {}, {}, { _, _ -> }) }
 }

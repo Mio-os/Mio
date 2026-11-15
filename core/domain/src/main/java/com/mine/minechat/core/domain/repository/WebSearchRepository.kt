@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.Flow
 interface WebSearchSettingsRepository {
     val settings: Flow<WebSearchSettings>
     suspend fun save(service: WebSearchService, creating: Boolean)
-    suspend fun setEnabled(enabled: Boolean)
     suspend fun setServiceEnabled(id: String, enabled: Boolean)
     suspend fun remove(id: String)
 }

@@ -24,13 +24,12 @@ class WebSearchTools(
 ) {
     suspend fun registered(): List<Tool> {
         val snapshot = settings.settings.first()
-        return snapshot.services.map { WebSearchTool(it, snapshot.enabled, settings, search) }
+        return snapshot.services.map { WebSearchTool(it, settings, search) }
     }
 }
 
 private class WebSearchTool(
     private val service: WebSearchService,
-    private val collectionEnabled: Boolean,
     private val settings: WebSearchSettingsRepository,
     private val search: WebSearchRepository,
 ) : Tool {
@@ -45,7 +44,7 @@ private class WebSearchTool(
         access = ToolAccess.READ,
     )
 
-    override suspend fun isAvailable(): Boolean = collectionEnabled && service.enabled && service.connection.configured
+    override suspend fun isAvailable(): Boolean = service.available
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
         val raw = arguments["queries"] as? JsonArray

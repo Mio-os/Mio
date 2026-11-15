@@ -621,9 +621,9 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── AssistantLocalToolsViewModel.kt · 助手本地工具 VM（load + onToggleTool 即时 upsert + 三绑定流与换绑；#67：勾选 = 常驻组，写 Assistant.localTools；**v2：memoryAuto 开关已随三级闸门退役**）
 │           │   ├── SessionLocalToolsViewModel.kt · 会话·本地工具 VM（#54）：读写**当前会话 config 快照**（继承助手值，勾选语义 = 常驻，#67）；MCP 姊妹 VM 已退役；**v2：memoryAuto 生效值流与写口已随三级闸门退役**
 │           │   ├── SessionToolsBodies.kt · 会话级本地工具内容的**无页壳版**：`SessionLocalToolsBody`（**九分区**〔mobile M1：+ Mobile use；**2026-11-14 M2：+ 配置管理 AppConfigToolsSection**〕+ 三绑定弹窗；#67 终版——MCP body 已退役，会话不承载 MCP 配置）；展示链 config ?: fallbackConfig ?: SessionConfig()——结构首帧恒在同构占位，禁空→满裸弹（2026-11-06）+ **TaskToolsBody（2026-11-10 新，public：自动化任务工具页正文——同一套分区组件，绑定三回调传 null = 绑定行不渲染〔任务无资源存储位〕，数据面 = 任务 toolGroups 合成 config）**
-│           │   ├── WebSearchToolsScreen.kt · 网页搜索工具列表与设置入口
+│           │   ├── WebSearchToolsScreen.kt · 网页搜索工具列表、空态和工具描述编辑
 │           │   ├── WebSearchListScreen.kt · 搜索服务配置列表、厂商选择和删除菜单
-│           │   ├── WebSearchListViewModel.kt · 观察搜索集合配置、切换总开关和删除实例
+│           │   ├── WebSearchListViewModel.kt · 观察搜索服务配置与删除实例
 │           │   ├── WebSearchSettingsScreen.kt · 搜索服务的厂商配置与启用开关
 │           │   ├── WebSearchSettingsUiState.kt · 搜索连接草稿与测试状态
 │           │   ├── WebSearchSettingsViewModel.kt · 搜索连接保存、删除与试搜

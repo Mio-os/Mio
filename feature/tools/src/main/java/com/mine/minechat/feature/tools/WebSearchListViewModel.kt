@@ -12,10 +12,6 @@ import kotlinx.coroutines.launch
 class WebSearchListViewModel(private val repository: WebSearchSettingsRepository) : ViewModel() {
     val state: StateFlow<WebSearchSettings?> = repository.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    fun onSetEnabled(enabled: Boolean) {
-        viewModelScope.launch { repository.setEnabled(enabled) }
-    }
-
     fun onRemove(id: String) {
         viewModelScope.launch { repository.remove(id) }
     }
