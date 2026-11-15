@@ -1,6 +1,5 @@
 package com.mine.minechat.feature.automation
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -12,7 +11,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -35,14 +33,14 @@ fun AutomationTaskEditorScreen(
     onBack: () -> Unit = {},
     onSaved: () -> Unit = {},
     viewModel: AutomationEditorViewModel = koinViewModel(),
-    tools: @Composable (List<String>, (String, Boolean) -> Unit) -> Unit = { _, _ -> },
+    onOpenTools: (AutomationEditorViewModel) -> Unit = {},
 ) {
     remember(viewModel, taskId, fallback) { fallback?.takeIf { it.id == taskId }?.let(viewModel::seed); true }
     LaunchedEffect(taskId) { viewModel.load(taskId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     when (val s = state) {
         AutomationEditorState.Loading -> SettingsPage(title = "", onBack = onBack) {}
-        is AutomationEditorState.Ready -> EditorForm(s.task, anchorSessionId, onBack, onSaved, viewModel, tools)
+        is AutomationEditorState.Ready -> EditorForm(s.task, anchorSessionId, onBack, onSaved, viewModel, onOpenTools)
         AutomationEditorState.Missing -> SettingsPage(title = stringResource(R.string.automation_edit), onBack = onBack) {
             Text(stringResource(R.string.automation_task_missing))
         }
@@ -56,37 +54,20 @@ private fun EditorForm(
     onBack: () -> Unit,
     onSaved: () -> Unit,
     viewModel: AutomationEditorViewModel,
-    tools: @Composable (List<String>, (String, Boolean) -> Unit) -> Unit,
+    onOpenTools: (AutomationEditorViewModel) -> Unit,
 ) {
     val session by remember(viewModel, anchorSessionId) { viewModel.observeSession(anchorSessionId) }
         .collectAsStateWithLifecycle(initialValue = null)
     val models by viewModel.models.collectAsStateWithLifecycle()
     val presets by viewModel.presets.collectAsStateWithLifecycle()
-    val formKey = existing?.id ?: "new"
-    var name by rememberSaveable(formKey) { mutableStateOf(existing?.title.orEmpty()) }
-    var draft by remember(formKey, anchorSessionId) {
-        mutableStateOf(existing?.let { if (it.presetBindingRequired) it.copy(presetId = "") else it } ?: AutomationTask(
-            id = "", title = "", prompt = "",
-            anchorType = if (anchorSessionId == null) "GLOBAL" else "SESSION",
-            anchorId = anchorSessionId.orEmpty(),
-            execution = if (anchorSessionId == null) ExecutionKind.CHILD else ExecutionKind.DELIVER,
-        ))
-    }
-    var triggers by remember(formKey) { mutableStateOf(formStateOf(draft.triggers)) }
+    viewModel.initializeDraft(existing, anchorSessionId)
+    var name by viewModel::draftName
+    var draft by viewModel::draft
+    var triggers by viewModel::draftTriggers
     var choosingPreset by remember { mutableStateOf(false) }
-    var choosingTools by rememberSaveable { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
     val validPreset = presets.any { it.id == draft.presetId }
     val plan = draft.copy(triggers = buildTriggers(triggers).triggers)
-    if (choosingTools) {
-        BackHandler { choosingTools = false }
-        SettingsPage(title = stringResource(R.string.automation_tools_label), onBack = { choosingTools = false }) {
-            tools(draft.toolGroups) { group, enabled ->
-                draft = draft.copy(toolGroups = if (enabled) (draft.toolGroups + group).distinct() else draft.toolGroups - group)
-            }
-        }
-        return
-    }
 
     SettingsPage(
         title = stringResource(if (existing == null) R.string.automation_create else R.string.automation_edit),
@@ -149,7 +130,7 @@ private fun EditorForm(
             ConfigSection(
                 draft, models, models.firstOrNull { it.id == draft.modelId }?.displayName,
                 presets.firstOrNull { it.id == draft.presetId }?.name,
-                { draft = draft.copy(modelId = it) }, { choosingPreset = true }, { choosingTools = true },
+                { draft = draft.copy(modelId = it) }, { choosingPreset = true }, { onOpenTools(viewModel) },
             )
             PlainToggleRow(stringResource(R.string.automation_enabled), draft.enabled, { draft = draft.copy(enabled = it) })
             error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }

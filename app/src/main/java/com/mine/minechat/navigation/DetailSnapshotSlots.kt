@@ -57,4 +57,5 @@ class DetailSnapshotSlots {
     val networkLog = mutableStateOf<NetworkLogEntry?>(null)
     val workEnv = mutableStateOf<WorkEnv?>(null)
     val automationTask = mutableStateOf<AutomationTask?>(null)
+    val automationDraftEditor = mutableStateOf<com.mine.minechat.feature.automation.AutomationEditorViewModel?>(null)
 }

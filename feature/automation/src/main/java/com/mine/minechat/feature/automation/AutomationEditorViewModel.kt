@@ -1,5 +1,8 @@
 package com.mine.minechat.feature.automation
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.AssistantRepository
@@ -49,6 +52,29 @@ class AutomationEditorViewModel(
     private val presetRepo: PresetRepository,
     private val sessions: SessionRepository,
 ) : ViewModel() {
+
+    private var draftInitialized = false
+    internal var draft by mutableStateOf(AutomationTask("", "", "", anchorType = "GLOBAL", anchorId = ""))
+    internal var draftName by mutableStateOf("")
+    internal var draftTriggers by mutableStateOf(formStateOf(emptyList()))
+
+    internal fun initializeDraft(existing: AutomationTask?, anchorSessionId: String?) {
+        if (draftInitialized) return
+        draftInitialized = true
+        draft = existing?.let { if (it.presetBindingRequired) it.copy(presetId = "") else it }
+            ?: AutomationTask(
+                id = "", title = "", prompt = "",
+                anchorType = if (anchorSessionId == null) "GLOBAL" else "SESSION",
+                anchorId = anchorSessionId.orEmpty(),
+                execution = if (anchorSessionId == null) ExecutionKind.CHILD else ExecutionKind.DELIVER,
+            )
+        draftName = existing?.title.orEmpty()
+        draftTriggers = formStateOf(draft.triggers)
+    }
+
+    internal fun toggleDraftTool(group: String, enabled: Boolean) {
+        draft = draft.copy(toolGroups = if (enabled) (draft.toolGroups + group).distinct() else draft.toolGroups - group)
+    }
 
     private val _state = MutableStateFlow<AutomationEditorState>(AutomationEditorState.Loading)
     val state: StateFlow<AutomationEditorState> = _state.asStateFlow()

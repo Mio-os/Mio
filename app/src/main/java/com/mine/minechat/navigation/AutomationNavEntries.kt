@@ -3,10 +3,12 @@ package com.mine.minechat.navigation
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import com.mine.minechat.feature.automation.AutomationDraftToolsScreen
 import com.mine.minechat.feature.automation.AutomationScreen
 import com.mine.minechat.feature.automation.AutomationTaskDetailScreen
 import com.mine.minechat.feature.automation.AutomationTaskEditorScreen
 import com.mine.minechat.feature.automation.AutomationToolsScreen
+import com.mine.minechat.feature.automation.navigation.AutomationDraftToolsRoute
 import com.mine.minechat.feature.automation.navigation.AutomationRoute
 import com.mine.minechat.feature.automation.navigation.AutomationTaskEditorRoute
 import com.mine.minechat.feature.automation.navigation.AutomationTaskRoute
@@ -53,10 +55,19 @@ internal fun EntryProviderScope<NavKey>.automationEntries(
         AutomationTaskEditorScreen(
             taskId = null,
             anchorSessionId = key.anchorSessionId,
-            onBack = { backStack.removeLastOrNull() },
-            // 保存 = 弹回上一层（新建回列表、编辑回详情；详情从热流自动刷新）
-            onSaved = { backStack.removeLastOrNull() },
-            tools = { localTools, onToggleTool -> TaskToolsBody(localTools, onToggleTool) },
+            onBack = { slots.automationDraftEditor.value = null; backStack.removeLastOrNull() },
+            onSaved = { slots.automationDraftEditor.value = null; backStack.removeLastOrNull() },
+            onOpenTools = { editor ->
+                slots.automationDraftEditor.value = editor
+                backStack.add(AutomationDraftToolsRoute)
+            },
+        )
+    }
+    entry<AutomationDraftToolsRoute> {
+        AutomationDraftToolsScreen(
+            viewModel = slots.automationDraftEditor.value,
+            onBack = { slots.automationDraftEditor.value = null; backStack.removeLastOrNull() },
+            sections = { localTools, onToggleTool -> TaskToolsBody(localTools, onToggleTool) },
         )
     }
 }

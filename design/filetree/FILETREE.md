@@ -34,7 +34,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── EditorSessionNavDecorator.kt · **编辑会话清理装饰器**：用 `NavEntryDecorator.onPop` —— 触发条件 = 已离 Composition **且** 已不在 backStack（宿主被遮挡不清，真正 Pop 才清）；编辑器 Entry → `remove(sessionId)`，宿主 Entry → `removeByHost`
 │           │   ├── SessionToolsSlot.kt · 会话级工具内容 slot（会话配置整页·工具目标；#67 终版：只剩本地工具单页——MCP 分支已删）；VM 在页外创建缓存，内容 lambda 下传
 │           │   ├── NavContentKeys.kt · chat↔home 转场键定义与载体分流（2026-10-23 自 AppNavHost 拆出守 300 硬门）：ChatContentKey/HomeContentKey = 空壳 NavEntry 借库自己的 contentKey 缺省表达式（公式再改自动跟走，2026-10-14 事故防复发）+ homePopTo 判定（命中 HomePop 镜像载体否则 Pop + 哨兵日志）
-│           │   ├── DetailSnapshotSlots.kt · **详情页首帧兜底快照槽**（app 壳唯一持有，2026-11-10 全局铺开）：memoryFile/provider/model/worldBook/worldBookEntry/preset/presetEntry/regexScript/voiceProfile/flow/assistant/mcpServer/knowledgeBase/networkLog/workEnv/automationTask 十六槽——各列表点击「先写值再 push」、对应 entry 读值送屏，转场首帧即终态（根治「异步 load → 首帧空壳 → 数据帧裸弹」双拍，对齐工具页 2026-11-06 手法）；进程恢复槽空 = 回落旧异步路径
+│           │   ├── DetailSnapshotSlots.kt · 详情首帧快照，以及新建自动化工具子页持有的草稿引用。
 │           │   ├── ProviderNavEntries.kt · 提供商家族 entry 装配（列表 → 详情 → 模型编辑；自 SettingsNavEntries 拆出守 300 硬门，2026-11-10）：onProviderClick/onModelClick 带整对象、先写槽再 push，entry 读槽送 fallback（首帧即终态）
 │           │   ├── ToolsNavEntries.kt · 工具家族 entry 装配（mobile M1 自 SettingsNavEntries 拆出守 300 硬门，同 preference/skill delegate 手法）：toolsEntries(backStack, slots) = 工具集合/插件详情/本地工具/组详情（**onSettingsClick 按 groupId 分流：Hanime1 → Cookie 配置；Mobile use → 无障碍状态**）/MobileSettings（**M2：MediaProjection 授权 launcher 住本 entry——rememberLauncherForActivityResult + MobileCaptureController.start，feature 侧只收 onEnableCaptureClick 回调**）/HanimeSettings/MCP×2
 │           │   ├── HomeZoom.kt        · **Container Transform 同款**（2026-10-23 拍板，参照 AOSP TransitionAnimator/MDC MaterialContainerTransform，库拉于 D:\Mine）：pageVisibility（nav3 子转场，预测返回 seek 跟手）→ homeVisibility(zoomPair) + chatVisibility（时长反向）；**HomeZoomPane = morph 形状层**（bounds 自胶囊矩形〔含全圆角〕逐帧 lerp 至全屏、圆角归零——点的胶囊即动画第一帧；视窗式 clipPath 内容 + 形状内铺 surfaceContainerLow 底；Path 成员 rewind 复用）+ **ChatZoomPane = 交叉淡化旧侧**（跌破 0.4 全透明，纯 alpha RenderThread）+ TransitionInputBlocker；⚠ zoomPair 只能外部入参（nav3 拿不到转场目标态）
@@ -1011,7 +1011,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── AutomationScreen.kt · 全局与会话共用的任务卡片、来源徽标与删除入口。
 │           │   ├── AutomationViewModel.kt · 共享规则热流、会话范围解析与用户任务删除。
 │           │   ├── AutomationTaskViewModel.kt · 详情配置与工具页写入口，触发条件按类型更新。
-│           │   ├── AutomationEditorViewModel.kt · 编辑器 VM（**四参，2026-11-10 收口**）：Loading/Ready 两态加载 + 候选清单三流（assistants/models/presets，助手过滤系统代理、模型 chatSelectable）+ save 全量（`locked` = SYSTEM 身份守卫；编辑器对 SYSTEM 无入口，执行类型/范围/三件套的日常改动全走详情页）
+│           │   ├── AutomationEditorViewModel.kt · 新建任务草稿、工具选择、候选列表及保存。
 │           │   ├── AutomationTaskDetail.kt · 在任务详情直接编辑名称、触发条件和配置，提供继承来源详情。
 │           │   ├── AutomationTriggerCard.kt · 展示已配置条件，提供添加、编辑、移除和 CRON 计划时间。
 │           │   ├── AutomationTriggerDialogs.kt · 触发参数弹窗，分派指定日期、间隔、重复日程、CRON 与轮次编辑。
@@ -1019,12 +1019,13 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── AutomationSummary.kt · 人读摘要（executionLabel 两型 / scopeLabel / taskSummary「类型 · 范围 · 触发」——列表与详情底部共用）
 │           │   ├── AutomationConfigSections.kt · 新建与详情共用执行及模型、预设、工具配置。
 │           │   ├── AutomationToolsScreen.kt · **2026-11-10 新** 任务工具页（详情「配置 → 工具」→ 本页）：正文经 `sections` slot 注入（app 薄壳喂 feature:tools TaskToolsBody——禁止 feature 互依赖）；开关写 task.toolGroups
-│           │   ├── AutomationTaskEditor.kt · 按预设创建与编辑任务，配置区进入已有工具页。
+│           │   ├── AutomationDraftToolsScreen.kt · 新建任务草稿的工具选择页。
+│           │   ├── AutomationTaskEditor.kt · 新建任务配置表单，从工具路由返回时保留草稿与滚动位置。
 │           │   ├── AutomationEditorFields.kt · 编辑器「执行类型 + 范围」区（**两段 SegmentedChoiceRow ×2**〔主线程/子代理、指定助手/全部〕+ 助手目标弹层 SingleOptionPickerDialog；无解释文字）
 │           │   ├── AutomationEditorTriggerSections.kt · 新建和详情共用的触发条件编辑入口。
 │           │   ├── AutomationSchedulePickers.kt · 一次性日期和重复日程的 Material 3 日期时间弹窗。
 │           │   ├── AutomationTriggerForm.kt · 触发器表单纯函数：单档解析（H:mm 宽收归一；cron 由 nextMatch 实测；parseRounds 正整数）+ TriggerFormState/formStateOf/buildTriggers〔invalid 标记〕+ **TriggerKind/isEnabled/toggle〔开启就地补默认值〕/paramSummary** + triggerDescription/triggersDescription
-│           │   ├── navigation/AutomationRoute.kt · 设置与会话共用的规则列表、详情、编辑器和工具路由。
+│           │   ├── navigation/AutomationRoute.kt · 自动化列表、详情、新建、任务工具和新建草稿工具路由。
 │           │   └── di/AutomationFeatureModule.kt · automationFeatureModule：viewModelOf 三件（列表/详情族/编辑器——构造参数全 Koin 可解）
 │           └── res/values/strings.xml · 自动化页文案（执行类型两型 + 范围两档 + 六档触发 + 配置三行〔模型/预设/工具副标题 + 计数「N 个工具/未启用工具」〕+ 校验四条；解释性提示文案 2026-11-10 全数清除）
 │   └── globalconfig/               · 全局配置（三层配置 GLOBAL 层唯一入口：编辑 config_snapshot 的 scope=GLOBAL 行 = 新建助手的出厂种子，改它不回溯已有助手/会话；入口 = 设置›通用设置›偏好设置下方「全局配置·全局默认参数」；namespace com.mine.minechat.feature.globalconfig）

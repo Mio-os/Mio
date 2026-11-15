@@ -19,3 +19,6 @@ data class AutomationTaskEditorRoute(val taskId: String? = null, val anchorSessi
 // 任务工具子页（详情「配置 → 工具」）：七分区工具开关（正文 = feature:tools TaskToolsBody 经 app slot 注入）。
 @Serializable
 data class AutomationTaskToolsRoute(val taskId: String) : NavKey
+// 新建任务工具选择页，草稿由新建页的 ViewModel 持有。
+@Serializable
+data object AutomationDraftToolsRoute : NavKey

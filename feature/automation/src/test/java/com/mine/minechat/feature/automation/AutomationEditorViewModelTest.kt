@@ -178,4 +178,24 @@ class AutomationEditorViewModelTest {
         assertTrue(invalid)
         assertTrue(repo.store.value.isEmpty())
     }
+    @Test
+    fun `工具页修改保持新建草稿和其他参数`() = runTest(mainDispatcher) {
+        val vm = editorVm(AutomationViewModelTest.Repo())
+        vm.initializeDraft(existing = null, anchorSessionId = "s1")
+        vm.draftName = "每轮总结"
+        vm.draft = vm.draft.copy(presetId = "p1", modelId = "m1")
+        vm.draftTriggers = formStateOf(listOf(AutomationTrigger.Rounds(2)))
+
+        vm.toggleDraftTool("memory", true)
+        vm.initializeDraft(existing = null, anchorSessionId = "s1")
+
+        assertEquals("每轮总结", vm.draftName)
+        assertEquals("p1", vm.draft.presetId)
+        assertEquals("m1", vm.draft.modelId)
+        assertEquals("s1", vm.draft.anchorId)
+        assertEquals(listOf("memory"), vm.draft.toolGroups)
+        assertEquals(listOf(AutomationTrigger.Rounds(2)), buildTriggers(vm.draftTriggers).triggers)
+        vm.toggleDraftTool("memory", false)
+        assertTrue(vm.draft.toolGroups.isEmpty())
+    }
 }
