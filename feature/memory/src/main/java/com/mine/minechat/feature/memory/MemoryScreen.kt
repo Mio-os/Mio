@@ -1,12 +1,10 @@
 package com.mine.minechat.feature.memory
 
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -32,13 +30,10 @@ fun MemoryScreen(
     onFileClick: (MemoryFile) -> Unit,
     // 点沉淀会话行 → 进该 MEMORY 子会话页（app 壳接线 SubagentChatRoute）
     onOpenMemorySession: (String) -> Unit = {},
-    page: (@Composable (() -> Unit, @Composable ColumnScope.() -> Unit) -> Unit)? = null,
 ) {
     LaunchedEffect(Unit) { viewModel.bind(MemoryScope.global()) }
     val shownByCategory by viewModel.shownByCategory.collectAsStateWithLifecycle()
     val tab by viewModel.tab.collectAsStateWithLifecycle()
-    var restoredTab by rememberSaveable { mutableIntStateOf(tab) }
-    LaunchedEffect(Unit) { viewModel.onTabSelect(restoredTab) }
     val status by viewModel.consolidationStatus.collectAsStateWithLifecycle()
     val sessions by viewModel.memorySessions.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
@@ -76,13 +71,9 @@ fun MemoryScreen(
 
     AssistantMemoryContent(
         title = stringResource(R.string.memory_title),
-        page = page,
         shown = shownByCategory,
         tab = tab,
-        onTabSelect = { selected ->
-            restoredTab = selected
-            viewModel.onTabSelect(selected)
-        },
+        onTabSelect = viewModel::onTabSelect,
         onBack = onBack,
         onFileClick = onFileClick,
         onAddFile = { showCreateDialog = true },

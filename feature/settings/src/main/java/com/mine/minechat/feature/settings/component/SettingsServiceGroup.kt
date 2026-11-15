@@ -2,6 +2,7 @@ package com.mine.minechat.feature.settings.component
 
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.component.CardGroup
@@ -10,14 +11,37 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.settings.R
 
+// 设置页「服务配置」气泡：助手 / 提供商 / 提示注入聚合页 三个入口（无状态，只发回调）
 @Composable
-internal fun SettingsServiceGroup(onModelServicesClick: () -> Unit) {
-    CardGroup {
+internal fun SettingsServiceGroup(
+    onAssistantClick: () -> Unit,
+    onProviderClick: () -> Unit,
+    // 「提示注入」聚合页（预设 / 世界书 / 正则 三合一）
+    onPresetClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    CardGroup(
+        modifier = modifier,
+        title = { Text(stringResource(R.string.settings_section_service)) },
+    ) {
         settingsEntryItem(
-            onClick = onModelServicesClick,
+            onClick = onAssistantClick,
+            icon = AppIcons.Settings_Assistant,
+            headlineRes = R.string.settings_section_assistant,
+            supportingRes = R.string.settings_assistant_desc,
+        )
+        settingsEntryItem(
+            onClick = onProviderClick,
             icon = AppIcons.Settings_Model,
-            headlineRes = R.string.settings_model_services,
-            supportingRes = R.string.settings_model_services_desc,
+            headlineRes = R.string.settings_provider,
+            supportingRes = R.string.settings_provider_desc,
+        )
+        // 三件套合并成「提示注入」入口
+        settingsEntryItem(
+            onClick = onPresetClick,
+            icon = AppIcons.Settings_Preset,
+            headlineRes = R.string.settings_prompt_injection,
+            supportingRes = R.string.settings_prompt_injection_desc,
         )
     }
 }
@@ -25,5 +49,11 @@ internal fun SettingsServiceGroup(onModelServicesClick: () -> Unit) {
 @Preview(showBackground = true)
 @Composable
 private fun SettingsServiceGroupPreview() {
-    MineChatTheme { SettingsServiceGroup {} }
+    MineChatTheme {
+        SettingsServiceGroup(
+            onAssistantClick = {},
+            onProviderClick = {},
+            onPresetClick = {},
+        )
+    }
 }
