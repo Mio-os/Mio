@@ -907,7 +907,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── WorkEnvSafLaunchers.kt · SAF 导入/导出 launcher 接线（为主件守 200 行门）：OpenMultipleDocuments 多选（空回=用户取消静默；非空全读失败 → (0,0) 报失败文案）+ CreateDocument(zip) 两段式第二段；写入抛异常除报 snackbar 外落 MineLog.w；回调文案非组合位置用 context.getString
 │           │   │   ├── WorkEnvDetailDialogs.kt · 详情页删除确认弹窗宿主：文件条目三点动作弹层 WorkEnvFileActionSheet（EntityActionSheet 标准：删除 destructive 转确认、纯文字头〔文件无头像语义〕）+ 删文件/目录递归 ConfirmDeleteDialog（删整区弹窗已随设置页签退役，删除整区唯一入口 = 列表页三点，2026-11-11）；为主件守 200 行门；@Preview）
 │           │   │   ├── WorkEnvDetailContent.kt · 详情页无状态骨架（SettingsTabsPage + **配置/文件两页签分发**〔0=WorkEnvConfigTab / 1=WorkEnvFilesTab〕+ **底部药丸两侧动作圆随页签切换**〔配置页 = 详情 Workenv_Info/导出数据 Open_External〔Web「用其他应用打开」同款分享图标〕、文件页 = 返回上一级 Back〔atContainerRoot 禁用〕/新建 Add〕+ 顶栏导入图标〔tab==1〕+ 弹层挂载〔详情弹层 + 新建弹窗 = 公共 NewEntryDialog、页面局部态〕 + **M6 extensionActions 透传**）；@Preview 配置/文件各一枚
-│           │   │   ├── WorkEnvExtensionSection.kt · **M6「工作区拓展」分区**（配置页签底部）：开关①启用全文件访问（跳系统特殊权限/26–29 动态权限）、开关②原生 Android Shell（仅授权+全局+无子集可开）、气泡③限定工作目录（SAF OpenDocumentTree → takePersistable + 真实路径，长按清除）；UI 侧权限/路径查询 `ExtensionStorage.kt`
+│           │   │   ├── WorkEnvExtensionSection.kt · 项目目录选择与恢复、独立系统授权入口，以及工作区拓展的访问范围与原生 Shell 配置
 │           │   │   ├── WorkEnvExtensionController.kt · M6 拓展四字段的读/写/权限撤销清理（从 VM 拆出守 300 行门）
 │           │   │   ├── WorkEnvNameController.kt · 名称 300ms 防抖落库（从 VM 拆出守 300 行门）
 │           │   │   ├── WorkEnvListDialogs.kt · 列表页弹层/弹窗宿主：三点动作弹层 WorkEnvActionSheet（EntityActionSheet 标准：删除 destructive 转确认、首字头像头）+ 起名创建 WorkEnvCreateDialog + 删除 ConfirmDeleteDialog〔明示名+文件数〕；弹窗状态全来自 WorkEnvUiState、关闭共用 onDialogDismiss，弹层 menuFor = Screen 局部态；为主件守 200 行门；@Preview 创建一枚）
@@ -2036,7 +2036,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │           │   ├── HostBinFarmTest.kt · farm 三链接 4 例（全就位目标正确/缺席二进制跳过/幂等既有正确链接不重建/旧链接指错删了重建；后两例 Windows 无 symlink 权限环境性跳过，Android 侧归 T19）
 │   │           │   └── ShellExecutorPrepareTest.kt · 前置失败态 8 例（M3 绑定解析全列：工作区不存在/rootfs 未安装指路安装页/镜像损坏带原因/proot 缺席绝无裸跑宿主旁路/**空绑定解析默认容器〔'' 不是悬空〕/绑定指定容器按该容器解析/绑定悬空报可读错误指路重绑/默认容器无解析不误导**——全部在进程启动前抛 WorkEnvShellException 可读中文，JVM 零副作用；正向端到端归真机）
 │   │           ├── probe/RipgrepArgvTest.kt · argv 钉形 3 例（完整形态逐项/极简形态+减号开头 pattern 安坐 -e 后/filesArgv 两形态；纯函数不真跑 rg）
-│   │           ├── store/WorkEnvMetaTest.kt · meta 7 例（原子写往返+无残渣/损坏 = null/缺失或位置是目录 = null/未知字段容忍+toDomain 映射齐全/M1 旧 meta 无 rootfsId 读作空串且重写不 bump formatVersion/rootfsId 往返保真/**Store setRootfsId 改绑往返 + bump updatedAt + 不存在免动作（M3）**）
+│   │           ├── store/WorkEnvMetaTest.kt · 验证工作区元信息兼容、删除归属及项目目录与拓展挂载的独立性
 │   │           ├── tool/GrepPagesTest.kt · grep 后处理纯函数 6 例（M8 新增：分页跳过再截取/hasMore 两判据/content 行号开关与前缀回填/files 去重保序 + count 聚合/上下文行块现场读文件 + 块间 -- + 越界行缺失/文件缺失只剩命中行）
 │   │           └── tool/ShellResultTextTest.kt · shell 结果文本 6 例（成功结果行形态+尾空白裁剪/非零退出码原样回填不转失败/无输出占位/截断尾注限额明示/超时文本带部分输出供自纠/拒绝文本对方案契约+❌ 前缀归工具层）
 │   │       └── androidTest/java/com/mine/minechat/core/workenv/ · 真机冒烟 2 文件 6 例（T19 · 企业规定「UI 归用户自测、逻辑写成测试」落点；跑 :core:workenv:connectedDebugAndroidTest 或 am instrument 手动）

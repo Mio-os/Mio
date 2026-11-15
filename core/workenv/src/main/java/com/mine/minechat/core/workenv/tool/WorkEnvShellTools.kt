@@ -29,7 +29,7 @@ class WorkEnvShellTool(
         name = TOOL_NAME,
         access = com.mine.minechat.core.model.ToolAccess.SHELL,
         description = "在工作区的 Linux 环境（容器）内执行一条非交互 shell 命令。" +
-            "私有文件挂载在 /workspace，已授权外部目录挂载在 /ext；默认 cwd 为当前项目根" +
+            "项目目录挂载在 /workspace，已授权拓展目录挂载在 /ext；默认 cwd 为当前项目根" +
             "（工作区与外部目录同时存在，互不覆盖）；全局技能目录挂载在 /skills" +
             "（技能脚本可原地执行，如 sh /skills/<技能名>/scripts/x.sh）；rg/jq/busybox 已在 PATH；" +
             "可用 apk add 装包但全局生效（共享底座，影响该环境所有会话）；" +
@@ -81,6 +81,7 @@ class WorkEnvShellTool(
             cwd = root.shellCwd(str(arguments, "cwd")),
             timeoutMs = timeout * 1_000L,
             external = root.external,
+            project = root.dir,
         )
         return if (result.timedOut) {
             err(ShellResultText.timeout(timeout, result))

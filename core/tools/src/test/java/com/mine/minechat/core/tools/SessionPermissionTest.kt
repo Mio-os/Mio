@@ -49,13 +49,13 @@ class SessionPermissionTest {
     }
 
     @Test
-    fun `shared storage requires the correct shell lifetime and permission`() {
+    fun `workspace shell admission is independent of the optional shared storage mount`() {
         val shared = PermissionEnvironment(storage = SessionStorageAccess.SHARED, nativeShell = true)
         val shell = definition(ToolAccess.SHELL)
         val detached = definition(ToolAccess.ALWAYS_ASK).copy(name = "workenv_bg_run")
-        assertEquals(ToolAdmission.DENY, SessionToolPolicy.decide(SessionPermission.GUARDED, shell, shared))
+        assertEquals(ToolAdmission.ASK, SessionToolPolicy.decide(SessionPermission.GUARDED, shell, shared))
         assertEquals(ToolAdmission.ALLOW, SessionToolPolicy.decide(SessionPermission.FULL, shell, shared))
-        assertEquals(ToolAdmission.DENY, SessionToolPolicy.decide(SessionPermission.FULL, detached, shared))
+        assertEquals(ToolAdmission.ASK, SessionToolPolicy.decide(SessionPermission.FULL, detached, shared))
     }
 
     @Test

@@ -43,13 +43,13 @@
     <!-- M6 工作区拓展 -->
     <string name="workenv_extension_section">工作区拓展</string>
     <string name="workenv_extension_global">启用全文件访问</string>
-    <string name="workenv_extension_global_on">已授权：可访问共享存储全部目录（AI 默认仍在工作区，外部走 ext/）</string>
+    <string name="workenv_extension_global_on">已授权：拓展文件通过 /ext 访问，项目目录单独设置</string>
     <string name="workenv_extension_global_off">未授权：开启后去系统设置授予「所有文件访问」</string>
     <string name="workenv_extension_native">启用原生 Android Shell</string>
     <string name="workenv_extension_native_on">危险：以应用身份直接执行系统 shell</string>
     <string name="workenv_extension_native_blocked">不可用：需先开启全文件访问，且不能限定子集</string>
     <string name="workenv_extension_directory">限定外部目录（ext）</string>
-    <string name="workenv_extension_directory_hint">点击选择子目录，只收窄 ext/ 的范围；工作区 workspace 不受影响。长按清除</string>
+    <string name="workenv_extension_directory_hint">点击选择子目录，只收窄 /ext 的范围，项目目录不受影响。长按清除</string>
     <string name="workenv_extension_directory_all">全部共享存储（ext/）</string>
     <string name="workenv_extension_directory_none">未选择（仅工作区）</string>
     <string name="workenv_extension_need_global">请先开启并授权「全文件访问」</string>
@@ -139,6 +139,11 @@
     <string name="workenv_open_external_failed">没有可以打开此文件的应用</string>
     <string name="workenv_preview_clipped">文件过大，仅显示前 %1$d 个字符</string>
     <string name="workenv_project_directory">项目工作目录</string>
-    <string name="workenv_project_external">使用已授权的外部子目录</string>
-    <string name="workenv_project_unavailable">外部项目目录不可用，请重新选择或切回私有目录。</string>
+    <string name="workenv_project_pick">选择项目目录</string>
+    <string name="workenv_project_private">应用私有目录（/workspace）</string>
+    <string name="workenv_project_reset">恢复应用私有目录</string>
+    <string name="workenv_project_permission">授予 Android 文件权限</string>
+    <string name="workenv_project_permission_hint">仅在系统限制直接访问所选目录时需要。授权不会开启工作区拓展。</string>
+    <string name="workenv_project_pick_failed">无法直接访问这个目录。请检查 Android 文件权限，或选择设备上的其他本地目录。</string>
+    <string name="workenv_project_unavailable">项目目录不可用，请检查 Android 文件权限或重新选择。</string>
 </resources>

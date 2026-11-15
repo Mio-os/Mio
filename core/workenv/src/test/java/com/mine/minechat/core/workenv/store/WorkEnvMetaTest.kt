@@ -1,5 +1,10 @@
 package com.mine.minechat.core.workenv.store
 
+import com.mine.minechat.core.model.WorkEnvExtension
+import com.mine.minechat.core.workenv.WorkEnvEngine
+import com.mine.minechat.core.workenv.WorkEnvFileRepositoryImpl
+import com.mine.minechat.core.workenv.WorkEnvRepositoryImpl
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -71,6 +76,41 @@ class WorkEnvMetaTest {
         val rewritten = WorkEnvMetaIo.read(metaFile)!!
         assertEquals(1, rewritten.formatVersion)
         assertEquals("新名", rewritten.name)
+    }
+
+    @Test
+    fun `project directory survives changing or revoking the extension mount`() = runBlocking {
+        var granted = true
+        val shared = File(dir, "shared").apply { mkdir() }
+        val ext = File(shared, "unrelated").apply { mkdir() }
+        val project = File(shared, "project").apply { mkdir() }
+        File(project, "AGENTS.md").writeText("project rules")
+        File(ext, "ext.txt").writeText("extension files")
+        val engine = WorkEnvEngine(
+            File(dir, "minechat"), dir, { "test" },
+            allFilesGranted = { granted }, sharedRoot = { shared },
+        )
+        val repo = WorkEnvRepositoryImpl(engine)
+        val files = WorkEnvFileRepositoryImpl(engine)
+        val id = repo.create("Project").id
+        assertTrue(repo.setProjectDirectory(id, project.path))
+        assertEquals(project.canonicalFile, engine.roots(id)?.project)
+        assertNull(engine.roots(id)?.external)
+        assertEquals("/workspace", repo.projectCwd(id))
+        assertEquals(listOf("AGENTS.md"), files.listDir(id, "workspace")?.map { it.name })
+
+        repo.setExtension(id, WorkEnvExtension(global = true, path = ext.path))
+        assertEquals(ext.canonicalFile, engine.roots(id)?.external)
+        assertEquals(project.canonicalFile, engine.roots(id)?.project)
+        assertEquals(listOf("ext.txt"), files.listDir(id, "ext")?.map { it.name })
+        granted = false
+        assertNull(engine.roots(id)?.external)
+        assertEquals(listOf("AGENTS.md"), files.listDir(id, "workspace")?.map { it.name })
+
+        assertTrue(project.deleteRecursively())
+        assertNull(repo.projectCwd(id))
+        assertTrue(repo.setProjectDirectory(id, null))
+        assertEquals(engine.rootFor(id)?.canonicalFile, engine.roots(id)?.project)
     }
 
     @Test

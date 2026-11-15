@@ -80,9 +80,9 @@ class WorkEnvToolContext(
             ?: return Root.Err(err("绑定的工作环境已删除，请在会话工具设置中重新绑定。"))
         val roots = engine.roots(workenvId)
             ?: return Root.Err(err("绑定的工作环境已删除，请在会话工具设置中重新绑定。"))
-        if (roots.projectCwd == null) return Root.Err(err("项目目录已失效，请检查授权或重新选择。"))
+        val project = roots.project ?: return Root.Err(err("项目目录已失效，请检查授权或重新选择。"))
         val environment = roots.permissionEnvironment(workenvId).copy(bindingId = runtime.config.workspaceBindingId)
-        return Root.Ok(workenvId, roots.workspace, env.name, roots.external, roots.externalError, environment)
+        return Root.Ok(workenvId, project, env.name, roots.external, roots.externalError, environment)
     }
 
     suspend fun resolveRoot(call: ToolCallContext, shell: Boolean = false): Root {
@@ -106,9 +106,9 @@ class WorkEnvToolContext(
                 return Root.Err(err("目标目录有新的项目指令，请查看下一请求中的项目指令后重试。"))
             }
         }
-        if (environment.storage != SessionStorageAccess.SHARED || call.permission == SessionPermission.FULL) return root
-        val message = "当前会话权限不允许访问共享存储根。"
-        return if (shell) Root.Err(err(message)) else root.copy(external = null, externalError = message)
+        if (environment.storage != SessionStorageAccess.SHARED ||
+            (call.permission == SessionPermission.FULL && call.name != "workenv_bg_run")) return root
+        return root.copy(external = null, externalError = "当前工具或会话权限不允许访问共享存储根。")
     }
 
     // 三根路径解析：默认 workspace，`ext/...` 走外部，`skills/...` 走全局技能根；外部不可用 = 可读错误
@@ -116,7 +116,7 @@ class WorkEnvToolContext(
         if (RootResolver.isExternal(raw) && root.external == null) {
             throw WorkEnvFileException(root.externalError ?: "未开启外部目录（工作区详情 → 配置 → 工作区拓展）")
         }
-        return RootResolver.resolve(root.dir, root.external, engine.skillsDir, raw, root.projectCwd == "/ext")
+        return RootResolver.resolve(root.dir, root.external, engine.skillsDir, raw)
     }
 
     // 读本区拓展配置（原生 shell 用；工作区不存在 = null）

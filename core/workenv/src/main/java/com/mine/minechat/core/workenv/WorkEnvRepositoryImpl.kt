@@ -37,12 +37,11 @@ class WorkEnvRepositoryImpl(private val engineProvider: () -> WorkEnvEngine) : W
         engine.roots(id)?.projectCwd
     }
 
-    override suspend fun setExternalProject(id: String, external: Boolean): Boolean = withContext(Dispatchers.IO) {
-        val roots = engine.roots(id) ?: return@withContext false
-        val path = if (external) {
-            roots.extension.path.takeIf { it.isNotBlank() && roots.external != null } ?: return@withContext false
-        } else ""
-        engine.store.setProjectDirectory(id, path)
+    override suspend fun setProjectDirectory(id: String, directory: String?): Boolean = withContext(Dispatchers.IO) {
+        val path = if (directory == null) "" else
+            engine.readableDirectory(directory)?.path ?: return@withContext false
+        if (!engine.store.setProjectDirectory(id, path)) return@withContext false
+        engine.shell.shutdown()
         true
     }
 

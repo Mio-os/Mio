@@ -78,7 +78,8 @@ class WorkEnvFileRepositoryImpl(private val engine: WorkEnvEngine) : WorkEnvFile
     // 本区容器根视图（工作区不存在 = null）；外部根挂到虚拟 ext
     private fun viewFor(envId: String): ContainerRootView? {
         val envDir = engine.envDirFor(envId) ?: return null
-        return ContainerRootView(envDir, externalDir = engine.roots(envId)?.external)
+        val roots = engine.roots(envId) ?: return null
+        return ContainerRootView(envDir, filesDir = roots.project, externalDir = roots.external)
     }
 
     // IO 调度 + 异常收敛（null/false 契约唯一落点）：取消先重抛，其余异常收敛 null

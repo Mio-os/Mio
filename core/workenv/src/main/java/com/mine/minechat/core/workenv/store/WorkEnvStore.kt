@@ -46,12 +46,13 @@ class WorkEnvStore(private val baseDir: File) {
     fun extensionFor(id: String): WorkEnvExtension? = metaFor(id)?.extension
 
     @Synchronized
-    fun setProjectDirectory(id: String, path: String) {
-        val directory = envDirFor(id) ?: return
+    fun setProjectDirectory(id: String, path: String): Boolean {
+        val directory = envDirFor(id) ?: return false
         val file = directory.resolve(WorkEnvMetaIo.META_FILE_NAME)
-        val meta = WorkEnvMetaIo.read(file) ?: return
+        val meta = WorkEnvMetaIo.read(file) ?: return false
         WorkEnvMetaIo.writeAtomic(file, meta.copy(projectDirectory = path, updatedAt = System.currentTimeMillis()))
         bump()
+        return true
     }
 
     // 写工作区拓展配置（只动四个 ext 字段；meta 不存在 = 静默忽略）

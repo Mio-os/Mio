@@ -28,9 +28,11 @@ internal fun ComposerWorkspace(workspaceId: String, sessionId: String, onClick: 
     val label by produceState(initialValue = "", workspaceId, sessionId) {
         val environment = if (sessionId.isBlank()) flowOf(null) else permissions.observe(sessionId)
         combine(repository.workEnvs, environment) { list, current ->
-            val name = list.firstOrNull { it.id == workspaceId }?.name ?: return@combine invalid
+            val workspace = list.firstOrNull { it.id == workspaceId } ?: return@combine invalid
             val cwd = if (current?.workspaceId == workspaceId) current.projectCwd else repository.projectCwd(workspaceId)
-            "$name · ${cwd ?: invalid}"
+            val directory = workspace.projectDirectory.substringAfterLast('/').takeIf { it.isNotBlank() }
+            val label = if (cwd == null) invalid else directory?.let { "$it ($cwd)" } ?: cwd
+            "${workspace.name} · $label"
         }.collect { value = it }
     }
     AnimatedVisibility(label.isNotBlank()) {

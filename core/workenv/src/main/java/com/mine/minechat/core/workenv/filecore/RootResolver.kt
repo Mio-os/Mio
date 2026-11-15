@@ -3,7 +3,7 @@ package com.mine.minechat.core.workenv.filecore
 import com.mine.minechat.core.model.WorkEnvFileEntry
 import java.io.File
 
-// 三根虚拟路径解析：默认根 = 工作区 files/；外部根用 ext/ 前缀；全局技能根用 skills/ 前缀。
+// 三根虚拟路径解析：默认根 = 项目目录；外部根用 ext/ 前缀；全局技能根用 skills/ 前缀。
 // 只做「根 + 相对路径」拆分，越界校验仍归 FileOps（每根各自过 PathGuard）。
 object RootResolver {
 
@@ -17,23 +17,21 @@ object RootResolver {
         val external: Boolean,
         // 命中全局技能根（skills/ 前缀）；跨根 move 判据用
         val skills: Boolean = false,
-        val qualifyWorkspace: Boolean = false,
     ) {
         val prefix: String get() = when {
             external -> "$EXT_PREFIX/"
             skills -> "$SKILLS_PREFIX/"
-            qualifyWorkspace -> "$WORKSPACE_PREFIX/"
             else -> ""
         }
     }
 
     fun isExternal(raw: String): Boolean {
-        val normalized = raw.trim().replace('\\', '/')
+        val normalized = raw.trim().replace('\\', '/').removePrefix("/")
         return normalized == EXT_PREFIX || normalized.startsWith("$EXT_PREFIX/")
     }
 
     fun isSkills(raw: String): Boolean {
-        val normalized = raw.trim().replace('\\', '/')
+        val normalized = raw.trim().replace('\\', '/').removePrefix("/")
         return normalized == SKILLS_PREFIX || normalized.startsWith("$SKILLS_PREFIX/")
     }
 
@@ -41,7 +39,7 @@ object RootResolver {
         resolve(workspace, external, null, raw)
 
     // skills = 全局技能根（app filesDir/skills；AI 可读可写的一等目录，与 workspace/ext 平级）
-    fun resolve(workspace: File, external: File?, skills: File?, raw: String, defaultExternal: Boolean = false): Resolved {
+    fun resolve(workspace: File, external: File?, skills: File?, raw: String): Resolved {
         val input = raw.trim().replace('\\', '/')
         val unprefixed = input.removePrefix("/")
         val normalized = when (unprefixed.substringBefore('/')) {
@@ -65,11 +63,7 @@ object RootResolver {
             normalized.startsWith("$WORKSPACE_PREFIX/") -> normalized.removePrefix("$WORKSPACE_PREFIX/")
             else -> normalized
         }
-        if (defaultExternal && normalized.substringBefore('/') != WORKSPACE_PREFIX) {
-            val root = external ?: throw WorkEnvFileException("项目目录已失效，请重新选择。")
-            return Resolved(root, rel, true)
-        }
-        return Resolved(workspace, rel, false, qualifyWorkspace = defaultExternal)
+        return Resolved(workspace, rel, false)
     }
 
     // 外部根的结果回填 ext/ 前缀，保证 UI 与 AI 的相对路径一致

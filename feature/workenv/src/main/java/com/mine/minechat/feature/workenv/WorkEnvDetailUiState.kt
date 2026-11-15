@@ -61,6 +61,7 @@ data class WorkEnvDetailUiState(
     // 子集真实路径（空 = 不限定）。
     val extensionPath: String = "",
     val projectDirectory: String = "",
+    val projectAvailable: Boolean = true,
     // SAF 授权 URI。
     val extensionTreeUri: String = "",
     // 系统全文件权限当前是否真的授予（回页/回前台复核）。

@@ -19,20 +19,6 @@ class RootResolverTest {
     private val skills get() = File(dir, "skills")
 
     @Test
-    fun `external project root preserves explicit mounts and round trip prefixes`() {
-        val relative = RootResolver.resolve(workspace, external, skills, "src/A.kt", defaultExternal = true)
-        assertEquals(external, relative.root)
-        assertEquals("ext/src/A.kt", relative.prefix + relative.rel)
-        val internal = RootResolver.resolve(workspace, external, skills, "/workspace/src/A.kt", defaultExternal = true)
-        assertEquals(workspace, internal.root)
-        assertEquals("workspace/src/A.kt", internal.prefix + internal.rel)
-        assertEquals(skills, RootResolver.resolve(workspace, external, skills, "/skills/tools", defaultExternal = true).root)
-        assertThrows(WorkEnvFileException::class.java) {
-            RootResolver.resolve(workspace, null, skills, "src/A.kt", defaultExternal = true)
-        }
-    }
-
-    @Test
     fun `workspace 默认根与前缀形`() {
         val rel = RootResolver.resolve(workspace, null, null, "a/b.txt")
         assertEquals(workspace, rel.root)

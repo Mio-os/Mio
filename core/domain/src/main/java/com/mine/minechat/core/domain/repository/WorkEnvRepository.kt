@@ -25,7 +25,8 @@ interface WorkEnvRepository {
     // M6：写工作区拓展配置（只动 ext 四字段）
     suspend fun setExtension(id: String, extension: WorkEnvExtension) = Unit
 
-    suspend fun setExternalProject(id: String, external: Boolean): Boolean = false
+    // null 恢复私有项目根；外部拓展配置独立保存。
+    suspend fun setProjectDirectory(id: String, directory: String?): Boolean = false
 
     suspend fun projectCwd(id: String): String? = getById(id)?.let { "/workspace" }
 }

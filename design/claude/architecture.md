@@ -419,7 +419,7 @@ core/knowledge/src/main/java/com/mine/minechat/core/knowledge/
 
 ## 9. `core:workenv`（AI 工作环境引擎 · 文件面 + Linux 面）
 
-项目根解析归 WorkEnv，支持私有根和显式选定的已授权外部子目录。会话绑定代次存现有配置 JSON。工作区契约与预设宏组装归 `core:domain/workspace`，实际项目文件读取归 WorkEnv，Skill 编目与激活归 `core:skill`。动态内容由有效预设摆位决定。详见 [工作环境实现](../docs/工作环境实现.md#101-会话项目根与动态宏)。
+项目根解析归 WorkEnv，默认使用私有根，也可独立选择系统允许直接访问的本地目录。工作区拓展负责额外的 `/ext` 挂载。会话绑定代次存现有配置 JSON。工作区契约与预设宏组装归 `core:domain/workspace`，实际项目文件读取归 WorkEnv，Skill 编目与激活归 `core:skill`。动态内容由有效预设摆位决定。详见 [工作环境实现](../docs/工作环境实现.md#101-会话项目根与动态宏)。
 
 工作区资产由目录树 `filesDir/workenv/envs/<id>/` 持有，包括 `meta.json`、`files/`、`rootfs/` 和 `rootfs.meta.json`。项目根由 WorkEnv 解析，会话配置保存工作区引用和绑定代次。文件工具与 Shell 共享项目默认目录，`workspace/` 与可用的 `ext/` 可显式寻址。
 

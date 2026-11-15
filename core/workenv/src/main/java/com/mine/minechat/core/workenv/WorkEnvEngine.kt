@@ -81,7 +81,7 @@ class WorkEnvEngine(
             locator,
             store,
             abiProvider,
-            workspaceRoot = { roots(it)?.workspace ?: store.filesDirFor(it) },
+            workspaceRoot = { roots(it)?.project },
             externalRoot = { roots(it)?.external },
             skillsRoot = { skillsDir },
         )
@@ -93,20 +93,15 @@ class WorkEnvEngine(
     // 工作区文件根（envs/<id>/files/）；工作区不存在 = null
     fun rootFor(envId: String): File? = store.filesDirFor(envId)
 
-    // 双根：workspace 恒 files/；external = 外部根（未开启 = null，不可用时带可读错误）
+    // 项目根与拓展挂载分别解析。只有项目根决定 /workspace。
     data class Roots(
-        val workspace: File,
+        val project: File?,
         val external: File? = null,
         val externalError: String? = null,
         val extension: com.mine.minechat.core.model.WorkEnvExtension = com.mine.minechat.core.model.WorkEnvExtension(),
-        val projectDirectory: String = "",
     ) {
-        val project: File?
-            get() = if (projectDirectory.isEmpty()) workspace.takeIf { it.isDirectory }
-            else external.takeIf { extension.path == projectDirectory }
-
         val projectCwd: String?
-            get() = project?.let { if (projectDirectory.isEmpty()) "/workspace" else "/ext" }
+            get() = project?.let { "/workspace" }
     }
 
     // 双根解析；工作区不存在 = null。权限每次现查
@@ -114,35 +109,38 @@ class WorkEnvEngine(
         val meta = store.metaFor(envId) ?: return null
         val workspace = store.filesDirFor(envId) ?: return null
         val extension = meta.extension
-        val project = meta.projectDirectory
-        if (!extension.global && extension.path.isBlank()) return Roots(workspace, extension = extension, projectDirectory = project)
+        val project = readableDirectory(meta.projectDirectory.ifEmpty { workspace.path })
+        if (!extension.global && extension.path.isBlank()) return Roots(project, extension = extension)
         if (!allFilesGranted()) {
             return Roots(
-                workspace = workspace,
+                project = project,
                 external = null,
                 extension = extension,
-                projectDirectory = project,
                 externalError = "全文件访问权限未授予或已被撤销，请到 工作区详情 → 配置 → 工作区拓展 重新授权。",
             )
         }
         if (extension.path.isNotBlank()) {
-            val dir = runCatching { File(extension.path).canonicalFile }.getOrNull()
-            if (dir == null || !dir.isDirectory || !dir.canRead()) {
+            val dir = readableDirectory(extension.path)
+            if (dir == null) {
                 return Roots(
-                    workspace = workspace,
+                    project = project,
                     external = null,
                     extension = extension,
-                    projectDirectory = project,
                     externalError = "扩展目录不存在或不可访问：${extension.path}",
                 )
             }
-            return Roots(workspace, dir, extension = extension, projectDirectory = project)
+            return Roots(project, dir, extension = extension)
         }
         val shared = sharedRoot()
         if (shared == null || !shared.isDirectory) {
-            return Roots(workspace, externalError = "共享存储不可用（本机未挂载 /sdcard）", extension = extension, projectDirectory = project)
+            return Roots(project, externalError = "共享存储不可用（本机未挂载 /sdcard）", extension = extension)
         }
-        return Roots(workspace, shared, extension = extension, projectDirectory = project)
+        return Roots(project, shared, extension = extension)
+    }
+
+    internal fun readableDirectory(path: String): File? {
+        if (!File(path).isAbsolute) return null
+        return runCatching { File(path).canonicalFile }.getOrNull()?.takeIf { it.isDirectory && it.canRead() }
     }
 
     // 工作区整目录（envs/<id>/，含 rootfs/tmp）；不存在 = null

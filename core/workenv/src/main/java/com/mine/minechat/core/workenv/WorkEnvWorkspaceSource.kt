@@ -23,15 +23,14 @@ internal class WorkEnvWorkspaceSource(
     override suspend fun open(sessionId: String, config: SessionConfig): WorkspaceRun? =
         withContext(Dispatchers.IO) {
             val roots = engine.roots(config.workenvId) ?: return@withContext null
-            val root = roots.project?.canonicalFile ?: return@withContext null
+            val root = roots.project ?: return@withContext null
             val cwd = roots.projectCwd ?: return@withContext null
-            WorkspaceRun(config, cwd, ProjectFiles(sessionId, config, roots, root, cwd))
+            WorkspaceRun(config, cwd, ProjectFiles(sessionId, config, root, cwd))
         }
 
     private inner class ProjectFiles(
         private val sessionId: String,
         private val binding: SessionConfig,
-        private val roots: WorkEnvEngine.Roots,
         private val root: File,
         private val cwd: String,
     ) : WorkspaceFiles {
@@ -42,16 +41,20 @@ internal class WorkEnvWorkspaceSource(
                     live.workspaceBindingId != binding.workspaceBindingId ||
                     live.workspaceContext != binding.workspaceContext)) return@withContext false
             val current = engine.roots(binding.workenvId) ?: return@withContext false
-            current.projectCwd == cwd && current.project?.canonicalFile == root &&
-                (cwd != "/ext" || current.extension.treeUri == roots.extension.treeUri)
+            current.project == root
         }
 
         override suspend fun directoryFor(path: String): String? = withContext(Dispatchers.IO) {
+            val external = if (RootResolver.isExternal(path)) engine.roots(binding.workenvId)?.external else null
             val resolved = runCatching {
-                RootResolver.resolve(roots.workspace, roots.external, engine.skillsDir, path, cwd == "/ext")
+                RootResolver.resolve(root, external, engine.skillsDir, path)
             }.getOrNull() ?: return@withContext null
-            if (resolved.root.canonicalFile != root || resolved.skills) return@withContext null
-            val target = resolve(resolved.rel) ?: return@withContext null
+            if (resolved.skills) return@withContext null
+            val target = runCatching {
+                if (resolved.rel.isEmpty()) resolved.root.canonicalFile else PathGuard.resolve(resolved.root, resolved.rel)
+            }.getOrNull()
+                ?: return@withContext null
+            if (!PathGuard.isInside(root, target)) return@withContext null
             val directory = if (target.isDirectory) target else target.parentFile
             directory?.takeIf { PathGuard.isInside(root, it) }?.let { PathGuard.relativeTo(root, it) }
         }

@@ -27,7 +27,7 @@ internal class WorkEnvPermissionEnvironment(
         engine.store.changes,
     ) { _, _ -> get(sessionId) }.transformLatest { initial ->
         emit(initial)
-        if (initial.workspaceId.isNotBlank() && engine.store.extensionFor(initial.workspaceId)?.enabled == true) {
+        if (initial.workspaceId.isNotBlank() && engine.store.metaFor(initial.workspaceId)?.let { it.extension.enabled || it.projectDirectory.isNotBlank() } == true) {
             while (true) {
                 delay(1_000)
                 emit(get(sessionId))
@@ -54,5 +54,7 @@ internal fun WorkEnvEngine.Roots.permissionEnvironment(id: String): PermissionEn
         extension.global -> SessionStorageAccess.SHARED_UNAVAILABLE
         else -> SessionStorageAccess.NONE
     }
-    return PermissionEnvironment(id, storage, external?.path.orEmpty(), extension.nativeShell, projectCwd)
+    return PermissionEnvironment(
+        id, storage, external?.path.orEmpty(), extension.nativeShell, projectCwd, projectPath = project?.path.orEmpty(),
+    )
 }

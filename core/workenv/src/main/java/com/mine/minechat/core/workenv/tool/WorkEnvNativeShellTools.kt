@@ -79,7 +79,7 @@ class WorkEnvNativeShellTool(
         val command = str(arguments, "command") ?: return err("缺少命令参数 command。")
         val timeout = arguments["timeout_seconds"]?.jsonPrimitive?.intOrNull
             ?.coerceIn(TIMEOUT_MIN_SECONDS, TIMEOUT_MAX_SECONDS) ?: DEFAULT_TIMEOUT_SECONDS
-        val cwd = resolveCwd(root.dir, str(arguments, "cwd"))
+        val cwd = resolveCwd(root, str(arguments, "cwd"))
             ?: return err("工作目录不存在：${str(arguments, "cwd")}")
 
         val started = System.currentTimeMillis()
@@ -110,10 +110,16 @@ class WorkEnvNativeShellTool(
     }
 
     // cwd 允许绝对路径（native 模式可 cd 到任何授权目录）或相对当前根
-    private fun resolveCwd(root: File, raw: String?): File? {
-        if (raw.isNullOrBlank()) return root
-        val candidate = File(raw)
-        val target = if (candidate.isAbsolute) candidate else File(root, raw)
+    private fun resolveCwd(root: WorkEnvToolContext.Root.Ok, raw: String?): File? {
+        if (raw.isNullOrBlank()) return root.dir
+        val target = when {
+            raw == "/workspace" -> root.dir
+            raw.startsWith("/workspace/") -> File(root.dir, raw.removePrefix("/workspace/"))
+            raw == "/ext" -> root.external ?: return null
+            raw.startsWith("/ext/") -> File(root.external ?: return null, raw.removePrefix("/ext/"))
+            File(raw).isAbsolute -> File(raw)
+            else -> File(root.dir, raw)
+        }
         val canonical = runCatching { target.canonicalFile }.getOrNull() ?: return null
         return canonical.takeIf { it.isDirectory }
     }

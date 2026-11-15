@@ -86,6 +86,7 @@ class WorkEnvBgRunTool(
                         cwd = root.shellCwd(str(arguments, "cwd")),
                         timeoutMs = timeout * 1000L,
                         external = root.external,
+                        project = root.dir,
                     )
                 }
                 plain(BgResultText.started(job))

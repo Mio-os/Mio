@@ -26,9 +26,9 @@
 
 ## 共享存储和命令
 
-共享根需要 Android 全文件授权、工作区全局拓展和当前会话完全访问。带全局拓展的低档可以使用 `workspace/` 文件工具，App 注册的 proot 命令在低档拒绝使用全局工作区。原生 Shell 还检查工作区危险开关。设备限制见 [Android 共享存储权限](https://developer.android.com/training/data-storage/manage-all-files)。
+共享根需要 Android 全文件授权、工作区全局拓展和当前会话完全访问。低档按既有审批规则使用 `/workspace` 的文件工具与 proot 命令，不挂全局共享根。原生 Shell 还检查工作区危险开关。设备限制见 [Android 共享存储权限](https://developer.android.com/training/data-storage/manage-all-files)。
 
-会话 proot 命令使用单发进程与核准的挂载，退出及取消通过 `--kill-on-exit` 回收。proot 提供兼容性及挂载语义，命令仍以应用 UID 运行。独立后台命令逐次确认，共享存储工作区拒绝派发独立命令。后台查询、输出和停止按发起会话归属。
+会话 proot 命令使用单发进程与核准的挂载，退出及取消通过 `--kill-on-exit` 回收。proot 提供兼容性及挂载语义，命令仍以应用 UID 运行。独立后台命令逐次确认，可使用项目根及已限定的扩展子目录，不挂全局共享根。后台查询、输出和停止按发起会话归属。
 
 ## 机器验证
 

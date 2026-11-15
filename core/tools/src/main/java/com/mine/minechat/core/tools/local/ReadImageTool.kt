@@ -124,10 +124,15 @@ internal fun resolvePermittedImage(raw: String, bases: List<File>, call: ToolCal
     val allowsExternal = environment.storage == com.mine.minechat.core.model.SessionStorageAccess.SUBDIRECTORY ||
         (environment.storage == com.mine.minechat.core.model.SessionStorageAccess.SHARED &&
             call.permission == com.mine.minechat.core.model.SessionPermission.FULL)
-    val vfsPath = raw.startsWith("ext/")
-    val externalRoot = environment.externalPath.takeIf { allowsExternal && it.isNotEmpty() }?.let(::File)
-    val roots = if (vfsPath) listOfNotNull(externalRoot) else bases + listOfNotNull(externalRoot)
-    val file = resolveImageFile(raw.removePrefix(if (vfsPath) "ext/" else ""), roots)?.canonicalFile ?: return null
+    val project = environment.projectPath.takeIf { it.isNotEmpty() }?.let(::File)
+    val external = environment.externalPath.takeIf { allowsExternal && it.isNotEmpty() }?.let(::File)
+    val path = raw.removePrefix("/")
+    val (relative, roots) = when {
+        path.startsWith("ext/") -> path.removePrefix("ext/") to listOfNotNull(external)
+        path.startsWith("workspace/") -> path.removePrefix("workspace/") to listOfNotNull(project)
+        else -> raw to (listOfNotNull(project) + bases + listOfNotNull(external))
+    }
+    val file = resolveImageFile(relative, roots)?.canonicalFile ?: return null
     return file.takeIf { candidate -> roots.any { candidate.toPath().startsWith(it.canonicalFile.toPath()) } }
 }
 

@@ -32,7 +32,8 @@ internal data class WorkEnvExtensionActions(
     val onPermissionState: (Boolean) -> Unit = {},
     val onDirectoryPicked: (String, String?) -> Unit = { _, _ -> },
     val onDirectoryClear: () -> Unit = {},
-    val onExternalProjectChange: (Boolean) -> Unit = {},
+    val onProjectDirectoryPicked: (String?) -> Unit = {},
+    val onProjectDirectoryReset: () -> Unit = {},
 )
 
 @Composable
@@ -72,12 +73,31 @@ internal fun WorkEnvExtensionSection(
         }
     }
 
+    val projectLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) actions.onProjectDirectoryPicked(ExtensionStorage.resolveTreePath(context, uri))
+    }
+    fun requestAllFiles(enableExtension: Boolean) {
+        pendingEnableGlobal = enableExtension
+        val legacy = ExtensionStorage.legacyPermissions()
+        if (legacy.isEmpty()) {
+            val intent = ExtensionStorage.managementIntent(context)
+            runCatching { settingsLauncher.launch(intent) }.onFailure {
+                runCatching { context.startActivity(intent) }
+                afterPermission()
+            }
+        } else {
+            runCatching { permissionLauncher.launch(legacy) }.onFailure { afterPermission() }
+        }
+    }
+
     LaunchedEffect(uiState.extensionGlobal) {
         actions.onPermissionState(ExtensionStorage.isGranted(context))
     }
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(Dimens.spacingL)) {
-        WorkEnvProjectDirectory(uiState, actions.onExternalProjectChange)
+        WorkEnvProjectDirectory(
+            uiState, { projectLauncher.launch(null) }, actions.onProjectDirectoryReset, { requestAllFiles(false) },
+        )
         CardGroup(title = { Text(stringResource(R.string.workenv_extension_section)) }) {
             item(
                 headlineContent = { Text(stringResource(R.string.workenv_extension_global)) },
@@ -102,24 +122,7 @@ internal fun WorkEnvExtensionSection(
                             } else if (granted) {
                                 actions.onGlobalChange(true)
                             } else {
-                                pendingEnableGlobal = true
-                                val legacy = ExtensionStorage.legacyPermissions()
-                                if (legacy.isEmpty()) {
-                                    // 先 resolve 再兜底 catch，不让 ActivityNotFoundException 杀进程。
-                                    val intent = ExtensionStorage.managementIntent(context)
-                                    runCatching { settingsLauncher.launch(intent) }
-                                        .onFailure {
-                                            runCatching { context.startActivity(intent) }
-                                            pendingEnableGlobal = false
-                                            actions.onPermissionState(ExtensionStorage.isGranted(context))
-                                        }
-                                } else {
-                                    runCatching { permissionLauncher.launch(legacy) }
-                                        .onFailure {
-                                            pendingEnableGlobal = false
-                                            actions.onPermissionState(ExtensionStorage.isGranted(context))
-                                        }
-                                }
+                                requestAllFiles(true)
                             }
                         },
                     )
@@ -176,22 +179,37 @@ internal fun WorkEnvExtensionSection(
 }
 
 @Composable
-private fun WorkEnvProjectDirectory(state: WorkEnvDetailUiState, onChange: (Boolean) -> Unit) {
-    val external = state.projectDirectory.isNotBlank()
-    val available = state.allFilesGranted && state.extensionPath.isNotBlank()
+private fun WorkEnvProjectDirectory(
+    state: WorkEnvDetailUiState,
+    onPick: () -> Unit,
+    onReset: () -> Unit,
+    onRequestPermission: () -> Unit,
+) {
     CardGroup(title = { Text(stringResource(R.string.workenv_project_directory)) }) {
         item(
-            headlineContent = { Text(stringResource(R.string.workenv_project_external)) },
+            onClick = onPick,
+            headlineContent = { Text(stringResource(R.string.workenv_project_pick)) },
             supportingContent = {
-                Text(
-                    when {
-                        !external -> "/workspace"
-                        available && state.projectDirectory == state.extensionPath -> "/ext"
-                        else -> stringResource(R.string.workenv_project_unavailable)
-                    },
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+                    Text(state.projectDirectory.ifEmpty { stringResource(R.string.workenv_project_private) })
+                    if (!state.projectAvailable) {
+                        Text(stringResource(R.string.workenv_project_unavailable))
+                    }
+                }
             },
-            trailingContent = { Switch(external, onChange, enabled = available || external) },
         )
+        if (state.projectDirectory.isNotEmpty()) {
+            item(
+                onClick = onReset,
+                headlineContent = { Text(stringResource(R.string.workenv_project_reset)) },
+            )
+        }
+        if (!state.allFilesGranted) {
+            item(
+                onClick = onRequestPermission,
+                headlineContent = { Text(stringResource(R.string.workenv_project_permission)) },
+                supportingContent = { Text(stringResource(R.string.workenv_project_permission_hint)) },
+            )
+        }
     }
 }

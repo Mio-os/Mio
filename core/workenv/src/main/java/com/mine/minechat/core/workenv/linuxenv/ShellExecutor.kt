@@ -30,7 +30,7 @@ class ShellExecutor(
     private val locator: BinaryLocator,
     private val store: WorkEnvStore,
     private val abiProvider: () -> String,
-    // /workspace 恒工作区 files/；外部根挂 /ext（未开启 = null）；技能根挂 /skills（全局，null = 不挂）
+    // /workspace 挂载已选项目根；外部根挂 /ext（未开启 = null）；技能根挂 /skills（全局，null = 不挂）
     private val workspaceRoot: (String) -> File? = { store.filesDirFor(it) },
     private val externalRoot: (String) -> File? = { null },
     private val skillsRoot: () -> File? = { null },
@@ -76,8 +76,9 @@ class ShellExecutor(
         cwd: String,
         timeoutMs: Long,
         external: File?,
+        project: File,
     ): ShellResult = withContext(Dispatchers.IO) {
-        runOneShot(prepare(envId, cwd, external), command, timeoutMs)
+        runOneShot(prepare(envId, cwd, external, project), command, timeoutMs)
     }
 
     // 收割全部常驻会话（app 生命周期收口；幂等）
@@ -100,9 +101,13 @@ class ShellExecutor(
         val skillsDir: File?,
     )
 
-    private fun prepare(envId: String, rawCwd: String, external: File? = externalRoot(envId)): Prep {
-        val workspace = workspaceRoot(envId)
-        if (workspace == null || !workspace.isDirectory) {
+    private fun prepare(
+        envId: String,
+        rawCwd: String,
+        external: File? = externalRoot(envId),
+        workspace: File? = workspaceRoot(envId),
+    ): Prep {
+        if (workspace == null || !workspace.isDirectory || !workspace.canRead()) {
             throw WorkEnvShellException("工作环境不存在或已删除、扩展目录不可访问，或全文件权限已撤销，请检查工作区配置")
         }
         val envDir = store.envDirFor(envId)

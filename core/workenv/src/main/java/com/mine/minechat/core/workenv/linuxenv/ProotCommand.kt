@@ -6,7 +6,7 @@ import java.io.File
 // 系统目录 /dev /proc /sys 在场才绑（判据可注入供 JVM 单测）。
 object ProotCommand {
 
-    // 容器内工作区挂载点（= 宿主 envs/<id>/files/）
+    // 容器内项目目录挂载点；未另选时为本区 files/
     const val WORKSPACE_DIR = "/workspace"
 
     // 容器内外部根挂载点（公共存储根 / 子集目录；未开启 = 不存在）

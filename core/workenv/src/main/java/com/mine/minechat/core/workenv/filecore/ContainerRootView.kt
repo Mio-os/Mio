@@ -13,7 +13,7 @@ private const val BINARY_SNIFF_BYTES = 8192
 internal class ContainerRootView(
     private val envDir: File,
     private val rootfsDir: File = File(envDir, "rootfs"),
-    private val filesDir: File = File(envDir, "files"),
+    private val filesDir: File? = File(envDir, "files"),
     private val tmpDir: File = File(envDir, "tmp"),
     // 外部根（全局公共存储 / 子集）；null = 未开启
     private val externalDir: File? = null,
@@ -38,7 +38,7 @@ internal class ContainerRootView(
         val head = stack.firstOrNull()
         // 挂载点转发：/workspace/* → files/*，/tmp/* → tmp/*
         val (base, rest) = when (head) {
-            WORKSPACE -> filesDir to stack.drop(1)
+            WORKSPACE -> (filesDir ?: throw WorkEnvFileException("项目目录不可访问")) to stack.drop(1)
             TMP -> tmpDir to stack.drop(1)
             EXT -> (externalDir ?: File(rootfsDir, EXT)) to stack.drop(1)
             else -> rootfsDir to stack.toList()
@@ -68,7 +68,7 @@ internal class ContainerRootView(
         // 视图根注入挂载点（磁盘上不存在）；注入后与真实条目统一排序（文件夹优先 → 名称升序）
         val injected = when {
             atRoot -> buildList {
-                add(WorkEnvFileEntry(name = WORKSPACE, relPath = WORKSPACE, isDirectory = true))
+                if (filesDir != null) add(WorkEnvFileEntry(name = WORKSPACE, relPath = WORKSPACE, isDirectory = true))
                 add(WorkEnvFileEntry(name = TMP, relPath = TMP, isDirectory = true))
                 if (externalDir != null) {
                     add(WorkEnvFileEntry(name = EXT, relPath = EXT, isDirectory = true))

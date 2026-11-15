@@ -35,6 +35,7 @@ data class PermissionEnvironment(
     val nativeShell: Boolean = false,
     val projectCwd: String? = null,
     val bindingId: String = "",
+    val projectPath: String = "",
 )
 
 interface PermissionEnvironmentSource {

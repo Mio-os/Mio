@@ -46,6 +46,7 @@ internal object ExtensionStorage {
         }
 
     fun resolveTreePath(context: Context, uri: Uri): String? {
+        if (uri.authority != "com.android.externalstorage.documents") return null
         val docId = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull() ?: return null
         val volumeId = docId.substringBefore(':', "")
         val relative = docId.substringAfter(':', "").trim('/')

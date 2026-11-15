@@ -29,9 +29,6 @@ internal object SessionToolPolicy {
         if (access == ToolAccess.NATIVE && (environment.storage != SessionStorageAccess.SHARED || !environment.nativeShell)) {
             return ToolAdmission.DENY
         }
-        if (environment.storage == SessionStorageAccess.SHARED &&
-            (tool.name == "workenv_bg_run" || (mode != SessionPermission.FULL && access == ToolAccess.SHELL))
-        ) return ToolAdmission.DENY
         return decide(mode, tool, access)
     }
 
