@@ -18,18 +18,22 @@ import kotlinx.serialization.json.JsonPrimitive
 // 产物 = 规范 strict JSON 串（kotlinx JsonElement.toString），可直接喂渲染器。
 object A2uiEnvelopeReader {
 
-    /** 块体 → 已闭合信封的规范 JSON 串列表（未闭合尾部丢弃；烂元素截停） */
-    fun readClosed(body: String): List<String> {
+    data class Result(val envelopes: List<String>, val complete: Boolean)
+
+    /** 流式可使用已闭合的信封；complete 表示整个 JSON 块已读完。 */
+    fun read(body: String): Result {
         val trimmed = body.trimStart()
-        if (trimmed.isEmpty()) return emptyList()
-        val strict = ReadResult(trimmed)
-        if (!strict.stoppedAtMalformed) return strict.envelopes
+        val strict = Reader(trimmed)
+        val result = strict.read()
+        if (!strict.stoppedAtMalformed) return result
         // 弯引号愈合：严格段读了烂元素 → 拉直重读一次，两段取优（TS 同款两段式）
         val straightened = straightenQuotes(trimmed)
-        if (straightened == trimmed) return strict.envelopes
-        val healed = ReadResult(straightened)
-        return if (healed.envelopes.size >= strict.envelopes.size) healed.envelopes else strict.envelopes
+        if (straightened == trimmed) return result
+        val healed = Reader(straightened).read()
+        return if (healed.envelopes.size >= result.envelopes.size) healed else result
     }
+
+    fun readClosed(body: String): List<String> = read(body).envelopes
 
     /** part.raw → 块体（标签之间；开标签残缺时从 0 起，闭标签在场时截到其前） */
     fun blockBodyOf(raw: String): String {
@@ -48,52 +52,40 @@ object A2uiEnvelopeReader {
     internal class Malformed : RuntimeException()
     private class Unfinished : RuntimeException()
 
-    /** 一次读取的产物：已闭合信封串 + 是否截停在烂元素上（截断不算烂） */
-    private class ReadResult(text: String) {
-        val envelopes: List<String>
-        var stoppedAtMalformed: Boolean
-            private set
-
-        init {
-            val reader = Reader(text)
-            envelopes = reader.closedEnvelopes()
-            stoppedAtMalformed = reader.stoppedAtMalformed
-        }
-    }
-
     /** 递归下降读「近乎 JSON」的块体；未完成/烂元素都在元素边界截停（前面照收） */
     private class Reader(private val text: String) {
         private var i = 0
         var stoppedAtMalformed = false
             private set
 
-        /** 已闭合信封串；截停（未完成或烂元素）即返回已闭合前缀 */
-        fun closedEnvelopes(): List<String> {
+        /** 截停时返回已闭合前缀，并保留整个块的结束状态。 */
+        fun read(): Result {
             skipSpace()
-            if (atEnd()) return emptyList()
+            if (atEnd()) return Result(emptyList(), complete = false)
             if (peek() == '[') {
                 i++
                 val out = mutableListOf<String>()
                 while (true) {
                     skipSpace()
                     when {
-                        atEnd() -> return out // 数组未闭合：已闭合元素照收
+                        atEnd() -> return Result(out, complete = false)
                         peek() == ']' -> {
                             i++
-                            return out
+                            skipSpace()
+                            return Result(out, complete = atEnd())
                         }
                         peek() == ',' -> i++ // 愈合：元素间/尾逗号
                         else -> {
-                            val elem = readElement() ?: return out
+                            val elem = readElement() ?: return Result(out, complete = false)
                             out += elem
                         }
                     }
                 }
             }
             // 单对象形态
-            val elem = readElement() ?: return emptyList()
+            val elem = readElement() ?: return Result(emptyList(), complete = false)
             skipSpace()
-            return if (atEnd()) listOf(elem) else emptyList() // 对象后还有垃圾 → 整体不接受
+            return if (atEnd()) Result(listOf(elem), complete = true) else Result(emptyList(), complete = false)
         }
 
         /** 读一个完整信封元素；未完成/烂 → null（截停，前面已收的由调用方保留） */

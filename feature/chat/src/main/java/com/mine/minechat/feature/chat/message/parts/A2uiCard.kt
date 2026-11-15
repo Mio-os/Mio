@@ -47,14 +47,14 @@ internal fun A2uiCard(
     hazeState: HazeState?,
 ) {
     val streaming = LocalBodyStreaming.current
-    val envelopes = remember(part.raw) {
-        runCatching { A2uiEnvelopeReader.readClosed(A2uiEnvelopeReader.blockBodyOf(part.raw)) }
-            .getOrDefault(emptyList())
+    val result = remember(part.raw) {
+        runCatching { A2uiEnvelopeReader.read(A2uiEnvelopeReader.blockBodyOf(part.raw)) }.getOrNull()
     }
-    val rejected = host.rejected[ordinal] ?: false
+    val envelopes = result?.envelopes.orEmpty()
+    val invalidBody = part.closed && (result?.complete != true || envelopes.isEmpty())
 
     when {
-        rejected -> A2uiSourceBlock(part.raw, "⚠ 卡片格式被拒", hazeState)
+        host.rejected[ordinal] == true || invalidBody -> A2uiSourceBlock(part.raw, "⚠ 卡片格式被拒", hazeState)
         !streaming && !part.closed -> A2uiSourceBlock(part.raw, "⚠ 卡片未完成", hazeState)
         envelopes.isEmpty() -> A2uiPlaceholder(hazeState)
         else -> A2uiSurfaceHost(envelopes, partIndex, ordinal, host, hazeState)

@@ -2,6 +2,7 @@ package com.mine.minechat.core.a2ui
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 // 信封读取器单测：半截元素丢弃 / 渐进闭合数 / 愈合规则（尾逗号·裸换行·弯引号）/ 元素级隔离 / blockBodyOf
@@ -71,6 +72,34 @@ class A2uiEnvelopeReaderTest {
         // 第二个元素键没引号（烂）：第一个照收，之后截停
         val out = A2uiEnvelopeReader.readClosed("""[{"a":1},{b:2}]""")
         assertEquals(1, out.size)
+    }
+
+    @Test
+    fun extraQuoteAfterComponentTextLeavesOnlyTheStreamingPrefix() {
+        val body = """
+            [
+              {"createSurface":{"surfaceId":"s"}},
+              {"updateComponents":{"surfaceId":"s","components":[{"id":"root","component":"Text","text":"Hello",",
+              "variant":"body"}]}},
+              {"updateDataModel":{"surfaceId":"s","path":"/","value":{}}}
+            ]
+        """.trimIndent()
+
+        val broken = A2uiEnvelopeReader.read(body)
+        assertEquals(1, broken.envelopes.size)
+        assertFalse(broken.complete)
+
+        val corrected = A2uiEnvelopeReader.read(body.replace(",\",\n", ",\n"))
+        assertEquals(3, corrected.envelopes.size)
+        assertTrue(corrected.complete)
+    }
+
+    @Test
+    fun arrayMustCloseAndConsumeTheWholeBody() {
+        val prefix = """[{"createSurface":{"surfaceId":"s"}}"""
+        assertFalse(A2uiEnvelopeReader.read(prefix).complete)
+        assertFalse(A2uiEnvelopeReader.read("$prefix] trailing text").complete)
+        assertTrue(A2uiEnvelopeReader.read("$prefix] \n").complete)
     }
 
     @Test
