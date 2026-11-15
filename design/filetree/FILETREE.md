@@ -1828,7 +1828,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── SessionApprovalQueue.kt · 根会话单次审批队列与前台宿主
 │   │   │   ├── SessionPermissionController.kt · 会话授权、确认与在飞执行撤销
 │   │   │   ├── SessionToolPolicy.kt · 工具分类与三档准入矩阵
-│   │   │   ├── ToolDispatcherImpl.kt · 工具分发实现（**唯一执行入口 = 固定管道**）：查目录 → 策略 DENY → tools/pre-execute → invoke → post-execute → 出口 24K 截断；fail-closed 三律（未注册/DENY/ASK 无裁决；**禁用闸随 D7 于 2026-11-10 退役**）——#67：本地 100% 入池无组闸，MCP 准入靠 server 关断连清缓存兜底；**2026-11-14 B6：截断改保头保尾（头 20K + 「中段已截断」标记 + 尾 4K，总帽 24K 不变——对齐 DSH tool-result-pruner 的 head/tail 口径：尾部住着退出码/错误摘要/结论行，只保头会切掉信息密度最高的一段）**
+│   │   │   ├── ToolDispatcherImpl.kt · 工具执行入口，核对当前声明和目录可用性，运行 hook，再把 App 的准入交给会话权限服务；出口 24K 保头尾截断
 │   │   │   └── di/ToolModule.kt · toolModule：single<McpToolRegistry>（共享 OkHttpClient）/AgentHookBus（审批闸）/single<ToolDispatcher>（禁用集读口 = ToolSettingsRepository.disabledToolNames 现取，D7）
 │   │   └── src/test/java/com/mine/minechat/core/tools/
 │   │       ├── SessionPermissionTest.kt · 档位、确认归属、后台边界与撤销测试

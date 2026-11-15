@@ -20,7 +20,7 @@
 
 ### 策略与资源执行
 
-`ToolDispatcherImpl` 检查工具是否已声明、已注册且可用，并在进入权限控制器前处理工具定义的 `DENY`。同一个 `DENY` 也由 `SessionToolPolicy` 在模型可见工具过滤和准入判定中处理。现行生产分发在 `SessionPermissionController` 集中办理单次审批。
+模型返回的 `tool_call` 携带调用 ID、工具名与参数。`ToolDispatcherImpl` 核对工具是否已向模型声明、已注册且可用。App 在 `SessionPermissionController` 通过 `SessionToolPolicy` 判定准入，并按需办理单次审批。工具定义的 `DENY` 由会话策略判定，适用于工具声明过滤和调用前判权。独立构造且未接入会话权限服务的分发器按工具声明处理。
 
 已注册的 MCP 和插件工具在策略里统一归为 `UNKNOWN`，可见时逐次确认，包括只读用途的调用。计划模式只提供明确识别的可读工具。原生 Shell 与后台命令在完全访问档仍受专门策略约束。WorkEnv 再按实际绑定解析路径和挂载，外部根不可用或绑定改代时向本次调用返回原因。
 

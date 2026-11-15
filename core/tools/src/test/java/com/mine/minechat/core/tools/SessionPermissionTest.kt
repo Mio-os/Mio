@@ -178,6 +178,33 @@ class SessionPermissionTest {
     }
 
     @Test
+    fun `dispatcher delegates hard denial to the session policy when installed`() = fixture {
+        val tool = object : Tool {
+            override val definition = definition(ToolAccess.READ, ToolApprovalPolicy.DENY)
+            override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent =
+                ToolResultContent("unexpected invocation")
+        }
+        val catalog = object : com.mine.minechat.core.domain.tool.ToolCatalog {
+            override fun all() = listOf(tool)
+            override fun findByName(name: String) = tool.takeIf { it.definition.name == name }
+            override suspend fun refreshMCP(serverIds: List<String>) = Unit
+        }
+        val dispatcher = ToolDispatcherImpl(catalog, permissions = controller)
+        val name = tool.definition.name
+        val identity = com.mine.minechat.core.domain.tool.TurnIdentity(
+            "a", runSource = RunSource.USER, offeredToolNames = setOf(name),
+        )
+
+        controller.attachApprovalHost("a").use {
+            grant("a")
+            assertTrue(dispatcher.filterOffers(identity, listOf(tool.definition)).isEmpty())
+            val result = dispatcher.dispatch(name, JsonObject(emptyMap()), identity)
+            assertTrue(result.isError)
+            assertEquals("当前会话权限禁止此操作。", result.text)
+        }
+    }
+
+    @Test
     fun `approving a call does not approve the next one`() = fixture {
         controller.attachApprovalHost("a").use {
             repeat(2) {

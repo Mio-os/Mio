@@ -11,7 +11,7 @@ import com.mine.minechat.core.model.ToolResultContent
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 
-// 工具分发实现：唯一执行入口 = 固定管道「查目录 → 策略 → pre-invoke → invoke → post-invoke → 出口截断」。
+// 工具分发入口：查目录与可用性，运行前置 hook，再由会话权限服务决定是否执行。
 // 调用身份由生成链显式下传（TurnIdentity），此处快照进 ToolCallContext——不读协程环境。
 // Fail-closed：未注册 / 策略 DENY / ASK 且管道无人裁决，一律拒绝。
 // per-tool 禁用闸（D7）已于 2026-11-10 退役——工具存在即可被搜索与调用。
@@ -36,7 +36,10 @@ class ToolDispatcherImpl(
         if (identity.offeredToolNames?.contains(name) == false) return denied("当前运行未声明此工具")
         val tool = catalog.resolveTool(name) ?: return denied("未注册或未启用工具 '$name'")
         if (!tool.isAvailable()) return denied("此工具当前不可用")
-        if (tool.definition.approval == ToolApprovalPolicy.DENY) return denied("策略禁止工具 '$name'")
+        // 无会话权限服务的独立分发仍按工具声明处理。App 由会话权限服务统一判权。
+        if (permissions == null && tool.definition.approval == ToolApprovalPolicy.DENY) {
+            return denied("策略禁止工具 '$name'")
+        }
 
         val context = ToolCallContext(
             tool = tool,
