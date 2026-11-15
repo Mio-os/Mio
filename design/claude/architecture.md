@@ -6,17 +6,24 @@
 
 ---
 
-## 1. 项目定位
+## 1. 产品定位与边界
 
-**MineChat = Android 上的 Agent Harness（以 Agent 运行器为核心）**（Android / Kotlin / Jetpack Compose）。
+**MineChat 是 Android 上的 Agent Harness。产品边界是「触吾之所触，及吾之所及」。**
 
-- **核心 = Agent 运行器**：模型 + 工具面 + 执行沙盒 + 会话，构成一个能连续执行任务的 harness；`chat` 是它的**主界面（第一消费面）**，不是它的定义。
-- **提示词注入层 = 借鉴酒馆**：主流 harness 的提示词是写死骨架、改不了；MineChat 接 SillyTavern 四件套（预设 / 世界书 / 正则 / 角色卡）作为**可编辑注入 DSL** 的参照实现，行为以 ST 源码为最高参照（对拍立法已随 Agent 转型退役，见本节末）。
-- **角色扮演 = 产出场景之一**：不是产品目的，也不是能力天花板；提示词与工具面都归用户（见 `design/功能/Agent形态/方案.md` D7）。
-- **ST 边界 ≠ 产品边界**：四件套只是「注入层怎么接」的参照（历史档案 `design/功能/ST边界/方案.md`，立法已退役），不约束产品形态。
+- **触吾之所触**。把用户可接触并愿意交给 Agent 的环境接入运行时，例如工作区、知识库和设备上的能力。
+- **及吾之所及**。Agent 按用户目标组合工具，在交付的范围内持续执行，读取结果、决定下一步并交付成果。平台赋予 App 的能力是技术前提，用户交付的资源和动作范围是执行依据。
 
-核心链路（chat 面）：用户输入 → 提示词管线拼装 prompt → SSE 流式请求 → 逐字累积渲染 → 落库（消息树/可重生成）。
-harness 面（已投产）：会话 → Agent 回合 → 工具/沙盒 → 落库/投影（core:session / core:agent / core:kernel 三件套承载，见 §12–14）。
+### 1.1 执行主线
+
+用户任务或已配置的触发 → 内核调度 → Agent 回合 → 模型与工具交替执行 → 记录结果与状态投影。聊天是主要交互面，负责呈现运行状态、回复与结果。提示词组装是每步模型请求的一环，SillyTavern 四件套为可编辑提示词层提供参照，角色扮演是使用场景之一。
+
+### 1.2 授权与执行分工
+
+- 设计工具时先写清用户交付的资源和动作。已覆盖的动作应能连续执行。只有需要扩大交付范围、且任务确实需要该能力时，才就新增范围向用户请求授权。
+- 同一权限决定归执行入口的一处策略。工具发现和实际调用可以复用该策略，执行器负责按授权解析真实目标、核对当前资源是否仍在同一工作区、处理失败与取消。等待期间授权或目标发生变化时，在产生副作用前核对有效性。新增限制须能指向具体的权限变化、资源边界或执行契约。
+- 用户配置的定时、后台任务和子代理按自己的运行来源和授权范围执行。开发时由用户操作和验收 UI 的规定见 [ops.md](ops.md) §9，作用域是开发协作。App 内 Agent 的设备工具按产品授权执行。
+
+当前档位与逐次审批行为见 [Harness 会话权限实现](../docs/Harness会话权限实现.md)。旧版 ST 接入规则归 [历史方案档案](../功能/ST边界/方案.md)。
 
 ---
 
@@ -44,8 +51,9 @@ MineChat/
     ├── memory/         #   记忆引擎：独立桶 memory.db（文件库/会话现场卡/整理进度三表，scope 复合键天然三域）+ memory_* 四件工具（scope 缺省 assistant）+ 两路沉淀（会话路 = 卡+角色库双产物一次跑 / 全局路 = 跨会话 [stated]+/world/；M3 并二，方案 = design/功能/记忆/方案.md + M2方案.md + M3方案.md）
     ├── skill/          #   技能引擎：全局文件资产 filesDir/skills（Agent Skills 开放标准宽容子集）+ SkillRepository 实现 + skill/skill_list 工具（全文回传显式注入；成品文档 = design/docs/技能实现.md）
     ├── mobile/         #   手机自动化操控引擎（Mobile use）：AccessibilityService 薄壳 + MobileBridge + mobile_* 二十件工具（感知/手势/控件/wait_for + 视觉通道 + ADB 通道）；方案 = design/功能/MobileUse/方案.md
-    ├── automation/    #   自动化引擎：事件/时间触发（cron）→ Safety 闸门 → RunEngine → run 记录；内置系统任务（记忆沉淀等）经 TaskRunner 接口接入
+    ├── automation/    #   自动化引擎：手动、时间、轮次触发 → AutomationOrchestrator → 投递、子代理或内置任务 → run 记录；内置系统任务（记忆沉淀等）经 TaskRunner 接口接入
     ├── renderengine/   #   渲染引擎：vendored JetBrains/markdown（原包名 + CJK 强调/表格/货币补丁）+ 公式适配层 latex/（huarangmeng/latex，见 §6）
+    ├── editor/         #   公共文本编辑器：分块编辑、编码与格式识别、语法着色
     ├── highlight/      #   代码语法高亮：自研轻量词法扫描器（无状态线性扫描 + 每语言一文件；2026-10-05 退役 vendored 树，纯 Kotlin JVM 零依赖，5 门语言；历史见其 NOTICE.md）
     ├── a2ui/           #   A2UI 愈合器（自研独立可删位）：流分裂器 + 信封读取器两纯函数件（哨兵常量住 core:model；官方出 Kotlin Agent SDK 时整删换 adapter，见 §2.1）
     ├── repository/     #   数据：仓库「实现」（实现 domain 接口 + Mappers，汇聚 database/datastore/network）
@@ -66,20 +74,21 @@ MineChat/
 | `core:kernel` | 运行调度壳：提交/排队/取消/observe/运行态落盘恢复，循环经 LoopFactory 注入（见 §14） | 认识任何业务端口、碰 Android |
 | `core:flow` | 流程引擎：FlowGraph DAG 链调度（FlowEngine/Validator/Normalizer），节点协作与历史取段经宿主注入接口 | 碰 Android/UI、绕过 FlowGraphValidator 直跑 |
 | `core:audio` | 录音能力：AudioSource 接口 + AudioRecorder（WAV 封装，纯协程） | 碰 Android/项目模块（零依赖叶子） |
-| `core:automation` | 自动化引擎：事件/时间触发 → Safety 闸门 → AutomationRunEngine → run 记录；编排不关心任务具体做什么 | 碰 Android/UI、绕过闸门直跑 |
+| `core:automation` | 自动化引擎：处理任务启停、触发来源和派发，记录运行结果；系统任务经 TaskRunner 接入 | 放 UI、在编排器内实现任务业务 |
 | `core:plugin` | 插件引擎：Rhino 沙箱（互操作关死 + ClassShutter 全拒 + 指令预算 + 墙钟超时 + 白名单桥 = 宿主能力唯一暴露面）+ manifest 解析校验 + PluginManager 安装门（zip-slip 守卫/干跑/撞名拒装）+ 插件工具（ToolSource.PLUGIN，审批默认 ASK） | 碰 Android、开放 Java 互操作、生产路径使用无守卫形态（UnguardedRhino 仅测试引用）、绕过安装门直写 plugins 目录 |
 | `core:database` | Room 数据库/实体/DAO（实体为纯 Room + String） | 依赖 core:model、放 UI |
 | `core:datastore` | DataStore 设置底层读写（Settings/Selection） | 依赖 database/network、放 UI |
 | `core:network` | 网络请求：SSE 流式 + 远端模型目录 + 嵌入/精排 + 图像生成 + 语音 ASR/TTS 客户端 + 抓包采集（debug/：拦截器 + 响应体三通管 + 环形缓冲） | 依赖 repository、放 UI |
 | `core:tools` | 工具引擎：MCP 客户端（JSON-RPC/会话）+ 本地工具组（WebGrab 网页抓取 / agent 控制与后台任务 / goal·todo·schedule / ask_user / present / 会话检索·工具检索 / 图像生成·识图 / moegirl·hanime）+ ToolCatalog/ToolDispatcher 实现 | 依赖 app/feature、放 UI |
 | `core:knowledge` | 知识库引擎（RAG 形态 A）：knowledge.db 三表 Room + 切块/嵌入/余弦检索/精排 + search_knowledge 工具 + 知识库两仓库实现 | 依赖 app/feature、放 UI、碰主库 |
-| `core:workenv` | AI 工作环境引擎（文件面 M1 + Linux 面 M2 + M6 拓展）：L0 文件沙箱（PathGuard/限额/原子写）+ L1 静态二进制（ripgrep / busybox·jq 容器农场）+ L2 proot LinuxEnv（rootfs 安装链 + 常驻会话 shell + 审批闸门）+ **M6 工作区拓展（全局全文件权限 / 子集目录 / 原生 shell 危险模式；activeRoot 统一工具与 /workspace）** + envs 目录树即真相 + 三仓库实现 + `workenv_*` 十四件套 | 依赖 app/feature、放 UI、碰主库、**默认 shell 裸跑宿主**（默认只走 proot；原生 shell 仅显式危险模式、全局且无子集） |
+| `core:workenv` | Agent 工作环境：访问项目文件、管理每工作区的 rootfs、解析实际路径和挂载、执行获准的 Shell 与后台作业。工具准入由 `core:tools` 判定 | 依赖 app/feature、放 UI、碰主库 |
 | `core:memory` | 记忆引擎：memory.db 独立桶 + memory_* 四工具 + 两路沉淀 + 注入池宏源（prompt/memory，{{memory_*}}/{{profile_*}} 六宏取值，宏站位由用户显式摆位） | 碰主库、隐式注入（不摆位不注入） |
 | `core:mobile` | 手机自动化操控引擎（Mobile use M1+M2+M3）：无障碍服务薄壳 + MobileBridge（enabled 状态流/事件流/**多窗口根**/手势/launch/剪贴板）+ MobileUiTree 瘦身 XML + MobileCapture 视觉通道（MediaProjection 截图回传模型）+ MobileAdb ADB 通道（Shizuku UserService shell uid）+ mobile_* 二十件工具 + MobileStatusRepository 实现 | 依赖 app/feature、放 UI、进 workenv（独立能力面，方案 = design/功能/MobileUse/方案.md） |
 | `core:skill` | 技能引擎：全局技能目录 filesDir/skills 文件系统即真相（frontmatter 宽容解析 + 仓库 + skill/skill_list 工具——全文回传显式注入零隐式管线；附属文件读写走 workenv `skills/` 第三根、脚本执行走 workenv_shell 既有审批闸） | 碰 Android、放 UI、新增执行通道、隐式注入 |
 | `core:backup` | 数据备份引擎：三库文件级快照/恢复 + .mcb 加密容器 + 恢复状态机（消费面 = feature:datamanage） | 依赖 app、放 UI |
 | `core:renderengine` | 渲染引擎：vendored 第三方源码（原包名 `org.intellij.markdown`，可对上游 rebase）+ 自研渲染适配层（`com.mine.minechat.core.renderengine` 包；latex/ 公式适配层 = `com.hrm.*` 唯一接触点） | 依赖 app/feature、放 UI、改 vendored 代码原包名、把自研代码混进原包名树、feature 层直接 import `com.hrm.*` |
-| `core:highlight` | 代码语法高亮引擎：**自研轻量词法扫描器**（无状态线性扫描 + 每语言一文件 + 注册表；2026-10-05 整棵删除 vendored highlight.js 移植树并替换为本引擎，历史链路与退役登记 = `core/highlight/NOTICE.md` ②），**包名统一 `com.mine.minechat.core.highlight`**，5 门语言（python / xml / json / kotlin / javascript），加语言 = 加文件 + 注册一行（配方见其 CLAUDE.md 第 5 条） | 依赖 app/feature、放 UI、碰 Android/Compose/Koin（纯 Kotlin JVM · java-library）、**引擎/语法引入跨调用共享可变状态**（并发安全靠无状态构造，守卫 = 其并发测试）、**在该模块放配色或渲染功能**（配色归 `core:designsystem/theme/CodeHighlightColors.kt`，token→AnnotatedString 归 `feature:chat`） |
+| `core:editor` | 公共文本查看与编辑、编码和格式识别，复用高亮与设计系统 | 依赖 app/feature |
+| `core:highlight` | 代码语法高亮引擎：**自研轻量词法扫描器**（无状态线性扫描 + 每语言一文件 + 注册表；2026-10-05 整棵删除 vendored highlight.js 移植树并替换为本引擎，历史链路与退役登记 = `core/highlight/NOTICE.md` ②），**包名统一 `com.mine.minechat.core.highlight`**，5 门语言（python / xml / json / kotlin / javascript），加语言 = 加文件 + 注册一行（配方见其 CLAUDE.md 第 5 条） | 依赖 app/feature、放 UI、碰 Android/Compose/Koin（纯 Kotlin JVM · java-library）、**引擎/语法引入跨调用共享可变状态**（并发安全靠无状态构造，守卫 = 其并发测试）、**在该模块放配色或渲染功能**（配色归 `core:designsystem/theme/CodeHighlightColors.kt`，token→AnnotatedString 在消费方转换） |
 | `core:repository` | 仓库「实现」（impl 数随 domain 接口面增长、以目录为准 + Mappers，汇聚 database/datastore/network） | 依赖 app、放 UI |
 | `core:designsystem` | 设计系统：theme（主题/字体/尺寸/形状）+ component（公共组件）+ icon（自绘 ImageVector）+ assets（品牌 logo SVG） | 依赖 app 或业务/数据模块、碰 DB/网络、写业务规则 |
 | `core:a2ui` | A2UI 协议愈合器（自研独立可删位）：A2uiStreamSplitter 流分裂 + A2uiEnvelopeReader 信封读取（哨兵常量住 core:model）；官方出 Kotlin Agent SDK 时整删换 adapter | 依赖 core:model 以外的内部模块、碰 Android、放 UI |
@@ -96,7 +105,9 @@ feature/* ──→ core:domain       （仓库接口 + ChatSelection + 领域�
           ──→ core:model        （领域模型）
           ──→ core:designsystem （主题 / 组件 / 图标）
 feature/chat ──→ core:renderengine （vendored markdown 渲染引擎，唯一消费方）
-feature/chat ──→ core:highlight    （代码语法高亮引擎，唯一消费方）
+feature/chat ──→ core:highlight    （聊天代码语法高亮）
+app / feature:chat / feature:workenv ──→ core:editor （公共文本编辑器）
+core:editor ──→ core:model + core:highlight + core:designsystem
 feature/chat ──→ core:a2ui         （A2UI 愈合器——消费方之一；另有 core:domain/core:agent）
 feature/* ✗──→ app / 其它 feature（禁止反向 / 禁止 feature 间互依赖）
 core:repository ──→ core:domain            （实现接口）
@@ -107,7 +118,7 @@ core:agent ──→ core:model + core:domain + core:session + core:a2ui （主�
 core:kernel ──→ core:model + core:domain + core:session + core:agent （run 级调度壳：会话串行/跨会话并行/取消/observe；纯 JVM，见 §14）
 core:flow ──→ core:model + core:agent （流程引擎：DAG 链调度，节点协作与历史取段经 FlowCollabRunner/FlowHistorySource 宿主注入）
 core:audio ──→ 无内部模块    （录音 + WAV 封装，纯协程 JVM）
-core:automation ──→ core:model + core:domain （触发/闸门/RunEngine；任务体经 TaskRunner 接口接入，编排不关心具体做什么）
+core:automation ──→ core:model + core:domain （触发、派发与记录；任务体经 TaskRunner 接口接入）
 core:plugin ──→ core:domain （Rhino 沙箱 + manifest/manager/插件工具：纯 Kotlin JVM · java-library，外部坐标 org.mozilla:rhino + kotlinx-serialization/coroutines；方案 → design/功能/插件生态/方案.md）
 core:tools ──→ core:model + core:domain    （实现接口 + 用模型：MCP/本地工具引擎）
 core:knowledge ──→ core:model + core:domain （实现知识库两接口；Room 独立桶 knowledge.db 自持，不碰主库）
@@ -157,7 +168,7 @@ feature/<name>/
     └── res/values/strings.xml    # 本模块文案（R 命名空间隔离，每模块一份）
 ```
 
-19 模块（历史计数，现 22 以 settings.gradle.kts 为准）：`chat`（聊天核心）/ `settings`（设置·个性化）/ `provider`（提供商）/ `assistant`（助手）/ `datadetails`（数据详情）/ `tools`（本地工具 + MCP + 知识库绑定）/ `netcapture`（网络抓包调试）/ `logcat`（系统日志抓取调试）/ `preset`（ST 提示词预设）/ `worldbook`（世界书，全局与助手级共用）/ `regex`（正则脚本，全局与助手级共用）/ `userprofile`（用户资料：头像 / 名称 / 用户设定，入口在聊天抽屉底部用户区，与抽屉经 UserProfileSharedKeys 共享元素转场）/ `knowledge`（知识库：RAG 形态 A 管理两页——列表 + 详情文件/配置两 TAB，入口在设置功能配置 MCP 下方）/ `home`（主页：聊天页双击输入栏居中胶囊进入；2026-09-22 用户拍板**真换页**——home 是 nav3 一等路由页（SinglePane），缩放/淡入由 app 壳 HomeZoomPane 按本页「在场度」（nav3 每内容子转场）演：自胶囊锚点 0.72 长出 + 快速淡入、离场镜像回放（2026-09-21 拍板拆共享元素飞行改整页缩放，视觉保留）；底部导航栏三槽位（房子/+/设置），点 + 出栈回聊天页）/ `workenv`（工作环境管理三页，见 §9）/ `memory`（记忆管理三页）/ `skill`（技能管理三页：列表 + 详情文件资产 + 文件编辑；入口在设置功能配置知识库下方、记忆上方，成品 = design/docs/技能实现.md）/ `datamanage`（数据管理单页：三库备份导入和导出）/ `globalconfig`（全局配置：三层配置 GLOBAL 层种子页——新建助手的出厂默认参数，入口在设置·通用设置·偏好设置下方；方案 → `design/功能/全局配置/方案.md`）/ `voice`（语音服务：云端 TTS / ASR 接入配置页；本地 ASR 模型接入后仍在本页选服务来源，不另开页；入口在设置·功能配置；方案 → `design/功能/语音服务/方案.md`）/ `flow`（流程管理两页：列表 + 画布编辑器〔FlowCanvas 节点/边编辑与 FlowActionSheet〕；流程 = FlowGraph DAG，执行走 feature:chat FlowTurnService）/ `automation`（自动化管理单页：时间/事件触发任务与运行记录，触发引擎在 core:automation，入口在设置·功能配置）。
+功能模块（以 `settings.gradle.kts` 为准）：`chat`（Agent 主交互面）/ `settings`（设置·个性化）/ `provider`（提供商）/ `assistant`（助手）/ `datadetails`（数据详情）/ `tools`（本地工具 + MCP + 知识库绑定）/ `netcapture`（网络抓包调试）/ `logcat`（系统日志抓取调试）/ `preset`（ST 提示词预设）/ `worldbook`（世界书，全局与助手级共用）/ `regex`（正则脚本，全局与助手级共用）/ `userprofile`（用户资料：头像 / 名称 / 用户设定，入口在聊天抽屉底部用户区，与抽屉经 UserProfileSharedKeys 共享元素转场）/ `knowledge`（知识库：RAG 形态 A 管理两页——列表 + 详情文件/配置两 TAB，入口在设置功能配置 MCP 下方）/ `home`（主页：聊天页双击输入栏居中胶囊进入；2026-09-22 用户拍板**真换页**——home 是 nav3 一等路由页（SinglePane），缩放/淡入由 app 壳 HomeZoomPane 按本页「在场度」（nav3 每内容子转场）演：自胶囊锚点 0.72 长出 + 快速淡入、离场镜像回放（2026-09-21 拍板拆共享元素飞行改整页缩放，视觉保留）；底部导航栏三槽位（房子/+/设置），点 + 出栈回聊天页）/ `workenv`（工作环境管理三页，见 §9）/ `memory`（记忆管理三页）/ `skill`（技能管理三页：列表 + 详情文件资产 + 文件编辑；入口在设置功能配置知识库下方、记忆上方，成品 = design/docs/技能实现.md）/ `datamanage`（数据管理单页：三库备份导入和导出）/ `globalconfig`（全局配置：三层配置 GLOBAL 层种子页——新建助手的出厂默认参数，入口在设置·通用设置·偏好设置下方；方案 → `design/功能/全局配置/方案.md`）/ `voice`（语音服务：云端 TTS / ASR 接入配置页；本地 ASR 模型接入后仍在本页选服务来源，不另开页；入口在设置·功能配置；方案 → `design/功能/语音服务/方案.md`）/ `flow`（流程管理两页：列表 + 画布编辑器〔FlowCanvas 节点/边编辑与 FlowActionSheet〕；流程 = FlowGraph DAG，执行走 feature:chat FlowTurnService）/ `automation`（自动化管理单页：时间/事件触发任务与运行记录，触发引擎在 core:automation，入口在设置·功能配置）。
 
 依赖方向 `feature/* → core:domain + core:model + core:designsystem`，**禁止 feature → app、禁止 feature 间互依赖**。
 
@@ -177,7 +188,7 @@ feature/<name>/
 
 ## 4. 包结构：`core:domain`（业务，包名 `com.mine.minechat.core.domain`）
 
-> `core:domain` 采用 **java-library** 类型（Kotlin JVM + java-library 插件），纯业务逻辑，**不碰 Context / Room / 网络 / UI**；宏引擎已以**纯 Kotlin** 落地（`prompt/macro`，无 QuickJS——ST 宏语义可直接复刻，无需嵌 JS 引擎）。领域模型已上提 `core:model`。当前含仓库接口 + 助手生命周期用例 `assistant/`（AssistantCardImport 导卡级联 / AssistantDeletion 删助手级联，自 feature:assistant VM 下沉的可测用例）+ 工具循环预算 `toolloop/`（ToolLoopBudget 估算 / ToolLoopCompactor 轮间清旧压缩，自 feature:chat 下沉）+ 开场白播种域规则 `greeting/`（GreetingSeeder 候选裁决/逐条独立宏解析/守卫落库 + GreetingPreview 预览态值对象，自 feature:chat ChatGreetingSeeder 下沉；竞态编排与 UI 投影留 feature 侧）+ 提示词组装 `prompt/`（card / macro / regex / worldbook / preset / pipeline / memory 七子包已落地，行为以 ST 源码为最高参照逐字节对拍；budget / instruct 预留）+ 任务代理底座 `task/agent/`（TaskAgentRunner 唯一运行时 + TaskAgentSpec 声明〔含 toolContext = 工具执行协程上下文，runner 只透传不解读；方案 → design/功能/任务代理/〕，2026-10-21 落地）+ 工具面 `tool/` 里的 **AgentSessionContext**（派发上下文协程元素 `(sessionId, replyId)`：谁发起带工具的回环谁携带，agent_run 的父归属与出生锚从这里读、**不读全局选中**——2026-10-22 归属修正根治切会话串台/孙代冒充兄弟两案，取证与设计 → design/功能/工具异步/方案.md 修订块）。
+> `core:domain` 采用 **java-library** 类型（Kotlin JVM + java-library 插件），纯业务逻辑，**不碰 Context / Room / 网络 / UI**；宏引擎已以**纯 Kotlin** 落地（`prompt/macro`，无 QuickJS——ST 宏语义可直接复刻，无需嵌 JS 引擎）。领域模型已上提 `core:model`。当前含仓库接口 + 助手生命周期用例 `assistant/`（AssistantCardImport 导卡级联 / AssistantDeletion 删助手级联，自 feature:assistant VM 下沉的可测用例）+ 工具循环预算 `toolloop/`（ToolLoopBudget 估算 / ToolLoopCompactor 轮间清旧压缩，自 feature:chat 下沉）+ 开场白播种域规则 `greeting/`（GreetingSeeder 候选裁决/逐条独立宏解析/守卫落库 + GreetingPreview 预览态值对象，自 feature:chat ChatGreetingSeeder 下沉；竞态编排与 UI 投影留 feature 侧）+ 提示词组装 `prompt/`（预设与宏、世界书、正则、角色卡、项目与记忆等按运行时配置参与组装；ST 兼容范围见 §1）+ 任务代理底座 `task/agent/`（TaskAgentRunner 唯一运行时 + TaskAgentSpec 声明〔含 toolContext = 工具执行协程上下文，runner 只透传不解读；方案 → design/功能/任务代理/〕，2026-10-21 落地）+ 工具面 `tool/` 里的 **AgentSessionContext**（派发上下文协程元素 `(sessionId, replyId)`：谁发起带工具的回环谁携带，agent_run 的父归属与出生锚从这里读、**不读全局选中**——2026-10-22 归属修正根治切会话串台/孙代冒充兄弟两案，取证与设计 → design/功能/工具异步/方案.md 修订块）。
 
 ```
 core/domain/src/main/java/com/mine/minechat/core/domain/
@@ -410,27 +421,22 @@ core/knowledge/src/main/java/com/mine/minechat/core/knowledge/
 
 项目根解析归 WorkEnv，支持私有根和显式选定的已授权外部子目录。会话绑定代次存现有配置 JSON。工作区契约与预设宏组装归 `core:domain/workspace`，实际项目文件读取归 WorkEnv，Skill 编目与激活归 `core:skill`。动态内容由有效预设摆位决定。详见 [工作环境实现](../docs/工作环境实现.md#101-会话项目根与动态宏)。
 
-> 独立模块 + **文件系统即真相**存储（`filesDir/workenv/envs/<id>/{meta.json, files/}`，无 Room 桶、不碰主库——主库侧只有 assistant.workenv_id 软引用列（''=未绑定，删工作区不回清）；meta 损坏 = null 不抛；M2 全程主库零迁移）。能力分层：L0 纯 Kotlin 文件沙箱（PathGuard + 限额 + 原子写）/ L1 静态二进制伪装 `lib*.so` 进 jniLibs（ripgrep = grep 引擎，缺席自动回落 Kotlin；busybox+jq = 容器内 /opt/mcbin 农场消费；封装条款 ops.md §1.5）/ L2 proot LinuxEnv（**M2 已落地**：rootfs 全局共享单镜像〔Alpine 注册表代码写死 + sha256 硬验 + failover 四源〕、常驻会话 shell〔坏则降级单发〕、审批闸门〔挂起点内嵌工具 invoke，零管线改动〕；**默认 shell 只走 proot 容器**；**M6 原生 shell = 显式危险模式**：仅全文件授权 + 全局 + 无子集、独立审批键）。执行由显式工具 `workenv_*` 十四件套提供（文件八件 + proot shell + 原生 shell + bg 四）。UI 消费面：feature/workenv 三页 + feature/chat 审批弹窗（ShellApprovalDialog + ChatScreen ShellApprovalMount 接线）。权威方案档案：`design/功能/workenv/方案.md`（M1，冻结）+ `M2方案.md`；成品实现文档：`design/docs/工作环境实现.md`；二进制溯源登记：`core/workenv/NOTICE.md`；局部铁律另见 `core/workenv/CLAUDE.md`。
+工作区资产由目录树 `filesDir/workenv/envs/<id>/` 持有，包括 `meta.json`、`files/`、`rootfs/` 和 `rootfs.meta.json`。项目根由 WorkEnv 解析，会话配置保存工作区引用和绑定代次。文件工具与 Shell 共享项目默认目录，`workspace/` 与可用的 `ext/` 可显式寻址。
 
-```
-core/workenv/src/main/java/com/mine/minechat/core/workenv/
-├── filecore/       #   L0 沙箱：PathGuard（canonical+前缀校验，拒 .. 逃逸/绝对路径/兄弟前缀欺骗）/ FileOps（list/read/write/delete/move/import/stats，临时文件+原子替换）/ EditPatcher（old_text 逐字匹配 ≠1 拒绝并报数）/ GlobMatcher（glob→Regex，`{}` 可读拒绝）/ KotlinSearch（回退引擎：NUL 嗅探跳二进制 + 大文件跳过 + 行截断）/ WorkEnvLimits（限额唯一权威）/ WorkEnvFileException（可读中文失败态）
-├── probe/          #   L1 探测与运行：BinaryLocator（nativeLibraryDir 内 `lib<tool>.so` 在场+canExecute）/ CapabilityProbe（惰性一次缓存，真 exec --version 3s 超时；proot 两件套齐备才探测；rootfsStatus 每 get() 现取不进缓存）/ RipgrepRunner（argv 数组式零 shell、exit 0/1/≥2 三分、读满即杀 + 15s 总时限、pattern 走 -e 显式位）/ SearchEngines（rg 优先失败即降级 Kotlin，结果尾注 engine）
-├── store/          #   存储：WorkEnvMeta（meta.json @Serializable，未知字段容忍）/ WorkEnvStore（目录扫描→Flow，create UUID/rename/delete，id 消毒防路径注入）/ ZipExporter（整包导出 20M 上限）
-├── linuxenv/       #   L2 安装链：RootfsRegistry（镜像源表代码写死，用户永不输 URL）/ RootfsDownloader（failover + 超时）/ RootfsInstaller（边下边算 sha256 单遍硬验 + staging 原子换位 + Mutex 拒双跑）/ TarReader·TarGzExtractor（解压三闸安检）/ RootfsPatcher（五修幂等）/ RootfsDoctor（三态判定）/ RootfsMeta / LinuxEnvRepositoryImpl；执行链：ProotCommand（argv 纯函数：四 bind + env -i 净环境 + env 三件必设 + 命令只进容器 sh -c 位置参数 $2）/ HostBinFarm（busybox·rg·jq 符号链接农场）/ ShellSession（nonce 哨兵帧）/ ShellSessionManager（污染降级单发 + TTL + 冷却）/ OneShotRunner（合流 128KB 限额排水）/ ShellExecutor（前置检查门面，基建失败抛 WorkEnvShellException 可读中文无 ❌ 前缀）
-├── tool/           #   workenv_* 十四件套（Read/Write/Move/Search 文件八件 + WorkEnvShellTools〔proot〕+ WorkEnvNativeShellTools〔原生 shell〕+ WorkEnvBackgroundTools〔bg 四〕）+ WorkEnvToolContext（四段错误文本 + 失败收敛 ❌ 可读文本绝不抛）+ workenvTools() 聚合（app ToolCatalog 现场组）
-├── WorkEnvEngine.kt #  门面（rootFor(envId) / probe / store / search / linuxEnv / shell 六惰性面）
-├── WorkEnvRepositoryImpl.kt / WorkEnvFileRepositoryImpl.kt  # 实现 domain 接口（用户侧契约 null/false 绝不抛，异常收敛唯一落点）
-└── di/WorkEnvModule.kt  # workenvModule：Engine 单例 + 三仓库绑定 + 会话授权资源桥（工具装配在 app ToolCatalog 现场组，对齐 knowledgeTools 先例）
-```
+| 代码归属 | 职责 |
+|---|---|
+| `filecore/`、`probe/` | 路径解析、文件操作、rg 与 Kotlin 搜索、执行能力探测 |
+| `store/`、`linuxenv/` | 工作区资产、每区 rootfs 安装与状态、proot 兼容环境、命令执行与后台作业 |
+| `tool/` | 十四个 `workenv_*` 工具，解析本次工作区和实际资源，执行并返回结果 |
+| `di/` | Engine、工作环境仓库和授权资源来源装配 |
 
-> JVM 单测在 `src/test/`：19 文件 113 例（M1 文件面 7 文件 43 例 + M2 Linux 面 12 文件 70 例：TarGzExtractor 14 / RootfsInstaller 6 / RootfsDoctor 6 / RootfsRegistry 5 / RootfsPatcher 5 / RootfsMeta 3 / ProotCommand 5 / ShellSession 5 / ShellSessionManager 5 / HostBinFarm 4 / ShellExecutorPrepare 4 / ShellResultText 6）。真机冒烟在 `src/androidTest/`：2 文件 6 例（symlink 4 = Windows 环境性跳过例 + 绝对目标重锚回归；app-uid 探针 2 = 探针全形态真 exec + proot 追踪双闸门〔裸 ptrace 硬门应用内实证 + jq 消费语境可用——jq 为 glibc 静态件，app-uid 裸 exec 必被 zygote seccomp SIGSYS 杀，探针 jq 腿经 proot，2026-10-05〕）。
+审批与会话撤销见 [Harness 会话权限实现](../docs/Harness会话权限实现.md)。安装、挂载和工具行为见 [工作环境实现](../docs/工作环境实现.md)，局部开发规则见 [WorkEnv CLAUDE.md](../../core/workenv/CLAUDE.md)。
 
 ---
 
 ## 10. 一句话总结
 
-**壳 `app` + 功能层 `feature`（chat / settings / provider / assistant / datadetails / tools / netcapture / logcat / preset / worldbook / regex / userprofile / knowledge / workenv / memory / skill / home / datamanage / globalconfig / voice / flow / automation 二十二模块）+ 核心 `core`（model / domain / session / agent / kernel / flow / audio / automation / database / datastore / network / tools / plugin / knowledge / workenv / memory / skill / mobile / backup / renderengine / highlight / a2ui / repository / designsystem 二十四子模块）——模块数以 `settings.gradle.kts` 为准（防漂移）；依赖单向 `app → feature/* → core:domain → core:model`（`core:database` 独立零依赖，`core:renderengine` 无内部模块依赖（markdown vendored + 公式外部坐标），`core:highlight` 无内部模块依赖（自研轻量引擎），`core:a2ui` 仅依赖 core:model（独立可删位），`app → 全部 core 装配面`）；每 feature 自持路由与 `strings.xml`；资源进 `res/` 且带前缀；组件按"两次法则"决定归属。**
+**壳 `app` + 功能层 `feature`（chat / settings / provider / assistant / datadetails / tools / netcapture / logcat / preset / worldbook / regex / userprofile / knowledge / workenv / memory / skill / home / datamanage / globalconfig / voice / flow / automation 二十二模块）+ 核心 `core`（model / domain / session / agent / kernel / flow / audio / automation / database / datastore / network / tools / plugin / knowledge / workenv / memory / skill / mobile / backup / renderengine / highlight / editor / a2ui / repository / designsystem）——模块数以 `settings.gradle.kts` 为准（防漂移）；依赖单向 `app → feature/* → core:domain → core:model`（`core:database` 独立零依赖，`core:renderengine` 无内部模块依赖（markdown vendored + 公式外部坐标），`core:highlight` 无内部模块依赖（自研轻量引擎），`core:a2ui` 仅依赖 core:model（独立可删位），`app → 全部 core 装配面`）；每 feature 自持路由与 `strings.xml`；资源进 `res/` 且带前缀；组件按"两次法则"决定归属。**
 
 ---
 

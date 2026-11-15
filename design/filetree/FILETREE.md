@@ -1946,9 +1946,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │   └── src/test/java/com/mine/minechat/core/audio/
 │   │       ├── WavWrapTest.kt · 8 例（总长度/四标记位置/采样率=16000 且与常量同源/声道位深/字节率与块对齐/两长度字段自洽/PCM 原样搬运/空 PCM 不崩）
 │   │       └── AmplitudeTest.kt · 响度换算 8 例（2026-11-04）：纯静音归 0 / 空块不除零 / 恒幅 RMS 与手算一致 / 满幅钳 1 / 映射区间钉死〔-50→0、-10→1、两端钳〕/ 小端字节序对称 / 奇数长度只取整样本 / 说话音量落映射中段
-│   ├── workenv/                    · AI 工作环境引擎（能力分层 L0 纯 Kotlin 文件沙箱 + L1 静态二进制 + L2 proot rootfs〔M2/M3 落地；**M4 2026-10-29：容器归工作区 = 一个工作区一个容器**——rootfs 落 `envs/<id>/rootfs/`、随工作区删除同生共死、**全局登记表 containers.json 与绑定解析整体退役**、**sha256 一律不校验**、安装/重装/卸载归工作区详情「配置」页签；shell 面只走 proot 容器、proot 缺席回可读错误分层降级；审批链闭环 = 工具挂起→ChatScreen ShellApprovalMount 弹窗→三选 resolve〕；Android library · 依赖 core:domain + core:model + serialization-json + coroutines + koin；存储 = filesDir/workenv/{envs/<id>/{meta.json, files/, rootfs/{meta.json, root/}}, bin/, tmp/} 文件系统即真相，无 Room 桶不碰主库（主库侧只有 assistant.workenv_id 软引用列）；设计档案 方案.md + M2方案.md + M3方案.md + **M4方案.md（现行形态权威源）**，成品文档 design/docs/工作环境实现.md，铁律 core/workenv/CLAUDE.md，二进制/镜像溯源 NOTICE.md）
-│   │   ├── CLAUDE.md               · 模块铁律（子目录记忆文件，进入本目录自动加载：能力分层边界〔M1/M2/M3 全落地〕/文件系统即真相/路径铁律 PathGuard+argv 数组式/唯一暴露面 workenv_* 零隐式注入/失败态可读文本限额唯一权威/双轨搜索降级/依赖白名单/单测门 23 文件 150 例/linuxenv 安装链口径〔内置源表写死硬验 + 自定义空 sha256 跳验标红·登记表对齐内置·per-镜像 Mutex·staging 原子换位·解压安检三闸·五修幂等〕/linuxenv 执行链口径〔argv 纯函数·rootfsId 绑定解析·会话键 envId:imageId·env 三件必设·合流限额排水·nonce 哨兵污染降级〕/审批闸门与 shell 工具口径〔挂起点内嵌 invoke·放行键 envId:toolName 只住内存·finally 必撤卡·非零退出码不是失败·rootfsStatus 不进缓存〕/后台作业口径〔T1 v1.1：bg 注册表唯一·cancel·独立通道不占会话锁不被 TTL 收割·完成时落盘 files/bg·审批同闸门·超时 30m/2h〕）
-│   │   ├── NOTICE.md               · 外来源码与二进制溯源登记（三静态二进制台账 librg/libbusybox/libjq **已落位**：来源〔rg 15.2.0 官方 musl release / busybox 1.31.0-defconfig-multiarch-musl 官方〔arm64 位 = armv8l AArch32〕/ jq 1.8.2 官方〕+ 许可证 + sha256 全串 + 三级验证记录；busybox 符号链接调用形态铁律〔argv[0] basename 解析 applet，伪装名直接 exec 必 127〕；busybox GPL-2.0 = 知情项 D14；缺席不阻塞：Probe 判缺自动回落 Kotlin 引擎。**①b proot 两件套**（M2 T13 落位）：libproot_exec/libproot_loader 5.1.107.92 Termux 自包含形态（GPL-2.0-or-later + 源码 offer）+ sha256 两串 + 渠道漂移知情项〔官方静态通道仅 x86_64 / Termux 现版 .96 非自包含弃用 / 自编 musl 无基建〕+ 一级验证四项全绿 PEFM00〔--version / 裸 ptrace 硬门过 / bind 挂载 / PROOT_TMP_DIR 消警〕，二级 ✅ Android 11 RMX1971、**app-uid 层（插桩进程 = 真 app 语境）✅**〔jq 例外：glibc 静态件裸 exec 必 SIGSYS，唯一正当消费 = proot 容器内〕、三级归用户流程。**①c rootfs 镜像**（M2 T14）：Alpine 3.24.2 单 ABI aarch64 不随包 = 非分发物（运行时官方源下载 + sha256 全串硬验〔9bf70a7f…2ce773 已登记〕+ failover 四源序 dl-cdn→阿里→中科大→tuna；升级 = 改常量出新 imageId）。**ABI 收敛注记**（用户拍板）：x86_64 原生 Android 真机绝迹 ⇒ 随包二进制只留 arm64-v8a，x86_64 五件不在包内、各 sha256 行留短注，缺席机降级 = Probe 判缺回 Kotlin 引擎 / shell 可读错误不崩溃）
+│   ├── workenv/                    · Agent 工作环境，含工作区文件与项目根、每区 rootfs、Shell 和后台作业
+│   │   ├── CLAUDE.md               · WorkEnv 模块规则与现行实现索引
+│   │   ├── NOTICE.md               · WorkEnv 随包二进制、容器镜像来源、许可证与验证记录
 │   │   ├── LICENSES/GPL-2.0.txt    · GNU GPL v2 许可证全文（busybox = D14 知情项 + proot 两件套〔GPL-2.0-or-later〕合规落点；源码 offer = busybox.net/downloads/busybox-1.31.0.tar.bz2 + gitlab.com/proot/proot v5.1.107 + termux-packages）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（knowledge 模板去 room/ksp 加 kotlin.serialization；无 AndroidManifest——AGP 9 库模块自动生成；JVM 单测 jupiter 三件套；androidTest 基建 testInstrumentationRunner + androidx.junit/runner；packaging jniLibs useLegacyPackaging=true——**测试 APK 也解压真二进制**供 app-uid 探针冒烟〔app 侧同名配置不传播到 library 测试 APK〕）
 │   │   └── src/
@@ -1981,7 +1981,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── HostBinFarm.kt · 宿主工具 farm（bin/ 三符号链接 busybox/rg/jq——M1 argv[0] basename 铁律形态、身份 bind 后容器内 /opt/mcbin 直用；幂等 = readSymbolicLink 目标逐字比对，错链/残件删建；缺席跳过不阻塞；symlinker 注入缝供 JVM 测）
 │   │       │   │   ├── OneShotRunner.kt · 单发原语（合流 redirectErrorStream + CappedCollector 限额排水〔128KB 满后续读丢弃到 EOF 防管道反压死锁〕+ 超时 destroyForcibly + InterruptedException 杀进程重抛；ShellLimits = shell 输出限额唯一权威）
 │   │       │   │   ├── ShellSession.kt · 常驻 sh 会话（哨兵帧 printf '\n__MC_<16位hex nonce>__%d\n' $?——每命令新 nonce 防撞帧、前置换行防粘连；读线程行队列 + 200ms 片 deadline 轮询 + 发令前 clear 残响；污染判定 = 超时未达/进程死/stdin 写不进；parseMarker 纯函数〔整行 == prefix+非负十进制才认〕；CommandSession 接口 = Fake 测试缝）
-│   │       │   │   ├── ShellSessionManager.kt · 会话管理（per-key Mutex 跨聊天串行〔**会话键 = envId:imageId，改绑容器后旧会话不复用自动重建（M3）**〕+ 闲置 TTL 5min 惰性收割〔访问即检无后台线程〕+ 污染处置〔杀会话→当条转单发→下条重建〕+ 连坏 3 次冷却 10min〔届满清计数重给机会〕；时钟注入缝；shutdown 全收割；**取消线（2026-11-11 停止线）**：session.execute 包 runInterruptible——取消 → 线程中断 → 收敛为 CancellationException 落杀会话分支，**绝不走污染降级**〔取消时降级重跑 = 写命令双执行〕；oneShot 回调升 suspend（单发叶子同接中断）
+│   │       │   │   ├── ShellSessionManager.kt · 按工作区 ID 管理底层常驻 Shell，含串行、闲置回收与单发降级
 │   │       │   │   ├── ShellExecutor.kt · 执行链门面 `execute(envId, command, cwd, timeout)`（M4）：本区 rootfs 解析（`RootfsDoctor.envRootTree`，未装/损坏 = 前置可读异常并指路「配置→安装容器」）、**会话键 = envId**（去 imageId 段，无 specById 缝）；前置 → HostBinFarm 三链接 + RootfsPatcher 五修 → SessionManager 会话优先/坏则单发；shell 只走 proot 容器，绝无裸跑宿主旁路；**skillsRoot() 注入缝（skill M6）：Prep 带 skillsDir 透传 ProotCommand.argv**；**取消线（2026-11-11 停止线）**：runOneShot 包 runInterruptible——取消 → 线程中断 → OneShotRunner 杀进程上抛收敛为取消，命令不再跑到超时
 │   │       │   │   ├── BackgroundJobRegistry.kt · 后台作业内存注册表，执行命令、保存输出、发布作业快照和结束回调
 │   │       │   ├── probe/          · L1 静态二进制探测与运行
@@ -2473,7 +2473,7 @@ MineChat/  (D:\Mine\MineChat)
 │       └── test_gateway.py         · 网关协议与三套预设的签名用例
 ├── design/                         · 文档与素材区（六文体分类与目录归属权威 = design/claude/docs-rules.md；根目录只许存量散件 svg_to_path.py，禁止新增散件；列举档位按 docs-rules.md §4.2，草稿区素材增删不触发同步）
 │   ├── claude/                     · 权威详版规则区（根 CLAUDE.md 只留铁律速览 + 按需读取路由；细节禁止回填根文件）
-│   │   ├── architecture.md         · ★ 架构权威详版（分层 / 依赖方向 / app+feature+core 模块包结构 / DB 预览期破坏性口径 / 包前缀速查）
+│   │   ├── architecture.md         · 产品边界、Agent 执行和授权分工、模块职责与依赖
 │   │   ├── ui-rules.md             · ★ UI 开发规范权威详版（两次法则 / 页面四件套 / 公共骨架 / 图标系统 / 尺寸规范 / 毛玻璃跨窗采样事实注 / IME inset 硬约束）
 │   │   ├── ops.md                  · ★ 资源/构建/运维权威详版（res 前缀 / 品牌 logo SVG assets 例外 / 签名 + Baseline / §3 文档同步触发纪律 / §4 外来源码行数门豁免名册 + §4.3 行数门机械校验 `gradlew lineGate` / §5 真机操作：§5.1 人机分工、§5.2 装机一律 `adb install -r` / §7 外网通道：web_fetch 被 DNS 拦时自动走本机 class 代理（端口读系统代理设置，实测 `127.0.0.1:7897`；`curl` 在沙箱内 `SEC_E_NO_CREDENTIALS`，抓取改 Python urllib），代理也不通则停下报告用户）
 │   │   └── docs-rules.md           · ★ 文档框架权威详版（六文体 / 目录归属硬规则 / FILETREE 范围·档位·写体 / 写作模板 / §5.4 台账维护四纪律〔当轮更新·过期即改带实测依据·无测试集必标明·未做原因禁含糊〕 / 功能生命周期 / 同步纪律总表）
@@ -2494,7 +2494,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── Harness会话权限实现.md · 会话权限成品规则与真机验收清单
 │   │   ├── 自动化任务实现.md · 触发器、记忆沉淀、Agent 前后动作与会话规则。
 │   │   ├── 公共媒体转换实现.md     · 图片媒体层实现、网关部署合同和用户验收清单。
-│   │   ├── 工作环境实现.md           · ★ WorkEnv 成品实现（文件面 L0/L1 + Linux 面 L2 + 多容器 M3 现在形：三层能力 / 目录树即真相·两级绑定 / 容器登记表与安装链 / proot 执行链·绑定解析 / 审批闸门 / 十三件套工具（含 T1 后台作业四件套 bg_run/status/output/cancel：唯一注册表·独立通道·cancel·完成时落盘 bg/）/ UI 三页 / 护栏知情项 / 文件索引）
+│   │   ├── 工作环境实现.md           · 项目文件与挂载、每区 rootfs、Shell 工具和工作区绑定
 │   │   ├── 技能实现.md               · ★ Skill 成品实现（2026-11-10：全局文件资产 filesDir/skills + Agent Skills 开放标准宽容子集 / 三条通道——skill 工具宿主直读 L2、workenv skills/ 第三根 L3 读写、proot /skills bind 脚本原地执行 / 模块与接线 / 安全模型〔审批+围栏，技能无安装门与插件分界〕/ 后续增量 T6.4）
 │   │   ├── 子代理会话实现.md         · ★ 子代理成品实现（隐藏普通会话 + parentSessionId / 能力与配置继承但不继承父数据 / SessionTurnService·HeadlessTurnRunner 走主 PromptBuilder+ChatGenerationRunner / 终局只结算直接父级 / 每父 5 条在飞 / 子页面可写现状与待办 / **外派轮实时观察面（2026-11-13：ObservedTurnLive，派发轮在子代理页与主会话同构可见可停）**）
 │   │   ├── 全局配置页实现.md         · ★ 全局配置成品实现（三层配置 GLOBAL 层种子页：生效时机=新建助手物化一次 / 四分区 13 行与各自落库键 / SettingsPage 结构 / 只读候选与名字读时解析 / 写路径 = updateGlobal / 五把滚轮取值域 / 图标归一化参数 / 已知边界）
@@ -2630,7 +2630,8 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── gradle-wrapper.jar      · Wrapper 引导 jar
 │       └── gradle-wrapper.properties · Wrapper 分发地址与 Gradle 版本钉死
 │
-├── CLAUDE.md                       · 根记忆文件（每次开工自动加载：高频铁律速览 + §0 按需读取路由表；权威详版 = design/claude/*.md 五份 + core/{renderengine,highlight,knowledge}/CLAUDE.md）
+├── AGENTS.md                       · 指向 CLAUDE.md 的符号链接
+├── CLAUDE.md                       · 产品总纲、开发铁律与权威文档路由
 │
 └── keystore/                       · 签名密钥 + 配置
 │   ├── minechat-release.jks        · 签名密钥库（PKCS12，别名 minechat）

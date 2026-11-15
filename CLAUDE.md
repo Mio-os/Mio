@@ -4,7 +4,11 @@
 > **单一权威源原则**：每条规则的详版只在一处（见 §1 路由表），本文件只留结论；**禁止把细节回填进本文件**——详细规则写到对应权威文档里。
 > 新增任何代码前先查本文件确认归属；放错位置 = 违规，需纠正。
 
-## 0.0① 最高命令：UI 禁区——UI 一律由用户亲自经手（2026-10-26 用户立；**优先于本文件其余每一条**；详版 → `design/claude/ops.md` §9）
+## 0.0 产品总纲：触吾之所触，及吾之所及
+
+**MineChat 以 Agent 为核心。** 用户的可达范围定义产品能力边界，用户为任务交付的范围决定本次执行边界。Agent 在已交付范围内连续执行；同一授权集中判定，禁止重复拦截、重复确认和按假想风险叠加兜底。详版 → `design/claude/architecture.md` §1。
+
+## 0.0① 最高命令：UI 禁区——UI 一律由用户亲自经手（2026-10-26 用户立；**适用于开发与验收，优先于其余开发执行规则**；详版 → `design/claude/ops.md` §9）
 
 - **禁止动用 UI**：不点、不滑、不输入、不导航、不开模拟器翻页；`adb shell input` / `sendevent` / 注入器 / 无障碍 / 鼠标自动化 / 页面脚本一律禁止（沿用 §0 第 4 条「造注入器」禁令，并扩到一切 UI 驱动）。
 - **禁止自查 UI**：不「开起来看一眼」布局、配色、动画、滚动、键盘高度；不做逐页走查、不做整页巡检——**禁止一个页一个页去翻**。
@@ -25,7 +29,7 @@
 1. **预览期可破坏性**：本应用处于**开发预览期**，数据破坏属预期内。为保持代码干净，**允许有意进行破坏性操作**（典型：schema 变更直接 bump version + 清库重建，**不写迁移**）。但任何一次破坏性操作都必须**事前预告 + 事后回报**——动手前先说明「这次会破坏数据」（让用户有机会先导出备份），做完再明确回报「数据已被破坏」及其范围，**不得静默执行**。
 2. **高流畅性**：交互 / 滚动 / 转场不得卡顿掉帧；任何优化都不得以牺牲流畅观感为代价。
 3. **高性能**：内存 / 耗时 / IO 以实测为准；热路径不留可避免的分配与往返，不背无用的兼容包袱。
-4. **人机分工（谁快谁上）**：**UI 点按类配置**（导入、绑定、选文件、建库、填参数……）**人工最快就交人工**——我只输出「你去做这几步 + 停在哪一步」的清单然后**停手等**，**严禁**为了自动化去造/试工具（造注入器、试双击窗口、死磕点击模拟等）让用户干等；**只有需要机器速度/精度的那一步**（最后一下确认点击、抓线程·CPU·内存现场、日志取证、批量或精确复现）由我执行。反之机器明显更快的事不许推给人工。**UI 域无条件例外：一切 UI 操作与 UI 检查都归人工，机器不碰界面（§0.0①）。**
+4. **人机分工（谁快谁上）**：**UI 点按类配置**（导入、绑定、选文件、建库、填参数……）**人工最快就交人工**——我只输出「你去做这几步 + 停在哪一步」的清单然后**停手等**，**严禁**为了自动化去造/试工具（造注入器、试双击窗口、死磕点击模拟等）让用户干等；**需要机器速度或精度的非 UI 工作**（抓线程·CPU·内存现场、日志取证、批量处理）由我执行。反之机器明显更快的事不许推给人工。**UI 域无条件例外：一切 UI 操作与 UI 检查都归人工，机器不碰界面（§0.0①）。**
 
 > 详版：破坏性数据政策 → `design/claude/architecture.md` §5.1（core:database）；执行分工 → `design/claude/ops.md` §5。
 
@@ -40,10 +44,10 @@
 
 | 任务触碰 | 先 Read |
 |---|---|
-| 架构 / 模块 / 依赖方向 / 包结构 / 加模块 | `design/claude/architecture.md` |
+| 产品边界 / Agent 自主执行与授权 / 架构 / 模块 / 依赖方向 / 包结构 / 加模块 | `design/claude/architecture.md` |
 | ST 四件套 / 宏 / 正则 / 世界书 / 预设 / 角色卡 | `design/功能/ST边界/方案.md`（历史档案，立法已退役） |
 | UI / 页面 / 组件 / 路由 / 图标 / 尺寸 / 骨架 | `design/claude/ui-rules.md` |
-| **UI 验收 / 谁来检查 UI / UI 禁区（谁都不许动界面）** | `design/claude/ops.md` §9（速览 → 本文件 §0.0①） |
+| **开发与验收中的 UI 分工** | `design/claude/ops.md` §9（速览 → 本文件 §0.0①） |
 | 放资源 / drawable / 品牌 logo / 构建 / 签名 / Baseline / 外来源码行数门豁免 | `design/claude/ops.md` |
 | 真机操作 / 人机分工 / 装机（`adb install -r`） | `design/claude/ops.md` §5（§5.1 分工、§5.2 装机） |
 | 执行节奏 / 「一次做完」 / 拖拉禁令（含任何被用户催办的活） | `design/claude/ops.md` §8（速览 → 本文件 §0.0②） |
@@ -52,21 +56,19 @@
 | `core/highlight`（语法高亮 / 加语言 / 配色） | 该目录自带 `CLAUDE.md`（自动加载）+ `core/highlight/NOTICE.md` |
 | `core/knowledge`（RAG） | 该目录自带 `CLAUDE.md`（自动加载）+ `design/功能/RAG检索/方案.md` |
 | **外网抓文档 / `web_fetch` 报「非公网 IP」/ 查第三方组件库文档** | `design/claude/ops.md` §7（走本机 Clash 代理，端口读系统代理设置；`curl` 在本沙箱必挂，用 Python urllib） |
-| `core/workenv`（AI 工作环境 / 文件工具 / Linux 面） | 该目录自带 `CLAUDE.md`（自动加载）+ `design/功能/workenv/方案.md`（M1 冻结）+ `M2方案.md`（M2）+ `M3方案.md`（M3 多容器）+ `M4方案.md`（容器 1:1）+ `M6方案.md`（工作区拓展 / 原生 shell）+ `M7方案.md`（双根 VFS，取代 M6 根语义）+ `design/docs/工作环境实现.md`（成品实现）+ `core/workenv/NOTICE.md`（二进制溯源） |
+| `core/workenv`（AI 工作环境 / 文件工具 / Linux 面） | 该目录自带 `CLAUDE.md`（自动加载）+ `design/功能/workenv/方案.md`（M1 冻结）+ `M2方案.md`（M2）+ `M3方案.md`（M3 多容器）+ `M4方案.md`（容器 1:1）+ `M6方案.md`（工作区拓展 / 原生 shell）+ `M7方案.md`（双根 VFS）+ `M9方案.md`（会话项目根）+ `design/docs/工作环境实现.md`（成品实现）+ `core/workenv/NOTICE.md`（二进制溯源） |
 
 每个任务完成后 → `design/Logs/ChangeLogs.md` **顶部追加**一条记录（改了什么、影响什么逻辑，抓要点）；纯问答/分析未改文件可不记。
 
 ## 2. 项目
 
-**MineChat = Android 上的 Agent Harness（以 Agent 运行器为核心）**（Android / Kotlin / Jetpack Compose）。
-SillyTavern 四件套只是**提示词注入层的参照实现**（借它的可编辑注入 DSL，解决主流 harness 改不了提示词的问题）；**角色扮演是这套架构的产出场景之一，不是产品目的**。详版 → `design/claude/architecture.md` §1。
-核心链路（chat 面）：用户输入 → 提示词管线拼 prompt → SSE 流式 → 逐字累积渲染 → 消息树落库 / 可重生成。
+**MineChat = Android 上的 Agent Harness**（Android / Kotlin / Jetpack Compose）。一次任务由内核调度，Agent 循环调用模型和工具、使用结果继续执行，再记录结果并投影给聊天等消费面。SillyTavern 四件套归可编辑提示词层，角色扮演是使用场景之一。详版 → `design/claude/architecture.md` §1。
 
 ## 3. 铁律速览（只留结论；详版按指针读）
 
 **ST 四件套**（历史档案 → `design/功能/ST边界/方案.md`）：预设、正则脚本、世界书、角色卡（V2）= 提示词注入层的**参照实现**（借可编辑注入 DSL），代码在跑、语义以 ST 源码为参照。原「接入边界」立法（只接四件套、永不适配清单、逐字节对拍铁律、破例册）已于 2026-11-08 随 Agent 转型**整体退役**，不再约束新功能设计。MineChat 原生能力走显式工具或由用户配置的宏，零隐式注入 prompt 管线。
 
-**架构**（→ architecture.md）：分层 `app → feature/* → core:domain → core:model`；`app → 全部 core 装配面（repository / designsystem / tools / plugin / skill / knowledge / workenv / memory / mobile / backup / automation / agent / kernel，详版 → architecture.md §2.2）`；`feature/chat → core:renderengine + core:highlight`（唯一消费方）。**禁止反向依赖、循环依赖；禁止 feature → app；禁止 feature 间互依赖。** `app` = 薄壳（Koin DI 装配 + 导航 entryProvider + 应用级资源），不写业务规则。`core:model` = 纯 Kotlin java-library，零 Android/Room/网络依赖；`core:domain` = 仓库接口 + 提示词管线（prompt/ 八子包 card/macro/regex/worldbook/preset/pipeline/memory/skill）+ ChatSelection，不碰 Context/Room/网络/UI；`core:database` 不依赖 core:model，主库 schema 变更**一律 bump version + 清库兜底、不写迁移**（`fallbackToDestructiveMigration`，与 knowledge.db 同款；迁移链已整体退役，预览期口径见 §0 与本文件指针，当前版本以 `MineChatDatabase.kt` 为准）；`core:knowledge` = 独立桶 knowledge.db，由显式检索工具与回答前检索动作调用，零隐式注入；`core:workenv` = AI 工作环境（文件面 M1 + Linux 面 M2 + M6 工作区拓展均已落地；**默认 shell 只走 proot 容器**，无 proot 即回可读错误；**M6 原生 shell = 显式危险模式**：仅全局授权 + 未限定子集时可开、默认关、独立工具与审批键），文件系统即真相不碰主库（assistant.workenv_id 软引用；M2 主库零迁移），唯一暴露面 `workenv_*` 十四件套工具（文件八件 + proot shell + 原生 shell + bg 四），零隐式注入；`core:renderengine` 原包名 `org.intellij.markdown.*` = vendored 外来源码（改动带 `[MineChat patch]` 标记），`com.mine.minechat.core.renderengine` = 自研适配层，**`com.hrm.*` 只准出现在 latex/ 适配层**；`core:highlight` 自研轻量词法扫描器（**包名统一为 `com.mine.minechat.core.highlight`**，一文件一语言、加语言 = 加文件 + 注册一行），**配色归 `designsystem/theme`、token→AnnotatedString 归 `feature:chat`，禁止回填进该模块**。仓库接口 39 个（以 `core:domain/repository/` 目录为准，防漂移）实现在 repository（聊天系与四件套 CRUD、流程/自动化配置、统计等）/ network（流式/模型目录/嵌入/精排/图像/语音/抓包）/ knowledge / workenv / memory / backup。模块清单（app + feature 22 + core 24，以 `settings.gradle.kts` 为准）、包结构与包前缀速查 → architecture.md。
+**架构**（→ architecture.md）：分层 `app → feature/* → core:domain → core:model`；`app → 全部 core 装配面（repository / designsystem / tools / plugin / skill / knowledge / workenv / memory / mobile / backup / automation / agent / kernel，详版 → architecture.md §2.2）`；`feature/chat → core:renderengine`；代码高亮由聊天与公共文本编辑器消费。**禁止反向依赖、循环依赖；禁止 feature → app；禁止 feature 间互依赖。** `app` = 薄壳（Koin DI 装配 + 导航 entryProvider + 应用级资源），不写业务规则。`core:model` = 纯 Kotlin java-library，零 Android/Room/网络依赖；`core:domain` = 仓库接口 + 提示词管线（prompt/ 八子包 card/macro/regex/worldbook/preset/pipeline/memory/skill）+ ChatSelection，不碰 Context/Room/网络/UI；`core:database` 不依赖 core:model，主库 schema 变更**一律 bump version + 清库兜底、不写迁移**（`fallbackToDestructiveMigration`，与 knowledge.db 同款；迁移链已整体退役，预览期口径见 §0 与本文件指针，当前版本以 `MineChatDatabase.kt` 为准）；`core:knowledge` = 独立桶 knowledge.db，由显式检索工具与回答前检索动作调用，零隐式注入；`core:workenv` = Agent 的文件、项目与 Shell 执行面，容器与工作区同属一棵目录树；工具准入归核心工具分发，现行行为见 `design/docs/工作环境实现.md`；`core:renderengine` 原包名 `org.intellij.markdown.*` = vendored 外来源码（改动带 `[MineChat patch]` 标记），`com.mine.minechat.core.renderengine` = 自研适配层，**`com.hrm.*` 只准出现在 latex/ 适配层**；`core:highlight` 自研轻量词法扫描器（**包名统一为 `com.mine.minechat.core.highlight`**，一文件一语言、加语言 = 加文件 + 注册一行），**配色归 `designsystem/theme`、token→AnnotatedString 归 `feature:chat`，禁止回填进该模块**。仓库接口（以 `core:domain/repository/` 目录为准）实现在 repository（聊天系与四件套 CRUD、流程/自动化配置、统计等）/ network（流式/模型目录/嵌入/精排/图像/语音/抓包）/ knowledge / workenv / memory / backup。模块清单以 `settings.gradle.kts` 为准、包结构与包前缀速查 → architecture.md。
 
 **UI**（→ ui-rules.md）：**页面四件套** `XxxScreen/XxxViewModel/XxxUiState/component/`；Screen 薄壳无状态只收 `state + 回调`；单向数据流；每页面必须 `@Preview`。**高度动画纪律（反一帧暴增/反闪烁，用户裁定全局铁律，详版 ui-rules.md §3.9）**：滚动容器内任何高度变化必须过动画、动画住在拥有圆角的 Surface 内侧；**首现 = 占位已在 + 原地小尺寸长出 + 首帧就位（补偿同帧顶上去；禁幕布式揭示；`animateContentSize` 首帧无效，实测）、消失一律缓收**；每帧增量 ≤~20px——在源头摊平，禁止补偿端硬接。**稳定性优先于对齐精度（2026-11-05）**：判据 = 页面不跳不抖 → 读者正在看的内容位置不动（**不是**列表/气泡顶边锁死）→ 跟随中底边贴锚线 → 最后才谈精确对齐，且只许停稳后一次性对齐、**禁逐帧重吸**；**读位（展开/内划）结束后不主动瞬跳归位**（恢复只靠用户下拉到底或仍在跟随区的下一次增长）；**跟随中不垫保底高度**（`CollapseSlack` 只在 following=false 时值得用，否则留透明空白）；跟随带宽是容错软阈值（按密度 ~24–32dp），禁写死 5dp 级过敏感值。**键盘瞬态滚动纪律（详版 ui-rules.md §3.10）**：IME 动窗前馈独占（反馈环静默）、**关窗下扎增量钳锚线**（锚线迟 1~3 帧不预付，反「冲撞+回弹」）、开窗追锚不钳、静止后 Trim 一次收口；取证探针全局总闸 ProbeGate（唯一开关，默认关）。设置/编辑页**只准套公共骨架** `SettingsPage`（整页单滚动）/ `SettingsTabsPage`（固定页签+页签内滚），**禁止手搭 Scaffold**（骨架必须消费 IME inset，imePadding 是 `CursorFollowTextField` 顶起协议的物理前提）。**两次法则**：第二个 feature 也要用同一组件才上提 `designsystem/component/`；**列表气泡唯一标准 = `EntityCard`，禁止私有列表卡变体**。**图标只走 `AppIcons`**（自绘 ImageVector，viewport 24×24，嵌入处显式 `Modifier.size`）；禁止直接 import `imagevector/`、不引第三方图标库；品牌 logo 例外走 `assets/icons/` SVG（Coil 加载；剪影/真彩按**文件内容**判定，`BrandIcon` 一处收口）。**尺寸不内联**：私有 = 组件文件顶部 `private val`；feature 级 = `XxxDimens.kt`；公共 = `theme/Dimens.kt`（camelCase）。**行数**：单 Composable 60 / Screen 文件 200（**软上限·超出即重构**）/ 单 .kt 300（**硬·超出即拆文件**）；机械自查 `gradlew lineGate`（详版 → ui-rules.md §3.3），外来源码豁免名册 → ops.md §4。
 
