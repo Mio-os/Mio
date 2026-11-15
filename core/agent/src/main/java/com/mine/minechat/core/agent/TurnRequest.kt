@@ -35,6 +35,7 @@ sealed interface TurnRequest {
         // 崩溃后重投走 upsert 幂等不重复；null = 执行器自生成（UI 主路径/常规提交）。
         val inboxUserId: String? = null,
         val workspaceBindingId: String? = null,
+        val automationTaskId: String? = null,
     ) : TurnRequest
 
     data class Regenerate(

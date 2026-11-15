@@ -140,8 +140,7 @@ val chatModule = module {
             revealRegistry = lazy { koin.get() },
             promptAssembler = lazy { koin.get() },
             automationEvents = lazy { koin.get() },
-            beforeRunKnowledge = lazy { koin.get() },
-            afterRunImage = lazy { koin.get() },
+            roundAutomation = lazy { koin.get() },
             sessionRecorder = lazy { koin.get() },
             hooks = get(),
         )
@@ -183,7 +182,10 @@ val chatModule = module {
     viewModelOf(::TodoViewModel)
     // 自动化 Deliver 轨：编排器发投递请求 → 内核（source=SCHEDULE 同款通道）
     // 不 createdAtStart：由 ChatWiring 在首个聊天页进场时求值，避免 startKoin 期把整张图拉上主线程。
-    single<AutomationDeliverWiring> { AutomationDeliverWiring(get(), get<ChatGenerationHost>().programmaticTurns) }
+    single<AutomationDeliverWiring> {
+        val host = get<ChatGenerationHost>()
+        AutomationDeliverWiring(get(), host.programmaticTurns, host.sessions::reload)
+    }
     // 事件喂回 v2：收 AgentEventBus → 2s 合并 → 内核 submit(source=JOB|SUBAGENT)
     single<AgentEventWiring> { AgentEventWiring(get(), get<ChatGenerationHost>().programmaticTurns, get()) }
     // A2UI 卡片交互总线（M2）：A2uiCardHost 拦截器投递 → ChatScreen 挂载点消费成程序化一轮（EXTERNAL）

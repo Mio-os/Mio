@@ -22,29 +22,11 @@
     <string name="automation_confirm">确定</string>
     <string name="automation_enabled">启用</string>
     <string name="automation_task_content">任务内容</string>
-    <string name="automation_action">执行动作</string>
-    <string name="automation_action_prompt">运行提示词</string>
-    <string name="automation_action_memory">整理记忆</string>
-    <string name="automation_action_knowledge">回答前检索知识库</string>
-    <string name="automation_action_image">回答后配图</string>
-    <string name="automation_action_story">小说场景记忆</string>
-    <string name="automation_story_preset">启用此动作的写作预设</string>
-    <string name="automation_story_preset_help">会话选用此预设后，完成场景随回复版本保存。自定义预设请加入 {{story_memory}}。</string>
-    <string name="automation_story_trigger">写作回复完成时</string>
     <string name="automation_delete">删除</string>
     <string name="automation_delete_message">删除「%1$s」？该任务的运行记录一并清除。</string>
     <string name="automation_title_label">标题</string>
-    <string name="automation_prompt_label">提示词</string>
     <string name="automation_after_run">回复成功落库后</string>
-    <string name="automation_after_run_image_help">为原回复自动配一张图。没有可用生图模型时跳过。</string>
-    <string name="automation_image_model_label">生图模型</string>
-    <string name="automation_image_model_desc">选择用于自动生图的模型。</string>
-    <string name="automation_inherit_image_model">跟随会话生图模型</string>
     <string name="automation_before_run">首次模型请求前</string>
-    <string name="automation_before_run_knowledge_help">会话需绑定知识库，并在生效预设中加入 {{knowledge_retrieval}}。检索结果只用于本次回答。</string>
-    <string name="automation_rewrite_model_label">查询改写模型</string>
-    <string name="automation_rewrite_model_desc">向量检索与精排使用知识库配置。</string>
-    <string name="automation_inherit_chat_model">跟随会话模型</string>
     <string name="automation_trigger_add">添加触发条件</string>
     <string name="automation_trigger_remove">移除</string>
     <string name="automation_trigger_group_time">按时间</string>
@@ -55,7 +37,7 @@
     <string name="automation_trigger_hint">至少启用一种；多种命中任一即触发（OR）</string>
     <!-- 执行类型（2026-11-10 收口：只有主线程 / 子代理两种） -->
     <string name="automation_execution_label">执行类型</string>
-    <string name="automation_execution_deliver">主线程</string>
+    <string name="automation_execution_deliver">投递新一轮</string>
     <string name="automation_execution_child">子代理</string>
     <!-- 范围（2026-11-10 收口：指定助手 / 全部；SESSION = schedule_* 工具内部形态，UI 不暴露） -->
     <string name="automation_scope_label">范围</string>
@@ -105,4 +87,10 @@
     <string name="automation_field_invalid">触发参数格式不对</string>
     <string name="automation_error_no_trigger">至少启用一种触发方式</string>
     <string name="automation_error_anchor">该范围需要选择目标</string>
+    <string name="automation_execution_inject">注入当前回合</string>
+    <string name="automation_return">交回会话</string>
+    <string name="automation_silent">仅执行任务</string>
+    <string name="automation_preset_required">请绑定任务预设</string>
+    <string name="automation_execution_incompatible">定时任务须独立派发；定时子代理回传时须绑定具体会话。</string>
+    <string name="automation_legacy_instruction">旧任务说明（仅供复制到预设）\n%1$s</string>
 </resources>

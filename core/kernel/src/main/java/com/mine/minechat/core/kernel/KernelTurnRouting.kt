@@ -66,6 +66,7 @@ internal class KernelTurnRouting(
             parts = request.input,
             source = request.source,
             runId = runId.value,
+            automationTaskId = request.automationTaskId,
         )
         publish(request.sessionId)
         return runId
@@ -88,6 +89,7 @@ internal class KernelTurnRouting(
             source = item.source,
             // 确定性用户行 id（q_ + inbox id）：崩溃后重投走 upsert 幂等，与插话落地（landSteer）同一把刀
             inboxUserId = inboxRowId(item.id),
+            automationTaskId = item.automationTaskId,
         )
     }
 

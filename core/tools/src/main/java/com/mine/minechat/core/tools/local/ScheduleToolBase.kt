@@ -109,7 +109,8 @@ open class ScheduleToolBase(
         put(
             "properties",
             buildJsonObject {
-                put("message", buildJsonObject { put("type", "string"); put("description", "到点注入会话的显式用户消息（会拉起一轮对话）") })
+                put("preset_id", buildJsonObject { put("type", "string"); put("description", "用户选定的任务预设 ID") })
+                put("title", buildJsonObject { put("type", "string"); put("description", "任务名称") })
                 put("after_seconds", buildJsonObject { put("type", "integer"); put("description", "N 秒后（一次性，≥5）") })
                 put("at", buildJsonObject { put("type", "string"); put("description", "一次性绝对时间 yyyy-MM-dd HH:mm") })
                 put("daily", buildJsonObject { put("type", "string"); put("description", "每天 HH:mm") })
@@ -123,6 +124,6 @@ open class ScheduleToolBase(
                 put("cron", buildJsonObject { put("type", "string"); put("description", "五字段 cron（分 时 日 月 周）") })
             },
         )
-        put("required", buildJsonArray { add("message") })
+        put("required", buildJsonArray { add("preset_id") })
     }
 }

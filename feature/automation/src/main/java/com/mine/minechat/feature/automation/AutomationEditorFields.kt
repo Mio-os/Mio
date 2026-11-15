@@ -18,9 +18,7 @@ import com.mine.minechat.core.model.ExecutionKind
 // + 助手目标弹层（公共件 SingleOptionPickerDialog）。无解释文字。纯 UI，状态由 EditorForm 持有。
 
 @Composable
-internal fun ExecutionScopeSection(
-    execution: ExecutionKind,
-    onExecutionChange: (ExecutionKind) -> Unit,
+internal fun EditorScopeSection(
     anchorType: String,
     onAnchorTypeChange: (String) -> Unit,
     anchorId: String,
@@ -28,24 +26,12 @@ internal fun ExecutionScopeSection(
     viewModel: AutomationEditorViewModel,
     fixedSession: Boolean = false,
     sessionTitle: String? = null,
-    showExecution: Boolean = true,
 ) {
     val assistants by viewModel.assistants.collectAsStateWithLifecycle()
+    val sessions by viewModel.mainSessions.collectAsStateWithLifecycle()
     var showAnchorPicker by remember { mutableStateOf(false) }
     val assistantName = assistants.firstOrNull { it.id == anchorId }?.name
 
-    if (showExecution) CardGroup(title = { Text(stringResource(R.string.automation_execution_label)) }) {
-        item(
-            headlineContent = {
-                SegmentedChoiceRow(
-                    options = listOf(ExecutionKind.DELIVER, ExecutionKind.CHILD),
-                    selected = execution,
-                    onSelect = onExecutionChange,
-                    label = { executionLabel(it) },
-                )
-            },
-        )
-    }
     if (fixedSession) {
         SessionAnchorSection(sessionTitle)
         return
@@ -54,7 +40,7 @@ internal fun ExecutionScopeSection(
         item(
             headlineContent = {
                 SegmentedChoiceRow(
-                    options = listOf("ASSISTANT", "GLOBAL"),
+                    options = listOf("GLOBAL", "ASSISTANT", "SESSION"),
                     selected = anchorType,
                     onSelect = {
                         onAnchorTypeChange(it)
@@ -64,13 +50,16 @@ internal fun ExecutionScopeSection(
                 )
             },
         )
-        if (anchorType == "ASSISTANT") {
+        if (anchorType != "GLOBAL") {
             item(
                 onClick = { showAnchorPicker = true },
-                headlineContent = { Text(stringResource(R.string.automation_anchor_assistant_label)) },
+                headlineContent = { Text(stringResource(if (anchorType == "SESSION") R.string.automation_scope_session else R.string.automation_anchor_assistant_label)) },
                 supportingContent = {
                     Text(
-                        anchorId.takeIf { it.isNotBlank() }?.let { assistantName ?: it }
+                        anchorId.takeIf { it.isNotBlank() }?.let { id ->
+                            if (anchorType == "SESSION") sessions.firstOrNull { it.id == id }?.title ?: id
+                            else assistantName ?: id
+                        }
                             ?: stringResource(R.string.automation_anchor_unpicked),
                     )
                 },
@@ -79,8 +68,9 @@ internal fun ExecutionScopeSection(
     }
     if (showAnchorPicker) {
         SingleOptionPickerDialog(
-            title = stringResource(R.string.automation_anchor_assistant_label),
-            options = assistants.map { OptionPickerItem(it.id, it.name) }
+            title = stringResource(if (anchorType == "SESSION") R.string.automation_scope_session else R.string.automation_anchor_assistant_label),
+            options = (if (anchorType == "SESSION") sessions.map { OptionPickerItem(it.id, it.title) }
+                else assistants.map { OptionPickerItem(it.id, it.name) })
                 .ifEmpty { listOf(OptionPickerItem("", stringResource(R.string.automation_assistant_empty))) },
             selectedId = anchorId,
             onSelect = onAnchorIdChange,

@@ -1,6 +1,5 @@
 package com.mine.minechat.core.agent.orchestrate
 
-import com.mine.minechat.core.domain.automation.BeforeRunKnowledge
 import com.mine.minechat.core.domain.prompt.memory.StorySceneMemory
 import com.mine.minechat.core.model.RunSource
 import com.mine.minechat.core.agent.AgentLoop
@@ -66,7 +65,7 @@ class ChatGenerationRunner(
     // 四闸：pre-step / request 在循环里执行；默认空 = 全放行。
     private val hooks: com.mine.minechat.core.domain.tool.AgentHookBus =
         com.mine.minechat.core.domain.tool.AgentHookBus.EMPTY,
-    private val beforeRunKnowledge: BeforeRunKnowledge? = null,
+    private val roundAutomation: com.mine.minechat.core.domain.automation.RoundAutomation? = null,
 ) {
 
     suspend fun generate(
@@ -113,9 +112,6 @@ class ChatGenerationRunner(
         val provider = providerRepo.getById(model.providerId) ?: error("未找到服务商「${model.providerName}」，可能已被删除。")
         // 每步现取整包（模型+服务商+会话配置+工具表）——中途改 session 行任何字段下一步立刻生效；
         // 模型/服务商解析失败沿用上一份；配置/工具刷新失败沿用提交时冻结值。
-        val story = if (!isolatedInbox && identity.runSource == RunSource.USER && !identity.replyId.isNullOrBlank() &&
-            (identity.rootSessionId == null || identity.rootSessionId == identity.sessionId)
-        ) promptAssembler.storyAction(identity.sessionId, assistant, sessionConfig) else null
         var lastGoodModel = model
         var lastGoodProvider = provider
         val resolveTurn: suspend () -> ResolvedTurn = {
@@ -136,8 +132,8 @@ class ChatGenerationRunner(
             val tools = residentToolsWithRevealed(
                 toolCatalog.poolTools(serverIds),
                 resolveLocalTools(scope, config, assistant),
-                if (story == null) revealed else revealed + StorySceneMemory.TOOL,
-            ).filter { story != null || it.definition.name != StorySceneMemory.TOOL }.map { tool ->
+                revealed,
+            ).filterNot { it.definition.name == StorySceneMemory.TOOL }.map { tool ->
                 val override = overrides[tool.definition.name]
                 if (override == null) tool.definition else tool.definition.copy(description = override)
             }
@@ -145,6 +141,9 @@ class ChatGenerationRunner(
             val offered = if (toolsEnabled && native != NativeWebSearch.GEMINI) tools else emptyList()
             ResolvedTurn(lastGoodModel, lastGoodProvider, config, toolDispatcher.filterOffers(identity, offered), native)
         }
+        var pre = if (isolatedInbox) null else roundAutomation?.before(
+            identity, assistant, sessionConfig ?: SessionConfig.of(assistant), model.id, history, userInput,
+        )
         val parts = mutableListOf<ChatMessagePart>()
         val startedAt = System.currentTimeMillis()
         // sessionId 供记忆注入六宏的会话级池（{{memory_session}}/{{profile_session}}）——身份是唯一来源
@@ -152,9 +151,6 @@ class ChatGenerationRunner(
         val workspaceConfig = sessionConfig ?: SessionConfig.of(assistant)
         val workspace = promptAssembler.openWorkspace(sid, workspaceConfig)
         val stats = GenerationStatsCollector()
-        var storyInput = userInput.ifEmpty { history.lastOrNull()?.parts.orEmpty() }
-        // Workflow nodes own separate model sequences inside one outer Run.
-        val runKnowledge = beforeRunKnowledge?.takeUnless { isolatedInbox }?.let { RunKnowledgeContext(it, identity) }
         val ports = ChatAgentPorts(
             scope = scope,
             assistant = assistant,
@@ -164,7 +160,6 @@ class ChatGenerationRunner(
             // 每个 REQ 都现读助手行（角色卡/开场白）+ 会话行（配置/模型）后整包重拼——
             // 配置类工具的「已生效」就是这条链兑现的。
             assembler = { input ->
-                if (story != null && input.isNotEmpty()) storyInput = input
                 val cur = resolveTurn()
                 val liveAssistant = assistantRefresher?.invoke() ?: assistant
                 val assembled = promptAssembler.assemble(
@@ -175,12 +170,13 @@ class ChatGenerationRunner(
                     // 与下方 streamOnce 送进请求体的 cur.toolDefinitions 同一份，故提示词里声明的工具
                     // 恒等于模型真能调到的（ZCode session_guidance 的查证式声明）。揭示后下一步自动开闸。
                     toolNames = cur.toolDefinitions.mapTo(HashSet()) { it.name },
-                    beforeRunKnowledge = runKnowledge?.forAssembly(liveAssistant.id, cur.model.id),
                     workspace = workspace,
                     deferWorkspace = true,
-                    storyAction = story,
                 )
-                ChatAgentPorts.AssembledPrompt(assembled.sampling, assembled.messages, assembled.workspacePrompt)
+                val prompt = assembled.messages.injectAutomationData(
+                    pre, com.mine.minechat.core.model.Modality.IMAGE in cur.model.inputModalities,
+                )
+                ChatAgentPorts.AssembledPrompt(assembled.sampling, prompt, assembled.workspacePrompt)
             },
             chatStreamRepo = chatStreamRepo,
             toolDispatcher = toolDispatcher,
@@ -190,20 +186,15 @@ class ChatGenerationRunner(
             onDelta = onDelta,
             onFirstToken = onFirstToken,
             onRoundAwaiting = onRoundAwaiting,
-            persist = persist,
+            persist = { result, usedModel, usage, lastUsage, stats, started, finished ->
+                val media = if (kotlin.coroutines.coroutineContext[com.mine.minechat.core.domain.automation.CompletedReplySource.Key] != null)
+                    pre?.attachments.orEmpty() else emptyList()
+                persist(result + media.filterNot { it in result }, usedModel, usage, lastUsage, stats, started, finished)
+            },
             startedAt = startedAt,
             streamListener = listener, // 流式事件转发给内核
-            steerAction = onSteerClaimed,
-            completeReply = story?.let { task ->
-                { final, cur ->
-                    val extraction = task.modelId.takeIf { it.isNotBlank() }?.let { modelRepo.getById(it) }?.let { m ->
-                        providerRepo.getById(m.providerId)?.takeIf { it.enabled }?.let { m to it }
-                    }
-                    val request = storyInput.filterIsInstance<ChatMessagePart.Text>().joinToString("\n") { it.content }
-                    completeStoryReply(
-                        final, chatStreamRepo, extraction?.first ?: cur.model, extraction?.second ?: cur.provider, request,
-                    )
-                }
+            steerAction = onSteerClaimed?.let { claim ->
+                { steers -> pre = null; claim(steers) }
             },
         )
         val loop = AgentLoop(
@@ -244,3 +235,18 @@ class ChatGenerationRunner(
 
 // 中断但半截已落库（取消/失败路径 persistPartial 成功后换装上抛——消费方文案「已保留已生成的内容」）。
 class InterruptedWithPersistedPartial(val original: Throwable) : Exception(original.message, original)
+
+private fun List<PromptMessage>.injectAutomationData(
+    pre: com.mine.minechat.core.domain.automation.RoundAutomationResult?,
+    visionEnabled: Boolean,
+): List<PromptMessage> {
+    if (pre == null) return this
+    val text = pre.text.takeIf { it.isNotBlank() }?.let { listOf("【本轮自动化返回的资料】\n$it") }.orEmpty()
+    val images = if (visionEnabled) pre.modelImages.map { com.mine.minechat.core.model.PromptImage(it) } else emptyList()
+    if (text.isEmpty() && images.isEmpty()) return this
+    val target = indexOfLast { it.role == "user" }
+    return if (target < 0) this + PromptMessage("user", text, images)
+    else mapIndexed { index, message ->
+        if (index == target) message.copy(texts = message.texts + text, images = message.images + images) else message
+    }
+}

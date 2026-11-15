@@ -2,6 +2,7 @@ package com.mine.minechat.core.automation.trigger
 
 import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.model.AutomationTrigger
+import com.mine.minechat.core.model.isSupportedSetup
 import com.mine.minechat.core.model.AutomationTask
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
@@ -44,7 +45,7 @@ class TimeTriggerEngine(
         val now = System.currentTimeMillis()
         val tasks = taskRepo.tasks.first()
         for (task in tasks) {
-            if (!task.enabled || !task.action.usesSchedule) continue
+            if (!task.enabled || !task.action.usesSchedule || !task.isSupportedSetup()) continue
             val timeTriggers = task.triggers.filter { it !is AutomationTrigger.Rounds }
             if (timeTriggers.isEmpty()) continue
             // 首见：算初始 nextFireAt（全部时间触发器取最小）并落库（下一次 tick 起参与到期判定）

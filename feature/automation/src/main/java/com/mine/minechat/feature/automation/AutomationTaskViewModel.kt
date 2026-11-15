@@ -7,7 +7,8 @@ import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.model.Assistant
-import com.mine.minechat.core.model.AutomationAction
+import com.mine.minechat.core.model.AutomationPosition
+import com.mine.minechat.core.model.isSupportedSetup
 import com.mine.minechat.core.model.STORY_PRESET_ID
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.AutomationTrigger
@@ -55,14 +56,6 @@ class AutomationTaskViewModel(
             modelRepo.modelsSnapshot().chatSelectable(),
         )
 
-    val imageModels: StateFlow<List<ModelInfo>> = modelRepo.models
-        .map { models -> models.filter { it.type == ModelType.IMAGE } }
-        .stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
-            modelRepo.modelsSnapshot().filter { it.type == ModelType.IMAGE },
-        )
-
     // 预设候选
     val presets: StateFlow<List<TavernPreset>> = presetRepo.presets
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -76,7 +69,9 @@ class AutomationTaskViewModel(
         taskId.value = id
     }
 
-    fun toggleEnabled(enabled: Boolean) = update { it.copy(enabled = enabled) }
+    fun toggleEnabled(enabled: Boolean) = update {
+        it.copy(enabled = enabled && !it.presetBindingRequired && it.presetId.isNotBlank() && it.isSupportedSetup())
+    }
 
     internal fun saveTrigger(form: TriggerFormState, kind: TriggerKind) = update { task ->
         val replacement = buildTriggers(form).triggers.firstOrNull { it.kind() == kind }
@@ -88,26 +83,17 @@ class AutomationTaskViewModel(
     }
 
     // 四轴写入口（各改各的字段）
-    fun setAction(action: AutomationAction) = update {
-        if (it.action == action) it else it.copy(
-            action = action,
-            modelId = "",
-            presetId = if (action == AutomationAction.STORY_SCENE) STORY_PRESET_ID else "",
-            triggers = if (action == AutomationAction.MEMORY_CONSOLIDATE && it.triggers.isEmpty()) {
-                listOf(AutomationTrigger.Rounds(6))
-            } else it.triggers,
-            nextFireAt = null,
-        )
+    fun setExecution(execution: ExecutionKind) = update {
+        it.copy(execution = execution, returnResult = execution == ExecutionKind.INJECT)
     }
 
-    fun setExecution(execution: ExecutionKind) = update { it.copy(execution = execution) }
+    fun setPosition(position: AutomationPosition) = update { it.copy(position = position) }
 
-    fun setModel(modelId: String) = update {
-        if (it.action == AutomationAction.REPLY_IMAGE && modelId.isNotBlank() && imageModels.value.none { model -> model.id == modelId }) it
-        else it.copy(modelId = modelId)
-    }
+    fun setReturn(returnResult: Boolean) = update { it.copy(returnResult = returnResult) }
 
-    fun setPreset(presetId: String) = update { it.copy(presetId = presetId) }
+    fun setModel(modelId: String) = update { it.copy(modelId = modelId) }
+
+    fun setPreset(presetId: String) = update { it.copy(presetId = presetId, presetBindingRequired = false) }
 
     // 工具组开关（工具页七分区回调）：开 = 追加去重，关 = 移除
     fun toggleToolGroup(groupId: String, enabled: Boolean) = update {

@@ -35,6 +35,7 @@ data class PendingInput(
     // 内核排队号：busy 会话的 Send 经内核路由入队时盖的 RunId（驱动续跑按它接上外部 await 方）。
     // 进程内字段，不落盘——重启后由驱动器另起新号。
     val runId: String? = null,
+    val automationTaskId: String? = null,
 )
 
 // 会话级双档待送达队列：立即档（nextStep，步边界生效）与排队档（nextTurn，整轮收口后取一条）。
@@ -76,7 +77,8 @@ class SessionInbox(
         parts: List<ChatMessagePart>? = null,
         source: RunSource = RunSource.USER,
         runId: String? = null,
-    ): String = offer(PendingKind.TURN, nextTurn, message, preview, parts, source, runId)
+        automationTaskId: String? = null,
+    ): String = offer(PendingKind.TURN, nextTurn, message, preview, parts, source, runId, automationTaskId)
 
     private fun offer(
         kind: PendingKind,
@@ -86,9 +88,10 @@ class SessionInbox(
         parts: List<ChatMessagePart>?,
         source: RunSource,
         runId: String?,
+        automationTaskId: String? = null,
     ): String {
         val id = (if (kind == PendingKind.STEER) "s" else "t") + seq.incrementAndGet()
-        target.add(PendingInput(id, kind, preview, message, parts, source, runId))
+        target.add(PendingInput(id, kind, preview, message, parts, source, runId, automationTaskId))
         publish()
         return id
     }

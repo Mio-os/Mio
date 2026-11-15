@@ -7,6 +7,8 @@ import com.mine.minechat.core.database.entity.AutomationTaskEntity
 import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.datastore.AutomationRoundsStore
 import com.mine.minechat.core.model.AutomationKind
+import com.mine.minechat.core.model.AutomationPosition
+import com.mine.minechat.core.model.isSupportedSetup
 import com.mine.minechat.core.model.AutomationAction
 import com.mine.minechat.core.model.AutomationRun
 import com.mine.minechat.core.model.AutomationRunStatus
@@ -32,10 +34,10 @@ class AutomationRepositoryImpl(
     private val stringList = ListSerializer(String.serializer())
 
     override val tasks: Flow<List<AutomationTask>> =
-        taskDao.observeAll().map { rows -> rows.map { it.toDomain() } }
+        taskDao.observeAll().map { rows -> rows.map { it.toDomain() }.filter { it.kind != AutomationKind.SYSTEM || it.id == com.mine.minechat.core.model.MEMORY_CONSOLIDATION_TASK_ID }.map { task -> task.copy(enabled = task.enabled && task.isSupportedSetup()) } }
 
     override suspend fun getById(id: String): AutomationTask? =
-        taskDao.getById(id)?.toDomain()
+        taskDao.getById(id)?.toDomain()?.let { task -> task.copy(enabled = task.enabled && task.isSupportedSetup()) }
 
     override suspend fun upsert(task: AutomationTask) {
         taskDao.upsert(task.toEntity())
@@ -83,12 +85,15 @@ class AutomationRepositoryImpl(
 
     private fun AutomationTaskEntity.toDomain(): AutomationTask {
         val settings = TaskSettings.decode(json, id, triggersJson)
+        val requiresBinding = settings.presetBindingRequired ?: (!settings.action.usesSchedule ||
+            kind == AutomationKind.USER.name && settings.action != AutomationAction.PROMPT ||
+            prompt.isNotBlank() && settings.action != AutomationAction.MEMORY_CONSOLIDATE)
         return AutomationTask(
         id = id,
         title = title,
         prompt = prompt,
         kind = AutomationKind.valueOf(kind),
-        enabled = enabled,
+        enabled = enabled && presetId.isNotBlank() && !requiresBinding,
         triggers = settings.triggers,
         anchorType = anchorType,
         anchorId = anchorId,
@@ -105,7 +110,10 @@ class AutomationRepositoryImpl(
         lastRunAt = lastRunAt,
         runCount = runCount,
         consecutiveMisses = consecutiveMisses,
-        action = settings.action,
+        action = settings.action.takeIf { kind == AutomationKind.SYSTEM.name } ?: AutomationAction.PROMPT,
+        position = settings.position,
+        returnResult = settings.returnResult,
+        presetBindingRequired = requiresBinding,
         )
     }
 
@@ -115,7 +123,7 @@ class AutomationRepositoryImpl(
         prompt = prompt,
         kind = kind.name,
         enabled = enabled,
-        triggersJson = TaskSettings(triggers, action).encode(json),
+        triggersJson = TaskSettings(triggers, action, position, returnResult, presetBindingRequired).encode(json),
         anchorType = anchorType,
         anchorId = anchorId,
         execution = execution.name,
@@ -160,7 +168,13 @@ class AutomationRepositoryImpl(
 }
 
 @Serializable
-internal data class TaskSettings(val triggers: List<AutomationTrigger>, val action: AutomationAction) {
+internal data class TaskSettings(
+    val triggers: List<AutomationTrigger>,
+    val action: AutomationAction,
+    val position: AutomationPosition = AutomationPosition.AFTER_REPLY,
+    val returnResult: Boolean = false,
+    val presetBindingRequired: Boolean? = null,
+) {
     fun encode(json: Json): String = json.encodeToString(serializer(), this)
 
     companion object {

@@ -95,4 +95,22 @@ class MessageWriteGuardTest {
         val group = f.messages.rows.filter { (it.swipeGroupId ?: it.id) == "a0" }
         assertEquals(1, group.count { it.isSelected }, "组内恒单选")
     }
+
+    @Test
+    fun `automation output follows its original reply after switching to a regenerated version`() = runBlocking {
+        val f = Fixture()
+        f.repo.appendUser("s1", "question", listOf(ChatMessagePart.Text("正文")), parentId = null)
+        f.repo.appendAssistant(
+            "s1", "original", "question", listOf(ChatMessagePart.Text("原稿")), null, finishedAt = 3,
+        )
+        f.repo.regenerate("original", "selected", listOf(ChatMessagePart.Text("重写")), null, finishedAt = 4)
+        val attachment = ChatMessagePart.Image("file:///sample.png")
+
+        assertTrue(f.repo.appendAutomationResult("s1", "original", "image-task", listOf(attachment)))
+        assertEquals(false, f.repo.appendAutomationResult("s1", "original", "image-task", listOf(attachment)))
+        assertEquals(false, f.repo.appendAutomationResult("s2", "selected", "image-task", listOf(attachment)))
+        assertEquals(listOf("question", "original"), f.repo.automationBranch("s1", "original").map { it.id })
+        assertEquals(listOf(attachment), f.repo.automationBranch("s1", "original").last().parts.filterIsInstance<ChatMessagePart.Image>())
+        assertEquals(listOf(ChatMessagePart.Text("重写")), f.repo.getTimeline("s1").messages.last().parts)
+    }
 }

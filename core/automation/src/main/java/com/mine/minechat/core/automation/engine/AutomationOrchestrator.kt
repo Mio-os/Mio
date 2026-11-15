@@ -5,6 +5,10 @@ import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
+import com.mine.minechat.core.domain.repository.PresetRepository
+import com.mine.minechat.core.model.AutomationPosition
+import com.mine.minechat.core.model.isSupportedSetup
+import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.AutomationAction
 import com.mine.minechat.core.model.AutomationEvent
 import com.mine.minechat.core.model.AutomationRun
@@ -47,6 +51,7 @@ class AutomationOrchestrator(
     private val assistantRepo: AssistantRepository,
     private val roundsCounter: AutomationRoundsCounter,
     private val messageRepo: MessageRepository,
+    private val presets: PresetRepository? = null,
 ) : AutomationDispatcher {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -94,7 +99,10 @@ class AutomationOrchestrator(
                 "ASSISTANT" -> session.assistantId == task.anchorId
                 else -> true
             }
-            if (!inScope) continue
+            if (!inScope || task.execution == ExecutionKind.INJECT ||
+                task.action == AutomationAction.PROMPT && task.execution == ExecutionKind.CHILD &&
+                (task.returnResult || task.position == AutomationPosition.BEFORE_REPLY)
+            ) continue
             val threshold = task.triggers.filterIsInstance<AutomationTrigger.Rounds>()
                 .minOfOrNull { it.everyNTurns } ?: continue
             val reached = if (task.action == AutomationAction.MEMORY_CONSOLIDATE) {
@@ -152,7 +160,13 @@ class AutomationOrchestrator(
     // 派发先查任务动作对应的配方
     // （窗口 fork + 进度记账 + 钉预设工具），没有注册走普通子代理引擎。配方不是第三种形态。
     private suspend fun dispatch(task: AutomationTask, source: TriggerSource, payload: String?) {
-        if (!task.enabled || !task.action.usesSchedule) return
+        if (!task.enabled || !task.action.usesSchedule || !task.isSupportedSetup() ||
+            task.execution == ExecutionKind.INJECT) return
+        if (presets != null && (task.presetId.isBlank() || presets.getById(task.presetId) == null)) {
+            taskRepo.recordRun(AutomationRun(taskId = task.id, startedAt = System.currentTimeMillis(), status = AutomationRunStatus.SKIPPED,
+                error = "请先绑定有效的任务预设"))
+            return
+        }
         runners[task.action]?.let { runner ->
             taskRepo.recordRun(runner.execute(task, source, payload))
             return
@@ -161,6 +175,7 @@ class AutomationOrchestrator(
         when (task.execution) {
             ExecutionKind.DELIVER -> dispatchDeliver(task, payload)
             ExecutionKind.CHILD -> dispatchChild(task, payload)
+            ExecutionKind.INJECT -> Unit
         }
     }
 
@@ -203,7 +218,7 @@ class AutomationOrchestrator(
             DeliverRequest(
                 taskId = task.id,
                 sessionId = sessionId,
-                prompt = "[自动化] ${task.prompt}",
+                prompt = "[自动化] ${task.title}",
             ),
         )
         taskRepo.recordRun(
@@ -223,7 +238,7 @@ class AutomationOrchestrator(
         val base = assistantRepo.assistantConfig(assistantId)
         val config = base.copy(
             presetId = task.presetId.ifBlank { base.presetId },
-            localTools = task.toolGroups.ifEmpty { base.localTools },
+            localTools = task.toolGroups,
         )
         val modelId = task.modelId.ifBlank { assistantRepo.getById(assistantId)?.modelId ?: "" }
         val id = UUID.randomUUID().toString()
@@ -247,6 +262,18 @@ class AutomationOrchestrator(
             AutomationRun(taskId = task.id, startedAt = started, status = AutomationRunStatus.RUNNING),
         )
         val result = childEngine.run(task, payload)
+        var undelivered = false
+        if (task.returnResult && task.anchorType == "SESSION" &&
+            result.status == com.mine.minechat.core.domain.session.SessionTurnResult.Status.COMPLETED
+        ) {
+            val output = result.parts.filter { it is ChatMessagePart.Text || it is ChatMessagePart.Image ||
+                it is ChatMessagePart.Document || it is ChatMessagePart.Deliverable }
+            if (output.isNotEmpty()) {
+                undelivered = sessionRepo.getById(task.anchorId) == null ||
+                    !messageRepo.publishAutomationResult(task.anchorId, output)
+                if (!undelivered) deliverBus.resultSaved(task.anchorId)
+            }
+        }
         taskRepo.recordRun(
             AutomationRun(
                 taskId = task.id,
@@ -255,10 +282,10 @@ class AutomationOrchestrator(
                 finishedAt = System.currentTimeMillis(),
                 status = when (result.status) {
                     com.mine.minechat.core.domain.session.SessionTurnResult.Status.COMPLETED ->
-                        AutomationRunStatus.COMPLETED
+                        if (undelivered) AutomationRunStatus.SKIPPED else AutomationRunStatus.COMPLETED
                     else -> AutomationRunStatus.FAILED
                 },
-                error = result.error,
+                error = result.error ?: "目标会话已删除或有一轮尚未结束，结果留在子会话。".takeIf { undelivered },
                 durationMs = result.durationMs,
             ),
         )

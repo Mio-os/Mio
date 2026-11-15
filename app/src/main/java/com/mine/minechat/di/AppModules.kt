@@ -191,8 +191,8 @@ val appModule = module {
             ) +
             goalTools(get()) +
             TodoWriteTool(get(), get()) + TodoReadTool(get(), get()) +
-            ScheduleCreateTool(get(), get()) + ScheduleListTool(get(), get()) +
-            ScheduleUpdateTool(get(), get()) + ScheduleDeleteTool(get(), get()) +
+            ScheduleCreateTool(get(), get(), get()) + ScheduleListTool(get(), get()) +
+            ScheduleUpdateTool(get(), get(), get()) + ScheduleDeleteTool(get(), get()) +
             // 工具揭示：命中记入会话激活集（下一轮声明进 tools 才可调）；catalog 走 Lazy 破装配自引用
             SearchToolsTool(
                 catalog = lazy { get<ToolCatalog>() },

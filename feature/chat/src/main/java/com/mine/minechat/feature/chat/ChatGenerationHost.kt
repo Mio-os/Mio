@@ -79,8 +79,7 @@ internal class ChatGenerationHost(
     promptAssembler: Lazy<ChatPromptAssembler>,
     private val automationEvents: Lazy<com.mine.minechat.core.domain.automation.AutomationEventPort>,    // 会话事件日志（M0，Lazy 同口径）。
     sessionRecorder: Lazy<com.mine.minechat.core.session.SessionRecorder>,
-    private val beforeRunKnowledge: Lazy<com.mine.minechat.core.domain.automation.BeforeRunKnowledge>? = null,
-    internal val afterRunImage: Lazy<com.mine.minechat.core.domain.automation.AfterRunImage>? = null,
+    internal val roundAutomation: Lazy<com.mine.minechat.core.domain.automation.RoundAutomation>? = null,
     private val hooks: com.mine.minechat.core.domain.tool.AgentHookBus = com.mine.minechat.core.domain.tool.AgentHookBus.EMPTY, // P3 四闸（pre-step/request + 工具闸）
     // 内核（T9.4 装配上移 app：主宿主经 Koin 注入 app 单例；子代理页作用域宿主由 ScopedFactory 自建独立实例——
     // 作用域宿主各持内核是既有语义，执行体接线互不覆写）。P2：run + inbox 落盘 + 启动对账在装配处。
@@ -134,7 +133,7 @@ internal class ChatGenerationHost(
         reload = { sid -> sessions.reload(sid) },
         // 落库成功 = 确定终局 → 完成通知（正看着该会话时通知器自行抑制）+ 自动化事件 turn_finished
         // （沉淀任务的闲置 2min / 积压 6 轮计时起点，经总线派发）
-        onCompletedReply = { sid, replyId, source -> enqueueReplyImage(sid, replyId, source) },
+        onCompletedReply = { sid, replyId, source -> enqueueRoundAutomation(sid, replyId, source) },
         onPersisted = { sid, parts ->
             notifier.notifyDone(sid, parts)
             automationEvents.value.emit(com.mine.minechat.core.model.AutomationEvent.TURN_FINISHED, sid)
@@ -172,7 +171,7 @@ internal class ChatGenerationHost(
                 com.mine.minechat.core.agent.AgentInbox(sharedQueue = turnKernel.inboxFor(sid))
             },
             hooks = hooks,
-            beforeRunKnowledge = beforeRunKnowledge?.value,
+            roundAutomation = roundAutomation?.value,
         )
     }
     // T9.3：管道本体已随迁 core:agent/orchestrate/SendTurnPipeline（budget/presenter/nextId/reload/errorText 宿主注入）
@@ -189,6 +188,8 @@ internal class ChatGenerationHost(
             reload = { sid -> sessions.reload(sid) },
             errorText = ::generationErrorText,
             onGoalCheck = goalContinuation::check,
+            automationTasks = org.koin.core.context.GlobalContext.get().get(),
+            automationPresets = org.koin.core.context.GlobalContext.get().get(),
         )
     }
     internal val programmaticTurns by lazy { ChatProgrammaticTurns(turnKernel) }

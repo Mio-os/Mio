@@ -8,7 +8,8 @@ import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.model.Assistant
-import com.mine.minechat.core.model.AutomationAction
+import com.mine.minechat.core.model.AutomationPosition
+import com.mine.minechat.core.model.isSupportedSetup
 import com.mine.minechat.core.model.AutomationKind
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.AutomationTask
@@ -45,7 +46,7 @@ class AutomationEditorViewModel(
     private val repo: AutomationRepository,
     assistantRepo: AssistantRepository,
     modelRepo: ModelRepository,
-    presetRepo: PresetRepository,
+    private val presetRepo: PresetRepository,
     private val sessions: SessionRepository,
 ) : ViewModel() {
 
@@ -78,6 +79,8 @@ class AutomationEditorViewModel(
     val presets: StateFlow<List<TavernPreset>> = presetRepo.presets
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val mainSessions = sessions.observeMainSessions().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     // taskId null = 新建：不必等库，直接 Ready(null)
     fun observeSession(id: String?): Flow<ChatSession?> = id?.let(sessions::observeById) ?: flowOf(null)
 
@@ -95,7 +98,6 @@ class AutomationEditorViewModel(
     fun save(
         existingId: String?,
         title: String,
-        prompt: String,
         execution: ExecutionKind,
         anchorType: String,
         anchorId: String,
@@ -106,15 +108,25 @@ class AutomationEditorViewModel(
         onSaved: () -> Unit,
         anchorSessionId: String? = null,
         onMissingTarget: () -> Unit = {},
-        action: AutomationAction = AutomationAction.PROMPT,
+        position: AutomationPosition = AutomationPosition.AFTER_REPLY,
+        returnResult: Boolean = false,
+        enabled: Boolean = true,
+        onInvalid: () -> Unit = {},
     ) {
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             val existing = existingId?.let { repo.getById(it) }
             if ((existingId != null && existing == null) ||
-                (existingId == null && anchorSessionId != null && sessions.getById(anchorSessionId) == null)
+                ((anchorSessionId ?: anchorId.takeIf { anchorType == "SESSION" })?.let { sessions.getById(it) == null } == true)
             ) {
                 onMissingTarget()
+                return@launch
+            }
+            val config = AutomationTask("", title, "", anchorType = if (anchorSessionId != null) "SESSION" else anchorType,
+                anchorId = anchorId, execution = execution, triggers = triggers, presetId = presetId,
+                position = position, returnResult = returnResult)
+            if (presetRepo.getById(presetId) == null || !config.isSupportedSetup()) {
+                onInvalid()
                 return@launch
             }
             if (existing == null) {
@@ -122,9 +134,11 @@ class AutomationEditorViewModel(
                     AutomationTask(
                         id = "task-${UUID.randomUUID()}",
                         title = title,
-                        prompt = prompt,
+                        prompt = "",
                         kind = AutomationKind.USER,
-                        action = action,
+                        position = position,
+                        returnResult = returnResult,
+                        enabled = enabled,
                         triggers = triggers,
                         anchorType = if (anchorSessionId == null) anchorType else "SESSION",
                         anchorId = anchorSessionId ?: anchorId,
@@ -144,8 +158,11 @@ class AutomationEditorViewModel(
                         presetId = presetId,
                         toolGroups = toolGroups,
                         title = title,
-                        prompt = prompt,
                         execution = execution,
+                        position = position,
+                        returnResult = returnResult,
+                        enabled = enabled,
+                        presetBindingRequired = false,
                         anchorType = if (existing.anchorType == "SESSION") existing.anchorType else anchorType,
                         anchorId = if (existing.anchorType == "SESSION") existing.anchorId else anchorId,
                         nextFireAt = existing.nextFireAt.takeIf { triggers == existing.triggers },

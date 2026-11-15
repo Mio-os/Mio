@@ -35,10 +35,16 @@ class AutomationChildEngine(
         val status: SessionTurnResult.Status,
         val error: String?,
         val durationMs: Long,
+        val parts: List<ChatMessagePart> = emptyList(),
     )
 
     // payloadSessionId = Rounds 命中的会话（有值时优先于任务锚——「攒够 N 轮的那个会话」）
-    suspend fun run(task: AutomationTask, payloadSessionId: String?): ChildResult {
+    suspend fun run(
+        task: AutomationTask,
+        payloadSessionId: String?,
+        branch: List<String>? = null,
+        input: List<ChatMessagePart> = emptyList(),
+    ): ChildResult {
         val started = System.currentTimeMillis()
 
         // 1. 锚解析：payload（Rounds 命中会话）> SESSION 锚 > ASSISTANT / GLOBAL（无源会话，全新子会话）
@@ -54,7 +60,7 @@ class AutomationChildEngine(
         val base = source?.config ?: assistant?.let { assistantRepo.assistantConfig(it.id) } ?: SessionConfig()
         val config = base.copy(
             presetId = task.presetId.ifBlank { base.presetId },
-            localTools = (task.toolGroups.ifEmpty { base.localTools }) - SCHEDULE_TOOL_ID,
+            localTools = task.toolGroups - SCHEDULE_TOOL_ID,
         )
         // 模型解析链：任务三件套 > 源会话模型 > 助手默认
         val modelId = task.modelId.ifBlank { source?.modelId ?: "" }.ifBlank { assistant?.modelId ?: "" }
@@ -75,14 +81,17 @@ class AutomationChildEngine(
         )
 
         // 4. CHILD × 指定会话：全量 fork（copy 整个主会话——全部版本组/摘要行/压缩前历史）
-        if (source != null) forkRepo.forkFull(source.id, childId)
+        if (source != null) {
+            if (branch == null) forkRepo.forkFull(source.id, childId)
+            else if (branch.isNotEmpty()) forkRepo.forkWindow(source.id, childId, branch)
+        }
 
         // 5. 主管线一轮：任务提示词 = 派发器代发的第一条消息
         val done = CompletableDeferred<SessionTurnResult>()
         val accepted = turns.value.start(
             SessionTurnRequest(
                 sessionId = childId,
-                input = listOf(ChatMessagePart.Text(task.prompt)),
+                input = input.ifEmpty { listOf(ChatMessagePart.Text("自动化任务已触发。")) },
                 modelId = modelId.takeIf { it.isNotBlank() },
                 onFinished = { result -> done.complete(result) },
             ),
@@ -95,11 +104,17 @@ class AutomationChildEngine(
                 durationMs = System.currentTimeMillis() - started,
             )
         }
-        val result = done.await()
+        val result = try {
+            done.await()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            turns.value.cancel(childId)
+            throw cancelled
+        }
         return ChildResult(
             sessionId = childId,
             status = result.status,
             error = result.error,
+            parts = result.parts,
             durationMs = System.currentTimeMillis() - started,
         )
     }

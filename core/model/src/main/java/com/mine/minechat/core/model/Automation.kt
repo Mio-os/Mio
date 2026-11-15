@@ -3,17 +3,12 @@ package com.mine.minechat.core.model
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-// ── 任务模型（2026-11-10 收口：执行两形态；回传轴退役）──
-
-// 任务种类：内置系统任务（记忆沉淀等，身份锁：标题/类型不可改）| 用户任务
 enum class AutomationKind { SYSTEM, USER }
 
-// 执行类型（2026-11-10 收口：只有两种形态，别再加第三种）：
-// DELIVER = 主线程：提示词投进目标会话当一轮对话（就当你发了一句话）；
-// CHILD = 子代理：派子会话处理，不回主线（结果留在子会话，可回看可续话）。
-// MEMORY 退役（2026-11-10）：记忆沉淀不是第三种形态，是「子代理 + 沉淀配方」——
-// 内置任务按 id 注册 runner，CHILD 派发命中 runner 即走记忆配方（窗口 fork + 进度记账 + 钉预设工具）。
-enum class ExecutionKind { DELIVER, CHILD }
+enum class ExecutionKind { DELIVER, CHILD, INJECT }
+
+@Serializable
+enum class AutomationPosition { BEFORE_REPLY, AFTER_REPLY }
 
 @Serializable
 enum class AutomationAction {
@@ -102,7 +97,18 @@ data class AutomationTask(
     val runCount: Int = 0,
     val consecutiveMisses: Int = 0,
     val action: AutomationAction = AutomationAction.PROMPT,
+    val position: AutomationPosition = AutomationPosition.AFTER_REPLY,
+    val returnResult: Boolean = execution == ExecutionKind.INJECT,
+    val presetBindingRequired: Boolean = false,
 )
+
+fun AutomationTask.hasTimeTrigger() = triggers.any { it !is AutomationTrigger.Rounds }
+
+fun AutomationTask.isSupportedSetup() = when (execution) {
+    ExecutionKind.INJECT -> !hasTimeTrigger()
+    ExecutionKind.CHILD -> !returnResult || !hasTimeTrigger() || anchorType == "SESSION"
+    ExecutionKind.DELIVER -> true
+}
 
 fun AutomationTask.appliesTo(sessionId: String, assistantId: String): Boolean = when (anchorType) {
     "SESSION" -> anchorId == sessionId

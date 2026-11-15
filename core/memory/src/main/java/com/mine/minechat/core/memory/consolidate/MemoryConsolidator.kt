@@ -110,7 +110,7 @@ internal class MemoryConsolidator(
             fullReview = false,
             memorySessionId = memorySessionId,
             modelId = modelId,
-            task = recipe?.prompt.orEmpty().ifBlank { MemoryConsolidationPrompts.CONVERSATION_TASK },
+            task = MemoryConsolidationPrompts.CONVERSATION_TASK,
             progressMessageIds = pending.map { it.id },
         )
     }

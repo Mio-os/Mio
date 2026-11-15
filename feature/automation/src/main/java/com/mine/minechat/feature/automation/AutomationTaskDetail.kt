@@ -19,7 +19,9 @@ import com.mine.minechat.core.designsystem.component.PlainToggleRow
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.AutomationKind
-import com.mine.minechat.core.model.AutomationAction
+import com.mine.minechat.core.model.isSupportedSetup
+import com.mine.minechat.core.designsystem.component.OptionPickerItem
+import com.mine.minechat.core.designsystem.component.SingleOptionPickerDialog
 import com.mine.minechat.core.model.AutomationTask
 import org.koin.androidx.compose.koinViewModel
 
@@ -57,9 +59,9 @@ fun AutomationTaskDetailScreen(
         return
     }
 
-    val imageRule = current.action == AutomationAction.REPLY_IMAGE
-    val models by (if (imageRule) viewModel.imageModels else viewModel.models).collectAsStateWithLifecycle()
-    var picker by remember { mutableStateOf<DetailPicker?>(null) }
+    val models by viewModel.models.collectAsStateWithLifecycle()
+    var pickingPreset by remember { mutableStateOf(false) }
+    var pickingAssistant by remember { mutableStateOf(false) }
     val form = formStateOf(current.triggers)
 
     SettingsPage(title = current.title, onBack = onBack) {
@@ -67,67 +69,57 @@ fun AutomationTaskDetailScreen(
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
             modifier = Modifier.padding(bottom = Dimens.spacingL),
         ) {
-            ActionSection(current.action, viewModel::setAction)
             CardGroup {
                 item(
                     onClick = { onEdit(current) },
                     headlineContent = { Text(stringResource(R.string.automation_task_content)) },
                 )
             }
-            if (!current.action.usesSchedule) {
-                LifecycleTriggerSection(current.action)
-            } else {
-                TriggerSections(
-                    state = form,
-                    onChange = viewModel::saveTrigger,
-                    taskEnabled = current.enabled,
-                )
-                if (current.action == AutomationAction.PROMPT) ExecutionSection(task = current, onPick = viewModel::setExecution)
+            TriggerSections(form, viewModel::saveTrigger, current.enabled)
+            if (current.kind != AutomationKind.SYSTEM) {
+                ExecutionSection(current, viewModel::setExecution, viewModel::setPosition, viewModel::setReturn)
             }
             ScopeSection(
                 task = current,
                 assistants = assistants,
                 onType = viewModel::setAnchorType,
-                onOpenTarget = { picker = DetailPicker.ASSISTANT },
+                onOpenTarget = { pickingAssistant = true },
             )
-            if (current.action == AutomationAction.STORY_SCENE) {
-                StoryPresetSection(current.presetId, viewModel::setPreset, presets)
-            }
             ConfigSection(
                 task = current,
                 models = models,
                 modelName = models.firstOrNull { it.id == current.modelId }?.displayName,
                 presetName = presets.firstOrNull { it.id == current.presetId }?.name,
                 onModelChange = viewModel::setModel,
-                onOpenPreset = { picker = DetailPicker.PRESET },
+                onOpenPreset = { pickingPreset = true },
                 onOpenTools = { onOpenTools(current.id) },
             )
+            if (current.presetBindingRequired || presets.none { it.id == current.presetId }) Text(stringResource(R.string.automation_preset_required))
+            if (current.presetBindingRequired && current.prompt.isNotBlank()) {
+                androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text(stringResource(R.string.automation_legacy_instruction, current.prompt))
+                }
+            }
+            if (!current.isSupportedSetup()) Text(stringResource(R.string.automation_execution_incompatible))
             // 底部：裸启用开关（提供商配置页同款，无气泡无标题）——开启即进调度器生命周期
             PlainToggleRow(
                 label = stringResource(R.string.automation_enabled),
                 checked = current.enabled,
-                onCheckedChange = viewModel::toggleEnabled,
+                onCheckedChange = {
+                    if (!it || presets.any { preset -> preset.id == current.presetId }) viewModel.toggleEnabled(it)
+                },
             )
         }
     }
 
-    picker?.let { p ->
-        DetailPickerHost(picker = p, task = current, viewModel = viewModel, onDismiss = { picker = null })
-    }
-}
-@Composable
-private fun LifecycleTriggerSection(action: AutomationAction) {
-    val (trigger, help) = when (action) {
-        AutomationAction.REPLY_IMAGE -> R.string.automation_after_run to R.string.automation_after_run_image_help
-        AutomationAction.STORY_SCENE -> R.string.automation_story_trigger to null
-        else -> R.string.automation_before_run to R.string.automation_before_run_knowledge_help
-    }
-    CardGroup(title = { Text(stringResource(R.string.automation_trigger_label)) }) {
-        item(
-            headlineContent = { Text(stringResource(trigger)) },
-            supportingContent = help?.let { { Text(stringResource(it)) } },
-        )
-    }
+    if (pickingPreset) AutomationPresetPicker(presets, current.presetId.takeUnless { current.presetBindingRequired }.orEmpty(), viewModel::setPreset) { pickingPreset = false }
+    if (pickingAssistant) SingleOptionPickerDialog(
+        title = stringResource(R.string.automation_anchor_assistant_label),
+        options = assistants.map { OptionPickerItem(it.id, it.name) },
+        selectedId = current.anchorId,
+        onSelect = viewModel::setAnchorId,
+        onDismiss = { pickingAssistant = false },
+    )
 }
 
 @Composable

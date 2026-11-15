@@ -146,6 +146,7 @@ class FileKernelStore(
                 videos = ChatInputMapper.videosOf(parts.orEmpty()),
             ),
             source = source,
+            automationTaskId = o["automationTaskId"]?.jsonPrimitive?.contentOrNull,
             // A2：原始 parts 落盘回读（Document 附件卡等不再退化为 Text+Image 重建）；
             // 缺席（存量文件）= null ⇒ 送达方走现行兜底重建。runId 刻意不落盘（重启另起新号，
             // 避免与恢复态撞车；外部 await 方本就活不过重启）。
@@ -259,6 +260,7 @@ class FileKernelStore(
                     put("texts", JsonArray(item.message.texts.map { JsonPrimitive(it) }))
                     put("images", JsonArray(item.message.images.map { JsonPrimitive(it.url) }))
                     put("source", JsonPrimitive(item.source.name))
+                    item.automationTaskId?.let { put("automationTaskId", JsonPrimitive(it)) }
                     // A2：原始 parts 全量落盘（八型编解码复用 KernelWireParts）——重启恢复后
                     // Document 附件卡原样回读，不再退化为 Text+Image；null（无 parts）不写字段，
                     // 回读侧缺席 = null 走兜底重建。

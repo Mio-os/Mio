@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.automation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -17,18 +18,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.EditorTextField
+import com.mine.minechat.core.designsystem.component.PlainToggleRow
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.theme.Dimens
-import com.mine.minechat.core.designsystem.theme.textColors
-import com.mine.minechat.core.model.AutomationAction
+import com.mine.minechat.core.model.AutomationKind
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.ExecutionKind
+import com.mine.minechat.core.model.isSupportedSetup
 import org.koin.androidx.compose.koinViewModel
 
-// 任务编辑器页（独立路由 AutomationTaskEditorRoute）：
-// 新建 = 全量四轴表单（执行类型 × 范围 × 触发器 × 模型/预设）；
-// 既有任务 = 只改标题与提示词（执行类型/范围/触发/三件套全归详情页就地改）。
-// fallback = 详情页快照（点击瞬间随路由送入），组合期种进 VM——首帧即终态，load() 到场以库真值接管。
 @Composable
 fun AutomationTaskEditorScreen(
     taskId: String?,
@@ -39,7 +37,6 @@ fun AutomationTaskEditorScreen(
     viewModel: AutomationEditorViewModel = koinViewModel(),
     tools: @Composable (List<String>, (String, Boolean) -> Unit) -> Unit = { _, _ -> },
 ) {
-    // 首帧兜底（先于 collect）：快照组合期一次种进 VM
     remember(viewModel, taskId, fallback) { fallback?.takeIf { it.id == taskId }?.let(viewModel::seed); true }
     LaunchedEffect(taskId) { viewModel.load(taskId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -61,128 +58,104 @@ private fun EditorForm(
     viewModel: AutomationEditorViewModel,
     tools: @Composable (List<String>, (String, Boolean) -> Unit) -> Unit,
 ) {
-    val isCreate = existing == null
     val session by remember(viewModel, anchorSessionId) { viewModel.observeSession(anchorSessionId) }
         .collectAsStateWithLifecycle(initialValue = null)
-    // 快照到达后按任务 id 重算初值（首帧 Loading 已挡掉空表单）
+    val models by viewModel.models.collectAsStateWithLifecycle()
+    val presets by viewModel.presets.collectAsStateWithLifecycle()
     val formKey = existing?.id ?: "new"
-    var action by remember(formKey) { mutableStateOf(existing?.action ?: AutomationAction.PROMPT) }
-    var title by rememberSaveable(formKey) { mutableStateOf(existing?.title ?: "") }
-    var prompt by rememberSaveable(formKey) { mutableStateOf(existing?.prompt ?: "") }
-    var execution by remember(formKey) { mutableStateOf(existing?.execution ?: if (anchorSessionId == null) ExecutionKind.CHILD else ExecutionKind.DELIVER) }
-    var anchorType by remember(formKey) { mutableStateOf(existing?.anchorType ?: "GLOBAL") }
-    var anchorId by remember(formKey) { mutableStateOf(existing?.anchorId ?: "") }
-    var triggerForm by remember(formKey) { mutableStateOf(formStateOf(existing?.triggers ?: emptyList())) }
-    var modelId by remember(formKey) { mutableStateOf(existing?.modelId ?: "") }
-    var presetId by remember(formKey) { mutableStateOf(existing?.presetId ?: "") }
-    var toolGroups by remember(formKey) { mutableStateOf(existing?.toolGroups.orEmpty()) }
-    var errorRes by remember { mutableStateOf<Int?>(null) }
+    var name by rememberSaveable(formKey) { mutableStateOf(existing?.title.orEmpty()) }
+    var draft by remember(formKey, anchorSessionId) {
+        mutableStateOf(existing?.let { if (it.presetBindingRequired) it.copy(presetId = "") else it } ?: AutomationTask(
+            id = "", title = "", prompt = "",
+            anchorType = if (anchorSessionId == null) "GLOBAL" else "SESSION",
+            anchorId = anchorSessionId.orEmpty(),
+            execution = if (anchorSessionId == null) ExecutionKind.CHILD else ExecutionKind.DELIVER,
+        ))
+    }
+    var triggers by remember(formKey) { mutableStateOf(formStateOf(draft.triggers)) }
+    var choosingPreset by remember { mutableStateOf(false) }
+    var choosingTools by rememberSaveable { mutableStateOf(false) }
+    var error by remember { mutableStateOf<Int?>(null) }
+    val validPreset = presets.any { it.id == draft.presetId }
+    val plan = draft.copy(triggers = buildTriggers(triggers).triggers)
+    if (choosingTools) {
+        BackHandler { choosingTools = false }
+        SettingsPage(title = stringResource(R.string.automation_tools_label), onBack = { choosingTools = false }) {
+            tools(draft.toolGroups) { group, enabled ->
+                draft = draft.copy(toolGroups = if (enabled) (draft.toolGroups + group).distinct() else draft.toolGroups - group)
+            }
+        }
+        return
+    }
 
     SettingsPage(
-        title = stringResource(if (isCreate) R.string.automation_create else R.string.automation_edit),
+        title = stringResource(if (existing == null) R.string.automation_create else R.string.automation_edit),
         onBack = onBack,
         topBarActions = {
             TextButton(
-                enabled = anchorSessionId == null || session != null,
+                enabled = (anchorSessionId == null || session != null),
                 onClick = {
-                    val built = buildTriggers(triggerForm)
-                    errorRes = when {
-                        title.isBlank() || action == AutomationAction.PROMPT && prompt.isBlank() -> R.string.automation_field_required
-                        isCreate && action.usesSchedule && built.invalid -> R.string.automation_field_invalid
-                        isCreate && action.usesSchedule && built.triggers.isEmpty() -> R.string.automation_error_no_trigger
-                        isCreate && anchorType == "ASSISTANT" && anchorId.isBlank() -> R.string.automation_error_anchor
+                    val built = buildTriggers(triggers)
+                    error = when {
+                        name.isBlank() -> R.string.automation_field_required
+                        !validPreset -> R.string.automation_preset_required
+                        built.invalid -> R.string.automation_field_invalid
+                        built.triggers.isEmpty() -> R.string.automation_error_no_trigger
+                        !plan.isSupportedSetup() -> R.string.automation_execution_incompatible
+                        draft.anchorType != "GLOBAL" && draft.anchorId.isBlank() -> R.string.automation_error_anchor
                         else -> null
                     }
-                    if (errorRes == null) {
-                        viewModel.save(
-                            existingId = existing?.id,
-                            title = title.trim(),
-                            prompt = prompt.trim(),
-                            // 既有任务：执行类型/范围/触发/三件套全归详情页，此处原样带回
-                            execution = if (isCreate) execution else existing.execution,
-                            anchorType = if (isCreate) anchorType else existing.anchorType,
-                            anchorId = if (isCreate) anchorId else existing.anchorId,
-                            triggers = if (isCreate) built.triggers else existing.triggers,
-                            modelId = if (isCreate) modelId else existing.modelId,
-                            presetId = if (isCreate) presetId else existing.presetId,
-                            toolGroups = toolGroups,
-                            action = action,
-                            onSaved = onSaved,
-                            anchorSessionId = anchorSessionId,
-                            onMissingTarget = { errorRes = if (isCreate) R.string.automation_session_missing else R.string.automation_task_missing },
-                        )
-                    }
+                    if (error == null) viewModel.save(
+                        existingId = existing?.id,
+                        title = name.trim(),
+                        execution = draft.execution,
+                        anchorType = draft.anchorType,
+                        anchorId = draft.anchorId,
+                        triggers = built.triggers,
+                        modelId = draft.modelId,
+                        presetId = draft.presetId,
+                        toolGroups = draft.toolGroups,
+                        position = draft.position,
+                        returnResult = draft.returnResult,
+                        enabled = draft.enabled,
+                        anchorSessionId = anchorSessionId,
+                        onInvalid = { error = R.string.automation_preset_required },
+                        onMissingTarget = { error = R.string.automation_task_missing },
+                        onSaved = onSaved,
+                    )
                 },
             ) { Text(stringResource(R.string.automation_save)) }
         },
     ) {
-        // SettingsPage 内容槽自带整页滚动——此处不得再套 verticalScroll（嵌套 = 无穷高度崩溃）
-        Column(
-            verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
-            modifier = Modifier.padding(bottom = Dimens.spacingL),
-        ) {
-            if (isCreate) ActionSection(action) { next ->
-                action = next
-                modelId = ""
-                presetId = if (next == AutomationAction.STORY_SCENE) com.mine.minechat.core.model.STORY_PRESET_ID else ""
-                if (next == AutomationAction.MEMORY_CONSOLIDATE && triggerForm == formStateOf(emptyList())) {
-                    triggerForm = formStateOf(listOf(com.mine.minechat.core.model.AutomationTrigger.Rounds(6)))
-                }
-            }
-            EditorTextField(
-                label = stringResource(R.string.automation_title_label),
-                value = title,
-                onValueChange = { title = it },
+        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingL), modifier = Modifier.padding(bottom = Dimens.spacingL)) {
+            EditorTextField(value = name, onValueChange = { name = it },
+                label = stringResource(R.string.automation_title_label), maxLines = 1)
+            TriggerSections(triggers, { next, _ -> triggers = next }, draft.enabled)
+            if (draft.kind != AutomationKind.SYSTEM) ExecutionSection(
+                plan,
+                { draft = draft.copy(execution = it, returnResult = it == ExecutionKind.INJECT) },
+                { draft = draft.copy(position = it) },
+                { draft = draft.copy(returnResult = it) },
             )
-            EditorTextField(
-                label = stringResource(R.string.automation_prompt_label),
-                value = prompt,
-                onValueChange = { prompt = it },
-                minLines = 3,
-                // 任务提示词本就可能很长：不设上限，随内容长高（原为无上限手写框）
-                maxLines = Int.MAX_VALUE,
+            EditorScopeSection(
+                anchorType = draft.anchorType,
+                onAnchorTypeChange = { draft = draft.copy(anchorType = it, anchorId = "") },
+                anchorId = draft.anchorId,
+                onAnchorIdChange = { draft = draft.copy(anchorId = it) },
+                viewModel = viewModel,
+                fixedSession = anchorSessionId != null || existing?.anchorType == "SESSION",
+                sessionTitle = session?.title,
             )
-            if (isCreate) {
-                ExecutionScopeSection(
-                    showExecution = action == AutomationAction.PROMPT,
-                    execution = execution,
-                    onExecutionChange = { execution = it },
-                    anchorType = anchorType,
-                    onAnchorTypeChange = { anchorType = it; if (it == "GLOBAL") anchorId = "" },
-                    anchorId = anchorId,
-                    onAnchorIdChange = { anchorId = it },
-                    viewModel = viewModel,
-                    fixedSession = anchorSessionId != null,
-                    sessionTitle = session?.title?.takeIf { it.isNotBlank() },
-                )
-                if (action.usesSchedule) TriggerSections(
-                    state = triggerForm,
-                    onChange = { next, _ -> triggerForm = next },
-                )
-                if (action.usesSchedule) Text(
-                    text = stringResource(R.string.automation_trigger_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.textColors.secondary,
-                )
-                ConfigSection(
-                    action = action,
-                    modelId = modelId,
-                    onModelChange = { modelId = it },
-                    presetId = presetId,
-                    onPresetChange = { presetId = it },
-                    viewModel = viewModel,
-                )
-                if (action.usesSchedule) tools(toolGroups) { group, enabled ->
-                    toolGroups = if (enabled) (toolGroups + group).distinct() else toolGroups - group
-                }
-            }
-            errorRes?.let {
-                Text(
-                    text = stringResource(it),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
+            ConfigSection(
+                draft, models, models.firstOrNull { it.id == draft.modelId }?.displayName,
+                presets.firstOrNull { it.id == draft.presetId }?.name,
+                { draft = draft.copy(modelId = it) }, { choosingPreset = true }, { choosingTools = true },
+            )
+            PlainToggleRow(stringResource(R.string.automation_enabled), draft.enabled, { draft = draft.copy(enabled = it) })
+            error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
         }
     }
+    if (choosingPreset) AutomationPresetPicker(
+        presets, draft.presetId, { draft = draft.copy(presetId = it) }, { choosingPreset = false },
+    )
 }

@@ -38,7 +38,7 @@ internal class FakeModelRepo : ModelRepository {
 
 internal class FakePresetRepo : PresetRepository {
     override val presets: Flow<List<TavernPreset>> = flowOf(emptyList())
-    override suspend fun getById(id: String): TavernPreset? = null
+    override suspend fun getById(id: String): TavernPreset? = id.takeIf { it in setOf("p1", "p9") }?.let { TavernPreset(it, it) }
     override suspend fun upsert(preset: TavernPreset) = Unit
     override suspend fun delete(id: String) = Unit
 }internal class FakeAutomationSessions(
@@ -46,6 +46,7 @@ internal class FakePresetRepo : PresetRepository {
 ) : com.mine.minechat.core.domain.repository.SessionRepository by unusedSessionRepository() {
     val current = kotlinx.coroutines.flow.MutableStateFlow(session)
 
+    override fun observeMainSessions() = current.map { listOfNotNull(it) }
     override suspend fun getById(id: String) = current.value?.takeIf { it.id == id }
 
     override fun observeById(id: String): Flow<com.mine.minechat.core.model.ChatSession?> =

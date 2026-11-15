@@ -99,8 +99,7 @@ internal class MemoryGlobalConsolidator(
             fullReview = fullReview,
             memorySessionId = memorySessionId,
             modelId = modelId,
-            task = listOf(recipe?.prompt.orEmpty(), MemoryConsolidationPrompts.globalReducePrompt(prepared.listing, extraction.candidates, fullReview))
-                .filter { it.isNotBlank() }.joinToString("\n\n"),
+            task = MemoryConsolidationPrompts.globalReducePrompt(prepared.listing, extraction.candidates, fullReview),
             progressMessageIds = extraction.progressIds,
         )
     }

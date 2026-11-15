@@ -14,9 +14,9 @@ internal class ChatProgrammaticTurns(
 
     // 投递一轮程序化生成；返回 false = 入参无效（空文本/空会话）未提交。
     // true 只代表内核已受理（排队或开跑），不代表生成成功；失败只记日志（程序化轮没有「正在看」的页面）。
-    fun submit(sessionId: String, parts: List<ChatMessagePart>, source: RunSource, workspaceBindingId: String? = null): Boolean {
+    fun submit(sessionId: String, parts: List<ChatMessagePart>, source: RunSource, workspaceBindingId: String? = null, automationTaskId: String? = null): Boolean {
         if (sessionId.isBlank() || parts.isEmpty()) return false
-        val request = TurnRequest.Send(sessionId = sessionId, input = parts, source = source, workspaceBindingId = workspaceBindingId)
+        val request = TurnRequest.Send(sessionId = sessionId, input = parts, source = source, workspaceBindingId = workspaceBindingId, automationTaskId = automationTaskId)
         if (workspaceBindingId != null) return kernel.submitWorkspaceEvent(request)
         kernel.submit(request)
         return true

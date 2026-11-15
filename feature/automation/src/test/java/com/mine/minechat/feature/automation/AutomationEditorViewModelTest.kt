@@ -53,13 +53,12 @@ class AutomationEditorViewModelTest {
         vm.save(
             existingId = null,
             title = "日报",
-            prompt = "总结今天",
             execution = ExecutionKind.DELIVER,
             anchorType = "ASSISTANT",
             anchorId = "a1",
             triggers = listOf(AutomationTrigger.Daily("09:00", "Asia/Shanghai")),
             modelId = "",
-            presetId = "",
+            presetId = "p1",
             toolGroups = listOf("memory"),
             onSaved = { saved = true },
         )
@@ -67,6 +66,8 @@ class AutomationEditorViewModelTest {
         assertTrue(saved, "保存后回调外壳弹栈")
         val task = repo.store.value.single()
         assertEquals("日报", task.title)
+        assertEquals("", task.prompt)
+        assertEquals("p1", task.presetId)
         assertEquals(ExecutionKind.DELIVER, task.execution, "主线程型")
         assertEquals("ASSISTANT", task.anchorType, "指定助手锚")
         assertEquals("a1", task.anchorId)
@@ -87,13 +88,12 @@ class AutomationEditorViewModelTest {
         vm.save(
             existingId = "t1",
             title = "新",
-            prompt = "p2",
             execution = ExecutionKind.CHILD,
             anchorType = "GLOBAL",
             anchorId = "",
             triggers = listOf(AutomationTrigger.Rounds(3)),
             modelId = "m1",
-            presetId = "",
+            presetId = "p1",
             toolGroups = emptyList(),
             onSaved = {},
         )
@@ -119,7 +119,6 @@ class AutomationEditorViewModelTest {
         vm.save(
             existingId = "sys",
             title = "改名尝试",
-            prompt = "改提示词尝试",
             execution = ExecutionKind.DELIVER,
             anchorType = "ASSISTANT",
             anchorId = "a1",
@@ -133,7 +132,7 @@ class AutomationEditorViewModelTest {
         val updated = repo.store.value.single()
         assertEquals("改名尝试", updated.title)
         assertEquals(AutomationKind.SYSTEM, updated.kind)
-        assertEquals("改提示词尝试", updated.prompt)
+        assertEquals(systemTask.prompt, updated.prompt)
         assertEquals(ExecutionKind.DELIVER, updated.execution)
         assertEquals("ASSISTANT", updated.anchorType)
         assertEquals(2, updated.triggers.size, "触发器集合用户可改")
@@ -148,9 +147,9 @@ class AutomationEditorViewModelTest {
         val vm = editorVm(repo, sessions)
         var missing = false
         fun save() = vm.save(
-            existingId = null, title = "Scoped", prompt = "Summarize",
+            existingId = null, title = "Scoped",
             execution = ExecutionKind.DELIVER, anchorType = "GLOBAL", anchorId = "wrong",
-            triggers = listOf(AutomationTrigger.Rounds(5)), modelId = "", presetId = "",
+            triggers = listOf(AutomationTrigger.Rounds(5)), modelId = "", presetId = "p1",
             toolGroups = emptyList(), onSaved = {}, anchorSessionId = "s1", onMissingTarget = { missing = true },
         )
         save()
@@ -164,5 +163,19 @@ class AutomationEditorViewModelTest {
         advanceUntilIdle()
         assertTrue(missing)
         assertEquals(listOf(created), repo.store.value)
+    }
+    @Test
+    fun `cannot save a task without an existing preset`() = runTest(mainDispatcher) {
+        val repo = AutomationViewModelTest.Repo()
+        var invalid = false
+        editorVm(repo).save(
+            existingId = null, title = "配置", execution = ExecutionKind.INJECT,
+            anchorType = "GLOBAL", anchorId = "", triggers = listOf(AutomationTrigger.Rounds(1)),
+            modelId = "", presetId = "", toolGroups = emptyList(),
+            onSaved = { error("没有绑定预设的任务不能保存") }, onInvalid = { invalid = true },
+        )
+        advanceUntilIdle()
+        assertTrue(invalid)
+        assertTrue(repo.store.value.isEmpty())
     }
 }

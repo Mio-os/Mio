@@ -84,14 +84,14 @@ internal fun ChatGenerationHost.reloadDisplayed() {
 }
 
 // 唯一执行体装配口：内核只调度，四条管道（Send-UI/Send-程序化/Regenerate/Subagent）的分派在 core（见下方 wireKernelFacade）。
-internal fun ChatGenerationHost.enqueueReplyImage(
+internal fun ChatGenerationHost.enqueueRoundAutomation(
     sessionId: String, replyId: String, source: com.mine.minechat.core.model.RunSource?,
 ) {
     runCatching {
-        afterRunImage?.value?.enqueue(sessionId, replyId, source) {
+        roundAutomation?.value?.after(sessionId, replyId, source) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) { sessions.reload(sessionId) }
         }
-    }.onFailure { com.mine.minechat.core.model.log.MineLog.w("AfterRunImage", "提交回答后生图失败", it) }
+    }.onFailure { com.mine.minechat.core.model.log.MineLog.w("RoundAutomation", "提交回合自动化失败", it) }
 }
 
 internal fun ChatGenerationHost.wireKernelFacade() {
@@ -101,7 +101,7 @@ internal fun ChatGenerationHost.wireKernelFacade() {
         org.koin.core.context.GlobalContext.get().get(), sessions,
         executions = org.koin.core.context.GlobalContext.get().get(),
         flowLive = org.koin.core.context.GlobalContext.get().get(),
-        onCompletedReply = { sid, replyId, source -> enqueueReplyImage(sid, replyId, source) },
+        onCompletedReply = { sid, replyId, source -> enqueueRoundAutomation(sid, replyId, source) },
         recorder = org.koin.core.context.GlobalContext.get().get(),
     )
     // 唯一执行体装配（T9.3 分派层已随迁 core:agent/orchestrate/TurnPipelines）：内核只调度，

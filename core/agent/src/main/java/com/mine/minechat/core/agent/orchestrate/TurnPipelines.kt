@@ -66,6 +66,7 @@ class TurnPipelines(
             replyId = replyId,
             runSource = request.source,
             rootSessionId = request.sessionId,
+            userMessageId = userId,
         )
         val aid = request.assistantId
         val resolution = resolver.resolve(request.sessionId, aid)
@@ -79,7 +80,7 @@ class TurnPipelines(
         val config = session.config ?: SessionConfig.of(assistant)
         if (request.workspaceBindingId != null && request.workspaceBindingId != config.workspaceBindingId) return
         // 一次解析、一次分派；两个执行体都消费同一个快照，不在入口重新查执行模式。
-        if (config.runMode == RunMode.FLOW) {
+        if (config.runMode == RunMode.FLOW && request.automationTaskId == null) {
             flowPort.execute(request, listener, identity, resolution, replay = null)
             return
         }
@@ -151,6 +152,7 @@ class TurnPipelines(
             replyId = request.replyId,
             runSource = request.source,
             rootSessionId = request.sessionId,
+            userMessageId = if (fromUser) target.id else target.parentId,
         )
         runner().generate(
             identity = identity,

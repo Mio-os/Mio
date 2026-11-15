@@ -57,7 +57,6 @@ class ChatAgentPorts(
     private val streamListener: AgentLoopListener = AgentLoopListener.None,
     // 步边界插话段切换宿主动作（落 user 行 + 登记新段在飞态 + 换落库锚）；null = 不支持轮内注入。
     private val steerAction: (suspend (List<PendingInput>) -> Unit)? = null,
-    private val completeReply: (suspend (List<ChatMessagePart>, ResolvedTurn) -> List<ChatMessagePart>)? = null,
 ) : AgentPorts<List<ChatMessagePart>> {
 
     // 组装产物：采样快照 + 扁平消息表。
@@ -244,9 +243,8 @@ class ChatAgentPorts(
         val final = com.mine.minechat.core.domain.prompt.memory.StorySceneMemory.forPersistence(finalParts(parts.toList()), completed = true)
         if (final.isEmpty()) error("模型返回了空响应")
         val cur = resolveTurn() // 终局上报用实际收尾时的模型
-        val completed = completeReply?.invoke(final, cur) ?: final
         kotlinx.coroutines.withContext(com.mine.minechat.core.domain.automation.CompletedReplySource(identity.runSource)) {
-            persist(completed, cur.model.id, stats.usage(), lastRoundUsage, stats.stats(), segmentStartedAt, System.currentTimeMillis())
+            persist(final, cur.model.id, stats.usage(), lastRoundUsage, stats.stats(), segmentStartedAt, System.currentTimeMillis())
         }
     }
 

@@ -73,6 +73,16 @@ interface MessageRepository {
     // 展开摘要：摘掉摘要行并恢复折叠前链形；不可用 delete 代替（会级联删掉下游整段）
     suspend fun unfoldSummary(summaryId: String)
 
+    suspend fun publishAutomationResult(sessionId: String, output: List<ChatMessagePart>): Boolean = false
+
+    suspend fun automationUser(sessionId: String, userId: String): ChatMessage? = null
+
+    suspend fun automationBranch(sessionId: String, replyId: String): List<ChatMessage> = emptyList()
+
+    suspend fun appendAutomationResult(
+        sessionId: String, replyId: String, taskId: String, output: List<ChatMessagePart>,
+    ): Boolean = false
+
     // 同组全部版本（左右切换时遍历）
     suspend fun versionsOf(messageId: String): List<ChatMessage>
 

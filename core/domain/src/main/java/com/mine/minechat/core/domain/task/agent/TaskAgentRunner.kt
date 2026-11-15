@@ -39,6 +39,10 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
                     provider = spec.provider,
                     tools = definitions,
                     extraBody = spec.extraBody,
+                    maxTokens = spec.sampling?.maxTokens,
+                    temperature = spec.sampling?.temperature?.toFloat(),
+                    topP = spec.sampling?.topP?.toFloat(),
+                    inputModalities = spec.inputModalities,
                 ),
             ).collect { event ->
                 when (event) {
@@ -97,6 +101,7 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
                     )
                     t.invoke(call.arguments, callCtx)
                 } ?: ToolResultContent("❌ 未知工具 ${call.name}。", isError = true)
+                spec.onToolResult?.invoke(result)
                 spec.stats?.onToolRun(System.currentTimeMillis() - toolStart)
                 spec.onProgress?.invoke(
                     TaskAgentProgress(step = step, toolName = call.name, resultText = result.text),
@@ -107,6 +112,9 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
                     toolCallId = call.id,
                     toolName = call.name,
                 )
+                if (com.mine.minechat.core.model.Modality.IMAGE in spec.inputModalities.orEmpty() && result.modelImages.isNotEmpty()) {
+                    history += PromptMessage("user", emptyList(), result.modelImages.map { com.mine.minechat.core.model.PromptImage(it) })
+                }
             }
         }
         return TaskAgentOutcome.StepsExhausted(

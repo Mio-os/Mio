@@ -60,6 +60,10 @@ data class DeliverRequest(
 class AutomationDeliverBus {
     private val _requests = MutableSharedFlow<DeliverRequest>(extraBufferCapacity = 16)
     val requests: SharedFlow<DeliverRequest> = _requests
+    private val _updatedSessions = MutableSharedFlow<String>(extraBufferCapacity = 16)
+    val updatedSessions: SharedFlow<String> = _updatedSessions
+
+    fun resultSaved(sessionId: String) { _updatedSessions.tryEmit(sessionId) }
 
     fun emit(request: DeliverRequest) {
         _requests.tryEmit(request)

@@ -2,6 +2,7 @@ package com.mine.minechat.core.tools.local
 
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AutomationRepository
+import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.schedule.ScheduleMath
 import com.mine.minechat.core.domain.tool.SCHEDULE_TOOL_ID
 import com.mine.minechat.core.domain.tool.Tool
@@ -27,11 +28,12 @@ import kotlinx.serialization.json.put
 class ScheduleCreateTool(
     repo: AutomationRepository,
     selection: ChatSelection,
+    private val presets: PresetRepository,
 ) : ScheduleToolBase(repo, selection), Tool {
 
     override val definition = ToolDefinition(
         name = "schedule_create",
-        description = "创建定时唤醒：到点把 message 作为显式用户消息注入当前会话并拉起一轮对话。" +
+        description = "创建定时唤醒：绑定用户选定的 preset_id，到点在当前会话执行该预设。" +
             "时机五档给且只给一种：after_seconds / at（yyyy-MM-dd HH:mm）/ daily（HH:mm）/ weekly（{time, weekdays}）/ cron（五字段）。" +
             "周期任务（daily/weekly/cron/every）创建后默认停用，需用户在设置›自动化页面启用后才生效。",
         inputSchema = scheduleJson(),
@@ -41,8 +43,9 @@ class ScheduleCreateTool(
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
         val sid = sessionId(call) ?: return err("定时唤醒缺少会话上下文（无选中会话）。")
-        val message = arguments["message"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-        if (message.isEmpty()) return err("message 不能为空。")
+        val presetId = arguments["preset_id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val preset = presets.getById(presetId) ?: return err("请选择有效的任务预设 preset_id。")
+        val title = arguments["title"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty().ifBlank { preset.name }
         val now = System.currentTimeMillis()
         val timing = parseTiming(arguments, now)
             ?: return err("时机参数非法：五档（after_seconds/at/daily/weekly/cron）必须恰好给一种且合法。")
@@ -51,8 +54,10 @@ class ScheduleCreateTool(
         val isRecurring = timing.trigger !is AutomationTrigger.At && timing.trigger !is AutomationTrigger.After
         val task = AutomationTask(
             id = "sched-" + UUID.randomUUID().toString().take(8),
-            title = message.take(40),
-            prompt = message,
+            title = title.take(60),
+            prompt = "",
+            presetId = presetId,
+            toolGroups = emptyList(),
             kind = AutomationKind.USER,
             enabled = !isRecurring,
             triggers = listOf(timing.trigger),
@@ -66,7 +71,7 @@ class ScheduleCreateTool(
         runCatching { repo.upsert(task) }.onFailure { return err("写入定时唤醒失败：${it.message}") }
         val approvalNote = if (isRecurring) "\n⚠️ 周期任务已创建但处于停用状态——请用户在 设置›自动化 页面启用。" else ""
         return ToolResultContent(
-            "✅ 已创建定时唤醒 ${task.id} · 下次 ${ScheduleMath.format(timing.nextFireAt)}（${timing.describe}）\n内容：$message$approvalNote",
+            "✅ 已创建定时唤醒 ${task.id} · 下次 ${ScheduleMath.format(timing.nextFireAt)}（${timing.describe}）\n预设：${preset.name}$approvalNote",
         )
     }
 }
@@ -122,7 +127,7 @@ class ScheduleDeleteTool(
         val id = arguments["id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         if (id.isEmpty()) return err("缺少参数 id。")
         val target = runCatching { repo.getById(id) }.getOrNull()
-        if (target == null || target.anchorId != sid) return err("未找到定时唤醒 $id（可能已被删除或属于其他会话）。")
+        if (target == null || target.anchorType != "SESSION" || target.anchorId != sid || target.execution != ExecutionKind.DELIVER) return err("未找到定时唤醒 $id（可能已被删除或属于其他会话）。")
         runCatching { repo.delete(id) }.onFailure { return err("删除失败：${it.message}") }
         return ToolResultContent("✅ 已删除定时唤醒 $id。")
     }
@@ -132,6 +137,7 @@ class ScheduleDeleteTool(
 class ScheduleUpdateTool(
     repo: AutomationRepository,
     selection: ChatSelection,
+    private val presets: PresetRepository,
 ) : ScheduleToolBase(repo, selection), Tool {
 
     override val definition = ToolDefinition(
@@ -142,7 +148,8 @@ class ScheduleUpdateTool(
                 "properties",
                 buildJsonObject {
                     put("id", buildJsonObject { put("type", "string") })
-                    put("message", buildJsonObject { put("type", "string") })
+                    put("preset_id", buildJsonObject { put("type", "string") })
+                    put("title", buildJsonObject { put("type", "string") })
                     put("after_seconds", buildJsonObject { put("type", "integer") })
                     put("at", buildJsonObject { put("type", "string") })
                     put("daily", buildJsonObject { put("type", "string") })
@@ -163,7 +170,7 @@ class ScheduleUpdateTool(
         val id = arguments["id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         if (id.isEmpty()) return err("缺少参数 id。")
         val current = runCatching { repo.getById(id) }.getOrNull()
-        if (current == null || current.anchorId != sid) return err("未找到定时唤醒 $id（可能已被删除或属于其他会话）。")
+        if (current == null || current.anchorType != "SESSION" || current.anchorId != sid || current.execution != ExecutionKind.DELIVER) return err("未找到定时唤醒 $id（可能已被删除或属于其他会话）。")
         val now = System.currentTimeMillis()
         val hasTiming = arguments.containsKey("after_seconds") || arguments.containsKey("at") ||
             arguments.containsKey("daily") || arguments.containsKey("weekly") ||
@@ -171,13 +178,16 @@ class ScheduleUpdateTool(
         val timing = if (hasTiming) parseTiming(arguments, now)
             ?: return err("时机参数非法：五档（after_seconds/at/daily/weekly/cron）必须恰好给一种且合法。")
         else null
-        val message = arguments["message"]?.jsonPrimitive?.contentOrNull?.trim()
+        val title = arguments["title"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+        val presetId = arguments["preset_id"]?.jsonPrimitive?.contentOrNull?.trim()
+        if (presetId != null && presets.getById(presetId) == null) return err("请选择有效的任务预设 preset_id。")
         val enabled = arguments["enabled"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull()
         val updated = current.copy(
-            title = message?.takeIf { it.isNotEmpty() }?.take(40) ?: current.title,
-            prompt = message?.takeIf { it.isNotEmpty() } ?: current.prompt,
+            title = title?.take(60) ?: current.title,
+            presetId = presetId ?: current.presetId,
+            presetBindingRequired = presetId == null && current.presetBindingRequired,
             enabled = enabled ?: current.enabled,
-            triggers = listOfNotNull(timing?.trigger ?: current.triggers.firstOrNull()),
+            triggers = timing?.let { listOf(it.trigger) } ?: current.triggers,
             nextFireAt = timing?.nextFireAt ?: current.nextFireAt,
             updatedAt = now,
         )

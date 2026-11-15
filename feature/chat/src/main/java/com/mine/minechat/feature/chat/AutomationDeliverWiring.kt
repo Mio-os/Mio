@@ -13,16 +13,19 @@ import kotlinx.coroutines.launch
 internal class AutomationDeliverWiring(
     private val deliverBus: AutomationDeliverBus,
     private val programmatic: ChatProgrammaticTurns,
+    private val reload: suspend (String) -> Unit,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     init {
+        scope.launch { deliverBus.updatedSessions.collect { reload(it) } }
         scope.launch {
             deliverBus.requests.collect { request ->
                 programmatic.submit(
                     sessionId = request.sessionId,
                     parts = listOf(ChatMessagePart.Text(request.prompt)),
                     source = RunSource.SCHEDULE,
+                    automationTaskId = request.taskId,
                 )
             }
         }

@@ -68,9 +68,17 @@ class ScheduleToolsTest {
         init {
             store.snapshot = StartupSnapshot(sessionId = "s1")
             selection = ChatSelection(store, sessions)
-            create = ScheduleCreateTool(repo, selection)
+            val presets = object : com.mine.minechat.core.domain.repository.PresetRepository {
+                override val presets = MutableStateFlow(emptyList<com.mine.minechat.core.model.TavernPreset>())
+                override suspend fun getById(id: String) = if (id == "preset") {
+                    com.mine.minechat.core.model.TavernPreset(id, "检查构建")
+                } else null
+                override suspend fun upsert(preset: com.mine.minechat.core.model.TavernPreset) = Unit
+                override suspend fun delete(id: String) = Unit
+            }
+            create = ScheduleCreateTool(repo, selection, presets)
             list = ScheduleListTool(repo, selection)
-            update = ScheduleUpdateTool(repo, selection)
+            update = ScheduleUpdateTool(repo, selection, presets)
             delete = ScheduleDeleteTool(repo, selection)
         }
     }
@@ -81,7 +89,7 @@ class ScheduleToolsTest {
         val ctx = Ctx()
         val result = ctx.create.invokeWith(
             buildJsonObject {
-                put("message", "检查构建")
+                put("title", "检查构建"); put("preset_id", "preset")
                 put("after_seconds", 300)
             },
         )
@@ -101,7 +109,7 @@ class ScheduleToolsTest {
         val ctx = Ctx()
         val result = ctx.create.invokeWith(
             buildJsonObject {
-                put("message", "每天检查")
+                put("title", "每天检查"); put("preset_id", "preset")
                 put("daily", "09:00")
             },
         )
@@ -117,7 +125,7 @@ class ScheduleToolsTest {
         val ctx = Ctx()
         val result = ctx.create.invokeWith(
             buildJsonObject {
-                put("message", "test")
+                put("title", "test"); put("preset_id", "preset")
                 put("after_seconds", 300)
                 put("daily", "09:00")
             },
@@ -130,7 +138,7 @@ class ScheduleToolsTest {
     @Test
     fun `列表显示条目`() = runBlocking {
         val ctx = Ctx()
-        ctx.create.invokeWith(buildJsonObject { put("message", "任务A"); put("after_seconds", 300) })
+        ctx.create.invokeWith(buildJsonObject { put("title", "任务A"); put("preset_id", "preset"); put("after_seconds", 300) })
         val result = ctx.list.invokeWith(buildJsonObject { })
         assertFalse(result.isError)
         assertTrue(result.text.contains("任务A"))
@@ -140,7 +148,7 @@ class ScheduleToolsTest {
     @Test
     fun `删除跨会话拒绝`() = runBlocking {
         val ctx = Ctx()
-        ctx.create.invokeWith(buildJsonObject { put("message", "任务X"); put("after_seconds", 300) })
+        ctx.create.invokeWith(buildJsonObject { put("title", "任务X"); put("preset_id", "preset"); put("after_seconds", 300) })
         val id = ctx.repo.rows.keys.first()
         val wrongSession = ctx.delete.invokeWith(buildJsonObject { put("id", id) }, sessionId = "s2")
         assertTrue(wrongSession.isError)
@@ -153,20 +161,21 @@ class ScheduleToolsTest {
     @Test
     fun `修改时机重算下次触发`() = runBlocking {
         val ctx = Ctx()
-        ctx.create.invokeWith(buildJsonObject { put("message", "原始"); put("after_seconds", 300) })
+        ctx.create.invokeWith(buildJsonObject { put("title", "原始"); put("preset_id", "preset"); put("after_seconds", 300) })
         val id = ctx.repo.rows.keys.first()
         val result = ctx.update.invokeWith(
-            buildJsonObject { put("id", id); put("message", "改后"); put("after_seconds", 600) },
+            buildJsonObject { put("id", id); put("title", "改后"); put("preset_id", "preset"); put("after_seconds", 600) },
         )
         assertFalse(result.isError)
-        assertEquals("改后", ctx.repo.rows[id]?.prompt)
+        assertEquals("改后", ctx.repo.rows[id]?.title)
+        assertEquals("", ctx.repo.rows[id]?.prompt)
     }
 
-    // message 空 = 可读错误
+    // 预设缺失 = 可读错误
     @Test
-    fun `空message报错`() = runBlocking {
+    fun `空预设报错`() = runBlocking {
         val ctx = Ctx()
-        val result = ctx.create.invokeWith(buildJsonObject { put("message", ""); put("after_seconds", 300) })
+        val result = ctx.create.invokeWith(buildJsonObject { put("preset_id", ""); put("after_seconds", 300) })
         assertTrue(result.isError)
     }
 }

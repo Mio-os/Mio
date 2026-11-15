@@ -22,7 +22,6 @@ import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.model.AutomationAction
 import com.mine.minechat.core.model.STORY_PRESET_ID
-import com.mine.minechat.core.model.STORY_SCENE_TASK_ID
 import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SelectionStore
@@ -140,50 +139,6 @@ class BootstrapService(
     // 2026-11-10：只补「行不存在」——配方 = 预设钉记忆沉淀预设 + 工具只开记忆组（数据可见），
     // 执行走 CHILD 派发命中注册 runner；触发器/执行类型/三件套都是详情页可改的面，启动不回写。
     private suspend fun seedAutomationTasks() {
-        val knowledgeId = com.mine.minechat.core.model.BEFORE_RUN_KNOWLEDGE_TASK_ID
-        if (automationRepo.getById(knowledgeId) == null) {
-            val now = System.currentTimeMillis()
-            automationRepo.upsert(
-                com.mine.minechat.core.model.AutomationTask(
-                    id = knowledgeId,
-                    action = AutomationAction.KNOWLEDGE_RETRIEVE,
-                    title = "回答前检索知识库",
-                    prompt = "",
-                    kind = com.mine.minechat.core.model.AutomationKind.SYSTEM,
-                    enabled = false,
-                    anchorType = "GLOBAL",
-                    anchorId = "",
-                    createdAt = now,
-                    updatedAt = now,
-                ),
-            )
-        }
-        val imageId = com.mine.minechat.core.model.AFTER_RUN_IMAGE_TASK_ID
-        if (automationRepo.getById(imageId) == null) {
-            val now = System.currentTimeMillis()
-            automationRepo.upsert(
-                com.mine.minechat.core.model.AutomationTask(
-                    id = imageId, action = AutomationAction.REPLY_IMAGE, title = "回答后自动生图", prompt = "",
-                    kind = com.mine.minechat.core.model.AutomationKind.SYSTEM, enabled = false,
-                    anchorType = "GLOBAL", anchorId = "", createdAt = now, updatedAt = now,
-                ),
-            )
-        }
-        if (automationRepo.getById(STORY_SCENE_TASK_ID) == null) {
-            val now = System.currentTimeMillis()
-            automationRepo.upsert(com.mine.minechat.core.model.AutomationTask(
-                id = STORY_SCENE_TASK_ID,
-                title = "小说场景记忆",
-                prompt = "",
-                kind = com.mine.minechat.core.model.AutomationKind.SYSTEM,
-                action = AutomationAction.STORY_SCENE,
-                anchorType = "GLOBAL",
-                anchorId = "",
-                presetId = STORY_PRESET_ID,
-                createdAt = now,
-                updatedAt = now,
-            ))
-        }
         val current = com.mine.minechat.core.automation.engine.MemoryConsolidationRunner.TASK_ID
         if (automationRepo.getById(current) == null) {
             automationRepo.upsert(memoryTask(now = System.currentTimeMillis()))
@@ -196,13 +151,13 @@ class BootstrapService(
         id = com.mine.minechat.core.automation.engine.MemoryConsolidationRunner.TASK_ID,
         action = AutomationAction.MEMORY_CONSOLIDATE,
         title = "记忆沉淀",
-        prompt = "整理对话记忆，把重要信息沉淀到记忆文件",
+        prompt = "",
+        enabled = false,
         kind = com.mine.minechat.core.model.AutomationKind.SYSTEM,
         triggers = listOf(com.mine.minechat.core.model.AutomationTrigger.Rounds(6)),
         anchorType = "GLOBAL",
         anchorId = "",
         execution = com.mine.minechat.core.model.ExecutionKind.CHILD,
-        presetId = MEMORY_PRESET_ID,
         toolGroups = listOf(com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID),
         createdAt = now,
         updatedAt = now,

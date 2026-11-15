@@ -45,6 +45,8 @@ class SendTurnPipeline(
     private val errorText: (Throwable) -> String,
     // 收口后 goal 续跑检查（宿主注入；null = 不检查）。
     private val onGoalCheck: ((String) -> Unit)? = null,
+    private val automationTasks: com.mine.minechat.core.domain.repository.AutomationRepository? = null,
+    private val automationPresets: com.mine.minechat.core.domain.repository.PresetRepository? = null,
 ) {
 
     // Send(程序化) 执行体（执行体分派层直调；排队/取消由内核做）。
@@ -56,6 +58,22 @@ class SendTurnPipeline(
         val sessionId = request.sessionId
         val parts = request.input
         val (session, assistant) = resolution
+        val automation = request.automationTaskId?.let { taskId ->
+            automationTasks?.getById(taskId)?.takeIf {
+                it.enabled && automationPresets?.getById(it.presetId) != null
+            } ?: run {
+                listener.onTurnFailed("自动化任务或其预设已不可用")
+                return
+            }
+        }
+        fun configured(row: com.mine.minechat.core.model.ChatSession?): com.mine.minechat.core.model.ChatSession? =
+            if (automation == null || row == null) row
+            else row.copy(
+                modelId = automation.modelId.ifBlank { row.modelId.orEmpty() },
+                config = (row.config ?: com.mine.minechat.core.model.SessionConfig.of(assistant))
+                    .copy(presetId = automation.presetId, localTools = automation.toolGroups,
+                        runMode = com.mine.minechat.core.model.RunMode.FREE),
+            )
 
         val history = messageRepo.getTimeline(sessionId).messages
         // 驱动器续跑的待发项带确定性行 id（q_ + inbox id）：崩溃后重投走 upsert 幂等不重复；
@@ -80,7 +98,8 @@ class SendTurnPipeline(
             // 模型解析与 UI 路径对齐：不提前兜底 assistant，让 resolveModelId 的完整回退链自己处理
             // （保证两条路径用同一个模型，含思考配置）。放在落库之后：模型没了也先让用户行在库 +
             // 可读失败，不静默吞掉一次唤醒。
-            val modelId = session.modelId?.takeIf { it.isNotBlank() }
+            val effective = configured(session) ?: session
+            val modelId = effective.modelId?.takeIf { it.isNotBlank() }
             if (modelId != null && modelRepo.getById(modelId) == null) {
                 listener.onTurnFailed("会话绑定的模型已被删除，请重新选择模型")
                 return
@@ -95,6 +114,7 @@ class SendTurnPipeline(
                 replyId = replyId,
                 runSource = request.source,
                 rootSessionId = sessionId,
+                userMessageId = userId,
             )
             runner().generateWithPresenter(
                 identity = identity,
@@ -103,15 +123,15 @@ class SendTurnPipeline(
                 sessionId = sessionId,
                 userId = userId,
                 assistant = assistant,
-                sessionConfig = session.config,
+                sessionConfig = effective.config,
                 history = promptChain,
-                userInput = parts,
+                userInput = if (automation == null) parts else listOf(ChatMessagePart.Text("自动化任务已触发。")),
                 modelId = modelId,
                 listener = listener,
                 // scope 只带 sessionId（会话行是模型/工具的唯一权威——带快照会遮蔽逐请求刷新）
                 scope = GenerationScope(sessionId = sessionId),
                 // 每步现读整个会话行——中途改模型/配置/工具下一步立刻生效
-                sessionRefresher = { sessionRepo.getById(sessionId) },
+                sessionRefresher = { configured(sessionRepo.getById(sessionId)) },
                 // 每步现读助手行——角色卡/背景改动下一个请求即生效（助手被删 = null ⇒ 回落冻结快照）
                 assistantRefresher = {
                     (resolver.resolve(sessionId) as? SessionResolution.Resolved)?.assistant

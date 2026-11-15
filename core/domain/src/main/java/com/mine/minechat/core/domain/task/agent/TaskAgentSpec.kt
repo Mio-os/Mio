@@ -33,6 +33,9 @@ data class TaskAgentSpec(
     val stats: GenerationStatsCollector? = null,
     // 工具调用身份：派发归属随数据进工具体（#71 M1 身份即数据）；null = 无会话直调（空串哨兵）
     val toolIdentity: TurnIdentity? = null,
+    val sampling: com.mine.minechat.core.domain.prompt.pipeline.SamplingParams? = null,
+    val inputModalities: Set<com.mine.minechat.core.model.Modality>? = null,
+    val onToolResult: ((com.mine.minechat.core.model.ToolResultContent) -> Unit)? = null,
 )
 
 // 过程可见态事件：步始（双 null）/ 工具起跑（名非空结果 null）/ 工具结果（双非空）

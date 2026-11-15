@@ -51,6 +51,49 @@ class MessageRepositoryImpl(
         }
     }
 
+    override suspend fun publishAutomationResult(sessionId: String, output: List<ChatMessagePart>): Boolean = tx.run {
+        val parent = flattenTimeline(messageDao.getBySession(sessionId)).lastOrNull()
+        if (parent?.role == ChatRole.User.name) return@run false
+        val id = UUID.randomUUID().toString()
+        val now = System.currentTimeMillis()
+        messageDao.upsert(MessageEntity(
+            id = id, sessionId = sessionId, role = ChatRole.Assistant.name, parentId = parent?.id,
+            swipeGroupId = id, content = output.joinedText(), source = com.mine.minechat.core.model.MessageSource.SCHEDULE,
+            modelId = null, createdAt = now, finishedAt = now,
+        ))
+        messagePartDao.persistParts(id, output)
+        true
+    }
+
+    override suspend fun automationUser(sessionId: String, userId: String): ChatMessage? =
+        messageDao.getById(userId)?.takeIf { it.sessionId == sessionId && it.role == ChatRole.User.name }?.toDomain(emptyList())
+
+    override suspend fun automationBranch(sessionId: String, replyId: String): List<ChatMessage> = tx.run {
+        val rows = messageDao.getBySession(sessionId).associateBy { it.id }
+        val reply = rows[replyId]?.takeIf { it.role == ChatRole.Assistant.name && it.finishedAt != null }
+            ?: return@run emptyList()
+        val visited = mutableSetOf<String>()
+        val chain = generateSequence(reply) { it.parentId?.let(rows::get) }
+            .takeWhile { visited.add(it.id) }.toList().asReversed()
+        val partsById = groupPartsByMessage(messagePartDao.getBySession(sessionId), rows.size)
+        chain.map { it.toDomain(partsById[it.id].orEmpty()) }
+    }
+
+    override suspend fun appendAutomationResult(
+        sessionId: String, replyId: String, taskId: String, output: List<ChatMessagePart>,
+    ): Boolean = tx.run {
+        val reply = messageDao.getById(replyId) ?: return@run false
+        if (reply.sessionId != sessionId || reply.role != ChatRole.Assistant.name || reply.finishedAt == null || output.isEmpty()) {
+            return@run false
+        }
+        val existing = messagePartDao.getByMessage(replyId)
+        val prefix = "automation:$replyId:$taskId:"
+        if (existing.any { it.id.startsWith(prefix) }) return@run false
+        val start = (existing.lastOrNull()?.index ?: -1) + 1
+        messagePartDao.insertAll(output.mapIndexed { index, part -> part.toPartEntity(prefix + index, replyId, start + index) })
+        true
+    }
+
     override suspend fun hasAnyMessage(sessionId: String): Boolean = messageDao.hasAnyInSession(sessionId)
 
     // 同会话门卫：parentId 非空时必须指向本会话已存在的行，否则整条时间线静默错树

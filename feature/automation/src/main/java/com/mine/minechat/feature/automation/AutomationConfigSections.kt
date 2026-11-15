@@ -10,7 +10,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.AppPopover
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.ModelCapsule
@@ -22,33 +21,54 @@ import com.mine.minechat.core.designsystem.component.WideCapsule
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.Assistant
-import com.mine.minechat.core.model.AutomationAction
+import com.mine.minechat.core.model.AutomationPosition
+import com.mine.minechat.core.model.AutomationTrigger
+import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.ExecutionKind
 import com.mine.minechat.core.model.ModelInfo
 
-// 详情页各配置分区（2026-11-10 收口）：执行类型 / 范围 / 配置（模型·预设·工具三行）。
-// 配置三行 = 全局配置同款（主标题 + 副标题 + 胶囊，空 = 未选择）；
-// 工具行值 = 已启用工具数（口径同聊天配置盒 toolsSummary），点行进工具页（七分区，住 feature:tools）。
-
-// 详情页弹层种类（预设 / 助手；模型选择已迁 ConfigSection 行内锚定菜单）
-internal enum class DetailPicker { PRESET, ASSISTANT }
-
-// 执行类型：主线程 / 子代理，就地分段切换，无解释
 @Composable
-internal fun ExecutionSection(task: AutomationTask, onPick: (ExecutionKind) -> Unit) {
+internal fun ExecutionSection(
+    task: AutomationTask,
+    onPick: (ExecutionKind) -> Unit,
+    onPosition: (AutomationPosition) -> Unit,
+    onReturn: (Boolean) -> Unit,
+) {
+    var choosing by remember { mutableStateOf(false) }
     CardGroup(title = { Text(stringResource(R.string.automation_execution_label)) }) {
-        item(
-            headlineContent = {
+        item(onClick = { choosing = true }, headlineContent = { Text(executionLabel(task.execution)) })
+        if (task.execution != ExecutionKind.DELIVER && task.triggers.any { it is AutomationTrigger.Rounds }) {
+            item(headlineContent = {
                 SegmentedChoiceRow(
-                    options = listOf(ExecutionKind.DELIVER, ExecutionKind.CHILD),
-                    selected = task.execution,
-                    onSelect = onPick,
-                    label = { executionLabel(it) },
+                    options = AutomationPosition.entries,
+                    selected = task.position,
+                    onSelect = onPosition,
+                    label = {
+                        stringResource(if (it == AutomationPosition.BEFORE_REPLY) R.string.automation_before_run
+                            else R.string.automation_after_run)
+                    },
                 )
-            },
-        )
+            })
+        }
+        if (task.execution != ExecutionKind.DELIVER) {
+            item(headlineContent = {
+                SegmentedChoiceRow(
+                    options = listOf(true, false),
+                    selected = task.returnResult,
+                    onSelect = onReturn,
+                    label = { stringResource(if (it) R.string.automation_return else R.string.automation_silent) },
+                )
+            })
+        }
     }
+    if (choosing) SingleOptionPickerDialog(
+        title = stringResource(R.string.automation_execution_label),
+        options = ExecutionKind.entries.map { OptionPickerItem(it.name, executionLabel(it)) },
+        selectedId = task.execution.name,
+        onSelect = { onPick(ExecutionKind.valueOf(it)) },
+        onDismiss = { choosing = false },
+    )
 }
 
 // 范围：指定助手 / 全部，就地分段切换；指定助手多一行目标（点开弹层选）
@@ -103,23 +123,6 @@ internal fun ConfigSection(
 ) {
     val none = stringResource(R.string.automation_none_selected)
     var showModelPicker by remember { mutableStateOf(false) }
-    val retrieval = task.action == AutomationAction.KNOWLEDGE_RETRIEVE
-    val image = task.action == AutomationAction.REPLY_IMAGE
-    val modelLabel = when {
-        image -> R.string.automation_image_model_label
-        retrieval -> R.string.automation_rewrite_model_label
-        else -> R.string.automation_model_label
-    }
-    val modelDescription = when {
-        image -> R.string.automation_image_model_desc
-        retrieval -> R.string.automation_rewrite_model_desc
-        else -> R.string.automation_model_desc
-    }
-    val noModel = when {
-        image -> stringResource(R.string.automation_inherit_image_model)
-        retrieval -> stringResource(R.string.automation_inherit_chat_model)
-        else -> none
-    }
     val toolsValue = if (task.toolGroups.isEmpty()) {
         stringResource(R.string.automation_tools_none)
     } else {
@@ -131,7 +134,7 @@ internal fun ConfigSection(
             headlineContent = {
                 // 开合/拦截层/返回键归 AppPopover：开着时二次点本行 = 收（不穿透到行）
                 AppPopover(expanded = showModelPicker, onDismiss = { showModelPicker = false }) {
-                    Text(stringResource(modelLabel))
+                    Text(stringResource(R.string.automation_model_label))
                     ModelSelectMenu(
                         models = models,
                         currentModelId = task.modelId,
@@ -151,15 +154,14 @@ internal fun ConfigSection(
             supportingContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                     Text(
-                        text = stringResource(modelDescription),
+                        text = stringResource(R.string.automation_model_desc),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.textColors.secondary,
                     )
-                    ModelCapsule(modelName = modelName, noneText = noModel)
+                    ModelCapsule(modelName = modelName, noneText = none)
                 }
             },
         )
-        if (!task.action.usesSchedule) return@CardGroup
         item(
             onClick = onOpenPreset,
             headlineContent = { Text(stringResource(R.string.automation_preset_label)) },
@@ -191,38 +193,24 @@ internal fun ConfigSection(
     }
 }
 
-// 弹层宿主：预设/助手 = 单选弹窗（模型选择已迁 ConfigSection 行内锚定菜单）
 @Composable
-internal fun DetailPickerHost(
-    picker: DetailPicker,
-    task: AutomationTask,
-    viewModel: AutomationTaskViewModel,
+internal fun AutomationPresetPicker(
+    presets: List<TavernPreset>,
+    selectedId: String,
+    onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val presets by viewModel.presets.collectAsStateWithLifecycle()
-    val assistants by viewModel.assistants.collectAsStateWithLifecycle()
-    val none = stringResource(R.string.automation_none_selected)
     val untitled = stringResource(R.string.automation_anchor_untitled)
+    SingleOptionPickerDialog(
+        title = stringResource(R.string.automation_preset_label),
+        options = presets.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) },
+        selectedId = selectedId,
+        onSelect = onSelect,
+        onDismiss = onDismiss,
+    )
+}
 
-    when (picker) {
-        DetailPicker.PRESET -> SingleOptionPickerDialog(
-            title = stringResource(R.string.automation_preset_label),
-            options = listOf(OptionPickerItem("", none)) +
-                presets.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) },
-            selectedId = task.presetId,
-            onSelect = viewModel::setPreset,
-            onDismiss = onDismiss,
-        )
-        DetailPicker.ASSISTANT -> SingleOptionPickerDialog(
-            title = stringResource(R.string.automation_anchor_assistant_label),
-            options = assistants.map { OptionPickerItem(it.id, it.name) }
-                .ifEmpty { listOf(OptionPickerItem("", stringResource(R.string.automation_assistant_empty))) },
-            selectedId = task.anchorId,
-            onSelect = viewModel::setAnchorId,
-            onDismiss = onDismiss,
-        )
-    }
-}@Composable
+@Composable
 internal fun SessionAnchorSection(sessionTitle: String? = null) {
     CardGroup(title = { Text(stringResource(R.string.automation_scope_label)) }) {
         item(headlineContent = { Text(sessionTitle ?: stringResource(R.string.automation_scope_session)) })

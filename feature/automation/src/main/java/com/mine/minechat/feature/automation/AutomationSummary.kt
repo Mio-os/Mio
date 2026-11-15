@@ -14,6 +14,7 @@ import com.mine.minechat.core.model.ExecutionKind
 internal fun executionLabel(execution: ExecutionKind): String = stringResource(
     when (execution) {
         ExecutionKind.DELIVER -> R.string.automation_execution_deliver
+        ExecutionKind.INJECT -> R.string.automation_execution_inject
         ExecutionKind.CHILD -> R.string.automation_execution_child
     },
 )
@@ -30,10 +31,9 @@ internal fun scopeLabel(anchorType: String): String = stringResource(
 
 // 列表气泡副标题：类型 · 范围 · 触发描述
 @Composable
-internal fun taskSummary(task: AutomationTask): String =
-    if (task.action.usesSchedule) {
-        val mode = if (task.action == AutomationAction.PROMPT) executionLabel(task.execution) else actionLabel(task.action)
-        "${mode} · ${scopeLabel(task.anchorType)} · ${triggersDescription(task.triggers)}"
-    } else {
-        "${actionLabel(task.action)} · ${scopeLabel(task.anchorType)}"
-    }
+internal fun taskSummary(task: AutomationTask): String {
+    val mode = executionLabel(task.execution)
+    val binding = if (task.presetId.isBlank() || task.presetBindingRequired) " · " +
+        stringResource(R.string.automation_preset_required) else ""
+    return "$mode · ${scopeLabel(task.anchorType)} · ${triggersDescription(task.triggers)}$binding"
+}
