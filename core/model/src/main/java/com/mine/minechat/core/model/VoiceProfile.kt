@@ -48,7 +48,11 @@ data class VoiceProfile(
             ?: model.takeIf { it.isNotBlank() }
             ?: "未命名"
 
-    val requiresModel: Boolean get() = kind == VoiceKind.ASR || protocol.requiresTtsModel
+    val requiresModel: Boolean
+        get() = if (kind == VoiceKind.ASR) protocol.requiresAsrModel else protocol.requiresTtsModel
+
+    val requiresWorkspaceAddress: Boolean
+        get() = effectiveBaseUrl.contains("{WorkspaceId}", ignoreCase = true)
 
     val effectiveTtsFormat: String
         get() = if (protocol.fixedTtsFormat) protocol.defaultTtsFormat else format
@@ -61,6 +65,7 @@ data class VoiceProfile(
             requiresModel && model.isBlank() ->
                 if (protocol == VoiceProtocol.Doubao) "未填资源 ID" else "未填模型"
             effectiveBaseUrl.isBlank() -> "未填服务地址"
+            requiresWorkspaceAddress -> "请将服务地址中的 {WorkspaceId} 替换为百炼工作空间 ID"
             protocol.requiresApiKey && apiKey.isBlank() -> "未填 API Key"
             kind == VoiceKind.TTS && protocol.requiresVoice && effectiveVoice.isBlank() -> "未填音色 ID"
             else -> null

@@ -135,6 +135,10 @@ private fun VoiceConnectionFields(
             label = stringResource(R.string.voice_detail_base_url),
             value = draft.baseUrl,
             onValueChange = onBaseUrlChange,
+            isError = draft.requiresWorkspaceAddress,
+            supportingText = if (draft.requiresWorkspaceAddress) {
+                stringResource(R.string.voice_asr_workspace_hint)
+            } else null,
         )
 
         EditorTextField(

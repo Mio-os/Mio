@@ -53,7 +53,10 @@ class VoiceViewModelProtocolTest {
         vm.onCreateClick(VoiceKind.ASR)
         assertTrue(state(vm).showTemplateSheet)
         assertEquals(
-            listOf(VoiceProtocol.OpenAICompat, VoiceProtocol.MiMo),
+            listOf(
+                VoiceProtocol.OpenAICompat, VoiceProtocol.MiMo, VoiceProtocol.DeepSeek,
+                VoiceProtocol.Qwen, VoiceProtocol.StepFun, VoiceProtocol.Doubao,
+            ),
             state(vm).createProtocols,
         )
 
@@ -61,6 +64,35 @@ class VoiceViewModelProtocolTest {
         val s = state(vm)
         assertFalse(s.showTemplateSheet)
         assertEquals(VoiceProtocol.MiMo.label, vm.pendingOpenProfile.value?.name)
+    }
+
+    @Test
+    fun `识别模板用各自的默认模型与连接必填项`() = runTest(dispatcher) {
+        val repo = FakeRepo()
+        val vm = VoiceViewModel(repo)
+        val models = mapOf(
+            VoiceProtocol.DeepSeek to "",
+            VoiceProtocol.Qwen to "qwen3-asr-flash",
+            VoiceProtocol.StepFun to "stepaudio-3-asr-max",
+            VoiceProtocol.Doubao to "volc.bigasr.auc_turbo",
+        )
+        for ((protocol, model) in models) {
+            vm.onCreateClick(VoiceKind.ASR)
+            vm.onCreateProtocolPick(protocol)
+            advanceUntilIdle()
+            val draft = vm.pendingOpenProfile.value!!
+            assertEquals(VoiceKind.ASR, draft.kind)
+            assertEquals(model, draft.model)
+            assertFalse(draft.ready)
+            val withKey = draft.copy(apiKey = "test-key")
+            if (protocol == VoiceProtocol.Qwen) {
+                assertFalse(withKey.ready)
+                assertTrue(withKey.copy(baseUrl = draft.baseUrl.replace("{WorkspaceId}", "ws-abc")).ready)
+            } else {
+                assertTrue(withKey.ready)
+            }
+        }
+        assertEquals(4, repo.state.value.size)
     }
 
     @Test

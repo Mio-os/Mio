@@ -10,7 +10,7 @@ import okhttp3.RequestBody
 import java.util.Base64
 
 // ASR 请求的声明式描述：只声明「音频放哪、语种放哪、用什么载体」，拼装交给 codec/request 积木；
-// 只覆盖「一次 HTTP 请求取回结果」形态，流式/异步协议由 of() 返回 null
+// 描述一次 HTTP 上传；响应既可整段返回，也可通过同一次请求的 SSE 返回。
 internal sealed interface AsrRequestShape {
 
     // 该协议的端点路径
@@ -104,6 +104,10 @@ internal sealed interface AsrRequestShape {
         fun of(protocol: VoiceProtocol): AsrRequestShape? = when (protocol) {
             VoiceProtocol.OpenAICompat -> MultipartFile()
             VoiceProtocol.MiMo -> MultimodalBase64()
+            VoiceProtocol.DeepSeek -> DeepSeekAsrFile
+            VoiceProtocol.Qwen -> MultimodalBase64(audioRule = AudioRule(listOf("wav", "mp3"), 10_000_000))
+            VoiceProtocol.Doubao -> DoubaoAsrFile
+            VoiceProtocol.StepFun -> StepFunAsrFile
             else -> null
         }
     }

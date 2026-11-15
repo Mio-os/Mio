@@ -81,7 +81,7 @@ class VoiceViewModel(
             protocol = protocol,
             baseUrl = protocol.defaultBaseUrl(kind),
             path = protocol.defaultPath(kind),
-            model = if (kind == VoiceKind.TTS) protocol.defaultModel else "",
+            model = if (kind == VoiceKind.TTS) protocol.defaultModel else protocol.defaultAsrModel,
             voice = if (kind == VoiceKind.TTS) protocol.defaultVoice else "",
             format = if (kind == VoiceKind.TTS) protocol.defaultTtsFormat else VoiceProfile.DEFAULT_FORMAT,
         )

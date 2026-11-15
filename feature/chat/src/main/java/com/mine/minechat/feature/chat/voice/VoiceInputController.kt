@@ -83,7 +83,7 @@ class VoiceInputController(
             }
             if (profile == null) {
                 _state.value = VoiceInputState(
-                    error = "语音识别未就绪：请到「设置 › 功能配置 › 语音 › 语音识别」启用一条配置并填好模型",
+                    error = "语音识别未就绪：请到「设置 › 功能配置 › 语音 › 语音识别」启用一条已填好必填项的配置",
                 )
                 return@launch
             }

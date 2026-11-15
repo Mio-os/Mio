@@ -4,11 +4,13 @@ import com.mine.minechat.core.domain.repository.AsrRepository
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.VoiceProtocol
+import com.mine.minechat.core.network.debug.PrivateRequestBody
 import com.mine.minechat.core.network.http.HttpClients
 import com.mine.minechat.core.network.transport.Auth
 import com.mine.minechat.core.network.transport.Endpoint
 import com.mine.minechat.core.network.transport.HttpFailure
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
@@ -17,16 +19,25 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Request
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.OkHttpClient
+import okhttp3.Response
+import java.io.IOException
+import java.util.UUID
 
-// 语音识别客户端：按协议查表取形态（AsrRequestShape.of）+ 统一发请求；加新服务只需在 of() 加一行
-class AsrRepositoryImpl(
-    http: HttpClients,
+// 一次上传一条录音，返回可回填草稿的完整转写。
+class AsrRepositoryImpl internal constructor(
+    private val client: OkHttpClient,
+    private val nativeClient: OkHttpClient,
 ) : AsrRepository {
-
-    // 共享连接池派生：读超时 120s（长音频转写是「等一个结果」）
-    private val client = http.derived(readTimeoutSeconds = 120)
-
-    private val json = Json { ignoreUnknownKeys = true }
+    constructor(http: HttpClients) : this(
+        http.derived(readTimeoutSeconds = 120),
+        http.derived(readTimeoutSeconds = 120) {
+            retryOnConnectionFailure(false)
+            followRedirects(false)
+        },
+    )
 
     override suspend fun transcribe(
         provider: Provider,
@@ -38,32 +49,68 @@ class AsrRepositoryImpl(
         protocol: VoiceProtocol,
     ): String = withContext(Dispatchers.IO) {
         require(audio.isNotEmpty()) { "待识别音频为空" }
-        if (provider.type != ProviderType.OpenAI) {
-            error("语音识别目前仅支持 OpenAI 兼容类型的提供商（当前：${provider.type.name}）")
+        require(provider.type == ProviderType.OpenAI) { "语音识别需要专用语音配置" }
+        val request = buildAsrRequest(provider, protocol, modelName, audio, fileName, language, prompt)
+        val transport = when (protocol) {
+            VoiceProtocol.OpenAICompat, VoiceProtocol.MiMo -> client
+            else -> nativeClient
         }
+        transport.readAsr(request, protocol)
+    }
+}
 
-        // 查表：不支持「一次性 HTTP 取结果」形态时给可读错误
-        val shape = AsrRequestShape.of(protocol)
-            ?: error("协议「${protocol.label}」暂不支持语音识别（该协议为流式/异步形态，尚未实现）")
-
-        // 文件名兜底扩展名：部分服务端靠它判容器格式
-        val name = fileName.fixExtensionHint()
-        // 语种折算到该协议认的取值
-        val lang = normalizeLanguage(protocol, language)
-
-        val request = Request.Builder()
-            .url(Endpoint.baseUrl(provider) + Endpoint.path(provider))
-            .apply { Auth.headers(provider).forEach { (k, v) -> addHeader(k, v) } }
-            .post(shape.body(modelName, audio, name, lang, prompt))
-            .build()
-
-        client.newCall(request).execute().use { response ->
-            val text = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                error("${HttpFailure.message(response.code)}｜语音识别（${protocol.label}）：${text.take(400)}")
+internal fun buildAsrRequest(
+    provider: Provider,
+    protocol: VoiceProtocol,
+    model: String,
+    audio: ByteArray,
+    fileName: String,
+    language: String,
+    prompt: String,
+): Request {
+    val shape = AsrRequestShape.of(protocol) ?: error("协议「${protocol.label}」不支持语音识别")
+    return Request.Builder()
+        .url(Endpoint.url(provider))
+        .tag(PrivateRequestBody::class.java, PrivateRequestBody)
+        .apply {
+            if (protocol == VoiceProtocol.Doubao) {
+                header("X-Api-Key", provider.apiKey.trim())
+                header("X-Api-Resource-Id", model)
+                header("X-Api-Request-Id", UUID.randomUUID().toString())
+                header("X-Api-Sequence", "-1")
+            } else {
+                Auth.headers(provider).forEach { (key, value) -> header(key, value) }
+                if (protocol == VoiceProtocol.StepFun) header("Accept", "text/event-stream")
             }
-            parseAsrResponse(protocol, text)
         }
+        .post(shape.body(model, audio, fileName.fixExtensionHint(), normalizeLanguage(protocol, language), prompt))
+        .build()
+}
+
+private suspend fun OkHttpClient.readAsr(request: Request, protocol: VoiceProtocol): String =
+    suspendCancellableCoroutine { continuation ->
+        val call = newCall(request)
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                continuation.resumeWith(Result.failure(IOException("${protocol.label} 语音识别连接失败：${e.message}", e)))
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                continuation.resumeWith(runCatching { response.use { decodeAsr(protocol, it) } })
+            }
+        })
+    }
+
+internal fun decodeAsr(protocol: VoiceProtocol, response: Response): String {
+    check(response.isSuccessful) {
+        "${HttpFailure.message(response.code)}｜语音识别（${protocol.label}）：${response.peekBody(1000).string().take(400)}"
+    }
+    return when (protocol) {
+        VoiceProtocol.Doubao -> readDoubaoAsr(response)
+        VoiceProtocol.StepFun -> response.body?.charStream()?.buffered()?.useLines(::readStepFunAsr)
+            ?: error("阶跃语音识别返回空响应")
+        else -> parseAsrResponse(protocol, response.body?.string().orEmpty())
     }
 }
 
@@ -75,13 +122,17 @@ internal fun normalizeLanguage(protocol: VoiceProtocol, language: String): Strin
         else -> "auto"
     }
     VoiceProtocol.OpenAICompat -> language
+    VoiceProtocol.DeepSeek, VoiceProtocol.Qwen, VoiceProtocol.Doubao -> ""
+    VoiceProtocol.StepFun -> language.lowercase().substringBefore('-')
+        .takeIf { it in setOf("zh", "en", "ja", "ko", "fr", "es") } ?: "zh"
     else -> error("所选协议不支持语音识别")
 }
 
 // 响应解析：按协议选解析器（纯函数）
 internal fun parseAsrResponse(protocol: VoiceProtocol, raw: String): String = when (protocol) {
     VoiceProtocol.OpenAICompat -> parseOpenAiCompatTranscription(raw)
-    VoiceProtocol.MiMo -> parseChatCompletionText(raw)
+    VoiceProtocol.MiMo, VoiceProtocol.Qwen -> parseChatCompletionText(raw)
+    VoiceProtocol.DeepSeek -> parseDeepSeekAsrText(raw)
     else -> error("所选协议不支持语音识别")
 }
 

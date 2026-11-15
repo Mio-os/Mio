@@ -33,6 +33,7 @@
     <!-- 模型与密钥 -->
     <string name="voice_model">模型</string>
     <string name="voice_resource_id">资源 ID</string>
+    <string name="voice_asr_workspace_hint">将 {WorkspaceId} 替换为百炼工作空间 ID</string>
     <string name="voice_create_api_key">API 密钥</string>
 
     <!-- TTS 专属 -->

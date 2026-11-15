@@ -23,6 +23,9 @@ private val SensitiveHeaders = setOf(
 // 非 2xx 错误体的主动抄取上限：只在 Content-Length 已知（0…64KB）时抄，不为抓包阻塞请求线程
 private const val ErrorBodyPeekMaxBytes = 64L * 1024
 
+// 请求可省略正文抓包，仍记录状态码和耗时。
+internal object PrivateRequestBody
+
 // OkHttp 调试拦截器（网络抓包采集端）：请求发出即追加条目（敏感头打码），响应补状态码/耗时；
 // 响应体按开关包三通管边读边抄，非 2xx 主动抄错误体，异常补错误信息后原样抛出
 class NetworkDebugInterceptor(
@@ -111,6 +114,7 @@ class NetworkDebugInterceptor(
 
     // 抄请求体到缓冲（非流式/非一次性体才抄），UTF-8 解码；返回 (体文本, 是否被截断)
     private fun peekRequestBody(request: Request): Pair<String?, Boolean> {
+        if (request.tag(PrivateRequestBody::class.java) != null) return null to false
         val body = request.body ?: return null to false
         if (body.isDuplex() || body.isOneShot()) return null to false
         return runCatching {
