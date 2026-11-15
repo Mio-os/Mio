@@ -158,14 +158,16 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ShellApprovalDialog.kt · 当前根会话的单次工具确认弹窗
 │   │       │   │   └── NoRippleClickable.kt · 无水波纹点击 Modifier 扩展（internal，AssistantSwitcher 消费）
 │   │       │   ├── composer/        · 输入栏
-│   │       │   │   ├── AttachSheet.kt · 附件短 sheet（主面四按钮：相机/图库/文件/**应用内**〔#84 复用选择器〕，选完即收；同一 ModalBottomSheet 内主面 ↔ 选择器内容互换，进应用内先扫真相目录；**2026-11-13 dragHandle = null + InertSheetDragHandle 补位**（M3 默认把手按压发亮/长按 tooltip/点按收面板退役）；配置区已迁配置盒锚定菜单 + 整页路由；选取器三件套 rememberAttachPickers 住本件）
-│   │       │   │   ├── AttachSheetMain.kt · 附件短 sheet 主面：附件区四按钮单层无换页（第四钮「应用内」= History 图标；横向内边距 20dp 四钮一行适配窄屏）
-│   │       │   │   ├── InAppFilesPicker.kt · 应用内附件选择器（#84：单一 LazyVerticalGrid——图片 3 列缩略图格 + 文件整行 span 3，点格切换选中〔角标勾〕，底部「添加 (N)」确认回调）：复用 = part 直接引用原文件 url 零拷贝；缩略图 model 用本地绝对路径（绕开落库 url 百分号转义态）
+│   │       │   │   ├── AttachSheet.kt · 附件入口宿主：胶囊锚定无焦点浮层，系统选取器与应用内列表接线。
+│   │       │   │   ├── AttachMenuPopup.kt · 附件无焦点横向浮层，优先锚点上方，Composer 表面。
+│   │       │   │   ├── AttachSheetMain.kt · 附件横向图文入口：拍照/图库/文件/应用内，超宽横向滚动。
+│   │       │   │   ├── InAppFilesPicker.kt · 应用内附件多选列表；取消即移除选中身份，数量、确认可用性与提交一致。
 │   │       │   │   ├── ModelChipMenu.kt · 【2026-11-13 收口 AppPopover：单击 toggle、菜单无焦点、外点/二次点与返回键归收口件】底部行左侧模型 chip（回归原样式——32dp 热区圆 + 品牌图标/通用占位，无箭头无文字）：**单击 → 直接弹 ModelSelectMenu（2026-11-13 两叉退役：思考入口已在长按配置盒，不再借道 chip）**；菜单 focusless（键盘在场不收、浮输入框上方）+ 本件 BackHandler 兜「先关菜单」
 │   │       │   │   ├── ThinkingLevelDialog.kt · 思考档位弹窗（2026-11-05 旧样式恢复：居中卡 + 公共 ThinkingLevelSlider +「完成」，点档即写回模型、不关窗可连续调；**2026-11-13 换 FocuslessScrimDialog 壳：不抢焦点、键盘在场不收**）——chip 思考叉与配置菜单「思考」行共用（窄盒版 ThinkingLevelMenu 已退役）
 │   │       │   │   ├── ChatPermissions.kt · 会话权限状态与确认、审批弹窗接线
 │   │       │   │   ├── ConfigBoxPermissionMenu.kt · 会话配置权限二级菜单
-│   │       │   │   ├── ConfigBoxMenu.kt · 【2026-11-13 宿主 Box → AppPopover(expanded=open)：主菜单/执行模式二级盒统一无焦点、外点与返回归收口件】配置菜单宿主（去按钮化：ConfigBoxMenus——开合态外部驱动〔ComposerBar 持有，长按手势选择器松手落配置置 true〕）：锚定主菜单六行（思考/工具/记忆/绑定/执行模式/压缩，行 = 图标+标题+当前值摘要）+ 思考二级 = ThinkingLevelDialog 旧版弹窗 + 执行模式二级盒（自由/流程对勾即写即收 + 流程图行进整页）；二级态本件自持
+│   │       │   │   ├── ConfigBoxMenu.kt · 配置菜单宿主：AppPopover 无焦点主菜单及二级菜单；压缩配置导航与立即执行独立。
+│   │       │   │   ├── ConfigBoxCompressRow.kt · 压缩菜单独立点击区：左侧配置导航，右侧立即执行。
 │   │       │   │   ├── ConfigBoxRows.kt · 配置盒菜单行 + 五个值摘要（ConfigBoxRow：图标+标题+右对齐值；thinking/binding/runMode/tools/compress 摘要——原 ConfigTiles 同口径，2026-11-05 自 ConfigBoxMenu 拆出守 300 硬门）
 │   │       │   │   ├── ToolsDetailPage.kt · 工具页内容体（2026-11-05 整页化：ToolsDetailBody 单页只剩本地工具——勾选 = 常驻、不勾 = 沉池子靠搜索；内容由 app 薄壳 slot 注入，宿主 = SessionConfigScreen）
 │   │       │   │   ├── ComposerBar.kt · 输入栏（ComposerBubbleColumn 毛玻璃壳 + 草稿/附件缩略 + 底部行装配）：模型 chip/配置盒以槽位下传 ComposerBottomRow；PromptModeViewModel（生效快照）+ RunModeViewModel（执行模式快捷切）本层创建；附件短 sheet 单击胶囊唤出
@@ -185,7 +187,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── PillGestureSelector.kt · 手势选择器浮层体（2026-11-06：**页内图层**，宿主 = ChatScaffoldContent 根 → 同窗 ⇒ 覆盖系统状态栏区、无 pointerInput 不参与命中 ⇒ 绝不吞触摸）：`PillGestureOverlayState`（pillRect/shown/hoveredZone）+ `LocalPillGestureOverlay` + **全页压暗**（黑 34%·随进度渐显，Apple HIG「dimming the screen behind the preview and the menu」口径）+ 三枚 **52dp 悬浮圆**按 **±45° / 半径 120dp** 等角扇弧排布（相邻圆心两两相隔 45°，左 ⚙ / 中 语音 / 右 ＋）+ **颗粒贴纸 + 1dp 发丝描边 + 10dp 投影**（与输入框同款表面；不采毛玻璃）+ 高亮（主色 1.5dp 描边 + 主色图标）+ **渐显渐隐**（整层 200/160ms，三圆错峰：中先出、两侧延后 30% 进度，入场 scale 0.72→1）+ `selectorCenterOffsets`/`zoneOf` 几何单一出口；坐标用 root 系（减浮层 `positionInRoot` 原点）
 │   │       │   │   ├── ComposerPillWaveform.kt · 录音波形曲线（形态：**单侧单线平滑曲线**，非条形图；2026-11-04 真机后用户裁定改单线——对称镜像把起伏空间上下对半劈、动态感减半）：rememberPillWaveform（50ms 节拍把 `AudioSource.amplitude` 0..1 值推进 48 点滚动历史≈2.4s 窗，amplitude 只读 .value 不 collect——历史推进是唯一状态写点，每拍恰一次重组；每轮录音清空残影）+ pushSample（新值入头，波形向右流与输入法同向）+ drawPillWaveform（**基线锚胶囊下 68%、峰只往上走**的单线，中点三次曲线平滑，1.5dp 描边不填充，圆角裁剪防出血）
 │   │       │   │   ├── ComposerDimens.kt   · 输入栏共享尺寸（internal object ComposerDimens：barMargin = 12dp（一值管输入气泡离屏左右/离底 + 胶囊底距 + 按钮行内距 + 键盘跟随坡长）/ buttonSize / pillWidth / cardCorner + cardBottomGap（输入区悬浮卡圆角与底距，两侧边距同走 barMargin））
-│   │       │   │   ├── CompressDetailPage.kt · 【2026-11-13 压缩模型行改 toggle + AppPopover 收口】「上下文压缩」页内容体（2026-11-05 整页化：CompressDetailBody——压缩模型行〔公共 `ModelSelectMenu` 锚定菜单，长按当前项解绑写空串回落聊天模型〕+ 压缩比/保留比例必填数字框〔量程引 core:model COMPRESS_*，两框都合法才回传，输入只收 0..9〕+ 手动压缩〔模型未配 = error 提示 + 禁用〕；宿主 = SessionConfigScreen，写经 ChatGenerationHost）
+│   │       │   │   ├── CompressDetailPage.kt · 上下文压缩配置正文：模型选择、参数校验与保存；合法且保存流确认当前参数才允许执行。
 │   │       │   │   ├── InjectPickerDialogs.kt · 注入页选择弹层（`InjectPickerKind` 四值：注入方式 / 预设 / 世界书 / 正则；限高内滚 + `EntityOptionRow` 点行即选；从 InjectDetailPage 拆出守 300 行硬门）；2026-10-26：弹层本体上提公共件 `SingleOptionPickerDialog`（聊天注入页 + 全局配置页共用），本文件只把会话候选拼成 `OptionPickerItem`
 │   │       │   │   ├── InjectDetailPage.kt · 注入页内容体（2026-11-05 整页化：InjectDetailBody，**与助手 Tavern 绑定页同构**）：四个独立分区气泡（公共 `BindingBubble`：注入方式 / 预设 / 世界书 / 正则）；点行弹选择、无绑定的世界书·正则长按解绑；**无「助手绑定页」入口**、**页内零说明文案**；宿主 = SessionConfigScreen
 │   │       │   │   └── SendStopIcon.kt     · 发送↔停止图标切换（箭头↔方块，双 Animatable alpha/rotation 旋转交叉淡入淡出，350ms）
@@ -387,6 +389,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── message/parts/ToolDiffTest.kt · 工具 diff 解析单测（10 例，2026-10-19 → design/功能/工具diff预览/方案.md）：edit 多行红前绿后 / 空 new_text 纯删除（徽章零值省略）/ write 全绿带覆盖标注 / delete 单行红 / move 红一行绿一行 / 超 50 行截断但徽章计数取截断前真值 / 单行超 500 字加省略号 / CRLF 归一 / 坏 JSON 与空参回退 null / 白名单外与缺参与非字符串原语回退 null
 │   │   │       ├── composer/ContextRingSweepTest.kt · 上下文环角度单测 4 例（2026-10-22）：输入/输出按窗口百分比换算 / 合计超 100% 只夹角度（先保输入、输出吃剩余）/ 输入满格输出 0 / 窗口 0 与负 token 归零
 │   │   │       ├── composer/ComposerPillWaveformTest.kt · 波形历史推进 3 例（2026-11-04）：新值入头旧值右移（方向写反波形会向左流）/ 幅度钳 0..1 不顶出胶囊 / 原历史不被就地改（快照语义）
+│   │   │       ├── composer/ComposerSelectionRegressionTest.kt · 附件取消/重选计数、压缩非法参数与异步保存确认回归。
 │   │   │       ├── composer/PillRingStripTest.kt · 胶囊周长分段单测 5 例（2026-10-25 环迁胶囊缝）：整圈 = 三直边 + 两半圆且顺时针顺序正确 / 半圈收在底边中点 / 段落在右半圆内只画一段弧 / 跨直边与圆角逐段截断 / 比例超界夹取 + 空段不画
 │   │   │       ├── composer/PillGestureSelectorGeometryTest.kt · 手势选择器几何契约 4 例（纯 JVM，2026-11-06）：三圆心同在半径 120dp 弧上 / 左右对称 / **相邻夹角 45°**（点积对拍）/ zoneOf 命中三区与「落在胶囊上判空」/ 张角常量
 │   │   │       ├── composer/PillGestureSelectorLayoutTest.kt · 选择器浮层渲染冒烟 1 例（Robolectric，2026-11-06）：展开态三圆（会话配置/语音输入/新建会话）全部上屏——钉「页内图层」与三圆渲染

@@ -125,7 +125,7 @@ fun ComposerBar(
                     hazeState = bindings.hazeState,
                 )
             },
-            onAttachTap = { if (!readOnly) showAttachSheet = true },
+            onAttachTap = { if (!readOnly) showAttachSheet = !showAttachSheet },
             onPillDoubleClick = { if (enablePillGestures) bindings.onPillDoubleClick() },
             // 手势选择器语音区：进 = 开录，离/在场松手 = 停录识别（原长按语义，改由滑入语音区触发）
             onPillVoiceStart = { if (enablePillGestures) bindings.onPillLongClick() },
@@ -151,6 +151,13 @@ fun ComposerBar(
                     onBindingClick = { if (!readOnly) bindings.onOpenSessionConfig(SessionConfigTarget.Inject, effectiveConfig) },
                     onRunModeDetailClick = { if (!readOnly) bindings.onOpenSessionConfig(SessionConfigTarget.RunMode, effectiveConfig) },
                     onCompressClick = { if (!readOnly) bindings.onOpenSessionConfig(SessionConfigTarget.Compress, effectiveConfig) },
+                    onCompressNow = { if (!readOnly) bindings.onCompressNow() },
+                    hazeState = bindings.hazeState,
+                )
+                AttachSheet(
+                    show = showAttachSheet,
+                    onPicked = bindings.onAddAttachments,
+                    onDismiss = { showAttachSheet = false },
                     hazeState = bindings.hazeState,
                 )
             },
@@ -164,11 +171,7 @@ fun ComposerBar(
         Spacer(Modifier.height(ComposerDimens.barMargin))
     }
 
-    AttachSheet(
-        show = showAttachSheet,
-        onPicked = bindings.onAddAttachments,
-        onDismiss = { showAttachSheet = false },
-    )
+
 }
 
 // 毛玻璃气泡壳：键盘态形变（弹起贴键盘 + 底部直角）+ hazeBlur/实底双路线 + 离屏合成挖胶囊格线；内容经插槽注入。

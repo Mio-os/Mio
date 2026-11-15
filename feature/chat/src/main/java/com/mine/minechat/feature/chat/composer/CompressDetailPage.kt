@@ -130,7 +130,8 @@ internal fun CompressDetailBody(
                     color = MaterialTheme.textColors.danger,
                 )
             }
-            TextButton(onClick = onCompressNow, enabled = modelReady, modifier = Modifier.align(Alignment.End)) {
+            TextButton(onClick = onCompressNow, enabled = modelReady && compressDraftReady(ratioText, keepText, ratio, keepPercent),
+                modifier = Modifier.align(Alignment.End)) {
                 Text(stringResource(R.string.chat_config_compress_now))
             }
         }
@@ -169,3 +170,8 @@ private fun CompressDetailBodyPreview() {
         )
     }
 }
+
+// 合法且写回流已确认当前编辑值，才允许按保存配置执行，避免错误值或异步旧值被使用。
+internal fun compressDraftReady(ratioText: String, keepText: String, ratio: Int, keep: Int): Boolean =
+    ratioText.toIntOrNull()?.let { it in CompressRatioRange && it == ratio } == true &&
+        keepText.toIntOrNull()?.let { it in CompressKeepRange && it == keep } == true

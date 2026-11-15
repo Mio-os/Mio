@@ -39,6 +39,7 @@ class ConfigBoxMenusLayoutTest {
                         onBindingClick = {},
                         onRunModeDetailClick = {},
                         onCompressClick = {},
+                        onCompressNow = {},
                     )
                 }
             }

@@ -26,6 +26,7 @@ data class ComposerBindings(
     // 点发送键：空闲 = 发送；生成中 = 入队（判据在 ComposerBar：无内容时同一个键是停止）。
     val onSendClick: () -> Unit = {},
     val onCancelGenerate: () -> Unit = {},
+    val onCompressNow: () -> Unit = {},
     val onPillDoubleClick: () -> Unit = {},
     val onPillLongClick: () -> Unit = {},
     // 长按后抬手（语音输入：松手即停止录音），与 onPillLongClick 成对。

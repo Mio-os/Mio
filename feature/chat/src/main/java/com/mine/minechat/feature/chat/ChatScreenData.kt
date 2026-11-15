@@ -167,6 +167,7 @@ internal fun buildComposerBindings(
         viewModel.onSendClick()
     },
     onCancelGenerate = viewModel::onCancelGenerate,
+    onCompressNow = viewModel::onCompressNow,
     onPillDoubleClick = onHomeClick,
     // 长按 = 语音输入起（按满 500ms 即开录），松手 = 停录并识别（见 ShortDoubleTapGestureLayer.onLongPressEnd）
     onPillLongClick = voice.onLongPressStart,

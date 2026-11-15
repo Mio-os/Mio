@@ -85,7 +85,7 @@ internal fun InAppFilesPicker(
                     items(images.size) { i ->
                         val f = images[i]
                         ImageCell(f, selected[f.part.urlKey()] == true) {
-                            selected[f.part.urlKey()] = !(selected[f.part.urlKey()] == true)
+                            toggleAttachmentSelection(selected, f.part.urlKey())
                         }
                     }
                 }
@@ -94,7 +94,7 @@ internal fun InAppFilesPicker(
                     items(documents.size) { i ->
                         val f = documents[i]
                         DocumentRow(f, selected[f.part.urlKey()] == true) {
-                            selected[f.part.urlKey()] = !(selected[f.part.urlKey()] == true)
+                            toggleAttachmentSelection(selected, f.part.urlKey())
                         }
                     }
                 }
@@ -198,4 +198,9 @@ private fun DocumentRow(file: InAppFile, isSelected: Boolean, onToggle: () -> Un
             )
         }
     }
+}
+
+// Map 只保存已选身份：取消即删除，数量、按钮可用性与实际提交共用同一集合。
+internal fun toggleAttachmentSelection(selected: MutableMap<String, Boolean>, key: String) {
+    if (selected.containsKey(key)) selected.remove(key) else selected[key] = true
 }

@@ -52,6 +52,7 @@ internal fun ConfigBoxMenus(
     onBindingClick: () -> Unit,
     onRunModeDetailClick: () -> Unit,
     onCompressClick: () -> Unit,
+    onCompressNow: () -> Unit,
     // 表面与触发盒同族：采样源（玻璃开 = 毛玻璃，关 = 颗粒 + 发丝描边；小面积浮层跨窗采样）
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
@@ -81,6 +82,7 @@ internal fun ConfigBoxMenus(
             onMemoryClick = { close(); onMemoryClick() },
             onBindingClick = { close(); onBindingClick() },
             onCompressClick = { close(); onCompressClick() },
+            onCompressNow = { close(); onCompressNow() },
         )
         // 思考二级：旧版档位弹窗（滑条 + 完成），点档即写回模型
         if (open && page == ConfigBoxPage.Thinking) {
@@ -127,6 +129,7 @@ private fun ConfigBoxMainMenu(
     onMemoryClick: () -> Unit,
     onBindingClick: () -> Unit,
     onCompressClick: () -> Unit,
+    onCompressNow: () -> Unit,
     permissions: PermissionControls?,
     onPermissionClick: () -> Unit,
 ) {
@@ -180,12 +183,7 @@ private fun ConfigBoxMainMenu(
             value = runModeValue(config),
             onClick = onRunModeClick,
         )
-        ConfigBoxRow(
-            icon = AppIcons.Settings_ContextCompress,
-            title = stringResource(R.string.chat_config_compress),
-            value = compressSummary(config),
-            onClick = onCompressClick,
-        )
+        ConfigBoxCompressRow(config, onCompressClick, onCompressNow)
         }
     }
 }

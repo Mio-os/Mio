@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import com.mine.minechat.core.designsystem.component.AppPopover
+import dev.chrisbanes.haze.HazeState
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,50 +26,46 @@ import com.mine.minechat.feature.chat.attachments.newCameraFile
 import kotlinx.coroutines.launch
 import java.io.File
 
-// 附件短 sheet：主面四按钮（相机/图库/文件/应用内），选完即收；配置区已迁配置盒（锚定菜单 + 整页路由）。
-// 应用内 = 复用选择器：同一 ModalBottomSheet 内主面 ↔ 选择器内容互换，进入时扫真相目录。
+// 附件入口锚在胶囊：横向无焦点浮层；系统选择器与应用内文件选择沿用原选取流程。
 @Composable
 internal fun AttachSheet(
     show: Boolean,
     onPicked: (List<ChatMessagePart>) -> Unit,
     onDismiss: () -> Unit,
+    hazeState: HazeState? = null,
 ) {
     val pickers = rememberAttachPickers(onPicked = onPicked, onDismiss = onDismiss)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showInApp by remember { mutableStateOf(false) }
     var inAppFiles by remember { mutableStateOf<List<InAppFile>>(emptyList()) }
-
-    if (show) {
-        // dragHandle = null：M3 默认把手的按压发亮/长按 tooltip/点按收面板随包装层整体退役（用户令），
-        // 朴素把手作内容首元素补位（InertSheetDragHandle）
+    AppPopover(expanded = show && !showInApp, onDismiss = onDismiss) {
+        AttachMenuPopup(
+            expanded = show && !showInApp,
+            onDismiss = onDismiss,
+            hazeState = hazeState,
+            onCamera = pickers.onCamera,
+            onGallery = pickers.onGallery,
+            onFile = pickers.onFile,
+            onInApp = {
+                scope.launch {
+                    inAppFiles = listInAppFiles(context)
+                    showInApp = true
+                }
+            },
+        )
+    }
+    if (show && showInApp) {
         ModalBottomSheet(
             onDismissRequest = { showInApp = false; onDismiss() },
             dragHandle = null,
         ) {
             com.mine.minechat.feature.chat.component.InertSheetDragHandle()
-            if (showInApp) {
-                InAppFilesPicker(
-                    files = inAppFiles,
-                    onConfirm = { parts ->
-                        showInApp = false
-                        onPicked(parts)
-                        onDismiss()
-                    },
-                )
-            } else {
-                AttachSheetMain(
-                    onCamera = pickers.onCamera,
-                    onGallery = pickers.onGallery,
-                    onFile = pickers.onFile,
-                    onInApp = {
-                        scope.launch {
-                            inAppFiles = listInAppFiles(context)
-                            showInApp = true
-                        }
-                    },
-                )
-            }
+            InAppFilesPicker(files = inAppFiles, onConfirm = { parts ->
+                showInApp = false
+                onPicked(parts)
+                onDismiss()
+            })
         }
     }
 }

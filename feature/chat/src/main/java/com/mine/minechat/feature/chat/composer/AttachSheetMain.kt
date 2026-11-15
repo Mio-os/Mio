@@ -1,5 +1,9 @@
 package com.mine.minechat.feature.chat.composer
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.tooling.preview.Preview
+import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -9,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,7 +45,7 @@ private val attachSheetHozPadding = 16.dp
 private val attachButtonGap = 16.dp
 private val attachSheetBottomSpace = 12.dp
 
-// 附件短 sheet 主面：只放附件区（拍照/图库/文件/应用内四按钮），单层无换页。
+// 附件浮层主面：四个图文入口，窄屏/大字体超宽时横向滚动。
 @Composable
 internal fun AttachSheetMain(
     onCamera: () -> Unit,
@@ -54,7 +57,8 @@ internal fun AttachSheetMain(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = attachSheetHozPadding),
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = attachSheetHozPadding, vertical = attachSheetBottomSpace),
             horizontalArrangement = Arrangement.spacedBy(attachButtonGap, Alignment.CenterHorizontally),
         ) {
             AttachButton(
@@ -78,7 +82,6 @@ internal fun AttachSheetMain(
                 onClick = onInApp,
             )
         }
-        Spacer(Modifier.navigationBarsPadding().height(attachSheetBottomSpace))
     }
 }
 
@@ -90,7 +93,7 @@ private fun AttachButton(icon: ImageVector, label: String, onClick: () -> Unit) 
             .clip(RoundedCornerShape(attachButtonCornerRadius))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = null,
+                indication = androidx.compose.foundation.LocalIndication.current,
                 onClick = onClick,
             )
             .wrapContentWidth(),
@@ -115,4 +118,10 @@ private fun AttachButton(icon: ImageVector, label: String, onClick: () -> Unit) 
         }
         Text(text = label, style = MaterialTheme.typography.bodySmall)
     }
+}
+
+@Preview(showBackground = true, widthDp = 360)
+@Composable
+private fun AttachSheetMainPreview() {
+    MineChatTheme { AttachSheetMain({}, {}, {}, {}) }
 }
