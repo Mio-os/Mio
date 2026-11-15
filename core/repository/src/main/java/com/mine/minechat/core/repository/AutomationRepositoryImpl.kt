@@ -18,10 +18,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.Serializable
 
-// 自动化仓库实现：entity ↔ domain 映射 + triggers JSON 数组序列化 + CRUD + run 历史 + TTL。
+// 自动化仓库实现：任务配置、运行历史和 TTL。
 // 2026-11-10 v53：execution 收口两值（DELIVER/CHILD），return_policy 列随清库退役。
 class AutomationRepositoryImpl(
     private val taskDao: AutomationTaskDao,
@@ -30,22 +29,7 @@ class AutomationRepositoryImpl(
 ) : AutomationRepository {
 
     private val json = Json { ignoreUnknownKeys = true }
-    private val triggerList = ListSerializer(AutomationTrigger.serializer())
     private val stringList = ListSerializer(String.serializer())
-
-    @Serializable
-    private data class TaskSettings(val triggers: List<AutomationTrigger>, val action: AutomationAction)
-
-    private fun AutomationTaskEntity.settings(): TaskSettings {
-        if (triggersJson.trimStart().startsWith('{')) return json.decodeFromString<TaskSettings>(triggersJson)
-        val action = when (id) {
-            com.mine.minechat.core.model.MEMORY_CONSOLIDATION_TASK_ID -> AutomationAction.MEMORY_CONSOLIDATE
-            com.mine.minechat.core.model.BEFORE_RUN_KNOWLEDGE_TASK_ID -> AutomationAction.KNOWLEDGE_RETRIEVE
-            com.mine.minechat.core.model.AFTER_RUN_IMAGE_TASK_ID -> AutomationAction.REPLY_IMAGE
-            else -> AutomationAction.PROMPT
-        }
-        return TaskSettings(runCatching { json.decodeFromString(triggerList, triggersJson) }.getOrDefault(emptyList()), action)
-    }
 
     override val tasks: Flow<List<AutomationTask>> =
         taskDao.observeAll().map { rows -> rows.map { it.toDomain() } }
@@ -98,7 +82,7 @@ class AutomationRepositoryImpl(
     // ---- entity ↔ domain ----
 
     private fun AutomationTaskEntity.toDomain(): AutomationTask {
-        val settings = settings()
+        val settings = TaskSettings.decode(json, id, triggersJson)
         return AutomationTask(
         id = id,
         title = title,
@@ -131,7 +115,7 @@ class AutomationRepositoryImpl(
         prompt = prompt,
         kind = kind.name,
         enabled = enabled,
-        triggersJson = json.encodeToString(TaskSettings(triggers, action)),
+        triggersJson = TaskSettings(triggers, action).encode(json),
         anchorType = anchorType,
         anchorId = anchorId,
         execution = execution.name,
@@ -173,4 +157,25 @@ class AutomationRepositoryImpl(
         usagePromptTokens = usagePromptTokens,
         usageCompletionTokens = usageCompletionTokens,
     )
+}
+
+@Serializable
+internal data class TaskSettings(val triggers: List<AutomationTrigger>, val action: AutomationAction) {
+    fun encode(json: Json): String = json.encodeToString(serializer(), this)
+
+    companion object {
+        private val legacyTriggers = ListSerializer(AutomationTrigger.serializer())
+
+        fun decode(json: Json, id: String, value: String): TaskSettings {
+            if (value.trimStart().startsWith('{')) return json.decodeFromString(serializer(), value)
+            val action = when (id) {
+                com.mine.minechat.core.model.MEMORY_CONSOLIDATION_TASK_ID -> AutomationAction.MEMORY_CONSOLIDATE
+                com.mine.minechat.core.model.BEFORE_RUN_KNOWLEDGE_TASK_ID -> AutomationAction.KNOWLEDGE_RETRIEVE
+                com.mine.minechat.core.model.AFTER_RUN_IMAGE_TASK_ID -> AutomationAction.REPLY_IMAGE
+                else -> AutomationAction.PROMPT
+            }
+            val triggers = runCatching { json.decodeFromString(legacyTriggers, value) }.getOrDefault(emptyList())
+            return TaskSettings(triggers, action)
+        }
+    }
 }
