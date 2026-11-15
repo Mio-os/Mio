@@ -12,6 +12,7 @@ class ToolCatalogImpl(
     private val mcpServerRepo: McpServerRepository,
     // 插件工具源（app 装配注入 PluginManager.pluginTools；缺省空 = 无插件面，测试/旧装配用）。
     private val pluginTools: () -> List<Tool> = { emptyList() },
+    private val configuredTools: suspend () -> List<Tool> = { emptyList() },
 ) : ToolCatalog {
 
     override fun all(): List<Tool> = localTools + pluginTools() + registry.cachedTools()
@@ -20,6 +21,19 @@ class ToolCatalogImpl(
         localTools.firstOrNull { it.definition.name == name }
             ?: pluginTools().firstOrNull { it.definition.name == name }
             ?: registry.cachedTools().firstOrNull { it.definition.name == name }
+
+    override suspend fun currentTools(): List<Tool> {
+        val configured = configuredTools()
+        if (configured.isEmpty()) return all()
+        val reserved = configured.mapTo(hashSetOf()) { it.definition.name }
+        val external = pluginTools() + registry.cachedTools()
+        return localTools + configured + external.filterNot { it.definition.name in reserved }
+    }
+
+    override suspend fun resolveTool(name: String): Tool? =
+        localTools.firstOrNull { it.definition.name == name }
+            ?: configuredTools().firstOrNull { it.definition.name == name }
+            ?: findByName(name)
 
     override suspend fun refreshMCP(serverIds: List<String>) {
         for (id in serverIds.distinct()) {

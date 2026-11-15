@@ -98,8 +98,8 @@ private fun ColumnScope.LocalToolsBody(
         // 分区「搜索」：萌娘百科 + 谷歌搜索 + Hanime1 + 网页抓取（四组独立开关，白名单过滤）
         ToolSetGroup(
             title = stringResource(R.string.tools_local_section_search),
-            toolSets = toolSets.filter {
-                it.id == WEB_SEARCH_TOOL_ID || it.id == MOEGIRL_TOOL_ID || it.id == GOOGLE_TOOL_ID || it.id == HANIME_TOOL_ID || it.id == WEBGRAB_TOOL_ID
+            toolSets = listOf(ToolSet(WEB_SEARCH_TOOL_ID, emptyList())) + toolSets.filter {
+                it.id == MOEGIRL_TOOL_ID || it.id == GOOGLE_TOOL_ID || it.id == HANIME_TOOL_ID || it.id == WEBGRAB_TOOL_ID
             },
             onToolSetClick = onToolSetClick,
         )

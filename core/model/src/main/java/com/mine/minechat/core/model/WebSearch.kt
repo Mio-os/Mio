@@ -2,8 +2,6 @@ package com.mine.minechat.core.model
 
 import kotlinx.serialization.Serializable
 
-const val WEB_SEARCH_NAME = "web_search"
-
 enum class WebSearchEngine(val label: String) {
     ZHIPU("智谱"), BRAVE("Brave"), EXA("Exa"), DEEPSEEK("DeepSeek"), SEARXNG("SearXNG"),
 }
@@ -13,18 +11,39 @@ data class WebSearchConnection(
     val engine: WebSearchEngine,
     val apiKey: String = "",
     val instanceUrl: String = "",
+    val zhipuEngine: String = "search_pro",
 ) {
     val configured: Boolean
-        get() = if (engine == WebSearchEngine.SEARXNG) instanceUrl.isNotBlank() else apiKey.isNotBlank()
+        get() = when (engine) {
+            WebSearchEngine.SEARXNG -> runCatching {
+                val uri = java.net.URI(instanceUrl.trim())
+                uri.scheme in setOf("http", "https") && uri.host != null &&
+                    uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null
+            }.getOrDefault(false)
+            WebSearchEngine.ZHIPU -> apiKey.isNotBlank() && zhipuEngine.isNotBlank()
+            else -> apiKey.isNotBlank()
+        }
 }
 
 @Serializable
+data class WebSearchService(
+    val id: String,
+    val toolName: String,
+    val displayName: String,
+    val connection: WebSearchConnection,
+    val description: String = "",
+    val enabled: Boolean = true,
+)
+
+val WebSearchToolNamePattern = Regex("[A-Za-z][A-Za-z0-9_-]{0,63}")
+
+@Serializable
 data class WebSearchSettings(
-    val defaultEngine: WebSearchEngine? = null,
-    val connections: Map<WebSearchEngine, WebSearchConnection> = emptyMap(),
+    val enabled: Boolean = true,
+    val services: List<WebSearchService> = emptyList(),
 ) {
-    val active: WebSearchConnection?
-        get() = connections[defaultEngine]?.takeIf { it.configured }
+    val available: List<WebSearchService>
+        get() = if (enabled) services.filter { it.enabled && it.connection.configured } else emptyList()
 }
 
 @Serializable

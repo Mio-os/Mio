@@ -86,7 +86,7 @@ internal fun searchRequest(connection: WebSearchConnection, query: String, limit
         }
         WebSearchEngine.ZHIPU -> request.jsonPost(
             "https://open.bigmodel.cn/api/paas/v4/web_search", "Authorization", "Bearer $key",
-            buildJsonObject { put("search_engine", "search_pro"); put("search_query", query); put("count", limit) },
+            buildJsonObject { put("search_engine", connection.zhipuEngine.trim()); put("search_query", query); put("count", limit) },
         )
         WebSearchEngine.EXA -> request.jsonPost(
             "https://api.exa.ai/search", "x-api-key", key,

@@ -74,11 +74,12 @@ suspend fun runToolRound(
     stats: GenerationStatsCollector,
     round: Int,
     onDelta: (List<ChatMessagePart>) -> Unit,
+    configuredReads: Set<String> = emptySet(),
 ): ToolRoundOutput {
     var roundResultChars = 0
     val toolMessages = mutableListOf<PromptMessage>()
     val outcomes = mutableListOf<AgentToolOutcome>()
-    for ((call, result, elapsed) in runToolCalls(toolDispatcher, toolCalls, identity)) {
+    for ((call, result, elapsed) in runToolCalls(toolDispatcher, toolCalls, identity, configuredReads = configuredReads)) {
         outcomes += AgentToolOutcome(call.id, result.isError, result.text)
         stats.onToolRun(elapsed)
         roundResultChars += result.text.length

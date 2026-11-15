@@ -11,9 +11,8 @@ import com.mine.minechat.core.agent.runtime.resolveLocalTools
 import com.mine.minechat.core.domain.tool.NATIVE_WEB_SEARCH_ID
 import com.mine.minechat.core.domain.tool.DISABLE_WEB_SEARCH_ID
 import com.mine.minechat.core.domain.tool.ToolExposureContext
-import com.mine.minechat.core.domain.tool.configuredWebSearchEngine
 import com.mine.minechat.core.model.NativeWebSearch
-import com.mine.minechat.core.model.WEB_SEARCH_NAME
+import com.mine.minechat.core.domain.tool.WEB_SEARCH_TOOL_ID
 import com.mine.minechat.core.model.nativeWebSearch
 import com.mine.minechat.core.agent.runtime.resolveModelId
 import com.mine.minechat.core.agent.runtime.markInterruptedTools
@@ -122,7 +121,7 @@ class ChatGenerationRunner(
             provider.nativeWebSearch(model.wireId)
                 ?: error("此模型或端点不支持内置搜索。请关闭模型内置搜索后重试。")
         } else null
-        val excluded = if (disabledSearch || native != null) setOf(WEB_SEARCH_NAME, "google_search") else emptySet()
+        val suppressWebSearch = disabledSearch || native != null
         var lastGoodModel = model
         var lastGoodProvider = provider
         val resolveTurn: suspend () -> ResolvedTurn = {
@@ -218,7 +217,10 @@ class ChatGenerationRunner(
             true
         }
         try {
-            withContext(ToolExposureContext(excluded, initialGroups.configuredWebSearchEngine())) { loop.run(userInput) }
+            val exposure = if (suppressWebSearch) {
+                ToolExposureContext(setOf("google_search"), setOf(WEB_SEARCH_TOOL_ID))
+            } else ToolExposureContext(emptySet())
+            withContext(exposure) { loop.run(userInput) }
         } catch (e: CancellationException) {
             persistPartial()
             throw e

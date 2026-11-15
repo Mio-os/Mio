@@ -12,6 +12,8 @@ import com.mine.minechat.core.domain.tool.HANIME_TOOL_ID
 import com.mine.minechat.core.mobile.MobileCaptureController
 import com.mine.minechat.feature.tools.HanimeSettingsScreen
 import com.mine.minechat.feature.tools.WebSearchSettingsScreen
+import com.mine.minechat.feature.tools.WebSearchListScreen
+import com.mine.minechat.feature.tools.navigation.WebSearchServiceRoute
 import com.mine.minechat.feature.tools.navigation.WebSearchSettingsRoute
 import com.mine.minechat.core.domain.tool.WEB_SEARCH_TOOL_ID
 import com.mine.minechat.feature.tools.LocalToolsDetailScreen
@@ -29,6 +31,9 @@ import com.mine.minechat.feature.tools.navigation.McpServersRoute
 import com.mine.minechat.feature.tools.navigation.PluginPageRoute
 import com.mine.minechat.feature.tools.navigation.ToolsHubRoute
 
+private fun toolSetRoute(groupId: String): NavKey =
+    if (groupId == WEB_SEARCH_TOOL_ID) WebSearchSettingsRoute else LocalToolsDetailRoute(groupId)
+
 // 工具家族 entry 装配（工具集合/插件/本地工具/组详情/组设置/MCP）——自 SettingsNavEntries 拆出守 300 硬门。
 internal fun EntryProviderScope<NavKey>.toolsEntries(
     backStack: NavBackStack<NavKey>,
@@ -37,7 +42,7 @@ internal fun EntryProviderScope<NavKey>.toolsEntries(
     entry<ToolsHubRoute> {
         ToolsHubScreen(
             onBack = { backStack.removeLastOrNull() },
-            onToolSetClick = { groupId -> backStack.add(LocalToolsDetailRoute(groupId)) },
+            onToolSetClick = { groupId -> backStack.add(toolSetRoute(groupId)) },
             onServerClick = { server ->
                 slots.mcpServer.value = server
                 backStack.add(McpServerDetailRoute(server.id))
@@ -54,7 +59,7 @@ internal fun EntryProviderScope<NavKey>.toolsEntries(
     entry<LocalToolsRoute> {
         LocalToolsScreen(
             onBack = { backStack.removeLastOrNull() },
-            onToolSetClick = { groupId -> backStack.add(LocalToolsDetailRoute(groupId)) },
+            onToolSetClick = { groupId -> backStack.add(toolSetRoute(groupId)) },
         )
     }
     entry<LocalToolsDetailRoute> { key ->
@@ -66,7 +71,6 @@ internal fun EntryProviderScope<NavKey>.toolsEntries(
                 backStack.add(
                     when (key.groupId) {
                         HANIME_TOOL_ID -> HanimeSettingsRoute
-                        WEB_SEARCH_TOOL_ID -> WebSearchSettingsRoute
                         else -> MobileSettingsRoute
                     },
                 )
@@ -92,7 +96,14 @@ internal fun EntryProviderScope<NavKey>.toolsEntries(
         )
     }
     entry<WebSearchSettingsRoute> {
-        WebSearchSettingsScreen(onBack = { backStack.removeLastOrNull() })
+        WebSearchListScreen(
+            onBack = { backStack.removeLastOrNull() },
+            onAdd = { engine -> backStack.add(WebSearchServiceRoute(engine = engine)) },
+            onEdit = { id -> backStack.add(WebSearchServiceRoute(id = id)) },
+        )
+    }
+    entry<WebSearchServiceRoute> { key ->
+        WebSearchSettingsScreen(id = key.id, engine = key.engine, onBack = { backStack.removeLastOrNull() })
     }
     entry<HanimeSettingsRoute> {
         HanimeSettingsScreen(

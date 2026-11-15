@@ -10,6 +10,9 @@ interface ToolCatalog {
     // 按名字查（null = 未注册）。
     fun findByName(name: String): Tool?
 
+    suspend fun currentTools(): List<Tool> = all()
+    suspend fun resolveTool(name: String): Tool? = findByName(name)
+
     // 按需发现指定 serverId 的 MCP 工具（幂等；server 不存在或未启用则跳过）。
     suspend fun refreshMCP(serverIds: List<String>)
 }
@@ -20,8 +23,7 @@ suspend fun ToolCatalog.poolTools(
     mcpServerIds: List<String>,
 ): List<Tool> {
     refreshMCP(mcpServerIds)
-    val excluded = excludedToolNames()
-    return all().filter { it.definition.name !in excluded && it.isAvailable() }
+    return currentTools().filter { !it.definition.isExcluded() && it.isAvailable() }
         .filter {
             it.definition.source == ToolSource.LOCAL ||
                 it.definition.source == ToolSource.PLUGIN ||

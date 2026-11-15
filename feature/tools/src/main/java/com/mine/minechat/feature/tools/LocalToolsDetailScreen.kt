@@ -19,7 +19,6 @@ import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
 import com.mine.minechat.core.domain.tool.HANIME_TOOL_ID
-import com.mine.minechat.core.domain.tool.WEB_SEARCH_TOOL_ID
 import com.mine.minechat.core.domain.tool.MOBILE_TOOL_ID
 import com.mine.minechat.core.domain.tool.MOEGIRL_TOOL_ID
 import com.mine.minechat.feature.tools.R
@@ -65,7 +64,7 @@ private fun LocalToolsDetailContent(
         title = toolSetDisplayName(groupId),
         onBack = onBack,
         topBarActions = {
-            if (groupId in setOf(HANIME_TOOL_ID, MOBILE_TOOL_ID, WEB_SEARCH_TOOL_ID)) {
+            if (groupId == HANIME_TOOL_ID || groupId == MOBILE_TOOL_ID) {
                 IconButton(onClick = onSettingsClick) {
                     Icon(
                         imageVector = AppIcons.Settings_Preference,

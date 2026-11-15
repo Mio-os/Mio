@@ -22,7 +22,6 @@ private val READ_ONLY_TOOLS = setOf(
     "moegirl_search",
     "hanime_search",
     "google_search",
-    "web_search",
     "google_news",
     "google_images",
     "google_lens",
@@ -45,9 +44,10 @@ suspend fun runToolCalls(
     calls: List<ToolCall>,
     identity: TurnIdentity,
     concurrency: Int = 3,
+    configuredReads: Set<String> = emptySet(),
 ): List<ToolOutcome> = coroutineScope {
     if (calls.isEmpty()) return@coroutineScope emptyList()
-    val allReadOnly = calls.all { it.name in READ_ONLY_TOOLS }
+    val allReadOnly = calls.all { it.name in READ_ONLY_TOOLS || it.name in configuredReads }
     if (!allReadOnly) {
         return@coroutineScope calls.map { call ->
             val started = System.currentTimeMillis()

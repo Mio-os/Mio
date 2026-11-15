@@ -620,7 +620,9 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── AssistantLocalToolsViewModel.kt · 助手本地工具 VM（load + onToggleTool 即时 upsert + 三绑定流与换绑；#67：勾选 = 常驻组，写 Assistant.localTools；**v2：memoryAuto 开关已随三级闸门退役**）
 │           │   ├── SessionLocalToolsViewModel.kt · 会话·本地工具 VM（#54）：读写**当前会话 config 快照**（继承助手值，勾选语义 = 常驻，#67）；MCP 姊妹 VM 已退役；**v2：memoryAuto 生效值流与写口已随三级闸门退役**
 │           │   ├── SessionToolsBodies.kt · 会话级本地工具内容的**无页壳版**：`SessionLocalToolsBody`（**九分区**〔mobile M1：+ Mobile use；**2026-11-14 M2：+ 配置管理 AppConfigToolsSection**〕+ 三绑定弹窗；#67 终版——MCP body 已退役，会话不承载 MCP 配置）；展示链 config ?: fallbackConfig ?: SessionConfig()——结构首帧恒在同构占位，禁空→满裸弹（2026-11-06）+ **TaskToolsBody（2026-11-10 新，public：自动化任务工具页正文——同一套分区组件，绑定三回调传 null = 绑定行不渲染〔任务无资源存储位〕，数据面 = 任务 toolGroups 合成 config）**
-│           │   ├── WebSearchSettingsScreen.kt · 独立搜索连接设置页
+│           │   ├── WebSearchListScreen.kt · 网页搜索集合页、厂商选择和实例开关
+│           │   ├── WebSearchListViewModel.kt · 搜索集合及实例启用状态
+│           │   ├── WebSearchSettingsScreen.kt · 单条搜索服务的厂商配置页
 │           │   ├── WebSearchSettingsUiState.kt · 搜索连接草稿与测试状态
 │           │   ├── WebSearchSettingsViewModel.kt · 搜索连接保存、删除与试搜
 │           │   ├── HanimeSettingsScreen.kt · Hanime1 工具设置页（Cookie 配置：说明文 + `ToolDescriptionCard`〔自由容器卡，CursorFollowTextField 3~8 行〕，防抖落盘即时生效；后续该组工具级配置往本页加）
@@ -1729,7 +1731,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── src/main/java/com/mine/minechat/core/tools/
 │   │   │   ├── util/CancellableHttp.kt · **可取消阻塞 HTTP（2026-11-11 停止线）**：`Call.executeCancellable()`——OkHttp 不理线程中断，取消唯一手段 = call.cancel() 掐 socket；看门狗协程在调用方被取消时掐 call（挂 IO 池另一根线程，与 ChatStreamRepositoryImpl 的 SSE 看门狗同构）
 │   │   │   ├── local/MoegirlTools.kt · 萌娘百科本地工具（moegirl_search/page/sections 三子工具 + moegirlTools(base) 聚合 + MOEGIRL_TOOL_ID；OkHttp GET api.php **走 executeCancellable（2026-11-11 停止线）**；三子工具为 class 收共享客户端——工厂里 base.newBuilder() 派生一次爬页面客户端（connect 15s/read 15s）共用，不自建连接池）
-│   │   │   ├── local/WebSearchTool.kt · 本地网页搜索工具和批查询结果
+│   │   │   ├── local/WebSearchTool.kt · 按服务实例注册网页搜索工具并执行批查询
 │   │   │   ├── local/HanimeTools.kt · Hanime1 本地工具（hanime_search/details 两子工具 + hanimeTools(settings, base) 聚合 + HANIME_TOOL_ID；OkHttp 抓 HTML + 浏览器头，Cookie 经 ToolSettingsRepository invoke 现读；Cloudflare 拦截返回可读指引文本，绝不抛异常；hanimeGet(url, cookie, http) 收共享客户端派生件（connect 15s/read 20s）**走 executeCancellable（2026-11-11 停止线）**）
 │   │   │   ├── local/HanimeParser.kt · Hanime1 页面解析（移植 Python BeautifulSoup → jsoup：搜索列表/详情 watch 页（直链/标签/系列清单）+ extractVid + 数据类）
 │   │   │   ├── local/webgrab/      · 网页抓取工具组（`url_content` 单件，组 id WEBGRAB_TOOL_ID = "webgrab"；**只取网页不封装搜索**——搜索引擎 URL 由模型自己拼；WebView 执行页面 JS 后清洗成 markdown/html/text；设计档案 design/功能/网页抓取工具/方案.md）
@@ -1800,6 +1802,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   └── di/ToolModule.kt · toolModule：single<McpToolRegistry>（共享 OkHttpClient）/AgentHookBus（审批闸）/single<ToolDispatcher>（禁用集读口 = ToolSettingsRepository.disabledToolNames 现取，D7）
 │   │   └── src/test/java/com/mine/minechat/core/tools/
 │   │       ├── SessionPermissionTest.kt · 档位、确认归属、后台边界与撤销测试
+│   │       ├── WebSearchServicesTest.kt · 多实例独立派发与开关生效测试
 │   │       ├── ToolIdentityTest.kt · 身份即数据回归（4 例）：dispatch 快照身份进 ToolCallContext / 空串哨兵照常进工具 / goal 工具空串可读拒且不落库 / 按身份会话落库
 │   │       ├── ToolDispatcherCapTest.kt · 出口截断契约单测（5 例，2026-10-17 新建测试源集——jupiter 三件套 + useJUnitPlatform 进 build.gradle）：短结果原样 / **超长保头保尾中段截断带说明（2026-11-14 B6：头 20K + 尾 4K 原样保留、中段换省略标记）** / 错误结果同样截断且 isError 保持 / 恰好等于上限不截断 / 图片回显 URI 原样带过不受文本截断影响（2026-10-18：result.copy 语义天然带过 images，钉死防手滑改成整包重建）
 │   │       ├── local/AgentControlToolsTest.kt · 控制面 + fork 契约单测（#72 M2 + 2026-11-09 派发统一）：list 空提示与运行态 / send 落子会话·三拒 / interrupt 真停与幂等·拒他属 / **fork 窗口选取（预算保尾至少一条 / 切口对齐用户轮 / 非文本段计零）** / **fork 真 fork 接线（窗口拷进子会话 + 任务原文直传 + 标题不污染）/ 不 fork 原文直传零拷贝**；附 FakeMessageRepository（只喂 timeline）+ FakeSessionForkRepository（记录 forkWindow 调用）
@@ -2159,7 +2162,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── MessageTimeline.kt · 时间线重组纯函数：flattenTimeline（一趟建 byGroup/firstChildOf 索引；根检测三级回退、代表 isSelected→versionIndex 最小回退、孩子挂代表行 id 取 createdAt 最早、visited 防环）+ buildVersions（每 id→全组有序 id）+ resolveRepresentative（代表解析规则成函数，flattenTimeline 与 insertSummary 门卫共用防各写一份漂移）
 │   │       ├── SessionQueryImpl.kt · 会话检索实现（#72 M3）：消息全文 = message_part LIKE（标题按命中会话去重解析）+ 事件日志 = SessionLogSource 读口 payload 过滤保最近（行截 300 字）；RepositoryModule 装配 FileSessionLogSource 同 session-log 根
 │   │       ├── MessageRepositoryImpl.kt · 消息树 Room 实现（分叉树：孩子挂选中版本行 id，is_selected 即分支指针；getTimeline 单事务同快照、映射走 Dispatchers.Default、distinctBy{id} 防 key 崩溃；delete/resetAfter 后补附件清扫 + 子代理孤儿扫除；appendAssistant/regenerate 带 stats 五列与 last_* 三列；**append 两入口带同会话门卫 requireSameSessionParent——跨会话父当场炸而非等读侧根检测兜底成错树（2026-11-03）**；**regenerate/editMessage 的 version_index 在事务内取 max+1——事务外计算并发撞号（2026-11-03）**；**isAttachmentReferenced 覆真 EXISTS 查询〔#84 引用守卫，types=image/document 单表无 JOIN〕**；摘要增删事务体见下两行）
-│   │       ├── WebSearchSettingsRepositoryImpl.kt · 独立搜索连接配置持久化
+│   │       ├── WebSearchSettingsRepositoryImpl.kt · 网页搜索集合与实例的 DataStore 事务
 │   │       ├── MessagePartMapping.kt · message_part 行 ↔ ChatMessagePart 的**唯一互转点**（读侧 toPart〔else 收容未知 type 且只记一行 MineLog.w，行仍在库〕/ partsOf / groupPartsByMessage；写侧 toPartEntity / persistParts；冗余正文 joinedText）；护栏 = MessagePartTypeCoverageTest
 │   │       ├── MessageSummaryOps.kt · 上下文压缩摘要行增删事务体（insert 四道门卫全抛异常、⚠ **先插摘要行→再改挂(谓词排除摘要自身)**〔2026-10-27 真机外键 787 事故定稿：旧「先改挂」序把下游 parent_id 指向不存在的行当场炸；简单对调又自环〕；unfold 改挂回→断言叶子→删行，不复用 delete；MessageRepositoryImpl 两行委托；假 DAO（RepositoryTestSupport）镜像外键校验作回归护栏）
 │   │       ├── MessageVersionOps.kt · 同轮新版本追加事务体（2026-11-03 自 MessageRepositoryImpl 拆出守 300 硬门，同 MessageSummaryOps 先例）：regenerate（继承 parent、max+1、清场置选中、stats/last_usage 全列）+ edit（role/modelId 继承原行、id 换新开新分支）；⚠ **version_index 在事务内取 max+1**——事务外计算并发撞号（护栏 = MessageWriteGuardTest）
@@ -2200,6 +2203,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── TimelineFlattenTest.kt · flattenTimeline 单测 11 例（ChatGPT 式分叉树语义）：空表/线性链/编辑开新分支旧下游隐藏/回切先前版本子树恢复/左右切换两版本各挂各下游/下游延续跨版本/重生成切版本下游随分支/根组选中非 v0/同版本多孩子取最早/组内无选中回退最小 version_index/环状坏数据 visited 终止（JUnit5）
 │   │       ├── TimelineEdgeCaseTest.kt · 边界/坏数据 10 例：同组两版本共父下游互不干扰 / 组内两条 isSelected 取行序首条 / 无选中且下标平局取首条 / 孤儿父回退 / 无根无孤儿第三级兜底返回全部行 / 环状坏数据出口去重前有重复行、去重后唯一（防 LazyColumn key 崩溃）/ 版本图每 id 映射全组按下标升序 / 版本图平局保持行序 / 版本图空表
 │   │       ├── TimelineOracleTest.kt · 新旧实现**逐项对拍**：legacyFlatten/legacyVersions = 整改前旧算法（O(n²)）逐字副本只读 oracle；200 组随机构造树（多版本组/零或两条选中/孤儿父/成环/时间戳小范围高平局/行序打乱）断言新旧 flatten 与 versions **逐项相等**，并带生成器退化守卫（多节点 ≥60、深链 ≥10、重复行路径 ≥1）
+│   │       ├── WebSearchConfigTest.kt · 搜索连接的旧配置兼容和实例化测试
 │   │       ├── MessagePartTypeCoverageTest.kt · type 字面量读侧完备性护栏 4 例（三方对拍：反射取常量集 ↔ 显式样本表 ↔ 读分支）：每个常量都有样本且有读分支、每个样本经落库读回与原文相等、未知 type 丢弃分片并留恰好一行 W、已知分片零日志（热路径禁记）
 │   │       ├── MessagePartExtraColumnsRoundTripTest.kt · tool_call_id / signature 两列往返保真 6 例（2026-10-28 B 轮）：tool 行存原调用 id / thinking 行存签名、老行保持 null 不伪造、空白值不入库、两类列互不串味——跨任务原样回传的落库前提
 │   │       ├── ChatRoleMappingCoverageTest.kt · role 读侧完备性 2 例：每个 ChatRole 往返不落静默默认且零日志、未知 role 仍回落 Assistant 但恰好一行 W（带原始列值与 message.id）

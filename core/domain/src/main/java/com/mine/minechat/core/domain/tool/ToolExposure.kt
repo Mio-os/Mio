@@ -14,7 +14,8 @@ fun residentTools(
 ): List<Tool> =
     pool.filter {
         (it.definition.source == ToolSource.LOCAL || it.definition.source == ToolSource.PLUGIN) &&
-            it.definition.group in residentGroups
+            (it.definition.group in residentGroups ||
+                (it.definition.source == ToolSource.LOCAL && it.definition.group == WEB_SEARCH_TOOL_ID))
     }
 
 // 常驻 ∪ 激活：常驻集加上 search_tools 命中记入激活集的工具，下一轮起正式声明进 tools 供模型调用。

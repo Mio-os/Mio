@@ -10,6 +10,8 @@ import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.minechat.core.domain.prompt.pipeline.SamplingParams
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
 import com.mine.minechat.core.domain.tool.ToolDispatcher
+import com.mine.minechat.core.domain.tool.WEB_SEARCH_TOOL_ID
+import com.mine.minechat.core.model.ToolSource
 import com.mine.minechat.core.domain.toolloop.ToolLoopBudget
 import com.mine.minechat.core.domain.toolloop.ToolLoopCompactor
 import com.mine.minechat.core.model.Assistant
@@ -66,6 +68,7 @@ class ChatAgentPorts(
     // ResolvedTurn 已拆至同包 ResolvedTurn.kt（守 300 硬门）。
 
     private var offeredTools: Set<String>? = null
+    private var offeredWebSearch: Set<String> = emptySet()
     private var overflowRetried = false
     // 末轮真实 usage（persist 的 lastUsage 列与轮间预算共用）；由中断收尾读取。
     var lastRoundUsage: TokenUsage? = null
@@ -149,6 +152,9 @@ class ChatAgentPorts(
             geminiGrounding = cur.nativeWebSearch == NativeWebSearch.GEMINI,
         )
         offeredTools = cur.toolDefinitions.mapTo(hashSetOf()) { it.name }
+        offeredWebSearch = cur.toolDefinitions.asSequence()
+            .filter { it.source == ToolSource.LOCAL && it.group == WEB_SEARCH_TOOL_ID }
+            .map { it.name }.toSet()
         chatStreamRepo.stream(
             ChatStreamRequest(
                 messages = messages,
@@ -196,6 +202,7 @@ class ChatAgentPorts(
             toolDispatcher = toolDispatcher,
             toolCalls = calls,
             identity = identity.copy(offeredToolNames = offeredTools),
+            configuredReads = offeredWebSearch,
             parts = parts,
             stats = stats,
             round = step,

@@ -37,7 +37,7 @@ import com.mine.minechat.core.tools.local.JobListTool
 import com.mine.minechat.core.tools.local.PresentTool
 import com.mine.minechat.core.tools.local.SessionSearchTool
 import com.mine.minechat.core.tools.local.google.googleTools
-import com.mine.minechat.core.tools.local.WebSearchTool
+import com.mine.minechat.core.tools.local.WebSearchTools
 import com.mine.minechat.core.tools.local.hanimeTools
 import com.mine.minechat.core.tools.local.imageTools
 import com.mine.minechat.core.tools.local.moegirlTools
@@ -153,7 +153,6 @@ val appModule = module {
                 androidContext(),
                 bases = listOf(androidContext().filesDir, File(androidContext().filesDir, AttachmentRepository.UploadDirName)),
             ) +
-            listOf(WebSearchTool(get(), get())) +
             hanimeTools(get(), get()) + webGrabTools(androidContext()) +
             knowledgeTools(get(), get(), get(), get(), get()) +
             workenvTools(get(), get(), get(), get(), get()) +
@@ -201,7 +200,12 @@ val appModule = module {
                 descriptionRepo = get(),
                 revealRegistry = get(),
             )
-        ToolCatalogImpl(localTools, get(), get(), pluginTools = { get<PluginManager>().pluginTools() })
+        val webSearch = WebSearchTools(get(), get())
+        ToolCatalogImpl(
+            localTools, get(), get(),
+            pluginTools = { get<PluginManager>().pluginTools() },
+            configuredTools = webSearch::registered,
+        )
     }
     // 插件管理器：filesDir/plugins 文件系统即真相；工具面经 ToolCatalog 的 pluginTools 源并入（D2 不另起系统）；
     // devEnvsRoot = 工作环境 envs 根（布局约定见 core/workenv/CLAUDE.md：filesDir/workenv/envs/<id>/files = 该区 /workspace），
