@@ -243,7 +243,6 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │       ├── TextPart.kt           · 正文块（Markdown 渲染入口，透传 markdown/latex/html 三开关）
 │   │       │   │       ├── NativeSearchSources.kt · 内置搜索来源和 Gemini 现场结果展示
 │   │       │   │       ├── InlineSearchCitations.kt · OpenAI 引用的显示态行内投影
-│   │       │   │       ├── ReplyImageAttachment.kt · 自动配图末尾显示与增长动画。
 │   │       │   │       ├── BubbleParts.kt       · **新消息体渲染器（2026-11-08 拍板，过渡态）**：助手 = 唯一外壳气泡（assistantBubble 槽）装全部——过程段 → ProcessFoldRow、正文 TextPart 直排（无二级气泡）、Image/Document/Summary 照旧分派、Deliverable 不进消息流（交付栏统一渲染）、**A2ui → A2uiCard（M2：宿主在此经寄存表取用（M2.1：出屏不销毁回屏复用）+ collectOnce 单点 + 下传——仅含 A2ui part 的消息才建）**；**外壳 Column 零高度动画（2026-11-08 空白根治，探针实锤外壳弹簧追 3000px/s 缩速必有 30~101px 滞后）——恒等内容高，追尾空白物理上不存在；流式平滑下移正文块**（Text 分支 TextPart 自挂 animateContentSize = 旧 AssistantBodyBubble 弹簧位置）；用户消息逐块走旧分派 PartBlockItem 原样保留；旧渲染路径（MessagePartBlocksRenderer/ThinkingBlock/FoldedBoxCard/MessageFold）**保留待用户观感确认后统一退役**
 │   │       │   │       ├── FlowProcessRow.kt · 回复内默认折叠的流程过程与子代理状态。
 │   │       │   │       ├── ProcessFoldRow.kt    · 过程段状态标题与展开入口，按需配对步骤，运行透明度由图层读取。
@@ -264,6 +263,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │       ├── ToolResultPaging.kt     · 工具文本分行分段策略（纯函数 JVM 可测）：toolLineOffsets（行起始表含末位）/ 页 = 300 行或 2 万字符取先到 / 单行永不拆页 / 启用门槛 2 万字符 / 美化门槛 20 万字符
 │   │       │   │       ├── ToolDiff.kt           · 识别支持的工具并解码参数，产出截断的差异内容和完整计数。
 │   │       │   │       ├── ToolDiffBlock.kt       · 工具 diff 渲染件（同方案）：ToolDiffBlock 红绿行块——全宽背景 + 行首 +/- 符号 + 等宽 12sp/16sp + 横向滚动〔IntrinsicSize.Max 钉列宽防锯齿〕，容器复用 codeBlock 风格槽同质感同圆角，长按复制〔「已复制」绿条通道对齐代码块〕，截断尾注 + 覆盖写标注（Kind 派生）；DiffLineRow 行件自管色（按行种类读红绿档，调用点零颜色知识）；ToolDiffBadge 行尾徽章（labelSmall 染色、零值省略、不撑行高）；配色 = ExtendColors 红绿档 slot1 底 + slot8 字〔明暗同索引对称，零新增色板〕）
+│   │       │   │       ├── ReplyImageAttachment.kt · 自动配图末尾显示与增长动画。
 │   │       │   │       ├── CloudImageAttachment.kt · 云图预览、续签、本机保存和导出入口。
 │   │       │   │       ├── ImageBase64Export.kt · 系统文件选择及流式 Base64 导出。
 │   │       │   │       ├── AttachmentContent.kt    · 附件渲染（图片等比铺开 + 文件卡片；气泡图 Coil model 经 localPathOf 解码——裸剥前缀会裂转义扩展名图；**尺寸预定 2026-10-18 跳变修**：AsyncImage 解码前零高 = 内容事后长出可见跳动，本地文件 BitmapFactory 只解 bounds（亚毫秒）+ LruMap 64 路径缓存拿宽高比先 aspectRatio 占位，首帧即最终高度，探不到退原行为）
@@ -2221,8 +2221,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── ModelContextTokensRoundTripTest.kt · contextTokens 往返保真 3 例（0 / 128000 / 同批字段一并往返）：守的是「toEntity·toDomain 两处手写清单漏一列不编译错」——存进去的窗口读回变 0（未手填），表单看着是空的、压缩按默认 262000 静默生效而不报错
 │   │       ├── ModelCapabilityConfigRoundTripTest.kt · capability_config 往返 2 例（TTS JSON 原样往返 / 未配置空串）：非 CHAT 能力参数（voice/format/protocol/path）落库不丢
 │   │       ├── VoiceProfilesRepositoryImplTest.kt · 语音配置落盘往返测试，覆盖连接隔离、密钥独存、启用态以及无模型的多音色配置。
-│   │       ├── McpArgsMappingTest.kt · mcp_server.args 列编解码契约 4 例（2026-11-03）：含逗号参数整存整取 / 落库形态 = JSON 数组（旧逗号拼接停写）/ 旧逗号行宽容读回切分 / 空参与空串往返空表
 │   │       ├── PcmWavCacheTest.kt · 验证 WAV 成功发布、分块读取和取消清理。
+│   │       ├── McpArgsMappingTest.kt · mcp_server.args 列编解码契约 4 例（2026-11-03）：含逗号参数整存整取 / 落库形态 = JSON 数组（旧逗号拼接停写）/ 旧逗号行宽容读回切分 / 空参与空串往返空表
 │   │       ├── MessageLastUsageRoundTripTest.kt · 最后一轮 usage 三列往返保真 2 例（三列真值 / 全空为 null）：上下文环的分子来源，漏列不编译错但环会永远只剩轨道
 │   │       ├── AssistantCompressPercentsRoundTripTest.kt · 压缩两比例往返保真 4 例（关闭档 0 / 真值 75 与 35 / 取值域上界不被夹掉 / 同批压缩列一并往返〔compressModelId、compressTargetTokens〕）：守的是与上一条同源的**静默丢失**——漏一列不编译错，拨好的触发比例读回变 0（= 关闭自动）或默认 30%，界面看着像「我没开过」；口径 = design/功能/自动压缩/方案.md §3.1
 │   │       ├── PromptModeRoundTripTest.kt · assistant.prompt_mode 列往返保真 4 例（SIMPLE 默认 / PRESET 真值 / 库列脏值回退 SIMPLE 不崩 / 同批绑定列防串位）：守映射两侧不漏列不串位——拨好的档位读回变 SIMPLE = 「ST 没生效了」静默丢失；会话侧（config 快照）的守门 = SessionConfigRoundTripTest；口径 = design/功能/提示词模式路由/方案.md

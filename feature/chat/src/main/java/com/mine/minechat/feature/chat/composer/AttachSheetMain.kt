@@ -14,7 +14,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,8 +38,9 @@ import com.mine.minechat.feature.chat.R
 
 // 附件区私有尺寸（集中声明，design/claude/ui-rules.md §3.7）；
 // 横向内边距 20dp：四按钮一行收窄适配（4×(24+40) + 3×16 间隔 = 304dp ≤ 360dp 窄屏）。
-private val attachButtonIconHozPadding = 20.dp
-private val attachButtonIconVerPadding = 16.dp
+private val attachButtonMinWidth = 48.dp
+private val attachIconSize = 24.dp
+private val attachButtonPadding = 8.dp
 private val attachButtonLabelGap = 2.dp
 private val attachButtonCornerRadius = 8.dp
 private val attachSheetHozPadding = 16.dp
@@ -53,10 +55,9 @@ internal fun AttachSheetMain(
     onFile: () -> Unit,
     onInApp: () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = attachSheetHozPadding, vertical = attachSheetBottomSpace),
             horizontalArrangement = Arrangement.spacedBy(attachButtonGap, Alignment.CenterHorizontally),
@@ -96,26 +97,17 @@ private fun AttachButton(icon: ImageVector, label: String, onClick: () -> Unit) 
                 indication = androidx.compose.foundation.LocalIndication.current,
                 onClick = onClick,
             )
-            .wrapContentWidth(),
+            .widthIn(min = attachButtonMinWidth)
+            .padding(vertical = attachButtonPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(attachButtonLabelGap),
     ) {
-        // 填充归 surface 收口（surfaceBright 纯色槽）
-        val buttonShape = RoundedCornerShape(attachButtonCornerRadius)
-        Surface(color = Color.Transparent, shape = buttonShape, modifier = Modifier.surface(solidStyle(SchemeColorSlot.SurfaceBright), buttonShape)) {
-            Box(
-                Modifier.padding(
-                    horizontal = attachButtonIconHozPadding,
-                    vertical = attachButtonIconVerPadding,
-                ),
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(attachIconSize),
+        )
         Text(text = label, style = MaterialTheme.typography.bodySmall)
     }
 }

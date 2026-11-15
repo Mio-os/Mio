@@ -2,7 +2,8 @@ package com.mine.minechat.feature.chat.composer
 
 import androidx.collection.intListOf
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.MenuAnchorPosition
@@ -16,7 +17,8 @@ import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.designsystem.theme.style.surface
 import dev.chrisbanes.haze.HazeState
 
-private val attachMenuWidth = 360.dp
+private val attachMenuMaxWidth = 300.dp
+private val attachMenuScreenInset = 24.dp
 private val attachMenuCorner = 20.dp
 private val attachMenuPosition = MenuAnchorPosition.Custom(
     xCandidates = { intListOf((windowSize.width - menuSize.width) / 2) },
@@ -38,6 +40,7 @@ internal fun AttachMenuPopup(
         dropdownMenuAnchorPosition = attachMenuPosition,
     )
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
+    val maxWidth = minOf(attachMenuMaxWidth, (LocalConfiguration.current.screenWidthDp.dp - attachMenuScreenInset * 2).coerceAtLeast(0.dp))
     DropdownMenuPopup(
         expanded = expanded,
         onDismissRequest = onDismiss,
@@ -46,7 +49,7 @@ internal fun AttachMenuPopup(
             focusable = false, dismissOnClickOutside = false, dismissOnBackPress = false,
         ),
     ) {
-        Box(Modifier.width(attachMenuWidth).surface(style, RoundedCornerShape(attachMenuCorner), hazeState)) {
+        Box(Modifier.widthIn(max = maxWidth).surface(style, RoundedCornerShape(attachMenuCorner), hazeState)) {
             AttachSheetMain(onCamera, onGallery, onFile, onInApp)
         }
     }
