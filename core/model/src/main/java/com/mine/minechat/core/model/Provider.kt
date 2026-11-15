@@ -1,6 +1,6 @@
 package com.mine.minechat.core.model
 
-// 提供商 API 格式（新建弹窗四档）：两种 OpenAI 是两套协议故分开；格式创建即定型，改格式只能删除重建
+// 提供商 API 格式（通用新建四档）：两种 OpenAI 是两套协议故分开；格式创建即定型，改格式只能删除重建
 enum class ProviderType(val defaultBaseUrl: String, val defaultPath: String) {
     OpenAI("https://api.openai.com/v1", "/chat/completions"),
     OpenAIResponses("https://api.openai.com/v1", "/responses"),
@@ -37,3 +37,12 @@ data class Provider(
     // 思考回传（2026-11-10）：历史轮思考内容是否随请求发回（OpenAI=reasoning_content / Claude=thinking 签名块）
     val thinkingPassback: Boolean = true,
 )
+
+fun Provider.requestBaseUrl(): String = baseUrl.ifBlank { type.defaultBaseUrl }.trimEnd('/')
+
+fun Provider.requestPath(): String {
+    val route = path.ifBlank { type.defaultPath }.trimStart('/')
+    return if (route.isEmpty()) "" else "/$route"
+}
+
+fun Provider.requestEndpoint(): String = requestBaseUrl() + requestPath()

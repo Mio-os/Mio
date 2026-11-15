@@ -220,7 +220,12 @@ class SessionInbox(
 // 待发输入的模型消息（入队共用件：UI 排队与内核 busy 路由同一把刀——Document 已在入队时拍平，无法还原）。
 fun pendingInputMessage(parts: List<ChatMessagePart>): PromptMessage {
     val (text, images) = ChatInputMapper.userInputOf(parts)
-    return PromptMessage("user", listOfNotNull(text.takeIf { it.isNotBlank() }), images = images)
+    return PromptMessage(
+        role = "user",
+        texts = listOfNotNull(text.takeIf { it.isNotBlank() }),
+        images = images,
+        videos = ChatInputMapper.videosOf(parts),
+    )
 }
 
 // 待发输入的落库行 id 前缀：同一条输入无论经插话落地（landSteer）还是驱动器送达（runSend）

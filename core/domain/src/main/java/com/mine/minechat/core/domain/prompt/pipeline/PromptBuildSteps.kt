@@ -2,6 +2,7 @@ package com.mine.minechat.core.domain.prompt.pipeline
 
 import com.mine.minechat.core.domain.prompt.macro.MacroContext
 import com.mine.minechat.core.domain.prompt.macro.TavernMacroResolver
+import com.mine.minechat.core.model.PromptVideo
 
 // 组装管线的低级步骤（PromptBuilder.build 与 PromptSimpleRoute.build 共用）。
 // 两条路线共用同一份宏接线实现是刻意的，防止各自漂移。
@@ -20,6 +21,7 @@ internal data class HistLine(
     val segments: List<HistorySegment> = emptyList(),
     val reasoning: String = "",
     val thinkingSignatures: List<String> = emptyList(),
+    val videos: List<PromptVideo> = emptyList(),
 )
 
 // 宏上下文：{{user}}/{{persona}} 取配置，其余取覆盖后的卡字段原文。
@@ -53,9 +55,9 @@ internal fun buildHist(
         var content = nz(m.content)
         if (content.isBlank() && m.fromCard && m.role == ROLE_ASSISTANT) content = firstMes
         // 结构化行：正文可为空也算在手（工具段自带内容），且不再套 wrap
-        if (content.isNotBlank() || m.segments.isNotEmpty() || m.reasoning.isNotEmpty()) {
+        if (content.isNotBlank() || m.segments.isNotEmpty() || m.reasoning.isNotEmpty() || m.videos.isNotEmpty()) {
             val wrapped = if (m.segments.isNotEmpty()) content else wrap(m.role, content, wrapRules)
-            out += HistLine(m.role, content, wrapped, m.segments, m.reasoning, m.thinkingSignatures)
+            out += HistLine(m.role, content, wrapped, m.segments, m.reasoning, m.thinkingSignatures, m.videos)
         }
     }
     return out

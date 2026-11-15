@@ -22,6 +22,7 @@ import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TokenUsage
+import com.mine.minechat.core.model.resolveVideoInput
 import com.mine.minechat.core.model.defaultThinking
 import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.model.log.MineLog
@@ -154,6 +155,8 @@ class ChatAgentPorts(
                 // 采样：预设/管线采样在场优先（PRESET 路线 ST 语义）；否则模型级双件（null = 不进请求体）
                 temperature = sampling?.temperature?.toFloat() ?: cur.model.temperature,
                 topP = sampling?.topP?.toFloat() ?: cur.model.topP,
+                inputModalities = cur.model.inputModalities,
+                videoInputFormat = if (messages.any { it.videos.isNotEmpty() }) cur.provider.resolveVideoInput(cur.model) else null,
                 extraBody = (cur.model.thinking ?: cur.provider.type.defaultThinking()).buildExtraBody(),
             ),
         ).collect { applier.apply(it) }

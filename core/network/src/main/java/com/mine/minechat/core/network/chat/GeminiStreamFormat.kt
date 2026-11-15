@@ -3,6 +3,7 @@ package com.mine.minechat.core.network.chat
 import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.ChatStreamRequest
 import com.mine.minechat.core.model.TokenUsage
+import com.mine.minechat.core.model.VideoInputFormat
 import com.mine.minechat.core.network.transport.Auth
 import com.mine.minechat.core.network.transport.Endpoint
 import com.mine.minechat.core.network.util.deepMerge
@@ -61,8 +62,10 @@ internal object GeminiStreamFormat : ChatStreamFormat {
                 })
             })
         }
+        val videos = request.encodeVideos(VideoInputFormat.GeminiInline)
         put("contents", buildJsonArray {
-            request.messages.filter { it.role != "system" }.forEach { message ->
+            request.messages.forEachIndexed { index, message ->
+                if (message.role == "system") return@forEachIndexed
                 when {
                     message.toolCalls.isNotEmpty() -> add(buildJsonObject {
                         put("role", "model")
@@ -105,6 +108,14 @@ internal object GeminiStreamFormat : ChatStreamFormat {
                         put("parts", buildJsonArray {
                             message.texts.forEach { text ->
                                 add(buildJsonObject { put("text", text) })
+                            }
+                            videos[index].orEmpty().forEach { data ->
+                                add(buildJsonObject {
+                                    put("inlineData", buildJsonObject {
+                                        put("mimeType", "video/mp4")
+                                        put("data", data)
+                                    })
+                                })
                             }
                             encodeImages(message).forEach { img ->
                                 add(buildJsonObject {

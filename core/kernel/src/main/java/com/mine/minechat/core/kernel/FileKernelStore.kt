@@ -6,6 +6,7 @@ import com.mine.minechat.core.kernel.wire.KernelWire
 import com.mine.minechat.core.kernel.wire.decodeParts
 import com.mine.minechat.core.kernel.wire.encodeParts
 import com.mine.minechat.core.model.PromptImage
+import com.mine.minechat.core.domain.prompt.pipeline.ChatInputMapper
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.log.MineLog
 import java.io.File
@@ -135,16 +136,20 @@ class FileKernelStore(
         val source = o["source"]?.jsonPrimitive?.contentOrNull
             ?.let { name -> runCatching { com.mine.minechat.core.model.RunSource.valueOf(name) }.getOrNull() }
             ?: com.mine.minechat.core.model.RunSource.USER
+        val parts = o["parts"]?.let { KernelWire.decodeParts(it) }
         PendingInput(
             id = o.str("id"),
             kind = enumValueOf(o.str("kind")),
             preview = o.str("preview"),
-            message = PromptMessage(role = o.str("role"), texts = texts, images = images),
+            message = PromptMessage(
+                role = o.str("role"), texts = texts, images = images,
+                videos = ChatInputMapper.videosOf(parts.orEmpty()),
+            ),
             source = source,
             // A2：原始 parts 落盘回读（Document 附件卡等不再退化为 Text+Image 重建）；
             // 缺席（存量文件）= null ⇒ 送达方走现行兜底重建。runId 刻意不落盘（重启另起新号，
             // 避免与恢复态撞车；外部 await 方本就活不过重启）。
-            parts = o["parts"]?.let { KernelWire.decodeParts(it) },
+            parts = parts,
         )
     }.getOrNull()
 

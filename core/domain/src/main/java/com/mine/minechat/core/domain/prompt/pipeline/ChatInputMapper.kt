@@ -5,6 +5,7 @@ import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.NativeBlock
+import com.mine.minechat.core.model.PromptVideo
 import com.mine.minechat.core.model.PromptImage
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.ProviderType
@@ -33,6 +34,7 @@ object ChatInputMapper {
                 segments = segmentsOf(it, thinkingPassback),
                 reasoning = if (collect) reasoningOf(it.parts) else "",
                 thinkingSignatures = if (collect) thinkingSignaturesOf(it.parts) else emptyList(),
+                videos = if (role == "user") videosOf(it.parts) else emptyList(),
             )
         }
 
@@ -41,6 +43,11 @@ object ChatInputMapper {
         val images = parts.filterIsInstance<ChatMessagePart.Image>().map { PromptImage(it.url) }
         return textOf(parts) to images
     }
+
+    fun videosOf(parts: List<ChatMessagePart>): List<PromptVideo> =
+        parts.filterIsInstance<ChatMessagePart.Document>().mapNotNull { part ->
+            DocumentPromptText.videoMimeOf(part.url, part.fileName)?.let { PromptVideo(part.url, it) }
+        }
 
     // 管线产物 → 请求消息序列；images 挂到最后一条 user 消息（无则追加纯图片 user 消息）。
     // 带 segments 的历史行按段展开成多条 wire 消息（原生工具请求原样回传）；空 segments 走单条 role + content。
@@ -56,6 +63,7 @@ object ChatInputMapper {
                         listOf(m.content),
                         reasoning = m.reasoning,
                         nativeBlocks = claudeSignatureBlocks(m.thinkingSignatures),
+                        videos = m.videos,
                     ),
                 )
             } else {

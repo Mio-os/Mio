@@ -54,7 +54,7 @@ class ChatStreamRepositoryImpl(
 
     override fun stream(request: ChatStreamRequest): Flow<ChatStreamEvent> = flow {
         val format = formatOf(request.provider.type)
-        val call = client.newCall(format.buildRequest(request))
+        val call = client.newCall(format.buildRequest(request.withImageCapability()))
         val job = currentCoroutineContext().job
         // 取消看门狗：收集器被取消时立即 call.cancel() 掐 socket，唤醒阻塞中的读
         coroutineScope {

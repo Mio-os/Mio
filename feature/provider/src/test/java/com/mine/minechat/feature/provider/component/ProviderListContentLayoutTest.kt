@@ -33,6 +33,7 @@ class ProviderListContentLayoutTest {
                     onDismissDelete = {},
                     onAddClick = {},
                     onFormatPick = {},
+                    onPresetPick = {},
                     onDismissFormat = {},
                     onDismissCreate = {},
                     onCreateNameChange = {},

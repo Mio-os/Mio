@@ -73,18 +73,18 @@ object PromptBuilder {
                 entries = preset.entries.filter { it.mounted }.sortedBy { it.entryIndex },
                 slots = buildSlots(wi),
                 history = hist.map {
-                    PresetExpander.ChatHistoryLine(it.role, it.content, it.segments, it.reasoning, it.thinkingSignatures)
+                    PresetExpander.ChatHistoryLine(it.role, it.content, it.segments, it.reasoning, it.thinkingSignatures, it.videos)
                 },
                 depthGroups = wi.depthGroups,
                 onlyEnabled = config.presetOnlyEnabled,
             )
-            msgs = r.msgs.map { PipelineMessage(it.role, it.content, it.slot, it.segments, it.reasoning, it.thinkingSignatures) }
+            msgs = r.msgs.map { PipelineMessage(it.role, it.content, it.slot, it.segments, it.reasoning, it.thinkingSignatures, it.videos) }
             trace = r.trace
         } else {
             msgs = buildList {
                 add(PipelineMessage(ROLE_SYSTEM, cf.getValue("description"), "charDescription"))
                 hist.forEach {
-                    add(PipelineMessage(it.role, it.content, "chatHistory·${it.role}", it.segments, it.reasoning, it.thinkingSignatures))
+                    add(PipelineMessage(it.role, it.content, "chatHistory·${it.role}", it.segments, it.reasoning, it.thinkingSignatures, it.videos))
                 }
             }
             trace = emptyList()
@@ -139,7 +139,7 @@ object PromptBuilder {
 
         // ── 11. 丢空（结构化行即便正文空也必须留：它的工具段就是内容；思考回传行同理）──
         if (config.dropEmpty) {
-            msgs = msgs.filter { it.content.isNotBlank() || it.segments.isNotEmpty() || it.reasoning.isNotEmpty() }
+            msgs = msgs.filter { it.content.isNotBlank() || it.segments.isNotEmpty() || it.reasoning.isNotEmpty() || it.videos.isNotEmpty() }
         }
 
         // ── 12. squash（三态：手动 squashSystem > 预设 squash_system_messages > false）──

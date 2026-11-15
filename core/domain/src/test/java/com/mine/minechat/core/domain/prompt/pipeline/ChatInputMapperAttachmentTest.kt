@@ -1,6 +1,9 @@
 package com.mine.minechat.core.domain.prompt.pipeline
 
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.PresetEntry
+import com.mine.minechat.core.model.TavernPreset
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -61,9 +64,25 @@ class ChatInputMapperAttachmentTest {
                 byteArrayOf(0, 0, 0, 24) + "ftyp".toByteArray(Charsets.US_ASCII) +
                     "isom".toByteArray(Charsets.US_ASCII) + ByteArray(2048),
             )
-            val (text, images) = ChatInputMapper.userInputOf(
-                listOf(ChatMessagePart.Document(androidFileUrlOf(real), "片段.mp4")),
+            val parts = listOf(ChatMessagePart.Document(androidFileUrlOf(real), "片段.mp4"))
+            val (text, images) = ChatInputMapper.userInputOf(parts)
+            val video = ChatInputMapper.videosOf(parts).single()
+            assertEquals("video/mp4", video.mime)
+            assertEquals(parts.single().url, video.url)
+            val result = PromptBuilder.build(
+                card = PipelineCard(name = "助手", firstMes = "你好"),
+                preset = TavernPreset("test", "test", entries = listOf(
+                    PresetEntry(entryIndex = 0, identifier = "chatHistory", marker = true),
+                )),
+                history = listOf(
+                    PipelineHistoryMessage("user", text, videos = listOf(video)),
+                    PipelineHistoryMessage("assistant", "已看"),
+                    PipelineHistoryMessage("user", "继续"),
+                ),
             )
+            val userTurns = ChatInputMapper.toPromptMessages(result.messages).filter { it.role == "user" }
+            assertEquals(listOf(video), userTurns.first().videos)
+            assertTrue(userTurns.last().videos.isEmpty())
             assertTrue(text.contains("[视频文件: 片段.mp4 | "), "应降占位符，实际=$text")
             assertFalse(text.contains("<file>"), "二进制绝不进文本通道")
             assertFalse(text.contains("[ERROR"), "文件在场不得报错")

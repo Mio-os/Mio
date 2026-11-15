@@ -19,6 +19,7 @@ data class PromptMessage(
     val blockOrder: List<BlockKind> = emptyList(),
     // 历史轮思考原文（回传专用）：OpenAI 格式映射 reasoning_content，其余格式不消费；空 = 无思考或不回传
     val reasoning: String = "",
+    val videos: List<PromptVideo> = emptyList(),
 )
 
 // 协议原生内容块 = 原样透传格子：payload 是未解析的原始 JSON（签名是加密串，改写即坏）；
@@ -30,6 +31,8 @@ data class NativeBlock(
 
 // 一条提示消息携带的图片：仅存 file:// 地址，base64 压缩编码由 network 层完成
 data class PromptImage(val url: String)
+
+data class PromptVideo(val url: String, val mime: String)
 
 // 一次工具调用（归一 tool_calls 条目）；thoughtSignature = Gemini 专有 part 级签名（不回传即 400），仅内存回环内、不落库
 data class ToolCall(
@@ -53,6 +56,8 @@ data class ChatStreamRequest(
     // 附加请求体片段（JsonNull 键 = 从请求体摘除该键，嵌套递归摘除；null 片段 = 不注入）
     // 现唯一来源：模型级思考配置
     val extraBody: JsonObject? = null,
+    val inputModalities: Set<Modality>? = null,
+    val videoInputFormat: VideoInputFormat? = null,
 )
 
 // 流式事件（累积器据此逐字拼装正文/思考/工具调用）

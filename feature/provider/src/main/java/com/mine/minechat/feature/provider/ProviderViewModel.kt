@@ -2,6 +2,7 @@ package com.mine.minechat.feature.provider
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mine.minechat.core.model.ChatChannelPreset
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.domain.repository.ProviderRepository
@@ -93,7 +94,11 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
 
     // 选定格式后转名称弹窗。
     fun onFormatPick(type: ProviderType) = dialogState.update {
-        it.copy(showFormatSheet = false, show = true, type = type)
+        it.copy(showFormatSheet = false, show = true, type = type, preset = null)
+    }
+
+    fun onPresetPick(preset: ChatChannelPreset) = dialogState.update {
+        it.copy(showFormatSheet = false, show = true, type = ProviderType.OpenAI, name = preset.title, preset = preset)
     }
 
     // 关掉格式弹层 = 放弃新建。
@@ -109,9 +114,10 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
 
     // 「创建」：写入 Room 并关闭弹窗。
     fun onCreateConfirm() {
-        val name = dialogState.value.name.trim()
+        val draft = dialogState.value
+        val name = draft.name.trim()
         if (name.isBlank()) return
-        val type = dialogState.value.type
+        val type = draft.type
         viewModelScope.launch {
             providerRepo.upsert(
                 Provider(
@@ -119,7 +125,7 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
                     name = name,
                     type = type,
                     // 按所选格式回填默认地址/路径
-                    baseUrl = type.defaultBaseUrl,
+                    baseUrl = draft.preset?.baseUrl ?: type.defaultBaseUrl,
                     path = type.defaultPath,
                 ),
             )
@@ -132,6 +138,7 @@ private data class DialogState(
     val showFormatSheet: Boolean = false,
     val show: Boolean = false,
     val type: ProviderType = ProviderType.OpenAI,
+    val preset: ChatChannelPreset? = null,
     val name: String = "",
     val showDelete: Boolean = false,
     val deleteTargetId: String = "",

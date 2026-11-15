@@ -1,6 +1,7 @@
 package com.mine.minechat.feature.provider
 
 import com.mine.minechat.core.model.ModelInfo
+import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderKind
 import com.mine.minechat.core.model.ProviderType
 
@@ -15,6 +16,7 @@ data class ModelEditUiState(
     val loaded: Boolean = false,
     val saving: Boolean = false,
     val missing: Boolean = false,
+    val provider: Provider? = null,
 ) {
     // 保存门：模型 ID 与显示名都非空，且不在保存中。
     val canSave: Boolean

@@ -27,6 +27,7 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.Provider
+import com.mine.minechat.core.model.ChatChannelPreset
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.feature.provider.ProviderUiState
 import com.mine.minechat.feature.provider.R
@@ -51,6 +52,7 @@ internal fun ProviderListContent(
     onDismissDelete: () -> Unit,
     onAddClick: () -> Unit,
     onFormatPick: (ProviderType) -> Unit,
+    onPresetPick: (ChatChannelPreset) -> Unit,
     onDismissFormat: () -> Unit,
     onDismissCreate: () -> Unit,
     onCreateNameChange: (String) -> Unit,
@@ -92,6 +94,7 @@ internal fun ProviderListContent(
         onDismissDelete = onDismissDelete,
         onDismissCreate = onDismissCreate,
         onFormatPick = onFormatPick,
+        onPresetPick = onPresetPick,
         onDismissFormat = onDismissFormat,
         onCreateNameChange = onCreateNameChange,
         onCreateConfirm = onCreateConfirm,
@@ -175,6 +178,7 @@ private fun ProviderListDialogs(
     onDismissDelete: () -> Unit,
     onDismissCreate: () -> Unit,
     onFormatPick: (ProviderType) -> Unit,
+    onPresetPick: (ChatChannelPreset) -> Unit,
     onDismissFormat: () -> Unit,
     onCreateNameChange: (String) -> Unit,
     onCreateConfirm: () -> Unit,
@@ -183,6 +187,7 @@ private fun ProviderListDialogs(
         ProviderFormatSheet(
             selected = uiState.createType,
             onSelect = onFormatPick,
+            onPreset = onPresetPick,
             onDismiss = onDismissFormat,
         )
     }
@@ -238,6 +243,7 @@ private fun ProviderListContentPreview() {
             onAddClick = {},
             onDismissCreate = {},
             onFormatPick = {},
+            onPresetPick = {},
             onDismissFormat = {},
             onCreateNameChange = {},
             onCreateConfirm = {},

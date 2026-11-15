@@ -86,4 +86,12 @@
 
     <!-- 返回（ProviderDetail 自持顶栏返回键 contentDescription，语义同 designsystem 的折叠顶栏） -->
     <string name="settings_back">返回</string>
+    <string name="provider_official_channels">官方渠道</string>
+    <string name="model_video_input">视频输入</string>
+    <string name="model_video_auto">自动</string>
+    <string name="model_video_off">关闭</string>
+    <string name="model_video_inline">直传</string>
+    <string name="model_video_url" translatable="false">video_url</string>
+    <string name="model_video_auto_supported">当前模型可直传视频</string>
+    <string name="model_video_auto_unknown">当前模型未识别到直传能力</string>
 </resources>

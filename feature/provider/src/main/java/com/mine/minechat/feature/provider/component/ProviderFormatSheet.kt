@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.provider.component
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -18,6 +20,7 @@ import com.mine.minechat.core.designsystem.component.EntityIconStyle
 import com.mine.minechat.core.designsystem.component.EntityOptionRow
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.model.ChatChannelPreset
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.feature.provider.R
 
@@ -26,14 +29,17 @@ import com.mine.minechat.feature.provider.R
 internal fun ProviderFormatSheet(
     selected: ProviderType,
     onSelect: (ProviderType) -> Unit,
+    onPreset: (ChatChannelPreset) -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(bottom = Dimens.spacingXl),
         ) {
+            PresetRows(onPreset)
             Text(
                 text = stringResource(R.string.provider_format_sheet_title),
                 style = MaterialTheme.typography.titleMedium,
@@ -63,6 +69,26 @@ internal fun ProviderFormatSheet(
     }
 }
 
+@Composable
+private fun PresetRows(onPreset: (ChatChannelPreset) -> Unit) {
+    Text(
+        text = stringResource(R.string.provider_official_channels),
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.padding(horizontal = Dimens.spacingL, vertical = Dimens.spacingS),
+    )
+    Column(modifier = Modifier.padding(horizontal = Dimens.spacingL)) {
+        ChatChannelPreset.entries.forEach { preset ->
+            EntityOptionRow(
+                name = preset.title,
+                subtitle = providerTypeName(ProviderType.OpenAI),
+                selected = false,
+                onClick = { onPreset(preset) },
+            )
+        }
+    }
+    HorizontalDivider(modifier = Modifier.padding(vertical = Dimens.spacingS))
+}
+
 // 格式行的品牌图标名。
 internal fun providerFormatIconName(type: ProviderType): String = when (type) {
     ProviderType.OpenAI -> "openai"
@@ -86,6 +112,7 @@ private fun ProviderFormatSheetPreview() {
         ProviderFormatSheet(
             selected = ProviderType.OpenAI,
             onSelect = {},
+            onPreset = {},
             onDismiss = {},
         )
     }

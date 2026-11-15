@@ -19,6 +19,7 @@ object PromptCodec {
         put("role", m.role)
         putJsonArray("texts") { m.texts.forEach { add(it) } }
         put("images", m.images.size)
+        if (m.videos.isNotEmpty()) put("videos", m.videos.size)
         putJsonArray("toolCalls") {
             m.toolCalls.forEach { call ->
                 addJsonObject {

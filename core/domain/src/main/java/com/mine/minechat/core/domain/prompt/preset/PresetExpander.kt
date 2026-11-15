@@ -1,5 +1,6 @@
 package com.mine.minechat.core.domain.prompt.preset
 
+import com.mine.minechat.core.model.PromptVideo
 import com.mine.minechat.core.domain.prompt.pipeline.HistorySegment
 import com.mine.minechat.core.domain.prompt.worldbook.DepthGroup
 import com.mine.minechat.core.model.PresetEntry
@@ -22,6 +23,7 @@ object PresetExpander {
         val segments: List<HistorySegment> = emptyList(),
         val reasoning: String = "",
         val thinkingSignatures: List<String> = emptyList(),
+        val videos: List<PromptVideo> = emptyList(),
     )
 
     // 轨迹单行（展开轨迹的 {idx, id, 结果}）。
@@ -36,6 +38,7 @@ object PresetExpander {
         val segments: List<HistorySegment> = emptyList(),
         val reasoning: String = "",
         val thinkingSignatures: List<String> = emptyList(),
+        val videos: List<PromptVideo> = emptyList(),
     )
 
     // entries = 挂载条目按 entryIndex 升序；slots = 预计算槽位表；onlyEnabled 时禁用条目记轨迹跳过。
@@ -102,7 +105,7 @@ object PresetExpander {
             if (k < history.size) {
                 val h = history[k]
                 // 结构化行原样带 segments 过展开器（预设不感知、不改写；见 [ChatHistoryLine]）
-                msgs += PresetMsg(h.role, h.content, "chatHistory·${h.role}", h.segments, h.reasoning, h.thinkingSignatures)
+                msgs += PresetMsg(h.role, h.content, "chatHistory·${h.role}", h.segments, h.reasoning, h.thinkingSignatures, h.videos)
                 trace += PresetTrace(
                     e.entryIndex, e.identifier, "展开·${h.role} ${h.content.length}字符")
             }

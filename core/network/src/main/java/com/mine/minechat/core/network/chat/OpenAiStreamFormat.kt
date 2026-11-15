@@ -3,6 +3,7 @@ package com.mine.minechat.core.network.chat
 import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.ChatStreamRequest
 import com.mine.minechat.core.model.TokenUsage
+import com.mine.minechat.core.model.VideoInputFormat
 import com.mine.minechat.core.network.transport.Auth
 import com.mine.minechat.core.network.transport.Endpoint
 import com.mine.minechat.core.network.util.deepMerge
@@ -52,8 +53,9 @@ internal object OpenAiStreamFormat : ChatStreamFormat {
                 }
             })
         }
+        val videos = request.encodeVideos(VideoInputFormat.ChatVideoUrl)
         put("messages", buildJsonArray {
-            request.messages.forEach { message ->
+            request.messages.forEachIndexed { index, message ->
                 add(buildJsonObject {
                     put("role", message.role)
                     when {
@@ -81,14 +83,21 @@ internal object OpenAiStreamFormat : ChatStreamFormat {
                         }
                         else -> {
                             val images = encodeImages(message)
+                            val clips = videos[index].orEmpty()
                             // 思考回传（DeepSeek 系思考模式多轮要求）：assistant 历史行带思考原文
                             if (message.reasoning.isNotEmpty()) put("reasoning_content", message.reasoning)
-                            if (images.isEmpty() && message.texts.size == 1) {
+                            if (images.isEmpty() && clips.isEmpty() && message.texts.size == 1) {
                                 put("content", message.texts[0])
                             } else {
                                 put("content", buildJsonArray {
                                     message.texts.forEach { text ->
                                         add(buildJsonObject { put("type", "text"); put("text", text) })
+                                    }
+                                    clips.forEach { data ->
+                                        add(buildJsonObject {
+                                            put("type", "video_url")
+                                            put("video_url", buildJsonObject { put("url", "data:video/mp4;base64,$data") })
+                                        })
                                     }
                                     images.forEach { img ->
                                         add(buildJsonObject {

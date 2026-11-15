@@ -26,6 +26,7 @@ fun ProviderScreen(
         onDismissDelete = viewModel::onDismissDelete,
         onAddClick = viewModel::onAddClick,
         onFormatPick = viewModel::onFormatPick,
+        onPresetPick = viewModel::onPresetPick,
         onDismissFormat = viewModel::onDismissFormat,
         onDismissCreate = viewModel::onDismissCreate,
         onCreateNameChange = viewModel::onCreateNameChange,

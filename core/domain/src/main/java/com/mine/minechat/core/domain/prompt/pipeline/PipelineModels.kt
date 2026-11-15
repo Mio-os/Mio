@@ -1,5 +1,6 @@
 package com.mine.minechat.core.domain.prompt.pipeline
 
+import com.mine.minechat.core.model.PromptVideo
 import com.mine.minechat.core.domain.prompt.memory.MemoryPools
 import com.mine.minechat.core.domain.prompt.preset.PresetExpander
 import com.mine.minechat.core.domain.prompt.worldbook.MergeStrategy
@@ -80,6 +81,7 @@ data class PipelineHistoryMessage(
     val segments: List<HistorySegment> = emptyList(),
     val reasoning: String = "",
     val thinkingSignatures: List<String> = emptyList(),
+    val videos: List<PromptVideo> = emptyList(),
 )
 
 // 管线消息（msgs 单项）：slot 是槽位/来源标签，content/slot 被正则、宏、squash 就地改写。
@@ -92,6 +94,7 @@ data class PipelineMessage(
     val segments: List<HistorySegment> = emptyList(),
     val reasoning: String = "",
     val thinkingSignatures: List<String> = emptyList(),
+    val videos: List<PromptVideo> = emptyList(),
 )
 
 // 采样参数（assembler 步骤 12 samp dict）；null = 该键不进请求体。

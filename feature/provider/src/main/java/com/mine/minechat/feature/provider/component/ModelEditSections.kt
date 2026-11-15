@@ -22,7 +22,14 @@ import com.mine.minechat.core.model.DEFAULT_CONTEXT_TOKENS
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.Modality
+import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderKind
+import com.mine.minechat.core.model.VideoInputFormat
+import com.mine.minechat.core.model.VideoInputMode
+import com.mine.minechat.core.model.availableVideoInputFormat
+import com.mine.minechat.core.model.resolveVideoInput
+import com.mine.minechat.core.model.videoInputMode
+import com.mine.minechat.core.model.withVideoInputMode
 import com.mine.minechat.core.model.SAMPLING_TEMPERATURE_MAX
 import com.mine.minechat.core.model.SAMPLING_TEMPERATURE_MIN
 import com.mine.minechat.core.model.SAMPLING_TOP_P_MAX
@@ -83,6 +90,7 @@ internal fun ModelEditContent(
                     }
                 },
             )
+            state.provider?.let { VideoInputSelector(it, model, onDraftChange) }
         }
     }
 }
@@ -179,6 +187,39 @@ private fun ModalitySelector(
         onToggle = onToggle,
         label = { modalityLabel(it) },
     )
+}
+
+@Composable
+private fun VideoInputSelector(
+    provider: Provider,
+    model: ModelInfo,
+    onDraftChange: ((ModelInfo) -> ModelInfo) -> Unit,
+) {
+    val format = provider.availableVideoInputFormat() ?: return
+    val selected = model.videoInputMode(provider)
+    SectionLabel(stringResource(R.string.model_video_input))
+    SegmentedChoiceRow(
+        options = VideoInputMode.entries,
+        selected = selected,
+        onSelect = { mode ->
+            if (mode != selected) onDraftChange { it.withVideoInputMode(provider, mode) }
+        },
+        label = { mode ->
+            stringResource(when (mode) {
+                VideoInputMode.Auto -> R.string.model_video_auto
+                VideoInputMode.Disabled -> R.string.model_video_off
+                VideoInputMode.Enabled -> when (format) {
+                    VideoInputFormat.ChatVideoUrl -> R.string.model_video_url
+                    VideoInputFormat.GeminiInline -> R.string.model_video_inline
+                }
+            })
+        },
+    )
+    if (selected == VideoInputMode.Auto) {
+        val status = if (provider.resolveVideoInput(model) != null) R.string.model_video_auto_supported
+        else R.string.model_video_auto_unknown
+        SectionLabel(stringResource(status))
+    }
 }
 
 @Composable

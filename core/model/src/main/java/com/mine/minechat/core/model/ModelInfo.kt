@@ -26,7 +26,7 @@ data class ModelInfo(
     val topP: Float? = null,
     // 模型级思考配置；null = 跟随所属提供商类型的默认，改动对所有会话实时生效（不进会话快照）
     val thinking: ThinkingConfig? = null,
-    // 能力私有参数 JSON（非 CHAT 用；空串 = 无）；禁止放任何密钥
+    // 能力私有参数 JSON（含聊天视频输入的端点级设置；空串 = 无）；禁止放任何密钥
     val capabilityConfig: String = "",
 ) {
     // 显示名唯一口径：name 空白回落 wireId；全项目模型名解析只准用本属性

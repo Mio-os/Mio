@@ -68,7 +68,9 @@ class ChatPromptAssembler(
         // 折叠窗口（阶段 4）：历史只送 ChainWindow.promptWindow 段（压缩后 = 最新摘要行起），老行不删、只是不进 prompt
         val hist = buildList {
             addAll(ChatInputMapper.historyOf(ChainWindow.promptWindow(history), thinkingPassback))
-            if (inputText.isNotBlank()) add(PipelineHistoryMessage("user", inputText))
+            if (inputText.isNotBlank()) {
+                add(PipelineHistoryMessage("user", inputText, videos = ChatInputMapper.videosOf(userInput)))
+            }
         }
 
         // 宏接线：{{user}}/{{persona}} ← 用户档案（组装时读当前值）
