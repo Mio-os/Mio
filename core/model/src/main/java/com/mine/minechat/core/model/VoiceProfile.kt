@@ -48,8 +48,25 @@ data class VoiceProfile(
             ?: model.takeIf { it.isNotBlank() }
             ?: "未命名"
 
-    // 是否可用 = 有基址与模型（密钥可空——自建服务常常不鉴权）
-    val ready: Boolean get() = effectiveBaseUrl.isNotBlank() && model.isNotBlank()
+    val requiresModel: Boolean get() = kind == VoiceKind.ASR || protocol.requiresTtsModel
+
+    val effectiveTtsFormat: String
+        get() = if (protocol.fixedTtsFormat) protocol.defaultTtsFormat else format
+
+    val effectiveVoice: String get() = voice.ifBlank { protocol.defaultVoice }
+
+    val configurationIssue: String?
+        get() = when {
+            !protocol.supports(kind) -> "所选协议不支持此语音方向"
+            requiresModel && model.isBlank() ->
+                if (protocol == VoiceProtocol.Doubao) "未填资源 ID" else "未填模型"
+            effectiveBaseUrl.isBlank() -> "未填服务地址"
+            protocol.requiresApiKey && apiKey.isBlank() -> "未填 API Key"
+            kind == VoiceKind.TTS && protocol.requiresVoice && effectiveVoice.isBlank() -> "未填音色 ID"
+            else -> null
+        }
+
+    val ready: Boolean get() = configurationIssue == null
 
     companion object {
         const val DEFAULT_FORMAT = "mp3"

@@ -104,6 +104,7 @@ internal sealed interface AsrRequestShape {
         fun of(protocol: VoiceProtocol): AsrRequestShape? = when (protocol) {
             VoiceProtocol.OpenAICompat -> MultipartFile()
             VoiceProtocol.MiMo -> MultimodalBase64()
+            else -> null
         }
     }
 }

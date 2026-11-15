@@ -75,12 +75,14 @@ internal fun normalizeLanguage(protocol: VoiceProtocol, language: String): Strin
         else -> "auto"
     }
     VoiceProtocol.OpenAICompat -> language
+    else -> error("所选协议不支持语音识别")
 }
 
 // 响应解析：按协议选解析器（纯函数）
 internal fun parseAsrResponse(protocol: VoiceProtocol, raw: String): String = when (protocol) {
     VoiceProtocol.OpenAICompat -> parseOpenAiCompatTranscription(raw)
     VoiceProtocol.MiMo -> parseChatCompletionText(raw)
+    else -> error("所选协议不支持语音识别")
 }
 
 // OpenAI 兼容响应 → 纯文字：JSON 且含 text 取该字段，其余当纯文本

@@ -71,7 +71,7 @@ internal class TtsPlaybackController(
                 return@launch
             }
             if (profile == null) {
-                fail("语音合成未就绪：请到「设置 › 功能配置 › 语音 › 语音合成」启用一条配置并填好模型")
+                fail("语音合成未就绪：请到「设置 › 功能配置 › 语音 › 语音合成」启用一条已填好必填项的配置")
                 return@launch
             }
             val files = try {

@@ -5,11 +5,8 @@ import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.VoiceProtocol
 import com.mine.minechat.core.network.http.HttpClients
-import com.mine.minechat.core.network.transport.Auth
-import com.mine.minechat.core.network.transport.Endpoint
 import com.mine.minechat.core.network.transport.HttpFailure
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
@@ -19,21 +16,33 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okhttp3.ResponseBody
+import java.io.IOException
+import java.net.SocketTimeoutException
 import java.util.Base64
 
-// 语音合成客户端（L1 配置级协议族，OpenAI 兼容 POST {base}/audio/speech + MiMo chat 形态）；非流式整段返回字节
-// MiMo 的两条消息角色不可互换：目标文本 = assistant，风格指令 = user（详见 buildMiMoTtsBody）
-class TtsRepositoryImpl(
-    http: HttpClients,
+// 各协议接收一段文本，组装完整音频后交给朗读缓存和播放器。
+class TtsRepositoryImpl internal constructor(
+    private val client: OkHttpClient,
+    private val qwenClient: OkHttpClient,
 ) : TtsRepository {
-
-    // 共享连接池派生：建连/写沿用基座，读超时 60s（语音是交互中的等待，不宜过长）
-    private val client = http.derived(readTimeoutSeconds = 60)
-
-    private val json = Json { ignoreUnknownKeys = true }
+    constructor(http: HttpClients) : this(
+        http.derived(readTimeoutSeconds = 60) {
+            retryOnConnectionFailure(false)
+            followRedirects(false)
+        },
+        http.derived(readTimeoutSeconds = 60) {
+            retryOnConnectionFailure(false)
+            followRedirects(false)
+            // 合成 JSON 和下载 URL 都可能包含预签名查询参数。
+            interceptors().clear()
+        },
+    )
 
     override suspend fun synthesize(
         provider: Provider,
@@ -43,65 +52,87 @@ class TtsRepositoryImpl(
         responseFormat: String,
         protocol: VoiceProtocol,
         instruction: String,
-    ): ByteArray = withContext(Dispatchers.IO) {
+    ): ByteArray {
         require(text.isNotBlank()) { "待合成文本为空" }
-        // 语音协议族只有 OpenAI 形态的鉴权与端点约定；Claude/Gemini 无 TTS 端点，显式拒绝
-        if (provider.type != ProviderType.OpenAI) {
-            error("语音合成目前仅支持 OpenAI 兼容提供商（当前：${provider.type.name}）")
-        }
-        when (protocol) {
-            VoiceProtocol.OpenAICompat -> postAudio(
-                // 端点走 provider.path（默认 /audio/speech），不硬编码路径
-                url = Endpoint.baseUrl(provider) + Endpoint.path(provider),
-                provider = provider,
-                payload = buildTtsBody(modelName, voice, text, responseFormat),
-            )
-
-            VoiceProtocol.MiMo -> postAudio(
-                url = Endpoint.baseUrl(provider) + Endpoint.path(provider),
-                provider = provider,
-                payload = buildMiMoTtsBody(modelName, voice, text, responseFormat, instruction),
-                decode = ::parseMiMoTtsAudio,
-            )
-        }
-    }
-
-    // 执行 POST 并取回音频字节；[decode] 缺省 = 二进制直返（MiMo 传 JSON base64 解码）
-    private fun postAudio(
-        url: String,
-        provider: Provider,
-        payload: JsonObject,
-        decode: (ByteArray) -> ByteArray = { it },
-    ): ByteArray =
-        client.newCall(
-            Request.Builder()
-                .url(url)
-                .apply { Auth.headers(provider).forEach { (k, v) -> addHeader(k, v) } }
-                .post(json.encodeToString(JsonObject.serializer(), payload).toRequestBody("application/json".toMediaType()))
-                .build(),
-        ).execute().use { response ->
-            // 非 2xx：先读文本再吐人话——语音端点失败常回 JSON 错误体
-            if (!response.isSuccessful) {
-                val detail = response.body?.string().orEmpty().take(400)
-                error("${HttpFailure.message(response.code)}｜语音合成：$detail")
+        require(provider.type == ProviderType.OpenAI) { "语音合成需要专用语音配置" }
+        val format = if (protocol.fixedTtsFormat) protocol.defaultTtsFormat else responseFormat
+        val request = ttsPost(provider, protocol, modelName, voice, text, format, instruction)
+        val audio = if (protocol == VoiceProtocol.Qwen) {
+            val download = qwenClient.readTts(request, protocol) { qwenAudioRequest(it.string()) }
+            qwenClient.readTts(download, protocol) { checkTtsWav(it.bytes(), protocol.label) }
+        } else {
+            client.readTts(request, protocol) { body ->
+                when (protocol) {
+                    VoiceProtocol.MiMo -> parseMiMoTtsAudio(body.bytes())
+                    VoiceProtocol.DeepSeek -> checkTtsWav(body.bytes(), protocol.label, streamed = true)
+                    VoiceProtocol.MiniMax -> parseMiniMaxAudio(body.string())
+                    VoiceProtocol.Doubao -> readDoubaoAudio(body.byteStream())
+                    else -> body.bytes()
+                }
             }
-            val bytes = decode(response.body?.bytes() ?: ByteArray(0))
-            if (bytes.isEmpty()) error("语音合成返回空音频（检查模型名与音色是否被该服务支持）")
-            bytes
         }
+        check(audio.isNotEmpty()) { "${protocol.label} 返回空音频" }
+        return audio
+    }
+}
+
+private suspend fun <T> OkHttpClient.readTts(
+    request: Request,
+    protocol: VoiceProtocol,
+    read: (ResponseBody) -> T,
+): T = suspendCancellableCoroutine { continuation ->
+    val call = newCall(request)
+    continuation.invokeOnCancellation { call.cancel() }
+    // 在回调里读完并关闭，读取响应体期间取消仍然能关底层连接。
+    call.enqueue(object : Callback {
+        override fun onFailure(call: Call, e: IOException) =
+            continuation.resumeWith(Result.failure(ttsIoFailure(protocol, e)))
+
+        override fun onResponse(call: Call, response: Response) {
+            val result = runCatching {
+                response.use {
+                    check(it.isSuccessful) { ttsHttpFailure(protocol, it) }
+                    read(checkNotNull(it.body) { "${protocol.label} 返回空响应" })
+                }
+            }.recoverCatching { e ->
+                throw if (e is IOException) ttsIoFailure(protocol, e) else e
+            }
+            continuation.resumeWith(result)
+        }
+    })
+}
+
+private fun ttsIoFailure(protocol: VoiceProtocol, cause: IOException): IOException {
+    val detail = if (cause is SocketTimeoutException) "语音合成请求超时" else "语音连接失败或响应提前断开"
+    return IOException("${protocol.label}：$detail", cause)
+}
+
+private fun ttsHttpFailure(protocol: VoiceProtocol, response: Response): String {
+    val detail = if (protocol == VoiceProtocol.Qwen) "" else response.peekBody(1500).string().take(400)
+    val message = if (protocol == VoiceProtocol.DeepSeek) when (response.code) {
+        400 -> if ("Content Exists Risk" in detail) "文本未通过内容审核" else "没有可朗读的文本或请求参数无效"
+        429 -> "语音合成并发已达上限"
+        503 -> "语音合成服务繁忙"
+        504 -> "语音合成超时"
+        else -> HttpFailure.message(response.code)
+    } else HttpFailure.message(response.code)
+    return "${protocol.label}：$message" + if (detail.isBlank()) "" else "｜$detail"
 }
 
 // OpenAI 兼容 /audio/speech 请求体：只发四键（最小请求 = 最大兼容）；voice 为空不写键
+// 阶跃复用四键并显式带语种，其余调用保持原有请求。
 internal fun buildTtsBody(
     modelName: String,
     voice: String,
     text: String,
     responseFormat: String,
+    language: String? = null,
 ): JsonObject = buildJsonObject {
     put("model", modelName)
     put("input", text)
     if (voice.isNotBlank()) put("voice", voice)
     put("response_format", responseFormat)
+    if (language != null) put("language", language)
 }
 
 // MiMo TTS 请求体：chat/completions 形态。**角色是硬规则**（官方 speech-synthesis-v2.5 文档）：

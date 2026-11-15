@@ -101,15 +101,36 @@ private fun VoiceConfigForm(
             onValueChange = onNameChange,
         )
 
-        EditorTextField(
-            label = stringResource(R.string.voice_model),
-            value = draft.model,
-            onValueChange = onModelChange,
-            isError = draft.model.isBlank(),
-            // 只在空值时给一句为什么红，平时不占一行
-            supportingText = if (draft.model.isBlank()) stringResource(R.string.voice_detail_model_hint) else null,
-        )
+        if (draft.requiresModel) VoiceModelField(draft, onModelChange)
 
+        VoiceConnectionFields(draft, onBaseUrlChange, onPathChange, onApiKeyChange)
+        if (draft.kind == VoiceKind.TTS) {
+            TtsOnlyFields(draft, onVoiceChange, onInstructionChange, onFormatChange)
+        }
+    }
+}
+
+@Composable
+private fun VoiceModelField(draft: VoiceProfile, onModelChange: (String) -> Unit) {
+    val isResource = draft.protocol == VoiceProtocol.Doubao
+    EditorTextField(
+        label = stringResource(if (isResource) R.string.voice_resource_id else R.string.voice_model),
+        value = draft.model,
+        onValueChange = onModelChange,
+        isError = draft.model.isBlank(),
+        supportingText = if (draft.model.isBlank() && !isResource) {
+            stringResource(R.string.voice_detail_model_hint)
+        } else null,
+    )
+}
+
+@Composable
+private fun VoiceConnectionFields(
+    draft: VoiceProfile,
+    onBaseUrlChange: (String) -> Unit,
+    onPathChange: (String) -> Unit,
+    onApiKeyChange: (String) -> Unit,
+) {
         EditorTextField(
             label = stringResource(R.string.voice_detail_base_url),
             value = draft.baseUrl,
@@ -126,17 +147,8 @@ private fun VoiceConfigForm(
             label = stringResource(R.string.voice_create_api_key),
             value = draft.apiKey,
             onValueChange = onApiKeyChange,
+            isError = draft.protocol.requiresApiKey && draft.apiKey.isBlank(),
         )
-
-        if (draft.kind == VoiceKind.TTS) {
-            TtsOnlyFields(
-                draft = draft,
-                onVoiceChange = onVoiceChange,
-                onInstructionChange = onInstructionChange,
-                onFormatChange = onFormatChange,
-            )
-        }
-    }
 }
 
 // TTS 专属三项：音色 / 风格指令（仅 MiMo）/ 音频格式（弹层单选）。
@@ -149,14 +161,10 @@ private fun TtsOnlyFields(
 ) {
     var showFormats by remember { mutableStateOf(false) }
 
-    EditorTextField(
-        label = stringResource(R.string.voice_tts_voice),
-        value = draft.voice,
-        onValueChange = onVoiceChange,
-    )
+    TtsVoiceField(draft, onVoiceChange)
 
     // 风格指令：MiMo 专有（作为 user 消息），其余协议无此通道故不显示——避免填了不生效
-    if (draft.protocol == VoiceProtocol.MiMo) {
+    if (draft.protocol.supportsInstruction) {
         EditorTextField(
             label = stringResource(R.string.voice_tts_instruction),
             value = draft.instruction,
@@ -167,11 +175,18 @@ private fun TtsOnlyFields(
     }
 
     // 格式：只读值行 + 点开公共单选弹层
-    ReadOnlyFieldRow(
-        label = stringResource(R.string.voice_tts_format),
-        value = draft.format.uppercase(),
-        onClick = { showFormats = true },
-    )
+    if (draft.protocol.fixedTtsFormat) {
+        ReadOnlyFieldRow(
+            label = stringResource(R.string.voice_tts_format),
+            value = draft.effectiveTtsFormat.uppercase(),
+        )
+    } else {
+        ReadOnlyFieldRow(
+            label = stringResource(R.string.voice_tts_format),
+            value = draft.effectiveTtsFormat.uppercase(),
+            onClick = { showFormats = true },
+        )
+    }
 
     if (showFormats) {
         SingleOptionPickerDialog(
@@ -180,6 +195,36 @@ private fun TtsOnlyFields(
             selectedId = draft.format,
             onSelect = onFormatChange,
             onDismiss = { showFormats = false },
+        )
+    }
+}
+
+@Composable
+private fun TtsVoiceField(draft: VoiceProfile, onVoiceChange: (String) -> Unit) {
+    val choices = draft.protocol.voiceChoices
+    val label = stringResource(R.string.voice_tts_voice)
+    if (choices.isEmpty()) {
+        EditorTextField(
+            label = label,
+            value = draft.voice,
+            onValueChange = onVoiceChange,
+            isError = draft.protocol.requiresVoice && draft.effectiveVoice.isBlank(),
+        )
+        return
+    }
+    var showVoices by remember { mutableStateOf(false) }
+    ReadOnlyFieldRow(
+        label = label,
+        value = choices[draft.effectiveVoice] ?: draft.effectiveVoice,
+        onClick = { showVoices = true },
+    )
+    if (showVoices) {
+        SingleOptionPickerDialog(
+            title = label,
+            options = choices.map { (id, name) -> OptionPickerItem(id = id, label = name) },
+            selectedId = draft.effectiveVoice,
+            onSelect = onVoiceChange,
+            onDismiss = { showVoices = false },
         )
     }
 }

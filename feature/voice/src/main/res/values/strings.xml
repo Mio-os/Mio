@@ -32,6 +32,7 @@
 
     <!-- 模型与密钥 -->
     <string name="voice_model">模型</string>
+    <string name="voice_resource_id">资源 ID</string>
     <string name="voice_create_api_key">API 密钥</string>
 
     <!-- TTS 专属 -->

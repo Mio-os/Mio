@@ -15,6 +15,7 @@ internal object SpeechCacheKey {
         format: String,
         maxCharsPerSegment: Int,
         instruction: String = "",
+        endpoint: String = "",
     ): String {
         val material = listOf(
             VERSION,
@@ -25,6 +26,7 @@ internal object SpeechCacheKey {
             instruction,
             format,
             maxCharsPerSegment.toString(),
+            endpoint,
         ).joinToString(separator = "\u0000")
         return sha256Hex(material).take(16)
     }

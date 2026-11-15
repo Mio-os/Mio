@@ -16,7 +16,8 @@ private const val MaxBodyChars = NetworkLogEntry.REQUEST_BODY_MAX_CHARS
 
 // 需要打码的敏感请求头（全小写比对）
 private val SensitiveHeaders = setOf(
-    "authorization", "x-subscription-token", "x-api-key", "x-goog-api-key", "api-key", "proxy-authorization", "cookie",
+    "authorization", "x-subscription-token", "x-api-key", "xi-api-key", "x-goog-api-key", "api-key",
+    "proxy-authorization", "cookie",
 )
 
 // 非 2xx 错误体的主动抄取上限：只在 Content-Length 已知（0…64KB）时抄，不为抓包阻塞请求线程

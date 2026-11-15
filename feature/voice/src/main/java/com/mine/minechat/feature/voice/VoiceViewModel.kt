@@ -81,7 +81,9 @@ class VoiceViewModel(
             protocol = protocol,
             baseUrl = protocol.defaultBaseUrl(kind),
             path = protocol.defaultPath(kind),
-            model = "",
+            model = if (kind == VoiceKind.TTS) protocol.defaultModel else "",
+            voice = if (kind == VoiceKind.TTS) protocol.defaultVoice else "",
+            format = if (kind == VoiceKind.TTS) protocol.defaultTtsFormat else VoiceProfile.DEFAULT_FORMAT,
         )
         viewModelScope.launch {
             repo.save(repo.profiles.first() + profile)

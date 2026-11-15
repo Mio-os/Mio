@@ -65,19 +65,32 @@ class VoiceViewModelProtocolTest {
 
     @Test
     fun `点 TTS 模板直接创建并打开详情`() = runTest(dispatcher) {
-        val vm = VoiceViewModel(FakeRepo())
+        val repo = FakeRepo()
+        val vm = VoiceViewModel(repo)
 
         vm.onCreateClick(VoiceKind.TTS)
         assertTrue(state(vm).showTemplateSheet)
         assertEquals(
-            listOf(VoiceProtocol.OpenAICompat, VoiceProtocol.MiMo),
+            listOf(
+                VoiceProtocol.OpenAICompat, VoiceProtocol.MiMo, VoiceProtocol.DeepSeek, VoiceProtocol.MiniMax,
+                VoiceProtocol.Qwen, VoiceProtocol.Grok, VoiceProtocol.ElevenLabs, VoiceProtocol.StepFun,
+                VoiceProtocol.FishAudio, VoiceProtocol.Doubao,
+            ),
             state(vm).createProtocols,
         )
 
-        vm.onCreateProtocolPick(VoiceProtocol.MiMo)
+        vm.onCreateProtocolPick(VoiceProtocol.DeepSeek)
         val s = state(vm)
         assertFalse(s.showTemplateSheet)
-        assertEquals(VoiceProtocol.MiMo.label, vm.pendingOpenProfile.value?.name)
+        val created = repo.state.value.single()
+        assertEquals(created, vm.pendingOpenProfile.value)
+        assertEquals("https://api.deepseek.com/v1/tools/tts", created.effectiveBaseUrl + created.effectivePath)
+        assertEquals("stella", created.voice)
+        assertEquals("wav", created.format)
+        assertEquals("", created.model)
+        assertFalse(created.enabled)
+        assertFalse(created.ready)
+        assertTrue(created.copy(apiKey = "key").ready)
     }
 
     @Test

@@ -3,7 +3,9 @@ package com.mine.minechat.core.repository
 import com.mine.minechat.core.domain.voice.SpeechSoundCache
 import com.mine.minechat.core.model.log.MineLog
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.io.File
 
 // 朗读音频缓存实现：落 cacheDir/tts/<key>.<ext>，miss 时由 SpeechService 重新合成；
@@ -41,19 +43,18 @@ class SpeechSoundCacheImpl(
 
     override suspend fun write(key: String, audio: ByteArray) = withContext(Dispatchers.IO) {
         if (audio.isEmpty()) return@withContext
-        runCatching {
+        val tmp = File(root, "$key.tmp")
+        try {
             if (!root.exists()) root.mkdirs()
             // 临时文件 + 改名：读者不会读到半截内容
-            val tmp = File(root, "$key.tmp")
             tmp.writeBytes(audio)
+            ensureActive()
             val target = File(root, key)
-            if (!tmp.renameTo(target)) {
-                // rename 失败退化为直接写，仍是完整内容
-                target.writeBytes(audio)
-                tmp.delete()
-            }
-        }.onFailure { e ->
+            if (!tmp.renameTo(target)) throw IOException("无法发布音频文件")
+        } catch (e: IOException) {
             MineLog.w("SpeechCache", "写缓存失败（忽略）key=$key: ${e.message}")
+        } finally {
+            tmp.delete()
         }
     }
 }

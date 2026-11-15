@@ -3,6 +3,8 @@ package com.mine.minechat.feature.voice.component
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -36,7 +38,11 @@ internal fun VoiceProtocolSheet(
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(horizontal = Dimens.spacingL, vertical = Dimens.spacingS),
             )
-            Column(modifier = Modifier.padding(horizontal = Dimens.spacingL)) {
+            Column(
+                modifier = Modifier
+                    .padding(horizontal = Dimens.spacingL)
+                    .verticalScroll(rememberScrollState()),
+            ) {
                 protocols.forEach { protocol ->
                     EntityOptionRow(
                         name = protocol.label,

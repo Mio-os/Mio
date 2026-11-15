@@ -1,3 +1,8 @@
+## 2026-11-15 · 接入 DeepSeek 等八家 TTS
+
+- 语音合成新增 DeepSeek、MiniMax、Qwen、Grok、ElevenLabs、StepFun、Fish Audio、豆包八个模板；协议决定必填项、默认音色、音频格式和请求形态。保留旧语音配置，无主库结构变化。
+- 聊天朗读按协议分段，校验 WAV 和豆包结束帧，合成取消会停止 HTTP 与后续分段。同步成品实现、FILETREE 与待办，DeepSeek ASR 仍独立实施。
+
 ## 2026-11-15 · TTS 多提供商接入方案
 
 - 核对 DeepSeek 等八家 TTS 官方接口，明确按协议配置模型、音色、鉴权、分段与音频解析；DeepSeek ASR 单独排在 TTS 之后。

@@ -261,6 +261,29 @@ class VoiceProfilesRepositoryImplTest {
     }
 
     @Test
+    fun `DeepSeek 同一连接可独立保留两条无模型音色`() = runTest {
+        val (providers, models, repo) = repo()
+        val base = profile("stella").copy(
+            protocol = VoiceProtocol.DeepSeek,
+            baseUrl = "https://api.deepseek.com/v1",
+            model = "",
+            path = "/tools/tts",
+            voice = "stella",
+            format = "wav",
+            enabled = true,
+        )
+        repo.save(listOf(base, base.copy(id = "tide", voice = "tide", enabled = false)))
+
+        assertEquals(1, providers.rows.size)
+        assertTrue(models.rows.all { it.wireId.isEmpty() && "sk-1" !in it.capabilityConfig })
+        val restored = repo.profiles.first().associateBy { it.id }
+        assertEquals(setOf("stella", "tide"), restored.keys)
+        assertEquals("tide", restored.getValue("tide").voice)
+        assertTrue(restored.getValue("stella").ready && restored.getValue("stella").enabled)
+        assertFalse(restored.getValue("tide").enabled)
+    }
+
+    @Test
     fun `启用标志落 model 的 enabled 列并随行往返`() = runTest {
         val (_, models, repo) = repo()
         repo.save(listOf(profile("t1").copy(enabled = true)))
