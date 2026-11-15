@@ -2,9 +2,7 @@ package com.mine.minechat.feature.provider
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.mine.minechat.core.model.ChatChannelPreset
 import com.mine.minechat.core.model.Provider
-import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -38,9 +36,9 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
     ) { providers, dialog ->
         ProviderUiState(
             providers = providers,
-            showFormatSheet = dialog.showFormatSheet,
+            showTemplateSheet = dialog.showTemplateSheet,
             showCreateDialog = dialog.show,
-            createType = dialog.type,
+            createType = dialog.template.type,
             createName = dialog.name,
             showDeleteDialog = dialog.showDelete,
             deleteTargetId = dialog.deleteTargetId,
@@ -89,20 +87,15 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
         dialogState.update { it.copy(showDelete = false) }
     }
 
-    // 右上角 +：打开底部格式弹层。
-    fun onAddClick() = dialogState.update { it.copy(showFormatSheet = true) }
+    // 右上角 +：打开底部模板弹层。
+    fun onAddClick() = dialogState.update { it.copy(showTemplateSheet = true) }
 
-    // 选定格式后转名称弹窗。
-    fun onFormatPick(type: ProviderType) = dialogState.update {
-        it.copy(showFormatSheet = false, show = true, type = type, preset = null)
-    }
-
-    fun onPresetPick(preset: ChatChannelPreset) = dialogState.update {
-        it.copy(showFormatSheet = false, show = true, type = ProviderType.OpenAI, name = preset.title, preset = preset)
+    internal fun onTemplatePick(template: ProviderTemplate) = dialogState.update {
+        it.copy(showTemplateSheet = false, show = true, template = template, name = template.defaultName)
     }
 
     // 关掉格式弹层 = 放弃新建。
-    fun onDismissFormat() = dialogState.update { it.copy(showFormatSheet = false) }
+    fun onDismissTemplate() = dialogState.update { it.copy(showTemplateSheet = false) }
 
     // 关闭名称弹窗并重置表单。
     fun onDismissCreate() {
@@ -117,7 +110,7 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
         val draft = dialogState.value
         val name = draft.name.trim()
         if (name.isBlank()) return
-        val type = draft.type
+        val type = draft.template.type
         viewModelScope.launch {
             providerRepo.upsert(
                 Provider(
@@ -125,7 +118,7 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
                     name = name,
                     type = type,
                     // 按所选格式回填默认地址/路径
-                    baseUrl = draft.preset?.baseUrl ?: type.defaultBaseUrl,
+                    baseUrl = draft.template.baseUrl,
                     path = type.defaultPath,
                 ),
             )
@@ -135,10 +128,9 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
 }
 
 private data class DialogState(
-    val showFormatSheet: Boolean = false,
+    val showTemplateSheet: Boolean = false,
     val show: Boolean = false,
-    val type: ProviderType = ProviderType.OpenAI,
-    val preset: ChatChannelPreset? = null,
+    val template: ProviderTemplate = ProviderTemplate.OpenAiChat,
     val name: String = "",
     val showDelete: Boolean = false,
     val deleteTargetId: String = "",

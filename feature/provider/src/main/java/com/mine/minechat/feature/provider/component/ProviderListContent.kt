@@ -27,8 +27,8 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.Provider
-import com.mine.minechat.core.model.ChatChannelPreset
 import com.mine.minechat.core.model.ProviderType
+import com.mine.minechat.feature.provider.ProviderTemplate
 import com.mine.minechat.feature.provider.ProviderUiState
 import com.mine.minechat.feature.provider.R
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -51,9 +51,8 @@ internal fun ProviderListContent(
     onDeleteConfirm: () -> Unit,
     onDismissDelete: () -> Unit,
     onAddClick: () -> Unit,
-    onFormatPick: (ProviderType) -> Unit,
-    onPresetPick: (ChatChannelPreset) -> Unit,
-    onDismissFormat: () -> Unit,
+    onTemplatePick: (ProviderTemplate) -> Unit,
+    onDismissTemplate: () -> Unit,
     onDismissCreate: () -> Unit,
     onCreateNameChange: (String) -> Unit,
     onCreateConfirm: () -> Unit,
@@ -93,9 +92,8 @@ internal fun ProviderListContent(
         onDeleteConfirm = onDeleteConfirm,
         onDismissDelete = onDismissDelete,
         onDismissCreate = onDismissCreate,
-        onFormatPick = onFormatPick,
-        onPresetPick = onPresetPick,
-        onDismissFormat = onDismissFormat,
+        onTemplatePick = onTemplatePick,
+        onDismissTemplate = onDismissTemplate,
         onCreateNameChange = onCreateNameChange,
         onCreateConfirm = onCreateConfirm,
     )
@@ -177,18 +175,15 @@ private fun ProviderListDialogs(
     onDeleteConfirm: () -> Unit,
     onDismissDelete: () -> Unit,
     onDismissCreate: () -> Unit,
-    onFormatPick: (ProviderType) -> Unit,
-    onPresetPick: (ChatChannelPreset) -> Unit,
-    onDismissFormat: () -> Unit,
+    onTemplatePick: (ProviderTemplate) -> Unit,
+    onDismissTemplate: () -> Unit,
     onCreateNameChange: (String) -> Unit,
     onCreateConfirm: () -> Unit,
 ) {
-    if (uiState.showFormatSheet) {
-        ProviderFormatSheet(
-            selected = uiState.createType,
-            onSelect = onFormatPick,
-            onPreset = onPresetPick,
-            onDismiss = onDismissFormat,
+    if (uiState.showTemplateSheet) {
+        ProviderTemplateSheet(
+            onSelect = onTemplatePick,
+            onDismiss = onDismissTemplate,
         )
     }
 
@@ -242,9 +237,8 @@ private fun ProviderListContentPreview() {
             onDismissDelete = {},
             onAddClick = {},
             onDismissCreate = {},
-            onFormatPick = {},
-            onPresetPick = {},
-            onDismissFormat = {},
+            onTemplatePick = {},
+            onDismissTemplate = {},
             onCreateNameChange = {},
             onCreateConfirm = {},
         )

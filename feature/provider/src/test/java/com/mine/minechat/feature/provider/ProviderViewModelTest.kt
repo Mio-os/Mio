@@ -108,11 +108,11 @@ class ProviderViewModelTest {
         subscribe(vm)
 
         vm.onAddClick()
-        assertTrue(vm.uiState.value.showFormatSheet, "第一步必须是底部格式弹层")
+        assertTrue(vm.uiState.value.showTemplateSheet, "第一步必须是底部模板弹层")
         assertFalse(vm.uiState.value.showCreateDialog, "选格式之前不该出现名称弹窗")
 
-        vm.onFormatPick(ProviderType.OpenAIResponses)
-        assertFalse(vm.uiState.value.showFormatSheet)
+        vm.onTemplatePick(ProviderTemplate.OpenAiResponses)
+        assertFalse(vm.uiState.value.showTemplateSheet)
         assertTrue(vm.uiState.value.showCreateDialog)
         assertEquals(ProviderType.OpenAIResponses, vm.uiState.value.createType)
     }
@@ -123,7 +123,7 @@ class ProviderViewModelTest {
         val vm = ProviderViewModel(repo)
         subscribe(vm)
         vm.onAddClick()
-        vm.onFormatPick(ProviderType.Google)
+        vm.onTemplatePick(ProviderTemplate.Gemini)
         vm.onCreateNameChange("   ")
         vm.onCreateConfirm()
         assertTrue(repo.upserts.isEmpty(), "空白名不落库")

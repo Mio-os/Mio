@@ -18,7 +18,7 @@
     <!-- 格式定型（2026-10-20）：创建即定型、配置页只读展示 -->
     <string name="provider_format_label">API 格式</string>
     <!-- 新建第一步：底部格式弹层（2026-10-31）：只留名称 + 接口路径 -->
-    <string name="provider_format_sheet_title">选择格式</string>
+    <string name="provider_template_sheet_title">选择提供商模板</string>
     <string name="provider_format_subtitle_openai">/chat/completions</string>
     <string name="provider_format_subtitle_responses">/responses</string>
     <string name="provider_format_subtitle_gemini">generativelanguage.googleapis.com</string>
@@ -86,7 +86,8 @@
 
     <!-- 返回（ProviderDetail 自持顶栏返回键 contentDescription，语义同 designsystem 的折叠顶栏） -->
     <string name="settings_back">返回</string>
-    <string name="provider_official_channels">官方渠道</string>
+    <string name="provider_template_bailian">dashscope.aliyuncs.com</string>
+    <string name="provider_template_ark">ark.cn-beijing.volces.com</string>
     <string name="model_video_input">视频输入</string>
     <string name="model_video_auto">自动</string>
     <string name="model_video_off">关闭</string>

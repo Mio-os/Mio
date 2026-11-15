@@ -500,8 +500,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
 │   │   ├── src/main/
 │   │       ├── java/com/mine/minechat/feature/provider/
-│   │       │   ├── ProviderUiState.kt · 提供商列表状态（Provider 列表 + 新建**两步**：`showFormatSheet` 底部格式弹层 / `showCreateDialog` 名称弹窗 + 删除确认弹窗——三点弹层触发）
+│   │       │   ├── ProviderUiState.kt · 提供商列表状态（Provider 列表 + 新建**两步**：`showTemplateSheet` 底部模板弹层 / `showCreateDialog` 名称弹窗 + 删除确认弹窗——三点弹层触发）
 │   │       │   ├── ProviderViewModel.kt · 提供商列表 VM（读 ProviderRepository + onMove 排序 + 三点弹层删除确认弹窗 + **新建两步**：onAddClick 开底部格式弹层 → onFormatPick 转名称弹窗 → 创建时按所选格式赋唯一一份默认地址/路径（**格式创建即定型**，2026-10-20）；启用切换已收编至详情页配置 TAB）
+│   │       │   ├── ProviderTemplate.kt · 官方渠道与通用 API 格式模板定义，集中配置名称、地址和图标
 │   │       │   ├── ProviderScreen.kt · 提供商列表页薄壳（VM 注入 + 收集 uiState；骨架见 component/ProviderListContent）
 │   │       │   ├── ProviderDetailUiState.kt · 提供商详情状态（格式/名称/APIKey + savedName 已存名快照（顶栏标题绑此，保存成功才回写；2026-10-22 不再画 logo）+ **单份**地址&路径 + enabled + thinkingPassback（思考回传开关，2026-11-10 默认开）+ 归属模型 + 自动获取目录 + 保存校验错误标 + testing 连接测试中）
 │   │       │   ├── ProviderDetailViewModel.kt · 提供商详情 VM（load 回填单份 + 格式**只读**无切换入口 + 保存校验非空·通过即回写 savedName 快照 + 模型增删 + **订阅 ModelRepository.models 热流**让编辑子页保存后列表即时跟上 + 启用/思考回传双开关即时落库（onToggleThinkingPassback 同款，2026-11-10）；**进模型页唯一自动获取**（onRefreshModels 传 forceRefresh=true 打真网络，已有请求在飞时直接跳过）；获取圆不再触发获取；**连接测试** = 未保存草稿配置 + 最小请求〔ping/maxTokens=16/15s 超时〕；**2026-11-14 起 onTestConnection(modelId?) 可指定模型**（挑选器传库主键；非 CHAT/已删/空 ⇒ 经 pickTestModel 回落第一个 CHAT，绝不因此不打网络——旧行为只是该函数的「无指定」分支）；保存与测试回执走 events 单流给 Snackbar）
@@ -514,7 +515,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ProviderDetailContent.kt · 详情页无状态骨架（2026-10-22 底栏改版）：套公共 SettingsTabsPage（折叠顶栏纯文字标题 = savedName + 悬浮药丸两页 配置/模型，**瞬切无横滑**）+ 底部 `[圆 · 药丸 · 圆]` 两动作圆（公共 SegmentTabAction）；配置页圆 = 测连接/保存、模型页圆 = 打开获取挑选器/手动添加（进模型编辑子页）；获取圆只读进入模型页自动获取的缓存/加载态，**不重复发请求**；获取圆图标 = Ic_Model_Get 带缺口对号圆，右上角 M3 数字角标 = 远端目录获取数（availableModels.size，沿旧工具泡口径「获取数非已挂载数」，0 不显示；2026-10-27）；**2026-11-14 挂测试模型挑选层**（showTestPicker 由 Screen 按「CHAT 模型数 > 1」决定打开）；键盘沉降与 imePadding 由骨架统一消费
 │   │       │   │   ├── ProviderTestModelSheet.kt · 测连接前的模型挑选弹层（2026-11-14）：只列**已挂载 CHAT 模型**（远端未落库目录不进——它测不出连接配置），行 = EntityOptionRow（名称 + wire 名副标题 + 品牌图标），点行即用该模型发最小请求并关层；列表封顶 420dp 内滚；空集给「先去模型页添加」可读提示
 │   │       │   │   ├── ProviderDialogs.kt · 弹窗：新建**第二步**名称弹窗（回显只读「API 格式」行 `ReadOnlyFieldRow` + 名称输入走公共 EditorTextField；格式已在第一步底部弹层选定）；三点动作弹层 ProviderActionSheet=公共 EntityActionSheet 薄委托（仅删除，关弹层后进公共 ConfirmDeleteDialog）；providerTypeName 类型显示名与配置页只读行/列表副标题共用
-│   │       │   │   ├── ProviderFormatSheet.kt · 新建提供商弹层，官方渠道含百炼、方舟，通用格式含 OpenAI Chat Completions、OpenAI Responses、Gemini 和 Claude，选定后进入名称弹窗
+│   │       │   │   ├── ProviderTemplateSheet.kt · 单标题底部模板列表，点任一项进入名称弹窗
 │   │       │   │   ├── ProviderConfigContent.kt · 提供商配置内容（**首行 API 格式只读行 = 公共 `ReadOnlyFieldRow`**——创建即定型、无切换入口；四输入框走公共 EditorTextField：名称/APIKey/API 地址/路径，地址·路径带 isError+supportingText 错误态；**思考回传开关（2026-11-10）= 公共 PlainToggleRow 裸行**，位置在「路径」下方、「启用提供商」上方，默认开、即时落库，语义 = 历史轮思考内容是否随请求发回；**启用开关 = 公共 PlainToggleRow 裸行无气泡即时落库**（2026-11-10 两次法则上提 designsystem，私有原件已删；Switch 配色走公共 editorSwitchColors）；保存入口 = 详情页底部右圆（2026-10-22；顶栏文字保存已撤）；连接三字段内聚 ProviderConnectionFields）
 │   │       │   │   ├── ProviderModelsContent.kt · 归属模型内容（2026-10-31 模型编辑改独立子页：本件不再挂表单弹层；单列模型行卡列表〔整卡/行尾「设置」同路 → onModelClick 导航到 ModelEditRoute〕；挑选器弹层由详情页 showPicker 驱动；卡片长按 = 删除确认，挑选器**取消勾选**卸载走静默路径；列表底部避让 = segmentTabClearance）
 │   │       │   │   ├── ModelEditSections.kt · 模型编辑页表单体（基本区：模型 ID 编辑只读/显示名，**两个框都不给示例占位**（2026-11-12 用户令：不允许举例模型）/**类型候选 = providerKind.modelTypes()（MODEL 只四档：聊天/嵌入/图像/重排）**；CHAT 区：**三数值参数小组（上下文窗口/温度/Top-p）组内 8dp 紧挨**——上下文窗口纯数字空串=0〔占位 262000〕+ 采样双件温度/Top-p 小数框〔#70 D11：留空 = 关闭不进请求体，量程 SAMPLING_* 各自校验，两位小数 Locale.US〕；输入模态走公共 SegmentedMultiChoiceRow，能力多选已随 ModelAbility 退役）
