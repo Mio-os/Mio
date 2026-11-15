@@ -48,20 +48,14 @@ class SendTurnPipeline(
 ) {
 
     // Send(程序化) 执行体（执行体分派层直调；排队/取消由内核做）。
-    suspend fun runSend(request: TurnRequest.Send, listener: AgentLoopListener) {
+    suspend fun runSend(
+        request: TurnRequest.Send,
+        listener: AgentLoopListener,
+        resolution: SessionResolution.Resolved,
+    ) {
         val sessionId = request.sessionId
         val parts = request.input
-        // 会话 + 助手经解析口一次拿全（T9.1，回退会话归属）。
-        // 失败分流：会话没了 = 静默（删会话的取消语义）；助手没了 = 可读失败——静默会凭空吞掉一次唤醒。
-        val resolution = resolver.resolve(sessionId)
-        if (resolution !is SessionResolution.Resolved) {
-            if ((resolution as? SessionResolution.Failed)?.reason == SessionResolution.Reason.ASSISTANT_MISSING) {
-                listener.onTurnFailed("会话所属的助手已被删除，无法生成回复")
-            }
-            return
-        }
-        val session = resolution.session
-        val assistant = resolution.assistant
+        val (session, assistant) = resolution
 
         val history = messageRepo.getTimeline(sessionId).messages
         // 驱动器续跑的待发项带确定性行 id（q_ + inbox id）：崩溃后重投走 upsert 幂等不重复；

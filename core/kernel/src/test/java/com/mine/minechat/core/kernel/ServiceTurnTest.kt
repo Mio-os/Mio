@@ -26,6 +26,51 @@ import org.junit.jupiter.api.Test
 // 内核自持一轮（会话引擎收编 P9）由本文件机器证明。
 class ServiceTurnTest {
 
+    @Test
+    fun `existing session switched to flow dispatches UI and queued sends with the resolved snapshot`() = runTest {
+        val calls = mutableListOf<Pair<TurnRequest.Send, com.mine.minechat.core.model.SessionConfig?>>()
+        val stack = buildTurnStack(backgroundScope, emptyList(), flowPort = { request, _, _, resolution ->
+            calls += request to resolution.session.config
+        })
+        val input = listOf(ChatMessagePart.Text("开始"))
+        val flow = com.mine.minechat.core.model.SessionConfig(
+            runMode = com.mine.minechat.core.model.RunMode.FLOW, flowId = "test-flow",
+        )
+        stack.sessions.rows["s1"] = stack.sessions.rows.getValue("s1").copy(config = flow)
+        val ui = TurnRequest.Send("s1", input, replyId = "reply", persistedUserId = "user", assistantId = "a1")
+        val queued = TurnRequest.Send("s1", input, inboxUserId = "q_Test")
+        for (request in listOf(ui, queued)) {
+            val run = stack.kernel.submit(request)
+            runCurrent()
+            stack.kernel.await(run)
+        }
+        assertEquals(listOf(ui to flow, queued to flow), calls)
+        assertTrue(stack.presenter.persistReplies.isEmpty())
+    }
+
+    @Test
+    fun `mode changed immediately after resolution applies to the following send`() = runTest {
+        val flow = com.mine.minechat.core.model.SessionConfig(
+            runMode = com.mine.minechat.core.model.RunMode.FLOW, flowId = "test-flow",
+        )
+        val flowCalls = mutableListOf<TurnRequest.Send>()
+        val stack = buildTurnStack(backgroundScope, listOf(listOf(text("自由模式回复"), done())),
+            flowPort = { request, _, _, _ -> flowCalls += request })
+        stack.sessions.afterRead = { sid ->
+            stack.sessions.afterRead = null
+            stack.sessions.rows[sid] = stack.sessions.rows.getValue(sid).copy(config = flow)
+        }
+        val first = TurnRequest.Send("s1", listOf(ChatMessagePart.Text("first")))
+        val second = first.copy(input = listOf(ChatMessagePart.Text("second")))
+        for (request in listOf(first, second)) {
+            val run = stack.kernel.submit(request)
+            runCurrent()
+            stack.kernel.await(run)
+        }
+        assertEquals(1, stack.presenter.persistReplies.size)
+        assertEquals(listOf(second), flowCalls)
+    }
+
     private fun text(s: String): ChatStreamEvent = ChatStreamEvent.TextDelta(s)
     private fun done(): ChatStreamEvent = ChatStreamEvent.Done(TokenUsage(promptTokens = 10, completionTokens = 5))
     private fun toolCall(id: String, name: String): ToolCall = ToolCall(id, name, buildJsonObject { put("x", 1) })

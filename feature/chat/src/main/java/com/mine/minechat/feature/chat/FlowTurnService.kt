@@ -3,7 +3,6 @@ package com.mine.minechat.feature.chat
 import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.agent.orchestrate.ChatGenerationRunner
 import com.mine.minechat.core.agent.runtime.GenerationScope
-import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.FlowRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
@@ -13,6 +12,7 @@ import com.mine.minechat.core.flow.FlowEngine
 import com.mine.minechat.core.flow.FlowHistorySource
 import com.mine.minechat.core.agent.TurnRequest
 import com.mine.minechat.core.domain.tool.TurnIdentity
+import com.mine.minechat.core.domain.session.SessionResolution
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
@@ -28,7 +28,6 @@ import kotlinx.coroutines.CancellationException
 internal class FlowTurnService(
     private val runner: () -> ChatGenerationRunner,
     private val sessionRepo: SessionRepository,
-    private val assistantRepo: AssistantRepository,
     private val modelRepo: ModelRepository,
     private val messageRepo: MessageRepository,
     private val flowRepo: FlowRepository,
@@ -41,13 +40,13 @@ internal class FlowTurnService(
 
     // FLOW run 执行体：UI 主路径带 persistedUserId（用户行已落库，直接当终局父锚）；
     // 程序化/外部不带——本服务自己落用户行。
-    override suspend fun execute(request: TurnRequest.Send, listener: AgentLoopListener, identity: TurnIdentity) {
+    override suspend fun execute(
+        request: TurnRequest.Send, listener: AgentLoopListener, identity: TurnIdentity,
+        resolution: SessionResolution.Resolved,
+    ) {
         val persistedUserId = request.persistedUserId
         val sessionId = request.sessionId
-        val session = sessionRepo.getById(sessionId)
-            ?: return listener.onTurnFailed("会话不存在：$sessionId")
-        val assistant = assistantRepo.getById(session.assistantId)
-            ?: return listener.onTurnFailed("助手不存在：${session.assistantId}")
+        val (session, assistant) = resolution
         val config = session.config ?: SessionConfig.of(assistant)
         if (config.flowId.isBlank()) {
             return listener.onTurnFailed("流程模式未绑定流程图——请在配置区「执行模式」里选择一张图")
@@ -60,13 +59,13 @@ internal class FlowTurnService(
         }
 
         val text = request.input.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
-        val userId = persistedUserId ?: sessions.nextId()
+        val userId = persistedUserId ?: request.inboxUserId ?: sessions.nextId()
         // 终局行 id：UI 主路径优先用气泡 id（请求带来）——reload 后 withLive 按 id 原位无缝换成 DB 行
         val replyId = request.replyId ?: sessions.nextId()
         if (persistedUserId == null) {
             // 用户输入 run 开始即落库（历史通道天然携带用户问题）；source = 唤醒源（UI 主路径恒 user，程序化轮如实落 kind）
             val history = messageRepo.getTimeline(sessionId).messages
-            messageRepo.appendUser(sessionId, userId, request.input, history.lastOrNull()?.id, request.source.name.lowercase())
+            messageRepo.appendUser(sessionId, userId, request.input, history.lastOrNull { it.id != userId }?.id, request.source.name.lowercase())
             sessionRepo.touch(sessionId)
             sessions.reload(sessionId)
         }
@@ -120,7 +119,7 @@ internal class FlowTurnService(
         } catch (e: Throwable) {
             executions.finish(runId, com.mine.minechat.core.model.FlowExecutionStatus.FAILED, e.message)
             executor.reportUsage(listener)
-            MineLog.w(TAG, "[flow] $sessionId 流程执行失败：${e.message}")
+            MineLog.w(TAG, "[flow] $sessionId 流程执行失败", e)
             listener.onTurnFailed(generationErrorText(e))
         }
     }
@@ -139,19 +138,4 @@ internal class FlowTurnService(
     private companion object {
         const val TAG = "MineChat"
     }
-}
-
-// ChatSendCoordinator 专用装配：缺的仓（model/message/flow/recorder）经 GlobalContext 取——守 coordinator 300 硬门。
-internal fun FlowTurnService(
-    runner: () -> ChatGenerationRunner,
-    sessionRepo: SessionRepository,
-    assistantRepo: AssistantRepository,
-    sessions: ChatSessionManager,
-): FlowTurnService {
-    val koin = org.koin.core.context.GlobalContext.get()
-    return FlowTurnService(
-        runner, sessionRepo, assistantRepo,
-        koin.get(), koin.get(), koin.get(), sessions, koin.get(),
-        recorder = koin.get(),
-    )
 }

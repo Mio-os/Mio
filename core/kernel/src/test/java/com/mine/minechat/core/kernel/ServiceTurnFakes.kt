@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.flow
 // 验收 D 支撑假件一（仓库族）：ServiceTurnTest 的全假仓储——只真实现消费面，未触达成员 error("unused")。
 internal class FakeSessions : SessionRepository {
     val rows = mutableMapOf<String, ChatSession>()
+    var afterRead: ((String) -> Unit)? = null
     override fun observeByAssistant(assistantId: String): Flow<List<ChatSession>> = MutableStateFlow(emptyList())
     override fun observeChildren(parentSessionId: String): Flow<List<ChatSession>> = MutableStateFlow(emptyList())
     override fun observeMainSessions(): Flow<List<ChatSession>> = MutableStateFlow(emptyList())
@@ -45,7 +46,7 @@ internal class FakeSessions : SessionRepository {
     override fun observeMemorySessionsOfAssistant(assistantId: String): Flow<List<ChatSession>> = MutableStateFlow(emptyList())
     override suspend fun mainSessionIds(): List<String> = emptyList()
     override suspend fun sessionIdsOfAssistant(assistantId: String): List<String> = emptyList()
-    override suspend fun getById(id: String): ChatSession? = rows[id]
+    override suspend fun getById(id: String): ChatSession? = rows[id].also { afterRead?.invoke(id) }
     override fun observeById(id: String): Flow<ChatSession?> = MutableStateFlow(rows[id])
     override suspend fun latestWithMessages(assistantId: String): ChatSession? = null
     override suspend fun upsert(session: ChatSession) { rows[session.id] = session }

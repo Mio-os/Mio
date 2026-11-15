@@ -87,7 +87,7 @@ internal fun ChatGenerationHost.reloadDisplayed() {
 internal fun ChatGenerationHost.wireKernelFacade() {
     // flowRepo/recorder 经 GlobalContext 取（装配期 Koin 环限制）
     val flowService = FlowTurnService(
-        { runner }, sessionRepo, assistantRepo, modelRepo, messageRepo,
+        { runner }, sessionRepo, modelRepo, messageRepo,
         org.koin.core.context.GlobalContext.get().get(), sessions,
         executions = org.koin.core.context.GlobalContext.get().get(),
         recorder = org.koin.core.context.GlobalContext.get().get(),

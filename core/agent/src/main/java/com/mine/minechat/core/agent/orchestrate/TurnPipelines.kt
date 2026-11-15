@@ -11,6 +11,8 @@ import com.mine.minechat.core.domain.session.TurnPresenter
 import com.mine.minechat.core.domain.tool.TurnIdentity
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.RunMode
+import com.mine.minechat.core.model.SessionConfig
+import com.mine.minechat.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
 
 // TurnRequest 的执行体分派层（服务化方案 T9.3 TurnPipelines，自 feature:chat ChatTurnExecutor 整体随迁；
@@ -49,12 +51,12 @@ class TurnPipelines(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
+            MineLog.w("TurnPipelines", "执行会话请求失败：${request.sessionId}", e)
             onFailure(request.sessionId, errorText(e))
         }
     }
 
     private suspend fun send(request: TurnRequest.Send, listener: AgentLoopListener) {
-        val session = sessionRepo.getById(request.sessionId) ?: return
         val replyId = request.replyId
         val userId = request.persistedUserId
         // 本轮身份：会话 + 终稿锚 + 唤醒源；根会话 = 自身（主聊天）
@@ -64,23 +66,7 @@ class TurnPipelines(
             runSource = request.source,
             rootSessionId = request.sessionId,
         )
-        if (userId == null || replyId == null) {
-            // 程序化/外部：完整管道（FLOW 下 FlowTurnService 自己落用户行；FREE 走程序化管道）
-            if (session.config?.runMode == RunMode.FLOW) {
-                flowPort.execute(request, listener, identity)
-            } else {
-                sendPipeline.runSend(request, listener)
-            }
-            return
-        }
-        // UI 主路径：提交前已完成——只剩生成本体；助手解析走内核解析口（显式 id）。
-        // 失败分流：会话没了 = 静默（删会话的取消语义）；助手缺/失 = 可读失败——
-        // 用户行已落库，静默等于消息石沉大海（run 还被记成 COMPLETED）。
         val aid = request.assistantId
-        if (aid == null) {
-            listener.onTurnFailed("会话缺少助手归属，无法生成回复")
-            return
-        }
         val resolution = resolver.resolve(request.sessionId, aid)
         if (resolution !is SessionResolution.Resolved) {
             if ((resolution as? SessionResolution.Failed)?.reason == SessionResolution.Reason.ASSISTANT_MISSING) {
@@ -88,9 +74,15 @@ class TurnPipelines(
             }
             return
         }
-        val assistant = resolution.assistant
-        if (session.config?.runMode == RunMode.FLOW) {
-            flowPort.execute(request, listener, identity)
+        val (session, assistant) = resolution
+        val config = session.config ?: SessionConfig.of(assistant)
+        // 一次解析、一次分派；两个执行体都消费同一个快照，不在入口重新查执行模式。
+        if (config.runMode == RunMode.FLOW) {
+            flowPort.execute(request, listener, identity, resolution)
+            return
+        }
+        if (userId == null || replyId == null) {
+            sendPipeline.runSend(request, listener, resolution)
             return
         }
         runner().generateWithPresenter(
@@ -136,6 +128,10 @@ class TurnPipelines(
         }
         val session = resolution.session
         val assistant = resolution.assistant
+        if ((session.config ?: SessionConfig.of(assistant)).runMode == RunMode.FLOW) {
+            listener.onTurnFailed("流程模式暂不支持重生成，请在当前会话发送一条新消息来运行流程")
+            return
+        }
         // 目标行从库里解析（角色决定分支；UI 侧已用快照做过前置校验，这里再验一次防中途被删）
         val target = messageRepo.getTimeline(request.sessionId).messages
             .firstOrNull { it.id == request.targetMessageId } ?: return

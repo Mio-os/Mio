@@ -104,6 +104,7 @@ internal fun buildTurnStack(
     preset: com.mine.minechat.core.model.TavernPreset? = null,
     // 可注入工具目录（缺省 = 空）：门禁端到端要能声明真实工具名。
     toolCatalog: ToolCatalog = NoTools(),
+    flowPort: FlowTurnPort = FlowTurnPort { _, _, _, _ -> error("FLOW 不在本测试面") },
 ): TurnStack {
     val sessions = FakeSessions().apply {
         rows["s1"] = com.mine.minechat.core.model.ChatSession(id = "s1", title = "会话", assistantId = "a1", modelId = "m1")
@@ -179,7 +180,7 @@ internal fun buildTurnStack(
     kernel.getTimelineFn = { sid -> messages.getTimeline(sid).messages }
     kernel.executor = TurnPipelines(
         sendPipeline = sendPipeline,
-        flowPort = FlowTurnPort { _, _, _ -> error("FLOW 不在本测试面") },
+        flowPort = flowPort,
         headless = { subagent },
         runner = { runner },
         presenter = presenter,
