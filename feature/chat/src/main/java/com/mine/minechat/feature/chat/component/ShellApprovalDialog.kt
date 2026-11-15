@@ -25,7 +25,6 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
-import com.mine.minechat.core.domain.tool.ToolApprovalDecision
 import com.mine.minechat.core.domain.tool.ToolApprovalRequest
 import com.mine.minechat.feature.chat.R
 
@@ -33,12 +32,11 @@ import com.mine.minechat.feature.chat.R
 private val commandMaxHeight = 200.dp
 private val titleIconSize = 20.dp
 
-// workenv_shell 审批弹窗：消费审批闸门 pending 队首，供聊天页展示命令原文并让用户三选一
-//（放行此条 / 放行本会话 / 拒绝）；无状态，只收判定回调。
+// 展示当前根会话的单次工具审批。
 @Composable
 internal fun ShellApprovalDialog(
     request: ToolApprovalRequest,
-    onDecision: (ToolApprovalDecision) -> Unit,
+    onDecision: (Boolean) -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = {},
@@ -53,12 +51,12 @@ internal fun ShellApprovalDialog(
                     contentDescription = null,
                     modifier = Modifier.size(titleIconSize),
                 )
-                Text(stringResource(R.string.chat_shell_approval_title))
+                Text(stringResource(R.string.chat_tool_approval_title))
             }
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                Text(stringResource(R.string.chat_shell_approval_message))
+                Text(stringResource(R.string.chat_tool_approval_session, request.sessionId, request.toolName))
                 SelectionContainer {
                     Text(
                         text = request.displayText,
@@ -72,17 +70,12 @@ internal fun ShellApprovalDialog(
             }
         },
         confirmButton = {
-            Row {
-                TextButton(onClick = { onDecision(ToolApprovalDecision.ALLOW_PROCESS) }) {
-                    Text(stringResource(R.string.chat_shell_allow_process))
-                }
-                TextButton(onClick = { onDecision(ToolApprovalDecision.ALLOW) }) {
-                    Text(stringResource(R.string.chat_shell_allow_once))
-                }
+            TextButton(onClick = { onDecision(true) }) {
+                Text(stringResource(R.string.chat_shell_allow_once))
             }
         },
         dismissButton = {
-            TextButton(onClick = { onDecision(ToolApprovalDecision.DENY) }) {
+            TextButton(onClick = { onDecision(false) }) {
                 Text(
                     stringResource(R.string.chat_shell_deny),
                     color = MaterialTheme.textColors.danger,
@@ -99,10 +92,9 @@ private fun ShellApprovalDialogPreview() {
         ShellApprovalDialog(
             request = ToolApprovalRequest(
                 id = "req-1",
-                envId = "env-1",
+                sessionId = "session-1",
                 toolName = "workenv_shell",
                 displayText = "apk add --no-cache python3 && python3 -V",
-                createdAt = 0L,
             ),
             onDecision = {},
         )

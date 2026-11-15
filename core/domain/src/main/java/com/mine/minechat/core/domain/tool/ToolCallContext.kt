@@ -18,4 +18,8 @@ data class ToolCallContext(
     // 服务商原样工具调用 id（审批/审计用；直调路径可空）
     val callId: String? = null,
     val toolScopeId: String? = null,
+    val permission: com.mine.minechat.core.model.SessionPermission = com.mine.minechat.core.model.SessionPermission.GUARDED,
+    val permissionEnvironment: PermissionEnvironment? = null,
+    val permissionGrantId: String? = null,
+    val interactiveDelegation: Boolean = false,
 )

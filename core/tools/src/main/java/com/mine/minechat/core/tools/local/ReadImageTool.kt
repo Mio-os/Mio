@@ -58,7 +58,7 @@ class ReadImageTool(
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
         val raw = arguments["path"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         if (raw.isEmpty()) return@withContext ToolResultContent("❌ 缺少参数 path。", isError = true)
-        val file = resolveImageFile(raw, bases)
+        val file = resolvePermittedImage(raw, bases, call)
             ?: return@withContext ToolResultContent("❌ 图片不存在：$raw（支持 file:// URI、绝对路径、应用目录相对路径）", isError = true)
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -117,6 +117,18 @@ internal fun sampleSizeFor(width: Int, height: Int, maxEdge: Int): Int {
     val longEdge = maxOf(width, height)
     while (longEdge / (sample * 2) >= maxEdge) sample *= 2
     return sample
+}
+
+internal fun resolvePermittedImage(raw: String, bases: List<File>, call: ToolCallContext): File? {
+    val environment = call.permissionEnvironment ?: return resolveImageFile(raw, bases)
+    val allowsExternal = environment.storage == com.mine.minechat.core.model.SessionStorageAccess.SUBDIRECTORY ||
+        (environment.storage == com.mine.minechat.core.model.SessionStorageAccess.SHARED &&
+            call.permission == com.mine.minechat.core.model.SessionPermission.FULL)
+    val vfsPath = raw.startsWith("ext/")
+    val externalRoot = environment.externalPath.takeIf { allowsExternal && it.isNotEmpty() }?.let(::File)
+    val roots = if (vfsPath) listOfNotNull(externalRoot) else bases + listOfNotNull(externalRoot)
+    val file = resolveImageFile(raw.removePrefix(if (vfsPath) "ext/" else ""), roots)?.canonicalFile ?: return null
+    return file.takeIf { candidate -> roots.any { candidate.toPath().startsWith(it.canonicalFile.toPath()) } }
 }
 
 // 路径解析（纯函数 JVM 可测）：file:// URI / 绝对路径直取；相对路径按 bases 顺序找第一个存在的文件。

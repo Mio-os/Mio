@@ -57,7 +57,7 @@ class WorkEnvBgRunTool(
         "后台执行：${str(arguments, "command") ?: TOOL_NAME}"
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = ctx.run {
-        when (val root = ctx.resolveRoot(call.sessionId)) {
+        when (val root = ctx.resolveRoot(call, shell = true)) {
             is WorkEnvToolContext.Root.Err -> root.content
             is WorkEnvToolContext.Root.Ok -> {
                 val command = str(arguments, "command") ?: return@run err("缺少命令参数 command。")
@@ -72,16 +72,18 @@ class WorkEnvBgRunTool(
                     }
                 val job = ctx.engine.bgJobs.start(
                     envId = root.envId,
+                    sessionId = call.sessionId,
                     command = command,
                     outputFile = { id -> ctx.engine.jobsDir.resolve("$id.log") },
                     onSettled = onSettled,
                 ) {
                     // 独立通道：不占会话锁、不建常驻会话 ⇒ 不被 TTL 收割
-                    ctx.engine.shell.executeDetached(
+                    ctx.engine.shell.executeAuthorized(
                         envId = root.envId,
                         command = command,
                         cwd = str(arguments, "cwd") ?: "",
                         timeoutMs = timeout * 1000L,
+                        external = root.external,
                     )
                 }
                 plain(BgResultText.started(job))
@@ -132,7 +134,7 @@ class WorkEnvBgStatusTool(private val ctx: WorkEnvToolContext) : Tool {
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = ctx.run {
         val id = str(arguments, "job_id") ?: return@run err("缺少参数 job_id。")
-        val job = ctx.engine.bgJobs.find(id)
+        val job = ctx.engine.bgJobs.find(id)?.takeIf { it.sessionId == call.sessionId }
             ?: return@run err("未找到作业 $id（进程重启后后台作业会丢失，请重新启动）。")
         plain(BgResultText.status(job))
     }
@@ -172,7 +174,7 @@ class WorkEnvBgOutputTool(private val ctx: WorkEnvToolContext) : Tool {
     override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = ctx.run {
         val id = str(arguments, "job_id") ?: return@run err("缺少参数 job_id。")
         val offset = arguments["offset"]?.jsonPrimitive?.intOrNull ?: 0
-        val job = ctx.engine.bgJobs.find(id)
+        val job = ctx.engine.bgJobs.find(id)?.takeIf { it.sessionId == call.sessionId }
             ?: return@run err("未找到作业 $id（进程重启后后台作业会丢失，请重新启动）。")
         plain(BgResultText.output(job, offset))
     }
@@ -208,7 +210,7 @@ class WorkEnvBgCancelTool(private val ctx: WorkEnvToolContext) : Tool {
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = ctx.run {
         val id = str(arguments, "job_id") ?: return@run err("缺少参数 job_id。")
-        val job = ctx.engine.bgJobs.cancel(id)
+        val job = ctx.engine.bgJobs.find(id)?.takeIf { it.sessionId == call.sessionId }?.let { ctx.engine.bgJobs.cancel(it.id) }
             ?: return@run err("未找到作业 $id（进程重启后后台作业会丢失）。")
         plain(BgResultText.cancelResult(job))
     }

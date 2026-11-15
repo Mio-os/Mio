@@ -69,6 +69,17 @@ class ShellExecutor(
         runOneShot(prep, command, timeoutMs)
     }
 
+    // 会话权限调用使用独立进程和已核准的挂载，避免继承其他会话的 shell 状态。
+    suspend fun executeAuthorized(
+        envId: String,
+        command: String,
+        cwd: String,
+        timeoutMs: Long,
+        external: File?,
+    ): ShellResult = withContext(Dispatchers.IO) {
+        runOneShot(prepare(envId, cwd, external), command, timeoutMs)
+    }
+
     // 收割全部常驻会话（app 生命周期收口；幂等）
     fun shutdown() = manager.shutdown()
 
@@ -89,7 +100,7 @@ class ShellExecutor(
         val skillsDir: File?,
     )
 
-    private fun prepare(envId: String, rawCwd: String): Prep {
+    private fun prepare(envId: String, rawCwd: String, external: File? = externalRoot(envId)): Prep {
         val workspace = workspaceRoot(envId)
         if (workspace == null || !workspace.isDirectory) {
             throw WorkEnvShellException("工作环境不存在或已删除、扩展目录不可访问，或全文件权限已撤销，请检查工作区配置")
@@ -115,7 +126,7 @@ class ShellExecutor(
         val tmpDir = File(baseDir, TMP_DIR_NAME).apply { mkdirs() }
         farm.ensure()
         RootfsPatcher.patch(rootDir)
-        return Prep(envId, imageId, rootDir, workspace, envTmpDir, prootExec, prootLoader, tmpDir, ProotCommand.containerCwd(rawCwd), externalRoot(envId), skillsRoot())
+        return Prep(envId, imageId, rootDir, workspace, envTmpDir, prootExec, prootLoader, tmpDir, ProotCommand.containerCwd(rawCwd), external, skillsRoot())
     }
 
     // ---- 两形态执行 ----

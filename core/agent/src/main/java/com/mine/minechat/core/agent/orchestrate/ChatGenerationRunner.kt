@@ -149,7 +149,7 @@ class ChatGenerationRunner(
                 if (override == null) tool.definition else tool.definition.copy(description = override)
             }
             val offered = if (toolsEnabled && native != NativeWebSearch.GEMINI) tools else emptyList()
-            ResolvedTurn(lastGoodModel, lastGoodProvider, config, offered, native)
+            ResolvedTurn(lastGoodModel, lastGoodProvider, config, toolDispatcher.filterOffers(identity, offered), native)
         }
         val parts = mutableListOf<ChatMessagePart>()
         val startedAt = System.currentTimeMillis()

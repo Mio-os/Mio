@@ -416,14 +416,13 @@ core/workenv/src/main/java/com/mine/minechat/core/workenv/
 ├── probe/          #   L1 探测与运行：BinaryLocator（nativeLibraryDir 内 `lib<tool>.so` 在场+canExecute）/ CapabilityProbe（惰性一次缓存，真 exec --version 3s 超时；proot 两件套齐备才探测；rootfsStatus 每 get() 现取不进缓存）/ RipgrepRunner（argv 数组式零 shell、exit 0/1/≥2 三分、读满即杀 + 15s 总时限、pattern 走 -e 显式位）/ SearchEngines（rg 优先失败即降级 Kotlin，结果尾注 engine）
 ├── store/          #   存储：WorkEnvMeta（meta.json @Serializable，未知字段容忍）/ WorkEnvStore（目录扫描→Flow，create UUID/rename/delete，id 消毒防路径注入）/ ZipExporter（整包导出 20M 上限）
 ├── linuxenv/       #   L2 安装链：RootfsRegistry（镜像源表代码写死，用户永不输 URL）/ RootfsDownloader（failover + 超时）/ RootfsInstaller（边下边算 sha256 单遍硬验 + staging 原子换位 + Mutex 拒双跑）/ TarReader·TarGzExtractor（解压三闸安检）/ RootfsPatcher（五修幂等）/ RootfsDoctor（三态判定）/ RootfsMeta / LinuxEnvRepositoryImpl；执行链：ProotCommand（argv 纯函数：四 bind + env -i 净环境 + env 三件必设 + 命令只进容器 sh -c 位置参数 $2）/ HostBinFarm（busybox·rg·jq 符号链接农场）/ ShellSession（nonce 哨兵帧）/ ShellSessionManager（污染降级单发 + TTL + 冷却）/ OneShotRunner（合流 128KB 限额排水）/ ShellExecutor（前置检查门面，基建失败抛 WorkEnvShellException 可读中文无 ❌ 前缀）
-├── approval/       #   WorkEnvApprovalGate（ToolApprovalGate 实现：挂卡队列 StateFlow + CompletableDeferred 等待表 + 放行集 envId:toolName 只住内存；挂起点=取消传播点 finally 必撤卡）
 ├── tool/           #   workenv_* 十四件套（Read/Write/Move/Search 文件八件 + WorkEnvShellTools〔proot〕+ WorkEnvNativeShellTools〔原生 shell〕+ WorkEnvBackgroundTools〔bg 四〕）+ WorkEnvToolContext（四段错误文本 + 失败收敛 ❌ 可读文本绝不抛）+ workenvTools() 聚合（app ToolCatalog 现场组）
 ├── WorkEnvEngine.kt #  门面（rootFor(envId) / probe / store / search / linuxEnv / shell 六惰性面）
 ├── WorkEnvRepositoryImpl.kt / WorkEnvFileRepositoryImpl.kt  # 实现 domain 接口（用户侧契约 null/false 绝不抛，异常收敛唯一落点）
-└── di/WorkEnvModule.kt  # workenvModule：Engine 单例 + 三仓库绑定 + ToolApprovalGate 单例（工具装配在 app ToolCatalog 现场组，对齐 knowledgeTools 先例）
+└── di/WorkEnvModule.kt  # workenvModule：Engine 单例 + 三仓库绑定 + 会话授权资源桥（工具装配在 app ToolCatalog 现场组，对齐 knowledgeTools 先例）
 ```
 
-> JVM 单测在 `src/test/`：20 文件 118 例（M1 文件面 7 文件 43 例 + M2 Linux 面 13 文件 75 例：TarGzExtractor 14 / RootfsInstaller 6 / RootfsDoctor 6 / RootfsRegistry 5 / RootfsPatcher 5 / RootfsMeta 3 / ProotCommand 5 / ShellSession 5 / ShellSessionManager 5 / HostBinFarm 4 / WorkEnvApprovalGate 5 / ShellExecutorPrepare 4 / ShellResultText 6）。真机冒烟在 `src/androidTest/`：2 文件 6 例（symlink 4 = Windows 环境性跳过例 + 绝对目标重锚回归；app-uid 探针 2 = 探针全形态真 exec + proot 追踪双闸门〔裸 ptrace 硬门应用内实证 + jq 消费语境可用——jq 为 glibc 静态件，app-uid 裸 exec 必被 zygote seccomp SIGSYS 杀，探针 jq 腿经 proot，2026-10-05〕）。
+> JVM 单测在 `src/test/`：19 文件 113 例（M1 文件面 7 文件 43 例 + M2 Linux 面 12 文件 70 例：TarGzExtractor 14 / RootfsInstaller 6 / RootfsDoctor 6 / RootfsRegistry 5 / RootfsPatcher 5 / RootfsMeta 3 / ProotCommand 5 / ShellSession 5 / ShellSessionManager 5 / HostBinFarm 4 / ShellExecutorPrepare 4 / ShellResultText 6）。真机冒烟在 `src/androidTest/`：2 文件 6 例（symlink 4 = Windows 环境性跳过例 + 绝对目标重锚回归；app-uid 探针 2 = 探针全形态真 exec + proot 追踪双闸门〔裸 ptrace 硬门应用内实证 + jq 消费语境可用——jq 为 glibc 静态件，app-uid 裸 exec 必被 zygote seccomp SIGSYS 杀，探针 jq 腿经 proot，2026-10-05〕）。
 
 ---
 

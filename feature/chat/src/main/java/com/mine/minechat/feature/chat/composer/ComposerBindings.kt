@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 // 只装「接线」，会话状态（draft/attachments/generating 等）不入包。
 data class ComposerBindings(
     val modelName: String = "",
+    val permissions: PermissionControls? = null,
     val hazeState: HazeState? = null,
     // 毛玻璃效果（全局一闸，与消息侧玻璃同开关）
     val glassBlur: Boolean = false,

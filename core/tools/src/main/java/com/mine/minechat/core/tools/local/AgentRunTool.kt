@@ -105,6 +105,8 @@ class AgentRunTool(private val deps: AgentToolDeps) : Tool {
         }
 
         val started = deps.backgroundJobs.start(
+            permissionGrantId = call.permissionGrantId,
+            interactiveDelegation = call.interactiveDelegation,
             task = task,
             title = title ?: task,
             sessionId = sessionId,

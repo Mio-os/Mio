@@ -51,6 +51,7 @@ internal object OneShotRunner {
         } catch (e: InterruptedException) {
             // 调用方线程被中断（协程取消）：杀掉进程防命令继续跑，再原样上抛
             process.destroyForcibly()
+            process.waitFor(GRACE_JOIN_MS, TimeUnit.MILLISECONDS)
             throw e
         }
     }

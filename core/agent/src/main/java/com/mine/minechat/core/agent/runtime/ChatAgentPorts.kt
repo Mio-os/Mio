@@ -65,6 +65,7 @@ class ChatAgentPorts(
 
     // ResolvedTurn 已拆至同包 ResolvedTurn.kt（守 300 硬门）。
 
+    private var offeredTools: Set<String>? = null
     private var overflowRetried = false
     // 末轮真实 usage（persist 的 lastUsage 列与轮间预算共用）；由中断收尾读取。
     var lastRoundUsage: TokenUsage? = null
@@ -147,6 +148,7 @@ class ChatAgentPorts(
             onContent = { sawRoundContent = true; markStreamStarted() },
             geminiGrounding = cur.nativeWebSearch == NativeWebSearch.GEMINI,
         )
+        offeredTools = cur.toolDefinitions.mapTo(hashSetOf()) { it.name }
         chatStreamRepo.stream(
             ChatStreamRequest(
                 messages = messages,
@@ -193,7 +195,7 @@ class ChatAgentPorts(
         val output = runToolRound(
             toolDispatcher = toolDispatcher,
             toolCalls = calls,
-            identity = identity,
+            identity = identity.copy(offeredToolNames = offeredTools),
             parts = parts,
             stats = stats,
             round = step,

@@ -137,6 +137,8 @@ class SubagentTurnRunner(
             replyId = replyId,
             runSource = if (isMemory) RunSource.MEMORY else RunSource.SUBAGENT,
             rootSessionId = session.parentSessionId,
+            permissionGrantId = request.permissionGrantId,
+            interactiveDelegation = request.interactiveDelegation,
         )
         try {
             runner.generate(

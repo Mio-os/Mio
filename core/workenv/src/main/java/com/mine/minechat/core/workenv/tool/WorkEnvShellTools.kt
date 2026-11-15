@@ -27,6 +27,7 @@ class WorkEnvShellTool(
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
+        access = com.mine.minechat.core.model.ToolAccess.SHELL,
         description = "在工作区的 Linux 环境（容器）内执行一条非交互 shell 命令。" +
             "工作区文件挂载在 /workspace（默认工作目录）；开启工作区拓展后，外部目录挂载在 /ext" +
             "（工作区与外部目录同时存在，互不覆盖）；全局技能目录挂载在 /skills" +
@@ -54,12 +55,13 @@ class WorkEnvShellTool(
 
     override fun approvalDisplay(arguments: JsonObject): String {
         val command = str(arguments, "command") ?: TOOL_NAME
-        val description = str(arguments, "description")?.take(60) ?: return command
-        return "$description：$command"
+        val description = str(arguments, "description")?.take(60)
+        val detail = if (description == null) command else "$description：$command"
+        return "proot 命令以应用身份运行。\n$detail"
     }
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = ctx.run {
-        when (val root = ctx.resolveRoot(call.sessionId)) {
+        when (val root = ctx.resolveRoot(call, shell = true)) {
             is WorkEnvToolContext.Root.Err -> root.content
             is WorkEnvToolContext.Root.Ok -> execute(root, arguments)
         }
@@ -73,11 +75,12 @@ class WorkEnvShellTool(
         val command = str(arguments, "command") ?: return err("缺少命令参数 command。")
         val timeout = intArg(arguments)?.coerceIn(TIMEOUT_MIN_SECONDS, TIMEOUT_MAX_SECONDS)
             ?: DEFAULT_TIMEOUT_SECONDS
-        val result = ctx.engine.shell.execute(
+        val result = ctx.engine.shell.executeAuthorized(
             envId = root.envId,
             command = command,
             cwd = str(arguments, "cwd") ?: "",
-            timeoutSeconds = timeout,
+            timeoutMs = timeout * 1_000L,
+            external = root.external,
         )
         return if (result.timedOut) {
             err(ShellResultText.timeout(timeout, result))

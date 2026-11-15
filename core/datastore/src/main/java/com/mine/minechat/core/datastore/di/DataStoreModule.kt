@@ -14,6 +14,7 @@ val dataStoreModule = module {
     single { SettingsDataStore(androidContext()) }
     single { PreferenceSettingsDataStore(androidContext()) }
     single { SelectionDataStore(androidContext()) }
+    single { com.mine.minechat.core.datastore.SessionPermissionDataStore(androidContext()) }
     single { ToolDescriptionDataStore(androidContext()) }
     single { ToolSettingsDataStore(androidContext()) }
 }

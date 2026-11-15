@@ -3,9 +3,9 @@ package com.mine.minechat.core.tools.di
 import com.mine.minechat.core.domain.repository.McpServerRepository
 import com.mine.minechat.core.domain.tool.AgentHookBus
 import com.mine.minechat.core.domain.tool.McpToolRegistry
-import com.mine.minechat.core.domain.tool.ToolApprovalGate
+import com.mine.minechat.core.domain.tool.SessionPermissions
 import com.mine.minechat.core.domain.tool.ToolDispatcher
-import com.mine.minechat.core.tools.ToolApprovalHook
+import com.mine.minechat.core.tools.SessionPermissionController
 import com.mine.minechat.core.tools.ToolDispatcherImpl
 import com.mine.minechat.core.tools.mcp.McpToolRegistryImpl
 import org.koin.dsl.module
@@ -16,9 +16,11 @@ import org.koin.dsl.module
 val toolModule = module {
     // get() = core:network 注册的共享 OkHttpClient（按类型取，无模块依赖）。
     single<McpToolRegistry> { McpToolRegistryImpl(get(), get()) }
-    // 审批闸是默认的 tools/pre-execute 监听器（gate 缺失 = fail-closed 拒绝 ASK 工具）。
-    single { AgentHookBus(listOf(ToolApprovalHook(runCatching { get<ToolApprovalGate>() }.getOrNull()))) }
+    // SessionPermissionController owns tool admission and approval.
+    single { AgentHookBus.EMPTY }
+    single { SessionPermissionController(get(), get(), get()) }
+    single<SessionPermissions> { get<SessionPermissionController>() }
     // 会话激活集：search_tools 命中件记入，下一轮并进 tools 声明。
     single { com.mine.minechat.core.domain.tool.ToolRevealRegistry() }
-    single<ToolDispatcher> { ToolDispatcherImpl(get(), get()) }
+    single<ToolDispatcher> { ToolDispatcherImpl(get(), get(), get()) }
 }

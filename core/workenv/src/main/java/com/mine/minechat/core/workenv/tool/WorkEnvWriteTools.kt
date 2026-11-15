@@ -29,6 +29,7 @@ class WorkEnvWriteFileTool(
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
+        access = com.mine.minechat.core.model.ToolAccess.WRITE,
         description = "写入文本文件到工作环境：整文件覆盖，父目录不存在会自动创建；" +
             "单次写入不超过 ${WorkEnvLimits.WRITE_MAX_BYTES / (1024 * 1024)}MB。局部修改请用 workenv_edit_file。",
         inputSchema = buildJsonObject {
@@ -60,7 +61,7 @@ class WorkEnvWriteFileTool(
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
         ctx.run {
-            when (val root = ctx.resolveRoot(call.sessionId)) {
+            when (val root = ctx.resolveRoot(call)) {
                 is WorkEnvToolContext.Root.Err -> root.content
                 is WorkEnvToolContext.Root.Ok -> {
                     val path = str(arguments, "path") ?: return@run err("缺少路径参数 path。")
@@ -88,6 +89,7 @@ class WorkEnvEditFileTool(
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
+        access = com.mine.minechat.core.model.ToolAccess.WRITE,
         description = "精确替换工作环境文件中的文本：old_text 必须与原文逐字一致（含空白与换行）且唯一，" +
             "否则返回匹配数并拒绝修改；replace_all=true 可替换全部匹配。整文件覆盖请用 workenv_write_file。",
         inputSchema = buildJsonObject {
@@ -133,7 +135,7 @@ class WorkEnvEditFileTool(
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
         ctx.run {
-            when (val root = ctx.resolveRoot(call.sessionId)) {
+            when (val root = ctx.resolveRoot(call)) {
                 is WorkEnvToolContext.Root.Err -> root.content
                 is WorkEnvToolContext.Root.Ok -> {
                     val path = str(arguments, "path") ?: return@run err("缺少路径参数 path。")

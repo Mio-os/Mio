@@ -19,6 +19,7 @@ data class ToolDefinition(
     val group: String = "",
     // 审批策略（默认放行；危险工具声明 ASK，由分发管道统一拦截）
     val approval: ToolApprovalPolicy = ToolApprovalPolicy.ALLOW,
+    val access: ToolAccess = ToolAccess.UNKNOWN,
 )
 
 // 工具执行结果：回传模型的文本 + 是否出错 + 回显用户的图片（file:// URI，仅展示通道，不回传模型）。

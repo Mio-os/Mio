@@ -130,6 +130,8 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
         val accepted = turns.start(
             SessionTurnRequest(
                 sessionId = agentId,
+                permissionGrantId = call.permissionGrantId,
+                interactiveDelegation = call.interactiveDelegation,
                 input = listOf(ChatMessagePart.Text(message)),
                 onDelta = { parts -> deps.live?.pushSteps(agentId, parts) },
                 onFinished = { deps.live?.markEnded(agentId) },

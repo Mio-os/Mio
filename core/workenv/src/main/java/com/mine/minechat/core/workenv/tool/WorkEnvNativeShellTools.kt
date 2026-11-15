@@ -29,6 +29,7 @@ class WorkEnvNativeShellTool(
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
+        access = com.mine.minechat.core.model.ToolAccess.NATIVE,
         description = "【危险】以应用身份直接执行 Android 系统 shell（/system/bin/sh），不经过 Linux 容器。" +
             "可读取应用已获授权的全部文件（全局模式下含共享存储与应用私有数据），" +
             "仅在全文件模式且未限定子目录时可用；每条命令需用户审批。" +
@@ -54,7 +55,7 @@ class WorkEnvNativeShellTool(
         "原生 Shell（应用身份，可读应用数据）\n${str(arguments, "command") ?: TOOL_NAME}"
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = ctx.run {
-        when (val root = ctx.resolveRoot(call.sessionId)) {
+        when (val root = ctx.resolveRoot(call, shell = true)) {
             is WorkEnvToolContext.Root.Err -> root.content
             is WorkEnvToolContext.Root.Ok -> execute(root, arguments)
         }

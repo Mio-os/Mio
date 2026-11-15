@@ -1,0 +1,249 @@
+package com.mine.minechat.core.tools
+
+import com.mine.minechat.core.domain.tool.PermissionEnvironment
+import com.mine.minechat.core.domain.tool.PermissionEnvironmentSource
+import com.mine.minechat.core.domain.tool.SessionPermissionStore
+import com.mine.minechat.core.domain.tool.Tool
+import com.mine.minechat.core.domain.tool.ToolCallContext
+import com.mine.minechat.core.model.ChatSession
+import com.mine.minechat.core.model.RunSource
+import com.mine.minechat.core.model.SessionPermission
+import com.mine.minechat.core.model.SessionStorageAccess
+import com.mine.minechat.core.model.ToolAccess
+import com.mine.minechat.core.model.ToolApprovalPolicy
+import com.mine.minechat.core.model.ToolDefinition
+import com.mine.minechat.core.model.ToolResultContent
+import com.mine.minechat.core.model.ToolSource
+import com.mine.minechat.core.tools.local.FakeSessionRepository
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonObject
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+class SessionPermissionTest {
+    @Test
+    fun `policy matrix preserves hard denials and explicit approvals`() {
+        val shell = definition(ToolAccess.SHELL, approval = ToolApprovalPolicy.ASK)
+        val write = definition(ToolAccess.WRITE)
+        val unknown = definition(ToolAccess.READ, source = ToolSource.MCP)
+        assertEquals(ToolAdmission.DENY, decision(SessionPermission.PLAN, write))
+        assertEquals(ToolAdmission.ALLOW, decision(SessionPermission.GUARDED, write))
+        assertEquals(ToolAdmission.ASK, decision(SessionPermission.GUARDED, shell))
+        assertEquals(ToolAdmission.ALLOW, decision(SessionPermission.FULL, shell))
+        assertEquals(ToolAdmission.ASK, decision(SessionPermission.FULL, unknown))
+        assertEquals(ToolAdmission.DENY, decision(SessionPermission.GUARDED, definition(ToolAccess.NATIVE)))
+        assertEquals(ToolAdmission.ASK, decision(SessionPermission.FULL, definition(ToolAccess.NATIVE)))
+        assertEquals(ToolAdmission.DENY, decision(SessionPermission.FULL, write.copy(approval = ToolApprovalPolicy.DENY)))
+    }
+
+    @Test
+    fun `shared storage requires the correct shell lifetime and permission`() {
+        val shared = PermissionEnvironment(storage = SessionStorageAccess.SHARED, nativeShell = true)
+        val shell = definition(ToolAccess.SHELL)
+        val detached = definition(ToolAccess.ALWAYS_ASK).copy(name = "workenv_bg_run")
+        assertEquals(ToolAdmission.DENY, SessionToolPolicy.decide(SessionPermission.GUARDED, shell, shared))
+        assertEquals(ToolAdmission.ALLOW, SessionToolPolicy.decide(SessionPermission.FULL, shell, shared))
+        assertEquals(ToolAdmission.DENY, SessionToolPolicy.decide(SessionPermission.FULL, detached, shared))
+    }
+
+    @Test
+    fun `only current host can confirm and full access is scoped to a session`() = fixture {
+        val a = controller.attachApprovalHost("a")
+        controller.requestChange("a", SessionPermission.FULL)
+        val challenge = requireNotNull(controller.observe("a").first().challengeId)
+        controller.confirmChange("b", challenge)
+        assertEquals(SessionPermission.GUARDED, controller.observe("b").first().mode)
+        a.close()
+        controller.attachApprovalHost("a").use {
+            controller.confirmChange("a", challenge)
+            assertEquals(SessionPermission.GUARDED, controller.observe("a").first().mode)
+            grant("a")
+            assertEquals(SessionPermission.FULL, controller.observe("a").first().mode)
+            assertEquals(SessionPermission.GUARDED, controller.observe("b").first().mode)
+            assertNull(controller.observe("a").first().challengeId)
+        }
+    }
+
+    @Test
+    fun `headless and background calls cannot use an interactive grant`() = fixture {
+        controller.attachApprovalHost("a").use {
+            grant("a")
+            for (source in listOf(RunSource.SCHEDULE, RunSource.JOB, RunSource.SUBAGENT, RunSource.EXTERNAL)) {
+                val result = controller.execute(call(ToolAccess.SHELL, source)) { error("background call ran") }
+                assertTrue(result.isError)
+            }
+            assertFalse(controller.execute(call(ToolAccess.SHELL)) { ToolResultContent("ok") }.isError)
+        }
+    }
+
+    @Test
+    fun `revoking full access cancels an admitted call and switches to plan`() = fixture {
+        controller.attachApprovalHost("a").use {
+            grant("a")
+            val started = CompletableDeferred<Unit>()
+            val running = async {
+                controller.execute(call(ToolAccess.SHELL)) {
+                    started.complete(Unit)
+                    awaitCancellation()
+                }
+            }
+            started.await()
+            controller.requestChange("a", SessionPermission.PLAN)
+            assertTrue(running.await().isError)
+            val state = controller.observe("a").first()
+            assertEquals(SessionPermission.PLAN, state.mode)
+            assertFalse(state.stopping)
+        }
+    }
+
+    @Test
+    fun `shared storage appearing invalidates an existing grant`() = fixture {
+        controller.attachApprovalHost("a").use {
+            grant("a")
+            environment.value = PermissionEnvironment(storage = SessionStorageAccess.SHARED)
+            controller.observe("a").first { it.mode == SessionPermission.GUARDED }
+            assertTrue(controller.execute(call(ToolAccess.NATIVE)) { error("native call ran") }.isError)
+        }
+    }
+
+    @Test
+    fun `a pending approval is scoped to its host and removed on downgrade`() = fixture {
+        controller.attachApprovalHost("a").use {
+            val pending = async {
+                controller.execute(call(ToolAccess.CHANGE)) { error("stale approval ran") }
+            }
+            val card = controller.pending("a").first { it.isNotEmpty() }.single()
+            controller.resolve("b", card.id, true)
+            assertFalse(pending.isCompleted)
+            controller.requestChange("a", SessionPermission.PLAN)
+            controller.resolve("a", card.id, true)
+            assertTrue(pending.await().isError)
+            assertTrue(controller.pending("a").first().isEmpty())
+        }
+    }
+
+    @Test
+    fun `only a child delegated by the current grant can use full permissions`() = fixture {
+        controller.attachApprovalHost("a").use {
+            grant("a")
+            var grant: String? = null
+            controller.execute(call(ToolAccess.READ)) {
+                grant = it.permissionGrantId
+                ToolResultContent("ok")
+            }
+            val child = call(ToolAccess.WRITE, RunSource.SUBAGENT).copy(
+                sessionId = "child", interactiveDelegation = true, permissionGrantId = requireNotNull(grant),
+            )
+            controller.execute(child) {
+                assertEquals(SessionPermission.FULL, it.permission)
+                ToolResultContent("ok")
+            }
+            controller.requestChange("a", SessionPermission.GUARDED)
+            grant("a")
+            controller.execute(child) {
+                assertEquals(SessionPermission.GUARDED, it.permission)
+                ToolResultContent("ok")
+            }
+        }
+    }
+
+    @Test
+    fun `dispatcher rejects a stale declaration even when the tool exists`() = fixture {
+        val call = call(ToolAccess.WRITE)
+        val catalog = object : com.mine.minechat.core.domain.tool.ToolCatalog {
+            override fun all() = listOf(call.tool)
+            override fun findByName(name: String) = all().singleOrNull { it.definition.name == name }
+            override suspend fun refreshMCP(serverIds: List<String>) = Unit
+        }
+        val dispatcher = ToolDispatcherImpl(catalog, permissions = controller)
+        val identity = com.mine.minechat.core.domain.tool.TurnIdentity(
+            "a", runSource = RunSource.USER, offeredToolNames = emptySet(),
+        )
+        assertTrue(dispatcher.dispatch(call.name, call.arguments, identity).isError)
+        controller.requestChange("a", SessionPermission.PLAN)
+        assertTrue(dispatcher.filterOffers(identity, listOf(call.tool.definition)).isEmpty())
+        assertTrue(dispatcher.dispatch(call.name, call.arguments, identity.copy(offeredToolNames = setOf(call.name))).isError)
+    }
+
+    @Test
+    fun `approving a call does not approve the next one`() = fixture {
+        controller.attachApprovalHost("a").use {
+            repeat(2) {
+                val running = async { controller.execute(call(ToolAccess.CHANGE)) { ToolResultContent("ok") } }
+                val card = controller.pending("a").first { it.isNotEmpty() }.single()
+                controller.resolve("a", card.id, it == 0)
+                assertEquals(it != 0, running.await().isError)
+            }
+        }
+    }
+
+    private fun fixture(block: suspend Fixture.() -> Unit) = runBlocking {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            withTimeout(5_000) { Fixture(this, scope).block() }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    private class Fixture(calls: CoroutineScope, worker: CoroutineScope) : CoroutineScope by calls {
+        val environment = MutableStateFlow(PermissionEnvironment())
+        private val store = object : SessionPermissionStore {
+            override val planned = MutableStateFlow(emptySet<String>())
+            override suspend fun setPlanned(sessionId: String, planned: Boolean) {
+                this.planned.value = if (planned) this.planned.value + sessionId else this.planned.value - sessionId
+            }
+            override suspend fun retainSessions(sessionIds: Set<String>) {
+                planned.value = planned.value.intersect(sessionIds)
+            }
+        }
+        val controller = SessionPermissionController(
+            store,
+            object : PermissionEnvironmentSource {
+                override fun observe(sessionId: String) = environment
+                override suspend fun get(sessionId: String) = environment.value
+            },
+            FakeSessionRepository().apply {
+                add(ChatSession("a", "A"))
+                add(ChatSession("b", "B"))
+                add(ChatSession("child", "Child", parentSessionId = "a", sessionType = com.mine.minechat.core.model.SessionType.SUBAGENT))
+            },
+            worker,
+        )
+
+        suspend fun grant(sessionId: String) {
+            controller.requestChange(sessionId, SessionPermission.FULL)
+            controller.confirmChange(sessionId, requireNotNull(controller.observe(sessionId).first().challengeId))
+        }
+    }
+
+    private fun call(access: ToolAccess, source: RunSource = RunSource.USER): ToolCallContext {
+        val arguments = JsonObject(emptyMap())
+        val tool = object : Tool {
+            override val definition = definition(access)
+            override suspend fun invoke(arguments: JsonObject, call: ToolCallContext) = error("stub")
+        }
+        return ToolCallContext(tool, tool.definition.name, arguments, "a", runSource = source)
+    }
+
+    private fun definition(
+        access: ToolAccess,
+        approval: ToolApprovalPolicy = ToolApprovalPolicy.ALLOW,
+        source: ToolSource = ToolSource.LOCAL,
+    ) = ToolDefinition("test_tool", "", JsonObject(emptyMap()), source, approval = approval, access = access)
+
+    private fun decision(mode: SessionPermission, tool: ToolDefinition) =
+        SessionToolPolicy.decide(mode, tool, SessionToolPolicy.access(tool))
+}

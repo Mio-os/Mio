@@ -98,6 +98,7 @@ class WorkEnvEngine(
         val workspace: File,
         val external: File? = null,
         val externalError: String? = null,
+        val extension: com.mine.minechat.core.model.WorkEnvExtension = com.mine.minechat.core.model.WorkEnvExtension(),
     )
 
     // 双根解析；工作区不存在 = null。权限每次现查
@@ -105,11 +106,12 @@ class WorkEnvEngine(
         val meta = store.metaFor(envId) ?: return null
         val workspace = store.filesDirFor(envId) ?: return null
         val extension = meta.extension
-        if (!extension.global && extension.path.isBlank()) return Roots(workspace)
+        if (!extension.global && extension.path.isBlank()) return Roots(workspace, extension = extension)
         if (!allFilesGranted()) {
             return Roots(
                 workspace = workspace,
                 external = null,
+                extension = extension,
                 externalError = "全文件访问权限未授予或已被撤销，请到 工作区详情 → 配置 → 工作区拓展 重新授权。",
             )
         }
@@ -119,16 +121,17 @@ class WorkEnvEngine(
                 return Roots(
                     workspace = workspace,
                     external = null,
+                extension = extension,
                     externalError = "扩展目录不存在或不可访问：${extension.path}",
                 )
             }
-            return Roots(workspace, dir)
+            return Roots(workspace, dir, extension = extension)
         }
         val shared = sharedRoot()
         if (shared == null || !shared.isDirectory) {
-            return Roots(workspace, externalError = "共享存储不可用（本机未挂载 /sdcard）")
+            return Roots(workspace, externalError = "共享存储不可用（本机未挂载 /sdcard）", extension = extension)
         }
-        return Roots(workspace, shared)
+        return Roots(workspace, shared, extension = extension)
     }
 
     // 工作区整目录（envs/<id>/，含 rootfs/tmp）；不存在 = null

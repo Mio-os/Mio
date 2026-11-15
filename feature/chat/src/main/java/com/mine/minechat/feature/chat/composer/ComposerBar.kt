@@ -145,6 +145,7 @@ fun ComposerBar(
                     config = effectiveConfig,
                     onThinkingLevelSelect = { if (!readOnly) bindings.onThinkingLevelSelect(it) },
                     onRunModeSelect = runModeViewModel::select,
+                    permissions = bindings.permissions,
                     onToolsClick = { if (!readOnly) bindings.onOpenSessionConfig(SessionConfigTarget.Tools, effectiveConfig) },
                     onMemoryClick = { if (!readOnly) bindings.onOpenSessionMemory(bindings.sessionId) },
                     onBindingClick = { if (!readOnly) bindings.onOpenSessionConfig(SessionConfigTarget.Inject, effectiveConfig) },

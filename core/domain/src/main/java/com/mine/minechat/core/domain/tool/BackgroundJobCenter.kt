@@ -15,7 +15,7 @@ data class BackgroundJobSnapshot(
 )
 
 // 后台作业可见面：接口住 domain；实现 = core:workenv（包装 BackgroundJobRegistry 状态流）；
-// UI 消费 = feature:chat 后台中心（同 ToolApprovalGate 先例）。作业零持久化口径不变：进程重启即清空。
+// UI 消费 = feature:chat 后台中心。作业零持久化口径不变：进程重启即清空。
 interface BackgroundJobCenter {
 
     // 全部作业（startedAt 降序，新作业在前）；进程内内存态。

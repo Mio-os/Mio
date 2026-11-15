@@ -73,6 +73,13 @@ class SearchToolsTool(
 
         val hits = pool
             .asSequence()
+            .filter { tool ->
+                val definition = tool.definition
+                com.mine.minechat.core.tools.SessionToolPolicy.decide(
+                    call.permission, definition,
+                    call.permissionEnvironment ?: com.mine.minechat.core.domain.tool.PermissionEnvironment(),
+                ) != com.mine.minechat.core.tools.ToolAdmission.DENY
+            }
             .map { tool -> Scored(tool, score(tool, query)) }
             .filter { it.score > 0 }
             .sortedByDescending { it.score }

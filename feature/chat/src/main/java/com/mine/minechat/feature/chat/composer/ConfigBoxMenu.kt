@@ -32,7 +32,7 @@ import com.mine.minechat.feature.chat.R
 import dev.chrisbanes.haze.HazeState
 
 // 配置盒二级盒：思考档位 / 执行模式（null = 主菜单）。
-private enum class ConfigBoxPage { Thinking, RunMode }
+private enum class ConfigBoxPage { Thinking, RunMode, Permission }
 
 // 菜单板圆角（与输入框/模型列表/后台中心同族）
 private val configMenuCorner = 20.dp
@@ -55,6 +55,7 @@ internal fun ConfigBoxMenus(
     // 表面与触发盒同族：采样源（玻璃开 = 毛玻璃，关 = 颗粒 + 发丝描边；小面积浮层跨窗采样）
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
+    permissions: PermissionControls? = null,
 ) {
     var page by rememberSaveable { mutableStateOf<ConfigBoxPage?>(null) }
     val close: () -> Unit = {
@@ -75,6 +76,8 @@ internal fun ConfigBoxMenus(
             onThinkingClick = { page = ConfigBoxPage.Thinking },
             onRunModeClick = { page = ConfigBoxPage.RunMode },
             onToolsClick = { close(); onToolsClick() },
+            permissions = permissions,
+            onPermissionClick = { page = ConfigBoxPage.Permission },
             onMemoryClick = { close(); onMemoryClick() },
             onBindingClick = { close(); onBindingClick() },
             onCompressClick = { close(); onCompressClick() },
@@ -87,6 +90,9 @@ internal fun ConfigBoxMenus(
                 onSelect = onThinkingLevelSelect,
                 onDismiss = close,
             )
+        }
+        if (permissions != null) {
+            ConfigBoxPermissionMenu(open && page == ConfigBoxPage.Permission, permissions, close)
         }
         ConfigBoxRunModeMenu(
             shown = open && page == ConfigBoxPage.RunMode,
@@ -121,6 +127,8 @@ private fun ConfigBoxMainMenu(
     onMemoryClick: () -> Unit,
     onBindingClick: () -> Unit,
     onCompressClick: () -> Unit,
+    permissions: PermissionControls?,
+    onPermissionClick: () -> Unit,
 ) {
     DropdownMenu(
         expanded = shown,
@@ -146,6 +154,14 @@ private fun ConfigBoxMainMenu(
             value = toolsSummary(config),
             onClick = onToolsClick,
         )
+        if (permissions != null) {
+            ConfigBoxRow(
+                icon = AppIcons.Settings_Tools,
+                title = stringResource(R.string.chat_permission),
+                value = permissionLabel(permissions.state.mode),
+                onClick = onPermissionClick,
+            )
+        }
         ConfigBoxRow(
             icon = AppIcons.Settings_Memory,
             title = stringResource(R.string.chat_config_memory),

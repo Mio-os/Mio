@@ -8,7 +8,7 @@ import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.workenv.WorkEnvEngine
 
 // 工作环境工具十四件套聚合（app ToolCatalog 唯一装配口）：文件八件 + shell + native_shell + bg 四件。
-// 工具名全前缀 workenv_；审批策略在 definition，闸门实例由 ToolApprovalHook 经 DI 注入。
+// 工具名全前缀 workenv_；审批策略由工具定义和会话权限共同决定。
 // events = 后台作业完成事件总线（bg_run 终态投 AgentEvent）；null = 不发事件。
 fun workenvTools(
     engine: WorkEnvEngine,

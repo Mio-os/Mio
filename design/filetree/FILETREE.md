@@ -155,7 +155,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── DayNightTrack.kt · 时钟卡轨道 + 滑块：左段 primary 渐变/右段 onSurface 12% + 滑块 1s easeOutCubic 插值/跨段瞬移（SnapThreshold）+ 呼吸光晕（primary 25%）+ 日/月图标弹跳切换 + 随动当前时间（8sp tnum 挂滑块正下方、夹取全程在轨道内；轨道区 46dp）；随动小字拆 DayThumbTimeText（BoxScope 扩展，自测宽）
 │   │       │   │   ├── FocuslessScrimDialog.kt · 无抢焦点弹窗壳（2026-11-13 输入态保键盘案）：focusless `Popup` + 全屏遮罩（点遮罩 = 关）+ 居中内容（内容层自吞点按防误关）；本版 Compose `DialogProperties` 无 decorative ⇒ Dialog/AlertDialog 窗口必抢焦点必收键盘，输入态要保键盘的弹窗（思考档位/后台中心二级窗/子代理删除确认）统一换本壳；返回键收不到，由各宿主 BackHandler 兜「先关弹窗」
 │   │       │   │   ├── InertSheetDragHandle.kt · sheet 拖拽把手（2026-11-13 三拍「还原」，用户令）：外观/按压反馈照 M3 原装——32×4 横条（onSurfaceVariant）+ 上下各 22dp 留白 + 按压白块（bounded ripple，宿主 = 全宽 × 48dp 把手区，与 M3 包装层 clickable 同构）；**只删两行为不还原**：长按 tooltip（占位）与点按收面板（onClick 空操作）；把手不拦截拖动 ⇒ 下滑收面板照常；附件面板与消息「更多」面板共用
-│   │       │   │   ├── ShellApprovalDialog.kt · workenv_shell 审批弹窗（M2方案 §3.5：消费闸门 pending 队首〔不按会话过滤 = 知情项〕；AlertDialog back/外点禁用**必须显式三选一**〔工具 invoke 正挂 CompletableDeferred 等 resolve〕——拒绝（error 色 DENY）/ 放行本会话（ALLOW_PROCESS，键 envId:toolName 杀进程复位）/ 仅放行此条（ALLOW）；命令原文等宽字体可选中 200dp 超高内滚；ephemeral 不落消息库；无状态纯组件，接线已落地 = ChatScreen ShellApprovalMount collect 闸门队首弹本件；@Preview）
+│   │       │   │   ├── ShellApprovalDialog.kt · 当前根会话的单次工具确认弹窗
 │   │       │   │   └── NoRippleClickable.kt · 无水波纹点击 Modifier 扩展（internal，AssistantSwitcher 消费）
 │   │       │   ├── composer/        · 输入栏
 │   │       │   │   ├── AttachSheet.kt · 附件短 sheet（主面四按钮：相机/图库/文件/**应用内**〔#84 复用选择器〕，选完即收；同一 ModalBottomSheet 内主面 ↔ 选择器内容互换，进应用内先扫真相目录；**2026-11-13 dragHandle = null + InertSheetDragHandle 补位**（M3 默认把手按压发亮/长按 tooltip/点按收面板退役）；配置区已迁配置盒锚定菜单 + 整页路由；选取器三件套 rememberAttachPickers 住本件）
@@ -163,6 +163,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── InAppFilesPicker.kt · 应用内附件选择器（#84：单一 LazyVerticalGrid——图片 3 列缩略图格 + 文件整行 span 3，点格切换选中〔角标勾〕，底部「添加 (N)」确认回调）：复用 = part 直接引用原文件 url 零拷贝；缩略图 model 用本地绝对路径（绕开落库 url 百分号转义态）
 │   │       │   │   ├── ModelChipMenu.kt · 【2026-11-13 收口 AppPopover：单击 toggle、菜单无焦点、外点/二次点与返回键归收口件】底部行左侧模型 chip（回归原样式——32dp 热区圆 + 品牌图标/通用占位，无箭头无文字）：**单击 → 直接弹 ModelSelectMenu（2026-11-13 两叉退役：思考入口已在长按配置盒，不再借道 chip）**；菜单 focusless（键盘在场不收、浮输入框上方）+ 本件 BackHandler 兜「先关菜单」
 │   │       │   │   ├── ThinkingLevelDialog.kt · 思考档位弹窗（2026-11-05 旧样式恢复：居中卡 + 公共 ThinkingLevelSlider +「完成」，点档即写回模型、不关窗可连续调；**2026-11-13 换 FocuslessScrimDialog 壳：不抢焦点、键盘在场不收**）——chip 思考叉与配置菜单「思考」行共用（窄盒版 ThinkingLevelMenu 已退役）
+│   │       │   │   ├── ChatPermissions.kt · 会话权限状态与确认、审批弹窗接线
+│   │       │   │   ├── ConfigBoxPermissionMenu.kt · 会话配置权限二级菜单
 │   │       │   │   ├── ConfigBoxMenu.kt · 【2026-11-13 宿主 Box → AppPopover(expanded=open)：主菜单/执行模式二级盒统一无焦点、外点与返回归收口件】配置菜单宿主（去按钮化：ConfigBoxMenus——开合态外部驱动〔ComposerBar 持有，长按手势选择器松手落配置置 true〕）：锚定主菜单六行（思考/工具/记忆/绑定/执行模式/压缩，行 = 图标+标题+当前值摘要）+ 思考二级 = ThinkingLevelDialog 旧版弹窗 + 执行模式二级盒（自由/流程对勾即写即收 + 流程图行进整页）；二级态本件自持
 │   │       │   │   ├── ConfigBoxRows.kt · 配置盒菜单行 + 五个值摘要（ConfigBoxRow：图标+标题+右对齐值；thinking/binding/runMode/tools/compress 摘要——原 ConfigTiles 同口径，2026-11-05 自 ConfigBoxMenu 拆出守 300 硬门）
 │   │       │   │   ├── ToolsDetailPage.kt · 工具页内容体（2026-11-05 整页化：ToolsDetailBody 单页只剩本地工具——勾选 = 常驻、不勾 = 沉池子靠搜索；内容由 app 薄壳 slot 注入，宿主 = SessionConfigScreen）
@@ -1093,6 +1095,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── RegexGroup.kt       · 全局正则组（RegexGroup id/name/scriptCount；组概念仅 GLOBAL 作用域，成员走 regex_scripts.group_id，删组级联删脚本）
 │   │       ├── ChatSession.kt      · 会话（id/标题 + assistantId/modelId/时间戳 + pinned 置顶 + parentSessionId 父会话标记〔子代理真会话〕+ originMessageId 出生锚〔行随消息存亡，null=无锚永生〕+ config 会话配置快照〔#47 v38：创建瞬间读助手当时值整包定型冻结、助手后改不回溯；null=新聊天未落库态〕+ **sessionType（MAIN/SUBAGENT/MEMORY/AUTO，v39 显式列）/ depth（主 0、直接子 1）**；id 一律完整 UUID v4、无 sub- 前缀）
 │   │       ├── Automation.kt       · 自动化领域模型（**2026-11-10 收口三轴**：AutomationTask = triggers **集合**〔多选 OR〕/anchorType-anchorId 范围〔SESSION=schedule_* 工具内部形态，UI 不暴露〕/execution/modelId-presetId-toolGroups **三件套**〔空 = 跟随锚〕/enabled/nextFireAt；AutomationRun：sessionId/status/usage〔fan-out 逐目标各一条〕；AutomationTrigger 密封族 = At/After/Every/Daily/Weekly/Cron + **Rounds(每N轮)**〔Event 族退役〕；**ExecutionKind DELIVER|CHILD 两形态**〔MEMORY 退役——记忆沉淀 = 子代理 + 配方，按任务 id 注册 runner，CHILD 派发命中即走；ReturnPolicy 死轴整体删除〕；AutomationKind SYSTEM|USER；AutomationEvent 常量 = turn_finished〔Rounds 轮次信号〕+ job_finished〔保留未接线〕）
+│   │       ├── SessionPermission.kt · 档位、存储状态和工具访问类别
 │   │       ├── SessionConfig.kt    · 会话配置快照（#47 助手=类/会话=实例）：注入模式 + 本地工具/MCP 勾组 + 绑定四件 + 压缩四件 + 知识库/工作环境/生图软引用 + **runMode 执行模式 / flowId 流程图软引用（#65 M0；D5 铁律键——两键互不推导）** + chatModelId（全局默认聊天模型：只在 GLOBAL 种子有语义，新建助手物化进 assistant.modelId，applyTo/of 不含）；**采样键 temperature/topP 已随 #70 D11 归模型级退役 + memoryAuto/memoryModelId 已随自动化 v2 退役（2026-11-09：启停 = 任务 Switch、沉淀模型 = 任务三件套；旧 JSON 键读侧 ignoreUnknownKeys 静默忽略）**；身份字段不入、modelId 走 session.model_id 独立列（创建拷贝）；`of(assistant)` = 创建定型唯一入口（#65 两键全键拷入）；死引用读时过滤；方案 → design/功能/会话配置快照化/方案.md
 │   │       ├── SessionTimeline.kt   · 会话时间线读取结果：messages=当前选中路径 + versions=每 id→同轮全版本 id；单事务一次读返回体（同快照，杜绝版本图脏读）
 │   │       ├── ChatVideoInput.kt   · 百炼与方舟连接模板、官方端点和模型视频能力判定、绑定 URL 的模型覆盖设置
@@ -1192,11 +1195,11 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── Tool.kt         · 单个工具：definition(ToolDefinition) + suspend invoke(JsonObject, ToolCallContext) → ToolResultContent
 │   │   │   │   ├── ToolExposureContext.kt · 当前生成的工具排除范围
 │   │   │   │   ├── ToolCatalog.kt · 工具目录接口（all/findByName/refreshMCP）+ **poolTools 池子**（#67 终版 + D2 + 2026-11-10 D7 退役：本地与插件工具 100% 入池——无入池开关，存在即可搜可调；MCP 按 enabled server id 过滤，refreshMCP 只收启用清单），distinctBy(name) 防撞名
+│   │   │   │   ├── SessionPermissions.kt · 会话权限门面、存储和资源状态端口
 │   │   │   │   ├── TurnIdentity.kt · 一轮生成的派发身份（sessionId/replyId/runSource/rootSessionId/goalRound）：执行体从 TurnRequest 构造、显式下传到每个工具调用；空串 sessionId = 无会话直调哨兵
 │   │   │   │   ├── ToolCallContext.kt · 一次工具调用的完整身份（tool/name/args + 会话/锚/唤醒源/根会话/goal 轮/调用 id）：派发链从 TurnIdentity 构造，随 invoke 实参进工具体——身份是数据不是环境
 │   │   │   │   ├── ToolDispatcher.kt · 工具调度：dispatch(name, args, identity, callId?) → 命中 invoke，未命中返回错误文本
 │   │   │   │   ├── McpToolRegistry.kt · MCP 工具注册表接口：connectionStates StateFlow + check/listTools/cachedTools/cachedToolCounts（按服务器计数）/invalidate + McpConnectionState(Idle/Checking/Connected/Failed)
-│   │   │   │   ├── ToolApprovalGate.kt · 工具审批闸门（M2-D2/D10）三件：ToolApprovalDecision 三选枚举（ALLOW/ALLOW_PROCESS 进程级放行记忆只住内存/DENY 回 ❌ 可读文本）+ ToolApprovalRequest 待审批卡（id/envId+toolName=放行键/displayText 命令原文/createdAt 排队）+ ToolApprovalGate 接口（pending Flow 队首弹窗、awaitApproval 挂起点=取消传播点〔停止生成即撤卡〕、resolve 已撤卡静默忽略）；**P3 起挂起点 = 分发管道（ToolApprovalHook），工具实现不再调用**；实现 = core:workenv WorkEnvApprovalGate、UI = feature:chat ShellApprovalDialog + ChatScreen ShellApprovalMount 接线
 │   │   │   │   ├── AgentHook.kt · P3 四闸契约：AgentHook（onPreStep/onRequest/onToolPreExecute/onToolPostExecute，默认放行）+ 三个决策 sealed（PreStep/Request/ToolGate）+ AgentHookBus（同步链、先拒绝者赢、post 首个替换生效、EMPTY 默认全放行）
 │   │   │   │   ├── AgentSessionContext.kt · 派发上下文（过渡期保留）：生成链已改走 TurnIdentity/ToolCallContext 显式实参，本元素只剩 CLI/直调/测试等非生成路径，生成入口不得再挂、工具体不得再读
 │   │   │   │   ├── SubagentLiveBus.kt · 子代理实时总线（真会话化 2026-10-22；修一/修三同日扩容）：live 按 subagentId 分槽（parts 步边界快照 + reasoning/text 增量缓冲 + **reasoningStartedAt 段起点**〔计时行〕+ **runningTool 执行中工具行**〔pushRunningTool：起跑 running / 结果原位转完成；步边界由快照接管〕）+ runningIds 运行集（面板状态行；手动续聊不占派发并发）；单测 SubagentLiveBusTest 4 例
@@ -1638,6 +1641,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── StartupMirror.kt · 启动指针四键 SP 镜像（internal，startup_mirror：模型/助手/会话三指针 + restoreLastSession 开关；写入=指针落盘处顺写 + Bootstrap 每次冷启权威回填；供 ChatSelection 构造期同步读首帧预填，镜像失效最坏=退回异步路径；writeAssistantAndSession 助手+会话两键单次提交，防「新助手+旧会话」错配）
 │   │   │   ├── SelectionDataStore.kt · 选中态底层读写（模型/助手/会话指针 3 键重启恢复；三 set 顺写启动镜像 + startupSnapshot()/syncStartupMirror() 镜像两口；setAssistantAndSession = 一次镜像提交 + 一次 edit{} 写双键 ⇒ DataStore 与 SP 镜像双双原子）
 │   │   │   ├── ToolDescriptionDataStore.kt · 工具描述覆盖底层读写（工具名→描述 JSON 落盘 1 键）
+│   │   │   ├── SessionPermissionDataStore.kt · 计划模式会话 ID 集合
 │   │   │   ├── ToolSettingsDataStore.kt · 工具级配置 DataStore 底层（一个工具组一类 key）：hanime_cookie / mcp_long_task_servers；D7 两键（disabled_tool_names / resident_extra_tool_names）随轴退役，残值不读不写
 │   │   │   └── di/DataStoreModule.kt · dataStoreModule：五个 DataStore 实例单例（settings 常规域 + settings 偏好域拆分单例 + selection + tool_descriptions + tool_settings；语音配置已迁入主库，不再有 voice DataStore）
 │   │   └── src/test/java/com/mine/minechat/core/datastore/AutomationRoundsStoreTest.kt · 任务与会话隔离、余量、持久化及并发领取契约。
@@ -1775,10 +1779,13 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── McpTool.kt      · 单个 MCP 工具（invoke → 按 inputSchema 对参数做类型强转后 client.callTool；字符串↔整数/数字/布尔双向，期望类型兼容 oneOf/anyOf 联合（FastMCP/Gradio 的 Optional[int] 形态，只认扁平 type 会整类漏转），转不动原样保留交 server 报错回炉）
 │   │   │   │   └── McpToolRegistryImpl.kt · McpToolRegistry 实现（connectionStates 流 + 会话/工具缓存并发表 + cachedToolCounts 按服务器计数；构造收共享 OkHttpClient 并按 base.newBuilder() 派生——读超时保持 0 仅给 GET SSE 长连接（健康静默≠掉线），抓包拦截器随之覆盖 MCP；另收 ToolSettingsRepository，longTaskOf(serverId) 供每次 tools/call 现读「长时任务运行」开关）
 │   │   │   ├── ToolCatalogImpl.kt  · 工具目录实现（本地 + **插件（PluginManager 现取——装/卸/停即变）**+ 缓存 MCP 工具 → all/findByName/refreshMCP）
+│   │   │   ├── SessionApprovalQueue.kt · 根会话单次审批队列与前台宿主
+│   │   │   ├── SessionPermissionController.kt · 会话授权、确认与在飞执行撤销
+│   │   │   ├── SessionToolPolicy.kt · 工具分类与三档准入矩阵
 │   │   │   ├── ToolDispatcherImpl.kt · 工具分发实现（**唯一执行入口 = 固定管道**）：查目录 → 策略 DENY → tools/pre-execute → invoke → post-execute → 出口 24K 截断；fail-closed 三律（未注册/DENY/ASK 无裁决；**禁用闸随 D7 于 2026-11-10 退役**）——#67：本地 100% 入池无组闸，MCP 准入靠 server 关断连清缓存兜底；**2026-11-14 B6：截断改保头保尾（头 20K + 「中段已截断」标记 + 尾 4K，总帽 24K 不变——对齐 DSH tool-result-pruner 的 head/tail 口径：尾部住着退出码/错误摘要/结论行，只保头会切掉信息密度最高的一段）**
-│   │   │   ├── ToolApprovalHook.kt · P3 审批监听器：ASK 工具统一挂 `ToolApprovalGate`（键 sessionId:toolName；无闸 = Deny）；工具实现不持闸
 │   │   │   └── di/ToolModule.kt · toolModule：single<McpToolRegistry>（共享 OkHttpClient）/AgentHookBus（审批闸）/single<ToolDispatcher>（禁用集读口 = ToolSettingsRepository.disabledToolNames 现取，D7）
 │   │   └── src/test/java/com/mine/minechat/core/tools/
+│   │       ├── SessionPermissionTest.kt · 档位、确认归属、后台边界与撤销测试
 │   │       ├── ToolIdentityTest.kt · 身份即数据回归（4 例）：dispatch 快照身份进 ToolCallContext / 空串哨兵照常进工具 / goal 工具空串可读拒且不落库 / 按身份会话落库
 │   │       ├── ToolDispatcherCapTest.kt · 出口截断契约单测（5 例，2026-10-17 新建测试源集——jupiter 三件套 + useJUnitPlatform 进 build.gradle）：短结果原样 / **超长保头保尾中段截断带说明（2026-11-14 B6：头 20K + 尾 4K 原样保留、中段换省略标记）** / 错误结果同样截断且 isError 保持 / 恰好等于上限不截断 / 图片回显 URI 原样带过不受文本截断影响（2026-10-18：result.copy 语义天然带过 images，钉死防手滑改成整包重建）
 │   │       ├── local/AgentControlToolsTest.kt · 控制面 + fork 契约单测（#72 M2 + 2026-11-09 派发统一）：list 空提示与运行态 / send 落子会话·三拒 / interrupt 真停与幂等·拒他属 / **fork 窗口选取（预算保尾至少一条 / 切口对齐用户轮 / 非文本段计零）** / **fork 真 fork 接线（窗口拷进子会话 + 任务原文直传 + 标题不污染）/ 不 fork 原文直传零拷贝**；附 FakeMessageRepository（只喂 timeline）+ FakeSessionForkRepository（记录 forkWindow 调用）
@@ -1899,8 +1906,6 @@ MineChat/  (D:\Mine\MineChat)
 │   │   └── src/
 │   │       ├── main/jniLibs/arm64-v8a/ · 原生可执行二进制五件伪装 lib*.so（librg=ripgrep 15.2.0 musl 静态 / libbusybox=busybox 1.31.0 静态〔arm64 位为 AArch32 armv8l〕/ libjq=jq 1.8.2〔**glibc 静态**——app-uid 裸 exec 必被 zygote seccomp SIGSYS 杀（set_robust_list/rseq 不在白名单），唯一正当消费形态 = proot 容器内（SIGSYS 拦截仿真 -ENOSYS），探针 jq 腿经 proot，见 NOTICE ①〕 / libproot_exec+libproot_loader=proot 5.1.107.92 Termux 自包含两件套〔exec 动态仅依 libc/liblog + loader 纯静态，M2 shell 面消费〕；**单 ABI = 只留 arm64-v8a**——x86_64 原生 Android 真机绝迹，省压缩 ≈3.96MB，缺席机降级 = Probe 判缺回 Kotlin 引擎/shell 可读错误；封装条款 ops.md §1.5，app 侧 useLegacyPackaging=true 安装期解压才可 exec；溯源 sha256 验证 = NOTICE.md）
 │   │       ├── main/java/com/mine/minechat/core/workenv/
-│   │       │   ├── approval/       · 审批闸门实现（M2方案 §3.5，M2-D2/D10；UI 消费面 feature:chat ShellApprovalDialog + ChatScreen ShellApprovalMount 接线已落地，审批链闭环）
-│   │       │   │   └── WorkEnvApprovalGate.kt · ToolApprovalGate 实现（StateFlow 挂卡队列〔到达序，队首 = 弹窗项〕+ CompletableDeferred 等待表 + 进程级放行集〔键 envId:toolName，只住内存零持久化杀进程复位〕；awaitApproval 放行集命中直通不挂卡、挂起点 = 取消传播点 finally 必撤卡〔弹卡即撤〕；resolve 未知 id 静默忽略）
 │   │       │   ├── filecore/       · L0 纯 Kotlin 文件沙箱
 │   │       │   │   ├── WorkEnvLimits.kt · 限额常量唯一权威（读 512K〔转发 core:model WORKENV_READ_MAX_BYTES——domain 接口默认参数引用它〕/写 2M〔**AI 侧 only**〕/**编辑器写 64M `EDITOR_WRITE_MAX_BYTES`——与 AI 写入是两把尺子：AI 几千字就够，用户改 10MB 日志是正常需求，用 2M 卡住等于"能打开不能存"**/列表 500/搜索 100/行 200 字/导入·导出 20M/grep 跳文件 512K/rg 超时 15s/探测 3s；改数字 = 改产品口径先过方案 §1 D6）
 │   │       │   │   ├── PathGuard.kt · 路径守卫（一切相对路径唯一闸：空串/绝对路径/前导斜杠拒、反斜杠归一、canonical + 前缀 + separator 校验——拒 .. 逃逸与同前缀兄弟目录欺骗；违规返回 null 不抛）
@@ -1954,12 +1959,12 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── BgResultText.kt · 后台作业状态、结果通知与日志切片的工具文案
 │   │       │   │   ├── BackgroundJobCenterImpl.kt · 发布后台作业快照，读取作业日志并转发取消请求
 │   │       │   │   └── WorkEnvTools.kt · workenvTools(engine, selection, assistantRepo, sessionRepo, events) 聚合函数（app ToolCatalog 唯一装配口，照 knowledgeTools 先例；十四实例共享同一 ctx，events 透传 ctx 供 bg_run 终态投事件）
+│   │       │   ├── WorkEnvPermissionEnvironment.kt · 工作区范围及设备授权状态
 │   │       │   ├── WorkEnvEngine.kt · 工作区与容器执行门面，持有后台作业注册表和应用私有 jobs 目录
 │   │       │   ├── WorkEnvRepositoryImpl.kt · WorkEnvRepository 实现（Store 阻塞文件操作统一包 Dispatchers.IO；setRootfsId/getRootfsId 容器绑定两腿同 IO 调度；**引擎惰性**：构造收 `() -> WorkEnvEngine` + by lazy，次构造直收引擎给单测）
 │   │       │   ├── WorkEnvFileRepositoryImpl.kt · WorkEnvFileRepository 实现（用户侧 null/false 契约唯一收敛点：io(op){}——CancellationException 先重抛、其余异常收敛 null/false 并落 MineLog.w（TAG=WorkEnvRepo + 操作名）；delete/createEntry 收敛 Boolean、stats 兜零值、capabilities suspend+IO 调度（首调真 exec 多枚））
 │   │       │   └── di/WorkEnvModule.kt · workenvModule：WorkEnvEngine(androidContext()) 单例 + 三 domain 接口绑定（WorkEnvRepository〔`WorkEnvRepositoryImpl { get() }` 引擎惰性〕/ WorkEnvFileRepository / LinuxEnvRepository〔engine.linuxEnv 门面〕）+ ToolApprovalGate 单例（WorkEnvApprovalGate，workenv_shell 与 T17 弹窗 UI 消费同一实例）+ BackgroundJobCenter 单例（#70，feature:chat 后台中心消费）；AI 工具面 workenvTools 在 app ToolCatalog 现场组——工具实例持运行期选择态，对齐 knowledgeTools 先例
 │   │       ├── test/java/com/mine/minechat/core/workenv/ · JVM 单测 28 文件 182 例（JUnit5 + @TempDir + 中文反引号名；含 BackgroundJobRegistryTest 13 例〔启动即回/完成落盘/失败可读/超时保留部分输出/未知 null/截断透传/取消转 cancelled/取消已结束幂等/取消未知 null/状态流快照 + 多作业全量 + onSettled 三终态回调（完成/失败/取消）〕+ BgResultTextTest 8 例 + WorkEnvBgRunToolTest 3 例〔终态→事件映射：完成投 FINISHED/失败投 FAILED/取消与运行不投〕+ ShellSessionManagerTest 忙会话不被 TTL 收割；动 filecore/probe/store/linuxenv/approval/tool 语义必须跑 :core:workenv:testDebugUnitTest）
-│   │           ├── approval/WorkEnvApprovalGateTest.kt · 审批闸门 5 例（挂卡 ALLOW 判定返回且 finally 撤卡/DENY 返回拒绝/ALLOW_PROCESS 记忆放行同键直通不挂卡/放行键按 envId+toolName 隔离异工具照常挂卡/取消传播撤卡+撤卡后 resolve 静默忽略）
 │   │           ├── filecore/PathGuardTest.kt · 路径守卫 8 例（正常解析/嵌套不存在也可解析/.. 逃逸/绝对路径两形态/空串纯点/同前缀兄弟欺骗/反斜杠归一/符号链接逃逸——Windows 无权限即跳过，真机语义归红队验收）
 │   │           ├── filecore/GlobMatcherTest.kt · glob 翻译 6 例（basename 任意深度/含斜杠全路径/** 匹配零层/单星不跨段+问号恰一字符/花括号可读拒绝/空模式拒绝+正则元字符字面转义）
 │   │           ├── filecore/EditPatcherTest.kt · 精确替换 6 例（唯一替换/空 old_text 拒并指引 write_file/零匹配/多匹配报数 3/replaceAll 全替/不重叠计数 aa 在 aaa 只算一次）
@@ -2120,6 +2125,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── MappersModel.kt     · Model↔ModelEntity 映射（Mappers.kt 守 300 行硬门，Model 段独立成本文件；含 contextTokens + 采样双件 temperature/topP 双向直通〔#70 D11〕 + wire_id 空串防御回退主键 + modalities 逗号列表解析）
 │   │       ├── MappersCodec.kt     · 库列 JSON 编解码 codec（自 Mappers.kt 拆出守 300 硬门）：toJsonArrayString/fromJsonArrayString（列表列）+ **parseArgsColumn（mcp_server.args 宽容读：JSON 数组优先、旧逗号格式回退切分，2026-11-03——与 modalities 不同源：那是枚举 name 恒无逗号，参数是自由文本）** + columnStringFor/putColumn（思考三协议列）+ **toColumnString/configFromColumn（session.config 会话快照列：整包编码、坏 JSON 回退 null + 哨兵 W，行不丢）**；消费方 = Mappers.kt 与 TavernMappers.kt 同包 internal 互见
 │   │       ├── TavernMappers.kt    · ST 组装管线实体↔领域模型映射（Preset/WorldBook/Regex；值对象 JSON 列 + 枚举↔整数·名称 + modelParams @Serializable 编解码；WorldBookEntry 全字段直通含 caseSensitive/matchWholeWords）
+│   │       ├── SessionPermissionStoreImpl.kt · 会话权限配置持久化适配器
 │   │       ├── SelectionStoreImpl.kt · 选中态实现（委托 SelectionDataStore：DataStore 权威源 + SP 启动镜像两口直透；setAssistantAndSession 直透）
 │   │       ├── SettingsRepositoryImpl.kt · 个性化设置实现（settings DataStore 两域分仓委托：常规域走 SettingsDataStore、偏好域走 PreferenceSettingsDataStore〔2026-10-14 拆分〕；四个 Snapshot 口直透各自镜像快照）
 │   │       ├── ProviderRepositoryImpl.kt · 提供商 Room 实现（**providers 流只出 `kind=MODEL`**——语音渠道由语音仓直接走 DAO，永不进这条流；upsert 保留库内 kind 与 sort_order，种类是身份不可改；delete 在事务内删提供商〔模型随 FK 级联〕+ 调 AssistantDao.clearOrphanModelRefs 清助手侧悬空软引用——级联碰不到无 FK 的列）
@@ -2420,6 +2426,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── 提供商页面.md             · ★ 提供商详情成品实现（SettingsTabsPage 两页签 + 底栏 `[圆·药丸·圆]`：配置=测连接/保存、模型=获取/添加；连接测试最小请求；状态与文件索引）
 │   │   ├── 配置面板实现.md           · ★ 配置弹窗成品实现（三级页：主格栅七块 / 长按思考进详情〔档位·档位表·模板·预览〕/ 参数页；页宿主滑动与高度纪律、七块的点击与写入形态、写入尺子一览、测试地图）
 │   │   ├── 后台中心实现.md           · ★ 后台中心成品实现（聊天页右上角入口两形态 + 徽章口径 + 三行菜单与状态列规则；三弹窗：子代理/后台任务/记忆沉淀〔**2026-11-09 面板分家：列本会话 MEMORY 沉淀子会话（公共 MemorySessionList 平铺会话列表，点行进子会话页），run 账本行退役**；无全局块·无状态行·无重试〕；数据源与重试归属）
+│   │   ├── Harness会话权限实现.md · 会话权限成品规则与真机验收清单
 │   │   ├── 自动化任务实现.md · 触发来源、沉淀范围、轮次游标与 CRON 计划时间。
 │   │   ├── 工作环境实现.md           · ★ WorkEnv 成品实现（文件面 L0/L1 + Linux 面 L2 + 多容器 M3 现在形：三层能力 / 目录树即真相·两级绑定 / 容器登记表与安装链 / proot 执行链·绑定解析 / 审批闸门 / 十三件套工具（含 T1 后台作业四件套 bg_run/status/output/cancel：唯一注册表·独立通道·cancel·完成时落盘 bg/）/ UI 三页 / 护栏知情项 / 文件索引）
 │   │   ├── 技能实现.md               · ★ Skill 成品实现（2026-11-10：全局文件资产 filesDir/skills + Agent Skills 开放标准宽容子集 / 三条通道——skill 工具宿主直读 L2、workenv skills/ 第三根 L3 读写、proot /skills bind 脚本原地执行 / 模块与接线 / 安全模型〔审批+围栏，技能无安装门与插件分界〕/ 后续增量 T6.4）

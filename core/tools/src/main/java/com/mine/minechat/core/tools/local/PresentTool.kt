@@ -60,7 +60,7 @@ class PresentTool(
         val description = arguments["description"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         if (description.isEmpty()) return ToolResultContent("❌ 缺少参数 description。", isError = true)
         // 路径三形态复用 read_image 的解析（file:// 双回退 / 绝对 / bases 相对）
-        val file = resolveImageFile(path, basesFor(call.sessionId))
+        val file = resolvePermittedImage(path, basesFor(call.sessionId), call)
             ?: return ToolResultContent("❌ 文件不存在：$path（工作区相对路径、file:// URI 或绝对路径）", isError = true)
         return ToolResultContent(
             text = "✅ 已交付：${file.name}（$description）——交付卡已展示给用户，可点开查看。",

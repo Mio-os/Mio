@@ -8,6 +8,10 @@ import com.mine.minechat.core.domain.tool.AgentEventBus
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.WorkEnvExtension
 import com.mine.minechat.core.workenv.WorkEnvEngine
+import com.mine.minechat.core.workenv.permissionEnvironment
+import com.mine.minechat.core.domain.tool.ToolCallContext
+import com.mine.minechat.core.model.SessionPermission
+import com.mine.minechat.core.model.SessionStorageAccess
 import com.mine.minechat.core.workenv.filecore.RootResolver
 import com.mine.minechat.core.workenv.filecore.WorkEnvFileException
 import com.mine.minechat.core.workenv.linuxenv.WorkEnvShellException
@@ -41,6 +45,8 @@ class WorkEnvToolContext(
             val envName: String,
             val external: File? = null,
             val externalError: String? = null,
+            val environment: com.mine.minechat.core.domain.tool.PermissionEnvironment =
+                com.mine.minechat.core.domain.tool.PermissionEnvironment(),
         ) : Root
 
         data class Err(val content: ToolResultContent) : Root
@@ -63,7 +69,19 @@ class WorkEnvToolContext(
             ?: return Root.Err(err("绑定的工作环境已删除，请在会话工具设置中重新绑定。"))
         val roots = engine.roots(workenvId)
             ?: return Root.Err(err("绑定的工作环境已删除，请在会话工具设置中重新绑定。"))
-        return Root.Ok(workenvId, roots.workspace, env.name, roots.external, roots.externalError)
+        return Root.Ok(workenvId, roots.workspace, env.name, roots.external, roots.externalError, roots.permissionEnvironment(workenvId))
+    }
+
+    suspend fun resolveRoot(call: ToolCallContext, shell: Boolean = false): Root {
+        val root = resolveRoot(call.sessionId)
+        if (root !is Root.Ok) return root
+        val environment = root.environment
+        if (call.permissionEnvironment != null && call.permissionEnvironment != environment) {
+            return Root.Err(err("工作区授权已变更，请重新发起操作。"))
+        }
+        if (environment.storage != SessionStorageAccess.SHARED || call.permission == SessionPermission.FULL) return root
+        val message = "当前会话权限不允许访问共享存储根。"
+        return if (shell) Root.Err(err(message)) else root.copy(external = null, externalError = message)
     }
 
     // 三根路径解析：默认 workspace，`ext/...` 走外部，`skills/...` 走全局技能根；外部不可用 = 可读错误

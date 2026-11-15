@@ -34,6 +34,7 @@ class WorkEnvGlobTool(
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
+        access = com.mine.minechat.core.model.ToolAccess.READ,
         description = "按 glob 模式查找工作环境中的文件：模式不含斜杠 = 匹配文件名（任意深度），" +
             "含斜杠 = 匹配完整相对路径；支持双星（跨层级）、单星（层内）、问号（单字符），" +
             "不支持花括号多选。最多返回 ${WorkEnvLimits.LIST_MAX_ENTRIES} 条。",
@@ -54,7 +55,7 @@ class WorkEnvGlobTool(
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
         ctx.run {
-            when (val root = ctx.resolveRoot(call.sessionId)) {
+            when (val root = ctx.resolveRoot(call)) {
                 is WorkEnvToolContext.Root.Err -> root.content
                 is WorkEnvToolContext.Root.Ok -> {
                     val pattern = str(arguments, "pattern") ?: return@run err("缺少模式参数 pattern。")
@@ -92,6 +93,7 @@ class WorkEnvGrepTool(
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
+        access = com.mine.minechat.core.model.ToolAccess.READ,
         description = "按正则搜索工作环境文件内容。output_mode：content（缺省）=「路径:行号: 行内容」；" +
             "files_with_matches = 去重文件路径清单；count = 每文件命中数（路径: N）。" +
             "context / context_before / context_after 给命中行附上下文（仅 content 模式）；" +
@@ -131,7 +133,7 @@ class WorkEnvGrepTool(
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
         ctx.run {
-            when (val root = ctx.resolveRoot(call.sessionId)) {
+            when (val root = ctx.resolveRoot(call)) {
                 is WorkEnvToolContext.Root.Err -> root.content
                 is WorkEnvToolContext.Root.Ok -> {
                     val pattern = str(arguments, "pattern") ?: return@run err("缺少模式参数 pattern。")

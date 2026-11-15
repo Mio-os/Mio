@@ -24,6 +24,7 @@ class WorkEnvDeleteFileTool(
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
+        access = com.mine.minechat.core.model.ToolAccess.CHANGE,
         description = "删除工作环境中的文件或目录：目录会连同其下全部内容递归删除，返回删除的条目数。" +
             "操作不可恢复，请确认路径。",
         inputSchema = buildJsonObject {
@@ -48,7 +49,7 @@ class WorkEnvDeleteFileTool(
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
         ctx.run {
-            when (val root = ctx.resolveRoot(call.sessionId)) {
+            when (val root = ctx.resolveRoot(call)) {
                 is WorkEnvToolContext.Root.Err -> root.content
                 is WorkEnvToolContext.Root.Ok -> {
                     val path = str(arguments, "path") ?: return@run err("缺少路径参数 path。")
@@ -72,6 +73,7 @@ class WorkEnvMoveFileTool(
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
+        access = com.mine.minechat.core.model.ToolAccess.CHANGE,
         description = "移动或重命名工作环境中的文件/目录：目标路径已存在时会拒绝（不覆盖），" +
             "目标父目录不存在会自动创建。",
         inputSchema = buildJsonObject {
@@ -103,7 +105,7 @@ class WorkEnvMoveFileTool(
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
         ctx.run {
-            when (val root = ctx.resolveRoot(call.sessionId)) {
+            when (val root = ctx.resolveRoot(call)) {
                 is WorkEnvToolContext.Root.Err -> root.content
                 is WorkEnvToolContext.Root.Ok -> {
                     val source = str(arguments, "source") ?: return@run err("缺少源路径参数 source。")

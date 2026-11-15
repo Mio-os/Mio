@@ -165,6 +165,7 @@ val chatModule = module {
     // 富内容装载期预恢复：磁盘快照态先于组合回填协调器 + 视口位图预解码；开关全关时读一次偏好即退出。
     single { RichContentPreheat(get(), get()) }
     // speech 传 Lazy：VM 构造不再解析 SpeechService（它摸 cacheDir + DataStore）
+    viewModel { com.mine.minechat.feature.chat.composer.ChatPermissionsViewModel(get()) }
     viewModel { ChatViewModel(get(), speech = lazy { get() }, profiles = get()) }
     viewModelOf(::ChatDrawerViewModel)
     // 后台中心 VM：右上角入口三分区（子代理/后台作业/沉淀）三源合一

@@ -19,7 +19,13 @@ import kotlinx.serialization.json.JsonObject
 class ToolDispatcherImpl(
     private val catalog: ToolCatalog,
     private val hooks: AgentHookBus = AgentHookBus.EMPTY,
+    private val permissions: SessionPermissionController? = null,
 ) : ToolDispatcher {
+
+    override suspend fun filterOffers(
+        identity: TurnIdentity,
+        definitions: List<com.mine.minechat.core.model.ToolDefinition>,
+    ): List<com.mine.minechat.core.model.ToolDefinition> = permissions?.filterOffers(identity, definitions) ?: definitions
 
     override suspend fun dispatch(
         name: String,
@@ -29,7 +35,10 @@ class ToolDispatcherImpl(
     ): ToolResultContent {
         if (name in excludedToolNames()) return denied("本轮搜索来源不提供 '$name'")
         if (name.isBlank()) return denied("本次 tool_call 未返回工具名 name")
+        if (identity.offeredToolNames?.contains(name) == false) return denied("当前运行未声明此工具")
+        if (name in com.mine.minechat.core.domain.tool.excludedToolNames()) return denied("当前运行未启用此工具")
         val tool = catalog.findByName(name) ?: return denied("未注册工具 '$name'（fail-closed 拒绝）")
+        if (permissions != null && !tool.isAvailable()) return denied("此工具当前不可用")
         if (tool.definition.approval == ToolApprovalPolicy.DENY) return denied("策略禁止工具 '$name'")
 
         val context = ToolCallContext(
@@ -42,18 +51,24 @@ class ToolDispatcherImpl(
             rootSessionId = identity.rootSessionId,
             goalRound = identity.goalRound,
             toolScopeId = identity.toolScopeId,
+            permissionGrantId = identity.permissionGrantId,
+            interactiveDelegation = identity.interactiveDelegation,
             callId = callId,
         )
         val decision = hooks.toolPreExecute(context)
         if (decision is ToolGateDecision.Deny) return denied(decision.reason)
         // ASK 而管道无人裁决 ⇒ 闸缺失/监听器缺失：一律拒绝，绝不静默放行
-        if (tool.definition.approval == ToolApprovalPolicy.ASK && decision == null) {
+        if (permissions == null && tool.definition.approval == ToolApprovalPolicy.ASK && decision == null) {
             return denied("工具 '$name' 需要审批，但没有可用的审批决策（fail-closed 拒绝）")
         }
 
+        return permissions?.execute(context, ::invoke) ?: invoke(context)
+    }
+
+    private suspend fun invoke(context: ToolCallContext): ToolResultContent {
         // ⚠ 不能用 runCatching：会连 CancellationException 一起吞，把用户取消改写成工具错误。
         val result = try {
-            tool.invoke(arguments, context)
+            context.tool.invoke(context.arguments, context)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {

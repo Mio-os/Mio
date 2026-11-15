@@ -23,6 +23,8 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
     // 启动后台子代理：返回 jobId（= 子会话 id）或可读失败原因。
     // forkSourceSessionId + forkMessageIds 非空 = 真 fork：开子后先把父会话窗口按消息树结构拷进来。
     suspend fun start(
+        permissionGrantId: String? = null,
+        interactiveDelegation: Boolean = false,
         task: String,
         title: String?,
         sessionId: String,
@@ -68,6 +70,8 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
         val accepted = deps.turns?.start(
             SessionTurnRequest(
                 sessionId = childId,
+                permissionGrantId = permissionGrantId,
+                interactiveDelegation = interactiveDelegation,
                 input = listOf(ChatMessagePart.Text(task)),
                 modelId = modelId,
                 onDelta = { parts -> deps.live?.pushSteps(childId, parts) },

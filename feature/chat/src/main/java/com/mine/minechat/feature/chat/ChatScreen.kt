@@ -25,7 +25,6 @@ import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.domain.task.TaskModelResolver
-import com.mine.minechat.core.domain.tool.ToolApprovalGate
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.SidebarMode
@@ -37,7 +36,7 @@ import com.mine.minechat.feature.chat.component.LocalFlowRuns
 import com.mine.minechat.feature.chat.component.LocalFlowTranscriptDisplay
 import com.mine.minechat.feature.chat.component.rememberSessionFlowRuns
 import com.mine.minechat.feature.chat.component.ChatScreenFrame
-import com.mine.minechat.feature.chat.component.ShellApprovalDialog
+import com.mine.minechat.feature.chat.composer.ChatPermissions
 import com.mine.minechat.feature.chat.composer.ContextRingData
 import com.mine.minechat.feature.chat.composer.QueueCard
 import com.mine.minechat.feature.chat.composer.TodoCard
@@ -207,6 +206,7 @@ fun ChatScreen(
         }
     }
     val flowRuns = rememberSessionFlowRuns(uiState.sessionId)
+    val permissions = ChatPermissions(uiState.sessionId.orEmpty(), enabled = onSessionSelect == null)
     CompositionLocalProvider(
         LocalFlowRuns provides flowRuns,
         LocalFlowTranscriptDisplay provides bundles.displayConfig,
@@ -225,7 +225,7 @@ fun ChatScreen(
             },
         ) {
             ChatScaffoldContent(
-                uiState = uiState, composer = composer,
+                uiState = uiState, composer = composer.copy(permissions = permissions),
                 displayConfig = bundles.displayConfig, skin = displaySkin,
                 macroEvaluator = bundles.macroEvaluator, savedScroll = viewModel.sessionScrolls,
                 onMenuClick = { scope.launch { drawerState.open() } },
@@ -244,9 +244,6 @@ fun ChatScreen(
         }
     }
 
-    // Shell 审批卡：pending 队首弹窗，三选回落 gate resolve
-    ShellApprovalMount()
-
     // 模型提问卡（#72 M4）：QuestionBus pending 队首弹窗，作答回落 bus resolve
     AskUserMount()
 
@@ -255,19 +252,6 @@ fun ChatScreen(
 
     // 富内容激活层：全局唯一活 WebView 全屏覆盖，挂根处随激活态显隐
     RichContentActivationLayer(host = richHost)
-}
-
-// Shell 审批卡挂载点：collect 进程级 ToolApprovalGate 的 pending 队列（Koin 单例，与 workenv_shell 工具挂起点同一实例），
-// 队首 = 展示项，resolve 一张自动顶上下一张。不按会话过滤 = 方案知情项；dismiss 语义归弹窗本体（必须显式三选一）。
-@Composable
-private fun ShellApprovalMount(gate: ToolApprovalGate = koinInject()) {
-    val pending by gate.pending.collectAsStateWithLifecycle(initialValue = emptyList())
-    pending.firstOrNull()?.let { request ->
-        ShellApprovalDialog(
-            request = request,
-            onDecision = { decision -> gate.resolve(request.id, decision) },
-        )
-    }
 }
 
 // 模型提问卡挂载点（#72 M4）：collect 进程级 QuestionBus 的 pending 队列，队首弹窗、作答自动顶上下一张；

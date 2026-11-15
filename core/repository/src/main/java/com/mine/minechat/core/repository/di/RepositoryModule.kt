@@ -84,6 +84,9 @@ val repositoryModule = module {
     single<ModelRepository> { ModelRepositoryImpl(get(), get(), get(), RoomTransactionRunner(get())) }
     single<AssistantRepository> { AssistantRepositoryImpl(get(), get(), get(), get(), get(), get()) }
     single<ConfigRepository> { ConfigRepositoryImpl(configDao = get()) }
+    single<com.mine.minechat.core.domain.tool.SessionPermissionStore> {
+        com.mine.minechat.core.repository.SessionPermissionStoreImpl(get())
+    }
     single<SessionRepository> { SessionRepositoryImpl(get(), get(), get(), RoomTransactionRunner(get())) }
     // 会话分叉/窗口 fork（2026-11-09 派发统一）：侧边栏「创建分支」与子代理派发共用
     single<SessionForkRepository> { SessionForker(get(), get(), get(), get(), RoomTransactionRunner(get())) }

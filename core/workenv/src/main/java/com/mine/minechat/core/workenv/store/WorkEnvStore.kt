@@ -16,6 +16,7 @@ import java.util.UUID
 class WorkEnvStore(private val baseDir: File) {
 
     private val trigger = MutableStateFlow(0)
+    internal val changes: Flow<Int> = trigger
 
     // 全部工作区，createdAt 排序（新在下）
     val workEnvs: Flow<List<WorkEnv>> =

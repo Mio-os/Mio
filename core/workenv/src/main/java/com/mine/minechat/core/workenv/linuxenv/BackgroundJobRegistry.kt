@@ -30,6 +30,7 @@ data class BackgroundJob(
     val error: String?,
     val finishedAt: Long?,
     val truncated: Boolean,
+    val sessionId: String = "",
 ) {
     internal fun readOutput(): String = try {
         outputFile.readText()
@@ -67,6 +68,7 @@ class BackgroundJobRegistry(
         command: String,
         outputFile: (jobId: String) -> File,
         onSettled: ((BackgroundJob) -> Unit)? = null,
+        sessionId: String = "",
         execute: suspend () -> ShellResult,
     ): BackgroundJob {
         val id = "bg-" + UUID.randomUUID().toString().take(8)
@@ -74,6 +76,7 @@ class BackgroundJobRegistry(
         val job = BackgroundJob(
             id = id,
             envId = envId,
+            sessionId = sessionId,
             command = command,
             startedAt = now(),
             state = BackgroundJobState.RUNNING,
