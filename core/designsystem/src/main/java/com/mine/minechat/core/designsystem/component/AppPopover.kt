@@ -93,15 +93,18 @@ fun AppPopover(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    if (expanded) {
-        // Preview / 无 Activity 宿主下没有返回键派发者：跳过注册而不是崩（真实宿主恒有）。
-        if (LocalOnBackPressedDispatcherOwner.current != null) {
-            BackHandler(onBack = onDismiss)
+    // Popup 会在宿主布局生成零尺寸节点。收进同一个 Box，避免开合改变外层 Row 的子项间距。
+    Box(modifier = modifier) {
+        if (expanded) {
+            // Preview 没有返回键派发者时跳过注册。
+            if (LocalOnBackPressedDispatcherOwner.current != null) {
+                BackHandler(onBack = onDismiss)
+            }
+            // 先挂拦截层，后挂内容中的菜单，保证菜单在拦截层之上。
+            PopoverScrim(onDismiss = onDismiss)
         }
-        // 拦截层必须先于内容组合：Popup 窗口按加入顺序叠放，内容里的菜单因此压在拦截层之上。
-        PopoverScrim(onDismiss = onDismiss)
+        content()
     }
-    Box(modifier = modifier, content = content)
 }
 
 // 全屏透明拦截层：无焦点，点按即收。窗口尺寸由 fillMaxSize 撑满（与 FocuslessScrimDialog 同构）。

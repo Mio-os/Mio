@@ -263,6 +263,7 @@ object AppIcons {
 - **为什么拦截层不可省**：无焦点窗口收不到 `ACTION_OUTSIDE`，**Popup 的 `onDismissRequest` 在 focusless 下不触发**（`FocuslessScrimDialog` 同款实证）。只把 `expanded` 改成取反，会撞上「外部点击 dismiss 与穿透点击同帧双触发 ⇒ 收了又弹」，比原来更糟。
 - **三类浮层，焦点策略别一刀切**：① **锚点菜单** = 无焦点 + 拦截层（`AppPopover`）；② **输入对话框**（`AlertDialog` / `TextInputDialog` 等 40+ 处）= 保持可聚焦——它们的「抢焦点」就是功能本身（要拿键盘，剥掉等于打不了字）；③ **页级浮窗**（思考档位 / 后台中心二级窗）= `FocuslessScrimDialog`（无焦点 + 遮罩）。**表单下拉**（`ExposedDropdownMenuBox`）由 Material 自管开合，不在此列。
 - **锚点唯一**：菜单锚点 = `DropdownMenu` 的宿主节点；想拿整行当锚点会把菜单下移一整行（`DrawerSessionRow` 的 0 尺寸 wrapper 注释即此）。
+- **单个布局根节点**：`AppPopover` 把透明拦截层和锚点放在同一个 `Box` 内。Android Compose 的 `Popup` 会在宿主生成零尺寸节点，放到外部 `Row` 时仍会多占一份子项间距。
 - **机械闸门**：`./gradlew popoverGate`——`app/`、`feature/`、`core/` 任一文件出现 `DropdownMenu(` 必须同文件出现 `AppPopover`（`core/designsystem/component/` 豁免），否则**构建失败**；已并入 `qualityCheck`。
 - **已知取舍**：整段手势归拦截层窗口（点按与拖动都不落到背后）⇒ 浮层开着时底层既不可滚也不会被误触，与 `FocuslessScrimDialog` 同口径；这是标准菜单语义，不算副作用。
 
