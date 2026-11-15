@@ -29,7 +29,7 @@ class ServiceTurnTest {
     @Test
     fun `existing session switched to flow dispatches UI and queued sends with the resolved snapshot`() = runTest {
         val calls = mutableListOf<Pair<TurnRequest.Send, com.mine.minechat.core.model.SessionConfig?>>()
-        val stack = buildTurnStack(backgroundScope, emptyList(), flowPort = { request, _, _, resolution ->
+        val stack = buildTurnStack(backgroundScope, emptyList(), flowPort = { request, _, _, resolution, _ ->
             calls += request to resolution.session.config
         })
         val input = listOf(ChatMessagePart.Text("开始"))
@@ -55,7 +55,7 @@ class ServiceTurnTest {
         )
         val flowCalls = mutableListOf<TurnRequest.Send>()
         val stack = buildTurnStack(backgroundScope, listOf(listOf(text("自由模式回复"), done())),
-            flowPort = { request, _, _, _ -> flowCalls += request })
+            flowPort = { request, _, _, _, _ -> flowCalls += request })
         stack.sessions.afterRead = { sid ->
             stack.sessions.afterRead = null
             stack.sessions.rows[sid] = stack.sessions.rows.getValue(sid).copy(config = flow)
@@ -80,6 +80,34 @@ class ServiceTurnTest {
 
     private fun assistantRow(id: String, txt: String, parent: String? = null) =
         ChatMessage(id = id, role = ChatRole.Assistant, parts = listOf(ChatMessagePart.Text(txt)), parentId = parent)
+
+    @Test
+    fun `flow retry from user or assistant replays the original turn without deleting history`() = runTest {
+        val calls = mutableListOf<Pair<TurnRequest.Send, String?>>()
+        val stack = buildTurnStack(backgroundScope, emptyList(), flowPort = { request, _, _, _, replay ->
+            calls += request to requireNotNull(replay).replaceReplyId
+        })
+        val config = com.mine.minechat.core.model.SessionConfig(
+            runMode = com.mine.minechat.core.model.RunMode.FLOW, flowId = "test-flow",
+        )
+        stack.sessions.rows["s1"] = stack.sessions.rows.getValue("s1").copy(config = config)
+        val history = listOf(userRow("prior", "准备"), assistantRow("prior-reply", "已准备", "prior"))
+        val original = userRow("u1", "开始", "prior-reply")
+        val existing = history + listOf(original, assistantRow("a1", "旧流程结果", "u1"), userRow("later", "后续", "a1"))
+        stack.messages.rows += existing
+
+        for (target in listOf("u1", "a1", "later")) {
+            val run = stack.kernel.submit(TurnRequest.Regenerate("s1", target, replyId = "retry-$target", assistantId = "a1"))
+            runCurrent()
+            stack.kernel.await(run)
+        }
+
+        assertEquals(listOf("a1", "a1", null), calls.map { it.second })
+        assertEquals(listOf("u1", "u1", "later"), calls.map { it.first.persistedUserId })
+        assertEquals(listOf(history, history, existing.dropLast(1)), calls.map { it.first.promptHistory })
+        assertEquals(listOf(original.parts, original.parts, existing.last().parts), calls.map { it.first.input })
+        assertEquals(existing, stack.messages.rows)
+    }
 
     @Test
     fun `自持 Send：内核自己落用户行并经端口落回复`() = runTest {

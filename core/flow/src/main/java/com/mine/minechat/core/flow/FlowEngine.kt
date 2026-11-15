@@ -103,8 +103,9 @@ class FlowEngine(
         }.replace(FLOW_INPUT) { userInput ?: it.value }
 
     private companion object {
-        private val NODE_OUTPUT = Regex("""\{\{node\.([^}.]+)\.output}}""")
-        private val FLOW_INPUT = Regex("""\{\{flow\.input}}""")
+        // Android ICU 要求右花括号也显式转义，桌面 JVM 接受未转义的写法。
+        private val NODE_OUTPUT = Regex("""\{\{node\.([^}.]+)\.output\}\}""")
+        private val FLOW_INPUT = Regex("""\{\{flow\.input\}\}""")
         // 分支路由标记 [ROUTE:标签]（全角冒号容忍），剥离后才进登记簿。
         private val ROUTE_MARK = Regex("""\[\s*ROUTE\s*[:：]\s*([^\]\n]+?)\s*]""")
     }

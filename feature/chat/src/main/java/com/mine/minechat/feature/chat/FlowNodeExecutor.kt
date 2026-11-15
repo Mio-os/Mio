@@ -28,6 +28,7 @@ internal class FlowNodeExecutor(
     private val userId: String,
     private val replyId: String,
     private val retainContext: Boolean,
+    private val replaceReplyId: String?,
 ) {
     private val mainHistory = mutableListOf<ChatMessage>()
     private val totals = FlowUsageTotals()
@@ -67,6 +68,7 @@ internal class FlowNodeExecutor(
         val prompt = flowMainPrompt(id, context(history), inputText, infoResults)
         var row = FlowTaskExecution(id, node.id, node.name, inputText)
         var captured = emptyList<ChatMessagePart>()
+        var saveVersion: (suspend () -> Unit)? = null
         executions.task(runId, row)
         try {
             runner.generate(
@@ -82,15 +84,25 @@ internal class FlowNodeExecutor(
                         inputTokens = usage?.promptTokens ?: 0, outputTokens = usage?.completionTokens ?: 0)
                     if (isFinal) {
                         val (totalUsage, totalStats) = totals.snapshot()
-                        messages.appendAssistant(identity.sessionId, replyId, userId, parts, mid,
-                            totalUsage, lastUsage, totalStats, flowStartedAt, finishedAt)
-                        sessions.touch(identity.sessionId)
+                        if (replaceReplyId == null) {
+                            messages.appendAssistant(identity.sessionId, replyId, userId, parts, mid,
+                                totalUsage, lastUsage, totalStats, flowStartedAt, finishedAt)
+                            sessions.touch(identity.sessionId)
+                        } else {
+                            // runner 在失败或取消时也会回传已有正文。原回复仅在重跑成功后切换版本。
+                            saveVersion = {
+                                messages.regenerate(replaceReplyId, replyId, parts, mid,
+                                    totalUsage, lastUsage, totalStats, flowStartedAt, finishedAt)
+                                sessions.touch(identity.sessionId)
+                            }
+                        }
                     }
                 },
                 listener = FlowMainListener(listener, isFinal, id, totals),
                 scope = GenerationScope(sessionId = identity.sessionId), sessionModelId = modelId,
                 isolatedInbox = true, recordingSessionId = id.replace('/', '_'),
             )
+            saveVersion?.invoke()
             row = row.copy(status = FlowExecutionStatus.SUCCEEDED)
             executions.task(runId, row)
             if (retainContext) {

@@ -43,6 +43,7 @@ internal class FlowTurnService(
     override suspend fun execute(
         request: TurnRequest.Send, listener: AgentLoopListener, identity: TurnIdentity,
         resolution: SessionResolution.Resolved,
+        replay: com.mine.minechat.core.agent.orchestrate.FlowReplay?,
     ) {
         val persistedUserId = request.persistedUserId
         val sessionId = request.sessionId
@@ -73,16 +74,19 @@ internal class FlowTurnService(
         val runId = listener.executionId ?: replyId
         val executor = FlowNodeExecutor(runner(), executions, messageRepo, sessionRepo,
             runId, identity, assistant, config, modelId, userId, replyId,
-            retainContext = graph.nodes.any { it.parallelTasks.isNotEmpty() })
+            retainContext = graph.nodes.any { it.parallelTasks.isNotEmpty() },
+            replaceReplyId = replay?.replaceReplyId)
         val engine = FlowEngine(
             collab = FlowCollabRunner { node, nodeHistory, input, isFinal, routeHint, l, results ->
                 executor.main(node, nodeHistory, input, isFinal, routeHint, l, results)
             },
             historySource = FlowHistorySource { sid, strategy, k ->
-                when (strategy) {
-                    FlowHistory.NONE -> emptyList()
-                    FlowHistory.FULL -> messageRepo.getTimeline(sid).messages.filterNot { it.id == userId }
-                    FlowHistory.RECENT -> messageRepo.getTimeline(sid).messages.filterNot { it.id == userId }.takeLast(k.coerceAtLeast(1) * 2)
+                if (strategy == FlowHistory.NONE) {
+                    emptyList()
+                } else {
+                    val history = if (replay != null) request.promptHistory.orEmpty()
+                    else messageRepo.getTimeline(sid).messages.filterNot { it.id == userId }
+                    if (strategy == FlowHistory.FULL) history else history.takeLast(k.coerceAtLeast(1) * 2)
                 }
             },
             parallelInfo = com.mine.minechat.core.flow.ParallelInfoStage(runId, executions,

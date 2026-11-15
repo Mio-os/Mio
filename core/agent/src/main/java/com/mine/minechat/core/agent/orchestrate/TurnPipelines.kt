@@ -9,6 +9,7 @@ import com.mine.minechat.core.domain.session.SessionResolution
 import com.mine.minechat.core.domain.session.SessionTaskResolver
 import com.mine.minechat.core.domain.session.TurnPresenter
 import com.mine.minechat.core.domain.tool.TurnIdentity
+import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.RunMode
 import com.mine.minechat.core.model.SessionConfig
@@ -78,7 +79,7 @@ class TurnPipelines(
         val config = session.config ?: SessionConfig.of(assistant)
         // 一次解析、一次分派；两个执行体都消费同一个快照，不在入口重新查执行模式。
         if (config.runMode == RunMode.FLOW) {
-            flowPort.execute(request, listener, identity, resolution)
+            flowPort.execute(request, listener, identity, resolution, replay = null)
             return
         }
         if (userId == null || replyId == null) {
@@ -128,13 +129,14 @@ class TurnPipelines(
         }
         val session = resolution.session
         val assistant = resolution.assistant
+        val timeline = messageRepo.getTimeline(request.sessionId).messages
+        val targetIndex = timeline.indexOfFirst { it.id == request.targetMessageId }
+        if (targetIndex < 0) return
+        val target = timeline[targetIndex]
         if ((session.config ?: SessionConfig.of(assistant)).runMode == RunMode.FLOW) {
-            listener.onTurnFailed("流程模式暂不支持重生成，请在当前会话发送一条新消息来运行流程")
+            replayFlow(request, listener, resolution, timeline, targetIndex)
             return
         }
-        // 目标行从库里解析（角色决定分支；UI 侧已用快照做过前置校验，这里再验一次防中途被删）
-        val target = messageRepo.getTimeline(request.sessionId).messages
-            .firstOrNull { it.id == request.targetMessageId } ?: return
         val fromUser = target.role == ChatRole.User
         if (fromUser) {
             // 用户目标：先清本版本分支的下游再重答（新回复 parentId = 本版本行 = 分叉树锚点）
@@ -177,5 +179,38 @@ class TurnPipelines(
                 (resolver.resolve(request.sessionId, request.assistantId) as? SessionResolution.Resolved)?.assistant
             },
         )
+    }
+
+    private suspend fun replayFlow(
+        request: TurnRequest.Regenerate,
+        listener: AgentLoopListener,
+        resolution: SessionResolution.Resolved,
+        timeline: List<ChatMessage>,
+        targetIndex: Int,
+    ) {
+        val target = timeline[targetIndex]
+        val fromUser = target.role == ChatRole.User
+        val userIndex = if (fromUser) targetIndex else timeline.indexOfFirst {
+            it.id == target.parentId && it.role == ChatRole.User
+        }
+        if (userIndex < 0) {
+            listener.onTurnFailed("找不到这条回复对应的原始用户消息，无法重跑流程")
+            return
+        }
+        val user = timeline[userIndex]
+        val previousReply = if (fromUser) {
+            timeline.getOrNull(userIndex + 1)?.takeIf { it.parentId == user.id && it.role == ChatRole.Assistant }
+        } else target
+        val send = TurnRequest.Send(
+            sessionId = request.sessionId,
+            input = user.parts,
+            source = request.source,
+            replyId = request.replyId,
+            persistedUserId = user.id,
+            promptHistory = timeline.take(userIndex),
+            assistantId = request.assistantId,
+        )
+        val identity = TurnIdentity(request.sessionId, request.replyId, request.source, request.sessionId)
+        flowPort.execute(send, listener, identity, resolution, FlowReplay(previousReply?.id))
     }
 }
