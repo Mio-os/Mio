@@ -74,13 +74,13 @@ internal class ChatGenerationHost(
     toolCatalog: Lazy<ToolCatalog>,
     toolDispatcher: Lazy<ToolDispatcher>,
     toolDescriptionRepo: Lazy<ToolDescriptionRepository>,
-    // #67：enabled server id 读口（Lazy 同六件套口径）。
     mcpServerRepo: Lazy<com.mine.minechat.core.domain.repository.McpServerRepository>,
     revealRegistry: Lazy<com.mine.minechat.core.domain.tool.ToolRevealRegistry>,
     promptAssembler: Lazy<ChatPromptAssembler>,
     private val automationEvents: Lazy<com.mine.minechat.core.domain.automation.AutomationEventPort>,    // 会话事件日志（M0，Lazy 同口径）。
     sessionRecorder: Lazy<com.mine.minechat.core.session.SessionRecorder>,
     private val beforeRunKnowledge: Lazy<com.mine.minechat.core.domain.automation.BeforeRunKnowledge>? = null,
+    internal val afterRunImage: Lazy<com.mine.minechat.core.domain.automation.AfterRunImage>? = null,
     private val hooks: com.mine.minechat.core.domain.tool.AgentHookBus = com.mine.minechat.core.domain.tool.AgentHookBus.EMPTY, // P3 四闸（pre-step/request + 工具闸）
     // 内核（T9.4 装配上移 app：主宿主经 Koin 注入 app 单例；子代理页作用域宿主由 ScopedFactory 自建独立实例——
     // 作用域宿主各持内核是既有语义，执行体接线互不覆写）。P2：run + inbox 落盘 + 启动对账在装配处。
@@ -134,6 +134,7 @@ internal class ChatGenerationHost(
         reload = { sid -> sessions.reload(sid) },
         // 落库成功 = 确定终局 → 完成通知（正看着该会话时通知器自行抑制）+ 自动化事件 turn_finished
         // （沉淀任务的闲置 2min / 积压 6 轮计时起点，经总线派发）
+        onCompletedReply = { sid, replyId, source -> enqueueReplyImage(sid, replyId, source) },
         onPersisted = { sid, parts ->
             notifier.notifyDone(sid, parts)
             automationEvents.value.emit(com.mine.minechat.core.model.AutomationEvent.TURN_FINISHED, sid)
@@ -174,7 +175,6 @@ internal class ChatGenerationHost(
             beforeRunKnowledge = beforeRunKnowledge?.value,
         )
     }
-    // T1.6：程序化一轮（定时 / 作业 / 子代理）——统一走内核，不再伪造用户发送
     // T9.3：管道本体已随迁 core:agent/orchestrate/SendTurnPipeline（budget/presenter/nextId/reload/errorText 宿主注入）
     internal val sendPipeline by lazy {
         com.mine.minechat.core.agent.orchestrate.SendTurnPipeline(

@@ -136,6 +136,7 @@ val chatModule = module {
             promptAssembler = lazy { koin.get() },
             automationEvents = lazy { koin.get() },
             beforeRunKnowledge = lazy { koin.get() },
+            afterRunImage = lazy { koin.get() },
             sessionRecorder = lazy { koin.get() },
             hooks = get(),
         )

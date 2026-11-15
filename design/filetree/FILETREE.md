@@ -236,6 +236,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │       ├── TextPart.kt           · 正文块（Markdown 渲染入口，透传 markdown/latex/html 三开关）
 │   │       │   │       ├── NativeSearchSources.kt · 内置搜索来源和 Gemini 现场结果展示
 │   │       │   │       ├── InlineSearchCitations.kt · OpenAI 引用的显示态行内投影
+│   │       │   │       ├── ReplyImageAttachment.kt · 自动配图末尾显示与增长动画。
 │   │       │   │       ├── BubbleParts.kt       · **新消息体渲染器（2026-11-08 拍板，过渡态）**：助手 = 唯一外壳气泡（assistantBubble 槽）装全部——过程段 → ProcessFoldRow、正文 TextPart 直排（无二级气泡）、Image/Document/Summary 照旧分派、Deliverable 不进消息流（交付栏统一渲染）、**A2ui → A2uiCard（M2：宿主在此经寄存表取用（M2.1：出屏不销毁回屏复用）+ collectOnce 单点 + 下传——仅含 A2ui part 的消息才建）**；**外壳 Column 零高度动画（2026-11-08 空白根治，探针实锤外壳弹簧追 3000px/s 缩速必有 30~101px 滞后）——恒等内容高，追尾空白物理上不存在；流式平滑下移正文块**（Text 分支 TextPart 自挂 animateContentSize = 旧 AssistantBodyBubble 弹簧位置）；用户消息逐块走旧分派 PartBlockItem 原样保留；旧渲染路径（MessagePartBlocksRenderer/ThinkingBlock/FoldedBoxCard/MessageFold）**保留待用户观感确认后统一退役**
 │   │       │   │       ├── FlowProcessRow.kt · 回复内默认折叠的流程过程与子代理状态。
 │   │       │   │       ├── ProcessFoldRow.kt    · 过程段状态标题与展开入口，按需配对步骤，运行透明度由图层读取。
@@ -1168,6 +1169,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── EmbeddingRepository.kt · 文本嵌入接口：embed(provider,modelName,texts,dimensions?) → List<FloatArray>（OpenAI 兼容 /embeddings，顺序一致；批量 ≤64 由调用方控制，实现见 core:network）
 │   │   │   │   ├── RerankRepository.kt · 排序精排接口：rerank(provider,modelName,query,documents,topN) → List<RerankHit> 降序（可选增强——失败调用方降级纯向量结果，实现见 core:network）
 │   │   │   │   └── MobileStatusRepository.kt · 无障碍状态口（Mobile use）：accessibilityEnabled Flow（服务生命周期 + 系统设置双源）+ captureReady Flow（M2 视觉通道）+ adbState Flow（M3 ADB/Shizuku 三态，MobileAdbState 枚举住本文件）+ requestAdbPermission() + suspend refresh()；实现在 core:mobile，唯一消费方 = feature:tools Mobile use 设置页
+│   │   │   │   ├── ReplyImageRepository.kt · 回复去重预约与同回复图片追加接口。
 │   │   │   │   ├── ImageGenerationRepository.kt · 生图接口（2026-10-18 图片生成 M1，仓库接口第 17 个）：generate(provider,modelName,prompt) → ByteArray 图片字节（OpenAI 兼容 POST {base}/images/generations 恒两键 {model,prompt}；b64 直解码 / url 经同一 client 下载——签名 URL 有时效拿到字节才算成功；失败抛可读异常由工具层转 ❌ 文本，实现见 core:network）
 │   │   │   │   ├── TtsRepository.kt · 语音合成接口：synthesize(provider,modelName,voice,text,responseFormat,protocol,instruction) → ByteArray 音频字节。**只走云端 HTTP**（不自带本地引擎，用户自部署填自己 baseUrl 即同一入口）；**protocol** = 协议族（OpenAI 兼容 = 四键 JSON 二进制直返；MiMo = chat/completions + `audio` 键回 JSON base64，2026-11-04 官方文档确认）；**instruction** = 风格指令（MiMo 的 `role:user` 消息，空 = 整条不发；目标文本另走 assistant，两者不可互换）；返回字节而非文件（载体现实至少六种：二进制/JSON base64/JSON hex/SSE 分片/NDJSON/裸 PCM，统一成字节后播放层只认一种）；**本层不截断文本**（上游硬上限 OpenAI 4096 / 硅基流动 128000，静默截断丢内容且用户无从知晓，责任在调用方）；失败抛可读异常（实现见 core:network 的 voice/）
 │   │   │   │   ├── WorkEnvRepository.kt · 工作区接口：workEnvs Flow（createdAt 倒排）+ getById（meta 损坏=null）/create(id=UUID)/rename/**setRootfsId/getRootfsId（M3 容器绑定读写两腿：''=跟随默认，不校验目标在装——悬空由 shell 前置报错）**/delete（递归删整目录，不回清助手绑定列）；助手软引用——删工作区不动绑定列，工具查不到报「已删除」（实现见 core:workenv）
@@ -1177,6 +1179,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── MemoryRepository.kt · 记忆仓库接口（四元组定位 scope+category+name：文件库 content 层 write/replace/append/delete + updateFileFields 字段层〔带重命名语义，锁内写新删旧〕+ **注入池两口：setPinned〔只拨常驻开关，不动顺序〕/ reorder〔全列顺序写回，常驻与否都参与〕** + 会话清理 + 沉淀历史 runsFlow/clearRuns）
 │   │   │   │   └── AttachmentRepository.kt · 附件垃圾回收接口：clearPending()（待发目录整目录盲删——按定义那里的文件不被任何消息行引用）+ sweepOrphans(keepYoungerThanMs)（已发目录「目录枚举 − message_part 引用集」差集清扫；⚠ 引用集必须单表无 JOIN 查询——JOIN 会缩引用集删活文件）；年龄闸 5min（挡「改名完成但行未落库」，promote 后须 setLastModified）；目录名常量 UploadDirName/PendingDirName
 │   │   │   ├── attachment/         · 附件路径工具 + 文件归一化判定层（纯 JVM，无 Android 依赖）
+│   │   │   │   ├── GeneratedImageFiles.kt · 生成图片格式识别与附件写入。
 │   │   │   │   ├── AttachmentPaths.kt · localPathOf(url)：落库 url（Uri.fromFile 的 file:// 形态，含百分号转义）→ 本地绝对路径；⚠ 用 java.net.URI 而非 URLDecoder——「+」在物理名里合法，URLDecoder 会解成空格 ⇒ 差集判定误判成孤儿删掉活文件；非 file 协议返 null；URI 解析失败退回裸剥前缀（宁可少收一个垃圾，不可误删一个真文件）；单测同模块同包（AttachmentPathsTest 6 例）
 │   │   │   │   └── filekind/       · **文件归一化判定层**（2026-11-13 附件归一化：全链路「这是什么文件」的唯一权威，聊天附件与 workenv 工具面共用；三源合判 = 魔数 → 扩展名全量表 → 内容扫描，安全不变式 = **Text 型须头块无 NUL 才进文本通道**〔git/VS Code 同款〕，二进制永不进文本通道）
 │   │   │   │       ├── FileKind.kt · 归一化八型枚举（Text/Image/Video/Audio/Pdf/Office/Archive/Binary——型即策略：Text 独占文本通道、Image 走 vision、其余占位符）+ 中文型名 label（占位符与可读错误共用）+ defaultMime（魔数未中时 best-effort）+ FileFormats.fmtBytes 字节人性化
@@ -1216,6 +1219,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── automation/            · 自动化事件「端口」（2026-11-09 D1 新：feature:chat/app 壳的注入面，不引 core:automation）
 │   │   │   │   └── AutomationEventPort.kt · emit(event, payload)——触发点只发事件不关心谁在听；实现 = core:automation AutomationEventBus
 │   │   │   ├── consolidation/          · 记忆沉淀执行面「接口」（**2026-11-09 v2 瘦身：六触发口退役，判据归自动化任务触发器**——接口只剩 pendingTurns/consolidateSession/consolidateAssistant/consolidateGlobal/organize/sweepDerived/statusFlow；实现见 core:memory）+ AutomationRoundsCounter.kt（**v2 新窄口**：Rounds 评估数据源——编排器消费面，实现 = 调度器本体；判据不回记忆的立法件）
+│   │   │   ├── automation/AfterRunImage.kt · 成功回复身份与自动生图提交端口。
 │   │   │   ├── automation/BeforeRunKnowledge.kt · Agent 读取 Run 内检索结果的自动化端口。
 │   │   │   │   └── MemoryDreamScheduler.kt · 记忆沉淀执行面接口（v2 瘦身：调度判据整体退役——什么时候跑归自动化任务上的触发器；只剩「跑一次沉淀」的执行体 + pendingTurns 数据源/run 历史/状态观测面 + 派生工件 TTL）；实现 = core:memory MemoryConsolidationSchedulerImpl——→ design/功能/记忆/方案.md D5 + M3方案.md
 │   │   │   ├── debug/              · 运行时调试闸（包 com.mine.minechat.core.domain.debug；纯 Kotlin、零 Android 依赖）
@@ -1841,6 +1845,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── engine/
 │   │       │   │   ├── AutomationEventBus.kt · 事件总线（2026-11-09 D1 接活：实现 domain AutomationEventPort + 载荷透传 + subscribeAll〔编排器全订阅：命中任务由 DB 现查〕；异步不阻塞发射点；**v2 后唯一在用事件 = turn_finished〔Rounds 轮次信号〕**）+ AutomationDeliverBus（主线程轨投递请求 SharedFlow，编排器 → 壳层桥）+ DeliverRequest
 │   │       │   │   ├── AutomationChildEngine.kt · **子代理执行体（2026-11-09 v2 新，取代 AutomationRunEngine——AUTO 收编 #76 余项）**：锚解析（payload〔Rounds 命中会话〕> SESSION 锚 > ASSISTANT/GLOBAL 全新子会话）→ 三件套覆盖（preset/toolGroups，**剔 schedule 组防递归**；模型链 = 任务 > 源会话 > 助手）→ 建 AUTO 子会话 → SESSION 锚 forkFull 整树拷贝 → SessionTurnService 主管线一轮（任务提示词 = 代发的第一条消息）；⚠ turns 必须 Lazy 断构造环
+│   │       │   │   ├── AfterRunImageAction.kt · 来源、规则、模型核验与后台自动生图。
 │   │       │   │   ├── BeforeRunKnowledgeAction.kt · 回答前检索规则、查询改写与索引调用。
 │   │       │   │   ├── AutomationOrchestrator.kt · 分派手动、时间与轮次触发；普通轮次按任务与会话领取，内置记忆使用自身进度。
 │   │       │   │   └── MemoryConsolidationRunner.kt · 按触发来源与范围执行记忆沉淀；定时全局走增量，手动全局走全库。
@@ -1850,6 +1855,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   └── TimeTriggerEngine.kt · 进程内定期扫描，条件更新到期点后派发；错过的时点合并一次。
 │   │       │   └── di/AutomationModule.kt · automationModule（2026-11-09 v2）：事件总线（= AutomationEventPort 实现）+ AutomationDispatcher 别名（编排器）+ Deliver 总线 + **ChildEngine（turns Lazy 断环）** + 编排器（roundsCounter 注入 + init 即订阅总线）+ 时间触发引擎 + 记忆 Runner
 │   │       └── test/java/com/mine/minechat/core/automation/
+│   │           ├── engine/AfterRunImageActionTest.kt · 规则门槛、去重、模型与失败隔离验证。
 │   │           ├── engine/BeforeRunKnowledgeActionTest.kt · 缺配置、模型继承、范围与空结果回归。
 │   │           ├── engine/AutomationEventBusTest.kt · 总线契约 3 例（2026-11-09 新）：指定事件集订阅按名收 / 全订阅无差别收 / 退订后不再达
 │   │           ├── engine/MemoryConsolidationRunnerTest.kt · runner 执行体路由契约 5 例（2026-11-09 v2）：payload 命中会话走会话路 / 无载荷按锚分派 + 手动档全库整理 / 任务模型透传 / 调度器抛错记失败态不炸 / 跳过与失败如实入账
@@ -2148,6 +2154,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── VoiceProfilesRepositoryImpl.kt · 语音配置实现（M5：**存储 = provider + model**；**只认 `kind=VOICE` 的 provider**——按 (baseUrl, apiKey) 在其内复用、新建也写 VOICE，聊天 providers 永不被匹配/改写；语音参数写 model.capability_config（protocol/path/voice/**instruction**/format/maxCharsPerSegment——`instruction` 2026-11-12 新增，缺键读回空串 = 不发 user 消息，零迁移）；**启用中标志（enabled）读写 model.enabled 列**，不进 capability_config；删配置只回收 VOICE 无主 provider；profile 读回由两表现拼，网络层形状不变）
 │   │       ├── security/ApiKeyCipher.kt · api_key 落盘编解码（接口 + Android Keystore AES-256-GCM 实现：密钥不可导出、`enc:v1:<base64(iv||ct)>` 落盘、无前缀旧明文兼容读、解密失败回空串+日志）
 │   │       ├── SpeechSoundCacheImpl.kt · 朗读音频缓存实现（落 **cacheDir/tts**——派生数据，系统可随时清 = 免费失效兜底，不自写 LRU）：read 不存在/空文件/IO 失败**一律返 null 当 miss 绝不抛**（否则首次朗读必失败）；write 走临时文件+改名（读者看不到半截），失败静默（缓存写不进不该让朗读失败）；**fileFor**（2026-11-04）= 已落盘文件路径（isFile 且长度 > 0，空文件同 read 当 miss——播放器拿零长度文件会报错）；不做容量管理（与系统清理抢地盘属过度设计）
+│   │       ├── ReplyImageRepositoryImpl.kt · 自动生图回执与原回复图片事务。
 │   │       ├── AttachmentRepositoryImpl.kt · 附件垃圾回收实现（Android library 侧唯一需 androidContext() 者）：clearPending 删 cacheDir/pending 全部文件 + 清 camera_* 残留；sweepOrphans = loadAllAttachmentPaths 经 localPathOf 解引用集 → 比 filesDir/upload 枚举，未引用且 mtime 早于 cutoff（年龄闸）者删；文件 IO 在 Dispatchers.IO
 │   │       └── di/RepositoryModule.kt · repositoryModule：绑定 domain 接口→实现 + includes(database/dataStore/network)；ApiKeyCipher 单例（Keystore），Provider/VoiceProfiles 两实现共用；SelectionStore 单例（ChatSelection 消费，启动指针 DataStore）；Assistant/Session/Message 三实现均注入 AttachmentRepository——五条 FK 级联删除路径事务后补 sweepOrphans；Message/Provider/Model 三实现均接 RoomTransactionRunner(get())（删除与软引用清扫必须同事务）；MessageRepositoryImpl 另注子代理孤儿扫除口（v36：{ get<SessionRepository>().sweepOrphanChildren() }）；AutomationRepository 绑定（taskDao/runDao 两参）；schedule 存档注册已退役（schedule_* 工具切 AutomationRepository）；**SessionForkRepository 绑定 SessionForker（2026-11-09 分叉/窗口 fork）**
 │   │   └── src/test/java/com/mine/minechat/core/repository/
@@ -2166,6 +2173,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── SummaryFoldRoundTripTest.kt · 摘要插入→展开往返单测 10 例（驱动真实 MessageRepositoryImpl，经 TransactionRunner 注入缝绕开 Room）：往返后整张表逐字段回原状 / 展开不碰折叠点之后对话（含前置断言：先证「带着孩子删摘要行会级联删下游」防伪绿）/ fork 多孩子往返回样 / 四门卫各一例（非选中版本行/链尾/跨会话/不存在）+ 展开侧两例（非摘要行/不存在）
 │   │       ├── SessionForkOpsTest.kt · **分叉/窗口 fork 事务体单测（2026-11-09 派发统一）**：branch 全量拷贝（id 重铸 / parent·版本组·摘要折叠锚成对改写 / 同轮版本拷后仍同组 / 配置行随拷）/ 摘要折叠链形保真（父先子后不靠时间序 + 折叠锚集内改写集外置空）/ 源不存在 false / forkWindow 链序线性化（首条挂 null、逐条挂前一条、每条自成版本组、并发缺行跳过）/ 空窗口零写入
 │   │       ├── MessageWriteGuardTest.kt · 消息写入守卫 5 例（2026-11-03，驱动真实 MessageRepositoryImpl + 假 DAO）：appendUser/appendAssistant 跨会话父当场炸且零落库 / 幽灵父当场炸 / 同会话父正常落库 / 连续两次重生成各得新版本号（1、2——事务内 max+1，撞号即红）且组内恒单选
+│   │       ├── ReplyImageRepositoryTest.kt · 并发预约、原回复关联和删除竞态验证。
 │   │       ├── RepositoryTestSupport.kt · 仓储测试脚手架：内存版 MessageDao/MessagePartDao + StubAttachmentRepository + DirectExecutor；⚠ 第一原则 = 宁可过度忠实实现危险行为，也不为测试好过而阉割——FakeMessageDao.deleteById 复刻 SQLite ON DELETE CASCADE 递归级联删，简化成只删本行则「展开不删下游」永远为真（假绿比红更危险）；统计聚合三方法一律 error() 炸出不返回假数（引用守卫同律：FakeMessagePartDao.isAttachmentReferenced 亦 error()）
 │   │       ├── TimelineTestSupport.kt · 测试共用行构造器 testMsg（默认「自成一组、被选中」的最小 MessageEntity，四个测试文件共用）
 │   │       ├── TimelineFlattenTest.kt · flattenTimeline 单测 11 例（ChatGPT 式分叉树语义）：空表/线性链/编辑开新分支旧下游隐藏/回切先前版本子树恢复/左右切换两版本各挂各下游/下游延续跨版本/重生成切版本下游随分支/根组选中非 v0/同版本多孩子取最早/组内无选中回退最小 version_index/环状坏数据 visited 终止（JUnit5）

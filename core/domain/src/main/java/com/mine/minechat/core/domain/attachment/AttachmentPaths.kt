@@ -8,6 +8,7 @@ object AttachmentPaths {
 
     // 附件 url 的协议前缀。
     const val FileProtocolPrefix = "file://"
+    const val ReplyImagePrefix = "reply_image_"
 
     // `file://` url → 本地绝对路径；非 `file://` 返回 null（引用不到任何本地文件）。
     fun localPathOf(url: String): String? {

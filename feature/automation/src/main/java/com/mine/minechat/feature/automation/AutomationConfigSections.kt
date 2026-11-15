@@ -22,6 +22,7 @@ import com.mine.minechat.core.designsystem.component.WideCapsule
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.Assistant
+import com.mine.minechat.core.model.AFTER_RUN_IMAGE_TASK_ID
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.BEFORE_RUN_KNOWLEDGE_TASK_ID
 import com.mine.minechat.core.model.ExecutionKind
@@ -100,6 +101,22 @@ internal fun ConfigSection(
     val none = stringResource(R.string.automation_none_selected)
     var showModelPicker by remember { mutableStateOf(false) }
     val retrieval = task.id == BEFORE_RUN_KNOWLEDGE_TASK_ID
+    val image = task.id == AFTER_RUN_IMAGE_TASK_ID
+    val modelLabel = when {
+        image -> R.string.automation_image_model_label
+        retrieval -> R.string.automation_rewrite_model_label
+        else -> R.string.automation_model_label
+    }
+    val modelDescription = when {
+        image -> R.string.automation_image_model_desc
+        retrieval -> R.string.automation_rewrite_model_desc
+        else -> R.string.automation_model_desc
+    }
+    val noModel = when {
+        image -> stringResource(R.string.automation_inherit_image_model)
+        retrieval -> stringResource(R.string.automation_inherit_chat_model)
+        else -> none
+    }
     val toolsValue = if (task.toolGroups.isEmpty()) {
         stringResource(R.string.automation_tools_none)
     } else {
@@ -111,7 +128,7 @@ internal fun ConfigSection(
             headlineContent = {
                 // 开合/拦截层/返回键归 AppPopover：开着时二次点本行 = 收（不穿透到行）
                 AppPopover(expanded = showModelPicker, onDismiss = { showModelPicker = false }) {
-                    Text(stringResource(if (retrieval) R.string.automation_rewrite_model_label else R.string.automation_model_label))
+                    Text(stringResource(modelLabel))
                     ModelSelectMenu(
                         models = models,
                         currentModelId = task.modelId,
@@ -131,15 +148,15 @@ internal fun ConfigSection(
             supportingContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                     Text(
-                        text = stringResource(if (retrieval) R.string.automation_rewrite_model_desc else R.string.automation_model_desc),
+                        text = stringResource(modelDescription),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.textColors.secondary,
                     )
-                    ModelCapsule(modelName = modelName, noneText = if (retrieval) stringResource(R.string.automation_inherit_chat_model) else none)
+                    ModelCapsule(modelName = modelName, noneText = noModel)
                 }
             },
         )
-        if (retrieval) return@CardGroup
+        if (retrieval || image) return@CardGroup
         item(
             onClick = onOpenPreset,
             headlineContent = { Text(stringResource(R.string.automation_preset_label)) },

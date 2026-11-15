@@ -154,6 +154,17 @@ class BootstrapService(
                 ),
             )
         }
+        val imageId = com.mine.minechat.core.model.AFTER_RUN_IMAGE_TASK_ID
+        if (automationRepo.getById(imageId) == null) {
+            val now = System.currentTimeMillis()
+            automationRepo.upsert(
+                com.mine.minechat.core.model.AutomationTask(
+                    id = imageId, title = "回答后自动生图", prompt = "",
+                    kind = com.mine.minechat.core.model.AutomationKind.SYSTEM, enabled = false,
+                    anchorType = "GLOBAL", anchorId = "", createdAt = now, updatedAt = now,
+                ),
+            )
+        }
         val current = com.mine.minechat.core.automation.engine.MemoryConsolidationRunner.TASK_ID
         if (automationRepo.getById(current) == null) {
             automationRepo.upsert(memoryTask(now = System.currentTimeMillis()))

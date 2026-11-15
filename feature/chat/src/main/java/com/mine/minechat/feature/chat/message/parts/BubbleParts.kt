@@ -101,20 +101,25 @@ internal fun BubbleParts(
         // 外壳不挂任何高度动画（2026-11-08 空白根治）：折叠行展开/收起只过 RevealBox 一层，
         // 外壳恒等内容高——追尾滞后的底部空白在物理上不存在；流式平滑由正文块自己的
         // animateContentSize 承担（同旧 AssistantBodyBubble：弹簧只包正文，见 AssistantContentBlock）。
-        Column(
-            modifier = Modifier.padding(horizontal = Dimens.spacingM, vertical = BubbleVerticalPadding),
-            verticalArrangement = Arrangement.spacedBy(BubbleBlockSpacing),
-        ) {
-            if (flowRun != null) FlowProcessRow(flowRun)
-            blocks.forEach { block ->
-                key(block.foldKey()) {
-                    when (block) {
-                        is MessagePartBlock.ThinkingBlock -> ProcessFoldRow(block.steps, hazeState = haze)
-                        is MessagePartBlock.ContentBlock -> AssistantContentBlock(
-                            block, config, messageId, a2uiHost, a2uiOrdinals[block.partIndex] ?: 0,
-                        )                    }
+        Column(Modifier.padding(horizontal = Dimens.spacingM, vertical = BubbleVerticalPadding)) {
+            val replyImage = renderParts.lastOrNull { it is ChatMessagePart.Image && it.isReplyImage() } as? ChatMessagePart.Image
+            Column(verticalArrangement = Arrangement.spacedBy(BubbleBlockSpacing)) {
+                if (flowRun != null) FlowProcessRow(flowRun)
+                blocks.forEach { block ->
+                    key(block.foldKey()) {
+                        when (block) {
+                            is MessagePartBlock.ThinkingBlock -> ProcessFoldRow(block.steps, hazeState = haze)
+                            is MessagePartBlock.ContentBlock -> {
+                                val image = block.part as? ChatMessagePart.Image
+                                if (image?.isReplyImage() != true) {
+                                    AssistantContentBlock(block, config, messageId, a2uiHost, a2uiOrdinals[block.partIndex] ?: 0)
+                                }
+                            }
+                        }
+                    }
                 }
             }
+            ReplyImageAttachment(replyImage, topSpacing = BubbleBlockSpacing)
         }
     }
 }

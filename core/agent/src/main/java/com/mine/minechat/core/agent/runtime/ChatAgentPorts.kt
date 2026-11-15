@@ -229,7 +229,9 @@ class ChatAgentPorts(
         val final = finalParts(parts.toList())
         if (final.isEmpty()) error("模型返回了空响应")
         val cur = resolveTurn() // 终局上报用实际收尾时的模型
-        persist(final, cur.model.id, stats.usage(), lastRoundUsage, stats.stats(), segmentStartedAt, System.currentTimeMillis())
+        kotlinx.coroutines.withContext(com.mine.minechat.core.domain.automation.CompletedReplySource(identity.runSource)) {
+            persist(final, cur.model.id, stats.usage(), lastRoundUsage, stats.stats(), segmentStartedAt, System.currentTimeMillis())
+        }
     }
 
     // 分段收尾（立即插话）：把本段半截作为一条完整回答落库；本段为空时不报错（无内容可落，不判失败）。

@@ -73,6 +73,9 @@ val repositoryModule = module {
 
     // 附件文件仓库：唯一的 Context 依赖 = 私有目录根
     single<AttachmentRepository> { AttachmentRepositoryImpl(androidContext(), get()) }
+    single<com.mine.minechat.core.domain.repository.ReplyImageRepository> {
+        com.mine.minechat.core.repository.ReplyImageRepositoryImpl(androidContext().filesDir, get(), get(), RoomTransactionRunner(get()))
+    }
     // 定时唤醒仓库：JSON 文件持久化 filesDir/schedule/schedules.json（独立于主库）
 // schedule 存档已退役（schedule_* 工具切 AutomationRepository）
     single<SettingsRepository> { SettingsRepositoryImpl(get(), get()) }

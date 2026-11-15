@@ -34,6 +34,7 @@ internal class FlowTurnService(
     private val sessions: ChatSessionManager,
     private val executions: com.mine.minechat.core.domain.repository.FlowExecutionRepository,
     private val flowLive: FlowTaskLive,
+    private val onCompletedReply: (String, String, com.mine.minechat.core.model.RunSource?) -> Unit = { _, _, _ -> },
     // 会话节点边界日志；正文与子执行结果存入流程运行库。
     private val recorder: com.mine.minechat.core.session.SessionRecorder =
         com.mine.minechat.core.session.SessionRecorder.Noop,
@@ -116,6 +117,7 @@ internal class FlowTurnService(
             listener.onResult(replyId)
             executor.reportUsage(listener)
             listener.onCompleted(com.mine.minechat.core.agent.AgentRunResult(com.mine.minechat.core.agent.AgentStatus.COMPLETED, 0))
+            onCompletedReply(sessionId, replyId, identity.runSource)
         } catch (e: CancellationException) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                 executions.finish(runId, com.mine.minechat.core.model.FlowExecutionStatus.CANCELLED)

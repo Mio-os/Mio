@@ -7,10 +7,12 @@ import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.model.Assistant
+import com.mine.minechat.core.model.AFTER_RUN_IMAGE_TASK_ID
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.AutomationTrigger
 import com.mine.minechat.core.model.ExecutionKind
 import com.mine.minechat.core.model.ModelInfo
+import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.SYSTEM_ASSISTANT_ID
 import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.core.model.chatSelectable
@@ -52,6 +54,14 @@ class AutomationTaskViewModel(
             modelRepo.modelsSnapshot().chatSelectable(),
         )
 
+    val imageModels: StateFlow<List<ModelInfo>> = modelRepo.models
+        .map { models -> models.filter { it.type == ModelType.IMAGE } }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            modelRepo.modelsSnapshot().filter { it.type == ModelType.IMAGE },
+        )
+
     // 预设候选
     val presets: StateFlow<List<TavernPreset>> = presetRepo.presets
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -79,7 +89,10 @@ class AutomationTaskViewModel(
     // 四轴写入口（各改各的字段）
     fun setExecution(execution: ExecutionKind) = update { it.copy(execution = execution) }
 
-    fun setModel(modelId: String) = update { it.copy(modelId = modelId) }
+    fun setModel(modelId: String) = update {
+        if (it.id == AFTER_RUN_IMAGE_TASK_ID && modelId.isNotBlank() && imageModels.value.none { model -> model.id == modelId }) it
+        else it.copy(modelId = modelId)
+    }
 
     fun setPreset(presetId: String) = update { it.copy(presetId = presetId) }
 

@@ -20,6 +20,9 @@ import org.koin.dsl.module
 val automationModule = module {
     single { AutomationEventBus() }
     single<BeforeRunKnowledge> { BeforeRunKnowledgeAction(get(), get(), get(), get(), get(), get()) }
+    single<com.mine.minechat.core.domain.automation.AfterRunImage> {
+        com.mine.minechat.core.automation.engine.AfterRunImageAction(get(), get(), get(), get(), get(), get(), get())
+    }
     // domain 端口别名：feature 层（chat）/app 壳只发事件，不引 core:automation 内部件
     single<com.mine.minechat.core.domain.automation.AutomationEventPort> { get<AutomationEventBus>() }
     single { com.mine.minechat.core.automation.engine.AutomationDeliverBus() }

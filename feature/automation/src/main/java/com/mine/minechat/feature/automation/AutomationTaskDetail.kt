@@ -19,6 +19,7 @@ import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.AutomationKind
 import com.mine.minechat.core.model.BEFORE_RUN_KNOWLEDGE_TASK_ID
+import com.mine.minechat.core.model.AFTER_RUN_IMAGE_TASK_ID
 import com.mine.minechat.core.model.AutomationTask
 import org.koin.androidx.compose.koinViewModel
 
@@ -37,7 +38,6 @@ fun AutomationTaskDetailScreen(
 ) {
     LaunchedEffect(taskId) { viewModel.load(taskId) }
     val task by viewModel.task.collectAsStateWithLifecycle()
-    val models by viewModel.models.collectAsStateWithLifecycle()
     val presets by viewModel.presets.collectAsStateWithLifecycle()
     val assistants by viewModel.assistants.collectAsStateWithLifecycle()
 
@@ -50,6 +50,8 @@ fun AutomationTaskDetailScreen(
         return
     }
 
+    val imageRule = current.id == AFTER_RUN_IMAGE_TASK_ID
+    val models by (if (imageRule) viewModel.imageModels else viewModel.models).collectAsStateWithLifecycle()
     var picker by remember { mutableStateOf<DetailPicker?>(null) }
     val form = formStateOf(current.triggers)
 
@@ -67,13 +69,8 @@ fun AutomationTaskDetailScreen(
                     )
                 }
             }
-            if (current.id == BEFORE_RUN_KNOWLEDGE_TASK_ID) {
-                CardGroup(title = { Text(stringResource(R.string.automation_trigger_label)) }) {
-                    item(
-                        headlineContent = { Text(stringResource(R.string.automation_before_run)) },
-                        supportingContent = { Text(stringResource(R.string.automation_before_run_knowledge_help)) },
-                    )
-                }
+            if (current.id == BEFORE_RUN_KNOWLEDGE_TASK_ID || imageRule) {
+                LifecycleTriggerSection(imageRule)
             } else {
                 TriggerSections(
                     state = form,
@@ -108,5 +105,16 @@ fun AutomationTaskDetailScreen(
 
     picker?.let { p ->
         DetailPickerHost(picker = p, task = current, viewModel = viewModel, onDismiss = { picker = null })
+    }
+}
+@Composable
+private fun LifecycleTriggerSection(imageRule: Boolean) {
+    val trigger = if (imageRule) R.string.automation_after_run else R.string.automation_before_run
+    val help = if (imageRule) R.string.automation_after_run_image_help else R.string.automation_before_run_knowledge_help
+    CardGroup(title = { Text(stringResource(R.string.automation_trigger_label)) }) {
+        item(
+            headlineContent = { Text(stringResource(trigger)) },
+            supportingContent = { Text(stringResource(help)) },
+        )
     }
 }

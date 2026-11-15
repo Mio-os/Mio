@@ -14,6 +14,11 @@
     <string name="automation_delete_message">删除「%1$s」？该任务的运行记录一并清除。</string>
     <string name="automation_title_label">标题</string>
     <string name="automation_prompt_label">提示词</string>
+    <string name="automation_after_run">回复成功落库后</string>
+    <string name="automation_after_run_image_help">为原回复自动配一张图。没有可用生图模型时跳过。</string>
+    <string name="automation_image_model_label">生图模型</string>
+    <string name="automation_image_model_desc">选择用于自动生图的模型。</string>
+    <string name="automation_inherit_image_model">跟随会话生图模型</string>
     <string name="automation_before_run">首次模型请求前</string>
     <string name="automation_before_run_knowledge_help">会话需绑定知识库，并在生效预设中加入 {{knowledge_retrieval}}。检索结果只用于本次回答。</string>
     <string name="automation_rewrite_model_label">查询改写模型</string>

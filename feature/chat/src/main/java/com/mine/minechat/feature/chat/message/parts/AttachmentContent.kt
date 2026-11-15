@@ -54,7 +54,7 @@ private fun imageAspectRatio(file: File): Float? {
 
 // 消息气泡里的图片附件：随宽度等比铺开、圆角裁切（用户消息靠右、助手靠左对齐）
 @Composable
-internal fun ImageAttachment(url: String, modifier: Modifier = Modifier) {
+internal fun ImageAttachment(url: String, modifier: Modifier = Modifier, widthScale: Float = 1f) {
     // ⚠ 经 localPathOf 解码：落库 url 是百分号转义形态，裸剥前缀 ⇒ 气泡图裂图
     val file = File(AttachmentPaths.localPathOf(url) ?: url)
     // 尺寸预定（r2）：首帧布局即最终高度；探不到退回原行为（零高 → 解码落地长出）
@@ -64,7 +64,7 @@ internal fun ImageAttachment(url: String, modifier: Modifier = Modifier) {
         contentDescription = null,
         contentScale = ContentScale.FillWidth,
         modifier = modifier
-            .fillMaxWidth(AttachmentImageMaxWidthFraction)
+            .fillMaxWidth(AttachmentImageMaxWidthFraction * widthScale)
             .then(if (aspect != null) Modifier.aspectRatio(aspect) else Modifier)
             .clip(RoundedCornerShape(AttachmentImageCorner)),
     )

@@ -16,6 +16,7 @@ enum class AutomationKind { SYSTEM, USER }
 enum class ExecutionKind { DELIVER, CHILD }
 
 const val BEFORE_RUN_KNOWLEDGE_TASK_ID = "builtin_before_run_knowledge"
+const val AFTER_RUN_IMAGE_TASK_ID = "builtin_after_run_image"
 
 // 触发器（密封族，六种；任务持集合，OR 语义——任一到期/命中即触发）：
 // 时间五族（At/After/Every/Daily/Weekly/Cron——编辑器里 At/After 合并「一次性」档）
