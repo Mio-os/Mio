@@ -90,6 +90,7 @@ internal fun ChatGenerationHost.wireKernelFacade() {
         { runner }, sessionRepo, modelRepo, messageRepo,
         org.koin.core.context.GlobalContext.get().get(), sessions,
         executions = org.koin.core.context.GlobalContext.get().get(),
+        flowLive = org.koin.core.context.GlobalContext.get().get(),
         recorder = org.koin.core.context.GlobalContext.get().get(),
     )
     // 唯一执行体装配（T9.3 分派层已随迁 core:agent/orchestrate/TurnPipelines）：内核只调度，

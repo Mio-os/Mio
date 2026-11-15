@@ -43,6 +43,7 @@ internal fun LazyListScope.messageItems(
     // 取证槽位号（逐气泡坐标探针的来源标）
     probeSlot: Int = 0,
     flowRunsByMessage: Map<String, FlowExecution> = emptyMap(),
+    readOnly: Boolean = false,
 ) {
     // 头像涌动：仅命中「正在流式生成的末尾助手消息」（流式回复经 withLive 叠加恒在数据链尾）
     val lastMessageId = messages.lastOrNull()?.id
@@ -102,6 +103,7 @@ internal fun LazyListScope.messageItems(
                 // 朗读相位与开关（text 由气泡侧从 parts 提取——朗读面与复制面同源）
                 ttsPhase = ttsPhase,
                 flowRun = flowRun.takeIf { message.role == ChatRole.Assistant },
+                readOnly = readOnly,
                 onListen = if (ttsPhase != null && ttsController != null) {
                     { text -> ttsController.toggle(message.id, text) }
                 } else {

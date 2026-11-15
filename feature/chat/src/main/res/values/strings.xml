@@ -285,6 +285,8 @@
     <string name="chat_flow_default_route">默认分支</string>
     <string name="chat_flow_child_failed">%1$s · 子代理「%2$s」失败</string>
     <string name="chat_flow_node_status">%1$s · %2$s</string>
+    <string name="chat_flow_short_progress">%1$d/%2$d</string>
+    <string name="chat_flow_read_only">只读 · %1$s</string>
     <string name="chat_flow_close">关闭</string>
     <string name="chat_flow_queued">等待执行</string>
     <string name="chat_flow_running">执行中</string>
@@ -292,5 +294,4 @@
     <string name="chat_flow_failed">失败</string>
     <string name="chat_flow_cancelled">已取消</string>
     <string name="chat_flow_interrupted">已中断</string>
-    <string name="chat_flow_usage">输入 %1$d / 输出 %2$d token（未上报时为 0）</string>
 </resources>

@@ -29,6 +29,7 @@ internal class FlowNodeExecutor(
     private val replyId: String,
     private val retainContext: Boolean,
     private val replaceReplyId: String?,
+    private val flowLive: FlowTaskLive,
 ) {
     private val mainHistory = mutableListOf<ChatMessage>()
     private val totals = FlowUsageTotals()
@@ -49,10 +50,11 @@ internal class FlowNodeExecutor(
             onFirstToken = {}, onRoundAwaiting = {}, onDelta = {},
             persist = { parts, _, usage, _, stats, _, _ ->
                 totals.put(id, usage, stats)
-                result = FlowInfoOutput(textOf(parts), detailsOf(parts), usage?.promptTokens ?: 0, usage?.completionTokens ?: 0)
+                result = FlowInfoOutput(textOf(parts), inputTokens = usage?.promptTokens ?: 0,
+                    outputTokens = usage?.completionTokens ?: 0, parts = parts)
             },
             // 独立 listener 和 inbox：子回合不能关闭父 run，也不能抢走插话。
-            listener = AgentLoopListener.None, scope = GenerationScope(sessionId = identity.sessionId),
+            listener = flowLive.listener(id), scope = GenerationScope(sessionId = identity.sessionId),
             sessionModelId = modelId, isolatedInbox = true, toolsEnabled = task.toolsEnabled,
             maxSteps = 16, recordingSessionId = id.replace('/', '_'),
         )
@@ -80,8 +82,8 @@ internal class FlowNodeExecutor(
                 persist = { parts, mid, usage, lastUsage, stats, _, finishedAt ->
                     totals.put(id, usage, stats)
                     captured = parts
-                    row = row.copy(output = textOf(parts), details = detailsOf(parts),
-                        inputTokens = usage?.promptTokens ?: 0, outputTokens = usage?.completionTokens ?: 0)
+                    row = row.copy(output = textOf(parts),
+                        inputTokens = usage?.promptTokens ?: 0, outputTokens = usage?.completionTokens ?: 0, parts = parts)
                     if (isFinal) {
                         val (totalUsage, totalStats) = totals.snapshot()
                         if (replaceReplyId == null) {
@@ -98,7 +100,7 @@ internal class FlowNodeExecutor(
                         }
                     }
                 },
-                listener = FlowMainListener(listener, isFinal, id, totals),
+                listener = flowLive.listener(id, FlowMainListener(listener, isFinal, id, totals)),
                 scope = GenerationScope(sessionId = identity.sessionId), sessionModelId = modelId,
                 isolatedInbox = true, recordingSessionId = id.replace('/', '_'),
             )
@@ -146,11 +148,3 @@ internal class FlowMainListener(
 }
 
 private fun textOf(parts: List<ChatMessagePart>) = parts.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
-private fun detailsOf(parts: List<ChatMessagePart>) = parts.joinToString("\n\n") {
-    when (it) {
-        is ChatMessagePart.Text -> it.content
-        is ChatMessagePart.Thinking -> "【思考】\n${it.content}"
-        is ChatMessagePart.Tool -> "【工具 ${it.name}】\n${it.arguments}\n${it.content}"
-        else -> it.toString()
-    }
-}

@@ -2,6 +2,7 @@ package com.mine.minechat.core.flow
 
 import com.mine.minechat.core.domain.repository.FlowExecutionRepository
 import com.mine.minechat.core.model.ChatMessage
+import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.FlowExecutionStatus
 import com.mine.minechat.core.model.FlowInfoTask
 import com.mine.minechat.core.model.FlowNode
@@ -16,7 +17,13 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
-data class FlowInfoOutput(val text: String, val details: String = "", val inputTokens: Int = 0, val outputTokens: Int = 0)
+data class FlowInfoOutput(
+    val text: String,
+    val details: String = "",
+    val inputTokens: Int = 0,
+    val outputTokens: Int = 0,
+    val parts: List<ChatMessagePart> = emptyList(),
+)
 
 fun interface FlowInfoRunner {
     suspend fun run(task: FlowInfoTask, history: List<ChatMessage>, input: String, executionId: String): FlowInfoOutput
@@ -27,6 +34,7 @@ class ParallelInfoStage(
     private val runId: String,
     private val repository: FlowExecutionRepository,
     private val runner: FlowInfoRunner,
+    private val incompleteParts: (String) -> List<ChatMessagePart> = { emptyList() },
 ) {
     suspend fun execute(node: FlowNode, history: List<ChatMessage>, input: String): List<FlowTaskExecution> {
         val gate = Semaphore(node.parallelism)
@@ -49,19 +57,20 @@ class ParallelInfoStage(
                             }
                             check(output.text.isNotBlank()) { "子任务没有返回可供注入的文本" }
                             record = record.copy(status = FlowExecutionStatus.SUCCEEDED, output = output.text,
-                                details = output.details, inputTokens = output.inputTokens, outputTokens = output.outputTokens)
+                                details = output.details, inputTokens = output.inputTokens, outputTokens = output.outputTokens,
+                                parts = output.parts)
                             repository.task(runId, record)
                         }
                     } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-                        record = record.copy(status = FlowExecutionStatus.FAILED, error = "信息提取超过 5 分钟")
+                        record = record.copy(status = FlowExecutionStatus.FAILED, error = "信息提取超过 5 分钟", parts = incompleteParts(record.id))
                         withContext(NonCancellable) { repository.task(runId, record) }
                     } catch (e: CancellationException) {
                         withContext(NonCancellable) {
-                            repository.task(runId, record.copy(status = FlowExecutionStatus.CANCELLED))
+                            repository.task(runId, record.copy(status = FlowExecutionStatus.CANCELLED, parts = incompleteParts(record.id)))
                         }
                         throw e
                     } catch (e: Exception) {
-                        record = record.copy(status = FlowExecutionStatus.FAILED, error = e.message ?: e.javaClass.simpleName)
+                        record = record.copy(status = FlowExecutionStatus.FAILED, error = e.message ?: e.javaClass.simpleName, parts = incompleteParts(record.id))
                         repository.task(runId, record)
                     }
                     record

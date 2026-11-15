@@ -34,6 +34,7 @@ import com.mine.minechat.core.model.defaultThinking
 import com.mine.minechat.core.model.providerTypeOf
 import com.mine.minechat.feature.chat.component.ChatScaffoldContent
 import com.mine.minechat.feature.chat.component.LocalFlowRuns
+import com.mine.minechat.feature.chat.component.LocalFlowTranscriptDisplay
 import com.mine.minechat.feature.chat.component.rememberSessionFlowRuns
 import com.mine.minechat.feature.chat.component.ChatScreenFrame
 import com.mine.minechat.feature.chat.component.ShellApprovalDialog
@@ -208,6 +209,7 @@ fun ChatScreen(
     val flowRuns = rememberSessionFlowRuns(uiState.sessionId)
     CompositionLocalProvider(
         LocalFlowRuns provides flowRuns,
+        LocalFlowTranscriptDisplay provides bundles.displayConfig,
         LocalRichContentCoordinator provides richHost.coordinator,
         LocalRichContentActivator provides richHost::requestActivation,
         LocalRichStreamingMessageId provides richStreamingMessageId,

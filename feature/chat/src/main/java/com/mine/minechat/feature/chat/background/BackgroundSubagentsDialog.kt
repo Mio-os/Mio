@@ -1,17 +1,12 @@
 package com.mine.minechat.feature.chat.background
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -25,9 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,14 +29,6 @@ import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.component.FocuslessScrimDialog
 import org.koin.androidx.compose.koinViewModel
-
-// 子代理行私有尺寸（集中声明）：行内边距 / 运行中小圆点
-private val subagentRowCorner = 10.dp
-private val subagentRowStartPadding = 12.dp
-private val subagentRowEndPadding = 12.dp
-private val subagentRowVerticalPadding = 10.dp
-private val subagentRunningDotSize = 8.dp
-private val subagentRunningDotGap = 12.dp
 
 // 子代理列表：侧边栏行式——单行「会话名（左） + 运行中小圆点（右）」，点行进子代理会话页。
 // 长按只留「删除」（先弹确认）：不再堆第二行状态与短 id，行高与侧边栏会话行同档。
@@ -140,35 +125,12 @@ private fun SubagentRow(
 ) {
     // 打开时补拦截层 + 返回键归属（无焦点菜单窗口自身收不到返回键/外点，见 AppPopover）
     AppPopover(expanded = menuExpanded, onDismiss = onMenuDismiss) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(subagentRowCorner))
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-                .padding(
-                    start = subagentRowStartPadding,
-                    end = subagentRowEndPadding,
-                    top = subagentRowVerticalPadding,
-                    bottom = subagentRowVerticalPadding,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = session.title.ifBlank { stringResource(R.string.chat_new_chat_title) },
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (running) {
-                Box(
-                    modifier = Modifier
-                        .padding(start = subagentRunningDotGap)
-                        .size(subagentRunningDotSize)
-                        .background(MaterialTheme.colorScheme.primary, CircleShape),
-                )
-            }
-        }
+        BackgroundWorkRow(
+            title = session.title.ifBlank { stringResource(R.string.chat_new_chat_title) },
+            running = running,
+            onClick = onClick,
+            onLongClick = onLongClick,
+        )
         DropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = onMenuDismiss,

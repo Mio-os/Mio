@@ -68,6 +68,7 @@ fun MessageList(
     sessionId: String? = null,
     savedScroll: SavedScrollStore? = null,
     contentTopInset: Dp = 0.dp,
+    readOnly: Boolean = false,
 ) {
     val density = LocalDensity.current
     val sid = sessionId.orEmpty()
@@ -169,7 +170,7 @@ fun MessageList(
         messages, versions, generating,
         config, skin, macroEvaluator, ttsController, ttsState,
         onRegenerate, onSwipeVersion, onDelete, onEdit, foldHeld,
-        awaiting, flowNode, awaitingRetry, flowRunsByMessage,
+        awaiting, flowNode, awaitingRetry, flowRunsByMessage, readOnly,
     ) {
         {
             messageItems(
@@ -186,6 +187,7 @@ fun MessageList(
                 awaitingRetry = awaitingRetry,
                 probeSlot = probeSlot,
                 flowRunsByMessage = flowRunsByMessage,
+                readOnly = readOnly,
             )
         }
     }

@@ -15,9 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.domain.tool.BackgroundJobSnapshot
@@ -83,29 +81,16 @@ private fun JobsSection(
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.textColors.secondary,
         )
-        CardGroup {
-            rows.forEach { job ->
-                item(
-                    onClick = { onOpen(job) },
-                    headlineContent = {
-                        Text(job.command, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    },
-                    supportingContent = {
-                        Text(
-                            text = jobStateText(job.state) + " · " + formatElapsed(job),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    trailingContent = {
-                        if (onCancel != null) {
-                            TextButton(onClick = { onCancel(job.id) }) {
-                                Text(stringResource(R.string.chat_background_job_cancel))
-                            }
-                        }
-                    },
-                )
-            }
+        rows.forEach { job ->
+            BackgroundWorkRow(
+                title = job.command,
+                status = jobStateText(job.state),
+                running = job.state == "running",
+                onClick = { onOpen(job) },
+                trailing = onCancel?.let { cancel ->
+                    { TextButton(onClick = { cancel(job.id) }) { Text(stringResource(R.string.chat_background_job_cancel)) } }
+                },
+            )
         }
     }
 }

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -16,6 +15,7 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.*
 import com.mine.minechat.feature.chat.R
+import com.mine.minechat.feature.chat.background.BackgroundWorkRow
 import com.mine.minechat.feature.chat.component.*
 import com.mine.minechat.feature.chat.message.LocalListAnchor
 import com.mine.minechat.feature.chat.message.rememberReadingToken
@@ -64,9 +64,8 @@ internal fun FlowRunSteps(
 
 @Composable
 private fun FlowTaskLink(task: FlowTaskExecution, onSelectTask: (FlowTaskExecution) -> Unit) {
-    TextButton(onClick = { onSelectTask(task) }) {
-        Text(stringResource(R.string.chat_flow_node_status, task.name, flowStatus(task.status)))
-    }
+    BackgroundWorkRow(task.name, onClick = { onSelectTask(task) },
+        running = task.status == FlowExecutionStatus.RUNNING, status = flowStatus(task.status))
 }
 
 @Preview

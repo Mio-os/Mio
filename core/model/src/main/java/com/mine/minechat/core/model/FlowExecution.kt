@@ -17,6 +17,7 @@ data class FlowTaskExecution(
     val error: String? = null,
     val inputTokens: Int = 0,
     val outputTokens: Int = 0,
+    val parts: List<ChatMessagePart> = emptyList(),
 )
 
 @Serializable

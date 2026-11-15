@@ -33,6 +33,7 @@ internal class FlowTurnService(
     private val flowRepo: FlowRepository,
     private val sessions: ChatSessionManager,
     private val executions: com.mine.minechat.core.domain.repository.FlowExecutionRepository,
+    private val flowLive: FlowTaskLive,
     // 会话节点边界日志；正文与子执行结果存入流程运行库。
     private val recorder: com.mine.minechat.core.session.SessionRecorder =
         com.mine.minechat.core.session.SessionRecorder.Noop,
@@ -75,7 +76,7 @@ internal class FlowTurnService(
         val executor = FlowNodeExecutor(runner(), executions, messageRepo, sessionRepo,
             runId, identity, assistant, config, modelId, userId, replyId,
             retainContext = graph.nodes.any { it.parallelTasks.isNotEmpty() },
-            replaceReplyId = replay?.replaceReplyId)
+            replaceReplyId = replay?.replaceReplyId, flowLive = flowLive)
         val engine = FlowEngine(
             collab = FlowCollabRunner { node, nodeHistory, input, isFinal, routeHint, l, results ->
                 executor.main(node, nodeHistory, input, isFinal, routeHint, l, results)
@@ -90,7 +91,7 @@ internal class FlowTurnService(
                 }
             },
             parallelInfo = com.mine.minechat.core.flow.ParallelInfoStage(runId, executions,
-                com.mine.minechat.core.flow.FlowInfoRunner(executor::info)),
+                com.mine.minechat.core.flow.FlowInfoRunner(executor::info), flowLive::settledParts),
             onProgress = { executions.node(runId, it) },
         )
         executions.begin(com.mine.minechat.core.model.FlowExecution(runId, sessionId, replyId,
@@ -126,6 +127,8 @@ internal class FlowTurnService(
             executor.reportUsage(listener)
             MineLog.w(TAG, "[flow] $sessionId 流程执行失败", e)
             listener.onTurnFailed(generationErrorText(e))
+        } finally {
+            flowLive.clear(runId)
         }
     }
 

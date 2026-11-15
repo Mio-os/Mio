@@ -82,6 +82,7 @@ fun MessageBubble(
     // 听开关（入参 = 待合成文本）；null = 无朗读能力。
     onListen: ((String) -> Unit)? = null,
     flowRun: FlowExecution? = null,
+    readOnly: Boolean = false,
 ) {
     val isUser = message.role == ChatRole.User
     // 空占位门：发送瞬间的空 parts 占位整条不渲染（≈0 高），首内容到达后原地长出。
@@ -160,7 +161,7 @@ fun MessageBubble(
                 // 快捷栏（交付栏之下、统计栏之上；竖序恒定——隐藏只是显隐，流式期整个不在不留占位，
                 // 生成结束原地长出〔AnimatedVisibility 展开+淡入〕，消失一律缓收）
                 AnimatedVisibility(
-                    visible = !streaming,
+                    visible = !streaming && !readOnly,
                     enter = expandVertically(tween(ChromeEnterMillis), expandFrom = Alignment.Top) +
                         fadeIn(tween(ChromeEnterMillis)),
                     exit = shrinkVertically(tween(ChromeExitMillis)) + fadeOut(tween(ChromeExitMillis)),

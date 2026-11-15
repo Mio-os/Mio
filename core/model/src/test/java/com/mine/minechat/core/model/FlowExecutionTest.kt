@@ -19,7 +19,11 @@ class FlowExecutionTest {
             FlowNode("n", "node", parallelTasks = listOf(FlowInfoTask("t", "facts", instruction = "extract")))
         )), "question", 1, FlowExecutionStatus.FAILED,
             tasks = listOf(FlowTaskExecution("t", "n", "facts", "input", FlowExecutionStatus.SUCCEEDED,
-                output = "answer", details = "tool evidence", inputTokens = 12, outputTokens = 5)), error = "failed")
+                output = "answer", inputTokens = 12, outputTokens = 5, parts = listOf(
+                    ChatMessagePart.Thinking("look it up", createdAt = 1, finishedAt = 2),
+                    ChatMessagePart.Tool("search", content = "tool evidence", arguments = "query"),
+                    ChatMessagePart.Text("answer"),
+                ))), error = "failed")
         val json = Json.encodeToString(FlowExecution.serializer(), run)
         assertEquals(run, Json.decodeFromString(FlowExecution.serializer(), json))
     }

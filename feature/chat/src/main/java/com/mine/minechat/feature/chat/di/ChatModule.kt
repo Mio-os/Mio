@@ -38,6 +38,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
 val chatModule = module {
+    single { com.mine.minechat.feature.chat.FlowTaskLive() }
     // 会话任务解析口（T9.1，服务化方案）：会话 + 助手统一解析；执行体/程序化轮/子代理共用。
     single<com.mine.minechat.core.domain.session.SessionTaskResolver> {
         com.mine.minechat.core.agent.orchestrate.SessionTaskResolverImpl(get(), get())
