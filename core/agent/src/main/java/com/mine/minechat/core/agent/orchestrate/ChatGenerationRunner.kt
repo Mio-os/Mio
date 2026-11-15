@@ -1,6 +1,8 @@
 package com.mine.minechat.core.agent.orchestrate
 
 import com.mine.minechat.core.domain.automation.BeforeRunKnowledge
+import com.mine.minechat.core.domain.prompt.memory.StorySceneMemory
+import com.mine.minechat.core.model.RunSource
 import com.mine.minechat.core.agent.AgentLoop
 import com.mine.minechat.core.agent.AgentSessionInfo
 import com.mine.minechat.core.agent.runtime.ChatAgentPorts
@@ -111,6 +113,9 @@ class ChatGenerationRunner(
         val provider = providerRepo.getById(model.providerId) ?: error("未找到服务商「${model.providerName}」，可能已被删除。")
         // 每步现取整包（模型+服务商+会话配置+工具表）——中途改 session 行任何字段下一步立刻生效；
         // 模型/服务商解析失败沿用上一份；配置/工具刷新失败沿用提交时冻结值。
+        val story = if (!isolatedInbox && identity.runSource == RunSource.USER && !identity.replyId.isNullOrBlank() &&
+            (identity.rootSessionId == null || identity.rootSessionId == identity.sessionId)
+        ) promptAssembler.storyAction(identity.sessionId, assistant, sessionConfig) else null
         var lastGoodModel = model
         var lastGoodProvider = provider
         val resolveTurn: suspend () -> ResolvedTurn = {
@@ -131,8 +136,8 @@ class ChatGenerationRunner(
             val tools = residentToolsWithRevealed(
                 toolCatalog.poolTools(serverIds),
                 resolveLocalTools(scope, config, assistant),
-                revealed,
-            ).map { tool ->
+                if (story == null) revealed else revealed + StorySceneMemory.TOOL,
+            ).filter { story != null || it.definition.name != StorySceneMemory.TOOL }.map { tool ->
                 val override = overrides[tool.definition.name]
                 if (override == null) tool.definition else tool.definition.copy(description = override)
             }
@@ -147,6 +152,7 @@ class ChatGenerationRunner(
         val workspaceConfig = sessionConfig ?: SessionConfig.of(assistant)
         val workspace = promptAssembler.openWorkspace(sid, workspaceConfig)
         val stats = GenerationStatsCollector()
+        var storyInput = userInput.ifEmpty { history.lastOrNull()?.parts.orEmpty() }
         // Workflow nodes own separate model sequences inside one outer Run.
         val runKnowledge = beforeRunKnowledge?.takeUnless { isolatedInbox }?.let { RunKnowledgeContext(it, identity) }
         val ports = ChatAgentPorts(
@@ -158,6 +164,7 @@ class ChatGenerationRunner(
             // 每个 REQ 都现读助手行（角色卡/开场白）+ 会话行（配置/模型）后整包重拼——
             // 配置类工具的「已生效」就是这条链兑现的。
             assembler = { input ->
+                if (story != null && input.isNotEmpty()) storyInput = input
                 val cur = resolveTurn()
                 val liveAssistant = assistantRefresher?.invoke() ?: assistant
                 val assembled = promptAssembler.assemble(
@@ -171,6 +178,7 @@ class ChatGenerationRunner(
                     beforeRunKnowledge = runKnowledge?.forAssembly(liveAssistant.id, cur.model.id),
                     workspace = workspace,
                     deferWorkspace = true,
+                    storyAction = story,
                 )
                 ChatAgentPorts.AssembledPrompt(assembled.sampling, assembled.messages, assembled.workspacePrompt)
             },
@@ -186,6 +194,17 @@ class ChatGenerationRunner(
             startedAt = startedAt,
             streamListener = listener, // 流式事件转发给内核
             steerAction = onSteerClaimed,
+            completeReply = story?.let { task ->
+                { final, cur ->
+                    val extraction = task.modelId.takeIf { it.isNotBlank() }?.let { modelRepo.getById(it) }?.let { m ->
+                        providerRepo.getById(m.providerId)?.takeIf { it.enabled }?.let { m to it }
+                    }
+                    val request = storyInput.filterIsInstance<ChatMessagePart.Text>().joinToString("\n") { it.content }
+                    completeStoryReply(
+                        final, chatStreamRepo, extraction?.first ?: cur.model, extraction?.second ?: cur.provider, request,
+                    )
+                }
+            },
         )
         val loop = AgentLoop(
             ports = ports,
@@ -205,7 +224,7 @@ class ChatGenerationRunner(
         // 中断收尾（取消 / 失败共用）：NonCancellable——点停止的瞬间连接报错也不能打断落库。
         // 执行中的工具行先写中断标记（模型下一轮可见「被停止」而非空结果），再走常规收尾归一。
         suspend fun persistPartial(): Boolean = withContext(NonCancellable) {
-            val final = finalParts(markInterruptedTools(parts.toList()))
+            val final = StorySceneMemory.forPersistence(finalParts(markInterruptedTools(parts.toList())), completed = false)
             if (final.isEmpty()) return@withContext false
             persist(final, model.id, stats.usage(), ports.lastRoundUsage, stats.stats(), ports.segmentStartedAt, System.currentTimeMillis())
             true

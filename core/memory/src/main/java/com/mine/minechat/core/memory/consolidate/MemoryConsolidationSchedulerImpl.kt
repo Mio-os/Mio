@@ -13,6 +13,7 @@ import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.core.model.MemoryScope
+import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.MemoryScopeType
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.memory.store.toEntity
@@ -72,7 +73,10 @@ internal class MemoryConsolidationSchedulerImpl(
 
     // ---- 执行体 ----
 
-    override suspend fun consolidateSession(sessionId: String): MemoryConsolidationRun {
+    override suspend fun consolidateSession(sessionId: String) = runSession(sessionId, null)
+    override suspend fun consolidateSession(sessionId: String, task: AutomationTask) = runSession(sessionId, task)
+
+    private suspend fun runSession(sessionId: String, recipe: AutomationTask?): MemoryConsolidationRun {
         if (MaintenanceGate.isActive()) return skippedOf(sessionId)
         val ownerId = sessionRepo.resolveMemoryOwner(sessionId)?.sessionId
             ?: return skippedOf(sessionId, "找不到这条会话所属的主会话记忆。")
@@ -85,7 +89,7 @@ internal class MemoryConsolidationSchedulerImpl(
         }
         if (!entered) return skippedOf(ownerId, "该会话沉淀进行中。")
         try {
-            val run = runCatching { consolidator.consolidateConversation(ownerId) }
+            val run = runCatching { consolidator.consolidateConversation(ownerId, recipe = recipe) }
                 .getOrElse { t -> failedRun(MemoryScope.session(ownerId), System.currentTimeMillis(), t.message ?: t.javaClass.simpleName) }
             if (run.error != null) MineLog.w(TAG, "会话沉淀失败：${run.error}")
             if (run.skippedReason == null) recordRun(run)
@@ -96,7 +100,10 @@ internal class MemoryConsolidationSchedulerImpl(
         }
     }
 
-    override suspend fun consolidateAssistant(assistantId: String) {
+    override suspend fun consolidateAssistant(assistantId: String) = runAssistant(assistantId, null)
+    override suspend fun consolidateAssistant(assistantId: String, task: AutomationTask) = runAssistant(assistantId, task)
+
+    private suspend fun runAssistant(assistantId: String, recipe: AutomationTask?) {
         if (MaintenanceGate.isActive()) return
         // 同助手批量进行中 = 跳过
         val entered = checkLock.withLock {
@@ -104,13 +111,16 @@ internal class MemoryConsolidationSchedulerImpl(
         }
         if (!entered) return
         try {
-            organizeAssistant(assistantId)
+            organizeAssistant(assistantId, recipe)
         } finally {
             checkLock.withLock { batchRunning = false }
         }
     }
 
-    override suspend fun consolidateGlobal(fullReview: Boolean, taskModelId: String): MemoryConsolidationRun {
+    override suspend fun consolidateGlobal(fullReview: Boolean, taskModelId: String) = runGlobal(fullReview, taskModelId, null)
+    override suspend fun consolidateGlobal(fullReview: Boolean, task: AutomationTask) = runGlobal(fullReview, task.modelId, task)
+
+    private suspend fun runGlobal(fullReview: Boolean, taskModelId: String, recipe: AutomationTask?): MemoryConsolidationRun {
         if (MaintenanceGate.isActive()) return skippedGlobal(fullReview)
         val key = "GLOBAL"
         val entered = checkLock.withLock {
@@ -121,7 +131,7 @@ internal class MemoryConsolidationSchedulerImpl(
         if (!entered) return skippedGlobal(fullReview, "全局沉淀进行中。")
         try {
             val started = System.currentTimeMillis()
-            val run = runCatching { consolidator.consolidateGlobal(fullReview, taskModelId) }
+            val run = runCatching { consolidator.consolidateGlobal(fullReview, taskModelId, recipe) }
                 .getOrElse { t -> failedRun(MemoryScope.global(), started, t.message ?: t.javaClass.simpleName) }
             if (run.error != null) MineLog.w(TAG, "全局沉淀失败：${run.error}")
             if (run.skippedReason == null) recordRun(run)
@@ -158,7 +168,7 @@ internal class MemoryConsolidationSchedulerImpl(
     // ---- 内部 ----
 
     // 助手批量：该助手的会话并行跑会话路（≤8，并发上限 2）；单点失败不拖批。助手记忆用助手模型。
-    private suspend fun organizeAssistant(assistantId: String) {
+    private suspend fun organizeAssistant(assistantId: String, recipe: AutomationTask?) {
         val key = "ASSISTANT:$assistantId"
         updateState(key) { it.copy(running = true) }
         val sessions: List<ChatSession> = runCatching {
@@ -173,7 +183,7 @@ internal class MemoryConsolidationSchedulerImpl(
             sessions.map { session ->
                 async {
                     gate.withPermit {
-                        consolidator.consolidateConversation(session.id, forceAssistantModel = true)
+                        consolidator.consolidateConversation(session.id, forceAssistantModel = true, recipe = recipe)
                     }
                 }
             }.awaitAll()

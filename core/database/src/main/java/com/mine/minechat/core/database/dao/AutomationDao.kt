@@ -26,7 +26,7 @@ interface AutomationTaskDao {
     @Query("DELETE FROM automation_tasks WHERE id = :id AND kind != 'SYSTEM'")
     suspend fun delete(id: String): Int
 
-    @Query("DELETE FROM automation_tasks WHERE anchor_id = :anchorId")
+    @Query("DELETE FROM automation_tasks WHERE anchor_id = :anchorId AND kind != 'SYSTEM'")
     suspend fun deleteByAnchor(anchorId: String)
 
     @Query("""

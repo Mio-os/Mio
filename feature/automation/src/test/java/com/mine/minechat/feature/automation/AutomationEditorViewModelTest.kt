@@ -107,7 +107,7 @@ class AutomationEditorViewModelTest {
     }
 
     @Test
-    fun `SYSTEM 任务身份锁：标题类型范围锁死，触发器与三件套可改`() = runTest(mainDispatcher) {
+    fun `内置任务共享编辑配置并保留系统身份`() = runTest(mainDispatcher) {
         val repo = AutomationViewModelTest.Repo()
         val systemTask = testTask("sys", title = "记忆沉淀").copy(
             kind = AutomationKind.SYSTEM,
@@ -131,10 +131,11 @@ class AutomationEditorViewModelTest {
         )
         advanceUntilIdle()
         val updated = repo.store.value.single()
-        assertEquals("记忆沉淀", updated.title, "SYSTEM 标题锁死")
-        assertEquals("p", updated.prompt, "SYSTEM 提示词锁死")
-        assertEquals(ExecutionKind.CHILD, updated.execution, "SYSTEM 类型锁死")
-        assertEquals("GLOBAL", updated.anchorType, "SYSTEM 范围锁死")
+        assertEquals("改名尝试", updated.title)
+        assertEquals(AutomationKind.SYSTEM, updated.kind)
+        assertEquals("改提示词尝试", updated.prompt)
+        assertEquals(ExecutionKind.DELIVER, updated.execution)
+        assertEquals("ASSISTANT", updated.anchorType)
         assertEquals(2, updated.triggers.size, "触发器集合用户可改")
         assertEquals("m9", updated.modelId, "三件套可改")
         assertEquals("p9", updated.presetId)

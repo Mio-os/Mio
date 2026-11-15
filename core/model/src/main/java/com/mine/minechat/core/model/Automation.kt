@@ -15,6 +15,16 @@ enum class AutomationKind { SYSTEM, USER }
 // 内置任务按 id 注册 runner，CHILD 派发命中 runner 即走记忆配方（窗口 fork + 进度记账 + 钉预设工具）。
 enum class ExecutionKind { DELIVER, CHILD }
 
+@Serializable
+enum class AutomationAction {
+    PROMPT, MEMORY_CONSOLIDATE, KNOWLEDGE_RETRIEVE, REPLY_IMAGE, STORY_SCENE;
+
+    val usesSchedule: Boolean get() = this == PROMPT || this == MEMORY_CONSOLIDATE
+}
+
+const val MEMORY_CONSOLIDATION_TASK_ID = "builtin_memory_consolidation"
+const val STORY_SCENE_TASK_ID = "builtin_story_scene"
+const val STORY_PRESET_ID = "builtin_story_writing"
 const val BEFORE_RUN_KNOWLEDGE_TASK_ID = "builtin_before_run_knowledge"
 const val AFTER_RUN_IMAGE_TASK_ID = "builtin_after_run_image"
 
@@ -74,7 +84,7 @@ data class AutomationTask(
     val triggers: List<AutomationTrigger> = emptyList(),
     // 范围（锚）：决定投递/fork 的目标与三件套的继承源
     // ASSISTANT = 指定助手（主线程=每次单开新会话；子代理=该助手全部会话）| GLOBAL = 全部
-    // （SESSION = schedule_* 工具的内部形态，UI 不再暴露）
+    // SESSION = 绑定既有会话（会话入口新建时固定）
     val anchorType: String,  // "SESSION" | "ASSISTANT" | "GLOBAL"
     val anchorId: String,   // 会话 id | 助手 id | ""
     val execution: ExecutionKind = ExecutionKind.CHILD,
@@ -91,7 +101,15 @@ data class AutomationTask(
     val lastRunAt: Long? = null,
     val runCount: Int = 0,
     val consecutiveMisses: Int = 0,
+    val action: AutomationAction = AutomationAction.PROMPT,
 )
+
+fun AutomationTask.appliesTo(sessionId: String, assistantId: String): Boolean = when (anchorType) {
+    "SESSION" -> anchorId == sessionId
+    "ASSISTANT" -> anchorId == assistantId
+    "GLOBAL" -> true
+    else -> false
+}
 
 // ── 运行模型 ──
 

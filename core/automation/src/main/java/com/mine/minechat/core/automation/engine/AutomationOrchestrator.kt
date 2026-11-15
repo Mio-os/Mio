@@ -5,6 +5,7 @@ import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
+import com.mine.minechat.core.model.AutomationAction
 import com.mine.minechat.core.model.AutomationEvent
 import com.mine.minechat.core.model.AutomationRun
 import com.mine.minechat.core.model.AutomationRunStatus
@@ -36,7 +37,7 @@ enum class TriggerSource { MANUAL, TIME, ROUNDS }
 // 自动化编排器（2026-11-10 收口三轴：执行类型 × 范围 × 触发器集合）：
 // 时间面 = TimeTriggerEngine 到期回调 runScheduled；轮次面 = turn_finished 信号 → Rounds 逐任务逐会话评估；
 // 派发按执行类型分流（DELIVER 投递 / CHILD 子代理），范围矩阵在各自分流内解析。
-// 内置系统任务（记忆沉淀）通过 TaskRunner 接口接入——按任务 id 注册，CHILD 派发时命中即走。
+// 配方运行器按 action 注册，自建任务与内置任务共用。
 class AutomationOrchestrator(
     private val taskRepo: AutomationRepository,
     private val childEngine: AutomationChildEngine,
@@ -49,21 +50,21 @@ class AutomationOrchestrator(
 ) : AutomationDispatcher {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    // 任务运行器：内置系统任务（记忆沉淀等）实现此接口接入引擎。
+    // 任务运行器：定时和轮次执行的专用动作实现此接口接入引擎。
     // payload = Rounds 命中的会话 id。
     interface TaskRunner {
-        // 该 runner 处理哪些任务 id
-        val taskIds: Set<String>
+        // 该 runner 处理的动作
+        val action: AutomationAction
 
         // 执行一次 run（编排器已过闸门，runner 只管跑）
         suspend fun execute(task: AutomationTask, source: TriggerSource, payload: String?): AutomationRun
     }
 
-    private val runners = mutableMapOf<String, TaskRunner>()
+    private val runners = mutableMapOf<AutomationAction, TaskRunner>()
 
-    // 注册任务运行器（内置系统任务在启动装配时调用）
+    // 启动时注册动作运行器
     fun registerRunner(runner: TaskRunner) {
-        runner.taskIds.forEach { runners[it] = runner }
+        runners[runner.action] = runner
     }
 
     init {
@@ -84,7 +85,7 @@ class AutomationOrchestrator(
         if (sessionId.isNullOrBlank()) return
         val session = sessionRepo.getById(sessionId) ?: return
         val tasks = taskRepo.tasks.first()
-            .filter { task -> task.enabled && task.triggers.any { it is AutomationTrigger.Rounds } }
+            .filter { task -> task.enabled && task.action.usesSchedule && task.triggers.any { it is AutomationTrigger.Rounds } }
         var ordinaryTurns: List<Long>? = null
         for (task in tasks) {
             // 范围过滤：指定会话只认锚会话；指定助手只认该助手名下会话；全部 = 任何会话
@@ -96,7 +97,7 @@ class AutomationOrchestrator(
             if (!inScope) continue
             val threshold = task.triggers.filterIsInstance<AutomationTrigger.Rounds>()
                 .minOfOrNull { it.everyNTurns } ?: continue
-            val reached = if (task.id == MemoryConsolidationRunner.TASK_ID) {
+            val reached = if (task.action == AutomationAction.MEMORY_CONSOLIDATE) {
                 roundsCounter.pendingTurns(sessionId) >= threshold
             } else if (session.sessionType == SessionType.MAIN ||
                 (session.sessionType == SessionType.SUBAGENT && task.anchorType == "SESSION")
@@ -148,22 +149,18 @@ class AutomationOrchestrator(
 
     // 派发一次 run（闸门 → 按执行类型分流 → 记账）。
     // 2026-11-10 收口：执行类型只有两种——DELIVER 投递 / CHILD 子代理。
-    // CHILD 派发先查 runners[task.id]：内置任务（记忆沉淀）注册了 runner 即走记忆配方
+    // 派发先查任务动作对应的配方
     // （窗口 fork + 进度记账 + 钉预设工具），没有注册走普通子代理引擎。配方不是第三种形态。
     private suspend fun dispatch(task: AutomationTask, source: TriggerSource, payload: String?) {
-        if (!task.enabled || task.id == com.mine.minechat.core.model.BEFORE_RUN_KNOWLEDGE_TASK_ID ||
-            task.id == com.mine.minechat.core.model.AFTER_RUN_IMAGE_TASK_ID) return
+        if (!task.enabled || !task.action.usesSchedule) return
+        runners[task.action]?.let { runner ->
+            taskRepo.recordRun(runner.execute(task, source, payload))
+            return
+        }
 
         when (task.execution) {
             ExecutionKind.DELIVER -> dispatchDeliver(task, payload)
-            ExecutionKind.CHILD -> {
-                val runner = runners[task.id]
-                if (runner != null) {
-                    taskRepo.recordRun(runner.execute(task, source, payload))
-                } else {
-                    dispatchChild(task, payload)
-                }
-            }
+            ExecutionKind.CHILD -> dispatchChild(task, payload)
         }
     }
 

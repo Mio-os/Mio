@@ -44,7 +44,7 @@ class TimeTriggerEngine(
         val now = System.currentTimeMillis()
         val tasks = taskRepo.tasks.first()
         for (task in tasks) {
-            if (!task.enabled) continue
+            if (!task.enabled || !task.action.usesSchedule) continue
             val timeTriggers = task.triggers.filter { it !is AutomationTrigger.Rounds }
             if (timeTriggers.isEmpty()) continue
             // 首见：算初始 nextFireAt（全部时间触发器取最小）并落库（下一次 tick 起参与到期判定）

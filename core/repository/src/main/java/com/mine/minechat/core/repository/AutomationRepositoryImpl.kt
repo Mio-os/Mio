@@ -7,6 +7,7 @@ import com.mine.minechat.core.database.entity.AutomationTaskEntity
 import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.datastore.AutomationRoundsStore
 import com.mine.minechat.core.model.AutomationKind
+import com.mine.minechat.core.model.AutomationAction
 import com.mine.minechat.core.model.AutomationRun
 import com.mine.minechat.core.model.AutomationRunStatus
 import com.mine.minechat.core.model.AutomationTask
@@ -18,6 +19,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.Serializable
 
 // 自动化仓库实现：entity ↔ domain 映射 + triggers JSON 数组序列化 + CRUD + run 历史 + TTL。
 // 2026-11-10 v53：execution 收口两值（DELIVER/CHILD），return_policy 列随清库退役。
@@ -30,6 +32,20 @@ class AutomationRepositoryImpl(
     private val json = Json { ignoreUnknownKeys = true }
     private val triggerList = ListSerializer(AutomationTrigger.serializer())
     private val stringList = ListSerializer(String.serializer())
+
+    @Serializable
+    private data class TaskSettings(val triggers: List<AutomationTrigger>, val action: AutomationAction)
+
+    private fun AutomationTaskEntity.settings(): TaskSettings {
+        if (triggersJson.trimStart().startsWith('{')) return json.decodeFromString<TaskSettings>(triggersJson)
+        val action = when (id) {
+            com.mine.minechat.core.model.MEMORY_CONSOLIDATION_TASK_ID -> AutomationAction.MEMORY_CONSOLIDATE
+            com.mine.minechat.core.model.BEFORE_RUN_KNOWLEDGE_TASK_ID -> AutomationAction.KNOWLEDGE_RETRIEVE
+            com.mine.minechat.core.model.AFTER_RUN_IMAGE_TASK_ID -> AutomationAction.REPLY_IMAGE
+            else -> AutomationAction.PROMPT
+        }
+        return TaskSettings(runCatching { json.decodeFromString(triggerList, triggersJson) }.getOrDefault(emptyList()), action)
+    }
 
     override val tasks: Flow<List<AutomationTask>> =
         taskDao.observeAll().map { rows -> rows.map { it.toDomain() } }
@@ -81,14 +97,15 @@ class AutomationRepositoryImpl(
 
     // ---- entity ↔ domain ----
 
-    private fun AutomationTaskEntity.toDomain() = AutomationTask(
+    private fun AutomationTaskEntity.toDomain(): AutomationTask {
+        val settings = settings()
+        return AutomationTask(
         id = id,
         title = title,
         prompt = prompt,
         kind = AutomationKind.valueOf(kind),
         enabled = enabled,
-        triggers = runCatching { json.decodeFromString(triggerList, triggersJson) }
-            .getOrDefault(emptyList()),
+        triggers = settings.triggers,
         anchorType = anchorType,
         anchorId = anchorId,
         execution = ExecutionKind.valueOf(execution),
@@ -104,7 +121,9 @@ class AutomationRepositoryImpl(
         lastRunAt = lastRunAt,
         runCount = runCount,
         consecutiveMisses = consecutiveMisses,
-    )
+        action = settings.action,
+        )
+    }
 
     private fun AutomationTask.toEntity() = AutomationTaskEntity(
         id = id,
@@ -112,7 +131,7 @@ class AutomationRepositoryImpl(
         prompt = prompt,
         kind = kind.name,
         enabled = enabled,
-        triggersJson = json.encodeToString(triggerList, triggers),
+        triggersJson = json.encodeToString(TaskSettings(triggers, action)),
         anchorType = anchorType,
         anchorId = anchorId,
         execution = execution.name,

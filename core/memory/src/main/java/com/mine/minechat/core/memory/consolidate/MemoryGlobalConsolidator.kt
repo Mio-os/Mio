@@ -11,6 +11,11 @@ import com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID
 import com.mine.minechat.core.memory.dao.MemoryProgressDao
 import com.mine.minechat.core.model.MEMORY_GLOBAL_PRESET_ID
 import com.mine.minechat.core.model.MemoryConsolidationRun
+import com.mine.minechat.core.domain.automation.isStorySession
+import com.mine.minechat.core.domain.prompt.memory.StorySceneMemory
+import com.mine.minechat.core.domain.repository.AutomationRepository
+import com.mine.minechat.core.model.AutomationTask
+import kotlinx.coroutines.flow.first
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.SessionConfig
@@ -35,6 +40,7 @@ internal class MemoryGlobalConsolidator(
     private val providerRepo: ProviderRepository,
     streamRepo: ChatStreamRepository,
     private val turnDispatcher: MemoryTurnDispatcher,
+    private val automation: AutomationRepository? = null,
 ) {
     companion object {
         // 全局路 map 并行度：提取是单发小请求，3 路即可；reduce 单走。
@@ -44,15 +50,17 @@ internal class MemoryGlobalConsolidator(
     // map 的提取器（单发，无工具——只产候选清单，落库一律在 reduce）。
     private val runner = com.mine.minechat.core.domain.task.agent.TaskAgentRunner(streamRepo)
 
-    suspend fun run(fullReview: Boolean, taskModelId: String = ""): MemoryConsolidationRun {
+    suspend fun run(fullReview: Boolean, taskModelId: String = "", recipe: AutomationTask? = null): MemoryConsolidationRun {
         val started = System.currentTimeMillis()
         val scope = MemoryScope.global()
         // 会话面 = 全部助手的主会话（2026-11-09 v2：三级闸门退役——启停 = 自动化任务 Switch；
         // 这里只管跑，不判该不该跑），≤8 按活跃倒序
         val sessions = runCatching {
+            val rules = automation?.tasks?.first().orEmpty()
             assistantRepo.assistantsNow()
                 .filterNot { it.id == com.mine.minechat.core.model.SYSTEM_ASSISTANT_ID }
                 .flatMap { assistant -> sessionRepo.observeByAssistant(assistant.id).firstOrNull().orEmpty() }
+                .filterNot { isStorySession(it, rules) }
                 .sortedByDescending { it.updatedAt }
                 .take(ConsolidationBudget.MAX_CONVERSATIONS_PER_RUN)
         }.getOrElse { return failedRun(scope, started, "读取会话列表失败：${it.message}") }
@@ -80,8 +88,9 @@ internal class MemoryGlobalConsolidator(
             depth = 0,
             modelId = modelId,
             config = SessionConfig(
-                presetId = MEMORY_GLOBAL_PRESET_ID,
-                localTools = listOf(MEMORY_TOOL_ID),
+                presetId = recipe?.presetId.orEmpty().takeUnless { it == com.mine.minechat.core.model.MEMORY_PRESET_ID }
+                    .orEmpty().ifBlank { MEMORY_GLOBAL_PRESET_ID },
+                localTools = recipe?.toolGroups.orEmpty().ifEmpty { listOf(MEMORY_TOOL_ID) },
             ),
         )
         return turnDispatcher.dispatch(
@@ -90,7 +99,8 @@ internal class MemoryGlobalConsolidator(
             fullReview = fullReview,
             memorySessionId = memorySessionId,
             modelId = modelId,
-            task = MemoryConsolidationPrompts.globalReducePrompt(prepared.listing, extraction.candidates, fullReview),
+            task = listOf(recipe?.prompt.orEmpty(), MemoryConsolidationPrompts.globalReducePrompt(prepared.listing, extraction.candidates, fullReview))
+                .filter { it.isNotBlank() }.joinToString("\n\n"),
             progressMessageIds = extraction.progressIds,
         )
     }
@@ -102,6 +112,7 @@ internal class MemoryGlobalConsolidator(
         val batches = sessions.mapNotNull { session ->
             runCatching {
                 val messages = messageRepo.getTimeline(session.id).messages
+                if (messages.any { it.parts.any(StorySceneMemory::isSubmission) }) return@runCatching null
                 val pending = capToTurnBudget(computePendingMessages(messages, consolidated, now))
                 SessionBatch(session.id, renderTranscript(session.id, pending), pending.map { it.id })
             }.getOrNull()

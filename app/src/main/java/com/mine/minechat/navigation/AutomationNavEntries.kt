@@ -61,6 +61,7 @@ internal fun EntryProviderScope<NavKey>.automationEntries(
             onBack = { backStack.removeLastOrNull() },
             // 保存 = 弹回上一层（新建回列表、编辑回详情；详情从热流自动刷新）
             onSaved = { backStack.removeLastOrNull() },
+            tools = { localTools, onToggleTool -> TaskToolsBody(localTools, onToggleTool) },
         )
     }
 }

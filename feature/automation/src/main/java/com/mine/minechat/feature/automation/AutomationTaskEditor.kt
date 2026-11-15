@@ -20,6 +20,7 @@ import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
+import com.mine.minechat.core.model.AutomationAction
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.ExecutionKind
 import org.koin.androidx.compose.koinViewModel
@@ -36,6 +37,7 @@ fun AutomationTaskEditorScreen(
     onBack: () -> Unit = {},
     onSaved: () -> Unit = {},
     viewModel: AutomationEditorViewModel = koinViewModel(),
+    tools: @Composable (List<String>, (String, Boolean) -> Unit) -> Unit = { _, _ -> },
 ) {
     // 首帧兜底（先于 collect）：快照组合期一次种进 VM
     remember(viewModel, taskId, fallback) { fallback?.takeIf { it.id == taskId }?.let(viewModel::seed); true }
@@ -43,7 +45,7 @@ fun AutomationTaskEditorScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     when (val s = state) {
         AutomationEditorState.Loading -> SettingsPage(title = "", onBack = onBack) {}
-        is AutomationEditorState.Ready -> EditorForm(s.task, anchorSessionId, onBack, onSaved, viewModel)
+        is AutomationEditorState.Ready -> EditorForm(s.task, anchorSessionId, onBack, onSaved, viewModel, tools)
         AutomationEditorState.Missing -> SettingsPage(title = stringResource(R.string.automation_edit), onBack = onBack) {
             Text(stringResource(R.string.automation_task_missing))
         }
@@ -57,12 +59,14 @@ private fun EditorForm(
     onBack: () -> Unit,
     onSaved: () -> Unit,
     viewModel: AutomationEditorViewModel,
+    tools: @Composable (List<String>, (String, Boolean) -> Unit) -> Unit,
 ) {
     val isCreate = existing == null
     val session by remember(viewModel, anchorSessionId) { viewModel.observeSession(anchorSessionId) }
         .collectAsStateWithLifecycle(initialValue = null)
     // 快照到达后按任务 id 重算初值（首帧 Loading 已挡掉空表单）
     val formKey = existing?.id ?: "new"
+    var action by remember(formKey) { mutableStateOf(existing?.action ?: AutomationAction.PROMPT) }
     var title by rememberSaveable(formKey) { mutableStateOf(existing?.title ?: "") }
     var prompt by rememberSaveable(formKey) { mutableStateOf(existing?.prompt ?: "") }
     var execution by remember(formKey) { mutableStateOf(existing?.execution ?: if (anchorSessionId == null) ExecutionKind.CHILD else ExecutionKind.DELIVER) }
@@ -71,6 +75,7 @@ private fun EditorForm(
     var triggerForm by remember(formKey) { mutableStateOf(formStateOf(existing?.triggers ?: emptyList())) }
     var modelId by remember(formKey) { mutableStateOf(existing?.modelId ?: "") }
     var presetId by remember(formKey) { mutableStateOf(existing?.presetId ?: "") }
+    var toolGroups by remember(formKey) { mutableStateOf(existing?.toolGroups.orEmpty()) }
     var errorRes by remember { mutableStateOf<Int?>(null) }
 
     SettingsPage(
@@ -82,9 +87,9 @@ private fun EditorForm(
                 onClick = {
                     val built = buildTriggers(triggerForm)
                     errorRes = when {
-                        title.isBlank() || prompt.isBlank() -> R.string.automation_field_required
-                        isCreate && built.invalid -> R.string.automation_field_invalid
-                        isCreate && built.triggers.isEmpty() -> R.string.automation_error_no_trigger
+                        title.isBlank() || action == AutomationAction.PROMPT && prompt.isBlank() -> R.string.automation_field_required
+                        isCreate && action.usesSchedule && built.invalid -> R.string.automation_field_invalid
+                        isCreate && action.usesSchedule && built.triggers.isEmpty() -> R.string.automation_error_no_trigger
                         isCreate && anchorType == "ASSISTANT" && anchorId.isBlank() -> R.string.automation_error_anchor
                         else -> null
                     }
@@ -100,7 +105,8 @@ private fun EditorForm(
                             triggers = if (isCreate) built.triggers else existing.triggers,
                             modelId = if (isCreate) modelId else existing.modelId,
                             presetId = if (isCreate) presetId else existing.presetId,
-                            toolGroups = existing?.toolGroups.orEmpty(),
+                            toolGroups = toolGroups,
+                            action = action,
                             onSaved = onSaved,
                             anchorSessionId = anchorSessionId,
                             onMissingTarget = { errorRes = if (isCreate) R.string.automation_session_missing else R.string.automation_task_missing },
@@ -115,6 +121,14 @@ private fun EditorForm(
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
             modifier = Modifier.padding(bottom = Dimens.spacingL),
         ) {
+            if (isCreate) ActionSection(action) { next ->
+                action = next
+                modelId = ""
+                presetId = if (next == AutomationAction.STORY_SCENE) com.mine.minechat.core.model.STORY_PRESET_ID else ""
+                if (next == AutomationAction.MEMORY_CONSOLIDATE && triggerForm == formStateOf(emptyList())) {
+                    triggerForm = formStateOf(listOf(com.mine.minechat.core.model.AutomationTrigger.Rounds(6)))
+                }
+            }
             EditorTextField(
                 label = stringResource(R.string.automation_title_label),
                 value = title,
@@ -130,6 +144,7 @@ private fun EditorForm(
             )
             if (isCreate) {
                 ExecutionScopeSection(
+                    showExecution = action == AutomationAction.PROMPT,
                     execution = execution,
                     onExecutionChange = { execution = it },
                     anchorType = anchorType,
@@ -140,22 +155,26 @@ private fun EditorForm(
                     fixedSession = anchorSessionId != null,
                     sessionTitle = session?.title?.takeIf { it.isNotBlank() },
                 )
-                TriggerSections(
+                if (action.usesSchedule) TriggerSections(
                     state = triggerForm,
                     onChange = { next, _ -> triggerForm = next },
                 )
-                Text(
+                if (action.usesSchedule) Text(
                     text = stringResource(R.string.automation_trigger_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.textColors.secondary,
                 )
                 ConfigSection(
+                    action = action,
                     modelId = modelId,
                     onModelChange = { modelId = it },
                     presetId = presetId,
                     onPresetChange = { presetId = it },
                     viewModel = viewModel,
                 )
+                if (action.usesSchedule) tools(toolGroups) { group, enabled ->
+                    toolGroups = if (enabled) (toolGroups + group).distinct() else toolGroups - group
+                }
             }
             errorRes?.let {
                 Text(

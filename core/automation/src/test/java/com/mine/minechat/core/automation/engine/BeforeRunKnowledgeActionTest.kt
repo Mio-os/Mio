@@ -10,7 +10,8 @@ import com.mine.minechat.core.domain.tool.TurnIdentity
 import com.mine.minechat.core.model.AutomationRun
 import com.mine.minechat.core.model.AutomationRunStatus
 import com.mine.minechat.core.model.AutomationTask
-import com.mine.minechat.core.model.BEFORE_RUN_KNOWLEDGE_TASK_ID
+import com.mine.minechat.core.model.AutomationAction
+import kotlinx.coroutines.flow.flowOf
 import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.ChatStreamRequest
 import com.mine.minechat.core.model.KnowledgeBase
@@ -35,7 +36,7 @@ class BeforeRunKnowledgeActionTest {
     private val searches = mutableListOf<Pair<String, String>>()
     private val runs = mutableListOf<AutomationRun>()
     private var task: AutomationTask? = AutomationTask(
-        BEFORE_RUN_KNOWLEDGE_TASK_ID, "knowledge", "", anchorType = "GLOBAL", anchorId = "",
+        "custom-task", "knowledge", "", anchorType = "GLOBAL", anchorId = "", action = AutomationAction.KNOWLEDGE_RETRIEVE,
     )
     private var base: KnowledgeBase? = KnowledgeBase("kb", "Docs", embeddingModelId = "embed")
     private var rewriteSucceeds = true
@@ -43,7 +44,7 @@ class BeforeRunKnowledgeActionTest {
     private var hits = listOf(KnowledgeSearchHit("chunk", "source.md", "snippet", 1f))
     private val action = BeforeRunKnowledgeAction(
         tasks = object : AutomationRepository by unused() {
-            override suspend fun getById(id: String) = task
+            override val tasks get() = flowOf(listOfNotNull(task))
             override suspend fun recordRun(run: AutomationRun) { runs += run }
         },
         bases = object : KnowledgeBaseRepository by unused() {
@@ -105,6 +106,7 @@ class BeforeRunKnowledgeActionTest {
         assertEquals("", retrieve())
         assertEquals(listOf("kb" to "original"), searches)
         assertEquals(AutomationRunStatus.SKIPPED, runs.single().status)
+        assertEquals("custom-task", runs.single().taskId)
     }
 
     @Test

@@ -100,14 +100,15 @@ object ChatInputMapper {
     // 工具块产出 assistant(tool_use) + tool(result) 立即配对；id/签名取落库真值。
     // thinkingPassback = false 时思考签名块不随段回传（工具配对照常，只剥思考）。
     private fun segmentsOf(message: ChatMessage, thinkingPassback: Boolean = true): List<HistorySegment> {
-        if (message.role == ChatRole.Assistant) claudeSearchHistory(message.parts, thinkingPassback)?.let { return it }
-        val hasTool = message.parts.any { it is ChatMessagePart.Tool }
+        val parts = message.parts.filterNot(com.mine.minechat.core.domain.prompt.memory.StorySceneMemory::isSubmission)
+        if (message.role == ChatRole.Assistant) claudeSearchHistory(parts, thinkingPassback)?.let { return it }
+        val hasTool = parts.any { it is ChatMessagePart.Tool }
         if (!hasTool) return emptyList()
         val out = mutableListOf<HistorySegment>()
         // 挂起、尚未落到某段上的 thinking 载荷（搭在紧随其后的 assistant 段上回传）；剥思考档不收集
         val pendingSignatures = mutableListOf<String>()
         val pendingReasoning = StringBuilder()
-        for (part in message.parts) {
+        for (part in parts) {
             when (part) {
                 is ChatMessagePart.Thinking -> if (thinkingPassback) {
                     part.signature?.takeIf { it.isNotBlank() }?.let { pendingSignatures += it }

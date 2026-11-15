@@ -19,8 +19,7 @@ import com.mine.minechat.core.designsystem.component.PlainToggleRow
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.AutomationKind
-import com.mine.minechat.core.model.BEFORE_RUN_KNOWLEDGE_TASK_ID
-import com.mine.minechat.core.model.AFTER_RUN_IMAGE_TASK_ID
+import com.mine.minechat.core.model.AutomationAction
 import com.mine.minechat.core.model.AutomationTask
 import org.koin.androidx.compose.koinViewModel
 
@@ -58,7 +57,7 @@ fun AutomationTaskDetailScreen(
         return
     }
 
-    val imageRule = current.id == AFTER_RUN_IMAGE_TASK_ID
+    val imageRule = current.action == AutomationAction.REPLY_IMAGE
     val models by (if (imageRule) viewModel.imageModels else viewModel.models).collectAsStateWithLifecycle()
     var picker by remember { mutableStateOf<DetailPicker?>(null) }
     val form = formStateOf(current.triggers)
@@ -68,24 +67,22 @@ fun AutomationTaskDetailScreen(
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
             modifier = Modifier.padding(bottom = Dimens.spacingL),
         ) {
-            // 用户任务保留内容入口（改标题/提示词）；内置任务直接从触发方式开始
-            if (current.kind == AutomationKind.USER) {
-                CardGroup {
-                    item(
-                        onClick = { onEdit(current) },
-                        headlineContent = { Text(stringResource(R.string.automation_task_content)) },
-                    )
-                }
+            ActionSection(current.action, viewModel::setAction)
+            CardGroup {
+                item(
+                    onClick = { onEdit(current) },
+                    headlineContent = { Text(stringResource(R.string.automation_task_content)) },
+                )
             }
-            if (current.id == BEFORE_RUN_KNOWLEDGE_TASK_ID || imageRule) {
-                LifecycleTriggerSection(imageRule)
+            if (!current.action.usesSchedule) {
+                LifecycleTriggerSection(current.action)
             } else {
                 TriggerSections(
                     state = form,
                     onChange = viewModel::saveTrigger,
                     taskEnabled = current.enabled,
                 )
-                ExecutionSection(task = current, onPick = viewModel::setExecution)
+                if (current.action == AutomationAction.PROMPT) ExecutionSection(task = current, onPick = viewModel::setExecution)
             }
             ScopeSection(
                 task = current,
@@ -93,6 +90,9 @@ fun AutomationTaskDetailScreen(
                 onType = viewModel::setAnchorType,
                 onOpenTarget = { picker = DetailPicker.ASSISTANT },
             )
+            if (current.action == AutomationAction.STORY_SCENE) {
+                StoryPresetSection(current.presetId, viewModel::setPreset, presets)
+            }
             ConfigSection(
                 task = current,
                 models = models,
@@ -116,13 +116,16 @@ fun AutomationTaskDetailScreen(
     }
 }
 @Composable
-private fun LifecycleTriggerSection(imageRule: Boolean) {
-    val trigger = if (imageRule) R.string.automation_after_run else R.string.automation_before_run
-    val help = if (imageRule) R.string.automation_after_run_image_help else R.string.automation_before_run_knowledge_help
+private fun LifecycleTriggerSection(action: AutomationAction) {
+    val (trigger, help) = when (action) {
+        AutomationAction.REPLY_IMAGE -> R.string.automation_after_run to R.string.automation_after_run_image_help
+        AutomationAction.STORY_SCENE -> R.string.automation_story_trigger to null
+        else -> R.string.automation_before_run to R.string.automation_before_run_knowledge_help
+    }
     CardGroup(title = { Text(stringResource(R.string.automation_trigger_label)) }) {
         item(
             headlineContent = { Text(stringResource(trigger)) },
-            supportingContent = { Text(stringResource(help)) },
+            supportingContent = help?.let { { Text(stringResource(it)) } },
         )
     }
 }

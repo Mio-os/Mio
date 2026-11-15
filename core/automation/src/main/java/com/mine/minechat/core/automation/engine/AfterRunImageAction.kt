@@ -1,5 +1,6 @@
 package com.mine.minechat.core.automation.engine
 
+import com.mine.minechat.core.domain.automation.actionFor
 import com.mine.minechat.core.domain.automation.AfterRunImage
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AutomationRepository
@@ -8,7 +9,7 @@ import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.ReplyImageRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
-import com.mine.minechat.core.model.AFTER_RUN_IMAGE_TASK_ID
+import com.mine.minechat.core.model.AutomationAction
 import com.mine.minechat.core.model.AutomationRun
 import com.mine.minechat.core.model.AutomationRunStatus
 import com.mine.minechat.core.model.ModelType
@@ -48,22 +49,15 @@ internal class AfterRunImageAction(
     }
 
     internal suspend fun generateOnce(sessionId: String, replyId: String): Boolean {
-        val task = tasks.getById(AFTER_RUN_IMAGE_TASK_ID)?.takeIf { it.enabled } ?: return false
         val session = sessions.getById(sessionId)?.takeIf { it.sessionType == SessionType.MAIN } ?: return false
-        val inScope = when (task.anchorType) {
-            "GLOBAL" -> true
-            "ASSISTANT" -> task.anchorId == session.assistantId
-            "SESSION" -> task.anchorId == sessionId
-            else -> false
-        }
-        if (!inScope) return false
+        val task = tasks.actionFor(AutomationAction.REPLY_IMAGE, sessionId, session.assistantId) ?: return false
         val reply = replies.claim(sessionId, replyId) ?: return false
         val started = System.currentTimeMillis()
         val result = try {
             val selected = task.modelId.ifBlank {
                 session.config?.imageModelId ?: assistants.getById(session.assistantId)?.imageModelId.orEmpty()
             }
-            generateAndAttach(sessionId, replyId, reply, selected)
+            generateAndAttach(sessionId, replyId, reply, selected, task.prompt)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -91,7 +85,7 @@ internal class AfterRunImageAction(
         return result.status == AutomationRunStatus.COMPLETED
     }
 
-    private suspend fun generateAndAttach(sessionId: String, replyId: String, reply: String, modelId: String): Result {
+    private suspend fun generateAndAttach(sessionId: String, replyId: String, reply: String, modelId: String, instructions: String): Result {
         val model = modelId.takeIf { it.isNotBlank() }?.let { models.getById(it) }
         val provider = model?.takeIf { it.type == ModelType.IMAGE }?.let { providers.getById(it.providerId) }
         if (model == null || provider == null || !provider.enabled || provider.type != ProviderType.OpenAI) {
@@ -100,7 +94,7 @@ internal class AfterRunImageAction(
         val bytes = withTimeoutOrNull(IMAGE_TIMEOUT_MS) {
             generator.generate(
                 provider, model.wireId,
-                "Create one illustration inspired by the following reply. Illustrate the subject, without reproducing the text.\n\n" +
+                instructions.ifBlank { DEFAULT_PROMPT } + "\n\n" +
                     reply.take(MAX_REPLY_CHARS),
             )
         } ?: return Result(AutomationRunStatus.FAILED, "图片生成超时")
@@ -111,6 +105,7 @@ internal class AfterRunImageAction(
     private data class Result(val status: AutomationRunStatus, val reason: String? = null)
 
     private companion object {
+        const val DEFAULT_PROMPT = "Create one illustration inspired by the reply. Illustrate the subject without reproducing the text."
         const val MAX_REPLY_CHARS = 4_000
         const val IMAGE_TIMEOUT_MS = 125_000L
     }

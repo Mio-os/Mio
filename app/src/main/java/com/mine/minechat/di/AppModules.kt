@@ -162,7 +162,7 @@ val appModule = module {
                 bases = listOf(androidContext().filesDir, File(androidContext().filesDir, AttachmentRepository.UploadDirName)),
                 outDir = File(androidContext().cacheDir, "read_image"),
             ) +
-            memoryTools(get(), get()) +
+            memoryTools(get(), get(), get()) +
             // 技能两件套（#72 M6 D8）：skill_list 编目 + skill 全文回传；附属文件走 workenv skills/ 根
             skillTools(get(), get()) +
             // Mobile use 二十件（#82 M1+M2+M3）：无障碍通道 + 视觉通道 + ADB 通道（截图经 cacheDir 落盘回传模型；

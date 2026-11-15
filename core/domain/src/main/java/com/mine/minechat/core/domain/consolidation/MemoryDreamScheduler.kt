@@ -3,6 +3,7 @@ package com.mine.minechat.core.domain.consolidation
 import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryScope
+import com.mine.minechat.core.model.AutomationTask
 import kotlinx.coroutines.flow.Flow
 
 // 记忆沉淀执行面（2026-11-09 v2 瘦身：调度判据整体退役——什么时候跑归自动化任务上的触发器，
@@ -26,6 +27,13 @@ interface MemoryConsolidationScheduler {
 
     // 全局路：map 提取 + reduce 融合（taskModelId = 任务三件套的模型绑定，空 = 回退会话模型）
     suspend fun consolidateGlobal(fullReview: Boolean, taskModelId: String = ""): MemoryConsolidationRun
+
+    suspend fun consolidateSession(sessionId: String, task: AutomationTask): MemoryConsolidationRun = consolidateSession(sessionId)
+
+    suspend fun consolidateAssistant(assistantId: String, task: AutomationTask) = consolidateAssistant(assistantId)
+
+    suspend fun consolidateGlobal(fullReview: Boolean, task: AutomationTask): MemoryConsolidationRun =
+        consolidateGlobal(fullReview, task.modelId)
 
     // 手动档（记忆页沉淀钮）：SESSION/ASSISTANT/GLOBAL 三域直入（不受触发器影响）
     suspend fun organize(scope: MemoryScope)

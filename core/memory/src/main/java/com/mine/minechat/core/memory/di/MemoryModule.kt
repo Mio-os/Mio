@@ -49,6 +49,7 @@ val memoryModule = module {
             providerRepo = get(),
             streamRepo = get(),
             turns = lazy { koin.get<SessionTurnService>() },
+            automation = get(),
         )
     }
     single {

@@ -28,12 +28,13 @@ internal fun ExecutionScopeSection(
     viewModel: AutomationEditorViewModel,
     fixedSession: Boolean = false,
     sessionTitle: String? = null,
+    showExecution: Boolean = true,
 ) {
     val assistants by viewModel.assistants.collectAsStateWithLifecycle()
     var showAnchorPicker by remember { mutableStateOf(false) }
     val assistantName = assistants.firstOrNull { it.id == anchorId }?.name
 
-    CardGroup(title = { Text(stringResource(R.string.automation_execution_label)) }) {
+    if (showExecution) CardGroup(title = { Text(stringResource(R.string.automation_execution_label)) }) {
         item(
             headlineContent = {
                 SegmentedChoiceRow(

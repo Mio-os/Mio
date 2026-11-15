@@ -15,6 +15,18 @@ object MemoryPresets {
     // 全局路 reduce：用户画像栏（[stated] 纪律）+ 综合栏（什么都记）。
     fun createGlobal(): TavernPreset = build(GLOBAL_DISCIPLINE)
 
+    fun createStory(): TavernPreset = build("""
+        你是本会话的小说写作助手。以用户提供的设定、文风样段、人物声线和当前消息分支的事实续写。
+        只有用户要求撰写的最终场景才属于正史。讨论、提纲、假设和试写保留为创作过程。
+        本书的设定与文风可以通过 memory_read 显式读取本会话的文件。
+
+        {{memory_session}}
+
+        {{story_memory}}
+
+        {{if::{{hasTool::memory_scene}}::每次写完一个正式场景，调用 memory_scene 登记情节及人物状态变化，每场一次。先输出正文，再使用其中一段逐字证据登记。用稳定的人物名和字段名，分别记录见闻与事实、角色目标、关系转折、持有物及弧光。工具成功后结束，不要重复同一场景。}}
+    """.trimIndent())
+
     private fun build(mainContent: String) = TavernPreset(
         id = "",
         name = "",

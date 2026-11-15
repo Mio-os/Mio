@@ -4,7 +4,7 @@ import com.mine.minechat.core.model.TavernPreset
 import java.util.UUID
 
 // Only the effective preset can place a marker. Returned document text is expanded after macro evaluation.
-internal class PresetKnowledgeMacro private constructor(
+internal class PresetTextSlot private constructor(
     val preset: TavernPreset,
     private val marker: String,
 ) {
@@ -22,16 +22,17 @@ internal class PresetKnowledgeMacro private constructor(
     }
 
     companion object {
-        private val name = Regex("""(?<!\\)\{\{\s*knowledge_retrieval\s*}}""", RegexOption.IGNORE_CASE)
+        private fun pattern(macro: String) = Regex("""(?<!\\)\{\{\s*${Regex.escape(macro)}\s*}}""", RegexOption.IGNORE_CASE)
 
-        fun place(preset: TavernPreset): PresetKnowledgeMacro? {
+        fun place(preset: TavernPreset, macro: String): PresetTextSlot? {
+            val name = pattern(macro)
             val placements = preset.entries.filter { it.enabled && it.mounted && !it.marker && name.containsMatchIn(it.content) }
             if (placements.isEmpty()) return null
-            val marker = "MC_KNOWLEDGE_" + UUID.randomUUID().toString().replace("-", "")
+            val marker = "MC_PRESET_SLOT_" + UUID.randomUUID().toString().replace("-", "")
             val entries = preset.entries.map { entry ->
                 if (entry in placements) entry.copy(content = name.replace(entry.content, marker)) else entry
             }
-            return PresetKnowledgeMacro(preset.copy(entries = entries), marker)
+            return PresetTextSlot(preset.copy(entries = entries), marker)
         }
     }
 }

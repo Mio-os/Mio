@@ -1,5 +1,6 @@
 package com.mine.minechat.core.automation.engine
 
+import com.mine.minechat.core.domain.automation.actionFor
 import com.mine.minechat.core.domain.automation.BeforeRunKnowledge
 import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
@@ -13,7 +14,7 @@ import com.mine.minechat.core.domain.task.agent.TaskAgentSpec
 import com.mine.minechat.core.domain.tool.TurnIdentity
 import com.mine.minechat.core.model.AutomationRun
 import com.mine.minechat.core.model.AutomationRunStatus
-import com.mine.minechat.core.model.BEFORE_RUN_KNOWLEDGE_TASK_ID
+import com.mine.minechat.core.model.AutomationAction
 import com.mine.minechat.core.model.KnowledgeSearchHit
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.RunSource
@@ -44,24 +45,17 @@ internal class BeforeRunKnowledgeAction(
 
         val started = System.currentTimeMillis()
         return runRecoverable("读取回答前检索配置") {
-            val task = tasks.getById(BEFORE_RUN_KNOWLEDGE_TASK_ID) ?: return@runRecoverable ""
-            if (!task.enabled) return@runRecoverable ""
-            val inScope = when (task.anchorType) {
-                "GLOBAL" -> true
-                "ASSISTANT" -> task.anchorId == assistantId
-                "SESSION" -> task.anchorId == identity.sessionId
-                else -> false
-            }
-            if (!inScope) return@runRecoverable ""
+            val task = tasks.actionFor(AutomationAction.KNOWLEDGE_RETRIEVE, identity.sessionId, assistantId)
+                ?: return@runRecoverable ""
             val library = bases.getById(knowledgeBaseId)
             if (library == null || library.embeddingModelId.isBlank() || models.getById(library.embeddingModelId) == null) {
-                record(identity.sessionId, started, AutomationRunStatus.SKIPPED, "未绑定可检索的知识库")
+                record(task.id, identity.sessionId, started, AutomationRunStatus.SKIPPED, "未绑定可检索的知识库")
                 return@runRecoverable ""
             }
             val query = input.trim().take(MAX_INPUT)
             val rewrite = runRecoverable("改写检索查询") {
                 withTimeoutOrNull(REWRITE_TIMEOUT_MS) {
-                    rewriteQuery(task.modelId.ifBlank { sessionModelId }, query)
+                    rewriteQuery(task.modelId.ifBlank { sessionModelId }, query, task.prompt)
                 }
             }
             val hits = runRecoverable("回答前知识库检索") {
@@ -70,21 +64,23 @@ internal class BeforeRunKnowledgeAction(
                 }
             }
             when {
-                hits == null -> record(identity.sessionId, started, AutomationRunStatus.FAILED, "检索失败或超时")
-                hits.isEmpty() -> record(identity.sessionId, started, AutomationRunStatus.SKIPPED, "没有命中")
-                else -> record(identity.sessionId, started, AutomationRunStatus.COMPLETED)
+                hits == null -> record(task.id, identity.sessionId, started, AutomationRunStatus.FAILED, "检索失败或超时")
+                hits.isEmpty() -> record(task.id, identity.sessionId, started, AutomationRunStatus.SKIPPED, "没有命中")
+                else -> record(task.id, identity.sessionId, started, AutomationRunStatus.COMPLETED)
             }
             hits.orEmpty().toExcerpt()
         }.orEmpty()
     }
 
-    private suspend fun rewriteQuery(modelId: String, query: String): String? {
+    private suspend fun rewriteQuery(modelId: String, query: String, instructions: String): String? {
         val model = models.getById(modelId) ?: return null
         val provider = providers.getById(model.providerId) ?: return null
         val result = agent.run(
             TaskAgentSpec(
                 seed = listOf(
-                    PromptMessage("system", listOf("Rewrite the input as a short knowledge-base search query. Preserve the input language and named entities. Return only the query.")),
+                    PromptMessage("system", listOf(instructions.ifBlank {
+                        "Rewrite the input as a short knowledge-base search query. Preserve the input language and named entities. Return only the query."
+                    })),
                     PromptMessage("user", listOf(query)),
                 ),
                 wireModelId = model.wireId,
@@ -95,12 +91,12 @@ internal class BeforeRunKnowledgeAction(
             ?.trim()?.take(MAX_QUERY)?.takeIf { it.isNotBlank() }
     }
 
-    private suspend fun record(sessionId: String, started: Long, status: AutomationRunStatus, reason: String? = null) {
+    private suspend fun record(taskId: String, sessionId: String, started: Long, status: AutomationRunStatus, reason: String? = null) {
         val now = System.currentTimeMillis()
         runRecoverable("记录回答前检索结果") {
             tasks.recordRun(
                 AutomationRun(
-                    taskId = BEFORE_RUN_KNOWLEDGE_TASK_ID,
+                    taskId = taskId,
                     sessionId = sessionId,
                     startedAt = started,
                     finishedAt = now,

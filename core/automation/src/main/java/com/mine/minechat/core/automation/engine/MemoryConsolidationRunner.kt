@@ -1,6 +1,7 @@
 package com.mine.minechat.core.automation.engine
 
 import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
+import com.mine.minechat.core.model.AutomationAction
 import com.mine.minechat.core.model.AutomationRun
 import com.mine.minechat.core.model.AutomationRunStatus
 import com.mine.minechat.core.model.AutomationTask
@@ -15,24 +16,24 @@ class MemoryConsolidationRunner(
 
     companion object {
         // 记忆沉淀系统任务 id（固定值；DB 行由 BootstrapService 幂等播种）
-        const val TASK_ID = "builtin_memory_consolidation"
+        const val TASK_ID = com.mine.minechat.core.model.MEMORY_CONSOLIDATION_TASK_ID
     }
 
-    override val taskIds = setOf(TASK_ID)
+    override val action = AutomationAction.MEMORY_CONSOLIDATE
 
     override suspend fun execute(task: AutomationTask, source: TriggerSource, payload: String?): AutomationRun {
         val started = System.currentTimeMillis()
         val run = try {
             val result = when {
-                !payload.isNullOrBlank() -> scheduler.consolidateSession(payload)
-                task.anchorType == "SESSION" -> scheduler.consolidateSession(task.anchorId)
+                !payload.isNullOrBlank() -> scheduler.consolidateSession(payload, task)
+                task.anchorType == "SESSION" -> scheduler.consolidateSession(task.anchorId, task)
                 task.anchorType == "ASSISTANT" -> {
-                    scheduler.consolidateAssistant(task.anchorId)
+                    scheduler.consolidateAssistant(task.anchorId, task)
                     null
                 }
                 else -> scheduler.consolidateGlobal(
                     fullReview = source == TriggerSource.MANUAL,
-                    taskModelId = task.modelId,
+                    task = task,
                 )
             }
             when {

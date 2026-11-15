@@ -2,7 +2,12 @@ package com.mine.minechat.core.domain.prompt.pipeline
 
 import com.mine.minechat.core.a2ui.A2uiSplitEvent
 import com.mine.minechat.core.a2ui.A2uiStreamSplitter
+import com.mine.minechat.core.domain.automation.actionFor
 import com.mine.minechat.core.domain.chat.ChainWindow
+import com.mine.minechat.core.domain.prompt.memory.StorySceneMemory
+import com.mine.minechat.core.domain.repository.AutomationRepository
+import com.mine.minechat.core.model.AutomationAction
+import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.domain.prompt.card.AssistantCardMapper
 import com.mine.minechat.core.domain.prompt.memory.MemoryPoolBuilder
 import com.mine.minechat.core.domain.prompt.memory.MemoryPools
@@ -54,7 +59,13 @@ class ChatPromptAssembler(
     private val sessionRepo: SessionRepository? = null,
     private val workspaceSource: WorkspaceSource? = null,
     private val workspaceSkills: WorkspaceSkillSource? = null,
+    private val automation: AutomationRepository? = null,
 ) {
+    suspend fun storyAction(sessionId: String, assistant: Assistant, config: SessionConfig?): AutomationTask? =
+        config?.presetId?.takeIf { it.isNotBlank() }?.let { presetId ->
+            automation?.actionFor(AutomationAction.STORY_SCENE, sessionId, assistant.id.orEmpty(), presetId)
+        }
+
     suspend fun openWorkspace(sessionId: String, config: SessionConfig): WorkspaceRun? =
         workspaceSource?.open(sessionId, config)
 
@@ -78,6 +89,7 @@ class ChatPromptAssembler(
         beforeRunKnowledge: (suspend (knowledgeBaseId: String, input: String) -> String)? = null,
         workspace: WorkspaceRun? = null,
         deferWorkspace: Boolean = false,
+        storyAction: AutomationTask? = null,
     ): AssembledPrompt {
         val (inputText, images) = ChatInputMapper.userInputOf(userInput)
         // 折叠窗口（阶段 4）：历史只送 ChainWindow.promptWindow 段（压缩后 = 最新摘要行起），老行不删、只是不进 prompt
@@ -115,8 +127,10 @@ class ChatPromptAssembler(
         // Regenerating an assistant message supplies the original user text in history.
         val knowledgeQuery = if (userInput.isEmpty()) hist.lastOrNull { it.role == "user" }?.content.orEmpty()
             else inputText
+        val storyMacro = PresetTextSlot.place(workspacePrompt?.preset ?: preset, "story_memory")
+        val placedPreset = storyMacro?.preset ?: workspacePrompt?.preset ?: preset
         val knowledgeMacro = if (beforeRunKnowledge != null && cfg.knowledgeBaseId.isNotBlank() && knowledgeQuery.isNotBlank()) {
-            PresetKnowledgeMacro.place(workspacePrompt?.preset ?: preset)
+            PresetTextSlot.place(placedPreset, "knowledge_retrieval")
         } else null
         // 零引用：世界书/正则开关与引用全读会话快照 cfg；私有书按 owner id 查（死引用读时过滤）
         val characterBooks = if (cfg.worldBookEnabled) {
@@ -134,7 +148,7 @@ class ChatPromptAssembler(
 
         val result = PromptBuilder.build(
             card = cardOf(assistant),
-            preset = knowledgeMacro?.preset ?: workspacePrompt?.preset ?: preset,
+            preset = knowledgeMacro?.preset ?: placedPreset,
             characterBooks = characterBooks,
             globalBooks = globalBooks,
             regexScripts = regexScripts,
@@ -144,7 +158,11 @@ class ChatPromptAssembler(
         val messages = if (knowledgeMacro != null && beforeRunKnowledge != null) {
             knowledgeMacro.expand(result.messages) { beforeRunKnowledge(cfg.knowledgeBaseId, knowledgeQuery) }
         } else result.messages
-        val mapped = ChatInputMapper.toPromptMessages(messages, images).map { message ->
+        val withStory = storyMacro?.expand(messages) {
+            if (storyAction == null) "" else listOf(storyAction.prompt, StorySceneMemory.context(history, knowledgeQuery))
+                .filter { it.isNotBlank() }.joinToString("\n\n")
+        } ?: messages
+        val mapped = ChatInputMapper.toPromptMessages(withStory, images).map { message ->
             if (message.toolName == "skill" && message.texts.any { it.startsWith(PROJECT_SKILL_RESULT_PREFIX) }) {
                 message.copy(texts = listOf("项目 Skill 正文只用于激活它的运行。"))
             } else message
@@ -223,7 +241,7 @@ class ChatPromptAssembler(
                     result.addAll(textLayer)
                     spliced = true
                 }
-            } else {
+            } else if (!StorySceneMemory.isSubmission(part)) {
                 result.add(part)
             }
         }

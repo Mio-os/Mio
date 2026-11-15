@@ -22,6 +22,15 @@
     <string name="automation_confirm">确定</string>
     <string name="automation_enabled">启用</string>
     <string name="automation_task_content">任务内容</string>
+    <string name="automation_action">执行动作</string>
+    <string name="automation_action_prompt">运行提示词</string>
+    <string name="automation_action_memory">整理记忆</string>
+    <string name="automation_action_knowledge">回答前检索知识库</string>
+    <string name="automation_action_image">回答后配图</string>
+    <string name="automation_action_story">小说场景记忆</string>
+    <string name="automation_story_preset">启用此动作的写作预设</string>
+    <string name="automation_story_preset_help">会话选用此预设后，完成场景随回复版本保存。自定义预设请加入 {{story_memory}}。</string>
+    <string name="automation_story_trigger">写作回复完成时</string>
     <string name="automation_delete">删除</string>
     <string name="automation_delete_message">删除「%1$s」？该任务的运行记录一并清除。</string>
     <string name="automation_title_label">标题</string>

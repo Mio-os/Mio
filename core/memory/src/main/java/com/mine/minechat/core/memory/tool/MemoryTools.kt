@@ -9,9 +9,11 @@ import com.mine.minechat.core.domain.tool.Tool
 fun memoryTools(
     sessions: SessionRepository,
     memoryRepo: MemoryRepository,
+    automation: com.mine.minechat.core.domain.repository.AutomationRepository,
 ): List<Tool> = listOf(
     MemoryReadTool(sessions, memoryRepo),
     MemoryWriteTool(sessions, memoryRepo),
     MemoryEditTool(sessions, memoryRepo),
     MemoryDeleteTool(sessions, memoryRepo),
+    StorySceneTool(sessions, automation),
 )

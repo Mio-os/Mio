@@ -7,7 +7,8 @@ import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.model.Assistant
-import com.mine.minechat.core.model.AFTER_RUN_IMAGE_TASK_ID
+import com.mine.minechat.core.model.AutomationAction
+import com.mine.minechat.core.model.STORY_PRESET_ID
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.AutomationTrigger
 import com.mine.minechat.core.model.ExecutionKind
@@ -87,10 +88,22 @@ class AutomationTaskViewModel(
     }
 
     // 四轴写入口（各改各的字段）
+    fun setAction(action: AutomationAction) = update {
+        if (it.action == action) it else it.copy(
+            action = action,
+            modelId = "",
+            presetId = if (action == AutomationAction.STORY_SCENE) STORY_PRESET_ID else "",
+            triggers = if (action == AutomationAction.MEMORY_CONSOLIDATE && it.triggers.isEmpty()) {
+                listOf(AutomationTrigger.Rounds(6))
+            } else it.triggers,
+            nextFireAt = null,
+        )
+    }
+
     fun setExecution(execution: ExecutionKind) = update { it.copy(execution = execution) }
 
     fun setModel(modelId: String) = update {
-        if (it.id == AFTER_RUN_IMAGE_TASK_ID && modelId.isNotBlank() && imageModels.value.none { model -> model.id == modelId }) it
+        if (it.action == AutomationAction.REPLY_IMAGE && modelId.isNotBlank() && imageModels.value.none { model -> model.id == modelId }) it
         else it.copy(modelId = modelId)
     }
 

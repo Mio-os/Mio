@@ -22,9 +22,8 @@ import com.mine.minechat.core.designsystem.component.WideCapsule
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.Assistant
-import com.mine.minechat.core.model.AFTER_RUN_IMAGE_TASK_ID
+import com.mine.minechat.core.model.AutomationAction
 import com.mine.minechat.core.model.AutomationTask
-import com.mine.minechat.core.model.BEFORE_RUN_KNOWLEDGE_TASK_ID
 import com.mine.minechat.core.model.ExecutionKind
 import com.mine.minechat.core.model.ModelInfo
 
@@ -104,8 +103,8 @@ internal fun ConfigSection(
 ) {
     val none = stringResource(R.string.automation_none_selected)
     var showModelPicker by remember { mutableStateOf(false) }
-    val retrieval = task.id == BEFORE_RUN_KNOWLEDGE_TASK_ID
-    val image = task.id == AFTER_RUN_IMAGE_TASK_ID
+    val retrieval = task.action == AutomationAction.KNOWLEDGE_RETRIEVE
+    val image = task.action == AutomationAction.REPLY_IMAGE
     val modelLabel = when {
         image -> R.string.automation_image_model_label
         retrieval -> R.string.automation_rewrite_model_label
@@ -160,7 +159,7 @@ internal fun ConfigSection(
                 }
             },
         )
-        if (retrieval || image) return@CardGroup
+        if (!task.action.usesSchedule) return@CardGroup
         item(
             onClick = onOpenPreset,
             headlineContent = { Text(stringResource(R.string.automation_preset_label)) },

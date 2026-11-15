@@ -7,7 +7,8 @@ import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.ReplyImageRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
-import com.mine.minechat.core.model.AFTER_RUN_IMAGE_TASK_ID
+import com.mine.minechat.core.model.AutomationAction
+import kotlinx.coroutines.flow.flowOf
 import com.mine.minechat.core.model.AutomationRun
 import com.mine.minechat.core.model.AutomationRunStatus
 import com.mine.minechat.core.model.AutomationTask
@@ -25,7 +26,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class AfterRunImageActionTest {
-    private var task = AutomationTask(AFTER_RUN_IMAGE_TASK_ID, "image", "", anchorType = "GLOBAL", anchorId = "")
+    private var task = AutomationTask("custom-task", "image", "", anchorType = "GLOBAL", anchorId = "", action = AutomationAction.REPLY_IMAGE)
     private var imageModelId = "session-model"
     private var replyExists = true
     private var fails = false
@@ -36,7 +37,7 @@ class AfterRunImageActionTest {
 
     private val action = AfterRunImageAction(
         tasks = object : AutomationRepository by unused() {
-            override suspend fun getById(id: String) = task
+            override val tasks get() = flowOf(listOf(task))
             override suspend fun recordRun(run: AutomationRun) { histories += run }
         },
         sessions = object : SessionRepository by unused() {
@@ -78,6 +79,7 @@ class AfterRunImageActionTest {
         assertEquals(listOf("wire-override"), generated)
         assertEquals(listOf("s" to "reply"), attached)
         assertEquals(AutomationRunStatus.COMPLETED, histories.single().status)
+        assertEquals("custom-task", histories.single().taskId)
     }
 
     @Test

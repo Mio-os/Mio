@@ -20,18 +20,21 @@ import com.mine.minechat.core.designsystem.component.SingleOptionPickerDialog
 import com.mine.minechat.core.designsystem.component.WideCapsule
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
+import com.mine.minechat.core.model.AutomationAction
 
 // 新建表单「配置」区：模型 / 预设两行（全局配置同款：主标题 + 副标题 + 胶囊，空 = 未选择）。
 // 模型行行内锚定平铺菜单（长按当前项解绑写空串）；工具建完在详情页勾。纯 UI，状态由 EditorForm 持有。
 @Composable
 internal fun ConfigSection(
+    action: AutomationAction,
     modelId: String,
     onModelChange: (String) -> Unit,
     presetId: String,
     onPresetChange: (String) -> Unit,
     viewModel: AutomationEditorViewModel,
 ) {
-    val models by viewModel.models.collectAsStateWithLifecycle()
+    val models by (if (action == AutomationAction.REPLY_IMAGE) viewModel.imageModels else viewModel.models)
+        .collectAsStateWithLifecycle()
     val presets by viewModel.presets.collectAsStateWithLifecycle()
     var showModelPicker by remember { mutableStateOf(false) }
     var showPresetPicker by remember { mutableStateOf(false) }
@@ -44,7 +47,11 @@ internal fun ConfigSection(
             headlineContent = {
                 // 开合/拦截层/返回键归 AppPopover：开着时二次点本行 = 收（不穿透到行）
                 AppPopover(expanded = showModelPicker, onDismiss = { showModelPicker = false }) {
-                    Text(stringResource(R.string.automation_model_label))
+                    Text(stringResource(when (action) {
+                        AutomationAction.REPLY_IMAGE -> R.string.automation_image_model_label
+                        AutomationAction.KNOWLEDGE_RETRIEVE -> R.string.automation_rewrite_model_label
+                        else -> R.string.automation_model_label
+                    }))
                     ModelSelectMenu(
                         models = models,
                         currentModelId = modelId,
@@ -75,6 +82,7 @@ internal fun ConfigSection(
                 }
             },
         )
+        if (!action.usesSchedule) return@CardGroup
         item(
             onClick = { showPresetPicker = true },
             headlineContent = { Text(stringResource(R.string.automation_preset_label)) },
@@ -93,6 +101,7 @@ internal fun ConfigSection(
             },
         )
     }
+    if (action == AutomationAction.STORY_SCENE) StoryPresetSection(presetId, onPresetChange, presets)
     if (showPresetPicker) {
         SingleOptionPickerDialog(
             title = stringResource(R.string.automation_preset_label),

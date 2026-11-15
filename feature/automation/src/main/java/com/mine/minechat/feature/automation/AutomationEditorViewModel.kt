@@ -8,7 +8,9 @@ import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.model.Assistant
+import com.mine.minechat.core.model.AutomationAction
 import com.mine.minechat.core.model.AutomationKind
+import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.ChatSession
 import kotlinx.coroutines.flow.Flow
@@ -69,6 +71,9 @@ class AutomationEditorViewModel(
         .map { it.chatSelectable() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val imageModels = modelRepo.models.map { models -> models.filter { it.type == ModelType.IMAGE } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     // 预设（三件套·预设选择器）
     val presets: StateFlow<List<TavernPreset>> = presetRepo.presets
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -101,6 +106,7 @@ class AutomationEditorViewModel(
         onSaved: () -> Unit,
         anchorSessionId: String? = null,
         onMissingTarget: () -> Unit = {},
+        action: AutomationAction = AutomationAction.PROMPT,
     ) {
         viewModelScope.launch {
             val now = System.currentTimeMillis()
@@ -118,6 +124,7 @@ class AutomationEditorViewModel(
                         title = title,
                         prompt = prompt,
                         kind = AutomationKind.USER,
+                        action = action,
                         triggers = triggers,
                         anchorType = if (anchorSessionId == null) anchorType else "SESSION",
                         anchorId = anchorSessionId ?: anchorId,
@@ -130,19 +137,17 @@ class AutomationEditorViewModel(
                     ),
                 )
             } else {
-                // SYSTEM 任务：身份锁（标题/提示词/类型/范围不动），触发器与三件套可改（用户自己选触发条件）
-                val locked = existing.kind == AutomationKind.SYSTEM
                 repo.upsert(
                     existing.copy(
                         triggers = triggers,
                         modelId = modelId,
                         presetId = presetId,
                         toolGroups = toolGroups,
-                        title = if (locked) existing.title else title,
-                        prompt = if (locked) existing.prompt else prompt,
-                        execution = if (locked) existing.execution else execution,
-                        anchorType = if (locked || existing.anchorType == "SESSION") existing.anchorType else anchorType,
-                        anchorId = if (locked || existing.anchorType == "SESSION") existing.anchorId else anchorId,
+                        title = title,
+                        prompt = prompt,
+                        execution = execution,
+                        anchorType = if (existing.anchorType == "SESSION") existing.anchorType else anchorType,
+                        anchorId = if (existing.anchorType == "SESSION") existing.anchorId else anchorId,
                         nextFireAt = existing.nextFireAt.takeIf { triggers == existing.triggers },
                         updatedAt = now,
                     ),

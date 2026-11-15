@@ -2,9 +2,8 @@ package com.mine.minechat.feature.automation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import com.mine.minechat.core.model.AFTER_RUN_IMAGE_TASK_ID
+import com.mine.minechat.core.model.AutomationAction
 import com.mine.minechat.core.model.AutomationTask
-import com.mine.minechat.core.model.BEFORE_RUN_KNOWLEDGE_TASK_ID
 import com.mine.minechat.core.model.ExecutionKind
 
 // 自动化任务的人读摘要（列表副标题 / 详情底部共用）：
@@ -32,9 +31,9 @@ internal fun scopeLabel(anchorType: String): String = stringResource(
 // 列表气泡副标题：类型 · 范围 · 触发描述
 @Composable
 internal fun taskSummary(task: AutomationTask): String =
-    if (task.id == BEFORE_RUN_KNOWLEDGE_TASK_ID || task.id == AFTER_RUN_IMAGE_TASK_ID) {
-        val trigger = if (task.id == AFTER_RUN_IMAGE_TASK_ID) R.string.automation_after_run else R.string.automation_before_run
-        "${stringResource(trigger)} · ${scopeLabel(task.anchorType)}"
+    if (task.action.usesSchedule) {
+        val mode = if (task.action == AutomationAction.PROMPT) executionLabel(task.execution) else actionLabel(task.action)
+        "${mode} · ${scopeLabel(task.anchorType)} · ${triggersDescription(task.triggers)}"
     } else {
-        "${executionLabel(task.execution)} · ${scopeLabel(task.anchorType)} · ${triggersDescription(task.triggers)}"
+        "${actionLabel(task.action)} · ${scopeLabel(task.anchorType)}"
     }
