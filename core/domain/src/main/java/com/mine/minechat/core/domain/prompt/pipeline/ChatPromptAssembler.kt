@@ -65,6 +65,7 @@ class ChatPromptAssembler(
         // 当步真实可调用工具名集（{{hasTool::*}} 门禁取值源，2026-11-14）：由调用方按当步工具表现取后传入；
         // 空集 = 门禁全关（单测/未接线调用照旧不声明）
         toolNames: Set<String> = emptySet(),
+        beforeRunKnowledge: (suspend (knowledgeBaseId: String, input: String) -> String)? = null,
     ): AssembledPrompt {
         val (inputText, images) = ChatInputMapper.userInputOf(userInput)
         // 折叠窗口（阶段 4）：历史只送 ChainWindow.promptWindow 段（压缩后 = 最新摘要行起），老行不删、只是不进 prompt
@@ -98,6 +99,12 @@ class ChatPromptAssembler(
             builtin = { presetRepo.getById(BUILTIN_PRESET_ID) },
         ) ?: error("内置预设缺失（BootstrapService 未播种或被删）——提示词工程管线的地板不可用")
         val preset = payload.preset
+        // Regenerating an assistant message supplies the original user text in history.
+        val knowledgeQuery = if (userInput.isEmpty()) hist.lastOrNull { it.role == "user" }?.content.orEmpty()
+            else inputText
+        val knowledgeMacro = if (beforeRunKnowledge != null && cfg.knowledgeBaseId.isNotBlank() && knowledgeQuery.isNotBlank()) {
+            PresetKnowledgeMacro.place(preset)
+        } else null
         // 零引用：世界书/正则开关与引用全读会话快照 cfg；私有书按 owner id 查（死引用读时过滤）
         val characterBooks = if (cfg.worldBookEnabled) {
             worldBookRepo.getPrivateForAssistant(assistant.id)
@@ -114,15 +121,18 @@ class ChatPromptAssembler(
 
         val result = PromptBuilder.build(
             card = cardOf(assistant),
-            preset = preset,
+            preset = knowledgeMacro?.preset ?: preset,
             characterBooks = characterBooks,
             globalBooks = globalBooks,
             regexScripts = regexScripts,
             history = hist,
             config = config,
         )
+        val messages = if (knowledgeMacro != null && beforeRunKnowledge != null) {
+            knowledgeMacro.expand(result.messages) { beforeRunKnowledge(cfg.knowledgeBaseId, knowledgeQuery) }
+        } else result.messages
         return AssembledPrompt(
-            messages = ChatInputMapper.toPromptMessages(result.messages, images),
+            messages = ChatInputMapper.toPromptMessages(messages, images),
             sampling = result.sampling,
         )
     }

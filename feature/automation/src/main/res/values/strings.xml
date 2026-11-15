@@ -14,6 +14,11 @@
     <string name="automation_delete_message">删除「%1$s」？该任务的运行记录一并清除。</string>
     <string name="automation_title_label">标题</string>
     <string name="automation_prompt_label">提示词</string>
+    <string name="automation_before_run">首次模型请求前</string>
+    <string name="automation_before_run_knowledge_help">会话需绑定知识库，并在生效预设中加入 {{knowledge_retrieval}}。检索结果只用于本次回答。</string>
+    <string name="automation_rewrite_model_label">查询改写模型</string>
+    <string name="automation_rewrite_model_desc">向量检索与精排使用知识库配置。</string>
+    <string name="automation_inherit_chat_model">跟随会话模型</string>
     <string name="automation_trigger_add">添加触发条件</string>
     <string name="automation_trigger_remove">移除</string>
     <string name="automation_trigger_group_time">按时间</string>

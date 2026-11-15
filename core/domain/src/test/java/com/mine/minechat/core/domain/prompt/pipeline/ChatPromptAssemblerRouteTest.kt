@@ -27,7 +27,7 @@ import kotlin.test.assertTrue
 // 冻结不回溯、config 缺失回退、内置缺失 = 工程事故（可读报错非静默），仓库全 fake。
 class ChatPromptAssemblerRouteTest {
 
-    private val userInput = listOf(ChatMessagePart.Text("你好"))
+    internal val userInput = listOf(ChatMessagePart.Text("你好"))
 
     @Test
     fun `独立助手汇聚历史保留角色顺序且空输入不追加用户消息`() = runBlocking {
@@ -161,7 +161,7 @@ class ChatPromptAssemblerRouteTest {
     // ---- 夹具 ----
 
     // 自定义预设夹具：main 覆盖位 + charDescription 宏站位条目（注入判据）。
-    private fun customPreset(id: String) = TavernPreset(
+    internal fun customPreset(id: String) = TavernPreset(
         id = id,
         name = "自定义预设",
         entries = listOf(
@@ -175,7 +175,7 @@ class ChatPromptAssemblerRouteTest {
         BUILTIN_PRESET_ID to DefaultPresetFactory.createMinimal().copy(id = BUILTIN_PRESET_ID, name = "内置默认预设"),
     )
 
-    private fun assistant(presetId: String) = Assistant(
+    internal fun assistant(presetId: String) = Assistant(
         id = "a1",
         name = "甲",
         avatar = "",
@@ -184,7 +184,7 @@ class ChatPromptAssemblerRouteTest {
         presetId = presetId,
     )
 
-    private fun assembler(presets: Map<String, TavernPreset>) = ChatPromptAssembler(
+    internal fun assembler(presets: Map<String, TavernPreset>) = ChatPromptAssembler(
         presetRepo = FakePresetRepo(presets),
         worldBookRepo = FakeWorldBookRepo(),
         regexRepo = FakeRegexRepo(),

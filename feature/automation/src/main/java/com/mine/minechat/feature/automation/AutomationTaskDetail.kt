@@ -18,6 +18,7 @@ import com.mine.minechat.core.designsystem.component.PlainToggleRow
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.AutomationKind
+import com.mine.minechat.core.model.BEFORE_RUN_KNOWLEDGE_TASK_ID
 import com.mine.minechat.core.model.AutomationTask
 import org.koin.androidx.compose.koinViewModel
 
@@ -66,12 +67,21 @@ fun AutomationTaskDetailScreen(
                     )
                 }
             }
-            TriggerSections(
-                state = form,
-                onChange = viewModel::saveTrigger,
-                taskEnabled = current.enabled,
-            )
-            ExecutionSection(task = current, onPick = viewModel::setExecution)
+            if (current.id == BEFORE_RUN_KNOWLEDGE_TASK_ID) {
+                CardGroup(title = { Text(stringResource(R.string.automation_trigger_label)) }) {
+                    item(
+                        headlineContent = { Text(stringResource(R.string.automation_before_run)) },
+                        supportingContent = { Text(stringResource(R.string.automation_before_run_knowledge_help)) },
+                    )
+                }
+            } else {
+                TriggerSections(
+                    state = form,
+                    onChange = viewModel::saveTrigger,
+                    taskEnabled = current.enabled,
+                )
+                ExecutionSection(task = current, onPick = viewModel::setExecution)
+            }
             ScopeSection(
                 task = current,
                 assistants = assistants,

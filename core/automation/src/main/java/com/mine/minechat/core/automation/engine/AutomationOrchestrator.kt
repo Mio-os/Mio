@@ -144,7 +144,7 @@ class AutomationOrchestrator(
     // CHILD 派发先查 runners[task.id]：内置任务（记忆沉淀）注册了 runner 即走记忆配方
     // （窗口 fork + 进度记账 + 钉预设工具），没有注册走普通子代理引擎。配方不是第三种形态。
     private suspend fun dispatch(task: AutomationTask, source: TriggerSource, payload: String?) {
-        if (!task.enabled) return
+        if (!task.enabled || task.id == com.mine.minechat.core.model.BEFORE_RUN_KNOWLEDGE_TASK_ID) return
 
         when (task.execution) {
             ExecutionKind.DELIVER -> dispatchDeliver(task, payload)

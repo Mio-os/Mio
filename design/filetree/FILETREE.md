@@ -1206,6 +1206,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── automation/            · 自动化事件「端口」（2026-11-09 D1 新：feature:chat/app 壳的注入面，不引 core:automation）
 │   │   │   │   └── AutomationEventPort.kt · emit(event, payload)——触发点只发事件不关心谁在听；实现 = core:automation AutomationEventBus
 │   │   │   ├── consolidation/          · 记忆沉淀执行面「接口」（**2026-11-09 v2 瘦身：六触发口退役，判据归自动化任务触发器**——接口只剩 pendingTurns/consolidateSession/consolidateAssistant/consolidateGlobal/organize/sweepDerived/statusFlow；实现见 core:memory）+ AutomationRoundsCounter.kt（**v2 新窄口**：Rounds 评估数据源——编排器消费面，实现 = 调度器本体；判据不回记忆的立法件）
+│   │   │   ├── automation/BeforeRunKnowledge.kt · Agent 读取 Run 内检索结果的自动化端口。
 │   │   │   │   └── MemoryDreamScheduler.kt · 记忆沉淀执行面接口（v2 瘦身：调度判据整体退役——什么时候跑归自动化任务上的触发器；只剩「跑一次沉淀」的执行体 + pendingTurns 数据源/run 历史/状态观测面 + 派生工件 TTL）；实现 = core:memory MemoryConsolidationSchedulerImpl——→ design/功能/记忆/方案.md D5 + M3方案.md
 │   │   │   ├── debug/              · 运行时调试闸（包 com.mine.minechat.core.domain.debug；纯 Kotlin、零 Android 依赖）
 │   │   │   │   └── HttpCaptureGate.kt · 「记录 HTTP 响应体」**同步快照**（@Volatile 布尔 + set）：app 启动订阅 preferenceSettings 写入，OkHttp 拦截器同步读（拦截器跑在同步栈上，读不了 suspend/Flow 设置；默认关 = 零采集）
@@ -1242,6 +1243,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   └── VoiceProfileAsProvider.kt · VoiceProfile → Provider 临时投影（internal，只传给 core:network 不落库不注册）：type 恒 OpenAI（语音只走 OpenAI 兼容协议）、baseUrl/path 用 effectivePath 按方向默认兜底
 │   │   │   └── prompt/             · 提示词组装（ST 兼容语义；包 com.mine.minechat.core.domain.prompt）
 │   │   │       ├── pipeline/       · ST 组装管线（对照 st_pipeline/assembler.py build() 十三步逐语义复刻，golden 单测 9 用例全链对 Python 逐字节验收；详见 design/功能/ST组装管线/方案.md）
+│   │   │       │   ├── PresetKnowledgeMacro.kt · 预设显式宏站位与文档片段字面量展开。
 │   │   │       │   ├── ChatPromptAssembler.kt · ST 组装聊天接线面（依赖纯 domain：仓库接口+管线+core:model；Koin 装配住 feature:chat ChatModule）：**#47 快照制·生成零引用·单组装路线**——`assemble(assistant, sessionConfig, …)` 路线与载荷只读会话 config（建行即定型），**thinkingPassback 参数（2026-11-10 提供商级思考回传开关，默认开）透传给 historyOf**；经 `PromptRouteResolver.effectiveConfig`（config 缺 = 新聊天/坏 JSON 哨兵 ⇒ 助手当前值回退一次）；载荷经 `resolvePreset` 两层（快照绑定 → 内置 `builtin_default`，悬空下沉、内置缺失=工程事故可读报错）；世界书/正则的开关与引用同读快照 cfg；**systemPromptOverride 按轮参数（2026-11-11 流程节点 prompt 通道：非空 = 首条 system 消息；常驻系统提示由预设承载，卡 system_prompt 字段已退役）**；禁止直读 presetId 判路线；{{user}}/{{persona}} ← 用户档案 + applyEditReceipt 编辑落库宏烘焙（正则不落库）；历史段走 ChainWindow.promptWindow；**suspend 侧双预取：memoryPools（记忆六宏）+ skillCatalog（{{skill}} 目录，#72 M6 L1——SkillCatalogBuilder 只承载描述）**
 │   │   │       │   ├── PromptBuilder.kt · 主编排 build() 十三步：卡校验→字段覆盖→宏上下文→CF 过宏→聊天历史（预喂 feedChat，正则宏钩子需见聊天状态宏）→世界书子链→预设展开→扩展提示词→聊天消息正则（ST 路由，macroEval ≡ ST engine.js:444）→最终宏→丢空→squash→采样+未替换宏（偏差见 KDoc）；SLOT 面 = 世界书两键（唯一盒子；main/jailbreak 覆盖槽与条目宏站位均已退役 2026-11-11——系统提示由预设条目承载，步骤 7.5 systemPromptOverride 非空时首条 system 注入）；buildSimple() = 简单路线薄委派（⚠ 与 build() 的 preset=null 裸卡回退是两条不同路）；详见 design/功能/ST组装管线/方案.md
 │   │   │       │   ├── PromptRouteResolver.kt · 提示词模式路由唯一解析入口（object 纯逻辑，查库 IO 经 lambda 注入；#47 快照制）：effectiveConfig（生效配置 = 会话快照原样返回 **assertSame 零引用**；null = 新聊天/坏 JSON 哨兵 ⇒ `SessionConfig.of(助手当前值)` 定型回退一次）+ resolvePreset（PRESET 载荷两层：快照绑定 → 内置默认预设，悬空下沉、内置缺失=工程事故空注入 null；Payload{preset, source: CONFIG/BUILTIN}）+ modeOf（生效模式直取）；★ 与 TaskModelResolver 同款铁律——生效配置与载荷判定只准经它，禁止调用点直读 presetId 判路线
@@ -1426,6 +1428,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── pipeline/
 │   │       │   │   ├── PipelineGoldenTest.kt · golden 单测：读 pipeline_golden.json（9 用例，Python assembler.build() 全链生成基准；B 方案两面〔卡字段宏站位 + wi_format 裁〕已手工修订，勿用生成器重刷），Kotlin 跑 PromptBuilder.build 完整十三步逐字节断言 messages(role/slot/content)+采样 10 键+未替换宏+展开轨迹（repo-miss 行过滤）；例外：regex_placements/regex_only_names 两用例 expect 已按 ST 真实语义手订（见 KDoc）
 │   │       │   │   ├── PromptRouteResolverTest.kt · 模式路由解析矩阵 8 例（#47 快照制：effectiveConfig 三例——**config 在场 assertSame 原样返回零引用** / null 哨兵回退助手当前值定型一次 / 回退产物与助手后续变化无关〔防活继承后门〕+ resolvePreset 四例——config 绑定命中 CONFIG / 空串回落内置 / 悬空下沉 / 内置缺失空注入 + modeOf 直取）：内存假库注入 lambda，零 Android 依赖
+│   │       │   │   ├── ChatPromptKnowledgeTest.kt · 显式宏门槛、空结果和片段字面量回归。
 │   │       │   │   ├── ChatPromptAssemblerRouteTest.kt · 路线组合回归 9 例（#47 快照制，**分叉层**钉死「模式 × 绑定」：SIMPLE+已绑零注入绑定不消费 / **PRESET+快照绑定生效**〔会话级换预设 A3 分叉面〕/ 未绑·悬空回落内置 / 内置缺失工程事故=空注入同构绝不默认值兜底 / **助手后改不回溯老快照**〔冻结=零引用的行为面证明〕/ config 缺失哨兵回退助手当前值）：五仓库全 fake（error("unused") 兜零消费面），判据 = charDescription 宏站位条目是否进 prompt + 首条 system 内容；内置预设 = DefaultPresetFactory 同源内容（对拍基准）；**2026-11-14 增 3 例 `{{hasTool::*}}` 门禁全链**：`assemble(toolNames=)` 在场放行 / 缺席塌空不泄漏 / 不传参数默认全关（旧调用方零改动不误开）——补上此前只测到 `PromptBuilder.build` 而漏掉 assembler 层透传的接缝
 │   │       │   │   ├── PromptBuilderBehaviorTest.kt · 行为单测：卡校验单源裸字段名消息、cardRequire 容忍空开场白、无历史 early 正则、cardOverride truthy、wrap 空模板恒等、dropEmpty=false 保留空消息、EXT_KEYS 序注入 + 未知键忽略、{{user}}/{{persona}} 接线、Mapper 图片挂载/角色映射/输入拆分、正则 macroEval 接线 2 例、historyOf 摘要行保留为 assistant 行
 │   │       │   │   ├── PromptBuilderSimpleRouteTest.kt · 简单路线行为单测（未绑定预设 = 零注入形态）：输出面 = system（助手级系统提示）在最上方、其余全是 chatHistory 行、无 charDescription/main/jailbreak 槽且 trace 空 / 系统提示空白 → 一条 system 都不发 / 宏照跑 / 未替换宏上报 / from_card 空 assistant 回落开场白 + 空白行丢弃 / 采样恒手动三件套 / 卡校验闸门同 build
@@ -1496,6 +1499,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   └── orchestrate/        · 会话引擎编排（#81 服务化方案：T9.3 四管道搬家目的地；纯 JVM）
 │   │   │       ├── SessionTaskResolverImpl.kt · 会话任务解析实现：会话 → 助手（显式 id 优先，回退会话归属）；仓库接口注入（SessionRepository + AssistantRepository）
 │   │   │       ├── ContextBudgetImpl.kt · 上下文压缩决策实现（T9.2 自 feature:chat ChatCompressor 下沉）：读会话行快照 → CompressConfig 五件（modelId 经 TaskModelResolver(config) / windowTokens 走 resolveModelId 同发送链路取聊天模型 / trigger·keep·ratio 原样不夹范围）→ CompressionPlanner.decide → 引擎（注入 lambda 保可测，生产 = ContextCompressor::compress）→ insertSummary → 接回缝上；通知/回音留消费方（BudgetOutcome 带原因返回）
+│   │       │   ├── RunKnowledgeContext.kt · 当前 Run 的首轮检索结果与后续请求复用。
 │   │       │   ├── ChatGenerationRunner.kt · 生成管线**适配层**（T9.3 自 feature:chat 随迁）：**identity 显式入参（身份即数据：会话/锚/唤醒源唯一来源，不读全局选中）**→解析模型/服务商→**绑工具（池子 = 本地 100% 入池 + enabled server；常驻 = 助手/会话勾选组〔resolveLocalTools〕；不勾 = 沉池子靠 search_tools 揭示）**→模式路由→ST 拼 prompt→SSE 流式→工具多轮不限轮→轮间预算/溢出恢复→stats 落库；**systemPromptOverride 按轮参数（2026-11-11 流程节点 prompt 通道，透传 ChatPromptAssembler）**；persistPartial 非空即落（计时读 ports.segmentStartedAt=当前段）；onSteerClaimed 步边界插话段切换透传；**2026-11-13 单队列改造：feed 接线面（AgentFeedHub）退役——循环只消费 inbox（步边界领取/收口判定），入队归 UI（ChatSteerController 直连内核）与内核路由（KernelTurnRouting）**；InterruptedWithPersistedPartial（中断但半截已落库的换装上抛）随迁在本文件；**assistantRefresher（2026-11-14）**：每步现读助手行的可空取值口，assembler 里 `assistantRefresher?.invoke() ?: assistant`——角色卡/背景改动下一个请求即生效，助手被删回落冻结快照；**2026-11-14 B1 接线：persistPartial 先 `markInterruptedTools(parts)` 再 finalParts——取消/失败半截落库时执行中工具行带中断标记上线**
 │   │   │       ├── GenerateWithPresenter.kt · 统一生成+落库调用（T9.3 自 feature:chat GenerateWithWriter 随迁，writer → TurnPresenter 端口化）：generateWithPresenter 扩展——UI 与程序化路径共用一份回调接线（onDelta 空=流式渲染走投影层 / persist→presenter.persistReply + persisted 幂等旗 + TurnIdentity 显式实参 + onResult 上报）；段锚交换（segReplyId/segParentId 可变锚 + onSteerClaimed 换锚重武装 persisted + onResult 上报末段行 id）
 │   │   │       ├── SubagentTurnRunner.kt · 子代理回合管线（T9.3 SubagentPipeline，自 feature:chat HeadlessTurnRunner 管线本体随迁）：execute = 会话+助手经 SessionTaskResolver 解析（失败文案逐字保持直查口径）→generate（TurnIdentity：root=父会话；MEMORY 会话专属唤醒源 RunSource.MEMORY + 结算挡 MEMORY）→落库→结算回父（scope.localTools 恒摘 agent 组）；runner lazy 装配（ToolCatalog lazy 破构造环）；内核客户端（start/cancel）留 feature 薄壳
@@ -1503,6 +1507,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── FlowTurnPort.kt · 流程执行端口：接收发送请求、分派快照、事件监听和可选的重跑版本目标。
 │   │   │       └── TurnPipelines.kt · 内核分派：根据生效模式执行发送与重生成；流程重生成回取原用户消息及历史前缀。
 │   │   └── src/test/java/com/mine/minechat/core/agent/
+│   │       ├── orchestrate/RunKnowledgeContextTest.kt · Run 内复用与 Run 间隔离回归。
 │   │       ├── AgentLoopTest.kt    · 15 例（单步收口/工具回填/**收段回退（fake 端口不支持注入）**/followup 只入队不续跑/beforeNextStep/rewritten/assistant 原样/显式收口/取消/失败/步数闸 + **轮内注入：工具轮步首领取段1落库步2带插话** + **收口支插话：assistant 回填后继续** + **两段式领取：注入动作抛异常时插话留在档（2026-11-14 A1-steer 验收——未 confirm 不出队、异常原样上抛）**）
 │   │       ├── AgentInboxTest.kt   · 13 例（快照/撤回/FIFO 单条出队/**双档物理分开**/claim TURN 口径/**升级排队→立即**/改写原位/立即档优先/恢复按 kind 还原 + **两段式领取 3 例（2026-11-14）：peek 只读不出队 confirm 才移除 / confirm 幂等且只删命中 id / peek 过的条目仍可撤回**）
 │   │       ├── AgentLoopReassembleTest.kt · 4 例（**REQ 级重拼契约，2026-11-14**：每请求重组装且新前缀接回尾巴 / 轮间瘦身改写后冻结 / 溢出恢复改写后冻结 / 插话跨重拼只出现一次）
@@ -1818,6 +1823,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── engine/
 │   │       │   │   ├── AutomationEventBus.kt · 事件总线（2026-11-09 D1 接活：实现 domain AutomationEventPort + 载荷透传 + subscribeAll〔编排器全订阅：命中任务由 DB 现查〕；异步不阻塞发射点；**v2 后唯一在用事件 = turn_finished〔Rounds 轮次信号〕**）+ AutomationDeliverBus（主线程轨投递请求 SharedFlow，编排器 → 壳层桥）+ DeliverRequest
 │   │       │   │   ├── AutomationChildEngine.kt · **子代理执行体（2026-11-09 v2 新，取代 AutomationRunEngine——AUTO 收编 #76 余项）**：锚解析（payload〔Rounds 命中会话〕> SESSION 锚 > ASSISTANT/GLOBAL 全新子会话）→ 三件套覆盖（preset/toolGroups，**剔 schedule 组防递归**；模型链 = 任务 > 源会话 > 助手）→ 建 AUTO 子会话 → SESSION 锚 forkFull 整树拷贝 → SessionTurnService 主管线一轮（任务提示词 = 代发的第一条消息）；⚠ turns 必须 Lazy 断构造环
+│   │       │   │   ├── BeforeRunKnowledgeAction.kt · 回答前检索规则、查询改写与索引调用。
 │   │       │   │   ├── AutomationOrchestrator.kt · 分派手动、时间与轮次触发；普通轮次按任务与会话领取，内置记忆使用自身进度。
 │   │       │   │   └── MemoryConsolidationRunner.kt · 按触发来源与范围执行记忆沉淀；定时全局走增量，手动全局走全库。
 │   │       │   ├── trigger/
@@ -1826,6 +1832,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   └── TimeTriggerEngine.kt · 进程内定期扫描，条件更新到期点后派发；错过的时点合并一次。
 │   │       │   └── di/AutomationModule.kt · automationModule（2026-11-09 v2）：事件总线（= AutomationEventPort 实现）+ AutomationDispatcher 别名（编排器）+ Deliver 总线 + **ChildEngine（turns Lazy 断环）** + 编排器（roundsCounter 注入 + init 即订阅总线）+ 时间触发引擎 + 记忆 Runner
 │   │       └── test/java/com/mine/minechat/core/automation/
+│   │           ├── engine/BeforeRunKnowledgeActionTest.kt · 缺配置、模型继承、范围与空结果回归。
 │   │           ├── engine/AutomationEventBusTest.kt · 总线契约 3 例（2026-11-09 新）：指定事件集订阅按名收 / 全订阅无差别收 / 退订后不再达
 │   │           ├── engine/MemoryConsolidationRunnerTest.kt · runner 执行体路由契约 5 例（2026-11-09 v2）：payload 命中会话走会话路 / 无载荷按锚分派 + 手动档全库整理 / 任务模型透传 / 调度器抛错记失败态不炸 / 跳过与失败如实入账
 │   │           └── trigger/TriggerSchedulerTest.kt · 验证时间触发器及 CRON 的严格校验、跨闰年和夏令时。

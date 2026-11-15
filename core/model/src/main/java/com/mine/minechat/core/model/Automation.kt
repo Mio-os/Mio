@@ -15,6 +15,8 @@ enum class AutomationKind { SYSTEM, USER }
 // 内置任务按 id 注册 runner，CHILD 派发命中 runner 即走记忆配方（窗口 fork + 进度记账 + 钉预设工具）。
 enum class ExecutionKind { DELIVER, CHILD }
 
+const val BEFORE_RUN_KNOWLEDGE_TASK_ID = "builtin_before_run_knowledge"
+
 // 触发器（密封族，六种；任务持集合，OR 语义——任一到期/命中即触发）：
 // 时间五族（At/After/Every/Daily/Weekly/Cron——编辑器里 At/After 合并「一次性」档）
 // + 轮次 Rounds（每 N 轮）。Event 触发器族已退役（2026-11-09 v2）——

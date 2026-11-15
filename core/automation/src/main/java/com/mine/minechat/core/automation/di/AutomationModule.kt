@@ -1,6 +1,8 @@
 package com.mine.minechat.core.automation.di
 
 import com.mine.minechat.core.automation.engine.AutomationChildEngine
+import com.mine.minechat.core.automation.engine.BeforeRunKnowledgeAction
+import com.mine.minechat.core.domain.automation.BeforeRunKnowledge
 import com.mine.minechat.core.automation.engine.AutomationEventBus
 import com.mine.minechat.core.automation.engine.AutomationOrchestrator
 import com.mine.minechat.core.automation.engine.AutomationDispatcher
@@ -17,6 +19,7 @@ import org.koin.dsl.module
 // ToolCatalog → AgentRunTool(turns) 是真实构造环，eager 解析冷启动 StackOverflow（同 MemoryModule 纪律）。
 val automationModule = module {
     single { AutomationEventBus() }
+    single<BeforeRunKnowledge> { BeforeRunKnowledgeAction(get(), get(), get(), get(), get(), get()) }
     // domain 端口别名：feature 层（chat）/app 壳只发事件，不引 core:automation 内部件
     single<com.mine.minechat.core.domain.automation.AutomationEventPort> { get<AutomationEventBus>() }
     single { com.mine.minechat.core.automation.engine.AutomationDeliverBus() }

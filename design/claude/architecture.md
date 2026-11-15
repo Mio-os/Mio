@@ -369,7 +369,7 @@ core/designsystem/src/main/
 
 ## 7. `core:knowledge`（知识库引擎 · RAG 形态 A）
 
-> 独立模块 + **独立桶 knowledge.db**（version=1，三表 knowledge_base / knowledge_document / knowledge_chunk，FK CASCADE 库→文档→块；派生数据可重建，`fallbackToDestructiveMigration` 属**有意为之**——与主库现行预览期口径**同款**，见 §5.1 末）。唯一暴露面是显式工具 `search_knowledge`（R1：检索结果只走 Tool.invoke 文本通道回炉，**零隐式注入 prompt 管线、与 ST 四件套零接触**，纪律见 `core/knowledge/CLAUDE.md`）。权威方案档案：`design/功能/RAG检索/方案.md`（v3.1，一期已实施 2026-09-17；二期形态 B 聊天历史 RAG 表结构已预留，纯增量）。局部铁律另见 `core/knowledge/CLAUDE.md`。
+> 独立模块 + **独立桶 knowledge.db**（version=1，三表 knowledge_base / knowledge_document / knowledge_chunk，FK CASCADE 库→文档→块；派生数据可重建，`fallbackToDestructiveMigration` 属**有意为之**——与主库现行预览期口径**同款**，见 §5.1 末）。显式工具 `search_knowledge` 与回答前检索动作共用索引仓库。预检索的提示词摆位由生效预设提供，边界见 `core/knowledge/CLAUDE.md`。权威方案档案：`design/功能/RAG检索/方案.md`（v3.1，一期已实施 2026-09-17；二期形态 B 聊天历史 RAG 表结构已预留，纯增量）。局部铁律另见 `core/knowledge/CLAUDE.md`。
 
 ```
 core/knowledge/src/main/java/com/mine/minechat/core/knowledge/

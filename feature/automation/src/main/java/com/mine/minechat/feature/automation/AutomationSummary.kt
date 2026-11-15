@@ -3,6 +3,7 @@ package com.mine.minechat.feature.automation
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.model.AutomationTask
+import com.mine.minechat.core.model.BEFORE_RUN_KNOWLEDGE_TASK_ID
 import com.mine.minechat.core.model.ExecutionKind
 
 // 自动化任务的人读摘要（列表副标题 / 详情底部共用）：
@@ -30,4 +31,8 @@ internal fun scopeLabel(anchorType: String): String = stringResource(
 // 列表气泡副标题：类型 · 范围 · 触发描述
 @Composable
 internal fun taskSummary(task: AutomationTask): String =
-    "${executionLabel(task.execution)} · ${scopeLabel(task.anchorType)} · ${triggersDescription(task.triggers)}"
+    if (task.id == BEFORE_RUN_KNOWLEDGE_TASK_ID) {
+        "${stringResource(R.string.automation_before_run)} · ${scopeLabel(task.anchorType)}"
+    } else {
+        "${executionLabel(task.execution)} · ${scopeLabel(task.anchorType)} · ${triggersDescription(task.triggers)}"
+    }

@@ -94,6 +94,7 @@ class TavernMacroResolver(
                 put("profile_assistant", DynamicMacroStringValue(pools.profileAssistant))
                 put("profile_global", DynamicMacroStringValue(pools.profileGlobal))
                 put("skill", DynamicMacroStringValue(context.skillCatalog))
+                put("knowledge_retrieval", DynamicMacroStringValue(""))
             },
             original = context.original,
             variables = MacroVariableStores(varLocal, varGlobal),

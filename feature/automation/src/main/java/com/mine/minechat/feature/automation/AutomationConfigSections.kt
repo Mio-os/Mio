@@ -23,6 +23,7 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.AutomationTask
+import com.mine.minechat.core.model.BEFORE_RUN_KNOWLEDGE_TASK_ID
 import com.mine.minechat.core.model.ExecutionKind
 import com.mine.minechat.core.model.ModelInfo
 
@@ -98,6 +99,7 @@ internal fun ConfigSection(
 ) {
     val none = stringResource(R.string.automation_none_selected)
     var showModelPicker by remember { mutableStateOf(false) }
+    val retrieval = task.id == BEFORE_RUN_KNOWLEDGE_TASK_ID
     val toolsValue = if (task.toolGroups.isEmpty()) {
         stringResource(R.string.automation_tools_none)
     } else {
@@ -109,7 +111,7 @@ internal fun ConfigSection(
             headlineContent = {
                 // 开合/拦截层/返回键归 AppPopover：开着时二次点本行 = 收（不穿透到行）
                 AppPopover(expanded = showModelPicker, onDismiss = { showModelPicker = false }) {
-                    Text(stringResource(R.string.automation_model_label))
+                    Text(stringResource(if (retrieval) R.string.automation_rewrite_model_label else R.string.automation_model_label))
                     ModelSelectMenu(
                         models = models,
                         currentModelId = task.modelId,
@@ -129,14 +131,15 @@ internal fun ConfigSection(
             supportingContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                     Text(
-                        text = stringResource(R.string.automation_model_desc),
+                        text = stringResource(if (retrieval) R.string.automation_rewrite_model_desc else R.string.automation_model_desc),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.textColors.secondary,
                     )
-                    ModelCapsule(modelName = modelName, noneText = none)
+                    ModelCapsule(modelName = modelName, noneText = if (retrieval) stringResource(R.string.automation_inherit_chat_model) else none)
                 }
             },
         )
+        if (retrieval) return@CardGroup
         item(
             onClick = onOpenPreset,
             headlineContent = { Text(stringResource(R.string.automation_preset_label)) },

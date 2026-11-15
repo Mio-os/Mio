@@ -137,6 +137,23 @@ class BootstrapService(
     // 2026-11-10：只补「行不存在」——配方 = 预设钉记忆沉淀预设 + 工具只开记忆组（数据可见），
     // 执行走 CHILD 派发命中注册 runner；触发器/执行类型/三件套都是详情页可改的面，启动不回写。
     private suspend fun seedAutomationTasks() {
+        val knowledgeId = com.mine.minechat.core.model.BEFORE_RUN_KNOWLEDGE_TASK_ID
+        if (automationRepo.getById(knowledgeId) == null) {
+            val now = System.currentTimeMillis()
+            automationRepo.upsert(
+                com.mine.minechat.core.model.AutomationTask(
+                    id = knowledgeId,
+                    title = "回答前检索知识库",
+                    prompt = "",
+                    kind = com.mine.minechat.core.model.AutomationKind.SYSTEM,
+                    enabled = false,
+                    anchorType = "GLOBAL",
+                    anchorId = "",
+                    createdAt = now,
+                    updatedAt = now,
+                ),
+            )
+        }
         val current = com.mine.minechat.core.automation.engine.MemoryConsolidationRunner.TASK_ID
         if (automationRepo.getById(current) == null) {
             automationRepo.upsert(memoryTask(now = System.currentTimeMillis()))

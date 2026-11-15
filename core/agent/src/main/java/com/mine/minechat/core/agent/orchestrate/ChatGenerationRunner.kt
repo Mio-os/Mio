@@ -1,5 +1,6 @@
 package com.mine.minechat.core.agent.orchestrate
 
+import com.mine.minechat.core.domain.automation.BeforeRunKnowledge
 import com.mine.minechat.core.agent.AgentLoop
 import com.mine.minechat.core.agent.AgentSessionInfo
 import com.mine.minechat.core.agent.runtime.ChatAgentPorts
@@ -61,6 +62,7 @@ class ChatGenerationRunner(
     // 四闸：pre-step / request 在循环里执行；默认空 = 全放行。
     private val hooks: com.mine.minechat.core.domain.tool.AgentHookBus =
         com.mine.minechat.core.domain.tool.AgentHookBus.EMPTY,
+    private val beforeRunKnowledge: BeforeRunKnowledge? = null,
 ) {
 
     suspend fun generate(
@@ -139,6 +141,8 @@ class ChatGenerationRunner(
         // sessionId 供记忆注入六宏的会话级池（{{memory_session}}/{{profile_session}}）——身份是唯一来源
         val sid = identity.sessionId
         val stats = GenerationStatsCollector()
+        // Workflow nodes own separate model sequences inside one outer Run.
+        val runKnowledge = beforeRunKnowledge?.takeUnless { isolatedInbox }?.let { RunKnowledgeContext(it, identity) }
         val ports = ChatAgentPorts(
             scope = scope,
             assistant = assistant,
@@ -158,6 +162,7 @@ class ChatGenerationRunner(
                     // 与下方 streamOnce 送进请求体的 cur.toolDefinitions 同一份，故提示词里声明的工具
                     // 恒等于模型真能调到的（ZCode session_guidance 的查证式声明）。揭示后下一步自动开闸。
                     toolNames = cur.toolDefinitions.mapTo(HashSet()) { it.name },
+                    beforeRunKnowledge = runKnowledge?.forAssembly(liveAssistant.id, cur.model.id),
                 )
                 ChatAgentPorts.AssembledPrompt(assembled.sampling, assembled.messages)
             },
