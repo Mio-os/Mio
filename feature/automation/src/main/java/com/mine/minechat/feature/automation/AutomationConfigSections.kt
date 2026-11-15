@@ -60,6 +60,10 @@ internal fun ScopeSection(
     onType: (String) -> Unit,
     onOpenTarget: () -> Unit,
 ) {
+    if (task.anchorType == "SESSION") {
+        SessionAnchorSection()
+        return
+    }
     CardGroup(title = { Text(stringResource(R.string.automation_scope_label)) }) {
         item(
             headlineContent = {
@@ -218,5 +222,10 @@ internal fun DetailPickerHost(
             onSelect = viewModel::setAnchorId,
             onDismiss = onDismiss,
         )
+    }
+}@Composable
+internal fun SessionAnchorSection(sessionTitle: String? = null) {
+    CardGroup(title = { Text(stringResource(R.string.automation_scope_label)) }) {
+        item(headlineContent = { Text(sessionTitle ?: stringResource(R.string.automation_scope_session)) })
     }
 }

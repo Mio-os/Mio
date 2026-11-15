@@ -27,6 +27,8 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.AutomationKind
 import com.mine.minechat.core.model.AutomationTask
+import com.mine.minechat.core.model.ChatSession
+import kotlinx.coroutines.flow.map
 import org.koin.androidx.compose.koinViewModel
 
 // 自动化列表页（2026-11-09 UI 统一）：与提供商列表同款——SettingsPage + EntityCard 气泡 + 三点动作层。
@@ -37,31 +39,45 @@ fun AutomationScreen(
     onOpenTask: (AutomationTask) -> Unit = {},
     onCreateTask: () -> Unit = {},
     viewModel: AutomationViewModel = koinViewModel(),
+    anchorSessionId: String? = null,
 ) {
     val tasks by viewModel.tasks.collectAsStateWithLifecycle()
+    val sessionState by remember(viewModel, anchorSessionId) {
+        viewModel.observeSession(anchorSessionId).map(::SessionLookup)
+    }.collectAsStateWithLifecycle(initialValue = null)
+    val session = sessionState?.session
+    val shown = remember(tasks, anchorSessionId, session) {
+        if (anchorSessionId == null) tasks else session?.let { sessionRules(tasks, it) }.orEmpty()
+    }
     var menuFor by remember { mutableStateOf<AutomationTask?>(null) }
     var deleteTarget by remember { mutableStateOf<AutomationTask?>(null) }
 
     SettingsPage(
-        title = stringResource(R.string.automation_title),
+        title = stringResource(if (anchorSessionId == null) R.string.automation_title else R.string.automation_session_title),
         onBack = onBack,
         topBarActions = {
-            IconButton(onClick = onCreateTask) {
-                Icon(imageVector = AppIcons.Add, contentDescription = stringResource(R.string.automation_create))
+            if (anchorSessionId == null || session != null) {
+                IconButton(onClick = onCreateTask) {
+                    Icon(imageVector = AppIcons.Add, contentDescription = stringResource(R.string.automation_create))
+                }
             }
         },
         contentScrollable = false,
     ) {
-        if (tasks.isEmpty()) {
-            EmptyStateHint(text = stringResource(R.string.automation_empty))
-        } else {
-            TaskCardList(tasks = tasks, onOpenTask = onOpenTask, onMore = { menuFor = it })
+        when {
+            anchorSessionId != null && sessionState == null -> Unit
+            anchorSessionId != null && session == null ->
+                EmptyStateHint(text = stringResource(R.string.automation_session_missing))
+            shown.isEmpty() -> EmptyStateHint(
+                text = stringResource(if (anchorSessionId == null) R.string.automation_empty else R.string.automation_session_empty),
+            )
+            else -> TaskCardList(shown, anchorSessionId, viewModel, onOpenTask) { menuFor = it }
         }
     }
 
     TaskActionSheet(
         menuFor = menuFor,
-        tasks = tasks,
+        tasks = shown,
         onDeleteRequest = { deleteTarget = it },
         onDismiss = { menuFor = null },
     )
@@ -78,10 +94,14 @@ fun AutomationScreen(
     }
 }
 
+private data class SessionLookup(val session: ChatSession?)
+
 // 任务气泡列表：每任务一卡（图标 + 标题 + 类型·范围·触发 + 三点），点卡进详情。
 @Composable
 private fun TaskCardList(
     tasks: List<AutomationTask>,
+    anchorSessionId: String?,
+    viewModel: AutomationViewModel,
     onOpenTask: (AutomationTask) -> Unit,
     onMore: (AutomationTask) -> Unit,
 ) {
@@ -91,16 +111,34 @@ private fun TaskCardList(
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
         items(tasks, key = { it.id }) { task ->
+            val boundId = task.anchorId.takeIf { anchorSessionId == null && task.anchorType == "SESSION" }
+            val bound by remember(viewModel, boundId) { viewModel.observeSession(boundId) }
+                .collectAsStateWithLifecycle(initialValue = null)
+            val summary = taskSummary(task)
+            val target = bound?.let {
+                stringResource(R.string.automation_session_anchor, it.title.ifBlank { stringResource(R.string.automation_session_unnamed) })
+            }
+            val state = if (task.enabled) null else stringResource(R.string.automation_rule_disabled)
             EntityCard(
                 title = task.title,
-                subtitle = taskSummary(task),
-                // 内置任务挂徽标；三点对全部任务开（内置 = 空动作层，观感一致；删除口只对用户任务）
-                badge = if (task.kind == AutomationKind.SYSTEM) stringResource(R.string.automation_system_badge) else null,
+                subtitle = listOfNotNull(state, target, summary).joinToString(" · "),
+                badge = taskBadge(task, anchorSessionId),
                 onClick = { onOpenTask(task) },
-                onMore = { onMore(task) },
+                onMore = if (task.kind == AutomationKind.USER && (anchorSessionId == null || task.belongsTo(anchorSessionId))) {
+                    { onMore(task) }
+                } else null,
             )
         }
     }
+}
+
+@Composable
+private fun taskBadge(task: AutomationTask, sessionId: String?): String? = when {
+    sessionId != null && task.belongsTo(sessionId) -> stringResource(R.string.automation_source_session)
+    sessionId != null && task.anchorType == "ASSISTANT" -> stringResource(R.string.automation_source_assistant)
+    sessionId != null && task.anchorType == "GLOBAL" -> stringResource(R.string.automation_source_global)
+    task.kind == AutomationKind.SYSTEM -> stringResource(R.string.automation_system_badge)
+    else -> null
 }
 
 // 三点动作层：取列表实时项，避免旧快照失效。
@@ -112,7 +150,7 @@ private fun TaskActionSheet(
     onDismiss: () -> Unit,
 ) {
     menuFor ?: return
-    val task = tasks.firstOrNull { it.id == menuFor.id } ?: menuFor
+    val task = tasks.firstOrNull { it.id == menuFor.id && it.kind == AutomationKind.USER } ?: return
     EntityActionSheet(
         title = task.title,
         // 内置任务 = 空动作层（三点留着观感一致，层里无删除）

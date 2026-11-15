@@ -73,6 +73,7 @@ fun ChatScreen(
     onOpenSessionConfig: (SessionConfigTarget, SessionConfig?) -> Unit = { _, _ -> },
     // 会话记忆整页路由（app 壳接线到 memory feature 路由；参数 = 会话 id）
     onOpenSessionMemory: (String) -> Unit = {},
+    onOpenSessionAutomation: ((String) -> Unit)? = null,
     // 点子代理行 → 子代理会话页（app 壳接线到本 feature 路由，同 chat 家族）
     onOpenSubagent: (String) -> Unit = {},
     // 消息「编辑」→ 全屏编辑器。参数 = 消息 id + 预填文本；
@@ -174,7 +175,7 @@ fun ChatScreen(
         effectSettings, uiState.sessionId.orEmpty(), onHomeClick,
         models.chatSelectable(), currentModelId,
         { id -> if (onModelSelect != null) onModelSelect(id) else viewModel.onModelSelect(id) },
-        onOpenSessionConfig, onOpenSessionMemory,
+        onOpenSessionConfig, onOpenSessionMemory, onOpenSessionAutomation,
         voiceWiring)
 
     // 侧边栏打开时返回键优先关抽屉，避免落到返回栈把根页 Chat pop 掉退出 App。

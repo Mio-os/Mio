@@ -68,7 +68,7 @@ class AutomationViewModelTest {
     fun `列表三点删除清场`() = runTest(mainDispatcher) {
         val repo = Repo()
         repo.store.value = listOf(testTask("t1"), testTask("t2"))
-        val vm = AutomationViewModel(repo)
+        val vm = AutomationViewModel(repo, FakeAutomationSessions())
         vm.delete(repo.store.value.first())
         advanceUntilIdle()
         assertEquals(listOf("t2"), repo.store.value.map { it.id }, "删除只清目标行")
@@ -156,6 +156,22 @@ class AutomationViewModelTest {
         job.cancel()
     }
 
+    @Test
+    fun `detail can disable a session task while keeping the original target`() = runTest(mainDispatcher) {
+        val repo = Repo()
+        repo.store.value = listOf(testTask("local").copy(anchorType = "SESSION", anchorId = "s1"))
+        val vm = taskVm(repo)
+        vm.load("local")
+        vm.setAnchorType("GLOBAL")
+        vm.setAnchorId("s2")
+        vm.toggleEnabled(false)
+        advanceUntilIdle()
+        val updated = repo.store.value.single()
+        assertEquals("SESSION", updated.anchorType)
+        assertEquals("s1", updated.anchorId)
+        assertEquals(false, updated.enabled)
+    }
+
     // 详情族 VM 的构造口（助手/模型/预设走共用 fake）
     private fun taskVm(repo: AutomationRepository) = AutomationTaskViewModel(
         repo,
@@ -163,6 +179,26 @@ class AutomationViewModelTest {
         FakeModelRepo(),
         FakePresetRepo(),
     )
+
+    @Test
+    fun `session rules show only their own and inherited settings and global deletion removes the same entry`() = runTest(mainDispatcher) {
+        val repo = Repo()
+        val session = com.mine.minechat.core.model.ChatSession("s1", "Chat", assistantId = "a1")
+        val local = testTask("own").copy(anchorType = "SESSION", anchorId = "s1")
+        val otherSession = local.copy(id = "other-session", anchorId = "s2")
+        val assistant = testTask("assistant").copy(anchorType = "ASSISTANT", anchorId = "a1")
+        val otherAssistant = assistant.copy(id = "other-assistant", anchorId = "a2")
+        val system = testTask("system").copy(kind = com.mine.minechat.core.model.AutomationKind.SYSTEM, anchorType = "GLOBAL")
+        repo.store.value = listOf(otherSession, assistant, system, otherAssistant, local)
+        val vm = AutomationViewModel(repo, FakeAutomationSessions(session))
+
+        assertEquals(listOf(local, assistant, system), sessionRules(repo.store.value, session))
+        vm.delete(system)
+        vm.delete(local)
+        advanceUntilIdle()
+        assertEquals(listOf(assistant, system), sessionRules(repo.store.value, session))
+        assertEquals(listOf(otherSession, assistant, system, otherAssistant), repo.store.value)
+    }
 }
 
 // 测试任务样本（三个 VM 测试文件共用）

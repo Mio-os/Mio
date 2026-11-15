@@ -26,6 +26,8 @@ internal fun ExecutionScopeSection(
     anchorId: String,
     onAnchorIdChange: (String) -> Unit,
     viewModel: AutomationEditorViewModel,
+    fixedSession: Boolean = false,
+    sessionTitle: String? = null,
 ) {
     val assistants by viewModel.assistants.collectAsStateWithLifecycle()
     var showAnchorPicker by remember { mutableStateOf(false) }
@@ -42,6 +44,10 @@ internal fun ExecutionScopeSection(
                 )
             },
         )
+    }
+    if (fixedSession) {
+        SessionAnchorSection(sessionTitle)
+        return
     }
     CardGroup(title = { Text(stringResource(R.string.automation_scope_label)) }) {
         item(

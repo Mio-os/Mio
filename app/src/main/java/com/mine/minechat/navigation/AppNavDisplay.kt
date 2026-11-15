@@ -47,6 +47,7 @@ import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.chat.ChatScreen
 import com.mine.minechat.feature.chat.SessionConfigScreen
+import com.mine.minechat.feature.automation.navigation.AutomationRoute
 import com.mine.minechat.feature.chat.SubagentChatScreen
 import com.mine.minechat.feature.chat.ChatSessionNavigator
 import com.mine.minechat.feature.chat.navigation.ChatRoute
@@ -82,6 +83,7 @@ internal fun AppNavDisplay(
     val navigator: ChatSessionNavigator = koinInject()
     val sessions: SessionRepository = koinInject()
     val navigationScope = rememberCoroutineScope()
+    val openSessionAutomation: (String) -> Unit = { sessionId -> backStack.add(AutomationRoute(sessionId)) }
     val openSessionMemory: (String) -> Unit = { sessionId ->
         navigationScope.launch {
             val owner = sessions.resolveMemoryOwner(sessionId) ?: return@launch
@@ -155,6 +157,7 @@ internal fun AppNavDisplay(
                             backStack.add(SessionConfigRoute(target))
                         },
                         onOpenSessionMemory = openSessionMemory,
+                        onOpenSessionAutomation = openSessionAutomation,
                         onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
                         // 消息「编辑」→ 全屏编辑器（独立路由页，与工作区文件编辑同形态）。
                         // 本页已自行注册编辑源（写口 = 本页 VM），app 只把路由压栈。
@@ -178,6 +181,7 @@ internal fun AppNavDisplay(
                         backStack.add(SessionConfigRoute(target))
                     },
                     onOpenSessionMemory = openSessionMemory,
+                    onOpenSessionAutomation = openSessionAutomation,
                     onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
                 )
             }

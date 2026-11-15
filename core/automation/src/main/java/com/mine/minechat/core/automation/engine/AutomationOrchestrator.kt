@@ -98,7 +98,9 @@ class AutomationOrchestrator(
                 .minOfOrNull { it.everyNTurns } ?: continue
             val reached = if (task.id == MemoryConsolidationRunner.TASK_ID) {
                 roundsCounter.pendingTurns(sessionId) >= threshold
-            } else if (session.sessionType == SessionType.MAIN) {
+            } else if (session.sessionType == SessionType.MAIN ||
+                (session.sessionType == SessionType.SUBAGENT && task.anchorType == "SESSION")
+            ) {
                 val turns = ordinaryTurns ?: completedHumanTurns(sessionId).also { ordinaryTurns = it }
                 taskRepo.claimRounds(task, sessionId, turns, threshold)
             } else {
@@ -124,7 +126,12 @@ class AutomationOrchestrator(
     // 冷启补评：全部主会话逐会话走同一评估（对齐时间触发器的补跑语义）
     override fun evaluateRoundsColdStart() {
         scope.launch {
-            runCatching { sessionRepo.mainSessionIds().forEach { evaluateRounds(it) } }
+            runCatching {
+                val scopedIds = taskRepo.tasks.first().asSequence()
+                    .filter { it.enabled && it.anchorType == "SESSION" && it.triggers.any { trigger -> trigger is AutomationTrigger.Rounds } }
+                    .map { it.anchorId }
+                (sessionRepo.mainSessionIds().asSequence() + scopedIds).distinct().forEach { evaluateRounds(it) }
+            }
         }
     }
 

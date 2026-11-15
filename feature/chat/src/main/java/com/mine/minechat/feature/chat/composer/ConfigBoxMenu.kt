@@ -57,6 +57,7 @@ internal fun ConfigBoxMenus(
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
     permissions: PermissionControls? = null,
+    onAutomationClick: (() -> Unit)? = null,
 ) {
     var page by rememberSaveable { mutableStateOf<ConfigBoxPage?>(null) }
     val close: () -> Unit = {
@@ -80,6 +81,7 @@ internal fun ConfigBoxMenus(
             permissions = permissions,
             onPermissionClick = { page = ConfigBoxPage.Permission },
             onMemoryClick = { close(); onMemoryClick() },
+            onAutomationClick = onAutomationClick?.let { open -> { close(); open() } },
             onBindingClick = { close(); onBindingClick() },
             onCompressClick = { close(); onCompressClick() },
             onCompressNow = { close(); onCompressNow() },
@@ -132,6 +134,7 @@ private fun ConfigBoxMainMenu(
     onCompressNow: () -> Unit,
     permissions: PermissionControls?,
     onPermissionClick: () -> Unit,
+    onAutomationClick: (() -> Unit)?,
 ) {
     DropdownMenu(
         expanded = shown,
@@ -171,6 +174,14 @@ private fun ConfigBoxMainMenu(
             value = stringResource(R.string.chat_config_memory_value),
             onClick = onMemoryClick,
         )
+        if (onAutomationClick != null) {
+            ConfigBoxRow(
+                icon = AppIcons.Agent,
+                title = stringResource(R.string.chat_session_automation),
+                value = "",
+                onClick = onAutomationClick,
+            )
+        }
         ConfigBoxRow(
             icon = AppIcons.Assistant_TavernBinding,
             title = stringResource(R.string.chat_config_binding),

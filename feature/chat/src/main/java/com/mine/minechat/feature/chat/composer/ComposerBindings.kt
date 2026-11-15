@@ -51,6 +51,7 @@ data class ComposerBindings(
     val onOpenSessionConfig: (SessionConfigTarget, SessionConfig?) -> Unit = { _, _ -> },
     // 会话记忆整页路由（参数 = 会话 id）。
     val onOpenSessionMemory: (String) -> Unit = {},
+    val onOpenSessionAutomation: ((String) -> Unit)? = null,
 )
 
 // 输入区悬浮卡（待发送/任务清单）的采样源：ChatScaffoldContent 注入，卡读它走输入框同槽表面体系

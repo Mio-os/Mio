@@ -40,7 +40,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── HomeZoom.kt        · **Container Transform 同款**（2026-10-23 拍板，参照 AOSP TransitionAnimator/MDC MaterialContainerTransform，库拉于 D:\Mine）：pageVisibility（nav3 子转场，预测返回 seek 跟手）→ homeVisibility(zoomPair) + chatVisibility（时长反向）；**HomeZoomPane = morph 形状层**（bounds 自胶囊矩形〔含全圆角〕逐帧 lerp 至全屏、圆角归零——点的胶囊即动画第一帧；视窗式 clipPath 内容 + 形状内铺 surfaceContainerLow 底；Path 成员 rewind 复用）+ **ChatZoomPane = 交叉淡化旧侧**（跌破 0.4 全透明，纯 alpha RenderThread）+ TransitionInputBlocker；⚠ zoomPair 只能外部入参（nav3 拿不到转场目标态）
 │           │   ├── NavForegroundDecorator.kt · 栈顶门控 entry decorator（手势被吞根治层，2026-10-16）：逐 entry（含转场期间的旧页）provide LocalNavForeground（本页 key == 回退栈顶）；判定读 entries 发生在组合内 → 栈一变同帧重组、门控即时切换；实现模式对齐 nav3 官方 BackStackAwareLifecycleNavEntryDecorator（那件降 lifecycle，本件只发信号不动 lifecycle，影响面收窄到返回手势）
 │           │   ├── NavTransitions.kt  · 页面切换转场（Fade/Push/Pop + HomePush(240)/HomePop(200)，Navigation 3 全局共用）：HomePush/HomePop = chat↔home 专项零视觉时长载体——scaleIn/scaleOut 目标恒 1f（零像素变化，只为撑满转场时钟：nav3 不设 KeepUntilTransitionsFinished，载体为 0 会把出场页立刻拆掉、缩放中断；载体时长＝两页 tween 时长 ⇒ 进度与 fraction 同轴）
-│           │   ├── AutomationNavEntries.kt · EntryProviderScope<NavKey> 扩展：自动化家族**四条 entry** 装配——列表 AutomationRoute → 详情 AutomationTaskRoute(taskId)（**详情即配置页**）→ 编辑器 AutomationTaskEditorRoute(taskId?) / **工具页 AutomationTaskToolsRoute(taskId)（正文 = feature:tools TaskToolsBody 经本壳 slot 注入——禁止 feature 互依赖）**；**子页必须是一等路由**（旧形态 = VM 内部页面态不进栈，系统返回直接弹掉整条 AutomationRoute 落回设置根页）；保存 = 弹回上一层
+│           │   ├── AutomationNavEntries.kt · 按会话 ID 装配自动化列表与新建入口，继承详情可进入来源配置。
 │           │   ├── SettingsNavEntries.kt · EntryProviderScope<NavKey> 扩展：设置家族 entry 装配 + HomeSettingsSlot——设置主页不是 entry（是 home 页签），内容经 slot 注入 home 容器；slot 刻意只收 pushSubPage 单入参不收 backStack：子页推栈属非缩放对，收成单入参则缩放对闸门只写一次（2026-10-19 ③起另收 bottomOverlayInset: Dp——悬浮栏总高穿给设置页签垫滚动末端内衬）；其余装配 = 个性化枢纽与**五**子页走 delegate preferenceEntries(backStack)（偏好域 2026-10-24 拆 SettingsPreferenceNavEntries.kt 守 300 行硬门：外观/聊天/**布局**/通用/调试 + 主题/字体配置与创建×4） + **工具家族×8 走 delegate toolsEntries(backStack, slots)（mobile M1 拆 ToolsNavEntries.kt 守 300 行硬门：工具集合/插件/本地工具/组详情/组设置×2/MCP×2）** + 知识库×2 + **技能三页走 delegate skillEntries(backStack)（skill M6：列表/详情/文件编辑拆 SkillNavEntries.kt 守 300 硬门，入口在知识库与记忆之间）** + 记忆×2（总览/文件编辑，2026-10-19 M1） + 工作环境×4（列表/详情/容器列表/容器信息页，M3） + 数据详情×2 + 数据管理×1 + 全局配置×1 + 语音×1 + 提供商×2 + 抓包×3（列表 + 详情子页）/ 日志×1 + **自动化三页走 delegate automationEntries(backStack)（2026-11-09 拆 AutomationNavEntries.kt 守 300 行硬门）**
 │   │   ├── PromptInjectionScreen.kt · **提示注入**页（app 壳）：`SettingsTabsPage` 底部药丸三段 = 预设（默认第一）/ 世界书 / 正则表达式；内容体复用 PresetBody / WorldBookBody / RegexGroupBody（**住 app 是因为三页分属三个 feature，禁止 feature 互依赖**）
 │   │   ├── PromptInjectionRoute.kt · 提示注入路由（app 壳内定义 NavKey）
@@ -999,24 +999,24 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem/automation + compose bom + nav3 runtime + **kotlin.serialization 插件〔@Serializable 路由——2026-11-08 崩溃修复补配，缺它 = 划掉应用保存返回栈即 FATAL〕**；JUnit5 + useJUnitPlatform）
 │       └── src/main/
 │           ├── java/com/mine/minechat/feature/automation/
-│           │   ├── AutomationScreen.kt · 列表页（SettingsPage〔contentScrollable=false〕+ LazyColumn + **EntityCard 气泡**〔标题 + 摘要行「类型 · 范围 · 触发」+ 内置徽标 + 三点〕；**三点对全部任务开**——内置任务 = 空动作层〔观感一致〕，删除动作只对 USER；**开关在详情页底部**；右上角「+」新建）
-│           │   ├── AutomationViewModel.kt · 列表 VM：tasks 热流 + delete（三点删除；启停归详情页，页面态已移出 VM——子页走路由）
+│           │   ├── AutomationScreen.kt · 全局与会话共用的任务卡片、来源徽标与删除入口。
+│           │   ├── AutomationViewModel.kt · 共享规则热流、会话范围解析与用户任务删除。
 │           │   ├── AutomationTaskViewModel.kt · 详情配置与工具页写入口，触发条件按类型更新。
 │           │   ├── AutomationEditorViewModel.kt · 编辑器 VM（**四参，2026-11-10 收口**）：Loading/Ready 两态加载 + 候选清单三流（assistants/models/presets，助手过滤系统代理、模型 chatSelectable）+ save 全量（`locked` = SYSTEM 身份守卫；编辑器对 SYSTEM 无入口，执行类型/范围/三件套的日常改动全走详情页）
-│           │   ├── AutomationTaskDetail.kt · 任务详情配置页，复用触发条件编辑入口。
+│           │   ├── AutomationTaskDetail.kt · 规则配置、固定会话范围及继承来源详情。
 │           │   ├── AutomationTriggerCard.kt · 展示已配置条件，提供添加、编辑、移除和 CRON 计划时间。
 │           │   ├── AutomationTriggerDialogs.kt · 触发参数弹窗，分派指定日期、间隔、重复日程、CRON 与轮次编辑。
 │           │   ├── AutomationCronPreview.kt · CRON 参数弹层与下次计划时间展示。
 │           │   ├── AutomationSummary.kt · 人读摘要（executionLabel 两型 / scopeLabel / taskSummary「类型 · 范围 · 触发」——列表与详情底部共用）
 │           │   ├── AutomationConfigSections.kt · 【2026-11-13 模型行改 toggle + AppPopover 收口】**2026-11-10 新** 详情页分区件：ExecutionSection〔SegmentedChoiceRow 两段，无解释〕/ ScopeSection〔指定助手/全部 + 目标行〕/ ConfigSection〔**三件套三行**：模型行 = ModelCapsule + **行内锚定 ModelSelectMenu**〔2026-11-11 统一平铺菜单，长按当前项解绑写空串〕、预设行 = WideCapsule + 单选弹窗〔首行未选择〕、**工具行 = 计数胶囊（N 个工具/未启用工具，口径同聊天 toolsSummary）+ 点行进工具页**〕/ DetailPickerHost〔PRESET/ASSISTANT 两类弹层；MODEL 已随行内菜单退役〕
 │           │   ├── AutomationToolsScreen.kt · **2026-11-10 新** 任务工具页（详情「配置 → 工具」→ 本页）：正文经 `sections` slot 注入（app 薄壳喂 feature:tools TaskToolsBody——禁止 feature 互依赖）；开关写 task.toolGroups
-│           │   ├── AutomationTaskEditor.kt · 任务编辑器（独立路由 AutomationTaskEditorRoute）：**新建 = 全量表单**（标题/提示词 + 执行类型两段 + 范围两段〔指定助手/全部〕+ 触发六档 + 模型/预设）；**既有任务只改标题与提示词**（其余全归详情页，保存时原样带回）+ 校验分流（锚校验仅新建·仅指定助手）+ 保存弹栈
+│           │   ├── AutomationTaskEditor.kt · 规则内容与新建表单，会话入口固定绑定目标。
 │           │   ├── AutomationEditorFields.kt · 编辑器「执行类型 + 范围」区（**两段 SegmentedChoiceRow ×2**〔主线程/子代理、指定助手/全部〕+ 助手目标弹层 SingleOptionPickerDialog；无解释文字）
 │           │   ├── AutomationEditorTriggerSections.kt · 新建和详情共用的触发条件编辑入口。
 │           │   ├── AutomationSchedulePickers.kt · 一次性日期和重复日程的 Material 3 日期时间弹窗。
 │           │   ├── AutomationEditorConfigSection.kt · 【2026-11-13 模型行改 toggle + AppPopover 收口】编辑器「配置」区（新建表单：模型/预设两行，**全局配置同款**——模型行 ModelCapsule + 行内锚定 ModelSelectMenu〔2026-11-11 统一平铺菜单，长按当前项解绑〕、预设行 WideCapsule + 单选弹窗〔首行未选择〕；工具建完在详情页勾）
 │           │   ├── AutomationTriggerForm.kt · 触发器表单纯函数：单档解析（H:mm 宽收归一；cron 由 nextMatch 实测；parseRounds 正整数）+ TriggerFormState/formStateOf/buildTriggers〔invalid 标记〕+ **TriggerKind/isEnabled/toggle〔开启就地补默认值〕/paramSummary** + triggerDescription/triggersDescription
-│           │   ├── navigation/AutomationRoute.kt · **四条路由**（NavKey @Serializable）：AutomationRoute（列表）/ AutomationTaskRoute(taskId)（详情 = 配置页）/ AutomationTaskEditorRoute(taskId?)（编辑器）/ **AutomationTaskToolsRoute(taskId)（工具页）**；偏好设置 + 模型/预设/工具四条二级路由已删
+│           │   ├── navigation/AutomationRoute.kt · 设置与会话共用的规则列表、详情、编辑器和工具路由。
 │           │   └── di/AutomationFeatureModule.kt · automationFeatureModule：viewModelOf 三件（列表/详情族/编辑器——构造参数全 Koin 可解）
 │           └── res/values/strings.xml · 自动化页文案（执行类型两型 + 范围两档 + 六档触发 + 配置三行〔模型/预设/工具副标题 + 计数「N 个工具/未启用工具」〕+ 校验四条；解释性提示文案 2026-11-10 全数清除）
 │   └── globalconfig/               · 全局配置（三层配置 GLOBAL 层唯一入口：编辑 config_snapshot 的 scope=GLOBAL 行 = 新建助手的出厂种子，改它不回溯已有助手/会话；入口 = 设置›通用设置›偏好设置下方「全局配置·全局默认参数」；namespace com.mine.minechat.feature.globalconfig）
@@ -2450,7 +2450,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── 配置面板实现.md           · ★ 配置弹窗成品实现（三级页：主格栅七块 / 长按思考进详情〔档位·档位表·模板·预览〕/ 参数页；页宿主滑动与高度纪律、七块的点击与写入形态、写入尺子一览、测试地图）
 │   │   ├── 后台中心实现.md           · ★ 后台中心成品实现（聊天页右上角入口两形态 + 徽章口径 + 三行菜单与状态列规则；三弹窗：子代理/后台任务/记忆沉淀〔**2026-11-09 面板分家：列本会话 MEMORY 沉淀子会话（公共 MemorySessionList 平铺会话列表，点行进子会话页），run 账本行退役**；无全局块·无状态行·无重试〕；数据源与重试归属）
 │   │   ├── Harness会话权限实现.md · 会话权限成品规则与真机验收清单
-│   │   ├── 自动化任务实现.md · 触发来源、沉淀范围、轮次游标与 CRON 计划时间。
+│   │   ├── 自动化任务实现.md · 触发器、记忆沉淀、Agent 前后动作与会话规则。
 │   │   ├── 公共媒体转换实现.md     · 图片媒体层实现、网关部署合同和用户验收清单。
 │   │   ├── 工作环境实现.md           · ★ WorkEnv 成品实现（文件面 L0/L1 + Linux 面 L2 + 多容器 M3 现在形：三层能力 / 目录树即真相·两级绑定 / 容器登记表与安装链 / proot 执行链·绑定解析 / 审批闸门 / 十三件套工具（含 T1 后台作业四件套 bg_run/status/output/cancel：唯一注册表·独立通道·cancel·完成时落盘 bg/）/ UI 三页 / 护栏知情项 / 文件索引）
 │   │   ├── 技能实现.md               · ★ Skill 成品实现（2026-11-10：全局文件资产 filesDir/skills + Agent Skills 开放标准宽容子集 / 三条通道——skill 工具宿主直读 L2、workenv skills/ 第三根 L3 读写、proot /skills bind 脚本原地执行 / 模块与接线 / 安全模型〔审批+围栏，技能无安装门与插件分界〕/ 后续增量 T6.4）

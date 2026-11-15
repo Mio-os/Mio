@@ -32,33 +32,40 @@ import org.koin.androidx.compose.koinViewModel
 fun AutomationTaskEditorScreen(
     taskId: String?,
     fallback: AutomationTask? = null,
+    anchorSessionId: String? = null,
     onBack: () -> Unit = {},
     onSaved: () -> Unit = {},
     viewModel: AutomationEditorViewModel = koinViewModel(),
 ) {
     // 首帧兜底（先于 collect）：快照组合期一次种进 VM
-    remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
+    remember(viewModel, taskId, fallback) { fallback?.takeIf { it.id == taskId }?.let(viewModel::seed); true }
     LaunchedEffect(taskId) { viewModel.load(taskId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     when (val s = state) {
         AutomationEditorState.Loading -> SettingsPage(title = "", onBack = onBack) {}
-        is AutomationEditorState.Ready -> EditorForm(s.task, onBack, onSaved, viewModel)
+        is AutomationEditorState.Ready -> EditorForm(s.task, anchorSessionId, onBack, onSaved, viewModel)
+        AutomationEditorState.Missing -> SettingsPage(title = stringResource(R.string.automation_edit), onBack = onBack) {
+            Text(stringResource(R.string.automation_task_missing))
+        }
     }
 }
 
 @Composable
 private fun EditorForm(
     existing: AutomationTask?,
+    anchorSessionId: String?,
     onBack: () -> Unit,
     onSaved: () -> Unit,
     viewModel: AutomationEditorViewModel,
 ) {
     val isCreate = existing == null
+    val session by remember(viewModel, anchorSessionId) { viewModel.observeSession(anchorSessionId) }
+        .collectAsStateWithLifecycle(initialValue = null)
     // 快照到达后按任务 id 重算初值（首帧 Loading 已挡掉空表单）
     val formKey = existing?.id ?: "new"
     var title by rememberSaveable(formKey) { mutableStateOf(existing?.title ?: "") }
     var prompt by rememberSaveable(formKey) { mutableStateOf(existing?.prompt ?: "") }
-    var execution by remember(formKey) { mutableStateOf(existing?.execution ?: ExecutionKind.CHILD) }
+    var execution by remember(formKey) { mutableStateOf(existing?.execution ?: if (anchorSessionId == null) ExecutionKind.CHILD else ExecutionKind.DELIVER) }
     var anchorType by remember(formKey) { mutableStateOf(existing?.anchorType ?: "GLOBAL") }
     var anchorId by remember(formKey) { mutableStateOf(existing?.anchorId ?: "") }
     var triggerForm by remember(formKey) { mutableStateOf(formStateOf(existing?.triggers ?: emptyList())) }
@@ -71,6 +78,7 @@ private fun EditorForm(
         onBack = onBack,
         topBarActions = {
             TextButton(
+                enabled = anchorSessionId == null || session != null,
                 onClick = {
                     val built = buildTriggers(triggerForm)
                     errorRes = when {
@@ -94,6 +102,8 @@ private fun EditorForm(
                             presetId = if (isCreate) presetId else existing.presetId,
                             toolGroups = existing?.toolGroups.orEmpty(),
                             onSaved = onSaved,
+                            anchorSessionId = anchorSessionId,
+                            onMissingTarget = { errorRes = if (isCreate) R.string.automation_session_missing else R.string.automation_task_missing },
                         )
                     }
                 },
@@ -127,6 +137,8 @@ private fun EditorForm(
                     anchorId = anchorId,
                     onAnchorIdChange = { anchorId = it },
                     viewModel = viewModel,
+                    fixedSession = anchorSessionId != null,
+                    sessionTitle = session?.title?.takeIf { it.isNotBlank() },
                 )
                 TriggerSections(
                     state = triggerForm,

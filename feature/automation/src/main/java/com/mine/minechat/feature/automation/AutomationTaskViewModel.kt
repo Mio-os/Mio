@@ -105,9 +105,9 @@ class AutomationTaskViewModel(
 
     // 切范围清目标（跨类型 id 不通用）
     fun setAnchorType(anchorType: String) =
-        update { it.copy(anchorType = anchorType, anchorId = "") }
+        update { if (it.anchorType == "SESSION") it else it.copy(anchorType = anchorType, anchorId = "") }
 
-    fun setAnchorId(anchorId: String) = update { it.copy(anchorId = anchorId) }
+    fun setAnchorId(anchorId: String) = update { if (it.anchorType == "SESSION") it else it.copy(anchorId = anchorId) }
 
     private fun update(block: (AutomationTask) -> AutomationTask) {
         val id = taskId.value ?: return

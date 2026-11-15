@@ -1,5 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="automation_session_title">本会话自动化</string>
+    <string name="automation_source_session">本会话</string>
+    <string name="automation_source_assistant">来自助手</string>
+    <string name="automation_source_global">来自全局</string>
+    <string name="automation_open_source">管理来源规则</string>
+    <string name="automation_enable_inherited">启用来源规则</string>
+    <string name="automation_session_missing">会话已不存在</string>
+    <string name="automation_task_missing">这条自动化规则已不存在</string>
+    <string name="automation_session_unnamed">未命名会话</string>
+    <string name="automation_session_empty">此会话暂无自动化规则</string>
+    <string name="automation_session_anchor">绑定会话 · %1$s</string>
+    <string name="automation_rule_disabled">已停用</string>
     <string name="automation_title">自动化</string>
     <string name="automation_empty">暂无自动化任务</string>
     <string name="automation_system_badge">内置</string>

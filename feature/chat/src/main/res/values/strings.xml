@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="chat_session_automation">本会话自动化</string>
     <!-- 聊天（Chat） -->
     <string name="chat_queue_title">%1$d 条待发送</string>
     <string name="chat_queue_promote">立即插话</string>

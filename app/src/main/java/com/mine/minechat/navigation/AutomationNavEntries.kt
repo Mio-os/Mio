@@ -20,19 +20,23 @@ internal fun EntryProviderScope<NavKey>.automationEntries(
     backStack: NavBackStack<NavKey>,
     slots: DetailSnapshotSlots,
 ) {
-    entry<AutomationRoute> {
+    entry<AutomationRoute> { key ->
         AutomationScreen(
+            anchorSessionId = key.anchorSessionId,
             onBack = { backStack.removeLastOrNull() },
             onOpenTask = { task ->
                 slots.automationTask.value = task
-                backStack.add(AutomationTaskRoute(task.id))
+                val inherited = key.anchorSessionId != null && task.anchorType != "SESSION"
+                backStack.add(AutomationTaskRoute(task.id, inherited))
             },
-            onCreateTask = { backStack.add(AutomationTaskEditorRoute()) },
+            onCreateTask = { backStack.add(AutomationTaskEditorRoute(anchorSessionId = key.anchorSessionId)) },
         )
     }
     entry<AutomationTaskRoute> { key ->
         AutomationTaskDetailScreen(
             taskId = key.taskId,
+            inherited = key.inherited,
+            onOpenSource = { backStack.add(AutomationTaskRoute(key.taskId)) },
             fallback = slots.automationTask.value,
             onBack = { backStack.removeLastOrNull() },
             onEdit = { task ->
@@ -52,6 +56,7 @@ internal fun EntryProviderScope<NavKey>.automationEntries(
     entry<AutomationTaskEditorRoute> { key ->
         AutomationTaskEditorScreen(
             taskId = key.taskId,
+            anchorSessionId = key.anchorSessionId,
             fallback = slots.automationTask.value,
             onBack = { backStack.removeLastOrNull() },
             // 保存 = 弹回上一层（新建回列表、编辑回详情；详情从热流自动刷新）

@@ -153,6 +153,7 @@ internal fun buildComposerBindings(
     // 配置盒整页路由 / 会话记忆整页路由；快照 = 点击瞬间生效配置（配置子页首帧兜底）。
     onOpenSessionConfig: (SessionConfigTarget, SessionConfig?) -> Unit,
     onOpenSessionMemory: (String) -> Unit,
+    onOpenSessionAutomation: ((String) -> Unit)?,
     // 语音输入接线（长按胶囊录音 → 松手识别 → 回填草稿）。
     voice: VoiceInputWiring,
 ): ComposerBindings = ComposerBindings(
@@ -185,6 +186,7 @@ internal fun buildComposerBindings(
     onThinkingLevelSelect = viewModel::onThinkingLevelSelect,
     onOpenSessionConfig = onOpenSessionConfig,
     onOpenSessionMemory = onOpenSessionMemory,
+    onOpenSessionAutomation = onOpenSessionAutomation,
 )
 
 // 提示条事件接线（宿主 = app 根层 AppSnackbarRoot 的唯一一处，本页只负责发条）：抢占式 AppSnackbar

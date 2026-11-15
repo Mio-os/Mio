@@ -35,11 +35,12 @@ class AutomationEditorViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun editorVm(repo: AutomationRepository) = AutomationEditorViewModel(
+    private fun editorVm(repo: AutomationRepository, sessions: FakeAutomationSessions = FakeAutomationSessions()) = AutomationEditorViewModel(
         repo = repo,
         assistantRepo = FakeAssistantRepo(),
         modelRepo = FakeModelRepo(),
         presetRepo = FakePresetRepo(),
+        sessions = sessions,
     )
 
     @Test
@@ -137,5 +138,30 @@ class AutomationEditorViewModelTest {
         assertEquals(2, updated.triggers.size, "触发器集合用户可改")
         assertEquals("m9", updated.modelId, "三件套可改")
         assertEquals("p9", updated.presetId)
+    }
+
+    @Test
+    fun `session creation stamps the route target and refuses a deleted session`() = runTest(mainDispatcher) {
+        val repo = AutomationViewModelTest.Repo()
+        val sessions = FakeAutomationSessions(com.mine.minechat.core.model.ChatSession("s1", "Chat"))
+        val vm = editorVm(repo, sessions)
+        var missing = false
+        fun save() = vm.save(
+            existingId = null, title = "Scoped", prompt = "Summarize",
+            execution = ExecutionKind.DELIVER, anchorType = "GLOBAL", anchorId = "wrong",
+            triggers = listOf(AutomationTrigger.Rounds(5)), modelId = "", presetId = "",
+            toolGroups = emptyList(), onSaved = {}, anchorSessionId = "s1", onMissingTarget = { missing = true },
+        )
+        save()
+        advanceUntilIdle()
+        val created = repo.store.value.single()
+        assertEquals("SESSION", created.anchorType)
+        assertEquals("s1", created.anchorId)
+
+        sessions.current.value = null
+        save()
+        advanceUntilIdle()
+        assertTrue(missing)
+        assertEquals(listOf(created), repo.store.value)
     }
 }

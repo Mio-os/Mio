@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,6 +36,8 @@ fun AutomationTaskDetailScreen(
     onEdit: (AutomationTask) -> Unit = {},
     onOpenTools: (String) -> Unit = {},
     viewModel: AutomationTaskViewModel = koinViewModel(),
+    inherited: Boolean = false,
+    onOpenSource: () -> Unit = {},
 ) {
     LaunchedEffect(taskId) { viewModel.load(taskId) }
     val task by viewModel.task.collectAsStateWithLifecycle()
@@ -47,6 +50,11 @@ fun AutomationTaskDetailScreen(
     if (current == null) {
         // 首帧（热流未到且无快照）/ 已被删：出页面骨架，不留空白
         SettingsPage(title = "", onBack = onBack) {}
+        return
+    }
+
+    if (inherited) {
+        InheritedRuleDetail(current, onBack, onOpenSource, viewModel::toggleEnabled)
         return
     }
 
@@ -116,5 +124,28 @@ private fun LifecycleTriggerSection(imageRule: Boolean) {
             headlineContent = { Text(stringResource(trigger)) },
             supportingContent = { Text(stringResource(help)) },
         )
+    }
+}
+
+@Composable
+private fun InheritedRuleDetail(task: AutomationTask, onBack: () -> Unit, onOpenSource: () -> Unit, toggle: (Boolean) -> Unit) {
+    val source = if (task.anchorType == "ASSISTANT") R.string.automation_source_assistant else R.string.automation_source_global
+    SettingsPage(title = task.title, onBack = onBack) {
+        CardGroup {
+            item(
+                headlineContent = { Text(stringResource(source)) },
+                supportingContent = { Text(taskSummary(task)) },
+            )
+        }
+        if (task.kind == AutomationKind.SYSTEM) {
+            PlainToggleRow(
+                label = stringResource(R.string.automation_enable_inherited),
+                checked = task.enabled,
+                onCheckedChange = toggle,
+            )
+        } else {
+            if (!task.enabled) Text(stringResource(R.string.automation_rule_disabled))
+            TextButton(onClick = onOpenSource) { Text(stringResource(R.string.automation_open_source)) }
+        }
     }
 }

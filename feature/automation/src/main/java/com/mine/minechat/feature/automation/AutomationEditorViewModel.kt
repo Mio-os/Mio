@@ -6,9 +6,13 @@ import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
+import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.AutomationKind
 import com.mine.minechat.core.model.AutomationTask
+import com.mine.minechat.core.model.ChatSession
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import com.mine.minechat.core.model.AutomationTrigger
 import com.mine.minechat.core.model.ExecutionKind
 import com.mine.minechat.core.model.ModelInfo
@@ -28,6 +32,7 @@ import kotlinx.coroutines.launch
 // 分态的意义：表单初值必须在任务快照到达之后初始化，否则首帧空表单会被 rememberSaveable 钉死。
 sealed interface AutomationEditorState {
     data object Loading : AutomationEditorState
+    data object Missing : AutomationEditorState
     data class Ready(val task: AutomationTask?) : AutomationEditorState
 }
 
@@ -39,6 +44,7 @@ class AutomationEditorViewModel(
     assistantRepo: AssistantRepository,
     modelRepo: ModelRepository,
     presetRepo: PresetRepository,
+    private val sessions: SessionRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<AutomationEditorState>(AutomationEditorState.Loading)
@@ -68,13 +74,15 @@ class AutomationEditorViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     // taskId null = 新建：不必等库，直接 Ready(null)
+    fun observeSession(id: String?): Flow<ChatSession?> = id?.let(sessions::observeById) ?: flowOf(null)
+
     fun load(taskId: String?) {
         if (taskId == null) {
             _state.value = AutomationEditorState.Ready(null)
             return
         }
         viewModelScope.launch {
-            _state.value = AutomationEditorState.Ready(repo.getById(taskId))
+            _state.value = repo.getById(taskId)?.let { AutomationEditorState.Ready(it) } ?: AutomationEditorState.Missing
         }
     }
 
@@ -91,10 +99,18 @@ class AutomationEditorViewModel(
         presetId: String,
         toolGroups: List<String>,
         onSaved: () -> Unit,
+        anchorSessionId: String? = null,
+        onMissingTarget: () -> Unit = {},
     ) {
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             val existing = existingId?.let { repo.getById(it) }
+            if ((existingId != null && existing == null) ||
+                (existingId == null && anchorSessionId != null && sessions.getById(anchorSessionId) == null)
+            ) {
+                onMissingTarget()
+                return@launch
+            }
             if (existing == null) {
                 repo.upsert(
                     AutomationTask(
@@ -103,8 +119,8 @@ class AutomationEditorViewModel(
                         prompt = prompt,
                         kind = AutomationKind.USER,
                         triggers = triggers,
-                        anchorType = anchorType,
-                        anchorId = anchorId,
+                        anchorType = if (anchorSessionId == null) anchorType else "SESSION",
+                        anchorId = anchorSessionId ?: anchorId,
                         execution = execution,
                         modelId = modelId,
                         presetId = presetId,
@@ -125,8 +141,8 @@ class AutomationEditorViewModel(
                         title = if (locked) existing.title else title,
                         prompt = if (locked) existing.prompt else prompt,
                         execution = if (locked) existing.execution else execution,
-                        anchorType = if (locked) existing.anchorType else anchorType,
-                        anchorId = if (locked) existing.anchorId else anchorId,
+                        anchorType = if (locked || existing.anchorType == "SESSION") existing.anchorType else anchorType,
+                        anchorId = if (locked || existing.anchorType == "SESSION") existing.anchorId else anchorId,
                         nextFireAt = existing.nextFireAt.takeIf { triggers == existing.triggers },
                         updatedAt = now,
                     ),

@@ -148,6 +148,9 @@ fun ComposerBar(
                     permissions = bindings.permissions,
                     onToolsClick = { if (!readOnly) bindings.onOpenSessionConfig(SessionConfigTarget.Tools, effectiveConfig) },
                     onMemoryClick = { if (!readOnly) bindings.onOpenSessionMemory(bindings.sessionId) },
+                    onAutomationClick = bindings.onOpenSessionAutomation
+                        ?.takeIf { !readOnly && bindings.sessionId.isNotBlank() }
+                        ?.let { open -> { open(bindings.sessionId) } },
                     onBindingClick = { if (!readOnly) bindings.onOpenSessionConfig(SessionConfigTarget.Inject, effectiveConfig) },
                     onRunModeDetailClick = { if (!readOnly) bindings.onOpenSessionConfig(SessionConfigTarget.RunMode, effectiveConfig) },
                     onCompressClick = { if (!readOnly) bindings.onOpenSessionConfig(SessionConfigTarget.Compress, effectiveConfig) },

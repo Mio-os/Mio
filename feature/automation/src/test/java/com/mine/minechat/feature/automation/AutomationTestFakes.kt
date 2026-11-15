@@ -9,6 +9,7 @@ import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TavernPreset
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
 // 自动化 VM 测试共用 fake（助手 / 模型 / 预设）：只喂契约需要的面，其余空实现。
 
@@ -40,4 +41,20 @@ internal class FakePresetRepo : PresetRepository {
     override suspend fun getById(id: String): TavernPreset? = null
     override suspend fun upsert(preset: TavernPreset) = Unit
     override suspend fun delete(id: String) = Unit
+}internal class FakeAutomationSessions(
+    session: com.mine.minechat.core.model.ChatSession? = null,
+) : com.mine.minechat.core.domain.repository.SessionRepository by unusedSessionRepository() {
+    val current = kotlinx.coroutines.flow.MutableStateFlow(session)
+
+    override suspend fun getById(id: String) = current.value?.takeIf { it.id == id }
+
+    override fun observeById(id: String): Flow<com.mine.minechat.core.model.ChatSession?> =
+        current.map { it?.takeIf { session -> session.id == id } }
 }
+
+private fun unusedSessionRepository(): com.mine.minechat.core.domain.repository.SessionRepository =
+    java.lang.reflect.Proxy.newProxyInstance(
+        com.mine.minechat.core.domain.repository.SessionRepository::class.java.classLoader,
+        arrayOf(com.mine.minechat.core.domain.repository.SessionRepository::class.java),
+    ) { _, method, _ -> error("Unexpected session repository call: ${method.name}") }
+        as com.mine.minechat.core.domain.repository.SessionRepository
