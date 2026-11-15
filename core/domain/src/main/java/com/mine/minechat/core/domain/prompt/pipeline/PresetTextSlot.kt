@@ -22,7 +22,8 @@ internal class PresetTextSlot private constructor(
     }
 
     companion object {
-        private fun pattern(macro: String) = Regex("""(?<!\\)\{\{\s*${Regex.escape(macro)}\s*}}""", RegexOption.IGNORE_CASE)
+        private fun pattern(macro: String) =
+            Regex("""(?<!\\)\{\{\s*${Regex.escape(macro)}\s*\}\}""", RegexOption.IGNORE_CASE)
 
         fun place(preset: TavernPreset, macro: String): PresetTextSlot? {
             val name = pattern(macro)

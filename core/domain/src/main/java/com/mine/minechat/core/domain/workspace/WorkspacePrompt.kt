@@ -81,7 +81,7 @@ class WorkspacePrompt private constructor(
 
     companion object {
         private val macro = Regex(
-            """(?<!\\)\{\{\s*(project_instructions|project_agents|project_claude|project_gemini|cwd|executionEnvironment|skill)\s*}}""",
+            """(?<!\\)\{\{\s*(project_instructions|project_agents|project_claude|project_gemini|cwd|executionEnvironment|skill)\s*\}\}""",
             RegexOption.IGNORE_CASE,
         )
 
