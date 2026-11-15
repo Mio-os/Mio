@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.withContext
 
 // 后台作业可见面实现：包装引擎注册表状态流（startedAt 降序），取消直通注册表。
 // 独立常驻作用域：UI 面板关闭后流仍活着，作业状态不丢订阅即不丢更新。
@@ -26,6 +27,10 @@ internal class BackgroundJobCenterImpl(
                 .map { it.toSnapshot() }
         }
         .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    override suspend fun readOutput(id: String): String = withContext(Dispatchers.IO) {
+        engine.bgJobs.find(id)?.readOutput().orEmpty()
+    }
 
     override fun cancel(id: String) {
         engine.bgJobs.cancel(id)

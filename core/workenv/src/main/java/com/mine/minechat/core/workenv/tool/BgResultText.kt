@@ -5,19 +5,19 @@ import com.mine.minechat.core.workenv.linuxenv.BackgroundJobState
 
 // 后台作业工具文案拼装（纯函数；改文案先过 BgResultTextTest）
 internal object BgResultText {
-    const val RUNNING_NO_OUTPUT = "作业运行中，暂无输出（完成后输出落 bg/<id>.log）"
+    const val RUNNING_NO_OUTPUT = "作业运行中，暂无输出"
     const val SLICE_MAX_CHARS = 20_000
 
     fun started(job: BackgroundJob): String =
-        "已启动后台作业 jobId=${job.id}（输出将落 bg/${job.id}.log；用 workenv_bg_status 查状态，workenv_bg_output 读输出）"
+        "已启动后台作业 jobId=${job.id}（输出由应用保存至 jobs/${job.id}.log；用 workenv_bg_status 查状态，workenv_bg_output 读输出）"
 
     fun status(job: BackgroundJob): String = when (job.state) {
-        BackgroundJobState.RUNNING -> "running · 已运行 ${formatElapsed(job.elapsedMs)} · 输出落 bg/${job.id}.log"
+        BackgroundJobState.RUNNING -> "running · 已运行 ${formatElapsed(job.elapsedMs)} · 应用日志 jobs/${job.id}.log"
         BackgroundJobState.FINISHED ->
-            "finished · exit=${job.exit} · 用时 ${formatElapsed(job.elapsedMs)} · 输出落 bg/${job.id}.log" +
+            "finished · exit=${job.exit} · 用时 ${formatElapsed(job.elapsedMs)} · 应用日志 jobs/${job.id}.log" +
                 if (job.truncated) "（超 128KB 已截断）" else ""
         BackgroundJobState.FAILED ->
-            "failed · ${job.error ?: "未知原因"} · 用时 ${formatElapsed(job.elapsedMs)} · 输出落 bg/${job.id}.log"
+            "failed · ${job.error ?: "未知原因"} · 用时 ${formatElapsed(job.elapsedMs)} · 应用日志 jobs/${job.id}.log"
         BackgroundJobState.CANCELLED ->
             "cancelled · 已取消 · 用时 ${formatElapsed(job.elapsedMs)}"
     }
@@ -33,12 +33,12 @@ internal object BgResultText {
     fun settledFinished(job: BackgroundJob): String {
         val truncated = if (job.truncated) "（输出超 128KB 已截断）" else ""
         return "【后台作业完成】${job.id} · exit=${job.exit} · 用时 ${formatElapsed(job.elapsedMs)}$truncated\n" +
-            "输出在 bg/${job.id}.log，用 workenv_bg_output(job_id=\"${job.id}\") 读取。"
+            "应用日志 jobs/${job.id}.log，用 workenv_bg_output(job_id=\"${job.id}\") 读取。"
     }
 
     fun settledFailed(job: BackgroundJob): String =
         "【后台作业失败】${job.id} · ${job.error ?: "未知原因"} · 用时 ${formatElapsed(job.elapsedMs)}\n" +
-            "输出在 bg/${job.id}.log，用 workenv_bg_output(job_id=\"${job.id}\") 读取。"
+            "应用日志 jobs/${job.id}.log，用 workenv_bg_output(job_id=\"${job.id}\") 读取。"
 
     private fun stateWord(state: BackgroundJobState): String = when (state) {
         BackgroundJobState.RUNNING -> "running"
@@ -48,8 +48,8 @@ internal object BgResultText {
     }
 
     fun output(job: BackgroundJob, offset: Int): String {
-        if (job.state == BackgroundJobState.RUNNING) return "作业运行中，暂无输出（完成后输出落 bg/${job.id}.log）"
-        val text = runCatching { job.outputFile.readText() }.getOrDefault("")
+        if (job.state == BackgroundJobState.RUNNING) return RUNNING_NO_OUTPUT
+        val text = job.readOutput()
         val from = offset.coerceIn(0, text.length)
         val to = minOf(text.length, from + SLICE_MAX_CHARS)
         val slice = text.substring(from, to)
@@ -59,8 +59,8 @@ internal object BgResultText {
             append(if (slice.isEmpty()) "（无输出）" else slice)
             append('\n')
             append(
-                if (to >= text.length) "（输出共 ${text.length} 字符；已到末尾；完整文件 = bg/${job.id}.log）"
-                else "（输出共 ${text.length} 字符；下次从 offset=$to 继续；完整文件 = bg/${job.id}.log）",
+                if (to >= text.length) "（输出共 ${text.length} 字符；已到末尾；应用日志 jobs/${job.id}.log）"
+                else "（输出共 ${text.length} 字符；下次从 offset=$to 继续；应用日志 jobs/${job.id}.log）",
             )
         }
     }

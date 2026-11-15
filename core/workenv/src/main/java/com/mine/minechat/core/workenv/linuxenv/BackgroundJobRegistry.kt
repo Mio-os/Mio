@@ -10,13 +10,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 // 后台作业状态：RUNNING / FINISHED / FAILED / CANCELLED（cancel 或超时都落到非 RUNNING）
 enum class BackgroundJobState { RUNNING, FINISHED, FAILED, CANCELLED }
 
-// 一个后台作业的账：进程内内存态（零持久化）；输出在完成时整段落盘 files/bg/<id>.log（128KB 帽），
+// 一个后台作业的账：进程内内存态（零持久化）；输出在完成时整段落盘 filesDir/jobs/<id>.log（128KB 帽），
 // 运行中输出为空，读输出须等完成。
 data class BackgroundJob(
     val id: String,
@@ -30,6 +31,12 @@ data class BackgroundJob(
     val finishedAt: Long?,
     val truncated: Boolean,
 ) {
+    internal fun readOutput(): String = try {
+        outputFile.readText()
+    } catch (_: IOException) {
+        ""
+    }
+
     val elapsedMs: Long get() = (finishedAt ?: System.currentTimeMillis()) - startedAt
 }
 

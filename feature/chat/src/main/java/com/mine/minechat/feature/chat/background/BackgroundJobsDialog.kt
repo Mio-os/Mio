@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.chat.background
 
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -9,6 +10,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -27,13 +29,19 @@ import org.koin.androidx.compose.koinViewModel
 internal fun BackgroundJobsDialog(onDismiss: () -> Unit) {
     val viewModel: BackgroundCenterViewModel = koinViewModel()
     val jobs by viewModel.jobs.collectAsStateWithLifecycle()
-    var detail by remember { mutableStateOf<BackgroundJobSnapshot?>(null) }
+    var detailId by remember { mutableStateOf<String?>(null) }
+    val detail = jobs.firstOrNull { it.id == detailId }
 
     // 无焦点弹窗收不到返回键：详情页在场时返回 = 先回列表（否则整窗被宿主关掉）
-    androidx.activity.compose.BackHandler(enabled = detail != null) { detail = null }
+    androidx.activity.compose.BackHandler(enabled = detail != null) { detailId = null }
 
     detail?.let { job ->
-        BackgroundJobDetailDialog(job = job, onBack = { detail = null }, onDismiss = onDismiss)
+        BackgroundJobDetailDialog(
+            job = job,
+            readOutput = viewModel::readJobOutput,
+            onBack = { detailId = null },
+            onDismiss = onDismiss,
+        )
         return
     }
 
@@ -48,13 +56,13 @@ internal fun BackgroundJobsDialog(onDismiss: () -> Unit) {
                 title = stringResource(R.string.chat_background_jobs_running_section),
                 rows = jobs.filter { it.state == "running" },
                 onCancel = viewModel::cancelJob,
-                onOpen = { detail = it },
+                onOpen = { detailId = it.id },
             )
             JobsSection(
                 title = stringResource(R.string.chat_background_jobs_done_section),
                 rows = jobs.filter { it.state != "running" },
                 onCancel = null,
-                onOpen = { detail = it },
+                onOpen = { detailId = it.id },
             )
         }
     }
@@ -102,10 +110,11 @@ private fun JobsSection(
     }
 }
 
-// 单条作业详情：命令全文 + 状态 + 起止 + 退出码/失败原因 + 输出文件落点
+// 单条作业详情：命令、状态与日志正文。
 @Composable
 private fun BackgroundJobDetailDialog(
     job: BackgroundJobSnapshot,
+    readOutput: suspend (String) -> String,
     onBack: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -145,15 +154,29 @@ private fun BackgroundJobDetailDialog(
                     color = MaterialTheme.textColors.danger,
                 )
             }
-            Text(
-                text = stringResource(R.string.chat_background_job_log, job.id),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.textColors.secondary,
-            )
+            if (job.state != "running") {
+                JobOutput(job.id, readOutput)
+            }
         }
         TextButton(onClick = onBack) {
             Text(stringResource(R.string.chat_background_job_back))
         }
+    }
+}
+
+@Composable
+private fun JobOutput(jobId: String, readOutput: suspend (String) -> String) {
+    val output by produceState<String?>(null, jobId) { value = readOutput(jobId) }
+    val text = output ?: return
+    Text(
+        text = stringResource(R.string.chat_background_job_log),
+        style = MaterialTheme.typography.labelMedium,
+    )
+    SelectionContainer {
+        Text(
+            text = text.ifEmpty { stringResource(R.string.chat_background_job_log_empty) },
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 

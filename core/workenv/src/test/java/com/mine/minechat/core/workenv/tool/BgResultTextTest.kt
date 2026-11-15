@@ -30,7 +30,7 @@ class BgResultTextTest {
     fun `启动话术带 jobId 与文件路径`() {
         val text = BgResultText.started(job(BackgroundJobState.RUNNING))
         assertTrue("bg-x" in text)
-        assertTrue("bg/bg-x.log" in text)
+        assertTrue("jobs/bg-x.log" in text)
         assertTrue("workenv_bg_status" in text)
     }
 
@@ -52,7 +52,7 @@ class BgResultTextTest {
 
     @Test
     fun `运行中输出为空提示`() {
-        assertEquals(BgResultText.RUNNING_NO_OUTPUT.replace("<id>", "bg-x"), BgResultText.output(job(BackgroundJobState.RUNNING), 0))
+        assertEquals(BgResultText.RUNNING_NO_OUTPUT, BgResultText.output(job(BackgroundJobState.RUNNING), 0))
     }
 
     @Test
@@ -81,7 +81,7 @@ class BgResultTextTest {
     fun `完成事件文案带状态与取货路径`() {
         val text = BgResultText.settledFinished(job(BackgroundJobState.FINISHED))
         assertTrue(text.startsWith("【后台作业完成】bg-x · exit=0"))
-        assertTrue("bg/bg-x.log" in text)
+        assertTrue("jobs/bg-x.log" in text)
         assertTrue("workenv_bg_output" in text)
         // 截断标记透传
         val truncated = job(BackgroundJobState.FINISHED).copy(truncated = true)
@@ -93,7 +93,7 @@ class BgResultTextTest {
         val failed = job(BackgroundJobState.FAILED).copy(error = "超时终止（输出为超时前已产出的部分）")
         val text = BgResultText.settledFailed(failed)
         assertTrue(text.startsWith("【后台作业失败】bg-x · 超时终止"))
-        assertTrue("bg/bg-x.log" in text)
+        assertTrue("jobs/bg-x.log" in text)
         assertTrue("workenv_bg_output" in text)
     }
 }

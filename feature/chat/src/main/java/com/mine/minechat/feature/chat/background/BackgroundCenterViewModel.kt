@@ -65,6 +65,8 @@ class BackgroundCenterViewModel internal constructor(
     // 取消一个运行中的后台作业（未知/已结束幂等 no-op）
     fun cancelJob(id: String) = jobCenter.cancel(id)
 
+    suspend fun readJobOutput(id: String): String = jobCenter.readOutput(id)
+
     // 删除一个子会话（连带其消息/附属数据；规则全在 SessionDeletion）
     fun deleteSubagent(id: String) {
         if (id.isBlank()) return

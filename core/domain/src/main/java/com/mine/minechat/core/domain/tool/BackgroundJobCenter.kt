@@ -21,6 +21,9 @@ interface BackgroundJobCenter {
     // 全部作业（startedAt 降序，新作业在前）；进程内内存态。
     val jobs: StateFlow<List<BackgroundJobSnapshot>>
 
+    // 读取已结束作业的日志正文。
+    suspend fun readOutput(id: String): String
+
     // 取消运行中的作业；id 未知或已结束为幂等 no-op。
     fun cancel(id: String)
 }

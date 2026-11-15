@@ -130,7 +130,8 @@
     <string name="chat_background_job_finished">结束 %1$s</string>
     <string name="chat_background_job_exit">退出码 %1$d</string>
     <string name="chat_background_job_failed">失败：%1$s</string>
-    <string name="chat_background_job_log">输出文件 bg/%1$s.log（完成后可读）</string>
+    <string name="chat_background_job_log">作业输出</string>
+    <string name="chat_background_job_log_empty">暂无输出</string>
     <string name="chat_background_job_state_running">运行中</string>
     <string name="chat_background_job_state_finished">已完成</string>
     <string name="chat_background_job_state_failed">失败</string>

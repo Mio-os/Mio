@@ -19,10 +19,9 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import java.io.File
 
 // 后台作业三件套：bg_run（审批后启动即回 jobId）→ bg_status（查态）→ bg_output（offset 增量读输出）。
-// 审批由分发管道统一（approval = ASK）；执行走 ShellExecutor；输出完成时落 files/bg/<id>.log。
+// 审批由分发管道统一（approval = ASK）；执行走 ShellExecutor；输出完成时落 应用私有 jobs 目录。
 // 终态事件：bg_run 作业结束时经 AgentEventBus 投一条完成/失败事件（AgentEventWiring 合并后拉起一轮，
 // 模型下一轮可见「活干完了」）；CANCELLED 不投（取消者已知——工具结果/后台中心面板）。
 class WorkEnvBgRunTool(
@@ -32,7 +31,7 @@ class WorkEnvBgRunTool(
     override val definition = ToolDefinition(
         name = TOOL_NAME,
         description = "在 Linux 环境里**后台**执行一条命令：立即返回 jobId，不阻塞当前对话；" +
-            "之后用 workenv_bg_status 查状态、workenv_bg_output 读输出（输出落 bg/<jobId>.log）。" +
+            "之后用 workenv_bg_status 查状态、workenv_bg_output 读输出。" +
             "适合长命令（构建/下载/大数据处理）。默认 1800 秒超时（上限 7200），到时限自动终止。",
         inputSchema = buildJsonObject {
             put("type", "object")
@@ -74,11 +73,7 @@ class WorkEnvBgRunTool(
                 val job = ctx.engine.bgJobs.start(
                     envId = root.envId,
                     command = command,
-                    outputFile = { id ->
-                        // 后台日志永远落工作区私有目录（不往用户存储写日志）
-                        val logRoot = ctx.engine.store.filesDirFor(root.envId) ?: root.dir
-                        File(logRoot, "bg/$id.log")
-                    },
+                    outputFile = { id -> ctx.engine.jobsDir.resolve("$id.log") },
                     onSettled = onSettled,
                 ) {
                     // 独立通道：不占会话锁、不建常驻会话 ⇒ 不被 TTL 收割
@@ -158,7 +153,7 @@ class WorkEnvBgOutputTool(private val ctx: WorkEnvToolContext) : Tool {
     override val definition = ToolDefinition(
         name = TOOL_NAME,
         description = "读取后台作业的输出（offset 增量读）。作业完成前无输出；" +
-            "完成后输出落 bg/<jobId>.log（也可用 workenv_read_file 直接读该文件）。",
+            "输出由应用保存在私有 jobs 目录。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(

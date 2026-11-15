@@ -17,6 +17,7 @@ class JobListToolTest {
     private class FakeCenter : BackgroundJobCenter {
         var jobsValue: List<BackgroundJobSnapshot> = emptyList()
         override val jobs: StateFlow<List<BackgroundJobSnapshot>> = MutableStateFlow(emptyList())
+        override suspend fun readOutput(id: String): String = ""
         override fun cancel(id: String) = Unit
     }
 
@@ -53,6 +54,7 @@ class JobListToolTest {
         val flow = MutableStateFlow(center.jobsValue)
         val realCenter = object : BackgroundJobCenter {
             override val jobs: StateFlow<List<BackgroundJobSnapshot>> = flow
+            override suspend fun readOutput(id: String): String = ""
             override fun cancel(id: String) = Unit
         }
         val tool = JobListTool(realCenter)
@@ -72,6 +74,7 @@ class JobListToolTest {
         )
         val center = object : BackgroundJobCenter {
             override val jobs: StateFlow<List<BackgroundJobSnapshot>> = flow
+            override suspend fun readOutput(id: String): String = ""
             override fun cancel(id: String) = Unit
         }
         val tool = JobListTool(center)
