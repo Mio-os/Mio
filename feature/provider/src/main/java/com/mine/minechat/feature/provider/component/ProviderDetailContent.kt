@@ -3,14 +3,19 @@ package com.mine.minechat.feature.provider.component
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.minechat.core.designsystem.component.AppPopover
+import com.mine.minechat.core.designsystem.component.ModelSelectMenu
 import com.mine.minechat.core.designsystem.component.SegmentTabAction
+import com.mine.minechat.core.designsystem.component.rememberAppPopoverState
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.ModelInfo
+import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.feature.provider.ProviderDetailUiState
 import com.mine.minechat.feature.provider.R
@@ -35,11 +40,7 @@ internal fun ProviderDetailContent(
     showPicker: Boolean,
     onShowPickerChange: (Boolean) -> Unit,
     onSave: () -> Unit,
-    onTestConnection: () -> Unit,
-    // 测试模型挑选弹层（2026-11-14）：多模型提供商点左圆先选模型再测
-    showTestPicker: Boolean = false,
-    onShowTestPickerChange: (Boolean) -> Unit = {},
-    onTestModelPick: (String) -> Unit = {},
+    onTestConnection: (String?) -> Unit,
     // 只打开挑选器；获取在进入模型页时已自动发起。
     onOpenModelPicker: () -> Unit,
 ) {
@@ -54,13 +55,7 @@ internal fun ProviderDetailContent(
         onTabSelect = onTabSelect,
         bottomBarLeading = {
             if (tab == 0) {
-                SegmentTabAction(
-                    icon = AppIcons.Model_Test,
-                    contentDescription = stringResource(R.string.provider_test_connection),
-                    onClick = onTestConnection,
-                    enabled = !uiState.testing,
-                    loading = uiState.testing,
-                )
+                ProviderTestAction(uiState, onTestConnection)
             } else {
                 SegmentTabAction(
                     // 带缺口对号圆：缺口给数字角标让位
@@ -118,17 +113,34 @@ internal fun ProviderDetailContent(
             )
         }
     }
+}
 
-    // 测试连接前的模型挑选：只在该提供商挂了多个聊天模型时才由 Screen 打开（单个直接测，不多一次点）
-    if (showTestPicker) {
-        ProviderTestModelSheet(
-            models = uiState.models,
-            onPick = { modelId ->
-                onShowTestPickerChange(false)
-                onTestModelPick(modelId)
-            },
-            onDismiss = { onShowTestPickerChange(false) },
+@Composable
+private fun ProviderTestAction(uiState: ProviderDetailUiState, onTest: (String?) -> Unit) {
+    val models = remember(uiState.models, uiState.providerId) {
+        uiState.models.filter { it.providerId == uiState.providerId && it.type == ModelType.CHAT }
+    }
+    val popover = rememberAppPopoverState()
+    AppPopover(state = popover) {
+        SegmentTabAction(
+            icon = AppIcons.Model_Test,
+            contentDescription = stringResource(R.string.provider_test_connection),
+            onClick = { if (models.isEmpty()) onTest(null) else popover.toggle() },
+            enabled = !uiState.testing,
+            loading = uiState.testing,
         )
+        if (models.isNotEmpty()) {
+            ModelSelectMenu(
+                models = models,
+                currentModelId = "",
+                onSelect = { modelId ->
+                    popover.dismiss()
+                    onTest(modelId)
+                },
+                onDismissRequest = popover::dismiss,
+                expanded = popover.expanded,
+            )
+        }
     }
 }
 
