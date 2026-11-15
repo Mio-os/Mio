@@ -42,6 +42,7 @@ internal fun BackgroundCenterDialogHost(
             onDismiss = onDismiss,
         )
         BackgroundDialog.Jobs -> BackgroundJobsDialog(onDismiss = onDismiss)
+        BackgroundDialog.Flows -> BackgroundFlowsDialog(onDismiss = onDismiss)
         BackgroundDialog.Consolidation -> BackgroundConsolidationDialog(
             onOpen = onOpenSubagent,
             onDismiss = onDismiss,

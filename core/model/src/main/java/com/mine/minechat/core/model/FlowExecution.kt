@@ -19,6 +19,17 @@ data class FlowTaskExecution(
     val outputTokens: Int = 0,
 )
 
+@Serializable
+enum class FlowNodePhase { PARALLEL, MAIN, ADVANCING, ROUTED, DONE }
+
+@Serializable
+data class FlowNodeProgress(
+    val nodeId: String,
+    val phase: FlowNodePhase,
+    val nextNodeId: String? = null,
+    val routeLabel: String? = null,
+)
+
 // 图快照与执行结果独立于聊天树；id 对应顶层 Kernel run，replyId 关联最终消息。
 @Serializable
 data class FlowExecution(
@@ -31,4 +42,7 @@ data class FlowExecution(
     val status: FlowExecutionStatus = FlowExecutionStatus.RUNNING,
     val tasks: List<FlowTaskExecution> = emptyList(),
     val error: String? = null,
+    val userMessageId: String? = null,
+    val replacedReplyId: String? = null,
+    val nodes: List<FlowNodeProgress> = emptyList(),
 )

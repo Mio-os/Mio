@@ -48,7 +48,7 @@ import dev.chrisbanes.haze.HazeState
 import org.koin.androidx.compose.koinViewModel
 
 // 后台中心二级弹窗路由
-internal enum class BackgroundDialog { Subagents, Jobs, Consolidation }
+internal enum class BackgroundDialog { Subagents, Jobs, Flows, Consolidation }
 
 // 胶囊单槽尺寸：与顶栏圆按钮同径（40dp 槽 + 20dp 图标），由宿主胶囊提供底盘
 private val pillSlotSize = 40.dp
@@ -119,7 +119,9 @@ private fun BackgroundCenterEntry(
     val runningSubagents = children.count { it.id in runningIds }
     val runningJobs = jobs.count { it.state == "running" }
     val consolidating = sessionStatus?.running == true
-    val activeCount = runningSubagents + runningJobs + if (consolidating) 1 else 0
+    val flowRuns = com.mine.minechat.feature.chat.component.LocalFlowRuns.current.value
+    val runningFlows = flowRuns.count { it.status == com.mine.minechat.core.model.FlowExecutionStatus.RUNNING }
+    val activeCount = runningSubagents + runningJobs + runningFlows + if (consolidating) 1 else 0
 
     AppPopover(state = popover, modifier = modifier) {
         if (pillSlot) {
@@ -181,6 +183,11 @@ private fun BackgroundCenterEntry(
                     title = stringResource(R.string.chat_background_jobs),
                     status = jobsMenuLine(jobs.size, runningJobs),
                 ) { popover.dismiss(); dialog = BackgroundDialog.Jobs }
+                MenuRow(
+                    icon = AppIcons.Settings_Flow,
+                    title = stringResource(R.string.chat_flow_runs),
+                    status = subagentMenuLine(flowRuns.size, runningFlows),
+                ) { popover.dismiss(); dialog = BackgroundDialog.Flows }
                 MenuRow(
                     icon = AppIcons.Settings_Memory,
                     title = stringResource(R.string.chat_background_consolidation),

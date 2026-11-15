@@ -8,6 +8,7 @@ import com.mine.minechat.core.domain.repository.FlowExecutionRepository
 import com.mine.minechat.core.model.FlowExecution
 import com.mine.minechat.core.model.FlowExecutionStatus
 import com.mine.minechat.core.model.FlowTaskExecution
+import com.mine.minechat.core.model.FlowNodeProgress
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.emitAll
@@ -45,6 +46,17 @@ class FlowExecutionRepositoryImpl(private val db: FlowExecutionDatabase) : FlowE
     override suspend fun begin(execution: FlowExecution) {
         recover()
         db.withTransaction { write(execution, "run/start") }
+    }
+
+    override suspend fun node(runId: String, progress: FlowNodeProgress) {
+        db.withTransaction {
+            val run = decode(requireNotNull(dao.get(runId)))
+            val nodes = if (run.nodes.lastOrNull()?.nodeId == progress.nodeId) {
+                run.nodes.dropLast(1) + progress
+            } else run.nodes + progress
+            write(run.copy(nodes = nodes), "node/${progress.phase.name.lowercase()}",
+                json.encodeToString(FlowNodeProgress.serializer(), progress))
+        }
     }
 
     override suspend fun task(runId: String, task: FlowTaskExecution) {

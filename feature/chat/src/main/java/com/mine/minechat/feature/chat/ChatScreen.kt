@@ -33,6 +33,8 @@ import com.mine.minechat.core.model.chatSelectable
 import com.mine.minechat.core.model.defaultThinking
 import com.mine.minechat.core.model.providerTypeOf
 import com.mine.minechat.feature.chat.component.ChatScaffoldContent
+import com.mine.minechat.feature.chat.component.LocalFlowRuns
+import com.mine.minechat.feature.chat.component.rememberSessionFlowRuns
 import com.mine.minechat.feature.chat.component.ChatScreenFrame
 import com.mine.minechat.feature.chat.component.ShellApprovalDialog
 import com.mine.minechat.feature.chat.composer.ContextRingData
@@ -203,7 +205,9 @@ fun ChatScreen(
             viewModel.ttsPlayback.clearError()
         }
     }
+    val flowRuns = rememberSessionFlowRuns(uiState.sessionId)
     CompositionLocalProvider(
+        LocalFlowRuns provides flowRuns,
         LocalRichContentCoordinator provides richHost.coordinator,
         LocalRichContentActivator provides richHost::requestActivation,
         LocalRichStreamingMessageId provides richStreamingMessageId,
@@ -232,10 +236,7 @@ fun ChatScreen(
                 chatHeaderStyle = effectSettings.chatHeaderStyle,
                 // 后台中心子代理弹窗点行 → 进子代理会话页（app 壳接线；原配置区入口已退役）
                 onOpenSubagent = onOpenSubagent,
-                todoCard = {
-                    com.mine.minechat.feature.chat.component.FlowExecutionCard(uiState.sessionId)
-                    todoCard()
-                },
+                todoCard = todoCard,
                 queueCard = queueCard,
             )
         }

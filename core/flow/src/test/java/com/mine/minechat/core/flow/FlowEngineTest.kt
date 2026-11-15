@@ -140,12 +140,16 @@ class FlowEngineTest {
     }
 
     // 分支执行：fake 协作按节点名给产出。
-    private fun branchEngine(outputs: Map<String, String>, visited: MutableList<String>) = FlowEngine(
+    private fun branchEngine(
+        outputs: Map<String, String>, visited: MutableList<String>,
+        onProgress: suspend (com.mine.minechat.core.model.FlowNodeProgress) -> Unit = {},
+    ) = FlowEngine(
         collab = FlowCollabRunner { node, _, _, _, _, _, _ ->
             visited.add(node.name)
             outputs.getValue(node.name)
         },
         historySource = historyStub(0),
+        onProgress = onProgress,
     )
 
     private fun branchGraph() = FlowGraph(
@@ -206,9 +210,15 @@ class FlowEngineTest {
     @Test
     fun `分支——标记命中走标签边（全角冒号容忍）`() = runTest {
         val visited = mutableListOf<String>()
-        val engine = branchEngine(mapOf("甲" to "答案甲 [ROUTE：走乙]", "乙" to "答案乙", "丙" to "答案丙"), visited)
+        val transitions = mutableListOf<com.mine.minechat.core.model.FlowNodeProgress>()
+        val engine = branchEngine(mapOf("甲" to "答案甲 [ROUTE：走乙]", "乙" to "答案乙", "丙" to "答案丙"), visited) {
+            transitions += it
+        }
         val out = engine.execute(branchGraph(), "s1", "问", RecordingListener())
         assertEquals(listOf("甲", "乙"), visited, "全角冒号标记应命中「走乙」边")
+        assertEquals(com.mine.minechat.core.model.FlowNodeProgress("a", com.mine.minechat.core.model.FlowNodePhase.ROUTED,
+            nextNodeId = "b", routeLabel = "走乙"), transitions[1])
+        assertEquals("b", transitions[2].nodeId)
         assertEquals("答案乙", out)
     }
 

@@ -91,9 +91,10 @@ internal class FlowTurnService(
             },
             parallelInfo = com.mine.minechat.core.flow.ParallelInfoStage(runId, executions,
                 com.mine.minechat.core.flow.FlowInfoRunner(executor::info)),
+            onProgress = { executions.node(runId, it) },
         )
         executions.begin(com.mine.minechat.core.model.FlowExecution(runId, sessionId, replyId,
-            graph, text, System.currentTimeMillis()))
+            graph, text, System.currentTimeMillis(), userMessageId = userId, replacedReplyId = replay?.replaceReplyId))
         listener.onTurnStart(1)
         try {
             // 节点边界双写：内核投影与会话日志。

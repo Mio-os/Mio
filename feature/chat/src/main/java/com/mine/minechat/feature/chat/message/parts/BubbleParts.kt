@@ -22,6 +22,7 @@ import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.FlowExecution
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
 import com.mine.minechat.feature.chat.message.UserBodyBubble
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.ProvideRichContentContext
@@ -44,6 +45,7 @@ internal fun BubbleParts(
     config: MessageDisplayConfig,
     messageId: String,
     modifier: Modifier = Modifier,
+    flowRun: FlowExecution? = null,
 ) {
     val blocks = remember(renderParts) { renderParts.groupMessageParts() }
     // 卡序号表（partIndex → 消息内第几张卡）：宿主账本的稳定身份——落库收尾丢空白 Text 分片会让
@@ -100,6 +102,7 @@ internal fun BubbleParts(
             modifier = Modifier.padding(horizontal = Dimens.spacingM, vertical = BubbleVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(BubbleBlockSpacing),
         ) {
+            if (flowRun != null) FlowProcessRow(flowRun)
             blocks.forEach { block ->
                 key(block.foldKey()) {
                     when (block) {

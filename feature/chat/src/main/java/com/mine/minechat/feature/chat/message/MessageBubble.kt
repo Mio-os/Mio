@@ -34,6 +34,7 @@ import com.mine.minechat.core.domain.prompt.regex.DisplayRegexTransformer
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
+import com.mine.minechat.core.model.FlowExecution
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.feature.chat.message.parts.BubbleParts
 import com.mine.minechat.feature.chat.message.parts.DeliverableBar
@@ -80,10 +81,11 @@ fun MessageBubble(
     ttsPhase: com.mine.minechat.feature.chat.voice.TtsPlaybackPhase? = null,
     // 听开关（入参 = 待合成文本）；null = 无朗读能力。
     onListen: ((String) -> Unit)? = null,
+    flowRun: FlowExecution? = null,
 ) {
     val isUser = message.role == ChatRole.User
     // 空占位门：发送瞬间的空 parts 占位整条不渲染（≈0 高），首内容到达后原地长出。
-    if (message.parts.isEmpty()) return
+    if (message.parts.isEmpty() && flowRun == null) return
     val context = LocalContext.current
     // 显示正则临时皮肤：键含脚本指纹、深度与宏指纹，任一变即全列重换肤；
     // 组合期不跑正则，走 rememberDisplaySkinnedParts 异步入口，现算收尾 settle 记账落磁盘仓。
@@ -142,7 +144,7 @@ fun MessageBubble(
                             ) {
                                 // 新渲染器（2026-11-08）：助手 = 唯一外壳气泡（折叠行+正文直排），用户走旧分派
                                 BubbleParts(
-                                    renderParts = renderParts, isUser = isUser, config = config, messageId = message.id,
+                                    renderParts = renderParts, isUser = isUser, config = config, messageId = message.id, flowRun = flowRun,
                                 )
                             }
                         }

@@ -7,6 +7,8 @@ import com.mine.minechat.core.model.FLOW_START
 import com.mine.minechat.core.model.FlowGraph
 import com.mine.minechat.core.model.FlowHistory
 import com.mine.minechat.core.model.FlowNode
+import com.mine.minechat.core.model.FlowNodePhase
+import com.mine.minechat.core.model.FlowNodeProgress
 import com.mine.minechat.core.model.FlowTaskExecution
 
 // 协作执行口：宿主注入，一场节点协作 = 一次受限 AgentLoop。
@@ -31,6 +33,7 @@ class FlowEngine(
     private val collab: FlowCollabRunner,
     private val historySource: FlowHistorySource,
     private val parallelInfo: ParallelInfoStage? = null,
+    private val onProgress: suspend (FlowNodeProgress) -> Unit = {},
 ) {
 
     // 一次流程 Run：验证 → 链走 → 协作 → 登记 → 终局返回收口产出。
@@ -53,6 +56,7 @@ class FlowEngine(
             val history = historySource.history(sessionId, node.history, node.recentTurns)
             var input = node.input?.let { expandFlowMacros(it, ledger, userInput) } ?: token
             val infoResults = if (node.parallelTasks.isNotEmpty()) {
+                onProgress(FlowNodeProgress(node.id, FlowNodePhase.PARALLEL))
                 requireNotNull(parallelInfo) { "并行信息执行器未装配" }
                     .execute(node, history, "原始任务：${userInput.orEmpty()}\n当前阶段输入：${token.orEmpty()}")
             } else emptyList()
@@ -65,6 +69,7 @@ class FlowEngine(
             } else {
                 null
             }
+            onProgress(FlowNodeProgress(node.id, FlowNodePhase.MAIN))
             val raw = collab.run(
                 node = node,
                 history = history,
@@ -79,17 +84,24 @@ class FlowEngine(
             listener.onNodeEnded(node.name)
             finalOutput = output
             token = output
-            currentId = when {
-                endEdge != null -> FLOW_END
-                outEdges.isEmpty() -> null
-                outEdges.size == 1 -> outEdges.single().to
+            when {
+                endEdge != null -> {
+                    onProgress(FlowNodeProgress(node.id, FlowNodePhase.DONE))
+                    currentId = FLOW_END
+                }
+                !branch -> {
+                    currentId = outEdges.single().to
+                    onProgress(FlowNodeProgress(node.id, FlowNodePhase.ADVANCING, currentId))
+                }
                 else -> {
                     val chosen = ROUTE_MARK.findAll(raw).lastOrNull()?.groupValues?.get(1)?.trim()
-                    outEdges.firstOrNull { it.route.trim().isNotBlank() && it.route.trim() == chosen }?.to
-                        ?: outEdges.firstOrNull { it.route.isBlank() }?.to
+                    val edge = outEdges.firstOrNull { it.route.trim().isNotBlank() && it.route.trim() == chosen }
+                        ?: outEdges.firstOrNull { it.route.isBlank() }
                         ?: throw FlowExecutionException(
                             "节点「${node.name}」是分支节点，但产出没有可用的 [ROUTE:标签]（或标签不匹配任何出边），且没有默认边——已中止"
                         )
+                    currentId = edge.to
+                    onProgress(FlowNodeProgress(node.id, FlowNodePhase.ROUTED, edge.to, edge.route.trim()))
                 }
             }
         }

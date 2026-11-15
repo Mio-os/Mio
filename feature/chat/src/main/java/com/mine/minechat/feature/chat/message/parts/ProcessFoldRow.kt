@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -111,7 +112,23 @@ internal fun ProcessFoldRow(
 // 折叠行头部：图标随活动换（灯泡/MCP）、文案实时（正在思考/正在调用/已思考…）、运行中呼吸
 @Composable
 private fun FoldHeader(activity: SegmentActivity, expanded: Boolean, onToggle: () -> Unit) {
-    val running = activity !is SegmentActivity.Done
+    val label = when (activity) {
+        SegmentActivity.Thinking -> stringResource(R.string.chat_process_thinking)
+        is SegmentActivity.Tooling -> stringResource(R.string.chat_process_tooling, activity.name)
+        is SegmentActivity.Done -> if (activity.tools > 0) {
+            stringResource(R.string.chat_process_done_tools, activity.seconds, activity.tools)
+        } else {
+            stringResource(R.string.chat_process_done_thinking, activity.seconds)
+        }
+    }
+    val icon = if (activity is SegmentActivity.Tooling) AppIcons.Settings_Mcp else AppIcons.Model_Thinking
+    ProcessFoldHeader(label, icon, activity !is SegmentActivity.Done, expanded, onToggle)
+}
+
+@Composable
+internal fun ProcessFoldHeader(
+    label: String, icon: ImageVector, running: Boolean, expanded: Boolean, onToggle: () -> Unit,
+) {
     val pulse: Float? = if (running) {
         val transition = rememberInfiniteTransition(label = "foldRunning")
         transition.animateFloat(
@@ -137,24 +154,13 @@ private fun FoldHeader(activity: SegmentActivity, expanded: Boolean, onToggle: (
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = when (activity) {
-                is SegmentActivity.Tooling -> AppIcons.Settings_Mcp
-                else -> AppIcons.Model_Thinking
-            },
+            imageVector = icon,
             contentDescription = null,
             tint = if (running) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(ChatPartsDimens.stepIconSize),
         )
         Text(
-            text = when (activity) {
-                SegmentActivity.Thinking -> stringResource(R.string.chat_process_thinking)
-                is SegmentActivity.Tooling -> stringResource(R.string.chat_process_tooling, activity.name)
-                is SegmentActivity.Done -> if (activity.tools > 0) {
-                    stringResource(R.string.chat_process_done_tools, activity.seconds, activity.tools)
-                } else {
-                    stringResource(R.string.chat_process_done_thinking, activity.seconds)
-                }
-            },
+            text = label,
             style = MaterialTheme.typography.labelMedium,
             color = if (running) MaterialTheme.colorScheme.primary else MaterialTheme.textColors.tertiary,
             modifier = Modifier.weight(1f),

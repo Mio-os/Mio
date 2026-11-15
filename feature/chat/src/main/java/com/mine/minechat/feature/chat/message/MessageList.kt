@@ -154,7 +154,13 @@ fun MessageList(
     val lastRenderable = messages.lastOrNull { it.parts.isNotEmpty() }
     val suppressIndicator = lastRenderable != null &&
         lastRenderable.role == ChatRole.User && lastRenderable.source != MessageSource.USER
-    val awaiting = !suppressIndicator && (awaitingFirstToken || awaitingRound || flowNode != null)
+    val flowRuns = com.mine.minechat.feature.chat.component.LocalFlowRuns.current.value
+    val flowRunsByMessage = remember(flowRuns, messages) {
+        com.mine.minechat.feature.chat.component.flowRunsByMessage(flowRuns, messages)
+    }
+    val flowInProgress = flowRunsByMessage.values.any { it.status == com.mine.minechat.core.model.FlowExecutionStatus.RUNNING }
+    val awaiting = !suppressIndicator && (!flowInProgress || retrying != null) &&
+        (awaitingFirstToken || awaitingRound || flowNode != null)
     val awaitingRetry = retrying?.let { retryLabel(it.attempt, it.maxAttempts, it.reason) }
 
     // content lambda 驻留（键 = 真正进条目的输入）：MessageList 域内其余状态翻转（读位起落/跟随翻转）
@@ -163,7 +169,7 @@ fun MessageList(
         messages, versions, generating,
         config, skin, macroEvaluator, ttsController, ttsState,
         onRegenerate, onSwipeVersion, onDelete, onEdit, foldHeld,
-        awaiting, flowNode, awaitingRetry,
+        awaiting, flowNode, awaitingRetry, flowRunsByMessage,
     ) {
         {
             messageItems(
@@ -179,6 +185,7 @@ fun MessageList(
                 awaitingNode = flowNode,
                 awaitingRetry = awaitingRetry,
                 probeSlot = probeSlot,
+                flowRunsByMessage = flowRunsByMessage,
             )
         }
     }

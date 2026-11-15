@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.chat.message
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.remember
@@ -7,6 +8,8 @@ import androidx.compose.ui.Modifier
 import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatRole
+import com.mine.minechat.core.model.FlowExecution
+import com.mine.minechat.feature.chat.message.parts.BubbleParts
 import com.mine.minechat.core.model.MessageSource
 import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.feature.chat.voice.TtsPlaybackController
@@ -39,6 +42,7 @@ internal fun LazyListScope.messageItems(
     awaitingRetry: String? = null,
     // 取证槽位号（逐气泡坐标探针的来源标）
     probeSlot: Int = 0,
+    flowRunsByMessage: Map<String, FlowExecution> = emptyMap(),
 ) {
     // 头像涌动：仅命中「正在流式生成的末尾助手消息」（流式回复经 withLive 叠加恒在数据链尾）
     val lastMessageId = messages.lastOrNull()?.id
@@ -56,10 +60,14 @@ internal fun LazyListScope.messageItems(
             ChatScrollProbe.ev("item首组合", "idx=$index id=${message.id.takeLast(6)}")
             true
         }
+        val flowRun = flowRunsByMessage[message.id]
         // 事件驱动唤醒（role=User 但 source≠user：定时/目标续跑/子代理回报/后台作业/外部调用）：
         // 渲染触发卡（DSH turn-trigger）——不走气泡 chrome（无操作/统计/朗读行），下方回复照常气泡
         if (message.role == ChatRole.User && message.source != MessageSource.USER) {
-            EventTriggerCard(message = message, config = config, modifier = Modifier.traceBubbleBounds(probeSlot, message.id))
+            Column {
+                EventTriggerCard(message = message, config = config, modifier = Modifier.traceBubbleBounds(probeSlot, message.id))
+                if (flowRun != null) BubbleParts(emptyList(), false, config, flowRun.replyId, flowRun = flowRun)
+            }
             return@itemsIndexed
         }
         val isLast = message.id == lastMessageId
@@ -70,34 +78,40 @@ internal fun LazyListScope.messageItems(
         } else {
             null
         }
-        MessageBubble(
-            message = message,
-            versions = versions[message.id],
-            modifier = Modifier.traceBubbleBounds(probeSlot, message.id),
-            onRegenerate = onRegenerate,
-            onSwipeVersion = onSwipeVersion,
-            onDelete = onDelete,
-            onEdit = onEdit,
-            onExpandEdit = onExpandEdit,
-            config = config,
-            skin = skin,
-            macroEvaluator = macroEvaluator,
-            // 显示深度：从最新往回数，最新 = 0（ST script.js:1806）
-            depth = messages.size - 1 - index,
-            surging = generating && config.avatarSurge &&
-                message.role == ChatRole.Assistant && message.id == lastMessageId,
-            // 流式中的末条：快捷栏整个隐藏（无占位，2026-11-11 拆占位令），生成结束原地长出
-            streaming = generating && isLast,
-            // 读位延后折：只在「末条刚结束、用户还在读」的窗口里生效
-            foldHold = if (isLast) foldHold else false,
-            // 朗读相位与开关（text 由气泡侧从 parts 提取——朗读面与复制面同源）
-            ttsPhase = ttsPhase,
-            onListen = if (ttsPhase != null && ttsController != null) {
-                { text -> ttsController.toggle(message.id, text) }
-            } else {
-                null
-            },
-        )
+        Column {
+            MessageBubble(
+                message = message,
+                versions = versions[message.id],
+                modifier = Modifier.traceBubbleBounds(probeSlot, message.id),
+                onRegenerate = onRegenerate,
+                onSwipeVersion = onSwipeVersion,
+                onDelete = onDelete,
+                onEdit = onEdit,
+                onExpandEdit = onExpandEdit,
+                config = config,
+                skin = skin,
+                macroEvaluator = macroEvaluator,
+                // 显示深度：从最新往回数，最新 = 0（ST script.js:1806）
+                depth = messages.size - 1 - index,
+                surging = generating && config.avatarSurge &&
+                    message.role == ChatRole.Assistant && message.id == lastMessageId,
+                // 流式中的末条：快捷栏整个隐藏（无占位，2026-11-11 拆占位令），生成结束原地长出
+                streaming = generating && isLast,
+                // 读位延后折：只在「末条刚结束、用户还在读」的窗口里生效
+                foldHold = if (isLast) foldHold else false,
+                // 朗读相位与开关（text 由气泡侧从 parts 提取——朗读面与复制面同源）
+                ttsPhase = ttsPhase,
+                flowRun = flowRun.takeIf { message.role == ChatRole.Assistant },
+                onListen = if (ttsPhase != null && ttsController != null) {
+                    { text -> ttsController.toggle(message.id, text) }
+                } else {
+                    null
+                },
+            )
+            if (flowRun != null && message.role == ChatRole.User) {
+                BubbleParts(emptyList(), false, config, flowRun.replyId, flowRun = flowRun)
+            }
+        }
     }
     // 等待指示器：列表末项（消息下方）——item 进内容流结构，
     // 与上一条消息的间距由 LazyColumn verticalArrangement 统一给（同 12dp）。

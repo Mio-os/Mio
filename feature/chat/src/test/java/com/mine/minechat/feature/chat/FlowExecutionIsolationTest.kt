@@ -2,10 +2,25 @@ package com.mine.minechat.feature.chat
 
 import com.mine.minechat.core.agent.*
 import com.mine.minechat.core.model.*
+import com.mine.minechat.feature.chat.component.flowRunsByMessage
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
 class FlowExecutionIsolationTest {
+    @Test
+    fun `process follows the live and settled reply and remains visible after a failure`() {
+        val user = ChatMessage("user", ChatRole.User, listOf(ChatMessagePart.Text("开始")))
+        val reply = ChatMessage("reply", ChatRole.Assistant, emptyList())
+        val old = reply.copy(id = "old")
+        val run = FlowExecution("run", "session", reply.id, FlowGraph(), "开始", 0, userMessageId = user.id)
+        assertEquals(setOf(reply.id), flowRunsByMessage(listOf(run), listOf(user, reply)).keys)
+        assertEquals(setOf(reply.id), flowRunsByMessage(listOf(run.copy(status = FlowExecutionStatus.SUCCEEDED)),
+            listOf(user, reply.copy(parts = listOf(ChatMessagePart.Text("回答"))))).keys)
+        val failed = run.copy(status = FlowExecutionStatus.FAILED)
+        assertEquals(setOf(user.id), flowRunsByMessage(listOf(failed), listOf(user)).keys)
+        assertEquals(setOf(old.id), flowRunsByMessage(listOf(run.copy(replacedReplyId = old.id)), listOf(user, old)).keys)
+    }
+
     @Test
     fun `node terminal events cannot finish parent and intermediate text remains hidden`() {
         var terminals = 0

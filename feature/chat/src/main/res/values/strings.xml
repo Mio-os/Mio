@@ -273,9 +273,17 @@
     <string name="event_trigger_external">外部请求</string>
     <string name="event_trigger_default">事件触发</string>
 
-        <string name="chat_flow_record_summary">%1$s · %2$s · 已完成 %3$d/%4$d · 查看记录</string>
-    <string name="chat_flow_records">流程运行记录</string>
-    <string name="chat_flow_task_list">点击节点查看输入、结果和工具记录</string>
+    <string name="chat_flow_runs">流程运行</string>
+    <string name="chat_flow_empty_runs">本会话暂无流程运行记录</string>
+    <string name="chat_flow_back_to_runs">返回流程列表</string>
+    <string name="chat_flow_parallel_progress">%1$s · 并行分工 · %2$d/%3$d 已完成</string>
+    <string name="chat_flow_parallel_done">%1$s · 并行分工 %2$d/%3$d 已完成</string>
+    <string name="chat_flow_main_progress">%1$s · 正在执行主处理</string>
+    <string name="chat_flow_advancing">%1$s · 继续到「%2$s」</string>
+    <string name="chat_flow_routed">%1$s · 已选「%2$s」→ %3$s</string>
+    <string name="chat_flow_default_route">默认分支</string>
+    <string name="chat_flow_child_failed">%1$s · 子代理「%2$s」失败</string>
+    <string name="chat_flow_node_status">%1$s · %2$s</string>
     <string name="chat_flow_close">关闭</string>
     <string name="chat_flow_queued">等待执行</string>
     <string name="chat_flow_running">执行中</string>

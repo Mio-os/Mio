@@ -20,6 +20,7 @@ class ParallelInfoStageTest {
         val tasks = linkedMapOf<String, FlowTaskExecution>()
         override fun observe(sessionId: String) = flowOf(emptyList<FlowExecution>())
         override suspend fun begin(execution: FlowExecution) {}
+        override suspend fun node(runId: String, progress: FlowNodeProgress) {}
         override suspend fun task(runId: String, task: FlowTaskExecution) { tasks[task.id] = task }
         override suspend fun finish(runId: String, status: FlowExecutionStatus, error: String?) {}
         override suspend fun delete(runId: String) {}
@@ -28,9 +29,14 @@ class ParallelInfoStageTest {
     private fun node(parallelism: Int = 4) = FlowNode(id = "n", name = "main", parallelism = parallelism,
         parallelTasks = List(4) { FlowInfoTask("t$it", "task$it", instruction = "extract $it") })
 
-    private fun engine(node: FlowNode, stage: ParallelInfoStage, runMain: (String?, List<FlowTaskExecution>) -> String): Pair<FlowEngine, FlowGraph> =
+    private fun engine(
+        node: FlowNode,
+        stage: ParallelInfoStage,
+        onProgress: suspend (FlowNodeProgress) -> Unit = {},
+        runMain: (String?, List<FlowTaskExecution>) -> String,
+    ): Pair<FlowEngine, FlowGraph> =
         FlowEngine(FlowCollabRunner { _, _, input, _, _, _, results -> runMain(input, results) },
-            FlowHistorySource { _, _, _ -> emptyList() }, stage) to
+            FlowHistorySource { _, _, _ -> emptyList() }, stage, onProgress) to
             FlowGraph(id = "g", name = "graph", nodes = listOf(node),
                 edges = listOf(FlowEdge(FLOW_START, node.id), FlowEdge(node.id, FLOW_END)))
 
@@ -45,7 +51,9 @@ class ParallelInfoStageTest {
             gates[task.id.last().digitToInt()].await()
             FlowInfoOutput("output-${task.id}")
         })
-        val (engine, graph) = engine(node(), stage) { input, results ->
+        val phases = mutableListOf<FlowNodePhase>()
+        val (engine, graph) = engine(node(), stage, onProgress = { phases += it.phase }) { input, results ->
+            assertEquals(listOf(FlowNodePhase.PARALLEL, FlowNodePhase.MAIN), phases)
             mainCalls++
             assertEquals("question", input)
             formatInfoResults(results)
@@ -57,9 +65,11 @@ class ParallelInfoStageTest {
         (3 downTo 1).forEach { gates[it].complete(Unit) }
         runCurrent()
         assertEquals(0, mainCalls)
+        assertEquals(listOf(FlowNodePhase.PARALLEL), phases)
         gates[0].complete(Unit)
         val output = job.await()
         assertEquals(1, mainCalls)
+        assertEquals(listOf(FlowNodePhase.PARALLEL, FlowNodePhase.MAIN, FlowNodePhase.DONE), phases)
         assertTrue(output.indexOf("output-t0") < output.indexOf("output-t3"))
         assertTrue(records.tasks.values.all { it.status == FlowExecutionStatus.SUCCEEDED })
         assertTrue(records.tasks.keys.all { it.startsWith("parent/n/") })
