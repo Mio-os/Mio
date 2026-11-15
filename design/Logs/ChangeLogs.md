@@ -1,3 +1,8 @@
+## 2026-11-15 · DeepSeek TTS 实测与装机
+
+- 通过 MineChat 的 TTS 客户端验证 DeepSeek 海星与暗潮，均返回可解码的 WAV。Release 覆盖安装至 RMX3823，保留应用数据。
+- 更新 TTS 台账，手机端朗读由用户验收。
+
 ## 2026-11-15 · 接入 DeepSeek 等八家 TTS
 
 - 语音合成新增 DeepSeek、MiniMax、Qwen、Grok、ElevenLabs、StepFun、Fish Audio、豆包八个模板；协议决定必填项、默认音色、音频格式和请求形态。保留旧语音配置，无主库结构变化。
