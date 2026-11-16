@@ -8,7 +8,15 @@ import kotlin.random.Random
 class BrowserWindowGeometryTest {
     private val area = BrowserWindowSize(400f, 800f)
     private val capsule = BrowserWindowSize(200f, 48f)
-    private val initial = BrowserWindowGeometry.initial(area, 260f)
+    private val initial = BrowserWindowGeometry.initial(area, 260f).toggleMaximized()
+
+    @Test fun `new browser fills the safe area and has a usable floating restore pose`() {
+        val opened = BrowserWindowGeometry.initial(area, 260f)
+        assertEquals(BrowserWindowMode.Maximized, opened.mode)
+        assertEquals(BrowserWindowBounds(0f, 0f, 400f, 800f), opened.bounds(area))
+        assertTrue(opened.toggleMaximized().bounds(area).width < area.width)
+        assertEquals(area, opened.toggleMaximized().viewport)
+    }
 
     @Test fun `moving does not alter the logical viewport or scale`() {
         val moved = initial.move(-25f, 100f, area)
@@ -51,7 +59,7 @@ class BrowserWindowGeometryTest {
     }
 
     @Test fun `minimizing and restoring does not replace the saved floating pose`() {
-        val minimized = initial.minimize(area, capsule)
+        val minimized = initial.minimize(area)
         assertEquals(initial.floating, minimized.floating)
         assertEquals(BrowserWindowMode.Minimized, minimized.mode)
         assertEquals(BrowserWindowMode.Floating, minimized.restore().mode)
@@ -59,7 +67,7 @@ class BrowserWindowGeometryTest {
     }
 
     @Test fun `minimizing a maximized window resumes maximized then restores previous size`() {
-        val resumed = initial.toggleMaximized().minimize(area, capsule).restore()
+        val resumed = initial.toggleMaximized().minimize(area).restore()
         assertEquals(BrowserWindowMode.Maximized, resumed.mode)
         assertEquals(initial.floating, resumed.toggleMaximized().floating)
     }
@@ -94,9 +102,47 @@ class BrowserWindowGeometryTest {
     }
 
     @Test fun `capsule movement stays safe and does not move the stored full window`() {
-        val minimized = initial.minimize(area, capsule).moveCapsule(10_000f, 10_000f, area, capsule)
+        val minimized = initial.minimize(area).moveCapsule(10_000f, area, capsule)
         assertEquals(BrowserWindowBounds(200f, 752f, 200f, 48f), minimized.capsuleBounds(area, capsule))
         assertEquals(initial.floating, minimized.restore().floating)
+    }
+
+    @Test fun `moved capsule returns to exactly the same position after full screen and collapse`() {
+        val opened = BrowserWindowGeometry.initial(area, 260f)
+        val moved = opened.minimize(area).moveCapsule(310f, area, capsule)
+        repeat(5) {
+            val collapsed = moved.restore().minimize(area)
+            assertEquals(BrowserWindowMode.Maximized, moved.restore().mode)
+            assertEquals(moved.capsuleBounds(area, capsule), collapsed.capsuleBounds(area, capsule))
+            assertEquals(opened.floating, collapsed.floating)
+        }
+    }
+
+    @Test fun `floating placement and capsule placement remain independent across all modes`() {
+        val placed = initial.move(-70f, 120f, area).resize(-20f, -60f, area, 260f)
+        val movedCapsule = placed.minimize(area).moveCapsule(220f, area, capsule)
+        val full = movedCapsule.restore().toggleMaximized()
+        val collapsed = full.minimize(area)
+        assertEquals(movedCapsule.capsuleBounds(area, capsule), collapsed.capsuleBounds(area, capsule))
+        assertEquals(placed.floating, collapsed.restore().toggleMaximized().floating)
+        assertEquals(area, collapsed.viewport)
+    }
+
+    @Test fun `temporary keyboard clamping never replaces the remembered capsule position`() {
+        val moved = initial.minimize(area).moveCapsule(600f, area, capsule)
+        val keyboardArea = area.copy(height = 300f)
+        assertEquals(252f, moved.capsuleBounds(keyboardArea, capsule).y)
+        val collapsedWithKeyboard = moved.restore().toggleMaximized().minimize(keyboardArea)
+        assertEquals(moved.capsuleBounds(area, capsule), collapsedWithKeyboard.capsuleBounds(area, capsule))
+    }
+
+    @Test fun `capsule remains at the right edge and clamps vertical dragging at both ends`() {
+        val capsuleWindow = initial.minimize(area)
+        val atTop = capsuleWindow.moveCapsule(-10_000f, area, capsule)
+        val atBottom = atTop.moveCapsule(10_000f, area, capsule)
+        assertEquals(BrowserWindowBounds(200f, 0f, 200f, 48f), atTop.capsuleBounds(area, capsule))
+        assertEquals(BrowserWindowBounds(200f, 752f, 200f, 48f), atBottom.capsuleBounds(area, capsule))
+        assertEquals(400f, atBottom.capsuleBounds(area.copy(width = 600f), capsule).x)
     }
 
     @Test fun `random movement resize and host changes retain containment and viewport`() {

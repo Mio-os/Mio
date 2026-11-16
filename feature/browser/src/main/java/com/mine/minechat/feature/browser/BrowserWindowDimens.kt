@@ -9,9 +9,11 @@ internal object BrowserWindowDimens {
     val corner = 20.dp
     val shadow = 8.dp
     val icon = 20.dp
-    val header = 56.dp
-    val site = 32.dp
-    val footer = 32.dp
+    val maskSize = 36.dp
+    val maskBorder = 1.dp
+    val maskShadow = 2.dp
+    val gripMaskWidth = 56.dp
+    val gripMaskHeight = 28.dp
     val gripWidth = 88.dp
     val minimumWidth = 260.dp
     val capsuleWidth = 200.dp

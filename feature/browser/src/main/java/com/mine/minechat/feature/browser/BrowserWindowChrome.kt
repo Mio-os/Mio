@@ -9,13 +9,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -28,75 +24,58 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.browser.BrowserPanelState
 import com.mine.minechat.core.browser.BrowserStatus
-import com.mine.minechat.core.designsystem.icon.AppIcons
+
+private val fullScreenCorner = 0.dp
 
 @Composable
 internal fun BrowserWindowContent(
     state: BrowserPanelState, window: BrowserWindowState, actions: BrowserWindowActions,
-    onMinimize: () -> Unit, onShrink: () -> Unit, visible: Boolean,
+    onShrink: () -> Unit, visible: Boolean, controlsInset: Dp,
 ) {
     Surface(
-        shape = RoundedCornerShape(BrowserWindowDimens.corner),
+        shape = RoundedCornerShape(if (window.geometry.mode == BrowserWindowMode.Maximized) fullScreenCorner else BrowserWindowDimens.corner),
         color = MaterialTheme.colorScheme.surfaceContainer,
         shadowElevation = BrowserWindowDimens.shadow,
     ) {
-        Column(Modifier.fillMaxSize()) {
-            BrowserWindowHeader(window, onMinimize)
-            BrowserWindowSite(state, window)
-            HorizontalDivider()
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                // Always the same AndroidView at the same logical size, including tools/minimized modes.
-                BrowserViewport(state.view, visible && window.page == BrowserWindowPage.Web)
-                when (window.page) {
-                    BrowserWindowPage.Web -> Unit
-                    BrowserWindowPage.Tools -> BrowserWindowTools(state, window, actions, onShrink)
-                    BrowserWindowPage.Targets -> BrowserTargets(state.snapshot, {
-                        actions.onSelect(it)
-                        window.page = BrowserWindowPage.Web
-                    }, Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize()) {
+            // Chrome never participates in WebView measurement; every mode keeps this full viewport.
+            BrowserViewport(state.view, visible && window.page == BrowserWindowPage.Web)
+            if (window.page != BrowserWindowPage.Web) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                    Column(Modifier.fillMaxSize().padding(top = controlsInset, bottom = controlsInset)) {
+                        BrowserWindowSite(state, window)
+                        when (window.page) {
+                            BrowserWindowPage.Web -> Unit
+                            BrowserWindowPage.Tools -> BrowserWindowTools(state, window, actions, onShrink)
+                            BrowserWindowPage.Targets -> BrowserTargets(state.snapshot, {
+                                actions.onSelect(it)
+                                window.page = BrowserWindowPage.Web
+                            }, Modifier.fillMaxSize())
+                        }
+                    }
                 }
             }
-            Box(Modifier.fillMaxWidth().height(BrowserWindowDimens.footer)) {
-                Icon(AppIcons.Browser_Resize, null,
-                    Modifier.align(Alignment.CenterEnd).padding(end = BrowserWindowDimens.edge).size(BrowserWindowDimens.icon),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
-
-@Composable
-private fun BrowserWindowHeader(window: BrowserWindowState, onMinimize: () -> Unit) {
-    Box(Modifier.fillMaxWidth().height(BrowserWindowDimens.header)) {
-        IconButton(onMinimize, Modifier.align(Alignment.CenterStart).size(BrowserTouchTarget)) {
-            Icon(AppIcons.Browser_Minimize, stringResource(R.string.browser_window_minimize), Modifier.size(BrowserWindowDimens.icon))
-        }
-        // The hit surface is in the unscaled host, so moving the window cannot distort gesture deltas.
-        Icon(AppIcons.Chat_More, null, Modifier.align(Alignment.Center).size(BrowserWindowDimens.icon))
-        val maximized = window.geometry.mode == BrowserWindowMode.Maximized
-        IconButton({ window.geometry = window.geometry.toggleMaximized() }, Modifier.align(Alignment.CenterEnd).size(BrowserTouchTarget)) {
-            Icon(if (maximized) AppIcons.Browser_Restore else AppIcons.Chat_Expand,
-                stringResource(if (maximized) R.string.browser_window_restore else R.string.browser_window_maximize),
-                Modifier.size(BrowserWindowDimens.icon))
         }
     }
 }
 
 @Composable
 private fun BrowserWindowSite(state: BrowserPanelState, window: BrowserWindowState) {
-    Row(Modifier.fillMaxWidth().height(BrowserWindowDimens.site).padding(horizontal = BrowserWindowDimens.edge),
+    Row(Modifier.fillMaxWidth().padding(horizontal = BrowserWindowDimens.edge),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BrowserWindowDimens.edge)) {
-        Text(Uri.parse(state.url).host.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (window.page != BrowserWindowPage.Web) {
-            TextButton({ window.page = BrowserWindowPage.Web }) { Text(stringResource(R.string.browser_page)) }
-        } else {
+        Column(Modifier.weight(1f)) {
+            Text(Uri.parse(state.url).host.orEmpty(), style = MaterialTheme.typography.labelMedium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(stringResource(browserStatusLabel(state.status)),
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        TextButton({ window.page = BrowserWindowPage.Web }) { Text(stringResource(R.string.browser_page)) }
     }
 }
 

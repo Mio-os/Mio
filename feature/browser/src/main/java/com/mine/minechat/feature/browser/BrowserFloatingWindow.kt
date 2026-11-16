@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -32,8 +31,7 @@ internal fun BrowserFloatingWindow(state: BrowserPanelState, actions: BrowserWin
     val system = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     val keyboard = (WindowInsets.ime.getBottom(density) - system.getBottom(density)).coerceAtLeast(0)
     val title = stringResource(R.string.browser_title)
-    BoxWithConstraints(modifier.fillMaxSize().windowInsetsPadding(system)
-        .padding(BrowserWindowDimens.edge).clipToBounds()) {
+    BoxWithConstraints(modifier.fillMaxSize().windowInsetsPadding(system).clipToBounds()) {
         val full = BrowserWindowSize(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
         if (full.width < 1f || full.height < 1f) return@BoxWithConstraints
         val window = rememberSaveable(state.sessionId, state.view, saver = BrowserWindowState.Saver) {
@@ -45,7 +43,7 @@ internal fun BrowserFloatingWindow(state: BrowserPanelState, actions: BrowserWin
         val pose = animatedBrowserPose(window, area, keyboard > 0)
         val minimize = {
             actions.onStopPicking()
-            window.geometry = window.geometry.minimize(area, capsule)
+            window.geometry = window.geometry.minimize(area)
         }
         BackHandler(!minimized && LocalNavForeground.current && keyboard == 0) {
             if (window.page != BrowserWindowPage.Web) window.page = BrowserWindowPage.Web
@@ -54,14 +52,14 @@ internal fun BrowserFloatingWindow(state: BrowserPanelState, actions: BrowserWin
         }
         BrowserScaledLayout(window.geometry.viewport, pose.scale, !minimized,
             Modifier.offset { IntOffset(pose.x.roundToInt(), pose.y.roundToInt()) }.semantics { paneTitle = title },
-        ) { BrowserWindowContent(state, window, actions, minimize, {
+        ) { BrowserWindowContent(state, window, actions, {
             val viewport = window.geometry.viewport
             window.geometry = window.geometry.resize(-viewport.width * .1f, -viewport.height * .1f, area,
                 with(density) { BrowserWindowDimens.minimumWidth.toPx() })
-        }, !minimized) }
+        }, !minimized, (BrowserTouchTarget + BrowserWindowDimens.edge * 2) / pose.scale) }
         if (minimized) BrowserWindowCapsule(state, window, area, capsule)
-        else BrowserWindowHandles(window, area, BrowserWindowBounds(pose.x, pose.y,
-            window.geometry.viewport.width * pose.scale, window.geometry.viewport.height * pose.scale), pose.scale)
+        else BrowserWindowControls(window, area, BrowserWindowBounds(pose.x, pose.y,
+            window.geometry.viewport.width * pose.scale, window.geometry.viewport.height * pose.scale), minimize)
     }
 }
 

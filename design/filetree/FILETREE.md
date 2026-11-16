@@ -85,12 +85,13 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── BrowserViewport.kt · WebView 挂载、输入焦点与坐标轴接线
 │   │   │   ├── BrowserTouchHost.kt · 原生触摸和多指采样的逆变换入口
 │   │   │   ├── BrowserInputTransform.kt · 显示坐标轴与逆矩阵
-│   │   │   ├── BrowserWindowGeometry.kt · 窗口比例、边界和最小化/最大化状态转换
+│   │   │   ├── BrowserWindowGeometry.kt · 默认全屏、等比边界、独立胶囊位置与窗口状态转换
 │   │   │   ├── BrowserWindowState.kt · 可保存的显示状态与窗内工具页选择
 │   │   │   ├── BrowserWindowMotion.kt · 按钮驱动的位置与比例动画
-│   │   │   ├── BrowserWindowGestures.kt · 三点长按拖动与角部缩放手势
-│   │   │   ├── BrowserWindowChrome.kt · 窗框、站点状态与工具操作页
-│   │   │   ├── BrowserWindowCapsule.kt · 最小化胶囊、还原和长按移动
+│   │   │   ├── BrowserWindowGestures.kt · 三点、角部和胶囊共用的直接拖动手势
+│   │   │   ├── BrowserWindowControls.kt · 独立半透明控件底座与固定触区
+│   │   │   ├── BrowserWindowChrome.kt · 铺满窗口的网页、站点状态与工具操作页
+│   │   │   ├── BrowserWindowCapsule.kt · 最小化胶囊、还原与直接上下拖动
 │   │   │   ├── BrowserWindowDimens.kt · 浮窗共享尺寸
 │   │   │   └── BrowserTargets.kt · 控件筛选、类型切换和目标列表
 │   │   ├── src/main/res/values/strings.xml · 浏览器界面文案

@@ -14,8 +14,7 @@ internal data class BrowserWindowGeometry(
     val floating: BrowserWindowPose,
     val mode: BrowserWindowMode = BrowserWindowMode.Floating,
     val resumeMode: BrowserWindowMode = BrowserWindowMode.Floating,
-    val capsuleX: Float = 0f,
-    val capsuleY: Float = 0f,
+    val capsuleY: Float? = null,
 ) {
     fun maximumScale(area: BrowserWindowSize): Float = min(area.width / viewport.width, area.height / viewport.height)
 
@@ -63,13 +62,11 @@ internal data class BrowserWindowGeometry(
         mode = if (mode == BrowserWindowMode.Maximized) BrowserWindowMode.Floating else BrowserWindowMode.Maximized,
     )
 
-    fun minimize(area: BrowserWindowSize, capsule: BrowserWindowSize): BrowserWindowGeometry {
-        val bounds = bounds(area)
-        return copy(
-            mode = BrowserWindowMode.Minimized, resumeMode = mode,
-            capsuleX = max(0f, area.width - capsule.width), capsuleY = bounds.y,
-        )
-    }
+    fun minimize(area: BrowserWindowSize): BrowserWindowGeometry = copy(
+        mode = BrowserWindowMode.Minimized, resumeMode = mode,
+        // Only the first collapse chooses a position; full-screen and IME changes never overwrite it.
+        capsuleY = capsuleY ?: bounds(area).y,
+    )
 
     fun restore(): BrowserWindowGeometry = copy(mode = resumeMode)
 
@@ -77,15 +74,14 @@ internal data class BrowserWindowGeometry(
         val width = min(capsule.width, area.width)
         val height = min(capsule.height, area.height)
         return BrowserWindowBounds(
-            capsuleX.coerceIn(0f, max(0f, area.width - width)),
-            capsuleY.coerceIn(0f, max(0f, area.height - height)), width, height,
+            max(0f, area.width - width),
+            (capsuleY ?: 0f).coerceIn(0f, max(0f, area.height - height)), width, height,
         )
     }
 
-    fun moveCapsule(dx: Float, dy: Float, area: BrowserWindowSize, capsule: BrowserWindowSize): BrowserWindowGeometry {
+    fun moveCapsule(dy: Float, area: BrowserWindowSize, capsule: BrowserWindowSize): BrowserWindowGeometry {
         val bounds = capsuleBounds(area, capsule)
         return copy(
-            capsuleX = (bounds.x + dx).coerceIn(0f, max(0f, area.width - bounds.width)),
             capsuleY = (bounds.y + dy).coerceIn(0f, max(0f, area.height - bounds.height)),
         )
     }
@@ -100,7 +96,7 @@ internal data class BrowserWindowGeometry(
             val scale = max(.72f, minimumWidth / viewport.width).coerceAtMost(1f)
             return BrowserWindowGeometry(viewport, BrowserWindowPose(
                 viewport.width * (1f - scale), viewport.height * (1f - scale) * .3f, scale,
-            ))
+            ), mode = BrowserWindowMode.Maximized, resumeMode = BrowserWindowMode.Maximized)
         }
     }
 }
