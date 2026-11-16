@@ -1,3 +1,8 @@
+## 2026-11-16 · 聊天附件预览优化待审方案
+
+- 核对待发附件侧边留白、文件名可读性和已发竖图高度，记录待发缩略图、文件卡、应用内选择器和全屏预览的拟定尺寸与验收口径。
+- 增补方案与 FILETREE，审批对象为设计文档。
+
 ## 2026-11-16 · Browser Use 网页浏览器
 
 - 新增独立 WebView 会话和 browser_open、browser_observe、browser_act，复用 url_content 的地址规范化与 WebView 释放逻辑。

@@ -2653,6 +2653,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── 方案.md                 · 原生搜索协议、独立搜索 API、工具与引用接线设计
 │   │   └── 待办清单.md             · 联网搜索实施和验收台账
 │   ├── 附件复用/                   · 附件复用（方案.md 🔨 P1 已落地：胶囊第 4 项「应用内」直取 upload 真相目录、复用零拷贝 + 移除 chip 引用守卫〔isAttachmentReferenced 三层口〕+ InAppFilesPicker 选取面；P2 待拍板两问 = 哈希去重/清理级联+树手术/Document 缺失静默丢；待办清单.md = 分家台账 P1/P2 = 全局 #84）
+│   ├── 聊天附件预览/
+│   │   └── 方案.md                 · 图片裁剪、文件卡片与附件选择器的待审设计
 │   └── 语音服务/                   · 云端 TTS / ASR 接入（方案.md = 拍板 D1–D6：单一 feature:voice / 端点由用户自填、无预置厂商清单 / TTS 永不内置本地引擎 / ASR 预留本地模型作为同一页的第二种服务来源、不另开页 / 零隐式注入不进提示词管线 / 录音权限与前台服务后置到录音功能落地那版；§3 分 M1 骨架·M2 接口层·M3+ 播放录音；§4 真机验收清单；全局 #59）
 │   └── 网络传输层模块化/           · core:network 四层重构（方案.md = 四层职责 Transport/Codec/Capability/Persistence + 19 文件归属表 + 无中心网关的调用链 + L1/L2/L3 三级扩展模型〔硅基流动/MiniMax/火山 三次演练〕+ B1–B6 批次与验收 + §9 实施记录〔B1–B3 已落地：transport 三件 + 全量迁移 + 双写消除〕；明确排除 RetryPolicy / RequestContext / 全局 provider 层 / 统一响应体生命周期）
 │   ├── testcases/                   · 测试材料用例库（喂 :core:domain:derive 推算跑手；运行产物 out/ 不进树）
