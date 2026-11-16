@@ -23,7 +23,7 @@ internal class MarkdownArtifact(
     sourceLength: Int = 0,
 ) {
     val blocks = document.body().childNodes()
-    val blockPrefixChars = if (sourceLength > BodyPagingEnableChars || blocks.size > BodyPagingEnableBlocks) {
+    val blockPrefixChars = if (sourceLength > BodyPagingEnableChars) {
         bodyPrefixChars(blocks)
     } else {
         IntArray(0)
@@ -81,7 +81,7 @@ internal object MarkdownParseCache {
 // jsoup 失败退空文档；清洗步 = ST 的 DOMPurify.sanitize 等价物 + head 前移 + 文本守恒兜底。
 internal fun parseToArtifactCached(content: String, latex: Boolean): MarkdownArtifact {
     MarkdownParseCache.get(content, latex)?.let { return it }
-    return RichPerfProbe.cost("解析未命中", "后台 len${lenBucket(content.length)}") {
+    return RichPerfProbe.cost("解析未命中", "len${lenBucket(content.length)}") {
         val parsed = RichPerfProbe.cost("解析段", "markdown") { parseMarkdown(content, latex = latex) }
         // ST 同序：**先**在字符串阶段摘掉 style/script（encodeStyleTags 位），再进解析器
         val stage = RichPerfProbe.cost("解析段", "样式提取") { HtmlStyleExtractor.extract(parsed.html) }

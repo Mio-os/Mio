@@ -11,19 +11,30 @@ import org.junit.jupiter.api.Test
 // 解析产物组合外缓存单测：命中同实例、latex 开关与内容都参与键、命中不重解析、LRU 满逐出最久未用。
 class MarkdownParseCacheTest {
 
-    private fun artifact(html: String, formulas: List<String> = emptyList()) =
+    private fun artifact(html: String, formulas: List<String> = emptyList(), sourceLength: Int = html.length) =
         MarkdownArtifact(
             Parsed(html, formulas),
             Jsoup.parse(html),
             SanitizedDisplay(emptyList(), expectedText = 0, visibleText = 0, anomalies = emptyList(), fallback = false),
+            sourceLength = sourceLength,
         )
 
     @Test
-    fun `short body skips paging scan but many blocks get a page budget`() {
-        assertTrue(artifact("<p>short</p>").blockPrefixChars.isEmpty())
-        val dense = artifact("<p>x</p>".repeat(BodyPagingEnableBlocks + 1))
-        assertEquals(dense.blocks.size + 1, dense.blockPrefixChars.size)
-        assertTrue(bodyVisibleEnd(dense.blockPrefixChars, 1) < dense.blocks.size)
+    fun `only long source uses the paging budget`() {
+        val dense = "<p>x</p>".repeat(50)
+        assertTrue(artifact(dense, sourceLength = BodyPagingEnableChars).blockPrefixChars.isEmpty())
+        val long = artifact(dense, sourceLength = BodyPagingEnableChars + 1)
+        assertEquals(long.blocks.size + 1, long.blockPrefixChars.size)
+        assertTrue(bodyVisibleEnd(long.blockPrefixChars, 1) < long.blocks.size)
+    }
+
+    @Test
+    fun `cold parse returns the complete artifact for single character and multiline body`() {
+        val single = parseToArtifactCached("字", latex = true)
+        val multiline = parseToArtifactCached("**第一段**\n\n第二段", latex = true)
+        assertEquals("字", single.document.body().text())
+        assertEquals("第一段", multiline.document.selectFirst("strong")?.text())
+        assertEquals("第一段 第二段", multiline.document.body().text())
     }
 
     @Test

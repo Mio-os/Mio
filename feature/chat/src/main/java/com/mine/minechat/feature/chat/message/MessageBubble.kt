@@ -141,7 +141,7 @@ fun MessageBubble(
                     horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
                 ) {
                     CompositionLocalProvider(
-                        LocalBodyStreaming provides streaming,
+                        LocalBodyStreaming provides (streaming && !isUser),
                         LocalThinkingSkin provides thinkingSkin,
                         // 消息内容表面显隐门：气泡/代码块/图片框等全部内部表面随「显示消息气泡」同开同关。
                         LocalMessageSurfaceVisible provides config.messageBubble,

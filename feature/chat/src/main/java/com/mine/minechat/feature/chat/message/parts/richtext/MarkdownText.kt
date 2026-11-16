@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -31,7 +32,9 @@ import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
 
 // Markdown 正文渲染：Markdown 字符串 → 公式抽取 → JetBrains Markdown → jsoup DOM → 自绘 Compose；覆盖标题/列表/引用/代码块/公式/图片/表格。
-// htmlEnabled 时额外渲染原生 HTML 标签白名单；解析在 Default 异步做、产物走 MarkdownParseCache 组合外缓存；本文件只留入口 + 块级分派。
+// 完整正文首帧取解析产物，流式增量后台合并；解析产物共享 MarkdownParseCache。
+private const val AllBodyPages = 0
+
 @Composable
 fun MarkdownText(
     content: String,
@@ -42,6 +45,7 @@ fun MarkdownText(
     markdownEnabled: Boolean = true,
     latexEnabled: Boolean = true,
     htmlEnabled: Boolean = false,
+    paginate: Boolean = true,
 ) {
     val bodyStreaming = LocalBodyStreaming.current
     ProvideTextStyle(style.copy(color = color)) {
@@ -56,24 +60,23 @@ fun MarkdownText(
                 modifier = modifier,
             )
         } else {
-            // 流式实例即使生成结束也保持全展开，避免尾部突然缩回。
-            val paginationAllowed = remember { !bodyStreaming }
             val artifact = rememberMarkdownArtifact(content, latexEnabled, bodyStreaming)
             // #40 HTML 空白语义：块距全走样式（12dp ≈ 半行高），空白行字符不再供给间距；纯空白节点不产出组合件。
             Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (artifact == null) {
-                    Text(" ", style = style)
-                    return@Column
-                }
                 CompositionLocalProvider(
                     LocalRichBlockOrdinals provides artifact.preOrdinals,
                     LocalRichNodeIndex provides artifact.nodeIndex,
                     LocalMarkdownArtifact provides artifact,
                 ) {
                     val blocks = artifact.blocks
-                    var pages by rememberSaveable { mutableIntStateOf(1) }
-                    val paginationEnabled = paginationAllowed && artifact.blockPrefixChars.isNotEmpty()
-                    val visibleEnd = if (paginationEnabled) {
+                    // 保存已铺开的范围，包括曾在流式期间完整显示的正文。
+                    var pages by rememberSaveable { mutableIntStateOf(if (bodyStreaming) AllBodyPages else 1) }
+                    if (bodyStreaming && pages != AllBodyPages) {
+                        SideEffect { pages = AllBodyPages }
+                    }
+                    val visibleEnd = if (paginate && !bodyStreaming && pages != AllBodyPages &&
+                        artifact.blockPrefixChars.isNotEmpty()
+                    ) {
                         bodyVisibleEnd(artifact.blockPrefixChars, pages)
                     } else {
                         blocks.size
@@ -81,7 +84,7 @@ fun MarkdownText(
                     blocks.subList(0, visibleEnd).forEach { node ->
                         MarkdownBlock(node, artifact.parsed.formulas, hazeState, htmlEnabled)
                     }
-                    if (paginationEnabled && visibleEnd < blocks.size) {
+                    if (visibleEnd < blocks.size) {
                         BodyLoadMoreRow(
                             remainingBlocks = blocks.size - visibleEnd,
                             onLoad = { pages += 1 },
@@ -93,24 +96,20 @@ fun MarkdownText(
     }
 }
 
-// 冷绑定只查缓存。流式保留当前画面，后台完成一版后继续读最新输入，避免连续取消造成停字。
+// 首绑直接给成品。流式保留已显示正文，完成一版后接最新增量。
 @Composable
-private fun rememberMarkdownArtifact(content: String, latex: Boolean, streaming: Boolean): MarkdownArtifact? {
-    var loaded by remember { mutableStateOf(MarkdownParseCache.get(content, latex)) }
-    if (streaming) {
-        val latestContent by rememberUpdatedState(content)
-        LaunchedEffect(latex) {
-            snapshotFlow { latestContent }.conflate().collect { text ->
-                loaded = loadMarkdownArtifact(text, latex)
-            }
+private fun rememberMarkdownArtifact(content: String, latex: Boolean, streaming: Boolean): MarkdownArtifact {
+    if (!streaming) {
+        return remember(content, latex) { parseToArtifactCached(content, latex) }
+    }
+    var loaded by remember(latex) { mutableStateOf(parseToArtifactCached(content, latex)) }
+    val latestContent by rememberUpdatedState(content)
+    LaunchedEffect(latex) {
+        snapshotFlow { latestContent }.conflate().collect { text ->
+            loaded = loadMarkdownArtifact(text, latex)
         }
-        return loaded
     }
-    val cached = remember(content, latex) { MarkdownParseCache.get(content, latex) }
-    LaunchedEffect(content, latex) {
-        loaded = cached ?: loadMarkdownArtifact(content, latex)
-    }
-    return cached ?: loaded
+    return loaded
 }
 
 // 块级分派薄壳：文本节点直出；元素节点交 MarkdownTagBlock（单图检测 + 块级 style 继承 + 标签分派，见 MarkdownBlocks.kt）。
