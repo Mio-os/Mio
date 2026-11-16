@@ -2660,6 +2660,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── 聊天输入区任务栏/      · 待发送、目标与清单的输入区入口
 │   │   │   ├── 方案.md            · 单行横滑、单块展开和完成清理
 │   │   │   └── 待办清单.md        · 输入区任务栏的实施与验收任务
+│   │   ├── Markdown正文回归/      · 聊天正文首帧与历史读位修复设计
+│   │   │   └── 方案.md            · 发送呈现、解析缓存、分页与跟随的取舍和验收
 │   │   ├── 目标续轮/              · 目标域、工具面、续轮驱动器与输入区目标详情的设计和待办
 │   │   ├── 工具异步/             · 异步 harness 五件套（方案.md v1 成稿待批：后台作业三件套〔workenv_bg_run/status/output + files/bg 输出 + ShellSessionManager 复用 + 审批同闸门 + 30m/2h〕/ 任务清单 todo_write / 定时唤醒 schedule_* / 异步子代理 agent_run(background) / 事件喂回·并行·fork〔v2 起〕；分家台账 = 待办清单.md T1–T7 = 全局 #50；无 schema 破坏，T3 会话级任务表若需则主库 bump 清库预告）
 │   │   ├── 插件生态/              · 可扩展工具平台（方案.md：JS 插件〔引擎倾向 Rhino、M0 对拍实验终裁 D3；互操作关死 + ClassShutter 白名单 + 桥面〕以 ToolSource.PLUGIN 进 ToolCatalog〔同一审批/三态暴露/search_tools 揭示，不另起系统〕+ staging 安装授权门〔Agent 可写不可直装，防提示注入自产插件〕+ 插件 UI DSL→Compose 静态渲染器〔数据驱动，一组件一文件守 300 门〕+ 管理面 = feature:tools 工具集合页第三分区〔D11：本地工具/MCP/插件三源同构〕+ D7 补 #67 两缺口〔per-tool 禁用 + 注入粒度细化〕、临时授权维持会话级；D1–D11 + §2 十条实测；分期 M0 对拍→M1 闭环→M2 UI→M3 生态；待办清单.md = 分家台账 = 全局 #75；方案成稿零代码）
