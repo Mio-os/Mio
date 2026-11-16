@@ -1,34 +1,23 @@
 package com.mine.minechat.feature.skill
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.ConfirmDeleteDialog
-import com.mine.minechat.core.designsystem.component.EmptyStateHint
 import com.mine.minechat.core.designsystem.component.EntityActionSheet
-import com.mine.minechat.core.designsystem.component.EntityCard
+import com.mine.minechat.core.designsystem.component.FileBrowser
 import com.mine.minechat.core.designsystem.component.NewEntryDialog
 import com.mine.minechat.core.designsystem.component.SheetAction
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.icon.AppIcons
-import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.SkillFileEntry
 import org.koin.androidx.compose.koinViewModel
@@ -53,7 +42,7 @@ fun SkillDetailScreen(
                 onOpenFile(skillName, entry.relPath)
             }
         },
-        onNavigateUp = viewModel::navigateUp,
+        onBreadcrumbClick = viewModel::onBreadcrumbClick,
         onCreateEntry = viewModel::onCreateEntry,
         onDialogDismiss = viewModel::onDialogDismiss,
         onDeleteRequest = viewModel::onDeleteRequest,
@@ -67,14 +56,13 @@ private fun SkillDetailScreenContent(
     uiState: SkillDetailUiState,
     onBack: () -> Unit,
     onEntryClick: (SkillFileEntry) -> Unit,
-    onNavigateUp: () -> Unit,
+    onBreadcrumbClick: (Int) -> Unit,
     onCreateEntry: (name: String, isDirectory: Boolean) -> Unit,
     onDialogDismiss: () -> Unit,
     onDeleteRequest: (SkillFileEntry) -> Unit,
     onDeleteConfirm: () -> Unit,
 ) {
     var menuFor by remember { mutableStateOf<SkillFileEntry?>(null) }
-    // 新建弹窗 = 页面局部态（对齐工作区格式：草稿住公共 NewEntryDialog 本件）
     var showCreateDialog by remember { mutableStateOf(false) }
     SettingsPage(
         title = uiState.skillName.ifBlank { stringResource(R.string.skill_title) },
@@ -87,12 +75,12 @@ private fun SkillDetailScreenContent(
                 )
             }
         },
-        contentScrollable = uiState.entries.isNotEmpty(),
+        contentScrollable = false,
     ) {
         SkillDetailBody(
             uiState = uiState,
             onEntryClick = onEntryClick,
-            onNavigateUp = onNavigateUp,
+            onBreadcrumbClick = onBreadcrumbClick,
             onMoreClick = { menuFor = it },
         )
     }
@@ -122,76 +110,48 @@ private fun SkillDetailScreenContent(
             ),
         )
     }
-    uiState.deleteTarget?.let { target ->
+    SkillDeleteDialog(uiState.deleteTarget, onDialogDismiss, onDeleteConfirm)
+}
+
+@Composable
+private fun SkillDeleteDialog(
+    target: SkillFileEntry?,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    if (target != null) {
         ConfirmDeleteDialog(
             title = stringResource(R.string.skill_delete_title),
             message = stringResource(R.string.skill_delete_entry_message, target.name),
-            onDismiss = onDialogDismiss,
-            onConfirm = onDeleteConfirm,
+            onDismiss = onDismiss,
+            onConfirm = onConfirm,
         )
     }
 }
 
-// 条目体：路径行（子目录可回上级）+ 空态 / 文件资产卡列
 @Composable
 private fun SkillDetailBody(
     uiState: SkillDetailUiState,
     onEntryClick: (SkillFileEntry) -> Unit,
-    onNavigateUp: () -> Unit,
+    onBreadcrumbClick: (Int) -> Unit,
     onMoreClick: (SkillFileEntry) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-        SkillPathRow(
-            path = uiState.currentPath,
-            inSubFolder = uiState.inSubFolder,
-            onNavigateUp = onNavigateUp,
-        )
-        if (uiState.entries.isEmpty()) {
-            EmptyStateHint(
-                text = stringResource(if (uiState.loading) R.string.skill_empty_loading else R.string.skill_empty_assets),
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                uiState.entries.forEach { entry -> SkillEntryCard(entry, onEntryClick, onMoreClick) }
-            }
-        }
+    val emptyText = when {
+        uiState.loading -> stringResource(R.string.skill_directory_loading)
+        uiState.error != null -> uiState.error
+        uiState.currentPath.isNotEmpty() -> stringResource(R.string.skill_empty_folder)
+        else -> stringResource(R.string.skill_empty_assets)
     }
-}
-
-// 路径行：子目录显示「← 返回上级」+ 当前路径
-@Composable
-private fun SkillPathRow(path: String, inSubFolder: Boolean, onNavigateUp: () -> Unit) {
-    Column {
-        if (inSubFolder) {
-            TextButton(onClick = onNavigateUp) {
-                Text(stringResource(R.string.skill_navigate_up))
-            }
-        }
-        Text(
-            text = path.ifBlank { stringResource(R.string.skill_root_path) },
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(horizontal = 4.dp),
-        )
-    }
-}
-
-// 单条资产卡：文件夹副题 = 「文件夹」；文件副题 = 字节数
-@Composable
-private fun SkillEntryCard(
-    entry: SkillFileEntry,
-    onEntryClick: (SkillFileEntry) -> Unit,
-    onMoreClick: (SkillFileEntry) -> Unit,
-) {
-    EntityCard(
-        title = entry.name,
-        subtitle = if (entry.isDir) {
-            stringResource(R.string.skill_entry_folder)
-        } else {
-            stringResource(R.string.skill_entry_file_bytes, entry.sizeBytes)
-        },
-        onClick = { onEntryClick(entry) },
-        onMore = { onMoreClick(entry) },
+    FileBrowser(
+        rootLabel = uiState.skillName.ifBlank { stringResource(R.string.skill_root_path) },
+        breadcrumb = uiState.breadcrumb,
+        entries = uiState.entries,
+        entryName = SkillFileEntry::name,
+        entrySizeBytes = { if (it.isDir) null else it.sizeBytes },
+        emptyText = emptyText,
+        onBreadcrumbClick = onBreadcrumbClick,
+        onEntryClick = onEntryClick,
+        onEntryMore = onMoreClick,
     )
 }
 
@@ -209,7 +169,7 @@ private fun SkillDetailScreenPreview() {
             ),
             onBack = {},
             onEntryClick = {},
-            onNavigateUp = {},
+            onBreadcrumbClick = {},
             onCreateEntry = { _, _ -> },
             onDialogDismiss = {},
             onDeleteRequest = {},

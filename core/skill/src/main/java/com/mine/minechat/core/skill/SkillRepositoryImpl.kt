@@ -72,9 +72,13 @@ class SkillRepositoryImpl(
         lastError = null
         val base = resolve(name, relPath) ?: return@withContext null
         if (!base.isDirectory) return@withContext null
-        base.listFiles()
-            ?.sortedWith(compareBy<java.io.File> { !it.isDirectory }.thenBy { it.name.lowercase() })
-            ?.map { f ->
+        val files = base.listFiles()
+        if (files == null) {
+            lastError = "无法读取目录"
+            return@withContext null
+        }
+        files.sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() })
+            .map { f ->
                 SkillFileEntry(
                     relPath = joinRel(relPath, f.name),
                     name = f.name,
@@ -82,7 +86,6 @@ class SkillRepositoryImpl(
                     sizeBytes = if (f.isFile) f.length() else 0L,
                 )
             }
-            ?: emptyList()
     }
 
     override suspend fun readText(name: String, relPath: String): String? = withContext(Dispatchers.IO) {

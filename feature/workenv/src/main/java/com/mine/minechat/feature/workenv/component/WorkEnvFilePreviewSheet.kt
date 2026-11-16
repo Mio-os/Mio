@@ -22,7 +22,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.workenv.R
 import com.mine.minechat.feature.workenv.WorkEnvPreview
-import com.mine.minechat.feature.workenv.formatWorkEnvBytes
+import com.mine.minechat.core.designsystem.component.formatFileSize
 
 // 正文视口封顶：sheet 内容再长也不顶满全屏（超出内滚）
 private val previewBodyMaxHeight = 400.dp
@@ -67,7 +67,7 @@ internal fun WorkEnvFilePreviewSheet(
                 Text(
                     text = stringResource(
                         R.string.workenv_preview_truncated,
-                        formatWorkEnvBytes(preview.totalBytes),
+                        formatFileSize(preview.totalBytes),
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.textColors.secondary,

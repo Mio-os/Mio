@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.SkillRepository
 import com.mine.minechat.core.model.SkillFileEntry
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,24 +18,23 @@ class SkillDetailViewModel(
 
     private val _uiState = MutableStateFlow(SkillDetailUiState())
     val uiState: StateFlow<SkillDetailUiState> = _uiState.asStateFlow()
+    private var directoryRead: Job? = null
 
     fun load(skillName: String) {
-        if (_uiState.value.skillName == skillName && !_uiState.value.loading) return
-        _uiState.update { it.copy(skillName = skillName, currentPath = "", loading = true) }
+        if (_uiState.value.skillName == skillName) return
+        _uiState.value = SkillDetailUiState(skillName = skillName)
         reload()
     }
 
-    // 进入子目录 / 返回上级（relPath 为目标目录相对技能根）
+    // relPath 为目标目录相对技能根。
     fun navigate(relPath: String) {
-        _uiState.update { it.copy(currentPath = relPath, loading = true) }
+        _uiState.update { it.copy(currentPath = relPath, entries = emptyList(), loading = true, error = null) }
         reload()
     }
 
-    fun navigateUp() {
-        val current = _uiState.value.currentPath
-        if (current.isBlank()) return
-        val parent = current.substringBeforeLast('/').let { if (it == current) "" else it }
-        navigate(parent)
+    fun onBreadcrumbClick(index: Int) {
+        val path = _uiState.value.breadcrumb.take(index + 1).joinToString("/")
+        navigate(path)
     }
 
     fun onDialogDismiss() = _uiState.update { it.copy(deleteTarget = null) }
@@ -78,11 +78,17 @@ class SkillDetailViewModel(
     }
 
     private fun reload() {
+        directoryRead?.cancel()
         val state = _uiState.value
-        viewModelScope.launch {
+        directoryRead = viewModelScope.launch {
             val entries = repo.tree(state.skillName, state.currentPath)
+            val error = if (entries == null) repo.errorMessage ?: "目录不存在或已被删除" else null
             _uiState.update {
-                it.copy(entries = entries.orEmpty(), loading = entries != null, error = if (entries == null) "目录不存在或已被删除" else null)
+                it.copy(
+                    entries = entries.orEmpty(),
+                    loading = false,
+                    error = error,
+                )
             }
         }
     }

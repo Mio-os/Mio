@@ -13,6 +13,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -36,19 +38,26 @@ class SkillDetailViewModelTest {
     }
 
     @Test
-    fun loadThenNavigateIntoFolderAndUp() = runTest(dispatcher) {
+    fun loadThenNavigateBackWithBreadcrumb() = runTest(dispatcher) {
         val vm = SkillDetailViewModel(repo)
         vm.load("a")
         advanceUntilIdle()
         assertEquals("", vm.uiState.value.currentPath)
         assertEquals(2, vm.uiState.value.entries.size)
+        assertFalse(vm.uiState.value.loading)
 
         vm.navigate("references")
         advanceUntilIdle()
         assertEquals("references", vm.uiState.value.currentPath)
         assertEquals(1, vm.uiState.value.entries.size)
 
-        vm.navigateUp()
+        vm.navigate("references/examples")
+        advanceUntilIdle()
+        vm.onBreadcrumbClick(0)
+        advanceUntilIdle()
+        assertEquals("references", vm.uiState.value.currentPath)
+
+        vm.onBreadcrumbClick(-1)
         advanceUntilIdle()
         assertEquals("", vm.uiState.value.currentPath)
     }
@@ -79,13 +88,28 @@ class SkillDetailViewModelTest {
     }
 
     @Test
-    fun createFolderLandsInCurrentFolder() = runTest(dispatcher) {
+    fun newFolderAppearsInCurrentDirectoryAndLoadsAsEmpty() = runTest(dispatcher) {
         val vm = SkillDetailViewModel(repo)
         vm.load("a")
         advanceUntilIdle()
+        vm.navigate("references")
+        advanceUntilIdle()
         vm.onCreateEntry("assets", isDirectory = true)
         advanceUntilIdle()
-        assertEquals("assets", repo.lastFolderPath)
+        assertEquals("references", vm.uiState.value.currentPath)
+        val folder = vm.uiState.value.entries.single { it.isDir }
+        assertEquals("references/assets", folder.relPath)
+        assertFalse(vm.uiState.value.loading)
+
+        vm.navigate(folder.relPath)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.entries.isEmpty())
+        assertFalse(vm.uiState.value.loading)
+        assertNull(vm.uiState.value.error)
+
+        vm.onBreadcrumbClick(0)
+        advanceUntilIdle()
+        assertTrue(folder in vm.uiState.value.entries)
     }
 
     @Test
@@ -102,11 +126,11 @@ class SkillDetailViewModelTest {
     }
 }
 
-// 测试假仓库：两目录内存树（根 = SKILL.md + references/；references = api.md）
+// 根包含 SKILL.md 和 references/，新建目录起初为空。
 private class FakeTreeRepo : SkillRepository {
     var lastWritePath: String? = null
     var lastWriteContent: String? = null
-    var lastFolderPath: String? = null
+    private val folders = mutableListOf<SkillFileEntry>()
     var lastDeletedPath: String? = null
 
     override val errorMessage: String? = null
@@ -119,13 +143,16 @@ private class FakeTreeRepo : SkillRepository {
     override fun skillMdTemplate(skillName: String) = "---\nname: $skillName\ndescription: 占位\n---\n"
     override suspend fun delete(name: String) = true
 
-    override suspend fun tree(name: String, relPath: String): List<SkillFileEntry> = if (relPath.isBlank()) {
-        listOf(
-            SkillFileEntry("references", "references", isDir = true, 0),
-            SkillFileEntry("SKILL.md", "SKILL.md", isDir = false, 128),
-        )
-    } else {
-        listOf(SkillFileEntry("$relPath/api.md", "api.md", isDir = false, 64))
+    override suspend fun tree(name: String, relPath: String): List<SkillFileEntry> {
+        val existing = when (relPath) {
+            "" -> listOf(
+                SkillFileEntry("references", "references", isDir = true, 0),
+                SkillFileEntry("SKILL.md", "SKILL.md", isDir = false, 128),
+            )
+            "references" -> listOf(SkillFileEntry("references/api.md", "api.md", isDir = false, 64))
+            else -> emptyList()
+        }
+        return existing + folders.filter { it.relPath.substringBeforeLast('/', "") == relPath }
     }
 
     override suspend fun readText(name: String, relPath: String): String? = "content"
@@ -136,7 +163,7 @@ private class FakeTreeRepo : SkillRepository {
     }
 
     override suspend fun createFolder(name: String, relPath: String): Boolean {
-        lastFolderPath = relPath
+        folders += SkillFileEntry(relPath, relPath.substringAfterLast('/'), isDir = true, 0)
         return true
     }
 

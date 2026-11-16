@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.minechat.core.designsystem.component.FileBrowser
 import com.mine.minechat.core.designsystem.component.NewEntryDialog
 import com.mine.minechat.core.designsystem.component.SegmentTabAction
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
@@ -184,13 +185,18 @@ private fun WorkEnvDetailTabBody(
             modifier = tabModifier,
             extensionActions = extensionActions,
         )
-        else -> WorkEnvFilesTab(
+        else -> FileBrowser(
+            rootLabel = "/",
             breadcrumb = uiState.breadcrumb,
             entries = uiState.entries,
+            entryName = WorkEnvFileEntry::name,
+            entrySizeBytes = { if (it.isDirectory) null else it.sizeBytes },
+            emptyText = stringResource(R.string.workenv_files_empty),
             onEntryClick = onEntryClick,
             onBreadcrumbClick = onBreadcrumbClick,
             onEntryMore = onEntryMore,
             modifier = tabModifier,
+            listBottomPadding = Dimens.segmentTabClearance,
         )
     }
 }

@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.workenv
 
+import com.mine.minechat.core.designsystem.component.formatFileSize
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -122,7 +124,7 @@ private fun WorkEnvList(
                         stringResource(
                             R.string.workenv_summary,
                             summary.stats.fileCount,
-                            formatWorkEnvBytes(summary.stats.totalBytes),
+                            formatFileSize(summary.stats.totalBytes),
                         )
                     } else {
                         stringResource(R.string.workenv_summary_loading)

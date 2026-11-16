@@ -21,7 +21,7 @@ import com.mine.minechat.core.model.WorkEnvCapability
 import com.mine.minechat.core.model.WorkEnvStats
 import com.mine.minechat.feature.workenv.R
 import com.mine.minechat.feature.workenv.WorkEnvDetailUiState
-import com.mine.minechat.feature.workenv.formatWorkEnvBytes
+import com.mine.minechat.core.designsystem.component.formatFileSize
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -73,7 +73,7 @@ private fun WorkEnvInfoGroup(uiState: WorkEnvDetailUiState) {
         )
         item(
             headlineContent = { Text(stringResource(R.string.workenv_info_size)) },
-            supportingContent = { Text(formatWorkEnvBytes(uiState.stats.totalBytes)) },
+            supportingContent = { Text(formatFileSize(uiState.stats.totalBytes)) },
         )
     }
 }

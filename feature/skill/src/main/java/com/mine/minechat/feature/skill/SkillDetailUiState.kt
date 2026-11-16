@@ -13,5 +13,6 @@ data class SkillDetailUiState(
     val deleteTarget: SkillFileEntry? = null,
     val error: String? = null,
 ) {
-    val inSubFolder: Boolean get() = currentPath.isNotBlank()
+    val breadcrumb: List<String>
+        get() = if (currentPath.isEmpty()) emptyList() else currentPath.split("/")
 }
