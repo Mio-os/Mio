@@ -24,7 +24,7 @@ MineChat/  (D:\Mine\MineChat)
 │           ├── appfunctions/         · **P7 Phase D 跨 app 暴露（2026-11-02）**
 │           │   └── BaseMineChatKernelService.kt · AppFunctionServiceEntryPoint（appfunctions 1.0.0-beta01 + KSP 编译器生成 MineChatKernelService）：3 个 AppFunction——create_chat_session(assistantId)→sessionId / send_message(sessionId, text)→runId（source=EXTERNAL，2026-11-04：外部调用不再默认记成用户输入）/ cancel_generation(sessionId)→Boolean；经 Koin 取内核（ChatModule 注册 kernel 单例）；manifest 注册 BIND_APP_FUNCTION_SERVICE + app_metadata.xml agent 发现描述
 │           ├── di/                    · 装配层（Koin 依赖注入）
-│           │   └── AppModules.kt · Koin 装配汇聚（app = DI 装配层）：**AgentKernel 单例（#81 T9.4 D2 装配上移 app：standalone 创建 = Main.immediate 调度器〔守 LruMap 主线程契约〕+ FileKernelStore(session-log) + 启动 recover()——解析链不穿 feature:chat；executor/会话生命周期接线在主宿主 wireKernelFacade，外部面经 KernelUiWiring.ensureWired() 取已接线内核）** + ToolCatalog 本地工具清单（12 组 + **SearchToolsTool〔#67 揭示通道，catalog 走 Lazy 破装配自引用〕**；AgentToolDeps 含 **forks = SessionForkRepository〔fork_parent 真 fork 拷贝口，2026-11-09〕**；memoryTools(sessions, memoryRepo) 装配签名 + **skillTools(get())〔#72 M6：skill_list 编目 + skill 全文回传〕** + **googleTools(androidContext(), bases)〔#83：谷歌四件，排在萌百后 = 本地工具页搜索分区「谷歌搜索」行位；bases 与 read_image 同款〕** + **mobileTools(get(), get(), get(), cacheDir/mobile_screenshot)〔mobile M1+M2+M3：二十件汇入——无障碍 + 视觉（截图回传模型）+ ADB（手势回退/adb_shell ASK 审批）〕**）+ **PluginManager 单例（filesDir/plugins + devEnvsRoot=filesDir/workenv/envs〔「从工作环境安装」生成区扫描面〕；插件工具面经 ToolCatalog 的 pluginTools 源并入，D2 不另起系统）** + **SkillRepository 单例（SkillRepositoryImpl(filesDir/skills)——全局技能资产文件系统即真相，#72 M6）** + 全模块 includes（+ skillFeatureModule + **mobileModule〔mobile M1：MobileBridge + MobileStatusRepository 绑定〕**）+ BootstrapService
+│           │   └── AppModules.kt · Koin 模块装配，注册工具目录和 Agent 内核单例。
 │           ├── navigation/            · 导航图 + 转场（路由定义已下沉各 feature/navigation）
 │           │   ├── SelectionRepair.kt · 选中助手自愈：ChatSelection.currentAssistantId 悬空（清库/助手重建）⇒ 一切 effectiveConfig 派生面全 null，本效应观察助手清单并把选中重指到第一个（2026-10-26 工具页空白的根因）
 │           │   ├── AppNavHost.kt · nav3 导航宿主：backStack + entryProvider 聚合（chat/子代理/会话配置整页/会话记忆/assistant/settings/tools/mcp/memory/home/userprofile/深链）；聊天与子代理页接线整页路由回调（SessionConfigRoute/SessionMemoryRoute/ProviderRoute），工具内容 slot 注入 SessionConfigScreen；configFallback = 配置子页首帧兜底快照（配置盒点击瞬间随回调写值，push 前先写）；**slots = DetailSnapshotSlots 详情页首帧兜底快照槽（2026-11-10 全局铺开，见该文件）——settingsEntries/assistantEntries/tavernEntries 三装配同收**；转场空窗手势拦截 = `PredictiveBackHandler(enabled = morphActive)` 等手势流结束再 pop（**必须 `lastOrNull()` 不能 `last()`**：空流时 last 抛 NoSuchElementException 且逃出 CancellationException 捕获 → 主线程 FATAL，2026-11-12 真机切后台回前台复现）
@@ -607,7 +607,7 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
 │       ├── src/main/
 │           ├── java/com/mine/minechat/feature/tools/
-│           │   ├── LocalToolsScreen.kt · 本地工具列表页（**#67 池子管理面之一**）：ToolCatalog.all() 按组动态聚合工具集（含 search 组）；toolSetDisplayName/toolSetSubtitle 组 id→中文名/简介（内聚，详情页共用；skill M6：新增「技能」分区〔SKILL_TOOL_ID 过滤〕与 skill 组名/简介映射；**mobile M1：新增「Mobile use」分区〔MOBILE_TOOL_ID 过滤〕与 mobile 组名/简介映射** + **2026-11-14 M2：新增「配置管理」分区〔APP_CONFIG_TOOL_ID 过滤〕与 appconfig 组名/简介映射**）
+│           │   ├── LocalToolsScreen.kt · 本地工具目录按共享顺序展示已注册工具组，工具组行进入详情。
 │   │   │   ├── ToolsHubScreen.kt · **工具集合**页（2026-10-29 用户裁定：本地工具 + MCP 合并；D11 三源同构）：`SettingsTabsPage` 底部药丸三段 = 本地工具（默认第一）/ MCP / 插件；MCP 段复刻独立页的新增/动作/删除三弹层；插件段 = 「+」二选一（zip 导入 / **从工作环境安装**——生成区扫描免 zip，导入全链 UI 收拢 PluginImportHost）；两段内容体 = LocalToolsContent / McpServersContent(embedded) / PluginContent
 │           │   ├── PluginContent.kt · 插件分区内容体（2026-11-10 对齐 MCP 列表同款公共件）：EntityCard 行 = **左侧 EntityIcon 图标 + 主标题 + 副标题（v版本 · N 工具 · 权限）+ 右侧三点（卸载入口，三点菜单 + 确认弹窗在 ToolsHubScreen）**；启停 Switch 收进详情页，列表不再带开关；点行直进详情；空态 = 公共 EmptyStateHint 双轴居中（MCP 页同款结构）
 │           │   ├── PluginDetailScreen.kt · 插件详情页（2026-11-10 收口，纯工具源无 UI DSL）：**第一分区 = 工具**（一工具一张可编辑「给模型的描述」卡，卡间 2dp 与本地工具同口径）；**最下方 = 配置区**（启用插件裸行 PlainToggleRow 同提供商详情 + 版本/权限 ReadOnlyFieldRow 只显示）；**卸载不在本页——收进列表行三点菜单**
@@ -617,10 +617,13 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── PluginImportHost.kt · 插件导入宿主（2026-11-09 收窄改形）：「+」二选一动作面板（zip 导入 / 从工作环境安装）+ 生成区候选选择弹窗（空 = 可读提示「去工作区写 manifest.json + main.js」）+ 授权安装弹窗 + 导入失败提示——插件导入全链 UI 收拢一处，ToolsHubScreen 只留开关
 │           │   ├── LocalToolsDetailScreen.kt · 本地工具集详情页（多工具并行）：一个工具一张可编辑「给模型的描述」卡（ToolDescriptionCard 自由容器，**卡间 2dp〔cardGroupItemSpacing，2026-11-10 用户拍板，与插件详情同口径〕**）；**per-tool 禁用/常驻两开关（D7）已于 2026-11-10 退役**；有工具级配置项的组（Hanime1 → Cookie；**Mobile use → 无障碍状态**）右上角设置按钮
 │           │   ├── LocalToolsDetailViewModel.kt · 工具集详情 VM：load(groupId) 载入 → 防抖写覆盖描述（300ms；D7 禁用/常驻两开关已于 2026-11-10 退役，构造只剩 catalog + descriptionRepo）
-│           │   ├── AssistantLocalToolsScreen.kt · 助手·本地工具开关页（纯开关页无页签：SettingsPage + **九分区全套**〔mobile M1：+ Mobile use 分区；**2026-11-14：+ 配置管理分区〔AppConfigToolsSection，appconfig 组〕**〕+ 绑定三件原位——知识库/工作环境/生图模型弹窗；**#67：勾选语义 = 常驻**——勾 = 进上下文，不勾 = 沉池子靠 search_tools 揭示）
+│           │   ├── AssistantLocalToolsScreen.kt · 助手工具配置页，开关写助手默认值，提供知识库、工作环境与生图模型绑定。
 │           │   ├── AssistantLocalToolsViewModel.kt · 助手本地工具 VM（load + onToggleTool 即时 upsert + 三绑定流与换绑；#67：勾选 = 常驻组，写 Assistant.localTools；**v2：memoryAuto 开关已随三级闸门退役**）
 │           │   ├── SessionLocalToolsViewModel.kt · 维护会话工具配置、工作区绑定、手动切换目录和项目来源
-│           │   ├── SessionToolsBodies.kt · 会话级本地工具内容的**无页壳版**：`SessionLocalToolsBody`（**九分区**〔mobile M1：+ Mobile use；**2026-11-14 M2：+ 配置管理 AppConfigToolsSection**〕+ 三绑定弹窗；#67 终版——MCP body 已退役，会话不承载 MCP 配置）；展示链 config ?: fallbackConfig ?: SessionConfig()——结构首帧恒在同构占位，禁空→满裸弹（2026-11-06）+ **TaskToolsBody（2026-11-10 新，public：自动化任务工具页正文——同一套分区组件，绑定三回调传 null = 绑定行不渲染〔任务无资源存储位〕，数据面 = 任务 toolGroups 合成 config）**
+│           │   ├── SessionToolsBodies.kt · 会话工具配置正文，接入共享工具开关分区和会话资源绑定弹窗。
+│           │   ├── TaskToolsBody.kt · 自动化任务工具配置正文，开关写任务工具组。
+│           │   ├── LocalToolSection.kt · 工具目录和配置入口共用的分区及组内顺序。
+│           │   ├── ToolToggleSections.kt · 会话、助手和自动化共享的工具开关正文。
 │           │   ├── WebSearchToolsScreen.kt · 网页搜索工具列表、空态和工具描述编辑
 │           │   ├── WebSearchListScreen.kt · 搜索服务配置列表、厂商选择和删除菜单
 │           │   ├── WebSearchListViewModel.kt · 观察搜索服务配置与删除实例
@@ -644,12 +647,10 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── McpServerToolsContent.kt · 工具页（按连接状态提示 + 每工具一张 `ToolDescriptionCard`〔可编辑「给模型的描述」CursorFollowTextField 3~6 行；同页同因不从 CardGroup.supporting 走〕）
 │           │   │   ├── ToolDescriptionCard.kt · 工具页「标题 + 长文本编辑」公共卡（本地工具详情 / MCP 工具清单 / Hanime Cookie 三处共用）：Card { Column { 标题; 可选说明; CursorFollowTextField } }；硬约束：多行可编辑框不许进 CardGroup supporting 槽
 │           │   │   ├── KnowledgeBindDialog.kt · 助手绑定知识库弹窗（单选列表：首项「不绑定」="" 软引用解绑 + 每库一项；候选行 = 公共 EntityOptionRow；选中即换绑落库收弹窗）
-│           │   │   ├── SearchToolsSection.kt · 搜索分区的网络搜索、萌娘百科、谷歌搜索、Hanime1 和网页抓取常驻集合开关
 │           │   │   ├── WorkEnvToolsSection.kt · 工作环境工具组、绑定入口与会话工作目录行
 │           │   │   ├── MemoryToolsSection.kt · 「记忆」分区（**v2 单开关行**：memory 组开关〔勾选 = 聊天中常驻工具声明〕；「自动记忆」开关行已随三级闸门退役——启停 = 自动化页「记忆沉淀」任务 Switch）
 │           │   │   ├── MobileToolsSection.kt · 「Mobile use」分区（mobile M1：mobile 组开关行，勾选 = mobile_* 十一件常驻；会话/助手/任务三配置体共用，Agent 分区之后）
 │           │   │   ├── SkillToolsSection.kt · 「技能」分区（**2026-11-11 配置面补齐**：skill 组开关行〔勾选 = skill/skill_list 常驻，不勾 = 沉池靠 search_tools 揭示〕；会话/助手/任务三配置体共用，插记忆与 Agent 分区之间）
-│           │   │   ├── AgentToolsSection.kt · 「Agent」分区（agent/goal/todo/schedule 四组开关；勾选 = 常驻）
 │           │   │   ├── AppConfigToolsSection.kt · 「配置管理」分区（**2026-11-14 M2**：appconfig 组单开关行——勾选 = AI 获得助手/预设/世界书/正则写口；会话/助手两配置体共用，Mobile use 之后；口径「开组即授权」，组内工具无审批）
 │           │   │   ├── ImageToolsSection.kt · 「生图」分区（image 组开关 + 绑定生图模型弹窗入口；勾选 = 常驻）
 │           │   │   ├── WorkEnvBindDialog.kt · 工作区绑定和会话工作目录对话框

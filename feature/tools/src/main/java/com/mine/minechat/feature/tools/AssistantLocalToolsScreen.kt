@@ -1,40 +1,24 @@
 package com.mine.minechat.feature.tools
 
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.SettingsPage
-import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.domain.tool.KNOWLEDGE_TOOL_ID
 import com.mine.minechat.core.model.KnowledgeBase
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.WorkEnv
-import com.mine.minechat.core.domain.tool.HANIME_TOOL_ID
 import com.mine.minechat.core.domain.tool.MOEGIRL_TOOL_ID
 import com.mine.minechat.core.domain.tool.WEBGRAB_TOOL_ID
 import com.mine.minechat.feature.tools.R
-import com.mine.minechat.feature.tools.component.AgentToolsSection
-import com.mine.minechat.feature.tools.component.AppConfigToolsSection
 import com.mine.minechat.feature.tools.component.ImageModelBindDialog
-import com.mine.minechat.feature.tools.component.ImageToolsSection
 import com.mine.minechat.feature.tools.component.KnowledgeBindDialog
-import com.mine.minechat.feature.tools.component.MemoryToolsSection
-import com.mine.minechat.feature.tools.component.MobileToolsSection
-import com.mine.minechat.feature.tools.component.SearchToolsSection
-import com.mine.minechat.feature.tools.component.SkillToolsSection
 import com.mine.minechat.feature.tools.component.WorkEnvBindDialog
-import com.mine.minechat.feature.tools.component.WorkEnvToolsSection
 import org.koin.androidx.compose.koinViewModel
 
 // 助手·本地工具开关页（纯开关页，无页签）：勾选把工具组 id 写进 Assistant.localTools，即时 upsert、无保存按钮。
@@ -55,36 +39,16 @@ fun AssistantLocalToolsScreen(
     LaunchedEffect(assistantId) { viewModel.load(assistantId) }
 
     SettingsPage(title = stringResource(R.string.tools_local_title), onBack = onBack) {
-        LocalToolsContent(config = config, onToggleTool = viewModel::onToggleTool)
-        KnowledgeToolsContent(
+        ToolToggleSections(
             config = config,
+            onToggleTool = viewModel::onToggleTool,
             knowledgeBases = knowledgeBases,
-            onToggleTool = viewModel::onToggleTool,
-            onBindKnowledgeClick = viewModel::onBindKnowledgeClick,
-        )
-        WorkEnvToolsSection(
-            config = config,
             workEnvs = workEnvs,
-            onToggleTool = viewModel::onToggleTool,
-            onBindWorkEnvClick = viewModel::onBindWorkEnvClick,
-        )
-        ImageToolsSection(
-            config = config,
             imageModels = imageModels,
-            onToggleTool = viewModel::onToggleTool,
+            onBindKnowledgeClick = viewModel::onBindKnowledgeClick,
+            onBindWorkEnvClick = viewModel::onBindWorkEnvClick,
             onBindImageModelClick = viewModel::onBindImageModelClick,
         )
-        MemoryToolsSection(
-            config = config,
-            onToggleTool = viewModel::onToggleTool,
-        )
-        SkillToolsSection(config = config, onToggleTool = viewModel::onToggleTool)
-        // Agent 分区：派发子代理 / 任务清单 / 定时唤醒三开关同区
-        AgentToolsSection(config = config, onToggleTool = viewModel::onToggleTool)
-        // Mobile use 分区：手机自动化操控（mobile_* 十一件）
-        MobileToolsSection(config = config, onToggleTool = viewModel::onToggleTool)
-        // 配置管理分区：AI 改助手/预设/世界书/正则（appconfig，与手工编辑同一套写口）
-        AppConfigToolsSection(config = config, onToggleTool = viewModel::onToggleTool)
     }
 
     config?.let { current ->
@@ -115,56 +79,6 @@ fun AssistantLocalToolsScreen(
     }
 }
 
-// 搜索分区入口（无状态纯函数）；实现住 SearchToolsSection，助手页与会话页共用。
-@Composable
-internal fun LocalToolsContent(
-    config: SessionConfig?,
-    onToggleTool: (String, Boolean) -> Unit,
-) {
-    SearchToolsSection(config = config, onToggleTool = onToggleTool)
-}
-
-// 知识分区：RAG 搜索开关 + 绑定知识库行；助手页与会话页共用。
-// onBindKnowledgeClick null = 不渲染绑定行（任务工具体：任务无知识库存储位，跟锚走）。
-@Composable
-internal fun KnowledgeToolsContent(
-    config: SessionConfig?,
-    knowledgeBases: List<KnowledgeBase>,
-    onToggleTool: (String, Boolean) -> Unit,
-    onBindKnowledgeClick: (() -> Unit)?,
-) {
-    val c = config ?: return
-    val boundName = knowledgeBases.find { it.id == c.knowledgeBaseId }?.name
-    CardGroup(title = { Text(stringResource(R.string.tools_assistant_knowledge_section)) }) {
-        item(
-            headlineContent = { Text(stringResource(R.string.tools_assistant_knowledge_group)) },
-            supportingContent = { Text(stringResource(R.string.tools_assistant_knowledge_group_desc)) },
-            trailingContent = {
-                Switch(
-                    checked = c.localTools.contains(KNOWLEDGE_TOOL_ID),
-                    onCheckedChange = { onToggleTool(KNOWLEDGE_TOOL_ID, it) },
-                )
-            },
-        )
-        if (onBindKnowledgeClick != null) {
-            item(
-                onClick = onBindKnowledgeClick,
-                headlineContent = { Text(stringResource(R.string.tools_assistant_knowledge_bind)) },
-                supportingContent = {
-                    Text(boundName ?: stringResource(R.string.tools_assistant_knowledge_bind_none))
-                },
-                trailingContent = {
-                    Icon(
-                        imageVector = AppIcons.Chevron_Right,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.outline,
-                    )
-                },
-            )
-        }
-    }
-}
-
 @Preview(showBackground = true)
 @Composable
 private fun AssistantLocalToolsPreview() {
@@ -173,31 +87,17 @@ private fun AssistantLocalToolsPreview() {
             localTools = listOf(MOEGIRL_TOOL_ID, WEBGRAB_TOOL_ID),
             knowledgeBaseId = "kb1", workenvId = "env1", imageModelId = "img1",
         )
-        val kbs = listOf(KnowledgeBase(id = "kb1", name = "世界观设定"))
-        LocalToolsContent(config = config, onToggleTool = { _, _ -> })
-        KnowledgeToolsContent(
+        ToolToggleSections(
             config = config,
-            knowledgeBases = kbs,
             onToggleTool = { _, _ -> },
-            onBindKnowledgeClick = {},
-        )
-        WorkEnvToolsSection(
-            config = config,
+            knowledgeBases = listOf(KnowledgeBase(id = "kb1", name = "世界观设定")),
             workEnvs = listOf(WorkEnv(id = "env1", name = "测试区")),
-            onToggleTool = { _, _ -> },
-            onBindWorkEnvClick = {},
-        )
-        ImageToolsSection(
-            config = config,
             imageModels = listOf(
                 ModelInfo(id = "img1", wireId = "Kwai-Kolors/Kolors", name = "Kolors", providerId = "p1", providerName = "SiliconFlow", type = ModelType.IMAGE),
             ),
-            onToggleTool = { _, _ -> },
+            onBindKnowledgeClick = {},
+            onBindWorkEnvClick = {},
             onBindImageModelClick = {},
         )
-        MemoryToolsSection(config = config, onToggleTool = { _, _ -> })
-        SkillToolsSection(config = config, onToggleTool = { _, _ -> })
-        AgentToolsSection(config = config, onToggleTool = { _, _ -> })
-        MobileToolsSection(config = config, onToggleTool = { _, _ -> })
     }
 }
