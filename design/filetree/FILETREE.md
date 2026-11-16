@@ -233,12 +233,12 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── message/         · 消息渲染
 │   │       │   │   ├── LoadOlderChip.kt    · 「加载更早消息」浮条（internal）：TopCenter 胶囊（ContainedLoadingIndicator + chat_loading_older 文案 + surfaceVariant）叠列表顶·标题栏下，AnimatedVisibility 仅 loadingOlder 期间淡入；⚠ 走 overlay 不进 LazyColumn item——加 item 会平移全部下标，位置记忆（index+offset）与预取阈值都吃下标；尺寸私有集中文件顶；@Preview
 │   │       │   │   ├── FollowState.kt      · 跟随态机（2026-11-09 正向重写，唯一回答「要不要跟随」的地方）：FollowMode.Following / Detached（Compose 状态，FAB 显隐与程序滚动同一真相源）；判据 = onOverhang（末条底边探出锚线 px，锚线 = 视口底 − 底 contentPadding）——> 24dp（FollowBandDp）脱离、≤ 12dp（AttachBandDp）复跟（滞回防边界抖动；<0 = 不满一屏恒跟随）；谁把 overhang 挪走的归调用方分辨（跟随中增长由钉底效应先补平、不进本机，增长/IME 不误判离底）；follow() 显式复跟（发送 / 回底 FAB）、startDetached() 显式脱离（记忆中段起步 + 读位离底意图〔点开在读、在读别带我走，与 follow() 互为镜像〕）
-│   │       │   │   ├── MessageList.kt      · 按消息虚拟化；冷启动首测直接使用历史读位或真实末项起点；维护跟随状态和正文预热。
-│   │       │   │   ├── MessageListItems.kt · 正序消息、复用气泡与恢复正文批次的稳定键。
-│   │       │   │   ├── MessageListBody.kt · 列表壳（2026-11-09 正向重写）：公式测量器 + 读位通道下发 + 触摸标志挂点（trackListTouch 纯被动、Initial pass 零消费——钉底的现场闸）+ **LazyColumn(reverseLayout = false)**（新内容在底，锚定边 = 首可见项顶边 ⇒ 读位物理冻结零机器；contentPadding：top 视觉顶可穿入 / bottom = bottomAnchorPadding 底锚线与 Effects 读数同源；短内容贴视觉顶 = spacedBy(spacingM, Alignment.Top)）+ 回底 FAB（**2026-11-11 重组域收口：显隐 isFollowing 组合读收进私有壳 FollowFab**——跟随翻转只重组 FAB 一角，列表/content 全不动；参数收 followState 不再收布尔）+ 取证挂点（jank 心跳 ChatScrollJankTickerHost + Body 重组标记）；⚠ **本层无等待指示器浮层**（2026-11-12 终版：指示器归列表末项，见 MessageListItems；方案 B 的贴锚线浮层已撤）
+│   │       │   │   ├── MessageList.kt      · 以消息与正文行定位首帧，装配读位、跟随、正文预热和分页。
+│   │       │   │   ├── MessageListItems.kt · 正序消息与连续正文气泡，按稳定键组合正文行。
+│   │       │   │   ├── MessageListBody.kt · 正向 LazyColumn、贴底首测、视口缓存窗口、触摸与读位通道、回底 FAB。
 │   │       │   │   ├── SessionLoadingSkeleton.kt · 会话装载骨架（2026-10-16 方案 A，Discord/Lody「shape without text」模式）：无缓存首切空窗的形状占位——几枚模拟对话节奏的灰底圆角条（surfaceContainerHigh 65% 主题槽随明暗、无文字无动效不闪）；内容到达由 ChatSessionSwitcher 替换（冷启动恢复直接呈现，应用内切换交叉渐显）；缓存命中永不进（渐进管首次、缓存管回滚，§3.9 两环分工）；2026-10-24 增 contentTopInset（静态骨架不滚动，直接让开悬浮顶栏整条）
 │   │       │   │   ├── MessageListScrollEffects.kt · 记录消息和可见块读位、跟随真实末项及显式回底。
-│   │       │   │   ├── MessagePageScroll.kt · 会话页与正文页共享拖动和惯性的自动接入名额；滚动后发起双向预取。
+│   │       │   │   ├── MessagePageScroll.kt · 按消息边界预取会话，正文页与会话页共享拖动和惯性的接入名额。
 │   │       │   │   ├── EventTriggerCard.kt · **事件触发卡（2026-11-04 DSH turn-trigger 对齐，#68）**：非用户来源唤醒消息（source≠user：定时/目标续跑/子代理回报/后台作业/外部调用）的渲染件——全宽通知条（图标 + 标题〔triggerTitleRes 按 source 映射，未知回落「事件触发」〕+ HH:mm + chevron），点开 RevealBox 原位展开正文（240dp 封顶内部滚动）；**二十一拍**：展开 = rememberReadingToken(active = open) 读位电平，流式期下一 chunk 不再把整列 Pin 拽走；表面走 foldedBox 槽（通知族卡，玻璃闸同盒头卡）；替代该消息行全部气泡 chrome（无操作/统计/朗读行）；**首现天然小**（一行，守 §3.9 首现）；@Preview 双卡示例
 │   │       │   │   ├── MessageBubble.kt · 消息选择、正文换肤、过程段和固定顺序的交付、操作、统计。流式首次出现的头像、交付和统计接入分帧增长。
 │   │       │   │   ├── StreamEntry.kt · 流式块初次零高，逐帧增长，复入视口直接使用自然尺寸。
@@ -266,7 +266,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── SavedScroll.kt · 读位：消息 id、项内偏移、内容块、展开态、视口条件及相邻消息；Bottom 表示真实末尾。
 │   │       │   │   ├── BodyReadPosition.kt · 采集可见内容块位置和展开态。
 │   │       │   │   ├── BodyPagingEdges.kt · 登记正文续页的实际布局位置，并找出手势方向最近的续页。
-│   │       │   │   ├── RestoredBodyPages.kt · 后台准备前后正文批次，稳定键分帧接入已选页。
+│   │       │   │   ├── RestoredBodyPages.kt · 读位两侧的正文行与预热批次，按稳定键分帧接入已选页。
+│   │       │   │   ├── HistoryBodyPages.kt · 从已解析的长历史回复生成正文行，接页保留已接入的行和键。
 │   │       │   │   ├── SavedScrollStore.kt · 会话读位内存和最后会话落盘；停手去抖，退后台提交待写位置。
 │   │       │   │   ├── JumpToBottomFab.kt  · 「回到底部」悬浮 FAB（脱离淡入缩放浮现；点击回调由 MessageList 直连 scrollToItem(0) + followEpoch++（内层预览恢复跟尾）；显隐 = 脱离跟随态——流式增长的瞬时离底不点亮它）
 │   │       │   │   └── parts/             · 内容块（分段渲染）
@@ -306,7 +307,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │       └── richtext/            · 富文本渲染
 │   │       │   │           ├── MarkdownText.kt       · 首帧取完整解析产物，后台合并流式增量，保存已显示的正文页范围。
 │   │       │   │           ├── BodyPaging.kt         · 超长正文按块分页，每页按块数和字符预算推进。
-│   │       │   │           ├── RestoredMarkdownSection.kt · 渲染恢复的正文批次与向前一批页界。
+│   │       │   │           ├── RestoredMarkdownSection.kt · 渲染指定范围的 Markdown 块，保持句段间距。
 │   │       │   │           ├── BodyLoadMoreRow.kt     · 正文点击续页入口，工具长输出支持自动续载。
 │   │       │   │           ├── BodyStreamingLocal.kt · `LocalBodyStreaming`（compositionLocal，MessageBubble 就地 provide）：正文分段只在落定后启用——流式期尾巴在长，藏尾无收益且会「收尾瞬间塌回首屏」
 │   │       │   │           ├── MessageSurfaceLocal.kt · `LocalMessageSurfaceVisible` + `SurfaceStyle.respectMessageSurface()`：「显示消息气泡」在消息内**全部表面**上的统一作用点（MessageBubble provide config.messageBubble）；门关 = `untinted()`（玻璃转无色玻璃 / 颗粒平涂转完全隐身），组件签名零改动；**独立窗口（盒子弹窗/工具面板）必须重设为 true**，自绘面（不走 surface 收口的富内容卡/文件附件）须单独读门 —— 详见 design/功能/消息气泡显隐/方案.md
@@ -416,7 +417,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── message/RetryLabelTest.kt · 重试态文案单测（2 例，2026-11-12）：次数与原因都在场（「正在重试 2/3 · 429 请求过频」）/ 首次重试同样显次数——用户投诉「转圈看不到在重试」的可见性契约
 │   │   │       ├── message/MessageModelIndexTest.kt · 消息头按条取模型单测 5 例（2026-11-14，用户报「切模型把历史气泡全改成当前模型」）：按自身 modelId 取到当时模型 / 未命中与空 id 返回 null 交调用方回落 / 切模型不改写历史身份（m1 恒 Kimi、m2 恒 Grok）/ **在飞气泡带本轮模型身份**（含基底已含 replyId 的原位替换路径）/ 无模型的在飞气泡不伪造身份
 │   │   │       ├── message/FollowStateTest.kt · 覆盖跟随滞回、显式回底和历史项贴屏时的真实末项判定。
-│   │   │       ├── message/ReadWindowTest.kt · 验证冷启动贴底初值、正文批次锚点及用户滚动预取门。
+│   │   │       ├── message/ReadWindowTest.kt · 验证首屏位置、正文续页稳定键和一次手势接页额度。
 │   │   │       ├── message/DisplayRegexPartCacheTest.kt · 换肤逐 part 缓存单测 11 例：对拍等价（缓存路 ≡ transformParts 现算路，角色 × 深度 × part 类型 × 脚本形态 × 求值器在环——防静默旧皮）/ 命中证明（同输入二调同结果实例，现算必是新 copy）/ 流式前缀恒等尾现算 / 滚回冷重组结构相等命中 / 键失效（脚本指纹 · 宏指纹值 · 角色 · 深度窗口 · part 类型防撞键）/ 宏定格语义（同值新实例命中、改值重算）/ 空表短路原列表 / 无变化恒等条目 / LRU 逐出值等实例新
 │   │   │       ├── message/DisplaySkinTest.kt · 异步换肤入口纯函数单测 8 例：空表变换同实例零 fresh / 冷缓存全未命中且保原实例（原文先上屏）/ 热缓存零未命中给皮肤实例 / 流式仅尾 part 未命中而前缀皮肤 / 续接判据（前缀同实例 + 尾纯追加 → 沿用 / 版本切换与内容改写 → 回落原文 / 长度或类型变化 → 不沿用）；调度与去抖不在此测（真机验收 + 编译门覆盖）
 │   │   │       ├── message/DisplaySkinSnapshotStoreTest.kt · 快照磁盘仓单测 9 例：roundtrip（record → flush → 新仓 → promote → L2 命中）/ 全链路经柄记账（fresh → Entry → 落盘 → 提升）/ 原文指纹失配跳过（防新原文贴旧皮）/ 类型翻转与未知消息跳过 / 坏文件当空不炸 / 会话文件隔离 / 条目帽 256 挤最老 / 文件帽 sweep 保 16 新 / 去抖自动落盘
@@ -2351,7 +2352,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   │   ├── Backdrop.kt       · 背景作用域（D15/D16）：Backdrop(hazeState, depth) + LocalBackdrop（最近祖先背景）+ MaxGlassDepth=2 嵌套预算 + backdropHazeFor 纯提取（深度超预算玻璃降颗粒）
 │           │   │   │   ├── SurfaceStyle.kt    · 渲染态数据模型：SurfaceFill（Solid 平涂 / Grain 平色+softlight 颗粒 / **Gradient 渐变（色站+CSS 语义角度，P4）** / Glass tint+已解析 HazeBlurStyle）+ SurfaceStroke + SurfaceStyle(fill, stroke, elevation) + untinted()（气泡关 = 无色玻璃 / 完全隐身）
 │           │   │   │   ├── GrainTexture.kt    · 噪点贴图登记处（GrainTextures.softNoise）+ 进程级 BitmapShader REPEAT Brush 缓存（物理像素平铺、一张只解码一次）
-│           │   │   │   └── SurfaceModifier.kt · Modifier.surface 渲染唯一收口：shadow（最外层）→ 填充（Glass=clip+hazeBlur 无源降级 tint；Grain=clip+同层两笔底色+颗粒；Gradient=clip+drawBehind 渐变〔端点按节点尺寸求，CSS 语义角度〕；Image=clip+未就绪保守 scrim 黑0.5/就绪 Crop 覆盖铺图+可读性遮罩〔P4〕；Solid=background(color, shape)）→ 描边；零组合期调用；gradientEndpoints/coverPlacement 纯数学
+│           │   │   │   └── SurfaceModifier.kt · 表面的投影、填充与描边，支持连续表面的开放边描边。
 │           │   │   └── preset/             · 2 套预设主题（品牌蓝 + Claude）；主题 id 命中不到即回落首个（`Theme.kt` 内联 `PresetThemes.first()`）
 │           │   │       ├── BrandPreset.kt   · 品牌蓝（primary #1F6FEB）
 │           │   │       └── ClaudePreset.kt  · Claude

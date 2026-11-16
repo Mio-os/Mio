@@ -50,23 +50,12 @@ internal fun LazyListScope.messageItems(
     flowRunsByMessage: Map<String, FlowExecution> = emptyMap(),
     readOnly: Boolean = false,
     newerCount: Int = 0,
-    restoredAnchor: String? = null,
-    restoredSlices: List<ReadBodySlice> = emptyList(),
+    rows: List<MessageReadRow>,
     pages: RestoredBodyPages? = null,
     pageScope: CoroutineScope,
 ) {
     // 头像涌动：仅命中「正在流式生成的末尾助手消息」（流式回复经 withLive 叠加恒在数据链尾）
     val lastMessageId = messages.lastOrNull()?.id
-    // 常规消息沿用消息 id。恢复的正文批次用其块首序号保住 prepend 时的可见段。
-    val rows = buildList {
-        messages.forEachIndexed { index, message ->
-            if (message.id == restoredAnchor && restoredSlices.isNotEmpty()) {
-                restoredSlices.forEach { add(MessageReadRow(index, it)) }
-            } else {
-                add(MessageReadRow(index, null))
-            }
-        }
-    }
     itemsIndexed(
         rows,
         key = { _, row ->
@@ -75,7 +64,7 @@ internal fun LazyListScope.messageItems(
         },
         contentType = { _, row ->
             val message = messages[row.index]
-            if (message.role == ChatRole.User && message.source != MessageSource.USER) "trigger" else "message"
+            row.slice?.section ?: if (message.role == ChatRole.User && message.source != MessageSource.USER) "trigger" else "message"
         },
     ) { rowIndex, row ->
         val index = row.index
@@ -89,8 +78,8 @@ internal fun LazyListScope.messageItems(
         val isLast = rowIndex == rows.lastIndex
         val section = row.slice?.section
         val gap = if (section == null || section == ReadSlice.Tail) Dimens.spacingM else 0.dp
-        val spacing = if (isLast || restoredSlices.isEmpty()) Modifier else Modifier.padding(bottom = gap)
-        if (pages != null && (section == ReadSlice.LoadBefore || section == ReadSlice.LoadAfter)) {
+        val spacing = if (isLast || gap == 0.dp) Modifier else Modifier.padding(bottom = gap)
+        if (row.history == null && pages != null && (section == ReadSlice.LoadBefore || section == ReadSlice.LoadAfter)) {
             val earlier = section == ReadSlice.LoadBefore
             BodyLoadMoreRow(
                 if (earlier) pages.remainingBefore else pages.remainingAfter,
@@ -116,7 +105,10 @@ internal fun LazyListScope.messageItems(
             null
         }
         Column(spacing) {
-            CompositionLocalProvider(LocalReadBodySlice provides row.slice) {
+            CompositionLocalProvider(
+                LocalReadBodySlice provides row.slice,
+                LocalHistoryBodyPages provides row.history,
+            ) {
                 MessageBubble(
                 message = message,
                 versions = versions[message.id],
@@ -164,5 +156,3 @@ internal fun LazyListScope.messageItems(
 
 // 等待指示器 item 的稳定 key（与消息 id 不冲突）
 private const val GeneratingIndicatorItemKey = "generating-indicator"
-
-private data class MessageReadRow(val index: Int, val slice: ReadBodySlice?)

@@ -77,6 +77,7 @@ dependencies {
     implementation(libs.material3.a2ui)
 
     implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.foundation.cache.window)
     // 显式声明（生成通知用到 NotificationCompat / NotificationManagerCompat / ContextCompat；原先只是传递可得）
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.ui)

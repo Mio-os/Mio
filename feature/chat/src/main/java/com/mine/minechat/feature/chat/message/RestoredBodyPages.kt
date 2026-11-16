@@ -19,11 +19,18 @@ internal enum class ReadSlice { Head, Body, Tail, LoadBefore, LoadAfter }
 
 internal data class ReadBodySlice(
     val section: ReadSlice,
-    val block: SavedBodyBlock,
+    val part: Int,
     val range: IntRange = IntRange.EMPTY,
+    val restore: SavedBodyBlock? = null,
+    val beforeAnchor: Boolean = false,
 ) {
     fun key(messageId: String): String = "$messageId#read-${section.name}-${range.first}"
 }
+
+internal fun bodyRowRanges(range: IntRange): List<IntRange> =
+    (range.first..range.last step BodyBlocksPerFrame).map { start ->
+        start..(start + BodyBlocksPerFrame - 1).coerceAtMost(range.last)
+    }
 
 // Each loaded group is a stable lazy item, so prepending a body page leaves its neighbours in place.
 internal class RestoredBodyPages(
@@ -39,25 +46,23 @@ internal class RestoredBodyPages(
     var loading by mutableStateOf(false)
         private set
     private var before by mutableStateOf(
-        (if (paged) bodyPageStart(prefix, anchor) else 0).let { if (it < anchor) listOf(it until anchor) else emptyList() },
+        bodyRowRanges((if (paged) bodyPageStart(prefix, anchor) else 0) until anchor),
     )
     private var after by mutableStateOf(
-        (if (paged) bodyPageEnd(prefix, anchor + 1) else total).let {
-            if (anchor + 1 < it) listOf(anchor + 1 until it) else emptyList()
-        },
+        bodyRowRanges(anchor + 1 until if (paged) bodyPageEnd(prefix, anchor + 1) else total),
     )
 
     val remainingBefore: Int get() = before.firstOrNull()?.first ?: anchor
     val remainingAfter: Int get() = total - (after.lastOrNull()?.last ?: anchor) - 1
 
     fun slices(): List<ReadBodySlice> = buildList {
-        add(ReadBodySlice(ReadSlice.Head, block))
-        if (remainingBefore > 0) add(ReadBodySlice(ReadSlice.LoadBefore, block))
-        before.forEach { add(ReadBodySlice(ReadSlice.Body, block, it)) }
-        add(ReadBodySlice(ReadSlice.Body, block, anchor..anchor))
-        after.forEach { add(ReadBodySlice(ReadSlice.Body, block, it)) }
-        if (remainingAfter > 0) add(ReadBodySlice(ReadSlice.LoadAfter, block))
-        add(ReadBodySlice(ReadSlice.Tail, block))
+        add(ReadBodySlice(ReadSlice.Head, block.part))
+        if (remainingBefore > 0) add(ReadBodySlice(ReadSlice.LoadBefore, block.part))
+        before.forEach { add(ReadBodySlice(ReadSlice.Body, block.part, it, beforeAnchor = true)) }
+        add(ReadBodySlice(ReadSlice.Body, block.part, anchor..anchor, restore = block))
+        after.forEach { add(ReadBodySlice(ReadSlice.Body, block.part, it)) }
+        if (remainingAfter > 0) add(ReadBodySlice(ReadSlice.LoadAfter, block.part))
+        add(ReadBodySlice(ReadSlice.Tail, block.part))
     }
 
     fun availableRange(earlier: Boolean, boundary: Int): IntRange = if (earlier) {
@@ -77,8 +82,7 @@ internal class RestoredBodyPages(
         if (cached?.boundary == boundary) return cached.groups
         cached?.groups?.cancel()
         val groups = scope.async(Dispatchers.Default, start = CoroutineStart.LAZY) {
-            availableRange(earlier, boundary).toList().chunked(BodyBlocksPerFrame)
-                .map { it.first()..it.last() }
+            bodyRowRanges(availableRange(earlier, boundary))
         }
         batches[earlier] = Batch(boundary, groups)
         return groups

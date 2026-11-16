@@ -33,8 +33,6 @@ import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.chat.voice.LocalTtsPlayback
-import com.mine.minechat.feature.chat.voice.TtsPlaybackPhase
-import com.mine.minechat.feature.chat.voice.TtsPlaybackState
 import kotlinx.coroutines.launch
 
 // 消息列表（正向布局 + 跟随态机，2026-11-09 弃 reverseLayout 重写）：新内容在底、锚定边 = 首可见项顶边
@@ -109,12 +107,15 @@ fun MessageList(
         ) restoreBlock.offset else 0
     } else if (anchorDataIndex != null) saved?.offset ?: 0 else 0
     val positions = remember { BodyReadPositions() }
-    val restoredIndex = restoredSlices.indexOfFirst {
-        it.section == ReadSlice.Body && it.range.first == restoreBlock?.ordinal
-    }.coerceAtLeast(0)
-    val initial = initialMessageListPosition(
-        messages.size, anchorDataIndex?.plus(restoredIndex), readOffset, coldTail = restoreCold && newerCount == 0,
+    val rows = rememberMessageReadRows(
+        sid, messages, saved?.anchorId, restoredSlices, generating && newerCount == 0,
+        config.latexEnabled, config.markdownEnabled && skin?.scripts.isNullOrEmpty(),
     )
+    val readIndex = anchorDataIndex?.let { index ->
+        rows.indexOfFirst { it.index == index && (restoreBlock == null || it.slice?.restore == restoreBlock) }
+    }
+    val coldTail = restoreCold && newerCount == 0 && readIndex == null
+    val initial = initialMessageListPosition(rows.size, readIndex, readOffset, coldTail)
     val listState = if (restoreCold) {
         remember(sid) { LazyListState(initial.index, initial.offset) }
     } else {
@@ -218,7 +219,7 @@ fun MessageList(
     // content lambda 驻留（键 = 真正进条目的输入）：MessageList 域内其余状态翻转（读位起落/跟随翻转）
     // 不再重建 itemProvider ⇒ 可见项零重组合；键判等同值即命中（值语义，compose_stability.conf 同口径）
     val listContent: LazyListScope.() -> Unit = remember(
-        messages, versions, generating, newerCount, restoredSlices,
+        messages, versions, generating, newerCount, rows,
         config, skin, macroEvaluator, ttsController, ttsState,
         onRegenerate, onSwipeVersion, onDelete, onEdit, foldHeld,
         awaiting, flowNode, awaitingRetry, flowRunsByMessage, readOnly,
@@ -227,7 +228,7 @@ fun MessageList(
             messageItems(
                 messages = messages, versions = versions,
                 generating = generating && newerCount == 0, newerCount = newerCount,
-                restoredAnchor = saved?.anchorId, restoredSlices = restoredSlices, pages = restoredPages, pageScope = scope,
+                rows = rows, pages = restoredPages, pageScope = scope,
                 config = config, skin = skin, macroEvaluator = macroEvaluator,
                 onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
                 onDelete = onDelete, onEdit = onEdit, onExpandEdit = onExpandEdit,
@@ -250,7 +251,7 @@ fun MessageList(
         innerPadding = innerPadding, contentTopInset = contentTopInset,
         listAnchor = listAnchor, touchFlag = touchFlag,
         followState = followState, probeSlot = probeSlot, positions = positions,
-        splitSpacing = restoredSlices.isNotEmpty(),
+        rows = rows, coldTail = coldTail,
         hasOlder = hasOlder, hasNewer = newerCount > 0, loadingOlder = loadingOlder, onLoadPage = onLoadPage,
         onWarmPages = { earlier ->
             onWarmPages(earlier)

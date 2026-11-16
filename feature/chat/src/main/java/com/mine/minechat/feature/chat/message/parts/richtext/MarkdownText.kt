@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.mine.minechat.feature.chat.message.LocalBodyPaging
 import com.mine.minechat.feature.chat.message.LocalReadBodySlice
 import com.mine.minechat.feature.chat.message.LocalReadPart
@@ -73,22 +72,24 @@ fun MarkdownText(
                 modifier = modifier,
             )
         } else {
+            val part = LocalReadPart.current
+            val slice = LocalReadBodySlice.current?.takeIf { part?.part == it.part }
             val artifact = rememberMarkdownArtifact(content, latexEnabled, bodyStreaming, parseInBackground)
             if (artifact == null) {
                 val text = if (paginate && !bodyStreaming) content.take(UncachedBodyPreviewChars) else content
-                Text(text = text, color = color, style = style, modifier = modifier)
+                if (slice == null || slice.range.first == 0) {
+                    Text(text = text, color = color, style = style, modifier = modifier)
+                }
                 return@ProvideTextStyle
             }
             // #40 HTML 空白语义：块距全走样式（12dp ≈ 半行高），空白行字符不再供给间距；纯空白节点不产出组合件。
-            Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(MarkdownBlockGap)) {
                 CompositionLocalProvider(
                     LocalRichBlockOrdinals provides artifact.preOrdinals,
                     LocalRichNodeIndex provides artifact.nodeIndex,
                     LocalMarkdownArtifact provides artifact,
                 ) {
                     val blocks = artifact.blocks
-                    val part = LocalReadPart.current
-                    val slice = LocalReadBodySlice.current?.takeIf { part?.part == it.block.part }
                     if (slice != null) {
                         RestoredMarkdownSection(artifact, slice, hazeState, htmlEnabled)
                         return@CompositionLocalProvider

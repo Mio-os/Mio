@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 
-private const val PagePrefetchItems = 6
+private const val PagePrefetchMessages = 6
 
 internal class PageScrollIntent {
     var direction: Int = 0
@@ -49,6 +49,7 @@ internal class PageScrollIntent {
 @Composable
 internal fun rememberPageScroll(
     state: LazyListState,
+    rows: List<MessageReadRow>,
     hasOlder: Boolean,
     hasNewer: Boolean,
     onLoadPage: (Boolean) -> Unit,
@@ -60,6 +61,7 @@ internal fun rememberPageScroll(
     val newer by rememberUpdatedState(hasNewer)
     val load by rememberUpdatedState(onLoadPage)
     val warm by rememberUpdatedState(onWarmPages)
+    val latestRows by rememberUpdatedState(rows)
     val scope = rememberCoroutineScope()
     return remember(state, touch, body) {
         object : NestedScrollConnection {
@@ -95,14 +97,18 @@ internal fun rememberPageScroll(
                 val first = layout.visibleItemsInfo.firstOrNull() ?: return Offset.Zero
                 val last = layout.visibleItemsInfo.last()
                 val viewport = layout.viewportEndOffset - layout.viewportStartOffset
-                val nearStart = first.index <= PagePrefetchItems &&
-                    (first.index > 0 || layout.viewportStartOffset - first.offset <= viewport)
-                val untilEnd = layout.totalItemsCount - 1 - last.index
-                val nearEnd = untilEnd <= PagePrefetchItems &&
-                    (untilEnd > 0 || last.offset + last.size - layout.viewportEndOffset <= viewport)
+                val shown = latestRows
+                val firstMessage = shown.getOrNull(first.index)?.index ?: return Offset.Zero
+                val lastMessage = shown.getOrNull(last.index)?.index ?: return Offset.Zero
+                val nearStart = firstMessage in 1..PagePrefetchMessages ||
+                    first.index == 0 && layout.viewportStartOffset - first.offset <= viewport
+                val untilEnd = shown.last().index - lastMessage
+                val nearEnd = untilEnd in 1..PagePrefetchMessages ||
+                    last.index == shown.lastIndex && last.offset + last.size - layout.viewportEndOffset <= viewport
                 val bodyEdge = body.nearest(earlier)
                 val sessionEdge = if (earlier) older && nearStart else newer && nearEnd
                 if ((bodyEdge != null || sessionEdge) && intent.takePage()) {
+                    ChatScrollProbe.ev("page", "body=${bodyEdge != null} earlier=$earlier")
                     scope.launch {
                         yield()
                         if (bodyEdge != null) bodyEdge.load() else load(earlier)

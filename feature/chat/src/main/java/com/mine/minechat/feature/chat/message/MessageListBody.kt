@@ -1,6 +1,5 @@
 package com.mine.minechat.feature.chat.message
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -8,12 +7,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
@@ -38,7 +40,8 @@ internal fun MessageListBody(
     modifier: Modifier = Modifier,
     contentTopInset: Dp = 0.dp,
     positions: BodyReadPositions,
-    splitSpacing: Boolean,
+    rows: List<MessageReadRow>,
+    coldTail: Boolean,
     hasOlder: Boolean = false,
     hasNewer: Boolean = false,
     loadingOlder: Boolean = false,
@@ -47,7 +50,12 @@ internal fun MessageListBody(
     content: LazyListScope.() -> Unit,
 ) {
     val bodyPages = remember(positions) { BodyPagingEdges(positions) }
-    val paging = rememberPageScroll(listState, hasOlder, hasNewer, onLoadPage, onWarmPages, touchFlag, bodyPages)
+    val paging = rememberPageScroll(listState, rows, hasOlder, hasNewer, onLoadPage, onWarmPages, touchFlag, bodyPages)
+    val placed = remember(listState) { mutableStateOf(false) }
+    val cacheEnabled = placed.value
+    val cacheWindow = remember(cacheEnabled) {
+        LazyLayoutCacheWindow(aheadFraction = 0.5f, behindFraction = 0.2f, isNonScrollCachingEnabled = cacheEnabled)
+    }
     val latexMeasurer = rememberLatexInlineMeasurer()
     // 取证（随全局 ProbeGate）：jank 心跳 + Body 重组标记（判「content lambda 是否换新实例」）
     ChatScrollJankTickerHost(probeSlot)
@@ -61,20 +69,33 @@ internal fun MessageListBody(
         ) {
             LazyColumn(
                 state = listState,
+                cacheWindow = cacheWindow,
                 modifier = Modifier
                     .fillMaxSize()
                     // 纯被动触摸标志：手指在屏时程序钉底一律不发（Initial pass、零消费，不抢手势）
                     .trackListTouch(touchFlag)
                     .nestedScroll(paging)
                     .padding(top = innerPadding.calculateTopPadding())
-                    .onGloballyPositioned { positions.viewport = it },
+                    .layout { measurable, constraints ->
+                        // Let the actual first measure resolve the oversized tail offset. In the
+                        // predictive pass it would become an animated scroll correction.
+                        if (isLookingAhead && coldTail && !placed.value) {
+                            layout(constraints.maxWidth, constraints.maxHeight) {}
+                        } else {
+                            val list = measurable.measure(constraints)
+                            layout(list.width, list.height) { list.placeRelative(0, 0) }
+                        }
+                    }
+                    .onGloballyPositioned {
+                        positions.viewport = it
+                        if (listState.layoutInfo.totalItemsCount > 0) placed.value = true
+                    },
                 contentPadding = PaddingValues(
                     start = Dimens.spacingL,
                     end = Dimens.spacingL,
                     top = Dimens.spacingL + contentTopInset,
                     bottom = bottomAnchorPadding(innerPadding),
                 ),
-                verticalArrangement = if (splitSpacing) Arrangement.Top else Arrangement.spacedBy(Dimens.spacingM, Alignment.Top),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 content = content,
             )

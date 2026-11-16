@@ -31,6 +31,7 @@ import com.mine.minechat.core.model.FlowExecutionStatus
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
 import com.mine.minechat.feature.chat.message.LocalReadBodySlice
 import com.mine.minechat.feature.chat.message.LocalReadPart
+import com.mine.minechat.feature.chat.message.LocalHistoryBodyPages
 import com.mine.minechat.feature.chat.message.ReadPart
 import com.mine.minechat.feature.chat.message.ReadSlice
 import com.mine.minechat.feature.chat.message.trackReadBlock
@@ -38,6 +39,8 @@ import com.mine.minechat.feature.chat.message.StreamEntryBudget
 import com.mine.minechat.feature.chat.message.UserBodyBubble
 import com.mine.minechat.feature.chat.message.streamEntry
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.ProvideRichContentContext
+import com.mine.minechat.feature.chat.message.parts.richtext.BodyLoadMoreRow
+import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownBlockGap
 import com.mine.minechat.feature.chat.message.parts.respectMessageSurface
 import org.koin.compose.koinInject
 
@@ -92,10 +95,11 @@ internal fun BubbleParts(
     val streaming = LocalBodyStreaming.current || flowRun?.status == FlowExecutionStatus.RUNNING
     val slice = LocalReadBodySlice.current
     val section = slice?.section
+    val history = LocalHistoryBodyPages.current
     val visibleBlocks = remember(blocks, slice) {
         val visible = blocks.filter { it.isVisibleAssistantBlock() }
         if (slice == null) visible else {
-            val index = visible.indexOfFirst { it.readPartIndex == slice.block.part }
+            val index = visible.indexOfFirst { it.readPartIndex == slice.part }
             if (index < 0) emptyList() else when (slice.section) {
                 ReadSlice.Head -> visible.take(index)
                 ReadSlice.Body -> listOf(visible[index])
@@ -121,18 +125,33 @@ internal fun BubbleParts(
     } else {
         null
     }
+    val surfaceModifier = if (section == null) modifier else modifier.fillMaxWidth()
     Surface(
         shape = shape,
         // 填充/描边全由 Modifier.surface 收口，Surface 只做壳（同旧气泡写法）
         color = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = (if (section == null) modifier else modifier.fillMaxWidth()).surface(style, shape, haze),
+        modifier = surfaceModifier.surface(
+            style, shape, haze,
+            openTop = section != null && section != ReadSlice.Head,
+            openBottom = section != null && section != ReadSlice.Tail,
+        ),
     ) {
         // 垂直内边距在气泡首次生成时一起长出，后续新块不再动已有块的几何。
         Column(Modifier.padding(horizontal = Dimens.spacingM)) {
             if (section == null || section == ReadSlice.Head) BubbleVerticalInset(streaming)
             val replyImage = renderParts.lastOrNull { it is ChatMessagePart.Image && it.isReplyImage() } as? ChatMessagePart.Image
+            if (history != null && section == ReadSlice.Tail && visibleBlocks.isNotEmpty()) {
+                Spacer(Modifier.height(BubbleBlockSpacing))
+            }
             AssistantBlocks(visibleBlocks, config, messageId, flowRun, streaming, a2uiHost, a2uiOrdinals)
+            if (history != null && section == ReadSlice.Head && (visibleBlocks.isNotEmpty() || flowRun != null)) {
+                Spacer(Modifier.height(BubbleBlockSpacing))
+            }
+            if (history != null && section == ReadSlice.LoadAfter) {
+                Spacer(Modifier.height(MarkdownBlockGap))
+                BodyLoadMoreRow(history.remaining, autoPrefetch = true, onLoad = history::loadNext)
+            }
             if (section == null || section == ReadSlice.Tail) {
                 ReplyImageAttachment(replyImage, topSpacing = BubbleBlockSpacing)
                 BubbleVerticalInset(streaming)

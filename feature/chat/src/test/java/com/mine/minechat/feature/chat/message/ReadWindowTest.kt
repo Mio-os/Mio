@@ -24,12 +24,25 @@ class ReadWindowTest {
         val block = SavedBodyBlock(2, 80, 36, 400, 1f, 2f)
         val pages = RestoredBodyPages(block, 180, IntArray(181) { it * 1000 })
         val first = pages.slices().filter { it.section == ReadSlice.Body }.map { it.range }
-        assertEquals(listOf(60..79, 80..80, 81..100), first)
+        assertEquals((60..100).toList(), first.flatMap { it.toList() })
+        assertTrue(first.all { it.last - it.first < 4 })
+        assertEquals(80..80, pages.slices().single { it.restore == block }.range)
         pages.attach(earlier = true, range = pages.availableRange(earlier = true, boundary = 60))
         pages.attach(earlier = false, range = pages.availableRange(earlier = false, boundary = 101))
         val filled = pages.slices().filter { it.section == ReadSlice.Body }.map { it.range }
-        assertEquals(listOf(40..59, 60..79, 80..80, 81..100, 101..120), filled)
+        assertEquals((40..120).toList(), filled.flatMap { it.toList() })
         assertTrue(filled.containsAll(first))
+    }
+
+    @Test
+    fun historyPagesKeepTheOldRowsWhenTheirLastGroupIsPartial() {
+        val pages = HistoryBodyPages(0, 22, IntArray(23) { it * 3_000 })
+        val first = pages.slices().filter { it.section == ReadSlice.Body }
+        assertEquals(listOf(0..3, 4..5), first.map { it.range })
+        pages.loadNext()
+        val next = pages.slices().filter { it.section == ReadSlice.Body }
+        assertEquals(first, next.take(first.size))
+        assertEquals((0..11).toList(), next.flatMap { it.range.toList() })
     }
 
     @Test

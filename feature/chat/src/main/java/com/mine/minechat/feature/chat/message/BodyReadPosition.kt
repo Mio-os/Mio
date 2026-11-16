@@ -81,7 +81,6 @@ internal fun rememberReadExpansion(ordinal: Int, expanded: Boolean) {
 @Composable
 internal fun restoredExpansion(ordinal: Int): Boolean? {
     val part = LocalReadPart.current ?: return null
-    val slice = LocalReadBodySlice.current ?: return null
-    if (slice.section != ReadSlice.Body || part.part != slice.block.part || slice.block.ordinal != ordinal) return null
-    return slice.block.expanded
+    val block = LocalReadBodySlice.current?.restore ?: return null
+    return block.expanded.takeIf { part.part == block.part && ordinal == block.ordinal }
 }

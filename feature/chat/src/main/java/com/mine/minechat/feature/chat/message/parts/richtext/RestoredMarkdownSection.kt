@@ -9,7 +9,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.feature.chat.message.ReadBodySlice
 import dev.chrisbanes.haze.HazeState
 
-private val RestoredParagraphGap = 12.dp
+internal val MarkdownBlockGap = 12.dp
 
 @Composable
 internal fun RestoredMarkdownSection(
@@ -19,9 +19,9 @@ internal fun RestoredMarkdownSection(
     htmlEnabled: Boolean,
 ) {
     if (slice.range.isEmpty() || slice.range.first < 0) return
-    val top = if (slice.range.first > slice.block.ordinal) RestoredParagraphGap else 0.dp
-    val bottom = if (slice.range.last < slice.block.ordinal) RestoredParagraphGap else 0.dp
-    Column(Modifier.padding(top = top, bottom = bottom), verticalArrangement = Arrangement.spacedBy(RestoredParagraphGap)) {
+    val top = if (slice.range.first > 0 && slice.restore == null && !slice.beforeAnchor) MarkdownBlockGap else 0.dp
+    val bottom = if (slice.beforeAnchor) MarkdownBlockGap else 0.dp
+    Column(Modifier.padding(top = top, bottom = bottom), verticalArrangement = Arrangement.spacedBy(MarkdownBlockGap)) {
         for (index in slice.range.first..slice.range.last.coerceAtMost(artifact.blocks.lastIndex)) {
             ReadableMarkdownBlock(artifact, index, hazeState, htmlEnabled)
         }

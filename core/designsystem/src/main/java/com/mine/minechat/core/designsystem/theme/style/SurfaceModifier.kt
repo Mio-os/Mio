@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -12,7 +13,11 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeInput
@@ -24,7 +29,13 @@ import kotlin.math.sin
 
 // 表面渲染唯一收口：按 SurfaceStyle 装配「投影 + 填充 + 描边」，组件不得手拼三件套。
 // Glass = clip 后 hazeBlur（无采样源降级平涂）；Grain = clip + 同层两笔；Solid = background 自带形状
-fun Modifier.surface(style: SurfaceStyle, shape: Shape, hazeState: HazeState? = null): Modifier {
+fun Modifier.surface(
+    style: SurfaceStyle,
+    shape: Shape,
+    hazeState: HazeState? = null,
+    openTop: Boolean = false,
+    openBottom: Boolean = false,
+): Modifier {
     val fill: Modifier = when (val f = style.fill) {
         is SurfaceFill.Glass -> {
             val haze = hazeState
@@ -74,8 +85,32 @@ fun Modifier.surface(style: SurfaceStyle, shape: Shape, hazeState: HazeState? = 
         is SurfaceFill.Solid -> Modifier.background(f.color, shape)
     }
     val elevation = if (style.elevation > 0.dp) Modifier.shadow(style.elevation, shape) else Modifier
-    val stroke = style.stroke?.let { Modifier.border(it.width, it.color, shape) } ?: Modifier
+    val stroke = style.stroke?.let {
+        if (openTop || openBottom) Modifier.segmentStroke(it, shape, openTop, openBottom)
+        else Modifier.border(it.width, it.color, shape)
+    } ?: Modifier
     return this.then(elevation).then(fill).then(stroke)
+}
+
+// The outline extends past open edges, leaving only the sides and any exterior rounded end.
+private fun Modifier.segmentStroke(
+    stroke: SurfaceStroke,
+    shape: Shape,
+    openTop: Boolean,
+    openBottom: Boolean,
+): Modifier = drawWithCache {
+    val width = stroke.width.toPx().coerceAtLeast(1f)
+    val inset = width / 2f
+    val above = if (openTop) width else 0f
+    val below = if (openBottom) width else 0f
+    val outlineSize = Size((size.width - width).coerceAtLeast(0f), (size.height - width + above + below).coerceAtLeast(0f))
+    val outline = shape.createOutline(outlineSize, layoutDirection, this)
+    onDrawWithContent {
+        drawContent()
+        clipRect {
+            translate(inset, inset - above) { drawOutline(outline, stroke.color, style = Stroke(width)) }
+        }
+    }
 }
 
 // 渐变端点（CSS 语义角度：0° = 左→右、90° = 上→下）：以节点中心对称张成
