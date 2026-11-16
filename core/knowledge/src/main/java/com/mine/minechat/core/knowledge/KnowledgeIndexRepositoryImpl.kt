@@ -14,9 +14,11 @@ import com.mine.minechat.core.knowledge.db.KnowledgeDatabase
 import com.mine.minechat.core.knowledge.entity.KnowledgeChunkEntity
 import com.mine.minechat.core.knowledge.entity.KnowledgeDocumentEntity
 import com.mine.minechat.core.knowledge.entity.KnowledgeDocumentSourcePartEntity
-import com.mine.minechat.core.knowledge.search.Cosine
 import com.mine.minechat.core.knowledge.search.EmbeddingCodec
 import com.mine.minechat.core.knowledge.search.QueryVectorCache
+import com.mine.minechat.core.knowledge.search.VectorCandidateSearch
+import com.mine.minechat.core.knowledge.search.ann.AnnIndexStore
+import com.mine.minechat.core.knowledge.search.ann.VectorBucket
 import com.mine.minechat.core.knowledge.search.topKByScore
 import com.mine.minechat.core.model.KnowledgeBase
 import com.mine.minechat.core.model.KnowledgeDocument
@@ -33,18 +35,20 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 
 // 知识库索引实现：入库 = 抽取→切块落库→分批 embed→READY/FAILED；检索 = embed(query 带缓存)→SQL 内
-// 过滤候选→暴力余弦→阈值→粗排→可选 /rerank 精排（失败降级）→topK，返回命中 + 诊断统计。
+// 过滤候选→分批精确扫描或 ANN 召回后精确打分→阈值→可选 /rerank→topK。
 // 聊天链路零异常：检索的查询向量化失败向上抛，由工具层接住转错误文本。
-class KnowledgeIndexRepositoryImpl(
+internal class KnowledgeIndexRepositoryImpl(
     private val db: KnowledgeDatabase,
     private val embeddingRepo: EmbeddingRepository,
     private val rerankRepo: RerankRepository,
     private val modelRepo: ModelRepository,
     private val providerRepo: ProviderRepository,
+    private val ann: AnnIndexStore? = null,
 ) : KnowledgeIndexRepository {
     private val kbDao = db.knowledgeBaseDao()
     private val docDao = db.knowledgeDocumentDao()
     private val chunkDao = db.knowledgeChunkDao()
+    private val vectorSearch = VectorCandidateSearch(db, ann)
 
     override fun documents(kbId: String): Flow<List<KnowledgeDocument>> =
         docDao.observeByKb(kbId).map { list -> list.map { it.toDomain() } }
@@ -115,7 +119,14 @@ class KnowledgeIndexRepositoryImpl(
         if (doc.chunkCount > 0) embedDocument(doc.kbId, docId)
     }
 
-    override suspend fun deleteDocument(docId: String) = docDao.delete(docId)
+    override suspend fun deleteDocument(docId: String) {
+        val kbId = docDao.getById(docId)?.kbId ?: return
+        mutateVectors(kbId) { docDao.delete(docId) }
+    }
+
+    private suspend fun mutateVectors(kbId: String, write: suspend () -> Unit) {
+        if (ann == null) write() else ann.mutate(kbId, write)
+    }
 
     private suspend fun embedDocument(kbId: String, docId: String) {
         indexDocument(docId, pendingOnly = true) { chunks ->
@@ -154,9 +165,13 @@ class KnowledgeIndexRepositoryImpl(
             // /embeddings 请求体用 wire 名；chunk.model 存库主键用于陈旧比对。
             val vectors = embeddingRepo.embed(provider, model.wireId, batch.map { it.text }, kb.dimensions)
             if (vectors.size != batch.size) error("嵌入返回向量数(${vectors.size})与文本数(${batch.size})不符")
-            batch.forEachIndexed { i, chunk ->
-                val v = vectors[i]
-                chunkDao.updateEmbedding(chunk.id, EmbeddingCodec.encode(v), model.id, v.size)
+            mutateVectors(kb.id) {
+                db.withTransaction {
+                    batch.forEachIndexed { i, chunk ->
+                        val v = vectors[i]
+                        chunkDao.updateEmbedding(chunk.id, EmbeddingCodec.encode(v), model.id, v.size)
+                    }
+                }
             }
         }
     }
@@ -194,22 +209,16 @@ class KnowledgeIndexRepositoryImpl(
         val (model, provider) = resolveEmbedding(kb)
         val queryVector = queryVector(kb, provider, model, query)
         val embeddedCount = chunkDao.countEmbedded(kb.id)
-        // 候选 = 本库已向量且 model/dim 与当前配置一致的块（过滤已下推到 SQL）。
-        val candidates = chunkDao.getCandidateVectors(kb.id, model.id, queryVector.size)
-        val queryNorm = Cosine.norm(queryVector)
-        val scored = withContext(Dispatchers.Default) {
-            candidates.mapNotNull { row ->
-                val bytes = row.embedding ?: return@mapNotNull null
-                row.id to Cosine.similarityPrepared(queryVector, queryNorm, EmbeddingCodec.decode(bytes))
-            }
+        val bucket = VectorBucket(kb.id, model.id, queryVector.size)
+        val rankedVectors = vectorSearch.rank(bucket, queryVector, kb.topK * COARSE_FACTOR, kb.threshold)
+        val coarse = rankedVectors.candidates
+        if (coarse.isEmpty()) {
+            return KnowledgeSearchResult(
+                embeddedCount = embeddedCount,
+                candidateCount = rankedVectors.count,
+                bestScore = rankedVectors.bestScore,
+            )
         }
-        val best = scored.maxOfOrNull { it.second }
-        val passed = scored.filter { it.second >= kb.threshold }
-        if (passed.isEmpty()) {
-            // 空表带诊断统计返回（区分：无已向量块 / 全部陈旧 / 全部低于阈值）。
-            return KnowledgeSearchResult(embeddedCount = embeddedCount, candidateCount = candidates.size, bestScore = best)
-        }
-        val coarse = passed.topKByScore(kb.topK * COARSE_FACTOR)
         // 正文只为可能进结果集的块取一次：精排开 ⇒ 粗排池；关 ⇒ 终选 topK。
         val rerankOn = kb.rerankModelId.isNotBlank()
         val pool = if (rerankOn) coarse else coarse.topKByScore(kb.topK)
@@ -224,8 +233,8 @@ class KnowledgeIndexRepositoryImpl(
                 KnowledgeSearchHit(chunkId = chunk.id, docName = name, text = chunk.text, score = score)
             },
             embeddedCount = embeddedCount,
-            candidateCount = candidates.size,
-            bestScore = best,
+            candidateCount = rankedVectors.count,
+            bestScore = rankedVectors.bestScore,
         )
     }
 

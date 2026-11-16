@@ -21,13 +21,20 @@ interface KnowledgeChunkDao {
     @Query("SELECT * FROM knowledge_chunk WHERE doc_id = :docId AND embedding IS NULL")
     suspend fun getPendingByDoc(docId: String): List<KnowledgeChunkEntity>
 
-    // 检索候选投影读取：只取 id+向量，「已向量且 model/dim 与当前配置一致」的过滤下推到 SQL。
-    // 不给 model/dim 加索引：那会改 schema 触发 destructive 重建，已付费的向量全丢，不值。
+    @Query("SELECT COUNT(*) FROM knowledge_chunk WHERE " + CANDIDATE_FILTER)
+    suspend fun countCandidates(kbId: String, model: String, dim: Int): Int
+
     @Query(
-        "SELECT id, embedding FROM knowledge_chunk WHERE kb_id = :kbId " +
-            "AND embedding IS NOT NULL AND model = :model AND dim = :dim"
+        "SELECT rowid AS rowId, id, embedding FROM knowledge_chunk WHERE " +
+            CANDIDATE_FILTER + " AND rowid > :after ORDER BY rowid LIMIT :limit"
     )
-    suspend fun getCandidateVectors(kbId: String, model: String, dim: Int): List<ChunkVectorRow>
+    suspend fun getCandidatePage(kbId: String, model: String, dim: Int, after: Long, limit: Int): List<ChunkVectorRow>
+
+    @Query(
+        "SELECT rowid AS rowId, id, embedding FROM knowledge_chunk WHERE " +
+            CANDIDATE_FILTER + " AND rowid IN (:rowIds)"
+    )
+    suspend fun getCandidatesByRowId(kbId: String, model: String, dim: Int, rowIds: LongArray): List<ChunkVectorRow>
 
     // 某库已向量块数（检索诊断统计，只数行不载 BLOB）。
     @Query("SELECT COUNT(*) FROM knowledge_chunk WHERE kb_id = :kbId AND embedding IS NOT NULL")
@@ -57,10 +64,14 @@ interface KnowledgeChunkDao {
 
 }
 
-// 检索候选投影行：只带打分需要的 id + 向量两列。
+private const val CANDIDATE_FILTER =
+    "kb_id = :kbId AND embedding IS NOT NULL AND model = :model AND dim = :dim"
+
+// rowid 是当前数据库的索引键。内容身份仍用文档块 UUID。
 class ChunkVectorRow(
+    val rowId: Long,
     val id: String,
-    val embedding: ByteArray?,
+    val embedding: ByteArray,
 )
 
 // 命中块正文投影行。

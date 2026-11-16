@@ -1864,12 +1864,19 @@ MineChat/  (D:\Mine\MineChat)
 │   │           ├── PluginManifestTest.kt · manifest 契约 8 例：合法全字段 / 未知字段容忍 / id 非法拒 / 未知权限拒装 / 工具名非法缺描述拒 / 工具名重复拒 / 坏 JSON 可读 / inputSchema 透传
 │   │           ├── PluginManagerTest.kt · 管理器契约 12 例：合法安装落地 / 缺工具函数拒装（干跑在场检查）/ 语法坏拒装 / 撞现役名拒装 / 停用下架且状态跨实例持久 / 卸载清场 / zip 暂存到授权安装 / zip-slip 条目拒收 / 生成区扫描收候选且带 env 名 / 生成区安装保留源目录（重装即升级）/ 生成区坏 manifest 跳过 / 无生成区根扫描恒空
 │   │           └── PluginToolTest.kt · 插件工具契约 6 例：JS 函数收参返回文本 / 定义面（PLUGIN 源 + ASK + group=插件 id）/ 声明 http 桥可见 / 未声明桥不可见 / 脚本错误转 ❌ / 无返回值占位文本
-│   ├── knowledge/                   · 知识库引擎（RAG 形态 A；Android library · 依赖 core:domain + core:model + Room/ksp；独立 knowledge.db 保存库、文档、原文与索引，按预览期策略升版清库；设计档案 design/功能/RAG检索/方案.md v3.1，零隐式注入纪律见 core/knowledge/CLAUDE.md）
+│   ├── knowledge/                   · 知识库引擎，Room 持有原文与向量，USearch 管理可重建 ANN 缓存。
 │   │   ├── CLAUDE.md               · 模块铁律（子目录记忆文件，进入本目录自动加载：独立桶不碰主库/destructive 有意为之/唯一暴露面 search_knowledge 零隐式注入/形态 B 未实施须明令/工具不抛异常/依赖边界/单测门）
-│   │   ├── build.gradle.kts        · [构建配置·不展开]（room.schemaLocation → schemas/；JVM 单测 jupiter 三件套）
+│   │   ├── build.gradle.kts        · Room 与单测配置，NDK/CMake 构建 USearch JNI。
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
 │   │   ├── schemas/com.mine.minechat.core.knowledge.db.KnowledgeDatabase/1.json · Room schema 导出（version=1）
 │   │   ├── schemas/com.mine.minechat.core.knowledge.db.KnowledgeDatabase/2.json · Room schema 导出，包含原文分段表。
+│   │   ├── NOTICE.md               · USearch 源码、校验和、许可证及 Android 构建溯源。
+│   │   ├── consumer-rules.pro      · 保留 USearch JNI 绑定类与方法。
+│   │   ├── src/main/assets/LICENSES/USearch-Apache-2.0.txt · 随包的上游许可证。
+│   │   ├── src/main/cpp/
+│   │   │   ├── CMakeLists.txt      · 校验源码归档，编译 Android USearch 共享库。
+│   │   │   ├── usearch_jni.cpp     · USearch C 接口的 JNI 封装。
+│   │   │   └── vendor/usearch-2.26.6.zip · 固定版本的上游源码归档。
 │   │   ├── src/main/java/com/mine/minechat/core/knowledge/
 │   │   │   ├── entity/             · 库、文档、原文分段和索引块四实体。
 │   │   │   │   ├── KnowledgeBaseEntity.kt · 库实体（knowledge_base：id/name + 检索配置五列 embedding_model_id/rerank_model_id/top_k/threshold/dimensions(NULL=不传)/created_at；嵌入/排序模型为主库软引用 id）
@@ -1879,21 +1886,25 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── dao/                · 三 DAO
 │   │   │   │   ├── KnowledgeBaseDao.kt · 库 DAO（observeAll 创建序倒排流/getById/upsert/delete——级联删文档+块由 FK 承担）
 │   │   │   │   ├── KnowledgeDocumentDao.kt · 文档列表与原文分段读写、重命名、索引状态更新及级联删除。
-│   │   │   │   └── KnowledgeChunkDao.kt · 块 DAO（insertAll/getByDoc/getPendingByDoc/getCandidateVectors 检索候选（投影两列，model/dim 过滤下推 SQL；⚠ 不得给 model/dim 加索引——改 schema ⇒ destructive 重建 ⇒ 已付费向量全丢）/countEmbedded/getTextsByIds 进池块取正文（IN 按 900 分块）/firstEmbedded/updateEmbedding 等；两投影类）
+│   │   │   │   └── KnowledgeChunkDao.kt · 切块与向量写入，按库、模型及维度计数，按 rowid 分页和回表。
 │   │   │   ├── db/KnowledgeDatabase.kt · 独立 knowledge.db。四表，文档级联删除原文和切块。
 │   │   │   ├── chunk/Chunker.kt · 文本切块（纯函数 JVM 可测，方案 §6.3：换行归一 CRLF/CR→LF → 空行切段 → 段落边界优先拼块（空行连接，800 字上限）→ 单段超长硬滑窗（窗宽 chunkSize/步长 chunkSize-overlap=640，重叠 160 保上下文）；空白文本空表）
 │   │   │   ├── chunk/DocParser.kt · UTF-8 解码与文件索引的空白内容校验。
 │   │   │   ├── search/Cosine.kt · 余弦相似度（纯函数：维度不一致/空向量/零范数一律 0f 防御不抛）+ topKByScore 得分降序取前 k（万级块全排几十毫秒，零 ANN/零 native）+ norm(v)/similarityPrepared(a, aNorm, b)（查询范数每轮只算一次，单循环同求点积与候选范数，求和顺序与 similarity 逐字相同⇒浮点逐比特一致，SearchMathTest 以 toRawBits() 断言）
 │   │   │   ├── search/QueryVectorCache.kt · RAG 查询向量缓存（internal：TTL 600s/cap 16，时钟可注入纯 JVM 可测；⚠ 键必须含完整 query 全文、不得用哈希——碰撞会静默端上另一句 query 的向量，结果错且零报错；返回数组只读；过期即取即删、超帽先清过期再丢最早；core:network ModelListCache 的孪生件，两份 KDoc 互相指名、刻意不抽公共基类）
 │   │   │   ├── search/EmbeddingCodec.kt · 向量 ↔ BLOB 编解码（小端 4B/维，Room ByteArray 列进出各一次）
+│   │   │   ├── search/VectorCandidateSearch.kt · 同一快照下分批精确评分，或 ANN 召回后精确重排。
+│   │   │   ├── search/ann/AnnIndexStore.kt · 索引分组、后台构建、持久化、mmap 复用和写入失效。
+│   │   │   ├── search/ann/USearchJni.kt · USearch 引擎与索引句柄封装。
 │   │   │   ├── tool/KnowledgeTool.kt · search_knowledge 工具（RAG 唯一暴露面，方案 §8 契约：运行时经 resolveSessionRuntime（call.sessionId 显式传参）读本次生成所属会话 config.knowledgeBaseId → 库配置（无会话才回退助手），零管线改动；未绑定/库已删/未配嵌入模型/检索失败一律返回可读错误文本而非异常，空结果按诊断统计三分文案（无已向量块/全部陈旧待重建/低于阈值附最高分），模型可转述引导；R1 红线结果只走 Tool.invoke 文本通道回炉；knowledgeTools() 聚合供 app DI 与 moegirlTools 汇合）
 │   │   │   ├── KnowledgeMappers.kt · 实体↔领域模型映射（桶内私有 internal，同 core:repository Mappers 套路）
-│   │   │   ├── KnowledgeBaseRepositoryImpl.kt · KnowledgeBaseRepository 实现（委托 KnowledgeBaseDao + 映射）
-│   │   │   ├── KnowledgeIndexRepositoryImpl.kt · 文档与原文存取，分批写向量，向量检索及可选精排。
+│   │   │   ├── KnowledgeBaseRepositoryImpl.kt · 库配置读写，删库同步清除 ANN。
+│   │   │   ├── KnowledgeIndexRepositoryImpl.kt · 文档、原文、向量入库及检索。向量变化和文件删除同步清除 ANN。
 │   │   │   └── di/KnowledgeModule.kt · knowledgeModule：Room 实例（fallbackToDestructiveMigration）+ 3 DAO 单例 + KnowledgeBase/IndexRepository 两 domain 接口绑定（Embedding/Rerank 客户端在 core:network networkModule）
 │   │   └── src/test/java/com/mine/minechat/core/knowledge/
 │   │       ├── chunk/ChunkerTest.kt · 切块单测 6 例（空白文本空表/短段落空行连接合并/段落边界封块/超长单段滑窗重叠（步长 8 三窗）/CRLF·CR 归一/不产空白块）
-│   │       ├── KnowledgeDocumentLifecycleTest.kt · Room 原文保真、重命名、检索与级联删除，覆盖索引响应晚于删除。
+│   │       ├── KnowledgeDocumentLifecycleTest.kt · Room 原文、精确分页、并发删除与索引清理回归。
+│   │       ├── search/AnnIndexStoreTest.kt · 缓存复用、失效期间取消构建及数据库替换回归。
 │   │       ├── search/SearchMathTest.kt · 检索数学件单测 9 例（同向余弦 1·正交 0·反向 -1/维度不一致·空向量·零范数防御 0f/topK 降序截断/编解码往返无损/DocParser 去 BOM+空白抛可读异常/similarityPrepared 与 similarity 200 组随机 64 维向量逐比特相同（toRawBits()，非近似断言）/防御语义对齐/L2 范数值）
 │   │       └── search/QueryVectorCacheTest.kt · 查询向量缓存单测 5 例（未过期命中同一实例 / **键含问句全文而不是哈希** / 封顶后丢取得最早的一条 / 封顶时优先清过期项而不是丢活条目 / 默认上限与默认时长即声明值）——判据写错全是**静默**的（只表现为「多打一次网络」或「端上别的 query 的向量」），故值一条测试
 │   ├── automation/                 · 自动化任务引擎（2026-11-09 通用任务系统重构：统一自动化 = 通用任务系统，记忆沉淀只是注册的一条 SYSTEM 任务；Android library · namespace com.mine.minechat.core.automation · 依赖 core:model/domain + coroutines/serialization/Koin）
@@ -2514,7 +2525,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   └── 富内容快照与激活实现.md · ★ 富内容成品实现现在时（2026-10-11 真机轮）：首帧生成链含稳定门 v2 常数 / vh=0 契约全档 / 快照仓与键 / 卡面三档 / 激活层终版 chrome 与刷新重截语义 / 文件汇点取证 / **瓶颈台账 12 条** / 待裁清单（门 v3 分级渐进 P0）；方案档案冻结不回改、修订以本文为准
 │   │   └── 性能/                    · 性能实现文档
 │   │       ├── 性能技术实现.md        · ★ 性能现状全景台账（保活并发 / 缓存五层 / 数据层 / 渲染滚动 / 启动 / 网络 / 构建包体 + 债务台账编号只增不删）
-│   │       └── 对拍/                  · 可复跑证据脚本（home_stats_agg_oracle.py 主页统计聚合对拍 · rag_candidate_oracle.py RAG 候选读取对拍）
+│   │       └── 对拍/                  · 主页统计、RAG 候选与 ANN 检索的可复跑基准。
 │   ├── 功能/                        · 功能档案区（每功能一目录；方案.md 六节模板，完工即冻结、永不回改；mining/ 取证工具、参照源码树与 zip 存档不列举）
 │   │   ├── BrowserUse/ · 网页控件观察和动作能力的设计档案。
 │   │   │   ├── 方案.md · WebView 会话、控件筛选、用户指认、编号执行和验收。
@@ -2539,7 +2550,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── 显示换肤通道v2/           · 显示换肤的性能与健壮性加固（方案.md = 拍板 D1–D10 + D3/D1 修订块〔异步化 / 预算与降级只在显示通道 / 编译缓存 / 宏快照〕；待办清单.md = 分家台账 = 全局 #21）
 │   │   ├── 正则宏求值/               · 正则替换串/trim 条目宏求值 + ST 替换回调全对齐（方案.md ★ 设计档案）
 │   │   ├── 编辑落库通道/             · runOnEdit 编辑落库：正则不落库 + 全文宏烘焙落库（方案.md ★ 设计档案）
-│   │   ├── RAG检索/                  · MineChat 原生 RAG 检索（方案.md ★ v3.1 定稿冻结：一期形态 A 已实施，零隐式注入；ANN方案.md 🔨 成稿待拍板：大库 HNSW 内存快照 + 门槛闸双路径，零 schema 零 native；待办清单.md = 分家台账 = 全局 #80）
+│   │   ├── RAG检索/                  · RAG 主方案、USearch ANN 方案及 #80 分家台账。
 │   │   ├── Home真换页/               · Home 由覆盖层改 nav3 一等路由页（方案.md ★ 实施档案）
 │   │   ├── 主页统计/                 · 主页统计面板 + 底部导航栏配色修正（方案.md ★ 设计方案）
 │   │   ├── 消息分页/                 · 消息时间线分页 ChainPager 页界策略（方案.md ★ 细化方案）
@@ -2629,7 +2640,7 @@ MineChat/  (D:\Mine\MineChat)
 │   └── filetree/                    · 文件树文档（本目录）
 │       └── FILETREE.md              · 本文件（项目文件树，当前态；镜像范围·档位·写体 = docs-rules.md §4）
 │
-├── .gitignore                     · 本地 git 忽略清单（根文件；政策 = ops.md §2 纯本地仓库：构建产物 .gradle/.kotlin/build、本机配置 local.properties、运行产物 out/、研究依赖 node_modules/、取证草稿 .tmp_probe/ 与 .dsh-tmp/、keystore 密钥一律不入库；.git 目录本身不进树——工具基建，同 .gradle 口径）
+├── .gitignore                     · 忽略本地构建、Gradle、Kotlin 和 CMake 缓存、签名配置及运行产物。
 │
 ├── build.gradle.kts                · 根构建脚本：plugins 声明 + `lineGate` 任务（行数门机械校验——第一方单 .kt >300 行硬失败抛 GradleException、`*Screen.kt` 200–300 行只 warn；扫 app/feature/core 三树跳 build/.gradle；豁免名册 = ops.md §4.1；不挂 check，手跑 `gradlew lineGate`；另注册 `qualityCheck` = lineGate + 全量 lint + 全量单测）；**2026-11-13 加 `popoverGate`（浮层收口门：DropdownMenu 必须与 AppPopover 同文件，core/designsystem/component/ 豁免；已并入 qualityCheck）**
 │
