@@ -20,11 +20,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.center
 import androidx.compose.ui.unit.toOffset
 import androidx.compose.ui.unit.dp
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
 import coil3.compose.SubcomposeAsyncImage
 import com.mine.minechat.core.designsystem.icon.AppIcons
 
@@ -40,14 +43,16 @@ private val PreviewErrorIconSize = 56.dp  // 失败态图片图标
 // 加载中/失败显示居中占位。
 @Composable
 internal fun ZoomablePreviewImage(
-    src: String,
+    model: Any,
     onSingleTap: () -> Unit,
     modifier: Modifier = Modifier,
+    imageLoader: ImageLoader = SingletonImageLoader.get(LocalContext.current),
 ) {
-    var scale by remember(src) { mutableFloatStateOf(1f) }
-    var offset by remember(src) { mutableStateOf(Offset.Zero) }
+    var scale by remember(model) { mutableFloatStateOf(1f) }
+    var offset by remember(model) { mutableStateOf(Offset.Zero) }
     SubcomposeAsyncImage(
-        model = src,
+        model = model,
+        imageLoader = imageLoader,
         contentDescription = null,
         contentScale = ContentScale.Fit,
         modifier = modifier
@@ -57,14 +62,14 @@ internal fun ZoomablePreviewImage(
                 translationX = offset.x
                 translationY = offset.y
             }
-            .pointerInput(src) {
+            .pointerInput(model) {
                 detectTransformGestures { _, pan, zoom, _ ->
                     scale = (scale * zoom).coerceIn(MinZoomScale, MaxZoomScale)
                     // pan 是本地坐标（放大 s 倍后被压缩 1/s），乘回屏幕像素才能图跟手走
                     offset = clampPan(offset + pan * scale, scale, size)
                 }
             }
-            .pointerInput(src) {
+            .pointerInput(model) {
                 detectTapGestures(
                     onTap = { onSingleTap() },
                     onDoubleTap = { tap ->
@@ -121,7 +126,7 @@ private fun clampPan(offset: Offset, scale: Float, size: IntSize): Offset {
 @Composable
 private fun ZoomablePreviewImagePreview() {
     ZoomablePreviewImage(
-        src = "https://storage.moegirl.org.cn/moegirl/commons/2/22/Moegirlpedia-logo.png",
+        model = "https://storage.moegirl.org.cn/moegirl/commons/2/22/Moegirlpedia-logo.png",
         onSingleTap = {},
         modifier = Modifier.fillMaxSize(),
     )

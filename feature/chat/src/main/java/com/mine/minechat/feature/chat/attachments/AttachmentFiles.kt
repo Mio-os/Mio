@@ -26,7 +26,7 @@ internal suspend fun savePastedText(context: Context, text: String): ChatMessage
             val fileName = "pasted_${System.currentTimeMillis()}.txt"
             val target = File(uploadDir(context), fileName)
             target.writeText(text, Charsets.UTF_8)
-            ChatMessagePart.Document(Uri.fromFile(target).toString(), fileName)
+            ChatMessagePart.Document(Uri.fromFile(target).toString(), fileName).also(::warmAttachmentMetadata)
         }.getOrNull()
     }
 
@@ -36,7 +36,7 @@ internal suspend fun importContentUri(context: Context, uri: Uri): ChatMessagePa
             val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
             val fileName = queryDisplayName(context, uri) ?: "file"
             val target = copyIntoUpload(context, uri, mime, fileName) ?: return@runCatching null
-            partOf(target, fileName)
+            partOf(target, fileName).also(::warmAttachmentMetadata)
         }.getOrNull()
     }
 
@@ -46,7 +46,8 @@ internal fun newCameraFile(context: Context): File =
 
 // 拍照回调：待拍文件校验通过即成为附件；空文件（取消/失败）返回 null 由调用方丢弃
 internal suspend fun cameraPart(file: File): ChatMessagePart? = withContext(Dispatchers.IO) {
-    if (!file.isFile || file.length() <= 0L) null else ChatMessagePart.Image(Uri.fromFile(file).toString())
+    if (!file.isFile || file.length() <= 0L) null
+    else ChatMessagePart.Image(Uri.fromFile(file).toString()).also(::warmAttachmentMetadata)
 }
 
 // 移除附件（长按删 chip / 拍完又取消）：只删真相目录里的文件（守卫只认 upload 目录）

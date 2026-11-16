@@ -65,8 +65,8 @@ internal fun BubbleParts(
                     ) {
                         when (val part = content.part) {
                             is ChatMessagePart.Text -> UserBodyBubble(part.content, config)
-                            is ChatMessagePart.Image -> ImageAttachment(part.url)
-                            is ChatMessagePart.Document -> DocumentAttachment(part.fileName)
+                            is ChatMessagePart.Image -> ImageAttachment(part.url, userAttachment = true)
+                            is ChatMessagePart.Document -> DocumentAttachment(part.url, part.fileName)
                             is ChatMessagePart.Summary -> SummaryBlock(part, config)
                             else -> Unit
                         }
@@ -147,7 +147,7 @@ private fun AssistantContentBlock(
                 htmlEnabled = config.htmlEnabled,
             )
             is ChatMessagePart.Image -> ImageAttachment(part.url)
-            is ChatMessagePart.Document -> DocumentAttachment(part.fileName)
+            is ChatMessagePart.Document -> DocumentAttachment(part.url, part.fileName)
             is ChatMessagePart.Summary -> SummaryBlock(part, config)
             is ChatMessagePart.WebSearch -> NativeSearchSources(part.report)
             is ChatMessagePart.Deliverable -> Unit

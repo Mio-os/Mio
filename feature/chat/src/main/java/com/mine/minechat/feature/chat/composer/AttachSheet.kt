@@ -23,7 +23,10 @@ import com.mine.minechat.feature.chat.attachments.discardPendingFile
 import com.mine.minechat.feature.chat.attachments.importContentUris
 import com.mine.minechat.feature.chat.attachments.listInAppFiles
 import com.mine.minechat.feature.chat.attachments.newCameraFile
+import com.mine.minechat.feature.chat.attachments.warmAttachmentMetadata
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 // 附件入口锚在胶囊：横向无焦点浮层；系统选择器与应用内文件选择沿用原选取流程。
@@ -63,8 +66,11 @@ internal fun AttachSheet(
             com.mine.minechat.feature.chat.component.InertSheetDragHandle()
             InAppFilesPicker(files = inAppFiles, onConfirm = { parts ->
                 showInApp = false
-                onPicked(parts)
                 onDismiss()
+                scope.launch {
+                    withContext(Dispatchers.IO) { parts.forEach(::warmAttachmentMetadata) }
+                    onPicked(parts)
+                }
             })
         }
     }

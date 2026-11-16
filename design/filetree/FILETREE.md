@@ -167,10 +167,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ShellApprovalDialog.kt · 当前根会话的单次工具确认弹窗
 │   │       │   │   └── NoRippleClickable.kt · 无水波纹点击 Modifier 扩展（internal，AssistantSwitcher 消费）
 │   │       │   ├── composer/        · 输入栏
-│   │       │   │   ├── AttachSheet.kt · 附件入口宿主：胶囊锚定无焦点浮层，系统选取器与应用内列表接线。
+│   │       │   │   ├── AttachSheet.kt · 附件入口和选取结果接线，应用内附件确认时预读预览尺寸。
 │   │       │   │   ├── AttachMenuPopup.kt · 附件无焦点横向浮层，优先锚点上方，Composer 表面。
 │   │       │   │   ├── AttachSheetMain.kt · 附件横向图文入口：拍照/图库/文件/应用内，超宽横向滚动。
-│   │       │   │   ├── InAppFilesPicker.kt · 应用内附件多选列表；取消即移除选中身份，数量、确认可用性与提交一致。
+│   │       │   │   ├── InAppFilesPicker.kt · 应用内多选，图片三列等比方格，文件用 EntityCard 展示名称、格式、大小和选中态。
 │   │       │   │   ├── ModelChipMenu.kt · 【2026-11-13 收口 AppPopover：单击 toggle、菜单无焦点、外点/二次点与返回键归收口件】底部行左侧模型 chip（回归原样式——32dp 热区圆 + 品牌图标/通用占位，无箭头无文字）：**单击 → 直接弹 ModelSelectMenu（2026-11-13 两叉退役：思考入口已在长按配置盒，不再借道 chip）**；菜单 focusless（键盘在场不收、浮输入框上方）+ 本件 BackHandler 兜「先关菜单」
 │   │       │   │   ├── ThinkingLevelDialog.kt · 思考档位弹窗（2026-11-05 旧样式恢复：居中卡 + 公共 ThinkingLevelSlider +「完成」，点档即写回模型、不关窗可连续调；**2026-11-13 换 FocuslessScrimDialog 壳：不抢焦点、键盘在场不收**）——chip 思考叉与配置菜单「思考」行共用（窄盒版 ThinkingLevelMenu 已退役）
 │   │       │   │   ├── ChatPermissions.kt · 会话权限状态与确认、审批弹窗接线
@@ -183,7 +183,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ComposerWorkspace.kt · 显示输入区的工作区名称与会话工作目录，进入会话工具设置
 │   │       │   │   ├── ComposerDraftSync.kt · 草稿双向同步（自 ComposerBar 拆出，2026-10-23）：外部 draft → 输入框、输入 → VM；**超长粘贴转文件** = 单次插入段 > `LargePasteThreshold` 时截出插入段交 `onLargePaste`（宿主落盘成待发文件），输入框只留其余内容；`externalSet` 标记跳过外部灌入那一拍（切会话恢复大草稿不得被误转文件）
 │   │       │   │   ├── LargePaste.kt · 超长粘贴判据（纯函数 JVM 可测）：`LargePasteThreshold = 50_000`（单次插入段，不看输入框总长）+ `insertedSpan(prev, next)` 前后缀对齐法取纯插入区间
-│   │       │   │   ├── ChatAttachmentEntries.kt · 输入栏两个写入口实现（自 ChatGenerationHost 拆出守 300 硬门）：`onAddPastedText`（>5 万字符 → `savePastedText` 落盘为 Document 附件、**静默零提示**〔chip 即回执〕，仅写盘失败出声）、`onRemoveAttachment`（摘 chip + **引用守卫**〔#84：`messageRepo.isAttachmentReferenced` 有引用只摘 chip 不删文件——复用附件可能仍被历史行引用；新鲜导入无引用照删〕）
+│   │       │   │   ├── ChatAttachmentEntries.kt · 超长粘贴落盘为待发文件。移除前台附件后，待发列表及历史均无引用时清理原件。
 │   │       │   │   ├── ComposerBindings.kt · 输入栏接线数据包（回调/状态聚合）：附件/草稿/取消/思考档位/模型 chip（chatModels+currentModelId+onModelSelect）/sessionId/整页路由四路（onOpenSessionConfig 携点击瞬间生效快照——配置子页首帧兜底）+ 会话记忆（onOpenSessionMemory）/语音（子代理导航已迁顶栏链 #70 R2；压缩回调链已迁 SessionConfigScreen 直连宿主；模型管理尾行已随菜单改版删除）；**LocalComposerGlass**（ComposerGlass = hazeState；ChatScaffoldContent 注入、输入区悬浮卡消费；玻璃偏好走 LocalSurfaceEngine 不在此包）
 │   │       │   │   ├── ContextRing.kt       · 胶囊外沿上下文环（2026-10-25 自发送按钮迁出）：ContextRingData（输入/输出/窗口）+ contextRingSweep 角度夹取（合计 ≥100% 先保输入、输出吃剩余）+ ContextRingState/rememberContextRingState（两扫角 Animatable，值只在 draw 阶段读 ⇒ 扫弧只重绘）+ drawPillContextRing（在 1dp 缝正中按周长填「已用」段，无轨道、12 点起顺时针、平头；null = 不画）+ pillRingStrip（比例→体育场形周长分段：顶边右半/右半圆/底边/左半圆/顶边左半，inline 回调零分配，契约测试入口）
 │   │       │   │   ├── SessionConfigViewModel.kt · 提供绑定与流程候选，按指定会话归属写入模式、绑定及压缩参数。
@@ -202,9 +202,11 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── InjectDetailPage.kt · 注入页内容体（2026-11-05 整页化：InjectDetailBody，**与助手 Tavern 绑定页同构**）：四个独立分区气泡（公共 `BindingBubble`：注入方式 / 预设 / 世界书 / 正则）；点行弹选择、无绑定的世界书·正则长按解绑；**无「助手绑定页」入口**、**页内零说明文案**；宿主 = SessionConfigScreen
 │   │       │   │   └── SendStopIcon.kt     · 发送↔停止图标切换（箭头↔方块，双 Animatable alpha/rotation 旋转交叉淡入淡出，350ms）
 │   │       │   ├── attachments/     · 附件（导入 + 输入区 chip）
-│   │       │   │   ├── AttachmentFiles.kt  · 附件落盘（**单段式**：选择即落真相目录 filesDir/upload/，无暂存转正；移除即删，孤儿由 sweepOrphans 差集清扫兜底）：importContentUri(s)（content:// 拷贝 → **拷贝即哈希**：DigestOutputStream 同一遍 IO 算 SHA-256，暂存 `.tmp_<ms>` 换内容寻址名 `upload_<sha16>.<ext>`，**同内容重导入 = 同名命中复用既有文件**〔零重复磁盘 + 派生缓存键天然一致，治「重新选一次又拷一份」〕，renameTo 竞态兜底复用）/newCameraFile（相机直写真相文件）/cameraPart/savePastedText（超长粘贴 → pasted_<millis>.txt + Document）/discardPending（守卫只认 upload 目录）；partOf **归一化甄别**（2026-11-13：魔数+扩展名分类说了算，provider mime 不可靠——SAF 常给 octet-stream 也会把视频错标 image/*；Image 型才进 vision 通道）；路径经 localPathOf 解码——⚠ 裸剥前缀误判 Uri.fromFile 转义态；fileUrlOrNull/localPathOrNull 移居 InAppFiles.kt（internal 供引用守卫共用）
+│   │       │   │   ├── AttachmentFiles.kt · 附件导入、相机落盘、内容寻址与待发文件清理。选取时预读显示元数据。
 │   │       │   │   ├── InAppFiles.kt    · 应用内附件库（#84 数据面）：listInAppFiles 扫真相目录（非空常规文件按修改时间倒序；**导入暂存 `.tmp_` 前缀不进列表**，孤儿清扫兜底）→ InAppFile（part 复用原 url + path 本地绝对路径 + isImage 甄别）；isImageFile(name, head) **与导入面 partOf 同一权威**（2026-11-13 起归一化分类替代五后缀小表——heic/bmp 等旧白名单漏掉的图补齐，伪装图片的二进制归文件，与导入面不再各持一张表）；fileUrlOrNull/localPathOrNull（internal，引用守卫与落盘共用）
-│   │       │   │   └── AttachmentChips.kt  · 输入区待发附件行（图片缩略图/文件图标 + 删除；缩略图 Coil model 经 localPathOf 解码——裸剥前缀会让转义扩展名图裂）
+│   │       │   │   ├── AttachmentChips.kt · 待发附件横滑栏、图片预览和显式移除按钮。
+│   │       │   │   ├── AttachmentFileCard.kt · 聊天文件卡、格式与大小文案和图标。
+│   │       │   │   └── AttachmentMetadata.kt · 文件大小与 EXIF 方向修正后的图片比例缓存。
 │   │       │   ├── background/      · 聊天背景（毛玻璃 hazeSource 采样源）
 │   │       │   │   ├── AssistantBackground.kt · 助手背景层（**PageBackdrop 首个实例**，2026-11-08 P3 收编：MeshGradient 渐变/背景图 + 渐变蒙层/纯色兜底由助手配置驱动；hazeState 参数化传入，采样源与 LocalBackdrop provide 在 PageBackdrop 内）
 │   │       │   │   └── MeshGradientBackground.kt · 动态网格渐变背景（基础色 + 3 光斑漂移）
@@ -271,9 +273,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │       ├── ToolDiff.kt           · 识别支持的工具并解码参数，产出截断的差异内容和完整计数。
 │   │       │   │       ├── ToolDiffBlock.kt       · 工具 diff 渲染件（同方案）：ToolDiffBlock 红绿行块——全宽背景 + 行首 +/- 符号 + 等宽 12sp/16sp + 横向滚动〔IntrinsicSize.Max 钉列宽防锯齿〕，容器复用 codeBlock 风格槽同质感同圆角，长按复制〔「已复制」绿条通道对齐代码块〕，截断尾注 + 覆盖写标注（Kind 派生）；DiffLineRow 行件自管色（按行种类读红绿档，调用点零颜色知识）；ToolDiffBadge 行尾徽章（labelSmall 染色、零值省略、不撑行高）；配色 = ExtendColors 红绿档 slot1 底 + slot8 字〔明暗同索引对称，零新增色板〕）
 │   │       │   │       ├── ReplyImageAttachment.kt · 自动配图末尾显示与增长动画。
-│   │       │   │       ├── CloudImageAttachment.kt · 云图预览、续签、本机保存和导出入口。
-│   │       │   │       ├── ImageBase64Export.kt · 系统文件选择及流式 Base64 导出。
-│   │       │   │       ├── AttachmentContent.kt    · 附件渲染（图片等比铺开 + 文件卡片；气泡图 Coil model 经 localPathOf 解码——裸剥前缀会裂转义扩展名图；**尺寸预定 2026-10-18 跳变修**：AsyncImage 解码前零高 = 内容事后长出可见跳动，本地文件 BitmapFactory 只解 bounds（亚毫秒）+ LruMap 64 路径缓存拿宽高比先 aspectRatio 占位，首帧即最终高度，探不到退原行为）
+│   │       │   │       ├── CloudImageAttachment.kt · 云图缩略图、失败重试和隔离加载。保存到本机与 Base64 位于全屏预览。
+│   │       │   │       ├── ImageBase64Export.kt · 全屏预览中的系统文件选择与流式 Base64 导出。
+│   │       │   │       ├── AttachmentContent.kt · 已发本地图、文件卡及点击预览。用户图片按比例匹配宽高上限。
 │   │       │   │       ├── SummaryBlock.kt     · 压缩摘要卡（方案 → design/功能/上下文压缩/方案.md）：只读卡片——Settings_ContextCompress 图标 +「上下文摘要」+ ≈N token（estimateTokens 现算）+ 右箭头展开收起（rememberSaveable；二十一拍展开 = rememberReadingToken(active = expanded && userToggled)，流式期不被下一 chunk 拽走；userToggled 防进程重启后把恢复的展开态误当读位），hint 恒显，展开后 TextPart 渲染摘要正文（三开关与气泡同源；外观走表面风格槽 summary）；⚠ 永不接删除等写操作（parent_id CASCADE 连带删整段下游 = 唯一丢用户数据处，见 MessageActions 特判）
 │   │       │   │       ├── ChatPartsDimens.kt    · 内容块共享尺寸
 │   │       │   │       └── richtext/            · 富文本渲染
@@ -299,8 +301,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │           ├── CodeHighlightText.kt  · 高亮渲染层：唯一组合入口 rememberHighlightedAsync（异步化：缓存命中/空串/超长 = 同步终值零闪烁，未命中先纯文本占位、Default 侧补色，三层退化不变；去抖：增长期至多每 250ms 刷一版追踪 + 稳定 50ms 出终版——两档判据 = 距上次 tokenize ≥250ms 立即刷、否则 delay(50) 被键变更取消即零 tokenize；上限 = 50000〔2026-11-08 自 8192 抬升：tokenize/建串恒在 Default 后台，上限只护怪物块的布局/内存；撤分页后整块超限曾连坐着色消失〕，lastTokenizeAt = 无键 remember 计时器跨 code 变更存活）+ token→AnnotatedString（Plain append、Styled withStyle）+ styleForScopeTier（scope 父回退、耗尽 fallback）+ styleForScope（scope→SpanStyle）→ 结果经 HighlightCache（线程安全）；引擎单例 = 文件级 by lazy
 │   │       │   │           ├── HighlightCache.kt     · 高亮结果出组合 LRU 缓存（与 MarkdownParseCache 同走 core:model 的 SynchronizedLruCache 原语）：键 = (代码, 语言, 调色板)，值 = AnnotatedString，MAX_ENTRIES=128（2.5 页代码块量级，2026-10-14 自 32 扩容；access-order 与单锁都在原语内）；⚠ 键含整张调色板而非 isDark——调色板 fallback 槽位取当前主题 onSurface，仅明暗分桶会串色；解决 LazyColumn 离屏回收后回滚主线程冷重算
 │   │       │   │           ├── MarkdownImageBlock.kt · 块级图片（外框走表面风格槽 imageBlock 同代码块 + Coil SubcomposeAsyncImage：loading = 160dp 定高 ShimmerBox 占位、failure = 居中 Composer_Image 图标——无占位则 painter 尺寸未知外框塌成扁条；整框点击 → ImagePreviewDialog 全屏预览）；Coil 图体为 ImageBlockAsyncImage 私件、框壳留本件
-│   │       │   │           ├── ImagePreviewDialog.kt  · 图片全屏预览对话框（纯黑全屏 Dialog 不占根：可缩放图 + 单击关闭 + 右上关闭钮 + 底部居中下载钮（图标 = Chat_TokenOut）；保存中转圈进度防连点；API 26–28 需先 WRITE_EXTERNAL_STORAGE；结果 Toast 提示）
-│   │       │   │           ├── ZoomablePreviewImage.kt · 可缩放预览图（Fit 黑底 + 双指捏合 1x–5x + 放大后拖动平移·钳制图缘不出视口 + 双击以点击点为中心 2.5x↔回 1x；pan 本地坐标乘回屏幕像素图跟手；加载中=白圈进度、失败=Composer_Image 图标）
+│   │       │   │           ├── ImagePreviewDialog.kt · 全屏图片与缩放、读位管理、相册保存及调用方提供的预览操作。
+│   │       │   │           ├── ZoomablePreviewImage.kt · 全屏等比预览、缩放与平移，支持传入图片请求和加载器。
 │   │       │   │           ├── ImageSaver.kt          · 图片下载存相册（Pictures/MineChat：三源 http(s) 浏览器 UA 直下 / data: base64 / content://·file: resolver，原始字节不转码；API 29+ IS_PENDING 两段式免权限、26–28 公共目录直写 + DATA 列索引；文件名 URL 末段清洗·data: 时间戳；全异常吞掉返 false 绝不崩 + 每处吞失败落 MineLog.w（TAG=ImageSaver，标出在哪一步 + src 截断 120 字））
 │   │       │   │           ├── MarkdownTable.kt      · 消费表格模型，按自然列宽和实际列宽完成单元格布局。
 │   │       │   │           ├── MarkdownMath.kt       · GFM 风味覆盖（段内 EOL→<br />，对齐 ST breaks:true）+ 数学抽取（$$/$ → 占位符；**2026-11-09 边界修复**：$…$ 三条件 = 开$后非空白+内容尾非空白+闭$后不跟$/数字〔$5…$10 货币不误抽，$x$2 取舍退化〕+ \$ 转义奇偶判定 + CODE_REGEX 补~~~围栏与流式半围栏护串尾；缩进代码块不设防 = 已知取舍；vendored MathParser 同日自 GFM 解析链摘挂，本预抽取 = 公式定位唯一路径）+ 行内占位合并（appendMathAware/appendMathInline：LatexInlineMeasurer 同源测量，失败 null → 字面回退不静默吞）+ holdTrailingHalfTag 流式半截标签防闪（入口截尾未闭合标签片段，防 jsoup 自动补全闪一帧；裸 <、a<b、<中文不误伤）+ **protectFenceLines 围栏行保护**（2026-10-12，见 MarkdownFenceProtect.kt）；解析日志加 DEBUG 闸
@@ -2654,7 +2656,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   └── 待办清单.md             · 联网搜索实施和验收台账
 │   ├── 附件复用/                   · 附件复用（方案.md 🔨 P1 已落地：胶囊第 4 项「应用内」直取 upload 真相目录、复用零拷贝 + 移除 chip 引用守卫〔isAttachmentReferenced 三层口〕+ InAppFilesPicker 选取面；P2 待拍板两问 = 哈希去重/清理级联+树手术/Document 缺失静默丢；待办清单.md = 分家台账 P1/P2 = 全局 #84）
 │   ├── 聊天附件预览/
-│   │   └── 方案.md                 · 图片裁剪、文件卡片与附件选择器的待审设计
+│   │   └── 方案.md · 图片裁剪、文件卡片、附件选择与全屏操作方案。
 │   └── 语音服务/                   · 云端 TTS / ASR 接入（方案.md = 拍板 D1–D6：单一 feature:voice / 端点由用户自填、无预置厂商清单 / TTS 永不内置本地引擎 / ASR 预留本地模型作为同一页的第二种服务来源、不另开页 / 零隐式注入不进提示词管线 / 录音权限与前台服务后置到录音功能落地那版；§3 分 M1 骨架·M2 接口层·M3+ 播放录音；§4 真机验收清单；全局 #59）
 │   └── 网络传输层模块化/           · core:network 四层重构（方案.md = 四层职责 Transport/Codec/Capability/Persistence + 19 文件归属表 + 无中心网关的调用链 + L1/L2/L3 三级扩展模型〔硅基流动/MiniMax/火山 三次演练〕+ B1–B6 批次与验收 + §9 实施记录〔B1–B3 已落地：transport 三件 + 全量迁移 + 双写消除〕；明确排除 RetryPolicy / RequestContext / 全局 provider 层 / 统一响应体生命周期）
 │   ├── testcases/                   · 测试材料用例库（喂 :core:domain:derive 推算跑手；运行产物 out/ 不进树）

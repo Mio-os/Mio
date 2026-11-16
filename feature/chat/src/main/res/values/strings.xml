@@ -33,6 +33,9 @@
     <string name="chat_attach_inapp_documents">文件</string>
     <string name="chat_attach_inapp_empty">应用内还没有图片或文件</string>
     <string name="chat_attach_inapp_confirm">添加 (%1$d)</string>
+    <string name="chat_attachment_preview_image">预览图片</string>
+    <string name="chat_attachment_remove_image">移除图片</string>
+    <string name="chat_attachment_remove_file">移除文件</string>
     <string name="chat_select_model">选择模型</string>
     <string name="chat_model_menu_manage">管理全部模型</string>
     <string name="chat_config_box_desc">会话配置</string>

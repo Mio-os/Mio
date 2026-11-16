@@ -1,56 +1,63 @@
 package com.mine.minechat.feature.chat.attachments
 
-import androidx.compose.foundation.gestures.detectTapGestures
+import android.net.Uri
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.graphics.Color
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import com.mine.minechat.core.designsystem.component.rememberVibrator
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.designsystem.theme.textColors
-import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.minechat.core.designsystem.theme.style.solidStyle
-import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.domain.attachment.AttachmentPaths
 import com.mine.minechat.core.model.ChatMessagePart
-import kotlinx.coroutines.withTimeoutOrNull
+import com.mine.minechat.feature.chat.R
+import com.mine.minechat.feature.chat.message.parts.richtext.ImagePreviewDialog
 import java.io.File
 
-// 图片缩略图尺寸（图片 chip 的高度来源；文件 chip 高度由图标槽那对常量管）
-private val AttachmentChipThumbSize = 40.dp
-// 文件图标尺寸：跟本行文字走（bodySmall 12sp → 16dp）
-private val AttachmentChipFileIconSize = 16.dp
-// 文件图标槽纵向内边距：把文件 chip 撑到 ≈32dp（M3 chip 标准高）
-private val AttachmentChipFileIconPadding = 8.dp
-private val AttachmentChipCorner = 8.dp
-private val AttachmentChipGap = 8.dp
-// 长按移除时长：按住满 0.6s 未松手即移除该附件
-private const val AttachmentLongPressMs = 600L
-// 长按移除成功时的震动时长
-private const val AttachmentRemoveHapticMs = 30L
+private val AttachmentGap = 8.dp
+private val DraftImageHeight = 96.dp
+private val DraftImageMinWidth = 56.dp
+private val DraftImageMaxWidth = 144.dp
+private val DraftImageCorner = 10.dp
+private val DraftFileMinWidth = 148.dp
+private val DraftFileMaxWidth = 224.dp
+private val DraftFileMinHeight = 72.dp
+private val RemoveTouchSize = 48.dp
+private val RemoveBadgeSize = 24.dp
+private val RemoveBadgeInset = 4.dp
+private val RemoveIconSize = 16.dp
 
-// 输入区待发送附件行：图片显示缩略图、文件显示图标 + 名称，超一行横向滚动；长按 0.6s 移除（无 X 号）
 @Composable
 internal fun AttachmentChips(
     attachments: List<ChatMessagePart>,
@@ -58,104 +65,89 @@ internal fun AttachmentChips(
     modifier: Modifier = Modifier,
 ) {
     if (attachments.isEmpty()) return
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = AttachmentChipGap),
-        horizontalArrangement = Arrangement.spacedBy(AttachmentChipGap),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        attachments.forEachIndexed { index, part ->
-            when (part) {
-                is ChatMessagePart.Image -> AttachmentChip(
-                    thumb = { ImageThumb(part.url) },
-                    label = null,
-                    onRemove = { onRemove(index) },
-                )
-                is ChatMessagePart.Document -> AttachmentChip(
-                    thumb = { FileIcon() },
-                    label = part.fileName,
-                    onRemove = { onRemove(index) },
-                )
-                else -> Unit
-            }
-        }
-    }
-}
-
-@Composable
-private fun AttachmentChip(
-    thumb: @Composable () -> Unit,
-    label: String?,
-    onRemove: () -> Unit,
-) {
-    val vibrate = rememberVibrator()
-    val chipShape = RoundedCornerShape(AttachmentChipCorner)
-    // 填充归 surface 收口（surfaceContainerHigh 纯色槽）
-    Surface(
-        shape = chipShape,
-        color = Color.Transparent,
-        modifier = Modifier
-            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), chipShape)
-            .pointerInput(Unit) {
-            detectTapGestures(
-                onPress = {
-                    // 按住满 0.6s 未松手 → 震动并移除；提前松手不动作
-                    val longPressed = withTimeoutOrNull(AttachmentLongPressMs) { tryAwaitRelease() } == null
-                    if (longPressed) {
-                        vibrate(AttachmentRemoveHapticMs)
-                        onRemove()
-                    }
-                },
-            )
-        },
-    ) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val fileMaxWidth = (maxWidth - AttachmentGap * 2).coerceIn(0.dp, DraftFileMaxWidth)
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 8.dp),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                .padding(horizontal = AttachmentGap),
+            horizontalArrangement = Arrangement.spacedBy(AttachmentGap),
         ) {
-            thumb()
-            if (label != null) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.textColors.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .padding(start = 6.dp)
-                        .widthIn(max = 120.dp),
-                )
+            attachments.forEachIndexed { index, part ->
+                key(index, part) {
+                    when (part) {
+                        is ChatMessagePart.Image -> DraftImage(part.url) { onRemove(index) }
+                        is ChatMessagePart.Document -> AttachmentFileCard(
+                            fileName = part.fileName,
+                            sizeBytes = rememberAttachmentMetadata(part.url)?.sizeBytes,
+                            modifier = Modifier
+                                .widthIn(min = minOf(DraftFileMinWidth, fileMaxWidth), max = fileMaxWidth)
+                                .heightIn(min = DraftFileMinHeight),
+                            trailing = { RemoveFileButton { onRemove(index) } },
+                        )
+                        else -> Unit
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ImageThumb(url: String) {
-    AsyncImage(
-        // 经 localPathOf 解码：落库 url 是百分号转义形态，裸剥前缀会裂图
-        model = File(AttachmentPaths.localPathOf(url) ?: url),
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        modifier = Modifier
-            .size(AttachmentChipThumbSize)
-            .clip(RoundedCornerShape(6.dp)),
-    )
+private fun DraftImage(url: String, onRemove: () -> Unit) {
+    var previewVisible by remember(url) { mutableStateOf(false) }
+    val file = remember(url) { File(AttachmentPaths.localPathOf(url) ?: url) }
+    val metadata = rememberAttachmentMetadata(url, image = true)
+    val width = remember(url) {
+        (DraftImageHeight * (metadata?.aspectRatio ?: 1f)).coerceIn(DraftImageMinWidth, DraftImageMaxWidth)
+    }
+    Box(Modifier.width(width).height(DraftImageHeight).clip(RoundedCornerShape(DraftImageCorner))) {
+        AsyncImage(
+            model = file,
+            contentDescription = stringResource(R.string.chat_attachment_preview_image),
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.matchParentSize().clickable(role = Role.Button) { previewVisible = true },
+        )
+        RemoveImageButton(onRemove, Modifier.align(Alignment.TopEnd))
+    }
+    if (previewVisible) {
+        ImagePreviewDialog(
+            src = Uri.fromFile(file).toString(),
+            onDismiss = { previewVisible = false },
+            showGalleryDownload = false,
+        )
+    }
 }
 
 @Composable
-private fun FileIcon() {
-    Icon(
-        imageVector = AppIcons.Composer_File,
-        contentDescription = null,
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        // padding 在前 = 图标槽 32dp（16 图标 + 上下各 8），文件 chip 高由它定
-        modifier = Modifier
-            .padding(vertical = AttachmentChipFileIconPadding)
-            .size(AttachmentChipFileIconSize),
-    )
+private fun RemoveImageButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.size(RemoveTouchSize).clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.TopEnd,
+    ) {
+        Box(
+            modifier = Modifier.padding(top = RemoveBadgeInset, end = RemoveBadgeInset)
+                .size(RemoveBadgeSize).background(Color.Black.copy(alpha = 0.72f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = AppIcons.Close,
+                contentDescription = stringResource(R.string.chat_attachment_remove_image),
+                tint = Color.White,
+                modifier = Modifier.size(RemoveIconSize),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RemoveFileButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(RemoveTouchSize)) {
+        Icon(
+            imageVector = AppIcons.Close,
+            contentDescription = stringResource(R.string.chat_attachment_remove_file),
+            modifier = Modifier.size(RemoveIconSize),
+        )
+    }
 }
 
 @Preview(showBackground = true, widthDp = 400)

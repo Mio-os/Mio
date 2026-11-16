@@ -1,127 +1,121 @@
 package com.mine.minechat.feature.chat.message.parts
 
-import android.graphics.BitmapFactory
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import android.net.Uri
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.designsystem.theme.textColors
-import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.minechat.core.designsystem.theme.style.solidStyle
-import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.domain.attachment.AttachmentPaths
-import com.mine.minechat.feature.chat.LruMap
+import com.mine.minechat.core.domain.attachment.writeMediaBase64
+import com.mine.minechat.core.domain.repository.MediaReferencePrefix
+import com.mine.minechat.feature.chat.R
+import com.mine.minechat.feature.chat.attachments.AttachmentFileCard
+import com.mine.minechat.feature.chat.attachments.rememberAttachmentMetadata
+import com.mine.minechat.feature.chat.message.parts.richtext.ImagePreviewDialog
 import java.io.File
+import kotlin.math.roundToInt
 
-// 消息内附件渲染尺寸（私有，仅本文件用）
-private val AttachmentImageMaxWidthFraction = 0.72f
-private val AttachmentImageCorner = 16.dp
-private val AttachmentFileIconSize = 20.dp
-private val AttachmentFileCorner = 12.dp
+private const val ReplyImageWidthFraction = 0.72f
+private const val UserAttachmentWidthFraction = 0.8f
+private const val MinimumUserImageAspect = 0.5f
+private const val MaximumUserImageAspect = 2f
+private const val PlaceholderImageAspect = 4f / 3f
+private const val ImageAspectTransitionMs = 360
+private val UserImageMaxEdge = 320.dp
+private val ImageCorner = 16.dp
+private val FileMaxWidth = 280.dp
+private val FileMinHeight = 64.dp
 
-// 图片宽高比探针缓存（路径 → aspect，主线程 LruMap）：尺寸预定——本地文件只解 bounds（亚毫秒、每路径一次）
-// 先占住最终高，解码落地无缝换图；探不到不缓存
-private val ImageAspectCache = LruMap<String, Float>(64)
-
-private fun imageAspectRatio(file: File): Float? {
-    ImageAspectCache[file.absolutePath]?.let { return it }
-    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeFile(file.absolutePath, opts)
-    if (opts.outWidth <= 0 || opts.outHeight <= 0) return null
-    val aspect = opts.outWidth.toFloat() / opts.outHeight
-    ImageAspectCache[file.absolutePath] = aspect
-    return aspect
-}
-
-// 消息气泡里的图片附件：随宽度等比铺开、圆角裁切（用户消息靠右、助手靠左对齐）
 @Composable
-internal fun ImageAttachment(url: String, modifier: Modifier = Modifier, widthScale: Float = 1f) {
-    if (url.startsWith(com.mine.minechat.core.domain.repository.MediaReferencePrefix)) {
+internal fun ImageAttachment(
+    url: String,
+    modifier: Modifier = Modifier,
+    widthScale: Float = 1f,
+    userAttachment: Boolean = false,
+) {
+    if (url.startsWith(MediaReferencePrefix)) {
         CloudImageAttachment(url, modifier)
         return
     }
-    // ⚠ 经 localPathOf 解码：落库 url 是百分号转义形态，裸剥前缀 ⇒ 气泡图裂图
-    val file = File(AttachmentPaths.localPathOf(url) ?: url)
-    // 尺寸预定（r2）：首帧布局即最终高度；探不到退回原行为（零高 → 解码落地长出）
-    val aspect = remember(file) { imageAspectRatio(file) }
-    Column(modifier) {
-        AsyncImage(
-            model = file,
-            contentDescription = null,
-            contentScale = ContentScale.FillWidth,
-            modifier = Modifier
-                .fillMaxWidth(AttachmentImageMaxWidthFraction * widthScale)
-                .then(if (aspect != null) Modifier.aspectRatio(aspect) else Modifier)
-                .clip(RoundedCornerShape(AttachmentImageCorner)),
-        )
-        if (aspect != null) ImageBase64Export(file.nameWithoutExtension) { target ->
-            file.inputStream().use { source ->
-                com.mine.minechat.core.domain.attachment.writeMediaBase64(source, target)
+    val file = remember(url) { File(AttachmentPaths.localPathOf(url) ?: url) }
+    val aspect = rememberAttachmentMetadata(url, image = true)?.aspectRatio ?: PlaceholderImageAspect
+    val target = if (userAttachment) aspect.coerceIn(MinimumUserImageAspect, MaximumUserImageAspect) else aspect
+    val displayAspect by animateFloatAsState(target, tween(ImageAspectTransitionMs, easing = LinearEasing))
+    var previewVisible by remember(url) { mutableStateOf(false) }
+
+    val imageSize = if (userAttachment) {
+        Modifier.userImageSize { displayAspect }
+    } else {
+        Modifier.fillMaxWidth(ReplyImageWidthFraction * widthScale).aspectRatio(displayAspect)
+    }
+    AsyncImage(
+        model = file,
+        contentDescription = stringResource(R.string.chat_attachment_preview_image),
+        contentScale = if (userAttachment) ContentScale.Crop else ContentScale.FillWidth,
+        modifier = modifier.clip(RoundedCornerShape(ImageCorner)).then(imageSize)
+            .clickable(role = Role.Button) { previewVisible = true },
+    )
+    if (previewVisible) {
+        ImagePreviewDialog(src = Uri.fromFile(file).toString(), onDismiss = { previewVisible = false }) {
+            ImageBase64Export(file.nameWithoutExtension) { targetStream ->
+                file.inputStream().use { writeMediaBase64(it, targetStream) }
             }
         }
     }
 }
 
-// 消息气泡里的文件附件：图标 + 文件名的小卡片（仅占位非交互）
-// 表面随「显示消息气泡」门（LocalMessageSurfaceVisible）：关 = 与气泡一致地裸浮
+private fun Modifier.userImageSize(aspect: () -> Float): Modifier = layout { measurable, constraints ->
+    val ratio = aspect()
+    val maxEdge = UserImageMaxEdge.toPx()
+    val maxWidth = minOf(constraints.maxWidth * UserAttachmentWidthFraction, maxEdge, maxEdge * ratio)
+    val width = maxWidth.roundToInt().coerceIn(constraints.minWidth, constraints.maxWidth)
+    val height = (width / ratio).roundToInt().coerceIn(constraints.minHeight, constraints.maxHeight)
+    val placeable = measurable.measure(Constraints.fixed(width, height))
+    layout(width, height) { placeable.placeRelative(0, 0) }
+}
+
 @Composable
-internal fun DocumentAttachment(fileName: String, modifier: Modifier = Modifier) {
-    val visible = LocalMessageSurfaceVisible.current
-    // 填充归 surface 收口：门开 = surfaceContainerHigh 纯色槽，门关 = 裸浮
-    val fileShape = RoundedCornerShape(AttachmentFileCorner)
-    Surface(
-        shape = fileShape,
-        color = Color.Transparent,
-        modifier = modifier.then(
-            if (visible) Modifier.surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), fileShape) else Modifier,
-        ),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-        ) {
-            Icon(
-                imageVector = AppIcons.Composer_File,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(AttachmentFileIconSize),
-            )
-            Text(
-                text = fileName,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.textColors.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 8.dp),
-            )
-        }
-    }
+internal fun DocumentAttachment(url: String, fileName: String) {
+    val size = rememberAttachmentMetadata(url)?.sizeBytes
+    AttachmentFileCard(
+        fileName = fileName,
+        sizeBytes = size,
+        showBackground = LocalMessageSurfaceVisible.current,
+        modifier = Modifier.layout { measurable, constraints ->
+            val maxWidth = minOf(
+                (constraints.maxWidth * UserAttachmentWidthFraction).roundToInt(),
+                FileMaxWidth.roundToPx(),
+            ).coerceAtLeast(constraints.minWidth)
+            val placeable = measurable.measure(constraints.copy(maxWidth = maxWidth))
+            layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+        }.heightIn(min = FileMinHeight),
+    )
 }
 
 @Preview(showBackground = true)
 @Composable
 private fun AttachmentContentPreview() {
     MineChatTheme {
-        DocumentAttachment("年度总结.docx")
+        DocumentAttachment("file:///demo/summary.docx", "年度总结.docx")
     }
 }

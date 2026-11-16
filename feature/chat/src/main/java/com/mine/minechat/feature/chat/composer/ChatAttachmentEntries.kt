@@ -19,13 +19,14 @@ internal fun ChatGenerationHost.onAddPastedText(text: String) {
     }
 }
 
-// 长按移除附件：新鲜导入（拍照/图库/文件）当场删掉；复用附件（应用内再引用）可能仍被历史
-// 消息行引用——有引用只摘 chip 不删文件（引用守卫，防误删历史正在用的文件）。
+// 移除附件后，待发列表与历史消息均无引用时才清理文件。
 internal fun ChatGenerationHost.onRemoveAttachment(index: Int) {
     val removed: ChatMessagePart = attachmentsSnapshot.getOrNull(index) ?: return
     updateUiInternal { it.copy(attachments = it.attachments.filterIndexed { i, _ -> i != index }) }
+    val path = removed.localPathOrNull() ?: return
+    if (attachmentsSnapshot.any { it.localPathOrNull() == path }) return
     launchInternal {
-        if (removed.localPathOrNull()?.let { messageRepo.isAttachmentReferenced(it) } == true) return@launchInternal
+        if (messageRepo.isAttachmentReferenced(path)) return@launchInternal
         discardPending(hostApplication, listOf(removed))
     }
 }

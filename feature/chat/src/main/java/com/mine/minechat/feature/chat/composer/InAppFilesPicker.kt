@@ -4,8 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,13 +28,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.mine.minechat.core.designsystem.component.EntityCard
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.R
+import com.mine.minechat.feature.chat.attachments.AttachmentFileIcon
 import com.mine.minechat.feature.chat.attachments.InAppFile
+import com.mine.minechat.feature.chat.attachments.attachmentFileSubtitle
 import java.io.File
 
 // 应用内附件选择器（胶囊第 4 项「应用内」的选取面）：
@@ -42,10 +44,9 @@ import java.io.File
 // 点格切换选中（角标勾），底部「添加 (N)」确认后回调 onPicked（part 复用原文件路径，零拷贝）。
 
 // 选择器私有尺寸（集中声明，ui-rules §3.7）
-private val inAppPickerThumbSize = 96.dp
-private val inAppPickerGridSpacing = 2.dp
+private val inAppPickerGridSpacing = 4.dp
 private val inAppPickerHozPadding = 16.dp
-private val inAppPickerFileIconSize = 20.dp
+private val inAppPickerSelectionIconSize = 20.dp
 private val inAppPickerConfirmTopGap = 12.dp
 private val inAppPickerMaxHeight = 420.dp
 
@@ -136,7 +137,8 @@ private fun SectionHeader(title: String) {
 private fun ImageCell(file: InAppFile, isSelected: Boolean, onToggle: () -> Unit) {
     Box(
         modifier = Modifier
-            .size(inAppPickerThumbSize)
+            .fillMaxWidth()
+            .aspectRatio(1f)
             .clickable(onClick = onToggle),
     ) {
         AsyncImage(
@@ -168,36 +170,22 @@ private fun ImageCell(file: InAppFile, isSelected: Boolean, onToggle: () -> Unit
 // 文件行：图标 + 名称 + 右侧选中勾。
 @Composable
 private fun DocumentRow(file: InAppFile, isSelected: Boolean, onToggle: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onToggle)
-            .padding(vertical = 10.dp),
-    ) {
-        Icon(
-            imageVector = AppIcons.Composer_File,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(inAppPickerFileIconSize),
-        )
-        Text(
-            text = file.name,
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        if (isSelected) {
-            Icon(
-                imageVector = AppIcons.Settings_Check,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(inAppPickerFileIconSize),
-            )
-        }
-    }
+    EntityCard(
+        title = file.name,
+        subtitle = attachmentFileSubtitle(file.name, file.sizeBytes),
+        onClick = onToggle,
+        leading = { AttachmentFileIcon() },
+        trailing = {
+            Box(Modifier.size(inAppPickerSelectionIconSize)) {
+                if (isSelected) Icon(
+                    imageVector = AppIcons.Settings_Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        },
+    )
 }
 
 // Map 只保存已选身份：取消即删除，数量、按钮可用性与实际提交共用同一集合。
