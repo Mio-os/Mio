@@ -96,8 +96,8 @@ internal class MemoryConsolidator(
             depth = 1,
             modelId = modelId,
             config = base.copy(
-                presetId = recipe?.presetId.orEmpty().ifBlank { MEMORY_PRESET_ID },
-                localTools = recipe?.toolGroups.orEmpty().ifEmpty { listOf(MEMORY_TOOL_ID) },
+                presetId = recipe?.presetId ?: MEMORY_PRESET_ID,
+                localTools = recipe?.toolGroups ?: listOf(MEMORY_TOOL_ID),
                 enabledMcpTools = emptyList(),
             ),
         )

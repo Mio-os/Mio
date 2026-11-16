@@ -5,6 +5,7 @@ import com.mine.minechat.core.model.AutomationAction
 import com.mine.minechat.core.model.AutomationRun
 import com.mine.minechat.core.model.AutomationRunStatus
 import com.mine.minechat.core.model.AutomationTask
+import kotlinx.coroutines.CancellationException
 
 // 记忆沉淀 TaskRunner（2026-11-09 v2 瘦身：事件路由退役——判据已上移为任务上的触发器，
 // 本 runner 只剩「跑一次沉淀」的执行体路由）：
@@ -41,6 +42,8 @@ class MemoryConsolidationRunner(
                 result?.skippedReason != null -> runOf(task, started, AutomationRunStatus.SKIPPED, result.skippedReason)
                 else -> runOf(task, started, AutomationRunStatus.COMPLETED)
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (t: Throwable) {
             runOf(task, started, AutomationRunStatus.FAILED, t.message ?: t.javaClass.simpleName)
         }

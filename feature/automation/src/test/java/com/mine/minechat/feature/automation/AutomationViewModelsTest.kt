@@ -39,6 +39,7 @@ class AutomationViewModelsTest {
             FakeAssistantRepo(),
             FakeModelRepo(),
             FakePresetRepo(),
+            FakeAutomationSessions(),
         )
         vm.load("t1")
         val job = launch { vm.task.collect {} }
@@ -53,11 +54,11 @@ class AutomationViewModelsTest {
     fun `详情连续修改名称和模型不会覆盖其他配置`() = runTest(mainDispatcher) {
         val repo = AutomationViewModelTest.Repo()
         repo.store.value = listOf(testTask("t1", title = "原名称"))
-        val vm = AutomationTaskViewModel(repo, FakeAssistantRepo(), FakeModelRepo(), FakePresetRepo())
+        val vm = AutomationTaskViewModel(repo, FakeAssistantRepo(), FakeModelRepo(), FakePresetRepo(), FakeAutomationSessions())
         vm.load("t1")
 
         vm.setTitle("新名称")
-        vm.setModel("m1")
+        vm.saveConfig { it.copy(modelId = "m1") }
         advanceUntilIdle()
 
         assertEquals("新名称", repo.store.value.single().title)

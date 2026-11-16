@@ -21,6 +21,7 @@ import com.mine.minechat.core.model.MessageSource
 import com.mine.minechat.core.model.SessionType
 import com.mine.minechat.core.model.ExecutionKind
 import com.mine.minechat.core.model.SYSTEM_ASSISTANT_ID
+import com.mine.minechat.core.model.appliesTo
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -93,19 +94,9 @@ class AutomationOrchestrator(
             .filter { task -> task.enabled && task.action.usesSchedule && task.triggers.any { it is AutomationTrigger.Rounds } }
         var ordinaryTurns: List<Long>? = null
         for (task in tasks) {
-            // 范围过滤：指定会话只认锚会话；指定助手只认该助手名下会话；全部 = 任何会话
-            val inScope = when (task.anchorType) {
-                "SESSION" -> sessionId == task.anchorId
-                "ASSISTANT" -> session.assistantId == task.anchorId
-                else -> true
-            }
-            if (!inScope || task.execution == ExecutionKind.INJECT ||
-                task.action == AutomationAction.PROMPT && task.execution == ExecutionKind.CHILD &&
-                (task.returnResult || task.position == AutomationPosition.BEFORE_REPLY)
-            ) continue
-            val threshold = task.triggers.filterIsInstance<AutomationTrigger.Rounds>()
-                .minOfOrNull { it.everyNTurns } ?: continue
-            val reached = if (task.action == AutomationAction.MEMORY_CONSOLIDATE) {
+            if (!task.appliesTo(sessionId, session.assistantId) || task.runsInsideReply()) continue
+            val threshold = task.roundThreshold() ?: continue
+            val reached = if (task.usesMemoryRunner()) {
                 roundsCounter.pendingTurns(sessionId) >= threshold
             } else if (session.sessionType == SessionType.MAIN ||
                 (session.sessionType == SessionType.SUBAGENT && task.anchorType == "SESSION")
@@ -155,10 +146,7 @@ class AutomationOrchestrator(
         scope.launch { dispatch(task, source = TriggerSource.TIME, payload = null) }
     }
 
-    // 派发一次 run（闸门 → 按执行类型分流 → 记账）。
-    // 2026-11-10 收口：执行类型只有两种——DELIVER 投递 / CHILD 子代理。
-    // 派发先查任务动作对应的配方
-    // （窗口 fork + 进度记账 + 钉预设工具），没有注册走普通子代理引擎。配方不是第三种形态。
+    // 独立派发。内置沉淀的默认执行配置沿用待整理进度和记忆运行器。
     private suspend fun dispatch(task: AutomationTask, source: TriggerSource, payload: String?) {
         if (!task.enabled || !task.action.usesSchedule || !task.isSupportedSetup() ||
             task.execution == ExecutionKind.INJECT) return
@@ -167,7 +155,7 @@ class AutomationOrchestrator(
                 error = "请先绑定有效的任务预设"))
             return
         }
-        runners[task.action]?.let { runner ->
+        runners[task.action]?.takeIf { task.usesMemoryRunner() }?.let { runner ->
             taskRepo.recordRun(runner.execute(task, source, payload))
             return
         }
@@ -291,3 +279,13 @@ class AutomationOrchestrator(
         )
     }
 }
+
+internal fun AutomationTask.usesMemoryRunner(): Boolean =
+    action == AutomationAction.MEMORY_CONSOLIDATE && execution == ExecutionKind.CHILD && !returnResult
+
+internal fun AutomationTask.runsInsideReply(): Boolean =
+    execution == ExecutionKind.INJECT || execution == ExecutionKind.CHILD &&
+        (position == AutomationPosition.BEFORE_REPLY || returnResult)
+
+internal fun AutomationTask.roundThreshold(): Int? =
+    triggers.filterIsInstance<AutomationTrigger.Rounds>().minOfOrNull { it.everyNTurns }

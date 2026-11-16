@@ -88,9 +88,8 @@ internal class MemoryGlobalConsolidator(
             depth = 0,
             modelId = modelId,
             config = SessionConfig(
-                presetId = recipe?.presetId.orEmpty().takeUnless { it == com.mine.minechat.core.model.MEMORY_PRESET_ID }
-                    .orEmpty().ifBlank { MEMORY_GLOBAL_PRESET_ID },
-                localTools = recipe?.toolGroups.orEmpty().ifEmpty { listOf(MEMORY_TOOL_ID) },
+                presetId = recipe?.presetId ?: MEMORY_GLOBAL_PRESET_ID,
+                localTools = recipe?.toolGroups ?: listOf(MEMORY_TOOL_ID),
             ),
         )
         return turnDispatcher.dispatch(

@@ -1,5 +1,6 @@
 package com.mine.minechat.core.automation.engine
 
+import com.mine.minechat.core.model.AutomationAction
 import com.mine.minechat.core.model.AutomationPosition
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.AutomationTrigger
@@ -40,6 +41,34 @@ class RoundAutomationEngineTest {
         assertFalse(child.isSupportedSetup())
         assertTrue(child.copy(returnResult = false).isSupportedSetup())
         assertTrue(child.copy(anchorType = "SESSION", anchorId = "book").isSupportedSetup())
+    }
+
+    @Test
+    fun `memory uses the configured lane while preserving consolidation defaults`() {
+        val memory = task.copy(
+            action = AutomationAction.MEMORY_CONSOLIDATE,
+            execution = ExecutionKind.CHILD,
+            position = AutomationPosition.AFTER_REPLY,
+            returnResult = false,
+        )
+        assertTrue(memory.usesMemoryRunner())
+        assertFalse(memory.runsInsideReply())
+
+        val before = memory.copy(position = AutomationPosition.BEFORE_REPLY)
+        assertTrue(before.usesMemoryRunner())
+        assertTrue(before.runsInsideReply())
+
+        val returning = memory.copy(returnResult = true)
+        assertFalse(returning.usesMemoryRunner())
+        assertTrue(returning.runsInsideReply())
+
+        val injected = memory.copy(execution = ExecutionKind.INJECT)
+        assertFalse(injected.usesMemoryRunner())
+        assertTrue(injected.runsInsideReply())
+
+        val delivered = memory.copy(execution = ExecutionKind.DELIVER)
+        assertFalse(delivered.usesMemoryRunner())
+        assertFalse(delivered.runsInsideReply())
     }
 
     private fun user(id: String, time: Long, source: String = MessageSource.USER) =

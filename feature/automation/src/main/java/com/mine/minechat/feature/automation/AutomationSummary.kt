@@ -2,19 +2,17 @@ package com.mine.minechat.feature.automation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import com.mine.minechat.core.model.AutomationAction
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.ExecutionKind
 
 // 自动化任务的人读摘要（列表副标题 / 详情底部共用）：
 // 一行说清「怎么跑 · 在哪跑 · 何时跑」。
 
-// 执行类型名（两形态）
 @Composable
 internal fun executionLabel(execution: ExecutionKind): String = stringResource(
     when (execution) {
         ExecutionKind.DELIVER -> R.string.automation_execution_deliver
-        ExecutionKind.INJECT -> R.string.automation_execution_inject
+        ExecutionKind.INJECT -> R.string.automation_execution_task_only
         ExecutionKind.CHILD -> R.string.automation_execution_child
     },
 )

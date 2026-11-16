@@ -1,8 +1,5 @@
 package com.mine.minechat.feature.automation
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -12,17 +9,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.EditorTextField
-import com.mine.minechat.core.designsystem.component.PlainToggleRow
 import com.mine.minechat.core.designsystem.component.SettingsPage
-import com.mine.minechat.core.designsystem.theme.Dimens
-import com.mine.minechat.core.model.AutomationKind
 import com.mine.minechat.core.model.AutomationTask
-import com.mine.minechat.core.model.ExecutionKind
-import com.mine.minechat.core.model.isSupportedSetup
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
@@ -64,9 +54,9 @@ private fun EditorForm(
     var name by viewModel::draftName
     var draft by viewModel::draft
     var triggers by viewModel::draftTriggers
-    var choosingPreset by remember { mutableStateOf(false) }
+    val assistants by viewModel.assistants.collectAsStateWithLifecycle()
+    val sessions by viewModel.mainSessions.collectAsStateWithLifecycle()
     var error by remember { mutableStateOf<Int?>(null) }
-    val validPreset = presets.any { it.id == draft.presetId }
     val plan = draft.copy(triggers = buildTriggers(triggers).triggers)
 
     SettingsPage(
@@ -75,68 +65,27 @@ private fun EditorForm(
         topBarActions = {
             TextButton(
                 enabled = (anchorSessionId == null || session != null),
-                onClick = {
-                    val built = buildTriggers(triggers)
-                    error = when {
-                        name.isBlank() -> R.string.automation_field_required
-                        !validPreset -> R.string.automation_preset_required
-                        built.invalid -> R.string.automation_field_invalid
-                        built.triggers.isEmpty() -> R.string.automation_error_no_trigger
-                        !plan.isSupportedSetup() -> R.string.automation_execution_incompatible
-                        draft.anchorType != "GLOBAL" && draft.anchorId.isBlank() -> R.string.automation_error_anchor
-                        else -> null
-                    }
-                    if (error == null) viewModel.save(
-                        existingId = existing?.id,
-                        title = name.trim(),
-                        execution = draft.execution,
-                        anchorType = draft.anchorType,
-                        anchorId = draft.anchorId,
-                        triggers = built.triggers,
-                        modelId = draft.modelId,
-                        presetId = draft.presetId,
-                        toolGroups = draft.toolGroups,
-                        position = draft.position,
-                        returnResult = draft.returnResult,
-                        enabled = draft.enabled,
-                        anchorSessionId = anchorSessionId,
-                        onInvalid = { error = R.string.automation_preset_required },
-                        onMissingTarget = { error = R.string.automation_task_missing },
-                        onSaved = onSaved,
-                    )
-                },
+                onClick = { viewModel.saveDraft(existing?.id, anchorSessionId, { error = it }, onSaved) },
             ) { Text(stringResource(R.string.automation_save)) }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingL), modifier = Modifier.padding(bottom = Dimens.spacingL)) {
-            EditorTextField(value = name, onValueChange = { name = it },
-                label = stringResource(R.string.automation_title_label), maxLines = 1)
-            TriggerSections(triggers, { next, _ -> triggers = next }, draft.enabled)
-            if (draft.kind != AutomationKind.SYSTEM) ExecutionSection(
-                plan,
-                { draft = draft.copy(execution = it, returnResult = it == ExecutionKind.INJECT) },
-                { draft = draft.copy(position = it) },
-                { draft = draft.copy(returnResult = it) },
-            )
-            EditorScopeSection(
-                anchorType = draft.anchorType,
-                onAnchorTypeChange = { draft = draft.copy(anchorType = it, anchorId = "") },
-                anchorId = draft.anchorId,
-                onAnchorIdChange = { draft = draft.copy(anchorId = it) },
-                viewModel = viewModel,
-                fixedSession = anchorSessionId != null || existing?.anchorType == "SESSION",
-                sessionTitle = session?.title,
-            )
-            ConfigSection(
-                draft, models, models.firstOrNull { it.id == draft.modelId }?.displayName,
-                presets.firstOrNull { it.id == draft.presetId }?.name,
-                { draft = draft.copy(modelId = it) }, { choosingPreset = true }, { onOpenTools(viewModel) },
-            )
-            PlainToggleRow(stringResource(R.string.automation_enabled), draft.enabled, { draft = draft.copy(enabled = it) })
+        AutomationTaskForm(
+            task = plan,
+            name = name,
+            triggers = triggers,
+            models = models,
+            presets = presets,
+            assistants = assistants,
+            sessions = sessions,
+            onName = { name = it },
+            onTrigger = { next, _ -> triggers = next },
+            onChange = { change -> draft = change(draft) },
+            onOpenTools = { onOpenTools(viewModel) },
+            executionSelected = viewModel.draftExecutionSelected,
+            onExecutionSelected = { viewModel.draftExecutionSelected = true },
+            fixedSessionTitle = anchorSessionId?.let { session?.title ?: stringResource(R.string.automation_scope_session) },
+        ) {
             error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
         }
     }
-    if (choosingPreset) AutomationPresetPicker(
-        presets, draft.presetId, { draft = draft.copy(presetId = it) }, { choosingPreset = false },
-    )
 }

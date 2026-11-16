@@ -20,7 +20,7 @@ val automationModule = module {
     single<com.mine.minechat.core.domain.automation.RoundAutomation> {
         com.mine.minechat.core.automation.engine.RoundAutomationEngine(
             get(), get(), get(), get(), get(), get(), get(), get(),
-            lazy { getKoin().get() }, lazy { getKoin().get() }, lazy { getKoin().get() }, get(),
+            lazy { getKoin().get() }, lazy { getKoin().get() }, lazy { getKoin().get() }, get(), get(), get(),
         )
     }
     // domain 端口别名：feature 层（chat）/app 壳只发事件，不引 core:automation 内部件

@@ -87,10 +87,12 @@ class AutomationViewModelTest {
     }
 
     @Test
-    fun `执行类型与范围就地可改`() = runTest(mainDispatcher) {
+    fun `内置任务共用执行类型和范围的保存入口`() = runTest(mainDispatcher) {
         val repo = Repo()
         repo.store.value = listOf(
             testTask("t1").copy(
+                kind = com.mine.minechat.core.model.AutomationKind.SYSTEM,
+                action = com.mine.minechat.core.model.AutomationAction.MEMORY_CONSOLIDATE,
                 execution = ExecutionKind.CHILD,
                 anchorType = "GLOBAL",
                 anchorId = "",
@@ -100,16 +102,16 @@ class AutomationViewModelTest {
         vm.load("t1")
         val job = launch { vm.task.collect {} }
         advanceUntilIdle()
-        vm.setExecution(ExecutionKind.DELIVER)
+        vm.saveConfig { it.copy(execution = ExecutionKind.DELIVER) }
         advanceUntilIdle()
         assertEquals(ExecutionKind.DELIVER, repo.store.value.single().execution, "执行类型就地可切")
-        vm.setAnchorType("ASSISTANT")
+        vm.saveConfig { it.copy(anchorType = "SESSION", anchorId = "s1") }
         advanceUntilIdle()
-        assertEquals("ASSISTANT", repo.store.value.single().anchorType, "范围可就地切")
-        assertEquals("", repo.store.value.single().anchorId, "切范围清旧目标")
-        vm.setAnchorId("a1")
-        advanceUntilIdle()
-        assertEquals("a1", repo.store.value.single().anchorId, "新目标写入")
+        val updated = repo.store.value.single()
+        assertEquals("SESSION", updated.anchorType)
+        assertEquals("s1", updated.anchorId)
+        assertEquals(com.mine.minechat.core.model.AutomationKind.SYSTEM, updated.kind)
+        assertEquals(com.mine.minechat.core.model.AutomationAction.MEMORY_CONSOLIDATE, updated.action)
         job.cancel()
     }
 
@@ -125,7 +127,7 @@ class AutomationViewModelTest {
         advanceUntilIdle()
         vm.saveTrigger(formStateOf(listOf(daily)), TriggerKind.DAILY)
         advanceUntilIdle()
-        vm.setModel("m1")
+        vm.saveConfig { it.copy(modelId = "m1") }
         advanceUntilIdle()
         vm.toggleToolGroup("memory", true)
         advanceUntilIdle()
@@ -162,9 +164,7 @@ class AutomationViewModelTest {
         repo.store.value = listOf(testTask("local").copy(anchorType = "SESSION", anchorId = "s1"))
         val vm = taskVm(repo)
         vm.load("local")
-        vm.setAnchorType("GLOBAL")
-        vm.setAnchorId("s2")
-        vm.toggleEnabled(false)
+        vm.saveConfig { it.copy(enabled = false) }
         advanceUntilIdle()
         val updated = repo.store.value.single()
         assertEquals("SESSION", updated.anchorType)
@@ -178,6 +178,7 @@ class AutomationViewModelTest {
         FakeAssistantRepo(),
         FakeModelRepo(),
         FakePresetRepo(),
+        FakeAutomationSessions(),
     )
 
     @Test

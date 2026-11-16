@@ -179,10 +179,23 @@ class AutomationEditorViewModelTest {
         assertTrue(repo.store.value.isEmpty())
     }
     @Test
+    fun `new task leaves execution scope and preset for the user`() = runTest(mainDispatcher) {
+        val vm = editorVm(AutomationViewModelTest.Repo())
+        vm.initializeDraft(existing = null, anchorSessionId = null)
+
+        assertEquals("", vm.draftName)
+        assertEquals("", vm.draft.anchorType)
+        assertEquals("", vm.draft.presetId)
+        assertTrue(vm.draft.toolGroups.isEmpty())
+        assertTrue(!vm.draftExecutionSelected)
+    }
+
+    @Test
     fun `工具页修改保持新建草稿和其他参数`() = runTest(mainDispatcher) {
         val vm = editorVm(AutomationViewModelTest.Repo())
         vm.initializeDraft(existing = null, anchorSessionId = "s1")
         vm.draftName = "每轮总结"
+        vm.draftExecutionSelected = true
         vm.draft = vm.draft.copy(presetId = "p1", modelId = "m1")
         vm.draftTriggers = formStateOf(listOf(AutomationTrigger.Rounds(2)))
 
@@ -190,6 +203,7 @@ class AutomationEditorViewModelTest {
         vm.initializeDraft(existing = null, anchorSessionId = "s1")
 
         assertEquals("每轮总结", vm.draftName)
+        assertTrue(vm.draftExecutionSelected)
         assertEquals("p1", vm.draft.presetId)
         assertEquals("m1", vm.draft.modelId)
         assertEquals("s1", vm.draft.anchorId)

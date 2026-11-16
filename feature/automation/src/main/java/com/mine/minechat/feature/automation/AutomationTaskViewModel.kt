@@ -6,15 +6,12 @@ import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
+import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.model.Assistant
-import com.mine.minechat.core.model.AutomationPosition
 import com.mine.minechat.core.model.isSupportedSetup
-import com.mine.minechat.core.model.STORY_PRESET_ID
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.AutomationTrigger
-import com.mine.minechat.core.model.ExecutionKind
 import com.mine.minechat.core.model.ModelInfo
-import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.SYSTEM_ASSISTANT_ID
 import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.core.model.chatSelectable
@@ -38,7 +35,8 @@ class AutomationTaskViewModel(
     private val repo: AutomationRepository,
     assistantRepo: AssistantRepository,
     modelRepo: ModelRepository,
-    presetRepo: PresetRepository,
+    private val presetRepo: PresetRepository,
+    sessions: SessionRepository,
 ) : ViewModel() {
 
     private val taskId = MutableStateFlow<String?>(null)
@@ -68,12 +66,11 @@ class AutomationTaskViewModel(
         .map { list -> list.filterNot { it.id == SYSTEM_ASSISTANT_ID } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val mainSessions = sessions.observeMainSessions()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     fun load(id: String) {
         taskId.value = id
-    }
-
-    fun toggleEnabled(enabled: Boolean) = update {
-        it.copy(enabled = enabled && !it.presetBindingRequired && it.presetId.isNotBlank() && it.isSupportedSetup())
     }
 
     internal fun saveTrigger(form: TriggerFormState, kind: TriggerKind) = update { task ->
@@ -87,19 +84,6 @@ class AutomationTaskViewModel(
 
     fun setTitle(title: String) = update { it.copy(title = title) }
 
-    // 四轴写入口（各改各的字段）
-    fun setExecution(execution: ExecutionKind) = update {
-        it.copy(execution = execution, returnResult = execution == ExecutionKind.INJECT)
-    }
-
-    fun setPosition(position: AutomationPosition) = update { it.copy(position = position) }
-
-    fun setReturn(returnResult: Boolean) = update { it.copy(returnResult = returnResult) }
-
-    fun setModel(modelId: String) = update { it.copy(modelId = modelId) }
-
-    fun setPreset(presetId: String) = update { it.copy(presetId = presetId, presetBindingRequired = false) }
-
     // 工具组开关（工具页七分区回调）：开 = 追加去重，关 = 移除
     fun toggleToolGroup(groupId: String, enabled: Boolean) = update {
         it.copy(
@@ -107,18 +91,20 @@ class AutomationTaskViewModel(
         )
     }
 
-    // 切范围清目标（跨类型 id 不通用）
-    fun setAnchorType(anchorType: String) =
-        update { if (it.anchorType == "SESSION") it else it.copy(anchorType = anchorType, anchorId = "") }
+    internal fun saveConfig(change: (AutomationTask) -> AutomationTask) = update { current ->
+        val next = change(current)
+        if (!current.enabled && next.enabled && (next.presetBindingRequired ||
+                !next.isSupportedSetup() || presetRepo.getById(next.presetId) == null)
+        ) current else next
+    }
 
-    fun setAnchorId(anchorId: String) = update { if (it.anchorType == "SESSION") it else it.copy(anchorId = anchorId) }
-
-    private fun update(block: (AutomationTask) -> AutomationTask) {
+    private fun update(block: suspend (AutomationTask) -> AutomationTask) {
         val id = taskId.value ?: return
         viewModelScope.launch {
             updateMutex.withLock {
                 val current = repo.getById(id) ?: return@withLock
-                repo.upsert(block(current).copy(updatedAt = System.currentTimeMillis()))
+                val next = block(current)
+                if (next != current) repo.upsert(next.copy(updatedAt = System.currentTimeMillis()))
             }
         }
     }

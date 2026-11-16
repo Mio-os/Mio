@@ -10,7 +10,10 @@ data class AutomationRoute(val anchorSessionId: String? = null) : NavKey
 // 任务详情 = 配置页（列表 → 详情，仅两层）：执行类型 / 范围 / 模型 / 预设 / 工具 / 触发 / 启停全在本页就地改。
 // 2026-11-10 删掉「偏好设置 → 模型/预设/工具」三层子页：详情页即配置面。
 @Serializable
-data class AutomationTaskRoute(val taskId: String, val inherited: Boolean = false) : NavKey
+data class AutomationTaskRoute(
+    val taskId: String,
+    val anchorSessionId: String? = null,
+) : NavKey
 
 // 新建任务表单。已有任务直接在详情配置页修改。
 @Serializable

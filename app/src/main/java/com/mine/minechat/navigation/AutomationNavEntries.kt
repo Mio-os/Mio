@@ -28,8 +28,7 @@ internal fun EntryProviderScope<NavKey>.automationEntries(
             onBack = { backStack.removeLastOrNull() },
             onOpenTask = { task ->
                 slots.automationTask.value = task
-                val inherited = key.anchorSessionId != null && task.anchorType != "SESSION"
-                backStack.add(AutomationTaskRoute(task.id, inherited))
+                backStack.add(AutomationTaskRoute(task.id, key.anchorSessionId))
             },
             onCreateTask = { backStack.add(AutomationTaskEditorRoute(anchorSessionId = key.anchorSessionId)) },
         )
@@ -37,8 +36,7 @@ internal fun EntryProviderScope<NavKey>.automationEntries(
     entry<AutomationTaskRoute> { key ->
         AutomationTaskDetailScreen(
             taskId = key.taskId,
-            inherited = key.inherited,
-            onOpenSource = { backStack.add(AutomationTaskRoute(key.taskId)) },
+            anchorSessionId = key.anchorSessionId,
             fallback = slots.automationTask.value,
             onBack = { backStack.removeLastOrNull() },
             onOpenTools = { id -> backStack.add(AutomationTaskToolsRoute(id)) },

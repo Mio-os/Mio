@@ -1,5 +1,6 @@
 package com.mine.minechat.core.automation.engine
 
+import com.mine.minechat.core.domain.automation.AutomationRoundsCounter
 import com.mine.minechat.core.domain.automation.RoundAutomation
 import com.mine.minechat.core.domain.automation.RoundAutomationResult
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
@@ -21,7 +22,6 @@ import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.core.domain.tool.TurnIdentity
 import com.mine.minechat.core.model.Assistant
-import com.mine.minechat.core.model.AutomationAction
 import com.mine.minechat.core.model.AutomationPosition
 import com.mine.minechat.core.model.AutomationRun
 import com.mine.minechat.core.model.AutomationRunStatus
@@ -61,6 +61,8 @@ internal class RoundAutomationEngine(
     private val catalog: Lazy<ToolCatalog>,
     private val dispatcher: Lazy<ToolDispatcher>,
     private val children: AutomationChildEngine,
+    private val memory: MemoryConsolidationRunner,
+    private val pendingMemory: AutomationRoundsCounter,
 ) : RoundAutomation {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val afterRunning = ConcurrentHashMap.newKeySet<String>()
@@ -82,9 +84,19 @@ internal class RoundAutomationEngine(
         val includesInput = pending != null && history.lastOrNull()?.id == pending.id || pending == null && input.isEmpty()
         val results = mutableListOf<RoundAutomationResult>()
         val deadline = System.nanoTime() + 20_000_000_000L
-        for (task in rules.filter { it.matchesRound(history, includesInput, pending) }) {
+        for (task in rules) {
             val remaining = (deadline - System.nanoTime()) / 1_000_000
             if (remaining <= 0) break
+            if (task.usesMemoryRunner()) {
+                val threshold = task.roundThreshold() ?: continue
+                if (pendingMemory.pendingTurns(identity.sessionId) >= threshold) {
+                    withTimeoutOrNull(remaining) {
+                        runMemory(task, identity.sessionId)
+                    }
+                }
+                continue
+            }
+            if (!task.matchesRound(history, includesInput, pending)) continue
             results += runTask(task, identity, assistant, config, modelId, history, input, remaining.coerceAtMost(15_000))
         }
         return RoundAutomationResult(
@@ -128,13 +140,20 @@ internal class RoundAutomationEngine(
 
     private suspend fun rules(sessionId: String, assistantId: String, position: AutomationPosition) =
         tasks.tasks.first().filter {
-            it.enabled && it.action == AutomationAction.PROMPT && it.position == position &&
-                it.appliesTo(sessionId, assistantId) && it.triggers.any { trigger -> trigger is AutomationTrigger.Rounds } &&
-                (it.execution == ExecutionKind.INJECT || it.execution == ExecutionKind.CHILD &&
-                    (it.position == AutomationPosition.BEFORE_REPLY || it.returnResult))
+            it.enabled && it.action.usesSchedule && it.position == position && it.runsInsideReply() &&
+                it.appliesTo(sessionId, assistantId) && it.triggers.any { trigger -> trigger is AutomationTrigger.Rounds }
         }.sortedWith(compareBy<AutomationTask> {
             when (it.anchorType) { "SESSION" -> 0; "ASSISTANT" -> 1; else -> 2 }
         }.thenBy { it.createdAt }.thenBy { it.id })
+
+    private suspend fun runMemory(task: AutomationTask, sessionId: String) {
+        if (presets.getById(task.presetId) == null) {
+            tasks.recordRun(AutomationRun(taskId = task.id, sessionId = sessionId, startedAt = System.currentTimeMillis(),
+                status = AutomationRunStatus.SKIPPED, error = "请先绑定有效的任务预设"))
+            return
+        }
+        tasks.recordRun(memory.execute(task, TriggerSource.ROUNDS, sessionId))
+    }
 
     private suspend fun runTask(
         task: AutomationTask, identity: TurnIdentity, assistant: Assistant, config: SessionConfig,
@@ -229,7 +248,7 @@ internal class RoundAutomationEngine(
 internal fun AutomationTask.matchesRound(
     history: List<ChatMessage>, includesInput: Boolean, pending: ChatMessage? = null,
 ): Boolean {
-    val trigger = triggers.filterIsInstance<AutomationTrigger.Rounds>().minOfOrNull { it.everyNTurns } ?: return false
+    val trigger = roundThreshold() ?: return false
     val before = if (includesInput && history.lastOrNull()?.role == ChatRole.User) history.dropLast(1) else history
     val input = if (includesInput) history.lastOrNull() ?: return false else pending
     if (input != null && (input.role != ChatRole.User || input.source != MessageSource.USER || input.createdAt < createdAt)) return false

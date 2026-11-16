@@ -18,7 +18,14 @@ internal fun TriggerCard(
     onParam: (TriggerKind) -> Unit,
     taskEnabled: Boolean = true,
 ) {
-    CardGroup(title = { Text(stringResource(R.string.automation_trigger_label)) }) {
+    CardGroup(
+        title = { Text(stringResource(R.string.automation_trigger_label)) },
+        titleAction = {
+            if (onAdd != null) {
+                TextButton(onClick = onAdd) { Text(stringResource(R.string.automation_trigger_new)) }
+            }
+        },
+    ) {
         TriggerKind.entries.filter(form::isEnabled).forEach { kind ->
             item(
                 onClick = { onParam(kind) },
@@ -37,9 +44,6 @@ internal fun TriggerCard(
                     }
                 },
             )
-        }
-        if (onAdd != null) {
-            item(onClick = onAdd, headlineContent = { Text(stringResource(R.string.automation_trigger_add)) })
         }
     }
 }

@@ -56,6 +56,7 @@ class AutomationEditorViewModel(
     private var draftInitialized = false
     internal var draft by mutableStateOf(AutomationTask("", "", "", anchorType = "GLOBAL", anchorId = ""))
     internal var draftName by mutableStateOf("")
+    internal var draftExecutionSelected by mutableStateOf(false)
     internal var draftTriggers by mutableStateOf(formStateOf(emptyList()))
 
     internal fun initializeDraft(existing: AutomationTask?, anchorSessionId: String?) {
@@ -64,11 +65,11 @@ class AutomationEditorViewModel(
         draft = existing?.let { if (it.presetBindingRequired) it.copy(presetId = "") else it }
             ?: AutomationTask(
                 id = "", title = "", prompt = "",
-                anchorType = if (anchorSessionId == null) "GLOBAL" else "SESSION",
+                anchorType = if (anchorSessionId == null) "" else "SESSION",
                 anchorId = anchorSessionId.orEmpty(),
-                execution = if (anchorSessionId == null) ExecutionKind.CHILD else ExecutionKind.DELIVER,
             )
         draftName = existing?.title.orEmpty()
+        draftExecutionSelected = existing != null
         draftTriggers = formStateOf(draft.triggers)
     }
 
@@ -118,6 +119,45 @@ class AutomationEditorViewModel(
         viewModelScope.launch {
             _state.value = repo.getById(taskId)?.let { AutomationEditorState.Ready(it) } ?: AutomationEditorState.Missing
         }
+    }
+
+    internal fun saveDraft(
+        existingId: String?,
+        anchorSessionId: String?,
+        onError: (Int?) -> Unit,
+        onSaved: () -> Unit,
+    ) {
+        val built = buildTriggers(draftTriggers)
+        val task = draft.copy(triggers = built.triggers)
+        val error = when {
+            draftName.isBlank() -> R.string.automation_field_required
+            !draftExecutionSelected -> R.string.automation_error_no_execution
+            built.invalid -> R.string.automation_field_invalid
+            task.triggers.isEmpty() -> R.string.automation_error_no_trigger
+            !task.isSupportedSetup() -> R.string.automation_execution_incompatible
+            task.anchorType != "GLOBAL" && task.anchorId.isBlank() -> R.string.automation_error_anchor
+            else -> null
+        }
+        onError(error)
+        if (error != null) return
+        save(
+            existingId = existingId,
+            title = draftName.trim(),
+            execution = task.execution,
+            anchorType = task.anchorType,
+            anchorId = task.anchorId,
+            triggers = task.triggers,
+            modelId = task.modelId,
+            presetId = task.presetId,
+            toolGroups = task.toolGroups,
+            position = task.position,
+            returnResult = task.returnResult,
+            enabled = task.enabled,
+            anchorSessionId = anchorSessionId,
+            onInvalid = { onError(R.string.automation_preset_required) },
+            onMissingTarget = { onError(R.string.automation_task_missing) },
+            onSaved = onSaved,
+        )
     }
 
     // 保存（新建/编辑同口）：落库后回调（外壳弹回上一层——新建回列表、编辑回详情）

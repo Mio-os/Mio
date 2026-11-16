@@ -1010,18 +1010,18 @@ MineChat/  (D:\Mine\MineChat)
 │           ├── java/com/mine/minechat/feature/automation/
 │           │   ├── AutomationScreen.kt · 全局与会话共用的任务卡片、来源徽标与删除入口。
 │           │   ├── AutomationViewModel.kt · 共享规则热流、会话范围解析与用户任务删除。
-│           │   ├── AutomationTaskViewModel.kt · 详情配置与工具页写入口，触发条件按类型更新。
+│           │   ├── AutomationTaskViewModel.kt · 已保存任务的配置与工具写入口，触发条件按类型更新。
 │           │   ├── AutomationEditorViewModel.kt · 新建任务草稿、工具选择、候选列表及保存。
-│           │   ├── AutomationTaskDetail.kt · 在任务详情直接编辑名称、触发条件和配置，提供继承来源详情。
-│           │   ├── AutomationTriggerCard.kt · 展示已配置条件，提供添加、编辑、移除和 CRON 计划时间。
+│           │   ├── AutomationTaskDetail.kt · 通过公共表单直接配置已有任务，按入口显示会话范围。
+│           │   ├── AutomationTriggerCard.kt · 标题右侧新建触发条件，列表提供编辑、移除和 CRON 计划时间。
 │           │   ├── AutomationTriggerDialogs.kt · 触发参数弹窗，分派指定日期、间隔、重复日程、CRON 与轮次编辑。
 │           │   ├── AutomationCronPreview.kt · CRON 参数弹层与下次计划时间展示。
 │           │   ├── AutomationSummary.kt · 人读摘要（executionLabel 两型 / scopeLabel / taskSummary「类型 · 范围 · 触发」——列表与详情底部共用）
-│           │   ├── AutomationConfigSections.kt · 新建与详情共用执行及模型、预设、工具配置。
+│           │   ├── AutomationConfigSections.kt · 公共表单的执行类型和模型、预设、工具配置。
 │           │   ├── AutomationToolsScreen.kt · **2026-11-10 新** 任务工具页（详情「配置 → 工具」→ 本页）：正文经 `sections` slot 注入（app 薄壳喂 feature:tools TaskToolsBody——禁止 feature 互依赖）；开关写 task.toolGroups
 │           │   ├── AutomationDraftToolsScreen.kt · 新建任务草稿的工具选择页。
-│           │   ├── AutomationTaskEditor.kt · 新建任务配置表单，从工具路由返回时保留草稿与滚动位置。
-│           │   ├── AutomationEditorFields.kt · 编辑器「执行类型 + 范围」区（**两段 SegmentedChoiceRow ×2**〔主线程/子代理、指定助手/全部〕+ 助手目标弹层 SingleOptionPickerDialog；无解释文字）
+│           │   ├── AutomationTaskEditor.kt · 通过公共表单新建任务，从工具路由返回时保留草稿与滚动位置。
+│           │   ├── AutomationEditorFields.kt · 新建与现有任务共用的配置表单，包含范围和目标选择。
 │           │   ├── AutomationEditorTriggerSections.kt · 新建和详情共用的触发条件编辑入口。
 │           │   ├── AutomationSchedulePickers.kt · 一次性日期和重复日程的 Material 3 日期时间弹窗。
 │           │   ├── AutomationTriggerForm.kt · 触发器表单纯函数：单档解析（H:mm 宽收归一；cron 由 nextMatch 实测；parseRounds 正整数）+ TriggerFormState/formStateOf/buildTriggers〔invalid 标记〕+ **TriggerKind/isEnabled/toggle〔开启就地补默认值〕/paramSummary** + triggerDescription/triggersDescription
@@ -1899,8 +1899,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── engine/
 │   │       │   │   ├── AutomationEventBus.kt · 事件总线（2026-11-09 D1 接活：实现 domain AutomationEventPort + 载荷透传 + subscribeAll〔编排器全订阅：命中任务由 DB 现查〕；异步不阻塞发射点；**v2 后唯一在用事件 = turn_finished〔Rounds 轮次信号〕**）+ AutomationDeliverBus（主线程轨投递请求 SharedFlow，编排器 → 壳层桥）+ DeliverRequest
 │   │       │   │   ├── AutomationChildEngine.kt · 复用自动化子会话执行框架，按触发锚派生并交回结果。
-│   │       │   │   ├── RoundAutomationEngine.kt · 按来源、位置和轮次选任务，复用预设及工具执行，交付至原回复。
-│   │       │   │   ├── AutomationOrchestrator.kt · 派发手动、时间与轮次触发，按动作选择执行器。
+│   │       │   │   ├── RoundAutomationEngine.kt · 按来源、位置和轮次选择任务，执行预设、工具并交付至原回复。
+│   │       │   │   ├── AutomationOrchestrator.kt · 派发手动、时间及回复外轮次触发，按执行类型选择运行入口。
 │   │       │   │   └── MemoryConsolidationRunner.kt · 按任务配置及触发来源执行指定范围的记忆沉淀。
 │   │       │   ├── trigger/
 │   │       │   │   ├── TriggerScheduler.kt · 时间五族下一次到期计算（At/After/Every/Daily/Weekly/Cron；**Rounds 恒 null 不参与时间面——轮次面由编排器事件评估**；After 锚定创建时刻秒口径、Every 间隔对齐、Daily/Weekly 墙钟 IANA 时区）
@@ -1910,7 +1910,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       └── test/java/com/mine/minechat/core/automation/
 │   │           ├── engine/AutomationEventBusTest.kt · 总线契约 3 例（2026-11-09 新）：指定事件集订阅按名收 / 全订阅无差别收 / 退订后不再达
 │   │           ├── engine/MemoryConsolidationRunnerTest.kt · runner 执行体路由契约 5 例（2026-11-09 v2）：payload 命中会话走会话路 / 无载荷按锚分派 + 手动档全库整理 / 任务模型透传 / 调度器抛错记失败态不炸 / 跳过与失败如实入账
-│   │           ├── engine/RoundAutomationEngineTest.kt · 覆盖轮次、重生成与定时回传组合。
+│   │           ├── engine/RoundAutomationEngineTest.kt · 覆盖轮次、重生成、定时回传和内置任务执行分流。
 │   │           └── trigger/TriggerSchedulerTest.kt · 验证时间触发器及 CRON 的严格校验、跨闰年和夏令时。
 │   ├── backup/                     · 整机备份/覆盖恢复引擎（M1；Android library · namespace com.mine.minechat.core.backup · 依赖 core:model/domain/database/datastore/memory/knowledge + coroutines/serialization/Koin；方案 design/功能/数据管理/方案.md；对账零 Koin 在 app startKoin 前跑）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（compileSdk 37 / minSdk 26；JUnit5 + useJUnitPlatform）
