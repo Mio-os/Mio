@@ -74,7 +74,8 @@ fun MarkdownText(
         } else {
             val part = LocalReadPart.current
             val slice = LocalReadBodySlice.current?.takeIf { part?.part == it.part }
-            val artifact = rememberMarkdownArtifact(content, latexEnabled, bodyStreaming, parseInBackground)
+            val artifact = slice?.artifact ?: LocalPreparedMarkdown.current?.artifact(part?.part, content, latexEnabled)
+                ?: rememberMarkdownArtifact(content, latexEnabled, bodyStreaming, parseInBackground)
             if (artifact == null) {
                 val text = if (paginate && !bodyStreaming) content.take(UncachedBodyPreviewChars) else content
                 if (slice == null || slice.range.first == 0) {
@@ -133,11 +134,11 @@ internal fun ReadableMarkdownBlock(
 ) {
     val marker = Modifier.trackReadBlock(index)
     if (marker === Modifier) {
-        MarkdownBlock(artifact.blocks[index], artifact.parsed.formulas, hazeState, htmlEnabled)
+        MarkdownBlock(artifact.blocks[index], artifact.formulas, hazeState, htmlEnabled)
     } else {
         Box(marker) {
             CompositionLocalProvider(LocalReadOrdinal provides index) {
-                MarkdownBlock(artifact.blocks[index], artifact.parsed.formulas, hazeState, htmlEnabled)
+                MarkdownBlock(artifact.blocks[index], artifact.formulas, hazeState, htmlEnabled)
             }
         }
     }

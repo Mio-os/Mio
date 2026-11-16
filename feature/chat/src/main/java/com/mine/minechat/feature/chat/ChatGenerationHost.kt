@@ -68,6 +68,7 @@ internal class ChatGenerationHost(
     private val agentEvents: AgentEventBus,
     private val skinSnapshots: DisplaySkinSnapshotStore,
     richPreheat: RichContentPreheat, // 装配透传给 sessions；语义与取舍见 RichContentPreheat KDoc
+    finalMarkdown: com.mine.minechat.feature.chat.message.parts.richtext.FinalMarkdownCache,
     // 生成管线六件套（Lazy）；ChatMessageOps 的「思考」档位直切也要解析协议，故上提为属性。
     providerRepo: Lazy<ProviderRepository>,
     chatStreamRepo: Lazy<ChatStreamRepository>,
@@ -109,7 +110,6 @@ internal class ChatGenerationHost(
         uiState = _uiState,
         scope = scope,
     )
-    // 正文解析装载期预热（解析层，滚动卡顿治理第 2 层）：装配点，语义见 MarkdownPreheat。
     private val markdownPreheat = MarkdownPreheat(settingsRepo)
     private val greetings = ChatGreetingSeeder(_uiState, selection, GreetingSeeder(settingsRepo, messageRepo), assistantRepo, modelRepo, markdownPreheat, richPreheat, skinSnapshots) // 开场白装配点；域规则半段（候选/宏解析/守卫落库）在 core:domain GreetingSeeder
     // 滚动位置寄存（Phase 3）：内存全量 + 磁盘只记「最后所在会话」（写盘去抖）；取舍见 SavedScrollRegistry / ChatViewStateStore。
@@ -120,7 +120,7 @@ internal class ChatGenerationHost(
     )
 
     internal val sessions = ChatSessionManager(
-        _uiState, selection, assistantRepo, sessionRepo, messageRepo, greetings, savedScrolls, skinSnapshots, markdownPreheat, richPreheat, scope,
+        _uiState, selection, assistantRepo, sessionRepo, messageRepo, greetings, savedScrolls, skinSnapshots, finalMarkdown, richPreheat, scope,
     )
 
     private val headerWatcher = ChatHeaderWatcher(_uiState, selection, sessionRepo)
@@ -130,10 +130,11 @@ internal class ChatGenerationHost(
         nextId = sessions::nextId,
         _live = _live,
         reload = { sid -> sessions.reload(sid) },
-        // 落库成功 = 确定终局 → 完成通知（正看着该会话时通知器自行抑制）+ 自动化事件 turn_finished
-        // （沉淀任务的闲置 2min / 积压 6 轮计时起点，经总线派发）
+        // 落库成功后投递渲染缓存、通知和完成事件。
         onCompletedReply = { sid, replyId, source -> enqueueRoundAutomation(sid, replyId, source) },
-        onPersisted = { sid, parts ->
+        onPersisted = { sid, replyId, parts ->
+            val prefs = settingsRepo.preferenceSettingsSnapshot()
+            if (prefs.markdown) finalMarkdown.complete(sid, replyId, parts, prefs.latex)
             notifier.notifyDone(sid, parts)
             automationEvents.value.emit(com.mine.minechat.core.model.AutomationEvent.TURN_FINISHED, sid)
             settleSubagentToParent(scope, sid, parts, sessionRepo, agentEvents)
@@ -265,7 +266,6 @@ internal class ChatGenerationHost(
         writer = writer,
         regenerate = ::onRegenerate,
     )
-    // #64 P6：对外 UI 状态 = 纯派生投影（实现在 ChatUiStateProjection）——基底 ⊕ 在飞表现 ⊕ 内核状态，任何字段不得直写。
     val uiState: StateFlow<ChatUiState> = uiStateProjection(scope, _uiState, _live, turnKernel, observedTurn)
     // 会话维度滚动位置记忆（与 sessionDrafts 同域）：跨 Home 真换页存活，且落盘跨进程存活（Phase 3）。
     val sessionScrolls: SavedScrollStore get() = sessions.sessionScrolls
@@ -294,7 +294,6 @@ internal class ChatGenerationHost(
     internal fun launchInternal(block: suspend CoroutineScope.() -> Unit) { scope.launch(block = block) }
     internal val hostApplication: Application get() = application
     internal val attachmentsSnapshot: List<ChatMessagePart> get() = _uiState.value.attachments
-    // 拼接更早一页（阶段 5 分页）：顶部预取上升沿与「正在加载更早」浮条共用入口（见 ChatSessionManager.loadOlder）。
     fun onLoadPage(older: Boolean) { scope.launch { kotlinx.coroutines.yield(); sessions.loadPage(older) } }
     fun onDevelopStub() { _noticeEvents.tryEmit("功能正在开发") }
 }

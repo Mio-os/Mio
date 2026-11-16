@@ -62,6 +62,7 @@ internal class ChatScopedHostFactory(private val koin: Koin) {
             agentEvents = koin.get(),
             skinSnapshots = koin.get<DisplaySkinSnapshotStore>(),
             richPreheat = koin.get<RichContentPreheat>(),
+            finalMarkdown = koin.get(),
             providerRepo = lazy { koin.get<ProviderRepository>() },
             chatStreamRepo = lazy { koin.get<ChatStreamRepository>() },
             toolCatalog = lazy { koin.get<ToolCatalog>() },

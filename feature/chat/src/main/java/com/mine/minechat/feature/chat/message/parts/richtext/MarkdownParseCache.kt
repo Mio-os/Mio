@@ -16,14 +16,14 @@ import java.util.IdentityHashMap
 // 单条消息的完整渲染前置产物：markdown 解析结果（html + 公式表）+ jsoup DOM（已清洗）+ 清洗报告。
 // DOM 下游全程只读可跨组合共享；nodeIndex = 节点身份序号表（记忆化键的"产物世代"来源），必须随产物一起被 LRU 逐出。
 internal class MarkdownArtifact(
-    val parsed: Parsed,
+    val formulas: List<String>,
     val document: Document,
-    val display: SanitizedDisplay,
     val nodeIndex: RichNodeIndex = RichNodeIndex(),
     sourceLength: Int = 0,
+    savedPrefix: IntArray? = null,
 ) {
     val blocks = document.body().childNodes()
-    val blockPrefixChars = if (sourceLength > BodyPagingEnableChars) {
+    val blockPrefixChars = savedPrefix ?: if (sourceLength > BodyPagingEnableChars) {
         bodyPrefixChars(blocks)
     } else {
         IntArray(0)
@@ -103,7 +103,7 @@ internal fun parseToArtifactCached(content: String, latex: Boolean): MarkdownArt
         }
         val document = if (display.fallback) plainTextDocument(content) else rawDoc
         MarkdownArtifact(
-            parsed, document, display, sourceLength = content.length,
+            parsed.formulas, document, sourceLength = content.length,
         ).also { MarkdownParseCache.put(content, latex, it) }
     }
 }

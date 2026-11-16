@@ -46,6 +46,18 @@ class ReadWindowTest {
     }
 
     @Test
+    fun latestLongReplyKeepsTheTailRowsWhenEarlierPageIsAttached() {
+        val pages = HistoryBodyPages(0, 22, IntArray(23) { it * 3_000 }, fromEnd = true)
+        val initial = pages.slices().filter { it.section == ReadSlice.Body }
+        assertEquals((16..21).toList(), initial.flatMap { it.range.toList() })
+        assertEquals(ReadSlice.LoadBefore, pages.slices().first().section)
+        pages.loadPrevious()
+        val next = pages.slices().filter { it.section == ReadSlice.Body }
+        assertEquals(initial, next.takeLast(initial.size))
+        assertEquals((10..21).toList(), next.flatMap { it.range.toList() })
+    }
+
+    @Test
     fun aDragAndItsFlingShareOneAttachmentAcrossBothPageTypes() {
         val intent = PageScrollIntent()
         assertFalse(intent.takePage())

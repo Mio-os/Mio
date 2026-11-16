@@ -16,6 +16,8 @@ import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.FlowExecution
 import com.mine.minechat.feature.chat.message.parts.BubbleParts
 import com.mine.minechat.feature.chat.message.parts.richtext.BodyLoadMoreRow
+import com.mine.minechat.feature.chat.message.parts.richtext.LocalPreparedMarkdown
+import com.mine.minechat.feature.chat.message.parts.richtext.LocalPreparedMarkdownWindow
 import com.mine.minechat.core.model.MessageSource
 import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.feature.chat.voice.TtsPlaybackController
@@ -105,9 +107,11 @@ internal fun LazyListScope.messageItems(
             null
         }
         Column(spacing) {
+            val prepared = LocalPreparedMarkdownWindow.current[message.id]?.takeIf { it.message.parts == message.parts }
             CompositionLocalProvider(
                 LocalReadBodySlice provides row.slice,
                 LocalHistoryBodyPages provides row.history,
+                LocalPreparedMarkdown provides prepared,
             ) {
                 MessageBubble(
                 message = message,

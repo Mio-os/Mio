@@ -175,7 +175,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── FlowTaskResultDialog.kt · 任务全屏只读过程页，复用聊天消息列表并衔接实时与归档消息块。
 │   │       │   │   ├── ChatScaffoldContent.kt · 聊天骨架，分派普通与简洁顶栏；共享会话生效配置，装配消息区、分页浮条、输入栏与任务卡。
 │   │       │   │   ├── ChatTopBar.kt · 普通与简洁顶栏。左侧打开侧栏，右侧依次为会话配置、后台中心、新建；简洁形态共用悬浮胶囊。
-│   │       │   │   ├── ChatSessionSwitcher.kt · 会话切换器（2026-10-16 自 ChatScaffoldContent 拆出独立文件）：AnimatedContent 覆盖淡入（新槽 250ms / 旧槽 200ms，对齐 M3 MotionTokens；旧槽经 CachedContent 快照防残影）+ 无缓存首切两段式（方案 A）：sessionLoading ⇒ 先进 SessionLoadingSkeleton，内容到达 Crossfade 300ms 浮现（骨架门四判据：非新聊天 + 本槽=当前会话 + 装载中 + 占位无内容；缓存命中永不进骨架——渐进管首次、缓存管回滚）；冷启动恢复会话槽直接就位，装载完成即替换骨架；CachedContent / contentCacheMax 随迁；generating/awaitingFirstToken/awaitingRound 三态同款会话闸（旧槽不吃当前会话轮间态，2026-10-17）+ flowNode/retrying 同款会话闸（旧槽不吃当前会话的节点进度与重试态）
+│   │       │   │   ├── ChatSessionSwitcher.kt · 会话转场、终版正文准备窗口和冷启动无渐显接入。
+│   │       │   │   ├── PreparedChatContent.kt · 优先准备读位附近，接入就绪页并维持已发布窗口及实时尾项。
 │   │       │   │   ├── AssistantSwitcher.kt · 【2026-11-13 收口 AppPopover：触发行 toggle、菜单改无焦点、外点/返回归收口件】顶栏助手切换器：当前助手显示条（头像+名+下拉箭头）→ 等宽圆角下拉菜单；触发行 AssistantSwitcherTrigger（实测宽度经 onWidthChanged 回传主体供下拉等宽用），主体持 expanded 态 + Box{触发行 + 下拉菜单}
 │   │       │   │   ├── SessionDrawerList.kt · 抽屉会话列表骨架：LazyColumn + key + contentType + **三种 item 全挂 `Modifier.animateItem()`**（删会话 = 被删行原地淡出 + 其余行 spring 上移，2026-10-28） + onSizeChanged 实测宽度供全行菜单横移 + rememberLazyListState 滚动记忆 + snapshotFlow 回写 VM；拆分为三件：DrawerListScrollMemory（效应对声明序即契约）/DrawerSessionItemRow（置顶/**创建分支〔SessionForkRepository.branchSession 全量拷贝，2026-11-09〕**/删落库直连，modifier 透传动画槽）/SessionRenameDialogHost（重命名，remember(targetId) 现名快照）；**删会话改为 onDeleteRequest 上抛（UI 不直调仓储），2026-10-31**
 │   │       │   │   ├── DrawerSessionRow.kt · 【2026-11-13 长按菜单外层 Box → AppPopover（无焦点 + 拦截层 + 返回键归属）】抽屉单条会话行：圆角高亮 + 多选勾 + 长按菜单（右对齐；**多选/置顶/重命名/创建分支/删除 五项，2026-11-09**）+ 组头（置顶/日期，均收 `modifier` 动画槽）+ 幽灵菜单守卫（DisposableEffect：Lazy item 回收时弹窗随槽销毁、onDismissRequest 不回调，残留态会让菜单滚回视口凭空弹出；挂 animateItem 后该守卫随淡出延后一个动画时长触发，语义不变）；⚠ 菜单外 0 尺寸包裹 Box 不可撤——DropdownMenu 锚取宿主 bounds.bottom，整行作锚会让菜单下坠一行；动画 modifier 必须落整行根 Box（不是内层 Row）；行内容拆 DrawerSessionRowContent，Row 修饰符链与包裹留主体
@@ -334,8 +335,11 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │           ├── MarkdownTable.kt      · 消费表格模型，按自然列宽和实际列宽完成单元格布局。
 │   │       │   │           ├── MarkdownMath.kt       · GFM 风味覆盖（段内 EOL→<br />，对齐 ST breaks:true）+ 数学抽取（$$/$ → 占位符；**2026-11-09 边界修复**：$…$ 三条件 = 开$后非空白+内容尾非空白+闭$后不跟$/数字〔$5…$10 货币不误抽，$x$2 取舍退化〕+ \$ 转义奇偶判定 + CODE_REGEX 补~~~围栏与流式半围栏护串尾；缩进代码块不设防 = 已知取舍；vendored MathParser 同日自 GFM 解析链摘挂，本预抽取 = 公式定位唯一路径）+ 行内占位合并（appendMathAware/appendMathInline：LatexInlineMeasurer 同源测量，失败 null → 字面回退不静默吞）+ holdTrailingHalfTag 流式半截标签防闪（入口截尾未闭合标签片段，防 jsoup 自动补全闪一帧；裸 <、a<b、<中文不误伤）+ **protectFenceLines 围栏行保护**（2026-10-12，见 MarkdownFenceProtect.kt）；解析日志加 DEBUG 闸
 │   │       │   │           ├── MarkdownFenceProtect.kt · 围栏行保护（2026-10-12 真机实证根修 + 变体扫描补严）：CommonMark HTML 块（type 6 名册〔允许同行还有内容，如 `<div>x</div>`〕/ type 7 任意标签独占一行）**止于空行**，块内一切都是裸 HTML ⇒ 紧随的 ```html 围栏行被吞、**围栏从未开启 ⇒ 整份 HTML 没被装进代码块**（真机形态 `…\n</maintext>\n```html\n<!DOCTYPE html>…`：文档头/yaml 段留在块外 ⇒ **前段纯文本 + 无语言缩进代码块 + 尾围栏字面量**，日志 `top=[maintext,pre] lang=[] head=[</script>…]`）——治法 = 行级单遍，HTML 块态下遇缩进 ≤3 的围栏行先补空行再放行（纯结构操作，围栏本就可打断段落 ⇒ 对既有正确内容零影响；判定前 trimEnd 吸收行尾空格/CRLF）；围栏内 / 未闭合 raw-text（script/style/pre/textarea）内一律原样透传；**覆盖 = 「止于空行」的 type 6/7 全部成因**（真机案即此；未闭合 raw-text 属人工构造、不臆造闭合标签）；纯函数、JVM 可测（MarkdownFenceProtectTest + FenceProtectVariantProbe 30 余变体扫描）
-│   │       │   │           ├── MarkdownParseCache.kt · 缓存只读 DOM、代码与表格模型及分页元数据，支持冷绑同步取产物与后台合并。
-│   │       │   │           ├── MarkdownPreheat.kt · 后台解析首屏窗口、邻页接缝和当前页剩余正文。
+│   │       │   │           ├── FinalMarkdownCache.kt · 完成态正文后台加载、解析与落仓，窗口持有已接入产物。
+│   │       │   │           ├── FinalMarkdownCodec.kt · 序列化终版清洗块树、公式表和分页边界。
+│   │       │   │           ├── FinalMarkdownDiskStore.kt · 16 MiB 文件索引、临时写入预算与淘汰。
+│   │       │   │           ├── MarkdownParseCache.kt · 内存复用只读 DOM、代码与表格模型和分页元数据。
+│   │       │   │           ├── MarkdownPreheat.kt · 视口窗口顺序及开场白后台解析。
 │   │       │   │           ├── MathText.kt           · 公式渲染薄壳（委托 core:renderengine 适配层 LatexFormula = huarangmeng/latex 引擎）
 │   │       │   │           ├── MathBlock.kt          · 块公式（居中 + 横向滚动）
 │   │       │   │           └── richcontent/         · 富内容渲染（快照+激活，方案 → design/功能/富内容渲染/方案.md；D17 全归 feature:chat）
@@ -445,6 +449,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │           ├── HtmlContainerDispatchTest.kt · 未知标签兜底分派判定单测（3 例）：catsay 含 details 判含块级子元素 / div·p·ul 子元素判含块级 / 纯行内子元素（文本·b·span）不判定
 │   │   │           ├── ParagraphImageSplitTest.kt   · 段落级 img 切分单测（4 例）：图后紧跟说明同段切两段（整图消失现场）/ 文字·图·文字切三段保序 / 纯文本单段与原节点一致 / 空 src 的 img 不切出留兜底
 │   │   │           ├── MarkdownParseCacheTest.kt   · 验证冷解析完整产物、缓存键与逐出、围栏顺序、表格模型和分页门槛。
+│   │   │           ├── FinalMarkdownCacheTest.kt    · 校验块树往返、损坏检测、跨实例读取及磁盘预算。
 │   │   │           ├── MarkdownMathTest.kt        · 公式预抽取边界单测（21 例 = 防回归 11 + 边界锁定 10，2026-11-09 修复轮翻转版）：防回归锁 CJK/标点/括号/加粗紧贴抽取 + 关系式 + \(…\) 形态 + 块级 + 行内块级混排按序编号 + 行内/围栏代码跳过 + blockMathLatex 纯块占位判定；边界锁定 = 货币对/转义美元数字与字母/转义反斜杠后真公式/开侧闭侧空白/闭侧跟数字/~~~围栏/流式半围栏护串尾 全不抽取 + 缩进代码块不设防取舍存照
 │   │   │           ├── MarkdownMathPipelineTest.kt · 公式管线整链单测（4 例，parseMarkdown latex 两态对照，2026-11-09 修复轮翻转版）：关·货币保持原文 / 关·公式按原文渲染（MathParser 摘挂后 $ 不再剥壳）/ 开·货币保持原文（预抽取边界拦截）/ 开·中文公式正常入管线
 │   │   │           ├── MarkdownPreheatTest.kt     · 预热顺序纯函数单测（11 例）：空窗 / 无记忆位新者先行 / Bottom 哨兵与越界锚 / 中段锚点视口窗优先 / 近链尾与近链首收口 / 全量「每下标恰好一次」不变量 / 首帧窗只含视口段 / 无效锚取链尾窗 / 首帧窗是预热顺序前缀子集且不超窗宽

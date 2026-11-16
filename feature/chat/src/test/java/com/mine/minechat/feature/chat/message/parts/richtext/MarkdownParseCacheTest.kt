@@ -13,9 +13,8 @@ class MarkdownParseCacheTest {
 
     private fun artifact(html: String, formulas: List<String> = emptyList(), sourceLength: Int = html.length) =
         MarkdownArtifact(
-            Parsed(html, formulas),
+            formulas,
             Jsoup.parse(html),
-            SanitizedDisplay(emptyList(), expectedText = 0, visibleText = 0, anomalies = emptyList(), fallback = false),
             sourceLength = sourceLength,
         )
 

@@ -41,6 +41,7 @@ import com.mine.minechat.feature.chat.message.parts.BubbleParts
 import com.mine.minechat.feature.chat.message.parts.DeliverableBar
 import com.mine.minechat.feature.chat.message.parts.LocalBodyStreaming
 import com.mine.minechat.feature.chat.message.parts.richtext.LocalHistoryMarkdown
+import com.mine.minechat.feature.chat.message.parts.richtext.LocalPreparedMarkdown
 import com.mine.minechat.feature.chat.message.parts.LocalMessageSurfaceVisible
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -96,7 +97,7 @@ fun MessageBubble(
     val context = LocalContext.current
     // 显示正则临时皮肤：键含脚本指纹、深度与宏指纹，任一变即全列重换肤；
     // 组合期不跑正则，走 rememberDisplaySkinnedParts 异步入口，现算收尾 settle 记账落磁盘仓。
-    val renderParts = rememberDisplaySkinnedParts(
+    val renderParts = LocalPreparedMarkdown.current?.parts ?: rememberDisplaySkinnedParts(
         messageId = message.id,
         role = message.role,
         parts = message.parts,

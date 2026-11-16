@@ -1,0 +1,158 @@
+package com.mine.minechat.feature.chat.message.parts.richtext
+
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.staticCompositionLocalOf
+import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
+import com.mine.minechat.core.model.ChatMessage
+import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.ChatRole
+import com.mine.minechat.core.model.log.ProbeGate
+import com.mine.minechat.feature.chat.message.ChatScrollProbe
+import com.mine.minechat.feature.chat.message.DisplaySkinHandle
+import com.mine.minechat.feature.chat.message.parts.withInlineSearchCitations
+import com.mine.minechat.feature.chat.message.transformPartsCached
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
+
+internal data class MarkdownDisplayInputs(
+    val latex: Boolean,
+    val skin: DisplaySkinHandle?,
+    val macro: DisplayMacroEvaluator?,
+    val macroStamp: String = macro?.contextStamp.orEmpty(),
+)
+
+// The visible row owns this value, regardless of what the volatile LRU and disk store evict.
+internal class PreparedMarkdown(
+    val message: ChatMessage,
+    val parts: List<ChatMessagePart>,
+    val artifacts: Map<Int, MarkdownArtifact>,
+    val depth: Int,
+    val inputs: MarkdownDisplayInputs,
+) {
+    fun artifact(part: Int?, text: String, latex: Boolean): MarkdownArtifact? {
+        if (latex != inputs.latex) return null
+        val index = part ?: artifacts.keys.firstOrNull { parts[it].markdownSource() == text } ?: return null
+        return artifacts[index]?.takeIf { parts[index].markdownSource() == text }
+    }
+}
+
+internal val LocalPreparedMarkdownWindow = compositionLocalOf<Map<String, PreparedMarkdown>> { emptyMap() }
+internal val LocalPreparedMarkdown = staticCompositionLocalOf<PreparedMarkdown?> { null }
+
+internal class FinalMarkdownCache(private val disk: FinalMarkdownDiskStore) {
+    private data class Write(val key: FinalMarkdownKey, val artifact: MarkdownArtifact, val session: String)
+    private val writer = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val queue = Channel<Write>(capacity = 32, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val displayBySession = ConcurrentHashMap<String, MarkdownDisplayInputs>()
+    private val prepareDispatcher = Dispatchers.Default.limitedParallelism(2)
+
+    init {
+        writer.launch {
+            for (entry in queue) {
+                if (disk.contains(entry.key)) continue
+                val bytes = FinalMarkdownCodec.encode(entry.artifact, FinalMarkdownMaxEntry) ?: continue
+                if (disk.write(entry.key, bytes)) report(entry.session, "write", bytes.size)
+            }
+        }
+    }
+
+    fun show(session: String, inputs: MarkdownDisplayInputs) {
+        displayBySession[session] = inputs
+        writer.launch { disk.prefer(FinalMarkdownKey.sessionId(session)) }
+    }
+
+    fun hide(session: String, inputs: MarkdownDisplayInputs) {
+        displayBySession.remove(session, inputs)
+    }
+
+    suspend fun warm(session: String, messages: List<ChatMessage>, depths: (Int) -> Int) {
+        val inputs = displayBySession[session] ?: return
+        messages.forEachIndexed { index, message -> prepare(session, message, depths(index), inputs) }
+    }
+
+    fun complete(session: String, replyId: String, parts: List<ChatMessagePart>, latex: Boolean) {
+        writer.launch {
+            val inputs = displayBySession[session] ?: MarkdownDisplayInputs(latex, null, null)
+            prepare(session, ChatMessage(replyId, ChatRole.Assistant, parts), depth = 0, inputs = inputs)
+        }
+    }
+
+    suspend fun prepare(
+        session: String,
+        message: ChatMessage,
+        depth: Int,
+        inputs: MarkdownDisplayInputs,
+    ): PreparedMarkdown = withContext(prepareDispatcher) {
+        val skin = inputs.skin
+        val transformed = if (skin == null || skin.scripts.isEmpty()) null else transformPartsCached(
+            message.role, message.parts, depth, skin.scripts, skin.scriptsStamp, inputs.macroStamp,
+            inputs.macro, includeThinking = false,
+        )
+        val skinned = transformed?.parts ?: message.parts
+        if (transformed != null) {
+            skin?.recordSettled(message.id, message.role, depth, inputs.macroStamp, message.parts, transformed.fresh)
+        }
+        val displayed = if (message.role == ChatRole.Assistant) skinned.withInlineSearchCitations() else skinned
+        val artifacts = buildMap {
+            displayed.forEachIndexed { index, part ->
+                val text = part.markdownSource()?.takeIf(String::isNotBlank) ?: return@forEachIndexed
+                val cacheable = transformed?.fresh?.none { it.index == index && !it.cacheable } != false
+                val artifact = loadFinal(session, message.id, index, text, inputs.latex, cacheable)
+                put(index, artifact)
+            }
+        }
+        PreparedMarkdown(message, displayed, artifacts, depth, inputs)
+    }
+
+    suspend fun reportWindow(session: String, stage: String) = withContext(Dispatchers.IO) {
+        report(session, stage, 0)
+    }
+
+    private suspend fun loadFinal(
+        session: String,
+        message: String,
+        part: Int,
+        text: String,
+        latex: Boolean,
+        persist: Boolean,
+    ): MarkdownArtifact {
+        if (!persist || session.isBlank()) return loadMarkdownArtifact(text, latex)
+        val key = FinalMarkdownKey.of(session, message, part, latex, text)
+        MarkdownParseCache.get(text, latex)?.let { artifact ->
+            queue.trySend(Write(key, artifact, session))
+            return artifact
+        }
+        val bytes = withContext(Dispatchers.IO) { disk.read(key) }
+        val restored = bytes?.let(FinalMarkdownCodec::decode)
+        if (restored != null) {
+            MarkdownParseCache.put(text, latex, restored)
+            ChatScrollProbe.ev("markdown hit", "sid=${session.takeLast(6)} msg=${message.takeLast(6)} bytes=${bytes.size}")
+            return restored
+        }
+        if (bytes != null) withContext(Dispatchers.IO) { disk.invalidate(key) }
+        ChatScrollProbe.ev("markdown miss", "sid=${session.takeLast(6)} msg=${message.takeLast(6)} part=$part")
+        return loadMarkdownArtifact(text, latex).also { queue.trySend(Write(key, it, session)) }
+    }
+
+    private fun report(session: String, stage: String, entryBytes: Int) {
+        if (!ProbeGate.ON) return
+        val usage = disk.usage(FinalMarkdownKey.sessionId(session))
+        ChatScrollProbe.ev(
+            "markdown disk",
+            "sid=${session.takeLast(6)} stage=$stage entry=$entryBytes bytes=${usage.bytes} " +
+                "sessionBytes=${usage.sessionBytes} charged=${usage.charged} peak=${usage.peakCharged}",
+        )
+    }
+}
+
+private fun ChatMessagePart.markdownSource(): String? = when (this) {
+    is ChatMessagePart.Text -> content
+    is ChatMessagePart.Summary -> content
+    else -> null
+}

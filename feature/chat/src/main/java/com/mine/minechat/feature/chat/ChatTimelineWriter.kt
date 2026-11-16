@@ -24,7 +24,7 @@ internal class ChatTimelineWriter(
     // 读该会话最新时间线 → 写它的缓存（仅当它正被显示才写屏）；由宿主注入 `sessions.reload(sid)`。
     private val reload: suspend (String) -> Unit,
     // 落库成功回调（会话 id + 最终 parts）：完成通知挂这里，「内容真的进库」是一次生成唯一的正常终局判据。
-    private val onPersisted: (String, List<ChatMessagePart>) -> Unit = { _, _ -> },
+    private val onPersisted: (String, String, List<ChatMessagePart>) -> Unit = { _, _, _ -> },
     private val onCompletedReply: (String, String, com.mine.minechat.core.model.RunSource?) -> Unit = { _, _, _ -> },
     // 落屏合并窗口的排期（宿主注入 `scope.launch { delay(STREAM_COALESCE_MS); … }`）。
     scheduleFlush: (block: () -> Unit) -> Unit,
@@ -132,7 +132,7 @@ internal class ChatTimelineWriter(
         )
         reload(sessionId)
         remove(replyId)
-        onPersisted(sessionId, parts)
+        onPersisted(sessionId, replyId, parts)
         kotlin.coroutines.coroutineContext[com.mine.minechat.core.domain.automation.CompletedReplySource]?.let {
             onCompletedReply(sessionId, replyId, it.source)
         }
@@ -167,7 +167,7 @@ internal class ChatTimelineWriter(
         )
         reload(sessionId)
         remove(replyId)
-        onPersisted(sessionId, parts)
+        onPersisted(sessionId, replyId, parts)
         kotlin.coroutines.coroutineContext[com.mine.minechat.core.domain.automation.CompletedReplySource]?.let {
             onCompletedReply(sessionId, replyId, it.source)
         }

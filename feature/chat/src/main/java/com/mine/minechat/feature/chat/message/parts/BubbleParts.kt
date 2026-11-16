@@ -41,6 +41,7 @@ import com.mine.minechat.feature.chat.message.streamEntry
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.ProvideRichContentContext
 import com.mine.minechat.feature.chat.message.parts.richtext.BodyLoadMoreRow
 import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownBlockGap
+import com.mine.minechat.feature.chat.message.parts.richtext.LocalPreparedMarkdown
 import com.mine.minechat.feature.chat.message.parts.respectMessageSurface
 import org.koin.compose.koinInject
 
@@ -63,8 +64,9 @@ internal fun BubbleParts(
     modifier: Modifier = Modifier,
     flowRun: FlowExecution? = null,
 ) {
-    val blocks = remember(renderParts, config.markdownEnabled) {
-        val parts = if (config.markdownEnabled && !isUser) renderParts.withInlineSearchCitations() else renderParts
+    val prepared = LocalPreparedMarkdown.current != null
+    val blocks = remember(renderParts, config.markdownEnabled, prepared) {
+        val parts = if (config.markdownEnabled && !isUser && !prepared) renderParts.withInlineSearchCitations() else renderParts
         parts.groupMessageParts()
     }
     // 卡序号表（partIndex → 消息内第几张卡）：宿主账本的稳定身份——落库收尾丢空白 Text 分片会让
@@ -103,6 +105,7 @@ internal fun BubbleParts(
             if (index < 0) emptyList() else when (slice.section) {
                 ReadSlice.Head -> visible.take(index)
                 ReadSlice.Body -> listOf(visible[index])
+                ReadSlice.Between -> visible.drop(index + 1).takeWhile { it.readPartIndex < slice.endPart }
                 ReadSlice.Tail -> visible.drop(index + 1)
                 ReadSlice.LoadBefore, ReadSlice.LoadAfter -> emptyList()
             }
@@ -141,16 +144,23 @@ internal fun BubbleParts(
         Column(Modifier.padding(horizontal = Dimens.spacingM)) {
             if (section == null || section == ReadSlice.Head) BubbleVerticalInset(streaming)
             val replyImage = renderParts.lastOrNull { it is ChatMessagePart.Image && it.isReplyImage() } as? ChatMessagePart.Image
-            if (history != null && section == ReadSlice.Tail && visibleBlocks.isNotEmpty()) {
+            if (history != null && (section == ReadSlice.Between || section == ReadSlice.Tail && visibleBlocks.isNotEmpty())) {
                 Spacer(Modifier.height(BubbleBlockSpacing))
             }
             AssistantBlocks(visibleBlocks, config, messageId, flowRun, streaming, a2uiHost, a2uiOrdinals)
-            if (history != null && section == ReadSlice.Head && (visibleBlocks.isNotEmpty() || flowRun != null)) {
+            if (history != null && (section == ReadSlice.Head || section == ReadSlice.Between) &&
+                (visibleBlocks.isNotEmpty() || flowRun != null)
+            ) {
                 Spacer(Modifier.height(BubbleBlockSpacing))
             }
-            if (history != null && section == ReadSlice.LoadAfter) {
+            if (history != null && (section == ReadSlice.LoadBefore || section == ReadSlice.LoadAfter)) {
                 Spacer(Modifier.height(MarkdownBlockGap))
-                BodyLoadMoreRow(history.remaining, autoPrefetch = true, onLoad = history::loadNext)
+                val earlier = section == ReadSlice.LoadBefore
+                BodyLoadMoreRow(
+                    if (earlier) history.remainingBefore else history.remaining,
+                    autoPrefetch = true, earlier = earlier,
+                    onLoad = if (earlier) history::loadPrevious else history::loadNext,
+                )
             }
             if (section == null || section == ReadSlice.Tail) {
                 ReplyImageAttachment(replyImage, topSpacing = BubbleBlockSpacing)

@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownParseCache
+import com.mine.minechat.feature.chat.message.parts.richtext.LocalPreparedMarkdownWindow
 import com.mine.minechat.feature.chat.message.parts.groupMessageParts
 import com.mine.minechat.feature.chat.message.parts.readPartIndex
 import androidx.compose.ui.tooling.preview.Preview
@@ -80,21 +81,23 @@ fun MessageList(
 ) {
     val density = LocalDensity.current
     val sid = sessionId.orEmpty()
-    // 段落和贴底都在构造列表时定位。冷启动贴底由末项偏移触发首测回填。
+    val prepared = LocalPreparedMarkdownWindow.current
     val saved = remember(sid) { savedScroll?.get(sid) }
     val anchorDataIndex = saved?.dataIndexOf(messages)
     val restoredPages = remember(sid) {
         val savedBlock = saved?.block
         val anchor = anchorDataIndex?.let(messages::get)
-        val body = savedBlock?.let { anchor?.parts?.getOrNull(it.part) } as? ChatMessagePart.Text
-        val artifact = body?.let { MarkdownParseCache.get(it.content, config.latexEnabled) }
+        val ready = anchor?.id?.let(prepared::get)
+        val body = savedBlock?.let { (ready?.parts ?: anchor?.parts)?.getOrNull(it.part) } as? ChatMessagePart.Text
+        val artifact = savedBlock?.part?.let { ready?.artifacts?.get(it) }
+            ?: body?.let { MarkdownParseCache.get(it.content, config.latexEnabled) }
         when {
             anchor?.role != ChatRole.Assistant || savedBlock == null -> null
             savedBlock.ordinal == -1 && (body == null || !config.markdownEnabled) &&
                 anchor.parts.groupMessageParts().any { it.readPartIndex == savedBlock.part } ->
                 RestoredBodyPages(savedBlock, 0, IntArray(0))
             config.markdownEnabled && artifact != null && savedBlock.ordinal in artifact.blocks.indices ->
-                RestoredBodyPages(savedBlock, artifact.blocks.size, artifact.blockPrefixChars)
+                RestoredBodyPages(savedBlock, artifact.blocks.size, artifact.blockPrefixChars, artifact)
             else -> null
         }
     }
@@ -107,25 +110,24 @@ fun MessageList(
         ) restoreBlock.offset else 0
     } else if (anchorDataIndex != null) saved?.offset ?: 0 else 0
     val positions = remember { BodyReadPositions() }
+    val coldTail = restoreCold && newerCount == 0 && anchorDataIndex == null
     val rows = rememberMessageReadRows(
         sid, messages, saved?.anchorId, restoredSlices, generating && newerCount == 0,
-        config.latexEnabled, config.markdownEnabled && skin?.scripts.isNullOrEmpty(),
+        config.latexEnabled, config.markdownEnabled && (prepared.isNotEmpty() || skin?.scripts.isNullOrEmpty()), coldTail,
     )
     val readIndex = anchorDataIndex?.let { index ->
         rows.indexOfFirst { it.index == index && (restoreBlock == null || it.slice?.restore == restoreBlock) }
     }
-    val coldTail = restoreCold && newerCount == 0 && readIndex == null
     val initial = initialMessageListPosition(rows.size, readIndex, readOffset, coldTail)
     val listState = if (restoreCold) {
         remember(sid) { LazyListState(initial.index, initial.offset) }
     } else {
         rememberLazyListState(initial.index, initial.offset)
     }
-    if (config.markdownEnabled) {
+    if (config.markdownEnabled && prepared.isEmpty()) {
         PreheatSkinnedBodyWindow(listState, messages, skin, macroEvaluator?.contextStamp.orEmpty(), config.latexEnabled, newerCount)
     }
     val scope = rememberCoroutineScope()
-    // 跟随态机 + 触摸标志：程序测「要不要跟随」，触摸测「用户是否在屏」（钉底的现场闸）
     val followState = remember {
         FollowState(
             detachBandPx = with(density) { FollowBandDp.toPx() },
@@ -136,8 +138,6 @@ fun MessageList(
     val ttsController = LocalTtsPlayback.current
     val ttsState = ttsController?.state?.collectAsStateWithLifecycle()?.value
 
-    // 取证（随全局 ProbeGate）：槽位号 + 恢复现场一行 + 重组/销毁标记（双槽/泄漏槽可分辨——「来源标清楚」）
-    // ⚠ 起手态由 anchorDataIndex 派生，不读 followState.isFollowing——探针不得把组合读加回本域
     val probeSlot = remember { ChatScrollProbe.nextSlot() }
     if (ProbeGate.ON) {
         ChatScrollProbe.ev(
@@ -245,7 +245,6 @@ fun MessageList(
         }
     }
 
-    // 「回到底部」FAB：跟随态脱离即浮现（显隐读点下沉 Body 侧 FollowFab，翻转只重组 FAB 一角）
     MessageListBody(
         listState = listState,
         innerPadding = innerPadding, contentTopInset = contentTopInset,

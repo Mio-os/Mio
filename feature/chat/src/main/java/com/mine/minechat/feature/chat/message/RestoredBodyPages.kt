@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import com.mine.minechat.feature.chat.message.parts.richtext.BodyBlocksPerFrame
+import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownArtifact
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -15,7 +16,7 @@ import kotlinx.coroutines.launch
 import com.mine.minechat.feature.chat.message.parts.richtext.bodyPageEnd
 import com.mine.minechat.feature.chat.message.parts.richtext.bodyPageStart
 
-internal enum class ReadSlice { Head, Body, Tail, LoadBefore, LoadAfter }
+internal enum class ReadSlice { Head, Body, Between, Tail, LoadBefore, LoadAfter }
 
 internal data class ReadBodySlice(
     val section: ReadSlice,
@@ -23,8 +24,10 @@ internal data class ReadBodySlice(
     val range: IntRange = IntRange.EMPTY,
     val restore: SavedBodyBlock? = null,
     val beforeAnchor: Boolean = false,
+    val endPart: Int = part,
+    val artifact: MarkdownArtifact? = null,
 ) {
-    fun key(messageId: String): String = "$messageId#read-${section.name}-${range.first}"
+    fun key(messageId: String): String = "$messageId#read-${section.name}-$part-${range.first}"
 }
 
 internal fun bodyRowRanges(range: IntRange): List<IntRange> =
@@ -37,6 +40,7 @@ internal class RestoredBodyPages(
     val block: SavedBodyBlock,
     private val total: Int,
     private val prefix: IntArray,
+    private val artifact: MarkdownArtifact? = null,
 ) {
     private val anchor = block.ordinal
     private val paged = prefix.isNotEmpty()
@@ -58,9 +62,9 @@ internal class RestoredBodyPages(
     fun slices(): List<ReadBodySlice> = buildList {
         add(ReadBodySlice(ReadSlice.Head, block.part))
         if (remainingBefore > 0) add(ReadBodySlice(ReadSlice.LoadBefore, block.part))
-        before.forEach { add(ReadBodySlice(ReadSlice.Body, block.part, it, beforeAnchor = true)) }
-        add(ReadBodySlice(ReadSlice.Body, block.part, anchor..anchor, restore = block))
-        after.forEach { add(ReadBodySlice(ReadSlice.Body, block.part, it)) }
+        before.forEach { add(ReadBodySlice(ReadSlice.Body, block.part, it, beforeAnchor = true, artifact = artifact)) }
+        add(ReadBodySlice(ReadSlice.Body, block.part, anchor..anchor, restore = block, artifact = artifact))
+        after.forEach { add(ReadBodySlice(ReadSlice.Body, block.part, it, artifact = artifact)) }
         if (remainingAfter > 0) add(ReadBodySlice(ReadSlice.LoadAfter, block.part))
         add(ReadBodySlice(ReadSlice.Tail, block.part))
     }

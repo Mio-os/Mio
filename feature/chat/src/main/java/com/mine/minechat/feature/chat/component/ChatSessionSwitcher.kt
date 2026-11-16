@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -22,6 +23,11 @@ import com.mine.minechat.feature.chat.message.MessageDisplayConfig
 import com.mine.minechat.feature.chat.message.MessageList
 import com.mine.minechat.feature.chat.message.SavedScrollStore
 import com.mine.minechat.feature.chat.message.SessionLoadingSkeleton
+import com.mine.minechat.feature.chat.message.parts.richtext.FinalMarkdownCache
+import com.mine.minechat.feature.chat.message.parts.richtext.LocalPreparedMarkdownWindow
+import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownDisplayInputs
+import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
+import org.koin.compose.koinInject
 
 // 会话切换转场时长：旧内容淡出 / 新槽淡入 / 骨架→真内容浮现
 private const val sessionSwitchFadeOutMillis = 200
@@ -39,6 +45,7 @@ internal fun ChatSessionSwitcher(
     contentCache: LruMap<String, CachedContent>,
     displayConfig: MessageDisplayConfig,
     skin: DisplaySkinHandle?,
+    skinReady: Boolean,
     macroEvaluator: DisplayMacroEvaluator?,
     savedScroll: SavedScrollStore?,
     onRegenerate: (String) -> Unit,
@@ -56,6 +63,8 @@ internal fun ChatSessionSwitcher(
     val targetSlot = remember(uiState.sessionId, uiState.coldSessionRestore) {
         SessionContentSlot(uiState.sessionId, uiState.coldSessionRestore)
     }
+    val finalMarkdown: FinalMarkdownCache = koinInject()
+    val richPreheat: RichContentPreheat = koinInject()
     AnimatedContent(
         targetState = targetSlot,
         transitionSpec = {
@@ -69,15 +78,22 @@ internal fun ChatSessionSwitcher(
     ) { slot ->
         val sid = slot.sessionId
         val cached = contentCache[sid.orEmpty()] ?: CachedContent(uiState.messages, uiState.versions)
-        // 骨架门：非新聊天 + 本槽仍是当前会话 + 装载中 + 占位无内容
-        val showSkeleton = sid != null && sid == uiState.sessionId &&
-            uiState.sessionLoading && cached.messages.isEmpty()
+        val active = sid == uiState.sessionId
+        val loading = active && uiState.sessionLoading
+        val prepared = rememberPreparedChatContent(
+            finalMarkdown.takeIf { displayConfig.markdownEnabled }, richPreheat, sid, cached,
+            MarkdownDisplayInputs(displayConfig.latexEnabled, skin, macroEvaluator),
+            sid?.let { savedScroll?.get(it) }, active && uiState.generating, slot.coldRestore, loading || !skinReady, active,
+            active && uiState.hasOlder, if (active) uiState.newerCount else 0,
+        )
+        val showSkeleton = prepared == null || sid != null && loading && cached.messages.isEmpty()
         val content: @Composable (Boolean) -> Unit = { skeleton ->
             if (skeleton) {
                 SessionLoadingSkeleton(innerPadding = innerPadding, contentTopInset = contentTopInset)
-            } else {
+            } else if (prepared != null) {
+                CompositionLocalProvider(LocalPreparedMarkdownWindow provides prepared.bodies) {
                 MessageList(
-                    messages = cached.messages,
+                    messages = prepared.messages,
                     generating = if (sid == uiState.sessionId) uiState.generating else false,
                     awaitingFirstToken = if (sid == uiState.sessionId) uiState.awaitingFirstToken else false,
                     // 轮间等待转圈同款会话闸：旧槽不吃当前会话的轮间态
@@ -86,7 +102,7 @@ internal fun ChatSessionSwitcher(
                     flowNode = if (sid == uiState.sessionId) uiState.flowNode else null,
                     // 重试态同款会话闸：旧槽不吃当前会话的重试
                     retrying = if (sid == uiState.sessionId) uiState.retrying else null,
-                    versions = cached.versions,
+                    versions = prepared.versions,
                     skin = skin,
                     macroEvaluator = macroEvaluator,
                     onRegenerate = onRegenerate,
@@ -99,15 +115,16 @@ internal fun ChatSessionSwitcher(
                     sessionId = sid,
                     savedScroll = savedScroll,
                     // 旧槽（淡出中的会话）不吃当前会话的分页态：同款会话闸
-                    hasOlder = sid == uiState.sessionId && uiState.hasOlder,
-                    newerCount = if (sid == uiState.sessionId) uiState.newerCount else 0,
+                    hasOlder = active && prepared.hasOlder,
+                    newerCount = if (active) prepared.newerCount else 0,
                     loadingOlder = sid == uiState.sessionId && uiState.loadingOlder,
                     restoreCold = slot.coldRestore,
-                    onLoadPage = { older -> if (sid == uiState.sessionId) onLoadPage(older) },
+                    onLoadPage = { older -> if (active && (older || prepared.canLoadNewer)) onLoadPage(older) },
                     onWarmPages = { older -> if (sid == uiState.sessionId) onWarmPages(older) },
                     onJumpToLatest = onJumpToLatest,
                     contentTopInset = contentTopInset,
                 )
+                }
             }
         }
         if (slot.coldRestore) {

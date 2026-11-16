@@ -5,6 +5,8 @@ import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.PreferenceSettings
 import com.mine.minechat.core.model.log.MineLog
+import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownArtifact
+import com.mine.minechat.feature.chat.message.parts.richtext.PreparedMarkdown
 import com.mine.minechat.feature.chat.message.parts.richtext.loadMarkdownArtifact
 import com.mine.minechat.feature.chat.message.parts.richtext.preheatWindowIndices
 import kotlinx.coroutines.CoroutineScope
@@ -17,8 +19,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// 富内容快照态装载期预恢复：与 MarkdownPreheat 同四装载点（切会话/重载/翻页/开场白投影）同窗口顺序，
-// 热的是「渲染态」——装载点把本页消息交本类，先于组合从磁盘仓恢复已落仓富块的 Ready 快照 + 预解码位图。
+// 富内容快照在普通正文准备完成时预恢复。开场白仍可按原始正文预热。
 internal class RichContentPreheat(
     private val settingsRepo: SettingsRepository,
     private val richHost: RichContentHost,
@@ -40,6 +41,25 @@ internal class RichContentPreheat(
 
     // 预恢复一窗消息：anchor 语义与 MarkdownPreheat.preheat 同（记忆滚动位/新者先行）。
     fun preheat(messages: List<ChatMessage>, anchor: Int?) {
+        start(messages, anchor) { message, _, part, prefs ->
+            val content = when (part) {
+                is ChatMessagePart.Text -> part.content.takeIf { it.isNotBlank() }
+                is ChatMessagePart.Summary -> part.content
+                else -> null
+            }
+            if (content != null) loadMarkdownArtifact(content, prefs.latex) else null
+        }
+    }
+
+    fun preheatPrepared(messages: List<ChatMessage>, bodies: Map<String, PreparedMarkdown>, anchor: Int?) {
+        start(messages, anchor) { message, index, _, _ -> bodies[message.id]?.artifacts?.get(index) }
+    }
+
+    private fun start(
+        messages: List<ChatMessage>,
+        anchor: Int?,
+        artifactFor: suspend (ChatMessage, Int, ChatMessagePart, PreferenceSettings) -> MarkdownArtifact?,
+    ) {
         if (messages.isEmpty()) return
         MineLog.w("RichRepro", "预热输入: 消息=${messages.size} 锚=$anchor")
         job?.cancel()
@@ -54,12 +74,8 @@ internal class RichContentPreheat(
                 val message = messages[index]
                 message.parts.forEachIndexed { partIndex, part ->
                     ensureActive()
-                    val content = when (part) {
-                        is ChatMessagePart.Text -> part.content.takeIf { it.isNotBlank() }
-                        is ChatMessagePart.Summary -> part.content
-                        else -> null
-                    } ?: return@forEachIndexed
-                    collectRich(content, message.id, partIndex, index in decodeWindow, prefs, restored)
+                    val artifact = artifactFor(message, partIndex, part, prefs) ?: return@forEachIndexed
+                    collectRich(artifact, message.id, partIndex, index in decodeWindow, prefs, restored)
                 }
             }
             if (restored.isEmpty()) return@launch
@@ -86,14 +102,13 @@ internal class RichContentPreheat(
 
     // 单 part 提取富块并恢复（提取式与 MarkdownCodeBlockElement 同构——spec 不同构 = 白恢复）。
     private suspend fun collectRich(
-        content: String,
+        artifact: MarkdownArtifact,
         messageId: String,
         partIndex: Int,
         inWindow: Boolean,
         prefs: PreferenceSettings,
         out: MutableList<RestoredBlock>,
     ) {
-        val artifact = loadMarkdownArtifact(content, prefs.latex) // 与 MarkdownPreheat 同键 ⇒ 通常已热
         val preElements = artifact.preElements
         preElements.forEachIndexed { ordinal, element ->
             val (language, code) = artifact.codeBlocks.getValue(element)

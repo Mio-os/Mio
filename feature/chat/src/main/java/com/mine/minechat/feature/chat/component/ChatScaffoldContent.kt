@@ -45,6 +45,7 @@ internal fun ChatScaffoldContent(
     composer: ComposerBindings,
     displayConfig: MessageDisplayConfig,
     skin: DisplaySkinHandle?,
+    skinReady: Boolean = true,
     macroEvaluator: DisplayMacroEvaluator? = null,
     // 会话维度滚动位置记忆（像素级 index+offset 对）：寄存域在进程级宿主，本层只透传给 MessageList；默认 null = 无记忆
     savedScroll: SavedScrollStore? = null,
@@ -145,7 +146,7 @@ internal fun ChatScaffoldContent(
         Box {
             ChatSessionSwitcher(
                 uiState = uiState, contentCache = contentCache, displayConfig = displayConfig,
-                skin = skin, macroEvaluator = macroEvaluator, savedScroll = savedScroll,
+                skin = skin, skinReady = skinReady, macroEvaluator = macroEvaluator, savedScroll = savedScroll,
                 onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
                 onDeleteMessage = onDeleteMessage, onEditMessage = onEditMessage,
                 onExpandEdit = onExpandEdit,

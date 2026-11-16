@@ -34,6 +34,7 @@ import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.displaySkinHandle
 import com.mine.minechat.feature.chat.navigation.SessionConfigRoute
 import com.mine.minechat.core.domain.session.SessionConfigOwner
+import com.mine.minechat.core.model.RegexScript
 import com.mine.minechat.feature.chat.composer.SessionConfigViewModel
 import com.mine.minechat.feature.chat.voice.rememberVoiceInputWiring
 import com.mine.minechat.feature.chat.notify.rememberChatNotificationGate
@@ -71,12 +72,12 @@ fun ChatScreen(
     val providers by providerRepo.providers.collectAsStateWithLifecycle(initialValue = emptyList())
     val currentModelId by selection.currentModelId.collectAsStateWithLifecycle()
     // 显示端正则脚本（方案 B 临时换肤）：任一绑定脚本编辑/增删/启停 → Room Flow 重发射 → 列表即时重组
-    val displayScripts by chatDisplayScripts.scripts.collectAsStateWithLifecycle(initialValue = emptyList())
+    val displayScripts by chatDisplayScripts.scripts.collectAsStateWithLifecycle<List<RegexScript>?>(initialValue = null)
     // 换肤上下文柄（快照层）：脚本表 + 全值指纹 + 快照仓 + 会话键；指纹是持久值 ⇒ Home 往返/重启命中缓存。
     // 新聊天虚拟期（sessionId=null）用合成键 newchat 落盘：开场白皮肤冷启动不闪原文。
     val skinStore: DisplaySkinSnapshotStore = koinInject()
     val displaySkin = remember(displayScripts, uiState.sessionId, skinStore) {
-        displaySkinHandle(displayScripts, uiState.sessionId ?: DisplaySkinSnapshotStore.NEW_CHAT_SESSION_KEY, skinStore)
+        displaySkinHandle(displayScripts.orEmpty(), uiState.sessionId ?: DisplaySkinSnapshotStore.NEW_CHAT_SESSION_KEY, skinStore)
     }
     val effectSettings by settingsRepository.effectSettings.collectAsStateWithLifecycle(
         // 首帧同步快照：重进首帧若以默认值起步，毛玻璃/涌动/侧边栏模式会闪一帧默认态再翻真值
@@ -166,6 +167,7 @@ fun ChatScreen(
                 uiState = uiState, composer = composer.copy(permissions = permissions),
                 effectiveConfig = effectiveConfig,
                 displayConfig = bundles.displayConfig, skin = displaySkin,
+                skinReady = displayScripts != null,
                 macroEvaluator = bundles.macroEvaluator, savedScroll = viewModel.sessionScrolls,
                 onMenuClick = { scope.launch { drawerState.open() } },
                 onNewChatClick = onNewChatClick ?: viewModel::onNewChat, onRegenerate = viewModel::onRegenerate,

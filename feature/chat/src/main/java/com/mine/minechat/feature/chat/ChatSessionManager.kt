@@ -15,7 +15,6 @@ import com.mine.minechat.core.model.SessionType
 import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.SavedScrollRegistry
 import com.mine.minechat.feature.chat.message.SavedScrollStore
-import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownPreheat
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -39,7 +38,7 @@ internal class ChatSessionManager(
     private val greetings: ChatGreetingSeeder,
     private val savedScrolls: SavedScrollRegistry,
     private val skinSnapshots: DisplaySkinSnapshotStore,
-    private val markdownPreheat: MarkdownPreheat,
+    private val finalMarkdown: com.mine.minechat.feature.chat.message.parts.richtext.FinalMarkdownCache,
     private val richPreheat: RichContentPreheat,
     private val scope: CoroutineScope,
 ) {
@@ -53,7 +52,6 @@ internal class ChatSessionManager(
     // 转场不等 DB 读，再异步读最新覆盖；LruMap 有界（帽见 sessionCacheMax）。
     internal val cacheBySession = LruMap<String, SessionCache>(sessionCacheMax)
     private var pageJob: Job? = null
-    private val remainingWarmups = linkedSetOf<Job>()
     private val adjacent = AdjacentSessionPages(scope, ::prepareAdjacent)
 
     // 新行 id = 纯 UUID v4。
@@ -121,7 +119,6 @@ internal class ChatSessionManager(
             }
             cacheBySession[sid] = cache
             publish(cache)
-            warmRemaining(cache.messages, fromEnd = true)
             greetings.onSessionChanged(sid, empty = !cache.paged && cache.messages.isEmpty())
         }
     }
@@ -137,16 +134,12 @@ internal class ChatSessionManager(
         cacheBySession[sessionId] = cache
         if (_uiState.value.sessionId == sessionId) {
             publish(cache)
-            warmRemaining(cache.messages, fromEnd = true)
         }
     }
 
     private suspend fun prepare(sid: String, cache: SessionCache) {
-        val anchor = savedScrolls[sid]?.dataIndexOf(cache.messages)
         skinSnapshots.promote(sid, cache.messages)
-        markdownPreheat.preheatWindow(cache.messages, anchor)
         richPreheat.seedAspects()
-        richPreheat.preheat(cache.messages, anchor)
     }
 
     private fun publish(cache: SessionCache) = _uiState.update {
@@ -180,24 +173,13 @@ internal class ChatSessionManager(
         if (page.restoredAnchorId != edge.message) return null
         val messages = page.timeline.messages
         skinSnapshots.promote(edge.session, messages)
-        markdownPreheat.preheatSeam(messages, fromEnd = edge.older)
+        val tail = if (edge.older) cacheBySession[edge.session]?.let { it.messages.size + it.newerCount } ?: 0 else page.newerCount
+        val prioritized = if (edge.older) messages.asReversed() else messages
+        finalMarkdown.warm(edge.session, prioritized) { index ->
+            tail + if (edge.older) index else messages.lastIndex - index
+        }
         richPreheat.seedAspects()
         return page
-    }
-
-    private fun warmRemaining(messages: List<ChatMessage>, fromEnd: Boolean) {
-        val previous = remainingWarmups.lastOrNull()
-        val work = scope.launch(start = CoroutineStart.LAZY) {
-            try {
-                yield()
-                previous?.join()
-                markdownPreheat.preheatNow(if (fromEnd) messages.asReversed() else messages)
-            } finally {
-                remainingWarmups.remove(currentCoroutineContext().job)
-            }
-        }
-        remainingWarmups.add(work)
-        work.start()
     }
 
     suspend fun loadPage(older: Boolean) {
@@ -214,9 +196,6 @@ internal class ChatSessionManager(
                 val next = current.withPage(page, older)
                 cacheBySession[sid] = next
                 publish(next)
-                val messages = page.timeline.messages
-                warmRemaining(messages, fromEnd = older)
-                richPreheat.preheat(messages, if (older) null else 0)
             }
         } finally {
             if (pageJob === job) {
@@ -231,8 +210,6 @@ internal class ChatSessionManager(
         pageJob?.cancel()
         pageJob = null
         adjacent.clear()
-        remainingWarmups.toList().forEach { it.cancel() }
-        remainingWarmups.clear()
         _uiState.update { it.copy(loadingOlder = false, loadingNewer = false) }
     }
 
@@ -246,7 +223,6 @@ internal class ChatSessionManager(
         if (_uiState.value.sessionId != sid) return
         cacheBySession[sid] = cache
         publish(cache)
-        warmRemaining(cache.messages, fromEnd = true)
     }
 
     // prompt 侧唯一出口：交出去的永远是完整链——分页只改「屏上驻留多少」，绝不改「prompt 看多长历史」
