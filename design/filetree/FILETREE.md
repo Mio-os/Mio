@@ -633,7 +633,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── AssistantToolBindings.kt · 助手的默认资源绑定正文。
 │           │   ├── ToolResourceBindingRows.kt · 会话和助手共用的生图模型、知识库和工作区绑定气泡。
 │           │   ├── TaskToolsBody.kt · 自动化任务工具开关正文，写入当前任务工具组。
-│           │   ├── LocalToolSection.kt · 工具目录和配置入口共用的分区及组内顺序。
+│           │   ├── LocalToolSection.kt · 本地工具目录与配置共用分区，Auto use 按 Mobile use、Browser use 排列。
 │           │   ├── ToolToggleSections.kt · 三个工具配置入口共用的纯开关正文。
 │           │   ├── WebSearchToolsScreen.kt · 网页搜索工具列表、空态和工具描述编辑
 │           │   ├── WebSearchListScreen.kt · 搜索服务配置列表、厂商选择和删除菜单
@@ -663,7 +663,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── ImageModelBindDialog.kt · 助手绑定生图模型弹窗（照 WorkEnvBindDialog 逐形复刻：首项「不绑定」="" 解绑 + 每个 IMAGE 模型一项「模型名 · 服务商名」；候选行 = 公共 EntityOptionRow；选中即换绑落库收弹窗；空列表提示先去模型页添加——远端目录含 image 的自动分类）
 │           │   ├── navigation/ToolsRoute.kt · tools 路由：ToolsHub/LocalTools/LocalToolsDetail/HanimeSettings/**MobileSettings（mobile M1：无障碍状态与启用引导）**/McpServers/McpServerDetail + AssistantLocalTools（#67：勾选语义 = 常驻；AssistantMcpToolsRoute 退役——MCP 准入 = server.enabled）+ **PluginPageRoute(pluginId)（2026-11-09 复刻：插件详情参数化单 entry）**
 │           │   └── di/ToolsModule.kt · feature:tools 装配：LocalTools/LocalToolsDetail/Hanime/**MobileSettings（mobile M1）**/McpServers/McpServerDetail/**AssistantLocalTools/SessionLocalTools** 七 VM（#67：助手·MCP / 会话·MCP 两 VM 退役——MCP 准入 = server.enabled）+ **Plugin/PluginDetail 两 VM（D11；显式 viewModel 工厂——带 CoroutineDispatcher 默认参的 VM 走 viewModelOf 反射会把 io 参数当依赖解析而崩溃）**
-│           └── res/values/strings.xml · tools 文案（tools_local_*（分区名 + 组名 + 组副标题，含记忆组 + 子代理组 + **任务清单组（T2）** + **技能组（#72 M6）** + **mobile 组（mobile M1：分区名 + 组名「Mobile use 工具」+ 副标题「自动化操控手机」）** + **谷歌组（#83：组名「谷歌搜索」+ 副标题「网页/新闻/图片搜索与识图」）** + 工具禁用/常驻两开关）/ tools_assistant_*（知识 + 工作环境 + 生图 + 记忆 + **技能（2026-11-11 配置面补齐）** + 子代理 + **任务清单**七组，含空列表提示）/ **tools_mobile_settings_*（mobile M1：设置页标题 + 无障碍状态行 + 去启用行）** / tools_mcp_* / **tools_plugin_*（D11 插件分区 + D6 授权弹窗 + 导入二选一/生成区空态/详情页版本·权限标签）** / settings_back）
+│           └── res/values/strings.xml · 本地工具分区、组名和副标题，以及助手工具、移动能力设置、MCP 与插件界面文案。
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │           └── java/com/mine/minechat/feature/tools/
 │               ├── WebSearchSettingsViewModelTest.kt · 服务开关即时回显、顺序写入与失败回退测试
@@ -2641,7 +2641,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── 插件生态/              · 可扩展工具平台（方案.md：JS 插件〔引擎倾向 Rhino、M0 对拍实验终裁 D3；互操作关死 + ClassShutter 白名单 + 桥面〕以 ToolSource.PLUGIN 进 ToolCatalog〔同一审批/三态暴露/search_tools 揭示，不另起系统〕+ staging 安装授权门〔Agent 可写不可直装，防提示注入自产插件〕+ 插件 UI DSL→Compose 静态渲染器〔数据驱动，一组件一文件守 300 门〕+ 管理面 = feature:tools 工具集合页第三分区〔D11：本地工具/MCP/插件三源同构〕+ D7 补 #67 两缺口〔per-tool 禁用 + 注入粒度细化〕、临时授权维持会话级；D1–D11 + §2 十条实测；分期 M0 对拍→M1 闭环→M2 UI→M3 生态；待办清单.md = 分家台账 = 全局 #75；方案成稿零代码）
 │   │   ├── 插话轮内注入/           · 立即插话 DSH 语义（方案.md = 2026-11-07 拍板，取代 Agent运行时 11-04 收段语义：步首领取 → finishSegment 落段1 + landSteerSegment 落插话 user 行换锚 → append 进 messages 同轮继续；收口支有插话不收口；PendingInput.parts 全链透传修附件退化；drain 兜底收口瞬窗+排队档〔parts 保真+失败回队〕；四条丢失路径结构性消除；regenerate 刻意回退收段；headless inbox 恒空零影响；已落地：core:agent 14 例 + 全链编译 + lineGate 绿）
 │   │   ├── CLI终端/               · 内核的第二个调用方（方案.md = 拍板 D1–D9〔分期 M0 管理面命令引擎 → M1 对话面+快照回滚 → M2 外部进程独立立项〕+ §2 现状核实六条 + §3.3 命令→接口全表；feature:terminal 新模块不依赖 feature:chat；跨面策略走「core:domain 定接口、feature:chat 绑实现」端口模式；回滚 = 快照复用 core:backup 机芯、只回滚本地；待办清单.md = 分家台账 T0–T3 = 全局 #66；方案成稿待拍板，零代码改动）
-│   │   ├── MobileUse/            · 手机自动化操控（方案.md 🔨 成稿待拍板：无障碍通道 11 件 mobile_* 工具一组 + core:mobile 新模块〔服务/桥/瘦身 XML 序列化〕+ 本地工具页第八分区「Mobile use」入口 + 详情页右上角设置按钮承载无障碍状态与「去启用」；待办清单.md = 分家台账 = 全局 #82）
+│   │   ├── MobileUse/ · 手机自动化方案与分家待办。入口为 Auto use 分区下的 Mobile use 工具。
 │   │   └── A2UI/                 · Gen-UI 卡片通道（方案.md = 2026-11-12 M1 落地：D1–D9 拍板〔哨签 Direct JSON / raw 单一真相 / 愈合器独立可删位 / 信封级渐进 / gen-ui 预设条目默认关 / v0.9.1 wire / action=M2 / alpha02 渲染件 / 一块一卡〕+ 事实基线〔协议 1.0 / androidx alpha02 / Agent SDK 三家无 Kotlin / TS 源码实证〕+ 分期 M1✅→M2〔action 回传+跨块〕→M3〔官方 SDK 替换位+Express+1.0〕；成品文档 → design/docs/A2UI实现.md；待办清单.md = 分家台账 = 全局 #86）
 │   ├── 全局配置/                  · 三层配置 GLOBAL 层种子页（方案.md = 拍板 D1–D8：全局 = 新建助手的出厂种子、不回溯已有助手 / 命名 GlobalConfig / 独立模块 feature:globalconfig / M1 编 18 键中的 14 键、thinking+工具勾组留 M2 / 写口唯一 updateGlobal / 恢复出厂整包回缺省；验收口径 + 图标归一化参数在 §3–§4；待办清单.md = 分家台账 = 全局 #57）
 │   ├── 网页抓取工具/               · 无界面 WebView 取页工具 url_content（方案.md = 拍板 D1–D7：不封装 search〔模型自己拼引擎 URL〕/ 必须执行页面动态 JS〔Android 唯一内核 = WebView〕/ 不显示页面 / 四参 url·format·slice·script / HTML 档零清洗 / 处理顺序抓→格式→截取→脚本不可换 / 原 TestAPK 不动；§2 取证 = TestAPK 里从未跑过搜索、gutenberg 抓空壳两案；§5 风险 D9 时延·D10 内存·D11 SSRF 未拦截·D12 风控·D13 turndown 溯源·D14 子资源不拦；§4.2 真机验收清单；全局 #58）

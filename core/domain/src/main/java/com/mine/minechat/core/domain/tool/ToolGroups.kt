@@ -13,7 +13,6 @@ const val MOEGIRL_TOOL_ID = "moegirl"
 const val GOOGLE_TOOL_ID = "google"
 const val HANIME_TOOL_ID = "hanime"
 const val WEBGRAB_TOOL_ID = "webgrab"
-const val BROWSER_TOOL_ID = "browser"
 
 // ---- Agent 分区各组（独立开关） ----
 const val AGENT_TOOL_ID = "agent"
@@ -55,8 +54,9 @@ const val MEMORY_TOOL_ID = "memory"
 // ---- 技能分区（skill/skill_list；目录资产住 filesDir/skills，文件操作走 workenv skills/ 根） ----
 const val SKILL_TOOL_ID = "skill"
 
-// ---- Mobile use 分区（mobile_* 十一件；无障碍通道，实现在 core:mobile；方案 → design/功能/MobileUse/方案.md） ----
+// ---- Auto use 分区（手机与浏览器分组独立开关） ----
 const val MOBILE_TOOL_ID = "mobile"
+const val BROWSER_TOOL_ID = "browser"
 
 // ---- 配置管理分区（appconfig：AI 管理助手/预设/世界书/正则 的写口） ----
 // 口径 = AI 的能力集与 UI 的能力集严格相等：工具直调 repository 写口（与 ViewModel 同一个函数），

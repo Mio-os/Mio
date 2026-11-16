@@ -2,6 +2,9 @@ package com.mine.minechat.feature.tools
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.domain.tool.BROWSER_TOOL_ID
+import com.mine.minechat.core.domain.tool.MOBILE_TOOL_ID
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,11 +57,14 @@ class LocalToolsScreenLayoutTest {
         compose.waitForIdle()
     }
 
-    // Mobile use 分区：mobile 组工具落进第八分区气泡。
     @Test
-    fun `本地工具页Mobile分区能完成布局`() {
+    fun `Auto use 在配置管理上方显示两个工具组`() {
+        val sections = LocalToolSection.entries
+        assertEquals(LocalToolSection.AUTO_USE, sections[LocalToolSection.APP_CONFIG.ordinal - 1])
+        assertEquals(listOf(MOBILE_TOOL_ID, BROWSER_TOOL_ID), LocalToolSection.AUTO_USE.groupIds.toList())
+        assertEquals(listOf(LocalToolSection.AUTO_USE), sections.filter { BROWSER_TOOL_ID in it.groupIds })
         val viewModel = LocalToolsViewModel(
-            FakeToolCatalog(listOf(fakeTool("mobile_dump_ui", "mobile"))),
+            FakeToolCatalog(listOf(fakeTool("mobile_dump_ui", MOBILE_TOOL_ID), fakeTool("browser_open", BROWSER_TOOL_ID))),
         )
         compose.setContent {
             MineChatTheme {

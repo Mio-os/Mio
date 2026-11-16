@@ -34,7 +34,6 @@ internal enum class LocalToolSection(val title: Int, vararg val groupIds: String
         GOOGLE_TOOL_ID,
         HANIME_TOOL_ID,
         WEBGRAB_TOOL_ID,
-        BROWSER_TOOL_ID,
     ),
     KNOWLEDGE(R.string.tools_local_section_knowledge, KNOWLEDGE_TOOL_ID),
     WORKENV(R.string.tools_local_section_workenv, WORKENV_TOOL_ID),
@@ -52,7 +51,7 @@ internal enum class LocalToolSection(val title: Int, vararg val groupIds: String
         SCHEDULE_TOOL_ID,
         SEARCH_TOOL_ID,
     ),
-    MOBILE(R.string.tools_local_section_mobile, MOBILE_TOOL_ID),
+    AUTO_USE(R.string.tools_local_section_auto_use, MOBILE_TOOL_ID, BROWSER_TOOL_ID),
     APP_CONFIG(R.string.tools_local_section_appconfig, APP_CONFIG_TOOL_ID),
 }
 
