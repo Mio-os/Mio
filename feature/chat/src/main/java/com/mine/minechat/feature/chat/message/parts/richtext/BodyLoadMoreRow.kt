@@ -14,25 +14,38 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.chat.R
+import com.mine.minechat.feature.chat.message.LocalReadPositions
 
 // 预取提前量：续加载行进入「视口下方一屏半」内即自动铺下一批。
 private const val BodyPrefetchScreens = 1.5f
 
 // 正文由用户点击续页，工具长输出可启用自动续页。
 @Composable
-internal fun BodyLoadMoreRow(remainingBlocks: Int, autoPrefetch: Boolean = false, onLoad: () -> Unit) {
+internal fun BodyLoadMoreRow(
+    remainingBlocks: Int,
+    autoPrefetch: Boolean = false,
+    earlier: Boolean = false,
+    onLoad: () -> Unit,
+) {
+    val reading = LocalReadPositions.current
     val prefetchModifier = if (autoPrefetch) {
         val viewHeight = LocalView.current.height
         var prefetched by remember(remainingBlocks) { mutableStateOf(false) }
+        var lastMotion by remember { mutableStateOf(0L) }
         Modifier.onGloballyPositioned { coords ->
-            if (!prefetched && viewHeight > 0 && coords.boundsInWindow().bottom < viewHeight * BodyPrefetchScreens) {
+            val direction = if (earlier) 1 else -1
+            val intent = reading == null || reading.direction == direction && reading.motion != lastMotion
+            val top = coords.positionInWindow().y
+            val close = if (earlier) top > -viewHeight / 2f else top + coords.size.height < viewHeight * BodyPrefetchScreens
+            if (!prefetched && viewHeight > 0 && intent && close) {
+                lastMotion = reading?.motion ?: 0L
                 prefetched = true
                 onLoad()
             }

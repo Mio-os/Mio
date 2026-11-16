@@ -25,6 +25,9 @@ internal class FakeMessageDao(initial: List<MessageEntity> = emptyList()) : Mess
     override suspend fun getBySession(sessionId: String): List<MessageEntity> =
         rows.filter { it.sessionId == sessionId }.sortedBy { it.createdAt }
 
+    override suspend fun getPath(sessionId: String) = getBySession(sessionId).map { it.pathRow() }
+    override suspend fun getByIds(ids: List<String>) = rows.filter { it.id in ids }
+
     override suspend fun hasAnyInSession(sessionId: String): Boolean =
         rows.any { it.sessionId == sessionId }
 
@@ -92,6 +95,20 @@ internal class FakeMessagePartDao(private val messages: FakeMessageDao) : Messag
         val ids = messages.rows.filter { it.sessionId == sessionId }.mapTo(HashSet()) { it.id }
         return parts.filter { it.messageId in ids }.sortedBy { it.index }
     }
+
+    override suspend fun getByMessages(ids: List<String>) =
+        parts.filter { it.messageId in ids }.sortedBy { it.index }
+
+    override suspend fun getWindowSizes(ids: List<String>) =
+        parts.filter { it.messageId in ids }.groupBy { it.messageId }.map { (id, items) ->
+            com.mine.minechat.core.database.dao.MessageWindowSize(id, items.sumOf {
+                when (it.type) {
+                    "text", "summary", "thinking" -> it.content.length.toLong()
+                    "tool" -> (it.content.length + it.arguments.orEmpty().length).toLong()
+                    else -> 0L
+                }
+            })
+        }
 
     override suspend fun insertAll(parts: List<MessagePartEntity>) {
         this.parts.addAll(parts)

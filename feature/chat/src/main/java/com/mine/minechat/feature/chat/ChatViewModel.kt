@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.chat
 
+import kotlinx.coroutines.launch
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.model.ChatMessagePart
@@ -127,7 +128,8 @@ class ChatViewModel internal constructor(
     fun onEditMessage(messageId: String, newText: String) = host.onEditMessage(messageId, newText)
 
     // 拼接更早一页（分页）：顶部预取上升沿 / 「正在加载更早」浮条共用入口，语义见 [ChatSessionManager.loadOlder]。
-    fun onLoadOlder() = host.onLoadOlder()
+    fun onLoadPage(older: Boolean) = host.onLoadPage(older)
+    fun onJumpToLatest() = host.scope.launch { host.sessions.jumpToLatest() }
 
     // 选择模型：会话级权威（已建会话写 `session.model_id`，新聊天态写助手出厂值）。
     fun onModelSelect(modelId: String) = host.onModelSelect(modelId)

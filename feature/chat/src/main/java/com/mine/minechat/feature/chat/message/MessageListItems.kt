@@ -1,15 +1,20 @@
 package com.mine.minechat.feature.chat.message
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.CompositionLocalProvider
+import com.mine.minechat.core.designsystem.theme.Dimens
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.FlowExecution
 import com.mine.minechat.feature.chat.message.parts.BubbleParts
+import com.mine.minechat.feature.chat.message.parts.richtext.BodyLoadMoreRow
 import com.mine.minechat.core.model.MessageSource
 import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.feature.chat.voice.TtsPlaybackController
@@ -43,29 +48,57 @@ internal fun LazyListScope.messageItems(
     probeSlot: Int = 0,
     flowRunsByMessage: Map<String, FlowExecution> = emptyMap(),
     readOnly: Boolean = false,
+    newerCount: Int = 0,
+    restoredAnchor: String? = null,
+    restoredSlices: List<ReadBodySlice> = emptyList(),
+    pages: RestoredBodyPages? = null,
 ) {
     // 头像涌动：仅命中「正在流式生成的末尾助手消息」（流式回复经 withLive 叠加恒在数据链尾）
     val lastMessageId = messages.lastOrNull()?.id
-    // 消息正序；key 仍是消息 id，key 锚定跨插入/翻页保位；contentType 官方口径——
-    // 触发卡/普通消息分型，同型项复用组合槽（快速滚动 inflation 减半）
+    // 常规消息沿用消息 id。恢复的正文批次用其块首序号保住 prepend 时的可见段。
+    val rows = buildList {
+        messages.forEachIndexed { index, message ->
+            if (message.id == restoredAnchor && restoredSlices.isNotEmpty()) {
+                restoredSlices.forEach { add(MessageReadRow(index, it)) }
+            } else {
+                add(MessageReadRow(index, null))
+            }
+        }
+    }
     itemsIndexed(
-        messages,
-        key = { _, message -> message.id },
-        contentType = { _, message ->
+        rows,
+        key = { _, row ->
+            val message = messages[row.index]
+            row.slice?.key(message.id) ?: message.id
+        },
+        contentType = { _, row ->
+            val message = messages[row.index]
             if (message.role == ChatRole.User && message.source != MessageSource.USER) "trigger" else "message"
         },
-    ) { index, message ->
+    ) { rowIndex, row ->
+        val index = row.index
+        val message = messages[index]
         // 取证（随全局 ProbeGate）：条目首次进屏组合时刻（冷组合成本归属判据）
         if (ProbeGate.ON) remember(message.id) {
             ChatScrollProbe.ev("item首组合", "idx=$index id=${message.id.takeLast(6)}")
             true
         }
         val flowRun = flowRunsByMessage[message.id]
-        val isLast = message.id == lastMessageId
+        val isLast = rowIndex == rows.lastIndex
+        val section = row.slice?.section
+        val gap = if (section == null || section == ReadSlice.Tail) Dimens.spacingM else 0.dp
+        val spacing = if (isLast || restoredSlices.isEmpty()) Modifier else Modifier.padding(bottom = gap)
+        if (pages != null && (section == ReadSlice.LoadBefore || section == ReadSlice.LoadAfter)) {
+            val earlier = section == ReadSlice.LoadBefore
+            BodyLoadMoreRow(
+                if (earlier) pages.remainingBefore else pages.remainingAfter, autoPrefetch = true, earlier = earlier,
+            ) { pages.load(earlier) }
+            return@itemsIndexed
+        }
         // 事件驱动唤醒（role=User 但 source≠user：定时/目标续跑/子代理回报/后台作业/外部调用）：
         // 渲染触发卡（DSH turn-trigger）——不走气泡 chrome（无操作/统计/朗读行），下方回复照常气泡
         if (message.role == ChatRole.User && message.source != MessageSource.USER) {
-            Column {
+            Column(spacing) {
                 EventTriggerCard(message = message, config = config, modifier = Modifier.traceBubbleBounds(probeSlot, message.id))
                 if (flowRun != null) BubbleParts(emptyList(), false, config, flowRun.replyId, flowRun = flowRun)
                 if (isLast) TailGeneratingIndicator(awaiting, awaitingNode, awaitingRetry)
@@ -79,8 +112,9 @@ internal fun LazyListScope.messageItems(
         } else {
             null
         }
-        Column {
-            MessageBubble(
+        Column(spacing) {
+            CompositionLocalProvider(LocalReadBodySlice provides row.slice) {
+                MessageBubble(
                 message = message,
                 versions = versions[message.id],
                 modifier = Modifier.traceBubbleBounds(probeSlot, message.id),
@@ -93,7 +127,7 @@ internal fun LazyListScope.messageItems(
                 skin = skin,
                 macroEvaluator = macroEvaluator,
                 // 显示深度：从最新往回数，最新 = 0（ST script.js:1806）
-                depth = messages.size - 1 - index,
+                depth = messages.size - 1 - index + newerCount,
                 surging = generating && config.avatarSurge &&
                     message.role == ChatRole.Assistant && message.id == lastMessageId,
                 // 流式中的末条：快捷栏整个隐藏（无占位，2026-11-11 拆占位令），生成结束原地长出
@@ -113,6 +147,7 @@ internal fun LazyListScope.messageItems(
             if (flowRun != null && message.role == ChatRole.User) {
                 BubbleParts(emptyList(), false, config, flowRun.replyId, flowRun = flowRun)
             }
+            }
             if (isLast) TailGeneratingIndicator(awaiting, awaitingNode, awaitingRetry)
         }
     }
@@ -126,3 +161,5 @@ internal fun LazyListScope.messageItems(
 
 // 等待指示器 item 的稳定 key（与消息 id 不冲突）
 private const val GeneratingIndicatorItemKey = "generating-indicator"
+
+private data class MessageReadRow(val index: Int, val slice: ReadBodySlice?)

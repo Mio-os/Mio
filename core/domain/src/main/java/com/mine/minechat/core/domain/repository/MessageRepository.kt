@@ -12,6 +12,8 @@ interface MessageRepository {
     // 某会话的时间线 + 版本图，单次往返单一快照，供聊天页渲染
     suspend fun getTimeline(sessionId: String): SessionTimeline
 
+    suspend fun getWindow(sessionId: String, request: com.mine.minechat.core.model.TimelineWindowRequest): com.mine.minechat.core.model.TimelineWindow
+
     // 会话内是否已有任何消息（开场白播种前的空判定）
     suspend fun hasAnyMessage(sessionId: String): Boolean
 

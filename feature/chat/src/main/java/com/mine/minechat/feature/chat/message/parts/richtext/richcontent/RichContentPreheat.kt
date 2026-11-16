@@ -6,7 +6,7 @@ import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.PreferenceSettings
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.feature.chat.message.parts.richtext.loadMarkdownArtifact
-import com.mine.minechat.feature.chat.message.parts.richtext.preheatIndices
+import com.mine.minechat.feature.chat.message.parts.richtext.preheatWindowIndices
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -46,7 +46,7 @@ internal class RichContentPreheat(
         job = scope.launch {
             val prefs = settingsRepo.preferenceSettings.first()
             if (!prefs.markdown || (!prefs.mermaid && !prefs.richHtml)) return@launch
-            val order = preheatIndices(messages.size, anchor)
+            val order = preheatWindowIndices(messages.size, anchor)
             val decodeWindow = order.take(PREDECODE_WINDOW).toSet()
             val restored = mutableListOf<RestoredBlock>()
             for (index in order) {

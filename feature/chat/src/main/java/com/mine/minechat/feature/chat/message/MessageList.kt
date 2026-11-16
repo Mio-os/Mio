@@ -2,6 +2,7 @@ package com.mine.minechat.feature.chat.message
 
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -15,6 +16,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
+import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownParseCache
+import com.mine.minechat.feature.chat.message.parts.groupMessageParts
+import com.mine.minechat.feature.chat.message.parts.readPartIndex
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -53,7 +58,10 @@ fun MessageList(
     // 瞬态重试态（内核 KernelLive.retry 直投）：转圈旁显「正在重试 n/m · 原因」
     retrying: KernelRetry? = null,
     hasOlder: Boolean = false,
-    onLoadOlder: () -> Unit = {},
+    newerCount: Int = 0,
+    loadingOlder: Boolean = false,
+    onLoadPage: (Boolean) -> Unit = {},
+    onJumpToLatest: () -> Unit = {},
     versions: Map<String, List<String>>,
     skin: DisplaySkinHandle? = null,
     macroEvaluator: DisplayMacroEvaluator? = null,
@@ -69,19 +77,49 @@ fun MessageList(
     savedScroll: SavedScrollStore? = null,
     contentTopInset: Dp = 0.dp,
     readOnly: Boolean = false,
+    restoreCold: Boolean = false,
 ) {
     val density = LocalDensity.current
     val sid = sessionId.orEmpty()
     // 首帧就位：记忆锚 = 首可见消息（正序下标即布局下标）；无记忆/哨兵/锚失效 ⇒ 过末项起手
     // （首次测量自动补满视口 = 贴底，11-07 正向版同款已验证口径）
-    val saved = savedScroll?.get(sid)
+    val saved = remember(sid) { savedScroll?.get(sid) }
     val anchorDataIndex = saved?.dataIndexOf(messages)
-    val listState = rememberLazyListState(
-        initialFirstVisibleItemIndex = anchorDataIndex ?: messages.size + 1,
-        initialFirstVisibleItemScrollOffset = if (saved != null && anchorDataIndex != null) saved.offset else 0,
-    )
+    val restoredPages = remember(sid) {
+        val savedBlock = saved?.block
+        val anchor = anchorDataIndex?.let(messages::get)
+        val body = savedBlock?.let { anchor?.parts?.getOrNull(it.part) } as? ChatMessagePart.Text
+        val artifact = body?.let { MarkdownParseCache.get(it.content, config.latexEnabled) }
+        when {
+            anchor?.role != ChatRole.Assistant || savedBlock == null -> null
+            savedBlock.ordinal == -1 && (body == null || !config.markdownEnabled) &&
+                anchor.parts.groupMessageParts().any { it.readPartIndex == savedBlock.part } ->
+                RestoredBodyPages(savedBlock, 0, IntArray(0))
+            config.markdownEnabled && artifact != null && savedBlock.ordinal in artifact.blocks.indices ->
+                RestoredBodyPages(savedBlock, artifact.blocks.size, artifact.blockPrefixChars)
+            else -> null
+        }
+    }
+    val restoreBlock = restoredPages?.block
+    val restoredSlices = restoredPages?.slices().orEmpty()
+    val width = LocalConfiguration.current.screenWidthDp
+    val initialOffset = if (restoreBlock != null) {
+        if (restoreBlock.width == width && restoreBlock.fontScale == density.fontScale &&
+            restoreBlock.density == density.density
+        ) restoreBlock.offset else 0
+    } else if (anchorDataIndex != null) saved?.offset ?: 0 else 0
+    val positions = remember { BodyReadPositions() }
+    val restoredIndex = restoredSlices.indexOfFirst {
+        it.section == ReadSlice.Body && it.range.first == restoreBlock?.ordinal
+    }.coerceAtLeast(0)
+    val initialIndex = anchorDataIndex?.plus(restoredIndex) ?: messages.size + 1
+    val listState = if (restoreCold) {
+        remember(sid) { LazyListState(initialIndex, initialOffset) }
+    } else {
+        rememberLazyListState(initialIndex, initialOffset)
+    }
     if (config.markdownEnabled) {
-        PreheatSkinnedBodyWindow(listState, messages, skin, macroEvaluator?.contextStamp.orEmpty(), config.latexEnabled)
+        PreheatSkinnedBodyWindow(listState, messages, skin, macroEvaluator?.contextStamp.orEmpty(), config.latexEnabled, newerCount)
     }
     val scope = rememberCoroutineScope()
     // 跟随态机 + 触摸标志：程序测「要不要跟随」，触摸测「用户是否在屏」（钉底的现场闸）
@@ -113,6 +151,14 @@ fun MessageList(
     // 读位计数（仅供折盒延后）+ 外层显式滚动世代（内层预览恢复跟尾的信号）
     val readingState = remember { ReadingState() }
     var followEpoch by remember { mutableStateOf(0) }
+    var jumpPending by remember { mutableStateOf(false) }
+    LaunchedEffect(newerCount) {
+        if (jumpPending && newerCount == 0) {
+            jumpPending = false
+            followState.follow()
+            listState.scrollOrYield { scrollToItem(listState.layoutInfo.totalItemsCount) }
+        }
+    }
     val listAnchor = remember {
         ListAnchor(
             onFollowEpoch = { followEpoch },
@@ -150,7 +196,7 @@ fun MessageList(
         // 用户发送判据：末条为用户行且来源 user（程序化轮的 schedule/goal/子代理行不算发送）
         lastIsUserSend = lastMessage != null &&
             lastMessage.role == ChatRole.User && lastMessage.source == MessageSource.USER,
-        hasOlder = hasOlder, onLoadOlder = onLoadOlder,
+        hasNewer = newerCount > 0, positions = positions, messages = messages,
     )
 
     // 等待指示器（末条下方的零高度浮层）：首响/轮间/流程节点任一为真 ⇒ 亮起。
@@ -170,7 +216,7 @@ fun MessageList(
     // content lambda 驻留（键 = 真正进条目的输入）：MessageList 域内其余状态翻转（读位起落/跟随翻转）
     // 不再重建 itemProvider ⇒ 可见项零重组合；键判等同值即命中（值语义，compose_stability.conf 同口径）
     val listContent: LazyListScope.() -> Unit = remember(
-        messages, versions, generating,
+        messages, versions, generating, newerCount, restoredSlices,
         config, skin, macroEvaluator, ttsController, ttsState,
         onRegenerate, onSwipeVersion, onDelete, onEdit, foldHeld,
         awaiting, flowNode, awaitingRetry, flowRunsByMessage, readOnly,
@@ -178,14 +224,15 @@ fun MessageList(
         {
             messageItems(
                 messages = messages, versions = versions,
-                generating = generating,
+                generating = generating && newerCount == 0, newerCount = newerCount,
+                restoredAnchor = saved?.anchorId, restoredSlices = restoredSlices, pages = restoredPages,
                 config = config, skin = skin, macroEvaluator = macroEvaluator,
                 onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
                 onDelete = onDelete, onEdit = onEdit, onExpandEdit = onExpandEdit,
                 foldHold = foldHeld,
                 ttsController = ttsController,
                 ttsState = ttsState,
-                awaiting = awaiting,
+                awaiting = awaiting && newerCount == 0,
                 awaitingNode = flowNode,
                 awaitingRetry = awaitingRetry,
                 probeSlot = probeSlot,
@@ -200,12 +247,19 @@ fun MessageList(
         listState = listState,
         innerPadding = innerPadding, contentTopInset = contentTopInset,
         listAnchor = listAnchor, touchFlag = touchFlag,
-        followState = followState, probeSlot = probeSlot,
+        followState = followState, probeSlot = probeSlot, positions = positions,
+        splitSpacing = restoredSlices.isNotEmpty(),
+        hasOlder = hasOlder, hasNewer = newerCount > 0, loadingOlder = loadingOlder, onLoadPage = onLoadPage,
         onJumpToBottom = {
             ChatScrollProbe.ev("fab onClick")
             followEpoch++ // 内层预览恢复跟尾
             followState.follow()
-            scope.launch { listState.scrollOrYield { scrollToItem(listState.layoutInfo.totalItemsCount) } }
+            scope.launch {
+                if (newerCount > 0) {
+                    jumpPending = true
+                    onJumpToLatest()
+                } else listState.scrollOrYield { scrollToItem(listState.layoutInfo.totalItemsCount) }
+            }
         },
         modifier = modifier,
         content = listContent,

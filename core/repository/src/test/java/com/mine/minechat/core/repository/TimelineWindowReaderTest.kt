@@ -1,0 +1,73 @@
+package com.mine.minechat.core.repository
+
+import com.mine.minechat.core.database.dao.MessageDao
+import com.mine.minechat.core.database.dao.MessagePartDao
+import com.mine.minechat.core.database.entity.MessageEntity
+import com.mine.minechat.core.database.entity.MessagePartEntity
+import com.mine.minechat.core.model.TimelineWindowMode
+import com.mine.minechat.core.model.TimelineWindowRequest
+import kotlinx.coroutines.runBlocking
+import org.junit.Test
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+
+class TimelineWindowReaderTest {
+    @Test
+    fun coldReadAndAdjacentPagesOnlyFetchTheirPayloads() = runBlocking {
+        val rows = (0 until 180).map { index -> row(index.toString(), (index - 1).toString().takeIf { index > 0 }, index) }
+        val source = FakeMessageDao(rows)
+        val parts = FakeMessagePartDao(source).apply {
+            this.parts += rows.map { MessagePartEntity("p" + it.id, it.id, "text", content = "x".repeat(8_000)) }
+        }
+        val payloadReads = mutableListOf<List<String>>()
+        val dao = object : MessageDao by source {
+            override suspend fun getBySession(sessionId: String) = error("Read all messages")
+        }
+        val partDao = object : MessagePartDao by parts {
+            override suspend fun getBySession(sessionId: String) = error("Read all parts")
+            override suspend fun getByMessages(ids: List<String>): List<MessagePartEntity> {
+                payloadReads += ids
+                return parts.getByMessages(ids)
+            }
+        }
+        suspend fun fetch(request: TimelineWindowRequest) = readTimelineWindow("chat", request, dao, partDao, Direct)
+        val restored = fetch(TimelineWindowRequest("40"))
+        assertEquals((37..48).map(Int::toString), restored.timeline.messages.map { it.id })
+        assertEquals("40", restored.restoredAnchorId)
+        assertTrue(restored.hasOlder)
+        assertEquals(131, restored.newerCount)
+
+        val older = fetch(TimelineWindowRequest("37", TimelineWindowMode.Before))
+        val newer = fetch(TimelineWindowRequest("48", TimelineWindowMode.After))
+        assertEquals((25..36).map(Int::toString), older.timeline.messages.map { it.id })
+        assertEquals((49..60).map(Int::toString), newer.timeline.messages.map { it.id })
+        assertEquals(listOf(12, 12, 12), payloadReads.map { it.size })
+    }
+
+    @Test
+    fun oldVersionAnchorRestoresSelectedBranchAndTailUsesItsActualLeaf() = runBlocking {
+        val rows = listOf(
+            row("root", null, 1),
+            row("old", "root", 2).copy(swipeGroupId = "g", isSelected = false),
+            row("selected", "root", 3).copy(swipeGroupId = "g", versionIndex = 1),
+            row("leaf", "selected", 4),
+            row("discarded", "old", 5),
+        )
+        val source = FakeMessageDao(rows)
+        val parts = FakeMessagePartDao(source)
+        val restored = readTimelineWindow("chat", TimelineWindowRequest("discarded"), source, parts, Direct)
+        assertEquals("selected", restored.restoredAnchorId)
+        assertEquals(listOf("root", "selected", "leaf"), restored.timeline.messages.map { it.id })
+        assertEquals(listOf("old", "selected"), restored.timeline.versions["selected"])
+    }
+
+    private fun row(id: String, parent: String?, order: Int) =
+        MessageEntity(
+            id, "chat", "Assistant", parent, swipeGroupId = id, content = "", modelId = null,
+            createdAt = order.toLong(),
+        )
+
+    private object Direct : TransactionRunner {
+        override suspend fun <T> run(block: suspend () -> T): T = block()
+    }
+}

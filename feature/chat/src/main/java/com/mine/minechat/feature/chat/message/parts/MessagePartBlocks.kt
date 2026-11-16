@@ -5,7 +5,7 @@ import com.mine.minechat.core.model.ChatMessagePart
 // 消息 part 分组块：连续「思考+工具」合成 ThinkingBlock，其它 part 单独成 ContentBlock，顺序不变；
 // ContentBlock.partIndex = part 在原始 parts 里的下标（富内容块标识要素）
 sealed interface MessagePartBlock {
-    data class ThinkingBlock(val steps: List<ChatMessagePart>) : MessagePartBlock
+    data class ThinkingBlock(val steps: List<ChatMessagePart>, val partIndex: Int) : MessagePartBlock
     data class ContentBlock(val part: ChatMessagePart, val partIndex: Int) : MessagePartBlock
 }
 
@@ -14,10 +14,11 @@ sealed interface MessagePartBlock {
 fun List<ChatMessagePart>.groupMessageParts(): List<MessagePartBlock> {
     val result = mutableListOf<MessagePartBlock>()
     val thinking = mutableListOf<ChatMessagePart>()
+    var thinkingStart = 0
 
     fun flush() {
         if (thinking.isNotEmpty()) {
-            result.add(MessagePartBlock.ThinkingBlock(thinking.toList()))
+            result.add(MessagePartBlock.ThinkingBlock(thinking.toList(), thinkingStart))
             thinking.clear()
         }
     }
@@ -26,7 +27,10 @@ fun List<ChatMessagePart>.groupMessageParts(): List<MessagePartBlock> {
         when (part) {
             is ChatMessagePart.Thinking,
             is ChatMessagePart.Tool,
-            -> thinking.add(part)
+            -> {
+                if (thinking.isEmpty()) thinkingStart = index
+                thinking.add(part)
+            }
 
             // 思考/工具运行中到达的图 = 工具回显图，收进思考块；累积器为空（用户独立发图）走 else
             is ChatMessagePart.Image if thinking.isNotEmpty() -> thinking.add(part)
@@ -103,3 +107,8 @@ internal fun MessagePartBlock.foldKey(): String = when (this) {
     }
     is MessagePartBlock.ContentBlock -> "content_$partIndex"
 }
+internal val MessagePartBlock.readPartIndex: Int
+    get() = when (this) {
+        is MessagePartBlock.ThinkingBlock -> partIndex
+        is MessagePartBlock.ContentBlock -> partIndex
+    }

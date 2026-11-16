@@ -9,12 +9,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.log.ProbeGate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.isActive
 
@@ -29,9 +28,6 @@ private const val BottomTolerancePx = 8
 
 // 主动钉底阈值（px）：探出锚线超过此值才补滚（吸收亚像素噪声）
 private const val PinThresholdPx = 0.5f
-
-// 更早页预取触发带（条）：首可见项下标距链首 ≤ 此值 = 快翻到顶了
-private const val olderPrefetchThreshold = 6
 
 // 程序滚动统一口：用户手势持有滚动锁时让位（只吞本次），effect 本体被销毁时照常向上抛
 internal suspend fun LazyListState.scrollOrYield(block: suspend LazyListState.() -> Unit) {
@@ -72,11 +68,14 @@ internal fun MessageListScrollEffects(
     bottomPaddingPx: Float,
     lastMessageId: String?,
     lastIsUserSend: Boolean,
-    hasOlder: Boolean,
-    onLoadOlder: () -> Unit,
+    hasNewer: Boolean,
+    positions: BodyReadPositions,
+    messages: List<ChatMessage>,
 ) {
     val latestFollow by rememberUpdatedState(followState)
     val latestPadding by rememberUpdatedState(bottomPaddingPx)
+    val latestHasNewer by rememberUpdatedState(hasNewer)
+    val latestMessages by rememberUpdatedState(messages)
 
     // 1. 位置记录：贴底记哨兵，否则记首可见消息 id + 偏移；首帧布局前不记
     if (savedScroll != null) {
@@ -85,8 +84,18 @@ internal fun MessageListScrollEffects(
                 val layout = listState.layoutInfo
                 val firstIndex = listState.firstVisibleItemIndex
                 val first = layout.visibleItemsInfo.firstOrNull { it.index == firstIndex } ?: return@snapshotFlow null
-                if (layout.isAtBottom(latestPadding)) SavedScroll.Bottom
-                else SavedScroll(first.key as String, listState.firstVisibleItemScrollOffset)
+                if (!latestHasNewer && layout.isAtBottom(latestPadding)) SavedScroll.Bottom
+                else {
+                    val message = messageIdForReadKey(first.key as String)
+                    val visibleBottom = layout.visibleItemsInfo.lastOrNull()?.let { messageIdForReadKey(it.key as String) }
+                    val index = latestMessages.indexOfFirst { it.id == message }
+                    if (index < 0) return@snapshotFlow null
+                    SavedScroll(
+                        message, listState.firstVisibleItemScrollOffset,
+                        positions.capture(message, layout.beforeContentPadding), visibleBottom,
+                        latestMessages.getOrNull(index - 1)?.id,
+                    )
+                }
             }
                 .filterNotNull()
                 .drop(1)
@@ -100,9 +109,13 @@ internal fun MessageListScrollEffects(
     LaunchedEffect(listState, followState) {
         var wasScrolling = false
         var previousItemCount = 0
-        snapshotFlow { listState.layoutInfo }.collect { layout ->
+        snapshotFlow { listState.layoutInfo to latestHasNewer }.collect { (layout, newer) ->
             val oldItemCount = previousItemCount
             previousItemCount = layout.totalItemsCount
+            if (newer) {
+                latestFollow.startDetached()
+                return@collect
+            }
             val overhang = layout.lastItemOverhangPx(latestPadding) ?: return@collect
             // 取证：每段滚动收尾吐一次正文构建/富内容账面（flush 内部空账早退，闸关零成本）
             val scrolling = listState.isScrollInProgress
@@ -148,7 +161,7 @@ internal fun MessageListScrollEffects(
         snapshotFlow { latestLastId }
             .drop(1)
             .collect {
-                if (latestLastIsUserSend) {
+                if (latestLastIsUserSend && !latestHasNewer) {
                     ChatScrollProbe.ev("newMsg回底", "total=${listState.layoutInfo.totalItemsCount}", slot = probeSlot)
                     latestFollow.follow()
                     listState.scrollOrYield { scrollToItem(listState.layoutInfo.totalItemsCount) }
@@ -156,16 +169,4 @@ internal fun MessageListScrollEffects(
             }
     }
 
-    // 4. 预取更早页：首可见项进历史端带（上升沿，防连环加载）
-    val loadOlder by rememberUpdatedState(onLoadOlder)
-    LaunchedEffect(listState, sid, hasOlder) {
-        if (!hasOlder) return@LaunchedEffect
-        snapshotFlow { listState.firstVisibleItemIndex <= olderPrefetchThreshold }
-            .filter { it }
-            .distinctUntilChanged()
-            .collect {
-                ChatScrollProbe.ev("预取更早页", "firstIdx=${listState.firstVisibleItemIndex}")
-                loadOlder()
-            }
-    }
 }

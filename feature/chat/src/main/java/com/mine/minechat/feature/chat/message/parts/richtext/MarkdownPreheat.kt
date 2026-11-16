@@ -55,6 +55,7 @@ internal class MarkdownPreheat(
     // 冷组合前的可等待首帧窗预热：只等首帧会组合的视口窗，其余交 preheat 后台补，保证首帧是缓存命中。
     // 与 preheatNow 的区别：后者等整表（新聊天开场白），本口只等视口窗。
     suspend fun preheatWindow(messages: List<ChatMessage>, anchor: Int?) {
+        job?.cancel()
         if (messages.isEmpty()) return
         val prefs = settingsRepo.preferenceSettings.first()
         if (!prefs.markdown) return
@@ -67,8 +68,6 @@ internal class MarkdownPreheat(
                 }
             }
         }
-        // 窗外其余消息仍后台补：窗内已入缓存，重复调用 = 命中直返。
-        preheat(messages, anchor)
     }
 
     private suspend fun preheatMessage(message: ChatMessage, latex: Boolean) {

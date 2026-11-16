@@ -240,6 +240,10 @@ class AgentControlToolsTest {
 internal class FakeMessageRepository : MessageRepository {
     var timeline: SessionTimeline = SessionTimeline(messages = emptyList(), versions = emptyMap())
 
+    override suspend fun getWindow(
+        sessionId: String,
+        request: com.mine.minechat.core.model.TimelineWindowRequest,
+    ): com.mine.minechat.core.model.TimelineWindow = error("Unexpected display window read")
     override suspend fun getTimeline(sessionId: String): SessionTimeline = timeline
     override suspend fun hasAnyMessage(sessionId: String): Boolean = timeline.messages.isNotEmpty()
     override suspend fun appendUser(

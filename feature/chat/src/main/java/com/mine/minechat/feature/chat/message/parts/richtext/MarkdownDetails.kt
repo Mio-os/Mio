@@ -35,6 +35,9 @@ import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.feature.chat.message.LocalListAnchor
+import com.mine.minechat.feature.chat.message.LocalReadOrdinal
+import com.mine.minechat.feature.chat.message.restoredExpansion
+import com.mine.minechat.feature.chat.message.rememberReadExpansion
 import com.mine.minechat.feature.chat.message.rememberReadingToken
 import com.mine.minechat.feature.chat.message.parts.respectMessageSurface
 import dev.chrisbanes.haze.HazeState
@@ -75,7 +78,10 @@ internal fun MarkdownDetailsBlock(
     hazeState: HazeState? = null,
 ) {
     val parts = element.detailsParts()
-    var expanded by rememberSaveable { mutableStateOf(parts.openByDefault) }
+    val ordinal = LocalReadOrdinal.current
+    val initial = ordinal?.let { restoredExpansion(it) } ?: parts.openByDefault
+    var expanded by rememberSaveable { mutableStateOf(initial) }
+    if (ordinal != null) rememberReadExpansion(ordinal, expanded)
     // 只有用户点过才算读位（openByDefault=true 是内容默认态，不是用户意图）
     var userToggled by remember { mutableStateOf(false) }
     val listAnchor = LocalListAnchor.current

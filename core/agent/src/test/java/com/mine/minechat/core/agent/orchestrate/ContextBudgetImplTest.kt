@@ -87,6 +87,11 @@ class ContextBudgetImplTest {
                 parts = listOf(ChatMessagePart.Summary(content, foldedFromId, foldedToId)),
             ).also { summary = it }
         }
+        override suspend fun getWindow(
+            sessionId: String,
+            request: com.mine.minechat.core.model.TimelineWindowRequest,
+        ): com.mine.minechat.core.model.TimelineWindow = error("Unexpected display window read")
+
         override suspend fun getTimeline(sessionId: String): SessionTimeline = SessionTimeline(emptyList(), emptyMap())
         override suspend fun hasAnyMessage(sessionId: String): Boolean = false
         override suspend fun appendUser(sessionId: String, id: String, parts: List<ChatMessagePart>, parentId: String?, source: String): ChatMessage = TODO()

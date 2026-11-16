@@ -11,6 +11,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
@@ -34,8 +36,15 @@ internal fun MessageListBody(
     onJumpToBottom: () -> Unit,
     modifier: Modifier = Modifier,
     contentTopInset: Dp = 0.dp,
+    positions: BodyReadPositions,
+    splitSpacing: Boolean,
+    hasOlder: Boolean = false,
+    hasNewer: Boolean = false,
+    loadingOlder: Boolean = false,
+    onLoadPage: (Boolean) -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
+    val paging = rememberPageScroll(listState, hasOlder, hasNewer, onLoadPage, positions)
     val latexMeasurer = rememberLatexInlineMeasurer()
     // 取证（随全局 ProbeGate）：jank 心跳 + Body 重组标记（判「content lambda 是否换新实例」）
     ChatScrollJankTickerHost(probeSlot)
@@ -44,6 +53,7 @@ internal fun MessageListBody(
         CompositionLocalProvider(
             LocalLatexMeasurer provides latexMeasurer,
             LocalListAnchor provides listAnchor,
+            LocalReadPositions provides positions,
         ) {
             LazyColumn(
                 state = listState,
@@ -51,18 +61,25 @@ internal fun MessageListBody(
                     .fillMaxSize()
                     // 纯被动触摸标志：手指在屏时程序钉底一律不发（Initial pass、零消费，不抢手势）
                     .trackListTouch(touchFlag)
-                    .padding(top = innerPadding.calculateTopPadding()),
+                    .nestedScroll(paging)
+                    .padding(top = innerPadding.calculateTopPadding())
+                    .onGloballyPositioned { positions.viewport = it },
                 contentPadding = PaddingValues(
                     start = Dimens.spacingL,
                     end = Dimens.spacingL,
                     top = Dimens.spacingL + contentTopInset,
                     bottom = bottomAnchorPadding(innerPadding),
                 ),
-                verticalArrangement = Arrangement.spacedBy(Dimens.spacingM, Alignment.Top),
+                verticalArrangement = if (splitSpacing) Arrangement.Top else Arrangement.spacedBy(Dimens.spacingM, Alignment.Top),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 content = content,
             )
         }
+
+        LoadOlderChip(
+            visible = loadingOlder && !listState.canScrollBackward,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = innerPadding.calculateTopPadding() + contentTopInset),
+        )
 
         // 回底 FAB：右下角悬浮于输入栏上方，点击 = 显式回原点（含内层预览恢复跟尾）
         FollowFab(

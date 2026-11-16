@@ -11,8 +11,6 @@ import com.mine.minechat.core.model.SessionTimeline
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.domain.repository.AttachmentRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.util.UUID
 
 // 消息树仓库实现：把 message 表扁平行按「选中路径」重组成时间线（ChatGPT 式分叉树）；
@@ -33,23 +31,14 @@ class MessageRepositoryImpl(
     // 同轮新版本追加（重生成/编辑）的事务体，委托给 MessageVersionOps
     private val versionOps = MessageVersionOps(messageDao, messagePartDao, tx)
 
-    override suspend fun getTimeline(sessionId: String): SessionTimeline {
-        // 单事务两条读（树 + 分片同快照）；重组/映射等纯 CPU 活在事务外
-        val (rows, parts) = tx.run {
-            messageDao.getBySession(sessionId) to messagePartDao.getBySession(sessionId)
-        }
-        if (rows.isEmpty()) return SessionTimeline(emptyList(), emptyMap())
-        // 重组/映射是纯 CPU 活，显式下沉 Default（聊天链路在主线程）
-        return withContext(Dispatchers.Default) {
-            val partsByMessage = groupPartsByMessage(parts, rows.size)
-            // distinctBy 兜住脏数据下的重复行（重复 id 会让 LazyColumn key 冲突崩溃）
-            val timeline = flattenTimeline(rows).distinctBy { it.id }
-            SessionTimeline(
-                messages = timeline.map { it.toDomain(partsByMessage[it.id].orEmpty()) },
-                versions = buildVersions(rows),
-            )
-        }
-    }
+    override suspend fun getTimeline(sessionId: String): SessionTimeline =
+        readFullTimeline(sessionId, messageDao, messagePartDao, tx)
+
+    override suspend fun getWindow(
+        sessionId: String,
+        request: com.mine.minechat.core.model.TimelineWindowRequest,
+    ): com.mine.minechat.core.model.TimelineWindow =
+        readTimelineWindow(sessionId, request, messageDao, messagePartDao, tx)
 
     override suspend fun publishAutomationResult(sessionId: String, output: List<ChatMessagePart>): Boolean = tx.run {
         val parent = flattenTimeline(messageDao.getBySession(sessionId)).lastOrNull()

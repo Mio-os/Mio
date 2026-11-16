@@ -35,7 +35,6 @@ import com.mine.minechat.feature.chat.composer.ComposerBindings
 import com.mine.minechat.feature.chat.composer.ComposerGlass
 import com.mine.minechat.feature.chat.composer.LocalComposerGlass
 import com.mine.minechat.feature.chat.message.DisplaySkinHandle
-import com.mine.minechat.feature.chat.message.LoadOlderChip
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
 import com.mine.minechat.feature.chat.message.SavedScrollStore
 
@@ -58,7 +57,8 @@ internal fun ChatScaffoldContent(
     // 编辑进全屏编辑器（app 层注入导航）；null ⇒ 消息更多面板里退回内置小框
     onExpandEdit: ((String, String) -> Unit)? = null,
     // 分页：拼接更早一页（顶部预取 / 浮条共用同一入口）
-    onLoadOlder: () -> Unit,
+    onLoadPage: (Boolean) -> Unit,
+    onJumpToLatest: () -> Unit = {},
     // 顶栏布局：简洁（悬浮圆按钮，默认）/ 普通（标题顶栏）
     chatHeaderStyle: ChatHeaderStyle = ChatHeaderStyle.Simple,
     // 后台中心子代理弹窗点行 → 进子代理会话页（app 壳接线；默认空 = 预览/无路由场景）
@@ -141,10 +141,6 @@ internal fun ChatScaffoldContent(
         } else {
             0.dp
         }
-        // 顶部同层浮层（分页浮条）要让开整条：普通形态顶栏已占布局高度，简洁形态要自己躲
-        val overlayTopPadding = listInnerPadding.calculateTopPadding() + listContentTopInset +
-            if (chatHeaderStyle == ChatHeaderStyle.Simple) Dimens.spacingS else Dimens.spacingM
-        // 内容槽 = 骨架内容 + 分页浮条 overlay：浮条不进 LazyColumn item（会平移下标、污染位置记忆与预取阈值）
         Box {
             ChatSessionSwitcher(
                 uiState = uiState, contentCache = contentCache, displayConfig = displayConfig,
@@ -152,16 +148,9 @@ internal fun ChatScaffoldContent(
                 onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
                 onDeleteMessage = onDeleteMessage, onEditMessage = onEditMessage,
                 onExpandEdit = onExpandEdit,
-                onLoadOlder = onLoadOlder,
+                onLoadPage = onLoadPage, onJumpToLatest = onJumpToLatest,
                 innerPadding = listInnerPadding,
                 contentTopInset = listContentTopInset,
-            )
-            LoadOlderChip(
-                visible = uiState.loadingOlder,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    // 简洁形态顶栏不占布局高度 ⇒ 浮条按浮动顶栏常量让位，避免压在圆按钮上
-                    .padding(top = overlayTopPadding),
             )
             // 简洁形态顶栏：叠在内容之上（零布局高度），命中区为侧栏按钮与右侧胶囊
             if (chatHeaderStyle == ChatHeaderStyle.Simple) {
@@ -201,7 +190,7 @@ private fun ChatScaffoldContentPreview() {
             onSwipeVersion = { _, _ -> },
             onDeleteMessage = {},
             onEditMessage = { _, _ -> },
-            onLoadOlder = {},
+            onLoadPage = {},
             chatHeaderStyle = ChatHeaderStyle.Simple,
         )
     }

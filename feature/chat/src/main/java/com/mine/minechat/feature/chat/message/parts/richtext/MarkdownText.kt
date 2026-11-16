@@ -2,6 +2,7 @@ package com.mine.minechat.feature.chat.message.parts.richtext
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
@@ -23,6 +24,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.feature.chat.message.LocalReadBodySlice
+import com.mine.minechat.feature.chat.message.LocalReadPart
+import com.mine.minechat.feature.chat.message.LocalReadOrdinal
+import com.mine.minechat.feature.chat.message.trackReadBlock
 import com.mine.minechat.feature.chat.message.parts.LocalBodyStreaming
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichBlockOrdinals
 import dev.chrisbanes.haze.HazeState
@@ -69,6 +74,12 @@ fun MarkdownText(
                     LocalMarkdownArtifact provides artifact,
                 ) {
                     val blocks = artifact.blocks
+                    val part = LocalReadPart.current
+                    val slice = LocalReadBodySlice.current?.takeIf { part?.part == it.block.part }
+                    if (slice != null) {
+                        RestoredMarkdownSection(artifact, slice, hazeState, htmlEnabled)
+                        return@CompositionLocalProvider
+                    }
                     // 保存已铺开的范围，包括曾在流式期间完整显示的正文。
                     var pages by rememberSaveable { mutableIntStateOf(if (bodyStreaming) AllBodyPages else 1) }
                     if (bodyStreaming && pages != AllBodyPages) {
@@ -81,16 +92,36 @@ fun MarkdownText(
                     } else {
                         blocks.size
                     }
-                    blocks.subList(0, visibleEnd).forEach { node ->
-                        MarkdownBlock(node, artifact.parsed.formulas, hazeState, htmlEnabled)
+                    for (index in 0 until visibleEnd) {
+                        ReadableMarkdownBlock(artifact, index, hazeState, htmlEnabled)
                     }
                     if (visibleEnd < blocks.size) {
                         BodyLoadMoreRow(
                             remainingBlocks = blocks.size - visibleEnd,
+                            autoPrefetch = part != null,
                             onLoad = { pages += 1 },
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ReadableMarkdownBlock(
+    artifact: MarkdownArtifact,
+    index: Int,
+    hazeState: HazeState?,
+    htmlEnabled: Boolean,
+) {
+    val marker = Modifier.trackReadBlock(index)
+    if (marker === Modifier) {
+        MarkdownBlock(artifact.blocks[index], artifact.parsed.formulas, hazeState, htmlEnabled)
+    } else {
+        Box(marker) {
+            CompositionLocalProvider(LocalReadOrdinal provides index) {
+                MarkdownBlock(artifact.blocks[index], artifact.parsed.formulas, hazeState, htmlEnabled)
             }
         }
     }

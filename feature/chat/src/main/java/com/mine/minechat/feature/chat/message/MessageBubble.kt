@@ -86,6 +86,9 @@ fun MessageBubble(
     flowRun: FlowExecution? = null,
     readOnly: Boolean = false,
 ) {
+    val slice = LocalReadBodySlice.current?.section
+    val showStart = slice == null || slice == ReadSlice.Head
+    val showEnd = slice == null || slice == ReadSlice.Tail
     val isUser = message.role == ChatRole.User
     // 空占位门：发送瞬间的空 parts 占位整条不渲染（≈0 高），首内容到达后原地长出。
     if (message.parts.isEmpty() && flowRun == null) return
@@ -121,7 +124,7 @@ fun MessageBubble(
         ) {
         // 头部行：助手侧始终显示（二选一发头像内容）；用户侧随「显示用户头像」开关（关则整行不显示，也不留间距）
             val showHeader = if (isUser) config.userAvatar else true
-            if (showHeader) {
+            if (showHeader && showStart) {
                 // modelId 传本条的模型（落库字段）：切模型不改写历史气泡的头像/名称
                 Column(
                     Modifier.streamEntry(streaming && !isUser, HeaderEntryStep),
@@ -166,7 +169,7 @@ fun MessageBubble(
                             ) {
                                 // 新渲染器（2026-11-08）：助手 = 唯一外壳气泡（折叠行+正文直排），用户走旧分派
                                 BubbleParts(
-                                    renderParts = renderParts, isUser = isUser, config = config, messageId = message.id, flowRun = flowRun,
+                                    renderParts = renderParts, isUser = isUser, config = config, messageId = message.id, flowRun = flowRun.takeIf { showStart },
                                 )
                             }
                         }
@@ -175,14 +178,14 @@ fun MessageBubble(
                     val deliverables = remember(renderParts) {
                         renderParts.filterIsInstance<ChatMessagePart.Deliverable>()
                     }
-                    if (deliverables.isNotEmpty()) {
+                    if (showEnd && deliverables.isNotEmpty()) {
                         Box(Modifier.streamEntry(streaming && !isUser)) { DeliverableBar(deliverables) }
                     }
                 }
                 // 快捷栏（交付栏之下、统计栏之上；竖序恒定——隐藏只是显隐，流式期整个不在不留占位，
                 // 生成结束原地长出〔AnimatedVisibility 展开+淡入〕，消失一律缓收）
                 AnimatedVisibility(
-                    visible = !streaming && !readOnly,
+                    visible = showEnd && !streaming && !readOnly,
                     enter = expandVertically(tween(ChromeEnterMillis), expandFrom = Alignment.Top) +
                         fadeIn(tween(ChromeEnterMillis)),
                     exit = shrinkVertically(tween(ChromeExitMillis)) + fadeOut(tween(ChromeExitMillis)),
@@ -204,7 +207,7 @@ fun MessageBubble(
                     )
                 }
                 // 统计栏（最底；竖序恒定）：流式期实时跳动，统计没到/无统计不占位——首现原地长出，消失缓收
-                if (config.tokenStats) {
+                if (showEnd && config.tokenStats) {
                     val hasStats = message.usage != null || message.stats != null
                     val statsVisibility = remember { MutableTransitionState(hasStats && !streaming) }
                     statsVisibility.targetState = hasStats

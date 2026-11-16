@@ -1,55 +1,53 @@
 package com.mine.minechat.core.repository
 
+import com.mine.minechat.core.database.dao.MessagePathRow
 import com.mine.minechat.core.database.entity.MessageEntity
 
 // 会话消息树重组纯函数（ChatGPT 式分叉树）：孩子 parent_id 指向具体版本行，
 // 每轮取组内 is_selected 版本当代表、沿代表自身 id 找孩子；切版本 = 切整棵下游子树
-internal fun flattenTimeline(rows: List<MessageEntity>): List<MessageEntity> {
+internal fun MessageEntity.pathRow() =
+    MessagePathRow(id, parentId, swipeGroupId, versionIndex, isSelected, createdAt)
+
+internal fun flattenTimeline(rows: List<MessageEntity>): List<MessageEntity> = selectedPath(
+    rows, MessageEntity::id, MessageEntity::parentId, MessageEntity::swipeGroupId,
+    MessageEntity::versionIndex, MessageEntity::isSelected, MessageEntity::createdAt,
+)
+
+internal fun selectedPath(rows: List<MessagePathRow>): List<MessagePathRow> = selectedPath(
+    rows, MessagePathRow::id, MessagePathRow::parentId, MessagePathRow::swipeGroupId,
+    MessagePathRow::versionIndex, MessagePathRow::isSelected, MessagePathRow::createdAt,
+)
+
+private fun <Row : Any> selectedPath(
+    rows: List<Row>,
+    id: (Row) -> String,
+    parentId: (Row) -> String?,
+    groupId: (Row) -> String?,
+    version: (Row) -> Int,
+    selected: (Row) -> Boolean,
+    createdAt: (Row) -> Long,
+): List<Row> {
     if (rows.isEmpty()) return emptyList()
-
-    // 根检测三级回退：parentId==null → 孤儿父 → 无根则全量按时间序
-    val ids = HashSet<String>(rows.size)
-    for (r in rows) ids.add(r.id)
-    var root: MessageEntity? = null
-    for (r in rows) {
-        if (r.parentId == null) {
-            root = r
-            break
-        }
+    val ids = rows.mapTo(HashSet(rows.size), id)
+    val root = rows.firstOrNull { parentId(it) == null }
+        ?: rows.firstOrNull { parentId(it) !in ids }
+        ?: return rows.sortedBy(createdAt)
+    val byGroup = HashMap<String, MutableList<Row>>()
+    val firstChildOf = HashMap<String, Row>()
+    for (row in rows) {
+        byGroup.getOrPut(groupId(row) ?: id(row)) { ArrayList(1) }.add(row)
+        val parent = parentId(row) ?: continue
+        val child = firstChildOf[parent]
+        if (child == null || createdAt(row) < createdAt(child)) firstChildOf[parent] = row
     }
-    if (root == null) {
-        for (r in rows) {
-            val p = r.parentId
-            if (p != null && p !in ids) {
-                root = r
-                break
-            }
-        }
-    }
-    if (root == null) return rows.sortedBy { it.createdAt }
-
-    // 两张索引表：按组解析代表、按父找最早孩子
-    val byGroup = HashMap<String, MutableList<MessageEntity>>()
-    val firstChildOf = HashMap<String, MessageEntity>()
-    for (r in rows) {
-        byGroup.getOrPut(r.swipeGroupId ?: r.id) { ArrayList(1) }.add(r)
-        val p = r.parentId
-        if (p != null) {
-            val c = firstChildOf[p]
-            // 严格 `<`：平局保留先遇到的那条（行序不保证 createdAt 有序）
-            if (c == null || r.createdAt < c.createdAt) firstChildOf[p] = r
-        }
-    }
-
-    val result = ArrayList<MessageEntity>(rows.size)
+    val result = ArrayList<Row>(rows.size)
     val visited = HashSet<String>()
-    var current: MessageEntity? = root
-    while (current != null && visited.add(current.id)) {
-        val group = byGroup[current.swipeGroupId ?: current.id]
-        val rep = resolveRepresentative(group, current)
+    var current: Row? = root
+    while (current != null && visited.add(id(current))) {
+        val group = byGroup[groupId(current) ?: id(current)]
+        val rep = group?.firstOrNull(selected) ?: group?.minByOrNull(version) ?: current
         result.add(rep)
-        // 孩子挂当前选中版本行上；byParent 与 byGroup 正交（多孩子取最早）
-        current = firstChildOf[rep.id]
+        current = firstChildOf[id(rep)]
     }
     return result
 }

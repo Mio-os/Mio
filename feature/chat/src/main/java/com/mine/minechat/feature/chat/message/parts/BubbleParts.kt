@@ -6,11 +6,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -27,6 +29,11 @@ import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.FlowExecution
 import com.mine.minechat.core.model.FlowExecutionStatus
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
+import com.mine.minechat.feature.chat.message.LocalReadBodySlice
+import com.mine.minechat.feature.chat.message.LocalReadPart
+import com.mine.minechat.feature.chat.message.ReadPart
+import com.mine.minechat.feature.chat.message.ReadSlice
+import com.mine.minechat.feature.chat.message.trackReadBlock
 import com.mine.minechat.feature.chat.message.StreamEntryBudget
 import com.mine.minechat.feature.chat.message.UserBodyBubble
 import com.mine.minechat.feature.chat.message.streamEntry
@@ -83,10 +90,25 @@ internal fun BubbleParts(
         return
     }
     val streaming = LocalBodyStreaming.current || flowRun?.status == FlowExecutionStatus.RUNNING
-    val visibleBlocks = remember(blocks) { blocks.filter { it.isVisibleAssistantBlock() } }
+    val slice = LocalReadBodySlice.current
+    val section = slice?.section
+    val visibleBlocks = remember(blocks, slice) {
+        val visible = blocks.filter { it.isVisibleAssistantBlock() }
+        if (slice == null) visible else {
+            val index = visible.indexOfFirst { it.readPartIndex == slice.block.part }
+            if (index < 0) emptyList() else when (slice.section) {
+                ReadSlice.Head -> visible.take(index)
+                ReadSlice.Body -> listOf(visible[index])
+                ReadSlice.Tail -> visible.drop(index + 1)
+                ReadSlice.LoadBefore, ReadSlice.LoadAfter -> emptyList()
+            }
+        }
+    }
     val haze = config.hazeState
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.AssistantBubble, haze).respectMessageSurface()
-    val shape = RoundedCornerShape(16.dp)
+    val top = if (section == null || section == ReadSlice.Head) 16.dp else 0.dp
+    val bottom = if (section == null || section == ReadSlice.Tail) 16.dp else 0.dp
+    val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomEnd = bottom, bottomStart = bottom)
     // A2UI 消息级宿主（M2.1 修复：住进程级寄存表，**出屏不销毁、回屏原样复**——状态不回炉 + 首帧全高不弹跳）；
     // applicationContext 入宿主（IntentUrlOpener 内部本就自持 app context，宿主常驻不持 Activity 引用）；
     // 收集循环住宿主自己的 scope（M2.7 修复：组合域 LaunchedEffect 会在 activity 销毁时取消收集，
@@ -104,15 +126,17 @@ internal fun BubbleParts(
         // 填充/描边全由 Modifier.surface 收口，Surface 只做壳（同旧气泡写法）
         color = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = modifier.surface(style, shape, haze),
+        modifier = (if (section == null) modifier else modifier.fillMaxWidth()).surface(style, shape, haze),
     ) {
         // 垂直内边距在气泡首次生成时一起长出，后续新块不再动已有块的几何。
         Column(Modifier.padding(horizontal = Dimens.spacingM)) {
-            BubbleVerticalInset(streaming)
+            if (section == null || section == ReadSlice.Head) BubbleVerticalInset(streaming)
             val replyImage = renderParts.lastOrNull { it is ChatMessagePart.Image && it.isReplyImage() } as? ChatMessagePart.Image
             AssistantBlocks(visibleBlocks, config, messageId, flowRun, streaming, a2uiHost, a2uiOrdinals)
-            ReplyImageAttachment(replyImage, topSpacing = BubbleBlockSpacing)
-            BubbleVerticalInset(streaming)
+            if (section == null || section == ReadSlice.Tail) {
+                ReplyImageAttachment(replyImage, topSpacing = BubbleBlockSpacing)
+                BubbleVerticalInset(streaming)
+            }
         }
     }
 }
@@ -144,10 +168,17 @@ private fun AssistantBlocks(
             key(block.foldKey()) {
                 val gap = if (index > 0 || flowRun != null) BubbleBlockSpacing else 0.dp
                 Box(Modifier.streamEntry(streaming, budget = budget).padding(top = gap)) {
-                    when (block) {
-                        is MessagePartBlock.ThinkingBlock -> ProcessFoldRow(block.steps, hazeState = config.hazeState)
-                        is MessagePartBlock.ContentBlock ->
-                            AssistantContentBlock(block, config, messageId, a2uiHost, a2uiOrdinals[block.partIndex] ?: 0)
+                    CompositionLocalProvider(LocalReadPart provides ReadPart(messageId, block.readPartIndex)) {
+                        when (block) {
+                            is MessagePartBlock.ThinkingBlock -> ProcessFoldRow(block.steps, hazeState = config.hazeState)
+                            is MessagePartBlock.ContentBlock -> {
+                                val render: @Composable () -> Unit = {
+                                    AssistantContentBlock(block, config, messageId, a2uiHost, a2uiOrdinals[block.partIndex] ?: 0)
+                                }
+                                if (block.part is ChatMessagePart.Text && config.markdownEnabled) render()
+                                else Box(Modifier.trackReadBlock(-1)) { render() }
+                            }
+                        }
                     }
                 }
             }

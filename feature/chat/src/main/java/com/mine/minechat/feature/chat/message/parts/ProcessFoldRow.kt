@@ -42,6 +42,9 @@ import com.mine.minechat.feature.chat.message.LocalListAnchor
 import com.mine.minechat.feature.chat.message.StreamEntryBudget
 import com.mine.minechat.feature.chat.message.rememberReadingToken
 import com.mine.minechat.feature.chat.message.streamEntry
+import com.mine.minechat.feature.chat.message.trackReadBlock
+import com.mine.minechat.feature.chat.message.restoredExpansion
+import com.mine.minechat.feature.chat.message.rememberReadExpansion
 import dev.chrisbanes.haze.HazeState
 
 // 过程折叠行（新 UI 2026-11-08 用户拍板）：一条「思考-工具-思考」连续段 = 一行，默认折叠、
@@ -101,12 +104,14 @@ internal fun ProcessFoldRow(
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
 ) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    val initialExpansion = restoredExpansion(-1) ?: false
+    var expanded by rememberSaveable { mutableStateOf(initialExpansion) }
+    rememberReadExpansion(-1, expanded)
     // 只有用户点过才算读位（saveable 恢复的展开不阻塞流式跟随）
     var userToggled by remember { mutableStateOf(false) }
     rememberReadingToken(active = expanded && userToggled, listAnchor = LocalListAnchor.current)
     val activity = remember(steps) { segmentActivityOf(steps) }
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth().trackReadBlock(-1)) {
         FoldHeader(
             activity = activity,
             expanded = expanded,

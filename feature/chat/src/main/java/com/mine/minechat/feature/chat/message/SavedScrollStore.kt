@@ -61,6 +61,14 @@ internal class SavedScrollRegistry(
         }
     }
 
+    fun flush() {
+        val sid = currentSessionId ?: return
+        if (pendingWrite?.isActive != true) return
+        pendingWrite?.cancel()
+        pendingWrite = null
+        memory[sid]?.let { writeLastScroll(sid, it) }
+    }
+
     // 通知「当前显示会话已变」（ChatSessionManager 切壳 / 收养时调用）
     fun switchTo(sessionId: String?) {
         if (sessionId == currentSessionId) return

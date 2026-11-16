@@ -46,7 +46,8 @@ internal fun ChatSessionSwitcher(
     onDeleteMessage: (String) -> Unit,
     onEditMessage: (String, String) -> Unit,
     onExpandEdit: ((String, String) -> Unit)? = null,
-    onLoadOlder: () -> Unit,
+    onLoadPage: (Boolean) -> Unit,
+    onJumpToLatest: () -> Unit,
     innerPadding: PaddingValues,
     // 悬浮顶栏内衬（只推首项起点，见 MessageListBody KDoc）
     contentTopInset: Dp = 0.dp,
@@ -98,7 +99,10 @@ internal fun ChatSessionSwitcher(
                     savedScroll = savedScroll,
                     // 旧槽（淡出中的会话）不吃当前会话的分页态：同款会话闸
                     hasOlder = sid == uiState.sessionId && uiState.hasOlder,
-                    onLoadOlder = onLoadOlder,
+                    newerCount = if (sid == uiState.sessionId) uiState.newerCount else 0,
+                    loadingOlder = sid == uiState.sessionId && uiState.loadingOlder,
+                    restoreCold = slot.coldRestore,
+                    onLoadPage = onLoadPage, onJumpToLatest = onJumpToLatest,
                     contentTopInset = contentTopInset,
                 )
             }

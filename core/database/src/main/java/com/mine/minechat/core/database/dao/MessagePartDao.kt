@@ -1,5 +1,6 @@
 package com.mine.minechat.core.database.dao
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
@@ -21,6 +22,22 @@ interface MessagePartDao {
         """
     )
     suspend fun getBySession(sessionId: String): List<MessagePartEntity>
+
+    @Query("SELECT * FROM message_part WHERE message_id IN (:ids) ORDER BY part_index")
+    suspend fun getByMessages(ids: List<String>): List<MessagePartEntity>
+
+    @Query("""
+        SELECT m.id AS message_id,
+            CASE WHEN COUNT(mp.id) = 0 THEN LENGTH(m.content) ELSE SUM(CASE mp.type
+                WHEN 'text' THEN LENGTH(mp.content)
+                WHEN 'summary' THEN LENGTH(mp.content)
+                WHEN 'thinking' THEN LENGTH(mp.content)
+                WHEN 'tool' THEN LENGTH(mp.content) + LENGTH(COALESCE(mp.arguments, ''))
+                ELSE 0 END) END AS chars
+        FROM message m LEFT JOIN message_part mp ON mp.message_id = m.id
+        WHERE m.id IN (:ids) GROUP BY m.id
+    """)
+    suspend fun getWindowSizes(ids: List<String>): List<MessageWindowSize>
 
     @Insert
     suspend fun insertAll(parts: List<MessagePartEntity>)
@@ -121,3 +138,4 @@ data class PartFilePathRow(
     val path: String,
     val assistantId: String,
 )
+data class MessageWindowSize(@ColumnInfo(name = "message_id") val messageId: String, val chars: Long)

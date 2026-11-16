@@ -1,5 +1,6 @@
 package com.mine.minechat.core.database.dao
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
@@ -12,6 +13,15 @@ interface MessageDao {
     // 取某会话整棵消息树（扁平行，内存按 parent 重组）。
     @Query("SELECT * FROM message WHERE session_id = :sessionId ORDER BY created_at ASC")
     suspend fun getBySession(sessionId: String): List<MessageEntity>
+
+    @Query("""
+        SELECT id, parent_id, swipe_group_id, version_index, is_selected, created_at
+        FROM message WHERE session_id = :sessionId ORDER BY created_at ASC
+    """)
+    suspend fun getPath(sessionId: String): List<MessagePathRow>
+
+    @Query("SELECT * FROM message WHERE id IN (:ids)")
+    suspend fun getByIds(ids: List<String>): List<MessageEntity>
 
     // 会话内是否已有任何消息（EXISTS 短路，不拉行）。
     @Query("SELECT EXISTS(SELECT 1 FROM message WHERE session_id = :sessionId)")
@@ -93,4 +103,12 @@ data class HomeUsageSnapshot(
     val todayCachedTokens: Long,
     val totalMessages: Long,
     val todayMessages: Long,
+)
+data class MessagePathRow(
+    val id: String,
+    @ColumnInfo(name = "parent_id") val parentId: String?,
+    @ColumnInfo(name = "swipe_group_id") val swipeGroupId: String?,
+    @ColumnInfo(name = "version_index") val versionIndex: Int,
+    @ColumnInfo(name = "is_selected") val isSelected: Boolean,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
 )

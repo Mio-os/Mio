@@ -93,7 +93,6 @@ internal class ChatGenerationHost(
     // UI 状态基底（不含在飞生成的叠加，叠加在 uiState 派生）。
     private val _uiState = MutableStateFlow(ChatUiState())
 
-    // 在飞生成注册表（键 = LiveGeneration.replyId 令牌）；唯一写者是 writer。
     private val _live = MutableStateFlow<Map<String, LiveGeneration>>(emptyMap())
 
     internal val _errorEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
@@ -271,6 +270,7 @@ internal class ChatGenerationHost(
     // 会话维度滚动位置记忆（与 sessionDrafts 同域）：跨 Home 真换页存活，且落盘跨进程存活（Phase 3）。
     val sessionScrolls: SavedScrollStore get() = sessions.sessionScrolls
     init {
+        scope.launch { foreground.isForeground.collect { if (!it) savedScrolls.flush() } }
         // 切会话 → 立即切壳 + 异步重载时间线
         scope.launch {
             selection.selectedSessionId.collect { sid -> sessions.switchSession(sid, mainChat = observedTurn == null) }
@@ -295,6 +295,6 @@ internal class ChatGenerationHost(
     internal val hostApplication: Application get() = application
     internal val attachmentsSnapshot: List<ChatMessagePart> get() = _uiState.value.attachments
     // 拼接更早一页（阶段 5 分页）：顶部预取上升沿与「正在加载更早」浮条共用入口（见 ChatSessionManager.loadOlder）。
-    fun onLoadOlder() { scope.launch { sessions.loadOlder() } }
+    fun onLoadPage(older: Boolean) { scope.launch { sessions.loadPage(older) } }
     fun onDevelopStub() { _noticeEvents.tryEmit("功能正在开发") }
 }

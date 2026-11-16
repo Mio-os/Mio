@@ -103,16 +103,21 @@ internal fun PreheatSkinnedBodyWindow(
     skin: DisplaySkinHandle?,
     macroStamp: String,
     latex: Boolean,
+    newerCount: Int = 0,
 ) {
     if (skin == null || skin.scripts.isEmpty()) return
     val latestMessages by rememberUpdatedState(messages)
-    LaunchedEffect(listState, skin, macroStamp, latex, messages.size) {
-        snapshotFlow { listState.firstVisibleItemIndex / 4 }.collectLatest { band ->
+    LaunchedEffect(listState, skin, macroStamp, latex, messages.size, newerCount) {
+        snapshotFlow {
+            val key = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == listState.firstVisibleItemIndex }?.key
+            val id = (key as? String)?.let(::messageIdForReadKey)
+            latestMessages.indexOfFirst { it.id == id }.coerceAtLeast(0) / 4
+        }.collectLatest { band ->
             val window = latestMessages
             withContext(SkinDispatcher) {
                 for (index in (band * 4 - 4).coerceAtLeast(0) until (band * 4 + 12).coerceAtMost(window.size)) {
                     val message = window[index]
-                    val depth = window.lastIndex - index
+                    val depth = window.lastIndex - index + newerCount
                     message.parts.forEach { part ->
                         if (part is ChatMessagePart.Text) {
                             val key = DisplayRegexPartCache.Key(message.role, depth, skin.scriptsStamp, macroStamp, part)

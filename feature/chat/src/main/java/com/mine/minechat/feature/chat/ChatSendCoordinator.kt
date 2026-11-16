@@ -121,9 +121,10 @@ internal class ChatSendCoordinator(
                 modelId = liveModelId,
             ),
         )
+        sessions.cancelPage()
         uiState.update {
             it.copy(
-                messages = optimistic,
+                messages = if (s.newerCount == 0) optimistic else history,
                 draft = "",
                 attachments = emptyList(),
             )
@@ -156,7 +157,7 @@ internal class ChatSendCoordinator(
             // 上屏乐观气泡、落库、提示词三处天然用同一份 parts。
             val persistedParts = parts
             val persistedOptimistic = optimistic
-            sessions.adoptSession(session.id, persistedOptimistic)
+            if (previousSessionId.isNullOrBlank()) sessions.adoptSession(session.id, persistedOptimistic)
             // 紧邻上一行且同为同步调用：新聊天槽位到真实会话的重绑只在这两行之间短暂不一致，
             // UI 收集器（下一帧才跑）看不到这一瞬，不会有「转圈闪一下」。
             writer.attachSession(replyId, session.id)
@@ -169,7 +170,9 @@ internal class ChatSendCoordinator(
             val chain = try {
                 sessions.chainForPrompt(previousSessionId, history)
             } catch (_: CancellationException) {
-                history
+                if (s.newerCount == 0) history else withContext(NonCancellable) {
+                    sessions.chainForPrompt(previousSessionId, history)
+                }
             }
             val sent = try {
                 if (previousSessionId.isNullOrBlank()) {
@@ -189,7 +192,8 @@ internal class ChatSendCoordinator(
                 appended = writer.appendUser(session.id, userId, persistedParts, chain, assistant)
                 if (appended) {
                     // 真压过 ⇒ 摘要行已在库而屏上还是压缩前那条链：重载一次把摘要卡带上屏（否则要等本轮落库收尾）
-                    if (sent.compressed) sessions.reload(session.id)
+                    if (s.newerCount > 0) sessions.jumpToLatest(session.id)
+                    else if (sent.compressed) sessions.reload(session.id)
                     selection.selectSession(session.id)
                     // 发消息 → 刷新「最后活跃时间」，会话列表落到最新日期并上浮
                     sessionRepo.touch(session.id)

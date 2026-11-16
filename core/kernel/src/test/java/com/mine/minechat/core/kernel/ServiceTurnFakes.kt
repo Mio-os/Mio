@@ -100,6 +100,11 @@ internal class FakeMessages : MessageRepository {
     val rows = mutableListOf<ChatMessage>()
     var lastUserSource: String? = null
     var resetAfterCalled: String? = null
+    override suspend fun getWindow(
+        sessionId: String,
+        request: com.mine.minechat.core.model.TimelineWindowRequest,
+    ): com.mine.minechat.core.model.TimelineWindow = error("Unexpected display window read")
+
     override suspend fun getTimeline(sessionId: String): SessionTimeline = SessionTimeline(rows.toList(), emptyMap())
     override suspend fun hasAnyMessage(sessionId: String): Boolean = rows.isNotEmpty()
     override suspend fun appendUser(sessionId: String, id: String, parts: List<ChatMessagePart>, parentId: String?, source: String): ChatMessage {

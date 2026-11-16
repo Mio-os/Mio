@@ -96,6 +96,11 @@ class GreetingSeederTest {
             seeds += SeedCall(sessionId, groupId, texts, selectedIndex)
             return ChatMessage(id = "seeded_row_${seeds.size}", role = ChatRole.Assistant, parts = listOf(ChatMessagePart.Text(texts[selectedIndex])))
         }
+        override suspend fun getWindow(
+            sessionId: String,
+            request: com.mine.minechat.core.model.TimelineWindowRequest,
+        ): com.mine.minechat.core.model.TimelineWindow = error("Unexpected display window read")
+
         override suspend fun getTimeline(sessionId: String): SessionTimeline = TODO()
         override suspend fun appendUser(
             sessionId: String, id: String, parts: List<ChatMessagePart>, parentId: String?, source: String,

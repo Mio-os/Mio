@@ -14,6 +14,8 @@ data class ChatUiState(
     val hasOlder: Boolean = false,
     // 正在拼接更早一页（读回全链期间）：顶部浮条显隐判据（见 LoadOlderChip）
     val loadingOlder: Boolean = false,
+    val newerCount: Int = 0,
+    val loadingNewer: Boolean = false,
     // 是否正在等待助手响应（决定是否显示生成中动效）
     val generating: Boolean = false,
     // 是否仍在等待首个响应字符（点发送 → 收到第一个 delta 前）：决定胶囊描边「闪烁」与列表转圈，收到首字符后转 false
