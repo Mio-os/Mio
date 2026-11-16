@@ -48,7 +48,7 @@ import java.io.File
 private val AttachmentGap = 8.dp
 private val DraftImageHeight = 96.dp
 private val DraftImageMinWidth = 56.dp
-private val DraftImageMaxWidth = 144.dp
+private val DraftImageMaxWidth = 96.dp
 private val DraftImageCorner = 10.dp
 private val DraftFileMinWidth = 148.dp
 private val DraftFileMaxWidth = 224.dp
