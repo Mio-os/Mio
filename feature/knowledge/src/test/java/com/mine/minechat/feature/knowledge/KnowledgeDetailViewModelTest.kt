@@ -63,6 +63,9 @@ class KnowledgeDetailViewModelTest {
         override fun documents(kbId: String): Flow<List<KnowledgeDocument>> = docsFlow(kbId)
         override suspend fun importFile(kbId: String, fileName: String, mime: String, bytes: ByteArray) { TODO() }
         override suspend fun retryDocument(docId: String) { TODO() }
+        override suspend fun readDocumentSource(docId: String) = null
+        override suspend fun renameDocument(docId: String, name: String) = Unit
+
         override suspend fun deleteDocument(docId: String) { TODO() }
         override suspend fun search(kbId: String, query: String): KnowledgeSearchResult = TODO()
         override suspend fun rebuild(kbId: String) { TODO() }

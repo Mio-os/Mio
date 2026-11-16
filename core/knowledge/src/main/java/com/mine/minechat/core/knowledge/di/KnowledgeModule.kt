@@ -10,7 +10,7 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
 // 知识库模块装配（独立桶 knowledge.db + domain 两接口实现；Embedding/Rerank 客户端在 core:network 的 networkModule）。
-// knowledge.db = 衍生数据（文本在块里、向量可重算），允许 destructive 重建，与主库增量 Migration 铁律不同轨（方案 §6.1）。
+// knowledge.db 按预览期策略升版重建。
 val knowledgeModule = module {
     single {
         Room.databaseBuilder(androidContext(), KnowledgeDatabase::class.java, "knowledge.db")
@@ -21,5 +21,5 @@ val knowledgeModule = module {
     single { get<KnowledgeDatabase>().knowledgeDocumentDao() }
     single { get<KnowledgeDatabase>().knowledgeChunkDao() }
     single<KnowledgeBaseRepository> { KnowledgeBaseRepositoryImpl(get()) }
-    single<KnowledgeIndexRepository> { KnowledgeIndexRepositoryImpl(get(), get(), get(), get(), get(), get(), get()) }
+    single<KnowledgeIndexRepository> { KnowledgeIndexRepositoryImpl(get(), get(), get(), get(), get()) }
 }

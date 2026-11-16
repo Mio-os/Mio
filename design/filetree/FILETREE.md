@@ -41,7 +41,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── NavForegroundDecorator.kt · 栈顶门控 entry decorator（手势被吞根治层，2026-10-16）：逐 entry（含转场期间的旧页）provide LocalNavForeground（本页 key == 回退栈顶）；判定读 entries 发生在组合内 → 栈一变同帧重组、门控即时切换；实现模式对齐 nav3 官方 BackStackAwareLifecycleNavEntryDecorator（那件降 lifecycle，本件只发信号不动 lifecycle，影响面收窄到返回手势）
 │           │   ├── NavTransitions.kt  · 页面切换转场（Fade/Push/Pop + HomePush(240)/HomePop(200)，Navigation 3 全局共用）：HomePush/HomePop = chat↔home 专项零视觉时长载体——scaleIn/scaleOut 目标恒 1f（零像素变化，只为撑满转场时钟：nav3 不设 KeepUntilTransitionsFinished，载体为 0 会把出场页立刻拆掉、缩放中断；载体时长＝两页 tween 时长 ⇒ 进度与 fraction 同轴）
 │           │   ├── AutomationNavEntries.kt · 自动化列表、详情、新建与工具设置的路由装配。
-│           │   ├── SettingsNavEntries.kt · EntryProviderScope<NavKey> 扩展：设置家族 entry 装配 + HomeSettingsSlot——设置主页不是 entry（是 home 页签），内容经 slot 注入 home 容器；slot 刻意只收 pushSubPage 单入参不收 backStack：子页推栈属非缩放对，收成单入参则缩放对闸门只写一次（2026-10-19 ③起另收 bottomOverlayInset: Dp——悬浮栏总高穿给设置页签垫滚动末端内衬）；其余装配 = 个性化枢纽与**五**子页走 delegate preferenceEntries(backStack)（偏好域 2026-10-24 拆 SettingsPreferenceNavEntries.kt 守 300 行硬门：外观/聊天/**布局**/通用/调试 + 主题/字体配置与创建×4） + **工具家族×8 走 delegate toolsEntries(backStack, slots)（mobile M1 拆 ToolsNavEntries.kt 守 300 行硬门：工具集合/插件/本地工具/组详情/组设置×2/MCP×2）** + 知识库×2 + **技能三页走 delegate skillEntries(backStack)（skill M6：列表/详情/文件编辑拆 SkillNavEntries.kt 守 300 硬门，入口在知识库与记忆之间）** + 记忆×2（总览/文件编辑，2026-10-19 M1） + 工作环境×4（列表/详情/容器列表/容器信息页，M3） + 数据详情×2 + 数据管理×1 + 全局配置×1 + 语音×1 + 提供商×2 + 抓包×3（列表 + 详情子页）/ 日志×1 + **自动化三页走 delegate automationEntries(backStack)（2026-11-09 拆 AutomationNavEntries.kt 守 300 行硬门）**
+│           │   ├── SettingsNavEntries.kt · 设置家族导航装配与首页设置入口。知识库含列表、库详情和文档原文三条路由。
 │   │   ├── PromptInjectionScreen.kt · **提示注入**页（app 壳）：`SettingsTabsPage` 底部药丸三段 = 预设（默认第一）/ 世界书 / 正则表达式；内容体复用 PresetBody / WorldBookBody / RegexGroupBody（**住 app 是因为三页分属三个 feature，禁止 feature 互依赖**）
 │   │   ├── PromptInjectionRoute.kt · 提示注入路由（app 壳内定义 NavKey）
 │           │   ├── SettingsPreferenceNavEntries.kt · 偏好域 entry 装配（2026-10-24 自 SettingsNavEntries 拆出守 300 行硬门）：preferenceEntries(backStack) = 偏好首页 + 五子页（外观/聊天/**布局**/通用/调试）+ 主题配置与创建×2 + 字体配置与创建×2
@@ -862,16 +862,19 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── KnowledgeBaseViewModel.kt · 列表 VM（knowledgeBases 流 flatMapLatest + 逐库 documents 流 combine 聚合计数（空表守卫）；onCreateConfirm 建库 id = 纯 UUID v4（档 B 统一，2026-10-10）；删除经确认弹窗（级联提示文档数））
 │           │   ├── KnowledgeBaseScreen.kt · 知识库列表页薄壳（SettingsPage 骨架（contentScrollable 随列表空否）+ 右上角加号 → 创建弹窗 + 空态 = 公共 EmptyStateHint 双轴居中 + 卡片三点 → 动作弹层（KnowledgeActionSheet，menuFor 局部态；删除转公共 ConfirmDeleteDialog 确认〔明示库名+文档数〕）+ knowledgeSummaryText 摘要私有助手；列表体 = KnowledgeBaseList、新建/删除两弹窗 = KnowledgeBaseDialogs（component/)）
 │           │   ├── KnowledgeDetailUiState.kt · 详情页状态（名称/嵌入模型/排序模型/topK/阈值/向量维度草稿 + 两 TAB 选中 + 文档列表 + 陈旧块数 + 模型选择弹层枚举 EMBEDDING/RERANK + 按 ModelType 过滤派生）
-│           │   ├── KnowledgeDetailViewModel.kt · 【2026-11-13 onEmbedding/RerankModelClick 改取反：开着即收，否则切到本行】详情 VM（load 回填库配置 + 收集文档流；300ms 防抖保存，切 TAB/选模型/滑条抬手 saveNow 冲刷；导入 → importFile；重试/删文档/重建陈旧索引；persist 重读库整行覆盖防互覆，名称留空回落旧值）
-│           │   ├── KnowledgeDetailScreen.kt · 知识库详情页薄壳（SettingsTabsPage 骨架：tabs 文件/配置走骨架悬浮药丸；**「添加文件」= 顶栏右上「+」**〔topBarActions 仅文件页签显示；禁止底部通栏钮〔与药丸 Z 轴重叠〕、区块头右侧钮两形态〕；**名称框迁配置页签第一位、顶栏标题=实体名**〔ifBlank 回落「知识库详情」；页面非共享+对等页面标识，禁止顶部共享 Header；改名标题实时跟随〕；OpenMultipleDocuments 多选 SAF 导入；**2026-11-11 模型选择迁配置页签行内锚定菜单，页级弹层宿主删除**，onModelSelect/onModelSheetDismiss 直通 KnowledgeConfigTab；两页签分发（weight 归一 tabModifier））
+│           │   ├── KnowledgeDetailViewModel.kt · 订阅文档状态，保存库配置，处理导入、重命名、重试、重建及删除。
+│           │   ├── KnowledgeDetailScreen.kt · SettingsTabsPage 承载文件和配置。文件页顶栏支持多选导入，点文件行交由导航打开原文。
+│           │   ├── KnowledgeDocumentScreen.kt · 全屏只读原文页，复用 AdvancedEditorPage。
+│           │   ├── KnowledgeDocumentViewModel.kt · 读取原文并建立编辑器文档，持有加载与错误状态。
 │           │   ├── component/      · 知识库私有子组件
 │           │   │   ├── KnowledgeCreateDialog.kt · 创建库弹窗（名称 EditorTextField + 创建/取消，提供商同款；KnowledgeDeleteDialog 已删——删除确认改走公共 ConfirmDeleteDialog，摘要助手移入 KnowledgeBaseScreen）
 │           │   │   ├── KnowledgeActionSheet.kt · 知识库列表三点动作弹层（委托公共 EntityActionSheet 全项目唯一标准：删除 destructive 转确认弹窗、首字头像头）
-│           │   │   ├── KnowledgeFilesTab.kt · 文件 TAB（陈旧块提示条+「重建索引」钮 / 文档卡：SwipeDeleteCard 左滑删 + 状态尾件（待索引·索引中=转圈、失败=重试钮+error 色 failReason、就绪=无）+ 空态 = 公共 EmptyStateHint（宿主 weight(1f) 有界 → 双轴居中；文案指向右上 +）；「添加文件」入口 = 宿主顶栏右上「+」〔仅本页签显示；禁止底部通栏钮/区块头右侧钮〔含文档计数行〕两形态〕；私有尺寸文件顶集中）
+│           │   │   ├── KnowledgeFilesTab.kt · EntityCard 文件列表、索引状态与重建入口。管理重命名和删除确认。
+│           │   │   ├── KnowledgeDocumentMenu.kt · 文档三点锚定菜单，含重命名、按需重试及删除。
 │           │   │   ├── KnowledgeConfigTab.kt · 配置页签。名称、模型分组、检索滑条和向量维度。嵌入与排序共用一个 CardGroup，每项含标题、副标题和 ModelCapsule，点击打开类型对应的锚定菜单，排序可清除。
 │           │   │   └── ImportFileReader.kt · SAF 导入读取器（internal：importMimeTypes 白名单 text/plain·markdown·text/* + DISPLAY_NAME 查询（回落 lastPathSegment）+ getType ?: text/plain + readBytes → ImportFile(name,mime,bytes)，失败静默 null；ImportFile 为普通类避 ByteArray data class 警告）
-│           │   ├── navigation/KnowledgeRoute.kt · KnowledgeRoute（列表·data object）+ KnowledgeDetailRoute(kbId)
-│           │   └── di/KnowledgeModule.kt · knowledgeFeatureModule：viewModelOf(KnowledgeBaseViewModel, KnowledgeDetailViewModel)
+│           │   ├── navigation/KnowledgeRoute.kt · 知识库列表、详情、文档原文路由。
+│           │   └── di/KnowledgeModule.kt · 装配知识库列表、详情和原文 ViewModel。
 │           └── res/values/strings.xml · 知识库列表、创建、删除、文件状态和配置文案。
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │           └── java/com/mine/minechat/feature/knowledge/
@@ -1118,7 +1121,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── Tool.kt             · 工具声明（ToolDefinition + ToolResultContent〔text + isError + images 展示通道 + modelImages 视觉通道 + deliverables 交付卡通道（#72 M4：present 成品 → Deliverable part）〕 + ToolSource 枚举 LOCAL/MCP/PLUGIN）
 │   │       ├── RunSource.kt       · 唤醒源枚举（USER/SCHEDULE/JOB/SUBAGENT/EXTERNAL/GOAL/**MEMORY〔框架派发的记忆沉淀子代理：真会话走主管线，工具语境与结算按它分流，2026-11-09〕**；MessageSource 的枚举镜像源，name.lowercase() 即落库字面量）
 │   │       ├── KnowledgeBase.kt    · 知识库（RAG 形态 A：id/name + 检索配置五项——嵌入模型 id（必选软引用，""=未配置）/排序模型 id（可选，""=零调用）/topK(5)/threshold(0.5)/dimensions(null=请求体不传)；助手经 knowledgeBaseId 软引用换绑；对应 knowledge.db knowledge_base）
-│   │       ├── KnowledgeDocument.kt · 知识库文档（一条 = 一个导入的 txt/md 文件：charCount/chunkCount + KnowledgeDocumentStatus 四态（PENDING/INDEXING/READY/FAILED）+ failReason；原文件不留存（拍板 4），正文全文来源在块里）
+│   │       ├── KnowledgeDocument.kt · 文档列表元数据、索引状态和失败原因。
 │   │       ├── KnowledgeSearchHit.kt · 检索命中（chunkId/docName/text/score，一次 search_knowledge 的一条结果）+ RerankHit（/rerank 精排单条：index 对应送排下标 + relevanceScore 降序取 topN）+ KnowledgeSearchResult（命中+诊断统计 embeddedCount/candidateCount/bestScore，空表时工具层三分：无已向量块/全部陈旧/低于阈值）
 │   │       ├── WorkEnv.kt          · 工作环境（M1 文件面）五模型：WorkEnv(id/name/时间戳，meta.json 的 domain 投影——文件系统即真相无 Room 桶) + WorkEnvFileEntry(name/relPath 相对工作区根/isDirectory/size/lastModified) + WorkEnvStats + WorkEnvFileText(truncated 截断标志 + **encoding 检测到的编码名，编辑器保存按它写回**) + WorkEnvCapability(能力档案：abi/ripgrep/busybox/jq/toybox/detail + M2 两字段 proot/rootfsStatus 默认值追加〔false/空串 = 未探测按不可用，M1 消费方零改动〕) + 常量 WORKENV_READ_MAX_BYTES=512K（读取上限唯一权威住 model——domain 接口默认参数要用而 domain 不能依赖 workenv；其余限额住 core:workenv WorkEnvLimits）；助手经 workenvId 软引用绑定；方案 → design/功能/workenv/方案.md
 │   │       ├── text/TextEncoding.kt · 文本编码枚举（UTF-8 / UTF-8 BOM / UTF-16 LE·BE / **无 BOM 的 UTF-16 LE·BE** / GB18030 / Latin-1 兜底）：**编码 ≠ 文件格式**（格式决定怎么染色，编码决定字节怎么翻译）；带 BOM 与无 BOM 必须是**两个档位**（合用会白跳 2 字节吃字、保存时凭空插 BOM）；住 model 是因为 core:workenv（读写文件）与 core:editor 共用，而 workenv 不能反向依赖带 Compose 的编辑器模块
@@ -1191,7 +1194,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── KnowledgeBaseRepository.kt · 知识库接口：knowledgeBases Flow + getById/upsert/delete（删库级联删文档与块；助手软引用——删库不动绑定列，实现见 core:knowledge）
 │   │   │   │   ├── FlowRepository.kt · 流程图接口（#65 M0）：flows Flow（更新时间倒序，坏 payload 跳过）+ getById/save（id 空串由实现生成）/delete；死引用读侧过滤不回清（实现见 core:repository）
 │   │   │   │   ├── FlowExecutionRepository.kt · 流程运行存档接口：观察、开始、任务更新、终局与删除。
-│   │   │   │   ├── KnowledgeIndexRepository.kt · 知识库索引接口：documents(kbId) Flow + importFile(kbId,fileName,mime,bytes)（失败=FAILED+failReason 不抛）/retryDocument/deleteDocument/search(kbId,query)→KnowledgeSearchResult（命中+诊断统计；查询向量化失败抛可读异常，工具层转错误文本）/rebuild(kbId)/staleCount(kbId)（实现见 core:knowledge）
+│   │   │   │   ├── KnowledgeIndexRepository.kt · 文档列表、原文读取、重命名、导入与级联删除，及索引重试、重建和检索。
 │   │   │   │   ├── EmbeddingRepository.kt · 文本嵌入接口：embed(provider,modelName,texts,dimensions?) → List<FloatArray>（OpenAI 兼容 /embeddings，顺序一致；批量 ≤64 由调用方控制，实现见 core:network）
 │   │   │   │   ├── RerankRepository.kt · 排序精排接口：rerank(provider,modelName,query,documents,topN) → List<RerankHit> 降序（可选增强——失败调用方降级纯向量结果，实现见 core:network）
 │   │   │   │   └── MobileStatusRepository.kt · 无障碍状态口（Mobile use）：accessibilityEnabled Flow（服务生命周期 + 系统设置双源）+ captureReady Flow（M2 视觉通道）+ adbState Flow（M3 ADB/Shizuku 三态，MobileAdbState 枚举住本文件）+ requestAdbPermission() + suspend refresh()；实现在 core:mobile，唯一消费方 = feature:tools Mobile use 设置页
@@ -1867,33 +1870,36 @@ MineChat/  (D:\Mine\MineChat)
 │   │           ├── PluginManifestTest.kt · manifest 契约 8 例：合法全字段 / 未知字段容忍 / id 非法拒 / 未知权限拒装 / 工具名非法缺描述拒 / 工具名重复拒 / 坏 JSON 可读 / inputSchema 透传
 │   │           ├── PluginManagerTest.kt · 管理器契约 12 例：合法安装落地 / 缺工具函数拒装（干跑在场检查）/ 语法坏拒装 / 撞现役名拒装 / 停用下架且状态跨实例持久 / 卸载清场 / zip 暂存到授权安装 / zip-slip 条目拒收 / 生成区扫描收候选且带 env 名 / 生成区安装保留源目录（重装即升级）/ 生成区坏 manifest 跳过 / 无生成区根扫描恒空
 │   │           └── PluginToolTest.kt · 插件工具契约 6 例：JS 函数收参返回文本 / 定义面（PLUGIN 源 + ASK + group=插件 id）/ 声明 http 桥可见 / 未声明桥不可见 / 脚本错误转 ❌ / 无返回值占位文本
-│   ├── knowledge/                   · 知识库引擎（RAG 形态 A；Android library · 依赖 core:domain + core:model + Room/ksp；独立桶 knowledge.db——衍生数据可重算允许 destructive 重建（与主库现行预览期口径同款）；设计档案 design/功能/RAG检索/方案.md v3.1，零隐式注入纪律见 core/knowledge/CLAUDE.md）
+│   ├── knowledge/                   · 知识库引擎（RAG 形态 A；Android library · 依赖 core:domain + core:model + Room/ksp；独立 knowledge.db 保存库、文档、原文与索引，按预览期策略升版清库；设计档案 design/功能/RAG检索/方案.md v3.1，零隐式注入纪律见 core/knowledge/CLAUDE.md）
 │   │   ├── CLAUDE.md               · 模块铁律（子目录记忆文件，进入本目录自动加载：独立桶不碰主库/destructive 有意为之/唯一暴露面 search_knowledge 零隐式注入/形态 B 未实施须明令/工具不抛异常/依赖边界/单测门）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（room.schemaLocation → schemas/；JVM 单测 jupiter 三件套）
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
 │   │   ├── schemas/com.mine.minechat.core.knowledge.db.KnowledgeDatabase/1.json · Room schema 导出（version=1）
+│   │   ├── schemas/com.mine.minechat.core.knowledge.db.KnowledgeDatabase/2.json · Room schema 导出，包含原文分段表。
 │   │   ├── src/main/java/com/mine/minechat/core/knowledge/
-│   │   │   ├── entity/             · 三实体（桶内 FK CASCADE base→document→chunk；跨桶软引用不建 FK）
+│   │   │   ├── entity/             · 库、文档、原文分段和索引块四实体。
 │   │   │   │   ├── KnowledgeBaseEntity.kt · 库实体（knowledge_base：id/name + 检索配置五列 embedding_model_id/rerank_model_id/top_k/threshold/dimensions(NULL=不传)/created_at；嵌入/排序模型为主库软引用 id）
-│   │   │   │   ├── KnowledgeDocumentEntity.kt · 文档实体（knowledge_document：kb_id FK 级联 + name/mime/char_count/chunk_count/status int 四态/fail_reason/created_at；原文件不留存——全文来源 = chunk.text）
-│   │   │   │   └── KnowledgeChunkEntity.kt · 块实体（knowledge_chunk：doc_id FK 级联 + kb_id 冗余列（检索过滤免联表）/seq/text（即全文来源，重试/重建从此再向量化）/embedding BLOB 可空（重试只补缺失向量）/model/dim（与库当前配置不一致 = 陈旧块，检索跳过）；scopeType/scopeId/role 为形态 B 正交预留（一期 kbId 非空/sourceType=DOCUMENT））
+│   │   │   │   ├── KnowledgeDocumentEntity.kt · 文档元数据和索引状态，外键归属知识库。
+│   │   │   │   ├── KnowledgeDocumentSourcePartEntity.kt · 导入原字节分段，按文档 ID 和序号存储，随文档级联删除。
+│   │   │   │   └── KnowledgeChunkEntity.kt · 检索切块，含正文、向量、模型及维度，随文档级联删除。
 │   │   │   ├── dao/                · 三 DAO
 │   │   │   │   ├── KnowledgeBaseDao.kt · 库 DAO（observeAll 创建序倒排流/getById/upsert/delete——级联删文档+块由 FK 承担）
-│   │   │   │   ├── KnowledgeDocumentDao.kt · 文档 DAO（observeByKb 清单流（UI）+ getByKb/getById/upsert/delete 单文档读写（导入/重试管线））
+│   │   │   │   ├── KnowledgeDocumentDao.kt · 文档列表与原文分段读写、重命名、索引状态更新及级联删除。
 │   │   │   │   └── KnowledgeChunkDao.kt · 块 DAO（insertAll/getByDoc/getPendingByDoc/getCandidateVectors 检索候选（投影两列，model/dim 过滤下推 SQL；⚠ 不得给 model/dim 加索引——改 schema ⇒ destructive 重建 ⇒ 已付费向量全丢）/countEmbedded/getTextsByIds 进池块取正文（IN 按 900 分块）/firstEmbedded/updateEmbedding 等；两投影类）
-│   │   │   ├── db/KnowledgeDatabase.kt · 独立桶 knowledge.db（三表 version=1 exportSchema + 随附 `schemas/1.json`——与主库不同：version 恒 1 不再涨故导出不再增；助手绑定列 knowledge_base_id 在主库，跨桶只存 id 软引用）
+│   │   │   ├── db/KnowledgeDatabase.kt · 独立 knowledge.db。四表，文档级联删除原文和切块。
 │   │   │   ├── chunk/Chunker.kt · 文本切块（纯函数 JVM 可测，方案 §6.3：换行归一 CRLF/CR→LF → 空行切段 → 段落边界优先拼块（空行连接，800 字上限）→ 单段超长硬滑窗（窗宽 chunkSize/步长 chunkSize-overlap=640，重叠 160 保上下文）；空白文本空表）
-│   │   │   ├── chunk/DocParser.kt · 文本抽取（一期 txt/md 同 UTF-8 文本族：解码 + 去 BOM；SAF 对 .md 常报 octet-stream 故不按 mime 拒收；解出空白抛可读异常——导入侧转 FAILED 不产零块文档；pdf/docx 后续在此扩分支）
+│   │   │   ├── chunk/DocParser.kt · UTF-8 解码与文件索引的空白内容校验。
 │   │   │   ├── search/Cosine.kt · 余弦相似度（纯函数：维度不一致/空向量/零范数一律 0f 防御不抛）+ topKByScore 得分降序取前 k（万级块全排几十毫秒，零 ANN/零 native）+ norm(v)/similarityPrepared(a, aNorm, b)（查询范数每轮只算一次，单循环同求点积与候选范数，求和顺序与 similarity 逐字相同⇒浮点逐比特一致，SearchMathTest 以 toRawBits() 断言）
 │   │   │   ├── search/QueryVectorCache.kt · RAG 查询向量缓存（internal：TTL 600s/cap 16，时钟可注入纯 JVM 可测；⚠ 键必须含完整 query 全文、不得用哈希——碰撞会静默端上另一句 query 的向量，结果错且零报错；返回数组只读；过期即取即删、超帽先清过期再丢最早；core:network ModelListCache 的孪生件，两份 KDoc 互相指名、刻意不抽公共基类）
 │   │   │   ├── search/EmbeddingCodec.kt · 向量 ↔ BLOB 编解码（小端 4B/维，Room ByteArray 列进出各一次）
 │   │   │   ├── tool/KnowledgeTool.kt · search_knowledge 工具（RAG 唯一暴露面，方案 §8 契约：运行时经 resolveSessionRuntime（call.sessionId 显式传参）读本次生成所属会话 config.knowledgeBaseId → 库配置（无会话才回退助手），零管线改动；未绑定/库已删/未配嵌入模型/检索失败一律返回可读错误文本而非异常，空结果按诊断统计三分文案（无已向量块/全部陈旧待重建/低于阈值附最高分），模型可转述引导；R1 红线结果只走 Tool.invoke 文本通道回炉；knowledgeTools() 聚合供 app DI 与 moegirlTools 汇合）
 │   │   │   ├── KnowledgeMappers.kt · 实体↔领域模型映射（桶内私有 internal，同 core:repository Mappers 套路）
 │   │   │   ├── KnowledgeBaseRepositoryImpl.kt · KnowledgeBaseRepository 实现（委托 KnowledgeBaseDao + 映射）
-│   │   │   ├── KnowledgeIndexRepositoryImpl.kt · KnowledgeIndexRepository 实现（两管线，方案 §7：入库 = 抽取→切块→分批 embed→READY/FAILED；检索 = 查缓存→投影候选→similarityPrepared 打分→粗排 topK×4→进池块取正文→精排→KnowledgeSearchResult；⚠ 候选读取零 schema 变更（改表 ⇒ destructive 重建 ⇒ 已付费向量全丢）；对拍 → design/docs/性能/对拍/；绝不向聊天链路抛异常）
+│   │   │   ├── KnowledgeIndexRepositoryImpl.kt · 文档与原文存取，分批写向量，向量检索及可选精排。
 │   │   │   └── di/KnowledgeModule.kt · knowledgeModule：Room 实例（fallbackToDestructiveMigration）+ 3 DAO 单例 + KnowledgeBase/IndexRepository 两 domain 接口绑定（Embedding/Rerank 客户端在 core:network networkModule）
 │   │   └── src/test/java/com/mine/minechat/core/knowledge/
 │   │       ├── chunk/ChunkerTest.kt · 切块单测 6 例（空白文本空表/短段落空行连接合并/段落边界封块/超长单段滑窗重叠（步长 8 三窗）/CRLF·CR 归一/不产空白块）
+│   │       ├── KnowledgeDocumentLifecycleTest.kt · Room 原文保真、重命名、检索与级联删除，覆盖索引响应晚于删除。
 │   │       ├── search/SearchMathTest.kt · 检索数学件单测 9 例（同向余弦 1·正交 0·反向 -1/维度不一致·空向量·零范数防御 0f/topK 降序截断/编解码往返无损/DocParser 去 BOM+空白抛可读异常/similarityPrepared 与 similarity 200 组随机 64 维向量逐比特相同（toRawBits()，非近似断言）/防御语义对齐/L2 范数值）
 │   │       └── search/QueryVectorCacheTest.kt · 查询向量缓存单测 5 例（未过期命中同一实例 / **键含问句全文而不是哈希** / 封顶后丢取得最早的一条 / 封顶时优先清过期项而不是丢活条目 / 默认上限与默认时长即声明值）——判据写错全是**静默**的（只表现为「多打一次网络」或「端上别的 query 的向量」），故值一条测试
 │   ├── automation/                 · 自动化任务引擎（2026-11-09 通用任务系统重构：统一自动化 = 通用任务系统，记忆沉淀只是注册的一条 SYSTEM 任务；Android library · namespace com.mine.minechat.core.automation · 依赖 core:model/domain + coroutines/serialization/Koin）
@@ -2503,7 +2509,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── 技能实现.md               · ★ Skill 成品实现（2026-11-10：全局文件资产 filesDir/skills + Agent Skills 开放标准宽容子集 / 三条通道——skill 工具宿主直读 L2、workenv skills/ 第三根 L3 读写、proot /skills bind 脚本原地执行 / 模块与接线 / 安全模型〔审批+围栏，技能无安装门与插件分界〕/ 后续增量 T6.4）
 │   │   ├── 子代理会话实现.md         · ★ 子代理成品实现（隐藏普通会话 + parentSessionId / 能力与配置继承但不继承父数据 / SessionTurnService·HeadlessTurnRunner 走主 PromptBuilder+ChatGenerationRunner / 终局只结算直接父级 / 每父 5 条在飞 / 子页面可写现状与待办 / **外派轮实时观察面（2026-11-13：ObservedTurnLive，派发轮在子代理页与主会话同构可见可停）**）
 │   │   ├── 全局配置页实现.md         · ★ 全局配置成品实现（三层配置 GLOBAL 层种子页：生效时机=新建助手物化一次 / 四分区 13 行与各自落库键 / SettingsPage 结构 / 只读候选与名字读时解析 / 写路径 = updateGlobal / 五把滚轮取值域 / 图标归一化参数 / 已知边界）
-│   │   ├── 知识库配置实现.md · 配置页签的模型气泡、选型和向量维度。
+│   │   ├── 知识库配置实现.md · 库配置、文档操作与原文及索引的存储生命周期。
 │   │   ├── 网页抓取工具实现.md       · ★ 网页抓取成品实现（url_content 四参 url/format/slice/script 语义与不可调换的处理顺序 / 三档格式〔html 零清洗〕/ 正文容器挑选与 tidyMarkdown 三条规则 / detached WebView 抓取流程与为何必须手写 LP·为何轮询 textContent 判稳 / 串行闸·超时·取消·单终态 / 24K 出口上限下 slice·script 的必要性 / 装配位置 / 文件与测试地图）
 │   │   ├── 网络抓包实现.md           · ★ 抓包成品实现（单拦截器采集链 / 开关＝同步快照 HttpCaptureGate 为何必要 / 响应体三通管 tee 与「为何不是 peekBody」/ UTF-8 跨包切片 / 50 万字符上限与字节计数 / 四条收口路径 / 文本白名单与二进制零拷贝 / 50 条 + 800 万字符双闸（请求+响应同账）/ 详情四页签与 SSE 分块规则 / 边界：拿不到 TCP 包级分片、不落盘）
 │   │   ├── A2UI实现.md              · ★ A2UI 成品实现（2026-11-12 M1：哨签块链路全图 / raw 单一真相 / 愈合器两件语义〔分裂器·读取器〕与独立可删位 / 流式姿态〔占位·渐进·降级〕/ gen-ui 预设条目与自愈 / 历史回传 / alpha02 API 断裂与 javap 验真口径 / 持久化与 wire / M2·M3 未做边界 / 真机走查四条）

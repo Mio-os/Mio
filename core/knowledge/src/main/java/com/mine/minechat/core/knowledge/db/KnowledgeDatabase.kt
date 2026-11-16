@@ -9,14 +9,17 @@ import com.mine.minechat.core.knowledge.entity.KnowledgeBaseEntity
 import com.mine.minechat.core.knowledge.entity.KnowledgeChunkEntity
 import com.mine.minechat.core.knowledge.entity.KnowledgeDocumentEntity
 
-// 知识库独立桶 knowledge.db：三表 base/document/chunk，允许 destructive 重建（衍生数据可重算）。
+import com.mine.minechat.core.knowledge.entity.KnowledgeDocumentSourcePartEntity
+
+// 知识库独立桶 knowledge.db，按预览期策略升版重建。
 @Database(
     entities = [
         KnowledgeBaseEntity::class,
         KnowledgeDocumentEntity::class,
         KnowledgeChunkEntity::class,
+        KnowledgeDocumentSourcePartEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class KnowledgeDatabase : RoomDatabase() {

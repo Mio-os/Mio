@@ -30,7 +30,9 @@ import com.mine.minechat.feature.globalconfig.navigation.GlobalConfigRoute
 import com.mine.minechat.feature.automation.navigation.AutomationRoute
 import com.mine.minechat.feature.knowledge.KnowledgeBaseScreen
 import com.mine.minechat.feature.knowledge.KnowledgeDetailScreen
+import com.mine.minechat.feature.knowledge.KnowledgeDocumentScreen
 import com.mine.minechat.feature.knowledge.navigation.KnowledgeDetailRoute
+import com.mine.minechat.feature.knowledge.navigation.KnowledgeDocumentRoute
 import com.mine.minechat.feature.knowledge.navigation.KnowledgeRoute
 import com.mine.minechat.feature.logcat.LogcatScreen
 import com.mine.minechat.feature.logcat.navigation.LogcatRoute
@@ -102,6 +104,14 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
         KnowledgeDetailScreen(
             kbId = key.kbId,
             fallback = slots.knowledgeBase.value,
+            onBack = { backStack.removeLastOrNull() },
+            onOpenDocument = { doc -> backStack.add(KnowledgeDocumentRoute(doc.id, doc.name)) },
+        )
+    }
+    entry<KnowledgeDocumentRoute> { key ->
+        KnowledgeDocumentScreen(
+            docId = key.docId,
+            name = key.name,
             onBack = { backStack.removeLastOrNull() },
         )
     }

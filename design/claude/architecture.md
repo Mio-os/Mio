@@ -386,13 +386,13 @@ core/designsystem/src/main/
 
 ## 7. `core:knowledge`（知识库引擎 · RAG 形态 A）
 
-> 独立模块 + **独立桶 knowledge.db**（version=1，三表 knowledge_base / knowledge_document / knowledge_chunk，FK CASCADE 库→文档→块；派生数据可重建，`fallbackToDestructiveMigration` 属**有意为之**——与主库现行预览期口径**同款**，见 §5.1 末）。显式工具 `search_knowledge` 与回答前检索动作共用索引仓库。预检索的提示词摆位由生效预设提供，边界见 `core/knowledge/CLAUDE.md`。权威方案档案：`design/功能/RAG检索/方案.md`（v3.1，一期已实施 2026-09-17；二期形态 B 聊天历史 RAG 表结构已预留，纯增量）。局部铁律另见 `core/knowledge/CLAUDE.md`。
+> 独立模块 + **独立桶 knowledge.db**（四表 knowledge_base / knowledge_document / knowledge_document_source / knowledge_chunk，FK CASCADE 库→文档→原文分段与索引块，`fallbackToDestructiveMigration` 属**有意为之**——与主库现行预览期口径**同款**，见 §5.1 末）。显式工具 `search_knowledge` 与回答前检索动作共用索引仓库。预检索的提示词摆位由生效预设提供，边界见 `core/knowledge/CLAUDE.md`。权威方案档案：`design/功能/RAG检索/方案.md`（v3.1，一期已实施 2026-09-17；二期形态 B 聊天历史 RAG 表结构已预留，纯增量）。局部铁律另见 `core/knowledge/CLAUDE.md`，文件操作与原文生命周期见 `design/docs/知识库配置实现.md`。
 
 ```
 core/knowledge/src/main/java/com/mine/minechat/core/knowledge/
-├── entity/                 #   KnowledgeBaseEntity / KnowledgeDocumentEntity / KnowledgeChunkEntity
+├── entity/                 #   KnowledgeBaseEntity / KnowledgeDocumentEntity / KnowledgeDocumentSourcePartEntity / KnowledgeChunkEntity
 ├── dao/                    #   KnowledgeBaseDao / KnowledgeDocumentDao / ChunkDao（含 getPendingByDoc 重试补嵌入 / countStale 陈旧检测）
-├── db/KnowledgeDatabase.kt # knowledge.db（version=1 · exportSchema · destructive · chunk 含 kb_id 冗余列 + embedding BLOB + model/dim 陈旧检测 + 形态 B 预留列）
+├── db/KnowledgeDatabase.kt # knowledge.db（版本以源码为准 · exportSchema · destructive · chunk 含 kb_id 冗余列 + embedding BLOB + model/dim 陈旧检测 + 形态 B 预留列）
 ├── chunk/                  #   Chunker（段落边界优先 + 滑窗 800/160）+ DocParser（txt/md UTF-8 抽取）
 ├── search/                 #   Cosine（暴力余弦，Dispatchers.Default）+ EmbeddingCodec（FloatArray↔BLOB 编解码）
 ├── tool/KnowledgeTool.kt   # search_knowledge 工具 + knowledgeTools() 装配函数（ChatSelection 运行时解析绑定库；全失败态返回可读错误文本，绝不抛异常）

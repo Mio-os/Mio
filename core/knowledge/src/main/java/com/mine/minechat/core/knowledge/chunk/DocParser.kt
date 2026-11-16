@@ -6,9 +6,11 @@ object DocParser {
 
     private const val UTF8_BOM = '\uFEFF'
 
+    fun decode(bytes: ByteArray): String = bytes.toString(Charsets.UTF_8).removePrefix(UTF8_BOM.toString())
+
     // 抽取纯文本；空白内容抛可读异常。
     fun parse(mime: String, bytes: ByteArray): String {
-        val text = bytes.toString(Charsets.UTF_8).removePrefix(UTF8_BOM.toString())
+        val text = decode(bytes)
         if (text.isBlank()) error("文件内容为空或无法解析为文本")
         return text
     }

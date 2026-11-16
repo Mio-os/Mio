@@ -10,3 +10,6 @@ data object KnowledgeRoute : NavKey
 // 知识库详情页路由，kbId = 知识库 id
 @Serializable
 data class KnowledgeDetailRoute(val kbId: String) : NavKey
+
+@Serializable
+data class KnowledgeDocumentRoute(val docId: String, val name: String) : NavKey

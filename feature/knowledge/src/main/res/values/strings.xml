@@ -29,7 +29,13 @@
     <string name="knowledge_doc_status_ready">就绪</string>
     <string name="knowledge_doc_status_failed">失败</string>
     <string name="knowledge_doc_summary">%1$d 字符 · %2$d 块 · %3$s</string>
-    <string name="knowledge_doc_retry">重试</string>
+    <string name="knowledge_doc_retry">重试索引</string>
+    <string name="knowledge_doc_more">文件操作</string>
+    <string name="knowledge_doc_rename">重命名</string>
+    <string name="knowledge_doc_delete_title">删除文件</string>
+    <string name="knowledge_doc_delete_message">将从此知识库永久删除「%1$s」及其原文、索引、切块和向量。此操作不可恢复。</string>
+    <string name="knowledge_doc_source_missing">文件已删除或原文不可用</string>
+    <string name="knowledge_doc_source_failed">无法读取文件原文</string>
 
     <!-- 配置 TAB -->
     <string name="knowledge_config_models">模型</string>

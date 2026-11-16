@@ -148,6 +148,10 @@ class KnowledgeDetailViewModel(
         }
     }
 
+    fun onRenameDocument(docId: String, name: String) {
+        viewModelScope.launch { indexRepo.renameDocument(docId, name) }
+    }
+
     fun onRetryDocument(docId: String) {
         viewModelScope.launch {
             indexRepo.retryDocument(docId)

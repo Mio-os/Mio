@@ -55,6 +55,9 @@ internal class LayoutKnowledgeIndexRepository(
 
     override suspend fun retryDocument(docId: String) = Unit
 
+    override suspend fun readDocumentSource(docId: String) = null
+    override suspend fun renameDocument(docId: String, name: String) = Unit
+
     override suspend fun deleteDocument(docId: String) = Unit
 
     override suspend fun search(kbId: String, query: String): KnowledgeSearchResult = KnowledgeSearchResult()

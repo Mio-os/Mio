@@ -1,6 +1,8 @@
 package com.mine.minechat.core.knowledge
 
+import androidx.room.withTransaction
 import com.mine.minechat.core.domain.repository.EmbeddingRepository
+import com.mine.minechat.core.domain.repository.KnowledgeDocumentSource
 import com.mine.minechat.core.domain.repository.KnowledgeIndexRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
@@ -8,11 +10,10 @@ import com.mine.minechat.core.domain.repository.RerankRepository
 import com.mine.minechat.core.knowledge.chunk.Chunker
 import com.mine.minechat.core.knowledge.chunk.DocParser
 import com.mine.minechat.core.knowledge.dao.ChunkTextRow
-import com.mine.minechat.core.knowledge.dao.KnowledgeBaseDao
-import com.mine.minechat.core.knowledge.dao.KnowledgeChunkDao
-import com.mine.minechat.core.knowledge.dao.KnowledgeDocumentDao
+import com.mine.minechat.core.knowledge.db.KnowledgeDatabase
 import com.mine.minechat.core.knowledge.entity.KnowledgeChunkEntity
 import com.mine.minechat.core.knowledge.entity.KnowledgeDocumentEntity
+import com.mine.minechat.core.knowledge.entity.KnowledgeDocumentSourcePartEntity
 import com.mine.minechat.core.knowledge.search.Cosine
 import com.mine.minechat.core.knowledge.search.EmbeddingCodec
 import com.mine.minechat.core.knowledge.search.QueryVectorCache
@@ -24,6 +25,7 @@ import com.mine.minechat.core.model.KnowledgeSearchHit
 import com.mine.minechat.core.model.KnowledgeSearchResult
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.Provider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -34,14 +36,15 @@ import java.util.UUID
 // 过滤候选→暴力余弦→阈值→粗排→可选 /rerank 精排（失败降级）→topK，返回命中 + 诊断统计。
 // 聊天链路零异常：检索的查询向量化失败向上抛，由工具层接住转错误文本。
 class KnowledgeIndexRepositoryImpl(
-    private val kbDao: KnowledgeBaseDao,
-    private val docDao: KnowledgeDocumentDao,
-    private val chunkDao: KnowledgeChunkDao,
+    private val db: KnowledgeDatabase,
     private val embeddingRepo: EmbeddingRepository,
     private val rerankRepo: RerankRepository,
     private val modelRepo: ModelRepository,
     private val providerRepo: ProviderRepository,
 ) : KnowledgeIndexRepository {
+    private val kbDao = db.knowledgeBaseDao()
+    private val docDao = db.knowledgeDocumentDao()
+    private val chunkDao = db.knowledgeChunkDao()
 
     override fun documents(kbId: String): Flow<List<KnowledgeDocument>> =
         docDao.observeByKb(kbId).map { list -> list.map { it.toDomain() } }
@@ -51,57 +54,93 @@ class KnowledgeIndexRepositoryImpl(
 
     // ── 入库管线 ─────────────────────────────────────────────────────
 
-    override suspend fun importFile(kbId: String, fileName: String, mime: String, bytes: ByteArray) {
-        val now = System.currentTimeMillis()
-        val docId = UUID.randomUUID().toString()
-        docDao.upsert(
-            KnowledgeDocumentEntity(id = docId, kbId = kbId, name = fileName, mime = mime, createdAt = now)
-        )
-        val text = runCatching { DocParser.parse(mime, bytes) }
-            .getOrElse { return markFailed(docId, it.message) }
-        val chunks = Chunker.chunk(text)
-        if (chunks.isEmpty()) return markFailed(docId, "文件内容为空")
-        chunkDao.insertAll(
-            chunks.mapIndexed { i, t ->
-                KnowledgeChunkEntity(
-                    id = UUID.randomUUID().toString(), docId = docId, kbId = kbId, text = t, createdAt = now + i,
-                )
+    override suspend fun readDocumentSource(docId: String): KnowledgeDocumentSource? {
+        val (name, parts) = db.withTransaction {
+            val doc = docDao.getById(docId) ?: return@withTransaction null
+            doc.name to docDao.readSource(docId)
+        } ?: return null
+        return withContext(Dispatchers.Default) {
+            val bytes = ByteArray(parts.sumOf { it.size })
+            var offset = 0
+            for (part in parts) {
+                part.copyInto(bytes, offset)
+                offset += part.size
             }
-        )
-        embedDocument(kbId, docId, charCount = text.length, pendingOnly = true)
+            KnowledgeDocumentSource(name, DocParser.decode(bytes))
+        }
+    }
+
+    override suspend fun renameDocument(docId: String, name: String) {
+        docDao.rename(docId, name)
+    }
+
+    override suspend fun importFile(kbId: String, fileName: String, mime: String, bytes: ByteArray) {
+        withContext(Dispatchers.Default) {
+            val now = System.currentTimeMillis()
+            val docId = UUID.randomUUID().toString()
+            val parsed = runCatching { DocParser.parse(mime, bytes) }
+            val text = parsed.getOrNull()
+            val chunks = text?.let { Chunker.chunk(it) }.orEmpty()
+            val parts = bytes.indices.step(SOURCE_PART_BYTES).mapIndexed { part, start ->
+                val end = start + minOf(SOURCE_PART_BYTES, bytes.size - start)
+                KnowledgeDocumentSourcePartEntity(docId, part, bytes.copyOfRange(start, end))
+            }
+            val failure = parsed.exceptionOrNull()
+            val imported = db.withTransaction {
+                if (kbDao.getById(kbId) == null) return@withTransaction false
+                docDao.insert(
+                    KnowledgeDocumentEntity(
+                        id = docId, kbId = kbId, name = fileName, mime = mime,
+                        charCount = text?.length ?: 0, chunkCount = chunks.size, createdAt = now,
+                        status = if (failure == null) KnowledgeDocumentStatus.PENDING.name else KnowledgeDocumentStatus.FAILED.name,
+                        failReason = failure?.message.orEmpty(),
+                    )
+                )
+                docDao.insertSource(parts)
+                chunkDao.insertAll(
+                    chunks.mapIndexed { i, chunk ->
+                        KnowledgeChunkEntity(
+                            id = UUID.randomUUID().toString(), docId = docId, kbId = kbId, text = chunk, createdAt = now + i,
+                        )
+                    }
+                )
+                true
+            }
+            if (imported && failure == null) embedDocument(kbId, docId)
+        }
     }
 
     override suspend fun retryDocument(docId: String) {
         val doc = docDao.getById(docId) ?: return
-        embedDocument(doc.kbId, docId, charCount = doc.charCount, pendingOnly = true)
+        if (doc.chunkCount > 0) embedDocument(doc.kbId, docId)
     }
 
-    override suspend fun deleteDocument(docId: String) {
-        chunkDao.deleteByDoc(docId)
-        docDao.delete(docId)
-    }
+    override suspend fun deleteDocument(docId: String) = docDao.delete(docId)
 
-    // 向量化某文档的块：pendingOnly=true 只补缺失向量（重试），false 全量重算（重建）。
-    private suspend fun embedDocument(kbId: String, docId: String, charCount: Int, pendingOnly: Boolean) {
-        val doc = docDao.getById(docId) ?: return
-        docDao.upsert(doc.copy(status = KnowledgeDocumentStatus.INDEXING.name, failReason = ""))
-        val kb = kbDao.getById(kbId)
-        if (kb == null) return markFailed(docId, "知识库不存在")
-        val chunks = if (pendingOnly) chunkDao.getPendingByDoc(docId) else chunkDao.getByDoc(docId)
-        val result = runCatching {
-            val (model, provider) = resolveEmbedding(kb.toDomain())
-            embedBatches(chunks, kb.toDomain(), model, provider)
+    private suspend fun embedDocument(kbId: String, docId: String) {
+        indexDocument(docId, pendingOnly = true) { chunks ->
+            val kb = kbDao.getById(kbId)?.toDomain() ?: error("知识库不存在")
+            val (model, provider) = resolveEmbedding(kb)
+            embedBatches(chunks, kb, model, provider)
         }
-        result.onSuccess {
-            docDao.upsert(
-                doc.copy(
-                    charCount = charCount,
-                    chunkCount = chunkDao.countByDoc(docId),
-                    status = KnowledgeDocumentStatus.READY.name,
-                    failReason = "",
-                )
-            )
-        }.onFailure { markFailed(docId, it.message) }
+    }
+
+    // 状态与向量只更新现存行。删除期间返回的网络结果无法重新插入文档。
+    private suspend fun indexDocument(
+        docId: String,
+        pendingOnly: Boolean,
+        embed: suspend (List<KnowledgeChunkEntity>) -> Unit,
+    ) {
+        if (docDao.updateStatus(docId, KnowledgeDocumentStatus.INDEXING.name) == 0) return
+        try {
+            val chunks = if (pendingOnly) chunkDao.getPendingByDoc(docId) else chunkDao.getByDoc(docId)
+            embed(chunks)
+            docDao.updateStatus(docId, KnowledgeDocumentStatus.READY.name)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            docDao.updateStatus(docId, KnowledgeDocumentStatus.FAILED.name, error.message ?: "索引失败")
+        }
     }
 
     // 分批调 /embeddings（≤64/批）并逐批回填向量+model+dim。
@@ -127,18 +166,8 @@ class KnowledgeIndexRepositoryImpl(
         // 未配嵌入模型：全库重建无意义，直接返回。
         val (model, provider) = runCatching { resolveEmbedding(kb) }.getOrElse { return }
         for (doc in docDao.getByKb(kbId)) {
-            docDao.upsert(doc.copy(status = KnowledgeDocumentStatus.INDEXING.name, failReason = ""))
-            runCatching { embedBatches(chunkDao.getByDoc(doc.id), kb, model, provider) }
-                .onSuccess {
-                    docDao.upsert(
-                        doc.copy(
-                            chunkCount = chunkDao.countByDoc(doc.id),
-                            status = KnowledgeDocumentStatus.READY.name,
-                            failReason = "",
-                        )
-                    )
-                }
-                .onFailure { markFailed(doc.id, it.message) }
+            if (doc.chunkCount == 0) continue
+            indexDocument(doc.id, pendingOnly = false) { chunks -> embedBatches(chunks, kb, model, provider) }
         }
     }
 
@@ -190,9 +219,9 @@ class KnowledgeIndexRepositoryImpl(
         return KnowledgeSearchResult(
             // 取不到正文 = 该块在检索中被并发删除 ⇒ 不返回它。
             hits = ranked.mapNotNull { (id, score) ->
-                texts[id]?.let {
-                    KnowledgeSearchHit(chunkId = it.id, docName = docNames[it.docId].orEmpty(), text = it.text, score = score)
-                }
+                val chunk = texts[id] ?: return@mapNotNull null
+                val name = docNames[chunk.docId] ?: return@mapNotNull null
+                KnowledgeSearchHit(chunkId = chunk.id, docName = name, text = chunk.text, score = score)
             },
             embeddedCount = embeddedCount,
             candidateCount = candidates.size,
@@ -244,13 +273,9 @@ class KnowledgeIndexRepositoryImpl(
         return model to provider
     }
 
-    private suspend fun markFailed(docId: String, reason: String?) {
-        docDao.getById(docId)?.let {
-            docDao.upsert(it.copy(status = KnowledgeDocumentStatus.FAILED.name, failReason = reason ?: "索引失败"))
-        }
-    }
-
     companion object {
+        private const val SOURCE_PART_BYTES = 64 * 1024
+
         // /embeddings input 批量上限。
         private const val BATCH_SIZE = 64
 

@@ -4,19 +4,25 @@ import com.mine.minechat.core.model.KnowledgeDocument
 import com.mine.minechat.core.model.KnowledgeSearchResult
 import kotlinx.coroutines.flow.Flow
 
-// 知识库索引仓库：导入 / 检索 / 重建 / 统计（实现在 core:knowledge）
+data class KnowledgeDocumentSource(val name: String, val text: String)
+
+// 知识库文档及索引操作（实现在 core:knowledge）
 interface KnowledgeIndexRepository {
 
-    // 某库的文档清单（按创建时间倒序，详情页文件 TAB 消费）
+    // 某库的文档清单（按创建时间正序，详情页文件 TAB 消费）
     fun documents(kbId: String): Flow<List<KnowledgeDocument>>
 
-    // 导入文件：抽取文本 → 切块落库 → 分批 embed → 置 READY；失败置 FAILED + failReason，可经 retryDocument 重试
+    suspend fun readDocumentSource(docId: String): KnowledgeDocumentSource?
+
+    suspend fun renameDocument(docId: String, name: String)
+
+    // 导入文件：保存原文与切块，再分批向量化。
     suspend fun importFile(kbId: String, fileName: String, mime: String, bytes: ByteArray)
 
     // 重试失败文档：只补 embedding 为 null 的块
     suspend fun retryDocument(docId: String)
 
-    // 删文档级联删其全部块
+    // 删文档级联删除原文和全部切块及向量
     suspend fun deleteDocument(docId: String)
 
     // search_knowledge 工具唯一入口：检索并返回命中 + 诊断统计；查询向量化失败抛可读异常

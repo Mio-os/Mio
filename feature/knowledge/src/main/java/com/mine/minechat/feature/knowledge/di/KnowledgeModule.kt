@@ -2,6 +2,7 @@ package com.mine.minechat.feature.knowledge.di
 
 import com.mine.minechat.feature.knowledge.KnowledgeBaseViewModel
 import com.mine.minechat.feature.knowledge.KnowledgeDetailViewModel
+import com.mine.minechat.feature.knowledge.KnowledgeDocumentViewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 
@@ -9,4 +10,5 @@ import org.koin.dsl.module
 val knowledgeFeatureModule = module {
     viewModelOf(::KnowledgeBaseViewModel)
     viewModelOf(::KnowledgeDetailViewModel)
+    viewModelOf(::KnowledgeDocumentViewModel)
 }

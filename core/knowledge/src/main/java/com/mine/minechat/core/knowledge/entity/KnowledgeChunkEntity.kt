@@ -6,7 +6,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-// 知识块实体（knowledge_chunk 表）：text 为全文来源（重建索引从此再向量化），embedding/model/dim 与库配置
+// 知识块实体（knowledge_chunk 表）：重建索引用 text 再向量化，embedding/model/dim 与库配置
 // 不一致即陈旧块（检索跳过）；kbId 归文档库，形态 B（聊天记忆）字段为预留。
 @Entity(
     tableName = "knowledge_chunk",

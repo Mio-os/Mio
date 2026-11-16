@@ -6,7 +6,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-// 知识库文档实体（knowledge_document 表）：只存元数据，正文全文在 knowledge_chunk.text；删库级联删。
+// 知识库文档元数据。原文与切块均以文档 ID 为外键。
 @Entity(
     tableName = "knowledge_document",
     foreignKeys = [

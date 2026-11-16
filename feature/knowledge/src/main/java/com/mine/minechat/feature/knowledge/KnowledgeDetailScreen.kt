@@ -19,6 +19,7 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.KnowledgeBase
+import com.mine.minechat.core.model.KnowledgeDocument
 import com.mine.minechat.feature.knowledge.component.KnowledgeConfigTab
 import com.mine.minechat.feature.knowledge.component.KnowledgeFilesTab
 import com.mine.minechat.feature.knowledge.component.importMimeTypes
@@ -33,6 +34,7 @@ fun KnowledgeDetailScreen(
     kbId: String,
     fallback: KnowledgeBase? = null,
     onBack: () -> Unit = {},
+    onOpenDocument: (KnowledgeDocument) -> Unit = {},
     viewModel: KnowledgeDetailViewModel = koinViewModel(),
 ) {
     // 首帧兜底（先于 collect）：快照组合期一次种进 VM
@@ -65,9 +67,18 @@ fun KnowledgeDetailScreen(
         onThresholdChange = viewModel::onThresholdChange,
         onThresholdChangeFinished = viewModel::onThresholdChangeFinished,
         onDimensionsChange = viewModel::onDimensionsChange,
-        onRetryDocument = viewModel::onRetryDocument,
-        onDeleteDocument = viewModel::onDeleteDocument,
-        onRebuildClick = viewModel::onRebuildClick,
+        filesContent = { modifier ->
+            KnowledgeFilesTab(
+                docs = uiState.docs,
+                staleCount = uiState.staleCount,
+                onOpenDocument = onOpenDocument,
+                onRenameDocument = viewModel::onRenameDocument,
+                onRetryDocument = viewModel::onRetryDocument,
+                onDeleteDocument = viewModel::onDeleteDocument,
+                onRebuildClick = viewModel::onRebuildClick,
+                modifier = modifier,
+            )
+        },
     )
 }
 
@@ -89,9 +100,7 @@ private fun KnowledgeDetailContent(
     onThresholdChange: (Float) -> Unit,
     onThresholdChangeFinished: () -> Unit,
     onDimensionsChange: (String) -> Unit,
-    onRetryDocument: (String) -> Unit,
-    onDeleteDocument: (String) -> Unit,
-    onRebuildClick: () -> Unit,
+    filesContent: @Composable (Modifier) -> Unit,
 ) {
     SettingsTabsPage(
         title = uiState.name.ifBlank { stringResource(R.string.knowledge_detail_title) },
@@ -110,80 +119,29 @@ private fun KnowledgeDetailContent(
             }
         },
     ) { animatedTab ->
-        // 骨架无框：页签体水平边距自管
         val tabModifier = Modifier
             .weight(1f)
             .padding(horizontal = Dimens.pageSideInset)
             .padding(top = Dimens.spacingM)
-        KnowledgeDetailTabBody(
-            uiState = uiState,
-            tab = animatedTab,
-            tabModifier = tabModifier,
-            onNameChange = onNameChange,
-            onRetryDocument = onRetryDocument,
-            onDeleteDocument = onDeleteDocument,
-            onRebuildClick = onRebuildClick,
-            onEmbeddingModelClick = onEmbeddingModelClick,
-            onRerankModelClick = onRerankModelClick,
-            onRerankClear = onRerankClear,
-            onTopKChange = onTopKChange,
-            onTopKChangeFinished = onTopKChangeFinished,
-            onThresholdChange = onThresholdChange,
-            onThresholdChangeFinished = onThresholdChangeFinished,
-            onDimensionsChange = onDimensionsChange,
-            onModelSelect = onModelSelect,
-            onModelSheetDismiss = onModelSheetDismiss,
-        )
-    }
-}
-
-// 两页签分发：文件页签（列表）/ 配置页签（名称第一位）
-@Composable
-private fun KnowledgeDetailTabBody(
-    uiState: KnowledgeDetailUiState,
-    // 该份内容对应的页签字号（动画期间离/进场副本各拿旧/新值）
-    tab: Int,
-    tabModifier: Modifier,
-    onNameChange: (String) -> Unit,
-    onRetryDocument: (String) -> Unit,
-    onDeleteDocument: (String) -> Unit,
-    onRebuildClick: () -> Unit,
-    onEmbeddingModelClick: () -> Unit,
-    onRerankModelClick: () -> Unit,
-    onRerankClear: () -> Unit,
-    onTopKChange: (Float) -> Unit,
-    onTopKChangeFinished: () -> Unit,
-    onThresholdChange: (Float) -> Unit,
-    onThresholdChangeFinished: () -> Unit,
-    onDimensionsChange: (String) -> Unit,
-    onModelSelect: (String) -> Unit,
-    onModelSheetDismiss: () -> Unit,
-) {
-    if (tab == 0) {
-        KnowledgeFilesTab(
-            docs = uiState.docs,
-            staleCount = uiState.staleCount,
-            onRetryDocument = onRetryDocument,
-            onDeleteDocument = onDeleteDocument,
-            onRebuildClick = onRebuildClick,
-            modifier = tabModifier,
-        )
-    } else {
-        KnowledgeConfigTab(
-            uiState = uiState,
-            onNameChange = onNameChange,
-            onEmbeddingModelClick = onEmbeddingModelClick,
-            onRerankModelClick = onRerankModelClick,
-            onRerankClear = onRerankClear,
-            onTopKChange = onTopKChange,
-            onTopKChangeFinished = onTopKChangeFinished,
-            onThresholdChange = onThresholdChange,
-            onThresholdChangeFinished = onThresholdChangeFinished,
-            onDimensionsChange = onDimensionsChange,
-            onModelSelect = onModelSelect,
-            onModelSheetDismiss = onModelSheetDismiss,
-            modifier = tabModifier,
-        )
+        if (animatedTab == 0) {
+            filesContent(tabModifier)
+        } else {
+            KnowledgeConfigTab(
+                uiState = uiState,
+                onNameChange = onNameChange,
+                onEmbeddingModelClick = onEmbeddingModelClick,
+                onRerankModelClick = onRerankModelClick,
+                onRerankClear = onRerankClear,
+                onTopKChange = onTopKChange,
+                onTopKChangeFinished = onTopKChangeFinished,
+                onThresholdChange = onThresholdChange,
+                onThresholdChangeFinished = onThresholdChangeFinished,
+                onDimensionsChange = onDimensionsChange,
+                onModelSelect = onModelSelect,
+                onModelSheetDismiss = onModelSheetDismiss,
+                modifier = tabModifier,
+            )
+        }
     }
 }
 
@@ -207,9 +165,18 @@ private fun KnowledgeDetailContentPreview() {
             onThresholdChange = {},
             onThresholdChangeFinished = {},
             onDimensionsChange = {},
-            onRetryDocument = {},
-            onDeleteDocument = {},
-            onRebuildClick = {},
+            filesContent = { modifier ->
+                KnowledgeFilesTab(
+                    docs = emptyList(),
+                    staleCount = 0,
+                    onOpenDocument = {},
+                    onRenameDocument = { _, _ -> },
+                    onRetryDocument = {},
+                    onDeleteDocument = {},
+                    onRebuildClick = {},
+                    modifier = modifier,
+                )
+            },
         )
     }
 }

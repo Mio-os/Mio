@@ -3,7 +3,7 @@ package com.mine.minechat.core.model
 // 知识库文档索引状态：待索引 → 索引中 → 就绪 / 失败（详情页文件 TAB 徽标）
 enum class KnowledgeDocumentStatus { PENDING, INDEXING, READY, FAILED }
 
-// 知识库文档（一条 = 一个导入的 txt/md 文件），只留元数据，正文切块进 knowledge_chunk
+// 知识库文档（一条 = 一个导入的 txt/md 文件），列表元数据，原文与索引按文档 ID 独立存取
 data class KnowledgeDocument(
     val id: String,
     val kbId: String,

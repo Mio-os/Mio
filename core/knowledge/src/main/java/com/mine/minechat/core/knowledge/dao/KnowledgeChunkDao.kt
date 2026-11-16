@@ -55,8 +55,6 @@ interface KnowledgeChunkDao {
     )
     suspend fun countStale(kbId: String, model: String, dim: Int): Int
 
-    @Query("DELETE FROM knowledge_chunk WHERE doc_id = :docId")
-    suspend fun deleteByDoc(docId: String)
 }
 
 // 检索候选投影行：只带打分需要的 id + 向量两列。

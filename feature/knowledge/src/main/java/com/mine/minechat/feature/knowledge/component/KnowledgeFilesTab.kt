@@ -21,14 +21,20 @@ import com.mine.minechat.core.designsystem.theme.style.surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.minechat.core.designsystem.component.EmptyStateHint
-import com.mine.minechat.core.designsystem.component.SwipeDeleteCard
+import com.mine.minechat.core.designsystem.component.EntityCard
+import com.mine.minechat.core.designsystem.component.TextInputDialog
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
@@ -40,18 +46,17 @@ import com.mine.minechat.feature.knowledge.R
 private val docIndexingIndicatorSize = 20.dp
 private val docIndexingStrokeWidth = 2.dp
 
-// 文件 TAB：陈旧块提示（可重建）+ 文档卡片列表（滑动删除，失败可重试）；
-// 「添加文件」入口 = 宿主顶栏右上「+」。无状态纯渲染，事件全部回调上抛
 @Composable
 internal fun KnowledgeFilesTab(
     docs: List<KnowledgeDocument>,
     staleCount: Int,
+    onOpenDocument: (KnowledgeDocument) -> Unit,
+    onRenameDocument: (String, String) -> Unit,
     onRetryDocument: (String) -> Unit,
     onDeleteDocument: (String) -> Unit,
     onRebuildClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // 空态双轴居中：宿主经 weight(1f) 给足有界高度；添加入口在顶栏右上「+」
     if (docs.isEmpty() && staleCount == 0) {
         EmptyStateHint(
             text = stringResource(R.string.knowledge_files_empty),
@@ -59,6 +64,8 @@ internal fun KnowledgeFilesTab(
         )
         return
     }
+    var renameTarget by remember { mutableStateOf<KnowledgeDocument?>(null) }
+    var deleteTarget by remember { mutableStateOf<KnowledgeDocument?>(null) }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -70,12 +77,44 @@ internal fun KnowledgeFilesTab(
             StaleNotice(staleCount = staleCount, onRebuildClick = onRebuildClick)
         }
         docs.forEach { doc ->
-            SwipeDeleteCard(onDelete = { onDeleteDocument(doc.id) }) {
-                KnowledgeDocumentCard(doc = doc, onRetry = { onRetryDocument(doc.id) })
+            key(doc.id) {
+                KnowledgeDocumentCard(
+                    doc = doc,
+                    onOpen = { onOpenDocument(doc) },
+                    onRename = { renameTarget = doc },
+                    onRetry = { onRetryDocument(doc.id) },
+                    onDelete = { deleteTarget = doc },
+                )
             }
         }
         Spacer(modifier = Modifier.height(Dimens.spacingS))
     }
+    renameTarget?.let { doc ->
+        RenameDocumentDialog(
+            name = doc.name,
+            onDismiss = { renameTarget = null },
+            onRename = { newName ->
+                renameTarget = null
+                onRenameDocument(doc.id, newName)
+            },
+        )
+    }
+    deleteTarget?.let { doc ->
+        DeleteDocumentDialog(doc.name, onDismiss = { deleteTarget = null }) {
+            deleteTarget = null
+            onDeleteDocument(doc.id)
+        }
+    }
+}
+
+@Composable
+private fun DeleteDocumentDialog(name: String, onDismiss: () -> Unit, onDelete: () -> Unit) {
+    ConfirmDeleteDialog(
+        title = stringResource(R.string.knowledge_doc_delete_title),
+        message = stringResource(R.string.knowledge_doc_delete_message, name),
+        onDismiss = onDismiss,
+        onConfirm = onDelete,
+    )
 }
 
 // 陈旧块提示条：换嵌入模型/维度后旧向量不一致会被检索跳过，此处给手动重建入口
@@ -105,59 +144,47 @@ private fun StaleNotice(staleCount: Int, onRebuildClick: () -> Unit) {
     }
 }
 
-// 文档卡片：名称 + 状态摘要行；索引中转圈、失败给重试、就绪无尾件（滑动删除）
 @Composable
 private fun KnowledgeDocumentCard(
     doc: KnowledgeDocument,
+    onOpen: () -> Unit,
+    onRename: () -> Unit,
     onRetry: () -> Unit,
+    onDelete: () -> Unit,
 ) {
-    // 填充归 surface 收口（surfaceBright 纯色槽）
-    Card(
-        modifier = Modifier.fillMaxWidth().surface(solidStyle(SchemeColorSlot.SurfaceBright), MaterialTheme.shapes.medium),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(Dimens.entityCardPadding),
-            horizontalArrangement = Arrangement.spacedBy(Dimens.entityCardContentGap),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = doc.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = docSummaryText(doc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (doc.status == KnowledgeDocumentStatus.FAILED) {
-                        MaterialTheme.textColors.danger
-                    } else {
-                        MaterialTheme.textColors.secondary
-                    },
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+    EntityCard(
+        title = doc.name,
+        subtitle = docSummaryText(doc),
+        onClick = onOpen,
+        trailing = {
+            if (doc.status == KnowledgeDocumentStatus.PENDING || doc.status == KnowledgeDocumentStatus.INDEXING) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(docIndexingIndicatorSize),
+                    strokeWidth = docIndexingStrokeWidth,
                 )
             }
-            when (doc.status) {
-                KnowledgeDocumentStatus.PENDING, KnowledgeDocumentStatus.INDEXING -> {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(docIndexingIndicatorSize),
-                        strokeWidth = docIndexingStrokeWidth,
-                    )
-                }
-                KnowledgeDocumentStatus.FAILED -> {
-                    TextButton(onClick = onRetry) {
-                        Text(stringResource(R.string.knowledge_doc_retry))
-                    }
-                }
-                KnowledgeDocumentStatus.READY -> Unit
-            }
-        }
-    }
+            KnowledgeDocumentMenu(
+                canRetry = doc.status == KnowledgeDocumentStatus.FAILED && doc.chunkCount > 0,
+                onRename = onRename,
+                onRetry = onRetry,
+                onDelete = onDelete,
+            )
+        },
+    )
+}
+
+@Composable
+private fun RenameDocumentDialog(name: String, onDismiss: () -> Unit, onRename: (String) -> Unit) {
+    var draft by remember(name) { mutableStateOf(name) }
+    TextInputDialog(
+        title = stringResource(R.string.knowledge_doc_rename),
+        value = draft,
+        onValueChange = { draft = it },
+        confirmLabel = stringResource(R.string.knowledge_doc_rename),
+        confirmEnabled = draft.isNotBlank() && draft.trim() != name,
+        onDismiss = onDismiss,
+        onConfirm = { onRename(draft.trim()) },
+    )
 }
 
 // 摘要行：失败显示原因，其余显示「字符 · 块数 · 状态」
@@ -193,6 +220,8 @@ private fun KnowledgeFilesTabPreview() {
                 KnowledgeDocument(id = "d3", kbId = "kb1", name = "坏文件.txt", status = KnowledgeDocumentStatus.FAILED, failReason = "嵌入请求失败 401：invalid api key"),
             ),
             staleCount = 6,
+            onOpenDocument = {},
+            onRenameDocument = { _, _ -> },
             onRetryDocument = {},
             onDeleteDocument = {},
             onRebuildClick = {},
