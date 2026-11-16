@@ -81,7 +81,7 @@ MineChat/
 | `core:network` | 网络请求：SSE 流式 + 远端模型目录 + 嵌入/精排 + 图像生成 + 语音 ASR/TTS 客户端 + 抓包采集（debug/：拦截器 + 响应体三通管 + 环形缓冲） | 依赖 repository、放 UI |
 | `core:tools` | 工具引擎：MCP 客户端（JSON-RPC/会话）+ 本地工具组（WebGrab 网页抓取 / agent 控制与后台任务 / goal·todo·schedule / ask_user / present / 会话检索·工具检索 / 图像生成·识图 / moegirl·hanime）+ ToolCatalog/ToolDispatcher 实现 | 依赖 app/feature、放 UI |
 | `core:knowledge` | 知识库引擎（RAG 形态 A）：knowledge.db 三表 Room + 切块/嵌入/余弦检索/精排 + search_knowledge 工具 + 知识库两仓库实现 | 依赖 app/feature、放 UI、碰主库 |
-| `core:workenv` | Agent 工作环境：访问项目文件、管理每工作区的 rootfs、解析实际路径和挂载、执行获准的 Shell 与后台作业。工具准入由 `core:tools` 判定 | 依赖 app/feature、放 UI、碰主库 |
+| `core:workenv` | Agent 工作环境：提供文件访问范围和内置文件、搜索与命令工具，管理其容器和挂载。工具准入由 `core:tools` 判定 | 依赖 app/feature、放 UI、碰主库 |
 | `core:memory` | 记忆引擎：memory.db 独立桶 + memory_* 四工具 + 两路沉淀 + 注入池宏源（prompt/memory，{{memory_*}}/{{profile_*}} 六宏取值，宏站位由用户显式摆位） | 碰主库、隐式注入（不摆位不注入） |
 | `core:mobile` | 手机自动化操控引擎（Mobile use M1+M2+M3）：无障碍服务薄壳 + MobileBridge（enabled 状态流/事件流/**多窗口根**/手势/launch/剪贴板）+ MobileUiTree 瘦身 XML + MobileCapture 视觉通道（MediaProjection 截图回传模型）+ MobileAdb ADB 通道（Shizuku UserService shell uid）+ mobile_* 二十件工具 + MobileStatusRepository 实现 | 依赖 app/feature、放 UI、进 workenv（独立能力面，方案 = design/功能/MobileUse/方案.md） |
 | `core:skill` | 技能引擎：全局技能目录 filesDir/skills 文件系统即真相（frontmatter 宽容解析 + 仓库 + skill/skill_list 工具——全文回传显式注入零隐式管线；附属文件读写走 workenv `skills/` 第三根、脚本执行走 workenv_shell 既有审批闸） | 碰 Android、放 UI、新增执行通道、隐式注入 |
@@ -419,9 +419,11 @@ core/knowledge/src/main/java/com/mine/minechat/core/knowledge/
 
 ## 9. `core:workenv`（AI 工作环境引擎 · 文件面 + Linux 面）
 
-项目根解析归 WorkEnv，默认使用私有根，也可独立选择系统允许直接访问的本地目录。工作区拓展负责额外的 `/ext` 挂载。会话绑定代次存现有配置 JSON。工作区契约与预设宏组装归 `core:domain/workspace`，实际项目文件读取归 WorkEnv，Skill 编目与激活归 `core:skill`。动态内容由有效预设摆位决定。详见 [工作环境实现](../docs/工作环境实现.md#101-会话项目根与动态宏)。
+**工作区只提供文件访问范围和内置工具。** 工作区的私有文件根固定挂载到 proot 的 `/workspace`。开启全文件访问且 Android 已授权时，自动将共享存储挂载为 `/ext`。关闭开关或失去系统授权时省略该挂载，访问范围回到容器内。挂载范围由工作区配置与系统授权决定，工具准入和审批由工具分发层负责。
 
-工作区资产由目录树 `filesDir/workenv/envs/<id>/` 持有，包括 `meta.json`、`files/`、`rootfs/` 和 `rootfs.meta.json`。项目根由 WorkEnv 解析，会话配置保存工作区引用和绑定代次。文件工具与 Shell 共享项目默认目录，`workspace/` 与可用的 `ext/` 可显式寻址。
+**工作目录归会话。** 绑定时会话以 `/workspace` 为起点，用户在会话内手动切换到访问范围内的目录。工作区配置只设置访问范围。切换会话目录不改挂载，单次命令的 `cwd` 或 `cd` 只影响该命令。绑定工作区只关联该区提供的文件、搜索与命令工具，其他会话能力继续由各自的配置和策略管理。
+
+工作区资产由目录树 `filesDir/workenv/envs/<id>/` 持有，包括 `meta.json`、`files/`、`rootfs/` 和 `rootfs.meta.json`。会话绑定及其工作目录归会话运行上下文，项目宏及 Skill 从会话能访问的目录取值，动态内容由预设的有效摆位决定。现有实现差异见 [工作环境实现 §10.2](../docs/工作环境实现.md#102-当前版本差异)。
 
 | 代码归属 | 职责 |
 |---|---|
