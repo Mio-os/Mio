@@ -868,7 +868,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── KnowledgeCreateDialog.kt · 创建库弹窗（名称 EditorTextField + 创建/取消，提供商同款；KnowledgeDeleteDialog 已删——删除确认改走公共 ConfirmDeleteDialog，摘要助手移入 KnowledgeBaseScreen）
 │           │   │   ├── KnowledgeActionSheet.kt · 知识库列表三点动作弹层（委托公共 EntityActionSheet 全项目唯一标准：删除 destructive 转确认弹窗、首字头像头）
 │           │   │   ├── KnowledgeFilesTab.kt · 文件 TAB（陈旧块提示条+「重建索引」钮 / 文档卡：SwipeDeleteCard 左滑删 + 状态尾件（待索引·索引中=转圈、失败=重试钮+error 色 failReason、就绪=无）+ 空态 = 公共 EmptyStateHint（宿主 weight(1f) 有界 → 双轴居中；文案指向右上 +）；「添加文件」入口 = 宿主顶栏右上「+」〔仅本页签显示；禁止底部通栏钮/区块头右侧钮〔含文档计数行〕两形态〕；私有尺寸文件顶集中）
-│           │   │   ├── KnowledgeConfigTab.kt · 配置页签。名称、独立的嵌入与排序模型气泡、检索滑条和向量维度。模型气泡含标题、副标题和 ModelCapsule，点击打开类型对应的锚定菜单，排序可清除。
+│           │   │   ├── KnowledgeConfigTab.kt · 配置页签。名称、模型分组、检索滑条和向量维度。嵌入与排序共用一个 CardGroup，每项含标题、副标题和 ModelCapsule，点击打开类型对应的锚定菜单，排序可清除。
 │           │   │   └── ImportFileReader.kt · SAF 导入读取器（internal：importMimeTypes 白名单 text/plain·markdown·text/* + DISPLAY_NAME 查询（回落 lastPathSegment）+ getType ?: text/plain + readBytes → ImportFile(name,mime,bytes)，失败静默 null；ImportFile 为普通类避 ByteArray data class 警告）
 │           │   ├── navigation/KnowledgeRoute.kt · KnowledgeRoute（列表·data object）+ KnowledgeDetailRoute(kbId)
 │           │   └── di/KnowledgeModule.kt · knowledgeFeatureModule：viewModelOf(KnowledgeBaseViewModel, KnowledgeDetailViewModel)

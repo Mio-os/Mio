@@ -107,36 +107,32 @@ private fun ModelSection(
     onModelSelect: (String) -> Unit,
     onModelSheetDismiss: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingM)) {
-        CardGroup(title = { Text(stringResource(R.string.knowledge_config_models)) }) {
-            modelItem(
-                titleRes = R.string.knowledge_config_embedding,
-                subtitleRes = R.string.knowledge_config_embedding_hint,
-                models = uiState.embeddingModels,
-                currentModelId = uiState.embeddingModelId,
-                expanded = uiState.modelSheet == KnowledgeModelSheet.EMBEDDING,
-                onClick = onEmbeddingModelClick,
-                onSelect = onModelSelect,
-                onDismiss = onModelSheetDismiss,
-            )
-        }
-        CardGroup {
-            modelItem(
-                titleRes = R.string.knowledge_config_rerank,
-                subtitleRes = R.string.knowledge_config_rerank_hint,
-                models = uiState.rerankModels,
-                currentModelId = uiState.rerankModelId,
-                expanded = uiState.modelSheet == KnowledgeModelSheet.RERANK,
-                onClick = onRerankModelClick,
-                onSelect = onModelSelect,
-                onDismiss = onModelSheetDismiss,
-                trailingContent = if (uiState.rerankModelId.isNotBlank()) {
-                    { ClearRerankButton(onClick = onRerankClear) }
-                } else {
-                    null
-                },
-            )
-        }
+    CardGroup(title = { Text(stringResource(R.string.knowledge_config_models)) }) {
+        modelItem(
+            titleRes = R.string.knowledge_config_embedding,
+            subtitleRes = R.string.knowledge_config_embedding_hint,
+            models = uiState.embeddingModels,
+            currentModelId = uiState.embeddingModelId,
+            expanded = uiState.modelSheet == KnowledgeModelSheet.EMBEDDING,
+            onClick = onEmbeddingModelClick,
+            onSelect = onModelSelect,
+            onDismiss = onModelSheetDismiss,
+        )
+        modelItem(
+            titleRes = R.string.knowledge_config_rerank,
+            subtitleRes = R.string.knowledge_config_rerank_hint,
+            models = uiState.rerankModels,
+            currentModelId = uiState.rerankModelId,
+            expanded = uiState.modelSheet == KnowledgeModelSheet.RERANK,
+            onClick = onRerankModelClick,
+            onSelect = onModelSelect,
+            onDismiss = onModelSheetDismiss,
+            trailingContent = if (uiState.rerankModelId.isNotBlank()) {
+                { ClearRerankButton(onClick = onRerankClear) }
+            } else {
+                null
+            },
+        )
     }
 }
 
