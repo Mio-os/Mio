@@ -51,23 +51,25 @@ internal fun ChatSessionSwitcher(
     // 悬浮顶栏内衬（只推首项起点，见 MessageListBody KDoc）
     contentTopInset: Dp = 0.dp,
 ) {
+    val targetSlot = remember(uiState.sessionId, uiState.coldSessionRestore) {
+        SessionContentSlot(uiState.sessionId, uiState.coldSessionRestore)
+    }
     AnimatedContent(
-        targetState = uiState.sessionId,
+        targetState = targetSlot,
         transitionSpec = {
-            if (uiState.coldSessionRestore && targetState == uiState.sessionId) {
-                EnterTransition.None togetherWith ExitTransition.None
+            if (targetState.coldRestore) {
+                (EnterTransition.None togetherWith ExitTransition.None) using null
             } else {
                 fadeIn(tween(sessionSwitchFadeInMillis)) togetherWith fadeOut(tween(sessionSwitchFadeOutMillis))
             }
         },
         label = "session-switch",
-    ) { sid ->
+    ) { slot ->
+        val sid = slot.sessionId
         val cached = contentCache[sid.orEmpty()] ?: CachedContent(uiState.messages, uiState.versions)
         // 骨架门：非新聊天 + 本槽仍是当前会话 + 装载中 + 占位无内容
         val showSkeleton = sid != null && sid == uiState.sessionId &&
             uiState.sessionLoading && cached.messages.isEmpty()
-        // 退出中的旧槽保持原渲染结构；再次进入同一会话时按新的选中来源呈现。
-        val coldRestore = remember(sid) { sid == uiState.sessionId && uiState.coldSessionRestore }
         val content: @Composable (Boolean) -> Unit = { skeleton ->
             if (skeleton) {
                 SessionLoadingSkeleton(innerPadding = innerPadding, contentTopInset = contentTopInset)
@@ -101,7 +103,7 @@ internal fun ChatSessionSwitcher(
                 )
             }
         }
-        if (coldRestore) {
+        if (slot.coldRestore) {
             content(showSkeleton)
         } else {
             Crossfade(
@@ -113,6 +115,9 @@ internal fun ChatSessionSwitcher(
         }
     }
 }
+
+// 转场中的槽保留各自的选中来源，退出时维持原渲染结构。
+private data class SessionContentSlot(val sessionId: String?, val coldRestore: Boolean)
 
 // 转场快照：某会话的消息 + 版本，供 AnimatedContent 旧槽在退出动画期间渲染旧内容
 internal data class CachedContent(

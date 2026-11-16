@@ -5,8 +5,7 @@ import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.PreferenceSettings
 import com.mine.minechat.core.model.log.MineLog
-import com.mine.minechat.feature.chat.message.parts.richtext.looksLikeHtmlDocument
-import com.mine.minechat.feature.chat.message.parts.richtext.parseToArtifactCached
+import com.mine.minechat.feature.chat.message.parts.richtext.loadMarkdownArtifact
 import com.mine.minechat.feature.chat.message.parts.richtext.preheatIndices
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -94,20 +93,10 @@ internal class RichContentPreheat(
         prefs: PreferenceSettings,
         out: MutableList<RestoredBlock>,
     ) {
-        val artifact = parseToArtifactCached(content, prefs.latex) // 与 MarkdownPreheat 同键 ⇒ 通常已热
-        val preElements = artifact.document.select("pre")
-        if (preElements.isEmpty()) {
-            if (content.length > 1000) MineLog.w("RichRepro", "预提取零pre: len=${content.length}")
-            return
-        }
-        preElements.forEachIndexed { ordinal, el ->
-            val codeEl = el.selectFirst("code")
-            val languageRaw = codeEl?.classNames()
-                ?.find { it.startsWith("language-") }
-                ?.removePrefix("language-")
-                ?: "plaintext"
-            val code = codeEl?.wholeText()?.trimEnd('\n') ?: el.wholeText().trimEnd('\n')
-            val language = if (languageRaw == "plaintext" && looksLikeHtmlDocument(code)) "html" else languageRaw
+        val artifact = loadMarkdownArtifact(content, prefs.latex) // 与 MarkdownPreheat 同键 ⇒ 通常已热
+        val preElements = artifact.preElements
+        preElements.forEachIndexed { ordinal, element ->
+            val (language, code) = artifact.codeBlocks.getValue(element)
             val route = RichContentRoute.decide(language, prefs.mermaid, prefs.richHtml)
             if (route !is RichRoute.Rich) return@forEachIndexed
             val key = richHost.store.latestKeyFor(route.language, code) ?: run {

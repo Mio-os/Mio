@@ -11,9 +11,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -27,6 +29,7 @@ import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.ListTouchFlag
+import com.mine.minechat.feature.chat.message.LocalThinkingSkin
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -79,9 +82,10 @@ private fun FoldThinkRow(part: ChatMessagePart.Thinking) {
         expanded = expanded,
         onExpandedChange = { expanded = it },
         contentVisible = expanded,
+        releaseWhenClosed = true,
         content = {
             ReasoningContent(
-                content = part.content,
+                content = LocalThinkingSkin.current(part),
                 isPreview = false,
                 scrollState = rememberScrollState(),
                 touchFlag = remember { ListTouchFlag() },
@@ -93,9 +97,13 @@ private fun FoldThinkRow(part: ChatMessagePart.Thinking) {
 // 工具行：MCP 图标 + 工具名（+ diff 徽章）+ 点开参数/结果/diff/回显图（行内，不开弹窗）
 @Composable
 private fun FoldToolRow(part: ChatMessagePart.Tool, images: List<ChatMessagePart.Image>, hazeState: HazeState?) {
-    val hasArguments = part.arguments.isNotBlank()
-    val hasResult = part.content.isNotBlank()
-    val diff = remember(part.name, part.arguments) { parseToolDiff(part.name, part.arguments) }
+    val diff = if (isDiffTool(part.name)) {
+        key(part.name, part.arguments) {
+            produceState<ToolDiff?>(null) { value = loadToolDiff(part.name, part.arguments) }.value
+        }
+    } else {
+        null
+    }
     var expanded by rememberSaveable { mutableStateOf(false) }
     ThinkingStepRow(
         icon = {
@@ -121,8 +129,9 @@ private fun FoldToolRow(part: ChatMessagePart.Tool, images: List<ChatMessagePart
         expanded = expanded,
         onExpandedChange = { expanded = it },
         contentVisible = expanded,
+        releaseWhenClosed = true,
         content = {
-            FoldToolDetail(part, diff, images, hasArguments, hasResult, hazeState)
+            FoldToolDetail(part, diff, images, hazeState)
         },
     )
 }
@@ -133,8 +142,6 @@ private fun FoldToolDetail(
     part: ChatMessagePart.Tool,
     diff: ToolDiff?,
     images: List<ChatMessagePart.Image>,
-    hasArguments: Boolean,
-    hasResult: Boolean,
     hazeState: HazeState?,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
@@ -143,10 +150,10 @@ private fun FoldToolDetail(
                 ToolDiffBlock(diff, hazeState = hazeState)
             }
         }
-        if (hasArguments) {
+        if (part.arguments.isNotBlank()) {
             ToolJsonSection(title = stringResource(R.string.chat_tool_request), body = part.arguments, hazeState = hazeState)
         }
-        if (hasResult) {
+        if (part.content.isNotBlank()) {
             ToolJsonSection(title = stringResource(R.string.chat_tool_response), body = part.content, hazeState = hazeState)
         }
         images.forEach { image -> ImageAttachment(image.url) }

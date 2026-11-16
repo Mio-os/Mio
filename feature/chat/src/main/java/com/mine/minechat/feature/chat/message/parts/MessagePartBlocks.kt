@@ -1,8 +1,6 @@
 package com.mine.minechat.feature.chat.message.parts
 
-import android.util.Log
 import com.mine.minechat.core.model.ChatMessagePart
-import com.mine.minechat.feature.chat.BuildConfig
 
 // 消息 part 分组块：连续「思考+工具」合成 ThinkingBlock，其它 part 单独成 ContentBlock，顺序不变；
 // ContentBlock.partIndex = part 在原始 parts 里的下标（富内容块标识要素）
@@ -43,7 +41,6 @@ fun List<ChatMessagePart>.groupMessageParts(): List<MessagePartBlock> {
         }
     }
     flush()
-    logPartBlocks(this, result)
     return result
 }
 
@@ -94,34 +91,6 @@ internal fun pairToolImages(steps: List<ChatMessagePart>): List<ChainStep> {
     }
     flushTool()
     return result
-}
-
-// 调试日志：单条消息 parts → blocks 全貌（tag=MineChat）；release 侧由 BuildConfig.DEBUG 常量折叠整段移除
-internal fun logPartBlocks(parts: List<ChatMessagePart>, blocks: List<MessagePartBlock>) {
-    if (!BuildConfig.DEBUG) return
-    Log.d("MineChat", "════ message parts=${parts.size} → blocks=${blocks.size} ════")
-    parts.forEachIndexed { i, p -> Log.d("MineChat", "  part[$i] ${describePart(p)}") }
-    blocks.forEachIndexed { i, b ->
-        when (b) {
-            is MessagePartBlock.ThinkingBlock ->
-                Log.d("MineChat", "  block[$i] ThinkingBlock ×${b.steps.size}: ${b.steps.joinToString(" | ") { describePart(it) }}")
-            is MessagePartBlock.ContentBlock ->
-                Log.d("MineChat", "  block[$i] ContentBlock: ${describePart(b.part)}")
-        }
-    }
-}
-
-// 调试日志：单个 part 的可读描述（类型 + 关键字段 + 空/正文标记）
-internal fun describePart(part: ChatMessagePart): String = when (part) {
-    is ChatMessagePart.Thinking -> "Thinking(len=${part.content.length}, created=${part.createdAt}, finished=${part.finishedAt})"
-    is ChatMessagePart.Text -> "Text(len=${part.content.length}${if (part.content.isBlank()) " ·BLANK·" else ""})"
-    is ChatMessagePart.Tool -> "Tool(name=${part.name}, args.len=${part.arguments.length}, content.len=${part.content.length}${if (part.running) " ·RUNNING·" else ""}${if (part.content.isBlank()) " ·EMPTY·" else ""})"
-    is ChatMessagePart.Image -> "Image(url=${part.url})"
-    is ChatMessagePart.Document -> "Document(file=${part.fileName})"
-    is ChatMessagePart.Summary -> "Summary(len=${part.content.length}, folded=${part.foldedFromId}→${part.foldedToId}, created=${part.createdAt})"
-    is ChatMessagePart.Deliverable -> "Deliverable(path=${part.path}, desc=${part.description})"
-    is ChatMessagePart.A2ui -> "A2ui(len=${part.raw.length}${if (part.closed) " ·CLOSED·" else ""})"
-    is ChatMessagePart.WebSearch -> "WebSearch(running=${part.report.running})"
 }
 
 // 块的稳定 key（跨追加稳定）：思考链取首步身份，内容块取 partIndex（自 MessageFold.kt 迁入）

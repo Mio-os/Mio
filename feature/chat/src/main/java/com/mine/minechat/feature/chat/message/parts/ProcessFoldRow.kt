@@ -58,14 +58,29 @@ internal sealed interface SegmentActivity {
 
 // 段活动推导（纯函数）：最后一个 running 工具优先，其次未完成思考，否则按思考时长定格
 internal fun segmentActivityOf(steps: List<ChatMessagePart>): SegmentActivity {
-    steps.lastOrNull { it is ChatMessagePart.Tool && it.running }
-        ?.let { return SegmentActivity.Tooling((it as ChatMessagePart.Tool).name) }
-    if (steps.any { it is ChatMessagePart.Thinking && it.finishedAt == null }) return SegmentActivity.Thinking
-    val thinks = steps.filterIsInstance<ChatMessagePart.Thinking>()
-    val start = thinks.firstOrNull()?.createdAt ?: 0L
-    val end = thinks.lastOrNull()?.finishedAt ?: thinks.lastOrNull()?.createdAt ?: 0L
+    var firstThinking: ChatMessagePart.Thinking? = null
+    var lastThinking: ChatMessagePart.Thinking? = null
+    var thinking = false
+    var toolCount = 0
+    for (index in steps.indices.reversed()) {
+        when (val step = steps[index]) {
+            is ChatMessagePart.Tool -> {
+                if (step.running) return SegmentActivity.Tooling(step.name)
+                toolCount++
+            }
+            is ChatMessagePart.Thinking -> {
+                firstThinking = step
+                if (lastThinking == null) lastThinking = step
+                if (step.finishedAt == null) thinking = true
+            }
+            else -> Unit
+        }
+    }
+    if (thinking) return SegmentActivity.Thinking
+    val start = firstThinking?.createdAt ?: 0L
+    val end = lastThinking?.finishedAt ?: lastThinking?.createdAt ?: 0L
     val seconds = if (start <= 0L) 0f else ((end - start) / 1000f).coerceAtLeast(0f)
-    return SegmentActivity.Done(seconds, steps.count { it is ChatMessagePart.Tool })
+    return SegmentActivity.Done(seconds, toolCount)
 }
 
 // 渲染步稳定 key（段展开状态不错位；同 ThinkingBlock.stepKey 口径）
@@ -86,7 +101,6 @@ internal fun ProcessFoldRow(
     // 只有用户点过才算读位（saveable 恢复的展开不阻塞流式跟随）
     var userToggled by remember { mutableStateOf(false) }
     rememberReadingToken(active = expanded && userToggled, listAnchor = LocalListAnchor.current)
-    val chain = remember(steps) { pairToolImages(steps) }
     val activity = remember(steps) { segmentActivityOf(steps) }
     Column(modifier = modifier.fillMaxWidth()) {
         FoldHeader(
@@ -97,8 +111,8 @@ internal fun ProcessFoldRow(
                 expanded = !expanded
             },
         )
-        // 展开过的段保留组合（RevealBox once-composed），流式中再点开零重建
-        RevealBox(visible = expanded) {
+        RevealBox(visible = expanded, releaseWhenClosed = true) {
+            val chain = remember(steps) { pairToolImages(steps) }
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -129,7 +143,7 @@ private fun FoldHeader(activity: SegmentActivity, expanded: Boolean, onToggle: (
 internal fun ProcessFoldHeader(
     label: String, icon: ImageVector, running: Boolean, expanded: Boolean, onToggle: () -> Unit,
 ) {
-    val pulse: Float? = if (running) {
+    val pulse = if (running) {
         val transition = rememberInfiniteTransition(label = "foldRunning")
         transition.animateFloat(
             initialValue = FoldRunningAlphaMin,
@@ -139,7 +153,7 @@ internal fun ProcessFoldHeader(
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "foldRunningAlpha",
-        ).value
+        )
     } else {
         null
     }
@@ -149,7 +163,7 @@ internal fun ProcessFoldHeader(
             .clip(MaterialTheme.shapes.small)
             .clickable(onClick = onToggle)
             .padding(vertical = 8.dp)
-            .graphicsLayer { alpha = pulse ?: 1f },
+            .graphicsLayer { alpha = pulse?.value ?: 1f },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

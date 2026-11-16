@@ -1,6 +1,7 @@
 package com.mine.minechat.feature.chat.message
 
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,15 +42,16 @@ internal suspend fun LazyListState.scrollOrYield(block: suspend LazyListState.()
     }
 }
 
-// 末条底边探出锚线多少 px（锚线 = 视口底 − 底 contentPadding）：>0 = 离底多少；null = 尚未布局
-internal fun LazyListState.lastItemOverhangPx(bottomPaddingPx: Float): Float? {
-    val last = layoutInfo.visibleItemsInfo.lastOrNull() ?: return null
-    val anchor = layoutInfo.viewportEndOffset - bottomPaddingPx
+// 有布局但真实末项在屏外时视为远离底部，不能拿视口内另一项的底边代替。
+internal fun LazyListLayoutInfo.lastItemOverhangPx(bottomPaddingPx: Float): Float? {
+    val last = visibleItemsInfo.lastOrNull() ?: return null
+    if (last.index != totalItemsCount - 1) return Float.POSITIVE_INFINITY
+    val anchor = viewportEndOffset - bottomPaddingPx
     return (last.offset + last.size) - anchor
 }
 
 // 末条底边是否贴到锚线（位置记忆的「贴底哨兵」判据，不是跟随判据）
-internal fun LazyListState.isAtBottom(bottomPaddingPx: Float): Boolean {
+internal fun LazyListLayoutInfo.isAtBottom(bottomPaddingPx: Float): Boolean {
     val overhang = lastItemOverhangPx(bottomPaddingPx) ?: return false
     return overhang <= BottomTolerancePx
 }
@@ -80,8 +82,10 @@ internal fun MessageListScrollEffects(
     if (savedScroll != null) {
         LaunchedEffect(listState, sid) {
             snapshotFlow {
-                val first = listState.layoutInfo.visibleItemsInfo.firstOrNull() ?: return@snapshotFlow null
-                if (listState.isAtBottom(latestPadding)) SavedScroll.Bottom
+                val layout = listState.layoutInfo
+                val firstIndex = listState.firstVisibleItemIndex
+                val first = layout.visibleItemsInfo.firstOrNull { it.index == firstIndex } ?: return@snapshotFlow null
+                if (layout.isAtBottom(latestPadding)) SavedScroll.Bottom
                 else SavedScroll(first.key as String, listState.firstVisibleItemScrollOffset)
             }
                 .filterNotNull()
@@ -95,10 +99,14 @@ internal fun MessageListScrollEffects(
     //    手指在屏但未确认滚动 = 意图未确认不作数（静止按屏期间的增长既不钉也不判）
     LaunchedEffect(listState, followState) {
         var wasScrolling = false
-        snapshotFlow { listState.layoutInfo }.collect {
-            val overhang = listState.lastItemOverhangPx(latestPadding) ?: return@collect
+        var previousItemCount = 0
+        snapshotFlow { listState.layoutInfo }.collect { layout ->
+            val oldItemCount = previousItemCount
+            previousItemCount = layout.totalItemsCount
+            val overhang = layout.lastItemOverhangPx(latestPadding) ?: return@collect
             // 取证：每段滚动收尾吐一次正文构建/富内容账面（flush 内部空账早退，闸关零成本）
             val scrolling = listState.isScrollInProgress
+            val touching = touchFlag.touching
             if (wasScrolling && !scrolling) RichPerfProbe.flush("滚动停")
             wasScrolling = scrolling
             // 取证行整调用点包闸：sumOf 有迭代分配，闸关时不许跑
@@ -106,18 +114,26 @@ internal fun MessageListScrollEffects(
                 probeSlot,
                 listState.firstVisibleItemIndex,
                 listState.firstVisibleItemScrollOffset,
-                listState.layoutInfo.visibleItemsInfo.firstOrNull()?.offset ?: 0,
+                layout.visibleItemsInfo.firstOrNull()?.offset ?: 0,
                 overhang,
-                touchFlag.touching,
-                listState.isScrollInProgress,
+                touching,
+                scrolling,
                 latestFollow.isFollowing,
-                listState.layoutInfo.visibleItemsInfo.size,
-                listState.layoutInfo.visibleItemsInfo.sumOf { it.size },
+                layout.visibleItemsInfo.size,
+                layout.visibleItemsInfo.sumOf { it.size },
             )
-            if (latestFollow.isFollowing && !touchFlag.touching && !listState.isScrollInProgress && overhang > PinThresholdPx) {
+            if (touching && !scrolling) return@collect
+            val canPin = latestFollow.isFollowing && !touching && !scrolling
+            if (!overhang.isFinite()) {
+                // 跟随中的新尾项可能尚未入屏。旧末项仍可见才继续追尾。
+                val appended = oldItemCount > 0 && layout.totalItemsCount > oldItemCount &&
+                    layout.visibleItemsInfo.last().index >= oldItemCount - 1
+                if (canPin && appended) listState.scrollOrYield { scrollToItem(layout.totalItemsCount - 1) }
+                else latestFollow.startDetached()
+            } else if (canPin && overhang > PinThresholdPx) {
                 ChatScrollProbe.ev("PIN", "scrollBy=${overhang.toInt()}px", slot = probeSlot)
                 listState.scrollOrYield { scrollBy(overhang) }
-            } else if (!touchFlag.touching || listState.isScrollInProgress) {
+            } else {
                 latestFollow.onOverhang(overhang)
             }
         }

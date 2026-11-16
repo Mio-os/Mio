@@ -38,6 +38,7 @@ internal fun UserBodyBubble(content: String, config: MessageDisplayConfig, modif
                 markdownEnabled = config.markdownEnabled,
                 latexEnabled = config.latexEnabled,
                 htmlEnabled = config.htmlEnabled,
+                paginate = false,
             )
         }
     }

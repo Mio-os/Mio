@@ -97,7 +97,20 @@ fun MessageBubble(
         depth = depth,
         skin = skin,
         macroEvaluator = macroEvaluator,
+        includeThinking = false,
+        markdownLatex = config.latexEnabled.takeIf { config.markdownEnabled },
     )
+    val thinkingSkin: @Composable (ChatMessagePart.Thinking) -> String = { part ->
+        val rendered = rememberDisplaySkinnedParts(
+            messageId = "",
+            role = message.role,
+            parts = remember(part) { listOf(part) },
+            depth = depth,
+            skin = skin,
+            macroEvaluator = macroEvaluator,
+        )
+        (rendered.single() as ChatMessagePart.Thinking).content
+    }
     // 外层 Box = 气泡体（等待转圈已迁到列表壳浮层，2026-11-12 方案 B）
     Box(modifier = modifier.fillMaxWidth()) {
         Column(
@@ -128,7 +141,8 @@ fun MessageBubble(
                     horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
                 ) {
                     CompositionLocalProvider(
-                        LocalBodyStreaming provides streaming,
+                        LocalBodyStreaming provides (streaming && !isUser),
+                        LocalThinkingSkin provides thinkingSkin,
                         // 消息内容表面显隐门：气泡/代码块/图片框等全部内部表面随「显示消息气泡」同开同关。
                         LocalMessageSurfaceVisible provides config.messageBubble,
                     ) {
@@ -156,8 +170,6 @@ fun MessageBubble(
                     }
                     if (deliverables.isNotEmpty()) DeliverableBar(deliverables)
                 }
-                val rawText = remember(message.parts) { message.parts.copyableText() }
-                val displayText = remember(renderParts) { renderParts.copyableText() }
                 // 快捷栏（交付栏之下、统计栏之上；竖序恒定——隐藏只是显隐，流式期整个不在不留占位，
                 // 生成结束原地长出〔AnimatedVisibility 展开+淡入〕，消失一律缓收）
                 AnimatedVisibility(
@@ -170,21 +182,16 @@ fun MessageBubble(
                         messageId = message.id,
                         versions = versions,
                         message = message,
-                        onCopy = { copyTextToClipboard(context, rawText) },
-                        // 复制显示文本（皮 = 渲染期临时变换不落库）：仅显示层 ≠ 原文时露出（更多面板条件项）
-                        onCopyDisplay = if (displayText != rawText) {
-                            { copyTextToClipboard(context, displayText) }
-                        } else {
-                            null
-                        },
+                        onCopy = { copyTextToClipboard(context, message.parts.copyableText()) },
+                        displayParts = renderParts,
                         onRegenerate = { onRegenerate(message.id) },
                         onSwipeVersion = onSwipeVersion,
                         onDelete = onDelete,
                         onEdit = onEdit,
                         onExpandEdit = onExpandEdit,
                         // 听（助手消息专属）：朗读面 = 复制面，空文本不露按钮
-                        ttsPhase = if (rawText.isNotBlank()) ttsPhase else null,
-                        onListen = onListen?.let { listen -> { listen(rawText) } },
+                        ttsPhase = ttsPhase?.takeIf { message.parts.any { it.hasCopyableText() } },
+                        onListen = onListen?.let { listen -> { listen(message.parts.copyableText()) } },
                     )
                 }
                 // 统计栏（最底；竖序恒定）：流式期实时跳动，统计没到/无统计不占位——首现原地长出，消失缓收

@@ -76,6 +76,7 @@ internal fun ToolJsonSection(title: String, body: String, hazeState: HazeState? 
         if (pagingEnabled && endLine < offsets.size - 1) {
             BodyLoadMoreRow(
                 remainingBlocks = offsets.size - 1 - endLine,
+                autoPrefetch = true,
                 onLoad = { pages += 1 },
             )
         }
