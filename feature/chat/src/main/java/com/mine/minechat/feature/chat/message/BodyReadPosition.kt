@@ -24,8 +24,6 @@ internal class BodyReadPositions {
     private val positions = mutableMapOf<ReadBlockKey, LayoutCoordinates>()
     private val environments = mutableMapOf<ReadBlockKey, Pair<Int, Density>>()
     private val expansions = mutableMapOf<ReadBlockKey, Boolean>()
-    var direction = 0
-    var motion = 0L
 
     fun place(key: ReadBlockKey, coordinates: LayoutCoordinates, width: Int, density: Density) {
         positions[key] = coordinates

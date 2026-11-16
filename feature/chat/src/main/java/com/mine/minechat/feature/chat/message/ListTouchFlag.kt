@@ -15,6 +15,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 internal class ListTouchFlag {
     var touching: Boolean by mutableStateOf(false)
         internal set
+    var gestureSerial = 0
+        internal set
 }
 
 // 纯被动触摸观察：Initial pass、零消费、不与任何手势打架，挂在 LazyColumn 上。
@@ -22,6 +24,7 @@ internal fun Modifier.trackListTouch(flag: ListTouchFlag): Modifier = pointerInp
     try {
         awaitEachGesture {
             awaitFirstDown(pass = PointerEventPass.Initial, requireUnconsumed = false)
+            flag.gestureSerial++
             flag.touching = true
             ChatScrollProbe.ev("touch down")
             while (true) {

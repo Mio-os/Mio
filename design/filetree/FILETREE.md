@@ -126,6 +126,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── GenerationErrorText.kt · 生成异常 → 用户可读文案映射（internal fun generationErrorText，错误分类集中处）：网络族按类型映射中文可行动提示（DNS/超时看门狗/拒连/证书/IO 兜底，原始细节归抓包·日志页）、业务异常自带文案透传、无 message 回退类名、InterruptedWithPersistedPartial（core:agent/orchestrate，T9.3 随迁）解包 + 追加「已保留已生成的内容」；消费侧按 notifier.isViewing 分流：在看→底栏 Snackbar，不在看→失败通知
 │   │       │   ├── SessionCache.kt · 会话驻留窗口、版本图与两侧页界。已看过的区域在重载时延续。
 │   │       │   │   ├── ChatSessionManager.kt · 会话切换、读位窗口装载、双向分页和回尾；提示词完整链仍由 chainForPrompt 读取。
+│   │       │   │   ├── AdjacentSessionPages.kt · 两侧各缓存一个相邻页，滑动方向优先，切会话取消。
 │   │       │   ├── SessionDeletion.kt · **删除会话唯一用例（internal，Koin single，自带进程级 scope）**：UI 只触发不拥有策略；顺序 = 墓碑登记 → 按会话 cancel 在飞生成并 join（等 NonCancellable 收尾）→ 事务删主库子树+config → 清 memory.db（会话文件/进度/沉淀历史 + GLOBAL 进度 best-effort）/ schedule JSON / todo 文件 / 换肤快照 / 通知 / **内核 run+inbox 快照（P2 `host.forgetSession`）** → 内存清场 + 当前选中回退（删中选中：切同助手最近一条有真实消息的会话，无则回新聊天）；单删/多选删共用（2026-10-31）；**deleteAwait = 挂起版（2026-11-03）：withContext(Main.immediate) 复用同一策略体，内核 AgentKernel.deleteSession 的完成语义入口，失败向上抛**
 │   │       │   ├── SessionEviction.kt · 删除会话后的内存清场（internal 扩展）：登记墓碑 + 丢 cacheBySession/sessionDrafts/滚动位置；独立成文件守 ChatSessionManager 300 行硬门（2026-10-31）
 │   │       │   ├── ChatHeaderWatcher.kt · 顶部标题栏订阅（internal，宿主 init 挂 watch，只依赖 _uiState/selection/sessionRepo）：combine 当前会话行流（selectedSessionId flatMapLatest SessionRepository.observeById——重命名只改会话行不碰 selection 流，标题随行热更新）× currentModelId × currentAssistantId（**第三参仅当触发器**：新聊天态切助手靠它兜底重建虚拟开场白）→ 刷 sessionTitle（**只这一行**，副标题撤除，2026-11-01）；顺带把会话级 model_id 同步进选中态；标题由流携来不二次读库；同源附带动作（新聊天态开场白重建）经 onChange 回调挂入
@@ -237,7 +238,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── MessageListBody.kt · 列表壳（2026-11-09 正向重写）：公式测量器 + 读位通道下发 + 触摸标志挂点（trackListTouch 纯被动、Initial pass 零消费——钉底的现场闸）+ **LazyColumn(reverseLayout = false)**（新内容在底，锚定边 = 首可见项顶边 ⇒ 读位物理冻结零机器；contentPadding：top 视觉顶可穿入 / bottom = bottomAnchorPadding 底锚线与 Effects 读数同源；短内容贴视觉顶 = spacedBy(spacingM, Alignment.Top)）+ 回底 FAB（**2026-11-11 重组域收口：显隐 isFollowing 组合读收进私有壳 FollowFab**——跟随翻转只重组 FAB 一角，列表/content 全不动；参数收 followState 不再收布尔）+ 取证挂点（jank 心跳 ChatScrollJankTickerHost + Body 重组标记）；⚠ **本层无等待指示器浮层**（2026-11-12 终版：指示器归列表末项，见 MessageListItems；方案 B 的贴锚线浮层已撤）
 │   │       │   │   ├── SessionLoadingSkeleton.kt · 会话装载骨架（2026-10-16 方案 A，Discord/Lody「shape without text」模式）：无缓存首切空窗的形状占位——几枚模拟对话节奏的灰底圆角条（surfaceContainerHigh 65% 主题槽随明暗、无文字无动效不闪）；内容到达由 ChatSessionSwitcher 替换（冷启动恢复直接呈现，应用内切换交叉渐显）；缓存命中永不进（渐进管首次、缓存管回滚，§3.9 两环分工）；2026-10-24 增 contentTopInset（静态骨架不滚动，直接让开悬浮顶栏整条）
 │   │       │   │   ├── MessageListScrollEffects.kt · 记录消息和可见块读位、跟随真实末项及显式回底。
-│   │       │   │   ├── MessagePageScroll.kt · 用户滚动及同方向惯性触发双向分页。
+│   │       │   │   ├── MessagePageScroll.kt · 会话页与正文页共享拖动和惯性的自动接入名额；滚动后发起双向预取。
 │   │       │   │   ├── EventTriggerCard.kt · **事件触发卡（2026-11-04 DSH turn-trigger 对齐，#68）**：非用户来源唤醒消息（source≠user：定时/目标续跑/子代理回报/后台作业/外部调用）的渲染件——全宽通知条（图标 + 标题〔triggerTitleRes 按 source 映射，未知回落「事件触发」〕+ HH:mm + chevron），点开 RevealBox 原位展开正文（240dp 封顶内部滚动）；**二十一拍**：展开 = rememberReadingToken(active = open) 读位电平，流式期下一 chunk 不再把整列 Pin 拽走；表面走 foldedBox 槽（通知族卡，玻璃闸同盒头卡）；替代该消息行全部气泡 chrome（无操作/统计/朗读行）；**首现天然小**（一行，守 §3.9 首现）；@Preview 双卡示例
 │   │       │   │   ├── MessageBubble.kt · 消息选择、正文换肤、过程段和固定顺序的交付、操作、统计。流式首次出现的头像、交付和统计接入分帧增长。
 │   │       │   │   ├── StreamEntry.kt · 流式块初次零高，逐帧增长，复入视口直接使用自然尺寸。
@@ -264,7 +265,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ChatScrollProbe.kt · **贴底首滑取证探针**（internal，标签 ChatScroll，随全局 ProbeGate；MineChatApp 静默名单已有本标签）：冷启动贴底→首次上滑「动一下→顿/跳→继续」对拍时间线——事件行统一 t=<elapsedMillis>，与 jank 帧（Choreographer 逐帧差分 Δ>24ms）毫秒对齐；**发射走内存环形缓冲（4000 行帽）+ 后台线程 250ms 批量落 MineLog**（logcat + files/logs/mine.log）——主线程只入队零盘 IO（MineLog 文件汇点为调用线程同步写盘，逐帧直发自造卡顿污染测量）；挂点 = MessageList（restore 现场 + ML 重组标记 + 锚线 padding 变化 + fab onClick）/ MessageListBody（jank 心跳 ChatScrollJankTickerHost + Body 重组标记）/ FollowState（mode 翻转）/ ListTouchFlag（touch down/up/reset）/ MessageListScrollEffects（pass 逐帧行 + PIN + newMsg回底 + 预取）/ MessageListItems（item 首组合）
 │   │       │   │   ├── SavedScroll.kt · 读位：消息 id、项内偏移、内容块、展开态、视口条件及相邻消息；Bottom 表示真实末尾。
 │   │       │   │   ├── BodyReadPosition.kt · 采集可见内容块位置和展开态。
-│   │       │   │   ├── RestoredBodyPages.kt · 正文批次与独立锚点的稳定列表键。
+│   │       │   │   ├── BodyPagingEdges.kt · 登记正文续页的实际布局位置，并找出手势方向最近的续页。
+│   │       │   │   ├── RestoredBodyPages.kt · 后台准备前后正文批次，稳定键分帧接入已选页。
 │   │       │   │   ├── SavedScrollStore.kt · 会话读位内存和最后会话落盘；停手去抖，退后台提交待写位置。
 │   │       │   │   ├── JumpToBottomFab.kt  · 「回到底部」悬浮 FAB（脱离淡入缩放浮现；点击回调由 MessageList 直连 scrollToItem(0) + followEpoch++（内层预览恢复跟尾）；显隐 = 脱离跟随态——流式增长的瞬时离底不点亮它）
 │   │       │   │   └── parts/             · 内容块（分段渲染）
@@ -332,7 +334,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │           ├── MarkdownMath.kt       · GFM 风味覆盖（段内 EOL→<br />，对齐 ST breaks:true）+ 数学抽取（$$/$ → 占位符；**2026-11-09 边界修复**：$…$ 三条件 = 开$后非空白+内容尾非空白+闭$后不跟$/数字〔$5…$10 货币不误抽，$x$2 取舍退化〕+ \$ 转义奇偶判定 + CODE_REGEX 补~~~围栏与流式半围栏护串尾；缩进代码块不设防 = 已知取舍；vendored MathParser 同日自 GFM 解析链摘挂，本预抽取 = 公式定位唯一路径）+ 行内占位合并（appendMathAware/appendMathInline：LatexInlineMeasurer 同源测量，失败 null → 字面回退不静默吞）+ holdTrailingHalfTag 流式半截标签防闪（入口截尾未闭合标签片段，防 jsoup 自动补全闪一帧；裸 <、a<b、<中文不误伤）+ **protectFenceLines 围栏行保护**（2026-10-12，见 MarkdownFenceProtect.kt）；解析日志加 DEBUG 闸
 │   │       │   │           ├── MarkdownFenceProtect.kt · 围栏行保护（2026-10-12 真机实证根修 + 变体扫描补严）：CommonMark HTML 块（type 6 名册〔允许同行还有内容，如 `<div>x</div>`〕/ type 7 任意标签独占一行）**止于空行**，块内一切都是裸 HTML ⇒ 紧随的 ```html 围栏行被吞、**围栏从未开启 ⇒ 整份 HTML 没被装进代码块**（真机形态 `…\n</maintext>\n```html\n<!DOCTYPE html>…`：文档头/yaml 段留在块外 ⇒ **前段纯文本 + 无语言缩进代码块 + 尾围栏字面量**，日志 `top=[maintext,pre] lang=[] head=[</script>…]`）——治法 = 行级单遍，HTML 块态下遇缩进 ≤3 的围栏行先补空行再放行（纯结构操作，围栏本就可打断段落 ⇒ 对既有正确内容零影响；判定前 trimEnd 吸收行尾空格/CRLF）；围栏内 / 未闭合 raw-text（script/style/pre/textarea）内一律原样透传；**覆盖 = 「止于空行」的 type 6/7 全部成因**（真机案即此；未闭合 raw-text 属人工构造、不臆造闭合标签）；纯函数、JVM 可测（MarkdownFenceProtectTest + FenceProtectVariantProbe 30 余变体扫描）
 │   │       │   │           ├── MarkdownParseCache.kt · 缓存只读 DOM、代码与表格模型及分页元数据，支持冷绑同步取产物与后台合并。
-│   │       │   │           ├── MarkdownPreheat.kt  · 后台预热首屏窗口并依窗口顺序补热正文和摘要。
+│   │       │   │           ├── MarkdownPreheat.kt · 后台解析首屏窗口、邻页接缝和当前页剩余正文。
 │   │       │   │           ├── MathText.kt           · 公式渲染薄壳（委托 core:renderengine 适配层 LatexFormula = huarangmeng/latex 引擎）
 │   │       │   │           ├── MathBlock.kt          · 块公式（居中 + 横向滚动）
 │   │       │   │           └── richcontent/         · 富内容渲染（快照+激活，方案 → design/功能/富内容渲染/方案.md；D17 全归 feature:chat）
@@ -404,6 +406,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── FinalPartsTest.kt          · 收尾归一单测（6 例）：全空·纯空白返回空列表（不再落「（空回复）」兜底）/ 正常正文原样保留 / 思考段未结束补结束时间 / 工具执行中态去除 / **markInterruptedTools 执行中行写标记且已完成行不动（B1，2026-11-14）** / **标记后接 finalParts 不再产出空结果工具行（B1）**
 │   │   │       ├── ToolSelectionTest.kt · 生成配置解析单测（#67 终版 7 例）：本地组勾选解析四态（快照优先 / scope 优先 / 回退助手 / 空快照显式全关）+ 模型解析三态
 │   │   │       ├── SessionConfigWritesTest.kt · 验证配置路由保留来源 ID，以及压缩参数与模型的变换行为。
+│   │   │       ├── AdjacentSessionPagesTest.kt · 验证方向优先、每侧复用同一个请求和切会话取消。
 │   │   │       ├── ChatModelThinkingOpsTest.kt · 模型思考档位写口单测（5 例）：未配置点默认档归一 null / 未配置点高档写出协议默认高档 / 自定义模板只改选中位 / 自定义模板选回默认档不归一 / 越界钳到最后一档
 │   │   │       ├── AppendToolImagesTest.kt   · 工具回媒体追加单测（2 例，2026-10-18 图片生成 D6）：带图按序追加 Image part 落工具行后 / 空列表零变化（普通工具结果现行为不动）
 │   │   │       ├── LruMapTest.kt              · LRU 单测（4 例）：满容淘汰最久未用 / get 触碰刷新热度免于淘汰 / 重写已有键不增容量并刷新热度 / 容量 1 只留最近写入

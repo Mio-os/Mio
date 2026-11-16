@@ -61,6 +61,7 @@ fun MessageList(
     newerCount: Int = 0,
     loadingOlder: Boolean = false,
     onLoadPage: (Boolean) -> Unit = {},
+    onWarmPages: (Boolean) -> Unit = {},
     onJumpToLatest: () -> Unit = {},
     versions: Map<String, List<String>>,
     skin: DisplaySkinHandle? = null,
@@ -226,7 +227,7 @@ fun MessageList(
             messageItems(
                 messages = messages, versions = versions,
                 generating = generating && newerCount == 0, newerCount = newerCount,
-                restoredAnchor = saved?.anchorId, restoredSlices = restoredSlices, pages = restoredPages,
+                restoredAnchor = saved?.anchorId, restoredSlices = restoredSlices, pages = restoredPages, pageScope = scope,
                 config = config, skin = skin, macroEvaluator = macroEvaluator,
                 onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
                 onDelete = onDelete, onEdit = onEdit, onExpandEdit = onExpandEdit,
@@ -251,6 +252,10 @@ fun MessageList(
         followState = followState, probeSlot = probeSlot, positions = positions,
         splitSpacing = restoredSlices.isNotEmpty(),
         hasOlder = hasOlder, hasNewer = newerCount > 0, loadingOlder = loadingOlder, onLoadPage = onLoadPage,
+        onWarmPages = { earlier ->
+            onWarmPages(earlier)
+            restoredPages?.warm(scope, earlier)
+        },
         onJumpToBottom = {
             ChatScrollProbe.ev("fab onClick")
             followEpoch++ // 内层预览恢复跟尾

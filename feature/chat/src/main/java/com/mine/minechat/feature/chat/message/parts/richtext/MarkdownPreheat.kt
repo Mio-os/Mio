@@ -3,6 +3,8 @@ package com.mine.minechat.feature.chat.message.parts.richtext
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.ChatRole
+import com.mine.minechat.feature.chat.message.parts.withInlineSearchCitations
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -14,7 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 // 正文解析产物的会话装载预热：ChatSessionManager 在时间线落地处（切会话/重载/翻页）把本页消息交本类，
-// 在 Default 上先于组合解析入 MarkdownParseCache，冷组合从主线程同步解析变成缓存命中（miss 保留同步兜底）。
+// 解析在 Default 上写入 MarkdownParseCache，首屏只等待可见窗口，余下由后台补热。
 // 顺序：有记忆滚动位 ⇒ 视口窗优先，否则新者先行；逐条并行、新预热取消旧预热。
 internal class MarkdownPreheat(
     private val settingsRepo: SettingsRepository,
@@ -48,11 +50,14 @@ internal class MarkdownPreheat(
         if (!prefs.markdown) return
         val latex = prefs.latex
         withContext(Dispatchers.Default) {
-            messages.forEach { preheatMessage(it, latex) }
+            messages.forEach {
+                ensureActive()
+                preheatMessage(it, latex)
+            }
         }
     }
 
-    // 冷组合前的可等待首帧窗预热：只等首帧会组合的视口窗，其余交 preheat 后台补，保证首帧是缓存命中。
+    // 首次组合前等待视口窗，剩余正文由会话宿主在发布后预热。
     // 与 preheatNow 的区别：后者等整表（新聊天开场白），本口只等视口窗。
     suspend fun preheatWindow(messages: List<ChatMessage>, anchor: Int?) {
         job?.cancel()
@@ -70,16 +75,28 @@ internal class MarkdownPreheat(
         }
     }
 
+    suspend fun preheatSeam(messages: List<ChatMessage>, fromEnd: Boolean) {
+        val edge = if (fromEnd) messages.takeLast(SeamReadyMessages).asReversed() else messages.take(SeamReadyMessages)
+        preheatNow(edge)
+    }
+
     private suspend fun preheatMessage(message: ChatMessage, latex: Boolean) {
-        message.parts.forEach { part ->
+        val parts = if (message.role == ChatRole.Assistant) message.parts.withInlineSearchCitations() else message.parts
+        parts.forEachIndexed { index, part ->
             when (part) {
-                is ChatMessagePart.Text -> if (part.content.isNotBlank()) loadMarkdownArtifact(part.content, latex)
+                is ChatMessagePart.Text -> {
+                    val raw = message.parts[index] as? ChatMessagePart.Text
+                    if (raw != null && raw.content != part.content && raw.content.isNotBlank()) loadMarkdownArtifact(raw.content, latex)
+                    if (part.content.isNotBlank()) loadMarkdownArtifact(part.content, latex)
+                }
                 is ChatMessagePart.Summary -> loadMarkdownArtifact(part.content, latex)
                 else -> Unit
             }
         }
     }
 }
+
+private const val SeamReadyMessages = 2
 
 // 视口窗跨度：anchor 是 firstVisibleItemIndex（视口顶），可见体在其下方，留 HEADROOM 给向上露出。
 private const val VISIBLE_SPAN = 8

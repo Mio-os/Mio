@@ -40,6 +40,7 @@ import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.feature.chat.message.parts.BubbleParts
 import com.mine.minechat.feature.chat.message.parts.DeliverableBar
 import com.mine.minechat.feature.chat.message.parts.LocalBodyStreaming
+import com.mine.minechat.feature.chat.message.parts.richtext.LocalHistoryMarkdown
 import com.mine.minechat.feature.chat.message.parts.LocalMessageSurfaceVisible
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -152,6 +153,7 @@ fun MessageBubble(
                 ) {
                     CompositionLocalProvider(
                         LocalBodyStreaming provides (streaming && !isUser),
+                        LocalHistoryMarkdown provides (!streaming && !(isUser && message.createdAt == 0L)),
                         LocalThinkingSkin provides thinkingSkin,
                         // 消息内容表面显隐门：气泡/代码块/图片框等全部内部表面随「显示消息气泡」同开同关。
                         LocalMessageSurfaceVisible provides config.messageBubble,

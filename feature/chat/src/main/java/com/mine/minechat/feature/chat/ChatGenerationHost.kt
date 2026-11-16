@@ -120,7 +120,7 @@ internal class ChatGenerationHost(
     )
 
     internal val sessions = ChatSessionManager(
-        _uiState, selection, assistantRepo, sessionRepo, messageRepo, greetings, savedScrolls, skinSnapshots, markdownPreheat, richPreheat,
+        _uiState, selection, assistantRepo, sessionRepo, messageRepo, greetings, savedScrolls, skinSnapshots, markdownPreheat, richPreheat, scope,
     )
 
     private val headerWatcher = ChatHeaderWatcher(_uiState, selection, sessionRepo)
@@ -295,6 +295,6 @@ internal class ChatGenerationHost(
     internal val hostApplication: Application get() = application
     internal val attachmentsSnapshot: List<ChatMessagePart> get() = _uiState.value.attachments
     // 拼接更早一页（阶段 5 分页）：顶部预取上升沿与「正在加载更早」浮条共用入口（见 ChatSessionManager.loadOlder）。
-    fun onLoadPage(older: Boolean) { scope.launch { sessions.loadPage(older) } }
+    fun onLoadPage(older: Boolean) { scope.launch { kotlinx.coroutines.yield(); sessions.loadPage(older) } }
     fun onDevelopStub() { _noticeEvents.tryEmit("功能正在开发") }
 }

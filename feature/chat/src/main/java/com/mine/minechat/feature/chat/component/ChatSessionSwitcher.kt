@@ -47,6 +47,7 @@ internal fun ChatSessionSwitcher(
     onEditMessage: (String, String) -> Unit,
     onExpandEdit: ((String, String) -> Unit)? = null,
     onLoadPage: (Boolean) -> Unit,
+    onWarmPages: (Boolean) -> Unit,
     onJumpToLatest: () -> Unit,
     innerPadding: PaddingValues,
     // 悬浮顶栏内衬（只推首项起点，见 MessageListBody KDoc）
@@ -102,7 +103,9 @@ internal fun ChatSessionSwitcher(
                     newerCount = if (sid == uiState.sessionId) uiState.newerCount else 0,
                     loadingOlder = sid == uiState.sessionId && uiState.loadingOlder,
                     restoreCold = slot.coldRestore,
-                    onLoadPage = onLoadPage, onJumpToLatest = onJumpToLatest,
+                    onLoadPage = { older -> if (sid == uiState.sessionId) onLoadPage(older) },
+                    onWarmPages = { older -> if (sid == uiState.sessionId) onWarmPages(older) },
+                    onJumpToLatest = onJumpToLatest,
                     contentTopInset = contentTopInset,
                 )
             }

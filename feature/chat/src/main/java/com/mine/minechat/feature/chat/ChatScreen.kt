@@ -172,7 +172,7 @@ fun ChatScreen(
                 onSwipeVersion = viewModel::onSwipeVersion, onDeleteMessage = viewModel::onDeleteMessage,
                 onEditMessage = viewModel::onEditMessage,
                 onExpandEdit = expandEditCallback,
-                onLoadPage = viewModel::onLoadPage, onJumpToLatest = { viewModel.onJumpToLatest() },
+                onLoadPage = viewModel::onLoadPage, onWarmPages = viewModel::onWarmPages, onJumpToLatest = { viewModel.onJumpToLatest() },
                 // 顶栏布局（设置·布局·主页面）：简洁 = 悬浮圆按钮 / 普通 = 标题顶栏
                 chatHeaderStyle = effectSettings.chatHeaderStyle,
                 // 后台中心子代理弹窗点行 → 进子代理会话页（app 壳接线；原配置区入口已退役）

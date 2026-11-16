@@ -2,6 +2,7 @@ package com.mine.minechat.feature.chat.message
 
 import org.junit.Test
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 
 class ReadWindowTest {
@@ -24,11 +25,30 @@ class ReadWindowTest {
         val pages = RestoredBodyPages(block, 180, IntArray(181) { it * 1000 })
         val first = pages.slices().filter { it.section == ReadSlice.Body }.map { it.range }
         assertEquals(listOf(60..79, 80..80, 81..100), first)
-        pages.load(earlier = true)
-        pages.load(earlier = false)
+        pages.attach(earlier = true, range = pages.availableRange(earlier = true, boundary = 60))
+        pages.attach(earlier = false, range = pages.availableRange(earlier = false, boundary = 101))
         val filled = pages.slices().filter { it.section == ReadSlice.Body }.map { it.range }
         assertEquals(listOf(40..59, 60..79, 80..80, 81..100, 101..120), filled)
         assertTrue(filled.containsAll(first))
+    }
+
+    @Test
+    fun aDragAndItsFlingShareOneAttachmentAcrossBothPageTypes() {
+        val intent = PageScrollIntent()
+        assertFalse(intent.takePage())
+        assertFalse(intent.warmOnce())
+        intent.update(5f, userInput = true)
+        assertTrue(intent.warmOnce())
+        assertFalse(intent.warmOnce())
+        assertTrue(intent.takePage())
+        intent.update(-5f, userInput = true)
+        assertFalse(intent.takePage())
+        intent.update(-9f, userInput = false)
+        assertFalse(intent.takePage())
+        intent.stop()
+        intent.update(-5f, userInput = true)
+        assertTrue(intent.warmOnce())
+        assertTrue(intent.takePage())
     }
 
     @Test

@@ -129,6 +129,7 @@ class ChatViewModel internal constructor(
 
     // 拼接更早一页（分页）：顶部预取上升沿 / 「正在加载更早」浮条共用入口，语义见 [ChatSessionManager.loadOlder]。
     fun onLoadPage(older: Boolean) = host.onLoadPage(older)
+    fun onWarmPages(older: Boolean) = host.sessions.warmPages(older)
     fun onJumpToLatest() = host.scope.launch { host.sessions.jumpToLatest() }
 
     // 选择模型：会话级权威（已建会话写 `session.model_id`，新聊天态写助手出厂值）。

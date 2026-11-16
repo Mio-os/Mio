@@ -58,6 +58,7 @@ internal fun ChatScaffoldContent(
     onExpandEdit: ((String, String) -> Unit)? = null,
     // 分页：拼接更早一页（顶部预取 / 浮条共用同一入口）
     onLoadPage: (Boolean) -> Unit,
+    onWarmPages: (Boolean) -> Unit = {},
     onJumpToLatest: () -> Unit = {},
     // 顶栏布局：简洁（悬浮圆按钮，默认）/ 普通（标题顶栏）
     chatHeaderStyle: ChatHeaderStyle = ChatHeaderStyle.Simple,
@@ -148,7 +149,7 @@ internal fun ChatScaffoldContent(
                 onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
                 onDeleteMessage = onDeleteMessage, onEditMessage = onEditMessage,
                 onExpandEdit = onExpandEdit,
-                onLoadPage = onLoadPage, onJumpToLatest = onJumpToLatest,
+                onLoadPage = onLoadPage, onWarmPages = onWarmPages, onJumpToLatest = onJumpToLatest,
                 innerPadding = listInnerPadding,
                 contentTopInset = listContentTopInset,
             )

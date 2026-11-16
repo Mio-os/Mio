@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.Alignment
@@ -42,9 +43,11 @@ internal fun MessageListBody(
     hasNewer: Boolean = false,
     loadingOlder: Boolean = false,
     onLoadPage: (Boolean) -> Unit = {},
+    onWarmPages: (Boolean) -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
-    val paging = rememberPageScroll(listState, hasOlder, hasNewer, onLoadPage, positions)
+    val bodyPages = remember(positions) { BodyPagingEdges(positions) }
+    val paging = rememberPageScroll(listState, hasOlder, hasNewer, onLoadPage, onWarmPages, touchFlag, bodyPages)
     val latexMeasurer = rememberLatexInlineMeasurer()
     // 取证（随全局 ProbeGate）：jank 心跳 + Body 重组标记（判「content lambda 是否换新实例」）
     ChatScrollJankTickerHost(probeSlot)
@@ -54,6 +57,7 @@ internal fun MessageListBody(
             LocalLatexMeasurer provides latexMeasurer,
             LocalListAnchor provides listAnchor,
             LocalReadPositions provides positions,
+            LocalBodyPaging provides bodyPages,
         ) {
             LazyColumn(
                 state = listState,

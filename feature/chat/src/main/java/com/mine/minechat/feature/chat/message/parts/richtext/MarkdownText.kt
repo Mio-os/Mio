@@ -17,13 +17,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.feature.chat.message.LocalBodyPaging
 import com.mine.minechat.feature.chat.message.LocalReadBodySlice
 import com.mine.minechat.feature.chat.message.LocalReadPart
 import com.mine.minechat.feature.chat.message.LocalReadOrdinal
@@ -39,6 +42,9 @@ import org.jsoup.nodes.TextNode
 // Markdown 正文渲染：Markdown 字符串 → 公式抽取 → JetBrains Markdown → jsoup DOM → 自绘 Compose；覆盖标题/列表/引用/代码块/公式/图片/表格。
 // 完整正文首帧取解析产物，流式增量后台合并；解析产物共享 MarkdownParseCache。
 private const val AllBodyPages = 0
+private const val UncachedBodyPreviewChars = 1024
+internal const val BodyBlocksPerFrame = 4
+internal val LocalHistoryMarkdown = staticCompositionLocalOf { false }
 
 @Composable
 fun MarkdownText(
@@ -53,6 +59,8 @@ fun MarkdownText(
     paginate: Boolean = true,
 ) {
     val bodyStreaming = LocalBodyStreaming.current
+    val inChatList = LocalBodyPaging.current != null
+    val parseInBackground = inChatList && LocalHistoryMarkdown.current
     ProvideTextStyle(style.copy(color = color)) {
         if (!markdownEnabled) {
             // Markdown 渲染关闭：整段退化为纯文本（不解析，公式/粗体/列表/代码块一律按原文换行显示）
@@ -65,7 +73,12 @@ fun MarkdownText(
                 modifier = modifier,
             )
         } else {
-            val artifact = rememberMarkdownArtifact(content, latexEnabled, bodyStreaming)
+            val artifact = rememberMarkdownArtifact(content, latexEnabled, bodyStreaming, parseInBackground)
+            if (artifact == null) {
+                val text = if (paginate && !bodyStreaming) content.take(UncachedBodyPreviewChars) else content
+                Text(text = text, color = color, style = style, modifier = modifier)
+                return@ProvideTextStyle
+            }
             // #40 HTML 空白语义：块距全走样式（12dp ≈ 半行高），空白行字符不再供给间距；纯空白节点不产出组合件。
             Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 CompositionLocalProvider(
@@ -85,21 +98,23 @@ fun MarkdownText(
                     if (bodyStreaming && pages != AllBodyPages) {
                         SideEffect { pages = AllBodyPages }
                     }
-                    val visibleEnd = if (paginate && !bodyStreaming && pages != AllBodyPages &&
+                    val requestedEnd = if (paginate && !bodyStreaming && pages != AllBodyPages &&
                         artifact.blockPrefixChars.isNotEmpty()
                     ) {
                         bodyVisibleEnd(artifact.blockPrefixChars, pages)
                     } else {
                         blocks.size
                     }
+                    val stagePages = inChatList && part != null && paginate && !bodyStreaming && pages != AllBodyPages
+                    val visibleEnd = if (stagePages) stagedBodyEnd(artifact, requestedEnd) else requestedEnd
                     for (index in 0 until visibleEnd) {
                         ReadableMarkdownBlock(artifact, index, hazeState, htmlEnabled)
                     }
                     if (visibleEnd < blocks.size) {
                         BodyLoadMoreRow(
                             remainingBlocks = blocks.size - visibleEnd,
-                            autoPrefetch = part != null,
-                            onLoad = { pages += 1 },
+                            autoPrefetch = part != null && visibleEnd == requestedEnd,
+                            onLoad = { if (visibleEnd == requestedEnd) pages += 1 },
                         )
                     }
                 }
@@ -127,13 +142,32 @@ internal fun ReadableMarkdownBlock(
     }
 }
 
-// 首绑直接给成品。流式保留已显示正文，完成一版后接最新增量。
 @Composable
-private fun rememberMarkdownArtifact(content: String, latex: Boolean, streaming: Boolean): MarkdownArtifact {
-    if (!streaming) {
-        return remember(content, latex) { parseToArtifactCached(content, latex) }
+private fun stagedBodyEnd(artifact: MarkdownArtifact, requested: Int): Int {
+    var visible by remember(artifact) { mutableIntStateOf(requested) }
+    LaunchedEffect(artifact, requested) {
+        while (visible < requested) {
+            withFrameNanos { }
+            visible = (visible + BodyBlocksPerFrame).coerceAtMost(requested)
+        }
     }
-    var loaded by remember(latex) { mutableStateOf(parseToArtifactCached(content, latex)) }
+    return visible.coerceAtMost(requested)
+}
+
+// 历史列表首绑读缓存，未命中时后台解析。首发和流式的首绑沿用已有呈现契约。
+@Composable
+private fun rememberMarkdownArtifact(content: String, latex: Boolean, streaming: Boolean, parseInBackground: Boolean): MarkdownArtifact? {
+    if (!streaming) {
+        if (!parseInBackground) return remember(content, latex) { parseToArtifactCached(content, latex) }
+        var cached by remember(content, latex) { mutableStateOf(MarkdownParseCache.get(content, latex)) }
+        LaunchedEffect(content, latex) {
+            if (cached == null) cached = loadMarkdownArtifact(content, latex)
+        }
+        return cached
+    }
+    var loaded by remember(latex) {
+        mutableStateOf(if (parseInBackground) MarkdownParseCache.get(content, latex) else parseToArtifactCached(content, latex))
+    }
     val latestContent by rememberUpdatedState(content)
     LaunchedEffect(latex) {
         snapshotFlow { latestContent }.conflate().collect { text ->

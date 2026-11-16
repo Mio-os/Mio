@@ -7,6 +7,7 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.CoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
@@ -52,6 +53,7 @@ internal fun LazyListScope.messageItems(
     restoredAnchor: String? = null,
     restoredSlices: List<ReadBodySlice> = emptyList(),
     pages: RestoredBodyPages? = null,
+    pageScope: CoroutineScope,
 ) {
     // 头像涌动：仅命中「正在流式生成的末尾助手消息」（流式回复经 withLive 叠加恒在数据链尾）
     val lastMessageId = messages.lastOrNull()?.id
@@ -91,8 +93,9 @@ internal fun LazyListScope.messageItems(
         if (pages != null && (section == ReadSlice.LoadBefore || section == ReadSlice.LoadAfter)) {
             val earlier = section == ReadSlice.LoadBefore
             BodyLoadMoreRow(
-                if (earlier) pages.remainingBefore else pages.remainingAfter, autoPrefetch = true, earlier = earlier,
-            ) { pages.load(earlier) }
+                if (earlier) pages.remainingBefore else pages.remainingAfter,
+                autoPrefetch = !pages.loading, earlier = earlier,
+            ) { pages.request(pageScope, earlier) }
             return@itemsIndexed
         }
         // 事件驱动唤醒（role=User 但 source≠user：定时/目标续跑/子代理回报/后台作业/外部调用）：
