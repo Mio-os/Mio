@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.domain.tool.AGENT_TOOL_ID
 import com.mine.minechat.core.domain.tool.APP_CONFIG_TOOL_ID
+import com.mine.minechat.core.domain.tool.BROWSER_TOOL_ID
 import com.mine.minechat.core.domain.tool.GOAL_TOOL_ID
 import com.mine.minechat.core.domain.tool.GOOGLE_TOOL_ID
 import com.mine.minechat.core.domain.tool.HANIME_TOOL_ID
@@ -33,6 +34,7 @@ internal enum class LocalToolSection(val title: Int, vararg val groupIds: String
         GOOGLE_TOOL_ID,
         HANIME_TOOL_ID,
         WEBGRAB_TOOL_ID,
+        BROWSER_TOOL_ID,
     ),
     KNOWLEDGE(R.string.tools_local_section_knowledge, KNOWLEDGE_TOOL_ID),
     WORKENV(R.string.tools_local_section_workenv, WORKENV_TOOL_ID),
@@ -62,6 +64,7 @@ internal fun toolSetSubtitle(id: String): String? = when (id) {
     GOOGLE_TOOL_ID -> stringResource(R.string.tools_local_group_google_desc)
     HANIME_TOOL_ID -> stringResource(R.string.tools_local_group_hanime_desc)
     WEBGRAB_TOOL_ID -> stringResource(R.string.tools_local_group_webgrab_desc)
+    BROWSER_TOOL_ID -> stringResource(R.string.tools_local_group_browser_desc)
     KNOWLEDGE_TOOL_ID -> stringResource(R.string.tools_local_group_knowledge_desc)
     WORKENV_TOOL_ID -> stringResource(R.string.tools_local_group_workenv_desc)
     IMAGE_TOOL_ID -> stringResource(R.string.tools_local_group_image_desc)
@@ -89,6 +92,7 @@ internal fun toolSetDisplayName(id: String): String = when (id) {
     GOOGLE_TOOL_ID -> stringResource(R.string.tools_local_group_google)
     HANIME_TOOL_ID -> stringResource(R.string.tools_local_group_hanime)
     WEBGRAB_TOOL_ID -> stringResource(R.string.tools_local_group_webgrab)
+    BROWSER_TOOL_ID -> stringResource(R.string.tools_local_group_browser)
     KNOWLEDGE_TOOL_ID -> stringResource(R.string.tools_local_group_knowledge)
     WORKENV_TOOL_ID -> stringResource(R.string.tools_local_group_workenv)
     IMAGE_TOOL_ID -> stringResource(R.string.tools_local_group_image)

@@ -13,6 +13,7 @@ const val MOEGIRL_TOOL_ID = "moegirl"
 const val GOOGLE_TOOL_ID = "google"
 const val HANIME_TOOL_ID = "hanime"
 const val WEBGRAB_TOOL_ID = "webgrab"
+const val BROWSER_TOOL_ID = "browser"
 
 // ---- Agent 分区各组（独立开关） ----
 const val AGENT_TOOL_ID = "agent"

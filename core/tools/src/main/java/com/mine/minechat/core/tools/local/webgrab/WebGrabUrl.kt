@@ -1,7 +1,7 @@
 package com.mine.minechat.core.tools.local.webgrab
 
 // 地址规范化：只放行 http/https，其余协议一律拒绝（进 WebView 前的唯一地址闸门）。
-internal object WebGrabUrl {
+object WebGrabUrl {
 
     // 规范化：无协议补 https://；已有非 http 协议 / 空白 → null（调用方转可读错误）。
     fun normalize(raw: String): String? {

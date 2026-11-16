@@ -64,6 +64,7 @@ internal fun ChatScaffoldContent(
     // 后台中心子代理弹窗点行 → 进子代理会话页（app 壳接线；默认空 = 预览/无路由场景）
     onOpenSubagent: (String) -> Unit = {},
     taskBar: @Composable () -> Unit = {},
+    browserPane: (@Composable (Modifier) -> Unit)? = null,
     effectiveConfig: SessionConfig? = null,
 ) {
     // 转场快照：按会话缓存（LruMap 加帽），跨 AnimatedContent 切换存活，供退出动画读旧内容
@@ -97,16 +98,22 @@ internal fun ChatScaffoldContent(
             ScaffoldDefaults.contentWindowInsets
         },
         topBar = {
-            // 顶栏两形态：普通 = 占布局高度的顶栏；简洁 = 悬浮叠进 content Box，topBar 槽留空
-            if (chatHeaderStyle == ChatHeaderStyle.Normal) {
-                ChatTopBarNormal(
-                    uiState = uiState,
-                    composer = composer,
-                    effectiveConfig = effectiveConfig,
-                    onMenuClick = onMenuClick,
-                    onNewChatClick = onNewChatClick,
-                    onOpenSubagent = onOpenSubagent,
-                )
+            Column {
+                if (chatHeaderStyle == ChatHeaderStyle.Normal) {
+                    ChatTopBarNormal(
+                        uiState = uiState,
+                        composer = composer,
+                        effectiveConfig = effectiveConfig,
+                        onMenuClick = onMenuClick,
+                        onNewChatClick = onNewChatClick,
+                        onOpenSubagent = onOpenSubagent,
+                    )
+                }
+                val browserModifier = if (chatHeaderStyle == ChatHeaderStyle.Simple) {
+                    Modifier.windowInsetsPadding(WindowInsets.statusBars)
+                        .padding(top = chatTopBarFloatingHeight + Dimens.spacingS)
+                } else Modifier
+                browserPane?.invoke(browserModifier)
             }
         },
         bottomBar = {
@@ -121,15 +128,13 @@ internal fun ChatScaffoldContent(
             }
         },
     ) { innerPadding ->
-        // 简洁形态 = 全出血两层让位：① 容器内衬清零（视口铺到屏幕最顶）；② 首项起点 = 状态栏 + 悬浮顶栏高度，只推后起点不阻挡滚动穿越
-        // 普通形态原样沿用 innerPadding
+        // 简洁形态的悬浮顶栏只改变首项位置。浏览器在场时，它的专属空间由 Scaffold topBar 占位。
         val statusBarTop = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() }
         val floatingTopBarSpace = chatTopBarFloatingHeight + Dimens.spacingS
         val listInnerPadding = if (chatHeaderStyle == ChatHeaderStyle.Simple) {
             PaddingValues(
                 start = innerPadding.calculateStartPadding(LocalLayoutDirection.current),
-                // 关键：容器 top 恒 0 —— 视口铺到屏幕最顶，消息才能从状态栏底下穿过
-                top = 0.dp,
+                top = innerPadding.calculateTopPadding(),
                 end = innerPadding.calculateEndPadding(LocalLayoutDirection.current),
                 bottom = innerPadding.calculateBottomPadding(),
             )
@@ -137,7 +142,7 @@ internal fun ChatScaffoldContent(
             innerPadding
         }
         // 首项起点内衬：状态栏 + 悬浮顶栏两条，只作用于 contentPadding（不缩视口）
-        val listContentTopInset = if (chatHeaderStyle == ChatHeaderStyle.Simple) {
+        val listContentTopInset = if (chatHeaderStyle == ChatHeaderStyle.Simple && listInnerPadding.calculateTopPadding() == 0.dp) {
             statusBarTop + floatingTopBarSpace
         } else {
             0.dp

@@ -1,0 +1,270 @@
+(() => {
+    if (window !== window.top) return;
+    const bridge = globalThis.mineBrowser;
+    const newDocumentId = () => Array.from(crypto.getRandomValues(new Uint32Array(3)), n => n.toString(36)).join('-');
+    let documentId = newDocumentId();
+    const selector = 'button,a[href],input:not([type=hidden]),textarea,select,[contenteditable]:not([contenteditable=false]),[role=button],[role=link],[role=textbox],[role=searchbox],[role=checkbox],[role=radio],[role=switch],[role=combobox],[role=tab],[role=menuitem]';
+    const regions = 'dialog,[role=dialog],form,header,nav,main,section,article,aside,footer,[role=region]';
+    const text = (value, size = 110) => (value || '').replace(/\s+/g, ' ').trim().slice(0, size);
+    const byId = new Map();
+    let identity = new WeakMap();
+    let next = 0, revision = 0, dirty = true, timer, candidates = [];
+    let selecting = false, showNumbers = false, selected = 0, highlight, previous = '';
+
+    function labelText(element) {
+        const copy = element.cloneNode(true);
+        copy.querySelectorAll(selector).forEach(control => control.remove());
+        return copy.textContent;
+    }
+
+    function label(node, useText = true) {
+        const labelled = node.getAttribute('aria-labelledby')?.trim().split(/\s+/).map(id => document.getElementById(id)?.textContent).join(' ');
+        const nativeLabel = node.labels && Array.from(node.labels, labelText).join(' ');
+        return text(labelled) || text(node.getAttribute('aria-label')) || text(nativeLabel) ||
+            (useText ? text(node.textContent) : '') || text(node.getAttribute('placeholder')) ||
+            text(node.getAttribute('title')) || text(node.getAttribute('alt')) || text(node.getAttribute('name'));
+    }
+
+    function describe(node) {
+        const tag = node.localName, type = node.type, role = node.getAttribute('role');
+        const secret = tag === 'input' && ['password', 'file'].includes(type);
+        const actionInput = node.isContentEditable || tag === 'textarea' || role === 'textbox' || role === 'searchbox' ||
+            (tag === 'input' && ['text', 'email', 'url', 'search', 'tel', 'number', 'password', 'file'].includes(type));
+        const kind = actionInput ? 'input' : tag === 'select' || role === 'combobox' ? 'select' :
+            ['checkbox', 'radio', 'switch'].includes(role) || ['checkbox', 'radio'].includes(type) ? 'toggle' :
+            tag === 'a' || role === 'link' ? 'link' : 'button';
+        const parent = node.parentElement?.closest(regions);
+        const region = parent && (label(parent, false) || text(parent.querySelector('h1,h2,h3,legend')?.textContent) || parent.localName);
+        const name = label(node, kind !== 'input' && kind !== 'select') ||
+            (tag === 'input' && ['button', 'submit', 'reset'].includes(type) ? text(node.value) : '');
+        const key = JSON.stringify([kind, name, region, type, role, node.getAttribute('href')]);
+        return { kind, name, region: region || '', key, manual: secret };
+    }
+
+    function number(node, info) {
+        const old = identity.get(node);
+        if (old?.key === info.key && byId.has(old.id)) return old.id;
+        if (old) byId.delete(old.id);
+        const entry = { id: ++next, key: info.key, node };
+        identity.set(node, entry);
+        byId.set(entry.id, entry);
+        return entry.id;
+    }
+
+    function bounds(node) {
+        if (node.closest('[hidden],[inert],[aria-hidden=true]')) return null;
+        if (node.checkVisibility && !node.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
+        const style = getComputedStyle(node);
+        if (style.visibility !== 'visible' || style.opacity === '0' || !node.getClientRects().length) return null;
+        const rect = node.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0 ? rect : null;
+    }
+
+    function viewport() {
+        const view = window.visualViewport;
+        const left = view?.offsetLeft ?? 0, top = view?.offsetTop ?? 0;
+        return { left, top, right: left + (view?.width ?? innerWidth), bottom: top + (view?.height ?? innerHeight) };
+    }
+
+    function hit(node, rect, view) {
+        const left = Math.max(view.left, rect.left), top = Math.max(view.top, rect.top);
+        const right = Math.min(view.right, rect.right), bottom = Math.min(view.bottom, rect.bottom);
+        if (right <= left || bottom <= top) return 'offscreen';
+        for (const [x, y] of [[.5,.5],[.18,.5],[.82,.5],[.5,.18],[.5,.82]]) {
+            const front = document.elementFromPoint(left + (right - left) * x, top + (bottom - top) * y);
+            if (front && (node.contains(front) || front.closest('label')?.control === node)) return 'visible';
+        }
+        return 'covered';
+    }
+
+    const disabled = node => node.matches(':disabled') || !!node.closest('[aria-disabled=true]');
+
+    function scan() {
+        for (const [id, entry] of byId) if (!entry.node.isConnected) byId.delete(id);
+        candidates = document.querySelectorAll(selector);
+        dirty = false;
+    }
+
+    function publish(force = false) {
+        if (!document.body) return;
+        if (dirty) scan();
+        const view = viewport();
+        const visible = [], loaded = [];
+        for (const node of candidates) {
+            const rect = bounds(node);
+            if (!rect) continue;
+            const visibility = hit(node, rect, view);
+            const list = visibility === 'offscreen' ? loaded : visible;
+            if (list.length >= 180) continue;
+            const info = describe(node);
+            const id = number(node, info);
+            list.push({ id, kind: info.kind, name: info.name, region: info.region, visibility,
+                disabled: disabled(node), manual: info.manual });
+        }
+        const elements = visible.concat(loaded);
+        draw(visible);
+        const snapshot = { documentId, url: location.href, title: text(document.title, 160), elements, revision };
+        const key = JSON.stringify(snapshot);
+        if (force || key !== previous) {
+            previous = key;
+            post({ event: 'snapshot', ...snapshot });
+        }
+    }
+
+    function draw(visible) {
+        if (!showNumbers && !selected) {
+            highlight?.remove();
+            return;
+        }
+        if (!highlight) {
+            highlight = document.createElement('div');
+            highlight.setAttribute('aria-hidden', 'true');
+            highlight.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647;overflow:hidden';
+        }
+        if (!highlight.isConnected) document.documentElement.append(highlight);
+        const fragment = document.createDocumentFragment();
+        for (const item of visible.filter(item => item.visibility === 'visible' && (showNumbers || item.id === selected)).slice(0, 40)) {
+            const rect = byId.get(item.id).node.getBoundingClientRect();
+            const badge = document.createElement('span');
+            badge.style.cssText = 'position:absolute;color:white;background:#172538;border:1px solid white;border-radius:5px;padding:2px 4px;font:700 11px sans-serif;';
+            badge.style.left = `${Math.max(0, rect.left)}px`;
+            badge.style.top = `${Math.max(0, rect.top)}px`;
+            if (item.id === selected) badge.style.background = '#005a55';
+            badge.textContent = item.id;
+            fragment.append(badge);
+        }
+        highlight.replaceChildren(fragment);
+    }
+
+    function resolve(command) {
+        const entry = command.documentId === documentId && byId.get(command.id);
+        if (!entry || !entry.node.isConnected || !entry.node.matches(selector)) return null;
+        return describe(entry.node).key === entry.key ? entry.node : null;
+    }
+
+    function act(command) {
+        if (command.action === 'scroll') {
+            window.scrollBy({ top: innerHeight * .8 * (command.direction === 'up' ? -1 : 1) });
+            return 'dispatched';
+        }
+        const node = resolve(command);
+        if (!node) return 'stale_target';
+        if (disabled(node)) return 'disabled';
+        if (describe(node).manual) return 'needs_user';
+        let rect = bounds(node);
+        if (!rect) return 'hidden';
+        if (hit(node, rect, viewport()) === 'offscreen') node.scrollIntoView({ block: 'center', inline: 'nearest' });
+        rect = bounds(node);
+        if (!rect || hit(node, rect, viewport()) !== 'visible') return document.hidden ? 'needs_visible_page' : 'covered';
+        if (command.action === 'click') {
+            if (typeof node.click !== 'function') return 'needs_user';
+            node.click();
+            return 'dispatched';
+        }
+        if (command.action === 'fill' && !node.readOnly) {
+            if (node.isContentEditable) node.textContent = command.value;
+            else if (describe(node).kind === 'input' && (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement)) {
+                const prototype = node instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
+                Object.getOwnPropertyDescriptor(prototype, 'value').set.call(node, command.value);
+            } else return 'unsupported_action';
+            node.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+            node.dispatchEvent(new Event('change', { bubbles: true }));
+            return 'dispatched';
+        }
+        if (command.action === 'select' && node instanceof HTMLSelectElement) {
+            const options = Array.from(node.options).filter(option => !option.matches(':disabled') &&
+                (option.value === command.value || text(option.label) === command.value));
+            if (options.length !== 1) return 'option_not_unique';
+            node.selectedIndex = options[0].index;
+            node.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+            node.dispatchEvent(new Event('change', { bubbles: true }));
+            return 'dispatched';
+        }
+        return 'unsupported_action';
+    }
+
+    function pageText() {
+        return Array.from(document.querySelectorAll('h1,h2,h3,p,legend,[role=status],[role=alert]')).slice(0, 90)
+            .filter(node => !node.isContentEditable && !node.querySelector('[contenteditable]') && bounds(node))
+            .map(node => text(node.innerText, 280)).filter(Boolean).join('\n').slice(0, 3700);
+    }
+
+    const post = message => bridge.postMessage(JSON.stringify(message));
+    function schedule() {
+        if (timer) return;
+        timer = setTimeout(() => { timer = null; publish(); }, 90);
+    }
+
+    bridge.onmessage = ({ data }) => {
+        const command = JSON.parse(data);
+        if (command.op === 'observe') {
+            publish(true);
+            post({ event: 'reply', request: command.request, documentId, result: { text: pageText() } });
+        } else if (command.op === 'act') {
+            let status;
+            try { status = act(command); }
+            catch (_) { status = 'failed'; }
+            post({ event: 'reply', request: command.request, documentId, result: { status } });
+            schedule();
+        } else if (command.op === 'display') {
+            selecting = command.picking;
+            showNumbers = command.numbers;
+            if (command.id && resolve(command)) {
+                selected = command.id;
+                byId.get(selected).node.scrollIntoView({ block: 'center', inline: 'nearest' });
+            }
+            schedule();
+        }
+    };
+
+    const controlAt = source => source.closest?.(selector) || source.closest?.('label')?.control;
+    for (const type of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup']) {
+        window.addEventListener(type, event => {
+            if (!selecting || !event.isTrusted || !controlAt(event.target)) return;
+            event.stopImmediatePropagation();
+            if (type === 'mousedown') event.preventDefault();
+        }, { capture: true, passive: type.startsWith('touch') });
+    }
+
+    window.addEventListener('click', event => {
+        if (!selecting || !event.isTrusted) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const node = controlAt(event.target);
+        if (!node) return;
+        selected = number(node, describe(node));
+        selecting = false;
+        publish(true);
+        post({ event: 'picked', documentId, id: selected });
+    }, true);
+
+    new MutationObserver(mutations => {
+        if (mutations.every(change => change.target === highlight || highlight?.contains(change.target) ||
+            (change.target === document.documentElement &&
+                [...change.addedNodes, ...change.removedNodes].every(node => node === highlight)))) return;
+        dirty = true;
+        revision++;
+        schedule();
+    }).observe(document, {
+        subtree: true, childList: true, characterData: true, attributes: true,
+        attributeFilter: ['class', 'style', 'role', 'type', 'href', 'hidden', 'inert', 'disabled', 'readonly',
+            'contenteditable', 'aria-hidden', 'aria-disabled', 'aria-label', 'aria-labelledby', 'placeholder', 'open', 'id', 'name'],
+    });
+    document.addEventListener('DOMContentLoaded', () => publish(true), { once: true });
+    window.addEventListener('pageshow', event => {
+        if (!event.persisted) return;
+        documentId = newDocumentId();
+        identity = new WeakMap();
+        byId.clear();
+        next = 0;
+        selected = 0;
+        selecting = false;
+        dirty = true;
+        publish(true);
+    });
+    window.addEventListener('scroll', schedule, { capture: true, passive: true });
+    window.addEventListener('resize', schedule);
+    window.addEventListener('hashchange', schedule);
+    window.visualViewport?.addEventListener('resize', schedule);
+    window.visualViewport?.addEventListener('scroll', schedule);
+})();

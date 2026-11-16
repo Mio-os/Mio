@@ -86,6 +86,7 @@ MineChat/
 | `core:datastore` | DataStore 设置底层读写（Settings/Selection） | 依赖 database/network、放 UI |
 | `core:network` | 网络请求：SSE 流式 + 远端模型目录 + 嵌入/精排 + 图像生成 + 语音 ASR/TTS 客户端 + 抓包采集（debug/：拦截器 + 响应体三通管 + 环形缓冲） | 依赖 repository、放 UI |
 | `core:tools` | 工具引擎：MCP 客户端（JSON-RPC/会话）+ 本地工具组（WebGrab 网页抓取 / agent 控制与后台任务 / goal·todo·schedule / ask_user / present / 会话检索·工具检索 / 图像生成·识图 / moegirl·hanime）+ ToolCatalog/ToolDispatcher 实现 | 依赖 app/feature、放 UI |
+| `core:browser` | 浏览器会话、隔离 DOM 控件索引、导航与网页动作。`browser_*` 经 app 汇入 ToolCatalog，成品见 [Browser Use 实现](../docs/BrowserUse实现.md) | 依赖 app/feature、放 Compose 界面 |
 | `core:knowledge` | 知识库引擎（RAG 形态 A）：knowledge.db 三表 Room + 切块/嵌入/余弦检索/精排 + search_knowledge 工具 + 知识库两仓库实现 | 依赖 app/feature、放 UI、碰主库 |
 | `core:workenv` | Agent 工作环境：提供文件访问范围和内置文件、搜索与命令工具，管理其容器和挂载。工具准入由 `core:tools` 判定 | 依赖 app/feature、放 UI、碰主库 |
 | `core:memory` | 记忆引擎：memory.db 独立桶 + memory_* 四工具 + 两路沉淀 + 注入池宏源（prompt/memory，{{memory_*}}/{{profile_*}} 六宏取值，宏站位由用户显式摆位） | 碰主库、隐式注入（不摆位不注入） |
@@ -104,6 +105,7 @@ MineChat/
 ```
 app ──→ feature/*               （依赖功能模块：entryProvider 组装其路由 + includes 其 module）
 app ──→ core:domain             （用模型 + 仓库接口 + ChatSelection）
+app ──→ core:browser            （注册 browser_*，绑定 Activity 生命周期）
   └──→ core:repository          （DI 注入仓库实现：repositoryModule 汇聚 database/datastore/network）
 app ──→ core:designsystem       （主题 / 组件 / 图标 / 品牌 logo 资产）
 app ──→ core:tools / core:plugin / core:skill / core:knowledge / core:workenv / core:memory / core:mobile / core:backup / core:automation / core:agent / core:kernel （DI 装配 + ToolCatalog 本地工具汇合：moegirl/hanime/WebGrab/谷歌/图像/agent 控制组/goal/todo/schedule/ask_user/present/会话检索·工具检索 + knowledgeTools(…) + workenvTools(…) + memoryTools(…) + skillTools(…) + mobileTools(…) + pluginTools(…)；core:session / core:flow / core:audio 经 core:agent/core:kernel 传递触达，app 不直接依赖）
@@ -112,6 +114,7 @@ feature/* ──→ core:domain       （仓库接口 + ChatSelection + 领域�
           ──→ core:designsystem （主题 / 组件 / 图标）
 feature/chat ──→ core:renderengine （vendored markdown 渲染引擎，唯一消费方）
 feature/chat ──→ core:highlight    （聊天代码语法高亮）
+feature/browser ──→ core:browser + core:designsystem （浏览器面板与筛选，app 将面板装配进聊天插槽）
 app / feature:chat / feature:workenv ──→ core:editor （公共文本编辑器）
 core:editor ──→ core:model + core:highlight + core:designsystem
 feature/chat ──→ core:a2ui         （A2UI 愈合器——消费方之一；另有 core:domain/core:agent）
@@ -127,6 +130,7 @@ core:audio ──→ 无内部模块    （录音 + WAV 封装，纯协程 JVM�
 core:automation ──→ core:model + core:domain （触发、派发与记录；任务体经 TaskRunner 接口接入）
 core:plugin ──→ core:domain （Rhino 沙箱 + manifest/manager/插件工具：纯 Kotlin JVM · java-library，外部坐标 org.mozilla:rhino + kotlinx-serialization/coroutines；方案 → design/功能/插件生态/方案.md）
 core:tools ──→ core:model + core:domain    （实现接口 + 用模型：MCP/本地工具引擎）
+core:browser ──→ core:model + core:domain + core:tools （Tool 契约、WebGrab URL 规范化和 WebView 释放；app 装配工具组和 Activity 宿主）
 core:knowledge ──→ core:model + core:domain （实现知识库两接口；Room 独立桶 knowledge.db 自持，不碰主库）
 core:workenv ──→ core:model + core:domain （实现工作环境接口：WorkEnv/WorkEnvFile 已落地 + LinuxEnv M2 T14 落地；存储 = filesDir/workenv 目录树即真相，无 Room、不碰主库）
 core:memory ──→ core:model + core:domain （实现 MemoryRepository + MemoryConsolidationScheduler：Room 独立桶 memory.db 自持不碰主库；memory_* 四工具〔scope 缺省 assistant〕+ 两路沉淀〔会话路 SESSION 键 = 卡+角色库双产物 / 全局路 GLOBAL 键 = [stated]+/world/〕；**零隐式注入 = 宏站位由用户显式摆位**：记忆内容经 `prompt/memory` 注入池（MemoryPools 三级×两栏 6 池）供给 {{memory_*}}/{{profile_*}} 六宏取值，不摆位不注入；方案 = design/功能/记忆/方案.md + M2方案.md）

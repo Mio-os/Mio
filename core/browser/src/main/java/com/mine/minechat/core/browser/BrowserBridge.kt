@@ -1,0 +1,119 @@
+package com.mine.minechat.core.browser
+
+import android.webkit.WebView
+import androidx.annotation.RequiresFeature
+import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+
+internal class BrowserBridge(
+    private val onSnapshot: (BrowserSnapshot) -> Unit,
+    private val onPicked: (String, Int) -> Unit,
+) {
+    private data class Document(val id: String, val proxy: JavaScriptReplyProxy)
+    private var document: Document? = null
+    private val connected = MutableStateFlow(false)
+    private val replies = mutableMapOf<Int, CompletableDeferred<JsonObject?>>()
+    private var nextRequest = 0
+    private var retiredId: String? = null
+    private var closed = false
+
+    @RequiresFeature(
+        name = WebViewFeature.JS_INJECTION_IN_FRAME_AND_WORLD,
+        enforcement = "androidx.webkit.WebViewFeature#isFeatureSupported",
+    )
+    fun install(view: WebView, script: String) {
+        val world = WebViewCompat.getExecutionWorld(view, "MineChatBrowser")
+        val origins = setOf("*")
+        WebViewCompat.addWebMessageListener(view, "mineBrowser", origins, world) { _, message, origin, main, proxy ->
+            if (main && origin.scheme in setOf("http", "https")) message.data?.let { receive(it, proxy) }
+        }
+        WebViewCompat.addJavaScriptOnEvent(view, script, WebViewCompat.INJECTION_EVENT_DOCUMENT_START, origins, world)
+    }
+
+    private fun receive(raw: String, proxy: JavaScriptReplyProxy) {
+        if (closed) return
+        val message = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return
+        val id = message.string("documentId") ?: return
+        if (id == retiredId) return
+        val current = document
+        if (current != null && current.id != id) return
+        when (message.string("event")) {
+            "snapshot" -> {
+                val snapshot = runCatching { parser.decodeFromJsonElement(BrowserSnapshot.serializer(), message) }.getOrNull() ?: return
+                if (current == null) document = Document(id, proxy)
+                onSnapshot(snapshot)
+                connected.value = true
+            }
+            "reply" -> if (current != null) {
+                val request = message["request"]?.jsonPrimitive?.intOrNull ?: return
+                replies[request]?.complete(message["result"]?.jsonObject)
+            }
+            "picked" -> if (current != null) {
+                message["id"]?.jsonPrimitive?.intOrNull?.let { onPicked(id, it) }
+            }
+        }
+    }
+
+    suspend fun waitForDocument(timeout: Long): Boolean =
+        withTimeoutOrNull(timeout) { connected.first { it } } != null
+
+    suspend fun request(command: JsonObject): JsonObject? {
+        val current = document ?: return null
+        val id = ++nextRequest
+        val reply = CompletableDeferred<JsonObject?>()
+        replies[id] = reply
+        try {
+            current.proxy.postMessage(buildJsonObject {
+                command.forEach { (key, value) -> put(key, value) }
+                put("request", id)
+            }.toString())
+            return withTimeoutOrNull(1800) { reply.await() }
+        } finally {
+            replies.remove(id)
+        }
+    }
+
+    fun display(state: BrowserPanelState, id: Int? = null) {
+        val current = document ?: return
+        current.proxy.postMessage(buildJsonObject {
+            put("op", "display")
+            put("picking", state.picking)
+            put("numbers", state.numbers && !state.manual)
+            put("documentId", current.id)
+            id?.let { put("id", it) }
+        }.toString())
+    }
+
+    fun reset() {
+        document?.let { retiredId = it.id }
+        document = null
+        connected.value = false
+        replies.values.forEach { it.complete(null) }
+        replies.clear()
+    }
+
+    fun close() {
+        closed = true
+        reset()
+    }
+
+    private companion object {
+        val parser = Json { ignoreUnknownKeys = true }
+    }
+}
+
+internal fun JsonObject.string(key: String): String? =
+    (get(key) as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull

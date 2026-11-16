@@ -1,0 +1,239 @@
+package com.mine.minechat.core.browser
+
+import android.app.Activity
+import android.webkit.WebView
+import androidx.webkit.WebViewFeature
+import com.mine.minechat.core.tools.webview.releaseWebView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+class BrowserSession {
+    private val mutableState = MutableStateFlow<BrowserPanelState?>(null)
+    val state = mutableState.asStateFlow()
+    private val operations = Mutex()
+    private var activity: Activity? = null
+    private var foreground = false
+    private var bridge: BrowserBridge? = null
+    private var selectionSequence = 0L
+    private var navigationCount = 0L
+
+    fun setForeground(owner: Activity, visible: Boolean) {
+        if (visible && activity !== owner) {
+            release()
+            activity = owner
+        }
+        if (activity === owner) foreground = visible
+    }
+
+    fun destroy(owner: Activity) {
+        if (activity !== owner) return
+        release()
+        activity = null
+        foreground = false
+    }
+
+    fun close(sessionId: String) {
+        if (mutableState.value?.sessionId == sessionId) release()
+    }
+
+    private fun release() {
+        val view = mutableState.value?.view
+        mutableState.value = null
+        bridge?.close()
+        bridge = null
+        view?.let(::releaseWebView)
+    }
+
+    fun setNumbers(sessionId: String, enabled: Boolean) = updatePanel(sessionId) { it.copy(numbers = enabled) }
+
+    fun setPicking(sessionId: String, enabled: Boolean) = updatePanel(sessionId) { it.copy(picking = enabled) }
+
+    fun setManual(sessionId: String, enabled: Boolean) = updatePanel(sessionId) {
+        it.copy(manual = enabled, picking = false, status = when {
+            enabled -> BrowserStatus.Manual
+            bridge == null -> BrowserStatus.Unavailable
+            it.snapshot == null -> BrowserStatus.Loading
+            else -> BrowserStatus.Ready
+        })
+    }
+
+    fun select(sessionId: String, id: Int) {
+        val panel = mutableState.value?.takeIf { it.sessionId == sessionId } ?: return
+        val snapshot = panel.snapshot ?: return
+        pick(snapshot.documentId, id)
+        bridge?.display(mutableState.value ?: return, id)
+    }
+
+    private fun updatePanel(sessionId: String, update: (BrowserPanelState) -> BrowserPanelState) {
+        val current = mutableState.value?.takeIf { it.sessionId == sessionId } ?: return
+        val updated = update(current)
+        mutableState.value = updated
+        bridge?.display(updated)
+    }
+
+    private fun pick(documentId: String, id: Int) {
+        val panel = mutableState.value ?: return
+        val snapshot = panel.snapshot?.takeIf { it.documentId == documentId } ?: return
+        if (snapshot.elements.none { it.id == id }) return
+        mutableState.value = panel.copy(
+            picking = false,
+            selection = BrowserSelection(snapshot.reference(id), ++selectionSequence),
+        )
+    }
+
+    internal suspend fun open(sessionId: String, raw: String): BrowserResult = serialized {
+        val url = browserUrl(raw) ?: return@serialized BrowserResult("invalid_url")
+        val owner = activity?.takeIf { foreground } ?: return@serialized BrowserResult("needs_foreground")
+        val existing = mutableState.value
+        if (existing != null && existing.sessionId != sessionId) return@serialized BrowserResult("other_session")
+        if (existing?.manual == true) return@serialized BrowserResult("manual_control")
+        val previous = existing?.snapshot
+        if (previous?.url == url) return@serialized BrowserResult("ready", previous)
+        val view = existing?.view ?: create(owner, sessionId, url)
+        if (previous == null || previous.url.substringBefore('#') != url.substringBefore('#')) {
+            navigation.started(view, url)
+        }
+        view.loadUrl(url)
+        val channel = bridge ?: return@serialized BrowserResult("manual_only", url = url)
+        if (!channel.waitForDocument(9_000)) {
+            return@serialized BrowserResult(if (mutableState.value?.status == BrowserStatus.Failed) "load_failed" else "page_loading", url = url)
+        }
+        BrowserResult("ready", mutableState.value?.snapshot)
+    }
+
+    internal suspend fun observe(sessionId: String): BrowserResult = serialized {
+        val reason = unavailable(sessionId, action = false)
+        if (reason != null) return@serialized BrowserResult(reason)
+        val response = readPage()
+        val panel = mutableState.value
+        BrowserResult(if (response == null) "page_loading" else "ready", panel?.snapshot, response, panel?.url)
+    }
+
+    internal suspend fun act(sessionId: String, command: JsonObject, waitText: String): BrowserResult = serialized {
+        val reason = unavailable(sessionId, action = true)
+        if (reason != null) return@serialized BrowserResult(reason)
+        val starting = mutableState.value ?: return@serialized BrowserResult("no_page")
+        val previous = starting.snapshot ?: return@serialized BrowserResult("page_loading")
+        val startNavigation = navigationCount
+        mutableState.value = starting.copy(status = BrowserStatus.Working)
+        try {
+            val ack = bridge?.request(command)?.string("status")
+            if (ack != null && ack != "dispatched") {
+                val content = readPage()
+                if (ack == "needs_visible_page") mark(BrowserStatus.NeedsVisiblePage)
+                return@serialized BrowserResult(ack, mutableState.value?.snapshot, content)
+            }
+            observeAction(sessionId, previous, startNavigation, ack, waitText)
+        } finally {
+            if (mutableState.value?.status == BrowserStatus.Working) mark(BrowserStatus.Ready)
+        }
+    }
+
+    private suspend fun observeAction(
+        sessionId: String,
+        previous: BrowserSnapshot,
+        startNavigation: Long,
+        ack: String?,
+        waitText: String,
+    ): BrowserResult {
+        val deadline = android.os.SystemClock.uptimeMillis() + if (waitText.isNotEmpty()) 2_500 else 550
+        do {
+            if (!foreground || mutableState.value?.sessionId != sessionId || mutableState.value?.manual == true) {
+                return BrowserResult("result_unconfirmed")
+            }
+            val text = if (waitText.isEmpty() && mutableState.value?.snapshot == null) null else readPage()
+            val now = mutableState.value?.snapshot
+            if (waitText.isNotEmpty() && text?.contains(waitText, ignoreCase = true) == true) {
+                return BrowserResult("expected_text_observed", now, text)
+            }
+            if (waitText.isEmpty() && now != null) {
+                if (now.documentId != previous.documentId || now.url != previous.url) return BrowserResult("navigation_observed", now, text)
+                if (now.elements != previous.elements || now.revision != previous.revision) return BrowserResult("page_changed", now, text)
+            }
+            if (android.os.SystemClock.uptimeMillis() < deadline) delay(110)
+        } while (android.os.SystemClock.uptimeMillis() < deadline)
+        val status = if (ack == null || waitText.isNotEmpty() || navigationCount != startNavigation) "result_unconfirmed" else "dispatched"
+        return BrowserResult(status, mutableState.value?.snapshot)
+    }
+
+    private suspend fun readPage(): String? = bridge?.request(buildJsonObject { put("op", "observe") })?.string("text")
+
+    private fun unavailable(sessionId: String, action: Boolean): String? {
+        val panel = mutableState.value ?: return "no_page"
+        return when {
+            panel.sessionId != sessionId -> "other_session"
+            !foreground -> "needs_foreground"
+            panel.view == null -> "renderer_gone"
+            bridge == null -> "manual_only"
+            action && (panel.manual || panel.picking) -> "manual_control"
+            panel.snapshot == null && panel.status == BrowserStatus.Failed -> "load_failed"
+            panel.snapshot == null -> "page_loading"
+            else -> null
+        }
+    }
+
+    private fun create(owner: Activity, sessionId: String, url: String): WebView {
+        val view = createBrowserView(owner, navigation)
+        val compatible = WebViewFeature.isFeatureSupported(WebViewFeature.JS_INJECTION_IN_FRAME_AND_WORLD) &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+        if (compatible) {
+            val script = owner.assets.open("browser-use.js").bufferedReader().use { it.readText() }
+            bridge = BrowserBridge(onSnapshot = ::snapshot, onPicked = ::pick).also { it.install(view, script) }
+        }
+        mutableState.value = BrowserPanelState(sessionId, view, url)
+        return view
+    }
+
+    private fun snapshot(snapshot: BrowserSnapshot) {
+        val panel = mutableState.value ?: return
+        val first = panel.snapshot == null
+        val status = if (panel.status == BrowserStatus.Loading) BrowserStatus.Ready else panel.status
+        val next = panel.copy(url = snapshot.url, snapshot = snapshot, status = status)
+        mutableState.value = next
+        if (first) bridge?.display(next)
+    }
+
+    private fun mark(status: BrowserStatus) {
+        mutableState.value = mutableState.value?.copy(status = status)
+    }
+
+    private val navigation = object : BrowserNavigation {
+        override fun started(view: WebView, url: String) {
+            val panel = mutableState.value?.takeIf { it.view === view } ?: return
+            navigationCount++
+            bridge?.reset()
+            mutableState.value = panel.copy(url = url, snapshot = null, status = BrowserStatus.Loading, picking = false, selection = null)
+        }
+
+        override fun failed(view: WebView) {
+            if (mutableState.value?.view === view) mark(BrowserStatus.Failed)
+        }
+
+        override fun finished(view: WebView) {
+            if (mutableState.value?.view !== view || mutableState.value?.status == BrowserStatus.Failed) return
+            if (bridge == null) mark(BrowserStatus.Unavailable)
+        }
+
+        override fun rendererGone(view: WebView) {
+            val panel = mutableState.value?.takeIf { it.view === view } ?: return
+            bridge?.close()
+            bridge = null
+            mutableState.value = panel.copy(view = null, snapshot = null, status = BrowserStatus.RendererGone, selection = null)
+            releaseWebView(view)
+        }
+    }
+
+    private suspend fun <T> serialized(block: suspend () -> T): T = withContext(Dispatchers.Main.immediate) {
+        operations.withLock { block() }
+    }
+}
+
+internal data class BrowserResult(val status: String, val snapshot: BrowserSnapshot? = null, val text: String? = null, val url: String? = null)

@@ -1,3 +1,10 @@
+## 2026-11-16 · Browser Use 网页浏览器
+
+- 新增独立 WebView 会话和 browser_open、browser_observe、browser_act，复用 url_content 的地址规范化与 WebView 释放逻辑。
+- 聊天支持同屏浏览器、控件筛选和编号、目标指定到草稿以及手动接管。旧引用在导航或控件替换后失效。
+- 应用编译、699 项 JVM 单测、DOM 逻辑模拟、lineGate、popoverGate 和 Release 构建通过。核对签名和三个 Room schema 标识后，于 19:55:51 覆盖安装 RMX3823（ca772abf，Android 16），数据保留。UI 验收交用户。
+- 同步架构、成品说明、台账、验收页与文件树。
+
 ## 2026-11-16 · Browser Use 同屏面板
 
 - 补充浏览器面板与聊天同屏、收起时保留会话，以及需可见视口时的续接口径。

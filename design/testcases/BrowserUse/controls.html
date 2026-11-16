@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Browser Use 表单验收</title>
+<style>
+    body { max-width: 36rem; margin: auto; padding: 1rem; font: 1rem/1.5 system-ui; }
+    section { margin-block: 1rem; }
+    button, input, select { min-height: 2.75rem; margin-block: .25rem; font: inherit; }
+    dialog::backdrop { background: #0008; }
+</style>
+<h1>网页控件验收</h1>
+<form id="search" aria-label="商品搜索">
+    <label>搜索商品 <input id="query" type="search" autocomplete="off"></label>
+    <button id="submit-query" disabled>搜索</button>
+    <output id="result" role="status"></output>
+</form>
+<section aria-label="配送地址">
+    <button type="button" id="address-save">保存</button>
+    <label>配送方式
+        <select id="delivery"><option>普通</option><option>加急</option></select>
+    </label>
+</section>
+<section aria-label="个人资料">
+    <button type="button" id="profile-save">保存</button>
+    <button type="button" id="replace">替换资料保存按钮</button>
+    <button type="button" id="cover">打开遮挡</button>
+</section>
+<p id="saved" role="status"></p>
+<dialog id="overlay"><form method="dialog"><button>关闭遮挡</button></form></dialog>
+<script>
+    const byId = id => document.getElementById(id);
+    const query = byId('query');
+    query.addEventListener('input', () => { byId('submit-query').disabled = !query.value.trim(); });
+    byId('search').addEventListener('submit', event => {
+        event.preventDefault();
+        byId('result').textContent = '搜索结果：' + query.value;
+    });
+    document.addEventListener('click', event => {
+        const status = { 'address-save': '已保存地址', 'profile-save': '已保存资料' }[event.target.id];
+        if (status) byId('saved').textContent = status;
+    });
+    byId('replace').addEventListener('click', () => {
+        const button = byId('profile-save');
+        button.replaceWith(button.cloneNode(true));
+        byId('saved').textContent = '保存按钮已重新渲染';
+    });
+    byId('cover').addEventListener('click', () => byId('overlay').showModal());
+</script>

@@ -1,0 +1,66 @@
+package com.mine.minechat.core.browser
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.graphics.Bitmap
+import android.net.Uri
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import com.mine.minechat.core.tools.local.webgrab.WebGrabUrl
+
+internal fun browserUrl(raw: String): String? = WebGrabUrl.normalize(raw)?.takeIf { isWebAddress(Uri.parse(it)) }
+
+private fun isWebAddress(uri: Uri) = uri.scheme in setOf("http", "https") && !uri.host.isNullOrBlank() && uri.userInfo == null
+
+internal interface BrowserNavigation {
+    fun started(view: WebView, url: String)
+    fun failed(view: WebView)
+    fun finished(view: WebView)
+    fun rendererGone(view: WebView)
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+internal fun createBrowserView(activity: Activity, navigation: BrowserNavigation): WebView = WebView(activity).apply {
+    if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+        WebViewCompat.setProfile(this, "MineChatBrowser")
+    }
+    settings.apply {
+        javaScriptEnabled = true
+        domStorageEnabled = true
+        allowFileAccess = false
+        allowContentAccess = false
+        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        useWideViewPort = true
+        loadWithOverviewMode = true
+        builtInZoomControls = true
+        displayZoomControls = false
+    }
+    webViewClient = object : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+            request.isForMainFrame && !isWebAddress(request.url)
+
+        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) = navigation.started(view, url)
+
+        override fun onPageFinished(view: WebView, url: String) = navigation.finished(view)
+
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (request.isForMainFrame) navigation.failed(view)
+        }
+
+        override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+            if (request.isForMainFrame) navigation.failed(view)
+        }
+
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            navigation.rendererGone(view)
+            return true
+        }
+    }
+}

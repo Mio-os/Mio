@@ -70,6 +70,12 @@ class ChatViewModel internal constructor(
 
     fun onDraftChange(value: String) = host.onDraftChange(value)
 
+    fun onBrowserTarget(target: String) {
+        val instruction = "[Browser target: $target]"
+        val draft = uiState.value.draft
+        onDraftChange(listOf(draft.trimEnd(), instruction).filter(String::isNotBlank).joinToString("\n") + "\n")
+    }
+
     // 把识别结果写进草稿（追加而不是覆盖——用户可能已打了一半字，覆盖会吃掉已打的字）。
     fun onVoiceResult(text: String) {
         val current = uiState.value.draft

@@ -130,6 +130,7 @@ dependencies {
     implementation(project(":core:agent"))
     implementation(project(":core:repository"))
     implementation(project(":core:tools"))
+    implementation(project(":core:browser"))
     implementation(project(":core:plugin"))
     implementation(project(":core:knowledge"))
     implementation(project(":core:workenv"))
@@ -144,6 +145,7 @@ dependencies {
     implementation(project(":core:designsystem"))
 
     implementation(project(":feature:chat"))
+    implementation(project(":feature:browser"))
     implementation(project(":feature:settings"))
     implementation(project(":feature:provider"))
     implementation(project(":feature:assistant"))

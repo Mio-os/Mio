@@ -1,5 +1,9 @@
 package com.mine.minechat.navigation
 
+import com.mine.minechat.core.browser.BrowserSession
+import com.mine.minechat.feature.browser.BrowserPane
+import org.koin.compose.koinInject
+
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SharedTransitionLayout
@@ -73,6 +77,9 @@ internal fun AppNavDisplay(
     deepLinkSessionId: String?,
     onDeepLinkConsumed: () -> Unit,
 ) {
+    val browserPane: @Composable (String, Modifier, (String) -> Unit) -> Unit = { sessionId, modifier, onTarget ->
+        BrowserPane(koinInject<BrowserSession>(), sessionId, modifier, onTarget)
+    }
     // 「缩放转场对」闸门：chat ↔ home 才是缩放对，其余必须完全在场；
     // 全部 5 个写点每处都先写值再动栈，转场首帧才拿到正确判定
     val zoomNav = remember { mutableStateOf(false) }
@@ -148,6 +155,7 @@ internal fun AppNavDisplay(
                     onMorphActiveChanged = { morphActive = it },
                 ) {
                     ChatScreen(
+                        browserPane = browserPane,
                         // 双击居中胶囊 → 主页（chat 不认识别家路由，app 壳接线）
                         onHomeClick = {
                             if (backStack.none { it == HomeRoute }) {
@@ -170,6 +178,7 @@ internal fun AppNavDisplay(
             entry<SubagentChatRoute> { key ->
                 SubagentChatScreen(
                     subagentId = key.subagentId,
+                    browserPane = browserPane,
                     onBack = { backStack.removeLastOrNull() },
                     onHomeClick = {
                         if (backStack.none { it == HomeRoute }) {

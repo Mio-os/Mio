@@ -17,6 +17,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.model.ColorMode
+import com.mine.minechat.core.browser.BrowserSession
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.minechat.core.designsystem.theme.style.rememberSurfaceEngine
@@ -28,8 +29,10 @@ import com.mine.minechat.navigation.AppSnackbarRoot
 import com.mine.minechat.navigation.SelectionRepairEffect
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import org.koin.android.ext.android.getKoin
+import org.koin.android.ext.android.inject
 
 class MainActivity : ComponentActivity() {
+    private val browser: BrowserSession by inject()
 
     // 通知深链待办会话 id（minechat://chat/{sid}）：交导航壳消费后置空；读写全在主线程
     private val deepLinkSessionId = mutableStateOf<String?>(null)
@@ -102,6 +105,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        browser.setForeground(this, true)
+    }
+
+    override fun onStop() {
+        browser.setForeground(this, false)
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        browser.destroy(this)
+        super.onDestroy()
     }
 
     // 栈顶时收到新 Intent（通知点击回跳）：Activity 不重建，在飞生成与 UI 状态全保留

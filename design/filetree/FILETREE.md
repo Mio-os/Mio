@@ -76,6 +76,12 @@ MineChat/  (D:\Mine\MineChat)
 │       └── startup-prof.txt          · 启动子集 profile（startup dex 布局优化专用）
 │
 ├── feature/                        · ② 功能模块层（19 页面各一 android-library，仅依赖 core:model + core:domain + core:designsystem；chat 另依赖 core:renderengine 渲染引擎 + core:highlight 语法高亮引擎）
+│   ├── browser/ · 聊天同屏浏览器面板
+│   │   ├── build.gradle.kts · Android 和 Compose 配置
+│   │   ├── src/main/java/com/mine/minechat/feature/browser/
+│   │   │   ├── BrowserPane.kt · 状态条、固定网页宿主与展开收起
+│   │   │   └── BrowserControls.kt · 控件筛选、列表和网页操作入口
+│   │   └── src/main/res/values/strings.xml · 浏览器界面文案
 │   ├── chat/                       · 聊天核心（namespace com.mine.minechat.feature.chat）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem/renderengine/highlight；显式 androidx.core.ktx；buildConfig=true——高频日志埋点经 BuildConfig.DEBUG 加闸，release 由 R8 移除；androidTest 基建 testInstrumentationRunner + junit 三件套；testImplementation junit5 + coroutines-test〔虚拟时钟，协调器测试专用，零 APK 影响〕；implementation androidx.webkit〔A 壳 WebViewAssetLoader + WebMessageListener〕+ coil-svg〔A 类快照矢量解码 D12，T6〕；testOptions.unitTests.isReturnDefaultValues=true〔2026-10-18 r2：JVM 单测踏进 groupMessageParts 的 debug 日志路径，桩返回默认值而非抛 not mocked——只影响单测进程〕）
 │   │   ├── AndroidManifest.xml     · 模块清单：POST_NOTIFICATIONS（API 33+ 运行时权限）+ WRITE_EXTERNAL_STORAGE maxSdkVersion=28（**富内容 FileProvider 归 app 主清单单一实例**——同类名双声明合并期冲突，T8b 实证修）+ **enableOnBackInvokedCallback=true（2026-10-23：predictive back 系统总开关——不开则手势返回恒走传统模式，nav3 的 seek/跟手链路整体不生效）**
@@ -122,6 +128,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ChatWorkspaceRebinder.kt · 在应用内核与相关子会话宿主内核停止在飞轮次，再写工作区绑定或目录。
 │   │       │   ├── AutomationDeliverWiring.kt · 自动化 Deliver 轨投递接线：收 AutomationDeliverBus.requests → `programmatic.submit(source=SCHEDULE)`；prompt 已由编排器框定 `[自动化]` 前缀
 │   │       │   ├── ChatScreen.kt · 聊天页入口，收集交互状态并挂载消息、输入、工具回交与配置。配置回调携带显示会话 ID。
+│   │       │   ├── ChatScreenMounts.kt · 聊天宿主的富内容、流程、朗读、问答与编辑器挂载
 │   │       │   ├── SessionConfigScreen.kt · 按路由归属装配工具、绑定、执行模式和压缩页。
 │   │       │   ├── SubagentChatScreen.kt · 复用 ChatScreen，以子会话 ID 创建作用域选中态和宿主，进场刷新时间线。
 │   │       │   ├── ChatScopedHostFactory.kt · 按会话缓存子会话宿主和选中态，接上独立内核和外派运行观察面。
@@ -1075,6 +1082,16 @@ MineChat/  (D:\Mine\MineChat)
 │       │       └── component/VoiceScreenLayoutTest.kt · **Compose 布局冒烟 6 例**（Robolectric/JVM，详情页 TTS/ASR/空态/载入态 + 列表页有数据/空态）：只 `setContent`+`waitForIdle`，抓布局期约束违反（双层滚动/无限高度测量）；**不点不测外观**，与 UI 禁区不冲突。有效性已验证：注回双层滚动 ⇒ 2/6 红
 │
 ├── core/                           · ④ 横向共享层（16 子模块：model / domain / session / agent / database / datastore / network / tools / knowledge / workenv / audio / memory / repository / backup / designsystem / renderengine / highlight）
+│   ├── browser/ · 独立 WebView 网页会话、控制协议和本地工具
+│   │   ├── build.gradle.kts · Android、WebKit 和 JVM 单测配置
+│   │   ├── src/main/assets/browser-use.js · 控件编号、命中检测和网页动作
+│   │   ├── src/main/java/com/mine/minechat/core/browser/
+│   │   │   ├── BrowserBridge.kt · 隔离脚本消息及文档代次管理
+│   │   │   ├── BrowserSession.kt · Activity 浏览器会话、动作和结果观察
+│   │   │   ├── BrowserState.kt · 控件、快照、筛选与面板状态
+│   │   │   ├── BrowserTools.kt · browser_open、browser_observe、browser_act
+│   │   │   └── BrowserWebView.kt · 网页导航、独立 Profile 和 WebView 配置
+│   │   └── src/test/java/com/mine/minechat/core/browser/BrowserSnapshotTest.kt · 筛选、排序和文档引用校验
 │   ├── model/                      · 领域模型（纯 Kotlin · java-library，零 Android 依赖）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── src/main/java/com/mine/minechat/core/model/
@@ -1767,6 +1784,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── NOTICE.md               · 外来源码溯源登记：`src/main/assets/turndown.js`（HTML→Markdown，mixmark-io/turndown 浏览器构建，MIT，26,759 字节 + sha256 全串；未改源码，升级 = 整文件替换并更新表内哈希）
 │   │   ├── src/main/assets/turndown.js · Turndown 浏览器版单文件（url_content 的 markdown 档注入执行；只读一次进程内缓存；读取失败仅该档可读错误，html/text 不受影响）
 │   │   ├── src/main/java/com/mine/minechat/core/tools/
+│   │   │   ├── webview/WebViewRelease.kt · 网页抓取与浏览器共用的 WebView 释放逻辑
 │   │   │   ├── util/CancellableHttp.kt · **可取消阻塞 HTTP（2026-11-11 停止线）**：`Call.executeCancellable()`——OkHttp 不理线程中断，取消唯一手段 = call.cancel() 掐 socket；看门狗协程在调用方被取消时掐 call（挂 IO 池另一根线程，与 ChatStreamRepositoryImpl 的 SSE 看门狗同构）
 │   │   │   ├── local/MoegirlTools.kt · 萌娘百科本地工具（moegirl_search/page/sections 三子工具 + moegirlTools(base) 聚合 + MOEGIRL_TOOL_ID；OkHttp GET api.php **走 executeCancellable（2026-11-11 停止线）**；三子工具为 class 收共享客户端——工厂里 base.newBuilder() 派生一次爬页面客户端（connect 15s/read 15s）共用，不自建连接池）
 │   │   │   ├── local/WebSearchTool.kt · 按服务实例注册网页搜索工具并执行批查询
@@ -2499,6 +2517,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── ops.md                  · ★ 资源/构建/运维权威详版（res 前缀 / 品牌 logo SVG assets 例外 / 签名 + Baseline / §3 文档同步触发纪律 / §4 外来源码行数门豁免名册 + §4.3 行数门机械校验 `gradlew lineGate` / §5 真机操作：§5.1 人机分工、§5.2 装机一律 `adb install -r` / §7 外网通道：web_fetch 被 DNS 拦时自动走本机 class 代理（端口读系统代理设置，实测 `127.0.0.1:7897`；`curl` 在沙箱内 `SEC_E_NO_CREDENTIALS`，抓取改 Python urllib），代理也不通则停下报告用户）
 │   │   └── docs-rules.md           · ★ 文档框架权威详版（六文体 / 目录归属硬规则 / FILETREE 范围·档位·写体 / 写作模板 / §5.4 台账维护四纪律〔当轮更新·过期即改带实测依据·无测试集必标明·未做原因禁含糊〕 / 功能生命周期 / 同步纪律总表）
 │   ├── docs/                       · 成品实现文档区（现在时；触碰成品逻辑同任务修订）
+│   │   ├── BrowserUse实现.md · 同屏浏览器、工具协议、设计依据和用户验收
 │   │   ├── 公共文本编辑器实现.md · 分块编辑、文本变更判定、草稿保存与键盘光标跟随
 │   │   ├── 流程并行信息节点实现.md · 单 run 并行信息组执行、保存、人工验收与回滚说明。
 │   │   ├── 待办清单.md              · 全局唯一待办台账（编号只增不删；功能分家台账留一行链接；#25 = 测试源集地图〔10 模块有单测 / 3 模块有真机测试 / 18 模块两者皆无〕）
@@ -2637,6 +2656,7 @@ MineChat/  (D:\Mine\MineChat)
 │   └── 语音服务/                   · 云端 TTS / ASR 接入（方案.md = 拍板 D1–D6：单一 feature:voice / 端点由用户自填、无预置厂商清单 / TTS 永不内置本地引擎 / ASR 预留本地模型作为同一页的第二种服务来源、不另开页 / 零隐式注入不进提示词管线 / 录音权限与前台服务后置到录音功能落地那版；§3 分 M1 骨架·M2 接口层·M3+ 播放录音；§4 真机验收清单；全局 #59）
 │   └── 网络传输层模块化/           · core:network 四层重构（方案.md = 四层职责 Transport/Codec/Capability/Persistence + 19 文件归属表 + 无中心网关的调用链 + L1/L2/L3 三级扩展模型〔硅基流动/MiniMax/火山 三次演练〕+ B1–B6 批次与验收 + §9 实施记录〔B1–B3 已落地：transport 三件 + 全量迁移 + 双写消除〕；明确排除 RetryPolicy / RequestContext / 全局 provider 层 / 统一响应体生命周期）
 │   ├── testcases/                   · 测试材料用例库（喂 :core:domain:derive 推算跑手；运行产物 out/ 不进树）
+│   │   ├── BrowserUse/ · 网页控件、表单和遮挡的验收用例
 │   │   ├── pipeline/                · 提示词管线用例（*.case.json 清单 + 角色卡/世界书/正则材料 + README 格式说明）
 │   │   └── probes/                  · 人工取证探针归档（P1-5：7 个零断言/绝对路径探针移出 feature:chat test 源集，含 README 说明；复核时临时复制回源集）
 │   ├── demo/                        · UI 预览与请求体原型 HTML（一次性草稿，不逐一列举；think_bodyreq.html = 思考请求体原型，ThinkingConfig 等源注释指向它）

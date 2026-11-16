@@ -8,6 +8,8 @@ import com.mine.minechat.core.domain.repository.AttachmentRepository
 import com.mine.minechat.core.domain.tool.TodoListStore
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.domain.tool.ToolCatalog
+import com.mine.minechat.core.browser.BrowserSession
+import com.mine.minechat.core.browser.browserTools
 import com.mine.minechat.core.knowledge.di.knowledgeModule
 import com.mine.minechat.core.knowledge.tool.knowledgeTools
 import com.mine.minechat.core.memory.di.memoryModule
@@ -112,6 +114,7 @@ val appModule = module {
     single { BootstrapService(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     // 工具目录装配：本地全套工具（萌百/Hanime1/网页抓取/RAG/工作环境/生图/记忆/子代理/任务清单等），
     // 两处 get() 共用 core:network 的共享 OkHttpClient。本地工具页的显示顺序由 feature:tools 的 LocalToolSection 定义。
+    single { BrowserSession() }
     single<ToolCatalog> {
         val localTools = mutableListOf<Tool>()
         val agentDeps = AgentToolDeps(
@@ -155,7 +158,7 @@ val appModule = module {
                 androidContext(),
                 bases = listOf(androidContext().filesDir, File(androidContext().filesDir, AttachmentRepository.UploadDirName)),
             ) +
-            hanimeTools(get(), get()) + webGrabTools(androidContext()) +
+            hanimeTools(get(), get()) + webGrabTools(androidContext()) + browserTools(get()) +
             knowledgeTools(get(), get(), get(), get(), get()) +
             workenvTools(get(), get(), get(), get(), get()) +
             imageTools(get(), get(), get(), get(), get(), get(), File(androidContext().filesDir, AttachmentRepository.UploadDirName), get()) +

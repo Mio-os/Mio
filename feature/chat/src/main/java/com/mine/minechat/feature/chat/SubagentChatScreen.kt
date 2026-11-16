@@ -34,6 +34,7 @@ fun SubagentChatScreen(
     onOpenSessionMemory: (String) -> Unit = {},
     onOpenSessionAutomation: ((String) -> Unit)? = null,
     onOpenSubagent: (String) -> Unit = {},
+    browserPane: (@Composable (String, Modifier, (String) -> Unit) -> Unit)? = null,
 ) {
     val sessions: SessionRepository = koinInject()
     val assistantRepo: AssistantRepository = koinInject()
@@ -89,6 +90,7 @@ fun SubagentChatScreen(
         onOpenSessionMemory = onOpenSessionMemory,
         onOpenSessionAutomation = onOpenSessionAutomation,
         onOpenSubagent = onOpenSubagent,
+        browserPane = browserPane,
         // 抽屉/新建不切本页 scoped selection，回全局入口并退出子代理页
         onSessionSelect = { id ->
             scope.launch {

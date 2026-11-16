@@ -13,6 +13,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.mine.minechat.core.model.log.MineLog
+import com.mine.minechat.core.tools.webview.releaseWebView
 
 // 抓取用 WebView 的建视图与销毁（纯接线）。
 // 三件事缺一不可：MATCH_PARENT + 手动 measure/layout（detached 视口）、真实 UA（只剥 `; wv`）、
@@ -100,15 +101,7 @@ internal object WebGrabViewFactory {
     // 彻底销毁：先摘回调再 destroy，销毁后迟到的回调不会打到已亡对象上。
     fun destroy(view: WebView) {
         try {
-            (view.parent as? ViewGroup)?.removeView(view)
-        } catch (_: Throwable) {
-        }
-        try {
-            view.stopLoading()
-            // Kotlin 侧 WebViewClient 是非空类型，只能换成空实现，不能置 null
-            view.webViewClient = WebViewClient()
-            view.clearHistory()
-            view.destroy()
+            releaseWebView(view)
         } catch (e: Throwable) {
             MineLog.w("WebGrab", "销毁 WebView 失败：${e.message}")
         }
