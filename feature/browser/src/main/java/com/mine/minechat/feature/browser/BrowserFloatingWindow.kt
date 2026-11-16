@@ -37,11 +37,13 @@ internal fun BrowserFloatingWindow(state: BrowserPanelState, actions: BrowserWin
             BrowserWindowState(BrowserWindowGeometry.initial(full))
         }
         val area = full.copy(height = (full.height - keyboard).coerceAtLeast(1f))
-        // System-bar margins in the page's own pixels = the 100% basis; the page scale shrinks them with the window.
+        // Page margins at the 100% basis; the page's single scale multiplies them once at draw time.
         val page = BrowserPageInsets(
             left = insets.getLeft(density, direction).toFloat(), top = insets.getTop(density).toFloat(),
             right = insets.getRight(density, direction).toFloat(), bottom = insets.getBottom(density).toFloat(),
-            touch = with(density) { BrowserTouchTarget.toPx() }, edge = with(density) { BrowserWindowDimens.edge.toPx() },
+            touch = with(density) { BrowserTouchTarget.toPx() },
+            mask = with(density) { BrowserWindowDimens.maskSize.toPx() },
+            edge = with(density) { BrowserWindowDimens.edge.toPx() },
         )
         // The collapsed capsule is a screen affordance, not page content: it keeps host-space safe bounds.
         val safe = browserSafeBounds(full, page.left, page.top, page.right, page.bottom)

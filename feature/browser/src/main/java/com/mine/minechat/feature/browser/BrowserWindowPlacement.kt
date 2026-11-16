@@ -2,24 +2,33 @@ package com.mine.minechat.feature.browser
 
 import kotlin.math.max
 
-/** Margins in the page's own pixels (the fixed viewport = the 100% basis). The page's single scale draws them
- * once, so a shrunk window shrinks the avoidance together with the page instead of keeping screen-pixel offsets.
+/** Every value here is stated at the 100% basis — the fixed viewport's own pixels — and the page's single scale
+ * multiplies it exactly once at draw time. A 30% window therefore sees 30% of the same gap and 30% of the same icon.
+ *
+ * Gaps are measured from the visible circle's edge, not from the 48dp touch box: the box carries a dead ring of
+ * [half] around the circle, and that ring silently inflated every margin in the previous version.
  */
 internal data class BrowserPageInsets(
-    val left: Float, val top: Float, val right: Float, val bottom: Float, val touch: Float, val edge: Float,
-)
+    val left: Float, val top: Float, val right: Float, val bottom: Float,
+    val touch: Float, val mask: Float, val edge: Float,
+) {
+    /** Dead ring between touch box and visible circle: (48 − 36) / 2 = 6dp at 100%. */
+    val half get() = (touch - mask) / 2f
+}
 
-/** Control row rect, page-relative: system-bar insets counted once, plus one page edge on the sides.
- * Never clamped back to the screen's safe area — a scaled-down page keeps its controls inside itself.
+/**
+ * Control row rect at 100%:
+ * - left / right = one bubble diameter (36dp) — the gap equals the bubble's own size, then scales with the page;
+ * - top = the status-bar inset alone, so the circle sits flush under it (one avoidance, never two);
+ * - bottom = one page edge plus the dead ring (14dp), carried over unchanged because that side already read right.
+ * Margins are stated for the circle, so the touch box is expanded outward by [BrowserPageInsets.half].
  */
 internal fun browserControlArea(viewport: BrowserWindowSize, insets: BrowserPageInsets): BrowserWindowBounds {
-    val x = insets.left + insets.edge
-    val y = insets.top
-    return BrowserWindowBounds(
-        x, y,
-        max(0f, viewport.width - x - insets.right - insets.edge),
-        max(0f, viewport.height - y - insets.bottom - insets.edge),
-    )
+    val x = insets.left + insets.mask - insets.half
+    val y = insets.top - insets.half
+    val right = viewport.width - insets.right - insets.mask + insets.half
+    val bottom = viewport.height - insets.edge
+    return BrowserWindowBounds(x, y, max(0f, right - x), max(0f, bottom - y))
 }
 
 /** The collapsed capsule is a screen affordance, not page content, so it keeps host-space safe bounds. */
