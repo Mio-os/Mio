@@ -32,6 +32,5 @@ data class PresetEntryEntity(
     @ColumnInfo(name = "system_prompt") val systemPrompt: Boolean = false,
     val marker: Boolean = false,
     @ColumnInfo(name = "forbid_overrides") val forbidOverrides: Boolean = false,
-    @ColumnInfo(name = "injection_trigger_json") val injectionTriggerJson: String = "[]",
     val mounted: Boolean = true,
 )

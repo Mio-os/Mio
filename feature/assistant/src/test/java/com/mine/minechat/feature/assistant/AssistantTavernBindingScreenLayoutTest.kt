@@ -38,7 +38,7 @@ class AssistantTavernBindingScreenLayoutTest {
             assistantRepo = LayoutAssistantRepository(listOfNotNull(seed)),
             presetRepo = LayoutPresetRepository(),
             worldBookRepo = LayoutWorldBookRepository(),
-            regexRepo = LayoutRegexRepository(),
+            regexRepo = LayoutRegexGroups,
         )
         seed?.let { viewModel.load(it.id) }
         compose.setContent {
@@ -54,7 +54,7 @@ class AssistantTavernBindingScreenLayoutTest {
         val initial = layoutAssistant().copy(localTools = listOf("image"), presetId = "preset")
         val repo = LayoutAssistantRepository(listOf(initial))
         val viewModel = AssistantTavernBindingViewModel(
-            repo, LayoutPresetRepository(), LayoutWorldBookRepository(), LayoutRegexRepository(),
+            repo, LayoutPresetRepository(), LayoutWorldBookRepository(), LayoutRegexGroups,
         )
         viewModel.load(initial.id)
         viewModel.onImageModelSelect("image-model")
@@ -76,4 +76,11 @@ class AssistantTavernBindingScreenLayoutTest {
     // 空态：助手未到 ⇒ 注入模式走默认路线，气泡照常。
     @Test
     fun `Tavern绑定页空态能完成布局`() = content(null)
+}
+private object LayoutRegexGroups : com.mine.minechat.core.domain.repository.RegexGroupRepository {
+    override val groupsWithCount = kotlinx.coroutines.flow.flowOf(emptyList<com.mine.minechat.core.model.RegexGroup>())
+    override suspend fun getById(id: String): com.mine.minechat.core.model.RegexGroup? = null
+    override suspend fun create(name: String): String = error("unused")
+    override suspend fun rename(id: String, name: String) = Unit
+    override suspend fun delete(id: String) = Unit
 }

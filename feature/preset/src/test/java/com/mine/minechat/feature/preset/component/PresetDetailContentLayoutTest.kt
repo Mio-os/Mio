@@ -26,7 +26,6 @@ class PresetDetailContentLayoutTest {
                     onTabSelect = {},
                     onBack = {},
                     onNameChange = {},
-                    onParamsChange = {},
                     onEntryClick = {},
                     onNavigateToRegexList = {},
                     onCreateEntry = {},

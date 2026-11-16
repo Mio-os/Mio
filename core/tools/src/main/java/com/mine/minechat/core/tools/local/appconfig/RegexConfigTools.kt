@@ -235,7 +235,7 @@ class RegexGroupTool(private val deps: AppConfigDeps) : Tool {
         val op = (arguments.strOrNull("op") ?: "list").lowercase()
         return when (op) {
             "list" -> {
-                val groups = deps.regexGroups.groupsWithCount.first()
+                val groups = deps.regexGroups.groupsWithCount.first().filter { it.ownerAssistantId == null }
                 if (groups.isEmpty()) ToolResultContent("当前没有正则组。")
                 else ToolResultContent("正则组 ${groups.size} 个：\n" + groups.joinToString("\n") { "· ${it.id}｜${it.name}｜${it.scriptCount} 条" })
             }

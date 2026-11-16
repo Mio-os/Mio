@@ -1,11 +1,13 @@
 package com.mine.minechat.core.repository
 
-import com.mine.minechat.core.database.dao.ConfigSnapshotDao
+import com.mine.minechat.core.database.dao.AgentConfigDao
 import com.mine.minechat.core.database.dao.MessageDao
 import com.mine.minechat.core.database.dao.MessagePartDao
 import com.mine.minechat.core.database.dao.SessionDao
 import com.mine.minechat.core.database.entity.MessageEntity
 import com.mine.minechat.core.database.entity.MessagePartEntity
+import com.mine.minechat.core.model.AgentConfigScope
+import com.mine.minechat.core.model.AgentConfigSource
 import com.mine.minechat.core.model.ConfigScope
 import java.util.UUID
 
@@ -18,7 +20,7 @@ internal object SessionForkOps {
     // 全量分支：返回新会话 id；源会话不存在返回 null（调用方已铸好 newId，此处只管拷）。
     suspend fun branchAll(
         sessionDao: SessionDao,
-        configDao: ConfigSnapshotDao,
+        configDao: AgentConfigDao,
         messageDao: MessageDao,
         partDao: MessagePartDao,
         sourceId: String,
@@ -40,16 +42,11 @@ internal object SessionForkOps {
                 depth = 0,
             ),
         )
-        // 配置快照行原样拷：preset/世界书/正则/工具组/压缩/记忆开关全继承
-        configDao.get(ConfigScope.SESSION.name, sourceId)?.let { row ->
-            configDao.upsert(
-                row.copy(
-                    id = "${ConfigScope.SESSION.name}:$newId",
-                    ownerId = newId,
-                    updatedAt = now,
-                ),
-            )
-        }
+        val base = configDao.get(ConfigScope.SESSION.name, sourceId)?.frozenSession()
+            ?: configDao.assistantBaseline(source.assistantId)
+        configDao.upsert(configRow(ConfigScope.SESSION, newId).freeze(
+            base, AgentConfigSource(AgentConfigScope.SESSION, sourceId), now,
+        ))
         // 整棵消息树：全部版本组/摘要行/压缩前历史逐行重铸 id（与 forkAll 共用唯一口径）
         forkAll(messageDao, partDao, sourceId, newId)
         return true

@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test
 
 class RoundAutomationEngineTest {
     private val task = AutomationTask(
-        id = "task", title = "查资料", prompt = "", anchorType = "GLOBAL", anchorId = "",
+        id = "task", title = "查资料", anchorType = "GLOBAL", anchorId = "",
         createdAt = 10, execution = ExecutionKind.INJECT, triggers = listOf(AutomationTrigger.Rounds(2)),
         position = AutomationPosition.BEFORE_REPLY,
     )

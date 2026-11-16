@@ -125,7 +125,6 @@ class PresetEntryViewModelTest {
             injectionOrder = 50,
             systemPrompt = true,
             forbidOverrides = true,
-            injectionTrigger = listOf("触发词"),
             mounted = false,
         )
         val repo = FakePresetRepository().apply { seed(TavernPreset(id = "p1", name = "甲", entries = listOf(origin))) }
@@ -137,7 +136,7 @@ class PresetEntryViewModelTest {
         assertEquals(
             origin.copy(name = "旧名", content = "新内容"),
             repo.upserts.single().entries.single(),
-            "空白名回落旧名；enabled/mounted/systemPrompt/forbidOverrides/injectionTrigger 原值透传（编辑器无这些字段）",
+            "空白名回落旧名；enabled/mounted/systemPrompt/forbidOverrides 原值透传（编辑器无这些字段）",
         )
     }
 

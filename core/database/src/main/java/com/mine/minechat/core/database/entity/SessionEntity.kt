@@ -6,7 +6,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-// 会话实体，表 `session`：属于某助手（级联删）；model_id 为软引用可切换当前模型。
+// 会话身份、谱系和工作区运行状态。模型绑定与执行配置位于 agent_config。
 @Entity(
     tableName = "session",
     foreignKeys = [
@@ -23,7 +23,6 @@ data class SessionEntity(
     @PrimaryKey val id: String,
     @ColumnInfo(name = "assistant_id") val assistantId: String,
     val title: String,
-    @ColumnInfo(name = "model_id") val modelId: String?,
     @ColumnInfo(name = "created_at") val createdAt: Long = 0L,
     @ColumnInfo(name = "updated_at") val updatedAt: Long = 0L,
     val pinned: Boolean = false,
@@ -31,8 +30,10 @@ data class SessionEntity(
     @ColumnInfo(name = "parent_session_id") val parentSessionId: String? = null,
     // 出生锚：派发本子会话的助手消息 id，故意不设 FK；孤儿行由 SessionDao.sweepOrphanChildren 扫除。
     @ColumnInfo(name = "origin_message_id") val originMessageId: String? = null,
-    // 会话种类 MAIN / SUBAGENT；配置快照住 config_snapshot 表（scope = 'SESSION'），本表不再存 config。
+    // 会话种类 MAIN / SUBAGENT；配置快照住 agent_config 表（scope = 'SESSION'），本表不再存 config。
     @ColumnInfo(name = "session_type") val sessionType: String = "MAIN",
     // 距根会话的层数：主会话 = 0，直接子代理 = 1。
     val depth: Int = 0,
+    @ColumnInfo(name = "workspace_cwd") val workspaceCwd: String = "/workspace",
+    @ColumnInfo(name = "workspace_binding_id") val workspaceBindingId: String = "",
 )

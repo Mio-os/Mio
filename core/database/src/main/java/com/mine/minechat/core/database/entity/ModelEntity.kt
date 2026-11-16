@@ -32,6 +32,7 @@ data class ModelEntity(
     // 模型级采样双件（null = 关闭 = 不进请求体）
     val temperature: Float? = null,
     @ColumnInfo(name = "top_p") val topP: Float? = null,
+    @ColumnInfo(name = "max_output_tokens") val maxOutputTokens: Int? = null,
     // 模型级思考配置 JSON（空串 = 跟随所属提供商类型默认）；非 CHAT 模型不写。
     @ColumnInfo(name = "thinking_config", defaultValue = "") val thinkingConfig: String = "",
     // 能力私有参数 JSON（非 CHAT 用，形状由 type 决定）；禁止放密钥——秘密只住 provider.api_key。

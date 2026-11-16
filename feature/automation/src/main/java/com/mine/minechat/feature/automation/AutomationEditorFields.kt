@@ -138,7 +138,7 @@ private fun scopeTargetLabel(type: String) =
 private fun AutomationTaskFormPreview() {
     MineChatTheme {
         AutomationTaskForm(
-            task = AutomationTask("", "", "", anchorType = "", anchorId = ""),
+            task = AutomationTask("", "", anchorType = "", anchorId = ""),
             name = "", triggers = TriggerFormState(), models = emptyList(), presets = emptyList(),
             assistants = emptyList(), sessions = emptyList(), onName = {}, onTrigger = { _, _ -> },
             onChange = {}, onOpenTools = {}, executionSelected = false,

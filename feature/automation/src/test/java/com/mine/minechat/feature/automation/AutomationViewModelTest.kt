@@ -211,7 +211,6 @@ internal fun testTask(
 ) = AutomationTask(
     id = id,
     title = title,
-    prompt = "p",
     triggers = listOf(trigger),
     anchorType = "GLOBAL",
     anchorId = "",

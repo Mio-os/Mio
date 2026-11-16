@@ -9,7 +9,6 @@ import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.RegexScript
 import com.mine.minechat.core.model.SessionConfig
-import com.mine.minechat.core.model.TavernPreset
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -45,23 +44,11 @@ class ChatDisplayScripts(
         }
             .distinctUntilChanged()
             .flatMapLatest { (assistant, cfg, headers) ->
-                // #47 零引用：开关与引用全读会话快照（助手流仅供 effectiveConfig 哨兵回退）
-                val privateFlow: Flow<List<RegexScript>> =
-                    if (assistant != null && cfg.regexEnabled) regexRepo.observeByOwner(assistant.id)
-                    else flowOf(emptyList())
-                // 预设内置脚本 = 绑定载荷的一部分（口径同组装侧：载荷两层，含内置兜底）
-                val presetFlow: Flow<List<RegexScript>> =
-                    run {
-                        val presetId = resolvePresetId(cfg.presetId, headers)
-                        if (presetId != null) regexRepo.observeByPreset(presetId) else flowOf(emptyList())
-                    }
-                combine(privateFlow, presetFlow, regexRepo.globalScripts) { privateScripts, presetScripts, globals ->
-                    buildList {
-                        addAll(privateScripts)
-                        addAll(presetScripts)
-                        val byId = globals.associateBy { it.id }
-                        cfg.referencedRegexScriptIds.forEach { id -> byId[id]?.let { add(it) } }
-                    }
+                if (assistant == null || !cfg.regexEnabled) flowOf(emptyList())
+                else {
+                    val preset = headers.firstOrNull { it.id == cfg.presetId }
+                        ?: headers.firstOrNull { it.id == com.mine.minechat.core.model.BUILTIN_PRESET_ID }
+                    regexRepo.observeByGroups(cfg.regexGroupIds + preset?.regexGroupIds.orEmpty(), assistant.id)
                 }
             }
 
@@ -71,7 +58,4 @@ class ChatDisplayScripts(
             list.firstOrNull { it.id == id }
         }.distinctUntilChanged()
 
-    // 预设内置脚本取值口径：头表在案才返回，悬空/未绑 = null；仅 PRESET 模式被消费。
-    private fun resolvePresetId(configPresetId: String, headers: List<TavernPreset>): String? =
-        configPresetId.takeIf { bound -> headers.any { header -> header.id == bound } }
 }

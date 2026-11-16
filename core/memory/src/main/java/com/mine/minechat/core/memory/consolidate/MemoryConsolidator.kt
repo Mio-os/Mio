@@ -98,7 +98,6 @@ internal class MemoryConsolidator(
             config = base.copy(
                 presetId = recipe?.presetId ?: MEMORY_PRESET_ID,
                 localTools = recipe?.toolGroups ?: listOf(MEMORY_TOOL_ID),
-                enabledMcpTools = emptyList(),
             ),
         )
         // 真 fork：待整理窗口按原结构拷进子会话（用户轮/助手轮/图片/工具过程全保真，非文本转述）

@@ -19,9 +19,9 @@ internal object AssistantPatch {
     val KEYS: Set<String> = setOf(
         "name", "description", "personality", "scenario", "first_message", "mes_examples",
         "alternate_greetings", "avatar", "background", "use_gradient_background", "background_opacity",
-        "model_id", "local_tools", "enabled_mcp_tools", "knowledge_base_id", "image_model_id",
-        "preset_id", "world_book_enabled", "regex_enabled", "referenced_worldbook_ids",
-        "referenced_regex_script_ids", "compress_model_id", "compress_trigger_percent",
+        "model_id", "local_tools", "knowledge_base_id", "image_model_id",
+        "preset_id", "world_book_enabled", "regex_enabled", "world_book_group_ids",
+        "regex_group_ids", "compress_model_id", "compress_trigger_percent",
         "compress_keep_percent", "compress_ratio", "run_mode", "flow_id",
     )
 
@@ -79,7 +79,6 @@ internal object AssistantPatch {
         // ---- 模型 / 工具 / 软引用 ----
         str("model_id") { next.copy(modelId = it) }
         list("local_tools") { next.copy(localTools = it.distinct()) }
-        list("enabled_mcp_tools") { next.copy(enabledMcpTools = it.distinct()) }
         str("knowledge_base_id") { next.copy(knowledgeBaseId = it) }
         str("image_model_id") { next.copy(imageModelId = it) }
 
@@ -87,8 +86,8 @@ internal object AssistantPatch {
         str("preset_id") { next.copy(presetId = it) }
         bool("world_book_enabled") { next.copy(worldBookEnabled = it) }
         bool("regex_enabled") { next.copy(regexEnabled = it) }
-        list("referenced_worldbook_ids") { next.copy(referencedWorldBookIds = it.distinct()) }
-        list("referenced_regex_script_ids") { next.copy(referencedRegexScriptIds = it.distinct()) }
+        list("world_book_group_ids") { next.copy(worldBookGroupIds = it.distinct()) }
+        list("regex_group_ids") { next.copy(regexGroupIds = it.distinct()) }
 
         // ---- 压缩 ----
         str("compress_model_id") { next.copy(compressModelId = it) }
@@ -124,14 +123,13 @@ internal object AssistantPatch {
         "background_opacity" -> "背景不透明度 0..1（数值）"
         "model_id" -> "聊天模型 id（须已存在）"
         "local_tools" -> "启用的本地工具组 id 数组（[] = 全关）"
-        "enabled_mcp_tools" -> "启用的 MCP 工具 id 数组"
         "knowledge_base_id" -> "绑定知识库 id（\"\" = 解绑）"
         "image_model_id" -> "绑定生图模型 id（\"\" = 解绑）"
         "preset_id" -> "绑定预设 id（\"\" = 内置默认）"
         "world_book_enabled" -> "助手私有世界书总开关（布尔）"
         "regex_enabled" -> "助手私有正则总开关（布尔）"
-        "referenced_worldbook_ids" -> "引用的全局世界书 id 数组"
-        "referenced_regex_script_ids" -> "引用的全局正则脚本 id 数组"
+        "world_book_group_ids" -> "世界书组 ID 列表"
+        "regex_group_ids" -> "正则组 ID 列表"
         "compress_model_id" -> "压缩模型 id（\"\" = 未配置）"
         "compress_trigger_percent" -> "自动压缩触发百分比 0..100（0 = 关）"
         "compress_keep_percent" -> "压缩后保留原文百分比 1..100"

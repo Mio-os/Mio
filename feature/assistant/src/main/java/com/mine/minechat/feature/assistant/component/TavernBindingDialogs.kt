@@ -3,6 +3,8 @@ package com.mine.minechat.feature.assistant.component
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.designsystem.component.ConfirmDeleteDialog
+import com.mine.minechat.core.designsystem.component.OptionPickerItem
+import com.mine.minechat.core.designsystem.component.SingleOptionPickerDialog
 import com.mine.minechat.feature.assistant.R
 import com.mine.minechat.feature.assistant.TavernBindingDialog
 import com.mine.minechat.feature.assistant.TavernBindingOption
@@ -18,8 +20,8 @@ internal fun TavernBindingPickerDialogs(
     worldBookOptions: List<TavernBindingOption>,
     regexOptions: List<TavernBindingOption>,
     boundPresetId: String?,
-    boundBookId: String?,
-    boundRegexId: String?,
+    boundBookIds: List<String>,
+    boundRegexIds: List<String>,
     onSelectPreset: (String) -> Unit,
     onSelectWorldBook: (String) -> Unit,
     onSelectRegex: (String) -> Unit,
@@ -36,24 +38,20 @@ internal fun TavernBindingPickerDialogs(
             },
             onDismiss = onDismiss,
         )
-        BindingKind.WORLD_BOOK -> TavernBindingDialog(
+        BindingKind.WORLD_BOOK -> SingleOptionPickerDialog(
             title = stringResource(R.string.assistant_binding_worldbook),
-            options = worldBookOptions,
-            selectedId = boundBookId,
-            onConfirm = { id ->
-                onSelectWorldBook(id)
-                onDismiss()
-            },
+            options = worldBookOptions.map { OptionPickerItem(it.id, it.name) },
+            selectedId = null,
+            selectedIds = boundBookIds.toSet(),
+            onSelect = onSelectWorldBook,
             onDismiss = onDismiss,
         )
-        BindingKind.REGEX -> TavernBindingDialog(
+        BindingKind.REGEX -> SingleOptionPickerDialog(
             title = stringResource(R.string.assistant_binding_regex),
-            options = regexOptions,
-            selectedId = boundRegexId,
-            onConfirm = { id ->
-                onSelectRegex(id)
-                onDismiss()
-            },
+            options = regexOptions.map { OptionPickerItem(it.id, it.name) },
+            selectedId = null,
+            selectedIds = boundRegexIds.toSet(),
+            onSelect = onSelectRegex,
             onDismiss = onDismiss,
         )
         null -> Unit

@@ -1,9 +1,6 @@
 package com.mine.minechat.core.repository
 
-import androidx.room.withTransaction
 import com.mine.minechat.core.database.dao.RegexGroupDao
-import com.mine.minechat.core.database.dao.RegexScriptDao
-import com.mine.minechat.core.database.db.MineChatDatabase
 import com.mine.minechat.core.database.entity.RegexGroupEntity
 import com.mine.minechat.core.domain.repository.RegexGroupRepository
 import com.mine.minechat.core.model.RegexGroup
@@ -15,8 +12,6 @@ import java.util.UUID
 // delete 同事务先删组内脚本再删组行（group_id 无 FK，级联在此保证）
 class RegexGroupRepositoryImpl(
     private val groupDao: RegexGroupDao,
-    private val scriptDao: RegexScriptDao,
-    private val db: MineChatDatabase,
 ) : RegexGroupRepository {
 
     override val groupsWithCount: Flow<List<RegexGroup>> =
@@ -41,9 +36,6 @@ class RegexGroupRepositoryImpl(
     }
 
     override suspend fun delete(id: String) {
-        db.withTransaction {
-            scriptDao.deleteByGroupId(id)
-            groupDao.deleteById(id)
-        }
+        groupDao.deleteById(id)
     }
 }

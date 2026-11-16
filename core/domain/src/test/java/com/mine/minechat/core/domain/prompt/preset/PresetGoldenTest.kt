@@ -1,14 +1,12 @@
 package com.mine.minechat.core.domain.prompt.preset
 
 import com.mine.minechat.core.domain.prompt.worldbook.DepthGroup
-import com.mine.minechat.core.model.PresetModelParams
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -38,7 +36,6 @@ class PresetGoldenTest {
         val expect = c["expect"]!!.jsonObject
         val preset = StPresetMapper.map(
             c["preset"]!!, presetId = "p-$id", groupId = c.intOr("groupId", 100001))
-        assertParams(id, expect["params"]!!.jsonObject, preset.modelParams)
 
         val entries = preset.entries.filter { it.mounted }.sortedBy { it.entryIndex }
         val slots = c["slots"]!!.jsonObject.mapValues { it.value.jsonPrimitive.content }
@@ -70,24 +67,6 @@ class PresetGoldenTest {
             "$id msgs")
     }
 
-    private fun assertParams(id: String, expect: JsonObject, p: PresetModelParams) {
-        assertEquals(expect.dbl("temperature"), p.temperature, "$id temperature")
-        assertEquals(expect.dbl("topP"), p.topP, "$id topP")
-        assertEquals(expect.intN("topK"), p.topK, "$id topK")
-        assertEquals(expect.dbl("topA"), p.topA, "$id topA")
-        assertEquals(expect.dbl("minP"), p.minP, "$id minP")
-        assertEquals(expect.dbl("repetitionPenalty"), p.repetitionPenalty,
-            "$id repetitionPenalty")
-        assertEquals(expect.dbl("frequencyPenalty"), p.frequencyPenalty,
-            "$id frequencyPenalty")
-        assertEquals(expect.dbl("presencePenalty"), p.presencePenalty,
-            "$id presencePenalty")
-        assertEquals(expect.intN("maxTokens"), p.maxTokens, "$id maxTokens")
-        assertEquals(expect.boolN("stream"), p.stream, "$id stream")
-        assertEquals(expect.boolN("squashSystemMessages"), p.squashSystemMessages,
-            "$id squashSystemMessages")
-    }
-
     private fun JsonObject.str(key: String) = this[key]!!.jsonPrimitive.content
     private fun JsonObject.strN(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull
     private fun JsonObject.boolOr(key: String, def: Boolean) =
@@ -97,5 +76,4 @@ class PresetGoldenTest {
     private fun JsonObject.intOr(key: String, def: Int) =
         (this[key] as? JsonPrimitive)?.intOrNull ?: def
     private fun JsonObject.intN(key: String) = (this[key] as? JsonPrimitive)?.intOrNull
-    private fun JsonObject.dbl(key: String) = (this[key] as? JsonPrimitive)?.doubleOrNull
 }

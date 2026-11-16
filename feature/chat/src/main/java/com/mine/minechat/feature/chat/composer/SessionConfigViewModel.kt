@@ -4,11 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.FlowRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
-import com.mine.minechat.core.domain.repository.RegexRepository
+import com.mine.minechat.core.domain.repository.RegexGroupRepository
+import com.mine.minechat.core.model.toggleGroupBinding
 import com.mine.minechat.core.domain.repository.WorldBookRepository
 import com.mine.minechat.core.domain.session.SessionConfigAccess
 import com.mine.minechat.core.domain.session.SessionConfigOwner
-import com.mine.minechat.core.model.RegexScript
+import com.mine.minechat.core.model.RegexGroup
 import com.mine.minechat.core.model.RunMode
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TavernPreset
@@ -26,8 +27,8 @@ import kotlinx.coroutines.launch
 internal class SessionConfigViewModel(
     private val configs: SessionConfigAccess,
     presetRepo: PresetRepository,
-    worldBookRepo: WorldBookRepository,
-    regexRepo: RegexRepository,
+    private val worldBookRepo: WorldBookRepository,
+    regexRepo: RegexGroupRepository,
     flowRepo: FlowRepository,
 ) : ViewModel() {
 
@@ -36,11 +37,12 @@ internal class SessionConfigViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     // 世界书候选（全局库，与助手绑定页同源）。
-    val worldBooks: StateFlow<List<WorldBook>> = worldBookRepo.globalWorldBooks
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    fun worldBooks(assistantId: String): kotlinx.coroutines.flow.Flow<List<WorldBook>> = kotlinx.coroutines.flow.combine(
+        worldBookRepo.globalWorldBooks, worldBookRepo.observePrivateForAssistant(assistantId),
+    ) { global, owned -> global + owned }
 
     // 正则候选（全局库，与助手绑定页同源）。
-    val regexScripts: StateFlow<List<RegexScript>> = regexRepo.globalScripts
+    val regexScripts: StateFlow<List<RegexGroup>> = regexRepo.groupsWithCount
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val flows = flowRepo.flows.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -52,16 +54,16 @@ internal class SessionConfigViewModel(
     fun selectPreset(owner: SessionConfigOwner, presetId: String) = writeConfig(owner) { it.copy(presetId = presetId) }
 
     fun selectWorldBook(owner: SessionConfigOwner, bookId: String) = writeConfig(owner) {
-        it.copy(referencedWorldBookIds = listOf(bookId), worldBookEnabled = true)
+        it.copy(worldBookGroupIds = it.worldBookGroupIds.toggleGroupBinding(bookId), worldBookEnabled = true)
     }
 
-    fun clearWorldBook(owner: SessionConfigOwner) = writeConfig(owner) { it.copy(referencedWorldBookIds = emptyList()) }
+    fun clearWorldBook(owner: SessionConfigOwner) = writeConfig(owner) { it.copy(worldBookGroupIds = emptyList()) }
 
     fun selectRegex(owner: SessionConfigOwner, scriptId: String) = writeConfig(owner) {
-        it.copy(referencedRegexScriptIds = listOf(scriptId), regexEnabled = true)
+        it.copy(regexGroupIds = it.regexGroupIds.toggleGroupBinding(scriptId), regexEnabled = true)
     }
 
-    fun clearRegex(owner: SessionConfigOwner) = writeConfig(owner) { it.copy(referencedRegexScriptIds = emptyList()) }
+    fun clearRegex(owner: SessionConfigOwner) = writeConfig(owner) { it.copy(regexGroupIds = emptyList()) }
 
     fun selectRunMode(owner: SessionConfigOwner, mode: RunMode) = writeConfig(owner) { it.withRunMode(mode) }
 

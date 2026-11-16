@@ -168,7 +168,6 @@ class ScheduleToolsTest {
         )
         assertFalse(result.isError)
         assertEquals("改后", ctx.repo.rows[id]?.title)
-        assertEquals("", ctx.repo.rows[id]?.prompt)
     }
 
     // 预设缺失 = 可读错误

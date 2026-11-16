@@ -64,7 +64,7 @@ class AssistantListTool(private val deps: AppConfigDeps) : Tool {
             "· ${a.id}｜${a.name}｜模型=${a.modelId.ifBlank { "未绑定" }}" +
                 "｜预设=${a.presetId.ifBlank { "内置默认" }}" +
                 "｜私有书=${priv?.entries?.size ?: 0} 条" +
-                "｜引用书=${a.referencedWorldBookIds.size} 正则=${a.referencedRegexScriptIds.size}" +
+                "｜引用书=${a.worldBookGroupIds.size} 正则=${a.regexGroupIds.size}" +
                 if (a.id == DEFAULT_ASSISTANT_ID) "｜默认助手(不可删)" else ""
         }
         val more = if (all.size > shown.size) "\n（共 ${all.size} 个，仅列前 ${shown.size} 个）" else ""
@@ -234,14 +234,16 @@ class AssistantUpdateTool(private val deps: AppConfigDeps) : Tool {
         if ("preset_id" in changed && patched.presetId.isNotBlank() && deps.presets.getById(patched.presetId) == null) {
             return "预设不存在（${patched.presetId}）；留空 \"\" = 走内置默认。"
         }
-        if ("referenced_worldbook_ids" in changed) {
-            val found = deps.worldBooks.getByIds(patched.referencedWorldBookIds).map { it.id }.toSet()
-            val missing = patched.referencedWorldBookIds.filterNot { it in found }
+        if ("world_book_group_ids" in changed) {
+            val found = deps.worldBooks.getByIds(patched.worldBookGroupIds)
+                .filter { it.ownerAssistantId == null || it.ownerAssistantId == patched.id }.map { it.id }.toSet()
+            val missing = patched.worldBookGroupIds.filterNot { it in found }
             if (missing.isNotEmpty()) return "世界书不存在：${missing.joinToString(", ")}。"
         }
-        if ("referenced_regex_script_ids" in changed) {
-            val found = deps.regexes.getByIds(patched.referencedRegexScriptIds).map { it.id }.toSet()
-            val missing = patched.referencedRegexScriptIds.filterNot { it in found }
+        if ("regex_group_ids" in changed) {
+            val found = patched.regexGroupIds.mapNotNull { deps.regexGroups.getById(it) }
+                .filter { it.ownerAssistantId == null || it.ownerAssistantId == patched.id }.map { it.id }.toSet()
+            val missing = patched.regexGroupIds.filterNot { it in found }
             if (missing.isNotEmpty()) return "正则脚本不存在：${missing.joinToString(", ")}。"
         }
         return null

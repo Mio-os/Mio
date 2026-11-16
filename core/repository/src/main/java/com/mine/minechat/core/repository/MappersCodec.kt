@@ -1,10 +1,8 @@
 package com.mine.minechat.core.repository
 
 import com.mine.minechat.core.model.ProviderType
-import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.core.model.defaultThinking
-import com.mine.minechat.core.model.log.MineLog
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -49,20 +47,3 @@ internal fun String.fromJsonArrayString(): List<String> =
             if (p.isString) p.content else null
         }
     }.getOrDefault(emptyList())
-
-// 会话配置快照 → 存列 JSON（整包编码，不做稀疏省略）
-internal fun SessionConfig.toColumnString(): String =
-    Json.encodeToString(SessionConfig.serializer(), this)
-
-// 存列 JSON → 会话配置快照；坏 JSON 记 W 后返回 null（未落库态哨兵）。
-// ignoreUnknownKeys：payload 键随版本演化，退役键留在存量行里不得整包判坏
-private val configJson = Json { ignoreUnknownKeys = true }
-
-internal fun String?.configFromColumn(sessionId: String): SessionConfig? {
-    if (isNullOrBlank()) return null
-    return runCatching { configJson.decodeFromString(SessionConfig.serializer(), this) }
-        .getOrElse {
-            MineLog.w("SessionConfig", "会话 $sessionId 的 config 坏 JSON，按未落库态处理（哨兵回退一次）")
-            null
-        }
-}

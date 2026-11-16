@@ -1,6 +1,6 @@
 package com.mine.minechat.core.repository
 
-import com.mine.minechat.core.database.dao.ConfigSnapshotDao
+import com.mine.minechat.core.database.dao.AgentConfigDao
 import com.mine.minechat.core.database.dao.MessageDao
 import com.mine.minechat.core.database.dao.MessagePartDao
 import com.mine.minechat.core.database.dao.SessionDao
@@ -10,7 +10,7 @@ import java.util.UUID
 // 会话分叉仓库实现：事务体在 [SessionForkOps]，本类只管事务边界与 id 铸造。
 class SessionForker(
     private val sessionDao: SessionDao,
-    private val configDao: ConfigSnapshotDao,
+    private val configDao: AgentConfigDao,
     private val messageDao: MessageDao,
     private val partDao: MessagePartDao,
     private val tx: TransactionRunner,

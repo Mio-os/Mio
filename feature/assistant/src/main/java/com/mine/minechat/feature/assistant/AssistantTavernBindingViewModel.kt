@@ -4,12 +4,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
-import com.mine.minechat.core.domain.repository.RegexRepository
+import com.mine.minechat.core.domain.repository.RegexGroupRepository
+import com.mine.minechat.core.model.toggleGroupBinding
 import com.mine.minechat.core.domain.repository.WorldBookRepository
 import com.mine.minechat.core.model.Assistant
-import com.mine.minechat.core.model.RegexScript
+import com.mine.minechat.core.model.RegexGroup
 import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.core.model.WorldBook
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -18,11 +23,12 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 // Tavern 绑定页 VM：助手 1:1:1 绑全局预设 / 世界书 / 正则，选中即换绑（即时 upsert）。
+@OptIn(ExperimentalCoroutinesApi::class)
 class AssistantTavernBindingViewModel(
     private val assistantRepo: AssistantRepository,
     presetRepo: PresetRepository,
     worldBookRepo: WorldBookRepository,
-    regexRepo: RegexRepository,
+    regexRepo: RegexGroupRepository,
 ) : ViewModel() {
 
     private val _assistant = MutableStateFlow<Assistant?>(null)
@@ -33,11 +39,16 @@ class AssistantTavernBindingViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     // 全局世界书候选（owner=null 共享库，仅头）。
-    val worldBooks: StateFlow<List<WorldBook>> = worldBookRepo.globalWorldBooks
+    val worldBooks: StateFlow<List<WorldBook>> = _assistant.map { it?.id.orEmpty() }
+        .flatMapLatest { id ->
+            combine(worldBookRepo.globalWorldBooks, worldBookRepo.observePrivateForAssistant(id)) { global, owned -> global + owned }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     // 全局正则候选（owner=null 且无 preset 的共享库）。
-    val regexScripts: StateFlow<List<RegexScript>> = regexRepo.globalScripts
+    val regexScripts: StateFlow<List<RegexGroup>> = combine(regexRepo.groupsWithCount, _assistant) { groups, assistant ->
+        groups.filter { it.ownerAssistantId == null || it.ownerAssistantId == assistant?.id }
+    }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun load(assistantId: String) {
@@ -57,7 +68,12 @@ class AssistantTavernBindingViewModel(
         val current = _assistant.value ?: return
         val updated = transform(current)
         _assistant.value = updated
-        viewModelScope.launch { assistantRepo.upsert(updated) }
+        viewModelScope.launch {
+            assistantRepo.updateAssistantConfig(current.id) { config ->
+                val base = com.mine.minechat.core.model.SessionConfig.applyTo(config, current)
+                com.mine.minechat.core.model.SessionConfig.of(transform(base))
+            }
+        }
     }
 
     fun onKnowledgeBaseSelect(id: String) = update { it.copy(knowledgeBaseId = id) }
@@ -70,12 +86,12 @@ class AssistantTavernBindingViewModel(
     // 助手级注入模式：即时 upsert，会话级覆盖另在聊天页。
 
     fun onWorldBookSelect(bookId: String) = update {
-        it.copy(referencedWorldBookIds = listOf(bookId))
+        it.copy(worldBookGroupIds = it.worldBookGroupIds.toggleGroupBinding(bookId))
     }
-    fun onWorldBookClear() = update { it.copy(referencedWorldBookIds = emptyList()) }
+    fun onWorldBookClear() = update { it.copy(worldBookGroupIds = emptyList()) }
 
     fun onRegexSelect(scriptId: String) = update {
-        it.copy(referencedRegexScriptIds = listOf(scriptId))
+        it.copy(regexGroupIds = it.regexGroupIds.toggleGroupBinding(scriptId))
     }
-    fun onRegexClear() = update { it.copy(referencedRegexScriptIds = emptyList()) }
+    fun onRegexClear() = update { it.copy(regexGroupIds = emptyList()) }
 }

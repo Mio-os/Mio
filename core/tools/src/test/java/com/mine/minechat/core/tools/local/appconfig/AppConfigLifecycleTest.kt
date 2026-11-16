@@ -36,7 +36,7 @@ class AppConfigLifecycleTest {
         val bad = tool.invoke(
             buildJsonObject {
                 put("regex_enabled", false)
-                put("referenced_worldbook_ids", buildJsonArray { add(JsonPrimitive("b9")) })
+                put("world_book_group_ids", buildJsonArray { add(JsonPrimitive("b9")) })
             },
             toolCall(),
         )
@@ -53,7 +53,7 @@ class AppConfigLifecycleTest {
 
     // ---- 全局种子：只影响之后新建的助手 ----
     @Test
-    fun `global_config_update 写种子且回执写明不回溯`() = runTest {
+    fun `global_config_update 写默认且回执说明继承`() = runTest {
         val config = FakeConfigRepository()
         val tool = allAppConfigTools(appConfigTestDeps(config = config)).byName("global_config_update")
 
@@ -65,7 +65,7 @@ class AppConfigLifecycleTest {
         assertTrue(r.text.startsWith("✅"), r.text)
         assertEquals(false, config.seed.worldBookEnabled)
         assertTrue(config.seed.localTools.isEmpty())
-        assertTrue("仅影响之后新建的助手" in r.text, r.text)
+        assertTrue("已有会话保持各自的出生基线" in r.text, r.text)
     }
 
     // ---- 删除：走与 UI 同一个用例（端口）且回报级联面 ----
@@ -116,14 +116,14 @@ class AppConfigLifecycleTest {
     fun `补丁空数组=清空，非字符串元素被忽略`() {
         val base = Assistant(
             id = "a", name = "n", avatar = "", modelId = "m",
-            alternateGreetings = listOf("g1", "g2"), referencedWorldBookIds = listOf("b1"),
+            alternateGreetings = listOf("g1", "g2"), worldBookGroupIds = listOf("b1"),
         )
         val (patched, changed) = AssistantPatch.apply(
             base,
             buildJsonObject {
                 put("alternate_greetings", buildJsonArray { })
                 put(
-                    "referenced_worldbook_ids",
+                    "world_book_group_ids",
                     buildJsonArray {
                         add(JsonPrimitive(1))
                         add(JsonPrimitive("b2"))
@@ -132,7 +132,7 @@ class AppConfigLifecycleTest {
             },
         )
         assertTrue(patched.alternateGreetings.isEmpty(), "空数组 = 显式清空")
-        assertEquals(listOf("b2"), patched.referencedWorldBookIds, "非字符串元素忽略，不得抛")
-        assertEquals(setOf("alternate_greetings", "referenced_worldbook_ids"), changed.toSet())
+        assertEquals(listOf("b2"), patched.worldBookGroupIds, "非字符串元素忽略，不得抛")
+        assertEquals(setOf("alternate_greetings", "world_book_group_ids"), changed.toSet())
     }
 }

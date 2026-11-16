@@ -72,10 +72,5 @@ fun AutomationTaskDetailScreen(
 @Composable
 private fun SavedTaskFeedback(task: AutomationTask, hasPreset: Boolean) {
     if (task.presetBindingRequired || !hasPreset) Text(stringResource(R.string.automation_preset_required))
-    if (task.presetBindingRequired && task.prompt.isNotBlank()) {
-        androidx.compose.foundation.text.selection.SelectionContainer {
-            Text(stringResource(R.string.automation_legacy_instruction, task.prompt))
-        }
-    }
     if (!task.isSupportedSetup()) Text(stringResource(R.string.automation_execution_incompatible))
 }

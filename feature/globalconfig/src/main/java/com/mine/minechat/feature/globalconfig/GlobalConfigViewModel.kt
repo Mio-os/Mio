@@ -6,7 +6,8 @@ import com.mine.minechat.core.domain.repository.ConfigRepository
 import com.mine.minechat.core.domain.repository.KnowledgeBaseRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
-import com.mine.minechat.core.domain.repository.RegexRepository
+import com.mine.minechat.core.domain.repository.RegexGroupRepository
+import com.mine.minechat.core.model.toggleGroupBinding
 import com.mine.minechat.core.domain.repository.WorkEnvRepository
 import com.mine.minechat.core.domain.repository.WorldBookRepository
 import com.mine.minechat.core.model.COMPRESS_TRIGGER_PERCENT_OFF
@@ -15,6 +16,7 @@ import com.mine.minechat.core.model.SessionConfig
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -26,7 +28,7 @@ class GlobalConfigViewModel(
     private val configRepository: ConfigRepository,
     presetRepository: PresetRepository,
     worldBookRepository: WorldBookRepository,
-    regexRepository: RegexRepository,
+    regexRepository: RegexGroupRepository,
     knowledgeBaseRepository: KnowledgeBaseRepository,
     workEnvRepository: WorkEnvRepository,
     modelRepository: ModelRepository,
@@ -36,7 +38,7 @@ class GlobalConfigViewModel(
         combine(configRepository.observeGlobal(), presetRepository.presets, ::Pair),
         combine(
             worldBookRepository.globalWorldBooks,
-            regexRepository.globalScripts,
+            regexRepository.groupsWithCount.map { groups -> groups.filter { it.ownerAssistantId == null } },
             knowledgeBaseRepository.knowledgeBases,
         ) { worldBooks, regexScripts, knowledgeBases ->
             Triple(worldBooks, regexScripts, knowledgeBases)
@@ -86,13 +88,13 @@ class GlobalConfigViewModel(
 
     fun onPresetSelect(presetId: String) = write { it.copy(presetId = presetId) }
 
-    fun onWorldBookSelect(id: String) = write { it.copy(referencedWorldBookIds = listOf(id)) }
+    fun onWorldBookSelect(id: String) = write { it.copy(worldBookGroupIds = it.worldBookGroupIds.toggleGroupBinding(id)) }
 
-    fun onWorldBookClear() = write { it.copy(referencedWorldBookIds = emptyList()) }
+    fun onWorldBookClear() = write { it.copy(worldBookGroupIds = emptyList()) }
 
-    fun onRegexSelect(id: String) = write { it.copy(referencedRegexScriptIds = listOf(id)) }
+    fun onRegexSelect(id: String) = write { it.copy(regexGroupIds = it.regexGroupIds.toggleGroupBinding(id)) }
 
-    fun onRegexClear() = write { it.copy(referencedRegexScriptIds = emptyList()) }
+    fun onRegexClear() = write { it.copy(regexGroupIds = emptyList()) }
 
     fun onKnowledgeBaseSelect(id: String) = write { it.copy(knowledgeBaseId = id) }
 

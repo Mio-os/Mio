@@ -55,7 +55,7 @@ class StorySceneMemoryTest {
         val fixture = ChatPromptAssemblerRouteTest()
         val assembler = fixture.assembler(mapOf(story.id to story))
         val history = listOf(reply("scene", "林岚收好钥匙。", "获得钥匙", "林岚", "持有物", "钥匙"))
-        val task = AutomationTask("custom-story", "续写", "保持第一人称", anchorType = "SESSION", anchorId = "book",
+        val task = AutomationTask("custom-story", "续写", anchorType = "SESSION", anchorId = "book",
             action = AutomationAction.STORY_SCENE)
         suspend fun prompt(action: AutomationTask?) = assembler.assemble(
             fixture.assistant(story.id), SessionConfig(presetId = story.id), "gpt",
@@ -64,7 +64,6 @@ class StorySceneMemoryTest {
         ).messages
         val active = prompt(task)
         val activeText = active.flatMap { it.texts }.joinToString("\n")
-        assertContains(activeText, "保持第一人称")
         assertContains(activeText, "[scene] 获得钥匙")
         assertContains(activeText, "调用 memory_scene")
         assertFalse(active.any { it.role == "tool" })

@@ -72,7 +72,6 @@ sealed class AutomationTrigger {
 data class AutomationTask(
     val id: String,
     val title: String,
-    val prompt: String,
     val kind: AutomationKind = AutomationKind.USER,
     val enabled: Boolean = true,
     // 触发器集合（多选 OR；至少一个才可能触发）
@@ -100,6 +99,8 @@ data class AutomationTask(
     val position: AutomationPosition = AutomationPosition.AFTER_REPLY,
     val returnResult: Boolean = execution == ExecutionKind.INJECT,
     val presetBindingRequired: Boolean = false,
+    val configBase: AgentConfigSource = AgentConfigSource(AgentConfigScope.GLOBAL),
+
 )
 
 fun AutomationTask.hasTimeTrigger() = triggers.any { it !is AutomationTrigger.Rounds }
@@ -135,6 +136,7 @@ data class AutomationRun(
     val durationMs: Long = 0,
     val usagePromptTokens: Int? = null,
     val usageCompletionTokens: Int? = null,
+    val kernelRunId: String? = null,
 )
 
 // ── 事件总线 ──

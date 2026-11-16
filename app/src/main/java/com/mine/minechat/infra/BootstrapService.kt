@@ -151,7 +151,6 @@ class BootstrapService(
         id = com.mine.minechat.core.automation.engine.MemoryConsolidationRunner.TASK_ID,
         action = AutomationAction.MEMORY_CONSOLIDATE,
         title = "记忆沉淀",
-        prompt = "",
         enabled = false,
         kind = com.mine.minechat.core.model.AutomationKind.SYSTEM,
         triggers = listOf(com.mine.minechat.core.model.AutomationTrigger.Rounds(6)),

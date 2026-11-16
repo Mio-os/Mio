@@ -12,9 +12,9 @@ internal object SessionConfigPatch {
     data class Applied(val config: SessionConfig, val changed: List<String>)
 
     val KEYS: Set<String> = setOf(
-        "preset_id", "world_book_enabled", "referenced_worldbook_ids",
-        "regex_enabled", "referenced_regex_script_ids",
-        "local_tools", "enabled_mcp_tools",
+        "preset_id", "world_book_enabled", "world_book_group_ids",
+        "regex_enabled", "regex_group_ids",
+        "local_tools",
         "knowledge_base_id", "image_model_id",
         "compress_model_id", "compress_trigger_percent", "compress_keep_percent", "compress_ratio",
         "run_mode", "flow_id",
@@ -45,11 +45,10 @@ internal object SessionConfigPatch {
 
         str("preset_id") { next.copy(presetId = it) }
         bool("world_book_enabled") { next.copy(worldBookEnabled = it) }
-        list("referenced_worldbook_ids") { next.copy(referencedWorldBookIds = it.distinct()) }
+        list("world_book_group_ids") { next.copy(worldBookGroupIds = it.distinct()) }
         bool("regex_enabled") { next.copy(regexEnabled = it) }
-        list("referenced_regex_script_ids") { next.copy(referencedRegexScriptIds = it.distinct()) }
+        list("regex_group_ids") { next.copy(regexGroupIds = it.distinct()) }
         list("local_tools") { next.copy(localTools = it.distinct()) }
-        list("enabled_mcp_tools") { next.copy(enabledMcpTools = it.distinct()) }
         str("knowledge_base_id") { next.copy(knowledgeBaseId = it) }
         str("image_model_id") { next.copy(imageModelId = it) }
         str("compress_model_id") { next.copy(compressModelId = it) }
@@ -68,11 +67,10 @@ internal object SessionConfigPatch {
     fun docOf(key: String): String = when (key) {
         "preset_id" -> "绑定预设 id（\"\" = 内置默认）"
         "world_book_enabled" -> "助手私有世界书总开关（布尔）"
-        "referenced_worldbook_ids" -> "引用的全局世界书 id 数组"
+        "world_book_group_ids" -> "世界书组 ID 列表"
         "regex_enabled" -> "助手私有正则总开关（布尔）"
-        "referenced_regex_script_ids" -> "引用的全局正则脚本 id 数组"
+        "regex_group_ids" -> "正则组 ID 列表"
         "local_tools" -> "本地工具组 id 数组（[] = 全关）"
-        "enabled_mcp_tools" -> "MCP 工具 id 数组"
         "knowledge_base_id" -> "知识库 id（\"\" = 解绑）"
         "image_model_id" -> "生图模型 id（\"\" = 解绑）"
         "compress_model_id" -> "压缩模型 id（\"\" = 未配置）"

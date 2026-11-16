@@ -4,14 +4,12 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
-// 助手（角色/人设）实体，表 `assistant`：存「角色是谁」（身份/角色卡/背景），「怎么跑」的配置住 config_snapshot。
-// model_id 为软引用（无 FK），删模型后须同事务调 AssistantDao.clearOrphanModelRefs() 清悬空引用。
+// 助手（角色/人设）实体，表 `assistant`：存「角色是谁」（身份/角色卡/背景），「怎么跑」的配置住 agent_config。
 @Entity(tableName = "assistant")
 data class AssistantEntity(
     @PrimaryKey val id: String,
     val name: String,
     val avatar: String,
-    @ColumnInfo(name = "model_id") val modelId: String?,
     // ---- 角色卡：基础六项（name 即角色名） ----
     val description: String = "",
     val personality: String = "",

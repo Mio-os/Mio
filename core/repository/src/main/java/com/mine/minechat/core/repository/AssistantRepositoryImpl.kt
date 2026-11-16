@@ -3,12 +3,10 @@ package com.mine.minechat.core.repository
 import androidx.room.withTransaction
 import com.mine.minechat.core.database.db.MineChatDatabase
 import com.mine.minechat.core.database.dao.AssistantDao
-import com.mine.minechat.core.database.dao.AssistantRefDao
-import com.mine.minechat.core.database.dao.ConfigSnapshotDao
+import com.mine.minechat.core.database.dao.AgentConfigDao
 import com.mine.minechat.core.database.entity.AssistantEntity
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AttachmentRepository
-import com.mine.minechat.core.domain.repository.ConfigRepository
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ConfigScope
 import com.mine.minechat.core.model.DEFAULT_ASSISTANT_ID
@@ -23,16 +21,12 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.withContext
 
-// 助手仓库实现：配置住 config_snapshot(scope=ASSISTANT)，读 = 实体+配置行合成，写 = 同事务两表
+// 助手仓库实现：配置住 agent_config(scope=ASSISTANT)，读 = 实体+配置行合成，写 = 同事务两表
 // 列表流是轻量摘要（不含引用 id 列表）；编辑前先 getById 拿完整对象再 upsert
 class AssistantRepositoryImpl(
     private val assistantDao: AssistantDao,
-    private val assistantRefDao: AssistantRefDao,
-    private val configDao: ConfigSnapshotDao,
-    // 全局种子：新建助手物化默认配置用
-    private val configRepo: ConfigRepository,
+    private val configDao: AgentConfigDao,
     private val db: MineChatDatabase,
     private val attachments: AttachmentRepository,
 ) : AssistantRepository {
@@ -44,57 +38,36 @@ class AssistantRepositoryImpl(
     private val shared = combine(
         assistantDao.observeAll(),
         configDao.observeByScope(ConfigScope.ASSISTANT.name),
-    ) { rows, configRows ->
-        val configs = configRows.associate { it.ownerId to it.toSessionConfig() }
-        rows.filter { it.id != SYSTEM_ASSISTANT_ID }.map { it.toDomain(config = configs[it.id]) }
+        configDao.observe(ConfigScope.GLOBAL.name, ""),
+    ) { rows, configRows, global ->
+        val configs = configRows.associateBy { it.ownerId }
+        val base = global.globalConfig()
+        rows.filter { it.id != SYSTEM_ASSISTANT_ID }.map { it.toDomain(configs[it.id]?.resolve(base)?.values ?: base.values) }
     }.stateIn(shareScope, SharingStarted.Eagerly, emptyList())
 
     override val assistants: Flow<List<Assistant>> = shared
 
-    override fun assistantsSnapshot(): List<Assistant> = shared.value.filter { it.id != SYSTEM_ASSISTANT_ID }
+    override fun assistantsSnapshot(): List<Assistant> = shared.value
 
-    // 直查库真值（绕过 Flow 的 invalidation 延迟），供「写后立读」场景；系统代理不出列表
-    override suspend fun assistantsNow(): List<Assistant> = withContext(Dispatchers.IO) {
-        val configs = configDao.listByScope(ConfigScope.ASSISTANT.name).associate { it.ownerId to it.toSessionConfig() }
-        assistantDao.getAll().filter { it.id != SYSTEM_ASSISTANT_ID }.map { it.toDomain(config = configs[it.id]) }
+    override suspend fun assistantsNow(): List<Assistant> = db.withTransaction {
+        val base = configDao.get(ConfigScope.GLOBAL.name, "").globalConfig()
+        val configs = configDao.listByScope(ConfigScope.ASSISTANT.name).associateBy { it.ownerId }
+        assistantDao.getAll().filter { it.id != SYSTEM_ASSISTANT_ID }.map {
+            it.toDomain(configs[it.id]?.resolve(base)?.values ?: base.values)
+        }
     }
 
-    override suspend fun getById(id: String): Assistant? {
-        val entity = assistantDao.getById(id) ?: return null
-        return entity.toDomain(
-            config = configDao.get(ConfigScope.ASSISTANT.name, id)?.toSessionConfig(),
-            referencedWorldBookIds = assistantRefDao.getWorldBookIds(id),
-            referencedRegexScriptIds = assistantRefDao.getRegexScriptIds(id),
-        )
+    override suspend fun getById(id: String): Assistant? = db.withTransaction {
+        assistantDao.getById(id)?.toDomain(configDao.assistantBaseline(id).values)
     }
 
     override suspend fun upsert(assistant: Assistant) {
-        // 更新时保留原排序/创建时间，只刷新更新时间；同事务内同步两张引用连接表（整组替换）。
-        val now = System.currentTimeMillis()
         db.withTransaction {
+            val now = System.currentTimeMillis()
             val existing = assistantDao.getById(assistant.id)
-            // 新建助手且带入的是出厂默认配置时，从全局种子物化；种子的 chatModelId 一并带入
-            val target = if (existing == null && assistant.toConfigPayload() == SessionConfig()) {
-                val global = configRepo.global()
-                SessionConfig.applyTo(global, assistant).let { seeded ->
-                    if (global.chatModelId.isNotBlank()) seeded.copy(modelId = global.chatModelId) else seeded
-                }
-            } else {
-                assistant
-            }
-            assistantDao.upsert(
-                target.toEntity(
-                    sortOrder = existing?.sortOrder ?: 0,
-                    createdAt = existing?.createdAt ?: now,
-                    updatedAt = now,
-                )
-            )
-            assistantRefDao.replaceWorldBookRefs(target.id, target.referencedWorldBookIds)
-            assistantRefDao.replaceRegexScriptRefs(target.id, target.referencedRegexScriptIds)
-            // 配置行：只在 payload 真变化时写（列表/模型类改动不重复写整包）
-            val payload = target.toConfigPayload().toConfigRow(ConfigScope.ASSISTANT, target.id, now)
-            val current = configDao.get(ConfigScope.ASSISTANT.name, target.id)?.payload
-            if (current != payload.payload) configDao.upsert(payload)
+            val current = if (existing == null) SessionConfig() else configDao.assistantBaseline(assistant.id).values
+            assistantDao.upsert(assistant.toEntity(existing?.sortOrder ?: 0, existing?.createdAt ?: now, now))
+            saveConfig(assistant.id, current, SessionConfig.of(assistant))
         }
     }
 
@@ -105,31 +78,45 @@ class AssistantRepositoryImpl(
         // 会话按 id 可达（AI 工具/内部调用），关系闸不能只住在 UI 菜单里
         check(id != DEFAULT_ASSISTANT_ID) { "默认助手不可删除（要改请先复制一份）" }
         // 删助手：FK 级联清掉私有世界书/正则、引用连接行与会话树；附件文件交给差集清扫
-        assistantDao.getById(id)?.let { assistantDao.delete(it) }
-        configDao.delete(ConfigScope.ASSISTANT.name, id)
+        db.withTransaction {
+            assistantDao.getById(id)?.let { assistantDao.delete(it) }
+            configDao.delete(ConfigScope.ASSISTANT.name, id)
+            configDao.deleteOrphanSessions()
+        }
         attachments.sweepOrphans()
     }
 
-    // 助手级配置行（缺行走出厂默认）
-    override suspend fun assistantConfig(id: String): SessionConfig =
-        configDao.get(ConfigScope.ASSISTANT.name, id)?.toSessionConfig() ?: SessionConfig()
+    override suspend fun assistantConfig(id: String): SessionConfig = configDao.assistantBaseline(id).values
 
-    // 助手级配置行读-改-写一跳；同值早退不落库
     override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) {
-        val current = configDao.get(ConfigScope.ASSISTANT.name, id)?.toSessionConfig() ?: SessionConfig()
-        val next = transform(current)
-        if (next == current) return
-        configDao.upsert(next.toConfigRow(ConfigScope.ASSISTANT, id, System.currentTimeMillis()))
+        db.withTransaction {
+            if (assistantDao.getById(id) == null) return@withTransaction
+            val current = configDao.assistantBaseline(id).values
+            saveConfig(id, current, transform(current))
+        }
     }
 
-    override suspend fun copy(id: String): Assistant? {
-        // 取完整源（含引用 id），副本沿用同一批全局引用；私有项不随副本深拷贝
-        val source = getById(id) ?: return null
-        val copy = source.copy(
-            id = UUID.randomUUID().toString(),
-            name = "${source.name}（副本）",
+    private suspend fun saveConfig(id: String, current: SessionConfig, next: SessionConfig) {
+        val row = configDao.get(ConfigScope.ASSISTANT.name, id) ?: configRow(ConfigScope.ASSISTANT, id)
+        val patched = row.patch(current, next)
+        if (patched != row) configDao.upsert(patched)
+    }
+
+    override suspend fun copy(id: String): Assistant? = db.withTransaction {
+        val source = assistantDao.getById(id) ?: return@withTransaction null
+        val sourceConfig = configDao.get(ConfigScope.ASSISTANT.name, id)
+        val effective = configDao.assistantBaseline(id).values
+        val newId = UUID.randomUUID().toString()
+        val now = System.currentTimeMillis()
+        val copy = source.copy(id = newId, name = source.name + "（副本）", createdAt = now, updatedAt = now)
+        val shared = effective.copy(
+            worldBookGroupIds = effective.worldBookGroupIds.filterNot { db.worldBookDao().getById(it)?.ownerAssistantId != null },
+            regexGroupIds = effective.regexGroupIds.filterNot { db.regexGroupDao().getById(it)?.ownerAssistantId != null },
         )
-        upsert(copy)
-        return copy
+        val seed = sourceConfig?.copy(ownerId = newId, updatedAt = now) ?: configRow(ConfigScope.ASSISTANT, newId)
+        val config = seed.patch(effective, shared)
+        assistantDao.upsert(copy)
+        if (sourceConfig != null || config != seed) configDao.upsert(config)
+        copy.toDomain(shared)
     }
 }

@@ -2,6 +2,9 @@ package com.mine.minechat.core.domain.repository
 
 import com.mine.minechat.core.model.RegexScript
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 
 // 正则脚本仓库接口（实现在 core/repository）：单表存全局 / 助手私有 / 预设内置三类正则
 interface RegexRepository {
@@ -28,6 +31,14 @@ interface RegexRepository {
 
     // 某助手全部私有正则（一次性），组装用
     suspend fun getPrivateForAssistant(assistantId: String): List<RegexScript>
+
+    fun observeByGroups(groupIds: List<String>, assistantId: String?): Flow<List<RegexScript>> =
+        if (groupIds.isEmpty()) flowOf(emptyList()) else combine(groupIds.distinct().map(::observeByGroup)) { groups ->
+            groups.flatMap { group -> group.filter { it.ownerAssistantId == null || it.ownerAssistantId == assistantId } }
+        }
+
+    suspend fun getByGroups(groupIds: List<String>, assistantId: String?): List<RegexScript> =
+        observeByGroups(groupIds, assistantId).first()
 
     // 新增或更新（按 id 覆盖）
     suspend fun upsert(script: RegexScript)

@@ -25,6 +25,7 @@ internal fun ModelInfo.toEntity() = ModelEntity(
     contextTokens = contextTokens,
     temperature = temperature,
     topP = topP,
+    maxOutputTokens = maxOutputTokens,
     thinkingConfig = thinking?.let { thinkingJson.encodeToString(ThinkingConfig.serializer(), it) }.orEmpty(),
     capabilityConfig = capabilityConfig,
     enabled = true,
@@ -42,6 +43,7 @@ internal fun ModelEntity.toDomain(providerName: String) = ModelInfo(
     contextTokens = contextTokens,
     temperature = temperature,
     topP = topP,
+    maxOutputTokens = maxOutputTokens,
     thinking = thinkingConfig.toThinkingConfig(),
     capabilityConfig = capabilityConfig,
 )

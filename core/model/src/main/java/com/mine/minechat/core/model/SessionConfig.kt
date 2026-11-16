@@ -2,18 +2,17 @@ package com.mine.minechat.core.model
 
 import kotlinx.serialization.Serializable
 
-// 会话配置快照：会话首次落库时读助手当时值整包合成并冻结，组装只读本快照；死引用按未绑定处理
+// 应用与运行层读取的生效配置值。会话仓库从出生基线与当前覆盖解析本对象。
 @Serializable
 data class SessionConfig(
     // 本地工具勾组 / MCP server 勾选
     val localTools: List<String> = emptyList(),
-    val enabledMcpTools: List<String> = emptyList(),
     // ---- 绑定四件（预设 + 世界书 + 正则） ----
     val presetId: String = "",
     val worldBookEnabled: Boolean = true,
-    val referencedWorldBookIds: List<String> = emptyList(),
+    val worldBookGroupIds: List<String> = emptyList(),
     val regexEnabled: Boolean = true,
-    val referencedRegexScriptIds: List<String> = emptyList(),
+    val regexGroupIds: List<String> = emptyList(),
     // ---- 压缩四件（快照后互不相扰） ----
     val compressModelId: String = "",
     val compressTriggerPercent: Int = COMPRESS_TRIGGER_PERCENT_OFF,
@@ -24,7 +23,7 @@ data class SessionConfig(
     val knowledgeBaseId: String = "",
     val workenvId: String = "",
     val imageModelId: String = "",
-    // 全局默认聊天模型：只在 GLOBAL 种子里有语义，新建助手物化时带进 assistant.modelId
+    // 当前层配置生效后的聊天模型引用。
     val chatModelId: String = "",
     // ---- 流程编排：执行模式路由 + 流程图软引用；runMode 永不从 flowId 推导 ----
     // 执行模式（Run 的执行器路由；本会话冻结值）
@@ -41,13 +40,13 @@ data class SessionConfig(
     companion object {
         // 新建助手从全局种子物化：配置键整体覆盖助手，身份与内容字段原样不动
         fun applyTo(config: SessionConfig, assistant: Assistant): Assistant = assistant.copy(
+            modelId = config.chatModelId,
             localTools = config.localTools,
-            enabledMcpTools = config.enabledMcpTools,
             presetId = config.presetId,
             worldBookEnabled = config.worldBookEnabled,
-            referencedWorldBookIds = config.referencedWorldBookIds,
+            worldBookGroupIds = config.worldBookGroupIds,
             regexEnabled = config.regexEnabled,
-            referencedRegexScriptIds = config.referencedRegexScriptIds,
+            regexGroupIds = config.regexGroupIds,
             compressModelId = config.compressModelId,
             compressTriggerPercent = config.compressTriggerPercent,
             compressKeepPercent = config.compressKeepPercent,
@@ -61,13 +60,13 @@ data class SessionConfig(
 
         // 创建定型唯一入口：读助手当时值整包合成，只在会话建行时调用一次
         fun of(a: Assistant): SessionConfig = SessionConfig(
+            chatModelId = a.modelId,
             localTools = a.localTools,
-            enabledMcpTools = a.enabledMcpTools,
             presetId = a.presetId,
             worldBookEnabled = a.worldBookEnabled,
-            referencedWorldBookIds = a.referencedWorldBookIds,
+            worldBookGroupIds = a.worldBookGroupIds,
             regexEnabled = a.regexEnabled,
-            referencedRegexScriptIds = a.referencedRegexScriptIds,
+            regexGroupIds = a.regexGroupIds,
             compressModelId = a.compressModelId,
             compressTriggerPercent = a.compressTriggerPercent,
             compressKeepPercent = a.compressKeepPercent,
@@ -80,3 +79,5 @@ data class SessionConfig(
         )
     }
 }
+
+fun List<String>.toggleGroupBinding(id: String): List<String> = if (id in this) this - id else this + id

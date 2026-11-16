@@ -48,7 +48,10 @@ internal class LayoutAssistantRepository(seed: List<Assistant> = emptyList()) : 
     }
 
     override suspend fun assistantConfig(id: String): SessionConfig = SessionConfig()
-    override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
+    override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) {
+        val current = getById(id) ?: return
+        upsert(SessionConfig.applyTo(transform(SessionConfig.of(current)), current))
+    }
 }
 
 // 模型仓库：恒空（胶囊走「未选择」分支）。

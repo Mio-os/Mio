@@ -19,10 +19,11 @@ class AssistantCardImport(
         val newId = UUID.randomUUID().toString()
         assistantRepo.upsert(AssistantCardMapper.fromCard(card.fields, id = newId, modelId = modelId))
         val book = card.book
+        val bookId = UUID.randomUUID().toString()
         if (book != null && book.entries.isNotEmpty()) {
             worldBookRepo.upsert(
                 WorldBook(
-                    id = UUID.randomUUID().toString(),
+                    id = bookId,
                     name = book.name,
                     ownerAssistantId = newId,
                     enabled = true,
@@ -32,6 +33,15 @@ class AssistantCardImport(
         }
         card.regexScripts.forEach { script ->
             regexRepo.upsert(script.copy(id = UUID.randomUUID().toString(), ownerAssistantId = newId))
+        }
+        val privateRegexGroups = regexRepo.getPrivateForAssistant(newId).mapNotNull { it.groupId }.distinct()
+        val hasBook = book != null && book.entries.isNotEmpty()
+        if (hasBook || privateRegexGroups.isNotEmpty()) assistantRepo.updateAssistantConfig(newId) { config ->
+            config.copy(
+                worldBookGroupIds = if (hasBook) (config.worldBookGroupIds + bookId).distinct()
+                    else config.worldBookGroupIds,
+                regexGroupIds = (config.regexGroupIds + privateRegexGroups).distinct(),
+            )
         }
         return newId
     }

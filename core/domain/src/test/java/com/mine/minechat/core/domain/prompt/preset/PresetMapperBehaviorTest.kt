@@ -1,7 +1,6 @@
 package com.mine.minechat.core.domain.prompt.preset
 
 import com.mine.minechat.core.domain.prompt.regex.StRegexMapper
-import com.mine.minechat.core.model.PresetModelParams
 import com.mine.minechat.core.model.RegexPlacement
 import com.mine.minechat.core.model.RegexScript
 import com.mine.minechat.core.model.TavernPreset
@@ -129,13 +128,11 @@ class PresetMapperBehaviorTest {
         assertEquals(4, e.injectionPosition)
         assertEquals(2, e.injectionDepth)
         assertEquals(50, e.injectionOrder)
-        assertEquals(listOf("触发词甲"), e.injectionTrigger)
         assertTrue(e.forbidOverrides && e.systemPrompt && e.marker)
     }
 
     @Test
-    fun `template and utility keys dropped while sampling keys map`() {
-        // B 方案：格式模板/实用提示词 12 键不建模即弃；采样与 squash 照常；裁剪面键（seed/n/stop…）不建模即弃。
+    fun `legacy preset request keys are ignored`() {
         val json = stJson("""
             {"temperature":0.7,"wi_format":"W{0}","squash_system_messages":true,
              "description_format":"D{{description}}","persona_format":"P{{persona}}",
@@ -147,9 +144,7 @@ class PresetMapperBehaviorTest {
              "names_behavior":2,"continue_prefill":true,
              "function_calling":true,"media_inlining":true}
         """)
-        val p = StPresetMapper.map(json, "pt").modelParams
-        assertEquals(0.7, p.temperature)
-        assertTrue(p.squashSystemMessages == true)
+        assertEquals(StPresetMapper.map(stJson("{}"), "pt"), StPresetMapper.map(json, "pt"))
     }
 
     @Test
@@ -182,7 +177,6 @@ class PresetMapperBehaviorTest {
     fun `export skips dropped template keys and round trips built-in regex`() {
         val preset = TavernPreset(
             id = "x", name = "浴室",
-            modelParams = PresetModelParams(temperature = 1.0),
         )
         val regex = listOf(
             RegexScript(
@@ -202,7 +196,8 @@ class PresetMapperBehaviorTest {
         assertEquals(listOf(RegexPlacement.AI_OUTPUT), back.placement)
         // 无内置正则 → 不写 extensions；采样键往返
         assertFalse(StPresetExporter.toJson(preset).containsKey("extensions"))
-        assertEquals(1.0, StPresetMapper.map(json, "x2").modelParams.temperature)
+        assertFalse(json.containsKey("temperature"))
+        assertFalse(json.containsKey("squash_system_messages"))
     }
 
     // 身份面 ST 对齐：prompts[] 只写 identifier（ST 按其索引，不发明 id 键）；

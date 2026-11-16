@@ -131,19 +131,14 @@ class ChatPromptAssembler(
         val knowledgeMacro = if (beforeRunKnowledge != null && cfg.knowledgeBaseId.isNotBlank() && knowledgeQuery.isNotBlank()) {
             PresetTextSlot.place(placedPreset, "knowledge_retrieval")
         } else null
-        // 零引用：世界书/正则开关与引用全读会话快照 cfg；私有书按 owner id 查（死引用读时过滤）
-        val characterBooks = if (cfg.worldBookEnabled) {
-            worldBookRepo.getPrivateForAssistant(assistant.id)
-        } else {
-            emptyList()
-        }
-        val globalBooks = worldBookRepo.getByIds(cfg.referencedWorldBookIds)
-
-        val regexScripts = buildList {
-            if (cfg.regexEnabled) addAll(regexRepo.getPrivateForAssistant(assistant.id))
-            addAll(regexRepo.getByPreset(preset.id))
-            addAll(regexRepo.getByIds(cfg.referencedRegexScriptIds))
-        }
+        val books = if (cfg.worldBookEnabled) {
+            worldBookRepo.getByIds(cfg.worldBookGroupIds.distinct())
+                .filter { it.ownerAssistantId == null || it.ownerAssistantId == assistant.id }
+        } else emptyList()
+        val (characterBooks, globalBooks) = books.partition { it.ownerAssistantId != null }
+        val regexScripts = if (cfg.regexEnabled) {
+            regexRepo.getByGroups(cfg.regexGroupIds + preset.regexGroupIds, assistant.id)
+        } else emptyList()
 
         val result = PromptBuilder.build(
             card = cardOf(assistant),
@@ -158,8 +153,7 @@ class ChatPromptAssembler(
             knowledgeMacro.expand(result.messages) { beforeRunKnowledge(cfg.knowledgeBaseId, knowledgeQuery) }
         } else result.messages
         val withStory = storyMacro?.expand(messages) {
-            if (storyAction == null) "" else listOf(storyAction.prompt, StorySceneMemory.context(history, knowledgeQuery))
-                .filter { it.isNotBlank() }.joinToString("\n\n")
+            if (storyAction == null) "" else StorySceneMemory.context(history, knowledgeQuery)
         } ?: messages
         val mapped = ChatInputMapper.toPromptMessages(withStory, images).map { message ->
             if (message.toolName == "skill" && message.texts.any { it.startsWith(PROJECT_SKILL_RESULT_PREFIX) }) {

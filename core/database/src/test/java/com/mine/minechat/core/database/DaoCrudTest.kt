@@ -3,7 +3,7 @@ package com.mine.minechat.core.database
 import androidx.room.Room
 import com.mine.minechat.core.database.db.MineChatDatabase
 import com.mine.minechat.core.database.entity.AssistantEntity
-import com.mine.minechat.core.database.entity.ConfigSnapshotEntity
+import com.mine.minechat.core.database.entity.AgentConfigEntity
 import com.mine.minechat.core.database.entity.McpServerEntity
 import com.mine.minechat.core.database.entity.ModelEntity
 import com.mine.minechat.core.database.entity.PresetEntity
@@ -47,7 +47,7 @@ class DaoCrudTest {
     }
 
     private fun assistant(id: String, sort: Int = 0) = AssistantEntity(
-        id = id, name = id, avatar = "", modelId = null, sortOrder = sort,
+        id = id, name = id, avatar = "", sortOrder = sort,
     )
 
     private fun provider(id: String, sort: Int = 0) = ProviderEntity(
@@ -77,7 +77,11 @@ class DaoCrudTest {
     fun `model 按 provider 查按 wire 反查与计数`() = runBlocking {
         db.providerDao().upsert(provider("p1"))
         db.modelDao().upsert(model("mB", "p1", display = "A", wire = "wire-b"))
-        db.modelDao().upsert(model("mA", "p1", display = "B", wire = "wire-a"))
+        val mA = model("mA", "p1", display = "B", wire = "wire-a")
+        db.modelDao().upsert(mA.copy(maxOutputTokens = 4096))
+        assertEquals(4096, db.modelDao().getById("mA")?.maxOutputTokens)
+        db.modelDao().upsert(mA)
+        assertNull(db.modelDao().getById("mA")?.maxOutputTokens)
 
         assertEquals(listOf("mB", "mA"), db.modelDao().getByProvider("p1").map { it.id })
         assertEquals("mB", db.modelDao().findIdByWire("p1", "wire-b"))
@@ -145,38 +149,79 @@ class DaoCrudTest {
         )
 
         assertEquals(2, db.regexGroupDao().countScripts("g1"))
-        db.regexScriptDao().deleteByGroupId("g1")
+        db.regexGroupDao().deleteById("g1")
         assertEquals(0, db.regexGroupDao().countScripts("g1"))
+        assertNull(db.regexScriptDao().getById("s1"))
     }
 
     @Test
-    fun `assistant 世界书引用替换保序`() = runBlocking {
+    fun v57SchemaHasOnlyTheExpectedBusinessTables() {
+        val expected = setOf(
+            "provider", "model", "assistant", "session", "agent_config", "message", "message_part", "mcp_server",
+            "presets", "preset_entries", "world_books", "world_book_entries", "regex_scripts", "regex_groups",
+            "flow", "automation_tasks", "automation_runs", "automation_round_cursors",
+        )
+        val database = db.openHelper.writableDatabase
+        val tables = database.query("SELECT name FROM sqlite_master WHERE type = 'table'").use { cursor ->
+            buildSet { while (cursor.moveToNext()) add(cursor.getString(0)) }
+        } - setOf("android_metadata", "room_master_table", "sqlite_sequence")
+        assertEquals(expected, tables)
+        val agentColumns = database.query("PRAGMA table_info(agent_config)").use { cursor ->
+            buildSet { while (cursor.moveToNext()) add(cursor.getString(1)) }
+        }
+        assertEquals(setOf("scope", "owner_id", "overrides_json", "baseline_json", "baseline_source_json", "schema_ver", "updated_at"), agentColumns)
+    }
+
+    @Test
+    fun regexGroupsPreserveGroupOrderAndPrivateBoundaries() = runBlocking {
         db.assistantDao().upsert(assistant("a1"))
-        db.worldBookDao().upsert(WorldBookEntity(id = "w1", name = "一"))
-        db.worldBookDao().upsert(WorldBookEntity(id = "w2", name = "二"))
-
-        db.assistantRefDao().replaceWorldBookRefs("a1", listOf("w2", "w1"))
-        assertEquals(listOf("w2", "w1"), db.assistantRefDao().getWorldBookIds("a1"))
-
-        db.assistantRefDao().replaceWorldBookRefs("a1", listOf("w1"))
-        assertEquals(listOf("w1"), db.assistantRefDao().getWorldBookIds("a1"))
+        db.regexGroupDao().upsert(RegexGroupEntity("shared", "共享"))
+        db.regexGroupDao().upsert(RegexGroupEntity("private", "私有", "a1"))
+        runCatching { db.regexGroupDao().upsert(RegexGroupEntity("another-private", "重复", "a1")) }
+        assertNull(db.regexGroupDao().getById("another-private"))
+        db.regexScriptDao().upsert(RegexScriptEntity("two", "二", "shared", 2, findRegex = "2"))
+        db.regexScriptDao().upsert(RegexScriptEntity("one", "一", "shared", 1, findRegex = "1"))
+        db.regexScriptDao().upsert(RegexScriptEntity("secret", "私有", "private", 0, findRegex = "secret"))
+        assertEquals(listOf("one", "two"), db.regexScriptDao().getByGroups(listOf("shared", "private"), "other").map { it.id })
+        assertEquals(listOf("secret", "one", "two"), db.regexScriptDao().getByGroups(listOf("shared", "private"), "a1").map { it.id })
+        db.assistantDao().delete(assistant("a1"))
+        assertNull(db.regexGroupDao().getById("private"))
+        assertNull(db.regexScriptDao().getById("secret"))
     }
 
     @Test
-    fun `config_snapshot 按 scope 读写删`() = runBlocking {
-        db.configSnapshotDao().upsert(
-            ConfigSnapshotEntity(id = "c1", scope = "SESSION", ownerId = "s1", payload = "{}"),
+    fun `agent_config 按 scope 读写删`() = runBlocking {
+        db.agentConfigDao().upsert(
+            AgentConfigEntity(scope = "SESSION", ownerId = "s1"),
         )
-        db.configSnapshotDao().upsert(
-            ConfigSnapshotEntity(id = "c2", scope = "SESSION", ownerId = "s2", payload = "{}"),
+        db.agentConfigDao().upsert(
+            AgentConfigEntity(scope = "SESSION", ownerId = "s2"),
         )
 
-        assertNotNull(db.configSnapshotDao().get("SESSION", "s1"))
-        assertEquals(2, db.configSnapshotDao().listByScope("SESSION").size)
+        assertNotNull(db.agentConfigDao().get("SESSION", "s1"))
+        assertEquals(2, db.agentConfigDao().listByScope("SESSION").size)
 
-        db.configSnapshotDao().delete("SESSION", "s1")
-        assertNull(db.configSnapshotDao().get("SESSION", "s1"))
-        assertEquals(1, db.configSnapshotDao().listByScope("SESSION").size)
+        db.agentConfigDao().delete("SESSION", "s1")
+        assertNull(db.agentConfigDao().get("SESSION", "s1"))
+        assertEquals(1, db.agentConfigDao().listByScope("SESSION").size)
+    }
+
+    @Test
+    fun cursorIsScopedToItsTaskAndSession() = runBlocking {
+        db.assistantDao().upsert(assistant("a1"))
+        db.sessionDao().upsert(com.mine.minechat.core.database.entity.SessionEntity("s1", "a1", "会话"))
+        db.automationTaskDao().upsert(com.mine.minechat.core.database.entity.AutomationTaskEntity(
+            id = "t1", title = "任务", kind = "USER", enabled = true, triggersJson = "{}",
+            anchorType = "GLOBAL", anchorId = "", execution = "CHILD", recurring = true,
+            maxRuns = null, createdAt = 10, updatedAt = 10, nextFireAt = null, lastRunAt = null,
+            runCount = 0, consecutiveMisses = 0,
+        ))
+        val cursorDao = db.automationRoundCursorDao()
+        cursorDao.upsert(com.mine.minechat.core.database.entity.AutomationRoundCursorEntity("t1", "s1", 15))
+        cursorDao.upsert(com.mine.minechat.core.database.entity.AutomationRoundCursorEntity("t1", "s1", 20))
+        assertEquals(20L, cursorDao.lastClaimed("t1", "s1"))
+        db.sessionDao().deleteById("s1")
+        assertNull(cursorDao.lastClaimed("t1", "s1"))
     }
 
     @Test

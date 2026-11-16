@@ -6,7 +6,6 @@ import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.domain.tool.ToolCallContext
 import com.mine.minechat.core.model.BUILTIN_PRESET_IDS
 import com.mine.minechat.core.model.PresetEntry
-import com.mine.minechat.core.model.PresetModelParams
 import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
@@ -111,7 +110,7 @@ class PresetCreateTool(private val deps: AppConfigDeps) : Tool {
         val created = if (copyFrom != null) {
             val src = deps.presets.getById(copyFrom)
                 ?: return ToolResultContent("❌ 源预设不存在（$copyFrom）。", isError = true)
-            src.copy(id = newId, name = name)
+            src.copy(id = newId, name = name, regexGroupIds = emptyList())
         } else {
             DefaultPresetFactory.create().copy(id = newId, name = name)
         }
@@ -133,9 +132,7 @@ class PresetCreateTool(private val deps: AppConfigDeps) : Tool {
 class PresetUpdateTool(private val deps: AppConfigDeps) : Tool {
     override val definition = ToolDefinition(
         name = "preset_update",
-        description = "改预设头：name / 采样参数（PresetModelParams 11 键全表：temperature、top_p、top_k、top_a、" +
-            "min_p、repetition_penalty、frequency_penalty、presence_penalty、openai_max_tokens、stream、squash_system_messages）。" +
-            "内置预设同样可改（与 UI 一致；但启动自愈可能纠正 genUi 条目与名称）。",
+        description = "修改预设名称与正则组绑定。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -143,17 +140,10 @@ class PresetUpdateTool(private val deps: AppConfigDeps) : Tool {
                 buildJsonObject {
                     put("preset_id", buildJsonObject { put("type", "string"); put("description", "预设 id") })
                     put("name", buildJsonObject { put("type", "string"); put("description", "新名称") })
-                    put("temperature", buildJsonObject { put("type", "number"); put("description", "0..2") })
-                    put("top_p", buildJsonObject { put("type", "number"); put("description", "0..1") })
-                    put("top_k", buildJsonObject { put("type", "integer"); put("description", "采样 top_k") })
-                    put("top_a", buildJsonObject { put("type", "number"); put("description", "采样 top_a") })
-                    put("min_p", buildJsonObject { put("type", "number"); put("description", "采样 min_p") })
-                    put("repetition_penalty", buildJsonObject { put("type", "number"); put("description", "重复惩罚") })
-                    put("frequency_penalty", buildJsonObject { put("type", "number"); put("description", "频率惩罚") })
-                    put("presence_penalty", buildJsonObject { put("type", "number"); put("description", "存在惩罚") })
-                    put("openai_max_tokens", buildJsonObject { put("type", "integer"); put("description", "回复 token 上限") })
-                    put("stream", buildJsonObject { put("type", "boolean"); put("description", "是否流式") })
-                    put("squash_system_messages", buildJsonObject { put("type", "boolean"); put("description", "是否合并 system 消息") })
+                    put("regex_group_ids", buildJsonObject {
+                        put("type", "array")
+                        put("items", buildJsonObject { put("type", "string") })
+                    })
                 },
             )
             put("required", buildJsonArray { add("preset_id") })
@@ -166,26 +156,15 @@ class PresetUpdateTool(private val deps: AppConfigDeps) : Tool {
         val id = arguments.strOrNull("preset_id") ?: return ToolResultContent("❌ 缺少 preset_id。", isError = true)
         val preset = deps.presets.getById(id) ?: return ToolResultContent("❌ 预设不存在（$id）。", isError = true)
         val name = arguments.strOrNull("name")
-        val p = preset.modelParams
-        val params = p.copy(
-            temperature = arguments.doubleOrNull("temperature") ?: p.temperature,
-            topP = arguments.doubleOrNull("top_p") ?: p.topP,
-            topK = arguments.intOrNull("top_k") ?: p.topK,
-            topA = arguments.doubleOrNull("top_a") ?: p.topA,
-            minP = arguments.doubleOrNull("min_p") ?: p.minP,
-            repetitionPenalty = arguments.doubleOrNull("repetition_penalty") ?: p.repetitionPenalty,
-            frequencyPenalty = arguments.doubleOrNull("frequency_penalty") ?: p.frequencyPenalty,
-            presencePenalty = arguments.doubleOrNull("presence_penalty") ?: p.presencePenalty,
-            maxTokens = arguments.intOrNull("openai_max_tokens") ?: p.maxTokens,
-            stream = arguments.boolOrNull("stream") ?: p.stream,
-            squashSystemMessages = arguments.boolOrNull("squash_system_messages") ?: p.squashSystemMessages,
-        )
-        if (name == null && params == p) return ToolResultContent("❌ 没有可应用的字段。", isError = true)
-        val next = preset.copy(name = name?.trim() ?: preset.name, modelParams = params)
-        val touched = buildList {
-            if (name != null) add("name")
-            if (params != p) add("采样参数")
-        }.joinToString(", ")
+        val groups = (arguments["regex_group_ids"] as? kotlinx.serialization.json.JsonArray)
+            ?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { value -> value.isString }?.content }
+            ?.distinct()
+        if (name == null && groups == null) return ToolResultContent("❌ 没有可应用的字段。", isError = true)
+        if (groups?.any { deps.regexGroups.getById(it)?.let { group -> group.ownerAssistantId == null } != true } == true) {
+            return ToolResultContent("❌ 预设只能关联现有的共享正则组。", isError = true)
+        }
+        val next = preset.copy(name = name ?: preset.name, regexGroupIds = groups ?: preset.regexGroupIds)
+        val touched = listOfNotNull("name".takeIf { name != null }, "regex_group_ids".takeIf { groups != null }).joinToString()
         return runCatching { deps.presets.upsert(next) }.fold(
             onSuccess = { ToolResultContent("✅ 已写入预设 ${next.id}（${next.name}）：$touched。下一个请求起生效。") },
             onFailure = { ToolResultContent("❌ 写入失败：${it.message}", isError = true) },

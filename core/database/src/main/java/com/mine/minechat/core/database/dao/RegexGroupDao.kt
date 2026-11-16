@@ -32,6 +32,9 @@ interface RegexGroupDao {
     @Query("SELECT * FROM regex_groups WHERE id = :id")
     suspend fun getById(id: String): RegexGroupEntity?
 
+    @Query("SELECT * FROM regex_groups WHERE owner_assistant_id = :assistantId")
+    suspend fun getByOwner(assistantId: String): RegexGroupEntity?
+
     @Upsert
     suspend fun upsert(group: RegexGroupEntity)
 

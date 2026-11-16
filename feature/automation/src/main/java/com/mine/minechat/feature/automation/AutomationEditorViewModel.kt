@@ -54,7 +54,7 @@ class AutomationEditorViewModel(
 ) : ViewModel() {
 
     private var draftInitialized = false
-    internal var draft by mutableStateOf(AutomationTask("", "", "", anchorType = "GLOBAL", anchorId = ""))
+    internal var draft by mutableStateOf(AutomationTask("", "", anchorType = "GLOBAL", anchorId = ""))
     internal var draftName by mutableStateOf("")
     internal var draftExecutionSelected by mutableStateOf(false)
     internal var draftTriggers by mutableStateOf(formStateOf(emptyList()))
@@ -64,7 +64,7 @@ class AutomationEditorViewModel(
         draftInitialized = true
         draft = existing?.let { if (it.presetBindingRequired) it.copy(presetId = "") else it }
             ?: AutomationTask(
-                id = "", title = "", prompt = "",
+                id = "", title = "",
                 anchorType = if (anchorSessionId == null) "" else "SESSION",
                 anchorId = anchorSessionId.orEmpty(),
             )
@@ -188,7 +188,7 @@ class AutomationEditorViewModel(
                 onMissingTarget()
                 return@launch
             }
-            val config = AutomationTask("", title, "", anchorType = if (anchorSessionId != null) "SESSION" else anchorType,
+            val config = AutomationTask("", title, anchorType = if (anchorSessionId != null) "SESSION" else anchorType,
                 anchorId = anchorId, execution = execution, triggers = triggers, presetId = presetId,
                 position = position, returnResult = returnResult)
             if (presetRepo.getById(presetId) == null || !config.isSupportedSetup()) {
@@ -200,7 +200,6 @@ class AutomationEditorViewModel(
                     AutomationTask(
                         id = "task-${UUID.randomUUID()}",
                         title = title,
-                        prompt = "",
                         kind = AutomationKind.USER,
                         position = position,
                         returnResult = returnResult,

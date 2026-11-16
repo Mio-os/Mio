@@ -5,7 +5,6 @@ import com.mine.minechat.core.datastore.di.dataStoreModule
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AttachmentRepository
 import com.mine.minechat.core.domain.repository.AutomationRepository
-import com.mine.minechat.core.datastore.AutomationRoundsStore
 import com.mine.minechat.core.domain.repository.ConfigRepository
 import com.mine.minechat.core.domain.repository.FlowRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
@@ -82,8 +81,8 @@ val repositoryModule = module {
     // 删提供商/删模型都要同事务清助手侧悬空软引用 ⇒ 都吃 assistantDao + 事务边界
     single<ProviderRepository> { ProviderRepositoryImpl(get(), get(), RoomTransactionRunner(get()), get()) }
     single<ModelRepository> { ModelRepositoryImpl(get(), get(), get(), RoomTransactionRunner(get())) }
-    single<AssistantRepository> { AssistantRepositoryImpl(get(), get(), get(), get(), get(), get()) }
-    single<ConfigRepository> { ConfigRepositoryImpl(configDao = get()) }
+    single<AssistantRepository> { AssistantRepositoryImpl(get(), get(), get(), get()) }
+    single<ConfigRepository> { ConfigRepositoryImpl(get(), RoomTransactionRunner(get())) }
     single<com.mine.minechat.core.domain.tool.SessionPermissionStore> {
         com.mine.minechat.core.repository.SessionPermissionStoreImpl(get())
     }
@@ -102,7 +101,7 @@ val repositoryModule = module {
     single<PresetRepository> { PresetRepositoryImpl(get(), get()) }
     single<WorldBookRepository> { WorldBookRepositoryImpl(get(), get()) }
     single<RegexRepository> { RegexRepositoryImpl(get(), get()) }
-    single<RegexGroupRepository> { RegexGroupRepositoryImpl(get(), get(), get()) }
+    single<RegexGroupRepository> { RegexGroupRepositoryImpl(get()) }
     // 语音配置列表（TTS/ASR 两页签；存储 = provider + model，密钥只在 provider.api_key）
     single<VoiceProfilesRepository> {
         VoiceProfilesRepositoryImpl(get(), get(), get(), RoomTransactionRunner(get()))
@@ -121,5 +120,5 @@ val repositoryModule = module {
         )
     }
     // 自动化任务仓库（2026-11-07）：任务 CRUD + run 历史 + TTL 清扫
-    single<AutomationRepository> { AutomationRepositoryImpl(get(), get(), AutomationRoundsStore(androidContext())) }
+    single<AutomationRepository> { AutomationRepositoryImpl(get(), get(), get(), get(), get(), get(), RoomTransactionRunner(get())) }
 }

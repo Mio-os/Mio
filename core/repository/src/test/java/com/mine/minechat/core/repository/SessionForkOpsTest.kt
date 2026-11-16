@@ -1,8 +1,8 @@
 package com.mine.minechat.core.repository
 
-import com.mine.minechat.core.database.dao.ConfigSnapshotDao
+import com.mine.minechat.core.database.dao.AgentConfigDao
 import com.mine.minechat.core.database.dao.SessionDao
-import com.mine.minechat.core.database.entity.ConfigSnapshotEntity
+import com.mine.minechat.core.database.entity.AgentConfigEntity
 import com.mine.minechat.core.database.entity.MessageEntity
 import com.mine.minechat.core.database.entity.MessagePartEntity
 import com.mine.minechat.core.database.entity.SessionEntity
@@ -49,20 +49,22 @@ class SessionForkOpsTest {
         override suspend fun mainSessionIds(): List<String> = error("unused")
     }
 
-    // 最小 ConfigSnapshotDao 假件：branchAll 只消费 get/upsert。
-    private class FakeConfigDao : ConfigSnapshotDao {
-        val rows = mutableListOf<ConfigSnapshotEntity>()
-        override suspend fun get(scope: String, ownerId: String): ConfigSnapshotEntity? =
+    // 最小 AgentConfigDao 假件：branchAll 只消费 get/upsert。
+    private class FakeConfigDao : AgentConfigDao {
+        val rows = mutableListOf<AgentConfigEntity>()
+        override suspend fun get(scope: String, ownerId: String): AgentConfigEntity? =
             rows.firstOrNull { it.scope == scope && it.ownerId == ownerId }
-        override suspend fun upsert(entity: ConfigSnapshotEntity) {
-            rows.removeAll { it.id == entity.id }
+        override suspend fun upsert(entity: AgentConfigEntity) {
+            rows.removeAll { it.scope == entity.scope && it.ownerId == entity.ownerId }
             rows.add(entity)
         }
-        override fun observe(scope: String, ownerId: String): Flow<ConfigSnapshotEntity?> = error("unused")
-        override suspend fun listByScope(scope: String): List<ConfigSnapshotEntity> = error("unused")
-        override fun observeByScope(scope: String): Flow<List<ConfigSnapshotEntity>> = error("unused")
+        override fun observe(scope: String, ownerId: String): Flow<AgentConfigEntity?> = error("unused")
+        override suspend fun listByScope(scope: String): List<AgentConfigEntity> = error("unused")
+        override fun observeByScope(scope: String): Flow<List<AgentConfigEntity>> = error("unused")
         override suspend fun delete(scope: String, ownerId: String) = error("unused")
         override suspend fun deleteByIds(scope: String, ownerIds: List<String>) = error("unused")
+        override suspend fun deleteOrphanSessions() = error("unused")
+        override suspend fun deleteOrphanTasks() = error("unused")
     }
 
     private fun message(id: String, parent: String?, session: String = "s1", createdAt: Long = 0, group: String? = id) =
@@ -78,15 +80,52 @@ class SessionForkOpsTest {
         )
 
     @Test
+    fun sessionWritesSeparateBaselineAndWorkspaceState() = runBlocking {
+        val sessions = FakeSessionDao()
+        val configs = FakeConfigDao()
+        val repo = SessionRepositoryImpl(
+            sessions, configs,
+            object : com.mine.minechat.core.domain.repository.AttachmentRepository {
+                override suspend fun sweepOrphans(keepYoungerThanMs: Long): Int = error("unused")
+            },
+            object : TransactionRunner {
+                override suspend fun <R> run(block: suspend () -> R): R = block()
+            },
+        )
+        configs.upsert(AgentConfigEntity("GLOBAL", "", overridesJson = """{"presetId":"at-birth","chatModelId":"m1"}"""))
+        val session = com.mine.minechat.core.model.ChatSession(id = "s1", title = "", assistantId = "a1")
+        repo.upsert(session)
+        val baseline = configs.get("SESSION", "s1")!!.baselineJson
+
+        configs.upsert(AgentConfigEntity("GLOBAL", "", overridesJson = """{"presetId":"later","chatModelId":"m2"}"""))
+        assertEquals("at-birth", repo.getById("s1")?.config?.presetId)
+        repo.updateConfig("s1") {
+            checkNotNull(it).copy(presetId = "", workspaceCwd = "/workspace/new", workspaceBindingId = "binding")
+        }
+        val saved = checkNotNull(repo.getById("s1"))
+        assertEquals("m1", saved.modelId)
+        assertEquals("", saved.config?.presetId)
+        assertEquals("/workspace/new", saved.config?.workspaceCwd)
+        assertEquals("binding", sessions.getById("s1")?.workspaceBindingId)
+        assertEquals(baseline, configs.get("SESSION", "s1")?.baselineJson)
+        assertEquals("""{"presetId":null}""", configs.get("SESSION", "s1")?.overridesJson)
+
+        repo.upsert(saved.copy(modelId = "m3", config = null))
+        assertEquals("m3", repo.getById("s1")?.modelId)
+        assertEquals("/workspace/new", repo.getById("s1")?.config?.workspaceCwd)
+    }
+
+    @Test
     fun `branch 全量拷贝重铸 id 且 parent 与版本组成对改写`() = runBlocking {
         val sessions = FakeSessionDao().apply {
-            rows += SessionEntity(id = "s1", assistantId = "a1", title = "源会话", modelId = null, pinned = true)
+            rows += SessionEntity(id = "s1", assistantId = "a1", title = "源会话", pinned = true)
         }
         val configs = FakeConfigDao().apply {
-            rows += ConfigSnapshotEntity(
-                id = "SESSION:s1", scope = "SESSION", ownerId = "s1",
-                payload = """{"presetId":"p1"}""", updatedAt = 1,
-            )
+            rows += configRow(com.mine.minechat.core.model.ConfigScope.SESSION, "s1").freeze(
+                com.mine.minechat.core.domain.session.AgentConfigResolver.builtin,
+                com.mine.minechat.core.model.AgentConfigSource(com.mine.minechat.core.model.AgentConfigScope.ASSISTANT, "a1"),
+                1,
+            ).patch(com.mine.minechat.core.model.SessionConfig(), com.mine.minechat.core.model.SessionConfig(presetId = "p1"))
         }
         val messages = FakeMessageDao().apply {
             // 三行链 + 首行双版本（同组两行）
@@ -126,12 +165,14 @@ class SessionForkOpsTest {
         // 分片随行改挂新消息 id
         assertEquals(4, parts.parts.count { it.messageId in copied.map { m -> m.id } })
         // 配置快照行随拷（同 payload 新 owner）
-        assertNotNull(configs.get("SESSION", "b1"))
+        val forkConfig = checkNotNull(configs.get("SESSION", "b1"))
+        assertEquals("{}", forkConfig.overridesJson)
+        assertEquals("p1", forkConfig.frozenSession().values.presetId)
     }
 
     @Test
     fun `branch 摘要折叠锚成对改写指向新树`() = runBlocking {
-        val sessions = FakeSessionDao().apply { rows += SessionEntity(id = "s1", assistantId = "a1", title = "", modelId = null) }
+        val sessions = FakeSessionDao().apply { rows += SessionEntity(id = "s1", assistantId = "a1", title = "") }
         val messages = FakeMessageDao().apply {
             // 折叠后链形：u1 → sum → u2，而 sum 的 created_at（9）晚于下游 u2（2）
             // ——验证父先子后的插入序不靠时间序

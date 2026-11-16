@@ -67,14 +67,15 @@ private fun InjectPageHost(
     val vm: SessionConfigViewModel = koinViewModel()
     val config = rememberSessionConfig(owner)
     val presets by vm.presets.collectAsStateWithLifecycle()
-    val books by vm.worldBooks.collectAsStateWithLifecycle()
+    val bookOptions = remember(owner.assistantId) { vm.worldBooks(owner.assistantId) }
+    val books by bookOptions.collectAsStateWithLifecycle(initialValue = emptyList())
     val regexes by vm.regexScripts.collectAsStateWithLifecycle()
     SettingsPage(title = stringResource(R.string.chat_config_binding), onBack = onBack) {
         InjectDetailBody(
             config = config ?: fallbackConfig,
             presets = presets,
             worldBooks = books,
-            regexScripts = regexes,
+            regexScripts = regexes.filter { it.ownerAssistantId == null || it.ownerAssistantId == owner.assistantId },
             onSelectPreset = { vm.selectPreset(owner, it) },
             onSelectWorldBook = { vm.selectWorldBook(owner, it) },
             onClearWorldBook = { vm.clearWorldBook(owner) },

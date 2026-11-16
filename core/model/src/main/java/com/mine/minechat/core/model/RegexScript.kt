@@ -29,6 +29,7 @@ data class RegexScript(
     // 深度下限（可空=不限），对齐 ST minDepth
     val minDepth: Int? = null,
     val maxDepth: Int? = null,
+    val sortOrder: Int = -1,
 )
 
 // 正则作用域（对齐 regex_engine.py SCOPE）；存库存 .name 字符串，code 仅备用

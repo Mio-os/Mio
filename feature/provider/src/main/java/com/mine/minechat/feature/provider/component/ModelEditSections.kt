@@ -81,6 +81,7 @@ internal fun ModelEditContent(
             Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                 ContextTokensField(model = model, onDraftChange = onDraftChange)
                 SamplingFields(model = model, onDraftChange = onDraftChange)
+                MaxOutputTokensField(model, onDraftChange)
             }
             ModalitySelector(
                 title = stringResource(R.string.model_input_modality_label),
@@ -121,6 +122,22 @@ private fun ContextTokensField(
             onDraftChange { it.copy(contextTokens = input.filter { ch -> ch.isDigit() }.toIntOrNull() ?: 0) }
         },
         placeholder = stringResource(R.string.model_context_tokens_placeholder, DEFAULT_CONTEXT_TOKENS),
+        keyboardType = KeyboardType.Number,
+    )
+}
+
+@Composable
+private fun MaxOutputTokensField(model: ModelInfo, onDraftChange: ((ModelInfo) -> ModelInfo) -> Unit) {
+    EditorTextField(
+        label = stringResource(R.string.model_max_output_tokens_label),
+        value = model.maxOutputTokens?.toString().orEmpty(),
+        onValueChange = { input ->
+            if (input.isEmpty()) onDraftChange { it.copy(maxOutputTokens = null) }
+            else input.toIntOrNull()?.takeIf { it > 0 }?.let { value ->
+                onDraftChange { it.copy(maxOutputTokens = value) }
+            }
+        },
+        placeholder = stringResource(R.string.model_sampling_placeholder),
         keyboardType = KeyboardType.Number,
     )
 }

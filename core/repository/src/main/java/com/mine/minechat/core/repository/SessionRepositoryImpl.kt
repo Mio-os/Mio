@@ -1,8 +1,10 @@
 package com.mine.minechat.core.repository
 
-import com.mine.minechat.core.database.dao.ConfigSnapshotDao
+import com.mine.minechat.core.database.dao.AgentConfigDao
 import com.mine.minechat.core.database.dao.SessionDao
 import com.mine.minechat.core.database.entity.SessionEntity
+import com.mine.minechat.core.model.AgentConfigScope
+import com.mine.minechat.core.model.AgentConfigSource
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.ConfigScope
 import com.mine.minechat.core.model.SessionConfig
@@ -12,11 +14,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
-// 会话仓库实现：配置快照住 config_snapshot(scope=SESSION)，ChatSession.config 是投影；
+// 会话仓库实现：配置快照住 agent_config(scope=SESSION)，ChatSession.config 是投影；
 // 列表整层一次取齐配置，不做逐会话 N+1
 class SessionRepositoryImpl(
     private val sessionDao: SessionDao,
-    private val configDao: ConfigSnapshotDao,
+    private val configDao: AgentConfigDao,
     private val attachments: AttachmentRepository,
     // 事务边界：删会话 = 子树行 + config 行两件事，必须同生共死
     private val tx: TransactionRunner,
@@ -48,8 +50,9 @@ class SessionRepositoryImpl(
     override suspend fun mainSessionIds(): List<String> =
         sessionDao.mainSessionIds()
 
-    override suspend fun getById(id: String): ChatSession? =
+    override suspend fun getById(id: String): ChatSession? = tx.run {
         sessionDao.getById(id)?.toDomain(configOf(id))
+    }
 
     override fun observeById(id: String): Flow<ChatSession?> =
         combine(
@@ -62,30 +65,44 @@ class SessionRepositoryImpl(
         sessionDao.latestWithMessages(assistantId)?.let { it.toDomain(configOf(it.id)) }
 
     override suspend fun upsert(session: ChatSession) {
-        // 更新时保留创建时间，只刷新更新时间
-        val existing = sessionDao.getById(session.id)
-        val now = System.currentTimeMillis()
-        sessionDao.upsert(
-            session.toEntity(
-                createdAt = existing?.createdAt ?: now,
-                updatedAt = now,
-            )
-        )
-        // 配置行：只在带快照且与库里不同时写
-        session.config?.let { cfg ->
-            val current = configDao.get(ConfigScope.SESSION.name, session.id)?.payload
-            if (current != cfg.toColumnString()) {
-                configDao.upsert(cfg.toConfigRow(ConfigScope.SESSION, session.id, now))
-            }
+        tx.run {
+            val existing = sessionDao.getById(session.id)
+            val now = System.currentTimeMillis()
+            val entity = session.toEntity(existing?.createdAt ?: now, now)
+            val row = configDao.get(ConfigScope.SESSION.name, session.id) ?: newSessionConfig(session, now)
+            val current = row.toSessionConfig()
+            val requested = session.config ?: current
+            val model = if (existing == null) session.modelId ?: current.chatModelId else session.modelId.orEmpty()
+            val next = row.patch(current, requested.copy(chatModelId = model))
+            sessionDao.upsert(if (existing != null && session.config == null) entity.copy(
+                workspaceCwd = existing.workspaceCwd,
+                workspaceBindingId = existing.workspaceBindingId,
+            ) else entity)
+            if (existing == null || next != row) configDao.upsert(next)
         }
     }
 
-    // 会话配置唯一写口：读-改-写一跳，不存在即跳过；同值即跳过落库（不刷 updatedAt、不触发流重发）
+    private suspend fun newSessionConfig(session: ChatSession, now: Long): com.mine.minechat.core.database.entity.AgentConfigEntity {
+        val parent = session.parentSessionId?.let { configDao.get(ConfigScope.SESSION.name, it) }
+        val base = parent?.frozenSession() ?: configDao.assistantBaseline(session.assistantId)
+        val source = if (parent == null) AgentConfigSource(AgentConfigScope.ASSISTANT, session.assistantId)
+            else AgentConfigSource(AgentConfigScope.SESSION, parent.ownerId)
+        return configRow(ConfigScope.SESSION, session.id).freeze(base, source, now)
+    }
+
     override suspend fun updateConfig(sessionId: String, transform: (SessionConfig?) -> SessionConfig) {
-        val existing = sessionDao.getById(sessionId)?.toDomain(configOf(sessionId)) ?: return
-        val next = transform(existing.config)
-        if (next == existing.config) return
-        configDao.upsert(next.toConfigRow(ConfigScope.SESSION, sessionId))
+        tx.run {
+            val entity = sessionDao.getById(sessionId) ?: return@run
+            val row = checkNotNull(configDao.get(ConfigScope.SESSION.name, sessionId))
+            val current = entity.toDomain(row.toSessionConfig()).config
+            val next = transform(current)
+            if (next == current) return@run
+            val patched = row.patch(checkNotNull(current), next)
+            if (patched != row) configDao.upsert(patched)
+            if (next.workspaceCwd != entity.workspaceCwd || next.workspaceBindingId != entity.workspaceBindingId) {
+                sessionDao.upsert(entity.copy(workspaceCwd = next.workspaceCwd, workspaceBindingId = next.workspaceBindingId))
+            }
+        }
     }
 
     // 删会话（单条）：委托批量口
@@ -126,7 +143,10 @@ class SessionRepositoryImpl(
 
     // 孤儿扫除：删掉出生锚悬空的子会话行；消息仓储删树后与启动对账两路触发
     override suspend fun sweepOrphanChildren() {
-        sessionDao.sweepOrphanChildren()
+        tx.run {
+            sessionDao.sweepOrphanChildren()
+            configDao.deleteOrphanSessions()
+        }
     }
 
     // TTL 扫除：过期派生会话（子代理/记忆沉淀）走既有删除口（子树/config/附件卫生同享）
@@ -139,7 +159,10 @@ class SessionRepositoryImpl(
 
     // 空行扫除：删掉零消息的 MAIN 会话行；宽限线防误伤刚建的行
     override suspend fun sweepEmptySessions(keep: Collection<String>, graceMs: Long) {
-        sessionDao.sweepEmptySessions(keep.toList(), System.currentTimeMillis() - graceMs)
+        tx.run {
+            sessionDao.sweepEmptySessions(keep.toList(), System.currentTimeMillis() - graceMs)
+            configDao.deleteOrphanSessions()
+        }
     }
 
     // 单会话配置投影（无行 = null = 未落库态哨兵）

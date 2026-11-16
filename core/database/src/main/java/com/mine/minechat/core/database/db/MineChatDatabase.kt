@@ -2,10 +2,10 @@ package com.mine.minechat.core.database.db
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import com.mine.minechat.core.database.dao.AutomationRoundCursorDao
 import com.mine.minechat.core.database.dao.AutomationRunDao
 import com.mine.minechat.core.database.dao.AutomationTaskDao
 import com.mine.minechat.core.database.dao.AssistantDao
-import com.mine.minechat.core.database.dao.AssistantRefDao
 import com.mine.minechat.core.database.dao.McpServerDao
 import com.mine.minechat.core.database.dao.MessageDao
 import com.mine.minechat.core.database.dao.MessagePartDao
@@ -15,14 +15,13 @@ import com.mine.minechat.core.database.dao.ProviderDao
 import com.mine.minechat.core.database.dao.RegexGroupDao
 import com.mine.minechat.core.database.dao.RegexScriptDao
 import com.mine.minechat.core.database.dao.SessionDao
-import com.mine.minechat.core.database.dao.ConfigSnapshotDao
+import com.mine.minechat.core.database.dao.AgentConfigDao
 import com.mine.minechat.core.database.dao.FlowDao
 import com.mine.minechat.core.database.dao.WorldBookDao
+import com.mine.minechat.core.database.entity.AutomationRoundCursorEntity
 import com.mine.minechat.core.database.entity.AutomationRunEntity
 import com.mine.minechat.core.database.entity.AutomationTaskEntity
 import com.mine.minechat.core.database.entity.AssistantEntity
-import com.mine.minechat.core.database.entity.AssistantRegexScriptEntity
-import com.mine.minechat.core.database.entity.AssistantWorldBookEntity
 import com.mine.minechat.core.database.entity.FlowEntity
 import com.mine.minechat.core.database.entity.McpServerEntity
 import com.mine.minechat.core.database.entity.MessageEntity
@@ -34,7 +33,7 @@ import com.mine.minechat.core.database.entity.ProviderEntity
 import com.mine.minechat.core.database.entity.RegexGroupEntity
 import com.mine.minechat.core.database.entity.RegexScriptEntity
 import com.mine.minechat.core.database.entity.SessionEntity
-import com.mine.minechat.core.database.entity.ConfigSnapshotEntity
+import com.mine.minechat.core.database.entity.AgentConfigEntity
 import com.mine.minechat.core.database.entity.WorldBookEntity
 import com.mine.minechat.core.database.entity.WorldBookEntryEntity
 
@@ -46,7 +45,7 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
         ProviderEntity::class,
         ModelEntity::class,
         SessionEntity::class,
-        ConfigSnapshotEntity::class,
+        AgentConfigEntity::class,
         MessageEntity::class,
         MessagePartEntity::class,
         McpServerEntity::class,
@@ -56,13 +55,12 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
         WorldBookEntryEntity::class,
         RegexScriptEntity::class,
         RegexGroupEntity::class,
-        AssistantWorldBookEntity::class,
-        AssistantRegexScriptEntity::class,
         FlowEntity::class,
         AutomationTaskEntity::class,
         AutomationRunEntity::class,
+        AutomationRoundCursorEntity::class,
     ],
-    version = 56,
+    version = 57,
     // 无迁移链 ⇒ exportSchema 无消费方，显式关闭免得每次 bump 落一个零消费方 JSON。
     exportSchema = false,
 )
@@ -71,7 +69,7 @@ abstract class MineChatDatabase : RoomDatabase() {
     abstract fun providerDao(): ProviderDao
     abstract fun modelDao(): ModelDao
     abstract fun sessionDao(): SessionDao
-    abstract fun configSnapshotDao(): ConfigSnapshotDao
+    abstract fun agentConfigDao(): AgentConfigDao
     abstract fun flowDao(): FlowDao
     abstract fun messageDao(): MessageDao
     abstract fun messagePartDao(): MessagePartDao
@@ -80,7 +78,7 @@ abstract class MineChatDatabase : RoomDatabase() {
     abstract fun worldBookDao(): WorldBookDao
     abstract fun regexScriptDao(): RegexScriptDao
     abstract fun regexGroupDao(): RegexGroupDao
-    abstract fun assistantRefDao(): AssistantRefDao
     abstract fun automationTaskDao(): AutomationTaskDao
     abstract fun automationRunDao(): AutomationRunDao
+    abstract fun automationRoundCursorDao(): AutomationRoundCursorDao
 }

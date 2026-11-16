@@ -5,7 +5,7 @@ import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.designsystem.component.OptionPickerItem
 import com.mine.minechat.core.designsystem.component.SingleOptionPickerDialog
 import com.mine.minechat.core.model.BUILTIN_PRESET_ID
-import com.mine.minechat.core.model.RegexScript
+import com.mine.minechat.core.model.RegexGroup
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.core.model.WorldBook
@@ -22,7 +22,7 @@ internal fun InjectPickerDialogHost(
     config: SessionConfig?,
     presets: List<TavernPreset>,
     worldBooks: List<WorldBook>,
-    regexScripts: List<RegexScript>,
+    regexScripts: List<RegexGroup>,
     onSelectPreset: (String) -> Unit,
     onSelectWorldBook: (String) -> Unit,
     onClearWorldBook: () -> Unit,
@@ -50,14 +50,19 @@ internal fun InjectPickerDialogHost(
     // 空绑定按默认预设选中（口径同解析链：空 → BUILTIN）
     val selectedId: String = when (kind) {
         InjectPickerKind.Preset -> config?.presetId.orEmpty().ifBlank { BUILTIN_PRESET_ID }
-        InjectPickerKind.WorldBook -> config?.referencedWorldBookIds?.firstOrNull().orEmpty()
-        InjectPickerKind.Regex -> config?.referencedRegexScriptIds?.firstOrNull().orEmpty()
+        InjectPickerKind.WorldBook -> config?.worldBookGroupIds?.firstOrNull().orEmpty()
+        InjectPickerKind.Regex -> config?.regexGroupIds?.firstOrNull().orEmpty()
     }
 
     SingleOptionPickerDialog(
         title = title,
         options = options,
         selectedId = selectedId,
+        selectedIds = when (kind) {
+            InjectPickerKind.Preset -> null
+            InjectPickerKind.WorldBook -> config?.worldBookGroupIds.orEmpty().toSet()
+            InjectPickerKind.Regex -> config?.regexGroupIds.orEmpty().toSet()
+        },
         onSelect = { id ->
             when (kind) {
                 InjectPickerKind.Preset -> onSelectPreset(id)

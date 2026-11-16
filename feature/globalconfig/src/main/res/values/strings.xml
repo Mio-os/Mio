@@ -56,7 +56,7 @@
     <string name="global_config_pick_inject_mode">选择注入方式</string>
     <string name="global_config_pick_preset">选择预设</string>
     <string name="global_config_pick_world_book">选择世界书</string>
-    <string name="global_config_pick_regex">选择正则</string>
+    <string name="global_config_pick_regex">选择正则组</string>
     <string name="global_config_pick_knowledge">选择知识库</string>
     <string name="global_config_pick_workenv">选择工作环境</string>
 </resources>

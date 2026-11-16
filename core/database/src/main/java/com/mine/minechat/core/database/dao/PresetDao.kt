@@ -15,6 +15,9 @@ interface PresetDao {
     fun observeAll(): Flow<List<PresetEntity>>
 
     @Query("SELECT * FROM presets WHERE id = :id")
+    fun observeById(id: String): Flow<PresetEntity?>
+
+    @Query("SELECT * FROM presets WHERE id = :id")
     suspend fun getById(id: String): PresetEntity?
 
     @Query("SELECT * FROM preset_entries WHERE preset_id = :presetId ORDER BY entry_index ASC")

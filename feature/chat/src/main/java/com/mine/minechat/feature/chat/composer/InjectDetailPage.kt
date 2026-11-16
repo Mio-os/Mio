@@ -16,7 +16,7 @@ import com.mine.minechat.core.designsystem.component.BindingBubble
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.BUILTIN_PRESET_ID
-import com.mine.minechat.core.model.RegexScript
+import com.mine.minechat.core.model.RegexGroup
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.core.model.WorldBook
@@ -29,7 +29,7 @@ internal fun InjectDetailBody(
     config: SessionConfig?,
     presets: List<TavernPreset>,
     worldBooks: List<WorldBook>,
-    regexScripts: List<RegexScript>,
+    regexScripts: List<RegexGroup>,
     onSelectPreset: (String) -> Unit,
     onSelectWorldBook: (String) -> Unit,
     onClearWorldBook: () -> Unit,
@@ -45,16 +45,14 @@ internal fun InjectDetailBody(
     val presetId = config?.presetId?.takeIf { it.isNotBlank() } ?: BUILTIN_PRESET_ID
     val presetLabel = presets.firstOrNull { it.id == presetId }?.name?.ifBlank { untitled }
         ?: stringResource(R.string.chat_prompt_mode_preset_builtin)
-    val bookId = config?.referencedWorldBookIds?.firstOrNull()
-    val bookLabel = bookId?.let { id ->
-        worldBooks.firstOrNull { it.id == id }?.name?.ifBlank { untitled }
-            ?: stringResource(R.string.chat_inject_dangling)
-    }
-    val regexId = config?.referencedRegexScriptIds?.firstOrNull()
-    val regexLabel = regexId?.let { id ->
-        regexScripts.firstOrNull { it.id == id }?.name?.ifBlank { untitled }
-            ?: stringResource(R.string.chat_inject_dangling)
-    }
+    val bookIds = config?.worldBookGroupIds.orEmpty()
+    val bookLabel = bookIds.joinToString("、") { id ->
+        worldBooks.firstOrNull { it.id == id }?.name?.ifBlank { untitled } ?: id
+    }.ifEmpty { null }
+    val regexIds = config?.regexGroupIds.orEmpty()
+    val regexLabel = regexIds.joinToString("、") { id ->
+        regexScripts.firstOrNull { it.id == id }?.name?.ifBlank { untitled } ?: id
+    }.ifEmpty { null }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         BindingBubble(
@@ -68,14 +66,14 @@ internal fun InjectDetailBody(
             boundName = bookLabel,
             noneText = unbound,
             onClick = { picker = InjectPickerKind.WorldBook },
-            onLongClick = if (bookId != null) onClearWorldBook else null,
+            onLongClick = if (bookIds.isNotEmpty()) onClearWorldBook else null,
         )
         BindingBubble(
             title = stringResource(R.string.chat_inject_regex),
             boundName = regexLabel,
             noneText = unbound,
             onClick = { picker = InjectPickerKind.Regex },
-            onLongClick = if (regexId != null) onClearRegex else null,
+            onLongClick = if (regexIds.isNotEmpty()) onClearRegex else null,
         )
     }
 
@@ -109,7 +107,7 @@ private fun InjectDetailBodyPreview() {
             InjectDetailBody(
                 config = SessionConfig(
                     presetId = "p1",
-                    referencedWorldBookIds = listOf("w1"),
+                    worldBookGroupIds = listOf("w1"),
                 ),
                 presets = listOf(TavernPreset(id = "p1", name = "角色扮演增强")),
                 worldBooks = listOf(WorldBook(id = "w1", name = "世界观")),

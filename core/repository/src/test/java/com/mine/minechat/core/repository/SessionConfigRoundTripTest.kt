@@ -14,21 +14,16 @@ import org.junit.jupiter.api.Test
 class SessionConfigRoundTripTest {
 
     @Test
-    fun `空 config null 往返不丢`() {
-        assertNull((null as String?).configFromColumn("s1"))
-    }
-
-    @Test
     fun `整包真值往返不丢不串`() {
-        // 配置行住 config_snapshot 表（payload = 整包 JSON），往返口径仍是这套 codec
-        val c = fullConfig().toColumnString().configFromColumn("s1")!!
+        val base = com.mine.minechat.core.domain.session.AgentConfigResolver.builtin.copy(values = fullConfig())
+        val origin = com.mine.minechat.core.model.AgentConfigSource(com.mine.minechat.core.model.AgentConfigScope.ASSISTANT, "a1")
+        val c = configRow(com.mine.minechat.core.model.ConfigScope.SESSION, "s1").freeze(base, origin, 10).toSessionConfig()
         assertEquals(listOf("moegirl", "workenv"), c.localTools)
-        assertEquals(listOf("mcp1"), c.enabledMcpTools)
         assertEquals("p1", c.presetId)
         assertEquals(false, c.worldBookEnabled)
-        assertEquals(listOf("w1", "w2"), c.referencedWorldBookIds)
+        assertEquals(listOf("w1", "w2"), c.worldBookGroupIds)
         assertEquals(false, c.regexEnabled)
-        assertEquals(listOf("r1"), c.referencedRegexScriptIds)
+        assertEquals(listOf("r1"), c.regexGroupIds)
         assertEquals("cm1", c.compressModelId)
         assertEquals(75, c.compressTriggerPercent)
         assertEquals(40, c.compressKeepPercent)
@@ -40,11 +35,6 @@ class SessionConfigRoundTripTest {
         assertEquals("flow1", c.flowId, "#65：流程图软引用必须进快照列")
     }
 
-    @Test
-    fun `坏 JSON 回退 null 行不丢`() {
-        assertNull("{ 坏的".configFromColumn("s1"))
-    }
-
     // 同批列防串位：config 在场不挤错 model_id / parent_session_id / 出生锚
     @Test
     fun `同批列一并往返`() {
@@ -54,18 +44,37 @@ class SessionConfigRoundTripTest {
         assertEquals("a1", back.assistantId)
     }
 
+    @Test
+    fun `sparse overrides preserve frozen baseline and distinguish inherit and clear`() {
+        val builtin = com.mine.minechat.core.domain.session.AgentConfigResolver.builtin
+        val scope = com.mine.minechat.core.model.ConfigScope.SESSION
+        val origin = com.mine.minechat.core.model.AgentConfigSource(com.mine.minechat.core.model.AgentConfigScope.ASSISTANT, "a1")
+        val base = builtin.copy(values = fullConfig().copy(regexGroupIds = listOf("r1", "r2")))
+        val row = configRow(scope, "s1").freeze(base, origin, 10)
+        val next = base.values.copy(
+            presetId = "", regexEnabled = true, regexGroupIds = emptyList(), workspaceCwd = "/workspace/new",
+        )
+        val changed = row.patch(base.values, next)
+        assertEquals(row.baselineJson, changed.baselineJson)
+        assertEquals(row.baselineSourceJson, changed.baselineSourceJson)
+        assertEquals("""{"presetId":null,"regexEnabled":true,"regexGroupIds":[]}""",
+            changed.overridesJson)
+        assertEquals(next.copy(workspaceCwd = "/workspace"), changed.frozenSession().values)
+        assertEquals("", changed.frozenSession().values.presetId)
+        assertEquals("p1", changed.copy(overridesJson = "{}").frozenSession().values.presetId)
+    }
+
     // ---- 创建定型（SessionConfig.of） ----
 
     @Test
     fun `of 把助手配置全键拷入定型`() {
         val config = SessionConfig.of(fullAssistant())
         assertEquals(listOf("moegirl"), config.localTools)
-        assertEquals(listOf("mcp1"), config.enabledMcpTools)
         assertEquals("p1", config.presetId)
         assertEquals(false, config.worldBookEnabled)
-        assertEquals(listOf("w1"), config.referencedWorldBookIds)
+        assertEquals(listOf("w1"), config.worldBookGroupIds)
         assertEquals(false, config.regexEnabled)
-        assertEquals(listOf("r1"), config.referencedRegexScriptIds)
+        assertEquals(listOf("r1"), config.regexGroupIds)
         assertEquals("cm1", config.compressModelId)
         assertEquals(75, config.compressTriggerPercent)
         assertEquals(40, config.compressKeepPercent)
@@ -90,13 +99,13 @@ class SessionConfigRoundTripTest {
     // ---- 夹具 ----
 
     private fun fullConfig() = SessionConfig(
+        chatModelId = "m1",
         localTools = listOf("moegirl", "workenv"),
-        enabledMcpTools = listOf("mcp1"),
         presetId = "p1",
         worldBookEnabled = false,
-        referencedWorldBookIds = listOf("w1", "w2"),
+        worldBookGroupIds = listOf("w1", "w2"),
         regexEnabled = false,
-        referencedRegexScriptIds = listOf("r1"),
+        regexGroupIds = listOf("r1"),
         compressModelId = "cm1",
         compressTriggerPercent = 75,
         compressKeepPercent = 40,
@@ -114,12 +123,11 @@ class SessionConfigRoundTripTest {
         avatar = "av.png",
         modelId = "m1",
         localTools = listOf("moegirl"),
-        enabledMcpTools = listOf("mcp1"),
         presetId = "p1",
         worldBookEnabled = false,
-        referencedWorldBookIds = listOf("w1"),
+        worldBookGroupIds = listOf("w1"),
         regexEnabled = false,
-        referencedRegexScriptIds = listOf("r1"),
+        regexGroupIds = listOf("r1"),
         compressModelId = "cm1",
         compressTriggerPercent = 75,
         compressKeepPercent = 40,

@@ -15,6 +15,9 @@ interface WorldBookDao {
     @Query("SELECT * FROM world_books WHERE owner_assistant_id IS NULL ORDER BY created_at ASC")
     fun observeGlobal(): Flow<List<WorldBookEntity>>
 
+    @Query("SELECT * FROM world_books WHERE owner_assistant_id = :assistantId ORDER BY created_at ASC")
+    fun observeByOwner(assistantId: String): Flow<List<WorldBookEntity>>
+
     // 某助手的私有世界书（一次性，创建序）。
     @Query("SELECT * FROM world_books WHERE owner_assistant_id = :assistantId ORDER BY created_at ASC")
     suspend fun getByOwner(assistantId: String): List<WorldBookEntity>

@@ -13,7 +13,7 @@ class AssistantCompressPercentsRoundTripTest {
 
     private fun roundTrip(triggerPercent: Int, keepPercent: Int): Assistant {
         val a = assistant(triggerPercent, keepPercent)
-        return a.toEntity().toDomain(config = a.toConfigPayload())
+        return a.toEntity().toDomain(config = com.mine.minechat.core.model.SessionConfig.of(a))
     }
 
     @Test

@@ -34,14 +34,16 @@ internal fun GlobalConfigPickerHosts(
         GlobalConfigPicker.WorldBook -> BindingPicker(
             titleRes = R.string.global_config_pick_world_book,
             options = unbindableOptions(state.worldBooks.map { OptionPickerItem(it.id, it.name) }),
-            selectedId = config.referencedWorldBookIds.firstOrNull().orEmpty(),
+            selectedId = "",
+            selectedIds = config.worldBookGroupIds.toSet(),
             onSelect = { id -> if (id.isEmpty()) actions.clearWorldBook() else actions.writeWorldBook(id) },
             onDismiss = onDismiss,
         )
         GlobalConfigPicker.Regex -> BindingPicker(
             titleRes = R.string.global_config_pick_regex,
             options = unbindableOptions(state.regexScripts.map { OptionPickerItem(it.id, it.name) }),
-            selectedId = config.referencedRegexScriptIds.firstOrNull().orEmpty(),
+            selectedId = "",
+            selectedIds = config.regexGroupIds.toSet(),
             onSelect = { id -> if (id.isEmpty()) actions.clearRegex() else actions.writeRegex(id) },
             onDismiss = onDismiss,
         )
@@ -111,11 +113,13 @@ private fun BindingPicker(
     selectedId: String,
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
+    selectedIds: Set<String>? = null,
 ) {
     SingleOptionPickerDialog(
         title = stringResource(titleRes),
         options = options,
         selectedId = selectedId,
+        selectedIds = selectedIds,
         onSelect = onSelect,
         onDismiss = onDismiss,
     )

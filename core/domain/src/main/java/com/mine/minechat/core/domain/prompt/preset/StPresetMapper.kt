@@ -1,7 +1,6 @@
 package com.mine.minechat.core.domain.prompt.preset
 
 import com.mine.minechat.core.model.PresetEntry
-import com.mine.minechat.core.model.PresetModelParams
 import com.mine.minechat.core.model.TavernPreset
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -9,7 +8,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -50,7 +48,6 @@ object StPresetMapper {
         return TavernPreset(
             id = presetId,
             name = obj.strOrNull("name") ?: "",
-            modelParams = paramsOf(obj),
             entries = mounted + unmounted,
         )
     }
@@ -82,26 +79,9 @@ object StPresetMapper {
             systemPrompt = p.boolOrNull("system_prompt") ?: false,
             marker = if (asContent) false else marker,
             forbidOverrides = p.boolOrNull("forbid_overrides") ?: false,
-            injectionTrigger = (p["injection_trigger"] as? JsonArray).orEmpty()
-                .mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
             mounted = mounted,
         )
     }
-
-    // 采样 + squash 配置根键 → 参数包（格式模板/实用提示词 12 键不建模即弃；seed/n/stop 等裁剪面同）
-    private fun paramsOf(obj: JsonObject) = PresetModelParams(
-        temperature = obj.dblOrNull("temperature"),
-        topP = obj.dblOrNull("top_p"),
-        topK = obj.intOrNull("top_k"),
-        topA = obj.dblOrNull("top_a"),
-        minP = obj.dblOrNull("min_p"),
-        repetitionPenalty = obj.dblOrNull("repetition_penalty"),
-        frequencyPenalty = obj.dblOrNull("frequency_penalty"),
-        presencePenalty = obj.dblOrNull("presence_penalty"),
-        maxTokens = obj.intOrNull("openai_max_tokens"),
-        stream = obj.boolOrNull("stream_openai"),
-        squashSystemMessages = obj.boolOrNull("squash_system_messages"),
-    )
 
     private fun JsonObject.str(key: String) = this[key]!!.jsonPrimitive.content
     private fun JsonObject.strOrNull(key: String) =
@@ -109,5 +89,4 @@ object StPresetMapper {
     private fun JsonObject.boolOrNull(key: String) =
         (this[key] as? JsonPrimitive)?.booleanOrNull
     private fun JsonObject.intOrNull(key: String) = (this[key] as? JsonPrimitive)?.intOrNull
-    private fun JsonObject.dblOrNull(key: String) = (this[key] as? JsonPrimitive)?.doubleOrNull
 }

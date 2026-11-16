@@ -742,9 +742,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── PresetListContent.kt · 列表页无状态骨架（SettingsPage 骨架：contentScrollable 随列表空否（骨架已无 snackbarHost 槽），空态 = 公共 EmptyStateHint 双轴居中；列表卡走公共 EntityCard（内置首字符图标 + **内置预设「内置」徽章（BUILTIN_PRESET_IDS）**，B5）+三点操作弹层/公共 ConfirmDeleteDialog 删除确认挂载；主件只留弹层目标态，三点弹层/删除确认私有子件）
 │   │       │   │   ├── PresetEntryCard.kt · 条目卡（挂载=拖拽把手+Switch·结构性 marker 白名单控显〔世界书两槽+聊天历史〕 / 未挂载=挂载按钮；五类标签判定；双动作左滑容器 取消+卸载+删除，systemPrompt 不套滑动）
 │   │       │   │   ├── PresetEntriesTab.kt · 条目页签（**纯条目列表**——顶栏右上「+」〔宿主 topBarActions，随 tab 显隐〕、listState 宿主持有；主件只留列表态+拖拽 key 解析；已挂载/未挂载组头单 LazyColumn，组头走公共 SectionLabel；拖拽 onMove 用 key→identifier 解析挂载区下标；添加后滚到挂载区末尾；空态提示 = 公共 EmptyStateHint（in-flow 档）；五个 item 块下沉 LazyListScope 私有扩展 presetEntryItems（列表 DSL 非 Composable））
-│   │       │   │   ├── PresetParamFields.kt · 参数构件（ParamCard 组卡 surfaceContainerHigh+主色组头 / FormRow / CompactDivider / NullableDoubleField / NullableIntField：Switch 启用+关闭回写 null、区间内才回传否则标错）
-│   │       │   │   ├── PresetParamsTab.kt · 参数页签（产品裁剪两组卡：仅露出 温度/Top P/输出预算；其余采样参数 UI 隐藏、模型与 ST 往返保留）
-│   │       │   │   ├── PresetDetailContent.kt · 详情页无状态骨架（套 SettingsTabsPage；tabs 条目/参数/配置三页签走骨架 bottomBar；顶栏右上「+」仅条目页签显示（actions 随 tab 显隐，提供商同款）+ entriesListState 宿主持有（添加后滚到新卡位 = 挂载组头 + 挂载数）；when 分发 = PresetDetailTabBody，weight(1f)+top padding 归一 tabModifier 一次求值传入）│   │       │   │   ├── PresetConfigTab.kt · 配置页签（**预设元数据三块**——预设名称输入第一位 + 预设正则脚本入口卡—条数摘要+管理跳预设级正则列表 / 其他设置—压缩系统消息开关）
+│   │       │   │   ├── PresetDetailContent.kt · 预设详情的条目和配置页签。
+│   │       │   │   ├── PresetConfigTab.kt · 编辑预设名称、选择多个正则组以及打开组内规则管理。.
 │   │       │   │   └── PresetEntryTabs.kt · 条目编辑两页签（基础=名称+注入内容 minLines6 含 builtinPlaceholder 12 槽位 / 激活=角色+位置下拉+深度+顺序；marker 全只读；触发器/禁止覆盖 UI 不露出、仅存储层往返保真）+ ReadOnlyBanner 横幅
 │   │       │   ├── navigation/PresetRoute.kt · PresetRoute（列表·data object）+ PresetDetailRoute（presetId）+ PresetEntryRoute（presetId+entryIndex）
 │   │       │   └── di/PresetModule.kt · presetModule：viewModelOf(PresetViewModel / PresetDetailViewModel / PresetEntryViewModel)
@@ -1026,7 +1025,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── navigation/AutomationRoute.kt · 自动化列表、详情、新建、任务工具和新建草稿工具路由。
 │           │   └── di/AutomationFeatureModule.kt · automationFeatureModule：viewModelOf 三件（列表/详情族/编辑器——构造参数全 Koin 可解）
 │           └── res/values/strings.xml · 自动化页文案（执行类型两型 + 范围两档 + 六档触发 + 配置三行〔模型/预设/工具副标题 + 计数「N 个工具/未启用工具」〕+ 校验四条；解释性提示文案 2026-11-10 全数清除）
-│   └── globalconfig/               · 全局配置（三层配置 GLOBAL 层唯一入口：编辑 config_snapshot 的 scope=GLOBAL 行 = 新建助手的出厂种子，改它不回溯已有助手/会话；入口 = 设置›通用设置›偏好设置下方「全局配置·全局默认参数」；namespace com.mine.minechat.feature.globalconfig）
+│   └── globalconfig/ · 全局默认配置入口。
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + serialization 插件〔@Serializable 路由〕；JVM 单测 jupiter 三件套 + coroutines-test）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
 │       ├── src/main/
@@ -1100,10 +1099,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── RunMode.kt      · 执行模式枚举 FREE/FLOW（#65 流程编排：**Run 的执行器路由**，FREE=AgentLoop / FLOW=FlowEngine 链〔M1 已接：kernel directExecutor 分派〕；**路线唯一权威、永不从 flowId 推导**——D5 铁律，PromptMode 第 5 条的同款场景）+ `DEFAULT`=FREE（保险丝禁改）+ `ofColumn` 未知/空回退 FREE
 │   │       ├── FlowGraph.kt · 可序列化流程图、节点、路由边及信息任务配置；旧节点默认不开启并行。
 │   │       ├── FlowExecution.kt · 流程运行与任务快照、状态枚举。
-│   │       ├── ConfigScope.kt   · 配置层作用域枚举（GLOBAL 出厂种子 / ASSISTANT 助手级 / SESSION 会话级）= `config_snapshot.scope`；三层同表同 schema，运行期唯一真相源 = SESSION 层；另含 `SessionConfig.applyTo`（新建助手从全局种子物化 19 键，身份字段不动；#65 起 runMode/flowId 亦入 applyTo/of 全键拷入）
+│   │       ├── ConfigScope.kt · 主库配置的全局、助手、会话、自动化四种所有者。
 │   │       ├── ThinkingConfig.kt   · 思考（推理强度）配置**模型级一份**（2026-11-01 从助手/会话下沉）：单份 = 请求体模板 + 档位表 ThinkingLevel + 选中位；renderBody 把任意 `$名称` 占位符替换为档位值（空值=null，非空=JSON 字符串·JsonPrimitive 转义），buildExtraBody 解析为 JsonObject（越界/非法 JSON/空模板容错回 null=不注入）；三份默认常量落本文件——OPENAI（`reasoning_effort: $think`，关闭("")/低/中/高）、OPENAI_RESPONSES（`reasoning.effort: $think`，默认("")/最小/低/中/高；**默认不带 summary**——`reasoning` 是非推理模型不认的参数，要思考摘要由用户自己加 `"summary":"auto"`，事件 `response.reasoning_summary_text.delta` 已接通）、GOOGLE（嵌套 `generationConfig.thinkingConfig`，thinkingLevel 默认("")/最小/低/中/高 **五档** + 字面 `includeThoughts: true` 恒发；仅 3.x+、不接 thinkingBudget；默认档不叫「关闭」因 3.1 Pro 关不掉）、CLAUDE（**adaptive 思考**：字面 `thinking:{type:"adaptive",display:"summarized"}` + `output_config.effort:$think`，**六档** 默认("")/低/中/高/极高(xhigh)/最大(max)；默认档渲染 null ⇒ 递归摘键 ⇒ 整个 output_config 被摘除 ⇒ 用模型默认强度〔多数模型 high，Opus 5.5/Haiku 5.5 为 medium〕；⚠ **绝不写旧形态** `type:enabled`+`budget_tokens`——4.7+ 收到即 400；4.5 及更早只认旧形态，按「支持最新的、老的让用户自己填」口径由用户改模板）；读取唯一入口 `ProviderType.defaultThinking()`（模型 `ModelInfo.thinking` 为 null 时回退；**不再有 Map/forType——一个模型只属一个协议**）
 │   │       ├── ProviderResolution.kt · 「当前协议」解析 `providerTypeOf(modelId, models, providers)`：模型 → 归属提供商 → ProviderType（思考已模型级，不再需要它选配置；仍用于展示/兜底）；归属按 providerId 直取（providerName 只是展示字段）；返回 null = 未选/已删 ⇒ 调用方按 OpenAI 口径兜底
-│   │       ├── TavernPreset.kt     · ST 预设（TavernPreset 头 + PresetEntry 明细〔**身份 = identifier**：ST 保留词或自建裸 UUID，无独立 id 字段；marker 仅剩结构性槽位——世界书两槽/聊天历史/卡覆盖 main〕 + PresetModelParams 采样包 @Serializable：采样 12 + squash（格式模板/实用提示词 12 键已裁 B 方案：导入即弃、导出不回写）；seed/n/stop/maxContext 等按产品裁剪不建模；对应 presets/preset_entries）
+│   │       ├── TavernPreset.kt · ChatHistory 预设、正则组引用与注入条目。
 │   │       ├── WorldBook.kt        · ST 世界书（WorldBook 头 + WorldBookEntry 明细（含 caseSensitive/matchWholeWords = ST matchKeys 条目匹配选项）+ WorldInfoPosition 8 位注入点；ownerAssistantId 非 null=助手单内置书；enabled 休眠字段无 UI 不消费；对应 world_books/world_book_entries）
 │   │       ├── RegexScript.kt      · ST 正则脚本（RegexScript + RegexScope 三来源 / RegexPlacement 生效位置 枚举；groupId 归属全局组；对应 regex_scripts）
 │   │       ├── RegexGroup.kt       · 全局正则组（RegexGroup id/name/scriptCount；组概念仅 GLOBAL 作用域，成员走 regex_scripts.group_id，删组级联删脚本）
@@ -1111,7 +1110,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── Automation.kt · 自动化的动作、触发器、作用范围、执行方式和运行记录模型。
 │   │       ├── SessionPermission.kt · 档位、存储状态和工具访问类别
 │   │       ├── AgentConfigLayer.kt · 稀疏覆盖、字段来源及会话基线的可序列化结构。
-│   │       ├── SessionConfig.kt · 会话生效配置，包括工具、预设与资源引用、压缩、执行模式和工作区。
+│   │       ├── SessionConfig.kt · Agent 生效配置，含模型、工具、世界书组与正则组、工作区和执行设置。
 │   │       ├── SessionTimeline.kt   · 会话时间线读取结果：messages=当前选中路径 + versions=每 id→同轮全版本 id；单事务一次读返回体（同快照，杜绝版本图脏读）
 │   │       ├── ChatVideoInput.kt   · 百炼与方舟连接模板、官方端点和模型视频能力判定、绑定 URL 的模型覆盖设置
 │   │       ├── ChatStream.kt · 协议共用的补全请求、消息、工具调用与流式事件。ModelInfo.chatRequest 统一构造模型请求。
@@ -1364,12 +1363,12 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       │   └── StLorebookWriter.kt · WorldBook→ST 世界书 JSON 导出映射器（StLorebookMapper 逆向，一 writer 两键面）：toJson 独立 lorebook 面（entries 对象 map、键=entryId 保 uid 往返无损、条目内数字 uid——ST 原生 sample-book 实证、disable=!enabled 反语义、position=数字码）/ toCardBookJson 卡内嵌面（entries 数组、id 可解析写数字——真实 ST 卡实证、keys/insertion_order/enabled，position 双写——字符串 before_char/after_char 给 ST 兼容 + extensions.position 数字码权威保全 8 位置码无损）/ toPrettyJson 缩进文本；布尔数字恒写保真优先
 │   │   │       ├── preset/         · ST 预设引擎（对照 st_pipeline/assembler.py 展开段逐语义复刻；验收 = preset_golden.json 9 用例〔卡字段条目与 wi_format 两面已按 B 方案手工修订，勿用生成器重刷〕，见 PresetGoldenTest）
 │   │   │       │   ├── PresetExpander.kt · prompt_order 展开循环：未启用/槽位空/空内容/OK 中文轨迹 + chatHistory 深度注入（clamp 公式、role 2→assistant 1→user、WIDepth·d{depth} 槽标）+ marker∧槽位在表才取槽位（jailbreak 缺键回落预设自带词）；ChatHistoryLine/PresetMsg 携带 reasoning/thinkingSignatures 思考回传载荷原样过展开器（2026-11-10，同 segments 待遇不读写）
-│   │   │       │   ├── StPresetMapper.kt · ST 预设 JSON→TavernPreset：repo 字典重复键后者覆盖 / 组选择 character_id==groupId(100001) 否则首组 / 顺序项缺 enabled=停用 / repo-miss 丢弃但 entryIndex 保位（文档化偏差）/ 未挂载块 mounted=false 追加 / 根键采样 12+squash→PresetModelParams（格式模板/实用提示词 12 键与 seed/stop/n/maxContext/names_behavior 等裁剪键不解析即弃）/ 卡字段与指令类 marker 条目导入即转普通内容条目（CONTENT_MARKER_IDS 转换面与宏默认解耦 2026-11-11：卡字段宏站位条目默认 = 对应宏、main/jailbreak 无宏默认转空内容普通条目保自有内容；非空自有内容一律保留）
+│   │   │       │   ├── StPresetMapper.kt · 导入预设注入条目，忽略外部旧请求与触发场景字段。.
 │   │   │       │   ├── MemoryPresets.kt · 内置的会话沉淀、全局沉淀和小说写作预设工厂。
 │   │   │       │   ├── DefaultPresetFactory.kt · 预设工厂双形态（#73：create() = 用户模板全量〔仅 enhanceDefinitions + genUi 默认关；结构性槽 3 + 卡字段五项宏站位——**main/jailbreak 宏站位已退役 2026-11-11：默认空，系统提示由用户在预设里自己写**〕〕）——现为 `BootstrapService.seedBuiltinPreset` 的播种数据源（createMinimal() 换 id=BUILTIN_PRESET_ID 入库）+ `CARD_FIELD_MACRO` 宏站位映射单一权威源（mapper 导入换算 / 播种形状自愈同源）+ `CONTENT_MARKER_IDS` marker 转换面 + `STRUCTURAL_MARKERS` 结构槽清单 + **genUiEntry(index)（2026-11-12 A2UI 迁入：gen-ui 条目独立构造，供存量默认预设缺条目追加自愈；DEFAULT_ORDER 12→13 位，genUi 殿后）**
 │   │   │       │   ├── GenUiInstructions.kt · 内置 Gen-UI 提示词，定义 Direct JSON、同回复卡片 ID、可用组件、静态卡和表单提交示例
 │   │   │       │   ├── DevPresets.kt · 开发预设工厂（2026-11-07，提炼自 ZCode harness 的默认提示词注入；2026-11-08 增插件开发预设；**2026-11-14 DSH 预设整体删除**）：createZcode() = 主提示词〔交互式身份+安全边界声明+Harness 块（GFM 输出/拒绝语义/引用格式）〕+ 行为纪律〔代码风格贴合+行动谨慎〕+ **工具纪律〔2026-11-14 每条能力指引过 `{{if::{{hasTool::名}}::…}}` 门禁——工具不在本步工具表就不说这一句（与 ZCode session_guidance 查证式声明对齐；措辞仍归预设，门禁只给真值）〕**+ 上下文管理〔摘要接续+够信息就行动〕；**createPluginDev() = 插件开发预设（2026-11-09 收窄：与 PluginManifestParser/PluginTool 逐条对齐的纯工具源格式规范）：主提示词〔产出完整可安装插件而非讲方法〕+ 插件格式〔manifest 字段约束+完整示例，tools only 无 UI 无钩子〕+ main.js 契约〔同名函数/返回字符串/mc_http_get/post 桥/沙箱限制〕+ 交付流程〔workenv /workspace/<插件id>/ 写目录→用户「从工作环境安装」过授权门，禁直写 plugins 目录，重装 = 升级〕**；共用：世界书两槽+聊天历史盒子、{{persona}}/{{description}} 宏站位；文本英文原文、条目名中文、systemPrompt 全真（结构固定，改内容 = 就地编辑）
-│   │   │       │   └── StPresetExporter.kt · TavernPreset→ST preset JSON 导出：根键 name + 采样包展开（专用 Json explicitNulls=false、null 不落键；格式模板/实用提示词 12 键已裁 B 方案不回写）+ prompts 全条目按 entryIndex 升序（可空槽位仅非 null 才写；身份面只写 identifier——ST 源码里不存在 prompts[].id 键）+ prompt_order 单组 character_id=100001 只含挂载项 + builtInRegex 非空才写 extensions.regex_scripts；与 StPresetMapper 对称（往返面 = 条目 + 采样 + squash）
+│   │   │       │   └── StPresetExporter.kt · 导出预设注入条目及正则扩展。.
 │   │   │       └── card/           · SillyTavern 角色卡解析（容器层忠实 loader.py + 内嵌资产导入；CharX/BYAF/YAML 不在客户端范围）
 │   │   │           ├── AssistantCardMapper.kt · Assistant↔卡字段唯一映射点（五处手抄收口）：fromCard/overlay（导卡建助手/整卡导入，**七字段**〔2026-11-11 卡字段裁剪：系统指令/附加信息/昵称/群聊开场白九项退役〕；本机壳 id+modelId/avatar 空与本地配置保留分治）/ toCardFields（导出方向，CharacterCardWriter 消费）/ pipelineCardOf（管线卡六字段）/ macroContextOf（播种宏上下文）
 │   │   │           ├── CharacterCard.kt · 解析产物：CharacterCardFields（**七字段**，2026-11-11 卡字段裁剪）+ ImportedBook（内嵌书导入视图，id 由落库方生成）+ ParsedCharacterCard（字段+书+正则三件套）
@@ -1623,31 +1622,29 @@ MineChat/  (D:\Mine\MineChat)
 │   ├── database/                   · Room 持久化（Android library · 依赖 Room + ksp）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（**无 androidTest / 不导出 schema**；无迁移链与 `schemas/`，清库重建是唯一升级路径）
 │   │   ├── src/test/java/com/mine/minechat/core/database/DaoBehaviorTest.kt · 消息树真库测试（7 例：pinned/updatedAt 排序、删会话级联、父删级联子树、版本选中切换、时间序、part_index 序、改名置顶）
-│   │   ├── src/test/java/com/mine/minechat/core/database/DaoCrudTest.kt · 四件套/配置真库测试（9 例：provider 排序与 max、model 按 provider/wire、assistant 排序、preset/worldbook 整包替换、regex 组计数、引用保序、config_snapshot 按 scope、mcp CRUD）
+│   │   ├── src/test/java/com/mine/minechat/core/database/DaoCrudTest.kt · Room 真库验证表结构、资产级联、组边界、游标和复合配置主键。
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
 │   │   └── src/main/java/com/mine/minechat/core/database/
-│   │       ├── dao/ConfigSnapshotDao.kt · 配置层表 DAO（v41）：get/observe(scope,owner)/observeByScope/listByScope/upsert(@Upsert, 主键 "<scope>:<ownerId>")/delete/deleteByIds；查询一律带 scope
-│   │       ├── entity/ConfigSnapshotEntity.kt · 配置层表实体（v41）：`config_snapshot(id, scope, owner_id, payload, schema_ver, updated_at)` + 唯一索引(scope,owner_id)；payload = SessionConfig 整包 JSON（快照语义不稀疏存）；三层共表共用一份 schema
-│   │       ├── db/MineChatDatabase.kt · Room 数据库（17 表 **version=56**（v45 前序 + … + v54 provider 加 `thinking_passback` 列（思考回传开关，2026-11-10）+ v55 model 删 `abilities` 列（能力标签整体退役，2026-11-11）+ **v56 assistant 删九列（nickname/group_only_greetings/main_prompt_override/post_history_instructions/creator_notes/creator/character_version/source/card_tags——卡字段裁剪，2026-11-11），清库重建**），**不导出 schema**；⚠ **八列**带 `@ColumnInfo(defaultValue)` ⇒ 默认值须 ≡ core:model 常量：`model.wire_id`("")、`model.context_tokens`("0")、`model.thinking_config`("")、`model.capability_config`("")、`provider.provider_kind`("MODEL")、`provider.thinking_passback`("1")、`assistant.compress_trigger_percent`("0")、`assistant.compress_keep_percent`("30")；★ 预览期口径：schema 变更 = bump version + 清库重建、**不写迁移**（`fallbackToDestructiveMigration`），详版 design/claude/architecture.md §5.1 末；转正式版前须重建迁移链；RAG 知识库另走独立桶 knowledge.db 见 core/knowledge）
+│   │       ├── dao/AgentConfigDao.kt · 按复合所有者读写配置，清理无主行。
+│   │       ├── entity/AgentConfigEntity.kt · 按所有者保存基线、覆盖、来源与版本。
+│   │       ├── db/MineChatDatabase.kt · 主库 v57，包含 18 张业务表。
 │   │       ├── db/FlowExecutionDatabase.kt · 流程运行独立 Room 库：运行快照与事件，按会话及 run 建索引。
 │   │       ├── entity/             · 16 实体
-│   │       │   ├── AssistantEntity.kt · 助手实体（列：id/name/avatar/model_id 软引用（无 FK，删模型由 AssistantDao.clearOrphanModelRefs 清悬空）+ 角色卡基础六项（description/personality/scenario/first_message/mes_examples）+ **alternate_greetings JSON 列**（2026-11-11 卡字段裁剪：nickname/group_only_greetings/main_prompt_override/post_history_instructions/creator_notes/creator/character_version/source/card_tags 九列已删）+ background/use_gradient_background/background_opacity 三件 + sort_order/created_at/updated_at；「怎么跑」的配置住 config_snapshot）
+│   │       │   ├── AssistantEntity.kt · 助手身份、人设及显示设置。
 │   │       │   ├── ProviderEntity.kt  · 提供商实体（单份 base_url/path + type/apiKey/enabled/sort_order + **thinking_passback（2026-11-10 思考回传开关，默认 1）**——格式创建即定型；**api_key 列存密文 `enc:v1:`**，域模型由 ApiKeyCipher 解密；**provider_kind 列存 MODEL/VOICE**，默认 MODEL，语音仓显式写 VOICE）
-│   │       │   ├── ModelEntity.kt     · 模型实体（id=UUID 主键（存量行=旧 wire 名保留）+ wire_id 请求用模型名列 + provider_id FK + **thinking_config 模型级思考 JSON 列（空串=跟随 provider type 默认）** + **temperature / top_p 模型级采样双件列（v49，#70 D11；null=关闭不进请求体）** + **capability_config 能力参数 JSON 列（TTS/ASR/未来 IMAGE·VIDEO；空串=无，禁止放密钥）** + context_tokens 模型级上下文窗口列（DEFAULT 0=未手填；消费侧回落 `DEFAULT_CONTEXT_TOKENS` 262000；⚠ 本列声明了 @ColumnInfo(defaultValue)，导出 schema 带 DEFAULT 且 Room 校验真比较））
-│   │       │   ├── SessionEntity.kt   · 会话实体（assistant FK CASCADE + parent_session_id 直接父索引 + origin_message_id 出生锚〔故意无 FK——孤儿由扫除口清〕+ config 可空 TEXT〔#47 v38 会话配置快照 JSON：创建瞬间定型冻结、null=新聊天未落库态〕+ **session_type TEXT（MAIN/SUBAGENT）与 depth INTEGER（主 0、直接子 1）**；id 完整 UUID v4、无前缀）
+│   │       │   ├── ModelEntity.kt · 模型持久化，含温度、Top P、最大输出、思考和能力配置。
+│   │       │   ├── SessionEntity.kt · 会话身份、谱系、当前目录与工作区绑定代次。
 │   │       │   ├── MessageEntity.kt   · 消息（★树节点：parent/swipe/version；prompt/completion/cached 三列 2026-10-17 语义升级「末轮快照→本次生成累计」+ last_prompt/last_completion/last_cached 三列 = 最后一轮真实 usage〔2026-10-22 上下文环〕+ stats_* 五任务级统计列〔请求数/模型·工具耗时/TTFT 和与计数，v29〕+ **source 消息来源列**〔v48，2026-11-04：MessageSource 小写字面量，null=旧行→读侧回落 user〕）
 │   │       │   ├── MessagePartEntity.kt · 消息分片实体（folded_from_id/folded_to_id 两可空列仅 type='summary' 有值；**tool_call_id 仅 type='tool'（服务商原样调用 id，跨任务回传配对键）/ signature 仅 type='thinking'（Claude 思考块加密签名，2026-10-28 B 轮补列，清库 v43）**；type 是 TEXT 自由字面量⇒新增取值不改 schema，字面量契约由 MessagePartTypeContractTest 钉住——防止回读静默丢分片的唯一护栏）
 │   │       │   ├── McpServerEntity.kt · MCP 服务器实体（transport/url/command/args/headersJson/enabled/sort_order；**args = JSON 数组列**——参数自由文本可含逗号，旧逗号拼接读侧宽容兼容，2026-11-03）
 │   │       │   ├── FlowEntity.kt  · 流程图表 `flow`（#65 M0，v46：id 主键 + payload=FlowGraph 整包 JSON 单列单一真相 + created_at/updated_at 投影；坏 JSON 读侧回 null 记 W）
-│   │       │   ├── AutomationEntity.kt · 自动化两表实体（automation_tasks **v53**：triggers_json **数组**多态序列化 + anchor/execution 两值列 + **三件套三列 model_id/preset_id/tool_groups_json** + 观测面 nextFireAt/lastRunAt/runCount/consecutiveMisses；**return_policy 列随 v53 清库退役**；automation_runs：sessionId/status/usage 两列）
-│   │       │   ├── PresetEntity.kt · 预设头实体（presets：id/name/model_params_json 值对象列；软引用根，无 FK）
-│   │       │   ├── PresetEntryEntity.kt · 预设明细实体（preset_entries：复合主键 preset_id+entry_index，FK→presets 级联；**条目身份 = identifier**（ST 保留词或自建裸 UUID，兼编辑器 key）；marker/mounted/injection_* 槽位）
+│   │       │   ├── AutomationEntity.kt · 自动化任务、运行历史和按任务及会话隔离的轮次游标。
+│   │       │   ├── PresetEntity.kt · 预设名称与正则组引用。
+│   │       │   ├── PresetEntryEntity.kt · 预设注入条目与编辑标记。
 │   │       │   ├── WorldBookEntity.kt · 世界书头实体（world_books：owner_assistant_id null=全局/非null=助手私有，FK→assistant 级联）
 │   │       │   ├── WorldBookEntryEntity.kt · 世界书明细实体（world_book_entries：复合主键 world_book_id+entry_id，FK→world_books 级联；keys/position/order 等 + case_sensitive/match_whole_words ST matchKeys 匹配选项两列（v18））
-│   │       │   ├── RegexScriptEntity.kt · 正则脚本实体（regex_scripts：三来源同表 owner/preset/group 列区分，FK→assistant+presets 级联；group_id 无 FK 靠仓库事务级联）
-│   │       │   ├── RegexGroupEntity.kt · 全局正则组实体（regex_groups：id/name/时间戳；成员关系在 regex_scripts.group_id 列）
-│   │       │   ├── AssistantWorldBookEntity.kt · 助手↔全局世界书 引用连接表（assistant_world_book：复合主键 + 双 FK 级联 + sort_order 引用序）
-│   │       │   └── AssistantRegexScriptEntity.kt · 助手↔全局正则 引用连接表（assistant_regex_script：复合主键 + 双 FK 级联 + sort_order 引用序）
+│   │       │   ├── RegexScriptEntity.kt · 有序组成员及其查找替换、适用位置和深度参数。
+│   │       │   ├── RegexGroupEntity.kt · 共享或助手私有组。每个助手最多一个私有组。
 │   │       ├── dao/                · 12 DAO
 │   │       │   ├── AssistantDao.kt  · 助手 DAO（getAll suspend 直查 = observeAll 同排序的写后立读口——Flow 值经 invalidation 异步重发射；含悬空软引用清扫 clearOrphanModelRefs = @Transaction 包三个 UPDATE：model_id 指不到 model 行 → NULL、compress_model_id 同况 → ''、image_model_id 同况 → ''（2026-10-18 v31 起），写回值与写入路径逐字一致；删模型 / 删提供商两处调用）
 │   │       │   ├── ProviderDao.kt   · 提供商 DAO
@@ -1657,18 +1654,16 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── MessagePartDao.kt · 消息分片 DAO（getByMessage/getBySession；⚠ getBySession 锁定 INNER JOIN message：禁改 IN(:ids)（999 变量上限）与 IN(SELECT…)（退化 SCAN），改前须 EXPLAIN 验证；loadUsageAggRows 按 type×助手聚合（⚠ 图片/文件行 byteTotal 是 path 串长度须忽略）；loadAllAttachmentPaths 清扫引用集（⚠ 须单表无 JOIN 防误删孤儿）；**isAttachmentReferenced 引用守卫 EXISTS 查询（#84，同律单表无 JOIN）**）
 │   │       │   ├── McpServerDao.kt  · MCP 服务器 DAO（observeAll/getById/upsert/delete）
 │   │       │   ├── FlowDao.kt     · 流程图 DAO（#65 M0：observeAll 更新时间倒序/getById/upsert/deleteById）
-│   │       │   ├── AutomationDao.kt · 自动化 DAO（AutomationTaskDao：observeAll/getById/getEnabled/upsert/delete 拒 SYSTEM/updateObservation；AutomationRunDao：insert/runsOf 倒序限量/clearByTask/deleteExpiredBefore TTL）
+│   │       │   ├── AutomationDao.kt · 自动化任务、运行历史和轮次游标读写。
 │   │       │   ├── PresetDao.kt     · 预设 DAO（头+明细聚合：observeAll/getById/getEntries/replacePreset 事务重建明细）
 │   │       │   ├── WorldBookDao.kt  · 世界书 DAO（头+明细聚合：observeGlobal/getById/getByIds/getByOwner（创建序，组装+ensurePrivateBook 用）/getEntries/replaceWorldBook 事务，无 observeByOwner）
 │   │       │   ├── RegexScriptDao.kt · 正则 DAO（observeGlobal/observeByOwner/observeByPreset/observeByGroup（管理 UI 反应式）/getByPreset（组装·导出一次性取）/getById/getByIds/getByOwner/upsert/deleteById/deleteByGroupId（删组级联））
 │   │       │   ├── RegexGroupDao.kt · 全局正则组 DAO（observeAll + observeGroupCounts（GROUP BY 聚合流）双流星库层 combine / countScripts / getById / upsert / deleteById + GroupScriptCount 投影）
-│   │       │   └── AssistantRefDao.kt · 助手全局引用 DAO（两张连接表 assistant_world_book/assistant_regex_script：get/replace WorldBookRefs + RegexScriptRefs 事务）
 │   │       └── di/DatabaseModule.kt · databaseModule：Room 实例 + **16 DAO 单例（provider/model/assistant/session/configSnapshot/flow/message/messagePart/mcpServer/preset/worldBook/regexScript/regexGroup/assistantRef/automationTask/automationRun）**；★ 清库兜底 `fallbackToDestructiveMigration(dropAllTables=true)`、无迁移链——口径详版 design/claude/architecture.md §5.1 末；⚠ **新 DAO 必须在此注册**——Koin 运行时图不编译期校验，漏注册 = 首次取用即崩（flowDao 漏注册真机实证 2026-11-02；automationTask/Run 两 DAO 漏注册真机实证 2026-11-08，连 bootstrap 崩溃循环）
 │   ├── datastore/                  · DataStore 设置（Android library · 依赖 core:model）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
 │   │   ├── src/main/java/com/mine/minechat/core/datastore/
-│   │   │   ├── AutomationRoundsStore.kt · 按任务与会话持久化轮次游标，原子领取批次。
 │   │   │   ├── SettingsDataStore.kt · 个性化设置底层读写（颜色模式/主题/动态颜色/自定义主题 JSON + 特效 5 键 + 用户档案 3 键 + 字体组 1 键 + 崩溃日志开关 1 键；偏好域 2026-10-14 拆至 PreferenceSettingsDataStore；themeSettings/userProfile 每次发射顺写各自 SP 镜像 + 同名 Snapshot() 首帧同步快照；effectSettings 顺写 effect 镜像 + effectSettingsSnapshot()——毛玻璃/涌动/侧边栏重进首帧不闪默认态）
 │   │   │   ├── PreferenceSettingsDataStore.kt · 偏好开关域底层读写（十六键自成一体拆出：markdown/latex/mermaid/html/rich_html/auto_scroll/haptic/nav_button/restore_last_session/user_avatar/message_bubble/assistant_header/date_time/token_stats/fold_thinking/http_body + 流 + 十六 setter；preferenceSettings 每次发射顺写偏好 SP 镜像 + preferenceSettingsSnapshot() 首帧同步快照——根治重进首帧富路由两门误判「关」闪源码卡；与 SettingsDataStore 共用同一 settings DataStore 实例；restore_last_session setter 顺写启动镜像）
 │   │   │   ├── PreferenceMirror.kt · 偏好开关十六键 SP 镜像（internal，preference_mirror：write 随偏好流发射顺写 + snapshot 同步读出；供 ChatScreenData 的 initialValue——双击往返重进时 mermaid/richHtml 不再以默认「关」起步把 html/mermaid 围栏闪成一帧源码卡再翻快照卡〔真机取证路由双判 3/3〕；DataStore 仍为唯一权威源，镜像失效最坏 = 闪一帧等同旧行为）
@@ -1681,7 +1676,6 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── SessionPermissionDataStore.kt · 计划模式会话 ID 集合
 │   │   │   ├── ToolSettingsDataStore.kt · 工具级配置 DataStore 底层（一个工具组一类 key）：hanime_cookie / mcp_long_task_servers；D7 两键（disabled_tool_names / resident_extra_tool_names）随轴退役，残值不读不写
 │   │   │   └── di/DataStoreModule.kt · dataStoreModule：五个 DataStore 实例单例（settings 常规域 + settings 偏好域拆分单例 + selection + tool_descriptions + tool_settings；语音配置已迁入主库，不再有 voice DataStore）
-│   │   └── src/test/java/com/mine/minechat/core/datastore/AutomationRoundsStoreTest.kt · 任务与会话隔离、余量、持久化及并发领取契约。
 │   ├── network/                    · 网络（Android library · 依赖 core:domain + core:model）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
@@ -1779,7 +1773,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── AssistantConfigTools.kt · 助手四件：`assistant_list`（索引层，不返卡正文）/`assistant_get`（卡七项 + 配置全表 + 绑定解析）/`assistant_create`（与 UI 新建同一 upsert，模型回落链：会话 → 首个 CHAT）/`assistant_update`（RMW 只改给定键 + 引用存在性校验〔UI 只能从选择器挑 ⇒ 同口径〕+ 回执三档分生效面）
 │   │   │   │   ├── AssistantLifecycleTools.kt · 助手生命周期三件（**2026-11-14 M3**）：ssistant_delete（走装配注入的删除能力端口 = AssistantDeletion 级联用例；先取会话清单算影响面再删）ssistant_copy（repo.copy，名称加「（副本）」，私有书/正则不随副本 = 与 UI 一致）ssistant_card_import（直吃 ST V2/V3 卡 JSON 文本 → CharacterCardJsonParser → AssistantCardImport，含内嵌书与正则；PNG 卡仍归 UI）；impactText 纯函数钉级联文案
 │   │   │   │   ├── AssistantView.kt · 助手视图层：`resolveTarget`（显式 id → 会话归属）+ `bindingNames`（预设名走 PromptRouteResolver 同一回落，避免与管线分叉）+ `renderAssistant`
-│   │   │   │   ├── PresetConfigTools.kt · 预设五件：list/get（头 + 条目索引，正文按 identifier 单取）/create（default 模板 或 copy_from 连内置正则）/update（名称 + 采样参数）/delete（内置由 repo check 拒，工具零守卫）
+│   │   │   │   ├── PresetConfigTools.kt · 读取和修改预设、注入条目及多个正则组引用。.
 │   │   │   │   ├── PresetEntryTool.kt · 预设条目级单件：op=update/add/delete/toggle/move；结构性槽位（marker）禁删禁改正文；挂载在前归一 + entryIndex 重排（与 UI normalizeEntryOrder 同口径）
 │   │   │   │   ├── PresetView.kt · 预设渲染（头 + 条目索引 + 单条正文）
 │   │   │   │   ├── WorldBookConfigTools.kt · 世界书六件：list（全局 + 助手私有）/get（摘要，正文按 include_content 或 entry_id）/create（带 owner = 私有，已有则回现有 id）/update（name/enabled）/entry_upsert（15 字段，给 entry_id 存在 = 改，否则新建；position 枚举校验）/entry_delete/delete（私有书由 repo 守卫拒）
@@ -2190,16 +2184,16 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── SettingsRepositoryImpl.kt · 个性化设置实现（settings DataStore 两域分仓委托：常规域走 SettingsDataStore、偏好域走 PreferenceSettingsDataStore〔2026-10-14 拆分〕；四个 Snapshot 口直透各自镜像快照）
 │   │       ├── ProviderRepositoryImpl.kt · 提供商 Room 实现（**providers 流只出 `kind=MODEL`**——语音渠道由语音仓直接走 DAO，永不进这条流；upsert 保留库内 kind 与 sort_order，种类是身份不可改；delete 在事务内删提供商〔模型随 FK 级联〕+ 调 AssistantDao.clearOrphanModelRefs 清助手侧悬空软引用——级联碰不到无 FK 的列）
 │   │       ├── ModelRepositoryImpl.kt · 模型 Room 实现（UUID 主键铸造 + (providerId, wireId) 查重；providerName 仅 join 填充展示；delete 在事务内删行 + 调 AssistantDao.clearOrphanModelRefs 清助手侧悬空软引用）
-│   │       ├── AssistantRepositoryImpl.kt · 助手 Room 实现（assistants = Eagerly stateIn 热流 + assistantsSnapshot 同步快照 + assistantsNow 直查〔见接口 KDoc〕；getById 回填全局世界书/正则引用 id，upsert 事务内同步两张连接表；新建助手从 GLOBAL 种子物化〔applyTo 18 键 + 种子 chatModelId 非空带进 assistant.modelId，2026-10-27〕；**v2：memoryAuto 保留逻辑退役（键已删）**；delete 后补一次 sweepOrphans——FK 级联只删消息行，磁盘附件文件不归外键管；**2026-11-14 删除守卫补 a1：`check(id != DEFAULT_ASSISTANT_ID)`——UI 藏删除入口的关系闸下沉到逻辑层，AI 工具/内部调用同口径**）
+│   │       ├── AssistantRepositoryImpl.kt · 解析全局默认和助手覆盖，事务保存和复制助手配置。
 │   │       ├── PresetRepositoryImpl.kt · 预设 Room 实现（头+明细聚合，withTransaction 原子重建明细，保 created_at；**delete 对 BUILTIN_PRESET_IDS 抛可读错误**——内置预设不可删，UI 灰显之外的第二道防线）
 │   │       ├── WorldBookRepositoryImpl.kt · 世界书 Room 实现（头+明细聚合，getByIds 保引用序·缺失跳过；ensurePrivateBook 有则取第一本/无则自动建默认名「世界书」；**2026-11-14 delete 守卫：`check(ownerAssistantId == null)`——私有书是助手组成部分（UI 无独立删除入口），删除闸下沉到逻辑层**）
-│   │       ├── RegexRepositoryImpl.kt · 正则 Room 实现（单表三来源，observeByPreset/observeByGroup Flow 映射，getByIds 保引用序·缺失跳过）
-│   │       ├── RegexGroupRepositoryImpl.kt · 全局正则组实现（组流+计数流 combine；create 生成 UUID；delete 同事务先删组内脚本再删组行）
-│   │       ├── ConfigSnapshotRows.kt · 配置层行 ↔ 领域快照唯一编解码（v41）：`SessionConfig.toConfigRow(scope, ownerId)` / `ConfigSnapshotEntity.toSessionConfig()` / `Assistant.toConfigPayload()`（两个引用 id 列表刻意不进 payload，真相留连接表）
-│   │       ├── ConfigRepositoryImpl.kt · 全局层实现（v43）：`scope = GLOBAL` 全库唯一一行（owner_id = ""），缺行 = 出厂默认 `SessionConfig()`（读时兜底，无需播种步骤）；updateGlobal 同值零落库
-│   │       ├── AutomationRepositoryImpl.kt · 自动化配置与历史持久化，保留旧触发器和原任务说明。
-│   │       ├── SessionRepositoryImpl.kt · 会话 Room 实现（置顶 / 重命名 / 批量删除；**updateConfig = #47 分流写的会话侧唯一写口**——读改写一跳、transform 内自决哨兵回退、不存在静默跳过、**transform 原样返回（同值）= 零落库**〔不写行/不刷 updatedAt/不触发 Flow 重发，2026-10-26 承接思考·压缩「同值早退」从调用方迁进写口〕；delete(单个) 与 delete(批量) 共用**同一事务**：`subtreeIds` 展开根+后代 → 删会话行（消息由 FK 级联）→ 删各自 SESSION config；附件仍按引用集另清（2026-10-31 事务化+递归子树）；sessionIdsOfAssistant 直透 DAO idsByAssistant（2026-11-03）；latestWithMessages = 删除回退口（EXISTS message 最近一条，配置投影同 getById）
-│   │       ├── SessionForkOps.kt · **分叉/全量/窗口 fork 事务体（2026-11-09 派发统一 + v2 forkAll 提取）**：branchAll 全量拷贝（会话行〔标题+「（分支）」、不置顶、MAIN/父空/深度 0〕+ 配置快照行 + **forkAll 整棵消息树**——行重铸 id 唯一口径：消息/分片新 UUID，parent/版本组/摘要折叠锚在 map 成对改写；插入序 = BFS 分层父先子后〔摘要行 created_at 晚于下游，按时间排不安全〕；树不变量破坏直接抛）/ **forkAll（v2：branchAll 与 forkFull 共用的树拷贝体——拷进已存在的目标会话，自动化 CHILD×指定会话「copy 整个主会话」）** / forkWindow 窗口拷贝（链序线性化：首条挂 null、逐条挂前一条、每条自成版本组；并发缺行跳过；折叠锚保留原值——折叠区间通常不在窗内）
+│   │       ├── RegexRepositoryImpl.kt · 按绑定组与组内顺序展开脚本，并校验私有归属。
+│   │       ├── RegexGroupRepositoryImpl.kt · 读取组及其脚本数，删除由外键级联。
+│   │       ├── AgentConfigRows.kt · 配置行的编码、稀疏写入、基线固定及来源投影。
+│   │       ├── ConfigRepositoryImpl.kt · 全局默认配置的事务读写和生效投影。
+│   │       ├── AutomationRepositoryImpl.kt · 事务保存自动化配置，从所选来源解析，验证预设并认领轮次。
+│   │       ├── SessionRepositoryImpl.kt · 事务保存出生基线、覆盖与工作区状态，管理会话子树。
+│   │       ├── SessionForkOps.kt · 分叉冻结源会话生效配置，重铸消息和分片身份。
 │   │       ├── SessionForker.kt · SessionForkRepository 实现（事务边界 + id 铸造，事务体在 SessionForkOps；**v2 + forkFull = forkAll 整树拷进既有目标**）
 │   │       ├── MessagePartType.kt · `message_part.type` 字面量唯一权威（internal object）：THINKING/TOOL/TEXT/IMAGE/DOCUMENT/SUMMARY/DELIVERABLE/**A2UI（2026-11-12 迁入：content = 标签全文 raw）**；⚠ 写侧落库用常量、读侧 toPart 比的也是同批常量，改名不会报错，库里既有行静默落进 `else -> null` 被丢；internal 而非 private 供同模块契约测试读到常量本身
 │   │       ├── MessageTimeline.kt · 时间线重组纯函数：flattenTimeline（一趟建 byGroup/firstChildOf 索引；根检测三级回退、代表 isSelected→versionIndex 最小回退、孩子挂代表行 id 取 createdAt 最早、visited 防环）+ buildVersions（每 id→全组有序 id）+ resolveRepresentative（代表解析规则成函数，flattenTimeline 与 insertSummary 门卫共用防各写一份漂移）
@@ -2350,7 +2344,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── WideCapsule.kt     · 宽胶囊（单行文本，null 显 noneText 占位次色；surfaceContainerHigh 底 + 圆形胶囊）——**2026-10-26 由 feature/assistant 上提**（两次法则：助手绑定页 + 聊天配置弹窗「注入」页两处消费）
 │           │   │   ├── ValuePill.kt       · 值胶囊（固定高 32dp / 左右 12dp 内衬的圆形小气泡，单行值文字；尺寸 = `Dimens.valuePill*`）——**设置类行尾「当前值」唯一件**（助手模型配置页 + 偏好外观页 + 全局配置页三处同件同尺寸；两处私有副本已并）
 │           │   │   ├── BindingBubble.kt    · 绑定气泡（分区标题独立卡 + 卡内标题行 + 宽胶囊；`onLongClick` 非空才挂长按 = 已绑定时长按解绑）——助手 Tavern 绑定页 / 聊天注入页 / 全局配置页三处同件（原两份私有副本已并）
-│           │   │   ├── SingleOptionPickerDialog.kt · 单选弹层（`OptionPickerItem(id,label)` + 公共 EntityOptionRow，点行即选即关、限高内滚）——聊天注入页四类选择 + 全局配置页五类绑定共用
+│           │   │   ├── SingleOptionPickerDialog.kt · 共用的单选与多选选项弹层。
 │           │   │   ├── CompressWheels.kt     · 上下文压缩两把滚轮（触发/保留比例）的**档位表与换算**（纯函数 object：triggerEntries/Index/Value + keepEntries/Index/Value，数字一律取 core:model 常量；**表内无「关闭」档**——2026-10-27「手动/自动」枚举上线后关自动的语义由方式枚举承担，OFF/脏值经 triggerIndex 落首档防越界；两次法则：助手「上下文压缩」+ 全局配置「上下文压缩」两分区共用，原助手私有档位表退役）
 │           │   │   ├── CompressParamsDialog.kt · 上下文压缩弹窗（两必填数字框：**压缩比** / 保留比例，两框都合法才回传；文案槽 CompressDialogLabels，可选「立即压缩」支）——**聊天配置区专用**（全局配置页 2026-10-27 改独立分区滚轮后退出消费）
 │           │   │   ├── EditorFields.kt     · 编辑表单三件套（输入行/开关行/只读下拉；editorFieldColors 透明底 + 聚焦描边/label/光标 = primary / **失焦·失能描边 = outline 槽**〔真·M3 出厂同款；旧 outlineVariant 浅一档在 Claude 主题下与弹窗底近同色不可见，2026-10-21 修正〕；editorSwitchColors 开关 M3 默认配色 App 一款；EditorTextField = 全项目单行/多行输入唯一入口（label 可空 / minLines / maxLines / labelStyle / textStyle / visualTransformation / isError / supportingText，**两分支同口径**；⚠ 单行分支必须 singleLine=true（防软换行不可见 + 回车插 \n 两坑）；多行委托 CursorFollowTextField；**visualTransformation 仅单行分支**〔多行走 OutlinedTextField(state=) 重载无此参数〕；各编辑器页共用）

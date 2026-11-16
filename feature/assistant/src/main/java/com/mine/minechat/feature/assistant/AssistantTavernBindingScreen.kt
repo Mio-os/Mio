@@ -47,13 +47,13 @@ fun AssistantTavernBindingScreen(
     val untitled = stringResource(R.string.assistant_binding_untitled)
     // 1:1:1 取绑定：世界书 / 正则取引用列表首元素
     val boundPresetId = a?.presetId?.takeIf { it.isNotBlank() }
-    val boundBookId = a?.referencedWorldBookIds?.firstOrNull()
-    val boundRegexId = a?.referencedRegexScriptIds?.firstOrNull()
+    val boundBookIds = a?.worldBookGroupIds.orEmpty()
+    val boundRegexIds = a?.regexGroupIds.orEmpty()
 
     AssistantTavernBindingContent(
         presetName = presets.firstOrNull { it.id == boundPresetId }?.name?.ifBlank { untitled },
-        worldBookName = worldBooks.firstOrNull { it.id == boundBookId }?.name?.ifBlank { untitled },
-        regexName = regexScripts.firstOrNull { it.id == boundRegexId }?.name?.ifBlank { untitled },
+        worldBookName = boundBookIds.joinToString("、") { id -> worldBooks.firstOrNull { it.id == id }?.name?.ifBlank { untitled } ?: id }.ifEmpty { null },
+        regexName = boundRegexIds.joinToString("、") { id -> regexScripts.firstOrNull { it.id == id }?.name?.ifBlank { untitled } ?: id }.ifEmpty { null },
         onBack = onBack,
         onPresetClick = { pickerFor = BindingKind.PRESET },
         onWorldBookClick = { pickerFor = BindingKind.WORLD_BOOK },
@@ -71,7 +71,7 @@ fun AssistantTavernBindingScreen(
         presetOptions = presets.map { TavernBindingOption(it.id, it.name.ifBlank { untitled }) },
         worldBookOptions = worldBooks.map { TavernBindingOption(it.id, it.name.ifBlank { untitled }) },
         regexOptions = regexScripts.map { TavernBindingOption(it.id, it.name.ifBlank { untitled }) },
-        boundPresetId = boundPresetId, boundBookId = boundBookId, boundRegexId = boundRegexId,
+        boundPresetId = boundPresetId, boundBookIds = boundBookIds, boundRegexIds = boundRegexIds,
         onSelectPreset = viewModel::onPresetSelect, onSelectWorldBook = viewModel::onWorldBookSelect,
         onSelectRegex = viewModel::onRegexSelect, onDismiss = { pickerFor = null },
     )

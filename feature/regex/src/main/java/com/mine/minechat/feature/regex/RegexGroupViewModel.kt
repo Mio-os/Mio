@@ -28,6 +28,7 @@ class RegexGroupViewModel(
 ) : ViewModel() {
 
     val uiState: StateFlow<RegexGroupUiState> = groupRepo.groupsWithCount
+        .map { groups -> groups.filter { it.ownerAssistantId == null } }
         .map { RegexGroupUiState(groups = it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RegexGroupUiState())
 

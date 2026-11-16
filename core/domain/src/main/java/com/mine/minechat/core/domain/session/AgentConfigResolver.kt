@@ -62,9 +62,12 @@ object AgentConfigResolver {
         overrides: AgentConfigOverrides,
     ): AgentConfigBaseline = resolve(defaultSource, AgentConfigSource(AgentConfigScope.AUTOMATION, taskId), overrides)
 
-    /** v56 会话只存生效快照。旧记录缺快照时以当下助手值建立基线。 */
+    /** 会话已解析的配置优先。未创建会话时使用当前助手的有效配置。 */
     fun sessionSnapshot(stored: SessionConfig?, assistant: Assistant): SessionConfig =
         stored ?: SessionConfig.of(assistant)
+
+    fun storedValue(key: String, value: kotlinx.serialization.json.JsonElement): kotlinx.serialization.json.JsonElement =
+        if (key in bindingKeys && value == JsonPrimitive("")) JsonNull else value
 
     private fun fieldsOf(config: SessionConfig): JsonObject = json.encodeToJsonElement(config).jsonObject
 }

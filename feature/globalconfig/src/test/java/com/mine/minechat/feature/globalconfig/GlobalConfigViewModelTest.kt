@@ -4,7 +4,8 @@ import com.mine.minechat.core.domain.repository.ConfigRepository
 import com.mine.minechat.core.domain.repository.KnowledgeBaseRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
-import com.mine.minechat.core.domain.repository.RegexRepository
+import com.mine.minechat.core.domain.repository.RegexGroupRepository
+import com.mine.minechat.core.model.RegexGroup
 import com.mine.minechat.core.domain.repository.WorkEnvRepository
 import com.mine.minechat.core.domain.repository.WorldBookRepository
 import com.mine.minechat.core.model.DEFAULT_COMPRESS_TRIGGER_PERCENT
@@ -62,16 +63,11 @@ class GlobalConfigViewModelTest {
         override suspend fun upsert(worldBook: WorldBook) = Unit
         override suspend fun delete(id: String) = Unit
     }
-    private val noRegex = object : RegexRepository {
-        override val globalScripts: Flow<List<RegexScript>> = flowOf(emptyList())
-        override fun observeByOwner(assistantId: String): Flow<List<RegexScript>> = flowOf(emptyList())
-        override fun observeByPreset(presetId: String): Flow<List<RegexScript>> = flowOf(emptyList())
-        override fun observeByGroup(groupId: String): Flow<List<RegexScript>> = flowOf(emptyList())
-        override suspend fun getByPreset(presetId: String): List<RegexScript> = emptyList()
-        override suspend fun getById(id: String): RegexScript? = null
-        override suspend fun getByIds(ids: List<String>): List<RegexScript> = emptyList()
-        override suspend fun getPrivateForAssistant(assistantId: String): List<RegexScript> = emptyList()
-        override suspend fun upsert(script: RegexScript) = Unit
+    private val noRegex = object : RegexGroupRepository {
+        override val groupsWithCount = MutableStateFlow(emptyList<RegexGroup>())
+        override suspend fun getById(id: String): RegexGroup? = null
+        override suspend fun create(name: String): String = error("unused")
+        override suspend fun rename(id: String, name: String) = Unit
         override suspend fun delete(id: String) = Unit
     }
     private val noKnowledge = object : KnowledgeBaseRepository {
@@ -152,14 +148,14 @@ class GlobalConfigViewModelTest {
             viewModel.onWorldBookSelect("b1")
             viewModel.onRegexSelect("r1")
         }
-        assertEquals(listOf("b1"), config.stored.value.referencedWorldBookIds)
-        assertEquals(listOf("r1"), config.stored.value.referencedRegexScriptIds)
+        assertEquals(listOf("b1"), config.stored.value.worldBookGroupIds)
+        assertEquals(listOf("r1"), config.stored.value.regexGroupIds)
         runBlocking {
             viewModel.onWorldBookClear()
             viewModel.onRegexClear()
         }
-        assertEquals(emptyList<String>(), config.stored.value.referencedWorldBookIds)
-        assertEquals(emptyList<String>(), config.stored.value.referencedRegexScriptIds)
+        assertEquals(emptyList<String>(), config.stored.value.worldBookGroupIds)
+        assertEquals(emptyList<String>(), config.stored.value.regexGroupIds)
         // 开关两列本页不碰
         assertEquals(true, config.stored.value.worldBookEnabled)
         assertEquals(true, config.stored.value.regexEnabled)

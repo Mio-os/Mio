@@ -19,6 +19,9 @@ class WorldBookRepositoryImpl(
     override val globalWorldBooks: Flow<List<WorldBook>> =
         worldBookDao.observeGlobal().map { list -> list.map { it.toDomain() } }
 
+    override fun observePrivateForAssistant(assistantId: String): Flow<List<WorldBook>> =
+        worldBookDao.observeByOwner(assistantId).map { list -> list.map { it.toDomain() } }
+
     override suspend fun ensurePrivateBook(assistantId: String): String {
         worldBookDao.getByOwner(assistantId).firstOrNull()?.let { return it.id }
         val now = System.currentTimeMillis()

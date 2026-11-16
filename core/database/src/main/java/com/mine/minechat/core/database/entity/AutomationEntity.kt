@@ -2,16 +2,16 @@ package com.mine.minechat.core.database.entity
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
 // 自动化任务行（automation_tasks）：一个任务 = 一行；triggers 序列化为 JSON 数组（多选 OR）；
-// 三件套（model/preset/tool_groups）空 = 跟随锚（2026-11-10 v53：execution 收口两值，return_policy 列退役）。
+// 执行配置放在 agent_config，任务行记录触发、默认来源和运行计数。
 @Entity(tableName = "automation_tasks", indices = [Index("kind"), Index("enabled")])
 data class AutomationTaskEntity(
     @PrimaryKey val id: String,
     @ColumnInfo(name = "title") val title: String,
-    @ColumnInfo(name = "prompt") val prompt: String,
     // SYSTEM | USER
     @ColumnInfo(name = "kind") val kind: String,
     @ColumnInfo(name = "enabled") val enabled: Boolean,
@@ -22,10 +22,8 @@ data class AutomationTaskEntity(
     @ColumnInfo(name = "anchor_id") val anchorId: String,
     // DELIVER | CHILD
     @ColumnInfo(name = "execution") val execution: String,
-    // 三件套：模型 / 预设（"" = 跟随锚）；工具组（"[]" = 跟随锚）
-    @ColumnInfo(name = "model_id") val modelId: String,
-    @ColumnInfo(name = "preset_id") val presetId: String,
-    @ColumnInfo(name = "tool_groups_json") val toolGroupsJson: String,
+    @ColumnInfo(name = "config_base_scope") val configBaseScope: String = "GLOBAL",
+    @ColumnInfo(name = "config_base_owner_id") val configBaseOwnerId: String = "",
     @ColumnInfo(name = "recurring") val recurring: Boolean,
     @ColumnInfo(name = "max_runs") val maxRuns: Int?,
     @ColumnInfo(name = "created_at") val createdAt: Long,
@@ -42,6 +40,7 @@ data class AutomationRunEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     @ColumnInfo(name = "taskId") val taskId: String,
     @ColumnInfo(name = "session_id") val sessionId: String?,
+    @ColumnInfo(name = "kernel_run_id") val kernelRunId: String? = null,
     @ColumnInfo(name = "started_at") val startedAt: Long,
     @ColumnInfo(name = "finished_at") val finishedAt: Long?,
     // RUNNING | COMPLETED | FAILED | SKIPPED
@@ -50,4 +49,18 @@ data class AutomationRunEntity(
     @ColumnInfo(name = "duration_ms") val durationMs: Long,
     @ColumnInfo(name = "usage_prompt_tokens") val usagePromptTokens: Int?,
     @ColumnInfo(name = "usage_completion_tokens") val usageCompletionTokens: Int?,
+)
+@Entity(
+    tableName = "automation_round_cursors",
+    primaryKeys = ["task_id", "session_id"],
+    foreignKeys = [
+        ForeignKey(entity = AutomationTaskEntity::class, parentColumns = ["id"], childColumns = ["task_id"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = SessionEntity::class, parentColumns = ["id"], childColumns = ["session_id"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("session_id")],
+)
+data class AutomationRoundCursorEntity(
+    @ColumnInfo(name = "task_id") val taskId: String,
+    @ColumnInfo(name = "session_id") val sessionId: String,
+    @ColumnInfo(name = "last_claimed_turn_at") val lastClaimedTurnAt: Long,
 )

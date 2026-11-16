@@ -17,7 +17,7 @@ import com.mine.minechat.feature.preset.component.PresetDetailContent
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
-// 预设详情页：四页签；改动驻内存，任何离开路径前统一冲刷落库。
+// 预设详情页：条目与配置；改动驻内存，任何离开路径前统一冲刷落库。
 // fallback = 列表页快照（点击瞬间随路由送入），组合期种进 VM——首帧即终态，load() 到场以库真值接管；
 // onEntryClick 带整条目（条目编辑页首帧兜底快照）。
 @Composable
@@ -32,6 +32,7 @@ fun PresetDetailScreen(
     // 首帧兜底（先于 collect）：快照组合期一次种进 VM
     remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val regexGroups by viewModel.regexGroupOptions.collectAsStateWithLifecycle(initialValue = emptyList())
     val scope = rememberCoroutineScope()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
 
@@ -53,7 +54,8 @@ fun PresetDetailScreen(
         onTabSelect = { selectedTab = it },
         onBack = saveAndBack,
         onNameChange = viewModel::onNameChange,
-        onParamsChange = viewModel::onParamsChange,
+        regexGroups = regexGroups,
+        onToggleRegexGroup = viewModel::onToggleRegexGroup,
         onEntryClick = { entryIndex ->
             // 先落库再进条目编辑器：编辑器重新 getById 取整组聚合，不能读到旧数据
             scope.launch {

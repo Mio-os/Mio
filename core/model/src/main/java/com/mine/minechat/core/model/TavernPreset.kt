@@ -1,14 +1,11 @@
 package com.mine.minechat.core.model
 
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 
 // 预设（ST preset）：组装管线的「输出配方」，决定 ChatHistory 注入的槽位顺序与内容
 data class TavernPreset(
     val id: String,
     val name: String,
-    // 旧格式的 model_params_json，保留给存储和编辑兼容
-    val modelParams: PresetModelParams = PresetModelParams(),
+    val regexGroupIds: List<String> = emptyList(),
     // prompt_order 展开后的条目（含 marker 槽位与普通内容块），按 entryIndex 升序
     val entries: List<PresetEntry> = emptyList(),
 )
@@ -33,25 +30,6 @@ data class PresetEntry(
     // 占位槽标记：true=组装时动态取内容
     val marker: Boolean = false,
     val forbidOverrides: Boolean = false,
-    // 注入触发词（对应 injection_trigger_json）
-    val injectionTrigger: List<String> = emptyList(),
     // 是否挂进 prompt_order（false=仓库里未挂载的块）
     val mounted: Boolean = true,
-)
-
-// 预设采样参数包（值对象）：字段名对齐 ST preset JSON 根键。
-// 格式模板/实用提示词 12 键不建模（导入即弃、导出不回写，用户拍板 B）
-@Serializable
-data class PresetModelParams(
-    @SerialName("temperature") val temperature: Double? = null,
-    @SerialName("top_p") val topP: Double? = null,
-    @SerialName("top_k") val topK: Int? = null,
-    @SerialName("top_a") val topA: Double? = null,
-    @SerialName("min_p") val minP: Double? = null,
-    @SerialName("repetition_penalty") val repetitionPenalty: Double? = null,
-    @SerialName("frequency_penalty") val frequencyPenalty: Double? = null,
-    @SerialName("presence_penalty") val presencePenalty: Double? = null,
-    @SerialName("openai_max_tokens") val maxTokens: Int? = null,
-    @SerialName("stream_openai") val stream: Boolean? = null,
-    @SerialName("squash_system_messages") val squashSystemMessages: Boolean? = null,
 )

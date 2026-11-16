@@ -58,7 +58,6 @@ data class Assistant(
     val useGradientBackground: Boolean = false,
     val backgroundOpacity: Float = 1.0f,
     val localTools: List<String> = emptyList(),
-    val enabledMcpTools: List<String> = emptyList(),
     // 绑定的知识库 id（软引用，"" = 未绑定；查不到即报未绑定）
     val knowledgeBaseId: String = "",
     // 绑定的工作环境 id（软引用，"" = 未绑定；工具查不到即报可读错误）
@@ -83,9 +82,9 @@ data class Assistant(
     // 助手级正则总开关（管整坨助手私有正则）
     val regexEnabled: Boolean = true,
     // 引用的全局世界书 id（连接表，按 sort_order 升序；私有书不在此列）
-    val referencedWorldBookIds: List<String> = emptyList(),
+    val worldBookGroupIds: List<String> = emptyList(),
     // 引用的全局正则脚本 id（连接表，按 sort_order 升序）
-    val referencedRegexScriptIds: List<String> = emptyList(),
+    val regexGroupIds: List<String> = emptyList(),
     // ---- 流程编排绑定（runMode 永不从 flowId 推导，绑了图 ≠ 切流程模式） ----
     // 助手级执行模式出厂值（FREE = 保险丝默认；生效值 = 会话快照 → 本值 → RunMode.DEFAULT）
     val runMode: RunMode = RunMode.DEFAULT,

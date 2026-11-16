@@ -55,7 +55,6 @@ class ScheduleCreateTool(
         val task = AutomationTask(
             id = "sched-" + UUID.randomUUID().toString().take(8),
             title = title.take(60),
-            prompt = "",
             presetId = presetId,
             toolGroups = emptyList(),
             kind = AutomationKind.USER,

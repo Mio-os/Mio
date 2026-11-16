@@ -40,7 +40,7 @@ class DaoBehaviorTest {
     }
 
     private fun assistant(id: String, sort: Int = 0) = AssistantEntity(
-        id = id, name = id, avatar = "", modelId = null, sortOrder = sort,
+        id = id, name = id, avatar = "", sortOrder = sort,
     )
 
     private fun session(
@@ -49,7 +49,7 @@ class DaoBehaviorTest {
         pinned: Boolean = false,
         updatedAt: Long = 0L,
     ) = SessionEntity(
-        id = id, assistantId = assistantId, title = id, modelId = null,
+        id = id, assistantId = assistantId, title = id,
         pinned = pinned, updatedAt = updatedAt,
     )
 

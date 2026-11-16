@@ -48,6 +48,7 @@
     <string name="model_context_tokens_placeholder">留空 = 默认 %1$d</string>
     <string name="model_temperature_label">温度（Temperature）</string>
     <string name="model_top_p_label">Top-p</string>
+    <string name="model_max_output_tokens_label">最大输出（token）</string>
     <string name="model_sampling_placeholder">留空 = 关闭（不进请求体）</string>
     <string name="model_sampling_out_of_range">超出取值范围</string>
     <string name="model_input_modality_label">输入模态</string>

@@ -89,5 +89,4 @@
     <string name="automation_no_return">不回传</string>
     <string name="automation_preset_required">请绑定任务预设</string>
     <string name="automation_execution_incompatible">仅执行任务适用于按轮触发。定时子代理回传时须绑定具体会话。</string>
-    <string name="automation_legacy_instruction">旧任务说明（仅供复制到预设）\n%1$s</string>
 </resources>

@@ -292,6 +292,6 @@ class SessionPermissionController(
     private fun denied(reason: String) = ToolResultContent(reason, isError = true)
 
     private companion object {
-        val executionConfigKeys = setOf("local_tools", "enabled_mcp_tools", "workenv_id")
+        val executionConfigKeys = setOf("local_tools", "workenv_id")
     }
 }

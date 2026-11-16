@@ -65,7 +65,6 @@ internal fun Assistant.toEntity(
     id = id,
     name = name,
     avatar = avatar,
-    modelId = modelId.ifBlank { null },
     description = description,
     personality = personality,
     scenario = scenario,
@@ -83,15 +82,13 @@ internal fun Assistant.toEntity(
 // 实体 → 助手领域对象；config = 助手级配置行投影（缺行走出厂值），引用 id 列表取自连接表
 internal fun AssistantEntity.toDomain(
     config: SessionConfig? = null,
-    referencedWorldBookIds: List<String> = emptyList(),
-    referencedRegexScriptIds: List<String> = emptyList(),
 ): Assistant {
     val c = config ?: SessionConfig()
     return Assistant(
         id = id,
         name = name,
         avatar = avatar,
-        modelId = modelId.orEmpty(),
+        modelId = c.chatModelId,
         description = description,
         personality = personality,
         scenario = scenario,
@@ -102,7 +99,6 @@ internal fun AssistantEntity.toDomain(
         useGradientBackground = useGradientBackground,
         backgroundOpacity = backgroundOpacity,
         localTools = c.localTools,
-        enabledMcpTools = c.enabledMcpTools,
         knowledgeBaseId = c.knowledgeBaseId,
         workenvId = c.workenvId,
         imageModelId = c.imageModelId,
@@ -115,8 +111,8 @@ internal fun AssistantEntity.toDomain(
         regexEnabled = c.regexEnabled,
         runMode = c.runMode,
         flowId = c.flowId,
-        referencedWorldBookIds = referencedWorldBookIds,
-        referencedRegexScriptIds = referencedRegexScriptIds,
+        worldBookGroupIds = c.worldBookGroupIds,
+        regexGroupIds = c.regexGroupIds,
     )
 }
 
@@ -129,7 +125,8 @@ internal fun ChatSession.toEntity(
     id = id,
     assistantId = assistantId,
     title = title,
-    modelId = modelId,
+    workspaceCwd = config?.workspaceCwd ?: "/workspace",
+    workspaceBindingId = config?.workspaceBindingId.orEmpty(),
     createdAt = createdAt,
     updatedAt = updatedAt,
     pinned = pinned,
@@ -143,13 +140,13 @@ internal fun SessionEntity.toDomain(config: SessionConfig? = null) = ChatSession
     id = id,
     title = title,
     assistantId = assistantId,
-    modelId = modelId,
+    modelId = config?.chatModelId?.ifBlank { null },
     createdAt = createdAt,
     updatedAt = updatedAt,
     pinned = pinned,
     parentSessionId = parentSessionId,
     originMessageId = originMessageId,
-    config = config,
+    config = config?.copy(workspaceCwd = workspaceCwd, workspaceBindingId = workspaceBindingId),
     sessionType = runCatching { SessionType.valueOf(sessionType) }.getOrDefault(SessionType.MAIN),
     depth = depth.coerceAtLeast(0),
 )

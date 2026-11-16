@@ -33,6 +33,7 @@ fun SingleOptionPickerDialog(
     selectedId: String?,
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
+    selectedIds: Set<String>? = null,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -48,10 +49,10 @@ fun SingleOptionPickerDialog(
                 options.forEach { option ->
                     EntityOptionRow(
                         name = option.label,
-                        selected = option.id == selectedId,
+                        selected = selectedIds?.contains(option.id) ?: (option.id == selectedId),
                         onClick = {
                             onSelect(option.id)
-                            onDismiss()
+                            if (selectedIds == null) onDismiss()
                         },
                     )
                 }
@@ -59,7 +60,7 @@ fun SingleOptionPickerDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.common_cancel))
+                Text(stringResource(if (selectedIds == null) R.string.common_cancel else R.string.common_close))
             }
         },
     )

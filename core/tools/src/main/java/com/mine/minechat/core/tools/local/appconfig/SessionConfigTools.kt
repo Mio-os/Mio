@@ -64,13 +64,12 @@ class SessionConfigUpdateTool(private val deps: AppConfigDeps) : Tool {
             val hint = if (unknown.isEmpty()) "没有可应用的字段。" else "未知字段：${unknown.joinToString(", ")}。"
             return ToolResultContent("❌ $hint 可用字段见工具说明。", isError = true)
         }
-        validate(deps, patched, changed)?.let { return ToolResultContent("❌ $it", isError = true) }
-        return runCatching { deps.sessions.updateConfig(sessionId) { patched } }.fold(
+        validate(deps, patched, changed, session.assistantId)?.let { return ToolResultContent("❌ $it", isError = true) }
+        return runCatching { deps.sessions.updateConfig(sessionId) { current -> SessionConfigPatch.apply(current ?: base, arguments).config } }.fold(
             onSuccess = {
                 ToolResultContent(
                     "✅ 已写入会话 $sessionId 的配置快照：${changed.joinToString(", ")}" +
-                        "\n· 下一个请求起生效（本会话提示词每步重拼，读的就是这份快照）。" +
-                        if ("chat_model_id" in changed) "\n· 注意：chat_model_id 只在全局种子有意义，会话级不消费。" else "",
+                        "\n· 下一个请求起生效（本会话提示词每步重拼，读的就是这份快照）。",
                 )
             },
             onFailure = { ToolResultContent("❌ 写入失败：${it.message}", isError = true) },
@@ -84,7 +83,7 @@ class GlobalConfigUpdateTool(private val deps: AppConfigDeps) : Tool {
     override val definition = ToolDefinition(
         name = "global_config_update",
         description = "改**全局种子**（新建助手时的出厂配置），等同 设置›全局配置 页。只改你给的键。" +
-            "影响面：之后新建的助手；已存在的助手/会话一律不回溯。" +
+            "影响未覆盖这些字段的助手和新建会话。" +
             "支持：" + SessionConfigPatch.KEYS.joinToString("/") + "。",
         inputSchema = buildJsonObject {
             put("type", "object")
@@ -110,11 +109,11 @@ class GlobalConfigUpdateTool(private val deps: AppConfigDeps) : Tool {
             return ToolResultContent("❌ $hint 可用字段见工具说明。", isError = true)
         }
         validate(deps, patched, changed)?.let { return ToolResultContent("❌ $it", isError = true) }
-        return runCatching { deps.config.updateGlobal { patched } }.fold(
+        return runCatching { deps.config.updateGlobal { latest -> SessionConfigPatch.apply(latest, arguments).config } }.fold(
             onSuccess = {
                 ToolResultContent(
                     "✅ 已写入全局种子：${changed.joinToString(", ")}" +
-                        "\n· 仅影响之后新建的助手（已存在的助手与会话不回溯）。",
+                        "\n· 未覆盖这些字段的助手即时继承，已有会话保持各自的出生基线。",
                 )
             },
             onFailure = { ToolResultContent("❌ 写入失败：${it.message}", isError = true) },
@@ -123,22 +122,26 @@ class GlobalConfigUpdateTool(private val deps: AppConfigDeps) : Tool {
 }
 
 // 引用存在性校验（UI 只能从选择器挑已存在的项 ⇒ 同口径）
-private suspend fun validate(deps: AppConfigDeps, cfg: SessionConfig, changed: List<String>): String? {
+private suspend fun validate(
+    deps: AppConfigDeps, cfg: SessionConfig, changed: List<String>, assistantId: String? = null,
+): String? {
     if ("preset_id" in changed && cfg.presetId.isNotBlank() && deps.presets.getById(cfg.presetId) == null) {
         return "预设不存在（${cfg.presetId}）；留空 \"\" = 内置默认。"
     }
     if ("chat_model_id" in changed && cfg.chatModelId.isNotBlank() && deps.models.getById(cfg.chatModelId) == null) {
         return "chat_model_id 指向的模型不存在（${cfg.chatModelId}）。"
     }
-    if ("referenced_worldbook_ids" in changed) {
-        val found = deps.worldBooks.getByIds(cfg.referencedWorldBookIds).map { it.id }.toSet()
-        val missing = cfg.referencedWorldBookIds.filterNot { it in found }
+    if ("world_book_group_ids" in changed) {
+        val found = deps.worldBooks.getByIds(cfg.worldBookGroupIds)
+            .filter { it.ownerAssistantId == null || it.ownerAssistantId == assistantId }.map { it.id }.toSet()
+        val missing = cfg.worldBookGroupIds.filterNot { it in found }
         if (missing.isNotEmpty()) return "世界书不存在：${missing.joinToString(", ")}。"
     }
-    if ("referenced_regex_script_ids" in changed) {
-        val found = deps.regexes.getByIds(cfg.referencedRegexScriptIds).map { it.id }.toSet()
-        val missing = cfg.referencedRegexScriptIds.filterNot { it in found }
-        if (missing.isNotEmpty()) return "正则脚本不存在：${missing.joinToString(", ")}。"
+    if ("regex_group_ids" in changed) {
+        val found = cfg.regexGroupIds.mapNotNull { deps.regexGroups.getById(it) }
+            .filter { it.ownerAssistantId == null || it.ownerAssistantId == assistantId }.map { it.id }.toSet()
+        val missing = cfg.regexGroupIds.filterNot { it in found }
+        if (missing.isNotEmpty()) return "正则组不可用：${missing.joinToString(", ")}。"
     }
     return null
 }

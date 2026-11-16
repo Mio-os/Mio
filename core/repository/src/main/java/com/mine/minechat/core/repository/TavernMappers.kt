@@ -7,7 +7,6 @@ import com.mine.minechat.core.database.entity.RegexScriptEntity
 import com.mine.minechat.core.database.entity.WorldBookEntity
 import com.mine.minechat.core.database.entity.WorldBookEntryEntity
 import com.mine.minechat.core.model.PresetEntry
-import com.mine.minechat.core.model.PresetModelParams
 import com.mine.minechat.core.model.RegexGroup
 import com.mine.minechat.core.model.RegexPlacement
 import com.mine.minechat.core.model.RegexScope
@@ -34,7 +33,7 @@ private val paramsJson = Json {
 internal fun TavernPreset.toEntity(createdAt: Long = 0L, updatedAt: Long = 0L) = PresetEntity(
     id = id,
     name = name,
-    modelParamsJson = paramsJson.encodeToString(PresetModelParams.serializer(), modelParams),
+    regexGroupIdsJson = regexGroupIds.distinct().toJsonArrayString(),
     createdAt = createdAt,
     updatedAt = updatedAt,
 )
@@ -43,8 +42,7 @@ internal fun TavernPreset.toEntity(createdAt: Long = 0L, updatedAt: Long = 0L) =
 internal fun PresetEntity.toDomain(entries: List<PresetEntry> = emptyList()) = TavernPreset(
     id = id,
     name = name,
-    modelParams = runCatching { paramsJson.decodeFromString(PresetModelParams.serializer(), modelParamsJson) }
-        .getOrDefault(PresetModelParams()),
+    regexGroupIds = regexGroupIdsJson.fromJsonArrayString(),
     entries = entries,
 )
 
@@ -62,7 +60,6 @@ internal fun PresetEntry.toEntity(presetId: String) = PresetEntryEntity(
     systemPrompt = systemPrompt,
     marker = marker,
     forbidOverrides = forbidOverrides,
-    injectionTriggerJson = injectionTrigger.toJsonArrayString(),
     mounted = mounted,
 )
 
@@ -79,7 +76,6 @@ internal fun PresetEntryEntity.toDomain() = PresetEntry(
     systemPrompt = systemPrompt,
     marker = marker,
     forbidOverrides = forbidOverrides,
-    injectionTrigger = injectionTriggerJson.fromJsonArrayString(),
     mounted = mounted,
 )
 
@@ -150,15 +146,14 @@ internal fun RegexGroupEntity.toDomain(scriptCount: Int = 0) = RegexGroup(
     id = id,
     name = name,
     scriptCount = scriptCount,
+    ownerAssistantId = ownerAssistantId,
 )
 
 internal fun RegexScript.toEntity(createdAt: Long = 0L, updatedAt: Long = 0L) = RegexScriptEntity(
     id = id,
     name = name,
-    ownerAssistantId = ownerAssistantId,
-    presetId = presetId,
-    groupId = groupId,
-    scope = scope.name,
+    groupId = requireNotNull(groupId),
+    sortOrder = sortOrder,
     findRegex = findRegex,
     replaceString = replaceString,
     trimStringsJson = trimStrings.toJsonArrayString(),
@@ -174,13 +169,18 @@ internal fun RegexScript.toEntity(createdAt: Long = 0L, updatedAt: Long = 0L) = 
     updatedAt = updatedAt,
 )
 
-internal fun RegexScriptEntity.toDomain() = RegexScript(
+internal fun RegexScriptEntity.toDomain(ownerAssistantId: String? = null, presetId: String? = null) = RegexScript(
     id = id,
     name = name,
     ownerAssistantId = ownerAssistantId,
     presetId = presetId,
     groupId = groupId,
-    scope = runCatching { RegexScope.valueOf(scope) }.getOrDefault(RegexScope.GLOBAL),
+    sortOrder = sortOrder,
+    scope = when {
+        ownerAssistantId != null -> RegexScope.SCOPED
+        presetId != null -> RegexScope.PRESET
+        else -> RegexScope.GLOBAL
+    },
     findRegex = findRegex,
     replaceString = replaceString,
     trimStrings = trimStringsJson.fromJsonArrayString(),

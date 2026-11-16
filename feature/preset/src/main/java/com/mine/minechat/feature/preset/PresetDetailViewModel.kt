@@ -4,14 +4,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.RegexRepository
+import com.mine.minechat.core.domain.repository.RegexGroupRepository
+import com.mine.minechat.core.model.toggleGroupBinding
 import com.mine.minechat.core.model.PresetEntry
-import com.mine.minechat.core.model.PresetModelParams
 import com.mine.minechat.core.model.TavernPreset
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -19,10 +21,13 @@ import java.util.UUID
 class PresetDetailViewModel(
     private val repository: PresetRepository,
     private val regexRepository: RegexRepository,
+    regexGroups: RegexGroupRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PresetDetailUiState())
     val uiState: StateFlow<PresetDetailUiState> = _uiState.asStateFlow()
+
+    val regexGroupOptions = regexGroups.groupsWithCount.map { groups -> groups.filter { it.ownerAssistantId == null } }
 
     private var seeded = false
 
@@ -34,8 +39,8 @@ class PresetDetailViewModel(
         _uiState.value = PresetDetailUiState(
             presetId = preset.id,
             name = preset.name,
-            params = preset.modelParams,
             entries = preset.entries,
+            regexGroupIds = preset.regexGroupIds,
             loaded = true,
         )
     }
@@ -64,18 +69,21 @@ class PresetDetailViewModel(
             PresetDetailUiState(
                 presetId = full.id,
                 name = full.name,
-                params = full.modelParams,
                 entries = full.entries,
                 regexCount = current.regexCount,
+                regexGroupIds = full.regexGroupIds,
                 loaded = true,
                 dirty = false,
             )
         }
     }
 
+    fun onToggleRegexGroup(id: String) = _uiState.update {
+        it.copy(regexGroupIds = it.regexGroupIds.toggleGroupBinding(id), regexGroupsDirty = true, dirty = true)
+    }
+
     fun onNameChange(name: String) = _uiState.update { it.copy(name = name, dirty = true) }
 
-    fun onParamsChange(params: PresetModelParams) = _uiState.update { it.copy(params = params, dirty = true) }
 
     // 条目启停开关（仅 enabled 字段）
     fun onToggleEntry(identifier: String, enabled: Boolean) = _uiState.update { state ->
@@ -145,11 +153,12 @@ class PresetDetailViewModel(
             TavernPreset(
                 id = state.presetId,
                 name = state.name.trim(),
-                modelParams = state.params,
+                regexGroupIds = if (state.regexGroupsDirty) state.regexGroupIds
+                    else repository.getById(state.presetId)?.regexGroupIds.orEmpty(),
                 entries = state.entries,
             ),
         )
-        _uiState.update { it.copy(dirty = false) }
+        _uiState.update { it.copy(dirty = false, regexGroupsDirty = false) }
     }
 
     // 归一：挂载在前 + 未挂载在后，entryIndex 重排 0..n-1

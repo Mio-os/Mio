@@ -20,7 +20,7 @@ val databaseModule = module {
     single { get<MineChatDatabase>().modelDao() }
     single { get<MineChatDatabase>().assistantDao() }
     single { get<MineChatDatabase>().sessionDao() }
-    single { get<MineChatDatabase>().configSnapshotDao() }
+    single { get<MineChatDatabase>().agentConfigDao() }
     single { get<MineChatDatabase>().flowDao() }
     single { get<MineChatDatabase>().messageDao() }
     single { get<MineChatDatabase>().messagePartDao() }
@@ -29,7 +29,7 @@ val databaseModule = module {
     single { get<MineChatDatabase>().worldBookDao() }
     single { get<MineChatDatabase>().regexScriptDao() }
     single { get<MineChatDatabase>().regexGroupDao() }
-    single { get<MineChatDatabase>().assistantRefDao() }
     single { get<MineChatDatabase>().automationTaskDao() }
     single { get<MineChatDatabase>().automationRunDao() }
+    single { get<MineChatDatabase>().automationRoundCursorDao() }
 }

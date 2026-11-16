@@ -35,8 +35,8 @@ internal suspend fun bindingNames(deps: AppConfigDeps, a: Assistant): BindingNam
         lookup = deps.presets::getById,
         builtin = { deps.presets.getById(BUILTIN_PRESET_ID) },
     )
-    val books = deps.worldBooks.getByIds(a.referencedWorldBookIds)
-    val regexes = deps.regexes.getByIds(a.referencedRegexScriptIds)
+    val books = deps.worldBooks.getByIds(a.worldBookGroupIds)
+    val regexes = a.regexGroupIds.mapNotNull { deps.regexGroups.getById(it) }.filter { it.ownerAssistantId == null || it.ownerAssistantId == a.id }
     val priv = deps.worldBooks.getPrivateForAssistant(a.id).firstOrNull()
     return BindingNames(
         presetName = payload?.preset?.name ?: "（未绑定）",
@@ -65,15 +65,14 @@ internal fun renderAssistant(a: Assistant, b: BindingNames): String = buildStrin
     appendLine("【配置】")
     appendLine("· model_id: ${a.modelId.ifBlank { "（未绑定）" }} · avatar: ${a.avatar.ifBlank { "（空）" }}")
     appendLine("· local_tools: ${a.localTools.ifEmpty { listOf("（全关）") }.joinToString(", ")}")
-    appendLine("· enabled_mcp_tools: ${a.enabledMcpTools.ifEmpty { listOf("（无）") }.joinToString(", ")}")
     appendLine(
         "· knowledge_base_id: ${a.knowledgeBaseId.ifBlank { "（未绑定）" }}" +
             " · workenv_id: ${a.workenvId.ifBlank { "（未绑定）" }}" +
             " · image_model_id: ${a.imageModelId.ifBlank { "（未绑定）" }}",
     )
     appendLine("· preset_id: ${a.presetId.ifBlank { "（空 ⇒ 内置默认）" }} · world_book_enabled: ${a.worldBookEnabled} · regex_enabled: ${a.regexEnabled}")
-    appendLine("· referenced_worldbook_ids: ${a.referencedWorldBookIds.ifEmpty { listOf("（无）") }.joinToString(", ")}")
-    appendLine("· referenced_regex_script_ids: ${a.referencedRegexScriptIds.ifEmpty { listOf("（无）") }.joinToString(", ")}")
+    appendLine("· world_book_group_ids: ${a.worldBookGroupIds.ifEmpty { listOf("（无）") }.joinToString(", ")}")
+    appendLine("· regex_group_ids: ${a.regexGroupIds.ifEmpty { listOf("（无）") }.joinToString(", ")}")
     appendLine("· compress: model=${a.compressModelId.ifBlank { "（未配置）" }} trigger=${a.compressTriggerPercent}% keep=${a.compressKeepPercent}% ratio=${a.compressRatio}")
     appendLine("· run_mode: ${a.runMode} · flow_id: ${a.flowId.ifBlank { "（未绑定）" }}")
     appendLine("· background: ${a.background.ifBlank { "（空）" }} · gradient: ${a.useGradientBackground} · opacity: ${a.backgroundOpacity}")

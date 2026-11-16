@@ -41,6 +41,6 @@ class AssistantImageModelRoundTripTest {
         compressModelId = "m2",
     )
 
-    // 配置住 config_snapshot 表：往返 = 助手实体 + 该助手的 config payload
-    private fun Assistant.roundTrip() = toEntity().toDomain(config = toConfigPayload())
+    // 配置住 agent_config 表：往返 = 助手实体 + 该助手的 config payload
+    private fun Assistant.roundTrip() = toEntity().toDomain(config = com.mine.minechat.core.model.SessionConfig.of(this))
 }

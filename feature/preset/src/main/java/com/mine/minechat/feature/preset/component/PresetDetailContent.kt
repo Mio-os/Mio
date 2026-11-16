@@ -15,12 +15,12 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.PresetEntry
-import com.mine.minechat.core.model.PresetModelParams
+import com.mine.minechat.core.model.RegexGroup
 import com.mine.minechat.feature.preset.PresetDetailUiState
 import com.mine.minechat.feature.preset.R
 import kotlinx.coroutines.launch
 
-// 详情页无状态骨架：SettingsTabsPage +「条目/参数/配置」三页签分发
+// 详情页无状态骨架：SettingsTabsPage +「条目/配置」三页签分发
 @Composable
 internal fun PresetDetailContent(
     uiState: PresetDetailUiState,
@@ -28,7 +28,6 @@ internal fun PresetDetailContent(
     onTabSelect: (Int) -> Unit,
     onBack: () -> Unit,
     onNameChange: (String) -> Unit,
-    onParamsChange: (PresetModelParams) -> Unit,
     onEntryClick: (Int) -> Unit,
     onNavigateToRegexList: () -> Unit,
     onCreateEntry: () -> Unit,
@@ -37,6 +36,8 @@ internal fun PresetDetailContent(
     onUnmountEntry: (String) -> Unit,
     onDeleteEntry: (String) -> Unit,
     onMoveEntry: (Int, Int) -> Unit,
+    regexGroups: List<RegexGroup> = emptyList(),
+    onToggleRegexGroup: (String) -> Unit = {},
 ) {
     // 条目列表状态宿主持有：添加后滚到新卡位需要它；页签切换不丢滚动位
     val entriesListState = rememberLazyListState()
@@ -47,7 +48,6 @@ internal fun PresetDetailContent(
         title = uiState.name.ifBlank { stringResource(R.string.preset_detail_title) },
         tabs = listOf(
             stringResource(R.string.preset_tab_entries),
-            stringResource(R.string.preset_tab_params),
             stringResource(R.string.preset_tab_config),
         ),
         selectedTab = selectedTab,
@@ -79,7 +79,8 @@ internal fun PresetDetailContent(
             tabModifier = tabModifier,
             entriesListState = entriesListState,
             onNameChange = onNameChange,
-            onParamsChange = onParamsChange,
+            regexGroups = regexGroups,
+            onToggleRegexGroup = onToggleRegexGroup,
             onEntryClick = onEntryClick,
             onNavigateToRegexList = onNavigateToRegexList,
             onToggleEntry = onToggleEntry,
@@ -91,7 +92,7 @@ internal fun PresetDetailContent(
     }
 }
 
-// 三页签分发：条目 / 参数 / 配置
+// 条目和配置页签
 @Composable
 private fun PresetDetailTabBody(
     uiState: PresetDetailUiState,
@@ -99,7 +100,6 @@ private fun PresetDetailTabBody(
     tabModifier: Modifier,
     entriesListState: LazyListState,
     onNameChange: (String) -> Unit,
-    onParamsChange: (PresetModelParams) -> Unit,
     onEntryClick: (Int) -> Unit,
     onNavigateToRegexList: () -> Unit,
     onToggleEntry: (String, Boolean) -> Unit,
@@ -107,6 +107,8 @@ private fun PresetDetailTabBody(
     onUnmountEntry: (String) -> Unit,
     onDeleteEntry: (String) -> Unit,
     onMoveEntry: (Int, Int) -> Unit,
+    regexGroups: List<RegexGroup> = emptyList(),
+    onToggleRegexGroup: (String) -> Unit = {},
 ) {
     when (selectedTab) {
         0 -> PresetEntriesTab(
@@ -120,17 +122,13 @@ private fun PresetDetailTabBody(
             onMoveEntry = onMoveEntry,
             modifier = tabModifier,
         )
-        1 -> PresetParamsTab(
-            params = uiState.params,
-            onParamsChange = onParamsChange,
-            modifier = tabModifier,
-        )
         else -> PresetConfigTab(
             name = uiState.name,
             onNameChange = onNameChange,
-            params = uiState.params,
-            onParamsChange = onParamsChange,
+            regexGroups = regexGroups,
+            onToggleRegexGroup = onToggleRegexGroup,
             regexCount = uiState.regexCount,
+            regexGroupIds = uiState.regexGroupIds,
             onNavigateToRegexList = onNavigateToRegexList,
             modifier = tabModifier,
         )
@@ -173,7 +171,6 @@ private fun PresetDetailContentPreview() {
             onTabSelect = {},
             onBack = {},
             onNameChange = {},
-            onParamsChange = {},
             onEntryClick = {},
             onNavigateToRegexList = {},
             onCreateEntry = {},

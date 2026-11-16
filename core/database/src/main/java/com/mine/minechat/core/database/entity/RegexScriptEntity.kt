@@ -6,34 +6,18 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-// 正则脚本实体，表 `regex_scripts`：三来源同表，用列区分——presetId 非 NULL = 预设内置、
-// ownerAssistantId NULL = 全局、非 NULL = 助手私有（各自 FK 级联删）；scope 存 GLOBAL/SCOPED/PRESET。
 @Entity(
     tableName = "regex_scripts",
     foreignKeys = [
-        ForeignKey(
-            entity = AssistantEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["owner_assistant_id"],
-            onDelete = ForeignKey.CASCADE,
-        ),
-        ForeignKey(
-            entity = PresetEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["preset_id"],
-            onDelete = ForeignKey.CASCADE,
-        ),
+        ForeignKey(entity = RegexGroupEntity::class, parentColumns = ["id"], childColumns = ["group_id"], onDelete = ForeignKey.CASCADE),
     ],
-    indices = [Index("owner_assistant_id"), Index("preset_id"), Index("group_id")],
+    indices = [Index(value = ["group_id", "sort_order"])],
 )
 data class RegexScriptEntity(
     @PrimaryKey val id: String,
     val name: String,
-    @ColumnInfo(name = "owner_assistant_id") val ownerAssistantId: String? = null,
-    @ColumnInfo(name = "preset_id") val presetId: String? = null,
-    // 归属的全局正则组（仅 scope=GLOBAL 时有值；无 FK，删组由仓库事务级联删脚本）。
-    @ColumnInfo(name = "group_id") val groupId: String? = null,
-    val scope: String = "GLOBAL",
+    @ColumnInfo(name = "group_id") val groupId: String,
+    @ColumnInfo(name = "sort_order") val sortOrder: Int = 0,
     @ColumnInfo(name = "find_regex") val findRegex: String,
     @ColumnInfo(name = "replace_string") val replaceString: String = "",
     @ColumnInfo(name = "trim_strings_json") val trimStringsJson: String = "[]",

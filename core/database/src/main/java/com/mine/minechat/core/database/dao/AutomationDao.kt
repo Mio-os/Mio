@@ -3,6 +3,7 @@ package com.mine.minechat.core.database.dao
 import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Upsert
+import com.mine.minechat.core.database.entity.AutomationRoundCursorEntity
 import com.mine.minechat.core.database.entity.AutomationRunEntity
 import com.mine.minechat.core.database.entity.AutomationTaskEntity
 import kotlinx.coroutines.flow.Flow
@@ -56,4 +57,13 @@ interface AutomationRunDao {
 
     @Query("DELETE FROM automation_runs WHERE started_at < :cutoff")
     suspend fun deleteExpiredBefore(cutoff: Long)
+}
+
+@Dao
+interface AutomationRoundCursorDao {
+    @Query("SELECT last_claimed_turn_at FROM automation_round_cursors WHERE task_id = :taskId AND session_id = :sessionId")
+    suspend fun lastClaimed(taskId: String, sessionId: String): Long?
+
+    @Upsert
+    suspend fun upsert(cursor: AutomationRoundCursorEntity)
 }

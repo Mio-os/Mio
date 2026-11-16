@@ -8,6 +8,9 @@ interface WorldBookRepository {
     // 全局共享库（owner 为 null；仅头列表）。管理 UI 用
     val globalWorldBooks: Flow<List<WorldBook>>
 
+    fun observePrivateForAssistant(assistantId: String): Flow<List<WorldBook>> =
+        kotlinx.coroutines.flow.flow { emit(getPrivateForAssistant(assistantId)) }
+
     // 取该助手的内置世界书 id：没有则自动新建空书。助手详情世界书入口用
     suspend fun ensurePrivateBook(assistantId: String): String
 

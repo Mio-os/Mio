@@ -62,7 +62,6 @@ class MemoryConsolidationRunnerTest {
     private fun task(anchorType: String = "GLOBAL", modelId: String = "") = AutomationTask(
         id = MemoryConsolidationRunner.TASK_ID,
         title = "记忆沉淀",
-        prompt = "",
         triggers = listOf(AutomationTrigger.Rounds(6)),
         anchorType = anchorType,
         anchorId = if (anchorType == "SESSION") "s1" else if (anchorType == "ASSISTANT") "a1" else "",
