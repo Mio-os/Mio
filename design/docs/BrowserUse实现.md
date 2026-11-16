@@ -6,7 +6,7 @@
 
 在本地工具的「Auto use」分区启用「Browser use 工具」，然后在聊天中请 Agent 打开网址。「Auto use」位于「配置管理」上方，依次展示「Mobile use 工具」和「Browser use 工具」。Browser use 的副标题是「自动操纵浏览器」。
 
-`browser_open` 为发起会话打开网页，顶部状态条显示当前站点。浏览器展开在聊天上方，收起后继续使用同一实例，聊天输入框和消息列表保留各自的交互。关闭浏览器释放实例。一个 Activity 同时承载一个活动网页，其他会话不可调用该页。
+`browser_open` 为发起会话打开独立浮窗。浮窗叠在聊天内容之上，不占聊天顶栏高度，窗口以外的聊天仍可操作。顶部三个点轻点切换窗内工具页，长按后拖动；右下角斜线拖动等比例缩放。左上角最小化为站点胶囊，点击胶囊还原；右上角最大化，再点还原到用户原来的位置与比例。关闭入口在三个点的工具页中，关闭才释放实例。一个 Activity 同时承载一个活动网页，其他会话不可调用该页。
 
 - 「筛选控件」支持名称、区域、编号、控件类型和已加载屏外元素。打开时使用上一次已收到的候选，输入关键词只在本地筛选。
 - 「指定给 Agent」拦下这一次对控件的网页点击。选择网页上的控件或筛选列表的某行会在页面定位，并把 `[Browser target: 文档:编号]` 追加到当前聊天草稿。用户可补充指令再发送。
@@ -14,7 +14,7 @@
 
 ## 模块与工具
 
-`core:browser` 管理浏览器会话、隔离脚本、消息桥和工具。`feature:browser` 管理同屏面板、状态与筛选 UI。`app` 把面板插槽装配进主聊天，并用 Activity 生命周期持有 WebView。HTTP(S) 地址去协议歧义和 WebView 销毁接线复用 `core:tools` 中 `url_content` 的实现。抓取任务继续使用自己的离屏 WebView 和抓取会话。
+`core:browser` 管理浏览器会话、隔离脚本、消息桥和工具。`feature:browser` 管理浮窗、状态与筛选 UI。`app` 把浏览器插槽装配进主聊天与子代理聊天，聊天骨架把插槽放在 Scaffold 同级上层，并用 Activity 生命周期持有 WebView。HTTP(S) 地址去协议歧义和 WebView 销毁接线复用 `core:tools` 中 `url_content` 的实现。抓取任务继续使用自己的离屏 WebView 和抓取会话。
 
 | 工具 | 输入 | 回执 |
 | --- | --- | --- |
@@ -26,17 +26,26 @@
 
 浏览器会话在前台接收工具调用。设备支持隔离执行环境及 `MULTI_PROFILE` 时，顶层网页使用独立 Profile，DOM 模块和 Kotlin 通过带来源的 WebMessage 通道交换结构化消息。技术能力缺失时保留手动浏览入口。[Android WebViewCompat](https://developer.android.com/reference/androidx/webkit/WebViewCompat)
 
-## 同屏设计依据
+## 浮窗与固定网页视口
 
-- 聊天保持主要区域，浏览器展开高度取屏幕约三分之一并限制上下界。网页、筛选结果和消息独立滚动。状态条停止抢焦点，展开和收起动画裁剪在浏览器表面内。[Android 支持面板](https://developer.android.com/develop/adaptive-apps/guides/canonical-layouts#supporting-pane)
-- 面板控件和筛选候选的最小触控高度为 48 dp，关键状态带 TalkBack 状态语义。窄屏工具栏横向滚动以保留字号和触控尺寸。[Compose 触控目标](https://developer.android.com/develop/ui/compose/accessibility/api-defaults#minimum-touch-target-sizes)
-- 复用聊天现有键盘避让链。WebView 作为原生 View 留在 Activity 的宿主中，收起和切换筛选通过布局处理，减少网页重新加载和滚动重置。[Compose 嵌入 WebView](https://developer.android.com/develop/ui/compose/migrate/interoperability-apis/wrap-webview-in-compose) · [Compose IME](https://developer.android.com/develop/ui/compose/system/keyboard-animations)
+- 宿主参考 `D:/Mine/TestAPK` 的根层叠放方式，自研 Compose 外壳，不依赖 EasyFloat，不申请系统悬浮权限。显示范围是当前 MineChat 聊天页。宿主没有全屏手势拦截层，长按移动和角部缩放只监听窗框，网页区域保留原生滚动和双指缩放。
+- `BrowserWindowGeometry` 保存首次挂载的逻辑宽高、普通窗口的位置和比例、最大化/最小化状态与胶囊位置。`BrowserScaledLayout` 始终用同一固定约束测量内部布局，通过同一比例的绘制变换缩放整窗，并向父布局报告缩放后的占地。WebView 宽高不随拖角、最大化和还原变化，网页不会因此换行或切换响应式布局。[Compose 图层缩放](https://developer.android.com/develop/ui/compose/graphics/draw/modifiers#graphicslayer)
+- 窗框、网页和工具页整体缩放。最大化取当前安全区域能容纳的最大等比矩形，宽高比不同的区域会保留空隙，不拉伸或裁掉网页。按钮驱动的位置和比例切换使用短动画，拖动和调整尺寸直接跟手。
+- 安全区域由系统栏、刘海 Insets 和边距计算，时间与系统手势区域不在可拖动范围内。键盘出现时在剩余空间内投影显示比例和位置，不覆盖用户保存的普通窗口位置；键盘关闭后还原。首次捕获的逻辑尺寸保持不变。[Android Insets](https://developer.android.com/develop/ui/compose/system/insets)
+- `BrowserTouchHost` 在 WebView 原生事件入口补齐逆变换，覆盖多指和历史采样点。Compose 的 `PointerInteropUtils` 对原始 MotionEvent 只做 `offsetLocation`；本机缓存的 UI 1.12.1 和 1.13.0-alpha03 字节码核对一致。根据实际 Compose 坐标轴求逆，包含聊天抽屉等祖先变换，不能把缩放后的显示坐标直接送给网页，也不能再次减去已由 Compose 处理的位移。升级 Compose 时需核对该转发契约，防止重复换算。[AndroidX 源码](https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/input/pointer/PointerInteropUtils.android.kt)
+- 最小化只隐藏宿主与交互，原 WebView 持续挂载和测量，网页状态与输入留在原实例中；胶囊本身可长按移动。筛选页同样覆盖在原 WebView 上，选择后回到原页。需要可见视口的站点操作仍需展开核对。Activity 销毁或网页渲染进程退出后的会话清理遵循 `core:browser`，浮窗状态不代替网页持久化。
+
+## 机器侧验证
+
+`feature:browser` 有纯 JVM 几何与触摸逆矩阵测试，覆盖等比约束、边界、最大化/最小化还原、键盘临时避让、窄区域和随机连续操作。`core:browser` 的观察契约及聊天 JVM 回归同时验证。没有为浮窗建立设备端 UI 自动化测试，窗口观感、实际触摸命中和输入法交互按项目分工由用户验收。
 
 ## 真机验收
 
 可用 [网页控件验收页](../testcases/BrowserUse/controls.html) 复现。可以从仓库根目录运行 `python -m http.server 8765 --bind 0.0.0.0 --directory design/testcases/BrowserUse`，在同一网络的真机让 Agent 打开 `http://<开发机局域网地址>:8765/controls.html`。
 
-1. 展开面板，筛选「输入框」，点选「搜索商品」。聊天草稿应多一个目标引用。输入「填 MineChat 并点搜索」再发送，核对搜索按钮启用、出现 `搜索结果：MineChat`。
-2. 分别搜索「配送地址」「个人资料」，确认两个「保存」编号和区域不同。手动点「替换资料保存按钮」后把旧引用给 Agent，旧控件应失效。打开遮挡，验证背景按钮回报被遮挡。
-3. 搜索时收起面板，核对状态条、聊天可输入及重新展开时网页不重载。分别试网页和聊天键盘、大字号、横竖屏中的触控和滚动。真机性能记录以控件出现到状态更新、筛选输入到列表反馈、工具动作到网页派发三段采样。
-4. 在有真实登录的测试站点试手动接管、登录和交回 Agent。遇到懒加载或必须可见的页面时展开再核对，避免在提交结果尚不确定时重复点击。
+1. 打开浏览器后，聊天顶栏和消息不应被挤下。长按顶部三个点拖到四边，核对时间、电量与系统手势区域保持可见。轻点三个点应切换窗内工具页，再点回到网页。
+2. 先保持键盘关闭，拖右下角缩小/放大，再最大化、还原、最小化及点胶囊恢复。验收页的「布局视口」数值与「本次装载」时间应不变，文字换行、表单输入和滚动状态应保留；整窗宽高比例一致。恢复普通窗口后位置与大小应回到最大化前的设置。
+3. 在缩小状态点网页输入框、按钮和下拉框，并用双指缩放网页。核对实际命中与手指一致。分别调出网页与聊天键盘，关闭键盘后核对窗口回到原位置，且露出的聊天区域可以独立滚动和输入。异常反馈请包含所在窗口状态、操作位置、是否开键盘及实际现象。
+4. 在三个点工具页打开筛选，筛选「输入框」，点选「搜索商品」。聊天草稿应多一个目标引用。输入「填 MineChat 并点搜索」再发送，核对搜索按钮启用、出现 `搜索结果：MineChat`。
+5. 分别搜索「配送地址」「个人资料」，确认两个「保存」编号和区域不同。手动点「替换资料保存按钮」后把旧引用给 Agent，旧控件应失效。打开遮挡，验证背景按钮回报被遮挡。
+6. 在有真实登录的测试站点试手动接管、登录和交回 Agent。遇到懒加载或必须可见的页面时展开再核对，避免在提交结果尚不确定时重复点击。

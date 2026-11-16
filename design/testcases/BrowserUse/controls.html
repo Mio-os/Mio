@@ -10,6 +10,7 @@
     dialog::backdrop { background: #0008; }
 </style>
 <h1>网页控件验收</h1>
+<p id="viewport-proof" role="status"></p>
 <form id="search" aria-label="商品搜索">
     <label>搜索商品 <input id="query" type="search" autocomplete="off"></label>
     <button id="submit-query" disabled>搜索</button>
@@ -29,6 +30,14 @@
 <p id="saved" role="status"></p>
 <dialog id="overlay"><form method="dialog"><button>关闭遮挡</button></form></dialog>
 <script>
+    // 用户手动验证：拖动小窗角标/最大化/最小化还原时，布局尺寸与装载标识应保持不变。
+    const pageLoadedAt = new Date().toLocaleTimeString();
+    const viewportProof = () => {
+        document.getElementById('viewport-proof').textContent =
+            `布局视口 ${innerWidth} × ${innerHeight} · 本次装载 ${pageLoadedAt}`;
+    };
+    window.addEventListener('resize', viewportProof);
+    viewportProof();
     const byId = id => document.getElementById(id);
     const query = byId('query');
     query.addEventListener('input', () => { byId('submit-query').disabled = !query.value.trim(); });

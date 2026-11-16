@@ -30,7 +30,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.browser.BrowserElement
-import com.mine.minechat.core.browser.BrowserPanelState
 import com.mine.minechat.core.browser.BrowserSnapshot
 import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -38,23 +37,6 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 private val horizontal = 12.dp
 private val spacing = 8.dp
 private val vertical = 4.dp
-
-@Composable
-internal fun BrowserControls(
-    state: BrowserPanelState,
-    filters: Boolean,
-    onFilters: () -> Unit,
-    onNumbers: () -> Unit,
-    onPick: () -> Unit,
-    onManual: () -> Unit,
-) {
-    BrowserChipRow {
-        BrowserChip(if (filters) R.string.browser_page else R.string.browser_targets, filters, onFilters)
-        BrowserChip(if (state.picking) R.string.browser_pick_active else R.string.browser_pick, state.picking, onPick, !state.manual)
-        BrowserChip(if (state.manual) R.string.browser_release_control else R.string.browser_take_over, state.manual, onManual)
-        BrowserChip(R.string.browser_numbers, state.numbers, onNumbers, !state.manual)
-    }
-}
 
 @Composable
 internal fun BrowserTargets(snapshot: BrowserSnapshot?, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {

@@ -88,6 +88,7 @@ internal fun ChatScaffoldContent(
         // 表面引擎：玻璃偏好页面级注入一次，消息树/输入栏/顶栏/菜单全树读 LocalSurfaceEngine
         LocalSurfaceEngine provides rememberSurfaceEngine(composer.glassBlur),
     ) {
+    Box {
     Scaffold(
         containerColor = Color.Transparent,
         // 全出血关键：contentWindowInsets 默认含系统状态栏，简洁形态显式清空，由本层两级自行让位；
@@ -98,7 +99,6 @@ internal fun ChatScaffoldContent(
             ScaffoldDefaults.contentWindowInsets
         },
         topBar = {
-            Column {
                 if (chatHeaderStyle == ChatHeaderStyle.Normal) {
                     ChatTopBarNormal(
                         uiState = uiState,
@@ -109,12 +109,6 @@ internal fun ChatScaffoldContent(
                         onOpenSubagent = onOpenSubagent,
                     )
                 }
-                val browserModifier = if (chatHeaderStyle == ChatHeaderStyle.Simple) {
-                    Modifier.windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(top = chatTopBarFloatingHeight + Dimens.spacingS)
-                } else Modifier
-                browserPane?.invoke(browserModifier)
-            }
         },
         bottomBar = {
             Column {
@@ -128,7 +122,7 @@ internal fun ChatScaffoldContent(
             }
         },
     ) { innerPadding ->
-        // 简洁形态的悬浮顶栏只改变首项位置。浏览器在场时，它的专属空间由 Scaffold topBar 占位。
+        // 简洁顶栏只改变首项位置，浏览器独立叠放，不参与聊天布局测量。
         val statusBarTop = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() }
         val floatingTopBarSpace = chatTopBarFloatingHeight + Dimens.spacingS
         val listInnerPadding = if (chatHeaderStyle == ChatHeaderStyle.Simple) {
@@ -184,6 +178,8 @@ internal fun ChatScaffoldContent(
                 )
             }
         }
+    }
+    browserPane?.invoke(Modifier.matchParentSize())
     }
     }
 }

@@ -114,7 +114,7 @@ feature/* ──→ core:domain       （仓库接口 + ChatSelection + 领域�
           ──→ core:designsystem （主题 / 组件 / 图标）
 feature/chat ──→ core:renderengine （vendored markdown 渲染引擎，唯一消费方）
 feature/chat ──→ core:highlight    （聊天代码语法高亮）
-feature/browser ──→ core:browser + core:designsystem （浏览器面板与筛选，app 将面板装配进聊天插槽）
+feature/browser ──→ core:browser + core:designsystem （固定网页视口的等比浮窗与筛选，app 装配聊天上层插槽）
 app / feature:chat / feature:workenv ──→ core:editor （公共文本编辑器）
 core:editor ──→ core:model + core:highlight + core:designsystem
 feature/chat ──→ core:a2ui         （A2UI 愈合器——消费方之一；另有 core:domain/core:agent）

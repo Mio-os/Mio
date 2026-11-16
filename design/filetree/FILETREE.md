@@ -76,12 +76,27 @@ MineChat/  (D:\Mine\MineChat)
 │       └── startup-prof.txt          · 启动子集 profile（startup dex 布局优化专用）
 │
 ├── feature/                        · ② 功能模块层（19 页面各一 android-library，仅依赖 core:model + core:domain + core:designsystem；chat 另依赖 core:renderengine 渲染引擎 + core:highlight 语法高亮引擎）
-│   ├── browser/ · 聊天同屏浏览器面板
+│   ├── browser/ · 固定网页视口的可移动等比浏览器浮窗
 │   │   ├── build.gradle.kts · Android 和 Compose 配置
 │   │   ├── src/main/java/com/mine/minechat/feature/browser/
-│   │   │   ├── BrowserPane.kt · 状态条、固定网页宿主与展开收起
-│   │   │   └── BrowserControls.kt · 控件筛选、列表和网页操作入口
-│   │   └── src/main/res/values/strings.xml · 浏览器界面文案
+│   │   │   ├── BrowserPane.kt · 浏览器会话订阅、目标引用回调和浮窗装配
+│   │   │   ├── BrowserFloatingWindow.kt · 安全区域、键盘投影与单实例浮窗宿主
+│   │   │   ├── BrowserScaledLayout.kt · 固定逻辑尺寸测量与等比显示变换
+│   │   │   ├── BrowserViewport.kt · WebView 挂载、输入焦点与坐标轴接线
+│   │   │   ├── BrowserTouchHost.kt · 原生触摸和多指采样的逆变换入口
+│   │   │   ├── BrowserInputTransform.kt · 显示坐标轴与逆矩阵
+│   │   │   ├── BrowserWindowGeometry.kt · 窗口比例、边界和最小化/最大化状态转换
+│   │   │   ├── BrowserWindowState.kt · 可保存的显示状态与窗内工具页选择
+│   │   │   ├── BrowserWindowMotion.kt · 按钮驱动的位置与比例动画
+│   │   │   ├── BrowserWindowGestures.kt · 三点长按拖动与角部缩放手势
+│   │   │   ├── BrowserWindowChrome.kt · 窗框、站点状态与工具操作页
+│   │   │   ├── BrowserWindowCapsule.kt · 最小化胶囊、还原和长按移动
+│   │   │   ├── BrowserWindowDimens.kt · 浮窗共享尺寸
+│   │   │   └── BrowserTargets.kt · 控件筛选、类型切换和目标列表
+│   │   ├── src/main/res/values/strings.xml · 浏览器界面文案
+│   │   └── src/test/java/com/mine/minechat/feature/browser/
+│   │       ├── BrowserWindowGeometryTest.kt · 等比缩放、安全区域与窗口状态回归
+│   │       └── BrowserInputTransformTest.kt · 单指、多指与祖先变换的坐标映射
 │   ├── chat/                       · 聊天核心（namespace com.mine.minechat.feature.chat）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem/renderengine/highlight；显式 androidx.core.ktx；buildConfig=true——高频日志埋点经 BuildConfig.DEBUG 加闸，release 由 R8 移除；androidTest 基建 testInstrumentationRunner + junit 三件套；testImplementation junit5 + coroutines-test〔虚拟时钟，协调器测试专用，零 APK 影响〕；implementation androidx.webkit〔A 壳 WebViewAssetLoader + WebMessageListener〕+ coil-svg〔A 类快照矢量解码 D12，T6〕；testOptions.unitTests.isReturnDefaultValues=true〔2026-10-18 r2：JVM 单测踏进 groupMessageParts 的 debug 日志路径，桩返回默认值而非抛 not mocked——只影响单测进程〕）
 │   │   ├── AndroidManifest.xml     · 模块清单：POST_NOTIFICATIONS（API 33+ 运行时权限）+ WRITE_EXTERNAL_STORAGE maxSdkVersion=28（**富内容 FileProvider 归 app 主清单单一实例**——同类名双声明合并期冲突，T8b 实证修）+ **enableOnBackInvokedCallback=true（2026-10-23：predictive back 系统总开关——不开则手势返回恒走传统模式，nav3 的 seek/跟手链路整体不生效）**
@@ -2406,6 +2421,9 @@ MineChat/  (D:\Mine\MineChat)
 │           │           ├── Ic_Chat_Duration.kt    · 聊天·耗时
 │           │           ├── Ic_Chat_Edit.kt        · 聊天·编辑消息（方框+铅笔）
 │           │           ├── Ic_Chat_Expand.kt      · 聊天·展开（四角全屏框，描边；富内容快照卡「展开钮」= 激活层无障碍主入口）
+│           │           ├── Ic_Browser_Minimize.kt · 浏览器窗口最小化
+│           │           ├── Ic_Browser_Restore.kt · 浏览器窗口还原
+│           │           ├── Ic_Browser_Resize.kt · 浏览器窗口等比缩放角标
 │           │           ├── Ic_Open_External.kt   · 打开·外部（开放方框 + 右上斜出箭头，描边 1.5；源 design/SVG/share.svg——包围盒 (3,3)-(21,21) 天然居中 (12,12)/最长边 18，源坐标直落 24 栅格；B 类富内容激活层「用其他应用打开」钮，2026-10-28 换图）
 │           │           ├── Ic_Refresh.kt         · 刷新（Material Symbols refresh filled 路径；富内容激活层刷新钮，2026-10-11）
 │           │           ├── Ic_Save.kt            · 通用·保存（软盘；fill，源 design/SVG/save.svg Material Symbols 960 空间；提供商配置页底部右圆，2026-10-22）
@@ -2519,7 +2537,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── ops.md                  · ★ 资源/构建/运维权威详版（res 前缀 / 品牌 logo SVG assets 例外 / 签名 + Baseline / §3 文档同步触发纪律 / §4 外来源码行数门豁免名册 + §4.3 行数门机械校验 `gradlew lineGate` / §5 真机操作：§5.1 人机分工、§5.2 装机一律 `adb install -r` / §7 外网通道：web_fetch 被 DNS 拦时自动走本机 class 代理（端口读系统代理设置，实测 `127.0.0.1:7897`；`curl` 在沙箱内 `SEC_E_NO_CREDENTIALS`，抓取改 Python urllib），代理也不通则停下报告用户）
 │   │   └── docs-rules.md           · ★ 文档框架权威详版（六文体 / 目录归属硬规则 / FILETREE 范围·档位·写体 / 写作模板 / §5.4 台账维护四纪律〔当轮更新·过期即改带实测依据·无测试集必标明·未做原因禁含糊〕 / 功能生命周期 / 同步纪律总表）
 │   ├── docs/                       · 成品实现文档区（现在时；触碰成品逻辑同任务修订）
-│   │   ├── BrowserUse实现.md · 同屏浏览器、工具协议、设计依据和用户验收
+│   │   ├── BrowserUse实现.md · 等比浮窗、固定网页视口、工具协议和用户验收
 │   │   ├── 公共文本编辑器实现.md · 分块编辑、文本变更判定、草稿保存与键盘光标跟随
 │   │   ├── 流程并行信息节点实现.md · 单 run 并行信息组执行、保存、人工验收与回滚说明。
 │   │   ├── 待办清单.md              · 全局唯一待办台账（编号只增不删；功能分家台账留一行链接；#25 = 测试源集地图〔10 模块有单测 / 3 模块有真机测试 / 18 模块两者皆无〕）

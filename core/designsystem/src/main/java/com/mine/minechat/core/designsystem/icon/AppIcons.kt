@@ -1,6 +1,9 @@
 package com.mine.minechat.core.designsystem.icon
 
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Browser_Minimize
+import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Browser_Restore
+import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Browser_Resize
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Assistant_CharacterCard
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Assistant_SystemPrompt
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Assistant_TavernBinding
@@ -89,6 +92,9 @@ import com.mine.minechat.core.designsystem.icon.imagevector.IcAdd
 
 // 图标统一入口：全项目只从这里 import，禁止直接 import imagevector 下的 IcXxx
 object AppIcons {
+    val Browser_Minimize: ImageVector get() = Ic_Browser_Minimize
+    val Browser_Restore: ImageVector get() = Ic_Browser_Restore
+    val Browser_Resize: ImageVector get() = Ic_Browser_Resize
     val Agent: ImageVector get() = Ic_Agent
     val Add: ImageVector get() = IcAdd
     val Back: ImageVector get() = Ic_Back
