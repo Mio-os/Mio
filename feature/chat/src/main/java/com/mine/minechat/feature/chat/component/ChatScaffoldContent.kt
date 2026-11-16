@@ -13,6 +13,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,6 +22,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
@@ -33,14 +35,13 @@ import com.mine.minechat.feature.chat.composer.ComposerBar
 import com.mine.minechat.feature.chat.composer.ComposerBindings
 import com.mine.minechat.feature.chat.composer.ComposerGlass
 import com.mine.minechat.feature.chat.composer.LocalComposerGlass
-import com.mine.minechat.feature.chat.composer.LocalPillGestureOverlay
-import com.mine.minechat.feature.chat.composer.PillGestureOverlayState
-import com.mine.minechat.feature.chat.composer.PillGestureSelector
+import com.mine.minechat.feature.chat.composer.PromptModeViewModel
 import com.mine.minechat.feature.chat.composer.TodoCard
 import com.mine.minechat.feature.chat.message.DisplaySkinHandle
 import com.mine.minechat.feature.chat.message.LoadOlderChip
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
 import com.mine.minechat.feature.chat.message.SavedScrollStore
+import org.koin.androidx.compose.koinViewModel
 
 // 聊天页内容骨架：Scaffold + 顶栏（普通 / 简洁悬浮两形态）+ ComposerBar + 会话切换转场；无状态纯函数，状态与回调由 ChatScreen 壳层下发
 @Composable
@@ -82,20 +83,18 @@ internal fun ChatScaffoldContent(
         contentCache[currentSid] = CachedContent(uiState.messages, uiState.versions)
     }
 
-    // 手势选择器浮层状态（页内图层）：胶囊写、本层渲——同窗 ⇒ 能盖住系统状态栏，也绝不吞触摸
-    val pillGestureOverlay = remember { PillGestureOverlayState() }
+    val promptModeViewModel: PromptModeViewModel = koinViewModel()
+    val effectiveConfig by promptModeViewModel.effectiveConfig.collectAsStateWithLifecycle()
     // 玻璃配置广播：待发送/任务清单卡读 LocalComposerGlass 接输入框同槽表面（记 key 防每重组换新实例）
     val composerGlass = remember(composer.hazeState) {
         ComposerGlass(composer.hazeState)
     }
 
     CompositionLocalProvider(
-        LocalPillGestureOverlay provides pillGestureOverlay,
         LocalComposerGlass provides composerGlass,
         // 表面引擎：玻璃偏好页面级注入一次，消息树/输入栏/顶栏/菜单全树读 LocalSurfaceEngine
         LocalSurfaceEngine provides rememberSurfaceEngine(composer.glassBlur),
     ) {
-    Box {
     Scaffold(
         containerColor = Color.Transparent,
         // 全出血关键：contentWindowInsets 默认含系统状态栏，简洁形态显式清空，由本层两级自行让位；
@@ -110,10 +109,11 @@ internal fun ChatScaffoldContent(
             if (chatHeaderStyle == ChatHeaderStyle.Normal) {
                 ChatTopBarNormal(
                     uiState = uiState,
+                    composer = composer,
+                    effectiveConfig = effectiveConfig,
                     onMenuClick = onMenuClick,
                     onNewChatClick = onNewChatClick,
                     onOpenSubagent = onOpenSubagent,
-                    hazeState = composer.hazeState,
                 )
             }
         },
@@ -127,6 +127,7 @@ internal fun ChatScaffoldContent(
                     draft = uiState.draft, attachments = uiState.attachments,
                     generating = uiState.generating, awaitingFirstToken = uiState.awaitingFirstToken,
                     bindings = composer,
+                    effectiveConfig = effectiveConfig,
                 )
             }
         },
@@ -174,13 +175,14 @@ internal fun ChatScaffoldContent(
                     // 简洁形态顶栏不占布局高度 ⇒ 浮条按浮动顶栏常量让位，避免压在圆按钮上
                     .padding(top = overlayTopPadding),
             )
-            // 简洁形态顶栏：叠在内容之上（零布局高度），命中区只有两颗圆本身
+            // 简洁形态顶栏：叠在内容之上（零布局高度），命中区为侧栏按钮与右侧胶囊
             if (chatHeaderStyle == ChatHeaderStyle.Simple) {
                 ChatTopBarSimple(
+                    composer = composer,
+                    effectiveConfig = effectiveConfig,
                     onMenuClick = onMenuClick,
                     onNewChatClick = onNewChatClick,
                     onOpenSubagent = onOpenSubagent,
-                    hazeState = composer.hazeState,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         // 状态栏（edge-to-edge）让位：悬浮顶栏必须自己躲开刘海/状态栏
@@ -188,9 +190,6 @@ internal fun ChatScaffoldContent(
                 )
             }
         }
-    }
-        // 手势选择器浮层：页内图层画在 Scaffold 之后（盖气泡与列表；同窗 ⇒ 含系统状态栏、不吞触摸）
-        PillGestureSelector(pillGestureOverlay)
     }
     }
 }

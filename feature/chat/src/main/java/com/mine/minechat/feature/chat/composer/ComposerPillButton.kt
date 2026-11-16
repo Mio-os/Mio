@@ -12,14 +12,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
 import com.mine.minechat.core.designsystem.component.LocalHomeZoomAnchor
 import com.mine.minechat.core.designsystem.component.ShortDoubleTapGestureLayer
 import com.mine.minechat.core.designsystem.component.rememberVibrator
@@ -32,18 +29,13 @@ internal const val pillHapticMs = 30L
 // 录音波形色：与白线把手同族——纯白描边 + 低透明填充，在毛玻璃面上与把手一体
 internal val pillWaveformColor = Color.White
 
-// 装饰胶囊热区 + 面视觉：透明点击层（200ms 双击窗口）+ 白线把手/四色描边自绘，并向 app 壳上报缩放锚点。
-// 长按 = 手势选择：独立 Popup 浮层（不裁剪、浮在消息列表上）里扇形蒙版 + 配置|语音|＋ 三圆扇形排布；
-// 滑到语音区即录、滑离即停；配置区松手开配置；空区松手取消。
+// 装饰胶囊：单击附件、双击主页、长按录音；绘制生成描边和录音波形，上报主页缩放锚点。
 @Composable
 internal fun ComposerDecorPill(
     onAttachTap: () -> Unit,
     onPillDoubleClick: () -> Unit,
-    // 语音区进出：进 = 开始录音，离/在场松手 = 停录并识别
     onPillVoiceStart: () -> Unit,
     onPillVoiceEnd: () -> Unit,
-    // 配置区松手：打开配置菜单（宿主在 ComposerBar，锚定本胶囊）
-    onPillConfigClick: () -> Unit,
     messageAnimation: Boolean,
     generating: Boolean,
     awaitingFirstToken: Boolean,
@@ -53,17 +45,6 @@ internal fun ComposerDecorPill(
     modifier: Modifier = Modifier,
 ) {
     val vibrate = rememberVibrator()
-    val density = LocalDensity.current
-    // 手势选择器状态仓（页内图层，宿主 = ChatScaffoldContent 根）：本件只写状态，绝不自己开窗
-    val overlay = LocalPillGestureOverlay.current
-    // 三区圆心（胶囊局部坐标，手势命中判定用）：±45° 扇弧等角分布
-    val zoneCenters = remember(density) {
-        val cx = with(density) { ComposerDimens.pillWidth.toPx() } / 2f
-        val cy = with(density) { ComposerDimens.buttonSize.toPx() } / 2f
-        selectorCenterOffsets(density).map { Offset(cx + it.x, cy + it.y) }
-    }
-    val zoneRadiusPx = with(density) { selectorZoneRadius.toPx() }
-
     // 主页缩放锚点（designsystem 公共层桥上报 app 壳；@Preview 等未 provide 时 null → 壳侧回退默认锚点）
     val homeAnchor = LocalHomeZoomAnchor.current
     // 生成周期动态动画（自 ComposerBar 下移，随胶囊面走）：等待期呼吸闪烁（0.15↔1 · 2s 循环）、
@@ -86,39 +67,16 @@ internal fun ComposerDecorPill(
     ShortDoubleTapGestureLayer(
         onTap = { vibrate(pillHapticMs); onAttachTap() },
         onDoubleTap = { vibrate(pillHapticMs); onPillDoubleClick() },
-        // 长按 = 手势选择器浮现（震动一拍代表「出来了」）；录音不再这里起手
         onLongPress = {
             vibrate(pillHapticMs)
-            overlay?.hoveredZone = -1
-            overlay?.shown = true
+            onPillVoiceStart()
         },
-        onLongPressEnd = {
-            val zone = overlay?.hoveredZone ?: -1
-            overlay?.shown = false
-            overlay?.hoveredZone = -1
-            when (zone) {
-                ZoneVoice -> onPillVoiceEnd()
-                ZoneConfig -> onPillConfigClick()
-                else -> Unit
-            }
-        },
-        onLongPressDrag = { pos ->
-            val zone = zoneOf(pos, zoneCenters, zoneRadiusPx)
-            val prev = overlay?.hoveredZone ?: -1
-            if (zone != prev) {
-                // 语音区进出沿：进 = 开录，离 = 停录识别（再进再录）
-                if (prev == ZoneVoice && zone != ZoneVoice) onPillVoiceEnd()
-                if (zone == ZoneVoice && prev != ZoneVoice) onPillVoiceStart()
-                overlay?.hoveredZone = zone
-            }
-        },
+        onLongPressEnd = onPillVoiceEnd,
         modifier = modifier
             .size(width = ComposerDimens.pillWidth, height = ComposerDimens.buttonSize)
             // Container Transform：报整块矩形（bounds+圆角的 morph 起点），不再只报中心
             .onGloballyPositioned {
-                val bounds = it.boundsInRoot()
-                overlay?.pillRect = bounds
-                homeAnchor?.pillRect = bounds
+                homeAnchor?.pillRect = it.boundsInRoot()
             },
         content = {
             Box(
@@ -135,9 +93,7 @@ internal fun ComposerDecorPill(
                         // 录音期叠加波形曲线（覆盖在白线把手之上，松手即随状态隐藏）
                         waveform?.takeIf { it.visible }?.let { drawPillWaveform(it.samples, pillWaveformColor) }
                     },
-            ) {
-                // 手势选择器浮层不在本层：页内图层宿主在 ChatScaffoldContent 根（同窗 ⇒ 盖状态栏、不吞触摸）
-            }
+            )
         },
     )
 }

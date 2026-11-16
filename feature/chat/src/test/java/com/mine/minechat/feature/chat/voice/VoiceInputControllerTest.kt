@@ -1,5 +1,8 @@
 package com.mine.minechat.feature.chat.voice
 
+import com.mine.minechat.core.audio.AudioSource
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -46,6 +49,31 @@ class VoiceInputControllerTest {
         assertEquals(1, audio.stopped)
         assertEquals("今天天气不错", got)
         assertEquals(VoiceInputPhase.Idle, c.state.value.phase)
+    }
+
+    @Test
+    fun `录音器还在启动时松手也会停止录音`() = runTest {
+        val ready = CompletableDeferred<Unit>()
+        val audio = FakeAudio(result = null)
+        val recorder = object : AudioSource by audio {
+            override suspend fun start(scope: CoroutineScope) {
+                ready.await()
+                audio.start(scope)
+            }
+        }
+        val transcriber = FakeTranscriber()
+        val c = VoiceInputController(recorder, transcriber, FakeProfiles(listOf(asrProfile())), this)
+
+        c.onLongPressStart()
+        testScheduler.runCurrent()
+        c.onLongPressEnd { }
+        ready.complete(Unit)
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(1, audio.stopped)
+        assertFalse(audio.isRecording)
+        assertEquals(VoiceInputPhase.Idle, c.state.value.phase)
+        assertEquals(0, transcriber.calls)
     }
 
     @Test

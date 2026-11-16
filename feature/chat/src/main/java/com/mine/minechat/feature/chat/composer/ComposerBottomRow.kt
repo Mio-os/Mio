@@ -23,24 +23,20 @@ import com.mine.minechat.core.designsystem.theme.style.solidColor
 import com.mine.minechat.feature.chat.R
 import kotlinx.coroutines.flow.StateFlow
 
-// 输入栏底部按钮行：模型 chip（左）+ 胶囊热区（中，长按 = 手势选择器）+ 发送/停止（右，唯一按钮）。
-// 模型 chip 与配置菜单以槽位注入（各自自带锚定菜单），本行只管排布。
+// 输入栏底部按钮行：模型 chip（左）+ 胶囊和附件菜单（中）+ 发送/停止（右）。
 @Composable
 internal fun ComposerBottomRow(
     modelChip: @Composable () -> Unit,
     // 胶囊单击 = 附件短 sheet
     onAttachTap: () -> Unit,
     onPillDoubleClick: () -> Unit,
-    // 长按手势选择：语音区进/出（进 = 开录，离/在场松手 = 停录识别）
+    // 长按开录，松手停止并识别。
     onPillVoiceStart: () -> Unit,
     onPillVoiceEnd: () -> Unit,
-    // 手势选择器配置区松手：打开配置菜单（configMenus 槽随开合态锚在胶囊上）
-    onPillConfigClick: () -> Unit,
     messageAnimation: Boolean,
     generating: Boolean,
     awaitingFirstToken: Boolean,
-    // 配置菜单宿主（锚定胶囊），开合态由调用方持有
-    configMenus: @Composable () -> Unit,
+    attachmentMenu: @Composable () -> Unit,
     onSendClick: () -> Unit,
     onCancelGenerate: () -> Unit,
     // 语音输入状态/响度（null = 不启用语音；录音期胶囊画波形）。
@@ -63,14 +59,13 @@ internal fun ComposerBottomRow(
                 onPillDoubleClick = onPillDoubleClick,
                 onPillVoiceStart = onPillVoiceStart,
                 onPillVoiceEnd = onPillVoiceEnd,
-                onPillConfigClick = onPillConfigClick,
                 messageAnimation = messageAnimation,
                 generating = generating,
                 awaitingFirstToken = awaitingFirstToken,
                 voiceState = voiceState,
                 pillAmplitude = pillAmplitude,
             )
-            configMenus()
+            attachmentMenu()
         }
         // 右侧只剩发送/停止一颗
         ComposerSendStopButton(
@@ -121,11 +116,10 @@ private fun ComposerBottomRowPreview() {
             onPillDoubleClick = {},
             onPillVoiceStart = {},
             onPillVoiceEnd = {},
-            onPillConfigClick = {},
             messageAnimation = false,
             generating = false,
             awaitingFirstToken = false,
-            configMenus = {},
+            attachmentMenu = {},
             canSend = true,
             onSendClick = {},
             onCancelGenerate = {},

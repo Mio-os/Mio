@@ -20,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import com.mine.minechat.core.designsystem.component.AppPopover
+import com.mine.minechat.core.designsystem.component.rememberAppPopoverState
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.style.SurfaceStyle
 import com.mine.minechat.core.designsystem.theme.style.surface
@@ -29,7 +30,9 @@ import com.mine.minechat.core.model.RunMode
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.feature.chat.R
+import com.mine.minechat.feature.chat.navigation.SessionConfigTarget
 import dev.chrisbanes.haze.HazeState
+import org.koin.androidx.compose.koinViewModel
 
 // 配置盒二级盒：思考档位 / 执行模式（null = 主菜单）。
 private enum class ConfigBoxPage { Thinking, RunMode, Permission }
@@ -37,12 +40,42 @@ private enum class ConfigBoxPage { Thinking, RunMode, Permission }
 // 菜单板圆角（与输入框/模型列表/后台中心同族）
 private val configMenuCorner = 20.dp
 
-// 配置菜单宿主（无按钮版）：主菜单六行 + 思考/执行模式二级盒，锚在宿主 Box（胶囊）上方弹出。
-// 开合由外部驱动（长按手势选择器松手落配置时置 true）；关闭重置回主菜单。
+// 顶栏会话配置入口；按钮与菜单共享锚点。
+@Composable
+internal fun ChatSessionConfigAction(
+    bindings: ComposerBindings,
+    effectiveConfig: SessionConfig?,
+    button: @Composable (onClick: () -> Unit) -> Unit,
+) {
+    val menu = rememberAppPopoverState()
+    val runModeViewModel: RunModeViewModel = koinViewModel()
+    ConfigBoxMenus(
+        open = menu.expanded,
+        onDismiss = menu::dismiss,
+        thinking = bindings.thinking,
+        config = effectiveConfig,
+        onThinkingLevelSelect = bindings.onThinkingLevelSelect,
+        onRunModeSelect = runModeViewModel::select,
+        permissions = bindings.permissions,
+        onToolsClick = { bindings.onOpenSessionConfig(SessionConfigTarget.Tools, effectiveConfig) },
+        onMemoryClick = { bindings.onOpenSessionMemory(bindings.sessionId) },
+        onAutomationClick = bindings.onOpenSessionAutomation
+            ?.takeIf { bindings.sessionId.isNotBlank() }
+            ?.let { open -> { open(bindings.sessionId) } },
+        onBindingClick = { bindings.onOpenSessionConfig(SessionConfigTarget.Inject, effectiveConfig) },
+        onRunModeDetailClick = { bindings.onOpenSessionConfig(SessionConfigTarget.RunMode, effectiveConfig) },
+        onCompressClick = { bindings.onOpenSessionConfig(SessionConfigTarget.Compress, effectiveConfig) },
+        onCompressNow = bindings.onCompressNow,
+        hazeState = bindings.hazeState,
+        anchor = { button(menu::toggle) },
+    )
+}
+
+// 会话配置主菜单与二级菜单；关闭后回到主菜单。
 @Composable
 internal fun ConfigBoxMenus(
     open: Boolean,
-    onOpenChange: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
     thinking: ThinkingConfig,
     config: SessionConfig?,
     onThinkingLevelSelect: (Int) -> Unit,
@@ -58,16 +91,18 @@ internal fun ConfigBoxMenus(
     modifier: Modifier = Modifier,
     permissions: PermissionControls? = null,
     onAutomationClick: (() -> Unit)? = null,
+    anchor: @Composable () -> Unit = {},
 ) {
     var page by rememberSaveable { mutableStateOf<ConfigBoxPage?>(null) }
     val close: () -> Unit = {
-        onOpenChange(false)
+        onDismiss()
         page = null
     }
     // 无焦点菜单收不到返回键 + 外点不触发 dismiss：开合/拦截层/返回键归属统一走 AppPopover
     // 主菜单与执行模式二级盒共用的板面（与输入框同槽：颗粒/玻璃 + 发丝描边）
     val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
     AppPopover(expanded = open, onDismiss = close, modifier = modifier) {
+        anchor()
         ConfigBoxMainMenu(
             shown = open && page == null,
             thinking = thinking,
@@ -142,7 +177,7 @@ private fun ConfigBoxMainMenu(
         containerColor = Color.Transparent,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        // 不抢焦点 = 键盘在场也不收（长按配置盒是输入态快捷面板）；外点/返回归 AppPopover
+        // 不抢焦点，保留输入态键盘；外点与返回归 AppPopover。
         properties = PopupProperties(focusable = false, dismissOnClickOutside = false, dismissOnBackPress = false),
     ) {
         Column(

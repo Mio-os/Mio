@@ -26,14 +26,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.style.SurfaceStyle
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.chat.ChatUiState
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.background.BackgroundCenterIconButton
 import com.mine.minechat.feature.chat.background.BackgroundCenterPillSlot
+import com.mine.minechat.feature.chat.composer.ChatSessionConfigAction
+import com.mine.minechat.feature.chat.composer.ComposerBindings
 import dev.chrisbanes.haze.HazeState
 
 // 顶栏（两形态）私有尺寸：简洁形态圆底盘直径 / 内图标 / 左右边距 / 距状态栏下沿呼吸 / 一体胶囊高与圆角
@@ -46,15 +50,15 @@ private val topBarPillCornerRadius = 20.dp
 // 简洁形态的浮动总高（圆 + 上呼吸）：简洁形态不占布局高度，宿主按此常量给同层 overlay 让位
 internal val chatTopBarFloatingHeight: Dp = topBarCircleSize + topBarCircleTopInset
 
-// 顶栏·普通形态：CenterAlignedTopAppBar——左菜单 / 中会话标题（空回退「新聊天」，单行居中）/ 右组（后台中心 + 新建）；占布局高度，无底盘无毛玻璃
+// 普通顶栏：左侧栏、中间会话标题、右侧会话配置 / 后台中心 / 新建。
 @Composable
 internal fun ChatTopBarNormal(
     uiState: ChatUiState,
+    composer: ComposerBindings,
+    effectiveConfig: SessionConfig?,
     onMenuClick: () -> Unit,
     onNewChatClick: () -> Unit,
     onOpenSubagent: (String) -> Unit = {},
-    // 后台中心菜单表面（输入框同款；小面积浮层允许跨窗采毛玻璃）
-    hazeState: HazeState? = null,
 ) {
     CenterAlignedTopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
@@ -70,10 +74,18 @@ internal fun ChatTopBarNormal(
             }
         },
         actions = {
-            // 后台中心入口：钉在「新建」左侧（三分区锚定菜单，表面 = 输入框同款）
+            ChatSessionConfigAction(composer, effectiveConfig) { onClick ->
+                IconButton(onClick = onClick) {
+                    Icon(
+                        imageVector = AppIcons.Settings_Config,
+                        contentDescription = stringResource(R.string.chat_config_box_desc),
+                        modifier = Modifier.size(Dimens.iconMedium),
+                    )
+                }
+            }
             BackgroundCenterIconButton(
                 onOpenSubagent = onOpenSubagent,
-                hazeState = hazeState,
+                hazeState = composer.hazeState,
             )
             IconButton(onClick = onNewChatClick) {
                 Icon(
@@ -85,15 +97,17 @@ internal fun ChatTopBarNormal(
     )
 }
 
-// 顶栏·简洁形态：去掉标题，左菜单圆 + 右侧一颗一体胶囊（后台中心 | 新建，双槽共底盘）；底盘与输入框同配方，吃「毛玻璃效果」闸；悬浮不占布局高度
+// 简洁顶栏：左侧栏圆按钮，右侧会话配置 / 后台中心 / 新建共享悬浮胶囊。
 @Composable
 internal fun ChatTopBarSimple(
+    composer: ComposerBindings,
+    effectiveConfig: SessionConfig?,
     onMenuClick: () -> Unit,
     onNewChatClick: () -> Unit,
     onOpenSubagent: (String) -> Unit = {},
-    hazeState: HazeState?,
     modifier: Modifier = Modifier,
 ) {
+    val hazeState = composer.hazeState
     // 底盘风格 = 输入框同槽；行层解析一次、菜单圆与右侧胶囊共用
     val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
     Row(
@@ -115,7 +129,6 @@ internal fun ChatTopBarSimple(
             surfaceStyle = surfaceStyle,
             hazeState = hazeState,
         )
-        // 右侧一体胶囊：左槽后台中心（含角标/菜单/弹窗路由）+ 右槽新建，两槽共享同一底盘
         Row(
             modifier = Modifier
                 .height(topBarCircleSize)
@@ -125,24 +138,42 @@ internal fun ChatTopBarSimple(
                     hazeState,
                 ),
         ) {
+            ChatSessionConfigAction(composer, effectiveConfig) { onClick ->
+                ChatTopBarPillButton(
+                    icon = AppIcons.Settings_Config,
+                    contentDescription = stringResource(R.string.chat_config_box_desc),
+                    onClick = onClick,
+                )
+            }
             BackgroundCenterPillSlot(
                 onOpenSubagent = onOpenSubagent,
                 hazeState = hazeState,
             )
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(topBarCircleSize)
-                    .clickable(onClick = onNewChatClick),
-            ) {
-                Icon(
-                    imageVector = AppIcons.Chat_New,
-                    contentDescription = stringResource(R.string.chat_new_chat),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(topBarCircleIconSize),
-                )
-            }
+            ChatTopBarPillButton(
+                icon = AppIcons.Chat_New,
+                contentDescription = stringResource(R.string.chat_new_chat),
+                onClick = onNewChatClick,
+            )
         }
+    }
+}
+
+@Composable
+private fun ChatTopBarPillButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.size(topBarCircleSize).clickable(onClick = onClick),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(topBarCircleIconSize),
+        )
     }
 }
 

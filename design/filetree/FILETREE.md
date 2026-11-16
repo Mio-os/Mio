@@ -133,7 +133,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ChatDimens.kt    · 侧栏抽屉共用尺寸（internal object：drawerMenuWidth 144dp——菜单横移量按列表级实测宽度算与行渲染两处共用，跨两文件故落 feature 级）
 │   │       │   ├── background/       · 后台中心（右上角入口，#70 M1）：三分区锚定下拉 + 二级弹窗（高度帽 420dp 内滚）
 │   │       │   │   ├── BackgroundCenterViewModel.kt · 汇聚子代理、后台作业和记忆沉淀状态，转发作业操作
-│   │       │   │   ├── BackgroundCenterButton.kt · 【2026-11-13 收口 AppPopover：两形态入口均 toggle、菜单无焦点、外点/返回归收口件】入口两形态（普通 = IconButton；简洁 = **胶囊左槽裸形态**〔40dp 槽 + 20dp 图标，底盘归宿主胶囊〕）+ 裸数字角标（共享件 `CornerCountBadge`：运行中子代理 + 运行中作业 + 本会话沉淀中，全 0 不出，叠图标右上外溢画不撑槽）+ 锚定 DropdownMenu 三行菜单（**行首图标 20dp + 标题占中 + 状态贴右**〔子代理/后台任务/记忆沉淀〕；板宽**动态撑开**——内容列 `width(IntrinsicSize.Max)` 取最宽行 + `widthIn(max=320)` 只做保护，状态列对齐成一条；状态空串 = 该行不出状态列；沉淀行只在运行中出「沉淀中」）+ 二级弹窗路由；onOpenSubagent 穿线（ChatScreen → ChatScaffoldContent → ChatTopBar → 本件，子代理弹窗点行进子会话页）
+│   │       │   │   ├── BackgroundCenterButton.kt · 后台中心图标、运行徽章与锚定菜单；普通顶栏使用独立按钮，简洁顶栏使用右侧胶囊中间槽。
 │   │       │   │   ├── BackgroundWorkRow.kt · 子代理、后台作业、流程运行的单行入口。
 │   │       │   │   ├── BackgroundFlowsDialog.kt · 后台中心的会话流程列表与父 run 详情。
 │   │       │   │   ├── BackgroundCenterDialogs.kt · 弹窗壳（**2026-11-13 换 FocuslessScrimDialog 壳：不抢焦点、键盘在场不收**；Surface **`fillMaxWidth(0.8f)` = 侧边栏同口径宽** + 标题行关闭钮 + heightIn 帽内滚；任务/沉淀共用）+ 沉淀弹窗（**2026-11-09 面板分家：列本会话 MEMORY 沉淀子会话，走公共 MemorySessionList，点行进子会话页；run 账本行退役**；无全局块、无状态行、无重试——重试归记忆页底部沉淀钮）+ `EmptyLine`（internal）+ formatTime 月-日 时:分；**子代理列表已拆 BackgroundSubagentsDialog.kt**（守 300 行硬门）
@@ -145,8 +145,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ChatScreenFrame.kt · 聊天页抽屉宿主框（internal）：外层 Box 收 ChatDrawerHost（pushSidebar 挤压/覆盖）+ 内衬背景层 AssistantBackground（PageBackdrop 首实例：hazeSource 采样源 + LocalBackdrop provide，随抽屉挤压变换层内一起缩放平移）+ 内容槽（宿主装 ChatScaffoldContent）
 │   │       │   │   ├── FlowExecutionCard.kt · 会话流程快照、回复归属与节点状态投影。
 │   │       │   │   ├── FlowTaskResultDialog.kt · 任务全屏只读过程页，复用聊天消息列表并衔接实时与归档消息块。
-│   │       │   │   ├── ChatScaffoldContent.kt · 内容骨架：透明 Scaffold + **顶栏两形态分派**（chatHeaderStyle：普通 → topBar 槽放 ChatTopBarNormal〔占布局高度〕/ 简洁 → 槽留空且 **contentWindowInsets 清空**（WindowInsets(0)，否则 Scaffold 默认把系统状态栏算进 innerPadding.top ⇒ 消息永远滚不进状态栏底下，2026-10-24 真机取证），ChatTopBarSimple 叠进内容 Box 顶部悬浮〔零布局高度；容器 top 恒 0 = 全出血，状态栏 + 浮动顶栏两条只进 contentPadding.top 推首项起点，故消息可从系统状态栏底下穿过〕，两件见 ChatTopBar.kt）+ 底部 Column〔**TodoCard 进度卡（T2）** + ComposerBar（ComposerBindings 束透传）〕；内容 Box 顶部 overlay 一件：分页浮条 LoadOlderChip（**提示条宿主已整条迁出**——2026-10-26 全局单宿主化，唯一宿主在 app 根层 AppSnackbarRoot，本层不再有 AppSnackbarHost 与 LocalSnackbarState）；contentCache = LruMap(4) + 写前引用同一性守卫（值没变的普通重组不写，流式期每块新 list 照常写）；**2026-11-06 手势选择器浮层宿主**：本层创建 `PillGestureOverlayState` 经 `LocalPillGestureOverlay` 下发胶囊（胶囊只写状态），并在 Scaffold 之后的同层 Box 里渲染 `PillGestureSelector`（页内图层 ⇒ 盖气泡/列表/系统状态栏区，且无 pointerInput ⇒ 不吞触摸）；本层还注入 `LocalComposerGlass`（composer.hazeState 广播，待发送/任务清单卡读它接输入框同槽表面）；**2026-11-08 材质系统 P1**：本层注入 `LocalSurfaceEngine`（rememberSurfaceEngine(composer.glassBlur)），消息树/输入栏/顶栏/锚定菜单全树读引擎解析槽位表面，判据 glassBlur && hazeState != null 收进引擎
-│   │       │   │   ├── ChatTopBar.kt · 顶栏两形态：ChatTopBarNormal = CenterAlignedTopAppBar（左菜单/中会话标题单行居中无副标题/右组 = 后台中心图标 + 新建，后台中心钉新建左侧）；ChatTopBarSimple = 去标题、左菜单圆 + **右侧一体胶囊**（#70 R3：后台中心 | 新建双槽共底盘，80×40 圆角 20dp stadium，底盘 = Composer 槽表面（LocalSurfaceEngine 解析）与输入框同配方 ⇒ 吃「毛玻璃效果」开关，**hazeState 必须传进 `surface()` 第三实参**——漏传落到 Glass fallback 平涂分支），整条悬浮不占高、命中区只有圆与胶囊、自吃 statusBars inset；含 chatTopBarFloatingHeight 常量供同层浮层让位
+│   │       │   │   ├── ChatScaffoldContent.kt · 聊天骨架，分派普通与简洁顶栏；共享会话生效配置，装配消息区、分页浮条、输入栏与任务卡。
+│   │       │   │   ├── ChatTopBar.kt · 普通与简洁顶栏。左侧打开侧栏，右侧依次为会话配置、后台中心、新建；简洁形态共用悬浮胶囊。
 │   │       │   │   ├── ChatSessionSwitcher.kt · 会话切换器（2026-10-16 自 ChatScaffoldContent 拆出独立文件）：AnimatedContent 覆盖淡入（新槽 250ms / 旧槽 200ms，对齐 M3 MotionTokens；旧槽经 CachedContent 快照防残影）+ 无缓存首切两段式（方案 A）：sessionLoading ⇒ 先进 SessionLoadingSkeleton，内容到达 Crossfade 300ms 浮现（骨架门四判据：非新聊天 + 本槽=当前会话 + 装载中 + 占位无内容；缓存命中永不进骨架——渐进管首次、缓存管回滚）；CachedContent / contentCacheMax 随迁；generating/awaitingFirstToken/awaitingRound 三态同款会话闸（旧槽不吃当前会话轮间态，2026-10-17）+ flowNode/retrying 同款会话闸（旧槽不吃当前会话的节点进度与重试态）
 │   │       │   │   ├── AssistantSwitcher.kt · 【2026-11-13 收口 AppPopover：触发行 toggle、菜单改无焦点、外点/返回归收口件】顶栏助手切换器：当前助手显示条（头像+名+下拉箭头）→ 等宽圆角下拉菜单；触发行 AssistantSwitcherTrigger（实测宽度经 onWidthChanged 回传主体供下拉等宽用），主体持 expanded 态 + Box{触发行 + 下拉菜单}
 │   │       │   │   ├── SessionDrawerList.kt · 抽屉会话列表骨架：LazyColumn + key + contentType + **三种 item 全挂 `Modifier.animateItem()`**（删会话 = 被删行原地淡出 + 其余行 spring 上移，2026-10-28） + onSizeChanged 实测宽度供全行菜单横移 + rememberLazyListState 滚动记忆 + snapshotFlow 回写 VM；拆分为三件：DrawerListScrollMemory（效应对声明序即契约）/DrawerSessionItemRow（置顶/**创建分支〔SessionForkRepository.branchSession 全量拷贝，2026-11-09〕**/删落库直连，modifier 透传动画槽）/SessionRenameDialogHost（重命名，remember(targetId) 现名快照）；**删会话改为 onDeleteRequest 上抛（UI 不直调仓储），2026-10-31**
@@ -167,11 +167,11 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ThinkingLevelDialog.kt · 思考档位弹窗（2026-11-05 旧样式恢复：居中卡 + 公共 ThinkingLevelSlider +「完成」，点档即写回模型、不关窗可连续调；**2026-11-13 换 FocuslessScrimDialog 壳：不抢焦点、键盘在场不收**）——chip 思考叉与配置菜单「思考」行共用（窄盒版 ThinkingLevelMenu 已退役）
 │   │       │   │   ├── ChatPermissions.kt · 会话权限状态与确认、审批弹窗接线
 │   │       │   │   ├── ConfigBoxPermissionMenu.kt · 会话权限二级菜单：共享 Composer 描边、颗粒或毛玻璃表面，选中档位用右侧勾标记。
-│   │       │   │   ├── ConfigBoxMenu.kt · 配置菜单宿主：AppPopover 无焦点主菜单及二级菜单；压缩配置导航与立即执行独立。
+│   │       │   │   ├── ConfigBoxMenu.kt · 顶栏会话配置按钮接线与共用菜单；AppPopover 管理主菜单与二级菜单，压缩配置与立即执行分流。
 │   │       │   │   ├── ConfigBoxCompressRow.kt · 压缩菜单单行标题与独立立即执行按钮；不显示副标题和导航箭头。
 │   │       │   │   ├── ConfigBoxRows.kt · 配置盒菜单行 + 五个值摘要（ConfigBoxRow：图标+标题+右对齐值；thinking/binding/runMode/tools/compress 摘要——原 ConfigTiles 同口径，2026-11-05 自 ConfigBoxMenu 拆出守 300 硬门）
 │   │       │   │   ├── ToolsDetailPage.kt · 工具页内容体（2026-11-05 整页化：ToolsDetailBody 单页只剩本地工具——勾选 = 常驻、不勾 = 沉池子靠搜索；内容由 app 薄壳 slot 注入，宿主 = SessionConfigScreen）
-│   │       │   │   ├── ComposerBar.kt · 输入栏（ComposerBubbleColumn 毛玻璃壳 + 草稿/附件缩略 + 底部行装配）：模型 chip/配置盒以槽位下传 ComposerBottomRow；PromptModeViewModel（生效快照）+ RunModeViewModel（执行模式快捷切）本层创建；附件短 sheet 单击胶囊唤出
+│   │       │   │   ├── ComposerBar.kt · 装配输入框、待发送附件与底部按钮行；接收会话生效配置供工作目录入口使用。
 │   │       │   │   ├── ComposerWorkspace.kt · 显示输入区的工作区名称与会话工作目录，进入会话工具设置
 │   │       │   │   ├── ComposerDraftSync.kt · 草稿双向同步（自 ComposerBar 拆出，2026-10-23）：外部 draft → 输入框、输入 → VM；**超长粘贴转文件** = 单次插入段 > `LargePasteThreshold` 时截出插入段交 `onLargePaste`（宿主落盘成待发文件），输入框只留其余内容；`externalSet` 标记跳过外部灌入那一拍（切会话恢复大草稿不得被误转文件）
 │   │       │   │   ├── LargePaste.kt · 超长粘贴判据（纯函数 JVM 可测）：`LargePasteThreshold = 50_000`（单次插入段，不看输入框总长）+ `insertedSpan(prev, next)` 前后缀对齐法取纯插入区间
@@ -183,10 +183,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── RunModeDetailPage.kt · 执行模式页内容体（整页化：RunModeDetailBody——执行模式双档弹窗 + 流程图选择弹窗〔空候选引导去设置〕；死引用标「流程图已被删除」可见；长按解绑；宿主 = SessionConfigScreen）
 │   │       │   │   ├── TodoViewModel.kt · 任务清单进度卡 VM（T2）：selectedSessionId.flatMapLatest → 先 `store.preload(sid)`（IO，P1-1）再取 list 流（零持久化）
 │   │       │   │   ├── TodoCard.kt     · 任务清单进度卡（T2，挂输入条上方）：清单非空才出现（expand/shrink 缓收）；收起一行 =「任务清单 · 进行中条目 · 完成数/总数」+ 旋转 chevron（点行展开），展开 = 全条目（✓ 完成带删除线 / ▶ 进行中 / ○ 待办；**M8：HIGH 优先级未完成条目带「❗」前缀**）；**高度动画住圆角 Surface 内侧**（animateContentSize，ui-rules §3.9；行高恒定、单条 2 行封顶）；表面 = 输入框同槽 composer（玻璃开=毛玻璃+发丝描边 / 关=颗粒+发丝描边，配置经 LocalComposerGlass）
-│   │       │   │   ├── ComposerBottomRow.kt · 输入条底按钮行编排（2026-11-05 手势二改终排）：模型 chip（槽位注入 ModelChipMenu）+ 中组（胶囊 ComposerDecorPill + configMenus 槽锚其上——长按手势选择器松手落配置开菜单）+ 发送/停止按钮（**右侧唯一按钮**）；本文件只留编排与发送按钮私有件
+│   │       │   │   ├── ComposerBottomRow.kt · 布局左侧模型入口、中间胶囊及附件菜单、右侧发送/停止键。
 │   │       │   │   ├── ComposerDecorPill.kt · 中央装饰胶囊绘制：DecorPillRingGeometry + decorPillRingGeometry() 解出胶囊外扩 1dp 的体育场缝几何（**缝与上下文环共用一份，禁止各算**）+ drawDecorPillHole 在气泡层剜 1dp 格线环（Clear 需气泡离屏合成；同时是上下文环的隐形轨道，必先于环执行）+ drawDecorPillFace 在胶囊节点层描白线柄与生成周期四色渐变环（等待闪动/接收旋转；经节点自绘才整节点飞）
-│   │       │   │   ├── ComposerPillButton.kt · 胶囊热区按钮（2026-11-06 手势选择器改页内图层：**长按 = 手势选择器**——本件只往 `LocalPillGestureOverlay` 写状态〔pillRect 上报 / shown / hoveredZone〕，**不再开任何窗口**；浮现震动一拍；滑入语音圆 = 开录、滑离或在场松手 = 停录识别〔可再进再录〕；配置圆上松手 = 开配置菜单；空区松手 = 取消；单击附件/双击主页语义不变）+ 生成周期动画基建 + LocalHomeZoomAnchor 锚上报 + **语音波形接线**（rememberPillWaveform → Recording 期 drawBehind 叠 drawPillWaveform）；命中判定 = 距圆心 ≤40dp（胶囊局部坐标，与绘制同源几何 `selectorCenterOffsets`）
-│   │       │   │   ├── PillGestureSelector.kt · 手势选择器浮层体（2026-11-06：**页内图层**，宿主 = ChatScaffoldContent 根 → 同窗 ⇒ 覆盖系统状态栏区、无 pointerInput 不参与命中 ⇒ 绝不吞触摸）：`PillGestureOverlayState`（pillRect/shown/hoveredZone）+ `LocalPillGestureOverlay` + **全页压暗**（黑 34%·随进度渐显，Apple HIG「dimming the screen behind the preview and the menu」口径）+ 三枚 **52dp 悬浮圆**按 **±45° / 半径 120dp** 等角扇弧排布（相邻圆心两两相隔 45°，左 ⚙ / 中 语音 / 右 ＋）+ **颗粒贴纸 + 1dp 发丝描边 + 10dp 投影**（与输入框同款表面；不采毛玻璃）+ 高亮（主色 1.5dp 描边 + 主色图标）+ **渐显渐隐**（整层 200/160ms，三圆错峰：中先出、两侧延后 30% 进度，入场 scale 0.72→1）+ `selectorCenterOffsets`/`zoneOf` 几何单一出口；坐标用 root 系（减浮层 `positionInRoot` 原点）
+│   │       │   │   ├── ComposerPillButton.kt · 胶囊单击附件、双击 Home、长按录音；绘制生成描边和录音波形，上报 Home 缩放锚点。
 │   │       │   │   ├── ComposerPillWaveform.kt · 录音波形曲线（形态：**单侧单线平滑曲线**，非条形图；2026-11-04 真机后用户裁定改单线——对称镜像把起伏空间上下对半劈、动态感减半）：rememberPillWaveform（50ms 节拍把 `AudioSource.amplitude` 0..1 值推进 48 点滚动历史≈2.4s 窗，amplitude 只读 .value 不 collect——历史推进是唯一状态写点，每拍恰一次重组；每轮录音清空残影）+ pushSample（新值入头，波形向右流与输入法同向）+ drawPillWaveform（**基线锚胶囊下 68%、峰只往上走**的单线，中点三次曲线平滑，1.5dp 描边不填充，圆角裁剪防出血）
 │   │       │   │   ├── ComposerDimens.kt   · 输入栏共享尺寸（internal object ComposerDimens：barMargin = 12dp（一值管输入气泡离屏左右/离底 + 胶囊底距 + 按钮行内距 + 键盘跟随坡长）/ buttonSize / pillWidth / cardCorner + cardBottomGap（输入区悬浮卡圆角与底距，两侧边距同走 barMargin））
 │   │       │   │   ├── CompressDetailPage.kt · 上下文压缩配置正文与参数校验：模型卡和参数区分组，合法且保存流确认当前参数才允许执行。
@@ -396,8 +395,6 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── composer/ComposerPillWaveformTest.kt · 波形历史推进 3 例（2026-11-04）：新值入头旧值右移（方向写反波形会向左流）/ 幅度钳 0..1 不顶出胶囊 / 原历史不被就地改（快照语义）
 │   │   │       ├── composer/ComposerSelectionRegressionTest.kt · 附件取消/重选计数、压缩非法参数与异步保存确认回归。
 │   │   │       ├── composer/PillRingStripTest.kt · 胶囊周长分段单测 5 例（2026-10-25 环迁胶囊缝）：整圈 = 三直边 + 两半圆且顺时针顺序正确 / 半圈收在底边中点 / 段落在右半圆内只画一段弧 / 跨直边与圆角逐段截断 / 比例超界夹取 + 空段不画
-│   │   │       ├── composer/PillGestureSelectorGeometryTest.kt · 手势选择器几何契约 4 例（纯 JVM，2026-11-06）：三圆心同在半径 120dp 弧上 / 左右对称 / **相邻夹角 45°**（点积对拍）/ zoneOf 命中三区与「落在胶囊上判空」/ 张角常量
-│   │   │       ├── composer/PillGestureSelectorLayoutTest.kt · 选择器浮层渲染冒烟 1 例（Robolectric，2026-11-06）：展开态三圆（会话配置/语音输入/新建会话）全部上屏——钉「页内图层」与三圆渲染
 │   │   │       ├── composer/ModelChipMenuLayoutTest.kt · 模型 chip 全链冒烟 1 例（Robolectric，2026-11-06）：点 chip 出两叉 → 点「模型」开出选择菜单（钉 `DropdownMenu` 固有宽度 × LazyColumn 崩溃的整链）
 │   │   │       ├── composer/ConfigBoxMenusLayoutTest.kt · 配置菜单冒烟 1 例（Robolectric，2026-11-06）：六行齐全 + 点「思考」弹旧版档位弹窗
 │   │   │       ├── background/BackgroundMenuRowLayoutTest.kt · 后台中心菜单行冒烟 3 例（Robolectric）：标题/状态双列渲染 + 整行点击回调 + 状态文案右边缘对齐成一条 + 状态空串不出状态列（入口本体依赖 Koin VM，归真机验收）
@@ -2349,7 +2346,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── AppSnackbarContent.kt · 提示条本体（2026-10-26 自 AppSnackbar.kt 拆出守 300 硬门；**2026-10-31 折叠/详情/固定**）：`internal AppSnackbarContent`（满宽横条 + 文字左对齐 bodyLarge + 右上角关闭钮 + 底部动作行）+ 私有 SnackbarMessage（收起态 3 行 ellipsis、`onTextLayout.hasVisualOverflow` 真截断才出按钮、展开限高 240dp 内滚、点按整块 = 固定）/ SnackbarFooter（右对齐「详情 / 收起」，固定态前置「已固定」）/ SnackbarCloseButton；高度补间 = 条内 `Column.animateContentSize`（§3.9）；@Preview 已拆至 AppSnackbarPreviews.kt
 │           │   │   ├── AppSnackbarPreviews.kt · 提示条 @Preview 四枚（2026-10-31 自 Content 拆出守 300 硬门）：绿条底部宿主 / 红条顶部宿主 / 长报错收起 3 行（「详情」可见）/ 固定+展开态（footer「已固定」+「收起」）
 │           │   │   ├── ShimmerBox.kt      · 微光占位块（行业骨架屏样式，自绘 infiniteTransition 不引第三方库：surfaceContainerHighest 灰底 + 白色高光带 1.4s 循环斜扫；尺寸由调用方 modifier 决定；Markdown 图片块加载中占位用，附件图/头像按需再接）
-│           │   │   └── ShortDoubleTapGestureLayer.kt · 短双击（200ms）手势层（单击/双击/长按 + 长按拖动位置上报〔onLongPressDrag，2026-11-05 手势选择器用〕+ 长按抬手；覆盖 LocalViewConfiguration 双击窗口，反编译核实经 LayoutNode 下发生效）；**唯一消费方 = 输入区装饰胶囊**——红线：非空 onDoubleTap 会把单击压满一个双击窗口才回调、且本层无 indication（无涟漪/按压态），只有单击动作的行卡禁止使用；要「连点算一次」又不延迟第一击时改在消费方自设窗口
+│           │   │   └── ShortDoubleTapGestureLayer.kt · 胶囊共用手势层：200ms 双击窗口、单击和长按起止；重组时保留正在进行的手势。
 │           │   └── icon/           · 图标（自绘 ImageVector）
 │           │       ├── AppIcons.kt     · 统一入口（object AppIcons 聚合 imagevector 全部图标；命名 `页面_作用`，新增图标 = 加一个 Ic_ 文件 + 此处加一行）
 │           │       └── imagevector/    · 图标原料（81 个 internal，以目录为准）

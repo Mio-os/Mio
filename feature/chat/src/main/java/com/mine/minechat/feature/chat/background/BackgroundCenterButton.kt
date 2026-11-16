@@ -82,7 +82,7 @@ internal fun BackgroundCenterIconButton(
     )
 }
 
-// 后台中心入口（简洁顶栏胶囊左槽）：裸图标 + 角标 + 菜单/弹窗路由，底盘由宿主胶囊统一渲染
+// 后台中心入口（简洁顶栏胶囊中槽）：裸图标 + 角标 + 菜单/弹窗路由，底盘由宿主胶囊统一渲染
 @Composable
 internal fun BackgroundCenterPillSlot(
     onOpenSubagent: (String) -> Unit = {},

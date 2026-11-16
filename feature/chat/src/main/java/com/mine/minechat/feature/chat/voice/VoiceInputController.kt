@@ -5,6 +5,7 @@ import com.mine.minechat.core.domain.repository.VoiceProfilesRepository
 import com.mine.minechat.core.model.VoiceKind
 import com.mine.minechat.core.model.VoiceProfile
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,6 +47,7 @@ class VoiceInputController(
         profiles.profiles.first().firstOrNull { it.kind == VoiceKind.ASR && it.enabled && it.ready }
 
     private val _state = MutableStateFlow(VoiceInputState())
+    private var recordingStart: Job? = null
     val state: StateFlow<VoiceInputState> = _state.asStateFlow()
 
     // 录音实时响度（0..1，录音期才有值）——波形 UI 的数据源。
@@ -53,8 +55,8 @@ class VoiceInputController(
 
     // 长按起点：开始录音（幂等，重复调用不会开两个录音流）。
     fun onLongPressStart() {
-        if (_state.value.isBusy) return
-        scope.launch {
+        if (_state.value.isBusy || recordingStart?.isActive == true) return
+        recordingStart = scope.launch {
             runCatching {
                 recorder.start(scope)
                 _state.value = VoiceInputState(phase = VoiceInputPhase.Recording)
@@ -66,9 +68,13 @@ class VoiceInputController(
 
     // 松手：停止录音 → 识别 → 通过 [onResult] 回填；没录到东西给提示、不发请求。
     fun onLongPressEnd(onResult: (String) -> Unit) {
-        if (_state.value.phase != VoiceInputPhase.Recording) return
-        _state.value = VoiceInputState(phase = VoiceInputPhase.Transcribing)
+        val start = recordingStart
+        if (start?.isActive != true && !_state.value.isRecording) return
         scope.launch {
+            // AudioRecord 在 IO 线程启动，手指可能先抬起。
+            start?.join()
+            if (!_state.value.isRecording) return@launch
+            _state.value = VoiceInputState(phase = VoiceInputPhase.Transcribing)
             val wav = runCatching { recorder.stop() }.getOrElse { e ->
                 _state.value = VoiceInputState(error = e.message ?: "停止录音失败")
                 return@launch

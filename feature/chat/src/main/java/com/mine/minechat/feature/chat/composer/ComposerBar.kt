@@ -39,9 +39,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.attachments.AttachmentChips
 import com.mine.minechat.feature.chat.navigation.SessionConfigTarget
@@ -51,7 +51,6 @@ import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import dev.chrisbanes.haze.HazeState
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import org.koin.androidx.compose.koinViewModel
 
 // 输入栏：气泡离屏幕左右 / 底部（键盘弹起时 0）恒 ComposerDimens.barMargin，
 // 整体高度随输入内容自适应
@@ -66,7 +65,7 @@ private val attachmentTopPadding = 10.dp
 private val inputFieldBottomGap = 3.dp
 
 // 聊天输入栏气泡：附件行 + 多行输入框 + 底部按钮行，含毛玻璃背景与居中装饰胶囊挖格线绘制。
-// 左模型 chip / 右配置盒各自带锚定菜单；胶囊单击 = 附件短 sheet。
+// 左侧模型 chip；中间胶囊单击打开附件菜单，长按录音。
 @Composable
 fun ComposerBar(
     draft: String,
@@ -75,20 +74,14 @@ fun ComposerBar(
     awaitingFirstToken: Boolean = false,
     bindings: ComposerBindings = ComposerBindings(),
     modifier: Modifier = Modifier,
-    // 只读模式（预览/无写入口）：发送/附件/模型/配置/停止点击全部吞掉；生成周期动效仍随 generating 画。
+    // 只读模式（预览/无写入口）：发送/附件/模型/停止点击全部吞掉；生成周期动效仍随 generating 画。
     readOnly: Boolean = false,
     // 胶囊手势开关（只读页关掉单击/双击/长按）。
     enablePillGestures: Boolean = true,
+    effectiveConfig: SessionConfig? = null,
 ) {
     // 附件弹窗可见态：单击胶囊置 true，弹窗关闭/操作完成置 false
     var showAttachSheet by remember { mutableStateOf(false) }
-    // 配置菜单开合态：长按手势选择器松手落配置时置 true（菜单锚在胶囊上方）
-    var configMenuOpen by remember { mutableStateOf(false) }
-    // 生效配置（会话 config 优先，新聊天态回退助手当前值）——配置盒值源唯一流
-    val promptModeViewModel: PromptModeViewModel = koinViewModel()
-    val effectiveConfig by promptModeViewModel.effectiveConfig.collectAsStateWithLifecycle()
-    // 执行模式快捷切换：配置盒二级盒直写（分流同注入页口径）
-    val runModeViewModel: RunModeViewModel = koinViewModel()
     // 输入框内部状态：以 ViewModel 的 draft 为源初始化，再用两条 effect 与其双向同步
     val textFieldState = rememberTextFieldState(initialText = draft)
     ComposerDraftSync(
@@ -117,7 +110,7 @@ fun ComposerBar(
         // 输入框：距气泡上/左/右 2dp，随内容自动撑开、5 行封顶后内部滚动
         ComposerTextInput(textFieldState = textFieldState)
         Spacer(Modifier.height(inputFieldBottomGap))
-        // 底部按钮行：模型 chip（左）+ 胶囊热区（中，长按 = 手势选择器）+ 发送/停止（右）
+        // 底部按钮行：模型 chip（左）+ 胶囊热区（中）+ 发送/停止（右）
         ComposerBottomRow(
             modelChip = {
                 ModelChipMenu(
@@ -130,36 +123,15 @@ fun ComposerBar(
             },
             onAttachTap = { if (!readOnly) showAttachSheet = !showAttachSheet },
             onPillDoubleClick = { if (enablePillGestures) bindings.onPillDoubleClick() },
-            // 手势选择器语音区：进 = 开录，离/在场松手 = 停录识别（原长按语义，改由滑入语音区触发）
             onPillVoiceStart = { if (enablePillGestures) bindings.onPillLongClick() },
             onPillVoiceEnd = { if (enablePillGestures) bindings.onPillLongPressEnd() },
-            onPillConfigClick = { if (!readOnly) configMenuOpen = true },
             messageAnimation = bindings.messageAnimation,
             generating = generating,
             awaitingFirstToken = awaitingFirstToken,
             // 语音波形只在胶囊手势可用（非只读）时才有意义
             voiceState = if (enablePillGestures) bindings.voiceState else null,
             pillAmplitude = if (enablePillGestures) bindings.pillAmplitude else null,
-            configMenus = {
-                ConfigBoxMenus(
-                    open = configMenuOpen,
-                    onOpenChange = { configMenuOpen = it },
-                    thinking = bindings.thinking,
-                    config = effectiveConfig,
-                    onThinkingLevelSelect = { if (!readOnly) bindings.onThinkingLevelSelect(it) },
-                    onRunModeSelect = runModeViewModel::select,
-                    permissions = bindings.permissions,
-                    onToolsClick = { if (!readOnly) bindings.onOpenSessionConfig(SessionConfigTarget.Tools, effectiveConfig) },
-                    onMemoryClick = { if (!readOnly) bindings.onOpenSessionMemory(bindings.sessionId) },
-                    onAutomationClick = bindings.onOpenSessionAutomation
-                        ?.takeIf { !readOnly && bindings.sessionId.isNotBlank() }
-                        ?.let { open -> { open(bindings.sessionId) } },
-                    onBindingClick = { if (!readOnly) bindings.onOpenSessionConfig(SessionConfigTarget.Inject, effectiveConfig) },
-                    onRunModeDetailClick = { if (!readOnly) bindings.onOpenSessionConfig(SessionConfigTarget.RunMode, effectiveConfig) },
-                    onCompressClick = { if (!readOnly) bindings.onOpenSessionConfig(SessionConfigTarget.Compress, effectiveConfig) },
-                    onCompressNow = { if (!readOnly) bindings.onCompressNow() },
-                    hazeState = bindings.hazeState,
-                )
+            attachmentMenu = {
                 AttachSheet(
                     show = showAttachSheet,
                     onPicked = bindings.onAddAttachments,

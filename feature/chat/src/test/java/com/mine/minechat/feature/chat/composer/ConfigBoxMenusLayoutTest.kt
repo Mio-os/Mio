@@ -29,7 +29,7 @@ class ConfigBoxMenusLayoutTest {
                 Box(Modifier) {
                     ConfigBoxMenus(
                         open = true,
-                        onOpenChange = {},
+                        onDismiss = {},
                         thinking = ThinkingConfig(),
                         config = null,
                         onThinkingLevelSelect = {},
