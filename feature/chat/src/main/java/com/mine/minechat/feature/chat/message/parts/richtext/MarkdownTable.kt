@@ -34,10 +34,10 @@ private val CellPaddingVertical = 6.dp
 private val MinCellWidth = 56.dp
 
 // 表格单元格：是否表头 + 行内节点（复用 Paragraph 行内渲染）+ 对齐。
-internal data class Cell(val isHeader: Boolean, val nodes: List<Node>, val align: TextAlign)
+private data class Cell(val isHeader: Boolean, val nodes: List<Node>, val align: TextAlign)
 
 // 表格模型：DOM 只读展平一次（cells 按「每行固定 columnCount 格」扁平化）。
-internal class TableModel(val cells: List<Cell>, val columnCount: Int)
+private class TableModel(val cells: List<Cell>, val columnCount: Int)
 
 // 从 th/td 的 align 属性映射到 TextAlign，默认左对齐。
 private fun alignOf(cell: Element?): TextAlign = when (cell?.attr("align")?.lowercase()) {
@@ -47,7 +47,7 @@ private fun alignOf(cell: Element?): TextAlign = when (cell?.attr("align")?.lowe
 }
 
 // 展平 DOM → TableModel：jsoup CSS 查询只在元素换身份时跑一次（remember 键 = element）。
-internal fun buildTableModel(element: Element): TableModel? {
+private fun buildTableModel(element: Element): TableModel? {
     val trs = element.select("tr").toList()
     if (trs.isEmpty()) return null
     val headerCells = trs.first().select("th").toList()
@@ -78,10 +78,7 @@ internal fun buildTableModel(element: Element): TableModel? {
 // 两阶段测量：先按内容量自然列宽（窄表均分填满视口、宽表横向滚动）→ 固定列宽重测拉齐行高；阶段一须按无界宽度量（单元格 fillMaxWidth 依赖）。
 @Composable
 internal fun MarkdownTable(element: Element, formulas: List<String>, modifier: Modifier = Modifier) {
-    val tables = LocalMarkdownArtifact.current?.tables
-    val model = if (tables != null && tables.containsKey(element)) tables[element]
-        else remember(element) { buildTableModel(element) }
-    if (model == null) return
+    val model = remember(element) { buildTableModel(element) } ?: return
     val shape = MaterialTheme.shapes.small
     BoxWithConstraints(
         modifier = modifier

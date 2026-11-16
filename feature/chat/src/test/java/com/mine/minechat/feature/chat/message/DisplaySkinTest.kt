@@ -79,19 +79,6 @@ class DisplaySkinTest {
         assertSame(grown, r.parts[1]) // 尾部 = 原文（后台补）
     }
 
-    @Test
-    fun `closed thinking is skipped until its actual content is requested`() {
-        val scripts = listOf(script(find = "x", replace = "y"))
-        val stamp = stampOf(scripts)
-        val thinking = ChatMessagePart.Thinking("x")
-        val parts = listOf(thinking, text("x"))
-        val body = transformPartsCached(ChatRole.Assistant, parts, 0, scripts, stamp, "", includeThinking = false)
-        assertSame(thinking, body.parts.first())
-        assertEquals(listOf(1), body.fresh.map { it.index })
-        assertEquals(0, skinnedPartsIfCached(ChatRole.Assistant, parts, 0, stamp, "", includeThinking = false).missing)
-        assertEquals(1, skinnedPartsIfCached(ChatRole.Assistant, listOf(thinking), 0, stamp, "").missing)
-    }
-
     // ── 流式续接判据（sameSkinnedShape） ──
 
     @Test

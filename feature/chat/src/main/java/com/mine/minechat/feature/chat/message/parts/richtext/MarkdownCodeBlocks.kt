@@ -1,11 +1,13 @@
 package com.mine.minechat.feature.chat.message.parts.richtext
 
+import android.util.Log
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.model.log.MineLog
+import com.mine.minechat.feature.chat.BuildConfig
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichBlockOrdinals
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichContentContext
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichContentCoordinator
@@ -19,6 +21,7 @@ import org.jsoup.nodes.Element
 // 代码块提取 + 富内容路由：<pre> 元素 → language/code 提取（裸围栏 html 嗅探兜底）→ RichContentRoute.decide 分流。
 // html/htm 与 mermaid 走富内容卡，其余照旧源码卡；前置门缺位时保持历史行为。
 
+private const val TAG = "MineChatMarkdown"
 
 // 裸围栏内容嗅探：文档头是 DOCTYPE/html 即视为 html（剥 BOM/前导注释/空白后截窗，大小写不敏感）。
 internal fun looksLikeHtmlDocument(code: String): Boolean {
@@ -38,16 +41,8 @@ internal fun looksLikeHtmlDocument(code: String): Boolean {
     return next == null || next.isWhitespace() || next == '>'
 }
 
-internal data class MarkdownCodeSource(val language: String, val code: String) {
-    val totalLines = code.count { it == '\n' } + 1
-    val preview = if (totalLines > CodePreviewLines) {
-        code.lineSequence().take(CodePreviewLines).joinToString("\n")
-    } else {
-        code
-    }
-}
-
-internal fun markdownCodeSource(element: Element): MarkdownCodeSource {
+@Composable
+internal fun MarkdownCodeBlockElement(element: Element, hazeState: HazeState?) {
     val codeElement = element.selectFirst("code")
     val languageRaw = codeElement?.classNames()
         ?.find { it.startsWith("language-") }
@@ -56,16 +51,10 @@ internal fun markdownCodeSource(element: Element): MarkdownCodeSource {
     val code = codeElement?.wholeText()?.trimEnd('\n') ?: element.wholeText().trimEnd('\n')
     // 无语言标记的裸围栏：头部嗅探兜底识别整份 html 文档，与显式 ```html 同道；有显式语言不受影响。
     val language = if (languageRaw == "plaintext" && looksLikeHtmlDocument(code)) "html" else languageRaw
-    return MarkdownCodeSource(language, code)
-}
-
-@Composable
-internal fun MarkdownCodeBlockElement(element: Element, hazeState: HazeState?) {
-    val artifact = LocalMarkdownArtifact.current
-    val source = artifact?.codeBlocks?.get(element)
-        ?: remember(element) { markdownCodeSource(element) }
-    val language = source.language
-    val code = source.code
+    // 调试日志埋点：只留一行摘要，release 侧整段移除（BuildConfig.DEBUG 常量折叠）
+    if (BuildConfig.DEBUG) {
+        Log.d(TAG, "codeBlock: language=[$language], code=${code.length} chars")
+    }
     // 富内容路由分流：html/htm 与 mermaid 走富卡，其余照旧源码卡
     val richContext = LocalRichContentContext.current
     val coordinator = LocalRichContentCoordinator.current
@@ -73,6 +62,16 @@ internal fun MarkdownCodeBlockElement(element: Element, hazeState: HazeState?) {
     val route = if (richContext != null && coordinator != null)
         RichContentRoute.decide(language, richContext.mermaidEnabled, richContext.richHtmlEnabled)
     else RichRoute.PlainCode
+    if (language == "html" || language == "mermaid") { // TODO(debug) 复现诊断（结案后移除）：html/mermaid 块的分流现场
+        val why = when {
+            richContext == null -> "无消息语境"
+            coordinator == null -> "无协调器"
+            ordinal == null -> "无块序号"
+            route is RichRoute.PlainCode -> "开关关(${if (language == "html") "html" else "mermaid"})"
+            else -> "富路由"
+        }
+        MineLog.w("RichRepro", "分流: lang=$language len=${code.length} route=${route::class.simpleName} why=$why ctx=${richContext?.messageId}/p${richContext?.partIndex}")
+    }
     if (route is RichRoute.Rich && richContext != null && ordinal != null) {
         RichContentBlockCard(
             blockId = RichBlockId(richContext.messageId, richContext.partIndex, ordinal),
@@ -82,7 +81,7 @@ internal fun MarkdownCodeBlockElement(element: Element, hazeState: HazeState?) {
         )
     } else {
         MarkdownCodeBlock(
-            source = source,
+            code = code, language = language,
             modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
             hazeState = hazeState,
         )

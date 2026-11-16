@@ -39,7 +39,6 @@ internal fun ThinkingStepRow(
     content: (@Composable () -> Unit)?,
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
-    releaseWhenClosed: Boolean = false,
     onContentHeight: ((Float) -> Unit)? = null, // 内容区实测高上报（px），自动闭合时用作收缩差额
 ) {
     val hasContent = content != null
@@ -78,7 +77,7 @@ internal fun ThinkingStepRow(
             ThinkingStepChevron(onClick = onClick, hasContent = hasContent, expanded = expanded)
         }
         // 内容显现/隐去交给 RevealBox（满尺寸测一次 + 裁剪揭示，两方向对称；不叠 fade）
-        RevealBox(visible = contentVisible && hasContent, releaseWhenClosed = releaseWhenClosed) {
+        RevealBox(visible = contentVisible && hasContent) {
             // 实测高挂 RevealBox 内侧：外侧读到的是插值后的裁剪高度，差额取样要的是内容满尺寸高
             val heightModifier = if (onContentHeight != null) {
                 Modifier.onGloballyPositioned { onContentHeight(it.size.height.toFloat()) }

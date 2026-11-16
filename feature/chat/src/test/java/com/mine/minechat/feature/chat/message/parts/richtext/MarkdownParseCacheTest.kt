@@ -1,7 +1,6 @@
 package com.mine.minechat.feature.chat.message.parts.richtext
 
 import org.jsoup.Jsoup
-import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -11,39 +10,12 @@ import org.junit.jupiter.api.Test
 // 解析产物组合外缓存单测：命中同实例、latex 开关与内容都参与键、命中不重解析、LRU 满逐出最久未用。
 class MarkdownParseCacheTest {
 
-    private fun artifact(html: String, formulas: List<String> = emptyList(), sourceLength: Int = html.length) =
+    private fun artifact(html: String, formulas: List<String> = emptyList()) =
         MarkdownArtifact(
             Parsed(html, formulas),
             Jsoup.parse(html),
             SanitizedDisplay(emptyList(), expectedText = 0, visibleText = 0, anomalies = emptyList(), fallback = false),
-            sourceLength = sourceLength,
         )
-
-    @Test
-    fun `only long source uses the paging budget`() {
-        val dense = "<p>x</p>".repeat(50)
-        assertTrue(artifact(dense, sourceLength = BodyPagingEnableChars).blockPrefixChars.isEmpty())
-        val long = artifact(dense, sourceLength = BodyPagingEnableChars + 1)
-        assertEquals(long.blocks.size + 1, long.blockPrefixChars.size)
-        assertTrue(bodyVisibleEnd(long.blockPrefixChars, 1) < long.blocks.size)
-    }
-
-    @Test
-    fun `cold parse returns the complete artifact for single character and multiline body`() {
-        val single = parseToArtifactCached("字", latex = true)
-        val multiline = parseToArtifactCached("**第一段**\n\n第二段", latex = true)
-        assertEquals("字", single.document.body().text())
-        assertEquals("第一段", multiline.document.selectFirst("strong")?.text())
-        assertEquals("第一段 第二段", multiline.document.body().text())
-    }
-
-    @Test
-    fun `artifact keeps code source order and table model`() {
-        val a = artifact("<pre><code class=language-kotlin>x</code></pre><table><tr><td>y</td></tr></table><pre>z</pre>")
-        assertEquals(listOf("x", "z"), a.preElements.map { a.codeBlocks.getValue(it).code })
-        assertEquals(listOf(0, 1), a.preElements.map { a.preOrdinals.getValue(it) })
-        assertEquals(1, a.tables.values.single()?.columnCount)
-    }
 
     @BeforeEach
     fun setUp() {

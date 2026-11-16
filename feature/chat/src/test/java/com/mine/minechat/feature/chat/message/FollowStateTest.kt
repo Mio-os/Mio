@@ -1,7 +1,5 @@
 package com.mine.minechat.feature.chat.message
 
-import androidx.compose.foundation.lazy.LazyListItemInfo
-import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -74,42 +72,4 @@ class FollowStateTest {
         s.onOverhang(0f)
         assertTrue(s.isFollowing)
     }
-
-    @Test
-    fun historicalItemAtAnchorCannotRestoreFollowingOrSaveAsBottom() {
-        val layout = layoutWithLastVisibleItem(index = 12, total = 50)
-        val s = state().apply { startDetached() }
-
-        s.onOverhang(checkNotNull(layout.lastItemOverhangPx(40f)))
-
-        assertFalse(s.isFollowing)
-        assertFalse(layout.isAtBottom(40f))
-    }
-
-    @Test
-    fun trueLastItemAtAnchorCanRestoreFollowingAndSaveAsBottom() {
-        val layout = layoutWithLastVisibleItem(index = 49, total = 50)
-        val s = state().apply { startDetached() }
-
-        s.onOverhang(checkNotNull(layout.lastItemOverhangPx(40f)))
-
-        assertTrue(s.isFollowing)
-        assertTrue(layout.isAtBottom(40f))
-    }
-
-    private fun layoutWithLastVisibleItem(index: Int, total: Int): LazyListLayoutInfo =
-        object : LazyListLayoutInfo {
-            override val visibleItemsInfo = listOf(
-                object : LazyListItemInfo {
-                    override val index = index
-                    override val key = "message-$index"
-                    override val offset = 780
-                    override val size = 180
-                    override val contentType: Any? = null
-                },
-            )
-            override val totalItemsCount = total
-            override val viewportStartOffset = 0
-            override val viewportEndOffset = 1000
-        }
 }

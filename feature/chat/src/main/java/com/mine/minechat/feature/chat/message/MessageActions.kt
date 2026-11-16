@@ -21,7 +21,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
@@ -50,7 +49,7 @@ internal fun MessageActions(
     message: ChatMessage,
     versions: List<String>?,
     onCopy: () -> Unit,
-    displayParts: List<ChatMessagePart> = message.parts,
+    onCopyDisplay: (() -> Unit)? = null,
     onRegenerate: () -> Unit,
     onSwipeVersion: (String, Int) -> Unit,
     onDelete: (String) -> Unit,
@@ -95,11 +94,6 @@ internal fun MessageActions(
     }
 
     if (showMoreSheet) {
-        val context = LocalContext.current
-        val displayText = remember(message.parts, displayParts) {
-            if (displayParts === message.parts) null
-            else displayParts.copyableText().takeIf { it != message.parts.copyableText() }
-        }
         MessageMoreSheet(
             onDelete = { onDelete(message.id) },
             // 有全屏入口就直接进编辑器；否则退回内置小框
@@ -110,7 +104,7 @@ internal fun MessageActions(
                     showEditDialog = true
                 }
             },
-            onCopyDisplay = displayText?.let { text -> { copyTextToClipboard(context, text) } },
+            onCopyDisplay = onCopyDisplay,
             onDismiss = { showMoreSheet = false },
         )
     }
@@ -229,16 +223,14 @@ private fun ListenActionIcon(
 // 提取可复制纯文本（Text + 压缩摘要正文 + A2UI 卡 raw 原文〔M2.3：显示走卡、原文归用户——复制/编辑
 // 预填必须拿得到模型吐的原始 JSON〕，跳过思考/工具）。
 internal fun List<ChatMessagePart>.copyableText(): String =
-    mapNotNull { it.copyableContent() }.joinToString("\n")
-
-internal fun ChatMessagePart.hasCopyableText(): Boolean = !copyableContent().isNullOrBlank()
-
-private fun ChatMessagePart.copyableContent(): String? = when (this) {
-    is ChatMessagePart.Text -> content
-    is ChatMessagePart.Summary -> content
-    is ChatMessagePart.A2ui -> raw
-    else -> null
-}
+    mapNotNull { part ->
+        when (part) {
+            is ChatMessagePart.Text -> part.content
+            is ChatMessagePart.Summary -> part.content
+            is ChatMessagePart.A2ui -> part.raw
+            else -> null
+        }
+    }.joinToString("\n") { it }
 
 // 朗读文本（M2.3 与复制分家）：不含 A2UI raw——朗读念 JSON 是垃圾；也不含摘要（原 copyableText 语义里
 // TTS 一直只吃 Text+Summary，此处维持，复制侧多拿 raw 不影响听）。

@@ -48,17 +48,12 @@ internal fun transformPartsCached(
     scriptsStamp: String,
     macroStamp: String,
     macroEvaluator: DisplayMacroEvaluator? = null,
-    includeThinking: Boolean = true,
 ): CachedSkinParts {
     if (scripts.isEmpty()) return CachedSkinParts(parts, emptyList())
     val macroEval = macroEvaluator?.let { ev -> { text: String -> ev.eval(text) } }
     val out = ArrayList<ChatMessagePart>(parts.size)
     val fresh = mutableListOf<FreshSkinPart>()
     parts.forEachIndexed { index, part ->
-        if (!part.isSkinnable(includeThinking)) {
-            out += part
-            return@forEachIndexed
-        }
         val key = DisplayRegexPartCache.Key(role, depth, scriptsStamp, macroStamp, part)
         val cached = DisplayRegexPartCache.get(key)
         if (cached != null) {
@@ -85,11 +80,9 @@ internal fun skinnedPartsIfCached(
     depth: Int,
     scriptsStamp: String,
     macroStamp: String,
-    includeThinking: Boolean = true,
 ): SkinnedParts {
     var missing = 0
     val out = parts.map { part ->
-        if (!part.isSkinnable(includeThinking)) return@map part
         DisplayRegexPartCache.get(DisplayRegexPartCache.Key(role, depth, scriptsStamp, macroStamp, part))
             ?: run {
                 missing++
@@ -98,6 +91,3 @@ internal fun skinnedPartsIfCached(
     }
     return SkinnedParts(out, missing)
 }
-
-private fun ChatMessagePart.isSkinnable(includeThinking: Boolean): Boolean =
-    this is ChatMessagePart.Text || (includeThinking && this is ChatMessagePart.Thinking)

@@ -25,25 +25,23 @@ import com.mine.minechat.feature.chat.R
 // 预取提前量：续加载行进入「视口下方一屏半」内即自动铺下一批。
 private const val BodyPrefetchScreens = 1.5f
 
-// 正文由用户点击续页，工具长输出可启用自动续页。
+// 单条正文的「继续加载」行（超启用门槛才出现）：点击 = 手动铺下一批；进入视口下方一屏半内 = 自动铺。
 @Composable
-internal fun BodyLoadMoreRow(remainingBlocks: Int, autoPrefetch: Boolean = false, onLoad: () -> Unit) {
-    val prefetchModifier = if (autoPrefetch) {
-        val viewHeight = LocalView.current.height
-        var prefetched by remember(remainingBlocks) { mutableStateOf(false) }
-        Modifier.onGloballyPositioned { coords ->
-            if (!prefetched && viewHeight > 0 && coords.boundsInWindow().bottom < viewHeight * BodyPrefetchScreens) {
-                prefetched = true
-                onLoad()
-            }
-        }
-    } else {
-        Modifier
-    }
+internal fun BodyLoadMoreRow(remainingBlocks: Int, onLoad: () -> Unit) {
+    val viewHeight = LocalView.current.height
+    // remaining 变化 = 已铺新一批 ⇒ 重置预取闸（否则铺完第一批后永久不再自动预取）
+    var prefetched by remember(remainingBlocks) { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(prefetchModifier)
+            .onGloballyPositioned { coords ->
+                if (!prefetched && viewHeight > 0 &&
+                    coords.boundsInWindow().bottom < viewHeight * BodyPrefetchScreens
+                ) {
+                    prefetched = true
+                    onLoad()
+                }
+            }
             .clickable { onLoad() }
             .padding(vertical = Dimens.spacingS),
         horizontalArrangement = Arrangement.Center,

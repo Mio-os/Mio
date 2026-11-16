@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -38,10 +39,12 @@ import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.designsystem.theme.textColors
+import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.feature.chat.message.parts.LocalBodyStreaming
 import com.mine.minechat.feature.chat.message.parts.respectMessageSurface
 import com.mine.minechat.feature.chat.R
 import dev.chrisbanes.haze.HazeState
+import java.util.Locale
 
 // 代码块私有尺寸（集中声明，见 design/claude/ui-rules.md §3.7）
 private val CodeBodyPaddingHorizontal = 12.dp
@@ -58,17 +61,6 @@ fun MarkdownCodeBlock(
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null,
     copyText: String = code,
-) {
-    val source = remember(code, language) { MarkdownCodeSource(language, code) }
-    MarkdownCodeBlock(source, modifier, hazeState, copyText)
-}
-
-@Composable
-internal fun MarkdownCodeBlock(
-    source: MarkdownCodeSource,
-    modifier: Modifier = Modifier,
-    hazeState: HazeState? = null,
-    copyText: String = source.code,
 ) {
     val context = LocalContext.current
     // 提示条通道直取全局态：
@@ -94,7 +86,7 @@ internal fun MarkdownCodeBlock(
             }
             .surface(style, contour, hazeState),
     ) {
-        CodeBody(source)
+        CodeBody(code = code, language = language)
     }
 }
 
@@ -103,13 +95,22 @@ internal fun MarkdownCodeBlock(
 // → 点开全屏查看器；聊天流里高度恒定无跳感、回屏只量 50 行（探针实测 ≤2.5ms）。
 // 流式期不收缩（正在长的代码块完整可见 = 正常预览流式输出）。
 @Composable
-private fun CodeBody(source: MarkdownCodeSource) {
+private fun CodeBody(code: String, language: String) {
     val colors = MaterialTheme.codeHighlightColors
     val streaming = LocalBodyStreaming.current
-    val needsPreview = !streaming && source.totalLines > CodePreviewLines
-    val previewCode = if (needsPreview) source.preview else source.code
-    var showViewer by remember(source.code) { mutableStateOf(false) }
-    val highlighted = rememberHighlightedAsync(code = previewCode, language = source.language, colors = colors)
+    val totalLines = remember(code) { code.count { it == '\n' } + 1 }
+    val previewLines = CodePreviewLines
+    val needsPreview = !streaming && totalLines > previewLines
+    // 预览切片：前 N 行（只切再着色 = 避免白处理不可见内容）
+    val previewCode = remember(code, needsPreview) {
+        if (needsPreview) code.lineSequence().take(previewLines).joinToString("\n") else code
+    }
+    var showViewer by remember(code) { mutableStateOf(false) }
+    // TODO(debug) 空白取证（结案后删）：全代码块组合参数账（流式期跳过防刷屏）
+    if (!streaming) {
+        MineLog.w("CodeProbe", "组合 len=${code.length} 行=$totalLines 预览=${if (needsPreview) previewLines else totalLines}")
+    }
+    val highlighted = rememberHighlightedAsync(code = previewCode, language = language, colors = colors)
     Column {
         Box(
             modifier = Modifier
@@ -122,20 +123,22 @@ private fun CodeBody(source: MarkdownCodeSource) {
                 fontSize = CodeFontSize,
                 lineHeight = CodeLineHeight,
                 color = MaterialTheme.textColors.primary,
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .codeMeasureProbe(lines = if (needsPreview) previewLines else totalLines, logging = !streaming),
             )
         }
         if (needsPreview) {
-            CodePreviewFooter(totalLines = source.totalLines, onClick = { showViewer = true })
+            CodePreviewFooter(totalLines = totalLines, onClick = { showViewer = true })
         }
     }
     if (showViewer) {
-        CodeViewerScreen(code = source.code, language = source.language, onDismiss = { showViewer = false })
+        CodeViewerScreen(code = code, language = language, onDismiss = { showViewer = false })
     }
 }
 
 // 预览行数 = 一屏代码（探针实测 50 行 ≤2.5ms，回屏预算内）
-internal const val CodePreviewLines = 50
+private const val CodePreviewLines = 50
 
 // 预览底部「查看完整代码（N 行）」按钮
 @Composable
@@ -160,4 +163,17 @@ private fun CodePreviewFooter(totalLines: Int, onClick: () -> Unit) {
             modifier = Modifier.size(16.dp),
         )
     }
+}
+
+// TODO(debug) 空白取证（结案后删）：代码块文本断行测量耗时探针（release 直写；logging=false 直通零开销）
+private fun Modifier.codeMeasureProbe(lines: Int, logging: Boolean): Modifier = layout { measurable, constraints ->
+    if (!logging) {
+        val placeable = measurable.measure(constraints)
+        return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
+    val start = System.nanoTime()
+    val placeable = measurable.measure(constraints)
+    val ms = (System.nanoTime() - start) / 1_000_000.0
+    MineLog.w("CodeProbe", "布局 " + String.format(Locale.US, "%.2f", ms) + "ms 铺行=$lines")
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
