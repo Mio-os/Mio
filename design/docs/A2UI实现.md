@@ -1,6 +1,6 @@
 # A2UI 实现（Gen-UI 卡片通道）
 
-> 成品实现文档（2026-11-12 M1 落地）。方案与拍板 → `design/功能/A2UI/方案.md`（D1–D9）；任务台账 → 同目录 `待办清单.md`（全局 #86）。
+> 成品实现文档（截至 2026-11-16）。方案与拍板 → `design/功能/A2UI/方案.md`（D1–D9）；任务台账 → 同目录 `待办清单.md`（全局 #86）。
 > 全局回滚点 = tag `pre-a2ui-migration-20261112`（回退 `git reset --hard pre-a2ui-migration-20261112`）。
 
 ## 1. 一句话与链路
@@ -29,7 +29,7 @@
   - 分裂器语义：哨签跨 chunk 劈半续扫（真前缀尾巴扣住不放行）、紧邻 markdown 栅栏双侧剥除（含栅栏自身劈半）、块内只认闭标签。
   - 读取器语义：半截元素丢弃已闭合照收（信封级渐进派生源）；愈合 = 尾逗号 / 字符串裸换行·Tab 按内容收下 / 弯引号拉直两段取优；错误处截停，流式仍可使用已解析的信封，闭标签到达时检查整个 JSON 是否读完；产物 = kotlinx canonical strict JSON（可直接喂渲染器）。
 - **流式姿态（D4）**：块开 → 占位行（无已闭合信封时）；信封逐个闭合逐个投喂（fed 游标只喂新到者——createSurface 重复投喂会被拒）；卡片原地长出（animateContentSize 同正文刀路）；流断未闭合、闭合块为空或无法完整解析、信封被拒时显示原文与错误状态。
-- **提示词面（D5）**：默认预设内置条目 `genUi`（名「Gen-UI」，**默认关**，DEFAULT_ORDER 第 13 位殿后）；内容 = Direct JSON 格式规范 + Basic Catalog 18 组件签名 + 流式友好规则（GenUiInstructions，英文纪律）。存量行自愈 = BootstrapService 查缺追加 genUiEntry（用户已有不回写）。关闭时零成本：模型不吐标签，分裂器纯透传。
+- **提示词面（D5）**：默认预设内置条目 `genUi`（名「Gen-UI」，默认关）。启用后，用户明确要求卡片时，模型必须输出至少一个完整卡块。Direct JSON 使用 v0.9.1 规范的信封字面量 `"version":"v0.9"` 和 `v0_9` Basic Catalog。每张新卡在同一回复内使用唯一的 `surfaceId`，后续更新沿用该 ID。提示词列出可用组件，排除 Image、Video、AudioPlayer，并提供最小静态卡和提交选择值的表单示例。表单将 `ChoicePicker.value` 和按钮的 `action.event.context` 字段绑定到同一个已初始化的字符串数组路径。BootstrapService 为默认预设补齐或同步条目内容，并保留已有启用位。
 - **历史回传**：轮内 = `applier.texts` 原样（含块）；跨轮 = ChatInputMapper `textOf`/`segmentsOf` 把 raw 映回正文——模型看得见自己吐过的卡，跨轮续作不瞎。
 - **渲染件（D8）**：androidx.a2ui 1.0.0-alpha02 五工件，仅 feature:chat 消费；compileSdk 37.1（minorApiLevel=1 DSL）在 app + feature:chat 两处，不外溢。**alpha02 API 与 spike 的 alpha01 已断裂**（A2uiMessageParser 变 fun interface、materialA2uiBasicCatalogV1 改 functions 必填、processor 是接口 + compose-ui 顶层工厂函数）——升级时以 javap 对 AAR 验真为准，勿信 androidx-main 源码树（已跑到 alpha02 前面）。
 - **信封映射（feature:chat A2uiEnvelopeMapper）**：androidx 的 A2uiJsonMessageParser 需自供 A2uiJsonReader 实现（alpha02 无默认件）——愈合器产物已是规范 JSON，kotlinx 解析直映 `A2uiServerToClientMessage` 更薄；`{"path":…}` 绑定原样保留为 Map 交给渲染器解析。
