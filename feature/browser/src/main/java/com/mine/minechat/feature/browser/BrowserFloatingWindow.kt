@@ -37,16 +37,22 @@ internal fun BrowserFloatingWindow(state: BrowserPanelState, actions: BrowserWin
             BrowserWindowState(BrowserWindowGeometry.initial(full))
         }
         val area = full.copy(height = (full.height - keyboard).coerceAtLeast(1f))
-        val safe = browserSafeBounds(full, insets.getLeft(density, direction).toFloat(), insets.getTop(density).toFloat(),
-            insets.getRight(density, direction).toFloat(), insets.getBottom(density).toFloat())
-        BrowserWindowLayer(state, actions, window, area, safe, keyboard > 0)
+        // System-bar margins in the page's own pixels = the 100% basis; the page scale shrinks them with the window.
+        val page = BrowserPageInsets(
+            left = insets.getLeft(density, direction).toFloat(), top = insets.getTop(density).toFloat(),
+            right = insets.getRight(density, direction).toFloat(), bottom = insets.getBottom(density).toFloat(),
+            touch = with(density) { BrowserTouchTarget.toPx() }, edge = with(density) { BrowserWindowDimens.edge.toPx() },
+        )
+        // The collapsed capsule is a screen affordance, not page content: it keeps host-space safe bounds.
+        val safe = browserSafeBounds(full, page.left, page.top, page.right, page.bottom)
+        BrowserWindowLayer(state, actions, window, area, safe, page, keyboard > 0)
     }
 }
 
 @Composable
 private fun BrowserWindowLayer(
     state: BrowserPanelState, actions: BrowserWindowActions, window: BrowserWindowState,
-    area: BrowserWindowSize, safe: BrowserWindowBounds, keyboardVisible: Boolean,
+    area: BrowserWindowSize, safe: BrowserWindowBounds, page: BrowserPageInsets, keyboardVisible: Boolean,
 ) {
     val density = LocalDensity.current
     val title = stringResource(R.string.browser_title)
@@ -54,9 +60,6 @@ private fun BrowserWindowLayer(
     val minimized = window.geometry.mode == BrowserWindowMode.Minimized
     val pose = animatedBrowserPose(window, area, keyboardVisible)
     val viewport = window.geometry.viewport
-    val page = BrowserWindowBounds(pose.x, pose.y, viewport.width * pose.scale, viewport.height * pose.scale)
-    val touch = with(density) { BrowserTouchTarget.toPx() }
-    val controls = browserControlBounds(page, safe, touch, with(density) { BrowserWindowDimens.edge.toPx() })
     val update: (BrowserWindowGeometry) -> Unit = { next ->
         window.geometry = next
         if (next.mode == BrowserWindowMode.Minimized) {
@@ -72,16 +75,22 @@ private fun BrowserWindowLayer(
         else if (window.geometry.mode == BrowserWindowMode.Maximized) window.geometry = window.geometry.toggleMaximized()
         else minimize()
     }
+    // Tool pages clear the control row, which lives inside the page too (same logical pixels, no unscaling).
     val toolsPadding = with(density) {
-        PaddingValues(top = ((controls.y + touch - page.y).coerceAtLeast(0f) / pose.scale).toDp(),
-            bottom = ((page.bottom - controls.bottom + touch).coerceAtLeast(0f) / pose.scale).toDp())
+        PaddingValues(top = (page.top + page.touch + page.edge).toDp(),
+            bottom = (page.bottom + page.touch + page.edge).toDp())
     }
     BrowserScaledLayout(viewport, pose.scale, !minimized,
         Modifier.offset { IntOffset(pose.x.roundToInt(), pose.y.roundToInt()) }.semantics { paneTitle = title },
-    ) { BrowserWindowContent(state, window, actions, { resize(-viewport.width * .1f, -viewport.height * .1f) },
-        !minimized, toolsPadding) }
+    ) {
+        BrowserWindowContent(state, window, actions, { resize(-viewport.width * .1f, -viewport.height * .1f) },
+            !minimized, toolsPadding,
+            // The page's own scale draws the controls: one transform, page-relative, no screen-space re-avoidance.
+            controls = {
+                if (!minimized) BrowserWindowControls(window, area, viewport, page, pose.scale, minimize, resize)
+            })
+    }
     if (minimized) BrowserWindowCapsule(state, window, safe, capsule)
-    else BrowserWindowControls(window, area, controls, minimize, resize)
 }
 
 @Preview

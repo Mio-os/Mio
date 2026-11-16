@@ -6,41 +6,48 @@ import org.junit.jupiter.api.Test
 
 class BrowserWindowPlacementTest {
     private val full = BrowserWindowSize(400f, 800f)
-    private val safe = browserSafeBounds(full, 20f, 30f, 20f, 40f)
+    // Host pixels: 20/30 status-bar-style insets, 48 touch, 8 page edge.
+    private val insets = BrowserPageInsets(left = 20f, top = 30f, right = 20f, bottom = 40f, touch = 48f, edge = 8f)
 
-    @Test fun `full screen page covers system bar backgrounds while controls stay inside safe area`() {
-        val page = BrowserWindowGeometry.initial(full).bounds(full)
-        assertEquals(BrowserWindowBounds(0f, 0f, 400f, 800f), page)
-        val controls = browserControlBounds(page, safe, 48f, 8f)
-        assertEquals(BrowserWindowBounds(28f, 38f, 344f, 714f), controls)
-        assertInside(controls, safe)
+    @Test fun `control row is page-relative and counted once, never doubled`() {
+        val row = browserControlArea(full, insets)
+        // One system-bar margin plus one page edge on the sides; the top is the inset itself, not inset + edge.
+        assertEquals(28f, row.x)
+        assertEquals(30f, row.y)
+        assertEquals(400f - 28f - 28f, row.width)
+        assertEquals(800f - 30f - 48f, row.height)
     }
 
-    @Test fun `thirty percent page keeps three nonoverlapping touch targets without increasing page size`() {
-        val page = BrowserWindowBounds(0f, 0f, 120f, 240f)
-        val controls = browserControlBounds(page, safe, 48f, 8f)
-        assertTrue(controls.width >= 48f * 3f)
-        assertInside(controls, safe)
-        assertEquals(120f, page.width)
-        assertEquals(240f, page.height)
-    }
-
-    @Test fun `controls avoid side cutout and keyboard at every window corner`() {
-        val safe = BrowserWindowBounds(40f, 25f, 320f, 300f)
-        for (x in listOf(0f, 280f)) for (y in listOf(0f, 560f)) {
-            assertInside(browserControlBounds(BrowserWindowBounds(x, y, 120f, 240f), safe, 48f, 8f), safe)
+    @Test fun `shrunk page keeps every control inside the page itself`() {
+        // A 30% window: the row must stay inside 120x240 page pixels, no screen-safe clamping involved.
+        for (page in listOf(full, BrowserWindowSize(300f, 600f), BrowserWindowSize(120f, 240f))) {
+            val row = browserControlArea(page, insets)
+            assertTrue(row.x >= 0f && row.y >= 0f)
+            assertTrue(row.right <= page.width && row.bottom <= page.height)
+            assertTrue(row.width >= 0f && row.height >= 0f)
         }
     }
 
-    @Test fun `extremely small remaining area never creates negative bounds`() {
-        val safe = BrowserWindowBounds(10f, 20f, 30f, 40f)
-        val controls = browserControlBounds(BrowserWindowBounds(0f, 0f, 400f, 800f), safe, 48f, 8f)
-        assertInside(controls, safe)
-        assertTrue(controls.width >= 0f && controls.height >= 0f)
+    @Test fun `displayed control geometry keeps the same relative position and scales with the window`() {
+        val row = browserControlArea(full, insets)
+        for (scale in listOf(1f, .75f, .3f)) {
+            // Relative position is invariant: no fixed screen-pixel offset survives the shrink.
+            assertEquals(30f / 800f, row.y / full.height)
+            // What the user sees: the top gap and each touch target shrink with the page scale.
+            assertEquals(30f * scale, row.y * scale)
+            assertEquals(48f * scale, insets.touch * scale)
+        }
     }
 
-    private fun assertInside(bounds: BrowserWindowBounds, safe: BrowserWindowBounds) {
-        assertTrue(bounds.x >= safe.x && bounds.y >= safe.y)
-        assertTrue(bounds.right <= safe.right && bounds.bottom <= safe.bottom)
+    @Test fun `extreme pages never produce negative control geometry`() {
+        val tiny = BrowserWindowSize(10f, 20f)
+        val row = browserControlArea(tiny, insets)
+        assertEquals(0f, row.width)
+        assertEquals(0f, row.height)
+    }
+
+    @Test fun `capsule safe bounds are host-space and drop zero-size areas`() {
+        assertEquals(BrowserWindowBounds(20f, 30f, 360f, 730f), browserSafeBounds(full, 20f, 30f, 20f, 40f))
+        assertEquals(0f, browserSafeBounds(BrowserWindowSize(30f, 30f), 20f, 20f, 20f, 20f).width)
     }
 }

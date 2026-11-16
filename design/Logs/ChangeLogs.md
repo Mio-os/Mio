@@ -1,3 +1,10 @@
+## 2026-11-16 · 浏览器控件改为页面相对坐标
+
+- 四个悬浮控件（最小化、三点、最大化/还原、缩放柄）从宿主层移进页面自己的坐标空间（`BrowserScaledLayout` 内、与页面 `Surface` 同层），由页面同一比例绘制。图标、间隙、触区随之等比缩放：缩到 30% 不再溢出页面，全屏也不再二次回避系统栏。
+- 删除 `browserControlBounds` 与屏幕安全区夹取；新增 `BrowserPageInsets` + `browserControlArea`，系统栏 inset 只计一次且为页面相对量。`toolsPadding` 改为逻辑值（不再除以 scale，修掉小窗下工具页被压到页面下 2/3）。
+- 控件进入缩放层后手势 delta 为页面逻辑像素，两处拖动乘以 `pose.scale` 回到宿主像素；胶囊仍留宿主层保持屏幕尺寸。
+- 重写 `BrowserWindowPlacementTest`（30% 页面内包含、相对位置不变量、零尺寸兜底）。浮窗 31 项 JVM 单测、`feature:browser` 与 `app` 编译、lineGate、Release 构建通过。22:10:38 覆盖安装 RMX3823（ca772abf，Android 16），数据保留，设备 APK 与本地构建 SHA-256 一致（a5880ff1…c154fb）。UI 验收交用户。
+
 ## 2026-11-16 · Markdown 正文首帧与读位待审方案
 
 - 核对 11 月 15 日正文减负提交及发送首帧回归，记录空格占位、用户正文尺寸动画、分页和历史跟随的取舍。

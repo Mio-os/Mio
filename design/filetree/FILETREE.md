@@ -80,17 +80,17 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── build.gradle.kts · Android 和 Compose 配置
 │   │   ├── src/main/java/com/mine/minechat/feature/browser/
 │   │   │   ├── BrowserPane.kt · 浏览器会话订阅、目标引用回调和浮窗装配
-│   │   │   ├── BrowserFloatingWindow.kt · 全铺内容、独立控件安全区域、键盘投影与单实例宿主
+│   │   │   ├── BrowserFloatingWindow.kt · 全铺内容、页面逻辑像素避让、键盘投影与单实例宿主
 │   │   │   ├── BrowserScaledLayout.kt · 固定逻辑尺寸测量与等比显示变换
 │   │   │   ├── BrowserViewport.kt · WebView 挂载、输入焦点与坐标轴接线
 │   │   │   ├── BrowserTouchHost.kt · 原生触摸和多指采样的逆变换入口
 │   │   │   ├── BrowserInputTransform.kt · 显示坐标轴与逆矩阵
 │   │   │   ├── BrowserWindowGeometry.kt · 默认全屏、30% 自动收起阈值、双向胶囊位置与窗口状态
-│   │   │   ├── BrowserWindowPlacement.kt · 控件安全边界和小窗口触区摆位
+│   │   │   ├── BrowserWindowPlacement.kt · 页面相对控件行摆位与胶囊宿主安全区
 │   │   │   ├── BrowserWindowState.kt · 可保存的显示状态与窗内工具页选择
 │   │   │   ├── BrowserWindowMotion.kt · 按钮驱动的位置与比例动画
 │   │   │   ├── BrowserWindowGestures.kt · 三点、角部和胶囊共用的直接拖动手势
-│   │   │   ├── BrowserWindowControls.kt · 独立半透明控件底座与固定触区
+│   │   │   ├── BrowserWindowControls.kt · 页面内半透明控件底座，随页面等比缩放
 │   │   │   ├── BrowserWindowChrome.kt · 铺满窗口的网页、站点状态与工具操作页
 │   │   │   ├── BrowserWindowCapsule.kt · 最小化胶囊、还原与双向自由拖动
 │   │   │   ├── BrowserWindowDimens.kt · 浮窗共享尺寸
@@ -98,7 +98,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── src/main/res/values/strings.xml · 浏览器界面文案
 │   │   └── src/test/java/com/mine/minechat/feature/browser/
 │   │       ├── BrowserWindowGeometryTest.kt · 等比缩放、30% 阈值与窗口状态回归
-│   │       ├── BrowserWindowPlacementTest.kt · 内容全铺与系统安全区分离回归
+│   │       ├── BrowserWindowPlacementTest.kt · 页面相对摆位、缩窗包含与胶囊安全区回归
 │   │       ├── BrowserCapsulePositionTest.kt · 胶囊双向拖动、四边约束与位置保持回归
 │   │       └── BrowserInputTransformTest.kt · 单指、多指与祖先变换的坐标映射
 │   ├── chat/                       · 聊天核心（namespace com.mine.minechat.feature.chat）

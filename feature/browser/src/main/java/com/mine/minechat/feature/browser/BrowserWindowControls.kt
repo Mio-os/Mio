@@ -3,6 +3,7 @@ package com.mine.minechat.feature.browser
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -23,38 +24,49 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** Only the four small controls intercept touch; the gaps belong to the page below. */
+/** Controls belong to the page, not to the screen: this row is placed in the fixed viewport's own pixels and the
+ * page's single scale draws it, so every gap and icon stays relative at every window size. A 30% window is a
+ * snapshot parked beside other content, so tiny — even awkward to hit — controls are the intended state there;
+ * enlarge to operate. System-bar margins are counted once and stay page-relative: no second avoidance, and no
+ * clamping back to the screen's safe area (that is what used to push the row out of a shrunk page).
+ * Only the four small controls intercept touch; the gaps belong to the page below.
+ */
 @Composable
 internal fun BrowserWindowControls(
-    window: BrowserWindowState, area: BrowserWindowSize, bounds: BrowserWindowBounds,
-    onMinimize: () -> Unit, onResize: (Float, Float) -> Unit,
+    window: BrowserWindowState, area: BrowserWindowSize, viewport: BrowserWindowSize,
+    insets: BrowserPageInsets, scale: Float, onMinimize: () -> Unit, onResize: (Float, Float) -> Unit,
 ) {
     val density = LocalDensity.current
-    val gripWidth = with(density) {
-        (bounds.width - BrowserTouchTarget.toPx() * 2f).coerceIn(0f, BrowserWindowDimens.gripWidth.toPx()).toDp()
-    }
+    val touch = insets.touch
+    val row = browserControlArea(viewport, insets)
+    val grip = min(with(density) { BrowserWindowDimens.gripWidth.toPx() }, (row.width - touch * 2f).coerceAtLeast(0f))
+    // Deltas arrive in the page's own pixels (the page scale is undone for hit testing); geometry is host pixels.
+    val toHost = { delta: Float -> delta * scale }
+    val touchDp = with(density) { touch.toDp() }
     val maximized = window.geometry.mode == BrowserWindowMode.Maximized
-    Box(Modifier.offset { IntOffset(bounds.x.roundToInt(), bounds.y.roundToInt()) }
-        .size(with(density) { bounds.width.toDp() }, with(density) { bounds.height.toDp() })) {
+    Box(Modifier.fillMaxSize()) {
         BrowserWindowControl(AppIcons.Browser_Minimize, R.string.browser_window_minimize,
-            Modifier.align(Alignment.TopStart).size(BrowserTouchTarget), onClick = onMinimize)
+            Modifier.offsetAt(row.x, row.y).size(touchDp), onClick = onMinimize)
         BrowserWindowControl(AppIcons.Chat_More, R.string.browser_window_handle,
-            Modifier.align(Alignment.TopCenter).size(gripWidth, BrowserTouchTarget)
+            Modifier.offsetAt(row.x + (row.width - grip) / 2f, row.y).size(with(density) { grip.toDp() }, touchDp)
                 .browserWindowDrag(window, onStart = { window.geometry = window.geometry.beginMove(area) }) { delta ->
-                    window.geometry = window.geometry.move(delta.x, delta.y, area)
+                    window.geometry = window.geometry.move(toHost(delta.x), toHost(delta.y), area)
                 }, grip = true, onClick = window::toggleTools)
         BrowserWindowControl(if (maximized) AppIcons.Browser_Restore else AppIcons.Chat_Expand,
             if (maximized) R.string.browser_window_restore else R.string.browser_window_maximize,
-            Modifier.align(Alignment.TopEnd).size(BrowserTouchTarget),
+            Modifier.offsetAt(row.right - touch, row.y).size(touchDp),
             onClick = { window.geometry = window.geometry.toggleMaximized() })
         BrowserWindowControl(AppIcons.Browser_Resize, R.string.browser_window_resize,
-            Modifier.align(Alignment.BottomEnd).size(BrowserTouchTarget).browserWindowDrag(window) { delta ->
-                onResize(delta.x, delta.y)
-            })
+            Modifier.offsetAt(row.right - touch, row.bottom - touch).size(touchDp)
+                .browserWindowDrag(window) { delta -> onResize(toHost(delta.x), toHost(delta.y)) })
     }
 }
+
+/** Row coordinates are page pixels of the fixed viewport, which is exactly this layout's own coordinate space. */
+private fun Modifier.offsetAt(x: Float, y: Float) = offset { IntOffset(x.roundToInt(), y.roundToInt()) }
 
 @Composable
 private fun BrowserWindowControl(

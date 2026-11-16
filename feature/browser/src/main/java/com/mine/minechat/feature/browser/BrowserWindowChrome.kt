@@ -35,31 +35,37 @@ private val fullScreenCorner = 0.dp
 internal fun BrowserWindowContent(
     state: BrowserPanelState, window: BrowserWindowState, actions: BrowserWindowActions,
     onShrink: () -> Unit, visible: Boolean, controlsPadding: PaddingValues,
+    // Control row shares this logical viewport so the page's single scale carries it (never screen-fixed);
+    // it sits beside the Surface, not inside it, so the rounded corners cannot clip it.
+    controls: @Composable () -> Unit,
 ) {
-    Surface(
-        shape = RoundedCornerShape(if (window.geometry.mode == BrowserWindowMode.Maximized) fullScreenCorner else BrowserWindowDimens.corner),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shadowElevation = BrowserWindowDimens.shadow,
-    ) {
-        Box(Modifier.fillMaxSize()) {
-            // Chrome never participates in WebView measurement; every mode keeps this full viewport.
-            BrowserViewport(state.view, visible && window.page == BrowserWindowPage.Web)
-            if (window.page != BrowserWindowPage.Web) {
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-                    Column(Modifier.fillMaxSize().padding(controlsPadding)) {
-                        BrowserWindowSite(state, window)
-                        when (window.page) {
-                            BrowserWindowPage.Web -> Unit
-                            BrowserWindowPage.Tools -> BrowserWindowTools(state, window, actions, onShrink)
-                            BrowserWindowPage.Targets -> BrowserTargets(state.snapshot, {
-                                actions.onSelect(it)
-                                window.page = BrowserWindowPage.Web
-                            }, Modifier.fillMaxSize())
+    Box(Modifier.fillMaxSize()) {
+        Surface(
+            shape = RoundedCornerShape(if (window.geometry.mode == BrowserWindowMode.Maximized) fullScreenCorner else BrowserWindowDimens.corner),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            shadowElevation = BrowserWindowDimens.shadow,
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                // Chrome never participates in WebView measurement; every mode keeps this full viewport.
+                BrowserViewport(state.view, visible && window.page == BrowserWindowPage.Web)
+                if (window.page != BrowserWindowPage.Web) {
+                    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                        Column(Modifier.fillMaxSize().padding(controlsPadding)) {
+                            BrowserWindowSite(state, window)
+                            when (window.page) {
+                                BrowserWindowPage.Web -> Unit
+                                BrowserWindowPage.Tools -> BrowserWindowTools(state, window, actions, onShrink)
+                                BrowserWindowPage.Targets -> BrowserTargets(state.snapshot, {
+                                    actions.onSelect(it)
+                                    window.page = BrowserWindowPage.Web
+                                }, Modifier.fillMaxSize())
+                            }
                         }
                     }
                 }
             }
         }
+        controls()
     }
 }
 
