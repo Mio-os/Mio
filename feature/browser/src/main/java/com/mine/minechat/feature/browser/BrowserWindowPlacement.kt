@@ -15,20 +15,23 @@ internal data class BrowserPageInsets(
 ) {
     /** Dead ring between touch box and visible circle: (48 − 36) / 2 = 6dp at 100%. */
     val half get() = (touch - mask) / 2f
+
+    /** Circle-edge margin used on the three sides that are not the status bar: 8dp + 6dp = 14dp. */
+    val gap get() = edge + half
 }
 
 /**
  * Control row rect at 100%:
- * - left / right = one bubble diameter (36dp) — equal to the bubble's own size, then scaled with the page;
- * - top = the status-bar inset alone, so the circle sits flush under it (one avoidance, never two);
- * - bottom = one page edge plus the dead ring (14dp), carried over because that side already read right.
+ * - left / right / bottom share one gap of [BrowserPageInsets.gap] (14dp) — the value the bottom already used, so
+ *   the resize handle reads symmetric against the corners;
+ * - top = the status-bar inset alone, so the circle sits flush under it (one avoidance, never two).
  * Margins are stated for the circle, so the touch box is expanded outward by [BrowserPageInsets.half].
  */
 internal fun browserControlArea(viewport: BrowserWindowSize, insets: BrowserPageInsets): BrowserWindowBounds {
-    val x = insets.mask - insets.half
+    val x = insets.gap - insets.half
     val y = insets.top - insets.half
-    val right = viewport.width - insets.mask + insets.half
-    val bottom = viewport.height - insets.edge
+    val right = viewport.width - insets.gap + insets.half
+    val bottom = viewport.height - insets.gap + insets.half
     return BrowserWindowBounds(x, y, max(0f, right - x), max(0f, bottom - y))
 }
 

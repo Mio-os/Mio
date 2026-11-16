@@ -9,14 +9,15 @@ class BrowserWindowPlacementTest {
     // Host pixels: status bar 30 only (no gesture insets), bubble 36, touch 48, page edge 8.
     private val insets = BrowserPageInsets(top = 30f, touch = 48f, mask = 36f, edge = 8f)
 
-    @Test fun `side gap equals one bubble diameter regardless of gesture insets`() {
+    @Test fun `left right and bottom share one gap of page edge plus dead ring`() {
         val row = browserControlArea(full, insets)
-        // The box sits half a dead ring outside the circle; the circle's own edge carries the 36dp gap.
-        assertEquals(30f, row.x)
-        assertEquals(full.width - 30f, row.right)
-        assertEquals(36f, circleLeft(row))
-        assertEquals(full.width - 36f, circleRight(row))
-        assertEquals(insets.mask, circleLeft(row))
+        assertEquals(14f, circleLeft(row))
+        assertEquals(14f, full.width - circleRight(row))
+        assertEquals(14f, full.height - circleBottom(row))
+        // The touch box sits half a dead ring outside the circle, so the box itself starts at 8dp.
+        assertEquals(8f, row.x)
+        assertEquals(full.width - 8f, row.right)
+        assertEquals(full.height - 8f, row.bottom)
     }
 
     @Test fun `top gap is the status bar inset only, so the circle is flush under it`() {
@@ -25,15 +26,10 @@ class BrowserWindowPlacementTest {
         assertEquals(30f - 6f, row.y)
     }
 
-    @Test fun `bottom keeps its established gap of page edge plus dead ring`() {
-        val row = browserControlArea(full, insets)
-        assertEquals(14f, full.height - circleBottom(row))
-    }
-
     @Test fun `every margin and bubble shrinks with the page scale instead of staying fixed`() {
         val row = browserControlArea(full, insets)
         for (scale in listOf(1f, .75f, .3f)) {
-            assertEquals(36f * scale, circleLeft(row) * scale)
+            assertEquals(14f * scale, circleLeft(row) * scale)
             assertEquals(insets.top * scale, circleTop(row) * scale)
             assertEquals(14f * scale, (full.height - circleBottom(row)) * scale)
         }

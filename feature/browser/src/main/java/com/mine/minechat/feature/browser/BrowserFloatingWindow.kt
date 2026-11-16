@@ -85,8 +85,8 @@ private fun BrowserWindowLayer(
     }
     // Tool pages clear the control row, which lives inside the page too (same logical pixels, no unscaling).
     val toolsPadding = with(density) {
-        PaddingValues(top = (page.top + page.mask + page.half + page.edge).toDp(),
-            bottom = (page.mask + page.half + page.edge).toDp())
+        PaddingValues(top = (page.top + page.mask + page.gap).toDp(),
+            bottom = (page.mask + page.gap).toDp())
     }
     BrowserScaledLayout(viewport, pose.scale, !minimized,
         Modifier.offset { IntOffset(pose.x.roundToInt(), pose.y.roundToInt()) }.semantics { paneTitle = title },
