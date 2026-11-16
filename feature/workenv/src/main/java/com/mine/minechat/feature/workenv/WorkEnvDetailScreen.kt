@@ -113,10 +113,6 @@ fun WorkEnvDetailScreen(
             onGlobalChange = viewModel::onExtensionGlobalChange,
             onNativeShellChange = viewModel::onExtensionNativeShellChange,
             onPermissionState = viewModel::onAllFilesPermissionState,
-            onDirectoryPicked = viewModel::onExtensionDirectoryPicked,
-            onDirectoryClear = viewModel::onExtensionDirectoryClear,
-            onProjectDirectoryPicked = viewModel::onProjectDirectoryPicked,
-            onProjectDirectoryReset = viewModel::onProjectDirectoryReset,
         ),
     )
 }

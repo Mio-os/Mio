@@ -11,4 +11,4 @@ data class SessionPermissionState(
     val stopping: Boolean = false,
 )
 
-enum class SessionStorageAccess { NONE, SUBDIRECTORY, SHARED, SHARED_UNAVAILABLE }
+enum class SessionStorageAccess { NONE, SHARED, SHARED_UNAVAILABLE }

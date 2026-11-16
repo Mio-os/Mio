@@ -62,9 +62,8 @@
     <string name="chat_permission_confirm_title">要为当前会话启用完全访问吗？</string>
     <string name="chat_permission_confirm_message">当前会话可直接读写已授权文件、运行部分命令和调用已启用的工具。操作可能导致数据丢失或泄露。切换档位可以收回权限。</string>
     <string name="chat_permission_confirm">启用完全访问</string>
-    <string name="chat_permission_storage_none">未配置可用的外部目录。请在工作区拓展中设置。</string>
-    <string name="chat_permission_storage_directory">外部访问范围为已选目录。</string>
-    <string name="chat_permission_storage_shared">完全访问时可读写 Android 已授权的共享存储。</string>
+    <string name="chat_permission_storage_none">当前工作区未启用共享存储挂载。</string>
+    <string name="chat_permission_storage_shared">共享存储已授权，并挂载到 /ext。</string>
     <string name="chat_permission_storage_unavailable">共享存储不可用，请检查工作区拓展和 Android 授权。</string>
     <string name="chat_tool_approval_title">确认工具操作</string>
     <string name="chat_tool_approval_session">会话 %1$s · %2$s</string>

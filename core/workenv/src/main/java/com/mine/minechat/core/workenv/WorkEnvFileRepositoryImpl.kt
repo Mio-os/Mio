@@ -79,7 +79,7 @@ class WorkEnvFileRepositoryImpl(private val engine: WorkEnvEngine) : WorkEnvFile
     private fun viewFor(envId: String): ContainerRootView? {
         val envDir = engine.envDirFor(envId) ?: return null
         val roots = engine.roots(envId) ?: return null
-        return ContainerRootView(envDir, filesDir = roots.project, externalDir = roots.external)
+        return ContainerRootView(envDir, filesDir = roots.workspace, externalDir = roots.external)
     }
 
     // IO 调度 + 异常收敛（null/false 契约唯一落点）：取消先重抛，其余异常收敛 null

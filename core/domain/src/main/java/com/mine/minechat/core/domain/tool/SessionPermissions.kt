@@ -33,9 +33,8 @@ data class PermissionEnvironment(
     val storage: SessionStorageAccess = SessionStorageAccess.NONE,
     val externalPath: String = "",
     val nativeShell: Boolean = false,
-    val projectCwd: String? = null,
     val bindingId: String = "",
-    val projectPath: String = "",
+    val workspacePath: String = "",
 )
 
 interface PermissionEnvironmentSource {

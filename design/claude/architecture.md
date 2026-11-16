@@ -423,7 +423,7 @@ core/knowledge/src/main/java/com/mine/minechat/core/knowledge/
 
 **工作目录归会话。** 绑定时会话以 `/workspace` 为起点，用户在会话内手动切换到访问范围内的目录。工作区配置只设置访问范围。切换会话目录不改挂载，单次命令的 `cwd` 或 `cd` 只影响该命令。绑定工作区只关联该区提供的文件、搜索与命令工具，其他会话能力继续由各自的配置和策略管理。
 
-工作区资产由目录树 `filesDir/workenv/envs/<id>/` 持有，包括 `meta.json`、`files/`、`rootfs/` 和 `rootfs.meta.json`。会话绑定及其工作目录归会话运行上下文，项目宏及 Skill 从会话能访问的目录取值，动态内容由预设的有效摆位决定。现有实现差异见 [工作环境实现 §10.2](../docs/工作环境实现.md#102-当前版本差异)。
+工作区资产由目录树 `filesDir/workenv/envs/<id>/` 持有，包括 `meta.json`、`files/`、`rootfs/` 和 `rootfs.meta.json`。会话绑定及其工作目录归会话运行上下文，项目宏及 Skill 从会话能访问的目录取值，动态内容由预设的有效摆位决定。参见 [工作环境实现](../docs/工作环境实现.md#101-会话工作目录与动态宏)。
 
 | 代码归属 | 职责 |
 |---|---|

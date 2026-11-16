@@ -1,5 +1,6 @@
 package com.mine.minechat.core.domain.workspace
 
-fun interface WorkspaceRebinder {
+interface WorkspaceRebinder {
     suspend fun bind(sessionId: String, workspaceId: String, projectContext: Boolean)
+    suspend fun changeDirectory(sessionId: String, workspaceId: String, path: String): Boolean
 }

@@ -7,12 +7,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
-import android.os.storage.StorageManager
-import android.provider.DocumentsContract
 import android.provider.Settings
-import java.io.File
 
-// M6 工作区拓展的 feature 侧系统查询：权限有无 / 设置页跳转 / SAF 树 URI → 真实路径，不持久化状态。
+// M6 工作区拓展的 feature 侧系统查询：权限有无 / 设置页跳转，不持久化状态。
 internal object ExtensionStorage {
 
     fun isGranted(context: Context): Boolean =
@@ -44,25 +41,4 @@ internal object ExtensionStorage {
         } else {
             arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
         }
-
-    fun resolveTreePath(context: Context, uri: Uri): String? {
-        if (uri.authority != "com.android.externalstorage.documents") return null
-        val docId = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull() ?: return null
-        val volumeId = docId.substringBefore(':', "")
-        val relative = docId.substringAfter(':', "").trim('/')
-        val volumeRoot = when {
-            volumeId.isBlank() || volumeId.equals("primary", ignoreCase = true) ->
-                Environment.getExternalStorageDirectory()?.canonicalFile
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
-                context.getSystemService(StorageManager::class.java)
-                    ?.storageVolumes
-                    ?.firstOrNull { it.uuid?.equals(volumeId, ignoreCase = true) == true }
-                    ?.directory
-            }
-            else -> null
-        } ?: return null
-        val dir = if (relative.isEmpty()) volumeRoot else File(volumeRoot, relative)
-        val canonical = runCatching { dir.canonicalFile }.getOrNull() ?: return null
-        return canonical.takeIf { it.isDirectory && it.canRead() }?.path
-    }
 }

@@ -17,6 +17,7 @@ import com.mine.minechat.core.domain.workspace.WorkspacePrompt
 import com.mine.minechat.core.domain.workspace.WorkspaceSource
 import com.mine.minechat.core.domain.workspace.WorkspaceSkillSource
 import com.mine.minechat.core.domain.workspace.WorkspaceRebinder
+import com.mine.minechat.core.model.DEFAULT_WORKSPACE_CWD
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.KnowledgeBase
 import com.mine.minechat.core.model.ModelInfo
@@ -126,9 +127,49 @@ class SessionLocalToolsViewModel(
         _workspaceSources.value = null
     }
 
-    val workDirectory = combine(config, workEnvs) { current, _ ->
-        current?.workenvId?.takeIf(String::isNotBlank)?.let { workEnvRepo.projectCwd(it) }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    private val _showWorkDirectoryDialog = MutableStateFlow(false)
+    val showWorkDirectoryDialog = _showWorkDirectoryDialog.asStateFlow()
+    private val _workDirectoryRejected = MutableStateFlow(false)
+    val workDirectoryRejected = _workDirectoryRejected.asStateFlow()
+
+    fun openWorkDirectory() {
+        _workDirectoryRejected.value = false
+        _showWorkDirectoryDialog.value = true
+    }
+
+    fun closeWorkDirectory() {
+        if (!_workspaceChanging.value) _showWorkDirectoryDialog.value = false
+    }
+
+    fun changeWorkDirectory(path: String) {
+        val current = config.value ?: return
+        if (current.workenvId.isBlank() || !_workspaceChanging.compareAndSet(false, true)) return
+        val sid = selection.selectedSessionId.value
+        viewModelScope.launch {
+            try {
+                val changed = if (sid.isNullOrBlank()) {
+                    val directory = workEnvRepo.resolveWorkDirectory(current.workenvId, path)
+                    directory != null && selection.selectedSessionId.value == sid && config.value == current &&
+                        saveDraftDirectory(current, directory)
+                } else {
+                    workspaceRebinder?.changeDirectory(sid, current.workenvId, path) == true
+                }
+                _workDirectoryRejected.value = !changed
+                if (changed) _showWorkDirectoryDialog.value = false
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _workDirectoryRejected.value = true
+            } finally {
+                _workspaceChanging.value = false
+            }
+        }
+    }
+
+    private fun saveDraftDirectory(config: SessionConfig, directory: String): Boolean {
+        selection.draftWorkspace.value = config.copy(workspaceCwd = directory)
+        return true
+    }
 
     private val _showImageModelBindDialog = MutableStateFlow(false)
     val showImageModelBindDialog: StateFlow<Boolean> = _showImageModelBindDialog.asStateFlow()
@@ -192,8 +233,10 @@ class SessionLocalToolsViewModel(
                 _workspaceError.value = null
                 if (sid.isNullOrBlank()) {
                     val assistant = assistantRepo.getById(assistantId) ?: return@launch
-                    selection.draftWorkspace.value = SessionConfig.of(assistant).copy(
+                    val previous = selection.draftWorkspace.value ?: SessionConfig.of(assistant)
+                    selection.draftWorkspace.value = previous.copy(
                         workenvId = envId, workspaceContext = enabled && envId.isNotBlank(),
+                        workspaceCwd = if (previous.workenvId == envId) previous.workspaceCwd else DEFAULT_WORKSPACE_CWD,
                         workspaceBindingId = UUID.randomUUID().toString(),
                     )
                 } else if (workspaceRebinder != null) {

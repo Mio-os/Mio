@@ -1,12 +1,15 @@
 package com.mine.minechat.core.workenv
 
 import android.content.Context
+import com.mine.minechat.core.model.WorkEnvExtension
 import com.mine.minechat.core.workenv.linuxenv.BackgroundJobRegistry
 import com.mine.minechat.core.workenv.linuxenv.LinuxEnvRepositoryImpl
 import com.mine.minechat.core.workenv.linuxenv.RootfsImageSpec
+import com.mine.minechat.core.workenv.linuxenv.RootfsDoctor
 import com.mine.minechat.core.workenv.linuxenv.RootfsInstaller
 import com.mine.minechat.core.workenv.linuxenv.RootfsRegistry
 import com.mine.minechat.core.workenv.linuxenv.ShellExecutor
+import com.mine.minechat.core.workenv.filecore.RootResolver
 import com.mine.minechat.core.workenv.probe.BinaryLocator
 import com.mine.minechat.core.workenv.probe.CapabilityProbe
 import com.mine.minechat.core.workenv.probe.ExternalStorageAccess
@@ -81,7 +84,7 @@ class WorkEnvEngine(
             locator,
             store,
             abiProvider,
-            workspaceRoot = { roots(it)?.project },
+            workspaceRoot = store::filesDirFor,
             externalRoot = { roots(it)?.external },
             skillsRoot = { skillsDir },
         )
@@ -93,54 +96,28 @@ class WorkEnvEngine(
     // 工作区文件根（envs/<id>/files/）；工作区不存在 = null
     fun rootFor(envId: String): File? = store.filesDirFor(envId)
 
-    // 项目根与拓展挂载分别解析。只有项目根决定 /workspace。
-    data class Roots(
-        val project: File?,
-        val external: File? = null,
-        val externalError: String? = null,
-        val extension: com.mine.minechat.core.model.WorkEnvExtension = com.mine.minechat.core.model.WorkEnvExtension(),
-    ) {
-        val projectCwd: String?
-            get() = project?.let { "/workspace" }
-    }
+    class Roots internal constructor(
+        val workspace: File,
+        val external: File?,
+        val externalError: String?,
+        val extension: WorkEnvExtension,
+        internal val paths: RootResolver,
+    )
 
-    // 双根解析；工作区不存在 = null。权限每次现查
     fun roots(envId: String): Roots? {
-        val meta = store.metaFor(envId) ?: return null
+        val extension = store.extensionFor(envId) ?: return null
+        val envDir = store.envDirFor(envId) ?: return null
         val workspace = store.filesDirFor(envId) ?: return null
-        val extension = meta.extension
-        val project = readableDirectory(meta.projectDirectory.ifEmpty { workspace.path })
-        if (!extension.global && extension.path.isBlank()) return Roots(project, extension = extension)
-        if (!allFilesGranted()) {
-            return Roots(
-                project = project,
-                external = null,
-                extension = extension,
-                externalError = "全文件访问权限未授予或已被撤销，请到 工作区详情 → 配置 → 工作区拓展 重新授权。",
-            )
+        val granted = extension.global && allFilesGranted()
+        val external = if (granted) sharedRoot()?.takeIf { it.isDirectory && it.canRead() } else null
+        val error = when {
+            !extension.global -> "未开启全文件访问（工作区详情 → 配置 → 工作区拓展）"
+            !granted -> "全文件访问未获 Android 授权"
+            external == null -> "共享存储不可用"
+            else -> null
         }
-        if (extension.path.isNotBlank()) {
-            val dir = readableDirectory(extension.path)
-            if (dir == null) {
-                return Roots(
-                    project = project,
-                    external = null,
-                    extension = extension,
-                    externalError = "扩展目录不存在或不可访问：${extension.path}",
-                )
-            }
-            return Roots(project, dir, extension = extension)
-        }
-        val shared = sharedRoot()
-        if (shared == null || !shared.isDirectory) {
-            return Roots(project, externalError = "共享存储不可用（本机未挂载 /sdcard）", extension = extension)
-        }
-        return Roots(project, shared, extension = extension)
-    }
-
-    internal fun readableDirectory(path: String): File? {
-        if (!File(path).isAbsolute) return null
-        return runCatching { File(path).canonicalFile }.getOrNull()?.takeIf { it.isDirectory && it.canRead() }
+        val paths = RootResolver(workspace, external, skillsDir, RootfsDoctor.envRootTree(envDir), File(envDir, "tmp"), error)
+        return Roots(workspace, external, error, extension, paths)
     }
 
     // 工作区整目录（envs/<id>/，含 rootfs/tmp）；不存在 = null

@@ -79,13 +79,11 @@ class WorkEnvMetaTest {
     }
 
     @Test
-    fun `project directory survives changing or revoking the extension mount`() = runBlocking {
-        var granted = true
+    fun `shared mount follows switch and system grant while workspace stays fixed`() = runBlocking {
+        var granted = false
         val shared = File(dir, "shared").apply { mkdir() }
-        val ext = File(shared, "unrelated").apply { mkdir() }
         val project = File(shared, "project").apply { mkdir() }
-        File(project, "AGENTS.md").writeText("project rules")
-        File(ext, "ext.txt").writeText("extension files")
+        File(project, "ext.txt").writeText("shared")
         val engine = WorkEnvEngine(
             File(dir, "minechat"), dir, { "test" },
             allFilesGranted = { granted }, sharedRoot = { shared },
@@ -93,24 +91,41 @@ class WorkEnvMetaTest {
         val repo = WorkEnvRepositoryImpl(engine)
         val files = WorkEnvFileRepositoryImpl(engine)
         val id = repo.create("Project").id
-        assertTrue(repo.setProjectDirectory(id, project.path))
-        assertEquals(project.canonicalFile, engine.roots(id)?.project)
-        assertNull(engine.roots(id)?.external)
-        assertEquals("/workspace", repo.projectCwd(id))
-        assertEquals(listOf("AGENTS.md"), files.listDir(id, "workspace")?.map { it.name })
+        val privateDir = requireNotNull(engine.rootFor(id))
+        File(privateDir, "local.txt").writeText("private")
+        assertEquals("/workspace", repo.resolveWorkDirectory(id, "/workspace"))
+        assertEquals(listOf("local.txt"), files.listDir(id, "workspace")?.map { it.name })
+        assertNull(repo.resolveWorkDirectory(id, "/ext/project"))
 
-        repo.setExtension(id, WorkEnvExtension(global = true, path = ext.path))
-        assertEquals(ext.canonicalFile, engine.roots(id)?.external)
-        assertEquals(project.canonicalFile, engine.roots(id)?.project)
-        assertEquals(listOf("ext.txt"), files.listDir(id, "ext")?.map { it.name })
+        repo.setExtension(id, WorkEnvExtension(global = true))
+        assertNull(engine.roots(id)?.external)
+        granted = true
+        val roots = requireNotNull(engine.roots(id))
+        assertEquals(shared, roots.external)
+        assertEquals("/ext/project", repo.resolveWorkDirectory(id, "/ext//project/"))
+        val relative = roots.paths.resolve("/ext/project", "ext.txt")
+        assertEquals("/ext/project/ext.txt", relative.prefix + relative.rel)
+        assertEquals(File(project, "ext.txt").canonicalFile, roots.paths.target(relative))
+        assertEquals(File(privateDir, "local.txt").canonicalFile,
+            roots.paths.target(roots.paths.resolve("/ext/project", "/workspace/local.txt")))
+        assertEquals(listOf("ext.txt"), files.listDir(id, "ext/project")?.map { it.name })
+
         granted = false
+        assertNull(repo.resolveWorkDirectory(id, "/ext/project"))
+        assertEquals("/workspace", repo.resolveWorkDirectory(id, "/workspace"))
+        granted = true
+        assertEquals("/ext/project", repo.resolveWorkDirectory(id, "/ext/project"))
+        repo.setExtension(id, WorkEnvExtension())
         assertNull(engine.roots(id)?.external)
-        assertEquals(listOf("AGENTS.md"), files.listDir(id, "workspace")?.map { it.name })
+        assertEquals(listOf("local.txt"), files.listDir(id, "workspace")?.map { it.name })
+    }
 
-        assertTrue(project.deleteRecursively())
-        assertNull(repo.projectCwd(id))
-        assertTrue(repo.setProjectDirectory(id, null))
-        assertEquals(engine.rootFor(id)?.canonicalFile, engine.roots(id)?.project)
+    @Test
+    fun `legacy subset does not expand to full storage`() {
+        metaFile.writeText("""{"id":"legacy","name":"Env","extGlobal":true,"extPath":"/storage/old","projectDirectory":"/storage/project"}""")
+        val meta = requireNotNull(WorkEnvMetaIo.read(metaFile))
+        assertFalse(meta.extension.global)
+        assertTrue(meta.copy(legacyRestrictedPath = "").extension.global)
     }
 
     @Test

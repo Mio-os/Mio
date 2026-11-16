@@ -39,7 +39,7 @@ import kotlinx.coroutines.SupervisorJob
 
 val chatModule = module {
     single<com.mine.minechat.core.domain.workspace.WorkspaceRebinder> {
-        com.mine.minechat.feature.chat.ChatWorkspaceRebinder(get(), get(), get())
+        com.mine.minechat.feature.chat.ChatWorkspaceRebinder(get(), get(), get(), get())
     }
     single { com.mine.minechat.feature.chat.FlowTaskLive() }
     // 会话任务解析口（T9.1，服务化方案）：会话 + 助手统一解析；执行体/程序化轮/子代理共用。

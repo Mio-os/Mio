@@ -27,7 +27,7 @@ internal class WorkEnvPermissionEnvironment(
         engine.store.changes,
     ) { _, _ -> get(sessionId) }.transformLatest { initial ->
         emit(initial)
-        if (initial.workspaceId.isNotBlank() && engine.store.metaFor(initial.workspaceId)?.let { it.extension.enabled || it.projectDirectory.isNotBlank() } == true) {
+        if (initial.workspaceId.isNotBlank() && engine.store.extensionFor(initial.workspaceId)?.global == true) {
             while (true) {
                 delay(1_000)
                 emit(get(sessionId))
@@ -48,13 +48,11 @@ internal fun WorkEnvEngine.permissionEnvironment(id: String): PermissionEnvironm
 
 internal fun WorkEnvEngine.Roots.permissionEnvironment(id: String): PermissionEnvironment {
     val storage = when {
-        extension.path.isNotBlank() && external != null -> SessionStorageAccess.SUBDIRECTORY
-        extension.path.isNotBlank() -> SessionStorageAccess.NONE
         extension.global && external != null -> SessionStorageAccess.SHARED
         extension.global -> SessionStorageAccess.SHARED_UNAVAILABLE
         else -> SessionStorageAccess.NONE
     }
     return PermissionEnvironment(
-        id, storage, external?.path.orEmpty(), extension.nativeShell, projectCwd, projectPath = project?.path.orEmpty(),
+        id, storage, external?.path.orEmpty(), extension.nativeShell, workspacePath = workspace.path,
     )
 }

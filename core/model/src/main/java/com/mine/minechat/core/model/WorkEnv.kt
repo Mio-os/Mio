@@ -2,6 +2,7 @@ package com.mine.minechat.core.model
 
 // 工作区读取上限（字节）：domain 接口默认参数与 core:workenv 引擎共用的唯一权威值，超限截断返回
 const val WORKENV_READ_MAX_BYTES: Int = 512 * 1024
+const val DEFAULT_WORKSPACE_CWD = "/workspace"
 
 // 工作环境：app 私有区的一棵目录树，助手软引用绑定；AI 经 workenv_* 显式工具读写，零隐式注入
 data class WorkEnv(
@@ -9,7 +10,6 @@ data class WorkEnv(
     val name: String,
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
-    val projectDirectory: String = "",
 )
 
 // 工作区内一个文件/目录条目（列表与搜索结果共用）；relPath 相对工作区根、`/` 分隔

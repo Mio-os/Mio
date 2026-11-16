@@ -24,7 +24,7 @@ internal fun WorkEnvToolsSection(
     workEnvs: List<WorkEnv>,
     onToggleTool: (String, Boolean) -> Unit,
     onBindWorkEnvClick: (() -> Unit)?,
-    workDirectory: String? = null,
+    onWorkDirectoryClick: (() -> Unit)? = null,
     onProjectSourcesClick: (() -> Unit)? = null,
 ) {
     val c = config ?: return
@@ -47,7 +47,6 @@ internal fun WorkEnvToolsSection(
                 supportingContent = {
                     Text(
                         when {
-                            boundName != null && workDirectory != null -> "$boundName · $workDirectory"
                             boundName != null -> boundName
                             c.workenvId.isNotBlank() -> stringResource(R.string.tools_workspace_invalid)
                             else -> stringResource(R.string.tools_assistant_workenv_bind_none)
@@ -63,7 +62,14 @@ internal fun WorkEnvToolsSection(
                 },
             )
         }
-        if (onProjectSourcesClick != null && c.workspaceContext && workDirectory != null) {
+        if (onWorkDirectoryClick != null && boundName != null) {
+            item(
+                onClick = onWorkDirectoryClick,
+                headlineContent = { Text(stringResource(R.string.tools_workspace_directory)) },
+                supportingContent = { Text(c.workspaceCwd) },
+            )
+        }
+        if (onProjectSourcesClick != null && c.workspaceContext && boundName != null) {
             item(
                 onClick = onProjectSourcesClick,
                 headlineContent = { Text(stringResource(R.string.tools_workspace_sources)) },

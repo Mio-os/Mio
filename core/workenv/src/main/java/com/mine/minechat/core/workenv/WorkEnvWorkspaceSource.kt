@@ -23,14 +23,14 @@ internal class WorkEnvWorkspaceSource(
     override suspend fun open(sessionId: String, config: SessionConfig): WorkspaceRun? =
         withContext(Dispatchers.IO) {
             val roots = engine.roots(config.workenvId) ?: return@withContext null
-            val root = roots.project ?: return@withContext null
-            val cwd = roots.projectCwd ?: return@withContext null
-            WorkspaceRun(config, cwd, ProjectFiles(sessionId, config, root, cwd))
+            val (cwd, root) = roots.paths.directory(config.workspaceCwd) ?: return@withContext null
+            WorkspaceRun(config, cwd, ProjectFiles(sessionId, config, roots.paths, root, cwd))
         }
 
     private inner class ProjectFiles(
         private val sessionId: String,
         private val binding: SessionConfig,
+        private val paths: RootResolver,
         private val root: File,
         private val cwd: String,
     ) : WorkspaceFiles {
@@ -39,19 +39,16 @@ internal class WorkEnvWorkspaceSource(
                 (sessions.getById(sessionId) ?: return@withContext false).config
             if (live != null && (live.workenvId != binding.workenvId ||
                     live.workspaceBindingId != binding.workspaceBindingId ||
-                    live.workspaceContext != binding.workspaceContext)) return@withContext false
+                    live.workspaceContext != binding.workspaceContext || live.workspaceCwd != binding.workspaceCwd)) return@withContext false
             val current = engine.roots(binding.workenvId) ?: return@withContext false
-            current.project == root
+            current.paths.directory(cwd)?.second == root
         }
 
         override suspend fun directoryFor(path: String): String? = withContext(Dispatchers.IO) {
-            val external = if (RootResolver.isExternal(path)) engine.roots(binding.workenvId)?.external else null
-            val resolved = runCatching {
-                RootResolver.resolve(root, external, engine.skillsDir, path)
-            }.getOrNull() ?: return@withContext null
+            val resolved = runCatching { paths.resolve(cwd, path) }.getOrNull() ?: return@withContext null
             if (resolved.skills) return@withContext null
             val target = runCatching {
-                if (resolved.rel.isEmpty()) resolved.root.canonicalFile else PathGuard.resolve(resolved.root, resolved.rel)
+                paths.target(resolved)
             }.getOrNull()
                 ?: return@withContext null
             if (!PathGuard.isInside(root, target)) return@withContext null
@@ -97,7 +94,7 @@ internal class WorkEnvWorkspaceSource(
             val capabilities = buildList {
                 if (tools.any { it in FILE_TOOLS }) {
                     add("文件根=/workspace")
-                    if (current.external != null && current.extension.path.isNotBlank()) add("扩展根=/ext")
+                    if (current.external != null) add("扩展根=/ext")
                     if (engine.skillsDir != null) add("全局技能根=/skills")
                 }
                 val containerTools = tools.intersect(CONTAINER_TOOLS)
@@ -107,7 +104,7 @@ internal class WorkEnvWorkspaceSource(
                     engine.envDirFor(binding.workenvId)?.let { RootfsDoctor.check(it) is LinuxEnvStatus.Installed } == true
                 ) add("${containerTools.sorted().joinToString("/")}=proot Linux，Shell=sh")
                 if ("workenv_native_shell" in tools && current.extension.nativeShell &&
-                    current.external != null && current.extension.global && current.extension.path.isBlank()
+                    current.external != null
                 ) add("workenv_native_shell=Android，Shell=sh（需审批）")
             }
             if (capabilities.isEmpty()) "" else (listOf("默认工作目录=$cwd") + capabilities).joinToString("，")

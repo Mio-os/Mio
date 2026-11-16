@@ -6,12 +6,9 @@ import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.session.resolveSessionRuntime
 import com.mine.minechat.core.domain.tool.AgentEventBus
 import com.mine.minechat.core.model.ToolResultContent
-import com.mine.minechat.core.model.WorkEnvExtension
 import com.mine.minechat.core.workenv.WorkEnvEngine
 import com.mine.minechat.core.workenv.permissionEnvironment
 import com.mine.minechat.core.domain.tool.ToolCallContext
-import com.mine.minechat.core.model.SessionPermission
-import com.mine.minechat.core.model.SessionStorageAccess
 import com.mine.minechat.core.workenv.filecore.RootResolver
 import com.mine.minechat.core.workenv.filecore.WorkEnvFileException
 import com.mine.minechat.core.workenv.linuxenv.WorkEnvShellException
@@ -39,21 +36,22 @@ class WorkEnvToolContext(
     // 解析结果：Ok = 工作区文件根；Err = 现成可读错误
     sealed interface Root {
         // envId 供 shell 工具与审批放行键消费；dir = workspace 根；external = 外部根（未开启 = null）
-        data class Ok(
+        class Ok internal constructor(
             val envId: String,
             val dir: File,
             val envName: String,
             val external: File? = null,
             val externalError: String? = null,
-            val environment: com.mine.minechat.core.domain.tool.PermissionEnvironment =
-                com.mine.minechat.core.domain.tool.PermissionEnvironment(),
+            val environment: com.mine.minechat.core.domain.tool.PermissionEnvironment,
+            internal val paths: RootResolver,
+            val cwd: String,
+            val cwdFile: File?,
         ) : Root {
-            val projectCwd: String get() = environment.projectCwd ?: "/workspace"
 
-            fun shellCwd(raw: String?): String = when {
-                raw.isNullOrBlank() -> projectCwd
-                raw.startsWith("/") -> raw
-                else -> "$projectCwd/$raw"
+            fun shellCwd(raw: String?): String {
+                if (raw?.startsWith("/") == true) return raw
+                if (cwdFile == null) throw WorkEnvFileException(INVALID_CWD)
+                return if (raw.isNullOrBlank()) cwd else cwd.trimEnd('/') + "/" + raw
             }
         }
 
@@ -80,9 +78,10 @@ class WorkEnvToolContext(
             ?: return Root.Err(err("绑定的工作环境已删除，请在会话工具设置中重新绑定。"))
         val roots = engine.roots(workenvId)
             ?: return Root.Err(err("绑定的工作环境已删除，请在会话工具设置中重新绑定。"))
-        val project = roots.project ?: return Root.Err(err("项目目录已失效，请检查授权或重新选择。"))
+        val cwd = runtime.config.workspaceCwd
+        val cwdFile = roots.paths.directory(cwd)?.second
         val environment = roots.permissionEnvironment(workenvId).copy(bindingId = runtime.config.workspaceBindingId)
-        return Root.Ok(workenvId, project, env.name, roots.external, roots.externalError, environment)
+        return Root.Ok(workenvId, roots.workspace, env.name, roots.external, roots.externalError, environment, roots.paths, cwd, cwdFile)
     }
 
     suspend fun resolveRoot(call: ToolCallContext, shell: Boolean = false): Root {
@@ -90,8 +89,8 @@ class WorkEnvToolContext(
         if (root !is Root.Ok) return root
         val environment = root.environment
         val pinned = call.workspaceConfig
-        if (pinned != null && (pinned.workenvId != root.envId || pinned.workspaceBindingId != environment.bindingId ||
-                call.workspace?.files?.isCurrent() != true)) {
+        if (pinned != null && (pinned.workenvId != root.envId || pinned.workspaceBindingId != environment.bindingId || pinned.workspaceCwd != root.cwd ||
+                call.workspace?.files?.isCurrent() == false)) {
             return Root.Err(err("运行所绑定的工作目录已变更，请重新发起操作。"))
         }
         if (call.permissionEnvironment != null && call.permissionEnvironment != environment) {
@@ -106,21 +105,13 @@ class WorkEnvToolContext(
                 return Root.Err(err("目标目录有新的项目指令，请查看下一请求中的项目指令后重试。"))
             }
         }
-        if (environment.storage != SessionStorageAccess.SHARED ||
-            (call.permission == SessionPermission.FULL && call.name != "workenv_bg_run")) return root
-        return root.copy(external = null, externalError = "当前工具或会话权限不允许访问共享存储根。")
+        return root
     }
 
-    // 三根路径解析：默认 workspace，`ext/...` 走外部，`skills/...` 走全局技能根；外部不可用 = 可读错误
     fun resolvePath(root: Root.Ok, raw: String): RootResolver.Resolved {
-        if (RootResolver.isExternal(raw) && root.external == null) {
-            throw WorkEnvFileException(root.externalError ?: "未开启外部目录（工作区详情 → 配置 → 工作区拓展）")
-        }
-        return RootResolver.resolve(root.dir, root.external, engine.skillsDir, raw)
+        if (root.cwdFile == null && !RootResolver.isExplicit(raw)) throw WorkEnvFileException(INVALID_CWD)
+        return root.paths.resolve(root.cwd, raw)
     }
-
-    // 读本区拓展配置（原生 shell 用；工作区不存在 = null）
-    suspend fun extension(envId: String): WorkEnvExtension? = engine.store.extensionFor(envId)
 
     // 失败态统一收敛。CancellationException 必须先重抛
     suspend fun run(block: suspend () -> ToolResultContent): ToolResultContent = try {
@@ -138,6 +129,7 @@ class WorkEnvToolContext(
     }
 
     companion object {
+        private const val INVALID_CWD = "工作目录已失效，请在会话工具设置中重新选择。"
         private val WRITE_TOOLS = setOf("workenv_write_file", "workenv_edit_file", "workenv_delete_file", "workenv_move_file")
         fun err(message: String) = ToolResultContent("❌ $message", isError = true)
         fun ok(message: String) = ToolResultContent("✅ $message")

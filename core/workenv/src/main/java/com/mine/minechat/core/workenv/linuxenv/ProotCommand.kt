@@ -6,10 +6,10 @@ import java.io.File
 // 系统目录 /dev /proc /sys 在场才绑（判据可注入供 JVM 单测）。
 object ProotCommand {
 
-    // 容器内项目目录挂载点；未另选时为本区 files/
+    // 工作区私有 files/ 的固定挂载点
     const val WORKSPACE_DIR = "/workspace"
 
-    // 容器内外部根挂载点（公共存储根 / 子集目录；未开启 = 不存在）
+    // 容器内外部根挂载点（已授权的共享存储；关闭时不挂载）
     const val EXT_DIR = "/ext"
 
     // 容器内全局技能根挂载点（宿主 filesDir/skills；AI 可读可写资产 + 脚本执行视野）

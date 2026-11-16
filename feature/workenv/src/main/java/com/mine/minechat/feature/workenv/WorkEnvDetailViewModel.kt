@@ -66,13 +66,9 @@ class WorkEnvDetailViewModel(
     fun load(envId: String) {
         viewModelScope.launch {
             val env = workEnvRepo.getById(envId) ?: return@launch
-            val cwd = workEnvRepo.projectCwd(envId)
             _uiState.update {
                 it.copy(
                     envId = env.id, name = env.name, createdAt = env.createdAt,
-                    projectDirectory = env.projectDirectory,
-                    projectAvailable = cwd != null,
-                    currentPath = cwd?.removePrefix("/") ?: it.currentPath,
                 )
             }
             browseController.refreshDir()
@@ -218,44 +214,9 @@ class WorkEnvDetailViewModel(
         scope = viewModelScope,
     )
 
-    fun onAllFilesPermissionState(granted: Boolean) {
-        extensionController.onPermissionState(granted)
-        val id = _uiState.value.envId
-        if (id.isNotBlank()) viewModelScope.launch {
-            val available = workEnvRepo.projectCwd(id) != null
-            _uiState.update { it.copy(projectAvailable = available) }
-        }
-    }
+    fun onAllFilesPermissionState(granted: Boolean) = extensionController.onPermissionState(granted)
 
     fun onExtensionGlobalChange(enabled: Boolean) = extensionController.onGlobalChange(enabled)
 
     fun onExtensionNativeShellChange(enabled: Boolean) = extensionController.onNativeShellChange(enabled)
-
-    fun onExtensionDirectoryPicked(treeUri: String, path: String?) =
-        extensionController.onDirectoryPicked(treeUri, path)
-
-    fun onExtensionDirectoryClear() = extensionController.onDirectoryClear()
-
-    fun onProjectDirectoryPicked(directory: String?) {
-        if (directory == null) {
-            _uiState.update { it.copy(errorText = R.string.workenv_project_pick_failed) }
-        } else changeProjectDirectory(directory)
-    }
-
-    fun onProjectDirectoryReset() = changeProjectDirectory(null)
-
-    private fun changeProjectDirectory(directory: String?) {
-        val id = _uiState.value.envId
-        viewModelScope.launch {
-            if (!workEnvRepo.setProjectDirectory(id, directory)) {
-                _uiState.update { it.copy(errorText = R.string.workenv_project_pick_failed) }
-                return@launch
-            }
-            val workspace = workEnvRepo.getById(id) ?: return@launch
-            _uiState.update {
-                it.copy(projectDirectory = workspace.projectDirectory, projectAvailable = true, currentPath = "workspace")
-            }
-            browseController.refreshDir()
-        }
-    }
 }

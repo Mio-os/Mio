@@ -36,7 +36,7 @@ class WorkEnvDeleteFileTool(
                         "path",
                         buildJsonObject {
                             put("type", "string")
-                            put("description", "相对工作区根的文件或目录路径")
+                            put("description", "相对会话工作目录的文件或目录路径")
                         },
                     )
                 },
@@ -85,14 +85,14 @@ class WorkEnvMoveFileTool(
                         "source",
                         buildJsonObject {
                             put("type", "string")
-                            put("description", "相对工作区根的源路径")
+                            put("description", "相对会话工作目录的源路径")
                         },
                     )
                     put(
                         "destination",
                         buildJsonObject {
                             put("type", "string")
-                            put("description", "相对工作区根的目标路径（不得已存在）")
+                            put("description", "相对会话工作目录的目标路径（不得已存在）")
                         },
                     )
                 },
@@ -113,7 +113,7 @@ class WorkEnvMoveFileTool(
                         ?: return@run err("缺少目标路径参数 destination。")
                     val src = ctx.resolvePath(root, source)
                     val dst = ctx.resolvePath(root, destination)
-                    if (src.external != dst.external || src.skills != dst.skills) {
+                    if (src.root != dst.root) {
                         return@run err("暂不支持跨根移动（workspace ↔ ext ↔ skills）；请先复制到目标根再删除源文件。")
                     }
                     FileOps.move(src.root, src.rel, dst.rel)

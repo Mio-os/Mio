@@ -45,17 +45,7 @@ class WorkEnvStore(private val baseDir: File) {
     // 读工作区拓展配置；工作区不存在 = null
     fun extensionFor(id: String): WorkEnvExtension? = metaFor(id)?.extension
 
-    @Synchronized
-    fun setProjectDirectory(id: String, path: String): Boolean {
-        val directory = envDirFor(id) ?: return false
-        val file = directory.resolve(WorkEnvMetaIo.META_FILE_NAME)
-        val meta = WorkEnvMetaIo.read(file) ?: return false
-        WorkEnvMetaIo.writeAtomic(file, meta.copy(projectDirectory = path, updatedAt = System.currentTimeMillis()))
-        bump()
-        return true
-    }
-
-    // 写工作区拓展配置（只动四个 ext 字段；meta 不存在 = 静默忽略）
+    // 写工作区拓展配置（更新开关并清除旧子集配置；meta 不存在 = 静默忽略）
     @Synchronized
     fun setExtension(id: String, extension: WorkEnvExtension) {
         val envDir = envDirFor(id) ?: return
@@ -66,8 +56,7 @@ class WorkEnvStore(private val baseDir: File) {
             meta.copy(
                 extGlobal = extension.global,
                 extNativeShell = extension.nativeShell,
-                extTreeUri = extension.treeUri,
-                extPath = extension.path,
+                legacyRestrictedPath = "",
                 updatedAt = System.currentTimeMillis(),
             ),
         )

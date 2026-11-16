@@ -98,7 +98,6 @@ internal fun permissionLabel(mode: SessionPermission): String = stringResource(
 internal fun storageLabel(storage: SessionStorageAccess): String = stringResource(
     when (storage) {
         SessionStorageAccess.NONE -> R.string.chat_permission_storage_none
-        SessionStorageAccess.SUBDIRECTORY -> R.string.chat_permission_storage_directory
         SessionStorageAccess.SHARED -> R.string.chat_permission_storage_shared
         SessionStorageAccess.SHARED_UNAVAILABLE -> R.string.chat_permission_storage_unavailable
     },

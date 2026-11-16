@@ -11,29 +11,27 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.WorkEnvRepository
-import com.mine.minechat.core.domain.tool.PermissionEnvironmentSource
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.chat.R
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flowOf
 import org.koin.compose.koinInject
 
 @Composable
-internal fun ComposerWorkspace(workspaceId: String, sessionId: String, onClick: () -> Unit) {
-    if (workspaceId.isBlank()) return
+internal fun ComposerWorkspace(config: SessionConfig?, sessionId: String, onClick: () -> Unit) {
+    val selection: ChatSelection = koinInject()
+    val draft by selection.draftWorkspace.collectAsStateWithLifecycle()
+    val shown = (if (sessionId.isBlank()) draft ?: config else config) ?: return
+    if (shown.workenvId.isBlank()) return
     val repository: WorkEnvRepository = koinInject()
-    val permissions: PermissionEnvironmentSource = koinInject()
     val invalid = stringResource(R.string.chat_workspace_unavailable)
-    val label by produceState(initialValue = "", workspaceId, sessionId) {
-        val environment = if (sessionId.isBlank()) flowOf(null) else permissions.observe(sessionId)
-        combine(repository.workEnvs, environment) { list, current ->
-            val workspace = list.firstOrNull { it.id == workspaceId } ?: return@combine invalid
-            val cwd = if (current?.workspaceId == workspaceId) current.projectCwd else repository.projectCwd(workspaceId)
-            val directory = workspace.projectDirectory.substringAfterLast('/').takeIf { it.isNotBlank() }
-            val label = if (cwd == null) invalid else directory?.let { "$it ($cwd)" } ?: cwd
-            "${workspace.name} · $label"
-        }.collect { value = it }
+    val label by produceState(initialValue = "", shown.workenvId, shown.workspaceCwd) {
+        repository.workEnvs.collect { list ->
+            val workspace = list.firstOrNull { it.id == shown.workenvId }
+            value = if (workspace == null) invalid else "${workspace.name} · ${shown.workspaceCwd}"
+        }
     }
     AnimatedVisibility(label.isNotBlank()) {
         Text(

@@ -1,14 +1,13 @@
 package com.mine.minechat.core.workenv.filecore
 
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
-// 三根虚拟路径解析钉形：workspace 默认 / ext 前缀 / skills 前缀 / 缺根可读错误
+// 显式挂载路径和会话相对路径共用同一个解析器。
 class RootResolverTest {
 
     @TempDir
@@ -18,49 +17,58 @@ class RootResolverTest {
     private val external get() = File(dir, "ext")
     private val skills get() = File(dir, "skills")
 
+    private fun resolver(externalRoot: File? = external, skillsRoot: File? = skills) =
+        RootResolver(workspace, externalRoot, skillsRoot, File(dir, "rootfs"), File(dir, "tmp"), null)
+
     @Test
     fun `workspace 默认根与前缀形`() {
-        val rel = RootResolver.resolve(workspace, null, null, "a/b.txt")
+        val rel = resolver().resolve("/workspace", "a/b.txt")
         assertEquals(workspace, rel.root)
         assertEquals("a/b.txt", rel.rel)
-        assertFalse(rel.external)
-        assertFalse(rel.skills)
+        assertEquals("/workspace/", rel.prefix)
 
-        val prefixed = RootResolver.resolve(workspace, null, null, "workspace/a/b.txt")
+        val prefixed = resolver().resolve("/workspace", "workspace/a/b.txt")
         assertEquals("a/b.txt", prefixed.rel)
-        assertEquals("", RootResolver.resolve(workspace, null, null, "workspace").rel)
+        assertEquals("", resolver().resolve("/workspace", "workspace").rel)
     }
 
     @Test
     fun `ext 前缀走外部根`() {
-        val rel = RootResolver.resolve(workspace, external, null, "ext/Download/x.txt")
+        val rel = resolver().resolve("/workspace", "ext/Download/x.txt")
         assertEquals(external, rel.root)
         assertEquals("Download/x.txt", rel.rel)
-        assertTrue(rel.external)
-        assertFalse(rel.skills)
+        assertEquals("/ext/", rel.prefix)
     }
 
     @Test
     fun `ext 未开启抛可读错误`() {
         assertThrows(WorkEnvFileException::class.java) {
-            RootResolver.resolve(workspace, null, null, "ext/Download")
+            resolver(externalRoot = null).resolve("/workspace", "ext/Download")
         }
     }
 
     @Test
     fun `skills 前缀走技能根`() {
-        val rel = RootResolver.resolve(workspace, null, skills, "skills/my-skill/SKILL.md")
+        val rel = resolver().resolve("/workspace", "skills/my-skill/SKILL.md")
         assertEquals(skills, rel.root)
         assertEquals("my-skill/SKILL.md", rel.rel)
-        assertFalse(rel.external)
-        assertTrue(rel.skills)
-        assertEquals("", RootResolver.resolve(workspace, null, skills, "skills").rel)
+        assertEquals("/skills/", rel.prefix)
+        assertEquals("", resolver().resolve("/workspace", "skills").rel)
     }
 
     @Test
     fun `skills 根缺席抛可读错误`() {
         assertThrows(WorkEnvFileException::class.java) {
-            RootResolver.resolve(workspace, null, null, "skills/x")
+            resolver(skillsRoot = null).resolve("/workspace", "skills/x")
         }
+    }
+    @Test
+    fun sessionPathsResolveInsideTheChosenMount() {
+        val paths = resolver()
+        val home = File(dir, "rootfs/home").apply { mkdirs() }
+        assertEquals("/home" to home.canonicalFile, paths.directory("/home/"))
+        assertEquals("/home/task.txt", paths.resolve("/home", "task.txt").let { it.prefix + it.rel })
+        assertEquals("/workspace/task.txt", paths.resolve("/home", "/workspace/task.txt").let { it.prefix + it.rel })
+        assertNull(paths.directory("/workspace/../../home"))
     }
 }

@@ -56,14 +56,8 @@ data class WorkEnvDetailUiState(
     @StringRes val errorText: Int? = null,
     // 工作区拓展：全文件访问开关（用户意图；真实授权看 allFilesGranted）。
     val extensionGlobal: Boolean = false,
-    // 原生 Android shell（危险模式；仅全局 + 无子集时有效）。
+    // 原生 Android shell（独立开关）。
     val extensionNativeShell: Boolean = false,
-    // 子集真实路径（空 = 不限定）。
-    val extensionPath: String = "",
-    val projectDirectory: String = "",
-    val projectAvailable: Boolean = true,
-    // SAF 授权 URI。
-    val extensionTreeUri: String = "",
     // 系统全文件权限当前是否真的授予（回页/回前台复核）。
     val allFilesGranted: Boolean = false,
     // 待外部打开的二进制文件：已导出到缓存，等 UI 拉 ACTION_VIEW；一次性，消费后清空。
@@ -85,11 +79,10 @@ data class WorkEnvDetailUiState(
     val containerInstalling: Boolean
         get() = containerStatus is LinuxEnvStatus.Downloading || containerStatus is LinuxEnvStatus.Extracting
 
-    // 拓展是否生效（有全局或子集）。
+    // 是否已开启并获系统授权。
     val extensionActive: Boolean
-        get() = extensionGlobal || extensionPath.isNotBlank()
+        get() = allFilesGranted && extensionGlobal
 
-    // 原生 shell 可用：全文件已授权 + 全局 + 未限定子集。
-    val extensionNativeUsable: Boolean
-        get() = allFilesGranted && extensionGlobal && extensionPath.isBlank()
+    // 原生 Shell 开关需要全文件访问可用。
+    val extensionNativeUsable: Boolean get() = extensionActive
 }

@@ -22,7 +22,7 @@ import kotlinx.serialization.json.put
 import java.io.File
 
 // workenv_native_shell（危险直通模式）：宿主 Android /system/bin/sh -c，以应用 UID 执行，
-// 与 proot 容器是两条独立通道、独立审批键；仅「全局 + 未选子集 + 已勾选原生 shell」时可用。
+// 与 proot 容器是两条独立通道、独立审批键；仅「全文件访问 + 已勾选原生 shell」时可用。
 class WorkEnvNativeShellTool(
     private val ctx: WorkEnvToolContext,
 ) : Tool {
@@ -32,7 +32,7 @@ class WorkEnvNativeShellTool(
         access = com.mine.minechat.core.model.ToolAccess.NATIVE,
         description = "【危险】以应用身份直接执行 Android 系统 shell（/system/bin/sh），不经过 Linux 容器。" +
             "可读取应用已获授权的全部文件（全局模式下含共享存储与应用私有数据），" +
-            "仅在全文件模式且未限定子目录时可用；每条命令需用户审批。" +
+            "仅在已开启全文件访问和原生 Shell 时可用；每条命令需用户审批。" +
             "普通文件操作优先用 workenv_* 文件工具，完整 Linux 环境用 workenv_shell。",
         inputSchema = buildJsonObject {
             put("type", "object")
@@ -65,13 +65,7 @@ class WorkEnvNativeShellTool(
         root: WorkEnvToolContext.Root.Ok,
         arguments: JsonObject,
     ): ToolResultContent {
-        val extension = ctx.extension(root.envId)
-            ?: return err("工作环境不存在或已删除，请重新绑定。")
-        if (!extension.global) return err("原生 shell 需要先开启「全文件访问」并授权。")
-        if (extension.path.isNotBlank()) {
-            return err("已限定子目录：原生 shell 没有目录围栏，不能用；请在子集模式下用 workenv_shell（容器）。")
-        }
-        if (!extension.nativeShell) return err("本工作区未启用原生 shell（配置 → 工作区拓展）。")
+        if (!root.environment.nativeShell) return err("本工作区未启用原生 shell（配置 → 工作区拓展）。")
         if (root.external == null) {
             return err(root.externalError ?: "全文件访问权限未授予或已被撤销。")
         }
@@ -111,14 +105,14 @@ class WorkEnvNativeShellTool(
 
     // cwd 允许绝对路径（native 模式可 cd 到任何授权目录）或相对当前根
     private fun resolveCwd(root: WorkEnvToolContext.Root.Ok, raw: String?): File? {
-        if (raw.isNullOrBlank()) return root.dir
+        if (raw.isNullOrBlank()) return root.cwdFile
         val target = when {
             raw == "/workspace" -> root.dir
             raw.startsWith("/workspace/") -> File(root.dir, raw.removePrefix("/workspace/"))
             raw == "/ext" -> root.external ?: return null
             raw.startsWith("/ext/") -> File(root.external ?: return null, raw.removePrefix("/ext/"))
             File(raw).isAbsolute -> File(raw)
-            else -> File(root.dir, raw)
+            else -> File(root.cwdFile ?: return null, raw)
         }
         val canonical = runCatching { target.canonicalFile }.getOrNull() ?: return null
         return canonical.takeIf { it.isDirectory }

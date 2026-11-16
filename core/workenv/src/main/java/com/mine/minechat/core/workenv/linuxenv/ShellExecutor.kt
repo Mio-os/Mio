@@ -30,7 +30,7 @@ class ShellExecutor(
     private val locator: BinaryLocator,
     private val store: WorkEnvStore,
     private val abiProvider: () -> String,
-    // /workspace 挂载已选项目根；外部根挂 /ext（未开启 = null）；技能根挂 /skills（全局，null = 不挂）
+    // /workspace 固定挂载本区私有文件根；外部根挂 /ext（未开启 = null）；技能根挂 /skills（全局，null = 不挂）
     private val workspaceRoot: (String) -> File? = { store.filesDirFor(it) },
     private val externalRoot: (String) -> File? = { null },
     private val skillsRoot: () -> File? = { null },

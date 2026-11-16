@@ -69,6 +69,15 @@ class ChatSelectionTest {
     private fun selection(snapshot: StartupSnapshot = StartupSnapshot(restoreLastSession = true)) =
         ChatSelection(FakeStore(snapshot), FakeSessions())
 
+    @Test
+    fun draftDirectoryAppliesOnlyToTheNextSession() {
+        val selection = selection()
+        val defaults = SessionConfig(workenvId = "space")
+        selection.draftWorkspace.value = defaults.copy(workspaceCwd = "/ext/project")
+        assertEquals("/ext/project", selection.applyDraftWorkspace(defaults).workspaceCwd)
+        assertEquals("/workspace", selection.applyDraftWorkspace(defaults).workspaceCwd)
+    }
+
     // 空指针即使已碰过会话操作也必灌。
     @Test
     fun `空指针在会话操作后仍必灌`() = runBlocking {

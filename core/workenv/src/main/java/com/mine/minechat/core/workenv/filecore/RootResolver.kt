@@ -3,87 +3,65 @@ package com.mine.minechat.core.workenv.filecore
 import com.mine.minechat.core.model.WorkEnvFileEntry
 import java.io.File
 
-// 三根虚拟路径解析：默认根 = 项目目录；外部根用 ext/ 前缀；全局技能根用 skills/ 前缀。
-// 只做「根 + 相对路径」拆分，越界校验仍归 FileOps（每根各自过 PathGuard）。
-object RootResolver {
-
-    const val EXT_PREFIX = "ext"
-    const val WORKSPACE_PREFIX = "workspace"
-    const val SKILLS_PREFIX = "skills"
-
+/** Mirrors the mounts exposed to file tools. The working directory only changes relative resolution. */
+class RootResolver internal constructor(
+    val workspace: File,
+    val external: File?,
+    val skills: File?,
+    val rootfs: File,
+    val tmp: File,
+    val externalError: String?,
+) {
     data class Resolved(
         val root: File,
         val rel: String,
-        val external: Boolean,
-        // 命中全局技能根（skills/ 前缀）；跨根 move 判据用
+        val prefix: String,
         val skills: Boolean = false,
-    ) {
-        val prefix: String get() = when {
-            external -> "$EXT_PREFIX/"
-            skills -> "$SKILLS_PREFIX/"
-            else -> ""
-        }
-    }
+    )
 
-    fun isExternal(raw: String): Boolean {
-        val normalized = raw.trim().replace('\\', '/').removePrefix("/")
-        return normalized == EXT_PREFIX || normalized.startsWith("$EXT_PREFIX/")
-    }
-
-    fun isSkills(raw: String): Boolean {
-        val normalized = raw.trim().replace('\\', '/').removePrefix("/")
-        return normalized == SKILLS_PREFIX || normalized.startsWith("$SKILLS_PREFIX/")
-    }
-
-    fun resolve(workspace: File, external: File?, raw: String): Resolved =
-        resolve(workspace, external, null, raw)
-
-    // skills = 全局技能根（app filesDir/skills；AI 可读可写的一等目录，与 workspace/ext 平级）
-    fun resolve(workspace: File, external: File?, skills: File?, raw: String): Resolved {
+    internal fun resolve(cwd: String, raw: String): Resolved {
         val input = raw.trim().replace('\\', '/')
-        val unprefixed = input.removePrefix("/")
-        val normalized = when (unprefixed.substringBefore('/')) {
-            EXT_PREFIX, SKILLS_PREFIX, WORKSPACE_PREFIX -> unprefixed
-            else -> input
-        }
-        if (isExternal(normalized)) {
-            val root = external ?: throw WorkEnvFileException(
-                "未开启外部目录（工作区详情 → 配置 → 工作区拓展）",
+        val path = if (isExplicit(input)) input
+            else cwd.trimEnd('/') + "/" + input
+        val absolute = path.split('/').filter { it.isNotEmpty() && it != "." }.joinToString("/")
+        val mount = absolute.substringBefore('/')
+        val rel = absolute.substringAfter('/', "")
+        return when (mount) {
+            "workspace" -> Resolved(workspace, rel, "/workspace/")
+            "ext" -> Resolved(
+                external ?: throw WorkEnvFileException(externalError ?: "共享存储未挂载"), rel, "/ext/",
             )
-            return Resolved(root, normalized.removePrefix(EXT_PREFIX).trimStart('/'), true)
-        }
-        if (isSkills(normalized)) {
-            val root = skills ?: throw WorkEnvFileException(
-                "技能目录不可用",
+            "skills" -> Resolved(
+                skills ?: throw WorkEnvFileException("技能目录不可用"), rel, "/skills/", skills = true,
             )
-            return Resolved(root, normalized.removePrefix(SKILLS_PREFIX).trimStart('/'), false, skills = true)
+            "tmp" -> Resolved(tmp, rel, "/tmp/")
+            else -> Resolved(rootfs, absolute, "/")
         }
-        val rel = when {
-            normalized == WORKSPACE_PREFIX -> ""
-            normalized.startsWith("$WORKSPACE_PREFIX/") -> normalized.removePrefix("$WORKSPACE_PREFIX/")
-            else -> normalized
-        }
-        return Resolved(workspace, rel, false)
     }
 
-    // 外部根的结果回填 ext/ 前缀，保证 UI 与 AI 的相对路径一致
-    fun prefix(entry: WorkEnvFileEntry, external: Boolean): WorkEnvFileEntry =
-        if (external) entry.copy(relPath = "$EXT_PREFIX/${entry.relPath}") else entry
+    internal fun directory(raw: String): Pair<String, File>? {
+        val input = raw.trim()
+        if (!input.startsWith("/") || input.split('/').any { it == ".." } || '\u0000' in input || '\\' in input) return null
+        val path = input.split('/').filter { it.isNotEmpty() && it != "." }.joinToString("/", prefix = "/")
+        return runCatching {
+            val resolved = resolve("/", path)
+            val target = target(resolved)?.takeIf { it.isDirectory && it.canRead() } ?: return null
+            path to target
+        }.getOrNull()
+    }
 
-    fun prefix(hit: GrepHit, external: Boolean): GrepHit =
-        if (external) hit.copy(relPath = "$EXT_PREFIX/${hit.relPath}") else hit
+    internal fun target(path: Resolved): File? =
+        if (path.rel.isEmpty()) path.root.canonicalFile else PathGuard.resolve(path.root, path.rel)
 
-    // 技能根的结果回填 skills/ 前缀（list/grep 返回路径与 AI 相对路径一致）
-    fun skillsPrefix(entry: WorkEnvFileEntry): WorkEnvFileEntry =
-        entry.copy(relPath = "$SKILLS_PREFIX/${entry.relPath}")
+    companion object {
+        private val explicitMounts = setOf("workspace", "ext", "skills")
 
-    fun skillsPrefix(hit: GrepHit): GrepHit =
-        hit.copy(relPath = "$SKILLS_PREFIX/${hit.relPath}")
+        internal fun isExplicit(raw: String): Boolean {
+            val path = raw.trim().replace('\\', '/')
+            return path.startsWith("/") || path.substringBefore('/') in explicitMounts
+        }
 
-    // 按解析结果统一回填前缀（ext/ 或 skills/；workspace 不带前缀）
-    fun prefix(entry: WorkEnvFileEntry, resolved: Resolved): WorkEnvFileEntry =
-        entry.copy(relPath = resolved.prefix + entry.relPath)
-
-    fun prefix(hit: GrepHit, resolved: Resolved): GrepHit =
-        hit.copy(relPath = resolved.prefix + hit.relPath)
+        internal fun prefix(entry: WorkEnvFileEntry, resolved: Resolved): WorkEnvFileEntry =
+            entry.copy(relPath = resolved.prefix + entry.relPath)
+    }
 }

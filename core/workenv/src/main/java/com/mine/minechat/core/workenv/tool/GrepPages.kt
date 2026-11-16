@@ -6,7 +6,7 @@ import java.io.File
 
 // grep 结果工具层后处理（纯函数，单测直钉）：分页 / 三种输出模式 / 上下文行块。
 // 引擎（rg/kotlin）只管「扫出命中」，模式/分页/上下文全部在这层做——双轨语义天然一致。
-// pathPrefix = 根前缀回填（workspace 空、ext/、skills/）；文件现场读取恒用未前缀 relPath。
+// pathPrefix = 逻辑绝对路径前缀回填；文件现场读取恒用未前缀 relPath。
 internal object GrepPages {
 
     // 分页：跳过前 offset 条再取 headLimit 条

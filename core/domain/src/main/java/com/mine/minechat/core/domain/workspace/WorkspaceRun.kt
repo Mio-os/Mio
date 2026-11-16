@@ -38,7 +38,7 @@ class WorkspaceRun(
     private var families = emptySet<InstructionFamily>()
     private var budget = MAX_PROJECT_INSTRUCTION_BYTES
 
-    fun virtualPath(path: String): String = cwd.removePrefix("/") + "/" + path
+    fun virtualPath(path: String): String = cwd.trimEnd('/') + "/" + path
 
     suspend fun touch(paths: List<String>, beforeWrite: Boolean): Boolean {
         if (!config.workspaceContext) return false

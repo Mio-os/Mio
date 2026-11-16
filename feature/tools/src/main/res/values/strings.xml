@@ -234,6 +234,9 @@
     <string name="tools_workspace_changing">正在停止并切换…</string>
     <string name="tools_workspace_apply">应用</string>
     <string name="tools_workspace_sources">项目来源</string>
+    <string name="tools_workspace_directory">工作目录</string>
+    <string name="tools_workspace_directory_path">容器内绝对路径，例如 /workspace</string>
+    <string name="tools_workspace_directory_invalid">目录不存在、无法访问或绑定已变更。</string>
     <string name="tools_workspace_source_inactive">%1$s（当前预设未启用）</string>
     <string name="tools_workspace_sources_empty">项目根没有可加载的指令或 Skill。</string>
     <string name="tools_workspace_source_overridden">%1$s（同目录指令已覆盖）</string>

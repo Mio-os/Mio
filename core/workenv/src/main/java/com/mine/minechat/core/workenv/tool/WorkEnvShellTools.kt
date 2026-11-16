@@ -29,7 +29,7 @@ class WorkEnvShellTool(
         name = TOOL_NAME,
         access = com.mine.minechat.core.model.ToolAccess.SHELL,
         description = "在工作区的 Linux 环境（容器）内执行一条非交互 shell 命令。" +
-            "项目目录挂载在 /workspace，已授权拓展目录挂载在 /ext；默认 cwd 为当前项目根" +
+            "私有工作区挂载在 /workspace，共享存储开启并授权时挂载在 /ext；默认 cwd 为会话工作目录" +
             "（工作区与外部目录同时存在，互不覆盖）；全局技能目录挂载在 /skills" +
             "（技能脚本可原地执行，如 sh /skills/<技能名>/scripts/x.sh）；rg/jq/busybox 已在 PATH；" +
             "可用 apk add 装包但全局生效（共享底座，影响该环境所有会话）；" +
@@ -42,7 +42,7 @@ class WorkEnvShellTool(
                 buildJsonObject {
                     put("command", prop("shell 命令文本，如：ls -la /workspace"))
                     put("description", prop("这条命令要干什么的简短说明（≤60 字，审批卡展示用）"))
-                    put("cwd", prop("工作目录：容器内绝对路径或相对项目根的路径，省略时使用项目根"))
+                    put("cwd", prop("工作目录：容器内绝对路径或相对会话工作目录的路径，省略时使用会话工作目录"))
                     put("timeout_seconds", prop("超时秒数（$TIMEOUT_MIN_SECONDS..$TIMEOUT_MAX_SECONDS），缺省 $DEFAULT_TIMEOUT_SECONDS", type = "integer"))
                 },
             )

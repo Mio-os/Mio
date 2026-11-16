@@ -32,7 +32,12 @@ class ChatSelection(
     fun applyDraftWorkspace(config: com.mine.minechat.core.model.SessionConfig): com.mine.minechat.core.model.SessionConfig =
         draftWorkspace.value?.let { draft ->
             draftWorkspace.value = null
-            config.copy(workenvId = draft.workenvId, workspaceContext = draft.workspaceContext, workspaceBindingId = draft.workspaceBindingId)
+            config.copy(
+                workenvId = draft.workenvId,
+                workspaceContext = draft.workspaceContext,
+                workspaceBindingId = draft.workspaceBindingId,
+                workspaceCwd = draft.workspaceCwd,
+            )
         } ?: config
 
     // 首帧预填的会话指针：权威校验失效时只撤销此值

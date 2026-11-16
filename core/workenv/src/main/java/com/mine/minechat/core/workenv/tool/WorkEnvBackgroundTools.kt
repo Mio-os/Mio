@@ -39,7 +39,7 @@ class WorkEnvBgRunTool(
                 "properties",
                 buildJsonObject {
                     put("command", prop("shell 命令文本，如：make -j8 > build.log 2>&1"))
-                    put("cwd", prop("工作目录：容器内绝对路径或相对项目根的路径，省略时使用项目根"))
+                    put("cwd", prop("工作目录：容器内绝对路径或相对会话工作目录的路径，省略时使用会话工作目录"))
                     put(
                         "timeout_seconds",
                         prop("超时秒数（$TIMEOUT_MIN_SECONDS..$TIMEOUT_MAX_SECONDS），缺省 $DEFAULT_TIMEOUT_SECONDS", type = "integer"),

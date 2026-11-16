@@ -2,6 +2,7 @@ package com.mine.minechat.core.workenv.store
 
 import com.mine.minechat.core.model.WorkEnv
 import com.mine.minechat.core.model.WorkEnvExtension
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -19,21 +20,16 @@ data class WorkEnvMeta(
     val updatedAt: Long = 0L,
     // 工作区拓展：全文件访问开关（真实授权另查系统）
     val extGlobal: Boolean = false,
-    // 原生 Android shell（危险模式；仅全局、无子集时有效）
+    // 原生 Android shell（独立显式开关）
     val extNativeShell: Boolean = false,
-    // SAF 目录授权 URI（content://...）
-    val extTreeUri: String = "",
-    // 子集真实路径；空 = 不限定
-    val extPath: String = "",
-    val projectDirectory: String = "",
+    // 旧子集授权不能静默扩大为全盘；用户重新开启时清除旧字段。
+    @SerialName("extPath") val legacyRestrictedPath: String = "",
 ) {
     // 领域视图
     val extension: WorkEnvExtension
         get() = WorkEnvExtension(
-            global = extGlobal,
-            nativeShell = extNativeShell,
-            treeUri = extTreeUri,
-            path = extPath,
+            global = extGlobal && legacyRestrictedPath.isBlank(),
+            nativeShell = extNativeShell && legacyRestrictedPath.isBlank(),
         )
 }
 
@@ -70,6 +66,5 @@ object WorkEnvMetaIo {
         name = meta.name,
         createdAt = meta.createdAt,
         updatedAt = meta.updatedAt,
-        projectDirectory = meta.projectDirectory,
     )
 }

@@ -41,7 +41,7 @@ class WorkEnvWriteFileTool(
                         "path",
                         buildJsonObject {
                             put("type", "string")
-                            put("description", "相对工作区根的文件路径")
+                            put("description", "相对会话工作目录的文件路径")
                         },
                     )
                     put(
@@ -101,7 +101,7 @@ class WorkEnvEditFileTool(
                         "path",
                         buildJsonObject {
                             put("type", "string")
-                            put("description", "相对工作区根的文件路径")
+                            put("description", "相对会话工作目录的文件路径")
                         },
                     )
                     put(

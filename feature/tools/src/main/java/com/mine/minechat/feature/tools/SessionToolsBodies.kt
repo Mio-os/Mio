@@ -17,6 +17,7 @@ import com.mine.minechat.feature.tools.component.MemoryToolsSection
 import com.mine.minechat.feature.tools.component.MobileToolsSection
 import com.mine.minechat.feature.tools.component.SkillToolsSection
 import com.mine.minechat.feature.tools.component.WorkEnvBindDialog
+import com.mine.minechat.feature.tools.component.WorkspaceDirectoryDialog
 import com.mine.minechat.feature.tools.component.WorkEnvToolsSection
 import org.koin.androidx.compose.koinViewModel
 
@@ -35,8 +36,9 @@ fun SessionLocalToolsBody(
     val showBindDialog by viewModel.showBindDialog.collectAsState()
     val workEnvs by viewModel.workEnvs.collectAsState()
     val showWorkEnvBindDialog by viewModel.showWorkEnvBindDialog.collectAsState()
-    val workDirectory by viewModel.workDirectory.collectAsState()
     val workspaceChanging by viewModel.workspaceChanging.collectAsState()
+    val showWorkDirectoryDialog by viewModel.showWorkDirectoryDialog.collectAsState()
+    val directoryRejected by viewModel.workDirectoryRejected.collectAsState()
     val workspaceError by viewModel.workspaceError.collectAsState()
     val workspaceSources by viewModel.workspaceSources.collectAsState()
     val imageModels by viewModel.imageModels.collectAsState()
@@ -58,7 +60,7 @@ fun SessionLocalToolsBody(
             workEnvs = workEnvs,
             onToggleTool = viewModel::onToggleTool,
             onBindWorkEnvClick = viewModel::onBindWorkEnvClick,
-            workDirectory = workDirectory,
+            onWorkDirectoryClick = viewModel::openWorkDirectory,
             onProjectSourcesClick = viewModel::openWorkspaceSources,
         )
         ImageToolsSection(
@@ -95,6 +97,15 @@ fun SessionLocalToolsBody(
             onContextSelect = viewModel::onWorkEnvSelect,
             changing = workspaceChanging,
             error = workspaceError,
+        )
+    }
+    if (showWorkDirectoryDialog) {
+        WorkspaceDirectoryDialog(
+            initialDirectory = shown.workspaceCwd,
+            changing = workspaceChanging,
+            rejected = directoryRejected,
+            onSelect = viewModel::changeWorkDirectory,
+            onDismiss = viewModel::closeWorkDirectory,
         )
     }
     if (showImageModelBindDialog) {

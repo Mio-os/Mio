@@ -44,7 +44,7 @@ class WorkEnvGlobTool(
                 "properties",
                 buildJsonObject {
                     put("pattern", prop("glob 模式，如 *.md；含斜杠则匹配完整相对路径"))
-                    put("path", prop("起始目录（相对工作区根），省略 = 根目录"))
+                    put("path", prop("起始目录（相对会话工作目录），省略 = 当前工作目录"))
                 },
             )
             put("required", buildJsonArray { add("pattern") })
@@ -106,7 +106,7 @@ class WorkEnvGrepTool(
                 "properties",
                 buildJsonObject {
                     put("pattern", prop("正则表达式（Rust/Java 通用子集，避免 lookaround）"))
-                    put("path", prop("起始目录（相对工作区根），省略 = 根目录"))
+                    put("path", prop("起始目录（相对会话工作目录），省略 = 当前工作目录"))
                     put("glob", prop("文件过滤 glob，如 *.kt；省略 = 全部文件"))
                     put("ignore_case", prop("忽略大小写，缺省 false", type = "boolean"))
                     put(

@@ -21,7 +21,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-// workenv_list_files：列目录（目录带 / 后缀；≤500 条；path 缺省 = 工作区根）
+// workenv_list_files：列目录（目录带 / 后缀；≤500 条；path 缺省 = 会话工作目录）
 class WorkEnvListFilesTool(
     private val ctx: WorkEnvToolContext,
 ) : Tool {
@@ -30,7 +30,7 @@ class WorkEnvListFilesTool(
         name = TOOL_NAME,
         access = com.mine.minechat.core.model.ToolAccess.READ,
         description = "列出工作环境目录内容：返回 path 下的文件与子目录（目录以 / 后缀），" +
-            "path 省略 = 项目根目录。workspace/ 指向私有目录，ext/ 指向已授权外部目录；" +
+            "path 省略 = 会话工作目录。/workspace 指向私有目录，/ext 指向已挂载的共享存储；" +
             "skills/ 前缀 = 全局技能目录（可读可写）。单次最多 ${WorkEnvLimits.LIST_MAX_ENTRIES} 条。",
         inputSchema = buildJsonObject {
             put("type", "object")
@@ -41,7 +41,7 @@ class WorkEnvListFilesTool(
                         "path",
                         buildJsonObject {
                             put("type", "string")
-                            put("description", "相对工作区根的目录路径，省略 = 根目录")
+                            put("description", "相对会话工作目录的目录路径，省略 = 当前工作目录")
                         },
                     )
                 },
@@ -104,7 +104,7 @@ class WorkEnvReadFileTool(
                         "path",
                         buildJsonObject {
                             put("type", "string")
-                            put("description", "相对工作区根的文件路径")
+                            put("description", "相对会话工作目录的文件路径")
                         },
                     )
                     put(

@@ -10,6 +10,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.mine.minechat.core.designsystem.component.EditorTextField
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -103,5 +105,51 @@ private fun WorkEnvBindDialogPreview() {
             onSelect = {},
             onDismiss = {},
         )
+    }
+}
+
+
+@Composable
+internal fun WorkspaceDirectoryDialog(
+    initialDirectory: String,
+    changing: Boolean,
+    rejected: Boolean,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var path by rememberSaveable(initialDirectory) { mutableStateOf(initialDirectory) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.tools_workspace_directory)) },
+        text = {
+            Column {
+                EditorTextField(
+                    value = path,
+                    onValueChange = { path = it },
+                    label = stringResource(R.string.tools_workspace_directory_path),
+                    enabled = !changing,
+                    isError = rejected,
+                    supportingText = if (rejected) stringResource(R.string.tools_workspace_directory_invalid) else null,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSelect(path) }, enabled = !changing && path.trim().startsWith("/")) {
+                Text(stringResource(if (changing) R.string.tools_workspace_changing else R.string.tools_workspace_apply))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !changing) {
+                Text(stringResource(android.R.string.cancel))
+            }
+        },
+    )
+}
+
+@Preview
+@Composable
+private fun WorkspaceDirectoryDialogPreview() {
+    MineChatTheme {
+        WorkspaceDirectoryDialog("/workspace", false, false, {}, {})
     }
 }

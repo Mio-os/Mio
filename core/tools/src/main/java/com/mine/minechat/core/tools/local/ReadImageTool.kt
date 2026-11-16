@@ -121,11 +121,8 @@ internal fun sampleSizeFor(width: Int, height: Int, maxEdge: Int): Int {
 
 internal fun resolvePermittedImage(raw: String, bases: List<File>, call: ToolCallContext): File? {
     val environment = call.permissionEnvironment ?: return resolveImageFile(raw, bases)
-    val allowsExternal = environment.storage == com.mine.minechat.core.model.SessionStorageAccess.SUBDIRECTORY ||
-        (environment.storage == com.mine.minechat.core.model.SessionStorageAccess.SHARED &&
-            call.permission == com.mine.minechat.core.model.SessionPermission.FULL)
-    val project = environment.projectPath.takeIf { it.isNotEmpty() }?.let(::File)
-    val external = environment.externalPath.takeIf { allowsExternal && it.isNotEmpty() }?.let(::File)
+    val project = environment.workspacePath.takeIf { it.isNotEmpty() }?.let(::File)
+    val external = environment.externalPath.takeIf { it.isNotEmpty() }?.let(::File)
     val path = raw.removePrefix("/")
     val (relative, roots) = when {
         path.startsWith("ext/") -> path.removePrefix("ext/") to listOfNotNull(external)
