@@ -14,7 +14,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.mine.minechat.core.designsystem.component.LocalHomeZoomAnchor
@@ -26,8 +25,6 @@ import kotlinx.coroutines.flow.StateFlow
 
 // 胶囊震动的时长（毫秒；对齐设置页滑块 SwipeHapticMs）
 internal const val pillHapticMs = 30L
-// 录音波形色：与白线把手同族——纯白描边 + 低透明填充，在毛玻璃面上与把手一体
-internal val pillWaveformColor = Color.White
 
 // 装饰胶囊：单击附件、双击主页、长按录音；绘制生成描边和录音波形，上报主页缩放锚点。
 @Composable
@@ -62,7 +59,6 @@ internal fun ComposerDecorPill(
         animationSpec = infiniteRepeatable(tween(2000, easing = LinearEasing), RepeatMode.Restart),
         label = "pill-spin",
     )
-    // 语音波形：amplitude 流只读 .value 不 collect，历史推进是唯一状态写点（20Hz 一次重组）
     val waveform = ComposerPillWaveform.rememberPillWaveform(voiceState, pillAmplitude)
     ShortDoubleTapGestureLayer(
         onTap = { vibrate(pillHapticMs); onAttachTap() },
@@ -83,15 +79,17 @@ internal fun ComposerDecorPill(
                 modifier = Modifier
                     .fillMaxSize()
                     .drawBehind {
-                        drawDecorPillFace(
-                            messageAnimation = messageAnimation,
-                            generating = generating,
-                            awaitingFirstToken = awaitingFirstToken,
-                            pulseAlpha = pulseAlpha,
-                            spinDeg = spinDeg,
-                        )
-                        // 录音期叠加波形曲线（覆盖在白线把手之上，松手即随状态隐藏）
-                        waveform?.takeIf { it.visible }?.let { drawPillWaveform(it.samples, pillWaveformColor) }
+                        if (waveform != null) {
+                            drawPillWaveform(waveform)
+                        } else {
+                            drawDecorPillFace(
+                                messageAnimation = messageAnimation,
+                                generating = generating,
+                                awaitingFirstToken = awaitingFirstToken,
+                                pulseAlpha = pulseAlpha,
+                                spinDeg = spinDeg,
+                            )
+                        }
                     },
             )
         },

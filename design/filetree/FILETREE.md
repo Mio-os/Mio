@@ -185,8 +185,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── TodoCard.kt     · 任务清单进度卡（T2，挂输入条上方）：清单非空才出现（expand/shrink 缓收）；收起一行 =「任务清单 · 进行中条目 · 完成数/总数」+ 旋转 chevron（点行展开），展开 = 全条目（✓ 完成带删除线 / ▶ 进行中 / ○ 待办；**M8：HIGH 优先级未完成条目带「❗」前缀**）；**高度动画住圆角 Surface 内侧**（animateContentSize，ui-rules §3.9；行高恒定、单条 2 行封顶）；表面 = 输入框同槽 composer（玻璃开=毛玻璃+发丝描边 / 关=颗粒+发丝描边，配置经 LocalComposerGlass）
 │   │       │   │   ├── ComposerBottomRow.kt · 布局左侧模型入口、中间胶囊及附件菜单、右侧发送/停止键。
 │   │       │   │   ├── ComposerDecorPill.kt · 中央装饰胶囊绘制：DecorPillRingGeometry + decorPillRingGeometry() 解出胶囊外扩 1dp 的体育场缝几何（**缝与上下文环共用一份，禁止各算**）+ drawDecorPillHole 在气泡层剜 1dp 格线环（Clear 需气泡离屏合成；同时是上下文环的隐形轨道，必先于环执行）+ drawDecorPillFace 在胶囊节点层描白线柄与生成周期四色渐变环（等待闪动/接收旋转；经节点自绘才整节点飞）
-│   │       │   │   ├── ComposerPillButton.kt · 胶囊单击附件、双击 Home、长按录音；绘制生成描边和录音波形，上报 Home 缩放锚点。
-│   │       │   │   ├── ComposerPillWaveform.kt · 录音波形曲线（形态：**单侧单线平滑曲线**，非条形图；2026-11-04 真机后用户裁定改单线——对称镜像把起伏空间上下对半劈、动态感减半）：rememberPillWaveform（50ms 节拍把 `AudioSource.amplitude` 0..1 值推进 48 点滚动历史≈2.4s 窗，amplitude 只读 .value 不 collect——历史推进是唯一状态写点，每拍恰一次重组；每轮录音清空残影）+ pushSample（新值入头，波形向右流与输入法同向）+ drawPillWaveform（**基线锚胶囊下 68%、峰只往上走**的单线，中点三次曲线平滑，1.5dp 描边不填充，圆角裁剪防出血）
+│   │       │   │   ├── ComposerPillButton.kt · 胶囊单击附件、双击 Home、长按录音；录音时仅画响度短柱，平时画白线与生成描边。
+│   │       │   │   ├── ComposerPillWaveform.kt · 录音时采样七段实时响度，绘制居中白色圆角短柱；新样本从右进入，静音显示七个圆点。
 │   │       │   │   ├── ComposerDimens.kt   · 输入栏共享尺寸（internal object ComposerDimens：barMargin = 12dp（一值管输入气泡离屏左右/离底 + 胶囊底距 + 按钮行内距 + 键盘跟随坡长）/ buttonSize / pillWidth / cardCorner + cardBottomGap（输入区悬浮卡圆角与底距，两侧边距同走 barMargin））
 │   │       │   │   ├── CompressDetailPage.kt · 上下文压缩配置正文与参数校验：模型卡和参数区分组，合法且保存流确认当前参数才允许执行。
 │   │       │   │   ├── CompressModelRow.kt · 全局配置同款压缩模型卡：主副标题、ModelCapsule 占位与行内模型菜单。
@@ -392,7 +392,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── message/parts/A2uiTextFieldTest.kt · A2UI TextField 渲染器纯函数契约单测（8 例）：variant→键盘类型（Number/Obscured/ShortText/LongText）+ `checks` 首条失败优先于 regexp + 空串不判 regexp + 合法值两道全过
 │   │   │       ├── message/parts/ToolDiffTest.kt · 工具 diff 解析单测（10 例，2026-10-19 → design/功能/工具diff预览/方案.md）：edit 多行红前绿后 / 空 new_text 纯删除（徽章零值省略）/ write 全绿带覆盖标注 / delete 单行红 / move 红一行绿一行 / 超 50 行截断但徽章计数取截断前真值 / 单行超 500 字加省略号 / CRLF 归一 / 坏 JSON 与空参回退 null / 白名单外与缺参与非字符串原语回退 null
 │   │   │       ├── composer/ContextRingSweepTest.kt · 上下文环角度单测 4 例（2026-10-22）：输入/输出按窗口百分比换算 / 合计超 100% 只夹角度（先保输入、输出吃剩余）/ 输入满格输出 0 / 窗口 0 与负 token 归零
-│   │   │       ├── composer/ComposerPillWaveformTest.kt · 波形历史推进 3 例（2026-11-04）：新值入头旧值右移（方向写反波形会向左流）/ 幅度钳 0..1 不顶出胶囊 / 原历史不被就地改（快照语义）
+│   │   │       ├── composer/ComposerPillWaveformTest.kt · 验证响度采样顺序、幅度范围、历史快照与静音回落。
 │   │   │       ├── composer/ComposerSelectionRegressionTest.kt · 附件取消/重选计数、压缩非法参数与异步保存确认回归。
 │   │   │       ├── composer/PillRingStripTest.kt · 胶囊周长分段单测 5 例（2026-10-25 环迁胶囊缝）：整圈 = 三直边 + 两半圆且顺时针顺序正确 / 半圈收在底边中点 / 段落在右半圆内只画一段弧 / 跨直边与圆角逐段截断 / 比例超界夹取 + 空段不画
 │   │   │       ├── composer/ModelChipMenuLayoutTest.kt · 模型 chip 全链冒烟 1 例（Robolectric，2026-11-06）：点 chip 出两叉 → 点「模型」开出选择菜单（钉 `DropdownMenu` 固有宽度 × LazyColumn 崩溃的整链）
