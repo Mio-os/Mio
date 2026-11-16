@@ -12,9 +12,12 @@ import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
+import com.mine.minechat.core.domain.session.SessionConfigAccess
+import com.mine.minechat.core.domain.session.SessionConfigOwner
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.EffectSettings
 import com.mine.minechat.core.model.ModelInfo
+import com.mine.minechat.core.model.RunMode
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.chat.composer.ComposerBindings
 import com.mine.minechat.feature.chat.navigation.SessionConfigTarget
@@ -23,6 +26,8 @@ import com.mine.minechat.feature.chat.composer.ContextRingData
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
 import com.mine.minechat.feature.chat.message.messageModelIndex
 import dev.chrisbanes.haze.HazeState
+import org.koin.compose.koinInject
+import androidx.compose.runtime.key
 
 // ChatScreen 薄壳的装配车间：展示三合一（rememberChatDisplayBundles）、输入栏捆绑包（buildComposerBindings）、
 // 提示条（rememberChatSnackbar）三处装配整体迁出壳层；壳只留收集与接线。
@@ -32,6 +37,13 @@ internal class ChatDisplayBundles(
     val currentAssistant: Assistant?,
     val currentAssistantId: String,
 )
+
+@Composable
+internal fun rememberSessionConfig(owner: SessionConfigOwner): SessionConfig? = key(owner) {
+    val access: SessionConfigAccess = koinInject()
+    val config = remember(access, owner) { access.observe(owner) }
+    config.collectAsStateWithLifecycle(initialValue = null).value
+}
 
 // 展示三合一装配：消息渲染配置 + 显示宏上下文 + 当前助手。自收仅渲染配置消费的四条流，
 // models + currentModelId 由壳层传入（单一收集点不重复订阅）；DisplayMacroEvaluator 为身份稳定
@@ -156,6 +168,7 @@ internal fun buildComposerBindings(
     onOpenSessionAutomation: ((String) -> Unit)?,
     // 语音输入接线（长按胶囊录音 → 松手识别 → 回填草稿）。
     voice: VoiceInputWiring,
+    onRunModeSelect: (RunMode) -> Unit,
 ): ComposerBindings = ComposerBindings(
     modelName = modelName,
     hazeState = hazeState,
@@ -168,7 +181,7 @@ internal fun buildComposerBindings(
         viewModel.onSendClick()
     },
     onCancelGenerate = viewModel::onCancelGenerate,
-    onCompressNow = viewModel::onCompressNow,
+    onCompressNow = { viewModel.onCompressNow(sessionId.ifBlank { null }) },
     onPillDoubleClick = onHomeClick,
     // 长按 = 语音输入起（按满 500ms 即开录），松手 = 停录并识别（见 ShortDoubleTapGestureLayer.onLongPressEnd）
     onPillLongClick = voice.onLongPressStart,
@@ -184,6 +197,7 @@ internal fun buildComposerBindings(
     currentModelId = currentModelId,
     onModelSelect = onModelSelect,
     onThinkingLevelSelect = viewModel::onThinkingLevelSelect,
+    onRunModeSelect = onRunModeSelect,
     onOpenSessionConfig = onOpenSessionConfig,
     onOpenSessionMemory = onOpenSessionMemory,
     onOpenSessionAutomation = onOpenSessionAutomation,

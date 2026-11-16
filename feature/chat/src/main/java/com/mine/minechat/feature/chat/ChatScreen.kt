@@ -43,7 +43,9 @@ import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.displaySkinHandle
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichContentActivator
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichContentCoordinator
-import com.mine.minechat.feature.chat.navigation.SessionConfigTarget
+import com.mine.minechat.feature.chat.navigation.SessionConfigRoute
+import com.mine.minechat.core.domain.session.SessionConfigOwner
+import com.mine.minechat.feature.chat.composer.SessionConfigViewModel
 import com.mine.minechat.feature.chat.voice.LocalTtsPlayback
 import com.mine.minechat.feature.chat.voice.rememberVoiceInputWiring
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichStreamingMessageId
@@ -69,7 +71,7 @@ fun ChatScreen(
     // 双击输入栏居中胶囊 → 主页（app 壳接线到 home feature 路由，红线：chat 不认识别家路由）
     onHomeClick: () -> Unit = {},
     // 配置盒整页路由（app 壳接线到本 feature 路由 SessionConfigRoute）；第二参 = 生效快照（配置子页首帧兜底）
-    onOpenSessionConfig: (SessionConfigTarget, SessionConfig?) -> Unit = { _, _ -> },
+    onOpenSessionConfig: (SessionConfigRoute, SessionConfig?) -> Unit = { _, _ -> },
     // 会话记忆整页路由（app 壳接线到 memory feature 路由；参数 = 会话 id）
     onOpenSessionMemory: (String) -> Unit = {},
     onOpenSessionAutomation: ((String) -> Unit)? = null,
@@ -81,10 +83,9 @@ fun ChatScreen(
     // 只向 app 要一个「压这条编辑路由」的函数（app 侧 = backStack.add(TextEditorRoute(it))）。
     // 两个都传才启用；否则退回内置小弹窗。
     onPushTextEditorRoute: ((String) -> Unit)? = null,
-    // 会话作用域页（子代理）覆写：切会话/新建/选模型不落全局 selection，而由入口页接管。
+    // 子代理页的切会话和新建由入口页接管。
     onSessionSelect: ((String) -> Unit)? = null,
     onNewChatClick: (() -> Unit)? = null,
-    onModelSelect: ((String) -> Unit)? = null,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     // 进程级接线（定时唤醒/事件喂回）懒启动：首个聊天页进场才构造宿主整张图，冷启动不再付。
@@ -168,12 +169,17 @@ fun ChatScreen(
         onResult = viewModel::onVoiceResult,
     )
 
+    val selectedSessionId by selection.selectedSessionId.collectAsStateWithLifecycle()
+    val configOwner = SessionConfigOwner(uiState.sessionId ?: selectedSessionId, bundles.currentAssistantId)
+    val effectiveConfig = rememberSessionConfig(configOwner)
+    val configViewModel: SessionConfigViewModel = koinViewModel()
     val composer = buildComposerBindings(viewModel, notifyGate, modelName, thinking, contextRing, hazeState,
-        effectSettings, uiState.sessionId.orEmpty(), onHomeClick,
+        effectSettings, configOwner.sessionId.orEmpty(), onHomeClick,
         models.chatSelectable(), currentModelId,
-        { id -> if (onModelSelect != null) onModelSelect(id) else viewModel.onModelSelect(id) },
-        onOpenSessionConfig, onOpenSessionMemory, onOpenSessionAutomation,
-        voiceWiring)
+        viewModel::onModelSelect,
+        { target, config -> onOpenSessionConfig(SessionConfigRoute(target, configOwner), config) },
+        onOpenSessionMemory, onOpenSessionAutomation, voiceWiring,
+        onRunModeSelect = { configViewModel.selectRunMode(configOwner, it) })
 
     // 侧边栏打开时返回键优先关抽屉，避免落到返回栈把根页 Chat pop 掉退出 App。
     // 栈顶门：push 配置子页转场期间若抽屉开着，以 LocalNavForeground 加门，非栈顶时禁用。
@@ -224,6 +230,7 @@ fun ChatScreen(
         ) {
             ChatScaffoldContent(
                 uiState = uiState, composer = composer.copy(permissions = permissions),
+                effectiveConfig = effectiveConfig,
                 displayConfig = bundles.displayConfig, skin = displaySkin,
                 macroEvaluator = bundles.macroEvaluator, savedScroll = viewModel.sessionScrolls,
                 onMenuClick = { scope.launch { drawerState.open() } },

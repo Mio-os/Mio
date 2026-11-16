@@ -30,6 +30,8 @@ internal class ChatScopedHostFactory(private val koin: Koin) {
     fun create(sessionId: String, selection: ChatSelection): ScopedHost =
         hosts.getOrPut(sessionId) { ScopedHost(selection, build(selection, sessionId)) }
 
+    fun find(sessionId: String?): ChatGenerationHost? = sessionId?.let { hosts[it]?.host }
+
     private fun build(selection: ChatSelection, sessionId: String): ChatGenerationHost {
         // 外派轮观察面（子代理页）：父代理派发的轮跑在 app 单例内核上（本页自建内核只负责页内发送），
         // 页面订阅那一份才看得到逐字/相位/步进；收口回读时间线走宿主缓存（外派轮落库不经本宿主 writer）。

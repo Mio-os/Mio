@@ -24,8 +24,7 @@ import com.mine.minechat.feature.chat.message.DisplayRegexSlowListStore
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentHost
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import com.mine.minechat.feature.chat.background.BackgroundCenterViewModel
-import com.mine.minechat.feature.chat.composer.PromptModeViewModel
-import com.mine.minechat.feature.chat.composer.RunModeViewModel
+import com.mine.minechat.feature.chat.composer.SessionConfigViewModel
 import com.mine.minechat.feature.chat.notify.AppForegroundTracker
 import com.mine.minechat.feature.chat.viewstate.ChatViewStateStore
 import org.koin.core.module.dsl.viewModel
@@ -38,7 +37,7 @@ import kotlinx.coroutines.SupervisorJob
 
 val chatModule = module {
     single<com.mine.minechat.core.domain.workspace.WorkspaceRebinder> {
-        com.mine.minechat.feature.chat.ChatWorkspaceRebinder(get(), get(), get(), get())
+        com.mine.minechat.feature.chat.ChatWorkspaceRebinder(get(), get(), get(), get(), get())
     }
     single { com.mine.minechat.feature.chat.FlowTaskLive() }
     // 会话任务解析口（T9.1，服务化方案）：会话 + 助手统一解析；执行体/程序化轮/子代理共用。
@@ -176,9 +175,8 @@ val chatModule = module {
     // 后台中心 VM：右上角入口三分区（子代理/后台作业/沉淀）三源合一
     viewModelOf(::BackgroundCenterViewModel)
     // 提示词注入模式 sheet VM：当前会话的覆盖值流 + 就地写库；tile 值与 sheet 共用同一实例
-    viewModelOf(::PromptModeViewModel)
     // 执行模式页 VM：runMode/flowId 读·写分流（同注入页口径）
-    viewModelOf(::RunModeViewModel)
+    viewModelOf(::SessionConfigViewModel)
     // 自动化 Deliver 轨：编排器发投递请求 → 内核（source=SCHEDULE 同款通道）
     // 不 createdAtStart：由 ChatWiring 在首个聊天页进场时求值，避免 startKoin 期把整张图拉上主线程。
     single<AutomationDeliverWiring> {

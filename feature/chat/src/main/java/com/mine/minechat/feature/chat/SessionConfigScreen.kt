@@ -10,17 +10,18 @@ import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
 import com.mine.minechat.core.domain.repository.ModelRepository
+import com.mine.minechat.core.domain.session.SessionConfigOwner
 import com.mine.minechat.core.model.DEFAULT_COMPRESS_KEEP_PERCENT
 import com.mine.minechat.core.model.DEFAULT_COMPRESS_RATIO
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.chatSelectable
 import com.mine.minechat.feature.chat.composer.CompressDetailBody
 import com.mine.minechat.feature.chat.composer.InjectDetailBody
-import com.mine.minechat.feature.chat.composer.PromptModeViewModel
+import com.mine.minechat.feature.chat.composer.SessionConfigViewModel
 import com.mine.minechat.feature.chat.composer.RunModeDetailBody
-import com.mine.minechat.feature.chat.composer.RunModeViewModel
 import com.mine.minechat.feature.chat.composer.ToolsDetailBody
 import com.mine.minechat.feature.chat.navigation.SessionConfigTarget
+import com.mine.minechat.feature.chat.navigation.SessionConfigRoute
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
@@ -29,17 +30,17 @@ import org.koin.compose.koinInject
 // fallbackConfig = 配置盒点击瞬间的生效快照：本页 VM 流未回期间兜底，首帧即终态。
 @Composable
 fun SessionConfigScreen(
-    target: SessionConfigTarget,
+    route: SessionConfigRoute,
     toolsContent: @Composable (Int, SessionConfig?) -> Unit,
     fallbackConfig: SessionConfig? = null,
     onBack: () -> Unit,
     resourceBindings: @Composable (SessionConfig?) -> Unit = {},
 ) {
-    when (target) {
+    when (route.target) {
         SessionConfigTarget.Tools -> ToolsPageHost(toolsContent, fallbackConfig, onBack)
-        SessionConfigTarget.Inject -> InjectPageHost(fallbackConfig, onBack, resourceBindings)
-        SessionConfigTarget.RunMode -> RunModePageHost(fallbackConfig, onBack)
-        SessionConfigTarget.Compress -> CompressPageHost(fallbackConfig, onBack)
+        SessionConfigTarget.Inject -> InjectPageHost(route.owner, fallbackConfig, onBack, resourceBindings)
+        SessionConfigTarget.RunMode -> RunModePageHost(route.owner, fallbackConfig, onBack)
+        SessionConfigTarget.Compress -> CompressPageHost(route.owner, fallbackConfig, onBack)
     }
 }
 
@@ -55,15 +56,16 @@ private fun ToolsPageHost(
     }
 }
 
-// 注入页：数据 = 本会话快照，写经 PromptModeViewModel 分流；VM 流未回用宿主快照兜底。
+// 绑定页按路由记录的会话读写；首帧用同一路由的配置快照兜底。
 @Composable
 private fun InjectPageHost(
+    owner: SessionConfigOwner,
     fallbackConfig: SessionConfig?,
     onBack: () -> Unit,
     resourceBindings: @Composable (SessionConfig?) -> Unit,
 ) {
-    val vm: PromptModeViewModel = koinViewModel()
-    val config by vm.effectiveConfig.collectAsStateWithLifecycle()
+    val vm: SessionConfigViewModel = koinViewModel()
+    val config = rememberSessionConfig(owner)
     val presets by vm.presets.collectAsStateWithLifecycle()
     val books by vm.worldBooks.collectAsStateWithLifecycle()
     val regexes by vm.regexScripts.collectAsStateWithLifecycle()
@@ -73,39 +75,39 @@ private fun InjectPageHost(
             presets = presets,
             worldBooks = books,
             regexScripts = regexes,
-            onSelectPreset = vm::selectPreset,
-            onSelectWorldBook = vm::selectWorldBook,
-            onClearWorldBook = vm::clearWorldBook,
-            onSelectRegex = vm::selectRegex,
-            onClearRegex = vm::clearRegex,
+            onSelectPreset = { vm.selectPreset(owner, it) },
+            onSelectWorldBook = { vm.selectWorldBook(owner, it) },
+            onClearWorldBook = { vm.clearWorldBook(owner) },
+            onSelectRegex = { vm.selectRegex(owner, it) },
+            onClearRegex = { vm.clearRegex(owner) },
         )
         resourceBindings(config ?: fallbackConfig)
     }
 }
 
-// 执行模式页：读/写 runMode/flowId（RunModeViewModel 分流）；VM 流未回用宿主快照兜底。
 @Composable
-private fun RunModePageHost(fallbackConfig: SessionConfig?, onBack: () -> Unit) {
-    val vm: RunModeViewModel = koinViewModel()
-    val config by vm.effectiveConfig.collectAsStateWithLifecycle()
+private fun RunModePageHost(owner: SessionConfigOwner, fallbackConfig: SessionConfig?, onBack: () -> Unit) {
+    val vm: SessionConfigViewModel = koinViewModel()
+    val config = rememberSessionConfig(owner)
     val flows by vm.flows.collectAsStateWithLifecycle()
     SettingsPage(title = stringResource(R.string.chat_config_runmode), onBack = onBack) {
         RunModeDetailBody(
             config = config ?: fallbackConfig,
             flows = flows,
-            onSelectMode = vm::select,
-            onSelectFlow = vm::selectFlow,
-            onClearFlow = vm::clearFlow,
+            onSelectMode = { vm.selectRunMode(owner, it) },
+            onSelectFlow = { vm.selectFlow(owner, it) },
+            onClearFlow = { vm.selectFlow(owner, "") },
         )
     }
 }
 
-// 压缩页：模型/参数写经 ChatGenerationHost（与聊天页同一宿主），手动压缩回音走全局提示条。
+// 配置写入沿用会话配置用例；手动压缩交会话宿主执行并回送提示条。
 @Composable
-private fun CompressPageHost(fallbackConfig: SessionConfig?, onBack: () -> Unit) {
-    val host: ChatGenerationHost = koinInject()
-    val promptMode: PromptModeViewModel = koinViewModel()
-    val config by promptMode.effectiveConfig.collectAsStateWithLifecycle()
+private fun CompressPageHost(owner: SessionConfigOwner, fallbackConfig: SessionConfig?, onBack: () -> Unit) {
+    val scopedHosts: ChatScopedHostFactory = koinInject()
+    val host = scopedHosts.find(owner.sessionId) ?: koinInject<ChatGenerationHost>()
+    val vm: SessionConfigViewModel = koinViewModel()
+    val config = rememberSessionConfig(owner)
     val modelRepo: ModelRepository = koinInject()
     val models by modelRepo.models.collectAsStateWithLifecycle(
         initialValue = remember { modelRepo.modelsSnapshot() },
@@ -123,9 +125,9 @@ private fun CompressPageHost(fallbackConfig: SessionConfig?, onBack: () -> Unit)
             keepPercent = shown?.compressKeepPercent ?: DEFAULT_COMPRESS_KEEP_PERCENT,
             // modelReady：快照键直判（compressModelId 非空）≡ TaskModelResolver.compressModelId 口径（globalDefault 恒空）
             modelReady = shown?.compressModelId?.isNotBlank() == true,
-            onCompressModelChange = host::onCompressModelChange,
-            onParamsChange = host::onCompressParamsChange,
-            onCompressNow = host::onCompressNow,
+            onCompressModelChange = { vm.selectCompressModel(owner, it) },
+            onParamsChange = { ratio, keepPercent -> vm.setCompressParams(owner, ratio, keepPercent) },
+            onCompressNow = { host.onCompressNow(owner.sessionId) },
         )
     }
 }

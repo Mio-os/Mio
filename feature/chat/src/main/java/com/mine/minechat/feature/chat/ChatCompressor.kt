@@ -1,17 +1,16 @@
 package com.mine.minechat.feature.chat
 
-import com.mine.minechat.core.domain.ChatSelection
-import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.session.BudgetOutcome
 import com.mine.minechat.core.domain.session.ContextBudget
+import com.mine.minechat.core.domain.session.SessionResolution
+import com.mine.minechat.core.domain.session.SessionTaskResolver
 import com.mine.minechat.core.domain.task.SkipReason
 import com.mine.minechat.core.domain.task.Trigger
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 // 本轮发送该用哪条历史：摘要已接在缝上的新链 + 是否真压过（真压过 ⇒ 调用方需重载一次把摘要卡带上屏）。
@@ -22,12 +21,10 @@ internal data class SendHistory(val chain: List<ChatMessage>, val compressed: Bo
 // 铁律：失败绝不阻塞发送（forSend 不抛异常，只透传取消）；不碰 prompt 管线。
 internal class ChatCompressor(
     private val scope: CoroutineScope,
-    private val uiState: MutableStateFlow<ChatUiState>,
-    private val selection: ChatSelection,
-    private val assistantRepo: AssistantRepository,
+    private val resolver: SessionTaskResolver,
     private val messageRepo: MessageRepository,
     private val sessions: ChatSessionManager,
-    private val writer: ChatTimelineWriter,
+    private val isGenerating: (String) -> Boolean,
     // 压缩决策口（T9.2）：判定 + 执行全在 core；本壳只映射回音。
     private val budget: ContextBudget,
     // 压缩失败的降级提示（发送路径上失败 = 本轮照发，用户需知情）。
@@ -61,20 +58,19 @@ internal class ChatCompressor(
 
     // 手动档（配置窗「立即压缩」）：压当前显示会话，每条 Skip/失败都给 Snackbar（自动档静默）。
     // 生成中不受理（链正在追加，压缩边界当场作废）。
-    fun compressNow() {
-        val sessionId = uiState.value.sessionId
+    fun compressNow(sessionId: String?) {
         if (sessionId.isNullOrBlank()) {
             errorEvents.tryEmit("当前会话还没有可压缩的历史")
             return
         }
-        if (writer.isGenerating(sessionId)) {
+        if (isGenerating(sessionId)) {
             errorEvents.tryEmit("正在生成回复，等这轮结束后再压缩")
             return
         }
         scope.launch {
-            val assistant = assistantRepo.getById(selection.currentAssistantId.value) ?: return@launch
+            val resolved = resolver.resolve(sessionId) as? SessionResolution.Resolved ?: return@launch
             val chain = messageRepo.getTimeline(sessionId).messages
-            when (val outcome = budget.fold(assistant, sessionId, chain, Trigger.Manual, pendingInput = "")) {
+            when (val outcome = budget.fold(resolved.assistant, sessionId, chain, Trigger.Manual, pendingInput = "")) {
                 is BudgetOutcome.Compressed -> {
                     noticeEvents.tryEmit("已压缩历史：${outcome.foldedCount} 条折叠为摘要")
                     // 手动档没有随后的生成收尾来重载 ⇒ 这里自己刷一次，摘要卡当场可见

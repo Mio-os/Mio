@@ -23,7 +23,7 @@ import com.mine.minechat.core.model.WorldBook
 import com.mine.minechat.feature.chat.R
 
 // 注入页内容体（配置盒「绑定」整页路由的正文）：预设/世界书/正则三条绑定各占一个 BindingBubble 分区气泡。
-// 数据 = 本会话快照，写经 PromptModeViewModel 分流；页内零说明文案。
+// 数据和写入按配置路由中的会话确定。
 @Composable
 internal fun InjectDetailBody(
     config: SessionConfig?,

@@ -1,12 +1,16 @@
 package com.mine.minechat.di
 
 import com.mine.minechat.core.repository.di.repositoryModule
+import com.mine.minechat.core.domain.session.SessionConfigOwner
+import com.mine.minechat.feature.tools.SessionLocalToolsViewModel
 import android.app.Application
 import android.content.Context
 import org.junit.jupiter.api.Test
 import org.koin.core.Koin
 import org.koin.core.module.Module
 import org.koin.dsl.module
+import org.koin.test.verify.definition
+import org.koin.test.verify.injectedParameters
 import org.koin.test.verify.verify
 import kotlinx.coroutines.CoroutineScope
 import java.io.File
@@ -29,6 +33,7 @@ class KoinGraphVerifyTest {
         // internal 类跨模块源级不可见 → 反射取 KClass（lambda 体内现算的类型，图内无定义属正常）
         val chatProgrammaticTurns: KClass<*> = Class.forName("com.mine.minechat.feature.chat.ChatProgrammaticTurns").kotlin
         runtimeGraph().verify(
+            injections = injectedParameters(definition<SessionLocalToolsViewModel>(SessionConfigOwner::class)),
             extraTypes = listOf(
                 File::class, CoroutineScope::class, Context::class, Application::class, Koin::class,
                 chatProgrammaticTurns,

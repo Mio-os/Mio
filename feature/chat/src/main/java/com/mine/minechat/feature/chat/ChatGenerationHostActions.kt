@@ -41,19 +41,13 @@ internal fun ChatGenerationHost.onDeleteMessage(messageId: String) = ops.onDelet
 
 internal fun ChatGenerationHost.onEditMessage(messageId: String, newText: String) = ops.onEditMessage(messageId, newText)
 
-internal fun ChatGenerationHost.onCompressParamsChange(ratio: Int, keepPercent: Int) =
-    ops.onCompressParamsChange(ratio, keepPercent)
-
-// 压缩模型直切：分流写见 ChatMessageOps.onCompressModelChange。
-internal fun ChatGenerationHost.onCompressModelChange(modelId: String) = ops.onCompressModelChange(modelId)
-
 internal fun ChatGenerationHost.onModelSelect(modelId: String) = ops.onModelSelect(modelId)
 
 // 思考档位切换：写当前模型（见 ChatModelThinkingOps）。
 internal fun ChatGenerationHost.onThinkingLevelSelect(index: Int) = modelThinkingOps.select(index)
 
 // 「立即压缩」（配置窗按钮）：手动档压当前显示会话，Skip/失败有 Snackbar 回音。
-internal fun ChatGenerationHost.onCompressNow() = compressor.compressNow()
+internal fun ChatGenerationHost.onCompressNow(sessionId: String?) = compressor.compressNow(sessionId)
 
 internal fun ChatGenerationHost.onSessionSelect(id: String) {
     selection.selectSession(id)

@@ -238,13 +238,13 @@ internal class ChatGenerationHost(
     internal val compressor by lazy {
         ChatCompressor(
             scope = scope,
-            uiState = _uiState,
-            selection = selection,
-            assistantRepo = assistantRepo,
+            resolver = taskResolver,
             messageRepo = messageRepo,
             sessions = sessions,
-            writer = writer,
-            // 压缩决策口（T9.2）：判定与执行在 core:agent/orchestrate；本壳只做回音映射。
+            isGenerating = { sid ->
+                writer.isGenerating(sid) || observedTurn?.isGenerating(sid) == true ||
+                    turnKernel.observe(sid).value.state == com.mine.minechat.core.kernel.SessionState.RUNNING
+            },
             budget = contextBudget,
             errorEvents = _errorEvents,
             noticeEvents = _noticeEvents,

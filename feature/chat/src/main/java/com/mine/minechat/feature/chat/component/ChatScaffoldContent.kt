@@ -13,7 +13,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,7 +21,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
@@ -35,12 +34,10 @@ import com.mine.minechat.feature.chat.composer.ComposerBar
 import com.mine.minechat.feature.chat.composer.ComposerBindings
 import com.mine.minechat.feature.chat.composer.ComposerGlass
 import com.mine.minechat.feature.chat.composer.LocalComposerGlass
-import com.mine.minechat.feature.chat.composer.PromptModeViewModel
 import com.mine.minechat.feature.chat.message.DisplaySkinHandle
 import com.mine.minechat.feature.chat.message.LoadOlderChip
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
 import com.mine.minechat.feature.chat.message.SavedScrollStore
-import org.koin.androidx.compose.koinViewModel
 
 // 聊天页内容骨架：Scaffold + 顶栏（普通 / 简洁悬浮两形态）+ ComposerBar + 会话切换转场；无状态纯函数，状态与回调由 ChatScreen 壳层下发
 @Composable
@@ -67,6 +64,7 @@ internal fun ChatScaffoldContent(
     // 后台中心子代理弹窗点行 → 进子代理会话页（app 壳接线；默认空 = 预览/无路由场景）
     onOpenSubagent: (String) -> Unit = {},
     taskBar: @Composable () -> Unit = {},
+    effectiveConfig: SessionConfig? = null,
 ) {
     // 转场快照：按会话缓存（LruMap 加帽），跨 AnimatedContent 切换存活，供退出动画读旧内容
     val contentCache = remember { LruMap<String, CachedContent>(contentCacheMax) }
@@ -79,8 +77,6 @@ internal fun ChatScaffoldContent(
         contentCache[currentSid] = CachedContent(uiState.messages, uiState.versions)
     }
 
-    val promptModeViewModel: PromptModeViewModel = koinViewModel()
-    val effectiveConfig by promptModeViewModel.effectiveConfig.collectAsStateWithLifecycle()
     // 任务栏与输入框共用输入区表面配置。
     val composerGlass = remember(composer.hazeState) {
         ComposerGlass(composer.hazeState)

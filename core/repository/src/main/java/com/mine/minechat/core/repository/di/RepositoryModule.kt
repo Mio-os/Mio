@@ -88,6 +88,7 @@ val repositoryModule = module {
         com.mine.minechat.core.repository.SessionPermissionStoreImpl(get())
     }
     single<SessionRepository> { SessionRepositoryImpl(get(), get(), get(), RoomTransactionRunner(get())) }
+    single { com.mine.minechat.core.domain.session.SessionConfigAccess(get(), get()) }
     // 会话分叉/窗口 fork（2026-11-09 派发统一）：侧边栏「创建分支」与子代理派发共用
     single<SessionForkRepository> { SessionForker(get(), get(), get(), get(), RoomTransactionRunner(get())) }
     // 消息修剪后顺手扫子代理孤儿行（sweep 口 = 上面 SessionRepository 的实现）

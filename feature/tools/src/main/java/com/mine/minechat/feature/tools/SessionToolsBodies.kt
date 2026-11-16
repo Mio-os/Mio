@@ -7,11 +7,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.SessionConfig
-import org.koin.androidx.compose.koinViewModel
 
 @Composable
 fun SessionLocalToolsBody(
-    viewModel: SessionLocalToolsViewModel = koinViewModel(),
+    viewModel: SessionLocalToolsViewModel,
     fallbackConfig: SessionConfig? = null,
 ) {
     val config by viewModel.config.collectAsState()

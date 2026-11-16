@@ -28,11 +28,11 @@ MineChat/  (D:\Mine\MineChat)
 │           ├── navigation/            · 导航图 + 转场（路由定义已下沉各 feature/navigation）
 │           │   ├── SelectionRepair.kt · 选中助手自愈：ChatSelection.currentAssistantId 悬空（清库/助手重建）⇒ 一切 effectiveConfig 派生面全 null，本效应观察助手清单并把选中重指到第一个（2026-10-26 工具页空白的根因）
 │           │   ├── AppNavHost.kt · nav3 导航宿主：backStack + entryProvider 聚合（chat/子代理/会话配置整页/会话记忆/assistant/settings/tools/mcp/memory/home/userprofile/深链）；聊天与子代理页接线整页路由回调（SessionConfigRoute/SessionMemoryRoute/ProviderRoute），工具内容 slot 注入 SessionConfigScreen；configFallback = 配置子页首帧兜底快照（配置盒点击瞬间随回调写值，push 前先写）；**slots = DetailSnapshotSlots 详情页首帧兜底快照槽（2026-11-10 全局铺开，见该文件）——settingsEntries/assistantEntries/tavernEntries 三装配同收**；转场空窗手势拦截 = `PredictiveBackHandler(enabled = morphActive)` 等手势流结束再 pop（**必须 `lastOrNull()` 不能 `last()`**：空流时 last 抛 NoSuchElementException 且逃出 CancellationException 捕获 → 主线程 FATAL，2026-11-12 真机切后台回前台复现）
-│           │   ├── AppNavDisplay.kt · NavDisplay 本体（转场 spec + entryDecorators + entryProvider 组装），internal；从 AppNavHost 拆出（守单 .kt 300 行硬门）
+│           │   ├── AppNavDisplay.kt · 装配导航入口与过渡。配置页接收来源路由及同一路由的首帧快照。
 │           │   ├── TextEditorRoute.kt · **通用文本编辑路由**（输入框放大 → 全屏编辑器）：只带可序列化 `sessionId`，真实 `EditorSource` 住 `EditorSessionRegistry`
 │           │   ├── EditorRouteFactory.kt · 跳转入口 `EditorSessionRegistry.editorRouteFor()`：注册源 + 返路由 key，把「生成 id + register」收在一处防漏步
 │           │   ├── EditorSessionNavDecorator.kt · **编辑会话清理装饰器**：用 `NavEntryDecorator.onPop` —— 触发条件 = 已离 Composition **且** 已不在 backStack（宿主被遮挡不清，真正 Pop 才清）；编辑器 Entry → `remove(sessionId)`，宿主 Entry → `removeByHost`
-│           │   ├── SessionToolsSlot.kt · 装配会话工具开关和资源绑定正文。
+│           │   ├── SessionToolsSlot.kt · 以配置路由的会话归属装配工具组开关与资源绑定正文。
 │           │   ├── NavContentKeys.kt · chat↔home 转场键定义与载体分流（2026-10-23 自 AppNavHost 拆出守 300 硬门）：ChatContentKey/HomeContentKey = 空壳 NavEntry 借库自己的 contentKey 缺省表达式（公式再改自动跟走，2026-10-14 事故防复发）+ homePopTo 判定（命中 HomePop 镜像载体否则 Pop + 哨兵日志）
 │           │   ├── DetailSnapshotSlots.kt · 详情首帧快照，以及新建自动化工具子页持有的草稿引用。
 │           │   ├── ProviderNavEntries.kt · 提供商家族 entry 装配（列表 → 详情 → 模型编辑；自 SettingsNavEntries 拆出守 300 硬门，2026-11-10）：onProviderClick/onModelClick 带整对象、先写槽再 push，entry 读槽送 fallback（首帧即终态）
@@ -68,7 +68,9 @@ MineChat/  (D:\Mine\MineChat)
 │               └── file_paths.xml     · 相机拍照临时缓存路径
 │   ├── src/test/java/com/mine/minechat/
 │   │   ├── navigation/            · 提示注入页布局测试（PromptInjectionLayoutFakes + ScreenLayoutTest，既有补登）
-│   │   └── di/                    · **Koin 门禁双闸（2026-11-08）**：KoinGraphVerifyTest（伞模块 verify——伞内清单须与 startKoin 的 modules 完全同源；缺绑定/反射参数无定义静态拦截；extraTypes 白名单 = lambda 现算类型）+ KoinReflectionInjectionGateTest（viewModelOf/singleOf/factoryOf 目标构造带图外默认参拦截——Koin 运行期注入器不认 Kotlin 默认值而 verify 对 optional 放行，本门补该假阴性；实弹验证 = 拿 11-08 CoroutineDispatcher 崩溃靶子回退必红）
+│   │   └── di/                    · Koin 装配验证
+│   │       ├── KoinGraphVerifyTest.kt · 验证应用模块依赖与导航提供的会话归属参数。
+│   │       └── KoinReflectionInjectionGateTest.kt · 检查反射构造及显式工厂中的默认参数装配。
 │   └── src/release/generated/baselineProfiles/ · 真机采集 Baseline Profile（RMX3823/Android 16/API 36，伞任务 :app:generateReleaseBaselineProfile；HRF 29,408 行 3.25MB，旅程 = 冷启动首帧 + 消息列表上滑×2/下滑回尾，includeInStartupProfile=true 故两文件同量；AGP 自动并入 release 的 art profile 合并链、与 src/main 手写种子取并集，再采集 = 重跑任务覆盖更新；装机闸教训 = ddmlib 会话安装可能撞 ColorOS USB 安装确认，先手动 adb install 一次即通）
 │       ├── baseline-prof.txt         · 全量 profile（HSPL/SPL 方法清单：启动 + 滚动热路径）
 │       └── startup-prof.txt          · 启动子集 profile（startup dex 布局优化专用）
@@ -92,7 +94,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ChatLiveGeneration.kt · 在飞生成**表现层注册项** + 叠加（internal 纯函数，JVM 可测；#64 P6 后只剩表现职责）：LiveGeneration（replyId/sessionId/replacedId/swipeGroupId/parts〔事件累积+#10 合并窗〕/assistantId/**modelId〔2026-11-14：本轮实际模型库主键，登记时写一次；消息头按条显模型图标靠它，中途切模型不回溯〕**/**usage+stats〔流式期实时统计 2026-11-11：req 数/token 估算/活体耗时，首个请求发出即有；null = 统计未到占位撑着〕**——**轮相位三旗〔awaitingFirstToken/awaitingRound/flowNode〕已上提内核 KernelLive**，本类不再是状态真相源）+ withLive 幂等叠加三分支（含 replyId 替该条/replacedId 原位替/否则追加；**空占位**——新轮从 register 起叠加空 parts 占位、首 delta 原地长出〔§3.9 首现语义〕；重生成等待期豁免；**modelId 随气泡叠加**——否则流式期先回落当前模型、落库瞬间跳变；usage/stats 随气泡叠加）+ liveFor/isGeneratingFor 按会话判；**门卫边界知情项**：isGenerating 守 UI 发送意图（③ 登记→submit 间最长 60s 压缩窗，内核尚不知情），与 kernel.observe 的 run 真相是两段生命周期
 │   │       │   ├── ChatTimelineWriter.kt · 在飞**表现层**注册表唯一写者 + 落库收尾（internal；#64 P6 起不再记状态账；**T9.3 实现 core:domain TurnPresenter 端口**——core 管道经接口够到本类，register 端口形态三参展开 LiveGeneration）：register/attachSession/updateParts + **updateLiveStats（2026-11-11 流式期实时统计——与 parts 共用 StreamFrameCoalescer 合并窗双槽）**/remove（幂等，clear 防幽灵补写）——**markFirstToken/markRoundAwaiting/updateFlowNode 已删（轮相位上提内核，ChatAgentPorts 经 listener 报 KernelLive）**；persist 两入口收尾三步序即契约（带 stats 任务级统计 + lastUsage 末轮真实 usage）：①落库→→②reload(sessionId)→③摘在飞态（②先于③防空洞帧）；onPersisted = 完成通知唯一判据；scheduleFlush 宿主注入；**deletedSessions 墓碑（markDeleted/isDeleted 落库统一门卫）+ liveTokensFor 供删除按会话取消 + live(token)（令牌维度在飞态：插话送达要在摘除前取本轮所属会话）**
 │   │       │   ├── StreamFrameCoalescer.kt · 流式增量落屏合并窗口（internal）：**双槽帧（2026-11-11）**——窗口内同 key 多次 delta 只留最后一份 parts、实时统计（usage/stats）各写各的槽共一个窗口（统计跳动与内容渲染同节奏，不多付一次重组）、到期尾随补发一次 ⇒ 下游链（withLive 叠加/气泡重组/换肤变换/Markdown 重解析）每帧至多一遍；**补发后帧留在 pending**（只来统计没来内容的窗口带最后已知 parts 落屏——摘掉会让统计帧清空内容槽把气泡闪没）；parts 是全量快照，合并只改「何时写」不改「写什么」，不丢字；⚠ 只在主线程用（HashMap 不加锁）；STREAM_COALESCE_MS = 16L；承重论证详版在类 KDoc
-│   │       │   ├── ChatMessageOps.kt · 消息级操作（internal，宿主协作类）：onSwipeVersion/onDeleteMessage/onEditMessage/onCompressParamsChange/onModelSelect；门卫 = isGenerating 按显示会话判（他会话生成不拦本会话）、协程走宿主 scope（换页不断落库）、重载走显式 reloadCurrent()；压缩/模型写 = #47 分流写（已建会话写快照 / 新聊天态写助手出厂值）；采样写已退役（#70 D11 归模型级）；**思考写入不在此**（模型级，见 ChatModelThinkingOps）
+│   │       │   ├── ChatMessageOps.kt · 处理消息编辑、删除、版本切换及模型选择。模型写入按点击时的会话或助手定位。
 │   │       │   ├── ChatModelThinkingOps.kt · 聊天面板思考档位写口（internal）：读 `selection.currentModelId` → 模型 → provider type，基座 = `model.thinking ?: type.defaultThinking()`；改 selectedIndex 后 `modelRepo.upsert`，等于协议默认归一 null；纯函数 `nextThinkingSelection` 供 JVM 单测；不碰会话/助手
 │   │       │   ├── SessionConfigWrites.kt · 会话快照**写入尺子**（internal 顶层纯函数，JVM 可测）：`SessionConfig.withCompressParams`（两值同快照 = 原实例；否则一次 copy 同写）/ `withCompressModel`（同值原实例、空串解绑）；铁律 = 基座只能会话快照；**思考写入尺子与采样写入尺子已退役**（均归模型级）
 │   │       │   ├── HeadlessTurnRunner.kt · 任意会话无头生成入口（SessionTurnService 实现，**T9.3 内核客户端薄壳**——管线本体已随迁 core:agent/orchestrate/SubagentTurnRunner）：start 只提交 TurnRequest.Subagent 数据（P7；非空闲拒收不排队）；execute 委托 core 管线；cancel = kernel.cancelSession；执行权/排队/取消/恢复归内核
@@ -104,7 +106,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ChatHeaderWatcher.kt · 顶部标题栏订阅（internal，宿主 init 挂 watch，只依赖 _uiState/selection/sessionRepo）：combine 当前会话行流（selectedSessionId flatMapLatest SessionRepository.observeById——重命名只改会话行不碰 selection 流，标题随行热更新）× currentModelId × currentAssistantId（**第三参仅当触发器**：新聊天态切助手靠它兜底重建虚拟开场白）→ 刷 sessionTitle（**只这一行**，副标题撤除，2026-11-01）；顺带把会话级 model_id 同步进选中态；标题由流携来不二次读库；同源附带动作（新聊天态开场白重建）经 onChange 回调挂入
 │   │       │   ├── ChatRegenerator.kt · 重生成消息协作类（internal）：按角色分派——assistant = 同组流式追加新版本 / user = 截断其下子树重发首条；虚拟开场白拦截；目标会话/助手在点击瞬间同步快照；**P7 收官：只交 `TurnRequest.Regenerate` 数据**（构建器做前置校验+分页回补前缀，null=目标失效不提交；「原位替换 vs 删下游重答」由执行体按目标行角色分派，resetAfter/reload/touch/AgentSessionContext/persist 回调全在执行体侧）；在飞态注册（replacedId 原位替换）仍是 UI 侧前置；**2026-11-13：门卫改宿主 `isSessionBusy` 单一判据（内核态 ∪ 表现在飞）**
 │   │       │   ├── ChatSendCoordinator.kt · 点发送动作链（internal）：**门卫 = 宿主 `isSessionBusy` 单一判据（2026-11-13：内核态 ∪ 表现在飞令牌——旧判据只看 _live，插话段切换摘/登记令牌的瞬窗假阴性会双发造兄弟行）** + 无助手同步门卫 →点击瞬间快照助手与历史→登记在飞（先于任何 suspend）→乐观上屏→构建器内校验助手未变且仍存在（失效撤回乐观气泡+恢复草稿附件+Snackbar）→建/收养会话→发送前压缩（排落库前；真压过 appendUser 后补 reload）→NonCancellable 落库用户消息→选中会话→**⑦ 只交 `TurnRequest.Send` 数据**（replyId/persistedUserId/promptHistory/assistantId 全是提交前事实；P7 收官：FREE/FLOW 分派与生成本体在内核装配的 ChatTurnExecutor，UI 不再持有执行逻辑；取消态 isActive=false ⇒ 不提交=「消息已发出、回复已停止」）；**生成中分支按 fromDraft 分流——草稿版排队自清、重投递版排那条不动草稿，被拦下无损回排；sendRedirect 已随 2026-11-13 单队列改造退役（内核驱动器收口即续跑，不经宿主重发）**；时序契约在 KDoc
-│   │       │   ├── ChatCompressor.kt · 压缩聊天侧 UI 壳（判定与执行已下沉 core:agent/orchestrate/ContextBudgetImpl，T9.2）：手动/自动两档共用一份 core 决策（compressNow/forSend 只差 Trigger），本壳只映射回音——Skip 文案/失败降级提示/手动成功轻提示全在此，core 只带原因不带文案；forSend 不抛异常（失败/超时返原链发送零阻塞，仅透传取消）；compressNow 空会话/生成中当场拒；Skip 与失败只手动档出声；详版 → design/功能/自动压缩/方案.md
+│   │       │   ├── ChatCompressor.kt · 发送前自动压缩与按来源会话 ID 执行的手动压缩，共用 ContextBudget 并反馈结果。
 │   │       │   ├── ChatGreetingSeeder.kt · 开场白播种协作类（internal，懒播种两段式的 feature 侧：竞态编排 + UI 投影 + 预热）：新聊态虚拟开场白气泡（vg 稳定 id、可滑切/改/删不落库）+ 代际令牌防串台 + 等皮/预热时序（治A 双跳/治C 稳定 id/第四装载点/夜十四宏指纹等待链）；域规则半段（候选裁决/逐条独立宏解析 Default/守卫落库）= core:domain GreetingSeeder、预览态（版本文本+当前位）= GreetingPreview 值对象；铁律只在新会话创建瞬间写：切进已有会话清 pending + hasAnyMessage 空检 + 助手一致性校验三道闸
 │   │       │   ├── ChatDisplayScripts.kt · 显示端正则脚本流（方案 B 收集面；**#47 快照制·零引用**：开关/引用/模式全读会话 config，经 `PromptRouteResolver.effectiveConfig`〔config 缺 = 哨兵回退助手当前值一次；助手仅回退用〕）→ flatMapLatest 三路 Room Flow（助手私有受 **cfg.regexEnabled** 门控/**预设内建仅 PRESET 且 cfg.presetId 可解析才收集**——SIMPLE 下绑定不消费、显示端同不跑，防两侧口径漂移/引用全局按 **cfg.referencedRegexScriptIds** 序跳过缺失）→脚本/开关/换绑/改模式/config 任一变化即时重发→渲染端即时换肤；只喂显示通道，prompt 管线不消费
 │   │       │   ├── ChatProgrammaticTurns.kt · 程序化一轮提交入口（T1.6；**T9.3 管道本体已随迁 core:agent/orchestrate/SendTurnPipeline，本类只剩 submit**）：定时/后台作业/子代理/goal 统一入口——`submit` 只交 `TurnRequest.Send` 数据（空文本/空会话 false 未提交；受理即返回，不代表成功）；执行体经分派层落 core 管道（runSend）；appendUser 落 source=RunSource.name.lowercase()（谁叫醒的随消息落库）
@@ -117,15 +119,15 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── KernelEventProjection.kt · **内容投影层（#10 投影层——勿与 #64 P6 里程碑撞名）**：订阅 kernel.events → PartsSnapshot/LiveStats 到达时**按内核在飞锚（KernelLive.replyId）精确对号** writer 在飞态并更新 parts（2026-11-13 修「取首条画错气泡」：多令牌并存时 A 轮产出不再画进 B 轮气泡——「插话在跑」幻觉层；锚缺席回退会话首条）+ TurnFailed → Snackbar；**NodeStarted 不在此消费（节点进度住内核 KernelLive.flowNode，UI 从 kernel.liveFor 派生）**；宿主 wireKernelFacade 挂载
 │   │       │   ├── ObservedTurnLive.kt · **外派轮观察面（2026-11-13；「子代理页看不到派发轮实时流」的读侧修复）**：本页显示会话的轮可能由**另一个内核**执行（父代理 agent_run 经 HeadlessTurnRunner → app 单例内核），页面自建作用域内核只负责页内发送 ⇒ 「谁发起」≠「谁显示」。本类订阅那个内核的 events / observe / liveFor：TurnStarted 立空占位（首现 = 占位已在）+ 重读时间线（user 行此刻已落库）；PartsSnapshot/LiveStats 经 StreamFrameCoalescer 16ms 合帧落屏（合成气泡 id `observed-<sid>`——外派轮内核锚恒 null）；离开 RUNNING 即丢待补发 + 摘气泡 + 重读时间线（终局行已落库；合成 id ≠ DB 真行 id ⇒ 先摘后读，避免一帧重复气泡）；cancel = 对那个内核 cancelSessionAndHold（页面「停止」不再是死键；**2026-11-14 C1：走挂起版——停止后待发队列不自动续跑，用户再动作显式继续**）。零持久化、不进 writer `_live`（发送门卫与通知语义仍归发起方宿主）
 │   │       │   ├── AgentEventWiring.kt · 事件喂回接线（T6/T1.6）：AgentEventBus → 2s 合并窗口 → `ChatProgrammaticTurns.submit(source=JOB|SUBAGENT)`；不再按「当前会话可见/空闲」分流，也不再落 dangling user 行；**2026-11-14 E3：消费协程移 Dispatchers.Default——主线程拥挤（滚动/重组高峰）不再威胁 16 格缓冲（kernel.submit 是 synchronized，线程安全）**
-│   │       │   ├── ChatWorkspaceRebinder.kt · 停止相关运行后写入会话工作区绑定或工作目录
+│   │       │   ├── ChatWorkspaceRebinder.kt · 在应用内核与相关子会话宿主内核停止在飞轮次，再写工作区绑定或目录。
 │   │       │   ├── AutomationDeliverWiring.kt · 自动化 Deliver 轨投递接线：收 AutomationDeliverBus.requests → `programmatic.submit(source=SCHEDULE)`；prompt 已由编排器框定 `[自动化]` 前缀
-│   │       │   ├── ChatScreen.kt · 聊天页（导航页壳）：ChatViewModel 门面 + ChatWiring 懒启动 + buildComposerBindings 聚合 + 抽屉/列表/输入栏；**2026-11-13 抽屉打开（菜单钮/左缘手势皆覆盖，snapshotFlow(targetValue)）即收键盘（焦点保留，点输入框照常唤起）**；配置盒/记忆整页路由经回调上行（app 壳接线 SessionConfigRoute/SessionMemoryRoute）；**A2uiActionMount（M2）：A2uiActionBus → viewModel.onA2uiAction 消费挂载点（与 AskUserMount 同区）**
-│   │       │   ├── SessionConfigScreen.kt · 会话配置页宿主，提供工具、绑定、执行模式和压缩四个子页。
-│   │       │   ├── SubagentChatScreen.kt · 子代理会话页：与主聊天同一页面壳（ChatScreen 全套复用），差异只在入口与页面作用域选中态/宿主（ChatScopedHostFactory 按会话建）；整页路由回调由 app 注入；**2026-11-13：进场 LaunchedEffect 补读一次时间线（host.reloadDisplayed）——宿主进程级缓存，外派轮落库后重进本页否则仍是旧快照**
-│   │       │   ├── ChatScopedHostFactory.kt · 按子会话缓存创建页面作用域 ChatGenerationHost（子代理页专用；不抢全局选中）：build 走 Koin 单例复用生成管线，mcpServerRepo（#67）+ automationEvents（2026-11-09 D1）Lazy 同六件套口径；**T9.4 起自建独立内核实例（createTurnKernel）——作用域各持内核是既有语义，执行体接线互不覆写主宿主**；**2026-11-13 起在本厂建 `ObservedTurnLive` 注入宿主（kernel = app 单例内核 + sessionId = 本子会话 + 收口回调 = 宿主 `sessions.reload`）——页面才能看到父代理派发的在飞轮：逐字/相位/步进/停止；页内发送仍走自建内核，二者互不覆写**
+│   │       │   ├── ChatScreen.kt · 聊天页入口，收集交互状态并挂载消息、输入、工具回交与配置。配置回调携带显示会话 ID。
+│   │       │   ├── SessionConfigScreen.kt · 按路由归属装配工具、绑定、执行模式和压缩页。
+│   │       │   ├── SubagentChatScreen.kt · 复用 ChatScreen，以子会话 ID 创建作用域选中态和宿主，进场刷新时间线。
+│   │       │   ├── ChatScopedHostFactory.kt · 按会话缓存子会话宿主和选中态，接上独立内核和外派运行观察面。
 │   │       │   ├── ScopedChatSelection.kt · 子代理页选中态存储（internal）：SelectionStore 内存实现，模型/助手/会话三指针只回灌本页、不落盘不碰全局；ChatSelection 构造后即固定在该子代理会话
 │   │       │   ├── SubagentSettlementHook.kt · 普通聊天链路落库后的子代理结算（internal 顶层函数）：ChatGenerationHost 共用主生成链路时，persistReply 后按会话 sessionType=SUBAGENT + parentSessionId 投 SubagentSettlement（只回直接父级、只带最终正文）
-│   │       │   ├── ChatScreenData.kt · 页面级数据接线：buildComposerBindings 把 VM+仓库聚成 ComposerBindings（模型名/思考档/上下文环/sessionId/模型 chip 候选与选中/整页路由回调）+ rememberChatSnackbar 提示条
+│   │       │   ├── ChatScreenData.kt · 装配聊天展示数据、会话配置订阅、输入栏回调和全局提示条。
 │   │       │   ├── ChatDrawer.kt    · 侧栏：切换助手/会话日期分组/多选标题栏/底置 置顶·删除（多选态）或日昼时钟卡（常态，active = 开闸 tick）；底部用户区住 home 设置页签，档案页唯一入口在那；置顶/删在 launch 前同步快照 ids/allPinned（协程内晚读恒空集）；滚动位经 drawerVM 普通字段透传 + onScrolled 回写（400ms 尾去抖落盘）；头部槽 DrawerHeaderSlot、多选操作栏 DrawerMultiSelectFooter（接线由下注入）
 │   │       │   ├── ChatDrawerViewModel.kt · 会话列表 VM：observeByAssistant→分组 SessionListItem 三型 + 置顶头唯一守卫（一次性旗标——SQL 序交错双置顶头 = Lazy 重复 key 崩溃）+ 滚动寄存 drawerScrollIndex/Offset（⚠ 刻意普通字段非 State，防每滚动帧全树重组）；初值构造时同步读 ChatViewStateStore；写走 onDrawerScrolled（同值早退 + 400ms 尾去抖）、onCleared apply() 兜底 + **deleteSession/deleteSessions 转发 SessionDeletion（UI 不再直调仓储，2026-10-31）**
 │   │       │   ├── SessionListItem.kt     · 会话列表项 sealed interface（PinnedHeader/DateHeader/Item）+ key/contentTypeTag 两属性收口：key 唯一性可证（行 = session.id、头 = hdr- 前缀，两类永不碰撞），contentType 按渲染形态分类（组头/会话行不共享槽池）
@@ -177,8 +179,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ChatAttachmentEntries.kt · 输入栏两个写入口实现（自 ChatGenerationHost 拆出守 300 硬门）：`onAddPastedText`（>5 万字符 → `savePastedText` 落盘为 Document 附件、**静默零提示**〔chip 即回执〕，仅写盘失败出声）、`onRemoveAttachment`（摘 chip + **引用守卫**〔#84：`messageRepo.isAttachmentReferenced` 有引用只摘 chip 不删文件——复用附件可能仍被历史行引用；新鲜导入无引用照删〕）
 │   │       │   │   ├── ComposerBindings.kt · 输入栏接线数据包（回调/状态聚合）：附件/草稿/取消/思考档位/模型 chip（chatModels+currentModelId+onModelSelect）/sessionId/整页路由四路（onOpenSessionConfig 携点击瞬间生效快照——配置子页首帧兜底）+ 会话记忆（onOpenSessionMemory）/语音（子代理导航已迁顶栏链 #70 R2；压缩回调链已迁 SessionConfigScreen 直连宿主；模型管理尾行已随菜单改版删除）；**LocalComposerGlass**（ComposerGlass = hazeState；ChatScaffoldContent 注入、输入区悬浮卡消费；玻璃偏好走 LocalSurfaceEngine 不在此包）
 │   │       │   │   ├── ContextRing.kt       · 胶囊外沿上下文环（2026-10-25 自发送按钮迁出）：ContextRingData（输入/输出/窗口）+ contextRingSweep 角度夹取（合计 ≥100% 先保输入、输出吃剩余）+ ContextRingState/rememberContextRingState（两扫角 Animatable，值只在 draw 阶段读 ⇒ 扫弧只重绘）+ drawPillContextRing（在 1dp 缝正中按周长填「已用」段，无轨道、12 点起顺时针、平头；null = 不画）+ pillRingStrip（比例→体育场形周长分段：顶边右半/右半圆/底边/左半圆/顶边左半，inline 回调零分配，契约测试入口）
-│   │       │   │   ├── PromptModeViewModel.kt · 注入 sheet VM（#47 快照制）：**effectiveConfig 生效流**（`PromptRouteResolver.effectiveConfig`：会话快照优先/新聊天态回退助手当前值——配置面板四块值源与 sheet 共用）+ presets 头候选流 + **分流写**（select 模式键/selectPreset 绑定键：已建会话 = `updateConfig` 快照上改，新聊天态 = 直写助手出厂值）；A3 会话级换预设数据面
-│   │       │   │   ├── RunModeViewModel.kt · 执行模式页 VM（#65 M0）：effectiveConfig + flows 候选流 + 分流写（select 只写 runMode / selectFlow·clearFlow 只写 flowId——**两键互不推导，D5 铁律**；分流同注入页：已建会话改快照/新聊天态折回助手出厂值）
+│   │       │   │   ├── SessionConfigViewModel.kt · 提供绑定与流程候选，按指定会话归属写入模式、绑定及压缩参数。
 │   │       │   │   ├── RunModeDetailPage.kt · 执行模式页内容体（整页化：RunModeDetailBody——执行模式双档弹窗 + 流程图选择弹窗〔空候选引导去设置〕；死引用标「流程图已被删除」可见；长按解绑；宿主 = SessionConfigScreen）
 │   │       │   │   ├── ComposerTaskBar.kt · 会话任务小块横排、互斥展开及读状态接线
 │   │       │   │   ├── QueueDetails.kt · 待发送和已确认插话的正文、附件摘要与现有操作
@@ -349,7 +350,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── VoiceTranscriber.kt · 识别依赖面（fun interface）：只 `transcribe(profile, audio, fileName, language)`。收窄的唯一目的 = 状态机可纯 JVM 测（SpeechService 是 final class 且兼管 TTS/ASR）；生产实现 = `SpeechService.transcribe` 的 object 表达式（⚠ suspend SAM 不能用 lambda 简写）
 │   │       │   │   └── VoiceInputWiring.kt · UI 接线（`rememberVoiceInputWiring`）：RECORD_AUDIO 运行时申请 + 错误文案转全局 Snackbar；**授权成功不自动开录**，只提示「请再长按一次」（弹框期间手指大概率已抬，自动开录会录到「放下手机」片段且**松手事件已错过 ⇒ 录音永不停止**）；返 `VoiceInputWiring(state, amplitude, onLongPressStart, onLongPressEnd)` 喂 ComposerBindings（state/amplitude = 胶囊波形的驱动流）
 │   │       │   ├── navigation/ChatRoute.kt · @Serializable NavKey：ChatRoute（启动路由）+ SubagentChatRoute(subagentId)〔子代理会话只读页，2026-10-22〕
-│   │       │   ├── navigation/SessionConfigRoute.kt · @Serializable：SessionConfigTarget 枚举（Tools/Inject/RunMode/Compress）+ SessionConfigRoute(target)〔配置盒整页路由，2026-11-05〕
+│   │       │   ├── navigation/SessionConfigRoute.kt · 会话配置页种类与来源会话归属的可序列化路由。
 │   │       │   ├── ChatSessionNavigator.kt · 通知点击深链的消费端（public，Koin 单例）：open(sessionId) = 会话不存在则静默忽略（返回 false），否则 selectSessionInAssistant(assistantId, sessionId) 原子写（归属与选中同次落盘）；SCHEME/HOST 常量 + sessionUri(sid) 工厂与通知端 contentIntent、app 壳 intent-filter 三处共用同一字面量；属业务规则 ⇒ 放 feature 不放 app
 │   │       │   └── di/ChatModule.kt · chat feature 装配：SessionTaskResolver（#81 T9.1：SessionTaskResolverImpl 单例，执行体/程序化轮/子代理共用）+ ContextBudget（#81 T9.2：ContextBudgetImpl 单例，引擎 = ContextCompressor::compress 注入）+ SubagentTurnRunner（#81 T9.3：core 子代理管线单例）+ KernelUiWiring（#81 T9.4：外部面接线钩——ensureWired 拉起主宿主返回已接线内核，冷调可用性与旧形态一致）/ChatPromptAssembler（**+skillRepo 第七参 = {{skill}} 技能目录宏取值源，#72 M6 L1**）/SessionRecorder（session-log）/GoalAccess（内核 app 单例直取）/HeadlessTurnRunner（内核客户端薄壳 = 接线钩内核 + core 管线）/ChatGenerationHost（进程级宿主，taskResolver + contextBudget + turnKernel[app 单例] 注入）/ChatScopedHostFactory/SessionDeletion/各 sheet VM；**A2uiActionBus 单例（M2：卡片交互总线）+ A2uiCardHostRegistry 单例（M2.1：宿主寄存表 LRU 32）**
 │   │       ├── assets/richcontent/ · 富内容 ③ 壳资产（WebViewAssetLoader 加载，D9）：壳域 appassets 自写页与离线包 + **`vendor/` 本地资产**（治「拦网后卡片依赖链断裂、内容全空」；溯源登记 feature/chat/NOTICE.md，Google Fonts 刻意不本地化）
@@ -369,7 +370,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── FlowExecutionIsolationTest.kt · 主节点终局隔离、正文显示与累计用量测试。
 │   │   │       ├── FinalPartsTest.kt          · 收尾归一单测（6 例）：全空·纯空白返回空列表（不再落「（空回复）」兜底）/ 正常正文原样保留 / 思考段未结束补结束时间 / 工具执行中态去除 / **markInterruptedTools 执行中行写标记且已完成行不动（B1，2026-11-14）** / **标记后接 finalParts 不再产出空结果工具行（B1）**
 │   │   │       ├── ToolSelectionTest.kt · 生成配置解析单测（#67 终版 7 例）：本地组勾选解析四态（快照优先 / scope 优先 / 回退助手 / 空快照显式全关）+ 模型解析三态
-│   │   │       ├── SessionConfigWritesTest.kt · 会话快照写入尺子单测（4 例）：压缩两值同写/同值原实例返回/只改一项另一项保留/空串解绑（采样两例已随键退役 #70 D11）
+│   │   │       ├── SessionConfigWritesTest.kt · 验证配置路由保留来源 ID，以及压缩参数与模型的变换行为。
 │   │   │       ├── ChatModelThinkingOpsTest.kt · 模型思考档位写口单测（5 例）：未配置点默认档归一 null / 未配置点高档写出协议默认高档 / 自定义模板只改选中位 / 自定义模板选回默认档不归一 / 越界钳到最后一档
 │   │   │       ├── AppendToolImagesTest.kt   · 工具回媒体追加单测（2 例，2026-10-18 图片生成 D6）：带图按序追加 Image part 落工具行后 / 空列表零变化（普通工具结果现行为不动）
 │   │   │       ├── LruMapTest.kt              · LRU 单测（4 例）：满容淘汰最久未用 / get 触碰刷新热度免于淘汰 / 重写已有键不增容量并刷新热度 / 容量 1 只留最近写入
@@ -619,7 +620,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── LocalToolsDetailViewModel.kt · 工具集详情 VM：load(groupId) 载入 → 防抖写覆盖描述（300ms；D7 禁用/常驻两开关已于 2026-11-10 退役，构造只剩 catalog + descriptionRepo）
 │           │   ├── AssistantLocalToolsScreen.kt · 助手工具开关页。
 │           │   ├── AssistantLocalToolsViewModel.kt · 读写助手默认常驻工具组。
-│           │   ├── SessionLocalToolsViewModel.kt · 读写会话工具组与资源绑定，处理工作区目录及项目来源。
+│           │   ├── SessionLocalToolsViewModel.kt · 按路由归属读写工具组与资源绑定，处理工作区目录和项目来源。
 │           │   ├── SessionToolsBodies.kt · 会话工具配置正文，仅渲染共享工具开关。
 │           │   ├── SessionToolBindings.kt · 会话资源绑定、工作目录和项目来源正文。
 │           │   ├── AssistantToolBindings.kt · 助手的默认资源绑定正文。
@@ -1261,6 +1262,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── SessionRuntime.kt · 工具执行时的会话事实（resolveSessionRuntime）：sessionId 显式入参（调用方传 ToolCallContext.sessionId），空/缺回退 ChatSelection.selectedSessionId；按 session.assistantId 取助手，config 缺快照才 SessionConfig.of(assistant)；供 KnowledgeTool / WorkEnvToolContext / ImageGenTool 统一读会话配置，不读全局选中
 │   │   │   │   ├── SubagentSettlement.kt · 子代理终局 → 直接父级 AgentEvent（source=SUBAGENT）：完成/停止/失败都投；完成与停止带报告帧，空停止/空完成转 FAILED；只带最终正文，思考与工具过程不跨层
 │   │   │   │   ├── ConversationMemoryOwner.kt · 沿父子关系解析共享记忆归属，识别全局沉淀。
+│   │   │   │   ├── SessionConfigAccess.kt · 提供明确归属的会话配置读写，缺快照时读取所属助手。
 │   │   │   │   ├── SessionTaskResolver.kt · 会话任务解析口（#81 服务化 T9.1）：resolve(sessionId, assistantId?) → SessionResolution（Resolved{session, assistant} / Failed{SESSION_MISSING·ASSISTANT_MISSING}）；显式 assistantId 优先、缺省回退会话归属；模型链/生效配置/历史刻意不在本口（各消费方哨兵语义各异，管道合一时收口）；实现 = core:agent/orchestrate/SessionTaskResolverImpl
 │   │   │   │   ├── ContextBudget.kt · 上下文压缩决策口（#81 服务化 T9.2）：fold(assistant, sessionId, chain, trigger, pendingInput) → BudgetOutcome（Compressed{chain, foldedCount} / Skipped{reason?—null=静默} / Failed{reason?}）；绝不抛（取消除外），Skip/失败 ⇒ 原链照发；门禁全在 CompressionPlanner.decide；实现 = core:agent/orchestrate/ContextBudgetImpl
 │   │   │   │   ├── TurnPresenter.kt · 轮次表现层端口（#81 服务化 T9.3）：core 管道对 UI 的唯一缝——register（在飞气泡登记）/ persistReply / persistRegenerate（落库+表现层扇出）/ remove（幂等摘除）；实现 = feature:chat ChatTimelineWriter；流式内容不经本口（走 kernel.events）
@@ -1373,7 +1375,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── java/com/mine/minechat/core/domain/
 │   │       │   ├── workspace/
 │   │       │   │   └── WorkspacePromptTest.kt · 验证显式宏、去重、目录作用域和权限失效
-│   │       │   ├── ChatSelectionTest.kt · restoreAssistant 让位三态判据契约单测 5 例（fake SelectionStore/SessionRepository，runBlocking；2026-10-15 根治首启空助手卡死）：空指针在会话操作后仍必灌（首启卡死回归用例）/ 预填猜测可被权威值纠偏（镜像漂移修正）/ 用户显式切换后不被盘上旧值覆盖 / 切回预填同值后不被旧盘值顶掉 / 深链确定意图不被覆盖
+│   │       │   ├── ChatSelectionTest.kt · 验证选中指针、工作区草稿及来源会话配置的隔离和快照缺行回退。
 │   │       │   ├── tool/
 │   │       │   │   ├── SubagentLiveBusTest.kt · 实时总线 4 例（修一/修三 2026-10-22）：思考段起点只记首 delta / 工具行起跑与结果两态 / 步边界快照替换清缓冲与工具行 / markEnded 清槽退出运行集
 │   │       │   │   ├── TodoListStoreTest.kt · 清单读写、会话隔离、完成期限与恢复测试

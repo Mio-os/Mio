@@ -47,6 +47,8 @@ internal class ObservedTurnLive(
     // 轮相位 / 节点 / 重试：直接取那个内核的在飞态（KernelLive 是相位唯一真相）
     val kernelLive: StateFlow<KernelLive?> = kernel.liveFor(sessionId)
 
+    fun isGenerating(id: String): Boolean = id == sessionId && kernel.observe(id).value.state == SessionState.RUNNING
+
     // 落屏合并窗口：与主聊天同口径（~1 帧），逐字流式不逐 token 重组
     private val coalescer = StreamFrameCoalescer(
         scheduleFlush = { block -> scope.launch { delay(STREAM_COALESCE_MS); block() } },

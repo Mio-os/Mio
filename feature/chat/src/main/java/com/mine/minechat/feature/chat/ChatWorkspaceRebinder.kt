@@ -15,6 +15,7 @@ internal class ChatWorkspaceRebinder(
     private val sessions: SessionRepository,
     private val assistants: AssistantRepository,
     private val workEnvs: WorkEnvRepository,
+    private val scopedHosts: ChatScopedHostFactory,
 ) : WorkspaceRebinder {
     override suspend fun bind(sessionId: String, workspaceId: String, projectContext: Boolean) {
         val session = sessions.getById(sessionId) ?: return
@@ -58,7 +59,12 @@ internal class ChatWorkspaceRebinder(
         }
         kernel.reconfigureSessions(level) {
             val children = level.flatMap { parent -> sessions.observeChildren(parent).first().map { it.id } }.toSet()
-            stopTree(children, change)
+            val onHeld: suspend () -> Unit = { stopTree(children, change) }
+            val scopedReconfiguration = level.toList().foldRight(onHeld) { id, next ->
+                val scoped = scopedHosts.find(id)?.turnKernel
+                if (scoped == null) next else ({ scoped.reconfigureSessions(setOf(id), next) })
+            }
+            scopedReconfiguration()
         }
     }
 }

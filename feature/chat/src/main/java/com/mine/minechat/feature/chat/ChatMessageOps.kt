@@ -6,7 +6,6 @@ import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.model.ChatRole
-import com.mine.minechat.core.model.SessionConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -74,46 +73,16 @@ internal class ChatMessageOps(
     // 两支都同步一次选中态（显示/解析用的当前值，不是真相源）。
     fun onModelSelect(modelId: String) {
         if (modelId.isBlank()) return
+        val sid = uiState.value.sessionId ?: selection.selectedSessionId.value
+        val assistantId = selection.currentAssistantId.value
         selection.selectModel(modelId)
         scope.launch {
-            val a = assistantRepo.getById(selection.currentAssistantId.value) ?: return@launch
-            val sid = uiState.value.sessionId
             if (sid.isNullOrBlank()) {
+                val a = assistantRepo.getById(assistantId) ?: return@launch
                 if (a.modelId != modelId) assistantRepo.upsert(a.copy(modelId = modelId))
             } else {
                 val session = sessionRepo.getById(sid) ?: return@launch
-                if (session.modelId != modelId) sessionRepo.upsert(session.copy(modelId = modelId))
-            }
-        }
-    }
-
-    // 配置栏「上下文压缩」两输入框分流写：已建会话 = 写 config 快照；新聊天态 = 直写助手；一次 copy 同写两值。
-    // 同值判据只比会话快照（比助手出厂值会吞掉「改回与助手相同值」的写）。
-    fun onCompressParamsChange(ratio: Int, keepPercent: Int) {
-        scope.launch {
-            val a = assistantRepo.getById(selection.currentAssistantId.value) ?: return@launch
-            val sid = uiState.value.sessionId
-            if (sid.isNullOrBlank()) {
-                if (ratio != a.compressRatio || keepPercent != a.compressKeepPercent) {
-                    assistantRepo.upsert(a.copy(compressRatio = ratio, compressKeepPercent = keepPercent))
-                }
-            } else {
-                sessionRepo.updateConfig(sid) { c ->
-                    (c ?: SessionConfig.of(a)).withCompressParams(ratio, keepPercent)
-                }
-            }
-        }
-    }
-
-    // 配置栏「压缩模型」分流写：已建会话 = 写 config 快照；新聊天态 = 直写助手出厂值；空串 = 解绑（回落聊天模型）。
-    fun onCompressModelChange(modelId: String) {
-        scope.launch {
-            val a = assistantRepo.getById(selection.currentAssistantId.value) ?: return@launch
-            val sid = uiState.value.sessionId
-            if (sid.isNullOrBlank()) {
-                if (modelId != a.compressModelId) assistantRepo.upsert(a.copy(compressModelId = modelId))
-            } else {
-                sessionRepo.updateConfig(sid) { c -> (c ?: SessionConfig.of(a)).withCompressModel(modelId) }
+                if (session.modelId != modelId) sessionRepo.upsert(session.copy(modelId = modelId, config = null))
             }
         }
     }

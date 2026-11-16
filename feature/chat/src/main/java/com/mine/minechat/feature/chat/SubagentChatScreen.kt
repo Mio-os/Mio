@@ -17,7 +17,9 @@ import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.RegexRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.model.ChatSession
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.StartupSnapshot
+import com.mine.minechat.feature.chat.navigation.SessionConfigRoute
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -28,7 +30,7 @@ fun SubagentChatScreen(
     onBack: () -> Unit,
     onHomeClick: () -> Unit = {},
     // 配置盒整页路由 / 会话记忆整页路由（app 壳接线）；快照 = 点击瞬间生效配置（首帧兜底）
-    onOpenSessionConfig: (com.mine.minechat.feature.chat.navigation.SessionConfigTarget, com.mine.minechat.core.model.SessionConfig?) -> Unit = { _, _ -> },
+    onOpenSessionConfig: (SessionConfigRoute, SessionConfig?) -> Unit = { _, _ -> },
     onOpenSessionMemory: (String) -> Unit = {},
     onOpenSessionAutomation: ((String) -> Unit)? = null,
     onOpenSubagent: (String) -> Unit = {},
@@ -97,10 +99,6 @@ fun SubagentChatScreen(
         onNewChatClick = {
             globalSelection.clearSession()
             onBack()
-        },
-        onModelSelect = { id ->
-            activeSelection.selectModel(id)
-            scope.launch { sessions.upsert(current.copy(modelId = id)) }
         },
     )
 }

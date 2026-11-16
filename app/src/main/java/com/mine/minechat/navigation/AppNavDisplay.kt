@@ -77,7 +77,11 @@ internal fun AppNavDisplay(
     // 全部 5 个写点每处都先写值再动栈，转场首帧才拿到正确判定
     val zoomNav = remember { mutableStateOf(false) }
     // 配置子页首帧兜底快照：配置盒点击瞬间由 chat 侧送入（同一份 effectiveConfig），push 前先写值
-    val configFallback = remember { mutableStateOf<SessionConfig?>(null) }
+    val configFallback = remember { mutableStateOf<Pair<SessionConfigRoute, SessionConfig?>?>(null) }
+    val openSessionConfig: (SessionConfigRoute, SessionConfig?) -> Unit = { route, snapshot ->
+        configFallback.value = route to snapshot
+        backStack.add(route)
+    }
     // 详情页首帧兜底快照槽（全局铺开，2026-11-10）：各列表点击先写值再 push，entry 读值送屏
     val slots = remember { DetailSnapshotSlots() }
     val navigator: ChatSessionNavigator = koinInject()
@@ -152,10 +156,7 @@ internal fun AppNavDisplay(
                             }
                         },
                         // 配置盒整页路由（chat 家族）+ 会话记忆（memory）
-                        onOpenSessionConfig = { target, snapshot ->
-                            configFallback.value = snapshot
-                            backStack.add(SessionConfigRoute(target))
-                        },
+                        onOpenSessionConfig = openSessionConfig,
                         onOpenSessionMemory = openSessionMemory,
                         onOpenSessionAutomation = openSessionAutomation,
                         onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
@@ -176,10 +177,7 @@ internal fun AppNavDisplay(
                             backStack.add(HomeRoute)
                         }
                     },
-                    onOpenSessionConfig = { target, snapshot ->
-                        configFallback.value = snapshot
-                        backStack.add(SessionConfigRoute(target))
-                    },
+                    onOpenSessionConfig = openSessionConfig,
                     onOpenSessionMemory = openSessionMemory,
                     onOpenSessionAutomation = openSessionAutomation,
                     onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
@@ -188,10 +186,10 @@ internal fun AppNavDisplay(
             // 会话配置整页：工具内容经 slot 注入（工具正文住 feature:tools）
             entry<SessionConfigRoute> { key ->
                 SessionConfigScreen(
-                    target = key.target,
-                    toolsContent = rememberSessionToolsSlot(),
-                    resourceBindings = rememberSessionResourceBindingsSlot(),
-                    fallbackConfig = configFallback.value,
+                    route = key,
+                    toolsContent = rememberSessionToolsSlot(key.owner),
+                    resourceBindings = rememberSessionResourceBindingsSlot(key.owner),
+                    fallbackConfig = configFallback.value?.takeIf { it.first == key }?.second,
                     onBack = { backStack.removeLastOrNull() },
                 )
             }

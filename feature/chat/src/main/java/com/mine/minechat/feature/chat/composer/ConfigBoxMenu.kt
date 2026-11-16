@@ -32,7 +32,6 @@ import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.navigation.SessionConfigTarget
 import dev.chrisbanes.haze.HazeState
-import org.koin.androidx.compose.koinViewModel
 
 // 配置盒二级盒：思考档位 / 执行模式（null = 主菜单）。
 private enum class ConfigBoxPage { Thinking, RunMode, Permission }
@@ -48,14 +47,13 @@ internal fun ChatSessionConfigAction(
     button: @Composable (onClick: () -> Unit) -> Unit,
 ) {
     val menu = rememberAppPopoverState()
-    val runModeViewModel: RunModeViewModel = koinViewModel()
     ConfigBoxMenus(
         open = menu.expanded,
         onDismiss = menu::dismiss,
         thinking = bindings.thinking,
         config = effectiveConfig,
         onThinkingLevelSelect = bindings.onThinkingLevelSelect,
-        onRunModeSelect = runModeViewModel::select,
+        onRunModeSelect = bindings.onRunModeSelect,
         permissions = bindings.permissions,
         onToolsClick = { bindings.onOpenSessionConfig(SessionConfigTarget.Tools, effectiveConfig) },
         onMemoryClick = { bindings.onOpenSessionMemory(bindings.sessionId) },

@@ -129,13 +129,7 @@ class ChatViewModel internal constructor(
     // 思考档位切换：写当前模型的 `thinking_config`（会话/助手不持有副本）。
     fun onThinkingLevelSelect(index: Int) = host.onThinkingLevelSelect(index)
 
-    fun onCompressParamsChange(ratio: Int, keepPercent: Int) =
-        host.onCompressParamsChange(ratio, keepPercent)
-
-    // 压缩模型直切（配置弹窗「模型」分区）：空串 = 解绑（回落聊天模型）。
-    fun onCompressModelChange(modelId: String) = host.onCompressModelChange(modelId)
-
-    fun onCompressNow() = host.onCompressNow()
+    fun onCompressNow(sessionId: String?) = host.onCompressNow(sessionId)
 
     fun onSessionSelect(id: String) = host.onSessionSelect(id)
 

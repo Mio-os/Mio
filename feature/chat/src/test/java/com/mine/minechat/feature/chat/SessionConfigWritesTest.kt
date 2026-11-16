@@ -1,12 +1,23 @@
 package com.mine.minechat.feature.chat
 
+import com.mine.minechat.core.domain.session.SessionConfigOwner
 import com.mine.minechat.core.model.SessionConfig
+import com.mine.minechat.feature.chat.navigation.SessionConfigRoute
+import com.mine.minechat.feature.chat.navigation.SessionConfigTarget
+import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Test
 
 // 会话快照写入尺子单测（压缩 / 采样）：同值判据与写回基座只认传入的那一份 config。
 class SessionConfigWritesTest {
+
+    @Test
+    fun `配置路由往返序列化保留子会话身份`() {
+        val route = SessionConfigRoute(SessionConfigTarget.Inject, SessionConfigOwner("child", "assistant"))
+
+        assertEquals(route, Json.decodeFromString<SessionConfigRoute>(Json.encodeToString(route)))
+    }
 
     @Test
     fun `压缩两值等于助手出厂值但不同于快照时照写`() {
