@@ -46,6 +46,9 @@ class ChatSelection(
     // 冷启动纠偏让位标志：用户显式选中（切会话/点会话/深链回跳）后，会话指针的权威回灌让位；助手指针不走本标志
     private var selectionTouched = false
 
+    // 启动镜像或权威回填选中的会话。显式选中后，即便切回同一 id 也属于会话切换。
+    fun isStartupSession(id: String): Boolean = !selectionTouched && _selectedSessionId.value == id
+
     // 助手预填猜测：构造期镜像预填的助手 id，可被权威值或用户显式选中纠偏取代
     private var primedAssistantId: String? = null
 
@@ -118,11 +121,11 @@ class ChatSelection(
 
     // 会话选中唯一写入口（selectSession/clearSession/restoreSession 共用）：内存指针 + 寄存表 + 持久指针一次写齐
     private fun setSession(id: String?, persist: Boolean = true) {
+        if (persist) selectionTouched = true
         _selectedSessionId.value = id
         val assistant = _currentAssistantId.value
         if (assistant.isNotBlank()) lastSessionByAssistant[assistant] = id.orEmpty()
         if (!persist) return
-        selectionTouched = true
         val value = id.orEmpty()
         // 同值去重：选中没变就不入队
         if (writer.persistedSessionId == value) return

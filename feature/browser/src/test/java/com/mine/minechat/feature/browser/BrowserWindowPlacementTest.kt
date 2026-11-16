@@ -6,14 +6,12 @@ import org.junit.jupiter.api.Test
 
 class BrowserWindowPlacementTest {
     private val full = BrowserWindowSize(400f, 800f)
-    // Host pixels: status bar 30 top, nav 40 bottom, no side insets; bubble 36, touch 48, page edge 8.
-    private val insets = BrowserPageInsets(
-        left = 0f, top = 30f, right = 0f, bottom = 40f, touch = 48f, mask = 36f, edge = 8f,
-    )
+    // Host pixels: status bar 30 only (no gesture insets), bubble 36, touch 48, page edge 8.
+    private val insets = BrowserPageInsets(top = 30f, touch = 48f, mask = 36f, edge = 8f)
 
-    @Test fun `side gap equals one bubble diameter, measured from the visible circle`() {
+    @Test fun `side gap equals one bubble diameter regardless of gesture insets`() {
         val row = browserControlArea(full, insets)
-        // Touch box sits half a dead ring inside the circle; the circle's own edge carries the 36dp gap.
+        // The box sits half a dead ring outside the circle; the circle's own edge carries the 36dp gap.
         assertEquals(30f, row.x)
         assertEquals(full.width - 30f, row.right)
         assertEquals(36f, circleLeft(row))
@@ -29,7 +27,6 @@ class BrowserWindowPlacementTest {
 
     @Test fun `bottom keeps its established gap of page edge plus dead ring`() {
         val row = browserControlArea(full, insets)
-        // page edge 8 + dead ring 6 — unchanged from the version the user already accepted.
         assertEquals(14f, full.height - circleBottom(row))
     }
 

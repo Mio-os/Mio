@@ -32,6 +32,8 @@ data class ChatUiState(
     val sessionTitle: String = "",
     // 当前会话 id（null = 未选中会话；作为会话维度滚动/草稿记忆的 key）
     val sessionId: String? = null,
-    // 本会话时间线装载中（切壳无缓存占位时置 true，DB 读回/乐观收养即 false）：消息区骨架屏判据；内容到达再 crossfade 浮现
+    // 本会话时间线装载中（切壳无缓存占位时置 true，内容就绪/乐观收养即 false）：消息区骨架屏判据
     val sessionLoading: Boolean = false,
+    // 冷启动恢复的主会话槽：内容就绪时直接替换骨架。
+    val coldSessionRestore: Boolean = false,
 )

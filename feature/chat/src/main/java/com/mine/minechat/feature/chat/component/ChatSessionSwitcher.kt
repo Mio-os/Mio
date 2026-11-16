@@ -2,12 +2,15 @@ package com.mine.minechat.feature.chat.component
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
@@ -29,7 +32,7 @@ private const val sessionContentRevealMillis = 300
 internal const val contentCacheMax = 4
 
 // 会话切换 = 覆盖淡入（旧槽渲染 contentCache 旧会话快照，避免读全局 messages 导致残留/闪烁）；
-// 无缓存首切先进 SessionLoadingSkeleton，DB 读回后 Crossfade 把骨架淡出、真消息浮现
+// 无缓存时先显示骨架。冷启动恢复直接换成列表，应用内切换沿用 Crossfade。
 @Composable
 internal fun ChatSessionSwitcher(
     uiState: ChatUiState,
@@ -51,7 +54,11 @@ internal fun ChatSessionSwitcher(
     AnimatedContent(
         targetState = uiState.sessionId,
         transitionSpec = {
-            fadeIn(tween(sessionSwitchFadeInMillis)) togetherWith fadeOut(tween(sessionSwitchFadeOutMillis))
+            if (uiState.coldSessionRestore && targetState == uiState.sessionId) {
+                EnterTransition.None togetherWith ExitTransition.None
+            } else {
+                fadeIn(tween(sessionSwitchFadeInMillis)) togetherWith fadeOut(tween(sessionSwitchFadeOutMillis))
+            }
         },
         label = "session-switch",
     ) { sid ->
@@ -59,11 +66,9 @@ internal fun ChatSessionSwitcher(
         // 骨架门：非新聊天 + 本槽仍是当前会话 + 装载中 + 占位无内容
         val showSkeleton = sid != null && sid == uiState.sessionId &&
             uiState.sessionLoading && cached.messages.isEmpty()
-        Crossfade(
-            targetState = showSkeleton,
-            animationSpec = tween(sessionContentRevealMillis),
-            label = "session-content-reveal",
-        ) { skeleton ->
+        // 退出中的旧槽保持原渲染结构；再次进入同一会话时按新的选中来源呈现。
+        val coldRestore = remember(sid) { sid == uiState.sessionId && uiState.coldSessionRestore }
+        val content: @Composable (Boolean) -> Unit = { skeleton ->
             if (skeleton) {
                 SessionLoadingSkeleton(innerPadding = innerPadding, contentTopInset = contentTopInset)
             } else {
@@ -95,6 +100,16 @@ internal fun ChatSessionSwitcher(
                     contentTopInset = contentTopInset,
                 )
             }
+        }
+        if (coldRestore) {
+            content(showSkeleton)
+        } else {
+            Crossfade(
+                targetState = showSkeleton,
+                animationSpec = tween(sessionContentRevealMillis),
+                label = "session-content-reveal",
+                content = content,
+            )
         }
     }
 }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.safeContent
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -28,7 +29,10 @@ import kotlin.math.roundToInt
 internal fun BrowserFloatingWindow(state: BrowserPanelState, actions: BrowserWindowActions, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
-    val insets = WindowInsets.safeContent
+    // Page margins read the status bar alone. `safeContent` would also fold in the system gesture insets
+    // (30dp per side, +12dp on top on this device), which is exactly the extra avoidance being removed here.
+    val statusBar = WindowInsets.statusBars.getTop(density).toFloat()
+    val safeInsets = WindowInsets.safeContent
     val keyboard = WindowInsets.ime.getBottom(density)
     BoxWithConstraints(modifier.fillMaxSize().clipToBounds()) {
         val full = BrowserWindowSize(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
@@ -39,14 +43,16 @@ internal fun BrowserFloatingWindow(state: BrowserPanelState, actions: BrowserWin
         val area = full.copy(height = (full.height - keyboard).coerceAtLeast(1f))
         // Page margins at the 100% basis; the page's single scale multiplies them once at draw time.
         val page = BrowserPageInsets(
-            left = insets.getLeft(density, direction).toFloat(), top = insets.getTop(density).toFloat(),
-            right = insets.getRight(density, direction).toFloat(), bottom = insets.getBottom(density).toFloat(),
+            top = statusBar,
             touch = with(density) { BrowserTouchTarget.toPx() },
             mask = with(density) { BrowserWindowDimens.maskSize.toPx() },
             edge = with(density) { BrowserWindowDimens.edge.toPx() },
         )
         // The collapsed capsule is a screen affordance, not page content: it keeps host-space safe bounds.
-        val safe = browserSafeBounds(full, page.left, page.top, page.right, page.bottom)
+        val safe = browserSafeBounds(
+            full, safeInsets.getLeft(density, direction).toFloat(), safeInsets.getTop(density).toFloat(),
+            safeInsets.getRight(density, direction).toFloat(), safeInsets.getBottom(density).toFloat(),
+        )
         BrowserWindowLayer(state, actions, window, area, safe, page, keyboard > 0)
     }
 }
@@ -79,8 +85,8 @@ private fun BrowserWindowLayer(
     }
     // Tool pages clear the control row, which lives inside the page too (same logical pixels, no unscaling).
     val toolsPadding = with(density) {
-        PaddingValues(top = (page.top + page.touch + page.edge).toDp(),
-            bottom = (page.bottom + page.touch + page.edge).toDp())
+        PaddingValues(top = (page.top + page.mask + page.half + page.edge).toDp(),
+            bottom = (page.mask + page.half + page.edge).toDp())
     }
     BrowserScaledLayout(viewport, pose.scale, !minimized,
         Modifier.offset { IntOffset(pose.x.roundToInt(), pose.y.roundToInt()) }.semantics { paneTitle = title },

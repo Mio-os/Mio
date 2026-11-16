@@ -56,7 +56,7 @@ internal class ChatSessionManager(
         return sessionRepo.createSession(session, selection::applyDraftWorkspace)
     }
     // 切换会话：立即切壳（sessionId + 用缓存占位），转场不等 DB 读；再异步读最新消息/版本覆盖。
-    suspend fun switchSession(sid: String?) {
+    suspend fun switchSession(sid: String?, coldRestore: Boolean) {
         // null 态 = 立即建行选中（新聊天从此是真会话）；助手未定（首启边角）= 旧懒建口径兜底。
         if (sid.isNullOrBlank()) {
             val aid = selection.currentAssistantId.value
@@ -75,6 +75,7 @@ internal class ChatSessionManager(
         _uiState.update {
             it.copy(
                 sessionId = sid,
+                coldSessionRestore = coldRestore,
                 draft = draft,
                 attachments = emptyList(),
                 messages = placeholder?.messages ?: emptyList(),
@@ -200,6 +201,7 @@ internal class ChatSessionManager(
         _uiState.update {
             it.copy(
                 sessionId = sessionId, messages = optimistic, hasOlder = false, loadingOlder = false,
+                coldSessionRestore = false,
                 // 乐观现场即内容（收养 = 从不骨架）
                 sessionLoading = false,
             )

@@ -145,6 +145,23 @@ class ChatSelectionTest {
         assertEquals("/workspace", selection.applyDraftWorkspace(defaults).workspaceCwd)
     }
 
+    @Test
+    fun startupSessionIncludesPrimingAndAuthoritativeRestore() {
+        val cs = selection(StartupSnapshot(sessionId = "mirror", restoreLastSession = true))
+        assertEquals(true, cs.isStartupSession("mirror"))
+        cs.restoreSession("authoritative")
+        assertEquals(false, cs.isStartupSession("mirror"))
+        assertEquals(true, cs.isStartupSession("authoritative"))
+    }
+
+    @Test
+    fun selectingStartupSessionAgainDoesNotCountAsRestore() {
+        val cs = selection(StartupSnapshot(sessionId = "startup", restoreLastSession = true))
+        cs.selectSession("another")
+        cs.selectSession("startup")
+        assertEquals(false, cs.isStartupSession("startup"))
+    }
+
     // 空指针即使已碰过会话操作也必灌。
     @Test
     fun `空指针在会话操作后仍必灌`() = runBlocking {

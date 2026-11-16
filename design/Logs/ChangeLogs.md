@@ -1,3 +1,9 @@
+## 2026-11-16 · 修正浏览器控件 inset 源：改用状态栏、不读手势区
+
+- 截图实测四个控制圆圈：左 66dp、右 66dp、上 52dp、下 14dp（设计值应为 36/36/40/14）。根因是边距取自 `WindowInsets.safeContent`，它含系统手势区——手势导航机左右各 30dp、顶部再多 12dp，于是左右各多 30、顶部多 12。底部公式不读 inset，故恰好正确。
+- 顶部改用 `WindowInsets.statusBars`（仅状态栏 40dp），左右不再读任何 inset，直接用一个气泡直径 36dp；底部不变。`BrowserPageInsets` 收敛为 `top/touch/mask/edge` 四项。
+- 工具页内衬同步改为 `top + mask + half + edge` / `mask + half + edge`。摆位单测改为只喂状态栏 inset（7 项）。浮窗 33 项 JVM 单测、编译通过。22:48:35 覆盖安装 RMX3823（ca772abf，Android 16），数据保留。UI 验收交用户。
+
 ## 2026-11-16 · 合并回滚两次聊天渲染改动
 
 - 撤销 `5c4b4af2` 和 `0b1d20c6`，相关聊天源码和测试恢复到 `43106c60`。保留后续网页搜索消息类型，恢复的 Debug 分组日志补一条 `WebSearch` 分支。

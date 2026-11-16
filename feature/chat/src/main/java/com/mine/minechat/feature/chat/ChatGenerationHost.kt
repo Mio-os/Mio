@@ -273,7 +273,10 @@ internal class ChatGenerationHost(
     init {
         // 切会话 → 立即切壳 + 异步重载时间线
         scope.launch {
-            selection.selectedSessionId.collect { sid -> sessions.switchSession(sid) }
+            selection.selectedSessionId.collect { sid ->
+                val coldRestore = observedTurn == null && sid != null && selection.isStartupSession(sid)
+                sessions.switchSession(sid, coldRestore)
+            }
         }
         // 换肤快照仓文件数帽清扫（快照层，一次）：按 mtime 保最新 16 个会话文件；孤儿（会话已删/清库）由帽挤出
         scope.launch { skinSnapshots.sweep() }
