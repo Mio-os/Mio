@@ -32,7 +32,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── TextEditorRoute.kt · **通用文本编辑路由**（输入框放大 → 全屏编辑器）：只带可序列化 `sessionId`，真实 `EditorSource` 住 `EditorSessionRegistry`
 │           │   ├── EditorRouteFactory.kt · 跳转入口 `EditorSessionRegistry.editorRouteFor()`：注册源 + 返路由 key，把「生成 id + register」收在一处防漏步
 │           │   ├── EditorSessionNavDecorator.kt · **编辑会话清理装饰器**：用 `NavEntryDecorator.onPop` —— 触发条件 = 已离 Composition **且** 已不在 backStack（宿主被遮挡不清，真正 Pop 才清）；编辑器 Entry → `remove(sessionId)`，宿主 Entry → `removeByHost`
-│           │   ├── SessionToolsSlot.kt · 会话级工具内容 slot（会话配置整页·工具目标；#67 终版：只剩本地工具单页——MCP 分支已删）；VM 在页外创建缓存，内容 lambda 下传
+│           │   ├── SessionToolsSlot.kt · 装配会话工具开关和资源绑定正文。
 │           │   ├── NavContentKeys.kt · chat↔home 转场键定义与载体分流（2026-10-23 自 AppNavHost 拆出守 300 硬门）：ChatContentKey/HomeContentKey = 空壳 NavEntry 借库自己的 contentKey 缺省表达式（公式再改自动跟走，2026-10-14 事故防复发）+ homePopTo 判定（命中 HomePop 镜像载体否则 Pop + 哨兵日志）
 │           │   ├── DetailSnapshotSlots.kt · 详情首帧快照，以及新建自动化工具子页持有的草稿引用。
 │           │   ├── ProviderNavEntries.kt · 提供商家族 entry 装配（列表 → 详情 → 模型编辑；自 SettingsNavEntries 拆出守 300 硬门，2026-11-10）：onProviderClick/onModelClick 带整对象、先写槽再 push，entry 读槽送 fallback（首帧即终态）
@@ -120,7 +120,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ChatWorkspaceRebinder.kt · 停止相关运行后写入会话工作区绑定或工作目录
 │   │       │   ├── AutomationDeliverWiring.kt · 自动化 Deliver 轨投递接线：收 AutomationDeliverBus.requests → `programmatic.submit(source=SCHEDULE)`；prompt 已由编排器框定 `[自动化]` 前缀
 │   │       │   ├── ChatScreen.kt · 聊天页（导航页壳）：ChatViewModel 门面 + ChatWiring 懒启动 + buildComposerBindings 聚合 + 抽屉/列表/输入栏；**2026-11-13 抽屉打开（菜单钮/左缘手势皆覆盖，snapshotFlow(targetValue)）即收键盘（焦点保留，点输入框照常唤起）**；配置盒/记忆整页路由经回调上行（app 壳接线 SessionConfigRoute/SessionMemoryRoute）；**A2uiActionMount（M2）：A2uiActionBus → viewModel.onA2uiAction 消费挂载点（与 AskUserMount 同区）**
-│   │       │   ├── SessionConfigScreen.kt · 会话配置整页宿主（2026-11-05 配置盒改版：SessionConfigRoute 四目标 Tools/Inject/RunMode/Compress，套 SettingsPage 骨架）：fallbackConfig = 宿主快照首帧兜底（2026-11-06，VM 流到场即接管）；工具页无自建 VM（快照即首帧正文，真值流在 slot 内）；注入/执行模式页用各自 VM；压缩页直连 ChatGenerationHost（写回音 + 手动压缩回音本页收集——聊天页被压住时其收集器不在线）
+│   │       │   ├── SessionConfigScreen.kt · 会话配置页宿主，提供工具、绑定、执行模式和压缩四个子页。
 │   │       │   ├── SubagentChatScreen.kt · 子代理会话页：与主聊天同一页面壳（ChatScreen 全套复用），差异只在入口与页面作用域选中态/宿主（ChatScopedHostFactory 按会话建）；整页路由回调由 app 注入；**2026-11-13：进场 LaunchedEffect 补读一次时间线（host.reloadDisplayed）——宿主进程级缓存，外派轮落库后重进本页否则仍是旧快照**
 │   │       │   ├── ChatScopedHostFactory.kt · 按子会话缓存创建页面作用域 ChatGenerationHost（子代理页专用；不抢全局选中）：build 走 Koin 单例复用生成管线，mcpServerRepo（#67）+ automationEvents（2026-11-09 D1）Lazy 同六件套口径；**T9.4 起自建独立内核实例（createTurnKernel）——作用域各持内核是既有语义，执行体接线互不覆写主宿主**；**2026-11-13 起在本厂建 `ObservedTurnLive` 注入宿主（kernel = app 单例内核 + sessionId = 本子会话 + 收口回调 = 宿主 `sessions.reload`）——页面才能看到父代理派发的在飞轮：逐字/相位/步进/停止；页内发送仍走自建内核，二者互不覆写**
 │   │       │   ├── ScopedChatSelection.kt · 子代理页选中态存储（internal）：SelectionStore 内存实现，模型/助手/会话三指针只回灌本页、不落盘不碰全局；ChatSelection 构造后即固定在该子代理会话
@@ -569,8 +569,8 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── AssistantPromptScreen.kt · 角色卡子页（名称/描述/开场白 + 备选开场白与更多角色字段展开条目同气泡组）；主件只留 collect/load + 展开态 + 分区调用（分区件在 component/AssistantPromptSections.kt），CardField 用 component/CardField.kt
 │           │   ├── AssistantAltGreetingsScreen.kt · 备选开场白子页（每条一卡，输入框 = CursorFollowTextField 公共多行框 3~8 行 + 删除确认；添加入口 = 顶栏右上「+」+ 空态 = EmptyStateHint 双轴居中（空列表不塞占位卡）；删除确认弹窗私有子件 GreetingDeleteDialog）
 │           │   ├── BackgroundPicker.kt · 背景图选择居中弹窗（横排「照片/链接」两键，URL 走二级输入弹窗——公共 TextInputDialog 薄委托；预览/移除已移——移除改设置页行长按）
-│           │   ├── AssistantTavernBindingViewModel.kt · Tavern 绑定 VM（1:1:1 语义：presetId 直写 / referencedWorldBookIds·referencedRegexScriptIds 单元素列表换绑，清除=空；**promptMode 助手级注入模式即时 upsert**（B5）；候选三流只列全局库）
-│           │   ├── AssistantTavernBindingScreen.kt · Tavern 绑定子页（**顶部注入模式气泡**〔B5 总闸：值随模式带生效说明——SIMPLE「下方绑定暂不生效」/PRESET「绑定生效中」；点开复用 TavernBindingDialog 两选，值域恒 SIMPLE/PRESET 禁第三档〕+ 三大气泡选择器 ①预设 ②世界书 ③正则，宽胶囊样式对齐背景图气泡；点选弹窗暂选+「确定」提交换绑，长按已绑气泡行弹 ConfirmDeleteDialog 解绑，VM 即时 upsert 无保存按钮；SIMPLE 下绑定仍可保存只是不消费——D5）；BindingKind 枚举与两弹窗宿主在 component/TavernBindingDialogs.kt，主件只留 collect/派生绑定/invoke；2026-10-26：四气泡改用公共 `BindingBubble`（聊天注入页 / 全局配置页同件，私有副本已删）
+│           │   ├── AssistantTavernBindingViewModel.kt · 写入助手的预设、世界书、正则和资源默认绑定。
+│           │   ├── AssistantTavernBindingScreen.kt · 助手绑定页，呈现提示词绑定和资源绑定。
 │           │   ├── TavernBindingDialog.kt · 绑定候选居中弹窗（AlertDialog + TavernBindingOption；候选行 = 公共 EntityOptionRow，点行暂选〔行尾圆圈随选标记、不提交〕，右下「确定」提交/左下「取消」丢弃，限高滚动，空库提示且「确定」禁用）
 │           │   ├── ImageStore.kt · 相册选图复制到私有目录 helper（背景图/头像共用）
 │           │   ├── component/      · feature 级子组件（助手各子页分区/弹层 + 跨页共用字段件；无状态回调上抛）
@@ -617,13 +617,16 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── PluginImportHost.kt · 插件导入宿主（2026-11-09 收窄改形）：「+」二选一动作面板（zip 导入 / 从工作环境安装）+ 生成区候选选择弹窗（空 = 可读提示「去工作区写 manifest.json + main.js」）+ 授权安装弹窗 + 导入失败提示——插件导入全链 UI 收拢一处，ToolsHubScreen 只留开关
 │           │   ├── LocalToolsDetailScreen.kt · 本地工具集详情页（多工具并行）：一个工具一张可编辑「给模型的描述」卡（ToolDescriptionCard 自由容器，**卡间 2dp〔cardGroupItemSpacing，2026-11-10 用户拍板，与插件详情同口径〕**）；**per-tool 禁用/常驻两开关（D7）已于 2026-11-10 退役**；有工具级配置项的组（Hanime1 → Cookie；**Mobile use → 无障碍状态**）右上角设置按钮
 │           │   ├── LocalToolsDetailViewModel.kt · 工具集详情 VM：load(groupId) 载入 → 防抖写覆盖描述（300ms；D7 禁用/常驻两开关已于 2026-11-10 退役，构造只剩 catalog + descriptionRepo）
-│           │   ├── AssistantLocalToolsScreen.kt · 助手工具配置页，开关写助手默认值，提供知识库、工作环境与生图模型绑定。
-│           │   ├── AssistantLocalToolsViewModel.kt · 助手本地工具 VM（load + onToggleTool 即时 upsert + 三绑定流与换绑；#67：勾选 = 常驻组，写 Assistant.localTools；**v2：memoryAuto 开关已随三级闸门退役**）
-│           │   ├── SessionLocalToolsViewModel.kt · 维护会话工具配置、工作区绑定、手动切换目录和项目来源
-│           │   ├── SessionToolsBodies.kt · 会话工具配置正文，接入共享工具开关分区和会话资源绑定弹窗。
-│           │   ├── TaskToolsBody.kt · 自动化任务工具配置正文，开关写任务工具组。
+│           │   ├── AssistantLocalToolsScreen.kt · 助手工具开关页。
+│           │   ├── AssistantLocalToolsViewModel.kt · 读写助手默认常驻工具组。
+│           │   ├── SessionLocalToolsViewModel.kt · 读写会话工具组与资源绑定，处理工作区目录及项目来源。
+│           │   ├── SessionToolsBodies.kt · 会话工具配置正文，仅渲染共享工具开关。
+│           │   ├── SessionToolBindings.kt · 会话资源绑定、工作目录和项目来源正文。
+│           │   ├── AssistantToolBindings.kt · 助手的默认资源绑定正文。
+│           │   ├── ToolResourceBindingRows.kt · 会话和助手共用的生图模型、知识库和工作区绑定气泡。
+│           │   ├── TaskToolsBody.kt · 自动化任务工具开关正文，写入当前任务工具组。
 │           │   ├── LocalToolSection.kt · 工具目录和配置入口共用的分区及组内顺序。
-│           │   ├── ToolToggleSections.kt · 会话、助手和自动化共享的工具开关正文。
+│           │   ├── ToolToggleSections.kt · 三个工具配置入口共用的纯开关正文。
 │           │   ├── WebSearchToolsScreen.kt · 网页搜索工具列表、空态和工具描述编辑
 │           │   ├── WebSearchListScreen.kt · 搜索服务配置列表、厂商选择和删除菜单
 │           │   ├── WebSearchListViewModel.kt · 观察搜索服务配置与删除实例
@@ -647,12 +650,6 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── McpServerToolsContent.kt · 工具页（按连接状态提示 + 每工具一张 `ToolDescriptionCard`〔可编辑「给模型的描述」CursorFollowTextField 3~6 行；同页同因不从 CardGroup.supporting 走〕）
 │           │   │   ├── ToolDescriptionCard.kt · 工具页「标题 + 长文本编辑」公共卡（本地工具详情 / MCP 工具清单 / Hanime Cookie 三处共用）：Card { Column { 标题; 可选说明; CursorFollowTextField } }；硬约束：多行可编辑框不许进 CardGroup supporting 槽
 │           │   │   ├── KnowledgeBindDialog.kt · 助手绑定知识库弹窗（单选列表：首项「不绑定」="" 软引用解绑 + 每库一项；候选行 = 公共 EntityOptionRow；选中即换绑落库收弹窗）
-│           │   │   ├── WorkEnvToolsSection.kt · 工作环境工具组、绑定入口与会话工作目录行
-│           │   │   ├── MemoryToolsSection.kt · 「记忆」分区（**v2 单开关行**：memory 组开关〔勾选 = 聊天中常驻工具声明〕；「自动记忆」开关行已随三级闸门退役——启停 = 自动化页「记忆沉淀」任务 Switch）
-│           │   │   ├── MobileToolsSection.kt · 「Mobile use」分区（mobile M1：mobile 组开关行，勾选 = mobile_* 十一件常驻；会话/助手/任务三配置体共用，Agent 分区之后）
-│           │   │   ├── SkillToolsSection.kt · 「技能」分区（**2026-11-11 配置面补齐**：skill 组开关行〔勾选 = skill/skill_list 常驻，不勾 = 沉池靠 search_tools 揭示〕；会话/助手/任务三配置体共用，插记忆与 Agent 分区之间）
-│           │   │   ├── AppConfigToolsSection.kt · 「配置管理」分区（**2026-11-14 M2**：appconfig 组单开关行——勾选 = AI 获得助手/预设/世界书/正则写口；会话/助手两配置体共用，Mobile use 之后；口径「开组即授权」，组内工具无审批）
-│           │   │   ├── ImageToolsSection.kt · 「生图」分区（image 组开关 + 绑定生图模型弹窗入口；勾选 = 常驻）
 │           │   │   ├── WorkEnvBindDialog.kt · 工作区绑定和会话工作目录对话框
 │           │   │   ├── WorkspaceSourcesDialog.kt · 项目规则、技能来源和发现诊断
 │           │   │   ├── ImageModelBindDialog.kt · 助手绑定生图模型弹窗（照 WorkEnvBindDialog 逐形复刻：首项「不绑定」="" 解绑 + 每个 IMAGE 模型一项「模型名 · 服务商名」；候选行 = 公共 EntityOptionRow；选中即换绑落库收弹窗；空列表提示先去模型页添加——远端目录含 image 的自动分类）
@@ -666,8 +663,8 @@ MineChat/  (D:\Mine\MineChat)
 │               ├── LocalToolsDetailViewModelTest.kt · 工具描述覆盖单测 6 例（虚拟时钟 300ms 防抖）：load 过滤 / overrides 回填 / 299ms 未落 / 连改只落末值 / 间隔已满落两笔 / 禁用与常驻开关即时回显并落盘
 │               ├── PluginDetailViewModelTest.kt · 插件详情 VM 契约 2 例：清单流直通页内按 id 现取 / 启停与卸载直达管理器
 │               ├── PluginViewModelTest.kt · 插件分区 VM 契约 6 例（真实 PluginManager + TempDir + 虚拟 IO）：导入暂存授权前零落地 / 取消清暂存 / 坏 zip 可读错误 / 撞名拒装 / 启停与卸载 / 生成区候选送审安装且保留源目录
-│               ├── AssistantLocalToolsViewModelTest.kt · 助手本地工具 VM 契约单测（绑定三件 + 勾选即时 upsert）
-│               ├── AssistantLocalToolsScreenLayoutTest.kt · 助手·本地工具开关页 Compose 布局冒烟（七分区全套 + 绑定弹窗）
+│               ├── AssistantLocalToolsViewModelTest.kt · 验证工具组开关即时保存且保留资源绑定。
+│               ├── AssistantLocalToolsScreenLayoutTest.kt · 覆盖助手工具开关页的空态和有数据状态。
 │               ├── McpServersViewModelTest.kt · MCP 服务器列表单测 3 例（WhileSubscribed 订阅 helper）：幽灵 id 零落库 / toggle 仅翻 enabled 全字段原样 / upsert 三连 + refresh 只试连启用项
 │               ├── McpServerDetailViewModelTest.kt · MCP 服务器详情单测 6 例（虚拟时钟）：onSave 空白名守卫 + 六字段一致（command/args 落默认空）/ url 单行清洗 / refreshTools 三态（Connected/Failed/禁用→Idle）/ onEnabledChange 库内形态草稿隔离 + 禁用清 tools / load longTask 成员判定 / onDelete 三连
 │               ├── HanimeSettingsViewModelTest.kt · Cookie 防抖单测 3 例（虚拟时钟 500ms）：回填 / 499ms 未落 / 连改只落末值
@@ -1231,7 +1228,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── BackgroundJobCenter.kt · 后台作业快照、日志读取和取消接口
 │   │   │   │   ├── AgentEventBus.kt · 后台事件总线（T6 事件喂回，进程级 SharedFlow）：后台作业/子代理收尾投事件（T1.6 增 `source=BACKGROUND|SUBAGENT`，决定 kernel 的 RunSource），消费方 AgentEventWiring 合并后交内核；容量满静默丢（事件不是真相，面板/文件仍是）
 │   │   │   │   ├── QuestionBus.kt · 模型提问总线（#72 M4 + M8 富选项）：QuestionOption（label + 可选 description）+ PendingQuestion（问题/options 富选项/多选/header 短标题）+ QuestionBus（pending StateFlow / ask 挂起等答 / answer 落答）+ QuestionBusImpl（内存挂卡表 + CompletableDeferred，finally 撤卡保取消传播）
-│   │   │   │   └── ToolGroups.kt   · 本地工具组 id 常量（KNOWLEDGE_TOOL_ID="knowledge" + WORKENV_TOOL_ID="workenv" + IMAGE_TOOL_ID="image" + MEMORY_TOOL_ID="memory" + **SKILL_TOOL_ID="skill"〔skill/skill_list，#72 M6〕** + **MOBILE_TOOL_ID="mobile"〔mobile_* 十一件，无障碍通道，实现在 core:mobile〕** + **GOOGLE_TOOL_ID="google"〔谷歌四件 search/news/images/lens，#83，实现在 core:tools local/google〕** + AGENT_TOOL_ID="agent"〔子代理 agent_run + 控制面三件，D14〕+ TODO_TOOL_ID="todo" + SCHEDULE_TOOL_ID="schedule" + SESSION_TOOL_ID="session"〔#72 M3〕+ **JOB_TOOL_ID="job"〔后台作业 job_list，#72 M5-B〕** + **APP_CONFIG_TOOL_ID="appconfig"〔配置管理 22 件，2026-11-14 M2：AI 能力集 = UI 能力集，直调仓库写口〕**，ToolDefinition.group/Assistant.localTools 共用语义；放 domain 因 feature:tools / feature:memory 分区页不能依赖实现模块；workenv 八件套工具名全前缀 workenv_、记忆四件全前缀 memory_，防 bindingTools distinctBy(name) 吞撞名）
+│   │   │   │   └── ToolGroups.kt   · 工具组 ID，作为工具注册和配置开关的键。
 │   │   │   │   ├── ToolExposure.kt · #67 常量/纯函数面：SEARCH_TOOL_NAME/SEARCH_TOOL_ID + residentTools（本地与插件按勾选组常驻；**常驻例外表（D7）已于 2026-11-10 退役**）+ **residentToolsWithRevealed（激活制：常驻 ∪ 会话激活集，去重；MCP 也可激活）**
 │   │   │   ├── task/               · 任务基建（非聊天任务：模型解析 + 定义 + 压缩引擎；纯 JVM，零 Room/Context）
 │   │   │   │   ├── TaskModelResolver.kt · 任务级模型取值唯一入口（object）：compressModelId(assistant, globalDefault) = assistant.compressModelId.ifBlank { globalDefault }；chatWindowTokens(model) = **压缩分母**（★ 铁律：一切调用点走本入口，禁止直读 assistant.compressModelId / 就地映射 modelId→窗口）：模型存在且手填正数取用户值、未手填回落 `DEFAULT_CONTEXT_TOKENS` 262000、模型行不存在为 0（仅此时压缩不可用；手动自动都拦），不回落聊天模型；详见 design/docs/上下文压缩实现.md
@@ -1803,7 +1800,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── GoogleJson.kt · 抽取回执解析与格式化（纯 Kotlin：SERP/图搜/Lens → 结果文本；blockedMessage 识别 /sorry/ 与异常流量文本；rawOf + fallbackText 兜底文案）
 │   │   │   │   └── GoogleCache.kt · 结果缓存 TTL 10min（SynchronizedLruCache 32 条）+ google.com 同域冷却闸（时钟注入可测）
 │   │   │   ├── local/ImageGenTools.kt · 图片生成工具（2026-10-18 图片生成 M1：generate_image 单件 + imageTools(selection,assistantRepo,sessionRepo,modelRepo,providerRepo,imageGenRepo,dir) 聚合 + IMAGE_TOOL_ID 组；运行时经 resolveSessionRuntime→本次会话 config.imageModelId→模型→provider（无会话才回退助手），照 KnowledgeTool 套路；生成→落盘 upload/gen_<millis>_<4hex>.<ext>（魔数嗅探 PNG/JPEG/WebP/GIF 定扩展名，文件名纯 ASCII = Uri.fromFile 同构）→回显，全失败态 ❌ 可读文本绝不抛；成功 = 双通道并存（r1 策略甲）：text 内嵌文件名+file://URI+markdown 引导、images 带 URI 由 runner 追加 Image part；落盘 = 展示/落库通道，prompt 侧零足迹）
-│   │   │   ├── local/ReadImageTool.kt · 图片读取工具（#72 M1 视觉通道：read_image 单件，image 组）——本地图片解码 + 长边 ≤2048 双段降采样（2 的幂粗降 + 精确缩放收口）落 cache/read_image；modelImages 回传模型 + images 回显用户；路径三形态（file:// 双回退 / 绝对 / bases 相对）
+│   │   │   ├── local/ReadImageTool.kt · 读图组工具，将本地图片降采样后回传。
 │   │   │   ├── local/AgentControlTools.kt · 子代理控制面三件（agent 组，#72 M2 + M8）：agent_list〔observeChildren + runningIds 运行态〕/ agent_send〔续话落到子会话——上下文不丢，拒运行中·他属·不存在；**M8 + summary（≤60 字，摘要先上子代理实时卡「📩 …」，开跑后被输出自然接替**〕/ agent_interrupt〔在飞真停 + 空闲幂等〕
 │   │   │   ├── local/AgentRunTool.kt · 子代理派发工具（**纯后台化 2026-10-22**：同步路径整删、无 background 参数，恒后台对齐 DSH）：agent_run 单件 + AGENT_TOOL_ID 组 + fork_parent〔**真 fork 2026-11-09**：forkWindowIds 纯函数尾回收 ~8K 字符、切口对齐用户轮 → SessionForkRepository.forkWindow 按消息树结构拷进子会话，替代「渲染成文本前缀拼任务」旧口径；标题兜底用短任务原文〕；invoke = 同步校验（可读错误）→ 建后台子代理 → **立即回 jobId**（主聊天生成永不阻塞）；**归属与锚读 ToolCallContext（call.sessionId/call.replyId——身份即数据，切会话不串台；空串哨兵 = 可读拒绝）；出生锚 = call.replyId（行随消息存亡）**；**先按父会话 depth 校验 MAX_DEPTH=1，到顶可读拒派**；子会话 depth=1 时 localTools 过滤 agent 组；jobId = 完整 UUID；满额（每会话 5 活跃）可读错误
 │   │   │   ├── local/ForkWindow.kt · fork 窗口选取纯函数（forkWindowIds：链尾回收字符预算、至少保最末一条、切口对齐轮边界〔窗口首条非用户消息则前移到窗口内第一条用户消息〕；子代理 fork 只拿「最新的规划窗口」）
@@ -1839,7 +1836,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── local/appconfig/AppConfigToolsTest.kt · appconfig 契约单测（10 例，2026-11-14 M2）：update RMW 只改给定键·未知驼峰键点名 / 空补丁可读错误 / 快照类字段回执分档 / create 落行+模型回落 / **内置预设删除回后端同一句人话且库里仍在** / 条目级只动目标且 marker 禁删 / 世界书条目 upsert 不增不丢 / **私有书 delete 被守卫拒** / regex scope 由归属派生 / 补丁空数组=清空且数字元素丢弃
 │   │       ├── local/appconfig/AppConfigTestSupport.kt · 假件与共用夹具（**2026-11-14 M3 扩**）：预设（复刻内置删守卫）/ 世界书（复刻私有书守卫）/ 正则 / 正则组 / 全局种子；ppConfigTestDeps/	oolCall/yName 供两个测试类共用（守 300 硬门）
 │   │       ├── local/appconfig/AppConfigLifecycleTest.kt · 生命周期+配置层契约单测（5 例，M3）：会话快照拒写死引用且不落半截 / 全局种子只影响新助手 / **删除走端口且回报 N 会话级联面** / **卡 JSON 直建助手（不落中间文件）** / 补丁空数组=清空且数字元素丢弃
-│   │       ├── local/ReadImageToolTest.kt · read_image 纯函数面（4 例）：降采样步长 2 的幂表驱动 / file URI 双回退与绝对路径 / 相对按 bases / 不存在与带空格
+│   │       ├── local/ReadImageToolTest.kt · 验证读图独立常驻组、降采样步长及路径解析。
 │   │       ├── local/AgentRunToolTest.kt · 子代理派发契约单测（8 例）：立即回完整 UUID jobId 且真会话落库（快照摘 agent 组）/ 标题与模型覆盖落库 / 继承父快照并扣 agent 组 / 空任务与上下文缺失可读错误 / 归属随派发上下文（锚 = replyId）/ 后台满额拒发 / 生成服务缺失撤回子行 / depth=1 到顶拒派
 │   │       ├── local/TodoWriteToolTest.kt · 任务清单契约单测（10 例，T2 + M8）：整表替换回显勾选态 / 多项进行中拒收不落库 / 空表清空 / 缺 content / 未知状态 / 无会话上下文 / 缺省 status 默认 PENDING + **M8：content 新名与 priority 解析（HIGH/LOW）/ 未知优先级拒 / todo_read 回读与空态**
 │   │       ├── local/SearchToolsToolTest.kt · 搜索契约单测（6 例，#67 终版 + 2026-11-10 D7 退役）：空关键词拒 / 本地全可搜（常驻与否不影响）/ 禁用 server 的 MCP 工具不进池 / name 精确命中 / 空命中可读提示 / 存在即入池可搜（禁用轴已删）

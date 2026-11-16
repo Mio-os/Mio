@@ -280,6 +280,8 @@ object AppIcons {
 
 ## 4. 页面骨架铁律（设置/编辑类页面只准套公共骨架）
 
+**工具配置职责**：工具开关页只管理工具组常驻状态。生图模型、知识库、工作区等资源引用以及挂载相关选项统一由对应作用域的「绑定」页管理。
+
 - 设置/编辑类页面只准套公共骨架：整页单滚动用 `SettingsPage`，固定页签+页签内滚用 `SettingsTabsPage`；**禁止页面手搭 Scaffold**。**收编史（勿再回退）**：`LogcatScreen`、`McpServerDetailScreen` 曾手搭 Scaffold/顶栏/导航栏，2026-10-25 已收编进公共骨架——前者原借口「骨架自带 verticalScroll 不适用终端列表」在 `contentScrollable = false` 落地后即不成立；后者是 `SettingsTabsPage` 的完整重复实现（Scaffold + TopAppBar + NavigationBar 三重自建）。**判定口径：Screen 里出现 `Scaffold(` / `TopAppBar(` / `NavigationBar(` 即违规**（全屏沉浸页如 Chat，以及根级页 Home/设置主页除外——它们没有返回顶栏语义，见下条）。
 - **不受骨架约束的页面（自建合理，非欠账）**：① 根级/全屏沉浸页 —— `ChatScreen`（聊天主界面，自带毛玻璃背景 + 悬浮顶栏 + 输入栏；子代理入口直接复用同一页，仅会话作用域不同）、`HomeScreen`（双页签容器 + 悬浮底栏，底栏是**真实底部导航**不是页签药丸）、`SettingsScreen`（设置主页，顶栏钉死无返回、内容全出血从悬浮底栏下穿过）；② **经 `component/` 间接套骨架的薄壳页**（Screen 自身不出现骨架调用，属正常分层）—— `PresetScreen`/`ProviderScreen`（→ `XxxListContent`）、`PresetDetailScreen`/`ProviderDetailScreen`/`WorkEnvDetailScreen`（→ `XxxDetailContent`）、`DataManageScreen`（→ `DataManageContent`）、记忆三级 `MemoryScreen`/`AssistantMemoryScreen`/`SessionMemoryScreen`（→ `MemoryContent`）。**判定时勿只看 Screen 文件本身**——间接消费是合法形态。
 - `SettingsPage` 参数面：`contentScrollable`（false = 内容区不套 verticalScroll、Column 高度有界；列表页/空态双轴居中/自持 LazyColumn 页用，详见 §3.8）、`bottomBar`（可选底栏槽）。折叠联动不受影响——nestedScroll 连接恒在骨架上，子级滚动位移照样冒泡收顶栏。**两骨架一律没有 `snackbarHost` 槽**（2026-10-26 全局单宿主化整条删除，见 `design/功能/提示条单宿主/方案.md`）——页面不得自挂提示条宿主，也不再因此手搭 Scaffold。

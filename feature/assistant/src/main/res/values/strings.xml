@@ -12,8 +12,8 @@
     <string name="assistant_model_config_desc">请求体参数</string>
     <string name="assistant_settings">助手设定</string>
     <string name="assistant_settings_desc">助手背景和头像</string>
-    <string name="assistant_tavern_binding">Tavern 绑定</string>
-    <string name="assistant_tavern_binding_desc">全局预设 / 世界书 / 正则</string>
+    <string name="assistant_tavern_binding">绑定</string>
+    <string name="assistant_tavern_binding_desc">预设、知识库、工作区等</string>
     <string name="assistant_binding_preset">预设</string>
     <string name="assistant_binding_worldbook">世界书</string>
     <string name="assistant_binding_regex">正则表达式</string>

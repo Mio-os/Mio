@@ -190,6 +190,7 @@ internal fun AppNavDisplay(
                 SessionConfigScreen(
                     target = key.target,
                     toolsContent = rememberSessionToolsSlot(),
+                    resourceBindings = rememberSessionResourceBindingsSlot(),
                     fallbackConfig = configFallback.value,
                     onBack = { backStack.removeLastOrNull() },
                 )

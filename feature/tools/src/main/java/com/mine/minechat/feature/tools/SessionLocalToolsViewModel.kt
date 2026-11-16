@@ -6,7 +6,6 @@ import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.prompt.pipeline.PromptRouteResolver
 import com.mine.minechat.core.domain.repository.AssistantRepository
-import com.mine.minechat.core.domain.repository.ConfigRepository
 import com.mine.minechat.core.domain.repository.KnowledgeBaseRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
@@ -37,14 +36,13 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-// 会话·本地工具页 VM：读写当前会话 config 快照（已建会话改快照，新聊天态直写助手出厂值）。
+// 会话工具开关与资源绑定共用会话配置。
 // 生效配置 = 会话快照优先，新聊天回退助手当前值。
 @OptIn(ExperimentalCoroutinesApi::class)
 class SessionLocalToolsViewModel(
     private val selection: ChatSelection,
     private val sessionRepo: SessionRepository,
     private val assistantRepo: AssistantRepository,
-    private val configRepo: ConfigRepository,
     knowledgeBaseRepo: KnowledgeBaseRepository,
     private val workEnvRepo: WorkEnvRepository,
     modelRepo: ModelRepository,
@@ -70,7 +68,15 @@ class SessionLocalToolsViewModel(
 
     // 数据面（分区组件消费）：会话快照优先，新聊天回退助手当前值
     val config: StateFlow<SessionConfig?> = combine(sessionConfig, currentAssistant, selection.draftWorkspace) { config, assistant, draft ->
-        config ?: assistant?.let { draft ?: PromptRouteResolver.effectiveConfig(null, it) }
+        config ?: assistant?.let {
+            val defaults = PromptRouteResolver.effectiveConfig(null, it)
+            if (draft == null) defaults else defaults.copy(
+                workenvId = draft.workenvId,
+                workspaceContext = draft.workspaceContext,
+                workspaceBindingId = draft.workspaceBindingId,
+                workspaceCwd = draft.workspaceCwd,
+            )
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     // 知识库清单（绑定弹窗选项）

@@ -19,7 +19,7 @@
     <string name="tools_local_group_knowledge">RAG 搜索</string>
     <string name="tools_local_group_knowledge_desc">检索本地知识库文档</string>
     <string name="tools_local_group_workenv">工作环境</string>
-    <string name="tools_local_group_workenv_desc">读写与检索工作区文件</string>
+    <string name="tools_local_group_workenv_desc">启用 workenv_* 操作文件系统</string>
     <string name="tools_local_section_search">搜索</string>
     <string name="tools_local_section_knowledge">知识</string>
     <string name="tools_local_section_workenv">工作环境</string>
@@ -65,40 +65,30 @@
     <string name="tools_hanime_settings_cookie_label">Cookie</string>
     <string name="tools_hanime_settings_cookie_hint">站点被 Cloudflare 拦截时需要：浏览器打开 hanime1.me → 开发者工具复制整串 Cookie（含 cf_clearance）粘贴到这里。留空 = 不携带 Cookie。修改即时生效。</string>
 
-    <!-- 助手·本地工具开关页（知识组） -->
-    <string name="tools_assistant_knowledge_section">知识</string>
-    <string name="tools_assistant_knowledge_group">RAG 搜索</string>
-    <string name="tools_assistant_knowledge_group_desc">启用 search_knowledge 检索知识库</string>
+    <!-- 知识库绑定 -->
     <string name="tools_assistant_knowledge_bind">绑定知识库</string>
     <string name="tools_assistant_knowledge_bind_none">不绑定</string>
     <string name="tools_assistant_knowledge_bind_cancel">取消</string>
 
-    <!-- 助手·本地工具开关页（工作环境组） -->
-    <string name="tools_assistant_workenv_section">工作环境</string>
-    <string name="tools_assistant_workenv_group">文件工具</string>
-    <string name="tools_assistant_workenv_group_desc">启用 workenv_* 读写与检索工作区文件</string>
-    <string name="tools_assistant_workenv_bind">绑定工作环境</string>
+    <!-- 工作区绑定 -->
+    <string name="tools_assistant_workenv_bind">绑定工作区</string>
     <string name="tools_assistant_workenv_bind_none">不绑定</string>
     <string name="tools_assistant_workenv_bind_cancel">取消</string>
 
-    <!-- 助手·本地工具开关页（生图组，2026-10-18 图片生成 M1） -->
-    <string name="tools_assistant_image_section">生图</string>
-    <string name="tools_assistant_image_group">图片生成</string>
-    <string name="tools_assistant_image_group_desc">启用 generate_image 生成图片并展示</string>
+    <!-- 生图模型绑定 -->
+    <string name="tools_binding_unset">未绑定</string>
     <string name="tools_assistant_image_bind">绑定生图模型</string>
     <string name="tools_assistant_image_bind_none">不绑定</string>
     <string name="tools_assistant_image_bind_cancel">取消</string>
     <string name="tools_assistant_image_bind_empty">先在模型页添加 IMAGE 类型模型（远端目录含 image 的会自动分类）</string>
 
-    <!-- 本地工具列表页（生图分区） -->
-    <string name="tools_local_section_image">生图</string>
-    <string name="tools_local_group_image">图片生成</string>
-    <string name="tools_local_group_image_desc">生成图片并直接展示</string>
+    <!-- 图片分区 -->
+    <string name="tools_local_section_image">图片</string>
+    <string name="tools_local_group_image">生图</string>
+    <string name="tools_local_group_image_desc">生成图片并展示</string>
+    <string name="tools_local_group_read_image">读图</string>
+    <string name="tools_local_group_read_image_desc">读取本地图片供模型查看</string>
 
-    <!-- 助手·本地工具开关页（记忆组，记忆 M1） -->
-    <string name="tools_assistant_memory_section">记忆</string>
-    <string name="tools_assistant_memory_group">记忆</string>
-    <string name="tools_assistant_memory_group_desc">启用 memory_ 读写长期记忆</string>
     <string name="tools_memory_auto">自动记忆</string>
     <string name="tools_memory_auto_desc">后台自动沉淀对话记忆，无需勾选工具</string>
 
@@ -108,22 +98,12 @@
     <string name="tools_local_group_memory_desc">跨对话的长期记忆</string>
     <string name="tools_local_section_skill">技能</string>
     <string name="tools_local_group_skill">技能</string>
-    <string name="tools_local_group_skill_desc">按需加载的技能包（编目 + 全文回传）</string>
-
-    <!-- 助手·本地工具开关页（技能组，#72 M6 配置面补齐） -->
-    <string name="tools_assistant_skill_section">技能</string>
-    <string name="tools_assistant_skill_group">技能</string>
-    <string name="tools_assistant_skill_group_desc">启用 skill 编目与全文回传，按需加载技能包</string>
+    <string name="tools_local_group_skill_desc">以工具显式加载 Skill</string>
 
     <!-- 本地工具列表页（Agent 分区，2026-10-22 合并：子代理 / 任务清单 / 定时唤醒均属 Agent） -->
     <string name="tools_local_section_agent">Agent</string>
     <string name="tools_local_group_agent">子代理</string>
     <string name="tools_local_group_agent_desc">把任务派给子代理独立完成</string>
-
-    <!-- 助手·本地工具开关页（Agent 分区：三开关） -->
-    <string name="tools_assistant_agent_section">Agent</string>
-    <string name="tools_assistant_agent_group">派发子代理</string>
-    <string name="tools_assistant_agent_group_desc">启用 agent_run：把任务派给子代理独立完成（子代理看不到当前对话）</string>
 
     <!-- 任务清单（工具异步 T2：列表页分区 + 助手开关页） -->
     <string name="tools_local_section_todo">任务清单</string>
@@ -183,7 +163,7 @@
     <string name="tools_local_group_mobile_desc">自动化操控手机</string>
     <string name="tools_local_section_appconfig">配置管理</string>
     <string name="tools_local_group_appconfig">配置管理工具</string>
-    <string name="tools_local_group_appconfig_desc">让 AI 改助手 / 预设 / 世界书 / 正则（与手工编辑同一套写口）</string>
+    <string name="tools_local_group_appconfig_desc">修改部分配置数据</string>
 
     <!-- Mobile use 设置页 -->
     <string name="tools_mobile_settings_title">Mobile use 设置</string>

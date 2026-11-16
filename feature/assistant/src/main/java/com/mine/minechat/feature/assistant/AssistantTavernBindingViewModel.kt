@@ -60,6 +60,10 @@ class AssistantTavernBindingViewModel(
         viewModelScope.launch { assistantRepo.upsert(updated) }
     }
 
+    fun onKnowledgeBaseSelect(id: String) = update { it.copy(knowledgeBaseId = id) }
+    fun onImageModelSelect(id: String) = update { it.copy(imageModelId = id) }
+    fun onWorkspaceSelect(id: String) = update { it.copy(workenvId = id) }
+
     fun onPresetSelect(presetId: String) = update { it.copy(presetId = presetId) }
     fun onPresetClear() = update { it.copy(presetId = "") }
 

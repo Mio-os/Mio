@@ -1,0 +1,74 @@
+package com.mine.minechat.feature.tools
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.minechat.core.domain.repository.KnowledgeBaseRepository
+import com.mine.minechat.core.domain.repository.ModelRepository
+import com.mine.minechat.core.domain.repository.WorkEnvRepository
+import com.mine.minechat.core.model.Assistant
+import com.mine.minechat.core.model.ModelType
+import com.mine.minechat.core.model.SessionConfig
+import com.mine.minechat.feature.tools.component.ImageModelBindDialog
+import com.mine.minechat.feature.tools.component.KnowledgeBindDialog
+import com.mine.minechat.feature.tools.component.WorkEnvBindDialog
+import org.koin.compose.koinInject
+
+private enum class AssistantBindingPicker { Knowledge, Workspace, ImageModel }
+
+@Composable
+fun AssistantToolBindings(
+    assistant: Assistant?,
+    onKnowledgeSelect: (String) -> Unit,
+    onWorkspaceSelect: (String) -> Unit,
+    onImageModelSelect: (String) -> Unit,
+) {
+    val knowledgeRepo: KnowledgeBaseRepository = koinInject()
+    val workEnvRepo: WorkEnvRepository = koinInject()
+    val modelRepo: ModelRepository = koinInject()
+    val workEnvFlow = remember(workEnvRepo) { workEnvRepo.workEnvs }
+    val knowledgeBases by knowledgeRepo.knowledgeBases.collectAsStateWithLifecycle(emptyList())
+    val workEnvs by workEnvFlow.collectAsStateWithLifecycle(emptyList())
+    val models by modelRepo.models.collectAsStateWithLifecycle(emptyList())
+    val imageModels = remember(models) { models.filter { it.type == ModelType.IMAGE } }
+    var picker by remember(assistant?.id) { mutableStateOf<AssistantBindingPicker?>(null) }
+    val config = assistant?.let(SessionConfig::of) ?: SessionConfig()
+    ToolResourceBindingRows(
+        config, knowledgeBases, workEnvs, imageModels,
+        onKnowledge = { picker = AssistantBindingPicker.Knowledge },
+        onWorkspace = { picker = AssistantBindingPicker.Workspace },
+        onImageModel = { picker = AssistantBindingPicker.ImageModel },
+    )
+    if (assistant == null) return
+    val dismiss = { picker = null }
+    when (picker) {
+        AssistantBindingPicker.Knowledge -> KnowledgeBindDialog(
+            knowledgeBases, config.knowledgeBaseId,
+            onSelect = {
+                onKnowledgeSelect(it)
+                dismiss()
+            },
+            onDismiss = dismiss,
+        )
+        AssistantBindingPicker.Workspace -> WorkEnvBindDialog(
+            workEnvs, config.workenvId,
+            onSelect = {
+                onWorkspaceSelect(it)
+                dismiss()
+            },
+            onDismiss = dismiss,
+        )
+        AssistantBindingPicker.ImageModel -> ImageModelBindDialog(
+            imageModels, config.imageModelId,
+            onSelect = {
+                onImageModelSelect(it)
+                dismiss()
+            },
+            onDismiss = dismiss,
+        )
+        null -> Unit
+    }
+}

@@ -2,7 +2,7 @@ package com.mine.minechat.core.tools.local
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import com.mine.minechat.core.domain.tool.IMAGE_TOOL_ID
+import com.mine.minechat.core.domain.tool.READ_IMAGE_TOOL_ID
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.domain.tool.ToolCallContext
 import com.mine.minechat.core.model.ToolDefinition
@@ -52,7 +52,7 @@ class ReadImageTool(
             put("required", buildJsonArray { add("path") })
         },
         source = ToolSource.LOCAL,
-        group = IMAGE_TOOL_ID,
+        group = READ_IMAGE_TOOL_ID,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {

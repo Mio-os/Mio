@@ -31,6 +31,7 @@ fun AssistantTavernBindingScreen(
     fallback: Assistant? = null,
     viewModel: AssistantTavernBindingViewModel = koinViewModel(),
     onBack: () -> Unit = {},
+    resourceBindings: @Composable (Assistant?, (String) -> Unit, (String) -> Unit, (String) -> Unit) -> Unit = { _, _, _, _ -> },
 ) {
     // 首帧兜底（先于 collect）：快照组合期一次种进 VM
     remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
@@ -60,6 +61,9 @@ fun AssistantTavernBindingScreen(
         onPresetLongClick = { clearFor = BindingKind.PRESET },
         onWorldBookLongClick = { clearFor = BindingKind.WORLD_BOOK },
         onRegexLongClick = { clearFor = BindingKind.REGEX },
+        resourceBindings = {
+            resourceBindings(a, viewModel::onKnowledgeBaseSelect, viewModel::onWorkspaceSelect, viewModel::onImageModelSelect)
+        },
     )
 
     TavernBindingPickerDialogs(
@@ -91,6 +95,7 @@ private fun AssistantTavernBindingContent(
     onPresetLongClick: () -> Unit,
     onWorldBookLongClick: () -> Unit,
     onRegexLongClick: () -> Unit,
+    resourceBindings: @Composable () -> Unit,
 ) {
     val noneText = stringResource(R.string.assistant_binding_none)
     SettingsPage(
@@ -118,6 +123,7 @@ private fun AssistantTavernBindingContent(
             onClick = onRegexClick,
             onLongClick = if (regexName != null) onRegexLongClick else null,
         )
+        resourceBindings()
     }
 }
 

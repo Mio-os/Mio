@@ -99,7 +99,7 @@ fun ComposerBar(
         contextRing = if (generating) null else contextRingState,
     ) {
         if (!readOnly) ComposerWorkspace(effectiveConfig, bindings.sessionId) {
-            bindings.onOpenSessionConfig(SessionConfigTarget.Tools, effectiveConfig)
+            bindings.onOpenSessionConfig(SessionConfigTarget.Inject, effectiveConfig)
         }
         // 待发送附件行：图片缩略图 / 文件图标 + 名称，可逐个移除（无附件时不占位）
         AttachmentChips(

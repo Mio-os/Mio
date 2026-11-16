@@ -14,6 +14,7 @@ import com.mine.minechat.core.domain.tool.KNOWLEDGE_TOOL_ID
 import com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID
 import com.mine.minechat.core.domain.tool.MOBILE_TOOL_ID
 import com.mine.minechat.core.domain.tool.MOEGIRL_TOOL_ID
+import com.mine.minechat.core.domain.tool.READ_IMAGE_TOOL_ID
 import com.mine.minechat.core.domain.tool.SCHEDULE_TOOL_ID
 import com.mine.minechat.core.domain.tool.SEARCH_TOOL_ID
 import com.mine.minechat.core.domain.tool.SESSION_TOOL_ID
@@ -35,7 +36,7 @@ internal enum class LocalToolSection(val title: Int, vararg val groupIds: String
     ),
     KNOWLEDGE(R.string.tools_local_section_knowledge, KNOWLEDGE_TOOL_ID),
     WORKENV(R.string.tools_local_section_workenv, WORKENV_TOOL_ID),
-    IMAGE(R.string.tools_local_section_image, IMAGE_TOOL_ID),
+    IMAGE(R.string.tools_local_section_image, IMAGE_TOOL_ID, READ_IMAGE_TOOL_ID),
     MEMORY(R.string.tools_local_section_memory, MEMORY_TOOL_ID),
     SKILL(R.string.tools_local_section_skill, SKILL_TOOL_ID),
     AGENT(
@@ -64,6 +65,8 @@ internal fun toolSetSubtitle(id: String): String? = when (id) {
     KNOWLEDGE_TOOL_ID -> stringResource(R.string.tools_local_group_knowledge_desc)
     WORKENV_TOOL_ID -> stringResource(R.string.tools_local_group_workenv_desc)
     IMAGE_TOOL_ID -> stringResource(R.string.tools_local_group_image_desc)
+    READ_IMAGE_TOOL_ID -> stringResource(R.string.tools_local_group_read_image_desc)
+    MEMORY_TOOL_ID -> stringResource(R.string.tools_local_group_memory_desc)
     AGENT_TOOL_ID -> stringResource(R.string.tools_local_group_agent_desc)
     TODO_TOOL_ID -> stringResource(R.string.tools_local_group_todo_desc)
     SCHEDULE_TOOL_ID -> stringResource(R.string.tools_local_group_schedule_desc)
@@ -89,6 +92,8 @@ internal fun toolSetDisplayName(id: String): String = when (id) {
     KNOWLEDGE_TOOL_ID -> stringResource(R.string.tools_local_group_knowledge)
     WORKENV_TOOL_ID -> stringResource(R.string.tools_local_group_workenv)
     IMAGE_TOOL_ID -> stringResource(R.string.tools_local_group_image)
+    READ_IMAGE_TOOL_ID -> stringResource(R.string.tools_local_group_read_image)
+    MEMORY_TOOL_ID -> stringResource(R.string.tools_local_group_memory)
     AGENT_TOOL_ID -> stringResource(R.string.tools_local_group_agent)
     TODO_TOOL_ID -> stringResource(R.string.tools_local_group_todo)
     SCHEDULE_TOOL_ID -> stringResource(R.string.tools_local_group_schedule)

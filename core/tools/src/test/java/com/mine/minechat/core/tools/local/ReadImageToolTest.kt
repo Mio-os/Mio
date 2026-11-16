@@ -1,5 +1,8 @@
 package com.mine.minechat.core.tools.local
 
+import com.mine.minechat.core.domain.tool.IMAGE_TOOL_ID
+import com.mine.minechat.core.domain.tool.READ_IMAGE_TOOL_ID
+import com.mine.minechat.core.domain.tool.residentTools
 import java.io.File
 import java.nio.file.Files
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -10,6 +13,13 @@ import org.junit.jupiter.api.Test
 // read_image 纯函数面单测：降采样步长（2 的幂）+ 路径解析（file:///绝对/相对三形态）。
 // 解码与落盘走 Android Bitmap，本模块无对应 Robolectric 测试源集，以编译 + 真机为准。
 class ReadImageToolTest {
+
+    @Test
+    fun `读图仅由独立读图组常驻`(@TempDir dir: File) {
+        val readImage = ReadImageTool(bases = listOf(dir), outDir = dir)
+        assertEquals(emptyList<String>(), residentTools(listOf(readImage), listOf(IMAGE_TOOL_ID)).map { it.definition.name })
+        assertEquals(listOf("read_image"), residentTools(listOf(readImage), listOf(READ_IMAGE_TOOL_ID)).map { it.definition.name })
+    }
 
     // 降采样步长：长边 ≤ 上限不降；超上限取 2 的幂粗降（余量由精确缩放收口）
     @Test

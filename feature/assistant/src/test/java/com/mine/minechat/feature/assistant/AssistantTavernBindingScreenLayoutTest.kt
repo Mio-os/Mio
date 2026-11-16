@@ -8,6 +8,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -45,6 +47,26 @@ class AssistantTavernBindingScreenLayoutTest {
             }
         }
         compose.waitForIdle()
+    }
+
+    @Test
+    fun `资源绑定保留工具开关与已有预设`() = runTest {
+        val initial = layoutAssistant().copy(localTools = listOf("image"), presetId = "preset")
+        val repo = LayoutAssistantRepository(listOf(initial))
+        val viewModel = AssistantTavernBindingViewModel(
+            repo, LayoutPresetRepository(), LayoutWorldBookRepository(), LayoutRegexRepository(),
+        )
+        viewModel.load(initial.id)
+        viewModel.onImageModelSelect("image-model")
+        viewModel.onKnowledgeBaseSelect("knowledge")
+        viewModel.onWorkspaceSelect("workspace")
+        assertEquals(
+            initial.copy(imageModelId = "image-model", knowledgeBaseId = "knowledge", workenvId = "workspace"),
+            repo.getById(initial.id),
+        )
+        viewModel.onImageModelSelect("")
+        assertEquals("", repo.getById(initial.id)?.imageModelId)
+        assertEquals("workspace", repo.getById(initial.id)?.workenvId)
     }
 
     // 满载（全未绑定）：四个选择气泡 + 无长按动作。

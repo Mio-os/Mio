@@ -5,6 +5,7 @@ import androidx.compose.runtime.remember
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.tools.SessionLocalToolsBody
 import com.mine.minechat.feature.tools.SessionLocalToolsViewModel
+import com.mine.minechat.feature.tools.SessionToolBindings
 import org.koin.androidx.compose.koinViewModel
 
 // 会话级工具内容 slot（配置弹窗「工具」详情页，只剩本地工具单页）；VM 必须在弹窗外创建后下传
@@ -15,5 +16,13 @@ internal fun rememberSessionToolsSlot(): @Composable (Int, SessionConfig?) -> Un
         { _: Int, config: SessionConfig? ->
             SessionLocalToolsBody(viewModel = local, fallbackConfig = config)
         }
+    }
+}
+
+@Composable
+internal fun rememberSessionResourceBindingsSlot(): @Composable (SessionConfig?) -> Unit {
+    val local: SessionLocalToolsViewModel = koinViewModel()
+    return remember(local) {
+        { config -> SessionToolBindings(viewModel = local, fallbackConfig = config) }
     }
 }

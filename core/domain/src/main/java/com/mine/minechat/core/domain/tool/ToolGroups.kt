@@ -46,6 +46,7 @@ const val WORKENV_TOOL_ID = "workenv"
 
 // ---- 图片分区 ----
 const val IMAGE_TOOL_ID = "image"
+const val READ_IMAGE_TOOL_ID = "read_image"
 
 // ---- 记忆分区 ----
 const val MEMORY_TOOL_ID = "memory"

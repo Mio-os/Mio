@@ -33,10 +33,11 @@ fun SessionConfigScreen(
     toolsContent: @Composable (Int, SessionConfig?) -> Unit,
     fallbackConfig: SessionConfig? = null,
     onBack: () -> Unit,
+    resourceBindings: @Composable (SessionConfig?) -> Unit = {},
 ) {
     when (target) {
         SessionConfigTarget.Tools -> ToolsPageHost(toolsContent, fallbackConfig, onBack)
-        SessionConfigTarget.Inject -> InjectPageHost(fallbackConfig, onBack)
+        SessionConfigTarget.Inject -> InjectPageHost(fallbackConfig, onBack, resourceBindings)
         SessionConfigTarget.RunMode -> RunModePageHost(fallbackConfig, onBack)
         SessionConfigTarget.Compress -> CompressPageHost(fallbackConfig, onBack)
     }
@@ -56,7 +57,11 @@ private fun ToolsPageHost(
 
 // 注入页：数据 = 本会话快照，写经 PromptModeViewModel 分流；VM 流未回用宿主快照兜底。
 @Composable
-private fun InjectPageHost(fallbackConfig: SessionConfig?, onBack: () -> Unit) {
+private fun InjectPageHost(
+    fallbackConfig: SessionConfig?,
+    onBack: () -> Unit,
+    resourceBindings: @Composable (SessionConfig?) -> Unit,
+) {
     val vm: PromptModeViewModel = koinViewModel()
     val config by vm.effectiveConfig.collectAsStateWithLifecycle()
     val presets by vm.presets.collectAsStateWithLifecycle()
@@ -74,6 +79,7 @@ private fun InjectPageHost(fallbackConfig: SessionConfig?, onBack: () -> Unit) {
             onSelectRegex = vm::selectRegex,
             onClearRegex = vm::clearRegex,
         )
+        resourceBindings(config ?: fallbackConfig)
     }
 }
 

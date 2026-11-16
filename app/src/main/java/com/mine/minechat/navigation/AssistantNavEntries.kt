@@ -31,6 +31,7 @@ import com.mine.minechat.feature.assistant.navigation.AssistantSettingsRoute
 import com.mine.minechat.feature.assistant.navigation.AssistantTavernBindingRoute
 import com.mine.minechat.feature.regex.navigation.RegexRoute
 import com.mine.minechat.feature.tools.AssistantLocalToolsScreen
+import com.mine.minechat.feature.tools.AssistantToolBindings
 import com.mine.minechat.feature.tools.navigation.AssistantLocalToolsRoute
 import com.mine.minechat.feature.worldbook.navigation.WorldBookDetailRoute
 import kotlinx.coroutines.launch
@@ -131,6 +132,9 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(
         AssistantTavernBindingScreen(
             assistantId = key.assistantId,
             fallback = slots.assistant.value,
+            resourceBindings = { assistant, onKnowledgeSelect, onWorkspaceSelect, onImageModelSelect ->
+                AssistantToolBindings(assistant, onKnowledgeSelect, onWorkspaceSelect, onImageModelSelect)
+            },
             onBack = { backStack.removeLastOrNull() },
         )
     }
