@@ -15,6 +15,5 @@ internal object BrowserWindowDimens {
     val gripMaskWidth = 56.dp
     val gripMaskHeight = 28.dp
     val gripWidth = 88.dp
-    val minimumWidth = 260.dp
     val capsuleWidth = 200.dp
 }

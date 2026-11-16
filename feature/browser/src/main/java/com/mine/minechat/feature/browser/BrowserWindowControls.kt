@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -29,18 +28,20 @@ import kotlin.math.roundToInt
 /** Only the four small controls intercept touch; the gaps belong to the page below. */
 @Composable
 internal fun BrowserWindowControls(
-    window: BrowserWindowState, area: BrowserWindowSize, bounds: BrowserWindowBounds, onMinimize: () -> Unit,
+    window: BrowserWindowState, area: BrowserWindowSize, bounds: BrowserWindowBounds,
+    onMinimize: () -> Unit, onResize: (Float, Float) -> Unit,
 ) {
     val density = LocalDensity.current
-    val minimumWidth = with(density) { BrowserWindowDimens.minimumWidth.toPx() }
+    val gripWidth = with(density) {
+        (bounds.width - BrowserTouchTarget.toPx() * 2f).coerceIn(0f, BrowserWindowDimens.gripWidth.toPx()).toDp()
+    }
     val maximized = window.geometry.mode == BrowserWindowMode.Maximized
     Box(Modifier.offset { IntOffset(bounds.x.roundToInt(), bounds.y.roundToInt()) }
-        .size(with(density) { bounds.width.toDp() }, with(density) { bounds.height.toDp() })
-        .padding(BrowserWindowDimens.edge)) {
+        .size(with(density) { bounds.width.toDp() }, with(density) { bounds.height.toDp() })) {
         BrowserWindowControl(AppIcons.Browser_Minimize, R.string.browser_window_minimize,
             Modifier.align(Alignment.TopStart).size(BrowserTouchTarget), onClick = onMinimize)
         BrowserWindowControl(AppIcons.Chat_More, R.string.browser_window_handle,
-            Modifier.align(Alignment.TopCenter).size(BrowserWindowDimens.gripWidth, BrowserTouchTarget)
+            Modifier.align(Alignment.TopCenter).size(gripWidth, BrowserTouchTarget)
                 .browserWindowDrag(window, onStart = { window.geometry = window.geometry.beginMove(area) }) { delta ->
                     window.geometry = window.geometry.move(delta.x, delta.y, area)
                 }, grip = true, onClick = window::toggleTools)
@@ -50,7 +51,7 @@ internal fun BrowserWindowControls(
             onClick = { window.geometry = window.geometry.toggleMaximized() })
         BrowserWindowControl(AppIcons.Browser_Resize, R.string.browser_window_resize,
             Modifier.align(Alignment.BottomEnd).size(BrowserTouchTarget).browserWindowDrag(window) { delta ->
-                window.geometry = window.geometry.resize(delta.x, delta.y, area, minimumWidth)
+                onResize(delta.x, delta.y)
             })
     }
 }

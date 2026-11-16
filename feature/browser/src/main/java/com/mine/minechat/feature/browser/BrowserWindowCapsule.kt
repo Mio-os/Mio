@@ -32,9 +32,9 @@ import kotlin.math.roundToInt
 
 @Composable
 internal fun BrowserWindowCapsule(
-    state: BrowserPanelState, window: BrowserWindowState, area: BrowserWindowSize, capsule: BrowserWindowSize,
+    state: BrowserPanelState, window: BrowserWindowState, safe: BrowserWindowBounds, capsule: BrowserWindowSize,
 ) {
-    val bounds = window.geometry.capsuleBounds(area, capsule)
+    val bounds = window.geometry.capsuleBounds(safe, capsule)
     val density = LocalDensity.current
     val description = stringResource(R.string.browser_window_capsule)
     val colors = MaterialTheme.colorScheme
@@ -42,7 +42,7 @@ internal fun BrowserWindowCapsule(
         modifier = Modifier.offset { IntOffset(bounds.x.roundToInt(), bounds.y.roundToInt()) }
             .size(with(density) { bounds.width.toDp() }, with(density) { bounds.height.toDp() })
             .browserWindowDrag(window) { delta ->
-                window.geometry = window.geometry.moveCapsule(delta.y, area, capsule)
+                window.geometry = window.geometry.moveCapsule(delta.x, delta.y, safe, capsule)
             }.semantics { contentDescription = description }
             .clickable(role = Role.Button, onClickLabel = stringResource(R.string.browser_window_restore)) {
                 window.geometry = window.geometry.restore()

@@ -80,23 +80,26 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── build.gradle.kts · Android 和 Compose 配置
 │   │   ├── src/main/java/com/mine/minechat/feature/browser/
 │   │   │   ├── BrowserPane.kt · 浏览器会话订阅、目标引用回调和浮窗装配
-│   │   │   ├── BrowserFloatingWindow.kt · 安全区域、键盘投影与单实例浮窗宿主
+│   │   │   ├── BrowserFloatingWindow.kt · 全铺内容、独立控件安全区域、键盘投影与单实例宿主
 │   │   │   ├── BrowserScaledLayout.kt · 固定逻辑尺寸测量与等比显示变换
 │   │   │   ├── BrowserViewport.kt · WebView 挂载、输入焦点与坐标轴接线
 │   │   │   ├── BrowserTouchHost.kt · 原生触摸和多指采样的逆变换入口
 │   │   │   ├── BrowserInputTransform.kt · 显示坐标轴与逆矩阵
-│   │   │   ├── BrowserWindowGeometry.kt · 默认全屏、等比边界、独立胶囊位置与窗口状态转换
+│   │   │   ├── BrowserWindowGeometry.kt · 默认全屏、30% 自动收起阈值、双向胶囊位置与窗口状态
+│   │   │   ├── BrowserWindowPlacement.kt · 控件安全边界和小窗口触区摆位
 │   │   │   ├── BrowserWindowState.kt · 可保存的显示状态与窗内工具页选择
 │   │   │   ├── BrowserWindowMotion.kt · 按钮驱动的位置与比例动画
 │   │   │   ├── BrowserWindowGestures.kt · 三点、角部和胶囊共用的直接拖动手势
 │   │   │   ├── BrowserWindowControls.kt · 独立半透明控件底座与固定触区
 │   │   │   ├── BrowserWindowChrome.kt · 铺满窗口的网页、站点状态与工具操作页
-│   │   │   ├── BrowserWindowCapsule.kt · 最小化胶囊、还原与直接上下拖动
+│   │   │   ├── BrowserWindowCapsule.kt · 最小化胶囊、还原与双向自由拖动
 │   │   │   ├── BrowserWindowDimens.kt · 浮窗共享尺寸
 │   │   │   └── BrowserTargets.kt · 控件筛选、类型切换和目标列表
 │   │   ├── src/main/res/values/strings.xml · 浏览器界面文案
 │   │   └── src/test/java/com/mine/minechat/feature/browser/
-│   │       ├── BrowserWindowGeometryTest.kt · 等比缩放、安全区域与窗口状态回归
+│   │       ├── BrowserWindowGeometryTest.kt · 等比缩放、30% 阈值与窗口状态回归
+│   │       ├── BrowserWindowPlacementTest.kt · 内容全铺与系统安全区分离回归
+│   │       ├── BrowserCapsulePositionTest.kt · 胶囊双向拖动、四边约束与位置保持回归
 │   │       └── BrowserInputTransformTest.kt · 单指、多指与祖先变换的坐标映射
 │   ├── chat/                       · 聊天核心（namespace com.mine.minechat.feature.chat）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem/renderengine/highlight；显式 androidx.core.ktx；buildConfig=true——高频日志埋点经 BuildConfig.DEBUG 加闸，release 由 R8 移除；androidTest 基建 testInstrumentationRunner + junit 三件套；testImplementation junit5 + coroutines-test〔虚拟时钟，协调器测试专用，零 APK 影响〕；implementation androidx.webkit〔A 壳 WebViewAssetLoader + WebMessageListener〕+ coil-svg〔A 类快照矢量解码 D12，T6〕；testOptions.unitTests.isReturnDefaultValues=true〔2026-10-18 r2：JVM 单测踏进 groupMessageParts 的 debug 日志路径，桩返回默认值而非抛 not mocked——只影响单测进程〕）

@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,7 +25,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.browser.BrowserPanelState
 import com.mine.minechat.core.browser.BrowserStatus
@@ -34,7 +34,7 @@ private val fullScreenCorner = 0.dp
 @Composable
 internal fun BrowserWindowContent(
     state: BrowserPanelState, window: BrowserWindowState, actions: BrowserWindowActions,
-    onShrink: () -> Unit, visible: Boolean, controlsInset: Dp,
+    onShrink: () -> Unit, visible: Boolean, controlsPadding: PaddingValues,
 ) {
     Surface(
         shape = RoundedCornerShape(if (window.geometry.mode == BrowserWindowMode.Maximized) fullScreenCorner else BrowserWindowDimens.corner),
@@ -46,7 +46,7 @@ internal fun BrowserWindowContent(
             BrowserViewport(state.view, visible && window.page == BrowserWindowPage.Web)
             if (window.page != BrowserWindowPage.Web) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-                    Column(Modifier.fillMaxSize().padding(top = controlsInset, bottom = controlsInset)) {
+                    Column(Modifier.fillMaxSize().padding(controlsPadding)) {
                         BrowserWindowSite(state, window)
                         when (window.page) {
                             BrowserWindowPage.Web -> Unit
