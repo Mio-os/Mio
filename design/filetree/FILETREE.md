@@ -870,11 +870,11 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── KnowledgeCreateDialog.kt · 创建库弹窗（名称 EditorTextField + 创建/取消，提供商同款；KnowledgeDeleteDialog 已删——删除确认改走公共 ConfirmDeleteDialog，摘要助手移入 KnowledgeBaseScreen）
 │           │   │   ├── KnowledgeActionSheet.kt · 知识库列表三点动作弹层（委托公共 EntityActionSheet 全项目唯一标准：删除 destructive 转确认弹窗、首字头像头）
 │           │   │   ├── KnowledgeFilesTab.kt · 文件 TAB（陈旧块提示条+「重建索引」钮 / 文档卡：SwipeDeleteCard 左滑删 + 状态尾件（待索引·索引中=转圈、失败=重试钮+error 色 failReason、就绪=无）+ 空态 = 公共 EmptyStateHint（宿主 weight(1f) 有界 → 双轴居中；文案指向右上 +）；「添加文件」入口 = 宿主顶栏右上「+」〔仅本页签显示；禁止底部通栏钮/区块头右侧钮〔含文档计数行〕两形态〕；私有尺寸文件顶集中）
-│           │   │   ├── KnowledgeConfigTab.kt · 【2026-11-13 两行模型菜单改 toggle + AppPopover 收口】配置 TAB（**名称 EditorTextField 第一位**〔本页签=元数据总管〕+ 模型 CardGroup：嵌入模型（必选提示）/排序模型（可清除·不启用）两行 → **行内锚定 ModelSelectMenu** 按 EMBEDDING/RERANK 过滤〔2026-11-11 统一平铺菜单；菜单态 = VM 的 modelSheet，无长按解绑——清除走排序行的叉〕；检索 CardGroup：topK(1..20)/阈值(0..1) 滑条（designsystem HollowThumbSlider 空心环换皮，全项目滑块统一）；向量维度数字键盘字段（留空=模型原生维度）+ 降维提示 + 隐私声明文本）
+│           │   │   ├── KnowledgeConfigTab.kt · 配置页签。名称、独立的嵌入与排序模型气泡、检索滑条和向量维度。模型气泡含标题、副标题和 ModelCapsule，点击打开类型对应的锚定菜单，排序可清除。
 │           │   │   └── ImportFileReader.kt · SAF 导入读取器（internal：importMimeTypes 白名单 text/plain·markdown·text/* + DISPLAY_NAME 查询（回落 lastPathSegment）+ getType ?: text/plain + readBytes → ImportFile(name,mime,bytes)，失败静默 null；ImportFile 为普通类避 ByteArray data class 警告）
 │           │   ├── navigation/KnowledgeRoute.kt · KnowledgeRoute（列表·data object）+ KnowledgeDetailRoute(kbId)
 │           │   └── di/KnowledgeModule.kt · knowledgeFeatureModule：viewModelOf(KnowledgeBaseViewModel, KnowledgeDetailViewModel)
-│           └── res/values/strings.xml · 知识库文案（knowledge_*：列表/创建/删除/详情两 TAB/文档四态/检索配置五项/隐私声明）
+│           └── res/values/strings.xml · 知识库列表、创建、删除、文件状态和配置文案。
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │           └── java/com/mine/minechat/feature/knowledge/
 │               ├── KnowledgeBaseViewModelTest.kt · 知识库列表 VM 单测 5 例：空列表 combine 守卫不挂 / 文档四态计数（docCount·indexingCount·failedCount）/ 空白名拦截弹窗保持 / 合法创建 trim+UUID v4+createdAt+弹窗复位 / 删除确认清目标
@@ -2308,7 +2308,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── SwipeDeleteCard.kt  · 左滑删除卡片
 │           │   │   ├── Tag.kt              · 通用标签（两档尺寸 SMALL 32×12/8sp · LARGE 40×15/10sp）
 │           │   │   ├── ModelMetaLabel.kt   · 模型元数据中文标签（modelTypeLabel 类型 + modalityLabel 模态，多处消费公共件）
-│           │   │   ├── ModelCapsule.kt     · 模型宽胶囊（**品牌 logo + 模型名**，空名 → 占位图标 Settings_Model + noneText 次色；CircleShape 全圆 + surfaceContainerHigh，点击由外层行承载；「标题+副标题+气泡」模型行的气泡件；2026-10-27 上提公共〔两次法则：助手「模型设置」两行 + 全局配置「模型选择」三行，原助手私有 ChatModelCapsule 平移退役〕；@Preview）
+│           │   │   ├── ModelCapsule.kt · 模型宽胶囊，显示品牌图标与名称，未选择时显示占位图标和文案。品牌匹配可使用模型 wireId，点击由外层承载。
 │           │   │   ├── ModelCard.kt        · 模型行卡（单列通栏：EntityIcon 32 + 名称 titleMedium 单行省略 + ModelSubtitleText 副标文字行〔类型中文名；仅 CHAT 追加「 · 文本、图像」输入模态，bodySmall 次色〕 + 可选行尾「更多」三点按钮〔onOpenSettings 非空才渲染：More_Vertical 24dp（EntityCard 行尾同款）、热区=按钮本身、子级 clickable 不连带整卡点击；提供商列表接编辑表单，挑选器/选择器传 null 无按钮〕；横内边距/图标间距走 EntityCard 标准（16/12），竖内边距 12 / 名称→副标 2；已添加模型 / 自动获取 / 模型选择器共用，selected = primaryContainer 高亮不打勾；交互 = M3 标准 combinedClickable〔单击抬手即生效 + 同帧涟漪，onLongClick 传 null 即无长按：提供商列表删除 / 选择器取消选择〕——**禁止改回双击手势层**，理由见 ShortDoubleTapGestureLayer 红线）
 │           │   │   ├── AppPopover.kt      · **锚点浮层唯一收口件（2026-11-13 全局立法，规则 → ui-rules.md §3.12）**：一个 AppPopover 同时给四件事——① 开合语义 AppPopoverState.toggle()/open()/dismiss()〔+Saver，触发点写 state::toggle，禁写 = true〕② 无焦点 PopupProperties(focusable=false)（不抢窗口焦点 / 不收键盘 / 不断焦点链）③ **拦截层**（开着时全屏透明 focusless Popup 接住点按 = 收：二次点锚点 = 收、点外部 = 收，且**不穿透**到底层控件）④ 返回键归属（自注册 BackHandler，宿主不再逐处补）；两形态 = AppPopover(state)（单锚点）/ AppPopover(expanded, onDismiss)（派生状态，多行共用一张菜单）；为什么拦截层不可省 → focusless 窗口收不到 ACTION_OUTSIDE、Popup 的 onDismissRequest 不触发（FocuslessScrimDialog 同款实证），只改取反会「收了又弹」；⚠ content 内必须再嵌独立窗口浮层（DropdownMenu/Popup），行内直挂布局会被拦截层吃点按；机械闸门 = popoverGate；@Stable 状态 + Saver，Preview 无返回键派发者时跳过 BackHandler
 │           │   │   ├── ModelSelectMenu.kt · 公共模型选择菜单，按提供商分组。AppPopover 管理开合，Material3 Popup 定位按实际窗口宽度水平居中，纵向按锚点翻面。
@@ -2494,6 +2494,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── 技能实现.md               · ★ Skill 成品实现（2026-11-10：全局文件资产 filesDir/skills + Agent Skills 开放标准宽容子集 / 三条通道——skill 工具宿主直读 L2、workenv skills/ 第三根 L3 读写、proot /skills bind 脚本原地执行 / 模块与接线 / 安全模型〔审批+围栏，技能无安装门与插件分界〕/ 后续增量 T6.4）
 │   │   ├── 子代理会话实现.md         · ★ 子代理成品实现（隐藏普通会话 + parentSessionId / 能力与配置继承但不继承父数据 / SessionTurnService·HeadlessTurnRunner 走主 PromptBuilder+ChatGenerationRunner / 终局只结算直接父级 / 每父 5 条在飞 / 子页面可写现状与待办 / **外派轮实时观察面（2026-11-13：ObservedTurnLive，派发轮在子代理页与主会话同构可见可停）**）
 │   │   ├── 全局配置页实现.md         · ★ 全局配置成品实现（三层配置 GLOBAL 层种子页：生效时机=新建助手物化一次 / 四分区 13 行与各自落库键 / SettingsPage 结构 / 只读候选与名字读时解析 / 写路径 = updateGlobal / 五把滚轮取值域 / 图标归一化参数 / 已知边界）
+│   │   ├── 知识库配置实现.md · 配置页签的模型气泡、选型和向量维度。
 │   │   ├── 网页抓取工具实现.md       · ★ 网页抓取成品实现（url_content 四参 url/format/slice/script 语义与不可调换的处理顺序 / 三档格式〔html 零清洗〕/ 正文容器挑选与 tidyMarkdown 三条规则 / detached WebView 抓取流程与为何必须手写 LP·为何轮询 textContent 判稳 / 串行闸·超时·取消·单终态 / 24K 出口上限下 slice·script 的必要性 / 装配位置 / 文件与测试地图）
 │   │   ├── 网络抓包实现.md           · ★ 抓包成品实现（单拦截器采集链 / 开关＝同步快照 HttpCaptureGate 为何必要 / 响应体三通管 tee 与「为何不是 peekBody」/ UTF-8 跨包切片 / 50 万字符上限与字节计数 / 四条收口路径 / 文本白名单与二进制零拷贝 / 50 条 + 800 万字符双闸（请求+响应同账）/ 详情四页签与 SSE 分块规则 / 边界：拿不到 TCP 包级分片、不落盘）
 │   │   ├── A2UI实现.md              · ★ A2UI 成品实现（2026-11-12 M1：哨签块链路全图 / raw 单一真相 / 愈合器两件语义〔分裂器·读取器〕与独立可删位 / 流式姿态〔占位·渐进·降级〕/ gen-ui 预设条目与自愈 / 历史回传 / alpha02 API 断裂与 javap 验真口径 / 持久化与 wire / M2·M3 未做边界 / 真机走查四条）

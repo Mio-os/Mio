@@ -36,7 +36,8 @@
     <string name="knowledge_config_embedding">嵌入模型</string>
     <string name="knowledge_config_embedding_hint">必选，用于文档与查询向量化</string>
     <string name="knowledge_config_rerank">排序模型</string>
-    <string name="knowledge_config_rerank_off">不启用（仅按向量相似度排序）</string>
+    <string name="knowledge_config_rerank_hint">可选，用于对检索结果重新排序</string>
+    <string name="knowledge_config_none_selected">未选择</string>
     <string name="knowledge_config_rerank_clear">清除排序模型</string>
     <string name="knowledge_config_retrieval">检索</string>
     <string name="knowledge_config_topk">返回条数（Top K）</string>
@@ -44,5 +45,4 @@
     <string name="knowledge_config_dimensions">向量维度</string>
     <string name="knowledge_config_dimensions_placeholder">留空 = 模型原生维度</string>
     <string name="knowledge_config_dimensions_hint">部分模型支持降维（如 1024 → 512），修改后需重建索引</string>
-    <string name="knowledge_config_privacy">文档内容会发送给你选择的 embedding / rerank 服务商；切块与向量仅存本机。</string>
 </resources>

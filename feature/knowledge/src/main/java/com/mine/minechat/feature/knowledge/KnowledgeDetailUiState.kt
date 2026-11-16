@@ -27,9 +27,4 @@ data class KnowledgeDetailUiState(
 ) {
     val embeddingModels: List<ModelInfo> get() = allModels.filter { it.type == ModelType.EMBEDDING }
     val rerankModels: List<ModelInfo> get() = allModels.filter { it.type == ModelType.RERANK }
-    val embeddingModelName: String? get() = modelName(embeddingModelId)
-    val rerankModelName: String? get() = modelName(rerankModelId)
-
-    // id → 显示名；模型已删/未收录返回 null，UI 回退显示 id
-    fun modelName(id: String): String? = allModels.find { it.id == id }?.name
 }

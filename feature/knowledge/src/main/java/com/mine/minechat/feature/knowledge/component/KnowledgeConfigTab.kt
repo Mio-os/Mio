@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -26,23 +25,23 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.component.AppPopover
 import com.mine.minechat.core.designsystem.component.CardGroup
+import com.mine.minechat.core.designsystem.component.CardGroupScope
 import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.HollowThumbSlider
+import com.mine.minechat.core.designsystem.component.ModelCapsule
 import com.mine.minechat.core.designsystem.component.ModelSelectMenu
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.ModelInfo
+import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.feature.knowledge.KnowledgeDetailUiState
 import com.mine.minechat.feature.knowledge.KnowledgeModelSheet
 import com.mine.minechat.feature.knowledge.R
 
-// 配置 TAB 私有尺寸（单文件独用 → 文件顶部集中声明）
-private val configChevronSize = 20.dp
+private val clearModelIconSize = 20.dp
 
-// 配置 TAB：名称 + 模型（嵌入必选 / 排序可选可清除）+ 检索参数（topK / 阈值 / 维度）+ 隐私提示；
-// 无状态纯渲染，改动全部回调上抛（ViewModel 防抖落库）
 @Composable
 internal fun KnowledgeConfigTab(
     uiState: KnowledgeDetailUiState,
@@ -95,18 +94,10 @@ internal fun KnowledgeConfigTab(
             supportingText = stringResource(R.string.knowledge_config_dimensions_hint),
             modifier = Modifier.padding(top = Dimens.spacingL),
         )
-        Text(
-            text = stringResource(R.string.knowledge_config_privacy),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.textColors.secondary,
-            modifier = Modifier.padding(top = Dimens.spacingM),
-        )
         Spacer(modifier = Modifier.height(Dimens.spacingL))
     }
 }
 
-// 模型分组：嵌入模型（必选）+ 排序模型（可选，已选时给清除叉）。
-// 两行各自行内锚定平铺模型菜单（候选已按 ModelType 过滤，菜单态住 ViewModel 的 modelSheet）。
 @Composable
 private fun ModelSection(
     uiState: KnowledgeDetailUiState,
@@ -116,82 +107,90 @@ private fun ModelSection(
     onModelSelect: (String) -> Unit,
     onModelSheetDismiss: () -> Unit,
 ) {
-    CardGroup(title = { Text(stringResource(R.string.knowledge_config_models)) }) {
-        item(
-            onClick = onEmbeddingModelClick,
-            headlineContent = {
-                ModelMenuHeadline(
-                    titleRes = R.string.knowledge_config_embedding,
-                    models = uiState.embeddingModels,
-                    currentModelId = uiState.embeddingModelId,
-                    expanded = uiState.modelSheet == KnowledgeModelSheet.EMBEDDING,
-                    onSelect = onModelSelect,
-                    onDismiss = onModelSheetDismiss,
-                )
-            },
-            supportingContent = {
-                Text(
-                    uiState.embeddingModelName
-                        ?: uiState.embeddingModelId.ifBlank { stringResource(R.string.knowledge_config_embedding_hint) }
-                )
-            },
-            trailingContent = { ConfigChevron() },
-        )
-        item(
-            onClick = onRerankModelClick,
-            headlineContent = {
-                ModelMenuHeadline(
-                    titleRes = R.string.knowledge_config_rerank,
-                    models = uiState.rerankModels,
-                    currentModelId = uiState.rerankModelId,
-                    expanded = uiState.modelSheet == KnowledgeModelSheet.RERANK,
-                    onSelect = onModelSelect,
-                    onDismiss = onModelSheetDismiss,
-                )
-            },
-            supportingContent = {
-                Text(
-                    uiState.rerankModelName
-                        ?: uiState.rerankModelId.ifBlank { stringResource(R.string.knowledge_config_rerank_off) }
-                )
-            },
-            trailingContent = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (uiState.rerankModelId.isNotBlank()) {
-                        IconButton(onClick = onRerankClear) {
-                            Icon(
-                                imageVector = AppIcons.Close,
-                                contentDescription = stringResource(R.string.knowledge_config_rerank_clear),
-                                modifier = Modifier.size(configChevronSize),
-                            )
-                        }
-                    }
-                    ConfigChevron()
-                }
-            },
-        )
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingM)) {
+        CardGroup(title = { Text(stringResource(R.string.knowledge_config_models)) }) {
+            modelItem(
+                titleRes = R.string.knowledge_config_embedding,
+                subtitleRes = R.string.knowledge_config_embedding_hint,
+                models = uiState.embeddingModels,
+                currentModelId = uiState.embeddingModelId,
+                expanded = uiState.modelSheet == KnowledgeModelSheet.EMBEDDING,
+                onClick = onEmbeddingModelClick,
+                onSelect = onModelSelect,
+                onDismiss = onModelSheetDismiss,
+            )
+        }
+        CardGroup {
+            modelItem(
+                titleRes = R.string.knowledge_config_rerank,
+                subtitleRes = R.string.knowledge_config_rerank_hint,
+                models = uiState.rerankModels,
+                currentModelId = uiState.rerankModelId,
+                expanded = uiState.modelSheet == KnowledgeModelSheet.RERANK,
+                onClick = onRerankModelClick,
+                onSelect = onModelSelect,
+                onDismiss = onModelSheetDismiss,
+                trailingContent = if (uiState.rerankModelId.isNotBlank()) {
+                    { ClearRerankButton(onClick = onRerankClear) }
+                } else {
+                    null
+                },
+            )
+        }
     }
 }
 
-// 模型行头：标题 + 行内锚定的平铺模型菜单（嵌入/排序均无长按解绑：清除走排序行的叉；
-// 开合/拦截层/返回键归 AppPopover）。
-@Composable
-private fun ModelMenuHeadline(
+private fun CardGroupScope.modelItem(
     titleRes: Int,
+    subtitleRes: Int,
     models: List<ModelInfo>,
     currentModelId: String,
     expanded: Boolean,
+    onClick: () -> Unit,
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
+    trailingContent: (@Composable () -> Unit)? = null,
 ) {
-    AppPopover(expanded = expanded, onDismiss = onDismiss) {
-        Text(text = stringResource(titleRes))
-        ModelSelectMenu(
-            models = models,
-            currentModelId = currentModelId,
-            onSelect = onSelect,
-            onDismissRequest = onDismiss,
-            expanded = expanded,
+    val selected = models.firstOrNull { it.id == currentModelId }
+    item(
+        onClick = onClick,
+        trailingContent = trailingContent,
+        headlineContent = {
+            AppPopover(expanded = expanded, onDismiss = onDismiss) {
+                Text(text = stringResource(titleRes))
+                ModelSelectMenu(
+                    models = models,
+                    currentModelId = currentModelId,
+                    onSelect = onSelect,
+                    onDismissRequest = onDismiss,
+                    expanded = expanded,
+                )
+            }
+        },
+        supportingContent = {
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+                Text(
+                    text = stringResource(subtitleRes),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.textColors.secondary,
+                )
+                ModelCapsule(
+                    modelName = selected?.displayName,
+                    noneText = stringResource(R.string.knowledge_config_none_selected),
+                    brandName = selected?.wireId,
+                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun ClearRerankButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(
+            imageVector = AppIcons.Close,
+            contentDescription = stringResource(R.string.knowledge_config_rerank_clear),
+            modifier = Modifier.size(clearModelIconSize),
         )
     }
 }
@@ -260,16 +259,6 @@ private fun SliderHeadline(label: String, value: String) {
     }
 }
 
-@Composable
-private fun ConfigChevron() {
-    Icon(
-        imageVector = AppIcons.Chevron_Right,
-        contentDescription = null,
-        tint = MaterialTheme.colorScheme.outline,
-        modifier = Modifier.size(configChevronSize),
-    )
-}
-
 @Preview(showBackground = true)
 @Composable
 private fun KnowledgeConfigTabPreview() {
@@ -279,8 +268,16 @@ private fun KnowledgeConfigTabPreview() {
                 kbId = "kb1",
                 name = "世界观设定",
                 tab = 1,
-                embeddingModelId = "text-embedding-v4",
-                rerankModelId = "",
+                embeddingModelId = "embedding",
+                allModels = listOf(
+                    ModelInfo(
+                        id = "embedding",
+                        wireId = "text-embedding-3-small",
+                        name = "Text Embedding 3 Small",
+                        providerId = "openai",
+                        type = ModelType.EMBEDDING,
+                    ),
+                ),
             ),
             onEmbeddingModelClick = {},
             onRerankModelClick = {},

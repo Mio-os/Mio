@@ -36,6 +36,7 @@ fun ModelCapsule(
     modelName: String?,
     noneText: String,
     modifier: Modifier = Modifier,
+    brandName: String? = modelName,
 ) {
     // 填充归 surface 收口（surfaceContainerHigh 纯色槽）
     Surface(
@@ -62,7 +63,7 @@ fun ModelCapsule(
                 )
             } else {
                 EntityIcon(
-                    name = modelName,
+                    name = brandName ?: modelName,
                     type = BrandIconType.Model,
                     style = EntityIconStyle(
                         size = ModelCapsuleIconSize,
