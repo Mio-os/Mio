@@ -3,11 +3,11 @@ package com.mine.minechat.core.model
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-// 预设（ST preset）：组装管线的「输出配方」，决定 prompt 各槽位的顺序 / 内容 / 采样参数
+// 预设（ST preset）：组装管线的「输出配方」，决定 ChatHistory 注入的槽位顺序与内容
 data class TavernPreset(
     val id: String,
     val name: String,
-    // 采样 + squash 参数包（对应 model_params_json，一次性读写）
+    // 旧格式的 model_params_json，保留给存储和编辑兼容
     val modelParams: PresetModelParams = PresetModelParams(),
     // prompt_order 展开后的条目（含 marker 槽位与普通内容块），按 entryIndex 升序
     val entries: List<PresetEntry> = emptyList(),
@@ -39,7 +39,7 @@ data class PresetEntry(
     val mounted: Boolean = true,
 )
 
-// 预设采样参数包（值对象）：字段名对齐 ST preset JSON 根键；全部可空 = 缺省不写进请求体。
+// 预设采样参数包（值对象）：字段名对齐 ST preset JSON 根键。
 // 格式模板/实用提示词 12 键不建模（导入即弃、导出不回写，用户拍板 B）
 @Serializable
 data class PresetModelParams(

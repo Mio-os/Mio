@@ -181,7 +181,7 @@ internal class MemoryGlobalConsolidator(
                     PromptMessage("system", listOf(MemoryConsolidationPrompts.EXTRACTION_SYSTEM)),
                     PromptMessage("user", listOf(MemoryConsolidationPrompts.extractionUserPrompt(batch.transcript))),
                 ),
-                wireModelId = modelContext.wireId,
+                model = checkNotNull(modelContext.model),
                 provider = modelContext.provider ?: error("模型上下文缺失。"),
                 maxSteps = 1,
             ),

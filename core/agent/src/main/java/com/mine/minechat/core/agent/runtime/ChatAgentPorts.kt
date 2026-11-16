@@ -1,5 +1,6 @@
 package com.mine.minechat.core.agent.runtime
 
+import com.mine.minechat.core.domain.session.AgentConfigResolver
 import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.agent.AgentPorts
 import com.mine.minechat.core.agent.AgentRunResult
@@ -7,7 +8,6 @@ import com.mine.minechat.core.agent.AgentStepResult
 import com.mine.minechat.core.agent.AgentToolsResult
 import com.mine.minechat.core.agent.PendingInput
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
-import com.mine.minechat.core.domain.prompt.pipeline.SamplingParams
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
 import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.core.domain.tool.WEB_SEARCH_TOOL_ID
@@ -17,7 +17,7 @@ import com.mine.minechat.core.domain.toolloop.ToolLoopCompactor
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
-import com.mine.minechat.core.model.ChatStreamRequest
+import com.mine.minechat.core.model.chatRequest
 import com.mine.minechat.core.model.NativeWebSearch
 import com.mine.minechat.core.model.GenerationStats
 import com.mine.minechat.core.model.GenerationStatsCollector
@@ -25,8 +25,6 @@ import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TokenUsage
-import com.mine.minechat.core.model.resolveVideoInput
-import com.mine.minechat.core.model.defaultThinking
 import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.model.log.ProbeGate
@@ -59,9 +57,8 @@ class ChatAgentPorts(
     private val steerAction: (suspend (List<PendingInput>) -> Unit)? = null,
 ) : AgentPorts<List<ChatMessagePart>> {
 
-    // 组装产物：采样快照 + 扁平消息表。
+    // 组装产物：扁平消息与工作区注入。
     data class AssembledPrompt(
-        val sampling: SamplingParams?,
         val messages: List<PromptMessage>,
         val workspace: com.mine.minechat.core.domain.workspace.WorkspacePrompt? = null,
     )
@@ -76,7 +73,6 @@ class ChatAgentPorts(
         private set
     // 当前段起点（插话段复位时刷新；persist 计时用）
     var segmentStartedAt = startedAt; private set
-    private var sampling: SamplingParams? = null
     private var workspacePrompt: com.mine.minechat.core.domain.workspace.WorkspacePrompt? = null
     private var streamStarted = false
     private var sawRoundContent = false
@@ -87,7 +83,6 @@ class ChatAgentPorts(
     override suspend fun assemble(step: Int, input: List<ChatMessagePart>): List<PromptMessage> {
         val assembled = assembler(input)
         workspacePrompt = assembled.workspace
-        sampling = assembled.sampling // 采样参数在此快照，供后续每步请求复用
         return assembled.messages
     }
 
@@ -109,7 +104,7 @@ class ChatAgentPorts(
                     if (ProbeGate.ON) MineLog.w("MineChat", "[工具循环预算] step=$step 上下文超限 → 清旧+压缩后重试一次")
                     val cur = resolveTurn()
                     val recovered = compactor.recoverFromOverflow(
-                        messages.toMutableList(), assistant, cur.sessionConfig ?: SessionConfig.of(assistant),
+                        messages.toMutableList(), assistant, AgentConfigResolver.sessionSnapshot(cur.sessionConfig, assistant),
                         cur.model.id, cur.windowTokens,
                     )
                     return streamOnce(step, recovered, rewritten = recovered)
@@ -144,38 +139,22 @@ class ChatAgentPorts(
             streamListener.onModelChanged(prevModel, cur.model.id)
         }
         lastModelId = cur.model.id
-        // 逐事件应用器（拆至 RoundStreamApplier.kt）：内容落 parts + 实时统计上报；
-        // sawRoundContent/markStreamStarted 是跨重试状态，经 onContent 回调回这里
+        offeredTools = cur.toolDefinitions.mapTo(hashSetOf()) { it.name }
+        offeredWebSearch = cur.toolDefinitions.asSequence()
+            .filter { it.source == ToolSource.LOCAL && it.group == WEB_SEARCH_TOOL_ID }
+            .map { it.name }.toSet()
+        val outgoing = workspacePrompt?.render(messages, offeredTools.orEmpty(), cur.windowTokens) ?: messages
+        val request = cur.model.chatRequest(cur.provider, outgoing, cur.toolDefinitions)
         val applier = RoundStreamApplier(
             parts = parts,
             stats = stats,
             onDelta = onDelta,
             streamListener = streamListener,
             onContent = { sawRoundContent = true; markStreamStarted() },
-            geminiGrounding = cur.nativeWebSearch == NativeWebSearch.GEMINI,
+            geminiGrounding = request.nativeWebSearch == NativeWebSearch.GEMINI,
         )
-        offeredTools = cur.toolDefinitions.mapTo(hashSetOf()) { it.name }
-        offeredWebSearch = cur.toolDefinitions.asSequence()
-            .filter { it.source == ToolSource.LOCAL && it.group == WEB_SEARCH_TOOL_ID }
-            .map { it.name }.toSet()
-        val outgoing = workspacePrompt?.render(messages, offeredTools.orEmpty(), cur.windowTokens) ?: messages
         check(identity.workspace?.files?.isCurrent() != false) { "工作目录或授权已变更，请重新发起运行。" }
-        chatStreamRepo.stream(
-            ChatStreamRequest(
-                messages = outgoing,
-                modelId = cur.model.wireId,
-                provider = cur.provider,
-                tools = cur.toolDefinitions,
-                nativeWebSearch = cur.nativeWebSearch,
-                maxTokens = sampling?.maxTokens,
-                // 采样：预设/管线采样在场优先（PRESET 路线 ST 语义）；否则模型级双件（null = 不进请求体）
-                temperature = sampling?.temperature?.toFloat() ?: cur.model.temperature,
-                topP = sampling?.topP?.toFloat() ?: cur.model.topP,
-                inputModalities = cur.model.inputModalities,
-                videoInputFormat = if (messages.any { it.videos.isNotEmpty() }) cur.provider.resolveVideoInput(cur.model) else null,
-                extraBody = (cur.model.thinking ?: cur.provider.type.defaultThinking()).buildExtraBody(),
-            ),
-        ).collect { applier.apply(it) }
+        chatStreamRepo.stream(request).collect { applier.apply(it) }
         stats.onRoundEnd(System.currentTimeMillis())
         lastRoundUsage = applier.usage
         return AgentStepResult(
@@ -233,7 +212,7 @@ class ChatAgentPorts(
             toolDefsChars = cur.toolDefsChars,
             windowTokens = cur.windowTokens,
             assistant = assistant,
-            sessionConfig = cur.sessionConfig ?: SessionConfig.of(assistant),
+            sessionConfig = AgentConfigResolver.sessionSnapshot(cur.sessionConfig, assistant),
             chatModelId = cur.model.id,
             round = step,
         )

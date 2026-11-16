@@ -90,7 +90,6 @@ class HeadlessTurnTest {
                     resolveTurn = { ResolvedTurn(model, provider, null, emptyList()) },
                     assembler = { inParts ->
                         ChatAgentPorts.AssembledPrompt(
-                            sampling = null,
                             messages = listOf(
                                 PromptMessage("system", listOf("sys")),
                                 PromptMessage("user", inParts.filterIsInstance<ChatMessagePart.Text>().map { it.content }),

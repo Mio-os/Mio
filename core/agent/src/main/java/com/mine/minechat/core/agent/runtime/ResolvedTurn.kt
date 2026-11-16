@@ -11,7 +11,6 @@ data class ResolvedTurn(
     val provider: Provider,
     val sessionConfig: SessionConfig?,
     val toolDefinitions: List<ToolDefinition>,
-    val nativeWebSearch: com.mine.minechat.core.model.NativeWebSearch? = null,
 ) {
     val windowTokens: Int = com.mine.minechat.core.domain.task.TaskModelResolver.chatWindowTokens(model)
 

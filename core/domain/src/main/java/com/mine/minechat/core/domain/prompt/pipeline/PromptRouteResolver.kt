@@ -1,5 +1,6 @@
 package com.mine.minechat.core.domain.prompt.pipeline
 
+import com.mine.minechat.core.domain.session.AgentConfigResolver
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TavernPreset
@@ -10,7 +11,7 @@ object PromptRouteResolver {
 
     // 生效配置：会话快照优先；null = 新聊天/坏 JSON 哨兵 ⇒ 助手当前值定型回退一次。
     fun effectiveConfig(config: SessionConfig?, assistant: Assistant): SessionConfig =
-        config ?: SessionConfig.of(assistant)
+        AgentConfigResolver.sessionSnapshot(config, assistant)
 
     // 载荷来源层（UI 显示「用的哪份」的依据）。
     enum class PayloadSource { CONFIG, BUILTIN }

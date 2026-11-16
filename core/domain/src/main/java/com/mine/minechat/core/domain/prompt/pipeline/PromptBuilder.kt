@@ -142,16 +142,10 @@ object PromptBuilder {
             msgs = msgs.filter { it.content.isNotBlank() || it.segments.isNotEmpty() || it.reasoning.isNotEmpty() || it.videos.isNotEmpty() }
         }
 
-        // ── 12. squash（三态：手动 squashSystem > 预设 squash_system_messages > false）──
-        val squashOn = config.squashSystem
-            ?: (preset?.modelParams?.squashSystemMessages ?: false)
-        val finalMsgs = if (squashOn) squash(msgs) else msgs
-
-        // ── 13. 采样参数 + 未替换宏（全文 = final 内容直接拼接）──
-        val sampling = samplingOf(preset, config)
+        val finalMsgs = if (config.squashSystem) squash(msgs) else msgs
         val unresolved = eng.findUnresolved(finalMsgs.joinToString("") { it.content })
             .toSet().sorted()
-        return PipelineResult(finalMsgs, sampling, unresolved, trace)
+        return PipelineResult(finalMsgs, unresolved, trace)
     }
 
     // ── 私有步骤 ──
@@ -186,19 +180,4 @@ object PromptBuilder {
         }
         return out
     }
-
-    // 采样参数：有预设且 use_preset_sampling → 预设根键；否则手动三件套。
-    private fun samplingOf(preset: TavernPreset?, config: PipelineConfig): SamplingParams =
-        if (preset != null && config.usePresetSampling) {
-            val p = preset.modelParams
-            SamplingParams(
-                p.temperature, p.topP, p.topK, p.topA, p.minP,
-                p.repetitionPenalty, p.frequencyPenalty, p.presencePenalty,
-                p.maxTokens, p.stream)
-        } else {
-            SamplingParams(
-                temperature = config.manualTemperature,
-                maxTokens = config.manualMaxTokens,
-                stream = config.manualStream)
-        }
 }

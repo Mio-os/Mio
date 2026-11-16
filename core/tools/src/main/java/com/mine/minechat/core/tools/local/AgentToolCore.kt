@@ -1,5 +1,6 @@
 package com.mine.minechat.core.tools.local
 
+import com.mine.minechat.core.domain.session.AgentConfigResolver
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
@@ -61,7 +62,7 @@ internal class SubagentRunStore(
         if (childDepth > AgentToolCore.MAX_DEPTH) {
             error("子代理深度已达上限（最多 ${AgentToolCore.MAX_DEPTH} 层）。")
         }
-        val base = parent.config ?: SessionConfig.of(assistant)
+        val base = AgentConfigResolver.sessionSnapshot(parent.config, assistant)
         // 只在还能继续派发时保留 agent 组；depth 到顶的一层不再常驻 agent_run。
         // localTools 语义 = 常驻组勾选（不勾 = 沉池子靠 search_tools 揭示）。
         val tools = if (childDepth < AgentToolCore.MAX_DEPTH) {

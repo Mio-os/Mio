@@ -26,6 +26,6 @@ suspend fun resolveSessionRuntime(
     val assistant = assistantRepo.getById(assistantId) ?: return null
     return SessionRuntime(
         assistant = assistant,
-        config = session?.config ?: SessionConfig.of(assistant),
+        config = AgentConfigResolver.sessionSnapshot(session?.config, assistant),
     )
 }

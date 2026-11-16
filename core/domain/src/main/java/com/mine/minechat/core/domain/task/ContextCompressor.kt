@@ -130,7 +130,7 @@ class ContextCompressor(
                     PromptMessage("system", listOf(system)),
                     PromptMessage("user", listOf(user)),
                 ),
-                wireModelId = model.wireId,
+                model = model,
                 provider = provider,
             ),
         )

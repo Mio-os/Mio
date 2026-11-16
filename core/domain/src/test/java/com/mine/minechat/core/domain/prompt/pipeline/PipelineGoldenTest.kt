@@ -15,7 +15,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -23,7 +22,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-// 阶段 F 管线 golden：9 用例对拍 Python 权威参考（gen_pipeline_golden.py 生成，resources/pipeline/），Kotlin 侧走 PromptBuilder.build 全链逐字节断言 messages/sampling/unresolved/trace。
+// 阶段 F 管线 golden：9 用例对拍 Python 权威参考（gen_pipeline_golden.py 生成，resources/pipeline/），Kotlin 侧走 PromptBuilder.build 全链逐字节断言 messages/unresolved/trace。
+// squash_on 的消息按 MineChat 语义保留独立槽位，旧预设参数不合并消息。
 // 例外：regex_placements / regex_only_names 两用例的 expect 已按 ST 真实语义（正则按消息类型路由）手工修订，不可用生成器重刷。
 class PipelineGoldenTest {
 
@@ -64,19 +64,6 @@ class PipelineGoldenTest {
             .map { Triple(it.str("role"), it.str("slot"), it.str("content")) }
         assertEquals(expectMsgs,
             result.messages.map { Triple(it.role, it.slot, it.content) }, "$id messages")
-
-        val s = expect["sampling"]!!.jsonObject
-        val a = result.sampling
-        assertEquals(s.dbl("temperature"), a.temperature, "$id temperature")
-        assertEquals(s.dbl("topP"), a.topP, "$id topP")
-        assertEquals(s.intN("topK"), a.topK, "$id topK")
-        assertEquals(s.dbl("topA"), a.topA, "$id topA")
-        assertEquals(s.dbl("minP"), a.minP, "$id minP")
-        assertEquals(s.dbl("repetitionPenalty"), a.repetitionPenalty, "$id repPenalty")
-        assertEquals(s.dbl("frequencyPenalty"), a.frequencyPenalty, "$id freqPenalty")
-        assertEquals(s.dbl("presencePenalty"), a.presencePenalty, "$id presPenalty")
-        assertEquals(s.intN("maxTokens"), a.maxTokens, "$id maxTokens")
-        assertEquals(s.boolN("stream"), a.stream, "$id stream")
 
         assertEquals(expect["unresolved"]!!.jsonArray.map { it.jsonPrimitive.content },
             result.unresolvedMacros, "$id unresolved")
@@ -131,7 +118,6 @@ class PipelineGoldenTest {
         cardOverride = k.strMap("cardOverride"),
         presetEnabled = k.boolOr("presetEnabled", true),
         presetOnlyEnabled = k.boolOr("presetOnlyEnabled", true),
-        usePresetSampling = k.boolOr("usePresetSampling", true),
         wiStrategy = MergeStrategy.fromStName(k.strOr("wiStrategy")),
         wiAscending = k.boolOr("wiAscending", true),
         wiTieBreak = MergeTieBreak.fromStName(k.strOr("wiTieBreak")),
@@ -149,10 +135,7 @@ class PipelineGoldenTest {
         model = k.strOr("model") ?: "",
         historyWrap = k.strMap("historyWrap"),
         extensionPrompts = k.strMap("extensionPrompts"),
-        manualTemperature = k.dbl("manualTemperature"),
-        manualMaxTokens = k.intN("manualMaxTokens"),
-        manualStream = k.boolN("manualStream"),
-        squashSystem = k.boolN("squashSystem"),
+        squashSystem = k.boolOr("squashSystem", false),
         dropEmpty = k.boolOr("dropEmpty", true))
 
     // ── JSON 助手 ──
@@ -162,12 +145,8 @@ class PipelineGoldenTest {
         (this[key] as? JsonPrimitive)?.contentOrNull
     private fun JsonObject.boolOr(key: String, def: Boolean) =
         (this[key] as? JsonPrimitive)?.booleanOrNull ?: def
-    private fun JsonObject.boolN(key: String) =
-        (this[key] as? JsonPrimitive)?.booleanOrNull
     private fun JsonObject.intOr(key: String, def: Int) =
         (this[key] as? JsonPrimitive)?.intOrNull ?: def
-    private fun JsonObject.intN(key: String) = (this[key] as? JsonPrimitive)?.intOrNull
-    private fun JsonObject.dbl(key: String) = (this[key] as? JsonPrimitive)?.doubleOrNull
     private fun JsonObject.strList(key: String) =
         (this[key] as? JsonArray).orEmpty()
             .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }

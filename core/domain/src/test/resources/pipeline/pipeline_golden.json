@@ -798,8 +798,18 @@
     "messages": [
      {
       "role": "system",
-      "content": "MAIN\n前置书\n角色描述",
-      "slot": "main+worldInfoBefore+charDescription"
+      "content": "MAIN",
+      "slot": "main"
+     },
+     {
+      "role": "system",
+      "content": "前置书",
+      "slot": "worldInfoBefore"
+     },
+     {
+      "role": "system",
+      "content": "角色描述",
+      "slot": "charDescription"
      },
      {
       "role": "system",

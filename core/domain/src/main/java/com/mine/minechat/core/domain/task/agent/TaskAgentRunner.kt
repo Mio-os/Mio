@@ -3,7 +3,8 @@ package com.mine.minechat.core.domain.task.agent
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
 import com.mine.minechat.core.domain.tool.ToolCallContext
 import com.mine.minechat.core.model.ChatStreamEvent
-import com.mine.minechat.core.model.ChatStreamRequest
+import com.mine.minechat.core.model.chatRequest
+import com.mine.minechat.core.model.Modality
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.model.ToolResultContent
@@ -33,17 +34,7 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
             var usage: TokenUsage? = null
             var roundHasDelta = false
             streams.stream(
-                ChatStreamRequest(
-                    messages = history,
-                    modelId = spec.wireModelId,
-                    provider = spec.provider,
-                    tools = definitions,
-                    extraBody = spec.extraBody,
-                    maxTokens = spec.sampling?.maxTokens,
-                    temperature = spec.sampling?.temperature?.toFloat(),
-                    topP = spec.sampling?.topP?.toFloat(),
-                    inputModalities = spec.inputModalities,
-                ),
+                spec.model.chatRequest(spec.provider, history, definitions),
             ).collect { event ->
                 when (event) {
                     is ChatStreamEvent.TextDelta -> {
@@ -112,7 +103,7 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
                     toolCallId = call.id,
                     toolName = call.name,
                 )
-                if (com.mine.minechat.core.model.Modality.IMAGE in spec.inputModalities.orEmpty() && result.modelImages.isNotEmpty()) {
+                if (Modality.IMAGE in spec.model.inputModalities && result.modelImages.isNotEmpty()) {
                     history += PromptMessage("user", emptyList(), result.modelImages.map { com.mine.minechat.core.model.PromptImage(it) })
                 }
             }

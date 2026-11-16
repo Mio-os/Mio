@@ -61,6 +61,24 @@ data class ChatStreamRequest(
     val nativeWebSearch: NativeWebSearch? = null,
 )
 
+fun ModelInfo.chatRequest(
+    provider: Provider,
+    messages: List<PromptMessage>,
+    tools: List<ToolDefinition> = emptyList(),
+): ChatStreamRequest = ChatStreamRequest(
+    messages = messages,
+    modelId = wireId,
+    provider = provider,
+    maxTokens = maxOutputTokens,
+    tools = tools,
+    temperature = temperature,
+    topP = topP,
+    extraBody = (thinking ?: provider.type.defaultThinking()).buildExtraBody(),
+    inputModalities = inputModalities,
+    videoInputFormat = if (messages.any { it.videos.isNotEmpty() }) provider.resolveVideoInput(this) else null,
+    nativeWebSearch = resolveNativeWebSearch(provider),
+)
+
 // 流式事件（累积器据此逐字拼装正文/思考/工具调用）
 sealed interface ChatStreamEvent {
     data class TextDelta(val text: String) : ChatStreamEvent

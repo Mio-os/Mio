@@ -168,7 +168,6 @@ object PipelineDeriveRunner {
             cardOverride = k.strMap("cardOverride"),
             presetEnabled = k.boolOr("presetEnabled", true),
             presetOnlyEnabled = k.boolOr("presetOnlyEnabled", true),
-            usePresetSampling = k.boolOr("usePresetSampling", true),
             wiStrategy = MergeStrategy.fromStName(k.strOr("wiStrategy")),
             wiAscending = k.boolOr("wiAscending", true),
             wiTieBreak = MergeTieBreak.fromStName(k.strOr("wiTieBreak")),
@@ -190,15 +189,12 @@ object PipelineDeriveRunner {
             model = m.strOr("model") ?: k.strOr("model") ?: "",
             historyWrap = k.strMap("historyWrap"),
             extensionPrompts = k.strMap("extensionPrompts"),
-            manualTemperature = k.dbl("manualTemperature"),
-            manualMaxTokens = k.intN("manualMaxTokens"),
-            manualStream = k.boolN("manualStream"),
-            squashSystem = k.boolN("squashSystem"),
+            squashSystem = k.boolOr("squashSystem", false),
             dropEmpty = k.boolOr("dropEmpty", true),
         )
     }
 
-    // 报告渲染：材料清单 + 配置要点 + 消息 + 采样 + 未替换宏 + 展开轨迹 + messages JSON。
+    // 报告渲染：材料清单 + 配置要点 + 消息 + 未替换宏 + 展开轨迹 + messages JSON。
     private fun render(id: String, input: DeriveInput, r: PipelineResult): String = buildString {
         val c = input.config
         appendLine("════════ 推算产物 case=$id ════════")
@@ -217,13 +213,6 @@ object PipelineDeriveRunner {
             if (!msg.content.endsWith("\n")) appendLine()
             appendLine(">>>")
         }
-        appendLine("── 采样（null = 键不进请求体）──")
-        val s = r.sampling
-        appendLine("  temperature=${s.temperature} topP=${s.topP} topK=${s.topK}" +
-            " topA=${s.topA} minP=${s.minP}")
-        appendLine("  repetitionPenalty=${s.repetitionPenalty}" +
-            " frequencyPenalty=${s.frequencyPenalty} presencePenalty=${s.presencePenalty}")
-        appendLine("  maxTokens=${s.maxTokens} stream=${s.stream}")
         appendLine("── 未替换宏（${r.unresolvedMacros.size}）──")
         r.unresolvedMacros.forEach { appendLine("  $it") }
         appendLine("── 预设展开轨迹（${r.trace.size}）──")

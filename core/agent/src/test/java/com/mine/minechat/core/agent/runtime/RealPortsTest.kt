@@ -40,10 +40,11 @@ class RealPortsTest {
 
     // 每次请求依次吐出下一段脚本；用尽则吐「空正文 + Done」。
     private class ScriptedRepo(private val scripts: List<List<ChatStreamEvent>>) : ChatStreamRepository {
-        var calls = 0
+        val requests = mutableListOf<ChatStreamRequest>()
+        val calls get() = requests.size
         override fun stream(request: ChatStreamRequest): Flow<ChatStreamEvent> = flow {
             val script = scripts.getOrElse(calls) { listOf(ChatStreamEvent.Done(null)) }
-            calls++
+            requests += request
             script.forEach { emit(it) }
         }
     }
@@ -73,7 +74,6 @@ class RealPortsTest {
         resolveTurn = resolveTurn,
         assembler = { input ->
             ChatAgentPorts.AssembledPrompt(
-                sampling = null,
                 messages = listOf(
                     PromptMessage("system", listOf("sys")),
                     PromptMessage("user", input.filterIsInstance<ChatMessagePart.Text>().map { it.content }),
@@ -166,7 +166,7 @@ class RealPortsTest {
                 listOf(text("最终答"), done()),
             ),
         )
-        val modelB = model.copy(id = "m2", wireId = "gpt-b")
+        val modelB = model.copy(id = "m2", wireId = "gpt-b", temperature = 0f, topP = 0.8f, maxOutputTokens = 512)
         var current = model
         val changes = mutableListOf<Pair<String, String>>()
         val listener = object : com.mine.minechat.core.agent.AgentLoopListener {
@@ -200,6 +200,9 @@ class RealPortsTest {
 
         assertEquals(1, changes.size, "换模恰好上报一次（首步基线不上报）")
         assertEquals("m1" to "m2", changes.single())
+        assertEquals(listOf(null, 0f), repo.requests.map { it.temperature })
+        assertEquals(listOf(null, 0.8f), repo.requests.map { it.topP })
+        assertEquals(listOf(null, 512), repo.requests.map { it.maxTokens })
     }
 
     // 契约：思考闭合帧、running 占位帧、逐工具回填帧都必须实时进快照流。

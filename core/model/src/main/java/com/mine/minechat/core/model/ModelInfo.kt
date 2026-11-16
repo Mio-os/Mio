@@ -21,13 +21,14 @@ data class ModelInfo(
     val outputModalities: Set<Modality> = setOf(Modality.TEXT),
     // 模型级上下文窗口（token）；0 = 未手填 ⇒ 消费侧按 DEFAULT_CONTEXT_TOKENS 生效
     val contextTokens: Int = 0,
-    // 模型级采样双件（null = 关闭 = 不进请求体）；预设自带采样在场时预设优先；改动对所有会话实时生效（不进会话快照）
+    // 模型级采样（null = 使用协议或服务默认值），随模型实时读取
     val temperature: Float? = null,
     val topP: Float? = null,
     // 模型级思考配置；null = 跟随所属提供商类型的默认，改动对所有会话实时生效（不进会话快照）
     val thinking: ThinkingConfig? = null,
     // 能力私有参数 JSON（含聊天视频输入的端点级设置；空串 = 无）；禁止放任何密钥
     val capabilityConfig: String = "",
+    val maxOutputTokens: Int? = null,
 ) {
     // 显示名唯一口径：name 空白回落 wireId；全项目模型名解析只准用本属性
     val displayName: String get() = name.takeIf { it.isNotBlank() } ?: wireId

@@ -5,6 +5,7 @@ import com.mine.minechat.core.domain.task.TEST_WIRE_ID
 import com.mine.minechat.core.domain.task.testProvider
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.model.ChatStreamEvent
+import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.model.ToolDefinition
@@ -35,7 +36,7 @@ class TaskAgentRunnerTest {
         onProgress: ((TaskAgentProgress) -> Unit)? = null,
     ) = TaskAgentSpec(
         seed = seed,
-        wireModelId = TEST_WIRE_ID,
+        model = ModelInfo("model", TEST_WIRE_ID, "Model", testProvider().id),
         provider = testProvider(),
         tools = tools,
         maxSteps = maxSteps,
@@ -71,7 +72,9 @@ class TaskAgentRunnerTest {
         val repo = FakeStreamRepository { _, _ ->
             listOf(ChatStreamEvent.TextDelta("A"), ChatStreamEvent.TextDelta("B"), ChatStreamEvent.Done(usage(10, 0, 5)))
         }
-        val outcome = TaskAgentRunner(repo).run(spec())
+        val base = spec()
+        val model = base.model.copy(temperature = 0f, topP = 0.85f, maxOutputTokens = 512)
+        val outcome = TaskAgentRunner(repo).run(base.copy(model = model))
 
         val success = assertIs<TaskAgentOutcome.Success>(outcome)
         assertEquals("AB", success.result.text)
@@ -79,6 +82,9 @@ class TaskAgentRunnerTest {
         assertEquals(1, success.result.steps)
         val request = repo.requests.single()
         assertEquals(TEST_WIRE_ID, request.modelId)
+        assertEquals(0f, request.temperature)
+        assertEquals(0.85f, request.topP)
+        assertEquals(512, request.maxTokens)
         assertTrue(request.tools.isEmpty())
         assertEquals(listOf("system", "user"), request.messages.map { it.role })
     }

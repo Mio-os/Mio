@@ -37,10 +37,9 @@ import com.mine.minechat.core.domain.workspace.WorkspaceSource
 import com.mine.minechat.core.domain.workspace.WorkspaceSkillSource
 import com.mine.minechat.core.domain.workspace.PROJECT_SKILL_RESULT_PREFIX
 
-// 组装产物：请求消息序列（图片已挂载）+ 管线采样参数（VM 侧与助手手动值合并）
+// 组装产物：注入后的消息、工作区渲染计划和诊断。
 data class AssembledPrompt(
     val messages: List<PromptMessage>,
-    val sampling: SamplingParams,
     val workspacePrompt: WorkspacePrompt? = null,
 )
 
@@ -169,7 +168,6 @@ class ChatPromptAssembler(
         }
         return AssembledPrompt(
             messages = if (deferWorkspace) mapped else workspacePrompt?.render(mapped, toolNames) ?: mapped,
-            sampling = result.sampling,
             workspacePrompt = workspacePrompt.takeIf { deferWorkspace },
         )
     }

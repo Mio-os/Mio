@@ -29,7 +29,7 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
     modelId: String?,
     listener: AgentLoopListener,
     scope: GenerationScope? = null,
-    // 每步现读整个会话行——中途改模型/注入模式/采样/工具下一步立刻生效；null = 冻结模式。
+    // 每步现读整个会话行——中途改模型/注入模式/工具下一步立刻生效；null = 冻结模式。
     sessionRefresher: (suspend () -> com.mine.minechat.core.model.ChatSession?)? = null,
     // 每步现读助手行——改角色卡/背景/备用开场白下一个请求即生效；null = 本 RUN 冻结。
     assistantRefresher: (suspend () -> Assistant?)? = null,

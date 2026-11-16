@@ -97,20 +97,6 @@ data class PipelineMessage(
     val videos: List<PromptVideo> = emptyList(),
 )
 
-// 采样参数（assembler 步骤 12 samp dict）；null = 该键不进请求体。
-data class SamplingParams(
-    val temperature: Double? = null,
-    val topP: Double? = null,
-    val topK: Int? = null,
-    val topA: Double? = null,
-    val minP: Double? = null,
-    val repetitionPenalty: Double? = null,
-    val frequencyPenalty: Double? = null,
-    val presencePenalty: Double? = null,
-    val maxTokens: Int? = null,
-    val stream: Boolean? = null,
-)
-
 // 管线配置（cfg：CARD/PRESET/WORLD_INFO/REGEX/REQUEST/EXTENSION_PROMPTS 六段合一），默认值对齐 st_pipeline/配置.py。
 data class PipelineConfig(
     // ===== CARD =====
@@ -121,7 +107,6 @@ data class PipelineConfig(
     // ===== PRESET =====
     val presetEnabled: Boolean = true,
     val presetOnlyEnabled: Boolean = true,
-    val usePresetSampling: Boolean = true,
     // ===== WORLD_INFO =====
     val wiStrategy: MergeStrategy = MergeStrategy.EVENLY,
     val wiAscending: Boolean = true,
@@ -152,12 +137,7 @@ data class PipelineConfig(
     val systemPromptOverride: String = "",
     // 扩展提示词（键见 PromptBuilder.EXT_KEYS；空白值跳过）。
     val extensionPrompts: Map<String, String> = emptyMap(),
-    // 手动采样三件套（仅 usePresetSampling=false 或无预设时进结果）；null = 未设、键不进请求体。
-    val manualTemperature: Double? = null,
-    val manualMaxTokens: Int? = null,
-    val manualStream: Boolean? = null,
-    // null = 跟随预设 squash_system_messages。
-    val squashSystem: Boolean? = null,
+    val squashSystem: Boolean = false,
     val dropEmpty: Boolean = true,
     // 记忆注入池（{{memory_*}}/{{profile_*}} 六宏取值源，MineChat 原生扩展）；由 ChatPromptAssembler 查库后传入。
     val memoryPools: MemoryPools = MemoryPools.EMPTY,
@@ -172,7 +152,6 @@ data class PipelineConfig(
 data class PipelineResult(
     // 最终消息（squash 后 = body['messages'] 的 role/content，另带 slot 标签）。
     val messages: List<PipelineMessage>,
-    val sampling: SamplingParams,
     // 未替换宏（全文扫描、去重、排序）。
     val unresolvedMacros: List<String>,
     // 预设展开轨迹（无预设回退时为空）。

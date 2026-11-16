@@ -34,6 +34,8 @@ import com.mine.minechat.core.model.ExecutionKind
 import com.mine.minechat.core.model.MessageSource
 import com.mine.minechat.core.model.RunMode
 import com.mine.minechat.core.model.RunSource
+import com.mine.minechat.core.model.NativeWebSearch
+import com.mine.minechat.core.model.resolveNativeWebSearch
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.SessionType
 import com.mine.minechat.core.model.appliesTo
@@ -198,7 +200,12 @@ internal class RoundAutomationEngine(
         val provider = providers.getById(model.providerId)?.takeIf { it.enabled } ?: error("任务模型的服务商不可用")
         val workspace = assembler.value.openWorkspace(identity.sessionId, config)
         val taskIdentity = identity.copy(workspace = workspace, workspaceConfig = config)
-        val available = catalog.value.currentTools().filter {
+        val candidates = if (model.resolveNativeWebSearch(provider) == NativeWebSearch.GEMINI) {
+            emptyList()
+        } else {
+            catalog.value.currentTools()
+        }
+        val available = candidates.filter {
             it.definition.group in task.toolGroups && it.definition.group != SCHEDULE_TOOL_ID &&
                 it.definition.name != "memory_scene" && it.isAvailable()
         }
@@ -212,14 +219,14 @@ internal class RoundAutomationEngine(
         }
         val prompt = assembler.value.assemble(
             assistant, config.copy(presetId = task.presetId), model.wireId, history, input,
-            sessionId = identity.sessionId, toolNames = allowed, workspace = workspace,
+            sessionId = identity.sessionId, thinkingPassback = provider.thinkingPassback,
+            toolNames = allowed, workspace = workspace,
         )
         val media = mutableListOf<ChatMessagePart>()
         val returnedText = mutableListOf<String>()
         val modelImages = mutableListOf<String>()
         val outcome = TaskAgentRunner(streams).run(TaskAgentSpec(
-            seed = prompt.messages, wireModelId = model.wireId, provider = provider, tools = tools, maxSteps = 8,
-            sampling = prompt.sampling, inputModalities = model.inputModalities,
+            seed = prompt.messages, model = model, provider = provider, tools = tools, maxSteps = 8,
             toolIdentity = dispatchIdentity,
             onToolResult = { result ->
                 if (!result.isError && task.returnResult) {

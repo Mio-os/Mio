@@ -1,5 +1,6 @@
 package com.mine.minechat.core.agent.orchestrate
 
+import com.mine.minechat.core.domain.session.AgentConfigResolver
 import com.mine.minechat.core.domain.prompt.memory.StorySceneMemory
 import com.mine.minechat.core.model.RunSource
 import com.mine.minechat.core.agent.AgentLoop
@@ -86,7 +87,7 @@ class ChatGenerationRunner(
         listener: com.mine.minechat.core.agent.AgentLoopListener = com.mine.minechat.core.agent.AgentLoopListener.None,
         scope: GenerationScope? = null, // 无头生成覆盖（子代理）；null = 主聊天当前选中 + 助手当前值
         sessionModelId: String? = null, // 本会话的模型（会话级权威，见 [resolveModelId]）
-        // 每步现读整个会话行的取值口——中途改模型/注入模式/采样/工具下一步立刻生效；null = 冻结模式（测试/headless）
+        // 每步现读整个会话行的取值口——中途改模型/注入模式/工具下一步立刻生效；null = 冻结模式（测试/headless）
         sessionRefresher: (suspend () -> com.mine.minechat.core.model.ChatSession?)? = null,
         // 每步现读助手行的取值口——改角色卡/背景/备用开场白下一个请求即生效；null = 本 RUN 冻结（子代理/测试）。
         // 助手被中途删除时实现方返回 null，回落冻结快照（本 RUN 用旧卡跑完，不炸）。
@@ -139,16 +140,16 @@ class ChatGenerationRunner(
             }
             val native = lastGoodModel.resolveNativeWebSearch(lastGoodProvider)
             val offered = if (toolsEnabled && native != NativeWebSearch.GEMINI) tools else emptyList()
-            ResolvedTurn(lastGoodModel, lastGoodProvider, config, toolDispatcher.filterOffers(identity, offered), native)
+            ResolvedTurn(lastGoodModel, lastGoodProvider, config, toolDispatcher.filterOffers(identity, offered))
         }
         var pre = if (isolatedInbox) null else roundAutomation?.before(
-            identity, assistant, sessionConfig ?: SessionConfig.of(assistant), model.id, history, userInput,
+            identity, assistant, AgentConfigResolver.sessionSnapshot(sessionConfig, assistant), model.id, history, userInput,
         )
         val parts = mutableListOf<ChatMessagePart>()
         val startedAt = System.currentTimeMillis()
         // sessionId 供记忆注入六宏的会话级池（{{memory_session}}/{{profile_session}}）——身份是唯一来源
         val sid = identity.sessionId
-        val workspaceConfig = sessionConfig ?: SessionConfig.of(assistant)
+        val workspaceConfig = AgentConfigResolver.sessionSnapshot(sessionConfig, assistant)
         val workspace = promptAssembler.openWorkspace(sid, workspaceConfig)
         val stats = GenerationStatsCollector()
         val ports = ChatAgentPorts(
@@ -156,7 +157,7 @@ class ChatGenerationRunner(
             assistant = assistant,
             identity = identity.copy(workspace = workspace, workspaceConfig = workspaceConfig),
             resolveTurn = resolveTurn,
-            // ST 组装留在这里（消费者侧）：运行时只收「采样快照 + 扁平消息表」。
+            // 运行时接收组装后的消息和工作区注入。
             // 每个 REQ 都现读助手行（角色卡/开场白）+ 会话行（配置/模型）后整包重拼——
             // 配置类工具的「已生效」就是这条链兑现的。
             assembler = { input ->
@@ -176,7 +177,7 @@ class ChatGenerationRunner(
                 val prompt = assembled.messages.injectAutomationData(
                     pre, com.mine.minechat.core.model.Modality.IMAGE in cur.model.inputModalities,
                 )
-                ChatAgentPorts.AssembledPrompt(assembled.sampling, prompt, assembled.workspacePrompt)
+                ChatAgentPorts.AssembledPrompt(prompt, assembled.workspacePrompt)
             },
             chatStreamRepo = chatStreamRepo,
             toolDispatcher = toolDispatcher,

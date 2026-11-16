@@ -1088,7 +1088,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── ChatMessage.kt      · 聊天消息（ChatRole + List<ChatMessagePart> + 树字段 parent/swipe/version + usage「本次生成累计」/ lastUsage「最后一轮真实值」/ stats + **source 消息来源〔2026-11-04 DSH MessageSource 对齐〕**）；⚠ ChatRole 枚举名是落库契约（message.role 列存 .name），改名须配存量行改写（预览期可直接清库），ChatRoleContractTest 钉死；**MessageSource 常量同为落库契约**（message.source 列存小写字面量 = RunSource.name.lowercase()，MessageSourceContractTest 双向镜像钉死）；source 管「谁叫醒的」（人类视图：≠user ⇒ UI 触发卡）、role 管 prompt 协议语义（恒 user），两者正交
 │   │       ├── ChatMessagePart.kt  · 消息内容块 sealed（Thinking/Text/Tool/Image/Document/Summary/Deliverable/**A2ui**）；思考块唯一来源 = 上游原生思考字段（ChatStreamEvent.ThinkingDelta），正文即正文不做推断性改写；**Thinking.signature = Claude 加密签名、Tool.toolCallId = 服务商原样调用 id（2026-10-28 B 轮，跨任务原样回传的前提：缺签名 Claude 400、缺 id 配对失败）**；**A2ui（2026-11-12 A2UI 迁入）= raw 单一真相**（哨兵标签全文，closed 由尾标签推导不落库）；Summary = 真树一等节点：所在消息 role 恒 Assistant 且唯一 part，树上插在折叠段末条之后并把后续重挂到自己名下，「折叠」只体现在读取窗口 ChainWindow；⚠ modelId 不在 part、落 message.model_id
 │   │       ├── A2uiProtocol.kt    · A2UI 协议常量（哨兵开/闭标签 + v0_9 basic catalog id——单一权威；消费方 = core:a2ui / core:agent / feature:chat）
-│   │       ├── ModelInfo.kt        · 模型信息（id=UUID 主键 / wireId=请求用模型名 / providerId=身份 FK / providerName=仅展示 + 名称/类型/输入·输出模态 + ModelType·Modality 枚举 + contextTokens 模型级上下文窗口（纯数字，0=未手填；消费方 = 压缩分母与工具循环预算，经 `TaskModelResolver.chatWindowTokens` 解析——未手填回落 `DEFAULT_CONTEXT_TOKENS` = 262000，模型行不存在才为 0）+ **`temperature/topP: Float?` 模型级采样双件**（#70 D11：null = 关闭不进请求体，请求侧来源，不进会话快照）+ **`thinking: ThinkingConfig?` 模型级思考配置**（null = 跟随该 provider type 默认；请求侧唯一来源，不进入会话快照）+ **`capabilityConfig: String`**（TTS/ASR/未来 IMAGE·VIDEO 的能力私有参数 JSON；禁止放密钥）+ `chatSelectable()` 列表扩展 = 聊天侧三弹层可选清单统一判据（只留 CHAT；名字解析必须仍用全量）+ `displayName` 计算属性 = 显示名唯一口径（name 空白回落 wireId，模型名解析消费点共用）。**ModelType = CHAT/EMBEDDING/IMAGE/RERANK/TTS/ASR**；Modality 增 AUDIO）
+│   │       ├── ModelInfo.kt · 领域模型、模态、上下文与模型级请求参数，包括温度、Top P、最大输出、思考配置和能力设置。
 │   │       ├── NativeWebSearch.kt · 模型内置搜索开关、官方能力解析、引用与报告模型
 │   │       ├── WebSearch.kt · 独立搜索引擎、连接和统一结果模型
 │   │       ├── Provider.kt         · 提供商（名称仅展示 + **图标精确 slug/别名匹配（无模糊）**/API 格式（**创建即定型、不可切换**）/单份 BaseUrl·Path·ApiKey 共用/启用 + ProviderType 枚举**四档**：OpenAI（/chat/completions）/ OpenAIResponses（/responses）/ Google / Claude，各带默认地址与路径；两种 OpenAI 是两套协议，仅 baseUrl 相同；**`kind: ProviderKind`（MODEL / VOICE）是显式身份**：MODEL = 聊天/嵌入/图像/重排通用提供商，VOICE = TTS/ASR 专用渠道，`allows(type)` / `modelTypes()` 是「谁挂什么模型」的单一判据；**`thinkingPassback`（2026-11-10 默认开）= 思考回传开关**：历史轮思考内容是否随请求发回（OpenAI=reasoning_content / Claude=thinking 签名块），收口在 ChatInputMapper.historyOf）
@@ -1107,10 +1107,11 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── ChatSession.kt      · 会话（id/标题 + assistantId/modelId/时间戳 + pinned 置顶 + parentSessionId 父会话标记〔子代理真会话〕+ originMessageId 出生锚〔行随消息存亡，null=无锚永生〕+ config 会话配置快照〔#47 v38：创建瞬间读助手当时值整包定型冻结、助手后改不回溯；null=新聊天未落库态〕+ **sessionType（MAIN/SUBAGENT/MEMORY/AUTO，v39 显式列）/ depth（主 0、直接子 1）**；id 一律完整 UUID v4、无 sub- 前缀）
 │   │       ├── Automation.kt · 自动化的动作、触发器、作用范围、执行方式和运行记录模型。
 │   │       ├── SessionPermission.kt · 档位、存储状态和工具访问类别
-│   │       ├── SessionConfig.kt    · 会话配置快照（#47 助手=类/会话=实例）：注入模式 + 本地工具/MCP 勾组 + 绑定四件 + 压缩四件 + 知识库/工作环境/生图软引用 + **runMode 执行模式 / flowId 流程图软引用（#65 M0；D5 铁律键——两键互不推导）** + chatModelId（全局默认聊天模型：只在 GLOBAL 种子有语义，新建助手物化进 assistant.modelId，applyTo/of 不含）；**采样键 temperature/topP 已随 #70 D11 归模型级退役 + memoryAuto/memoryModelId 已随自动化 v2 退役（2026-11-09：启停 = 任务 Switch、沉淀模型 = 任务三件套；旧 JSON 键读侧 ignoreUnknownKeys 静默忽略）**；身份字段不入、modelId 走 session.model_id 独立列（创建拷贝）；`of(assistant)` = 创建定型唯一入口（#65 两键全键拷入）；死引用读时过滤；方案 → design/功能/会话配置快照化/方案.md
+│   │       ├── AgentConfigLayer.kt · 稀疏覆盖、字段来源及会话基线的可序列化结构。
+│   │       ├── SessionConfig.kt · 会话生效配置，包括工具、预设与资源引用、压缩、执行模式和工作区。
 │   │       ├── SessionTimeline.kt   · 会话时间线读取结果：messages=当前选中路径 + versions=每 id→同轮全版本 id；单事务一次读返回体（同快照，杜绝版本图脏读）
 │   │       ├── ChatVideoInput.kt   · 百炼与方舟连接模板、官方端点和模型视频能力判定、绑定 URL 的模型覆盖设置
-│   │       ├── ChatStream.kt       · 流式补全模型（**三协议通用扁平表，取并集**〔2026-10-13 用户拍板「表必须三厂商完全通用，各厂商拉自己要求的有效字段再组装」〕：PromptMessage(+PromptImage)/ToolCall/**NativeBlock**/ChatStreamRequest/ChatStreamEvent sealed）。PromptMessage 通用列 = role/texts/images/toolCalls/toolCallId/**toolName**（三家共有语义）+ **nativeBlocks**（某家专有且必须原样回传的块）+ **blockOrder**（assistant 回合内容块**原始顺序**，`List<BlockKind>`）+ **reasoning**（2026-11-10 思考回传：assistant 历史行思考原文，OpenAI 格式映射 reasoning_content，其余格式不消费；空 = 无思考或开关关）；三家分开的理由：专有块塞进通用列会污染语义（Claude 的 thinking 既不是「文本」也不是「工具调用」），而并集口径要求不丢信息——**公约数口径会把 Claude 的签名直接切掉等于没修**；各 wire 格式只取自己 `NativeBlock.protocol` 那一份，故专有块绝不串味。**toolName 为何单列**（真机实证补）：[toolCallId] 是**调用 id**（`call_43493`），而 Gemini 的 `functionResponse.name` 要的是**函数名**（`get_weather`）——真机实证拿 id 充数即 400；两者语义不同不可互替；OpenAI 的 `tool_call_id` 与 Claude 的 `tool_use_id` 要的确实是 id，故只有 Gemini 读 toolName。**blockOrder 为什么必须存**：官方明令最新 assistant 消息内 thinking 块的序列须与模型生成时一致、**不得重排**，且思考块要与它当初伴随的 tool_use 一起回传——只按类型分组输出在交错回合下即改写序列 ⇒ 400；取值来源是 Claude `content_block_start` 自带的 index（协议原始位次，最精确），故由**格式侧**产出（ContentOrder 事件），编排侧只搬运；为空 = 无顺序信息，各格式按既有顺序拼。ToolCall 含 **thoughtSignature**（Gemini part 级签名，与 functionCall 同级，Gemini 3 对当前 turn 内每个 FC 强制校验、漏传 400；**真机实证并行时仅第一个 FC 带、第二个无**；OpenAI/Claude 恒 null——两家无此字段；**只活在一次生成的内存工具回环内、不落库**，因官方只校验当前 turn、历史 turn 不校验）。**NativeBlock** = 协议原生内容块（原样透传格子）：payload 是**未经解析的原始 JSON**，落表与出表都不改写（签名是加密串，任何再序列化/字段重排都可能破坏它，故只搬运不理解——对齐官方 SDK `content: response.content` 原样 echo）；protocol 标明产出方，各家只发自己那份；同样只在一次生成的内存回环内、不落库。ChatStreamRequest 含 extraBody：**当前模型所属协议**的思考配置渲染出的附加 JSON——`assistant.thinking.forType(provider.type).buildExtraBody()`，三协议 wire 体深度合并注入，片段内 JsonNull 键=摘键不发送〔嵌套层同样递归摘除〕）/ChatStreamEvent（含 **NativeBlockReceived**：专有块完整到达，供编排侧原样回传，**不参与渲染**——思考文本另由 ThinkingDelta 驱动 UI；**ContentOrder**：块序，Claude 才发；**BlockKind** 枚举 TEXT/TOOL/NATIVE）
+│   │       ├── ChatStream.kt · 协议共用的补全请求、消息、工具调用与流式事件。ModelInfo.chatRequest 统一构造模型请求。
 │   │       ├── TokenUsage.kt       · 补全 token 用量（输入/缓存/输出，各 provider 归一）
 │   │       ├── GenerationStats.kt  · 任务级生成统计（2026-10-17 统计栏改版）：GenerationStats（请求数/模型·工具耗时/TTFT 和与计数，气泡两块统计栏数据源）+ GenerationStatsCollector 纯函数收集器（轮边界打点：onRoundStart/onFirstToken 同轮幂等/onRoundEnd/onToolRun/onUsage → stats()/usage() 快照；token 求和写 usage 列「累计」新语义；**reset()（2026-11-07）：插话段切换时全归零，新段从零累积**；**实时面（2026-11-11）**：onStreamDelta（流式期每内容 delta 计 1 = 当前轮输出 token 估算）+ usageLive()（已完轮真实值 + 当前轮估算；onUsage 落地即清估算防双算）+ statsLive(now)（模型用时含在飞轮活体段）——表盘实时跳动的事实源，不落库）
 │   │       ├── McpServer.kt        · MCP 服务器模型（id/name/transport·SSE·HTTP·STDIO/url/command/args/headersJson/enabled）
@@ -1239,7 +1240,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── CompressionPlanner.kt · 折叠规划器（口径 → design/功能/自动压缩/方案.md §3.3）：decide → Decision（见 CompressionDecision.kt）；顺序=契约：算边界→对齐→门禁③→④；rulerTokens(窗口,%) = 触发线/保留预算唯一算术入口；四门禁 = 未配压缩模型 / 未配分母 / 折叠区无真消息③ / 折了不值④；Manual 只豁免自动档开关与越线；三参口径 = 触发比例（×窗口）/ 保留比例（×**实际上下文**，2026-10-29 换分母）/ 压缩比（折叠区÷本值=摘要，clamp 2–100，默认 30）；effectiveRatio + targetTokensFor(ratio, folded) 为唯一解析点，decide 与 ToolLoopCompactor 同源；keepStartIndex 取**离预算最近的一侧**（可往少走，链尾那条无条件保留）；接缝不匹配抛 ⇒ 降级
 │   │   │   │   ├── ContextCompressor.kt · 压缩引擎（编排 + 查表 + 模板）：FoldPlan → 查表取模型（不回落聊天模型）→ 分块并发 + awaitAll；**多块路径 = 各块摘要 → 一次融合调用收口成一段最终摘要（T3，替代生拼；单块零增量；融合失败 = 整体失败）**；单块执行 = TaskAgentRunner 单发退化形态（红线 2/3 住 runner）；每块目标 = chunkTargetTokens（与折叠目标同源）；Semaphore(4) + 60s 整体超时（块 + 融合同包）；renderHistory（工具 part 不进文本）+ CompressionOutcome
 │   │   │   │   └── agent/           · 任务代理底座（唯一运行时；方案 → design/功能/任务代理/方案.md D1–D13）
-│   │   │   │       ├── TaskAgentSpec.kt · 一次任务代理的声明：seed 种子消息（零宏零管线）+ wireModelId/provider（解析归消费者 D6）+ tools（空=单发）+ maxSteps（1=单发）+ onProgress（D13 进度回调）+ **toolIdentity（TurnIdentity 数据——runner 据此构造 ToolCallContext 随实参进工具）**；TaskAgentProgress 三字段（步/工具名/结果原文——文件名解析归消费者 D1）
+│   │   │   │       ├── TaskAgentSpec.kt · 任务代理的种子消息、模型、提供商、可用工具、步数限制、工具身份与事件回调。
 │   │   │   │       ├── TaskAgentResult.kt · 产出账目：TaskAgentResult（text/usage★必捞多步求和/steps）+ TaskAgentOutcome（Success / StepsExhausted / Failed〔reason 原文，包装归消费者〕）——失败语义归消费者壳 D5
 │   │   │   │       └── TaskAgentRunner.kt · 唯一运行时（D1 薄约束：只管怎么跑）：流式 collect 四事件（TextDelta/ToolCalls/Failed/Done★usage）+ 工具回环 + 步数闸 + 进度事件（**三态：步始/工具起跑〔2026-10-22 修三，invoke 前发——执行中即显行〕/工具结果**）+ **身份即数据：按 spec.toolIdentity 构造 ToolCallContext 随实参进工具**；**in-loop assistant 消息带本轮思考原文（reasoning，受 spec.provider.thinkingPassback 开关控制，2026-11-10）**；异常与取消**不吞**原样上抛；超时归编排层；单发（tools 空）忽略幻觉 ToolCalls
 │   │   │   ├── automation/            · 自动化事件「端口」（2026-11-09 D1 新：feature:chat/app 壳的注入面，不引 core:automation）
@@ -1262,6 +1263,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── SessionRuntime.kt · 工具执行时的会话事实（resolveSessionRuntime）：sessionId 显式入参（调用方传 ToolCallContext.sessionId），空/缺回退 ChatSelection.selectedSessionId；按 session.assistantId 取助手，config 缺快照才 SessionConfig.of(assistant)；供 KnowledgeTool / WorkEnvToolContext / ImageGenTool 统一读会话配置，不读全局选中
 │   │   │   │   ├── SubagentSettlement.kt · 子代理终局 → 直接父级 AgentEvent（source=SUBAGENT）：完成/停止/失败都投；完成与停止带报告帧，空停止/空完成转 FAILED；只带最终正文，思考与工具过程不跨层
 │   │   │   │   ├── ConversationMemoryOwner.kt · 沿父子关系解析共享记忆归属，识别全局沉淀。
+│   │   │   │   ├── AgentConfigResolver.kt · 解析逐字段继承与覆盖、固定会话基线和自动化默认来源。
 │   │   │   │   ├── SessionConfigAccess.kt · 提供明确归属的会话配置读写，缺快照时读取所属助手。
 │   │   │   │   ├── SessionTaskResolver.kt · 会话任务解析口（#81 服务化 T9.1）：resolve(sessionId, assistantId?) → SessionResolution（Resolved{session, assistant} / Failed{SESSION_MISSING·ASSISTANT_MISSING}）；显式 assistantId 优先、缺省回退会话归属；模型链/生效配置/历史刻意不在本口（各消费方哨兵语义各异，管道合一时收口）；实现 = core:agent/orchestrate/SessionTaskResolverImpl
 │   │   │   │   ├── ContextBudget.kt · 上下文压缩决策口（#81 服务化 T9.2）：fold(assistant, sessionId, chain, trigger, pendingInput) → BudgetOutcome（Compressed{chain, foldedCount} / Skipped{reason?—null=静默} / Failed{reason?}）；绝不抛（取消除外），Skip/失败 ⇒ 原链照发；门禁全在 CompressionPlanner.decide；实现 = core:agent/orchestrate/ContextBudgetImpl
@@ -1287,8 +1289,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── pipeline/       · ST 组装管线（对照 st_pipeline/assembler.py build() 十三步逐语义复刻，golden 单测 9 用例全链对 Python 逐字节验收；详见 design/功能/ST组装管线/方案.md）
 │   │   │       │   ├── PresetTextSlot.kt · 从生效预设放置显式插槽，再将文本按字面注入。
 │   │   │       │   ├── ChatPromptAssembler.kt · 按会话配置组装提示词，使用生效预设的插槽注入知识片段或当前分支的场景记忆。
-│   │   │       │   ├── PromptBuilder.kt · 主编排 build() 十三步：卡校验→字段覆盖→宏上下文→CF 过宏→聊天历史（预喂 feedChat，正则宏钩子需见聊天状态宏）→世界书子链→预设展开→扩展提示词→聊天消息正则（ST 路由，macroEval ≡ ST engine.js:444）→最终宏→丢空→squash→采样+未替换宏（偏差见 KDoc）；SLOT 面 = 世界书两键（唯一盒子；main/jailbreak 覆盖槽与条目宏站位均已退役 2026-11-11——系统提示由预设条目承载，步骤 7.5 systemPromptOverride 非空时首条 system 注入）；buildSimple() = 简单路线薄委派（⚠ 与 build() 的 preset=null 裸卡回退是两条不同路）；详见 design/功能/ST组装管线/方案.md
-│   │   │       │   ├── PromptRouteResolver.kt · 提示词模式路由唯一解析入口（object 纯逻辑，查库 IO 经 lambda 注入；#47 快照制）：effectiveConfig（生效配置 = 会话快照原样返回 **assertSame 零引用**；null = 新聊天/坏 JSON 哨兵 ⇒ `SessionConfig.of(助手当前值)` 定型回退一次）+ resolvePreset（PRESET 载荷两层：快照绑定 → 内置默认预设，悬空下沉、内置缺失=工程事故空注入 null；Payload{preset, source: CONFIG/BUILTIN}）+ modeOf（生效模式直取）；★ 与 TaskModelResolver 同款铁律——生效配置与载荷判定只准经它，禁止调用点直读 presetId 判路线
+│   │   │       │   ├── PromptBuilder.kt · 按卡、预设、世界书、正则和宏将内容组装为注入消息，返回消息与展开诊断。
+│   │   │       │   ├── PromptRouteResolver.kt · 获取会话生效快照、解析预设绑定及内置默认预设。
 │   │   │       │   ├── PromptBuildSteps.kt · 管线低级步骤（build 与简单路线共用同一份实现，防宏接线漂移）：ROLE_* 角色常量 / HistLine（+reasoning/thinkingSignatures 思考回传载荷透传，2026-11-10）/ macroContextOf（宏上下文，含 memoryPools + skillCatalog 透传）/ cfOf（卡字段过宏）/ buildHist + wrap（聊天历史构造：nz → from_card 回落开场白 → strip 非空 → historyWrap；思考行不因正文空被丢）
 │   │   │       │   ├── ../memory/ · 记忆注入池（MineChat 原生扩展，`{{memory_*}}`/`{{profile_*}}` 六宏取值源）
 │   │   │       │   ├── ../memory/StorySceneMemory.kt · 校验场景登记并沿当前消息祖先生成状态及经历。
@@ -1296,7 +1298,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       │   │       └── MemoryPoolBuilder.kt · 池装配（suspend，只依赖 MemoryRepository 接口）：六级各取「pinned 文件按 sortOrder 升序」→ **只放 body、不加标题/分隔标签**、多文件 `\n\n` 分隔、空正文跳过；住 domain 避免反向依赖；由 ChatPromptAssembler.assemble 调用
 │   │   │       │   └── ../skill/ · 技能目录池（MineChat 原生扩展，`{{skill}}` 宏取值源，#72 M6 L1）
 │   │   │       │       └── SkillCatalogBuilder.kt · 目录装配（suspend，只依赖 SkillRepository 接口）：技能「· 名字：描述」行按仓库扫描序拼接——**只承载分流描述不承载正文** + **只收 SKILL.md 在场的可加载技能（缺它进编目只会误导模型命中后调 skill 失败）**；空目录 = 空串（宏已注册不泄漏语法）；由 ChatPromptAssembler.assemble 调用
-│   │   │       │   ├── PipelineModels.kt · 数据契约：nz 换行归一 + CF_KEYS（六键；system_prompt/post_history_instructions/creator_notes 已随卡字段退役 2026-11-11）+ PipelineCard（ST 键名 field/withField 访问，六字段）/ **HistorySegment（原生 wire 段：assistant 带 toolCalls / tool 带 toolCallId+toolName，2026-10-28 结构化历史骨架；+reasoning 段前思考原文，2026-11-10）** / PipelineHistoryMessage〔content=正文，segments=原生结构载荷，空=旧单条形态；+reasoning/thinkingSignatures 思考回传载荷（与 segments 同待遇：管线只透传不改写）〕 / PipelineMessage〔同上 + segments 非空即「原生行」：正则/宏/squash 一律跳过；reasoning/thinkingSignatures 同透传〕 / SamplingParams / PipelineConfig（cfg 六段合一，默认=配置.py 实配；手动采样三件套除外——默认 null=未设不进请求体，无兜底）/ PipelineResult
+│   │   │       │   ├── PipelineModels.kt · 提示词管线的卡、历史、消息、组装选项和结果。
 │   │   │       │   ├── PipelineWorldInfo.kt · 世界书子链（assembler 步骤 4 整段）：合并→位置覆盖→开关过滤→内容过宏→WORLD_INFO 正则（macroEval={eng.apply} 钩子 ≡ ST engine.js:444/:460）→递归激活→8 位分桶→BEFORE/AFTER 拼接→@深度分组→OUTLET 写宏引擎输出口
 │   │   │       │   ├── PipelineRegexRouting.kt · 正则派发路由（ST 语义对拍）：按消息类型路由（USER_INPUT/AI_OUTPUT 只跑对应聊天位、WORLD_INFO 走世界书通道；系统块等零聊天正则）+ 深度窗口（latest = 1 闭区间）+ 短暂性四象限（纯显示皮跳过）+ disabled/placement 等过滤 + 显示镜像 displayApplies/displayVisible（⚠ 显示深度 latest = 0 别与提示词混）+ inDepthWindow（-1 = 不限深）
 │   │   │       │   ├── ClaudeSearchHistory.kt · Claude 搜索历史与客户端工具结果配对
@@ -1375,6 +1377,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── java/com/mine/minechat/core/domain/
 │   │       │   ├── workspace/
 │   │       │   │   └── WorkspacePromptTest.kt · 验证显式宏、去重、目录作用域和权限失效
+│   │       │   ├── session/
+│   │       │   │   └── AgentConfigResolverTest.kt · 验证覆盖序列化、实时继承、会话冻结、派生和自动化来源。
 │   │       │   ├── ChatSelectionTest.kt · 验证选中指针、工作区草稿及来源会话配置的隔离和快照缺行回退。
 │   │       │   ├── tool/
 │   │       │   │   ├── SubagentLiveBusTest.kt · 实时总线 4 例（修一/修三 2026-10-22）：思考段起点只记首 delta / 工具行起跑与结果两态 / 步边界快照替换清缓冲与工具行 / markEnded 清槽退出运行集
@@ -1475,7 +1479,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── DevPresetsTest.kt · 开发预设结构单测：ZCode 条目面与顺序、盒子只三（世界书两槽+聊天历史）、{{persona}}/{{description}} 宏站位、systemPrompt 全真守卫、纪律文本关键词钉住（interactive agent / surrounding code）+ **工具纪律门禁全覆蓋（5 处 `{{hasTool::}}` 必备；指名工具但不过门禁 = 失败，防组被关/工具改名后静默过期成假声明）**
 │   │       │   │   └── PresetTestSupport.kt · 预设行为测试共用夹具（非测试类，顶层 internal）：stJson（解析内联 ST 导出 JSON）+ pe（造预设条目：idx/identifier/content/marker/enabled/role）
 │   │       │   ├── pipeline/
-│   │       │   │   ├── PipelineGoldenTest.kt · golden 单测：读 pipeline_golden.json（9 用例，Python assembler.build() 全链生成基准；B 方案两面〔卡字段宏站位 + wi_format 裁〕已手工修订，勿用生成器重刷），Kotlin 跑 PromptBuilder.build 完整十三步逐字节断言 messages(role/slot/content)+采样 10 键+未替换宏+展开轨迹（repo-miss 行过滤）；例外：regex_placements/regex_only_names 两用例 expect 已按 ST 真实语义手订（见 KDoc）
+│   │       │   │   ├── PresetRequestBoundaryTest.kt · 验证预设只改变消息、切模型改变请求参数，区分温度 0 与空值。
+│   │       │   │   ├── PipelineGoldenTest.kt · 对照夹具验证消息内容、角色、槽位、未替换宏和展开轨迹。
 │   │       │   │   ├── PromptRouteResolverTest.kt · 模式路由解析矩阵 8 例（#47 快照制：effectiveConfig 三例——**config 在场 assertSame 原样返回零引用** / null 哨兵回退助手当前值定型一次 / 回退产物与助手后续变化无关〔防活继承后门〕+ resolvePreset 四例——config 绑定命中 CONFIG / 空串回落内置 / 悬空下沉 / 内置缺失空注入 + modeOf 直取）：内存假库注入 lambda，零 Android 依赖
 │   │       │   │   ├── ChatPromptKnowledgeTest.kt · 显式宏门槛、空结果和片段字面量回归。
 │   │       │   │   ├── ClaudeSearchHistoryTest.kt · Claude 历史块及客户端结果回放测试
