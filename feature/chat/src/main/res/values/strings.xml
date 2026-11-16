@@ -2,7 +2,17 @@
 <resources>
     <string name="chat_session_automation">本会话自动化</string>
     <!-- 聊天（Chat） -->
-    <string name="chat_queue_title">%1$d 条待发送</string>
+    <string name="chat_task_queue">待发送 %1$d</string>
+    <string name="chat_task_goal">目标</string>
+    <string name="chat_task_todo">任务清单 %1$d/%2$d</string>
+    <string name="chat_task_collapse">收起</string>
+    <string name="chat_goal_active">进行中</string>
+    <string name="chat_goal_completed">已完成</string>
+    <string name="chat_goal_stopped">已停止</string>
+    <string name="chat_goal_exhausted">已达轮次上限</string>
+    <string name="chat_goal_progress">%1$s · 续跑 %2$d/%3$d</string>
+    <string name="chat_queue_images">%1$d 张图片</string>
+    <string name="chat_queue_videos">%1$d 个视频</string>
     <string name="chat_queue_promote">立即插话</string>
     <string name="chat_queue_edit">修改</string>
     <string name="chat_queue_remove">删除</string>
@@ -155,7 +165,6 @@
     <string name="chat_background_job_state_cancelled">已取消</string>
 
     <!-- 任务清单（T2 进度卡 + 工具分区） -->
-    <string name="chat_todo_title">任务清单</string>
 
     <!-- 执行模式（#65 流程编排 M0：配置区 tile + 详情页） -->
     <string name="chat_config_runmode">执行模式</string>

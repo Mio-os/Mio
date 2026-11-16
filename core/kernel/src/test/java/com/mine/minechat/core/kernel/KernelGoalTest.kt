@@ -1,6 +1,9 @@
 package com.mine.minechat.core.kernel
 
 import com.mine.minechat.core.model.Goal
+import com.mine.minechat.core.domain.tool.CompletionExpiry
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -10,6 +13,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 // goal 存储 / 恢复 / 遗忘。
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class KernelGoalTest {
 
     @Test
@@ -62,6 +66,70 @@ class KernelGoalTest {
 
         val loaded = FileKernelStore(dir, backgroundScope, io).load()
         assertTrue("s1" !in loaded.goals)
+    }
+
+    @Test
+    fun `目标完成五分钟后清除文件和投影`() = runTest {
+        val dir = java.nio.file.Files.createTempDirectory("goal-expiry").toFile()
+        val store = FileKernelStore(dir, backgroundScope, kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler))
+        val kernel = AgentKernel(backgroundScope, store) { currentTime }
+        val current = kernel.observeGoal("s1")
+        val access = kernel.goalFor("s1")
+        access.set("s1", Goal("A", Goal.Status.COMPLETED))
+        val completed = requireNotNull(current.value)
+        assertEquals(0L, completed.completedAt)
+        advanceTimeBy(CompletionExpiry.RETENTION_MS - 1)
+        assertTrue(access.compareAndSet("s1", completed, completed.copy(status = Goal.Status.COMPLETED)))
+        assertEquals(completed, current.value)
+        advanceTimeBy(1)
+        runCurrent()
+        assertNull(current.value)
+        assertNull(access.get("s1"))
+        assertFalse(dir.resolve("goals/s1.goal.json").exists())
+    }
+
+    @Test
+    fun `重设目标撤销旧到期任务与旧完成写回`() = runTest {
+        val kernel = AgentKernel(backgroundScope, nowMs = { currentTime })
+        val access = kernel.goalFor("s1")
+        val stopped = kernel.goalFor("s2")
+        val exhausted = kernel.goalFor("s3")
+        access.set("s1", Goal("A", Goal.Status.COMPLETED))
+        stopped.set("s2", Goal("B", Goal.Status.STOPPED))
+        exhausted.set("s3", Goal("C", Goal.Status.EXHAUSTED))
+        val previous = requireNotNull(access.get("s1"))
+        advanceTimeBy(CompletionExpiry.RETENTION_MS - 1)
+        access.set("s1", Goal("A"))
+        assertFalse(access.compareAndSet("s1", previous, previous))
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(Goal.Status.ACTIVE, access.get("s1")?.status)
+        assertEquals(Goal.Status.STOPPED, stopped.get("s2")?.status)
+        assertEquals(Goal.Status.EXHAUSTED, exhausted.get("s3")?.status)
+    }
+
+    @Test
+    fun `恢复补清已到期目标且保留旧完成目标五分钟`() = runTest {
+        val dir = java.nio.file.Files.createTempDirectory("goal-expiry-recover").toFile()
+        val io = kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)
+        val oldStore = FileKernelStore(dir, backgroundScope, io)
+        oldStore.saveGoal("expired", Goal("A", Goal.Status.COMPLETED, completedAt = 0L))
+        oldStore.saveGoal("legacy", Goal("B", Goal.Status.COMPLETED))
+        runCurrent()
+        val restored = AgentKernel(backgroundScope, FileKernelStore(dir, backgroundScope, io)) {
+            CompletionExpiry.RETENTION_MS + currentTime
+        }
+        restored.recover()
+        val current = restored.observeGoal("legacy")
+        assertEquals(CompletionExpiry.RETENTION_MS, current.value?.completedAt)
+        assertNull(restored.observeGoal("expired").value)
+        assertFalse(dir.resolve("goals/expired.goal.json").exists())
+        val legacy = dir.resolve("goals/legacy.goal.json")
+        assertTrue(legacy.readText().contains("\"completedAt\""))
+        advanceTimeBy(CompletionExpiry.RETENTION_MS)
+        runCurrent()
+        assertNull(current.value)
+        assertFalse(legacy.exists())
     }
 
     @Test

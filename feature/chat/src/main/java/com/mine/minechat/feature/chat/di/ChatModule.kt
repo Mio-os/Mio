@@ -26,7 +26,6 @@ import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichCon
 import com.mine.minechat.feature.chat.background.BackgroundCenterViewModel
 import com.mine.minechat.feature.chat.composer.PromptModeViewModel
 import com.mine.minechat.feature.chat.composer.RunModeViewModel
-import com.mine.minechat.feature.chat.composer.TodoViewModel
 import com.mine.minechat.feature.chat.notify.AppForegroundTracker
 import com.mine.minechat.feature.chat.viewstate.ChatViewStateStore
 import org.koin.core.module.dsl.viewModel
@@ -71,6 +70,8 @@ val chatModule = module {
             private fun access(sessionId: String) = get<com.mine.minechat.core.kernel.AgentKernel>().goalFor(sessionId)
             override fun get(sessionId: String) = access(sessionId).get(sessionId)
             override fun set(sessionId: String, goal: com.mine.minechat.core.model.Goal?) = access(sessionId).set(sessionId, goal)
+            override fun compareAndSet(sessionId: String, expected: com.mine.minechat.core.model.Goal, updated: com.mine.minechat.core.model.Goal) =
+                access(sessionId).compareAndSet(sessionId, expected, updated)
         }
     }
     // 内核 UI 缝接线钩（#81 T9.4 D2）：外部面（AppFunctions/ADB/提交方）经 ensureWired() 取内核——
@@ -178,8 +179,6 @@ val chatModule = module {
     viewModelOf(::PromptModeViewModel)
     // 执行模式页 VM：runMode/flowId 读·写分流（同注入页口径）
     viewModelOf(::RunModeViewModel)
-    // 任务清单进度卡 VM：会话级内存清单流（零持久化）
-    viewModelOf(::TodoViewModel)
     // 自动化 Deliver 轨：编排器发投递请求 → 内核（source=SCHEDULE 同款通道）
     // 不 createdAtStart：由 ChatWiring 在首个聊天页进场时求值，避免 startKoin 期把整张图拉上主线程。
     single<AutomationDeliverWiring> {

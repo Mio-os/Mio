@@ -11,6 +11,12 @@ interface GoalAccess {
     // 写 / 清（null = 清除）。
     fun set(sessionId: String, goal: Goal?)
 
+    fun compareAndSet(sessionId: String, expected: Goal, updated: Goal): Boolean {
+        if (get(sessionId) != expected) return false
+        set(sessionId, updated)
+        return true
+    }
+
     companion object {
         val Noop: GoalAccess = object : GoalAccess {
             override fun get(sessionId: String): Goal? = null

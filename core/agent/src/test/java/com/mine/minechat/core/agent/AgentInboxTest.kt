@@ -1,6 +1,7 @@
 package com.mine.minechat.core.agent
 
 import com.mine.minechat.core.model.PromptMessage
+import com.mine.minechat.core.model.ChatMessagePart
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -21,6 +22,23 @@ class AgentInboxTest {
         assertEquals(listOf("第一条", "第二条"), inbox.turns.value.map { it.preview })
         assertEquals(2, inbox.turns.value.size)
         assertEquals(0, inbox.steers.value.size, "排队不能混进立即档")
+    }
+
+    @Test
+    fun `输入区快照按送达顺序保留正文与附件`() {
+        val inbox = SessionInbox()
+        val body = "正文".repeat(80)
+        val parts = listOf(ChatMessagePart.Text(body), ChatMessagePart.Document("file:///note.txt", "note.txt"))
+        val waiting = inbox.offerTurn(msg("稍后"), "稍后")
+        val ready = inbox.offerTurn(msg(body), body.take(60), parts)
+        assertTrue(inbox.promote(ready))
+
+        val pending = inbox.pending.value
+        assertEquals(listOf(ready, waiting), pending.map { it.id })
+        assertEquals(PendingKind.STEER, pending.first().kind)
+        assertEquals(parts, pending.first().parts)
+        assertTrue(inbox.removeSteer(ready))
+        assertEquals(listOf(waiting), inbox.pending.value.map { it.id })
     }
 
     @Test

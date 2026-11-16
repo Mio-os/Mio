@@ -6,6 +6,7 @@ data class Goal(
     val status: Status = Status.ACTIVE,
     val turnCount: Int = 0,
     val maxTurns: Int = 10,
+    val completedAt: Long? = null,
 ) {
     enum class Status { ACTIVE, COMPLETED, STOPPED, EXHAUSTED }
 

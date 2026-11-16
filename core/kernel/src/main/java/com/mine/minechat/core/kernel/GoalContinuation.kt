@@ -20,7 +20,7 @@ class GoalContinuation(private val kernel: AgentKernel) {
 
         val next = goal.turnCount + 1
         if (next > goal.maxTurns) {
-            access.set(sessionId, goal.copy(status = Goal.Status.EXHAUSTED, turnCount = next))
+            access.compareAndSet(sessionId, goal, goal.copy(status = Goal.Status.EXHAUSTED, turnCount = next))
             return
         }
         val submit = submitFn ?: return
@@ -31,6 +31,6 @@ class GoalContinuation(private val kernel: AgentKernel) {
             listOf(ChatMessagePart.Text("[目标继续 $next/${goal.maxTurns}] ${goal.text}")),
             RunSource.GOAL,
         )
-        if (accepted) access.set(sessionId, goal.copy(turnCount = next))
+        if (accepted) access.compareAndSet(sessionId, goal, goal.copy(turnCount = next))
     }
 }

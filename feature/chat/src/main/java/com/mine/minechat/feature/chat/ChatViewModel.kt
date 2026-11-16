@@ -88,22 +88,18 @@ class ChatViewModel internal constructor(
     // 生成中发送 = 排队：本轮完整收口后发出。
     fun onQueueNextTurn() = host.onQueueNextTurn()
 
-    // 排队档快照（输入框上方栏）；null = 没有在飞循环。
-    fun queuedOf(sessionId: String?): kotlinx.coroutines.flow.StateFlow<List<com.mine.minechat.core.agent.InboxTurn>>? =
-        host.queuedOf(sessionId)
-
-    // 立即档快照（已就绪、下一步生效）；null = 没有在飞循环。
-    fun readyOf(sessionId: String?): kotlinx.coroutines.flow.StateFlow<List<com.mine.minechat.core.agent.InboxSteer>>? =
-        host.readyOf(sessionId)
+    internal fun pendingOf(sessionId: String) = host.pendingOf(sessionId)
 
     // 撤回一条待发输入。
-    fun onRemoveQueued(id: String) = host.onRemoveQueued(uiState.value.sessionId, id)
+    internal fun onRemoveQueued(sessionId: String, id: String) = host.onRemoveQueued(sessionId, id)
 
     // 把排队项升级为立即插话（当前轮下一个步边界生效）。
-    fun onPromoteQueued(id: String) = host.onPromoteQueued(uiState.value.sessionId, id)
+    internal fun onPromoteQueued(sessionId: String, id: String) = host.onPromoteQueued(sessionId, id)
 
     // 修改一条待发输入：撤下队列、原文回填输入框（含附件）。
-    fun onEditQueued(id: String) = host.onEditQueued(id)
+    internal fun onEditQueued(sessionId: String, id: String) {
+        if (uiState.value.sessionId == sessionId) host.onEditQueued(id)
+    }
 
     fun onRegenerate(messageId: String) = host.onRegenerate(messageId)
 

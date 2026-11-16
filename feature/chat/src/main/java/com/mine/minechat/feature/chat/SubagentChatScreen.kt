@@ -16,11 +16,8 @@ import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.RegexRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
-import com.mine.minechat.core.domain.tool.TodoListStore
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.StartupSnapshot
-import com.mine.minechat.feature.chat.composer.TodoCard
-import com.mine.minechat.feature.chat.composer.TodoViewModel
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -42,7 +39,6 @@ fun SubagentChatScreen(
     val regexRepo: RegexRepository = koinInject()
     val globalSelection: ChatSelection = koinInject()
     val factories: ChatScopedHostFactory = koinInject()
-    val todoStore: TodoListStore = koinInject()
     val speech: com.mine.minechat.core.domain.voice.SpeechService = koinInject()
     val voiceProfiles: com.mine.minechat.core.domain.repository.VoiceProfilesRepository = koinInject()
     val scope = rememberCoroutineScope()
@@ -81,7 +77,6 @@ fun SubagentChatScreen(
     val displayScripts = remember(activeSelection) {
         ChatDisplayScripts(activeSelection, assistantRepo, presetRepo, regexRepo, sessions)
     }
-    val todoViewModel = remember(activeSelection, todoStore) { TodoViewModel(activeSelection, todoStore) }
 
     ChatScreen(
         viewModel = viewModel,
@@ -107,6 +102,5 @@ fun SubagentChatScreen(
             activeSelection.selectModel(id)
             scope.launch { sessions.upsert(current.copy(modelId = id)) }
         },
-        todoCard = { TodoCard(todoViewModel) },
     )
 }

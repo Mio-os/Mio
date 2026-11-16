@@ -36,7 +36,6 @@ import com.mine.minechat.feature.chat.composer.ComposerBindings
 import com.mine.minechat.feature.chat.composer.ComposerGlass
 import com.mine.minechat.feature.chat.composer.LocalComposerGlass
 import com.mine.minechat.feature.chat.composer.PromptModeViewModel
-import com.mine.minechat.feature.chat.composer.TodoCard
 import com.mine.minechat.feature.chat.message.DisplaySkinHandle
 import com.mine.minechat.feature.chat.message.LoadOlderChip
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
@@ -67,10 +66,7 @@ internal fun ChatScaffoldContent(
     chatHeaderStyle: ChatHeaderStyle = ChatHeaderStyle.Simple,
     // 后台中心子代理弹窗点行 → 进子代理会话页（app 壳接线；默认空 = 预览/无路由场景）
     onOpenSubagent: (String) -> Unit = {},
-    // 任务清单卡可被会话作用域页替换（子代理页复用本骨架时不读全局 selectedSessionId）
-    todoCard: @Composable () -> Unit = { TodoCard() },
-    // 排队条（生成中的 followup）：与 todoCard 同槽；默认空实现（子代理页不显示）
-    queueCard: @Composable () -> Unit = {},
+    taskBar: @Composable () -> Unit = {},
 ) {
     // 转场快照：按会话缓存（LruMap 加帽），跨 AnimatedContent 切换存活，供退出动画读旧内容
     val contentCache = remember { LruMap<String, CachedContent>(contentCacheMax) }
@@ -85,7 +81,7 @@ internal fun ChatScaffoldContent(
 
     val promptModeViewModel: PromptModeViewModel = koinViewModel()
     val effectiveConfig by promptModeViewModel.effectiveConfig.collectAsStateWithLifecycle()
-    // 玻璃配置广播：待发送/任务清单卡读 LocalComposerGlass 接输入框同槽表面（记 key 防每重组换新实例）
+    // 任务栏与输入框共用输入区表面配置。
     val composerGlass = remember(composer.hazeState) {
         ComposerGlass(composer.hazeState)
     }
@@ -119,10 +115,7 @@ internal fun ChatScaffoldContent(
         },
         bottomBar = {
             Column {
-                // 排队条（生成中 followup）：与任务卡同槽，排队消息不进 Chat
-                queueCard()
-                // 任务清单进度卡：清单非空才出现（高度动画住卡内侧）
-                todoCard()
+                taskBar()
                 ComposerBar(
                     draft = uiState.draft, attachments = uiState.attachments,
                     generating = uiState.generating, awaitingFirstToken = uiState.awaitingFirstToken,

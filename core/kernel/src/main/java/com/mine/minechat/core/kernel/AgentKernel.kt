@@ -19,6 +19,7 @@ class AgentKernel(
     private val scope: CoroutineScope,
     // 运行记录 + inbox 落盘；默认 no-op（测试 / 无持久化装配）。
     private val store: KernelStore = KernelStore.Noop,
+    nowMs: () -> Long = System::currentTimeMillis,
 ) : KernelApi {
 
     // 宿主装配期注入；null = submit 不可用（可读错误）。
@@ -37,8 +38,7 @@ class AgentKernel(
     // 会话级消息队列（按会话常驻，跨 run 存活）。
     private val inboxes = ConcurrentHashMap<String, com.mine.minechat.core.agent.SessionInbox>()
     private val interrupted = ConcurrentHashMap<String, RunId>()
-    // 会话级目标（per-session，跨 run 存活；E1 disarm 语义见 KernelGoalStore）。
-    private val goalStore = KernelGoalStore(store)
+    private val goalStore = KernelGoalStore(store, scope, nowMs)
     private var recovered = false
     private val _events = kotlinx.coroutines.flow.MutableSharedFlow<KernelEvent>(extraBufferCapacity = 128)
     val events: kotlinx.coroutines.flow.SharedFlow<KernelEvent> = _events.asSharedFlow()
@@ -56,7 +56,8 @@ class AgentKernel(
 
     override fun goalFor(sessionId: String): com.mine.minechat.core.domain.tool.GoalAccess = goalStore.access(sessionId)
 
-    // 宿主接线口（会话生命周期 / 数据查询 / 配置修改——实现在 KernelHostPorts；转发保外部 API）。
+    fun observeGoal(sessionId: String): StateFlow<com.mine.minechat.core.model.Goal?> = goalStore.observe(sessionId)
+
     internal val hostPorts = KernelHostPorts(cancelAndForget = { sid -> cancelSession(sid); forget(sid) })
     var createSessionFn: (suspend (String) -> String?)? by hostPorts::createSessionFn
     var deleteSessionFn: (suspend (String) -> Unit)? by hostPorts::deleteSessionFn
@@ -204,7 +205,6 @@ class AgentKernel(
         fixed.forEach { store.saveRun(it) }
     }
 
-    // 会话删除：清掉该会话的运行记录、待送达队列、goal 与在飞相位。
     override fun forget(sessionId: String) {
         synchronized(lock) {
             records.values.removeIf { it.sessionId == sessionId }

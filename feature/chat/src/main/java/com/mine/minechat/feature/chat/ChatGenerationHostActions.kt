@@ -11,13 +11,7 @@ internal fun ChatGenerationHost.onSendClick() = sender.send()
 // 生成中发送 = 排队（整轮收口后发出）。
 internal fun ChatGenerationHost.onQueueNextTurn() = sender.queueNextTurn()
 
-// 排队档（nextTurn）快照：读内核会话 inbox（权威状态）。
-internal fun ChatGenerationHost.queuedOf(sessionId: String?): kotlinx.coroutines.flow.StateFlow<List<com.mine.minechat.core.agent.InboxTurn>>? =
-    sessionId?.takeIf { it.isNotBlank() }?.let { turnKernel.inboxFor(it).turns }
-
-// 立即档（nextStep）快照：已就绪、下一个步边界生效的那几条。
-internal fun ChatGenerationHost.readyOf(sessionId: String?): kotlinx.coroutines.flow.StateFlow<List<com.mine.minechat.core.agent.InboxSteer>>? =
-    sessionId?.takeIf { it.isNotBlank() }?.let { turnKernel.inboxFor(it).steers }
+internal fun ChatGenerationHost.pendingOf(sessionId: String) = turnKernel.inboxFor(sessionId).pending
 
 // 撤回一条待发输入（内核队列权威）。
 internal fun ChatGenerationHost.onRemoveQueued(sessionId: String?, id: String): Boolean =

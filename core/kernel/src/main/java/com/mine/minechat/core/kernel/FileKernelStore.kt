@@ -161,7 +161,7 @@ class FileKernelStore(
                     val o = Json.parseToJsonElement(file.readText()).jsonObject
                     val sid = o.str("sessionId")
                     val goal = parseGoal(o) ?: return@runCatching
-                    if (sid.isNotBlank()) goals[sid] = goal
+                    if (sid.isNotBlank()) goals.putIfAbsent(sid, goal)
                 }
             }
     }
@@ -172,6 +172,7 @@ class FileKernelStore(
             status = enumValueOf(o.str("status")),
             turnCount = o.long("turnCount").toInt(),
             maxTurns = o.long("maxTurns").toInt(),
+            completedAt = o["completedAt"]?.jsonPrimitive?.longOrNull,
         )
     }.getOrNull()
 
@@ -276,6 +277,7 @@ class FileKernelStore(
         put("status", JsonPrimitive(goal.status.name))
         put("turnCount", JsonPrimitive(goal.turnCount))
         put("maxTurns", JsonPrimitive(goal.maxTurns))
+        goal.completedAt?.let { put("completedAt", JsonPrimitive(it)) }
     }.toString()
 
     private fun JsonObject.str(key: String): String = getValue(key).jsonPrimitive.content

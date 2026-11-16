@@ -4,11 +4,15 @@ import com.mine.minechat.core.model.TodoItem
 import com.mine.minechat.core.model.TodoPriority
 import com.mine.minechat.core.model.TodoStatus
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -16,14 +20,28 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 // 任务清单存储：按会话 id 隔离的 StateFlow；dir 非空则落盘持久（tmp+rename 原子写）。
-// 写方 = todo_write 工具；读方 = 聊天页进度卡。
-class TodoListStore(private val dir: File? = null) {
+// 写方 = todo_write 工具；读方 = todo_read 与聊天输入区。
+class TodoListStore(
+    private val dir: File? = null,
+    scope: CoroutineScope? = null,
+    private val nowMs: () -> Long = System::currentTimeMillis,
+) {
 
     private val lists = mutableMapOf<String, MutableStateFlow<List<TodoItem>>>()
     private val loaded = mutableSetOf<String>()
+    private val expiry = CompletionExpiry(scope, lists, nowMs, ::expire)
+
+    init {
+        scope?.launch {
+            dir?.listFiles { file -> file.isFile && file.name.endsWith(".json") }?.forEach { file ->
+                synchronized(lists) { ensureLoaded(file.nameWithoutExtension, onlyCompleted = true) }
+            }
+        }
+    }
 
     // 会话级清单流（首次访问即建空表；有 dir 时首访懒加载）。
     fun list(sessionId: String): StateFlow<List<TodoItem>> = synchronized(lists) {
@@ -39,8 +57,11 @@ class TodoListStore(private val dir: File? = null) {
     // 整表替换（新表即真相），有 dir 时立即落盘。
     fun replace(sessionId: String, items: List<TodoItem>) {
         synchronized(lists) {
+            ensureLoaded(sessionId)
+            val completedAt = if (items.isComplete()) expiry.completedAt(sessionId) ?: nowMs() else null
+            expiry.update(sessionId, completedAt)
             lists.getOrPut(sessionId) { MutableStateFlow(emptyList()) }.value = items
-            persist(sessionId, items)
+            persist(sessionId, items, completedAt)
         }
     }
 
@@ -50,30 +71,53 @@ class TodoListStore(private val dir: File? = null) {
     // 会话删除联动：丢弃内存清单 + 删落盘文件（含半写临时文件）。
     fun delete(sessionId: String) {
         synchronized(lists) {
+            expiry.update(sessionId, null)
+            expire(sessionId)
             lists.remove(sessionId)
             loaded.remove(sessionId)
         }
-        val d = dir ?: return
-        val name = sessionId.ifBlank { "default" }
-        File(d, "$name.json").delete()
-        File(d, "$name.json.tmp").delete()
     }
 
-    private fun ensureLoaded(sessionId: String) {
-        val d = dir ?: return
+    private fun expire(sessionId: String) {
+        lists[sessionId]?.value = emptyList()
+        val target = file(sessionId) ?: return
+        target.delete()
+        File(target.parentFile, "${target.name}.tmp").delete()
+    }
+
+    private fun ensureLoaded(sessionId: String, onlyCompleted: Boolean = false) {
+        val target = file(sessionId) ?: return
         if (sessionId in loaded) return
+        val json = if (target.isFile) runCatching {
+            Json.parseToJsonElement(target.readText()).jsonObject
+        }.getOrNull() else null
+        val items = json?.let { runCatching { parse(it) }.getOrNull() }.orEmpty()
+        val complete = items.isComplete()
+        if (onlyCompleted && !complete) return
         loaded += sessionId
-        val file = File(d, "${sessionId.ifBlank { "default" }}.json")
-        if (!file.exists()) return
-        val items = runCatching { parse(file.readText()) }.getOrNull() ?: return
-        lists.getOrPut(sessionId) { MutableStateFlow(emptyList()) }.value = items
+        if (complete) {
+            val savedTime = (json?.get("completedAt") as? JsonPrimitive)?.longOrNull
+            val completedAt = savedTime ?: nowMs()
+            if (expiry.isExpired(completedAt)) {
+                expire(sessionId)
+                return
+            }
+            if (savedTime == null) persist(sessionId, items, completedAt)
+            expiry.update(sessionId, completedAt)
+        }
+        if (items.isNotEmpty()) lists.getOrPut(sessionId) { MutableStateFlow(emptyList()) }.value = items
     }
 
-    private fun persist(sessionId: String, items: List<TodoItem>) {
-        val d = dir ?: return
+    private fun file(sessionId: String): File? = dir?.resolve("${sessionId.ifBlank { "default" }}.json")
+
+    private fun List<TodoItem>.isComplete(): Boolean = isNotEmpty() && all { it.status == TodoStatus.COMPLETED }
+
+    private fun persist(sessionId: String, items: List<TodoItem>, completedAt: Long?) {
+        val target = file(sessionId) ?: return
         runCatching {
-            d.mkdirs()
+            target.parentFile?.mkdirs()
             val json = buildJsonObject {
+                completedAt?.let { put("completedAt", it) }
                 put(
                     "items",
                     buildJsonArray {
@@ -86,9 +130,8 @@ class TodoListStore(private val dir: File? = null) {
                     },
                 )
             }.toString()
-            val tmp = File(d, "$sessionId.json.tmp")
+            val tmp = File(target.parentFile, "${target.name}.tmp")
             tmp.writeText(json)
-            val target = File(d, "$sessionId.json")
             if (!tmp.renameTo(target)) {
                 target.delete()
                 tmp.renameTo(target)
@@ -96,8 +139,8 @@ class TodoListStore(private val dir: File? = null) {
         }
     }
 
-    private fun parse(json: String): List<TodoItem> =
-        Json.parseToJsonElement(json).jsonObject["items"]?.jsonArray?.map { element ->
+    private fun parse(json: JsonObject): List<TodoItem> =
+        json["items"]?.jsonArray?.map { element ->
             val obj = element.jsonObject
             val text = obj["text"]?.jsonPrimitive?.contentOrNull.orEmpty()
             val status = obj["status"]?.jsonPrimitive?.contentOrNull

@@ -75,7 +75,9 @@ class GoalCompleteTool(private val access: GoalAccess) : Tool {
             ?: return ToolResultContent("❌ goal_complete 缺少会话上下文。", isError = true)
         val goal = access.get(sessionId)
             ?: return ToolResultContent("当前没有活跃目标，无需 complete。")
-        access.set(sessionId, goal.copy(status = Goal.Status.COMPLETED))
+        if (!access.compareAndSet(sessionId, goal, goal.copy(status = Goal.Status.COMPLETED))) {
+            return ToolResultContent("当前目标已变更，请重新确认后再完成。", isError = true)
+        }
         return ToolResultContent("✅ 目标已完成：${goal.text}")
     }
 }

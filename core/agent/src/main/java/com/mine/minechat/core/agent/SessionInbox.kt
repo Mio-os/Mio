@@ -54,12 +54,16 @@ class SessionInbox(
     private val seq = AtomicLong(0)
     private val _steers = MutableStateFlow<List<InboxSteer>>(emptyList())
     private val _turns = MutableStateFlow<List<InboxTurn>>(emptyList())
+    private val _pending = MutableStateFlow<List<PendingInput>>(emptyList())
 
     // 立即档快照。
     val steers: StateFlow<List<InboxSteer>> = _steers.asStateFlow()
 
     // 排队档快照。
     val turns: StateFlow<List<InboxTurn>> = _turns.asStateFlow()
+
+    // 输入区详情与状态共用同一快照，立即档在前。
+    val pending: StateFlow<List<PendingInput>> = _pending.asStateFlow()
 
     // 投一条立即插话（步边界生效）。
     fun offerSteer(
@@ -216,6 +220,7 @@ class SessionInbox(
         val all = nextStep.toList() + nextTurn.toList()
         _steers.value = nextStep.map { InboxSteer(it.id, it.preview) }
         _turns.value = nextTurn.map { InboxTurn(it.id, it.preview) }
+        _pending.value = all
         onMutated?.invoke(all)
     }
 }

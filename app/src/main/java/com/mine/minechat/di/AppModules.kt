@@ -90,8 +90,10 @@ val appModule = module {
         scope.launch { kernel.recover() } // 启动对账（异步发起不阻塞返回）
         kernel
     }
-    // 任务清单内存态（会话级清单流，零持久化）：写入方 = todo_write，读取方 = 聊天页进度卡
-    single { TodoListStore(File(androidContext().filesDir, "todo")) }
+    single {
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+        TodoListStore(File(androidContext().filesDir, "todo"), scope)
+    }
     // 后台事件总线：后台作业/子代理收尾以显式用户消息喂回会话
     single { com.mine.minechat.core.domain.tool.AgentEventBus() }
     // 子代理实时增量总线（只读页流式）

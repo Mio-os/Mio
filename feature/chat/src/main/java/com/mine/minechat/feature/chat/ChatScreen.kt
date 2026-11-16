@@ -38,8 +38,7 @@ import com.mine.minechat.feature.chat.component.rememberSessionFlowRuns
 import com.mine.minechat.feature.chat.component.ChatScreenFrame
 import com.mine.minechat.feature.chat.composer.ChatPermissions
 import com.mine.minechat.feature.chat.composer.ContextRingData
-import com.mine.minechat.feature.chat.composer.QueueCard
-import com.mine.minechat.feature.chat.composer.TodoCard
+import com.mine.minechat.feature.chat.composer.ComposerTaskBar
 import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.displaySkinHandle
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichContentActivator
@@ -86,8 +85,6 @@ fun ChatScreen(
     onSessionSelect: ((String) -> Unit)? = null,
     onNewChatClick: (() -> Unit)? = null,
     onModelSelect: ((String) -> Unit)? = null,
-    todoCard: @Composable () -> Unit = { TodoCard() },
-    queueCard: @Composable () -> Unit = { QueueCard() },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     // 进程级接线（定时唤醒/事件喂回）懒启动：首个聊天页进场才构造宿主整张图，冷启动不再付。
@@ -239,8 +236,11 @@ fun ChatScreen(
                 chatHeaderStyle = effectSettings.chatHeaderStyle,
                 // 后台中心子代理弹窗点行 → 进子代理会话页（app 壳接线；原配置区入口已退役）
                 onOpenSubagent = onOpenSubagent,
-                todoCard = todoCard,
-                queueCard = queueCard,
+                taskBar = {
+                    uiState.sessionId?.takeIf { it.isNotBlank() }?.let { sid ->
+                        ComposerTaskBar(sid, viewModel, canPromote = uiState.flowNode == null)
+                    }
+                },
             )
         }
     }
