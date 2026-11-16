@@ -81,8 +81,7 @@ fun MessageList(
 ) {
     val density = LocalDensity.current
     val sid = sessionId.orEmpty()
-    // 首帧就位：记忆锚 = 首可见消息（正序下标即布局下标）；无记忆/哨兵/锚失效 ⇒ 过末项起手
-    // （首次测量自动补满视口 = 贴底，11-07 正向版同款已验证口径）
+    // 段落和贴底都在构造列表时定位。冷启动贴底由末项偏移触发首测回填。
     val saved = remember(sid) { savedScroll?.get(sid) }
     val anchorDataIndex = saved?.dataIndexOf(messages)
     val restoredPages = remember(sid) {
@@ -103,7 +102,7 @@ fun MessageList(
     val restoreBlock = restoredPages?.block
     val restoredSlices = restoredPages?.slices().orEmpty()
     val width = LocalConfiguration.current.screenWidthDp
-    val initialOffset = if (restoreBlock != null) {
+    val readOffset = if (restoreBlock != null) {
         if (restoreBlock.width == width && restoreBlock.fontScale == density.fontScale &&
             restoreBlock.density == density.density
         ) restoreBlock.offset else 0
@@ -112,11 +111,13 @@ fun MessageList(
     val restoredIndex = restoredSlices.indexOfFirst {
         it.section == ReadSlice.Body && it.range.first == restoreBlock?.ordinal
     }.coerceAtLeast(0)
-    val initialIndex = anchorDataIndex?.plus(restoredIndex) ?: messages.size + 1
+    val initial = initialMessageListPosition(
+        messages.size, anchorDataIndex?.plus(restoredIndex), readOffset, coldTail = restoreCold && newerCount == 0,
+    )
     val listState = if (restoreCold) {
-        remember(sid) { LazyListState(initialIndex, initialOffset) }
+        remember(sid) { LazyListState(initial.index, initial.offset) }
     } else {
-        rememberLazyListState(initialIndex, initialOffset)
+        rememberLazyListState(initial.index, initial.offset)
     }
     if (config.markdownEnabled) {
         PreheatSkinnedBodyWindow(listState, messages, skin, macroEvaluator?.contextStamp.orEmpty(), config.latexEnabled, newerCount)
@@ -140,7 +141,7 @@ fun MessageList(
         ChatScrollProbe.ev(
             "restore",
             "saved=${saved?.let { if (it.anchorId.isEmpty()) "Bottom" else "${it.anchorId.takeLast(6)}:${it.offset}" } ?: "null"} " +
-                "anchorIdx=$anchorDataIndex initIdx=${anchorDataIndex ?: messages.size + 1} " +
+                "anchorIdx=$anchorDataIndex initIdx=${initial.index} initOff=${initial.offset} " +
                 "size=${messages.size} mode=${if (anchorDataIndex != null) "D" else "F"}",
             slot = probeSlot,
         )

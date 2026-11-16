@@ -6,6 +6,19 @@ import org.junit.Assert.assertTrue
 
 class ReadWindowTest {
     @Test
+    fun coldTailStartsFromAValidLastItemWithAnOffsetBeyondATallReply() {
+        val start = initialMessageListPosition(itemCount = 6, readIndex = null, readOffset = 0, coldTail = true)
+        assertEquals(5, start.index)
+        assertTrue(start.offset > 17_722)
+    }
+
+    @Test
+    fun coldHistoryUsesTheSavedRowAndOffset() {
+        val start = initialMessageListPosition(itemCount = 6, readIndex = 2, readOffset = 31, coldTail = true)
+        assertEquals(InitialMessageListPosition(2, 31), start)
+    }
+
+    @Test
     fun restoredBodyPrependsPagesWithoutReplacingTheAnchorRow() {
         val block = SavedBodyBlock(2, 80, 36, 400, 1f, 2f)
         val pages = RestoredBodyPages(block, 180, IntArray(181) { it * 1000 })
