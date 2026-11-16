@@ -153,7 +153,7 @@ fun MessageList(
         hasOlder = hasOlder, onLoadOlder = onLoadOlder,
     )
 
-    // 等待指示器（列表末项，2026-11-12）：首响/轮间/流程节点任一为真 ⇒ 亮起。
+    // 等待指示器（末条下方的零高度浮层）：首响/轮间/流程节点任一为真 ⇒ 亮起。
     // 末条可渲染消息是「事件触发卡」时由触发卡自身表达等待态（程序化轮）⇒ 指示器项不重复显示。
     val lastRenderable = messages.lastOrNull { it.parts.isNotEmpty() }
     val suppressIndicator = lastRenderable != null &&

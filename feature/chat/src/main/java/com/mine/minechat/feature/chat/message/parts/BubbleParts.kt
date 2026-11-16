@@ -2,13 +2,15 @@ package com.mine.minechat.feature.chat.message.parts
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -23,8 +25,11 @@ import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.FlowExecution
+import com.mine.minechat.core.model.FlowExecutionStatus
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
+import com.mine.minechat.feature.chat.message.StreamEntryBudget
 import com.mine.minechat.feature.chat.message.UserBodyBubble
+import com.mine.minechat.feature.chat.message.streamEntry
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.ProvideRichContentContext
 import com.mine.minechat.feature.chat.message.parts.respectMessageSurface
 import org.koin.compose.koinInject
@@ -37,6 +42,7 @@ import org.koin.compose.koinInject
 private val BubbleVerticalPadding = 10.dp
 // 气泡内块间行距（折叠行 ↔ 正文）
 private val BubbleBlockSpacing = 6.dp
+private val BubblePaddingEntryStep = 1.dp
 
 @Composable
 internal fun BubbleParts(
@@ -76,6 +82,8 @@ internal fun BubbleParts(
         }
         return
     }
+    val streaming = LocalBodyStreaming.current || flowRun?.status == FlowExecutionStatus.RUNNING
+    val visibleBlocks = remember(blocks) { blocks.filter { it.isVisibleAssistantBlock() } }
     val haze = config.hazeState
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.AssistantBubble, haze).respectMessageSurface()
     val shape = RoundedCornerShape(16.dp)
@@ -98,28 +106,51 @@ internal fun BubbleParts(
         contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = modifier.surface(style, shape, haze),
     ) {
-        // 外壳不挂任何高度动画（2026-11-08 空白根治）：折叠行展开/收起只过 RevealBox 一层，
-        // 外壳恒等内容高——追尾滞后的底部空白在物理上不存在；流式平滑由正文块自己的
-        // animateContentSize 承担（同旧 AssistantBodyBubble：弹簧只包正文，见 AssistantContentBlock）。
-        Column(Modifier.padding(horizontal = Dimens.spacingM, vertical = BubbleVerticalPadding)) {
+        // 垂直内边距在气泡首次生成时一起长出，后续新块不再动已有块的几何。
+        Column(Modifier.padding(horizontal = Dimens.spacingM)) {
+            BubbleVerticalInset(streaming)
             val replyImage = renderParts.lastOrNull { it is ChatMessagePart.Image && it.isReplyImage() } as? ChatMessagePart.Image
-            Column(verticalArrangement = Arrangement.spacedBy(BubbleBlockSpacing)) {
-                if (flowRun != null) FlowProcessRow(flowRun)
-                blocks.forEach { block ->
-                    key(block.foldKey()) {
-                        when (block) {
-                            is MessagePartBlock.ThinkingBlock -> ProcessFoldRow(block.steps, hazeState = haze)
-                            is MessagePartBlock.ContentBlock -> {
-                                val image = block.part as? ChatMessagePart.Image
-                                if (image?.isReplyImage() != true) {
-                                    AssistantContentBlock(block, config, messageId, a2uiHost, a2uiOrdinals[block.partIndex] ?: 0)
-                                }
-                            }
-                        }
+            AssistantBlocks(visibleBlocks, config, messageId, flowRun, streaming, a2uiHost, a2uiOrdinals)
+            ReplyImageAttachment(replyImage, topSpacing = BubbleBlockSpacing)
+            BubbleVerticalInset(streaming)
+        }
+    }
+}
+
+@Composable
+private fun BubbleVerticalInset(streaming: Boolean) {
+    Spacer(Modifier.streamEntry(streaming, BubblePaddingEntryStep).height(BubbleVerticalPadding))
+}
+
+private fun MessagePartBlock.isVisibleAssistantBlock(): Boolean {
+    val part = (this as? MessagePartBlock.ContentBlock)?.part
+    return part !is ChatMessagePart.Deliverable && (part as? ChatMessagePart.Image)?.isReplyImage() != true
+}
+
+@Composable
+private fun AssistantBlocks(
+    blocks: List<MessagePartBlock>,
+    config: MessageDisplayConfig,
+    messageId: String,
+    flowRun: FlowExecution?,
+    streaming: Boolean,
+    a2uiHost: A2uiCardHost?,
+    a2uiOrdinals: Map<Int, Int>,
+) {
+    val budget = remember { if (streaming) StreamEntryBudget() else null }
+    Column {
+        if (flowRun != null) Box(Modifier.streamEntry(streaming, budget = budget)) { FlowProcessRow(flowRun) }
+        blocks.forEachIndexed { index, block ->
+            key(block.foldKey()) {
+                val gap = if (index > 0 || flowRun != null) BubbleBlockSpacing else 0.dp
+                Box(Modifier.streamEntry(streaming, budget = budget).padding(top = gap)) {
+                    when (block) {
+                        is MessagePartBlock.ThinkingBlock -> ProcessFoldRow(block.steps, hazeState = config.hazeState)
+                        is MessagePartBlock.ContentBlock ->
+                            AssistantContentBlock(block, config, messageId, a2uiHost, a2uiOrdinals[block.partIndex] ?: 0)
                     }
                 }
             }
-            ReplyImageAttachment(replyImage, topSpacing = BubbleBlockSpacing)
         }
     }
 }

@@ -8,6 +8,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,7 +39,9 @@ import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.LocalListAnchor
+import com.mine.minechat.feature.chat.message.StreamEntryBudget
 import com.mine.minechat.feature.chat.message.rememberReadingToken
+import com.mine.minechat.feature.chat.message.streamEntry
 import dev.chrisbanes.haze.HazeState
 
 // 过程折叠行（新 UI 2026-11-08 用户拍板）：一条「思考-工具-思考」连续段 = 一行，默认折叠、
@@ -48,6 +51,7 @@ import dev.chrisbanes.haze.HazeState
 // 折叠行运行呼吸参数（同 ToolStep 既有观感）
 private const val FoldRunningAlphaMin = 0.35f
 private const val FoldRunningPulseMillis = 900
+private val FoldStepSpacing = 2.dp
 
 // 段活动（头部文案/图标的数据源）：running 工具 > 未完思考 > 完成定格
 internal sealed interface SegmentActivity {
@@ -112,12 +116,25 @@ internal fun ProcessFoldRow(
             },
         )
         RevealBox(visible = expanded, releaseWhenClosed = true) {
-            val chain = remember(steps) { pairToolImages(steps) }
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                chain.forEach { step -> key(stepKeyOf(step)) { FoldStepItem(step, hazeState) } }
+            ProcessSteps(steps, hazeState)
+        }
+    }
+}
+
+@Composable
+private fun ProcessSteps(steps: List<ChatMessagePart>, hazeState: HazeState?) {
+    val chain = remember(steps) { pairToolImages(steps) }
+    val streaming = LocalBodyStreaming.current
+    val initialSteps = remember { chain.mapTo(hashSetOf(), ::stepKeyOf) }
+    val budget = remember { if (streaming) StreamEntryBudget() else null }
+    Column(Modifier.fillMaxWidth()) {
+        chain.forEachIndexed { index, step ->
+            val stepKey = stepKeyOf(step)
+            key(stepKey) {
+                val gap = if (index > 0) FoldStepSpacing else 0.dp
+                Box(Modifier.streamEntry(streaming && stepKey !in initialSteps, budget = budget).padding(top = gap)) {
+                    FoldStepItem(step, hazeState)
+                }
             }
         }
     }

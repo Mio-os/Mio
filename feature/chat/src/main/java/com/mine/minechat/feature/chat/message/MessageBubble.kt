@@ -1,6 +1,7 @@
 package com.mine.minechat.feature.chat.message
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -47,6 +48,7 @@ import kotlinx.coroutines.delay
 
 // 头像与正文间距（私有，仅本文件使用）
 private val AvatarBubbleGap = 8.dp
+private val HeaderEntryStep = 2.dp
 // 正文/思考容器与操作行之间的行距（操作行自身尺寸已随拆分移居 MessageActions.kt）
 private val ActionRowGap = 2.dp
 // 思考容器与正文容器之间的行距（外层 spacedBy(4.dp)，两容器不再被大气泡包裹）
@@ -111,7 +113,7 @@ fun MessageBubble(
         )
         (rendered.single() as ChatMessagePart.Thinking).content
     }
-    // 外层 Box = 气泡体（等待转圈已迁到列表壳浮层，2026-11-12 方案 B）
+    // 外层 Box = 气泡体，等待提示由消息列表叠在末条下方。
     Box(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -121,14 +123,19 @@ fun MessageBubble(
             val showHeader = if (isUser) config.userAvatar else true
             if (showHeader) {
                 // modelId 传本条的模型（落库字段）：切模型不改写历史气泡的头像/名称
-                MessageHeader(
-                    isUser = isUser,
-                    config = config,
-                    createdAt = message.createdAt,
-                    surging = surging,
-                    modelId = message.modelId,
-                )
-                Spacer(Modifier.height(AvatarBubbleGap))
+                Column(
+                    Modifier.streamEntry(streaming && !isUser, HeaderEntryStep),
+                    horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
+                ) {
+                    MessageHeader(
+                        isUser = isUser,
+                        config = config,
+                        createdAt = message.createdAt,
+                        surging = surging,
+                        modelId = message.modelId,
+                    )
+                    Spacer(Modifier.height(AvatarBubbleGap))
+                }
             }
             Column(
                 verticalArrangement = Arrangement.spacedBy(ActionRowGap),
@@ -168,7 +175,9 @@ fun MessageBubble(
                     val deliverables = remember(renderParts) {
                         renderParts.filterIsInstance<ChatMessagePart.Deliverable>()
                     }
-                    if (deliverables.isNotEmpty()) DeliverableBar(deliverables)
+                    if (deliverables.isNotEmpty()) {
+                        Box(Modifier.streamEntry(streaming && !isUser)) { DeliverableBar(deliverables) }
+                    }
                 }
                 // 快捷栏（交付栏之下、统计栏之上；竖序恒定——隐藏只是显隐，流式期整个不在不留占位，
                 // 生成结束原地长出〔AnimatedVisibility 展开+淡入〕，消失一律缓收）
@@ -196,8 +205,11 @@ fun MessageBubble(
                 }
                 // 统计栏（最底；竖序恒定）：流式期实时跳动，统计没到/无统计不占位——首现原地长出，消失缓收
                 if (config.tokenStats) {
+                    val hasStats = message.usage != null || message.stats != null
+                    val statsVisibility = remember { MutableTransitionState(hasStats && !streaming) }
+                    statsVisibility.targetState = hasStats
                     AnimatedVisibility(
-                        visible = message.usage != null || message.stats != null,
+                        visibleState = statsVisibility,
                         enter = expandVertically(tween(ChromeEnterMillis), expandFrom = Alignment.Top) +
                             fadeIn(tween(ChromeEnterMillis)),
                         exit = shrinkVertically(tween(ChromeExitMillis)) + fadeOut(tween(ChromeExitMillis)),

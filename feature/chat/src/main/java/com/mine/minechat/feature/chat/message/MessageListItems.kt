@@ -18,8 +18,7 @@ import com.mine.minechat.feature.chat.voice.TtsPlaybackState
 
 // 消息列表条目 DSL（正向布局：消息时间正序，新内容在底；纯消息项，无底锚）。
 // ⚠ 新消息插入不自动进视口（key 锚定保旧位）——跟随中的可见性由钉底效应按探出量补滚，是功能不是冗余。
-// 等待指示器 = **列表末项**（2026-11-12 形态：`item` 进内容流）——消息少时就在消息下方，
-// 随内容滚动；间距由 LazyColumn 的 verticalArrangement 统一给。显示条件按用户口径（首字延迟）收在调用方。
+// 等待指示器画在末条下面的留白，随末条滚动，显隐不改变列表结构。
 internal fun LazyListScope.messageItems(
     messages: List<ChatMessage>,
     versions: Map<String, List<String>>,
@@ -36,7 +35,7 @@ internal fun LazyListScope.messageItems(
     foldHold: Boolean = false,
     ttsController: TtsPlaybackController? = null,
     ttsState: TtsPlaybackState? = null,
-    // 等待指示器（流内末项）：请求在途无 chunk 期间为真
+    // 等待指示器：请求在途无 chunk 期间为真
     awaiting: Boolean = false,
     awaitingNode: String? = null,
     awaitingRetry: String? = null,
@@ -62,16 +61,17 @@ internal fun LazyListScope.messageItems(
             true
         }
         val flowRun = flowRunsByMessage[message.id]
+        val isLast = message.id == lastMessageId
         // 事件驱动唤醒（role=User 但 source≠user：定时/目标续跑/子代理回报/后台作业/外部调用）：
         // 渲染触发卡（DSH turn-trigger）——不走气泡 chrome（无操作/统计/朗读行），下方回复照常气泡
         if (message.role == ChatRole.User && message.source != MessageSource.USER) {
             Column {
                 EventTriggerCard(message = message, config = config, modifier = Modifier.traceBubbleBounds(probeSlot, message.id))
                 if (flowRun != null) BubbleParts(emptyList(), false, config, flowRun.replyId, flowRun = flowRun)
+                if (isLast) TailGeneratingIndicator(awaiting, awaitingNode, awaitingRetry)
             }
             return@itemsIndexed
         }
-        val isLast = message.id == lastMessageId
         // 相位按角色给：每条助手消息都有听按钮（用户行不需要朗读）；null = 不显示。
         // 非本条的加载/播放中一律视作空闲；流式中的末条操作行是占位，天然不露按钮。
         val ttsPhase = if (message.role == ChatRole.Assistant && ttsController != null) {
@@ -113,13 +113,13 @@ internal fun LazyListScope.messageItems(
             if (flowRun != null && message.role == ChatRole.User) {
                 BubbleParts(emptyList(), false, config, flowRun.replyId, flowRun = flowRun)
             }
+            if (isLast) TailGeneratingIndicator(awaiting, awaitingNode, awaitingRetry)
         }
     }
-    // 等待指示器：列表末项（消息下方）——item 进内容流结构，
-    // 与上一条消息的间距由 LazyColumn verticalArrangement 统一给（同 12dp）。
-    if (awaiting) {
+    // 空列表没有宿主，仍可在正文区显示零高度等待提示。
+    if (messages.isEmpty() && awaiting) {
         item(key = GeneratingIndicatorItemKey) {
-            GeneratingIndicator(flowNode = awaitingNode, retryLabel = awaitingRetry)
+            TailGeneratingIndicator(true, awaitingNode, awaitingRetry)
         }
     }
 }
