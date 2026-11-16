@@ -41,7 +41,7 @@ private const val MinimumUserImageAspect = 0.5f
 private const val MaximumUserImageAspect = 2f
 private const val PlaceholderImageAspect = 4f / 3f
 private const val ImageAspectTransitionMs = 360
-private val UserImageMaxEdge = 320.dp
+private val UserImageMaxEdge = 243.dp
 private val ImageCorner = 16.dp
 private val FileMaxWidth = 280.dp
 private val FileMinHeight = 64.dp
@@ -89,7 +89,8 @@ private fun Modifier.userImageSize(aspect: () -> Float): Modifier = layout { mea
     val maxEdge = UserImageMaxEdge.toPx()
     val maxWidth = minOf(constraints.maxWidth * UserAttachmentWidthFraction, maxEdge, maxEdge * ratio)
     val width = maxWidth.roundToInt().coerceIn(constraints.minWidth, constraints.maxWidth)
-    val height = (width / ratio).roundToInt().coerceIn(constraints.minHeight, constraints.maxHeight)
+    val height = (maxWidth / ratio).coerceAtMost(maxEdge).roundToInt()
+        .coerceIn(constraints.minHeight, constraints.maxHeight)
     val placeable = measurable.measure(Constraints.fixed(width, height))
     layout(width, height) { placeable.placeRelative(0, 0) }
 }
