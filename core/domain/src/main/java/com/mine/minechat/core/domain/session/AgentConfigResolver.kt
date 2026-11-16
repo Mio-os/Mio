@@ -1,5 +1,9 @@
 package com.mine.minechat.core.domain.session
 
+import com.mine.minechat.core.model.ChatSession
+import com.mine.minechat.core.model.AutomationTask
+import com.mine.minechat.core.model.RunMode
+import com.mine.minechat.core.domain.tool.SCHEDULE_TOOL_ID
 import com.mine.minechat.core.model.AgentConfigBaseline
 import com.mine.minechat.core.model.AgentConfigOverrides
 import com.mine.minechat.core.model.AgentConfigScope
@@ -68,6 +72,25 @@ object AgentConfigResolver {
 
     fun storedValue(key: String, value: kotlinx.serialization.json.JsonElement): kotlinx.serialization.json.JsonElement =
         if (key in bindingKeys && value == JsonPrimitive("")) JsonNull else value
+
+    fun forSession(session: ChatSession, assistant: Assistant): SessionConfig {
+        val config = sessionSnapshot(session.config, assistant)
+        val modelId = session.modelId?.takeIf(String::isNotBlank) ?: return config
+        return if (config.chatModelId == modelId) config else config.copy(chatModelId = modelId)
+    }
+
+    fun forDelegation(config: SessionConfig, modelId: String? = null): SessionConfig =
+        config.copy(runMode = RunMode.FREE, chatModelId = modelId?.takeIf(String::isNotBlank) ?: config.chatModelId)
+
+    fun forFlowNode(config: SessionConfig, presetId: String): SessionConfig =
+        forDelegation(config).copy(presetId = presetId.ifBlank { config.presetId })
+
+    fun forAutomation(task: AutomationTask): AgentConfigBaseline {
+        val base = task.resolvedConfig ?: builtin.copy(values = SessionConfig(
+            chatModelId = task.modelId, presetId = task.presetId, localTools = task.toolGroups,
+        ))
+        return base.copy(values = forDelegation(base.values).copy(localTools = base.values.localTools - SCHEDULE_TOOL_ID))
+    }
 
     private fun fieldsOf(config: SessionConfig): JsonObject = json.encodeToJsonElement(config).jsonObject
 }

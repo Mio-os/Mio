@@ -35,11 +35,14 @@ internal class WorkEnvPermissionEnvironment(
         }
     }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
-    override suspend fun get(sessionId: String): PermissionEnvironment = withContext(Dispatchers.IO) {
+    override suspend fun get(sessionId: String): PermissionEnvironment = getForRun(sessionId, null)
+
+    override suspend fun getForRun(sessionId: String, config: com.mine.minechat.core.model.SessionConfig?): PermissionEnvironment =
+        withContext(Dispatchers.IO) {
         if (sessionId.isBlank()) return@withContext PermissionEnvironment()
         val session = sessions.getById(sessionId) ?: return@withContext PermissionEnvironment()
-        val id = session.config?.workenvId ?: assistants.assistantConfig(session.assistantId).workenvId
-        engine.permissionEnvironment(id).copy(bindingId = session.config?.workspaceBindingId.orEmpty())
+        val effective = config ?: session.config ?: assistants.assistantConfig(session.assistantId)
+        engine.permissionEnvironment(effective.workenvId).copy(bindingId = effective.workspaceBindingId)
     }
 }
 

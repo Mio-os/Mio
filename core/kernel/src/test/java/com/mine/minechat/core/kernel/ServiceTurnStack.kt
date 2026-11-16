@@ -58,8 +58,10 @@ internal class StubTool(
 
 internal class CountingDispatcher(private val result: String) : ToolDispatcher {
     var calls = 0
+    var lastIdentity: TurnIdentity? = null
     override suspend fun dispatch(name: String, arguments: JsonObject, identity: TurnIdentity, callId: String?): com.mine.minechat.core.model.ToolResultContent {
         calls++
+        lastIdentity = identity
         return com.mine.minechat.core.model.ToolResultContent(result)
     }
 }
@@ -106,6 +108,7 @@ internal fun buildTurnStack(
     toolCatalog: ToolCatalog = NoTools(),
     flowPort: FlowTurnPort = FlowTurnPort { _, _, _, _, _ -> error("FLOW 不在本测试面") },
     workspaceSource: com.mine.minechat.core.domain.workspace.WorkspaceSource? = null,
+    automationTask: com.mine.minechat.core.model.AutomationTask? = null,
 ): TurnStack {
     val sessions = FakeSessions().apply {
         rows["s1"] = com.mine.minechat.core.model.ChatSession(id = "s1", title = "会话", assistantId = "a1", modelId = "m1")
@@ -159,6 +162,8 @@ internal fun buildTurnStack(
         reload = {},
         errorText = { e -> e.message ?: e.javaClass.simpleName },
         onGoalCheck = null,
+        automationTasks = automationTask?.let(::SingleAutomationTask),
+        automationPresets = FakePresets(preset),
     )
     val subagent = SubagentTurnRunner(
         modelRepo = models,
@@ -194,4 +199,19 @@ internal fun buildTurnStack(
         onFailure = { _, _ -> },
     )
     return TurnStack(kernel, sessions, assistants, models, messages, stream, dispatcher, presenter)
+}
+
+private class SingleAutomationTask(private val task: com.mine.minechat.core.model.AutomationTask) :
+    com.mine.minechat.core.domain.repository.AutomationRepository {
+    override val tasks = kotlinx.coroutines.flow.flowOf(listOf(task))
+    override suspend fun getById(id: String) = task.takeIf { it.id == id }
+    override suspend fun upsert(task: com.mine.minechat.core.model.AutomationTask) = error("unexpected task write")
+    override suspend fun claimRounds(task: com.mine.minechat.core.model.AutomationTask, sessionId: String, turns: List<Long>, threshold: Int): Boolean = error("unused")
+    override suspend fun advanceSchedule(task: com.mine.minechat.core.model.AutomationTask, nextFireAt: Long?, firedAt: Long?): Boolean = error("unused")
+    override suspend fun delete(id: String) = error("unused")
+    override fun runsOf(taskId: String): kotlinx.coroutines.flow.Flow<List<com.mine.minechat.core.model.AutomationRun>> = error("unused")
+    override suspend fun recordRun(run: com.mine.minechat.core.model.AutomationRun) = error("unused")
+    override suspend fun clearRuns(taskId: String) = error("unused")
+    override suspend fun deleteByAnchor(anchorId: String) = error("unused")
+    override suspend fun sweepRuns(cutoff: Long) = error("unused")
 }

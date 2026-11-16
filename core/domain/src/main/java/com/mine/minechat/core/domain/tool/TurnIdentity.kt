@@ -18,5 +18,6 @@ data class TurnIdentity(
     val offeredToolNames: Set<String>? = null,
     val workspace: com.mine.minechat.core.domain.workspace.WorkspaceRun? = null,
     val workspaceConfig: com.mine.minechat.core.model.SessionConfig? = null,
+    val runtimeConfig: com.mine.minechat.core.model.SessionConfig? = null,
     val userMessageId: String? = null,
 )

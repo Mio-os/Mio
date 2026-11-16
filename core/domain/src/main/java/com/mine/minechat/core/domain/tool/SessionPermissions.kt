@@ -40,4 +40,6 @@ data class PermissionEnvironment(
 interface PermissionEnvironmentSource {
     fun observe(sessionId: String): Flow<PermissionEnvironment>
     suspend fun get(sessionId: String): PermissionEnvironment
+    suspend fun getForRun(sessionId: String, config: com.mine.minechat.core.model.SessionConfig?): PermissionEnvironment =
+        get(sessionId)
 }

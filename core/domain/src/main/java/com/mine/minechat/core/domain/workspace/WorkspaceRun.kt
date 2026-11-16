@@ -6,6 +6,9 @@ import kotlinx.coroutines.sync.withLock
 
 interface WorkspaceSource {
     suspend fun open(sessionId: String, config: SessionConfig): WorkspaceRun?
+
+    suspend fun openForRun(sessionId: String, config: SessionConfig, temporary: Boolean): WorkspaceRun? =
+        open(sessionId, config)
 }
 
 interface WorkspaceFiles {

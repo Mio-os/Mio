@@ -1,5 +1,6 @@
 package com.mine.minechat.core.agent.orchestrate
 
+import com.mine.minechat.core.domain.session.AgentConfigResolver
 import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.agent.PendingInput
 import com.mine.minechat.core.agent.TurnRequest
@@ -66,14 +67,8 @@ class SendTurnPipeline(
                 return
             }
         }
-        fun configured(row: com.mine.minechat.core.model.ChatSession?): com.mine.minechat.core.model.ChatSession? =
-            if (automation == null || row == null) row
-            else row.copy(
-                modelId = automation.modelId.ifBlank { row.modelId.orEmpty() },
-                config = (row.config ?: com.mine.minechat.core.model.SessionConfig.of(assistant))
-                    .copy(presetId = automation.presetId, localTools = automation.toolGroups,
-                        runMode = com.mine.minechat.core.model.RunMode.FREE),
-            )
+        val override = automation?.let { AgentConfigResolver.forAutomation(it).values }
+        val effective = override ?: resolution.config
 
         val history = messageRepo.getTimeline(sessionId).messages
         // 驱动器续跑的待发项带确定性行 id（q_ + inbox id）：崩溃后重投走 upsert 幂等不重复；
@@ -98,15 +93,18 @@ class SendTurnPipeline(
             // 模型解析与 UI 路径对齐：不提前兜底 assistant，让 resolveModelId 的完整回退链自己处理
             // （保证两条路径用同一个模型，含思考配置）。放在落库之后：模型没了也先让用户行在库 +
             // 可读失败，不静默吞掉一次唤醒。
-            val effective = configured(session) ?: session
-            val modelId = effective.modelId?.takeIf { it.isNotBlank() }
+            val modelId = effective.chatModelId.takeIf { it.isNotBlank() }
+            if (override != null && modelId == null) {
+                listener.onTurnFailed("自动化未绑定可用的聊天模型")
+                return
+            }
             if (modelId != null && modelRepo.getById(modelId) == null) {
                 listener.onTurnFailed("会话绑定的模型已被删除，请重新选择模型")
                 return
             }
             // 压缩下沉：管线自动判断（与 UI 发送路径同一决策）；折叠链进 prompt，原链做锚
             val newText = parts.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
-            val sent = budget?.fold(assistant, sessionId, history, Trigger.Auto, newText)
+            val sent = if (override == null) budget?.fold(assistant, sessionId, history, Trigger.Auto, newText) else null
             val promptChain = if (sent is BudgetOutcome.Compressed) sent.chain else history
             // 程序化轮身份：会话 + 预生成终稿锚 + 唤醒源（goal 续跑 = GOAL，定时 = SCHEDULE）；根会话 = 自身
             val identity = TurnIdentity(
@@ -115,6 +113,8 @@ class SendTurnPipeline(
                 runSource = request.source,
                 rootSessionId = sessionId,
                 userMessageId = userId,
+                runtimeConfig = override,
+                toolScopeId = replyId.takeIf { override != null },
             )
             runner().generateWithPresenter(
                 identity = identity,
@@ -123,7 +123,7 @@ class SendTurnPipeline(
                 sessionId = sessionId,
                 userId = userId,
                 assistant = assistant,
-                sessionConfig = effective.config,
+                sessionConfig = effective,
                 history = promptChain,
                 userInput = if (automation == null) parts else listOf(ChatMessagePart.Text("自动化任务已触发。")),
                 modelId = modelId,
@@ -131,7 +131,7 @@ class SendTurnPipeline(
                 // scope 只带 sessionId（会话行是模型/工具的唯一权威——带快照会遮蔽逐请求刷新）
                 scope = GenerationScope(sessionId = sessionId),
                 // 每步现读整个会话行——中途改模型/配置/工具下一步立刻生效
-                sessionRefresher = { configured(sessionRepo.getById(sessionId)) },
+                sessionRefresher = if (override == null) ({ sessionRepo.getById(sessionId) }) else null,
                 // 每步现读助手行——角色卡/背景改动下一个请求即生效（助手被删 = null ⇒ 回落冻结快照）
                 assistantRefresher = {
                     (resolver.resolve(sessionId) as? SessionResolution.Resolved)?.assistant

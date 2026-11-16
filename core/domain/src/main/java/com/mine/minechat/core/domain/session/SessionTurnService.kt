@@ -25,6 +25,7 @@ data class SessionTurnRequest(
     val onFinished: (SessionTurnResult) -> Unit = {},
     val permissionGrantId: String? = null,
     val interactiveDelegation: Boolean = false,
+    val source: com.mine.minechat.core.model.RunSource? = null,
 )
 
 // 一轮的终局：完成 / 停止 / 失败都算终局。

@@ -1,5 +1,7 @@
 package com.mine.minechat.core.agent.orchestrate
 
+import com.mine.minechat.core.domain.tool.ToolDeclarations
+import com.mine.minechat.core.domain.tool.SCHEDULE_TOOL_ID
 import com.mine.minechat.core.domain.session.AgentConfigResolver
 import com.mine.minechat.core.domain.prompt.memory.StorySceneMemory
 import com.mine.minechat.core.model.RunSource
@@ -9,10 +11,6 @@ import com.mine.minechat.core.agent.runtime.ChatAgentPorts
 import com.mine.minechat.core.agent.runtime.ResolvedTurn
 import com.mine.minechat.core.agent.runtime.GenerationScope
 import com.mine.minechat.core.agent.runtime.finalParts
-import com.mine.minechat.core.agent.runtime.resolveLocalTools
-import com.mine.minechat.core.model.NativeWebSearch
-import com.mine.minechat.core.model.resolveNativeWebSearch
-import com.mine.minechat.core.agent.runtime.resolveModelId
 import com.mine.minechat.core.agent.runtime.markInterruptedTools
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
@@ -23,8 +21,6 @@ import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
 import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.core.domain.tool.ToolRevealRegistry
-import com.mine.minechat.core.domain.tool.poolTools
-import com.mine.minechat.core.domain.tool.residentToolsWithRevealed
 import com.mine.minechat.core.domain.toolloop.ToolLoopCompactor
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessage
@@ -34,11 +30,9 @@ import com.mine.minechat.core.model.GenerationStatsCollector
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TokenUsage
-import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.session.SessionRecorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 // 聊天生成适配层（T9.3 自 feature:chat 随迁 core:agent/orchestrate）：解析模型/工具 → 建 ChatAgentPorts →
@@ -68,6 +62,7 @@ class ChatGenerationRunner(
         com.mine.minechat.core.domain.tool.AgentHookBus.EMPTY,
     private val roundAutomation: com.mine.minechat.core.domain.automation.RoundAutomation? = null,
 ) {
+    private val declarations = ToolDeclarations(toolCatalog, toolDispatcher, toolDescriptionRepo, mcpServerRepo, revealRegistry)
 
     suspend fun generate(
         // 本轮生成身份（会话/终稿锚/唤醒源/根会话）：由执行体从 TurnRequest 构造显式传入——身份即数据，不读全局选中
@@ -86,7 +81,7 @@ class ChatGenerationRunner(
         // 回合/步边界上报：由内核 RunProgress 经执行体传入；默认零成本。
         listener: com.mine.minechat.core.agent.AgentLoopListener = com.mine.minechat.core.agent.AgentLoopListener.None,
         scope: GenerationScope? = null, // 无头生成覆盖（子代理）；null = 主聊天当前选中 + 助手当前值
-        sessionModelId: String? = null, // 本会话的模型（会话级权威，见 [resolveModelId]）
+        sessionModelId: String? = null, // 显式指定本轮聊天模型
         // 每步现读整个会话行的取值口——中途改模型/注入模式/工具下一步立刻生效；null = 冻结模式（测试/headless）
         sessionRefresher: (suspend () -> com.mine.minechat.core.model.ChatSession?)? = null,
         // 每步现读助手行的取值口——改角色卡/背景/备用开场白下一个请求即生效；null = 本 RUN 冻结（子代理/测试）。
@@ -106,7 +101,8 @@ class ChatGenerationRunner(
         if ((sessionConfig ?: SessionConfig()).runMode == com.mine.minechat.core.model.RunMode.FLOW) {
             error("流程模式会话不经此路径执行（分派层漏接）；请走内核提交或切回自由模式。")
         }
-        val modelId = resolveModelId(scope, sessionModelId, assistant)
+        val initial = AgentConfigResolver.sessionSnapshot(sessionConfig, assistant)
+        val modelId = scope?.modelId ?: sessionModelId?.takeIf(String::isNotBlank) ?: initial.chatModelId
         if (modelId.isBlank()) error("尚未选择模型，请先在输入栏或「模型」页选一个模型。")
         val model = modelRepo.getById(modelId) ?: error("未找到模型「$modelId」，可能已被删除。")
         // 身份链按 id 直取（FK 同源），重名提供商互不干扰
@@ -115,47 +111,33 @@ class ChatGenerationRunner(
         // 模型/服务商解析失败沿用上一份；配置/工具刷新失败沿用提交时冻结值。
         var lastGoodModel = model
         var lastGoodProvider = provider
+        val sid = identity.sessionId
+        val workspace = promptAssembler.openWorkspace(sid, initial, temporary = identity.runtimeConfig != null)
+        val runIdentity = identity.copy(workspace = workspace, workspaceConfig = initial)
+        val excluded = if (identity.runSource == RunSource.SCHEDULE) setOf(SCHEDULE_TOOL_ID) else emptySet()
         val resolveTurn: suspend () -> ResolvedTurn = {
             val session = sessionRefresher?.invoke()
-            val config = session?.config ?: sessionConfig
-            val mid = session?.modelId?.takeIf { it.isNotBlank() } ?: lastGoodModel.id
+            val config = session?.let { AgentConfigResolver.forSession(it, assistant) } ?: initial
+            val mid = scope?.modelId ?: config.chatModelId.ifBlank { modelId }
             if (mid != lastGoodModel.id || sessionRefresher != null) {
                 modelRepo.getById(mid)?.let { m ->
                     providerRepo.getById(m.providerId)?.let { p -> lastGoodModel = m; lastGoodProvider = p }
                 }
             }
-            // 工具按需暴露（每步现取）：池子 = 本地入池 + enabled server 的 MCP 工具；
-            // 常驻 = 助手/会话勾选的本地组 ∪ 会话激活集（search_tools 命中件下一轮起正式声明）→ 套用用户覆盖描述。
-            // per-tool 禁用/常驻例外（D7）已于 2026-11-10 退役：存在即入池可搜，常驻只认勾选组。
-            val overrides = toolDescriptionRepo.overrides.first()
-            val serverIds = mcpServerRepo.servers.first().filter { it.enabled }.map { it.id }
-            val revealed = revealRegistry.revealed(identity.toolScopeId ?: identity.sessionId)
-            val tools = residentToolsWithRevealed(
-                toolCatalog.poolTools(serverIds),
-                resolveLocalTools(scope, config, assistant),
-                revealed,
-            ).filterNot { it.definition.name == StorySceneMemory.TOOL }.map { tool ->
-                val override = overrides[tool.definition.name]
-                if (override == null) tool.definition else tool.definition.copy(description = override)
-            }
-            val native = lastGoodModel.resolveNativeWebSearch(lastGoodProvider)
-            val offered = if (toolsEnabled && native != NativeWebSearch.GEMINI) tools else emptyList()
-            ResolvedTurn(lastGoodModel, lastGoodProvider, config, toolDispatcher.filterOffers(identity, offered))
+            val tools = declarations.resolve(runIdentity, scope?.localTools ?: config.localTools,
+                lastGoodModel, lastGoodProvider, toolsEnabled, excluded)
+            ResolvedTurn(lastGoodModel, lastGoodProvider, config, tools)
         }
         var pre = if (isolatedInbox) null else roundAutomation?.before(
             identity, assistant, AgentConfigResolver.sessionSnapshot(sessionConfig, assistant), model.id, history, userInput,
         )
         val parts = mutableListOf<ChatMessagePart>()
         val startedAt = System.currentTimeMillis()
-        // sessionId 供记忆注入六宏的会话级池（{{memory_session}}/{{profile_session}}）——身份是唯一来源
-        val sid = identity.sessionId
-        val workspaceConfig = AgentConfigResolver.sessionSnapshot(sessionConfig, assistant)
-        val workspace = promptAssembler.openWorkspace(sid, workspaceConfig)
         val stats = GenerationStatsCollector()
         val ports = ChatAgentPorts(
             scope = scope,
             assistant = assistant,
-            identity = identity.copy(workspace = workspace, workspaceConfig = workspaceConfig),
+            identity = runIdentity,
             resolveTurn = resolveTurn,
             // 运行时接收组装后的消息和工作区注入。
             // 每个 REQ 都现读助手行（角色卡/开场白）+ 会话行（配置/模型）后整包重拼——
@@ -177,7 +159,7 @@ class ChatGenerationRunner(
                 val prompt = assembled.messages.injectAutomationData(
                     pre, com.mine.minechat.core.model.Modality.IMAGE in cur.model.inputModalities,
                 )
-                ChatAgentPorts.AssembledPrompt(prompt, assembled.workspacePrompt)
+                ChatAgentPorts.AssembledPrompt(prompt, assembled.workspacePrompt, cur)
             },
             chatStreamRepo = chatStreamRepo,
             toolDispatcher = toolDispatcher,

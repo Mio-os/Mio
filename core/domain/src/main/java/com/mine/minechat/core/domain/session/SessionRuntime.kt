@@ -19,13 +19,15 @@ suspend fun resolveSessionRuntime(
     selection: ChatSelection,
     sessionRepo: SessionRepository,
     assistantRepo: AssistantRepository,
+    runtimeConfig: SessionConfig? = null,
 ): SessionRuntime? {
     val session = sessionId?.takeIf { it.isNotBlank() }?.let { sessionRepo.getById(it) }
+    if (runtimeConfig != null && session == null) return null
     val assistantId = session?.assistantId?.takeIf { it.isNotBlank() } ?: selection.currentAssistantId.value
     if (assistantId.isBlank()) return null
     val assistant = assistantRepo.getById(assistantId) ?: return null
     return SessionRuntime(
         assistant = assistant,
-        config = AgentConfigResolver.sessionSnapshot(session?.config, assistant),
+        config = runtimeConfig ?: AgentConfigResolver.sessionSnapshot(session?.config, assistant),
     )
 }

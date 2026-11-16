@@ -21,10 +21,13 @@ internal class WorkEnvWorkspaceSource(
     private val sessions: SessionRepository,
 ) : WorkspaceSource {
     override suspend fun open(sessionId: String, config: SessionConfig): WorkspaceRun? =
+        openForRun(sessionId, config, temporary = false)
+
+    override suspend fun openForRun(sessionId: String, config: SessionConfig, temporary: Boolean): WorkspaceRun? =
         withContext(Dispatchers.IO) {
             val roots = engine.roots(config.workenvId) ?: return@withContext null
             val (cwd, root) = roots.paths.directory(config.workspaceCwd) ?: return@withContext null
-            WorkspaceRun(config, cwd, ProjectFiles(sessionId, config, roots.paths, root, cwd))
+            WorkspaceRun(config, cwd, ProjectFiles(sessionId, config, roots.paths, root, cwd, temporary))
         }
 
     private inner class ProjectFiles(
@@ -33,11 +36,12 @@ internal class WorkEnvWorkspaceSource(
         private val paths: RootResolver,
         private val root: File,
         private val cwd: String,
+        private val temporary: Boolean,
     ) : WorkspaceFiles {
         override suspend fun isCurrent(): Boolean = withContext(Dispatchers.IO) {
             val live = if (sessionId.isEmpty()) null else
                 (sessions.getById(sessionId) ?: return@withContext false).config
-            if (live != null && (live.workenvId != binding.workenvId ||
+            if (!temporary && live != null && (live.workenvId != binding.workenvId ||
                     live.workspaceBindingId != binding.workspaceBindingId ||
                     live.workspaceContext != binding.workspaceContext || live.workspaceCwd != binding.workspaceCwd)) return@withContext false
             val current = engine.roots(binding.workenvId) ?: return@withContext false

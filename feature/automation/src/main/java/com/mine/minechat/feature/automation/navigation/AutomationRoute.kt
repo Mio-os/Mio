@@ -25,3 +25,6 @@ data class AutomationTaskToolsRoute(val taskId: String) : NavKey
 // 新建任务工具选择页，草稿由新建页的 ViewModel 持有。
 @Serializable
 data object AutomationDraftToolsRoute : NavKey
+
+@Serializable
+data class AutomationBindingsRoute(val taskId: String) : NavKey

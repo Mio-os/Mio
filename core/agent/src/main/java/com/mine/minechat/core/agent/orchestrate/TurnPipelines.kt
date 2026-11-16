@@ -77,14 +77,14 @@ class TurnPipelines(
             return
         }
         val (session, assistant) = resolution
-        val config = session.config ?: SessionConfig.of(assistant)
+        val config = resolution.config
         if (request.workspaceBindingId != null && request.workspaceBindingId != config.workspaceBindingId) return
         // 一次解析、一次分派；两个执行体都消费同一个快照，不在入口重新查执行模式。
         if (config.runMode == RunMode.FLOW && request.automationTaskId == null) {
             flowPort.execute(request, listener, identity, resolution, replay = null)
             return
         }
-        if (userId == null || replyId == null) {
+        if (request.automationTaskId != null || userId == null || replyId == null) {
             sendPipeline.runSend(request, listener, resolution)
             return
         }
@@ -95,10 +95,10 @@ class TurnPipelines(
             sessionId = request.sessionId,
             userId = userId,
             assistant = assistant,
-            sessionConfig = session.config,
+            sessionConfig = config,
             history = request.promptHistory ?: emptyList(),
             userInput = request.input,
-            modelId = session.modelId,
+            modelId = config.chatModelId,
             listener = listener,
             // 每步现读整个会话行——中途改模型/配置/工具下一步立刻生效
             sessionRefresher = { sessionRepo.getById(request.sessionId) },
@@ -135,7 +135,7 @@ class TurnPipelines(
         val targetIndex = timeline.indexOfFirst { it.id == request.targetMessageId }
         if (targetIndex < 0) return
         val target = timeline[targetIndex]
-        if ((session.config ?: SessionConfig.of(assistant)).runMode == RunMode.FLOW) {
+        if (resolution.config.runMode == RunMode.FLOW) {
             replayFlow(request, listener, resolution, timeline, targetIndex)
             return
         }
@@ -158,8 +158,8 @@ class TurnPipelines(
             identity = identity,
             assistant = assistant,
             // 会话 config 快照：生成零引用；null = 哨兵，effectiveConfig 内回退一次
-            sessionConfig = session.config,
-            sessionModelId = session.modelId,
+            sessionConfig = resolution.config,
+            sessionModelId = resolution.config.chatModelId,
             history = request.promptHistory,
             userInput = if (fromUser) target.parts else emptyList(),
             // 轮相位事实经 listener 报内核

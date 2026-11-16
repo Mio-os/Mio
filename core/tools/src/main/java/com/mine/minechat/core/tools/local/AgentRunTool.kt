@@ -1,5 +1,6 @@
 package com.mine.minechat.core.tools.local
 
+import com.mine.minechat.core.domain.session.AgentConfigResolver
 import com.mine.minechat.core.domain.tool.AGENT_TOOL_ID
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.domain.tool.ToolCallContext
@@ -88,8 +89,7 @@ class AgentRunTool(private val deps: AgentToolDeps) : Tool {
 
         val title = arguments["title"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
         val modelId = arguments["model_id"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
-            ?: session.modelId?.takeIf { it.isNotBlank() }
-            ?: assistant.modelId
+            ?: (call.runtimeConfig ?: AgentConfigResolver.forSession(session, assistant)).chatModelId
         AgentToolCore.modelError(deps.models, deps.providers, modelId)?.let {
             return ToolResultContent("❌ 子代理模型不可用：$it", isError = true)
         }

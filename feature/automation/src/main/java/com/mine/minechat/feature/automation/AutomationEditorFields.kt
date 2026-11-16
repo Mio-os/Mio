@@ -42,6 +42,7 @@ internal fun AutomationTaskForm(
     fixedSessionTitle: String? = null,
     executionSelected: Boolean = true,
     onExecutionSelected: () -> Unit = {},
+    onOpenBindings: (() -> Unit)? = null,
     feedback: @Composable () -> Unit = {},
 ) {
     var choosingPreset by remember { mutableStateOf(false) }
@@ -65,7 +66,7 @@ internal fun AutomationTaskForm(
         }
         ConfigSection(
             task, models, models.firstOrNull { it.id == task.modelId }?.displayName, preset?.name,
-            { modelId -> onChange { it.copy(modelId = modelId) } }, { choosingPreset = true }, onOpenTools,
+            { modelId -> onChange { it.copy(modelId = modelId) } }, { choosingPreset = true }, onOpenTools, onOpenBindings,
         )
         feedback()
         PlainToggleRow(

@@ -64,6 +64,22 @@ class SessionConfigRoundTripTest {
         assertEquals("p1", changed.copy(overridesJson = "{}").frozenSession().values.presetId)
     }
 
+    @Test
+    fun `automation binding can explicitly mask future defaults and resume inheritance`() {
+        val defaults = com.mine.minechat.core.domain.session.AgentConfigResolver.builtin
+        val row = configRow(com.mine.minechat.core.model.ConfigScope.AUTOMATION, "task")
+        val key = SessionConfig::workenvId.name
+        val cleared = row.patchField(key, defaults.values)
+        val groupKey = SessionConfig::regexGroupIds.name
+        val disabledGroups = cleared.patchField(groupKey, defaults.values)
+        val changed = defaults.copy(values = defaults.values.copy(workenvId = "workspace", regexGroupIds = listOf("one", "two")))
+
+        assertEquals("", disabledGroups.resolve(changed).values.workenvId)
+        assertEquals(emptyList<String>(), disabledGroups.resolve(changed).values.regexGroupIds)
+        assertEquals("workspace", disabledGroups.patchField(key, null).resolve(changed).values.workenvId)
+        assertEquals(listOf("one", "two"), disabledGroups.patchField(groupKey, null).resolve(changed).values.regexGroupIds)
+    }
+
     // ---- 创建定型（SessionConfig.of） ----
 
     @Test

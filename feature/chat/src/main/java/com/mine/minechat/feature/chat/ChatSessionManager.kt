@@ -50,11 +50,10 @@ internal class ChatSessionManager(
         val session = ChatSession(
             id = nextId(), title = "", assistantId = assistant.id,
             modelId = selection.currentModelId.value.ifBlank { assistant.modelId }.ifBlank { null },
-            config = selection.applyDraftWorkspace(SessionConfig.of(assistant)),
+            config = SessionConfig.of(assistant),
             sessionType = SessionType.MAIN, depth = 0,
         )
-        sessionRepo.upsert(session)
-        return session
+        return sessionRepo.createSession(session, selection::applyDraftWorkspace)
     }
     // 切换会话：立即切壳（sessionId + 用缓存占位），转场不等 DB 读；再异步读最新消息/版本覆盖。
     suspend fun switchSession(sid: String?) {

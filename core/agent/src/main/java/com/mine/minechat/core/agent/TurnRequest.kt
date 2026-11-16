@@ -54,7 +54,7 @@ sealed interface TurnRequest {
         override val sessionId: String,
         val spec: SessionTurnRequest,
     ) : TurnRequest {
-        override val source: RunSource get() = RunSource.SUBAGENT
+        override val source: RunSource get() = spec.source ?: RunSource.SUBAGENT
     }
 }
 

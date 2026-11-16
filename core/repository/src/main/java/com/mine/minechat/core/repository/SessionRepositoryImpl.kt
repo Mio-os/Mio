@@ -1,5 +1,6 @@
 package com.mine.minechat.core.repository
 
+import com.mine.minechat.core.model.AgentConfigBaseline
 import com.mine.minechat.core.database.dao.AgentConfigDao
 import com.mine.minechat.core.database.dao.SessionDao
 import com.mine.minechat.core.database.entity.SessionEntity
@@ -65,21 +66,43 @@ class SessionRepositoryImpl(
         sessionDao.latestWithMessages(assistantId)?.let { it.toDomain(configOf(it.id)) }
 
     override suspend fun upsert(session: ChatSession) {
-        tx.run {
-            val existing = sessionDao.getById(session.id)
-            val now = System.currentTimeMillis()
-            val entity = session.toEntity(existing?.createdAt ?: now, now)
-            val row = configDao.get(ConfigScope.SESSION.name, session.id) ?: newSessionConfig(session, now)
-            val current = row.toSessionConfig()
-            val requested = session.config ?: current
-            val model = if (existing == null) session.modelId ?: current.chatModelId else session.modelId.orEmpty()
-            val next = row.patch(current, requested.copy(chatModelId = model))
-            sessionDao.upsert(if (existing != null && session.config == null) entity.copy(
-                workspaceCwd = existing.workspaceCwd,
-                workspaceBindingId = existing.workspaceBindingId,
-            ) else entity)
-            if (existing == null || next != row) configDao.upsert(next)
+        saveSession(session)
+    }
+
+    override suspend fun createSession(session: ChatSession, initialize: (SessionConfig) -> SessionConfig): ChatSession =
+        saveSession(session, initialize = initialize)
+
+    override suspend fun createWithBaseline(session: ChatSession, baseline: AgentConfigBaseline, origin: AgentConfigSource) {
+        saveSession(session.copy(config = baseline.values, modelId = baseline.values.chatModelId.ifBlank { null }), baseline to origin)
+    }
+
+    private suspend fun saveSession(
+        session: ChatSession,
+        birth: Pair<AgentConfigBaseline, AgentConfigSource>? = null,
+        initialize: ((SessionConfig) -> SessionConfig)? = null,
+    ): ChatSession = tx.run {
+        val existing = sessionDao.getById(session.id)
+        val now = System.currentTimeMillis()
+        check((birth == null && initialize == null) || existing == null) { "会话出生基线只能在创建时写入" }
+        val row = configDao.get(ConfigScope.SESSION.name, session.id) ?: if (birth == null) {
+            newSessionConfig(session, now)
+        } else configRow(ConfigScope.SESSION, session.id).freeze(birth.first, birth.second, now)
+        val current = row.toSessionConfig()
+        val requested = initialize?.invoke(current) ?: session.config ?: current
+        val entity = session.copy(config = requested).toEntity(existing?.createdAt ?: now, now)
+        val model = when {
+            initialize != null -> session.modelId ?: requested.chatModelId
+            existing == null -> session.modelId ?: current.chatModelId
+            else -> session.modelId.orEmpty()
         }
+        val next = row.patch(current, requested.copy(chatModelId = model))
+        val saved = if (existing != null && session.config == null) entity.copy(
+            workspaceCwd = existing.workspaceCwd,
+            workspaceBindingId = existing.workspaceBindingId,
+        ) else entity
+        sessionDao.upsert(saved)
+        if (existing == null || next != row) configDao.upsert(next)
+        saved.toDomain(next.toSessionConfig())
     }
 
     private suspend fun newSessionConfig(session: ChatSession, now: Long): com.mine.minechat.core.database.entity.AgentConfigEntity {

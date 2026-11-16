@@ -26,7 +26,7 @@ import com.mine.minechat.core.designsystem.component.LocalSharedTransitionScope
 import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
 import com.mine.minechat.core.designsystem.theme.style.solidStyle
 import com.mine.minechat.core.designsystem.theme.style.surface
-import kotlinx.coroutines.flow.lastOrNull
+import kotlinx.coroutines.flow.collect
 import org.koin.compose.koinInject
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
@@ -257,11 +257,10 @@ internal fun AppNavDisplay(
     // morph 窗口内抢到手势即消费，松手过线按 onBack 同款协议 pop，取消则 morph 继续播完
     PredictiveBackHandler(enabled = morphActive) { progress ->
         try {
-            // ⚠ 禁用 last()：手势流可能一个值都没发就结束（enabled 翻转/回前台重启时流被收口），
-            // last() 抛 NoSuchElementException("Expected at least one element") 且不属 CancellationException，
-            // 会直接逃出下面的 catch → 主线程 FATAL（2026-11-12 真机：切后台再回前台崩）。
-            // lastOrNull() 同样「等流结束取末值」，空流返回 null ⇒ 不动作、不抛。
-            if (progress.lastOrNull() != null && backStack.size > 1) {
+            // 完整消费手势流，空流收口时保留当前页面。
+            var receivedEvent = false
+            progress.collect { receivedEvent = true }
+            if (receivedEvent && backStack.size > 1) {
                 zoomNav.value = backStack.last() is HomeRoute
                 backStack.removeLastOrNull()
             }

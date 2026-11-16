@@ -65,8 +65,8 @@ class ChatPromptAssembler(
             automation?.actionFor(AutomationAction.STORY_SCENE, sessionId, assistant.id.orEmpty(), presetId)
         }
 
-    suspend fun openWorkspace(sessionId: String, config: SessionConfig): WorkspaceRun? =
-        workspaceSource?.open(sessionId, config)
+    suspend fun openWorkspace(sessionId: String, config: SessionConfig, temporary: Boolean = false): WorkspaceRun? =
+        workspaceSource?.openForRun(sessionId, config, temporary)
 
     suspend fun assemble(
         assistant: Assistant,

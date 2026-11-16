@@ -147,8 +147,8 @@ class SessionPermissionController(
 
     suspend fun filterOffers(identity: TurnIdentity, tools: List<ToolDefinition>): List<ToolDefinition> = lock.withLock {
         val mode = modeFor(identity.sessionId, rootFor(identity.sessionId), identity.runSource,
-            identity.interactiveDelegation, identity.permissionGrantId)
-        val environment = environments.get(identity.sessionId)
+            identity.interactiveDelegation, identity.permissionGrantId, identity.runtimeConfig)
+        val environment = environments.getForRun(identity.sessionId, identity.runtimeConfig)
         val canAsk = interactive(identity.sessionId, identity.runSource, identity.interactiveDelegation)
         tools.filter {
             when (SessionToolPolicy.decide(mode, it, environment)) {
@@ -167,7 +167,7 @@ class SessionPermissionController(
             val root = rootFor(call.sessionId)
             val execution = lock.withLock {
                 val mode = modeFor(call, root)
-                val environment = environments.get(call.sessionId)
+                val environment = environments.getForRun(call.sessionId, call.runtimeConfig)
                 val target = targetSession(call)
                 val targetMode = target?.let { baseline(it, store.planned.first()) }
                 val decision = SessionToolPolicy.decide(mode, call.tool.definition, environment)
@@ -191,7 +191,7 @@ class SessionPermissionController(
                         return@async denied("操作未获当前会话批准。")
                     }
                     lock.withLock {
-                        if (mode != modeFor(call, root) || environment != environments.get(call.sessionId) ||
+                        if (mode != modeFor(call, root) || environment != environments.getForRun(call.sessionId, call.runtimeConfig) ||
                             (grantId != null && grantId != state(root).grantId) ||
                             (target != null && targetMode != baseline(target, store.planned.first()))
                         ) {
@@ -221,11 +221,12 @@ class SessionPermissionController(
         }
 
     private suspend fun modeFor(call: ToolCallContext, root: String) = modeFor(
-        call.sessionId, root, call.runSource, call.interactiveDelegation, call.permissionGrantId,
+        call.sessionId, root, call.runSource, call.interactiveDelegation, call.permissionGrantId, call.runtimeConfig,
     )
 
     private suspend fun modeFor(
         sessionId: String, root: String, source: RunSource?, delegated: Boolean, grantId: String?,
+        runtimeConfig: com.mine.minechat.core.model.SessionConfig?,
     ): SessionPermission {
         val planned = store.planned.first()
         val scoped = baseline(sessionId, planned)
@@ -238,7 +239,7 @@ class SessionPermissionController(
             invalidate(root)
             return base
         }
-        if (sessionId != root && full != environments.get(sessionId)) return base
+        if ((sessionId != root || runtimeConfig != null) && full != environments.getForRun(sessionId, runtimeConfig)) return base
         return SessionPermission.FULL
     }
 

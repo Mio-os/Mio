@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.chat
 
+import com.mine.minechat.core.domain.session.AgentConfigResolver
 import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.agent.AgentRunResult
 import com.mine.minechat.core.agent.orchestrate.ChatGenerationRunner
@@ -45,7 +46,7 @@ internal class FlowNodeExecutor(
         var result = FlowInfoOutput("")
         runner.generate(
             identity = identity.copy(replyId = id, toolScopeId = id), assistant = assistant,
-            sessionConfig = config.copy(runMode = RunMode.DEFAULT, presetId = task.presetId.ifBlank { config.presetId }),
+            sessionConfig = AgentConfigResolver.forFlowNode(config, task.presetId),
             history = context(history), userInput = listOf(ChatMessagePart.Text(input)),
             onFirstToken = {}, onRoundAwaiting = {}, onDelta = {},
             persist = { parts, _, usage, _, stats, _, _ ->
@@ -75,7 +76,7 @@ internal class FlowNodeExecutor(
         try {
             runner.generate(
                 identity = identity.copy(replyId = if (isFinal) replyId else id), assistant = assistant,
-                sessionConfig = config.copy(runMode = RunMode.DEFAULT, presetId = node.presetId.ifBlank { config.presetId }),
+                sessionConfig = AgentConfigResolver.forFlowNode(config, node.presetId),
                 systemPromptOverride = routeHint.orEmpty(), history = prompt.history,
                 userInput = prompt.userInput,
                 onFirstToken = {}, onRoundAwaiting = {}, onDelta = {},

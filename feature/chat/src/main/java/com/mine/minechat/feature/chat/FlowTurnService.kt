@@ -18,7 +18,6 @@ import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.FlowHistory
 import com.mine.minechat.core.model.FlowNode
-import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
 
@@ -49,14 +48,14 @@ internal class FlowTurnService(
     ) {
         val persistedUserId = request.persistedUserId
         val sessionId = request.sessionId
-        val (session, assistant) = resolution
-        val config = session.config ?: SessionConfig.of(assistant)
+        val assistant = resolution.assistant
+        val config = resolution.config
         if (config.flowId.isBlank()) {
             return listener.onTurnFailed("流程模式未绑定流程图——请在配置区「执行模式」里选择一张图")
         }
         val graph = flowRepo.getById(config.flowId)
             ?: return listener.onTurnFailed("流程图已被删除或不可读（${config.flowId}）")
-        val modelId = session.modelId?.takeIf { it.isNotBlank() }
+        val modelId = config.chatModelId.takeIf { it.isNotBlank() }
         if (modelId != null && modelRepo.getById(modelId) == null) {
             return listener.onTurnFailed("未找到模型「$modelId」，可能已被删除。")
         }

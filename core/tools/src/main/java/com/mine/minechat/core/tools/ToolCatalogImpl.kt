@@ -33,7 +33,9 @@ class ToolCatalogImpl(
     override suspend fun resolveTool(name: String): Tool? =
         localTools.firstOrNull { it.definition.name == name }
             ?: configuredTools().firstOrNull { it.definition.name == name }
-            ?: findByName(name)
+            ?: pluginTools().firstOrNull { it.definition.name == name }
+            ?: registry.cachedTools().firstOrNull { it.definition.name == name &&
+                mcpServerRepo.getById(it.definition.group)?.enabled == true }
 
     override suspend fun refreshMCP(serverIds: List<String>) {
         for (id in serverIds.distinct()) {

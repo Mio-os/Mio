@@ -100,6 +100,7 @@ data class AutomationTask(
     val returnResult: Boolean = execution == ExecutionKind.INJECT,
     val presetBindingRequired: Boolean = false,
     val configBase: AgentConfigSource = AgentConfigSource(AgentConfigScope.GLOBAL),
+    val resolvedConfig: AgentConfigBaseline? = null,
 
 )
 

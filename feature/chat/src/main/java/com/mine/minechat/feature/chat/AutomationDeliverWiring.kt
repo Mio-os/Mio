@@ -25,7 +25,7 @@ internal class AutomationDeliverWiring(
                     sessionId = request.sessionId,
                     parts = listOf(ChatMessagePart.Text(request.prompt)),
                     source = RunSource.SCHEDULE,
-                    automationTaskId = request.taskId,
+                    automationTaskId = request.taskId.takeUnless { request.useFrozenConfig },
                 )
             }
         }

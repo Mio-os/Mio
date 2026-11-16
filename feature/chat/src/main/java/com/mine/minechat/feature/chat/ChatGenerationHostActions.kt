@@ -122,8 +122,7 @@ internal fun ChatGenerationHost.wireKernelFacade() {
                 createdAt = System.currentTimeMillis(), updatedAt = System.currentTimeMillis(),
                 config = com.mine.minechat.core.model.SessionConfig.of(a),
             )
-            sessionRepo.upsert(s)
-            s.id
+            sessionRepo.createSession(s) { it }.id
         }
     }
     // 删会话统一走 SessionDeletion 单一策略（连会话级附属数据一起清）；惰性取避开 Koin 环。

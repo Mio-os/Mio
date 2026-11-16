@@ -31,6 +31,8 @@ data class TaskAgentSpec(
     // 工具调用身份：派发归属随数据进工具体（#71 M1 身份即数据）；null = 无会话直调（空串哨兵）
     val toolIdentity: TurnIdentity? = null,
     val onToolResult: ((com.mine.minechat.core.model.ToolResultContent) -> Unit)? = null,
+    val toolsForStep: (suspend (Int) -> List<Tool>)? = null,
+    val prepareMessages: (suspend (List<PromptMessage>, Set<String>) -> List<PromptMessage>)? = null,
 )
 
 // 过程可见态事件：步始（双 null）/ 工具起跑（名非空结果 null）/ 工具结果（双非空）

@@ -1010,6 +1010,10 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── AutomationTaskViewModel.kt · 已保存任务的配置与工具写入口，触发条件按类型更新。
 │           │   ├── AutomationEditorViewModel.kt · 新建任务草稿、工具选择、候选列表及保存。
 │           │   ├── AutomationTaskDetail.kt · 通过公共表单直接配置已有任务，按入口显示会话范围。
+│           │   ├── AutomationBindingsScreen.kt · 已保存任务的默认配置来源及资源绑定页面，显示逐项生效来源。
+│           │   ├── AutomationBindingsViewModel.kt · 任务稀疏覆盖、继承和资源候选。
+│           │   ├── AutomationBindingsUiState.kt · 绑定页当前配置、资源候选和组候选。
+│           │   ├── component/AutomationBindingRows.kt · 绑定行与选择框，支持恢复继承、清空和多组选用。
 │           │   ├── AutomationTriggerCard.kt · 标题右侧新建触发条件，列表提供编辑、移除和 CRON 计划时间。
 │           │   ├── AutomationTriggerDialogs.kt · 触发参数弹窗，分派指定日期、间隔、重复日程、CRON 与轮次编辑。
 │           │   ├── AutomationCronPreview.kt · CRON 参数弹层与下次计划时间展示。
@@ -1022,8 +1026,8 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── AutomationEditorTriggerSections.kt · 新建和详情共用的触发条件编辑入口。
 │           │   ├── AutomationSchedulePickers.kt · 一次性日期和重复日程的 Material 3 日期时间弹窗。
 │           │   ├── AutomationTriggerForm.kt · 触发器表单纯函数：单档解析（H:mm 宽收归一；cron 由 nextMatch 实测；parseRounds 正整数）+ TriggerFormState/formStateOf/buildTriggers〔invalid 标记〕+ **TriggerKind/isEnabled/toggle〔开启就地补默认值〕/paramSummary** + triggerDescription/triggersDescription
-│           │   ├── navigation/AutomationRoute.kt · 自动化列表、详情、新建、任务工具和新建草稿工具路由。
-│           │   └── di/AutomationFeatureModule.kt · automationFeatureModule：viewModelOf 三件（列表/详情族/编辑器——构造参数全 Koin 可解）
+│           │   ├── navigation/AutomationRoute.kt · 自动化列表、详情、新建、任务绑定、任务工具和新建草稿工具路由。
+│           │   └── di/AutomationFeatureModule.kt · 自动化列表、详情、编辑及绑定页的 ViewModel 装配。
 │           └── res/values/strings.xml · 自动化页文案（执行类型两型 + 范围两档 + 六档触发 + 配置三行〔模型/预设/工具副标题 + 计数「N 个工具/未启用工具」〕+ 校验四条；解释性提示文案 2026-11-10 全数清除）
 │   └── globalconfig/ · 全局默认配置入口。
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + serialization 插件〔@Serializable 路由〕；JVM 单测 jupiter 三件套 + coroutines-test）
@@ -1221,6 +1225,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── tool/               · 工具「接口」（本地/MCP 统一抽象，纯 JVM）
 │   │   │   │   ├── Tool.kt         · 单个工具：definition(ToolDefinition) + suspend invoke(JsonObject, ToolCallContext) → ToolResultContent
 │   │   │   │   ├── ToolCatalog.kt · 工具目录接口（all/findByName/refreshMCP）+ **poolTools 池子**（#67 终版 + D2 + 2026-11-10 D7 退役：本地与插件工具 100% 入池——无入池开关，存在即可搜可调；MCP 按 enabled server id 过滤，refreshMCP 只收启用清单），distinctBy(name) 防撞名
+│   │   │   │   ├── ToolDeclarations.kt · 统一筛选每步声明的工具，覆盖用户描述并保留原始参数 Schema。
 │   │   │   │   ├── SessionPermissions.kt · 会话权限门面、存储和资源状态端口
 │   │   │   │   ├── TurnIdentity.kt · 一轮生成的派发身份（sessionId/replyId/runSource/rootSessionId/goalRound）：执行体从 TurnRequest 构造、显式下传到每个工具调用；空串 sessionId = 无会话直调哨兵
 │   │   │   │   ├── ToolCallContext.kt · 一次工具调用的完整身份（tool/name/args + 会话/锚/唤醒源/根会话/goal 轮/调用 id）：派发链从 TurnIdentity 构造，随 invoke 实参进工具体——身份是数据不是环境
@@ -1386,6 +1391,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── SubagentLiveBusTest.kt · 实时总线 4 例（修一/修三 2026-10-22）：思考段起点只记首 delta / 工具行起跑与结果两态 / 步边界快照替换清缓冲与工具行 / markEnded 清槽退出运行集
 │   │       │   │   ├── TodoListStoreTest.kt · 清单读写、会话隔离、完成期限与恢复测试
 │   │       │   │   ├── QuestionBusTest.kt · QuestionBus 契约单测（#72 M4）：挂起等作答 / 取消传播撤卡 / 未知 id 静默忽略 / 排队队首
+│   │       │   │   ├── ToolDeclarationsTest.kt · 对拍常驻、发现、MCP 停用、描述覆盖与 Schema。
 │   │       │   │   └── ToolExposureTest.kt · #67 纯函数面契约 5 例：residentTools（勾选组过滤 / MCP 永不常驻 / 空勾选=纯聊天）+ poolTools（本地恒入池 / MCP 按 server id 过滤且 refreshMCP 只收启用清单）
 │   │       │   ├── session/
 │   │       │   │   ├── SessionQueryTest.kt · 会话查询契约单测（时间线/树链取段；细目以文件为准）
@@ -1602,6 +1608,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── FileKernelStoreTest.kt · 6 例（run+inbox 往返 / 同 runId last-wins / 坏行与半行跳过 / forgetSession 清 run+inbox + **A2 两例（2026-11-14）：inbox parts 全量往返 Document 原样回读 / 存量行无 parts 字段回读 null 走兜底**）
 │   │       ├── KernelRecoveryTest.kt · 3 例（未收尾标中断且不起执行 / inbox 只恢复一次 / 新一轮 submit 清中断标记）
 │   │       ├── KernelGoalTest.kt · 目标读写、续轮、完成期限与持久化恢复测试
+│   │       ├── AutomationDeliveryConfigTest.kt · 以真实会话管线验证任务覆盖只作用于已有目标的本轮执行。
 │   │       └── HeadlessTurnTest.kt · 3 例（验收 A：内核+注入 executor 内组真端口+真日志+假网络；正常回合事件序列与快照对齐 / 取消 aborted / 失败 failed；不 import feature）
 │   │       └── ServiceTurn 三件（#81 验收 D）：ServiceTurnFakes.kt（仓库族假件：会话/助手/模型/服务商/消息〔线性链近似，appendUser·appendAssistant·regenerate·resetAfter 真实现〕/脚本网络/设置〔只真实现 userProfile〕/内置默认预设回落/世界书/正则/描述/MCP）+ ServiceTurnStack.kt（工具面假件 + FakePresenter〔登记/落库/摘除全记录〕+ buildTurnStack 全栈装配：真 TurnPipelines 四管道 + 真 SendTurnPipeline/SubagentTurnRunner + 真 ChatGenerationRunner/ChatPromptAssembler + 假网络预算 null + getTimelineFn 快照接线）+ ServiceTurnTest.kt 7 例（自持 Send 内核自落用户行经端口落回复 / UI 姿态预办尊重不重落 / 工具轮两步收口回填 Tool part / Regenerate 用户目标清下游重答 / 助手目标原位替换 persistRegenerate / Subagent 真管线自持直落 messageRepo+终局回调 / **信封流与快照（T10.3：先订阅后提交中途接入——seq 单调不重复 + 每 wire 信封编码往返活体校验 + snapshot 终局拿全）**）——不 import 任何 feature.*，内核自持一轮的机器证明
 │   │       └── ToolGateEndToEndTest.kt · **`{{hasTool::*}}` 门禁全链端到端 3 例**（2026-11-14，用户质疑「确定这几个宏能用吗」后补的接缝测试）：真 TurnPipelines + SendTurnPipeline + ChatGenerationRunner + ChatPromptAssembler，只假仓储/网络/表现层——① **提示词里声明的工具 ≡ 该次请求体 `tools` 字段**（逐名 `declared == exposed` 对拍，「门禁不会撒谎」的机器证明，需真请求才能验）② 未勾组全塌空不泄漏宏语法 ③ 只开部分组逐条独立开闸（StubToolCatalog 两件、助手只勾一组）。配套：ScriptedStream 增 requests 留档、FakePresets/buildTurnStack 增可选注入、StubTool 只声明不执行；首跑即抓到「助手未绑 presetId ⇒ 落回内置地板 ⇒ 门禁条目没进 prompt」的真接线 bug
@@ -2085,9 +2092,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── MemoryConsolidationPrompts.kt · 派发内容（**系统纪律已迁内置可编辑预设 MemoryPresets，代码零硬编码指令集**）：CONVERSATION_TASK 会话路任务短指令 + 全局 map 提取件（EXTRACTION_SYSTEM 候选提取〔只提取不落库/双前缀/防注入〕/ extractionUserPrompt）+ globalReducePrompt（清单+候选分块+fullReview 指令）
 │   │       │   │   ├── MemoryConsolidationModelResolver.kt · 模型解析（resolveConsolidationModel：须 CHAT+TOOL+OpenAI 兼容+启用，否则 MemoryModelContext.error 可读原因；现仅全局路 map 提取消费）
 │   │       │   │   ├── MemoryTurnDispatcher.kt · **派发桥（统一立法核心件）**：在 MEMORY 会话里发一轮 SessionTurnService 生成，CompletableDeferred 把终局桥接回 MemoryConsolidationRun（生成服务拒收 = 可读失败行；usage 透传 / 变更文件账从工具行「已写入/已删除」解析 / 成功才写进度 / 失败中止不写下次重试）
-│   │       │   │   ├── MemoryConsolidator.kt · 沉淀器本体（派发统一两路）：会话路 = 真 fork（待整理 ≤12 轮窗口按消息树结构拷进 MEMORY 子会话）+ dispatch 一轮任务短指令；MEMORY 会话 config = 源会话 copy（preset 钉 builtin_memory、localTools=[memory]、MCP 清空，用户进子会话可编辑）；全局路委托 [MemoryGlobalConsolidator]（**consolidateGlobal(fullReview, taskModelId)——任务三件套模型透传**）；助手批量档 forceAssistantModel=助手模型
-│   │       │   │   ├── MemoryGlobalConsolidator.kt · 全局路整理（map-reduce）：map = 每会话候选提取〔TaskAgentRunner 单发并行 Semaphore(3)，内部文本变换同压缩引擎类〕→ reduce = MEMORY 会话一轮主管线生成（挂 builtin_system、钉 builtin_memory_global、候选走任务消息）去重合并写 GLOBAL；**会话面 = 全部助手主会话（v2 闸门退役，只管跑不判该不该跑）**；模型 = 任务三件套绑定（taskModelId）→ 回退首个待整理会话模型
-│   │       │   │   ├── ConsolidationSupport.kt · 共享助手：skippedRun（跳过不进账本，只进状态面）/ failedRun / createMemorySession（MEMORY 会话锚，**必带 config**）/ aggregateAssistantRun（助手手动档聚合行）
+│   │       │   │   ├── MemoryConsolidator.kt · 会话记忆沉淀，Fork 待整理消息窗口后派发 MEMORY 会话。手动沉淀从会话配置解析，自动化沉淀使用任务基线。
+│   │       │   │   ├── MemoryGlobalConsolidator.kt · 全局记忆沉淀，逐会话提取候选后由 MEMORY 会话合并写入。模型从自动化任务配置或手动沉淀来源取得。
+│   │       │   │   ├── ConsolidationSupport.kt · 创建 MEMORY 会话和沉淀运行记录。自动化子会话保存任务生效配置及来源。
 │   │       │   │   └── MemoryConsolidationSchedulerImpl.kt · **执行体（2026-11-09 v2 瘦身：判据整体退役——闲置计时/6 轮常量/failed 标记/三级闸门全删，什么时候跑 = 自动化任务上的触发器）**：pendingTurns（Rounds 评估数据源，= AutomationRoundsCounter 窄口实现）+ consolidateSession/consolidateAssistant（≤8 并行 2 聚合行）/consolidateGlobal（同 scope 进行中 = 跳过不排队）+ organize（记忆页手动档三域直入）+ sweepDerived TTL 扫除 + statusFlow 观测面
 │   │       │   └── di/MemoryModule.kt · memoryModule：Room memory.db destructive + 三 DAO + MemoryRepository + consolidator/scheduler 装配（**scheduler 以 AutomationRoundsCounter 别名二次暴露——编排器消费窄口**；**turns 必须 Lazy 断构造环**——eager 会在冷启动把 SessionTurnService→HeadlessTurnRunner→ChatGenerationHost 拉进环 StackOverflow；SessionTurnService 实现住 feature:chat，Koin 运行时解析）
 │   │       └── test/java/com/mine/minechat/core/memory/

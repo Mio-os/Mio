@@ -59,6 +59,14 @@ internal fun AgentConfigEntity.patch(current: SessionConfig, next: SessionConfig
     )
 }
 
+internal fun AgentConfigEntity.patchField(key: String, value: SessionConfig?): AgentConfigEntity {
+    val fields = overrides().fields
+    val next = if (value == null) fields - key
+        else fields + (key to AgentConfigResolver.storedValue(key, value.storageFields().getValue(key)))
+    if (next == fields) return this
+    return copy(overridesJson = configJson.encodeToString(JsonObject(next)), updatedAt = System.currentTimeMillis())
+}
+
 private fun SessionConfig.storageFields(): JsonObject = JsonObject(
     configJson.encodeToJsonElement(copy(
         worldBookGroupIds = worldBookGroupIds.distinct(),

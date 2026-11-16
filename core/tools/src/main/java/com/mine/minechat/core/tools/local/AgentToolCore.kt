@@ -62,15 +62,8 @@ internal class SubagentRunStore(
         if (childDepth > AgentToolCore.MAX_DEPTH) {
             error("子代理深度已达上限（最多 ${AgentToolCore.MAX_DEPTH} 层）。")
         }
-        val base = AgentConfigResolver.sessionSnapshot(parent.config, assistant)
-        // 只在还能继续派发时保留 agent 组；depth 到顶的一层不再常驻 agent_run。
-        // localTools 语义 = 常驻组勾选（不勾 = 沉池子靠 search_tools 揭示）。
-        val tools = if (childDepth < AgentToolCore.MAX_DEPTH) {
-            base.localTools
-        } else {
-            base.localTools.filter { it != AGENT_TOOL_ID }
-        }
-        sessions.upsert(
+        val base = AgentConfigResolver.forSession(parent, assistant)
+        sessions.createSession(
             ChatSession(
                 id = childId,
                 title = (title ?: task).take(24),
@@ -80,11 +73,18 @@ internal class SubagentRunStore(
                 updatedAt = now,
                 parentSessionId = parentSessionId,
                 originMessageId = originMessageId,
-                config = base.copy(localTools = tools),
+                config = base,
                 sessionType = SessionType.SUBAGENT,
                 depth = childDepth,
             ),
-        )
+        ) { config ->
+            val effective = AgentConfigResolver.forDelegation(config, modelId)
+            effective.copy(
+                localTools = if (childDepth < AgentToolCore.MAX_DEPTH) effective.localTools else effective.localTools - AGENT_TOOL_ID,
+                workspaceCwd = if (base.workenvId == effective.workenvId) base.workspaceCwd else effective.workspaceCwd,
+                workspaceBindingId = if (base.workenvId == effective.workenvId) base.workspaceBindingId else effective.workspaceBindingId,
+            )
+        }
     }
 }
 

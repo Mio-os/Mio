@@ -16,12 +16,14 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
 
     // 跑一次任务代理；单发形态（tools 空）忽略一切 ToolCalls 事件。
     suspend fun run(spec: TaskAgentSpec): TaskAgentOutcome {
-        val definitions = spec.tools.map { it.definition }
         val history = spec.seed.toMutableList()
         var usageTotal: TokenUsage? = null
         var step = 0
         while (step < spec.maxSteps) {
             step++
+            val tools = spec.toolsForStep?.invoke(step) ?: spec.tools
+            val definitions = tools.map { it.definition }
+            val messages = spec.prepareMessages?.invoke(history, definitions.mapTo(hashSetOf()) { it.name }) ?: history
             spec.stats?.onRoundStart(System.currentTimeMillis())
             spec.onProgress?.invoke(TaskAgentProgress(step = step, toolName = null, resultText = null))
             // 每请求前的完整历史快照，供消费方增量持久化 transcript
@@ -29,12 +31,14 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
             val text = StringBuilder()
             // 本轮思考原文：思考回传开时随 in-loop assistant 消息发回（DeepSeek 系工具序列要求 reasoning_content）
             val reasoning = StringBuilder()
+            val blocks = mutableListOf<com.mine.minechat.core.model.NativeBlock>()
+            var order = emptyList<com.mine.minechat.core.model.BlockKind>()
             var calls: List<ToolCall> = emptyList()
             var failure: String? = null
             var usage: TokenUsage? = null
             var roundHasDelta = false
             streams.stream(
-                spec.model.chatRequest(spec.provider, history, definitions),
+                spec.model.chatRequest(spec.provider, messages, definitions),
             ).collect { event ->
                 when (event) {
                     is ChatStreamEvent.TextDelta -> {
@@ -47,6 +51,8 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
                         reasoning.append(event.text)
                         spec.onThinkingDelta?.invoke(event.text)
                     }
+                    is ChatStreamEvent.NativeBlockReceived -> blocks += event.block
+                    is ChatStreamEvent.ContentOrder -> order = event.kinds
                     is ChatStreamEvent.ToolCalls -> if (definitions.isNotEmpty()) calls = event.calls
                     is ChatStreamEvent.Failed -> failure = event.message
                     is ChatStreamEvent.Done -> {
@@ -69,11 +75,13 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
                 role = "assistant",
                 texts = listOf(text.toString()),
                 toolCalls = calls,
+                nativeBlocks = blocks,
+                blockOrder = order,
                 reasoning = reasoning.toString().takeIf { it.isNotEmpty() && spec.provider.thinkingPassback } ?: "",
             )
             val identity = spec.toolIdentity
             for (call in calls) {
-                val tool = spec.tools.find { it.definition.name == call.name }
+                val tool = tools.find { it.definition.name == call.name }
                 // 工具起跑事件：名到、结果未回，供消费方即显「执行中」行
                 spec.onProgress?.invoke(TaskAgentProgress(step = step, toolName = call.name, resultText = null))
                 val toolStart = System.currentTimeMillis()
@@ -89,6 +97,10 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
                         rootSessionId = identity?.rootSessionId,
                         goalRound = identity?.goalRound,
                         callId = call.id,
+                        toolScopeId = identity?.toolScopeId,
+                        workspace = identity?.workspace,
+                        workspaceConfig = identity?.workspaceConfig,
+                        runtimeConfig = identity?.runtimeConfig,
                     )
                     t.invoke(call.arguments, callCtx)
                 } ?: ToolResultContent("❌ 未知工具 ${call.name}。", isError = true)

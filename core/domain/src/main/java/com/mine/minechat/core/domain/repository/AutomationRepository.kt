@@ -1,5 +1,8 @@
 package com.mine.minechat.core.domain.repository
 
+import com.mine.minechat.core.model.AgentConfigSource
+import com.mine.minechat.core.model.SessionConfig
+import kotlin.reflect.KProperty1
 import com.mine.minechat.core.model.AutomationRun
 import com.mine.minechat.core.model.AutomationTask
 import kotlinx.coroutines.flow.Flow
@@ -15,6 +18,16 @@ interface AutomationRepository {
 
     // 新增或更新
     suspend fun upsert(task: AutomationTask)
+
+    suspend fun setConfigBase(id: String, source: AgentConfigSource) {
+        val task = getById(id) ?: return
+        upsert(task.copy(configBase = source))
+    }
+
+    /** transform 为空时移除该字段的覆盖，恢复继承。 */
+    suspend fun updateBinding(
+        id: String, field: KProperty1<SessionConfig, *>, transform: ((SessionConfig) -> SessionConfig)?,
+    ) = Unit
 
     // 原子领取普通轮次任务的一个到期批次。时间戳按升序传入。
     suspend fun claimRounds(task: AutomationTask, sessionId: String, turns: List<Long>, threshold: Int): Boolean

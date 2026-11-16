@@ -1,5 +1,8 @@
 package com.mine.minechat.core.automation.engine
 
+import com.mine.minechat.core.domain.session.AgentConfigResolver
+import com.mine.minechat.core.model.AgentConfigSource
+import com.mine.minechat.core.model.AgentConfigScope
 import com.mine.minechat.core.domain.automation.AutomationRoundsCounter
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AutomationRepository
@@ -176,19 +179,19 @@ class AutomationOrchestrator(
             return
         }
         when (task.anchorType) {
-            // 指定会话：沿用（会话自己的配置生效——三件套不覆盖，进别人的房子用别人的规矩）
+            // 指定会话：保留目标会话，使用任务的单轮配置
             "SESSION" -> deliverInto(task, task.anchorId)
-            // 指定助手：每次单开新会话收消息（三件套生效）
-            "ASSISTANT" -> deliverInto(task, createDeliverSession(task, task.anchorId))
+            // 指定助手：为目标助手新建会话，使用任务出生基线
+            "ASSISTANT" -> deliverInto(task, createDeliverSession(task, task.anchorId), useFrozenConfig = true)
             // 全部助手：fan-out 逐助手各执行一次（每次单开），逐目标独立记账
             else -> assistantRepo.assistantsNow()
                 .filterNot { it.id == SYSTEM_ASSISTANT_ID }
-                .forEach { assistant -> deliverInto(task, createDeliverSession(task, assistant.id)) }
+                .forEach { assistant -> deliverInto(task, createDeliverSession(task, assistant.id), useFrozenConfig = true) }
         }
     }
 
     // 投递 + 记账（锚悬空 = SKIPPED 不静默）
-    private suspend fun deliverInto(task: AutomationTask, sessionId: String) {
+    private suspend fun deliverInto(task: AutomationTask, sessionId: String, useFrozenConfig: Boolean = false) {
         val started = System.currentTimeMillis()
         if (sessionRepo.getById(sessionId) == null) {
             taskRepo.recordRun(
@@ -206,7 +209,8 @@ class AutomationOrchestrator(
             DeliverRequest(
                 taskId = task.id,
                 sessionId = sessionId,
-                prompt = "[自动化] ${task.title}",
+                prompt = if (useFrozenConfig) "自动化任务已触发。" else "[自动化] ${task.title}",
+                useFrozenConfig = useFrozenConfig,
             ),
         )
         taskRepo.recordRun(
@@ -221,23 +225,14 @@ class AutomationOrchestrator(
         )
     }
 
-    // 每次单开的新会话行：助手配置 + 三件套覆盖（模型链：任务 > 助手默认）
+    // 投递新会话使用任务基线，目标助手决定该会话归属。
     private suspend fun createDeliverSession(task: AutomationTask, assistantId: String): String {
-        val base = assistantRepo.assistantConfig(assistantId)
-        val config = base.copy(
-            presetId = task.presetId.ifBlank { base.presetId },
-            localTools = task.toolGroups,
-        )
-        val modelId = task.modelId.ifBlank { assistantRepo.getById(assistantId)?.modelId ?: "" }
+        val config = AgentConfigResolver.forAutomation(task)
         val id = UUID.randomUUID().toString()
-        sessionRepo.upsert(
-            ChatSession(
-                id = id,
-                title = task.title,
-                assistantId = assistantId,
-                modelId = modelId.takeIf { it.isNotBlank() },
-                config = config,
-            ),
+        sessionRepo.createWithBaseline(
+            ChatSession(id = id, title = task.title, assistantId = assistantId),
+            config,
+            AgentConfigSource(AgentConfigScope.AUTOMATION, task.id),
         )
         return id
     }

@@ -1,5 +1,6 @@
 package com.mine.minechat.core.agent.orchestrate
 
+import com.mine.minechat.core.domain.session.AgentConfigResolver
 import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
@@ -109,14 +110,10 @@ class SubagentTurnRunner(
         val resolved = resolution as SessionResolution.Resolved
         val session = resolved.session
         val assistant = resolved.assistant
-        val modelId = request.modelId?.takeIf { it.isNotBlank() }
-            ?: session.modelId?.takeIf { it.isNotBlank() }
-            ?: assistant.modelId
+        val config = AgentConfigResolver.forDelegation(resolved.config, request.modelId)
+        val modelId = config.chatModelId
         if (modelId.isBlank()) return failed("未绑定聊天模型。")
         modelRepo.getById(modelId) ?: return failed("模型已不存在（id=$modelId）。")
-
-        // 派发的一轮执行任务指令，父会话绑定的流程不替代派发任务。
-        val config = (session.config ?: SessionConfig.of(assistant)).copy(runMode = RunMode.FREE)
         val history = messageRepo.getTimeline(session.id).messages
         val userId = UUID.randomUUID().toString()
         messageRepo.appendUser(
@@ -135,7 +132,7 @@ class SubagentTurnRunner(
         val identity = TurnIdentity(
             sessionId = session.id,
             replyId = replyId,
-            runSource = if (isMemory) RunSource.MEMORY else RunSource.SUBAGENT,
+            runSource = request.source ?: if (isMemory) RunSource.MEMORY else RunSource.SUBAGENT,
             rootSessionId = session.parentSessionId,
             permissionGrantId = request.permissionGrantId,
             interactiveDelegation = request.interactiveDelegation,

@@ -85,6 +85,7 @@ internal fun ConfigSection(
     onModelChange: (String) -> Unit,
     onOpenPreset: () -> Unit,
     onOpenTools: () -> Unit,
+    onOpenBindings: (() -> Unit)? = null,
 ) {
     val none = stringResource(R.string.automation_none_selected)
     var showModelPicker by remember { mutableStateOf(false) }
@@ -128,8 +129,8 @@ internal fun ConfigSection(
             },
         )
         item(
-            onClick = onOpenPreset,
-            headlineContent = { Text(stringResource(R.string.automation_preset_label)) },
+            onClick = onOpenBindings ?: onOpenPreset,
+            headlineContent = { Text(stringResource(if (onOpenBindings == null) R.string.automation_preset_label else R.string.automation_bindings)) },
             supportingContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                     Text(

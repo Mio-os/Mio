@@ -70,7 +70,7 @@
     <!-- 配置（详情页内联分区：模型 / 预设 / 工具；全局配置同款行 + 胶囊） -->
     <string name="automation_config_section">配置</string>
     <string name="automation_model_label">模型</string>
-    <string name="automation_model_desc">任务执行使用的聊天模型，未选择时用目标自己的</string>
+    <string name="automation_model_desc">任务执行使用的聊天模型，默认从任务的配置来源继承</string>
     <string name="automation_preset_label">预设</string>
     <string name="automation_preset_desc">从预设绑定这项任务的指令</string>
     <string name="automation_tools_label">工具</string>
@@ -89,4 +89,15 @@
     <string name="automation_no_return">不回传</string>
     <string name="automation_preset_required">请绑定任务预设</string>
     <string name="automation_execution_incompatible">仅执行任务适用于按轮触发。定时子代理回传时须绑定具体会话。</string>
+    <string name="automation_bindings">绑定</string>
+    <string name="automation_binding_clear_groups">清空绑定</string>
+    <string name="automation_binding_inherit">恢复继承</string>
+    <string name="automation_binding_base">默认配置来源</string>
+    <string name="automation_binding_task_source">任务覆盖</string>
+    <string name="automation_binding_builtin_source">内置默认</string>
+    <string name="automation_binding_workspace">工作区</string>
+    <string name="automation_binding_knowledge">知识库</string>
+    <string name="automation_binding_image">生图模型</string>
+    <string name="automation_binding_world_books">世界书组</string>
+    <string name="automation_binding_regex">正则组</string>
 </resources>

@@ -1,11 +1,14 @@
 package com.mine.minechat.core.memory.consolidate
 
 import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.session.AgentConfigResolver
+import com.mine.minechat.core.model.AgentConfigScope
+import com.mine.minechat.core.model.AgentConfigSource
+import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.SessionConfig
-import com.mine.minechat.core.model.RunMode
 import com.mine.minechat.core.model.SessionType
 import com.mine.minechat.core.model.TokenUsage
 import java.util.UUID
@@ -30,8 +33,7 @@ internal fun failedRun(scope: MemoryScope, started: Long, reason: String) = Memo
     durationMs = System.currentTimeMillis() - started,
 )
 
-// MEMORY 会话：被派发的主聊天（父级回传恒 null；TTL 24h 即弃）。config 必带——
-// preset 钉记忆预设、工具组默认只勾记忆组，用户进子会话可编辑（换预设/开别的组/绑世界书正则）。
+// 手动沉淀继承正常会话基线；自动化沉淀冻结任务的生效配置。
 internal suspend fun createMemorySession(
     sessionRepo: SessionRepository,
     assistantId: String,
@@ -39,20 +41,25 @@ internal suspend fun createMemorySession(
     depth: Int,
     modelId: String?,
     config: SessionConfig,
+    recipe: AutomationTask?,
 ): String {
     val id = UUID.randomUUID().toString()
-    sessionRepo.upsert(
-        ChatSession(
-            id = id,
-            title = if (parentSessionId == null) "全局记忆沉淀" else "记忆沉淀",
-            assistantId = assistantId,
-            modelId = modelId?.takeIf { it.isNotBlank() },
-            parentSessionId = parentSessionId,
-            sessionType = SessionType.MEMORY,
-            depth = depth,
-            config = config.copy(runMode = RunMode.FREE),
-        ),
+    val session = ChatSession(
+        id = id,
+        title = if (parentSessionId == null) "全局记忆沉淀" else "记忆沉淀",
+        assistantId = assistantId,
+        modelId = modelId?.takeIf { it.isNotBlank() },
+        parentSessionId = parentSessionId,
+        sessionType = SessionType.MEMORY,
+        depth = depth,
     )
+    if (recipe == null) {
+        sessionRepo.upsert(session.copy(config = AgentConfigResolver.forDelegation(config, modelId)))
+    } else {
+        sessionRepo.createWithBaseline(
+            session, AgentConfigResolver.forAutomation(recipe), AgentConfigSource(AgentConfigScope.AUTOMATION, recipe.id),
+        )
+    }
     return id
 }
 

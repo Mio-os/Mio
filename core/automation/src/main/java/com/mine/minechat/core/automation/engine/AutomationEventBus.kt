@@ -54,6 +54,7 @@ data class DeliverRequest(
     val taskId: String,
     val sessionId: String,
     val prompt: String,
+    val useFrozenConfig: Boolean = false,
 )
 
 // Deliver 总线：编排器发射投递请求，壳层收集并桥进 ChatProgrammaticTurns（同 ScheduleRuntime→ScheduleWiring 模式）

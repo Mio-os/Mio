@@ -69,11 +69,11 @@ class ImageGenTool(
         val prompt = arguments["prompt"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         if (prompt.isBlank()) return@withContext ToolResultContent("❌ 缺少参数 prompt。", isError = true)
 
-        val runtime = resolveSessionRuntime(call.sessionId.takeIf { it.isNotBlank() } ?: selection.selectedSessionId.value, selection, sessionRepo, assistantRepo)
+        val runtime = resolveSessionRuntime(call.sessionId.takeIf { it.isNotBlank() } ?: selection.selectedSessionId.value, selection, sessionRepo, assistantRepo, call.runtimeConfig)
             ?: return@withContext ToolResultContent("❌ 当前未选中助手，无法生成图片。", isError = true)
         val imageModelId = runtime.config.imageModelId
         if (imageModelId.isBlank()) {
-            return@withContext ToolResultContent("❌ 当前会话未绑定生图模型，请在会话工具设置中生图分区选择。", isError = true)
+            return@withContext ToolResultContent("❌ 当前运行未绑定生图模型，请在「绑定」页选择。", isError = true)
         }
         val model = modelRepo.getById(imageModelId)
             ?: return@withContext ToolResultContent("❌ 绑定的生图模型已删除，请重新绑定。", isError = true)

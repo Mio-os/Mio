@@ -3,6 +3,8 @@ package com.mine.minechat.navigation
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import com.mine.minechat.feature.automation.AutomationBindingsScreen
+import com.mine.minechat.feature.automation.navigation.AutomationBindingsRoute
 import com.mine.minechat.feature.automation.AutomationDraftToolsScreen
 import com.mine.minechat.feature.automation.AutomationScreen
 import com.mine.minechat.feature.automation.AutomationTaskDetailScreen
@@ -40,7 +42,11 @@ internal fun EntryProviderScope<NavKey>.automationEntries(
             fallback = slots.automationTask.value,
             onBack = { backStack.removeLastOrNull() },
             onOpenTools = { id -> backStack.add(AutomationTaskToolsRoute(id)) },
+            onOpenBindings = { backStack.add(AutomationBindingsRoute(key.taskId)) },
         )
+    }
+    entry<AutomationBindingsRoute> { key ->
+        AutomationBindingsScreen(key.taskId, onBack = { backStack.removeLastOrNull() })
     }
     entry<AutomationTaskToolsRoute> { key ->
         AutomationToolsScreen(

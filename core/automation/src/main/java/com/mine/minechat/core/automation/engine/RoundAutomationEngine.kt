@@ -1,5 +1,10 @@
 package com.mine.minechat.core.automation.engine
 
+import com.mine.minechat.core.domain.session.AgentConfigResolver
+import com.mine.minechat.core.domain.tool.ToolDeclarations
+import com.mine.minechat.core.domain.tool.ToolRevealRegistry
+import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
+import com.mine.minechat.core.domain.repository.McpServerRepository
 import com.mine.minechat.core.domain.automation.AutomationRoundsCounter
 import com.mine.minechat.core.domain.automation.RoundAutomation
 import com.mine.minechat.core.domain.automation.RoundAutomationResult
@@ -34,8 +39,6 @@ import com.mine.minechat.core.model.ExecutionKind
 import com.mine.minechat.core.model.MessageSource
 import com.mine.minechat.core.model.RunMode
 import com.mine.minechat.core.model.RunSource
-import com.mine.minechat.core.model.NativeWebSearch
-import com.mine.minechat.core.model.resolveNativeWebSearch
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.SessionType
 import com.mine.minechat.core.model.appliesTo
@@ -65,7 +68,11 @@ internal class RoundAutomationEngine(
     private val children: AutomationChildEngine,
     private val memory: MemoryConsolidationRunner,
     private val pendingMemory: AutomationRoundsCounter,
+    descriptions: ToolDescriptionRepository,
+    servers: McpServerRepository,
+    private val reveals: ToolRevealRegistry,
 ) : RoundAutomation {
+    private val declarations by lazy { ToolDeclarations(catalog.value, dispatcher.value, descriptions, servers, reveals) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val afterRunning = ConcurrentHashMap.newKeySet<String>()
 
@@ -99,7 +106,7 @@ internal class RoundAutomationEngine(
                 continue
             }
             if (!task.matchesRound(history, includesInput, pending)) continue
-            results += runTask(task, identity, assistant, config, modelId, history, input, remaining.coerceAtMost(15_000))
+            results += runTask(task, identity, assistant, history, input, remaining.coerceAtMost(15_000))
         }
         return RoundAutomationResult(
             results.map { it.text }.filter { it.isNotBlank() }.joinToString("\n\n").take(12_000),
@@ -119,13 +126,12 @@ internal class RoundAutomationEngine(
                 if (rules.isEmpty()) return@launch
                 val assistant = assistants.getById(session.assistantId) ?: return@launch
                 val history = messages.automationBranch(sessionId, replyId)
-                val reply = history.lastOrNull() ?: return@launch
+                if (history.isEmpty()) return@launch
                 val prior = history.dropLast(1)
                 val identity = TurnIdentity(sessionId, replyId, RunSource.USER, rootSessionId = sessionId)
                 var attached = false
                 for (task in rules.filter { it.matchesRound(prior, true) }) {
-                    val result = runTask(task, identity, assistant, config, reply.modelId ?: session.modelId.orEmpty(),
-                        history, emptyList(), 125_000L)
+                    val result = runTask(task, identity, assistant, history, emptyList(), 125_000L)
                     val parts = listOfNotNull(result.text.takeIf { it.isNotBlank() }?.let { ChatMessagePart.Text(it) }) + result.attachments
                     if (parts.isNotEmpty() && messages.appendAutomationResult(sessionId, replyId, task.id, parts)) attached = true
                 }
@@ -158,8 +164,8 @@ internal class RoundAutomationEngine(
     }
 
     private suspend fun runTask(
-        task: AutomationTask, identity: TurnIdentity, assistant: Assistant, config: SessionConfig,
-        inheritedModel: String, history: List<ChatMessage>, input: List<ChatMessagePart>, timeoutMs: Long,
+        task: AutomationTask, identity: TurnIdentity, assistant: Assistant,
+        history: List<ChatMessage>, input: List<ChatMessagePart>, timeoutMs: Long,
     ): RoundAutomationResult {
         val start = System.currentTimeMillis()
         var status = AutomationRunStatus.COMPLETED
@@ -175,7 +181,7 @@ internal class RoundAutomationEngine(
                     RoundAutomationResult(child.parts.filterIsInstance<ChatMessagePart.Text>().joinToString("\n") { it.content },
                         child.parts.filter { it is ChatMessagePart.Image || it is ChatMessagePart.Document || it is ChatMessagePart.Deliverable })
                 } else {
-                    runInTurn(task, identity, assistant, config, inheritedModel, history, input)
+                    runInTurn(task, identity, assistant, history, input)
                 }
             } ?: error("自动化任务超时")
         } catch (cancelled: CancellationException) {
@@ -192,42 +198,60 @@ internal class RoundAutomationEngine(
     }
 
     private suspend fun runInTurn(
-        task: AutomationTask, identity: TurnIdentity, assistant: Assistant, config: SessionConfig,
-        inheritedModel: String, history: List<ChatMessage>, input: List<ChatMessagePart>,
+        task: AutomationTask, identity: TurnIdentity, assistant: Assistant,
+        history: List<ChatMessage>, input: List<ChatMessagePart>,
     ): RoundAutomationResult {
-        val selected = task.modelId.ifBlank { inheritedModel.ifBlank { assistant.modelId } }
-        val model = models.getById(selected) ?: error("未配置可用的任务模型")
+        val config = AgentConfigResolver.forAutomation(task).values
+        val model = models.getById(config.chatModelId) ?: error("未配置可用的任务模型")
         val provider = providers.getById(model.providerId)?.takeIf { it.enabled } ?: error("任务模型的服务商不可用")
-        val workspace = assembler.value.openWorkspace(identity.sessionId, config)
-        val taskIdentity = identity.copy(workspace = workspace, workspaceConfig = config)
-        val candidates = if (model.resolveNativeWebSearch(provider) == NativeWebSearch.GEMINI) {
-            emptyList()
-        } else {
-            catalog.value.currentTools()
+        val workspace = assembler.value.openWorkspace(identity.sessionId, config, temporary = true)
+        val toolScope = java.util.UUID.randomUUID().toString()
+        val taskIdentity = identity.copy(workspace = workspace, workspaceConfig = config,
+            runtimeConfig = config, toolScopeId = toolScope)
+        try {
+            return runConfigured(task, taskIdentity, assistant, config, model, provider, history, input)
+        } finally {
+            reveals.clear(toolScope)
         }
-        val available = candidates.filter {
-            it.definition.group in task.toolGroups && it.definition.group != SCHEDULE_TOOL_ID &&
-                it.definition.name != "memory_scene" && it.isAvailable()
-        }
-        val allowed = dispatcher.value.filterOffers(taskIdentity, available.map { it.definition }).mapTo(hashSetOf()) { it.name }
-        val dispatchIdentity = taskIdentity.copy(offeredToolNames = allowed)
-        val tools = available.filter { it.definition.name in allowed }.map { tool ->
-            object : Tool by tool {
-                override suspend fun invoke(arguments: JsonObject, call: ToolCallContext) =
-                    dispatcher.value.dispatch(tool.definition.name, arguments, dispatchIdentity, call.callId)
+    }
+
+    private suspend fun runConfigured(
+        task: AutomationTask, identity: TurnIdentity, assistant: Assistant, config: SessionConfig,
+        model: com.mine.minechat.core.model.ModelInfo, provider: com.mine.minechat.core.model.Provider,
+        history: List<ChatMessage>, input: List<ChatMessagePart>,
+    ): RoundAutomationResult {
+        suspend fun offers() = declarations.resolve(identity, config.localTools, model, provider,
+            excludedGroups = setOf(SCHEDULE_TOOL_ID))
+
+        fun dispatchable(definitions: List<com.mine.minechat.core.model.ToolDefinition>): List<Tool> {
+            val scope = identity.copy(offeredToolNames = definitions.mapTo(hashSetOf()) { it.name })
+            return definitions.map { offer ->
+                object : Tool {
+                    override val definition = offer
+                    override suspend fun invoke(arguments: JsonObject, call: ToolCallContext) =
+                        dispatcher.value.dispatch(offer.name, arguments, scope, call.callId)
+                }
             }
         }
+
+        val first = offers()
         val prompt = assembler.value.assemble(
-            assistant, config.copy(presetId = task.presetId), model.wireId, history, input,
-            sessionId = identity.sessionId, thinkingPassback = provider.thinkingPassback,
-            toolNames = allowed, workspace = workspace,
+            assistant, config, model.wireId, history, input, sessionId = identity.sessionId,
+            thinkingPassback = provider.thinkingPassback, toolNames = first.mapTo(hashSetOf()) { it.name },
+            workspace = identity.workspace, deferWorkspace = true,
         )
         val media = mutableListOf<ChatMessagePart>()
         val returnedText = mutableListOf<String>()
         val modelImages = mutableListOf<String>()
         val outcome = TaskAgentRunner(streams).run(TaskAgentSpec(
-            seed = prompt.messages, model = model, provider = provider, tools = tools, maxSteps = 8,
-            toolIdentity = dispatchIdentity,
+            seed = prompt.messages, model = model, provider = provider, maxSteps = 8,
+            toolIdentity = identity,
+            toolsForStep = { step -> dispatchable(if (step == 1) first else offers()) },
+            prepareMessages = { messages, names ->
+                check(identity.workspace?.files?.isCurrent() != false) { "工作区已变更，请重新发起任务。" }
+                prompt.workspacePrompt?.render(messages, names, com.mine.minechat.core.domain.task.TaskModelResolver.chatWindowTokens(model))
+                    ?: messages
+            },
             onToolResult = { result ->
                 if (!result.isError && task.returnResult) {
                     media.addAll(result.images.map { ChatMessagePart.Image(it) })

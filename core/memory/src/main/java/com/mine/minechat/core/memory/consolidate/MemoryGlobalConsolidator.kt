@@ -68,9 +68,8 @@ internal class MemoryGlobalConsolidator(
         val prepared = runCatching { prepareGlobal(sessions) }
             .getOrElse { return failedRun(scope, started, "读取会话数据失败：${it.message}") }
         if (!fullReview && !prepared.hasPending) return skippedRun(scope, started, "无待整理内容")
-        // 模型 = 任务三件套绑定（2026-11-09 v2：全局配置「记忆沉淀模型」设置项退役，归宿 = 任务上绑）
-        // → 回退首个待整理会话的模型 → 其助手默认模型
-        val modelId = taskModelId.ifBlank { prepared.modelId ?: "" }
+        // 自动化读取任务模型，手动沉淀可从待整理会话选择模型。
+        val modelId = recipe?.modelId ?: taskModelId.ifBlank { prepared.modelId.orEmpty() }
         val modelContext = resolveConsolidationModel(modelRepo, providerRepo, modelId)
         if (modelContext.error != null) return failedRun(scope, started, modelContext.error)
 
@@ -87,10 +86,8 @@ internal class MemoryGlobalConsolidator(
             parentSessionId = null,
             depth = 0,
             modelId = modelId,
-            config = SessionConfig(
-                presetId = recipe?.presetId ?: MEMORY_GLOBAL_PRESET_ID,
-                localTools = recipe?.toolGroups ?: listOf(MEMORY_TOOL_ID),
-            ),
+            config = SessionConfig(presetId = MEMORY_GLOBAL_PRESET_ID, localTools = listOf(MEMORY_TOOL_ID)),
+            recipe = recipe,
         )
         return turnDispatcher.dispatch(
             scope = scope,

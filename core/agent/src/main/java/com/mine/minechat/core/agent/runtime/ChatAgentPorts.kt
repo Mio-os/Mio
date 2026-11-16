@@ -61,6 +61,7 @@ class ChatAgentPorts(
     data class AssembledPrompt(
         val messages: List<PromptMessage>,
         val workspace: com.mine.minechat.core.domain.workspace.WorkspacePrompt? = null,
+        val resolved: ResolvedTurn? = null,
     )
 
     // ResolvedTurn 已拆至同包 ResolvedTurn.kt（守 300 硬门）。
@@ -79,10 +80,12 @@ class ChatAgentPorts(
     private var lastResultChars = 0
     // 上一步请求用的模型 id（步边界换模检测基线；null = 首步未定）
     private var lastModelId: String? = null
+    private var assembledTurn: ResolvedTurn? = null
 
     override suspend fun assemble(step: Int, input: List<ChatMessagePart>): List<PromptMessage> {
         val assembled = assembler(input)
         workspacePrompt = assembled.workspace
+        assembledTurn = assembled.resolved
         return assembled.messages
     }
 
@@ -91,10 +94,12 @@ class ChatAgentPorts(
         sawRoundContent = false
         stats.onRoundStart(System.currentTimeMillis())
         emitLiveStats(stats, streamListener) // 请求已发出：req 数此刻 +1（不等首 token）
+        var prepared = assembledTurn
+        assembledTurn = null
         var retries = 0
         while (true) {
             try {
-                return streamOnce(step, messages, rewritten = null)
+                return streamOnce(step, messages, rewritten = null, prepared ?: resolveTurn())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -107,13 +112,14 @@ class ChatAgentPorts(
                         messages.toMutableList(), assistant, AgentConfigResolver.sessionSnapshot(cur.sessionConfig, assistant),
                         cur.model.id, cur.windowTokens,
                     )
-                    return streamOnce(step, recovered, rewritten = recovered)
+                    return streamOnce(step, recovered, rewritten = recovered, cur)
                 }
                 // 瞬态梯度重试：429/5xx/网络瞬断按指数退避再来（最多 3 次）；
                 // 已发出任何内容一律不重试（防半截内容与重试重复）。
                 val decision = LlmRetryPolicy.classify(e, sawRoundContent, retries)
                 if (decision is LlmRetryPolicy.Decision.Retry) {
                     retries++
+                    prepared = null
                     val reason = LlmRetryPolicy.reasonOf(e)
                     if (ProbeGate.ON) MineLog.w("MineChat", "[重试] step=$step 第 $retries/${LlmRetryPolicy.MAX_RETRIES} 次（$reason），${decision.delayMs}ms 后重试")
                     // 重试是事实、不是内部细节：上报内核，UI 在转圈旁显次数与原因（本轮相位不动，仍是等首字）
@@ -130,8 +136,8 @@ class ChatAgentPorts(
         step: Int,
         messages: List<PromptMessage>,
         rewritten: List<PromptMessage>?,
+        cur: ResolvedTurn,
     ): AgentStepResult {
-        val cur = resolveTurn() // 每步现取——中途改模型/配置/工具这一步就生效
         // 步边界换模标记：与上一步模型不同 → 上报（首步是回合基线，不上报）
         val prevModel = lastModelId
         if (prevModel != null && prevModel != cur.model.id) {

@@ -59,7 +59,7 @@ class WorkEnvToolContext(
     }
 
     // sessionId = 本次工具调用的会话身份（ToolCallContext.sessionId）；空 = 回退全局选中（直调/测试）
-    suspend fun resolveRoot(sessionId: String?): Root {
+    suspend fun resolveRoot(sessionId: String?, runtimeConfig: com.mine.minechat.core.model.SessionConfig? = null): Root {
         if (!sessionId.isNullOrBlank() && sessionRepo.getById(sessionId) == null) {
             return Root.Err(err("执行会话已失效。"))
         }
@@ -68,16 +68,17 @@ class WorkEnvToolContext(
             selection,
             sessionRepo,
             assistantRepo,
+            runtimeConfig,
         )
             ?: return Root.Err(err("当前未选中助手，无法操作工作环境。"))
         val workenvId = runtime.config.workenvId
         if (workenvId.isBlank()) {
-            return Root.Err(err("当前会话未绑定工作环境，请在会话工具设置的「本地工具」中绑定。"))
+            return Root.Err(err("当前运行未绑定工作区，请在「绑定」页选择。"))
         }
         val env = engine.store.getById(workenvId)
-            ?: return Root.Err(err("绑定的工作环境已删除，请在会话工具设置中重新绑定。"))
+            ?: return Root.Err(err("绑定的工作环境已删除，请在「绑定」页重新绑定。"))
         val roots = engine.roots(workenvId)
-            ?: return Root.Err(err("绑定的工作环境已删除，请在会话工具设置中重新绑定。"))
+            ?: return Root.Err(err("绑定的工作环境已删除，请在「绑定」页重新选择。"))
         val cwd = runtime.config.workspaceCwd
         val cwdFile = roots.paths.directory(cwd)?.second
         val environment = roots.permissionEnvironment(workenvId).copy(bindingId = runtime.config.workspaceBindingId)
@@ -85,7 +86,7 @@ class WorkEnvToolContext(
     }
 
     suspend fun resolveRoot(call: ToolCallContext, shell: Boolean = false): Root {
-        val root = resolveRoot(call.sessionId)
+        val root = resolveRoot(call.sessionId, call.runtimeConfig)
         if (root !is Root.Ok) return root
         val environment = root.environment
         val pinned = call.workspaceConfig
@@ -129,7 +130,7 @@ class WorkEnvToolContext(
     }
 
     companion object {
-        private const val INVALID_CWD = "工作目录已失效，请在会话工具设置中重新选择。"
+        private const val INVALID_CWD = "工作目录已失效，请在「绑定」页重新选择。"
         private val WRITE_TOOLS = setOf("workenv_write_file", "workenv_edit_file", "workenv_delete_file", "workenv_move_file")
         fun err(message: String) = ToolResultContent("❌ $message", isError = true)
         fun ok(message: String) = ToolResultContent("✅ $message")

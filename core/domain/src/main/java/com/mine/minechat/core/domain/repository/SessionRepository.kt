@@ -1,5 +1,7 @@
 package com.mine.minechat.core.domain.repository
 
+import com.mine.minechat.core.model.AgentConfigBaseline
+import com.mine.minechat.core.model.AgentConfigSource
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.SessionConfig
 import kotlinx.coroutines.flow.Flow
@@ -38,6 +40,18 @@ interface SessionRepository {
 
     // 新增或更新（按 id 覆盖）
     suspend fun upsert(session: ChatSession)
+
+    suspend fun createSession(session: ChatSession, initialize: (SessionConfig) -> SessionConfig): ChatSession {
+        val config = initialize(session.config ?: SessionConfig())
+        val created = session.copy(config = config)
+        upsert(created)
+        return created
+    }
+
+    /** 新会话的出生配置由独立来源提供，parentSessionId 仍负责谱系。 */
+    suspend fun createWithBaseline(session: ChatSession, baseline: AgentConfigBaseline, origin: AgentConfigSource) {
+        upsert(session.copy(config = baseline.values, modelId = baseline.values.chatModelId.ifBlank { null }))
+    }
 
     // 就地改会话 config 快照（读-改-写一跳；会话不存在静默跳过；同值不落库）
     suspend fun updateConfig(sessionId: String, transform: (SessionConfig?) -> SessionConfig)

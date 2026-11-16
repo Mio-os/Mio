@@ -1,6 +1,5 @@
 package com.mine.minechat.core.agent.orchestrate
 
-import com.mine.minechat.core.agent.runtime.resolveModelId
 import com.mine.minechat.core.domain.prompt.macro.MacroContext
 import com.mine.minechat.core.domain.prompt.pipeline.PromptRouteResolver
 import com.mine.minechat.core.domain.repository.MessageRepository
@@ -47,9 +46,9 @@ class ContextBudgetImpl(
         // #47 零引用：四件全读会话快照，缺快照才回退助手一次。
         // 会话行不在 = 刚被删除（删除与发送赛跑）：静默不压，让发送链的墓碑门卫收尾。
         val session = sessionRepo.getById(sessionId) ?: return BudgetOutcome.Skipped(null)
-        val sessionConfig = PromptRouteResolver.effectiveConfig(session.config, assistant)
+        val sessionConfig = com.mine.minechat.core.domain.session.AgentConfigResolver.forSession(session, assistant)
         // 分母的模型行走与发送链路同一个解析序（会话模型优先，见 GenerationScope.kt）；压缩无无头覆盖 ⇒ scope = null。
-        val chatModelId = resolveModelId(scope = null, sessionModelId = session.modelId, assistant = assistant)
+        val chatModelId = sessionConfig.chatModelId
         val config = CompressConfig(
             modelId = TaskModelResolver.compressModelId(sessionConfig),
             // 分母 = 聊天模型的窗口（不是压缩模型的，二者常差十倍）；未手填按默认 262000，模型行缺失 ⇒ 0 ⇒ decide 拦下

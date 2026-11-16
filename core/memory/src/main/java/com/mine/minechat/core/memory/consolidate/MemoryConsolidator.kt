@@ -20,7 +20,7 @@ import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.model.AutomationTask
 import kotlinx.coroutines.flow.first
 import com.mine.minechat.core.model.MemoryScope
-import com.mine.minechat.core.model.SessionConfig
+import com.mine.minechat.core.domain.session.AgentConfigResolver
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -85,20 +85,17 @@ internal class MemoryConsolidator(
         }.getOrElse { return@withScopeLock failedRun(scope, started, "读取会话数据失败：${it.message}") }
         if (pending.isEmpty()) return@withScopeLock skippedRun(scope, started, "无待整理内容")
 
-        val modelId = recipe?.modelId?.takeIf { it.isNotBlank() }
-            ?: if (forceAssistantModel) assistant.modelId else session.modelId ?: assistant.modelId
-        // MEMORY 会话 = 被派发的主聊天：配置继承源会话，preset 钉记忆预设、工具组默认只勾记忆组
-        val base = session.config ?: SessionConfig.of(assistant)
+        val base = AgentConfigResolver.forSession(session, assistant)
+        val modelId = recipe?.modelId ?: if (forceAssistantModel) assistant.modelId else base.chatModelId
+        if (recipe != null && modelId.isBlank()) return@withScopeLock failedRun(scope, started, "未绑定可用的沉淀模型。")
         val memorySessionId = createMemorySession(
             sessionRepo = sessionRepo,
             assistantId = assistant.id,
             parentSessionId = sessionId,
             depth = 1,
             modelId = modelId,
-            config = base.copy(
-                presetId = recipe?.presetId ?: MEMORY_PRESET_ID,
-                localTools = recipe?.toolGroups ?: listOf(MEMORY_TOOL_ID),
-            ),
+            config = base.copy(presetId = MEMORY_PRESET_ID, localTools = listOf(MEMORY_TOOL_ID)),
+            recipe = recipe,
         )
         // 真 fork：待整理窗口按原结构拷进子会话（用户轮/助手轮/图片/工具过程全保真，非文本转述）
         runCatching { forkRepo.forkWindow(sessionId, memorySessionId, pending.map { it.id }) }
