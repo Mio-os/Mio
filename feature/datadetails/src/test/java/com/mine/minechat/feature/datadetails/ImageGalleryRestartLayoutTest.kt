@@ -8,8 +8,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -35,6 +38,7 @@ import com.mine.minechat.core.domain.repository.MediaImageInfo
 import com.mine.minechat.core.domain.repository.MediaRepository
 import com.mine.minechat.core.repository.di.repositoryModule
 import com.mine.minechat.feature.datadetails.navigation.DataDetailsRoute
+import com.mine.minechat.feature.datadetails.navigation.GalleryImagePreviewRoute
 import com.mine.minechat.feature.datadetails.navigation.ImageGalleryRoute
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -117,7 +121,7 @@ class ImageGalleryRestartLayoutTest {
     }
 
     @Test
-    fun decodedThumbnailUsesTheSameBoundsAsTheLoadingPlaceholder() {
+    fun decodedThumbnailKeepsItsBoundsAndSharesThePreviewTitle() {
         withRepository { media ->
             val title = runBlocking { media.imageInfo(importPortrait(media)).title }
             val startLoading = CompletableDeferred<Unit>()
@@ -135,6 +139,14 @@ class ImageGalleryRestartLayoutTest {
             assertEquals(placeholder, loaded)
             compose.onNode(hasClickAction() and hasText(title)).performClick()
             compose.runOnIdle { assertTrue(decoded.single().thumbnail != null) }
+            compose.onNodeWithText(title).assertExists()
+            val label = context.getString(com.mine.minechat.core.mediaview.R.string.media_original_filename, PortraitName)
+            val originalName = compose.onNodeWithText(label, useUnmergedTree = true)
+            originalName.assertDoesNotExist()
+            compose.onNodeWithText("图片信息").performClick()
+            originalName.assertExists()
+            compose.onNodeWithText("收起信息").performClick()
+            originalName.assertDoesNotExist()
         }
     }
 
@@ -169,6 +181,7 @@ class ImageGalleryRestartLayoutTest {
             override suspend fun imageInfo(reference: String): MediaImageInfo = loadInfo(reference)
         }
         compose.setContent {
+            var preview by remember { mutableStateOf<GalleryImagePreviewSnapshot?>(null) }
             MineChatTheme {
                 NavDisplay(
                     backStack = stack,
@@ -181,7 +194,14 @@ class ImageGalleryRestartLayoutTest {
                         }
                         entry<ImageGalleryRoute> {
                             val viewModel = remember { ImageGalleryViewModel(galleryRepository) }
-                            ImageGalleryScreen({ stack.removeLastOrNull() }, onImageClick, viewModel = viewModel)
+                            ImageGalleryScreen({ stack.removeLastOrNull() }, {
+                                onImageClick(it)
+                                preview = it
+                                stack.add(GalleryImagePreviewRoute(it.reference))
+                            }, viewModel = viewModel)
+                        }
+                        entry<GalleryImagePreviewRoute> { route ->
+                            GalleryImagePreviewScreen(route.reference, preview, { stack.removeLastOrNull() }, repository)
                         }
                     },
                 )

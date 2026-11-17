@@ -55,6 +55,7 @@ data class MediaImageInfo(
     val hasCloudObject: Boolean = false,
     val sourceUrl: String? = null,
     val deleted: Boolean = false,
+    val originalFileName: String? = null,
 ) {
     val size: MediaImageSize? get() = MediaImageSize.from(width, height)
     val aspectRatio: Float? get() = size?.aspectRatio

@@ -90,6 +90,7 @@ private fun PreviewDetails(info: MediaImageInfo?, link: MediaLink?) {
     val unknown = stringResource(R.string.media_unknown)
     SelectionContainer {
         Column(Modifier.heightIn(max = PreviewDetailsHeight).verticalScroll(rememberScrollState())) {
+            info?.originalFileName?.let { Text(stringResource(R.string.media_original_filename, it)) }
             Text(stringResource(R.string.media_hash, info?.sha256 ?: unknown))
             val time = info?.time
             val timeKind = info?.timeKind

@@ -111,10 +111,11 @@ internal class MediaImageLibrary(
         val remote = remoteReference(reference, local)
         val details = ownership.describe(reference, local, remote != null)
         val lease = remote?.let(cloudMetadata::get)
-        if (lease == null) details else details.copy(
+        val info = if (lease == null) details else details.copy(
             sha256 = details.sha256 ?: lease.hash, sizeBytes = details.sizeBytes ?: lease.size,
             mime = details.mime ?: lease.mime,
         )
+        ownership.applyDisplayName(reference, info)
     }
 
     fun imageLink(reference: String) = combine(linkRevision, fileRevision) { _, _ ->

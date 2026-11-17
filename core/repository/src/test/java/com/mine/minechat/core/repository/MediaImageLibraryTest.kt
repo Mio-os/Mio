@@ -58,7 +58,8 @@ class MediaImageLibraryTest {
         val entry = library.images().first().single()
         assertEquals(old.reference, entry.reference)
         assertEquals(MediaImageSize(90, 160), entry.size)
-        assertEquals(entry.size, library.imageInfo(uri(file)).size)
+        val info = library.imageInfo(uri(file))
+        assertEquals(entry.size to "legacy.jpg", info.size to info.title)
         assertTrue(file.delete())
         val reopened = test.library()
         assertEquals(mapOf(old.reference to entry.size, uri(file) to entry.size),
@@ -89,12 +90,12 @@ class MediaImageLibraryTest {
 
     @Test fun duplicateImportsKeepOneOriginalAndTheFirstName() = runBlocking {
         val library = fixture().library()
-        val one = library.importImage(bytes(), "原图.gif")
+        val one = library.importImage(bytes(), "原图.jpg")
         val two = library.importImage(bytes(), "另一个名字.gif")
         assertTrue(one.startsWith(LibraryImageReferencePrefix))
         assertEquals(one, two)
         assertEquals(listOf(one), library.images().first().map { it.reference })
-        assertEquals("原图.gif", library.imageInfo(one).title)
+        assertEquals("原图.jpg" to "${expectedStem(one)}.gif", library.imageInfo(one).let { it.originalFileName to it.title })
         assertArrayEquals(Gif, library.saveLocal(one).readBytes())
     }
 
@@ -160,7 +161,7 @@ class MediaImageLibraryTest {
         assertTrue(test.library().images().first().isEmpty())
         val library = test.library()
         val reference = library.register(url)
-        assertTrue(reference.startsWith(LibraryImageReferencePrefix))
+        assertEquals("${expectedStem(reference)}.gif", library.imageInfo(url).title)
         assertFalse(draft.exists())
         assertEquals(reference, library.register(url))
         assertArrayEquals(Gif, library.saveLocal(url).readBytes())
@@ -238,7 +239,8 @@ class MediaImageLibraryTest {
         val restored = fixture()
         test.upload.copyRecursively(restored.upload, overwrite = true)
         assertArrayEquals(Gif, restored.library().saveLocal(reference).readBytes())
-        assertEquals("依旧可读.gif", restored.library().imageInfo(reference).title)
+        val info = restored.library().imageInfo(reference)
+        assertEquals("依旧可读.gif" to "${expectedStem(reference)}.gif", info.originalFileName to info.title)
     }
 
     @Test fun failedImportNeverPublishesAndBatchDeleteChangesOnlySelectedEntries() = runBlocking {
@@ -290,6 +292,7 @@ class MediaImageLibraryTest {
     }
 
     private companion object {
+        fun expectedStem(reference: String) = "image_${reference.substringAfterLast('/').replace("-", "").take(12)}"
         val Gif: ByteArray = Base64.getDecoder().decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
         const val Cloud = "minechat-media://v1/old-storage/old-asset"
         fun bytes(data: ByteArray = Gif) = ImageBytes { it.write(data) }

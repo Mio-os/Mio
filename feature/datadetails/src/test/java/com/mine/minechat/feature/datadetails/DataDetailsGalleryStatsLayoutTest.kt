@@ -28,6 +28,7 @@ import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.repository.di.repositoryModule
 import com.mine.minechat.feature.datadetails.navigation.DataDetailsRoute
 import com.mine.minechat.feature.datadetails.navigation.ImageGalleryRoute
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -69,16 +70,20 @@ class DataDetailsGalleryStatsLayoutTest {
             assertImageRow(3, imageBytes)
 
             openGallery()
-            val addedBytes = runBlocking { importImage(media, 4).second }
-            waitForText("image-4.gif")
+            val (addedName, addedBytes) = runBlocking {
+                val (reference, bytes) = importImage(media, 4)
+                media.imageInfo(reference).title to bytes
+            }
+            waitForText(addedName)
             compose.runOnIdle { stack.removeLastOrNull() }
             assertImageRow(4, imageBytes + addedBytes)
 
             openGallery()
             compose.onNodeWithText("选择").performClick()
-            for (number in 1..4) {
-                waitForText("image-$number.gif")
-                compose.onNodeWithText("image-$number.gif").performClick()
+            val imageNames = runBlocking { media.images().first().map { media.imageInfo(it.reference).title } }
+            for (name in imageNames) {
+                waitForText(name)
+                compose.onNodeWithText(name).performClick()
             }
             compose.onNodeWithContentDescription("删除 4 张图片").performClick()
             waitForText("删除")

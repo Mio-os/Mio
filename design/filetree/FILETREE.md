@@ -2263,7 +2263,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── MediaImagePreviewDialog.kt · 图库和聊天共用的全屏预览内容、底部操作与独立弹窗。
 │   │       │   ├── MediaImageState.kt · 统一的本机与云端图片解析及隔离加载器。
 │   │       │   ├── MediaImageThumbnail.kt · 共享缩略图、图片比例和预览首帧。
-│   │       │   ├── MediaPreviewPanel.kt · 全宽遮罩、模糊图像背景和图片详情。
+│   │       │   ├── MediaPreviewPanel.kt · 全宽遮罩、模糊图像背景、共享标题和展开后的原文件名等详情。
 │   │       │   ├── MediaFileButton.kt · 系统文件选择器和原图及 Base64 流式写入。
 │   │       │   ├── MediaBase64Page.kt · Base64 分段预览。
 │   │       │   └── ZoomablePreviewImage.kt · 全屏等比预览、拖动和缩放。
@@ -2350,8 +2350,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── R2MediaStore.kt · 直连 R2 的对象键、存在性检查及读取签名。
 │   │       ├── MediaRepositoryImpl.kt · 存储接入、凭据和媒体仓库装配。
 │   │       ├── MediaImageLibrary.kt · 图库、宽高批量读取、原件读写及云端链接维护。
-│   │       ├── MediaImageCatalog.kt · 备份目录内的图库记录、原始宽高、旧引用别名和删除标记。
-│   │       ├── MediaImageOwnership.kt · 图库登记、旧图尺寸回填、导入去重、待发转正、删除与本机占用统计。
+│   │       ├── MediaImageCatalog.kt · 备份目录内的图库记录、命名规则标记、原始宽高、旧引用别名和删除标记。
+│   │       ├── MediaImageOwnership.kt · 图库登记、新图统一显示名、旧图尺寸回填、导入去重、待发转正、删除与本机占用统计。
 │   │       ├── MediaOutboundLinks.kt · 按存储作用域复用有效出站链接并在对象缺失时重建。
 │   │       ├── MediaOriginalFiles.kt · 本机原件、原始宽高及 EXIF 方向读取、历史云图索引。
 │   │       ├── MediaCloudObjects.kt · 网关及 R2 的云端原件与出站副本操作。

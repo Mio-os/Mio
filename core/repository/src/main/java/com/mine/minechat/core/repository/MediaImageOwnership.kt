@@ -1,6 +1,7 @@
 package com.mine.minechat.core.repository
 
 import android.content.Context
+import android.webkit.MimeTypeMap
 import com.mine.minechat.core.database.dao.MessagePartDao
 import com.mine.minechat.core.domain.attachment.ImageBytes
 import com.mine.minechat.core.domain.repository.AttachmentRepository
@@ -50,8 +51,8 @@ internal class MediaImageOwnership(
         if (migrated) return@withLock
         val entries = parts.observeImageReferences().first().map { MediaImageEntry(it.reference, it.firstSeen) }
         // Register all message aliases before scanning the loose files, so cloud mappings survive session removal.
-        entries.forEach(::adopt)
-        originals.gallery(emptyList()).forEach(::adopt)
+        entries.forEach { adopt(it) }
+        originals.gallery(emptyList()).forEach { adopt(it) }
         for (image in catalog.all()) {
             if (image.size != null) continue
             val size = file(image)?.let(originals::readSize) ?: continue
@@ -77,7 +78,7 @@ internal class MediaImageOwnership(
     }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
     suspend fun import(image: ImageBytes, name: String?): CatalogImage = writes.withLock {
-        registerFile(originals.store(image, limitForRelay = false), name = name)
+        registerFile(originals.store(image, limitForRelay = false), name = name, useImageIdForTitle = true)
     }
 
     suspend fun register(reference: String): String = writes.withLock {
@@ -89,12 +90,13 @@ internal class MediaImageOwnership(
         ) {
             val file = originals.store(ImageBytes { output -> local.inputStream().use { it.copyTo(output) } },
                 limitForRelay = false)
-            val displayName = if (local.name.startsWith("camera_")) local.name else local.name.substringAfter('_')
-            val entry = registerFile(file, aliases = setOf(catalog.alias(reference)), name = displayName)
+            val originalName = local.name.takeUnless { it.startsWith("camera_") }?.substringAfter('_')
+            val entry = registerFile(file, aliases = setOf(catalog.alias(reference)), name = originalName,
+                useImageIdForTitle = true)
             local.delete()
             return@withLock entry.reference
         }
-        adopt(MediaImageEntry(reference))?.reference ?: reference
+        adopt(MediaImageEntry(reference), useImageIdForTitle = true)?.reference ?: reference
     }
 
     suspend fun delete(references: Set<String>): Int = writes.withLock {
@@ -141,7 +143,20 @@ internal class MediaImageOwnership(
                 catalog.put(latest.copy(size = size))
             }
         }
-        return if (image?.name == null) info else info.copy(title = image.name)
+        return if (image?.name == null || image.useImageIdForTitle) info else info.copy(title = image.name)
+    }
+
+    fun applyDisplayName(reference: String, info: MediaImageInfo): MediaImageInfo {
+        val image = catalog.find(reference)?.takeIf { it.useImageIdForTitle } ?: return info
+        val extension = when (val mime = info.mime) {
+            "image/jpeg" -> "jpg"
+            else -> mime?.takeIf { it.startsWith("image/") }
+                ?.let(MimeTypeMap.getSingleton()::getExtensionFromMimeType)
+        } ?: image.path?.takeIf { it.startsWith("media/") }
+            ?.substringAfterLast('.', "")?.takeIf(String::isNotEmpty)
+        val stem = "image_${image.id.replace("-", "").take(12)}"
+        val title = extension?.let { "$stem.$it" } ?: stem
+        return info.copy(title = title, originalFileName = image.name)
     }
 
     suspend fun unreferenced(references: Set<String>): Set<String> {
@@ -157,19 +172,19 @@ internal class MediaImageOwnership(
             .map { it.sessionId }.distinct().count()
     }
 
-    private fun adopt(entry: MediaImageEntry): CatalogImage? {
+    private fun adopt(entry: MediaImageEntry, useImageIdForTitle: Boolean = false): CatalogImage? {
         catalog.find(entry.reference)?.let { return it }
         if (entry.reference.startsWith(LibraryImageReferencePrefix)) return null
         val alias = catalog.alias(entry.reference)
         val local = originals.local(entry.reference)
         if (local != null && local.parentFile?.name == AttachmentRepository.ImageDraftDirName) return null
-        if (local != null && catalog.relative(local) != null) return registerFile(local, setOf(alias), time = entry.time)
-        if (entry.reference.startsWith("data:image/")) {
-            val file = decodeInline(entry.reference)
-            if (file != null) return registerFile(file, setOf(alias), time = entry.time)
+        val file = local?.takeIf { catalog.relative(it) != null }
+            ?: entry.reference.takeIf { it.startsWith("data:image/") }?.let(::decodeInline)
+        return if (file == null) {
+            catalog.put(CatalogImage(aliases = setOf(alias), time = entry.time, useImageIdForTitle = useImageIdForTitle))
+        } else {
+            registerFile(file, setOf(alias), time = entry.time, useImageIdForTitle = useImageIdForTitle)
         }
-        // Preserve older remote images and missing local references without downloading at startup.
-        return catalog.put(CatalogImage(aliases = setOf(alias), time = entry.time))
     }
 
     private fun decodeInline(reference: String): File? {
@@ -194,13 +209,15 @@ internal class MediaImageOwnership(
         aliases: Set<String> = emptySet(),
         name: String? = null,
         time: Long? = null,
+        useImageIdForTitle: Boolean = false,
     ): CatalogImage {
         val relative = requireNotNull(catalog.relative(file))
         val owner = catalog.owner(file)?.takeUnless { it.deleted }
         val size = owner?.size ?: originals.readSize(file)
         return if (owner == null) {
-            catalog.put(CatalogImage(path = relative, aliases = aliases, name = name ?: file.name,
-                time = time ?: file.lastModified(), size = size))
+            val originalName = if (useImageIdForTitle) name else name ?: file.name
+            catalog.put(CatalogImage(path = relative, aliases = aliases, name = originalName,
+                time = time ?: file.lastModified(), size = size, useImageIdForTitle = useImageIdForTitle))
         } else {
             catalog.put(owner.copy(aliases = owner.aliases + aliases, name = owner.name ?: name, size = size))
         }

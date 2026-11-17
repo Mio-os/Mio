@@ -22,6 +22,7 @@ internal data class CatalogImage(
     val time: Long? = null,
     val deleted: Boolean = false,
     val size: MediaImageSize? = null,
+    val useImageIdForTitle: Boolean = false,
 ) {
     val reference: String get() = LibraryImageReferencePrefix + id
 }
@@ -67,6 +68,7 @@ internal class MediaImageCatalog(private val upload: File) {
             .put("deleted", image.deleted)
             .put("width", image.size?.width)
             .put("height", image.size?.height)
+        if (image.useImageIdForTitle) json.put("useImageIdForTitle", true)
         val target = File(directory, image.id)
         val temporary = File(directory, "${image.id}.new")
         try {
@@ -116,6 +118,7 @@ internal class MediaImageCatalog(private val upload: File) {
                 time = json.optLong("time").takeIf { it > 0 },
                 deleted = json.optBoolean("deleted"),
                 size = MediaImageSize.from(json.optInt("width"), json.optInt("height")),
+                useImageIdForTitle = json.optBoolean("useImageIdForTitle"),
             ))
         }
         loaded = true
