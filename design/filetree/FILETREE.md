@@ -519,7 +519,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── SettingsThemeCreateScreen.kt · 从名称、种子色、生成方式到创建确认的表单。
 │   │       │   ├── SettingsThemeCreateUiState.kt · 创建草稿、当前种子与提交状态。
 │   │       │   ├── SettingsThemeCreateViewModel.kt · 确认创建时生成明暗色盘，写入成功后通知返回。
-│   │       │   ├── SettingsThemeEditScreen.kt · 公共明暗页签、名称、预览、七区色盘、单槽弹层。
+│   │       │   ├── SettingsThemeEditScreen.kt · 全局主题外观，明暗页签选择色盘草稿、实时预览和取色槽。
 │   │       │   ├── SettingsThemeEditUiState.kt · 编辑草稿、明暗页签、目标色槽及提交状态。
 │   │       │   ├── SettingsThemeEditViewModel.kt · 读取已存色盘、改单槽与提交编辑结果。
 │   │       │   ├── component/      · 设置页私有子组件
@@ -551,7 +551,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── PreferenceVisualGroups.kt · 偏好·外观页三分区气泡（VisualThemeGroup/VisualFontGroup/VisualEffectGroup internal + ValuePill 值胶囊 + fontGroupDisplayName/fontWeightLabelRes；字体组整组仅落盘未接线）
 │   │       │   │   ├── PreferenceChatGroups.kt · 偏好·聊天页三分区气泡（ChatRenderGroup 渲染五门 / ChatDisplayGroup 展示六项〔助手头像 = AssistantHeaderChip 二选一〕/ ChatBehaviorGroup 行为三开关 internal；行为三项仅落盘未接线）
 │   │       │   │   ├── ThemePresetSection.kt · 主题配置页预设主题区块（小标题 + 圆角容器内的预设按钮网格；@Preview）
-│   │       │   │   ├── CustomThemeSection.kt · 自定义主题公共卡片，包含选中底色、固定四色圆块及三个点击区域。
+│   │       │   │   ├── CustomThemeSection.kt · 自定义主题公共卡片，固定四色圆块、选中底色和三点删除菜单。
 │   │       │   │   ├── ThemeListColors.kt · 选中卡明度、撞色内描边及选中勾对比度计算。
 │   │       │   │   └── PreferencePlaceholder.kt · 偏好占位（SettingsPage/SettingsLayout 已上提 designsystem）
 │   │       │   ├── navigation/SettingsRoute.kt · 设置路由，主题创建带色数，编辑带主题 ID。
@@ -562,9 +562,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │           ├── ChatRenderPreferencesLayoutTest.kt · 本地 Compose 验证聊天渲染设置的开关集合。
 │   │           ├── SettingsViewModelTest.kt · 设置模型的主题删除、选中与字体组管理。
 │   │           ├── SettingsThemeCreateScreenLayoutTest.kt · 一、二、三色创建表单布局冒烟。
-│   │           ├── SettingsThemeConfigScreenLayoutTest.kt · 主题配置布局、导航条目配色快照、选中尺寸和点击语义。
+│   │           ├── SettingsThemeConfigScreenLayoutTest.kt · 主题配置布局、配色快照、选中尺寸及单项删除菜单。
 │   │           ├── SettingsThemeCreateViewModelTest.kt · 生成规格、风格和提交重试回归。
-│   │           ├── SettingsThemeEditScreenLayoutTest.kt · 明暗和主题缺失布局冒烟。
+│   │           ├── SettingsThemeEditScreenLayoutTest.kt · 全局明暗与对侧草稿的布局、色盘样本和主题缺失状态。
 │   │           ├── SettingsThemeEditViewModelTest.kt · 原色读取、单槽隔离、取消、提交与失败。
 │   │           ├── ThemePaletteGroupsTest.kt · 七区 48 槽覆盖及 HEX 转换。
 │   │           └── ThemeListColorsTest.kt · 明度步幅、撞色阈值、透明合成和黑白勾。

@@ -11,18 +11,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.component.AppPopoverState
+import com.mine.minechat.core.designsystem.component.rememberAppPopoverState
 import com.mine.minechat.core.designsystem.theme.LocalDarkMode
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
@@ -34,6 +39,7 @@ import com.mine.minechat.core.model.ThemeColorMode
 import com.mine.minechat.core.model.ThemeSettings
 import com.mine.minechat.core.model.newCustomThemeTemplate
 import com.mine.minechat.feature.settings.component.CustomThemeList
+import com.mine.minechat.feature.settings.component.CustomThemeMoreMenu
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -99,6 +105,32 @@ class SettingsThemeConfigScreenLayoutTest {
             }
         }
         compose.waitForIdle()
+    }
+
+    @Test
+    fun `三点菜单展开后只有删除且尚未请求确认`() {
+        lateinit var menu: AppPopoverState
+        var deleteRequests = 0
+        compose.setContent {
+            MineChatTheme {
+                menu = rememberAppPopoverState(initiallyExpanded = true)
+                CustomThemeMoreMenu(onDelete = { deleteRequests++ }, menu = menu)
+            }
+        }
+
+        val resources = RuntimeEnvironment.getApplication().resources
+        val delete = resources.getString(DesignR.string.common_delete)
+        val menuPopup = isPopup() and hasAnyDescendant(hasText(delete))
+        val menuActions = compose.onAllNodes(hasAnyAncestor(menuPopup) and hasClickAction())
+        menuActions.assertCountEquals(1)
+        menuActions[0].assert(hasText(delete))
+        compose.onNodeWithText(resources.getString(R.string.settings_theme_delete_title)).assertDoesNotExist()
+
+        compose.runOnIdle {
+            assertEquals(0, deleteRequests)
+            menu.dismiss()
+        }
+        compose.onNodeWithText(delete).assertDoesNotExist()
     }
 
     @Test

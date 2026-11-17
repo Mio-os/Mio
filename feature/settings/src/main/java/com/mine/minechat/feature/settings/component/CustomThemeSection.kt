@@ -12,11 +12,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,8 +36,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.PopupProperties
+import com.mine.minechat.core.designsystem.component.AppPopover
+import com.mine.minechat.core.designsystem.component.AppPopoverState
 import com.mine.minechat.core.designsystem.component.EmptyStateHint
 import com.mine.minechat.core.designsystem.component.EntityCard
+import com.mine.minechat.core.designsystem.component.rememberAppPopoverState
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.LocalDarkMode
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -44,6 +52,7 @@ import com.mine.minechat.core.model.CustomTheme
 import com.mine.minechat.core.model.ThemeColorMode
 import com.mine.minechat.core.model.newCustomThemeTemplate
 import com.mine.minechat.feature.settings.R
+import com.mine.minechat.core.designsystem.R as DesignR
 
 // 自定义主题列表项四象限色块圆尺寸
 private val CustomSwatchSize = 40.dp
@@ -97,24 +106,55 @@ internal fun CustomThemeList(
         pageScheme.copy(surfaceBright = selectedThemeCardColor(pageScheme.surfaceBright, dark))
     }
     customThemes.forEach { theme ->
-        val title = theme.name.ifEmpty { stringResource(R.string.settings_unnamed_theme) }
-        val selected = selectedThemeId == theme.id
-        val cardScheme = if (selected) selectedScheme else pageScheme
-        val cardBackground = cardScheme.surfaceBright.compositeOver(pageScheme.surfaceContainer)
-        MaterialTheme(colorScheme = cardScheme) {
-            EntityCard(
-                title = title,
-                onClick = { onEditClick(theme.id) },
-                leading = {
-                    CustomThemeSwatch(
-                        theme = theme,
-                        cardBackground = cardBackground,
-                        description = stringResource(R.string.settings_apply_custom_theme, title),
-                        selected = selected,
-                        onSelect = { onThemeSelect(theme.id) },
-                    )
+        key(theme.id) {
+            val title = theme.name.ifEmpty { stringResource(R.string.settings_unnamed_theme) }
+            val selected = selectedThemeId == theme.id
+            val cardScheme = if (selected) selectedScheme else pageScheme
+            val cardBackground = cardScheme.surfaceBright.compositeOver(pageScheme.surfaceContainer)
+            MaterialTheme(colorScheme = cardScheme) {
+                EntityCard(
+                    title = title,
+                    onClick = { onEditClick(theme.id) },
+                    leading = {
+                        CustomThemeSwatch(
+                            theme = theme,
+                            cardBackground = cardBackground,
+                            description = stringResource(R.string.settings_apply_custom_theme, title),
+                            selected = selected,
+                            onSelect = { onThemeSelect(theme.id) },
+                        )
+                    },
+                    trailing = { CustomThemeMoreMenu(onDelete = { onDeleteRequest(theme) }) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CustomThemeMoreMenu(
+    onDelete: () -> Unit,
+    menu: AppPopoverState = rememberAppPopoverState(),
+) {
+    AppPopover(state = menu) {
+        IconButton(onClick = menu::toggle) {
+            Icon(AppIcons.More_Vertical, contentDescription = stringResource(DesignR.string.common_more))
+        }
+        DropdownMenu(
+            expanded = menu.expanded,
+            onDismissRequest = menu::dismiss,
+            properties = PopupProperties(
+                focusable = false,
+                dismissOnBackPress = false,
+                dismissOnClickOutside = false,
+            ),
+        ) {
+            DropdownMenuItem(
+                text = { Text(stringResource(DesignR.string.common_delete), color = MaterialTheme.textColors.danger) },
+                onClick = {
+                    menu.dismiss()
+                    onDelete()
                 },
-                onMore = { onDeleteRequest(theme) },
             )
         }
     }

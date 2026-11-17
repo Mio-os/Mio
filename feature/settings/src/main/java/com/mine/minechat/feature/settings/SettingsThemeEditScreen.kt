@@ -77,25 +77,23 @@ internal fun SettingsThemeEditScreenContent(
         }
         return
     }
-    MineChatTheme(darkTheme = state.page == ThemePalettePage.Dark) {
-        SettingsTabsPage(
-            title = title,
-            onBack = onBack,
-            tabs = listOf(stringResource(R.string.settings_theme_light), stringResource(R.string.settings_theme_dark)),
-            selectedTab = state.page.ordinal,
-            onTabSelect = { onPageSelect(ThemePalettePage.entries[it]) },
-            topBarActions = {
-                TextButton(onClick = onSave, enabled = state.canSave) {
-                    Text(stringResource(R.string.settings_theme_save))
-                }
-            },
-        ) { page ->
-            val palettePage = ThemePalettePage.entries[page]
-            ThemePalettePageContent(state, draft, palettePage, onNameChange) { onColorOpen(palettePage, it) }
-        }
-        state.colorTarget?.let { target ->
-            ThemeSlotColorSheet(target, target.page.colors(draft)[target.slot.argbIndex], onColorDismiss, onColorApply)
-        }
+    SettingsTabsPage(
+        title = title,
+        onBack = onBack,
+        tabs = listOf(stringResource(R.string.settings_theme_light), stringResource(R.string.settings_theme_dark)),
+        selectedTab = state.page.ordinal,
+        onTabSelect = { onPageSelect(ThemePalettePage.entries[it]) },
+        topBarActions = {
+            TextButton(onClick = onSave, enabled = state.canSave) {
+                Text(stringResource(R.string.settings_theme_save))
+            }
+        },
+    ) { page ->
+        val palettePage = ThemePalettePage.entries[page]
+        ThemePalettePageContent(state, draft, palettePage, onNameChange) { onColorOpen(palettePage, it) }
+    }
+    state.colorTarget?.let { target ->
+        ThemeSlotColorSheet(target, target.page.colors(draft)[target.slot.argbIndex], onColorDismiss, onColorApply)
     }
 }
 
@@ -149,7 +147,11 @@ private val ThemeEditError.message: Int
 private fun SettingsThemeEditScreenPreview() {
     val light = androidx.compose.material3.lightColorScheme().toArgbList()
     val dark = androidx.compose.material3.darkColorScheme().toArgbList()
-    SettingsThemeEditScreenContent(
-        state = SettingsThemeEditUiState(draft = CustomTheme(name = "雾港蓝", lightSchemeArgb = light, darkSchemeArgb = dark)),
-    )
+    MineChatTheme {
+        SettingsThemeEditScreenContent(
+            state = SettingsThemeEditUiState(
+                draft = CustomTheme(name = "雾港蓝", lightSchemeArgb = light, darkSchemeArgb = dark),
+            ),
+        )
+    }
 }
