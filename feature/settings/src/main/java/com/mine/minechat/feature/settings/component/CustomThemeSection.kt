@@ -23,6 +23,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -47,6 +50,7 @@ private val CustomSwatchSize = 40.dp
 private val CustomSwatchCheckSize = 16.dp
 private val CustomSwatchSelectedRadius = 10.dp
 private val CustomSwatchNormalRadius = 6.dp
+private val CustomSwatchOutlineWidth = 1.dp
 
 // 自定义主题区块空态提示外边距
 private val SectionHintPadding = 32.dp
@@ -87,35 +91,52 @@ internal fun CustomThemeList(
         )
         return
     }
+    val pageScheme = MaterialTheme.colorScheme
+    val dark = LocalDarkMode.current
+    val selectedScheme = remember(pageScheme, dark) {
+        pageScheme.copy(surfaceBright = selectedThemeCardColor(pageScheme.surfaceBright, dark))
+    }
     customThemes.forEach { theme ->
         val title = theme.name.ifEmpty { stringResource(R.string.settings_unnamed_theme) }
-        EntityCard(
-            title = title,
-            onClick = { onEditClick(theme.id) },
-            leading = {
-                CustomThemeSwatch(
-                    theme = theme,
-                    description = stringResource(R.string.settings_apply_custom_theme, title),
-                    selected = selectedThemeId == theme.id,
-                    onSelect = { onThemeSelect(theme.id) },
-                )
-            },
-            onMore = { onDeleteRequest(theme) },
-        )
+        val selected = selectedThemeId == theme.id
+        val cardScheme = if (selected) selectedScheme else pageScheme
+        val cardBackground = cardScheme.surfaceBright.compositeOver(pageScheme.surfaceContainer)
+        MaterialTheme(colorScheme = cardScheme) {
+            EntityCard(
+                title = title,
+                onClick = { onEditClick(theme.id) },
+                leading = {
+                    CustomThemeSwatch(
+                        theme = theme,
+                        cardBackground = cardBackground,
+                        description = stringResource(R.string.settings_apply_custom_theme, title),
+                        selected = selected,
+                        onSelect = { onThemeSelect(theme.id) },
+                    )
+                },
+                onMore = { onDeleteRequest(theme) },
+            )
+        }
     }
 }
 
 @Composable
 private fun CustomThemeSwatch(
     theme: CustomTheme,
+    cardBackground: Color,
     description: String,
     selected: Boolean,
     onSelect: () -> Unit,
 ) {
     val dark = LocalDarkMode.current
     val scheme = remember(theme, dark) { theme.frozenColorScheme(dark) }
-    val placeholder = MaterialTheme.colorScheme.surfaceContainerHigh
-    val activeColor = MaterialTheme.colorScheme.primary
+    val base = scheme?.primaryContainer ?: MaterialTheme.colorScheme.surfaceContainerHigh
+    val right = scheme?.secondaryContainer
+    val bottomRight = scheme?.tertiaryContainer
+    val center = scheme?.primary ?: MaterialTheme.colorScheme.primary
+    val decoration = remember(cardBackground, base, right, bottomRight, center, selected) {
+        themeSwatchDecoration(cardBackground, base, right, bottomRight, center, selected)
+    }
     Box(
         modifier = Modifier
             .size(CustomSwatchSize)
@@ -125,32 +146,37 @@ private fun CustomThemeSwatch(
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.matchParentSize()) {
-            drawRect(color = scheme?.primaryContainer ?: placeholder)
-            if (scheme != null) {
-                drawRect(
-                    color = scheme.secondaryContainer,
-                    size = size,
-                    topLeft = Offset(x = size.width / 2, y = 0f),
-                )
-                drawRect(
-                    color = scheme.tertiaryContainer,
-                    size = size,
-                    topLeft = Offset(x = size.width / 2, y = size.height / 2),
-                )
-            }
-            drawCircle(
-                color = scheme?.primary ?: activeColor,
-                radius = if (selected) CustomSwatchSelectedRadius.toPx() else CustomSwatchNormalRadius.toPx(),
-            )
+            drawSwatch(base, right, bottomRight, center, selected, decoration.outline)
         }
-        if (selected) {
+        decoration.check?.let { tint ->
             Icon(
                 imageVector = AppIcons.Settings_Check,
                 contentDescription = null,
-                tint = Color.White,
+                tint = tint,
                 modifier = Modifier.size(CustomSwatchCheckSize),
             )
         }
+    }
+}
+
+private fun DrawScope.drawSwatch(
+    base: Color,
+    right: Color?,
+    bottomRight: Color?,
+    center: Color,
+    selected: Boolean,
+    outline: Color?,
+) {
+    drawRect(color = base)
+    right?.let { drawRect(color = it, size = size, topLeft = Offset(x = size.width / 2, y = 0f)) }
+    bottomRight?.let { drawRect(color = it, size = size, topLeft = Offset(x = size.width / 2, y = size.height / 2)) }
+    drawCircle(
+        color = center,
+        radius = if (selected) CustomSwatchSelectedRadius.toPx() else CustomSwatchNormalRadius.toPx(),
+    )
+    outline?.let {
+        val width = CustomSwatchOutlineWidth.toPx()
+        drawCircle(color = it, radius = (size.minDimension - width) / 2, style = Stroke(width))
     }
 }
 

@@ -1,7 +1,15 @@
 package com.mine.minechat.feature.settings
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsNotSelected
@@ -15,7 +23,12 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.theme.LocalDarkMode
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidColor
+import com.mine.minechat.core.designsystem.theme.textColors
+import com.mine.minechat.core.designsystem.theme.toArgbList
 import com.mine.minechat.core.designsystem.theme.withBakedSchemes
 import com.mine.minechat.core.model.ThemeColorMode
 import com.mine.minechat.core.model.ThemeSettings
@@ -89,23 +102,98 @@ class SettingsThemeConfigScreenLayoutTest {
     }
 
     @Test
+    fun `列表配色随同一条目恢复且新条目重新取色`() {
+        val dark = darkColorScheme(
+            surfaceContainer = Color(0xFF17191C),
+            surfaceBright = Color(0xFF2A2D33),
+            onSurface = Color(0xFFECEEF3),
+        )
+        val light = lightColorScheme(
+            surfaceContainer = Color(0xFFFFF0EC),
+            surfaceBright = Color(0xFFFFFBFF),
+            onSurface = Color(0xFF343136),
+        )
+        val upstreamScheme = mutableStateOf(dark)
+        val upstreamDark = mutableStateOf(true)
+        val entry = mutableStateOf<Int?>(1)
+        var displayedDark = false
+        var displayedColors = emptyList<Color>()
+        compose.setContent {
+            val holder = rememberSaveableStateHolder()
+            CompositionLocalProvider(LocalDarkMode provides upstreamDark.value) {
+                MaterialTheme(colorScheme = upstreamScheme.value) {
+                    entry.value?.let { id ->
+                        holder.SaveableStateProvider(id) {
+                            ThemeConfigPalette {
+                                val mode = LocalDarkMode.current
+                                val colors = listOf(
+                                    solidColor(SchemeColorSlot.SurfaceContainer),
+                                    solidColor(SchemeColorSlot.SurfaceBright),
+                                    MaterialTheme.textColors.primary,
+                                    LocalContentColor.current,
+                                )
+                                SideEffect {
+                                    displayedDark = mode
+                                    displayedColors = colors
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val original = listOf(dark.surfaceContainer, dark.surfaceBright, dark.onSurface, dark.onSurface)
+        val next = listOf(light.surfaceContainer, light.surfaceBright, light.onSurface, light.onSurface)
+        compose.runOnIdle {
+            assertEquals(original, displayedColors)
+            upstreamScheme.value = light
+            upstreamDark.value = false
+        }
+        compose.runOnIdle {
+            assertEquals(original, displayedColors)
+            assertEquals(true, displayedDark)
+            entry.value = null
+        }
+        compose.runOnIdle { entry.value = 1 }
+        compose.runOnIdle {
+            assertEquals(original, displayedColors)
+            assertEquals(true, displayedDark)
+            entry.value = 2
+        }
+        compose.runOnIdle {
+            assertEquals(next, displayedColors)
+            assertEquals(false, displayedDark)
+        }
+    }
+
+    @Test
     fun `左侧选中语义切换且色块卡片及标题尺寸稳定`() {
+        val page = darkColorScheme(surfaceBright = Color(0xFF303030), primary = Color(0xFF121212))
+        val edge = Color(0xFF454545)
+        val swatch = darkColorScheme(
+            primary = Color.White,
+            primaryContainer = edge,
+            secondaryContainer = edge,
+            tertiaryContainer = edge,
+        )
         val first = newCustomThemeTemplate(ThemeColorMode.One)
-            .copy(id = "blue", name = "蓝色主题")
-            .withBakedSchemes()
+            .copy(id = "blue", name = "蓝色主题", darkSchemeArgb = swatch.toArgbList())
         val second = newCustomThemeTemplate(ThemeColorMode.One).copy(id = "legacy", name = "旧主题")
         val themes = listOf(first, second)
         val selectedId = mutableStateOf(first.id)
         compose.setContent {
-            MineChatTheme {
-                Column {
-                    CustomThemeList(
-                        customThemes = themes,
-                        selectedThemeId = selectedId.value,
-                        onThemeSelect = {},
-                        onEditClick = {},
-                        onDeleteRequest = {},
-                    )
+            MineChatTheme(darkTheme = true) {
+                MaterialTheme(colorScheme = page) {
+                    Column {
+                        CustomThemeList(
+                            customThemes = themes,
+                            selectedThemeId = selectedId.value,
+                            onThemeSelect = {},
+                            onEditClick = {},
+                            onDeleteRequest = {},
+                        )
+                    }
                 }
             }
         }

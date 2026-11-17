@@ -510,7 +510,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── PreferenceChatScreen.kt · 偏好·聊天子页（内容渲染五门〔Markdown/公式/正文 HTML/图表 Mermaid/代码块 HTML——后两门 = 富内容 A/B 门，正文 vs 代码块文案区分坑点〕+ 消息展示六项 + 聊天行为三开关，三分区气泡在 component/PreferenceChatGroups.kt，聊天行为三项仅落盘未接线）
 │   │       │   ├── PreferenceGeneralScreen.kt · 偏好·通用子页（启动逻辑单气泡〔已接启动恢复链〕）
 │   │       │   ├── PreferenceDebugScreen.kt · 偏好·调试子页（网络「记录 HTTP 响应体」单气泡〔已接线〕：app 订阅偏好流写 HttpCaptureGate，抓包页响应体采集随之开关，拨动下一条请求生效）
-│   │       │   ├── SettingsThemeConfigScreen.kt · 主题配置页壳：VM 注入 + SettingsPage 骨架分发 + 创建模式弹窗与删除确认宿主 + 动态颜色提示；两块区块 UI 在 component/ThemePresetSection.kt（预设主题网格）与 component/CustomThemeSection.kt（区块头「新建」行 + 自定义主题列表 + 四象限色块圆）；区块空态 = 公共 EmptyStateHint（in-flow 档）
+│   │       │   ├── SettingsThemeConfigScreen.kt · 主题配置页固定进页配色，承载预设、自定义主题、创建与删除确认。
 │   │       │   ├── SettingsFontConfigScreen.kt · 字体配置页：预设字体网格 + 自定义字体列表（选中/编辑/删除/新建）；主体只留骨架，FontPresetSection/CustomFontHeaderRow/CustomFontList 为私有子件，区块空态 = 公共 EmptyStateHint（in-flow 档，私有 CenteredEmptyHint 已铲）
 │   │       │   ├── SettingsFontCreateScreen.kt · 创建/编辑字体页：名称 + 预览 + 英文/中文字体槽（添加按钮选文件）+ 保存；两槽同构选文件 launcher 归一 rememberFontCopyLauncher（ManagedActivityResultLauncher<String, Uri?>）
 │   │       │   ├── FontFileStore.kt · 字体文件复制到私有目录 helper（filesDir/fonts，返回绝对路径）
@@ -549,7 +549,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── PreferenceVisualGroups.kt · 偏好·外观页三分区气泡（VisualThemeGroup/VisualFontGroup/VisualEffectGroup internal + ValuePill 值胶囊 + fontGroupDisplayName/fontWeightLabelRes；字体组整组仅落盘未接线）
 │   │       │   │   ├── PreferenceChatGroups.kt · 偏好·聊天页三分区气泡（ChatRenderGroup 渲染五门 / ChatDisplayGroup 展示六项〔助手头像 = AssistantHeaderChip 二选一〕/ ChatBehaviorGroup 行为三开关 internal；行为三项仅落盘未接线）
 │   │       │   │   ├── ThemePresetSection.kt · 主题配置页预设主题区块（小标题 + 圆角容器内的预设按钮网格；@Preview）
-│   │       │   │   ├── CustomThemeSection.kt · 自定义主题区块。公共卡片的左槽应用、中部编辑、三点删除确认，四色圆块固定尺寸。
+│   │       │   │   ├── CustomThemeSection.kt · 自定义主题公共卡片，包含选中底色、固定四色圆块及三个点击区域。
+│   │       │   │   ├── ThemeListColors.kt · 选中卡明度、撞色内描边及选中勾对比度计算。
 │   │       │   │   └── PreferencePlaceholder.kt · 偏好占位（SettingsPage/SettingsLayout 已上提 designsystem）
 │   │       │   ├── navigation/SettingsRoute.kt · 设置路由，主题创建带色数，编辑带主题 ID。
 │   │       │   └── di/SettingsModule.kt · 注册设置、主题创建、主题编辑 ViewModel。
@@ -559,11 +560,12 @@ MineChat/  (D:\Mine\MineChat)
 │   │           ├── ChatRenderPreferencesLayoutTest.kt · 本地 Compose 验证聊天渲染设置的开关集合。
 │   │           ├── SettingsViewModelTest.kt · 设置模型的主题删除、选中与字体组管理。
 │   │           ├── SettingsThemeCreateScreenLayoutTest.kt · 一、二、三色创建表单布局冒烟。
-│   │           ├── SettingsThemeConfigScreenLayoutTest.kt · 主题列表空态和动态色分支，卡片点击语义及选中尺寸回归。
+│   │           ├── SettingsThemeConfigScreenLayoutTest.kt · 主题配置布局、导航条目配色快照、选中尺寸和点击语义。
 │   │           ├── SettingsThemeCreateViewModelTest.kt · 生成规格、风格和提交重试回归。
 │   │           ├── SettingsThemeEditScreenLayoutTest.kt · 明暗和主题缺失布局冒烟。
 │   │           ├── SettingsThemeEditViewModelTest.kt · 原色读取、单槽隔离、取消、提交与失败。
-│   │           └── ThemePaletteGroupsTest.kt · 七区 48 槽覆盖及 HEX 转换。
+│   │           ├── ThemePaletteGroupsTest.kt · 七区 48 槽覆盖及 HEX 转换。
+│   │           └── ThemeListColorsTest.kt · 明度步幅、撞色阈值、透明合成和黑白勾。
 │   ├── provider/                   · 提供商
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（额外依赖 reorderable 拖拽排序）
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
