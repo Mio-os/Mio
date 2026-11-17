@@ -23,16 +23,65 @@ internal class FollowState(
 
     val isFollowing: Boolean get() = mode == FollowMode.Following
 
+    private val expansions = mutableSetOf<Expansion>()
+    private var projectedOverhangPx = 0f
+    private var detachedForExpansion = false
+
+    var isExpanding by mutableStateOf(false)
+        private set
+
+    fun beginExpansion(overhangPx: Float, currentHeightPx: Int): Expansion? {
+        if (!isFollowing || !overhangPx.isFinite()) return null
+        if (expansions.isEmpty()) projectedOverhangPx = overhangPx
+        return Expansion(currentHeightPx).also {
+            expansions.add(it)
+            isExpanding = true
+        }
+    }
+
+    internal inner class Expansion(private val initialHeightPx: Int) {
+        private var targetHeightPx: Int? = null
+        val isActive: Boolean get() = this in expansions
+
+        // Measure the destination once, before the reveal reports its animated height to the list.
+        fun measure(open: Boolean, fullHeightPx: Int, heightPx: Int) {
+            if (!isActive) return
+            if (open && targetHeightPx == null) {
+                targetHeightPx = fullHeightPx
+                projectedOverhangPx += fullHeightPx - initialHeightPx
+                if (isFollowing && projectedOverhangPx > detachBandPx) {
+                    detachedForExpansion = true
+                    set(FollowMode.Detached, projectedOverhangPx)
+                }
+            }
+            if (heightPx == if (open) fullHeightPx else 0) finish(heightPx)
+        }
+
+        fun finish(heightPx: Int) {
+            if (!expansions.remove(this)) return
+            projectedOverhangPx += heightPx - (targetHeightPx ?: initialHeightPx)
+            isExpanding = expansions.isNotEmpty()
+        }
+    }
+
     // 位置事件：overhang = 末条底边探出锚线多少 px（>0 离底，<0 不满一屏）
-    fun onOverhang(overhangPx: Float) {
+    fun onOverhang(overhangPx: Float, fromUserScroll: Boolean = false) {
         when {
             overhangPx > detachBandPx -> set(FollowMode.Detached, overhangPx)
-            overhangPx <= attachBandPx -> set(FollowMode.Following, overhangPx)
+            overhangPx <= attachBandPx && (!detachedForExpansion || fromUserScroll) -> {
+                detachedForExpansion = false
+                set(FollowMode.Following, overhangPx)
+            }
         }
     }
 
     // 显式回底（发送 / 回底 FAB）：用户要最新，立即复跟
-    fun follow() = set(FollowMode.Following, Float.NaN)
+    fun follow() {
+        expansions.clear()
+        isExpanding = false
+        detachedForExpansion = false
+        set(FollowMode.Following, Float.NaN)
+    }
 
     // 显式脱离（不自动回跟，恢复只靠用户回带/FAB/发送）：
     // ① 恢复到历史中段起步：初始即脱离，之后的增长不把读者拽回底；

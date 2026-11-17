@@ -234,7 +234,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   └── MeshGradientBackground.kt · 动态网格渐变背景（基础色 + 3 光斑漂移）
 │   │       │   ├── message/         · 消息渲染
 │   │       │   │   ├── LoadOlderChip.kt    · 「加载更早消息」浮条（internal）：TopCenter 胶囊（ContainedLoadingIndicator + chat_loading_older 文案 + surfaceVariant）叠列表顶·标题栏下，AnimatedVisibility 仅 loadingOlder 期间淡入；⚠ 走 overlay 不进 LazyColumn item——加 item 会平移全部下标，位置记忆（index+offset）与预取阈值都吃下标；尺寸私有集中文件顶；@Preview
-│   │       │   │   ├── FollowState.kt      · 跟随态机（2026-11-09 正向重写，唯一回答「要不要跟随」的地方）：FollowMode.Following / Detached（Compose 状态，FAB 显隐与程序滚动同一真相源）；判据 = onOverhang（末条底边探出锚线 px，锚线 = 视口底 − 底 contentPadding）——> 24dp（FollowBandDp）脱离、≤ 12dp（AttachBandDp）复跟（滞回防边界抖动；<0 = 不满一屏恒跟随）；谁把 overhang 挪走的归调用方分辨（跟随中增长由钉底效应先补平、不进本机，增长/IME 不误判离底）；follow() 显式复跟（发送 / 回底 FAB）、startDetached() 显式脱离（记忆中段起步 + 读位离底意图〔点开在读、在读别带我走，与 follow() 互为镜像〕）
+│   │       │   │   ├── FollowState.kt      · 跟随态机，使用 24 dp 脱离和 12 dp 复跟。手动展开按目标高度判定越带，保留用户回底意图。
 │   │       │   │   ├── MessageList.kt      · 以消息与正文行定位首帧，装配读位、跟随、正文预热和分页。
 │   │       │   │   ├── MessageListItems.kt · 正序消息与连续正文气泡，按稳定键组合正文行。
 │   │       │   │   ├── MessageListBody.kt · 正向 LazyColumn、贴底首测、视口缓存窗口、触摸与读位通道、回底 FAB。
@@ -260,9 +260,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── AssistantAvatar.kt  · 头像涌动形状钩子（rememberAvatarSurgeShape：生成中 Cookie6Sided 六瓣花边 3s/圈旋转；⚠ 回圆的上屏保证不在本函数而在 MessageHeader 的 key(surging) 节点重建——纯 clip outline 变更不触发重绘）
 │   │       │   │   ├── GeneratingIndicator.kt · 请求等待、节点和重试提示。尾项浮层显隐不占列表高度。
 │   │       │   │   ├── RetryLabel.kt · **重试态文案拼装纯函数**（`retryLabel(attempt, maxAttempts, reason)` = 「正在重试 n/m · 原因」）；delayMs 有意不上屏（静置期间会立刻变成谎话）；颜色/排版归 GeneratingIndicator，本件零 Compose 依赖
-│   │       │   │   ├── ReadingState.kt    · 读位计数：展开中的组件 token 集合；消费者 = 完成折盒延后（D2）+ **跟随脱离**（2026-11-09：isReading 上升沿 ⇒ FollowState.startDetached，读位 = 离底意图）；历史上是跟随系统核心闸门，随指令机器退役后又经读位两律回归（详版 → 全账 §13.4）
+│   │       │   │   ├── ReadingState.kt    · 阅读令牌用于延后完成折盒，需要立即脱离跟随的卡片另行声明。
 │   │       │   │   ├── ListTouchFlag.kt    · 触摸标志：任一指针在内容上按下 → touching=true，全部抬起 → false；纯被动观察（Initial pass、零消费、不与手势打架）；消费方 = MessageListBody 挂列表（扫残差现场闸）+ ReasoningContent 挂思考预览（内层尾钉按下即冻结）；修饰符销毁 finally 复位防粘死
-│   │       │   │   ├── ListAnchor.kt       · 列表交互上报通道：followEpoch() 外层显式滚动世代（内层预览恢复跟尾，外→内唯一通道）+ beginReading/endReading 读位上报 → ReadingState（消费者 = 完成折盒延后 D2 + 跟随脱离〔2026-11-09 读位 = 离底意图〕）；rememberReadingToken 组合层自动成对 + DisposableEffect 兜底；collapseIntent/reportBubbleHeight/heightLanded 已随保底器/脉冲退役；LocalListAnchor 未 provide = null（@Preview / 弹层空转）
+│   │       │   │   ├── ListAnchor.kt       · 在内容卡和消息列表之间传递显式回底世代、阅读令牌和手动展开事件。
 │   │       │   │   ├── MessagePartBlocksRenderer.kt · 思考/正文/附件分组渲染（2026-10-29 自 MessageBubble.kt **纯搬运**，该件加高度上报后 316 行撞 300 硬门）：`MessagePartBlocks` = 分组（remember renderParts）+ 块装箱接线（2026-11-04 DSH 对齐：流式恒不折全直显且 key 保块实例跨追加稳定 / 完成态全收只留最终正文 + 离场块 grace 350ms 缓收 + 取消即结算防悬挂双份 + **二十一拍首帧修复**：流式期 SideEffect 持续跟踪可见键集→完成拍组合期算全量 leavingKeys、盒子首帧 MutableTransitionState 入场、离场块与 inline 原序交叉渲染）+ 弹窗盒头卡懒渲染；**2026-11-08 起新渲染路径 BubbleParts 接管 MessageBubble（本件不再被主路径调用），保留待用户观感确认后统一退役**
 │   │       │   │   ├── RichPerfProbe.kt · **P1 正文构建 / 富内容位图缓存测量仪表**（internal object，2026-10-18 十八拍滚动帧取证族拆除后跨项留用）：埋点 = 段耗时（纳秒入参）/ 事件计数；只写内存环形缓冲、滚动停止时 flush 汇总落盘（MineLog 汇点同步 append 会自造卡顿）；现役消费方 = MarkdownParseCache/MarkdownText（P1 正文构建）+ RichBitmapCache（T17）；滚动期帧间隔采集已随十八拍探针族退役
 │   │       │   │   ├── BodyBuildProbe.kt · **P1 正文构建取证**（internal object，TODO(debug) 结案后删）：`buildAnnotatedString` 的专项账面 = 次数 / 合计 / 最大 + **形状**（节点·span·行内公式的累计与最大——一次 100 节点与一次 5 节点不是同一成本，只报均耗会掩盖）；独立于 RichPerfProbe（后者跨项留用，本类只服务 P1，且前者撞 300 行硬门）；产出即归零（与 flush 同拍）
@@ -278,7 +278,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │       ├── MessagePartBlocks.kt · 连续过程分片合段、工具回显图配对及卡序号映射。
 │   │       │   │       ├── MessageFold.kt     · 块装箱折叠策略（2026-10-17 三拍立项 → 方案.md〔冻结〕；**2026-11-04 DSH turn-process 语义对齐修订**，用户拍板「该删就删」——块数阈值全撤）：纯派生态不落库——**流式态恒不折**（过程块全直显 = DSH 详细档活轮行为）+ **完成态全收只保最终正文**〔= DSH 的 answer：无 tool-call 的最终内容步；无正文不保底，纯链/中断任务照收，气泡只剩盒头卡〕+ 粘性块〔Image/Document/Summary〕永不进盒保序 + 无块数门槛（单思考链也折，唯一免折 = 盒空）；FoldResult 盒/内联/boxAt 插位/三项计数 + foldKey 稳定键（链块取首步身份、流式尾步增长不变）；9 例单测
 │   │       │   │       ├── FoldedBoxCard.kt   · 盒头卡 + 弹窗（块装箱 UI）：一行摘要卡「已收起 N 块 · 思考 a · 工具 b · 正文 c」点击开 Dialog——项头轻渲染、**点开项才组合真内容**（渲染级懒加载，复用 ThinkingBlock/AssistantBodyBubble）；盒头卡走 surface 收口（foldedBox 槽，玻璃闸开 = 真·毛玻璃）；弹窗 = 独立窗口，壳与内部全部噪点颗粒（foldedBoxDialog 槽 + 局部 config 掐 hazeState，**窗口层不采样**——跨窗 haze 采样降级观感错位，ui-rules §3.11 事实注）；弹窗高度动态（`heightIn(max=屏高×0.78)`+Column+verticalScroll；**窗口解耦**：Dialog 窗口恒为封顶高度（透明区不占视觉）+ 圆角卡窗口内自适应——逐帧 ViewRootImpl.relayoutWindow 根治，动态高度观感保留）；头列表弃 Lazy 回收换普通 Column——LazyColumn 有界约束只会撑满 max；PartBlockItem 共享块渲染器（内联/弹窗/grace 离场三处同源）
-│   │       │   │       ├── RevealBox.kt        · 折叠内容高度过渡，可在收起停稳后释放组合并保存可恢复状态。
+│   │       │   │       ├── RevealBox.kt        · 折叠高度动画，向跟随态机提供手动展开的完整测量高度。
 │   │       │   │       ├── TextPart.kt           · 正文块的 Markdown、LaTeX、HTML 与分页参数接线。
 │   │       │   │       ├── NativeSearchSources.kt · 内置搜索来源和 Gemini 现场结果展示
 │   │       │   │       ├── InlineSearchCitations.kt · OpenAI 引用的显示态行内投影
@@ -426,7 +426,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── message/MessageModelIndexTest.kt · 消息头按条取模型单测 5 例（2026-11-14，用户报「切模型把历史气泡全改成当前模型」）：按自身 modelId 取到当时模型 / 未命中与空 id 返回 null 交调用方回落 / 切模型不改写历史身份（m1 恒 Kimi、m2 恒 Grok）/ **在飞气泡带本轮模型身份**（含基底已含 replyId 的原位替换路径）/ 无模型的在飞气泡不伪造身份
 │   │   │       ├── message/MessageTextSelectionTest.kt · 验证跨软换行和 CRLF 的复制以及块内起始选择。
 │   │   │       ├── message/BackgroundBubbleResumeTest.kt · 逐帧验证后台累积、持续收集、完成交接及恢复读位。
-│   │   │       ├── message/FollowStateTest.kt · 覆盖跟随滞回、显式回底和历史项贴屏时的真实末项判定。
+│   │   │       ├── message/FollowStateTest.kt · 覆盖真实末项判定、跟随滞回、展开高度阈值、连续展开和回底。
 │   │   │       ├── message/ReadWindowTest.kt · 验证首屏位置、多 part 读位拆行、批次接入与手势名额。
 │   │   │       ├── component/PreparedChatContentTest.kt · 验证已显示的实时长回复与完成产物原位交接。
 │   │   │       ├── message/DisplayRegexPartCacheTest.kt · 换肤逐 part 缓存单测 11 例：对拍等价（缓存路 ≡ transformParts 现算路，角色 × 深度 × part 类型 × 脚本形态 × 求值器在环——防静默旧皮）/ 命中证明（同输入二调同结果实例，现算必是新 copy）/ 流式前缀恒等尾现算 / 滚回冷重组结构相等命中 / 键失效（脚本指纹 · 宏指纹值 · 角色 · 深度窗口 · part 类型防撞键）/ 宏定格语义（同值新实例命中、改值重算）/ 空表短路原列表 / 无变化恒等条目 / LRU 逐出值等实例新

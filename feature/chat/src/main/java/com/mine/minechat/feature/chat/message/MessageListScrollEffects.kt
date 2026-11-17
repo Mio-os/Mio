@@ -108,11 +108,11 @@ internal fun MessageListScrollEffects(
     //    手指在屏但未确认滚动 = 意图未确认不作数（静止按屏期间的增长既不钉也不判）
     LaunchedEffect(listState, followState) {
         var wasScrolling = false
+        var userScroll = false
         var previousItemCount = 0
-        snapshotFlow { listState.layoutInfo to latestHasNewer }.collect { (layout, newer) ->
-            val oldItemCount = previousItemCount
-            previousItemCount = layout.totalItemsCount
+        snapshotFlow { Triple(listState.layoutInfo, latestHasNewer, latestFollow.isExpanding) }.collect { (layout, newer, expanding) ->
             if (newer) {
+                previousItemCount = layout.totalItemsCount
                 latestFollow.startDetached()
                 return@collect
             }
@@ -122,6 +122,7 @@ internal fun MessageListScrollEffects(
             val touching = touchFlag.touching
             if (wasScrolling && !scrolling) RichPerfProbe.flush("滚动停")
             wasScrolling = scrolling
+            userScroll = scrolling && (touching || userScroll)
             // 取证行整调用点包闸：sumOf 有迭代分配，闸关时不许跑
             if (ProbeGate.ON) ChatScrollProbe.pass(
                 probeSlot,
@@ -135,6 +136,11 @@ internal fun MessageListScrollEffects(
                 layout.visibleItemsInfo.size,
                 layout.visibleItemsInfo.sumOf { it.size },
             )
+            // Manual growth gets one decision at full size and one layout read after settling.
+            // Actual gestures can still move and reattach the list during the animation.
+            if (expanding && !userScroll) return@collect
+            val oldItemCount = previousItemCount
+            previousItemCount = layout.totalItemsCount
             if (touching && !scrolling) return@collect
             val canPin = latestFollow.isFollowing && !touching && !scrolling
             if (!overhang.isFinite()) {
@@ -147,7 +153,7 @@ internal fun MessageListScrollEffects(
                 ChatScrollProbe.ev("PIN", "scrollBy=${overhang.toInt()}px", slot = probeSlot)
                 listState.scrollOrYield { scrollBy(overhang) }
             } else {
-                latestFollow.onOverhang(overhang)
+                latestFollow.onOverhang(overhang, fromUserScroll = userScroll)
             }
         }
     }

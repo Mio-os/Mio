@@ -107,18 +107,20 @@ internal fun ProcessFoldRow(
     rememberReadExpansion(-1, expanded)
     // 只有用户点过才算读位（saveable 恢复的展开不阻塞流式跟随）
     var userToggled by remember { mutableStateOf(false) }
-    rememberReadingToken(active = expanded && userToggled, listAnchor = LocalListAnchor.current)
+    rememberReadingToken(active = expanded && userToggled, listAnchor = LocalListAnchor.current, detachFollow = false)
+    val revealFollow = rememberManualRevealFollow()
     val activity = remember(steps) { segmentActivityOf(steps) }
     Column(modifier = modifier.fillMaxWidth().trackReadBlock(-1)) {
         FoldHeader(
             activity = activity,
             expanded = expanded,
             onToggle = {
+                if (!expanded) revealFollow.open()
                 userToggled = true
                 expanded = !expanded
             },
         )
-        RevealBox(visible = expanded, releaseWhenClosed = true) {
+        RevealBox(visible = expanded, releaseWhenClosed = true, follow = revealFollow) {
             ProcessSteps(steps, hazeState)
         }
     }

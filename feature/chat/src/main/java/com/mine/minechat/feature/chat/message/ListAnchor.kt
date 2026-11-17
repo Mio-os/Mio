@@ -15,9 +15,10 @@ import androidx.compose.runtime.setValue
 // 读位上报（beginReading/endReading）：用户展开内容卡时计入 ReadingState，供完成折盒延后消费。
 internal class ListAnchor(
     private val onFollowEpoch: () -> Int = { 0 },
-    private val onReadingStart: (Any) -> Unit = {},
+    private val onReadingStart: (Any, Boolean) -> Unit = { _, _ -> },
     private val onReadingEnd: (Any) -> Unit = {},
     private val onIsReading: () -> Boolean = { false },
+    private val onExpansionStart: (Int) -> FollowState.Expansion? = { null },
 ) {
 
     // 外层显式滚动世代（内层预览恢复跟尾的信号源）。
@@ -27,11 +28,13 @@ internal class ListAnchor(
     fun isReading(): Boolean = onIsReading()
 
     // 开始读位：返回组件必须原样保存的 token（不要重新 new）。
-    fun beginReading(): Any {
+    fun beginReading(detachFollow: Boolean): Any {
         val token = Any()
-        onReadingStart(token)
+        onReadingStart(token, detachFollow)
         return token
     }
+
+    fun beginExpansion(currentHeightPx: Int): FollowState.Expansion? = onExpansionStart(currentHeightPx)
 
     // 结束读位：幂等；token 未登记时无副作用。
     fun endReading(token: Any) {
@@ -45,7 +48,7 @@ internal val LocalListAnchor: ProvidableCompositionLocal<ListAnchor?> = composit
 // 读位 → token 绑定：active 变 true 时 begin、变 false 时 end，销毁时兜底 end。
 // 首次组合即 active=true 的场景须由调用方与「用户真的点过」相与，避免误判默认态为读位。
 @Composable
-internal fun rememberReadingToken(active: Boolean, listAnchor: ListAnchor?): Any? {
+internal fun rememberReadingToken(active: Boolean, listAnchor: ListAnchor?, detachFollow: Boolean = true): Any? {
     var token by remember(listAnchor) { mutableStateOf<Any?>(null) }
     val currentToken by rememberUpdatedState(token)
     DisposableEffect(listAnchor) {
@@ -56,7 +59,7 @@ internal fun rememberReadingToken(active: Boolean, listAnchor: ListAnchor?): Any
     }
     LaunchedEffect(active, listAnchor) {
         if (active && token == null) {
-            token = listAnchor?.beginReading()
+            token = listAnchor?.beginReading(detachFollow)
         } else if (!active && token != null) {
             listAnchor?.endReading(token!!)
             token = null

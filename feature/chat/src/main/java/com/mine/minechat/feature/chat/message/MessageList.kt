@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -147,12 +148,19 @@ fun MessageList(
             listState.scrollOrYield { scrollToItem(listState.layoutInfo.totalItemsCount) }
         }
     }
-    val listAnchor = remember {
+    val bottomPaddingPx = with(density) { bottomAnchorPadding(innerPadding).toPx() }
+    val latestBottomPaddingPx by rememberUpdatedState(bottomPaddingPx)
+    val listAnchor = remember(listState, followState) {
         ListAnchor(
             onFollowEpoch = { followEpoch },
-            onReadingStart = { readingState.add(it) },
+            onReadingStart = readingState::add,
             onReadingEnd = { readingState.remove(it) },
             onIsReading = { readingState.isReading },
+            onExpansionStart = { currentHeightPx ->
+                listState.layoutInfo.lastItemOverhangPx(latestBottomPaddingPx)?.let { overhang ->
+                    followState.beginExpansion(overhang, currentHeightPx)
+                }
+            },
         )
     }
 
@@ -165,16 +173,13 @@ fun MessageList(
         if (!readingState.isReading) foldHeld = false
     }
 
-    // 读位 = 显式离底意图（「发送/FAB = 显式回底」的镜像，2026-11-09 用户拍板）：用户点开任何内容卡
-    // （折叠行/摘要/触发卡/思考步）在读 ⇒ 立即脱离跟随——钉底/新消息回底全部不再拽人；
-    // 读位结束不自动复跟（回底只靠用户拉回带内 / FAB / 发送）
-    LaunchedEffect(readingState.isReading) {
-        if (readingState.isReading) followState.startDetached()
+    // 过程折叠由完全展开后的高度决定跟随，其他阅读入口沿用显式脱离。
+    LaunchedEffect(readingState.requestsDetach) {
+        if (readingState.requestsDetach) followState.startDetached()
     }
 
     // 全部滚动副作用（跟随态 + 主动钉底 / 记录 / 新消息 / 预取）——回底只挂用户显式意图
     val lastMessage = messages.lastOrNull()
-    val bottomPaddingPx = with(density) { bottomAnchorPadding(innerPadding).toPx() }
     ChatScrollProbe.padding(bottomPaddingPx)
     MessageListScrollEffects(
         listState = listState, followState = followState, touchFlag = touchFlag,
