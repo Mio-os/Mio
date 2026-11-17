@@ -11,6 +11,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -27,20 +28,51 @@ private val rowPadding = 4.dp
 private val actionSize = 36.dp
 private val actionIconSize = 16.dp
 
+private enum class PendingTaskSection(val titleRes: Int) {
+    User(R.string.chat_task_queue),
+    Receipt(R.string.chat_task_receipts),
+    Other(R.string.chat_task_other_queue),
+}
+
 @Composable
-internal fun QueueDetails(
+internal fun pendingTaskItems(
     pending: List<PendingInput>,
-    canPromote: Boolean,
-    onPromote: (String) -> Unit,
+    onPromote: ((String) -> Unit)?,
     onEdit: (String) -> Unit,
+    onRemove: (String) -> Unit,
+): List<TaskItem> {
+    val sections = remember(pending) {
+        pending.groupBy { item ->
+            when {
+                item.kind == PendingKind.RECEIPT || item.source == RunSource.SUBAGENT -> PendingTaskSection.Receipt
+                item.source == RunSource.USER -> PendingTaskSection.User
+                else -> PendingTaskSection.Other
+            }
+        }
+    }
+    return PendingTaskSection.entries.mapNotNull { section ->
+        val items = sections[section] ?: return@mapNotNull null
+        val title = stringResource(section.titleRes, items.size)
+        val editable = section == PendingTaskSection.User
+        TaskItem(section.name, title) {
+            QueueDetails(items, onPromote.takeIf { editable }, onEdit.takeIf { editable }, onRemove)
+        }
+    }
+}
+
+@Composable
+private fun QueueDetails(
+    pending: List<PendingInput>,
+    onPromote: ((String) -> Unit)?,
+    onEdit: ((String) -> Unit)?,
     onRemove: (String) -> Unit,
 ) {
     pending.forEachIndexed { index, item ->
         if (index != 0) HorizontalDivider()
         QueueDetailRow(
             item = item,
-            onPromote = if (canPromote && item.kind == PendingKind.TURN && item.source == RunSource.USER) ({ onPromote(item.id) }) else null,
-            onEdit = if (item.source == RunSource.USER) ({ onEdit(item.id) }) else null,
+            onPromote = onPromote?.takeIf { item.kind == PendingKind.TURN }?.let { promote -> { promote(item.id) } },
+            onEdit = onEdit?.let { edit -> { edit(item.id) } },
             onRemove = { onRemove(item.id) },
         )
     }
@@ -64,7 +96,6 @@ private fun QueueMessage(item: PendingInput, modifier: Modifier) {
     val files = parts.orEmpty().filterIsInstance<ChatMessagePart.Document>()
     val images = parts?.count { it is ChatMessagePart.Image } ?: item.message.images.size
     Column(modifier) {
-        if (item.kind == PendingKind.RECEIPT) QueueNote(stringResource(R.string.event_trigger_subagent))
         if (item.kind == PendingKind.STEER) QueueNote(stringResource(R.string.chat_queue_ready))
         if (text.isNotBlank()) Text(text, style = MaterialTheme.typography.bodyMedium)
         files.forEach { QueueNote(it.fileName) }

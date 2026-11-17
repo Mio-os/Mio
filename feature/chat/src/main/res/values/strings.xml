@@ -2,7 +2,9 @@
 <resources>
     <string name="chat_session_automation">自动化</string>
     <!-- 聊天（Chat） -->
-    <string name="chat_task_queue">待发送 %1$d</string>
+    <string name="chat_task_queue">我的待发 %1$d</string>
+    <string name="chat_task_receipts">子代理回执 %1$d</string>
+    <string name="chat_task_other_queue">其他待发 %1$d</string>
     <string name="chat_task_goal">目标</string>
     <string name="chat_task_todo">任务清单 %1$d/%2$d</string>
     <string name="chat_task_collapse">收起</string>

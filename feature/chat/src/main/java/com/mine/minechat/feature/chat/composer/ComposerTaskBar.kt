@@ -88,22 +88,19 @@ internal fun ComposerTaskBar(sessionId: String, viewModel: ChatViewModel, canPro
             }
         }.collectAsStateWithLifecycle(initialValue = emptyList())
 
-        val queueTitle = stringResource(R.string.chat_task_queue, pending.size)
+        val pendingTasks = pendingTaskItems(
+            pending = pending,
+            onPromote = if (canPromote) ({ id -> viewModel.onPromoteQueued(sessionId, id) }) else null,
+            onEdit = { viewModel.onEditQueued(sessionId, it) },
+            onRemove = { viewModel.onRemoveQueued(sessionId, it) },
+        )
         val goalTitle = stringResource(R.string.chat_task_goal)
         val todoTitle = stringResource(
             R.string.chat_task_todo, checklist.count { it.status == TodoStatus.COMPLETED }, checklist.size,
         )
         var expandedKey by remember { mutableStateOf<String?>(null) }
         ComposerTaskBarContent(sessionId, buildList {
-            if (pending.isNotEmpty()) add(TaskItem("queue", queueTitle) {
-                QueueDetails(
-                    pending = pending,
-                    canPromote = canPromote,
-                    onPromote = { viewModel.onPromoteQueued(sessionId, it) },
-                    onEdit = { viewModel.onEditQueued(sessionId, it) },
-                    onRemove = { viewModel.onRemoveQueued(sessionId, it) },
-                )
-            })
+            addAll(pendingTasks)
             goal?.let { current -> add(TaskItem("goal", goalTitle, "$goalTitle · ${current.text}") { GoalDetails(current) }) }
             if (checklist.isNotEmpty()) add(TaskItem("todo", todoTitle) { TodoDetails(checklist) })
         }, expandedKey) { expandedKey = it }
@@ -267,7 +264,8 @@ private fun ComposerTaskBarPreview() {
     MineChatTheme {
         var expandedKey by remember { mutableStateOf<String?>(null) }
         ComposerTaskBarContent("preview", listOf(
-            TaskItem("queue", "待发送 1") { Text("再检查一下结果") },
+            TaskItem("User", "我的待发 1") { Text("再检查一下结果") },
+            TaskItem("Receipt", "子代理回执 1") { Text("文件整理完成") },
             TaskItem("goal", "目标", "目标 · 整理项目") { GoalDetails(Goal("整理项目")) },
             TaskItem("todo", "任务清单 8/12") { Text("检查文档") },
         ), expandedKey) { expandedKey = it }
