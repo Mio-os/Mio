@@ -28,12 +28,10 @@ data class MessageDisplayConfig(
     val hazeState: HazeState? = null,
     val markdownEnabled: Boolean = true,
     val latexEnabled: Boolean = true,
-    // 原生 HTML 白名单渲染（关闭时未知标签剥壳只留纯文本；≠ richHtml）
     val htmlEnabled: Boolean = false,
     // A 类 mermaid 富渲染门（≠ 正文管线）
     val mermaidEnabled: Boolean = false,
     // B 类代码块 HTML 富渲染门（≠ htmlEnabled 正文白名单）
-    val richHtmlEnabled: Boolean = false,
     // 展示开关
     // 消息生成头像涌动：生成中末尾流式助手头像轮廓花边旋转（默认开）
     val avatarSurge: Boolean = true,

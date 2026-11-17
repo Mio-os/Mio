@@ -53,12 +53,11 @@ internal class MermaidShellEngine(
         shellLoaded = null
     }
 
-    override suspend fun render(spec: RichRenderSpec, document: String?): RichSnapshotPayload {
+    override suspend fun render(spec: RichRenderSpec): RichSnapshotPayload {
         // 能力门放 render 而非构造期：不支持时只让 mermaid 降级，不影响 App 启动。
         if (!supported) {
             error("此设备的 WebView 不支持 mermaid 渲染通道（WebMessageListener 缺席），该内容无法显示")
         }
-        if (document != null) error("mermaid 豁免定格通道（快照一屏化 D5）：SVG 矢量无交互状态可定格")
         if (spec.language != "mermaid") error("html 走 B 类直载通道（T7）；本引擎只管 mermaid")
         val webView = ensureBound()
         awaitShellLoaded(webView)
@@ -75,7 +74,7 @@ internal class MermaidShellEngine(
         val width = reply.width ?: 0
         val height = reply.height ?: 0
         val aspectRatio = if (width > 0 && height > 0) width.toFloat() / height else DEFAULT_ASPECT
-        return RichSnapshotPayload(kind = RichSnapshotPayload.Kind.Svg, aspectRatio = aspectRatio, svg = svg)
+        return RichSnapshotPayload(aspectRatio = aspectRatio, svg = svg)
     }
 
     // 取当前实例并按需重绑（宿主重建 ⇒ 新身份 ⇒ 重挂监听 + 重载壳）。

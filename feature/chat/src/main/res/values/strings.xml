@@ -286,10 +286,10 @@
     <string name="chat_rich_expand">展开查看大图</string>
     <string name="chat_rich_snapshot">富内容图表快照</string>
     <string name="chat_rich_copy_code">复制块源码</string>
+    <string name="chat_html_open_fullscreen">全屏渲染 HTML</string>
     <string name="chat_rich_open_external">在外部浏览器打开</string>
     <string name="chat_rich_refresh">刷新页面</string>
     <!-- 定格键（快照一屏化与手动定格 D2：B 类专用，抓当前 DOM 重渲覆盖卡片快照） -->
-    <string name="chat_rich_freeze">定格当前画面为快照</string>
     <!-- 首帧隔离遮罩失败面（2026-10-11 GPT 裁决 A 案：保罩 + 重试，绝不裸奔露驻留旧页） -->
     <string name="chat_rich_live_failed">页面加载未完成，可重试</string>
     <string name="chat_rich_retry">重试加载</string>

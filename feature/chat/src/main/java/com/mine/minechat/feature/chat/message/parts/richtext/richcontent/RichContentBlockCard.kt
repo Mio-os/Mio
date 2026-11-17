@@ -129,8 +129,6 @@ internal fun RichContentBlockCard(
                 spec = spec,
                 onCopy = onCopyCode,
                 modifier = Modifier.fillMaxWidth(),
-                // 磁盘索引真值：位图未解码前就按真高占位（冷启动零跳；同进程内通常已 Ready 命中故不生效）
-                knownAspect = knownAspect,
             )
         } else if (state is RichBlockState.Failed || streaming) {
             // 失败定格 = 源码正面（D18 降级链不动）；流式挂起 = 直播代码（模型正在敲的字要可见）

@@ -13,7 +13,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -32,10 +31,10 @@ internal class RichContentPreheat(
     // 首帧真高播种（装载点可等待口）：把磁盘快照索引读进内存并发布宽高比快照（RichAspectIndex），
     // 让首帧组合就能拿到已渲染过的富块真实高、占位不再谎报 4:3。
     // 只读索引（一次 JSON，O(条目数)），不碰数据文件、不解码位图 ⇒ 装载点等它不付 IO 罚。
-    // 富渲染双开关全关时零成本早退。与 preheat 的差别：本口是时序保证（返回即生效），preheat 是竞速预热。
+    // Mermaid 关闭时零成本早退。与 preheat 的差别：本口是时序保证（返回即生效），preheat 是竞速预热。
     suspend fun seedAspects() {
         val prefs = settingsRepo.preferenceSettings.first()
-        if (!prefs.markdown || (!prefs.mermaid && !prefs.richHtml)) return
+        if (!prefs.markdown || !prefs.mermaid) return
         richHost.store.warmUp()
     }
 
@@ -65,9 +64,8 @@ internal class RichContentPreheat(
         job?.cancel()
         job = scope.launch {
             val prefs = settingsRepo.preferenceSettings.first()
-            if (!prefs.markdown || (!prefs.mermaid && !prefs.richHtml)) return@launch
+            if (!prefs.markdown || !prefs.mermaid) return@launch
             val order = preheatWindowIndices(messages.size, anchor)
-            val decodeWindow = order.take(PREDECODE_WINDOW).toSet()
             val restored = mutableListOf<RestoredBlock>()
             for (index in order) {
                 ensureActive()
@@ -75,28 +73,14 @@ internal class RichContentPreheat(
                 message.parts.forEachIndexed { partIndex, part ->
                     ensureActive()
                     val artifact = artifactFor(message, partIndex, part, prefs) ?: return@forEachIndexed
-                    collectRich(artifact, message.id, partIndex, index in decodeWindow, prefs, restored)
+                    collectRich(artifact, message.id, partIndex, prefs, restored)
                 }
             }
             if (restored.isEmpty()) return@launch
-            // 恢复次序：视口窗块先 await 解码完成再恢复（首帧即图，杜绝「空盒→图」二段闪）；
-            // 窗外块立即恢复（不入视口不付解码账）；解码失败照常恢复（卡片自兜占位）。
-            coroutineScope {
-                restored.forEach { block ->
-                    launch {
-                        if (block.inWindow) {
-                            (block.payload.raster as? ByteArray)?.let { RichBitmapCache.await(it) }
-                        }
-                        withContext(Dispatchers.Main.immediate) { // 协调器单线程契约（同 request 的调用语境）
-                            richHost.coordinator.restore(block.spec, block.payload)
-                        }
-                    }
-                }
+            withContext(Dispatchers.Main.immediate) {
+                restored.forEach { block -> richHost.coordinator.restore(block.spec, block.payload) }
             }
-            MineLog.w(
-                "RichRepro",
-                "预恢复: 块=${restored.size} 解码窗=${restored.count { it.inWindow }}",
-            )
+            MineLog.w("RichRepro", "预恢复: 块=${restored.size}")
         }
     }
 
@@ -105,14 +89,13 @@ internal class RichContentPreheat(
         artifact: MarkdownArtifact,
         messageId: String,
         partIndex: Int,
-        inWindow: Boolean,
         prefs: PreferenceSettings,
         out: MutableList<RestoredBlock>,
     ) {
         val preElements = artifact.preElements
         preElements.forEachIndexed { ordinal, element ->
             val (language, code) = artifact.codeBlocks.getValue(element)
-            val route = RichContentRoute.decide(language, prefs.mermaid, prefs.richHtml)
+            val route = RichContentRoute.decide(language, prefs.mermaid)
             if (route !is RichRoute.Rich) return@forEachIndexed
             val key = richHost.store.latestKeyFor(route.language, code) ?: run {
                 MineLog.w("RichRepro", "反查落空: lang=${route.language} len=${code.length} pre数=${preElements.size}")
@@ -124,13 +107,10 @@ internal class RichContentPreheat(
                     RichBlockId(messageId, partIndex, ordinal), route.language, code,
                     key.widthPx, key.themeStamp,
                 ),
-                payload, inWindow,
+                payload,
             )
         }
     }
 
-    private class RestoredBlock(val spec: RichRenderSpec, val payload: RichSnapshotPayload, val inWindow: Boolean)
+    private class RestoredBlock(val spec: RichRenderSpec, val payload: RichSnapshotPayload)
 }
-
-// 位图预解码窗口：≈ 视口窗跨度 + 上方余量 + 锚位自身，只解码大概率首屏可见的块。
-private const val PREDECODE_WINDOW = 11

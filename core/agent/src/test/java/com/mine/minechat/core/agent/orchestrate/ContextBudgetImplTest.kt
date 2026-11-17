@@ -131,7 +131,6 @@ class ContextBudgetImplTest {
         override suspend fun setLatex(enabled: Boolean) = TODO()
         override suspend fun setMermaid(enabled: Boolean) = TODO()
         override suspend fun setHtml(enabled: Boolean) = TODO()
-        override suspend fun setRichHtml(enabled: Boolean) = TODO()
         override suspend fun setAutoScroll(enabled: Boolean) = TODO()
         override suspend fun setHaptic(enabled: Boolean) = TODO()
         override suspend fun setNavButton(enabled: Boolean) = TODO()

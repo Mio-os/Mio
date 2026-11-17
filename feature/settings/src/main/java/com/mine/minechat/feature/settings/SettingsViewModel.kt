@@ -47,7 +47,6 @@ class SettingsViewModel(
             latex = preference.latex,
             mermaid = preference.mermaid,
             html = preference.html,
-            richHtml = preference.richHtml,
             autoScroll = preference.autoScroll,
             haptic = preference.haptic,
             navButton = preference.navButton,
@@ -154,10 +153,6 @@ class SettingsViewModel(
 
     fun onHtmlToggle(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setHtml(enabled) }
-    }
-
-    fun onRichHtmlToggle(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setRichHtml(enabled) }
     }
 
     fun onAutoScrollToggle(enabled: Boolean) {

@@ -61,8 +61,7 @@ class MermaidShellEndToEndTest {
                 payload
             }
         }
-        assertTrue("回执应含 <svg", payload.svg.orEmpty().contains("<svg"))
+        assertTrue("回执应含 <svg", payload.svg.contains("<svg"))
         assertTrue("宽高比应为有限正值：${payload.aspectRatio}", payload.aspectRatio > 0f && payload.aspectRatio.isFinite())
-        assertTrue("产物应为矢量档", payload.kind == RichSnapshotPayload.Kind.Svg)
     }
 }

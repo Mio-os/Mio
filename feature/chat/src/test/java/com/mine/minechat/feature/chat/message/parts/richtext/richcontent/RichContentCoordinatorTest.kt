@@ -22,14 +22,14 @@ class RichContentCoordinatorTest {
         // 首个调用挂起直到 gate 完成（在飞作废/取消场景用）。
         var gate: CompletableDeferred<Unit>? = null
 
-        override suspend fun render(spec: RichRenderSpec, document: String?): RichSnapshotPayload {
+        override suspend fun render(spec: RichRenderSpec): RichSnapshotPayload {
             calls += spec
             gate?.let { it.await(); gate = null }
             return behavior(spec)
         }
 
         fun svg(spec: RichRenderSpec) =
-            RichSnapshotPayload(kind = RichSnapshotPayload.Kind.Svg, aspectRatio = 2f, svg = "<svg>${spec.sourceHash}</svg>")
+            RichSnapshotPayload(aspectRatio = 2f, svg = "<svg>${spec.sourceHash}</svg>")
     }
 
     private fun spec(
@@ -170,7 +170,7 @@ class RichContentCoordinatorTest {
 
     // ===== 装载期预恢复（restore 直填） =====
 
-    private fun restoredPayload(tag: String) = RichSnapshotPayload(kind = RichSnapshotPayload.Kind.Svg, aspectRatio = 2f, svg = "<svg>$tag</svg>")
+    private fun restoredPayload(tag: String) = RichSnapshotPayload(aspectRatio = 2f, svg = "<svg>$tag</svg>")
 
     @Test
     fun `restore直填Ready不经引擎不去抖`() = runTest {
@@ -243,22 +243,6 @@ class RichContentCoordinatorTest {
         runCurrent()
         assertTrue(coordinator.stateFor(spec().id).value is RichBlockState.Rendering, "截止线前仍在渲染")
         advanceTimeBy(2) // t=10_151，跨过 t=10_150 截止线
-        runCurrent()
-        assertEquals(RichBlockState.Failed("timeout"), coordinator.stateFor(spec().id).value)
-    }
-
-    @Test
-    fun `html 语言截止线独立于 mermaid`() = runTest {
-        val engine = FakeEngine().apply { behavior = { delay(Long.MAX_VALUE); svg(it) } }
-        val coordinator = RichContentCoordinator(backgroundScope, engine)
-        coordinator.request(spec(language = "html"))
-        advanceTimeBy(151) // html 截止 = t=15_150
-        runCurrent()
-        assertTrue(coordinator.stateFor(spec().id).value is RichBlockState.Rendering)
-        advanceTimeBy(14_998) // t=15_149，截止线前
-        runCurrent()
-        assertTrue(coordinator.stateFor(spec().id).value is RichBlockState.Rendering, "html 15s 截止")
-        advanceTimeBy(2) // t=15_151，跨过截止线
         runCurrent()
         assertEquals(RichBlockState.Failed("timeout"), coordinator.stateFor(spec().id).value)
     }

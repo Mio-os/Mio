@@ -15,12 +15,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +50,7 @@ private val CodeBodyPaddingHorizontal = 12.dp
 private val CodeBodyPaddingVertical = 10.dp
 private val CodeFontSize = 12.sp
 private val CodeLineHeight = 16.sp
+private val HtmlCodeActionIconSize = 24.dp
 
 // Markdown 代码块：按 language 语法着色（未收录语言/超长内容退化为纯文本），长按整块 = 复制全文并浮出提示条。
 // copyText 供工具弹层分段渲染时复制整段原文；外观走表面风格槽 codeBlock。
@@ -69,16 +72,19 @@ internal fun MarkdownCodeBlock(
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null,
     copyText: String = source.code,
+    showHtmlActions: Boolean = false,
+    onOpenHtml: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     // 提示条通道直取全局态：
     // 没有根层提供的场合（@Preview）自动退化为本地态，照常静默/自渲染，调用点无需判空
     val snackbar = rememberAppSnackbarState()
     val copiedTip = stringResource(R.string.chat_copied)
+    val latestCopyText by rememberUpdatedState(copyText)
 
     fun copyCode() {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("code", copyText))
+        clipboard.setPrimaryClip(ClipData.newPlainText("code", latestCopyText))
         snackbar.show(copiedTip, AppSnackbarType.Success)
     }
 
@@ -94,7 +100,28 @@ internal fun MarkdownCodeBlock(
             }
             .surface(style, contour, hazeState),
     ) {
-        CodeBody(source)
+        if (showHtmlActions) {
+            Column {
+                HtmlCodeActions(::copyCode, onOpenHtml)
+                CodeBody(source)
+            }
+        } else {
+            CodeBody(source)
+        }
+    }
+}
+
+@Composable
+private fun HtmlCodeActions(onCopy: () -> Unit, onOpenHtml: (() -> Unit)?) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        IconButton(onClick = onCopy) {
+            Icon(AppIcons.Chat_CopyOutline, stringResource(R.string.chat_rich_copy_code), Modifier.size(HtmlCodeActionIconSize))
+        }
+        if (onOpenHtml != null) {
+            IconButton(onClick = onOpenHtml) {
+                Icon(AppIcons.Chat_Expand, stringResource(R.string.chat_html_open_fullscreen), Modifier.size(HtmlCodeActionIconSize))
+            }
+        }
     }
 }
 

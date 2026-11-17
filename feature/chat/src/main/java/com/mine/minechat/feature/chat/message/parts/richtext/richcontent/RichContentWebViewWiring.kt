@@ -21,11 +21,7 @@ internal class RichContentWebViewWiring(private val appContext: Context) {
         .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(appContext))
         .build()
 
-    // 快照卡片页源（CARD_URL 供；@Volatile——shouldInterceptRequest 在非主线程回调）。
-    @Volatile
-    var cardSource: String? = null
-
-    // 激活卡片页源（CARD_PANEL_URL 供；与快照分槽——同源异径，共用一槽会让两路 onPageFinished 无法分辨）。
+    // 激活卡片页源（CARD_PANEL_URL 供，供源可能从 WebView 子线程读取）。
     @Volatile
     var panelSource: String? = null
 
@@ -37,7 +33,6 @@ internal class RichContentWebViewWiring(private val appContext: Context) {
     ): WebView = createRichWebView(
         appContext,
         RichContentWebViewClient(
-            cardSource = { cardSource },
             panelSource = { panelSource },
             assetLoader = shellAssetLoader,
             cardAssetLoader = cardAssetLoader,
@@ -45,7 +40,6 @@ internal class RichContentWebViewWiring(private val appContext: Context) {
             pageFinished = onPageFinished,
             pageError = onPageError,
             processGone = onProcessGone,
-            cardUrl = RichContentAssetMap.CARD_URL,
             cardPanelUrl = RichContentAssetMap.CARD_PANEL_URL,
             assetHost = RichContentAssetMap.SHELL_HOST,
             cardHost = RichContentAssetMap.CARD_HOST,

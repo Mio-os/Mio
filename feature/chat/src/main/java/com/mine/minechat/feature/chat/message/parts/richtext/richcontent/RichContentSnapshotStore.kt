@@ -66,6 +66,7 @@ internal class RichContentSnapshotStore(
     suspend fun get(key: Key): RichSnapshotPayload? = withContext(Dispatchers.IO) {
         val keyHash = keyHashOf(key)
         val entry = synchronized(lock) { loadedIndex()[keyHash] } ?: return@withContext null
+        if (entry.kind != KIND_SVG) return@withContext null
         val file = dataFile(entry)
         val bytes = try {
             if (!file.isFile) null else file.readBytes()
@@ -77,25 +78,14 @@ internal class RichContentSnapshotStore(
             dropEntry(keyHash) // 条目自净：文件没了/坏了 ⇒ 索引同步清位
             return@withContext null
         }
-        when (entry.kind) {
-            KIND_SVG -> RichSnapshotPayload(
-                kind = RichSnapshotPayload.Kind.Svg,
-                aspectRatio = entry.aspectRatio,
-                svg = String(bytes, Charsets.UTF_8),
-            )
-            else -> RichSnapshotPayload(
-                kind = RichSnapshotPayload.Kind.Raster,
-                aspectRatio = entry.aspectRatio,
-                raster = bytes,
-            )
-        }
+        RichSnapshotPayload(aspectRatio = entry.aspectRatio, svg = String(bytes, Charsets.UTF_8))
     }
 
     // 反查「这份源码最近一次落仓的键」：语言+源码哈希全等比对取时间戳最新，宽桶/主题戳原样带回。
     // 渲染器版本护栏：旧版本写的条目 keyHash 与当前版本不自洽 ⇒ 返 null 不恢复。
     internal suspend fun latestKeyFor(language: String, source: String): Key? = withContext(Dispatchers.IO) {
         val hash = sha256Hex(source)
-        val (indexSize, candidates) = synchronized(lock) { loadedIndex().let { it.size to it.values.filter { e -> e.language == language && e.sourceHash == hash } } }
+        val (indexSize, candidates) = synchronized(lock) { loadedIndex().let { it.size to it.values.filter { e -> e.kind == KIND_SVG && e.language == language && e.sourceHash == hash } } }
         val entry = candidates.maxByOrNull { it.timestampMs } ?: run {
             if (ProbeGate.ON) MineLog.w(TAG, "反查零候选: lang=$language hash=$hash 索引=$indexSize")
             return@withContext null
@@ -106,12 +96,7 @@ internal class RichContentSnapshotStore(
 
     // A 类落仓：SVG 文本原样存 .svg，显示侧 coil-svg 矢量解码。
     suspend fun putSvg(key: Key, aspectRatio: Float, svg: String) = withContext(Dispatchers.IO) {
-        put(key, KIND_SVG, aspectRatio, svg.toByteArray(Charsets.UTF_8))
-    }
-
-    // B 类落仓：位图截帧编码后字节存 .png。
-    suspend fun putRaster(key: Key, aspectRatio: Float, png: ByteArray) = withContext(Dispatchers.IO) {
-        put(key, KIND_PNG, aspectRatio, png)
+        put(key, aspectRatio, svg.toByteArray(Charsets.UTF_8))
     }
 
     // 单条删除：数据文件 + 索引条目同删；删后该键必 miss，调用方走正常 request 重渲染 put 新代。
@@ -175,7 +160,7 @@ internal class RichContentSnapshotStore(
         }
     }
 
-    private fun put(key: Key, kind: String, aspectRatio: Float, bytes: ByteArray) {
+    private fun put(key: Key, aspectRatio: Float, bytes: ByteArray) {
         runCatching { dir.mkdirs() }
         val keyHash = keyHashOf(key)
         val entry = Entry(
@@ -184,13 +169,13 @@ internal class RichContentSnapshotStore(
             sourceHash = key.sourceHash,
             themeStamp = key.themeStamp,
             widthPx = key.widthPx,
-            kind = kind,
+            kind = KIND_SVG,
             aspectRatio = aspectRatio,
             timestampMs = System.currentTimeMillis(),
             byteSize = bytes.size.toLong(),
         )
         // 数据文件先行（temp/rename 原子替换）：索引指向的永远是一次完整写入
-        val file = File(dir, "$keyHash.$kind")
+        val file = File(dir, "$keyHash.$KIND_SVG")
         writeAtomic(file, bytes)
         synchronized(lock) {
             val idx = loadedIndex()
@@ -228,13 +213,13 @@ internal class RichContentSnapshotStore(
         }
         val result = loaded.entries
         index = result
-        RichAspectIndex.publish(result.values) // 首帧占位高的真值来源（组合期同步读，见 RichAspectIndex）
+        RichAspectIndex.publish(result.values.filter { it.kind == KIND_SVG }) // 首帧占位高的真值来源（组合期同步读，见 RichAspectIndex）
         return result
     }
 
     private fun writeIndex() {
         val idx = index ?: return
-        RichAspectIndex.publish(idx.values) // 新落仓/条目淘汰同步到组合期读口（本帧后即可用真高）
+        RichAspectIndex.publish(idx.values.filter { it.kind == KIND_SVG }) // 新落仓/条目淘汰同步到组合期读口（本帧后即可用真高）
         writeAtomic(indexFile(), json.encodeToString(IndexFile.serializer(), IndexFile(entries = idx)).toByteArray(Charsets.UTF_8))
     }
 

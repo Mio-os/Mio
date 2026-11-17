@@ -88,9 +88,6 @@ interface SettingsRepository {
     // 设置 HTML 渲染开关（正文白名单，与代码块富渲染各管各的）
     suspend fun setHtml(enabled: Boolean)
 
-    // 设置代码块 HTML 富渲染开关
-    suspend fun setRichHtml(enabled: Boolean)
-
     // 设置自动滚动开关
     suspend fun setAutoScroll(enabled: Boolean)
 

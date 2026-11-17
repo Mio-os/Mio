@@ -15,19 +15,16 @@ import com.mine.minechat.feature.settings.R
 
 // 偏好·聊天子页的三个分区气泡：内容渲染 / 消息展示 / 聊天行为（仅本模块消费）
 
-// 内容渲染气泡：markdown / latex / mermaid / 正文 html / 代码块 richHtml 五门开关
 @Composable
 internal fun ChatRenderGroup(
     markdown: Boolean,
     latex: Boolean,
     mermaid: Boolean,
     html: Boolean,
-    richHtml: Boolean,
     onMarkdownToggle: (Boolean) -> Unit,
     onLatexToggle: (Boolean) -> Unit,
     onMermaidToggle: (Boolean) -> Unit,
     onHtmlToggle: (Boolean) -> Unit,
-    onRichHtmlToggle: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     CardGroup(modifier = modifier, title = { Text(stringResource(R.string.settings_sub_content_render)) }) {
@@ -35,7 +32,6 @@ internal fun ChatRenderGroup(
         preferenceSwitch(R.string.settings_item_latex, R.string.settings_item_latex_desc, latex, onLatexToggle)
         preferenceSwitch(R.string.settings_item_mermaid, R.string.settings_item_mermaid_desc, mermaid, onMermaidToggle)
         preferenceSwitch(R.string.settings_item_html, R.string.settings_item_html_desc, html, onHtmlToggle)
-        preferenceSwitch(R.string.settings_item_rich_html, R.string.settings_item_rich_html_desc, richHtml, onRichHtmlToggle)
     }
 }
 
@@ -98,12 +94,10 @@ private fun ChatGroupsPreview() {
                 latex = true,
                 mermaid = false,
                 html = false,
-                richHtml = false,
                 onMarkdownToggle = {},
                 onLatexToggle = {},
                 onMermaidToggle = {},
                 onHtmlToggle = {},
-                onRichHtmlToggle = {},
             )
             ChatDisplayGroup(
                 userAvatar = false,

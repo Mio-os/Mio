@@ -3,7 +3,6 @@ package com.mine.minechat.feature.chat.message.parts.richtext.richcontent
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentSnapshotStore.Caps
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentSnapshotStore.Key
 import kotlinx.coroutines.runBlocking
-import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -32,19 +31,8 @@ class RichContentSnapshotStoreTest {
         store().putSvg(key(), aspectRatio = 1.5f, svg = "<svg>图</svg>")
         val hit = store().get(key()) // 新实例 ⇒ 走盘读不走内存
         assertNotNull(hit)
-        assertEquals(RichSnapshotPayload.Kind.Svg, hit?.kind)
         assertEquals("<svg>图</svg>", hit?.svg)
         assertEquals(1.5f, hit?.aspectRatio)
-    }
-
-    @Test
-    fun `位图档 roundtrip 字节保真`() = runBlocking {
-        val bytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 1, 2, 3)
-        store().putRaster(key(), aspectRatio = 2f, png = bytes)
-        val hit = store().get(key())
-        assertEquals(RichSnapshotPayload.Kind.Raster, hit?.kind)
-        assertArrayEquals(bytes, hit?.raster as? ByteArray)
-        assertEquals(2f, hit?.aspectRatio)
     }
 
     @Test

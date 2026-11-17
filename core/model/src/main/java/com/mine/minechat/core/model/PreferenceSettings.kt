@@ -7,10 +7,8 @@ data class PreferenceSettings(
     val latex: Boolean = true,
     // A 类 mermaid 图表富渲染门；关 = 照旧源码卡
     val mermaid: Boolean = false,
-    // 正文原生 HTML 标签白名单（≠ 代码块 B 类 richHtml）
     val html: Boolean = false,
     // B 类代码块 HTML 富渲染门；关 = 照旧源码卡
-    val richHtml: Boolean = false,
     // 交互
     val autoScroll: Boolean = true,
     val haptic: Boolean = false,

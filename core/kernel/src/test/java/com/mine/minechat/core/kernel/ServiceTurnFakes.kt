@@ -172,7 +172,6 @@ internal class FakeSettings : SettingsRepository {
     override suspend fun setLatex(enabled: Boolean): Unit = error("unused")
     override suspend fun setMermaid(enabled: Boolean): Unit = error("unused")
     override suspend fun setHtml(enabled: Boolean): Unit = error("unused")
-    override suspend fun setRichHtml(enabled: Boolean): Unit = error("unused")
     override suspend fun setAutoScroll(enabled: Boolean): Unit = error("unused")
     override suspend fun setHaptic(enabled: Boolean): Unit = error("unused")
     override suspend fun setNavButton(enabled: Boolean): Unit = error("unused")

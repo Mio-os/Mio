@@ -76,7 +76,7 @@ internal fun BubbleParts(
                 val content = block as? MessagePartBlock.ContentBlock
                 if (content != null) {
                     ProvideRichContentContext(
-                        messageId, content.partIndex, config.mermaidEnabled, config.richHtmlEnabled,
+                        messageId, content.partIndex, config.mermaidEnabled,
                     ) {
                         when (val part = content.part) {
                             is ChatMessagePart.Text -> UserBodyBubble(part.content, config)
@@ -212,7 +212,7 @@ private fun AssistantContentBlock(
     a2uiOrdinal: Int,
 ) {
     ProvideRichContentContext(
-        messageId, block.partIndex, config.mermaidEnabled, config.richHtmlEnabled,
+        messageId, block.partIndex, config.mermaidEnabled,
     ) {
         when (val part = block.part) {
             // 首次展示按自然尺寸，连续前台增量在正文容器内平滑。

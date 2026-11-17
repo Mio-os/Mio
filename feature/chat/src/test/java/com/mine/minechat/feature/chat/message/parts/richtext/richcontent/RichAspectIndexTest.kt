@@ -18,7 +18,7 @@ class RichAspectIndexTest {
     private fun store() = RichContentSnapshotStore(dir, "v1")
 
     private fun key(
-        language: String = "html",
+        language: String = "mermaid",
         sourceHash: String = "abc",
         themeStamp: String = "light",
         widthPx: Int = 360,
@@ -26,43 +26,43 @@ class RichAspectIndexTest {
 
     @Test
     fun `落仓后组合期同步可读真高`() = runBlocking {
-        store().putRaster(key(), aspectRatio = 0.42f, png = byteArrayOf(1))
-        assertEquals(0.42f, RichAspectIndex.aspectFor("html", "abc"), "put 即发布：同帧后组合就能读到")
+        store().putSvg(key(), aspectRatio = 0.42f, svg = "<svg/>")
+        assertEquals(0.42f, RichAspectIndex.aspectFor("mermaid", "abc"), "put 即发布：同帧后组合就能读到")
     }
 
     @Test
     fun `同键跨宽度主题取时间戳最新`() = runBlocking {
         val store = store()
-        store.putRaster(key(themeStamp = "light", widthPx = 360), 0.4f, byteArrayOf(1))
+        store.putSvg(key(themeStamp = "light", widthPx = 360), 0.4f, "<svg/>")
         Thread.sleep(2)
-        store.putRaster(key(themeStamp = "dark", widthPx = 768), 0.5f, byteArrayOf(2))
-        assertEquals(0.5f, RichAspectIndex.aspectFor("html", "abc"), "后落仓的赢（与 latestKeyFor 同裁决）")
+        store.putSvg(key(themeStamp = "dark", widthPx = 768), 0.5f, "<svg/>")
+        assertEquals(0.5f, RichAspectIndex.aspectFor("mermaid", "abc"), "后落仓的赢（与 latestKeyFor 同裁决）")
     }
 
     @Test
     fun `冷启动新实例载入索引即可读`() = runBlocking {
-        store().putRaster(key(sourceHash = "cold"), 0.45f, byteArrayOf(1))
+        store().putSvg(key(sourceHash = "cold"), 0.45f, "<svg/>")
         // 模拟冷启动：仓换新实例（内存索引空），索引载入 = warmUp 后组合期可读
         RichAspectIndex.publish(emptyList()) // 先清掉进程内残留，证明是真从盘读出来的
-        assertNull(RichAspectIndex.aspectFor("html", "cold"))
+        assertNull(RichAspectIndex.aspectFor("mermaid", "cold"))
         store().warmUp()
-        assertEquals(0.45f, RichAspectIndex.aspectFor("html", "cold"))
+        assertEquals(0.45f, RichAspectIndex.aspectFor("mermaid", "cold"))
     }
 
     @Test
     fun `清仓后读口归零不留陈旧真高`() = runBlocking {
         val store = store()
-        store.putRaster(key(), 0.42f, byteArrayOf(1))
-        assertEquals(0.42f, RichAspectIndex.aspectFor("html", "abc"))
+        store.putSvg(key(), 0.42f, "<svg/>")
+        assertEquals(0.42f, RichAspectIndex.aspectFor("mermaid", "abc"))
         store.clear()
-        assertNull(RichAspectIndex.aspectFor("html", "abc"), "仓清空 ⇒ 读口同步清（防用已删图的高度占位）")
+        assertNull(RichAspectIndex.aspectFor("mermaid", "abc"), "仓清空 ⇒ 读口同步清（防用已删图的高度占位）")
     }
 
     @Test
     fun `语言与源码哈希都参与键`() = runBlocking {
-        store().putRaster(key(language = "html", sourceHash = "s1"), 0.4f, byteArrayOf(1))
-        assertNull(RichAspectIndex.aspectFor("mermaid", "s1"), "语言不符不命中")
-        assertNull(RichAspectIndex.aspectFor("html", "s2"), "源码不符不命中")
+        store().putSvg(key(language = "mermaid", sourceHash = "s1"), 0.4f, "<svg/>")
+        assertNull(RichAspectIndex.aspectFor("html", "s1"), "语言不符不命中")
+        assertNull(RichAspectIndex.aspectFor("mermaid", "s2"), "源码不符不命中")
     }
 
     @Test
@@ -70,11 +70,11 @@ class RichAspectIndexTest {
         RichAspectIndex.publish(
             listOf(
                 RichContentSnapshotStore.Entry(
-                    keyHash = "k", language = "html", sourceHash = "zero", themeStamp = "light",
-                    widthPx = 360, kind = "png", aspectRatio = 0f, timestampMs = 1L, byteSize = 1L,
+                    keyHash = "k", language = "mermaid", sourceHash = "zero", themeStamp = "light",
+                    widthPx = 360, kind = "svg", aspectRatio = 0f, timestampMs = 1L, byteSize = 1L,
                 ),
             ),
         )
-        assertNull(RichAspectIndex.aspectFor("html", "zero"), "0 = 坏条目，宁可回 4:3 中性也不用它")
+        assertNull(RichAspectIndex.aspectFor("mermaid", "zero"), "0 = 坏条目，宁可回 4:3 中性也不用它")
     }
 }

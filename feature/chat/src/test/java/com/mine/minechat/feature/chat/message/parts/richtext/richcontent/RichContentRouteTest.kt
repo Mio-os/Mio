@@ -3,11 +3,11 @@ package com.mine.minechat.feature.chat.message.parts.richtext.richcontent
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-// RichContentRoute 路由判定单测：语言归一 / mermaid 与代码块 HTML 双开关门控（互相独立）/ 未知语言照旧源码卡。
+// RichContentRoute 路由判定单测：语言归一 / Mermaid 门控与 HTML 源码/ 未知语言照旧源码卡。
 class RichContentRouteTest {
 
-    private fun decide(language: String, mermaid: Boolean = false, richHtml: Boolean = false) =
-        RichContentRoute.decide(language, mermaidEnabled = mermaid, richHtmlEnabled = richHtml)
+    private fun decide(language: String, mermaid: Boolean = false) =
+        RichContentRoute.decide(language, mermaidEnabled = mermaid)
 
     // ===== 语言归一 =====
 
@@ -41,28 +41,20 @@ class RichContentRouteTest {
 
     @Test
     fun `mermaid 门关照旧源码卡`() {
-        assertEquals(RichRoute.PlainCode, decide("mermaid", mermaid = false, richHtml = true))
+        assertEquals(RichRoute.PlainCode, decide("mermaid", mermaid = false))
     }
 
     @Test
-    fun `代码块 HTML 门开走 B 类`() {
-        assertEquals(RichRoute.Rich("html"), decide("htm", richHtml = true))
+    fun htmlUsesSourceRegardlessOfMermaidSetting() {
+        for (language in listOf("html", "htm", " HTML ")) {
+            assertEquals(RichRoute.HtmlSource, decide(language))
+            assertEquals(RichRoute.HtmlSource, decide(language, mermaid = true))
+        }
     }
 
     @Test
-    fun `代码块 HTML 门关照旧（正文白名单门不代管，坑点 15）`() {
-        assertEquals(RichRoute.PlainCode, decide("html", mermaid = true, richHtml = false))
-    }
-
-    @Test
-    fun `两门互换不开（门与语言错位）`() {
-        assertEquals(RichRoute.PlainCode, decide("mermaid", richHtml = true))
-        assertEquals(RichRoute.PlainCode, decide("html", mermaid = true))
-    }
-
-    @Test
-    fun `未知语言无视两门照旧`() {
-        assertEquals(RichRoute.PlainCode, decide("kotlin", mermaid = true, richHtml = true))
-        assertEquals(RichRoute.PlainCode, decide("", mermaid = true, richHtml = true))
+    fun `未知语言保持普通源码块`() {
+        assertEquals(RichRoute.PlainCode, decide("kotlin", mermaid = true))
+        assertEquals(RichRoute.PlainCode, decide("", mermaid = true))
     }
 }

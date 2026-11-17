@@ -4,10 +4,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -37,25 +35,6 @@ class RichContentP0AcceptanceTest {
         }
     }
 
-    // #1/#2/#6：断网环境下卡片依赖链走通——Tailwind + js-yaml 从本地资产供米。
-    @Test
-    fun 断网下本地资产供米使卡片脚本跑通() = runBlocking {
-        val host = RichContentHost(context)
-        val spec = RichRenderSpec(
-            id = RichBlockId("p0-assets", 0, 0),
-            language = "html",
-            source = CARD_WITH_CDN_DEPS,
-            widthPx = 512,
-            themeStamp = "light",
-        )
-        withContext(Dispatchers.Main) { host.coordinator.request(spec) }
-        val state = withTimeout(60_000) {
-            host.coordinator.stateFor(spec.id).first { it is RichBlockState.Ready || it is RichBlockState.Failed }
-        }
-        assertTrue("P0 渲染失败（本地资产供米未走通）：$state", state is RichBlockState.Ready)
-        runBlocking { withContext(Dispatchers.Main) { host.dismiss() } }
-    }
-
     // #3/#5：Tailwind 编译产物出现 + localStorage 在卡片域可用。
     @Test
     fun 卡片域内Tailwind编译生效且localStorage可用() = runBlocking {
@@ -70,12 +49,7 @@ class RichContentP0AcceptanceTest {
         val probe = AtomicReference<String?>(null)
         withContext(Dispatchers.Main) {
             val view = host.acquireActivationWebView()
-            host.requestActivation(
-                RichActivationRequest(
-                    spec,
-                    RichSnapshotPayload(kind = RichSnapshotPayload.Kind.Raster, aspectRatio = 1f, raster = Any()),
-                ),
-            )
+            host.requestActivation(RichActivationRequest.Html(spec.id.messageId, spec.source))
             host.awaitActivationLayoutAndLoad(checkNotNull(host.activation.value))
             // 轮询探针：origin 是否有效 + localStorage 读写 + Tailwind 编译产物
             val js = """
@@ -113,12 +87,7 @@ class RichContentP0AcceptanceTest {
         val probe = AtomicReference<String?>(null)
         withContext(Dispatchers.Main) {
             val view = host.acquireActivationWebView()
-            host.requestActivation(
-                RichActivationRequest(
-                    spec,
-                    RichSnapshotPayload(kind = RichSnapshotPayload.Kind.Raster, aspectRatio = 1f, raster = Any()),
-                ),
-            )
+            host.requestActivation(RichActivationRequest.Html(spec.id.messageId, spec.source))
             host.awaitActivationLayoutAndLoad(checkNotNull(host.activation.value))
             var tries = 0
             while (probe.get() == null && tries++ < 300) {

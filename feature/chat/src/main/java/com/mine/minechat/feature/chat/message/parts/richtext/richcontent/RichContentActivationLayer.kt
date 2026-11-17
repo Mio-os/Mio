@@ -33,7 +33,7 @@ import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.chat.R
 
 // 富内容激活层：全局唯一活 WebView 的全屏覆盖，与后台渲染共享实例。
-// A 类 = 快照 SVG 直载活渲染；B 类 = 原文直载。左上退出是唯一退出口，右上常驻分享/定格/刷新；
+// A 类 = 快照 SVG 直载活渲染；B 类 = 原文直载。左上退出是唯一退出口，右上常驻分享/刷新；
 // 手势返回 = 页内历史回退，退出不走手势。
 @Composable
 internal fun RichContentActivationLayer(
@@ -74,7 +74,7 @@ internal fun RichContentActivationLayer(
                 onClick = host::dismiss,
                 modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(8.dp),
             )
-            // 右上：分享（B 类）/ 定格（B 类）/ 刷新
+            // 右上：分享（HTML）/ 刷新
             Row(
                 modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -84,12 +84,6 @@ internal fun RichContentActivationLayer(
                         icon = AppIcons.Open_External,
                         contentDescription = stringResource(R.string.chat_rich_open_external),
                         onClick = host::openInExternalBrowser,
-                    )
-                    // 定格键：抓当前 DOM（剥 script）重渲覆盖卡片快照；成功即收层。
-                    FloatingChip(
-                        icon = AppIcons.Composer_Camera,
-                        contentDescription = stringResource(R.string.chat_rich_freeze),
-                        onClick = host::freezeActivation,
                     )
                 }
                 FloatingChip(

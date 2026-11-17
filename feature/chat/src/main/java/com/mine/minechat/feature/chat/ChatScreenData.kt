@@ -88,7 +88,6 @@ internal fun rememberChatDisplayBundles(
         preferenceSettings.latex,
         preferenceSettings.html,
         preferenceSettings.mermaid,
-        preferenceSettings.richHtml,
         effectSettings.avatarSurge,
         preferenceSettings.userAvatar,
         preferenceSettings.messageBubble,
@@ -111,7 +110,6 @@ internal fun rememberChatDisplayBundles(
             htmlEnabled = preferenceSettings.html,
             // 富内容渲染两门
             mermaidEnabled = preferenceSettings.mermaid,
-            richHtmlEnabled = preferenceSettings.richHtml,
             avatarSurge = effectSettings.avatarSurge,
             userAvatar = preferenceSettings.userAvatar,
             messageBubble = preferenceSettings.messageBubble,

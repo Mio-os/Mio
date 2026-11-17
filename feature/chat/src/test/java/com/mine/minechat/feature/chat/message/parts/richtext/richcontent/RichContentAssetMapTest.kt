@@ -1,8 +1,8 @@
 package com.mine.minechat.feature.chat.message.parts.richtext.richcontent
 
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -77,22 +77,11 @@ class RichContentAssetMapTest {
         assertNotEquals(RichContentAssetMap.CARD_ORIGIN, RichContentAssetMap.SHELL_ORIGIN)
         assertNotEquals(RichContentAssetMap.CARD_HOST, RichContentAssetMap.SHELL_HOST)
         assertTrue(RichContentAssetMap.CARD_ORIGIN.startsWith("https://"), "卡片域必须是 https 有效源")
-        assertTrue(RichContentAssetMap.CARD_URL.startsWith(RichContentAssetMap.CARD_ORIGIN))
     }
 
     @Test
-    fun `快照与激活的卡片页同源异径——事件路由可辨且 storage 共享`() {
-        // 同一 WebView 实例服务两条路：同 URL 会让 onPageFinished 互相唤醒（快照截错文档）
-        assertNotEquals(RichContentAssetMap.CARD_URL, RichContentAssetMap.CARD_PANEL_URL)
-        // 但必须同源：storage 共享（主题状态跨快照/激活延续），且桥白名单一个域就够
+    fun `全屏 HTML 使用独立卡片域`() {
         assertTrue(RichContentAssetMap.CARD_PANEL_URL.startsWith(RichContentAssetMap.CARD_ORIGIN))
-    }
-
-    @Test
-    fun `Tailwind 就绪判据只在源码确实引用时触发`() {
-        assertTrue(RichContentAssetMap.needsTailwindCompile("<script src=\"https://cdn.tailwindcss.com\"></script>"))
-        assertFalse(RichContentAssetMap.needsTailwindCompile("<html><body>纯静态页</body></html>"))
-        assertFalse(RichContentAssetMap.needsTailwindCompile("<script src=\"https://cdn.jsdelivr.net/npm/js-yaml@4\"></script>"))
     }
 
     @Test

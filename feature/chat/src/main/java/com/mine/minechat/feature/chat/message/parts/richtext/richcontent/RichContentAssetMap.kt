@@ -14,11 +14,7 @@ internal object RichContentAssetMap {
     const val CARD_HOST = "cardassets.androidplatform.net"
     const val CARD_ORIGIN = "https://$CARD_HOST"
 
-    // 卡片页虚拟路径（快照用）：与 CARD_PANEL_URL 同源异径——快照与激活共用同一 WebView 实例，
-    // onPageFinished 按 URL 路由，两路径分开事件才可辨。
-    const val CARD_URL = "$CARD_ORIGIN/card.html"
-
-    // 卡片页虚拟路径（激活层用，与 CARD_URL 同源异径）。
+    // 全屏 HTML 原文由卡片域虚拟路径提供。
     const val CARD_PANEL_URL = "$CARD_ORIGIN/card-panel.html"
 
     // 本地资产根（虚拟域下的相对路径，经 WebViewAssetLoader 供给）。
@@ -47,10 +43,6 @@ internal object RichContentAssetMap {
     // 是否属于「已知但刻意不本地化」的族（Google Fonts）——只为诊断日志可读，不改变拦截行为。
     fun isKnownUnmapped(url: String): Boolean =
         url.startsWith("https://fonts.googleapis.com") || url.startsWith("https://fonts.gstatic.com")
-
-    // 卡片源码是否引用 Tailwind Play CDN ⇒ 快照前必须等它编译完成（运行时 JIT 异步编译，
-    // 早截 = 无样式帧进缓存）。
-    fun needsTailwindCompile(source: String): Boolean = source.contains("cdn.tailwindcss.com")
 
     // 本地资产的 MIME：WebViewAssetLoader 的扩展名猜表缺 woff2 等（兜底 text/plain 会被字体校验拒），
     // 本地供给必须自己给 MIME。

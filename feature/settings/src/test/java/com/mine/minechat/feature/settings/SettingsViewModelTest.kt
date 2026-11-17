@@ -92,7 +92,6 @@ class SettingsViewModelTest {
         override suspend fun setLatex(enabled: Boolean): Unit = TODO()
         override suspend fun setMermaid(enabled: Boolean): Unit = TODO()
         override suspend fun setHtml(enabled: Boolean): Unit = TODO()
-        override suspend fun setRichHtml(enabled: Boolean): Unit = TODO()
         override suspend fun setAutoScroll(enabled: Boolean): Unit = TODO()
         override suspend fun setHaptic(enabled: Boolean): Unit = TODO()
         override suspend fun setNavButton(enabled: Boolean): Unit = TODO()

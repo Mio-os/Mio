@@ -91,7 +91,6 @@ class SettingsRepositoryImpl(
 
     override suspend fun setHtml(enabled: Boolean) { preferenceDataStore.setHtml(enabled) }
 
-    override suspend fun setRichHtml(enabled: Boolean) { preferenceDataStore.setRichHtml(enabled) }
 
     override suspend fun setAutoScroll(enabled: Boolean) { preferenceDataStore.setAutoScroll(enabled) }
 

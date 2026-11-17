@@ -19,7 +19,6 @@ class PreferenceSettingsDataStore(private val context: Context) {
     private val keyMermaid = booleanPreferencesKey("mermaid")
     private val keyHtml = booleanPreferencesKey("html")
     // 代码块 HTML 富渲染门（≠ keyHtml 正文白名单）
-    private val keyRichHtml = booleanPreferencesKey("rich_html")
     private val keyAutoScroll = booleanPreferencesKey("auto_scroll")
     private val keyHaptic = booleanPreferencesKey("haptic")
     private val keyNavButton = booleanPreferencesKey("nav_button")
@@ -46,7 +45,6 @@ class PreferenceSettingsDataStore(private val context: Context) {
             latex = prefs[keyLatex] ?: true,
             mermaid = prefs[keyMermaid] ?: false,
             html = prefs[keyHtml] ?: false,
-            richHtml = prefs[keyRichHtml] ?: false,
             autoScroll = prefs[keyAutoScroll] ?: true,
             haptic = prefs[keyHaptic] ?: false,
             navButton = prefs[keyNavButton] ?: false,
@@ -72,11 +70,9 @@ class PreferenceSettingsDataStore(private val context: Context) {
 
     suspend fun setMermaid(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyMermaid] = enabled } }
 
-    // 正文白名单 HTML 开关（≠ 代码块富渲染 setRichHtml）
     suspend fun setHtml(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyHtml] = enabled } }
 
     // 代码块 HTML 富渲染开关
-    suspend fun setRichHtml(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyRichHtml] = enabled } }
 
     suspend fun setAutoScroll(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyAutoScroll] = enabled } }
 

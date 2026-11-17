@@ -17,7 +17,6 @@ internal class PreferenceMirror(context: Context) {
             .putBoolean(KEY_LATEX, p.latex)
             .putBoolean(KEY_MERMAID, p.mermaid)
             .putBoolean(KEY_HTML, p.html)
-            .putBoolean(KEY_RICH_HTML, p.richHtml)
             .putBoolean(KEY_AUTO_SCROLL, p.autoScroll)
             .putBoolean(KEY_HAPTIC, p.haptic)
             .putBoolean(KEY_NAV_BUTTON, p.navButton)
@@ -38,7 +37,6 @@ internal class PreferenceMirror(context: Context) {
         latex = prefs.getBoolean(KEY_LATEX, true),
         mermaid = prefs.getBoolean(KEY_MERMAID, false),
         html = prefs.getBoolean(KEY_HTML, false),
-        richHtml = prefs.getBoolean(KEY_RICH_HTML, false),
         autoScroll = prefs.getBoolean(KEY_AUTO_SCROLL, true),
         haptic = prefs.getBoolean(KEY_HAPTIC, false),
         navButton = prefs.getBoolean(KEY_NAV_BUTTON, false),
@@ -60,7 +58,6 @@ internal class PreferenceMirror(context: Context) {
         const val KEY_LATEX = "latex"
         const val KEY_MERMAID = "mermaid"
         const val KEY_HTML = "html"
-        const val KEY_RICH_HTML = "rich_html"
         const val KEY_AUTO_SCROLL = "auto_scroll"
         const val KEY_HAPTIC = "haptic"
         const val KEY_NAV_BUTTON = "nav_button"

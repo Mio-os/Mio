@@ -5,7 +5,7 @@ import com.mine.minechat.core.model.log.ProbeGate
 import java.util.Locale
 
 // P1 正文构建 / 富内容位图缓存测量仪表：点事件计数 mark / 段耗时 recordCostNs/cost，
-// 消费方 = MarkdownParseCache、MarkdownText、RichBitmapCache；只写内存环形缓冲、汇总一次性落盘
+// 消费方 = MarkdownParseCache、MarkdownText；只写内存环形缓冲、汇总一次性落盘
 internal object RichPerfProbe {
 
     private const val CAP = 1024
@@ -104,7 +104,6 @@ internal object RichPerfProbe {
                 lines += "计数 $label: $n 次"
             }
             // T17 位图缓存账面（真机验收：命中回源比 / 账面占用 / 逐出 / 拒收）——**账面 ≠ 进程实际内存**
-            lines += com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichBitmapCache.statsLine()
             // P1 正文构建账面（三数 + 形状；见 BodyBuildProbe）
             lines += BodyBuildProbe.summaryLines()
             count = 0

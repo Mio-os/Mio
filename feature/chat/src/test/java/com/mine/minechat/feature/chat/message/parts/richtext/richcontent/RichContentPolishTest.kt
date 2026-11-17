@@ -73,11 +73,11 @@ class RichContentPolishTest {
     fun `clear 后全仓空且可再生重写`() = runTest {
         val store = RichContentSnapshotStore(tempDir, rendererVersion = "t13")
         val key = RichContentSnapshotStore.Key(language = "html", sourceHash = "abc", themeStamp = "dark", widthPx = 1152)
-        store.putRaster(key, aspectRatio = 2f, png = byteArrayOf(1, 2, 3))
+        store.putSvg(key, aspectRatio = 2f, svg = "<svg>123</svg>")
         assertEquals(2f, store.get(key)?.aspectRatio) // 先在
         store.clear()
         assertNull(store.get(key)) // 清后当空（坏文件/缺文件 = null 同语义）
-        store.putRaster(key, aspectRatio = 2f, png = byteArrayOf(4, 5, 6)) // 可再生重写
+        store.putSvg(key, aspectRatio = 2f, svg = "<svg>456</svg>") // 可再生重写
         assertEquals(2f, store.get(key)?.aspectRatio)
     }
 
@@ -89,8 +89,8 @@ class RichContentPolishTest {
     )
 
     private object FakeEngine : RichRenderEngine {
-        override suspend fun render(spec: RichRenderSpec, document: String?) =
-            RichSnapshotPayload(kind = RichSnapshotPayload.Kind.Svg, aspectRatio = 1f, svg = "<svg/>")
+        override suspend fun render(spec: RichRenderSpec) =
+            RichSnapshotPayload(aspectRatio = 1f, svg = "<svg/>")
     }
 
     companion object {

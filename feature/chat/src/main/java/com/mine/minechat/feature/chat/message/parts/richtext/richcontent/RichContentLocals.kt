@@ -9,15 +9,14 @@ import java.util.IdentityHashMap
 
 // 富内容组合局部：跨层语境走 CompositionLocal，不把参数链捅穿 TextPart→MarkdownText→MarkdownBlock。
 // LocalRichContentCoordinator = 宿主在会话树根 provide（null ⇒ 路由全走源码卡）；
-// LocalRichContentContext = 消息侧 per part provide（块标识 messageId+partIndex + 双开关）；
+// LocalRichContentContext = 消息侧 per part provide（块标识 messageId+partIndex + Mermaid 开关）；
 // LocalRichBlockOrdinals = 块标识第三要素（part 内文档序，MarkdownText per artifact 预算）。
 
-// 消息侧富内容语境（块标识要素 + 双开关）。
+// 消息侧富内容语境（块标识要素 + Mermaid 开关）。
 internal data class RichContentContext(
     val messageId: String,
     val partIndex: Int,
     val mermaidEnabled: Boolean,
-    val richHtmlEnabled: Boolean,
 )
 
 // 渲染协调器（宿主装配；null = 未装配 ⇒ 路由照旧）。
@@ -42,11 +41,10 @@ internal fun ProvideRichContentContext(
     messageId: String,
     partIndex: Int,
     mermaidEnabled: Boolean,
-    richHtmlEnabled: Boolean,
     content: @Composable () -> Unit,
 ) {
-    val context = remember(messageId, partIndex, mermaidEnabled, richHtmlEnabled) {
-        RichContentContext(messageId, partIndex, mermaidEnabled, richHtmlEnabled)
+    val context = remember(messageId, partIndex, mermaidEnabled) {
+        RichContentContext(messageId, partIndex, mermaidEnabled)
     }
     CompositionLocalProvider(LocalRichContentContext provides context, content = content)
 }

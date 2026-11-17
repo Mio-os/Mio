@@ -12,7 +12,6 @@ import java.io.ByteArrayInputStream
 // 卡片/A 壳共用 WebView 客户端：卡片虚拟路径内存直供（有效 https origin，localStorage 可用）；
 // 已知 CDN 映射 APK 内资产、未映射 http(s) 子资源空响应拦死、同源页内导航放行、外链主帧走系统浏览器。
 internal class RichContentWebViewClient(
-    private val cardSource: () -> String?,
     private val panelSource: () -> String?,
     private val assetLoader: androidx.webkit.WebViewAssetLoader,
     private val cardAssetLoader: androidx.webkit.WebViewAssetLoader,
@@ -20,7 +19,6 @@ internal class RichContentWebViewClient(
     private val pageFinished: (String) -> Unit,
     private val pageError: (String) -> Unit,
     private val processGone: (WebView) -> Boolean,
-    private val cardUrl: String,
     private val cardPanelUrl: String,
     private val assetHost: String,
     private val cardHost: String,
@@ -36,8 +34,7 @@ internal class RichContentWebViewClient(
     private fun intercept(request: WebResourceRequest): WebResourceResponse? {
         val url = request.url
         val text = url.toString()
-        // 卡片页内存直供（真源 ⇒ storage 可用）；两条路径分槽，避免快照/激活两路互相唤醒。
-        if (text == cardUrl) return memoryResponse(cardSource())
+        // 卡片页内存直供（真源 ⇒ storage 可用）；全屏 HTML 使用所属卡片路径。
         if (text == cardPanelUrl) return memoryResponse(panelSource())
         // 本地资产域
         if (url.scheme == "https" && url.host == cardHost) return fixAssetMime(text, cardAssetLoader.shouldInterceptRequest(url))
@@ -83,7 +80,7 @@ internal class RichContentWebViewClient(
     }
 
     override fun onPageFinished(view: WebView, url: String) {
-        pageFinished(url) // B 类首帧链的第一环（引擎单飞挂起时才消费）
+        pageFinished(url)
     }
 
     // 主帧装载错误 → 激活层保罩转 Failed；子资源错误忽略。

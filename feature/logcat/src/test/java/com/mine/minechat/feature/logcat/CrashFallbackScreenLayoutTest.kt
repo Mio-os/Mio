@@ -90,7 +90,6 @@ class CrashFallbackScreenLayoutTest {
         override suspend fun setLatex(enabled: Boolean) = Unit
         override suspend fun setMermaid(enabled: Boolean) = Unit
         override suspend fun setHtml(enabled: Boolean) = Unit
-        override suspend fun setRichHtml(enabled: Boolean) = Unit
         override suspend fun setAutoScroll(enabled: Boolean) = Unit
         override suspend fun setHaptic(enabled: Boolean) = Unit
         override suspend fun setNavButton(enabled: Boolean) = Unit
