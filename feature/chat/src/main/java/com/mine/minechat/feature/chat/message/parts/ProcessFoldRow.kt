@@ -43,6 +43,8 @@ import com.mine.minechat.feature.chat.message.rememberReadingToken
 import com.mine.minechat.feature.chat.message.trackReadBlock
 import com.mine.minechat.feature.chat.message.restoredExpansion
 import com.mine.minechat.feature.chat.message.rememberReadExpansion
+import com.mine.minechat.feature.chat.message.rememberStreamEntryScope
+import com.mine.minechat.feature.chat.message.streamBlockEntry
 import dev.chrisbanes.haze.HazeState
 
 // 过程折叠行（新 UI 2026-11-08 用户拍板）：一条「思考-工具-思考」连续段 = 一行，默认折叠、
@@ -129,12 +131,13 @@ internal fun ProcessFoldRow(
 @Composable
 private fun ProcessSteps(steps: List<ChatMessagePart>, hazeState: HazeState?) {
     val chain = remember(steps) { pairToolImages(steps) }
+    val entry = rememberStreamEntryScope(steps)
     Column(Modifier.fillMaxWidth()) {
         chain.forEachIndexed { index, step ->
             val stepKey = stepKeyOf(step)
             key(stepKey) {
                 val gap = if (index > 0) FoldStepSpacing else 0.dp
-                Box(Modifier.padding(top = gap)) {
+                Box(Modifier.streamBlockEntry(entry).padding(top = gap)) {
                     FoldStepItem(step, hazeState)
                 }
             }

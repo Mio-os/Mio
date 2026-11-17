@@ -23,7 +23,7 @@ data class SavedScroll(
 }
 
 // Compose 会从有效末项量起，并把超出的偏移在同一次 measure 回填到真实尾部。
-private const val ColdTailScrollOffset = Int.MAX_VALUE / 2
+internal const val TailScrollOffset = Int.MAX_VALUE / 2
 
 internal data class InitialMessageListPosition(val index: Int, val offset: Int)
 
@@ -34,7 +34,7 @@ internal fun initialMessageListPosition(
     coldTail: Boolean,
 ): InitialMessageListPosition = when {
     readIndex != null -> InitialMessageListPosition(readIndex, readOffset)
-    coldTail && itemCount > 0 -> InitialMessageListPosition(itemCount - 1, ColdTailScrollOffset)
+    coldTail && itemCount > 0 -> InitialMessageListPosition(itemCount - 1, TailScrollOffset)
     else -> InitialMessageListPosition(itemCount + 1, 0)
 }
 

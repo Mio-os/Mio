@@ -114,9 +114,16 @@ class BackgroundBubbleResumeTest {
             }
             if (!collectInBackground) assertEquals(null, sample())
             setLifecycle(owner, Lifecycle.State.RESUMED)
-            val frames = (1..8).map { frame(); sample() }
-            val first = checkNotNull(frames.firstOrNull { it != null }) { "Reply never became visible" }
-            val settled = checkNotNull(frames.last())
+            var visible: Sample? = null
+            // Existing Markdown can publish from the background parser between test frames.
+            compose.waitUntil(timeoutMillis = 5_000) {
+                frame()
+                visible = sample()
+                visible != null
+            }
+            val first = checkNotNull(visible)
+            repeat(8) { frame() }
+            val settled = checkNotNull(sample())
             println("RESUME|chars=$characters|existing=$hadBody|continuous=$collectInBackground|finished=$finished|first=$first|settled=$settled")
             assertTrue(first.textHeight > 3_000 || characters < 3000)
             assertEquals(1f, first.scaleX, .001f)

@@ -13,6 +13,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.layout
@@ -59,6 +60,10 @@ internal fun MessageListBody(
         LazyLayoutCacheWindow(aheadFraction = 0.5f, behindFraction = 0.2f, isNonScrollCachingEnabled = cacheEnabled)
     }
     val latexMeasurer = rememberLatexInlineMeasurer()
+    val scope = rememberCoroutineScope()
+    val streamPlacement = remember(listState, followState, touchFlag, scope) {
+        StreamTailPlacement(listState, followState, touchFlag, scope)
+    }
     // 取证（随全局 ProbeGate）：jank 心跳 + Body 重组标记（判「content lambda 是否换新实例」）
     ChatScrollJankTickerHost(probeSlot)
     if (ProbeGate.ON) SideEffect { ChatScrollProbe.ev("Body重组", slot = probeSlot) }
@@ -69,6 +74,7 @@ internal fun MessageListBody(
             LocalReadPositions provides positions,
             LocalBodyPaging provides bodyPages,
             LocalStreamForeground provides rememberStreamForeground(),
+            LocalStreamTailPlacement provides streamPlacement,
         ) {
             LazyColumn(
                 state = listState,

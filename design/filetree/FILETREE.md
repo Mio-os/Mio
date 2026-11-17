@@ -246,6 +246,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── MessageBubble.kt · 消息选择、正文换肤、过程段和固定顺序的交付、操作、统计。流式首次出现的头像、交付和统计接入分帧增长。
 │   │       │   │   ├── MessageTextSelection.kt · 消息选区与思考跨块复制的分隔符还原。
 │   │       │   │   ├── StreamContentMotion.kt · 共享列表的前台观察基线，正文和思考连续增量的尺寸过渡。
+│   │       │   │   ├── StreamBlockEntry.kt · 前台末条新块分批落位，贴底时在同一滚动事务中重测到尾。
 │   │       │   │   ├── MessageBodyBubble.kt · 用户正文气泡，首帧以完整正文布局。
 │   │       │   │   ├── DisplaySkin.kt      · 异步显示换肤，思考全文按展开请求。正文换肤后预热解析产物，滚动窗口按显示键补热。
 │   │       │   │   ├── DisplayRegexPartCache.kt · 逐 part 缓存显示脚本结果，可跳过折叠思考和不可换肤分片。
@@ -426,6 +427,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── message/MessageModelIndexTest.kt · 消息头按条取模型单测 5 例（2026-11-14，用户报「切模型把历史气泡全改成当前模型」）：按自身 modelId 取到当时模型 / 未命中与空 id 返回 null 交调用方回落 / 切模型不改写历史身份（m1 恒 Kimi、m2 恒 Grok）/ **在飞气泡带本轮模型身份**（含基底已含 replyId 的原位替换路径）/ 无模型的在飞气泡不伪造身份
 │   │   │       ├── message/MessageTextSelectionTest.kt · 验证跨软换行和 CRLF 的复制以及块内起始选择。
 │   │   │       ├── message/BackgroundBubbleResumeTest.kt · 逐帧验证后台累积、持续收集、完成交接及恢复读位。
+│   │   │       ├── message/StreamBlockEntryLayoutTest.kt · 逐帧验证贴底时流程转正文、多块同时落位及等待指示独立退出。
 │   │   │       ├── message/FollowStateTest.kt · 覆盖真实末项判定、跟随滞回、展开高度阈值、连续展开和回底。
 │   │   │       ├── message/ReadWindowTest.kt · 验证首屏位置、多 part 读位拆行、批次接入与手势名额。
 │   │   │       ├── component/PreparedChatContentTest.kt · 验证已显示的实时长回复与完成产物原位交接。

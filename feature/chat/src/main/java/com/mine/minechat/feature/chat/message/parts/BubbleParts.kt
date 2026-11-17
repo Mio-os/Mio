@@ -35,6 +35,7 @@ import com.mine.minechat.feature.chat.message.ReadSlice
 import com.mine.minechat.feature.chat.message.trackReadBlock
 import com.mine.minechat.feature.chat.message.UserBodyBubble
 import com.mine.minechat.feature.chat.message.streamContentSize
+import com.mine.minechat.feature.chat.message.streamBlockEntry
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.ProvideRichContentContext
 import com.mine.minechat.feature.chat.message.parts.richtext.BodyLoadMoreRow
 import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownBlockGap
@@ -178,11 +179,11 @@ private fun AssistantBlocks(
     a2uiOrdinals: Map<Int, Int>,
 ) {
     Column {
-        if (flowRun != null) FlowProcessRow(flowRun)
+        if (flowRun != null) Box(Modifier.streamBlockEntry()) { FlowProcessRow(flowRun) }
         blocks.forEachIndexed { index, block ->
             key(block.foldKey()) {
                 val gap = if (index > 0 || flowRun != null) BubbleBlockSpacing else 0.dp
-                Box(Modifier.padding(top = gap)) {
+                Box(Modifier.streamBlockEntry().padding(top = gap)) {
                     CompositionLocalProvider(LocalReadPart provides ReadPart(messageId, block.readPartIndex)) {
                         when (block) {
                             is MessagePartBlock.ThinkingBlock -> ProcessFoldRow(block.steps, hazeState = config.hazeState)

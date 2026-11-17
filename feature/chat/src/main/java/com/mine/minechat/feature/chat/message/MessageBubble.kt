@@ -93,6 +93,7 @@ fun MessageBubble(
     val showStart = slice == null || slice == ReadSlice.Head
     val showEnd = slice == null || slice == ReadSlice.Tail
     val isUser = message.role == ChatRole.User
+    val blockEntry = rememberStreamEntryScope(message.parts)
     // 空占位门：发送瞬间的空 parts 占位整条不渲染（≈0 高），首内容到达后原地长出。
     if (message.parts.isEmpty() && flowRun == null) return
     val finishing = LocalFinishingReply.current
@@ -125,7 +126,7 @@ fun MessageBubble(
         (rendered.single() as ChatMessagePart.Thinking).content
     }
     // 外层 Box = 气泡体，等待提示由消息列表叠在末条下方。
-    Box(modifier = modifier.fillMaxWidth()) {
+    Box(modifier = modifier.streamBlockEntry(blockEntry).fillMaxWidth()) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
@@ -162,6 +163,7 @@ fun MessageBubble(
                         LocalFullReplyBody provides (bodyStreaming || fullBody),
                         LocalHistoryMarkdown provides (!streaming && !finishing && !(isUser && message.createdAt == 0L)),
                         LocalThinkingSkin provides thinkingSkin,
+                        LocalStreamBlockEntry provides blockEntry,
                         // 消息内容表面显隐门：气泡/代码块/图片框等全部内部表面随「显示消息气泡」同开同关。
                         LocalMessageSurfaceVisible provides config.messageBubble,
                     ) {
@@ -188,7 +190,7 @@ fun MessageBubble(
                         renderParts.filterIsInstance<ChatMessagePart.Deliverable>()
                     }
                     if (showEnd && deliverables.isNotEmpty()) {
-                        DeliverableBar(deliverables)
+                        Box(Modifier.streamBlockEntry(blockEntry)) { DeliverableBar(deliverables) }
                     }
                 }
                 // 快捷栏（交付栏之下、统计栏之上；竖序恒定——隐藏只是显隐，流式期整个不在不留占位，

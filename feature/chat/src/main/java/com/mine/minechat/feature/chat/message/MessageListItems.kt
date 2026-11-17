@@ -113,6 +113,9 @@ internal fun LazyListScope.messageItems(
                 LocalHistoryBodyPages provides row.history,
                 LocalPreparedMarkdown provides prepared,
                 LocalFinishingReply provides (message.id in LocalFinishingReplies.current),
+                LocalStreamTailKey provides message.id.takeIf {
+                    generating && isLast && section == null && message.role == ChatRole.Assistant
+                },
             ) {
                 MessageBubble(
                 message = message,
