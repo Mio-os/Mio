@@ -28,7 +28,7 @@
 - **愈合器独立成位（D3）**：`core:a2ui` 纯 JVM 模块，对外只暴露 `A2uiStreamSplitter`（流分裂）与 `A2uiEnvelopeReader`（信封读取）两个纯函数件；**谷歌出 Kotlin Agent SDK 时整删换同接口 adapter**。
   - 分裂器语义：哨签跨 chunk 劈半续扫（真前缀尾巴扣住不放行）、紧邻 markdown 栅栏双侧剥除（含栅栏自身劈半）、块内只认闭标签。
   - 读取器语义：半截元素丢弃已闭合照收（信封级渐进派生源）；愈合 = 尾逗号 / 字符串裸换行·Tab 按内容收下 / 弯引号拉直两段取优；错误处截停，流式仍可使用已解析的信封，闭标签到达时检查整个 JSON 是否读完；产物 = kotlinx canonical strict JSON（可直接喂渲染器）。
-- **流式姿态（D4）**：块开 → 占位行（无已闭合信封时）；信封逐个闭合逐个投喂（fed 游标只喂新到者——createSurface 重复投喂会被拒）；卡片原地长出（animateContentSize 同正文刀路）；流断未闭合、闭合块为空或无法完整解析、信封被拒时显示原文与错误状态。
+- **流式姿态（D4）**：块开 → 占位行（无已闭合信封时）；信封逐个闭合逐个投喂（fed 游标只喂新到者——createSurface 重复投喂会被拒）；卡片原地长出（animateContentSize 同正文刀路）。流断未闭合、闭合块为空或无法完整解析、信封被拒时，同一卡壳显示简短提示和「查看原文」。展开与收起沿用圆角内的高度动画，展开进入聊天读位。
 - **提示词面（D5）**：默认预设内置条目 `genUi`（名「Gen-UI」，默认关）。启用后，用户明确要求卡片时，模型必须输出至少一个完整卡块。Direct JSON 使用 v0.9.1 规范的信封字面量 `"version":"v0.9"` 和 `v0_9` Basic Catalog。每张新卡在同一回复内使用唯一的 `surfaceId`，后续更新沿用该 ID。提示词列出可用组件，排除 Image、Video、AudioPlayer，并提供最小静态卡和提交选择值的表单示例。表单将 `ChoicePicker.value` 和按钮的 `action.event.context` 字段绑定到同一个已初始化的字符串数组路径。BootstrapService 为默认预设补齐或同步条目内容，并保留已有启用位。
 - **历史回传**：轮内 = `applier.texts` 原样（含块）；跨轮 = ChatInputMapper `textOf`/`segmentsOf` 把 raw 映回正文——模型看得见自己吐过的卡，跨轮续作不瞎。
 - **渲染件（D8）**：androidx.a2ui 1.0.0-alpha02 五工件，仅 feature:chat 消费；compileSdk 37.1（minorApiLevel=1 DSL）在 app + feature:chat 两处，不外溢。**alpha02 API 与 spike 的 alpha01 已断裂**（A2uiMessageParser 变 fun interface、materialA2uiBasicCatalogV1 改 functions 必填、processor 是接口 + compose-ui 顶层工厂函数）——升级时以 javap 对 AAR 验真为准，勿信 androidx-main 源码树（已跑到 alpha02 前面）。
@@ -70,6 +70,6 @@
 ## 6. 验收与走查
 
 - 机器侧全绿：core:a2ui 23 例（分裂器 9 + 读取器 14）+ 触面模块单测 + lineGate 硬门 + assembleDebug。
-- **真机走查（归用户）**：① 默认预设 → 开「Gen-UI」条目 → 让模型出一张含 Button/TextField 的卡 → 占位 → 卡片渐进长出；② **点按钮 → 出现 `[a2ui-action]` 用户消息 → 模型接着办**（生成中点 = 排队，收口后消费）；③ 关条目 → 模型不再吐标签、消息流零变化；④ 流式中断 → 该块降级源码块；⑤ 重开会话 → 卡片从库恢复渲染；⑥ **插话打断出卡中的回复再续 → 新卡重建不降级**；⑦ **Tabs 标题带横滑（M2.9）**：出那张 5 tab 的卡 → 标题应完整显示（不再有「…」）→ 手指在标题带上左右拖能滑到最后一个 tab → **面板内容照旧往下长、不跟着横滑** → 横滑与聊天列表纵向滚动不打架。
+- **真机走查（归用户）**：① 默认预设 → 开「Gen-UI」条目 → 让模型出一张含 Button/TextField 的卡 → 占位 → 卡片渐进长出；② **点按钮 → 出现 `[a2ui-action]` 用户消息 → 模型接着办**（生成中点 = 排队，收口后消费）；③ 关条目 → 模型不再吐标签、消息流零变化；④ 流式中断或输出格式错误 → 短提示 → 「查看原文」缓慢展开 → 「收起原文」缓收；⑤ 重开会话 → 卡片从库恢复渲染；⑥ **插话打断出卡中的回复再续 → 新卡重建不降级**；⑦ **Tabs 标题带横滑（M2.9）**：出那张 5 tab 的卡 → 标题应完整显示（不再有「…」）→ 手指在标题带上左右拖能滑到最后一个 tab → **面板内容照旧往下长、不跟着横滑** → 横滑与聊天列表纵向滚动不打架。
 
 （M1 版本的 §4/§5 已并入上文 §4/§5。）

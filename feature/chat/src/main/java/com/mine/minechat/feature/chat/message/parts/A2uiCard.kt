@@ -3,41 +3,58 @@ package com.mine.minechat.feature.chat.message.parts
 import androidx.a2ui.model.protocol.A2uiCreateSurfaceMessage
 import androidx.a2ui.model.protocol.A2uiDeleteSurfaceMessage
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.a2ui.A2uiSurface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.a2ui.A2uiEnvelopeReader
+import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.model.A2uiProtocol
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.A2uiActionBus
+import com.mine.minechat.feature.chat.R
+import com.mine.minechat.feature.chat.message.LocalListAnchor
+import com.mine.minechat.feature.chat.message.rememberReadingToken
 import dev.chrisbanes.haze.HazeState
 
+private const val A2uiFallbackResizeMillis = 320
+private val A2uiPlaceholderVerticalPadding = 6.dp
+private val A2uiSurfaceSpacing = 6.dp
+
 // A2UI 卡片渲染（方案档案 D4 + M2 跨块编排）：
-// - 占位：块开且尚无已闭合信封 → 固定小占位行（占位已在，不参与高度轨迹）；
+// - 占位：块开且尚无已闭合信封 → 小占位行；
 // - 渐进：信封逐个闭合逐个投喂（宿主 fed 游标只喂新到者——createSurface 重复投喂会被拒），
 //   卡片原地长出（animateContentSize 同正文刀路，§3.9 高度纪律）；
 // - 归属：消息级共享 processor（A2uiCardHost，M2）——后块可编排前块的面；各卡只画自己块建的面；
-// - 降级：流结束仍未闭合 / 信封解析或投喂被拒 → 原文源码块（半截落库语义，元素级隔离不连坐）。
+// - 降级：流结束仍未闭合 / 信封解析或投喂被拒 → 简短提示，原文由用户展开。
 @Composable
 internal fun A2uiCard(
     part: ChatMessagePart.A2ui,
@@ -53,11 +70,25 @@ internal fun A2uiCard(
     val envelopes = result?.envelopes.orEmpty()
     val invalidBody = part.closed && (result?.complete != true || envelopes.isEmpty())
 
-    when {
-        host.rejected[ordinal] == true || invalidBody -> A2uiSourceBlock(part.raw, "⚠ 卡片格式被拒", hazeState)
-        !streaming && !part.closed -> A2uiSourceBlock(part.raw, "⚠ 卡片未完成", hazeState)
-        envelopes.isEmpty() -> A2uiPlaceholder(hazeState)
-        else -> A2uiSurfaceHost(envelopes, partIndex, ordinal, host, hazeState)
+    val warning = when {
+        host.rejected[ordinal] == true || invalidBody -> R.string.chat_a2ui_rejected
+        !streaming && !part.closed -> R.string.chat_a2ui_incomplete
+        else -> null
+    }
+    // 流式增长及降级展开沿用壳内的同一个尺寸节点；已完成的正常卡回屏时直接测量。
+    val growth = when {
+        warning != null -> Modifier.animateContentSize(tween(A2uiFallbackResizeMillis, easing = LinearEasing))
+        streaming -> Modifier.animateContentSize()
+        else -> Modifier
+    }
+    A2uiShell(hazeState) {
+        Box(Modifier.fillMaxWidth().then(growth)) {
+            when {
+                warning != null -> A2uiFallback(part.raw, stringResource(warning))
+                envelopes.isEmpty() -> A2uiPlaceholder()
+                else -> A2uiSurfaceHost(envelopes, partIndex, ordinal, host)
+            }
+        }
     }
 }
 
@@ -79,17 +110,14 @@ private fun A2uiShell(hazeState: HazeState?, content: @Composable () -> Unit) {
     }
 }
 
-// 占位行：块开但还没有已闭合信封——固定小尺寸，不随流抖动（壳与卡同款表面）
 @Composable
-private fun A2uiPlaceholder(hazeState: HazeState?) {
-    A2uiShell(hazeState) {
-        Text(
-            text = "卡片生成中…",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-        )
-    }
+private fun A2uiPlaceholder() {
+    Text(
+        text = stringResource(R.string.chat_a2ui_loading),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = Dimens.spacingM, vertical = A2uiPlaceholderVerticalPadding),
+    )
 }
 
 // 渲染宿主：信封增量投喂进消息级 processor；只画本 partIndex 建的面（跨块更新经共享 activeSurfaces 自然生效）。
@@ -102,9 +130,7 @@ private fun A2uiSurfaceHost(
     partIndex: Int,
     ordinal: Int,
     host: A2uiCardHost,
-    hazeState: HazeState?,
 ) {
-    val streaming = LocalBodyStreaming.current
     val restartEpoch = host.restartEpoch.intValue
     LaunchedEffect(envelopes, restartEpoch) {
         var fedCount = host.fed[ordinal] ?: 0
@@ -136,34 +162,34 @@ private fun A2uiSurfaceHost(
     }
     val surfaces by host.processor.activeSurfaces.collectAsStateWithLifecycle()
     val mine = surfaces.filter { host.owner[it.id] == partIndex }
-    // 高度动画只服务流式增长期（M2.1 修复）：完成态卡高度恒定——回屏重入挂动画 = LazyColumn 锚点被
-    // 0→全高的弹簧逐帧顶（「滑一半弹回 0.5s 前」的病根）；完成态零动画 = 回屏首帧即终高。
     // ⚠ 不限高（用户令 2026-11-12：写多高渲染多高）——List 纵向滚动件的无限高崩溃由
     // A2uiEnvelopeMapper 在映射层把纵向 List 改写为 Column 解决（M2.3），容器不再设界。
-    val growthModifier = if (streaming) {
-        Modifier.fillMaxWidth().animateContentSize()
-    } else {
-        Modifier.fillMaxWidth()
-    }
-    // 卡壳与代码块同款（M2.6）：颗粒/描边/毛玻璃由表面引擎收口，A2UI 内部组件色原样透出
-    A2uiShell(hazeState) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = growthModifier,
-        ) {
-            mine.forEach { surface -> key(surface.id) { A2uiSurface(surfaceModel = surface) } }
-        }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(A2uiSurfaceSpacing),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        mine.forEach { surface -> key(surface.id) { A2uiSurface(surfaceModel = surface) } }
     }
 }
 
-// 降级源码块：未完成/被拒的块原文直出（等宽小字），不吞不留死占位（壳与卡同款表面）
 @Composable
-private fun A2uiSourceBlock(raw: String, caption: String, hazeState: HazeState?) {
-    A2uiShell(hazeState) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(caption, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+private fun A2uiFallback(raw: String, caption: String) {
+    var expanded by rememberSaveable(raw) { mutableStateOf(false) }
+    rememberReadingToken(expanded, LocalListAnchor.current)
+    Column(Modifier.fillMaxWidth().padding(horizontal = Dimens.spacingM)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                caption, modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+            )
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(stringResource(if (expanded) R.string.chat_a2ui_hide_source else R.string.chat_a2ui_show_source))
+            }
+        }
+        if (expanded) {
             Text(
                 text = raw,
+                modifier = Modifier.padding(bottom = Dimens.spacingM),
                 style = MaterialTheme.typography.bodySmall,
                 fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -175,14 +201,16 @@ private fun A2uiSourceBlock(raw: String, caption: String, hazeState: HazeState?)
 @Preview(showBackground = true)
 @Composable
 private fun A2uiPlaceholderPreview() {
-    MaterialTheme { A2uiPlaceholder(hazeState = null) }
+    MaterialTheme { A2uiShell(null) { A2uiPlaceholder() } }
 }
 
 @Preview(showBackground = true)
 @Composable
 private fun A2uiSourceBlockPreview() {
     MaterialTheme {
-        A2uiSourceBlock("<a2ui-json>[{\"version\":\"v0.9.1\",", "⚠ 卡片未完成", hazeState = null)
+        A2uiShell(null) {
+            A2uiFallback("<a2ui-json>[{\"version\":\"v0.9.1\",", stringResource(R.string.chat_a2ui_incomplete))
+        }
     }
 }
 

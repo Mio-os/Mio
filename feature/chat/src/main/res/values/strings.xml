@@ -317,6 +317,11 @@
     <string name="chat_flow_short_progress">%1$d/%2$d</string>
     <string name="chat_flow_read_only">只读 · %1$s</string>
     <string name="chat_flow_close">关闭</string>
+    <string name="chat_a2ui_loading">卡片生成中…</string>
+    <string name="chat_a2ui_incomplete">卡片未完成</string>
+    <string name="chat_a2ui_rejected">卡片格式错误</string>
+    <string name="chat_a2ui_show_source">查看原文</string>
+    <string name="chat_a2ui_hide_source">收起原文</string>
     <string name="chat_flow_queued">等待执行</string>
     <string name="chat_flow_running">执行中</string>
     <string name="chat_flow_succeeded">已完成</string>

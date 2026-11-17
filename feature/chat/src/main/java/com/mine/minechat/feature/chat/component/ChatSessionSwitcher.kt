@@ -11,6 +11,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -81,9 +82,16 @@ internal fun ChatSessionSwitcher(
         val cached = contentCache[sid.orEmpty()] ?: CachedContent(uiState.messages, uiState.versions, uiState.liveReplyId)
         val active = sid == uiState.sessionId
         val loading = active && uiState.sessionLoading
+        val markdownCache = finalMarkdown.takeIf { displayConfig.markdownEnabled }
+        val inputs = MarkdownDisplayInputs(displayConfig.latexEnabled, skin, macroEvaluator)
+        if (markdownCache != null && sid != null && active) {
+            DisposableEffect(markdownCache, sid, inputs) {
+                markdownCache.show(sid, inputs)
+                onDispose { markdownCache.hide(sid, inputs) }
+            }
+        }
         val prepared = rememberPreparedChatContent(
-            finalMarkdown.takeIf { displayConfig.markdownEnabled }, richPreheat, sid, cached,
-            MarkdownDisplayInputs(displayConfig.latexEnabled, skin, macroEvaluator),
+            markdownCache, richPreheat, sid, cached, inputs,
             sid?.let { savedScroll?.get(it) }, active && uiState.generating, slot.coldRestore, loading || !skinReady, active,
             active && uiState.hasOlder, if (active) uiState.newerCount else 0,
         )

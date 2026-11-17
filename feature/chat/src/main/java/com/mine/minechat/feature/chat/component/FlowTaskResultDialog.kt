@@ -18,6 +18,10 @@ import com.mine.minechat.feature.chat.FlowTaskLive
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
 import com.mine.minechat.feature.chat.message.MessageList
+import com.mine.minechat.feature.chat.message.parts.LocalFinishingReplies
+import com.mine.minechat.feature.chat.message.parts.richtext.FinalMarkdownCache
+import com.mine.minechat.feature.chat.message.parts.richtext.LocalPreparedMarkdownWindow
+import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownDisplayInputs
 import com.mine.minechat.feature.chat.voice.LocalTtsPlayback
 import kotlinx.coroutines.flow.filterNotNull
 import org.koin.compose.koinInject
@@ -25,13 +29,18 @@ import org.koin.compose.koinInject
 internal val LocalFlowTranscriptDisplay = staticCompositionLocalOf { MessageDisplayConfig() }
 
 @Composable
-internal fun FlowTaskResultDialog(task: FlowTaskExecution, onDismiss: () -> Unit, live: FlowTaskLive = koinInject()) {
+internal fun FlowTaskResultDialog(
+    task: FlowTaskExecution,
+    onDismiss: () -> Unit,
+    live: FlowTaskLive = koinInject(),
+    finalMarkdown: FinalMarkdownCache = koinInject(),
+) {
     val source = remember(live, task.id) { live.observe(task.id).filterNotNull() }
     val liveParts by key(task.id) { source.collectAsStateWithLifecycle(initialValue = emptyList()) }
     val config = LocalFlowTranscriptDisplay.current
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            FlowTaskTranscript(task, liveParts, config, onDismiss)
+            FlowTaskTranscript(task, liveParts, config, finalMarkdown, onDismiss)
         }
     }
 }
@@ -42,10 +51,20 @@ private fun FlowTaskTranscript(
     task: FlowTaskExecution,
     liveParts: List<ChatMessagePart>,
     config: MessageDisplayConfig,
+    finalMarkdown: FinalMarkdownCache?,
     onBack: () -> Unit,
 ) {
     val active = task.status == FlowExecutionStatus.RUNNING || task.status == FlowExecutionStatus.QUEUED
-    val messages = remember(task, liveParts) { flowTaskMessages(task, liveParts) }
+    val content = remember(task, liveParts) {
+        val messages = flowTaskMessages(task, liveParts)
+        CachedContent(messages, emptyMap(), messages.last().id.takeIf { active })
+    }
+    val prepared = rememberPreparedChatContent(
+        cache = finalMarkdown.takeIf { config.markdownEnabled }, richPreheat = null,
+        session = task.id, content = content, inputs = MarkdownDisplayInputs(config.latexEnabled, null, null),
+        saved = null, generating = active, cold = false, loading = false, active = true,
+        hasOlder = false, newerCount = 0,
+    )
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
             title = {
@@ -62,11 +81,16 @@ private fun FlowTaskTranscript(
                 }
             },
         )
-        CompositionLocalProvider(LocalFlowRuns provides NoFlowRuns, LocalTtsPlayback provides null) {
+        if (prepared != null) CompositionLocalProvider(
+            LocalFlowRuns provides NoFlowRuns,
+            LocalTtsPlayback provides null,
+            LocalPreparedMarkdownWindow provides prepared.bodies,
+            LocalFinishingReplies provides prepared.finishingReplies,
+        ) {
             MessageList(
-                messages = messages, generating = active,
-                awaitingFirstToken = active && messages.last().parts.isEmpty(),
-                versions = emptyMap(), config = config, sessionId = task.id,
+                messages = prepared.messages, generating = active,
+                awaitingFirstToken = active && content.messages.last().parts.isEmpty(),
+                versions = prepared.versions, config = config, sessionId = task.id,
                 onRegenerate = {}, onSwipeVersion = { _, _ -> }, onDelete = {}, onEdit = { _, _ -> },
                 readOnly = true, modifier = Modifier.weight(1f).navigationBarsPadding(),
             )
@@ -101,6 +125,6 @@ internal fun flowTaskMessages(task: FlowTaskExecution, liveParts: List<ChatMessa
 @Composable
 private fun FlowTaskTranscriptPreview() {
     MineChatTheme {
-        FlowTaskTranscript(FlowTaskExecution("t", "n", "资料", "查找资料"), emptyList(), MessageDisplayConfig(), {})
+        FlowTaskTranscript(FlowTaskExecution("t", "n", "资料", "查找资料"), emptyList(), MessageDisplayConfig(), null, {})
     }
 }

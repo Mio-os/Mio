@@ -1,7 +1,6 @@
 package com.mine.minechat.feature.chat.component
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -33,7 +32,7 @@ internal data class PreparedChatContent(
 @Composable
 internal fun rememberPreparedChatContent(
     cache: FinalMarkdownCache?,
-    richPreheat: RichContentPreheat,
+    richPreheat: RichContentPreheat?,
     session: String?,
     content: CachedContent,
     inputs: MarkdownDisplayInputs,
@@ -53,10 +52,6 @@ internal fun rememberPreparedChatContent(
     val source = content.messages
     val live = source.lastOrNull()?.takeIf { it.id == content.liveReplyId && newerCount == 0 }
     val settled = if (live == null) source else source.dropLast(1)
-    DisposableEffect(cache, session, inputs, active) {
-        if (active) cache.show(session, inputs)
-        onDispose { if (active) cache.hide(session, inputs) }
-    }
     LaunchedEffect(cache, session, settled, content.versions, inputs, hasOlder, newerCount, loading, active, live != null) {
         if (loading || !active) return@LaunchedEffect
         val ready = committed?.bodies.orEmpty().toMutableMap()
@@ -80,7 +75,7 @@ internal fun rememberPreparedChatContent(
             val pendingNewer = settled.lastIndex - range.last
             val initialMessages = settled.subList(range.first, range.last + 1)
             val initialBodies = ready.toMap()
-            richPreheat.preheatPrepared(initialMessages, initialBodies, saved?.dataIndexOf(initialMessages))
+            richPreheat?.preheatPrepared(initialMessages, initialBodies, saved?.dataIndexOf(initialMessages))
             committed = PreparedChatContent(
                 initialMessages, content.versions, initialBodies,
                 hasOlder && range.first == 0, newerCount + pendingNewer,
@@ -92,7 +87,7 @@ internal fun rememberPreparedChatContent(
         prepare(settled.indices.reversed())
         val bodies = ready.toMap()
         val previous = committed
-        if (!first && previous?.messages != settled) {
+        if (richPreheat != null && !first && previous?.messages != settled) {
             val added = settled.filter { it.id !in previous?.bodies.orEmpty() }
             richPreheat.preheatPrepared(added, bodies, if (previous?.messages?.firstOrNull() != settled.firstOrNull()) null else 0)
         }
