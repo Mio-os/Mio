@@ -251,6 +251,7 @@ class ServiceTurnTest {
         val runId = stack.kernel.submit(
             TurnRequest.Subagent(
                 sessionId = "s1",
+                replyId = "sub-reply",
                 spec = SessionTurnRequest(
                     sessionId = "s1",
                     input = listOf(ChatMessagePart.Text("子代理问")),
@@ -264,9 +265,10 @@ class ServiceTurnTest {
         // 子代理管线直落 messageRepo（不经表现层端口）
         assertEquals(1, stack.messages.rows.count { it.role == ChatRole.User })
         assertEquals(1, stack.messages.rows.count { it.role == ChatRole.Assistant && it.parts.any { p -> p is ChatMessagePart.Text && p.content == "子答" } })
+        assertEquals("sub-reply", stack.messages.rows.single { it.role == ChatRole.Assistant }.id)
         assertTrue(stack.presenter.persistReplies.isEmpty(), "子代理不经表现层端口")
         val result = finished
         assertEquals(SessionTurnResult.Status.COMPLETED, result?.status)
-        assertTrue(result?.messageId?.isNotEmpty() == true, "终局 messageId 回报内核")
+        assertEquals("sub-reply", result?.messageId, "终局上报与流式回复共用消息 ID")
     }
 }

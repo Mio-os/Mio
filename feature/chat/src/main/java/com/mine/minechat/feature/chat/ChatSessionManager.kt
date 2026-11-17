@@ -124,17 +124,20 @@ internal class ChatSessionManager(
     }
 
     // 同一视口内的重载保留已载两端；滚到尾部或缺少快照时用尾窗。
-    suspend fun reload(sessionId: String) {
+    suspend fun reload(sessionId: String) = reload(sessionId, retryIfWindowChanged = false)
+
+    suspend fun reload(sessionId: String, retryIfWindowChanged: Boolean) {
         if (_uiState.value.sessionId == sessionId) cancelPage()
-        val current = cacheBySession[sessionId]
-        val request = current?.refreshRequest() ?: TimelineWindowRequest()
-        val cache = SessionCache.from(messageRepo.getWindow(sessionId, request))
-        prepare(sessionId, cache)
-        if (cacheBySession[sessionId] !== current) return
-        cacheBySession[sessionId] = cache
-        if (_uiState.value.sessionId == sessionId) {
-            publish(cache)
-        }
+        do {
+            val current = cacheBySession[sessionId]
+            val request = current?.refreshRequest() ?: TimelineWindowRequest()
+            val cache = SessionCache.from(messageRepo.getWindow(sessionId, request))
+            prepare(sessionId, cache)
+            if (cacheBySession[sessionId] !== current) continue
+            cacheBySession[sessionId] = cache
+            if (_uiState.value.sessionId == sessionId) publish(cache)
+            return
+        } while (retryIfWindowChanged)
     }
 
     private suspend fun prepare(sid: String, cache: SessionCache) {

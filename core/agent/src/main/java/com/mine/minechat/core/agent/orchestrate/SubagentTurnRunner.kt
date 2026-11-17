@@ -77,8 +77,8 @@ class SubagentTurnRunner(
     }
 
     // Subagent 执行体（执行体分派层直调）：跑一轮 + 终局 messageId 报内核 + 回调收尾。
-    suspend fun execute(spec: SessionTurnRequest, listener: AgentLoopListener) {
-        val result = runTurn(spec, listener)
+    suspend fun execute(spec: SessionTurnRequest, replyId: String, listener: AgentLoopListener) {
+        val result = runTurn(spec, replyId, listener)
         listener.onResult(result.messageId) // 输出面：终局 messageId 报内核
         withContext(NonCancellable) {
             runCatching { settle(spec.sessionId, result) }
@@ -95,7 +95,7 @@ class SubagentTurnRunner(
         events?.emit(SubagentSettlement.event(sessionId, parent, result))
     }
 
-    private suspend fun runTurn(request: SessionTurnRequest, listener: AgentLoopListener): SessionTurnResult {
+    private suspend fun runTurn(request: SessionTurnRequest, replyId: String, listener: AgentLoopListener): SessionTurnResult {
         // 会话 + 助手经解析口一次拿全（T9.1）；失败文案逐字保持旧直查口径
         val resolution = resolver.resolve(request.sessionId)
         if (resolution is SessionResolution.Failed) {
@@ -124,7 +124,6 @@ class SubagentTurnRunner(
         )
         sessionRepo.touch(session.id)
 
-        val replyId = UUID.randomUUID().toString()
         var persisted: Persisted? = null
         // 轮身份：会话 = 本会话，根 = 父会话（goal 域权限据此拒子代理建目标）；
         // MEMORY 沉淀保留专属唤醒源，记忆归属由执行会话的持久化父子关系解析。

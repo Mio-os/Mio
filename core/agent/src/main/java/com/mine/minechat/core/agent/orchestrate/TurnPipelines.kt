@@ -45,7 +45,7 @@ class TurnPipelines(
     override suspend fun execute(request: TurnRequest, listener: AgentLoopListener) {
         try {
             when (request) {
-                is TurnRequest.Subagent -> headless().execute(request.spec, listener)
+                is TurnRequest.Subagent -> headless().execute(request.spec, request.replyId, listener)
                 is TurnRequest.Regenerate -> regenerate(request, listener)
                 is TurnRequest.Send -> send(request, listener)
             }

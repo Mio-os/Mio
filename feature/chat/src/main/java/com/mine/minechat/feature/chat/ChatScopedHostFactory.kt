@@ -15,7 +15,6 @@ import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
-import kotlinx.coroutines.launch
 import org.koin.core.Koin
 
 // 按会话创建页面作用域的 ChatGenerationHost（子代理页专用）：子代理页不抢全局选中，
@@ -39,7 +38,7 @@ internal class ChatScopedHostFactory(private val koin: Koin) {
         val observed = ObservedTurnLive(
             kernel = koin.get<com.mine.minechat.core.kernel.AgentKernel>(),
             sessionId = sessionId,
-            onTimelineChanged = { host?.let { h -> h.scope.launch { h.sessions.reload(sessionId) } } },
+            onTimelineChanged = { host?.sessions?.reload(sessionId, retryIfWindowChanged = true) },
         )
         return ChatGenerationHost(
             application = koin.get<Application>(),
