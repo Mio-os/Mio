@@ -1,9 +1,7 @@
 package com.mine.minechat.feature.settings
 
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.repository.MediaRepository
@@ -73,11 +72,19 @@ private fun MediaSettingsScreen(
     var code by remember { mutableStateOf("") }
     SettingsPage(title = stringResource(R.string.settings_media_title), onBack = onBack) {
         R2MediaSettings(settings, working, onConnectR2)
-        OutlinedTextField(gateway, { gateway = it }, Modifier.fillMaxWidth(), singleLine = true,
-            enabled = !working, label = { Text(stringResource(R.string.settings_media_gateway)) })
-        OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth(), singleLine = true,
-            enabled = !working, visualTransformation = PasswordVisualTransformation(),
-            label = { Text(stringResource(R.string.settings_media_code)) })
+        EditorTextField(
+            label = stringResource(R.string.settings_media_gateway),
+            value = gateway,
+            onValueChange = { gateway = it },
+            enabled = !working,
+        )
+        EditorTextField(
+            label = stringResource(R.string.settings_media_code),
+            value = code,
+            onValueChange = { code = it },
+            enabled = !working,
+            visualTransformation = PasswordVisualTransformation(),
+        )
         Button(onClick = { onPair(gateway, code); code = "" },
             enabled = !working && gateway.isNotBlank() && code.isNotBlank()) {
             Text(stringResource(R.string.settings_media_pair))
