@@ -67,9 +67,14 @@ private fun ActiveChatPermissions(sessionId: String, viewModel: ChatPermissionsV
     }
     val challenge = state.challengeId
     if (challenge != null) {
+        val message = stringResource(R.string.chat_permission_confirm_message)
         ConfirmDialog(
             title = stringResource(R.string.chat_permission_confirm_title),
-            message = stringResource(R.string.chat_permission_confirm_message) + "\n\n" + storageLabel(state.storage),
+            message = if (state.storage == SessionStorageAccess.SHARED) {
+                message + "\n\n" + stringResource(R.string.chat_permission_storage_shared)
+            } else {
+                message
+            },
             confirmLabel = stringResource(R.string.chat_permission_confirm),
             onConfirm = { viewModel.respond(sessionId, challenge, true) },
             onDismiss = { viewModel.respond(sessionId, challenge, false) },
@@ -91,14 +96,5 @@ internal fun permissionLabel(mode: SessionPermission): String = stringResource(
         SessionPermission.PLAN -> R.string.chat_permission_plan
         SessionPermission.GUARDED -> R.string.chat_permission_guarded
         SessionPermission.FULL -> R.string.chat_permission_full
-    },
-)
-
-@Composable
-internal fun storageLabel(storage: SessionStorageAccess): String = stringResource(
-    when (storage) {
-        SessionStorageAccess.NONE -> R.string.chat_permission_storage_none
-        SessionStorageAccess.SHARED -> R.string.chat_permission_storage_shared
-        SessionStorageAccess.SHARED_UNAVAILABLE -> R.string.chat_permission_storage_unavailable
     },
 )

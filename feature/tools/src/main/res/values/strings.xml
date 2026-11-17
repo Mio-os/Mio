@@ -77,6 +77,11 @@
 
     <!-- 生图模型绑定 -->
     <string name="tools_session_binding_calls">调用绑定</string>
+    <string name="tools_session_image_binding_desc">生成图片时使用此模型</string>
+    <string name="tools_session_knowledge_binding_desc">检索资料时搜索此知识库</string>
+    <string name="tools_session_workspace_binding_desc">为 Agent 提供可访问的文件和工作目录</string>
+    <string name="tools_session_workspace_storage_shared">共享存储已挂载到 /ext</string>
+    <string name="tools_session_workspace_storage_unavailable">共享存储不可用，请检查工作区拓展和 Android 授权</string>
     <string name="tools_session_binding_agent">Agent</string>
     <string name="tools_binding_unset">未绑定</string>
     <string name="tools_assistant_image_bind">绑定生图模型</string>

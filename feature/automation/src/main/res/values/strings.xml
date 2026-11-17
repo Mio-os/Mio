@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="automation_session_title">本会话自动化</string>
+    <string name="automation_session_title">自动化</string>
     <string name="automation_source_session">本会话</string>
     <string name="automation_source_assistant">来自助手</string>
     <string name="automation_source_global">来自全局</string>

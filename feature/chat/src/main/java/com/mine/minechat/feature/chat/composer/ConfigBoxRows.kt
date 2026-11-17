@@ -31,7 +31,7 @@ private val configRowValueGap = 12.dp
 // 菜单行：图标 + 标题 + 右对齐当前值（长值省略）。
 @Composable
 internal fun ConfigBoxRow(
-    icon: ImageVector,
+    leadingIcon: @Composable () -> Unit,
     title: String,
     value: String,
     onClick: () -> Unit,
@@ -39,12 +39,7 @@ internal fun ConfigBoxRow(
     DropdownMenuItem(
         text = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(configRowIconSize),
-                )
+                leadingIcon()
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodyLarge,
@@ -64,6 +59,16 @@ internal fun ConfigBoxRow(
             }
         },
         onClick = onClick,
+    )
+}
+
+@Composable
+internal fun ConfigBoxIcon(icon: ImageVector, modifier: Modifier = Modifier) {
+    Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.size(configRowIconSize),
     )
 }
 

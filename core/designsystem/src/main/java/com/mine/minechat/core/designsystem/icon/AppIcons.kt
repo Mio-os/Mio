@@ -14,6 +14,7 @@ import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Agent
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_Edit
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_Expand
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_Menu
+import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_Permission
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_Task
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_More
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Chat_New
@@ -104,6 +105,7 @@ object AppIcons {
     val Assistant_TavernBinding: ImageVector get() = Ic_Assistant_TavernBinding
     val Provider_Drag: ImageVector get() = Ic_Provider_Drag
     val Chat_Menu: ImageVector get() = Ic_Chat_Menu
+    val Chat_Permission: ImageVector get() = Ic_Chat_Permission
     val Chat_New: ImageVector get() = Ic_Chat_New
     val Chat_Task: ImageVector get() = Ic_Chat_Task
     val Chat_Send: ImageVector get() = Ic_Chat_Send

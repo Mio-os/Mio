@@ -52,6 +52,7 @@ internal fun rememberFlowBindingItem(flowId: String, flows: List<FlowGraph>, onS
             noneText = { stringResource(R.string.chat_flow_unbound) },
             onClick = { showPicker = true },
             onLongClick = if (flowId.isNotBlank()) ({ onSelect("") }) else null,
+            description = { stringResource(R.string.chat_config_flow_desc) },
         )
     }
 }

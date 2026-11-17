@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="chat_session_automation">本会话自动化</string>
+    <string name="chat_session_automation">自动化</string>
     <!-- 聊天（Chat） -->
     <string name="chat_task_queue">待发送 %1$d</string>
     <string name="chat_task_goal">目标</string>
@@ -73,15 +73,16 @@
     <string name="chat_permission_plan">计划模式</string>
     <string name="chat_permission_guarded">自主模式</string>
     <string name="chat_permission_full">完全访问</string>
+    <string name="chat_permission_plan_desc">仅使用只读工具</string>
+    <string name="chat_permission_guarded_desc">可在工作区执行常规操作，敏感操作需确认</string>
+    <string name="chat_permission_full_desc">授权范围内，部分工具免逐次确认</string>
     <string name="chat_permission_current">%1$s（当前）</string>
     <string name="chat_permission_new_chat">发送首条消息后可更改会话权限。</string>
     <string name="chat_permission_stopping">权限已收回，正在停止先前的操作。</string>
     <string name="chat_permission_confirm_title">要为当前会话启用完全访问吗？</string>
     <string name="chat_permission_confirm_message">当前会话可直接读写已授权文件、运行部分命令和调用已启用的工具。操作可能导致数据丢失或泄露。切换档位可以收回权限。</string>
     <string name="chat_permission_confirm">启用完全访问</string>
-    <string name="chat_permission_storage_none">当前工作区未启用共享存储挂载。</string>
     <string name="chat_permission_storage_shared">共享存储已授权，并挂载到 /ext。</string>
-    <string name="chat_permission_storage_unavailable">共享存储不可用，请检查工作区拓展和 Android 授权。</string>
     <string name="chat_tool_approval_title">确认工具操作</string>
     <string name="chat_tool_approval_session">会话 %1$s · %2$s</string>
     <string name="chat_config_thinking_off">关闭</string>
@@ -177,6 +178,7 @@
     <string name="chat_runmode_free">自由模式</string>
     <string name="chat_runmode_flow">流程模式</string>
     <string name="chat_config_flow">流程图</string>
+    <string name="chat_config_flow_desc">切到流程模式时运行此流程</string>
     <string name="chat_flow_unbound">未绑定</string>
     <string name="chat_flow_dangling">流程图已被删除</string>
     <string name="chat_flow_cancel">取消</string>

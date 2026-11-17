@@ -195,7 +195,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ModelChipMenu.kt · 【2026-11-13 收口 AppPopover：单击 toggle、菜单无焦点、外点/二次点与返回键归收口件】底部行左侧模型 chip（回归原样式——32dp 热区圆 + 品牌图标/通用占位，无箭头无文字）：**单击 → 直接弹 ModelSelectMenu（2026-11-13 两叉退役：思考入口已在长按配置盒，不再借道 chip）**；菜单 focusless（键盘在场不收、浮输入框上方）+ 本件 BackHandler 兜「先关菜单」
 │   │       │   │   ├── ThinkingLevelDialog.kt · 思考档位弹窗（2026-11-05 旧样式恢复：居中卡 + 公共 ThinkingLevelSlider +「完成」，点档即写回模型、不关窗可连续调；**2026-11-13 换 FocuslessScrimDialog 壳：不抢焦点、键盘在场不收**）——chip 思考叉与配置菜单「思考」行共用（窄盒版 ThinkingLevelMenu 已退役）
 │   │       │   │   ├── ChatPermissions.kt · 会话权限状态与确认、审批弹窗接线
-│   │       │   │   ├── ConfigBoxPermissionMenu.kt · 会话权限二级菜单：共享 Composer 描边、颗粒或毛玻璃表面，选中档位用右侧勾标记。
+│   │       │   │   ├── ConfigBoxPermissionMenu.kt · 会话权限三档菜单、用途说明和主菜单共用的带色点盾牌。
 │   │       │   │   ├── ConfigBoxMenu.kt · 顶栏会话配置按钮接线与共用菜单；AppPopover 管理主菜单与二级菜单，压缩配置与立即执行分流。
 │   │       │   │   ├── ConfigBoxCompressRow.kt · 压缩菜单单行标题与独立立即执行按钮；不显示副标题和导航箭头。
 │   │       │   │   ├── ConfigBoxRows.kt · 配置盒菜单行 + 五个值摘要（ConfigBoxRow：图标+标题+右对齐值；thinking/binding/runMode/tools/compress 摘要——原 ConfigTiles 同口径，2026-11-05 自 ConfigBoxMenu 拆出守 300 硬门）
@@ -659,7 +659,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── AssistantLocalToolsViewModel.kt · 读写助手默认常驻工具组。
 │           │   ├── SessionLocalToolsViewModel.kt · 按路由归属读写工具组与资源绑定，处理工作区目录和项目来源。
 │           │   ├── SessionToolsBodies.kt · 会话工具配置正文，仅渲染共享工具开关。
-│           │   ├── SessionToolBindings.kt · 组合调用绑定与 Agent 资源行，接入工作目录和项目来源。
+│           │   ├── SessionToolBindings.kt · 调用与 Agent 资源绑定，展示工作区共享挂载、工作目录和项目来源。
 │           │   ├── AssistantToolBindings.kt · 助手的默认资源绑定正文。
 │           │   ├── ToolResourceBindingRows.kt · 会话与助手共用生图模型、知识库、工作区绑定行。
 │           │   ├── TaskToolsBody.kt · 自动化任务工具开关正文，写入当前任务工具组。
@@ -2457,6 +2457,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │           ├── Ic_Chat_Send.kt        · 聊天·发送
 │           │           ├── Ic_Chat_Stop.kt        · 聊天·停止（圆角方框，圆角半径 2/24 视口，SVG 风格 arcTo 真圆弧）
 │           │           ├── Ic_Chat_Gauge.kt       · 聊天·表盘（统计栏块 1「req + tok/s」；源 design/SVG/统计1.svg ×1.5 换算 16→24，表盘弧/指针 stroke + 中心点 fill）
+│           │           ├── Ic_Chat_Permission.kt  · 聊天权限盾牌（源 design/SVG/quanxian.svg，按内容边界等比归一化）。
 │           │           ├── Ic_Chat_Text.kt        · 聊天·文本（气泡+两行）
 │           │           ├── Ic_Chat_TokenIn.kt     · 聊天·输入 token（圆环+上箭头，fill；源 Material Symbols 960 空间换算）
 │           │           ├── Ic_Chat_TokenInCache.kt · 聊天·输入 token·命中缓存（上箭头+左实右断圆环，fill；缓存>0 时替代 TokenIn）
@@ -2484,7 +2485,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │           ├── Ic_Settings_Assistant.kt  · 设置·助手
 │           │           ├── Ic_Settings_Check.kt      · 设置·勾选
 │           │           ├── Ic_Settings_Component.kt  · 设置·组件
-│           │           ├── Ic_Settings_ContextCompress.kt · 设置·上下文压缩（自绘 fill：中间一横条 + 两侧向内收箭头 =「两头往中间折」；viewport 24×24 直写坐标，无 SVG 空间换算；助手「模型配置」与聊天「配置区」共用同一枚）
+│           │           ├── Ic_Settings_ContextCompress.kt · 上下文压缩公共图标（三条逐行缩短的左对齐圆头线）。
 │           │           ├── Ic_Settings_DataUsage.kt  · 设置·数据详情（饼图）
 │           │           ├── Ic_Settings_Delete.kt     · 设置·删除（垃圾桶轮廓 delete outline；源 design/SVG/删除.svg Material Symbols 960 空间换算 ÷40，四子路径单 Path nonZero 环绕镂空）
 │           │           ├── Ic_Settings_Edit.kt       · 设置·编辑

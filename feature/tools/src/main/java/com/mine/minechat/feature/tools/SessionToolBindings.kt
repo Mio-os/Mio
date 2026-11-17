@@ -5,9 +5,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.CardGroupScope
 import com.mine.minechat.core.designsystem.component.bindingItem
+import com.mine.minechat.core.domain.tool.PermissionEnvironment
 import com.mine.minechat.core.model.KnowledgeBase
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.SessionConfig
@@ -30,14 +32,22 @@ fun SessionToolBindings(
     val knowledgeBases by viewModel.knowledgeBases.collectAsState()
     val workEnvs by viewModel.workEnvs.collectAsState()
     val imageModels by viewModel.imageModels.collectAsState()
+    val environment by viewModel.workspaceEnvironment.collectAsStateWithLifecycle(PermissionEnvironment())
+    val storage = environment.storage.takeIf { environment.workspaceId == shown.workenvId }
     CardGroup(title = { Text(stringResource(R.string.tools_session_binding_calls)) }) {
-        imageBindingItem(shown, imageModels, viewModel::onBindImageModelClick)
+        imageBindingItem(shown, imageModels, viewModel::onBindImageModelClick) {
+            stringResource(R.string.tools_session_image_binding_desc)
+        }
         callItems()
     }
     CardGroup(title = { Text(stringResource(R.string.tools_session_binding_agent)) }) {
         agentItems()
-        knowledgeBindingItem(shown, knowledgeBases, viewModel::onBindKnowledgeClick)
-        workspaceBindingItem(shown, workEnvs, viewModel::onBindWorkEnvClick)
+        knowledgeBindingItem(shown, knowledgeBases, viewModel::onBindKnowledgeClick) {
+            stringResource(R.string.tools_session_knowledge_binding_desc)
+        }
+        workspaceBindingItem(shown, workEnvs, viewModel::onBindWorkEnvClick) {
+            sessionWorkspaceBindingDescription(storage)
+        }
         if (workEnvs.any { it.id == shown.workenvId }) {
             bindingItem(
                 title = { stringResource(R.string.tools_workspace_directory) },

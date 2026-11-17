@@ -182,47 +182,47 @@ private fun ConfigBoxMainMenu(
             modifier = Modifier.surface(surfaceStyle, RoundedCornerShape(configMenuCorner), hazeState),
         ) {
             ConfigBoxRow(
-            icon = AppIcons.Model_Thinking,
+                leadingIcon = { ConfigBoxIcon(AppIcons.Model_Thinking) },
             title = stringResource(R.string.chat_config_thinking),
             value = thinkingValue(thinking),
             onClick = onThinkingClick,
         )
         ConfigBoxRow(
-            icon = AppIcons.Settings_Tools,
+            leadingIcon = { ConfigBoxIcon(AppIcons.Settings_Tools) },
             title = stringResource(R.string.chat_config_tools),
             value = toolsSummary(config),
             onClick = onToolsClick,
         )
         if (permissions != null) {
             ConfigBoxRow(
-                icon = AppIcons.Settings_Tools,
+                leadingIcon = { PermissionModeIcon(permissions.state.mode) },
                 title = stringResource(R.string.chat_permission),
                 value = permissionLabel(permissions.state.mode),
                 onClick = onPermissionClick,
             )
         }
         ConfigBoxRow(
-            icon = AppIcons.Settings_Memory,
+            leadingIcon = { ConfigBoxIcon(AppIcons.Settings_Memory) },
             title = stringResource(R.string.chat_config_memory),
             value = stringResource(R.string.chat_config_memory_value),
             onClick = onMemoryClick,
         )
         if (onAutomationClick != null) {
             ConfigBoxRow(
-                icon = AppIcons.Agent,
+                leadingIcon = { ConfigBoxIcon(AppIcons.Agent) },
                 title = stringResource(R.string.chat_session_automation),
                 value = "",
                 onClick = onAutomationClick,
             )
         }
         ConfigBoxRow(
-            icon = AppIcons.Assistant_TavernBinding,
+            leadingIcon = { ConfigBoxIcon(AppIcons.Assistant_TavernBinding) },
             title = stringResource(R.string.chat_config_binding),
             value = bindingModeValue(config),
             onClick = onBindingClick,
         )
         ConfigBoxRow(
-            icon = AppIcons.Settings_Flow,
+            leadingIcon = { ConfigBoxIcon(AppIcons.Settings_Flow) },
             title = stringResource(R.string.chat_config_runmode),
             value = runModeValue(config),
             onClick = onRunModeClick,

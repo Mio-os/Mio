@@ -10,6 +10,8 @@ import com.mine.minechat.core.domain.repository.KnowledgeBaseRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.WorkEnvRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
+import com.mine.minechat.core.domain.tool.PermissionEnvironment
+import com.mine.minechat.core.domain.tool.PermissionEnvironmentSource
 import com.mine.minechat.core.domain.workspace.WorkspaceInstructionNotice
 import com.mine.minechat.core.domain.workspace.WorkspacePrompt
 import com.mine.minechat.core.domain.workspace.WorkspaceSource
@@ -26,6 +28,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -40,6 +43,7 @@ class SessionLocalToolsViewModel(
     knowledgeBaseRepo: KnowledgeBaseRepository,
     private val workEnvRepo: WorkEnvRepository,
     modelRepo: ModelRepository,
+    permissionEnvironments: PermissionEnvironmentSource,
     private val workspaceRebinder: WorkspaceRebinder? = null,
     private val workspaceSource: WorkspaceSource? = null,
     private val workspaceSkills: WorkspaceSkillSource? = null,
@@ -65,6 +69,9 @@ class SessionLocalToolsViewModel(
     }
     val config: StateFlow<SessionConfig?> = configWithDraft
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    internal val workspaceEnvironment = owner.sessionId?.let(permissionEnvironments::observe)
+        ?: flowOf(PermissionEnvironment())
 
     // 知识库清单（绑定弹窗选项）
     val knowledgeBases: StateFlow<List<KnowledgeBase>> = knowledgeBaseRepo.knowledgeBases
