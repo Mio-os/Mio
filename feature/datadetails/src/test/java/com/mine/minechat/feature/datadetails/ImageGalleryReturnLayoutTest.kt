@@ -231,7 +231,7 @@ private const val PortraitName = "portrait.jpg"
 private const val SquareReference = "file:///compose-test/square.jpg"
 private const val PortraitReference = "file:///compose-test/portrait.jpg"
 
-private class GalleryMedia(private val countGate: CompletableDeferred<Unit>? = null) : MediaRepository {
+internal class GalleryMedia(private val countGate: CompletableDeferred<Unit>? = null) : MediaRepository {
     val countStarted = CompletableDeferred<Unit>()
     override val settings = MutableStateFlow(MediaSettings())
     val portraitLookups = AtomicInteger()

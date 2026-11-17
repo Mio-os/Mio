@@ -674,6 +674,7 @@ MineChat/  (D:\Mine\MineChat)
 │           ├── DataDetailsScreenLayoutTest.kt · 数据详情加载、空态及数据布局测试。
 │           ├── DataDetailsGalleryStatsLayoutTest.kt · 用真实图库和会话数据库验证数据详情的图片计数与占用同步。
 │           ├── ImageGalleryReturnLayoutTest.kt · Compose 测试覆盖全屏返回、导入入口、删除确认时的网格位置和预览占位。
+│           ├── ImageGalleryTransitionDrawingTest.kt · Compose 逐帧验证文件名飞行、底栏遮挡关系和淡入淡出交接。
 │           └── ImageGalleryRestartLayoutTest.kt · 真实图库仓库与 Compose 验证重进和重建后的长图首帧微光、解码前后尺寸与失败回退。
 │   ├── tools/                       · Tools 功能模块（本地工具 + MCP，namespace com.mine.minechat.feature.tools）
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + core:tools）
@@ -2263,7 +2264,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── MediaImagePreviewDialog.kt · 图库和聊天共用的全屏预览内容、底部操作与独立弹窗。
 │   │       │   ├── MediaImageState.kt · 统一的本机与云端图片解析及隔离加载器。
 │   │       │   ├── MediaImageThumbnail.kt · 共享缩略图、图片比例和预览首帧。
-│   │       │   ├── MediaPreviewPanel.kt · 全宽遮罩、模糊图像背景、共享标题和展开后的原文件名等详情。
+│   │       │   ├── MediaPreviewPanel.kt · 全宽遮罩、模糊图像背景、文件名转场接入和展开后的原文件名等详情。
 │   │       │   ├── MediaFileButton.kt · 系统文件选择器和原图及 Base64 流式写入。
 │   │       │   ├── MediaBase64Page.kt · Base64 分段预览。
 │   │       │   └── ZoomablePreviewImage.kt · 全屏等比预览、拖动和缩放。
@@ -2454,7 +2455,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── CreateImportDialog.kt · 新建+导入双按钮弹窗（全项目唯一标准：名称输入 + 主色「新建」实底 + 描边「导入」竖排全宽，取消走 common_cancel；各 feature Host 持草稿与 launcher；预设/世界书/正则组/正则脚本共用）
 │           │   │   ├── NewEntryDialog.kt    · 新建条目弹窗（2026-11-11 两次法则上提，工作区/技能文件树共用：名称输入 + 文件/文件夹 FilterChip 二选一〔**两 chip 各 weight(1f) 半宽、两端对齐贴满左右缘**〕；草稿住本件关闭即弃，确认上抛 (name, isDirectory)；文案 common_new_entry_title 等；@Preview）
 │           │   │   ├── TextInputDialog.kt  · 单行文本输入弹窗（全项目唯一标准：label/placeholder 可选、confirmEnabled 门控，取消走 common_cancel；背景图 URL/会话重命名/正则组重命名共用；多行编辑弹窗不属本形态不收编）
-│           │   │   ├── SharedTransitions.kt · 共享元素转场桥：LocalSharedTransitionScope / LocalNavAnimatedVisibilityScope（app 壳提供）+ Modifier.sharedElementTransition / sharedBoundsTransition（同 key 配对飞行；scope 缺失 no-op，Preview 安全）+ UserProfileSharedKeys（设置用户头 ↔ userprofile 资料页，仅 avatar 整元素 key）
+│           │   │   ├── SharedTransitions.kt · 共享元素转场桥：LocalSharedTransitionScope / LocalNavAnimatedVisibilityScope（app 壳提供）+ Modifier.sharedElementTransition / sharedBoundsTransition（同 key 配对飞行）及共享层淡入淡出（scope 缺失时回退普通绘制）+ UserProfileSharedKeys（设置用户头 ↔ userprofile 资料页，仅 avatar 整元素 key）
 │           │   │   ├── HomeZoomAnchor.kt   · 主页转场锚点桥（跨 feature 协作：chat 胶囊写、app 壳 morph 层读，feature 互禁依赖故住公共层）：HomeZoomAnchor（**pillRect 根坐标矩形** mutableStateOf——Container Transform 的 bounds+圆角 morph 起点，胶囊 onGloballyPositioned 上报整块 bounds；转场为纯变换不重布局 → 锚点天然冻结）+ LocalHomeZoomAnchor（未 provide 时 null → 消费方回退默认胶囊位形，Preview 安全）
 │           │   │   ├── NavForeground.kt    · 栈顶信号桥（app 壳 → feature 页面下发「本 Nav 页是否为回退栈顶」）：LocalNavForeground（app 壳 NavForegroundDecorator 逐 entry provide；转场进行中——离场被覆盖 / push 了新页 / 已 pop 出栈——读值立即 false；未 provide 默认 true，Preview/单测安全）；存在理由 = 2026-10-16 手势被吞事故——activity 1.13 起 androidx BackHandler 与 nav3 返回手势 handler 汇入同一 NavigationEventDispatcher 且同优先级后注册者在队头，页面内 enabled 的 BackHandler 会在 push 转场期间抢走手势执行不可见操作；页面 BackHandler 的 enabled 一律以本值为门
 │           │   │   ├── SwipeDeleteCard.kt  · 左滑删除卡片

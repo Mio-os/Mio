@@ -41,6 +41,8 @@ internal fun MediaPreviewPanel(
     valid: Boolean,
     isolated: Boolean,
     expanded: Boolean,
+    title: String?,
+    titleModifier: Modifier,
     modifier: Modifier = Modifier,
     actions: @Composable () -> Unit,
 ) {
@@ -60,8 +62,8 @@ internal fun MediaPreviewPanel(
         CompositionLocalProvider(LocalContentColor provides Color.White) {
             Column(Modifier.padding(Dimens.spacingM)) {
                 val info = image.info
-                Text(info?.title ?: stringResource(R.string.media_image), style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title ?: stringResource(R.string.media_image), modifier = titleModifier,
+                    style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 info?.description?.let { description ->
                     Text(description, style = MaterialTheme.typography.bodySmall,
                         maxLines = if (expanded) 4 else 1, overflow = TextOverflow.Ellipsis)

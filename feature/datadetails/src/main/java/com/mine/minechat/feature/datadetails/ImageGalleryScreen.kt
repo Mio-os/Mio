@@ -33,7 +33,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.SettingsPage
+import com.mine.minechat.core.designsystem.component.sharedBoundsTransition
 import com.mine.minechat.core.designsystem.component.sharedElementTransition
+import com.mine.minechat.core.designsystem.component.sharedTransitionOverlayFade
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.repository.MediaImageEntry
@@ -44,6 +46,9 @@ import com.mine.minechat.core.mediaview.MediaImageState
 import com.mine.minechat.feature.datadetails.component.ImageGalleryTile
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
+
+private const val GalleryPanelOverlayZIndex = 1f
+private const val GalleryTitleOverlayZIndex = 2f
 
 data class GalleryImagePreviewSnapshot(
     val reference: String,
@@ -96,6 +101,7 @@ fun ImageGalleryScreen(
             entry = entry,
             repository = viewModel.repository,
             imageModifier = Modifier.sharedElementTransition(galleryImageKey(entry.reference)),
+            titleModifier = Modifier.galleryTitleTransition(entry.reference),
             selected = selected,
             onOpen = {
                 val current = selection
@@ -128,10 +134,16 @@ fun GalleryImagePreviewScreen(
         imagePlaceholder = snapshot?.thumbnail,
         imageModifier = Modifier.sharedElementTransition(galleryImageKey(reference)),
         initialImage = snapshot?.image,
+        titleModifier = Modifier.galleryTitleTransition(reference),
+        panelModifier = Modifier.sharedTransitionOverlayFade(GalleryPanelOverlayZIndex),
     )
 }
 
 private fun galleryImageKey(reference: String) = "gallery-image:$reference"
+
+@Composable
+private fun Modifier.galleryTitleTransition(reference: String): Modifier =
+    sharedBoundsTransition("gallery-title:$reference", zIndexInOverlay = GalleryTitleOverlayZIndex)
 
 @Composable
 private fun ImageGalleryContent(

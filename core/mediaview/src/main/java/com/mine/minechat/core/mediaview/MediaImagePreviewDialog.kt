@@ -77,6 +77,8 @@ fun MediaImagePreviewContent(
     imageModifier: Modifier = Modifier,
     showActions: Boolean = true,
     initialImage: MediaImageState? = null,
+    titleModifier: Modifier = Modifier,
+    panelModifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
     var revision by remember(reference) { mutableIntStateOf(0) }
@@ -120,7 +122,12 @@ fun MediaImagePreviewContent(
         }
     }) {
         if (!showActions || image.deleted) return@MediaPreviewFrame
-        MediaPreviewPanel(image, link, valid, isolated, expanded, Modifier.fillMaxWidth()) {
+        MediaPreviewPanel(
+            image, link, valid, isolated, expanded,
+            title = image.info?.title ?: initialImage?.info?.title,
+            titleModifier = titleModifier,
+            modifier = Modifier.fillMaxWidth().then(panelModifier),
+        ) {
             problem?.let { Text(stringResource(it), color = Color.White) }
             MediaPreviewActions(
                 image, link, valid, settings.connected, working, expanded,

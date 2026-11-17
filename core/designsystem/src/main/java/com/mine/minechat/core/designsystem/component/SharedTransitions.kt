@@ -5,6 +5,8 @@ package com.mine.minechat.core.designsystem.component
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.compositionLocalOf
@@ -35,7 +37,7 @@ fun Modifier.sharedElementTransition(key: String): Modifier {
 
 // 边界飞行：两端内容/样式不同时只插值边界，内容交叉淡入淡出
 @Composable
-fun Modifier.sharedBoundsTransition(key: String): Modifier {
+fun Modifier.sharedBoundsTransition(key: String, zIndexInOverlay: Float = 0f): Modifier {
     val shared = LocalSharedTransitionScope.current
     val visibility = LocalNavAnimatedVisibilityScope.current
     if (shared == null || visibility == null) return this
@@ -43,7 +45,25 @@ fun Modifier.sharedBoundsTransition(key: String): Modifier {
         this@sharedBoundsTransition.sharedBounds(
             sharedContentState = rememberSharedContentState(key = key),
             animatedVisibilityScope = visibility,
+            zIndexInOverlay = zIndexInOverlay,
         )
+    }
+}
+
+@Composable
+fun Modifier.sharedTransitionOverlayFade(zIndexInOverlay: Float): Modifier {
+    val shared = LocalSharedTransitionScope.current
+    val visibility = LocalNavAnimatedVisibilityScope.current
+    if (shared == null || visibility == null) return this
+    return with(visibility) {
+        val overlay = with(shared) {
+            // Keep the overlay through the page fade even if the shared bounds settle first.
+            this@sharedTransitionOverlayFade.renderInSharedTransitionScopeOverlay(zIndexInOverlay) {
+                isTransitionActive || visibility.transition.isRunning ||
+                    visibility.transition.currentState != visibility.transition.targetState
+            }
+        }
+        overlay.animateEnterExit(enter = fadeIn(), exit = fadeOut())
     }
 }
 

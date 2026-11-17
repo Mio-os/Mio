@@ -45,6 +45,7 @@ internal fun ImageGalleryTile(
     entry: MediaImageEntry,
     repository: MediaRepository,
     imageModifier: Modifier,
+    titleModifier: Modifier,
     selected: Boolean? = null,
     onOpen: (GalleryImagePreviewSnapshot) -> Unit,
 ) {
@@ -93,7 +94,7 @@ internal fun ImageGalleryTile(
             }
         }
         Column(Modifier.padding(Dimens.spacingM)) {
-            Text(title, style = MaterialTheme.typography.titleSmall,
+            Text(title, modifier = titleModifier, style = MaterialTheme.typography.titleSmall,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             (info?.time ?: entry.time)?.let { time ->
                 val date = remember(time) { DateFormat.getDateInstance(DateFormat.SHORT).format(Date(time)) }
