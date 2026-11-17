@@ -26,6 +26,8 @@
 
 控件编号绑定文档与元素身份。重新导航刷新文档引用，SPA 替换节点或改变控件身份时旧编号回 `stale_target`。动作核对节点仍连接、可见、可用且命中未遮挡，再执行点击、填入、下拉选择或滚动。候选采集默认列视口，已加载列表按范围提供分页。页面结果分别回 `navigation_observed`、`page_changed`、`expected_text_observed`。`dispatched` 表示已派发动作，`result_unconfirmed` 表示结果待核对。输入密码、文件选择和其他需要手势的操作归用户。
 
+`wait_text` 只确认动作后新出现的文字。网页脚本在执行动作前读取匹配状态，回执明确为动作前不存在时，才在派发后最多等待 2.5 秒观察新文本。匹配使用网页正文采集的标题、段落、表单图例和状态提示等文本块，忽略大小写和连续空白，范围不受 `page_text` 摘要条数和长度限制。动作前已有、初始状态未知、等待超时或用户接管时，结果为 `result_unconfirmed`。等待只观察网页，动作只派发一次。
+
 浏览器会话在前台接收工具调用。设备支持隔离执行环境及 `MULTI_PROFILE` 时，顶层网页使用独立 Profile，DOM 模块和 Kotlin 通过带来源的 WebMessage 通道交换结构化消息。技术能力缺失时保留手动浏览入口。[Android WebViewCompat](https://developer.android.com/reference/androidx/webkit/WebViewCompat)
 
 ## 浮窗与固定网页视口

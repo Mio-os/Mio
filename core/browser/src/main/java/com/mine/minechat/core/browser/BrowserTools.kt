@@ -48,7 +48,7 @@ private class BrowserTool(private val operation: BrowserOperation, private val s
                         field("target", "元素动作需要最近观察返回的完整 target")
                         field("value", "fill 的填入文本，或 select 的选项值或名称")
                         field("direction", "scroll 方向，默认 down", "up", "down")
-                        field("wait_text", "可选。希望在动作后看到的页面文字")
+                        field("wait_text", "可选。等待动作前不存在、动作后新出现的页面文字。已有或超时返回 result_unconfirmed。")
                     }
                 }
             }

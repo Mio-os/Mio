@@ -5,6 +5,7 @@
     let documentId = newDocumentId();
     const selector = 'button,a[href],input:not([type=hidden]),textarea,select,[contenteditable]:not([contenteditable=false]),[role=button],[role=link],[role=textbox],[role=searchbox],[role=checkbox],[role=radio],[role=switch],[role=combobox],[role=tab],[role=menuitem]';
     const regions = 'dialog,[role=dialog],form,header,nav,main,section,article,aside,footer,[role=region]';
+    const pageTextSelector = 'h1,h2,h3,p,legend,[role=status],[role=alert]';
     const text = (value, size = 110) => (value || '').replace(/\s+/g, ' ').trim().slice(0, size);
     const byId = new Map();
     let identity = new WeakMap();
@@ -195,10 +196,21 @@
         return 'unsupported_action';
     }
 
+    const isReadableText = node => !node.isContentEditable && !node.querySelector('[contenteditable]') && bounds(node);
+
     function pageText() {
-        return Array.from(document.querySelectorAll('h1,h2,h3,p,legend,[role=status],[role=alert]')).slice(0, 90)
-            .filter(node => !node.isContentEditable && !node.querySelector('[contenteditable]') && bounds(node))
+        return Array.from(document.querySelectorAll(pageTextSelector)).slice(0, 90)
+            .filter(isReadableText)
             .map(node => text(node.innerText, 280)).filter(Boolean).join('\n').slice(0, 3700);
+    }
+
+    function waitTextPresent(phrase) {
+        if (!phrase || !document.body) return undefined;
+        const needle = text(phrase, Infinity).toLowerCase();
+        for (const node of document.querySelectorAll(pageTextSelector)) {
+            if (isReadableText(node) && text(node.innerText, Infinity).toLowerCase().includes(needle)) return true;
+        }
+        return false;
     }
 
     const post = message => bridge.postMessage(JSON.stringify(message));
@@ -210,13 +222,17 @@
     bridge.onmessage = ({ data }) => {
         const command = JSON.parse(data);
         if (command.op === 'observe') {
+            const present = waitTextPresent(command.waitText);
             publish(true);
-            post({ event: 'reply', request: command.request, documentId, result: { text: pageText() } });
+            post({ event: 'reply', request: command.request, documentId, result: { text: pageText(), waitTextPresent: present } });
         } else if (command.op === 'act') {
-            let status;
-            try { status = act(command); }
+            let status, presentBefore;
+            try {
+                presentBefore = waitTextPresent(command.waitText);
+                status = act(command);
+            }
             catch (_) { status = 'failed'; }
-            post({ event: 'reply', request: command.request, documentId, result: { status } });
+            post({ event: 'reply', request: command.request, documentId, result: { status, waitTextPresentBefore: presentBefore } });
             schedule();
         } else if (command.op === 'display') {
             selecting = command.picking;

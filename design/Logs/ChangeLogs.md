@@ -1,3 +1,8 @@
+## 2026-11-17 · Browser Use 确认动作后新出现的文本
+
+- `wait_text` 在网页脚本派发动作前记录匹配状态。只有原先不存在的匹配在动作后出现才返回 `expected_text_observed`。已有文本、初始状态未知或等待超时均返回 `result_unconfirmed`。
+- 文本判定沿用正文采集范围并独立于回执摘要截断。回归覆盖已有/新出现文本、超时、接管和 `checked` 回执，Debug Kotlin 编译、浏览器核心 9 项单测和 lineGate 通过。同步成品文档与文件树。
+
 ## 2026-11-17 · Browser Use 返回勾选状态
 
 - 网页快照和工具回执补齐原生复选框、单选框及 ARIA 开关的当前勾选状态。未勾选显式返回 `checked: false`，部分选中返回 `indeterminate: true`，控件引用不因勾选状态变化而更新。

@@ -125,13 +125,22 @@ class BrowserSession {
         val startNavigation = navigationCount
         mutableState.value = starting.copy(status = BrowserStatus.Working)
         try {
-            val ack = bridge?.request(command)?.string("status")
+            val request = if (waitText.isEmpty()) command else buildJsonObject {
+                command.forEach { (key, value) -> put(key, value) }
+                put("waitText", waitText)
+            }
+            val receipt = bridge?.request(request)
+            val ack = receipt?.string("status")
             if (ack != null && ack != "dispatched") {
                 val content = readPage()
                 if (ack == "needs_visible_page") mark(BrowserStatus.NeedsVisiblePage)
                 return@serialized BrowserResult(ack, mutableState.value?.snapshot, content)
             }
-            observeAction(sessionId, previous, startNavigation, ack, waitText)
+            if (waitText.isEmpty()) {
+                observeAction(sessionId, previous, startNavigation, ack)
+            } else {
+                confirmActionText(starting, waitText, receipt?.boolean("waitTextPresentBefore"))
+            }
         } finally {
             if (mutableState.value?.status == BrowserStatus.Working) mark(BrowserStatus.Ready)
         }
@@ -142,26 +151,45 @@ class BrowserSession {
         previous: BrowserSnapshot,
         startNavigation: Long,
         ack: String?,
-        waitText: String,
     ): BrowserResult {
-        val deadline = android.os.SystemClock.uptimeMillis() + if (waitText.isNotEmpty()) 2_500 else 550
+        val deadline = android.os.SystemClock.uptimeMillis() + 550
         do {
             if (!foreground || mutableState.value?.sessionId != sessionId || mutableState.value?.manual == true) {
                 return BrowserResult("result_unconfirmed")
             }
-            val text = if (waitText.isEmpty() && mutableState.value?.snapshot == null) null else readPage()
+            val text = if (mutableState.value?.snapshot == null) null else readPage()
             val now = mutableState.value?.snapshot
-            if (waitText.isNotEmpty() && text?.contains(waitText, ignoreCase = true) == true) {
-                return BrowserResult("expected_text_observed", now, text)
-            }
-            if (waitText.isEmpty() && now != null) {
+            if (now != null) {
                 if (now.documentId != previous.documentId || now.url != previous.url) return BrowserResult("navigation_observed", now, text)
                 if (now.elements != previous.elements || now.revision != previous.revision) return BrowserResult("page_changed", now, text)
             }
             if (android.os.SystemClock.uptimeMillis() < deadline) delay(110)
         } while (android.os.SystemClock.uptimeMillis() < deadline)
-        val status = if (ack == null || waitText.isNotEmpty() || navigationCount != startNavigation) "result_unconfirmed" else "dispatched"
+        val status = if (ack == null || navigationCount != startNavigation) "result_unconfirmed" else "dispatched"
         return BrowserResult(status, mutableState.value?.snapshot)
+    }
+
+    private suspend fun confirmActionText(
+        starting: BrowserPanelState,
+        waitText: String,
+        presentBefore: Boolean?,
+    ): BrowserResult {
+        val observe = buildJsonObject {
+            put("op", "observe")
+            put("waitText", waitText)
+        }
+        val result = awaitNewBrowserText(
+            presentBefore,
+            active = {
+                val panel = mutableState.value
+                foreground && panel?.sessionId == starting.sessionId && panel.view === starting.view && !panel.manual
+            },
+        ) {
+            val reply = bridge?.request(observe)
+            BrowserTextSample(reply?.boolean("waitTextPresent"), mutableState.value?.snapshot, reply?.string("text"))
+        }
+        val current = mutableState.value?.takeIf { it.view === starting.view && it.sessionId == starting.sessionId }
+        return if (result.snapshot == null && current != null) result.copy(snapshot = current.snapshot) else result
     }
 
     private suspend fun readPage(): String? = bridge?.request(buildJsonObject { put("op", "observe") })?.string("text")

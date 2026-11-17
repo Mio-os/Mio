@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -116,4 +118,7 @@ internal class BrowserBridge(
 }
 
 internal fun JsonObject.string(key: String): String? =
-    (get(key) as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+    (get(key) as? JsonPrimitive)?.contentOrNull
+
+internal fun JsonObject.boolean(key: String): Boolean? =
+    (get(key) as? JsonPrimitive)?.booleanOrNull
