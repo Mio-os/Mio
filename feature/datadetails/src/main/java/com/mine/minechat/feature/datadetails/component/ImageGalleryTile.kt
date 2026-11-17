@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,9 +20,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import com.mine.minechat.core.designsystem.component.ShimmerBox
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.domain.repository.MediaImageEntry
@@ -49,6 +52,8 @@ internal fun ImageGalleryTile(
     val image = rememberMediaImage(repository, reference)
     val info = image.info
     var thumbnail by remember(image.source) { mutableStateOf<Painter?>(null) }
+    var thumbnailFailed by remember(image.source) { mutableStateOf(false) }
+    val failed = image.failed || thumbnailFailed
     val size = entry.size ?: info?.size
     val aspect by animateFloatAsState(size?.aspectRatio ?: 1f)
     val title = info?.title ?: stringResource(R.string.datadetails_image)
@@ -63,12 +68,25 @@ internal fun ImageGalleryTile(
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
         ) {
-            if (image.source == null) Icon(AppIcons.Composer_Image, null, Modifier.size(Dimens.iconMedium))
-            else MediaImageThumbnail(
-                image.source, title, Modifier.matchParentSize().then(imageModifier),
-                isolated = image.info?.hasCloudObject == true,
-                onPainter = { thumbnail = it },
-            )
+            if (thumbnail == null && !failed && !image.deleted) {
+                val loading = stringResource(R.string.image_gallery_image_loading)
+                ShimmerBox(
+                    modifier = Modifier.matchParentSize().semantics { stateDescription = loading },
+                    shape = RectangleShape,
+                )
+            }
+            if (image.source != null && !failed) {
+                MediaImageThumbnail(
+                    image.source, title, Modifier.matchParentSize().then(imageModifier),
+                    isolated = image.info?.hasCloudObject == true,
+                    onFailure = { thumbnailFailed = true },
+                    onPainter = { thumbnail = it },
+                )
+            }
+            if (failed || image.deleted) {
+                val description = if (failed) stringResource(R.string.image_gallery_image_load_failed) else null
+                Icon(AppIcons.Composer_Image, description, Modifier.size(Dimens.iconMedium))
+            }
             if (selected != null) {
                 Checkbox(selected, onCheckedChange = null,
                     modifier = Modifier.align(Alignment.TopEnd).padding(Dimens.spacingM))

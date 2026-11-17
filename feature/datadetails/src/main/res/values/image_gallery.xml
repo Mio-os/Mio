@@ -2,6 +2,8 @@
 <resources>
     <string name="image_gallery_empty">暂无图片</string>
     <string name="image_gallery_error">无法读取图片列表</string>
+    <string name="image_gallery_image_loading">图片加载中</string>
+    <string name="image_gallery_image_load_failed">图片加载失败</string>
     <string name="image_gallery_retry">重试</string>
     <string name="image_gallery_add">导入图片</string>
     <string name="image_gallery_select">选择</string>

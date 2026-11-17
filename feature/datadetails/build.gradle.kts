@@ -51,6 +51,7 @@ dependencies {
 
     debugImplementation(libs.androidx.ui.tooling)
     testImplementation(libs.androidx.navigation3.ui)
+    testImplementation(libs.coil.compose)
     testImplementation(project(":core:repository"))
     testImplementation(libs.junit.jupiter.api)
     testRuntimeOnly(libs.junit.jupiter.engine)
