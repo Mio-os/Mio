@@ -3,6 +3,8 @@
     const bridge = globalThis.mineBrowser;
     const newDocumentId = () => Array.from(crypto.getRandomValues(new Uint32Array(3)), n => n.toString(36)).join('-');
     let documentId = newDocumentId();
+    let channelId = documentId;
+    let indexedUrl = location.href, indexedEntry = window.navigation?.currentEntry?.key;
     const selector = 'button,a[href],input:not([type=hidden]),textarea,select,[contenteditable]:not([contenteditable=false]),[role=button],[role=link],[role=textbox],[role=searchbox],[role=checkbox],[role=radio],[role=switch],[role=combobox],[role=tab],[role=menuitem]';
     const regions = 'dialog,[role=dialog],form,header,nav,main,section,article,aside,footer,[role=region]';
     const pageTextSelector = 'h1,h2,h3,p,legend,[role=status],[role=alert]';
@@ -11,6 +13,20 @@
     let identity = new WeakMap();
     let next = 0, revision = 0, dirty = true, timer, candidates = [];
     let selecting = false, showNumbers = false, selected = 0, highlight, previous = '';
+
+    function syncTargets(force = false) {
+        const url = location.href, entry = window.navigation?.currentEntry?.key;
+        if (!force && indexedUrl === url && indexedEntry === entry) return;
+        indexedUrl = url;
+        indexedEntry = entry;
+        documentId = newDocumentId();
+        identity = new WeakMap();
+        byId.clear();
+        next = 0;
+        selected = 0;
+        selecting = false;
+        dirty = true;
+    }
 
     function labelText(element) {
         const copy = element.cloneNode(true);
@@ -98,6 +114,7 @@
 
     function publish(force = false) {
         if (!document.body) return;
+        syncTargets();
         if (dirty) scan();
         const view = viewport();
         const visible = [], loaded = [];
@@ -156,6 +173,7 @@
     }
 
     function act(command) {
+        syncTargets();
         if (command.action === 'scroll') {
             window.scrollBy({ top: innerHeight * .8 * (command.direction === 'up' ? -1 : 1) });
             return 'dispatched';
@@ -213,7 +231,7 @@
         return false;
     }
 
-    const post = message => bridge.postMessage(JSON.stringify(message));
+    const post = message => bridge.postMessage(JSON.stringify({ ...message, channelId }));
     function schedule() {
         if (timer) return;
         timer = setTimeout(() => { timer = null; publish(); }, 90);
@@ -234,7 +252,10 @@
             catch (_) { status = 'failed'; }
             post({ event: 'reply', request: command.request, documentId, result: { status, waitTextPresentBefore: presentBefore } });
             schedule();
-        } else if (command.op === 'display') {
+        } else if (command.op === 'reindex') {
+            if (command.documentId === documentId) syncTargets(true);
+            publish(true);
+        } else if (command.op === 'display' && command.documentId === documentId) {
             selecting = command.picking;
             showNumbers = command.numbers;
             if (command.id && resolve(command)) {
@@ -255,6 +276,7 @@
     }
 
     window.addEventListener('click', event => {
+        syncTargets();
         if (!selecting || !event.isTrusted) return;
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -281,16 +303,14 @@
     });
     document.addEventListener('DOMContentLoaded', () => publish(true), { once: true });
     window.addEventListener('pageshow', event => {
-        if (!event.persisted) return;
-        documentId = newDocumentId();
-        identity = new WeakMap();
-        byId.clear();
-        next = 0;
-        selected = 0;
-        selecting = false;
-        dirty = true;
+        if (event.persisted) {
+            syncTargets(true);
+            channelId = documentId;
+        }
         publish(true);
     });
+    window.navigation?.addEventListener('currententrychange', () => { syncTargets(); schedule(); });
+    window.addEventListener('popstate', () => { syncTargets(!window.navigation?.currentEntry); schedule(); });
     window.addEventListener('scroll', schedule, { capture: true, passive: true });
     window.addEventListener('change', schedule, true);
     window.addEventListener('reset', schedule, true);

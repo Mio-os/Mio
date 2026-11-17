@@ -6,8 +6,6 @@ import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -24,12 +22,11 @@ internal class BrowserBridge(
     private val onSnapshot: (BrowserSnapshot) -> Unit,
     private val onPicked: (String, Int) -> Unit,
 ) {
-    private data class Document(val id: String, val proxy: JavaScriptReplyProxy)
-    private var document: Document? = null
-    private val connected = MutableStateFlow(false)
+    private data class Channel(val id: String, val proxy: JavaScriptReplyProxy)
+    private var channel: Channel? = null
     private val replies = mutableMapOf<Int, CompletableDeferred<JsonObject?>>()
     private var nextRequest = 0
-    private var retiredId: String? = null
+    private val retiredChannels = mutableSetOf<String>()
     private var closed = false
 
     @RequiresFeature(
@@ -49,15 +46,15 @@ internal class BrowserBridge(
         if (closed) return
         val message = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return
         val id = message.string("documentId") ?: return
-        if (id == retiredId) return
-        val current = document
-        if (current != null && current.id != id) return
+        val channelId = message.string("channelId") ?: return
+        if (channelId in retiredChannels) return
+        val current = channel
+        if (current != null && current.id != channelId) return
         when (message.string("event")) {
             "snapshot" -> {
                 val snapshot = runCatching { parser.decodeFromJsonElement(BrowserSnapshot.serializer(), message) }.getOrNull() ?: return
-                if (current == null) document = Document(id, proxy)
+                if (current == null) channel = Channel(channelId, proxy)
                 onSnapshot(snapshot)
-                connected.value = true
             }
             "reply" -> if (current != null) {
                 val request = message["request"]?.jsonPrimitive?.intOrNull ?: return
@@ -69,11 +66,8 @@ internal class BrowserBridge(
         }
     }
 
-    suspend fun waitForDocument(timeout: Long): Boolean =
-        withTimeoutOrNull(timeout) { connected.first { it } } != null
-
     suspend fun request(command: JsonObject): JsonObject? {
-        val current = document ?: return null
+        val current = channel ?: return null
         val id = ++nextRequest
         val reply = CompletableDeferred<JsonObject?>()
         replies[id] = reply
@@ -89,20 +83,27 @@ internal class BrowserBridge(
     }
 
     fun display(state: BrowserPanelState, id: Int? = null) {
-        val current = document ?: return
+        val current = channel ?: return
+        val documentId = state.snapshot?.documentId ?: return
         current.proxy.postMessage(buildJsonObject {
             put("op", "display")
             put("picking", state.picking)
             put("numbers", state.numbers && !state.manual)
-            put("documentId", current.id)
+            put("documentId", documentId)
             id?.let { put("id", it) }
         }.toString())
     }
 
+    fun reindex(documentId: String) {
+        channel?.proxy?.postMessage(buildJsonObject {
+            put("op", "reindex")
+            put("documentId", documentId)
+        }.toString())
+    }
+
     fun reset() {
-        document?.let { retiredId = it.id }
-        document = null
-        connected.value = false
+        channel?.let { retiredChannels.add(it.id) }
+        channel = null
         replies.values.forEach { it.complete(null) }
         replies.clear()
     }

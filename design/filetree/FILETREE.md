@@ -1123,13 +1123,15 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── build.gradle.kts · Android、WebKit 和 JVM 单测配置
 │   │   ├── src/main/assets/browser-use.js · 控件编号、命中检测和网页动作
 │   │   ├── src/main/java/com/mine/minechat/core/browser/
-│   │   │   ├── BrowserBridge.kt · 隔离脚本消息及文档代次管理
+│   │   │   ├── BrowserBridge.kt · 隔离脚本消息、通道与控件重建请求
+│   │   │   ├── BrowserPageNavigation.kt · 历史动作、导航提交与新快照确认
 │   │   │   ├── BrowserSession.kt · Activity 浏览器会话、动作和结果观察
 │   │   │   ├── BrowserState.kt · 控件、快照、筛选与面板状态
 │   │   │   ├── BrowserTextWait.kt · 等待动作后新出现的文字并返回确认状态
 │   │   │   ├── BrowserTools.kt · browser_open、browser_observe、browser_act
 │   │   │   └── BrowserWebView.kt · 网页导航、独立 Profile 和 WebView 配置
 │   │   └── src/test/java/com/mine/minechat/core/browser/
+│   │       ├── BrowserPageNavigationTest.kt · 历史导航、旧引用失效和手动交回回归
 │   │       ├── BrowserSnapshotTest.kt · 筛选、排序、文档引用和勾选字段回执
 │   │       └── BrowserTextWaitTest.kt · 初始匹配、延迟出现、超时和接管回归
 │   ├── model/                      · 领域模型（纯 Kotlin · java-library，零 Android 依赖）

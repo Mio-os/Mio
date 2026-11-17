@@ -21,6 +21,7 @@ private fun isWebAddress(uri: Uri) = uri.scheme in setOf("http", "https") && !ur
 
 internal interface BrowserNavigation {
     fun started(view: WebView, url: String)
+    fun committed(view: WebView, url: String)
     fun failed(view: WebView)
     fun finished(view: WebView)
     fun rendererGone(view: WebView)
@@ -47,6 +48,8 @@ internal fun createBrowserView(activity: Activity, navigation: BrowserNavigation
             request.isForMainFrame && !isWebAddress(request.url)
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) = navigation.started(view, url)
+
+        override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) = navigation.committed(view, url)
 
         override fun onPageFinished(view: WebView, url: String) = navigation.finished(view)
 

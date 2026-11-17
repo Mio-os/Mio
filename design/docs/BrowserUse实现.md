@@ -10,7 +10,7 @@
 
 - 「筛选控件」支持名称、区域、编号、控件类型和已加载屏外元素。打开时使用上一次已收到的候选，输入关键词只在本地筛选。
 - 「指定给 Agent」拦下这一次对控件的网页点击。选择网页上的控件或筛选列表的某行会在页面定位，并把 `[Browser target: 文档:编号]` 追加到当前聊天草稿。用户可补充指令再发送。
-- 「手动接管」暂停 Agent 对网页派发新动作，用户可自行登录或操作，再通过「交回 Agent」恢复。对站点要求真实手势的步骤，用户可直接在已展开页面处理。
+- 「手动接管」暂停 Agent 对网页派发新动作，用户可自行登录或操作。「交回 Agent」在同一个 WebView 的当前页重新采集控件，保留页面与登录状态。采集完成后使用新的 `target` 继续。对站点要求真实手势的步骤，用户可直接在已展开页面处理。
 
 ## 模块与工具
 
@@ -21,6 +21,10 @@
 | `browser_open` | `url` | 当前地址、标题和首批候选 |
 | `browser_observe` | `query`、`kind`、`region`、`scope`、`offset` | 当前网页文字片段、候选总数和每页至多 30 个控件 |
 | `browser_act` | `action`、`target`、`value`、`direction`、`wait_text` | 动作状态、候选和可观察的页面变化。按目标操作需完整引用 |
+
+`browser_act` 的 `back`、`forward`、`reload` 使用当前 WebView 的原生历史与刷新能力，不传 `target` 或 `wait_text`。无可返回或前进的记录时回 `no_history`。导航派发前清掉出发页的控件和已选引用，等 WebView 提交目标地址且新控件快照到达后，才回 `navigation_observed` 和新 `target`。超过 9 秒仍在等待时回 `page_loading`，可继续观察。失败回 `load_failed`，可继续尝试返回或刷新。[Android WebView 导航](https://developer.android.com/reference/android/webkit/WebView#goBackOrForward(int)) · [Chromium 导航回调](https://chromium.googlesource.com/chromium/src.git/+/refs/heads/main/android_webview/java/src/org/chromium/android_webview/AwWebContentsObserver.java)
+
+网页脚本区分消息通道和控件引用。页内历史项或 URL 改变时重建控件索引，消息通道继续使用。整页导航、刷新和从缓存恢复使用新的通道与控件索引，旧通道消息不参与观察。用户交回控制时在当前页重建索引，无需导航。即使页面地址和短编号相同，旧的完整 `target` 也会回 `stale_target`。[Chrome Navigation API](https://developer.chrome.com/docs/web-platform/navigation-api)
 
 控件回执中，原生复选框与单选框读取当前 `checked` 属性，已勾选返回 `true`，未勾选返回 `false`。ARIA 复选框、单选框和开关读取 `aria-checked`。部分选中时返回 `indeterminate: true`，应优先按该字段解释。缺少布尔状态时省略 `checked`。勾选变化不影响控件引用。[HTML Input](https://html.spec.whatwg.org/multipage/input.html#dom-input-checked) · [WAI-ARIA aria-checked](https://www.w3.org/TR/wai-aria-1.2/#aria-checked)
 
@@ -56,4 +60,4 @@
 4. 在缩小状态点网页输入框、按钮和下拉框，并用双指缩放网页。核对实际命中与手指一致。分别调出网页与聊天键盘，关闭键盘后核对窗口/胶囊回到原位置，且露出的聊天区域可以独立滚动和输入。异常反馈请包含所在窗口状态、操作位置、是否开键盘及实际现象。
 5. 在三个点工具页打开筛选，筛选「输入框」，点选「搜索商品」。聊天草稿应多一个目标引用。输入「填 MineChat 并点搜索」再发送，核对搜索按钮启用、出现 `搜索结果：MineChat`。
 6. 分别搜索「配送地址」「个人资料」，确认两个「保存」编号和区域不同。手动点「替换资料保存按钮」后把旧引用给 Agent，旧控件应失效。打开遮挡，验证背景按钮回报被遮挡。
-7. 在有真实登录的测试站点试手动接管、登录和交回 Agent。遇到懒加载或必须可见的页面时展开再核对，避免在提交结果尚不确定时重复点击。
+7. 打开列表并进入详情，依次执行返回、前进、刷新。每次用工具回执的新 `target`，再用旧引用调用一次以核对回 `stale_target`。在有真实登录的测试站点手动接管、登录和交回 Agent，核对 Agent 从当前页继续。遇到懒加载或必须可见的页面时展开再核对，避免在提交结果尚不确定时重复点击。
