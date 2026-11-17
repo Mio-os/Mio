@@ -54,7 +54,7 @@ fun MediaSettingsRouteContent(onBack: () -> Unit, repository: MediaRepository = 
         },
         onPair = { endpoint, code -> perform { repository.pair(endpoint, code) } },
         onCloudOutput = { enabled -> perform { repository.setCloudOutput(enabled) } },
-        onOutbound = { endpoint, model -> perform { repository.setOutbound(endpoint, model) } },
+        onTestConnection = { perform { repository.testConnection() } },
     )
 }
 
@@ -67,7 +67,7 @@ private fun MediaSettingsScreen(
     onConnectR2: (String, String, String, String) -> Unit,
     onPair: (String, String) -> Unit,
     onCloudOutput: (Boolean) -> Unit,
-    onOutbound: (String, String) -> Unit,
+    onTestConnection: () -> Unit,
 ) {
     var gateway by remember(settings.gateway) { mutableStateOf(settings.gateway) }
     var code by remember { mutableStateOf("") }
@@ -82,11 +82,15 @@ private fun MediaSettingsScreen(
             enabled = !working && gateway.isNotBlank() && code.isNotBlank()) {
             Text(stringResource(R.string.settings_media_pair))
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.settings_media_cloud_output), Modifier.weight(1f))
-            Switch(settings.cloudOutput, onCloudOutput, enabled = !working && (settings.gateway.isNotBlank() || settings.r2Bucket.isNotBlank()))
+        if (settings.connected) {
+            Button(onClick = onTestConnection, enabled = !working) {
+                Text(stringResource(R.string.media_test_connection))
+            }
         }
-        OutboundMediaSettings(settings, working, onOutbound)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.media_store_cloud_copy), Modifier.weight(1f))
+            Switch(settings.cloudOutput, onCloudOutput, enabled = !working && settings.connected)
+        }
         result?.let {
             Text(stringResource(if (it) R.string.settings_media_success else R.string.settings_media_failed))
         }
@@ -96,19 +100,5 @@ private fun MediaSettingsScreen(
 @Preview
 @Composable
 private fun MediaSettingsPreview() {
-    MineChatTheme { MediaSettingsScreen(MediaSettings(), false, null, {}, { _, _, _, _ -> }, { _, _ -> }, {}, { _, _ -> }) }
-}
-
-@Composable
-private fun OutboundMediaSettings(settings: MediaSettings, working: Boolean, onSave: (String, String) -> Unit) {
-    var endpoint by remember(settings.outboundEndpoint) { mutableStateOf(settings.outboundEndpoint) }
-    var model by remember(settings.outboundModel) { mutableStateOf(settings.outboundModel) }
-    Text(stringResource(R.string.settings_media_outbound_consent))
-    OutlinedTextField(endpoint, { endpoint = it }, Modifier.fillMaxWidth(),
-        label = { Text(stringResource(R.string.settings_media_outbound_endpoint)) }, singleLine = true)
-    OutlinedTextField(model, { model = it }, Modifier.fillMaxWidth(),
-        label = { Text(stringResource(R.string.settings_media_outbound_model)) }, singleLine = true)
-    Button(enabled = !working, onClick = { onSave(endpoint, model) }) {
-        Text(stringResource(R.string.settings_media_outbound_apply))
-    }
+    MineChatTheme { MediaSettingsScreen(MediaSettings(), false, null, {}, { _, _, _, _ -> }, { _, _ -> }, {}, {}) }
 }

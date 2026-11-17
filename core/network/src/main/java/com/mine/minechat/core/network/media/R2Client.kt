@@ -22,24 +22,26 @@ class R2Client {
         .callTimeout(120, TimeUnit.SECONDS)
         .build()
 
-    fun checkBucket(host: String, bucket: String, accessKey: String, secret: String) {
-        val signer = R2Signer(host, bucket, accessKey, secret)
+    fun checkBucket(signer: R2Signer) {
         val url = signer.sign("GET", "", 60, query = mapOf("list-type" to "2", "max-keys" to "1"))
         execute(Request.Builder().url(url).build()) { code ->
             check(code in 200..299) { "R2 桶连接失败（HTTP $code）" }
         }
     }
 
-    fun putIfAbsent(signer: R2Signer, key: String, file: File, mime: String) {
+    fun exists(signer: R2Signer, key: String): Boolean {
         val head = Request.Builder().url(signer.sign("HEAD", key, 60)).head().build()
-        val found = execute(head) { code ->
+        return execute(head) { code ->
             when (code) {
                 200 -> true
                 404 -> false
                 else -> error("R2 查询对象失败（HTTP $code）")
             }
         }
-        if (found) return
+    }
+
+    fun putIfAbsent(signer: R2Signer, key: String, file: File, mime: String) {
+        if (exists(signer, key)) return
         val headers = mapOf("content-type" to mime, "if-none-match" to "*")
         val put = Request.Builder()
             .url(signer.sign("PUT", key, 300, headers))

@@ -5,6 +5,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import com.mine.minechat.core.database.entity.MessagePartEntity
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface MessagePartDao {
@@ -86,6 +87,20 @@ interface MessagePartDao {
     @Query("SELECT content FROM message_part WHERE type IN (:types)")
     suspend fun loadAllAttachmentPaths(types: List<String>): List<String>
 
+    @Query("""
+        SELECT mp.content AS reference, MIN(m.created_at) AS firstSeen
+        FROM message_part mp JOIN message m ON m.id = mp.message_id
+        WHERE mp.type = 'image'
+        GROUP BY mp.content
+    """)
+    fun observeImageReferences(): Flow<List<ImageReferenceRow>>
+
+    @Query("""
+        SELECT MIN(m.created_at) FROM message_part mp JOIN message m ON m.id = mp.message_id
+        WHERE mp.type = 'image' AND mp.content = :reference
+    """)
+    suspend fun firstImageMessageTime(reference: String): Long?
+
     // 附件引用守卫：该路径是否仍被任何消息分片引用（复用附件移除待发 chip 时防误删历史文件）。
     // 与差集清扫同律：单表无 JOIN；types 须传常量非空列表。
     @Query("SELECT EXISTS(SELECT 1 FROM message_part WHERE type IN (:types) AND content = :path LIMIT 1)")
@@ -139,3 +154,4 @@ data class PartFilePathRow(
     val assistantId: String,
 )
 data class MessageWindowSize(@ColumnInfo(name = "message_id") val messageId: String, val chars: Long)
+data class ImageReferenceRow(val reference: String, val firstSeen: Long)

@@ -46,3 +46,7 @@ fun Provider.requestPath(): String {
 }
 
 fun Provider.requestEndpoint(): String = requestBaseUrl() + requestPath()
+
+fun Provider.supportsRelayedImages(): Boolean =
+    (type == ProviderType.OpenAI || type == ProviderType.OpenAIResponses) &&
+        requestEndpoint().startsWith("https://", ignoreCase = true)

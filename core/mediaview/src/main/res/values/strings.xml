@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_close">关闭图片</string>
+    <string name="media_image">图片</string>
+    <string name="media_details">图片信息</string>
+    <string name="media_details_hide">收起信息</string>
+    <string name="media_download">下载原图</string>
+    <string name="media_export_base64">导出 Base64</string>
+    <string name="media_view_base64">查看 Base64</string>
+    <string name="media_copy_url">复制 URL</string>
+    <string name="media_create_url">生成链接</string>
+    <string name="media_refresh_url">刷新链接</string>
+    <string name="media_save_local">保留本机原件</string>
+    <string name="media_retry">重试</string>
+    <string name="media_image_unavailable">暂时无法读取图片</string>
+    <string name="media_operation_failed">操作失败，请检查图片来源、网络和媒体存储</string>
+    <string name="media_export_done">文件已保存</string>
+    <string name="media_hash">SHA-256　%1$s</string>
+    <string name="media_unknown">未知</string>
+    <string name="media_created">创建时间　%1$s</string>
+    <string name="media_message_time">最早消息时间　%1$s</string>
+    <string name="media_modified">文件修改时间　%1$s</string>
+    <string name="media_resolution">%1$d × %2$d</string>
+    <string name="media_local_present">本机原件可用</string>
+    <string name="media_local_absent">暂无本机原件</string>
+    <string name="media_cloud_present">已有云端记录，尚无分享链接</string>
+    <string name="media_url_missing">暂无 URL</string>
+    <string name="media_url_available">URL 可用</string>
+    <string name="media_url_expired">URL 已过期</string>
+    <string name="media_url_expiry_unknown">URL 有效期未知</string>
+    <string name="media_expiration">链接到期时间　%1$s</string>
+    <string name="media_display_url">URL　%1$s</string>
+    <string name="media_base64_page">Base64 第 %1$d 段</string>
+    <string name="media_previous">上一段</string>
+    <string name="media_next">下一段</string>
+    <string name="media_original_missing">云端原件已丢失，本机没有可重传的副本</string>
+    <string name="media_import_original">导入原件恢复</string>
+</resources>

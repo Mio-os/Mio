@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.attachment.AttachmentPaths
-import com.mine.minechat.core.domain.attachment.writeMediaBase64
 import com.mine.minechat.core.domain.repository.MediaReferencePrefix
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.attachments.AttachmentFileCard
@@ -57,7 +56,10 @@ internal fun ImageAttachment(
         CloudImageAttachment(url, modifier)
         return
     }
-    val file = remember(url) { File(AttachmentPaths.localPathOf(url) ?: url) }
+    val source = remember(url) {
+        AttachmentPaths.localPathOf(url)?.let(::File)
+            ?: if (url.startsWith("/")) File(url) else url
+    }
     val aspect = rememberAttachmentMetadata(url, image = true)?.aspectRatio ?: PlaceholderImageAspect
     val target = if (userAttachment) aspect.coerceIn(MinimumUserImageAspect, MaximumUserImageAspect) else aspect
     val displayAspect by animateFloatAsState(target, tween(ImageAspectTransitionMs, easing = LinearEasing))
@@ -69,18 +71,15 @@ internal fun ImageAttachment(
         Modifier.fillMaxWidth(ReplyImageWidthFraction * widthScale).aspectRatio(displayAspect)
     }
     AsyncImage(
-        model = file,
+        model = source,
         contentDescription = stringResource(R.string.chat_attachment_preview_image),
         contentScale = if (userAttachment) ContentScale.Crop else ContentScale.FillWidth,
         modifier = modifier.clip(RoundedCornerShape(ImageCorner)).then(imageSize)
             .clickable(role = Role.Button) { previewVisible = true },
     )
     if (previewVisible) {
-        ImagePreviewDialog(src = Uri.fromFile(file).toString(), onDismiss = { previewVisible = false }) {
-            ImageBase64Export(file.nameWithoutExtension) { targetStream ->
-                file.inputStream().use { writeMediaBase64(it, targetStream) }
-            }
-        }
+        val reference = if (source is File && !url.startsWith("file://")) Uri.fromFile(source).toString() else url
+        ImagePreviewDialog(src = reference, onDismiss = { previewVisible = false })
     }
 }
 

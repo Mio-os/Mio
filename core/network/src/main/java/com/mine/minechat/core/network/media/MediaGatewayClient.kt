@@ -1,6 +1,8 @@
 package com.mine.minechat.core.network.media
 
 import java.io.InputStream
+import java.io.FilterOutputStream
+import java.io.OutputStream
 import com.mine.minechat.core.domain.attachment.ImageBytes
 import okio.BufferedSink
 import java.util.concurrent.TimeUnit
@@ -28,6 +30,7 @@ class MediaGatewayClient {
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
         .build()
+    private val publicImages by lazy { client.newBuilder().followRedirects(true).followSslRedirects(false).build() }
 
     fun endpoint(input: String): String {
         val url = requireNotNull(input.trim().toHttpUrlOrNull()) { "网关地址无效" }
@@ -66,12 +69,21 @@ class MediaGatewayClient {
         json(gateway, "/v1/assets/${id.pathId()}/bindings", token,
             buildJsonObject { put("reference", reference) }.body())
 
-    fun read(url: String, consume: (InputStream) -> Unit) {
-        val address = requireNotNull(url.toHttpUrlOrNull()?.takeIf { it.isHttps && it.username.isEmpty() && it.password.isEmpty() }) {
-            "网关返回了无效的媒体地址"
-        }
+    fun objectAvailable(url: String): Boolean =
+        client.newCall(Request.Builder().url(imageAddress(url)).header("Range", "bytes=0-0").build())
+            .execute().use { response ->
+                when {
+                    response.isSuccessful -> true
+                    response.code == 404 -> false
+                    else -> throw MediaGatewayError(response.code)
+                }
+            }
+
+    fun read(url: String, allowHttp: Boolean = false, consume: (InputStream) -> Unit) {
+        val address = imageAddress(url, allowHttp)
+        val reader = if (allowHttp) publicImages else client
         try {
-            client.newCall(Request.Builder().url(address).build()).execute().use { response ->
+            reader.newCall(Request.Builder().url(address).build()).execute().use { response ->
                 if (!response.isSuccessful) throw MediaGatewayError(response.code)
                 check(response.body.contentLength() <= MaxImageBytes) { "媒体体积超限" }
                 response.body.byteStream().use { source ->
@@ -93,6 +105,13 @@ class MediaGatewayClient {
             throw java.io.IOException("媒体下载连接失败")
         }
     }
+
+    private fun imageAddress(url: String, allowHttp: Boolean = false) =
+        requireNotNull(url.toHttpUrlOrNull()?.takeIf {
+            (it.isHttps || allowHttp) && it.username.isEmpty() && it.password.isEmpty()
+        }) {
+            "无效的图片地址"
+        }
 
     private fun json(
         gateway: String, path: String, token: String?, body: RequestBody? = null,
@@ -116,6 +135,21 @@ class MediaGatewayClient {
 
     companion object {
         const val MaxImageBytes = 20 * 1024 * 1024L
+        fun boundedImageOutput(destination: OutputStream): OutputStream = object : FilterOutputStream(destination) {
+            private var total = 0L
+            private fun count(bytes: Int) {
+                total += bytes
+                check(total <= MaxImageBytes) { "图片体积超限" }
+            }
+            override fun write(value: Int) {
+                count(1)
+                out.write(value)
+            }
+            override fun write(bytes: ByteArray, offset: Int, length: Int) {
+                count(length)
+                out.write(bytes, offset, length)
+            }
+        }
         private val jsonType = "application/json".toMediaType()
         private fun JsonObject.body() = toString().toRequestBody(jsonType)
         private fun String.pathId() = apply {

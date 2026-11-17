@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_gallery_empty">暂无图片</string>
+    <string name="image_gallery_error">无法读取图片列表</string>
+    <string name="image_gallery_retry">重试</string>
+    <string name="image_gallery_link_present">有 URL</string>
+    <string name="image_gallery_link_expired">URL 已过期</string>
+    <string name="image_gallery_link_none">无 URL</string>
+    <string name="image_gallery_cloud">有云端副本</string>
+</resources>

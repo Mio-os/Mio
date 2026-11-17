@@ -10,3 +10,6 @@ data object DataDetailsRoute : NavKey
 // 每个助手占用子页路由（助手磁盘空间列表）
 @Serializable
 data object AssistantUsageRoute : NavKey
+
+@Serializable
+data object ImageGalleryRoute : NavKey

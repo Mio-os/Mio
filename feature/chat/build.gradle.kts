@@ -64,6 +64,7 @@ dependencies {
     implementation(project(":core:flow"))
     implementation(project(":core:audio"))
     implementation(project(":core:designsystem"))
+    implementation(project(":core:mediaview"))
     // 消息编辑 → 全屏编辑器（EditorSource 契约 + 会话注册）
     implementation(project(":core:editor"))
     implementation(project(":core:renderengine"))

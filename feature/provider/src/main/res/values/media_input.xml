@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="model_send_image_urls">通过图片 URL 发送</string>
+    <string name="model_send_image_urls_summary">启用后，此模型可通过限时链接读取随请求发送的图片。本机图片需要已连接的媒体存储。</string>
+</resources>

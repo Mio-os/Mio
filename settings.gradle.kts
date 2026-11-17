@@ -40,6 +40,7 @@ include(":core:automation")
 include(":core:repository")
 include(":core:backup")
 include(":core:designsystem")
+include(":core:mediaview")
 include(":core:renderengine")
 include(":core:highlight")
 include(":core:editor") // 高级文本编辑器（分块虚拟化 + 编码层 + 格式识别；面向工作区大文本）

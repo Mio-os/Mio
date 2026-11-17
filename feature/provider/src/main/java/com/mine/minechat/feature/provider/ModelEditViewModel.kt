@@ -2,6 +2,7 @@ package com.mine.minechat.feature.provider
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mine.minechat.core.domain.repository.MediaRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.model.ModelInfo
@@ -23,6 +24,7 @@ import kotlinx.coroutines.launch
 class ModelEditViewModel(
     private val modelRepo: ModelRepository,
     private val providerRepo: ProviderRepository,
+    private val media: MediaRepository? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ModelEditUiState())
@@ -34,6 +36,7 @@ class ModelEditViewModel(
 
     // 编辑态原值（脏判定基线）；新增态为 null。
     private var original: ModelInfo? = null
+    private var originalUseImageUrls = false
 
     // 显示名称是否已被人工改过（改过即与模型 ID 脱钩）。
     private var displayNameEdited = false
@@ -90,6 +93,7 @@ class ModelEditViewModel(
                 return@launch
             }
             original = model
+            originalUseImageUrls = provider != null && media?.usesImageUrls(provider, model.id, model.wireId) == true
             _uiState.value = ModelEditUiState(
                 providerId = providerId,
                 modelId = modelId,
@@ -99,6 +103,7 @@ class ModelEditViewModel(
                 providerKind = providerKind,
                 isEdit = true,
                 loaded = true,
+                useImageUrls = originalUseImageUrls,
             )
         }
     }
@@ -137,6 +142,10 @@ class ModelEditViewModel(
         }
     }
 
+    fun onImageUrlsChange(enabled: Boolean) {
+        _uiState.update { if (it.canUseImageUrls) it.copy(useImageUrls = enabled) else it }
+    }
+
     // 其余字段的草稿改口：copy 到最新草稿上。
     fun onDraftChange(transform: (ModelInfo) -> ModelInfo) {
         _uiState.update { state ->
@@ -153,7 +162,8 @@ class ModelEditViewModel(
     fun isDirty(): Boolean {
         val state = _uiState.value
         if (!state.loaded || state.missing) return false
-        return if (state.isEdit) original != state.draft else state.draft != emptyDraft(state.providerId)
+        return if (state.isEdit) original != state.draft || state.useImageUrls != originalUseImageUrls
+        else state.draft != emptyDraft(state.providerId)
     }
 
     // 显式保存：校验 → upsert → 回执 + onSaved（宿主 pop）。
@@ -171,7 +181,14 @@ class ModelEditViewModel(
         }
         _uiState.update { it.copy(saving = true) }
         viewModelScope.launch {
-            runCatching { modelRepo.upsert(state.draft.copy(providerId = state.providerId)) }
+            runCatching {
+                modelRepo.upsert(state.draft.copy(providerId = state.providerId))
+                val enabled = state.canUseImageUrls && state.useImageUrls
+                val provider = state.provider
+                if (provider != null && enabled != originalUseImageUrls) {
+                    media?.setImageUrls(provider, state.draft.id, state.draft.wireId, enabled)
+                }
+            }
                 .onSuccess {
                     _events.tryEmit(if (state.isEdit) "已保存" else "已添加")
                     onSaved()

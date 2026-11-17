@@ -93,6 +93,7 @@ fun ModelEditScreen(
                 onNameChange = viewModel::onNameChange,
                 onDraftChange = viewModel::onDraftChange,
                 modifier = Modifier.weight(1f).padding(horizontal = Dimens.pageSideInset),
+                onImageUrlsChange = viewModel::onImageUrlsChange,
             )
             else -> ModelThinkingContent(
                 state = state,

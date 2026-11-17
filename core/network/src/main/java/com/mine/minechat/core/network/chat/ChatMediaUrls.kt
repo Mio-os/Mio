@@ -1,30 +1,41 @@
 package com.mine.minechat.core.network.chat
 
 import com.mine.minechat.core.domain.repository.MediaRepository
+import com.mine.minechat.core.domain.repository.MediaReferencePrefix
 import com.mine.minechat.core.model.ChatStreamRequest
 import com.mine.minechat.core.model.PromptImage
 import com.mine.minechat.core.model.PromptMessage
-import com.mine.minechat.core.model.ProviderType
-import com.mine.minechat.core.model.requestEndpoint
+import com.mine.minechat.core.model.supportsRelayedImages
+import java.net.URI
 
 internal data class PreparedChatMedia(val request: ChatStreamRequest, val signed: Boolean = false)
 
 internal suspend fun ChatStreamRequest.prepareMediaUrls(media: MediaRepository?): PreparedChatMedia {
-    val settings = media?.settings?.value ?: return PreparedChatMedia(this)
-    if (provider.type != ProviderType.OpenAI && provider.type != ProviderType.OpenAIResponses) {
-        return PreparedChatMedia(this)
-    }
-    if (settings.outboundEndpoint != provider.requestEndpoint().removeSuffix("/") ||
-        settings.outboundModel != modelId) return PreparedChatMedia(this)
+    if (media == null || messages.none { it.role == "user" && it.images.isNotEmpty() }) return PreparedChatMedia(this)
+    val useUrl = provider.supportsRelayedImages() && media.usesImageUrls(provider, modelKey, modelId)
     val prepared = mutableMapOf<String, String>()
+    var signed = false
     val messages = messages.map { message ->
         if (message.role != "user") message else message.copy(images = message.images.map { image ->
-            val url = prepared[image.url] ?: media.outboundImageUrl(image.url).also { prepared[image.url] = it }
+            val source = image.url
+            val url = prepared.getOrPut(source) {
+                when {
+                    useUrl && source.isValidHttpsImageUrl() -> source.also { signed = true }
+                    useUrl -> media.outboundImageUrl(source).also { signed = true }
+                    source.startsWith(MediaReferencePrefix) || source.isValidHttpsImageUrl() || source.startsWith("http://") ||
+                        source.startsWith("data:image/") || source.startsWith("content://") ->
+                        "file://${media.saveLocal(source).toURI().rawPath}"
+                    else -> source
+                }
+            }
             PromptImage(url)
         })
     }
-    return PreparedChatMedia(copy(messages = messages), prepared.isNotEmpty())
+    return PreparedChatMedia(copy(messages = messages), signed)
 }
+
+private fun String.isValidHttpsImageUrl(): Boolean = startsWith("https://") &&
+    runCatching { URI(this).let { it.host != null && it.userInfo == null && it.fragment == null } }.getOrDefault(false)
 
 internal fun imageUrls(message: PromptMessage): List<String> = message.images.mapNotNull { image ->
     if (image.url.startsWith("https://")) image.url

@@ -41,12 +41,14 @@ fun DataDetailsScreen(
     viewModel: DataDetailsViewModel = koinViewModel(),
     onBack: () -> Unit = {},
     onAssistantUsageClick: () -> Unit = {},
+    onImagesClick: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     DataDetailsScreenContent(
         uiState = uiState,
         onBack = onBack,
         onAssistantUsageClick = onAssistantUsageClick,
+        onImagesClick = onImagesClick,
     )
 }
 
@@ -56,6 +58,7 @@ private fun DataDetailsScreenContent(
     uiState: DataDetailsUiState,
     onBack: () -> Unit,
     onAssistantUsageClick: () -> Unit,
+    onImagesClick: () -> Unit,
 ) {
     SettingsPage(title = stringResource(R.string.datadetails_title), onBack = onBack) {
         val stats = uiState.stats
@@ -63,7 +66,7 @@ private fun DataDetailsScreenContent(
             DataLoadingIndicator()
         } else {
             DataDonutSection(stats = stats)
-            DataStatsGroup(stats = stats, onAssistantUsageClick = onAssistantUsageClick)
+            DataStatsGroup(stats = stats, onAssistantUsageClick = onAssistantUsageClick, onImagesClick = onImagesClick)
         }
     }
 }
@@ -103,7 +106,7 @@ private fun DataDonutSection(stats: StorageStats) {
 
 // 四行统计组：文本/图片/文档三分类 + 助手用量入口行
 @Composable
-private fun DataStatsGroup(stats: StorageStats, onAssistantUsageClick: () -> Unit) {
+private fun DataStatsGroup(stats: StorageStats, onAssistantUsageClick: () -> Unit, onImagesClick: () -> Unit) {
     CardGroup {
         item(
             leadingContent = { CategoryIcon(AppIcons.Chat_Text, StorageTextColor) },
@@ -115,6 +118,7 @@ private fun DataStatsGroup(stats: StorageStats, onAssistantUsageClick: () -> Uni
         )
         item(
             leadingContent = { CategoryIcon(AppIcons.Composer_Image, StorageImageColor) },
+            onClick = onImagesClick,
             headlineContent = { Text(stringResource(R.string.datadetails_image)) },
             supportingContent = {
                 Text(stringResource(R.string.datadetails_image_count, stats.imageCount))
@@ -172,6 +176,7 @@ private fun DataDetailsScreenPreview() {
             ),
             onBack = {},
             onAssistantUsageClick = {},
+            onImagesClick = {},
         )
     }
 }

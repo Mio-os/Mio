@@ -85,6 +85,29 @@ class GatewayTest(unittest.TestCase):
         self.assertEqual(reply.status_code, 422)
         self.assertEqual(self.bucket.writes, 0)
 
+    def test_reissuing_a_link_does_not_write_and_missing_original_can_be_restored(self):
+        original = self.upload("original")
+        asset_id = original["assetId"]
+        asset_path = "/v1/assets/" + asset_id
+        self.client.post(asset_path + "/bindings", headers=self.auth, json={"reference": "image:part"})
+        for _ in range(2):
+            lease = self.client.post(asset_path + "/read-lease", headers=self.auth, json={"use": "preview"})
+            self.assertEqual(lease.status_code, 200)
+            self.assertIn("expiresAt", lease.json())
+        self.assertEqual(self.bucket.writes, 1)
+
+        self.bucket.objects.pop(asset_id)
+        reserved = self.client.post("/v1/uploads", headers={**self.auth, "Idempotency-Key": "repair-existing-image"},
+                                    json={"purpose": "original", "size": len(IMAGE)})
+        self.assertEqual(reserved.status_code, 201)
+        restored = self.client.put("/v1/uploads/" + reserved.json()["uploadId"], content=IMAGE, headers=self.auth)
+        self.assertEqual(restored.json(), original)
+        self.assertEqual(self.bucket.objects[asset_id], IMAGE)
+        self.assertEqual(self.bucket.writes, 2)
+        with app.state.ledger.transaction() as db:
+            self.assertEqual(db.execute("SELECT reference FROM bindings WHERE asset_id=?", (asset_id,)).fetchone()[0],
+                             "image:part")
+
     def test_expired_outbound_is_removed_without_touching_original(self):
         original = self.upload("original")
         outbound = self.upload("outbound")

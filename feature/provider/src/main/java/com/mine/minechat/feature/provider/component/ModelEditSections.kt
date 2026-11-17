@@ -49,6 +49,7 @@ internal fun ModelEditContent(
     onNameChange: (String) -> Unit,
     onDraftChange: ((ModelInfo) -> ModelInfo) -> Unit,
     modifier: Modifier = Modifier,
+    onImageUrlsChange: (Boolean) -> Unit = {},
 ) {
     val model = state.draft
     Column(
@@ -95,6 +96,9 @@ internal fun ModelEditContent(
                     }
                 },
             )
+            if (state.canUseImageUrls) {
+                ImageUrlInputToggle(state.useImageUrls, onImageUrlsChange)
+            }
             state.provider?.let { provider ->
                 VideoInputSelector(provider, model, onDraftChange)
                 provider.nativeWebSearch(model.wireId)?.let { search ->
@@ -106,6 +110,18 @@ internal fun ModelEditContent(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ImageUrlInputToggle(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Column {
+        PlainToggleRow(stringResource(R.string.model_send_image_urls), checked, onCheckedChange)
+        Text(
+            stringResource(R.string.model_send_image_urls_summary),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

@@ -124,6 +124,10 @@ internal class FakeMessagePartDao(private val messages: FakeMessageDao) : Messag
     override suspend fun loadFilePathRows(types: List<String>): List<PartFilePathRow> =
         error("数据详情占用不属树形态测试的范围")
 
+    override fun observeImageReferences() = error("图库不属树形态测试的范围")
+    override suspend fun firstImageMessageTime(reference: String): Long? =
+        error("图库不属树形态测试的范围")
+
     override suspend fun loadAllAttachmentPaths(types: List<String>): List<String> =
         error("附件差集清扫不属树形态测试的范围")
 

@@ -189,9 +189,8 @@ def commit_upload(app, upload, stream, sha, size, mime):
             raise HTTPException(409, "Object cleanup in progress")
         db.execute("UPDATE assets SET retain_until=max(retain_until,?) WHERE id=?", (keep, asset["id"]))
         db.execute("UPDATE uploads SET asset_id=? WHERE id=?", (asset["id"], upload["id"]))
-    if asset["state"] == "pending":
-        if not storage.verify(asset):
-            storage.put(asset, stream)
+    if not storage.verify(asset):
+        storage.put(asset, stream)
         if not storage.verify(asset):
             raise HTTPException(502, "Object commit not confirmed")
     with ledger.transaction() as db:

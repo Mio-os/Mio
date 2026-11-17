@@ -1,7 +1,6 @@
 package com.mine.minechat.core.tools.local
 
 import com.mine.minechat.core.domain.ChatSelection
-import com.mine.minechat.core.domain.attachment.AttachmentPaths
 import com.mine.minechat.core.domain.attachment.saveGeneratedMedia
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.ImageGenerationRepository
@@ -83,21 +82,15 @@ class ImageGenTool(
             return@withContext ToolResultContent("❌ 生图仅支持 OpenAI 兼容提供商（当前：${provider.type.name}）。", isError = true)
         }
 
-        val cloud = media?.takeIf { it.settings.value.cloudOutput }
         try {
             imageGenRepo.consume(provider, model.wireId, prompt) { image ->
-                if (cloud != null) {
-                    val reference = cloud.storeCloudImage(image)
-                    ToolResultContent("✅ 图片已生成并保存在云端。", images = listOf(reference))
-                } else {
-                    val file = saveGeneratedMedia(dir, image)
-                    val uri = AttachmentPaths.FileProtocolPrefix + file.absolutePath
-                    ToolResultContent(
-                        text = "✅ 图片已生成并展示在工具调用处（${file.name}，$uri）。" +
-                            "如需在正文中特定位置呈现这张图，可用 Markdown 嵌入该路径；一般无需重复嵌入。",
-                        images = listOf(uri),
-                    )
-                }
+                val file = media?.storeGeneratedImage(image, prompt) ?: saveGeneratedMedia(dir, image)
+                val uri = "file://${file.toURI().rawPath}"
+                ToolResultContent(
+                    text = "✅ 图片已生成并展示在工具调用处（${file.name}，$uri）。" +
+                        "如需在正文中特定位置呈现这张图，可用 Markdown 嵌入该路径；一般无需重复嵌入。",
+                    images = listOf(uri),
+                )
             }
         } catch (cancel: kotlinx.coroutines.CancellationException) {
             throw cancel

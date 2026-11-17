@@ -29,7 +29,7 @@ data class NativeBlock(
     val payload: JsonObject,
 )
 
-// 一条提示消息携带的图片：仅存 file:// 地址，base64 压缩编码由 network 层完成
+// 提示消息携带的图片引用，网络适配器按协议解析为内联内容或 HTTPS 地址。
 data class PromptImage(val url: String)
 
 data class PromptVideo(val url: String, val mime: String)
@@ -59,6 +59,7 @@ data class ChatStreamRequest(
     val inputModalities: Set<Modality>? = null,
     val videoInputFormat: VideoInputFormat? = null,
     val nativeWebSearch: NativeWebSearch? = null,
+    val modelKey: String = "",
 )
 
 fun ModelInfo.chatRequest(
@@ -77,6 +78,7 @@ fun ModelInfo.chatRequest(
     inputModalities = inputModalities,
     videoInputFormat = if (messages.any { it.videos.isNotEmpty() }) provider.resolveVideoInput(this) else null,
     nativeWebSearch = resolveNativeWebSearch(provider),
+    modelKey = id,
 )
 
 // 流式事件（累积器据此逐字拼装正文/思考/工具调用）
