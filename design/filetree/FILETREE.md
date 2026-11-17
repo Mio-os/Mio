@@ -2727,6 +2727,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── 材质系统/            · 全局 Appearance / Material System（方案.md ★ 2026-11-08 拍板定稿待开工：Fill / Effects / Stroke / Elevation / Content / Interaction 六层 + Spec/Resolved 两态分离〔Painter·Brush·HazeBlurStyle 只进 Resolved〕+ D15 Backdrop 作用域化〔PageBackdrop 公共件 + LocalBackdrop 最近祖先采样，任意页面可配背景，聊天页收编为首个实例〕+ D16 嵌套预算〔每作用域 1 层离屏、深度 ≤2〕+ D17 槽位按需诞生〔全局默认零槽位起步，点名覆盖才诞生〕+ 能力矩阵〔窗口玻璃技术暂缓 / API<31 玻璃 = tint-scrim / Image 与 Glass 互斥〕+ 分期 P1 重构→P2 迁移→P3 Backdrop→P4 新材质→P5 编辑器→P6 Lens；回滚点 rollback-before-material-system-20261108；前身 = `功能/表面风格`）
 │   │   ├── 文字颜色语义层/       · 文字颜色语义层 AppTextColors（方案.md 🔨 **P1+P2+P3 全量落地**：8 角色由 48 槽派生〔tertiary 二分钳 ≥3:1、disabled = onSurface@38%〕+ LocalContentColor 全局默认；**208 处迁移收官**〔P2 机械 181 + P3 人工 27〕，Text 对 colorScheme 直读清零，门禁 ui-rules.md §3.15；豁免 = on*Container 容器相对 + 装饰发光 + 领域级别色 + extend 档；48 槽协议零改动；待办清单.md = 分家台账 = 全局 #74）
 │   │   ├── 自定义主题编辑/        · 明暗双页签、七区 48 槽与事务保存（方案.md、待办清单.md；全局 #106）
+│   │   ├── 自定义主题列表交互/    · 公共列表卡的应用、编辑和删除确认（方案.md、待办清单.md）
 │   │   ├── 图片生成/              · 图片生成 toolcall（方案.md v1 成稿待批：generate_image 工具 + OpenAI 兼容生图客户端〔恒两键请求体、双形双载体收〕+ 助手绑定生图模型列〔清库加列〕+ ToolResultContent.images 回媒体通道；待办清单.md = 分家台账 = 全局 #44）
 │   │   ├── 记忆/                  · 记忆设计与分家台账（全局 #46）
 │   │   │   ├── 方案.md            · 记忆原文、作用域和沉淀基础设计
