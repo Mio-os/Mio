@@ -34,7 +34,8 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── EditorSessionNavDecorator.kt · **编辑会话清理装饰器**：用 `NavEntryDecorator.onPop` —— 触发条件 = 已离 Composition **且** 已不在 backStack（宿主被遮挡不清，真正 Pop 才清）；编辑器 Entry → `remove(sessionId)`，宿主 Entry → `removeByHost`
 │           │   ├── SessionToolsSlot.kt · 按会话路由装配工具开关与资源绑定分区，并接入聊天配置行。
 │           │   ├── NavContentKeys.kt · chat↔home 转场键定义与载体分流（2026-10-23 自 AppNavHost 拆出守 300 硬门）：ChatContentKey/HomeContentKey = 空壳 NavEntry 借库自己的 contentKey 缺省表达式（公式再改自动跟走，2026-10-14 事故防复发）+ homePopTo 判定（命中 HomePop 镜像载体否则 Pop + 哨兵日志）
-│           │   ├── DetailSnapshotSlots.kt · 详情首帧快照，以及新建自动化工具子页持有的草稿引用。
+│           │   ├── DetailSnapshotSlots.kt · 详情首帧快照，含图库和待发附件图片，以及自动化子页草稿引用。
+│           │   ├── DraftImageNavEntries.kt · 聊天附件预览路由、共享元素作用域与缩略图首帧快照。
 │           │   ├── ProviderNavEntries.kt · 提供商家族 entry 装配（列表 → 详情 → 模型编辑；自 SettingsNavEntries 拆出守 300 硬门，2026-11-10）：onProviderClick/onModelClick 带整对象、先写槽再 push，entry 读槽送 fallback（首帧即终态）
 │           │   ├── ToolsNavEntries.kt · 工具家族 entry 装配（mobile M1 自 SettingsNavEntries 拆出守 300 硬门，同 preference/skill delegate 手法）：toolsEntries(backStack, slots) = 工具集合/插件详情/本地工具/组详情（**onSettingsClick 按 groupId 分流：Hanime1 → Cookie 配置；Mobile use → 无障碍状态**）/MobileSettings（**M2：MediaProjection 授权 launcher 住本 entry——rememberLauncherForActivityResult + MobileCaptureController.start，feature 侧只收 onEnableCaptureClick 回调**）/HanimeSettings/MCP×2
 │           │   ├── HomeZoom.kt        · **Container Transform 同款**（2026-10-23 拍板，参照 AOSP TransitionAnimator/MDC MaterialContainerTransform，库拉于 D:\Mine）：pageVisibility（nav3 子转场，预测返回 seek 跟手）→ homeVisibility(zoomPair) + chatVisibility（时长反向）；**HomeZoomPane = morph 形状层**（bounds 自胶囊矩形〔含全圆角〕逐帧 lerp 至全屏、圆角归零——点的胶囊即动画第一帧；视窗式 clipPath 内容 + 形状内铺 surfaceContainerLow 底；Path 成员 rewind 复用）+ **ChatZoomPane = 交叉淡化旧侧**（跌破 0.4 全透明，纯 alpha RenderThread）+ TransitionInputBlocker；⚠ zoomPair 只能外部入参（nav3 拿不到转场目标态）
@@ -227,9 +228,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── attachments/     · 附件（导入 + 输入区 chip）
 │   │       │   │   ├── AttachmentFiles.kt · 附件导入、相机落盘、内容寻址与待发文件清理。选取时预读显示元数据。
 │   │       │   │   ├── InAppFiles.kt    · 应用内附件库（#84 数据面）：listInAppFiles 扫真相目录（非空常规文件按修改时间倒序；**导入暂存 `.tmp_` 前缀不进列表**，孤儿清扫兜底）→ InAppFile（part 复用原 url + path 本地绝对路径 + isImage 甄别）；isImageFile(name, head) **与导入面 partOf 同一权威**（2026-11-13 起归一化分类替代五后缀小表——heic/bmp 等旧白名单漏掉的图补齐，伪装图片的二进制归文件，与导入面不再各持一张表）；fileUrlOrNull/localPathOrNull（internal，引用守卫与落盘共用）
-│   │       │   │   ├── AttachmentChips.kt · 待发附件横滑栏、图片预览和显式移除按钮。
+│   │       │   │   ├── AttachmentChips.kt · 待发附件横滑栏、图片共享元素起点与移除按钮。
 │   │       │   │   ├── AttachmentFileCard.kt · 聊天文件卡、格式与大小文案和图标。
-│   │       │   │   └── AttachmentMetadata.kt · 文件大小与 EXIF 方向修正后的图片比例缓存。
+│   │       │   │   ├── AttachmentMetadata.kt · 文件大小与 EXIF 方向修正后的图片比例缓存。
+│   │       │   │   └── DraftImagePreviewScreen.kt · 全屏附件预览、共享元素键与首帧缩略图快照。
 │   │       │   ├── background/      · 聊天背景（毛玻璃 hazeSource 采样源）
 │   │       │   │   ├── AssistantBackground.kt · 助手背景层（**PageBackdrop 首个实例**，2026-11-08 P3 收编：MeshGradient 渐变/背景图 + 渐变蒙层/纯色兜底由助手配置驱动；hazeState 参数化传入，采样源与 LocalBackdrop provide 在 PageBackdrop 内）
 │   │       │   │   └── MeshGradientBackground.kt · 动态网格渐变背景（基础色 + 3 光斑漂移）
@@ -384,7 +386,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── TtsPlaybackController.kt · 聊天朗读状态机。按配置选整段或 PCM 流，切换会话时取消旧网络和播放器。
 │   │       │   │   ├── VoiceTranscriber.kt · 识别依赖面（fun interface）：只 `transcribe(profile, audio, fileName, language)`。收窄的唯一目的 = 状态机可纯 JVM 测（SpeechService 是 final class 且兼管 TTS/ASR）；生产实现 = `SpeechService.transcribe` 的 object 表达式（⚠ suspend SAM 不能用 lambda 简写）
 │   │       │   │   └── VoiceInputWiring.kt · UI 接线（`rememberVoiceInputWiring`）：RECORD_AUDIO 运行时申请 + 错误文案转全局 Snackbar；**授权成功不自动开录**，只提示「请再长按一次」（弹框期间手指大概率已抬，自动开录会录到「放下手机」片段且**松手事件已错过 ⇒ 录音永不停止**）；返 `VoiceInputWiring(state, amplitude, onLongPressStart, onLongPressEnd)` 喂 ComposerBindings（state/amplitude = 胶囊波形的驱动流）
-│   │       │   ├── navigation/ChatRoute.kt · @Serializable NavKey：ChatRoute（启动路由）+ SubagentChatRoute(subagentId)〔子代理会话只读页，2026-10-22〕
+│   │       │   ├── navigation/ChatRoute.kt · 聊天、子代理会话和待发附件图片预览的 Navigation 3 路由。
 │   │       │   ├── navigation/SessionConfigRoute.kt · 会话配置页种类与来源会话归属的可序列化路由。
 │   │       │   ├── ChatSessionNavigator.kt · 通知点击深链的消费端（public，Koin 单例）：open(sessionId) = 会话不存在则静默忽略（返回 false），否则 selectSessionInAssistant(assistantId, sessionId) 原子写（归属与选中同次落盘）；SCHEME/HOST 常量 + sessionUri(sid) 工厂与通知端 contentIntent、app 壳 intent-filter 三处共用同一字面量；属业务规则 ⇒ 放 feature 不放 app
 │   │       │   └── di/ChatModule.kt · chat feature 装配：SessionTaskResolver（#81 T9.1：SessionTaskResolverImpl 单例，执行体/程序化轮/子代理共用）+ ContextBudget（#81 T9.2：ContextBudgetImpl 单例，引擎 = ContextCompressor::compress 注入）+ SubagentTurnRunner（#81 T9.3：core 子代理管线单例）+ KernelUiWiring（#81 T9.4：外部面接线钩——ensureWired 拉起主宿主返回已接线内核，冷调可用性与旧形态一致）/ChatPromptAssembler（**+skillRepo 第七参 = {{skill}} 技能目录宏取值源，#72 M6 L1**）/SessionRecorder（session-log）/GoalAccess（内核 app 单例直取）/HeadlessTurnRunner（内核客户端薄壳 = 接线钩内核 + core 管线）/ChatGenerationHost（进程级宿主，taskResolver + contextBudget + turnKernel[app 单例] 注入）/ChatScopedHostFactory/SessionDeletion/各 sheet VM；**A2uiActionBus 单例（M2：卡片交互总线）+ A2uiCardHostRegistry 单例（M2.1：宿主寄存表 LRU 32）**

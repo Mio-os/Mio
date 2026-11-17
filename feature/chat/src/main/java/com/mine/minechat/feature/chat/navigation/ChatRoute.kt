@@ -10,3 +10,10 @@ data object ChatRoute : NavKey
 // 子代理会话只读页
 @Serializable
 data class SubagentChatRoute(val subagentId: String) : NavKey
+
+@Serializable
+data class DraftImagePreviewRoute(
+    val reference: String,
+    val sessionId: String,
+    val attachmentIndex: Int,
+) : NavKey

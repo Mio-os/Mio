@@ -1,7 +1,6 @@
 package com.mine.minechat.feature.chat.attachments
 
 import android.net.Uri
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -31,18 +30,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.mine.minechat.core.designsystem.component.sharedElementTransition
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.attachment.AttachmentPaths
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.R
-import com.mine.minechat.feature.chat.message.parts.richtext.ImagePreviewDialog
+import com.mine.minechat.feature.chat.navigation.DraftImagePreviewRoute
 import java.io.File
 
 private val AttachmentGap = 8.dp
@@ -63,6 +65,7 @@ internal fun AttachmentChips(
     attachments: List<ChatMessagePart>,
     onRemove: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    sessionId: String = "",
 ) {
     if (attachments.isEmpty()) return
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -75,7 +78,7 @@ internal fun AttachmentChips(
             attachments.forEachIndexed { index, part ->
                 key(index, part) {
                     when (part) {
-                        is ChatMessagePart.Image -> DraftImage(part.url) { onRemove(index) }
+                        is ChatMessagePart.Image -> DraftImage(part.url, sessionId, index) { onRemove(index) }
                         is ChatMessagePart.Document -> AttachmentFileCard(
                             fileName = part.fileName,
                             sizeBytes = rememberAttachmentMetadata(part.url)?.sizeBytes,
@@ -93,28 +96,33 @@ internal fun AttachmentChips(
 }
 
 @Composable
-private fun DraftImage(url: String, onRemove: () -> Unit) {
-    var previewVisible by remember(url) { mutableStateOf(false) }
+private fun DraftImage(url: String, sessionId: String, index: Int, onRemove: () -> Unit) {
+    val onPreview = LocalOpenDraftImagePreview.current
+    val focus = LocalFocusManager.current
     val file = remember(url) { File(AttachmentPaths.localPathOf(url) ?: url) }
-    val metadata = rememberAttachmentMetadata(url, image = true)
-    val width = remember(url) {
-        (DraftImageHeight * (metadata?.aspectRatio ?: 1f)).coerceIn(DraftImageMinWidth, DraftImageMaxWidth)
+    val route = remember(file, sessionId, index) {
+        DraftImagePreviewRoute(Uri.fromFile(file).toString(), sessionId, index)
     }
-    Box(Modifier.width(width).height(DraftImageHeight).clip(RoundedCornerShape(DraftImageCorner))) {
+    val metadata = rememberAttachmentMetadata(url, image = true)
+    val aspectRatio = metadata?.aspectRatio
+    val width = (DraftImageHeight * (aspectRatio ?: 1f)).coerceIn(DraftImageMinWidth, DraftImageMaxWidth)
+    val shape = RoundedCornerShape(DraftImageCorner)
+    var thumbnail by remember(file) { mutableStateOf<Painter?>(null) }
+    Box(Modifier.width(width).height(DraftImageHeight)) {
         AsyncImage(
             model = file,
             contentDescription = stringResource(R.string.chat_attachment_preview_image),
             contentScale = ContentScale.Crop,
-            modifier = Modifier.matchParentSize().clickable(role = Role.Button) { previewVisible = true },
+            onSuccess = { thumbnail = it.painter },
+            modifier = Modifier.matchParentSize()
+                .sharedElementTransition(route.sharedImageKey())
+                .clip(shape)
+                .clickable(enabled = onPreview != null, role = Role.Button) {
+                    focus.clearFocus()
+                    onPreview?.invoke(DraftImagePreviewSnapshot(route, aspectRatio, thumbnail))
+                },
         )
         RemoveImageButton(onRemove, Modifier.align(Alignment.TopEnd))
-    }
-    if (previewVisible) {
-        ImagePreviewDialog(
-            src = Uri.fromFile(file).toString(),
-            onDismiss = { previewVisible = false },
-            showGalleryDownload = false,
-        )
     }
 }
 

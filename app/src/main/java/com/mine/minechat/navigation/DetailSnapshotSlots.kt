@@ -17,6 +17,7 @@ import com.mine.minechat.core.model.VoiceProfile
 import com.mine.minechat.core.model.WorkEnv
 import com.mine.minechat.core.model.WorldBook
 import com.mine.minechat.core.model.WorldBookEntry
+import com.mine.minechat.feature.chat.attachments.DraftImagePreviewSnapshot
 import com.mine.minechat.feature.datadetails.GalleryImagePreviewSnapshot
 
 // 详情页首帧兜底快照槽（app 壳唯一持有，2026-11-10 全局铺开）：
@@ -25,6 +26,7 @@ import com.mine.minechat.feature.datadetails.GalleryImagePreviewSnapshot
 // 进程恢复槽空 = 回落旧异步装载路径（同工具页残余档）。
 // 约定：槽只做首帧渲染不做权威——各 VM 的 load() 到场以库真值接管；seed 一律幂等。
 class DetailSnapshotSlots {
+    val draftImage = mutableStateOf<DraftImagePreviewSnapshot?>(null)
     val galleryImage = mutableStateOf<GalleryImagePreviewSnapshot?>(null)
 
     // 记忆编辑页（列表行 → MemoryFileEditRoute）

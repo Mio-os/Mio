@@ -106,6 +106,7 @@ fun ComposerBar(
             attachments = attachments,
             onRemove = bindings.onRemoveAttachment,
             modifier = Modifier.padding(top = attachmentTopPadding),
+            sessionId = bindings.sessionId,
         )
         // 输入框：距气泡上/左/右 2dp，随内容自动撑开、5 行封顶后内部滚动
         ComposerTextInput(textFieldState = textFieldState)

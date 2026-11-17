@@ -149,48 +149,53 @@ internal fun AppNavDisplay(
         popTransitionSpec = { homePopTo(zoomNav.value) },
         predictivePopTransitionSpec = { homePopTo(zoomNav.value) },
         entryProvider = entryProvider {
+            draftImagePreviewEntry(backStack, slots)
             entry<ChatRoute> {
                 ChatZoomPane(
                     visible = chatVisibility(),
                     onMorphActiveChanged = { morphActive = it },
                 ) {
-                    ChatScreen(
-                        browserPane = browserPane,
-                        // 双击居中胶囊 → 主页（chat 不认识别家路由，app 壳接线）
-                        onHomeClick = {
-                            if (backStack.none { it == HomeRoute }) {
-                                zoomNav.value = true   // 进 home 属缩放对
-                                backStack.add(HomeRoute)
-                            }
-                        },
-                        // 配置盒整页路由（chat 家族）+ 会话记忆（memory）
-                        onOpenSessionConfig = openSessionConfig,
-                        onOpenSessionMemory = openSessionMemory,
-                        onOpenSessionAutomation = openSessionAutomation,
-                        onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
-                        // 消息「编辑」→ 全屏编辑器（独立路由页，与工作区文件编辑同形态）。
-                        // 本页已自行注册编辑源（写口 = 本页 VM），app 只把路由压栈。
-                        onPushTextEditorRoute = { sessionId -> backStack.add(TextEditorRoute(sessionId)) },
-                    )
+                    DraftImageSourceBridge(backStack, ChatRoute, slots) {
+                        ChatScreen(
+                            browserPane = browserPane,
+                            // 双击居中胶囊 → 主页（chat 不认识别家路由，app 壳接线）
+                            onHomeClick = {
+                                if (backStack.none { it == HomeRoute }) {
+                                    zoomNav.value = true   // 进 home 属缩放对
+                                    backStack.add(HomeRoute)
+                                }
+                            },
+                            // 配置盒整页路由（chat 家族）+ 会话记忆（memory）
+                            onOpenSessionConfig = openSessionConfig,
+                            onOpenSessionMemory = openSessionMemory,
+                            onOpenSessionAutomation = openSessionAutomation,
+                            onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
+                            // 消息「编辑」→ 全屏编辑器（独立路由页，与工作区文件编辑同形态）。
+                            // 本页已自行注册编辑源（写口 = 本页 VM），app 只把路由压栈。
+                            onPushTextEditorRoute = { sessionId -> backStack.add(TextEditorRoute(sessionId)) },
+                        )
+                    }
                 }
             }
             // 子代理会话页：与主聊天同一页面壳
             entry<SubagentChatRoute> { key ->
-                SubagentChatScreen(
-                    subagentId = key.subagentId,
-                    browserPane = browserPane,
-                    onBack = { backStack.removeLastOrNull() },
-                    onHomeClick = {
-                        if (backStack.none { it == HomeRoute }) {
-                            zoomNav.value = true
-                            backStack.add(HomeRoute)
-                        }
-                    },
-                    onOpenSessionConfig = openSessionConfig,
-                    onOpenSessionMemory = openSessionMemory,
-                    onOpenSessionAutomation = openSessionAutomation,
-                    onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
-                )
+                DraftImageSourceBridge(backStack, key, slots) {
+                    SubagentChatScreen(
+                        subagentId = key.subagentId,
+                        browserPane = browserPane,
+                        onBack = { backStack.removeLastOrNull() },
+                        onHomeClick = {
+                            if (backStack.none { it == HomeRoute }) {
+                                zoomNav.value = true
+                                backStack.add(HomeRoute)
+                            }
+                        },
+                        onOpenSessionConfig = openSessionConfig,
+                        onOpenSessionMemory = openSessionMemory,
+                        onOpenSessionAutomation = openSessionAutomation,
+                        onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
+                    )
+                }
             }
             // 会话配置整页：工具内容经 slot 注入（工具正文住 feature:tools）
             entry<SessionConfigRoute> { key ->
