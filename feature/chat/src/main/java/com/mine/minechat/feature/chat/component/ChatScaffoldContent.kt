@@ -119,7 +119,6 @@ internal fun ChatScaffoldContent(
                     draft = uiState.draft, attachments = uiState.attachments,
                     generating = uiState.generating, awaitingFirstToken = uiState.awaitingFirstToken,
                     bindings = composer,
-                    effectiveConfig = effectiveConfig,
                 )
             }
         },

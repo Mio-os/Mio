@@ -52,6 +52,7 @@ internal fun ChatSessionConfigAction(
         onDismiss = menu::dismiss,
         thinking = bindings.thinking,
         config = effectiveConfig,
+        sessionId = bindings.sessionId,
         onThinkingLevelSelect = bindings.onThinkingLevelSelect,
         onRunModeSelect = bindings.onRunModeSelect,
         permissions = bindings.permissions,
@@ -76,6 +77,7 @@ internal fun ConfigBoxMenus(
     onDismiss: () -> Unit,
     thinking: ThinkingConfig,
     config: SessionConfig?,
+    sessionId: String,
     onThinkingLevelSelect: (Int) -> Unit,
     onRunModeSelect: (RunMode) -> Unit,
     onToolsClick: () -> Unit,
@@ -105,6 +107,7 @@ internal fun ConfigBoxMenus(
             shown = open && page == null,
             thinking = thinking,
             config = config,
+            sessionId = sessionId,
             surfaceStyle = surfaceStyle,
             hazeState = hazeState,
             onDismiss = close,
@@ -149,12 +152,13 @@ internal fun ConfigBoxMenus(
     }
 }
 
-// 主菜单：六行「图标 + 标题 + 当前值」，点行分流。
+// 主菜单：显示当前配置，点行分流。
 @Composable
 private fun ConfigBoxMainMenu(
     shown: Boolean,
     thinking: ThinkingConfig,
     config: SessionConfig?,
+    sessionId: String,
     surfaceStyle: SurfaceStyle,
     hazeState: HazeState?,
     onDismiss: () -> Unit,
@@ -215,12 +219,7 @@ private fun ConfigBoxMainMenu(
                 onClick = onAutomationClick,
             )
         }
-        ConfigBoxRow(
-            leadingIcon = { ConfigBoxIcon(AppIcons.Assistant_TavernBinding) },
-            title = stringResource(R.string.chat_config_binding),
-            value = bindingModeValue(config),
-            onClick = onBindingClick,
-        )
+        ConfigBoxBindingRows(config, sessionId, onBindingClick)
         ConfigBoxRow(
             leadingIcon = { ConfigBoxIcon(AppIcons.Settings_Flow) },
             title = stringResource(R.string.chat_config_runmode),

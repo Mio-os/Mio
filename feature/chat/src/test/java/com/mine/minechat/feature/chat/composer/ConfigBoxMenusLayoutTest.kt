@@ -32,6 +32,7 @@ class ConfigBoxMenusLayoutTest {
                         onDismiss = {},
                         thinking = ThinkingConfig(),
                         config = null,
+                        sessionId = "session",
                         onThinkingLevelSelect = {},
                         onRunModeSelect = {},
                         onToolsClick = {},

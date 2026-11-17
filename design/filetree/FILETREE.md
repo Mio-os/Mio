@@ -189,7 +189,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── InertSheetDragHandle.kt · sheet 拖拽把手（2026-11-13 三拍「还原」，用户令）：外观/按压反馈照 M3 原装——32×4 横条（onSurfaceVariant）+ 上下各 22dp 留白 + 按压白块（bounded ripple，宿主 = 全宽 × 48dp 把手区，与 M3 包装层 clickable 同构）；**只删两行为不还原**：长按 tooltip（占位）与点按收面板（onClick 空操作）；把手不拦截拖动 ⇒ 下滑收面板照常；附件面板与消息「更多」面板共用
 │   │       │   │   ├── ShellApprovalDialog.kt · 当前根会话的单次工具确认弹窗
 │   │       │   │   └── NoRippleClickable.kt · 无水波纹点击 Modifier 扩展（internal，AssistantSwitcher 消费）
-│   │       │   ├── composer/        · 输入栏
+│   │       │   ├── composer/        · 输入栏和会话配置菜单
 │   │       │   │   ├── AttachSheet.kt · 附件入口和选取结果接线，应用内附件确认时预读预览尺寸。
 │   │       │   │   ├── AttachMenuPopup.kt · 附件无焦点横向浮层，优先锚点上方，Composer 表面。
 │   │       │   │   ├── AttachSheetMain.kt · 附件横向图文入口：拍照/图库/文件/应用内，超宽横向滚动。
@@ -203,7 +203,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ConfigBoxCompressRow.kt · 压缩菜单单行标题与独立立即执行按钮；不显示副标题和导航箭头。
 │   │       │   │   ├── ConfigBoxRows.kt · 配置盒菜单行 + 五个值摘要（ConfigBoxRow：图标+标题+右对齐值；thinking/binding/runMode/tools/compress 摘要——原 ConfigTiles 同口径，2026-11-05 自 ConfigBoxMenu 拆出守 300 硬门）
 │   │       │   │   ├── ToolsDetailPage.kt · 工具页内容体（2026-11-05 整页化：ToolsDetailBody 单页只剩本地工具——勾选 = 常驻、不勾 = 沉池子靠搜索；内容由 app 薄壳 slot 注入，宿主 = SessionConfigScreen）
-│   │       │   │   ├── ComposerBar.kt · 装配输入框、待发送附件与底部按钮行；接收会话生效配置供工作目录入口使用。
+│   │       │   │   ├── ComposerBar.kt · 装配输入框、待发送附件与底部按钮行。
 │   │       │   │   ├── ComposerDraftSync.kt · 草稿双向同步（自 ComposerBar 拆出，2026-10-23）：外部 draft → 输入框、输入 → VM；**超长粘贴转文件** = 单次插入段 > `LargePasteThreshold` 时截出插入段交 `onLargePaste`（宿主落盘成待发文件），输入框只留其余内容；`externalSet` 标记跳过外部灌入那一拍（切会话恢复大草稿不得被误转文件）
 │   │       │   │   ├── LargePaste.kt · 超长粘贴判据（纯函数 JVM 可测）：`LargePasteThreshold = 50_000`（单次插入段，不看输入框总长）+ `insertedSpan(prev, next)` 前后缀对齐法取纯插入区间
 │   │       │   │   ├── ChatAttachmentEntries.kt · 超长粘贴落盘为待发文件。移除前台附件后，待发列表及历史均无引用时清理原件。

@@ -66,6 +66,8 @@
     <string name="chat_inject_dangling">已删除</string>
     <string name="chat_inject_chevron">›</string>
     <string name="chat_config_binding">绑定</string>
+    <string name="chat_config_workspace">工作区</string>
+    <string name="chat_config_workspace_name">工作区 · %1$s</string>
     <string name="chat_config_tools">工具</string>
     <string name="chat_permission">权限</string>
     <string name="chat_permission_plan">文件只读</string>

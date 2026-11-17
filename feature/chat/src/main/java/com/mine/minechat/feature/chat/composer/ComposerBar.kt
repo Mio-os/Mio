@@ -41,10 +41,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.ChatMessagePart
-import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.attachments.AttachmentChips
-import com.mine.minechat.feature.chat.navigation.SessionConfigTarget
 import com.mine.minechat.core.designsystem.theme.contextRingColors
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
@@ -78,7 +76,6 @@ fun ComposerBar(
     readOnly: Boolean = false,
     // 胶囊手势开关（只读页关掉单击/双击/长按）。
     enablePillGestures: Boolean = true,
-    effectiveConfig: SessionConfig? = null,
 ) {
     // 附件弹窗可见态：单击胶囊置 true，弹窗关闭/操作完成置 false
     var showAttachSheet by remember { mutableStateOf(false) }
@@ -98,9 +95,6 @@ fun ComposerBar(
         hazeState = bindings.hazeState,
         contextRing = if (generating) null else contextRingState,
     ) {
-        if (!readOnly) ComposerWorkspace(effectiveConfig, bindings.sessionId) {
-            bindings.onOpenSessionConfig(SessionConfigTarget.Inject, effectiveConfig)
-        }
         // 待发送附件行：图片缩略图 / 文件图标 + 名称，可逐个移除（无附件时不占位）
         AttachmentChips(
             attachments = attachments,
