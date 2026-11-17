@@ -13,7 +13,7 @@ class GoalContinuation(private val kernel: AgentKernel) {
     var submitFn: ((sessionId: String, parts: List<ChatMessagePart>, source: RunSource) -> Boolean)? = null
 
     fun check(sessionId: String) {
-        if (sessionId.isBlank()) return
+        if (sessionId.isBlank() || kernel.isSendHeld(sessionId)) return
         val access = kernel.goalFor(sessionId)
         val goal = access.get(sessionId) ?: return
         if (goal.status != Goal.Status.ACTIVE) return

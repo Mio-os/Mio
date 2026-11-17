@@ -98,7 +98,7 @@ val chatModule = module {
             sessionRepo = get(),
             resolver = get(),
             settingsRepo = get(),
-            events = get(),
+            postReceipt = get<com.mine.minechat.core.kernel.AgentKernel>()::postSubagentReceipt,
             recorder = get(),
         )
     }
@@ -128,9 +128,9 @@ val chatModule = module {
             taskResolver = get(),
             contextBudget = get(),
             turnKernel = get(),
+            postSubagentReceipt = get<com.mine.minechat.core.kernel.AgentKernel>()::postSubagentReceipt,
             messageRepo = get(),
             settingsRepo = get(),
-            agentEvents = get(),
             skinSnapshots = get(),
             richPreheat = get(),
             finalMarkdown = get(),

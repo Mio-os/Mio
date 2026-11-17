@@ -106,7 +106,7 @@ internal fun buildTurnStack(
     preset: com.mine.minechat.core.model.TavernPreset? = null,
     // 可注入工具目录（缺省 = 空）：门禁端到端要能声明真实工具名。
     toolCatalog: ToolCatalog = NoTools(),
-    flowPort: FlowTurnPort = FlowTurnPort { _, _, _, _, _ -> error("FLOW 不在本测试面") },
+    flowPort: FlowTurnPort = FlowTurnPort { _, _, _, _, _, _ -> error("FLOW 不在本测试面") },
     workspaceSource: com.mine.minechat.core.domain.workspace.WorkspaceSource? = null,
     automationTask: com.mine.minechat.core.model.AutomationTask? = null,
 ): TurnStack {
@@ -179,7 +179,6 @@ internal fun buildTurnStack(
         sessionRepo = sessions,
         resolver = resolver,
         settingsRepo = settings,
-        events = null,
         recorder = SessionRecorder.Noop,
     )
     val kernel = AgentKernel(scope)

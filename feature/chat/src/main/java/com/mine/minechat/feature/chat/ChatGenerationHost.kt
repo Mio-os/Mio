@@ -13,7 +13,6 @@ import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
-import com.mine.minechat.core.domain.tool.AgentEventBus
 import com.mine.minechat.core.domain.task.ContextCompressor
 import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.domain.tool.ToolDispatcher
@@ -65,7 +64,6 @@ internal class ChatGenerationHost(
     // 消息仓（消息级操作 / 内核数据查询接线用）；扩展动作面在 ChatGenerationHostActions.kt。
     internal val messageRepo: MessageRepository,
     private val settingsRepo: SettingsRepository,
-    private val agentEvents: AgentEventBus,
     private val skinSnapshots: DisplaySkinSnapshotStore,
     richPreheat: RichContentPreheat, // 装配透传给 sessions；语义与取舍见 RichContentPreheat KDoc
     finalMarkdown: com.mine.minechat.feature.chat.message.parts.richtext.FinalMarkdownCache,
@@ -85,6 +83,7 @@ internal class ChatGenerationHost(
     // 内核（T9.4 装配上移 app：主宿主经 Koin 注入 app 单例；子代理页作用域宿主由 ScopedFactory 自建独立实例——
     // 作用域宿主各持内核是既有语义，执行体接线互不覆写）。P2：run + inbox 落盘 + 启动对账在装配处。
     internal val turnKernel: com.mine.minechat.core.kernel.AgentKernel,
+    private val postSubagentReceipt: (com.mine.minechat.core.domain.tool.AgentEvent, String) -> Unit,
     // 外派轮观察面（子代理页）：显示会话的轮可能由**另一个内核**执行（父代理派发走 app 单例），
     // 由 ChatScopedHostFactory 建好注入；页面据此拿到逐字/相位/步进并停止。主聊天宿主不传（null）。
     internal val observedTurn: ObservedTurnLive? = null,
@@ -137,7 +136,7 @@ internal class ChatGenerationHost(
             if (prefs.markdown) finalMarkdown.complete(sid, replyId, parts, prefs.latex)
             notifier.notifyDone(sid, parts)
             automationEvents.value.emit(com.mine.minechat.core.model.AutomationEvent.TURN_FINISHED, sid)
-            settleSubagentToParent(scope, sid, parts, sessionRepo, agentEvents)
+            settleSubagentToParent(scope, sid, replyId, parts, sessionRepo, postSubagentReceipt)
         },
         scheduleFlush = { block -> scope.launch { delay(STREAM_COALESCE_MS); block() } }, // 流式增量落屏合并（#10）：一窗口至多写一次 _live（见 StreamFrameCoalescer）
     )
@@ -232,6 +231,7 @@ internal class ChatGenerationHost(
             compressor = compressor,
             errorEvents = _errorEvents,
             steerCtl = steerCtl,
+            kernel = turnKernel,
             isSessionBusy = ::isSessionBusy,
         )
     }

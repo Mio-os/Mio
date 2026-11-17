@@ -40,6 +40,7 @@ internal class ChatSendCoordinator(
     // 会话 busy 单一判据（宿主注入：内核态 ∪ 表现在飞令牌）。旧判据只看 _live——
     // 插话段切换摘/登记令牌的瞬窗会假阴性，双发造兄弟行（2026-11-13 案）；内核态是更长更稳的真相。
     private val isSessionBusy: (String?) -> Boolean,
+    private val kernel: com.mine.minechat.core.kernel.AgentKernel,
 ) {
 
     // 常规发送（读草稿）：空闲 = 发送；生成中 = 排队（见 sendText）。
@@ -68,11 +69,12 @@ internal class ChatSendCoordinator(
         val s = uiState.value
         // 生成中：这次发送 = 排队（等本轮完整收口，内核驱动器续跑消费）。要立即生效，由输入框上方栏的 ↑ 升级。
         // 排的是本条内容（重投递=那条插话，草稿=草稿版入口自清），被拦下也无损回排。
-        if (isSessionBusy(s.sessionId)) {
-            val queued = if (fromDraft) queueNextTurn() else steerCtl.queueNextTurn(rawText, attachments)
-            if (queued) return
+        val sessionId = s.sessionId
+        val resuming = sessionId != null && kernel.isSendHeld(sessionId)
+        if (!resuming && isSessionBusy(sessionId)) {
+            if (fromDraft) queueNextTurn() else steerCtl.queueNextTurn(rawText, attachments)
+            return
         }
-        if (isSessionBusy(s.sessionId)) return
         // 无助手门卫（同步）：无当前助手原地拒绝——不上乐观气泡、不清草稿、不丢附件（内存空指针同步可判，不必等协程查库）。
         if (selection.currentAssistantId.value.isBlank()) {
             errorEvents.tryEmit("未选择助手，请在侧边栏选择助手")
@@ -91,6 +93,11 @@ internal class ChatSendCoordinator(
         val assistantId = selection.currentAssistantId.value
         // 同步快照「发送前是否已有会话」= 压缩的前置条件（新会话首发无可压；且虚拟开场白不在库，不能进压缩判定）
         val previousSessionId = selection.selectedSessionId.value
+        val replyId = sessions.nextId()
+        if (sessionId != null && !kernel.reserveUserSend(sessionId, replyId)) {
+            if (fromDraft) queueNextTurn() else steerCtl.queueNextTurn(rawText, attachments)
+            return
+        }
         // 提示词用「发送前」的历史（不含本条用户输入）；新聊天态只保留属于目标助手的虚拟开场白
         // （防旧会话残影污染新助手提示词并跨会话挂 parent 链）。
         val history = if (previousSessionId.isNullOrBlank()) {
@@ -107,32 +114,27 @@ internal class ChatSendCoordinator(
         )
         // 消毒过的乐观现场 = 净化 history（匹配的虚拟开场白保留，DB 重载后由真开场白原位替换）+ 本条用户消息
         val optimistic = history + userMessage
-        val replyId = sessions.nextId()
         // 登记在飞生成（同步，先于任何 suspend）：门卫当场生效（同窗口连点第二次发送被拦），「等待首响应」转圈立刻上屏。
         // 新聊天槽位的 sessionId 暂为 null，落库后由 attachSession 定死。
         // 模型快照：本条消息的模型身份就此定死（落库值与生成中图标同源），中途切模型不回溯本条。
         // 空 = 选中态尚未定（会回落助手出厂模型）⇒ 交 null，消息头按「当前模型」兜底。
         val liveModelId = selection.currentModelId.value.takeIf { it.isNotBlank() }
-        writer.register(
-            LiveGeneration(
-                replyId = replyId,
-                sessionId = s.sessionId,
-                assistantId = assistantId,
-                modelId = liveModelId,
-            ),
-        )
-        sessions.cancelPage()
-        uiState.update {
-            it.copy(
-                messages = if (s.newerCount == 0) optimistic else history,
-                draft = "",
-                attachments = emptyList(),
-            )
+        fun showOptimistic(visibleHistory: List<ChatMessage>) {
+            writer.register(LiveGeneration(
+                replyId = replyId, sessionId = sessionId, assistantId = assistantId, modelId = liveModelId,
+            ))
+            sessions.cancelPage()
+            uiState.update { state ->
+                if (state.sessionId != sessionId || state.newerCount > 0) state
+                else state.copy(messages = visibleHistory + userMessage)
+            }
         }
+        uiState.update { it.copy(draft = "", attachments = emptyList()) }
+        if (!resuming) showOptimistic(history)
 
         // 执行权交给内核：构建器做提交前准备，完成后交数据请求——生成本体在内核装配的 core:agent/orchestrate/TurnPipelines（FREE/FLOW 分派也在那）。
         var runSessionId: String? = previousSessionId
-        launcher.launch(replyId, s.sessionId ?: replyId, steerSession = { runSessionId }) {
+        launcher.launch(replyId, sessionId ?: replyId, steerSession = { runSessionId }, reservedSessionId = sessionId) {
             // 点击后被切助手/助手已删：目标失效 → 撤回乐观气泡 + 恢复草稿与待发附件 + Snackbar 告知（两态各有文案）。用户输入不丢。
             val assistant = if (selection.currentAssistantId.value == assistantId) assistantRepo.getById(assistantId) else null
             val switched = selection.currentAssistantId.value != assistantId
@@ -151,7 +153,9 @@ internal class ChatSendCoordinator(
             }
             // 无会话则新建；先收养（同步写 uiState.sessionId + 乐观现场缓存，掐死在飞 switchSession(null) 的迟到清屏），
             // 再落库用户消息（新会话首发时其内先播种开场白）、最后选中会话（触发重载，读到已落库的消息）
-            val session = sessions.ensureSession(assistant)
+            if (resuming) showOptimistic(uiState.value.messages)
+            val session = if (sessionId == null) sessions.ensureSession(assistant)
+                else sessionRepo.getById(sessionId) ?: return@launch null
             runSessionId = session.id
             // 单段式：附件选择时已落真相目录（upload），无「待发→已发」改名步骤；
             // 上屏乐观气泡、落库、提示词三处天然用同一份 parts。
@@ -168,7 +172,7 @@ internal class ChatSendCoordinator(
             // ⇒ 静默挪世界书 AT_DEPTH 的注入位。chainForPrompt 是唯一出口（窗口完整时零额外读、原样返回）；
             // 读期间被取消 → 降级用窗口快照：窗口恒以链尾收尾 ⇒ parent 锚不受影响，且取消态下不起生成。
             val chain = try {
-                sessions.chainForPrompt(previousSessionId, history)
+                sessions.chainForPrompt(previousSessionId, history, refresh = resuming)
             } catch (_: CancellationException) {
                 if (s.newerCount == 0) history else withContext(NonCancellable) {
                     sessions.chainForPrompt(previousSessionId, history)

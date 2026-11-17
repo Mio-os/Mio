@@ -37,6 +37,7 @@ sealed interface TurnRequest {
         val inboxUserId: String? = null,
         val workspaceBindingId: String? = null,
         val automationTaskId: String? = null,
+        val receipts: List<PendingInput> = emptyList(),
     ) : TurnRequest
 
     data class Regenerate(

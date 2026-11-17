@@ -99,6 +99,8 @@ internal class FakeProviders : ProviderRepository {
 internal class FakeMessages : MessageRepository {
     val rows = mutableListOf<ChatMessage>()
     var lastUserSource: String? = null
+    val userSources = linkedMapOf<String, String>()
+    var failUserAppendAtSize: Int? = null
     var resetAfterCalled: String? = null
     override suspend fun getWindow(
         sessionId: String,
@@ -108,7 +110,9 @@ internal class FakeMessages : MessageRepository {
     override suspend fun getTimeline(sessionId: String): SessionTimeline = SessionTimeline(rows.toList(), emptyMap())
     override suspend fun hasAnyMessage(sessionId: String): Boolean = rows.isNotEmpty()
     override suspend fun appendUser(sessionId: String, id: String, parts: List<ChatMessagePart>, parentId: String?, source: String): ChatMessage {
+        check(rows.size != failUserAppendAtSize) { "injected append failure" }
         lastUserSource = source
+        userSources[id] = source
         return ChatMessage(id = id, role = ChatRole.User, parts = parts, parentId = parentId).also { rows += it }
     }
     override suspend fun seedGreeting(sessionId: String, groupId: String, texts: List<String>, selectedIndex: Int, createdAt: Long): ChatMessage = error("unused")

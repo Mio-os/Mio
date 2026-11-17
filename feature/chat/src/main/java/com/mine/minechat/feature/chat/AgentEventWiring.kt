@@ -11,7 +11,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-// 事件喂回接线：后台作业与子代理终局事件经 2s 合并窗口合成一条消息，统一 kernel.submit 交内核按会话排队。
+// 后台作业的完成通知经 2 秒窗口合并后按会话提交。
 internal class AgentEventWiring(
     private val bus: AgentEventBus,
     private val programmatic: ChatProgrammaticTurns,
@@ -50,16 +50,10 @@ internal class AgentEventWiring(
             val events = queued.filter { it.workspaceBindingId == null ||
                 it.workspaceBindingId == session.config?.workspaceBindingId.orEmpty() }
             if (events.isEmpty()) return@forEach
-            // 同批只要有子代理报告就按 SUBAGENT 归因（子代理是更具体的唤醒源）
-            val source = if (events.any { it.source == AgentEvent.Source.SUBAGENT }) {
-                RunSource.SUBAGENT
-            } else {
-                RunSource.JOB
-            }
             programmatic.submit(
                 sessionId = sessionId,
                 parts = listOf(ChatMessagePart.Text(merge(events))),
-                source = source,
+                source = RunSource.JOB,
                 workspaceBindingId = events.firstNotNullOfOrNull { it.workspaceBindingId },
             )
         }

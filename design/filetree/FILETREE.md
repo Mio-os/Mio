@@ -145,7 +145,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── FlowUsageTotals.kt · 按执行 id 汇总用量与耗时，累计快照覆盖写。
 │   │       │   ├── KernelEventProjection.kt · **内容投影层（#10 投影层——勿与 #64 P6 里程碑撞名）**：订阅 kernel.events → PartsSnapshot/LiveStats 到达时**按内核在飞锚（KernelLive.replyId）精确对号** writer 在飞态并更新 parts（2026-11-13 修「取首条画错气泡」：多令牌并存时 A 轮产出不再画进 B 轮气泡——「插话在跑」幻觉层；锚缺席回退会话首条）+ TurnFailed → Snackbar；**NodeStarted 不在此消费（节点进度住内核 KernelLive.flowNode，UI 从 kernel.liveFor 派生）**；宿主 wireKernelFacade 挂载
 │   │       │   ├── ObservedTurnLive.kt · **外派轮观察面（2026-11-13；「子代理页看不到派发轮实时流」的读侧修复）**：本页显示会话的轮可能由**另一个内核**执行（父代理 agent_run 经 HeadlessTurnRunner → app 单例内核），页面自建作用域内核只负责页内发送 ⇒ 「谁发起」≠「谁显示」。本类订阅那个内核的 events / observe / liveFor：TurnStarted 立空占位（首现 = 占位已在）+ 重读时间线（user 行此刻已落库）；PartsSnapshot/LiveStats 经 StreamFrameCoalescer 16ms 合帧落屏（合成气泡 id `observed-<sid>`——外派轮内核锚恒 null）；离开 RUNNING 即丢待补发 + 摘气泡 + 重读时间线（终局行已落库；合成 id ≠ DB 真行 id ⇒ 先摘后读，避免一帧重复气泡）；cancel = 对那个内核 cancelSessionAndHold（页面「停止」不再是死键；**2026-11-14 C1：走挂起版——停止后待发队列不自动续跑，用户再动作显式继续**）。零持久化、不进 writer `_live`（发送门卫与通知语义仍归发起方宿主）
-│   │       │   ├── AgentEventWiring.kt · 事件喂回接线（T6/T1.6）：AgentEventBus → 2s 合并窗口 → `ChatProgrammaticTurns.submit(source=JOB|SUBAGENT)`；不再按「当前会话可见/空闲」分流，也不再落 dangling user 行；**2026-11-14 E3：消费协程移 Dispatchers.Default——主线程拥挤（滚动/重组高峰）不再威胁 16 格缓冲（kernel.submit 是 synchronized，线程安全）**
+│   │       │   ├── AgentEventWiring.kt · 合并后台作业结算并提交 JOB 轮
 │   │       │   ├── ChatWorkspaceRebinder.kt · 在应用内核与相关子会话宿主内核停止在飞轮次，再写工作区绑定或目录。
 │   │       │   ├── AutomationDeliverWiring.kt · 自动化 Deliver 轨投递接线：收 AutomationDeliverBus.requests → `programmatic.submit(source=SCHEDULE)`；prompt 已由编排器框定 `[自动化]` 前缀
 │   │       │   ├── ChatScreen.kt · 聊天页入口，收集交互状态并挂载消息、输入、工具回交与配置。配置回调携带显示会话 ID。
@@ -210,7 +210,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ContextRing.kt       · 胶囊外沿上下文环（2026-10-25 自发送按钮迁出）：ContextRingData（输入/输出/窗口）+ contextRingSweep 角度夹取（合计 ≥100% 先保输入、输出吃剩余）+ ContextRingState/rememberContextRingState（两扫角 Animatable，值只在 draw 阶段读 ⇒ 扫弧只重绘）+ drawPillContextRing（在 1dp 缝正中按周长填「已用」段，无轨道、12 点起顺时针、平头；null = 不画）+ pillRingStrip（比例→体育场形周长分段：顶边右半/右半圆/底边/左半圆/顶边左半，inline 回调零分配，契约测试入口）
 │   │       │   │   ├── SessionConfigViewModel.kt · 提供绑定与流程候选，按指定会话归属写入模式、绑定及压缩参数。
 │   │       │   │   ├── RunModeDetailPage.kt · 会话执行模式选择及流程图绑定入口说明。
-│   │       │   │   ├── ComposerTaskBar.kt · 会话任务小块横排、互斥展开及读状态接线
+│   │       │   │   ├── ComposerTaskBar.kt · 横滑任务小块、共享边界展开和详情间距
 │   │       │   │   ├── QueueDetails.kt · 待发送和已确认插话的正文、附件摘要与现有操作
 │   │       │   │   ├── TodoDetails.kt · 清单条目、进度与优先级标记
 │   │       │   │   ├── ComposerBottomRow.kt · 布局左侧模型入口、中间胶囊及附件菜单、右侧发送/停止键。
@@ -1604,7 +1604,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── AgentLoop.kt        · 主循环状态机（`AgentLoop<I>`）：回合→步→工具→再判定（工具轮含视觉通道留痕：tool/image-result 审计事件）；**run = 单回合**（不续跑）；**REQ 级重拼（2026-11-14）**：每个请求开局 `assemble(step)` 现读重拼前缀、按 `prefixLen` 原样接回本 RUN 尾巴（assistant/工具结果/插话），**轮间瘦身或溢出恢复改写过消息表 ⇒ 本 RUN 冻结重拼**（`prefixFrozen`，防冲掉清旧占位/摘要）；**步首领取立即插话（`nextStep`）→ 轮内注入（2026-11-07 拍板，取代 11-04 收段语义）：`finishSegment` 落半截=段1 + `onSteerClaimed` 落 user 行换锚 → 插话 append 进 messages 同轮继续**；端口不支持注入回退收段（测试 fake / regenerate 路径）；**收口支有插话不收口**（回填 assistant 回步首领取，DSH turn-stopping 语义）；**2026-11-14 插话改两段式领取（persist-then-claim，对齐 ZCode）：`peekSteers` 只读不出队 → 端口落库成功才 `confirmSteers` 出队（失败/崩溃窗口内条目仍在档不丢，restore 舞步整体退役）**；排队（`nextTurn`）只入队、整轮收口后由宿主送达；每步 8 类事件、三条出口 turn/end、步数闸（默认 64，聊天侧传 Int.MAX_VALUE 保「轮数不设界」）；先落库再记 COMPLETED；T1.5 起经 `listener` 上报回合/步边界；**中断出口（CancellationException）先调 `listener.onTurnAborted()` 再记 turn/end(aborted)**；steer/claimed 审计事件
 │   │   │   ├── AgentLoopListener.kt · 回合/步边界上报口（T1.5）：onTurnStart/onStepStart/onStepEnd/onTools/onCompleted + 流式五件（TextDelta/ThinkingDelta/ToolCallStart/ToolCallResult/PartsSnapshot）+ **onLiveStats（2026-11-11 流式期实时统计快照——表盘实时跳动的事实源，不落库）** + onTurnFailed + **onTurnAborted（回合中断终局上报——AgentLoop 的 CancellationException 出口调它，内核转 TurnEnded(aborted)）** + **onNodeStarted/onNodeEnded（流程节点事件）** + **onFirstToken/onRoundAwaiting（#64 P6 轮相位事实——内核据此维护 KernelLive；与 Ports 的同名回调并存：那是消费方契约口，这是内核事实口）** + **onModelChanged（P8 T8.2 步边界换模事实——内核转 ModelChanged 事件）** + onSteerClaimed（轮内注入成功通知，落库归端口）+ **onRetry（2026-11-12 瞬态重试事实：第 attempt 次/上限/人话原因/退避时长——转圈旁「正在重试 n/m · 原因」的唯一来源）** + `None` 零成本默认；生产实现 = `core:kernel` 的 RunProgress
 │   │   │   ├── AgentInbox.kt       · 输入邮箱（`AgentInbox<I>`）：**双档**（`SessionInbox` 按会话共享；无共享时自带一条）——`nextStep`=立即插话 / `nextTurn`=排队；`claim(STEP|TURN)`、`takeNext`（立即优先）、`replace`/`promote`/`remove`/`restore` 全转发（offerSteer/offerTurn/replace 均带**原始 parts** 透传——Document 卡保真）；**2026-11-14 两段式领取转发件：`peekSteers`/`confirmSteers`（见 SessionInbox）**；任意线程 offer
-│   │   │   ├── SessionInbox.kt     · 会话待发送与立即插话双档，提供详情快照、领取、撤回与恢复
+│   │   │   ├── SessionInbox.kt     · 会话待发、立即插话与回执的投影、领取和恢复
+│   │   │   ├── PendingInput.kt     · 收件箱条目、类别、预览与模型消息表示
 │   │   │   └── AgentPorts.kt       · 循环对外端口（assemble/request/executeTools/finish + beforeNextStep 整体改写钩子 + **onSteerClaimed 段切换（默认 false=不支持，循环回退收段）**）+ AgentSessionInfo/StepResult/ToolsResult/ToolOutcome/RunResult（StepResult 可带 assistant 原样消息与 rewritten 消息表）；**assemble 契约 = 每个 REQ 开局都调一次、实现方每次现读库（2026-11-14）；瘦身/溢出改写后本 RUN 冻结不再调用**
 │   │   │   ├── TurnRequest.kt    · **sealed 请求家族（P7 收官 / P6 补 replyId 上接口；#81 T9.3 自 core:kernel 下移 core:agent——执行体分派层落 core:agent 的前置，kernel → agent 单向不变）**：Send（replyId/persistedUserId/promptHistory/assistantId——UI 主路径提交前事实全随请求走；**2026-11-14 增 inboxUserId：内核待发队列送达的确定性用户行 id**）/ Regenerate（targetMessageId+replyId+前缀历史）/ Subagent（SessionTurnRequest 回调包透传，不可序列化）；接口级 `replyId` 供内核关联 KernelLive；TurnExecutor 执行缝（同文件）
 │   │   │   ├── runtime/            · 运行时实现（T1.1 自 feature:chat 搬入，2026-11-02；纯 JVM 零 Android/Compose）
@@ -1622,6 +1623,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── GenerateWithPresenter.kt · 统一生成+落库调用（T9.3 自 feature:chat GenerateWithWriter 随迁，writer → TurnPresenter 端口化）：generateWithPresenter 扩展——UI 与程序化路径共用一份回调接线（onDelta 空=流式渲染走投影层 / persist→presenter.persistReply + persisted 幂等旗 + TurnIdentity 显式实参 + onResult 上报）；段锚交换（segReplyId/segParentId 可变锚 + onSteerClaimed 换锚重武装 persisted + onResult 上报末段行 id）
 │   │   │       ├── SubagentTurnRunner.kt · 子代理回合管线（T9.3 SubagentPipeline，自 feature:chat HeadlessTurnRunner 管线本体随迁）：execute = 会话+助手经 SessionTaskResolver 解析（失败文案逐字保持直查口径）→generate（TurnIdentity：root=父会话；MEMORY 会话专属唤醒源 RunSource.MEMORY + 结算挡 MEMORY）→落库→结算回父（scope.localTools 恒摘 agent 组）；runner lazy 装配（ToolCatalog lazy 破构造环）；内核客户端（start/cancel）留 feature 薄壳
 │   │   │       ├── SendTurnPipeline.kt · 程序化自由模式发送：使用分派快照，落用户消息、按预算压缩、生成并保存回复。
+│   │   │       ├── ReceiptDelivery.kt · 回执批次写入、首请求内容与回复锚
 │   │   │       ├── FlowTurnPort.kt · 流程执行端口：接收发送请求、分派快照、事件监听和可选的重跑版本目标。
 │   │   │       └── TurnPipelines.kt · 内核分派：根据生效模式执行发送与重生成；流程重生成回取原用户消息及历史前缀。
 │   │   └── src/test/java/com/mine/minechat/core/agent/
@@ -1638,9 +1640,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── KernelApi.kt        · 内核三动词（**submit 只收 [TurnRequest] 数据** / cancel+cancelSession / observe StateFlow）+ runs() 排障 + `forget(sid)`（P2 会话清账）；P7 收官：LoopFactory 已随闭包退役——内核不执行代码，执行体 = 宿主注入的 TurnExecutor
 │   │   │   ├── KernelStore.kt      · P2 持久化契约：`load()` → KernelSnapshot（runs + inboxes）/ `saveRun` / `saveInbox` / `forgetSession`；Noop 默认实现；写口非阻塞纪律写在 KDoc
 │   │   │   ├── FileKernelStore.kt  · 运行记录、会话收件箱及目标的文件编解码与顺序写入
-│   │   │   ├── KernelTurnRouting.kt · **单队列路由（2026-11-13，DSH kick 语义落地；触发 = 插话被子代理回报抢号案）**：busy 会话的 Send 不进内核队列、改入会话 inbox（盖排队号 = QUEUED RunRecord + await 句柄，UI 姿态 Send 除外）；`takeInboxNext` 驱动续跑取件（立即档优先、空项跳过、parts 缺失由 PromptMessage 重建）；`cancelInboxQueued` 按排队号摘除路由项；三法全在 AgentKernel 的 lock 内调用——与 startLocked 同临界区，号从未释放；**2026-11-14：①C1 held 位（ZCode queueAutoDrain=false 语义）：hold/isHeld/release/clearHeld——用户停止置位（finish 续跑双通道全关、排队项留档）、submit 自动解除（显式继续）；②续跑 Send 带 inboxUserId 确定性行 id（重投幂等）**
-│   │   │   ├── AgentKernel.kt      · 调度壳：会话级串行（FIFO 排队，不合并不拒绝）+ 跨会话并行 + 取消两态（在飞 cancel job / 排队摘除）+ SessionView 快照（T1.5 含 activeTurn/activeStep/activeSource，P2 含 interrupted）；P2：submit/start/progress/finish/cancel 全段落盘 + `recover()`（RUNNING/QUEUED→INTERRUPTED，不自动续跑、幂等）；P7 Phase C 会话生命周期与数据查询口（createSessionFn 等，宿主接线，实现在 KernelHostPorts）；**P7 收官 `executor` 唯一执行缝**；**P6 `liveFor(sid)` 在飞轮相位唯一派生源**；**P8：RunProgress 拆至独立文件（守 300 硬门），经 `runProgress()` 工厂装配**；**2026-11-13 单队列改造（DSH kick 语义）：busy 会话的 Send 经 `KernelTurnRouting` 改入会话 inbox（不占内核队列）；`finish()` 收口时 inbox 有待发 ⇒ 同锁驱动续跑开下一轮（号不释放），inbox 空才轮到内核队列——根除「收口→宿主重发→被并发提交抢号」的双队列交接竞态；cancel 增按排队号摘 inbox 路由项**；**2026-11-14：①C1 `cancelSessionAndHold`（ZCode held 语义——用户停止：取消在飞 + 挂起队列自动续跑，排队项留档等显式继续；submit/forget 解除；程序化取消仍走 cancelSession 旧语义）；②E1 cancel 三路径都经 goalStore.disarmIfGoalRun（取消 GOAL 轮 ⇒ goal 转 STOPPED，DSH disarm 语义）；③goal 存储拆 KernelGoalStore、宿主接线拆 KernelHostPorts（守 300 硬门）**
-│   │   │   ├── RunProgress.kt     · **单 run 的回合/步上报口**（AgentKernel 内部件）：事实 → RunRecord（turn/step 落盘，迟到上报丢弃）+ **回合相位机 TurnMachine（KernelLive.phase 唯一驱动源）** + 内核事件流转发（流式八件 + onLiveStats → LiveStats + onModelChanged → ModelChanged）+ **run 生命周期括号事件单点（onTurnStart → TurnStarted；completed/failed/aborted 三出口 → TurnEnded，usage = lastUsage 快照；failed 双事实 TurnFailed+TurnEnded 并发，方言桥侧去重）**；onRetry → KernelLive.retry（不改相位），熄灭单点收口在 `publishPhase`；纪律不抛不阻塞
+│   │   │   ├── KernelTurnRouting.kt · 会话收件箱出队、回执批次、发送保留和运行登记
+│   │   │   ├── AgentKernel.kt      · 会话串行调度、收件箱续跑、停止恢复和会话查询
+│   │   │   ├── RunProgress.kt     · 单 run 的回合、流式事件和回执写入确认
+│   │   │   ├── KernelRunSignals.kt · 发布原始内核事件与带每会话序号的信封
 │   │   │   ├── TurnMachine.kt     · **P8 T8.1 回合相位状态机**：`TurnPhase` 七相位（ASSEMBLING/AWAITING_FIRST/STREAMING/TOOL_EXECUTING/AWAITING_ROUND/COMPLETED/FAILED）+ 合法转移表单一权威（终态可重臂——FLOW 一 run 多回合；取消不经相位 = run 级终局）；非法事实不转移（保持上一合法相位，上报口纪律不抛；穷举单测锁表）
 │   │   │   ├── KernelLiveRegistry.kt · **#64 P6：会话在飞轮相位注册表**（AgentKernel 内部件）：start（run 开跑建，带请求 replyId 气泡锚）/end（只清自己那条，迟到收尾不误伤后继）/forget/update（事实翻转，迟到上报自然丢弃）；单 run 内无并发，自带锁
 │   │   │   ├── KernelGoalStore.kt  · 目标状态和只读投影、条件写入、续轮停止与完成清理
@@ -1659,6 +1662,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   └── src/test/java/com/mine/minechat/core/kernel/
 │   │       ├── KernelApiTest.kt    · 14 例（runId+RUNNING / **同会话第二次提交（2026-11-13 改断言：busy Send 入会话 inbox 而非内核队列）** / 排队项自动续跑 / 取消在飞 / **取消排队（改断言：inbox 路由项一并摘除）** / 未知 id / 跨会话并行 / turn+step 可见 / RunSource 透传到执行体 / 未装配 executor 可读失败 / **P6：replyId 气泡锚落进在飞态** / **P8：liveFor 回合相位随事实转移且随 run 终局清空（七相位全链）/ 步边界换模上报进内核事件流** / **重试态随事实亮灭（onRetry 落 KernelLive.retry、不改相位；首字到达即清）**；假执行体 = 可闸 TurnExecutor）
 │   │       ├── KernelDriverTest.kt · **驱动器续跑 8 例（2026-11-13 单队列改造验收 + 2026-11-14 C1 held 验收）**：busy Send 入 inbox 收口后按 FIFO 续跑不被并发提交插队（插话先于子代理回报 + 来源透传）/ inbox 空才轮到内核队列（Regenerate 不进 inbox）/ 立即档优先于排队档 / 停止当前轮后照常消费队列（程序化取消语义保留）/ await 对路由排队号在续跑完成后兑现 + **C1 三例：cancelSessionAndHold 挂起后收口不自动续跑且排队项留档 / 挂起后 submit 即显式继续恢复消费 / 普通取消（cancelSession）不挂起**——逐轮闸门假执行体记录请求文本与来源
+│   │       ├── ReceiptDeliveryTest.kt · 批次快照、停止续送、首请求、写入重试与恢复
 │   │       ├── TurnMachineTest.kt · **P8 T8.1：8 例**（转移表穷举对拍 / 完整回合走查 / FLOW 终态重臂 / 失败重臂 / 非法事实不转移 / 自指返回 false / 工具执行中直达 FAILED / 步0插话回退收段直达 COMPLETED）
 │   │       ├── MessageSourceContractTest.kt · RunSource↔MessageSource 镜像契约 2 例（2026-11-04 #68）：每个 RunSource.name.lowercase() 都是合法 MessageSource 字面量 / 每个 MessageSource 常量都有 RunSource 来源——写入侧换算改名即红，杜绝落库字面量与 UI 映射静默失配
 │   │       ├── FileKernelStoreTest.kt · 6 例（run+inbox 往返 / 同 runId last-wins / 坏行与半行跳过 / forgetSession 清 run+inbox + **A2 两例（2026-11-14）：inbox parts 全量往返 Document 原样回读 / 存量行无 parts 字段回读 null 走兜底**）

@@ -29,7 +29,7 @@ class ServiceTurnTest {
     @Test
     fun `existing session switched to flow dispatches UI and queued sends with the resolved snapshot`() = runTest {
         val calls = mutableListOf<Pair<TurnRequest.Send, com.mine.minechat.core.model.SessionConfig?>>()
-        val stack = buildTurnStack(backgroundScope, emptyList(), flowPort = { request, _, _, resolution, _ ->
+        val stack = buildTurnStack(backgroundScope, emptyList(), flowPort = { request, _, _, resolution, _, _ ->
             calls += request to resolution.session.config
         })
         val input = listOf(ChatMessagePart.Text("开始"))
@@ -55,7 +55,7 @@ class ServiceTurnTest {
         )
         val flowCalls = mutableListOf<TurnRequest.Send>()
         val stack = buildTurnStack(backgroundScope, listOf(listOf(text("自由模式回复"), done())),
-            flowPort = { request, _, _, _, _ -> flowCalls += request })
+            flowPort = { request, _, _, _, _, _ -> flowCalls += request })
         stack.sessions.afterRead = { sid ->
             stack.sessions.afterRead = null
             stack.sessions.rows[sid] = stack.sessions.rows.getValue(sid).copy(config = flow)
@@ -84,7 +84,7 @@ class ServiceTurnTest {
     @Test
     fun `flow retry from user or assistant replays the original turn without deleting history`() = runTest {
         val calls = mutableListOf<Pair<TurnRequest.Send, String?>>()
-        val stack = buildTurnStack(backgroundScope, emptyList(), flowPort = { request, _, _, _, replay ->
+        val stack = buildTurnStack(backgroundScope, emptyList(), flowPort = { request, _, _, _, replay, _ ->
             calls += request to requireNotNull(replay).replaceReplyId
         })
         val config = com.mine.minechat.core.model.SessionConfig(

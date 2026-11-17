@@ -18,7 +18,7 @@ import com.mine.minechat.core.domain.session.SessionTurnResult
 import com.mine.minechat.core.domain.session.SubagentSettlement
 import com.mine.minechat.core.domain.task.ContextCompressor
 import com.mine.minechat.core.domain.tool.AGENT_TOOL_ID
-import com.mine.minechat.core.domain.tool.AgentEventBus
+import com.mine.minechat.core.domain.tool.AgentEvent
 import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.core.domain.tool.ToolRevealRegistry
@@ -51,7 +51,7 @@ class SubagentTurnRunner(
     // 会话任务解析口（T9.1）：会话 + 助手统一解析；失败文案在此映射（与旧逐仓直查逐字一致）。
     private val resolver: SessionTaskResolver,
     settingsRepo: SettingsRepository,
-    private val events: AgentEventBus?,
+    private val postReceipt: (AgentEvent, String) -> Unit = { _, _ -> },
     // 会话事件日志：子代理回合同样留痕，与主聊天共用同一份记录器。
     private val recorder: SessionRecorder = SessionRecorder.Noop,
 ) {
@@ -81,18 +81,21 @@ class SubagentTurnRunner(
         val result = runTurn(spec, replyId, listener)
         listener.onResult(result.messageId) // 输出面：终局 messageId 报内核
         withContext(NonCancellable) {
-            runCatching { settle(spec.sessionId, result) }
-            spec.onFinished(result)
+            try {
+                settle(spec.sessionId, listener.executionId ?: replyId, result)
+            } finally {
+                spec.onFinished(result)
+            }
         }
     }
 
     // 子代理会话的每轮终局都回直接父级（普通会话无 parentSessionId = 不投事件）；
     // MEMORY 沉淀会话例外（回传恒 null）——它挂源会话名下只为过程可回看，不向父级投任何结算。
-    private suspend fun settle(sessionId: String, result: SessionTurnResult) {
+    private suspend fun settle(sessionId: String, executionId: String, result: SessionTurnResult) {
         val session = sessionRepo.getById(sessionId) ?: return
         if (session.sessionType == com.mine.minechat.core.model.SessionType.MEMORY) return
         val parent = session.parentSessionId ?: return
-        events?.emit(SubagentSettlement.event(sessionId, parent, result))
+        postReceipt(SubagentSettlement.event(sessionId, parent, result), executionId)
     }
 
     private suspend fun runTurn(request: SessionTurnRequest, replyId: String, listener: AgentLoopListener): SessionTurnResult {

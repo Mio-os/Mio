@@ -35,6 +35,7 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
     assistantRefresher: (suspend () -> Assistant?)? = null,
     // 步边界插话落地器（caller 注入，闭包自带依赖）；null = 不支持轮内注入（回退收段语义）。
     landSteer: (suspend (List<PendingInput>) -> Pair<String, String>)? = null,
+    receiptMessages: List<com.mine.minechat.core.model.PromptMessage> = emptyList(),
 ) {
     var persisted = false
     // 当前段锚（插话段切换时换）：助手行 id + parent = 末条插话 user 行
@@ -46,6 +47,7 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
         sessionConfig = sessionConfig,
         history = history,
         userInput = userInput,
+        receiptMessages = receiptMessages,
         // 轮相位事实经 listener 报内核（KernelLive）
         onFirstToken = { },
         onRoundAwaiting = { },

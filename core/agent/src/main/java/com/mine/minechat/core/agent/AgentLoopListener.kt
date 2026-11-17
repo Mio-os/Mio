@@ -71,6 +71,8 @@ interface AgentLoopListener {
     fun onRetry(attempt: Int, maxAttempts: Int, reason: String, delayMs: Long) {}
 
     // 步边界领到了立即插话且已轮内注入（段已收尾、新段继续）：纯通知，落库由端口侧完成。
+    fun onReceiptsPersisted() {}
+
     fun onSteerClaimed(messages: List<PendingInput>) {}
 
     companion object {

@@ -230,10 +230,10 @@ internal class ChatSessionManager(
 
     // prompt 侧唯一出口：交出去的永远是完整链——分页只改「屏上驻留多少」，绝不改「prompt 看多长历史」
     // （世界书 AT_DEPTH 注入位依赖 history.size，拿窗口喂 prompt 会把注入点整体挪位）；窗口不完整时重读全链回补。
-    suspend fun chainForPrompt(sessionId: String?, snapshot: List<ChatMessage>): List<ChatMessage> {
+    suspend fun chainForPrompt(sessionId: String?, snapshot: List<ChatMessage>, refresh: Boolean = false): List<ChatMessage> {
         if (sessionId.isNullOrBlank()) return snapshot
         val cache = cacheBySession[sessionId]
-        if (cache != null && !cache.paged) return snapshot
+        if (!refresh && cache != null && !cache.paged) return snapshot
         return messageRepo.getTimeline(sessionId).messages
     }
     // 确保当前有会话；无则按助手默认模型新建（不在这里选中，选中时机在消息落库后）。标题留空，顶部栏回退显示「新聊天」。

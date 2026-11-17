@@ -35,8 +35,9 @@ internal class ChatScopedHostFactory(private val koin: Koin) {
         // 外派轮观察面（子代理页）：父代理派发的轮跑在 app 单例内核上（本页自建内核只负责页内发送），
         // 页面订阅那一份才看得到逐字/相位/步进；收口回读时间线走宿主缓存（外派轮落库不经本宿主 writer）。
         var host: ChatGenerationHost? = null
+        val kernel = koin.get<com.mine.minechat.core.kernel.AgentKernel>()
         val observed = ObservedTurnLive(
-            kernel = koin.get<com.mine.minechat.core.kernel.AgentKernel>(),
+            kernel = kernel,
             sessionId = sessionId,
             onTimelineChanged = { host?.sessions?.reload(sessionId, retryIfWindowChanged = true) },
         )
@@ -58,7 +59,7 @@ internal class ChatScopedHostFactory(private val koin: Koin) {
             contextBudget = koin.get(),
             messageRepo = koin.get<MessageRepository>(),
             settingsRepo = koin.get<SettingsRepository>(),
-            agentEvents = koin.get(),
+            postSubagentReceipt = kernel::postSubagentReceipt,
             skinSnapshots = koin.get<DisplaySkinSnapshotStore>(),
             richPreheat = koin.get<RichContentPreheat>(),
             finalMarkdown = koin.get(),

@@ -45,8 +45,9 @@ internal class FlowTurnService(
         request: TurnRequest.Send, listener: AgentLoopListener, identity: TurnIdentity,
         resolution: SessionResolution.Resolved,
         replay: com.mine.minechat.core.agent.orchestrate.FlowReplay?,
+        receipts: com.mine.minechat.core.agent.orchestrate.ReceiptDelivery?,
     ) {
-        val persistedUserId = request.persistedUserId
+        val persistedUserId = request.persistedUserId ?: receipts?.userMessageId
         val sessionId = request.sessionId
         val assistant = resolution.assistant
         val config = resolution.config
@@ -61,10 +62,10 @@ internal class FlowTurnService(
         }
 
         val text = request.input.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
-        val userId = persistedUserId ?: request.inboxUserId ?: sessions.nextId()
+        val userId = persistedUserId ?: receipts?.parentId ?: request.inboxUserId ?: sessions.nextId()
         // 终局行 id：UI 主路径优先用气泡 id（请求带来）——reload 后 withLive 按 id 原位无缝换成 DB 行
         val replyId = request.replyId ?: sessions.nextId()
-        if (persistedUserId == null) {
+        if (persistedUserId == null && receipts == null) {
             // 用户输入 run 开始即落库（历史通道天然携带用户问题）；source = 唤醒源（UI 主路径恒 user，程序化轮如实落 kind）
             val history = messageRepo.getTimeline(sessionId).messages
             messageRepo.appendUser(sessionId, userId, request.input, history.lastOrNull { it.id != userId }?.id, request.source.name.lowercase())
@@ -74,9 +75,9 @@ internal class FlowTurnService(
 
         val runId = listener.executionId ?: replyId
         val executor = FlowNodeExecutor(runner(), executions, messageRepo, sessionRepo,
-            runId, identity, assistant, config, modelId, userId, replyId,
+            runId, identity, assistant, config, modelId, receipts?.parentId ?: userId, replyId,
             retainContext = graph.nodes.any { it.parallelTasks.isNotEmpty() },
-            replaceReplyId = replay?.replaceReplyId, flowLive = flowLive)
+            replaceReplyId = replay?.replaceReplyId, flowLive = flowLive, receiptMessages = receipts?.messages.orEmpty())
         val engine = FlowEngine(
             collab = FlowCollabRunner { node, nodeHistory, input, isFinal, routeHint, l, results ->
                 executor.main(node, nodeHistory, input, isFinal, routeHint, l, results)
@@ -86,7 +87,7 @@ internal class FlowTurnService(
                     emptyList()
                 } else {
                     val history = if (replay != null) request.promptHistory.orEmpty()
-                    else messageRepo.getTimeline(sid).messages.filterNot { it.id == userId }
+                    else messageRepo.getTimeline(sid).messages.filterNot { it.id == userId || it.id in receipts?.rowIds.orEmpty() }
                     if (strategy == FlowHistory.FULL) history else history.takeLast(k.coerceAtLeast(1) * 2)
                 }
             },

@@ -15,8 +15,11 @@ internal class RunProgress(
     private val store: KernelStore,
     private val liveRuns: KernelLiveRegistry,
     private val emit: (KernelEvent) -> Unit,
+    private val receiptsPersisted: () -> Unit = {},
     private val publish: (String) -> Unit,
 ) : AgentLoopListener {
+    override fun onReceiptsPersisted() = synchronized(lock) { receiptsPersisted() }
+
     override val executionId: String get() = runId.value
 
     // 本 run 的回合相位机（T8.1：KernelLive.phase 唯一驱动源）

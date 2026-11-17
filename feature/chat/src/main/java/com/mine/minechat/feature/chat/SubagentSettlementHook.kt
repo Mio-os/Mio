@@ -3,7 +3,7 @@ package com.mine.minechat.feature.chat
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.session.SessionTurnResult
 import com.mine.minechat.core.domain.session.SubagentSettlement
-import com.mine.minechat.core.domain.tool.AgentEventBus
+import com.mine.minechat.core.domain.tool.AgentEvent
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.SessionType
 import kotlinx.coroutines.CoroutineScope
@@ -13,15 +13,16 @@ import kotlinx.coroutines.launch
 internal fun settleSubagentToParent(
     scope: CoroutineScope,
     sessionId: String,
+    replyId: String,
     parts: List<ChatMessagePart>,
     sessions: SessionRepository,
-    events: AgentEventBus,
+    postReceipt: (AgentEvent, String) -> Unit,
 ) {
     scope.launch {
         val session = sessions.getById(sessionId) ?: return@launch
         if (session.sessionType != SessionType.SUBAGENT) return@launch
         val parent = session.parentSessionId ?: return@launch
-        events.emit(
+        postReceipt(
             SubagentSettlement.event(
                 sessionId,
                 parent,
@@ -32,6 +33,7 @@ internal fun settleSubagentToParent(
                     status = SessionTurnResult.Status.COMPLETED,
                 ),
             ),
+            replyId,
         )
     }
 }

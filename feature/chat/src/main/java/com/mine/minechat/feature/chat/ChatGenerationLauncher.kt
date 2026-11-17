@@ -36,13 +36,16 @@ internal class ChatGenerationLauncher(
         token: String,
         sessionKey: String,
         steerSession: () -> String? = { null },
+        reservedSessionId: String? = null,
         request: suspend () -> TurnRequest?,
     ): Job {
         val job = scope.launch {
             var runId: RunId? = null
             try {
+                if (reservedSessionId != null && !kernel.awaitSendingSlot(reservedSessionId, token)) return@launch
                 val req = request() ?: return@launch
-                runId = kernel.submit(req)
+                runId = if (reservedSessionId == null) kernel.submit(req)
+                    else kernel.submitReservedSend(req, token) ?: return@launch
                 runs[token] = runId
                 kernel.await(runId)
             } catch (e: CancellationException) {
@@ -63,6 +66,7 @@ internal class ChatGenerationLauncher(
                 }
             }
         }
+        if (reservedSessionId != null) job.invokeOnCompletion { kernel.releaseUserSend(reservedSessionId, token) }
         jobs[token] = job
         // Main.immediate：若作业已结束（构建器同步返回 null），补一次收尾，避免表里残留已完成 Job
         if (job.isCompleted) jobs.remove(token)

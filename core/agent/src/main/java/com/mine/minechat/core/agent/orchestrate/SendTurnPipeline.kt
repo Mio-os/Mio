@@ -50,11 +50,17 @@ class SendTurnPipeline(
     private val automationPresets: com.mine.minechat.core.domain.repository.PresetRepository? = null,
 ) {
 
+    internal suspend fun prepareReceipts(request: TurnRequest.Send, listener: AgentLoopListener): ReceiptDelivery? {
+        if (request.receipts.isEmpty()) return null
+        return persistReceiptDelivery(request, listener, messageRepo, sessionRepo, nextId).also { reload(request.sessionId) }
+    }
+
     // Send(程序化) 执行体（执行体分派层直调；排队/取消由内核做）。
     suspend fun runSend(
         request: TurnRequest.Send,
         listener: AgentLoopListener,
         resolution: SessionResolution.Resolved,
+        receipts: ReceiptDelivery? = null,
     ) {
         val sessionId = request.sessionId
         val parts = request.input
@@ -70,17 +76,17 @@ class SendTurnPipeline(
         val override = automation?.let { AgentConfigResolver.forAutomation(it).values }
         val effective = override ?: resolution.config
 
-        val history = messageRepo.getTimeline(sessionId).messages
+        val history = receipts?.history ?: messageRepo.getTimeline(sessionId).messages
         // 驱动器续跑的待发项带确定性行 id（q_ + inbox id）：崩溃后重投走 upsert 幂等不重复；
         // 父锚排除自身——重投时链尾可能已含上次半途落库的本行，不自挂。
-        val userId = request.inboxUserId ?: nextId()
+        val userId = receipts?.parentId ?: request.inboxUserId ?: nextId()
         val replyId = nextId()
         // 永远走 live 叠加，withLive 按会话过滤渲染——无论谁发起（UI/ADB/定时/子代理），UI 都实时看到流式输出。
         presenter.register(replyId, sessionId, assistant.id)
         try {
             // 先落库再压缩（对齐 ZCode persist-then-history）：排队消息的丢失窗口从
             // 「fold 可能跑整轮压缩的秒级」缩到读链的毫秒级；fold 与生成用预读链，输入分离传入，语义不变。
-            withContext(NonCancellable) {
+            if (receipts == null) withContext(NonCancellable) {
                 // 落库口径：role 恒 User（模型历史锚），source 记「谁叫醒的」（RunSource 枚举名小写即 MessageSource 字面量）
                 messageRepo.appendUser(
                     sessionId, userId, parts,
@@ -112,7 +118,7 @@ class SendTurnPipeline(
                 replyId = replyId,
                 runSource = request.source,
                 rootSessionId = sessionId,
-                userMessageId = userId,
+                userMessageId = if (receipts == null) userId else receipts.userMessageId,
                 runtimeConfig = override,
                 toolScopeId = replyId.takeIf { override != null },
             )
@@ -128,6 +134,7 @@ class SendTurnPipeline(
                 userInput = if (automation == null) parts else listOf(ChatMessagePart.Text("自动化任务已触发。")),
                 modelId = modelId,
                 listener = listener,
+                receiptMessages = receipts?.messages.orEmpty(),
                 // scope 只带 sessionId（会话行是模型/工具的唯一权威——带快照会遮蔽逐请求刷新）
                 scope = GenerationScope(sessionId = sessionId),
                 // 每步现读整个会话行——中途改模型/配置/工具下一步立刻生效

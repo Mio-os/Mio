@@ -19,5 +19,6 @@ fun interface FlowTurnPort {
         identity: TurnIdentity,
         resolution: SessionResolution.Resolved,
         replay: FlowReplay?,
+        receipts: ReceiptDelivery?,
     )
 }

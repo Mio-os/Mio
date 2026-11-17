@@ -31,6 +31,7 @@ internal class FlowNodeExecutor(
     private val retainContext: Boolean,
     private val replaceReplyId: String?,
     private val flowLive: FlowTaskLive,
+    private val receiptMessages: List<PromptMessage>,
 ) {
     private val mainHistory = mutableListOf<ChatMessage>()
     private val totals = FlowUsageTotals()
@@ -55,6 +56,7 @@ internal class FlowNodeExecutor(
                     outputTokens = usage?.completionTokens ?: 0, parts = parts)
             },
             // 独立 listener 和 inbox：子回合不能关闭父 run，也不能抢走插话。
+            receiptMessages = receiptMessages,
             listener = flowLive.listener(id), scope = GenerationScope(sessionId = identity.sessionId),
             sessionModelId = modelId, isolatedInbox = true, toolsEnabled = task.toolsEnabled,
             maxSteps = 16, recordingSessionId = id.replace('/', '_'),
@@ -79,6 +81,7 @@ internal class FlowNodeExecutor(
                 sessionConfig = AgentConfigResolver.forFlowNode(config, node.presetId),
                 systemPromptOverride = routeHint.orEmpty(), history = prompt.history,
                 userInput = prompt.userInput,
+                receiptMessages = receiptMessages,
                 onFirstToken = {}, onRoundAwaiting = {}, onDelta = {},
                 persist = { parts, mid, usage, lastUsage, stats, _, finishedAt ->
                     totals.put(id, usage, stats)

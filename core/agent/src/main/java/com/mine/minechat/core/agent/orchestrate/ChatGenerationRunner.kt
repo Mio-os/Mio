@@ -96,6 +96,7 @@ class ChatGenerationRunner(
         toolsEnabled: Boolean = true,
         maxSteps: Int = Int.MAX_VALUE,
         recordingSessionId: String? = null,
+        receiptMessages: List<com.mine.minechat.core.model.PromptMessage> = emptyList(),
     ) {
         // FLOW 会话不经此路径执行的兜底守卫：绕过分派层带 FLOW 进来时可读回绝，绝不静默跑自由模式
         if ((sessionConfig ?: SessionConfig()).runMode == com.mine.minechat.core.model.RunMode.FLOW) {
@@ -159,7 +160,9 @@ class ChatGenerationRunner(
                 val prompt = assembled.messages.injectAutomationData(
                     pre, com.mine.minechat.core.model.Modality.IMAGE in cur.model.inputModalities,
                 )
-                ChatAgentPorts.AssembledPrompt(prompt, assembled.workspacePrompt, cur)
+                ChatAgentPorts.AssembledPrompt(
+                    if (receiptMessages.isEmpty()) prompt else prompt + receiptMessages, assembled.workspacePrompt, cur,
+                )
             },
             chatStreamRepo = chatStreamRepo,
             toolDispatcher = toolDispatcher,

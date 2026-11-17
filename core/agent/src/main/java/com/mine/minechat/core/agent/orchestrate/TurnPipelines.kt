@@ -79,13 +79,14 @@ class TurnPipelines(
         val (session, assistant) = resolution
         val config = resolution.config
         if (request.workspaceBindingId != null && request.workspaceBindingId != config.workspaceBindingId) return
+        val receipts = sendPipeline.prepareReceipts(request, listener)
         // 一次解析、一次分派；两个执行体都消费同一个快照，不在入口重新查执行模式。
         if (config.runMode == RunMode.FLOW && request.automationTaskId == null) {
-            flowPort.execute(request, listener, identity, resolution, replay = null)
+            flowPort.execute(request, listener, identity, resolution, replay = null, receipts = receipts)
             return
         }
         if (request.automationTaskId != null || userId == null || replyId == null) {
-            sendPipeline.runSend(request, listener, resolution)
+            sendPipeline.runSend(request, listener, resolution, receipts)
             return
         }
         runner().generateWithPresenter(
@@ -93,10 +94,11 @@ class TurnPipelines(
             presenter = presenter,
             replyId = replyId,
             sessionId = request.sessionId,
-            userId = userId,
+            userId = receipts?.parentId ?: userId,
             assistant = assistant,
             sessionConfig = config,
-            history = request.promptHistory ?: emptyList(),
+            history = receipts?.history ?: request.promptHistory.orEmpty(),
+            receiptMessages = receipts?.messages.orEmpty(),
             userInput = request.input,
             modelId = config.chatModelId,
             listener = listener,
@@ -214,6 +216,6 @@ class TurnPipelines(
             assistantId = request.assistantId,
         )
         val identity = TurnIdentity(request.sessionId, request.replyId, request.source, request.sessionId)
-        flowPort.execute(send, listener, identity, resolution, FlowReplay(previousReply?.id))
+        flowPort.execute(send, listener, identity, resolution, FlowReplay(previousReply?.id), receipts = null)
     }
 }

@@ -513,7 +513,7 @@ core/knowledge/src/main/java/com/mine/minechat/core/knowledge/
   - 每步顺序：`inbox.drain()`（steer）→ `step/start` → `prompt/assembled` → `ports.request` → `assistant/message` → `step/end` → 有工具则 `tool/call` + `tool/result` → 回填消息进入下一步。
   - 收口：模型不再要工具，或该步 `concludesTurn`；步数闸 `maxSteps`（默认 64）超限 = 失败收尾。
   - 终局：三条出口一律发 `turn/end`（completed / aborted / failed），**中断也发**。
-- **`AgentInbox`**：`ConcurrentLinkedQueue`，`offer` 任意线程可调、`drain` 在步边界领取 ⇒ 生成中插话 / 后台回报 / 定时唤醒走同一条路。
+- **`AgentInbox` 与 `SessionInbox`**。AgentLoop 在安全步边界领取立即插话。内核持有会话收件箱和 run 边界，分别调度普通待发与子代理回执。
 - **`AgentPorts`**（五个方法）：`assemble`（ST 管线/压缩）、`request`（网络+流）、`executeTools`、`beforeNextStep`（步间消息再处理：轮间预算/压缩）、`finish`（落库）；另有 `finishSegment`/`onSteerClaimed` 两个缺省口（立即插话分段）。
   - **纪律**：实现方不得在 `request` 内自行落事件——事件统一由循环发，否则重放会重复步。
 - **迁移状态**：循环库已落地并单测；**生产路径已切换**——`ChatGenerationRunner` 降为适配层（`ChatAgentPorts` 实现五端口）。**steer 已全链接线**：内核 `inboxFor(sid).steers` → `ChatGenerationHostActions` 消费 + `ChatSteerController` + 发送链 queueNextTurn/promote + composer `QueueCard` 立即档 UI；`AgentLoop` 中断出口经 `AgentLoopListener.onTurnAborted` 上报内核（事件流方言桥 #87 补齐 run 括号事件）。
@@ -526,7 +526,7 @@ core/knowledge/src/main/java/com/mine/minechat/core/knowledge/
 
 - **形态**：Kotlin JVM `java-library`，依赖 `core:model` + `core:domain` + `core:session` + `core:agent`，零 Android / 零 Room。
 - **`KernelApi<I>`**：`submit(RunRequest)→RunId`（**不返回 Future/句柄**）、`cancel(runId)`、`cancelSession(sid)`、`observe(sid): StateFlow<SessionView>`、`await(runId)`、`inboxFor(sid)`、`runs()`、`forget(sid)`（会话删除清账）。
-- **`AgentKernel<I>`**：同会话 FIFO 串行（不合并、不拒绝）、跨会话并行；取消两态（在飞 cancel job / 排队摘除）；状态迁移 `synchronized`，执行跑注入 `scope`；`SessionView` 是 UI/排障唯一读口（conflate）。
+- **`AgentKernel`** 串行执行同一会话，跨会话可并行。普通待发逐条推进，子代理回执在同一会话边界按入队顺序成批领取。回执写入消息链后才确认出队。手动停止后保留队列，用户恢复发送时为其准备阶段保留执行权。`SessionView` 提供运行态，状态迁移由内核的会话临界区收口。
 - **`RunSource`**：`USER / SCHEDULE / JOB / SUBAGENT / EXTERNAL` —— 「谁叫醒的」是一等事实，唤醒源统一后不再伪造用户消息。
 - **turn/step 可见（T1.5，2026-11-02）**：`AgentLoop` 经 `AgentLoopListener` 在回合/步边界上报，内核把 `activeTurn/activeStep` 写进 `SessionView` 与 `RunRecord`；这是 P2 落盘 in-flight 轮次的唯一数据源。
 - **运行态持久化（P2，2026-11-02）**：`KernelStore` 契约 + `FileKernelStore`（`session-log/runs.jsonl` last-wins + `session-log/inbox/<sid>.inbox.json` 原子写；单消费者 `trySend`、512 行压紧）；`recover()` 把 `RUNNING/QUEUED` 标 `INTERRUPTED` 并置 `SessionView.interrupted`，**不自动续跑**。

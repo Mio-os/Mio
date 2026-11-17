@@ -35,6 +35,20 @@ internal class KernelTurnRouting(
 
     // ---- 待发队列挂起位（C1，ZCode held 语义：用户停止 ⇒ 队列保留等显式继续） ----
 
+    private val reservedSends = mutableMapOf<String, String>()
+
+    fun reserveSend(sessionId: String, token: String): Boolean =
+        (!busy(sessionId) || isHeld(sessionId)) && reservedSends.putIfAbsent(sessionId, token) == null
+
+    fun reserved(sessionId: String): Boolean = sessionId in reservedSends
+
+    fun ownsSend(sessionId: String, token: String): Boolean = reservedSends[sessionId] == token
+
+    fun cancelReservedSend(sessionId: String) { reservedSends.remove(sessionId) }
+
+    fun releaseSend(sessionId: String, token: String?): Boolean =
+        token != null && reservedSends.remove(sessionId, token)
+
     private val drainHeld: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     // 用户停止时置位：驱动器收口不再自动续跑（finish 里读）。
@@ -53,13 +67,13 @@ internal class KernelTurnRouting(
     // 会话删除清场。
     fun clearHeld(sessionId: String) {
         drainHeld.remove(sessionId)
+        reservedSends.remove(sessionId)
     }
 
     // busy 时 Send → 会话 inbox：盖排队号（QUEUED 记录 + await 句柄），驱动续跑按入队序接上。
     // UI 姿态的 Send（persistedUserId 非空 = 用户行已落库）不路由——那条链路语义由内核队列保留。
     fun routeBusySend(request: TurnRequest.Send): RunId {
-        val runId = RunId(UUID.randomUUID().toString())
-        registerQueued(runId, request.sessionId, request.source)
+        val runId = registerQueued(request.sessionId, request.source)
         inboxFor(request.sessionId).offerTurn(
             message = pendingInputMessage(request.input),
             preview = pendingInputPreview(request.input),
@@ -76,11 +90,15 @@ internal class KernelTurnRouting(
     // 返回的 (runId, request) 由 AgentKernel.startLocked 同锁开跑——上一位收口的瞬间号就易主，无裸奔窗。
     fun takeInboxNext(sessionId: String): Pair<RunId, TurnRequest.Send>? {
         val inbox = inboxFor(sessionId)
-        var item = inbox.takeNext() ?: return null
-        // 空输入项（入队口都有非空守卫，理论不可达）跳过取下一条，不空转
-        while (item.parts.isNullOrEmpty() && item.message.texts.isEmpty() && item.message.images.isEmpty()) {
-            item = inbox.takeNext() ?: return null
+        var delivery = inbox.takeNextForRun() ?: return null
+        while (delivery.receipts.isEmpty() && delivery.input.isEmpty()) {
+            delivery = inbox.takeNextForRun() ?: return null
         }
+        if (delivery.receipts.isNotEmpty()) {
+            return registerQueued(sessionId, RunSource.SUBAGENT) to
+                TurnRequest.Send(sessionId, emptyList(), RunSource.SUBAGENT, receipts = delivery.receipts)
+        }
+        val item = delivery.input
         val runId = item.runId?.let { RunId(it) } ?: RunId(UUID.randomUUID().toString())
         if (item.runId == null) registerQueued(runId, sessionId, item.source)
         return runId to TurnRequest.Send(
@@ -105,6 +123,9 @@ internal class KernelTurnRouting(
         return true
     }
 
+    fun registerQueued(sessionId: String, source: RunSource): RunId =
+        RunId(UUID.randomUUID().toString()).also { registerQueued(it, sessionId, source) }
+
     private fun registerQueued(runId: RunId, sessionId: String, source: RunSource) {
         records[runId] = RunRecord(runId, sessionId, source, RunState.QUEUED, now())
         store.saveRun(records.getValue(runId))
@@ -112,6 +133,9 @@ internal class KernelTurnRouting(
     }
 
     // 兜底重建：原始 parts 缺失（重启恢复的存量项）时由 PromptMessage 还原（Text+Image）。
+    private fun PendingInput.isEmpty(): Boolean =
+        parts.isNullOrEmpty() && message.texts.isEmpty() && message.images.isEmpty()
+
     private fun rebuildParts(item: PendingInput): List<ChatMessagePart> =
         item.message.texts.map { ChatMessagePart.Text(it) } +
             item.message.images.map { ChatMessagePart.Image(it.url) }

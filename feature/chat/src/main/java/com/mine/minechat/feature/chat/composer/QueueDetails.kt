@@ -20,6 +20,7 @@ import com.mine.minechat.core.agent.PendingInput
 import com.mine.minechat.core.agent.PendingKind
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.RunSource
 import com.mine.minechat.feature.chat.R
 
 private val rowPadding = 4.dp
@@ -38,19 +39,19 @@ internal fun QueueDetails(
         if (index != 0) HorizontalDivider()
         QueueDetailRow(
             item = item,
-            onPromote = if (canPromote && item.kind == PendingKind.TURN) ({ onPromote(item.id) }) else null,
-            onEdit = { onEdit(item.id) },
+            onPromote = if (canPromote && item.kind == PendingKind.TURN && item.source == RunSource.USER) ({ onPromote(item.id) }) else null,
+            onEdit = if (item.source == RunSource.USER) ({ onEdit(item.id) }) else null,
             onRemove = { onRemove(item.id) },
         )
     }
 }
 
 @Composable
-private fun QueueDetailRow(item: PendingInput, onPromote: (() -> Unit)?, onEdit: () -> Unit, onRemove: () -> Unit) {
+private fun QueueDetailRow(item: PendingInput, onPromote: (() -> Unit)?, onEdit: (() -> Unit)?, onRemove: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = rowPadding), verticalAlignment = Alignment.Top) {
         QueueMessage(item, Modifier.weight(1f))
         if (onPromote != null) QueueAction(AppIcons.Chat_Send, R.string.chat_queue_promote, onPromote)
-        QueueAction(AppIcons.Chat_Edit, R.string.chat_queue_edit, onEdit)
+        if (onEdit != null) QueueAction(AppIcons.Chat_Edit, R.string.chat_queue_edit, onEdit)
         QueueAction(AppIcons.Close, R.string.chat_queue_remove, onRemove)
     }
 }
@@ -63,6 +64,7 @@ private fun QueueMessage(item: PendingInput, modifier: Modifier) {
     val files = parts.orEmpty().filterIsInstance<ChatMessagePart.Document>()
     val images = parts?.count { it is ChatMessagePart.Image } ?: item.message.images.size
     Column(modifier) {
+        if (item.kind == PendingKind.RECEIPT) QueueNote(stringResource(R.string.event_trigger_subagent))
         if (item.kind == PendingKind.STEER) QueueNote(stringResource(R.string.chat_queue_ready))
         if (text.isNotBlank()) Text(text, style = MaterialTheme.typography.bodyMedium)
         files.forEach { QueueNote(it.fileName) }

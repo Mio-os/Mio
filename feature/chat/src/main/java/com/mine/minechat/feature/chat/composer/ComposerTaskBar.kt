@@ -1,9 +1,20 @@
 package com.mine.minechat.feature.chat.composer
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandIn
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -14,8 +25,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -24,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -60,7 +70,7 @@ private val headerVerticalPadding = 8.dp
 private val detailMaxHeight = 180.dp
 private const val detailHeightFraction = 0.34f
 private const val panelAnimationMs = 480
-private const val railAnimationMs = 180
+private const val sharedAnimationMs = 360
 
 @Composable
 internal fun ComposerTaskBar(sessionId: String, viewModel: ChatViewModel, canPromote: Boolean) {
@@ -82,7 +92,7 @@ internal fun ComposerTaskBar(sessionId: String, viewModel: ChatViewModel, canPro
         val todoTitle = stringResource(
             R.string.chat_task_todo, checklist.count { it.status == TodoStatus.COMPLETED }, checklist.size,
         )
-        ComposerTaskBarContent(buildList {
+        ComposerTaskBarContent(sessionId, buildList {
             if (pending.isNotEmpty()) add(TaskItem("queue", queueTitle) {
                 QueueDetails(
                     pending = pending,
@@ -106,48 +116,51 @@ private data class TaskItem(
 )
 
 @Composable
-private fun ComposerTaskBarContent(tasks: List<TaskItem>) {
+private fun ComposerTaskBarContent(sessionId: String, tasks: List<TaskItem>) {
     var expandedKey by remember { mutableStateOf<String?>(null) }
-    val expanded = tasks.firstOrNull { it.key == expandedKey }
-    LaunchedEffect(expandedKey, expanded?.key) {
+    val expanded = tasks.firstOrNull { it.key == expandedKey }?.key
+    LaunchedEffect(expandedKey, expanded) {
         if (expanded == null) expandedKey = null
     }
-    Column(Modifier.padding(horizontal = ComposerDimens.barMargin)) {
-        TaskPanel(expanded, onClose = { expandedKey = null })
-        LazyRow(
-            modifier = Modifier.animateContentSize(tween(railAnimationMs, easing = LinearEasing)),
-            horizontalArrangement = Arrangement.spacedBy(ComposerDimens.cardBottomGap),
-        ) {
-            items(tasks.filter { it.key != expanded?.key }, key = { it.key }) { task ->
-                TaskChip(task.summary) { expandedKey = task.key }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TaskPanel(task: TaskItem?, onClose: () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val density = LocalDensity.current
-        val imeHeight = with(density) { WindowInsets.ime.getBottom(density).toDp() }
-        val bodyHeight = ((maxHeight - imeHeight).coerceAtLeast(0.dp) * detailHeightFraction)
-            .coerceAtMost(detailMaxHeight)
-        TaskSurface(Modifier.fillMaxWidth()) {
-            Column(Modifier.animateContentSize(tween(panelAnimationMs, easing = LinearEasing))) {
+    val scroll = rememberScrollState()
+    SharedTransitionLayout {
+        Column(Modifier.padding(horizontal = ComposerDimens.barMargin)) {
+            AnimatedContent(
+                targetState = expanded,
+                transitionSpec = {
+                    (fadeIn(tween(sharedAnimationMs)) togetherWith fadeOut(tween(sharedAnimationMs)))
+                        .using(SizeTransform(clip = false) { _, _ -> tween(sharedAnimationMs, easing = LinearEasing) })
+                },
+                label = "Task details",
+            ) { taskKey ->
+                val latest = tasks.firstOrNull { it.key == taskKey }
+                val memory = remember { TaskPanelMemory(latest) }
+                if (latest != null) SideEffect { memory.item = latest }
+                val task = latest ?: memory.item
                 if (task != null) {
-                    Row(
-                        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClose)
-                            .padding(horizontal = contentPadding, vertical = headerVerticalPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(task.title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                        Text(stringResource(R.string.chat_task_collapse), style = MaterialTheme.typography.labelMedium)
-                    }
+                    val shared = Modifier.padding(bottom = ComposerDimens.cardBottomGap).sharedBounds(
+                        rememberSharedContentState(sessionId to task.key), this,
+                        resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
+                        boundsTransform = { _, _ -> tween(sharedAnimationMs) },
+                    )
+                    TaskPanel(task, shared, onClose = { expandedKey = null })
+                }
+            }
+            Row(Modifier.horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(ComposerDimens.cardBottomGap)) {
+                tasks.forEach { task ->
                     key(task.key) {
-                        Column(
-                            Modifier.fillMaxWidth().heightIn(max = bodyHeight).verticalScroll(rememberScrollState())
-                                .padding(start = contentPadding, end = contentPadding, bottom = headerVerticalPadding),
-                        ) { task.details() }
+                        AnimatedVisibility(
+                            visible = task.key != expanded,
+                            enter = expandIn(tween(sharedAnimationMs), Alignment.TopStart, clip = false),
+                            exit = shrinkOut(tween(sharedAnimationMs), Alignment.TopStart, clip = false),
+                        ) {
+                            val shared = Modifier.padding(bottom = ComposerDimens.cardBottomGap).sharedBounds(
+                                rememberSharedContentState(sessionId to task.key), this,
+                                resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
+                                boundsTransform = { _, _ -> tween(sharedAnimationMs) },
+                            )
+                            TaskChip(task.summary, shared) { expandedKey = task.key }
+                        }
                     }
                 }
             }
@@ -155,9 +168,39 @@ private fun TaskPanel(task: TaskItem?, onClose: () -> Unit) {
     }
 }
 
+private class TaskPanelMemory(var item: TaskItem?)
+
 @Composable
-private fun TaskChip(label: String, onClick: () -> Unit) {
-    TaskSurface(Modifier.padding(bottom = ComposerDimens.cardBottomGap).widthIn(max = chipMaxWidth)) {
+private fun TaskPanel(task: TaskItem, modifier: Modifier, onClose: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val density = LocalDensity.current
+        val imeHeight = with(density) { WindowInsets.ime.getBottom(density).toDp() }
+        val bodyHeight = ((maxHeight - imeHeight).coerceAtLeast(0.dp) * detailHeightFraction)
+            .coerceAtMost(detailMaxHeight)
+        TaskSurface(modifier.fillMaxWidth()) {
+            Column(Modifier.animateContentSize(tween(panelAnimationMs, easing = LinearEasing))) {
+                Row(
+                    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClose)
+                        .padding(horizontal = contentPadding, vertical = headerVerticalPadding),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(task.title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.chat_task_collapse), style = MaterialTheme.typography.labelMedium)
+                }
+                key(task.key) {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = bodyHeight).verticalScroll(rememberScrollState())
+                            .padding(start = contentPadding, end = contentPadding, bottom = headerVerticalPadding),
+                    ) { task.details() }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskChip(label: String, modifier: Modifier, onClick: () -> Unit) {
+    TaskSurface(modifier.widthIn(max = chipMaxWidth)) {
         Row(
             Modifier.heightIn(min = chipHeight).clickable(role = Role.Button, onClick = onClick)
                 .padding(horizontal = contentPadding),
@@ -196,7 +239,7 @@ private fun GoalDetails(goal: Goal) {
 @Composable
 private fun ComposerTaskBarPreview() {
     MineChatTheme {
-        ComposerTaskBarContent(listOf(
+        ComposerTaskBarContent("preview", listOf(
             TaskItem("queue", "待发送 1") { Text("再检查一下结果") },
             TaskItem("goal", "目标", "目标 · 整理项目") { GoalDetails(Goal("整理项目")) },
             TaskItem("todo", "任务清单 8/12") { Text("检查文档") },
