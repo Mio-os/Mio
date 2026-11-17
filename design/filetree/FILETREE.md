@@ -901,12 +901,15 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── FlowListUiState.kt · 列表页状态（flows + 创建弹窗草稿 canCreate + 删除目标）
 │           │   ├── FlowListViewModel.kt · 列表 VM（repo.flows 流；onCreateConfirm 建空图 id = UUID v4；删除经确认弹窗〔死引用由消费方读侧过滤〕）
 │           │   ├── FlowListScreen.kt · 列表页（薄壳：SettingsPage + 列表体〔空态 EmptyStateHint **fillMaxSize 双轴居中**、骨架 contentScrollable 随空态关滚动 / EntityCard 三点转动作弹层〕+ 新建弹窗 + 删除确认；**三点 → FlowActionSheet → 确认弹窗三段式**〔知识库同款公共逻辑〕；双 Preview：有数据/空态）
-│           │   ├── FlowEditorViewModel.kt · 编辑 VM（LaunchedEffect load(flowId)；**变更即存**——每次 mutate 落库无保存按钮；删节点连带删关联边防悬空；**画布三口**：addNodeAt/moveNode〔拖结束落库〕/connect〔自环重复拒 + **终局让位**：连到「最终输出」= 该节点唯一出口，反之终局边让位〕；**autoLayout** = 旧图无坐标 BFS 分层布局一次固化 + FlowStartPos 起点常量；load = autoLayout + **FlowGraphNormalizer.ensureEnd**〔补终局边 + 定终局卡位置，变了才 save〕，mutate 只补**位置**不补边（删终局边不会被自动加回）；D13 后无工具目录注入——节点=Agent 协作块，工具归会话勾组）
+│           │   ├── FlowEditorViewModel.kt · 编辑状态与保存，支持节点增删、拖动落位、端口连线和特殊卡位置。
 │           │   ├── FlowEditorScreen.kt · 编辑页（SettingsTabsPage 双页签〔语音页同款底部公共骨架〕：**流程图 = 画布** + **设置 = 名称/描述**〔滚动体 bottom 让位 segmentTabClearance〕；画布回调接配置/删除/连线弹窗；Preview 带画布样图）
 │           │   ├── component/
-│           │   │   ├── FlowCanvas.kt · **画布主编辑器**（空白拖平移 + 双指缩放〔graphicsLayer 内容层整体变换，子件手势天然画布本地坐标〕；**视口自裁**〔clipToBounds + graphicsLayer(clip=true)：翻页器只裁视口不裁单页，靠自己兜〕；点空白 = 该处加节点并开配置〔起终点卡吞空点击 + **特殊卡可拖**——拖动中走 specialDragDelta、松手落库；系统永不自动改其坐标〕；拖卡摆位〔拖结束落库〕；**出点拖线 → 入点落线**〔入点热区 20dp 优先 / 卡体兜底，虚线跟手预览，落空静默取消〕；点节点配置 / 长按删除；点边标签编辑〔**2026-11-13 chip 落点 = edgeLabelPos 最长段中点，坐在真实线段上不悬空**〕；**livePos 唯一口径**〔落库坐标 + 在飞拖拽增量〕驱动卡/线/胶囊三处——拖动时连线实时跟手〔2026-11-03 修〕）
-│           │   │   ├── FlowEdgeLayer.kt · 边绘制层（**2026-11-13 重写：smoothstep 正交圆角折线**，弃固定 40dp 贝塞尔——转弯摊成整条对角线/并排拱深 U/箭头与线尾打滑三病同源；对齐 draw.io「rounded」/React Flow smoothstep 流程图事实标准）：**edgeWaypoints 路由**〔前向 = 竖直出发 24dp → 中缝横移 → 竖直进近 16dp 的 Z 形 2 弯，x 对齐经共线合并退化为直线；平行/回边 = 深横移沉两卡底之下 → 侧通道（目标卡半宽+10dp 外）上翻 → 越顶横移 → 直落端口 4 弯，绕行即逆流信号且两卡体均不穿〕+ 90° 弯 10dp 圆角（半径钳相邻半段长、kappa 0.5523 四分之一圆近似）+ **箭头方向 = 末段方向**（恒竖直向下入港，与端口切线重合）+ edgeLabelPos 标签落点 = 最长段中点 + 连接预览虚线同路由；带路由标签边 primary 色
-│           │   │   ├── FlowCanvasParts.kt · 画布件（FlowNodeCard 定尺寸卡 + **顶入点空心 / 底出点实心**；FlowStartCard 起点卡〔只底出点〕；**FlowEndCard「最终输出」卡**〔tertiaryContainer，只顶入点〕/ FlowEdgeChip 边标签胶囊 / nodeSubtitle 卡副题 + nodeBounds 包围盒 / flowStartPos·flowEndPos 读 payload 里的特殊卡坐标〔未定过用兜底〕 / PortHitRadius 端口热区 + 尺寸常量）
+│           │   │   ├── FlowCanvas.kt · 流程画布的拖卡、平移、缩放和连接手势装配。卡片、端口、连线共用在飞坐标。
+│           │   │   ├── FlowEdgeLayer.kt · 绘制带箭头的圆角正交连线、拖线预览，并将标签居中放在路径锚点。
+│           │   │   ├── FlowCanvasParts.kt · 普通节点、起点和终点卡片、连线标签、特殊卡位置及尺寸。
+│           │   │   ├── FlowCanvasConnection.kt · 屏幕尺度下的端口命中、连线手势、预览吸附和提交。
+│           │   │   ├── FlowCanvasPorts.kt · 共用端口几何、可用状态与端口绘制。
+│           │   │   ├── FlowEdgeRouting.kt · 正向圆角路径、反向右侧绕行与标签锚点。
 │           │   │   ├── FlowActionSheet.kt · 三点动作弹层（委托公共 EntityActionSheet：删除 destructive + 首字头像——全项目唯一标准，知识库同款）
 │           │   │   ├── FlowCreateDialog.kt · 新建弹窗（单字段名称，空名禁确认）
 │           │   │   ├── FlowNodeDialog.kt · 节点编辑：分区表单与并行信息组；子任务编辑切换显示，保留节点草稿。
@@ -918,10 +921,11 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   └── FlowModule.kt · feature 装配（两 VM viewModelOf；app 壳 includes 汇聚）
 │           │   └── navigation/
 │           │       └── FlowRoute.kt · 两路由（FlowRoute 列表 / FlowDetailRoute(flowId) 编辑）
-│           └── res/values/strings.xml · 流程图文案（flow_*：列表/编辑/节点/连线/历史策略/边类型等 36 条）
-│       ├── src/test/              · 纯 JVM 单测（2026-11-13 首建）
+│           └── res/values/strings.xml · 流程图列表、编辑、端口与节点配置文案。
+│       ├── src/test/              · 本地几何和 Compose 交互测试
 │           └── java/com/mine/minechat/feature/flow/component/
-│               └── FlowEdgeRoutingTest.kt · 边路由几何契约 4 例：前向 x 对齐退化为直线 / 前向偏移 = 中缝 Z 且末段恒竖直（箭头与端口切线重合）/ 回边侧通道绕行不穿两卡体 / 标签落点 = 最长段中点
+│               ├── FlowEdgeRoutingTest.kt · 校验正向路径中点、右侧绕行和实际卡片尺寸。
+│               └── FlowCanvasPortsTest.kt · 本地 Compose 验证端口命中、连续点按、拖线吸附、取消与缩放。
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem；SAF 导入走传递 activity-compose，同 assistant 先例；JVM 单测 jupiter 三件套——边路由几何测试，2026-11-13）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
 │       ├── src/main/
@@ -2629,6 +2633,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── 自定义主题实现.md · 创建、明暗色槽编辑、事务保存与用户验收。
 │   │   ├── 公共文本编辑器实现.md · 分块编辑、文本变更判定、草稿保存与键盘光标跟随
 │   │   ├── 流程并行信息节点实现.md · 单 run 并行信息组执行、保存、人工验收与回滚说明。
+│   │   ├── 流程图画布实现.md · 端口手势、吸附与流程边的几何约定。
 │   │   ├── 待办清单.md              · 全局唯一待办台账（编号只增不删；功能分家台账留一行链接；#25 = 测试源集地图〔10 模块有单测 / 3 模块有真机测试 / 18 模块两者皆无〕）
 │   │   ├── 主聊天与项目架构总览.md · 入口、设置作用域、能力挂载、运行投影与边界分析
 │   │   ├── Agent架构与成熟度评估.md · 两层边界验收、无头运行、模块协作与基准证据

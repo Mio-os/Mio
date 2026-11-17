@@ -5,10 +5,6 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-// 边路由几何契约（edgeWaypoints / edgeLabelPos，smoothstep 正交折线）：
-// ① 前向 x 对齐 = 直线（0 弯）② 前向偏移 = 中缝 Z（2 弯）且末段恒竖直向下（箭头与端口切线重合）
-// ③ 回边 = 侧通道绕行，横移沉到两卡底之下、上翻在目标卡 x 范围之外（两卡体均不穿）
-// ④ 标签落点 = 最长段中点。
 class FlowEdgeRoutingTest {
 
     private val a = Offset(100f, 200f) // 源：卡底出点
@@ -17,14 +13,14 @@ class FlowEdgeRoutingTest {
 
     @Test
     fun alignedForwardIsStraightLine() {
-        val pts = edgeWaypoints(a, Offset(100f, 320f))
+        val pts = flowEdgeRoute(a, Offset(100f, 320f)).points
         assertEquals(2, pts.size)
         assertEquals(a, pts[0])
     }
 
     @Test
     fun offsetForwardIsMidGapZWithVerticalEntry() {
-        val pts = edgeWaypoints(a, Offset(200f, 320f))
+        val pts = flowEdgeRoute(a, Offset(200f, 320f)).points
         assertEquals(4, pts.size)
         assertEquals(Offset(100f, 260f), pts[1]) // 中缝 = 间距中点
         assertEquals(Offset(200f, 260f), pts[2])
@@ -36,7 +32,7 @@ class FlowEdgeRoutingTest {
     @Test
     fun backwardEdgeRoutesSideChannelWithoutPiercingCards() {
         val b = Offset(160f, 100f) // 目标顶在源底之上（回边）
-        val pts = edgeWaypoints(a, b)
+        val pts = flowEdgeRoute(a, b).points
         assertEquals(6, pts.size)
         // 深横移：沉到源底出发段与目标卡底之下
         val jogY = pts[1].y
@@ -45,7 +41,7 @@ class FlowEdgeRoutingTest {
         assertEquals(a.x, pts[1].x)
         // 侧通道：在目标卡 x 范围之外上翻
         val sideX = pts[2].x
-        assertTrue(sideX > b.x + halfW || sideX < b.x - halfW)
+        assertTrue(sideX > maxOf(a.x, b.x) + halfW)
         assertEquals(sideX, pts[3].x)
         // 越顶进近段在目标卡顶之上，末段直落端口
         assertTrue(pts[4].y < b.y)
@@ -54,13 +50,23 @@ class FlowEdgeRoutingTest {
     }
 
     @Test
-    fun labelSitsOnLongestSegment() {
-        // 前向 Z：最长段 = 中缝横移段（100→200 @ y=260）⇒ 中点 (150, 260)
-        val forward = edgeLabelPos(a, Offset(200f, 320f))
-        assertEquals(150f, forward.x, 0.001f)
-        assertEquals(260f, forward.y, 0.001f)
-        // 回边：最长段 = 深横移（源底 → 侧通道）⇒ 落在 jogY 上
-        val backward = edgeLabelPos(a, Offset(160f, 100f))
-        assertEquals(maxOf(a.y + 24f, 100f + nodeH + 10f), backward.y, 0.001f)
+    fun labelsUseForwardMidpointAndReverseCorridorCenter() {
+        for (x in listOf(99f, 100f, 101f, 159f, 160f, 161f, 200f)) {
+            val target = Offset(x, 320f)
+            assertEquals(Offset((a.x + target.x) / 2f, 260f), flowEdgeRoute(a, target).label)
+        }
+        val left = flowEdgeRoute(a, Offset(99f, 100f))
+        val right = flowEdgeRoute(a, Offset(101f, 100f))
+        assertEquals(1f, right.points[2].x - left.points[2].x, 0.001f)
+        assertEquals(left.label.y, right.label.y)
+        assertEquals(right.points[2].x, right.label.x)
+    }
+
+    @Test
+    fun reverseCorridorIncludesActualWidthsOfBothCards() {
+        val end = Offset(108f, 150f)
+        val route = flowEdgeRoute(a, end, FlowNodeW.value, FlowEndW.value, FlowEndH.value)
+        assertEquals(a.x + halfW + 10f, route.label.x, 0.001f)
+        assertEquals(Offset(end.x, end.y - 16f), route.points[4])
     }
 }

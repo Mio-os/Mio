@@ -51,6 +51,8 @@
     <string name="flow_edge_from">起点</string>
     <string name="flow_edge_to">终点</string>
     <string name="flow_start_label">用户输入</string>
+    <string name="flow_output_port">%1$s的输出端口</string>
+    <string name="flow_input_port">%1$s的输入端口</string>
     <string name="flow_edge_edit">编辑</string>
     <string name="flow_edge_field_route">路由标签（分支节点用；留空 = 默认边）</string>
     <string name="flow_end_label">最终输出</string>

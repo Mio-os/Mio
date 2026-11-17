@@ -1,14 +1,10 @@
 package com.mine.minechat.feature.flow.component
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
@@ -21,7 +17,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,13 +36,6 @@ internal val FlowStartH = 44.dp
 internal val FlowEndW = 120.dp
 internal val FlowEndH = 44.dp
 
-// 端口命中热区半径（canvas dp），比视觉点大做手指容错。
-internal const val PortHitRadius = 20f
-
-// 节点包围盒（canvas dp），连线拖放落点判定用。
-internal fun nodeBounds(node: FlowNode): Rect =
-    Rect(node.x, node.y, node.x + FlowNodeW.value, node.y + FlowNodeH.value)
-
 // 「用户输入」卡位置：存 payload，未定过用兜底坐标。
 internal fun flowStartPos(graph: FlowGraph): Pair<Float, Float> {
     val x = graph.startX
@@ -62,12 +50,11 @@ internal fun flowEndPos(graph: FlowGraph): Pair<Float, Float> {
     return if (x != null && y != null) x to y else FlowStartPos.first to (FlowStartPos.second + 320f)
 }
 
-// 节点卡：名称 + 策略副题 + 顶入点 / 底出点；出点手势由画布层注入 portModifier。
+// 节点卡显示节点名称和历史策略。
 @Composable
 internal fun FlowNodeCard(
     node: FlowNode,
     subtitle: String,
-    portModifier: Modifier,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.size(FlowNodeW, FlowNodeH)) {
@@ -98,14 +85,12 @@ internal fun FlowNodeCard(
                 )
             }
         }
-        PortDot(Modifier.align(Alignment.TopCenter).offset(y = (-7).dp), filled = false) // 入点
-        PortDot(portModifier.align(Alignment.BottomCenter).offset(y = 7.dp), filled = true) // 出点
     }
 }
 
 // 起点卡（START 伪节点：用户输入，只有底出点，不可删不可配）。
 @Composable
-internal fun FlowStartCard(portModifier: Modifier, label: String, modifier: Modifier = Modifier) {
+internal fun FlowStartCard(label: String, modifier: Modifier = Modifier) {
     Box(modifier = modifier.size(FlowStartW, FlowStartH)) {
         // 填充归 surface 收口（primaryContainer 纯色槽）
         Surface(
@@ -125,7 +110,6 @@ internal fun FlowStartCard(portModifier: Modifier, label: String, modifier: Modi
                 )
             }
         }
-        PortDot(portModifier.align(Alignment.BottomCenter).offset(y = 7.dp), filled = true)
     }
 }
 
@@ -151,20 +135,7 @@ internal fun FlowEndCard(label: String, modifier: Modifier = Modifier) {
                 )
             }
         }
-        PortDot(Modifier.align(Alignment.TopCenter).offset(y = (-7).dp), filled = false)
     }
-}
-
-// 连接端口：实心 = 出点（可拖线），空心 = 入点（接收落线）。
-@Composable
-private fun PortDot(modifier: Modifier, filled: Boolean) {
-    val fill = if (filled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
-    Box(
-        modifier = modifier
-            .size(14.dp)
-            .border(BorderStroke(2.dp, MaterialTheme.colorScheme.primary), CircleShape)
-            .background(fill, CircleShape),
-    )
 }
 
 // 边标签胶囊：点击编辑边；无条件边显示「编辑」。

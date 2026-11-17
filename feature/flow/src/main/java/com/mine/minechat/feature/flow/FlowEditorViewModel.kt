@@ -83,13 +83,12 @@ class FlowEditorViewModel(
     // 拖动「最终输出」卡。
     fun moveEnd(x: Float, y: Float) = mutate { it.copy(endX = x, endY = y) }
 
-    // 端口拖线成边：自环与重复边拒收；连到「最终输出」= 该节点唯一出口，反之普通边让位终局边。
+    // 连到最终输出时保留唯一出边，重新连向普通节点时移除原终局边。
     fun connect(from: String, to: String) {
-        if (from == to || from == FLOW_END) return
-        if (from == FLOW_START && to == FLOW_END) return // 空图直达终局无意义
+        if (!_uiState.value.graph.canConnectPorts(from, to)) return
         mutate { g ->
             val base = g.edges.filterNot { e ->
-                e.from == from && (e.to == to || (to == FLOW_END || e.to == FLOW_END))
+                e.from == from && (to == FLOW_END || e.to == FLOW_END)
             }
             g.copy(edges = base + FlowEdge(from = from, to = to))
         }
@@ -134,6 +133,10 @@ class FlowEditorViewModel(
         }
     }
 }
+
+internal fun FlowGraph.canConnectPorts(from: String, to: String): Boolean =
+    from != to && from != FLOW_END && to != FLOW_START &&
+        !(from == FLOW_START && to == FLOW_END) && edges.none { it.from == from && it.to == to }
 
 // 画布起点伪节点坐标（固定，不可拖）。
 internal val FlowStartPos = 40f to 16f
