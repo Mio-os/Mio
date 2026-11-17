@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,7 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.domain.repository.MediaImageEntry
-import com.mine.minechat.core.domain.repository.MediaReferencePrefix
+
 import com.mine.minechat.core.domain.repository.MediaRepository
 import com.mine.minechat.core.mediaview.MediaImageThumbnail
 import com.mine.minechat.core.mediaview.rememberMediaImage
@@ -41,10 +44,11 @@ internal fun ImageGalleryTile(
     entry: MediaImageEntry,
     repository: MediaRepository,
     imageModifier: Modifier,
+    selected: Boolean? = null,
     onOpen: (GalleryImagePreviewSnapshot) -> Unit,
 ) {
     val reference = entry.reference
-    val image by rememberMediaImage(repository, reference)
+    val image = rememberMediaImage(repository, reference)
     val info = image.info
     var thumbnail by remember(image.source) { mutableStateOf<Painter?>(null) }
     // 图库路由在全屏预览期间会离开组合。返回时按上次比例直接布局。
@@ -55,10 +59,12 @@ internal fun ImageGalleryTile(
         if (savedAspectRatio == null && metadataRatio != null) savedAspectRatio = metadataRatio
     }
     val aspect by animateFloatAsState(imageRatio ?: 1f)
-    val title = info?.localFile?.name ?: info?.title ?: stringResource(R.string.datadetails_image)
+    val title = info?.title ?: stringResource(R.string.datadetails_image)
     Card(
         onClick = { onOpen(GalleryImagePreviewSnapshot(reference, image, imageRatio, thumbnail)) },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().then(
+            if (selected == null) Modifier else Modifier.semantics { this.selected = selected },
+        ),
     ) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(aspect)
@@ -68,10 +74,14 @@ internal fun ImageGalleryTile(
             if (image.source == null) Icon(AppIcons.Composer_Image, null, Modifier.size(Dimens.iconMedium))
             else MediaImageThumbnail(
                 image.source, title, Modifier.matchParentSize().then(imageModifier),
-                isolated = reference.startsWith(MediaReferencePrefix),
+                isolated = image.info?.hasCloudObject == true,
                 onRatio = { savedAspectRatio = it },
                 onPainter = { thumbnail = it },
             )
+            if (selected != null) {
+                Checkbox(selected, onCheckedChange = null,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(Dimens.spacingM))
+            }
         }
         Column(Modifier.padding(Dimens.spacingM)) {
             Text(title, style = MaterialTheme.typography.titleSmall,

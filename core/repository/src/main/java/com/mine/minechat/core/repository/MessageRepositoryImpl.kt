@@ -11,6 +11,7 @@ import com.mine.minechat.core.model.SessionTimeline
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.domain.repository.AttachmentRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
+import com.mine.minechat.core.domain.repository.MediaRepository
 import java.util.UUID
 
 // 消息树仓库实现：把 message 表扁平行按「选中路径」重组成时间线（ChatGPT 式分叉树）；
@@ -23,6 +24,7 @@ class MessageRepositoryImpl(
     private val sweepSubagentOrphans: suspend () -> Unit,
     // 事务边界注入缝：生产传 RoomTransactionRunner，纯 JVM 单测直通以驱动真实仓储逻辑
     private val tx: TransactionRunner,
+    private val media: MediaRepository? = null,
 ) : MessageRepository {
 
     // 摘要插入/展开的事务体，委托给 MessageSummaryOps
@@ -105,6 +107,9 @@ class MessageRepositoryImpl(
         source: String,
     ): ChatMessage {
         requireSameSessionParent("追加用户消息", sessionId, parentId)
+        val storedParts = parts.map { part ->
+            if (part is ChatMessagePart.Image && media != null) part.copy(url = media.registerImage(part.url)) else part
+        }
         val entity = MessageEntity(
             id = id,
             sessionId = sessionId,
@@ -120,9 +125,9 @@ class MessageRepositoryImpl(
         )
         tx.run {
             messageDao.upsert(entity)
-            messagePartDao.persistParts(id, parts)
+            messagePartDao.persistParts(id, storedParts)
         }
-        return entity.toDomain(parts)
+        return entity.toDomain(storedParts)
     }
 
     override suspend fun seedGreeting(
@@ -257,6 +262,7 @@ class MessageRepositoryImpl(
     }
 
     override suspend fun delete(messageId: String) {
+        attachments.retainExistingImages()
         messageDao.deleteById(messageId)
         // 级联只删行不删文件：删完差集清扫一次失去引用的附件
         attachments.sweepOrphans()
@@ -268,6 +274,7 @@ class MessageRepositoryImpl(
         versionOps.edit(messageId, parts)
 
     override suspend fun resetAfter(messageId: String) {
+        attachments.retainExistingImages()
         val target = messageDao.getById(messageId) ?: return
         // 删直接子节点，靠 parent_id 级联递归删整棵子树
         val children = messageDao.getChildren(target.id)

@@ -21,7 +21,11 @@ import com.mine.minechat.feature.chat.attachments.InAppFile
 import com.mine.minechat.feature.chat.attachments.cameraPart
 import com.mine.minechat.feature.chat.attachments.discardPendingFile
 import com.mine.minechat.feature.chat.attachments.importContentUris
-import com.mine.minechat.feature.chat.attachments.listInAppFiles
+import com.mine.minechat.feature.chat.attachments.listInAppDocuments
+import com.mine.minechat.feature.chat.attachments.listInAppImages
+import com.mine.minechat.core.domain.repository.MediaRepository
+import org.koin.compose.koinInject
+import kotlinx.coroutines.CancellationException
 import com.mine.minechat.feature.chat.attachments.newCameraFile
 import com.mine.minechat.feature.chat.attachments.warmAttachmentMetadata
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +43,7 @@ internal fun AttachSheet(
 ) {
     val pickers = rememberAttachPickers(onPicked = onPicked, onDismiss = onDismiss)
     val context = LocalContext.current
+    val media = koinInject<MediaRepository>()
     val scope = rememberCoroutineScope()
     var showInApp by remember { mutableStateOf(false) }
     var inAppFiles by remember { mutableStateOf<List<InAppFile>>(emptyList()) }
@@ -52,7 +57,14 @@ internal fun AttachSheet(
             onFile = pickers.onFile,
             onInApp = {
                 scope.launch {
-                    inAppFiles = listInAppFiles(context)
+                    val images = try {
+                        listInAppImages(media)
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                    inAppFiles = images + listInAppDocuments(context)
                     showInApp = true
                 }
             },

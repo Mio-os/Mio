@@ -143,6 +143,12 @@ class ChatStreamRepositoryImpl(
             request.withImageCapability().prepareMediaUrls(media)
         } catch (cancel: CancellationException) {
             throw cancel
+        } catch (_: com.mine.minechat.core.domain.repository.MediaImageDeleted) {
+            emit(ChatStreamEvent.Failed("这条消息引用的图片已删除，请重新选图"))
+            return@flow
+        } catch (_: com.mine.minechat.core.domain.repository.MediaOriginalMissing) {
+            emit(ChatStreamEvent.Failed("图片原件找不到，请重新选图"))
+            return@flow
         } catch (_: Exception) {
             emit(ChatStreamEvent.Failed("图片中转失败，请检查网关连接和图片格式"))
             return@flow

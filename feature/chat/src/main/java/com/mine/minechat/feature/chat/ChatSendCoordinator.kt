@@ -157,11 +157,7 @@ internal class ChatSendCoordinator(
             val session = if (sessionId == null) sessions.ensureSession(assistant)
                 else sessionRepo.getById(sessionId) ?: return@launch null
             runSessionId = session.id
-            // 单段式：附件选择时已落真相目录（upload），无「待发→已发」改名步骤；
-            // 上屏乐观气泡、落库、提示词三处天然用同一份 parts。
-            val persistedParts = parts
-            val persistedOptimistic = optimistic
-            if (previousSessionId.isNullOrBlank()) sessions.adoptSession(session.id, persistedOptimistic)
+            if (previousSessionId.isNullOrBlank()) sessions.adoptSession(session.id, optimistic)
             // 紧邻上一行且同为同步调用：新聊天槽位到真实会话的重绑只在这两行之间短暂不一致，
             // UI 收集器（下一帧才跑）看不到这一瞬，不会有「转圈闪一下」。
             writer.attachSession(replyId, session.id)
@@ -189,12 +185,16 @@ internal class ChatSendCoordinator(
                 SendHistory(chain, compressed = false)
             }
             // ⑨⑩⑪ + 收尾：NonCancellable 保「发送已登记 ⇒ 本条必落库」（见类 KDoc 的取消语义）
-            var appended = false
-            withContext(NonCancellable) {
+            val storedUser = withContext(NonCancellable) {
                 // 落库用户消息：parent 锚取链末条**真消息**，压缩只在链中间插行、不动链尾 ⇒ 锚不受影响。
                 // false = 会话在链路中途被删（墓碑命中）：不选中、不 touch、不起生成，直接静默收尾。
-                appended = writer.appendUser(session.id, userId, persistedParts, chain, assistant)
-                if (appended) {
+                val stored = writer.appendUser(session.id, userId, parts, chain, assistant)
+                if (stored != null) {
+                    if (stored.parts != parts) uiState.update { state ->
+                        state.copy(messages = state.messages.map { message ->
+                            if (message.id == userId) message.copy(parts = stored.parts) else message
+                        })
+                    }
                     // 真压过 ⇒ 摘要行已在库而屏上还是压缩前那条链：重载一次把摘要卡带上屏（否则要等本轮落库收尾）
                     if (s.newerCount > 0) sessions.jumpToLatest(session.id)
                     else if (sent.compressed) sessions.reload(session.id)
@@ -202,15 +202,15 @@ internal class ChatSendCoordinator(
                     // 发消息 → 刷新「最后活跃时间」，会话列表落到最新日期并上浮
                     sessionRepo.touch(session.id)
                 }
-            }
-            if (!appended) return@launch null
+                stored
+            } ?: return@launch null
 
             // 已取消（本轮多半压在压缩上）⇒ 不提交：上面那段落库已把本条消息钉进库里，屏上是真实气泡
             if (currentCoroutineContext().isActive) {
             // ⑪ 生成：只交数据——replyId/persistedUserId/promptHistory 全是提交前事实；FREE/FLOW 分派在内核装配的 TurnPipelines。
                 com.mine.minechat.core.agent.TurnRequest.Send(
                     sessionId = session.id,
-                    input = persistedParts,
+                    input = storedUser.parts,
                     replyId = replyId,
                     persistedUserId = userId,
                     promptHistory = sent.chain,

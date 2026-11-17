@@ -81,12 +81,14 @@ fun MediaImagePreviewContent(
     var showBase64 by remember(reference) { mutableStateOf(false) }
     var working by remember(reference) { mutableStateOf(false) }
     var problem by remember(reference) { mutableStateOf<Int?>(null) }
-    val loaded by rememberMediaImage(repository, reference, revision)
-    val image = initialImage?.takeIf { it.source != null && loaded.source == null && !loaded.failed } ?: loaded
+    val loaded = rememberMediaImage(repository, reference, revision)
+    val image = initialImage?.takeIf {
+        it.source != null && loaded.source == null && !loaded.failed && !loaded.deleted
+    } ?: loaded
     val link by remember(repository, reference) { repository.imageLink(reference) }.collectAsState(initial = null)
     val settings by repository.settings.collectAsState()
     val valid = rememberLinkValidity(link)
-    val isolated = reference.startsWith(MediaReferencePrefix)
+    val isolated = reference.startsWith(MediaReferencePrefix) || image.info?.hasCloudObject == true
     fun perform(action: suspend () -> Unit) {
         if (working) return
         working = true
@@ -107,10 +109,14 @@ fun MediaImagePreviewContent(
         }
     }
     MediaPreviewFrame(onDismiss, modifier, image.failed, image = {
-        MediaPreviewPicture(localFile ?: image.source, isolated, onDismiss, imageModifier,
-            imageAspectRatio ?: image.info?.aspectRatio, imagePlaceholder)
+        if (image.deleted) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(stringResource(R.string.media_image_deleted), color = Color.White)
+        } else {
+            MediaPreviewPicture(localFile ?: image.source, isolated, onDismiss, imageModifier,
+                imageAspectRatio ?: image.info?.aspectRatio, imagePlaceholder)
+        }
     }) {
-        if (!showActions) return@MediaPreviewFrame
+        if (!showActions || image.deleted) return@MediaPreviewFrame
         MediaPreviewPanel(image, link, valid, isolated, expanded, Modifier.fillMaxWidth()) {
             problem?.let { Text(stringResource(it), color = Color.White) }
             MediaPreviewActions(
@@ -128,7 +134,7 @@ fun MediaImagePreviewContent(
                 onFailure = { problem = R.string.media_operation_failed })
         }
     }
-    if (showBase64) MediaBase64Page(repository, reference, onDismiss = { showBase64 = false; revision++ })
+    if (showBase64 && !image.deleted) MediaBase64Page(repository, reference, onDismiss = { showBase64 = false; revision++ })
 }
 
 @Composable

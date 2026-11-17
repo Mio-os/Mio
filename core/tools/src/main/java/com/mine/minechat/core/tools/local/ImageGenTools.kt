@@ -84,12 +84,13 @@ class ImageGenTool(
 
         try {
             imageGenRepo.consume(provider, model.wireId, prompt) { image ->
-                val file = media?.storeGeneratedImage(image, prompt) ?: saveGeneratedMedia(dir, image)
+                val stored = media?.storeGeneratedImage(image, prompt)
+                val file = stored?.file ?: saveGeneratedMedia(dir, image)
                 val uri = "file://${file.toURI().rawPath}"
                 ToolResultContent(
                     text = "✅ 图片已生成并展示在工具调用处（${file.name}，$uri）。" +
                         "如需在正文中特定位置呈现这张图，可用 Markdown 嵌入该路径；一般无需重复嵌入。",
-                    images = listOf(uri),
+                    images = listOf(stored?.reference ?: uri),
                 )
             }
         } catch (cancel: kotlinx.coroutines.CancellationException) {

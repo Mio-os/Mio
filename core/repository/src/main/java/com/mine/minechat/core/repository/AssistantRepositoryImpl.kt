@@ -78,6 +78,7 @@ class AssistantRepositoryImpl(
         // 会话按 id 可达（AI 工具/内部调用），关系闸不能只住在 UI 菜单里
         check(id != DEFAULT_ASSISTANT_ID) { "默认助手不可删除（要改请先复制一份）" }
         // 删助手：FK 级联清掉私有世界书/正则、引用连接行与会话树；附件文件交给差集清扫
+        attachments.retainExistingImages()
         db.withTransaction {
             assistantDao.getById(id)?.let { assistantDao.delete(it) }
             configDao.delete(ConfigScope.ASSISTANT.name, id)

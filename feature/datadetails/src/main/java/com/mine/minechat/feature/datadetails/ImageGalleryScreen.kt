@@ -1,6 +1,19 @@
 package com.mine.minechat.feature.datadetails
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
+import com.mine.minechat.feature.datadetails.component.GalleryActions
+import com.mine.minechat.feature.datadetails.component.GalleryDeleteDialog
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,13 +57,56 @@ fun ImageGalleryScreen(
     viewModel: ImageGalleryViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    ImageGalleryContent(state, onBack, viewModel::retry) { entry ->
+    val operation by viewModel.operation.collectAsStateWithLifecycle()
+    val resolver = LocalContext.current.contentResolver
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
+        viewModel.importImages(resolver, it)
+    }
+    val scope = rememberCoroutineScope()
+    var selection by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
+    val toggleSelection = { selection = if (selection == null) arrayListOf() else null }
+    ImageGalleryContent(state, onBack, viewModel::retry, operation, actions = {
+        GalleryActions(
+            selecting = selection != null,
+            selectionCount = selection?.size ?: 0,
+            hasImages = !state.entries.isNullOrEmpty(),
+            busy = operation.busy,
+            onAdd = { picker.launch(arrayOf("image/*")) },
+            onToggleSelection = toggleSelection,
+            onDelete = { viewModel.requestDelete(selection.orEmpty().toSet()) },
+            onSelectUnused = {
+                val before = selection
+                scope.launch {
+                    try {
+                        val unused = viewModel.unreferenced(state.entries.orEmpty().map { it.reference }.toSet())
+                        if (selection === before) selection = ArrayList(unused)
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (_: Exception) {
+                        viewModel.reportOperationFailure()
+                    }
+                }
+            },
+        )
+    }) { entry ->
+        val selected = selection?.contains(entry.reference)
         ImageGalleryTile(
             entry = entry,
             repository = viewModel.repository,
             imageModifier = Modifier.sharedElementTransition(galleryImageKey(entry.reference)),
-            onOpen = onImageClick,
+            selected = selected,
+            onOpen = {
+                val current = selection
+                if (current == null) onImageClick(it)
+                else if (!operation.busy) selection = ArrayList(
+                    if (selected == true) current - entry.reference else current + entry.reference,
+                )
+            },
         )
+    }
+    operation.confirmation?.let {
+        GalleryDeleteDialog(it, onDelete = { viewModel.deleteConfirmed(); selection = null },
+            onCancel = viewModel::cancelDelete)
     }
 }
 
@@ -80,9 +136,13 @@ private fun ImageGalleryContent(
     state: ImageGalleryUiState,
     onBack: () -> Unit,
     onRetry: () -> Unit,
+    operation: ImageGalleryOperation = ImageGalleryOperation(),
+    actions: @Composable RowScope.() -> Unit = {},
     tile: @Composable (MediaImageEntry) -> Unit,
 ) {
-    SettingsPage(stringResource(R.string.datadetails_image), onBack, contentScrollable = false) {
+    SettingsPage(stringResource(R.string.datadetails_image), onBack, topBarActions = actions, contentScrollable = false) {
+        if (operation.busy) LinearProgressIndicator()
+        if (operation.failedCount > 0) Text(stringResource(R.string.image_gallery_action_failed, operation.failedCount))
         val entries = state.entries
         if (!entries.isNullOrEmpty()) {
             LazyVerticalStaggeredGrid(

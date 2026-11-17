@@ -37,12 +37,17 @@ internal class MediaCloudObjects(
         return reference
     }
 
-    fun putOutbound(storage: String, file: File, hash: String): MediaLink {
+    fun putOutbound(storage: String, file: File, hash: String, repair: Boolean): MediaLink {
         validateSize(file.length())
         if (storage.startsWith("r2-")) return r2.putOutbound(r2Signer(storage), hash, file)
         val (gateway, token) = connection(storage)
-        val id = upload(gateway, token, file, hash, "outbound", false).field("assetId")
-        return client.lease(gateway, token, id, "outbound").toLease().link
+        fun lease(forceUpload: Boolean): MediaLink {
+            val id = upload(gateway, token, file, hash, "outbound", forceUpload).field("assetId")
+            return client.lease(gateway, token, id, "outbound").toLease().link.also {
+                if (!client.objectAvailable(it.url)) throw MediaGatewayError(404)
+            }
+        }
+        return if (repair) lease(true) else repairMissing({ lease(false) }, { lease(true) })
     }
 
     fun lease(reference: String, outbound: Boolean = false, verify: Boolean = false): MediaLease {

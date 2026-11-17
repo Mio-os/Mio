@@ -97,7 +97,7 @@ internal fun ModelEditContent(
                 },
             )
             if (state.canUseImageUrls) {
-                ImageUrlInputToggle(state.useImageUrls, onImageUrlsChange)
+                ImageInputSelector(state.useImageUrls, onImageUrlsChange)
             }
             state.provider?.let { provider ->
                 VideoInputSelector(provider, model, onDraftChange)
@@ -114,9 +114,17 @@ internal fun ModelEditContent(
 }
 
 @Composable
-private fun ImageUrlInputToggle(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+private fun ImageInputSelector(useUrl: Boolean, onSelect: (Boolean) -> Unit) {
     Column {
-        PlainToggleRow(stringResource(R.string.model_send_image_urls), checked, onCheckedChange)
+        SectionLabel(stringResource(R.string.model_image_input_mode))
+        SegmentedChoiceRow(
+            options = listOf(false, true),
+            selected = useUrl,
+            onSelect = onSelect,
+            label = {
+                stringResource(if (it) R.string.model_image_input_url else R.string.model_image_input_base64)
+            },
+        )
         Text(
             stringResource(R.string.model_send_image_urls_summary),
             style = MaterialTheme.typography.bodySmall,

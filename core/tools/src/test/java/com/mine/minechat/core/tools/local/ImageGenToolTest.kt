@@ -245,7 +245,8 @@ class ImageGenToolTest {
         assertFalse(out.isError)
         val file = dir.listFiles()?.singleOrNull() ?: error("应恰好落一个文件")
         assertEquals(pngBytes.toList(), file.readBytes().toList())
-        assertEquals("file://" + file.absolutePath, out.images.single(), "images = 展示通道 file:// URI（D6）")
+        assertEquals(file.canonicalFile, File(java.net.URI(out.images.single())).canonicalFile,
+            "images = 展示通道 file:// URI（D6）")
         assertTrue(out.text.contains(file.name), "text 内嵌文件名（D5-r1）")
         assertTrue(out.text.contains(out.images.single()), "text 内嵌同一 URI（D5-r1）")
         assertTrue(out.text.contains("Markdown"), "引导语：告知模型可嵌 markdown（策略甲）")

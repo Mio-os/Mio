@@ -1,6 +1,18 @@
 package com.mine.minechat.feature.chat.message.parts
 
 import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import com.mine.minechat.core.domain.repository.LibraryImageReferencePrefix
+import com.mine.minechat.core.domain.repository.MediaRepository
+import com.mine.minechat.core.mediaview.rememberMediaImage
+import com.mine.minechat.core.mediaview.rememberMediaImageDeleted
+import com.mine.minechat.core.mediaview.MediaImageThumbnail
+import org.koin.core.context.GlobalContext
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -23,7 +35,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
+
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.attachment.AttachmentPaths
 import com.mine.minechat.core.domain.repository.MediaReferencePrefix
@@ -56,11 +68,21 @@ internal fun ImageAttachment(
         CloudImageAttachment(url, modifier)
         return
     }
-    val source = remember(url) {
+    val media = remember { GlobalContext.getOrNull()?.getOrNull<MediaRepository>() }
+    val managed = url.startsWith(LibraryImageReferencePrefix)
+    val image = if (managed && media != null) rememberMediaImage(media, url) else null
+    val deleted = image?.deleted ?: (media != null && rememberMediaImageDeleted(media, url))
+    if (deleted) {
+        DeletedChatImage(modifier)
+        return
+    }
+    val fallback = remember(url) {
         AttachmentPaths.localPathOf(url)?.let(::File)
             ?: if (url.startsWith("/")) File(url) else url
     }
-    val aspect = rememberAttachmentMetadata(url, image = true)?.aspectRatio ?: PlaceholderImageAspect
+    val source = if (managed) image?.source else fallback
+    val aspect = image?.info?.aspectRatio ?: rememberAttachmentMetadata(url, image = true)?.aspectRatio
+        ?: PlaceholderImageAspect
     val target = if (userAttachment) aspect.coerceIn(MinimumUserImageAspect, MaximumUserImageAspect) else aspect
     val displayAspect by animateFloatAsState(target, tween(ImageAspectTransitionMs, easing = LinearEasing))
     var previewVisible by remember(url) { mutableStateOf(false) }
@@ -70,16 +92,29 @@ internal fun ImageAttachment(
     } else {
         Modifier.fillMaxWidth(ReplyImageWidthFraction * widthScale).aspectRatio(displayAspect)
     }
-    AsyncImage(
-        model = source,
-        contentDescription = stringResource(R.string.chat_attachment_preview_image),
-        contentScale = if (userAttachment) ContentScale.Crop else ContentScale.FillWidth,
+    MediaImageThumbnail(
+        source = source,
+        description = stringResource(R.string.chat_attachment_preview_image),
+        scale = if (userAttachment) ContentScale.Crop else ContentScale.FillWidth,
+        isolated = image?.info?.hasCloudObject == true,
         modifier = modifier.clip(RoundedCornerShape(ImageCorner)).then(imageSize)
             .clickable(role = Role.Button) { previewVisible = true },
     )
     if (previewVisible) {
-        val reference = if (source is File && !url.startsWith("file://")) Uri.fromFile(source).toString() else url
+        val reference = if (!managed && source is File && !url.startsWith("file://")) Uri.fromFile(source).toString() else url
         ImagePreviewDialog(src = reference, onDismiss = { previewVisible = false })
+    }
+}
+
+@Composable
+internal fun DeletedChatImage(modifier: Modifier = Modifier) {
+    Box(
+        modifier.clip(RoundedCornerShape(ImageCorner)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(com.mine.minechat.core.designsystem.theme.Dimens.spacingM),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(stringResource(com.mine.minechat.core.mediaview.R.string.media_image_deleted),
+            style = MaterialTheme.typography.bodySmall)
     }
 }
 

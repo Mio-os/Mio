@@ -29,7 +29,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
+import com.mine.minechat.core.domain.repository.MediaRepository
+import com.mine.minechat.core.mediaview.MediaImageThumbnail
+import com.mine.minechat.core.mediaview.rememberMediaImage
+
+import org.koin.compose.koinInject
 import com.mine.minechat.core.designsystem.component.EntityCard
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.model.ChatMessagePart
@@ -37,7 +41,7 @@ import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.attachments.AttachmentFileIcon
 import com.mine.minechat.feature.chat.attachments.InAppFile
 import com.mine.minechat.feature.chat.attachments.attachmentFileSubtitle
-import java.io.File
+
 
 // 应用内附件选择器（胶囊第 4 项「应用内」的选取面）：
 // 单一 LazyVerticalGrid——图片 = 3 列缩略图格，文件 = 整行（span 3）图标 + 名称；
@@ -141,12 +145,10 @@ private fun ImageCell(file: InAppFile, isSelected: Boolean, onToggle: () -> Unit
             .aspectRatio(1f)
             .clickable(onClick = onToggle),
     ) {
-        AsyncImage(
-            model = File(file.path),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
+        val part = file.part as ChatMessagePart.Image
+        val image = rememberMediaImage(koinInject<MediaRepository>(), part.url)
+        MediaImageThumbnail(image.source, image.info?.title, Modifier.fillMaxSize(),
+            isolated = image.info?.hasCloudObject == true, scale = ContentScale.Crop)
         if (isSelected) {
             Surface(
                 shape = CircleShape,

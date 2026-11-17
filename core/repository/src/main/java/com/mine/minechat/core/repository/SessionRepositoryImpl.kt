@@ -135,6 +135,7 @@ class SessionRepositoryImpl(
     // 消息树由外键级联带走，附件文件由差集清扫兜底
     override suspend fun delete(ids: List<String>) {
         if (ids.isEmpty()) return
+        attachments.retainExistingImages()
         val deleted = tx.run {
             val subtree = ids.distinct()
                 .flatMap { sessionDao.subtreeIds(it) }

@@ -142,14 +142,19 @@ internal class MediaOriginalFiles(private val upload: File) {
         ).also { metadata.put(stamp, it) }
     }
 
-    fun store(image: ImageBytes, expectedHash: String? = null, expectedSize: Long? = null): File {
+    fun store(
+        image: ImageBytes,
+        expectedHash: String? = null,
+        expectedSize: Long? = null,
+        limitForRelay: Boolean = true,
+    ): File {
         check(directory.isDirectory || directory.mkdirs() || directory.isDirectory) { "无法创建本机媒体目录" }
         val stage = File.createTempFile(".image-", ".tmp", directory)
         try {
             val digest = MessageDigest.getInstance("SHA-256")
             stage.outputStream().use { raw ->
                 val target = DigestOutputStream(raw, digest)
-                image.writeTo(MediaGatewayClient.boundedImageOutput(target))
+                image.writeTo(if (limitForRelay) MediaGatewayClient.boundedImageOutput(target) else target)
             }
             val actual = mediaHex(digest.digest())
             check((expectedHash == null || expectedHash == actual) &&
@@ -159,7 +164,16 @@ internal class MediaOriginalFiles(private val upload: File) {
                 "image/jpeg" -> "jpg"
                 "image/gif" -> "gif"
                 "image/webp" -> "webp"
-                else -> error("无法识别图片格式")
+                else -> BitmapFactory.Options().run {
+                    inJustDecodeBounds = true
+                    BitmapFactory.decodeFile(stage.path, this)
+                    val mime = outMimeType
+                    check(!limitForRelay && outWidth > 0 && outHeight > 0 && mime?.startsWith("image/") == true) {
+                        "无法识别图片格式"
+                    }
+                    android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
+                        ?.takeIf { it.matches(Regex("[a-z0-9]{1,10}")) } ?: "img"
+                }
             }
             return File(directory, "$actual.$extension").also { file ->
                 synchronized(this) {

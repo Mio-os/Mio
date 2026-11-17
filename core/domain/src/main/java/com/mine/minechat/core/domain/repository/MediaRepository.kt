@@ -37,12 +37,17 @@ data class MediaImageInfo(
     val description: String? = null,
     val hasCloudObject: Boolean = false,
     val sourceUrl: String? = null,
+    val deleted: Boolean = false,
 ) {
     val aspectRatio: Float? get() = if (width != null && height != null) width.toFloat() / height else null
 }
 
 enum class MediaImageTime { Created, Message, Modified }
 class MediaOriginalMissing : IllegalStateException()
+class MediaImageDeleted : IllegalStateException("图片已删除")
+class MediaRelayNotConfigured : IllegalStateException("请先配置媒体存储")
+
+data class StoredMediaImage(val reference: String, val file: File)
 
 interface MediaRepository {
     val settings: StateFlow<MediaSettings>
@@ -53,7 +58,16 @@ interface MediaRepository {
     suspend fun usesImageUrls(provider: Provider, modelKey: String, wireId: String): Boolean
     suspend fun setImageUrls(provider: Provider, modelKey: String, wireId: String, enabled: Boolean)
     suspend fun outboundImageUrl(reference: String): String
-    suspend fun storeGeneratedImage(image: ImageBytes, description: String): File
+    suspend fun storeGeneratedImage(image: ImageBytes, description: String): StoredMediaImage
+    suspend fun importImage(image: ImageBytes, name: String): String = error("图库不可用")
+    suspend fun registerImage(reference: String): String = reference
+    suspend fun retainExistingImages() = Unit
+    suspend fun ownsLocalImage(file: File): Boolean = false
+    fun observeImageDeleted(reference: String): Flow<Boolean> = kotlinx.coroutines.flow.flowOf(false)
+    suspend fun isImageDeleted(reference: String): Boolean = false
+    suspend fun deleteImages(references: Set<String>): Int = error("图库不可用")
+    suspend fun countReferencingSessions(references: Set<String>): Int = 0
+    suspend fun unreferencedImages(references: Set<String>): Set<String> = references
     fun images(): Flow<List<MediaImageEntry>>
     suspend fun imageInfo(reference: String): MediaImageInfo
     fun imageLink(reference: String): Flow<MediaLink?>
@@ -66,5 +80,6 @@ interface MediaRepository {
     suspend fun base64Page(reference: String, page: Int): String
 }
 
+const val LibraryImageReferencePrefix = "minechat-image://v1/"
 const val MediaReferencePrefix = "minechat-media://v1/"
 const val MediaBase64PageBytes = 3 * 512

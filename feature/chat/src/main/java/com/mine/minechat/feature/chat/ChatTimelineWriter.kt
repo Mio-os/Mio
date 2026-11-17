@@ -183,16 +183,15 @@ internal class ChatTimelineWriter(
         parts: List<ChatMessagePart>,
         history: List<ChatMessage>,
         assistant: Assistant,
-    ): Boolean {
-        if (isDeleted(sessionId)) return false
+    ): ChatMessage? {
+        if (isDeleted(sessionId)) return null
         val greetingAnchorId = greetings.persistPending(sessionId, nextId(), assistant)
-        messageRepo.appendUser(
+        return messageRepo.appendUser(
             sessionId = sessionId,
             id = id,
             parts = parts,
             parentId = greetingAnchorId ?: history.lastOrNull { !greetings.isVirtual(it.id) }?.id,
         )
-        return true
     }
 }
 

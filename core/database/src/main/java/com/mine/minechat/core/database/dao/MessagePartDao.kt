@@ -96,6 +96,13 @@ interface MessagePartDao {
     fun observeImageReferences(): Flow<List<ImageReferenceRow>>
 
     @Query("""
+        SELECT DISTINCT mp.content AS reference, m.session_id AS sessionId
+        FROM message_part mp JOIN message m ON m.id = mp.message_id
+        WHERE mp.type = 'image'
+    """)
+    suspend fun loadImageSessionReferences(): List<ImageSessionReferenceRow>
+
+    @Query("""
         SELECT MIN(m.created_at) FROM message_part mp JOIN message m ON m.id = mp.message_id
         WHERE mp.type = 'image' AND mp.content = :reference
     """)
@@ -155,3 +162,4 @@ data class PartFilePathRow(
 )
 data class MessageWindowSize(@ColumnInfo(name = "message_id") val messageId: String, val chars: Long)
 data class ImageReferenceRow(val reference: String, val firstSeen: Long)
+data class ImageSessionReferenceRow(val reference: String, val sessionId: String)

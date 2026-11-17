@@ -8,7 +8,11 @@ import com.mine.minechat.core.domain.attachment.ImageBytes
 import com.mine.minechat.core.domain.attachment.writeMediaBase64
 import com.mine.minechat.core.domain.repository.AttachmentRepository
 import com.mine.minechat.core.domain.repository.MediaBase64PageBytes
-import com.mine.minechat.core.domain.repository.MediaImageEntry
+import com.mine.minechat.core.domain.repository.LibraryImageReferencePrefix
+import com.mine.minechat.core.domain.repository.MediaImageDeleted
+import com.mine.minechat.core.domain.repository.MediaReferencePrefix
+import com.mine.minechat.core.domain.repository.MediaRelayNotConfigured
+import com.mine.minechat.core.domain.repository.StoredMediaImage
 import com.mine.minechat.core.domain.repository.MediaImageInfo
 import com.mine.minechat.core.domain.repository.MediaLink
 import com.mine.minechat.core.domain.repository.MediaOriginalMissing
@@ -25,6 +29,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -35,23 +40,70 @@ internal class MediaImageLibrary(
     private val messageParts: MessagePartDao,
     private val client: MediaGatewayClient,
     private val cloud: MediaCloudObjects,
+    private val hasStorageCredentials: (String) -> Boolean = { true },
     private val activeStorage: () -> String,
 ) {
     private val originals = MediaOriginalFiles(File(context.filesDir, AttachmentRepository.UploadDirName))
+    private val ownership = MediaImageOwnership(context, originals, messageParts)
     private val fileRevision = MutableStateFlow(0L)
     private val linkRevision = MutableStateFlow(0L)
     private val links = MediaShareLinks(File(context.noBackupFilesDir, "media-links"))
     private val cloudMetadata = LruCache<String, MediaLease>(256)
     private val refreshLocks = Array(16) { Mutex() }
+    private val outboundLinks = MediaOutboundLinks(client::objectAvailable)
 
-    fun images() = combine(messageParts.observeImageReferences().distinctUntilChanged(), fileRevision) { rows, _ ->
-        originals.gallery(rows.map { MediaImageEntry(it.reference, it.firstSeen) })
+    fun images() = fileRevision.map {
+        ownership.retainExisting()
+        ownership.entries()
     }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
+    fun observeDeleted(reference: String) = fileRevision.map { deleted(reference) }
+        .distinctUntilChanged().flowOn(Dispatchers.IO)
+
+    suspend fun isDeleted(reference: String) = withContext(Dispatchers.IO) { deleted(reference) }
+
+    suspend fun retainExisting() = withContext(Dispatchers.IO) { ownership.retainExisting() }
+
+    suspend fun ownsLocalImage(file: File) = withContext(Dispatchers.IO) { ownership.owns(file) }
+
+    suspend fun register(reference: String): String = withContext(Dispatchers.IO) {
+        ownership.register(reference).also { if (it != reference) fileRevision.update { revision -> revision + 1 } }
+    }
+
+    suspend fun importImage(image: ImageBytes, name: String): String = withContext(Dispatchers.IO) {
+        ownership.import(image, name).reference.also { fileRevision.update { revision -> revision + 1 } }
+    }
+
+    suspend fun deleteImages(references: Set<String>): Int = withContext(Dispatchers.IO) {
+        ownership.retainExisting()
+        try { ownership.delete(references) } finally { fileRevision.update { it + 1 } }
+    }
+
+    suspend fun unreferenced(references: Set<String>) = withContext(Dispatchers.IO) { ownership.unreferenced(references) }
+
+    suspend fun countSessions(references: Set<String>): Int = withContext(Dispatchers.IO) {
+        ownership.countSessions(references)
+    }
+
+    private fun deleted(reference: String): Boolean = ownership.find(reference)?.deleted == true
+
+    private fun local(reference: String): File? {
+        val record = ownership.find(reference)
+        if (record?.deleted == true) return null
+        return record?.let(ownership::file) ?: originals.local(ownership.source(reference))
+    }
+
     suspend fun imageInfo(reference: String): MediaImageInfo = withContext(Dispatchers.IO) {
-        val local = originals.local(reference)
+        val record = ownership.find(reference)
+        if (record?.deleted == true) return@withContext MediaImageInfo(
+            title = record.name ?: "图片已删除", localFile = null, time = record.time, deleted = true,
+        )
+        val local = local(reference)
         val remote = remoteReference(reference, local)
-        val details = originals.describe(reference, local, messageParts.firstImageMessageTime(reference), remote != null)
+        val details = originals.describe(ownership.source(reference), local,
+            record?.time ?: messageParts.firstImageMessageTime(reference), remote != null).let {
+            if (record?.name == null) it else it.copy(title = record.name)
+        }
         val lease = remote?.let(cloudMetadata::get)
         if (lease == null) details else details.copy(
             sha256 = details.sha256 ?: lease.hash, sizeBytes = details.sizeBytes ?: lease.size,
@@ -60,21 +112,21 @@ internal class MediaImageLibrary(
     }
 
     fun imageLink(reference: String) = combine(linkRevision, fileRevision) { _, _ ->
-        remoteReference(reference, originals.local(reference))?.let(links::find)
+        if (deleted(reference)) null else remoteReference(reference, local(reference))?.let(links::find)
     }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
-    suspend fun storeGeneratedImage(image: ImageBytes, description: String, storeCloud: Boolean): File =
+    suspend fun storeGeneratedImage(image: ImageBytes, description: String, storeCloud: Boolean): StoredMediaImage =
         withContext(Dispatchers.IO) {
-            val file = originals.store(image)
+            val asset = ownership.import(image, name = null)
+            val file = requireNotNull(ownership.file(asset))
             originals.recordGenerated(file, description.take(400))
             fileRevision.update { it + 1 }
-            if (storeCloud) replicateGeneratedImage(file)
-            file
+            if (storeCloud) replicateGeneratedImage(asset.reference, file)
+            StoredMediaImage(asset.reference, file)
         }
 
-    private suspend fun replicateGeneratedImage(file: File) {
+    private suspend fun replicateGeneratedImage(reference: String, file: File) {
         try {
-            val reference = uri(file)
             refreshLock(reference).withLock {
                 if (remoteReference(reference, file) == null) uploadOriginal(reference, file, activeStorage())
             }
@@ -86,23 +138,36 @@ internal class MediaImageLibrary(
     }
 
     suspend fun outboundImageUrl(reference: String): String = withContext(Dispatchers.IO) {
-        val local = originals.local(reference)
+        if (deleted(reference)) throw MediaImageDeleted()
+        val local = local(reference)
         val remote = remoteReference(reference, local)
-        if (remote != null) {
-            try {
-                return@withContext cloud.lease(remote, outbound = true, verify = true).link.url
-            } catch (failure: MediaGatewayError) {
-                if (failure.code != 404 || local == null) throw failure
-            }
+        if (remote != null && hasStorageCredentials(cloudIds(remote).first)) {
+            return@withContext outboundLinks.resolve(remote) { missing ->
+                fun repair(): MediaLink {
+                    val file = local ?: throw MediaOriginalMissing()
+                    val restored = uploadOriginal(reference, file, cloudIds(remote).first, repair = true)
+                    return cloud.lease(restored, outbound = true, verify = true).link
+                }
+                if (missing) repair() else repairMissing(
+                    { cloud.lease(remote, outbound = true, verify = true).link }, ::repair,
+                )
+            }.url
         }
+        val source = ownership.source(reference)
+        if (source.isPublicImageUrl()) return@withContext source
+        val storage = activeStorage().takeIf { it.isNotBlank() && hasStorageCredentials(it) }
+            ?: throw MediaRelayNotConfigured()
         val file = local ?: saveLocal(reference)
-        cloud.putOutbound(activeStorage(), file, requireNotNull(originals.describeFile(file).sha256)).url
+        val hash = requireNotNull(originals.describeFile(file).sha256)
+        outboundLinks.resolve("$storage/$hash") { cloud.putOutbound(storage, file, hash, repair = it) }.url
     }
 
     suspend fun refreshImageLink(reference: String): MediaLink = withContext(Dispatchers.IO) {
-        val key = remoteReference(reference, originals.local(reference)) ?: reference
+        if (deleted(reference)) throw MediaImageDeleted()
+        val key = remoteReference(reference, local(reference)) ?: reference
         refreshLock(key).withLock {
-            val local = originals.local(reference)
+            if (deleted(reference)) throw MediaImageDeleted()
+            val local = local(reference)
             val remote = remoteReference(reference, local)
             val target = if (remote == null) {
                 val storage = activeStorage()
@@ -122,7 +187,8 @@ internal class MediaImageLibrary(
     }
 
     suspend fun previewUrl(reference: String): String = withContext(Dispatchers.IO) {
-        val remote = remoteReference(reference, originals.local(reference)) ?: return@withContext reference
+        if (deleted(reference)) throw MediaImageDeleted()
+        val remote = remoteReference(reference, local(reference)) ?: return@withContext ownership.source(reference)
         cloud.lease(remote).also {
             cloudMetadata.put(remote, it)
             originals.recordCloudHash(remote, it.hash)
@@ -130,26 +196,30 @@ internal class MediaImageLibrary(
     }
 
     suspend fun localCopy(reference: String): File? = withContext(Dispatchers.IO) {
-        originals.local(reference)
+        local(reference)
     }
 
     suspend fun saveLocal(reference: String): File = withContext(Dispatchers.IO) {
-        originals.local(reference)?.let { return@withContext it }
+        if (deleted(reference)) throw MediaImageDeleted()
+        local(reference)?.let { return@withContext it }
+        val source = ownership.source(reference)
+        if (source.startsWith(LibraryImageReferencePrefix) || source.startsWith("file://")) throw MediaOriginalMissing()
         val remote = remoteReference(reference, null)
         val lease = remote?.let { cloud.lease(it) }
         val file = originals.store(
             ImageBytes { output ->
                 when {
                     lease != null -> client.read(lease.link.url) { it.copyTo(output) }
-                    reference.startsWith("data:image/") -> decodeImageData(reference, output)
-                    reference.startsWith("content://") -> {
-                        val input = context.contentResolver.openInputStream(Uri.parse(reference))
+                    source.startsWith("data:image/") -> decodeImageData(source, output)
+                    source.startsWith("content://") -> {
+                        val input = context.contentResolver.openInputStream(Uri.parse(source))
                         requireNotNull(input) { "无法打开图片" }.use { it.copyTo(output) }
                     }
-                    else -> client.read(reference, allowHttp = true) { it.copyTo(output) }
+                    else -> client.read(source, allowHttp = true) { it.copyTo(output) }
                 }
             }, lease?.hash, lease?.size,
         )
+        ownership.attachDownloaded(reference, file)
         originals.associate(reference, remote, file)
         if (remote != null) originals.associate(uri(file), remote, file)
         fileRevision.update { it + 1 }
@@ -161,9 +231,11 @@ internal class MediaImageLibrary(
     }
 
     suspend fun restoreOriginal(reference: String, image: ImageBytes): File = withContext(Dispatchers.IO) {
+        if (deleted(reference)) throw MediaImageDeleted()
         val remote = remoteReference(reference, null) ?: throw MediaOriginalMissing()
         val expected = originals.expectedHash(reference) ?: originals.expectedHash(remote) ?: throw MediaOriginalMissing()
         val file = originals.store(image, expectedHash = expected)
+        ownership.attachDownloaded(reference, file)
         originals.associate(reference, remote, file)
         originals.associate(uri(file), remote, file)
         fileRevision.update { it + 1 }
@@ -212,5 +284,10 @@ internal class MediaImageLibrary(
     }
 
     private fun remoteReference(reference: String, local: File?): String? =
-        originals.remote(reference) ?: local?.let { originals.remote(uri(it)) }
+        originals.remote(reference) ?: originals.remote(ownership.source(reference))
+            ?: local?.let { originals.remote(uri(it)) }
 }
+
+private fun String.isPublicImageUrl(): Boolean = startsWith("https://") &&
+    runCatching { java.net.URI(this).let { it.host != null && it.userInfo == null && it.fragment == null } }
+        .getOrDefault(false)

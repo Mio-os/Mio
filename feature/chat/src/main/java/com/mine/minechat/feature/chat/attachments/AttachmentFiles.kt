@@ -13,7 +13,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
 
-// 附件落盘 helper：选择即落真相目录 filesDir/upload/（单段式，无暂存转正），移除即删，孤儿由 sweepOrphans 清扫兜底
+// 待发图片单独暂存。写入用户消息时图库登记原件并将暂存引用转为图库引用。
 
 // 批量导入选择器返回的 content:// URI（图库 / 文件共用同一套 copy + mime 甄别），落进真相目录
 internal suspend fun importContentUris(context: Context, uris: List<Uri>): List<ChatMessagePart> =
@@ -42,7 +42,7 @@ internal suspend fun importContentUri(context: Context, uri: Uri): ChatMessagePa
 
 // 相机待拍文件：系统相机往这里写，拍成即是真相文件，无需再复制
 internal fun newCameraFile(context: Context): File =
-    File(uploadDir(context), "camera_${System.currentTimeMillis()}.jpg")
+    File(imageDraftDir(context), "camera_${java.util.UUID.randomUUID()}.jpg")
 
 // 拍照回调：待拍文件校验通过即成为附件；空文件（取消/失败）返回 null 由调用方丢弃
 internal suspend fun cameraPart(file: File): ChatMessagePart? = withContext(Dispatchers.IO) {
@@ -57,7 +57,9 @@ internal suspend fun discardPending(context: Context, parts: List<ChatMessagePar
         parts.forEach { part ->
             val path = part.fileUrlOrNull()?.let { AttachmentPaths.localPathOf(it) } ?: return@forEach
             val file = File(path)
-            if (file.parentFile == upload) runCatching { file.delete() }
+            if (file.parentFile == imageDraftDir(context) ||
+                part is ChatMessagePart.Document && file.parentFile == upload
+            ) runCatching { file.delete() }
         }
     }
 
@@ -73,6 +75,9 @@ private fun uploadDir(context: Context): File =
 // 拷贝即哈希（DigestOutputStream 同一遍 IO 顺手算 SHA-256，零额外读盘）：先落 .tmp_ 暂存，
 // 算完换内容寻址名 upload_<sha256前16>.<ext>——同内容重导入 = 同名命中 → 删暂存复用既有文件
 // （零重复磁盘 + 派生缓存键天然一致）；renameTo 失败且目标在场也按复用收口（竞态兜底）。
+private fun imageDraftDir(context: Context): File =
+    File(uploadDir(context), AttachmentRepository.ImageDraftDirName).apply { mkdirs() }
+
 private fun copyIntoUpload(context: Context, uri: Uri, mime: String, fileName: String): File? {
     val ext = extensionFor(mime, fileName)
     val dir = uploadDir(context)
@@ -90,6 +95,14 @@ private fun copyIntoUpload(context: Context, uri: Uri, mime: String, fileName: S
         }
         md.digest()
     } ?: run { temp.delete(); return null }
+    if (FileClassifier.classify(temp).kind == FileKind.Image) {
+        val name = fileName.substringAfterLast('/').substringAfterLast('\\').take(120)
+            .ifBlank { "图片.$ext" }
+        val draft = File(imageDraftDir(context), "${java.util.UUID.randomUUID()}_$name")
+        if (temp.renameTo(draft)) return draft
+        temp.delete()
+        return null
+    }
     val final = File(dir, "upload_${sha.toHex16()}.$ext")
     if (final.exists()) {
         temp.delete()

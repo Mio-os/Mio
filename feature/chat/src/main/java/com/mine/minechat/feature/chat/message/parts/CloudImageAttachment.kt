@@ -32,7 +32,11 @@ private val CloudImageCorner = 16.dp
 internal fun CloudImageAttachment(reference: String, modifier: Modifier, media: MediaRepository = koinInject()) {
     var revision by remember(reference) { mutableIntStateOf(0) }
     var preview by remember(reference) { mutableStateOf(false) }
-    val image by rememberMediaImage(media, reference, revision)
+    val image = rememberMediaImage(media, reference, revision)
+    if (image.deleted) {
+        DeletedChatImage(modifier)
+        return
+    }
     var loadFailed by remember(image.source) { mutableStateOf(false) }
     Column(modifier) {
         MediaImageThumbnail(

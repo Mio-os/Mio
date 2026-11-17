@@ -12,9 +12,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.assertIsDisplayed
+import com.mine.minechat.core.mediaview.MediaImagePreviewContent
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOf
 import androidx.compose.ui.test.performClick
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -38,7 +45,7 @@ import java.io.OutputStream
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.flowOf
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -126,6 +133,55 @@ class ImageGalleryReturnLayoutTest {
         assertEquals("Portrait card while metadata is unavailable on return", original.height, reloading.height, 1f)
     }
 
+    @Test
+    fun toolbarExposesImportAndDeletionConfirmationCanBeCancelled() {
+        val repository = GalleryMedia()
+        showGallery(repository)
+        compose.onNodeWithContentDescription("导入图片").assertIsDisplayed()
+        compose.onNodeWithText("选择").performClick()
+        compose.onNodeWithText(SquareName).performClick()
+        compose.onNodeWithContentDescription("删除 1 张图片").performClick()
+        compose.onNodeWithText("删除 1 张图片").assertIsDisplayed()
+        compose.onNode(hasText("取消") and hasAnyAncestor(isDialog())).performClick()
+        compose.onNodeWithText(SquareName).assertIsDisplayed()
+        assertTrue(repository.removed.value.isEmpty())
+    }
+
+    @Test
+    fun batchCleanupSelectsOnlyUnusedPictureAndPreservesReferencedTile() {
+        val repository = GalleryMedia()
+        showGallery(repository)
+        compose.onNodeWithText("选择").performClick()
+        compose.onNodeWithText("选未引用").performClick()
+        compose.onNodeWithContentDescription("删除 1 张图片").performClick()
+        compose.onNodeWithText("删除").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { PortraitReference in repository.removed.value }
+        compose.onNodeWithText(PortraitName).assertDoesNotExist()
+        compose.onNodeWithText(SquareName).assertIsDisplayed()
+        assertEquals(setOf(PortraitReference), repository.removed.value)
+    }
+
+    @Test
+    fun fullScreenPreviewChangesToDeletedPlaceholderAndHidesExportActions() {
+        val repository = GalleryMedia()
+        compose.setContent {
+            MineChatTheme { MediaImagePreviewContent(repository, SquareReference, {}) }
+        }
+        compose.waitForIdle()
+        compose.runOnIdle { repository.removed.value = setOf(SquareReference) }
+        compose.onNodeWithText("图片已删除").assertIsDisplayed()
+        compose.onNodeWithText("导出 Base64").assertDoesNotExist()
+    }
+
+    private fun showGallery(repository: GalleryMedia) {
+        repository.finishReload.complete(Unit)
+        val viewModel = ImageGalleryViewModel(repository)
+        compose.setContent { MineChatTheme { ImageGalleryScreen({}, {}, viewModel) } }
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(hasText(SquareName)).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
     private fun rightTileBounds(): Rect? {
         val placeholder = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.datadetails_image)
         val tiles = hasClickAction() and (hasText(SquareName) or hasText(PortraitName) or hasText(placeholder))
@@ -142,8 +198,18 @@ private class GalleryMedia : MediaRepository {
     override val settings = MutableStateFlow(MediaSettings())
     val portraitLookups = AtomicInteger()
     val finishReload = CompletableDeferred<Unit>()
+    val removed = MutableStateFlow(emptySet<String>())
 
-    override fun images() = flowOf(listOf(MediaImageEntry(SquareReference), MediaImageEntry(PortraitReference)))
+    override fun images() = removed.map { excluded ->
+        listOf(SquareReference, PortraitReference).filterNot { it in excluded }.map { MediaImageEntry(it) }
+    }
+    override fun observeImageDeleted(reference: String) = removed.map { reference in it }
+    override suspend fun deleteImages(references: Set<String>): Int {
+        removed.value += references
+        return references.size
+    }
+    override suspend fun countReferencingSessions(references: Set<String>) = if (SquareReference in references) 2 else 0
+    override suspend fun unreferencedImages(references: Set<String>) = references - SquareReference
     override fun imageLink(reference: String) = flowOf<MediaLink?>(null)
 
     override suspend fun imageInfo(reference: String): MediaImageInfo = when (reference) {
@@ -164,7 +230,7 @@ private class GalleryMedia : MediaRepository {
     override suspend fun outboundImageUrl(reference: String) = unused()
     override suspend fun storeGeneratedImage(image: ImageBytes, description: String) = unused()
     override suspend fun refreshImageLink(reference: String) = unused()
-    override suspend fun previewUrl(reference: String) = unused()
+    override suspend fun previewUrl(reference: String) = reference
     override suspend fun localCopy(reference: String) = unused()
     override suspend fun saveLocal(reference: String) = unused()
     override suspend fun restoreOriginal(reference: String, image: ImageBytes) = unused()

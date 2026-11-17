@@ -35,4 +35,5 @@
     <string name="media_next">下一段</string>
     <string name="media_original_missing">云端原件已丢失，本机没有可重传的副本</string>
     <string name="media_import_original">导入原件恢复</string>
+    <string name="media_image_deleted">图片已删除</string>
 </resources>

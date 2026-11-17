@@ -63,7 +63,7 @@ class SendTurnPipeline(
         receipts: ReceiptDelivery? = null,
     ) {
         val sessionId = request.sessionId
-        val parts = request.input
+        var parts = request.input
         val (session, assistant) = resolution
         val automation = request.automationTaskId?.let { taskId ->
             automationTasks?.getById(taskId)?.takeIf {
@@ -88,11 +88,11 @@ class SendTurnPipeline(
             // 「fold 可能跑整轮压缩的秒级」缩到读链的毫秒级；fold 与生成用预读链，输入分离传入，语义不变。
             if (receipts == null) withContext(NonCancellable) {
                 // 落库口径：role 恒 User（模型历史锚），source 记「谁叫醒的」（RunSource 枚举名小写即 MessageSource 字面量）
-                messageRepo.appendUser(
+                parts = messageRepo.appendUser(
                     sessionId, userId, parts,
                     history.lastOrNull { it.id != userId }?.id,
                     request.source.name.lowercase(),
-                )
+                ).parts
                 sessionRepo.touch(sessionId)
             }
             reload(sessionId)

@@ -35,7 +35,7 @@ internal class MediaRepositoryImpl(
     private val preferences = context.getSharedPreferences("media_settings", Context.MODE_PRIVATE)
     private val credentials = AtomicFile(File(context.noBackupFilesDir, "media-credentials.json"))
     private val cloud = MediaCloudObjects(client, r2, ::r2Signer, ::connection)
-    private val library = MediaImageLibrary(context, messageParts, client, cloud, ::activeStorage)
+    private val library = MediaImageLibrary(context, messageParts, client, cloud, ::hasStorageCredentials, ::activeStorage)
     private val outbound = MediaOutboundSettings(preferences, providers, models)
     private val mutable = MutableStateFlow(MediaSettings(
         preferences.getString("gateway", "").orEmpty().takeUnless { activeStorage().startsWith("r2-") }.orEmpty(),
@@ -106,6 +106,15 @@ internal class MediaRepositoryImpl(
 
     override suspend fun storeGeneratedImage(image: ImageBytes, description: String) =
         library.storeGeneratedImage(image, description, settings.value.cloudOutput)
+    override suspend fun importImage(image: ImageBytes, name: String) = library.importImage(image, name)
+    override suspend fun registerImage(reference: String) = library.register(reference)
+    override suspend fun retainExistingImages() = library.retainExisting()
+    override suspend fun ownsLocalImage(file: File) = library.ownsLocalImage(file)
+    override fun observeImageDeleted(reference: String) = library.observeDeleted(reference)
+    override suspend fun isImageDeleted(reference: String) = library.isDeleted(reference)
+    override suspend fun deleteImages(references: Set<String>) = library.deleteImages(references)
+    override suspend fun countReferencingSessions(references: Set<String>) = library.countSessions(references)
+    override suspend fun unreferencedImages(references: Set<String>) = library.unreferenced(references)
 
     override fun images() = library.images()
     override suspend fun imageInfo(reference: String) = library.imageInfo(reference)
@@ -148,6 +157,10 @@ internal class MediaRepositoryImpl(
     }
 
     private fun activeStorage() = preferences.getString("storage", "").orEmpty()
+
+    private fun hasStorageCredentials(storage: String): Boolean = synchronized(credentials) {
+        loadCredentials().has(storage)
+    }
 
     private fun connection(storage: String): Pair<String, String> = synchronized(credentials) {
         val record = loadCredentials().optJSONObject(storage) ?: error("请先配对媒体网关")

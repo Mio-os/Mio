@@ -3,6 +3,8 @@ package com.mine.minechat.core.mediaview
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
@@ -12,30 +14,49 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import com.mine.minechat.core.domain.repository.MediaImageInfo
-import com.mine.minechat.core.domain.repository.MediaReferencePrefix
+import com.mine.minechat.core.domain.repository.MediaImageDeleted
+
 import com.mine.minechat.core.domain.repository.MediaRepository
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.CancellationException
 import okhttp3.OkHttpClient
 
-data class MediaImageState(val info: MediaImageInfo? = null, val source: Any? = null, val failed: Boolean = false)
+data class MediaImageState(
+    val info: MediaImageInfo? = null,
+    val source: Any? = null,
+    val failed: Boolean = false,
+    val deleted: Boolean = false,
+)
 
 @Composable
-fun rememberMediaImage(repository: MediaRepository, reference: String, revision: Int = 0) =
-    produceState(MediaImageState(), repository, reference, revision) {
+fun rememberMediaImageDeleted(repository: MediaRepository, reference: String): Boolean {
+    val deleted by remember(repository, reference) { repository.observeImageDeleted(reference) }.collectAsState(false)
+    return deleted
+}
+
+@Composable
+fun rememberMediaImage(repository: MediaRepository, reference: String, revision: Int = 0): MediaImageState {
+    val removed = rememberMediaImageDeleted(repository, reference)
+    val state by produceState(MediaImageState(), repository, reference, revision, removed) {
+        if (removed) return@produceState
         try {
             val info = repository.imageInfo(reference)
-            value = value.copy(info = info)
-            val remote = reference.startsWith(MediaReferencePrefix) && info.localFile == null
-            val source = info.localFile ?: if (remote) repository.previewUrl(reference) else reference
+            value = MediaImageState(info = info, deleted = info.deleted)
+            if (info.deleted) return@produceState
+            val remote = info.hasCloudObject && info.localFile == null
+            val source = info.localFile ?: repository.previewUrl(reference)
             value = MediaImageState(if (remote) repository.imageInfo(reference) else info, source)
         } catch (cancel: CancellationException) {
             throw cancel
+        } catch (_: MediaImageDeleted) {
+            value = MediaImageState(deleted = true)
         } catch (_: Exception) {
             value = value.copy(failed = true, source = null)
         }
     }
+    return if (removed) MediaImageState(deleted = true) else state
+}
 
 @Composable
 internal fun rememberMediaImageRequest(source: Any?, isolated: Boolean, decodeSize: IntSize? = null): ImageRequest {

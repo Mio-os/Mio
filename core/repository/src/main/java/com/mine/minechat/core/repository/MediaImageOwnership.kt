@@ -1,0 +1,166 @@
+package com.mine.minechat.core.repository
+
+import android.content.Context
+import com.mine.minechat.core.database.dao.MessagePartDao
+import com.mine.minechat.core.domain.attachment.ImageBytes
+import com.mine.minechat.core.domain.repository.AttachmentRepository
+import com.mine.minechat.core.domain.repository.LibraryImageReferencePrefix
+import com.mine.minechat.core.domain.repository.MediaImageDeleted
+import com.mine.minechat.core.domain.repository.MediaImageEntry
+import com.mine.minechat.core.domain.repository.MediaOriginalMissing
+import com.mine.minechat.core.domain.repository.MediaReferencePrefix
+import java.io.File
+import java.util.Base64
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+internal class MediaImageOwnership(
+    context: Context,
+    private val originals: MediaOriginalFiles,
+    private val parts: MessagePartDao,
+) {
+    private val upload = File(context.filesDir, AttachmentRepository.UploadDirName)
+    private val catalog = MediaImageCatalog(upload)
+    private val writes = Mutex()
+    private var migrated = false
+
+    fun find(reference: String): CatalogImage? = catalog.find(reference)
+    fun file(image: CatalogImage): File? = if (image.deleted) null else catalog.file(image)?.takeIf(File::isFile)
+
+    fun source(reference: String): String {
+        val image = find(reference) ?: return reference
+        if (image.deleted) throw MediaImageDeleted()
+        return image.aliases.firstOrNull { it.startsWith(MediaReferencePrefix) }
+            ?: image.aliases.firstOrNull {
+                it.startsWith("https://") || it.startsWith("http://") || it.startsWith("content://") ||
+                    it.startsWith("file://")
+            }
+            ?: file(image)?.let(::uri) ?: reference
+    }
+
+    suspend fun retainExisting() = writes.withLock {
+        if (migrated) return@withLock
+        val entries = parts.observeImageReferences().first().map { MediaImageEntry(it.reference, it.firstSeen) }
+        // Register all message aliases before scanning the loose files, so cloud mappings survive session removal.
+        entries.forEach(::adopt)
+        originals.gallery(emptyList()).forEach(::adopt)
+        migrated = true
+    }
+
+    fun entries(): List<MediaImageEntry> = catalog.all().asSequence()
+        .filterNot { it.deleted }
+        .map { MediaImageEntry(it.reference, it.time) }
+        .sortedByDescending { it.time ?: Long.MIN_VALUE }
+        .toList()
+
+    suspend fun import(image: ImageBytes, name: String?): CatalogImage = writes.withLock {
+        registerFile(originals.store(image, limitForRelay = false), name = name)
+    }
+
+    suspend fun register(reference: String): String = writes.withLock {
+        catalog.find(reference)?.let { return@withLock it.reference }
+        if (reference.startsWith(LibraryImageReferencePrefix)) throw MediaOriginalMissing()
+        val local = originals.local(reference)
+        if (local != null && local.parentFile?.name == AttachmentRepository.ImageDraftDirName &&
+            local.parentFile?.parentFile == upload
+        ) {
+            val file = originals.store(ImageBytes { output -> local.inputStream().use { it.copyTo(output) } },
+                limitForRelay = false)
+            val displayName = if (local.name.startsWith("camera_")) local.name else local.name.substringAfter('_')
+            val entry = registerFile(file, aliases = setOf(catalog.alias(reference)), name = displayName)
+            local.delete()
+            return@withLock entry.reference
+        }
+        adopt(MediaImageEntry(reference))?.reference ?: reference
+    }
+
+    suspend fun delete(references: Set<String>): Int = writes.withLock {
+        val images = references.mapNotNull(catalog::find).distinctBy { it.id }
+        var removed = 0
+        for (image in images) {
+            if (!image.deleted) {
+                catalog.put(image.copy(deleted = true))
+                removed++
+            }
+            val file = catalog.file(image) ?: continue
+            if (!catalog.hasLiveOwner(requireNotNull(image.path)) &&
+                file.exists() && !file.delete()
+            ) error("图片已从图库移除，但本机文件未能清理")
+        }
+        removed
+    }
+
+    fun owns(file: File): Boolean = catalog.owner(file) != null
+
+    suspend fun attachDownloaded(reference: String, file: File) = writes.withLock {
+        val image = catalog.find(reference) ?: return@withLock
+        val path = requireNotNull(catalog.relative(file))
+        if (image.deleted) {
+            if (!catalog.hasLiveOwner(path)) file.delete()
+            throw MediaImageDeleted()
+        }
+        catalog.put(image.copy(path = path))
+    }
+
+    suspend fun unreferenced(references: Set<String>): Set<String> {
+        val inUse = parts.loadImageSessionReferences().mapNotNull { catalog.find(it.reference)?.id }.toHashSet()
+        return references.filterTo(linkedSetOf()) { catalog.find(it)?.id !in inUse }
+    }
+
+    suspend fun countSessions(references: Set<String>): Int {
+        val ids = references.mapNotNull { catalog.find(it)?.id }.toSet()
+        if (ids.isEmpty()) return 0
+        return parts.loadImageSessionReferences().asSequence()
+            .filter { catalog.find(it.reference)?.id in ids }
+            .map { it.sessionId }.distinct().count()
+    }
+
+    private fun adopt(entry: MediaImageEntry): CatalogImage? {
+        catalog.find(entry.reference)?.let { return it }
+        if (entry.reference.startsWith(LibraryImageReferencePrefix)) return null
+        val alias = catalog.alias(entry.reference)
+        val local = originals.local(entry.reference)
+        if (local != null && local.parentFile?.name == AttachmentRepository.ImageDraftDirName) return null
+        if (local != null && catalog.relative(local) != null) return registerFile(local, setOf(alias), time = entry.time)
+        if (entry.reference.startsWith("data:image/")) {
+            val file = decodeInline(entry.reference)
+            if (file != null) return registerFile(file, setOf(alias), time = entry.time)
+        }
+        // Preserve older remote images and missing local references without downloading at startup.
+        return catalog.put(CatalogImage(aliases = setOf(alias), time = entry.time))
+    }
+
+    private fun decodeInline(reference: String): File? {
+        val separator = reference.indexOf(',')
+        if (separator < 0 || !reference.substring(0, separator).endsWith(";base64")) return null
+        val encoded = reference.substring(separator + 1)
+        return try {
+            originals.store(ImageBytes { output ->
+                Base64.getDecoder().wrap(encoded.byteInputStream(Charsets.US_ASCII)).use { it.copyTo(output) }
+            })
+        } catch (_: IllegalArgumentException) {
+            null
+        } catch (_: IllegalStateException) {
+            null
+        } catch (_: java.io.IOException) {
+            null
+        }
+    }
+
+    private fun registerFile(
+        file: File,
+        aliases: Set<String> = emptySet(),
+        name: String? = null,
+        time: Long? = null,
+    ): CatalogImage {
+        val relative = requireNotNull(catalog.relative(file))
+        val owner = catalog.owner(file)?.takeUnless { it.deleted }
+        return if (owner == null) {
+            catalog.put(CatalogImage(path = relative, aliases = aliases, name = name ?: file.name,
+                time = time ?: file.lastModified()))
+        } else {
+            catalog.put(owner.copy(aliases = owner.aliases + aliases, name = owner.name ?: name))
+        }
+    }
+}

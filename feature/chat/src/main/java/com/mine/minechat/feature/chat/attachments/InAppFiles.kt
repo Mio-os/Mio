@@ -6,6 +6,8 @@ import com.mine.minechat.core.domain.attachment.AttachmentPaths
 import com.mine.minechat.core.domain.attachment.filekind.FileClassifier
 import com.mine.minechat.core.domain.attachment.filekind.FileKind
 import com.mine.minechat.core.domain.repository.AttachmentRepository
+import com.mine.minechat.core.domain.repository.MediaRepository
+import kotlinx.coroutines.flow.first
 import com.mine.minechat.core.model.ChatMessagePart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -27,13 +29,19 @@ internal data class InAppFile(
 )
 
 // 扫描真相目录（filesDir/upload/）：只收非空常规文件，导入暂存（.tmp_ 前缀）不进列表（孤儿清扫兜底）；空目录回空表。
-internal suspend fun listInAppFiles(context: Context): List<InAppFile> = withContext(Dispatchers.IO) {
+internal suspend fun listInAppDocuments(context: Context): List<InAppFile> = withContext(Dispatchers.IO) {
     val dir = File(context.filesDir, AttachmentRepository.UploadDirName)
-    (dir.listFiles().orEmpty().asList() + File(dir, "media").listFiles().orEmpty())
+    dir.listFiles().orEmpty()
         .filter { it.isFile && it.length() > 0L && !it.name.startsWith(".") }
         .sortedByDescending { it.lastModified() }
         .mapNotNull(::inAppFileOf)
+        .filterNot { it.isImage }
 }
+
+internal suspend fun listInAppImages(media: MediaRepository): List<InAppFile> =
+    media.images().first().map { entry ->
+        InAppFile(ChatMessagePart.Image(entry.reference), "", "", 0L, entry.time ?: 0L, true)
+    }
 
 // 文件 → 可复用条目：归一化分类甄别图片（与导入面 partOf 同一权威，不再各持一张扩展名小表），
 // 其余归文件。文档展示名 = 落盘机器名原样（原始名未随拷贝保存，不发明误导名；去重轮次可加元数据表补真名）。

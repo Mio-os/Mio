@@ -577,7 +577,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   └── ModelPickerSheet.kt · 模型挑选弹层（单列模型行卡列表，点行卡**抬手即切换挂载**〔M3 标准点击 + 涟漪〕；同行连点窗口 300ms 把第二击并入上一次意图、目标态按「设为该态」幂等执行；搜索框无 label 裸框穿公共皮肤 editorFieldColors+12dp 圆角）；主件只留查询态+全选判定+弹层骨架，搜索框/全选行/结果列表（含过滤）各自私有子件
 │   │       │   ├── navigation/ProviderRoute.kt · ProviderRoute（data object）+ ProviderDetailRoute(providerId) + ModelEditRoute(providerId, modelId?〔null=新增〕)
 │   │       │   └── di/ProviderModule.kt · providerModule：viewModelOf(ProviderViewModel, ProviderDetailViewModel, ModelEditViewModel)
-│   │       ├── res/values/media_input.xml · 模型图片 URL 开关和说明。
+│   │       ├── res/values/media_input.xml · 模型图片 Base64 与 URL 优先的标签和降级说明。
 │   │       └── res/values/strings.xml · 提供商文案 + 模型表单/挑选器（provider_*（含 已禁用/启用提供商/启用思考回传（2026-11-10）/ 模型卡长按删除的确认标题·正文）/ model_* / settings_back 等）
 │   │   └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │   │       └── java/com/mine/minechat/feature/provider/
@@ -638,7 +638,8 @@ MineChat/  (D:\Mine\MineChat)
 │       │   │   ├── DataDetailsScreen.kt · 占用圆环、分类统计、图库和助手用量入口。
 │       │   │   ├── ImageGalleryScreen.kt · 固定双列图库与共享元素全屏预览。
 │       │   │   ├── ImageGalleryViewModel.kt · 图库索引订阅和失败重试。
-│       │   │   ├── component/ImageGalleryTile.kt · 等比缩略图、文件名和日期，保存已知宽高比供返回时布局。
+│       │   │   ├── component/ImageGalleryTile.kt · 等比缩略图、文件名、日期和选中态，保存已知宽高比供返回时布局。
+│       │   │   ├── component/GalleryManagement.kt · 导入、选择、清理按钮与删除确认。
 │       │   │   ├── AssistantUsageViewModel.kt · 子页 VM（computeStats 取 assistantUsages）
 │       │   │   ├── AssistantUsageScreen.kt · 每助手占用子页（头像 + 名称 + 占用）
 │       │   │   ├── component/StorageDonutChart.kt · 通用圆环图（stroke 环+环心文字+入场展开动画，全零画灰空环；留缝几何方案 A〔2026-10-10 用户选定〕：单非零段 = 无缝闭合整圆（Butt 帽首尾同点）、多段 = 15° 端点角距 + 全圆帽〔圆帽凸出 ≈ 半环厚 6.4°/端，角距 <13° 即互咬；15° 剩 ≈3.5dp 真缝〕；**角度预算制**：小段先抬到 15° 保底跨度再全环归一 360（大段按比例让角）、豆子按归一后 span 判退化并居中于预算段、邻段从豆沿缩让——极端占比（如 0.07%）下豆与邻帽真缝不灭；绘制段下沉 DrawScope 私有扩展 drawEmptyRing/drawDonutSegments，环心文字分出 DonutCenterText；几何推演与四组对比 → design/demo/donut.html；@Preview 五枚〔三段/空环/单段/圆点/极端悬殊〕）
@@ -650,7 +651,7 @@ MineChat/  (D:\Mine\MineChat)
 │           ├── AssistantUsageScreenLayoutTest.kt · 助手占用页面的空态及数据布局测试。
 │           ├── DataDetailsLayoutFakes.kt · 数据详情与助手占用布局测试的仓库和 VM 装配替身。
 │           ├── DataDetailsScreenLayoutTest.kt · 数据详情加载、空态及数据布局测试。
-│           └── ImageGalleryReturnLayoutTest.kt · Compose 导航后返回图库，校验旁边 9:16 卡片在元数据重读期间保持高度。
+│           └── ImageGalleryReturnLayoutTest.kt · Compose 测试覆盖图库返回布局、导入入口、取消及确认删除和预览占位。
 │   ├── tools/                       · Tools 功能模块（本地工具 + MCP，namespace com.mine.minechat.feature.tools）
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + core:tools）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
@@ -1799,7 +1800,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       └── HttpFailure.kt · 非 2xx → 用户可读文案唯一落点（400/401/403/404/429/5xx 各给可行动提示，未知码回退「请求失败（码）」；原始响应体细节归抓包页——响应体采集接线后这句才真正成立）
 │   │   │   └── di/NetworkModule.kt · networkModule：HttpClients（共享 OkHttp）+ single<OkHttpClient>（= HttpClients.base，供 core:tools/Coil 按类型取）+ ChatStreamRepository + RemoteModelRepository + EmbeddingRepository/RerankRepository（RAG 嵌入/精排）+ ImageGenerationRepository（生图）+ NetworkLogStore/NetworkLogRepository/NetworkDebugInterceptor/HttpCaptureGate（抓包采集与响应体开关闸）绑定
 │   │   └── src/test/java/com/mine/minechat/core/network/
-│   │       ├── chat/ChatMediaUrlsTest.kt · 图片 URL 边界、旧云图内联与请求内去重。
+│   │       ├── chat/ChatMediaUrlsTest.kt · 图片出站 URL、Base64 降级、历史删除占位与请求体测试。
 │   │       ├── chat/ChatStreamCancelTest.kt · 停止按钮取消感知回归 2 例（本地 ServerSocket 假服务端）：零字节静默期取消→看门狗协程立即 call.cancel() 关 socket（服务端 3s 内观测断连；独立 SupervisorJob scope 防僵尸收流协程拖垮断言）/有心跳无 data 行取消→ensureActive 下一行即抛 CancellationException（修前无挂起点僵死到看门狗）
 │   │       ├── chat/ChatStreamTimeoutNarrowingTest.kt · **停滞阈值收窄**回归 1 例：宽 5s/窄 1s，服务端发一行后永久静默 ⇒ 断言耗时 <3.5s（收窄生效≈1s / 未生效≈5s）+ 必须抛 IOException。钉的是「首字节前宽、进流后收窄」这条无结构约束的状态机（漏写即退化为断流干等两分钟，而所有既有测试都在数据到达后立刻结束故不会红）。契约要点：静默超时**抛 IO 异常交上层中断**，不发 Failed（Failed 专用于「自然结束但缺标记」）
 │   │       ├── chat/ChatVideoRequestTest.kt · 视频请求体回归，覆盖百炼、方舟、Gemini、换端点失效、超限和图片能力
@@ -2318,7 +2319,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── PcmWavCache.kt · 后台逐块写音频，整段成功后发布 WAV，按 PCM 分块读取。
 │   │       ├── R2MediaStore.kt · 直连 R2 的对象键、存在性检查及读取签名。
 │   │       ├── MediaRepositoryImpl.kt · 存储接入、凭据和媒体仓库装配。
-│   │       ├── MediaImageLibrary.kt · 图片索引、原件读写、链接续签及缺失对象重传。
+│   │       ├── MediaImageLibrary.kt · 图库、原件读写、链接续签及缺失对象重传。
+│   │       ├── MediaImageCatalog.kt · 备份目录内的图库记录、稳定引用、旧引用别名和删除标记。
+│   │       ├── MediaImageOwnership.kt · 存量登记、导入去重、待发转正、引用计数及图库删除。
+│   │       ├── MediaOutboundLinks.kt · 按存储作用域复用有效出站链接并在对象缺失时重建。
 │   │       ├── MediaOriginalFiles.kt · 本机原件、元数据与历史云图索引。
 │   │       ├── MediaCloudObjects.kt · 网关及 R2 的云端原件与出站副本操作。
 │   │       ├── MediaShareLinks.kt · 设备私有分享链接与到期时间。
@@ -2343,6 +2347,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── SummaryFoldRoundTripTest.kt · 摘要插入→展开往返单测 10 例（驱动真实 MessageRepositoryImpl，经 TransactionRunner 注入缝绕开 Room）：往返后整张表逐字段回原状 / 展开不碰折叠点之后对话（含前置断言：先证「带着孩子删摘要行会级联删下游」防伪绿）/ fork 多孩子往返回样 / 四门卫各一例（非选中版本行/链尾/跨会话/不存在）+ 展开侧两例（非摘要行/不存在）
 │   │       ├── SessionForkOpsTest.kt · **分叉/窗口 fork 事务体单测（2026-11-09 派发统一）**：branch 全量拷贝（id 重铸 / parent·版本组·摘要折叠锚成对改写 / 同轮版本拷后仍同组 / 配置行随拷）/ 摘要折叠链形保真（父先子后不靠时间序 + 折叠锚集内改写集外置空）/ 源不存在 false / forkWindow 链序线性化（首条挂 null、逐条挂前一条、每条自成版本组、并发缺行跳过）/ 空窗口零写入
 │   │       ├── MessageWriteGuardTest.kt · 消息写入守卫 5 例（2026-11-03，驱动真实 MessageRepositoryImpl + 假 DAO）：appendUser/appendAssistant 跨会话父当场炸且零落库 / 幽灵父当场炸 / 同会话父正常落库 / 连续两次重生成各得新版本号（1、2——事务内 max+1，撞号即红）且组内恒单选
+│   │       ├── MediaImageLibraryTest.kt · 图库去重、存量接管、原件保留、备份恢复和删除状态测试。
+│   │       ├── MediaOutboundLinksTest.kt · 出站链接有效期、并发续签、作用域和对象缺失测试。
 │   │       ├── RepositoryTestSupport.kt · 仓储测试脚手架：内存版 MessageDao/MessagePartDao + StubAttachmentRepository + DirectExecutor；⚠ 第一原则 = 宁可过度忠实实现危险行为，也不为测试好过而阉割——FakeMessageDao.deleteById 复刻 SQLite ON DELETE CASCADE 递归级联删，简化成只删本行则「展开不删下游」永远为真（假绿比红更危险）；统计聚合三方法一律 error() 炸出不返回假数（引用守卫同律：FakeMessagePartDao.isAttachmentReferenced 亦 error()）
 │   │       ├── TimelineTestSupport.kt · 测试共用行构造器 testMsg（默认「自成一组、被选中」的最小 MessageEntity，四个测试文件共用）
 │   │       ├── TimelineFlattenTest.kt · flattenTimeline 单测 11 例（ChatGPT 式分叉树语义）：空表/线性链/编辑开新分支旧下游隐藏/回切先前版本子树恢复/左右切换两版本各挂各下游/下游延续跨版本/重生成切版本下游随分支/根组选中非 v0/同版本多孩子取最早/组内无选中回退最小 version_index/环状坏数据 visited 终止（JUnit5）

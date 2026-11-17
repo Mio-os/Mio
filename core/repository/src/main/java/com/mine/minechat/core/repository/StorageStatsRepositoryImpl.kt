@@ -7,6 +7,7 @@ import com.mine.minechat.core.database.dao.PartUsageAggRow
 import com.mine.minechat.core.database.db.MineChatDatabase
 import com.mine.minechat.core.domain.attachment.AttachmentPaths
 import com.mine.minechat.core.domain.repository.StorageStatsRepository
+import com.mine.minechat.core.domain.repository.MediaRepository
 import com.mine.minechat.core.model.AssistantUsage
 import com.mine.minechat.core.model.StorageStats
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +18,7 @@ import java.io.File
 class StorageStatsRepositoryImpl(
     private val messagePartDao: MessagePartDao,
     private val db: MineChatDatabase,
+    private val media: MediaRepository? = null,
 ) : StorageStatsRepository {
 
     override suspend fun computeStats(): StorageStats {
@@ -25,7 +27,11 @@ class StorageStatsRepositoryImpl(
             messagePartDao.loadUsageAggRows() to messagePartDao.loadFilePathRows(fileTypes)
         }
         // 归纳 + 逐文件 File.length() 全在 IO
-        return withContext(Dispatchers.IO) { accumulateStorageStats(aggRows, fileRows) }
+        return withContext(Dispatchers.IO) {
+            val imageSizes = fileRows.asSequence().filter { it.type == MessagePartType.IMAGE }
+                .map { it.path }.distinct().associateWith { media?.localCopy(it)?.length() ?: 0L }
+            accumulateStorageStats(aggRows, fileRows, imageSizes)
+        }
     }
 }
 
@@ -34,6 +40,7 @@ class StorageStatsRepositoryImpl(
 internal fun accumulateStorageStats(
     aggRows: List<PartUsageAggRow>,
     fileRows: List<PartFilePathRow>,
+    imageSizes: Map<String, Long> = emptyMap(),
 ): StorageStats {
     var textBytes = 0L
     var textCharCount = 0L
@@ -62,7 +69,7 @@ internal fun accumulateStorageStats(
     var imageBytes = 0L
     var documentBytes = 0L
     for (row in fileRows) {
-        val bytes = fileSize(row.path)
+        val bytes = imageSizes[row.path] ?: fileSize(row.path)
         val acc = byAssistant[row.assistantId]
         when (row.type) {
             MessagePartType.IMAGE -> {
