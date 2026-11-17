@@ -9,11 +9,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,39 +26,11 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.settings.R
 
-// 创建页私有尺寸（集中声明）
-private val SwatchSize = 32.dp
 private val ColorCircleSize = 44.dp
 private val ColorCircleStrokeRadius = 22.dp
 private val ColorCircleSelectedRadius = 18.dp
 private val ColorCircleNormalRadius = 20.dp
 private val ColorCircleStrokeWidth = 3.dp
-
-// 六槽实时预览：按草稿色板渲染，跟随明暗模式切换
-@Composable
-internal fun ThemePreview(scheme: ColorScheme) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = stringResource(R.string.settings_theme_preview),
-            style = MaterialTheme.typography.titleSmall,
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(scheme.surface)
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-        ) {
-            ColorSwatch(scheme.primary, "P")
-            ColorSwatch(scheme.secondary, "S")
-            ColorSwatch(scheme.tertiary, "T")
-            ColorSwatch(scheme.primaryContainer, "PC")
-            ColorSwatch(scheme.secondaryContainer, "SC")
-            ColorSwatch(scheme.surface, "Sf")
-        }
-    }
-}
 
 // 种子色圈行：按种子个数渲染 1/2/3 只圈，点击切换取色器编辑对象
 @Composable
@@ -90,27 +59,6 @@ private fun seedLabel(index: Int): Int = when (index) {
     0 -> R.string.settings_theme_primary_color
     1 -> R.string.settings_theme_secondary_color
     else -> R.string.settings_theme_tertiary_color
-}
-
-@Composable
-private fun ColorSwatch(color: Color, label: String) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Canvas(
-            modifier = Modifier
-                .size(SwatchSize)
-                .clip(CircleShape),
-        ) {
-            drawCircle(color = color)
-        }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.textColors.secondary,
-        )
-    }
 }
 
 @Composable
@@ -151,8 +99,8 @@ private fun ColorCircleButton(
 
 @Preview(showBackground = true)
 @Composable
-private fun ThemePreviewPreview() {
+private fun SeedColorRowPreview() {
     MineChatTheme {
-        ThemePreview(MaterialTheme.colorScheme)
+        SeedColorRow(listOf(0xFF6750A4L, 0xFF7D5260L), selectedIndex = 0, onSelect = {})
     }
 }

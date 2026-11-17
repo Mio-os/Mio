@@ -8,7 +8,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       └── java/com/mine/minechat/baselineprofile/
 │   │           ├── BaselineProfileGenerator.kt · profile 生成器（旅程：冷启动到首帧 + 消息列表上滑×2/下滑回尾的坐标式 swipe——覆盖 LazyColumn 组合、驻留分页窗口生长、Markdown/代码块/图片渲染热路径，不依赖 testTag；includeInStartupProfile=true 兼作 dex 布局优化；流式旅程需在线 provider、不可无头采集）
 │   │           └── StartupBenchmarks.kt · 冷启动基准（StartupMode.COLD ×10，对比无 profile CompilationMode.None vs Partial(BaselineProfileMode.Require)）
-│   ├── build.gradle.kts            · [构建配置·不展开]（baseline 构建型：profileable + 不混淆不压缩 + debug 签名，仅供生成模块真机采集；debug 与 release 同签名——adb install -r 覆盖保数据，供 StrictMode/Perfetto 取证；packaging jniLibs useLegacyPackaging=true——core:workenv 伪装 lib*.so 安装期解压落盘才可 exec，条款 ops.md §1.5）
+│   ├── build.gradle.kts            · [构建配置·不展开]（baseline 构建型：依赖库回退 release、profileable + 不混淆不压缩 + debug 签名，仅供生成模块真机采集；debug 与 release 同签名——adb install -r 覆盖保数据，供 StrictMode/Perfetto 取证；packaging jniLibs useLegacyPackaging=true——core:workenv 伪装 lib*.so 安装期解压落盘才可 exec，条款 ops.md §1.5）
 │   ├── lint-baseline.xml           · Lint 存量基线（P1-3：13 条冻结；app 配 warningsAsErrors，只拦新增）
 │   ├── proguard-rules.pro          · 混淆规则文件（release 走 baseline 构建型不混淆不压缩，规则按需补充，被 :app 的 proguardFiles 消费）；现存 = coil-gif 整包 keep（`-keep class coil3.gif.**`——动态图解码器靠显式注册，R8 会按分支求值把整包裁掉，裁后动态 WebP/GIF 只显示首帧＝只有出包才坏）+ **Rhino 整包 keep**（`-keep class org.mozilla.javascript.**`——解释器/Codegen 经 Kit.classOrNull 字符串反射按需加载，R8 树摇不可见即被裁，裁后装插件即 NPE 崩〔2026-11-09 真机定罪〕；伴 `-dontwarn java.beans.**` / `-dontwarn jdk.dynalink.**` 消桌面 JVM 缺席类告警）
 │   ├── src/debug/                  · Debug 变体源集（只进 debug 构建，release 不合并）
@@ -46,7 +46,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── ImageGalleryNavEntries.kt · 图库与全屏图片路由装配、共享元素作用域及首帧快照。
 │   │   ├── PromptInjectionScreen.kt · **提示注入**页（app 壳）：`SettingsTabsPage` 底部药丸三段 = 预设（默认第一）/ 世界书 / 正则表达式；内容体复用 PresetBody / WorldBookBody / RegexGroupBody（**住 app 是因为三页分属三个 feature，禁止 feature 互依赖**）
 │   │   ├── PromptInjectionRoute.kt · 提示注入路由（app 壳内定义 NavKey）
-│           │   ├── SettingsPreferenceNavEntries.kt · 偏好域 entry 装配（2026-10-24 自 SettingsNavEntries 拆出守 300 行硬门）：preferenceEntries(backStack) = 偏好首页 + 五子页（外观/聊天/**布局**/通用/调试）+ 主题配置与创建×2 + 字体配置与创建×2
+│           │   ├── SettingsPreferenceNavEntries.kt · 偏好页面入口装配，含主题列表、独立创建与编辑路由、字体列表与表单。
 │           │   ├── SkillNavEntries.kt · 技能家族 entry 装配（skill M6 自 SettingsNavEntries 拆出守 300 硬门，同 preference/automation delegate 手法）：skillEntries(backStack) = 列表 → 详情（skillName）→ 文件编辑（skillName+relPath）三页
 │           │   ├── AppSnackbarRoot.kt · 提示条根层宿主（2026-10-26 全局单宿主化）：MainActivity.setContent 里包住全部页面（正常导航与崩溃兜底页同层共用），内部 provide **唯一一份** `AppSnackbarState`（`LocalAppSnackbarState`）+ 在内容之后挂**唯一** `AppSnackbarHost`（`Top` 放置、`safeDrawing(Top + Horizontal)` inset 自适应、参照系 = Activity 根盒顶边 = 整个窗口，换页不重挂）；页面照旧 `rememberAppSnackbarState().show(...)`；独立窗口层（ModalBottomSheet/Dialog）例外仍在层内自挂本地态 + Bottom 宿主
 │           │   └── TavernNavEntries.kt · EntryProviderScope<NavKey> 扩展：全局酒馆三件套 9 条 entry 装配（预设×3 / 世界书×3（列表纯全局；助手级单内置书直达详情见 AssistantNavEntries）/ 正则×3；正则全局入口 = RegexGroupRoute 组列表 → 点组进 RegexRoute(groupId)，助手级/预设级 ownerAssistantId/presetId 复用同套脚本 entry）
@@ -71,7 +71,7 @@ MineChat/  (D:\Mine\MineChat)
 │   ├── src/test/java/com/mine/minechat/
 │   │   ├── navigation/            · 提示注入页布局测试（PromptInjectionLayoutFakes + ScreenLayoutTest，既有补登）
 │   │   └── di/                    · Koin 装配验证
-│   │       ├── KoinGraphVerifyTest.kt · 验证应用模块依赖与导航提供的会话归属参数。
+│   │       ├── KoinGraphVerifyTest.kt · 验证应用依赖图和导航提供的会话归属、主题色数与主题 ID。
 │   │       └── KoinReflectionInjectionGateTest.kt · 检查反射构造及显式工厂中的默认参数装配。
 │   └── src/release/generated/baselineProfiles/ · 真机采集 Baseline Profile（RMX3823/Android 16/API 36，伞任务 :app:generateReleaseBaselineProfile；HRF 29,408 行 3.25MB，旅程 = 冷启动首帧 + 消息列表上滑×2/下滑回尾，includeInStartupProfile=true 故两文件同量；AGP 自动并入 release 的 art profile 合并链、与 src/main 手写种子取并集，再采集 = 重跑任务覆盖更新；装机闸教训 = ddmlib 会话安装可能撞 ColorOS USB 安装确认，先手动 adb install 一次即通）
 │       ├── baseline-prof.txt         · 全量 profile（HSPL/SPL 方法清单：启动 + 滚动热路径）
@@ -500,7 +500,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── src/main/
 │   │       ├── java/com/mine/minechat/feature/settings/
 │   │       │   ├── SettingsUiState.kt · 设置 UI 状态，含主题、字体、渲染、消息及交互偏好。
-│   │       │   ├── SettingsViewModel.kt · 设置 VM：读 themeSettings/effectSettings/preferenceSettings/fontSettings + 各 set（含 onRichHtmlToggle 富内容 B 门）+ 自定义主题保存/删除
+│   │       │   ├── SettingsViewModel.kt · 设置状态、全局选项、主题列表选择与删除、字体组管理。
 │   │       │   ├── R2MediaSettings.kt · 用公共单行输入框配置直连桶和 S3 凭据。
 │   │       │   ├── MediaSettingsScreen.kt · 网关配对、连接测试和生成图云端副本配置，表单使用公共单行输入框。
 │   │       │   ├── SettingsScreen.kt · 设置主页内容（home 的「设置」页签，由 app 壳经 HomeScreen(settingsSlot) 注入）：钉死顶栏（component/SettingsTabTopBar）+ 滚动列首用户头（component/SettingsUserHeader）+ 五大分区分组气泡（服务配置在 component/SettingsServiceGroup，通用/功能/数据/调试四气泡在 component/SettingsGroups）；不套 SettingsPage 骨架、不铺底色（底色归页签容器）；2026-10-19 ③起底栏悬浮盖板——本页内容全出血铺到屏底从栏底滚过，收 bottomOverlayInset（app 壳经接缝传入的悬浮栏总高）垫滚动末端内衬；18 子页各自套 SettingsPage 骨架（含全局配置 feature:globalconfig / 语音 feature:voice / 技能 feature:skill 三页〔skill M6〕）
@@ -514,7 +514,12 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── SettingsFontConfigScreen.kt · 字体配置页：预设字体网格 + 自定义字体列表（选中/编辑/删除/新建）；主体只留骨架，FontPresetSection/CustomFontHeaderRow/CustomFontList 为私有子件，区块空态 = 公共 EmptyStateHint（in-flow 档，私有 CenteredEmptyHint 已铲）
 │   │       │   ├── SettingsFontCreateScreen.kt · 创建/编辑字体页：名称 + 预览 + 英文/中文字体槽（添加按钮选文件）+ 保存；两槽同构选文件 launcher 归一 rememberFontCopyLauncher（ManagedActivityResultLauncher<String, Uri?>）
 │   │       │   ├── FontFileStore.kt · 字体文件复制到私有目录 helper（filesDir/fonts，返回绝对路径）
-│   │       │   ├── SettingsThemeCreateScreen.kt · 创建/编辑主题页：按色数模式渲染 1/2/3 种子圈 + 取色器 + 右上角[调色板(仅一色)=配色风格 · 齿轮=配色方案(规范+对比度)] + 实时预览；保存时一次性烘焙明暗两套色板冻结持久化；草稿色板 rememberDraftScheme、顶栏动作 ThemeCreateTopBarActions、种子圈+取色器 SeedColorPickerSection
+│   │       │   ├── SettingsThemeCreateScreen.kt · 从名称、种子色、生成方式到创建确认的表单。
+│   │       │   ├── SettingsThemeCreateUiState.kt · 创建草稿、当前种子与提交状态。
+│   │       │   ├── SettingsThemeCreateViewModel.kt · 确认创建时生成明暗色盘，写入成功后通知返回。
+│   │       │   ├── SettingsThemeEditScreen.kt · 公共明暗页签、名称、预览、七区色盘、单槽弹层。
+│   │       │   ├── SettingsThemeEditUiState.kt · 编辑草稿、明暗页签、目标色槽及提交状态。
+│   │       │   ├── SettingsThemeEditViewModel.kt · 读取已存色盘、改单槽与提交编辑结果。
 │   │       │   ├── component/      · 设置页私有子组件
 │   │       │   │   ├── SlideSelectChip.kt · 滑动胶囊泛型基座（拖拽/震动/吸附/缩放行为单一出处，颜色模式/助手头像/侧边栏模式三只共用）
 │   │       │   │   ├── ColorModeChip.kt   · 颜色模式芯片（SlideSelectChip 三档薄壳：浅色/跟随系统/深色）
@@ -531,22 +536,33 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── PresetThemeButton.kt · 预设主题按钮
 │   │       │   │   ├── PresetFontButton.kt  · 预设字体按钮（选中角标 = 私有 PresetFontCheckBadge）
 │   │       │   │   ├── ThemeCreateModeDialog.kt · 新建主题弹窗（一色/两色/三色分段选中 + 确定，与新建提供商弹窗共用 SegmentedChoiceRow）
-│   │       │   │   ├── ThemeCreateWidgets.kt · 创建主题页小件：六槽预览 + 种子色圈行
+│   │       │   │   ├── ThemeCreateWidgets.kt · 创建页种子色圈和选中样式。
 │   │       │   │   ├── ThemeSchemeSettings.kt · 右上角齿轮→「配色方案」弹窗（规范段(一/二色) + 对比度五档 -1~+1，点选即生效不关闭）
 │   │       │   │   ├── ThemeVariantSelector.kt · 调色板按钮(仅一色，齿轮左侧)→「配色风格」弹窗（MCU 九种 Variant 纵向高亮列表，点选即关）
-│   │       │   │   ├── ThemeColorPickerPanel.kt · 种子色取色面板（2D 饱和度×亮度 + 色相滑条 + HSL 手输）：面板只持共享 HSL 状态 + updateColor 唯一写口，三块 UI 内聚为私有子件 SaturationLightnessPicker/HueSliderBar/HslCodeField
+│   │       │   │   ├── ThemeColorPickerPanel.kt · 创建页种子色 HSL 输入与取色状态。
+│   │       │   │   ├── ThemeColorPickerControls.kt · 创建、编辑共用的饱和度与亮度面板和色相控件。
+│   │       │   │   ├── ThemeEditorPreview.kt · 用当前草稿色盘绘制聊天与按钮示例。
+│   │       │   │   ├── ThemePaletteGrid.kt · 用途分区、双列色块与色值文字。
+│   │       │   │   ├── ThemePaletteGroups.kt · 七组色板布局和 48 个色槽到文案的映射。
+│   │       │   │   ├── ThemeSlotColorSheet.kt · 单槽取色面板，候选值确认与取消。
+│   │       │   │   ├── ThemeSlotHex.kt · 色槽 HEX 输入和显示转换。
 │   │       │   │   ├── PreferenceVisualGroups.kt · 偏好·外观页三分区气泡（VisualThemeGroup/VisualFontGroup/VisualEffectGroup internal + ValuePill 值胶囊 + fontGroupDisplayName/fontWeightLabelRes；字体组整组仅落盘未接线）
 │   │       │   │   ├── PreferenceChatGroups.kt · 偏好·聊天页三分区气泡（ChatRenderGroup 渲染五门 / ChatDisplayGroup 展示六项〔助手头像 = AssistantHeaderChip 二选一〕/ ChatBehaviorGroup 行为三开关 internal；行为三项仅落盘未接线）
 │   │       │   │   ├── ThemePresetSection.kt · 主题配置页预设主题区块（小标题 + 圆角容器内的预设按钮网格；@Preview）
 │   │       │   │   ├── CustomThemeSection.kt · 主题配置页自定义主题区块（区块头「新建」行 + 主题列表 + 四象限色块圆；4 个色块尺寸私有 val；@Preview）
 │   │       │   │   └── PreferencePlaceholder.kt · 偏好占位（SettingsPage/SettingsLayout 已上提 designsystem）
-│   │       │   ├── navigation/SettingsRoute.kt · 设置家族子页路由：SettingsPreferences/Preference×4（Visual/Chat/General/Debug）/SettingsThemeConfig/SettingsFontConfig（data object）+ SettingsThemeCreateRoute(themeId?, colorMode)/SettingsFontCreateRoute(fontGroupId?)
-│   │       │   └── di/SettingsModule.kt · settingsModule：viewModelOf(SettingsViewModel)
+│   │       │   ├── navigation/SettingsRoute.kt · 设置路由，主题创建带色数，编辑带主题 ID。
+│   │       │   └── di/SettingsModule.kt · 注册设置、主题创建、主题编辑 ViewModel。
 │   │       └── res/values/strings.xml · 设置文案（settings_*：颜色模式/偏好分组（外观·聊天·通用·调试）+ 子标题（主题/字体/动效/内容渲染/消息展示/聊天行为/启动/网络）/自定义主题/desc 等；内容渲染五门 = settings_item_{markdown,latex,mermaid,html,rich_html}
 │   │   └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │   │       └── java/com/mine/minechat/feature/settings/
 │   │           ├── ChatRenderPreferencesLayoutTest.kt · 本地 Compose 验证聊天渲染设置的开关集合。
-│   │           └── SettingsViewModelTest.kt · 设置模型的自定义主题和字体组增删及选中状态测试。
+│   │           ├── SettingsViewModelTest.kt · 设置模型的主题删除、选中与字体组管理。
+│   │           ├── SettingsThemeCreateScreenLayoutTest.kt · 一、二、三色创建表单布局冒烟。
+│   │           ├── SettingsThemeCreateViewModelTest.kt · 生成规格、风格和提交重试回归。
+│   │           ├── SettingsThemeEditScreenLayoutTest.kt · 明暗和主题缺失布局冒烟。
+│   │           ├── SettingsThemeEditViewModelTest.kt · 原色读取、单槽隔离、取消、提交与失败。
+│   │           └── ThemePaletteGroupsTest.kt · 七区 48 槽覆盖及 HEX 转换。
 │   ├── provider/                   · 提供商
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（额外依赖 reorderable 拖拽排序）
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
@@ -1144,7 +1160,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── src/main/java/com/mine/minechat/core/model/
 │   │       ├── session/SessionEvent.kt · 会话事件信封（seq/ts/sessionId/type/payload + SessionEventDraft + SessionEventTypes 常量〔#65 M1 增 node/start·node/end·node/output 三 type——流程节点审计/重放通道〕+ TurnEndReason 三态；信封式 = 跨版本可读，见 design/功能/Agent运行时/方案.md）
 │   │       ├── ColorMode.kt        · 颜色模式枚举（System/Light/Dark）
-│   │       ├── CustomTheme.kt      · 自定义主题（id/名称/色数模式 ThemeColorMode/规范 ThemeSpec/风格 ThemeVariant（仅一色）/种子色列表/对比度 contrastLevel + 明暗两套 48 槽冻结色板，@Serializable；含创建模板工厂）
+│   │       ├── CustomTheme.kt      · 自定义主题，包含生成参数与可编辑的明暗各 48 个 ARGB 色槽。
 │   │       ├── CustomFontGroup.kt · 自定义字体组（id/名称/latinPath 英文槽/cjkPath 中文槽，@Serializable）
 │   │       ├── ThemeSettings.kt    · 主题设置模型（colorMode/themeId/dynamicColor/customThemes）
 │   │       ├── StartupSnapshot.kt  · 冷启动预填快照：模型/助手/会话三指针 + restoreLastSession 开关的 SP 镜像同步读结果，供 ChatSelection 构造期首帧预填；默认全空+开关开，权威源仍 DataStore
@@ -1741,6 +1757,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
 │   │   ├── src/main/java/com/mine/minechat/core/datastore/
 │   │   │   ├── SettingsDataStore.kt · 个性化设置底层读写（颜色模式/主题/动态颜色/自定义主题 JSON + 特效 5 键 + 用户档案 3 键 + 字体组 1 键 + 崩溃日志开关 1 键；偏好域 2026-10-14 拆至 PreferenceSettingsDataStore；themeSettings/userProfile 每次发射顺写各自 SP 镜像 + 同名 Snapshot() 首帧同步快照；effectSettings 顺写 effect 镜像 + effectSettingsSnapshot()——毛玻璃/涌动/侧边栏重进首帧不闪默认态）
+│   │   │   ├── CustomThemeStore.kt · 在同一 Preferences 事务内维护自定义主题列表及选中 ID。
 │   │   │   ├── PreferenceSettingsDataStore.kt · 偏好开关域底层读写（十六键自成一体拆出：markdown/latex/mermaid/html/rich_html/auto_scroll/haptic/nav_button/restore_last_session/user_avatar/message_bubble/assistant_header/date_time/token_stats/fold_thinking/http_body + 流 + 十六 setter；preferenceSettings 每次发射顺写偏好 SP 镜像 + preferenceSettingsSnapshot() 首帧同步快照——根治重进首帧富路由两门误判「关」闪源码卡；与 SettingsDataStore 共用同一 settings DataStore 实例；restore_last_session setter 顺写启动镜像）
 │   │   │   ├── PreferenceMirror.kt · 同步读取的偏好镜像，供设置和聊天首帧使用。
 │   │   │   ├── EffectMirror.kt · 特效五键 SP 镜像（internal，effect_mirror：avatar_surge/message_animation/glass_blur/sidebar_mode/chat_header_style；write 随特效流发射顺写 + snapshot 同步读出；供 Chat 首帧 initialValue 零闪默认态——顶栏布局键位 2026-10-24 新增，否则重进首帧会闪一帧简洁/普通错档）
@@ -1752,6 +1769,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── SessionPermissionDataStore.kt · 计划模式会话 ID 集合
 │   │   │   ├── ToolSettingsDataStore.kt · 工具级配置 DataStore 底层（一个工具组一类 key）：hanime_cookie / mcp_long_task_servers；D7 两键（disabled_tool_names / resident_extra_tool_names）随轴退役，残值不读不写
 │   │   │   └── di/DataStoreModule.kt · dataStoreModule：五个 DataStore 实例单例（settings 常规域 + settings 偏好域拆分单例 + selection + tool_descriptions + tool_settings；语音配置已迁入主库，不再有 voice DataStore）
+│   │   └── src/test/java/com/mine/minechat/core/datastore/
+│   │       └── CustomThemeStoreTest.kt · 旧 JSON、单事务、并发写入及失败保留测试。
 │   ├── network/                    · 网络（Android library · 依赖 core:domain + core:model）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
@@ -2282,7 +2301,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── TavernMappers.kt    · ST 组装管线实体↔领域模型映射（Preset/WorldBook/Regex；值对象 JSON 列 + 枚举↔整数·名称 + modelParams @Serializable 编解码；WorldBookEntry 全字段直通含 caseSensitive/matchWholeWords）
 │   │       ├── SessionPermissionStoreImpl.kt · 会话权限配置持久化适配器
 │   │       ├── SelectionStoreImpl.kt · 选中态实现（委托 SelectionDataStore：DataStore 权威源 + SP 启动镜像两口直透；setAssistantAndSession 直透）
-│   │       ├── SettingsRepositoryImpl.kt · 个性化设置实现（settings DataStore 两域分仓委托：常规域走 SettingsDataStore、偏好域走 PreferenceSettingsDataStore〔2026-10-14 拆分〕；四个 Snapshot 口直透各自镜像快照）
+│   │       ├── SettingsRepositoryImpl.kt · 个性化设置委托，包含自定义主题创建、编辑和删除事务。
 │   │       ├── ProviderRepositoryImpl.kt · 提供商 Room 实现（**providers 流只出 `kind=MODEL`**——语音渠道由语音仓直接走 DAO，永不进这条流；upsert 保留库内 kind 与 sort_order，种类是身份不可改；delete 在事务内删提供商〔模型随 FK 级联〕+ 调 AssistantDao.clearOrphanModelRefs 清助手侧悬空软引用——级联碰不到无 FK 的列）
 │   │       ├── ModelRepositoryImpl.kt · 模型 Room 实现（UUID 主键铸造 + (providerId, wireId) 查重；providerName 仅 join 填充展示；delete 在事务内删行 + 调 AssistantDao.clearOrphanModelRefs 清助手侧悬空软引用）
 │   │       ├── AssistantRepositoryImpl.kt · 解析全局默认和助手覆盖，事务保存和复制助手配置。
@@ -2376,8 +2395,9 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── PresetTheme.kt      · 预设主题枚举
 │           │   │   ├── PresetFont.kt       · 预设字体组（英文槽 + 中文槽合成 FontFamily + JetBrainsMono）
 │           │   │   ├── CustomFont.kt     · 自定义字体解析（latinPath/cjkPath → Font(File) 合成 FontFamily，英文槽优先）
-│           │   │   ├── CustomThemeScheme.kt · 自定义主题一次性生成（一色@2021/2025 官方派生（variant/contrastLevel 已参数化开放）· 两色/三色@融合 harmonize 手工板 · 两色@spec2026 SchemeCmf）+ 烘焙/冻结读取
-│           │   │   ├── ColorSchemeArgb.kt · ColorScheme ↔ 48 槽 ARGB Long 列表扁平化（冻结持久化格式）
+│           │   │   ├── CustomThemeScheme.kt · 创建时生成明暗两套，供应用按模式读取已存色盘。
+│           │   │   ├── ColorSchemeArgb.kt · ColorScheme 与已保存的 48 个 ARGB 值双向转换。
+│           │   │   ├── ThemeColorSlot.kt · 主题色槽与持久化索引。
 │           │   │   ├── Type.kt             · 字体排版
 │           │   │   ├── Shape.kt            · 形状（圆角）
 │           │   │   ├── Dimens.kt           · 尺寸 / 间距
@@ -2567,6 +2587,7 @@ MineChat/  (D:\Mine\MineChat)
 │           └── res/values/strings.xml · 公共组件文案。
 │       ├── src/test/java/com/mine/minechat/core/designsystem/theme/
 │       │   ├── TextColorsTest.kt · 文字角色派生契约 5 例（纯 JVM）：Brand/Claude 明暗四套映射直通 · tertiary 高对比原值直通/低对比钳 ≥3:1 · disabled=onSurface@38%（alpha 按 Color 8bit 量化容差 1/255）
+│       │   ├── ColorSchemeArgbTest.kt · 48 槽历史顺序、alpha 与双向转换回归。
 │       │   └── style/
 │       │       ├── SurfaceSpecPackTest.kt · 材质两内置包契约 7 例（纯 JVM）：13 槽全在册 · 玻璃包块面 16/输入框 12 + 发丝零投影 · 颗粒包混色底+Grain · 同配槽跨包一致（snackbar/底栏/弹窗外壳）· 底栏实底不调和 · snackbar 语义双槽 · 选择器翻包
 │       │       ├── BackdropTest.kt · Backdrop 作用域契约 4 例（纯 JVM）：无背景降颗粒 · 页面 depth0 可采 · 嵌套一层 depth1 可采（侧边栏条目场景）· 深度超预算 depth2/3 降颗粒（D16）
@@ -2601,6 +2622,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   └── docs-rules.md           · 文档归属、规则写体、待办维护、文件树及同步纪律。
 │   ├── docs/                       · 成品实现文档区（现在时；触碰成品逻辑同任务修订）
 │   │   ├── BrowserUse实现.md · 等比浮窗、固定网页视口、工具协议和用户验收
+│   │   ├── 自定义主题实现.md · 创建、明暗色槽编辑、事务保存与用户验收。
 │   │   ├── 公共文本编辑器实现.md · 分块编辑、文本变更判定、草稿保存与键盘光标跟随
 │   │   ├── 流程并行信息节点实现.md · 单 run 并行信息组执行、保存、人工验收与回滚说明。
 │   │   ├── 待办清单.md              · 全局唯一待办台账（编号只增不删；功能分家台账留一行链接；#25 = 测试源集地图〔10 模块有单测 / 3 模块有真机测试 / 18 模块两者皆无〕）
@@ -2704,7 +2726,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── 提示条单宿主/         · 提示条全局单宿主架构（方案.md：AppSnackbarRoot 唯一宿主/发条口径/禁止清单/存活·折叠·固定规格七条）
 │   │   ├── 材质系统/            · 全局 Appearance / Material System（方案.md ★ 2026-11-08 拍板定稿待开工：Fill / Effects / Stroke / Elevation / Content / Interaction 六层 + Spec/Resolved 两态分离〔Painter·Brush·HazeBlurStyle 只进 Resolved〕+ D15 Backdrop 作用域化〔PageBackdrop 公共件 + LocalBackdrop 最近祖先采样，任意页面可配背景，聊天页收编为首个实例〕+ D16 嵌套预算〔每作用域 1 层离屏、深度 ≤2〕+ D17 槽位按需诞生〔全局默认零槽位起步，点名覆盖才诞生〕+ 能力矩阵〔窗口玻璃技术暂缓 / API<31 玻璃 = tint-scrim / Image 与 Glass 互斥〕+ 分期 P1 重构→P2 迁移→P3 Backdrop→P4 新材质→P5 编辑器→P6 Lens；回滚点 rollback-before-material-system-20261108；前身 = `功能/表面风格`）
 │   │   ├── 文字颜色语义层/       · 文字颜色语义层 AppTextColors（方案.md 🔨 **P1+P2+P3 全量落地**：8 角色由 48 槽派生〔tertiary 二分钳 ≥3:1、disabled = onSurface@38%〕+ LocalContentColor 全局默认；**208 处迁移收官**〔P2 机械 181 + P3 人工 27〕，Text 对 colorScheme 直读清零，门禁 ui-rules.md §3.15；豁免 = on*Container 容器相对 + 装饰发光 + 领域级别色 + extend 档；48 槽协议零改动；待办清单.md = 分家台账 = 全局 #74）
-│   │   ├── 自定义主题编辑/        · 明暗双页签、七组 48 色槽与逐色取色（方案.md、待办清单.md；全局 #106）
+│   │   ├── 自定义主题编辑/        · 明暗双页签、七区 48 槽与事务保存（方案.md、待办清单.md；全局 #106）
 │   │   ├── 图片生成/              · 图片生成 toolcall（方案.md v1 成稿待批：generate_image 工具 + OpenAI 兼容生图客户端〔恒两键请求体、双形双载体收〕+ 助手绑定生图模型列〔清库加列〕+ ToolResultContent.images 回媒体通道；待办清单.md = 分家台账 = 全局 #44）
 │   │   ├── 记忆/                  · 记忆设计与分家台账（全局 #46）
 │   │   │   ├── 方案.md            · 记忆原文、作用域和沉淀基础设计

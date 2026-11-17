@@ -9,7 +9,6 @@ import com.mine.minechat.core.model.CustomFontGroup
 import com.mine.minechat.core.model.CustomTheme
 import com.mine.minechat.core.model.FontSettings
 import com.mine.minechat.core.model.SidebarMode
-import com.mine.minechat.core.model.ThemeSettings
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -199,29 +198,9 @@ class SettingsViewModel(
         viewModelScope.launch { settingsRepository.setHttpBody(enabled) }
     }
 
-    // 新建或编辑自定义主题（同 id 替换），保存后自动选中
-    fun onSaveCustomTheme(theme: CustomTheme) {
-        viewModelScope.launch {
-            val current = settingsRepository.themeSettings.first()
-            val exists = current.customThemes.any { it.id == theme.id }
-            val newThemes = if (exists) {
-                current.customThemes.map { if (it.id == theme.id) theme else it }
-            } else {
-                current.customThemes + theme
-            }
-            settingsRepository.setCustomThemes(newThemes)
-            settingsRepository.setThemeId(theme.id)
-        }
-    }
-
-    // 删除自定义主题；删的是当前选中项则回退默认主题
     fun onDeleteCustomTheme(theme: CustomTheme) {
         viewModelScope.launch {
-            val current = settingsRepository.themeSettings.first()
-            settingsRepository.setCustomThemes(current.customThemes.filter { it.id != theme.id })
-            if (current.themeId == theme.id) {
-                settingsRepository.setThemeId(ThemeSettings.DEFAULT_THEME_ID)
-            }
+            settingsRepository.deleteCustomTheme(theme.id)
         }
     }
 

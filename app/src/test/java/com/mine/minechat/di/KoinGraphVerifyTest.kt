@@ -2,6 +2,9 @@ package com.mine.minechat.di
 
 import com.mine.minechat.core.repository.di.repositoryModule
 import com.mine.minechat.core.domain.session.SessionConfigOwner
+import com.mine.minechat.core.model.ThemeColorMode
+import com.mine.minechat.feature.settings.SettingsThemeCreateViewModel
+import com.mine.minechat.feature.settings.SettingsThemeEditViewModel
 import com.mine.minechat.feature.tools.SessionLocalToolsViewModel
 import android.app.Application
 import android.content.Context
@@ -33,7 +36,11 @@ class KoinGraphVerifyTest {
         // internal 类跨模块源级不可见 → 反射取 KClass（lambda 体内现算的类型，图内无定义属正常）
         val chatProgrammaticTurns: KClass<*> = Class.forName("com.mine.minechat.feature.chat.ChatProgrammaticTurns").kotlin
         runtimeGraph().verify(
-            injections = injectedParameters(definition<SessionLocalToolsViewModel>(SessionConfigOwner::class)),
+            injections = injectedParameters(
+                definition<SessionLocalToolsViewModel>(SessionConfigOwner::class),
+                definition<SettingsThemeCreateViewModel>(ThemeColorMode::class),
+                definition<SettingsThemeEditViewModel>(String::class),
+            ),
             extraTypes = listOf(
                 File::class, CoroutineScope::class, Context::class, Application::class, Koin::class,
                 chatProgrammaticTurns,

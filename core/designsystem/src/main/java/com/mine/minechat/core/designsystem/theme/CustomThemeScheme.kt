@@ -140,9 +140,9 @@ private fun ThemeVariant.toVariant(): Variant = when (this) {
     ThemeVariant.Content -> Variant.CONTENT
 }
 
-// 自定义主题一次性生成（草稿态）：色数模式 + 规范 + 风格 + 种子色 + 对比度 + 明暗 → 完整 ColorScheme；
+// 创建自定义主题时生成一套配色：色数模式 + 规范 + 风格 + 种子色 + 对比度 + 明暗 → 完整 ColorScheme；
 // 保存时对明暗各调一次并经 withBakedSchemes 冻结；contrastLevel（-1~+1）全路径生效
-fun generateCustomThemeScheme(
+private fun generateCustomThemeScheme(
     colorMode: ThemeColorMode,
     spec: ThemeSpec,
     variant: ThemeVariant,

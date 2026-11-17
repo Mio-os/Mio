@@ -20,8 +20,8 @@ val ThemeColorMode.availableSpecs: List<ThemeSpec>
 // 生成风格（对应 MCU 的 Variant，仅一色可选；两色/三色路径忽略本字段）
 enum class ThemeVariant { TonalSpot, Vibrant, Expressive, FruitSalad, Rainbow, Monochrome, Neutral, Fidelity, Content }
 
-// 自定义主题：创建/编辑保存时一次性烘焙明暗两套 48 槽色板冻结；渲染端只读冻结产物
-// 种子色与 colorMode/spec/variant/contrastLevel 仅用于编辑页回显与重新烘焙
+// 自定义主题：创建时生成明暗两套 48 槽色板，编辑直接修改已存槽位
+// 种子色、规范、风格和对比度记录初始生成参数
 @Serializable
 data class CustomTheme(
     val id: String = UUID.randomUUID().toString(),

@@ -64,7 +64,9 @@ class UserProfileScreenLayoutTest {
         override suspend fun setColorMode(mode: ColorMode) = Unit
         override suspend fun setThemeId(id: String) = Unit
         override suspend fun setDynamicColor(enabled: Boolean) = Unit
-        override suspend fun setCustomThemes(themes: List<CustomTheme>) = Unit
+        override suspend fun createCustomTheme(theme: CustomTheme) = Unit
+        override suspend fun updateCustomTheme(theme: CustomTheme): Boolean = false
+        override suspend fun deleteCustomTheme(id: String) = Unit
         override suspend fun setMessageAnimation(enabled: Boolean) = Unit
         override suspend fun setGlassBlur(enabled: Boolean) = Unit
         override suspend fun setSidebarMode(mode: SidebarMode) = Unit

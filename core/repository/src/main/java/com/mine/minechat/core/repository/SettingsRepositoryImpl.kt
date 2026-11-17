@@ -55,9 +55,12 @@ class SettingsRepositoryImpl(
         settingsDataStore.setDynamicColor(enabled)
     }
 
-    override suspend fun setCustomThemes(themes: List<CustomTheme>) {
-        settingsDataStore.setCustomThemes(themes)
-    }
+    override suspend fun createCustomTheme(theme: CustomTheme) = settingsDataStore.createCustomTheme(theme)
+
+    override suspend fun updateCustomTheme(theme: CustomTheme): Boolean =
+        settingsDataStore.updateCustomTheme(theme)
+
+    override suspend fun deleteCustomTheme(id: String) = settingsDataStore.deleteCustomTheme(id)
 
     override suspend fun setMessageAnimation(enabled: Boolean) {
         settingsDataStore.setMessageAnimation(enabled)

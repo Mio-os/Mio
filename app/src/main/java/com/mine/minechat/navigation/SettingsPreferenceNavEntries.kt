@@ -13,6 +13,7 @@ import com.mine.minechat.feature.settings.SettingsFontCreateScreen
 import com.mine.minechat.feature.settings.SettingsPreferencesScreen
 import com.mine.minechat.feature.settings.SettingsThemeConfigScreen
 import com.mine.minechat.feature.settings.SettingsThemeCreateScreen
+import com.mine.minechat.feature.settings.SettingsThemeEditScreen
 import com.mine.minechat.feature.settings.navigation.PreferenceChatRoute
 import com.mine.minechat.feature.settings.navigation.PreferenceDebugRoute
 import com.mine.minechat.feature.settings.navigation.PreferenceGeneralRoute
@@ -23,6 +24,7 @@ import com.mine.minechat.feature.settings.navigation.SettingsFontCreateRoute
 import com.mine.minechat.feature.settings.navigation.SettingsPreferencesRoute
 import com.mine.minechat.feature.settings.navigation.SettingsThemeConfigRoute
 import com.mine.minechat.feature.settings.navigation.SettingsThemeCreateRoute
+import com.mine.minechat.feature.settings.navigation.SettingsThemeEditRoute
 
 // 偏好设置域 entry 装配：偏好首页 + 外观/聊天/布局/通用/调试五子页 + 主题与字体配置及新建
 internal fun EntryProviderScope<NavKey>.preferenceEntries(backStack: NavBackStack<NavKey>) {
@@ -59,13 +61,18 @@ internal fun EntryProviderScope<NavKey>.preferenceEntries(backStack: NavBackStac
         SettingsThemeConfigScreen(
             onBack = { backStack.removeLastOrNull() },
             onCreateClick = { mode -> backStack.add(SettingsThemeCreateRoute(colorMode = mode)) },
-            onEditClick = { id -> backStack.add(SettingsThemeCreateRoute(themeId = id)) },
+            onEditClick = { id -> backStack.add(SettingsThemeEditRoute(themeId = id)) },
         )
     }
     entry<SettingsThemeCreateRoute> { key ->
         SettingsThemeCreateScreen(
-            themeId = key.themeId,
             colorMode = key.colorMode,
+            onBack = { backStack.removeLastOrNull() },
+        )
+    }
+    entry<SettingsThemeEditRoute> { key ->
+        SettingsThemeEditScreen(
+            themeId = key.themeId,
             onBack = { backStack.removeLastOrNull() },
         )
     }

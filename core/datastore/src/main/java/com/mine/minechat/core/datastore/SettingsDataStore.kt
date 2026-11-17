@@ -32,9 +32,8 @@ internal val Context.settingsDataStore: DataStore<Preferences> by preferencesDat
 class SettingsDataStore(private val context: Context) {
 
     private val keyColorMode = stringPreferencesKey("color_mode")
-    private val keyThemeId = stringPreferencesKey("theme_id")
     private val keyDynamicColor = booleanPreferencesKey("dynamic_color")
-    private val keyCustomThemes = stringPreferencesKey("custom_themes")
+    private val customThemeStore = CustomThemeStore(context.settingsDataStore)
     private val keyAvatarSurge = booleanPreferencesKey("avatar_surge")
     private val keyMessageAnimation = booleanPreferencesKey("message_animation")
     private val keyScrollBounce = booleanPreferencesKey("scroll_bounce")
@@ -54,7 +53,7 @@ class SettingsDataStore(private val context: Context) {
     // 崩溃兜底调试：常开日志开关（开启后启动即自动录制 logcat，崩溃时自动留档）
     private val keyCrashAutoLog = booleanPreferencesKey("crash_auto_log")
 
-    // 自定义主题列表以 JSON 字符串落盘；ignoreUnknownKeys 兜底字段增删向后兼容
+    // 字体组序列化兼容新增字段
     private val json = Json { ignoreUnknownKeys = true }
 
     // 主题四键 SP 镜像：随 themeSettings 每次发射同步写入
@@ -69,11 +68,9 @@ class SettingsDataStore(private val context: Context) {
             colorMode = prefs[keyColorMode]
                 ?.let { runCatching { ColorMode.valueOf(it) }.getOrNull() }
                 ?: ColorMode.System,
-            themeId = prefs[keyThemeId] ?: ThemeSettings.DEFAULT_THEME_ID,
+            themeId = prefs[themeIdKey] ?: ThemeSettings.DEFAULT_THEME_ID,
             dynamicColor = prefs[keyDynamicColor] ?: false,
-            customThemes = prefs[keyCustomThemes]
-                ?.let { runCatching { json.decodeFromString<List<CustomTheme>>(it) }.getOrNull() }
-                ?: emptyList(),
+            customThemes = runCatching { customThemeStore.read(prefs) }.getOrDefault(emptyList()),
         )
     }.onEach { themeMirror.write(it) }
 
@@ -85,17 +82,18 @@ class SettingsDataStore(private val context: Context) {
     }
 
     suspend fun setThemeId(id: String) {
-        context.settingsDataStore.edit { prefs -> prefs[keyThemeId] = id }
+        context.settingsDataStore.edit { prefs -> prefs[themeIdKey] = id }
     }
 
     suspend fun setDynamicColor(enabled: Boolean) {
         context.settingsDataStore.edit { prefs -> prefs[keyDynamicColor] = enabled }
     }
 
-    // 整体替换自定义主题列表（JSON 落盘）
-    suspend fun setCustomThemes(themes: List<CustomTheme>) {
-        context.settingsDataStore.edit { prefs -> prefs[keyCustomThemes] = json.encodeToString(themes) }
-    }
+    suspend fun createCustomTheme(theme: CustomTheme) = customThemeStore.create(theme)
+
+    suspend fun updateCustomTheme(theme: CustomTheme): Boolean = customThemeStore.update(theme)
+
+    suspend fun deleteCustomTheme(id: String) = customThemeStore.delete(id)
 
     // 特效五键 SP 镜像：随 effectSettings 每次发射同步写入
     private val effectMirror = EffectMirror(context)

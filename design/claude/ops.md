@@ -85,7 +85,7 @@ core/designsystem/src/main/res/     # 模块自有资源（designsystem 内聚�
 - **Baseline Profile（冷启动 AOT，2026-09-21 落地，基建）**：
   - 随包种子规则 = `app/src/main/baseline-prof.txt`（手写通配 HSP 规则，AGP 原生合并：`mergeReleaseArtProfile` → `expandReleaseArtProfileWildcards` 按真实类展开通配 → R8 依 mapping 重写 → 打进 APK `assets/dexopt/baseline.prof`，无需任何插件）。
   - 真机生成器 = `app/baselineprofile/`（`com.android.test` + `androidx.baselineprofile` 插件）——**已激活**（settings 已 `include(":app:baselineprofile")` 且接线进 `:app` 依赖，产物并入 release 合并链）；真机 API 33+ 跑 `:app:baselineprofile:generateReleaseBaselineProfile`，产物与种子文件**取并集**回写；收益验证跑 `StartupBenchmarks`（CompilationMode.None vs Partial 对比）。
-  - `baseline` build type（`app/build.gradle.kts`）：initWith release + minify/shrink 关 + profileable + debug 签名，专供上述生成/基准任务使用，**不出包**。
+  - `baseline` build type（`app/build.gradle.kts`）继承 release。依赖库使用 release 变体。应用开启 profileable，关闭混淆和资源裁剪，使用 debug 签名，专供采集和基准任务使用，**不出包**。
 - **jniLibs 伪装二进制（2026-10-04，WorkEnv M1）**：`app/build.gradle.kts` 的 `packaging { jniLibs { useLegacyPackaging = true } }` 是原生可执行二进制能跑的前提，条款详版 → **§1.5**。
 - 包名统一 `com.mine.minechat`；模块包前缀速查见 `design/claude/architecture.md` §10。
 

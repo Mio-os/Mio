@@ -64,6 +64,7 @@ android {
         // 供 macrobenchmark 采集）+ debug 签名；仅供 app/baselineprofile 生成模块真机采集时使用，不出包
         create("baseline") {
             initWith(getByName("release"))
+            matchingFallbacks += "release"
             isMinifyEnabled = false
             isShrinkResources = false
             isProfileable = true

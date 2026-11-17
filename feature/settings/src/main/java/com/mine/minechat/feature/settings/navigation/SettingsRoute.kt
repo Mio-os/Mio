@@ -45,9 +45,8 @@ data object SettingsFontConfigRoute : NavKey
 @Serializable
 data class SettingsFontCreateRoute(val fontGroupId: String? = null) : NavKey
 
-// 创建/编辑自定义主题；themeId 为 null 表示新建，colorMode 为新建选定的种子色数量
 @Serializable
-data class SettingsThemeCreateRoute(
-    val themeId: String? = null,
-    val colorMode: ThemeColorMode = ThemeColorMode.One,
-) : NavKey
+data class SettingsThemeCreateRoute(val colorMode: ThemeColorMode) : NavKey
+
+@Serializable
+data class SettingsThemeEditRoute(val themeId: String) : NavKey

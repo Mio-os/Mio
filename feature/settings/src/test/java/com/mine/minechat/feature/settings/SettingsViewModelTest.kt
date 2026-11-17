@@ -55,9 +55,14 @@ class SettingsViewModelTest {
         val effect = MutableStateFlow(EffectSettings())
         override val effectSettings: Flow<EffectSettings> get() = effect
         override val preferenceSettings: Flow<PreferenceSettings> = MutableStateFlow(PreferenceSettings())
-        override suspend fun setCustomThemes(themes: List<CustomTheme>) {
-            customThemesCalls += themes
-            theme.value = theme.value.copy(customThemes = themes) // 对齐真仓库：落库后流自动刷新
+        override suspend fun createCustomTheme(theme: CustomTheme): Unit = error("unused")
+        override suspend fun updateCustomTheme(theme: CustomTheme): Boolean = error("unused")
+        override suspend fun deleteCustomTheme(id: String) {
+            val current = theme.value
+            val remaining = current.customThemes.filterNot { it.id == id }
+            val selected = if (current.themeId == id) ThemeSettings.DEFAULT_THEME_ID else current.themeId
+            customThemesCalls += remaining
+            theme.value = current.copy(customThemes = remaining, themeId = selected)
         }
         override suspend fun setThemeId(id: String) {
             themeIdCalls += id
@@ -116,29 +121,6 @@ class SettingsViewModelTest {
     private fun fontGroup(id: String, name: String = id) = CustomFontGroup(id = id, name = name)
 
     @Test
-    fun `保存自定义主题新id追加并自动选中`() = runTest {
-        val repo = FakeSettingsRepository().apply { theme.value = ThemeSettings(customThemes = listOf(theme("t1"))) }
-        val vm = SettingsViewModel(repo)
-        vm.onSaveCustomTheme(theme("t2"))
-        assertEquals(listOf(listOf(theme("t1"), theme("t2"))), repo.customThemesCalls)
-        assertEquals(listOf("t2"), repo.themeIdCalls, "保存后自动选中该主题")
-    }
-
-    @Test
-    fun `保存自定义主题同id原位替换`() = runTest {
-        val repo = FakeSettingsRepository().apply {
-            theme.value = ThemeSettings(customThemes = listOf(theme("t1"), theme("t2")))
-        }
-        val vm = SettingsViewModel(repo)
-        vm.onSaveCustomTheme(theme("t1", "改名"))
-        val saved = repo.customThemesCalls.single()
-        assertEquals(2, saved.size, "替换不加行")
-        assertEquals("改名", saved[0].name)
-        assertEquals("t2", saved[1].id)
-        assertEquals(listOf("t1"), repo.themeIdCalls)
-    }
-
-    @Test
     fun `删除自定义主题非选中只过滤不动选中`() = runTest {
         val repo = FakeSettingsRepository().apply {
             theme.value = ThemeSettings(themeId = "brand", customThemes = listOf(theme("t1"), theme("t2")))
@@ -156,7 +138,7 @@ class SettingsViewModelTest {
         }
         val vm = SettingsViewModel(repo)
         vm.onDeleteCustomTheme(theme("t1"))
-        assertEquals(listOf(ThemeSettings.DEFAULT_THEME_ID), repo.themeIdCalls, "删选中项 → 回退品牌蓝")
+        assertEquals(ThemeSettings.DEFAULT_THEME_ID, repo.theme.value.themeId, "删选中项 → 回退品牌蓝")
     }
 
     @Test

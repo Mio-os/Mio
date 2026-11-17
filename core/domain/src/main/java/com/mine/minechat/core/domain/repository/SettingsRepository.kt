@@ -56,7 +56,9 @@ interface SettingsRepository {
     suspend fun setDynamicColor(enabled: Boolean)
 
     // 整体替换自定义主题列表
-    suspend fun setCustomThemes(themes: List<CustomTheme>)
+    suspend fun createCustomTheme(theme: CustomTheme)
+    suspend fun updateCustomTheme(theme: CustomTheme): Boolean
+    suspend fun deleteCustomTheme(id: String)
 
     // 设置消息生成周期动态动画开关
     suspend fun setMessageAnimation(enabled: Boolean)
