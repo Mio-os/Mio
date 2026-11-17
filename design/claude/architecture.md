@@ -147,6 +147,24 @@ core:designsystem ──→ core:model
 core:model ──→ 无               （纯 Kotlin · java-library，零依赖）
 ```
 
+### 2.3 技术栈与使用边界
+
+模块归属和依赖按 §2.1–§2.2 执行。新增能力先找已有入口，同一业务规则由其所属模块实现。依赖版本查构建源，包名、变体和签名查运维规则。[模块清单](../../settings.gradle.kts) · [版本目录](../../gradle/libs.versions.toml) · [构建与签名](ops.md#2-构建与签名)
+
+| 技术 | 负责的工作 | 调用边界 |
+|---|---|---|
+| Kotlin JVM | 领域模型、契约、状态机与纯计算 | 放入对应纯 JVM 模块。Android 生命周期、存储框架和界面类型留在 Android 适配侧。 |
+| Kotlin Coroutines、Flow | 并发执行、取消、状态投影和事件订阅 | 启动者绑定拥有该工作的作用域。页面收集使用生命周期感知入口。阻塞 I/O 和大文本处理由负责该工作的实现分派到合适的线程。 |
+| Compose、Material 3、Navigation 3 | 原生 UI、页面状态、导航 | Screen 交 UI 事件给 ViewModel 或已装配的端口。主题、公共控件和页面骨架使用 `core:designsystem`。路由由各 feature 声明，`app` 汇总装配。[UI 开发规范](ui-rules.md) |
+| Koin | 实例装配和作用域 | 在现有模块声明依赖和作用域，由 `app` 汇合。构造参数表达实际依赖。组合中的重复行复用已有实例，首屏重依赖按 §3.1 审查。 |
+| Room、DataStore、文件与缓存 | 结构化数据、设置、文件资产与派生物 | 先按 §5.5 判定数据归属，调用仓库契约。更新关系数据的事务由写入方拥有，Compose 只消费结果。 |
+| OkHttp、kotlinx.serialization | HTTP/SSE、流式协议、JSON 映射 | 网络与协议适配归相应实现层。模型流、工具事件与用户界面快照在各自入口解释，页面重入沿用所属任务和状态源。 |
+| `core:renderengine`、jsoup、原生文本布局 | Markdown、公式、富文本解析与展示 | 引擎边界见 §8。聊天渲染层负责解析产物接入、流式半成品和文本交互。缓存键包含输入与造成输出变化的依赖。 |
+| Coil、WebView、A2UI | 图片请求与解码、网页能力、协议卡片 | 图片使用现有 Coil 装配。网页能力走已有浏览器或富内容宿主。A2UI 数据处理和 Compose 展示分别沿 `core:a2ui` 与 `feature:chat` 的现有入口。 |
+
+- 通用库和 Gradle 插件的外部版本写入版本目录。Compose 依赖跟随项目的 BOM，显式版本用于当前已有的系统能力或兼容要求，并在其接入点说明原因。依赖变动一并核对 Kotlin、AGP、KSP、BOM 与消费模块的 SDK 范围。Gradle 由 Wrapper 固定。[Gradle Wrapper](../../gradle/wrapper/gradle-wrapper.properties)
+- 引入第二种能覆盖同一职责的库时，先说明现有入口的能力缺口、新依赖的拥有模块、向外暴露的契约及怎样验证。属于一个功能的适配留在该功能当前边界，共用时遵守模块方向和 UI 组件两次法则。
+
 ---
 
 ## 3. 包结构：`app` + `feature`（前端/presentation）
@@ -193,6 +211,18 @@ feature/<name>/
 在飞生成与各动作各有专类，宿主只做串联（协作类索引，改接线前先看这里）：**内容** `ChatTimelineWriter`、**生命周期** `ChatGenerationLauncher`、**通知（Phase 2）** `ChatGenerationNotifier`、**发送链** `ChatSendCoordinator`（链路时序契约逐字留在该类 KDoc）、**消息级操作** `ChatMessageOps`、**重生成** `ChatRegenerator`、**生成管线** `ChatGenerationRunner`（惰性：首次生成才实例化并解析六件套）、**上下文压缩（阶段 4）** `ChatCompressor`（惰性：首次发送或首次点「立即压缩」才实例化并解析网络三件套）。
 
 ⚠ **装配约束**：宿主在首帧由 Koin 首次求值 ⇒ `providerRepo` / `chatStreamRepo` / `toolCatalog` / `toolDispatcher` / `toolDescriptionRepo` / `promptAssembler` 与生成管线、压缩引擎一律 `Lazy`，否则 `knowledge.db`、嵌入/精排 OkHttp、工具组装、ST 提示词管线全被拉回冷启动首帧（见 `di/ChatModule.kt` 装配注释）。
+
+#### 3.1.1 任务、页面与呈现的生命周期
+
+| 事实 | 所有者 | 页面退出和回来时的处理 |
+|---|---|---|
+| 任务归属、生成内容、工具结果与完成状态 | 执行宿主和会话链路 | 页面重新订阅当前执行状态。任务完成或取消由原执行链处理。 |
+| 当前会话的消息与在飞内容 | 聊天投影 | 综合已有消息和在飞状态生成最新快照。旧订阅收到的结果按原会话和回复身份归位。 |
+| 展开、阅读位置和工具面板的本地交互 | 页面和所属组件 | 按现有路由、保存状态和读位契约恢复。保存的 UI 状态只描述交互。 |
+| 本帧布局、绘制、动画和显示用缓存 | 渲染组件 | 由内容与环境派生。缓存可以重建，入场资格按内容来源决定。 |
+
+- 聊天 `StateFlow` 是当前快照。订阅恢复时允许直接收到最新值和跨越中间快照。需要保留顺序的执行事件由执行链路处理，展示层从当前快照重建画面。[Lifecycle-aware flow collection](https://developer.android.com/topic/libraries/architecture/coroutines)
+- 判断内容是否来自前台实时追加时，从现有会话、回复和内容块身份及观察边界取证。组件重新挂载、读到第一份快照、缓存命中和任务仍在运行分别描述不同事实。渲染准入与恢复表由 UI 规范统一定义。[流式内容来源与恢复](ui-rules.md#391-流式内容来源与恢复)
 
 ---
 
