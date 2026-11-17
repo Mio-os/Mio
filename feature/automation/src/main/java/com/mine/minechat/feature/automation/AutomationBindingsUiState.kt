@@ -2,6 +2,7 @@ package com.mine.minechat.feature.automation
 
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.AutomationTask
+import com.mine.minechat.core.model.FlowGraph
 import com.mine.minechat.core.model.KnowledgeBase
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.RegexGroup
@@ -26,4 +27,6 @@ internal data class AutomationBindingResources(
     val knowledge: List<KnowledgeBase> = emptyList(),
     val images: List<ModelInfo> = emptyList(),
     val workspaces: List<WorkEnv> = emptyList(),
+    val compressModels: List<ModelInfo> = emptyList(),
+    val flows: List<FlowGraph> = emptyList(),
 )

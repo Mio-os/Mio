@@ -6,7 +6,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.CardGroup
+import com.mine.minechat.core.designsystem.component.BindingSection
+import com.mine.minechat.core.designsystem.component.BindingSectionCard
 import com.mine.minechat.core.designsystem.component.CardGroupScope
 import com.mine.minechat.core.designsystem.component.bindingItem
 import com.mine.minechat.core.domain.tool.PermissionEnvironment
@@ -34,17 +35,13 @@ fun SessionToolBindings(
     val imageModels by viewModel.imageModels.collectAsState()
     val environment by viewModel.workspaceEnvironment.collectAsStateWithLifecycle(PermissionEnvironment())
     val storage = environment.storage.takeIf { environment.workspaceId == shown.workenvId }
-    CardGroup(title = { Text(stringResource(R.string.tools_session_binding_calls)) }) {
-        imageBindingItem(shown, imageModels, viewModel::onBindImageModelClick) {
-            stringResource(R.string.tools_session_image_binding_desc)
-        }
+    BindingSectionCard(BindingSection.Calls) {
+        imageBindingItem(shown, imageModels, viewModel::onBindImageModelClick)
         callItems()
     }
-    CardGroup(title = { Text(stringResource(R.string.tools_session_binding_agent)) }) {
+    BindingSectionCard(BindingSection.Agent) {
         agentItems()
-        knowledgeBindingItem(shown, knowledgeBases, viewModel::onBindKnowledgeClick) {
-            stringResource(R.string.tools_session_knowledge_binding_desc)
-        }
+        knowledgeBindingItem(shown, knowledgeBases, viewModel::onBindKnowledgeClick)
         workspaceBindingItem(shown, workEnvs, viewModel::onBindWorkEnvClick) {
             sessionWorkspaceBindingDescription(storage)
         }

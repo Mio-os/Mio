@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.minechat.core.designsystem.component.ConfigurationBinding
 import com.mine.minechat.core.designsystem.component.OptionPickerItem
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -42,7 +43,6 @@ private fun TaskBindingRows(
     onSource: (String) -> Unit,
     onWrite: (KProperty1<SessionConfig, *>, ((SessionConfig) -> SessionConfig)?) -> Unit,
 ) {
-    val values = config.values
     val global = stringResource(R.string.automation_scope_global)
     val none = stringResource(R.string.automation_none_selected)
     val taskLabel = stringResource(R.string.automation_binding_task_source)
@@ -53,42 +53,72 @@ private fun TaskBindingRows(
         AgentConfigScope.GLOBAL -> global
         else -> defaultLabel
     }
-    BindingRows(listOf(
-        BindingField(stringResource(R.string.automation_binding_base), null, setOf(task.configBase.ownerId),
-            listOf(OptionPickerItem("", global)) + state.assistants.map { OptionPickerItem(it.id, it.name) }) {
-            onSource(it)
-        },
-        BindingField(stringResource(R.string.automation_preset_label), label(config.sources[SessionConfig::presetId.name]), setOf(values.presetId),
-            listOf(OptionPickerItem("", none)) + state.presets.map { OptionPickerItem(it.id, it.name) }, property = SessionConfig::presetId) { id ->
-            onWrite(SessionConfig::presetId) { it.copy(presetId = id) }
-        },
-        BindingField(stringResource(R.string.automation_binding_workspace), label(config.sources[SessionConfig::workenvId.name]), setOf(values.workenvId),
-            listOf(OptionPickerItem("", none)) + state.resources.workspaces.map { OptionPickerItem(it.id, it.name) }, property = SessionConfig::workenvId) { id ->
-            onWrite(SessionConfig::workenvId) { it.copy(workenvId = id) }
-        },
-        BindingField(stringResource(R.string.automation_binding_knowledge), label(config.sources[SessionConfig::knowledgeBaseId.name]), setOf(values.knowledgeBaseId),
-            listOf(OptionPickerItem("", none)) + state.resources.knowledge.map { OptionPickerItem(it.id, it.name) }, property = SessionConfig::knowledgeBaseId) { id ->
-            onWrite(SessionConfig::knowledgeBaseId) { it.copy(knowledgeBaseId = id) }
-        },
-        BindingField(stringResource(R.string.automation_binding_image), label(config.sources[SessionConfig::imageModelId.name]), setOf(values.imageModelId),
-            listOf(OptionPickerItem("", none)) + state.resources.images.map { OptionPickerItem(it.id, it.displayName) }, property = SessionConfig::imageModelId) { id ->
-            onWrite(SessionConfig::imageModelId) { it.copy(imageModelId = id) }
-        },
-        BindingField(stringResource(R.string.automation_binding_world_books), label(config.sources[SessionConfig::worldBookGroupIds.name]),
-            values.worldBookGroupIds.toSet(), state.groups.books.map { OptionPickerItem(it.id, it.name) },
-            property = SessionConfig::worldBookGroupIds, onClear = {
-                onWrite(SessionConfig::worldBookGroupIds) { it.copy(worldBookGroupIds = emptyList()) }
-            }) { id ->
-            onWrite(SessionConfig::worldBookGroupIds) { it.copy(worldBookGroupIds = it.worldBookGroupIds.toggleGroupBinding(id)) }
-        },
-        BindingField(stringResource(R.string.automation_binding_regex), label(config.sources[SessionConfig::regexGroupIds.name]),
-            values.regexGroupIds.toSet(), state.groups.regexes.map { OptionPickerItem(it.id, it.name) },
-            property = SessionConfig::regexGroupIds, onClear = {
-                onWrite(SessionConfig::regexGroupIds) { it.copy(regexGroupIds = emptyList()) }
-            }) { id ->
-            onWrite(SessionConfig::regexGroupIds) { it.copy(regexGroupIds = it.regexGroupIds.toggleGroupBinding(id)) }
-        },
-    ), onInherit = { onWrite(it, null) })
+    val source = BindingField(
+        title = stringResource(R.string.automation_binding_base),
+        source = null,
+        selected = setOf(task.configBase.ownerId),
+        options = listOf(OptionPickerItem("", global)) + state.assistants.map { OptionPickerItem(it.id, it.name) },
+        onSelect = onSource,
+    )
+    BindingRows(listOf(source) + taskBindingFields(state, config, none, ::label, onWrite),
+        onInherit = { onWrite(it, null) })
+}
+
+private fun taskBindingFields(
+    state: AutomationBindingsUiState,
+    config: AgentConfigBaseline,
+    none: String,
+    label: (AgentConfigSource?) -> String,
+    onWrite: (KProperty1<SessionConfig, *>, ((SessionConfig) -> SessionConfig)?) -> Unit,
+): List<BindingField> {
+    val values = config.values
+    fun single(
+        binding: ConfigurationBinding,
+        field: KProperty1<SessionConfig, String>,
+        choices: List<OptionPickerItem>,
+        select: (SessionConfig, String) -> SessionConfig,
+    ) = BindingField(
+        title = null,
+        source = label(config.sources[field.name]),
+        selected = setOf(field.get(values)),
+        options = listOf(OptionPickerItem("", none)) + choices,
+        property = field,
+        binding = binding,
+    ) { id -> onWrite(field) { select(it, id) } }
+
+    fun groups(
+        binding: ConfigurationBinding,
+        field: KProperty1<SessionConfig, List<String>>,
+        choices: List<OptionPickerItem>,
+        select: (SessionConfig, List<String>) -> SessionConfig,
+    ) = BindingField(
+        title = null,
+        source = label(config.sources[field.name]),
+        selected = field.get(values).toSet(),
+        options = choices,
+        onClear = { onWrite(field) { select(it, emptyList()) } },
+        property = field,
+        binding = binding,
+    ) { id -> onWrite(field) { select(it, field.get(it).toggleGroupBinding(id)) } }
+
+    return listOf(
+        single(ConfigurationBinding.Preset, SessionConfig::presetId, state.presets.map { OptionPickerItem(it.id, it.name) },
+            { config, id -> config.copy(presetId = id) }),
+        groups(ConfigurationBinding.WorldBook, SessionConfig::worldBookGroupIds, state.groups.books.map { OptionPickerItem(it.id, it.name) },
+            { config, ids -> config.copy(worldBookGroupIds = ids) }),
+        groups(ConfigurationBinding.Regex, SessionConfig::regexGroupIds, state.groups.regexes.map { OptionPickerItem(it.id, it.name) },
+            { config, ids -> config.copy(regexGroupIds = ids) }),
+        single(ConfigurationBinding.ImageModel, SessionConfig::imageModelId, state.resources.images.map { OptionPickerItem(it.id, it.displayName) },
+            { config, id -> config.copy(imageModelId = id) }),
+        single(ConfigurationBinding.CompressModel, SessionConfig::compressModelId, state.resources.compressModels.map { OptionPickerItem(it.id, it.displayName) },
+            { config, id -> config.copy(compressModelId = id) }),
+        single(ConfigurationBinding.Flow, SessionConfig::flowId, state.resources.flows.map { OptionPickerItem(it.id, it.name.ifBlank { it.id }) },
+            { config, id -> config.copy(flowId = id) }),
+        single(ConfigurationBinding.Knowledge, SessionConfig::knowledgeBaseId, state.resources.knowledge.map { OptionPickerItem(it.id, it.name) },
+            { config, id -> config.copy(knowledgeBaseId = id) }),
+        single(ConfigurationBinding.Workspace, SessionConfig::workenvId, state.resources.workspaces.map { OptionPickerItem(it.id, it.name) },
+            { config, id -> config.copy(workenvId = id) }),
+    )
 }
 
 @Preview(showBackground = true)

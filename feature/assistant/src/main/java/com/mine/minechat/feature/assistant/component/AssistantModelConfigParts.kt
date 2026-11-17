@@ -20,39 +20,32 @@ import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.feature.assistant.R
 
-// 模型行菜单态（行内锚定，同一时刻至多一张开）：聊天 / 压缩。
-private enum class ModelMenu { CHAT, COMPRESS }
-
-// 「模型设置」分区：聊天模型 + 压缩模型两行，行内锚定平铺模型菜单（长按当前项 = 解绑，确认弹窗住本件）；
-// 名字由调用方解析（null → 胶囊占位），写口 = onModelSelect / onCompressModelSelect（空串 = 未配置）。
+// 默认聊天模型设置，长按当前模型可发起解绑确认。
 @Composable
 internal fun ModelSettingSection(
     models: List<ModelInfo>,
     modelName: String?,
     currentModelId: String,
-    compressModelName: String?,
-    currentCompressModelId: String,
     onModelSelect: (String) -> Unit,
-    onCompressModelSelect: (String) -> Unit,
 ) {
     // 胶囊走公共件 ModelCapsule
     val noneSelected = stringResource(R.string.assistant_chat_model_none)
-    var menu by remember { mutableStateOf<ModelMenu?>(null) }
+    var menu by remember { mutableStateOf(false) }
     // 待确认解绑目标：长按当前项挂起，确认弹窗盖在菜单上，取消 = 缩回菜单
-    var confirmingClear by remember { mutableStateOf<ModelMenu?>(null) }
+    var confirmingClear by remember { mutableStateOf(false) }
 
     CardGroup(title = { Text(stringResource(R.string.assistant_model_setting_section)) }) {
         item(
-            onClick = { menu = if (menu == ModelMenu.CHAT) null else ModelMenu.CHAT },
+            onClick = { menu = !menu },
             headlineContent = {
                 ModelMenuHeadline(
                     titleRes = R.string.assistant_chat_model,
                     models = models,
                     currentModelId = currentModelId,
-                    expanded = menu == ModelMenu.CHAT,
-                    onSelect = { onModelSelect(it); menu = null },
-                    onDeselect = { confirmingClear = ModelMenu.CHAT },
-                    onDismiss = { menu = null },
+                    expanded = menu,
+                    onSelect = { onModelSelect(it); menu = false },
+                    onDeselect = { confirmingClear = true },
+                    onDismiss = { menu = false },
                 )
             },
             supportingContent = {
@@ -63,40 +56,19 @@ internal fun ModelSettingSection(
                 )
             },
         )
-        item(
-            onClick = { menu = if (menu == ModelMenu.COMPRESS) null else ModelMenu.COMPRESS },
-            headlineContent = {
-                ModelMenuHeadline(
-                    titleRes = R.string.assistant_compress_model,
-                    models = models,
-                    currentModelId = currentCompressModelId,
-                    expanded = menu == ModelMenu.COMPRESS,
-                    onSelect = { onCompressModelSelect(it); menu = null },
-                    onDeselect = { confirmingClear = ModelMenu.COMPRESS },
-                    onDismiss = { menu = null },
-                )
-            },
-            supportingContent = {
-                ModelRowSupport(
-                    descRes = R.string.assistant_compress_model_desc,
-                    capsuleName = compressModelName,
-                    noneSelected = noneSelected,
-                )
-            },
-        )
+
     }
 
-    if (confirmingClear != null) {
+    if (confirmingClear) {
         ConfirmDialog(
             title = stringResource(R.string.assistant_model_deselect),
             message = stringResource(R.string.assistant_model_deselect_confirm),
             confirmLabel = stringResource(R.string.assistant_model_deselect_action),
-            onDismiss = { confirmingClear = null },
+            onDismiss = { confirmingClear = false },
             onConfirm = {
-                val target = confirmingClear
-                confirmingClear = null
-                menu = null
-                if (target == ModelMenu.CHAT) onModelSelect("") else onCompressModelSelect("")
+                confirmingClear = false
+                menu = false
+                onModelSelect("")
             },
         )
     }

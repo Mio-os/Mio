@@ -1,6 +1,8 @@
 package com.mine.minechat.feature.globalconfig
 
 import com.mine.minechat.core.domain.repository.ConfigRepository
+import com.mine.minechat.core.domain.repository.FlowRepository
+import com.mine.minechat.core.model.FlowGraph
 import com.mine.minechat.core.domain.repository.KnowledgeBaseRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
@@ -92,6 +94,13 @@ class GlobalConfigViewModelTest {
         override suspend fun delete(id: String) = Unit
     }
 
+    private val noFlows = object : FlowRepository {
+        override val flows: Flow<List<FlowGraph>> = flowOf(emptyList())
+        override suspend fun getById(id: String): FlowGraph? = null
+        override suspend fun save(graph: FlowGraph) = Unit
+        override suspend fun delete(id: String) = Unit
+    }
+
     private lateinit var config: FakeConfigRepository
     private lateinit var viewModel: GlobalConfigViewModel
 
@@ -107,7 +116,18 @@ class GlobalConfigViewModelTest {
             knowledgeBaseRepository = noKnowledge,
             workEnvRepository = noWorkEnvs,
             modelRepository = noModels,
+            flowRepository = noFlows,
         )
+    }
+
+    @Test
+    fun `选择及清除流程只修改全局流程绑定`() {
+        val original = SessionConfig(chatModelId = "chat", compressModelId = "compress")
+        config.stored.value = original
+        viewModel.onFlowSelect("flow")
+        assertEquals(original.copy(flowId = "flow"), config.stored.value)
+        viewModel.onFlowSelect("")
+        assertEquals(original, config.stored.value)
     }
 
     @AfterEach

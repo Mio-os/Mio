@@ -132,8 +132,8 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(
         AssistantTavernBindingScreen(
             assistantId = key.assistantId,
             fallback = slots.assistant.value,
-            resourceBindings = { assistant, onKnowledgeSelect, onWorkspaceSelect, onImageModelSelect ->
-                AssistantToolBindings(assistant, onKnowledgeSelect, onWorkspaceSelect, onImageModelSelect)
+            resourceBindings = { assistant, onKnowledgeSelect, onWorkspaceSelect, onImageModelSelect, onCompressModelSelect, onFlowSelect ->
+                AssistantToolBindings(assistant, onKnowledgeSelect, onWorkspaceSelect, onImageModelSelect, onCompressModelSelect, onFlowSelect)
             },
             onBack = { backStack.removeLastOrNull() },
         )

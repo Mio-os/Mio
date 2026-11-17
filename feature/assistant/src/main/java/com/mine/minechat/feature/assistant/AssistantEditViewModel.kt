@@ -95,7 +95,6 @@ class AssistantEditViewModel(
     fun onModelSelect(id: String) = update { it.copy(modelId = id) }
 
     // ---- 自动压缩 ----
-    fun onCompressModelSelect(id: String) = update { it.copy(compressModelId = id) }
     fun onCompressKeepPercentChange(value: Int) = update { it.copy(compressKeepPercent = value) }
 
     // 压缩比（折叠区 ÷ 本值 = 摘要目标）。

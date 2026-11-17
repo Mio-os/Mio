@@ -25,11 +25,10 @@ import com.mine.minechat.feature.globalconfig.R
 // 底部页签文案。
 private val GlobalConfigTabs = listOf(
     R.string.global_config_tab_model,
-    R.string.global_config_tab_inject,
-    R.string.global_config_tab_feature,
+    R.string.global_config_tab_binding,
 )
 
-// 全局配置页内容（无状态，只收 state + actions）：三页签 = HorizontalPager 左右翻页，视口高度恒定，各页签独立竖滚。
+// 全局配置页内容（无状态，只收 state + actions）：两页签 = HorizontalPager 左右翻页，视口高度恒定，各页签独立竖滚。
 @Composable
 internal fun GlobalConfigContent(
     state: GlobalConfigUiState,
@@ -41,7 +40,7 @@ internal fun GlobalConfigContent(
         title = stringResource(R.string.global_config_title),
         onBack = onBack,
         tabs = GlobalConfigTabs.map { stringResource(it) },
-        selectedTab = tab,
+        selectedTab = tab.coerceIn(GlobalConfigTabs.indices),
         onTabSelect = { tab = it },
     ) { page ->
         GlobalConfigTabPage(page = page, state = state, actions = actions)
@@ -68,8 +67,7 @@ private fun ColumnScope.GlobalConfigTabPage(
     ) {
         when (page) {
             0 -> GlobalModelTab(state = state, actions = actions)
-            1 -> GlobalInjectTab(state = state, actions = actions)
-            else -> GlobalFeatureTab(state = state, actions = actions)
+            else -> GlobalBindingTab(state = state, actions = actions)
         }
     }
 }

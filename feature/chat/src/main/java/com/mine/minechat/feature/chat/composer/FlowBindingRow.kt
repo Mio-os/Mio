@@ -14,7 +14,8 @@ import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.CardGroupScope
 import com.mine.minechat.core.designsystem.component.OptionPickerItem
 import com.mine.minechat.core.designsystem.component.SingleOptionPickerDialog
-import com.mine.minechat.core.designsystem.component.bindingItem
+import com.mine.minechat.core.designsystem.component.ConfigurationBinding
+import com.mine.minechat.core.designsystem.component.configurationBindingItem
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.FlowGraph
 import com.mine.minechat.feature.chat.R
@@ -27,7 +28,7 @@ internal fun rememberFlowBindingItem(flowId: String, flows: List<FlowGraph>, onS
     }
     if (showPicker) {
         val dismiss = { showPicker = false }
-        val title = stringResource(R.string.chat_config_flow)
+        val title = stringResource(ConfigurationBinding.Flow.title)
         if (flows.isEmpty()) {
             AlertDialog(
                 onDismissRequest = dismiss,
@@ -46,13 +47,11 @@ internal fun rememberFlowBindingItem(flowId: String, flows: List<FlowGraph>, onS
         }
     }
     return {
-        bindingItem(
-            title = { stringResource(R.string.chat_config_flow) },
-            boundName = flowName,
-            noneText = { stringResource(R.string.chat_flow_unbound) },
+        configurationBindingItem(
+            binding = ConfigurationBinding.Flow,
+            value = flowName,
             onClick = { showPicker = true },
-            onLongClick = if (flowId.isNotBlank()) ({ onSelect("") }) else null,
-            description = { stringResource(R.string.chat_config_flow_desc) },
+            onClear = if (flowId.isNotBlank()) ({ onSelect("") }) else null,
         )
     }
 }

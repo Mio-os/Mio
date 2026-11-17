@@ -2,10 +2,11 @@ package com.mine.minechat.feature.tools
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import androidx.compose.material3.Text
-import com.mine.minechat.core.designsystem.component.CardGroup
+import com.mine.minechat.core.designsystem.component.BindingSection
+import com.mine.minechat.core.designsystem.component.BindingSectionCard
+import com.mine.minechat.core.designsystem.component.ConfigurationBinding
 import com.mine.minechat.core.designsystem.component.CardGroupScope
-import com.mine.minechat.core.designsystem.component.bindingItem
+import com.mine.minechat.core.designsystem.component.configurationBindingItem
 import com.mine.minechat.core.model.KnowledgeBase
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.SessionConfig
@@ -21,45 +22,33 @@ internal fun ToolResourceBindingRows(
     onKnowledge: () -> Unit,
     onWorkspace: () -> Unit,
     onImageModel: () -> Unit,
+    callItems: CardGroupScope.() -> Unit,
+    agentItems: CardGroupScope.() -> Unit,
 ) {
-    CardGroup(title = { Text(stringResource(R.string.tools_assistant_image_bind)) }) {
+    BindingSectionCard(BindingSection.Calls) {
         imageBindingItem(config, imageModels, onImageModel)
+        callItems()
     }
-    CardGroup(title = { Text(stringResource(R.string.tools_assistant_knowledge_bind)) }) {
+    BindingSectionCard(BindingSection.Agent) {
+        agentItems()
         knowledgeBindingItem(config, knowledgeBases, onKnowledge)
-    }
-    CardGroup(title = { Text(stringResource(R.string.tools_assistant_workenv_bind)) }) {
         workspaceBindingItem(config, workEnvs, onWorkspace)
     }
 }
 
-internal fun CardGroupScope.imageBindingItem(
-    config: SessionConfig,
-    models: List<ModelInfo>,
-    onClick: () -> Unit,
-    description: (@Composable () -> String)? = null,
-) {
-    bindingItem(
-        title = { stringResource(R.string.tools_assistant_image_bind) },
-        boundName = models.firstOrNull { it.id == config.imageModelId }?.name,
-        noneText = { stringResource(R.string.tools_binding_unset) },
+internal fun CardGroupScope.imageBindingItem(config: SessionConfig, models: List<ModelInfo>, onClick: () -> Unit) {
+    configurationBindingItem(
+        binding = ConfigurationBinding.ImageModel,
+        value = models.firstOrNull { it.id == config.imageModelId }?.name,
         onClick = onClick,
-        description = description,
     )
 }
 
-internal fun CardGroupScope.knowledgeBindingItem(
-    config: SessionConfig,
-    bases: List<KnowledgeBase>,
-    onClick: () -> Unit,
-    description: (@Composable () -> String)? = null,
-) {
-    bindingItem(
-        title = { stringResource(R.string.tools_assistant_knowledge_bind) },
-        boundName = bases.firstOrNull { it.id == config.knowledgeBaseId }?.name,
-        noneText = { stringResource(R.string.tools_binding_unset) },
+internal fun CardGroupScope.knowledgeBindingItem(config: SessionConfig, bases: List<KnowledgeBase>, onClick: () -> Unit) {
+    configurationBindingItem(
+        binding = ConfigurationBinding.Knowledge,
+        value = bases.firstOrNull { it.id == config.knowledgeBaseId }?.name,
         onClick = onClick,
-        description = description,
     )
 }
 
@@ -67,11 +56,11 @@ internal fun CardGroupScope.workspaceBindingItem(
     config: SessionConfig,
     workEnvs: List<WorkEnv>,
     onClick: () -> Unit,
-    description: (@Composable () -> String)? = null,
+    description: @Composable () -> String = { stringResource(ConfigurationBinding.Workspace.description) },
 ) {
-    bindingItem(
-        title = { stringResource(R.string.tools_assistant_workenv_bind) },
-        boundName = workEnvs.firstOrNull { it.id == config.workenvId }?.name,
+    configurationBindingItem(
+        binding = ConfigurationBinding.Workspace,
+        value = workEnvs.firstOrNull { it.id == config.workenvId }?.name,
         noneText = { stringResource(if (config.workenvId.isBlank()) R.string.tools_binding_unset else R.string.tools_workspace_invalid) },
         onClick = onClick,
         description = description,
@@ -80,7 +69,7 @@ internal fun CardGroupScope.workspaceBindingItem(
 
 @Composable
 internal fun sessionWorkspaceBindingDescription(storage: SessionStorageAccess?): String {
-    val description = stringResource(R.string.tools_session_workspace_binding_desc)
+    val description = stringResource(ConfigurationBinding.Workspace.description)
     val status = when (storage) {
         SessionStorageAccess.SHARED -> R.string.tools_session_workspace_storage_shared
         SessionStorageAccess.SHARED_UNAVAILABLE -> R.string.tools_session_workspace_storage_unavailable

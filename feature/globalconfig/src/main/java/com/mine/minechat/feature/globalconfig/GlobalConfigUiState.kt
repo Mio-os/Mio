@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.globalconfig
 
+import com.mine.minechat.core.model.FlowGraph
 import com.mine.minechat.core.model.KnowledgeBase
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.ModelType
@@ -20,6 +21,7 @@ data class GlobalConfigUiState(
     val knowledgeBases: List<KnowledgeBase> = emptyList(),
     val workEnvs: List<WorkEnv> = emptyList(),
     val models: List<ModelInfo> = emptyList(),
+    val flows: List<FlowGraph> = emptyList(),
 ) {
     // 压缩模型候选（只留 CHAT）。
     val chatModels: List<ModelInfo> get() = models.chatSelectable()

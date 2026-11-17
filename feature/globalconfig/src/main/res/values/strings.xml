@@ -27,8 +27,7 @@
 
     <!-- 底部页签（SegmentTabRow，2026-10-27 分类改版） -->
     <string name="global_config_tab_model">模型配置</string>
-    <string name="global_config_tab_inject">注入绑定</string>
-    <string name="global_config_tab_feature">功能绑定</string>
+    <string name="global_config_tab_binding">绑定</string>
 
     <!-- 分区小标题（CardGroup title） -->
     <string name="global_config_section_model_select">模型选择</string>

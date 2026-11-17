@@ -1071,13 +1071,13 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
 │       ├── src/main/
 │       │   ├── java/com/mine/minechat/feature/globalconfig/
-│       │   │   ├── GlobalConfigUiState.kt · 页面状态：全局种子 SessionConfig + 六类候选清单（预设/全局世界书/全局正则/知识库/工作区/模型）+ 名字读时解析（查不到 = 未绑定/未选择；chatModels 走 chatSelectable、imageModels 只留 IMAGE；**v2：memoryAuto/memoryModelName 已随三级闸门与全局沉淀模型退役——启停 = 任务 Switch、模型 = 任务三件套**）
+│       │   │   ├── GlobalConfigUiState.kt · 全局配置和各类候选资产，含流程图。
 │       │   │   ├── GlobalConfigViewModel.kt · 七流三段 combine → uiState（WhileSubscribed 5s）；写口一律 copy 单键经 ConfigRepository.updateGlobal（**v2：onMemoryAutoChange/onMemoryModelSelect 两写口已退役**）（同值早退由仓库兜；世界书/正则写 listOf(id)、解绑写空列表；**onCompressModeSelect 存储派生**：切手动=触发档归零、切自动=关着落默认档 75、已开着保持原档；采样两写口已随键退役 #70 D11）；**onResetToFactory 已撤**（2026-10-27 用户令：种子即出厂默认，无重置语义）
 │       │   │   ├── GlobalConfigScreen.kt · 页面薄壳（koinViewModel + 弹层开启态）
 │       │   │   ├── component/
 │       │   │   │   ├── GlobalConfigActions.kt · 弹层枚举（**9 项**：预设/世界书/正则/知识库/工作环境 + 压缩三弹层；**模型三项已随 2026-11-11 统一平铺菜单退役**——模型行行内锚定不进页级弹层态；采样两弹层已退役 #70 D11；**MemoryModel 弹层已随 v2 退役**）+ 动作集合（openPicker / write*；全字段默认空实现供 @Preview 与单测构造）
-│       │   │   │   ├── GlobalConfigContent.kt · 页面内容（2026-10-27 用户令改**真·左右翻页器**：套 SettingsTabsPage（页签形态恒为 Pager，2026-10-31 起无开关）——HorizontalPager 横拖跟手/点药丸动画翻页/视口恒定不再收放，三页签〔模型配置/注入绑定/功能绑定〕各自独立竖滚〔weight(1f) + verticalScroll + segmentTabClearance 底距避让〕；**页首说明行已撤**〔2026-10-27 用户令「这些提示全都不要」〕；本页无多行输入框故过 Pager 手势红线；顶栏右上无动作；@Preview）
-│       │   │   │   ├── GlobalConfigSections.kt · 【2026-11-13 三行模型菜单改 toggle + AppPopover 收口】三个页签体（无状态；**说明文字一律不加**〔2026-10-27 用户令「这些提示全都不要」，模型行副标题除外=助手同款第 2 项〕）：①模型配置〔模型选择：三行助手「模型设置」同款〔标题+副标题+ModelCapsule 气泡〕：聊天/压缩/生图——**2026-11-11 三行各行内锚定 ModelSelectMenu**〔菜单态 = 私有 ModelMenu 枚举住本件，长按当前项 = 解绑写空串〕+ 上下文压缩分区〔压缩方式枚举居首(存储派生不新增键)/触发比例(手动下停用)/保留比例，值胶囊无说明〕——模型参数温度/Top-p 分区已随采样归模型级退役（#70 D11）〕②注入绑定〔提示词注入分区：注入方式/预设/世界书/正则四行=助手「Tavern 绑定」同款——标题+WideCapsule 宽胶囊+长按解绑〕③功能绑定〔功能绑定分区(2026-10-27 用户令补分区标题)：知识库/工作环境两行同款胶囊+长按解绑〕（**v2：「记忆」分区整体退役——自动记忆开关与沉淀模型归宿自动化页任务**）
+│       │   │   │   ├── GlobalConfigContent.kt · 全局模型配置和绑定两个页签，共用设置骨架并各自滚动。
+│       │   │   │   ├── GlobalConfigSections.kt · 全局聊天模型、压缩参数及三个资源绑定分区。
 │       │   │   │   ├── GlobalConfigPickerHosts.kt · 9 类弹层唯一挂载点（预设/世界书/正则/知识库/工作环境绑定壳 + 压缩三弹层 = 方式 SingleOptionPickerDialog + 触发/保留两滚轮〔档位走公共件 CompressWheels〕；MemoryModel 弹层已随 v2 退役；**模型壳已随 2026-11-11 统一平铺菜单退役**——模型选择在 GlobalConfigSections 行内锚定；采样滚轮已随采样归模型级退役 #70 D11）
 │       │   │   │   └── GlobalConfigChoiceDialogs.kt · 单选/多选弹层（列表 heightIn 360dp、空态 EmptyStateHint；多选在弹层内是草稿，确定才整组回写且按候选顺序）
 │       │   │   ├── navigation/GlobalConfigRoute.kt · GlobalConfigRoute（@Serializable data object NavKey，无参数）
@@ -2418,6 +2418,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── WideCapsule.kt     · 宽胶囊（单行文本，null 显 noneText 占位次色；surfaceContainerHigh 底 + 圆形胶囊）——**2026-10-26 由 feature/assistant 上提**（两次法则：助手绑定页 + 聊天配置弹窗「注入」页两处消费）
 │           │   │   ├── ValuePill.kt       · 值胶囊（固定高 32dp / 左右 12dp 内衬的圆形小气泡，单行值文字；尺寸 = `Dimens.valuePill*`）——**设置类行尾「当前值」唯一件**（助手模型配置页 + 偏好外观页 + 全局配置页三处同件同尺寸；两处私有副本已并）
 │           │   │   ├── BindingBubble.kt · 独立绑定卡和组内绑定行，支持宽胶囊及可选副标题。
+│           │   │   ├── ConfigurationBinding.kt · 四层绑定页共用分区、资源标题与副标题，以及资源选择行。
 │           │   │   ├── SingleOptionPickerDialog.kt · 共用的单选与多选选项弹层。
 │           │   │   ├── CompressWheels.kt     · 上下文压缩两把滚轮（触发/保留比例）的**档位表与换算**（纯函数 object：triggerEntries/Index/Value + keepEntries/Index/Value，数字一律取 core:model 常量；**表内无「关闭」档**——2026-10-27「手动/自动」枚举上线后关自动的语义由方式枚举承担，OFF/脏值经 triggerIndex 落首档防越界；两次法则：助手「上下文压缩」+ 全局配置「上下文压缩」两分区共用，原助手私有档位表退役）
 │           │   │   ├── CompressParamsDialog.kt · 上下文压缩弹窗（两必填数字框：**压缩比** / 保留比例，两框都合法才回传；文案槽 CompressDialogLabels，可选「立即压缩」支）——**聊天配置区专用**（全局配置页 2026-10-27 改独立分区滚轮后退出消费）
@@ -2523,7 +2524,8 @@ MineChat/  (D:\Mine\MineChat)
 │           │           └── Ic_Workenv_Shell.kt       · 工作环境·Shell（自绘终端：fill 圆角框挖孔 + stroke「>_」提示符圆头〔描边先例 Ic_Chat_Tool〕；源 design/SVG/workenv_shell.svg；feature/chat ShellApprovalDialog 标题行 leading + AppIcons.Workenv_Shell）
 │           ├── res/drawable-nodpi/bg_noise_soft.png · 128×128 灰度高斯噪点平铺贴图（μ=128 softlight 中性、σ≈18，Python+Pillow 生成 seed 固定）——MineSolid 风格磨砂颗粒的唯一纹理源，模块自有 res 规矩见 design/claude/ops.md §1.1
 │           ├── res/font/jetbrains_mono.ttf · 等宽代码字体（预设「等宽」字体组英文槽）
-│           └── res/values/strings.xml · 组件字符串（预设主题名×2 · 预设字体名×3 · 模型元数据×9（含 model_tag_context_window `%1$dK`） · 滑动操作×2 · 模型选择×2 · 通用 more · 通用 删除/取消（ConfirmDeleteDialog / CreateImportDialog / TextInputDialog 等公共弹窗按钮）· settings_back · 提示条 详情/收起/已固定/固定动作×4；沉淀 run 行 3 条已随 MemoryRunList 退役删除 2026-11-09）
+│           ├── res/values/configuration_bindings.xml · 各配置层共用的绑定分区、行标题和用途说明。
+│           └── res/values/strings.xml · 公共组件文案。
 │       ├── src/test/java/com/mine/minechat/core/designsystem/theme/
 │       │   ├── TextColorsTest.kt · 文字角色派生契约 5 例（纯 JVM）：Brand/Claude 明暗四套映射直通 · tertiary 高对比原值直通/低对比钳 ≥3:1 · disabled=onSurface@38%（alpha 按 Color 8bit 量化容差 1/255）
 │       │   └── style/

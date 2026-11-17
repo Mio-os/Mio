@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AutomationRepository
+import com.mine.minechat.core.domain.repository.FlowRepository
 import com.mine.minechat.core.domain.repository.KnowledgeBaseRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
@@ -15,6 +16,7 @@ import com.mine.minechat.core.model.AgentConfigScope
 import com.mine.minechat.core.model.AgentConfigSource
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.SessionConfig
+import com.mine.minechat.core.model.chatSelectable
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -34,16 +36,23 @@ class AutomationBindingsViewModel(
     knowledge: KnowledgeBaseRepository,
     models: ModelRepository,
     workspaces: WorkEnvRepository,
+    flows: FlowRepository,
 ) : ViewModel() {
     private val assistants = assistants.assistants
     private val presets = presets.presets
-    private val knowledge = knowledge.knowledgeBases
-    private val images = models.models.map { list -> list.filter { it.type == ModelType.IMAGE } }
-    private val workspaces = workspaces.workEnvs
+    private val resources = combine(knowledge.knowledgeBases, models.models, workspaces.workEnvs, flows.flows) {
+        bases, candidates, environments, graphs ->
+        AutomationBindingResources(
+            knowledge = bases,
+            images = candidates.filter { it.type == ModelType.IMAGE },
+            workspaces = environments,
+            compressModels = candidates.chatSelectable(),
+            flows = graphs,
+        )
+    }
 
     internal fun state(id: String) = combine(
-        observe(id), assistants, presets, groups(id), combine(knowledge, images, workspaces, ::AutomationBindingResources),
-        ::AutomationBindingsUiState,
+        observe(id), assistants, presets, groups(id), resources, ::AutomationBindingsUiState,
     )
 
     private fun observe(id: String) = automation.tasks.map { it.firstOrNull { task -> task.id == id } }.distinctUntilChanged()

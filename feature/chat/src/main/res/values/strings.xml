@@ -51,10 +51,6 @@
     <string name="chat_inject_section_binding">当前绑定</string>
     <string name="chat_inject_section_factory">助手出厂绑定</string>
     <string name="chat_inject_mode">注入方式</string>
-    <string name="chat_binding_prompt_section">提示词注入分区</string>
-    <string name="chat_binding_preset_description">格式化注入请求</string>
-    <string name="chat_binding_worldbook_description">以内容匹配动态注入</string>
-    <string name="chat_binding_regex_description">修改显示和注入字符逻辑</string>
     <string name="chat_inject_preset">预设</string>
     <string name="chat_inject_mode_pick">选择注入方式</string>
     <string name="chat_inject_preset_pick">选择预设</string>
@@ -90,7 +86,6 @@
     <string name="chat_config_section_params">参数</string>
     <string name="chat_config_compress_model">压缩模型</string>
     <string name="chat_config_compress_model_unset">未选择</string>
-    <string name="chat_config_compress_model_desc">单独配置的模型，未选择则压缩不可用</string>
     <string name="chat_config_dialog_done">完成</string>
     <string name="chat_config_dialog_cancel">取消</string>
     <string name="chat_config_tools_local">本地工具</string>
@@ -178,7 +173,6 @@
     <string name="chat_runmode_free">自由模式</string>
     <string name="chat_runmode_flow">流程模式</string>
     <string name="chat_config_flow">流程图</string>
-    <string name="chat_config_flow_desc">切到流程模式时运行此流程</string>
     <string name="chat_flow_unbound">未绑定</string>
     <string name="chat_flow_dangling">流程图已被删除</string>
     <string name="chat_flow_cancel">取消</string>

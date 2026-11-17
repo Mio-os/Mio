@@ -51,10 +51,7 @@ fun AssistantModelConfigScreen(
                 models = chatModels,
                 modelName = resolveModelName(models, a.modelId),
                 currentModelId = a.modelId,
-                compressModelName = compressModelName,
-                currentCompressModelId = compressModelId,
                 onModelSelect = viewModel::onModelSelect,
-                onCompressModelSelect = viewModel::onCompressModelSelect,
             )
 
             // ── 上下文压缩分区──

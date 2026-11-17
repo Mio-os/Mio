@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="binding_section_prompt">提示词注入分区</string>
+    <string name="binding_section_calls">调用绑定</string>
+    <string name="binding_section_agent">Agent</string>
+    <string name="binding_none">未绑定</string>
+    <string name="binding_unavailable">已绑定的资源不可用</string>
+    <string name="binding_preset">预设</string>
+    <string name="binding_preset_description">格式化注入请求</string>
+    <string name="binding_world_book">世界书</string>
+    <string name="binding_world_book_description">以内容匹配动态注入</string>
+    <string name="binding_regex">正则</string>
+    <string name="binding_regex_description">修改显示和注入字符逻辑</string>
+    <string name="binding_image_model">生图模型</string>
+    <string name="binding_image_model_description">生成图片时使用此模型</string>
+    <string name="binding_compress_model">压缩模型</string>
+    <string name="binding_compress_model_description">单独配置的模型，未选择则压缩不可用</string>
+    <string name="binding_flow">流程图</string>
+    <string name="binding_flow_description">切到流程模式时运行此流程</string>
+    <string name="binding_knowledge">知识库</string>
+    <string name="binding_knowledge_description">检索资料时搜索此知识库</string>
+    <string name="binding_workspace">工作区</string>
+    <string name="binding_workspace_description">为 Agent 提供可访问的文件和工作目录</string>
+</resources>

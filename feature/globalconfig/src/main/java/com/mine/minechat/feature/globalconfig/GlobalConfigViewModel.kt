@@ -3,6 +3,7 @@ package com.mine.minechat.feature.globalconfig
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.ConfigRepository
+import com.mine.minechat.core.domain.repository.FlowRepository
 import com.mine.minechat.core.domain.repository.KnowledgeBaseRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
@@ -32,6 +33,7 @@ class GlobalConfigViewModel(
     knowledgeBaseRepository: KnowledgeBaseRepository,
     workEnvRepository: WorkEnvRepository,
     modelRepository: ModelRepository,
+    flowRepository: FlowRepository,
 ) : ViewModel() {
 
     val uiState: StateFlow<GlobalConfigUiState> = combine(
@@ -44,7 +46,8 @@ class GlobalConfigViewModel(
             Triple(worldBooks, regexScripts, knowledgeBases)
         },
         combine(workEnvRepository.workEnvs, modelRepository.models, ::Pair),
-    ) { (config, presets), (worldBooks, regexScripts, knowledgeBases), (workEnvs, models) ->
+        flowRepository.flows,
+    ) { (config, presets), (worldBooks, regexScripts, knowledgeBases), (workEnvs, models), flows ->
         GlobalConfigUiState(
             config = config,
             presets = presets,
@@ -53,6 +56,7 @@ class GlobalConfigViewModel(
             knowledgeBases = knowledgeBases,
             workEnvs = workEnvs,
             models = models,
+            flows = flows,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -101,6 +105,8 @@ class GlobalConfigViewModel(
     fun onWorkEnvSelect(id: String) = write { it.copy(workenvId = id) }
 
     fun onImageModelSelect(id: String) = write { it.copy(imageModelId = id) }
+
+    fun onFlowSelect(id: String) = write { it.copy(flowId = id) }
 
     private fun write(transform: (SessionConfig) -> SessionConfig) {
         viewModelScope.launch { configRepository.updateGlobal(transform) }

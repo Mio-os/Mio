@@ -1,6 +1,5 @@
 package com.mine.minechat.feature.chat.composer
 
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,8 +12,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
-import com.mine.minechat.core.designsystem.component.CardGroup
-import com.mine.minechat.core.designsystem.component.bindingItem
+import com.mine.minechat.core.designsystem.component.BindingSection
+import com.mine.minechat.core.designsystem.component.BindingSectionCard
+import com.mine.minechat.core.designsystem.component.ConfigurationBinding
+import com.mine.minechat.core.designsystem.component.configurationBindingItem
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.BUILTIN_PRESET_ID
@@ -41,7 +42,6 @@ internal fun InjectDetailBody(
     var picker by remember { mutableStateOf<InjectPickerKind?>(null) }
 
     val untitled = stringResource(R.string.chat_prompt_mode_preset_untitled)
-    val unbound = stringResource(R.string.chat_inject_unbound)
 
     // 预设永远有一份：空绑定 = 库里那条内置「默认预设」（BUILTIN 种子行，不可删）
     val presetId = config?.presetId?.takeIf { it.isNotBlank() } ?: BUILTIN_PRESET_ID
@@ -56,29 +56,23 @@ internal fun InjectDetailBody(
         regexScripts.firstOrNull { it.id == id }?.name?.ifBlank { untitled } ?: id
     }.ifEmpty { null }
 
-    CardGroup(title = { Text(stringResource(R.string.chat_binding_prompt_section)) }) {
-        bindingItem(
-            title = { stringResource(R.string.chat_inject_preset) },
-            description = { stringResource(R.string.chat_binding_preset_description) },
-            noneText = { unbound },
-            boundName = presetLabel,
+    BindingSectionCard(BindingSection.Prompt) {
+        configurationBindingItem(
+            binding = ConfigurationBinding.Preset,
+            value = presetLabel,
             onClick = { picker = InjectPickerKind.Preset },
         )
-        bindingItem(
-            title = { stringResource(R.string.chat_inject_worldbook) },
-            description = { stringResource(R.string.chat_binding_worldbook_description) },
-            boundName = bookLabel,
-            noneText = { unbound },
+        configurationBindingItem(
+            binding = ConfigurationBinding.WorldBook,
+            value = bookLabel,
             onClick = { picker = InjectPickerKind.WorldBook },
-            onLongClick = if (bookIds.isNotEmpty()) onClearWorldBook else null,
+            onClear = if (bookIds.isNotEmpty()) onClearWorldBook else null,
         )
-        bindingItem(
-            title = { stringResource(R.string.chat_inject_regex) },
-            description = { stringResource(R.string.chat_binding_regex_description) },
-            boundName = regexLabel,
-            noneText = { unbound },
+        configurationBindingItem(
+            binding = ConfigurationBinding.Regex,
+            value = regexLabel,
             onClick = { picker = InjectPickerKind.Regex },
-            onLongClick = if (regexIds.isNotEmpty()) onClearRegex else null,
+            onClear = if (regexIds.isNotEmpty()) onClearRegex else null,
         )
     }
 

@@ -6,12 +6,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.minechat.core.designsystem.component.ConfigurationBinding
+import com.mine.minechat.core.designsystem.component.OptionPickerItem
+import com.mine.minechat.core.designsystem.component.rememberConfigurationBindingPicker
+import com.mine.minechat.core.designsystem.component.rememberConfigurationModelBinding
+import com.mine.minechat.core.domain.repository.FlowRepository
 import com.mine.minechat.core.domain.repository.KnowledgeBaseRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.WorkEnvRepository
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.SessionConfig
+import com.mine.minechat.core.model.chatSelectable
 import com.mine.minechat.feature.tools.component.ImageModelBindDialog
 import com.mine.minechat.feature.tools.component.KnowledgeBindDialog
 import com.mine.minechat.feature.tools.component.WorkEnvBindDialog
@@ -25,22 +31,32 @@ fun AssistantToolBindings(
     onKnowledgeSelect: (String) -> Unit,
     onWorkspaceSelect: (String) -> Unit,
     onImageModelSelect: (String) -> Unit,
+    onCompressModelSelect: (String) -> Unit,
+    onFlowSelect: (String) -> Unit,
 ) {
     val knowledgeRepo: KnowledgeBaseRepository = koinInject()
     val workEnvRepo: WorkEnvRepository = koinInject()
     val modelRepo: ModelRepository = koinInject()
+    val flowRepo: FlowRepository = koinInject()
     val workEnvFlow = remember(workEnvRepo) { workEnvRepo.workEnvs }
     val knowledgeBases by knowledgeRepo.knowledgeBases.collectAsStateWithLifecycle(emptyList())
     val workEnvs by workEnvFlow.collectAsStateWithLifecycle(emptyList())
     val models by modelRepo.models.collectAsStateWithLifecycle(emptyList())
+    val flows by flowRepo.flows.collectAsStateWithLifecycle(emptyList())
     val imageModels = remember(models) { models.filter { it.type == ModelType.IMAGE } }
     var picker by remember(assistant?.id) { mutableStateOf<AssistantBindingPicker?>(null) }
     val config = assistant?.let(SessionConfig::of) ?: SessionConfig()
+    val compress = rememberConfigurationModelBinding(ConfigurationBinding.CompressModel, config.compressModelId,
+        models.chatSelectable(), onCompressModelSelect)
+    val flow = rememberConfigurationBindingPicker(ConfigurationBinding.Flow, config.flowId,
+        flows.map { OptionPickerItem(it.id, it.name.ifBlank { it.id }) }, onFlowSelect)
     ToolResourceBindingRows(
         config, knowledgeBases, workEnvs, imageModels,
         onKnowledge = { picker = AssistantBindingPicker.Knowledge },
         onWorkspace = { picker = AssistantBindingPicker.Workspace },
         onImageModel = { picker = AssistantBindingPicker.ImageModel },
+        callItems = compress,
+        agentItems = flow,
     )
     if (assistant == null) return
     val dismiss = { picker = null }
