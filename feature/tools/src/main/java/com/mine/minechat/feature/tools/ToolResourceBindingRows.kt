@@ -2,7 +2,10 @@ package com.mine.minechat.feature.tools
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import com.mine.minechat.core.designsystem.component.BindingBubble
+import androidx.compose.material3.Text
+import com.mine.minechat.core.designsystem.component.CardGroup
+import com.mine.minechat.core.designsystem.component.CardGroupScope
+import com.mine.minechat.core.designsystem.component.bindingItem
 import com.mine.minechat.core.model.KnowledgeBase
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.SessionConfig
@@ -18,23 +21,40 @@ internal fun ToolResourceBindingRows(
     onWorkspace: () -> Unit,
     onImageModel: () -> Unit,
 ) {
-    val unbound = stringResource(R.string.tools_binding_unset)
-    BindingBubble(
-        title = stringResource(R.string.tools_assistant_image_bind),
-        boundName = imageModels.firstOrNull { it.id == config.imageModelId }?.name,
-        noneText = unbound,
-        onClick = onImageModel,
+    CardGroup(title = { Text(stringResource(R.string.tools_assistant_image_bind)) }) {
+        imageBindingItem(config, imageModels, onImageModel)
+    }
+    CardGroup(title = { Text(stringResource(R.string.tools_assistant_knowledge_bind)) }) {
+        knowledgeBindingItem(config, knowledgeBases, onKnowledge)
+    }
+    CardGroup(title = { Text(stringResource(R.string.tools_assistant_workenv_bind)) }) {
+        workspaceBindingItem(config, workEnvs, onWorkspace)
+    }
+}
+
+internal fun CardGroupScope.imageBindingItem(config: SessionConfig, models: List<ModelInfo>, onClick: () -> Unit) {
+    bindingItem(
+        title = { stringResource(R.string.tools_assistant_image_bind) },
+        boundName = models.firstOrNull { it.id == config.imageModelId }?.name,
+        noneText = { stringResource(R.string.tools_binding_unset) },
+        onClick = onClick,
     )
-    BindingBubble(
-        title = stringResource(R.string.tools_assistant_knowledge_bind),
-        boundName = knowledgeBases.firstOrNull { it.id == config.knowledgeBaseId }?.name,
-        noneText = unbound,
-        onClick = onKnowledge,
+}
+
+internal fun CardGroupScope.knowledgeBindingItem(config: SessionConfig, bases: List<KnowledgeBase>, onClick: () -> Unit) {
+    bindingItem(
+        title = { stringResource(R.string.tools_assistant_knowledge_bind) },
+        boundName = bases.firstOrNull { it.id == config.knowledgeBaseId }?.name,
+        noneText = { stringResource(R.string.tools_binding_unset) },
+        onClick = onClick,
     )
-    BindingBubble(
-        title = stringResource(R.string.tools_assistant_workenv_bind),
+}
+
+internal fun CardGroupScope.workspaceBindingItem(config: SessionConfig, workEnvs: List<WorkEnv>, onClick: () -> Unit) {
+    bindingItem(
+        title = { stringResource(R.string.tools_assistant_workenv_bind) },
         boundName = workEnvs.firstOrNull { it.id == config.workenvId }?.name,
-        noneText = if (config.workenvId.isBlank()) unbound else stringResource(R.string.tools_workspace_invalid),
-        onClick = onWorkspace,
+        noneText = { stringResource(if (config.workenvId.isBlank()) R.string.tools_binding_unset else R.string.tools_workspace_invalid) },
+        onClick = onClick,
     )
 }

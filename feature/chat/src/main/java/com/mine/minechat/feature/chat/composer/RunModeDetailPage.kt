@@ -23,49 +23,23 @@ import com.mine.minechat.core.designsystem.component.BindingBubble
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
-import com.mine.minechat.core.model.FlowGraph
 import com.mine.minechat.core.model.RunMode
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.chat.R
 
-// 执行模式详情页的两个弹窗（模式二选一 / 流程图选择）。
-private enum class RunPickerKind { Mode, Flow }
-
-// 执行模式页内容体（配置盒「执行模式」整页路由的正文）：执行模式（自由/流程，显式切换不从绑定推导）+
-// 流程图（软引用，长按解绑）。FLOW 已接入（FlowTurnPort 装配进内核分派层），按绑定流程图逐步执行。
+// 执行模式由用户显式选择，流程图在绑定页管理。
 @Composable
-internal fun RunModeDetailBody(
-    config: SessionConfig?,
-    flows: List<FlowGraph>,
-    onSelectMode: (RunMode) -> Unit,
-    onSelectFlow: (String) -> Unit,
-    onClearFlow: () -> Unit,
-) {
-    var picker by remember { mutableStateOf<RunPickerKind?>(null) }
-
+internal fun RunModeDetailBody(config: SessionConfig?, onSelectMode: (RunMode) -> Unit) {
+    var showPicker by remember { mutableStateOf(false) }
     val mode = config?.runMode ?: RunMode.DEFAULT
-    val unbound = stringResource(R.string.chat_flow_unbound)
-    val flowId = config?.flowId?.takeIf { it.isNotBlank() }
-    val flowLabel = flowId?.let { id ->
-        flows.firstOrNull { it.id == id }?.name?.ifBlank { id }
-            ?: stringResource(R.string.chat_flow_dangling)
-    }
-
     Column(modifier = Modifier.fillMaxWidth()) {
         BindingBubble(
             title = stringResource(R.string.chat_config_runmode),
-            noneText = unbound,
+            noneText = stringResource(R.string.chat_flow_unbound),
             boundName = stringResource(
                 if (mode == RunMode.FLOW) R.string.chat_runmode_flow else R.string.chat_runmode_free,
             ),
-            onClick = { picker = RunPickerKind.Mode },
-        )
-        BindingBubble(
-            title = stringResource(R.string.chat_config_flow),
-            boundName = flowLabel ?: unbound,
-            noneText = unbound,
-            onClick = { picker = RunPickerKind.Flow },
-            onLongClick = if (flowId != null) onClearFlow else null,
+            onClick = { showPicker = true },
         )
         Text(
             text = stringResource(R.string.chat_runmode_m0_hint),
@@ -74,19 +48,12 @@ internal fun RunModeDetailBody(
             modifier = Modifier.fillMaxWidth(),
         )
     }
-
-    when (picker) {
-        RunPickerKind.Mode -> RunModePickerDialog(
+    if (showPicker) {
+        RunModePickerDialog(
             current = mode,
-            onSelect = { onSelectMode(it); picker = null },
-            onDismiss = { picker = null },
+            onSelect = { onSelectMode(it); showPicker = false },
+            onDismiss = { showPicker = false },
         )
-        RunPickerKind.Flow -> FlowPickerDialog(
-            flows = flows,
-            onSelect = { onSelectFlow(it); picker = null },
-            onDismiss = { picker = null },
-        )
-        null -> Unit
     }
 }
 
@@ -108,32 +75,6 @@ private fun RunModePickerDialog(current: RunMode, onSelect: (RunMode) -> Unit, o
                     selected = current == RunMode.FLOW,
                     onClick = { onSelect(RunMode.FLOW) },
                 )
-            }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.chat_flow_cancel)) } },
-    )
-}
-
-@Composable
-private fun FlowPickerDialog(flows: List<FlowGraph>, onSelect: (String) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.chat_config_flow)) },
-        text = {
-            if (flows.isEmpty()) {
-                Text(stringResource(R.string.chat_flow_empty_hint), style = MaterialTheme.typography.bodySmall)
-            } else {
-                Column {
-                    flows.forEach { flow ->
-                        PickerRow(
-                            label = flow.name.ifBlank { flow.id },
-                            selected = false,
-                            onClick = { onSelect(flow.id) },
-                        )
-                        HorizontalDivider()
-                    }
-                }
             }
         },
         confirmButton = {},
@@ -164,10 +105,7 @@ private fun RunModeDetailBodyPreview() {
     MineChatTheme {
         RunModeDetailBody(
             config = SessionConfig(runMode = RunMode.FLOW, flowId = "f1"),
-            flows = listOf(FlowGraph(id = "f1", name = "资料整理")),
             onSelectMode = {},
-            onSelectFlow = {},
-            onClearFlow = {},
         )
     }
 }

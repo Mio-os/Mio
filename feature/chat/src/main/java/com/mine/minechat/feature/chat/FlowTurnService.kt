@@ -51,7 +51,7 @@ internal class FlowTurnService(
         val assistant = resolution.assistant
         val config = resolution.config
         if (config.flowId.isBlank()) {
-            return listener.onTurnFailed("流程模式未绑定流程图——请在配置区「执行模式」里选择一张图")
+            return listener.onTurnFailed("流程模式未绑定流程图，请在「绑定 → Agent」选择。")
         }
         val graph = flowRepo.getById(config.flowId)
             ?: return listener.onTurnFailed("流程图已被删除或不可读（${config.flowId}）")

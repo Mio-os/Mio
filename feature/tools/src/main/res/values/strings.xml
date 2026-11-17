@@ -76,6 +76,8 @@
     <string name="tools_assistant_workenv_bind_cancel">取消</string>
 
     <!-- 生图模型绑定 -->
+    <string name="tools_session_binding_calls">调用绑定</string>
+    <string name="tools_session_binding_agent">Agent</string>
     <string name="tools_binding_unset">未绑定</string>
     <string name="tools_assistant_image_bind">绑定生图模型</string>
     <string name="tools_assistant_image_bind_none">不绑定</string>

@@ -3,12 +3,14 @@ package com.mine.minechat.core.designsystem.component
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 
 // 绑定气泡：一条绑定 = 一个独立分区气泡（分区小标题 + 卡内标题行 + 绑定名宽胶囊）。
 // 点整行 = 打开选择弹层；长按 = 解绑（只在已绑定时挂）；noneText 为未绑定占位文字
@@ -22,13 +24,31 @@ fun BindingBubble(
     onLongClick: (() -> Unit)? = null,
 ) {
     CardGroup(modifier = modifier, title = { Text(title) }) {
-        item(
-            onClick = onClick,
-            onLongClick = onLongClick,
-            headlineContent = { Text(title) },
-            supportingContent = { WideCapsule(text = boundName, noneText = noneText) },
-        )
+        bindingItem({ title }, boundName, { noneText }, onClick, onLongClick)
     }
+}
+
+fun CardGroupScope.bindingItem(
+    title: @Composable () -> String,
+    boundName: String?,
+    noneText: @Composable () -> String,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    description: (@Composable () -> String)? = null,
+) {
+    item(
+        onClick = onClick,
+        onLongClick = onLongClick,
+        headlineContent = { Text(title()) },
+        supportingContent = {
+            if (description != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+                    Text(description(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.textColors.secondary)
+                    WideCapsule(text = boundName, noneText = noneText())
+                }
+            } else WideCapsule(text = boundName, noneText = noneText())
+        },
+    )
 }
 
 @Preview(showBackground = true, widthDp = 400)

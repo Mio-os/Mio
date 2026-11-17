@@ -51,6 +51,10 @@
     <string name="chat_inject_section_binding">当前绑定</string>
     <string name="chat_inject_section_factory">助手出厂绑定</string>
     <string name="chat_inject_mode">注入方式</string>
+    <string name="chat_binding_prompt_section">提示词注入分区</string>
+    <string name="chat_binding_preset_description">格式化注入请求</string>
+    <string name="chat_binding_worldbook_description">以内容匹配动态注入</string>
+    <string name="chat_binding_regex_description">修改显示和注入字符逻辑</string>
     <string name="chat_inject_preset">预设</string>
     <string name="chat_inject_mode_pick">选择注入方式</string>
     <string name="chat_inject_preset_pick">选择预设</string>
@@ -82,7 +86,6 @@
     <string name="chat_tool_approval_session">会话 %1$s · %2$s</string>
     <string name="chat_config_thinking_off">关闭</string>
     <!-- 压缩详情页（#70 R2：压缩模型 + 压缩比/保留比例 + 手动压缩同页） -->
-    <string name="chat_config_section_model">模型</string>
     <string name="chat_config_section_params">参数</string>
     <string name="chat_config_compress_model">压缩模型</string>
     <string name="chat_config_compress_model_unset">未选择</string>
@@ -122,7 +125,7 @@
     <string name="chat_config_compress_keep_label">保留比例</string>
     <string name="chat_config_compress_field_required">必填，请输入整数</string>
     <string name="chat_config_compress_field_out_of_range">需在 %1$d–%2$d 之间</string>
-    <string name="chat_config_compress_model_required">先配置压缩模型</string>
+    <string name="chat_config_compress_model_required">请先在「绑定 → 调用绑定」选择压缩模型</string>
     <string name="chat_config_compress_now">立即压缩</string>
 
     <!-- 配置区·记忆（#55：tile 点击跳 SessionMemoryRoute 全屏页，sheet 版已退役；页面文案在 feature:memory） -->
@@ -178,7 +181,7 @@
     <string name="chat_flow_dangling">流程图已被删除</string>
     <string name="chat_flow_cancel">取消</string>
     <string name="chat_flow_empty_hint">还没有流程图——先到 设置 › 功能配置 › 流程图 创建一张</string>
-    <string name="chat_runmode_m0_hint">流程模式按绑定的流程图逐步执行。长按流程图可解绑。</string>
+    <string name="chat_runmode_m0_hint">流程模式使用「绑定 → Agent」中选择的流程图。</string>
 
     <!-- 上下文压缩·摘要卡（阶段 4；只读渲染，写操作二期） -->
     <string name="chat_summary_title">上下文摘要</string>

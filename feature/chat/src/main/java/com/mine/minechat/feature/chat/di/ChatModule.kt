@@ -21,6 +21,8 @@ import com.mine.minechat.feature.chat.AutomationDeliverWiring
 import com.mine.minechat.feature.chat.SessionDeletion
 import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.DisplayRegexSlowListStore
+import com.mine.minechat.feature.chat.message.parts.richtext.FinalMarkdownCache
+import com.mine.minechat.feature.chat.message.parts.richtext.FinalMarkdownDiskStore
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentHost
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import com.mine.minechat.feature.chat.background.BackgroundCenterViewModel
@@ -169,14 +171,8 @@ val chatModule = module {
     single { RichContentHost(get()) }
     // 富内容装载期预恢复：磁盘快照态先于组合回填协调器 + 视口位图预解码；开关全关时读一次偏好即退出。
     single { RichContentPreheat(get(), get()) }
-    single {
-        val context: Context = get()
-        com.mine.minechat.feature.chat.message.parts.richtext.FinalMarkdownCache(
-            com.mine.minechat.feature.chat.message.parts.richtext.FinalMarkdownDiskStore(
-                File(context.cacheDir, "final_markdown"),
-            ),
-        )
-    }
+    single { FinalMarkdownDiskStore(File(get<Context>().cacheDir, "final_markdown")) }
+    single { FinalMarkdownCache(get()) }
     // speech 传 Lazy：VM 构造不再解析 SpeechService（它摸 cacheDir + DataStore）
     viewModel { com.mine.minechat.feature.chat.composer.ChatPermissionsViewModel(get()) }
     viewModel { ChatViewModel(get(), speech = lazy { get() }, profiles = get()) }

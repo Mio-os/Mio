@@ -13,6 +13,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.component.AppPopover
 import com.mine.minechat.core.designsystem.component.CardGroup
+import com.mine.minechat.core.designsystem.component.CardGroupScope
 import com.mine.minechat.core.designsystem.component.ModelCapsule
 import com.mine.minechat.core.designsystem.component.ModelSelectMenu
 import com.mine.minechat.core.designsystem.theme.Dimens
@@ -23,10 +24,10 @@ import com.mine.minechat.feature.chat.R
 
 // 与全局配置模型行同构：公共设置卡 + 主副标题 + 模型宽胶囊；整行打开模型菜单。
 @Composable
-internal fun CompressModelRow(modelId: String, models: List<ModelInfo>, onSelect: (String) -> Unit) {
+internal fun rememberCompressModelItem(modelId: String, models: List<ModelInfo>, onSelect: (String) -> Unit): CardGroupScope.() -> Unit {
     var expanded by remember { mutableStateOf(false) }
     val modelName = models.firstOrNull { it.id == modelId }?.displayName
-    CardGroup(title = { Text(stringResource(R.string.chat_config_section_model)) }) {
+    return {
         item(
             onClick = { expanded = !expanded },
             headlineContent = {
@@ -59,5 +60,8 @@ internal fun CompressModelRow(modelId: String, models: List<ModelInfo>, onSelect
 @Preview(showBackground = true, widthDp = 400)
 @Composable
 private fun CompressModelRowPreview() {
-    MineChatTheme { CompressModelRow("", emptyList(), {}) }
+    MineChatTheme {
+        val modelItem = rememberCompressModelItem("", emptyList()) {}
+        CardGroup(content = modelItem)
+    }
 }

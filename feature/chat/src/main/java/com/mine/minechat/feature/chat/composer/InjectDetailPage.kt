@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.chat.composer
 
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,7 +13,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
-import com.mine.minechat.core.designsystem.component.BindingBubble
+import com.mine.minechat.core.designsystem.component.CardGroup
+import com.mine.minechat.core.designsystem.component.bindingItem
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.BUILTIN_PRESET_ID
@@ -22,7 +24,7 @@ import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.core.model.WorldBook
 import com.mine.minechat.feature.chat.R
 
-// 注入页内容体（配置盒「绑定」整页路由的正文）：预设/世界书/正则三条绑定各占一个 BindingBubble 分区气泡。
+// 会话绑定页的提示词注入分区。
 // 数据和写入按配置路由中的会话确定。
 @Composable
 internal fun InjectDetailBody(
@@ -54,24 +56,27 @@ internal fun InjectDetailBody(
         regexScripts.firstOrNull { it.id == id }?.name?.ifBlank { untitled } ?: id
     }.ifEmpty { null }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        BindingBubble(
-            title = stringResource(R.string.chat_inject_preset),
-            noneText = unbound,
+    CardGroup(title = { Text(stringResource(R.string.chat_binding_prompt_section)) }) {
+        bindingItem(
+            title = { stringResource(R.string.chat_inject_preset) },
+            description = { stringResource(R.string.chat_binding_preset_description) },
+            noneText = { unbound },
             boundName = presetLabel,
             onClick = { picker = InjectPickerKind.Preset },
         )
-        BindingBubble(
-            title = stringResource(R.string.chat_inject_worldbook),
+        bindingItem(
+            title = { stringResource(R.string.chat_inject_worldbook) },
+            description = { stringResource(R.string.chat_binding_worldbook_description) },
             boundName = bookLabel,
-            noneText = unbound,
+            noneText = { unbound },
             onClick = { picker = InjectPickerKind.WorldBook },
             onLongClick = if (bookIds.isNotEmpty()) onClearWorldBook else null,
         )
-        BindingBubble(
-            title = stringResource(R.string.chat_inject_regex),
+        bindingItem(
+            title = { stringResource(R.string.chat_inject_regex) },
+            description = { stringResource(R.string.chat_binding_regex_description) },
             boundName = regexLabel,
-            noneText = unbound,
+            noneText = { unbound },
             onClick = { picker = InjectPickerKind.Regex },
             onLongClick = if (regexIds.isNotEmpty()) onClearRegex else null,
         )

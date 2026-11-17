@@ -2,6 +2,7 @@ package com.mine.minechat.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import com.mine.minechat.core.designsystem.component.CardGroupScope
 import com.mine.minechat.core.domain.session.SessionConfigOwner
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.tools.SessionLocalToolsBody
@@ -22,9 +23,13 @@ internal fun rememberSessionToolsSlot(owner: SessionConfigOwner): @Composable (I
 }
 
 @Composable
-internal fun rememberSessionResourceBindingsSlot(owner: SessionConfigOwner): @Composable (SessionConfig?) -> Unit {
+internal fun rememberSessionResourceBindingsSlot(
+    owner: SessionConfigOwner,
+): @Composable (SessionConfig?, CardGroupScope.() -> Unit, CardGroupScope.() -> Unit) -> Unit {
     val local: SessionLocalToolsViewModel = koinViewModel(parameters = { parametersOf(owner) })
     return remember(local) {
-        { config -> SessionToolBindings(viewModel = local, fallbackConfig = config) }
+        { config, calls, agent ->
+            SessionToolBindings(viewModel = local, fallbackConfig = config, callItems = calls, agentItems = agent)
+        }
     }
 }

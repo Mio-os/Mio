@@ -32,7 +32,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── TextEditorRoute.kt · **通用文本编辑路由**（输入框放大 → 全屏编辑器）：只带可序列化 `sessionId`，真实 `EditorSource` 住 `EditorSessionRegistry`
 │           │   ├── EditorRouteFactory.kt · 跳转入口 `EditorSessionRegistry.editorRouteFor()`：注册源 + 返路由 key，把「生成 id + register」收在一处防漏步
 │           │   ├── EditorSessionNavDecorator.kt · **编辑会话清理装饰器**：用 `NavEntryDecorator.onPop` —— 触发条件 = 已离 Composition **且** 已不在 backStack（宿主被遮挡不清，真正 Pop 才清）；编辑器 Entry → `remove(sessionId)`，宿主 Entry → `removeByHost`
-│           │   ├── SessionToolsSlot.kt · 以配置路由的会话归属装配工具组开关与资源绑定正文。
+│           │   ├── SessionToolsSlot.kt · 按会话路由装配工具开关与资源绑定分区，并接入聊天配置行。
 │           │   ├── NavContentKeys.kt · chat↔home 转场键定义与载体分流（2026-10-23 自 AppNavHost 拆出守 300 硬门）：ChatContentKey/HomeContentKey = 空壳 NavEntry 借库自己的 contentKey 缺省表达式（公式再改自动跟走，2026-10-14 事故防复发）+ homePopTo 判定（命中 HomePop 镜像载体否则 Pop + 哨兵日志）
 │           │   ├── DetailSnapshotSlots.kt · 详情首帧快照，以及新建自动化工具子页持有的草稿引用。
 │           │   ├── ProviderNavEntries.kt · 提供商家族 entry 装配（列表 → 详情 → 模型编辑；自 SettingsNavEntries 拆出守 300 硬门，2026-11-10）：onProviderClick/onModelClick 带整对象、先写槽再 push，entry 读槽送 fallback（首帧即终态）
@@ -208,7 +208,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ComposerBindings.kt · 输入栏接线数据包（回调/状态聚合）：附件/草稿/取消/思考档位/模型 chip（chatModels+currentModelId+onModelSelect）/sessionId/整页路由四路（onOpenSessionConfig 携点击瞬间生效快照——配置子页首帧兜底）+ 会话记忆（onOpenSessionMemory）/语音（子代理导航已迁顶栏链 #70 R2；压缩回调链已迁 SessionConfigScreen 直连宿主；模型管理尾行已随菜单改版删除）；**LocalComposerGlass**（ComposerGlass = hazeState；ChatScaffoldContent 注入、输入区悬浮卡消费；玻璃偏好走 LocalSurfaceEngine 不在此包）
 │   │       │   │   ├── ContextRing.kt       · 胶囊外沿上下文环（2026-10-25 自发送按钮迁出）：ContextRingData（输入/输出/窗口）+ contextRingSweep 角度夹取（合计 ≥100% 先保输入、输出吃剩余）+ ContextRingState/rememberContextRingState（两扫角 Animatable，值只在 draw 阶段读 ⇒ 扫弧只重绘）+ drawPillContextRing（在 1dp 缝正中按周长填「已用」段，无轨道、12 点起顺时针、平头；null = 不画）+ pillRingStrip（比例→体育场形周长分段：顶边右半/右半圆/底边/左半圆/顶边左半，inline 回调零分配，契约测试入口）
 │   │       │   │   ├── SessionConfigViewModel.kt · 提供绑定与流程候选，按指定会话归属写入模式、绑定及压缩参数。
-│   │       │   │   ├── RunModeDetailPage.kt · 执行模式页内容体（整页化：RunModeDetailBody——执行模式双档弹窗 + 流程图选择弹窗〔空候选引导去设置〕；死引用标「流程图已被删除」可见；长按解绑；宿主 = SessionConfigScreen）
+│   │       │   │   ├── RunModeDetailPage.kt · 会话执行模式选择及流程图绑定入口说明。
 │   │       │   │   ├── ComposerTaskBar.kt · 会话任务小块横排、互斥展开及读状态接线
 │   │       │   │   ├── QueueDetails.kt · 待发送和已确认插话的正文、附件摘要与现有操作
 │   │       │   │   ├── TodoDetails.kt · 清单条目、进度与优先级标记
@@ -217,10 +217,11 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ComposerPillButton.kt · 胶囊单击附件、双击 Home、长按录音；录音时仅画响度短柱，平时画白线与生成描边。
 │   │       │   │   ├── ComposerPillWaveform.kt · 录音时采样七段实时响度，绘制居中白色圆角短柱；新样本从右进入，静音显示七个圆点。
 │   │       │   │   ├── ComposerDimens.kt   · 输入栏共享尺寸（internal object ComposerDimens：barMargin = 12dp（一值管输入气泡离屏左右/离底 + 胶囊底距 + 按钮行内距 + 键盘跟随坡长）/ buttonSize / pillWidth / cardCorner + cardBottomGap（输入区悬浮卡圆角与底距，两侧边距同走 barMargin））
-│   │       │   │   ├── CompressDetailPage.kt · 上下文压缩配置正文与参数校验：模型卡和参数区分组，合法且保存流确认当前参数才允许执行。
-│   │       │   │   ├── CompressModelRow.kt · 全局配置同款压缩模型卡：主副标题、ModelCapsule 占位与行内模型菜单。
+│   │       │   │   ├── CompressDetailPage.kt · 会话压缩参数校验与手动压缩，保存流确认后才能执行。
+│   │       │   │   ├── CompressModelRow.kt · 调用绑定中的压缩模型行，显示模型胶囊和选择菜单。
+│   │       │   │   ├── FlowBindingRow.kt · Agent 分区的流程图选择、解绑与失效引用显示。
 │   │       │   │   ├── InjectPickerDialogs.kt · 注入页选择弹层（`InjectPickerKind` 四值：注入方式 / 预设 / 世界书 / 正则；限高内滚 + `EntityOptionRow` 点行即选；从 InjectDetailPage 拆出守 300 行硬门）；2026-10-26：弹层本体上提公共件 `SingleOptionPickerDialog`（聊天注入页 + 全局配置页共用），本文件只把会话候选拼成 `OptionPickerItem`
-│   │       │   │   ├── InjectDetailPage.kt · 注入页内容体（2026-11-05 整页化：InjectDetailBody，**与助手 Tavern 绑定页同构**）：四个独立分区气泡（公共 `BindingBubble`：注入方式 / 预设 / 世界书 / 正则）；点行弹选择、无绑定的世界书·正则长按解绑；**无「助手绑定页」入口**、**页内零说明文案**；宿主 = SessionConfigScreen
+│   │       │   │   ├── InjectDetailPage.kt · 提示词注入分区，展示预设、世界书和正则副标题及绑定选择。
 │   │       │   │   └── SendStopIcon.kt     · 发送↔停止图标切换（箭头↔方块，双 Animatable alpha/rotation 旋转交叉淡入淡出，350ms）
 │   │       │   ├── attachments/     · 附件（导入 + 输入区 chip）
 │   │       │   │   ├── AttachmentFiles.kt · 附件导入、相机落盘、内容寻址与待发文件清理。选取时预读显示元数据。
@@ -667,9 +668,9 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── AssistantLocalToolsViewModel.kt · 读写助手默认常驻工具组。
 │           │   ├── SessionLocalToolsViewModel.kt · 按路由归属读写工具组与资源绑定，处理工作区目录和项目来源。
 │           │   ├── SessionToolsBodies.kt · 会话工具配置正文，仅渲染共享工具开关。
-│           │   ├── SessionToolBindings.kt · 会话资源绑定、工作目录和项目来源正文。
+│           │   ├── SessionToolBindings.kt · 组合调用绑定与 Agent 资源行，接入工作目录和项目来源。
 │           │   ├── AssistantToolBindings.kt · 助手的默认资源绑定正文。
-│           │   ├── ToolResourceBindingRows.kt · 会话和助手共用的生图模型、知识库和工作区绑定气泡。
+│           │   ├── ToolResourceBindingRows.kt · 会话与助手共用生图模型、知识库、工作区绑定行。
 │           │   ├── TaskToolsBody.kt · 自动化任务工具开关正文，写入当前任务工具组。
 │           │   ├── LocalToolSection.kt · 本地工具目录与配置共用分区，Auto use 按 Mobile use、Browser use 排列。
 │           │   ├── ToolToggleSections.kt · 三个工具配置入口共用的纯开关正文。
@@ -2425,7 +2426,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── SheetDetailSection.kt · 详情页分区（小标题 + 右动作 + surfaceBright 圆角卡；**2026-11-05 SheetDetailPage 退役后仍存**——netcapture 请求/响应头分区与会话配置压缩页消费）
 │           │   │   ├── WideCapsule.kt     · 宽胶囊（单行文本，null 显 noneText 占位次色；surfaceContainerHigh 底 + 圆形胶囊）——**2026-10-26 由 feature/assistant 上提**（两次法则：助手绑定页 + 聊天配置弹窗「注入」页两处消费）
 │           │   │   ├── ValuePill.kt       · 值胶囊（固定高 32dp / 左右 12dp 内衬的圆形小气泡，单行值文字；尺寸 = `Dimens.valuePill*`）——**设置类行尾「当前值」唯一件**（助手模型配置页 + 偏好外观页 + 全局配置页三处同件同尺寸；两处私有副本已并）
-│           │   │   ├── BindingBubble.kt    · 绑定气泡（分区标题独立卡 + 卡内标题行 + 宽胶囊；`onLongClick` 非空才挂长按 = 已绑定时长按解绑）——助手 Tavern 绑定页 / 聊天注入页 / 全局配置页三处同件（原两份私有副本已并）
+│           │   │   ├── BindingBubble.kt · 独立绑定卡和组内绑定行，支持宽胶囊及可选副标题。
 │           │   │   ├── SingleOptionPickerDialog.kt · 共用的单选与多选选项弹层。
 │           │   │   ├── CompressWheels.kt     · 上下文压缩两把滚轮（触发/保留比例）的**档位表与换算**（纯函数 object：triggerEntries/Index/Value + keepEntries/Index/Value，数字一律取 core:model 常量；**表内无「关闭」档**——2026-10-27「手动/自动」枚举上线后关自动的语义由方式枚举承担，OFF/脏值经 triggerIndex 落首档防越界；两次法则：助手「上下文压缩」+ 全局配置「上下文压缩」两分区共用，原助手私有档位表退役）
 │           │   │   ├── CompressParamsDialog.kt · 上下文压缩弹窗（两必填数字框：**压缩比** / 保留比例，两框都合法才回传；文案槽 CompressDialogLabels，可选「立即压缩」支）——**聊天配置区专用**（全局配置页 2026-10-27 改独立分区滚轮后退出消费）

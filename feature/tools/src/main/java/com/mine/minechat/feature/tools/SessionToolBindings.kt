@@ -5,8 +5,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
-import com.mine.minechat.core.designsystem.component.BindingBubble
 import com.mine.minechat.core.designsystem.component.CardGroup
+import com.mine.minechat.core.designsystem.component.CardGroupScope
+import com.mine.minechat.core.designsystem.component.bindingItem
 import com.mine.minechat.core.model.KnowledgeBase
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.SessionConfig
@@ -21,30 +22,30 @@ import com.mine.minechat.feature.tools.component.WorkspaceSourcesDialog
 fun SessionToolBindings(
     viewModel: SessionLocalToolsViewModel,
     fallbackConfig: SessionConfig?,
+    callItems: CardGroupScope.() -> Unit,
+    agentItems: CardGroupScope.() -> Unit,
 ) {
     val config by viewModel.config.collectAsState()
     val shown = config ?: fallbackConfig ?: SessionConfig()
     val knowledgeBases by viewModel.knowledgeBases.collectAsState()
     val workEnvs by viewModel.workEnvs.collectAsState()
     val imageModels by viewModel.imageModels.collectAsState()
-    ToolResourceBindingRows(
-        config = shown,
-        knowledgeBases = knowledgeBases,
-        workEnvs = workEnvs,
-        imageModels = imageModels,
-        onKnowledge = viewModel::onBindKnowledgeClick,
-        onWorkspace = viewModel::onBindWorkEnvClick,
-        onImageModel = viewModel::onBindImageModelClick,
-    )
-    if (workEnvs.any { it.id == shown.workenvId }) {
-        BindingBubble(
-            title = stringResource(R.string.tools_workspace_directory),
-            boundName = shown.workspaceCwd,
-            noneText = "",
-            onClick = viewModel::openWorkDirectory,
-        )
-        if (shown.workspaceContext) {
-            CardGroup {
+    CardGroup(title = { Text(stringResource(R.string.tools_session_binding_calls)) }) {
+        imageBindingItem(shown, imageModels, viewModel::onBindImageModelClick)
+        callItems()
+    }
+    CardGroup(title = { Text(stringResource(R.string.tools_session_binding_agent)) }) {
+        agentItems()
+        knowledgeBindingItem(shown, knowledgeBases, viewModel::onBindKnowledgeClick)
+        workspaceBindingItem(shown, workEnvs, viewModel::onBindWorkEnvClick)
+        if (workEnvs.any { it.id == shown.workenvId }) {
+            bindingItem(
+                title = { stringResource(R.string.tools_workspace_directory) },
+                boundName = shown.workspaceCwd,
+                noneText = { "" },
+                onClick = viewModel::openWorkDirectory,
+            )
+            if (shown.workspaceContext) {
                 item(
                     headlineContent = { Text(stringResource(R.string.tools_workspace_sources)) },
                     onClick = viewModel::openWorkspaceSources,

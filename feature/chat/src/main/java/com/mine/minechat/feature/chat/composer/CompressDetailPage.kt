@@ -1,9 +1,5 @@
 package com.mine.minechat.feature.chat.composer
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -19,7 +15,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.SheetDetailSection
-import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.COMPRESS_KEEP_PERCENT_MAX
@@ -28,37 +23,15 @@ import com.mine.minechat.core.model.COMPRESS_RATIO_MAX
 import com.mine.minechat.core.model.COMPRESS_RATIO_MIN
 import com.mine.minechat.core.model.DEFAULT_COMPRESS_KEEP_PERCENT
 import com.mine.minechat.core.model.DEFAULT_COMPRESS_RATIO
-import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.feature.chat.R
 
 // 取值范围口径在 core:model（各配置面共用同一常量，不得自写数字）
 private val CompressRatioRange = COMPRESS_RATIO_MIN..COMPRESS_RATIO_MAX
 private val CompressKeepRange = COMPRESS_KEEP_PERCENT_MIN..COMPRESS_KEEP_PERCENT_MAX
 
-// 「上下文压缩」页内容体（配置盒「压缩」整页路由的正文）：压缩模型行（锚定菜单，长按当前项解绑）+
-// 压缩比 / 保留比例（两框都合法才回传）+ 手动压缩（模型未配时禁用并出提示）。
+// 会话压缩页负责压缩参数和手动压缩。
 @Composable
 internal fun CompressDetailBody(
-    compressModelId: String,
-    compressModels: List<ModelInfo>,
-    ratio: Int,
-    keepPercent: Int,
-    modelReady: Boolean,
-    onCompressModelChange: (String) -> Unit,
-    onParamsChange: (ratio: Int, keepPercent: Int) -> Unit,
-    onCompressNow: () -> Unit,
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
-    ) {
-        CompressModelRow(compressModelId, compressModels, onCompressModelChange)
-        CompressParameters(ratio, keepPercent, modelReady, onParamsChange, onCompressNow)
-    }
-}
-
-@Composable
-private fun CompressParameters(
     ratio: Int,
     keepPercent: Int,
     modelReady: Boolean,
@@ -68,7 +41,6 @@ private fun CompressParameters(
     var ratioText by remember(ratio) { mutableStateOf(ratio.toString()) }
     var keepText by remember(keepPercent) { mutableStateOf(keepPercent.toString()) }
     val rangeError = stringResource(R.string.chat_config_compress_field_out_of_range)
-    // 分区二：压缩参数（压缩比 / 保留比例）+ 手动压缩
     SheetDetailSection(title = stringResource(R.string.chat_config_section_params)) {
         EditorTextField(
             label = stringResource(R.string.chat_config_compress_ratio_label),
@@ -125,14 +97,9 @@ private fun commitCompress(ratioText: String, keepText: String, onParamsChange: 
 private fun CompressDetailBodyPreview() {
     MineChatTheme {
         CompressDetailBody(
-            compressModelId = "m-1",
-            compressModels = listOf(
-                ModelInfo(id = "m-1", wireId = "deepseek-chat", name = "DeepSeek Chat", providerId = "p-1"),
-            ),
             ratio = DEFAULT_COMPRESS_RATIO,
             keepPercent = DEFAULT_COMPRESS_KEEP_PERCENT,
             modelReady = true,
-            onCompressModelChange = {},
             onParamsChange = { _, _ -> },
             onCompressNow = {},
         )

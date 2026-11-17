@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.AppSnackbarType
+import com.mine.minechat.core.designsystem.component.CardGroupScope
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
 import com.mine.minechat.core.domain.repository.ModelRepository
@@ -19,6 +20,8 @@ import com.mine.minechat.feature.chat.composer.CompressDetailBody
 import com.mine.minechat.feature.chat.composer.InjectDetailBody
 import com.mine.minechat.feature.chat.composer.SessionConfigViewModel
 import com.mine.minechat.feature.chat.composer.RunModeDetailBody
+import com.mine.minechat.feature.chat.composer.rememberCompressModelItem
+import com.mine.minechat.feature.chat.composer.rememberFlowBindingItem
 import com.mine.minechat.feature.chat.composer.ToolsDetailBody
 import com.mine.minechat.feature.chat.navigation.SessionConfigTarget
 import com.mine.minechat.feature.chat.navigation.SessionConfigRoute
@@ -34,7 +37,7 @@ fun SessionConfigScreen(
     toolsContent: @Composable (Int, SessionConfig?) -> Unit,
     fallbackConfig: SessionConfig? = null,
     onBack: () -> Unit,
-    resourceBindings: @Composable (SessionConfig?) -> Unit = {},
+    resourceBindings: @Composable (SessionConfig?, CardGroupScope.() -> Unit, CardGroupScope.() -> Unit) -> Unit,
 ) {
     when (route.target) {
         SessionConfigTarget.Tools -> ToolsPageHost(toolsContent, fallbackConfig, onBack)
@@ -62,7 +65,7 @@ private fun InjectPageHost(
     owner: SessionConfigOwner,
     fallbackConfig: SessionConfig?,
     onBack: () -> Unit,
-    resourceBindings: @Composable (SessionConfig?) -> Unit,
+    resourceBindings: @Composable (SessionConfig?, CardGroupScope.() -> Unit, CardGroupScope.() -> Unit) -> Unit,
 ) {
     val vm: SessionConfigViewModel = koinViewModel()
     val config = rememberSessionConfig(owner)
@@ -70,9 +73,15 @@ private fun InjectPageHost(
     val bookOptions = remember(owner.assistantId) { vm.worldBooks(owner.assistantId) }
     val books by bookOptions.collectAsStateWithLifecycle(initialValue = emptyList())
     val regexes by vm.regexScripts.collectAsStateWithLifecycle()
+    val shown = config ?: fallbackConfig
+    val flows by vm.flows.collectAsStateWithLifecycle()
+    val modelRepo: ModelRepository = koinInject()
+    val models by modelRepo.models.collectAsStateWithLifecycle(
+        initialValue = remember(modelRepo) { modelRepo.modelsSnapshot() },
+    )
     SettingsPage(title = stringResource(R.string.chat_config_binding), onBack = onBack) {
         InjectDetailBody(
-            config = config ?: fallbackConfig,
+            config = shown,
             presets = presets,
             worldBooks = books,
             regexScripts = regexes.filter { it.ownerAssistantId == null || it.ownerAssistantId == owner.assistantId },
@@ -82,7 +91,11 @@ private fun InjectPageHost(
             onSelectRegex = { vm.selectRegex(owner, it) },
             onClearRegex = { vm.clearRegex(owner) },
         )
-        resourceBindings(config ?: fallbackConfig)
+        val callItem = rememberCompressModelItem(shown?.compressModelId.orEmpty(), models.chatSelectable()) {
+            vm.selectCompressModel(owner, it)
+        }
+        val agentItem = rememberFlowBindingItem(shown?.flowId.orEmpty(), flows) { vm.selectFlow(owner, it) }
+        resourceBindings(shown, callItem, agentItem)
     }
 }
 
@@ -90,15 +103,8 @@ private fun InjectPageHost(
 private fun RunModePageHost(owner: SessionConfigOwner, fallbackConfig: SessionConfig?, onBack: () -> Unit) {
     val vm: SessionConfigViewModel = koinViewModel()
     val config = rememberSessionConfig(owner)
-    val flows by vm.flows.collectAsStateWithLifecycle()
     SettingsPage(title = stringResource(R.string.chat_config_runmode), onBack = onBack) {
-        RunModeDetailBody(
-            config = config ?: fallbackConfig,
-            flows = flows,
-            onSelectMode = { vm.selectRunMode(owner, it) },
-            onSelectFlow = { vm.selectFlow(owner, it) },
-            onClearFlow = { vm.selectFlow(owner, "") },
-        )
+        RunModeDetailBody(config = config ?: fallbackConfig, onSelectMode = { vm.selectRunMode(owner, it) })
     }
 }
 
@@ -109,10 +115,6 @@ private fun CompressPageHost(owner: SessionConfigOwner, fallbackConfig: SessionC
     val host = scopedHosts.find(owner.sessionId) ?: koinInject<ChatGenerationHost>()
     val vm: SessionConfigViewModel = koinViewModel()
     val config = rememberSessionConfig(owner)
-    val modelRepo: ModelRepository = koinInject()
-    val models by modelRepo.models.collectAsStateWithLifecycle(
-        initialValue = remember { modelRepo.modelsSnapshot() },
-    )
     // 聊天页被本页压住时其事件收集器不在线 ⇒ 本页在场期间由这里接手压缩回音
     val snackbar = rememberAppSnackbarState()
     LaunchedEffect(host) { host.errorEvents.collect { snackbar.show(it, AppSnackbarType.Error) } }
@@ -120,13 +122,10 @@ private fun CompressPageHost(owner: SessionConfigOwner, fallbackConfig: SessionC
     val shown = config ?: fallbackConfig
     SettingsPage(title = stringResource(R.string.chat_config_compress), onBack = onBack) {
         CompressDetailBody(
-            compressModelId = shown?.compressModelId.orEmpty(),
-            compressModels = models.chatSelectable(),
             ratio = shown?.compressRatio ?: DEFAULT_COMPRESS_RATIO,
             keepPercent = shown?.compressKeepPercent ?: DEFAULT_COMPRESS_KEEP_PERCENT,
             // modelReady：快照键直判（compressModelId 非空）≡ TaskModelResolver.compressModelId 口径（globalDefault 恒空）
             modelReady = shown?.compressModelId?.isNotBlank() == true,
-            onCompressModelChange = { vm.selectCompressModel(owner, it) },
             onParamsChange = { ratio, keepPercent -> vm.setCompressParams(owner, ratio, keepPercent) },
             onCompressNow = { host.onCompressNow(owner.sessionId) },
         )
