@@ -1,3 +1,8 @@
+## 2026-11-17 · 调整权限盾牌圆点用色
+
+- 配置栏和权限菜单共用提示条的扩展色。计划模式用 `green7`，完全访问用 `red6`，自主模式用白色。
+- 基于设备上的媒体与绑定版本重新构建。Release、签名校验、`lineGate`、`popoverGate` 与 16 项相关单测通过。21:19:26 覆盖安装到 Android 16 的 RMX3823（`ca772abf`），保留数据，并核对装机 APK 的 SHA-256。
+
 ## 2026-11-17 · 制定 Vercel 工具路由方案
 
 - 设计本地工具的 Gateway Key 设置、DeepSeek 搜索与网页读取，以及 Exa、Perplexity、Parallel 的显式路由。

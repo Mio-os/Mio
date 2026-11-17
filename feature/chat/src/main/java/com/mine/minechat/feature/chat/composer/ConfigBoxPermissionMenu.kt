@@ -126,9 +126,9 @@ private fun PermissionModeText(mode: SessionPermission) {
 internal fun PermissionModeIcon(mode: SessionPermission) {
     val colors = MaterialTheme.extendColors
     val dot = when (mode) {
-        SessionPermission.PLAN -> colors.green9
+        SessionPermission.PLAN -> colors.green7
         SessionPermission.GUARDED -> Color.White
-        SessionPermission.FULL -> colors.red9
+        SessionPermission.FULL -> colors.red6
     }
     val outline = MaterialTheme.colorScheme.onSurfaceVariant
     ConfigBoxIcon(
