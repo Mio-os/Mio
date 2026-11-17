@@ -240,6 +240,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── SessionLoadingSkeleton.kt · 会话装载骨架（2026-10-16 方案 A，Discord/Lody「shape without text」模式）：无缓存首切空窗的形状占位——几枚模拟对话节奏的灰底圆角条（surfaceContainerHigh 65% 主题槽随明暗、无文字无动效不闪）；内容到达由 ChatSessionSwitcher 替换（冷启动恢复直接呈现，应用内切换交叉渐显）；缓存命中永不进（渐进管首次、缓存管回滚，§3.9 两环分工）；2026-10-24 增 contentTopInset（静态骨架不滚动，直接让开悬浮顶栏整条）
 │   │       │   │   ├── MessageListScrollEffects.kt · 记录消息和可见块读位、跟随真实末项及显式回底。
 │   │       │   │   ├── MessagePageScroll.kt · 按消息边界预取会话，正文页与会话页共享拖动和惯性的接入名额。
+│   │       │   │   ├── PageRowWindow.kt · 会话页从接缝按最多 32 个渲染行接入，以布局键和手势位移确认稳定。
 │   │       │   │   ├── EventTriggerCard.kt · **事件触发卡（2026-11-04 DSH turn-trigger 对齐，#68）**：非用户来源唤醒消息（source≠user：定时/目标续跑/子代理回报/后台作业/外部调用）的渲染件——全宽通知条（图标 + 标题〔triggerTitleRes 按 source 映射，未知回落「事件触发」〕+ HH:mm + chevron），点开 RevealBox 原位展开正文（240dp 封顶内部滚动）；**二十一拍**：展开 = rememberReadingToken(active = open) 读位电平，流式期下一 chunk 不再把整列 Pin 拽走；表面走 foldedBox 槽（通知族卡，玻璃闸同盒头卡）；替代该消息行全部气泡 chrome（无操作/统计/朗读行）；**首现天然小**（一行，守 §3.9 首现）；@Preview 双卡示例
 │   │       │   │   ├── MessageBubble.kt · 消息选择、正文换肤、过程段和固定顺序的交付、操作、统计。流式首次出现的头像、交付和统计接入分帧增长。
 │   │       │   │   ├── StreamEntry.kt · 流式块初次零高，逐帧增长，复入视口直接使用自然尺寸。
@@ -268,7 +269,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── BodyReadPosition.kt · 采集可见内容块位置和展开态。
 │   │       │   │   ├── BodyPagingEdges.kt · 登记正文续页的实际布局位置，并找出手势方向最近的续页。
 │   │       │   │   ├── RestoredBodyPages.kt · 读位两侧的正文行与预热批次，按稳定键分帧接入已选页。
-│   │       │   │   ├── HistoryBodyPages.kt · 从已解析的长历史回复生成正文行，接页保留已接入的行和键。
+│   │       │   │   ├── HistoryBodyPages.kt · 为长历史回复的正文与卡片生成稳定行，读位段落独立成行。
 │   │       │   │   ├── SavedScrollStore.kt · 会话读位内存和最后会话落盘；停手去抖，退后台提交待写位置。
 │   │       │   │   ├── JumpToBottomFab.kt  · 「回到底部」悬浮 FAB（脱离淡入缩放浮现；点击回调由 MessageList 直连 scrollToItem(0) + followEpoch++（内层预览恢复跟尾）；显隐 = 脱离跟随态——流式增长的瞬时离底不点亮它）
 │   │       │   │   └── parts/             · 内容块（分段渲染）
@@ -421,7 +422,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── message/RetryLabelTest.kt · 重试态文案单测（2 例，2026-11-12）：次数与原因都在场（「正在重试 2/3 · 429 请求过频」）/ 首次重试同样显次数——用户投诉「转圈看不到在重试」的可见性契约
 │   │   │       ├── message/MessageModelIndexTest.kt · 消息头按条取模型单测 5 例（2026-11-14，用户报「切模型把历史气泡全改成当前模型」）：按自身 modelId 取到当时模型 / 未命中与空 id 返回 null 交调用方回落 / 切模型不改写历史身份（m1 恒 Kimi、m2 恒 Grok）/ **在飞气泡带本轮模型身份**（含基底已含 replyId 的原位替换路径）/ 无模型的在飞气泡不伪造身份
 │   │   │       ├── message/FollowStateTest.kt · 覆盖跟随滞回、显式回底和历史项贴屏时的真实末项判定。
-│   │   │       ├── message/ReadWindowTest.kt · 验证首屏位置、正文续页稳定键和一次手势接页额度。
+│   │   │       ├── message/ReadWindowTest.kt · 验证首屏位置、多 part 读位拆行、批次接入与手势名额。
 │   │   │       ├── message/DisplayRegexPartCacheTest.kt · 换肤逐 part 缓存单测 11 例：对拍等价（缓存路 ≡ transformParts 现算路，角色 × 深度 × part 类型 × 脚本形态 × 求值器在环——防静默旧皮）/ 命中证明（同输入二调同结果实例，现算必是新 copy）/ 流式前缀恒等尾现算 / 滚回冷重组结构相等命中 / 键失效（脚本指纹 · 宏指纹值 · 角色 · 深度窗口 · part 类型防撞键）/ 宏定格语义（同值新实例命中、改值重算）/ 空表短路原列表 / 无变化恒等条目 / LRU 逐出值等实例新
 │   │   │       ├── message/DisplaySkinTest.kt · 异步换肤入口纯函数单测 8 例：空表变换同实例零 fresh / 冷缓存全未命中且保原实例（原文先上屏）/ 热缓存零未命中给皮肤实例 / 流式仅尾 part 未命中而前缀皮肤 / 续接判据（前缀同实例 + 尾纯追加 → 沿用 / 版本切换与内容改写 → 回落原文 / 长度或类型变化 → 不沿用）；调度与去抖不在此测（真机验收 + 编译门覆盖）
 │   │   │       ├── message/DisplaySkinSnapshotStoreTest.kt · 快照磁盘仓单测 9 例：roundtrip（record → flush → 新仓 → promote → L2 命中）/ 全链路经柄记账（fresh → Entry → 落盘 → 提升）/ 原文指纹失配跳过（防新原文贴旧皮）/ 类型翻转与未知消息跳过 / 坏文件当空不炸 / 会话文件隔离 / 条目帽 256 挤最老 / 文件帽 sweep 保 16 新 / 去抖自动落盘

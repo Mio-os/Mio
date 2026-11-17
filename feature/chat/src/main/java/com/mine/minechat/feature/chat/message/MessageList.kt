@@ -17,10 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
-import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownParseCache
 import com.mine.minechat.feature.chat.message.parts.richtext.LocalPreparedMarkdownWindow
-import com.mine.minechat.feature.chat.message.parts.groupMessageParts
-import com.mine.minechat.feature.chat.message.parts.readPartIndex
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -84,23 +81,8 @@ fun MessageList(
     val prepared = LocalPreparedMarkdownWindow.current
     val saved = remember(sid) { savedScroll?.get(sid) }
     val anchorDataIndex = saved?.dataIndexOf(messages)
-    val restoredPages = remember(sid) {
-        val savedBlock = saved?.block
-        val anchor = anchorDataIndex?.let(messages::get)
-        val ready = anchor?.id?.let(prepared::get)
-        val body = savedBlock?.let { (ready?.parts ?: anchor?.parts)?.getOrNull(it.part) } as? ChatMessagePart.Text
-        val artifact = savedBlock?.part?.let { ready?.artifacts?.get(it) }
-            ?: body?.let { MarkdownParseCache.get(it.content, config.latexEnabled) }
-        when {
-            anchor?.role != ChatRole.Assistant || savedBlock == null -> null
-            savedBlock.ordinal == -1 && (body == null || !config.markdownEnabled) &&
-                anchor.parts.groupMessageParts().any { it.readPartIndex == savedBlock.part } ->
-                RestoredBodyPages(savedBlock, 0, IntArray(0))
-            config.markdownEnabled && artifact != null && savedBlock.ordinal in artifact.blocks.indices ->
-                RestoredBodyPages(savedBlock, artifact.blocks.size, artifact.blockPrefixChars, artifact)
-            else -> null
-        }
-    }
+    val anchor = anchorDataIndex?.let(messages::get)
+    val restoredPages = rememberRestoredBodyPages(sid, saved?.block, anchor, anchor?.id?.let(prepared::get), config)
     val restoreBlock = restoredPages?.block
     val restoredSlices = restoredPages?.slices().orEmpty()
     val width = LocalConfiguration.current.screenWidthDp
@@ -111,19 +93,22 @@ fun MessageList(
     } else if (anchorDataIndex != null) saved?.offset ?: 0 else 0
     val positions = remember { BodyReadPositions() }
     val coldTail = restoreCold && newerCount == 0 && anchorDataIndex == null
-    val rows = rememberMessageReadRows(
+    val plannedRows = rememberMessageReadRows(
         sid, messages, saved?.anchorId, restoredSlices, generating && newerCount == 0,
         config.latexEnabled, config.markdownEnabled && (prepared.isNotEmpty() || skin?.scripts.isNullOrEmpty()), coldTail,
     )
     val readIndex = anchorDataIndex?.let { index ->
-        rows.indexOfFirst { it.index == index && (restoreBlock == null || it.slice?.restore == restoreBlock) }
+        plannedRows.indexOfFirst { it.index == index && (restoreBlock == null || it.slice?.restore == restoreBlock) }
     }
-    val initial = initialMessageListPosition(rows.size, readIndex, readOffset, coldTail)
+    val initial = initialMessageListPosition(plannedRows.size, readIndex, readOffset, coldTail)
     val listState = if (restoreCold) {
         remember(sid) { LazyListState(initial.index, initial.offset) }
     } else {
         rememberLazyListState(initial.index, initial.offset)
     }
+    val pageMotion = remember(listState) { PageRowMotion() }
+    val pageWindow = rememberPageRowWindow(plannedRows, messages, listState, pageMotion, newerCount)
+    val rows = pageWindow.rows
     if (config.markdownEnabled && prepared.isEmpty()) {
         PreheatSkinnedBodyWindow(listState, messages, skin, macroEvaluator?.contextStamp.orEmpty(), config.latexEnabled, newerCount)
     }
@@ -144,7 +129,7 @@ fun MessageList(
             "restore",
             "saved=${saved?.let { if (it.anchorId.isEmpty()) "Bottom" else "${it.anchorId.takeLast(6)}:${it.offset}" } ?: "null"} " +
                 "anchorIdx=$anchorDataIndex initIdx=${initial.index} initOff=${initial.offset} " +
-                "size=${messages.size} mode=${if (anchorDataIndex != null) "D" else "F"}",
+                "size=${messages.size} part=${restoreBlock?.part} block=${restoreBlock?.ordinal} mode=${if (anchorDataIndex != null) "D" else "F"}",
             slot = probeSlot,
         )
         SideEffect { ChatScrollProbe.ev("ML重组", slot = probeSlot) }
@@ -199,7 +184,7 @@ fun MessageList(
         // 用户发送判据：末条为用户行且来源 user（程序化轮的 schedule/goal/子代理行不算发送）
         lastIsUserSend = lastMessage != null &&
             lastMessage.role == ChatRole.User && lastMessage.source == MessageSource.USER,
-        hasNewer = newerCount > 0, positions = positions, messages = messages,
+        hasNewer = newerCount > 0 || pageWindow.hasRemainingNewerRows, positions = positions, messages = messages,
     )
 
     // 等待指示器（末条下方的零高度浮层）：首响/轮间/流程节点任一为真 ⇒ 亮起。
@@ -250,7 +235,7 @@ fun MessageList(
         innerPadding = innerPadding, contentTopInset = contentTopInset,
         listAnchor = listAnchor, touchFlag = touchFlag,
         followState = followState, probeSlot = probeSlot, positions = positions,
-        rows = rows, coldTail = coldTail,
+        rows = rows, coldTail = coldTail, pageMotion = pageMotion, pagePending = pageWindow.pending,
         hasOlder = hasOlder, hasNewer = newerCount > 0, loadingOlder = loadingOlder, onLoadPage = onLoadPage,
         onWarmPages = { earlier ->
             onWarmPages(earlier)

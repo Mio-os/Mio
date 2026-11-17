@@ -41,6 +41,8 @@ internal fun MessageListBody(
     contentTopInset: Dp = 0.dp,
     positions: BodyReadPositions,
     rows: List<MessageReadRow>,
+    pageMotion: PageRowMotion,
+    pagePending: Boolean,
     coldTail: Boolean,
     hasOlder: Boolean = false,
     hasNewer: Boolean = false,
@@ -50,7 +52,7 @@ internal fun MessageListBody(
     content: LazyListScope.() -> Unit,
 ) {
     val bodyPages = remember(positions) { BodyPagingEdges(positions) }
-    val paging = rememberPageScroll(listState, rows, hasOlder, hasNewer, onLoadPage, onWarmPages, touchFlag, bodyPages)
+    val paging = rememberPageScroll(listState, rows, hasOlder, hasNewer, onLoadPage, onWarmPages, touchFlag, bodyPages, pageMotion, pagePending)
     val placed = remember(listState) { mutableStateOf(false) }
     val cacheEnabled = placed.value
     val cacheWindow = remember(cacheEnabled) {

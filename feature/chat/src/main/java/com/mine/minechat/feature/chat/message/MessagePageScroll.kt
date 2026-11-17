@@ -56,14 +56,17 @@ internal fun rememberPageScroll(
     onWarmPages: (Boolean) -> Unit,
     touch: ListTouchFlag,
     body: BodyPagingEdges,
+    motion: PageRowMotion,
+    pagePending: Boolean,
 ): NestedScrollConnection {
     val older by rememberUpdatedState(hasOlder)
     val newer by rememberUpdatedState(hasNewer)
     val load by rememberUpdatedState(onLoadPage)
     val warm by rememberUpdatedState(onWarmPages)
     val latestRows by rememberUpdatedState(rows)
+    val pending by rememberUpdatedState(pagePending)
     val scope = rememberCoroutineScope()
-    return remember(state, touch, body) {
+    return remember(state, touch, body, motion) {
         object : NestedScrollConnection {
             private val intent = PageScrollIntent()
             private var gesture = touch.gestureSerial
@@ -82,6 +85,7 @@ internal fun rememberPageScroll(
             }
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                motion.record(consumed.y)
                 val moved = state.firstVisibleItemIndex != indexBefore || state.firstVisibleItemScrollOffset != offsetBefore
                 val delta = if (moved) consumed.y + available.y else available.y
                 if (delta == 0f) return Offset.Zero
@@ -93,6 +97,7 @@ internal fun rememberPageScroll(
                     yield()
                     warm(earlier)
                 }
+                if (pending) return Offset.Zero
                 val layout = state.layoutInfo
                 val first = layout.visibleItemsInfo.firstOrNull() ?: return Offset.Zero
                 val last = layout.visibleItemsInfo.last()

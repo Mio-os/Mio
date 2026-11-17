@@ -64,9 +64,9 @@ internal fun BubbleParts(
     modifier: Modifier = Modifier,
     flowRun: FlowExecution? = null,
 ) {
-    val prepared = LocalPreparedMarkdown.current != null
-    val blocks = remember(renderParts, config.markdownEnabled, prepared) {
-        val parts = if (config.markdownEnabled && !isUser && !prepared) renderParts.withInlineSearchCitations() else renderParts
+    val prepared = LocalPreparedMarkdown.current
+    val blocks = prepared?.blocks ?: remember(renderParts, config.markdownEnabled, isUser) {
+        val parts = if (config.markdownEnabled && !isUser) renderParts.withInlineSearchCitations() else renderParts
         parts.groupMessageParts()
     }
     // 卡序号表（partIndex → 消息内第几张卡）：宿主账本的稳定身份——落库收尾丢空白 Text 分片会让
@@ -98,17 +98,14 @@ internal fun BubbleParts(
     val slice = LocalReadBodySlice.current
     val section = slice?.section
     val history = LocalHistoryBodyPages.current
-    val visibleBlocks = remember(blocks, slice) {
-        val visible = blocks.filter { it.isVisibleAssistantBlock() }
-        if (slice == null) visible else {
-            val index = visible.indexOfFirst { it.readPartIndex == slice.part }
-            if (index < 0) emptyList() else when (slice.section) {
-                ReadSlice.Head -> visible.take(index)
-                ReadSlice.Body -> listOf(visible[index])
-                ReadSlice.Between -> visible.drop(index + 1).takeWhile { it.readPartIndex < slice.endPart }
-                ReadSlice.Tail -> visible.drop(index + 1)
-                ReadSlice.LoadBefore, ReadSlice.LoadAfter -> emptyList()
+    val visibleBlocks = remember(blocks, slice, prepared) {
+        when (slice?.section) {
+            null -> blocks.filter { it.isVisibleAssistantBlock() }
+            ReadSlice.Body, ReadSlice.Part -> {
+                val block = prepared?.blocksByPart?.get(slice.part) ?: blocks.firstOrNull { it.readPartIndex == slice.part }
+                listOfNotNull(block?.takeIf { it.isVisibleAssistantBlock() })
             }
+            else -> emptyList()
         }
     }
     val haze = config.hazeState
@@ -144,13 +141,9 @@ internal fun BubbleParts(
         Column(Modifier.padding(horizontal = Dimens.spacingM)) {
             if (section == null || section == ReadSlice.Head) BubbleVerticalInset(streaming)
             val replyImage = renderParts.lastOrNull { it is ChatMessagePart.Image && it.isReplyImage() } as? ChatMessagePart.Image
-            if (history != null && (section == ReadSlice.Between || section == ReadSlice.Tail && visibleBlocks.isNotEmpty())) {
-                Spacer(Modifier.height(BubbleBlockSpacing))
-            }
+            if (slice?.partGap == true) Spacer(Modifier.height(BubbleBlockSpacing))
             AssistantBlocks(visibleBlocks, config, messageId, flowRun, streaming, a2uiHost, a2uiOrdinals)
-            if (history != null && (section == ReadSlice.Head || section == ReadSlice.Between) &&
-                (visibleBlocks.isNotEmpty() || flowRun != null)
-            ) {
+            if (section == ReadSlice.Head && flowRun != null) {
                 Spacer(Modifier.height(BubbleBlockSpacing))
             }
             if (history != null && (section == ReadSlice.LoadBefore || section == ReadSlice.LoadAfter)) {
@@ -175,7 +168,7 @@ private fun BubbleVerticalInset(streaming: Boolean) {
     Spacer(Modifier.streamEntry(streaming, BubblePaddingEntryStep).height(BubbleVerticalPadding))
 }
 
-private fun MessagePartBlock.isVisibleAssistantBlock(): Boolean {
+internal fun MessagePartBlock.isVisibleAssistantBlock(): Boolean {
     val part = (this as? MessagePartBlock.ContentBlock)?.part
     return part !is ChatMessagePart.Deliverable && (part as? ChatMessagePart.Image)?.isReplyImage() != true
 }

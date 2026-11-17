@@ -1,5 +1,12 @@
 package com.mine.minechat.feature.chat.message
 
+import com.mine.minechat.core.model.ChatMessage
+import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.ChatRole
+import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownArtifact
+import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownDisplayInputs
+import com.mine.minechat.feature.chat.message.parts.richtext.PreparedMarkdown
+import org.jsoup.Jsoup
 import org.junit.Test
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -55,6 +62,52 @@ class ReadWindowTest {
         val next = pages.slices().filter { it.section == ReadSlice.Body }
         assertEquals(initial, next.takeLast(initial.size))
         assertEquals((10..21).toList(), next.flatMap { it.range.toList() })
+    }
+
+    @Test
+    fun restoredMultipartReplyKeepsOtherBodyPartsAndCardsOutOfTheAnchorRow() {
+        val parts = listOf(
+            ChatMessagePart.Text("previous"),
+            ChatMessagePart.Tool("search", "result"),
+            ChatMessagePart.Text("anchor"),
+            ChatMessagePart.Text("following"),
+        )
+        val message = ChatMessage("reply", ChatRole.Assistant, parts)
+        val artifact = MarkdownArtifact(emptyList(), Jsoup.parseBodyFragment("<p>first</p><p>second</p>"))
+        val prepared = PreparedMarkdown(message, parts, mapOf(0 to artifact, 2 to artifact, 3 to artifact), 0,
+            MarkdownDisplayInputs(false, null, null))
+        val saved = SavedBodyBlock(2, 1, 17, 400, 1f, 2f)
+        val restore = RestoredBodyPages(saved, 2, IntArray(0), artifact).slices()
+        val plans = HistoryBodyRows().update(listOf(message), message.id, 2, null, false, true, mapOf(message.id to prepared), false)
+        val slices = messageReadRows(listOf(message), message.id, restore, plans).mapNotNull { it.slice }
+        assertEquals(listOf(0, 0, 2, 2, 3, 3), slices.filter { it.section == ReadSlice.Body }.map { it.part })
+        assertEquals(1, slices.single { it.section == ReadSlice.Part }.part)
+        assertEquals(1..1, slices.single { it.restore == saved }.range)
+        assertEquals(slices.size, slices.map { it.key(message.id) }.toSet().size)
+    }
+
+    @Test
+    fun anOlderPageOf120RowsIsPublishedIn32RowBatchesFromTheSeam() {
+        val target = List(125) { "row-$it" }
+        val existing = target.takeLast(5)
+        var shown = requireNotNull(retainedRowRange(target, existing))
+        val counts = mutableListOf<Int>()
+        while (shown != target.indices) {
+            val next = nextPageRowRange(shown, target.size)
+            assertEquals(shown.last, next.last)
+            counts += next.count() - shown.count()
+            shown = next
+        }
+        assertEquals(listOf(32, 32, 32, 24), counts)
+    }
+
+    @Test
+    fun rowAcknowledgementAllowsGestureMotionButRejectsAnIndexFallbackOrJump() {
+        val before = listOf(LaidPageRow("old", 0, 10, 100))
+        val keys = listOf("new", "old")
+        assertTrue(pageRowsStayedInPlace(before, listOf(LaidPageRow("old", 1, 34, 100)), keys, 24, 200))
+        assertFalse(pageRowsStayedInPlace(before, listOf(LaidPageRow("old", 1, 49, 100)), keys, 24, 200))
+        assertFalse(pageRowsStayedInPlace(before, listOf(LaidPageRow("new", 0, 34, 100)), keys, 24, 200))
     }
 
     @Test

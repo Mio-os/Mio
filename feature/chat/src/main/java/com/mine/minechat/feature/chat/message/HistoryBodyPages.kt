@@ -14,7 +14,12 @@ import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownParseCache
 import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownArtifact
 import com.mine.minechat.feature.chat.message.parts.richtext.LocalPreparedMarkdownWindow
 import com.mine.minechat.feature.chat.message.parts.richtext.PreparedMarkdown
+import com.mine.minechat.feature.chat.message.parts.MessagePartBlock
+import com.mine.minechat.feature.chat.message.parts.groupMessageParts
+import com.mine.minechat.feature.chat.message.parts.isVisibleAssistantBlock
+import com.mine.minechat.feature.chat.message.parts.readPartIndex
 import com.mine.minechat.feature.chat.message.parts.withInlineSearchCitations
+import com.mine.minechat.feature.chat.message.parts.richtext.BodyBlocksPerFrame
 import com.mine.minechat.feature.chat.message.parts.richtext.bodyPageEnd
 import com.mine.minechat.feature.chat.message.parts.richtext.bodyPageStart
 
@@ -27,13 +32,14 @@ internal class HistoryBodyPages(
     private val prefix: IntArray,
     private val artifact: MarkdownArtifact? = null,
     fromEnd: Boolean = false,
+    private val groupSize: Int = BodyBlocksPerFrame,
 ) {
     private val initial = when {
         prefix.isEmpty() -> 0 until blockCount
         fromEnd -> bodyPageStart(prefix, blockCount) until blockCount
         else -> 0 until bodyPageEnd(prefix, 0)
     }
-    private var ranges by mutableStateOf(bodyRowRanges(initial))
+    private var ranges by mutableStateOf(bodyRowRanges(initial, groupSize))
     val remainingBefore: Int get() = ranges.first().first
     private val end: Int get() = ranges.last().last + 1
     val remaining: Int get() = blockCount - end
@@ -45,12 +51,12 @@ internal class HistoryBodyPages(
     }
 
     fun loadNext() {
-        ranges = ranges + bodyRowRanges(end until bodyPageEnd(prefix, end))
+        ranges = ranges + bodyRowRanges(end until bodyPageEnd(prefix, end), groupSize)
     }
 
     fun loadPrevious() {
         val start = remainingBefore
-        ranges = bodyRowRanges(bodyPageStart(prefix, start) until start) + ranges
+        ranges = bodyRowRanges(bodyPageStart(prefix, start) until start, groupSize) + ranges
     }
 }
 
@@ -58,7 +64,11 @@ internal data class MessageReadRow(
     val index: Int,
     val slice: ReadBodySlice? = null,
     val history: HistoryBodyPages? = null,
-)
+) {
+    fun key(messages: List<ChatMessage>): String = messages[index].id.let { slice?.key(it) ?: it }
+}
+
+internal data class MessageBodyPlan(val parts: List<Int>, val pages: Map<Int, HistoryBodyPages>)
 
 // Keep the row shape once a message has entered the list, including a cache miss or a live reply.
 // A prepend must not turn a previously displayed full bubble into slices and invalidate its anchor.
@@ -66,7 +76,7 @@ internal class HistoryBodyRows {
     private data class Entry(
         val parts: List<ChatMessagePart>,
         val prepared: PreparedMarkdown?,
-        val body: List<HistoryBodyPages>,
+        val body: MessageBodyPlan?,
         val wasLive: Boolean,
     )
     private val plansById = mutableMapOf<String, Entry>()
@@ -74,30 +84,36 @@ internal class HistoryBodyRows {
     fun update(
         messages: List<ChatMessage>,
         savedAnchor: String?,
+        restoredPart: Int?,
         liveId: String?,
         latex: Boolean,
         enabled: Boolean,
         prepared: Map<String, PreparedMarkdown>,
         coldTail: Boolean,
-    ): Map<String, List<HistoryBodyPages>> {
+    ): Map<String, MessageBodyPlan> {
         val ids = messages.mapTo(mutableSetOf()) { it.id }
         plansById.keys.retainAll(ids)
         return buildMap {
             for (message in messages) {
-                if (message.role != ChatRole.Assistant || message.id == savedAnchor) continue
+                if (message.role != ChatRole.Assistant) continue
+                val anchorPart = restoredPart.takeIf { message.id == savedAnchor }
+                // Legacy whole-message offsets refer to the original unsliced bubble.
+                if (message.id == savedAnchor && anchorPart == null) continue
                 val previous = plansById[message.id]
                 val ready = prepared[message.id]
                 val entry = when {
-                    message.id == liveId || previous?.wasLive == true -> Entry(message.parts, ready, emptyList(), true)
+                    message.id == liveId || previous?.wasLive == true -> Entry(message.parts, ready, null, true)
                     previous != null && previous.parts == message.parts && previous.prepared?.parts == ready?.parts -> previous
                     else -> Entry(
                         message.parts, ready,
-                        if (enabled) historyBody(message, ready, latex, coldTail && message === messages.last()) else emptyList(),
+                        if (enabled || anchorPart != null) {
+                            historyBody(message, ready, latex, coldTail && message === messages.last(), anchorPart, enabled)
+                        } else null,
                         false,
                     )
                 }
                 plansById[message.id] = entry
-                if (entry.body.isNotEmpty()) put(message.id, entry.body)
+                if (entry.body != null) put(message.id, entry.body)
             }
         }
     }
@@ -117,8 +133,9 @@ internal fun rememberMessageReadRows(
     val history = remember(sid, latex, splitHistory) { HistoryBodyRows() }
     val prepared = LocalPreparedMarkdownWindow.current
     val liveId = messages.lastOrNull()?.id.takeIf { generating }
-    val plans = remember(history, messages, liveId, savedAnchor, prepared, coldTail) {
-        history.update(messages, savedAnchor, liveId, latex, splitHistory, prepared, coldTail)
+    val restoredPart = restoredSlices.firstOrNull()?.part
+    val plans = remember(history, messages, liveId, savedAnchor, restoredPart, prepared, coldTail) {
+        history.update(messages, savedAnchor, restoredPart, liveId, latex, splitHistory, prepared, coldTail)
     }
     val rows by remember(messages, restoredSlices, plans, savedAnchor) {
         derivedStateOf { messageReadRows(messages, savedAnchor, restoredSlices, plans) }
@@ -126,42 +143,59 @@ internal fun rememberMessageReadRows(
     return rows
 }
 
-private fun historyBody(message: ChatMessage, prepared: PreparedMarkdown?, latex: Boolean, fromEnd: Boolean): List<HistoryBodyPages> {
+private fun historyBody(
+    message: ChatMessage,
+    prepared: PreparedMarkdown?,
+    latex: Boolean,
+    fromEnd: Boolean,
+    anchorPart: Int?,
+    splitMarkdown: Boolean,
+): MessageBodyPlan? {
     val parts = prepared?.parts ?: message.parts.withInlineSearchCitations()
-    val texts = parts.withIndex().filter { (_, part) -> part is ChatMessagePart.Text && part.content.isNotBlank() }
-    if (texts.sumOf { (_, part) -> (part as ChatMessagePart.Text).content.length } < MinHistoryBodyChars) return emptyList()
-    return texts.mapNotNull { (index, part) ->
-        val text = (part as ChatMessagePart.Text).content
-        val artifact = prepared?.artifact(index, text, latex) ?: MarkdownParseCache.get(text, latex)
-            ?: return@mapNotNull null
-        if (artifact.blocks.isEmpty()) return@mapNotNull null
-        HistoryBodyPages(index, artifact.blocks.size, artifact.blockPrefixChars, artifact, fromEnd)
+    val blocks = prepared?.blocks ?: parts.groupMessageParts()
+    val visible = blocks.filter(MessagePartBlock::isVisibleAssistantBlock)
+    val texts = visible.filterIsInstance<MessagePartBlock.ContentBlock>().filter { it.part is ChatMessagePart.Text }
+    if (anchorPart == null && texts.sumOf { (it.part as ChatMessagePart.Text).content.length } < MinHistoryBodyChars) return null
+    val pages = buildMap {
+        for ((part, index) in texts.takeIf { splitMarkdown }.orEmpty()) {
+            if (index == anchorPart) continue
+            val text = (part as ChatMessagePart.Text).content
+            val artifact = prepared?.artifact(index, text, latex) ?: MarkdownParseCache.get(text, latex) ?: continue
+            if (artifact.blocks.isEmpty()) continue
+            val groupSize = if (anchorPart != null || fromEnd) 1 else BodyBlocksPerFrame
+            put(index, HistoryBodyPages(index, artifact.blocks.size, artifact.blockPrefixChars, artifact, fromEnd, groupSize))
+        }
     }
+    if (anchorPart == null && pages.isEmpty()) return null
+    return MessageBodyPlan(visible.map { it.readPartIndex }, pages)
 }
 
 internal fun messageReadRows(
     messages: List<ChatMessage>,
     restoredAnchor: String?,
     restoredSlices: List<ReadBodySlice>,
-    historyBodies: Map<String, List<HistoryBodyPages>>,
+    historyBodies: Map<String, MessageBodyPlan>,
 ): List<MessageReadRow> = buildList {
     messages.forEachIndexed { index, message ->
         val history = historyBodies[message.id]
-        when {
-            message.id == restoredAnchor && restoredSlices.isNotEmpty() ->
-                restoredSlices.forEach { add(MessageReadRow(index, it)) }
-            history != null -> {
-                add(MessageReadRow(index, ReadBodySlice(ReadSlice.Head, history.first().part), history.first()))
-                history.forEachIndexed { partIndex, page ->
-                    if (partIndex > 0) {
-                        val previous = history[partIndex - 1]
-                        add(MessageReadRow(index, ReadBodySlice(ReadSlice.Between, previous.part, endPart = page.part), page))
-                    }
-                    page.slices().forEach { add(MessageReadRow(index, it, page)) }
+        if (history == null) {
+            add(MessageReadRow(index))
+        } else {
+            val restore = restoredSlices.takeIf { message.id == restoredAnchor }.orEmpty()
+            add(MessageReadRow(index, ReadBodySlice(ReadSlice.Head, -1)))
+            history.parts.forEachIndexed { ordinal, part ->
+                val page = history.pages[part]
+                val slices = when {
+                    part == restore.firstOrNull()?.part -> restore
+                    page != null -> page.slices()
+                    else -> listOf(ReadBodySlice(ReadSlice.Part, part))
                 }
-                add(MessageReadRow(index, ReadBodySlice(ReadSlice.Tail, history.last().part), history.last()))
+                slices.forEachIndexed { i, slice ->
+                    val gap = ordinal > 0 && i == 0 && slice.restore == null
+                    add(MessageReadRow(index, slice.copy(partGap = gap), page))
+                }
             }
-            else -> add(MessageReadRow(index))
+            add(MessageReadRow(index, ReadBodySlice(ReadSlice.Tail, -1)))
         }
     }
 }

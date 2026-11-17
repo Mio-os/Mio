@@ -27,6 +27,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import com.mine.minechat.feature.chat.message.LocalBodyPaging
 import com.mine.minechat.feature.chat.message.LocalReadBodySlice
+import com.mine.minechat.feature.chat.message.ReadSlice
 import com.mine.minechat.feature.chat.message.LocalReadPart
 import com.mine.minechat.feature.chat.message.LocalReadOrdinal
 import com.mine.minechat.feature.chat.message.trackReadBlock
@@ -73,7 +74,7 @@ fun MarkdownText(
             )
         } else {
             val part = LocalReadPart.current
-            val slice = LocalReadBodySlice.current?.takeIf { part?.part == it.part }
+            val slice = LocalReadBodySlice.current?.takeIf { it.section == ReadSlice.Body && part?.part == it.part }
             val artifact = slice?.artifact ?: LocalPreparedMarkdown.current?.artifact(part?.part, content, latexEnabled)
                 ?: rememberMarkdownArtifact(content, latexEnabled, bodyStreaming, parseInBackground)
             if (artifact == null) {

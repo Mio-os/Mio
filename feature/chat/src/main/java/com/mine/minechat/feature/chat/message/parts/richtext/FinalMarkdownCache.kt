@@ -9,6 +9,8 @@ import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.feature.chat.message.ChatScrollProbe
 import com.mine.minechat.feature.chat.message.DisplaySkinHandle
+import com.mine.minechat.feature.chat.message.parts.groupMessageParts
+import com.mine.minechat.feature.chat.message.parts.readPartIndex
 import com.mine.minechat.feature.chat.message.parts.withInlineSearchCitations
 import com.mine.minechat.feature.chat.message.transformPartsCached
 import kotlinx.coroutines.CoroutineScope
@@ -35,6 +37,9 @@ internal class PreparedMarkdown(
     val depth: Int,
     val inputs: MarkdownDisplayInputs,
 ) {
+    val blocks = parts.groupMessageParts()
+    val blocksByPart = blocks.associateBy { it.readPartIndex }
+
     fun artifact(part: Int?, text: String, latex: Boolean): MarkdownArtifact? {
         if (latex != inputs.latex) return null
         val index = part ?: artifacts.keys.firstOrNull { parts[it].markdownSource() == text } ?: return null
