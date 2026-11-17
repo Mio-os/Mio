@@ -7,10 +7,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
-import com.mine.minechat.core.domain.repository.LibraryImageReferencePrefix
 import com.mine.minechat.core.domain.repository.MediaRepository
 import com.mine.minechat.core.mediaview.rememberMediaImage
-import com.mine.minechat.core.mediaview.rememberMediaImageDeleted
 import com.mine.minechat.core.mediaview.MediaImageThumbnail
 import org.koin.core.context.GlobalContext
 import androidx.compose.animation.core.LinearEasing
@@ -68,11 +66,10 @@ internal fun ImageAttachment(
         CloudImageAttachment(url, modifier)
         return
     }
+    val reference = remember(url) { if (url.startsWith("/")) Uri.fromFile(File(url)).toString() else url }
     val media = remember { GlobalContext.getOrNull()?.getOrNull<MediaRepository>() }
-    val managed = url.startsWith(LibraryImageReferencePrefix)
-    val image = if (managed && media != null) rememberMediaImage(media, url) else null
-    val deleted = image?.deleted ?: (media != null && rememberMediaImageDeleted(media, url))
-    if (deleted) {
+    val image = media?.let { rememberMediaImage(it, reference) }
+    if (image?.deleted == true) {
         DeletedChatImage(modifier)
         return
     }
@@ -80,9 +77,8 @@ internal fun ImageAttachment(
         AttachmentPaths.localPathOf(url)?.let(::File)
             ?: if (url.startsWith("/")) File(url) else url
     }
-    val source = if (managed) image?.source else fallback
-    val aspect = image?.info?.aspectRatio ?: rememberAttachmentMetadata(url, image = true)?.aspectRatio
-        ?: PlaceholderImageAspect
+    val source = if (media == null) fallback else image?.source
+    val aspect = image?.info?.aspectRatio ?: PlaceholderImageAspect
     val target = if (userAttachment) aspect.coerceIn(MinimumUserImageAspect, MaximumUserImageAspect) else aspect
     val displayAspect by animateFloatAsState(target, tween(ImageAspectTransitionMs, easing = LinearEasing))
     var previewVisible by remember(url) { mutableStateOf(false) }
@@ -101,8 +97,7 @@ internal fun ImageAttachment(
             .clickable(role = Role.Button) { previewVisible = true },
     )
     if (previewVisible) {
-        val reference = if (!managed && source is File && !url.startsWith("file://")) Uri.fromFile(source).toString() else url
-        ImagePreviewDialog(src = reference, onDismiss = { previewVisible = false })
+        ImagePreviewDialog(src = reference, onDismiss = { previewVisible = false }, initialImageSize = image?.info?.size)
     }
 }
 

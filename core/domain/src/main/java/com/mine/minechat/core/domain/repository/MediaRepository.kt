@@ -17,7 +17,22 @@ data class MediaSettings(
     val connected: Boolean get() = gateway.isNotBlank() || r2Bucket.isNotBlank()
 }
 
-data class MediaImageEntry(val reference: String, val time: Long? = null)
+data class MediaImageSize(val width: Int, val height: Int) {
+    init { require(width > 0 && height > 0) }
+
+    val aspectRatio: Float get() = width.toFloat() / height
+
+    companion object {
+        fun from(width: Int?, height: Int?): MediaImageSize? =
+            if (width != null && width > 0 && height != null && height > 0) MediaImageSize(width, height) else null
+    }
+}
+
+data class MediaImageEntry(
+    val reference: String,
+    val time: Long? = null,
+    val size: MediaImageSize? = null,
+)
 
 data class MediaLink(val url: String, val expiresAt: Instant? = null) {
     fun isCurrent(now: Instant = Instant.now()): Boolean = expiresAt?.isAfter(now) != false
@@ -39,7 +54,8 @@ data class MediaImageInfo(
     val sourceUrl: String? = null,
     val deleted: Boolean = false,
 ) {
-    val aspectRatio: Float? get() = if (width != null && height != null) width.toFloat() / height else null
+    val size: MediaImageSize? get() = MediaImageSize.from(width, height)
+    val aspectRatio: Float? get() = size?.aspectRatio
 }
 
 enum class MediaImageTime { Created, Message, Modified }

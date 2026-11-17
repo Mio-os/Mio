@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import com.mine.minechat.core.designsystem.component.sharedElementTransition
 import com.mine.minechat.core.domain.attachment.AttachmentPaths
 import com.mine.minechat.core.domain.repository.MediaRepository
+import com.mine.minechat.core.domain.repository.MediaImageSize
 import com.mine.minechat.core.mediaview.MediaImagePreviewContent
 import com.mine.minechat.feature.chat.navigation.DraftImagePreviewRoute
 import java.io.File
@@ -15,7 +16,7 @@ import org.koin.compose.koinInject
 
 data class DraftImagePreviewSnapshot(
     val route: DraftImagePreviewRoute,
-    val aspectRatio: Float?,
+    val size: MediaImageSize?,
     val thumbnail: Painter?,
 )
 
@@ -38,7 +39,7 @@ fun DraftImagePreviewScreen(
         onDismiss = onBack,
         modifier = Modifier.fillMaxSize(),
         localFile = file,
-        imageAspectRatio = snapshot?.aspectRatio,
+        initialImageSize = snapshot?.size,
         imagePlaceholder = snapshot?.thumbnail,
         imageModifier = Modifier.sharedElementTransition(route.sharedImageKey()),
         showActions = false,

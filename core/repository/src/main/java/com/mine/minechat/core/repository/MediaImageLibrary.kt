@@ -94,16 +94,10 @@ internal class MediaImageLibrary(
     }
 
     suspend fun imageInfo(reference: String): MediaImageInfo = withContext(Dispatchers.IO) {
-        val record = ownership.find(reference)
-        if (record?.deleted == true) return@withContext MediaImageInfo(
-            title = record.name ?: "图片已删除", localFile = null, time = record.time, deleted = true,
-        )
+        if (deleted(reference)) return@withContext ownership.describe(reference, null, false)
         val local = local(reference)
         val remote = remoteReference(reference, local)
-        val details = originals.describe(ownership.source(reference), local,
-            record?.time ?: messageParts.firstImageMessageTime(reference), remote != null).let {
-            if (record?.name == null) it else it.copy(title = record.name)
-        }
+        val details = ownership.describe(reference, local, remote != null)
         val lease = remote?.let(cloudMetadata::get)
         if (lease == null) details else details.copy(
             sha256 = details.sha256 ?: lease.hash, sizeBytes = details.sizeBytes ?: lease.size,

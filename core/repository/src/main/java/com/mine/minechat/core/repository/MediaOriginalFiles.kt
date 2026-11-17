@@ -1,6 +1,7 @@
 package com.mine.minechat.core.repository
 
 import android.graphics.BitmapFactory
+import android.media.ExifInterface
 import android.net.Uri
 import android.util.AtomicFile
 import android.util.LruCache
@@ -11,6 +12,7 @@ import com.mine.minechat.core.domain.attachment.filekind.FileKind
 import com.mine.minechat.core.domain.attachment.filekind.FileMagic
 import com.mine.minechat.core.domain.repository.MediaImageEntry
 import com.mine.minechat.core.domain.repository.MediaImageInfo
+import com.mine.minechat.core.domain.repository.MediaImageSize
 import com.mine.minechat.core.domain.repository.MediaImageTime
 import com.mine.minechat.core.domain.repository.MediaReferencePrefix
 import com.mine.minechat.core.network.media.MediaGatewayClient
@@ -86,10 +88,13 @@ internal class MediaOriginalFiles(private val upload: File) {
         return entries.values.sortedByDescending { it.time ?: Long.MIN_VALUE }
     }
 
-    fun describe(reference: String, local: File?, messageTime: Long?, remote: Boolean): MediaImageInfo {
+    fun describe(
+        reference: String, local: File?, messageTime: Long?, remote: Boolean, knownSize: MediaImageSize? = null,
+    ): MediaImageInfo {
         val source = reference.takeIf { it.startsWith("https://") || it.startsWith("http://") }
         val stored = record(local?.let(::uri) ?: reference)
         val original = local?.let(::describeFile)
+        val size = knownSize ?: original?.size
         val created = stored?.optLong("created")?.takeIf { it > 0 }
         val modified = local?.lastModified()?.takeIf { it > 0 }
         val timeKind = when {
@@ -105,8 +110,8 @@ internal class MediaOriginalFiles(private val upload: File) {
             sha256 = original?.sha256 ?: expectedHash(reference),
             mime = original?.mime,
             sizeBytes = original?.sizeBytes,
-            width = original?.width,
-            height = original?.height,
+            width = size?.width,
+            height = size?.height,
             time = created ?: modified ?: messageTime,
             timeKind = timeKind,
             description = stored?.optString("description")?.takeIf(String::isNotBlank),
@@ -118,8 +123,8 @@ internal class MediaOriginalFiles(private val upload: File) {
     fun describeFile(file: File): MediaImageInfo {
         val stamp = FileStamp(file.path, file.length(), file.lastModified())
         metadata.get(stamp)?.let { return it }
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.path, bounds)
+        val bounds = imageBounds(file)
+        val size = displaySize(file, bounds)
         return MediaImageInfo(
             title = file.name,
             localFile = file,
@@ -137,9 +142,35 @@ internal class MediaOriginalFiles(private val upload: File) {
             },
             mime = bounds.outMimeType ?: FileMagic.sniff(FileClassifier.readHead(file, 32))?.mime,
             sizeBytes = stamp.size,
-            width = bounds.outWidth.takeIf { it > 0 },
-            height = bounds.outHeight.takeIf { it > 0 },
+            width = size?.width,
+            height = size?.height,
         ).also { metadata.put(stamp, it) }
+    }
+
+    fun readSize(file: File): MediaImageSize? = displaySize(file, imageBounds(file))
+
+    private fun imageBounds(file: File) = BitmapFactory.Options().apply {
+        inJustDecodeBounds = true
+        try {
+            BitmapFactory.decodeFile(file.path, this)
+        } catch (_: RuntimeException) {
+            // Broken legacy images keep an unknown size and remain in the catalog.
+        }
+    }
+
+    private fun displaySize(file: File, bounds: BitmapFactory.Options): MediaImageSize? {
+        val size = MediaImageSize.from(bounds.outWidth, bounds.outHeight) ?: return null
+        val orientation = try {
+            ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        } catch (_: java.io.IOException) {
+            ExifInterface.ORIENTATION_NORMAL
+        }
+        return when (orientation) {
+            ExifInterface.ORIENTATION_TRANSPOSE, ExifInterface.ORIENTATION_TRANSVERSE,
+            ExifInterface.ORIENTATION_ROTATE_90, ExifInterface.ORIENTATION_ROTATE_270 ->
+                MediaImageSize(size.height, size.width)
+            else -> size
+        }
     }
 
     fun store(

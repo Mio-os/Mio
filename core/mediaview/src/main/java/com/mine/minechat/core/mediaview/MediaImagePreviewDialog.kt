@@ -42,6 +42,7 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.domain.attachment.ImageBytes
 import com.mine.minechat.core.domain.repository.MediaLink
+import com.mine.minechat.core.domain.repository.MediaImageSize
 import com.mine.minechat.core.domain.repository.MediaOriginalMissing
 import com.mine.minechat.core.domain.repository.MediaReferencePrefix
 import com.mine.minechat.core.domain.repository.MediaRepository
@@ -54,11 +55,13 @@ import kotlinx.coroutines.launch
 @Composable
 fun MediaImagePreviewDialog(
     repository: MediaRepository, reference: String, onDismiss: () -> Unit, showActions: Boolean = true,
+    initialImageSize: MediaImageSize? = null,
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(
         usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
     )) {
-        MediaImagePreviewContent(repository, reference, onDismiss, Modifier.fillMaxSize(), showActions = showActions)
+        MediaImagePreviewContent(repository, reference, onDismiss, Modifier.fillMaxSize(),
+            showActions = showActions, initialImageSize = initialImageSize)
     }
 }
 
@@ -69,7 +72,7 @@ fun MediaImagePreviewContent(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     localFile: File? = null,
-    imageAspectRatio: Float? = null,
+    initialImageSize: MediaImageSize? = null,
     imagePlaceholder: Painter? = null,
     imageModifier: Modifier = Modifier,
     showActions: Boolean = true,
@@ -113,7 +116,7 @@ fun MediaImagePreviewContent(
             Text(stringResource(R.string.media_image_deleted), color = Color.White)
         } else {
             MediaPreviewPicture(localFile ?: image.source, isolated, onDismiss, imageModifier,
-                imageAspectRatio ?: image.info?.aspectRatio, imagePlaceholder)
+                (loaded.info?.size ?: initialImageSize)?.aspectRatio, imagePlaceholder)
         }
     }) {
         if (!showActions || image.deleted) return@MediaPreviewFrame

@@ -199,11 +199,11 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ChatPermissions.kt · 会话权限状态与确认、审批弹窗接线
 │   │       │   │   ├── ConfigBoxPermissionMenu.kt · 会话权限三档菜单、用途说明和主菜单共用的带色点盾牌。
 │   │       │   │   ├── ConfigBoxMenu.kt · 顶栏会话配置按钮接线与共用菜单；AppPopover 管理主菜单与二级菜单，压缩配置与立即执行分流。
+│   │       │   │   ├── ConfigBoxBindingRows.kt · 配置菜单的绑定入口及工作区名称和完整工作目录。
 │   │       │   │   ├── ConfigBoxCompressRow.kt · 压缩菜单单行标题与独立立即执行按钮；不显示副标题和导航箭头。
 │   │       │   │   ├── ConfigBoxRows.kt · 配置盒菜单行 + 五个值摘要（ConfigBoxRow：图标+标题+右对齐值；thinking/binding/runMode/tools/compress 摘要——原 ConfigTiles 同口径，2026-11-05 自 ConfigBoxMenu 拆出守 300 硬门）
 │   │       │   │   ├── ToolsDetailPage.kt · 工具页内容体（2026-11-05 整页化：ToolsDetailBody 单页只剩本地工具——勾选 = 常驻、不勾 = 沉池子靠搜索；内容由 app 薄壳 slot 注入，宿主 = SessionConfigScreen）
 │   │       │   │   ├── ComposerBar.kt · 装配输入框、待发送附件与底部按钮行；接收会话生效配置供工作目录入口使用。
-│   │       │   │   ├── ComposerWorkspace.kt · 显示输入区的工作区名称与会话工作目录，进入会话工具设置
 │   │       │   │   ├── ComposerDraftSync.kt · 草稿双向同步（自 ComposerBar 拆出，2026-10-23）：外部 draft → 输入框、输入 → VM；**超长粘贴转文件** = 单次插入段 > `LargePasteThreshold` 时截出插入段交 `onLargePaste`（宿主落盘成待发文件），输入框只留其余内容；`externalSet` 标记跳过外部灌入那一拍（切会话恢复大草稿不得被误转文件）
 │   │       │   │   ├── LargePaste.kt · 超长粘贴判据（纯函数 JVM 可测）：`LargePasteThreshold = 50_000`（单次插入段，不看输入框总长）+ `insertedSpan(prev, next)` 前后缀对齐法取纯插入区间
 │   │       │   │   ├── ChatAttachmentEntries.kt · 超长粘贴落盘为待发文件。移除前台附件后，待发列表及历史均无引用时清理原件。
@@ -230,7 +230,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── InAppFiles.kt    · 应用内附件库（#84 数据面）：listInAppFiles 扫真相目录（非空常规文件按修改时间倒序；**导入暂存 `.tmp_` 前缀不进列表**，孤儿清扫兜底）→ InAppFile（part 复用原 url + path 本地绝对路径 + isImage 甄别）；isImageFile(name, head) **与导入面 partOf 同一权威**（2026-11-13 起归一化分类替代五后缀小表——heic/bmp 等旧白名单漏掉的图补齐，伪装图片的二进制归文件，与导入面不再各持一张表）；fileUrlOrNull/localPathOrNull（internal，引用守卫与落盘共用）
 │   │       │   │   ├── AttachmentChips.kt · 待发附件横滑栏、图片共享元素起点与移除按钮。
 │   │       │   │   ├── AttachmentFileCard.kt · 聊天文件卡、格式与大小文案和图标。
-│   │       │   │   ├── AttachmentMetadata.kt · 文件大小与 EXIF 方向修正后的图片比例缓存。
+│   │       │   │   ├── AttachmentMetadata.kt · 文档附件字节数缓存。
 │   │       │   │   └── DraftImagePreviewScreen.kt · 全屏附件预览、共享元素键与首帧缩略图快照。
 │   │       │   ├── background/      · 聊天背景（毛玻璃 hazeSource 采样源）
 │   │       │   │   ├── AssistantBackground.kt · 助手背景层（**PageBackdrop 首个实例**，2026-11-08 P3 收编：MeshGradient 渐变/背景图 + 渐变蒙层/纯色兜底由助手配置驱动；hazeState 参数化传入，采样源与 LocalBackdrop provide 在 PageBackdrop 内）
@@ -655,7 +655,7 @@ MineChat/  (D:\Mine\MineChat)
 │       │   │   ├── DataDetailsScreen.kt · 占用圆环、分类统计、图库和助手用量入口。
 │       │   │   ├── ImageGalleryScreen.kt · 固定双列图库与共享元素全屏预览。
 │       │   │   ├── ImageGalleryViewModel.kt · 图库索引订阅和失败重试。
-│       │   │   ├── component/ImageGalleryTile.kt · 等比缩略图、文件名、日期和选中态，保存已知宽高比供返回时布局。
+│       │   │   ├── component/ImageGalleryTile.kt · 按图库记录宽高布局的等比缩略图、文件名、日期和选中态。
 │       │   │   ├── component/GalleryManagement.kt · 导入、选择、清理按钮与删除确认。
 │       │   │   ├── AssistantUsageViewModel.kt · 子页 VM（computeStats 取 assistantUsages）
 │       │   │   ├── AssistantUsageScreen.kt · 每助手占用子页（头像 + 名称 + 占用）
@@ -668,7 +668,8 @@ MineChat/  (D:\Mine\MineChat)
 │           ├── AssistantUsageScreenLayoutTest.kt · 助手占用页面的空态及数据布局测试。
 │           ├── DataDetailsLayoutFakes.kt · 数据详情与助手占用布局测试的仓库和 VM 装配替身。
 │           ├── DataDetailsScreenLayoutTest.kt · 数据详情加载、空态及数据布局测试。
-│           └── ImageGalleryReturnLayoutTest.kt · Compose 测试覆盖图库返回布局、导入入口、取消及确认删除和预览占位。
+│           ├── ImageGalleryReturnLayoutTest.kt · Compose 测试覆盖全屏返回布局、导入入口、取消及确认删除和预览占位。
+│           └── ImageGalleryRestartLayoutTest.kt · 真实图库仓库与 Compose 验证出栈重进及重建仓库后长图的首帧布局。
 │   ├── tools/                       · Tools 功能模块（本地工具 + MCP，namespace com.mine.minechat.feature.tools）
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + core:tools）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
@@ -2340,10 +2341,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── R2MediaStore.kt · 直连 R2 的对象键、存在性检查及读取签名。
 │   │       ├── MediaRepositoryImpl.kt · 存储接入、凭据和媒体仓库装配。
 │   │       ├── MediaImageLibrary.kt · 图库、原件读写、链接续签及缺失对象重传。
-│   │       ├── MediaImageCatalog.kt · 备份目录内的图库记录、稳定引用、旧引用别名和删除标记。
-│   │       ├── MediaImageOwnership.kt · 存量登记、导入去重、待发转正、引用计数及图库删除。
+│   │       ├── MediaImageCatalog.kt · 备份目录内的图库记录、原始宽高、旧引用别名和删除标记。
+│   │       ├── MediaImageOwnership.kt · 图库登记、旧图尺寸回填、导入去重、待发转正和删除。
 │   │       ├── MediaOutboundLinks.kt · 按存储作用域复用有效出站链接并在对象缺失时重建。
-│   │       ├── MediaOriginalFiles.kt · 本机原件、元数据与历史云图索引。
+│   │       ├── MediaOriginalFiles.kt · 本机原件、原始宽高及 EXIF 方向读取、历史云图索引。
 │   │       ├── MediaCloudObjects.kt · 网关及 R2 的云端原件与出站副本操作。
 │   │       ├── MediaShareLinks.kt · 设备私有分享链接与到期时间。
 │   │       ├── MediaOutboundSettings.kt · 按已配置的模型和服务商绑定图片 URL 方式。
@@ -2367,7 +2368,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── SummaryFoldRoundTripTest.kt · 摘要插入→展开往返单测 10 例（驱动真实 MessageRepositoryImpl，经 TransactionRunner 注入缝绕开 Room）：往返后整张表逐字段回原状 / 展开不碰折叠点之后对话（含前置断言：先证「带着孩子删摘要行会级联删下游」防伪绿）/ fork 多孩子往返回样 / 四门卫各一例（非选中版本行/链尾/跨会话/不存在）+ 展开侧两例（非摘要行/不存在）
 │   │       ├── SessionForkOpsTest.kt · **分叉/窗口 fork 事务体单测（2026-11-09 派发统一）**：branch 全量拷贝（id 重铸 / parent·版本组·摘要折叠锚成对改写 / 同轮版本拷后仍同组 / 配置行随拷）/ 摘要折叠链形保真（父先子后不靠时间序 + 折叠锚集内改写集外置空）/ 源不存在 false / forkWindow 链序线性化（首条挂 null、逐条挂前一条、每条自成版本组、并发缺行跳过）/ 空窗口零写入
 │   │       ├── MessageWriteGuardTest.kt · 消息写入守卫 5 例（2026-11-03，驱动真实 MessageRepositoryImpl + 假 DAO）：appendUser/appendAssistant 跨会话父当场炸且零落库 / 幽灵父当场炸 / 同会话父正常落库 / 连续两次重生成各得新版本号（1、2——事务内 max+1，撞号即红）且组内恒单选
-│   │       ├── MediaImageLibraryTest.kt · 图库去重、存量接管、原件保留、备份恢复和删除状态测试。
+│   │       ├── MediaImageLibraryTest.kt · 图库原件、尺寸方向校正与旧图回填、备份恢复和删除状态测试。
 │   │       ├── MediaOutboundLinksTest.kt · 出站链接有效期、并发续签、作用域和对象缺失测试。
 │   │       ├── RepositoryTestSupport.kt · 仓储测试脚手架：内存版 MessageDao/MessagePartDao + StubAttachmentRepository + DirectExecutor；⚠ 第一原则 = 宁可过度忠实实现危险行为，也不为测试好过而阉割——FakeMessageDao.deleteById 复刻 SQLite ON DELETE CASCADE 递归级联删，简化成只删本行则「展开不删下游」永远为真（假绿比红更危险）；统计聚合三方法一律 error() 炸出不返回假数（引用守卫同律：FakeMessagePartDao.isAttachmentReferenced 亦 error()）
 │   │       ├── TimelineTestSupport.kt · 测试共用行构造器 testMsg（默认「自成一组、被选中」的最小 MessageEntity，四个测试文件共用）

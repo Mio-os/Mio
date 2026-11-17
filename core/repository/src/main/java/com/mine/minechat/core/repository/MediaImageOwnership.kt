@@ -7,6 +7,7 @@ import com.mine.minechat.core.domain.repository.AttachmentRepository
 import com.mine.minechat.core.domain.repository.LibraryImageReferencePrefix
 import com.mine.minechat.core.domain.repository.MediaImageDeleted
 import com.mine.minechat.core.domain.repository.MediaImageEntry
+import com.mine.minechat.core.domain.repository.MediaImageInfo
 import com.mine.minechat.core.domain.repository.MediaOriginalMissing
 import com.mine.minechat.core.domain.repository.MediaReferencePrefix
 import java.io.File
@@ -45,12 +46,17 @@ internal class MediaImageOwnership(
         // Register all message aliases before scanning the loose files, so cloud mappings survive session removal.
         entries.forEach(::adopt)
         originals.gallery(emptyList()).forEach(::adopt)
+        for (image in catalog.all()) {
+            if (image.size != null) continue
+            val size = file(image)?.let(originals::readSize) ?: continue
+            catalog.put(image.copy(size = size))
+        }
         migrated = true
     }
 
     fun entries(): List<MediaImageEntry> = catalog.all().asSequence()
         .filterNot { it.deleted }
-        .map { MediaImageEntry(it.reference, it.time) }
+        .map { MediaImageEntry(it.reference, it.time, it.size) }
         .sortedByDescending { it.time ?: Long.MIN_VALUE }
         .toList()
 
@@ -100,7 +106,26 @@ internal class MediaImageOwnership(
             if (!catalog.hasLiveOwner(path)) file.delete()
             throw MediaImageDeleted()
         }
-        catalog.put(image.copy(path = path))
+        catalog.put(image.copy(path = path, size = originals.readSize(file) ?: image.size))
+    }
+
+    suspend fun describe(reference: String, local: File?, remote: Boolean): MediaImageInfo {
+        val image = catalog.find(reference)
+        if (image?.deleted == true) return MediaImageInfo(
+            title = image.name ?: "图片已删除", localFile = null, time = image.time, deleted = true,
+            width = image.size?.width, height = image.size?.height,
+        )
+        val info = originals.describe(
+            source(reference), local, image?.time ?: parts.firstImageMessageTime(reference), remote, image?.size,
+        )
+        val size = info.size
+        if (image != null && image.size == null && size != null) writes.withLock {
+            val latest = catalog.find(reference)
+            if (latest != null && !latest.deleted && latest.size == null && latest.path == image.path) {
+                catalog.put(latest.copy(size = size))
+            }
+        }
+        return if (image?.name == null) info else info.copy(title = image.name)
     }
 
     suspend fun unreferenced(references: Set<String>): Set<String> {
@@ -156,11 +181,12 @@ internal class MediaImageOwnership(
     ): CatalogImage {
         val relative = requireNotNull(catalog.relative(file))
         val owner = catalog.owner(file)?.takeUnless { it.deleted }
+        val size = owner?.size ?: originals.readSize(file)
         return if (owner == null) {
             catalog.put(CatalogImage(path = relative, aliases = aliases, name = name ?: file.name,
-                time = time ?: file.lastModified()))
+                time = time ?: file.lastModified(), size = size))
         } else {
-            catalog.put(owner.copy(aliases = owner.aliases + aliases, name = owner.name ?: name))
+            catalog.put(owner.copy(aliases = owner.aliases + aliases, name = owner.name ?: name, size = size))
         }
     }
 }

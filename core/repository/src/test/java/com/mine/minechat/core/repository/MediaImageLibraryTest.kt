@@ -2,6 +2,8 @@ package com.mine.minechat.core.repository
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.Bitmap
+import android.media.ExifInterface
 import androidx.test.core.app.ApplicationProvider
 import com.mine.minechat.core.database.dao.ImageReferenceRow
 import com.mine.minechat.core.database.dao.ImageSessionReferenceRow
@@ -10,6 +12,7 @@ import com.mine.minechat.core.domain.attachment.ImageBytes
 import com.mine.minechat.core.domain.repository.AttachmentRepository
 import com.mine.minechat.core.domain.repository.LibraryImageReferencePrefix
 import com.mine.minechat.core.domain.repository.MediaImageDeleted
+import com.mine.minechat.core.domain.repository.MediaImageSize
 import com.mine.minechat.core.domain.repository.MediaRelayNotConfigured
 import com.mine.minechat.core.network.media.MediaGatewayClient
 import java.io.ByteArrayOutputStream
@@ -33,6 +36,51 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class MediaImageLibraryTest {
     @get:Rule val folder = TemporaryFolder()
+
+    @Test fun rotatedOriginalDimensionsSurviveReloadAndAgreeWithImageDetails() = runBlocking {
+        val test = fixture()
+        val source = folder.newFile("landscape-stored.jpg")
+        writeJpeg(source, 160, 90, ExifInterface.ORIENTATION_ROTATE_90)
+        val reference = test.library().importImage(bytes(source.readBytes()), "portrait.jpg")
+        val reopened = test.library()
+
+        assertEquals(MediaImageSize(90, 160), reopened.images().first().single().size)
+        assertEquals(MediaImageSize(90, 160), reopened.imageInfo(reference).size)
+    }
+
+    @Test fun olderCatalogBackfillsOnlyMissingDimensionsWithoutChangingTheReference() = runBlocking {
+        val test = fixture()
+        val file = test.upload.resolve("legacy.jpg")
+        writeJpeg(file, 160, 90, ExifInterface.ORIENTATION_TRANSVERSE)
+        val old = MediaImageCatalog(test.upload).put(CatalogImage(path = file.name, name = "legacy.jpg"))
+        val library = test.library()
+        val entry = library.images().first().single()
+        assertEquals(old.reference, entry.reference)
+        assertEquals(MediaImageSize(90, 160), entry.size)
+        assertEquals(entry.size, library.imageInfo(uri(file)).size)
+        assertTrue(file.delete())
+        assertEquals(entry.size, test.library().images().first().single().size)
+    }
+
+    @Test fun cloudOnlyDimensionsRemainUnknownUntilTheOriginalIsRecovered() = runBlocking {
+        val test = fixture()
+        val png = folder.newFile("cloud-origin.jpg")
+        writeJpeg(png, 120, 200, ExifInterface.ORIENTATION_NORMAL)
+        val original = png.readBytes()
+        val hash = mediaHex(java.security.MessageDigest.getInstance("SHA-256").digest(original))
+        val cloudRef = "minechat-media://v1/r2-${"a".repeat(64)}/$hash"
+        test.refs.value = listOf(ImageReferenceRow(cloudRef, 123))
+        val library = test.library()
+        val entry = library.images().first().single()
+        assertNull(entry.size)
+
+        library.restoreOriginal(entry.reference, bytes(original))
+
+        val restored = test.library()
+        assertEquals(entry.reference, restored.images().first().single().reference)
+        assertEquals(MediaImageSize(120, 200), restored.images().first().single().size)
+        assertEquals(MediaImageSize(120, 200), restored.imageInfo(cloudRef).size)
+    }
 
     @Test fun duplicateImportsKeepOneOriginalAndTheFirstName() = runBlocking {
         val library = fixture().library()
@@ -198,6 +246,19 @@ class MediaImageLibraryTest {
         assertEquals(2, library.deleteImages(setOf(one, two)))
         assertEquals(listOf(three), library.images().first().map { it.reference })
         assertTrue(library.saveLocal(three).exists())
+    }
+
+    private fun writeJpeg(file: File, width: Int, height: Int, orientation: Int) {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        try {
+            file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it)) }
+        } finally {
+            bitmap.recycle()
+        }
+        ExifInterface(file.path).apply {
+            setAttribute(ExifInterface.TAG_ORIENTATION, orientation.toString())
+            saveAttributes()
+        }
     }
 
     private fun fixture() = Fixture(folder.newFolder())

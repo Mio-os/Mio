@@ -42,7 +42,7 @@ internal fun CloudImageAttachment(reference: String, modifier: Modifier, media: 
         MediaImageThumbnail(
             source = image.source,
             description = stringResource(R.string.chat_attachment_preview_image),
-            modifier = Modifier.fillMaxWidth(CloudImageWidthFraction).aspectRatio(1f)
+            modifier = Modifier.fillMaxWidth(CloudImageWidthFraction).aspectRatio(image.info?.aspectRatio ?: 1f)
                 .clip(RoundedCornerShape(CloudImageCorner))
                 .clickable(role = Role.Button) { preview = true },
             isolated = true,
@@ -52,5 +52,6 @@ internal fun CloudImageAttachment(reference: String, modifier: Modifier, media: 
             TextButton(onClick = { revision++ }) { Text(stringResource(R.string.image_cloud_retry)) }
         }
     }
-    if (preview) ImagePreviewDialog(reference, onDismiss = { preview = false; revision++ }, repository = media)
+    if (preview) ImagePreviewDialog(reference, onDismiss = { preview = false; revision++ },
+        repository = media, initialImageSize = image.info?.size)
 }

@@ -36,6 +36,7 @@ import com.mine.minechat.core.designsystem.component.sharedElementTransition
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.repository.MediaImageEntry
+import com.mine.minechat.core.domain.repository.MediaImageSize
 import com.mine.minechat.core.domain.repository.MediaRepository
 import com.mine.minechat.core.mediaview.MediaImagePreviewContent
 import com.mine.minechat.core.mediaview.MediaImageState
@@ -46,7 +47,7 @@ import org.koin.compose.koinInject
 data class GalleryImagePreviewSnapshot(
     val reference: String,
     val image: MediaImageState,
-    val aspectRatio: Float?,
+    val size: MediaImageSize?,
     val thumbnail: Painter?,
 )
 
@@ -122,7 +123,7 @@ fun GalleryImagePreviewScreen(
         reference = reference,
         onDismiss = onBack,
         modifier = Modifier.fillMaxSize(),
-        imageAspectRatio = snapshot?.aspectRatio,
+        initialImageSize = snapshot?.size,
         imagePlaceholder = snapshot?.thumbnail,
         imageModifier = Modifier.sharedElementTransition(galleryImageKey(reference)),
         initialImage = snapshot?.image,

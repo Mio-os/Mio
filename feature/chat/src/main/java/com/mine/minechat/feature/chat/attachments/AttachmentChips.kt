@@ -46,7 +46,7 @@ import com.mine.minechat.core.domain.repository.LibraryImageReferencePrefix
 import com.mine.minechat.core.domain.repository.MediaRepository
 import com.mine.minechat.core.mediaview.rememberMediaImage
 import com.mine.minechat.core.mediaview.MediaImageThumbnail
-import org.koin.compose.koinInject
+import org.koin.core.context.GlobalContext
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.navigation.DraftImagePreviewRoute
@@ -106,18 +106,18 @@ private fun DraftImage(url: String, sessionId: String, index: Int, onRemove: () 
     val focus = LocalFocusManager.current
     val file = remember(url) { File(AttachmentPaths.localPathOf(url) ?: url) }
     val managed = url.startsWith(LibraryImageReferencePrefix)
-    val image = if (managed) rememberMediaImage(koinInject<MediaRepository>(), url) else null
+    val media = remember { GlobalContext.getOrNull()?.getOrNull<MediaRepository>() }
+    val image = media?.let { rememberMediaImage(it, url) }
     val route = remember(url, file, sessionId, index) {
         DraftImagePreviewRoute(if (managed) url else Uri.fromFile(file).toString(), sessionId, index)
     }
-    val metadata = rememberAttachmentMetadata(url, image = true)
-    val aspectRatio = image?.info?.aspectRatio ?: metadata?.aspectRatio
-    val width = (DraftImageHeight * (aspectRatio ?: 1f)).coerceIn(DraftImageMinWidth, DraftImageMaxWidth)
+    val size = image?.info?.size
+    val width = (DraftImageHeight * (size?.aspectRatio ?: 1f)).coerceIn(DraftImageMinWidth, DraftImageMaxWidth)
     val shape = RoundedCornerShape(DraftImageCorner)
     var thumbnail by remember(file) { mutableStateOf<Painter?>(null) }
     Box(Modifier.width(width).height(DraftImageHeight)) {
         MediaImageThumbnail(
-            source = if (managed) image?.source else file,
+            source = if (image?.deleted == true) null else image?.source ?: file.takeUnless { managed },
             description = stringResource(R.string.chat_attachment_preview_image),
             scale = ContentScale.Crop,
             isolated = image?.info?.hasCloudObject == true,
@@ -127,7 +127,7 @@ private fun DraftImage(url: String, sessionId: String, index: Int, onRemove: () 
                 .clip(shape)
                 .clickable(enabled = onPreview != null, role = Role.Button) {
                     focus.clearFocus()
-                    onPreview?.invoke(DraftImagePreviewSnapshot(route, aspectRatio, thumbnail))
+                    onPreview?.invoke(DraftImagePreviewSnapshot(route, size, thumbnail))
                 },
         )
         RemoveImageButton(onRemove, Modifier.align(Alignment.TopEnd))

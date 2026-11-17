@@ -44,9 +44,25 @@ fun rememberMediaImage(repository: MediaRepository, reference: String, revision:
             val info = repository.imageInfo(reference)
             value = MediaImageState(info = info, deleted = info.deleted)
             if (info.deleted) return@produceState
-            val remote = info.hasCloudObject && info.localFile == null
+            val remote = info.localFile == null && (info.hasCloudObject || info.sourceUrl != null)
+            if (remote && info.size == null) {
+                // First use of a cloud-only image records the original dimensions, independent of thumbnail sampling.
+                val local = try {
+                    repository.saveLocal(reference)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (deleted: MediaImageDeleted) {
+                    throw deleted
+                } catch (_: Exception) {
+                    null
+                }
+                if (local != null) {
+                    value = MediaImageState(repository.imageInfo(reference), local)
+                    return@produceState
+                }
+            }
             val source = info.localFile ?: repository.previewUrl(reference)
-            value = MediaImageState(if (remote) repository.imageInfo(reference) else info, source)
+            value = MediaImageState(if (remote && info.hasCloudObject) repository.imageInfo(reference) else info, source)
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: MediaImageDeleted) {

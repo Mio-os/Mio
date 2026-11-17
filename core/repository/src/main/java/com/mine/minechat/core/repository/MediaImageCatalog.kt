@@ -2,6 +2,7 @@ package com.mine.minechat.core.repository
 
 import com.mine.minechat.core.domain.attachment.AttachmentPaths
 import com.mine.minechat.core.domain.repository.LibraryImageReferencePrefix
+import com.mine.minechat.core.domain.repository.MediaImageSize
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.Files
@@ -20,6 +21,7 @@ internal data class CatalogImage(
     val name: String? = null,
     val time: Long? = null,
     val deleted: Boolean = false,
+    val size: MediaImageSize? = null,
 ) {
     val reference: String get() = LibraryImageReferencePrefix + id
 }
@@ -63,6 +65,8 @@ internal class MediaImageCatalog(private val upload: File) {
             .put("name", image.name)
             .put("time", image.time)
             .put("deleted", image.deleted)
+            .put("width", image.size?.width)
+            .put("height", image.size?.height)
         val target = File(directory, image.id)
         val temporary = File(directory, "${image.id}.new")
         try {
@@ -111,6 +115,7 @@ internal class MediaImageCatalog(private val upload: File) {
                 name = json.optString("name").ifEmpty { null },
                 time = json.optLong("time").takeIf { it > 0 },
                 deleted = json.optBoolean("deleted"),
+                size = MediaImageSize.from(json.optInt("width"), json.optInt("height")),
             ))
         }
         loaded = true

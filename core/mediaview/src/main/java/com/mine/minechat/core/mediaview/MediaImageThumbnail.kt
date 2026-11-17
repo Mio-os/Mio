@@ -13,7 +13,6 @@ fun MediaImageThumbnail(
     modifier: Modifier = Modifier,
     isolated: Boolean = false,
     scale: ContentScale = ContentScale.Fit,
-    onRatio: (Float) -> Unit = {},
     onFailure: () -> Unit = {},
     onPainter: (Painter) -> Unit = {},
 ) {
@@ -23,11 +22,7 @@ fun MediaImageThumbnail(
         contentDescription = description,
         contentScale = scale,
         modifier = modifier,
-        onSuccess = { state ->
-            onPainter(state.painter)
-            val image = state.result.image
-            if (image.width > 0 && image.height > 0) onRatio(image.width.toFloat() / image.height)
-        },
+        onSuccess = { onPainter(it.painter) },
         onError = { if (source != null) onFailure() },
     )
 }

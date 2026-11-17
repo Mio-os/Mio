@@ -35,6 +35,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.attachment.ImageBytes
 import com.mine.minechat.core.domain.repository.MediaImageEntry
 import com.mine.minechat.core.domain.repository.MediaImageInfo
+import com.mine.minechat.core.domain.repository.MediaImageSize
 import com.mine.minechat.core.domain.repository.MediaLink
 import com.mine.minechat.core.domain.repository.MediaRepository
 import com.mine.minechat.core.domain.repository.MediaSettings
@@ -119,10 +120,21 @@ class ImageGalleryReturnLayoutTest {
         compose.waitForIdle()
         assertEquals("Gallery leaves composition in full-screen preview", 1, galleryDisposals.get())
 
-        compose.runOnIdle { backStack.removeLastOrNull() }
+        var firstFrame: Rect? = null
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.runOnIdle { backStack.removeLastOrNull() }
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.mainClock.advanceTimeByFrame()
+                firstFrame = rightTileBounds()?.takeIf { it.width > 0f && it.height > 0f }
+                firstFrame != null
+            }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        val reloading = requireNotNull(firstFrame)
         compose.waitForIdle()
         assertTrue("Remounted portrait must request metadata again", repository.portraitLookups.get() >= 2)
-        val reloading = requireNotNull(rightTileBounds())
         repository.finishReload.complete(Unit)
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodes(hasClickAction() and hasText(PortraitName)).fetchSemanticsNodes().isNotEmpty()
@@ -201,7 +213,10 @@ private class GalleryMedia : MediaRepository {
     val removed = MutableStateFlow(emptySet<String>())
 
     override fun images() = removed.map { excluded ->
-        listOf(SquareReference, PortraitReference).filterNot { it in excluded }.map { MediaImageEntry(it) }
+        listOf(
+            MediaImageEntry(SquareReference, size = MediaImageSize(90, 90)),
+            MediaImageEntry(PortraitReference, size = MediaImageSize(90, 160)),
+        ).filterNot { it.reference in excluded }
     }
     override fun observeImageDeleted(reference: String) = removed.map { reference in it }
     override suspend fun deleteImages(references: Set<String>): Int {
