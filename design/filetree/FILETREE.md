@@ -107,7 +107,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── NOTICE.md               · 外来源码与二进制溯源登记：**富内容本地资产台账**（2026-10-12 P0：tailwind-3.4.16.js / js-yaml-4.1.0.min.js / font-awesome-4.7.0.min.css / fontawesome-webfont.woff2 的来源 URL·许可证·sha256 全串·验证记录；FA 字体 SIL OFL 1.1 知情项；Google Fonts 刻意不本地化理由；Tailwind 版本钉死 + 换代须同步 VENDOR_VERSION）
 │   │   ├── src/main/
 │   │       ├── java/com/mine/minechat/feature/chat/
-│   │       │   ├── ChatUiState.kt · 聊天状态、会话窗口、双向分页进度与启动恢复会话槽。
+│   │       │   ├── ChatUiState.kt · 聊天状态、实时回复身份、双向分页进度与启动恢复会话槽。
 │   │       │   ├── ChatUiStateProjection.kt · **#64 P6：UI 状态投影（宿主 uiState 的唯一派生实现）**：三个真相源各管一段——基底 `_uiState`（UI 事实）/ 表现在飞 `_live`（内容+气泡身份，生命周期 = UI 发送意图，早于内核 submit）/ 内核 `observe`+`liveFor`（generating + KernelLive 回合相位 + flowNode）；**P8 起相位派生：`awaitingFirstToken = 表现在飞在 && phase ∈ {null, ASSEMBLING, AWAITING_FIRST}`（提交前压缩窗也算等——门卫与投影的边界知情项写在此）、`awaitingRound = phase == AWAITING_ROUND`——从 TurnPhase 派生不双轨，两布尔旗已退役**；**retrying = KernelLive.retry 直投**（重试是内核事实，UI 不另记；内核离开 AWAITING_FIRST 即清）；**2026-11-13 增第四源 `observed: ObservedTurnLive?`（子代理页外派轮观察面）**：generating = 自家内核 RUNNING ∪ 观察面内核 RUNNING（同会话），kernelLive = 自家优先、观察面兜底，current = writer 在飞气泡优先、观察面合成气泡兜底——本页自建的轮走原路径，父代理派发的轮走观察面，两路同构进同一份投影；主聊天宿主不传（null ⇒ 行为与改动前逐字一致）
 │   │       │   ├── ChatViewModel.kt · 聊天页门面（薄壳）：按 nav entry 创建随页面销毁，只转发不起协程不持生成态——构造器 internal 收 ChatGenerationHost（进程级单例），转发 uiState/errorEvents/noticeEvents/sessionScrolls + notifier（只维护在屏态）+ 16 个入口（发送/重生成/滑版本/删/编辑/loadOlder/思考档/压缩/会话选建新/取消等）；生成态与编排全在宿主 ⇒ 换页不断生成、VM 重建读同一 StateFlow 气泡不丢；**onA2uiAction（M2）：A2UI 卡片按钮回传 → programmaticTurns.submit(EXTERNAL)（生成中内核排队；空会话静默返回）**
 │   │       │   ├── ChatWiring.kt    · 进程级接线懒启动口（定时唤醒/事件喂回三件套改由首个聊天页触发；此前 `createdAtStart` 会把 ChatGenerationHost 整张图拉进 startKoin 主线程，冷启动白付——P1-1 StrictMode 实测）
@@ -176,7 +176,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ChatScaffoldContent.kt · 聊天骨架，分派普通与简洁顶栏；共享会话生效配置，装配消息区、分页浮条、输入栏与任务卡。
 │   │       │   │   ├── ChatTopBar.kt · 普通与简洁顶栏。左侧打开侧栏，右侧依次为会话配置、后台中心、新建；简洁形态共用悬浮胶囊。
 │   │       │   │   ├── ChatSessionSwitcher.kt · 会话转场、终版正文准备窗口和冷启动无渐显接入。
-│   │       │   │   ├── PreparedChatContent.kt · 优先准备读位附近，接入就绪页并维持已发布窗口及实时尾项。
+│   │       │   │   ├── PreparedChatContent.kt · 优先准备读位附近，接入就绪页，并在完成态就绪前保留已经显示的实时回复。
 │   │       │   │   ├── AssistantSwitcher.kt · 【2026-11-13 收口 AppPopover：触发行 toggle、菜单改无焦点、外点/返回归收口件】顶栏助手切换器：当前助手显示条（头像+名+下拉箭头）→ 等宽圆角下拉菜单；触发行 AssistantSwitcherTrigger（实测宽度经 onWidthChanged 回传主体供下拉等宽用），主体持 expanded 态 + Box{触发行 + 下拉菜单}
 │   │       │   │   ├── SessionDrawerList.kt · 抽屉会话列表骨架：LazyColumn + key + contentType + **三种 item 全挂 `Modifier.animateItem()`**（删会话 = 被删行原地淡出 + 其余行 spring 上移，2026-10-28） + onSizeChanged 实测宽度供全行菜单横移 + rememberLazyListState 滚动记忆 + snapshotFlow 回写 VM；拆分为三件：DrawerListScrollMemory（效应对声明序即契约）/DrawerSessionItemRow（置顶/**创建分支〔SessionForkRepository.branchSession 全量拷贝，2026-11-09〕**/删落库直连，modifier 透传动画槽）/SessionRenameDialogHost（重命名，remember(targetId) 现名快照）；**删会话改为 onDeleteRequest 上抛（UI 不直调仓储），2026-10-31**
 │   │       │   │   ├── DrawerSessionRow.kt · 【2026-11-13 长按菜单外层 Box → AppPopover（无焦点 + 拦截层 + 返回键归属）】抽屉单条会话行：圆角高亮 + 多选勾 + 长按菜单（右对齐；**多选/置顶/重命名/创建分支/删除 五项，2026-11-09**）+ 组头（置顶/日期，均收 `modifier` 动画槽）+ 幽灵菜单守卫（DisposableEffect：Lazy item 回收时弹窗随槽销毁、onDismissRequest 不回调，残留态会让菜单滚回视口凭空弹出；挂 animateItem 后该守卫随淡出延后一个动画时长触发，语义不变）；⚠ 菜单外 0 尺寸包裹 Box 不可撤——DropdownMenu 锚取宿主 bounds.bottom，整行作锚会让菜单下坠一行；动画 modifier 必须落整行根 Box（不是内层 Row）；行内容拆 DrawerSessionRowContent，Row 修饰符链与包裹留主体
@@ -307,11 +307,11 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │       ├── SummaryBlock.kt     · 压缩摘要卡（方案 → design/功能/上下文压缩/方案.md）：只读卡片——Settings_ContextCompress 图标 +「上下文摘要」+ ≈N token（estimateTokens 现算）+ 右箭头展开收起（rememberSaveable；二十一拍展开 = rememberReadingToken(active = expanded && userToggled)，流式期不被下一 chunk 拽走；userToggled 防进程重启后把恢复的展开态误当读位），hint 恒显，展开后 TextPart 渲染摘要正文（三开关与气泡同源；外观走表面风格槽 summary）；⚠ 永不接删除等写操作（parent_id CASCADE 连带删整段下游 = 唯一丢用户数据处，见 MessageActions 特判）
 │   │       │   │       ├── ChatPartsDimens.kt    · 内容块共享尺寸
 │   │       │   │       └── richtext/            · 富文本渲染
-│   │       │   │           ├── MarkdownText.kt       · 首帧取完整解析产物，后台合并流式增量，保存已显示的正文页范围。
+│   │       │   │           ├── MarkdownText.kt       · 后台合并流式增量，交接期间持有已显示产物与正文范围。
 │   │       │   │           ├── BodyPaging.kt         · 超长正文按块分页，每页按块数和字符预算推进。
 │   │       │   │           ├── RestoredMarkdownSection.kt · 渲染指定范围的 Markdown 块，保持句段间距。
 │   │       │   │           ├── BodyLoadMoreRow.kt     · 正文点击续页入口，工具长输出支持自动续载。
-│   │       │   │           ├── BodyStreamingLocal.kt · `LocalBodyStreaming`（compositionLocal，MessageBubble 就地 provide）：正文分段只在落定后启用——流式期尾巴在长，藏尾无收益且会「收尾瞬间塌回首屏」
+│   │       │   │           ├── BodyStreamingLocal.kt · 正文流式状态、等待完成产物的回复及完整正文显示范围。
 │   │       │   │           ├── MessageSurfaceLocal.kt · `LocalMessageSurfaceVisible` + `SurfaceStyle.respectMessageSurface()`：「显示消息气泡」在消息内**全部表面**上的统一作用点（MessageBubble provide config.messageBubble）；门关 = `untinted()`（玻璃转无色玻璃 / 颗粒平涂转完全隐身），组件签名零改动；**独立窗口（盒子弹窗/工具面板）必须重设为 true**，自绘面（不走 surface 收口的富内容卡/文件附件）须单独读门 —— 详见 design/功能/消息气泡显隐/方案.md
 │   │       │   │           ├── MarkdownBlocks.kt     · 块级渲染实现（MarkdownText.kt 配套）：MarkdownTagBlock（单图检测 → style 经 ProvideTextStyle 成子树默认 → TagDispatch）/ 标题（继承样式 + text-align）/ 列表（li 内行内 run 合并，#40：纯空白 run 整段丢弃 + 边缘 trim，见 HtmlWhitespace.runNodes；**间距两档**：松散〔项间空行⇒GFM 包 p〕=12dp、紧凑=4dp，项内子块同档）/ 代码块元素 → **MarkdownCodeBlocks.kt**（2026-10-11 拆出守 300 硬门）/ p 兜底共用 styleTextAlign 对齐 / 未知标签含块级子走容器分派（hasBlockChildren）/ details 折叠卡 / 引用体子块 spacedBy(12dp) / **hr 素线**（呼吸位由 spacedBy 供给）；围栏日志加 DEBUG 闸
 │   │       │   │           ├── MarkdownCodeBlocks.kt  · 提取围栏语言、源码、代码预览并决定源码卡或富内容路由。
@@ -423,6 +423,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── message/MessageModelIndexTest.kt · 消息头按条取模型单测 5 例（2026-11-14，用户报「切模型把历史气泡全改成当前模型」）：按自身 modelId 取到当时模型 / 未命中与空 id 返回 null 交调用方回落 / 切模型不改写历史身份（m1 恒 Kimi、m2 恒 Grok）/ **在飞气泡带本轮模型身份**（含基底已含 replyId 的原位替换路径）/ 无模型的在飞气泡不伪造身份
 │   │   │       ├── message/FollowStateTest.kt · 覆盖跟随滞回、显式回底和历史项贴屏时的真实末项判定。
 │   │   │       ├── message/ReadWindowTest.kt · 验证首屏位置、多 part 读位拆行、批次接入与手势名额。
+│   │   │       ├── component/PreparedChatContentTest.kt · 验证已显示的实时长回复与完成产物原位交接。
 │   │   │       ├── message/DisplayRegexPartCacheTest.kt · 换肤逐 part 缓存单测 11 例：对拍等价（缓存路 ≡ transformParts 现算路，角色 × 深度 × part 类型 × 脚本形态 × 求值器在环——防静默旧皮）/ 命中证明（同输入二调同结果实例，现算必是新 copy）/ 流式前缀恒等尾现算 / 滚回冷重组结构相等命中 / 键失效（脚本指纹 · 宏指纹值 · 角色 · 深度窗口 · part 类型防撞键）/ 宏定格语义（同值新实例命中、改值重算）/ 空表短路原列表 / 无变化恒等条目 / LRU 逐出值等实例新
 │   │   │       ├── message/DisplaySkinTest.kt · 异步换肤入口纯函数单测 8 例：空表变换同实例零 fresh / 冷缓存全未命中且保原实例（原文先上屏）/ 热缓存零未命中给皮肤实例 / 流式仅尾 part 未命中而前缀皮肤 / 续接判据（前缀同实例 + 尾纯追加 → 沿用 / 版本切换与内容改写 → 回落原文 / 长度或类型变化 → 不沿用）；调度与去抖不在此测（真机验收 + 编译门覆盖）
 │   │   │       ├── message/DisplaySkinSnapshotStoreTest.kt · 快照磁盘仓单测 9 例：roundtrip（record → flush → 新仓 → promote → L2 命中）/ 全链路经柄记账（fresh → Entry → 落盘 → 提升）/ 原文指纹失配跳过（防新原文贴旧皮）/ 类型翻转与未知消息跳过 / 坏文件当空不炸 / 会话文件隔离 / 条目帽 256 挤最老 / 文件帽 sweep 保 16 新 / 去抖自动落盘

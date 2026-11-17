@@ -77,7 +77,7 @@ internal fun ChatScaffoldContent(
     // 流式期每 chunk 都是新 List 实例该写就写，值未变的普通重组一条不写
     val cachedNow = contentCache[currentSid]
     if (cachedNow == null || cachedNow.messages !== uiState.messages || cachedNow.versions !== uiState.versions) {
-        contentCache[currentSid] = CachedContent(uiState.messages, uiState.versions)
+        contentCache[currentSid] = CachedContent(uiState.messages, uiState.versions, uiState.liveReplyId)
     }
 
     // 任务栏与输入框共用输入区表面配置。

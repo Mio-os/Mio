@@ -58,6 +58,7 @@ internal fun uiStateProjection(
         o.base.copy(
             // 待发输入不再画临时气泡：一律住输入框上方栏（排队/已就绪两档），消息流只认真实历史
             messages = if (o.base.newerCount == 0) o.base.messages.withLive(current) else o.base.messages,
+            liveReplyId = current?.replyId.takeIf { o.base.newerCount == 0 },
             // generating = 自己内核 RUNNING ∪ 外派轮内核 RUNNING（该会话）
             generating = o.generating ||
                 (obsRunning && observedSession != null && o.base.sessionId == observedSession),

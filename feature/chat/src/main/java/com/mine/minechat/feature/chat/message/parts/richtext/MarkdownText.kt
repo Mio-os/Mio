@@ -32,6 +32,8 @@ import com.mine.minechat.feature.chat.message.LocalReadPart
 import com.mine.minechat.feature.chat.message.LocalReadOrdinal
 import com.mine.minechat.feature.chat.message.trackReadBlock
 import com.mine.minechat.feature.chat.message.parts.LocalBodyStreaming
+import com.mine.minechat.feature.chat.message.parts.LocalFinishingReply
+import com.mine.minechat.feature.chat.message.parts.LocalFullReplyBody
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichBlockOrdinals
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.flow.conflate
@@ -59,6 +61,8 @@ fun MarkdownText(
     paginate: Boolean = true,
 ) {
     val bodyStreaming = LocalBodyStreaming.current
+    val finishing = LocalFinishingReply.current
+    val fullReplyBody = LocalFullReplyBody.current
     val inChatList = LocalBodyPaging.current != null
     val parseInBackground = inChatList && LocalHistoryMarkdown.current
     ProvideTextStyle(style.copy(color = color)) {
@@ -76,7 +80,7 @@ fun MarkdownText(
             val part = LocalReadPart.current
             val slice = LocalReadBodySlice.current?.takeIf { it.section == ReadSlice.Body && part?.part == it.part }
             val artifact = slice?.artifact ?: LocalPreparedMarkdown.current?.artifact(part?.part, content, latexEnabled)
-                ?: rememberMarkdownArtifact(content, latexEnabled, bodyStreaming, parseInBackground)
+                ?: rememberMarkdownArtifact(content, latexEnabled, bodyStreaming, parseInBackground, finishing)
             if (artifact == null) {
                 val text = if (paginate && !bodyStreaming) content.take(UncachedBodyPreviewChars) else content
                 if (slice == null || slice.range.first == 0) {
@@ -101,14 +105,15 @@ fun MarkdownText(
                     if (bodyStreaming && pages != AllBodyPages) {
                         SideEffect { pages = AllBodyPages }
                     }
-                    val requestedEnd = if (paginate && !bodyStreaming && pages != AllBodyPages &&
+                    val usePages = paginate && !bodyStreaming && !fullReplyBody && pages != AllBodyPages
+                    val requestedEnd = if (usePages &&
                         artifact.blockPrefixChars.isNotEmpty()
                     ) {
                         bodyVisibleEnd(artifact.blockPrefixChars, pages)
                     } else {
                         blocks.size
                     }
-                    val stagePages = inChatList && part != null && paginate && !bodyStreaming && pages != AllBodyPages
+                    val stagePages = inChatList && part != null && usePages
                     val visibleEnd = if (stagePages) stagedBodyEnd(artifact, requestedEnd) else requestedEnd
                     for (index in 0 until visibleEnd) {
                         ReadableMarkdownBlock(artifact, index, hazeState, htmlEnabled)
@@ -159,7 +164,13 @@ private fun stagedBodyEnd(artifact: MarkdownArtifact, requested: Int): Int {
 
 // 历史列表首绑读缓存，未命中时后台解析。首发和流式的首绑沿用已有呈现契约。
 @Composable
-private fun rememberMarkdownArtifact(content: String, latex: Boolean, streaming: Boolean, parseInBackground: Boolean): MarkdownArtifact? {
+private fun rememberMarkdownArtifact(
+    content: String,
+    latex: Boolean,
+    streaming: Boolean,
+    parseInBackground: Boolean,
+    finishing: Boolean,
+): MarkdownArtifact? {
     if (!streaming) {
         if (!parseInBackground) return remember(content, latex) { parseToArtifactCached(content, latex) }
         var cached by remember(content, latex) { mutableStateOf(MarkdownParseCache.get(content, latex)) }
@@ -171,14 +182,20 @@ private fun rememberMarkdownArtifact(content: String, latex: Boolean, streaming:
     var loaded by remember(latex) {
         mutableStateOf(if (parseInBackground) MarkdownParseCache.get(content, latex) else parseToArtifactCached(content, latex))
     }
+    val previous = remember(latex) { PresentedStreamArtifact(loaded) }
     val latestContent by rememberUpdatedState(content)
-    LaunchedEffect(latex) {
+    LaunchedEffect(latex, finishing) {
+        if (finishing) return@LaunchedEffect
         snapshotFlow { latestContent }.conflate().collect { text ->
             loaded = loadMarkdownArtifact(text, latex)
         }
     }
-    return loaded
+    val shown = if (finishing) previous.artifact else loaded
+    if (!finishing) SideEffect { previous.artifact = shown }
+    return shown
 }
+
+private class PresentedStreamArtifact(var artifact: MarkdownArtifact?)
 
 // 块级分派薄壳：文本节点直出；元素节点交 MarkdownTagBlock（单图检测 + 块级 style 继承 + 标签分派，见 MarkdownBlocks.kt）。
 @Composable

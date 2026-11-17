@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +41,8 @@ import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.feature.chat.message.parts.BubbleParts
 import com.mine.minechat.feature.chat.message.parts.DeliverableBar
 import com.mine.minechat.feature.chat.message.parts.LocalBodyStreaming
+import com.mine.minechat.feature.chat.message.parts.LocalFinishingReply
+import com.mine.minechat.feature.chat.message.parts.LocalFullReplyBody
 import com.mine.minechat.feature.chat.message.parts.richtext.LocalHistoryMarkdown
 import com.mine.minechat.feature.chat.message.parts.richtext.LocalPreparedMarkdown
 import com.mine.minechat.feature.chat.message.parts.LocalMessageSurfaceVisible
@@ -94,6 +97,10 @@ fun MessageBubble(
     val isUser = message.role == ChatRole.User
     // 空占位门：发送瞬间的空 parts 占位整条不渲染（≈0 高），首内容到达后原地长出。
     if (message.parts.isEmpty() && flowRun == null) return
+    val finishing = LocalFinishingReply.current
+    val bodyStreaming = !isUser && (streaming || finishing)
+    var fullBody by rememberSaveable(message.id) { mutableStateOf(false) }
+    if (bodyStreaming && !fullBody) SideEffect { fullBody = true }
     val context = LocalContext.current
     // 显示正则临时皮肤：键含脚本指纹、深度与宏指纹，任一变即全列重换肤；
     // 组合期不跑正则，走 rememberDisplaySkinnedParts 异步入口，现算收尾 settle 记账落磁盘仓。
@@ -106,6 +113,7 @@ fun MessageBubble(
         macroEvaluator = macroEvaluator,
         includeThinking = false,
         markdownLatex = config.latexEnabled.takeIf { config.markdownEnabled },
+        freeze = finishing,
     )
     val thinkingSkin: @Composable (ChatMessagePart.Thinking) -> String = { part ->
         val rendered = rememberDisplaySkinnedParts(
@@ -153,8 +161,9 @@ fun MessageBubble(
                     horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
                 ) {
                     CompositionLocalProvider(
-                        LocalBodyStreaming provides (streaming && !isUser),
-                        LocalHistoryMarkdown provides (!streaming && !(isUser && message.createdAt == 0L)),
+                        LocalBodyStreaming provides bodyStreaming,
+                        LocalFullReplyBody provides (bodyStreaming || fullBody),
+                        LocalHistoryMarkdown provides (!streaming && !finishing && !(isUser && message.createdAt == 0L)),
                         LocalThinkingSkin provides thinkingSkin,
                         // 消息内容表面显隐门：气泡/代码块/图片框等全部内部表面随「显示消息气泡」同开同关。
                         LocalMessageSurfaceVisible provides config.messageBubble,

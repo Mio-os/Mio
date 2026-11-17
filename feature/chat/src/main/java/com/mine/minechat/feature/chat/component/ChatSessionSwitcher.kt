@@ -23,6 +23,7 @@ import com.mine.minechat.feature.chat.message.MessageDisplayConfig
 import com.mine.minechat.feature.chat.message.MessageList
 import com.mine.minechat.feature.chat.message.SavedScrollStore
 import com.mine.minechat.feature.chat.message.SessionLoadingSkeleton
+import com.mine.minechat.feature.chat.message.parts.LocalFinishingReplies
 import com.mine.minechat.feature.chat.message.parts.richtext.FinalMarkdownCache
 import com.mine.minechat.feature.chat.message.parts.richtext.LocalPreparedMarkdownWindow
 import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownDisplayInputs
@@ -77,7 +78,7 @@ internal fun ChatSessionSwitcher(
         label = "session-switch",
     ) { slot ->
         val sid = slot.sessionId
-        val cached = contentCache[sid.orEmpty()] ?: CachedContent(uiState.messages, uiState.versions)
+        val cached = contentCache[sid.orEmpty()] ?: CachedContent(uiState.messages, uiState.versions, uiState.liveReplyId)
         val active = sid == uiState.sessionId
         val loading = active && uiState.sessionLoading
         val prepared = rememberPreparedChatContent(
@@ -91,7 +92,10 @@ internal fun ChatSessionSwitcher(
             if (skeleton) {
                 SessionLoadingSkeleton(innerPadding = innerPadding, contentTopInset = contentTopInset)
             } else if (prepared != null) {
-                CompositionLocalProvider(LocalPreparedMarkdownWindow provides prepared.bodies) {
+                CompositionLocalProvider(
+                    LocalPreparedMarkdownWindow provides prepared.bodies,
+                    LocalFinishingReplies provides prepared.finishingReplies,
+                ) {
                 MessageList(
                     messages = prepared.messages,
                     generating = if (sid == uiState.sessionId) uiState.generating else false,
@@ -147,4 +151,5 @@ private data class SessionContentSlot(val sessionId: String?, val coldRestore: B
 internal data class CachedContent(
     val messages: List<ChatMessage>,
     val versions: Map<String, List<String>>,
+    val liveReplyId: String? = null,
 )

@@ -15,6 +15,8 @@ import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.FlowExecution
 import com.mine.minechat.feature.chat.message.parts.BubbleParts
+import com.mine.minechat.feature.chat.message.parts.LocalFinishingReplies
+import com.mine.minechat.feature.chat.message.parts.LocalFinishingReply
 import com.mine.minechat.feature.chat.message.parts.richtext.BodyLoadMoreRow
 import com.mine.minechat.feature.chat.message.parts.richtext.LocalPreparedMarkdown
 import com.mine.minechat.feature.chat.message.parts.richtext.LocalPreparedMarkdownWindow
@@ -110,6 +112,7 @@ internal fun LazyListScope.messageItems(
                 LocalReadBodySlice provides row.slice,
                 LocalHistoryBodyPages provides row.history,
                 LocalPreparedMarkdown provides prepared,
+                LocalFinishingReply provides (message.id in LocalFinishingReplies.current),
             ) {
                 MessageBubble(
                 message = message,

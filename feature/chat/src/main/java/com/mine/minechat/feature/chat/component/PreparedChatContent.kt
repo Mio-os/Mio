@@ -3,6 +3,7 @@ package com.mine.minechat.feature.chat.component
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +27,7 @@ internal data class PreparedChatContent(
     val newerCount: Int,
     val canLoadNewer: Boolean = true,
     val tailReady: Boolean = true,
+    val finishingReplies: Set<String> = emptySet(),
 )
 
 @Composable
@@ -47,8 +49,9 @@ internal fun rememberPreparedChatContent(
         return PreparedChatContent(content.messages, content.versions, emptyMap(), hasOlder, newerCount)
     }
     var committed by remember(session) { mutableStateOf<PreparedChatContent?>(null) }
+    val shownReplies = remember(session) { ShownReplies() }
     val source = content.messages
-    val live = source.lastOrNull()?.takeIf { generating && newerCount == 0 && it.role == ChatRole.Assistant }
+    val live = source.lastOrNull()?.takeIf { it.id == content.liveReplyId && newerCount == 0 }
     val settled = if (live == null) source else source.dropLast(1)
     DisposableEffect(cache, session, inputs, active) {
         if (active) cache.show(session, inputs)
@@ -97,14 +100,59 @@ internal fun rememberPreparedChatContent(
         cache.reportWindow(session, if (first) "restore" else "window")
     }
     val page = committed ?: return null
-    if (!page.tailReady) return page
-    // A sent/streaming tail can be shown immediately after the last committed row. A fetched
-    // history page or an edited ancestor must finish preparation before the list is replaced.
-    val lastShown = page.messages.lastOrNull()
+    val shown = page.withPresentedTail(content, live?.id, generating, shownReplies.messages)
+    SideEffect {
+        val displayedLive = shown.messages.lastOrNull()?.takeIf { it.id == live?.id && it.parts.isNotEmpty() }
+        val held = shownReplies.messages.filterKeys { it in shown.finishingReplies }
+        shownReplies.messages = if (displayedLive == null) held else held + (displayedLive.id to displayedLive)
+        if (shownReplies.finishing != shown.finishingReplies) {
+            val added = shown.finishingReplies - shownReplies.finishing
+            val removed = shownReplies.finishing - shown.finishingReplies
+            for (id in added) ChatScrollProbe.ev("reply handoff hold", "id=${id.takeLast(6)}")
+            for (id in removed) {
+                val prepared = page.bodies.containsKey(id)
+                ChatScrollProbe.ev("reply handoff end", "id=${id.takeLast(6)} prepared=$prepared")
+            }
+            shownReplies.finishing = shown.finishingReplies
+        }
+    }
+    return shown
+}
+
+private class ShownReplies {
+    var messages = emptyMap<String, ChatMessage>()
+    var finishing = emptySet<String>()
+}
+
+// An assistant can bypass preparation only while live or when its previous UI snapshot already
+// occupied this row. Once the prepared page includes the reply, it owns both message and artifact.
+internal fun PreparedChatContent.withPresentedTail(
+    content: CachedContent,
+    liveReplyId: String?,
+    generating: Boolean,
+    shownReplies: Map<String, ChatMessage>,
+): PreparedChatContent {
+    if (!tailReady) return this
+    val source = content.messages
+    val lastShown = messages.lastOrNull()
     val start = lastShown?.let { shown -> source.indexOfLast { it.id == shown.id } + 1 } ?: 0
-    val immediate = source.takeLast(source.size - start).takeWhile { it.role != ChatRole.Assistant || it.id == live?.id }
-    if (immediate.isEmpty() || lastShown != null && start == 0) return page
-    return page.copy(messages = page.messages + immediate, versions = content.versions)
+    if (lastShown != null && start == 0) return this
+    val finishing = mutableSetOf<String>()
+    val immediate = buildList {
+        for (index in start until source.size) {
+            val message = source[index]
+            val previous = shownReplies[message.id]
+            if (message.role != ChatRole.Assistant || message.id == liveReplyId && (generating || previous == null)) {
+                add(message)
+            } else {
+                if (previous == null) break
+                finishing.add(message.id)
+                add(previous)
+            }
+        }
+    }
+    if (immediate.isEmpty()) return this
+    return copy(messages = messages + immediate, versions = content.versions, finishingReplies = finishing)
 }
 
 internal fun firstPreparedRange(messages: List<ChatMessage>, saved: SavedScroll?): IntRange {
