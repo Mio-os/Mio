@@ -656,7 +656,7 @@ MineChat/  (D:\Mine\MineChat)
 │       │   │   ├── DataDetailsUiState.kt · 数据详情状态（loading + StorageStats）+ formatBytes 字节格式化
 │       │   │   ├── DataDetailsViewModel.kt · 主页 VM（进入页面时一次性 computeStats）
 │       │   │   ├── DataDetailsScreen.kt · 占用圆环、分类统计、图库和助手用量入口。
-│       │   │   ├── ImageGalleryScreen.kt · 固定双列图库与共享元素全屏预览。
+│       │   │   ├── ImageGalleryScreen.kt · 固定双列图库、悬浮操作进度与共享元素全屏预览。
 │       │   │   ├── ImageGalleryViewModel.kt · 图库索引订阅和失败重试。
 │       │   │   ├── component/ImageGalleryTile.kt · 按图库记录宽高布局的等比缩略图、文件名、日期和选中态。
 │       │   │   ├── component/GalleryManagement.kt · 导入、选择、清理按钮与删除确认。
@@ -671,7 +671,7 @@ MineChat/  (D:\Mine\MineChat)
 │           ├── AssistantUsageScreenLayoutTest.kt · 助手占用页面的空态及数据布局测试。
 │           ├── DataDetailsLayoutFakes.kt · 数据详情与助手占用布局测试的仓库和 VM 装配替身。
 │           ├── DataDetailsScreenLayoutTest.kt · 数据详情加载、空态及数据布局测试。
-│           ├── ImageGalleryReturnLayoutTest.kt · Compose 测试覆盖全屏返回布局、导入入口、取消及确认删除和预览占位。
+│           ├── ImageGalleryReturnLayoutTest.kt · Compose 测试覆盖全屏返回、导入入口、删除确认时的网格位置和预览占位。
 │           └── ImageGalleryRestartLayoutTest.kt · 真实图库仓库与 Compose 验证出栈重进及重建仓库后长图的首帧布局。
 │   ├── tools/                       · Tools 功能模块（本地工具 + MCP，namespace com.mine.minechat.feature.tools）
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + core:tools）

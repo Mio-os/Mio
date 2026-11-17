@@ -17,6 +17,7 @@ import com.mine.minechat.feature.datadetails.component.GalleryDeleteDialog
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
@@ -142,28 +143,32 @@ private fun ImageGalleryContent(
     tile: @Composable (MediaImageEntry) -> Unit,
 ) {
     SettingsPage(stringResource(R.string.datadetails_image), onBack, topBarActions = actions, contentScrollable = false) {
-        if (operation.busy) LinearProgressIndicator()
         if (operation.failedCount > 0) Text(stringResource(R.string.image_gallery_action_failed, operation.failedCount))
-        val entries = state.entries
-        if (!entries.isNullOrEmpty()) {
-            LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Fixed(2),
-                modifier = Modifier.fillMaxSize(),
-                verticalItemSpacing = Dimens.spacingM,
-                horizontalArrangement = Arrangement.spacedBy(Dimens.spacingM),
-            ) {
-                items(entries, key = { it.reference }) { tile(it) }
-            }
-        } else {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                when {
-                    state.failed -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(stringResource(R.string.image_gallery_error))
-                        TextButton(onClick = onRetry) { Text(stringResource(R.string.image_gallery_retry)) }
-                    }
-                    entries == null -> CircularProgressIndicator()
-                    else -> Text(stringResource(R.string.image_gallery_empty))
+        Box(Modifier.fillMaxSize()) {
+            val entries = state.entries
+            if (!entries.isNullOrEmpty()) {
+                LazyVerticalStaggeredGrid(
+                    columns = StaggeredGridCells.Fixed(2),
+                    modifier = Modifier.fillMaxSize(),
+                    verticalItemSpacing = Dimens.spacingM,
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacingM),
+                ) {
+                    items(entries, key = { it.reference }) { tile(it) }
                 }
+            } else {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    when {
+                        state.failed -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(stringResource(R.string.image_gallery_error))
+                            TextButton(onClick = onRetry) { Text(stringResource(R.string.image_gallery_retry)) }
+                        }
+                        entries == null -> CircularProgressIndicator()
+                        else -> Text(stringResource(R.string.image_gallery_empty))
+                    }
+                }
+            }
+            if (operation.busy) {
+                LinearProgressIndicator(Modifier.align(Alignment.TopCenter).fillMaxWidth())
             }
         }
     }

@@ -160,6 +160,30 @@ class ImageGalleryReturnLayoutTest {
     }
 
     @Test
+    fun deletingAllSelectedPicturesKeepsGalleryStillUntilConfirmationCloses() {
+        val countGate = CompletableDeferred<Unit>()
+        val repository = GalleryMedia(countGate)
+        showGallery(repository)
+        compose.onNodeWithText("选择").performClick()
+        compose.onNodeWithText(SquareName).performClick()
+        compose.onNodeWithText(PortraitName).performClick()
+        val portrait = compose.onNodeWithText(PortraitName)
+        val before = portrait.fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithContentDescription("删除 2 张图片").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { repository.countStarted.isCompleted }
+        val whileCounting = portrait.fetchSemanticsNode().boundsInRoot
+
+        countGate.complete(Unit)
+        compose.onNodeWithText("删除 2 张图片").assertIsDisplayed()
+        val withDialog = portrait.fetchSemanticsNode().boundsInRoot
+        compose.onNode(hasText("取消") and hasAnyAncestor(isDialog())).performClick()
+        assertEquals(before, portrait.fetchSemanticsNode().boundsInRoot)
+        assertEquals("The progress indicator must not move the gallery", before, whileCounting)
+        assertEquals(before, withDialog)
+        assertTrue(repository.removed.value.isEmpty())
+    }
+
+    @Test
     fun batchCleanupSelectsOnlyUnusedPictureAndPreservesReferencedTile() {
         val repository = GalleryMedia()
         showGallery(repository)
@@ -206,7 +230,8 @@ private const val PortraitName = "portrait.jpg"
 private const val SquareReference = "file:///compose-test/square.jpg"
 private const val PortraitReference = "file:///compose-test/portrait.jpg"
 
-private class GalleryMedia : MediaRepository {
+private class GalleryMedia(private val countGate: CompletableDeferred<Unit>? = null) : MediaRepository {
+    val countStarted = CompletableDeferred<Unit>()
     override val settings = MutableStateFlow(MediaSettings())
     val portraitLookups = AtomicInteger()
     val finishReload = CompletableDeferred<Unit>()
@@ -223,7 +248,11 @@ private class GalleryMedia : MediaRepository {
         removed.value += references
         return references.size
     }
-    override suspend fun countReferencingSessions(references: Set<String>) = if (SquareReference in references) 2 else 0
+    override suspend fun countReferencingSessions(references: Set<String>): Int {
+        countStarted.complete(Unit)
+        countGate?.await()
+        return if (SquareReference in references) 2 else 0
+    }
     override suspend fun unreferencedImages(references: Set<String>) = references - SquareReference
     override fun imageLink(reference: String) = flowOf<MediaLink?>(null)
 
