@@ -13,10 +13,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,8 +47,13 @@ internal fun ImageGalleryTile(
     val image by rememberMediaImage(repository, reference)
     val info = image.info
     var thumbnail by remember(image.source) { mutableStateOf<Painter?>(null) }
-    var decodedRatio by remember(reference) { mutableFloatStateOf(0f) }
-    val imageRatio = decodedRatio.takeIf { it > 0 } ?: info?.aspectRatio
+    // 图库路由在全屏预览期间会离开组合。返回时按上次比例直接布局。
+    var savedAspectRatio by rememberSaveable(reference) { mutableStateOf<Float?>(null) }
+    val metadataRatio = info?.aspectRatio?.takeIf { it.isFinite() && it > 0f }
+    val imageRatio = savedAspectRatio ?: metadataRatio
+    SideEffect {
+        if (savedAspectRatio == null && metadataRatio != null) savedAspectRatio = metadataRatio
+    }
     val aspect by animateFloatAsState(imageRatio ?: 1f)
     val title = info?.localFile?.name ?: info?.title ?: stringResource(R.string.datadetails_image)
     Card(
@@ -63,7 +69,7 @@ internal fun ImageGalleryTile(
             else MediaImageThumbnail(
                 image.source, title, Modifier.matchParentSize().then(imageModifier),
                 isolated = reference.startsWith(MediaReferencePrefix),
-                onRatio = { decodedRatio = it },
+                onRatio = { savedAspectRatio = it },
                 onPainter = { thumbnail = it },
             )
         }

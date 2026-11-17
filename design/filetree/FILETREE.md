@@ -631,20 +631,25 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── build.gradle.kts        · [构建配置·不展开]
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
 │       ├── src/main/
-│           ├── java/com/mine/minechat/feature/datadetails/
-│           │   ├── DataDetailsUiState.kt · 数据详情状态（loading + StorageStats）+ formatBytes 字节格式化
-│           │   ├── DataDetailsViewModel.kt · 主页 VM（进入页面时一次性 computeStats）
-│           │   ├── DataDetailsScreen.kt · 占用圆环、分类统计、图库和助手用量入口。
-│           │   ├── ImageGalleryScreen.kt · 固定双列图库与共享元素全屏预览。
-│           │   ├── ImageGalleryViewModel.kt · 图库索引订阅和失败重试。
-│           │   ├── component/ImageGalleryTile.kt · 等比缩略图、文件名和日期。
-│           │   ├── AssistantUsageViewModel.kt · 子页 VM（computeStats 取 assistantUsages）
-│           │   ├── AssistantUsageScreen.kt · 每助手占用子页（头像 + 名称 + 占用）
-│           │   ├── component/StorageDonutChart.kt · 通用圆环图（stroke 环+环心文字+入场展开动画，全零画灰空环；留缝几何方案 A〔2026-10-10 用户选定〕：单非零段 = 无缝闭合整圆（Butt 帽首尾同点）、多段 = 15° 端点角距 + 全圆帽〔圆帽凸出 ≈ 半环厚 6.4°/端，角距 <13° 即互咬；15° 剩 ≈3.5dp 真缝〕；**角度预算制**：小段先抬到 15° 保底跨度再全环归一 360（大段按比例让角）、豆子按归一后 span 判退化并居中于预算段、邻段从豆沿缩让——极端占比（如 0.07%）下豆与邻帽真缝不灭；绘制段下沉 DrawScope 私有扩展 drawEmptyRing/drawDonutSegments，环心文字分出 DonutCenterText；几何推演与四组对比 → design/demo/donut.html；@Preview 五枚〔三段/空环/单段/圆点/极端悬殊〕）
-│           │   ├── navigation/DataDetailsRoute.kt · 数据详情、图库、全屏图片和助手用量路由。
-│           │   └── di/DataDetailsModule.kt · 数据详情、图库和助手用量 ViewModel 装配。
-│           ├── res/values/strings.xml · 数据详情文案（datadetails_*）
-│           ├── res/values/image_gallery.xml · 图库加载、错误和空态文案。
+│       │   ├── java/com/mine/minechat/feature/datadetails/
+│       │   │   ├── DataDetailsUiState.kt · 数据详情状态（loading + StorageStats）+ formatBytes 字节格式化
+│       │   │   ├── DataDetailsViewModel.kt · 主页 VM（进入页面时一次性 computeStats）
+│       │   │   ├── DataDetailsScreen.kt · 占用圆环、分类统计、图库和助手用量入口。
+│       │   │   ├── ImageGalleryScreen.kt · 固定双列图库与共享元素全屏预览。
+│       │   │   ├── ImageGalleryViewModel.kt · 图库索引订阅和失败重试。
+│       │   │   ├── component/ImageGalleryTile.kt · 等比缩略图、文件名和日期，保存已知宽高比供返回时布局。
+│       │   │   ├── AssistantUsageViewModel.kt · 子页 VM（computeStats 取 assistantUsages）
+│       │   │   ├── AssistantUsageScreen.kt · 每助手占用子页（头像 + 名称 + 占用）
+│       │   │   ├── component/StorageDonutChart.kt · 通用圆环图（stroke 环+环心文字+入场展开动画，全零画灰空环；留缝几何方案 A〔2026-10-10 用户选定〕：单非零段 = 无缝闭合整圆（Butt 帽首尾同点）、多段 = 15° 端点角距 + 全圆帽〔圆帽凸出 ≈ 半环厚 6.4°/端，角距 <13° 即互咬；15° 剩 ≈3.5dp 真缝〕；**角度预算制**：小段先抬到 15° 保底跨度再全环归一 360（大段按比例让角）、豆子按归一后 span 判退化并居中于预算段、邻段从豆沿缩让——极端占比（如 0.07%）下豆与邻帽真缝不灭；绘制段下沉 DrawScope 私有扩展 drawEmptyRing/drawDonutSegments，环心文字分出 DonutCenterText；几何推演与四组对比 → design/demo/donut.html；@Preview 五枚〔三段/空环/单段/圆点/极端悬殊〕）
+│       │   │   ├── navigation/DataDetailsRoute.kt · 数据详情、图库、全屏图片和助手用量路由。
+│       │   │   └── di/DataDetailsModule.kt · 数据详情、图库和助手用量 ViewModel 装配。
+│       │   ├── res/values/strings.xml · 数据详情文案（datadetails_*）
+│       │   └── res/values/image_gallery.xml · 图库加载、错误和空态文案。
+│       └── src/test/java/com/mine/minechat/feature/datadetails/
+│           ├── AssistantUsageScreenLayoutTest.kt · 助手占用页面的空态及数据布局测试。
+│           ├── DataDetailsLayoutFakes.kt · 数据详情与助手占用布局测试的仓库和 VM 装配替身。
+│           ├── DataDetailsScreenLayoutTest.kt · 数据详情加载、空态及数据布局测试。
+│           └── ImageGalleryReturnLayoutTest.kt · Compose 导航后返回图库，校验旁边 9:16 卡片在元数据重读期间保持高度。
 │   ├── tools/                       · Tools 功能模块（本地工具 + MCP，namespace com.mine.minechat.feature.tools）
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + core:tools）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
