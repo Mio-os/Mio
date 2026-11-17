@@ -42,6 +42,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── NavTransitions.kt  · 页面切换转场（Fade/Push/Pop + HomePush(240)/HomePop(200)，Navigation 3 全局共用）：HomePush/HomePop = chat↔home 专项零视觉时长载体——scaleIn/scaleOut 目标恒 1f（零像素变化，只为撑满转场时钟：nav3 不设 KeepUntilTransitionsFinished，载体为 0 会把出场页立刻拆掉、缩放中断；载体时长＝两页 tween 时长 ⇒ 进度与 fraction 同轴）
 │           │   ├── AutomationNavEntries.kt · 自动化列表、详情、新建与工具设置的路由装配。
 │           │   ├── SettingsNavEntries.kt · 设置家族导航装配与首页设置入口。知识库含列表、库详情和文档原文三条路由。
+│           │   ├── ImageGalleryNavEntries.kt · 图库与全屏图片路由装配、共享元素作用域及首帧快照。
 │   │   ├── PromptInjectionScreen.kt · **提示注入**页（app 壳）：`SettingsTabsPage` 底部药丸三段 = 预设（默认第一）/ 世界书 / 正则表达式；内容体复用 PresetBody / WorldBookBody / RegexGroupBody（**住 app 是因为三页分属三个 feature，禁止 feature 互依赖**）
 │   │   ├── PromptInjectionRoute.kt · 提示注入路由（app 壳内定义 NavKey）
 │           │   ├── SettingsPreferenceNavEntries.kt · 偏好域 entry 装配（2026-10-24 自 SettingsNavEntries 拆出守 300 行硬门）：preferenceEntries(backStack) = 偏好首页 + 五子页（外观/聊天/**布局**/通用/调试）+ 主题配置与创建×2 + 字体配置与创建×2
@@ -632,16 +633,16 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── DataDetailsUiState.kt · 数据详情状态（loading + StorageStats）+ formatBytes 字节格式化
 │           │   ├── DataDetailsViewModel.kt · 主页 VM（进入页面时一次性 computeStats）
 │           │   ├── DataDetailsScreen.kt · 占用圆环、分类统计、图库和助手用量入口。
-│           │   ├── ImageGalleryScreen.kt · 固定双列图库和共用全屏预览入口。
+│           │   ├── ImageGalleryScreen.kt · 固定双列图库与共享元素全屏预览。
 │           │   ├── ImageGalleryViewModel.kt · 图库索引订阅和失败重试。
-│           │   ├── component/ImageGalleryTile.kt · 等比缩略图及图片时间、哈希和 URL 状态。
+│           │   ├── component/ImageGalleryTile.kt · 等比缩略图、文件名和日期。
 │           │   ├── AssistantUsageViewModel.kt · 子页 VM（computeStats 取 assistantUsages）
 │           │   ├── AssistantUsageScreen.kt · 每助手占用子页（头像 + 名称 + 占用）
 │           │   ├── component/StorageDonutChart.kt · 通用圆环图（stroke 环+环心文字+入场展开动画，全零画灰空环；留缝几何方案 A〔2026-10-10 用户选定〕：单非零段 = 无缝闭合整圆（Butt 帽首尾同点）、多段 = 15° 端点角距 + 全圆帽〔圆帽凸出 ≈ 半环厚 6.4°/端，角距 <13° 即互咬；15° 剩 ≈3.5dp 真缝〕；**角度预算制**：小段先抬到 15° 保底跨度再全环归一 360（大段按比例让角）、豆子按归一后 span 判退化并居中于预算段、邻段从豆沿缩让——极端占比（如 0.07%）下豆与邻帽真缝不灭；绘制段下沉 DrawScope 私有扩展 drawEmptyRing/drawDonutSegments，环心文字分出 DonutCenterText；几何推演与四组对比 → design/demo/donut.html；@Preview 五枚〔三段/空环/单段/圆点/极端悬殊〕）
-│           │   ├── navigation/DataDetailsRoute.kt · 数据详情、图库和助手用量路由。
+│           │   ├── navigation/DataDetailsRoute.kt · 数据详情、图库、全屏图片和助手用量路由。
 │           │   └── di/DataDetailsModule.kt · 数据详情、图库和助手用量 ViewModel 装配。
 │           ├── res/values/strings.xml · 数据详情文案（datadetails_*）
-│           ├── res/values/image_gallery.xml · 图库及链接状态文案。
+│           ├── res/values/image_gallery.xml · 图库加载、错误和空态文案。
 │   ├── tools/                       · Tools 功能模块（本地工具 + MCP，namespace com.mine.minechat.feature.tools）
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + core:tools）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
@@ -2216,10 +2217,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── build.gradle.kts        · Compose、Coil 和媒体仓库端口依赖。
 │   │   └── src/main/
 │   │       ├── java/com/mine/minechat/core/mediaview/
-│   │       │   ├── MediaImagePreviewDialog.kt · 全屏图片、底部操作、链接刷新和原件恢复。
+│   │       │   ├── MediaImagePreviewDialog.kt · 图库和聊天共用的全屏预览内容、底部操作与独立弹窗。
 │   │       │   ├── MediaImageState.kt · 统一的本机与云端图片解析及隔离加载器。
-│   │       │   ├── MediaImageThumbnail.kt · 共享缩略图和图片比例回报。
-│   │       │   ├── MediaPreviewPanel.kt · 模糊底部面板、图片详情与链接状态。
+│   │       │   ├── MediaImageThumbnail.kt · 共享缩略图、图片比例和预览首帧。
+│   │       │   ├── MediaPreviewPanel.kt · 全宽遮罩、模糊图像背景和图片详情。
 │   │       │   ├── MediaFileButton.kt · 系统文件选择器和原图及 Base64 流式写入。
 │   │       │   ├── MediaBase64Page.kt · Base64 分段预览。
 │   │       │   └── ZoomablePreviewImage.kt · 全屏等比预览、拖动和缩放。

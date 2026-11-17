@@ -1,8 +1,10 @@
 package com.mine.minechat.core.mediaview
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
@@ -12,12 +14,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -47,31 +51,25 @@ internal fun ZoomablePreviewImage(
     onSingleTap: () -> Unit,
     modifier: Modifier = Modifier,
     imageLoader: ImageLoader = SingletonImageLoader.get(LocalContext.current),
+    imageModifier: Modifier = Modifier,
+    aspectRatio: Float? = null,
+    placeholder: Painter? = null,
 ) {
     var scale by remember(model) { mutableFloatStateOf(1f) }
     var offset by remember(model) { mutableStateOf(Offset.Zero) }
-    SubcomposeAsyncImage(
-        model = model,
-        imageLoader = imageLoader,
-        contentDescription = null,
-        contentScale = ContentScale.Fit,
+    val dismiss by rememberUpdatedState(onSingleTap)
+    val contentScale = if (aspectRatio == null) ContentScale.Fit else ContentScale.Crop
+    BoxWithConstraints(
         modifier = modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                translationX = offset.x
-                translationY = offset.y
-            }
             .pointerInput(model) {
                 detectTransformGestures { _, pan, zoom, _ ->
                     scale = (scale * zoom).coerceIn(MinZoomScale, MaxZoomScale)
-                    // pan 是本地坐标（放大 s 倍后被压缩 1/s），乘回屏幕像素才能图跟手走
-                    offset = clampPan(offset + pan * scale, scale, size)
+                    offset = clampPan(offset + pan, scale, size)
                 }
             }
             .pointerInput(model) {
                 detectTapGestures(
-                    onTap = { onSingleTap() },
+                    onTap = { dismiss() },
                     onDoubleTap = { tap ->
                         if (scale > MinZoomScale) {
                             scale = MinZoomScale
@@ -84,26 +82,56 @@ internal fun ZoomablePreviewImage(
                     },
                 )
             },
-        loading = {
-            PreviewPlaceholder {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(PreviewProgressSize),
-                    color = Color.White,
-                    strokeWidth = 2.dp,
-                )
-            }
-        },
-        error = {
-            PreviewPlaceholder {
-                Icon(
-                    imageVector = AppIcons.Composer_Image,
-                    contentDescription = null,
-                    modifier = Modifier.size(PreviewErrorIconSize),
-                    tint = Color.White.copy(alpha = 0.7f),
-                )
-            }
-        },
-    )
+        contentAlignment = Alignment.Center,
+    ) {
+        val imageSize = if (aspectRatio == null) {
+            Modifier.fillMaxSize()
+        } else {
+            val width = minOf(maxWidth, maxHeight * aspectRatio)
+            Modifier.size(width, width / aspectRatio)
+        }
+        SubcomposeAsyncImage(
+            model = model,
+            imageLoader = imageLoader,
+            contentDescription = null,
+            contentScale = contentScale,
+            modifier = imageModifier.then(imageSize).graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                translationX = offset.x
+                translationY = offset.y
+            },
+            loading = { LoadingPreviewImage(placeholder, contentScale) },
+            error = { PreviewImageError() },
+        )
+    }
+}
+
+@Composable
+private fun PreviewImageError() {
+    PreviewPlaceholder {
+        Icon(
+            imageVector = AppIcons.Composer_Image,
+            contentDescription = null,
+            modifier = Modifier.size(PreviewErrorIconSize),
+            tint = Color.White.copy(alpha = 0.7f),
+        )
+    }
+}
+
+@Composable
+private fun LoadingPreviewImage(placeholder: Painter?, contentScale: ContentScale) {
+    if (placeholder != null) {
+        Image(placeholder, contentDescription = null, Modifier.fillMaxSize(), contentScale = contentScale)
+    } else {
+        PreviewPlaceholder {
+            CircularProgressIndicator(
+                modifier = Modifier.size(PreviewProgressSize),
+                color = Color.White,
+                strokeWidth = 2.dp,
+            )
+        }
+    }
 }
 
 // 居中占位（加载中/失败共用黑底居中版式）。

@@ -14,7 +14,6 @@ import com.mine.minechat.feature.assistant.navigation.AssistantRoute
 import com.mine.minechat.feature.chat.navigation.SubagentChatRoute
 import com.mine.minechat.feature.datadetails.AssistantUsageScreen
 import com.mine.minechat.feature.datadetails.DataDetailsScreen
-import com.mine.minechat.feature.datadetails.ImageGalleryScreen
 import com.mine.minechat.feature.datadetails.navigation.AssistantUsageRoute
 import com.mine.minechat.feature.datadetails.navigation.DataDetailsRoute
 import com.mine.minechat.feature.datadetails.navigation.ImageGalleryRoute
@@ -203,9 +202,7 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
     entry<AssistantUsageRoute> {
         AssistantUsageScreen(onBack = { backStack.removeLastOrNull() })
     }
-    entry<ImageGalleryRoute> {
-        ImageGalleryScreen(onBack = { backStack.removeLastOrNull() })
-    }
+    imageGalleryEntries(backStack, slots)
     entry<MediaSettingsRoute> { MediaSettingsRouteContent(onBack = { backStack.removeLastOrNull() }) }
     entry<DataManageRoute> {
         DataManageScreen(onBack = { backStack.removeLastOrNull() })

@@ -12,33 +12,68 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.SettingsPage
+import com.mine.minechat.core.designsystem.component.sharedElementTransition
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.repository.MediaImageEntry
-import com.mine.minechat.core.mediaview.MediaImagePreviewDialog
+import com.mine.minechat.core.domain.repository.MediaRepository
+import com.mine.minechat.core.mediaview.MediaImagePreviewContent
+import com.mine.minechat.core.mediaview.MediaImageState
 import com.mine.minechat.feature.datadetails.component.ImageGalleryTile
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
+
+data class GalleryImagePreviewSnapshot(
+    val reference: String,
+    val image: MediaImageState,
+    val aspectRatio: Float?,
+    val thumbnail: Painter?,
+)
 
 @Composable
-fun ImageGalleryScreen(onBack: () -> Unit, viewModel: ImageGalleryViewModel = koinViewModel()) {
+fun ImageGalleryScreen(
+    onBack: () -> Unit,
+    onImageClick: (GalleryImagePreviewSnapshot) -> Unit,
+    viewModel: ImageGalleryViewModel = koinViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var selected by rememberSaveable { mutableStateOf<String?>(null) }
     ImageGalleryContent(state, onBack, viewModel::retry) { entry ->
-        ImageGalleryTile(entry, viewModel.repository, onOpen = { selected = entry.reference })
-    }
-    selected?.let { reference ->
-        MediaImagePreviewDialog(viewModel.repository, reference, onDismiss = { selected = null })
+        ImageGalleryTile(
+            entry = entry,
+            repository = viewModel.repository,
+            imageModifier = Modifier.sharedElementTransition(galleryImageKey(entry.reference)),
+            onOpen = onImageClick,
+        )
     }
 }
+
+@Composable
+fun GalleryImagePreviewScreen(
+    reference: String,
+    snapshot: GalleryImagePreviewSnapshot?,
+    onBack: () -> Unit,
+    repository: MediaRepository = koinInject(),
+) {
+    MediaImagePreviewContent(
+        repository = repository,
+        reference = reference,
+        onDismiss = onBack,
+        modifier = Modifier.fillMaxSize(),
+        imageAspectRatio = snapshot?.aspectRatio,
+        imagePlaceholder = snapshot?.thumbnail,
+        imageModifier = Modifier.sharedElementTransition(galleryImageKey(reference)),
+        initialImage = snapshot?.image,
+    )
+}
+
+private fun galleryImageKey(reference: String) = "gallery-image:$reference"
 
 @Composable
 private fun ImageGalleryContent(

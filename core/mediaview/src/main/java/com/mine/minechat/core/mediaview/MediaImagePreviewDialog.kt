@@ -30,9 +30,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -43,6 +45,7 @@ import com.mine.minechat.core.domain.repository.MediaLink
 import com.mine.minechat.core.domain.repository.MediaOriginalMissing
 import com.mine.minechat.core.domain.repository.MediaReferencePrefix
 import com.mine.minechat.core.domain.repository.MediaRepository
+import java.io.File
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -52,13 +55,34 @@ import kotlinx.coroutines.launch
 fun MediaImagePreviewDialog(
     repository: MediaRepository, reference: String, onDismiss: () -> Unit, showActions: Boolean = true,
 ) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(
+        usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
+    )) {
+        MediaImagePreviewContent(repository, reference, onDismiss, Modifier.fillMaxSize(), showActions = showActions)
+    }
+}
+
+@Composable
+fun MediaImagePreviewContent(
+    repository: MediaRepository,
+    reference: String,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    localFile: File? = null,
+    imageAspectRatio: Float? = null,
+    imagePlaceholder: Painter? = null,
+    imageModifier: Modifier = Modifier,
+    showActions: Boolean = true,
+    initialImage: MediaImageState? = null,
+) {
     val scope = rememberCoroutineScope()
     var revision by remember(reference) { mutableIntStateOf(0) }
     var expanded by remember(reference) { mutableStateOf(false) }
     var showBase64 by remember(reference) { mutableStateOf(false) }
     var working by remember(reference) { mutableStateOf(false) }
     var problem by remember(reference) { mutableStateOf<Int?>(null) }
-    val image by rememberMediaImage(repository, reference, revision)
+    val loaded by rememberMediaImage(repository, reference, revision)
+    val image = initialImage?.takeIf { it.source != null && loaded.source == null && !loaded.failed } ?: loaded
     val link by remember(repository, reference) { repository.imageLink(reference) }.collectAsState(initial = null)
     val settings by repository.settings.collectAsState()
     val valid = rememberLinkValidity(link)
@@ -82,8 +106,11 @@ fun MediaImagePreviewDialog(
             }
         }
     }
-    MediaPreviewWindow(onDismiss, image, isolated) {
-        if (!showActions) return@MediaPreviewWindow
+    MediaPreviewFrame(onDismiss, modifier, image.failed, image = {
+        MediaPreviewPicture(localFile ?: image.source, isolated, onDismiss, imageModifier,
+            imageAspectRatio ?: image.info?.aspectRatio, imagePlaceholder)
+    }) {
+        if (!showActions) return@MediaPreviewFrame
         MediaPreviewPanel(image, link, valid, isolated, expanded, Modifier.fillMaxWidth()) {
             problem?.let { Text(stringResource(it), color = Color.White) }
             MediaPreviewActions(
@@ -105,6 +132,30 @@ fun MediaImagePreviewDialog(
 }
 
 @Composable
+private fun MediaPreviewPicture(
+    source: Any?,
+    isolated: Boolean,
+    onDismiss: () -> Unit,
+    imageModifier: Modifier,
+    aspectRatio: Float?,
+    placeholder: Painter?,
+) {
+    // 用窗口尺寸请求大图，避免共享元素从缩略图开始时只解码小图。
+    val decodeSize = if (source is File || aspectRatio != null) {
+        LocalWindowInfo.current.containerSize.takeIf { it.width > 0 && it.height > 0 }
+    } else null
+    ZoomablePreviewImage(
+        model = rememberMediaImageRequest(source, isolated, decodeSize),
+        onSingleTap = onDismiss,
+        modifier = Modifier.fillMaxSize(),
+        imageLoader = mediaImageLoader(isolated),
+        imageModifier = imageModifier,
+        aspectRatio = aspectRatio,
+        placeholder = placeholder,
+    )
+}
+
+@Composable
 private fun RestoreMediaOriginal(
     repository: MediaRepository, reference: String, run: (suspend () -> Unit) -> Unit,
 ) {
@@ -120,31 +171,28 @@ private fun RestoreMediaOriginal(
 }
 
 @Composable
-private fun MediaPreviewWindow(
-    onDismiss: () -> Unit, image: MediaImageState, isolated: Boolean, panel: @Composable () -> Unit,
+private fun MediaPreviewFrame(
+    onDismiss: () -> Unit,
+    modifier: Modifier,
+    failed: Boolean,
+    image: @Composable () -> Unit,
+    panel: @Composable () -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(
-        usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
-    )) {
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
-            if (image.failed) {
-                Text(stringResource(R.string.media_image_unavailable), color = Color.White,
-                    modifier = Modifier.align(Alignment.Center))
-            } else {
-                ZoomablePreviewImage(
-                    model = rememberMediaImageRequest(image.source, isolated), onSingleTap = onDismiss,
-                    modifier = Modifier.fillMaxSize(), imageLoader = mediaImageLoader(isolated),
-                )
-            }
-            IconButton(
-                onClick = onDismiss,
-                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(Dimens.spacingS),
-            ) {
-                Icon(AppIcons.Close, stringResource(R.string.media_close), Modifier.size(Dimens.iconMedium),
-                    tint = Color.White)
-            }
-            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(Dimens.spacingM)) { panel() }
+    Box(modifier.background(Color.Black)) {
+        if (failed) {
+            Text(stringResource(R.string.media_image_unavailable), color = Color.White,
+                modifier = Modifier.align(Alignment.Center))
+        } else {
+            image()
         }
+        IconButton(
+            onClick = onDismiss,
+            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(Dimens.spacingS),
+        ) {
+            Icon(AppIcons.Close, stringResource(R.string.media_close), Modifier.size(Dimens.iconMedium),
+                tint = Color.White)
+        }
+        Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(Dimens.spacingM)) { panel() }
     }
 }
 

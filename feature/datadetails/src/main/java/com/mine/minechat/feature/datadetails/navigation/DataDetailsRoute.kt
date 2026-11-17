@@ -13,3 +13,6 @@ data object AssistantUsageRoute : NavKey
 
 @Serializable
 data object ImageGalleryRoute : NavKey
+
+@Serializable
+data class GalleryImagePreviewRoute(val reference: String) : NavKey

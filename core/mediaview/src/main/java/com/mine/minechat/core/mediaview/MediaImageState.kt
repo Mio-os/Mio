@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntSize
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
@@ -37,11 +38,12 @@ fun rememberMediaImage(repository: MediaRepository, reference: String, revision:
     }
 
 @Composable
-internal fun rememberMediaImageRequest(source: Any?, isolated: Boolean): ImageRequest {
+internal fun rememberMediaImageRequest(source: Any?, isolated: Boolean, decodeSize: IntSize? = null): ImageRequest {
     val context = LocalContext.current
-    return remember(context, source, isolated) {
+    return remember(context, source, isolated, decodeSize) {
         ImageRequest.Builder(context).data(source).apply {
             if (isolated) diskCachePolicy(CachePolicy.DISABLED)
+            if (decodeSize != null) size(decodeSize.width, decodeSize.height)
         }.build()
     }
 }

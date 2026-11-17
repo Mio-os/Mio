@@ -56,8 +56,9 @@ internal fun MediaPreviewPanel(
                 scale = ContentScale.Crop,
             )
         }
+        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = if (blur) 0.72f else 0.84f)))
         CompositionLocalProvider(LocalContentColor provides Color.White) {
-            Column(Modifier.background(Color.Black.copy(alpha = if (blur) 0.72f else 0.84f)).padding(Dimens.spacingM)) {
+            Column(Modifier.padding(Dimens.spacingM)) {
                 val info = image.info
                 Text(info?.title ?: stringResource(R.string.media_image), style = MaterialTheme.typography.titleMedium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
