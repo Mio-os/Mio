@@ -10,23 +10,27 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.EmptyStateHint
+import com.mine.minechat.core.designsystem.component.EntityCard
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.LocalDarkMode
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -68,7 +72,6 @@ internal fun CustomThemeHeaderRow(onCreateClick: () -> Unit) {
     }
 }
 
-// 自定义主题列表：空则灰提示，否则每主题一张 CardGroup 行
 @Composable
 internal fun CustomThemeList(
     customThemes: List<CustomTheme>,
@@ -85,67 +88,59 @@ internal fun CustomThemeList(
         return
     }
     customThemes.forEach { theme ->
-        CardGroup {
-            item(
-                onClick = { onThemeSelect(theme.id) },
-                leadingContent = {
-                    CustomThemeSwatch(
-                        theme = theme,
-                        selected = selectedThemeId == theme.id,
-                    )
-                },
-                headlineContent = {
-                    Text(
-                        theme.name.ifEmpty { stringResource(R.string.settings_unnamed_theme) }
-                    )
-                },
-                trailingContent = {
-                    Row {
-                        IconButton(onClick = { onEditClick(theme.id) }) {
-                            Icon(AppIcons.Settings_Edit, contentDescription = null)
-                        }
-                        IconButton(onClick = { onDeleteRequest(theme) }) {
-                            Icon(
-                                AppIcons.Settings_Delete,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    }
-                },
-            )
-        }
+        val title = theme.name.ifEmpty { stringResource(R.string.settings_unnamed_theme) }
+        EntityCard(
+            title = title,
+            onClick = { onEditClick(theme.id) },
+            leading = {
+                CustomThemeSwatch(
+                    theme = theme,
+                    description = stringResource(R.string.settings_apply_custom_theme, title),
+                    selected = selectedThemeId == theme.id,
+                    onSelect = { onThemeSelect(theme.id) },
+                )
+            },
+            onMore = { onDeleteRequest(theme) },
+        )
     }
 }
 
-// 自定义主题的四象限色块圆（选中放大中心 + 打勾），读取创建时冻结的色板
 @Composable
 private fun CustomThemeSwatch(
     theme: CustomTheme,
+    description: String,
     selected: Boolean,
+    onSelect: () -> Unit,
 ) {
-    val scheme = theme.frozenColorScheme(LocalDarkMode.current) ?: return
-    Box(contentAlignment = Alignment.Center) {
-        Canvas(
-            modifier = Modifier
-                .clip(CircleShape)
-                .size(CustomSwatchSize),
-        ) {
-            drawRect(color = scheme.primaryContainer, size = size)
-            drawRect(
-                color = scheme.secondaryContainer,
-                size = size,
-                topLeft = Offset(x = size.width / 2, y = 0f),
-            )
-            drawRect(
-                color = scheme.tertiaryContainer,
-                size = size,
-                topLeft = Offset(x = size.width / 2, y = size.height / 2),
-            )
+    val dark = LocalDarkMode.current
+    val scheme = remember(theme, dark) { theme.frozenColorScheme(dark) }
+    val placeholder = MaterialTheme.colorScheme.surfaceContainerHigh
+    val activeColor = MaterialTheme.colorScheme.primary
+    Box(
+        modifier = Modifier
+            .size(CustomSwatchSize)
+            .clip(CircleShape)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.matchParentSize()) {
+            drawRect(color = scheme?.primaryContainer ?: placeholder)
+            if (scheme != null) {
+                drawRect(
+                    color = scheme.secondaryContainer,
+                    size = size,
+                    topLeft = Offset(x = size.width / 2, y = 0f),
+                )
+                drawRect(
+                    color = scheme.tertiaryContainer,
+                    size = size,
+                    topLeft = Offset(x = size.width / 2, y = size.height / 2),
+                )
+            }
             drawCircle(
-                color = scheme.primary,
+                color = scheme?.primary ?: activeColor,
                 radius = if (selected) CustomSwatchSelectedRadius.toPx() else CustomSwatchNormalRadius.toPx(),
-                center = Offset(x = size.width / 2, y = size.height / 2),
             )
         }
         if (selected) {

@@ -549,7 +549,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── PreferenceVisualGroups.kt · 偏好·外观页三分区气泡（VisualThemeGroup/VisualFontGroup/VisualEffectGroup internal + ValuePill 值胶囊 + fontGroupDisplayName/fontWeightLabelRes；字体组整组仅落盘未接线）
 │   │       │   │   ├── PreferenceChatGroups.kt · 偏好·聊天页三分区气泡（ChatRenderGroup 渲染五门 / ChatDisplayGroup 展示六项〔助手头像 = AssistantHeaderChip 二选一〕/ ChatBehaviorGroup 行为三开关 internal；行为三项仅落盘未接线）
 │   │       │   │   ├── ThemePresetSection.kt · 主题配置页预设主题区块（小标题 + 圆角容器内的预设按钮网格；@Preview）
-│   │       │   │   ├── CustomThemeSection.kt · 主题配置页自定义主题区块（区块头「新建」行 + 主题列表 + 四象限色块圆；4 个色块尺寸私有 val；@Preview）
+│   │       │   │   ├── CustomThemeSection.kt · 自定义主题区块。公共卡片的左槽应用、中部编辑、三点删除确认，四色圆块固定尺寸。
 │   │       │   │   └── PreferencePlaceholder.kt · 偏好占位（SettingsPage/SettingsLayout 已上提 designsystem）
 │   │       │   ├── navigation/SettingsRoute.kt · 设置路由，主题创建带色数，编辑带主题 ID。
 │   │       │   └── di/SettingsModule.kt · 注册设置、主题创建、主题编辑 ViewModel。
@@ -559,6 +559,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │           ├── ChatRenderPreferencesLayoutTest.kt · 本地 Compose 验证聊天渲染设置的开关集合。
 │   │           ├── SettingsViewModelTest.kt · 设置模型的主题删除、选中与字体组管理。
 │   │           ├── SettingsThemeCreateScreenLayoutTest.kt · 一、二、三色创建表单布局冒烟。
+│   │           ├── SettingsThemeConfigScreenLayoutTest.kt · 主题列表空态和动态色分支，卡片点击语义及选中尺寸回归。
 │   │           ├── SettingsThemeCreateViewModelTest.kt · 生成规格、风格和提交重试回归。
 │   │           ├── SettingsThemeEditScreenLayoutTest.kt · 明暗和主题缺失布局冒烟。
 │   │           ├── SettingsThemeEditViewModelTest.kt · 原色读取、单槽隔离、取消、提交与失败。

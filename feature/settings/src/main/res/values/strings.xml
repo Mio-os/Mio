@@ -179,6 +179,7 @@
     <string name="settings_theme_slot_tertiary_fixed_dim">固定第三色·暗</string>
     <string name="settings_theme_slot_on_tertiary_fixed_variant">固定第三色次前景</string>
     <string name="settings_unnamed_theme">未命名主题</string>
+    <string name="settings_apply_custom_theme">应用主题「%1$s」</string>
     <string name="settings_theme_delete_title">删除主题</string>
     <string name="settings_theme_delete_message">确定要删除这个主题吗？删除后无法恢复。</string>
     <string name="settings_hsl_placeholder">hsl(267 36% 48%)</string>
