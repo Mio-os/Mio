@@ -1,18 +1,17 @@
 package com.mine.minechat.feature.chat.composer
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.expandIn
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +38,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -47,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -92,6 +93,7 @@ internal fun ComposerTaskBar(sessionId: String, viewModel: ChatViewModel, canPro
         val todoTitle = stringResource(
             R.string.chat_task_todo, checklist.count { it.status == TodoStatus.COMPLETED }, checklist.size,
         )
+        var expandedKey by remember { mutableStateOf<String?>(null) }
         ComposerTaskBarContent(sessionId, buildList {
             if (pending.isNotEmpty()) add(TaskItem("queue", queueTitle) {
                 QueueDetails(
@@ -104,11 +106,11 @@ internal fun ComposerTaskBar(sessionId: String, viewModel: ChatViewModel, canPro
             })
             goal?.let { current -> add(TaskItem("goal", goalTitle, "$goalTitle · ${current.text}") { GoalDetails(current) }) }
             if (checklist.isNotEmpty()) add(TaskItem("todo", todoTitle) { TodoDetails(checklist) })
-        })
+        }, expandedKey) { expandedKey = it }
     }
 }
 
-private data class TaskItem(
+internal data class TaskItem(
     val key: String,
     val title: String,
     val summary: String = title,
@@ -116,84 +118,108 @@ private data class TaskItem(
 )
 
 @Composable
-private fun ComposerTaskBarContent(sessionId: String, tasks: List<TaskItem>) {
-    var expandedKey by remember { mutableStateOf<String?>(null) }
+internal fun ComposerTaskBarContent(
+    sessionId: String, tasks: List<TaskItem>, expandedKey: String?, onSelect: (String?) -> Unit,
+) {
     val expanded = tasks.firstOrNull { it.key == expandedKey }?.key
     LaunchedEffect(expandedKey, expanded) {
-        if (expanded == null) expandedKey = null
+        if (expandedKey != null && expanded == null) onSelect(null)
     }
-    val scroll = rememberScrollState()
-    SharedTransitionLayout {
-        Column(Modifier.padding(horizontal = ComposerDimens.barMargin)) {
-            AnimatedContent(
-                targetState = expanded,
+    val railPosition = remember { TaskRailPosition() }
+    val motion = updateTransition(expanded, label = "Task cards")
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val density = LocalDensity.current
+        val imeHeight = with(density) { WindowInsets.ime.getBottom(density).toDp() }
+        val bodyHeight = ((maxHeight - imeHeight).coerceAtLeast(0.dp) * detailHeightFraction)
+            .coerceAtMost(detailMaxHeight)
+        SharedTransitionLayout {
+            motion.AnimatedContent(
+                contentAlignment = Alignment.BottomStart,
                 transitionSpec = {
                     (fadeIn(tween(sharedAnimationMs)) togetherWith fadeOut(tween(sharedAnimationMs)))
                         .using(SizeTransform(clip = false) { _, _ -> tween(sharedAnimationMs, easing = LinearEasing) })
                 },
-                label = "Task details",
-            ) { taskKey ->
-                val latest = tasks.firstOrNull { it.key == taskKey }
-                val memory = remember { TaskPanelMemory(latest) }
-                if (latest != null) SideEffect { memory.item = latest }
-                val task = latest ?: memory.item
-                if (task != null) {
-                    val shared = Modifier.padding(bottom = ComposerDimens.cardBottomGap).sharedBounds(
-                        rememberSharedContentState(sessionId to task.key), this,
-                        resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
-                        boundsTransform = { _, _ -> tween(sharedAnimationMs) },
-                    )
-                    TaskPanel(task, shared, onClose = { expandedKey = null })
-                }
+            ) { layoutKey ->
+                TaskBarLayout(
+                    sessionId, tasks, layoutKey, bodyHeight, railPosition, this,
+                    isCurrent = layoutKey == motion.targetState,
+                    animatePanelChanges = motion.currentState == motion.targetState,
+                    onSelect = onSelect,
+                )
             }
-            Row(Modifier.horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(ComposerDimens.cardBottomGap)) {
-                tasks.forEach { task ->
-                    key(task.key) {
-                        AnimatedVisibility(
-                            visible = task.key != expanded,
-                            enter = expandIn(tween(sharedAnimationMs), Alignment.TopStart, clip = false),
-                            exit = shrinkOut(tween(sharedAnimationMs), Alignment.TopStart, clip = false),
-                        ) {
-                            val shared = Modifier.padding(bottom = ComposerDimens.cardBottomGap).sharedBounds(
-                                rememberSharedContentState(sessionId to task.key), this,
-                                resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
-                                boundsTransform = { _, _ -> tween(sharedAnimationMs) },
-                            )
-                            TaskChip(task.summary, shared) { expandedKey = task.key }
-                        }
-                    }
+        }
+    }
+}
+
+private class TaskRailPosition(var offset: Int = 0)
+
+@Composable
+private fun SharedTransitionScope.TaskBarLayout(
+    sessionId: String,
+    tasks: List<TaskItem>,
+    layoutKey: String?,
+    bodyHeight: Dp,
+    railPosition: TaskRailPosition,
+    visibility: AnimatedVisibilityScope,
+    isCurrent: Boolean,
+    animatePanelChanges: Boolean,
+    onSelect: (String?) -> Unit,
+) {
+    val latest = tasks.firstOrNull { it.key == layoutKey }
+    val memory = remember(layoutKey) { TaskPanelMemory(latest) }
+    if (latest != null) SideEffect { memory.item = latest }
+    val panel = latest ?: memory.item
+    val scroll = rememberScrollState(railPosition.offset)
+    LaunchedEffect(scroll, isCurrent) {
+        if (isCurrent) snapshotFlow { scroll.value.takeIf { scroll.isScrollInProgress } }.collect { offset ->
+            if (offset != null) railPosition.offset = offset
+        }
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = ComposerDimens.barMargin)) {
+        if (panel != null) {
+            val bounds = taskBounds(sessionId, panel.key, visibility)
+            TaskPanel(panel, bounds, bodyHeight, animatePanelChanges, onClose = { onSelect(null) })
+        }
+        Row(Modifier.horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(ComposerDimens.cardBottomGap)) {
+            tasks.forEach { task ->
+                if (task.key != layoutKey) key(task.key) {
+                    TaskChip(task.summary, taskBounds(sessionId, task.key, visibility)) { onSelect(task.key) }
                 }
             }
         }
     }
 }
 
+@Composable
+private fun SharedTransitionScope.taskBounds(sessionId: String, taskKey: String, visibility: AnimatedVisibilityScope) =
+    Modifier.padding(bottom = ComposerDimens.cardBottomGap).sharedBounds(
+        rememberSharedContentState(sessionId to taskKey), visibility,
+        resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
+        boundsTransform = { _, _ -> tween(sharedAnimationMs, easing = LinearEasing) },
+    )
+
 private class TaskPanelMemory(var item: TaskItem?)
 
 @Composable
-private fun TaskPanel(task: TaskItem, modifier: Modifier, onClose: () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val density = LocalDensity.current
-        val imeHeight = with(density) { WindowInsets.ime.getBottom(density).toDp() }
-        val bodyHeight = ((maxHeight - imeHeight).coerceAtLeast(0.dp) * detailHeightFraction)
-            .coerceAtMost(detailMaxHeight)
-        TaskSurface(modifier.fillMaxWidth()) {
-            Column(Modifier.animateContentSize(tween(panelAnimationMs, easing = LinearEasing))) {
-                Row(
-                    Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClose)
-                        .padding(horizontal = contentPadding, vertical = headerVerticalPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(task.title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                    Text(stringResource(R.string.chat_task_collapse), style = MaterialTheme.typography.labelMedium)
-                }
-                key(task.key) {
-                    Column(
-                        Modifier.fillMaxWidth().heightIn(max = bodyHeight).verticalScroll(rememberScrollState())
-                            .padding(start = contentPadding, end = contentPadding, bottom = headerVerticalPadding),
-                    ) { task.details() }
-                }
+private fun TaskPanel(
+    task: TaskItem, modifier: Modifier, bodyHeight: Dp, animateChanges: Boolean, onClose: () -> Unit,
+) {
+    val contentSize = if (animateChanges) Modifier.animateContentSize(tween(panelAnimationMs, easing = LinearEasing))
+        else Modifier
+    TaskSurface(modifier.fillMaxWidth()) {
+        Column(contentSize) {
+            Row(
+                Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClose)
+                    .padding(horizontal = contentPadding, vertical = headerVerticalPadding),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(task.title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.chat_task_collapse), style = MaterialTheme.typography.labelMedium)
             }
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = bodyHeight).verticalScroll(rememberScrollState())
+                    .padding(start = contentPadding, end = contentPadding, bottom = headerVerticalPadding),
+            ) { task.details() }
         }
     }
 }
@@ -239,10 +265,11 @@ private fun GoalDetails(goal: Goal) {
 @Composable
 private fun ComposerTaskBarPreview() {
     MineChatTheme {
+        var expandedKey by remember { mutableStateOf<String?>(null) }
         ComposerTaskBarContent("preview", listOf(
             TaskItem("queue", "待发送 1") { Text("再检查一下结果") },
             TaskItem("goal", "目标", "目标 · 整理项目") { GoalDetails(Goal("整理项目")) },
             TaskItem("todo", "任务清单 8/12") { Text("检查文档") },
-        ))
+        ), expandedKey) { expandedKey = it }
     }
 }
