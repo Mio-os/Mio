@@ -244,6 +244,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── PageRowWindow.kt · 会话页从接缝按最多 32 个渲染行接入，以布局键和手势位移确认稳定。
 │   │       │   │   ├── EventTriggerCard.kt · **事件触发卡（2026-11-04 DSH turn-trigger 对齐，#68）**：非用户来源唤醒消息（source≠user：定时/目标续跑/子代理回报/后台作业/外部调用）的渲染件——全宽通知条（图标 + 标题〔triggerTitleRes 按 source 映射，未知回落「事件触发」〕+ HH:mm + chevron），点开 RevealBox 原位展开正文（240dp 封顶内部滚动）；**二十一拍**：展开 = rememberReadingToken(active = open) 读位电平，流式期下一 chunk 不再把整列 Pin 拽走；表面走 foldedBox 槽（通知族卡，玻璃闸同盒头卡）；替代该消息行全部气泡 chrome（无操作/统计/朗读行）；**首现天然小**（一行，守 §3.9 首现）；@Preview 双卡示例
 │   │       │   │   ├── MessageBubble.kt · 消息选择、正文换肤、过程段和固定顺序的交付、操作、统计。流式首次出现的头像、交付和统计接入分帧增长。
+│   │       │   │   ├── MessageTextSelection.kt · 消息选区与思考跨块复制的分隔符还原。
 │   │       │   │   ├── StreamEntry.kt · 流式块初次零高，逐帧增长，复入视口直接使用自然尺寸。
 │   │       │   │   ├── MessageBodyBubble.kt · 用户正文气泡，首帧以完整正文布局。
 │   │       │   │   ├── DisplaySkin.kt      · 异步显示换肤，思考全文按展开请求。正文换肤后预热解析产物，滚动窗口按显示键补热。
@@ -294,6 +295,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │       ├── ThinkingBlock.kt      · 思考块（隐藏步骤段显隐 = **RevealBox** 裁剪揭示〔2026-10-18 六拍换药：AnimatedVisibility 尺寸动画逐帧变约束重测是卡顿源，观感不变——展开被容器一寸寸露出、收起被挡掉、关完才不渲染〕；外观走表面风格槽 thinking；步骤分派私件 StepItem〔r2：按 ChainStep 分派——思考/工具〔带回显图传 ToolStep〕/无主图兜底 ImageAttachment〕；折叠窗口按 pairToolImages 渲染步计数〔图不渲染时间线行 ⇒ 不占步数，「再显示 N 步」与可见行严格一致〕；**流式展开取证挂点已拆**〔2026-10-18 十八拍结案〕；展开交互先上报读位意图〔2026-11-04 二十一拍改 rememberReadingToken：用户点开/收起成对 begin/end，观察器①②与意图④全让路；默认展开 autoCollapse=false 不误计〕）
 │   │       │   │       ├── ThinkingStepRow.kt    · 时间线步骤行，显示图标、标题、补充信息与可折叠详情。
 │   │       │   │       ├── ReasoningContent.kt   · 思考正文（2026-11-04 二十一拍自 ReasoningStep.kt 拆出守 300 硬门）：预览态底部渐变淡出 + 限高 100dp + 可滚动；预览内容挂 trackListTouch 供尾钉「按下即冻结」电平；展开态不钳、animateContentSize 在 Surface 内侧
+│   │       │   │       ├── ReasoningText.kt      · 思考纯文本流式排版，复用稳定段落并按实际折行冻结无换行长段。
 │   │       │   │       ├── ReasoningPreviewTailPin.kt · 预览尾钉（内层思考预览独立小容器的跟尾系统，自包含保留）：手势期任一后向帧即脱离尾钉（增长期间不钉、随便读）、滚回尾部（距尾 ≤ previewTailBand 24dp）静止即恢复钉；脱离态写调用方 detached（启动只读、收尾绝不抹平）；判定/执行分离（判定只投 CONFLATED 目标，执行在 scroll{} 拿锁后复查）；外层显式回底经 ListAnchor.followEpoch 通知恢复跟尾（外→内唯一通道）
 │   │       │   │       ├── ReasoningStep.kt      · 推理步骤（灯泡图标/标题三分支/右侧耗时三私件）：预览钳制闩锁（手动收起不钳全量起收、自动收起保持钳）；生成中自动预览、结束自动收起（previewDetached 时不收）；手动展开/内层被划走 = rememberReadingToken 读位（供折盒延后）；预览尾钉拆 ReasoningPreviewTailPin、正文拆 ReasoningContent.kt；2026-11-05 重构：RenderCommitTick 打点与 collapseIntent 收缩意图上报已随指令机器退役
 │   │       │   │       ├── ToolStep.kt           · 工具步骤（icon/label lambda 为 ToolStepIcon/ToolStepLabel 私件，呼吸动画取值留本件——**十五拍 C 路根治：alpha 以 `State<Float>` 不读值 + 全行 `graphicsLayer { alpha = …value }`（layer 块内读 = 只失效该层重绘、每 vsync 零重组；旧组合态读 = 2~4 次/帧重组，帧实测流式 worst 帧共犯）**，完成后恒 1f 静态；行尾 diff 徽章 `+N −M`〔extra 槽 = ToolDiffBadge，running 态无 arguments 不渲染〕；详情面板两档化 Hidden/Expanded〔回显图异步长高不塌缩〕：变更预览〔workenv 四件红绿块 → ToolDiff.kt〕置顶 + 请求参数 + 响应内容 + 回显图〔r2：pairToolImages 配对，与用户发图同款 ImageAttachment〕，时间线不独立成块，有内容即 expandable；分区壳唯一同形容器 ToolSection〔r1 泛化 content: @Composable——标题样式/间距单点〕+ ToolJsonSection 薄壳〔JSON 段专用〕；**2026-10-23 两分区件拆出 ToolResultSections.kt**（本文件曾触 300 硬门））
@@ -422,6 +424,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── message/SavedScrollRegistryTest.kt · 滚动位置寄存策略单测（8 例，纯 JVM 前提 = 磁盘口 lambda 注入）：构造期读上回位置入内存表 / 仅当前会话落盘且内存表全量 / 连写去抖只落最后一份 / 切走即取消在飞写 / 新聊空位不落盘但内存表留存 / 等价重写不重开去抖窗口 / 锚 id 解析时间线下标 / 哨兵与失效锚解析为 null；⚠ 去抖走真实时钟（注入 30ms、等待 5× 裕量）——策略类不值当引 coroutines-test，断言只判写没写
 │   │   │       ├── message/RetryLabelTest.kt · 重试态文案单测（2 例，2026-11-12）：次数与原因都在场（「正在重试 2/3 · 429 请求过频」）/ 首次重试同样显次数——用户投诉「转圈看不到在重试」的可见性契约
 │   │   │       ├── message/MessageModelIndexTest.kt · 消息头按条取模型单测 5 例（2026-11-14，用户报「切模型把历史气泡全改成当前模型」）：按自身 modelId 取到当时模型 / 未命中与空 id 返回 null 交调用方回落 / 切模型不改写历史身份（m1 恒 Kimi、m2 恒 Grok）/ **在飞气泡带本轮模型身份**（含基底已含 replyId 的原位替换路径）/ 无模型的在飞气泡不伪造身份
+│   │   │       ├── message/MessageTextSelectionTest.kt · 验证跨软换行和 CRLF 的复制以及块内起始选择。
 │   │   │       ├── message/FollowStateTest.kt · 覆盖跟随滞回、显式回底和历史项贴屏时的真实末项判定。
 │   │   │       ├── message/ReadWindowTest.kt · 验证首屏位置、多 part 读位拆行、批次接入与手势名额。
 │   │   │       ├── component/PreparedChatContentTest.kt · 验证已显示的实时长回复与完成产物原位交接。

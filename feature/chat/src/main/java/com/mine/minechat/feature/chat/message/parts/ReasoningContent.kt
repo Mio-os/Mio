@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -16,7 +14,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
-import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.chat.message.ListTouchFlag
 import com.mine.minechat.feature.chat.message.trackListTouch
 
@@ -64,12 +61,6 @@ internal fun ReasoningContent(
                 }
             },
     ) {
-        Text(
-            // 结构性尾空白 = 排版噪音，渲染侧 trimEnd；库里 content 原样不动（回传/导出保真）
-            text = content.trimEnd(),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.textColors.secondary,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        ReasoningText(content)
     }
 }

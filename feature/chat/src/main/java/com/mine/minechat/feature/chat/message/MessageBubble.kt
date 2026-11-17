@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -174,7 +173,7 @@ fun MessageBubble(
                         // SimpleLayout 把全部子节点原地摆在 (0,0)、尺寸取最大子节点）。BubbleParts 用户分支 =
                         // 无容器内联多子发射（正文气泡/图/文件卡的竖排全靠宿主列），裸塞进去 = 图与文件卡
                         // 顶边重合原地叠放（2026-11-13 真机实测）；必须给显式竖排容器还原宿主列原语义。
-                        SelectionContainer {
+                        MessageTextSelection {
                             Column(
                                 verticalArrangement = Arrangement.spacedBy(BlockSpacing),
                                 horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
