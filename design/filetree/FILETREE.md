@@ -177,8 +177,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── FlowTaskResultDialog.kt · 任务全屏只读过程页，复用聊天消息列表并衔接实时与归档消息块。
 │   │       │   │   ├── ChatScaffoldContent.kt · 聊天骨架，分派普通与简洁顶栏；共享会话生效配置，装配消息区、分页浮条、输入栏与任务卡。
 │   │       │   │   ├── ChatTopBar.kt · 普通与简洁顶栏。左侧打开侧栏，右侧依次为会话配置、后台中心、新建；简洁形态共用悬浮胶囊。
-│   │       │   │   ├── ChatSessionSwitcher.kt · 会话转场、终版正文准备窗口和冷启动无渐显接入。
-│   │       │   │   ├── PreparedChatContent.kt · 优先准备读位附近，接入就绪页，并在完成态就绪前保留已经显示的实时回复。
+│   │       │   │   ├── ChatSessionSwitcher.kt · 会话转场、正文与已发图宽高准备窗口、冷启动无渐显接入。
+│   │       │   │   ├── PreparedChatContent.kt · 按窗口准备正文和已发图宽高，保留等待完成态接替的实时回复。
 │   │       │   │   ├── AssistantSwitcher.kt · 【2026-11-13 收口 AppPopover：触发行 toggle、菜单改无焦点、外点/返回归收口件】顶栏助手切换器：当前助手显示条（头像+名+下拉箭头）→ 等宽圆角下拉菜单；触发行 AssistantSwitcherTrigger（实测宽度经 onWidthChanged 回传主体供下拉等宽用），主体持 expanded 态 + Box{触发行 + 下拉菜单}
 │   │       │   │   ├── SessionDrawerList.kt · 抽屉会话列表骨架：LazyColumn + key + contentType + **三种 item 全挂 `Modifier.animateItem()`**（删会话 = 被删行原地淡出 + 其余行 spring 上移，2026-10-28） + onSizeChanged 实测宽度供全行菜单横移 + rememberLazyListState 滚动记忆 + snapshotFlow 回写 VM；拆分为三件：DrawerListScrollMemory（效应对声明序即契约）/DrawerSessionItemRow（置顶/**创建分支〔SessionForkRepository.branchSession 全量拷贝，2026-11-09〕**/删落库直连，modifier 透传动画槽）/SessionRenameDialogHost（重命名，remember(targetId) 现名快照）；**删会话改为 onDeleteRequest 上抛（UI 不直调仓储），2026-10-31**
 │   │       │   │   ├── DrawerSessionRow.kt · 【2026-11-13 长按菜单外层 Box → AppPopover（无焦点 + 拦截层 + 返回键归属）】抽屉单条会话行：圆角高亮 + 多选勾 + 长按菜单（右对齐；**多选/置顶/重命名/创建分支/删除 五项，2026-11-09**）+ 组头（置顶/日期，均收 `modifier` 动画槽）+ 幽灵菜单守卫（DisposableEffect：Lazy item 回收时弹窗随槽销毁、onDismissRequest 不回调，残留态会让菜单滚回视口凭空弹出；挂 animateItem 后该守卫随淡出延后一个动画时长触发，语义不变）；⚠ 菜单外 0 尺寸包裹 Box 不可撤——DropdownMenu 锚取宿主 bounds.bottom，整行作锚会让菜单下坠一行；动画 modifier 必须落整行根 Box（不是内层 Row）；行内容拆 DrawerSessionRowContent，Row 修饰符链与包裹留主体
@@ -308,8 +308,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │       ├── ToolDiff.kt           · 识别支持的工具并解码参数，产出截断的差异内容和完整计数。
 │   │       │   │       ├── ToolDiffBlock.kt       · 工具 diff 渲染件（同方案）：ToolDiffBlock 红绿行块——全宽背景 + 行首 +/- 符号 + 等宽 12sp/16sp + 横向滚动〔IntrinsicSize.Max 钉列宽防锯齿〕，容器复用 codeBlock 风格槽同质感同圆角，长按复制〔「已复制」绿条通道对齐代码块〕，截断尾注 + 覆盖写标注（Kind 派生）；DiffLineRow 行件自管色（按行种类读红绿档，调用点零颜色知识）；ToolDiffBadge 行尾徽章（labelSmall 染色、零值省略、不撑行高）；配色 = ExtendColors 红绿档 slot1 底 + slot8 字〔明暗同索引对称，零新增色板〕）
 │   │       │   │       ├── ReplyImageAttachment.kt · 自动配图末尾显示与增长动画。
-│   │       │   │       ├── CloudImageAttachment.kt · 旧云图缩略图、重试及共享预览入口。
-│   │       │   │       ├── AttachmentContent.kt · 已发本地图、文件卡及点击预览。用户图片按比例匹配宽高上限。
+│   │       │   │       ├── CloudImageAttachment.kt · 旧云图缩略图、用户图片比例布局、重试及共享预览。
+│   │       │   │       ├── AttachmentContent.kt · 图片、文件卡及点击预览。已发用户图使用窗口宽高等比布局。
 │   │       │   │       ├── SummaryBlock.kt     · 压缩摘要卡（方案 → design/功能/上下文压缩/方案.md）：只读卡片——Settings_ContextCompress 图标 +「上下文摘要」+ ≈N token（estimateTokens 现算）+ 右箭头展开收起（rememberSaveable；二十一拍展开 = rememberReadingToken(active = expanded && userToggled)，流式期不被下一 chunk 拽走；userToggled 防进程重启后把恢复的展开态误当读位），hint 恒显，展开后 TextPart 渲染摘要正文（三开关与气泡同源；外观走表面风格槽 summary）；⚠ 永不接删除等写操作（parent_id CASCADE 连带删整段下游 = 唯一丢用户数据处，见 MessageActions 特判）
 │   │       │   │       ├── ChatPartsDimens.kt    · 内容块共享尺寸
 │   │       │   │       └── richtext/            · 富文本渲染
@@ -423,6 +423,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── message/FollowStateTest.kt · 覆盖真实末项判定、跟随滞回、展开高度阈值、连续展开和回底。
 │   │   │       ├── message/ReadWindowTest.kt · 验证首屏位置、多 part 读位拆行、批次接入与手势名额。
 │   │   │       ├── component/PreparedChatContentTest.kt · 验证已显示的实时长回复与完成产物原位交接。
+│   │   │       ├── component/SentImageColdStartLayoutTest.kt · 重建图库与聊天窗口，逐帧核对已发图片首帧布局。
 │   │   │       ├── message/DisplayRegexPartCacheTest.kt · 换肤逐 part 缓存单测 11 例：对拍等价（缓存路 ≡ transformParts 现算路，角色 × 深度 × part 类型 × 脚本形态 × 求值器在环——防静默旧皮）/ 命中证明（同输入二调同结果实例，现算必是新 copy）/ 流式前缀恒等尾现算 / 滚回冷重组结构相等命中 / 键失效（脚本指纹 · 宏指纹值 · 角色 · 深度窗口 · part 类型防撞键）/ 宏定格语义（同值新实例命中、改值重算）/ 空表短路原列表 / 无变化恒等条目 / LRU 逐出值等实例新
 │   │   │       ├── message/DisplaySkinTest.kt · 异步换肤入口纯函数单测 8 例：空表变换同实例零 fresh / 冷缓存全未命中且保原实例（原文先上屏）/ 热缓存零未命中给皮肤实例 / 流式仅尾 part 未命中而前缀皮肤 / 续接判据（前缀同实例 + 尾纯追加 → 沿用 / 版本切换与内容改写 → 回落原文 / 长度或类型变化 → 不沿用）；调度与去抖不在此测（真机验收 + 编译门覆盖）
 │   │   │       ├── message/DisplaySkinSnapshotStoreTest.kt · 快照磁盘仓单测 9 例：roundtrip（record → flush → 新仓 → promote → L2 命中）/ 全链路经柄记账（fresh → Entry → 落盘 → 提升）/ 原文指纹失配跳过（防新原文贴旧皮）/ 类型翻转与未知消息跳过 / 坏文件当空不炸 / 会话文件隔离 / 条目帽 256 挤最老 / 文件帽 sweep 保 16 新 / 去抖自动落盘
@@ -1291,7 +1292,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── EmbeddingRepository.kt · 文本嵌入接口：embed(provider,modelName,texts,dimensions?) → List<FloatArray>（OpenAI 兼容 /embeddings，顺序一致；批量 ≤64 由调用方控制，实现见 core:network）
 │   │   │   │   ├── RerankRepository.kt · 排序精排接口：rerank(provider,modelName,query,documents,topN) → List<RerankHit> 降序（可选增强——失败调用方降级纯向量结果，实现见 core:network）
 │   │   │   │   └── MobileStatusRepository.kt · 无障碍状态口（Mobile use）：accessibilityEnabled Flow（服务生命周期 + 系统设置双源）+ captureReady Flow（M2 视觉通道）+ adbState Flow（M3 ADB/Shizuku 三态，MobileAdbState 枚举住本文件）+ requestAdbPermission() + suspend refresh()；实现在 core:mobile，唯一消费方 = feature:tools Mobile use 设置页
-│   │   │   │   ├── MediaRepository.kt · 媒体配置、图库索引、图片元数据、短链和原件读写端口。
+│   │   │   │   ├── MediaRepository.kt · 媒体配置、图库索引、宽高批量读取、短链与原件读写端口。
 │   │   │   │   ├── ImageGenerationRepository.kt · 生图接口（2026-10-18 图片生成 M1，仓库接口第 17 个）：generate(provider,modelName,prompt) → ByteArray 图片字节（OpenAI 兼容 POST {base}/images/generations 恒两键 {model,prompt}；b64 直解码 / url 经同一 client 下载——签名 URL 有时效拿到字节才算成功；失败抛可读异常由工具层转 ❌ 文本，实现见 core:network）
 │   │   │   │   ├── TtsRepository.kt · 语音合成仓库端口，提供完整音频字节与可取消的 PCM 流。
 │   │   │   │   ├── WorkEnvRepository.kt · 工作区接口：workEnvs Flow（createdAt 倒排）+ getById（meta 损坏=null）/create(id=UUID)/rename/**setRootfsId/getRootfsId（M3 容器绑定读写两腿：''=跟随默认，不校验目标在装——悬空由 shell 前置报错）**/delete（递归删整目录，不回清助手绑定列）；助手软引用——删工作区不动绑定列，工具查不到报「已删除」（实现见 core:workenv）
@@ -2347,7 +2348,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── PcmWavCache.kt · 后台逐块写音频，整段成功后发布 WAV，按 PCM 分块读取。
 │   │       ├── R2MediaStore.kt · 直连 R2 的对象键、存在性检查及读取签名。
 │   │       ├── MediaRepositoryImpl.kt · 存储接入、凭据和媒体仓库装配。
-│   │       ├── MediaImageLibrary.kt · 图库、原件读写、链接续签及缺失对象重传。
+│   │       ├── MediaImageLibrary.kt · 图库、宽高批量读取、原件读写及云端链接维护。
 │   │       ├── MediaImageCatalog.kt · 备份目录内的图库记录、原始宽高、旧引用别名和删除标记。
 │   │       ├── MediaImageOwnership.kt · 图库登记、旧图尺寸回填、导入去重、待发转正和删除。
 │   │       ├── MediaOutboundLinks.kt · 按存储作用域复用有效出站链接并在对象缺失时重建。

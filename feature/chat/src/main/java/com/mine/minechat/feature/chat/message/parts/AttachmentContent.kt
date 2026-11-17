@@ -20,9 +20,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,6 +38,7 @@ import androidx.compose.ui.unit.dp
 
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.attachment.AttachmentPaths
+import com.mine.minechat.core.domain.repository.MediaImageSize
 import com.mine.minechat.core.domain.repository.MediaReferencePrefix
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.attachments.AttachmentFileCard
@@ -46,14 +49,14 @@ import kotlin.math.roundToInt
 
 private const val ReplyImageWidthFraction = 0.72f
 private const val UserAttachmentWidthFraction = 0.8f
-private const val MinimumUserImageAspect = 0.5f
-private const val MaximumUserImageAspect = 2f
 private const val PlaceholderImageAspect = 4f / 3f
 private const val ImageAspectTransitionMs = 360
 private val UserImageMaxEdge = 96.dp
 private val ImageCorner = 16.dp
 private val FileMaxWidth = 280.dp
 private val FileMinHeight = 64.dp
+
+internal val LocalSentImageSizes = compositionLocalOf<Map<String, MediaImageSize>> { emptyMap() }
 
 @Composable
 internal fun ImageAttachment(
@@ -62,8 +65,9 @@ internal fun ImageAttachment(
     widthScale: Float = 1f,
     userAttachment: Boolean = false,
 ) {
+    val savedSize = if (userAttachment) LocalSentImageSizes.current[url] else null
     if (url.startsWith(MediaReferencePrefix)) {
-        CloudImageAttachment(url, modifier)
+        CloudImageAttachment(url, modifier, userAttachment = userAttachment, savedSize = savedSize)
         return
     }
     val reference = remember(url) { if (url.startsWith("/")) Uri.fromFile(File(url)).toString() else url }
@@ -78,9 +82,9 @@ internal fun ImageAttachment(
             ?: if (url.startsWith("/")) File(url) else url
     }
     val source = if (media == null) fallback else image?.source
-    val aspect = image?.info?.aspectRatio ?: PlaceholderImageAspect
-    val target = if (userAttachment) aspect.coerceIn(MinimumUserImageAspect, MaximumUserImageAspect) else aspect
-    val displayAspect by animateFloatAsState(target, tween(ImageAspectTransitionMs, easing = LinearEasing))
+    val size = image?.info?.size ?: savedSize
+    val aspect = size?.aspectRatio ?: PlaceholderImageAspect
+    val displayAspect by rememberImageAspect(aspect, animate = savedSize == null)
     var previewVisible by remember(url) { mutableStateOf(false) }
 
     val imageSize = if (userAttachment) {
@@ -91,13 +95,13 @@ internal fun ImageAttachment(
     MediaImageThumbnail(
         source = source,
         description = stringResource(R.string.chat_attachment_preview_image),
-        scale = if (userAttachment) ContentScale.Crop else ContentScale.FillWidth,
+        scale = if (userAttachment) ContentScale.Fit else ContentScale.FillWidth,
         isolated = image?.info?.hasCloudObject == true,
         modifier = modifier.clip(RoundedCornerShape(ImageCorner)).then(imageSize)
             .clickable(role = Role.Button) { previewVisible = true },
     )
     if (previewVisible) {
-        ImagePreviewDialog(src = reference, onDismiss = { previewVisible = false }, initialImageSize = image?.info?.size)
+        ImagePreviewDialog(src = reference, onDismiss = { previewVisible = false }, initialImageSize = size)
     }
 }
 
@@ -113,12 +117,18 @@ internal fun DeletedChatImage(modifier: Modifier = Modifier) {
     }
 }
 
-private fun Modifier.userImageSize(aspect: () -> Float): Modifier = layout { measurable, constraints ->
+@Composable
+internal fun rememberImageAspect(aspect: Float, animate: Boolean) =
+    if (animate) animateFloatAsState(aspect, tween(ImageAspectTransitionMs, easing = LinearEasing))
+    else rememberUpdatedState(aspect)
+
+internal fun Modifier.userImageSize(aspect: () -> Float): Modifier = layout { measurable, constraints ->
     val ratio = aspect()
     val maxEdge = UserImageMaxEdge.toPx()
-    val maxWidth = minOf(constraints.maxWidth * UserAttachmentWidthFraction, maxEdge, maxEdge * ratio)
-    val width = maxWidth.roundToInt().coerceIn(constraints.minWidth, constraints.maxWidth)
-    val height = (maxWidth / ratio).coerceAtMost(maxEdge).roundToInt()
+    val maxHeight = minOf(maxEdge, constraints.maxHeight.toFloat())
+    val maxWidth = minOf(constraints.maxWidth * UserAttachmentWidthFraction, maxEdge, maxHeight * ratio)
+    val width = maxWidth.roundToInt().coerceAtLeast(1).coerceIn(constraints.minWidth, constraints.maxWidth)
+    val height = (maxWidth / ratio).coerceAtMost(maxHeight).roundToInt().coerceAtLeast(1)
         .coerceIn(constraints.minHeight, constraints.maxHeight)
     val placeable = measurable.measure(Constraints.fixed(width, height))
     layout(width, height) { placeable.placeRelative(0, 0) }

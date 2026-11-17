@@ -85,6 +85,8 @@ interface MediaRepository {
     suspend fun countReferencingSessions(references: Set<String>): Int = 0
     suspend fun unreferencedImages(references: Set<String>): Set<String> = references
     fun images(): Flow<List<MediaImageEntry>>
+    /** Reads recorded sizes for these references without loading their originals. */
+    suspend fun savedImageSizes(references: Set<String>): Map<String, MediaImageSize> = emptyMap()
     suspend fun imageInfo(reference: String): MediaImageInfo
     fun imageLink(reference: String): Flow<MediaLink?>
     suspend fun refreshImageLink(reference: String): MediaLink

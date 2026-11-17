@@ -44,6 +44,7 @@ class MediaImageLibraryTest {
         val reference = test.library().importImage(bytes(source.readBytes()), "portrait.jpg")
         val reopened = test.library()
 
+        assertEquals(mapOf(reference to MediaImageSize(90, 160)), reopened.savedImageSizes(setOf(reference)))
         assertEquals(MediaImageSize(90, 160), reopened.images().first().single().size)
         assertEquals(MediaImageSize(90, 160), reopened.imageInfo(reference).size)
     }
@@ -59,7 +60,10 @@ class MediaImageLibraryTest {
         assertEquals(MediaImageSize(90, 160), entry.size)
         assertEquals(entry.size, library.imageInfo(uri(file)).size)
         assertTrue(file.delete())
-        assertEquals(entry.size, test.library().images().first().single().size)
+        val reopened = test.library()
+        assertEquals(mapOf(old.reference to entry.size, uri(file) to entry.size),
+            reopened.savedImageSizes(setOf(old.reference, uri(file))))
+        assertEquals(entry.size, reopened.images().first().single().size)
     }
 
     @Test fun cloudOnlyDimensionsRemainUnknownUntilTheOriginalIsRecovered() = runBlocking {
@@ -73,6 +77,7 @@ class MediaImageLibraryTest {
         val library = test.library()
         val entry = library.images().first().single()
         assertNull(entry.size)
+        assertTrue(library.savedImageSizes(setOf(entry.reference, cloudRef)).isEmpty())
 
         library.restoreOriginal(entry.reference, bytes(original))
 
@@ -187,6 +192,7 @@ class MediaImageLibraryTest {
         assertFalse(old.exists())
         val reopened = test.library()
         assertTrue(reopened.images().first().isEmpty())
+        assertTrue(reopened.savedImageSizes(setOf(url, picture.reference)).isEmpty())
         assertTrue(reopened.imageInfo(url).deleted)
         assertTrue(reopened.imageInfo(picture.reference).deleted)
         assertThrows(MediaImageDeleted::class.java) { runBlocking { reopened.saveLocal(url) } }

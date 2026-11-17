@@ -117,6 +117,7 @@ internal class MediaRepositoryImpl(
     override suspend fun unreferencedImages(references: Set<String>) = library.unreferenced(references)
 
     override fun images() = library.images()
+    override suspend fun savedImageSizes(references: Set<String>) = library.savedImageSizes(references)
     override suspend fun imageInfo(reference: String) = library.imageInfo(reference)
     override fun imageLink(reference: String) = library.imageLink(reference)
     override suspend fun refreshImageLink(reference: String) = library.refreshImageLink(reference)

@@ -10,6 +10,7 @@ import com.mine.minechat.core.domain.repository.AttachmentRepository
 import com.mine.minechat.core.domain.repository.MediaBase64PageBytes
 import com.mine.minechat.core.domain.repository.LibraryImageReferencePrefix
 import com.mine.minechat.core.domain.repository.MediaImageDeleted
+import com.mine.minechat.core.domain.repository.MediaImageSize
 import com.mine.minechat.core.domain.repository.MediaReferencePrefix
 import com.mine.minechat.core.domain.repository.MediaRelayNotConfigured
 import com.mine.minechat.core.domain.repository.StoredMediaImage
@@ -56,6 +57,16 @@ internal class MediaImageLibrary(
         ownership.retainExisting()
         ownership.entries()
     }.distinctUntilChanged().flowOn(Dispatchers.IO)
+
+    suspend fun savedImageSizes(references: Set<String>): Map<String, MediaImageSize> = withContext(Dispatchers.IO) {
+        buildMap {
+            for (reference in references) {
+                val lookup = if (reference.startsWith('/')) uri(File(reference)) else reference
+                val size = ownership.find(lookup)?.takeUnless { it.deleted }?.size ?: continue
+                put(reference, size)
+            }
+        }
+    }
 
     fun observeDeleted(reference: String) = fileRevision.map { deleted(reference) }
         .distinctUntilChanged().flowOn(Dispatchers.IO)

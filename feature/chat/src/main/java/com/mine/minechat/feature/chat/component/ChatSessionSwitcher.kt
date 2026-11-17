@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
+import com.mine.minechat.core.domain.repository.MediaRepository
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.feature.chat.ChatUiState
 import com.mine.minechat.feature.chat.LruMap
@@ -25,6 +26,7 @@ import com.mine.minechat.feature.chat.message.MessageList
 import com.mine.minechat.feature.chat.message.SavedScrollStore
 import com.mine.minechat.feature.chat.message.SessionLoadingSkeleton
 import com.mine.minechat.feature.chat.message.parts.LocalFinishingReplies
+import com.mine.minechat.feature.chat.message.parts.LocalSentImageSizes
 import com.mine.minechat.feature.chat.message.parts.richtext.FinalMarkdownCache
 import com.mine.minechat.feature.chat.message.parts.richtext.LocalPreparedMarkdownWindow
 import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownDisplayInputs
@@ -67,6 +69,7 @@ internal fun ChatSessionSwitcher(
     }
     val finalMarkdown: FinalMarkdownCache = koinInject()
     val richPreheat: RichContentPreheat = koinInject()
+    val media: MediaRepository = koinInject()
     AnimatedContent(
         targetState = targetSlot,
         transitionSpec = {
@@ -94,6 +97,7 @@ internal fun ChatSessionSwitcher(
             markdownCache, richPreheat, sid, cached, inputs,
             sid?.let { savedScroll?.get(it) }, active && uiState.generating, slot.coldRestore, loading || !skinReady, active,
             active && uiState.hasOlder, if (active) uiState.newerCount else 0,
+            media = media,
         )
         val showSkeleton = prepared == null || sid != null && loading && cached.messages.isEmpty()
         val content: @Composable (Boolean) -> Unit = { skeleton ->
@@ -103,6 +107,7 @@ internal fun ChatSessionSwitcher(
                 CompositionLocalProvider(
                     LocalPreparedMarkdownWindow provides prepared.bodies,
                     LocalFinishingReplies provides prepared.finishingReplies,
+                    LocalSentImageSizes provides prepared.sentImageSizes,
                 ) {
                 MessageList(
                     messages = prepared.messages,

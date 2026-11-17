@@ -7,7 +7,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.mine.minechat.core.domain.repository.MediaImageSize
+import com.mine.minechat.core.domain.repository.MediaRepository
 import com.mine.minechat.core.model.ChatMessage
+import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.feature.chat.message.ChatScrollProbe
 import com.mine.minechat.feature.chat.message.SavedScroll
@@ -27,6 +30,7 @@ internal data class PreparedChatContent(
     val canLoadNewer: Boolean = true,
     val tailReady: Boolean = true,
     val finishingReplies: Set<String> = emptySet(),
+    val sentImageSizes: Map<String, MediaImageSize> = emptyMap(),
 )
 
 @Composable
@@ -43,20 +47,30 @@ internal fun rememberPreparedChatContent(
     active: Boolean,
     hasOlder: Boolean,
     newerCount: Int,
+    media: MediaRepository? = null,
 ): PreparedChatContent? {
-    if (cache == null || session == null) {
+    val source = content.messages
+    val needsImageSizes = cache == null && media != null &&
+        remember(source) { source.any { it.hasUnpreparedSentImage(emptyMap()) } }
+    if (session == null || cache == null && !needsImageSizes) {
         return PreparedChatContent(content.messages, content.versions, emptyMap(), hasOlder, newerCount)
     }
-    var committed by remember(session) { mutableStateOf<PreparedChatContent?>(null) }
+    var committed by remember(session, cache) { mutableStateOf<PreparedChatContent?>(null) }
     val shownReplies = remember(session) { ShownReplies() }
-    val source = content.messages
     val live = source.lastOrNull()?.takeIf { it.id == content.liveReplyId && newerCount == 0 }
     val settled = if (live == null) source else source.dropLast(1)
-    LaunchedEffect(cache, session, settled, content.versions, inputs, hasOlder, newerCount, loading, active, live != null) {
+    LaunchedEffect(cache, media, session, settled, content.versions, inputs, hasOlder, newerCount, loading, active, live != null) {
         if (loading || !active) return@LaunchedEffect
         val ready = committed?.bodies.orEmpty().toMutableMap()
         ready.keys.retainAll(settled.mapTo(mutableSetOf()) { it.id })
+        val imageSizes = mutableMapOf<String, MediaImageSize>()
+        val lookedUpImages = mutableSetOf<String>()
         suspend fun prepare(indices: Iterable<Int>) {
+            if (media != null) {
+                val references = sentImageReferences(settled, indices, lookedUpImages)
+                if (references.isNotEmpty()) imageSizes.putAll(media.savedImageSizes(references))
+            }
+            if (cache == null) return
             for (index in indices) {
                 val message = settled[index]
                 val depth = settled.lastIndex - index + newerCount + if (live != null) 1 else 0
@@ -67,7 +81,7 @@ internal fun rememberPreparedChatContent(
                 ready[message.id] = cache.prepare(session, message, depth, inputs)
             }
         }
-        val first = committed?.messages.isNullOrEmpty() && cold && settled.isNotEmpty()
+        val first = cache != null && committed?.messages.isNullOrEmpty() && cold && settled.isNotEmpty()
         if (first) {
             val range = firstPreparedRange(settled, saved)
             val started = android.os.SystemClock.elapsedRealtime()
@@ -80,6 +94,7 @@ internal fun rememberPreparedChatContent(
                 initialMessages, content.versions, initialBodies,
                 hasOlder && range.first == 0, newerCount + pendingNewer,
                 canLoadNewer = pendingNewer == 0, tailReady = pendingNewer == 0,
+                sentImageSizes = imageSizes.toMap(),
             )
             ChatScrollProbe.ev("markdown ready", "sid=${session.takeLast(6)} messages=${range.count()} ms=${android.os.SystemClock.elapsedRealtime() - started}")
             yield()
@@ -90,15 +105,16 @@ internal fun rememberPreparedChatContent(
         }
         val bodies = ready.toMap()
         val previous = committed
-        if (richPreheat != null && !first && previous?.messages != settled) {
+        if (cache != null && richPreheat != null && !first && previous?.messages != settled) {
             val added = settled.filter { it.id !in previous?.bodies.orEmpty() }
             richPreheat.preheatPrepared(added, bodies, if (previous?.messages?.firstOrNull() != settled.firstOrNull()) null else 0)
         }
-        committed = PreparedChatContent(settled, content.versions, bodies, hasOlder, newerCount)
-        cache.reportWindow(session, if (first) "restore" else "window")
+        committed = PreparedChatContent(settled, content.versions, bodies, hasOlder, newerCount,
+            sentImageSizes = imageSizes.toMap())
+        cache?.reportWindow(session, if (first) "restore" else "window")
     }
     val page = committed ?: return null
-    val shown = page.withPresentedTail(content, live?.id, generating, shownReplies.messages)
+    val shown = page.withPresentedTail(content, live?.id, generating, shownReplies.messages, waitForSentImages = media != null)
     SideEffect {
         val displayedLive = shown.messages.lastOrNull()?.takeIf { it.id == live?.id && it.parts.isNotEmpty() }
         val held = shownReplies.messages.filterKeys { it in shown.finishingReplies }
@@ -129,6 +145,7 @@ internal fun PreparedChatContent.withPresentedTail(
     liveReplyId: String?,
     generating: Boolean,
     shownReplies: Map<String, ChatMessage>,
+    waitForSentImages: Boolean = false,
 ): PreparedChatContent {
     if (!tailReady) return this
     val source = content.messages
@@ -139,6 +156,7 @@ internal fun PreparedChatContent.withPresentedTail(
     val immediate = buildList {
         for (index in start until source.size) {
             val message = source[index]
+            if (waitForSentImages && message.hasUnpreparedSentImage(sentImageSizes)) break
             val previous = shownReplies[message.id]
             if (message.role != ChatRole.Assistant || message.id == liveReplyId && (generating || previous == null)) {
                 add(message)
@@ -151,6 +169,23 @@ internal fun PreparedChatContent.withPresentedTail(
     }
     if (immediate.isEmpty()) return this
     return copy(messages = messages + immediate, versions = content.versions, finishingReplies = finishing)
+}
+
+private fun ChatMessage.hasUnpreparedSentImage(sizes: Map<String, MediaImageSize>): Boolean =
+    role == ChatRole.User && parts.any { it is ChatMessagePart.Image && it.url !in sizes }
+
+private fun sentImageReferences(
+    messages: List<ChatMessage>,
+    indices: Iterable<Int>,
+    seen: MutableSet<String>,
+): Set<String> = buildSet {
+    for (index in indices) {
+        val message = messages[index]
+        if (message.role != ChatRole.User) continue
+        for (part in message.parts) {
+            if (part is ChatMessagePart.Image && seen.add(part.url)) add(part.url)
+        }
+    }
 }
 
 internal fun firstPreparedRange(messages: List<ChatMessage>, saved: SavedScroll?): IntRange {

@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.domain.repository.MediaImageSize
 import com.mine.minechat.core.domain.repository.MediaRepository
 import com.mine.minechat.core.mediaview.MediaImageThumbnail
 import com.mine.minechat.core.mediaview.rememberMediaImage
@@ -29,7 +30,13 @@ private const val CloudImageWidthFraction = 0.72f
 private val CloudImageCorner = 16.dp
 
 @Composable
-internal fun CloudImageAttachment(reference: String, modifier: Modifier, media: MediaRepository = koinInject()) {
+internal fun CloudImageAttachment(
+    reference: String,
+    modifier: Modifier,
+    userAttachment: Boolean,
+    savedSize: MediaImageSize?,
+    media: MediaRepository = koinInject(),
+) {
     var revision by remember(reference) { mutableIntStateOf(0) }
     var preview by remember(reference) { mutableStateOf(false) }
     val image = rememberMediaImage(media, reference, revision)
@@ -38,11 +45,19 @@ internal fun CloudImageAttachment(reference: String, modifier: Modifier, media: 
         return
     }
     var loadFailed by remember(image.source) { mutableStateOf(false) }
+    val size = image.info?.size ?: savedSize
+    val aspect = size?.aspectRatio ?: 1f
+    val imageSize = if (userAttachment) {
+        val displayAspect by rememberImageAspect(aspect, animate = savedSize == null)
+        Modifier.userImageSize { displayAspect }
+    } else {
+        Modifier.fillMaxWidth(CloudImageWidthFraction).aspectRatio(aspect)
+    }
     Column(modifier) {
         MediaImageThumbnail(
             source = image.source,
             description = stringResource(R.string.chat_attachment_preview_image),
-            modifier = Modifier.fillMaxWidth(CloudImageWidthFraction).aspectRatio(image.info?.aspectRatio ?: 1f)
+            modifier = imageSize
                 .clip(RoundedCornerShape(CloudImageCorner))
                 .clickable(role = Role.Button) { preview = true },
             isolated = true,
@@ -53,5 +68,5 @@ internal fun CloudImageAttachment(reference: String, modifier: Modifier, media: 
         }
     }
     if (preview) ImagePreviewDialog(reference, onDismiss = { preview = false; revision++ },
-        repository = media, initialImageSize = image.info?.size)
+        repository = media, initialImageSize = size)
 }
