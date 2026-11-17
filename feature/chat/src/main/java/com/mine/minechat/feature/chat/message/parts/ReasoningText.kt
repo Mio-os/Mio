@@ -68,7 +68,14 @@ private fun ReasoningTextColumn(style: TextStyle, content: @Composable () -> Uni
             previousBaseline = child[LastBaseline].takeUnless { it == Int.MIN_VALUE }?.let { top + it }
         }
         layout(constraints.maxWidth, height.coerceIn(constraints.minHeight, constraints.maxHeight)) {
-            children.forEachIndexed { index, child -> child.placeRelative(0, tops[index]) }
+            children.forEachIndexed { index, child ->
+                // Stable text keeps its display list when the tail or the containing reply redraws.
+                if (index < children.lastIndex) {
+                    child.placeRelativeWithLayer(0, tops[index])
+                } else {
+                    child.placeRelative(0, tops[index])
+                }
+            }
         }
     }
 }
