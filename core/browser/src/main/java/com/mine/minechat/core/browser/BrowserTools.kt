@@ -34,7 +34,8 @@ private class BrowserTool(private val operation: BrowserOperation, private val s
                     BrowserOperation.Open -> field("url", "网页地址")
                     BrowserOperation.Observe -> {
                         field("query", "名称、区域或编号")
-                        field("kind", "控件类型", "input", "button", "link", "select", "toggle")
+                        field("kind", "控件类型。toggle 查询全部勾选类控件",
+                            "input", "button", "link", "select", "toggle", "checkbox", "radio", "switch")
                         field("region", "表单、栏目或弹窗名称")
                         field("scope", "视口或已加载的控件", "viewport", "loaded")
                         putJsonObject("offset") {
@@ -111,6 +112,13 @@ internal fun BrowserResult.toToolResult(filter: JsonObject?): ToolResultContent 
         put("status", status)
         (snapshot?.url ?: url)?.let { put("url", it) }
         text?.takeIf { it.isNotEmpty() }?.let { put("page_text", it) }
+        form?.let { value ->
+            putJsonObject("form_result") {
+                put("verified", value.verified)
+                value.selectedValue?.let { put("selected_value", it) }
+                value.selectedLabel?.let { put("selected_label", it) }
+            }
+        }
         snapshot?.let { page ->
             put("title", page.title)
             val candidates = page.filtered(
@@ -133,12 +141,14 @@ internal fun BrowserResult.toToolResult(filter: JsonObject?): ToolResultContent 
                     if (item.disabled) put("disabled", true)
                     if (item.manual) put("needs_user", true)
                     item.checked?.let { put("checked", it) }
+                    item.toggleType?.let { put("toggle_type", it) }
                     if (item.indeterminate) put("indeterminate", true)
                 })
             }
         }
     }
-    val ok = status in setOf("ready", "dispatched", "page_changed", "navigation_observed", "expected_text_observed", "result_unconfirmed")
+    val ok = status in setOf("ready", "dispatched", "page_changed", "navigation_observed",
+        "expected_text_observed", "result_unconfirmed", "form_value_confirmed")
     return ToolResultContent(payload.toString(), isError = !ok)
 }
 

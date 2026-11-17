@@ -26,7 +26,9 @@
 
 网页脚本区分消息通道和控件引用。页内历史项或 URL 改变时重建控件索引，消息通道继续使用。整页导航、刷新和从缓存恢复使用新的通道与控件索引，旧通道消息不参与观察。用户交回控制时在当前页重建索引，无需导航。即使页面地址和短编号相同，旧的完整 `target` 也会回 `stale_target`。[Chrome Navigation API](https://developer.chrome.com/docs/web-platform/navigation-api)
 
-控件回执中，原生复选框与单选框读取当前 `checked` 属性，已勾选返回 `true`，未勾选返回 `false`。ARIA 复选框、单选框和开关读取 `aria-checked`。部分选中时返回 `indeterminate: true`，应优先按该字段解释。缺少布尔状态时省略 `checked`。勾选变化不影响控件引用。[HTML Input](https://html.spec.whatwg.org/multipage/input.html#dom-input-checked) · [WAI-ARIA aria-checked](https://www.w3.org/TR/wai-aria-1.2/#aria-checked)
+勾选控件回执保留 `kind: "toggle"`，同时以 `toggle_type` 区分 `checkbox`、`radio` 和 `switch`。`browser_observe` 的 `kind` 可按总类或具体类型过滤。原生控件读取实时 `checked` 属性，ARIA 控件读取 `aria-checked`，已勾选返回 `true`，未勾选返回 `false`。复选框部分选中返回 `indeterminate: true`，应优先按该字段解释。缺少布尔状态时省略 `checked`。勾选变化不影响控件引用。[HTML Input](https://html.spec.whatwg.org/multipage/input.html#dom-input-checked) · [WAI-ARIA aria-checked](https://www.w3.org/TR/wai-aria-1.2/#aria-checked)
+
+`fill` 和原生 `select` 派发输入和变更事件后，在下一轮任务重新读取同一个目标。`form_result.verified` 表示当时读到的值是否符合请求。填入只出校验结果，输入值不并入正文。下拉选项附带实际 `selected_value` 和 `selected_label`。下拉匹配不到选项回 `option_not_found`，匹配多项可选项回 `option_not_unique`，仅匹配禁用选项回 `disabled`。控件值符合请求时回 `form_value_confirmed`，读回值不符或原控件失效回 `result_unconfirmed`。同时传入 `wait_text` 时，表单校验结果与文字等待结果分别回报。[HTML select](https://html.spec.whatwg.org/multipage/form-elements.html#the-select-element)
 
 控件编号绑定文档与元素身份。重新导航刷新文档引用，SPA 替换节点或改变控件身份时旧编号回 `stale_target`。动作核对节点仍连接、可见、可用且命中未遮挡，再执行点击、填入、下拉选择或滚动。候选采集默认列视口，已加载列表按范围提供分页。页面结果分别回 `navigation_observed`、`page_changed`、`expected_text_observed`。`dispatched` 表示已派发动作，`result_unconfirmed` 表示结果待核对。输入密码、文件选择和其他需要手势的操作归用户。
 

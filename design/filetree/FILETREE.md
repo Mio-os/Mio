@@ -1127,13 +1127,13 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── BrowserBridge.kt · 隔离脚本消息、通道与控件重建请求
 │   │   │   ├── BrowserPageNavigation.kt · 历史动作、导航提交与新快照确认
 │   │   │   ├── BrowserSession.kt · Activity 浏览器会话、动作和结果观察
-│   │   │   ├── BrowserState.kt · 控件、快照、筛选与面板状态
+│   │   │   ├── BrowserState.kt · 控件快照、筛选、面板状态与表单校验回执
 │   │   │   ├── BrowserTextWait.kt · 等待动作后新出现的文字并返回确认状态
 │   │   │   ├── BrowserTools.kt · browser_open、browser_observe、browser_act
 │   │   │   └── BrowserWebView.kt · 网页导航、独立 Profile 和 WebView 配置
 │   │   └── src/test/java/com/mine/minechat/core/browser/
 │   │       ├── BrowserPageNavigationTest.kt · 历史导航、旧引用失效和手动交回回归
-│   │       ├── BrowserSnapshotTest.kt · 筛选、排序、文档引用和勾选字段回执
+│   │       ├── BrowserSnapshotTest.kt · 筛选、排序、文档引用、勾选与表单回执
 │   │       └── BrowserTextWaitTest.kt · 初始匹配、延迟出现、超时和接管回归
 │   ├── model/                      · 领域模型（纯 Kotlin · java-library，零 Android 依赖）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]

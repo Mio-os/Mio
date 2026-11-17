@@ -8,6 +8,7 @@
     const selector = 'button,a[href],input:not([type=hidden]),textarea,select,[contenteditable]:not([contenteditable=false]),[role=button],[role=link],[role=textbox],[role=searchbox],[role=checkbox],[role=radio],[role=switch],[role=combobox],[role=tab],[role=menuitem]';
     const regions = 'dialog,[role=dialog],form,header,nav,main,section,article,aside,footer,[role=region]';
     const pageTextSelector = 'h1,h2,h3,p,legend,[role=status],[role=alert]';
+    const toggleRoles = ['checkbox', 'radio', 'switch'];
     const text = (value, size = 110) => (value || '').replace(/\s+/g, ' ').trim().slice(0, size);
     const byId = new Map();
     let identity = new WeakMap();
@@ -45,17 +46,20 @@
     function describe(node) {
         const tag = node.localName, type = node.type, role = node.getAttribute('role');
         const secret = tag === 'input' && ['password', 'file'].includes(type);
+        const toggleType = toggleRoles.includes(role) ? role :
+            tag === 'input' && type === 'checkbox' ? (node.hasAttribute('switch') ? 'switch' : 'checkbox') :
+            tag === 'input' && type === 'radio' ? 'radio' : undefined;
         const actionInput = node.isContentEditable || tag === 'textarea' || role === 'textbox' || role === 'searchbox' ||
             (tag === 'input' && ['text', 'email', 'url', 'search', 'tel', 'number', 'password', 'file'].includes(type));
         const kind = actionInput ? 'input' : tag === 'select' || role === 'combobox' ? 'select' :
-            ['checkbox', 'radio', 'switch'].includes(role) || ['checkbox', 'radio'].includes(type) ? 'toggle' :
+            toggleType ? 'toggle' :
             tag === 'a' || role === 'link' ? 'link' : 'button';
         const parent = node.parentElement?.closest(regions);
         const region = parent && (label(parent, false) || text(parent.querySelector('h1,h2,h3,legend')?.textContent) || parent.localName);
         const name = label(node, kind !== 'input' && kind !== 'select') ||
             (tag === 'input' && ['button', 'submit', 'reset'].includes(type) ? text(node.value) : '');
-        const key = JSON.stringify([kind, name, region, type, role, node.getAttribute('href')]);
-        return { kind, name, region: region || '', key, manual: secret };
+        const key = JSON.stringify([kind, name, region, type, role, toggleType, node.getAttribute('href')]);
+        return { kind, name, region: region || '', key, manual: secret, toggleType };
     }
 
     function number(node, info) {
@@ -96,13 +100,14 @@
 
     const disabled = node => node.matches(':disabled') || !!node.closest('[aria-disabled=true]');
 
-    function toggleState(node) {
+    function toggleState(node, toggleType) {
         if (node.localName === 'input' && (node.type === 'checkbox' || node.type === 'radio')) {
-            return { checked: node.checked, indeterminate: node.type === 'checkbox' && node.indeterminate };
+            return { checked: node.checked, indeterminate: toggleType === 'checkbox' && node.indeterminate };
         }
         const checked = node.getAttribute('aria-checked');
         if (checked === 'true' || checked === 'false') return { checked: checked === 'true' };
-        if (checked === 'mixed' && node.getAttribute('role') === 'checkbox') return { indeterminate: true };
+        if (checked === 'mixed' && toggleType === 'checkbox') return { indeterminate: true };
+        if (checked === 'mixed' && toggleType === 'switch') return { checked: false };
         return {};
     }
 
@@ -128,7 +133,10 @@
             const id = number(node, info);
             const item = { id, kind: info.kind, name: info.name, region: info.region, visibility,
                 disabled: disabled(node), manual: info.manual };
-            if (info.kind === 'toggle') Object.assign(item, toggleState(node));
+            if (info.kind === 'toggle') {
+                item.toggleType = info.toggleType;
+                Object.assign(item, toggleState(node, info.toggleType));
+            }
             list.push(item);
         }
         const elements = visible.concat(loaded);
@@ -172,46 +180,77 @@
         return describe(entry.node).key === entry.key ? entry.node : null;
     }
 
-    function act(command) {
+    async function verifyFormValue(node, command, expected, read) {
+        node.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+        node.dispatchEvent(new Event('change', { bubbles: true }));
+        // Read on the next task so synchronous handlers and their microtasks have run.
+        await new Promise(done => setTimeout(done, 0));
+        syncTargets();
+        if (resolve(command) !== node) return { status: 'result_unconfirmed' };
+        return { status: 'dispatched', form: read(node, expected) };
+    }
+
+    function fill(node, command) {
+        if (node.readOnly) return { status: 'unsupported_action' };
+        const editable = node.isContentEditable;
+        const textarea = node instanceof HTMLTextAreaElement;
+        let expected = command.value;
+        if (editable) node.textContent = expected;
+        else if (describe(node).kind === 'input' && (node instanceof HTMLInputElement || textarea)) {
+            const prototype = textarea ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+            if (textarea) expected = expected.replace(/\r\n?/g, '\n');
+            Object.getOwnPropertyDescriptor(prototype, 'value').set.call(node, expected);
+        } else return { status: 'unsupported_action' };
+        return verifyFormValue(node, command, expected, (field, value) => ({
+            verified: (editable ? field.textContent : field.value) === value,
+        }));
+    }
+
+    function select(node, command) {
+        const matches = Array.from(node.options).filter(option =>
+            option.value === command.value || text(option.label) === command.value);
+        if (!matches.length) return { status: 'option_not_found' };
+        const available = matches.filter(option => !option.matches(':disabled'));
+        if (!available.length) return { status: 'disabled' };
+        if (available.length > 1) return { status: 'option_not_unique' };
+        const option = available[0];
+        const expected = { value: option.value, label: option.label };
+        node.selectedIndex = option.index;
+        return verifyFormValue(node, command, expected, (field, chosen) => {
+            const current = field.options[field.selectedIndex];
+            return {
+                verified: current?.value === chosen.value && current.label === chosen.label,
+                selectedValue: current?.value,
+                selectedLabel: current && text(current.label),
+            };
+        });
+    }
+
+    async function act(command) {
         syncTargets();
         if (command.action === 'scroll') {
             window.scrollBy({ top: innerHeight * .8 * (command.direction === 'up' ? -1 : 1) });
-            return 'dispatched';
+            return { status: 'dispatched' };
         }
         const node = resolve(command);
-        if (!node) return 'stale_target';
-        if (disabled(node)) return 'disabled';
-        if (describe(node).manual) return 'needs_user';
+        if (!node) return { status: 'stale_target' };
+        if (disabled(node)) return { status: 'disabled' };
+        if (describe(node).manual) return { status: 'needs_user' };
         let rect = bounds(node);
-        if (!rect) return 'hidden';
+        if (!rect) return { status: 'hidden' };
         if (hit(node, rect, viewport()) === 'offscreen') node.scrollIntoView({ block: 'center', inline: 'nearest' });
         rect = bounds(node);
-        if (!rect || hit(node, rect, viewport()) !== 'visible') return document.hidden ? 'needs_visible_page' : 'covered';
+        if (!rect || hit(node, rect, viewport()) !== 'visible') {
+            return { status: document.hidden ? 'needs_visible_page' : 'covered' };
+        }
         if (command.action === 'click') {
-            if (typeof node.click !== 'function') return 'needs_user';
+            if (typeof node.click !== 'function') return { status: 'needs_user' };
             node.click();
-            return 'dispatched';
+            return { status: 'dispatched' };
         }
-        if (command.action === 'fill' && !node.readOnly) {
-            if (node.isContentEditable) node.textContent = command.value;
-            else if (describe(node).kind === 'input' && (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement)) {
-                const prototype = node instanceof HTMLInputElement ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
-                Object.getOwnPropertyDescriptor(prototype, 'value').set.call(node, command.value);
-            } else return 'unsupported_action';
-            node.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
-            node.dispatchEvent(new Event('change', { bubbles: true }));
-            return 'dispatched';
-        }
-        if (command.action === 'select' && node instanceof HTMLSelectElement) {
-            const options = Array.from(node.options).filter(option => !option.matches(':disabled') &&
-                (option.value === command.value || text(option.label) === command.value));
-            if (options.length !== 1) return 'option_not_unique';
-            node.selectedIndex = options[0].index;
-            node.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
-            node.dispatchEvent(new Event('change', { bubbles: true }));
-            return 'dispatched';
-        }
-        return 'unsupported_action';
+        if (command.action === 'fill') return fill(node, command);
+        if (command.action === 'select' && node instanceof HTMLSelectElement) return select(node, command);
+        return { status: 'unsupported_action' };
     }
 
     const isReadableText = node => !node.isContentEditable && !node.querySelector('[contenteditable]') && bounds(node);
@@ -237,20 +276,21 @@
         timer = setTimeout(() => { timer = null; publish(); }, 90);
     }
 
-    bridge.onmessage = ({ data }) => {
+    bridge.onmessage = async ({ data }) => {
         const command = JSON.parse(data);
         if (command.op === 'observe') {
             const present = waitTextPresent(command.waitText);
             publish(true);
             post({ event: 'reply', request: command.request, documentId, result: { text: pageText(), waitTextPresent: present } });
         } else if (command.op === 'act') {
-            let status, presentBefore;
+            let result, presentBefore;
             try {
                 presentBefore = waitTextPresent(command.waitText);
-                status = act(command);
+                result = await act(command);
             }
-            catch (_) { status = 'failed'; }
-            post({ event: 'reply', request: command.request, documentId, result: { status, waitTextPresentBefore: presentBefore } });
+            catch (_) { result = { status: 'failed' }; }
+            if (result.form) publish();
+            post({ event: 'reply', request: command.request, documentId, result: { ...result, waitTextPresentBefore: presentBefore } });
             schedule();
         } else if (command.op === 'reindex') {
             if (command.documentId === documentId) syncTargets(true);
@@ -298,7 +338,7 @@
     }).observe(document, {
         subtree: true, childList: true, characterData: true, attributes: true,
         attributeFilter: ['class', 'style', 'role', 'type', 'href', 'hidden', 'inert', 'disabled', 'readonly',
-            'checked', 'contenteditable', 'aria-hidden', 'aria-disabled', 'aria-checked', 'aria-label',
+            'checked', 'switch', 'contenteditable', 'aria-hidden', 'aria-disabled', 'aria-checked', 'aria-label',
             'aria-labelledby', 'placeholder', 'open', 'id', 'name'],
     });
     document.addEventListener('DOMContentLoaded', () => publish(true), { once: true });

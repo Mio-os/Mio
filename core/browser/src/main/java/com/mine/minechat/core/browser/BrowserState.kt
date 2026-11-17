@@ -2,6 +2,7 @@ package com.mine.minechat.core.browser
 
 import android.webkit.WebView
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 @Serializable
 data class BrowserElement(
@@ -14,6 +15,7 @@ data class BrowserElement(
     val manual: Boolean,
     val checked: Boolean? = null,
     val indeterminate: Boolean = false,
+    val toggleType: String? = null,
 )
 
 @Serializable
@@ -27,7 +29,7 @@ data class BrowserSnapshot(
     fun filtered(query: String = "", kind: String = "", region: String = "", loaded: Boolean = false) =
         elements.asSequence()
             .filter { loaded || it.visibility != "offscreen" }
-            .filter { kind.isEmpty() || it.kind == kind }
+            .filter { kind.isEmpty() || it.kind == kind || it.toggleType == kind }
             .filter { it.region.contains(region, ignoreCase = true) }
             .filter { it.name.contains(query, ignoreCase = true) || it.region.contains(query, ignoreCase = true) || it.id.toString() == query }
             .sortedBy { it.visibility != "visible" }
@@ -50,3 +52,25 @@ data class BrowserPanelState(
 data class BrowserSelection(val reference: String, val sequence: Long)
 
 enum class BrowserStatus { Loading, Ready, Working, NeedsVisiblePage, Manual, Unavailable, Failed, RendererGone }
+
+internal data class BrowserFormVerification(
+    val verified: Boolean,
+    val selectedValue: String?,
+    val selectedLabel: String?,
+) {
+    val status get() = if (verified) "form_value_confirmed" else "result_unconfirmed"
+}
+
+internal fun JsonObject.formVerification(): BrowserFormVerification? {
+    val form = get("form") as? JsonObject ?: return null
+    val verified = form.boolean("verified") ?: return null
+    return BrowserFormVerification(verified, form.string("selectedValue"), form.string("selectedLabel"))
+}
+
+internal data class BrowserResult(
+    val status: String,
+    val snapshot: BrowserSnapshot? = null,
+    val text: String? = null,
+    val url: String? = null,
+    val form: BrowserFormVerification? = null,
+)

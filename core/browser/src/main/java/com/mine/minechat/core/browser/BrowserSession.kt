@@ -152,10 +152,16 @@ class BrowserSession {
                 if (ack == "needs_visible_page") mark(BrowserStatus.NeedsVisiblePage)
                 return@serialized BrowserResult(ack, mutableState.value?.snapshot, content)
             }
-            if (waitText.isEmpty()) {
+            val form = receipt?.formVerification()
+            if (form != null && (!isActive(starting) || mutableState.value?.snapshot?.documentId != previous.documentId)) {
+                return@serialized BrowserResult("result_unconfirmed")
+            }
+            if (form != null && (waitText.isEmpty() || !form.verified)) {
+                BrowserResult(form.status, mutableState.value?.snapshot, form = form)
+            } else if (waitText.isEmpty()) {
                 observeAction(sessionId, previous, startNavigation, ack)
             } else {
-                confirmActionText(starting, waitText, receipt?.boolean("waitTextPresentBefore"))
+                confirmActionText(starting, waitText, receipt?.boolean("waitTextPresentBefore")).copy(form = form)
             }
         } finally {
             if (mutableState.value?.status == BrowserStatus.Working) mark(BrowserStatus.Ready)
@@ -196,16 +202,19 @@ class BrowserSession {
         }
         val result = awaitNewBrowserText(
             presentBefore,
-            active = {
-                val panel = mutableState.value
-                foreground && panel?.sessionId == starting.sessionId && panel.view === starting.view && !panel.manual
-            },
+            active = { isActive(starting) },
         ) {
             val reply = bridge?.request(observe)
             BrowserTextSample(reply?.boolean("waitTextPresent"), mutableState.value?.snapshot, reply?.string("text"))
         }
         val current = mutableState.value?.takeIf { it.view === starting.view && it.sessionId == starting.sessionId }
         return if (result.snapshot == null && current != null) result.copy(snapshot = current.snapshot) else result
+    }
+
+    private fun isActive(starting: BrowserPanelState): Boolean {
+        val panel = mutableState.value
+        return foreground && panel?.sessionId == starting.sessionId && panel.view === starting.view &&
+            !panel.manual && !panel.picking
     }
 
     private suspend fun readPage(): String? = bridge?.request(buildJsonObject { put("op", "observe") })?.string("text")
@@ -285,5 +294,3 @@ class BrowserSession {
         operations.withLock { block() }
     }
 }
-
-internal data class BrowserResult(val status: String, val snapshot: BrowserSnapshot? = null, val text: String? = null, val url: String? = null)
