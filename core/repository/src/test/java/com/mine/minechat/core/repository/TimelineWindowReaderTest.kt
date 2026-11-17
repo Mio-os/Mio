@@ -61,6 +61,21 @@ class TimelineWindowReaderTest {
         assertEquals(listOf("old", "selected"), restored.timeline.versions["selected"])
     }
 
+    @Test
+    fun cyclicPathFallbackStillReturnsWindowVersionsInVersionOrder() = runBlocking {
+        val source = FakeMessageDao(listOf(
+            row("selected", "child", 1).copy(swipeGroupId = "g", versionIndex = 1),
+            row("child", "selected", 2),
+            row("older", "child", 3).copy(swipeGroupId = "g", isSelected = false),
+        ))
+
+        val timeline = readTimelineWindow("chat", TimelineWindowRequest(), source, FakeMessagePartDao(source), Direct).timeline
+
+        assertEquals(listOf("selected", "child", "older"), timeline.messages.map { it.id })
+        assertEquals(listOf("older", "selected"), timeline.versions["selected"])
+        assertEquals(listOf("older", "selected"), timeline.versions["older"])
+    }
+
     private fun row(id: String, parent: String?, order: Int) =
         MessageEntity(
             id, "chat", "Assistant", parent, swipeGroupId = id, content = "", modelId = null,

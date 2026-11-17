@@ -107,16 +107,19 @@ internal class ReasoningLayout private constructor(
         var start = reusable.tail.start
         var direction = reusable.tail.direction
         var separator = reusable.tailSeparator
-        val blocks = reusable.sealed.toMutableList()
+        var extendedBlocks: MutableList<ReasoningTextBlock>? = null
         while (start < text.length) {
             val cut = paragraphCut(text, start, separator == "") ?: softCut(text, start, measurer, style, direction, width)
                 ?: break
+            val blocks = extendedBlocks ?: reusable.sealed.toMutableList().also { extendedBlocks = it }
             blocks += block(text, start, cut.end, separator, cut.direction ?: direction)
             start = cut.end + cut.separator.length
             separator = cut.separator
             direction = if (separator.isEmpty()) cut.direction ?: direction else TextDirection.Unspecified
         }
-        return ReasoningLayout(text, blocks, separator, block(text, start, text.length, separator, direction))
+        return ReasoningLayout(
+            text, extendedBlocks ?: reusable.sealed, separator, block(text, start, text.length, separator, direction),
+        )
     }
 
     companion object {

@@ -13,10 +13,19 @@ internal fun flattenTimeline(rows: List<MessageEntity>): List<MessageEntity> = s
     MessageEntity::versionIndex, MessageEntity::isSelected, MessageEntity::createdAt,
 )
 
-internal fun selectedPath(rows: List<MessagePathRow>): List<MessagePathRow> = selectedPath(
-    rows, MessagePathRow::id, MessagePathRow::parentId, MessagePathRow::swipeGroupId,
-    MessagePathRow::versionIndex, MessagePathRow::isSelected, MessagePathRow::createdAt,
+internal data class SelectedMessagePath(
+    val path: List<MessagePathRow>,
+    val versionGroups: Map<String, List<MessagePathRow>>,
 )
+
+internal fun selectedPath(rows: List<MessagePathRow>): SelectedMessagePath {
+    val groups = HashMap<String, MutableList<MessagePathRow>>()
+    val path = selectedPath(
+        rows, MessagePathRow::id, MessagePathRow::parentId, MessagePathRow::swipeGroupId,
+        MessagePathRow::versionIndex, MessagePathRow::isSelected, MessagePathRow::createdAt, groups,
+    )
+    return SelectedMessagePath(path, groups)
+}
 
 private fun <Row : Any> selectedPath(
     rows: List<Row>,
@@ -26,13 +35,17 @@ private fun <Row : Any> selectedPath(
     version: (Row) -> Int,
     selected: (Row) -> Boolean,
     createdAt: (Row) -> Long,
+    versionGroups: MutableMap<String, MutableList<Row>>? = null,
 ): List<Row> {
     if (rows.isEmpty()) return emptyList()
     val ids = rows.mapTo(HashSet(rows.size), id)
     val root = rows.firstOrNull { parentId(it) == null }
         ?: rows.firstOrNull { parentId(it) !in ids }
-        ?: return rows.sortedBy(createdAt)
-    val byGroup = HashMap<String, MutableList<Row>>()
+    if (root == null) {
+        versionGroups?.let { rows.groupByTo(it) { row -> groupId(row) ?: id(row) } }
+        return rows.sortedBy(createdAt)
+    }
+    val byGroup = versionGroups ?: HashMap<String, MutableList<Row>>()
     val firstChildOf = HashMap<String, Row>()
     for (row in rows) {
         byGroup.getOrPut(groupId(row) ?: id(row)) { ArrayList(1) }.add(row)

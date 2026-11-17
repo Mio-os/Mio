@@ -39,7 +39,8 @@ internal suspend fun readTimelineWindow(
     tx.run {
         // Resolve the branch from narrow rows. Payload and part-size queries are scoped to page IDs.
         val rows = messages.getPath(sessionId)
-        val path = selectedPath(rows).distinctBy { it.id }
+        val (selected, groups) = selectedPath(rows)
+        val path = selected.distinctBy { it.id }
         val anchor = resolveAnchor(path, rows, request.anchorId).takeIf { it >= 0 }
             ?: resolveAnchor(path, rows, request.fallbackId)
         val savedEnd = request.lastId?.let { id -> path.indexOfFirst { it.id == id } } ?: -1
@@ -59,7 +60,6 @@ internal suspend fun readTimelineWindow(
                 .flatMap { messages.getByIds(it) }.associateBy { it.id }
             val windowParts = ids.chunked(ChainPager.PAGE_SIZE).flatMap { parts.getByMessages(it) }
             val partsById = groupPartsByMessage(windowParts, ids.size)
-            val groups = rows.groupBy { it.swipeGroupId ?: it.id }
             val versions = ids.associateWith { id ->
                 val row = rowsById.getValue(id)
                 groups.getValue(row.swipeGroupId ?: row.id).sortedBy { it.versionIndex }.map { it.id }

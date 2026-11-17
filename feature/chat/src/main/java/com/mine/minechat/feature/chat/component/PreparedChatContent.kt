@@ -83,8 +83,11 @@ internal fun rememberPreparedChatContent(
             )
             ChatScrollProbe.ev("markdown ready", "sid=${session.takeLast(6)} messages=${range.count()} ms=${android.os.SystemClock.elapsedRealtime() - started}")
             yield()
+            prepare(settled.lastIndex downTo (range.last + 1))
+            prepare((range.first - 1) downTo 0)
+        } else {
+            prepare(settled.indices.reversed())
         }
-        prepare(settled.indices.reversed())
         val bodies = ready.toMap()
         val previous = committed
         if (richPreheat != null && !first && previous?.messages != settled) {
