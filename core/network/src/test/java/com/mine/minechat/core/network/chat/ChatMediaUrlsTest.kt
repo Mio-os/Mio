@@ -173,6 +173,7 @@ class ChatMediaUrlsTest {
         override fun images() = emptyFlow<List<MediaImageEntry>>()
         override suspend fun imageInfo(reference: String) = unused()
         override fun imageLink(reference: String) = emptyFlow<MediaLink?>()
+        override fun observeImageStorage() = unused()
         override suspend fun refreshImageLink(reference: String) = unused()
         override suspend fun previewUrl(reference: String) = unused()
         override suspend fun localCopy(reference: String) = unused()

@@ -6,45 +6,46 @@ import com.mine.minechat.core.database.dao.PartFilePathRow
 import com.mine.minechat.core.database.dao.PartUsageAggRow
 import com.mine.minechat.core.database.db.MineChatDatabase
 import com.mine.minechat.core.domain.attachment.AttachmentPaths
+import com.mine.minechat.core.domain.repository.GalleryImageStorage
 import com.mine.minechat.core.domain.repository.StorageStatsRepository
 import com.mine.minechat.core.domain.repository.MediaRepository
 import com.mine.minechat.core.model.AssistantUsage
 import com.mine.minechat.core.model.StorageStats
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import java.io.File
 
-// 数据详情占用实现：字节/字符/个数在 SQL 侧 SUM，文件大小落盘取；两条读同事务同一快照，归纳全在 IO
 class StorageStatsRepositoryImpl(
     private val messagePartDao: MessagePartDao,
     private val db: MineChatDatabase,
-    private val media: MediaRepository? = null,
+    private val media: MediaRepository,
 ) : StorageStatsRepository {
 
-    override suspend fun computeStats(): StorageStats {
-        // 单事务两条读：聚合行 + 路径行同一快照
-        val (aggRows, fileRows) = db.withTransaction {
-            messagePartDao.loadUsageAggRows() to messagePartDao.loadFilePathRows(fileTypes)
+    override fun observeStats(): Flow<StorageStats> {
+        val messageRows = db.invalidationTracker.createFlow("message_part", "message", "session", "assistant").map {
+            db.withTransaction { messagePartDao.loadUsageAggRows() to messagePartDao.loadFilePathRows(fileTypes) }
         }
-        // 归纳 + 逐文件 File.length() 全在 IO
-        return withContext(Dispatchers.IO) {
+        return combine(messageRows, media.observeImageStorage()) { (aggRows, fileRows), images ->
             val imageSizes = fileRows.asSequence().filter { it.type == MessagePartType.IMAGE }
-                .map { it.path }.distinct().associateWith { media?.localCopy(it)?.length() ?: 0L }
-            accumulateStorageStats(aggRows, fileRows, imageSizes)
-        }
+                .map { it.path }.distinct().associateWith { media.localCopy(it)?.length() ?: 0L }
+            accumulateStorageStats(aggRows, fileRows, images, imageSizes)
+        }.distinctUntilChanged().flowOn(Dispatchers.IO)
     }
 }
 
-// 聚合行归纳成 StorageStats（纯函数，供 JVM 单测直接测）；
-// 图片/文件组的 byteTotal/charTotal 是 path 串长度，必须忽略、只取 partCount
+// 图片总数和占用来自图库，消息内的图片路径只参与助手用量归因。
 internal fun accumulateStorageStats(
     aggRows: List<PartUsageAggRow>,
     fileRows: List<PartFilePathRow>,
+    gallery: GalleryImageStorage,
     imageSizes: Map<String, Long> = emptyMap(),
 ): StorageStats {
     var textBytes = 0L
     var textCharCount = 0L
-    var imageCount = 0
     var documentCount = 0
     val byAssistant = LinkedHashMap<String, MutableAssistantAcc>()
 
@@ -59,23 +60,18 @@ internal fun accumulateStorageStats(
                 textCharCount += row.charTotal
                 acc.textBytes += row.byteTotal
             }
-            // 图片/文件行只取个数（byteTotal/charTotal 是 path 串长度）
-            MessagePartType.IMAGE -> imageCount += row.partCount
+            // 文档只取个数，byteTotal/charTotal 是路径字符串长度。
             MessagePartType.DOCUMENT -> documentCount += row.partCount
         }
     }
 
     // 文件大小必须落盘取（File.length() 无法 SQL 化），只带 path 不带正文
-    var imageBytes = 0L
     var documentBytes = 0L
     for (row in fileRows) {
         val bytes = imageSizes[row.path] ?: fileSize(row.path)
         val acc = byAssistant[row.assistantId]
         when (row.type) {
-            MessagePartType.IMAGE -> {
-                imageBytes += bytes
-                if (acc != null) acc.imageBytes += bytes
-            }
+            MessagePartType.IMAGE -> if (acc != null) acc.imageBytes += bytes
             MessagePartType.DOCUMENT -> {
                 documentBytes += bytes
                 if (acc != null) acc.documentBytes += bytes
@@ -85,10 +81,10 @@ internal fun accumulateStorageStats(
 
     return StorageStats(
         textBytes = textBytes,
-        imageBytes = imageBytes,
+        imageBytes = gallery.localBytes,
         documentBytes = documentBytes,
         textCharCount = textCharCount,
-        imageCount = imageCount,
+        imageCount = gallery.count,
         documentCount = documentCount,
         assistantUsages = byAssistant.values.map { it.toDomain() },
     )

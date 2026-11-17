@@ -34,6 +34,8 @@ data class MediaImageEntry(
     val size: MediaImageSize? = null,
 )
 
+data class GalleryImageStorage(val count: Int, val localBytes: Long)
+
 data class MediaLink(val url: String, val expiresAt: Instant? = null) {
     fun isCurrent(now: Instant = Instant.now()): Boolean = expiresAt?.isAfter(now) != false
     override fun toString(): String = "MediaLink(expiresAt=$expiresAt)"
@@ -94,6 +96,7 @@ interface MediaRepository {
     suspend fun localCopy(reference: String): File?
     suspend fun saveLocal(reference: String): File
     suspend fun restoreOriginal(reference: String, image: ImageBytes): File
+    fun observeImageStorage(): Flow<GalleryImageStorage>
     suspend fun exportBase64(reference: String, destination: OutputStream)
     suspend fun base64Page(reference: String, page: Int): String
 }

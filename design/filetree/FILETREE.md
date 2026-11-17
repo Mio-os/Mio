@@ -655,7 +655,7 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── src/main/
 │       │   ├── java/com/mine/minechat/feature/datadetails/
 │       │   │   ├── DataDetailsUiState.kt · 数据详情状态（loading + StorageStats）+ formatBytes 字节格式化
-│       │   │   ├── DataDetailsViewModel.kt · 主页 VM（进入页面时一次性 computeStats）
+│       │   │   ├── DataDetailsViewModel.kt · 持续接收数据详情占用快照，图库在上层时继续更新。
 │       │   │   ├── DataDetailsScreen.kt · 占用圆环、分类统计、图库和助手用量入口。
 │       │   │   ├── ImageGalleryScreen.kt · 固定双列图库、悬浮操作进度与共享元素全屏预览。
 │       │   │   ├── ImageGalleryViewModel.kt · 图库索引订阅和失败重试。
@@ -672,6 +672,7 @@ MineChat/  (D:\Mine\MineChat)
 │           ├── AssistantUsageScreenLayoutTest.kt · 助手占用页面的空态及数据布局测试。
 │           ├── DataDetailsLayoutFakes.kt · 数据详情与助手占用布局测试的仓库和 VM 装配替身。
 │           ├── DataDetailsScreenLayoutTest.kt · 数据详情加载、空态及数据布局测试。
+│           ├── DataDetailsGalleryStatsLayoutTest.kt · 用真实图库和会话数据库验证数据详情的图片计数与占用同步。
 │           ├── ImageGalleryReturnLayoutTest.kt · Compose 测试覆盖全屏返回、导入入口、删除确认时的网格位置和预览占位。
 │           └── ImageGalleryRestartLayoutTest.kt · 真实图库仓库与 Compose 验证出栈重进及重建仓库后长图的首帧布局。
 │   ├── tools/                       · Tools 功能模块（本地工具 + MCP，namespace com.mine.minechat.feature.tools）
@@ -1273,7 +1274,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── MessageRepository.kt · 消息树接口：getTimeline（单事务读时间线+版本图）/hasAnyMessage/appendUser（**带 source 消息来源**，2026-11-04 DSH 对齐：UI=user、程序化轮=RunSource 小写——role 恒 User 管 prompt，source 管人类视图）/seedGreeting/appendAssistant/regenerate/versionsOf/selectVersion/delete/insertSummary（插摘要行 + foldedToId 孩子改挂摘要名下；四条门卫任一不满足即抛）/unfoldSummary（逆操作；⚠ 绝不复用 delete——CASCADE 会删折叠点后整段下游）；appendAssistant/regenerate 带 lastUsage（末轮真实 usage，2026-10-22 上下文环）/**isAttachmentReferenced（#84 附件引用守卫：默认 false 放行删除——测试假件零改动，生产实现覆写真查询）**
 │   │   │   │   ├── ChatStreamRepository.kt · 流式补全接口：stream(request) → Flow<ChatStreamEvent>
 │   │   │   │   ├── RemoteModelRepository.kt · 远端模型目录接口：listModels(provider, forceRefresh=false) → List<ModelInfo>；契约含进程内结果缓存——默认走缓存、forceRefresh 跳过并覆盖（UI 刷新按钮专用）、缓存键含格式/地址/密钥指纹 ⇒ 改配置即 miss、失败不回退过期值、返回值视为只读
-│   │   │   │   ├── StorageStatsRepository.kt · 数据详情占用接口：computeStats() → StorageStats（进入页面时一次性计算）
+│   │   │   │   ├── StorageStatsRepository.kt · 实时占用快照及按需读取首个快照。
 │   │   │   │   ├── UsageStatsRepository.kt · 主页用量统计接口：load() → UsageStats；⚠ 一次性快照非 Flow——流式期每 chunk 更新 message 行会让失效通知触发全表 SUM 反复重算（主页每次进入都是新 nav entry，VM 重建即重拉）；与 StorageStatsRepository 职责不同互不复用：那个算存储占用字节，本仓库算 token 用量与用户消息条数
 │   │   │   │   ├── McpServerRepository.kt · MCP 服务器接口：servers Flow + getById/upsert/delete
 │   │   │   │   ├── ToolDescriptionRepository.kt · 工具描述覆盖接口：overrides Flow（工具名→描述）+ setOverride(toolName, description)
@@ -2335,7 +2336,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── MessageSummaryOps.kt · 上下文压缩摘要行增删事务体（insert 四道门卫全抛异常、⚠ **先插摘要行→再改挂(谓词排除摘要自身)**〔2026-10-27 真机外键 787 事故定稿：旧「先改挂」序把下游 parent_id 指向不存在的行当场炸；简单对调又自环〕；unfold 改挂回→断言叶子→删行，不复用 delete；MessageRepositoryImpl 两行委托；假 DAO（RepositoryTestSupport）镜像外键校验作回归护栏）
 │   │       ├── MessageVersionOps.kt · 同轮新版本追加事务体（2026-11-03 自 MessageRepositoryImpl 拆出守 300 硬门，同 MessageSummaryOps 先例）：regenerate（继承 parent、max+1、清场置选中、stats/last_usage 全列）+ edit（role/modelId 继承原行、id 换新开新分支）；⚠ **version_index 在事务内取 max+1**——事务外计算并发撞号（护栏 = MessageWriteGuardTest）
 │   │       ├── TransactionRunner.kt · 事务边界注入缝：suspend fun <R> run(block) 把 RoomDatabase.withTransaction 挡在接口后，生产实现 RoomTransactionRunner（RepositoryModule 装配 RoomTransactionRunner(get())）；本模块单测跑纯 JVM 无 Android/Room，而最需测的恰是事务体，有此缝单测才能驱动真实仓储实现而非另抄等价逻辑
-│   │       ├── StorageStatsRepositoryImpl.kt · 数据详情占用实现（SQL 侧 SUM 聚合 + 只取 path 轻量查询，两读同事务同快照；归纳抽顶层 internal accumulateStorageStats 可 JVM 单测；fileSize() 经 localPathOf 解码；摘要分片计入文本桶；⚠ 图片/文件组的 byteTotal/charTotal 是 path 串长，必须忽略只取 partCount（StorageStatsAggTest 锁死））
+│   │       ├── StorageStatsRepositoryImpl.kt · 会话数据库快照与图库数量、本机占用合流，按助手归因附件空间。
 │   │       ├── UsageStatsRepositoryImpl.kt · 主页用量统计实现（1 次 DAO 单遍聚合（loadHomeUsageSnapshot）；今日零点 = 设备本地时区换算 epoch millis 直比 created_at；token 在 impl 层相加 prompt+completion；userRole 由本层传 ChatRole.User.name——枚举只能在这一层读（core:database 不依赖 core:model），写侧同表达式契约闭合；有意不加结果缓存（one-shot 新鲜度承重））
 │   │       ├── McpServerRepositoryImpl.kt · MCP 服务器实现（委托 McpServerDao；upsert 保留 sort_order/created_at，servers Flow 映射）
 │   │       ├── FlowRepositoryImpl.kt · 流程图实现（#65 M0：委托 FlowDao；payload 整包 JSON 编解码〔ignoreUnknownKeys 容旧〕，坏 JSON 回 null 记 W 绝不静默换默认；save 保 created_at；含 toFlowGraph/toEntity 映射对）
@@ -2350,7 +2351,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── MediaRepositoryImpl.kt · 存储接入、凭据和媒体仓库装配。
 │   │       ├── MediaImageLibrary.kt · 图库、宽高批量读取、原件读写及云端链接维护。
 │   │       ├── MediaImageCatalog.kt · 备份目录内的图库记录、原始宽高、旧引用别名和删除标记。
-│   │       ├── MediaImageOwnership.kt · 图库登记、旧图尺寸回填、导入去重、待发转正和删除。
+│   │       ├── MediaImageOwnership.kt · 图库登记、旧图尺寸回填、导入去重、待发转正、删除与本机占用统计。
 │   │       ├── MediaOutboundLinks.kt · 按存储作用域复用有效出站链接并在对象缺失时重建。
 │   │       ├── MediaOriginalFiles.kt · 本机原件、原始宽高及 EXIF 方向读取、历史云图索引。
 │   │       ├── MediaCloudObjects.kt · 网关及 R2 的云端原件与出站副本操作。
@@ -2390,7 +2391,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── MessageSourceRoundTripTest.kt · source 往返契约 2 例（2026-11-04 #68）：appendUser 六种 source 原样落列且读回一致、旧行 source=null 回落 USER（历史行语义不变）
 │   │       ├── TimelineWindowReaderTest.kt · 覆盖恢复、相邻页载荷范围和分支锚点。
 │   │       ├── CapturingLogSink.kt · 测试用 MineLog 采集汇点（非测试类）：供上两条断言「该记的记了、不该记的没记」
-│   │       └── StorageStatsAggTest.kt · 数据详情归纳单测 7 例：text/thinking/tool 合并累加且按助手分组 / ⚠ 图片·文件组的 byteTotal·charTotal 必须被忽略只取 partCount（同名列对不同 type 含义不同）/ 文件行按磁盘大小累加、缺失路径计零仍计个数 / 百分号转义附件 url 解码后计入真实字节（带前置断言防伪绿）/ 非 file 协议 url 计零不抛 / 归属助手取不到不抛且总数照计 / 未知 type 只建账不累加；type 字面量按落库 wire 值写死钉线格式
+│   │       ├── StorageStatsAggTest.kt · 数据详情统计归纳测试，覆盖图库总量与消息引用分开取值及助手附件占用。
+│   │       └── GalleryImageStorageTest.kt · 仅云端图片、原件取回、本机文件去重及删除的占用回归。
 │   └── designsystem/               · 设计系统（Android library · namespace com.mine.minechat.core.designsystem · 依赖 core:model）
 │       ├── build.gradle.kts        · [构建配置·不展开]（含 androidTest 三件：testInstrumentationRunner + debugImplementation ui-test-manifest（createComposeRule 宿主 Activity）+ junit/test-runner/ui-test-junit4，版本由 Compose BoM 管）
 │       ├── AndroidManifest.xml     · 模块清单（Android library）

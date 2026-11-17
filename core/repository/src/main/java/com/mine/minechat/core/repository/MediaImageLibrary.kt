@@ -76,6 +76,7 @@ internal class MediaImageLibrary(
     suspend fun retainExisting() = withContext(Dispatchers.IO) { ownership.retainExisting() }
 
     suspend fun ownsLocalImage(file: File) = withContext(Dispatchers.IO) { ownership.owns(file) }
+    fun observeImageStorage() = ownership.observeStorage(fileRevision)
 
     suspend fun register(reference: String): String = withContext(Dispatchers.IO) {
         ownership.register(reference).also { if (it != reference) fileRevision.update { revision -> revision + 1 } }

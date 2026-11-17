@@ -13,7 +13,7 @@ data class AssistantUsage(
     val totalBytes: Long get() = textBytes + imageBytes + documentBytes
 }
 
-// 应用数据占用快照：文本字节、图片/文件磁盘大小、按助手聚合；进入「数据详情」页时计算一次
+// 应用数据占用快照：文本和文档来自会话，图片来自图库，助手用量单独归因。
 data class StorageStats(
     val textBytes: Long = 0L,
     val imageBytes: Long = 0L,

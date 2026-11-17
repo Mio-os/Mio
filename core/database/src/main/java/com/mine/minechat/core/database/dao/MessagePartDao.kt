@@ -47,7 +47,7 @@ interface MessagePartDao {
     suspend fun deleteByMessage(messageId: String)
 
     // 数据详情占用聚合：SQL 侧按「type × 助手」归纳字节数（UTF-8）/字符数（码点）/分片数，正文不过河。
-    // 图片/文件行只消费 partCount，其 byteTotal/charTotal 是 path 串长度，无意义。
+    // 文档行只消费 partCount，图片总量来自图库。图片和文档的 byteTotal/charTotal 是路径字符串长度。
     @Query(
         """
         SELECT mp.type AS type,

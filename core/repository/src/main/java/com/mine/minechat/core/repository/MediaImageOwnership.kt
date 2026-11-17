@@ -4,6 +4,7 @@ import android.content.Context
 import com.mine.minechat.core.database.dao.MessagePartDao
 import com.mine.minechat.core.domain.attachment.ImageBytes
 import com.mine.minechat.core.domain.repository.AttachmentRepository
+import com.mine.minechat.core.domain.repository.GalleryImageStorage
 import com.mine.minechat.core.domain.repository.LibraryImageReferencePrefix
 import com.mine.minechat.core.domain.repository.MediaImageDeleted
 import com.mine.minechat.core.domain.repository.MediaImageEntry
@@ -12,7 +13,12 @@ import com.mine.minechat.core.domain.repository.MediaOriginalMissing
 import com.mine.minechat.core.domain.repository.MediaReferencePrefix
 import java.io.File
 import java.util.Base64
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -54,11 +60,21 @@ internal class MediaImageOwnership(
         migrated = true
     }
 
-    fun entries(): List<MediaImageEntry> = catalog.all().asSequence()
-        .filterNot { it.deleted }
+    private fun activeImages(): List<CatalogImage> = catalog.all().filterNot { it.deleted }
+
+    fun entries(): List<MediaImageEntry> = activeImages().asSequence()
         .map { MediaImageEntry(it.reference, it.time, it.size) }
         .sortedByDescending { it.time ?: Long.MIN_VALUE }
         .toList()
+
+    fun observeStorage(revisions: Flow<Long>): Flow<GalleryImageStorage> = revisions.map {
+        retainExisting()
+        writes.withLock {
+            val images = activeImages()
+            val bytes = images.asSequence().mapNotNull(::file).distinct().sumOf(File::length)
+            GalleryImageStorage(images.size, bytes)
+        }
+    }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
     suspend fun import(image: ImageBytes, name: String?): CatalogImage = writes.withLock {
         registerFile(originals.store(image, limitForRelay = false), name = name)

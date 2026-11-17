@@ -33,6 +33,7 @@ import com.mine.minechat.core.designsystem.component.LocalNavAnimatedVisibilityS
 import com.mine.minechat.core.designsystem.component.LocalSharedTransitionScope
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.attachment.ImageBytes
+import com.mine.minechat.core.domain.repository.GalleryImageStorage
 import com.mine.minechat.core.domain.repository.MediaImageEntry
 import com.mine.minechat.core.domain.repository.MediaImageInfo
 import com.mine.minechat.core.domain.repository.MediaImageSize
@@ -255,6 +256,7 @@ private class GalleryMedia(private val countGate: CompletableDeferred<Unit>? = n
     }
     override suspend fun unreferencedImages(references: Set<String>) = references - SquareReference
     override fun imageLink(reference: String) = flowOf<MediaLink?>(null)
+    override fun observeImageStorage() = removed.map { GalleryImageStorage(2 - it.size, 0L) }
 
     override suspend fun imageInfo(reference: String): MediaImageInfo = when (reference) {
         SquareReference -> MediaImageInfo(SquareName, localFile = null, width = 90, height = 90)

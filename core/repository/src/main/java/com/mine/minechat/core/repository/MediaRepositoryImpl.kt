@@ -126,6 +126,7 @@ internal class MediaRepositoryImpl(
     override suspend fun localCopy(reference: String) = library.localCopy(reference)
     override suspend fun saveLocal(reference: String) = library.saveLocal(reference)
     override suspend fun restoreOriginal(reference: String, image: ImageBytes) = library.restoreOriginal(reference, image)
+    override fun observeImageStorage() = library.observeImageStorage()
     override suspend fun exportBase64(reference: String, destination: OutputStream) =
         library.exportBase64(reference, destination)
     override suspend fun base64Page(reference: String, page: Int) = library.base64Page(reference, page)

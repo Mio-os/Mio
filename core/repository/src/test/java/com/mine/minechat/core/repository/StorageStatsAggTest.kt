@@ -2,6 +2,7 @@ package com.mine.minechat.core.repository
 
 import com.mine.minechat.core.database.dao.PartFilePathRow
 import com.mine.minechat.core.database.dao.PartUsageAggRow
+import com.mine.minechat.core.domain.repository.GalleryImageStorage
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -43,6 +44,7 @@ class StorageStatsAggTest {
                 agg("text", 1, byteTotal = 7, charTotal = 3, id = "a2", name = "助手2", avatar = "av2"),
             ),
             fileRows = emptyList(),
+            gallery = GalleryImageStorage(0, 0L),
         )
 
         assertEquals(182L, stats.textBytes)
@@ -53,7 +55,7 @@ class StorageStatsAggTest {
     }
 
     @Test
-    fun `图片与文件组的字节字符列必须被忽略只取个数`() {
+    fun `图库计数独立于消息图片引用数和路径长度`() {
         val stats = accumulateStorageStats(
             // path 串被 SQL 顺手 SUM 了长度，必须一分不计入
             aggRows = listOf(
@@ -61,18 +63,19 @@ class StorageStatsAggTest {
                 agg("document", partCount = 2, byteTotal = 26, charTotal = 26),
             ),
             fileRows = emptyList(),
+            gallery = GalleryImageStorage(4, 128L),
         )
 
         assertEquals(0L, stats.textBytes, "图片/文件的 path 长度不得计入文本字节")
         assertEquals(0L, stats.textCharCount, "图片/文件的 path 长度不得计入字符数")
-        assertEquals(0L, stats.imageBytes)
+        assertEquals(128L, stats.imageBytes)
         assertEquals(0L, stats.documentBytes)
-        assertEquals(3, stats.imageCount)
+        assertEquals(4, stats.imageCount)
         assertEquals(2, stats.documentCount)
     }
 
     @Test
-    fun `文件行按磁盘大小累加缺失路径计零但仍计个数`() {
+    fun `助手图片占用按实有文件统计而图库总量独立`() {
         val real = File.createTempFile("phase5-agg", ".bin")
         try {
             real.writeBytes(ByteArray(2048))
@@ -82,10 +85,11 @@ class StorageStatsAggTest {
                     file("image", "file://${real.absolutePath}"),
                     file("image", "${real.absolutePath}.does-not-exist"),
                 ),
+                gallery = GalleryImageStorage(1, 4096L),
             )
 
-            assertEquals(2048L, stats.imageBytes, "file:// url 经 AttachmentPaths 解码后取 File.length()")
-            assertEquals(2, stats.imageCount, "个数来自聚合列 —— 文件缺失也算一个")
+            assertEquals(4096L, stats.imageBytes)
+            assertEquals(1, stats.imageCount)
             assertEquals(2048L, stats.assistantUsages.single().imageBytes)
         } finally {
             real.delete()
@@ -110,6 +114,7 @@ class StorageStatsAggTest {
             val stats = accumulateStorageStats(
                 aggRows = listOf(agg("document", partCount = 1)),
                 fileRows = listOf(file("document", url)),
+                gallery = GalleryImageStorage(0, 0L),
             )
 
             assertEquals(4096L, stats.documentBytes, "转义 url 解码后应计出真实磁盘字节数")
@@ -127,11 +132,12 @@ class StorageStatsAggTest {
                 file("image", "https://example.com/a%20b.png"),
                 file("image", "content://media/external/images/1"),
             ),
+            gallery = GalleryImageStorage(2, 0L),
         )
 
-        // localPathOf 对非 file:// 返回 null → 显式计 0
-        assertEquals(0L, stats.imageBytes, "远端/content url 引用不到本地文件，应计 0")
-        assertEquals(2, stats.imageCount, "个数来自聚合列，不受 url 协议影响")
+        assertEquals(0L, stats.assistantUsages.single().imageBytes)
+        assertEquals(0L, stats.imageBytes)
+        assertEquals(2, stats.imageCount)
     }
 
     @Test
@@ -143,6 +149,7 @@ class StorageStatsAggTest {
                 aggRows = listOf(agg("text", 1, byteTotal = 5, charTotal = 5, id = "a1")),
                 // 文件行指向一个聚合行里不存在的助手（并发删除才能造出的形态）
                 fileRows = listOf(file("document", "file://${real.absolutePath}", id = "ghost")),
+                gallery = GalleryImageStorage(0, 0L),
             )
 
             assertEquals(10L, stats.documentBytes, "总数照计")
@@ -158,6 +165,7 @@ class StorageStatsAggTest {
         val stats = accumulateStorageStats(
             aggRows = listOf(agg("video", partCount = 7, byteTotal = 999, charTotal = 999, id = "a9")),
             fileRows = emptyList(),
+            gallery = GalleryImageStorage(0, 0L),
         )
 
         assertEquals(0L, stats.textBytes)

@@ -2,7 +2,7 @@ package com.mine.minechat.feature.datadetails
 
 import com.mine.minechat.core.model.StorageStats
 
-// 数据详情主页状态：进入页面一次性计算，之后保持静态
+// 数据详情主页状态：显示仓库最近发布的占用快照。
 data class DataDetailsUiState(
     val loading: Boolean = true,
     val stats: StorageStats = StorageStats(),
