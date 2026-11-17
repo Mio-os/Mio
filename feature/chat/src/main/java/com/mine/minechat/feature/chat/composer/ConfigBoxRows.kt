@@ -34,16 +34,20 @@ internal fun ConfigBoxRow(
     leadingIcon: @Composable () -> Unit,
     title: String,
     value: String,
+    singleLineTitle: Boolean = false,
     onClick: () -> Unit,
 ) {
     DropdownMenuItem(
         text = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 leadingIcon()
+                val titleModifier = if (singleLineTitle) Modifier.weight(1f) else Modifier
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(start = configRowIconGap),
+                    maxLines = if (singleLineTitle) 1 else Int.MAX_VALUE,
+                    overflow = if (singleLineTitle) TextOverflow.Ellipsis else TextOverflow.Clip,
+                    modifier = titleModifier.padding(start = configRowIconGap),
                 )
                 Text(
                     text = value,
