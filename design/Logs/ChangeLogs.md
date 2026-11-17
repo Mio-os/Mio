@@ -1,3 +1,8 @@
+## 2026-11-17 · Browser Use 返回勾选状态
+
+- 网页快照和工具回执补齐原生复选框、单选框及 ARIA 开关的当前勾选状态。未勾选显式返回 `checked: false`，部分选中返回 `indeterminate: true`，控件引用不因勾选状态变化而更新。
+- 验证网页脚本读取实时状态，并回归 JSON 解码、筛选和工具输出。浏览器核心 4 项单测、浏览器模块编译和 lineGate 通过。同步成品文档与文件树。
+
 ## 2026-11-17 · 普通 Markdown 终版缓存与就绪正文接入
 
 - 全局回归点 `rollback/global-before-durable-markdown-cache-20261117` 固定在 `dd4f1b8e`，附上一版装机时间及 APK 校验值。

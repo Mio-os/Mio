@@ -1127,7 +1127,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── BrowserState.kt · 控件、快照、筛选与面板状态
 │   │   │   ├── BrowserTools.kt · browser_open、browser_observe、browser_act
 │   │   │   └── BrowserWebView.kt · 网页导航、独立 Profile 和 WebView 配置
-│   │   └── src/test/java/com/mine/minechat/core/browser/BrowserSnapshotTest.kt · 筛选、排序和文档引用校验
+│   │   └── src/test/java/com/mine/minechat/core/browser/BrowserSnapshotTest.kt · 筛选、排序、文档引用和勾选字段回执
 │   ├── model/                      · 领域模型（纯 Kotlin · java-library，零 Android 依赖）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── src/main/java/com/mine/minechat/core/model/

@@ -79,6 +79,16 @@
 
     const disabled = node => node.matches(':disabled') || !!node.closest('[aria-disabled=true]');
 
+    function toggleState(node) {
+        if (node.localName === 'input' && (node.type === 'checkbox' || node.type === 'radio')) {
+            return { checked: node.checked, indeterminate: node.type === 'checkbox' && node.indeterminate };
+        }
+        const checked = node.getAttribute('aria-checked');
+        if (checked === 'true' || checked === 'false') return { checked: checked === 'true' };
+        if (checked === 'mixed' && node.getAttribute('role') === 'checkbox') return { indeterminate: true };
+        return {};
+    }
+
     function scan() {
         for (const [id, entry] of byId) if (!entry.node.isConnected) byId.delete(id);
         candidates = document.querySelectorAll(selector);
@@ -98,8 +108,10 @@
             if (list.length >= 180) continue;
             const info = describe(node);
             const id = number(node, info);
-            list.push({ id, kind: info.kind, name: info.name, region: info.region, visibility,
-                disabled: disabled(node), manual: info.manual });
+            const item = { id, kind: info.kind, name: info.name, region: info.region, visibility,
+                disabled: disabled(node), manual: info.manual };
+            if (info.kind === 'toggle') Object.assign(item, toggleState(node));
+            list.push(item);
         }
         const elements = visible.concat(loaded);
         draw(visible);
@@ -248,7 +260,8 @@
     }).observe(document, {
         subtree: true, childList: true, characterData: true, attributes: true,
         attributeFilter: ['class', 'style', 'role', 'type', 'href', 'hidden', 'inert', 'disabled', 'readonly',
-            'contenteditable', 'aria-hidden', 'aria-disabled', 'aria-label', 'aria-labelledby', 'placeholder', 'open', 'id', 'name'],
+            'checked', 'contenteditable', 'aria-hidden', 'aria-disabled', 'aria-checked', 'aria-label',
+            'aria-labelledby', 'placeholder', 'open', 'id', 'name'],
     });
     document.addEventListener('DOMContentLoaded', () => publish(true), { once: true });
     window.addEventListener('pageshow', event => {
@@ -263,6 +276,8 @@
         publish(true);
     });
     window.addEventListener('scroll', schedule, { capture: true, passive: true });
+    window.addEventListener('change', schedule, true);
+    window.addEventListener('reset', schedule, true);
     window.addEventListener('resize', schedule);
     window.addEventListener('hashchange', schedule);
     window.visualViewport?.addEventListener('resize', schedule);

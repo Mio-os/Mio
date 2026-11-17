@@ -98,7 +98,7 @@ private fun actionCommand(arguments: JsonObject): JsonObject? {
     }
 }
 
-private fun BrowserResult.toToolResult(filter: JsonObject?): ToolResultContent {
+internal fun BrowserResult.toToolResult(filter: JsonObject?): ToolResultContent {
     val payload = buildJsonObject {
         put("status", status)
         (snapshot?.url ?: url)?.let { put("url", it) }
@@ -124,6 +124,8 @@ private fun BrowserResult.toToolResult(filter: JsonObject?): ToolResultContent {
                     put("visibility", item.visibility)
                     if (item.disabled) put("disabled", true)
                     if (item.manual) put("needs_user", true)
+                    item.checked?.let { put("checked", it) }
+                    if (item.indeterminate) put("indeterminate", true)
                 })
             }
         }

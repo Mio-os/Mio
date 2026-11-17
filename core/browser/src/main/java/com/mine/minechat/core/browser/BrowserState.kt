@@ -12,6 +12,8 @@ data class BrowserElement(
     val visibility: String,
     val disabled: Boolean,
     val manual: Boolean,
+    val checked: Boolean? = null,
+    val indeterminate: Boolean = false,
 )
 
 @Serializable

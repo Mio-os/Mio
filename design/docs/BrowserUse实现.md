@@ -1,6 +1,6 @@
 # Browser Use 实现
 
-> 截至 2026-11-16。
+> 截至 2026-11-17。
 
 ## 使用入口
 
@@ -21,6 +21,8 @@
 | `browser_open` | `url` | 当前地址、标题和首批候选 |
 | `browser_observe` | `query`、`kind`、`region`、`scope`、`offset` | 当前网页文字片段、候选总数和每页至多 30 个控件 |
 | `browser_act` | `action`、`target`、`value`、`direction`、`wait_text` | 动作状态、候选和可观察的页面变化。按目标操作需完整引用 |
+
+控件回执中，原生复选框与单选框读取当前 `checked` 属性，已勾选返回 `true`，未勾选返回 `false`。ARIA 复选框、单选框和开关读取 `aria-checked`。部分选中时返回 `indeterminate: true`，应优先按该字段解释。缺少布尔状态时省略 `checked`。勾选变化不影响控件引用。[HTML Input](https://html.spec.whatwg.org/multipage/input.html#dom-input-checked) · [WAI-ARIA aria-checked](https://www.w3.org/TR/wai-aria-1.2/#aria-checked)
 
 控件编号绑定文档与元素身份。重新导航刷新文档引用，SPA 替换节点或改变控件身份时旧编号回 `stale_target`。动作核对节点仍连接、可见、可用且命中未遮挡，再执行点击、填入、下拉选择或滚动。候选采集默认列视口，已加载列表按范围提供分页。页面结果分别回 `navigation_observed`、`page_changed`、`expected_text_observed`。`dispatched` 表示已派发动作，`result_unconfirmed` 表示结果待核对。输入密码、文件选择和其他需要手势的操作归用户。
 
