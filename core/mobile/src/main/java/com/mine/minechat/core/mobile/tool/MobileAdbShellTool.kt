@@ -14,13 +14,13 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-// ADB（Shizuku）裸 shell（M3）：危险模式——每次调用须用户在审批卡确认（approval = ASK）。
+// ADB（Shizuku）裸 shell（M3）：危险操作，由会话权限档位判定审批。
 // 用于无障碍与常规工具做不到的系统级操作：am start / pm grant / dumpsys / settings put 等。
 class MobileAdbShellTool(private val adb: MobileAdb) : Tool {
 
     override val definition = ToolDefinition(
         name = "mobile_adb_shell",
-        description = "以 ADB（shell）权限执行一条命令（需 Shizuku 已授权；每次调用需用户在审批卡确认）。" +
+        description = "以 ADB（shell）权限执行一条命令（需 Shizuku 已授权；调用审批按会话权限档位执行）。" +
             "用于无障碍与常规工具做不到的系统级操作：am start（打开非导出页面）/ pm grant / dumpsys / settings 等。" +
             "非零退出码不是错误——原样回填 exit=N 供你自纠。",
         inputSchema = buildJsonObject {

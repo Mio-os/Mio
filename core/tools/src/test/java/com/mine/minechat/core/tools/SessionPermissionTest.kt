@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -34,28 +35,40 @@ import org.junit.jupiter.api.Test
 
 class SessionPermissionTest {
     @Test
-    fun `policy matrix preserves hard denials and explicit approvals`() {
+    fun `read only and autonomous preserve operation approval boundaries`() {
+        val policy = SessionToolPolicy
+        val read = definition(ToolAccess.READ)
         val shell = definition(ToolAccess.SHELL, approval = ToolApprovalPolicy.ASK)
         val write = definition(ToolAccess.WRITE)
         val unknown = definition(ToolAccess.READ, source = ToolSource.MCP)
-        assertEquals(ToolAdmission.DENY, decision(SessionPermission.PLAN, write))
-        assertEquals(ToolAdmission.ALLOW, decision(SessionPermission.GUARDED, write))
-        assertEquals(ToolAdmission.ASK, decision(SessionPermission.GUARDED, shell))
-        assertEquals(ToolAdmission.ALLOW, decision(SessionPermission.FULL, shell))
-        assertEquals(ToolAdmission.ASK, decision(SessionPermission.FULL, unknown))
-        assertEquals(ToolAdmission.DENY, decision(SessionPermission.GUARDED, definition(ToolAccess.NATIVE)))
-        assertEquals(ToolAdmission.ASK, decision(SessionPermission.FULL, definition(ToolAccess.NATIVE)))
-        assertEquals(ToolAdmission.DENY, decision(SessionPermission.FULL, write.copy(approval = ToolApprovalPolicy.DENY)))
+        assertEquals(ToolAdmission.ALLOW, policy.decide(SessionPermission.PLAN, read))
+        assertEquals(ToolAdmission.DENY, policy.decide(SessionPermission.PLAN, write))
+        assertEquals(ToolAdmission.DENY, policy.decide(SessionPermission.PLAN, shell))
+        assertEquals(ToolAdmission.DENY, policy.decide(SessionPermission.PLAN, unknown))
+        assertEquals(ToolAdmission.ALLOW, policy.decide(SessionPermission.GUARDED, write))
+        assertEquals(ToolAdmission.ASK, policy.decide(SessionPermission.GUARDED, shell))
+        assertEquals(ToolAdmission.ASK, policy.decide(SessionPermission.GUARDED, unknown))
+        assertEquals(ToolAdmission.ASK, policy.decide(SessionPermission.GUARDED, definition(ToolAccess.NATIVE)))
     }
 
     @Test
-    fun `workspace shell admission is independent of the optional shared storage mount`() {
-        val shared = PermissionEnvironment(storage = SessionStorageAccess.SHARED, nativeShell = true)
-        val shell = definition(ToolAccess.SHELL)
-        val detached = definition(ToolAccess.ALWAYS_ASK).copy(name = "workenv_bg_run")
-        assertEquals(ToolAdmission.ASK, SessionToolPolicy.decide(SessionPermission.GUARDED, shell, shared))
-        assertEquals(ToolAdmission.ALLOW, SessionToolPolicy.decide(SessionPermission.FULL, shell, shared))
-        assertEquals(ToolAdmission.ASK, SessionToolPolicy.decide(SessionPermission.FULL, detached, shared))
+    fun `full access runs every offered eligible tool without another approval`() = fixture {
+        controller.attachApprovalHost("a").use {
+            grant("a")
+            val tools = ToolAccess.entries.map { definition(it, ToolApprovalPolicy.ASK) } +
+                listOf(definition(ToolAccess.READ, source = ToolSource.MCP), definition(ToolAccess.READ, source = ToolSource.PLUGIN))
+            val identity = com.mine.minechat.core.domain.tool.TurnIdentity("a", runSource = RunSource.USER)
+            assertEquals(tools, controller.filterOffers(identity, tools))
+            for (definition in tools) {
+                val tool = object : Tool {
+                    override val definition = definition
+                    override suspend fun invoke(arguments: JsonObject, call: ToolCallContext) = error("stub")
+                }
+                val call = ToolCallContext(tool, definition.name, JsonObject(emptyMap()), "a", runSource = RunSource.USER)
+                assertFalse(controller.execute(call) { ToolResultContent("ok") }.isError)
+            }
+            assertTrue(controller.pending("a").first().isEmpty())
+        }
     }
 
     @Test
@@ -109,12 +122,25 @@ class SessionPermissionTest {
     }
 
     @Test
-    fun `shared storage appearing invalidates an existing grant`() = fixture {
+    fun `changing the work environment keeps the selected execution mode`() = fixture {
         controller.attachApprovalHost("a").use {
             grant("a")
-            environment.value = PermissionEnvironment(storage = SessionStorageAccess.SHARED)
-            controller.observe("a").first { it.mode == SessionPermission.GUARDED }
-            assertTrue(controller.execute(call(ToolAccess.NATIVE)) { error("native call ran") }.isError)
+            environment.value = PermissionEnvironment(workspaceId = "other", storage = SessionStorageAccess.SHARED)
+            assertEquals(SessionPermission.FULL, controller.observe("a").first().mode)
+            assertFalse(controller.execute(call(ToolAccess.NATIVE)) { ToolResultContent("ok") }.isError)
+        }
+    }
+
+    @Test
+    fun `full access does not ask again for a cross session configuration call`() = fixture {
+        controller.attachApprovalHost("a").use {
+            controller.requestChange("b", SessionPermission.PLAN)
+            grant("a")
+            val update = call(ToolAccess.CHANGE).copy(
+                name = "session_config_update",
+                arguments = JsonObject(mapOf("session_id" to JsonPrimitive("b"))),
+            )
+            assertFalse(controller.execute(update) { ToolResultContent("ok") }.isError)
         }
     }
 
@@ -270,7 +296,4 @@ class SessionPermissionTest {
         approval: ToolApprovalPolicy = ToolApprovalPolicy.ALLOW,
         source: ToolSource = ToolSource.LOCAL,
     ) = ToolDefinition("test_tool", "", JsonObject(emptyMap()), source, approval = approval, access = access)
-
-    private fun decision(mode: SessionPermission, tool: ToolDefinition) =
-        SessionToolPolicy.decide(mode, tool, SessionToolPolicy.access(tool))
 }

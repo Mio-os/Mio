@@ -22,7 +22,7 @@ import kotlinx.serialization.json.put
 import java.io.File
 
 // workenv_native_shell（危险直通模式）：宿主 Android /system/bin/sh -c，以应用 UID 执行，
-// 与 proot 容器是两条独立通道、独立审批键；仅「全文件访问 + 已勾选原生 shell」时可用。
+// 原生 Shell 由工作区开关与全文件访问授权启用，调用审批由会话档位决定。
 class WorkEnvNativeShellTool(
     private val ctx: WorkEnvToolContext,
 ) : Tool {
@@ -32,7 +32,7 @@ class WorkEnvNativeShellTool(
         access = com.mine.minechat.core.model.ToolAccess.NATIVE,
         description = "【危险】以应用身份直接执行 Android 系统 shell（/system/bin/sh），不经过 Linux 容器。" +
             "可读取应用已获授权的全部文件（全局模式下含共享存储与应用私有数据），" +
-            "仅在已开启全文件访问和原生 Shell 时可用；每条命令需用户审批。" +
+            "仅在已开启全文件访问和原生 Shell 时可用；调用审批按会话权限档位执行。" +
             "普通文件操作优先用 workenv_* 文件工具，完整 Linux 环境用 workenv_shell。",
         inputSchema = buildJsonObject {
             put("type", "object")

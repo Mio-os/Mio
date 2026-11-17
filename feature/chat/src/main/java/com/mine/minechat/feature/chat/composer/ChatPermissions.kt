@@ -13,7 +13,6 @@ import com.mine.minechat.core.designsystem.component.ConfirmDialog
 import com.mine.minechat.core.domain.tool.SessionPermissions
 import com.mine.minechat.core.model.SessionPermission
 import com.mine.minechat.core.model.SessionPermissionState
-import com.mine.minechat.core.model.SessionStorageAccess
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.component.ShellApprovalDialog
 import kotlinx.coroutines.launch
@@ -67,14 +66,9 @@ private fun ActiveChatPermissions(sessionId: String, viewModel: ChatPermissionsV
     }
     val challenge = state.challengeId
     if (challenge != null) {
-        val message = stringResource(R.string.chat_permission_confirm_message)
         ConfirmDialog(
             title = stringResource(R.string.chat_permission_confirm_title),
-            message = if (state.storage == SessionStorageAccess.SHARED) {
-                message + "\n\n" + stringResource(R.string.chat_permission_storage_shared)
-            } else {
-                message
-            },
+            message = stringResource(R.string.chat_permission_confirm_message),
             confirmLabel = stringResource(R.string.chat_permission_confirm),
             onConfirm = { viewModel.respond(sessionId, challenge, true) },
             onDismiss = { viewModel.respond(sessionId, challenge, false) },

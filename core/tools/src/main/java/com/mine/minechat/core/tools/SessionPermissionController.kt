@@ -1,12 +1,12 @@
 package com.mine.minechat.core.tools
 
 import com.mine.minechat.core.domain.repository.SessionRepository
-import com.mine.minechat.core.domain.tool.PermissionEnvironment
 import com.mine.minechat.core.domain.tool.PermissionEnvironmentSource
 import com.mine.minechat.core.domain.tool.SessionPermissionStore
 import com.mine.minechat.core.domain.tool.SessionPermissions
 import com.mine.minechat.core.domain.tool.ToolCallContext
 import com.mine.minechat.core.domain.tool.TurnIdentity
+import com.mine.minechat.core.domain.tool.WORKENV_TOOL_ID
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.RunSource
 import com.mine.minechat.core.model.SessionPermission
@@ -41,9 +41,8 @@ class SessionPermissionController(
     private val sessions: SessionRepository,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) : SessionPermissions {
-    private data class Challenge(val id: String, val environment: PermissionEnvironment, val host: String)
+    private data class Challenge(val id: String, val host: String)
     private data class Session(
-        val full: PermissionEnvironment? = null,
         val grantId: String? = null,
         val challenge: Challenge? = null,
         val stopping: Boolean = false,
@@ -53,7 +52,6 @@ class SessionPermissionController(
     private val lock = Mutex()
     private val states = MutableStateFlow<Map<String, Session>>(emptyMap())
     private val executions = mutableSetOf<Execution>()
-    private val watches = mutableMapOf<String, Job>()
     private val approvals = SessionApprovalQueue()
 
     init {
@@ -74,14 +72,11 @@ class SessionPermissionController(
         }
     }
 
-    override fun observe(sessionId: String) = combine(
-        store.planned, states, environments.observe(sessionId),
-    ) { planned, states, environment ->
+    override fun observe(sessionId: String) = combine(store.planned, states) { planned, states ->
         val session = states[sessionId]
         SessionPermissionState(
-            mode = if (session?.full == environment) SessionPermission.FULL else baseline(sessionId, planned),
-            challengeId = session?.challenge?.takeIf { it.environment == environment }?.id,
-            storage = environment.storage,
+            mode = if (session?.grantId != null) SessionPermission.FULL else baseline(sessionId, planned),
+            challengeId = session?.challenge?.id,
             stopping = session?.stopping == true,
         )
     }
@@ -92,14 +87,12 @@ class SessionPermissionController(
             val state = state(sessionId)
             if (mode == SessionPermission.FULL) {
                 val host = approvals.hostToken(sessionId) ?: return
-                val environment = environments.get(sessionId)
-                if (environment != state.full) {
-                    set(sessionId, state.copy(challenge = Challenge(UUID.randomUUID().toString(), environment, host)))
-                    watch(sessionId, environment)
+                if (state.grantId == null && state.challenge?.host != host) {
+                    set(sessionId, state.copy(challenge = Challenge(UUID.randomUUID().toString(), host)))
                 }
                 return
             }
-            if (state.full == null && state.challenge == null && baseline(sessionId, store.planned.first()) == mode) return
+            if (state.grantId == null && state.challenge == null && baseline(sessionId, store.planned.first()) == mode) return
             store.setPlanned(sessionId, mode == SessionPermission.PLAN)
             MineLog.w("SessionPermission", "session=$sessionId mode=$mode")
             clear(sessionId)
@@ -111,15 +104,13 @@ class SessionPermissionController(
         lock.withLock {
             val state = state(sessionId)
             val challenge = state.challenge?.takeIf { it.id == challengeId } ?: return
-            if (sessions.getById(sessionId) == null || challenge.environment != environments.get(sessionId) ||
-                challenge.host != approvals.hostToken(sessionId)
-            ) {
+            if (sessions.getById(sessionId) == null || challenge.host != approvals.hostToken(sessionId)) {
                 clear(sessionId)
                 invalidate(sessionId)
                 return
             }
             invalidate(sessionId)
-            set(sessionId, state(sessionId).copy(challenge = null, full = challenge.environment, grantId = challenge.id))
+            set(sessionId, state(sessionId).copy(challenge = null, grantId = challenge.id))
             MineLog.w("SessionPermission", "session=$sessionId mode=FULL")
         }
     }
@@ -147,11 +138,10 @@ class SessionPermissionController(
 
     suspend fun filterOffers(identity: TurnIdentity, tools: List<ToolDefinition>): List<ToolDefinition> = lock.withLock {
         val mode = modeFor(identity.sessionId, rootFor(identity.sessionId), identity.runSource,
-            identity.interactiveDelegation, identity.permissionGrantId, identity.runtimeConfig)
-        val environment = environments.getForRun(identity.sessionId, identity.runtimeConfig)
+            identity.interactiveDelegation, identity.permissionGrantId)
         val canAsk = interactive(identity.sessionId, identity.runSource, identity.interactiveDelegation)
         tools.filter {
-            when (SessionToolPolicy.decide(mode, it, environment)) {
+            when (SessionToolPolicy.decide(mode, it)) {
                 ToolAdmission.ALLOW -> true
                 ToolAdmission.ASK -> canAsk
                 ToolAdmission.DENY -> false
@@ -167,12 +157,11 @@ class SessionPermissionController(
             val root = rootFor(call.sessionId)
             val execution = lock.withLock {
                 val mode = modeFor(call, root)
-                val environment = environments.getForRun(call.sessionId, call.runtimeConfig)
                 val target = targetSession(call)
-                val targetMode = target?.let { baseline(it, store.planned.first()) }
-                val decision = SessionToolPolicy.decide(mode, call.tool.definition, environment)
+                val targetMode = if (mode == SessionPermission.FULL) null else target?.let { baseline(it, store.planned.first()) }
+                val decision = SessionToolPolicy.decide(mode, call.tool.definition)
                 val admission = if (targetMode == null) decision else maxOf(
-                    decision, SessionToolPolicy.decide(targetMode, call.tool.definition, PermissionEnvironment()),
+                    decision, SessionToolPolicy.decide(targetMode, call.tool.definition),
                 )
                 if (admission == ToolAdmission.DENY) {
                     MineLog.w("SessionPermission", "session=${call.sessionId} root=$root mode=$mode decision=DENY")
@@ -182,6 +171,9 @@ class SessionPermissionController(
                     return@supervisorScope denied("此操作需要前台会话审批。")
                 }
                 val grantId = state(root).grantId.takeIf { mode == SessionPermission.FULL }
+                val environment = if (call.tool.definition.group == WORKENV_TOOL_ID) {
+                    environments.getForRun(call.sessionId, call.runtimeConfig)
+                } else null
                 val authorized = call.copy(
                     permission = mode, permissionEnvironment = environment, rootSessionId = root,
                     permissionGrantId = grantId, interactiveDelegation = interactive(call),
@@ -191,11 +183,11 @@ class SessionPermissionController(
                         return@async denied("操作未获当前会话批准。")
                     }
                     lock.withLock {
-                        if (mode != modeFor(call, root) || environment != environments.getForRun(call.sessionId, call.runtimeConfig) ||
+                        if (mode != modeFor(call, root) ||
                             (grantId != null && grantId != state(root).grantId) ||
-                            (target != null && targetMode != baseline(target, store.planned.first()))
+                            (target != null && targetMode != null && targetMode != baseline(target, store.planned.first()))
                         ) {
-                            return@async denied("会话权限或工作环境已变更，请重新发起操作。")
+                            return@async denied("会话权限已变更，请重新发起操作。")
                         }
                     }
                     currentCoroutineContext().ensureActive()
@@ -221,25 +213,23 @@ class SessionPermissionController(
         }
 
     private suspend fun modeFor(call: ToolCallContext, root: String) = modeFor(
-        call.sessionId, root, call.runSource, call.interactiveDelegation, call.permissionGrantId, call.runtimeConfig,
+        call.sessionId, root, call.runSource, call.interactiveDelegation, call.permissionGrantId,
     )
 
     private suspend fun modeFor(
         sessionId: String, root: String, source: RunSource?, delegated: Boolean, grantId: String?,
-        runtimeConfig: com.mine.minechat.core.model.SessionConfig?,
     ): SessionPermission {
         val planned = store.planned.first()
         val scoped = baseline(sessionId, planned)
         val base = minOf(scoped, baseline(root, planned))
-        val full = state(root).full ?: return base
+        val activeGrant = state(root).grantId ?: return base
         if (!interactive(sessionId, source, delegated) || (sessionId != root && scoped == SessionPermission.PLAN)) return base
-        if (sessionId != root && grantId != state(root).grantId) return base
-        if (sessions.getById(root) == null || full != environments.get(root)) {
+        if (sessionId != root && grantId != activeGrant) return base
+        if (sessions.getById(root) == null) {
             clear(root)
             invalidate(root)
             return base
         }
-        if ((sessionId != root || runtimeConfig != null) && full != environments.getForRun(sessionId, runtimeConfig)) return base
         return SessionPermission.FULL
     }
 
@@ -254,23 +244,7 @@ class SessionPermissionController(
         return id
     }
 
-    private fun watch(sessionId: String, expected: PermissionEnvironment) {
-        watches.remove(sessionId)?.cancel()
-        watches[sessionId] = scope.launch {
-            environments.observe(sessionId).first { it != expected }
-            lock.withLock {
-                val state = state(sessionId)
-                if (state.full == expected || state.challenge?.environment == expected) {
-                    watches.remove(sessionId)
-                    set(sessionId, Session(stopping = state.stopping))
-                    invalidate(sessionId)
-                }
-            }
-        }
-    }
-
     private fun clear(sessionId: String) {
-        watches.remove(sessionId)?.cancel()
         set(sessionId, Session(stopping = state(sessionId).stopping))
     }
 

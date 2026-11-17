@@ -34,7 +34,7 @@ class WorkEnvShellTool(
             "（技能脚本可原地执行，如 sh /skills/<技能名>/scripts/x.sh）；rg/jq/busybox 已在 PATH；" +
             "可用 apk add 装包但全局生效（共享底座，影响该环境所有会话）；" +
             "避免交互式/前台常驻命令（top、vim、裸 cat 等，会挂到超时）。" +
-            "stdout+stderr 合流回传，超 128KB 截断；每条命令需用户审批，被拒会收到可读错误。",
+            "stdout+stderr 合流回传，超 128KB 截断；调用审批按会话权限档位执行。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(

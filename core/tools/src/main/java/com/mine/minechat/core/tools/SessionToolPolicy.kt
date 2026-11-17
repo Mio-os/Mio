@@ -1,15 +1,13 @@
 package com.mine.minechat.core.tools
 
-import com.mine.minechat.core.domain.tool.PermissionEnvironment
 import com.mine.minechat.core.domain.tool.ToolCallContext
 import com.mine.minechat.core.model.RunSource
-import kotlinx.serialization.json.JsonPrimitive
-import com.mine.minechat.core.model.SessionStorageAccess
-import com.mine.minechat.core.model.ToolAccess
 import com.mine.minechat.core.model.SessionPermission
+import com.mine.minechat.core.model.ToolAccess
 import com.mine.minechat.core.model.ToolApprovalPolicy
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolSource
+import kotlinx.serialization.json.JsonPrimitive
 
 internal enum class ToolAdmission { ALLOW, ASK, DENY }
 
@@ -24,30 +22,17 @@ internal fun interactive(sessionId: String, source: RunSource?, delegated: Boole
     sessionId.isNotBlank() && (source == RunSource.USER || (source == RunSource.SUBAGENT && delegated))
 
 internal object SessionToolPolicy {
-    fun decide(mode: SessionPermission, tool: ToolDefinition, environment: PermissionEnvironment): ToolAdmission {
-        val access = access(tool)
-        if (access == ToolAccess.NATIVE && (environment.storage != SessionStorageAccess.SHARED || !environment.nativeShell)) {
-            return ToolAdmission.DENY
-        }
-        return decide(mode, tool, access)
-    }
-
-    fun decide(mode: SessionPermission, tool: ToolDefinition, access: ToolAccess): ToolAdmission {
+    fun decide(mode: SessionPermission, tool: ToolDefinition): ToolAdmission {
         if (tool.approval == ToolApprovalPolicy.DENY) return ToolAdmission.DENY
-        if (access == ToolAccess.NATIVE && mode != SessionPermission.FULL) return ToolAdmission.DENY
-        if (mode == SessionPermission.PLAN) {
-            return if (access == ToolAccess.READ && tool.approval == ToolApprovalPolicy.ALLOW) {
-                ToolAdmission.ALLOW
-            } else {
-                ToolAdmission.DENY
-            }
-        }
-        if (access in mandatoryApproval) return ToolAdmission.ASK
         if (mode == SessionPermission.FULL) return ToolAdmission.ALLOW
-        return if (tool.approval == ToolApprovalPolicy.ASK || access in guardedApproval) {
-            ToolAdmission.ASK
-        } else {
-            ToolAdmission.ALLOW
+        val access = access(tool)
+        return when {
+            mode == SessionPermission.PLAN -> {
+                if (access == ToolAccess.READ && tool.approval == ToolApprovalPolicy.ALLOW) ToolAdmission.ALLOW
+                else ToolAdmission.DENY
+            }
+            tool.approval == ToolApprovalPolicy.ASK || access in guardedApproval -> ToolAdmission.ASK
+            else -> ToolAdmission.ALLOW
         }
     }
 
@@ -59,8 +44,9 @@ internal object SessionToolPolicy {
         else -> ToolAccess.UNKNOWN
     }
 
-    private val mandatoryApproval = setOf(ToolAccess.NATIVE, ToolAccess.UNKNOWN, ToolAccess.ALWAYS_ASK)
-    private val guardedApproval = setOf(ToolAccess.CHANGE, ToolAccess.SHELL)
+    private val guardedApproval = setOf(
+        ToolAccess.CHANGE, ToolAccess.SHELL, ToolAccess.NATIVE, ToolAccess.UNKNOWN, ToolAccess.ALWAYS_ASK,
+    )
     private val reads = setOf(
         "search_tools", "ask_user_question", "session_search", "agent_list", "job_list", "todo_read",
         "workenv_bg_status", "workenv_bg_output", "read_image", "skill_list", "skill", "search_knowledge", "web_search", "url_content",
