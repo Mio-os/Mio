@@ -39,9 +39,7 @@ import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.LocalListAnchor
-import com.mine.minechat.feature.chat.message.StreamEntryBudget
 import com.mine.minechat.feature.chat.message.rememberReadingToken
-import com.mine.minechat.feature.chat.message.streamEntry
 import com.mine.minechat.feature.chat.message.trackReadBlock
 import com.mine.minechat.feature.chat.message.restoredExpansion
 import com.mine.minechat.feature.chat.message.rememberReadExpansion
@@ -129,15 +127,12 @@ internal fun ProcessFoldRow(
 @Composable
 private fun ProcessSteps(steps: List<ChatMessagePart>, hazeState: HazeState?) {
     val chain = remember(steps) { pairToolImages(steps) }
-    val streaming = LocalBodyStreaming.current
-    val initialSteps = remember { chain.mapTo(hashSetOf(), ::stepKeyOf) }
-    val budget = remember { if (streaming) StreamEntryBudget() else null }
     Column(Modifier.fillMaxWidth()) {
         chain.forEachIndexed { index, step ->
             val stepKey = stepKeyOf(step)
             key(stepKey) {
                 val gap = if (index > 0) FoldStepSpacing else 0.dp
-                Box(Modifier.streamEntry(streaming && stepKey !in initialSteps, budget = budget).padding(top = gap)) {
+                Box(Modifier.padding(top = gap)) {
                     FoldStepItem(step, hazeState)
                 }
             }

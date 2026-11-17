@@ -1,6 +1,5 @@
 package com.mine.minechat.feature.chat.message.parts
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.feature.chat.message.ListTouchFlag
+import com.mine.minechat.feature.chat.message.streamContentSize
 import com.mine.minechat.feature.chat.message.trackListTouch
 
 // 思考正文：预览态底部渐变淡出 + 限高 100dp + 可滚动；预览态额外挂 trackListTouch，
@@ -30,9 +30,9 @@ internal fun ReasoningContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            // 增长平滑：animateContentSize 抹平流式每 delta 的高度硬台阶（显隐动画归 ThinkingStepRow 管）
+            // 增长平滑住在思考卡的圆角内，显隐仍由 ThinkingStepRow 管。
             // ⚠ 不可外移：本列在思考卡圆角 Surface 内侧，上提会让圆角贴不到动画中的底边
-            .animateContentSize()
+            .streamContentSize(content)
             .let { contentModifier ->
                 if (isPreview) {
                     contentModifier

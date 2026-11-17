@@ -1,6 +1,5 @@
 package com.mine.minechat.feature.chat.message.parts
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +26,6 @@ import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.FlowExecution
-import com.mine.minechat.core.model.FlowExecutionStatus
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
 import com.mine.minechat.feature.chat.message.LocalReadBodySlice
 import com.mine.minechat.feature.chat.message.LocalReadPart
@@ -35,9 +33,8 @@ import com.mine.minechat.feature.chat.message.LocalHistoryBodyPages
 import com.mine.minechat.feature.chat.message.ReadPart
 import com.mine.minechat.feature.chat.message.ReadSlice
 import com.mine.minechat.feature.chat.message.trackReadBlock
-import com.mine.minechat.feature.chat.message.StreamEntryBudget
 import com.mine.minechat.feature.chat.message.UserBodyBubble
-import com.mine.minechat.feature.chat.message.streamEntry
+import com.mine.minechat.feature.chat.message.streamContentSize
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.ProvideRichContentContext
 import com.mine.minechat.feature.chat.message.parts.richtext.BodyLoadMoreRow
 import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownBlockGap
@@ -53,7 +50,6 @@ import org.koin.compose.koinInject
 private val BubbleVerticalPadding = 10.dp
 // 气泡内块间行距（折叠行 ↔ 正文）
 private val BubbleBlockSpacing = 6.dp
-private val BubblePaddingEntryStep = 1.dp
 
 @Composable
 internal fun BubbleParts(
@@ -94,7 +90,6 @@ internal fun BubbleParts(
         }
         return
     }
-    val streaming = LocalBodyStreaming.current || flowRun?.status == FlowExecutionStatus.RUNNING
     val slice = LocalReadBodySlice.current
     val section = slice?.section
     val history = LocalHistoryBodyPages.current
@@ -139,10 +134,10 @@ internal fun BubbleParts(
     ) {
         // 垂直内边距在气泡首次生成时一起长出，后续新块不再动已有块的几何。
         Column(Modifier.padding(horizontal = Dimens.spacingM)) {
-            if (section == null || section == ReadSlice.Head) BubbleVerticalInset(streaming)
+            if (section == null || section == ReadSlice.Head) BubbleVerticalInset()
             val replyImage = renderParts.lastOrNull { it is ChatMessagePart.Image && it.isReplyImage() } as? ChatMessagePart.Image
             if (slice?.partGap == true) Spacer(Modifier.height(BubbleBlockSpacing))
-            AssistantBlocks(visibleBlocks, config, messageId, flowRun, streaming, a2uiHost, a2uiOrdinals)
+            AssistantBlocks(visibleBlocks, config, messageId, flowRun, a2uiHost, a2uiOrdinals)
             if (section == ReadSlice.Head && flowRun != null) {
                 Spacer(Modifier.height(BubbleBlockSpacing))
             }
@@ -157,15 +152,15 @@ internal fun BubbleParts(
             }
             if (section == null || section == ReadSlice.Tail) {
                 ReplyImageAttachment(replyImage, topSpacing = BubbleBlockSpacing)
-                BubbleVerticalInset(streaming)
+                BubbleVerticalInset()
             }
         }
     }
 }
 
 @Composable
-private fun BubbleVerticalInset(streaming: Boolean) {
-    Spacer(Modifier.streamEntry(streaming, BubblePaddingEntryStep).height(BubbleVerticalPadding))
+private fun BubbleVerticalInset() {
+    Spacer(Modifier.height(BubbleVerticalPadding))
 }
 
 internal fun MessagePartBlock.isVisibleAssistantBlock(): Boolean {
@@ -179,17 +174,15 @@ private fun AssistantBlocks(
     config: MessageDisplayConfig,
     messageId: String,
     flowRun: FlowExecution?,
-    streaming: Boolean,
     a2uiHost: A2uiCardHost?,
     a2uiOrdinals: Map<Int, Int>,
 ) {
-    val budget = remember { if (streaming) StreamEntryBudget() else null }
     Column {
-        if (flowRun != null) Box(Modifier.streamEntry(streaming, budget = budget)) { FlowProcessRow(flowRun) }
+        if (flowRun != null) FlowProcessRow(flowRun)
         blocks.forEachIndexed { index, block ->
             key(block.foldKey()) {
                 val gap = if (index > 0 || flowRun != null) BubbleBlockSpacing else 0.dp
-                Box(Modifier.streamEntry(streaming, budget = budget).padding(top = gap)) {
+                Box(Modifier.padding(top = gap)) {
                     CompositionLocalProvider(LocalReadPart provides ReadPart(messageId, block.readPartIndex)) {
                         when (block) {
                             is MessagePartBlock.ThinkingBlock -> ProcessFoldRow(block.steps, hazeState = config.hazeState)
@@ -221,10 +214,10 @@ private fun AssistantContentBlock(
         messageId, block.partIndex, config.mermaidEnabled, config.richHtmlEnabled,
     ) {
         when (val part = block.part) {
-            // 正文自带高度动画（外壳无动画后的流式平滑层，= 旧 AssistantBodyBubble 的弹簧位置）
+            // 首次展示按自然尺寸，连续前台增量在正文容器内平滑。
             is ChatMessagePart.Text -> TextPart(
                 part.content,
-                modifier = Modifier.animateContentSize(),
+                modifier = Modifier.streamContentSize(part.content),
                 hazeState = config.hazeState,
                 markdownEnabled = config.markdownEnabled,
                 latexEnabled = config.latexEnabled,

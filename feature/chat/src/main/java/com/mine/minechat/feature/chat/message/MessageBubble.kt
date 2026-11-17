@@ -52,7 +52,6 @@ import kotlinx.coroutines.delay
 
 // 头像与正文间距（私有，仅本文件使用）
 private val AvatarBubbleGap = 8.dp
-private val HeaderEntryStep = 2.dp
 // 正文/思考容器与操作行之间的行距（操作行自身尺寸已随拆分移居 MessageActions.kt）
 private val ActionRowGap = 2.dp
 // 思考容器与正文容器之间的行距（外层 spacedBy(4.dp)，两容器不再被大气泡包裹）
@@ -136,7 +135,6 @@ fun MessageBubble(
             if (showHeader && showStart) {
                 // modelId 传本条的模型（落库字段）：切模型不改写历史气泡的头像/名称
                 Column(
-                    Modifier.streamEntry(streaming && !isUser, HeaderEntryStep),
                     horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
                 ) {
                     MessageHeader(
@@ -190,7 +188,7 @@ fun MessageBubble(
                         renderParts.filterIsInstance<ChatMessagePart.Deliverable>()
                     }
                     if (showEnd && deliverables.isNotEmpty()) {
-                        Box(Modifier.streamEntry(streaming && !isUser)) { DeliverableBar(deliverables) }
+                        DeliverableBar(deliverables)
                     }
                 }
                 // 快捷栏（交付栏之下、统计栏之上；竖序恒定——隐藏只是显隐，流式期整个不在不留占位，

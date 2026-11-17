@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import com.mine.minechat.core.domain.attachment.AttachmentPaths
 import com.mine.minechat.core.model.ChatMessagePart
-import com.mine.minechat.feature.chat.message.streamEntry
 
 internal fun ChatMessagePart.Image.isReplyImage(): Boolean =
     url.substringAfterLast('/').startsWith(AttachmentPaths.ReplyImagePrefix)
@@ -34,7 +33,7 @@ internal fun ReplyImageAttachment(image: ChatMessagePart.Image?, topSpacing: Dp)
     if (image != null) {
         ImageAttachment(
             image.url,
-            Modifier.streamEntry(LocalBodyStreaming.current).padding(top = topSpacing),
+            Modifier.padding(top = topSpacing),
             widthScale = scale.value,
         )
     }

@@ -68,6 +68,7 @@ internal fun MessageListBody(
             LocalListAnchor provides listAnchor,
             LocalReadPositions provides positions,
             LocalBodyPaging provides bodyPages,
+            LocalStreamForeground provides rememberStreamForeground(),
         ) {
             LazyColumn(
                 state = listState,
