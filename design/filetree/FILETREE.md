@@ -932,7 +932,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── FlowCreateDialog.kt · 新建弹窗（单字段名称，空名禁确认）
 │           │   │   ├── FlowNodeDialog.kt · 节点编辑：分区表单与并行信息组；子任务编辑切换显示，保留节点草稿。
 │           │   │   ├── FlowParallelSettings.kt · 并行组右侧开关、实际任务计数与卡片列表；默认两个、手动添加至八个。
-│           │   │   ├── FlowPresetField.kt · 节点与子任务预设绑定入口：标题与全宽按钮，点击派发公共 SingleOptionPickerDialog。
+│           │   │   ├── FlowPresetField.kt · 节点与子任务共用的预设绑定行，轻点选实际预设，长按清空后沿用会话预设。
 │           │   │   ├── FlowInfoTaskDialog.kt · 信息任务编辑：名称、提取指令、预设、右侧工具开关；至少保留两个任务。
 │           │   │   └── FlowEdgeDialog.kt · 连线编辑弹窗（起点 chip〔FLOW_START + 节点，无终点伪节点〕/终点 chip〔节点 + **「最终输出」**〕/路由标签字段〔终点 = 最终输出时隐藏，改显终局说明〕；防自环 + START→END 空图守卫）
 │           │   ├── di/

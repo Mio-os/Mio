@@ -4,6 +4,7 @@ import com.mine.minechat.core.model.AgentConfigOverrides
 import com.mine.minechat.core.model.AgentConfigScope
 import com.mine.minechat.core.model.AgentConfigSource
 import com.mine.minechat.core.model.FrozenAgentConfig
+import com.mine.minechat.core.model.SessionConfig
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
@@ -84,6 +85,15 @@ class AgentConfigResolverTest {
         assertEquals("task-preset", task.values.presetId)
         assertEquals(AgentConfigSource(AgentConfigScope.AUTOMATION, "task"), task.sources["presetId"])
         assertEquals("target-model", AgentConfigResolver.session(main, target).values.chatModelId)
+    }
+
+    @Test
+    fun `流程预设清空后沿用当前会话而显式预设继续覆盖`() {
+        val session = SessionConfig(presetId = "session-preset")
+        assertEquals("node-preset", AgentConfigResolver.forFlowNode(session, "node-preset").presetId)
+        assertEquals("session-preset", AgentConfigResolver.forFlowNode(session, "").presetId)
+        val updated = session.copy(presetId = "updated-preset")
+        assertEquals("updated-preset", AgentConfigResolver.forFlowNode(updated, "").presetId)
     }
 
     private fun patch(json: String) = AgentConfigOverrides(Json.parseToJsonElement(json).jsonObject)

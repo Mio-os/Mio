@@ -32,8 +32,8 @@
     <string name="flow_history_recent_short">最近 K 轮</string>
     <string name="flow_history_recent">最近 %1$d 轮</string>
     <string name="flow_history_full">全量历史</string>
-    <string name="flow_field_preset">预设（空 = 沿用会话原预设）</string>
     <string name="flow_preset_session">沿用会话预设</string>
+    <string name="flow_preset_empty">暂无可选预设</string>
     <string name="flow_preset_untitled">未命名预设</string>
     <string name="flow_field_recent_turns">最近轮数 K</string>
     <string name="flow_field_model_override">模型覆盖（可选，留空用会话模型）</string>
