@@ -95,7 +95,7 @@ internal fun HomeBottomBar(
                 Box(modifier = Modifier.weight(1f))
                 Box(modifier = Modifier.weight(1f))
                 tabSlot(selected = selectedTab == HomeTab.Creation, onClick = onCreationClick,
-                    icon = AppIcons.Composer_Image, contentDescription = "创作库")
+                    icon = AppIcons.Home_Generation, contentDescription = "创作库")
                 // 设置槽：切到设置页签
                 tabSlot(
                     selected = selectedTab == HomeTab.Settings,
