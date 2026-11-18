@@ -1,15 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 语音配置列表页（设置 › 功能配置 › 语音） -->
-    <string name="voice_title">语音</string>
-
-    <!-- 两个方向的页签标题 -->
-    <string name="voice_tts_section">语音合成</string>
-    <string name="voice_asr_section">语音识别</string>
-
-    <!-- 顶栏与列表 -->
-    <string name="voice_add">新建云配置</string>
-    <string name="voice_empty">暂无语音配置，点击右上角 + 新建</string>
+    <string name="voice_empty">暂无 %1$s 配置，点击右上角 + 新建</string>
     <string name="voice_delete">删除</string>
     <string name="voice_no_api_key">无密钥</string>
 

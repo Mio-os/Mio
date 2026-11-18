@@ -12,7 +12,6 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun ProviderScreen(
     viewModel: ProviderViewModel = koinViewModel(),
-    frame: @Composable (actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit, body: @Composable () -> Unit) -> Unit,
     onProviderClick: (Provider) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -25,14 +24,12 @@ fun ProviderScreen(
     }
     ProviderListContent(
         uiState = uiState,
-        frame = frame,
         onProviderClick = onProviderClick,
         onMove = viewModel::onMove,
         onDragFinished = viewModel::onDragFinished,
         onDeleteRequest = viewModel::onDeleteRequest,
         onDeleteConfirm = viewModel::onDeleteConfirm,
         onDismissDelete = viewModel::onDismissDelete,
-        onAddClick = viewModel::onAddClick,
         onTemplatePick = viewModel::onTemplatePick,
         onDismissTemplate = viewModel::onDismissTemplate,
     )

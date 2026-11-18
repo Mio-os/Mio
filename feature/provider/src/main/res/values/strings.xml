@@ -2,7 +2,7 @@
 <resources>
     <!-- 提供商（Provider） -->
     <string name="provider_title">提供商</string>
-    <string name="provider_add">添加</string>
+    <string name="provider_empty">暂无通用模型提供商，点击右上角 + 新建</string>
     <string name="provider_name_label">名称</string>
     <string name="provider_create_cancel">取消</string>
     <string name="provider_state_disabled">已禁用</string>

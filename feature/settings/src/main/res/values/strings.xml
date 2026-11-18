@@ -230,7 +230,15 @@
     <string name="settings_section_assistant">助手</string>
     <string name="settings_assistant_desc">配置 AI 助手角色</string>
     <string name="settings_provider">提供商</string>
-    <string name="settings_provider_desc">通用模型、图片配置与语音服务</string>
+    <string name="settings_provider_desc">通用模型、图片生成、ASR 与 TTS</string>
+    <string name="provider_tab_general">通用模型</string>
+    <string name="provider_tab_image">图片生成</string>
+    <string name="provider_tab_asr">ASR</string>
+    <string name="provider_tab_tts">TTS</string>
+    <string name="provider_add_general">新建通用模型提供商</string>
+    <string name="provider_add_image">新建图片生成配置</string>
+    <string name="provider_add_asr">新建 ASR 配置</string>
+    <string name="provider_add_tts">新建 TTS 配置</string>
     <string name="settings_prompt_injection">提示注入</string>
     <string name="settings_prompt_injection_desc">预设 / 世界书 / 正则表达式</string>
     <string name="settings_preset">预设</string>

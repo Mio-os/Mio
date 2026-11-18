@@ -8,6 +8,16 @@ import org.junit.jupiter.api.Test
 class SegmentTabWindowTest {
 
     @Test
+    fun `four tabs show the first three then the last three`() {
+        val visible = segmentVisibleCount(4, 3)
+        assertEquals(3, visible)
+        listOf(0, 0, 1, 1).forEachIndexed { selected, start ->
+            assertEquals(start, segmentWindowStart(selected, 4, visible))
+            assertEquals(start.toFloat(), segmentWindowStartContinuous(selected.toFloat(), 4, visible))
+        }
+    }
+
+    @Test
     fun `不足一窗时窗口恒为 0（与旧的全部铺开形态一致）`() {
         assertEquals(2, segmentVisibleCount(count = 2, maxVisible = 3))
         assertEquals(0, segmentWindowStart(selected = 0, count = 2, visible = 2))

@@ -6,7 +6,6 @@ import com.mine.minechat.core.model.VoiceKind
 import com.mine.minechat.core.model.VoiceProfile
 import com.mine.minechat.core.model.VoiceProtocol
 import com.mine.minechat.feature.voice.VoiceDetailUiState
-import com.mine.minechat.feature.voice.VoiceUiState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -165,12 +164,8 @@ class VoiceScreenLayoutTest {
         compose.setContent {
             MineChatTheme {
                 VoiceContent(
-                    state = VoiceUiState(
-                        ttsProfiles = listOf(profile(VoiceKind.TTS)),
-                        asrProfiles = listOf(profile(VoiceKind.ASR, VoiceProtocol.MiMo)),
-                    ),
-                    onBack = {},
-                    onAddClick = {},
+                    kind = VoiceKind.ASR,
+                    profiles = listOf(profile(VoiceKind.ASR, VoiceProtocol.MiMo)),
                     onProfileClick = {},
                     onToggleEnabled = {},
                     onDeleteRequest = {},
@@ -186,9 +181,8 @@ class VoiceScreenLayoutTest {
         compose.setContent {
             MineChatTheme {
                 VoiceContent(
-                    state = VoiceUiState(),
-                    onBack = {},
-                    onAddClick = {},
+                    kind = VoiceKind.TTS,
+                    profiles = emptyList(),
                     onProfileClick = {},
                     onToggleEnabled = {},
                     onDeleteRequest = {},

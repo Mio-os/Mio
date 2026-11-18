@@ -48,6 +48,7 @@ import kotlin.math.roundToInt
 // 无外部位置时（纯点击切换的宿主）：位置自己跑到位——略带回弹，过冲由拉伸形态自然体现
 private const val SelfFollowDamping = 0.82f
 private const val SelfFollowStiffness = 900f
+internal const val DefaultVisibleTabs = 3
 
 // 分段页签条（页签页唯一标准）：浮于内容之上的悬浮药丸。指示器不持有位置（左右沿 = indicatorSpan 拉伸区间）；
 // position = 外部唯一位置（null 时自己弹簧跟随）；onPositionDrag/End = 气泡拖动写入口（拖滑块语义）
@@ -57,7 +58,7 @@ fun SegmentTabRow(
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    maxVisible: Int = 3,
+    maxVisible: Int = DefaultVisibleTabs,
     position: State<Float>? = null,
     // 气泡横拖：手指位移换算成「页」（正 = 向右 = 前进）；null = 不接手势
     onPositionDrag: ((deltaPages: Float) -> Unit)? = null,

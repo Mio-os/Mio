@@ -24,14 +24,12 @@ class ProviderListContentLayoutTest {
             MineChatTheme {
                 ProviderListContent(
                     uiState = ProviderUiState(providers = providers),
-                    frame = { _, body -> body() },
                     onProviderClick = {},
                     onMove = { _, _ -> },
                     onDragFinished = {},
                     onDeleteRequest = {},
                     onDeleteConfirm = {},
                     onDismissDelete = {},
-                    onAddClick = {},
                     onTemplatePick = {},
                     onDismissTemplate = {},
                 )

@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,8 +20,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.component.BrandIconType
 import com.mine.minechat.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.minechat.core.designsystem.component.EntityCard
-import com.mine.minechat.core.designsystem.component.SettingsPage
-import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.designsystem.component.EmptyStateHint
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.Provider
@@ -38,34 +35,23 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 // 拖拽中的卡片缩放比
 private val DraggingScale = 0.95f
 
-// 提供商列表页无状态骨架：SettingsPage + 可拖拽 EntityCard 列表 + 三点弹层 + 双弹窗挂载。
-// contentScrollable = false：列表自持拖拽 LazyColumn，骨架关纵滚让高度有界。
 @Composable
 internal fun ProviderListContent(
     uiState: ProviderUiState,
-    frame: @Composable (actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit, body: @Composable () -> Unit) -> Unit,
     onProviderClick: (Provider) -> Unit,
     onMove: (Int, Int) -> Unit,
     onDragFinished: () -> Unit,
     onDeleteRequest: (String) -> Unit,
     onDeleteConfirm: () -> Unit,
     onDismissDelete: () -> Unit,
-    onAddClick: () -> Unit,
     onTemplatePick: (ProviderTemplate) -> Unit,
     onDismissTemplate: () -> Unit,
 ) {
     var menuFor by remember { mutableStateOf<Provider?>(null) }
 
-    frame(
-        {
-            IconButton(onClick = onAddClick) {
-                Icon(
-                    imageVector = AppIcons.Add,
-                    contentDescription = stringResource(R.string.provider_add),
-                )
-            }
-        },
-    ) {
+    if (uiState.providers.isEmpty()) {
+        EmptyStateHint(stringResource(R.string.provider_empty), Modifier.fillMaxSize())
+    } else {
         ProviderReorderableList(
             providers = uiState.providers,
             onMove = onMove,
@@ -115,7 +101,8 @@ private fun ProviderReorderableList(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = Dimens.pageSideInset, vertical = Dimens.spacingL),
+        contentPadding = PaddingValues(start = Dimens.pageSideInset, end = Dimens.pageSideInset,
+            top = Dimens.spacingL, bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
         items(providers, key = { it.id }) { provider ->
@@ -205,14 +192,12 @@ private fun ProviderListContentPreview() {
                     Provider("4", "DeepSeek", ProviderType.OpenAI),
                 ),
             ),
-            frame = { actions, body -> SettingsPage(title = "提供商", onBack = {}, topBarActions = actions, contentScrollable = false) { body() } },
             onProviderClick = {},
             onMove = { _, _ -> },
             onDragFinished = {},
             onDeleteRequest = {},
             onDeleteConfirm = {},
             onDismissDelete = {},
-            onAddClick = {},
             onTemplatePick = {},
             onDismissTemplate = {},
         )

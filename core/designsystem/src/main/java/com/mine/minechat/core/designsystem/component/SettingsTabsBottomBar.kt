@@ -25,6 +25,7 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 @Composable
 internal fun BoxScope.TabsBottomBar(
     tabs: List<String>,
+    maxVisible: Int,
     selectedTab: Int,
     onTabSelect: (Int) -> Unit,
     leading: (@Composable () -> Unit)?,
@@ -54,11 +55,12 @@ internal fun BoxScope.TabsBottomBar(
         if (leading == null && trailing == null) {
             SegmentTabRow(
                 tabs = tabs,
+                maxVisible = maxVisible,
                 selected = selectedTab,
                 onSelect = onTabSelect,
                 position = position,
                 onPositionDrag = onPositionDrag,
-                    onPositionDragEnd = onPositionDragEnd,
+                onPositionDragEnd = onPositionDragEnd,
                 // 动态撑开：左右留 pageSideInset 屏幕边距，药丸撑满分段等分；浮于手势条上方
                 modifier = barPadding,
             )
@@ -72,6 +74,7 @@ internal fun BoxScope.TabsBottomBar(
                 leading?.invoke()
                 SegmentTabRow(
                     tabs = tabs,
+                    maxVisible = maxVisible,
                     selected = selectedTab,
                     onSelect = onTabSelect,
                     position = position,

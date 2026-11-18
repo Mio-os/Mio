@@ -3,12 +3,26 @@ package com.mine.minechat.navigation
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import com.mine.minechat.core.model.VoiceKind
+import com.mine.minechat.core.model.VoiceProfile
+import com.mine.minechat.feature.imagegen.AdvancedImageProfileEditScreen
+import com.mine.minechat.feature.imagegen.AdvancedImageProfilesScreen
+import com.mine.minechat.feature.imagegen.ImageProfileEditRoute
 import com.mine.minechat.feature.provider.ModelEditScreen
 import com.mine.minechat.feature.provider.ProviderDetailScreen
 import com.mine.minechat.feature.provider.ProviderScreen
+import com.mine.minechat.feature.provider.ProviderViewModel
 import com.mine.minechat.feature.provider.navigation.ModelEditRoute
 import com.mine.minechat.feature.provider.navigation.ProviderDetailRoute
 import com.mine.minechat.feature.provider.navigation.ProviderRoute
+import com.mine.minechat.feature.settings.ProviderHubScreen
+import com.mine.minechat.feature.settings.ProviderHubTab
+import com.mine.minechat.feature.voice.VoiceDetailScreen
+import com.mine.minechat.feature.voice.VoiceProfileDialogs
+import com.mine.minechat.feature.voice.VoiceScreen
+import com.mine.minechat.feature.voice.VoiceViewModel
+import com.mine.minechat.feature.voice.navigation.VoiceDetailRoute
+import org.koin.androidx.compose.koinViewModel
 
 // 提供商家族 entry 装配（列表 → 详情 → 模型编辑；自 SettingsNavEntries 拆出守 300 行硬门）。
 // 快照槽：列表/模型页点击先写值再 push，entry 读值送屏——转场首帧即终态（DetailSnapshotSlots）。
@@ -17,22 +31,39 @@ internal fun EntryProviderScope<NavKey>.providerEntries(
     slots: DetailSnapshotSlots,
 ) {
     entry<ProviderRoute> {
-        ProviderScreen(
-            frame = { actions, general ->
-                com.mine.minechat.feature.settings.ProviderHubScreen(
-                    onBack = { backStack.removeLastOrNull() }, generalActions = actions, general = general,
-                    images = { com.mine.minechat.feature.imagegen.AdvancedImageProfilesScreen(onEdit = { id -> backStack.add(com.mine.minechat.feature.imagegen.ImageProfileEditRoute(id)) }) },
-                    onVoice = { backStack.add(com.mine.minechat.feature.voice.navigation.VoiceRoute) },
-                )
-            },
-            onProviderClick = { provider ->
-                slots.provider.value = provider
-                backStack.add(ProviderDetailRoute(providerId = provider.id))
-            },
+        val providers = koinViewModel<ProviderViewModel>()
+        val voice = koinViewModel<VoiceViewModel>()
+        val openVoice: (VoiceProfile) -> Unit = { profile ->
+            slots.voiceProfile.value = profile
+            backStack.add(VoiceDetailRoute(profile.id))
+        }
+        ProviderHubScreen(
+            onBack = { backStack.removeLastOrNull() },
+            onAddGeneral = providers::onAddClick,
+            onAddImage = { backStack.add(ImageProfileEditRoute()) },
+            onAddVoice = voice::onCreateClick,
+        ) { tab ->
+            when (tab) {
+                ProviderHubTab.GENERAL -> ProviderScreen(providers) { provider ->
+                    slots.provider.value = provider
+                    backStack.add(ProviderDetailRoute(provider.id))
+                }
+                ProviderHubTab.IMAGE -> AdvancedImageProfilesScreen(onEdit = { backStack.add(ImageProfileEditRoute(it)) })
+                ProviderHubTab.ASR -> VoiceScreen(VoiceKind.ASR, openVoice, voice)
+                ProviderHubTab.TTS -> VoiceScreen(VoiceKind.TTS, openVoice, voice)
+            }
+        }
+        VoiceProfileDialogs(voice, openVoice)
+    }
+    entry<VoiceDetailRoute> { key ->
+        VoiceDetailScreen(
+            profileId = key.profileId,
+            fallback = slots.voiceProfile.value,
+            onBack = { backStack.removeLastOrNull() },
         )
     }
-    entry<com.mine.minechat.feature.imagegen.ImageProfileEditRoute> { key ->
-        com.mine.minechat.feature.imagegen.AdvancedImageProfileEditScreen(key.id, onBack = { backStack.removeLastOrNull() })
+    entry<ImageProfileEditRoute> { key ->
+        AdvancedImageProfileEditScreen(key.id, onBack = { backStack.removeLastOrNull() })
     }
     entry<ProviderDetailRoute> { key ->
         ProviderDetailScreen(

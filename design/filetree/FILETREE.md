@@ -37,7 +37,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── NavContentKeys.kt · chat↔home 转场键定义与载体分流（2026-10-23 自 AppNavHost 拆出守 300 硬门）：ChatContentKey/HomeContentKey = 空壳 NavEntry 借库自己的 contentKey 缺省表达式（公式再改自动跟走，2026-10-14 事故防复发）+ homePopTo 判定（命中 HomePop 镜像载体否则 Pop + 哨兵日志）
 │           │   ├── DetailSnapshotSlots.kt · 详情首帧快照，含图库和待发附件图片，以及自动化子页草稿引用。
 │           │   ├── DraftImageNavEntries.kt · 聊天附件预览路由、共享元素作用域与缩略图首帧快照。
-│           │   ├── ProviderNavEntries.kt · 提供商家族 entry 装配（列表 → 详情 → 模型编辑；自 SettingsNavEntries 拆出守 300 硬门，2026-11-10）：onProviderClick/onModelClick 带整对象、先写槽再 push，entry 读槽送 fallback（首帧即终态）
+│           │   ├── ProviderNavEntries.kt · 单层提供商页签与通用、图片和语音详情的导航装配。
 │           │   ├── ToolsNavEntries.kt · 装配工具集合、详情、MCP 和插件导航，分派 Hanime、Mobile Use 与 Vercel 的设置入口。
 │           │   ├── HomeZoom.kt        · **Container Transform 同款**（2026-10-23 拍板，参照 AOSP TransitionAnimator/MDC MaterialContainerTransform，库拉于 D:\Mine）：pageVisibility（nav3 子转场，预测返回 seek 跟手）→ homeVisibility(zoomPair) + chatVisibility（时长反向）；**HomeZoomPane = morph 形状层**（bounds 自胶囊矩形〔含全圆角〕逐帧 lerp 至全屏、圆角归零——点的胶囊即动画第一帧；视窗式 clipPath 内容 + 形状内铺 surfaceContainerLow 底；Path 成员 rewind 复用）+ **ChatZoomPane = 交叉淡化旧侧**（跌破 0.4 全透明，纯 alpha RenderThread）+ TransitionInputBlocker；⚠ zoomPair 只能外部入参（nav3 拿不到转场目标态）
 │           │   ├── NavForegroundDecorator.kt · 栈顶门控 entry decorator（手势被吞根治层，2026-10-16）：逐 entry（含转场期间的旧页）provide LocalNavForeground（本页 key == 回退栈顶）；判定读 entries 发生在组合内 → 栈一变同帧重组、门控即时切换；实现模式对齐 nav3 官方 BackStackAwareLifecycleNavEntryDecorator（那件降 lifecycle，本件只发信号不动 lifecycle，影响面收窄到返回手势）
@@ -497,7 +497,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
 │   │   ├── src/main/
 │   │       ├── java/com/mine/minechat/feature/settings/
-│   │       │   ├── ProviderHubScreen.kt · 通用模型、独立图片配置与语音设置的外层页签。
+│   │       │   ├── ProviderHubScreen.kt · 提供商四个同级页签、三项滑动窗口及按当前页签分派的右上新建按钮。
 │   │       │   ├── SettingsUiState.kt · 设置 UI 状态，含主题、字体、渲染、消息及交互偏好。
 │   │       │   ├── SettingsViewModel.kt · 设置状态、全局选项、主题列表选择与删除、字体组管理。
 │   │       │   ├── R2MediaSettings.kt · 用公共单行输入框配置直连桶和 S3 凭据。
@@ -557,6 +557,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │   │       └── java/com/mine/minechat/feature/settings/
 │   │           ├── ChatRenderPreferencesLayoutTest.kt · 本地 Compose 验证聊天渲染设置的开关集合。
+│   │           ├── ProviderHubTabTest.kt · 校验四页顺序、三项窗口上限及逐页新建目标。
 │   │           ├── SettingsViewModelTest.kt · 设置模型的主题删除、选中与字体组管理。
 │   │           ├── SettingsThemeCreateScreenLayoutTest.kt · 一、二、三色创建表单布局冒烟。
 │   │           ├── SettingsThemeConfigScreenLayoutTest.kt · 主题配置布局、配色快照、选中尺寸及单项删除菜单。
@@ -569,7 +570,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── build.gradle.kts · Android 配置模块装配。
 │   │   ├── src/main/AndroidManifest.xml · 模块清单。
 │   │   └── src/main/java/com/mine/minechat/feature/imagegen/
-│   │       ├── AdvancedImageProfilesScreen.kt · 独立列表和新建入口。
+│   │       ├── AdvancedImageProfilesScreen.kt · 仅展示独立高级图片配置的列表、空态与条目编辑入口。
 │   │       ├── AdvancedImageProfileEditScreen.kt · 连接、模型标识、宽高比和样品测试入口。
 │   │       └── AdvancedImageProfilesViewModel.kt · 配置 CRUD、连接筛选及临时测试。
 │   ├── creation/                    · 独立创作，不创建聊天
@@ -587,7 +588,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ProviderUiState.kt · 提供商列表、模板选择与删除确认状态
 │   │       │   ├── ProviderViewModel.kt · 提供商列表 VM，管理排序与删除，点模板按默认配置落库，成功后发布待打开详情
 │   │       │   ├── ProviderTemplate.kt · 官方渠道与通用 API 格式模板定义，集中配置名称、地址和图标
-│   │       │   ├── ProviderScreen.kt · 提供商列表页薄壳（VM 注入 + 收集 uiState；骨架见 component/ProviderListContent）
+│   │       │   ├── ProviderScreen.kt · 通用模型页签薄壳，收集状态并打开提供商详情。
 │   │       │   ├── ProviderDetailUiState.kt · 提供商详情状态（格式/名称/APIKey + savedName 已存名快照（顶栏标题绑此，保存成功才回写；2026-10-22 不再画 logo）+ **单份**地址&路径 + enabled + thinkingPassback（思考回传开关，2026-11-10 默认开）+ 归属模型 + 自动获取目录 + 保存校验错误标 + testing 连接测试中）
 │   │       │   ├── ProviderDetailViewModel.kt · 提供商详情的连接草稿、模型列表和连接测试结果呈现。
 │   │       │   ├── ProviderDetailScreen.kt · 配置与模型页签，接线保存、测试与添加，进入模型页时获取目录
@@ -595,7 +596,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ModelEditViewModel.kt · 模型新增/编辑 VM（新增空草稿戳 providerId；编辑按 id 回填、已删置 missing 不回落新建；**类型候选按提供商种类给，保存前再做种类守卫**；新增 ID→显示名镜像/人工改名脱钩；**模型级思考归一（等于协议默认存 null）**；脏判定 + 显式保存 upsert + events 回执）
 │   │       │   ├── ModelEditScreen.kt · 模型编辑子页薄壳（**SettingsTabsPage 两页签「基本配置 / 思考字段」** + 顶栏保存 + 返回脏确认 + missing 回退；create/edit 同页，modelId 为空=新增）
 │   │       │   ├── component/      · 提供商私有子组件（列表骨架/详情页骨架/配置/模型 + 弹窗）
-│   │       │   │   ├── ProviderListContent.kt · 列表页无状态骨架（SettingsPage 骨架 contentScrollable=false——列表体自持 LazyColumn fillMaxSize，页边距/底距归骨架；右上新建 / 公共 EntityCard 纵列表 + 整卡长按拖拽排序（reorderable + 拖拽缩放 0.95）+ 行尾三点弹层入口 / 三点动作弹层·新建·公共 ConfirmDeleteDialog 挂载；副标题=格式名·已禁用文字表达，禁用不整卡着色）；主件只留菜单目标态，拖拽机器整台下沉 ProviderReorderableList
+│   │       │   │   ├── ProviderListContent.kt · 通用模型提供商列表与空态；拖拽排序、菜单和模板弹层归本页，顶栏归提供商宿主。
 │   │       │   │   ├── ProviderDetailContent.kt · 公共设置页骨架，测试按钮锚定公共模型选择器，列表限当前提供商的已挂载聊天模型
 │   │       │   │   ├── ProviderDialogs.kt · 提供商格式显示名和删除动作菜单
 │   │       │   │   ├── ProviderTemplateSheet.kt · 底部模板列表，显示名称和端点路径，点选直接创建并进入配置
@@ -913,7 +914,7 @@ MineChat/  (D:\Mine\MineChat)
 │           └── java/com/mine/minechat/feature/userprofile/
 │               └── UserProfileViewModelTest.kt · 资料页 VM 单测 6 例：快照同步镜像预填首帧（loaded=false 首帧窗口经冷 SharedFlow 模拟 DataStore 首读延迟）/ 首个权威发射灌满纠偏 / loaded 后回流只刷头像不冲草稿 / saveIfDirty 未脏零写 / 空名回退「Mine」/ trim 落盘
 │   ├── knowledge/                   · 知识库（RAG 形态 A 管理两页：多库 CRUD + txt/md 导入索引 + 检索配置五项；入口 = 设置页「功能配置」MCP 下方，namespace com.mine.minechat.feature.knowledge）
-│   ├── flow/                        · 流程图（#65 资产管理：**画布主编辑器**〔M4 提前转正〕+ 列表页；入口 = 设置页「功能配置」语音下方；执行引擎 = M1 不在本模块；namespace com.mine.minechat.feature.flow）
+│   ├── flow/                        · 流程图资产列表与画布主编辑器；入口在设置页功能配置。
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem；knowledge 同款模板）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
 │       ├── src/main/
@@ -1157,7 +1158,7 @@ MineChat/  (D:\Mine\MineChat)
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │           └── java/com/mine/minechat/feature/globalconfig/
 │               └── GlobalConfigViewModelTest.kt · VM 契约 6 例：注入方式不碰其余键 / **压缩方式枚举与触发保留三键**（2026-10-27 改版：切自动落默认档 75、切手动归零、各键单写、再次切自动回落默认档）/ 世界书与正则单绑定与长按解绑（开关两列不碰）/ 全局默认聊天模型单键独立（2026-10-27 新键）/ 同值重拨零落库（采样例已随键退役 #70 D11）
-│   └── voice/                      · 语音服务（云端 TTS / ASR 接入配置页；入口 = 设置›功能配置›语音；本地 ASR 日后作为同一页的另一种服务来源接入，不另开页；namespace com.mine.minechat.feature.voice；方案 → design/功能/语音服务/方案.md）
+│   └── voice/                      · 云端 ASR、TTS 配置；对应提供商两个同级页签及各自的配置详情。
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + serialization 插件〔@Serializable 路由〕）
 │       ├── AndroidManifest.xml     · 模块清单（空壳；不申请任何权限——录音权限与前台服务类型随录音功能落地时才加）
 │       ├── src/main/
@@ -1165,16 +1166,15 @@ MineChat/  (D:\Mine\MineChat)
 │       │   │   ├── VoiceUiState.kt · TTS / ASR 列表、模板弹层与删除确认状态，详情状态持有配置草稿
 │       │   │   ├── VoiceViewModel.kt · 语音列表 VM。按方向预填模板名、地址、路径和模型，管理启用与删除。
 │       │   │   ├── VoiceDetailViewModel.kt · 单条语音配置的详情 VM。编辑即保存，包括协议支持的 TTS 播放方式。
-│       │   │   ├── VoiceScreen.kt · 语音列表薄壳，收集状态，挂载模板与删除弹层并消费待打开详情
+│       │   │   ├── VoiceScreen.kt · 按 VoiceKind 接入单向列表；宿主只挂一份模板、删除弹层和新建后的导航。
 │       │   │   ├── VoiceDetailScreen.kt · 按 profileId 载入语音配置并转发字段编辑与播放方式选择。
-│       │   │   ├── component/VoiceContent.kt · 列表页内容（`SettingsTabsPage` 双页签〔语音合成/语音识别〕+ 右上「+」按当前页签方向新建 + `EntityCard` 列表（副标题 = 模型 · 无密钥? · 音色? · **使用中?**〔enabled 时追加〕）+ 三点菜单（**启用开关在前**——菜单项显示目标状态：未启用 ⇒「启用」/ 启用中 ⇒「未启用」；删除断后）+ `EmptyStateHint` 空态；列表自持 `verticalScroll`——**页签骨架不提供滚动**；页签形态恒为 Pager〔2026-10-31 统一，无开关〕；`bottomBarLeading/Trailing` 传空 lambda 留两侧圆位）
+│       │   │   ├── component/VoiceContent.kt · 单个语音方向的 EntityCard 列表、空态与启用/删除菜单，不含页签导航。
 │       │   │   ├── component/VoiceDetailContent.kt · 语音配置表单，按协议显示连接、模型、音色、格式与播放方式。
 │       │   │   ├── component/TtsPlaybackModeField.kt · 选择整段合成或流式播放。
 │       │   │   ├── component/VoiceDeleteDialog.kt · 删除确认弹窗，复用公共 ConfirmDeleteDialog
 │       │   │   ├── component/VoiceProtocolSheet.kt · 可滚动的语音模板底部列表，显示该方向支持的协议及默认路径。
 │       │   │   ├── component/VoiceFormats.kt · 常见音频容器格式序列（mp3/wav/opus/aac/flac/pcm，顺序 = 推荐度；详情页「点一行循环切换」取它）
-│       │   │   ├── component/VoiceTargetForTab.kt · 页签字号 → `VoiceKind` 映射（内容按 `animatedTab` 取各自列表）
-│       │   │   ├── navigation/VoiceRoute.kt · `VoiceRoute`（列表·data object）+ `VoiceDetailRoute(profileId)`（单条配置页）
+│       │   │   ├── navigation/VoiceDetailRoute.kt · ASR 或 TTS 单条配置的详情路由。
 │       │   │   └── di/VoiceModule.kt · voiceModule：viewModelOf(VoiceViewModel / VoiceDetailViewModel)
 │       │   ├── res/values/strings.xml · 语音文案（voice_*：列表/两页签/新建云配置/详情各字段/TTS 专属/删除确认）
 │       │   └── src/test/java/com/mine/minechat/feature/voice/
@@ -2583,9 +2583,9 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── Vibration.kt        · 震动反馈工具
 │           │   │   ├── SettingsPage.kt     · 设置页容器（整页单滚动骨架；imePadding 内置；**无 snackbarHost 槽**——2026-10-26 提示条全局单宿主化，宿主 = app 根层 AppSnackbarRoot，页面 `rememberAppSnackbarState().show(...)` 即可；contentScrollable=false 退出滚动模式——内容 Column 高度有界，空态双轴居中 / 自持 LazyColumn 页用，nestedScroll 折叠联动恒在骨架不受影响；**collapsible 参数（2026-11-14 加，默认 true）**：false 换 M3 pinnedScrollBehavior（顶栏恒定居顶、不参与滚动）——编辑器等「边滚边保存、按钮不能跑」的页面用，默认档零影响）
 │           │   │   ├── EmptyStateHint.kt   · 列表空态提示（全项目唯一标准，两档规范见 design/claude/ui-rules.md §3.8：bodyMedium 灰字（textColors.secondary）水平居中；整页列表空态双轴居中——调用方传 fillMaxSize + 骨架 contentScrollable 随列表空否 / 页内区块 in-flow 档只传 padding；不自带 fillMaxSize，高度语境归调用方；私有 CenteredHint/CenteredEmptyHint/RegexEmptyHint 变体已铲）
-│           │   │   ├── SettingsTabsPage.kt · 页签式设置/编辑页统一骨架（折叠顶栏 + **悬浮底部页签条** + 页签内滚；tabs/selectedTab/onTabSelect 为骨架参数；**content 槽 = `ColumnScope.(Int) -> Unit`**〔2026-10-23：入参 = 该份内容对应的页签字号，动画离场副本拿旧值/进场副本拿新值〕；**悬浮覆盖型**——content 全高 fillMaxSize，SegmentTabRow 药丸**动态撑开**浮于内容之上（左右 pageSideInset 边距内 fillMaxWidth、分段 weight 等分、底边距 segmentTabBottomMargin 28dp〔人因学定型〕，BottomCenter overlay + 投影），**内容从条底下穿过**；**宿主滚动容器 bottom 避让规约 = Dimens.segmentTabClearance（108dp）**，世界书悬浮「添加条目」按钮仍用 fabClearance=88 两 token 分工；键盘沉降〔IME inset 快照态驱动 AnimatedVisibility〕+ 手势条避让骨架统一给；**骨架无左右框（2026-11-13 拆 `horizontalPadding`）**：content 左右全出血，水平边距一律由页面自管（滚动容器外侧静态收 `pageSideInset`，全出血内容如流程图画布不补；聚合页对与独立页共用的列表体外层统一收口、防与 SettingsPage 的框叠双层）——详版 → ui-rules.md「骨架无左右框」；tabs=null 单页形态=世界书详情；imePadding 骨架统一消费——硬约束，CursorFollowTextField 顶起协议的物理前提；记忆（全局/助手）/预设详情/预设条目编辑/世界书详情/世界书条目编辑/知识库详情/工作环境详情/助手思考/提供商详情共用；**无 snackbarHost 槽**（2026-10-26 全局单宿主化，宿主 = app 根层 AppSnackbarRoot）；**2026-10-22 起可选 `bottomBarLeading`/`bottomBarTrailing` 槽**：非空时药丸收窄为 weight、两侧各一枚 44dp 动作圆；**2026-10-31 统一：页签形态恒为翻页器（`swipeable` 与 `contentTransition` 两参数已删、AnimatedContent 分支退役）**——HorizontalPager 横拖跟手/物理吸附、点药丸 = 同一位置被动画送过去、**视口高度恒定**、每页各自独立竖滚；骨架持 `pagerState`（`currentPage+offsetFraction` 经 `derivedStateOf` → `State<Float>` 下传）；气泡横拖由骨架的 `draggable` 回调承担（`Δposition = Δx ÷ 格距`、向右=前进；宿主按页宽换算成 pager 像素写位置、松手 `animateScrollToPage` 吸附；内容 1:1 跟随）；selectedTab 仍是**语义**事实源，**回写只认手势造成的落定**（`SwipeTabSync`）；beyondViewportPageCount=1 预组合相邻页；**手势闸 = 运行时规则**：键盘在场（IME>0）自动关横拖（`userScrollEnabled=false` + 药丸拖动同闸），框内竖滚让位，**无页级台账**）
+│           │   │   ├── SettingsTabsPage.kt · 设置页签骨架：折叠顶栏、固定视口翻页器与悬浮分段底栏，可设置最大可见项数（默认三项）。
 │           │   │   ├── SettingsTabsPager.kt · 翻页器形态的页签内容分发 + **同步闸 `SwipeTabSync`**（2026-10-27 自骨架文件拆出独立成件守 300 行硬门）：`pagerState` 由骨架持有（= 唯一位置，内容与药丸同读）——本件只做三件事：① 药丸点击（selectedTab 先变）→ animateScrollToPage（先在正位〔currentPage==目标 且 偏移<ε〕则跳过，避免零距离动画白翻滚动状态）；② 拖拽起止〔pagerState.interactionSource 的 Stop/Cancel；气泡拖动经骨架自有 interactionSource 同样记进闸〕→ onDragEnd；③ 落定 consume 掉才回写 selectedTab，药丸点击 invalidate 作废悬挂标记（防 animateScrollToPage 被后一击取消时 isScrollInProgress 回落 + settledPage 抖动的**过路落定**反转点击意图 ⇒ 连点药丸反向弹/页面被拽回）；回写读 rememberUpdatedState；**2026-10-31 起本闸只管语义态、不参与任何动画**（`onProgress` 进度外抛与 `dragging`/`hasPendingDrag` 已删）；契约单测 = SwipeTabSyncTest
-│           │   │   ├── SettingsTabsBottomBar.kt · SettingsTabsPage 的悬浮底部页签条实现体（2026-10-27 自骨架文件拆出独立成件守单文件 300 行硬门，行为逐字不变：SegmentTabRow 药丸 BottomCenter overlay wrap 居中 + nav bar 避让 + 28dp 底距；两侧动作圆时变〔圆·药丸(weight)·圆〕一行；键盘沉降 = IME inset 快照态驱动 AnimatedVisibility——弹出即沉降隐藏、收起浮回；2026-10-31 起透传 `position: State<Float>?`（唯一位置）+ `onPositionDrag` / `onPositionDragEnd`（气泡横拖：拖滑块语义，向右=前进）——本件零状态，只排布与透传）
+│           │   │   ├── SettingsTabsBottomBar.kt · 底部悬浮分段条布局；透传最大可见项数、位置与拖动，两侧可放操作按钮。
 │           │   │   ├── SettingsLayout.kt   · 设置布局（SettingsCollapsingTopBar + rememberSettingsTopAppBarState）；**collapsible 参数（2026-11-14 加，默认 true）**：false = M3 pinned 语义，大标题区整块不组合、标题常驻返回栏且不渐显——供编辑器这类「边滚边操作、按钮位置不能跑」的页面用
 │           │   │   ├── SegmentTabRow.kt    · 分段页签条（**动态撑开的悬浮药丸**：父给宽度上限内 fillMaxWidth 撑满〔左右屏幕边距归宿主〕；段高 36/容器 44dp 药丸〔corner 22/18 全圆〕+ 投影 3dp + LocalMinimumInteractiveComponentEnforcement=false 关 M3 48dp 触达虚胖；**滑动窗口**〔maxVisible 默认 3：同屏最多 3 段；**窗口起点 = `segmentWindowStartContinuous`（连续量，跟着位置线性走）**，选中停中格、靠边夹紧；段宽等分 ⇒ 平移 = 起点×等距格；标签层自持 Layout 用无界约束测整条（防父 Box 居中导致整体偏移）、格子 requiredWidth 防逐段压缩；不足一窗时与「全部铺开」逐像素一致；可点范围按窗口四舍五入；整条位移随窗口连续量、**无补间**〕；**唯一位置 + elastic 拉伸**（2026-10-31 定稿；旧「整数窗口 + 260ms 补间」「速度形变」「双 spring」全删）〔`position: State<Float>?` = 外部唯一位置（翻页器给 `currentPage+offsetFraction`，药丸**不自持位置**）；null 时组件自持一个位置弹簧（纯点击宿主用）；指示器 = `SegmentTabMath.indicatorSpan`：以线性位置为中心**对称张开**，张开量 `δ(u) = decelerate(u) − u`（中途峰值 一格+41% 格距、到站收回整格），方向 `[-1,1]` 连续混合（`rememberTabDirection`）⇒ 换向不跳；`onPositionDrag` / `onPositionDragEnd` = 位置第二写入口（`Modifier.draggable`：手指位移 ÷ 格距 = 位置增量，**拖滑块语义、向右=前进**，松手 `SegmentTabMath.settlePage` 吸附；null = 不接手势）；文字色单路连续插值；指示器层在下、透明段文字在上、点击无涟漪〕；页签页唯一标准——SettingsTabsPage / 记忆 sheet / 工具详情页脚；与 SegmentedChoiceRow 的 M3 分段按钮是两个家族）
 │           │   │   ├── SegmentTabWindow.kt · 分段页签条**滑动窗口数学**（纯函数，JVM 可测）：segmentVisibleCount = min(总段数, maxVisible)；segmentWindowStart = clamp(selected − (visible−1)/2, 0, count − visible) —— 选中项停中格、靠边夹紧；偶数档取偏左；**2026-10-31 补 `segmentWindowStartContinuous(position, count, visible)`**——同规则连续版，窗口随位置线性移动（废除「整数窗口 + 260ms 补间」：现在字条与指示器同一时钟）
