@@ -1788,7 +1788,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── SessionLifecycle.kt · 会话树停机与删除清理。
 │   │   │   └── WorkspaceBindingService.kt · 工作目录校验和工作区绑定切换。
 │   │   └── src/test/java/com/mine/minechat/core/runtime/
-│   │       └── AgentRuntimeFactoryTest.kt · 生产工厂无头集成测试。
+│   │       └── AgentRuntimeFactoryTest.kt · 生产工厂无头集成测试，覆盖 FLOW 节点与子任务的预设继承及回复落库。
 │   ├── database/                   · Room 持久化（Android library · 依赖 Room + ksp）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（**无 androidTest / 不导出 schema**；无迁移链与 `schemas/`，清库重建是唯一升级路径）
 │   │   ├── src/test/java/com/mine/minechat/core/database/DaoBehaviorTest.kt · 消息树真库测试（7 例：pinned/updatedAt 排序、删会话级联、父删级联子树、版本选中切换、时间序、part_index 序、改名置顶）

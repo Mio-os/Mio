@@ -5,6 +5,7 @@ import com.mine.minechat.core.agent.orchestrate.SessionTaskResolverImpl
 import com.mine.minechat.core.domain.automation.RoundAutomation
 import com.mine.minechat.core.domain.greeting.GreetingSeeder
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
+import com.mine.minechat.core.domain.prompt.preset.DefaultPresetFactory
 import com.mine.minechat.core.domain.repository.FlowExecutionRepository
 import com.mine.minechat.core.domain.session.*
 import com.mine.minechat.core.domain.task.ContextCompressor
@@ -68,6 +69,41 @@ class AgentRuntimeFactoryTest {
         assertEquals(FlowExecutionStatus.SUCCEEDED, f.flowRows.getValue(id).status)
         assertEquals(FlowExecutionStatus.SUCCEEDED, f.flowTasks.getValue("$id/n/main").status)
         assertEquals(parts("flow result"), f.queries.timeline("s").single { it.id == run.resultMessageId }.parts)
+    }
+
+    @Test
+    fun `headless FLOW uses the session preset after the node and information task bindings are cleared`() = runTest {
+        val marker = "Session preset instruction"
+        val minimal = DefaultPresetFactory.createMinimal()
+        val sessionPreset = minimal.copy(id = "session-preset", entries = minimal.entries.map {
+            if (it.identifier == "main") it.copy(content = marker) else it
+        })
+        val f = Fixture(backgroundScope, answers(
+            "info before", "control before", "reply before", "info after", "control after", "reply after",
+        ), sessionPreset)
+        val session = f.sessions.rows.getValue("s")
+        f.sessions.rows["s"] = session.copy(config = SessionConfig(
+            chatModelId = "m", presetId = sessionPreset.id, runMode = RunMode.FLOW, flowId = "g",
+        ))
+        val task = FlowInfoTask("info", "Extract", presetId = BUILTIN_PRESET_ID, instruction = "Extract a fact")
+        val control = task.copy(id = "control", name = "Control")
+        val node = f.graph.nodes.single().copy(
+            presetId = BUILTIN_PRESET_ID, parallelTasks = listOf(task, control), parallelism = 1,
+        )
+        f.graph = f.graph.copy(nodes = listOf(node))
+        val explicit = f.commands.submitExternal("s", parts("before clearing"))
+        assertEquals(AgentRunView.State.COMPLETED, f.queries.awaitRun(explicit)?.state, failures::toString)
+
+        val clearedNode = node.copy(presetId = "", parallelTasks = listOf(task.copy(presetId = ""), control))
+        f.graph = f.graph.copy(nodes = listOf(clearedNode))
+        val cleared = f.commands.submitExternal("s", parts("after clearing"))
+        val run = requireNotNull(f.queries.awaitRun(cleared))
+        assertEquals(AgentRunView.State.COMPLETED, run.state, failures::toString)
+        assertEquals(listOf(false, false, false, true, false, true), f.stream.requests.map { request ->
+            request.messages.any { message -> message.role == "system" && marker in message.texts }
+        })
+        assertEquals("info after", f.flowTasks.getValue("$cleared/n/info").output)
+        assertEquals(parts("reply after"), f.queries.timeline("s").single { it.id == run.resultMessageId }.parts)
     }
 
     @Test
@@ -156,7 +192,11 @@ class AgentRuntimeFactoryTest {
         assertThrows(IllegalStateException::class.java) { client.answer("q", "stale") }
     }
 
-    private class Fixture(scope: CoroutineScope, scripts: List<List<ChatStreamEvent>>) {
+    private class Fixture(
+        scope: CoroutineScope,
+        scripts: List<List<ChatStreamEvent>>,
+        sessionPreset: TavernPreset? = null,
+    ) {
         val sessions = FakeSessions().apply { rows["s"] = ChatSession("s", "Test", "a", modelId = "m") }
         private val assistants = FakeAssistants().apply { rows["a"] = Assistant("a", "Test", "", "m") }
         val models = FakeModels().apply { rows["m"] = ModelInfo(id = "m", wireId = "test", name = "Test", providerId = "p") }
@@ -168,13 +208,13 @@ class AgentRuntimeFactoryTest {
         val flowTasks = mutableMapOf<String, FlowTaskExecution>()
         var loads = 0
         var task: AutomationTask? = null
-        private val preset = FakePresets()
+        private val preset = FakePresets(sessionPreset)
         private val settings = FakeSettings()
         private val budget = port<ContextBudget> { _, _ -> BudgetOutcome.Skipped(null) }
         private val resolver = SessionTaskResolverImpl(sessions, assistants)
         private val timeline = RuntimeTimeline()
         private val assembler = ChatPromptAssembler(preset, FakeWorldBooks(), FakeRegexes(), settings, models)
-        private val graph = FlowGraph(id = "g", name = "Test", nodes = listOf(FlowNode(id = "n", name = "Node")),
+        var graph = FlowGraph(id = "g", name = "Test", nodes = listOf(FlowNode(id = "n", name = "Node")),
             edges = listOf(FlowEdge(FLOW_START, "n"), FlowEdge("n", FLOW_END)))
         private val executions = object : FlowExecutionRepository by port<FlowExecutionRepository>() {
             override fun observe(sessionId: String) = flowOf(flowRows.values.toList())
