@@ -942,6 +942,7 @@ MineChat/  (D:\Mine\MineChat)
 │           └── res/values/strings.xml · 流程图列表、编辑、端口与节点配置文案。
 │       ├── src/test/              · 本地几何和 Compose 交互测试
 │           └── java/com/mine/minechat/feature/flow/component/
+│               ├── FlowCanvasJitterTest.kt · 校验节点水平微移时的标签、反向走廊与无连线卡片几何稳定性。
 │               ├── FlowEdgeRoutingTest.kt · 校验正向路径中点、右侧绕行和实际卡片尺寸。
 │               └── FlowCanvasPortsTest.kt · 本地 Compose 验证端口命中、连续点按、拖线吸附、取消与缩放。
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem；SAF 导入走传递 activity-compose，同 assistant 先例；JVM 单测 jupiter 三件套——边路由几何测试，2026-11-13）
