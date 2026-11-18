@@ -24,7 +24,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 @Composable
 fun <T> SegmentedChoiceRow(
     options: List<T>,
-    selected: T,
+    selected: T?,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     label: @Composable (T) -> String,

@@ -14,9 +14,7 @@ import com.mine.minechat.core.designsystem.component.AppPopover
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.ModelCapsule
 import com.mine.minechat.core.designsystem.component.ModelSelectMenu
-import com.mine.minechat.core.designsystem.component.OptionPickerItem
 import com.mine.minechat.core.designsystem.component.SegmentedChoiceRow
-import com.mine.minechat.core.designsystem.component.SingleOptionPickerDialog
 import com.mine.minechat.core.designsystem.component.WideCapsule
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
@@ -34,10 +32,14 @@ internal fun ExecutionSection(
     onPosition: (AutomationPosition) -> Unit,
     onReturn: (Boolean) -> Unit,
 ) {
-    var choosing by remember { mutableStateOf(false) }
     CardGroup(title = { Text(stringResource(R.string.automation_execution_label)) }) {
-        item(onClick = { choosing = true }, headlineContent = {
-            Text(if (executionSelected) executionLabel(task.execution) else stringResource(R.string.automation_none_selected))
+        item(headlineContent = {
+            SegmentedChoiceRow(
+                options = listOf(ExecutionKind.CHILD, ExecutionKind.DELIVER, ExecutionKind.INJECT),
+                selected = task.execution.takeIf { executionSelected },
+                onSelect = onPick,
+                label = { executionLabel(it) },
+            )
         })
         if (executionSelected && task.execution != ExecutionKind.DELIVER && task.triggers.any { it is AutomationTrigger.Rounds }) {
             item(headlineContent = {
@@ -63,14 +65,6 @@ internal fun ExecutionSection(
             })
         }
     }
-    if (choosing) SingleOptionPickerDialog(
-        title = stringResource(R.string.automation_execution_label),
-        options = listOf(ExecutionKind.CHILD, ExecutionKind.DELIVER, ExecutionKind.INJECT)
-            .map { OptionPickerItem(it.name, executionLabel(it)) },
-        selectedId = task.execution.name.takeIf { executionSelected },
-        onSelect = { onPick(ExecutionKind.valueOf(it)) },
-        onDismiss = { choosing = false },
-    )
 }
 
 // 模型、资源绑定与工具组共用一个配置分区。

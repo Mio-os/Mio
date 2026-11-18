@@ -1106,7 +1106,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── AutomationTriggerDialogs.kt · 触发参数弹窗，分派指定日期、间隔、重复日程、CRON 与轮次编辑。
 │           │   ├── AutomationCronPreview.kt · CRON 参数弹层与下次计划时间展示。
 │           │   ├── AutomationSummary.kt · 人读摘要（executionLabel 两型 / scopeLabel / taskSummary「类型 · 范围 · 触发」——列表与详情底部共用）
-│           │   ├── AutomationConfigSections.kt · 公共表单的执行类型和模型、绑定、工具配置。
+│           │   ├── AutomationConfigSections.kt · 公共表单的执行类型、位置和回传分段单选，以及模型、绑定、工具配置。
 │           │   ├── AutomationToolsScreen.kt · **2026-11-10 新** 任务工具页（详情「配置 → 工具」→ 本页）：正文经 `sections` slot 注入（app 薄壳喂 feature:tools TaskToolsBody——禁止 feature 互依赖）；开关写 task.toolGroups
 │           │   ├── AutomationDraftToolsScreen.kt · 新建任务草稿的工具选择页。
 │           │   ├── AutomationTaskEditor.kt · 通过公共表单新建任务，绑定与工具子页共享表单草稿。
@@ -2509,7 +2509,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── SegmentTabAction.kt · 底部药丸两侧动作圆（2026-10-22）：44dp 圆 + surfaceContainerHigh + 3dp 投影；圆内 20dp 图标或转圈（loading）；enabled=false 降透明度；图标钮必带 contentDescription；转圈⇄图标交接走 Crossfade 200ms 交叉渐变（首次组合不补间 ⇒ 开页不闪）；`badgeCount > 0` 时图标右上角叠**无气泡裸数字**（共享件 `CornerCountBadge`：8sp 中心偏移骑缺口、不参与测量，色 = enabled secondary / 否则 disabled）；提供商详情与记忆页共用
 │           │   │   ├── CornerCountBadge.kt · 图标右上角裸数字角标（两次法则上提，SegmentTabAction 获取模型 + 聊天后台中心共用）：`BoxScope` 扩展、8sp Medium、中心偏移 6.5dp 外溢画不参与测量不撑盒、count ≤ 0 不显示、无气泡无底（不套 M3 Badge 容器）
 │           │   │   ├── SectionLabel.kt     · 列表分区组头（titleSmall 主色小标题；预设条目页「已挂载/未挂载」+ 世界书详情「条目」共用；零字符串资源）
-│           │   │   ├── SegmentedChoiceRow.kt · M3 分段按钮选择行（单选 SegmentedChoiceRow + 多选 SegmentedMultiChoiceRow，泛型 options/label；选中无打勾仅高亮；提供商类型/MCP 传输/模型类型·模态·能力/主题色彩模式/配色方案 9 处手写副本收编）
+│           │   │   ├── SegmentedChoiceRow.kt · M3 分段式单选和多选行，单选支持初始未选，选中项高亮显示。
 │           │   │   ├── HollowThumbSlider.kt · 空心环滑块滑条（连续滑条唯一标准：知识库 topK/阈值 + 助手背景不透明度共用）：M3 Slider 只留拖动/吸附/无障碍，视觉全交 HollowSliderTrack 自绘；滑块槽用 2×环宽隐形占位撑出（M3 触摸映射与自绘几何同源）；封装 alpha28 SliderState 重载的 thumb/track 成对插槽，调用方只传 rememberSliderState 的 state；**内部负责写回 `state.value`**（M3 state 重载给了 onValueChange 就不自写 ⇒ 不回写则环不动）
 │           │   │   ├── HollowSliderTrack.kt · 空心环轨道层（**全项目滑条唯一轨道实现**，连续 + 离散档位共用）：一笔画完轨道条/环脚印圆缺口/可选档位圆点/空心环；几何唯一口径 = 环心行程取轨道槽整宽（与手指一一对应）、轨道条向槽两侧各外扩一个环外半径 ⇒ 视觉轨道宽 = 滑条宽 − 环外径、环心距轨道两端恒一个环外半径（两端环外缘贴轨道端、整颗环在轨道内）；缺口 = 环外圆本身（与轨道条 PathOperation.Difference，切缝取环心落在挖孔内不可见）⇒ 填充与未活动色贴环外弧相切、环上下不留月牙；圆角端帽与环外圆内切被挖掉 ⇒ 环像塞子收住轨道端；levelCount ≥ 2 才画 6dp 等距档位圆点（左半 activeTickColor / 右半 inactiveTickColor，选中那颗被环心实心点盖住）；draw 阶段读 state 只重绘不重组；另导出 drawHollowRing（18dp/3dp 描边/9dp 实心点）+ hollowTrackCenterX（档位标签落点，与环心同源）+ HollowThumbSize（internal，落点与留白基准）、HollowTrackHeight=16dp（与 M3 SliderTokens 同高）
 │           │   │   ├── ThinkingLevelSlider.kt · 思考档位滑条（模型编辑页「思考字段」使用）：Slider 离散吸附 steps=档数−2（M3 只留拖动/吸附/无障碍）+ 公共 HollowSliderTrack 轨道层（levelCount = 档数 ⇒ 档位圆点等距等大、选中那颗被环心实心点盖住，轨道与连续滑条同一套口径）+ 档位名标签行（每格 weight 等宽保整格点按跳档、格内文字按 hollowTrackCenterX 同一落点像素级平移对齐环心、激活 primary 加粗、空名显「—」；档位 <2 不渲染）；零字符串资源、档名全参数传入；alpha28 插槽只挂 SliderState 重载——rememberSliderState 位置传参 + LaunchedEffect 外部档位回同步
