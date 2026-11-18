@@ -35,7 +35,9 @@ private fun ProfileList(rows: List<AdvancedImageProfile>?, onEdit: (String) -> U
         modifier = Modifier.fillMaxSize(),
     ) {
         items(rows, key = { it.id }) { profile ->
-            EntityCard(title = profile.name, subtitle = "Gemini · ${profile.wireId} · ${profile.aspectRatio}",
+            val subtitle = if (profile.baseUrl.isBlank()) "待填写独立 API 地址和 API Key"
+                else "Gemini · ${profile.wireId} · ${profile.aspectRatio}"
+            EntityCard(title = profile.name, subtitle = subtitle,
                 onClick = { onEdit(profile.id) })
         }
     }

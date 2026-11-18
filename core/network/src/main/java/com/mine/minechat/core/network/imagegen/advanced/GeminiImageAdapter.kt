@@ -2,11 +2,8 @@ package com.mine.minechat.core.network.imagegen.advanced
 
 import com.mine.minechat.core.domain.attachment.ImageBytes
 import com.mine.minechat.core.domain.repository.AdvancedImageGenerationRepository
-import com.mine.minechat.core.model.Provider
-import com.mine.minechat.core.model.generation.AdvancedImageProfile
+import com.mine.minechat.core.domain.repository.AdvancedImageAccess
 import com.mine.minechat.core.network.http.HttpClients
-import com.mine.minechat.core.network.transport.Auth
-import com.mine.minechat.core.network.transport.Endpoint
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -27,12 +24,12 @@ class GeminiImageAdapter(http: HttpClients, private val cacheDir: File) : Advanc
         retryOnConnectionFailure(false)
     }
 
-    override suspend fun <T> consume(provider: Provider, profile: AdvancedImageProfile, prompt: String,
+    override suspend fun <T> consume(access: AdvancedImageAccess, prompt: String,
         aspectRatio: String, deliver: suspend (ImageBytes) -> T): T = withContext(Dispatchers.IO) {
-        val url = Endpoint.baseUrl(provider).toHttpUrl().newBuilder().addPathSegment("models")
-            .addPathSegment("${profile.wireId}:generateContent").build()
+        val url = access.profile.baseUrl.toHttpUrl().newBuilder().addPathSegment("models")
+            .addPathSegment("${access.profile.wireId}:generateContent").build()
         val request = Request.Builder().url(url)
-            .apply { Auth.headers(provider).forEach { (key, value) -> header(key, value) } }
+            .header("x-goog-api-key", access.apiKey)
             .post(GeminiRequestBody(geminiImageBody(prompt, aspectRatio).toString().toByteArray())).build()
         val call = client.newCall(request)
         val cancellation = launch(start = CoroutineStart.UNDISPATCHED) { try { awaitCancellation() } finally { call.cancel() } }

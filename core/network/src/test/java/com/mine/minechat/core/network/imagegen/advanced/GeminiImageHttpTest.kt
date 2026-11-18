@@ -1,6 +1,6 @@
 package com.mine.minechat.core.network.imagegen.advanced
 
-import com.mine.minechat.core.model.*
+import com.mine.minechat.core.domain.repository.AdvancedImageAccess
 import com.mine.minechat.core.model.generation.AdvancedImageProfile
 import com.mine.minechat.core.network.debug.NetworkDebugInterceptor
 import com.mine.minechat.core.network.debug.NetworkLogStore
@@ -34,13 +34,13 @@ class GeminiImageHttpTest {
             server.start()
             try {
                 val logs = NetworkLogStore(); val adapter = GeminiImageAdapter(HttpClients(NetworkDebugInterceptor(logs)), cache)
-                val provider = Provider("p", "Gemini", ProviderType.Google, "http://127.0.0.1:${server.address.port}/v1beta", "test-key")
-                val result = runCatching { runBlocking { adapter.consume(provider, AdvancedImageProfile("id", "n", "p", "wire"), "cat", "16:9") { image ->
+                val profile = AdvancedImageProfile("id", "n", "http://127.0.0.1:${server.address.port}/private/v1beta", "wire")
+                val result = runCatching { runBlocking { adapter.consume(AdvancedImageAccess(profile, "image-key"), "cat", "16:9") { image ->
                     ByteArrayOutputStream().also { image.writeTo(it) }.toByteArray()
                 } } }
                 if (code == 200) assertArrayEquals(byteArrayOf(1, 2), result.getOrThrow())
                 else assertEquals("HTTP $code", result.exceptionOrNull()?.message)
-                assertEquals("/v1beta/models/wire:generateContent", route.get()); assertEquals("test-key", key.get())
+                assertEquals("/private/v1beta/models/wire:generateContent", route.get()); assertEquals("image-key", key.get())
                 assertEquals(geminiImageBody("cat", "16:9").toString(), body.get()); assertEquals(1, hits.get())
                 assertTrue(runBlocking { logs.entries.first().isEmpty() }); assertTrue(cache.list().orEmpty().isEmpty())
             } finally { server.stop(0) }

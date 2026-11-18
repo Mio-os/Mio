@@ -2,11 +2,12 @@ package com.mine.minechat.core.domain.repository
 
 import com.mine.minechat.core.model.generation.AdvancedImageProfile
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
+
+class AdvancedImageAccess(val profile: AdvancedImageProfile, val apiKey: String)
 
 interface AdvancedImageProfileRepository {
     val profiles: Flow<List<AdvancedImageProfile>>
-    suspend fun getById(id: String): AdvancedImageProfile? = profiles.first().find { it.id == id }
-    suspend fun save(profile: AdvancedImageProfile)
+    suspend fun access(id: String): AdvancedImageAccess?
+    suspend fun save(profile: AdvancedImageProfile, apiKey: String)
     suspend fun delete(id: String)
 }

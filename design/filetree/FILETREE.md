@@ -571,8 +571,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── src/main/AndroidManifest.xml · 模块清单。
 │   │   └── src/main/java/com/mine/minechat/feature/imagegen/
 │   │       ├── AdvancedImageProfilesScreen.kt · 仅展示独立高级图片配置的列表、空态与条目编辑入口。
-│   │       ├── AdvancedImageProfileEditScreen.kt · 连接、模型标识、宽高比和样品测试入口。
-│   │       └── AdvancedImageProfilesViewModel.kt · 配置 CRUD、连接筛选及临时测试。
+│   │       ├── AdvancedImageProfileEditScreen.kt · 独立 API 地址、遮罩 Key、模型标识、宽高比及样品测试入口。
+│   │       └── AdvancedImageProfilesViewModel.kt · 图片配置读写与测试，不访问通用提供商。
 │   ├── creation/                    · 独立创作，不创建聊天
 │   │   ├── build.gradle.kts · Android 创作模块装配。
 │   │   ├── src/main/AndroidManifest.xml · 模块清单。
@@ -2453,7 +2453,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── McpServerRepositoryImpl.kt · MCP 服务器实现（委托 McpServerDao；upsert 保留 sort_order/created_at，servers Flow 映射）
 │   │       ├── FlowRepositoryImpl.kt · 流程图实现（#65 M0：委托 FlowDao；payload 整包 JSON 编解码〔ignoreUnknownKeys 容旧〕，坏 JSON 回 null 记 W 绝不静默换默认；save 保 created_at；含 toFlowGraph/toEntity 映射对）
 │   │       ├── FlowExecutionRepositoryImpl.kt · 运行快照与事件事务保存、并发合并、启动中断标记。
-│   │       ├── generation/AdvancedImageProfiles.kt · 通过独立 DataStore 读写高级配置。
+│   │       ├── generation/AdvancedImageProfiles.kt · 独立保存图片配置与密文，列表只投影元数据。
+│   │       ├── generation/ImageProfileKeys.kt · 图片配置专用 Keystore 别名与按记录 ID 认证的加解密。
 │   │       ├── ToolDescriptionRepositoryImpl.kt · 工具描述覆盖实现（委托 ToolDescriptionDataStore）
 │   │       ├── ToolSettingsRepositoryImpl.kt · 将 Gateway Key、Hanime Cookie 和 MCP 长时任务读写委托给工具配置 DataStore。
 │   │       ├── VoiceProfilesRepositoryImpl.kt · 语音配置落盘到 VOICE provider 与 model。密钥独存，播放方式保存在能力 JSON。
@@ -2473,6 +2474,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── AttachmentRepositoryImpl.kt · 附件垃圾回收实现（Android library 侧唯一需 androidContext() 者）：clearPending 删 cacheDir/pending 全部文件 + 清 camera_* 残留；sweepOrphans = loadAllAttachmentPaths 经 localPathOf 解引用集 → 比 filesDir/upload 枚举，未引用且 mtime 早于 cutoff（年龄闸）者删；文件 IO 在 Dispatchers.IO
 │   │       └── di/RepositoryModule.kt · repositoryModule：绑定 domain 接口→实现 + includes(database/dataStore/network)；ApiKeyCipher 单例（Keystore），Provider/VoiceProfiles 两实现共用；SelectionStore 单例（ChatSelection 消费，启动指针 DataStore）；Assistant/Session/Message 三实现均注入 AttachmentRepository——五条 FK 级联删除路径事务后补 sweepOrphans；Message/Provider/Model 三实现均接 RoomTransactionRunner(get())（删除与软引用清扫必须同事务）；MessageRepositoryImpl 另注子代理孤儿扫除口（v36：{ get<SessionRepository>().sweepOrphanChildren() }）；AutomationRepository 绑定（taskDao/runDao 两参）；schedule 存档注册已退役（schedule_* 工具切 AutomationRepository）；**SessionForkRepository 绑定 SessionForker（2026-11-09 分叉/窗口 fork）**
 │   │   └── src/test/java/com/mine/minechat/core/repository/
+│   │       ├── generation/PrivateImageProfilesTest.kt · 私有地址与密钥隔离、旧记录断开、加密失败与换机补填回归。
 │   │       ├── AutomationBindingsRepositoryTest.kt · 验证任务绑定、范围、复制及触发认领的事务行为。
 │   │       ├── AutomationRepositoryFixture.kt · 自动化仓库单测共用的内存 DAO 与事务替身。
 │   │       ├── AutomationTaskSettingsTest.kt · 验证启动时的小说任务配置往返与旧触发器数组兼容。
@@ -2804,8 +2806,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── BrowserUse/ · 网页控件观察和动作能力的设计档案。
 │   │   │   ├── 方案.md · WebView 会话、控件筛选、用户指认、编号执行和验收。
 │   │   │   └── 待办清单.md · Browser Use 分家台账（全局 #103）。
-│   │   ├── 模型服务与媒体生成/ · 按能力配置模型，复用厂商连接与媒体交付。
-│   │   │   ├── 方案.md · 设置收拢、能力配置、媒体任务与全流程实施及回退设计。
+│   │   ├── 模型服务与媒体生成/ · 媒体生成任务与验收台账。
 │   │   │   └── 待办清单.md · 媒体能力分家台账（全局 #100）。
 │   │   ├── 语音流式传输/          · 聊天语音流式播放与实时识别。
 │   │   │   ├── 方案.md            · 厂商能力表、MiMo 播放设计与验收。

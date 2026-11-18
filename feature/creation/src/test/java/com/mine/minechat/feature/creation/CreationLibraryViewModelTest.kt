@@ -34,16 +34,16 @@ class CreationLibraryViewModelTest {
 
     private suspend fun TestScope.verify(mode: ImageCreationMode, scenario: String) {
         val model = ModelInfo("simple", "wire", "same name", "open", type = ModelType.IMAGE)
-        val advanced = AdvancedImageProfile("profile", "same name", "google", "wire")
+        val advanced = AdvancedImageProfile("profile", "same name", "https://image.test/v1beta", "wire")
         val models = stub<ModelRepository> { method, args -> when (method) {
             "getModels" -> flowOf(listOf(model, model.copy(id = "chat", type = ModelType.CHAT)))
             "getById" -> model.takeIf { args.first() == it.id }; else -> error(method)
         } }
         val profiles = stub<AdvancedImageProfileRepository> { method, args -> when (method) {
-            "getProfiles" -> flowOf(listOf(advanced)); "getById" -> advanced.takeIf { args.first() == it.id }; else -> error(method)
+            "getProfiles" -> flowOf(listOf(advanced)); "access" -> AdvancedImageAccess(advanced, "private-key").takeIf { args.first() == advanced.id }; else -> error(method)
         } }
         val providers = stub<ProviderRepository> { method, args -> check(method == "getById")
-            when (args.first()) { "google" -> Provider("google", "g", ProviderType.Google); "open" -> Provider("open", "o", ProviderType.OpenAI); else -> null }
+            check(args.first() == "open"); Provider("open", "o", ProviderType.OpenAI)
         }
         val calls = mutableListOf<ImageCreationMode>()
         val release = CompletableDeferred<Unit>()
@@ -54,9 +54,9 @@ class CreationLibraryViewModelTest {
             }
         }
         val advancedTransport = object : AdvancedImageGenerationRepository {
-            override suspend fun <T> consume(provider: Provider, profile: AdvancedImageProfile, prompt: String,
+            override suspend fun <T> consume(access: AdvancedImageAccess, prompt: String,
                 aspectRatio: String, deliver: suspend (ImageBytes) -> T): T {
-                request(ImageCreationMode.ADVANCED); return deliver(ImageBytes { it.write(1) })
+                assertEquals("private-key", access.apiKey); request(ImageCreationMode.ADVANCED); return deliver(ImageBytes { it.write(1) })
             }
         }
         val images = MutableStateFlow(listOf(MediaImageEntry("old-gallery-image")))
@@ -68,7 +68,7 @@ class CreationLibraryViewModelTest {
             }; else -> error(method)
         } }
         val vm = CreationLibraryViewModel(models, profiles, SimpleImageGenerationService(models, providers, simpleTransport),
-            AdvancedImageGenerationService(profiles, providers, advancedTransport), media)
+            AdvancedImageGenerationService(profiles, advancedTransport), media)
         val subscription = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect() }
         try {
             runCurrent()

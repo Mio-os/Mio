@@ -4,12 +4,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.SettingsPage
-import com.mine.minechat.core.model.Provider
+import com.mine.minechat.core.domain.repository.AdvancedImageAccess
 import com.mine.minechat.core.model.generation.AdvancedImageProfile
 import kotlinx.serialization.Serializable
 import org.koin.androidx.compose.koinViewModel
@@ -20,17 +22,23 @@ data class ImageProfileEditRoute(val id: String? = null) : NavKey
 
 @Composable
 fun AdvancedImageProfileEditScreen(id: String?, onBack: () -> Unit, vm: AdvancedImageProfilesViewModel = koinViewModel()) {
-    val rows by vm.profiles.collectAsStateWithLifecycle(null)
-    val connections by vm.connections.collectAsStateWithLifecycle(emptyList())
+    val entry by key(id) {
+        produceState<Result<AdvancedImageAccess?>?>(null) {
+            value = try { Result.success(id?.let { vm.access(it) }) }
+            catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+            catch (failure: Exception) { Result.failure(failure) }
+        }
+    }
     val status by vm.status.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     SettingsPage(title = "高级图片配置", onBack = onBack) {
-        val profile = rows?.find { it.id == id }
+        val access = entry?.getOrNull()
         when {
-            rows == null -> Text("正在读取配置…")
-            id != null && profile == null -> Text("该配置已删除")
-            else -> ProfileForm(profile, connections, busy, save = { key, name, provider, wire, ratio ->
-                vm.save(key, name, provider, wire, ratio, onBack)
+            entry == null -> Text("正在读取配置…")
+            entry?.isFailure == true -> Text("无法读取图片配置，请返回后重试")
+            id != null && access == null -> Text("该配置已删除")
+            else -> ProfileForm(access, busy, save = { key, name, url, secret, wire, ratio ->
+                vm.save(key, name, url, secret, wire, ratio, onBack)
             }, delete = { vm.delete(it, onBack) }, test = vm::test)
         }
         status?.let { Text(it) }
@@ -38,24 +46,30 @@ fun AdvancedImageProfileEditScreen(id: String?, onBack: () -> Unit, vm: Advanced
 }
 
 @Composable
-private fun ProfileForm(profile: AdvancedImageProfile?, connections: List<Provider>, busy: Boolean,
-    save: (String, String, String, String, String) -> Unit, delete: (String) -> Unit, test: (String) -> Unit) {
+private fun ProfileForm(access: AdvancedImageAccess?, busy: Boolean,
+    save: (String, String, String, String, String, String) -> Unit, delete: (String) -> Unit, test: (String) -> Unit) {
+    val profile = access?.profile
     val key = rememberSaveable(profile?.id) { profile?.id ?: UUID.randomUUID().toString() }
     var name by rememberSaveable(key) { mutableStateOf(profile?.name.orEmpty()) }
     var wire by rememberSaveable(key) { mutableStateOf(profile?.wireId.orEmpty()) }
-    var connection by rememberSaveable(key) { mutableStateOf(profile?.providerId.orEmpty()) }
+    var url by remember(key) { mutableStateOf(profile?.baseUrl.orEmpty()) }
+    var secret by remember(key) { mutableStateOf(access?.apiKey.orEmpty()) }
     var ratio by rememberSaveable(key) { mutableStateOf(profile?.aspectRatio ?: "1:1") }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     EditorTextField(label = "配置名称", value = name, onValueChange = { name = it })
-    Text("协议：Gemini 原生图片 · 选择共享连接，不导入通用模型")
-    ProfileChoice(connections.find { it.id == connection }?.name ?: "选择 Gemini 连接", connections.map { it.id to it.name }) { connection = it }
-    if (connections.isEmpty()) Text("先在通用模型页创建并启用 Google 连接，无需创建 IMAGE 模型。")
+    Text("协议：Gemini 原生图片")
+    EditorTextField(label = "API 地址", value = url, onValueChange = { url = it }, keyboardType = KeyboardType.Uri,
+        placeholder = "https://generativelanguage.googleapis.com/v1beta", supportingText = "填写基础地址，含版本路径，不含 /models。")
+    EditorTextField(label = "API Key", value = secret, onValueChange = { secret = it }, keyboardType = KeyboardType.Password,
+        visualTransformation = PasswordVisualTransformation(), supportingText = "仅用于此图片配置。")
     EditorTextField(label = "请求模型标识", value = wire, onValueChange = { wire = it })
     ProfileChoice("宽高比：$ratio", AdvancedImageProfile.ratios.map { it to it }) { ratio = it }
-    Button(enabled = !busy && name.isNotBlank() && wire.isNotBlank() && connections.any { it.id == connection },
-        onClick = { save(key, name, connection, wire, ratio) }) { Text("保存") }
+    Button(enabled = !busy && name.isNotBlank() && wire.isNotBlank() && url.isNotBlank() && secret.isNotBlank(),
+        onClick = { save(key, name, url, secret, wire, ratio) }) { Text("保存") }
     if (profile != null) {
-        TextButton(enabled = !busy, onClick = { test(key) }) { Text("测试已保存配置（会调用服务，不入库）") }
+        val saved = url == profile.baseUrl && secret == access.apiKey && wire == profile.wireId && ratio == profile.aspectRatio
+        TextButton(enabled = !busy && saved && url.isNotBlank() && secret.isNotBlank(),
+            onClick = { test(key) }) { Text("测试已保存配置（会调用服务，不入库）") }
         TextButton(enabled = !busy, onClick = { confirmDelete = true }) { Text("删除高级配置") }
     }
     if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text("删除此高级配置？") },
@@ -77,4 +91,4 @@ private fun ProfileChoice(label: String, choices: List<Pair<String, String>>, se
 
 @Preview
 @Composable
-private fun ProfileFormPreview() = Column { ProfileForm(null, emptyList(), false, { _, _, _, _, _ -> }, {}, {}) }
+private fun ProfileFormPreview() = Column { ProfileForm(null, false, { _, _, _, _, _, _ -> }, {}, {}) }

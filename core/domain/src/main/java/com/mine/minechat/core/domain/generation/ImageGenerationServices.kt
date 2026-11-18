@@ -28,16 +28,15 @@ class SimpleImageGenerationService(private val models: ModelRepository, private 
 }
 
 class AdvancedImageGenerationService(private val profiles: AdvancedImageProfileRepository,
-    private val providers: ProviderRepository, private val transport: AdvancedImageGenerationRepository) {
+    private val transport: AdvancedImageGenerationRepository) {
     suspend fun <T> generate(id: String, prompt: String, aspectRatio: String?, deliver: suspend (ImageBytes) -> T): T {
         if (prompt.isBlank()) throw ImageConfigurationError("缺少参数 prompt")
         if (id.isBlank()) throw ImageConfigurationError("当前运行未绑定高级图片配置")
-        val profile = profiles.getById(id) ?: throw ImageConfigurationError("高级图片配置已删除，请重新绑定")
-        val provider = providers.getById(profile.providerId) ?: throw ImageConfigurationError("高级图片配置的连接已删除")
-        if (!provider.enabled || provider.kind != ProviderKind.MODEL || provider.type != ProviderType.Google)
-            throw ImageConfigurationError("高级图片配置需要已启用的 Gemini 连接")
-        val ratio = aspectRatio ?: profile.aspectRatio
+        val access = profiles.access(id) ?: throw ImageConfigurationError("高级图片配置已删除，请重新绑定")
+        if (access.profile.baseUrl.isBlank() || access.apiKey.isBlank())
+            throw ImageConfigurationError("请在「图片生成」中填写此配置自己的 API 地址和 API Key")
+        val ratio = aspectRatio ?: access.profile.aspectRatio
         if (ratio !in AdvancedImageProfile.ratios) throw ImageConfigurationError("不支持此宽高比")
-        return transport.consume(provider, profile, prompt.trim(), ratio, deliver)
+        return transport.consume(access, prompt.trim(), ratio, deliver)
     }
 }

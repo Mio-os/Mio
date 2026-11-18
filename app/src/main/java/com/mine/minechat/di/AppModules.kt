@@ -83,7 +83,7 @@ val appModule = module {
     viewModelOf(::CreationLibraryViewModel)
     viewModelOf(::AdvancedImageProfilesViewModel)
     single { com.mine.minechat.core.domain.generation.SimpleImageGenerationService(get(), get(), get()) }
-    single { com.mine.minechat.core.domain.generation.AdvancedImageGenerationService(get(), get(), get()) }
+    single { com.mine.minechat.core.domain.generation.AdvancedImageGenerationService(get(), get()) }
     // 当前选中态（模型/助手/会话指针落 DataStore 持久）
     single { ChatSelection(get(), get()) }
     single {

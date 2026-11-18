@@ -19,9 +19,11 @@ import java.lang.reflect.Proxy
 class DualImageDispatchTest {
     @TempDir lateinit var directory: File
     private val bytes = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
-    private val profile = AdvancedImageProfile("advanced", "same name", "google", "one")
+    private val profile = AdvancedImageProfile("advanced", "same name", "https://image.test/v1beta", "one")
     private val profiles = object : AdvancedImageProfileRepository {
-        override val profiles = flowOf(listOf(profile)); override suspend fun save(profile: AdvancedImageProfile) = Unit
+        override val profiles = flowOf(listOf(profile))
+        override suspend fun access(id: String) = AdvancedImageAccess(profile, "private-key").takeIf { id == profile.id }
+        override suspend fun save(profile: AdvancedImageProfile, apiKey: String) = Unit
         override suspend fun delete(id: String) = Unit
     }
     private fun pair(count: IntArray): List<Tool> {
@@ -33,7 +35,7 @@ class DualImageDispatchTest {
             override suspend fun generate(provider: Provider, modelName: String, prompt: String): ByteArray { count[0]++; return bytes }
         }
         val advancedTransport = object : AdvancedImageGenerationRepository {
-            override suspend fun <T> consume(provider: Provider, profile: AdvancedImageProfile, prompt: String,
+            override suspend fun <T> consume(access: AdvancedImageAccess, prompt: String,
                 aspectRatio: String, deliver: suspend (ImageBytes) -> T): T { count[1]++; return deliver(ImageBytes { it.write(bytes) }) }
         }
         val media = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(MediaRepository::class.java)) { _, method, _ ->
@@ -41,8 +43,7 @@ class DualImageDispatchTest {
         } as MediaRepository
         val simple = ImageGenTool(selection, assistants, sessions, ImageGenToolTest.FakeModelRepo(ModelInfo("simple", "one", "same name", "p", type = ModelType.IMAGE)),
             ImageGenToolTest.FakeProviderRepo(Provider("p", "provider", ProviderType.OpenAI)), simpleTransport, directory, media)
-        val advanced = AdvancedImageGenTool(selection, assistants, sessions, AdvancedImageGenerationService(profiles,
-            ImageGenToolTest.FakeProviderRepo(Provider("google", "provider", ProviderType.Google)), advancedTransport), media)
+        val advanced = AdvancedImageGenTool(selection, assistants, sessions, AdvancedImageGenerationService(profiles, advancedTransport), media)
         return listOf(simple, advanced)
     }
     @TestFactory fun rejectsWithoutAnyTransmission() = listOf(
