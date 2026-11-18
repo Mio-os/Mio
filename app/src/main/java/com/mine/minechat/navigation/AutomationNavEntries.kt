@@ -1,9 +1,11 @@
 package com.mine.minechat.navigation
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
-import androidx.compose.runtime.remember
+import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.feature.automation.AutomationBindingsScreen
 import com.mine.minechat.feature.automation.AutomationDraftBindingsScreen
 import com.mine.minechat.feature.automation.navigation.AutomationBindingsRoute
@@ -18,6 +20,8 @@ import com.mine.minechat.feature.automation.navigation.AutomationRoute
 import com.mine.minechat.feature.automation.navigation.AutomationTaskEditorRoute
 import com.mine.minechat.feature.automation.navigation.AutomationTaskRoute
 import com.mine.minechat.feature.automation.navigation.AutomationTaskToolsRoute
+import com.mine.minechat.feature.flow.navigation.FlowDetailRoute
+import com.mine.minechat.feature.flow.navigation.FlowRoute
 import com.mine.minechat.feature.tools.TaskToolsBody
 
 // 自动化家族 entry 装配（2026-11-10 收口）：列表 → 详情（= 配置页）→ 编辑器/工具页。
@@ -29,15 +33,10 @@ internal fun EntryProviderScope<NavKey>.automationEntries(
 ) {
     automationScopeEntries(backStack, slots.automationScope)
     entry<AutomationRoute> { key ->
-        AutomationScreen(
-            anchorSessionId = key.anchorSessionId,
-            onBack = { backStack.removeLastOrNull() },
-            onOpenTask = { task ->
-                slots.automationTask.value = task
-                backStack.add(AutomationTaskRoute(task.id, key.anchorSessionId))
-            },
-            onCreateTask = { backStack.add(AutomationTaskEditorRoute(anchorSessionId = key.anchorSessionId)) },
-        )
+        AutomationListDestination(backStack, slots, anchorSessionId = key.anchorSessionId)
+    }
+    entry<FlowRoute> {
+        AutomationListDestination(backStack, slots, initialTab = AutomationFlowTab.Flow)
     }
     entry<AutomationTaskRoute> { key ->
         AutomationTaskDetailScreen(
@@ -103,6 +102,40 @@ internal fun EntryProviderScope<NavKey>.automationEntries(
                     backStack.removeLastOrNull()
                 }
             },
+        )
+    }
+}
+
+@Composable
+private fun AutomationListDestination(
+    backStack: NavBackStack<NavKey>,
+    slots: DetailSnapshotSlots,
+    anchorSessionId: String? = null,
+    initialTab: AutomationFlowTab = AutomationFlowTab.Automation,
+) {
+    val onBack: () -> Unit = { backStack.removeLastOrNull() }
+    val onOpenTask: (AutomationTask) -> Unit = { task ->
+        slots.automationTask.value = task
+        backStack.add(AutomationTaskRoute(task.id, anchorSessionId))
+    }
+    val onCreateTask: () -> Unit = { backStack.add(AutomationTaskEditorRoute(anchorSessionId = anchorSessionId)) }
+    if (anchorSessionId == null) {
+        AutomationFlowScreen(
+            initialTab = initialTab,
+            onBack = onBack,
+            onOpenTask = onOpenTask,
+            onCreateTask = onCreateTask,
+            onOpenFlow = { flow ->
+                slots.flow.value = flow
+                backStack.add(FlowDetailRoute(flowId = flow.id))
+            },
+        )
+    } else {
+        AutomationScreen(
+            anchorSessionId = anchorSessionId,
+            onBack = onBack,
+            onOpenTask = onOpenTask,
+            onCreateTask = onCreateTask,
         )
     }
 }

@@ -3,7 +3,7 @@ package com.mine.minechat.feature.flow.navigation
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
 
-// 流程图列表页路由（设置›功能配置›流程图）。
+// 旧流程图列表路由恢复时直接打开聚合页的「流程图」页签。
 @Serializable
 data object FlowRoute : NavKey
 

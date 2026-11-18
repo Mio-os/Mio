@@ -5,7 +5,7 @@ import com.mine.minechat.core.domain.repository.AutomationScopeResult
 import com.mine.minechat.core.model.AutomationTarget
 import kotlinx.serialization.Serializable
 
-// 自动化任务页路由（设置域子页；从设置页进入）
+// 设置聚合页（全局）或聊天自动化任务列表（指定会话）。
 @Serializable
 data class AutomationRoute(val anchorSessionId: String? = null) : NavKey
 

@@ -50,7 +50,7 @@ internal fun SettingsGeneralGroup(
     }
 }
 
-// 功能配置气泡：工具集合 / 知识库 / 技能 / 记忆 / 工作环境 / 语音 / 流程图 / 自动化
+// 功能配置气泡：工具集合 / 知识库 / 技能 / 记忆 / 自动化与流程图 / 工作环境 / 语音
 @Composable
 internal fun SettingsFeatureGroup(
     // 「工具集合」聚合页（本地工具 + MCP）
@@ -60,7 +60,6 @@ internal fun SettingsFeatureGroup(
     onMemoryClick: () -> Unit,
     onWorkEnvClick: () -> Unit,
     onVoiceClick: () -> Unit,
-    onFlowClick: () -> Unit = {},
     onAutomationClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -93,8 +92,8 @@ internal fun SettingsFeatureGroup(
         settingsEntryItem(
             onClick = onAutomationClick,
             icon = AppIcons.Agent,
-            headlineRes = R.string.settings_automation,
-            supportingRes = R.string.settings_automation_desc,
+            headlineRes = R.string.settings_automation_flow,
+            supportingRes = R.string.settings_automation_flow_desc,
         )
         settingsEntryItem(
             onClick = onWorkEnvClick,
@@ -107,12 +106,6 @@ internal fun SettingsFeatureGroup(
             icon = AppIcons.Settings_Voice,
             headlineRes = R.string.settings_voice,
             supportingRes = R.string.settings_voice_desc,
-        )
-        settingsEntryItem(
-            onClick = onFlowClick,
-            icon = AppIcons.Settings_Flow,
-            headlineRes = R.string.settings_flow,
-            supportingRes = R.string.settings_flow_desc,
         )
     }
 }

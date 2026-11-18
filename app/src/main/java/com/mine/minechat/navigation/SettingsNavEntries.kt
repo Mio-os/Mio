@@ -22,9 +22,7 @@ import com.mine.minechat.feature.datamanage.navigation.DataManageRoute
 import com.mine.minechat.feature.settings.MediaSettingsRouteContent
 import com.mine.minechat.feature.settings.navigation.MediaSettingsRoute
 import com.mine.minechat.feature.flow.FlowEditorScreen
-import com.mine.minechat.feature.flow.FlowListScreen
 import com.mine.minechat.feature.flow.navigation.FlowDetailRoute
-import com.mine.minechat.feature.flow.navigation.FlowRoute
 import com.mine.minechat.feature.globalconfig.GlobalConfigScreen
 import com.mine.minechat.feature.globalconfig.navigation.GlobalConfigRoute
 
@@ -176,15 +174,6 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
             EditorSourcePage(source = source, onBack = { backStack.removeLastOrNull() })
         }
     }
-    entry<FlowRoute> {
-        FlowListScreen(
-            onBack = { backStack.removeLastOrNull() },
-            onFlowClick = { flow ->
-                slots.flow.value = flow
-                backStack.add(FlowDetailRoute(flowId = flow.id))
-            },
-        )
-    }
     entry<FlowDetailRoute> { key ->
         FlowEditorScreen(
             flowId = key.flowId,
@@ -210,7 +199,7 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
     entry<GlobalConfigRoute> {
         GlobalConfigScreen(onBack = { backStack.removeLastOrNull() })
     }
-    automationEntries(backStack, slots) // 自动化三页（列表/详情/编辑器，见 AutomationNavEntries.kt）
+    automationEntries(backStack, slots)
     entry<VoiceRoute> {
         VoiceScreen(
             onBack = { backStack.removeLastOrNull() },
@@ -275,7 +264,6 @@ internal fun HomeSettingsSlot(
         onMemoryClick = { pushSubPage(MemoryRoute) },
         onWorkEnvClick = { pushSubPage(WorkEnvRoute) },
         onVoiceClick = { pushSubPage(VoiceRoute) },
-        onFlowClick = { pushSubPage(FlowRoute) },
         onAutomationClick = { pushSubPage(AutomationRoute()) },
         onNetcaptureClick = { pushSubPage(NetworkCaptureRoute) },
         onLogcatClick = { pushSubPage(LogcatRoute) },

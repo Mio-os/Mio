@@ -42,7 +42,8 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── HomeZoom.kt        · **Container Transform 同款**（2026-10-23 拍板，参照 AOSP TransitionAnimator/MDC MaterialContainerTransform，库拉于 D:\Mine）：pageVisibility（nav3 子转场，预测返回 seek 跟手）→ homeVisibility(zoomPair) + chatVisibility（时长反向）；**HomeZoomPane = morph 形状层**（bounds 自胶囊矩形〔含全圆角〕逐帧 lerp 至全屏、圆角归零——点的胶囊即动画第一帧；视窗式 clipPath 内容 + 形状内铺 surfaceContainerLow 底；Path 成员 rewind 复用）+ **ChatZoomPane = 交叉淡化旧侧**（跌破 0.4 全透明，纯 alpha RenderThread）+ TransitionInputBlocker；⚠ zoomPair 只能外部入参（nav3 拿不到转场目标态）
 │           │   ├── NavForegroundDecorator.kt · 栈顶门控 entry decorator（手势被吞根治层，2026-10-16）：逐 entry（含转场期间的旧页）provide LocalNavForeground（本页 key == 回退栈顶）；判定读 entries 发生在组合内 → 栈一变同帧重组、门控即时切换；实现模式对齐 nav3 官方 BackStackAwareLifecycleNavEntryDecorator（那件降 lifecycle，本件只发信号不动 lifecycle，影响面收窄到返回手势）
 │           │   ├── NavTransitions.kt  · 页面切换转场（Fade/Push/Pop + HomePush(240)/HomePop(200)，Navigation 3 全局共用）：HomePush/HomePop = chat↔home 专项零视觉时长载体——scaleIn/scaleOut 目标恒 1f（零像素变化，只为撑满转场时钟：nav3 不设 KeepUntilTransitionsFinished，载体为 0 会把出场页立刻拆掉、缩放中断；载体时长＝两页 tween 时长 ⇒ 进度与 fraction 同轴）
-│           │   ├── AutomationNavEntries.kt · 自动化列表、详情、新建、资源绑定与工具设置的路由装配。
+│           │   ├── AutomationFlowScreen.kt · 设置聚合页，底部页签切换自动化与流程图列表。
+│           │   ├── AutomationNavEntries.kt · 设置聚合页、会话自动化列表及任务详情、新建、绑定与工具设置的路由装配。
 │           │   ├── AutomationScopeNavEntries.kt · 助手与会话选择导航、返回和取消，将结果交回来源表单。
 │           │   ├── SettingsNavEntries.kt · 设置家族导航装配与首页设置入口。知识库含列表、库详情和文档原文三条路由。
 │           │   ├── ImageGalleryNavEntries.kt · 图库与全屏图片路由装配、共享元素作用域及首帧快照。
@@ -500,7 +501,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── SettingsViewModel.kt · 设置状态、全局选项、主题列表选择与删除、字体组管理。
 │   │       │   ├── R2MediaSettings.kt · 用公共单行输入框配置直连桶和 S3 凭据。
 │   │       │   ├── MediaSettingsScreen.kt · 网关配对、连接测试和生成图云端副本配置，表单使用公共单行输入框。
-│   │       │   ├── SettingsScreen.kt · 设置主页内容（home 的「设置」页签，由 app 壳经 HomeScreen(settingsSlot) 注入）：钉死顶栏（component/SettingsTabTopBar）+ 滚动列首用户头（component/SettingsUserHeader）+ 五大分区分组气泡（服务配置在 component/SettingsServiceGroup，通用/功能/数据/调试四气泡在 component/SettingsGroups）；不套 SettingsPage 骨架、不铺底色（底色归页签容器）；2026-10-19 ③起底栏悬浮盖板——本页内容全出血铺到屏底从栏底滚过，收 bottomOverlayInset（app 壳经接缝传入的悬浮栏总高）垫滚动末端内衬；18 子页各自套 SettingsPage 骨架（含全局配置 feature:globalconfig / 语音 feature:voice / 技能 feature:skill 三页〔skill M6〕）
+│   │       │   ├── SettingsScreen.kt · 首页设置页签，包含固定顶栏、用户头和五个配置分组。底栏避让取 bottomOverlayInset。
 │   │       │   ├── SettingsPreferencesScreen.kt · 偏好设置首页：五入口（外观/聊天/**布局**/通用/调试）融合成一个气泡 → 各自子页（布局 2026-10-24 新增，位置 = 聊天下方、通用上方，图标 AppIcons.Layout，副标题「组件的形式以及布局方式」；调试入口图标 = AppIcons.Settings_Developer，2026-10-24 起换源 developer_tiaoshi.svg）
 │   │       │   ├── PreferenceLayoutScreen.kt · 偏好·布局子页（2026-10-24）：分区「主页面」→ 顶栏布局两档滑动胶囊（简洁默认 / 普通）；简洁 = 悬浮圆底盘按钮 + 吃「毛玻璃效果」闸，普通 = 现行标题顶栏
 │   │       │   ├── PreferenceVisualScreen.kt · 偏好·外观子页（三分区气泡在 component/PreferenceVisualGroups.kt，本页只留接线 + 字号/字重滚轮弹窗）
@@ -527,7 +528,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ColorModeIcon.kt   · 颜色模式图标
 
 │   │       │   │   ├── SettingsServiceGroup.kt · 「服务配置」气泡：助手/提供商/预设/世界书/正则表达式五入口（无状态只发回调）
-│   │       │   │   ├── SettingsGroups.kt · 设置主页四分区气泡合集（通用=颜色模式+偏好+全局配置〔副标题 全局默认参数，图标 Settings_Config〕/ 功能配置=本地工具+MCP+知识库+**技能〔skill M6：知识库下方、记忆上方，图标 Settings_Skill〕**+记忆+工作环境+语音 / 应用数据=数据详情+导入和导出〔左侧图标与知识库同款 Settings_Knowledge〕/ 功能调试 + colorModeSupportingText）
+│   │       │   │   ├── SettingsGroups.kt · 设置主页的通用、功能、应用数据和功能调试分组。功能配置含「自动化与流程图」入口。
 │   │       │   │   ├── SettingsTabTopBar.kt · 设置主页钉死顶栏（56dp titleLarge 纯标题无返回箭头；surfaceContainerLow 底色盖状态栏，先 background 再 statusBarsPadding）
 │   │       │   │   ├── SettingsUserHeader.kt · 设置页顶部用户头：裸行，左 52dp EntityIcon（entityAvatarStyle）右名称 titleMedium（显式 onSurface：宿主链无 Surface），整行 clickable 进资料页；数据自取 SettingsRepository.userProfile（DataStore 流，首帧值走 userProfileSnapshot() 同步镜像快照而非默认值）；只有头像挂 UserProfileSharedKeys 整元素配对飞行（桥 = app 壳 SharedTransitionBridge，作用域缺失回退）
 │   │       │   │   ├── PresetThemeButton.kt · 预设主题按钮
@@ -903,7 +904,7 @@ MineChat/  (D:\Mine\MineChat)
 │           ├── java/com/mine/minechat/feature/flow/
 │           │   ├── FlowListUiState.kt · 列表页状态（flows + 创建弹窗草稿 canCreate + 删除目标）
 │           │   ├── FlowListViewModel.kt · 列表 VM（repo.flows 流；onCreateConfirm 建空图 id = UUID v4；删除经确认弹窗〔死引用由消费方读侧过滤〕）
-│           │   ├── FlowListScreen.kt · 列表页（薄壳：SettingsPage + 列表体〔空态 EmptyStateHint **fillMaxSize 双轴居中**、骨架 contentScrollable 随空态关滚动 / EntityCard 三点转动作弹层〕+ 新建弹窗 + 删除确认；**三点 → FlowActionSheet → 确认弹窗三段式**〔知识库同款公共逻辑〕；双 Preview：有数据/空态）
+│           │   ├── FlowList.kt · 流程图页签的列表、空态、新建弹窗和删除确认，列表末端避让底部页签。
 │           │   ├── FlowEditorViewModel.kt · 编辑状态与保存，支持节点增删、拖动落位、端口连线和特殊卡位置。
 │           │   ├── FlowEditorScreen.kt · 编辑页（SettingsTabsPage 双页签〔语音页同款底部公共骨架〕：**流程图 = 画布** + **设置 = 名称/描述**〔滚动体 bottom 让位 segmentTabClearance〕；画布回调接配置/删除/连线弹窗；Preview 带画布样图）
 │           │   ├── component/
@@ -923,7 +924,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── di/
 │           │   │   └── FlowModule.kt · feature 装配（两 VM viewModelOf；app 壳 includes 汇聚）
 │           │   └── navigation/
-│           │       └── FlowRoute.kt · 两路由（FlowRoute 列表 / FlowDetailRoute(flowId) 编辑）
+│           │       └── FlowRoute.kt · 流程图列表恢复路由及携带流程图 ID 的画布编辑路由。
 │           └── res/values/strings.xml · 流程图列表、编辑、端口与节点配置文案。
 │       ├── src/test/              · 本地几何和 Compose 交互测试
 │           └── java/com/mine/minechat/feature/flow/component/
@@ -1082,7 +1083,8 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem/automation + compose bom + nav3 runtime + **kotlin.serialization 插件〔@Serializable 路由——2026-11-08 崩溃修复补配，缺它 = 划掉应用保存返回栈即 FATAL〕**；JUnit5 + useJUnitPlatform）
 │       ├── src/main/
 │       │   ├── java/com/mine/minechat/feature/automation/
-│       │   │   ├── AutomationScreen.kt · 全局与会话共用的任务卡片、来源徽标与删除入口。
+│       │   │   ├── AutomationScreen.kt · 会话自动化页和设置聚合页的自动化列表入口。
+│       │   │   ├── component/AutomationListContent.kt · 自动化列表、来源徽标及任务删除操作。
 │       │   │   ├── AutomationViewModel.kt · 共享规则热流、会话范围解析与用户任务删除。
 │       │   │   ├── AutomationTaskViewModel.kt · 已保存任务的配置与工具写入口，触发条件按类型更新。
 │       │   │   ├── AutomationEditorViewModel.kt · 新建任务草稿、配置继承与覆盖及保存。
@@ -1109,7 +1111,7 @@ MineChat/  (D:\Mine\MineChat)
 │       │   │   ├── AutomationEditorTriggerSections.kt · 新建和详情共用的触发条件编辑入口。
 │       │   │   ├── AutomationSchedulePickers.kt · 一次性日期和重复日程的 Material 3 日期时间弹窗。
 │       │   │   ├── AutomationTriggerForm.kt · 触发器表单纯函数：单档解析（H:mm 宽收归一；cron 由 nextMatch 实测；parseRounds 正整数）+ TriggerFormState/formStateOf/buildTriggers〔invalid 标记〕+ **TriggerKind/isEnabled/toggle〔开启就地补默认值〕/paramSummary** + triggerDescription/triggersDescription
-│       │   │   ├── navigation/AutomationRoute.kt · 自动化列表、表单、资源绑定、工具和范围选择路由。
+│       │   │   ├── navigation/AutomationRoute.kt · 全局聚合页及会话自动化列表、任务表单、资源绑定、工具和范围选择路由。
 │       │   │   └── di/AutomationFeatureModule.kt · 自动化列表、表单、绑定与范围选择的 ViewModel 装配。
 │       │   └── res/values/strings.xml · 自动化表单、范围选择及运行设置文案。
 │       └── src/test/java/com/mine/minechat/feature/automation/
