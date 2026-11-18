@@ -8,6 +8,18 @@ import org.junit.jupiter.api.Test
 
 class MessageTextSelectionTest {
     @Test
+    fun `copy selected joins displayed blocks and ignores an empty selection`() {
+        assertEquals("one\ntwo", selectedMessageText(listOf(AnnotatedString("one"), AnnotatedString("two"))))
+        assertNull(selectedMessageText(listOf(AnnotatedString(""))))
+    }
+
+    @Test
+    fun `copy selected restores the original reasoning separator`() {
+        val parts = listOf(AnnotatedString("paragraph"), fragment("continued", separator = "\r\n"))
+        assertEquals("paragraph\r\ncontinued", selectedMessageText(parts))
+    }
+
+    @Test
     fun `selection across a soft wrap does not add a newline`() {
         val left = AnnotatedString("首段保留的字")
         val right = fragment("和下一行", separator = "")

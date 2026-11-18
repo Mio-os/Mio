@@ -101,6 +101,10 @@ fun MessageBubble(
     var fullBody by rememberSaveable(message.id) { mutableStateOf(false) }
     if (bodyStreaming && !fullBody) SideEffect { fullBody = true }
     val context = LocalContext.current
+    val copy = { copyTextToClipboard(context, message.parts.copyableText()) }
+    val retry = { onRegenerate(message.id) }
+    val listenPhase = ttsPhase?.takeIf { message.parts.any { part -> part.hasCopyableText() } }
+    val listen = onListen?.let { play -> { play(message.parts.copyableText()) } }
     // 显示正则临时皮肤：键含脚本指纹、深度与宏指纹，任一变即全列重换肤；
     // 组合期不跑正则，走 rememberDisplaySkinnedParts 异步入口，现算收尾 settle 记账落磁盘仓。
     val renderParts = LocalPreparedMarkdown.current?.parts ?: rememberDisplaySkinnedParts(
@@ -167,18 +171,26 @@ fun MessageBubble(
                         // 消息内容表面显隐门：气泡/代码块/图片框等全部内部表面随「显示消息气泡」同开同关。
                         LocalMessageSurfaceVisible provides config.messageBubble,
                     ) {
-                        // 长按选字复制（官方 SelectionContainer，2026-11-13）：一条消息一个选择域，不跨气泡连选；
-                        // 只作用于 Text 家族节点——附件图/文档卡/A2UI 卡/公式 Canvas 的点按交互照常不受影响。
-                        // ⚠ SelectionContainer 不是布局透明件（foundation 1.12.1/1.13.0-a03 反汇编实证：内部
-                        // SimpleLayout 把全部子节点原地摆在 (0,0)、尺寸取最大子节点）。BubbleParts 用户分支 =
-                        // 无容器内联多子发射（正文气泡/图/文件卡的竖排全靠宿主列），裸塞进去 = 图与文件卡
-                        // 顶边重合原地叠放（2026-11-13 真机实测）；必须给显式竖排容器还原宿主列原语义。
-                        MessageTextSelection {
+                        MessageBubbleContent(
+                            message = message,
+                            displayedParts = renderParts,
+                            enabled = !streaming && !bodyStreaming &&
+                                (slice == null || slice == ReadSlice.Part || slice == ReadSlice.Body),
+                            readOnly = readOnly,
+                            hazeState = config.hazeState,
+                            ttsPhase = listenPhase,
+                            onCopy = copy,
+                            onRetry = retry,
+                            onListen = listen,
+                            onExpandEdit = onExpandEdit,
+                            onEdit = onEdit,
+                            onDelete = onDelete,
+                        ) {
+                            // SelectionContainer 叠放直接子项。保持单列根，确保混合附件与正文竖排。
                             Column(
                                 verticalArrangement = Arrangement.spacedBy(BlockSpacing),
                                 horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
                             ) {
-                                // 新渲染器（2026-11-08）：助手 = 唯一外壳气泡（折叠行+正文直排），用户走旧分派
                                 BubbleParts(
                                     renderParts = renderParts, isUser = isUser, config = config, messageId = message.id, flowRun = flowRun.takeIf { showStart },
                                 )
@@ -203,18 +215,13 @@ fun MessageBubble(
                 ) {
                     MessageActions(
                         messageId = message.id,
-                        versions = versions,
                         message = message,
-                        onCopy = { copyTextToClipboard(context, message.parts.copyableText()) },
-                        displayParts = renderParts,
-                        onRegenerate = { onRegenerate(message.id) },
+                        versions = versions,
+                        onCopy = copy,
+                        onRegenerate = retry,
                         onSwipeVersion = onSwipeVersion,
-                        onDelete = onDelete,
-                        onEdit = onEdit,
-                        onExpandEdit = onExpandEdit,
-                        // 听（助手消息专属）：朗读面 = 复制面，空文本不露按钮
-                        ttsPhase = ttsPhase?.takeIf { message.parts.any { it.hasCopyableText() } },
-                        onListen = onListen?.let { listen -> { listen(message.parts.copyableText()) } },
+                        ttsPhase = listenPhase,
+                        onListen = listen,
                     )
                 }
                 // 统计栏（最底；竖序恒定）：流式期实时跳动，统计没到/无统计不占位——首现原地长出，消失缓收

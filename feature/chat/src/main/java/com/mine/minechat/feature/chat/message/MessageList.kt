@@ -79,6 +79,7 @@ fun MessageList(
 ) {
     val density = LocalDensity.current
     val sid = sessionId.orEmpty()
+    val interaction = remember(sid, readOnly) { if (readOnly) null else MessageInteractionState() }
     val prepared = LocalPreparedMarkdownWindow.current
     val saved = remember(sid) { savedScroll?.get(sid) }
     val anchorDataIndex = saved?.dataIndexOf(messages)
@@ -258,6 +259,7 @@ fun MessageList(
             }
         },
         modifier = modifier,
+        interaction = interaction,
         content = listContent,
     )
 }

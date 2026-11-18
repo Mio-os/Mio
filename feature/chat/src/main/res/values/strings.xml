@@ -247,11 +247,14 @@
     <string name="chat_copied">已复制</string>
     <string name="chat_code_view_full">查看完整代码（%1$d 行）</string>
     <string name="chat_code_full_title">%1$s · %2$d 行</string>
-    <string name="chat_copy_display">复制显示文本</string>
     <string name="chat_regenerate">重新生成</string>
     <string name="chat_prev_version">上一个版本</string>
     <string name="chat_next_version">下一个版本</string>
-    <string name="chat_more">更多</string>
+    <string name="chat_message_options">消息操作</string>
+    <string name="chat_message_retry">重试</string>
+    <string name="chat_message_voice">语音</string>
+    <string name="chat_message_select_text">选择文本</string>
+    <string name="chat_message_copy_selection">复制选中</string>
     <!-- 听（末条消息朗读，2026-11-04）：三态图标的 contentDescription -->
     <string name="chat_listen">听</string>
     <string name="chat_listen_loading">正在合成语音</string>

@@ -40,6 +40,7 @@ import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.designsystem.theme.textColors
+import com.mine.minechat.feature.chat.message.LocalMessageHandlesCodeLongPress
 import com.mine.minechat.feature.chat.message.parts.LocalBodyStreaming
 import com.mine.minechat.feature.chat.message.parts.respectMessageSurface
 import com.mine.minechat.feature.chat.R
@@ -88,16 +89,16 @@ internal fun MarkdownCodeBlock(
         snackbar.show(copiedTip, AppSnackbarType.Success)
     }
 
+    val copyOnLongPress = if (LocalMessageHandlesCodeLongPress.current) Modifier else Modifier.pointerInput(Unit) {
+        detectTapGestures(onLongPress = { copyCode() })
+    }
     val contour = MaterialTheme.shapes.large
     // 外观对齐色进风格槽（玻璃/纯色质感两族），填充/描边全由 surface 收口；
     // 再经「显示消息气泡」门（LocalMessageSurfaceVisible）——关 = 颗粒态完全隐身 / 玻璃态无色玻璃
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.CodeBlock, hazeState).respectMessageSurface()
     Box(
         modifier = modifier
-            // 长按即复制（手指拖动自然取消 = 与列表滚动零冲突）
-            .pointerInput(Unit) {
-                detectTapGestures(onLongPress = { copyCode() })
-            }
+            .then(copyOnLongPress)
             .surface(style, contour, hazeState),
     ) {
         if (showHtmlActions) {

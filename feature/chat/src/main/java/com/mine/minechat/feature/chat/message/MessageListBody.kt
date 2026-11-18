@@ -50,6 +50,7 @@ internal fun MessageListBody(
     loadingOlder: Boolean = false,
     onLoadPage: (Boolean) -> Unit = {},
     onWarmPages: (Boolean) -> Unit = {},
+    interaction: MessageInteractionState? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val bodyPages = remember(positions) { BodyPagingEdges(positions) }
@@ -70,6 +71,7 @@ internal fun MessageListBody(
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalLatexMeasurer provides latexMeasurer,
+            LocalMessageInteraction provides interaction,
             LocalListAnchor provides listAnchor,
             LocalReadPositions provides positions,
             LocalBodyPaging provides bodyPages,
@@ -110,6 +112,16 @@ internal fun MessageListBody(
                 ),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 content = content,
+            )
+        }
+
+        if (interaction != null) {
+            MessageSelectionOverlay(
+                state = interaction,
+                listState = listState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = innerPadding.calculateBottomPadding() + Dimens.spacingL),
             )
         }
 
