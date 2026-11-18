@@ -6,6 +6,7 @@ import com.mine.minechat.core.model.AgentConfigSource
 import com.mine.minechat.core.model.SessionConfig
 import kotlin.reflect.KProperty1
 import com.mine.minechat.core.model.AutomationRun
+import com.mine.minechat.core.model.AutomationTarget
 import com.mine.minechat.core.model.AutomationTask
 import kotlinx.coroutines.flow.Flow
 
@@ -24,7 +25,13 @@ interface AutomationRepository {
     fun observeConfigBases(): Flow<Map<AgentConfigSource, AgentConfigBaseline>>
 
     /** 保存新任务与它的稀疏覆盖，并在同一事务中验证生效预设及会话范围。 */
-    suspend fun createWithBindings(task: AutomationTask, overrides: AgentConfigOverrides): AutomationCreateResult
+    suspend fun createWithBindings(
+        task: AutomationTask,
+        overrides: AgentConfigOverrides,
+        sessionAssistantId: String? = null,
+    ): AutomationCreateResult
+
+    suspend fun setScope(id: String, target: AutomationTarget): AutomationScopeResult
 
     suspend fun setConfigBase(id: String, source: AgentConfigSource) {
         val task = getById(id) ?: return
@@ -62,3 +69,5 @@ interface AutomationRepository {
 }
 
 enum class AutomationCreateResult { CREATED, PRESET_REQUIRED, MISSING_SESSION }
+
+enum class AutomationScopeResult { APPLIED, MISSING_TASK, MISSING_SESSION }

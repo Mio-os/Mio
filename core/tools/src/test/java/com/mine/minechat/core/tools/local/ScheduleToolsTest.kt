@@ -27,7 +27,9 @@ class ScheduleToolsTest {
         override fun observeConfigBases() = error("Unused by this test")
         override suspend fun createWithBindings(
             task: com.mine.minechat.core.model.AutomationTask, overrides: com.mine.minechat.core.model.AgentConfigOverrides,
+            sessionAssistantId: String?,
         ) = error("Unused by this test")
+        override suspend fun setScope(id: String, target: com.mine.minechat.core.model.AutomationTarget) = error("Unused by this test")
         override suspend fun claimRounds(task: AutomationTask, sessionId: String, turns: List<Long>, threshold: Int): Boolean = error("Unexpected rounds claim")
         override suspend fun advanceSchedule(task: AutomationTask, nextFireAt: Long?, firedAt: Long?): Boolean = error("Unexpected schedule advance")
 

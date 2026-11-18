@@ -1,6 +1,8 @@
 package com.mine.minechat.feature.automation.navigation
 
 import androidx.navigation3.runtime.NavKey
+import com.mine.minechat.core.domain.repository.AutomationScopeResult
+import com.mine.minechat.core.model.AutomationTarget
 import kotlinx.serialization.Serializable
 
 // 自动化任务页路由（设置域子页；从设置页进入）
@@ -31,3 +33,24 @@ data class AutomationBindingsRoute(val taskId: String) : NavKey
 
 @Serializable
 data object AutomationDraftBindingsRoute : NavKey
+
+@Serializable
+enum class AutomationScopePickerMode { ASSISTANT, SESSION }
+
+@Serializable
+data class AutomationScopeAssistantRoute(
+    val mode: AutomationScopePickerMode,
+    val selectedAssistantId: String? = null,
+    val selectedSessionId: String? = null,
+) : NavKey
+
+@Serializable
+data class AutomationScopeSessionRoute(
+    val assistantRoute: AutomationScopeAssistantRoute,
+    val assistantId: String,
+) : NavKey
+
+typealias OpenAutomationScopePicker = (
+    AutomationScopeAssistantRoute,
+    suspend (AutomationTarget) -> AutomationScopeResult,
+) -> Unit

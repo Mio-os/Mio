@@ -11,6 +11,7 @@ import com.mine.minechat.core.model.AgentConfigScope
 import com.mine.minechat.core.model.AgentConfigSource
 import com.mine.minechat.core.model.ConfigScope
 import com.mine.minechat.core.model.SessionConfig
+import com.mine.minechat.core.model.SessionType
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import com.mine.minechat.core.database.dao.AutomationRunDao
@@ -19,18 +20,18 @@ import com.mine.minechat.core.database.entity.AutomationRunEntity
 import com.mine.minechat.core.database.entity.AutomationTaskEntity
 import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.domain.repository.AutomationCreateResult
+import com.mine.minechat.core.domain.repository.AutomationScopeResult
 import com.mine.minechat.core.model.AutomationKind
 import com.mine.minechat.core.model.isSupportedSetup
 import com.mine.minechat.core.model.AutomationAction
 import com.mine.minechat.core.model.AutomationRun
 import com.mine.minechat.core.model.AutomationRunStatus
+import com.mine.minechat.core.model.AutomationTarget
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.ExecutionKind
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.Json
 
-// 自动化仓库实现：任务配置、运行历史和 TTL。
-// 2026-11-10 v53：execution 收口两值（DELIVER/CHILD），return_policy 列随清库退役。
 class AutomationRepositoryImpl(
     private val taskDao: AutomationTaskDao,
     private val runDao: AutomationRunDao,
@@ -72,8 +73,12 @@ class AutomationRepositoryImpl(
             (AgentConfigSource(AgentConfigScope.GLOBAL) to base)
     }
 
-    override suspend fun createWithBindings(task: AutomationTask, overrides: AgentConfigOverrides) = tx.run {
-        if (task.anchorType == "SESSION" && sessions.getById(task.anchorId) == null) {
+    override suspend fun createWithBindings(
+        task: AutomationTask,
+        overrides: AgentConfigOverrides,
+        sessionAssistantId: String?,
+    ) = tx.run {
+        if (task.anchorType == "SESSION" && !matchesSession(task.anchorId, sessionAssistantId)) {
             return@run AutomationCreateResult.MISSING_SESSION
         }
         val row = configRow(ConfigScope.AUTOMATION, task.id).withOverrides(overrides, task.updatedAt)
@@ -84,6 +89,26 @@ class AutomationRepositoryImpl(
         taskDao.upsert(task.toEntity())
         if (overrides.fields.isNotEmpty()) configs.upsert(row)
         AutomationCreateResult.CREATED
+    }
+
+    override suspend fun setScope(id: String, target: AutomationTarget) = tx.run {
+        val task = taskDao.getById(id) ?: return@run AutomationScopeResult.MISSING_TASK
+        if (target is AutomationTarget.Session && !matchesSession(target.id, target.assistantId)) {
+            return@run AutomationScopeResult.MISSING_SESSION
+        }
+        if (task.anchorType != target.anchorType || task.anchorId != target.anchorId) {
+            taskDao.upsert(task.copy(
+                anchorType = target.anchorType,
+                anchorId = target.anchorId,
+                updatedAt = maxOf(System.currentTimeMillis(), task.updatedAt + 1),
+            ))
+        }
+        AutomationScopeResult.APPLIED
+    }
+
+    private suspend fun matchesSession(id: String, assistantId: String?): Boolean {
+        val session = sessions.getById(id) ?: return false
+        return assistantId == null || (session.assistantId == assistantId && session.sessionType == SessionType.MAIN.name)
     }
 
     private suspend fun readTask(id: String): AutomationTask? {

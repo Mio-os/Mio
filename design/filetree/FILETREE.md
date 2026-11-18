@@ -42,6 +42,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── NavForegroundDecorator.kt · 栈顶门控 entry decorator（手势被吞根治层，2026-10-16）：逐 entry（含转场期间的旧页）provide LocalNavForeground（本页 key == 回退栈顶）；判定读 entries 发生在组合内 → 栈一变同帧重组、门控即时切换；实现模式对齐 nav3 官方 BackStackAwareLifecycleNavEntryDecorator（那件降 lifecycle，本件只发信号不动 lifecycle，影响面收窄到返回手势）
 │           │   ├── NavTransitions.kt  · 页面切换转场（Fade/Push/Pop + HomePush(240)/HomePop(200)，Navigation 3 全局共用）：HomePush/HomePop = chat↔home 专项零视觉时长载体——scaleIn/scaleOut 目标恒 1f（零像素变化，只为撑满转场时钟：nav3 不设 KeepUntilTransitionsFinished，载体为 0 会把出场页立刻拆掉、缩放中断；载体时长＝两页 tween 时长 ⇒ 进度与 fraction 同轴）
 │           │   ├── AutomationNavEntries.kt · 自动化列表、详情、新建、资源绑定与工具设置的路由装配。
+│           │   ├── AutomationScopeNavEntries.kt · 助手与会话选择导航、返回和取消，将结果交回来源表单。
 │           │   ├── SettingsNavEntries.kt · 设置家族导航装配与首页设置入口。知识库含列表、库详情和文档原文三条路由。
 │           │   ├── ImageGalleryNavEntries.kt · 图库与全屏图片路由装配、共享元素作用域及首帧快照。
 │   │   ├── PromptInjectionScreen.kt · **提示注入**页（app 壳）：`SettingsTabsPage` 底部药丸三段 = 预设（默认第一）/ 世界书 / 正则表达式；内容体复用 PresetBody / WorldBookBody / RegexGroupBody（**住 app 是因为三页分属三个 feature，禁止 feature 互依赖**）
@@ -69,7 +70,8 @@ MineChat/  (D:\Mine\MineChat)
 │               └── file_paths.xml     · cache-path 两面：camera（.）+ rich_external（richcontent_external/ 单目录——富内容 B 类「外部浏览器打开」T7/T8b；宿主只留最新一枚可再生临时文件）
 │               └── file_paths.xml     · 相机拍照临时缓存路径
 │   ├── src/test/java/com/mine/minechat/
-│   │   ├── navigation/            · 提示注入页布局测试（PromptInjectionLayoutFakes + ScreenLayoutTest，既有补登）
+│   │   ├── navigation/            · 应用导航与提示注入布局测试。
+│   │   │   └── AutomationScopeNavigationTest.kt · 验证一步与两步选择、返回、取消和失效目标。
 │   │   └── di/                    · Koin 装配验证
 │   │       ├── KoinGraphVerifyTest.kt · 验证应用依赖图和导航提供的会话归属、主题色数与主题 ID。
 │   │       └── KoinReflectionInjectionGateTest.kt · 检查反射构造及显式工厂中的默认参数装配。
@@ -1091,34 +1093,46 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── navigation/HomeRoute.kt · HomeRoute（data object，主页路由；进出场 = nav3 一等路由页 SinglePane，⚠ 不可再当覆盖层渲染——同路由双用即「Key HomeRoute was used multiple times」崩溃；缩放/淡入由 app 壳 HomeZoomPane 按本页在场度演：自胶囊锚点 0.72 长出 + 快速淡入、离场镜像回放，锚点由 chat 胶囊经 LocalHomeZoomAnchor 上报）
 │           │   └── di/HomeModule.kt · homeModule：viewModelOf(HomeViewModel)（VM 的仓库构造参数由 Koin 自动解析，仓库注册在 RepositoryModule）
 │           └── res/values/strings.xml · 主页文案（home_tab_*：主页/新建/设置 + home_title「MineChat」品牌标题（translatable=false）+ home_stats_*：今日用量/tokens/累计/今日消息/累计消息/占位）
-│   └── automation/                 · 自动化任务页（**2026-11-10 收口**：列表 + 详情〔= 配置页，全轴就地改〕+ 编辑器〔新建/改标题〕，**三页三条路由**；执行类型只有主线程/子代理两形态、范围只有指定助手/全部；入口 = 设置›功能配置›「自动化」；namespace com.mine.minechat.feature.automation）
+│   └── automation/                 · 自动化任务列表、配置表单与选择页，设有设置入口和按会话入口。
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem/automation + compose bom + nav3 runtime + **kotlin.serialization 插件〔@Serializable 路由——2026-11-08 崩溃修复补配，缺它 = 划掉应用保存返回栈即 FATAL〕**；JUnit5 + useJUnitPlatform）
-│       └── src/main/
-│           ├── java/com/mine/minechat/feature/automation/
-│           │   ├── AutomationScreen.kt · 全局与会话共用的任务卡片、来源徽标与删除入口。
-│           │   ├── AutomationViewModel.kt · 共享规则热流、会话范围解析与用户任务删除。
-│           │   ├── AutomationTaskViewModel.kt · 已保存任务的配置与工具写入口，触发条件按类型更新。
-│           │   ├── AutomationEditorViewModel.kt · 新建任务草稿、配置继承与覆盖及保存。
-│           │   ├── AutomationTaskDetail.kt · 通过公共表单直接配置已有任务，按入口显示会话范围。
-│           │   ├── AutomationBindingsScreen.kt · 新建和已保存任务共用的默认来源及资源绑定页面。
-│           │   ├── AutomationBindingsViewModel.kt · 任务稀疏覆盖、继承和资源候选。
-│           │   ├── AutomationBindingsUiState.kt · 绑定页当前配置、资源候选和组候选。
-│           │   ├── component/AutomationBindingRows.kt · 绑定行与选择框，支持恢复继承、清空和多组选用。
-│           │   ├── AutomationTriggerCard.kt · 标题右侧新建触发条件，列表提供编辑、移除和 CRON 计划时间。
-│           │   ├── AutomationTriggerDialogs.kt · 触发参数弹窗，分派指定日期、间隔、重复日程、CRON 与轮次编辑。
-│           │   ├── AutomationCronPreview.kt · CRON 参数弹层与下次计划时间展示。
-│           │   ├── AutomationSummary.kt · 人读摘要（executionLabel 两型 / scopeLabel / taskSummary「类型 · 范围 · 触发」——列表与详情底部共用）
-│           │   ├── AutomationConfigSections.kt · 公共表单的执行类型、位置和回传分段单选，以及模型、绑定、工具配置。
-│           │   ├── AutomationToolsScreen.kt · **2026-11-10 新** 任务工具页（详情「配置 → 工具」→ 本页）：正文经 `sections` slot 注入（app 薄壳喂 feature:tools TaskToolsBody——禁止 feature 互依赖）；开关写 task.toolGroups
-│           │   ├── AutomationDraftToolsScreen.kt · 新建任务草稿的工具选择页。
-│           │   ├── AutomationTaskEditor.kt · 通过公共表单新建任务，绑定与工具子页共享表单草稿。
-│           │   ├── AutomationEditorFields.kt · 新建与现有任务共用的配置表单，包含范围和目标选择。
-│           │   ├── AutomationEditorTriggerSections.kt · 新建和详情共用的触发条件编辑入口。
-│           │   ├── AutomationSchedulePickers.kt · 一次性日期和重复日程的 Material 3 日期时间弹窗。
-│           │   ├── AutomationTriggerForm.kt · 触发器表单纯函数：单档解析（H:mm 宽收归一；cron 由 nextMatch 实测；parseRounds 正整数）+ TriggerFormState/formStateOf/buildTriggers〔invalid 标记〕+ **TriggerKind/isEnabled/toggle〔开启就地补默认值〕/paramSummary** + triggerDescription/triggersDescription
-│           │   ├── navigation/AutomationRoute.kt · 自动化列表、详情、新建、任务绑定、任务工具和新建草稿工具路由。
-│           │   └── di/AutomationFeatureModule.kt · 自动化列表、详情、编辑及绑定页的 ViewModel 装配。
-│           └── res/values/strings.xml · 自动化页文案（执行类型两型 + 范围两档 + 六档触发 + 配置三行〔模型/预设/工具副标题 + 计数「N 个工具/未启用工具」〕+ 校验四条；解释性提示文案 2026-11-10 全数清除）
+│       ├── src/main/
+│       │   ├── java/com/mine/minechat/feature/automation/
+│       │   │   ├── AutomationScreen.kt · 全局与会话共用的任务卡片、来源徽标与删除入口。
+│       │   │   ├── AutomationViewModel.kt · 共享规则热流、会话范围解析与用户任务删除。
+│       │   │   ├── AutomationTaskViewModel.kt · 已保存任务的配置与工具写入口，触发条件按类型更新。
+│       │   │   ├── AutomationEditorViewModel.kt · 新建任务草稿、配置继承与覆盖及保存。
+│       │   │   ├── AutomationTaskDetail.kt · 通过公共表单直接配置已有任务，按入口显示会话范围。
+│       │   │   ├── AutomationScopeUiState.kt · 按当前目标解析范围卡的助手与会话信息。
+│       │   │   ├── AutomationScopePickerScreen.kt · 助手与会话选择页、头像和选中回显。
+│       │   │   ├── AutomationScopePickerViewModel.kt · 读取按助手限定的会话候选和范围提交反馈。
+│       │   │   ├── AutomationScopePickerUiState.kt · 会话行的名称、活动时间与同名区分。
+│       │   │   ├── component/AutomationScopeSection.kt · 范围三段选择、目标回显和本会话只读行。
+│       │   │   ├── AutomationBindingsScreen.kt · 新建和已保存任务共用的默认来源及资源绑定页面。
+│       │   │   ├── AutomationBindingsViewModel.kt · 任务稀疏覆盖、继承和资源候选。
+│       │   │   ├── AutomationBindingsUiState.kt · 绑定页当前配置、资源候选和组候选。
+│       │   │   ├── component/AutomationBindingRows.kt · 绑定行与选择框，支持恢复继承、清空和多组选用。
+│       │   │   ├── AutomationTriggerCard.kt · 标题右侧新建触发条件，列表提供编辑、移除和 CRON 计划时间。
+│       │   │   ├── AutomationTriggerDialogs.kt · 触发参数弹窗，分派指定日期、间隔、重复日程、CRON 与轮次编辑。
+│       │   │   ├── AutomationCronPreview.kt · CRON 参数弹层与下次计划时间展示。
+│       │   │   ├── AutomationSummary.kt · 人读摘要（executionLabel 两型 / scopeLabel / taskSummary「类型 · 范围 · 触发」——列表与详情底部共用）
+│       │   │   ├── AutomationConfigSections.kt · 公共表单的执行类型、位置和回传分段单选，以及模型、绑定、工具配置。
+│       │   │   ├── AutomationToolsScreen.kt · **2026-11-10 新** 任务工具页（详情「配置 → 工具」→ 本页）：正文经 `sections` slot 注入（app 薄壳喂 feature:tools TaskToolsBody——禁止 feature 互依赖）；开关写 task.toolGroups
+│       │   │   ├── AutomationDraftToolsScreen.kt · 新建任务草稿的工具选择页。
+│       │   │   ├── AutomationTaskEditor.kt · 通过公共表单新建任务，绑定与工具子页共享表单草稿。
+│       │   │   ├── AutomationEditorFields.kt · 新建与现有任务共用的配置表单，包含范围和目标选择。
+│       │   │   ├── AutomationEditorTriggerSections.kt · 新建和详情共用的触发条件编辑入口。
+│       │   │   ├── AutomationSchedulePickers.kt · 一次性日期和重复日程的 Material 3 日期时间弹窗。
+│       │   │   ├── AutomationTriggerForm.kt · 触发器表单纯函数：单档解析（H:mm 宽收归一；cron 由 nextMatch 实测；parseRounds 正整数）+ TriggerFormState/formStateOf/buildTriggers〔invalid 标记〕+ **TriggerKind/isEnabled/toggle〔开启就地补默认值〕/paramSummary** + triggerDescription/triggersDescription
+│       │   │   ├── navigation/AutomationRoute.kt · 自动化列表、表单、资源绑定、工具和范围选择路由。
+│       │   │   └── di/AutomationFeatureModule.kt · 自动化列表、表单、绑定与范围选择的 ViewModel 装配。
+│       │   └── res/values/strings.xml · 自动化表单、范围选择及运行设置文案。
+│       └── src/test/java/com/mine/minechat/feature/automation/
+│           ├── AutomationEditorViewModelTest.kt · 验证新建草稿、绑定与保存。
+│           ├── AutomationScopeSessionRowsTest.kt · 验证空标题、同名和会话 ID。
+│           ├── AutomationTestFakes.kt · 自动化 ViewModel 的仓库测试替身。
+│           ├── AutomationTriggerFormTest.kt · 验证触发方式的表单解析。
+│           ├── AutomationViewModelTest.kt · 验证任务列表和详情写入。
+│           └── AutomationViewModelsTest.kt · 验证自动化页面的 ViewModel 行为。
 │   └── globalconfig/ · 全局默认配置入口。
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + serialization 插件〔@Serializable 路由〕；JVM 单测 jupiter 三件套 + coroutines-test）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
@@ -2390,7 +2404,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── AttachmentRepositoryImpl.kt · 附件垃圾回收实现（Android library 侧唯一需 androidContext() 者）：clearPending 删 cacheDir/pending 全部文件 + 清 camera_* 残留；sweepOrphans = loadAllAttachmentPaths 经 localPathOf 解引用集 → 比 filesDir/upload 枚举，未引用且 mtime 早于 cutoff（年龄闸）者删；文件 IO 在 Dispatchers.IO
 │   │       └── di/RepositoryModule.kt · repositoryModule：绑定 domain 接口→实现 + includes(database/dataStore/network)；ApiKeyCipher 单例（Keystore），Provider/VoiceProfiles 两实现共用；SelectionStore 单例（ChatSelection 消费，启动指针 DataStore）；Assistant/Session/Message 三实现均注入 AttachmentRepository——五条 FK 级联删除路径事务后补 sweepOrphans；Message/Provider/Model 三实现均接 RoomTransactionRunner(get())（删除与软引用清扫必须同事务）；MessageRepositoryImpl 另注子代理孤儿扫除口（v36：{ get<SessionRepository>().sweepOrphanChildren() }）；AutomationRepository 绑定（taskDao/runDao 两参）；schedule 存档注册已退役（schedule_* 工具切 AutomationRepository）；**SessionForkRepository 绑定 SessionForker（2026-11-09 分叉/窗口 fork）**
 │   │   └── src/test/java/com/mine/minechat/core/repository/
-│   │       ├── AutomationBindingsRepositoryTest.kt · 验证新任务的绑定写入、继承、执行读取和创建校验。
+│   │       ├── AutomationBindingsRepositoryTest.kt · 验证任务绑定、指定会话归属和范围事务。
 │   │       ├── AutomationTaskSettingsTest.kt · 验证启动时的小说任务配置往返与旧触发器数组兼容。
 │   │       ├── MessagePartTypeContractTest.kt · type 字面量 = 库中存量字面量契约 1 例（与 ChatRoleContractTest 同族）：7 个常量逐个对字面量；⚠ 最刺眼的是 summary——老 APK 回读同一库时 toPart 没这个分支，摘要 part 消失（行仍在库），用户看到压缩过的历史整段不见
 │   │       ├── ModelContextTokensRoundTripTest.kt · contextTokens 往返保真 3 例（0 / 128000 / 同批字段一并往返）：守的是「toEntity·toDomain 两处手写清单漏一列不编译错」——存进去的窗口读回变 0（未手填），表单看着是空的、压缩按默认 262000 静默生效而不报错

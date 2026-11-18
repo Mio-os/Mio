@@ -4,15 +4,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AutomationRepository
+import com.mine.minechat.core.domain.repository.AutomationScopeResult
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.isSupportedSetup
 import com.mine.minechat.core.model.AutomationTask
+import com.mine.minechat.core.model.AutomationTarget
 import com.mine.minechat.core.model.AutomationTrigger
 import com.mine.minechat.core.model.ModelInfo
-import com.mine.minechat.core.model.SYSTEM_ASSISTANT_ID
 import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.core.model.chatSelectable
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -36,7 +37,7 @@ class AutomationTaskViewModel(
     assistantRepo: AssistantRepository,
     modelRepo: ModelRepository,
     private val presetRepo: PresetRepository,
-    sessions: SessionRepository,
+    private val sessions: SessionRepository,
 ) : ViewModel() {
 
     private val taskId = MutableStateFlow<String?>(null)
@@ -61,13 +62,20 @@ class AutomationTaskViewModel(
     val presets: StateFlow<List<TavernPreset>> = presetRepo.presets
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    // 范围选择器的目标候选：全部助手（系统代理不显）
+    // 范围卡由目标 ID 回读所属助手，用助手库回显名称和头像。
     val assistants: StateFlow<List<Assistant>> = assistantRepo.assistants
-        .map { list -> list.filterNot { it.id == SYSTEM_ASSISTANT_ID } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), assistantRepo.assistantsSnapshot())
 
-    val mainSessions = sessions.observeMainSessions()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    internal fun observeSession(id: String) = sessions.observeById(id)
+
+    internal suspend fun setScope(target: AutomationTarget): AutomationScopeResult {
+        val id = taskId.value ?: return AutomationScopeResult.MISSING_TASK
+        return updateMutex.withLock { repo.setScope(id, target) }
+    }
+
+    internal fun setGlobalScope() {
+        viewModelScope.launch { setScope(AutomationTarget.All) }
+    }
 
     fun load(id: String) {
         taskId.value = id

@@ -7,6 +7,12 @@ enum class AutomationKind { SYSTEM, USER }
 
 enum class ExecutionKind { DELIVER, CHILD, INJECT }
 
+sealed class AutomationTarget(val anchorType: String, val anchorId: String) {
+    data object All : AutomationTarget("GLOBAL", "")
+    data class Assistant(val id: String) : AutomationTarget("ASSISTANT", id)
+    data class Session(val id: String, val assistantId: String) : AutomationTarget("SESSION", id)
+}
+
 @Serializable
 enum class AutomationPosition { BEFORE_REPLY, AFTER_REPLY }
 

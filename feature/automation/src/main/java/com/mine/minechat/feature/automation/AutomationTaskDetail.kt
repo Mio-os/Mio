@@ -12,6 +12,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.model.isSupportedSetup
 import com.mine.minechat.core.model.AutomationTask
+import com.mine.minechat.feature.automation.navigation.OpenAutomationScopePicker
 import org.koin.androidx.compose.koinViewModel
 
 // 任务详情页 = 配置页（2026-11-10 收口，一级路由）：
@@ -26,6 +27,7 @@ fun AutomationTaskDetailScreen(
     viewModel: AutomationTaskViewModel = koinViewModel(),
     anchorSessionId: String? = null,
     onOpenBindings: () -> Unit,
+    onOpenScope: OpenAutomationScopePicker,
 ) {
     LaunchedEffect(taskId) { viewModel.load(taskId) }
     val task by viewModel.task.collectAsStateWithLifecycle()
@@ -42,7 +44,8 @@ fun AutomationTaskDetailScreen(
     }
 
     val models by viewModel.models.collectAsStateWithLifecycle()
-    val sessions by viewModel.mainSessions.collectAsStateWithLifecycle()
+    val fixed = anchorSessionId != null && current.anchorType == "SESSION" && current.anchorId == anchorSessionId
+    val scope = automationScopeState(current, assistants, fixed, viewModel::observeSession)
     var title by remember(current.id) { mutableStateOf(current.title) }
 
     SettingsPage(title = current.title, onBack = onBack) {
@@ -52,8 +55,7 @@ fun AutomationTaskDetailScreen(
             triggers = formStateOf(current.triggers),
             models = models,
             presets = presets,
-            assistants = assistants,
-            sessions = sessions,
+            scope = scope,
             onName = { value ->
                 title = value
                 if (value.isNotBlank()) viewModel.setTitle(value)
@@ -63,9 +65,8 @@ fun AutomationTaskDetailScreen(
             onModelChange = { id -> viewModel.saveConfig { it.copy(modelId = id) } },
             onOpenTools = { onOpenTools(current.id) },
             onOpenBindings = onOpenBindings,
-            fixedSessionTitle = anchorSessionId?.takeIf { current.anchorType == "SESSION" && current.anchorId == it }?.let { id ->
-                sessions.firstOrNull { it.id == id }?.title ?: stringResource(R.string.automation_scope_session)
-            },
+            onSetGlobalScope = viewModel::setGlobalScope,
+            onPickScope = { mode -> onOpenScope(scope.picker(mode), viewModel::setScope) },
         ) {
             SavedTaskFeedback(current, presets.any { it.id == current.presetId })
         }

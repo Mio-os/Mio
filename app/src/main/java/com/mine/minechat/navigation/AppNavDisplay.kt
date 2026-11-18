@@ -90,7 +90,8 @@ internal fun AppNavDisplay(
         backStack.add(route)
     }
     // 详情页首帧兜底快照槽（全局铺开，2026-11-10）：各列表点击先写值再 push，entry 读值送屏
-    val slots = remember { DetailSnapshotSlots() }
+    val automationScope = rememberAutomationScopeNavigation(backStack)
+    val slots = remember(automationScope) { DetailSnapshotSlots(automationScope) }
     val navigator: ChatSessionNavigator = koinInject()
     val sessions: SessionRepository = koinInject()
     val navigationScope = rememberCoroutineScope()

@@ -145,10 +145,3 @@ private fun TaskModelPicker(
         )
     }
 }
-
-@Composable
-internal fun SessionAnchorSection(sessionTitle: String? = null) {
-    CardGroup(title = { Text(stringResource(R.string.automation_scope_label)) }) {
-        item(headlineContent = { Text(sessionTitle ?: stringResource(R.string.automation_scope_session)) })
-    }
-}

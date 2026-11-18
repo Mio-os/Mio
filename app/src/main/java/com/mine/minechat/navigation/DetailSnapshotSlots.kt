@@ -25,7 +25,7 @@ import com.mine.minechat.feature.datadetails.GalleryImagePreviewSnapshot
 // 根治「异步 load → 首帧空壳 → 数据帧裸弹」双拍（对齐工具页 2026-11-06 / 记忆编辑页 2026-11-10 手法）；
 // 进程恢复槽空 = 回落旧异步装载路径（同工具页残余档）。
 // 约定：槽只做首帧渲染不做权威——各 VM 的 load() 到场以库真值接管；seed 一律幂等。
-class DetailSnapshotSlots {
+class DetailSnapshotSlots internal constructor(internal val automationScope: AutomationScopeNavigation) {
     val draftImage = mutableStateOf<DraftImagePreviewSnapshot?>(null)
     val galleryImage = mutableStateOf<GalleryImagePreviewSnapshot?>(null)
 

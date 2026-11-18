@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AutomationCreateResult
 import com.mine.minechat.core.domain.repository.AutomationRepository
+import com.mine.minechat.core.domain.repository.AutomationScopeResult
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
@@ -18,6 +19,7 @@ import com.mine.minechat.core.model.AgentConfigOverrides
 import com.mine.minechat.core.model.AgentConfigScope
 import com.mine.minechat.core.model.AgentConfigSource
 import com.mine.minechat.core.model.AutomationTask
+import com.mine.minechat.core.model.AutomationTarget
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.chatSelectable
 import com.mine.minechat.core.model.isSupportedSetup
@@ -39,6 +41,7 @@ class AutomationEditorViewModel(
     private var bases by mutableStateOf(emptyMap<AgentConfigSource, AgentConfigBaseline>())
     private var overrides by mutableStateOf(AgentConfigOverrides())
     private var draftInitialized = false
+    private var sessionAssistantId: String? = null
 
     internal var draft by mutableStateOf(AutomationTask("", "", anchorType = "", anchorId = ""))
     internal var draftName by mutableStateOf("")
@@ -56,9 +59,8 @@ class AutomationEditorViewModel(
     val models = modelRepo.models.map { it.chatSelectable() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), modelRepo.modelsSnapshot().chatSelectable())
     val presets = presetRepo.presets.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    val assistants = assistantRepo.assistants.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    val mainSessions = sessions.observeMainSessions()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val assistants = assistantRepo.assistants
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), assistantRepo.assistantsSnapshot())
 
     init {
         viewModelScope.launch { repo.observeConfigBases().collect { bases = it } }
@@ -71,6 +73,12 @@ class AutomationEditorViewModel(
     }
 
     internal fun observeSession(id: String) = sessions.observeById(id)
+
+    internal fun setScope(target: AutomationTarget): AutomationScopeResult {
+        sessionAssistantId = (target as? AutomationTarget.Session)?.assistantId
+        draft = draft.copy(anchorType = target.anchorType, anchorId = target.anchorId)
+        return AutomationScopeResult.APPLIED
+    }
 
     internal fun setConfigBase(assistantId: String) {
         val source = if (assistantId.isBlank()) globalSource else AgentConfigSource(AgentConfigScope.ASSISTANT, assistantId)
@@ -103,15 +111,16 @@ class AutomationEditorViewModel(
         if (error != null) return
 
         val bindings = overrides
+        val expectedAssistant = sessionAssistantId
         saving = true
         viewModelScope.launch {
             try {
                 val now = System.currentTimeMillis()
                 val created = task.copy(id = "task-${UUID.randomUUID()}", createdAt = now, updatedAt = now)
-                when (repo.createWithBindings(created, bindings)) {
+                when (repo.createWithBindings(created, bindings, expectedAssistant)) {
                     AutomationCreateResult.CREATED -> onSaved()
                     AutomationCreateResult.PRESET_REQUIRED -> onError(R.string.automation_preset_required)
-                    AutomationCreateResult.MISSING_SESSION -> onError(R.string.automation_task_missing)
+                    AutomationCreateResult.MISSING_SESSION -> onError(R.string.automation_scope_reselect_session)
                 }
             } finally {
                 saving = false

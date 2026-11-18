@@ -27,6 +27,7 @@ internal fun EntryProviderScope<NavKey>.automationEntries(
     backStack: NavBackStack<NavKey>,
     slots: DetailSnapshotSlots,
 ) {
+    automationScopeEntries(backStack, slots.automationScope)
     entry<AutomationRoute> { key ->
         AutomationScreen(
             anchorSessionId = key.anchorSessionId,
@@ -46,6 +47,7 @@ internal fun EntryProviderScope<NavKey>.automationEntries(
             onBack = { backStack.removeLastOrNull() },
             onOpenTools = { id -> backStack.add(AutomationTaskToolsRoute(id)) },
             onOpenBindings = { backStack.add(AutomationBindingsRoute(key.taskId)) },
+            onOpenScope = slots.automationScope.opener(backStack, key),
         )
     }
     entry<AutomationBindingsRoute> { key ->
@@ -77,6 +79,7 @@ internal fun EntryProviderScope<NavKey>.automationEntries(
                 slots.automationDraftEditor.value = editor
                 backStack.add(AutomationDraftBindingsRoute)
             },
+            onOpenScope = slots.automationScope.opener(backStack, key),
         )
     }
     entry<AutomationDraftToolsRoute> {

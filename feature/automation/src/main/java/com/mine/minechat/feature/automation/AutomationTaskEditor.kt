@@ -14,7 +14,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
+import com.mine.minechat.core.model.AutomationTarget
 import com.mine.minechat.core.model.SessionConfig
+import com.mine.minechat.feature.automation.navigation.OpenAutomationScopePicker
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
@@ -25,9 +27,10 @@ fun AutomationTaskEditorScreen(
     viewModel: AutomationEditorViewModel = koinViewModel(),
     onOpenTools: (AutomationEditorViewModel) -> Unit = {},
     onOpenBindings: (AutomationEditorViewModel) -> Unit,
+    onOpenScope: OpenAutomationScopePicker,
 ) {
     viewModel.initializeDraft(anchorSessionId)
-    EditorForm(anchorSessionId, onBack, onSaved, viewModel, onOpenTools, onOpenBindings)
+    EditorForm(anchorSessionId, onBack, onSaved, viewModel, onOpenTools, onOpenBindings, onOpenScope)
 }
 
 @Composable
@@ -38,16 +41,15 @@ private fun EditorForm(
     viewModel: AutomationEditorViewModel,
     onOpenTools: (AutomationEditorViewModel) -> Unit,
     onOpenBindings: (AutomationEditorViewModel) -> Unit,
+    onOpenScope: OpenAutomationScopePicker,
 ) {
-    val sessionFlow = remember(viewModel, anchorSessionId) { anchorSessionId?.let(viewModel::observeSession) }
-    val session = sessionFlow?.collectAsStateWithLifecycle(initialValue = null)?.value
     val models by viewModel.models.collectAsStateWithLifecycle()
     val presets by viewModel.presets.collectAsStateWithLifecycle()
     var name by viewModel::draftName
     var draft by viewModel::draft
     var triggers by viewModel::draftTriggers
     val assistants by viewModel.assistants.collectAsStateWithLifecycle()
-    val sessions by viewModel.mainSessions.collectAsStateWithLifecycle()
+    val scope = automationScopeState(draft, assistants, anchorSessionId != null, viewModel::observeSession)
     var error by remember { mutableStateOf<Int?>(null) }
     val config = viewModel.bindingConfig?.values
     val plan = draft.copy(
@@ -59,7 +61,7 @@ private fun EditorForm(
 
     AutomationCreatePage(
         onBack,
-        canSave = !viewModel.saving && (anchorSessionId == null || session != null),
+        canSave = !viewModel.saving && (anchorSessionId == null || scope.session != null),
         onSave = { viewModel.saveDraft({ error = it }, onSaved) },
     ) {
         AutomationTaskForm(
@@ -68,17 +70,19 @@ private fun EditorForm(
             triggers = triggers,
             models = models,
             presets = presets,
-            assistants = assistants,
-            sessions = sessions,
+            scope = scope,
             onName = { name = it },
             onTrigger = { next, _ -> triggers = next },
             onChange = { change -> draft = change(draft) },
             onModelChange = { id -> viewModel.writeBinding(SessionConfig::chatModelId) { it.copy(chatModelId = id) } },
             onOpenTools = { if (!viewModel.saving) onOpenTools(viewModel) },
             onOpenBindings = { if (!viewModel.saving) onOpenBindings(viewModel) },
+            onSetGlobalScope = { viewModel.setScope(AutomationTarget.All) },
+            onPickScope = { mode ->
+                if (!viewModel.saving) onOpenScope(scope.picker(mode)) { target -> viewModel.setScope(target) }
+            },
             executionSelected = viewModel.draftExecutionSelected,
             onExecutionSelected = { viewModel.draftExecutionSelected = true },
-            fixedSessionTitle = anchorSessionId?.let { session?.title ?: stringResource(R.string.automation_scope_session) },
         ) {
             error?.let { Text(stringResource(it), color = MaterialTheme.textColors.danger) }
         }

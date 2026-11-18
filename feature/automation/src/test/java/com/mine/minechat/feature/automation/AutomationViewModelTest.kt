@@ -1,7 +1,9 @@
 package com.mine.minechat.feature.automation
 
 import com.mine.minechat.core.domain.repository.AutomationRepository
+import com.mine.minechat.core.domain.repository.AutomationScopeResult
 import com.mine.minechat.core.model.AutomationRun
+import com.mine.minechat.core.model.AutomationTarget
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.AutomationTrigger
 import com.mine.minechat.core.model.ExecutionKind
@@ -44,7 +46,14 @@ class AutomationViewModelTest {
         override fun observeConfigBases() = error("Unused by this test")
         override suspend fun createWithBindings(
             task: AutomationTask, overrides: com.mine.minechat.core.model.AgentConfigOverrides,
+            sessionAssistantId: String?,
         ) = error("Unused by this test")
+
+        override suspend fun setScope(id: String, target: AutomationTarget): AutomationScopeResult {
+            val task = getById(id) ?: return AutomationScopeResult.MISSING_TASK
+            upsert(task.copy(anchorType = target.anchorType, anchorId = target.anchorId))
+            return AutomationScopeResult.APPLIED
+        }
 
         override suspend fun claimRounds(task: AutomationTask, sessionId: String, turns: List<Long>, threshold: Int): Boolean = error("Unexpected rounds claim")
         override suspend fun advanceSchedule(task: AutomationTask, nextFireAt: Long?, firedAt: Long?): Boolean = error("Unexpected schedule advance")
@@ -110,7 +119,7 @@ class AutomationViewModelTest {
         vm.saveConfig { it.copy(execution = ExecutionKind.DELIVER) }
         advanceUntilIdle()
         assertEquals(ExecutionKind.DELIVER, repo.store.value.single().execution, "执行类型就地可切")
-        vm.saveConfig { it.copy(anchorType = "SESSION", anchorId = "s1") }
+        assertEquals(AutomationScopeResult.APPLIED, vm.setScope(AutomationTarget.Session("s1", "a1")))
         advanceUntilIdle()
         val updated = repo.store.value.single()
         assertEquals("SESSION", updated.anchorType)

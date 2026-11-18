@@ -9,12 +9,15 @@ import com.mine.minechat.core.database.dao.SessionDao
 import com.mine.minechat.core.database.entity.AgentConfigEntity
 import com.mine.minechat.core.database.entity.AutomationTaskEntity
 import com.mine.minechat.core.database.entity.PresetEntity
+import com.mine.minechat.core.database.entity.SessionEntity
 import com.mine.minechat.core.domain.repository.AutomationCreateResult
+import com.mine.minechat.core.domain.repository.AutomationScopeResult
 import com.mine.minechat.core.domain.session.AgentConfigResolver
 import com.mine.minechat.core.model.AgentConfigOverrides
 import com.mine.minechat.core.model.AgentConfigScope
 import com.mine.minechat.core.model.AgentConfigSource
 import com.mine.minechat.core.model.AutomationTask
+import com.mine.minechat.core.model.AutomationTarget
 import com.mine.minechat.core.model.SessionConfig
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.flow.first
@@ -67,9 +70,40 @@ class AutomationBindingsRepositoryTest {
         assertFalse(db.configs.keys.any { it.first == "AUTOMATION" })
     }
 
+    @Test
+    fun `指定会话创建与改绑只接受选定助手的主会话`() = runBlocking {
+        val db = Store()
+        val task = AutomationTask("task", "日报", anchorType = "SESSION", anchorId = "s1", configBase = db.assistant)
+        db.sessions["s1"] = SessionEntity("s1", "owner", "")
+        db.sessions["child"] = SessionEntity("child", "owner", "子代理", sessionType = "SUBAGENT")
+        val overrides = AgentConfigResolver.patchField(AgentConfigOverrides(), "workenvId", SessionConfig())
+
+        assertEquals(AutomationCreateResult.MISSING_SESSION, db.repo.createWithBindings(task, overrides, "other"))
+        assertTrue(db.tasks.isEmpty())
+        assertEquals(AutomationCreateResult.CREATED, db.repo.createWithBindings(task, overrides, "owner"))
+        val before = db.tasks.getValue(task.id)
+        val bindings = db.configs.getValue("AUTOMATION" to task.id)
+
+        for (target in listOf(
+            AutomationTarget.Session("child", "owner"),
+            AutomationTarget.Session("s1", "other"),
+            AutomationTarget.Session("missing", "owner"),
+        )) {
+            assertEquals(AutomationScopeResult.MISSING_SESSION, db.repo.setScope(task.id, target))
+            assertEquals(before, db.tasks.getValue(task.id))
+        }
+        assertEquals(AutomationScopeResult.APPLIED, db.repo.setScope(task.id, AutomationTarget.Assistant("other")))
+        assertEquals(AutomationScopeResult.APPLIED, db.repo.setScope(task.id, AutomationTarget.Session("s1", "owner")))
+        val after = db.tasks.getValue(task.id)
+        assertEquals(before, after.copy(updatedAt = before.updatedAt))
+        assertTrue(after.updatedAt > before.updatedAt)
+        assertEquals(bindings, db.configs.getValue("AUTOMATION" to task.id))
+    }
+
     private class Store {
         val assistant = AgentConfigSource(AgentConfigScope.ASSISTANT, "a1")
         val tasks = mutableMapOf<String, AutomationTaskEntity>()
+        val sessions = mutableMapOf<String, SessionEntity>()
         val configs = mutableMapOf(
             ("GLOBAL" to "") to AgentConfigEntity("GLOBAL", "",
                 overridesJson = """{"presetId":"preset","workenvId":"global-workspace"}"""),
@@ -115,7 +149,11 @@ class AutomationBindingsRepositoryTest {
                     else -> error(method)
                 }
             },
-            sessions = dao<SessionDao> { method, _ -> if (method == "getById") null else error(method) },
+            sessions = dao<SessionDao> { method, args ->
+                if (method != "getById") error(method)
+                check(inTransaction)
+                sessions[args[0] as String]
+            },
             tx = object : TransactionRunner {
                 override suspend fun <R> run(block: suspend () -> R): R {
                     check(!inTransaction)

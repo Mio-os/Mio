@@ -7,6 +7,7 @@ import com.mine.minechat.core.model.AgentConfigOverrides
 import com.mine.minechat.core.model.AgentConfigScope
 import com.mine.minechat.core.model.AgentConfigSource
 import com.mine.minechat.core.model.AutomationTask
+import com.mine.minechat.core.model.AutomationTarget
 import com.mine.minechat.core.model.AutomationTrigger
 import com.mine.minechat.core.model.SessionConfig
 import kotlinx.coroutines.Dispatchers
@@ -105,6 +106,25 @@ class AutomationEditorViewModelTest {
         assertFalse(vm.saving)
     }
 
+    @Test
+    fun `指定会话把归属助手交给保存校验并只将会话作为任务目标`() = runTest(dispatcher) {
+        val repo = DraftRepo()
+        val vm = editor(repo)
+        vm.initializeDraft(anchorSessionId = null)
+        fillDraft(vm)
+        vm.setConfigBase("assistant")
+        vm.setScope(AutomationTarget.Session("s2", "target-assistant"))
+        assertTrue(repo.writes.isEmpty())
+
+        vm.saveDraft({ assertNull(it) }, {})
+        advanceUntilIdle()
+        assertEquals("target-assistant", repo.expectedAssistant)
+        val task = repo.writes.single().first
+        assertEquals("SESSION", task.anchorType)
+        assertEquals("s2", task.anchorId)
+        assertEquals(AssistantSource, task.configBase)
+    }
+
     private fun editor(repo: AutomationRepository) =
         AutomationEditorViewModel(repo, FakeAssistantRepo(), FakeModelRepo(), FakePresetRepo(), FakeAutomationSessions())
 
@@ -119,6 +139,7 @@ class AutomationEditorViewModelTest {
         private val result: AutomationCreateResult = AutomationCreateResult.CREATED,
     ) : AutomationRepository by AutomationViewModelTest.Repo() {
         val writes = mutableListOf<Pair<AutomationTask, AgentConfigOverrides>>()
+        var expectedAssistant: String? = null
 
         override fun observeConfigBases() = flowOf(
             mapOf(
@@ -130,7 +151,10 @@ class AutomationEditorViewModelTest {
             ),
         )
 
-        override suspend fun createWithBindings(task: AutomationTask, overrides: AgentConfigOverrides): AutomationCreateResult {
+        override suspend fun createWithBindings(
+            task: AutomationTask, overrides: AgentConfigOverrides, sessionAssistantId: String?,
+        ): AutomationCreateResult {
+            expectedAssistant = sessionAssistantId
             writes.add(task to overrides)
             return result
         }
