@@ -29,7 +29,7 @@ internal enum class DeepSeekGatewayTool(val nameOnGateway: String, val input: St
 
 internal fun gatewayRequest(key: String, tool: DeepSeekGatewayTool, value: String): Request {
     val payload = buildJsonObject {
-        put("model", "zai/glm-5.3-flash")
+        put("model", "google/gemini-2.5-flash-lite")
         put("messages", buildJsonArray {
             add(buildJsonObject {
                 put("role", "user")

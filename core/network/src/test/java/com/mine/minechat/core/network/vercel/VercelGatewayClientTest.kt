@@ -115,6 +115,7 @@ class VercelGatewayClientTest {
         val json = Buffer().also { request.body!!.writeTo(it) }.readUtf8()
         assertFalse(json.contains("token" + "\""))
         val payload = Json.parseToJsonElement(json).jsonObject
+        assertEquals("google/gemini-2.5-flash-lite", payload.getValue("model").jsonPrimitive.content)
         assertEquals("required", payload.getValue("tool_choice").jsonPrimitive.content)
         val definition = payload.getValue("tools").jsonArray.single().jsonObject
         assertEquals(tool, definition.getValue("type").jsonPrimitive.content)
