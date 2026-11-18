@@ -1,46 +1,97 @@
 package com.mine.minechat.feature.creation
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.generation.AdvancedImageGenerationService
 import com.mine.minechat.core.domain.generation.ImageConfigurationError
 import com.mine.minechat.core.domain.generation.SimpleImageGenerationService
-import com.mine.minechat.core.domain.repository.*
+import com.mine.minechat.core.domain.repository.AdvancedImageProfileRepository
+import com.mine.minechat.core.domain.repository.MediaRepository
+import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.model.ModelType
-import com.mine.minechat.core.model.generation.*
+import com.mine.minechat.core.model.generation.ImageCreationMode
+import com.mine.minechat.core.model.generation.ImageCreationOrigin
+import com.mine.minechat.core.model.generation.ImageCreationSource
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class CreationLibraryState(val simple: List<Pair<String, String>> = emptyList(),
-    val advanced: List<Pair<String, String>> = emptyList(), val works: List<MediaImageEntry> = emptyList(),
-    val busy: Boolean = false, val status: String = "")
+private const val PromptKey = "creation.prompt"
+private const val SourceModeKey = "creation.sourceMode"
+private const val SourceIdKey = "creation.sourceId"
 
-class CreationLibraryViewModel(models: ModelRepository, profiles: AdvancedImageProfileRepository,
-    private val simple: SimpleImageGenerationService, private val advanced: AdvancedImageGenerationService,
-    private val media: MediaRepository) : ViewModel() {
-    private val busy = MutableStateFlow(false)
-    private val status = MutableStateFlow("")
-    val state = combine(models.models, profiles.profiles, media.images(), busy, status) { models, profiles, images, running, message ->
-        CreationLibraryState(models.filter { it.type == ModelType.IMAGE }.map { it.id to it.displayName },
-            profiles.map { it.id to it.name }, images.filter { it.creation != null }, running, message)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), CreationLibraryState())
+class CreationLibraryViewModel(
+    models: ModelRepository,
+    profiles: AdvancedImageProfileRepository,
+    private val simple: SimpleImageGenerationService,
+    private val advanced: AdvancedImageGenerationService,
+    private val media: MediaRepository,
+    private val saved: SavedStateHandle,
+) : ViewModel() {
+    private val current = MutableStateFlow(CreationLibraryUiState(
+        prompt = saved[PromptKey] ?: "",
+        selection = saved.get<String>(SourceModeKey)?.let {
+            CreationSourceRef(ImageCreationMode.valueOf(it), checkNotNull(saved[SourceIdKey]))
+        },
+    ))
+    val state = current.asStateFlow()
 
-    fun generate(mode: ImageCreationMode, id: String, prompt: String) {
-        if (!busy.compareAndSet(false, true)) return
-        status.value = ""
-        val source = ImageCreationSource(mode, id, ImageCreationOrigin.LIBRARY, prompt.trim())
+    init {
         viewModelScope.launch {
-            try {
-                when (mode) {
-                    ImageCreationMode.SIMPLE -> simple.generate(id, prompt) { media.publishCreation(it, source) }
-                    ImageCreationMode.ADVANCED -> advanced.generate(id, prompt, null) { media.publishCreation(it, source) }
+            models.models.collect { rows ->
+                val options = rows.filter { it.type == ModelType.IMAGE }.associate { it.id to it.displayName }
+                current.update { it.copy(models = options) }
+            }
+        }
+        viewModelScope.launch {
+            profiles.profiles.collect { rows ->
+                val options = rows.associate { it.id to it.name }
+                current.update { it.copy(profiles = options) }
+            }
+        }
+        viewModelScope.launch {
+            media.images().collect { entries ->
+                val works = entries.filter { it.creation != null }
+                current.update { it.copy(works = works, worksLoaded = true) }
+            }
+        }
+    }
+
+    fun editPrompt(prompt: String) {
+        saved[PromptKey] = prompt
+        current.update { it.copy(prompt = prompt) }
+    }
+
+    fun selectSource(source: CreationSourceRef) {
+        saved[SourceModeKey] = source.mode.name
+        saved[SourceIdKey] = source.id
+        current.update { it.copy(selection = source) }
+    }
+
+    fun generate() {
+        val draft = current.value
+        if (!draft.canGenerate || !current.compareAndSet(draft, draft.copy(busy = true, feedback = null))) return
+        val source = requireNotNull(draft.selection)
+        val work = ImageCreationSource(source.mode, source.id, ImageCreationOrigin.LIBRARY, draft.prompt.trim())
+        viewModelScope.launch {
+            val feedback = try {
+                when (source.mode) {
+                    ImageCreationMode.SIMPLE -> simple.generate(source.id, work.prompt) { media.publishCreation(it, work) }
+                    ImageCreationMode.ADVANCED -> advanced.generate(source.id, work.prompt, null) { media.publishCreation(it, work) }
                 }
-                status.value = "作品已保存"
-            } catch (cancel: CancellationException) { throw cancel }
-            catch (failure: ImageConfigurationError) { status.value = failure.message.orEmpty() }
-            catch (failure: Exception) { status.value = "生成或交付失败，请检查连接与媒体存储；不会自动重试" }
-            finally { busy.value = false }
+                CreationFeedback.Saved
+            } catch (cancel: CancellationException) {
+                current.update { it.copy(busy = false) }
+                throw cancel
+            } catch (error: ImageConfigurationError) {
+                CreationFeedback.Failure(error.message)
+            } catch (_: Exception) {
+                CreationFeedback.Failure()
+            }
+            current.update { it.copy(busy = false, feedback = feedback) }
         }
     }
 }

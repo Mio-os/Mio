@@ -1,0 +1,31 @@
+package com.mine.minechat.feature.creation
+
+import com.mine.minechat.core.domain.repository.MediaImageEntry
+import com.mine.minechat.core.model.generation.ImageCreationMode
+
+data class CreationSourceRef(val mode: ImageCreationMode, val id: String)
+
+sealed interface CreationFeedback {
+    data object Saved : CreationFeedback
+    data class Failure(val reason: String? = null) : CreationFeedback
+}
+
+data class CreationLibraryUiState(
+    val prompt: String = "",
+    val selection: CreationSourceRef? = null,
+    val models: Map<String, String>? = null,
+    val profiles: Map<String, String>? = null,
+    val works: List<MediaImageEntry> = emptyList(),
+    val worksLoaded: Boolean = false,
+    val busy: Boolean = false,
+    val feedback: CreationFeedback? = null,
+) {
+    fun options(mode: ImageCreationMode) = when (mode) {
+        ImageCreationMode.SIMPLE -> models
+        ImageCreationMode.ADVANCED -> profiles
+    }
+
+    val sourceName: String? get() = selection?.let { options(it.mode)?.get(it.id) }
+    val sourceMissing: Boolean get() = selection?.let { options(it.mode)?.containsKey(it.id) == false } == true
+    val canGenerate: Boolean get() = !busy && prompt.isNotBlank() && sourceName != null
+}

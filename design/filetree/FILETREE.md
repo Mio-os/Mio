@@ -580,9 +580,15 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── build.gradle.kts · Android 创作模块装配。
 │   │   ├── src/main/AndroidManifest.xml · 模块清单。
 │   │   ├── src/main/java/com/mine/minechat/feature/creation/
-│   │   │   ├── CreationLibraryScreen.kt · 双模式选择、生成和作品列表。
-│   │   │   └── CreationLibraryViewModel.kt · 显式分流、作品发布和状态。
-│   │   └── src/test/java/com/mine/minechat/feature/creation/CreationLibraryViewModelTest.kt · 两种模式的成功、失败、删除与重复提交。
+│   │   │   ├── CreationLibraryScreen.kt · 速写首页、分组弹层与最近作品网格。
+│   │   │   ├── CreationLibraryViewModel.kt · Home 条目内的草稿、来源选择与作品发布。
+│   │   │   ├── CreationLibraryUiState.kt · 来源类型与 ID、加载及失效状态、提交条件。
+│   │   │   └── component/
+│   │   │       ├── SketchComposer.kt · 画面描述、来源入口、生成按钮和结果反馈。
+│   │   │       ├── ImageSourceSheet.kt · 通用模型与图片私有配置的单层分组选择。
+│   │   │       └── RecentCreationItem.kt · 作品缩略图、短标题及详情入口。
+│   │   ├── src/main/res/values/strings.xml · 速写、选源与作品文案。
+│   │   └── src/test/java/com/mine/minechat/feature/creation/CreationLibraryViewModelTest.kt · 草稿恢复、来源隔离、重复提交、发布与手动重试。
 │   ├── provider/                   · 提供商
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（额外依赖 reorderable 拖拽排序）
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）

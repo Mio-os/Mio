@@ -1,0 +1,21 @@
+<resources>
+    <string name="creation_library">创作库</string>
+    <string name="creation_question">今天想画什么？</string>
+    <string name="creation_prompt">画面描述</string>
+    <string name="creation_example">例如：傍晚的海岸，最后一束光落在潮线上。</string>
+    <string name="creation_select_source">选择生成来源</string>
+    <string name="creation_source_models">通用模型</string>
+    <string name="creation_source_profiles">图片配置</string>
+    <string name="creation_source_named">%1$s · %2$s</string>
+    <string name="creation_source_missing">来源已失效，重新选择</string>
+    <string name="creation_loading_source">正在读取来源…</string>
+    <string name="creation_empty_models">可在「设置 → 提供商 → 通用模型」添加图像（IMAGE）模型。</string>
+    <string name="creation_empty_profiles">可在「设置 → 提供商 → 图片生成」新建独立图片配置。</string>
+    <string name="creation_generate">生成图片</string>
+    <string name="creation_generating">生成中…</string>
+    <string name="creation_saved">作品已保存</string>
+    <string name="creation_failed">生成或保存失败，请检查连接与媒体存储后重试。</string>
+    <string name="creation_recent">最近作品</string>
+    <string name="creation_empty_works">生成的图片会出现在这里。</string>
+    <string name="creation_thumbnail_unavailable">缩略图暂不可用</string>
+</resources>

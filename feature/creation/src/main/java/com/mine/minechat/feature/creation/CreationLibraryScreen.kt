@@ -1,71 +1,78 @@
 package com.mine.minechat.feature.creation
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.EditorTextField
-import com.mine.minechat.core.designsystem.component.EntityCard
+import com.mine.minechat.core.designsystem.component.EmptyStateHint
 import com.mine.minechat.core.designsystem.theme.Dimens
-import com.mine.minechat.core.model.generation.ImageCreationMode
-import com.mine.minechat.core.model.generation.ImageCreationOrigin
+import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.domain.repository.MediaImageEntry
+import com.mine.minechat.core.domain.repository.MediaRepository
+import com.mine.minechat.feature.creation.component.ImageSourceSheet
+import com.mine.minechat.feature.creation.component.RecentCreationItem
+import com.mine.minechat.feature.creation.component.SketchComposer
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 
 @Composable
 fun CreationLibraryScreen(inset: Dp, open: (String) -> Unit, vm: CreationLibraryViewModel = koinViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
-    CreationLibraryContent(state, inset, open, vm::generate)
-}
-
-@Composable
-private fun CreationLibraryContent(state: CreationLibraryState, inset: Dp, open: (String) -> Unit,
-    generate: (ImageCreationMode, String, String) -> Unit) {
-    var mode by rememberSaveable { mutableStateOf(ImageCreationMode.SIMPLE) }
-    var simpleId by rememberSaveable { mutableStateOf("") }
-    var advancedId by rememberSaveable { mutableStateOf("") }
-    var prompt by rememberSaveable { mutableStateOf("") }
-    var picker by remember { mutableStateOf(false) }
-    val simple = mode == ImageCreationMode.SIMPLE
-    val choices = if (simple) state.simple else state.advanced
-    val selected = choices.find { it.first == if (simple) simpleId else advancedId }
-    LazyColumn(modifier = Modifier.fillMaxSize().statusBarsPadding().imePadding(),
-        contentPadding = PaddingValues(start = Dimens.pageSideInset, end = Dimens.pageSideInset, bottom = inset + Dimens.spacingL),
-        verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-        item { Text("创作库", style = MaterialTheme.typography.headlineMedium) }
-        item { Row { ImageCreationMode.entries.forEach { choice -> FilterChip(selected = choice == mode,
-            onClick = { mode = choice; picker = false }, label = { Text(if (choice == ImageCreationMode.SIMPLE) "简单生图" else "高级生图") }) } } }
-        item { Box {
-            TextButton(enabled = choices.isNotEmpty(), onClick = { picker = true }) {
-                Text(selected?.second ?: if (simple) "选择通用生图模型" else "选择高级图片配置")
-            }
-            DropdownMenu(expanded = picker, onDismissRequest = { picker = false }) {
-                choices.forEach { (id, title) -> DropdownMenuItem(text = { Text(title) }, onClick = {
-                    if (simple) simpleId = id else advancedId = id
-                    picker = false
-                }) }
-            }
-        } }
-        if (choices.isEmpty()) item { Text(if (simple) "请先在提供商的通用模型页添加 IMAGE 模型" else "请先在提供商的图片配置页新建配置") }
-        item { EditorTextField("画面描述", prompt, { prompt = it }, minLines = 2) }
-        item { Button(onClick = { selected?.let { generate(mode, it.first, prompt) } },
-            enabled = !state.busy && selected != null && prompt.isNotBlank()) { Text(if (state.busy) "生成中…" else "生成并保存") } }
-        if (state.status.isNotBlank()) item { Text(state.status) }
-        item { Text("已生成的作品", style = MaterialTheme.typography.titleMedium) }
-        items(state.works, key = { it.reference }) { work ->
-            val source = requireNotNull(work.creation)
-            val origin = if (source.origin == ImageCreationOrigin.LIBRARY) "独立创作" else "工具调用"
-            val method = if (source.mode == ImageCreationMode.SIMPLE) "简单" else "高级"
-            EntityCard(title = source.prompt.take(64), subtitle = "$origin · $method · ${source.bindingId}", onClick = { open(work.reference) })
-        }
+    val media = koinInject<MediaRepository>()
+    CreationLibraryContent(state, inset, vm::editPrompt, vm::selectSource, vm::generate) { entry ->
+        RecentCreationItem(entry, media, onOpen = { open(entry.reference) })
     }
 }
 
-@Preview
 @Composable
-private fun CreationPreview() = CreationLibraryContent(CreationLibraryState(), Dimens.spacingL, {}, { _, _, _ -> })
+private fun CreationLibraryContent(
+    state: CreationLibraryUiState,
+    inset: Dp,
+    editPrompt: (String) -> Unit,
+    selectSource: (CreationSourceRef) -> Unit,
+    generate: () -> Unit,
+    work: @Composable (MediaImageEntry) -> Unit,
+) {
+    var showSources by remember { mutableStateOf(false) }
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2), modifier = Modifier.fillMaxSize().statusBarsPadding().imePadding(),
+        contentPadding = PaddingValues(start = Dimens.pageSideInset, end = Dimens.pageSideInset,
+            top = Dimens.spacingL, bottom = inset + Dimens.spacingL),
+        horizontalArrangement = Arrangement.spacedBy(Dimens.spacingM),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
+                Text(stringResource(R.string.creation_library), style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.creation_question), style = MaterialTheme.typography.headlineMedium)
+            }
+        }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            SketchComposer(state, editPrompt, openSources = { showSources = true }, generate = generate)
+        }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Text(stringResource(R.string.creation_recent), Modifier.padding(top = Dimens.spacingS),
+                style = MaterialTheme.typography.titleMedium)
+        }
+        if (state.worksLoaded && state.works.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+            EmptyStateHint(stringResource(R.string.creation_empty_works))
+        }
+        items(state.works, key = { it.reference }, contentType = { "image" }) { work(it) }
+    }
+    if (showSources) {
+        ImageSourceSheet(state, select = { selectSource(it); showSources = false }, dismiss = { showSources = false })
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun CreationPreview() = MineChatTheme {
+    CreationLibraryContent(CreationLibraryUiState(worksLoaded = true), Dimens.spacingL, {}, {}, {}, {})
+}

@@ -101,7 +101,7 @@ MineChat/
 | `core:highlight` | 代码语法高亮引擎：**自研轻量词法扫描器**（无状态线性扫描 + 每语言一文件 + 注册表；2026-10-05 整棵删除 vendored highlight.js 移植树并替换为本引擎，历史链路与退役登记 = `core/highlight/NOTICE.md` ②），**包名统一 `com.mine.minechat.core.highlight`**，5 门语言（python / xml / json / kotlin / javascript），加语言 = 加文件 + 注册一行（配方见其 CLAUDE.md 第 5 条） | 依赖 app/feature、放 UI、碰 Android/Compose/Koin（纯 Kotlin JVM · java-library）、**引擎/语法引入跨调用共享可变状态**（并发安全靠无状态构造，守卫 = 其并发测试）、**在该模块放配色或渲染功能**（配色归 `core:designsystem/theme/CodeHighlightColors.kt`，token→AnnotatedString 在消费方转换） |
 | `core:repository` | 仓库「实现」（impl 数随 domain 接口面增长、以目录为准 + Mappers，汇聚 database/datastore/network） | 依赖 app、放 UI |
 | `core:designsystem` | 设计系统：theme（主题/字体/尺寸/形状）+ component（公共组件）+ icon（自绘 ImageVector）+ assets（品牌 logo SVG） | 依赖 app 或业务/数据模块、碰 DB/网络、写业务规则 |
-| `core:mediaview` | 聊天和数据详情共用的全屏图片预览、元数据面板和文件导出，经 `core:domain` 媒体端口读写 | 依赖 app、功能模块或仓库实现 |
+| `core:mediaview` | 聊天、数据详情与创作库共用的媒体呈现层，提供缩略图、全屏图片预览、元数据面板与文件导出，经 `core:domain` 媒体端口读写 | 依赖 app、功能模块或仓库实现 |
 | `core:a2ui` | A2UI 协议愈合器（自研独立可删位）：A2uiStreamSplitter 流分裂 + A2uiEnvelopeReader 信封读取（哨兵常量住 core:model）；官方出 Kotlin Agent SDK 时整删换 adapter | 依赖 core:model 以外的内部模块、碰 Android、放 UI |
 
 ### 2.2 依赖方向（禁止反向 / 循环）
@@ -119,7 +119,7 @@ feature/* ──→ core:domain       （仓库接口 + ChatSelection + 领域�
 feature/chat ──→ core:renderengine （vendored markdown 渲染引擎，唯一消费方）
 feature/chat ──→ core:highlight    （聊天代码语法高亮）
 feature/browser ──→ core:browser + core:designsystem （固定网页视口的等比浮窗与筛选，app 装配聊天上层插槽）
-feature/chat、feature/datadetails ──→ core:mediaview ──→ core:domain + core:designsystem
+feature/chat、feature/datadetails、feature/creation ──→ core:mediaview ──→ core:domain + core:designsystem
 app / feature:chat / feature:workenv ──→ core:editor （公共文本编辑器）
 core:editor ──→ core:model + core:highlight + core:designsystem
 feature/chat ──→ core:a2ui         （A2UI 愈合器）；执行、投影、交互与流程进度走 core:domain 端口
