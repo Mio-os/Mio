@@ -1,3 +1,9 @@
+## 2026-11-18 · 接入 Vercel DeepSeek 搜索和网页读取
+
+- 新增 `vercel_deepseek_searh` 和 `vercel_deepseek_fetch`，共享 Gateway Key、HTTP 客户端和回执解析。工具详情右上角提供密钥保存与测试搜索。
+- 共 508 项相关单测、应用 Debug 编译、`lineGate` 和正式签名 Release 构建通过。目标 RMX3823 未连接，真实 Gateway 回包待有效 Key 验证。
+- 同步联网搜索实现、方案、全局 #105、分家待办与 FILETREE。
+
 ## 2026-11-18 · 收敛 Vercel 首期工具范围
 
 - 首期只设计 `vercel_deepseek_searh` 与 `vercel_deepseek_fetch` 两项工具，固定调用 DeepSeek 并共用 Gateway Key 和 HTTP 客户端。

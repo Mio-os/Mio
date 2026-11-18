@@ -9,6 +9,7 @@ fun List<String>.withToolGroup(group: String, enabled: Boolean): List<String> =
 
 // ---- 搜索分区各组（独立开关） ----
 const val WEB_SEARCH_TOOL_ID = "web_search_api"
+const val VERCEL_GATEWAY_TOOL_ID = "vercel_gateway"
 const val MOEGIRL_TOOL_ID = "moegirl"
 const val GOOGLE_TOOL_ID = "google"
 const val HANIME_TOOL_ID = "hanime"

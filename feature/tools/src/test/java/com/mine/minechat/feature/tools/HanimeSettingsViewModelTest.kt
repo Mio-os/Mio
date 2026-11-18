@@ -34,6 +34,9 @@ class HanimeSettingsViewModelTest {
     }
 
     private class FakeSettingsRepository : ToolSettingsRepository {
+        override val vercelGatewayApiKey = MutableStateFlow("")
+        override suspend fun setVercelGatewayApiKey(apiKey: String) = Unit
+
         override val hanimeCookie = MutableStateFlow("")
         val setCalls = mutableListOf<String>()
         override suspend fun setHanimeCookie(cookie: String) {

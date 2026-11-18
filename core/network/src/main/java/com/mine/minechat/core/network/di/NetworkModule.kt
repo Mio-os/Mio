@@ -9,6 +9,7 @@ import com.mine.minechat.core.domain.repository.NetworkLogRepository
 import com.mine.minechat.core.domain.repository.RemoteModelRepository
 import com.mine.minechat.core.domain.repository.RerankRepository
 import com.mine.minechat.core.domain.repository.TtsRepository
+import com.mine.minechat.core.domain.tool.VercelGateway
 import com.mine.minechat.core.network.chat.ChatStreamRepositoryImpl
 import com.mine.minechat.core.network.debug.NetworkDebugInterceptor
 import com.mine.minechat.core.network.debug.NetworkLogStore
@@ -17,6 +18,7 @@ import com.mine.minechat.core.network.embedding.RerankRepositoryImpl
 import com.mine.minechat.core.network.http.HttpClients
 import com.mine.minechat.core.network.imagegen.ImageGenerationRepositoryImpl
 import com.mine.minechat.core.network.model.RemoteModelRepositoryImpl
+import com.mine.minechat.core.network.vercel.VercelGatewayClient
 import com.mine.minechat.core.network.voice.AsrRepositoryImpl
 import com.mine.minechat.core.network.voice.TtsRepositoryImpl
 import com.mine.minechat.core.domain.repository.WebSearchRepository
@@ -35,6 +37,7 @@ val networkModule = module {
     single { HttpClients(get()) }
     single<OkHttpClient> { get<HttpClients>().base }
     single<WebSearchRepository> { WebSearchClient(get()) }
+    single<VercelGateway> { VercelGatewayClient(get(), get<HttpClients>()) }
     single<ChatStreamRepository> { ChatStreamRepositoryImpl(get(), media = getOrNull()) }
     single<RemoteModelRepository> { RemoteModelRepositoryImpl(get()) }
     single<EmbeddingRepository> { EmbeddingRepositoryImpl(get()) }

@@ -10,6 +10,10 @@ class ToolSettingsRepositoryImpl(
     private val dataStore: ToolSettingsDataStore,
 ) : ToolSettingsRepository {
 
+    override val vercelGatewayApiKey = dataStore.vercelGatewayApiKey
+
+    override suspend fun setVercelGatewayApiKey(apiKey: String) = dataStore.setVercelGatewayApiKey(apiKey)
+
     override val hanimeCookie: Flow<String> = dataStore.hanimeCookie
 
     override suspend fun setHanimeCookie(cookie: String) = dataStore.setHanimeCookie(cookie)

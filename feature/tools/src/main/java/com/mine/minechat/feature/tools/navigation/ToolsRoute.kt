@@ -20,6 +20,9 @@ data class LocalToolsDetailRoute(val groupId: String) : NavKey
 data object HanimeSettingsRoute : NavKey
 
 @Serializable
+data object VercelSettingsRoute : NavKey
+
+@Serializable
 data object WebSearchSettingsRoute : NavKey
 
 @Serializable

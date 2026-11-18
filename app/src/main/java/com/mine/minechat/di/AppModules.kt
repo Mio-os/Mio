@@ -41,6 +41,7 @@ import com.mine.minechat.core.tools.local.SessionSearchTool
 import com.mine.minechat.core.tools.local.google.googleTools
 import com.mine.minechat.core.tools.local.WebSearchTools
 import com.mine.minechat.core.tools.local.hanimeTools
+import com.mine.minechat.core.tools.local.vercelTools
 import com.mine.minechat.core.tools.local.imageTools
 import com.mine.minechat.core.tools.local.moegirlTools
 import com.mine.minechat.core.tools.local.ReadImageTool
@@ -158,7 +159,7 @@ val appModule = module {
                 androidContext(),
                 bases = listOf(androidContext().filesDir, File(androidContext().filesDir, AttachmentRepository.UploadDirName)),
             ) +
-            hanimeTools(get(), get()) + webGrabTools(androidContext()) + browserTools(get()) +
+            hanimeTools(get(), get()) + vercelTools(get(), get()) + webGrabTools(androidContext()) + browserTools(get()) +
             knowledgeTools(get(), get(), get(), get(), get()) +
             workenvTools(get(), get(), get(), get(), get()) +
             imageTools(get(), get(), get(), get(), get(), get(), File(androidContext().filesDir, AttachmentRepository.UploadDirName), get()) +

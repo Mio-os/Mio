@@ -37,7 +37,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── DetailSnapshotSlots.kt · 详情首帧快照，含图库和待发附件图片，以及自动化子页草稿引用。
 │           │   ├── DraftImageNavEntries.kt · 聊天附件预览路由、共享元素作用域与缩略图首帧快照。
 │           │   ├── ProviderNavEntries.kt · 提供商家族 entry 装配（列表 → 详情 → 模型编辑；自 SettingsNavEntries 拆出守 300 硬门，2026-11-10）：onProviderClick/onModelClick 带整对象、先写槽再 push，entry 读槽送 fallback（首帧即终态）
-│           │   ├── ToolsNavEntries.kt · 工具家族 entry 装配（mobile M1 自 SettingsNavEntries 拆出守 300 硬门，同 preference/skill delegate 手法）：toolsEntries(backStack, slots) = 工具集合/插件详情/本地工具/组详情（**onSettingsClick 按 groupId 分流：Hanime1 → Cookie 配置；Mobile use → 无障碍状态**）/MobileSettings（**M2：MediaProjection 授权 launcher 住本 entry——rememberLauncherForActivityResult + MobileCaptureController.start，feature 侧只收 onEnableCaptureClick 回调**）/HanimeSettings/MCP×2
+│           │   ├── ToolsNavEntries.kt · 装配工具集合、详情、MCP 和插件导航，分派 Hanime、Mobile Use 与 Vercel 的设置入口。
 │           │   ├── HomeZoom.kt        · **Container Transform 同款**（2026-10-23 拍板，参照 AOSP TransitionAnimator/MDC MaterialContainerTransform，库拉于 D:\Mine）：pageVisibility（nav3 子转场，预测返回 seek 跟手）→ homeVisibility(zoomPair) + chatVisibility（时长反向）；**HomeZoomPane = morph 形状层**（bounds 自胶囊矩形〔含全圆角〕逐帧 lerp 至全屏、圆角归零——点的胶囊即动画第一帧；视窗式 clipPath 内容 + 形状内铺 surfaceContainerLow 底；Path 成员 rewind 复用）+ **ChatZoomPane = 交叉淡化旧侧**（跌破 0.4 全透明，纯 alpha RenderThread）+ TransitionInputBlocker；⚠ zoomPair 只能外部入参（nav3 拿不到转场目标态）
 │           │   ├── NavForegroundDecorator.kt · 栈顶门控 entry decorator（手势被吞根治层，2026-10-16）：逐 entry（含转场期间的旧页）provide LocalNavForeground（本页 key == 回退栈顶）；判定读 entries 发生在组合内 → 栈一变同帧重组、门控即时切换；实现模式对齐 nav3 官方 BackStackAwareLifecycleNavEntryDecorator（那件降 lifecycle，本件只发信号不动 lifecycle，影响面收窄到返回手势）
 │           │   ├── NavTransitions.kt  · 页面切换转场（Fade/Push/Pop + HomePush(240)/HomePop(200)，Navigation 3 全局共用）：HomePush/HomePop = chat↔home 专项零视觉时长载体——scaleIn/scaleOut 目标恒 1f（零像素变化，只为撑满转场时钟：nav3 不设 KeepUntilTransitionsFinished，载体为 0 会把出场页立刻拆掉、缩放中断；载体时长＝两页 tween 时长 ⇒ 进度与 fraction 同轴）
@@ -690,7 +690,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── PluginViewModel.kt · 插件分区 VM：清单流（PluginManager.plugins）+ importZip（暂存预检，IO 调度器可注入）+ **scanDevPlugins/stageDev（生成区扫描→送审，keepSource = 装后保留源目录重装即升级）**+ confirmInstall（授权后落地，撞名在安装门拒）+ 启停/卸载/错误流
 │           │   ├── PluginInstallDialog.kt · 授权安装弹窗（D6 安装门 = 提示注入自产插件威胁的最后闸）：manifest 摘要（版本/权限/工具清单）→ 用户确认才落地
 │           │   ├── PluginImportHost.kt · 插件导入宿主（2026-11-09 收窄改形）：「+」二选一动作面板（zip 导入 / 从工作环境安装）+ 生成区候选选择弹窗（空 = 可读提示「去工作区写 manifest.json + main.js」）+ 授权安装弹窗 + 导入失败提示——插件导入全链 UI 收拢一处，ToolsHubScreen 只留开关
-│           │   ├── LocalToolsDetailScreen.kt · 本地工具集详情页（多工具并行）：一个工具一张可编辑「给模型的描述」卡（ToolDescriptionCard 自由容器，**卡间 2dp〔cardGroupItemSpacing，2026-11-10 用户拍板，与插件详情同口径〕**）；**per-tool 禁用/常驻两开关（D7）已于 2026-11-10 退役**；有工具级配置项的组（Hanime1 → Cookie；**Mobile use → 无障碍状态**）右上角设置按钮
+│           │   ├── LocalToolsDetailScreen.kt · 本地工具组详情，编辑给模型的描述并显示支持配置的工具组设置入口。
 │           │   ├── LocalToolsDetailViewModel.kt · 工具集详情 VM：load(groupId) 载入 → 防抖写覆盖描述（300ms；D7 禁用/常驻两开关已于 2026-11-10 退役，构造只剩 catalog + descriptionRepo）
 │           │   ├── AssistantLocalToolsScreen.kt · 助手工具开关页。
 │           │   ├── AssistantLocalToolsViewModel.kt · 读写助手默认常驻工具组。
@@ -708,6 +708,9 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── WebSearchSettingsScreen.kt · 搜索服务的厂商配置与启用开关
 │           │   ├── WebSearchSettingsUiState.kt · 搜索连接草稿与测试状态
 │           │   ├── WebSearchSettingsViewModel.kt · 搜索连接保存、试搜与独立启用写入
+│           │   ├── VercelSettingsScreen.kt · Gateway 密钥保存、遮蔽输入和测试搜索设置页。
+│           │   ├── VercelSettingsUiState.kt · Gateway 密钥草稿、保存与测试状态。
+│           │   ├── VercelSettingsViewModel.kt · 读写 Gateway 密钥并用已保存配置测试 DeepSeek 搜索。
 │           │   ├── HanimeSettingsScreen.kt · Hanime1 工具设置页（Cookie 配置：说明文 + `ToolDescriptionCard`〔自由容器卡，CursorFollowTextField 3~8 行〕，防抖落盘即时生效；后续该组工具级配置往本页加）
 │           │   ├── HanimeSettingsViewModel.kt · Hanime1 设置 VM（cookie StateFlow + 防抖 500ms 写 ToolSettingsRepository）
 │           │   ├── MobileSettingsScreen.kt · Mobile use 设置页（mobile M1+M2+M3）：分区「无障碍」= 状态行 + 未启用「去启用」行（ACTION_ACCESSIBILITY_SETTINGS）；分区「视觉通道」（M2）= 截图授权状态行 + 未授权「去授权」行（onEnableCaptureClick 回调，系统确认框 launcher 住 app 壳 entry）；分区「ADB（Shizuku）」（M3）= 三态状态行（success/warning/danger）+ 未授权「授权」行；本模块不依赖 core:mobile
@@ -728,12 +731,13 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── WorkEnvBindDialog.kt · 工作区绑定和会话工作目录对话框
 │           │   │   ├── WorkspaceSourcesDialog.kt · 项目规则、技能来源和发现诊断
 │           │   │   ├── ImageModelBindDialog.kt · 助手绑定生图模型弹窗（照 WorkEnvBindDialog 逐形复刻：首项「不绑定」="" 解绑 + 每个 IMAGE 模型一项「模型名 · 服务商名」；候选行 = 公共 EntityOptionRow；选中即换绑落库收弹窗；空列表提示先去模型页添加——远端目录含 image 的自动分类）
-│           │   ├── navigation/ToolsRoute.kt · tools 路由：ToolsHub/LocalTools/LocalToolsDetail/HanimeSettings/**MobileSettings（mobile M1：无障碍状态与启用引导）**/McpServers/McpServerDetail + AssistantLocalTools（#67：勾选语义 = 常驻；AssistantMcpToolsRoute 退役——MCP 准入 = server.enabled）+ **PluginPageRoute(pluginId)（2026-11-09 复刻：插件详情参数化单 entry）**
-│           │   └── di/ToolsModule.kt · feature:tools 装配：LocalTools/LocalToolsDetail/Hanime/**MobileSettings（mobile M1）**/McpServers/McpServerDetail/**AssistantLocalTools/SessionLocalTools** 七 VM（#67：助手·MCP / 会话·MCP 两 VM 退役——MCP 准入 = server.enabled）+ **Plugin/PluginDetail 两 VM（D11；显式 viewModel 工厂——带 CoroutineDispatcher 默认参的 VM 走 viewModelOf 反射会把 io 参数当依赖解析而崩溃）**
+│           │   ├── navigation/ToolsRoute.kt · 工具集合、工具组详情、凭据设置、MCP、助手常驻工具与插件详情导航键。
+│           │   └── di/ToolsModule.kt · 装配工具列表、详情、凭据设置、MCP、插件和常驻工具的 ViewModel。
 │           └── res/values/strings.xml · 本地工具分区、组名和副标题，以及助手工具、移动能力设置、MCP 与插件界面文案。
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │           └── java/com/mine/minechat/feature/tools/
 │               ├── WebSearchSettingsViewModelTest.kt · 服务开关即时回显、顺序写入与失败回退测试
+│               ├── VercelSettingsViewModelTest.kt · 校验密钥草稿、保存、清空和测试搜索的状态。
 │               ├── LocalToolsViewModelTest.kt · 本地工具列表单测 4 例（VM 无 viewModelScope 免 setMain）：LOCAL 源过滤 / 组聚合 id==group / 同组聚合 / 空目录
 │               ├── LocalToolsDetailViewModelTest.kt · 工具描述覆盖单测 6 例（虚拟时钟 300ms 防抖）：load 过滤 / overrides 回填 / 299ms 未落 / 连改只落末值 / 间隔已满落两笔 / 禁用与常驻开关即时回显并落盘
 │               ├── PluginDetailViewModelTest.kt · 插件详情 VM 契约 2 例：清单流直通页内按 id 现取 / 启停与卸载直达管理器
@@ -1281,7 +1285,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── McpServerRepository.kt · MCP 服务器接口：servers Flow + getById/upsert/delete
 │   │   │   │   ├── ToolDescriptionRepository.kt · 工具描述覆盖接口：overrides Flow（工具名→描述）+ setOverride(toolName, description)
 │   │   │   │   ├── WebSearchRepository.kt · 搜索和连接配置的域契约
-│   │   │   │   ├── ToolSettingsRepository.kt · 工具级配置仓库：hanimeCookie + mcpLongTaskServerIds；**per-tool 禁用集与常驻例外表（D7 两轴）已于 2026-11-10 退役**
+│   │   │   │   ├── ToolSettingsRepository.kt · 工具配置读写，包含 Gateway Key、Hanime Cookie 和 MCP 长时任务配置。
 │   │   │   │   ├── VoiceProfilesRepository.kt · 语音配置仓库接口：profiles Flow + save(整体覆盖)。**存储 = provider + model**（一条 VoiceProfile = 一个 provider 连接 + 一个 type=TTS/ASR 的 model；能力参数落 model.capability_config，密钥只住 provider.api_key）
 │   │   │   │   ├── PresetRepository.kt · 预设接口：presets Flow + getById/upsert/delete（ST 组装管线消费；身份定位一律 id，无默认预设概念——未绑定预设走原生简单路线）
 │   │   │   │   ├── WorldBookRepository.kt · 世界书接口：globalWorldBooks Flow + ensurePrivateBook（助手单内置书：有则取第一本/无则自动建）+ getById/getByIds/getPrivateForAssistant/upsert/delete（ST 组装管线，无 observeByOwner）
@@ -1331,6 +1335,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── BackgroundJobCenter.kt · 后台作业快照、日志读取和取消接口
 │   │   │   │   ├── AgentEventBus.kt · 后台事件总线（T6 事件喂回，进程级 SharedFlow）：后台作业/子代理收尾投事件（T1.6 增 `source=BACKGROUND|SUBAGENT`，决定 kernel 的 RunSource），消费方 AgentEventWiring 合并后交内核；容量满静默丢（事件不是真相，面板/文件仍是）
 │   │   │   │   ├── QuestionBus.kt · 模型提问总线（#72 M4 + M8 富选项）：QuestionOption（label + 可选 description）+ PendingQuestion（问题/options 富选项/多选/header 短标题）+ QuestionBus（pending StateFlow / ask 挂起等答 / answer 落答）+ QuestionBusImpl（内存挂卡表 + CompletableDeferred，finally 撤卡保取消传播）
+│   │   │   │   ├── VercelGateway.kt · DeepSeek 搜索与网页读取的领域接口及结果类型。
 │   │   │   │   └── ToolGroups.kt   · 工具组 ID，作为工具注册和配置开关的键。
 │   │   │   │   ├── ToolExposure.kt · #67 常量/纯函数面：SEARCH_TOOL_NAME/SEARCH_TOOL_ID + residentTools（本地与插件按勾选组常驻；**常驻例外表（D7）已于 2026-11-10 退役**）+ **residentToolsWithRevealed（激活制：常驻 ∪ 会话激活集，去重；MCP 也可激活）**
 │   │   │   ├── task/               · 任务基建（非聊天任务：模型解析 + 定义 + 压缩引擎；纯 JVM，零 Room/Context）
@@ -1780,7 +1785,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── SelectionDataStore.kt · 选中态底层读写（模型/助手/会话指针 3 键重启恢复；三 set 顺写启动镜像 + startupSnapshot()/syncStartupMirror() 镜像两口；setAssistantAndSession = 一次镜像提交 + 一次 edit{} 写双键 ⇒ DataStore 与 SP 镜像双双原子）
 │   │   │   ├── ToolDescriptionDataStore.kt · 工具描述覆盖底层读写（工具名→描述 JSON 落盘 1 键）
 │   │   │   ├── SessionPermissionDataStore.kt · 计划模式会话 ID 集合
-│   │   │   ├── ToolSettingsDataStore.kt · 工具级配置 DataStore 底层（一个工具组一类 key）：hanime_cookie / mcp_long_task_servers；D7 两键（disabled_tool_names / resident_extra_tool_names）随轴退役，残值不读不写
+│   │   │   ├── ToolSettingsDataStore.kt · 工具配置 Preferences 读写，保存 Gateway Key、Hanime Cookie、MCP 长时任务和网页搜索配置。
 │   │   │   └── di/DataStoreModule.kt · dataStoreModule：五个 DataStore 实例单例（settings 常规域 + settings 偏好域拆分单例 + selection + tool_descriptions + tool_settings；语音配置已迁入主库，不再有 voice DataStore）
 │   │   └── src/test/java/com/mine/minechat/core/datastore/
 │   │       └── CustomThemeStoreTest.kt · 旧 JSON、单事务、并发写入及失败保留测试。
@@ -1801,6 +1806,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── chat/NativeSearchStream.kt · 三家内置搜索活动与引用归一
 │   │   │   ├── chat/ClaudeSearchBlocks.kt · Claude 搜索原生块累积与暂停判定
 │   │   │   ├── search/WebSearchClient.kt · 五家独立搜索 API 网络适配
+│   │   │   ├── vercel/VercelGatewayClient.kt · 读取 Gateway 密钥，执行可取消 HTTP 调用并处理失败。
+│   │   │   ├── vercel/VercelGatewayProtocol.kt · DeepSeek 两种服务端工具的请求编码与回执解析。
 │   │   │   ├── chat/GeminiStreamFormat.kt · Gemini SSE 实现（端点 = `transport/Endpoint` 的 baseUrl/path 再拼 `/{model}:streamGenerateContent?alt=sse`——模型名进路径与 alt 开关属协议语义留本能力；鉴权走 `transport/Auth` 的 x-goog-api-key/functionCall·functionResponse/thought 思考解析（2.5 标志位·3 字符串，part 路由委托 DeltaContentParsers）/**thoughtSignature 往返 + 占位值兜底**（与 functionCall 同级挂 part 上，Gemini 3 对当前 turn 内每个 FC 强制校验、漏传 400；**真机实证并行时仅第一个 FC 带签名、第二个无**——收侧两遍扫描：先摘无 FC 部件捎带的孤儿签名〔**真机实证流式末行形态即 `{"text":"","thoughtSignature":"…"}`**，签名确实落在空 text 部件上〕，再建 FC 槽位内联归属，孤儿只在无内联签名时回填首个缺签名者，防并行错配；发侧原样写回该 part；**gemini-3 系真签名缺失时给首个 FC 补 `skip_thought_signature_validator`**〔官方跳过校验魔法串，照 ST prompt-converters.js:574；**真机实证：缺签名 400、换占位值 200**；且乱填非 base64 串同样 400（`Base64 decoding failed`），该魔法串本身合法 base64 故可用；2.5 系签名可选故不补，后续并行 FC 不补——不越界伪造〕；带工具调用的 model 消息**先回填同轮正文 text part 再排 FC**，原先正文被静默丢弃）/usageMetadata/finishReason 结束哨兵 marksStreamEnd（Gemini 从不发 [DONE]；**真机实证流式含 finishReason、不含 [DONE]**）；**工具结果消息 role 必须是 `user`**（真机实证：写 `function` 即 400 `Role 'function' is not supported`），`functionResponse.name` 必须是**函数名**（真机实证：空名即 400 `function_response.name: Name cannot be empty.`；不能拿调用 id 充数，故读 `PromptMessage.toolName` 而非 toolCallId）；尾部 deepMerge extraBody——Gemini 那份模板注入 `generationConfig.thinkingConfig.{thinkingLevel,includeThoughts}`，默认档的 null 由递归摘键吃掉；⚠ 顶层出现未定义字段即被 proto-JSON 解析器 400 硬拒，故请求侧必须按协议取配置）
 │   │   │   ├── chat/ChatStreamRepositoryImpl.kt · 流式客户端主干（OkHttp + data: 行循环 + formatOf(ProviderType) 四协议归一 + 非 2xx→可读文案委托 `transport/HttpFailure`（保留本包 internal 别名 httpFailureMessage，主干与既有测试零改动）；**停滞阈值可注入**（构造两参数 `idleTimeoutBeforeFirstByteSeconds`/`idleTimeoutStreamingSeconds`，默认 120s/60s = 生产值，零变化；注入小值才可在单测里验证「首字节前宽、进流后收窄」的状态机）；取消感知：看门狗协程 awaitCancellation→finally call.cancel()（invokeOnCompletion(onCancelling) 是 Internal API 被拒），阻塞读被唤醒抛的 IOException 在 Job 已取消时收敛为 CancellationException，循环内 ensureActive 兜心跳行无挂起点；停滞看门狗：读超时=字节间隔语义，首字节前 120s、首行后 60s，超时经 InterruptedIOException 中断收尾（**抛异常交上层中断，不发 Failed**）；sawEndSentinel 记 [DONE]/marksStreamEnd，只记不收流；流尾三分：解析器已结/哨兵或工具齐→补 Done/都无→Failed；**流尾还发协议专有块与块序**——accumulateNativeBlocks 收齐后经 claudeNativeBlockOf 封块发 NativeBlockReceived（**无签名者丢弃**〔回传无意义且会 400〕），accumulateBlockOrder 按 **index 升序**还原块位次发 ContentOrder；两者都**先于 Done** 发出，以便下一轮已持有块与序）
 │   │   │   ├── chat/ClaudeContentBlocks.kt · Claude assistant content 组装（自 ClaudeStreamFormat 拆出，2026-10-13）。**块序保真**（claudeAssistantContent）：按 `PromptMessage.blockOrder` 原样回放块序列，**禁止按类型分组输出**——`text, thinking, tool_use` 这类交错回合下分组会改写成 `thinking, text, tool_use`，即官方明禁的「rearrange」⇒ 400；blockOrder 为空（历史消息/非流式/OpenAI·Gemini 侧构造）时退回「专有块→正文→工具」（Claude 典型产出序，先思考再说话再调工具）；回放用**按类游标**推进（同类块相对序由各自列表追加序天然保序，故粗粒度 kind 序列足以精确还原）；**兜底：顺序表未覆盖的尾块仍发出**（否则即「partially drop」，同样违规）。**封块**（claudeNativeBlockOf）：收→存→发链路中间那一环，单独成函数才可测（收侧字段对、发侧透传对，但中间重建 payload 写错键名/漏字段，两头测试都发现不了）；两种块形态不可混用——`thinking`→`{type,thinking,signature}`、`redacted_thinking`→`{type,data}`（密文在 data，无 signature/thinking 键）；无签名返回 null
@@ -1823,14 +1830,14 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── voice/TtsAudioResponse.kt · MiniMax 十六进制、Qwen 下载请求与豆包音频分帧解析。
 │   │   │   ├── voice/TtsWave.kt · 校验 RIFF WAV 的分块和音频长度，并补齐流式未知长度头。
 │   │   │   ├── debug/NetworkLogStore.kt · 网络抓包内存存储（StateFlow 环形缓冲：条数 50 + **正文总字符预算 800 万**双闸，`trimNetworkLogs` 纯函数从最旧挤且至少留 1 条；`bodyCharsOf` = 请求体 + 响应体**共用同一本账**——响应体接线不放开总预算，只挤出更旧的条目）
-│   │   │   ├── debug/NetworkDebugInterceptor.kt · HTTP 抓包拦截器。遮盖敏感头，语音识别请求只记元数据。
+│   │   │   ├── debug/NetworkDebugInterceptor.kt · HTTP 抓包拦截器，遮盖敏感头并按请求标记省略正文。
 │   │   │   ├── debug/ResponseCapture.kt · 响应体三通管（`CapturingResponseBody`：下游读多少抄多少、不额外读不阻塞、不改时序；UTF-8 安全切片〔跨 TCP 包切断的中文不花〕；250ms 合并回写、EOF/close/取消/异常四条路径都定稿；超 50 万字符截断但**字节继续计数**；`isTextualContentType` 文本白名单 text/·JSON·ndjson·form·XML，缺 Content-Type 按文本采）
 │   │   │   ├── codec/stream/SseFrameDecoder.kt · SSE **帧级**解码纯函数（`String(一行) → SseFrame`：Data〔已剥 data: 前缀并 trim〕/ Done〔[DONE] 哨兵〕/ Ignore〔event: 行·注释·空行·空载荷〕）。**只做帧，不碰业务**——parseDelta/parseUsage/结束判定留能力层；**也不碰传输**——readUtf8Line/timeout 收窄/ensureActive 留在 ChatStreamRepositoryImpl 循环（三者耦合，抽走即破）。Ignore 刻意不细分：四类在消费方行为一致（跳过），「注释行=链路活着」属传输层判定。当前唯一消费方 = chat 流式；预期第二消费方 = 语音流式 TTS
 │   │   │   └── transport/          · 传输层三件（全能力共用，见 design/功能/网络传输层模块化/方案.md）
 │   │   │       ├── Endpoint.kt · 端点解析唯一收口：baseUrl（配置优先/类型默认兜底/去尾斜杠）+ path（去头斜杠）+ url 组合；口径 = 基址去尾、路径去头，拼接处恰好一个斜杠。协议专有拼法（Gemini 模型名进路径 + ?alt=sse）留能力侧不做
 │   │   │       ├── Auth.kt · 鉴权头唯一收口：OpenAI / OpenAIResponses→Bearer / Claude→x-api-key + anthropic-version（ANTHROPIC_VERSION 常量唯一权威）/ Google→x-goog-api-key；密钥一律 trim（未 trim 时官方回 401 且报错不提空白）。**不处理条件头**（Claude 的 anthropic-beta 取决于请求体，留 ClaudeBetaHeaders）、不管取消/超时/重试
 │   │   │       └── HttpFailure.kt · 非 2xx → 用户可读文案唯一落点（400/401/403/404/429/5xx 各给可行动提示，未知码回退「请求失败（码）」；原始响应体细节归抓包页——响应体采集接线后这句才真正成立）
-│   │   │   └── di/NetworkModule.kt · networkModule：HttpClients（共享 OkHttp）+ single<OkHttpClient>（= HttpClients.base，供 core:tools/Coil 按类型取）+ ChatStreamRepository + RemoteModelRepository + EmbeddingRepository/RerankRepository（RAG 嵌入/精排）+ ImageGenerationRepository（生图）+ NetworkLogStore/NetworkLogRepository/NetworkDebugInterceptor/HttpCaptureGate（抓包采集与响应体开关闸）绑定
+│   │   │   └── di/NetworkModule.kt · 绑定共享 HTTP 客户端、抓包仓库和聊天、模型、图像、语音、检索及 Vercel 的网络实现。
 │   │   └── src/test/java/com/mine/minechat/core/network/
 │   │       ├── chat/ChatMediaUrlsTest.kt · 图片出站 URL、Base64 降级、历史删除占位与请求体测试。
 │   │       ├── chat/ChatStreamCancelTest.kt · 停止按钮取消感知回归 2 例（本地 ServerSocket 假服务端）：零字节静默期取消→看门狗协程立即 call.cancel() 关 socket（服务端 3s 内观测断连；独立 SupervisorJob scope 防僵尸收流协程拖垮断言）/有心跳无 data 行取消→ensureActive 下一行即抛 CancellationException（修前无挂起点僵死到看门狗）
@@ -1838,6 +1845,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── chat/ChatVideoRequestTest.kt · 视频请求体回归，覆盖百炼、方舟、Gemini、换端点失效、超限和图片能力
 │   │       ├── chat/NativeWebSearchTest.kt · 内置搜索声明、引用与 Claude 块契约
 │   │       ├── search/WebSearchClientTest.kt · 五家独立 API 请求和结果契约
+│   │       ├── vercel/VercelGatewayClientTest.kt · Gateway 路由、执行证据、取消和抓包遮蔽单测。
 │   │       ├── chat/OpenAiResponsesStreamFormatTest.kt · Responses 协议契约 **15 例**（纯 JVM）：端点 /responses + Bearer trim / 请求体 identity（input 而非 messages、store=false、max_output_tokens、temperature）/ 纯文本与 system 消息映射 / assistant 文本+工具调用拆项 / 工具结果 function_call_output / 扁平工具声明 / 思考模板合并与默认档整键摘除 / 正文与思考事件 / completed 即结束 / 两种错误形态 / usage 字段 / 工具调用分片归并 / done 整串覆盖
 │   │       ├── chat/DeltaContentParsersTest.kt · delta 内容路由注册表契约 **16 例**（2026-11-06 拆出配套）：CC 兄弟字段探测（reasoning_content 优先/reasoning 兜底/思考正文同帧思考先发）/content 字符串与空串/Mistral 三形（思考帧取 thinking[].text·过渡帧思考块与正文块同帧保序·未知块与非对象元素跳过）/content 缺省与 null/Responses 两思考事件与非思考事件返 null·空增量返空表/Gemini thought 字符串形·布尔形·false 形·text 缺省/两 format 整帧委托接线各 1 例
 │   │       ├── chat/ChatStreamTruncationTest.kt · **半路 EOF 截断**回归 2 例（互为对照，只差一个结束标记）：有正文+EOF+无标记 ⇒ 正文增量照常到达 + `Failed("…提前断开…")` + **不得有 Done**（补 Done 会让上层把半句话当完整回复落库、计入统计、继续下一轮）；同正文 + 一个 `finish_reason` 非空 chunk ⇒ `Done` 不报错。⚠ 夹具坑：裸 ServerSocket 写完立刻 close 发 **RST 而非 FIN**，客户端已读字节被内核丢弃（实测一个 TextDelta 都没有）⇒ 写完须留 300ms 再关
@@ -1873,6 +1881,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── util/CancellableHttp.kt · **可取消阻塞 HTTP（2026-11-11 停止线）**：`Call.executeCancellable()`——OkHttp 不理线程中断，取消唯一手段 = call.cancel() 掐 socket；看门狗协程在调用方被取消时掐 call（挂 IO 池另一根线程，与 ChatStreamRepositoryImpl 的 SSE 看门狗同构）
 │   │   │   ├── local/MoegirlTools.kt · 萌娘百科本地工具（moegirl_search/page/sections 三子工具 + moegirlTools(base) 聚合 + MOEGIRL_TOOL_ID；OkHttp GET api.php **走 executeCancellable（2026-11-11 停止线）**；三子工具为 class 收共享客户端——工厂里 base.newBuilder() 派生一次爬页面客户端（connect 15s/read 15s）共用，不自建连接池）
 │   │   │   ├── local/WebSearchTool.kt · 按服务实例注册网页搜索工具并执行批查询
+│   │   │   ├── local/VercelTools.kt · 定义两项 DeepSeek 工具，校验实参、密钥可用性与回填结果。
 │   │   │   ├── local/HanimeTools.kt · Hanime1 本地工具（hanime_search/details 两子工具 + hanimeTools(settings, base) 聚合 + HANIME_TOOL_ID；OkHttp 抓 HTML + 浏览器头，Cookie 经 ToolSettingsRepository invoke 现读；Cloudflare 拦截返回可读指引文本，绝不抛异常；hanimeGet(url, cookie, http) 收共享客户端派生件（connect 15s/read 20s）**走 executeCancellable（2026-11-11 停止线）**）
 │   │   │   ├── local/HanimeParser.kt · Hanime1 页面解析（移植 Python BeautifulSoup → jsoup：搜索列表/详情 watch 页（直链/标签/系列清单）+ extractVid + 数据类）
 │   │   │   ├── local/webgrab/      · 网页抓取工具组（`url_content` 单件，组 id WEBGRAB_TOOL_ID = "webgrab"；**只取网页不封装搜索**——搜索引擎 URL 由模型自己拼；WebView 执行页面 JS 后清洗成 markdown/html/text；设计档案 design/功能/网页抓取工具/方案.md）
@@ -1954,6 +1963,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── local/AgentRunToolTest.kt · 子代理派发契约单测（8 例）：立即回完整 UUID jobId 且真会话落库（快照摘 agent 组）/ 标题与模型覆盖落库 / 继承父快照并扣 agent 组 / 空任务与上下文缺失可读错误 / 归属随派发上下文（锚 = replyId）/ 后台满额拒发 / 生成服务缺失撤回子行 / depth=1 到顶拒派
 │   │       ├── local/TodoWriteToolTest.kt · 任务清单契约单测（10 例，T2 + M8）：整表替换回显勾选态 / 多项进行中拒收不落库 / 空表清空 / 缺 content / 未知状态 / 无会话上下文 / 缺省 status 默认 PENDING + **M8：content 新名与 priority 解析（HIGH/LOW）/ 未知优先级拒 / todo_read 回读与空态**
 │   │       ├── local/SearchToolsToolTest.kt · 搜索契约单测（6 例，#67 终版 + 2026-11-10 D7 退役）：空关键词拒 / 本地全可搜（常驻与否不影响）/ 禁用 server 的 MCP 工具不进池 / name 精确命中 / 空命中可读提示 / 存在即入池可搜（禁用轴已删）
+│   │       ├── local/VercelToolsTest.kt · DeepSeek 工具名、可用池、分发及输入校验测试。
 │   │       ├── local/ImageGenToolTest.kt · generate_image 失败矩阵 + 成功路径单测（11 例，2026-10-18）：缺 prompt / 未选中助手 / 未绑定生图模型 / 绑定模型悬空 / 提供商悬空 / 非 OpenAI 兼容 / 生成异常转可读文本 / 未知格式字节报落盘失败（以上全 ❌ 绝不抛）+ 成功落盘且回显 file URI 与文件名（images 单元素 = 展示通道、text 内嵌同名同 URI + Markdown 引导、@TempDir 落单文件字节全等）/ 文件名格式 gen_前缀时间戳随机段嗅探扩展名 / JPEG 嗅探 .jpg；fakes 复刻各仓库最小面 + 真 ChatSelection（FakeSelectionStore 启动快照 priming）
 │   │       ├── local/google/ · 谷歌纯逻辑单测（#83，25 例全 JVM 零 Android）：GoogleUrlTest 10 例（URL 拼装/关键词编码/site 拼进 q/tbs 映射/start 翻页/语言地区/条数页码钳制/tbm 通道/uploadbyurl 编码/时间过滤五档）+ GoogleJsonTest 8 例（SERP 与新闻格式化/来源时间行/空结果与坏 JSON 回 null/图搜双链/Lens 概览匹配商品/sorry 页与异常流量识别/raw 兜底字段/空 raw 文案）+ GoogleCacheTest 7 例（TTL 命中与过期/同键覆盖/冷却窗口/LRU 逐出/clear/fresh 标记）
 │   │       ├── local/webgrab/ · 网页抓取纯逻辑单测（65 例，全 JVM 零 Android）：WebGrabFilterTest 18 例（第 3 参 N/区间/开区间/越界夹紧/非法格式，第 4 参行区间/正则三种写法/捕获组/跨行/坏正则，先截取后脚本的语义顺序，tidyMarkdown 折叠空行·全角空格·围栏保护·列表缩进）+ WebGrabComposerTest 11 例（四参处理顺序、HTML 档逐字不清洗、头尾文案、空内容/无命中/坏正则的可读失败）+ WebGrabHeadersTest 11 例（UA 只剥 wv 保真实版本、带端口站点根、目标页带 Referer 与语言、预热不带 Referer、429/403/503 判拒绝且可重试、404/500 不重试）+ WebGrabRetryPolicyTest 7 例（正常页不重试、首次 429/403/503 预热重取、第二次仍拒则报错、预热完成复位、取不出站点根直接报错）+ WebGrabScriptTest 7 例（三档都写同一 buffer 并回长度、HTML 档无清洗标志物、Markdown 关 br 硬换行、turndown 缺失拒拼装、格式解析）+ WebGrabJsUnescapeTest 6 例（中文与转义还原、非字面量原样、不完整转义不吞字符、20 万字大串）+ WebGrabUrlTest 5 例（补 https、协议大小写归一、file/content/javascript/data 全拒）
@@ -2344,7 +2354,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── FlowRepositoryImpl.kt · 流程图实现（#65 M0：委托 FlowDao；payload 整包 JSON 编解码〔ignoreUnknownKeys 容旧〕，坏 JSON 回 null 记 W 绝不静默换默认；save 保 created_at；含 toFlowGraph/toEntity 映射对）
 │   │       ├── FlowExecutionRepositoryImpl.kt · 运行快照与事件事务保存、并发合并、启动中断标记。
 │   │       ├── ToolDescriptionRepositoryImpl.kt · 工具描述覆盖实现（委托 ToolDescriptionDataStore）
-│   │       ├── ToolSettingsRepositoryImpl.kt · 工具级配置实现：委托 ToolSettingsDataStore（hanimeCookie + mcpLongTask 两键；D7 两轴已于 2026-11-10 退役）
+│   │       ├── ToolSettingsRepositoryImpl.kt · 将 Gateway Key、Hanime Cookie 和 MCP 长时任务读写委托给工具配置 DataStore。
 │   │       ├── VoiceProfilesRepositoryImpl.kt · 语音配置落盘到 VOICE provider 与 model。密钥独存，播放方式保存在能力 JSON。
 │   │       ├── security/ApiKeyCipher.kt · api_key 落盘编解码（接口 + Android Keystore AES-256-GCM 实现：密钥不可导出、`enc:v1:<base64(iv||ct)>` 落盘、无前缀旧明文兼容读、解密失败回空串+日志）
 │   │       ├── SpeechSoundCacheImpl.kt · cacheDir/tts 朗读缓存实现，流式 PCM 缓存由 PcmWavCache 读写。
@@ -2675,7 +2685,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       └── 对拍/                  · 主页统计、RAG 候选与 ANN 检索的可复跑基准。
 │   ├── 功能/                        · 功能档案区（每功能一目录；方案.md 六节模板，完工即冻结、永不回改；mining/ 取证工具、参照源码树与 zip 存档不列举）
 │   │   ├── Vercel工具路由/ · Gateway 搜索、网页读取与本地工具接入设计。
-│   │   │   ├── 方案.md · 凭据设置、引擎分发、HTTP 回执、旧工具退役与验收。
+│   │   │   ├── 方案.md · DeepSeek 搜索和网页读取的凭据、HTTP 协议、分发及验收。
 │   │   │   └── 待办清单.md · Vercel 工具路由分家台账（全局 #105）。
 │   │   ├── BrowserUse/ · 网页控件观察和动作能力的设计档案。
 │   │   │   ├── 方案.md · WebView 会话、控件筛选、用户指认、编号执行和验收。

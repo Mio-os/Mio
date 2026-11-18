@@ -91,6 +91,9 @@ class McpServerDetailViewModelTest {
     }
 
     private class FakeToolSettingsRepository : ToolSettingsRepository {
+        override val vercelGatewayApiKey = MutableStateFlow("")
+        override suspend fun setVercelGatewayApiKey(apiKey: String) = Unit
+
         override val hanimeCookie = MutableStateFlow("")
         val setHanimeCalls = mutableListOf<String>()
         override suspend fun setHanimeCookie(cookie: String) {

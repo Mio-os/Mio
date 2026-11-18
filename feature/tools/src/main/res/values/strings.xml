@@ -1,5 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="tools_vercel_title">Vercel AI Gateway</string>
+    <string name="tools_vercel_desc">DeepSeek 网页搜索与读取</string>
+    <string name="tools_vercel_api_key">Gateway API Key</string>
+    <string name="tools_vercel_save">保存</string>
+    <string name="tools_vercel_test">测试搜索（可能计费）</string>
+    <string name="tools_vercel_saved">密钥已保存</string>
+    <string name="tools_vercel_cleared">密钥已清空</string>
+    <string name="tools_vercel_read_failed">读取密钥失败</string>
+    <string name="tools_vercel_save_failed">保存密钥失败</string>
+    <string name="tools_vercel_testing">正在测试 DeepSeek 搜索</string>
+    <string name="tools_vercel_test_success">DeepSeek 搜索测试成功</string>
+    <string name="tools_vercel_key_missing">请先保存 Gateway API Key</string>
+    <string name="tools_vercel_auth_failed">Gateway API Key 无效</string>
+    <string name="tools_vercel_access_denied">当前账户没有访问此模型或工具的权限</string>
+    <string name="tools_vercel_budget_exhausted">Gateway 余额不足或预算已用尽</string>
+    <string name="tools_vercel_rate_limited">Gateway 请求限流，请稍后重试</string>
+    <string name="tools_vercel_network_failed">Gateway 连接失败或超时</string>
+    <string name="tools_vercel_upstream_failed">Gateway 或 DeepSeek 暂时无法完成请求</string>
+    <string name="tools_vercel_invalid_response">Gateway 返回的内容不可用</string>
+    <string name="tools_vercel_execution_unconfirmed">Gateway 回执缺少 DeepSeek 工具执行证据</string>
     <!-- 通用 -->
     <string name="settings_back">返回</string>
 

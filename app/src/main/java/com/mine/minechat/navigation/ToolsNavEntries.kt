@@ -9,8 +9,10 @@ import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import com.mine.minechat.core.domain.tool.HANIME_TOOL_ID
+import com.mine.minechat.core.domain.tool.VERCEL_GATEWAY_TOOL_ID
 import com.mine.minechat.core.mobile.MobileCaptureController
 import com.mine.minechat.feature.tools.HanimeSettingsScreen
+import com.mine.minechat.feature.tools.VercelSettingsScreen
 import com.mine.minechat.feature.tools.WebSearchSettingsScreen
 import com.mine.minechat.feature.tools.WebSearchListScreen
 import com.mine.minechat.feature.tools.WebSearchToolsScreen
@@ -24,6 +26,7 @@ import com.mine.minechat.feature.tools.McpServersScreen
 import com.mine.minechat.feature.tools.MobileSettingsScreen
 import com.mine.minechat.feature.tools.ToolsHubScreen
 import com.mine.minechat.feature.tools.navigation.HanimeSettingsRoute
+import com.mine.minechat.feature.tools.navigation.VercelSettingsRoute
 import com.mine.minechat.feature.tools.navigation.LocalToolsDetailRoute
 import com.mine.minechat.feature.tools.navigation.LocalToolsRoute
 import com.mine.minechat.feature.tools.navigation.MobileSettingsRoute
@@ -69,11 +72,12 @@ internal fun EntryProviderScope<NavKey>.toolsEntries(
         } else LocalToolsDetailScreen(
             groupId = key.groupId,
             onBack = { backStack.removeLastOrNull() },
-            // 设置按钮按 groupId 分流（页面内判断显示）：Hanime1 → Cookie 配置；Mobile use → 无障碍状态与启用引导
+            // 详情页设置按钮按工具组进入对应配置页。
             onSettingsClick = {
                 backStack.add(
                     when (key.groupId) {
                         HANIME_TOOL_ID -> HanimeSettingsRoute
+                        VERCEL_GATEWAY_TOOL_ID -> VercelSettingsRoute
                         else -> MobileSettingsRoute
                     },
                 )
@@ -112,6 +116,9 @@ internal fun EntryProviderScope<NavKey>.toolsEntries(
         HanimeSettingsScreen(
             onBack = { backStack.removeLastOrNull() },
         )
+    }
+    entry<VercelSettingsRoute> {
+        VercelSettingsScreen(onBack = { backStack.removeLastOrNull() })
     }
     entry<McpServersRoute> {
         McpServersScreen(

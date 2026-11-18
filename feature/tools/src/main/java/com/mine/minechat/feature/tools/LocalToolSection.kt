@@ -21,6 +21,7 @@ import com.mine.minechat.core.domain.tool.SEARCH_TOOL_ID
 import com.mine.minechat.core.domain.tool.SESSION_TOOL_ID
 import com.mine.minechat.core.domain.tool.SKILL_TOOL_ID
 import com.mine.minechat.core.domain.tool.TODO_TOOL_ID
+import com.mine.minechat.core.domain.tool.VERCEL_GATEWAY_TOOL_ID
 import com.mine.minechat.core.domain.tool.WEB_SEARCH_TOOL_ID
 import com.mine.minechat.core.domain.tool.WEBGRAB_TOOL_ID
 import com.mine.minechat.core.domain.tool.WORKENV_TOOL_ID
@@ -30,6 +31,7 @@ internal enum class LocalToolSection(val title: Int, vararg val groupIds: String
     SEARCH(
         R.string.tools_local_section_search,
         WEB_SEARCH_TOOL_ID,
+        VERCEL_GATEWAY_TOOL_ID,
         MOEGIRL_TOOL_ID,
         GOOGLE_TOOL_ID,
         HANIME_TOOL_ID,
@@ -60,6 +62,7 @@ internal enum class LocalToolSection(val title: Int, vararg val groupIds: String
 internal fun toolSetSubtitle(id: String): String? = when (id) {
     MOEGIRL_TOOL_ID -> stringResource(R.string.tools_local_group_moegirl_desc)
     WEB_SEARCH_TOOL_ID -> stringResource(R.string.tools_web_search_desc)
+    VERCEL_GATEWAY_TOOL_ID -> stringResource(R.string.tools_vercel_desc)
     GOOGLE_TOOL_ID -> stringResource(R.string.tools_local_group_google_desc)
     HANIME_TOOL_ID -> stringResource(R.string.tools_local_group_hanime_desc)
     WEBGRAB_TOOL_ID -> stringResource(R.string.tools_local_group_webgrab_desc)
@@ -88,6 +91,7 @@ internal fun toolSetSubtitle(id: String): String? = when (id) {
 internal fun toolSetDisplayName(id: String): String = when (id) {
     MOEGIRL_TOOL_ID -> stringResource(R.string.tools_local_group_moegirl)
     WEB_SEARCH_TOOL_ID -> stringResource(R.string.tools_web_search)
+    VERCEL_GATEWAY_TOOL_ID -> stringResource(R.string.tools_vercel_title)
     GOOGLE_TOOL_ID -> stringResource(R.string.tools_local_group_google)
     HANIME_TOOL_ID -> stringResource(R.string.tools_local_group_hanime)
     WEBGRAB_TOOL_ID -> stringResource(R.string.tools_local_group_webgrab)

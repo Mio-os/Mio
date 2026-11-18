@@ -207,6 +207,11 @@ internal class FakeToolDescriptionRepository : ToolDescriptionRepository {
 }
 
 internal class FakeToolSettingsRepository : ToolSettingsRepository {
+    override val vercelGatewayApiKey = MutableStateFlow("")
+    override suspend fun setVercelGatewayApiKey(apiKey: String) {
+        vercelGatewayApiKey.value = apiKey.trim()
+    }
+
     override val hanimeCookie = MutableStateFlow("")
     override suspend fun setHanimeCookie(cookie: String) {
         hanimeCookie.value = cookie

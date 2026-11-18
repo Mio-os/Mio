@@ -26,6 +26,9 @@ private const val ErrorBodyPeekMaxBytes = 64L * 1024
 // 请求可省略正文抓包，仍记录状态码和耗时。
 internal object PrivateRequestBody
 
+// 仍记录状态码与耗时，省略可能回显连接信息的错误正文。
+internal object PrivateErrorBody
+
 // OkHttp 调试拦截器（网络抓包采集端）：请求发出即追加条目（敏感头打码），响应补状态码/耗时；
 // 响应体按开关包三通管边读边抄，非 2xx 主动抄错误体，异常补错误信息后原样抛出
 class NetworkDebugInterceptor(
@@ -81,7 +84,7 @@ class NetworkDebugInterceptor(
         if (!isTextualContentType(response.header("Content-Type"))) return response
         // 非 2xx：下游多半只看状态码就走，这里主动抄一份错误体
         if (!response.isSuccessful) {
-            captureErrorBody(id, response)
+            if (response.request.tag(PrivateErrorBody::class.java) == null) captureErrorBody(id, response)
             return response
         }
         val captured = CapturingResponseBody(body, responseBodyMaxChars) { text, bytes, truncated, done ->

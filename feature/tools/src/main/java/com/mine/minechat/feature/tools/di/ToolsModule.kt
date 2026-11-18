@@ -13,6 +13,7 @@ import com.mine.minechat.feature.tools.McpServersViewModel
 import com.mine.minechat.feature.tools.PluginDetailViewModel
 import com.mine.minechat.feature.tools.PluginViewModel
 import com.mine.minechat.feature.tools.SessionLocalToolsViewModel
+import com.mine.minechat.feature.tools.VercelSettingsViewModel
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
@@ -22,6 +23,7 @@ val toolsModule = module {
     viewModelOf(::LocalToolsViewModel)
     viewModelOf(::LocalToolsDetailViewModel)
     viewModelOf(::HanimeSettingsViewModel)
+    viewModelOf(::VercelSettingsViewModel)
     viewModelOf(::WebSearchSettingsViewModel)
     viewModelOf(::WebSearchListViewModel)
     viewModelOf(::MobileSettingsViewModel)

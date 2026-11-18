@@ -16,6 +16,19 @@ private val Context.toolSettingsDataStore: DataStore<Preferences> by preferences
 // 工具级配置的 DataStore 读写（本地工具组自身的持久化设置），供 ToolSettingsRepositoryImpl 调用；新工具组配置在本文件加 key
 class ToolSettingsDataStore(private val context: Context) {
 
+    private val vercelGatewayKey = stringPreferencesKey("vercel_gateway_api_key")
+
+    val vercelGatewayApiKey: Flow<String> = context.toolSettingsDataStore.data.map {
+        it[vercelGatewayKey].orEmpty()
+    }
+
+    suspend fun setVercelGatewayApiKey(apiKey: String) {
+        val value = apiKey.trim()
+        context.toolSettingsDataStore.edit { prefs ->
+            if (value.isEmpty()) prefs.remove(vercelGatewayKey) else prefs[vercelGatewayKey] = value
+        }
+    }
+
     private val webSearchKey = stringPreferencesKey("web_search_config")
 
     val webSearchConfig = context.toolSettingsDataStore.data.map { it[webSearchKey] }
