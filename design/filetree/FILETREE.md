@@ -2811,7 +2811,14 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   └── 待办清单.md        · 记忆功能分家台账
 │   │   ├── 工具diff预览/          · 工具调用 diff 用户侧预览（方案.md：workenv 四件〔edit/write/delete/move〕红绿对照——入参 JSON 直接推 diff 零协议改动，详情面板「变更预览」分区置顶 + 时间线行尾 +N −M 徽章，ExtendColors 红绿档零新增色板，截断 50 行/侧 + 500 字/行，坏参回退现状；模型侧回显文本不动〔D3 纯 UI〕；单批完工无分家台账 = 全局 #45）
 │   │   ├── 任务代理/              · 任务代理底座（方案.md v1 + D15 修订：core:domain/task/agent 唯一运行时 TaskAgentRunner；**D12 已退役 2026-11-09（派发统一）——会话型生成含记忆沉淀一律走 SessionTurnService，TaskAgentRunner 仅存内部单发文本变换〔全局沉淀 map 提取等无会话无工具调用〕**；**子代理已改为隐藏普通会话**〔D15：parentSessionId / 主 PromptBuilder 管线 / 终局只回直接父级 / 当前关闭嵌套〕；零持久化零新表、usage 必选件、主链路 ChatGenerationRunner 永不收编；D13 过程可见态；待办清单.md = 分家台账 T1–T8 = 全局 #49）
-│   │   ├── Agent内核/             · 内核为驱动、UI 为投影（方案.md = 施工总纲：五条能力 / 三条硬验收 ABC / 六阶段 P1–P6 / §7 接口定稿〔runId·cancel 一级动词·审批 fail-closed·进程边界·分发模型〕；引擎化方案.md = P7 收官〔TurnRequest sealed 家族 + 单 executor 缝 + 闭包全退役〕；服务化方案.md = P9–P11〔会话引擎收编四管道进 core:agent/orchestrate + 装配上移 app + KernelEvent 信封化/wire 编解码/快照基线订阅 + 接入面触发条件〕；施工计划.md = P1 拆解 T1.1–T1.4 + 提交纪律 + 里程碑；待办清单.md = 分家台账 T1.x–P11；全局 #64/#81）
+│   │   ├── Agent内核/             · 内核装配、会话执行、事件协议和前端投影方案
+│   │   │   ├── 方案.md           · 内核能力、运行 API、调度与验收总纲
+│   │   │   ├── 施工计划.md        · 会话调度实施顺序与检查点
+│   │   │   ├── P6方案.md          · 会话运行态与 UI 投影方案
+│   │   │   ├── 引擎化方案.md      · 回合请求、执行器与会话调度边界
+│   │   │   ├── 服务化方案.md      · 会话执行管线、事件协议与接入面
+│   │   │   ├── 无头运行收口方案.md · 生产无头装配、文件迁移、流程图与两层验收合同
+│   │   │   └── 待办清单.md        · Agent 内核实施台账，关联全局 #64 和 #81
 │   │   ├── 事件流方言桥/           · 内核事件流对外标准方言 AG-UI（方案.md ★ T1+T2 已落地：一流一真相〔wireEvents 唯一权威流 / session-log 落盘真相 / AG-UI 仅导出方言〕+ 内核只补事实不补表现〔TurnEnded 补 usage，session-log 信封不动；RunProgress 三出口发 TurnStarted/TurnEnded 括号事件〕+ 桥独立可删位 core/kernel/wire/agui 纯函数〔出向映射表钉死 + 状态机合成 START/END 表现括号 + 入向 RunAgentInput→TurnRequest.Send + usage 会计翻译；契约门 AguiWireTest 12 例〕+ 三不做：STATE 家族〔消息树单向投影立法〕/ SUBAGENT〔服务化 D4 印证〕/ M3 传输面〔#81 P11 触发锁未开〕；对外表述按 capabilities 措辞不宣称全兼容；待办清单.md = 分家台账 = 全局 #87）
 │   │   ├── Agent形态/             · 单 Agent 解剖定位（方案.md v1：「MineChat = 单 Agent 应用」——三件套〔ST 管线 = 提示词组装层 / rootfs 工作环境 = 沙盒 / 本地工具组 = 工具面〕+ 会话〔Agent 对话·树〕+ 助手〔会话之上的归属层，与 DSH workspace 反向包含：归属配置归助手、文件执行归 workenv〕；「Agent 能力全走本地工具通道」硬纪律；D6 修订〔异步 harness 全做，另立工具异步档案〕+ D7「以 Agent 运行器（harness）为核心、RP 是产出场景」〔2026-11-01 口径纠正〕〔提示词与工具面归用户〕+ D8 任务依据阶梯〔GLOBAL→ASSISTANT→SESSION→GENERATION + 五字段登记制：依据/锚/触发/产物/生命周期 + §5 全表〕；判断尺 = 新功能先答归位哪一层）
 │   │   ├── 子代理会话化/           · 子代理 = 隐藏普通会话（方案.md = 拍板 D1–D8：parentSessionId 普通会话 / 继承能力与配置快照但不继承父数据 / SessionTurnService 走主 PromptBuilder+ChatGenerationRunner / 终局只回直接父级 / 每父 5 条在飞、当前关闭嵌套 / 子页面可写；待办 = 全局 #56；**2026-11-09 起沉淀亦并入本口径，D12 权宜退役——续篇 = `功能/子代理派发统一/`**）
