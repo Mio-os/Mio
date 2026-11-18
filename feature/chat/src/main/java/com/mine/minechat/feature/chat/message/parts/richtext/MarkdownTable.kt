@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
@@ -114,7 +115,8 @@ private fun TableLayout(
         // 阶段一/二必须是两个槽位（同一 Measurable 不得 measure 两次）；第二遍的组合成本由组合外 RichInlineCache 吸收。
         val natural = IntArray(columnCount) { 0 }
         for (i in cells.indices) {
-            val p = subcompose("m1_$i") { MarkdownTableCell(cells[i], formulas) }.first().measure(unbounded)
+            val p = subcompose("m1_$i") { DisableSelection { MarkdownTableCell(cells[i], formulas) } }
+                .first().measure(unbounded)
             natural[i % columnCount] = max(natural[i % columnCount], p.width)
         }
         val colW = IntArray(columnCount) { c -> max(natural[c], minW) }

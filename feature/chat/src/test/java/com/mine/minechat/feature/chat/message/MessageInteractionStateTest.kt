@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Test
 
 class MessageInteractionStateTest {
+    private val fullBody = MessageSelectionBody(listOf("first part", "second part"), true, false)
+
     @Test
     fun `selecting a message slice replaces its menu in one transition`() {
         val state = MessageInteractionState()
@@ -15,9 +17,9 @@ class MessageInteractionStateTest {
         val menu = state.active as MessageInteraction.Menu
         assertEquals(anchor, menu.anchor)
 
-        state.select(menu)
+        state.select(menu, fullBody)
         val selecting = state.active as MessageInteraction.Selecting
-        assertEquals(menu.rowKey, selecting.rowKey)
+        assertEquals(fullBody, selecting.body)
         state.close(menu)
         assertSame(selecting, state.active)
         state.close(selecting)
@@ -28,16 +30,17 @@ class MessageInteractionStateTest {
     fun `disposing an older slice does not clear the new selection for the same message`() {
         val state = MessageInteractionState()
         state.open("message#read-Body-0-20", IntOffset.Zero)
-        state.select(state.active as MessageInteraction.Menu)
+        state.select(state.active as MessageInteraction.Menu, fullBody)
         val previous = state.active as MessageInteraction.Selecting
 
         state.open("message#read-Body-0-30", IntOffset.Zero)
-        state.select(state.active as MessageInteraction.Menu)
+        val nextBody = fullBody.copy(parts = listOf("new selection body"))
+        state.select(state.active as MessageInteraction.Menu, nextBody)
         val current = state.active as MessageInteraction.Selecting
         state.close(previous)
 
         assertSame(current, state.active)
-        assertEquals("message#read-Body-0-30", state.active?.rowKey)
+        assertEquals(nextBody, current.body)
     }
 
     @Test
@@ -48,7 +51,7 @@ class MessageInteractionStateTest {
         state.open("second", IntOffset.Zero)
         val current = state.active
 
-        state.select(previous)
+        state.select(previous, fullBody)
 
         assertSame(current, state.active)
     }

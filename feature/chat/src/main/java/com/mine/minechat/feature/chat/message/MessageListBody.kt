@@ -116,13 +116,7 @@ internal fun MessageListBody(
         }
 
         if (interaction != null) {
-            MessageSelectionOverlay(
-                state = interaction,
-                listState = listState,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = innerPadding.calculateBottomPadding() + Dimens.spacingL),
-            )
+            MessageInteractionHost(interaction, listState)
         }
 
         LoadOlderChip(

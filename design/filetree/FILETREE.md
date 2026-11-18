@@ -240,7 +240,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── FollowState.kt      · 跟随态机，使用 24 dp 脱离和 12 dp 复跟。手动展开按目标高度判定越带，保留用户回底意图。
 │   │       │   │   ├── MessageList.kt      · 以消息与正文行定位首帧，装配读位、跟随、正文预热、分页与会话域消息交互。
 │   │       │   │   ├── MessageListItems.kt · 正序消息与连续正文气泡，按稳定键组合正文行。
-│   │       │   │   ├── MessageListBody.kt · 正向 LazyColumn、首测与缓存、触摸和读位通道、回底按钮及选中复制浮层。
+│   │       │   │   ├── MessageListBody.kt · 正向 LazyColumn、首测与缓存、触摸与读位、回底按钮及消息交互宿主。
 │   │       │   │   ├── SessionLoadingSkeleton.kt · 会话装载骨架（2026-10-16 方案 A，Discord/Lody「shape without text」模式）：无缓存首切空窗的形状占位——几枚模拟对话节奏的灰底圆角条（surfaceContainerHigh 65% 主题槽随明暗、无文字无动效不闪）；内容到达由 ChatSessionSwitcher 替换（冷启动恢复直接呈现，应用内切换交叉渐显）；缓存命中永不进（渐进管首次、缓存管回滚，§3.9 两环分工）；2026-10-24 增 contentTopInset（静态骨架不滚动，直接让开悬浮顶栏整条）
 │   │       │   │   ├── MessageListScrollEffects.kt · 记录消息和可见块读位、跟随真实末项及显式回底。
 │   │       │   │   ├── MessagePageScroll.kt · 按消息边界预取会话，正文页与会话页共享拖动和惯性的接入名额。
@@ -248,9 +248,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── EventTriggerCard.kt · **事件触发卡（2026-11-04 DSH turn-trigger 对齐，#68）**：非用户来源唤醒消息（source≠user：定时/目标续跑/子代理回报/后台作业/外部调用）的渲染件——全宽通知条（图标 + 标题〔triggerTitleRes 按 source 映射，未知回落「事件触发」〕+ HH:mm + chevron），点开 RevealBox 原位展开正文（240dp 封顶内部滚动）；**二十一拍**：展开 = rememberReadingToken(active = open) 读位电平，流式期下一 chunk 不再把整列 Pin 拽走；表面走 foldedBox 槽（通知族卡，玻璃闸同盒头卡）；替代该消息行全部气泡 chrome（无操作/统计/朗读行）；**首现天然小**（一行，守 §3.9 首现）；@Preview 双卡示例
 │   │       │   │   ├── MessageBubble.kt · 正文换肤、固定顺序的消息区域及底栏与快捷菜单的共用动作。
 │   │       │   │   ├── MessageBubbleContent.kt · 正文长按、动作可用条件、菜单与编辑入口。
+│   │       │   │   ├── MessageBodySelectionDialog.kt · 单条消息的完整正文选择、全选、复制与关闭入口。
 │   │       │   │   ├── MessageContextMenu.kt · 按点锚定的无焦点消息快捷菜单，复用颗粒与毛玻璃材质。
-│   │       │   │   ├── MessageInteractionState.kt · 会话内菜单和选区互斥，按渲染项键确定归属。
-│   │       │   │   ├── MessageTextSelection.kt · 显式选区、视口回收、复制选中及思考分隔符还原。
+│   │       │   │   ├── MessageInteractionState.kt · 会话域交互状态，持有菜单锚点或整条正文快照及选区。
+│   │       │   │   ├── MessageTextSelection.kt · 只读消息选择适配、选中文字拼接与思考分隔符恢复。
 │   │       │   │   ├── StreamContentMotion.kt · 共享列表的前台观察基线，正文和思考连续增量的尺寸过渡。
 │   │       │   │   ├── StreamBlockEntry.kt · 前台末条新块分批落位，贴底时在同一滚动事务中重测到尾。
 │   │       │   │   ├── MessageBodyBubble.kt · 用户正文气泡，首帧以完整正文布局。
@@ -334,7 +335,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │           ├── HtmlDisplaySanitizer.kt · 显示端清洗（ST `DOMPurify.sanitize` KEEP_CONTENT 等价，台账 #33 问题二）：head 子节点前移进 body / style·script 兜底（未闭合区**显式转文本**——DataNode 内容渲染器不迭代）/ 渲染不认的标签剥壳留文本 / **不碰任何空白字符**（#40：DOM=源真相，折叠与 trim 全在渲染层 HtmlWhitespace 完成）/ **文本守恒兜底**（应可见−可视 > 300 且可视不足 1/3 ⇒ fallback，调用方换纯文本文档）；产出 SanitizedDisplay(css / expectedText / visibleText / anomalies / fallback)
 │   │       │   │           ├── HtmlWhitespace.kt     · HTML 空白语义结算（全局 #40，2026-10-16；**DOM 不被改写**，折叠全在渲染层、换副本）：用户裁定「跟 MT 管理器一样」+ 真机修正「换行是内容」；#39 修对的三样保留（br 永生 / markdown 软换行→br 管线不动 / 守恒不吞字），终态语义：**行内换行保真**（collapseText：1 个 \n=1 换行永不折空格〔text() 折 \n = #38 原 bug，真机当日修正〕、2+ \n 封顶 1 空行、纯空格 run 折 1）+ **纯空白节点不渲染** + **边缘 trim 且穿入未知行内元素**（trimEdge 边界向内走：折空 T 跳过、裸 summary 类标签深克隆削其内部首/末 T〔test-mc.md 病灶〕、块级子/br/img/代码族止步）+ **块距全走样式**（根/容器/引用/折叠体 12dp、列表松 12/紧 4、hr 素线）；runNodes = 空白 run 丢弃 + trimEdges；trimEdges（Paragraph 入口默认，flush 场景关闭防双扣）/ collapseText（行内折算，生产表达式）
 │   │       │   │           ├── HtmlStyle.kt          · HTML CSS 内联样式子集（纯数据 JVM 可测）：style 白名单七属性 + #hex 3/4/6/8 位（8 位重排为 AARRGGBB）与约 40 具名色（rgb()/hsl() 回落继承色）+ font-size 多单位换算 + WCAG 暗色校正（低对比硬编码色向白/黑小步混色保色相，带背景色则以自身背景计算）+ blockSpanStyle/styleTextAlign 块级入口 → SpanStyle
-│   │       │   │           ├── MarkdownCodeBlock.kt · 源码预览、全文入口、HTML 顶部动作及消息级长按分流。
+│   │       │   │           ├── MarkdownCodeBlock.kt · 源码预览、全文入口、HTML 动作及选择面板完整源码。
 │   │       │   │           ├── CodeViewer.kt     · **完整代码查看器（2026-11-09 P0）**：>50 行代码块的全屏阅读面——Dialog 全屏不占路由、壳走 FoldedBoxDialog 槽（独立窗口恒颗粒 §3.11）、标题行（语言·行数 + 复制全量〔ClipboardManager + Snackbar 回音〕+ 关闭）、行号列固定 + 代码横滚共用一条纵滚（等宽同 lineHeight 逐行对齐）、着色复用 rememberHighlightedAsync；v1 = 显示/滚动/复制，查找/换行开关后补
 │   │       │   │           ├── CodeHighlightText.kt  · 高亮渲染层：唯一组合入口 rememberHighlightedAsync（异步化：缓存命中/空串/超长 = 同步终值零闪烁，未命中先纯文本占位、Default 侧补色，三层退化不变；去抖：增长期至多每 250ms 刷一版追踪 + 稳定 50ms 出终版——两档判据 = 距上次 tokenize ≥250ms 立即刷、否则 delay(50) 被键变更取消即零 tokenize；上限 = 50000〔2026-11-08 自 8192 抬升：tokenize/建串恒在 Default 后台，上限只护怪物块的布局/内存；撤分页后整块超限曾连坐着色消失〕，lastTokenizeAt = 无键 remember 计时器跨 code 变更存活）+ token→AnnotatedString（Plain append、Styled withStyle）+ styleForScopeTier（scope 父回退、耗尽 fallback）+ styleForScope（scope→SpanStyle）→ 结果经 HighlightCache（线程安全）；引擎单例 = 文件级 by lazy
 │   │       │   │           ├── HighlightCache.kt     · 高亮结果出组合 LRU 缓存（与 MarkdownParseCache 同走 core:model 的 SynchronizedLruCache 原语）：键 = (代码, 语言, 调色板)，值 = AnnotatedString，MAX_ENTRIES=128（2.5 页代码块量级，2026-10-14 自 32 扩容；access-order 与单锁都在原语内）；⚠ 键含整张调色板而非 isDark——调色板 fallback 槽位取当前主题 onSurface，仅明暗分桶会串色；解决 LazyColumn 离屏回收后回滚主线程冷重算
@@ -421,7 +422,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── message/RetryLabelTest.kt · 重试态文案单测（2 例，2026-11-12）：次数与原因都在场（「正在重试 2/3 · 429 请求过频」）/ 首次重试同样显次数——用户投诉「转圈看不到在重试」的可见性契约
 │   │   │       ├── message/MessageModelIndexTest.kt · 消息头按条取模型单测 5 例（2026-11-14，用户报「切模型把历史气泡全改成当前模型」）：按自身 modelId 取到当时模型 / 未命中与空 id 返回 null 交调用方回落 / 切模型不改写历史身份（m1 恒 Kimi、m2 恒 Grok）/ **在飞气泡带本轮模型身份**（含基底已含 replyId 的原位替换路径）/ 无模型的在飞气泡不伪造身份
 │   │   │       ├── message/MessageInteractionStateTest.kt · 验证渲染项选区互斥与过期所有者回收。
-│   │   │       ├── message/MessageSelectionBoundaryTest.kt · JVM 验证官方容器跨文本选取、聊天正文跨段及恢复读位时的选区边界。
+│   │   │       ├── message/MessageSelectionBoundaryTest.kt · JVM 验证双向跨段、读位恢复后的整条全选与视口外富文本复制。
 │   │   │       ├── message/MessageTextSelectionTest.kt · 验证选中复制、软换行和 CRLF 分隔符。
 │   │   │       ├── message/BackgroundBubbleResumeTest.kt · 逐帧验证后台累积、持续收集、完成交接及恢复读位。
 │   │   │       ├── message/StreamBlockEntryLayoutTest.kt · 逐帧验证贴底时流程转正文、多块同时落位及等待指示独立退出。

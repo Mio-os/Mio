@@ -177,7 +177,7 @@ fun MessageBubble(
                             enabled = !streaming && !bodyStreaming &&
                                 (slice == null || slice == ReadSlice.Part || slice == ReadSlice.Body),
                             readOnly = readOnly,
-                            hazeState = config.hazeState,
+                            config = config,
                             ttsPhase = listenPhase,
                             onCopy = copy,
                             onRetry = retry,

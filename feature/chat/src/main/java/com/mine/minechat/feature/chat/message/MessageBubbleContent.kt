@@ -23,9 +23,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.feature.chat.R
+import com.mine.minechat.feature.chat.message.parts.withInlineSearchCitations
 import com.mine.minechat.feature.chat.voice.TtsPlaybackPhase
-import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
 
 @Composable
@@ -34,7 +35,7 @@ internal fun MessageBubbleContent(
     displayedParts: List<ChatMessagePart>,
     enabled: Boolean,
     readOnly: Boolean,
-    hazeState: HazeState?,
+    config: MessageDisplayConfig,
     ttsPhase: TtsPlaybackPhase?,
     onCopy: () -> Unit,
     onRetry: () -> Unit,
@@ -52,32 +53,39 @@ internal fun MessageBubbleContent(
 
     val slice = LocalReadBodySlice.current
     val rowKey = slice?.key(message.id) ?: message.id
-    val owner by remember(state, rowKey) { derivedStateOf { state.active?.takeIf { it.rowKey == rowKey } } }
-    val active = owner.takeIf { enabled }
-    val capturedOwner = owner
-    if (capturedOwner != null) {
-        DisposableEffect(state, capturedOwner) { onDispose { state.close(capturedOwner) } }
-        if (!enabled) SideEffect { state.close(capturedOwner) }
+    val owner by remember(state, rowKey) {
+        derivedStateOf { (state.active as? MessageInteraction.Menu)?.takeIf { it.rowKey == rowKey } }
+    }
+    val menu = owner
+    if (menu != null) {
+        DisposableEffect(state, menu) { onDispose { state.close(menu) } }
+        if (!enabled) SideEffect { state.close(menu) }
     }
 
     var showEdit by remember(rowKey) { mutableStateOf(false) }
     CompositionLocalProvider(LocalMessageHandlesCodeLongPress provides enabled) {
-        val longPress = if (enabled && active !is MessageInteraction.Selecting) {
-            messageLongPress { state.open(rowKey, it) }
-        } else Modifier
+        val longPress = if (enabled) messageLongPress { state.open(rowKey, it) } else Modifier
         Box(longPress) {
-            ExplicitMessageSelection(active as? MessageInteraction.Selecting, state::close, content)
-            if (active is MessageInteraction.Menu) {
+            content()
+            if (menu != null && enabled) {
                 val mutableMessage = message.parts.none { it is ChatMessagePart.Summary }
+                val selectionParts = remember(displayedParts, config.markdownEnabled, message.role) {
+                    val display = if (config.markdownEnabled && message.role == ChatRole.Assistant) {
+                        displayedParts.withInlineSearchCitations()
+                    } else displayedParts
+                    messageBodyTextParts(display)
+                }
                 MessageContextMenu(
-                    anchor = active.anchor,
-                    hazeState = hazeState,
+                    anchor = menu.anchor,
+                    hazeState = config.hazeState,
                     ttsPhase = ttsPhase.takeIf { mutableMessage },
-                    onDismiss = { state.close(active) },
+                    onDismiss = { state.close(menu) },
                     onCopy = onCopy,
                     onRetry = onRetry.takeIf { mutableMessage },
                     onListen = onListen,
-                    onSelect = if (hasSelectableText(displayedParts, slice)) ({ state.select(active) }) else null,
+                    onSelect = if (selectionParts.isNotEmpty()) ({
+                        state.select(menu, MessageSelectionBody(selectionParts, config.markdownEnabled, config.htmlEnabled))
+                    }) else null,
                     onEdit = if (mutableMessage) ({
                         if (onExpandEdit != null) onExpandEdit(message.id, message.parts.copyableText()) else showEdit = true
                     }) else null,
@@ -95,14 +103,12 @@ internal fun MessageBubbleContent(
     }
 }
 
-private fun hasSelectableText(parts: List<ChatMessagePart>, slice: ReadBodySlice?): Boolean =
-    if (slice == null) parts.any(::hasRenderedText) else hasRenderedText(parts.getOrNull(slice.part))
-
-private fun hasRenderedText(part: ChatMessagePart?): Boolean = when (part) {
-    is ChatMessagePart.Text -> part.content.isNotBlank()
-    is ChatMessagePart.Summary -> part.content.isNotBlank()
-    is ChatMessagePart.Thinking -> part.content.isNotBlank()
-    else -> false
+internal fun messageBodyTextParts(parts: List<ChatMessagePart>): List<String> = parts.mapNotNull { part ->
+    when (part) {
+        is ChatMessagePart.Text -> part.content.takeUnless(String::isBlank)
+        is ChatMessagePart.Summary -> part.content.takeUnless(String::isBlank)
+        else -> null
+    }
 }
 
 @Composable

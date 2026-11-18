@@ -41,6 +41,7 @@ import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.chat.message.LocalMessageHandlesCodeLongPress
+import com.mine.minechat.feature.chat.message.LocalSelectingMessageBody
 import com.mine.minechat.feature.chat.message.parts.LocalBodyStreaming
 import com.mine.minechat.feature.chat.message.parts.respectMessageSurface
 import com.mine.minechat.feature.chat.R
@@ -134,7 +135,8 @@ private fun HtmlCodeActions(onCopy: () -> Unit, onOpenHtml: (() -> Unit)?) {
 private fun CodeBody(source: MarkdownCodeSource) {
     val colors = MaterialTheme.codeHighlightColors
     val streaming = LocalBodyStreaming.current
-    val needsPreview = !streaming && source.totalLines > CodePreviewLines
+    val selectingBody = LocalSelectingMessageBody.current
+    val needsPreview = !selectingBody && !streaming && source.totalLines > CodePreviewLines
     val previewCode = if (needsPreview) source.preview else source.code
     var showViewer by remember(source.code) { mutableStateOf(false) }
     val highlighted = rememberHighlightedAsync(code = previewCode, language = source.language, colors = colors)
@@ -150,7 +152,7 @@ private fun CodeBody(source: MarkdownCodeSource) {
                 fontSize = CodeFontSize,
                 lineHeight = CodeLineHeight,
                 color = MaterialTheme.textColors.primary,
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                modifier = if (selectingBody) Modifier else Modifier.horizontalScroll(rememberScrollState()),
             )
         }
         if (needsPreview) {

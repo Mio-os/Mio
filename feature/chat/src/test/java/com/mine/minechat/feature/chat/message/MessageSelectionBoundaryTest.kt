@@ -1,6 +1,7 @@
 package com.mine.minechat.feature.chat.message
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.selection.SelectionState
@@ -16,6 +17,8 @@ import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.feature.chat.message.parts.richtext.parseToArtifactCached
 import org.jsoup.nodes.Element
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,18 +48,20 @@ class MessageSelectionBoundaryTest {
     @Test
     fun unslicedChatMarkdownSelectsAcrossParagraphs() {
         val interaction = MessageInteractionState()
+        parseToArtifactCached(markdown, latex = false)
         compose.setContent {
             MineChatTheme {
                 CompositionLocalProvider(LocalMessageInteraction provides interaction) {
                     ReplyBody(slice = null)
                 }
+                MessageInteractionHost(interaction, rememberLazyListState())
             }
         }
         assertCrossParagraphSelection(selectRow(interaction, message.id))
     }
 
     @Test
-    fun restoredChatMarkdownSelectAllStopsAtTheCurrentParagraphRow() {
+    fun selectionFromARestoredParagraphReachesTheWholeMessage() {
         val interaction = MessageInteractionState()
         val artifact = parseToArtifactCached(markdown, latex = false)
         val paragraphIndices = artifact.blocks.indices.filter { (artifact.blocks[it] as? Element)?.normalName() == "p" }
@@ -69,13 +74,46 @@ class MessageSelectionBoundaryTest {
                 CompositionLocalProvider(LocalMessageInteraction provides interaction) {
                     Column { rows.forEach { ReplyBody(it) } }
                 }
+                MessageInteractionHost(interaction, rememberLazyListState())
             }
         }
-        val selection = selectRow(interaction, rows.single { it.restore == saved }.key(message.id))
+        assertCrossParagraphSelection(selectRow(interaction, rows.single { it.restore == saved }.key(message.id)))
+    }
+
+    @Test
+    fun selectAllIncludesOffscreenPartsFullCodeTableAndFormulaText() {
+        val code = (1..65).joinToString("\n") { "code line $it" }
+        val formula = "\$a+b\$"
+        val body = MessageSelectionBody(
+            parts = listOf(
+                "Opening paragraph.\n\n```text\n$code\n```",
+                """
+                    | Column | Value |
+                    | --- | --- |
+                    | Table cell | Data |
+
+                    <details><summary>Details title</summary><p>Hidden paragraph</p></details>
+
+                    End beyond the viewport $formula.
+                """.trimIndent(),
+            ),
+            markdownEnabled = true,
+            htmlEnabled = true,
+        )
+        body.parts.forEach { parseToArtifactCached(it, latex = false) }
+        val selection = SelectionState()
+        compose.setContent {
+            MineChatTheme { MessageBodySelectionContent(body, selection, onDismiss = {}) }
+        }
         compose.runOnIdle {
             selection.selectAll()
-            assertEquals(listOf(paragraphs[2]), selection.selectedTexts.map { it.text })
-            assertEquals(paragraphs[2], selectedMessageText(selection.selectedTexts))
+            val segments = selection.selectedTexts.map { it.text }
+            assertEquals("Opening paragraph.", segments.first())
+            assertTrue(code in segments)
+            assertEquals(1, segments.count { it == "Table cell" })
+            assertTrue("Hidden paragraph" in segments)
+            assertEquals("End beyond the viewport $formula.", segments.last())
+            assertFalse(segments.any { it.startsWith("查看完整代码") })
         }
     }
 
@@ -83,9 +121,11 @@ class MessageSelectionBoundaryTest {
         compose.runOnIdle {
             val from = paragraphs[0].length - 3
             val to = paragraphs[0].length + paragraphs[1].length + 3
+            val expected = listOf(paragraphs[0].takeLast(3), paragraphs[1], paragraphs[2].take(3))
+            selection.select(TextRange(from, to))
+            assertEquals(expected, selection.selectedTexts.map { it.text })
             selection.select(TextRange(to, from))
-            assertEquals(listOf(paragraphs[0].takeLast(3), paragraphs[1], paragraphs[2].take(3)),
-                selection.selectedTexts.map { it.text })
+            assertEquals(expected, selection.selectedTexts.map { it.text })
             selection.selectAll()
             assertEquals(paragraphs, selection.selectedTexts.map { it.text })
         }
@@ -93,7 +133,7 @@ class MessageSelectionBoundaryTest {
 
     private fun selectRow(interaction: MessageInteractionState, rowKey: String): SelectionState = compose.runOnIdle {
         interaction.open(rowKey, IntOffset.Zero)
-        interaction.select(interaction.active as MessageInteraction.Menu)
+        interaction.select(interaction.active as MessageInteraction.Menu, MessageSelectionBody(messageBodyTextParts(message.parts), true, false))
         (interaction.active as MessageInteraction.Selecting).selection
     }
 

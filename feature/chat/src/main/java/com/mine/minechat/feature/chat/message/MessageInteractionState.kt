@@ -9,14 +9,18 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.IntOffset
 
 internal sealed interface MessageInteraction {
-    val rowKey: String
+    class Menu(val rowKey: String, val anchor: IntOffset) : MessageInteraction
 
-    class Menu(override val rowKey: String, val anchor: IntOffset) : MessageInteraction
-
-    class Selecting(override val rowKey: String) : MessageInteraction {
+    class Selecting(val body: MessageSelectionBody) : MessageInteraction {
         val selection = SelectionState()
     }
 }
+
+internal data class MessageSelectionBody(
+    val parts: List<String>,
+    val markdownEnabled: Boolean,
+    val htmlEnabled: Boolean,
+)
 
 @Stable
 internal class MessageInteractionState {
@@ -24,20 +28,19 @@ internal class MessageInteractionState {
         private set
 
     fun open(rowKey: String, anchor: IntOffset) {
-        (active as? MessageInteraction.Selecting)?.selection?.clear()
         active = MessageInteraction.Menu(rowKey, anchor)
     }
 
-    fun select(menu: MessageInteraction.Menu) {
-        if (active === menu) active = MessageInteraction.Selecting(menu.rowKey)
+    fun select(menu: MessageInteraction.Menu, body: MessageSelectionBody) {
+        if (active === menu) active = MessageInteraction.Selecting(body)
     }
 
     fun close(owner: MessageInteraction) {
         if (active !== owner) return
-        (owner as? MessageInteraction.Selecting)?.selection?.clear()
         active = null
     }
 }
 
 internal val LocalMessageInteraction = staticCompositionLocalOf<MessageInteractionState?> { null }
 internal val LocalMessageHandlesCodeLongPress = staticCompositionLocalOf { false }
+internal val LocalSelectingMessageBody = staticCompositionLocalOf { false }

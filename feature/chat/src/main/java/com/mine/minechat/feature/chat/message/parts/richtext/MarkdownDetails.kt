@@ -36,6 +36,7 @@ import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.feature.chat.message.LocalListAnchor
 import com.mine.minechat.feature.chat.message.LocalReadOrdinal
+import com.mine.minechat.feature.chat.message.LocalSelectingMessageBody
 import com.mine.minechat.feature.chat.message.restoredExpansion
 import com.mine.minechat.feature.chat.message.rememberReadExpansion
 import com.mine.minechat.feature.chat.message.rememberReadingToken
@@ -78,6 +79,13 @@ internal fun MarkdownDetailsBlock(
     hazeState: HazeState? = null,
 ) {
     val parts = element.detailsParts()
+    if (LocalSelectingMessageBody.current) {
+        Column(verticalArrangement = Arrangement.spacedBy(MarkdownBlockGap)) {
+            parts.summary?.let { Paragraph(it.childNodes(), formulas, htmlEnabled = true) }
+            parts.body.forEach { MarkdownBlock(it, formulas, hazeState, htmlEnabled = true) }
+        }
+        return
+    }
     val ordinal = LocalReadOrdinal.current
     val initial = ordinal?.let { restoredExpansion(it) } ?: parts.openByDefault
     var expanded by rememberSaveable { mutableStateOf(initial) }
