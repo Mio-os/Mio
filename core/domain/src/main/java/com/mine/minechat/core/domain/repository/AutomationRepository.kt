@@ -30,6 +30,9 @@ interface AutomationRepository {
         sessionAssistantId: String? = null,
     ): AutomationCreateResult
 
+    /** 将任务定义及绑定复制到默认停用的新用户任务。 */
+    suspend fun copyTask(id: String, title: String)
+
     suspend fun setScope(id: String, target: AutomationTarget): AutomationScopeResult
 
     suspend fun updateTask(id: String, change: (AutomationTask) -> AutomationTask) {

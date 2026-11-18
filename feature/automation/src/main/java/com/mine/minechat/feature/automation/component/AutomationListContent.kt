@@ -37,7 +37,7 @@ internal fun AutomationListContent(
     onOpenTask: (AutomationTask) -> Unit,
     bottomPadding: Dp = 0.dp,
 ) {
-    var menuFor by remember { mutableStateOf<AutomationTask?>(null) }
+    var menuTaskId by remember { mutableStateOf<String?>(null) }
     var deleteTarget by remember { mutableStateOf<AutomationTask?>(null) }
 
     if (tasks.isEmpty()) {
@@ -45,14 +45,17 @@ internal fun AutomationListContent(
             text = stringResource(if (anchorSessionId == null) R.string.automation_empty else R.string.automation_session_empty),
         )
     } else {
-        TaskCardList(tasks, anchorSessionId, viewModel, onOpenTask, bottomPadding) { menuFor = it }
+        TaskCardList(tasks, anchorSessionId, viewModel, onOpenTask, bottomPadding) { menuTaskId = it.id }
     }
-    TaskActionSheet(
-        menuFor = menuFor,
-        tasks = tasks,
-        onDeleteRequest = { deleteTarget = it },
-        onDismiss = { menuFor = null },
-    )
+    tasks.firstOrNull { it.id == menuTaskId && it.showActionsIn(anchorSessionId) }?.let { task ->
+        val copyTitle = stringResource(R.string.automation_copy_title, task.title)
+        TaskActionSheet(
+            task = task,
+            onCopy = { viewModel.copyTask(task.id, copyTitle) },
+            onDelete = { deleteTarget = task },
+            onDismiss = { menuTaskId = null },
+        )
+    }
     deleteTarget?.let { task ->
         ConfirmDeleteDialog(
             title = stringResource(R.string.automation_delete),
@@ -94,13 +97,15 @@ private fun TaskCardList(
                 subtitle = listOfNotNull(state, target, summary).joinToString(" · "),
                 badge = taskBadge(task, anchorSessionId),
                 onClick = { onOpenTask(task) },
-                onMore = if (task.kind == AutomationKind.USER && (anchorSessionId == null || task.belongsTo(anchorSessionId))) {
+                onMore = if (task.showActionsIn(anchorSessionId)) {
                     { onMore(task) }
                 } else null,
             )
         }
     }
 }
+
+private fun AutomationTask.showActionsIn(sessionId: String?): Boolean = sessionId == null || belongsTo(sessionId)
 
 @Composable
 private fun taskBadge(task: AutomationTask, sessionId: String?): String? = when {
@@ -111,33 +116,39 @@ private fun taskBadge(task: AutomationTask, sessionId: String?): String? = when 
     else -> null
 }
 
-// 三点动作层：取列表实时项，避免旧快照失效。
 @Composable
 private fun TaskActionSheet(
-    menuFor: AutomationTask?,
-    tasks: List<AutomationTask>,
-    onDeleteRequest: (AutomationTask) -> Unit,
+    task: AutomationTask,
+    onCopy: () -> Unit,
+    onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    menuFor ?: return
-    val task = tasks.firstOrNull { it.id == menuFor.id && it.kind == AutomationKind.USER } ?: return
     EntityActionSheet(
         title = task.title,
-        // 内置任务 = 空动作层（三点留着观感一致，层里无删除）
-        actions = if (task.kind == AutomationKind.USER) {
-            listOf(
+        actions = buildList {
+            add(
                 SheetAction(
-                    icon = AppIcons.Settings_Delete,
-                    label = stringResource(R.string.automation_delete),
-                    destructive = true,
+                    icon = AppIcons.Chat_CopyOutline,
+                    label = stringResource(R.string.automation_copy),
                     onClick = {
-                        onDeleteRequest(task)
                         onDismiss()
+                        onCopy()
                     },
                 ),
             )
-        } else {
-            emptyList()
+            if (task.kind == AutomationKind.USER) {
+                add(
+                    SheetAction(
+                        icon = AppIcons.Settings_Delete,
+                        label = stringResource(R.string.automation_delete),
+                        destructive = true,
+                        onClick = {
+                            onDismiss()
+                            onDelete()
+                        },
+                    ),
+                )
+            }
         },
         onDismiss = onDismiss,
     )

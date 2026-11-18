@@ -1084,8 +1084,8 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── src/main/
 │       │   ├── java/com/mine/minechat/feature/automation/
 │       │   │   ├── AutomationScreen.kt · 会话自动化页和设置聚合页的自动化列表入口。
-│       │   │   ├── component/AutomationListContent.kt · 自动化列表、来源徽标及任务删除操作。
-│       │   │   ├── AutomationViewModel.kt · 共享规则热流、会话范围解析与用户任务删除。
+│       │   │   ├── component/AutomationListContent.kt · 自动化列表、来源徽标与任务复制和删除菜单。
+│       │   │   ├── AutomationViewModel.kt · 共享规则热流、会话范围解析、任务复制和用户任务删除。
 │       │   │   ├── AutomationTaskViewModel.kt · 已保存任务的配置与工具写入口，触发条件按类型更新。
 │       │   │   ├── AutomationEditorViewModel.kt · 新建任务草稿、配置继承与覆盖及保存。
 │       │   │   ├── AutomationTaskDetail.kt · 通过公共表单直接配置已有任务，按入口显示会话范围。
@@ -1280,7 +1280,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── GoalAccess.kt · 会话目标读取、写入与条件更新接口
 │   │   │   │   ├── ScheduleMath.kt · 定时唤醒时间计算（T3 纯函数）：ONCE/DAILY/WEEKLY 直算 + CRON 五字段子集（*/数字/a-b/列表/步长，逐分钟扫描上限一年）+ parseTimeOfDay/parseDateTime/format/weekdayName；非法 = null
 │   │   │   │   ├── ScheduleRepository.kt · 定时唤醒仓库接口（T3）：all/get/add/update/delete + **deleteBySession（会话删除联动清该会话全部条目，2026-10-31）**；实现 = JSON 文件（filesDir/schedule/schedules.json，零 DB 迁移）——**schedule_* 工具已切 AutomationRepository（2026-11-07），本接口待退役**
-│   │   │   │   ├── AutomationRepository.kt · 任务与运行记录、默认来源读取、绑定创建与更新、调度认领。
+│   │   │   │   ├── AutomationRepository.kt · 任务创建与复制、绑定和默认来源、调度认领及运行记录。
 │   │   │   │   ├── SettingsRepository.kt · 个性化设置接口：themeSettings/effectSettings/preferenceSettings/userProfile/fontSettings Flow + themeSettingsSnapshot()/userProfileSnapshot()/effectSettingsSnapshot()/preferenceSettingsSnapshot() 首帧同步快照四口（均读 SP 镜像非 suspend；特效/偏好两口 2026-10-14 增——重进首帧不闪默认态/富路由门不误判）+ 主题/特效/偏好/用户名头像用户设定/字体组 set 方法 + crashAutoLogEnabled 崩溃常开日志开关（Flow + set，兜底调试页）
 │   │   │   │   ├── ProviderRepository.kt · 提供商接口：providers Flow + getById + upsert/delete/reorder（拖拽排序；身份定位一律 id，无按名查找 getByName）
 │   │   │   │   ├── ModelRepository.kt · 模型接口：models Flow + getByProvider(providerId)/upsert/delete（upsert：id 空=新挂载，按 (providerId, wireId) 查重铸 UUID 主键）
@@ -2402,7 +2402,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── AgentConfigRows.kt · 配置行的编码、稀疏写入、基线固定及来源投影。
 │   │       ├── ConfigRepositoryImpl.kt · 全局默认配置的事务读写和生效投影。
 │   │       ├── AutomationConfigBases.kt · 读取全局、指定助手和指定会话的任务默认配置。
-│   │       ├── AutomationRepositoryImpl.kt · Room 自动化配置、同事务触发认领和关联运行账。
+│   │       ├── AutomationRepositoryImpl.kt · Room 任务及绑定写入、停用副本、触发认领和关联运行账。
 │   │       ├── AutomationRunMappings.kt · 运行行及关联内核标识的数据映射。
 │   │       ├── AutomationTaskSettings.kt · 序列化触发、动作、执行位置与结果回传，读取旧触发器数组。
 │   │       ├── SessionRepositoryImpl.kt · 事务保存出生基线、覆盖与工作区状态，管理会话子树。
@@ -2442,7 +2442,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── AttachmentRepositoryImpl.kt · 附件垃圾回收实现（Android library 侧唯一需 androidContext() 者）：clearPending 删 cacheDir/pending 全部文件 + 清 camera_* 残留；sweepOrphans = loadAllAttachmentPaths 经 localPathOf 解引用集 → 比 filesDir/upload 枚举，未引用且 mtime 早于 cutoff（年龄闸）者删；文件 IO 在 Dispatchers.IO
 │   │       └── di/RepositoryModule.kt · repositoryModule：绑定 domain 接口→实现 + includes(database/dataStore/network)；ApiKeyCipher 单例（Keystore），Provider/VoiceProfiles 两实现共用；SelectionStore 单例（ChatSelection 消费，启动指针 DataStore）；Assistant/Session/Message 三实现均注入 AttachmentRepository——五条 FK 级联删除路径事务后补 sweepOrphans；Message/Provider/Model 三实现均接 RoomTransactionRunner(get())（删除与软引用清扫必须同事务）；MessageRepositoryImpl 另注子代理孤儿扫除口（v36：{ get<SessionRepository>().sweepOrphanChildren() }）；AutomationRepository 绑定（taskDao/runDao 两参）；schedule 存档注册已退役（schedule_* 工具切 AutomationRepository）；**SessionForkRepository 绑定 SessionForker（2026-11-09 分叉/窗口 fork）**
 │   │   └── src/test/java/com/mine/minechat/core/repository/
-│   │       ├── AutomationBindingsRepositoryTest.kt · 验证范围继承、显式覆盖、旧空绑定、公开动作和会话归属。
+│   │       ├── AutomationBindingsRepositoryTest.kt · 验证任务绑定、范围、复制及触发认领的事务行为。
+│   │       ├── AutomationRepositoryFixture.kt · 自动化仓库单测共用的内存 DAO 与事务替身。
 │   │       ├── AutomationTaskSettingsTest.kt · 验证启动时的小说任务配置往返与旧触发器数组兼容。
 │   │       ├── MessagePartTypeContractTest.kt · type 字面量 = 库中存量字面量契约 1 例（与 ChatRoleContractTest 同族）：7 个常量逐个对字面量；⚠ 最刺眼的是 summary——老 APK 回读同一库时 toPart 没这个分支，摘要 part 消失（行仍在库），用户看到压缩过的历史整段不见
 │   │       ├── ModelContextTokensRoundTripTest.kt · contextTokens 往返保真 3 例（0 / 128000 / 同批字段一并往返）：守的是「toEntity·toDomain 两处手写清单漏一列不编译错」——存进去的窗口读回变 0（未手填），表单看着是空的、压缩按默认 262000 静默生效而不报错

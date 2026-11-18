@@ -28,6 +28,7 @@ import com.mine.minechat.core.model.AutomationRun
 import com.mine.minechat.core.model.AutomationTarget
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.ExecutionKind
+import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.Json
 class AutomationRepositoryImpl(
@@ -74,11 +75,36 @@ class AutomationRepositoryImpl(
         if (presetId != null && presets.getById(presetId) == null) {
             return@run AutomationCreateResult.PRESET_REQUIRED
         }
-        taskDao.upsert(task.toEntity())
-        if (normalized.fields.isNotEmpty()) {
-            configs.upsert(configRow(ConfigScope.AUTOMATION, task.id).withOverrides(normalized, task.updatedAt))
-        }
+        saveNewTask(task.toEntity(), normalized)
         AutomationCreateResult.CREATED
+    }
+
+    override suspend fun copyTask(id: String, title: String) = tx.run {
+        val source = taskDao.getById(id) ?: return@run
+        val settings = TaskSettings.decode(json, source.id, source.triggersJson)
+        val overrides = configs.get(ConfigScope.AUTOMATION.name, id).automationOverrides()
+        val now = System.currentTimeMillis()
+        val copy = source.copy(
+            id = "task-${UUID.randomUUID()}",
+            title = title,
+            kind = AutomationKind.USER.name,
+            enabled = false,
+            triggersJson = settings.encode(json),
+            createdAt = now,
+            updatedAt = now,
+            nextFireAt = null,
+            lastRunAt = null,
+            runCount = 0,
+            consecutiveMisses = 0,
+        )
+        saveNewTask(copy, overrides)
+    }
+
+    private suspend fun saveNewTask(task: AutomationTaskEntity, overrides: AgentConfigOverrides) {
+        taskDao.upsert(task)
+        if (overrides.fields.isNotEmpty()) {
+            configs.upsert(configRow(ConfigScope.AUTOMATION, task.id).withOverrides(overrides, task.updatedAt))
+        }
     }
 
     override suspend fun setScope(id: String, target: AutomationTarget) = tx.run {

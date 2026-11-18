@@ -27,6 +27,10 @@ class AutomationViewModel(
 
     fun observeSession(id: String?): Flow<ChatSession?> = id?.let(sessions::observeById) ?: flowOf(null)
 
+    fun copyTask(id: String, title: String) {
+        viewModelScope.launch { repo.copyTask(id, title) }
+    }
+
     fun delete(task: AutomationTask) {
         if (task.kind != AutomationKind.USER) return
         viewModelScope.launch { repo.delete(task.id) }

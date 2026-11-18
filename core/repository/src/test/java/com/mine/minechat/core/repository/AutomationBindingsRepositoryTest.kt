@@ -1,38 +1,23 @@
 package com.mine.minechat.core.repository
 
-import com.mine.minechat.core.database.dao.AgentConfigDao
-import com.mine.minechat.core.database.dao.AutomationRoundCursorDao
-import com.mine.minechat.core.database.dao.AutomationRunDao
-import com.mine.minechat.core.database.dao.AutomationTaskDao
-import com.mine.minechat.core.database.dao.PresetDao
-import com.mine.minechat.core.database.dao.SessionDao
 import com.mine.minechat.core.database.entity.AgentConfigEntity
-import com.mine.minechat.core.database.entity.AutomationTaskEntity
-import com.mine.minechat.core.database.entity.AutomationRunEntity
-import com.mine.minechat.core.database.entity.AutomationRoundCursorEntity
-import com.mine.minechat.core.domain.automation.AutomationDeliveryClaim
-import com.mine.minechat.core.database.entity.PresetEntity
 import com.mine.minechat.core.database.entity.SessionEntity
+import com.mine.minechat.core.domain.automation.AutomationDeliveryClaim
 import com.mine.minechat.core.domain.repository.AutomationCreateResult
 import com.mine.minechat.core.domain.repository.AutomationScopeResult
 import com.mine.minechat.core.domain.session.AgentConfigResolver
 import com.mine.minechat.core.model.AgentConfigOverrides
-import com.mine.minechat.core.model.AgentConfigScope
-import com.mine.minechat.core.model.AgentConfigSource
 import com.mine.minechat.core.model.AutomationAction
 import com.mine.minechat.core.model.AutomationKind
-import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.AutomationRun
-import com.mine.minechat.core.model.AutomationTrigger
-import com.mine.minechat.core.model.ExecutionKind
 import com.mine.minechat.core.model.AutomationTarget
+import com.mine.minechat.core.model.AutomationTask
+import com.mine.minechat.core.model.AutomationTrigger
 import com.mine.minechat.core.model.ConfigScope
+import com.mine.minechat.core.model.ExecutionKind
 import com.mine.minechat.core.model.MEMORY_CONSOLIDATION_TASK_ID
 import com.mine.minechat.core.model.SessionConfig
-import java.lang.reflect.Proxy
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -41,8 +26,91 @@ import org.junit.jupiter.api.Test
 
 class AutomationBindingsRepositoryTest {
     @Test
+    fun `复制旧内置任务保留动作和稀疏绑定并清空运行状态`() = runBlocking {
+        val db = AutomationRepositoryFixture()
+        val id = MEMORY_CONSOLIDATION_TASK_ID
+        val task = AutomationTask(id, "记忆沉淀", AutomationKind.SYSTEM, anchorType = "GLOBAL", anchorId = "")
+        val overrides = AgentConfigResolver.patchField(
+            AgentConfigOverrides(), "workenvId", SessionConfig(workenvId = "custom-workspace"),
+        )
+        db.repo.createWithBindings(task, overrides)
+        val original = db.tasks.getValue(id).copy(
+            triggersJson = """[{"type":"rounds","everyNTurns":6}]""",
+            nextFireAt = 200,
+            lastRunAt = 100,
+            runCount = 3,
+            consecutiveMisses = 2,
+        )
+        db.tasks[id] = original
+        db.runRows += AutomationRun(taskId = id, startedAt = 100).toEntity()
+        db.roundCursors[id to "s1"] = 99
+
+        db.repo.copyTask(id, "记忆沉淀 (副本)")
+
+        val copy = db.repo.tasks.first().single { it.id != id }
+        assertEquals("记忆沉淀 (副本)", copy.title)
+        assertEquals(AutomationKind.USER, copy.kind)
+        assertFalse(copy.enabled)
+        assertEquals(AutomationAction.MEMORY_CONSOLIDATE, copy.action)
+        assertEquals(listOf(AutomationTrigger.Rounds(6)), copy.triggers)
+        assertEquals(overrides, copy.bindingOverrides)
+        assertEquals("global-model", copy.modelId)
+        val row = db.tasks.getValue(copy.id)
+        assertTrue(row.createdAt > original.createdAt)
+        assertEquals(row.createdAt, row.updatedAt)
+        assertEquals(original.copy(
+            id = copy.id, title = copy.title, kind = AutomationKind.USER.name, enabled = false,
+            triggersJson = row.triggersJson, createdAt = row.createdAt, updatedAt = row.updatedAt,
+            nextFireAt = null, lastRunAt = null, runCount = 0, consecutiveMisses = 0,
+        ), row)
+        assertEquals(original, db.tasks.getValue(id))
+        assertEquals(id, db.runRows.single().taskId)
+        assertEquals(mapOf((id to "s1") to 99L), db.roundCursors)
+    }
+
+    @Test
+    fun `自建任务和副本可以继续复制并独立删除`() = runBlocking {
+        val db = AutomationRepositoryFixture()
+        val source = AutomationTask("report", "日报", anchorType = "ASSISTANT", anchorId = "a1",
+            triggers = listOf(AutomationTrigger.Every(60)))
+        val overrides = AgentConfigResolver.patchField(
+            AgentConfigOverrides(), "chatModelId", SessionConfig(chatModelId = "explicit-model"),
+        )
+        db.repo.createWithBindings(source, overrides)
+
+        db.repo.copyTask(source.id, "日报 (副本)")
+        val copy = db.repo.tasks.first().single { it.id != source.id }
+        db.repo.copyTask(copy.id, "日报二号")
+        val secondCopy = db.repo.tasks.first().single { it.title == "日报二号" }
+        assertFalse(secondCopy.enabled)
+        assertEquals(source.anchorType, secondCopy.anchorType)
+        assertEquals(source.anchorId, secondCopy.anchorId)
+        assertEquals(source.triggers, secondCopy.triggers)
+        assertEquals(overrides, secondCopy.bindingOverrides)
+
+        db.repo.delete(source.id)
+        db.repo.delete(copy.id)
+        assertEquals(secondCopy, db.repo.tasks.first().single())
+        assertEquals(setOf(secondCopy.id), db.configs.keys.filter { it.first == "AUTOMATION" }.map { it.second }.toSet())
+    }
+
+    @Test
+    fun `副本绑定写入失败不留下无绑定任务`() = runBlocking {
+        val db = AutomationRepositoryFixture()
+        val source = AutomationTask("report", "日报", anchorType = "GLOBAL", anchorId = "")
+        val overrides = AgentConfigResolver.patchField(
+            AgentConfigOverrides(), "chatModelId", SessionConfig(chatModelId = "explicit-model"),
+        )
+        db.repo.createWithBindings(source, overrides)
+        db.rejectBindingUpsert = true
+
+        assertTrue(runCatching { db.repo.copyTask(source.id, "日报 (副本)") }.exceptionOrNull() is IllegalStateException)
+        assertEquals(setOf(source.id), db.tasks.keys)
+    }
+
+    @Test
     fun `指定助手跟随助手无需会话 保留同值覆盖并可重置`() = runBlocking {
-        val db = Store()
+        val db = AutomationRepositoryFixture()
         val task = AutomationTask("task", "日报", anchorType = "ASSISTANT", anchorId = "a1")
         val base = db.repo.observeConfigBase("ASSISTANT", "a1").first()!!
         val overrides = AgentConfigResolver.patchField(AgentConfigOverrides(), "knowledgeBaseId", base.values)
@@ -68,7 +136,7 @@ class AutomationBindingsRepositoryTest {
 
     @Test
     fun `显式失效预设或消失会话不创建 缺默认预设允许保存`() = runBlocking {
-        val db = Store()
+        val db = AutomationRepositoryFixture()
         val task = AutomationTask("task", "日报", anchorType = "GLOBAL", anchorId = "")
         val invalid = AgentConfigResolver.patchField(AgentConfigOverrides(), "presetId", SessionConfig(presetId = "missing"))
         assertEquals(AutomationCreateResult.PRESET_REQUIRED, db.repo.createWithBindings(task, invalid))
@@ -85,7 +153,7 @@ class AutomationBindingsRepositoryTest {
 
     @Test
     fun `公共任务与内置公开动作同样存取 全部跟随全局并兼容旧空绑定`() = runBlocking {
-        val db = Store()
+        val db = AutomationRepositoryFixture()
         val task = AutomationTask("custom", "记忆沉淀", anchorType = "GLOBAL", anchorId = "",
             action = AutomationAction.MEMORY_CONSOLIDATE)
         val builtin = task.copy(id = MEMORY_CONSOLIDATION_TASK_ID, kind = AutomationKind.SYSTEM)
@@ -104,7 +172,7 @@ class AutomationBindingsRepositoryTest {
 
     @Test
     fun `指定会话创建与改绑只接受选定助手的主会话`() = runBlocking {
-        val db = Store()
+        val db = AutomationRepositoryFixture()
         val task = AutomationTask("task", "日报", anchorType = "SESSION", anchorId = "s1")
         db.sessions["s1"] = SessionEntity("s1", "owner", "")
         db.configs["SESSION" to "s1"] = configRow(ConfigScope.SESSION, "s1").freeze(
@@ -143,7 +211,7 @@ class AutomationBindingsRepositoryTest {
 
     @Test
     fun `time claim and fan out audit use one transaction and refuse the same tick`() = runBlocking {
-        val db = Store()
+        val db = AutomationRepositoryFixture()
         val task = AutomationTask("task", "日报", anchorType = "GLOBAL", anchorId = "", execution = ExecutionKind.DELIVER,
             triggers = listOf(AutomationTrigger.At(100)), nextFireAt = 100)
         db.repo.createWithBindings(task, AgentConfigOverrides())
@@ -167,7 +235,7 @@ class AutomationBindingsRepositoryTest {
 
     @Test
     fun `round claim inserts a single correlated run and advances the cursor in the same transaction`() = runBlocking {
-        val db = Store()
+        val db = AutomationRepositoryFixture()
         db.sessions["s"] = SessionEntity("s", "a1", "")
         val task = AutomationTask("task", "日报", anchorType = "GLOBAL", anchorId = "", execution = ExecutionKind.DELIVER,
             triggers = listOf(AutomationTrigger.Rounds(2)), createdAt = 1)
@@ -179,118 +247,5 @@ class AutomationBindingsRepositoryTest {
         assertTrue(db.repo.begin(current, claim, listOf(draft)).isEmpty())
         assertEquals(1, db.runRows.size)
         assertEquals(5L, db.roundCursors[task.id to "s"])
-    }
-
-    private class Store {
-        val assistant = AgentConfigSource(AgentConfigScope.ASSISTANT, "a1")
-        val tasks = mutableMapOf<String, AutomationTaskEntity>()
-        val sessions = mutableMapOf<String, SessionEntity>()
-        val runRows = mutableListOf<AutomationRunEntity>()
-        val roundCursors = mutableMapOf<Pair<String, String>, Long>()
-        var rejectInsert = false
-        val configs = mutableMapOf(
-            ("GLOBAL" to "") to AgentConfigEntity("GLOBAL", "",
-                overridesJson = """{"chatModelId":"global-model","presetId":"preset","workenvId":"global-workspace"}"""),
-            ("ASSISTANT" to "a1") to assistantRow("kb", "book"),
-        )
-        private val preset = PresetEntity("preset", "日报预设")
-        private var inTransaction = false
-
-        val repo = AutomationRepositoryImpl(
-            taskDao = dao<AutomationTaskDao> { method, args ->
-                when (method) {
-                    "observeAll" -> flow { emit(tasks.values.toList()) }
-                    "getById" -> tasks[args[0] as String]
-                    "advanceSchedule" -> {
-                        check(inTransaction)
-                        val id = args[0] as String
-                        val current = tasks.getValue(id)
-                        if (current.updatedAt != args[1] || current.nextFireAt != args[2]) 0
-                        else {
-                            tasks[id] = current.copy(nextFireAt = args[3] as Long?, lastRunAt = args[4] as Long?)
-                            1
-                        }
-                    }
-                    "upsert" -> {
-                        check(inTransaction)
-                        val row = args[0] as AutomationTaskEntity
-                        tasks[row.id] = row
-                        Unit
-                    }
-                    else -> error(method)
-                }
-            },
-            runDao = dao<AutomationRunDao> { method, args ->
-                check(inTransaction && method == "insert")
-                check(!rejectInsert)
-                runRows.add(args[0] as AutomationRunEntity)
-                runRows.size.toLong()
-            },
-            cursors = dao<AutomationRoundCursorDao> { method, args ->
-                check(inTransaction)
-                when (method) {
-                    "lastClaimed" -> roundCursors[args[0] as String to args[1] as String]
-                    "upsert" -> {
-                        val row = args[0] as AutomationRoundCursorEntity
-                        roundCursors[row.taskId to row.sessionId] = row.lastClaimedTurnAt
-                        Unit
-                    }
-                    else -> error(method)
-                }
-            },
-            configs = dao<AgentConfigDao> { method, args ->
-                when (method) {
-                    "observe" -> flow { emit(configs[(args[0] as String) to (args[1] as String)]) }
-                    "observeByScope" -> flow { emit(configs.values.filter { it.scope == args[0] }) }
-                    "observeAutomationSessionConfigs" -> flow { emit(configs.values.filter { it.scope == "SESSION" }) }
-                    "get" -> configs[(args[0] as String) to (args[1] as String)]
-                    "upsert" -> {
-                        check(inTransaction)
-                        val row = args[0] as AgentConfigEntity
-                        configs[row.scope to row.ownerId] = row
-                        Unit
-                    }
-                    else -> error(method)
-                }
-            },
-            presets = dao<PresetDao> { method, args ->
-                when (method) {
-                    "observeAll" -> flowOf(listOf(preset))
-                    "getById" -> preset.takeIf { it.id == args[0] }
-                    else -> error(method)
-                }
-            },
-            sessions = dao<SessionDao> { method, args ->
-                if (method != "getById") error(method)
-                check(inTransaction)
-                sessions[args[0] as String]
-            },
-            tx = object : TransactionRunner {
-                override suspend fun <R> run(block: suspend () -> R): R {
-                    check(!inTransaction)
-                    inTransaction = true
-                    val before = tasks.toMap()
-                    return try {
-                        block()
-                    } catch (error: Throwable) {
-                        tasks.clear()
-                        tasks.putAll(before)
-                        throw error
-                    } finally {
-                        inTransaction = false
-                    }
-                }
-            },
-        )
-
-        fun assistantRow(knowledge: String, book: String) = AgentConfigEntity("ASSISTANT", "a1",
-            overridesJson = """{"chatModelId":"assistant-model","knowledgeBaseId":"$knowledge","worldBookGroupIds":["$book"]}""")
-    }
-
-    private companion object {
-        inline fun <reified T> dao(noinline call: (String, Array<Any?>) -> Any? = { method, _ -> error(method) }): T =
-            Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, method, args ->
-                call(method.name, args ?: emptyArray())
-            } as T
     }
 }

@@ -24,6 +24,8 @@ import org.junit.jupiter.api.Test
 class ScheduleToolsTest {
 
     private class FakeAutomationRepo : AutomationRepository {
+        override suspend fun copyTask(id: String, title: String) = error("Unused by this test")
+
         override fun observeConfigBase(anchorType: String, anchorId: String) = error("Unused by this test")
         override suspend fun createWithBindings(
             task: com.mine.minechat.core.model.AutomationTask, overrides: com.mine.minechat.core.model.AgentConfigOverrides,
