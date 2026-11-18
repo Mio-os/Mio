@@ -73,6 +73,17 @@ object AgentConfigResolver {
     fun storedValue(key: String, value: kotlinx.serialization.json.JsonElement): kotlinx.serialization.json.JsonElement =
         if (key in bindingKeys && value == JsonPrimitive("")) JsonNull else value
 
+    fun patchField(overrides: AgentConfigOverrides, key: String, values: SessionConfig?): AgentConfigOverrides {
+        val fields = if (values == null) overrides.fields - key else {
+            val normalized = values.copy(
+                worldBookGroupIds = values.worldBookGroupIds.distinct(),
+                regexGroupIds = values.regexGroupIds.distinct(),
+            )
+            overrides.fields + (key to storedValue(key, fieldsOf(normalized).getValue(key)))
+        }
+        return AgentConfigOverrides(JsonObject(fields))
+    }
+
     fun forSession(session: ChatSession, assistant: Assistant): SessionConfig {
         val config = sessionSnapshot(session.config, assistant)
         val modelId = session.modelId?.takeIf(String::isNotBlank) ?: return config

@@ -3,8 +3,11 @@ package com.mine.minechat.navigation
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import androidx.compose.runtime.remember
 import com.mine.minechat.feature.automation.AutomationBindingsScreen
+import com.mine.minechat.feature.automation.AutomationDraftBindingsScreen
 import com.mine.minechat.feature.automation.navigation.AutomationBindingsRoute
+import com.mine.minechat.feature.automation.navigation.AutomationDraftBindingsRoute
 import com.mine.minechat.feature.automation.AutomationDraftToolsScreen
 import com.mine.minechat.feature.automation.AutomationScreen
 import com.mine.minechat.feature.automation.AutomationTaskDetailScreen
@@ -56,22 +59,47 @@ internal fun EntryProviderScope<NavKey>.automationEntries(
         )
     }
     entry<AutomationTaskEditorRoute> { key ->
+        val closeEditor: () -> Unit = {
+            if (backStack.lastOrNull() == key) {
+                slots.automationDraftEditor.value = null
+                backStack.removeLastOrNull()
+            }
+        }
         AutomationTaskEditorScreen(
-            taskId = null,
             anchorSessionId = key.anchorSessionId,
-            onBack = { slots.automationDraftEditor.value = null; backStack.removeLastOrNull() },
-            onSaved = { slots.automationDraftEditor.value = null; backStack.removeLastOrNull() },
+            onBack = closeEditor,
+            onSaved = closeEditor,
             onOpenTools = { editor ->
                 slots.automationDraftEditor.value = editor
                 backStack.add(AutomationDraftToolsRoute)
+            },
+            onOpenBindings = { editor ->
+                slots.automationDraftEditor.value = editor
+                backStack.add(AutomationDraftBindingsRoute)
             },
         )
     }
     entry<AutomationDraftToolsRoute> {
         AutomationDraftToolsScreen(
-            viewModel = slots.automationDraftEditor.value,
-            onBack = { slots.automationDraftEditor.value = null; backStack.removeLastOrNull() },
+            viewModel = remember { slots.automationDraftEditor.value },
+            onBack = {
+                if (backStack.lastOrNull() == AutomationDraftToolsRoute) {
+                    slots.automationDraftEditor.value = null
+                    backStack.removeLastOrNull()
+                }
+            },
             sections = { localTools, onToggleTool -> TaskToolsBody(localTools, onToggleTool) },
+        )
+    }
+    entry<AutomationDraftBindingsRoute> {
+        AutomationDraftBindingsScreen(
+            editor = remember { slots.automationDraftEditor.value },
+            onBack = {
+                if (backStack.lastOrNull() == AutomationDraftBindingsRoute) {
+                    slots.automationDraftEditor.value = null
+                    backStack.removeLastOrNull()
+                }
+            },
         )
     }
 }

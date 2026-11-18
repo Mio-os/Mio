@@ -1,213 +1,148 @@
 package com.mine.minechat.feature.automation
 
+import com.mine.minechat.core.domain.repository.AutomationCreateResult
 import com.mine.minechat.core.domain.repository.AutomationRepository
-import com.mine.minechat.core.model.AutomationKind
+import com.mine.minechat.core.domain.session.AgentConfigResolver
+import com.mine.minechat.core.model.AgentConfigOverrides
+import com.mine.minechat.core.model.AgentConfigScope
+import com.mine.minechat.core.model.AgentConfigSource
+import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.AutomationTrigger
-import com.mine.minechat.core.model.ExecutionKind
+import com.mine.minechat.core.model.SessionConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.JsonNull
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-// 编辑器 VM 契约（2026-11-10 收口）：新建不等库直接 Ready(null)、保存全量落库；
-// 编辑既有任务先加载库快照再保存更新；SYSTEM 任务身份锁（标题/提示词/类型/范围锁死，
-// 触发器与三件套可改）。
 @OptIn(ExperimentalCoroutinesApi::class)
 class AutomationEditorViewModelTest {
-
-    private val mainDispatcher = StandardTestDispatcher()
+    private val dispatcher = StandardTestDispatcher()
 
     @BeforeEach
-    fun setUp() {
-        Dispatchers.setMain(mainDispatcher)
-    }
+    fun setUp() = Dispatchers.setMain(dispatcher)
 
     @AfterEach
-    fun tearDown() {
-        Dispatchers.resetMain()
-    }
-
-    private fun editorVm(repo: AutomationRepository, sessions: FakeAutomationSessions = FakeAutomationSessions()) = AutomationEditorViewModel(
-        repo = repo,
-        assistantRepo = FakeAssistantRepo(),
-        modelRepo = FakeModelRepo(),
-        presetRepo = FakePresetRepo(),
-        sessions = sessions,
-    )
+    fun tearDown() = Dispatchers.resetMain()
 
     @Test
-    fun `新建全量落库`() = runTest(mainDispatcher) {
-        val repo = AutomationViewModelTest.Repo()
-        val vm = editorVm(repo)
-        vm.load(null)
-        assertEquals(AutomationEditorState.Ready(null), vm.state.value, "新建不等库，直接 Ready(null)")
-        var saved = false
-        vm.save(
-            existingId = null,
-            title = "日报",
-            execution = ExecutionKind.DELIVER,
-            anchorType = "ASSISTANT",
-            anchorId = "a1",
-            triggers = listOf(AutomationTrigger.Daily("09:00", "Asia/Shanghai")),
-            modelId = "",
-            presetId = "p1",
-            toolGroups = listOf("memory"),
-            onSaved = { saved = true },
-        )
-        advanceUntilIdle()
-        assertTrue(saved, "保存后回调外壳弹栈")
-        val task = repo.store.value.single()
-        assertEquals("日报", task.title)
-        assertEquals("p1", task.presetId)
-        assertEquals(ExecutionKind.DELIVER, task.execution, "主线程型")
-        assertEquals("ASSISTANT", task.anchorType, "指定助手锚")
-        assertEquals("a1", task.anchorId)
-        assertEquals(1, task.triggers.size, "触发器集合")
-        assertEquals(listOf("memory"), task.toolGroups, "工具组")
-        assertEquals(AutomationKind.USER, task.kind, "新建 = 用户任务")
-    }
-
-    @Test
-    fun `编辑既有任务先加载快照再保存更新`() = runTest(mainDispatcher) {
-        val repo = AutomationViewModelTest.Repo()
-        repo.store.value = listOf(testTask("t1", title = "旧"))
-        val vm = editorVm(repo)
-        vm.load("t1")
-        advanceUntilIdle()
-        val ready = vm.state.value as AutomationEditorState.Ready
-        assertEquals("旧", ready.task?.title, "编辑态初值来自库快照")
-        vm.save(
-            existingId = "t1",
-            title = "新",
-            execution = ExecutionKind.CHILD,
-            anchorType = "GLOBAL",
-            anchorId = "",
-            triggers = listOf(AutomationTrigger.Rounds(3)),
-            modelId = "m1",
-            presetId = "p1",
-            toolGroups = emptyList(),
-            onSaved = {},
-        )
-        advanceUntilIdle()
-        val updated = repo.store.value.single()
-        assertEquals("新", updated.title)
-        assertEquals(ExecutionKind.CHILD, updated.execution)
-        assertEquals(listOf(AutomationTrigger.Rounds(3)), updated.triggers, "触发器集合更新")
-        assertEquals("m1", updated.modelId, "模型更新")
-        assertEquals(1, repo.store.value.size, "编辑不新增行")
-    }
-
-    @Test
-    fun `内置任务共享编辑配置并保留系统身份`() = runTest(mainDispatcher) {
-        val repo = AutomationViewModelTest.Repo()
-        val systemTask = testTask("sys", title = "记忆沉淀").copy(
-            kind = AutomationKind.SYSTEM,
-        )
-        repo.store.value = listOf(systemTask)
-        val vm = editorVm(repo)
-        vm.load("sys")
-        advanceUntilIdle()
-        vm.save(
-            existingId = "sys",
-            title = "改名尝试",
-            execution = ExecutionKind.DELIVER,
-            anchorType = "ASSISTANT",
-            anchorId = "a1",
-            triggers = listOf(AutomationTrigger.Rounds(10), AutomationTrigger.Daily("03:00", "Asia/Shanghai")),
-            modelId = "m9",
-            presetId = "p9",
-            toolGroups = listOf("memory"),
-            onSaved = {},
-        )
-        advanceUntilIdle()
-        val updated = repo.store.value.single()
-        assertEquals("改名尝试", updated.title)
-        assertEquals(AutomationKind.SYSTEM, updated.kind)
-        assertEquals(ExecutionKind.DELIVER, updated.execution)
-        assertEquals("ASSISTANT", updated.anchorType)
-        assertEquals(2, updated.triggers.size, "触发器集合用户可改")
-        assertEquals("m9", updated.modelId, "三件套可改")
-        assertEquals("p9", updated.presetId)
-    }
-
-    @Test
-    fun `session creation stamps the route target and refuses a deleted session`() = runTest(mainDispatcher) {
-        val repo = AutomationViewModelTest.Repo()
-        val sessions = FakeAutomationSessions(com.mine.minechat.core.model.ChatSession("s1", "Chat"))
-        val vm = editorVm(repo, sessions)
-        var missing = false
-        fun save() = vm.save(
-            existingId = null, title = "Scoped",
-            execution = ExecutionKind.DELIVER, anchorType = "GLOBAL", anchorId = "wrong",
-            triggers = listOf(AutomationTrigger.Rounds(5)), modelId = "", presetId = "p1",
-            toolGroups = emptyList(), onSaved = {}, anchorSessionId = "s1", onMissingTarget = { missing = true },
-        )
-        save()
-        advanceUntilIdle()
-        val created = repo.store.value.single()
-        assertEquals("SESSION", created.anchorType)
-        assertEquals("s1", created.anchorId)
-
-        sessions.current.value = null
-        save()
-        advanceUntilIdle()
-        assertTrue(missing)
-        assertEquals(listOf(created), repo.store.value)
-    }
-    @Test
-    fun `cannot save a task without an existing preset`() = runTest(mainDispatcher) {
-        val repo = AutomationViewModelTest.Repo()
-        var invalid = false
-        editorVm(repo).save(
-            existingId = null, title = "配置", execution = ExecutionKind.INJECT,
-            anchorType = "GLOBAL", anchorId = "", triggers = listOf(AutomationTrigger.Rounds(1)),
-            modelId = "", presetId = "", toolGroups = emptyList(),
-            onSaved = { error("没有绑定预设的任务不能保存") }, onInvalid = { invalid = true },
-        )
-        advanceUntilIdle()
-        assertTrue(invalid)
-        assertTrue(repo.store.value.isEmpty())
-    }
-    @Test
-    fun `new task leaves execution scope and preset for the user`() = runTest(mainDispatcher) {
-        val vm = editorVm(AutomationViewModelTest.Repo())
-        vm.initializeDraft(existing = null, anchorSessionId = null)
-
+    fun `草稿随来源切换并保留明确覆盖 取消覆盖恢复继承`() = runTest(dispatcher) {
+        val repo = DraftRepo()
+        val vm = editor(repo)
+        vm.initializeDraft(anchorSessionId = null)
         assertEquals("", vm.draftName)
         assertEquals("", vm.draft.anchorType)
-        assertEquals("", vm.draft.presetId)
-        assertTrue(vm.draft.toolGroups.isEmpty())
-        assertTrue(!vm.draftExecutionSelected)
+        assertFalse(vm.draftExecutionSelected)
+        advanceUntilIdle()
+        assertEquals("global-preset", vm.bindingConfig?.values?.presetId)
+
+        vm.writeBinding(SessionConfig::worldBookGroupIds) { it.copy(worldBookGroupIds = emptyList()) }
+        vm.writeBinding(SessionConfig::workenvId) { it.copy(workenvId = "") }
+        vm.setConfigBase("assistant")
+        assertEquals("assistant-preset", vm.bindingConfig?.values?.presetId)
+        assertEquals(emptyList<String>(), vm.bindingConfig?.values?.worldBookGroupIds)
+        assertEquals("", vm.bindingConfig?.values?.workenvId)
+        vm.writeBinding(SessionConfig::worldBookGroupIds)
+        assertEquals(listOf("assistant-book"), vm.bindingConfig?.values?.worldBookGroupIds)
+        assertTrue(repo.writes.isEmpty(), "保存表单前只改草稿")
+
+        fillDraft(vm)
+        vm.saveDraft({ assertNull(it) }, {})
+        advanceUntilIdle()
+        val (task, bindings) = repo.writes.single()
+        assertEquals(AssistantSource, task.configBase)
+        assertEquals("GLOBAL", task.anchorType)
+        assertEquals(mapOf(SessionConfig::workenvId.name to JsonNull), bindings.fields)
     }
 
     @Test
-    fun `工具页修改保持新建草稿和其他参数`() = runTest(mainDispatcher) {
-        val vm = editorVm(AutomationViewModelTest.Repo())
-        vm.initializeDraft(existing = null, anchorSessionId = "s1")
-        vm.draftName = "每轮总结"
-        vm.draftExecutionSelected = true
-        vm.draft = vm.draft.copy(presetId = "p1", modelId = "m1")
-        vm.draftTriggers = formStateOf(listOf(AutomationTrigger.Rounds(2)))
-
+    fun `会话新建保留范围和跨页配置 并且只提交一次`() = runTest(dispatcher) {
+        val repo = DraftRepo()
+        val vm = editor(repo)
+        vm.initializeDraft(anchorSessionId = "session")
+        advanceUntilIdle()
+        fillDraft(vm)
+        vm.writeBinding(SessionConfig::presetId) { it.copy(presetId = "chosen-preset") }
         vm.toggleDraftTool("memory", true)
-        vm.initializeDraft(existing = null, anchorSessionId = "s1")
+        vm.initializeDraft(anchorSessionId = "session")
 
-        assertEquals("每轮总结", vm.draftName)
-        assertTrue(vm.draftExecutionSelected)
-        assertEquals("p1", vm.draft.presetId)
-        assertEquals("m1", vm.draft.modelId)
-        assertEquals("s1", vm.draft.anchorId)
-        assertEquals(listOf("memory"), vm.draft.toolGroups)
-        assertEquals(listOf(AutomationTrigger.Rounds(2)), buildTriggers(vm.draftTriggers).triggers)
-        vm.toggleDraftTool("memory", false)
-        assertTrue(vm.draft.toolGroups.isEmpty())
+        var saved = 0
+        repeat(2) { vm.saveDraft({ assertNull(it) }, { saved++ }) }
+        advanceUntilIdle()
+        val (task, bindings) = repo.writes.single()
+        assertEquals(1, saved)
+        assertEquals("每轮总结", task.title)
+        assertEquals("SESSION", task.anchorType)
+        assertEquals("session", task.anchorId)
+        assertEquals(listOf(AutomationTrigger.Rounds(2)), task.triggers)
+        val values = AgentConfigResolver.automation(Global, task.id, bindings).values
+        assertEquals("chosen-preset", values.presetId)
+        assertEquals(listOf("memory"), values.localTools)
+    }
+
+    @Test
+    fun `生效预设失效时停留在草稿`() = runTest(dispatcher) {
+        val repo = DraftRepo(AutomationCreateResult.PRESET_REQUIRED)
+        val vm = editor(repo)
+        vm.initializeDraft(anchorSessionId = null)
+        fillDraft(vm)
+        var error: Int? = null
+        vm.saveDraft({ error = it }) { error("失去有效预设时不得退出") }
+        advanceUntilIdle()
+        assertEquals(R.string.automation_preset_required, error)
+        assertEquals("每轮总结", vm.draftName.trim())
+        assertFalse(vm.saving)
+    }
+
+    private fun editor(repo: AutomationRepository) =
+        AutomationEditorViewModel(repo, FakeAssistantRepo(), FakeModelRepo(), FakePresetRepo(), FakeAutomationSessions())
+
+    private fun fillDraft(vm: AutomationEditorViewModel) {
+        vm.draftName = " 每轮总结 "
+        vm.draftExecutionSelected = true
+        vm.draftTriggers = formStateOf(listOf(AutomationTrigger.Rounds(2)))
+        if (vm.draft.anchorType.isBlank()) vm.draft = vm.draft.copy(anchorType = "GLOBAL")
+    }
+
+    private class DraftRepo(
+        private val result: AutomationCreateResult = AutomationCreateResult.CREATED,
+    ) : AutomationRepository by AutomationViewModelTest.Repo() {
+        val writes = mutableListOf<Pair<AutomationTask, AgentConfigOverrides>>()
+
+        override fun observeConfigBases() = flowOf(
+            mapOf(
+                GlobalSource to Global,
+                AssistantSource to Global.copy(values = Global.values.copy(
+                    presetId = "assistant-preset",
+                    worldBookGroupIds = listOf("assistant-book"),
+                )),
+            ),
+        )
+
+        override suspend fun createWithBindings(task: AutomationTask, overrides: AgentConfigOverrides): AutomationCreateResult {
+            writes.add(task to overrides)
+            return result
+        }
+    }
+
+    private companion object {
+        val GlobalSource = AgentConfigSource(AgentConfigScope.GLOBAL)
+        val AssistantSource = AgentConfigSource(AgentConfigScope.ASSISTANT, "assistant")
+        val Global = AgentConfigResolver.builtin.copy(values = SessionConfig(
+            presetId = "global-preset",
+            worldBookGroupIds = listOf("global-book"),
+            workenvId = "global-workspace",
+        ))
     }
 }

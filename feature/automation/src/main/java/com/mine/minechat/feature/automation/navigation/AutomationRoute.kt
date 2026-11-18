@@ -28,3 +28,6 @@ data object AutomationDraftToolsRoute : NavKey
 
 @Serializable
 data class AutomationBindingsRoute(val taskId: String) : NavKey
+
+@Serializable
+data object AutomationDraftBindingsRoute : NavKey

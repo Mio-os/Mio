@@ -22,7 +22,6 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.AutomationPosition
 import com.mine.minechat.core.model.AutomationTrigger
-import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.ExecutionKind
 import com.mine.minechat.core.model.ModelInfo
@@ -74,7 +73,7 @@ internal fun ExecutionSection(
     )
 }
 
-// 配置：模型 / 预设 / 工具三行（三件套聚一个分区；工具行值 = 已启用数，点行进工具页）。
+// 模型、资源绑定与工具组共用一个配置分区。
 // 模型行行内锚定平铺菜单（长按当前项 = 解绑写空串）。
 @Composable
 internal fun ConfigSection(
@@ -83,9 +82,8 @@ internal fun ConfigSection(
     modelName: String?,
     presetName: String?,
     onModelChange: (String) -> Unit,
-    onOpenPreset: () -> Unit,
     onOpenTools: () -> Unit,
-    onOpenBindings: (() -> Unit)? = null,
+    onOpenBindings: () -> Unit,
 ) {
     val none = stringResource(R.string.automation_none_selected)
     var showModelPicker by remember { mutableStateOf(false) }
@@ -98,82 +96,60 @@ internal fun ConfigSection(
         item(
             onClick = { showModelPicker = !showModelPicker },
             headlineContent = {
-                // 开合/拦截层/返回键归 AppPopover：开着时二次点本行 = 收（不穿透到行）
-                AppPopover(expanded = showModelPicker, onDismiss = { showModelPicker = false }) {
-                    Text(stringResource(R.string.automation_model_label))
-                    ModelSelectMenu(
-                        models = models,
-                        currentModelId = task.modelId,
-                        onSelect = {
-                            onModelChange(it)
-                            showModelPicker = false
-                        },
-                        onDismissRequest = { showModelPicker = false },
-                        expanded = showModelPicker,
-                        onDeselect = {
-                            onModelChange("")
-                            showModelPicker = false
-                        },
-                    )
-                }
+                TaskModelPicker(task.modelId, models, showModelPicker, onModelChange) { showModelPicker = false }
             },
             supportingContent = {
-                Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                    Text(
-                        text = stringResource(R.string.automation_model_desc),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.textColors.secondary,
-                    )
-                    ModelCapsule(modelName = modelName, noneText = none)
-                }
+                ConfigValue(R.string.automation_model_desc) { ModelCapsule(modelName = modelName, noneText = none) }
             },
         )
         item(
-            onClick = onOpenBindings ?: onOpenPreset,
-            headlineContent = { Text(stringResource(if (onOpenBindings == null) R.string.automation_preset_label else R.string.automation_bindings)) },
+            onClick = onOpenBindings,
+            headlineContent = { Text(stringResource(R.string.automation_bindings)) },
             supportingContent = {
-                Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                    Text(
-                        text = stringResource(R.string.automation_preset_desc),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.textColors.secondary,
-                    )
-                    WideCapsule(text = presetName, noneText = none)
-                }
+                ConfigValue(R.string.automation_preset_label) { WideCapsule(text = presetName, noneText = none) }
             },
         )
         item(
             onClick = onOpenTools,
             headlineContent = { Text(stringResource(R.string.automation_tools_label)) },
             supportingContent = {
-                Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                    Text(
-                        text = stringResource(R.string.automation_tools_desc),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.textColors.secondary,
-                    )
-                    WideCapsule(text = toolsValue, noneText = none)
-                }
+                ConfigValue(R.string.automation_tools_desc) { WideCapsule(text = toolsValue, noneText = none) }
             },
         )
     }
 }
 
 @Composable
-internal fun AutomationPresetPicker(
-    presets: List<TavernPreset>,
-    selectedId: String,
+private fun ConfigValue(description: Int, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+        Text(
+            text = stringResource(description),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.textColors.secondary,
+        )
+        content()
+    }
+}
+
+@Composable
+private fun TaskModelPicker(
+    modelId: String,
+    models: List<ModelInfo>,
+    expanded: Boolean,
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val untitled = stringResource(R.string.automation_anchor_untitled)
-    SingleOptionPickerDialog(
-        title = stringResource(R.string.automation_preset_label),
-        options = presets.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) },
-        selectedId = selectedId,
-        onSelect = onSelect,
-        onDismiss = onDismiss,
-    )
+    AppPopover(expanded = expanded, onDismiss = onDismiss) {
+        Text(stringResource(R.string.automation_model_label))
+        ModelSelectMenu(
+            models = models,
+            currentModelId = modelId,
+            onSelect = { onSelect(it); onDismiss() },
+            onDismissRequest = onDismiss,
+            expanded = expanded,
+            onDeselect = { onSelect(""); onDismiss() },
+        )
+    }
 }
 
 @Composable

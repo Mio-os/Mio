@@ -1,5 +1,7 @@
 package com.mine.minechat.core.domain.repository
 
+import com.mine.minechat.core.model.AgentConfigBaseline
+import com.mine.minechat.core.model.AgentConfigOverrides
 import com.mine.minechat.core.model.AgentConfigSource
 import com.mine.minechat.core.model.SessionConfig
 import kotlin.reflect.KProperty1
@@ -18,6 +20,11 @@ interface AutomationRepository {
 
     // 新增或更新
     suspend fun upsert(task: AutomationTask)
+
+    fun observeConfigBases(): Flow<Map<AgentConfigSource, AgentConfigBaseline>>
+
+    /** 保存新任务与它的稀疏覆盖，并在同一事务中验证生效预设及会话范围。 */
+    suspend fun createWithBindings(task: AutomationTask, overrides: AgentConfigOverrides): AutomationCreateResult
 
     suspend fun setConfigBase(id: String, source: AgentConfigSource) {
         val task = getById(id) ?: return
@@ -53,3 +60,5 @@ interface AutomationRepository {
     // 全局 TTL 清扫：过期 run 历史
     suspend fun sweepRuns(cutoff: Long)
 }
+
+enum class AutomationCreateResult { CREATED, PRESET_REQUIRED, MISSING_SESSION }

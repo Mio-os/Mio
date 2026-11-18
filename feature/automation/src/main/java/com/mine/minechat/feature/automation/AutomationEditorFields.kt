@@ -11,7 +11,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.OptionPickerItem
@@ -19,7 +18,6 @@ import com.mine.minechat.core.designsystem.component.PlainToggleRow
 import com.mine.minechat.core.designsystem.component.SegmentedChoiceRow
 import com.mine.minechat.core.designsystem.component.SingleOptionPickerDialog
 import com.mine.minechat.core.designsystem.theme.Dimens
-import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.ChatSession
@@ -38,14 +36,14 @@ internal fun AutomationTaskForm(
     onName: (String) -> Unit,
     onTrigger: (TriggerFormState, TriggerKind) -> Unit,
     onChange: ((AutomationTask) -> AutomationTask) -> Unit,
+    onModelChange: (String) -> Unit,
     onOpenTools: () -> Unit,
+    onOpenBindings: () -> Unit,
     fixedSessionTitle: String? = null,
     executionSelected: Boolean = true,
     onExecutionSelected: () -> Unit = {},
-    onOpenBindings: (() -> Unit)? = null,
     feedback: @Composable () -> Unit = {},
 ) {
-    var choosingPreset by remember { mutableStateOf(false) }
     val presetId = task.presetId.takeUnless { task.presetBindingRequired }.orEmpty()
     val preset = presets.firstOrNull { it.id == presetId }
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingL), modifier = Modifier.padding(bottom = Dimens.spacingL)) {
@@ -66,7 +64,7 @@ internal fun AutomationTaskForm(
         }
         ConfigSection(
             task, models, models.firstOrNull { it.id == task.modelId }?.displayName, preset?.name,
-            { modelId -> onChange { it.copy(modelId = modelId) } }, { choosingPreset = true }, onOpenTools, onOpenBindings,
+            onModelChange, onOpenTools, onOpenBindings,
         )
         feedback()
         PlainToggleRow(
@@ -74,11 +72,6 @@ internal fun AutomationTaskForm(
             checked = task.enabled,
             onCheckedChange = { enabled -> onChange { it.copy(enabled = enabled) } },
         )
-    }
-    if (choosingPreset) {
-        AutomationPresetPicker(presets, presetId, { id -> onChange { it.copy(presetId = id, presetBindingRequired = false) } }) {
-            choosingPreset = false
-        }
     }
 }
 
@@ -134,15 +127,12 @@ private fun ScopeSection(
 private fun scopeTargetLabel(type: String) =
     stringResource(if (type == "SESSION") R.string.automation_scope_session else R.string.automation_anchor_assistant_label)
 
-@Preview
 @Composable
-private fun AutomationTaskFormPreview() {
-    MineChatTheme {
-        AutomationTaskForm(
-            task = AutomationTask("", "", anchorType = "", anchorId = ""),
-            name = "", triggers = TriggerFormState(), models = emptyList(), presets = emptyList(),
-            assistants = emptyList(), sessions = emptyList(), onName = {}, onTrigger = { _, _ -> },
-            onChange = {}, onOpenTools = {}, executionSelected = false,
-        )
-    }
+internal fun AutomationTaskFormPreview() {
+    AutomationTaskForm(
+        task = AutomationTask("", "", anchorType = "", anchorId = ""),
+        name = "", triggers = TriggerFormState(), models = emptyList(), presets = emptyList(),
+        assistants = emptyList(), sessions = emptyList(), onName = {}, onTrigger = { _, _ -> },
+        onChange = {}, onModelChange = {}, onOpenTools = {}, onOpenBindings = {}, executionSelected = false,
+    )
 }

@@ -14,7 +14,6 @@
     <string name="automation_empty">暂无自动化任务</string>
     <string name="automation_system_badge">内置</string>
     <string name="automation_create">新建任务</string>
-    <string name="automation_edit">编辑</string>
     <string name="automation_save">保存</string>
     <string name="automation_cancel">取消</string>
     <string name="automation_confirm">确定</string>
@@ -72,7 +71,6 @@
     <string name="automation_model_label">模型</string>
     <string name="automation_model_desc">任务执行使用的聊天模型，默认从任务的配置来源继承</string>
     <string name="automation_preset_label">预设</string>
-    <string name="automation_preset_desc">从预设绑定这项任务的指令</string>
     <string name="automation_tools_label">工具</string>
     <string name="automation_tools_desc">任务执行时可用的工具</string>
     <string name="automation_tool_count">%1$d 个工具</string>
@@ -93,6 +91,7 @@
     <string name="automation_binding_clear_groups">清空绑定</string>
     <string name="automation_binding_inherit">恢复继承</string>
     <string name="automation_binding_base">默认配置来源</string>
+    <string name="automation_binding_global_source">全局</string>
     <string name="automation_binding_task_source">任务覆盖</string>
     <string name="automation_binding_builtin_source">内置默认</string>
     <string name="automation_binding_workspace">工作区</string>

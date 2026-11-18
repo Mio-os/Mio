@@ -4,70 +4,63 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.SettingsPage
-import com.mine.minechat.core.model.AutomationTask
+import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
+import com.mine.minechat.core.model.SessionConfig
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
 fun AutomationTaskEditorScreen(
-    taskId: String?,
-    fallback: AutomationTask? = null,
     anchorSessionId: String? = null,
     onBack: () -> Unit = {},
     onSaved: () -> Unit = {},
     viewModel: AutomationEditorViewModel = koinViewModel(),
     onOpenTools: (AutomationEditorViewModel) -> Unit = {},
+    onOpenBindings: (AutomationEditorViewModel) -> Unit,
 ) {
-    remember(viewModel, taskId, fallback) { fallback?.takeIf { it.id == taskId }?.let(viewModel::seed); true }
-    LaunchedEffect(taskId) { viewModel.load(taskId) }
-    val state by viewModel.state.collectAsStateWithLifecycle()
-    when (val s = state) {
-        AutomationEditorState.Loading -> SettingsPage(title = "", onBack = onBack) {}
-        is AutomationEditorState.Ready -> EditorForm(s.task, anchorSessionId, onBack, onSaved, viewModel, onOpenTools)
-        AutomationEditorState.Missing -> SettingsPage(title = stringResource(R.string.automation_edit), onBack = onBack) {
-            Text(stringResource(R.string.automation_task_missing))
-        }
-    }
+    viewModel.initializeDraft(anchorSessionId)
+    EditorForm(anchorSessionId, onBack, onSaved, viewModel, onOpenTools, onOpenBindings)
 }
 
 @Composable
 private fun EditorForm(
-    existing: AutomationTask?,
     anchorSessionId: String?,
     onBack: () -> Unit,
     onSaved: () -> Unit,
     viewModel: AutomationEditorViewModel,
     onOpenTools: (AutomationEditorViewModel) -> Unit,
+    onOpenBindings: (AutomationEditorViewModel) -> Unit,
 ) {
-    val session by remember(viewModel, anchorSessionId) { viewModel.observeSession(anchorSessionId) }
-        .collectAsStateWithLifecycle(initialValue = null)
+    val sessionFlow = remember(viewModel, anchorSessionId) { anchorSessionId?.let(viewModel::observeSession) }
+    val session = sessionFlow?.collectAsStateWithLifecycle(initialValue = null)?.value
     val models by viewModel.models.collectAsStateWithLifecycle()
     val presets by viewModel.presets.collectAsStateWithLifecycle()
-    viewModel.initializeDraft(existing, anchorSessionId)
     var name by viewModel::draftName
     var draft by viewModel::draft
     var triggers by viewModel::draftTriggers
     val assistants by viewModel.assistants.collectAsStateWithLifecycle()
     val sessions by viewModel.mainSessions.collectAsStateWithLifecycle()
     var error by remember { mutableStateOf<Int?>(null) }
-    val plan = draft.copy(triggers = buildTriggers(triggers).triggers)
+    val config = viewModel.bindingConfig?.values
+    val plan = draft.copy(
+        triggers = buildTriggers(triggers).triggers,
+        modelId = config?.chatModelId.orEmpty(),
+        presetId = config?.presetId.orEmpty(),
+        toolGroups = config?.localTools.orEmpty(),
+    )
 
-    SettingsPage(
-        title = stringResource(if (existing == null) R.string.automation_create else R.string.automation_edit),
-        onBack = onBack,
-        topBarActions = {
-            TextButton(
-                enabled = (anchorSessionId == null || session != null),
-                onClick = { viewModel.saveDraft(existing?.id, anchorSessionId, { error = it }, onSaved) },
-            ) { Text(stringResource(R.string.automation_save)) }
-        },
+    AutomationCreatePage(
+        onBack,
+        canSave = !viewModel.saving && (anchorSessionId == null || session != null),
+        onSave = { viewModel.saveDraft({ error = it }, onSaved) },
     ) {
         AutomationTaskForm(
             task = plan,
@@ -80,12 +73,36 @@ private fun EditorForm(
             onName = { name = it },
             onTrigger = { next, _ -> triggers = next },
             onChange = { change -> draft = change(draft) },
-            onOpenTools = { onOpenTools(viewModel) },
+            onModelChange = { id -> viewModel.writeBinding(SessionConfig::chatModelId) { it.copy(chatModelId = id) } },
+            onOpenTools = { if (!viewModel.saving) onOpenTools(viewModel) },
+            onOpenBindings = { if (!viewModel.saving) onOpenBindings(viewModel) },
             executionSelected = viewModel.draftExecutionSelected,
             onExecutionSelected = { viewModel.draftExecutionSelected = true },
             fixedSessionTitle = anchorSessionId?.let { session?.title ?: stringResource(R.string.automation_scope_session) },
         ) {
-            error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+            error?.let { Text(stringResource(it), color = MaterialTheme.textColors.danger) }
         }
     }
+}
+
+@Composable
+private fun AutomationCreatePage(
+    onBack: () -> Unit,
+    canSave: Boolean,
+    onSave: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    SettingsPage(
+        title = stringResource(R.string.automation_create),
+        onBack = onBack,
+        topBarActions = {
+            TextButton(enabled = canSave, onClick = onSave) { Text(stringResource(R.string.automation_save)) }
+        },
+    ) { content() }
+}
+
+@Preview
+@Composable
+private fun AutomationCreatePagePreview() {
+    MineChatTheme { AutomationCreatePage({}, true, {}, content = { AutomationTaskFormPreview() }) }
 }

@@ -1,8 +1,11 @@
 package com.mine.minechat.feature.automation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -25,13 +28,41 @@ import org.koin.androidx.compose.koinViewModel
 fun AutomationBindingsScreen(taskId: String, onBack: () -> Unit, viewModel: AutomationBindingsViewModel = koinViewModel()) {
     val stateFlow = remember(taskId, viewModel) { viewModel.state(taskId) }
     val state by stateFlow.collectAsStateWithLifecycle(initialValue = AutomationBindingsUiState())
-    val task = state.task
+    AutomationBindingsContent(
+        state, onBack, onSource = { viewModel.setSource(taskId, it) },
+        onWrite = { field, transform -> viewModel.write(taskId, field, transform) },
+    )
+}
+
+@Composable
+fun AutomationDraftBindingsScreen(
+    editor: AutomationEditorViewModel?,
+    onBack: () -> Unit,
+    viewModel: AutomationBindingsViewModel = koinViewModel(),
+) {
+    BackHandler(onBack = onBack)
+    if (editor == null) {
+        LaunchedEffect(Unit) { onBack() }
+        return
+    }
+    val stateFlow = remember(editor, viewModel) {
+        viewModel.state(snapshotFlow { editor.draft.copy(resolvedConfig = editor.bindingConfig) })
+    }
+    val state by stateFlow.collectAsStateWithLifecycle(initialValue = AutomationBindingsUiState())
+    AutomationBindingsContent(state, onBack, editor::setConfigBase, editor::writeBinding)
+}
+
+@Composable
+private fun AutomationBindingsContent(
+    state: AutomationBindingsUiState,
+    onBack: () -> Unit,
+    onSource: (String) -> Unit,
+    onWrite: (KProperty1<SessionConfig, *>, ((SessionConfig) -> SessionConfig)?) -> Unit,
+) {
     SettingsPage(title = stringResource(R.string.automation_bindings), onBack = onBack) {
+        val task = state.task
         val config = task?.resolvedConfig
-        if (task != null && config != null) TaskBindingRows(state, task, config,
-            onSource = { viewModel.setSource(taskId, it) },
-            onWrite = { field, transform -> viewModel.write(taskId, field, transform) },
-        )
+        if (config != null) TaskBindingRows(state, task, config, onSource, onWrite)
     }
 }
 
@@ -43,8 +74,9 @@ private fun TaskBindingRows(
     onSource: (String) -> Unit,
     onWrite: (KProperty1<SessionConfig, *>, ((SessionConfig) -> SessionConfig)?) -> Unit,
 ) {
-    val global = stringResource(R.string.automation_scope_global)
+    val global = stringResource(R.string.automation_binding_global_source)
     val none = stringResource(R.string.automation_none_selected)
+    val untitled = stringResource(R.string.automation_anchor_untitled)
     val taskLabel = stringResource(R.string.automation_binding_task_source)
     val defaultLabel = stringResource(R.string.automation_binding_builtin_source)
     fun label(source: AgentConfigSource?) = when (source?.scope) {
@@ -60,7 +92,7 @@ private fun TaskBindingRows(
         options = listOf(OptionPickerItem("", global)) + state.assistants.map { OptionPickerItem(it.id, it.name) },
         onSelect = onSource,
     )
-    BindingRows(listOf(source) + taskBindingFields(state, config, none, ::label, onWrite),
+    BindingRows(listOf(source) + taskBindingFields(state, config, none, untitled, ::label, onWrite),
         onInherit = { onWrite(it, null) })
 }
 
@@ -68,6 +100,7 @@ private fun taskBindingFields(
     state: AutomationBindingsUiState,
     config: AgentConfigBaseline,
     none: String,
+    untitled: String,
     label: (AgentConfigSource?) -> String,
     onWrite: (KProperty1<SessionConfig, *>, ((SessionConfig) -> SessionConfig)?) -> Unit,
 ): List<BindingField> {
@@ -102,7 +135,7 @@ private fun taskBindingFields(
     ) { id -> onWrite(field) { select(it, field.get(it).toggleGroupBinding(id)) } }
 
     return listOf(
-        single(ConfigurationBinding.Preset, SessionConfig::presetId, state.presets.map { OptionPickerItem(it.id, it.name) },
+        single(ConfigurationBinding.Preset, SessionConfig::presetId, state.presets.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) },
             { config, id -> config.copy(presetId = id) }),
         groups(ConfigurationBinding.WorldBook, SessionConfig::worldBookGroupIds, state.groups.books.map { OptionPickerItem(it.id, it.name) },
             { config, ids -> config.copy(worldBookGroupIds = ids) }),
@@ -127,8 +160,6 @@ private fun AutomationBindingsPreview() {
     val config = AgentConfigBaseline(SessionConfig(), emptyMap())
     val task = AutomationTask(id = "preview", title = "每日整理", anchorType = "GLOBAL", anchorId = "")
     MineChatTheme {
-        SettingsPage(title = stringResource(R.string.automation_bindings), onBack = {}) {
-            TaskBindingRows(AutomationBindingsUiState(), task, config, onSource = {}, onWrite = { _, _ -> })
-        }
+        AutomationBindingsContent(AutomationBindingsUiState(task.copy(resolvedConfig = config)), {}, {}, { _, _ -> })
     }
 }

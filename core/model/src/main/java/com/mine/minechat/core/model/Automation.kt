@@ -68,7 +68,7 @@ sealed class AutomationTrigger {
 }
 
 // 一个自动化任务（静态定义）
-// 三轴：执行类型 × 范围（锚）× 触发器集合；三件套（模型/预设/工具，空 = 跟随锚）
+// 执行类型、目标范围和触发条件决定调度。任务配置从单独选定的来源解析。
 data class AutomationTask(
     val id: String,
     val title: String,
@@ -76,13 +76,13 @@ data class AutomationTask(
     val enabled: Boolean = true,
     // 触发器集合（多选 OR；至少一个才可能触发）
     val triggers: List<AutomationTrigger> = emptyList(),
-    // 范围（锚）：决定投递/fork 的目标与三件套的继承源
+    // 范围（锚）：决定投递或派生的目标
     // ASSISTANT = 指定助手（主线程=每次单开新会话；子代理=该助手全部会话）| GLOBAL = 全部
     // SESSION = 绑定既有会话（会话入口新建时固定）
     val anchorType: String,  // "SESSION" | "ASSISTANT" | "GLOBAL"
     val anchorId: String,   // 会话 id | 助手 id | ""
     val execution: ExecutionKind = ExecutionKind.CHILD,
-    // 三件套（任务级配置覆盖；空 = 跟随锚解析；主线程×指定会话沿用时不覆盖——进别人的会话用别人的配置）
+    // 模型、预设及工具是生效配置的便捷投影，完整配置见 resolvedConfig。
     val modelId: String = "",
     val presetId: String = "",
     val toolGroups: List<String> = emptyList(),

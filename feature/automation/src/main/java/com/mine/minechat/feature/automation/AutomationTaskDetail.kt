@@ -25,7 +25,7 @@ fun AutomationTaskDetailScreen(
     onOpenTools: (String) -> Unit = {},
     viewModel: AutomationTaskViewModel = koinViewModel(),
     anchorSessionId: String? = null,
-    onOpenBindings: (() -> Unit)? = null,
+    onOpenBindings: () -> Unit,
 ) {
     LaunchedEffect(taskId) { viewModel.load(taskId) }
     val task by viewModel.task.collectAsStateWithLifecycle()
@@ -60,6 +60,7 @@ fun AutomationTaskDetailScreen(
             },
             onTrigger = viewModel::saveTrigger,
             onChange = viewModel::saveConfig,
+            onModelChange = { id -> viewModel.saveConfig { it.copy(modelId = id) } },
             onOpenTools = { onOpenTools(current.id) },
             onOpenBindings = onOpenBindings,
             fixedSessionTitle = anchorSessionId?.takeIf { current.anchorType == "SESSION" && current.anchorId == it }?.let { id ->

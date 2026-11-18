@@ -41,7 +41,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── HomeZoom.kt        · **Container Transform 同款**（2026-10-23 拍板，参照 AOSP TransitionAnimator/MDC MaterialContainerTransform，库拉于 D:\Mine）：pageVisibility（nav3 子转场，预测返回 seek 跟手）→ homeVisibility(zoomPair) + chatVisibility（时长反向）；**HomeZoomPane = morph 形状层**（bounds 自胶囊矩形〔含全圆角〕逐帧 lerp 至全屏、圆角归零——点的胶囊即动画第一帧；视窗式 clipPath 内容 + 形状内铺 surfaceContainerLow 底；Path 成员 rewind 复用）+ **ChatZoomPane = 交叉淡化旧侧**（跌破 0.4 全透明，纯 alpha RenderThread）+ TransitionInputBlocker；⚠ zoomPair 只能外部入参（nav3 拿不到转场目标态）
 │           │   ├── NavForegroundDecorator.kt · 栈顶门控 entry decorator（手势被吞根治层，2026-10-16）：逐 entry（含转场期间的旧页）provide LocalNavForeground（本页 key == 回退栈顶）；判定读 entries 发生在组合内 → 栈一变同帧重组、门控即时切换；实现模式对齐 nav3 官方 BackStackAwareLifecycleNavEntryDecorator（那件降 lifecycle，本件只发信号不动 lifecycle，影响面收窄到返回手势）
 │           │   ├── NavTransitions.kt  · 页面切换转场（Fade/Push/Pop + HomePush(240)/HomePop(200)，Navigation 3 全局共用）：HomePush/HomePop = chat↔home 专项零视觉时长载体——scaleIn/scaleOut 目标恒 1f（零像素变化，只为撑满转场时钟：nav3 不设 KeepUntilTransitionsFinished，载体为 0 会把出场页立刻拆掉、缩放中断；载体时长＝两页 tween 时长 ⇒ 进度与 fraction 同轴）
-│           │   ├── AutomationNavEntries.kt · 自动化列表、详情、新建与工具设置的路由装配。
+│           │   ├── AutomationNavEntries.kt · 自动化列表、详情、新建、资源绑定与工具设置的路由装配。
 │           │   ├── SettingsNavEntries.kt · 设置家族导航装配与首页设置入口。知识库含列表、库详情和文档原文三条路由。
 │           │   ├── ImageGalleryNavEntries.kt · 图库与全屏图片路由装配、共享元素作用域及首帧快照。
 │   │   ├── PromptInjectionScreen.kt · **提示注入**页（app 壳）：`SettingsTabsPage` 底部药丸三段 = 预设（默认第一）/ 世界书 / 正则表达式；内容体复用 PresetBody / WorldBookBody / RegexGroupBody（**住 app 是因为三页分属三个 feature，禁止 feature 互依赖**）
@@ -1096,9 +1096,9 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── AutomationScreen.kt · 全局与会话共用的任务卡片、来源徽标与删除入口。
 │           │   ├── AutomationViewModel.kt · 共享规则热流、会话范围解析与用户任务删除。
 │           │   ├── AutomationTaskViewModel.kt · 已保存任务的配置与工具写入口，触发条件按类型更新。
-│           │   ├── AutomationEditorViewModel.kt · 新建任务草稿、工具选择、候选列表及保存。
+│           │   ├── AutomationEditorViewModel.kt · 新建任务草稿、配置继承与覆盖及保存。
 │           │   ├── AutomationTaskDetail.kt · 通过公共表单直接配置已有任务，按入口显示会话范围。
-│           │   ├── AutomationBindingsScreen.kt · 已保存任务的默认配置来源及资源绑定页面，显示逐项生效来源。
+│           │   ├── AutomationBindingsScreen.kt · 新建和已保存任务共用的默认来源及资源绑定页面。
 │           │   ├── AutomationBindingsViewModel.kt · 任务稀疏覆盖、继承和资源候选。
 │           │   ├── AutomationBindingsUiState.kt · 绑定页当前配置、资源候选和组候选。
 │           │   ├── component/AutomationBindingRows.kt · 绑定行与选择框，支持恢复继承、清空和多组选用。
@@ -1106,10 +1106,10 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── AutomationTriggerDialogs.kt · 触发参数弹窗，分派指定日期、间隔、重复日程、CRON 与轮次编辑。
 │           │   ├── AutomationCronPreview.kt · CRON 参数弹层与下次计划时间展示。
 │           │   ├── AutomationSummary.kt · 人读摘要（executionLabel 两型 / scopeLabel / taskSummary「类型 · 范围 · 触发」——列表与详情底部共用）
-│           │   ├── AutomationConfigSections.kt · 公共表单的执行类型和模型、预设、工具配置。
+│           │   ├── AutomationConfigSections.kt · 公共表单的执行类型和模型、绑定、工具配置。
 │           │   ├── AutomationToolsScreen.kt · **2026-11-10 新** 任务工具页（详情「配置 → 工具」→ 本页）：正文经 `sections` slot 注入（app 薄壳喂 feature:tools TaskToolsBody——禁止 feature 互依赖）；开关写 task.toolGroups
 │           │   ├── AutomationDraftToolsScreen.kt · 新建任务草稿的工具选择页。
-│           │   ├── AutomationTaskEditor.kt · 通过公共表单新建任务，从工具路由返回时保留草稿与滚动位置。
+│           │   ├── AutomationTaskEditor.kt · 通过公共表单新建任务，绑定与工具子页共享表单草稿。
 │           │   ├── AutomationEditorFields.kt · 新建与现有任务共用的配置表单，包含范围和目标选择。
 │           │   ├── AutomationEditorTriggerSections.kt · 新建和详情共用的触发条件编辑入口。
 │           │   ├── AutomationSchedulePickers.kt · 一次性日期和重复日程的 Material 3 日期时间弹窗。
@@ -1276,7 +1276,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── GoalAccess.kt · 会话目标读取、写入与条件更新接口
 │   │   │   │   ├── ScheduleMath.kt · 定时唤醒时间计算（T3 纯函数）：ONCE/DAILY/WEEKLY 直算 + CRON 五字段子集（*/数字/a-b/列表/步长，逐分钟扫描上限一年）+ parseTimeOfDay/parseDateTime/format/weekdayName；非法 = null
 │   │   │   │   ├── ScheduleRepository.kt · 定时唤醒仓库接口（T3）：all/get/add/update/delete + **deleteBySession（会话删除联动清该会话全部条目，2026-10-31）**；实现 = JSON 文件（filesDir/schedule/schedules.json，零 DB 迁移）——**schedule_* 工具已切 AutomationRepository（2026-11-07），本接口待退役**
-│   │   │   │   ├── AutomationRepository.kt · 自动化任务仓库接口（2026-11-07）：tasks 热流/getById/upsert/delete（拒 SYSTEM）/runsOf 倒序限量/recordRun/clearRuns/sweepRuns TTL
+│   │   │   │   ├── AutomationRepository.kt · 任务与运行记录、默认来源读取、绑定创建与更新、调度认领。
 │   │   │   │   ├── SettingsRepository.kt · 个性化设置接口：themeSettings/effectSettings/preferenceSettings/userProfile/fontSettings Flow + themeSettingsSnapshot()/userProfileSnapshot()/effectSettingsSnapshot()/preferenceSettingsSnapshot() 首帧同步快照四口（均读 SP 镜像非 suspend；特效/偏好两口 2026-10-14 增——重进首帧不闪默认态/富路由门不误判）+ 主题/特效/偏好/用户名头像用户设定/字体组 set 方法 + crashAutoLogEnabled 崩溃常开日志开关（Flow + set，兜底调试页）
 │   │   │   │   ├── ProviderRepository.kt · 提供商接口：providers Flow + getById + upsert/delete/reorder（拖拽排序；身份定位一律 id，无按名查找 getByName）
 │   │   │   │   ├── ModelRepository.kt · 模型接口：models Flow + getByProvider(providerId)/upsert/delete（upsert：id 空=新挂载，按 (providerId, wireId) 查重铸 UUID 主键）
@@ -2350,6 +2350,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── AgentConfigRows.kt · 配置行的编码、稀疏写入、基线固定及来源投影。
 │   │       ├── ConfigRepositoryImpl.kt · 全局默认配置的事务读写和生效投影。
 │   │       ├── AutomationRepositoryImpl.kt · 事务保存自动化配置，从所选来源解析，验证预设并认领轮次。
+│   │       ├── AutomationTaskSettings.kt · 序列化触发、动作、执行位置与结果回传，读取旧触发器数组。
 │   │       ├── SessionRepositoryImpl.kt · 事务保存出生基线、覆盖与工作区状态，管理会话子树。
 │   │       ├── SessionForkOps.kt · 分叉冻结源会话生效配置，重铸消息和分片身份。
 │   │       ├── SessionForker.kt · SessionForkRepository 实现（事务边界 + id 铸造，事务体在 SessionForkOps；**v2 + forkFull = forkAll 整树拷进既有目标**）
@@ -2387,6 +2388,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── AttachmentRepositoryImpl.kt · 附件垃圾回收实现（Android library 侧唯一需 androidContext() 者）：clearPending 删 cacheDir/pending 全部文件 + 清 camera_* 残留；sweepOrphans = loadAllAttachmentPaths 经 localPathOf 解引用集 → 比 filesDir/upload 枚举，未引用且 mtime 早于 cutoff（年龄闸）者删；文件 IO 在 Dispatchers.IO
 │   │       └── di/RepositoryModule.kt · repositoryModule：绑定 domain 接口→实现 + includes(database/dataStore/network)；ApiKeyCipher 单例（Keystore），Provider/VoiceProfiles 两实现共用；SelectionStore 单例（ChatSelection 消费，启动指针 DataStore）；Assistant/Session/Message 三实现均注入 AttachmentRepository——五条 FK 级联删除路径事务后补 sweepOrphans；Message/Provider/Model 三实现均接 RoomTransactionRunner(get())（删除与软引用清扫必须同事务）；MessageRepositoryImpl 另注子代理孤儿扫除口（v36：{ get<SessionRepository>().sweepOrphanChildren() }）；AutomationRepository 绑定（taskDao/runDao 两参）；schedule 存档注册已退役（schedule_* 工具切 AutomationRepository）；**SessionForkRepository 绑定 SessionForker（2026-11-09 分叉/窗口 fork）**
 │   │   └── src/test/java/com/mine/minechat/core/repository/
+│   │       ├── AutomationBindingsRepositoryTest.kt · 验证新任务的绑定写入、继承、执行读取和创建校验。
 │   │       ├── AutomationTaskSettingsTest.kt · 验证启动时的小说任务配置往返与旧触发器数组兼容。
 │   │       ├── MessagePartTypeContractTest.kt · type 字面量 = 库中存量字面量契约 1 例（与 ChatRoleContractTest 同族）：7 个常量逐个对字面量；⚠ 最刺眼的是 summary——老 APK 回读同一库时 toPart 没这个分支，摘要 part 消失（行仍在库），用户看到压缩过的历史整段不见
 │   │       ├── ModelContextTokensRoundTripTest.kt · contextTokens 往返保真 3 例（0 / 128000 / 同批字段一并往返）：守的是「toEntity·toDomain 两处手写清单漏一列不编译错」——存进去的窗口读回变 0（未手填），表单看着是空的、压缩按默认 262000 静默生效而不报错

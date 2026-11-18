@@ -41,6 +41,11 @@ class AutomationViewModelTest {
 
     // 内存仓库（StateFlow 即真相）
     internal class Repo : AutomationRepository {
+        override fun observeConfigBases() = error("Unused by this test")
+        override suspend fun createWithBindings(
+            task: AutomationTask, overrides: com.mine.minechat.core.model.AgentConfigOverrides,
+        ) = error("Unused by this test")
+
         override suspend fun claimRounds(task: AutomationTask, sessionId: String, turns: List<Long>, threshold: Int): Boolean = error("Unexpected rounds claim")
         override suspend fun advanceSchedule(task: AutomationTask, nextFireAt: Long?, firedAt: Long?): Boolean = error("Unexpected schedule advance")
 

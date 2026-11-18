@@ -6,6 +6,7 @@ import com.mine.minechat.core.database.dao.PresetDao
 import com.mine.minechat.core.database.dao.SessionDao
 import com.mine.minechat.core.database.entity.AgentConfigEntity
 import com.mine.minechat.core.database.entity.AutomationRoundCursorEntity
+import com.mine.minechat.core.model.AgentConfigOverrides
 import com.mine.minechat.core.model.AgentConfigScope
 import com.mine.minechat.core.model.AgentConfigSource
 import com.mine.minechat.core.model.ConfigScope
@@ -17,19 +18,16 @@ import com.mine.minechat.core.database.dao.AutomationTaskDao
 import com.mine.minechat.core.database.entity.AutomationRunEntity
 import com.mine.minechat.core.database.entity.AutomationTaskEntity
 import com.mine.minechat.core.domain.repository.AutomationRepository
+import com.mine.minechat.core.domain.repository.AutomationCreateResult
 import com.mine.minechat.core.model.AutomationKind
-import com.mine.minechat.core.model.AutomationPosition
 import com.mine.minechat.core.model.isSupportedSetup
 import com.mine.minechat.core.model.AutomationAction
 import com.mine.minechat.core.model.AutomationRun
 import com.mine.minechat.core.model.AutomationRunStatus
 import com.mine.minechat.core.model.AutomationTask
-import com.mine.minechat.core.model.AutomationTrigger
 import com.mine.minechat.core.model.ExecutionKind
 import kotlinx.coroutines.flow.Flow
-import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.Serializable
 
 // 自动化仓库实现：任务配置、运行历史和 TTL。
 // 2026-11-10 v53：execution 收口两值（DELIVER/CHILD），return_policy 列随清库退役。
@@ -64,6 +62,29 @@ class AutomationRepositoryImpl(
     }
 
     override suspend fun getById(id: String): AutomationTask? = tx.run { readTask(id) }
+
+    override fun observeConfigBases() = combine(
+        configs.observe(ConfigScope.GLOBAL.name, ""),
+        configs.observeByScope(ConfigScope.ASSISTANT.name),
+    ) { global, assistants ->
+        val base = global.globalConfig()
+        assistants.associate { AgentConfigSource(AgentConfigScope.ASSISTANT, it.ownerId) to it.resolve(base) } +
+            (AgentConfigSource(AgentConfigScope.GLOBAL) to base)
+    }
+
+    override suspend fun createWithBindings(task: AutomationTask, overrides: AgentConfigOverrides) = tx.run {
+        if (task.anchorType == "SESSION" && sessions.getById(task.anchorId) == null) {
+            return@run AutomationCreateResult.MISSING_SESSION
+        }
+        val row = configRow(ConfigScope.AUTOMATION, task.id).withOverrides(overrides, task.updatedAt)
+        val presetId = row.resolve(baseConfig(task.configBase)).values.presetId
+        if (presetId.isBlank() || presets.getById(presetId) == null) {
+            return@run AutomationCreateResult.PRESET_REQUIRED
+        }
+        taskDao.upsert(task.toEntity())
+        if (overrides.fields.isNotEmpty()) configs.upsert(row)
+        AutomationCreateResult.CREATED
+    }
 
     private suspend fun readTask(id: String): AutomationTask? {
         val row = taskDao.getById(id) ?: return null
@@ -249,30 +270,4 @@ class AutomationRepositoryImpl(
         usageCompletionTokens = usageCompletionTokens,
         kernelRunId = kernelRunId,
     )
-}
-
-@Serializable
-internal data class TaskSettings(
-    val triggers: List<AutomationTrigger>,
-    val action: AutomationAction,
-    val position: AutomationPosition = AutomationPosition.AFTER_REPLY,
-    val returnResult: Boolean = false,
-) {
-    fun encode(json: Json): String = json.encodeToString(serializer(), this)
-
-    companion object {
-        private val legacyTriggers = ListSerializer(AutomationTrigger.serializer())
-
-        fun decode(json: Json, id: String, value: String): TaskSettings {
-            if (value.trimStart().startsWith('{')) return json.decodeFromString(serializer(), value)
-            val action = when (id) {
-                com.mine.minechat.core.model.MEMORY_CONSOLIDATION_TASK_ID -> AutomationAction.MEMORY_CONSOLIDATE
-                com.mine.minechat.core.model.BEFORE_RUN_KNOWLEDGE_TASK_ID -> AutomationAction.KNOWLEDGE_RETRIEVE
-                com.mine.minechat.core.model.AFTER_RUN_IMAGE_TASK_ID -> AutomationAction.REPLY_IMAGE
-                else -> AutomationAction.PROMPT
-            }
-            val triggers = runCatching { json.decodeFromString(legacyTriggers, value) }.getOrDefault(emptyList())
-            return TaskSettings(triggers, action)
-        }
-    }
 }

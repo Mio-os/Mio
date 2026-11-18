@@ -94,6 +94,10 @@ class AssistantDeletionTest {
 
     // 只实现 deleteByAnchor（记录调用），其余成员本测试不触达，触达即抛。
     private class FakeAutomationRepo : com.mine.minechat.core.domain.repository.AutomationRepository {
+        override fun observeConfigBases() = error("Unused by this test")
+        override suspend fun createWithBindings(
+            task: com.mine.minechat.core.model.AutomationTask, overrides: com.mine.minechat.core.model.AgentConfigOverrides,
+        ) = error("Unused by this test")
         override suspend fun claimRounds(task: com.mine.minechat.core.model.AutomationTask, sessionId: String, turns: List<Long>, threshold: Int): Boolean = error("Unexpected rounds claim")
         override suspend fun advanceSchedule(task: com.mine.minechat.core.model.AutomationTask, nextFireAt: Long?, firedAt: Long?): Boolean = error("Unexpected schedule advance")
 

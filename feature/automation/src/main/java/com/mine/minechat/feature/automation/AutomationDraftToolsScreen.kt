@@ -17,6 +17,7 @@ fun AutomationDraftToolsScreen(
         if (viewModel == null) onBack()
     }
     SettingsPage(title = stringResource(R.string.automation_tools_label), onBack = onBack) {
-        if (viewModel != null) sections(viewModel.draft.toolGroups, viewModel::toggleDraftTool)
+        val config = viewModel?.bindingConfig
+        if (config != null) sections(config.values.localTools, viewModel::toggleDraftTool)
     }
 }

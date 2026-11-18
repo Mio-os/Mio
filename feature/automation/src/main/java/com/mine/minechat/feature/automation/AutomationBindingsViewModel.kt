@@ -14,10 +14,12 @@ import com.mine.minechat.core.domain.repository.WorkEnvRepository
 import com.mine.minechat.core.domain.repository.WorldBookRepository
 import com.mine.minechat.core.model.AgentConfigScope
 import com.mine.minechat.core.model.AgentConfigSource
+import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.chatSelectable
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -51,14 +53,16 @@ class AutomationBindingsViewModel(
         )
     }
 
-    internal fun state(id: String) = combine(
-        observe(id), assistants, presets, groups(id), resources, ::AutomationBindingsUiState,
+    internal fun state(id: String) = state(observe(id))
+
+    internal fun state(task: Flow<AutomationTask?>) = combine(
+        task, assistants, presets, groups(task), resources, ::AutomationBindingsUiState,
     )
 
     private fun observe(id: String) = automation.tasks.map { it.firstOrNull { task -> task.id == id } }.distinctUntilChanged()
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    private fun groups(id: String) = observe(id).map { it?.let { task -> task.anchorType to task.anchorId } }
+    private fun groups(task: Flow<AutomationTask?>) = task.map { it?.let { task -> task.anchorType to task.anchorId } }
         .distinctUntilChanged().flatMapLatest { anchor ->
             when (anchor?.first) {
                 "ASSISTANT" -> flowOf(anchor.second)
