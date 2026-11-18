@@ -1,3 +1,8 @@
+## 2026-11-18 · 切换 Vercel 工具整理模型为 Qwen 3.7 Flash
+
+- Gateway 请求使用 `alibaba/qwen3.7-flash` 并关闭额外推理。免费层 Key 的 DeepSeek 搜索与读取各执行一次，均返回 HTTP 200，推理 token 均为 0。
+- 同步 Gateway 请求单测、联网搜索实现及 #105 台账。247 项网络单测、应用 Debug 编译和 `lineGate` 通过，按用户要求只验证，不出包。
+
 ## 2026-11-18 · 修复 Vercel 免费层工具调用
 
 - 复现 GLM 5.3 Flash 的免费层 HTTP 403。工具内部改用 Gemini 2.5 Flash Lite，同一 Key 的 DeepSeek Search 和 Fetch 均返回 HTTP 200 且各执行一次。

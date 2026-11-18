@@ -29,7 +29,8 @@ internal enum class DeepSeekGatewayTool(val nameOnGateway: String, val input: St
 
 internal fun gatewayRequest(key: String, tool: DeepSeekGatewayTool, value: String): Request {
     val payload = buildJsonObject {
-        put("model", "google/gemini-2.5-flash-lite")
+        put("model", "alibaba/qwen3.7-flash")
+        put("reasoning", buildJsonObject { put("effort", "none") })
         put("messages", buildJsonArray {
             add(buildJsonObject {
                 put("role", "user")
