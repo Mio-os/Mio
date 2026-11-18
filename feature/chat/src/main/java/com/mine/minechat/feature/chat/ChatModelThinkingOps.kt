@@ -3,9 +3,7 @@ package com.mine.minechat.feature.chat
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
-import com.mine.minechat.core.model.ProviderType
-import com.mine.minechat.core.model.ThinkingConfig
-import com.mine.minechat.core.model.defaultThinking
+import com.mine.minechat.core.domain.session.selectThinkingLevel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -20,25 +18,7 @@ internal class ChatModelThinkingOps(
 
     fun select(index: Int) {
         scope.launch {
-            val modelId = selection.currentModelId.value
-            if (modelId.isBlank()) return@launch
-            val model = modelRepo.getById(modelId) ?: return@launch
-            val type = providerRepo.value.getById(model.providerId)?.type ?: ProviderType.OpenAI
-            val next = nextThinkingSelection(model.thinking, type, index)
-            if (next == model.thinking) return@launch
-            modelRepo.upsert(model.copy(thinking = next))
+            modelRepo.selectThinkingLevel(selection.currentModelId.value, index, providerRepo.value)
         }
     }
-}
-
-// 档位切换的纯函数（JVM 可测）：基座 = 当前模型配置，缺省回退协议默认；越界钳回；等于协议默认 ⇒ null。
-internal fun nextThinkingSelection(
-    current: ThinkingConfig?,
-    type: ProviderType,
-    index: Int,
-): ThinkingConfig? {
-    val base = current ?: type.defaultThinking()
-    val selected = index.coerceIn(0, base.levels.lastIndex.coerceAtLeast(0))
-    val next = if (selected == base.selectedIndex) base else base.copy(selectedIndex = selected)
-    return if (next == type.defaultThinking()) null else next
 }

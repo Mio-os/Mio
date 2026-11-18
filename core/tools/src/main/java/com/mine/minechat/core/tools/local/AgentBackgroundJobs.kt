@@ -41,7 +41,7 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
             store.openChild(childId, sessionId, assistantId, modelId, title, task, originMessageId, parentConfig)
         } catch (e: Throwable) {
             release(sessionId)
-            deps.events?.emit(
+            deps.events?.submit(
                 AgentEvent(childId, sessionId, AgentEvent.Kind.FAILED, "❌ 子代理 $childId 会话创建失败：${reason(e)}", context = parentContext.continuation()),
             )
             return StartOutcome.Failed("会话创建失败：${reason(e)}")
@@ -60,7 +60,7 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
                 val why = forked.exceptionOrNull()?.let { reason(it) } ?: "未知原因"
                 release(sessionId)
                 runCatching { deps.sessions.delete(childId) }
-                deps.events?.emit(
+                deps.events?.submit(
                     AgentEvent(childId, sessionId, AgentEvent.Kind.FAILED, "❌ 子代理 $childId 携带父会话背景失败：$why", context = parentContext.continuation()),
                 )
                 return StartOutcome.Failed("携带父会话背景失败：$why")
@@ -86,7 +86,7 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
             release(sessionId)
             // 生成服务拒收时子行还没消息，整行撤回，不留空的「运行中」子会话
             runCatching { deps.sessions.delete(childId) }
-            deps.events?.emit(
+            deps.events?.submit(
                 AgentEvent(childId, sessionId, AgentEvent.Kind.FAILED, "❌ 子代理 $childId 启动失败（生成服务未装配或已在运行）。", context = parentContext.continuation()),
             )
             return StartOutcome.Failed("生成服务未装配或子会话已在运行。")

@@ -46,6 +46,7 @@ MineChat/
     ├── session/        #   会话事件日志（M0）：append-only JSONL + prompt 快照（内容寻址）+ 读口/写口/记录器，零 Room/Android（见 §12）
     ├── agent/          #   Agent 主循环（M1）：回合/步/工具状态机 + inbox + 五端口，纯 JVM 零 Android（见 §13）
     ├── kernel/         #   运行调度壳（P1）：提交/排队/取消/observe + 运行态落盘恢复，纯 JVM（见 §14）
+    ├── runtime/       #   应用级 Agent 用例装配：无需打开页面，按领域契约执行并查询
     ├── flow/          #   流程引擎：FlowGraph DAG 链调度 + 校验/归一，每场节点协作 = 一次受限 AgentLoop（纯 JVM）
     ├── database/       #   数据：Room 持久化（db/entity/dao，独立不依赖 model）
     ├── datastore/      #   数据：DataStore 设置（依赖 model）
@@ -78,7 +79,8 @@ MineChat/
 | `core:domain` | 仓库「接口」、助手生命周期用例（assistant/）、工具循环预算（toolloop/）、开场白播种域规则（greeting/）、提示词组装（prompt/pipeline/PromptBuilder）、调试开关同步闸（debug/HttpCaptureGate——拦截器同步栈读不了 suspend/Flow 设置，故做内存快照） | 碰 Context/Room/网络/UI、依赖 data 系实现 |
 | `core:session` | 会话事件日志：append-only JSONL + prompt 内容寻址快照 + 读口/写口/记录器（见 §12） | 碰 Room/Android、构成第二真相、日志写入阻塞生成 |
 | `core:agent` | Agent 主循环：回合/步/工具状态机 + AgentInbox + AgentPorts 五端口（见 §13） | 碰 Room/Android、实现方在 request 内自行落事件 |
-| `core:kernel` | 运行调度壳：提交/排队/取消/observe/运行态落盘恢复，循环经 LoopFactory 注入（见 §14） | 认识任何业务端口、碰 Android |
+| `core:runtime` | 进程级执行工厂、命令与查询、人工交互、会话变更、后台回投 | 依赖 app、任意 feature、Activity 或 Compose |
+| `core:kernel` | 运行调度壳：提交/排队/取消/observe/运行态落盘恢复，执行体经 TurnExecutor 装配（见 §14） | 认识任何业务端口、碰 Android |
 | `core:flow` | 流程引擎：FlowGraph DAG 链调度（FlowEngine/Validator/Normalizer），节点协作与历史取段经宿主注入接口 | 碰 Android/UI、绕过 FlowGraphValidator 直跑 |
 | `core:audio` | 录音能力：AudioSource 接口 + AudioRecorder（WAV 封装，纯协程） | 碰 Android/项目模块（零依赖叶子） |
 | `core:automation` | 自动化引擎：处理任务启停、触发来源和派发，记录运行结果；系统任务经 TaskRunner 接入 | 放 UI、在编排器内实现任务业务 |
@@ -110,7 +112,7 @@ app ──→ core:domain             （用模型 + 仓库接口 + ChatSelectio
 app ──→ core:browser            （注册 browser_*，绑定 Activity 生命周期）
   └──→ core:repository          （DI 注入仓库实现：repositoryModule 汇聚 database/datastore/network）
 app ──→ core:designsystem       （主题 / 组件 / 图标 / 品牌 logo 资产）
-app ──→ core:tools / core:plugin / core:skill / core:knowledge / core:workenv / core:memory / core:mobile / core:backup / core:automation / core:agent / core:kernel （DI 装配 + ToolCatalog 本地工具汇合：moegirl/hanime/WebGrab/谷歌/图像/agent 控制组/goal/todo/schedule/ask_user/present/会话检索·工具检索 + knowledgeTools(…) + workenvTools(…) + memoryTools(…) + skillTools(…) + mobileTools(…) + pluginTools(…)；core:session / core:flow / core:audio 经 core:agent/core:kernel 传递触达，app 不直接依赖）
+app ──→ core:tools / core:plugin / core:skill / core:knowledge / core:workenv / core:memory / core:mobile / core:backup / core:automation / core:agent / core:kernel / core:runtime / core:flow （DI 装配 + ToolCatalog 本地工具汇合：moegirl/hanime/WebGrab/谷歌/图像/agent 控制组/goal/todo/schedule/ask_user/present/会话检索·工具检索 + knowledgeTools(…) + workenvTools(…) + memoryTools(…) + skillTools(…) + mobileTools(…) + pluginTools(…)）
 feature/* ──→ core:domain       （仓库接口 + ChatSelection + 领域模型）
           ──→ core:model        （领域模型）
           ──→ core:designsystem （主题 / 组件 / 图标）
@@ -120,7 +122,7 @@ feature/browser ──→ core:browser + core:designsystem （固定网页视口
 feature/chat、feature/datadetails ──→ core:mediaview ──→ core:domain + core:designsystem
 app / feature:chat / feature:workenv ──→ core:editor （公共文本编辑器）
 core:editor ──→ core:model + core:highlight + core:designsystem
-feature/chat ──→ core:a2ui         （A2UI 愈合器——消费方之一；另有 core:domain/core:agent）
+feature/chat ──→ core:a2ui         （A2UI 愈合器）；执行、投影、交互与流程进度走 core:domain 端口
 feature/* ✗──→ app / 其它 feature（禁止反向 / 禁止 feature 间互依赖）
 core:repository ──→ core:domain            （实现接口）
                ──→ core:database/datastore/network （可用的数据叶子）
@@ -128,6 +130,7 @@ core:network ──→ core:model + core:domain  （实现接口 + 用模型）
 core:session ──→ core:model + core:domain  （实现会话日志：写口/读口；Kotlin JVM 零 Android，见 §12）
 core:agent ──→ core:model + core:domain + core:session + core:a2ui （主循环状态机 + 端口；纯 JVM，见 §13）
 core:kernel ──→ core:model + core:domain + core:session + core:agent （run 级调度壳：会话串行/跨会话并行/取消/observe；纯 JVM，见 §14）
+core:runtime ──→ core:model + core:domain + core:session + core:agent + core:kernel + core:flow
 core:flow ──→ core:model + core:agent （流程引擎：DAG 链调度，节点协作与历史取段经 FlowCollabRunner/FlowHistorySource 宿主注入）
 core:audio ──→ 无内部模块    （录音 + WAV 封装，纯协程 JVM）
 core:automation ──→ core:model + core:domain （触发、派发与记录；任务体经 TaskRunner 接口接入）
@@ -203,23 +206,17 @@ feature/<name>/
 
 依赖方向 `feature/* → core:domain + core:model + core:designsystem`，**禁止 feature → app、禁止 feature 间互依赖**。
 
-### 3.1 `feature/chat` 生成宿主（进程级保活，2026-09-25 用户裁定「进程内保活」）
+### 3.1 运行时与聊天入口
 
-`ChatGenerationHost`（Koin `single`，进程级）承接**全部生成态与业务编排**，`ChatViewModel` 退化为按 nav entry 创建的门面（只转发）。三件产物：
+`AgentRuntimeFactory` 创建进程级 `AgentKernel`，装配 `TurnPipelines`、`ReplyCommitter`、FLOW、子代理和运行日志。生产 Koin 定义位于 `app/di/AgentRuntimeModule.kt`。冷启动先恢复账本，再对账交叉会话投递、启动后台回投和时间扫描。AppFunctions、debug、主聊天和子页共用该运行时。进程退出后，未终结的运行记录为中断。
 
-- **保活**：生成跑在宿主自己的 `scope`（`SupervisorJob + Main.immediate`，随进程、不随页面），切会话 / 进 Home 真换页 / 退后台 / VM 重建都不中断；进程被系统回收仍会中断（不上前台服务，用户已接受）。
-- **按会话的生成态**（`_live` 注册表 + `ChatLiveGeneration.withLive`）：`generating` / 流式气泡由「当前显示会话」派生 ⇒ 旧「走开即停」守卫（`cancelGenerationIfLeaving`）**整块删除**，它当年修的两个病灶（幽灵气泡 / 别的会话生成吞掉本会话发送）改为结构性消除。
-- **单一写者**：`_uiState` 存**基底**（DB/缓存快照 + 草稿/附件/顶栏/sessionId），`_live` 只由 `ChatTimelineWriter` 写，对外的 `uiState` 是二者 `combine` 的派生；`generating` / `awaitingFirstToken` 任何地方都不得直写。
-
-在飞生成与各动作各有专类，宿主只做串联（协作类索引，改接线前先看这里）：**内容** `ChatTimelineWriter`、**生命周期** `ChatGenerationLauncher`、**通知（Phase 2）** `ChatGenerationNotifier`、**发送链** `ChatSendCoordinator`（链路时序契约逐字留在该类 KDoc）、**消息级操作** `ChatMessageOps`、**重生成** `ChatRegenerator`、**生成管线** `ChatGenerationRunner`（惰性：首次生成才实例化并解析六件套）、**上下文压缩（阶段 4）** `ChatCompressor`（惰性：首次发送或首次点「立即压缩」才实例化并解析网络三件套）。
-
-⚠ **装配约束**：宿主在首帧由 Koin 首次求值 ⇒ `providerRepo` / `chatStreamRepo` / `toolCatalog` / `toolDispatcher` / `toolDescriptionRepo` / `promptAssembler` 与生成管线、压缩引擎一律 `Lazy`，否则 `knowledge.db`、嵌入/精排 OkHttp、工具组装、ST 提示词管线全被拉回冷启动首帧（见 `di/ChatModule.kt` 装配注释）。
+聊天宿主持有当前选择、草稿、驻留时间线和渲染投影。受信任的 UI 适配器调用 `SessionSendCommands`、`AgentCommands`、`AgentPresentation` 和 `AgentInteractions`。非 UI 调用方使用 `AgentCommands.submitExternal` 和 `AgentQueries`；额外交互能力仅由可信宿主授予。恢复、发送占用、配置有效性、消息持久化、后台回报和业务清理由逻辑层拥有。Gradle `agentBoundaryGate` 检查 runtime 编译依赖闭包和所有功能模块的执行类禁入。
 
 #### 3.1.1 任务、页面与呈现的生命周期
 
 | 事实 | 所有者 | 页面退出和回来时的处理 |
 |---|---|---|
-| 任务归属、生成内容、工具结果与完成状态 | 执行宿主和会话链路 | 页面重新订阅当前执行状态。任务完成或取消由原执行链处理。 |
+| 任务归属、生成内容、工具结果与完成状态 | 进程级 Agent 运行时 | 页面重新订阅当前执行状态。任务完成或取消由原执行链处理。 |
 | 当前会话的消息与在飞内容 | 聊天投影 | 综合已有消息和在飞状态生成最新快照。旧订阅收到的结果按原会话和回复身份归位。 |
 | 展开、阅读位置和工具面板的本地交互 | 页面和所属组件 | 按现有路由、保存状态和读位契约恢复。保存的 UI 状态只描述交互。 |
 | 本帧布局、绘制、动画和显示用缓存 | 渲染组件 | 由内容与环境派生。缓存可以重建，入场资格按内容来源决定。 |
@@ -521,12 +518,12 @@ core/knowledge/src/main/java/com/mine/minechat/core/knowledge/
 
 ---
 
-## 14. `core:kernel`（运行调度壳 · P1）
+## 14. `core:kernel`（运行调度壳）
 
-> 2026-11-02 新建（T1.2）。目的 = 把「谁拥有时间轴」从 feature 收归内核：一次运行的**提交 / 排队 / 取消 / 状态**由内核持有，循环由消费者经 `LoopFactory` 注入（内核不认识任何业务端口）。权威方案 = `design/功能/Agent内核/方案.md` §7。
+内核拥有运行提交、排队、取消与终态。进程级运行时装配 `TurnExecutor`，执行体通过监听接口报告回复身份、相位与终局结果。
 
 - **形态**：Kotlin JVM `java-library`，依赖 `core:model` + `core:domain` + `core:session` + `core:agent`，零 Android / 零 Room。
-- **`KernelApi<I>`**：`submit(RunRequest)→RunId`（**不返回 Future/句柄**）、`cancel(runId)`、`cancelSession(sid)`、`observe(sid): StateFlow<SessionView>`、`await(runId)`、`inboxFor(sid)`、`runs()`、`forget(sid)`（会话删除清账）。
+- **`KernelApi`** 接受 `TurnRequest` 并返回 `RunId`。运行可查询、等待或取消，会话可订阅投影。终态保存已提交的回复 ID 和失败原因。
 - **`AgentKernel`** 串行执行同一会话，跨会话可并行。普通待发逐条推进，子代理回执在同一会话边界按入队顺序成批领取。回执写入消息链后才确认出队。手动停止后保留队列，用户恢复发送时为其准备阶段保留执行权。`SessionView` 提供运行态，状态迁移由内核的会话临界区收口。
 - **`RunSource`** 记录唤醒事实（枚举以代码为准）。宿主授权上下文以 `RunAuthority/RunContext` 沿运行链显式传递，权限不从来源字段或消息正文推导。回执、Goal、插话与独立任务边界见 [运行身份与授权续接实现](../docs/运行身份与授权续接实现.md)。
 - **turn/step 可见（T1.5，2026-11-02）**：`AgentLoop` 经 `AgentLoopListener` 在回合/步边界上报，内核把 `activeTurn/activeStep` 写进 `SessionView` 与 `RunRecord`；这是 P2 落盘 in-flight 轮次的唯一数据源。

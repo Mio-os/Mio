@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.chat
 
+import com.mine.minechat.core.domain.session.nextThinkingSelection
+
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.defaultThinking
 import org.junit.jupiter.api.Assertions.assertEquals

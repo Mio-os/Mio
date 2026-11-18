@@ -22,7 +22,7 @@ import kotlinx.serialization.json.put
 
 // 后台作业三件套：bg_run（审批后启动即回 jobId）→ bg_status（查态）→ bg_output（offset 增量读输出）。
 // 审批由分发管道统一（approval = ASK）；执行走 ShellExecutor；输出完成时落 应用私有 jobs 目录。
-// 终态事件：bg_run 作业结束时经 AgentEventBus 投一条完成/失败事件（AgentEventWiring 合并后拉起一轮，
+// 终态事件：bg_run 作业结束时经 BackgroundResultSink 提交完成/失败事件（运行时归并后拉起一轮，
 // 模型下一轮可见「活干完了」）；CANCELLED 不投（取消者已知——工具结果/后台中心面板）。
 class WorkEnvBgRunTool(
     private val ctx: WorkEnvToolContext,
@@ -66,10 +66,10 @@ class WorkEnvBgRunTool(
                 // 完成事件守卫（唯一一道，设在此入口）：无总线或无会话身份 = 不投事件，作业照常跑
                 val events = ctx.events
                 val sessionId = call.sessionId
-                val onSettled: ((BackgroundJob) -> Unit)? =
+                val onSettled: (suspend (BackgroundJob) -> Unit)? =
                     if (events == null || sessionId.isBlank()) null else { job ->
                         settlementEvent(job, sessionId)?.let {
-                            events.emit(it.copy(workspaceBindingId = root.environment.bindingId, context = call.context.continuation()))
+                            events.submit(it.copy(workspaceBindingId = root.environment.bindingId, context = call.context.continuation()))
                         }
                     }
                 val job = ctx.engine.bgJobs.start(

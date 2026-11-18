@@ -49,6 +49,15 @@ interface AutomationRunDao {
     @androidx.room.Insert
     suspend fun insert(entity: AutomationRunEntity): Long
 
+    @Query("UPDATE automation_runs SET session_id = :sessionId WHERE id = :id AND status = 'RUNNING'")
+    suspend fun setTarget(id: Long, sessionId: String)
+
+    @Query("UPDATE automation_runs SET status = :status, error = :error, finished_at = :ended, duration_ms = :duration WHERE id = :id AND status = 'RUNNING'")
+    suspend fun finish(id: Long, status: String, error: String?, ended: Long, duration: Long)
+
+    @Query("SELECT * FROM automation_runs WHERE kernel_run_id IS NOT NULL AND status = 'RUNNING'")
+    suspend fun unfinishedDeliveries(): List<AutomationRunEntity>
+
     @Query("SELECT * FROM automation_runs WHERE taskId = :taskId ORDER BY started_at DESC LIMIT :limit")
     fun runsOf(taskId: String, limit: Int = 50): Flow<List<AutomationRunEntity>>
 

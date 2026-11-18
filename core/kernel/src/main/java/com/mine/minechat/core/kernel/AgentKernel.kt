@@ -15,8 +15,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-// 内核实现：会话级串行 + 跨会话并行的调度壳——发 RunId / 同会话 FIFO 排队 / 两态取消 / 维护 SessionView。
-// 不执行代码：请求是 TurnRequest 数据，执行体 = 装配期注入的 executor；状态迁移 synchronized(lock)。
 class AgentKernel(
     private val scope: CoroutineScope,
     private val store: KernelStore = KernelStore.Noop,
@@ -66,10 +64,10 @@ class AgentKernel(
     suspend fun getTimeline(sessionId: String) = hostPorts.getTimeline(sessionId)
     var updateSessionConfigFn: (suspend (String, (com.mine.minechat.core.model.SessionConfig?) -> com.mine.minechat.core.model.SessionConfig) -> Unit)? by hostPorts::updateSessionConfigFn
     suspend fun updateSessionConfig(sessionId: String, transform: (com.mine.minechat.core.model.SessionConfig?) -> com.mine.minechat.core.model.SessionConfig) = hostPorts.updateSessionConfig(sessionId, transform)
-
     private val reconfiguring = mutableSetOf<String>()
-
-    override fun submit(request: TurnRequest): RunId = synchronized(lock) {
+    override fun submit(request: TurnRequest): RunId = submit(request, null)
+    fun submit(request: TurnRequest, reservedRun: RunId?): RunId = synchronized(lock) {
+        if (reservedRun != null && records.containsKey(reservedRun)) return@synchronized reservedRun
         val exec = checkNotNull(executor) { "TurnExecutor not configured" }
         val sid = request.sessionId
         check(sid !in reconfiguring) { "正在切换工作区，请稍后重试。" }
@@ -77,13 +75,18 @@ class AgentKernel(
         val defer = routing.reserved(sid) || routing.isHeld(sid)
         if (request is TurnRequest.Send && request.persistedUserId == null && request.workspaceBindingId == null &&
             (routing.busy(sid) || defer)
-        ) return@synchronized routing.routeBusySend(request)
-        val runId = routing.registerQueued(sid, request.source)
+        ) return@synchronized routing.routeBusySend(request, reservedRun)
+        val runId = routing.registerQueued(sid, request.source, reservedRun)
         if (active[sid] != null || defer) {
             queues.getOrPut(sid) { ArrayDeque() }.add(runId to request)
             publish(sid)
         } else startLocked(runId, request, exec)
         runId
+    }
+
+    fun submitIfIdle(request: TurnRequest): RunId? = synchronized(lock) {
+        if (request.sessionId in reconfiguring || sessionIdView(request.sessionId).state != SessionState.IDLE) null
+        else submit(request)
     }
 
     fun postSubagentReceipt(event: AgentEvent, executionId: String) = synchronized(lock) {
@@ -125,12 +128,10 @@ class AgentKernel(
                 goalStore.disarmIfGoalRun(rec)
                 return true
             }
-            // busy 路由的 inbox 排队项：按排队号从会话队列摘除（2026-11-13 单队列路由）
             if (routing.cancelInboxQueued(runId)) {
                 goalStore.disarmIfGoalRun(rec)
                 return true
             }
-            // 排队中：直接从队列摘掉
             val sid = rec?.sessionId ?: return false
             val queue = queues[sid] ?: return false
             val removed = queue.removeIf { it.first == runId }
@@ -160,7 +161,7 @@ class AgentKernel(
             }
         }
         try {
-            runs.forEach { await(it) }
+            check(kotlinx.coroutines.withTimeoutOrNull(5_000) { runs.forEach { await(it) }; true } == true) { "等待会话停止超时" }
             change()
         } finally {
             synchronized(lock) { reconfiguring.removeAll(ids) }
@@ -186,6 +187,7 @@ class AgentKernel(
         done[runId]?.await()
     }
     override fun runs(): List<RunRecord> = records.values.toList()
+    override fun getRun(runId: RunId) = records[runId]
     suspend fun recover() {
         if (recovered) return
         val snapshot = store.load()
@@ -210,43 +212,41 @@ class AgentKernel(
     }
     override fun forget(sessionId: String) {
         synchronized(lock) {
-            records.values.removeIf { it.sessionId == sessionId }
+            records.values.removeIf { rec ->
+                (rec.sessionId == sessionId).also { if (it) done.remove(rec.runId)?.complete(Unit) }
+            }
             queues.remove(sessionId)
             interrupted.remove(sessionId)
             routing.clearHeld(sessionId)
             goalStore.remove(sessionId)
             liveRuns.forget(sessionId)
         }
-        inboxes.remove(sessionId)?.let { /* 队列随会话删除，无需再落 */ }
+        inboxes.remove(sessionId)
         store.forgetSession(sessionId)
         publish(sessionId)
     }
-    // 必须在 lock 内调用；负责登记在飞 + 起协程。
     private fun startLocked(runId: RunId, request: TurnRequest, exec: TurnExecutor) {
-        val prepared = if (request is TurnRequest.Send && request.context.userInitiated) {
-            request.copy(receipts = inboxFor(request.sessionId).claimReceipts(all = true))
-        } else request
+        val prepared = routing.prepareStart(request)
         if (request.context.userInitiated) goalStore.bind(request.sessionId, request.context.continuation())
         active[request.sessionId] = runId
         interrupted.remove(request.sessionId)
         records[runId] = records.getValue(runId).copy(state = RunState.RUNNING, startedAt = now())
         store.saveRun(records.getValue(runId))
-        // 在飞轮相位真相在此建（带 UI 气泡锚）
-        liveRuns.start(request.sessionId, runId, request.replyId)
+        liveRuns.start(request.sessionId, runId, prepared.replyId)
         publish(request.sessionId)
-        var state = RunState.COMPLETED
+        val progress = runProgress(runId, request.sessionId)
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                exec.execute(prepared, runProgress(runId, request.sessionId))
+                exec.execute(prepared, progress)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Throwable) {
-                state = RunState.FAILED
+            } catch (e: Exception) {
+                progress.onTurnFailed(e.message ?: "运行失败")
             }
         }
         jobs[runId] = job
         job.invokeOnCompletion { cause ->
-            finish(request.sessionId, runId, if (cause is CancellationException) RunState.CANCELLED else state)
+            finish(request.sessionId, runId, progress.finalState(cause), progress)
         }
         job.start()
     }
@@ -263,24 +263,24 @@ class AgentKernel(
         },
         publish = { publish(it) },
     )
-    private fun finish(sessionId: String, runId: RunId, state: RunState) {
+    private fun finish(sessionId: String, runId: RunId, state: RunState, progress: RunProgress) {
         synchronized(lock) {
             jobs.remove(runId)
             if (!active.remove(sessionId, runId)) {
                 done.remove(runId)?.complete(Unit)
                 return
             }
-            // 在飞轮相位随 run 终局清（只清自己那条）
-            liveRuns.end(sessionId, runId)
             // 写入失败保留回执，等待显式继续，避免同一批无限重试。
             val unconfirmed = inboxes[sessionId]?.finishReceipts(persisted = false) == true
             if (unconfirmed) routing.hold(sessionId)
             records[runId]?.let { rec ->
                 val finalState = if (unconfirmed && state == RunState.COMPLETED) RunState.FAILED else state
-                val final = rec.copy(state = finalState)
+                val final = rec.copy(state = finalState, failureCode = progress.failureCode ?: "RECEIPT_NOT_COMMITTED".takeIf { unconfirmed })
                 records[runId] = final
                 store.saveRun(final)
+                progress.emitTerminal(final)
             }
+            liveRuns.end(sessionId, runId)
             continueLocked(sessionId)
         }
         done.remove(runId)?.complete(Unit)

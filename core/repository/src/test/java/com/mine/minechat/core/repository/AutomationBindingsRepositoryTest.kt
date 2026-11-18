@@ -8,6 +8,9 @@ import com.mine.minechat.core.database.dao.PresetDao
 import com.mine.minechat.core.database.dao.SessionDao
 import com.mine.minechat.core.database.entity.AgentConfigEntity
 import com.mine.minechat.core.database.entity.AutomationTaskEntity
+import com.mine.minechat.core.database.entity.AutomationRunEntity
+import com.mine.minechat.core.database.entity.AutomationRoundCursorEntity
+import com.mine.minechat.core.domain.automation.AutomationDeliveryClaim
 import com.mine.minechat.core.database.entity.PresetEntity
 import com.mine.minechat.core.database.entity.SessionEntity
 import com.mine.minechat.core.domain.repository.AutomationCreateResult
@@ -19,6 +22,9 @@ import com.mine.minechat.core.model.AgentConfigSource
 import com.mine.minechat.core.model.AutomationAction
 import com.mine.minechat.core.model.AutomationKind
 import com.mine.minechat.core.model.AutomationTask
+import com.mine.minechat.core.model.AutomationRun
+import com.mine.minechat.core.model.AutomationTrigger
+import com.mine.minechat.core.model.ExecutionKind
 import com.mine.minechat.core.model.AutomationTarget
 import com.mine.minechat.core.model.ConfigScope
 import com.mine.minechat.core.model.MEMORY_CONSOLIDATION_TASK_ID
@@ -135,10 +141,53 @@ class AutomationBindingsRepositoryTest {
         assertEquals("session-model", db.repo.tasks.first().single().resolvedConfig?.values?.chatModelId)
     }
 
+    @Test
+    fun `time claim and fan out audit use one transaction and refuse the same tick`() = runBlocking {
+        val db = Store()
+        val task = AutomationTask("task", "日报", anchorType = "GLOBAL", anchorId = "", execution = ExecutionKind.DELIVER,
+            triggers = listOf(AutomationTrigger.At(100)), nextFireAt = 100)
+        db.repo.createWithBindings(task, AgentConfigOverrides())
+        val current = checkNotNull(db.repo.getById(task.id))
+        val claim = AutomationDeliveryClaim.Scheduled(null, 101)
+        val drafts = listOf("run1", "run2").map { AutomationRun(taskId = task.id, startedAt = 101, kernelRunId = it) }
+        db.rejectInsert = true
+        var failed = false
+        try {
+            db.repo.begin(current, claim, drafts)
+        } catch (_: IllegalStateException) {
+            failed = true
+        }
+        assertTrue(failed)
+        assertEquals(100L, db.tasks.getValue(task.id).nextFireAt)
+        db.rejectInsert = false
+        assertEquals(listOf(1L, 2L), db.repo.begin(current, claim, drafts))
+        assertTrue(db.repo.begin(current, claim, drafts).isEmpty())
+        assertEquals(listOf("run1", "run2"), db.runRows.map { it.kernelRunId })
+    }
+
+    @Test
+    fun `round claim inserts a single correlated run and advances the cursor in the same transaction`() = runBlocking {
+        val db = Store()
+        db.sessions["s"] = SessionEntity("s", "a1", "")
+        val task = AutomationTask("task", "日报", anchorType = "GLOBAL", anchorId = "", execution = ExecutionKind.DELIVER,
+            triggers = listOf(AutomationTrigger.Rounds(2)), createdAt = 1)
+        db.repo.createWithBindings(task, AgentConfigOverrides())
+        val current = checkNotNull(db.repo.getById(task.id))
+        val claim = AutomationDeliveryClaim.Rounds("s", listOf(3, 5, 9), 2)
+        val draft = AutomationRun(taskId = task.id, sessionId = "s", startedAt = 10, kernelRunId = "run")
+        assertEquals(listOf(1L), db.repo.begin(current, claim, listOf(draft)))
+        assertTrue(db.repo.begin(current, claim, listOf(draft)).isEmpty())
+        assertEquals(1, db.runRows.size)
+        assertEquals(5L, db.roundCursors[task.id to "s"])
+    }
+
     private class Store {
         val assistant = AgentConfigSource(AgentConfigScope.ASSISTANT, "a1")
         val tasks = mutableMapOf<String, AutomationTaskEntity>()
         val sessions = mutableMapOf<String, SessionEntity>()
+        val runRows = mutableListOf<AutomationRunEntity>()
+        val roundCursors = mutableMapOf<Pair<String, String>, Long>()
+        var rejectInsert = false
         val configs = mutableMapOf(
             ("GLOBAL" to "") to AgentConfigEntity("GLOBAL", "",
                 overridesJson = """{"chatModelId":"global-model","presetId":"preset","workenvId":"global-workspace"}"""),
@@ -152,6 +201,16 @@ class AutomationBindingsRepositoryTest {
                 when (method) {
                     "observeAll" -> flow { emit(tasks.values.toList()) }
                     "getById" -> tasks[args[0] as String]
+                    "advanceSchedule" -> {
+                        check(inTransaction)
+                        val id = args[0] as String
+                        val current = tasks.getValue(id)
+                        if (current.updatedAt != args[1] || current.nextFireAt != args[2]) 0
+                        else {
+                            tasks[id] = current.copy(nextFireAt = args[3] as Long?, lastRunAt = args[4] as Long?)
+                            1
+                        }
+                    }
                     "upsert" -> {
                         check(inTransaction)
                         val row = args[0] as AutomationTaskEntity
@@ -161,8 +220,24 @@ class AutomationBindingsRepositoryTest {
                     else -> error(method)
                 }
             },
-            runDao = dao<AutomationRunDao>(),
-            cursors = dao<AutomationRoundCursorDao>(),
+            runDao = dao<AutomationRunDao> { method, args ->
+                check(inTransaction && method == "insert")
+                check(!rejectInsert)
+                runRows.add(args[0] as AutomationRunEntity)
+                runRows.size.toLong()
+            },
+            cursors = dao<AutomationRoundCursorDao> { method, args ->
+                check(inTransaction)
+                when (method) {
+                    "lastClaimed" -> roundCursors[args[0] as String to args[1] as String]
+                    "upsert" -> {
+                        val row = args[0] as AutomationRoundCursorEntity
+                        roundCursors[row.taskId to row.sessionId] = row.lastClaimedTurnAt
+                        Unit
+                    }
+                    else -> error(method)
+                }
+            },
             configs = dao<AgentConfigDao> { method, args ->
                 when (method) {
                     "observe" -> flow { emit(configs[(args[0] as String) to (args[1] as String)]) }
@@ -194,8 +269,13 @@ class AutomationBindingsRepositoryTest {
                 override suspend fun <R> run(block: suspend () -> R): R {
                     check(!inTransaction)
                     inTransaction = true
+                    val before = tasks.toMap()
                     return try {
                         block()
+                    } catch (error: Throwable) {
+                        tasks.clear()
+                        tasks.putAll(before)
+                        throw error
                     } finally {
                         inTransaction = false
                     }

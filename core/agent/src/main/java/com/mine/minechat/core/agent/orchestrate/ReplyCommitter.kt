@@ -1,0 +1,37 @@
+package com.mine.minechat.core.agent.orchestrate
+
+import com.mine.minechat.core.domain.automation.CompletedReplySource
+import com.mine.minechat.core.domain.repository.MessageRepository
+import com.mine.minechat.core.domain.session.TurnPresenter
+import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.GenerationStats
+import com.mine.minechat.core.model.TokenUsage
+import kotlin.coroutines.coroutineContext
+
+class ReplyCommitter(
+    private val messages: MessageRepository,
+    private val committed: (String, String, List<ChatMessagePart>, CompletedReplySource?) -> Unit,
+) : TurnPresenter {
+    override fun register(replyId: String, sessionId: String, assistantId: String) = Unit
+    override fun remove(replyId: String) = Unit
+
+    override suspend fun persistReply(
+        replyId: String, sessionId: String, parentId: String, parts: List<ChatMessagePart>,
+        modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?,
+        startedAt: Long, finishedAt: Long,
+    ) {
+        messages.appendAssistant(sessionId, replyId, parentId, parts, modelId, usage,
+            lastUsage, stats, startedAt, finishedAt)
+        committed(sessionId, replyId, parts, coroutineContext[CompletedReplySource])
+    }
+
+    override suspend fun persistRegenerate(
+        replyId: String, sessionId: String, existingId: String, parts: List<ChatMessagePart>,
+        modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?,
+        startedAt: Long, finishedAt: Long,
+    ) {
+        messages.regenerate(existingId, replyId, parts, modelId, usage, lastUsage, stats,
+            startedAt, finishedAt)
+        committed(sessionId, replyId, parts, coroutineContext[CompletedReplySource])
+    }
+}

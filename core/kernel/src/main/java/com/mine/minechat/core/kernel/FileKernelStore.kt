@@ -1,10 +1,10 @@
 package com.mine.minechat.core.kernel
 
 import com.mine.minechat.core.agent.PendingInput
-import com.mine.minechat.core.agent.PendingKind
 import com.mine.minechat.core.kernel.wire.KernelWire
 import com.mine.minechat.core.kernel.wire.decodeParts
 import com.mine.minechat.core.kernel.wire.encodeParts
+import com.mine.minechat.core.model.RunSource
 import com.mine.minechat.core.model.PromptImage
 import com.mine.minechat.core.domain.prompt.pipeline.ChatInputMapper
 import com.mine.minechat.core.model.PromptMessage
@@ -35,7 +35,6 @@ import kotlinx.serialization.json.longOrNull
 class FileKernelStore(
     private val root: File,
     scope: CoroutineScope,
-    // 读写调度（测试注入 test dispatcher；生产默认 IO）。
     private val io: kotlin.coroutines.CoroutineContext = Dispatchers.IO,
 ) : KernelStore {
 
@@ -47,7 +46,6 @@ class FileKernelStore(
     private val goalDir = File(root, "goals")
     private val writes = Channel<Write>(Channel.UNLIMITED)
 
-    // 已写入 runs.jsonl 的行数（压紧判据）。
     @Volatile
     private var lines = 0
 
@@ -64,6 +62,8 @@ class FileKernelStore(
         loadRuns()
         loadInboxes()
         loadGoals()
+        importScoped()
+        discardScheduledInboxes()
         KernelSnapshot(records.values.toList(), inboxes.toMap(), goals.filterValues { it != null }.mapValues { it.value!! })
     }
 
@@ -89,41 +89,54 @@ class FileKernelStore(
         writes.trySend(Write.Forget(sessionId))
     }
 
-    // ---- 读 ----
+    private fun importScoped() {
+        val previous = File(root, "scoped")
+        val marker = File(root, "scoped.imported")
+        if (!previous.isDirectory || marker.exists()) return
+        val scopedRuns = mutableMapOf<RunId, RunRecord>()
+        File(previous, "runs.jsonl").takeIf(File::isFile)?.forEachLine { line ->
+            parseRunRecord(line)?.let { scopedRuns[it.runId] = it }
+        }
+        scopedRuns.forEach { (id, record) -> records.putIfAbsent(id, record) }
+        loadInboxes(File(previous, "inbox"), mergeScoped = true)
+        loadGoals(File(previous, "goals"))
+        rewriteRuns()
+        inboxes.forEach { (id, items) -> apply(Write.Inbox(id, items)) }
+        goals.forEach { (id, goal) -> apply(Write.Goal(id, goal)) }
+        atomicWrite(marker, "1")
+    }
+
+    private fun discardScheduledInboxes() {
+        inboxes.forEach { (id, items) ->
+            val retained = items.filterNot { it.source == RunSource.SCHEDULE }
+            if (retained.size != items.size) {
+                MineLog.w(TAG, "Interrupted scheduled inbox items for $id: ${items.size - retained.size}")
+                inboxes[id] = retained
+                apply(Write.Inbox(id, retained))
+            }
+        }
+    }
 
     private fun loadRuns() {
         if (!runsFile.isFile) return
         var read = 0
         runsFile.forEachLine { line ->
             read++
-            parseRun(line)?.let { records[it.runId] = it }
+            parseRunRecord(line)?.let { records[it.runId] = it }
         }
         lines = read
-        // 折叠后仍远小于行数 ⇒ 压紧
         if (read > records.size * 4 + 16) rewriteRuns()
     }
 
-    private fun parseRun(line: String): RunRecord? = runCatching {
-        val o = Json.parseToJsonElement(line).jsonObject
-        RunRecord(
-            runId = RunId(o.str("runId")),
-            sessionId = o.str("sessionId"),
-            source = enumValueOf(o.str("source")),
-            state = enumValueOf(o.str("state")),
-            startedAt = o.long("startedAt"),
-            turn = o.long("turn").toInt(),
-            step = o.long("step").toInt(),
-        )
-    }.getOrNull()
-
-    private fun loadInboxes() {
-        inboxDir.listFiles { f -> f.isFile && f.name.endsWith(".inbox.json") }
+    private fun loadInboxes(directory: File = inboxDir, mergeScoped: Boolean = false) {
+        directory.listFiles { f -> f.isFile && f.name.endsWith(".inbox.json") }
             ?.forEach { file ->
                 runCatching {
                     val o = Json.parseToJsonElement(file.readText()).jsonObject
                     val sid = o.str("sessionId")
                     val items = o["items"]?.jsonArray?.mapNotNull(::parsePending) ?: emptyList()
-                    if (sid.isNotBlank()) inboxes[sid] = items
+                    if (sid.isBlank()) return@runCatching
+                    inboxes[sid] = if (mergeScoped) (inboxes[sid].orEmpty() + items).distinctBy { it.id } else items
                 }
             }
     }
@@ -134,8 +147,8 @@ class FileKernelStore(
         val images = o["images"]?.jsonArray?.map { PromptImage(it.jsonPrimitive.content) } ?: emptyList()
         // source 缺席（存量文件）回 USER；坏值不炸整条
         val source = o["source"]?.jsonPrimitive?.contentOrNull
-            ?.let { name -> runCatching { com.mine.minechat.core.model.RunSource.valueOf(name) }.getOrNull() }
-            ?: com.mine.minechat.core.model.RunSource.USER
+            ?.let { name -> runCatching { RunSource.valueOf(name) }.getOrNull() }
+            ?: RunSource.USER
         val parts = o["parts"]?.let { KernelWire.decodeParts(it) }
         PendingInput(
             id = o.str("id"),
@@ -148,14 +161,14 @@ class FileKernelStore(
             source = source,
             automationTaskId = o["automationTaskId"]?.jsonPrimitive?.contentOrNull,
             // A2：原始 parts 落盘回读（Document 附件卡等不再退化为 Text+Image 重建）；
-            // 缺席（存量文件）= null ⇒ 送达方走现行兜底重建。runId 刻意不落盘（重启另起新号，
-            // 避免与恢复态撞车；外部 await 方本就活不过重启）。
+            // 缺席（存量文件）= null ⇒ 送达方走现行兜底重建。
+            runId = o["runId"]?.jsonPrimitive?.contentOrNull,
             parts = parts,
         )
     }.getOrNull()
 
-    private fun loadGoals() {
-        goalDir.listFiles { f -> f.isFile && f.name.endsWith(".goal.json") }
+    private fun loadGoals(directory: File = goalDir) {
+        directory.listFiles { f -> f.isFile && f.name.endsWith(".goal.json") }
             ?.forEach { file ->
                 runCatching {
                     val o = Json.parseToJsonElement(file.readText()).jsonObject
@@ -176,8 +189,6 @@ class FileKernelStore(
         )
     }.getOrNull()
 
-    // ---- 写 ----
-
     private suspend fun drain() {
         for (write in writes) {
             runCatching { apply(write) }
@@ -188,9 +199,8 @@ class FileKernelStore(
     private fun apply(write: Write) {
         when (write) {
             is Write.Run -> {
-                runsFile.appendText(runToJson(write.record).toString() + "\n")
+                runsFile.appendText(encodeRunRecord(write.record).toString() + "\n")
                 lines++
-                // 长进程内也要压紧
                 if (lines > 512 && lines > records.size * 4) rewriteRuns()
             }
             is Write.Inbox -> atomicWrite(inboxFile(write.sessionId), inboxToJson(write.sessionId, write.items))
@@ -209,7 +219,7 @@ class FileKernelStore(
 
     private fun rewriteRuns() {
         val text = buildString {
-            records.values.forEach { append(runToJson(it).toString()).append('\n') }
+            records.values.forEach { append(encodeRunRecord(it).toString()).append('\n') }
         }
         atomicWrite(runsFile, text)
         lines = records.size
@@ -237,18 +247,6 @@ class FileKernelStore(
         return File(goalDir, "$safe.goal.json")
     }
 
-    // ---- JSON ----
-
-    private fun runToJson(r: RunRecord): JsonObject = buildJsonObject {
-        put("runId", JsonPrimitive(r.runId.value))
-        put("sessionId", JsonPrimitive(r.sessionId))
-        put("source", JsonPrimitive(r.source.name))
-        put("state", JsonPrimitive(r.state.name))
-        put("startedAt", JsonPrimitive(r.startedAt))
-        put("turn", JsonPrimitive(r.turn))
-        put("step", JsonPrimitive(r.step))
-    }
-
     private fun inboxToJson(sessionId: String, items: List<PendingInput>): String = buildJsonObject {
         put("sessionId", JsonPrimitive(sessionId))
         put("items", buildJsonArray {
@@ -262,6 +260,9 @@ class FileKernelStore(
                     put("images", JsonArray(item.message.images.map { JsonPrimitive(it.url) }))
                     put("source", JsonPrimitive(item.source.name))
                     item.automationTaskId?.let { put("automationTaskId", JsonPrimitive(it)) }
+                    if (item.source == RunSource.SCHEDULE) {
+                        item.runId?.let { put("runId", JsonPrimitive(it)) }
+                    }
                     // A2：原始 parts 全量落盘（八型编解码复用 KernelWireParts）——重启恢复后
                     // Document 附件卡原样回读，不再退化为 Text+Image；null（无 parts）不写字段，
                     // 回读侧缺席 = null 走兜底重建。

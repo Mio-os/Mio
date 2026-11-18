@@ -14,3 +14,7 @@ interface FlowExecutionRepository {
     suspend fun finish(runId: String, status: FlowExecutionStatus, error: String? = null)
     suspend fun delete(runId: String)
 }
+
+fun interface FlowTaskProgress {
+    fun observe(taskId: String): Flow<List<com.mine.minechat.core.model.ChatMessagePart>?>
+}

@@ -1,6 +1,6 @@
 package com.mine.minechat.feature.chat
 
-import com.mine.minechat.core.kernel.KernelRetry
+import com.mine.minechat.core.domain.session.AgentRetry
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 
@@ -26,7 +26,7 @@ data class ChatUiState(
     // 流程 Run 当前节点名（null = 非流程/未在飞）——列表底部转圈旁显示「节点 · 名称」
     val flowNode: String? = null,
     // 瞬态重试态（null = 不在重试；内核 KernelLive.retry 直投）：转圈旁显「重试 n/m · 原因」
-    val retrying: KernelRetry? = null,
+    val retrying: AgentRetry? = null,
     // 输入框草稿文本
     val draft: String = "",
     // 待发送附件（图片 / 文件，按添加顺序；发送时与草稿文本合一进用户消息 parts）

@@ -49,24 +49,10 @@ class AutomationEventBus : AutomationEventPort {
     }
 }
 
-// Deliver 轨投递请求（编排器 → 壳层桥 → 程序化提交口）
-data class DeliverRequest(
-    val taskId: String,
-    val sessionId: String,
-    val prompt: String,
-    val useFrozenConfig: Boolean = false,
-)
-
-// Deliver 总线：编排器发射投递请求，壳层收集并桥进 ChatProgrammaticTurns（同 ScheduleRuntime→ScheduleWiring 模式）
-class AutomationDeliverBus {
-    private val _requests = MutableSharedFlow<DeliverRequest>(extraBufferCapacity = 16)
-    val requests: SharedFlow<DeliverRequest> = _requests
+// UI 刷新通知。投递与结算本身经 AutomationTurnPort。
+class AutomationDeliverBus : com.mine.minechat.core.domain.automation.AutomationResultNotices {
     private val _updatedSessions = MutableSharedFlow<String>(extraBufferCapacity = 16)
-    val updatedSessions: SharedFlow<String> = _updatedSessions
+    override val updatedSessions: SharedFlow<String> = _updatedSessions
 
     fun resultSaved(sessionId: String) { _updatedSessions.tryEmit(sessionId) }
-
-    fun emit(request: DeliverRequest) {
-        _requests.tryEmit(request)
-    }
 }

@@ -71,6 +71,7 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
                 // 新段重新武装落库门 + 换锚（段 1 已由 finishSegment 落库并摘除旧在飞态）
                 persisted = false
                 segReplyId = nextReply
+                listener.onReplyAnchor(nextReply)
                 segParentId = nextParent
                 val context = steers.last().context.let { it.copy(authority = it.authority?.copy(
                     ownerSessionId = identity.context.authority?.ownerSessionId ?: identity.sessionId)) }
@@ -81,5 +82,6 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
         },
     )
     // 终局产物 = 末段助手行 id（插话分段后非原 replyId）
-    listener.onResult(segReplyId)
+    if (persisted) listener.onResult(segReplyId)
+    else listener.onTurnFailed("模型未返回可保存的回复")
 }

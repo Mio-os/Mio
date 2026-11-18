@@ -14,7 +14,7 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.*
-import com.mine.minechat.feature.chat.FlowTaskLive
+import com.mine.minechat.core.domain.repository.FlowTaskProgress
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
 import com.mine.minechat.feature.chat.message.MessageList
@@ -32,7 +32,7 @@ internal val LocalFlowTranscriptDisplay = staticCompositionLocalOf { MessageDisp
 internal fun FlowTaskResultDialog(
     task: FlowTaskExecution,
     onDismiss: () -> Unit,
-    live: FlowTaskLive = koinInject(),
+    live: FlowTaskProgress = koinInject(),
     finalMarkdown: FinalMarkdownCache = koinInject(),
 ) {
     val source = remember(live, task.id) { live.observe(task.id).filterNotNull() }

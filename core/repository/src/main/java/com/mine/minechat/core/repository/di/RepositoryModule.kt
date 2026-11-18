@@ -120,5 +120,8 @@ val repositoryModule = module {
         )
     }
     // 自动化任务仓库（2026-11-07）：任务 CRUD + run 历史 + TTL 清扫
-    single<AutomationRepository> { AutomationRepositoryImpl(get(), get(), get(), get(), get(), get(), RoomTransactionRunner(get())) }
+    single<com.mine.minechat.core.repository.TransactionRunner> { RoomTransactionRunner(get()) }
+    single { AutomationRepositoryImpl(get(), get(), get(), get(), get(), get(), get()) }
+    single<AutomationRepository> { get<AutomationRepositoryImpl>() }
+    single<com.mine.minechat.core.domain.automation.AutomationDeliveryLedger> { get<AutomationRepositoryImpl>() }
 }

@@ -20,7 +20,30 @@ internal class RunProgress(
 ) : AgentLoopListener {
     override fun onReceiptsPersisted() = synchronized(lock) { receiptsPersisted() }
 
+    private var replyAnchor = liveRuns.liveFor(sessionId).value?.replyId
+
+    override fun onReplyAnchor(replyId: String) {
+        replyAnchor = replyId
+        liveRuns.update(sessionId) { it.copy(replyId = replyId) }
+    }
+
     override val executionId: String get() = runId.value
+    private var outcome = RunState.COMPLETED
+    fun finalState(cause: Throwable?) = when (cause) {
+        null -> outcome
+        is kotlinx.coroutines.CancellationException -> RunState.CANCELLED
+        else -> RunState.FAILED
+    }
+
+    var failureCode: String? = null
+        private set
+
+    override fun onRunSkipped(code: String, message: String) {
+        outcome = RunState.SKIPPED
+        failureCode = code
+        if (machine.onFailed()) publishPhase()
+        emit(KernelEvent.TurnFailed(sessionId, message))
+    }
 
     // 本 run 的回合相位机（T8.1：KernelLive.phase 唯一驱动源）
     private val machine = TurnMachine()
@@ -32,7 +55,7 @@ internal class RunProgress(
         if (machine.onTurnStart()) publishPhase()
         report(turn, 0)
         // run 生命周期头事件（方言桥 RUN_STARTED 的内核事实源；此前只在 wire 定义、生产路径从未发过）
-        emit(KernelEvent.TurnStarted(sessionId, runId))
+        emit(KernelEvent.TurnStarted(sessionId, runId, replyAnchor))
     }
 
     override fun onStepStart(turn: Int, step: Int) {
@@ -50,7 +73,6 @@ internal class RunProgress(
     // 回合正常收口（取消/失败不进这里）：run 生命周期尾事件在此发出（completed + usage 快照）。
     override fun onCompleted(result: AgentRunResult) {
         if (machine.onCompleted()) publishPhase()
-        emitTurnEnd(TurnEndReason.COMPLETED)
     }
 
     // 终局产物：助手消息的 DB id（调用方据此查库取内容）。
@@ -72,29 +94,35 @@ internal class RunProgress(
         emit(KernelEvent.ToolCallResult(sessionId, name, isError, result))
 
     override fun onPartsSnapshot(parts: List<com.mine.minechat.core.model.ChatMessagePart>) =
-        emit(KernelEvent.PartsSnapshot(sessionId, parts))
+        emit(KernelEvent.PartsSnapshot(sessionId, parts, replyAnchor))
 
     override fun onLiveStats(usage: com.mine.minechat.core.model.TokenUsage, stats: com.mine.minechat.core.model.GenerationStats) {
         lastUsage = usage
-        emit(KernelEvent.LiveStats(sessionId, usage, stats))
+        emit(KernelEvent.LiveStats(sessionId, usage, stats, replyAnchor))
     }
 
     override fun onTurnFailed(message: String) {
+        outcome = RunState.FAILED
+        failureCode = "TURN_FAILED"
         if (machine.onFailed()) publishPhase()
         emit(KernelEvent.TurnFailed(sessionId, message))
-        // 失败也是终局：尾事件照发（方言桥对 failed reason 按 RUN_ERROR 收口，与 TurnFailed 去重）
-        emitTurnEnd(TurnEndReason.FAILED)
     }
 
     // 回合中断终局（AgentLoop 的 CancellationException 出口调这里）：取消不是错误，尾事件照发。
     override fun onTurnAborted() {
-        emitTurnEnd(TurnEndReason.ABORTED)
+        outcome = RunState.CANCELLED
     }
 
     // run 生命周期尾事件单点（reason 三态共用；messageId = 上报时已知的终局产物 id，缺席 = 尚未知）。
-    private fun emitTurnEnd(reason: String) {
-        val messageId = synchronized(lock) { records[runId]?.resultMessageId }
-        emit(KernelEvent.TurnEnded(sessionId, runId, reason, messageId, lastUsage))
+    fun emitTerminal(record: RunRecord) {
+        val reason = when (record.state) {
+            RunState.COMPLETED -> TurnEndReason.COMPLETED
+            RunState.CANCELLED -> TurnEndReason.ABORTED
+            RunState.SKIPPED -> "skipped"
+            else -> TurnEndReason.FAILED
+        }
+        val messageId = record.resultMessageId
+        emit(KernelEvent.TurnEnded(sessionId, runId, reason, messageId, lastUsage, replyAnchor))
     }
 
     override fun onNodeStarted(name: String) {

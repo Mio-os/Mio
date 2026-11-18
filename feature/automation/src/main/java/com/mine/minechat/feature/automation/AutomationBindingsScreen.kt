@@ -96,7 +96,7 @@ private fun taskBindingFields(
         multiple = true,
         property = field,
         binding = binding,
-    ) { id -> onWrite(field) { current -> select(current, selectAutomationGroup(field.get(current), id)) } }
+    ) { id -> onWrite(field) { current -> select(current, field.get(current).toggleGroupBinding(id, keepLast = true)) } }
 
     return listOf(
         single(ConfigurationBinding.Preset, SessionConfig::presetId, state.presets.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) },
@@ -117,9 +117,6 @@ private fun taskBindingFields(
             { config, id -> config.copy(workenvId = id) }),
     )
 }
-
-internal fun selectAutomationGroup(selected: List<String>, id: String): List<String> =
-    if (selected.singleOrNull() == id) selected else selected.toggleGroupBinding(id)
 
 @Composable
 internal fun automationInheritanceLabel(anchorType: String): String = stringResource(when (anchorType) {

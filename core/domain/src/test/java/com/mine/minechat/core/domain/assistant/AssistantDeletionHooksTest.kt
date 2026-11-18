@@ -171,12 +171,11 @@ class AssistantDeletionHooksTest {
         val selection = ChatSelection(FakeStore(), sessions)
         val deletion = AssistantDeletion(
             assistants, FakeMemoryRepo(), sessions, FakeAutomationRepo(), TodoListStore(), selection,
-            onBeforeCascade = { ids ->
+            withCascadeStopped = { ids, cascade ->
                 events += "before:$ids"
                 // 钩子必须先于助手行删除（此时 FK 还在——正是取消在飞的意义所在）
                 assertTrue(assistants.getById("a2") != null, "取消钩子须在级联删除之前")
-            },
-            onAfterCascade = { ids ->
+                cascade()
                 events += "after:$ids"
                 // 清场钩子必须晚于级联（行已删，内核状态才不至于为已删会话续跑空轮）
                 assertNull(assistants.getById("a2"), "清场钩子须在级联删除之后")

@@ -23,7 +23,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
-import com.mine.minechat.core.kernel.KernelRetry
+import com.mine.minechat.core.domain.session.AgentRetry
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
@@ -53,7 +53,7 @@ fun MessageList(
     awaitingRound: Boolean = false,
     flowNode: String? = null,
     // 瞬态重试态（内核 KernelLive.retry 直投）：转圈旁显「正在重试 n/m · 原因」
-    retrying: KernelRetry? = null,
+    retrying: AgentRetry? = null,
     hasOlder: Boolean = false,
     newerCount: Int = 0,
     loadingOlder: Boolean = false,

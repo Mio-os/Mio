@@ -9,7 +9,7 @@ import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.model.Assistant
-import com.mine.minechat.core.model.isSupportedSetup
+import com.mine.minechat.core.domain.automation.applyExecutionChange
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.AutomationTarget
 import com.mine.minechat.core.model.AutomationTrigger
@@ -99,10 +99,8 @@ class AutomationTaskViewModel(
         )
     }
 
-    internal fun saveConfig(change: (AutomationTask) -> AutomationTask) = update { current ->
-        val next = change(current)
-        if (!current.enabled && next.enabled && !next.isSupportedSetup()) current else next
-    }
+    internal fun saveConfig(change: (AutomationTask) -> AutomationTask) =
+        update { it.applyExecutionChange(change) }
 
     private fun update(block: (AutomationTask) -> AutomationTask) {
         val id = taskId.value ?: return

@@ -51,6 +51,8 @@ class BootstrapService(
     private val automationOrchestrator: com.mine.minechat.core.automation.engine.AutomationOrchestrator,
     private val memoryRunner: com.mine.minechat.core.automation.engine.MemoryConsolidationRunner,
     private val timeTriggerEngine: com.mine.minechat.core.automation.trigger.TimeTriggerEngine,
+    private val runtime: com.mine.minechat.core.runtime.AgentRuntime,
+    private val startBackgroundDelivery: () -> Unit,
 ) {
     suspend fun run() = coroutineScope {
         // 维护期（备份/恢复）跳过播种
@@ -70,6 +72,9 @@ class BootstrapService(
                 Builtin.assistants.forEach { assistantRepo.upsert(it) }
             }
             automationOrchestrator.registerRunner(memoryRunner)
+            runtime.awaitReady()
+            startBackgroundDelivery()
+            automationOrchestrator.reconcileDeliveries()
             timeTriggerEngine.start()
             // Rounds 冷启补评（2026-11-09 v2：启动补漏 app_started 退役的替代语义——
             // 攒够 N 轮没来得及跑的，启动即补；旁路不挡冷启链）

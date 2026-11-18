@@ -56,7 +56,9 @@ class SessionInbox(
         runId: String? = null,
         automationTaskId: String? = null,
         context: com.mine.minechat.core.model.RunContext = com.mine.minechat.core.model.RunContext(),
-    ): String = offer(PendingKind.TURN, nextTurn, message, preview, parts, source, runId, automationTaskId, context)
+        useFrozenAutomationConfig: Boolean = false,
+        preparedRequest: TurnRequest.Send? = null,
+    ): String = offer(PendingKind.TURN, nextTurn, message, preview, parts, source, runId, automationTaskId, context, useFrozenAutomationConfig, preparedRequest)
 
     @Synchronized
     private fun offer(
@@ -69,9 +71,11 @@ class SessionInbox(
         runId: String?,
         automationTaskId: String? = null,
         context: com.mine.minechat.core.model.RunContext = com.mine.minechat.core.model.RunContext(),
+        useFrozenAutomationConfig: Boolean = false,
+        preparedRequest: TurnRequest.Send? = null,
     ): String {
         val id = (if (kind == PendingKind.STEER) "s" else "t") + seq.incrementAndGet()
-        target.add(PendingInput(id, kind, preview, message, parts, source, runId, automationTaskId, context))
+        target.add(PendingInput(id, kind, preview, message, parts, source, runId, automationTaskId, context, useFrozenAutomationConfig, preparedRequest))
         publish()
         return id
     }
@@ -110,7 +114,7 @@ class SessionInbox(
     // 升级为立即插话：把一条排队项挪到立即档尾部，下一个步边界生效；false = 不在排队档里。
     @Synchronized
     fun promote(id: String): Boolean {
-        val index = nextTurn.indexOfFirst { it.id == id && it.source == RunSource.USER }
+        val index = nextTurn.indexOfFirst { it.id == id && it.source == RunSource.USER && it.runId == null }
         if (index < 0) return false
         val item = nextTurn.removeAt(index)
         nextStep.add(item.copy(kind = PendingKind.STEER))
@@ -167,7 +171,10 @@ class SessionInbox(
 
     // 撤下并取回一条（修改用：原文 parts 回填输入框）；已被取走 = null。
     @Synchronized
-    fun removeAndGet(id: String): PendingInput? = removeInternal(nextStep, id) ?: removeInternal(nextTurn, id)
+    fun removeAndGet(id: String): PendingInput? {
+        if (pending.value.none { it.id == id && it.source == RunSource.USER && it.runId == null }) return null
+        return removeInternal(nextStep, id) ?: removeInternal(nextTurn, id)
+    }
 
     // 按内核排队号摘一条（cancel 用：busy 时 Send 经内核路由入队的项）。
     @Synchronized
@@ -175,7 +182,7 @@ class SessionInbox(
         removeInternalBy(nextStep, runId) ?: removeInternalBy(nextTurn, runId)
 
     private fun removeInternal(list: MutableList<PendingInput>, id: String): PendingInput? {
-        val index = list.indexOfFirst { it.id == id && it.source == RunSource.USER }
+        val index = list.indexOfFirst { it.id == id && it.source == RunSource.USER && it.runId == null }
         if (index < 0) return null
         val item = list.removeAt(index)
         publish()

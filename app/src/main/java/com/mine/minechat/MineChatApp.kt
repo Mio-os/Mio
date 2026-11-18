@@ -123,7 +123,7 @@ class MineChatApp : Application() {
         appScope.launch {
             val koin = GlobalContext.get()
             koin.get<com.mine.minechat.core.domain.tool.TodoListStore>()
-            koin.get<com.mine.minechat.core.kernel.AgentKernel>()
+            koin.get<com.mine.minechat.core.runtime.AgentRuntime>().awaitReady()
         }
         val sharedHttp = GlobalContext.get().get<OkHttpClient>()
         // 品牌 logo（assets/icons 下 SVG）经 Coil 解码；背景图 URL 经 OkHttp 网络加载

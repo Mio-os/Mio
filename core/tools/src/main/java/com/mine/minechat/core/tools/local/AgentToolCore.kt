@@ -9,7 +9,7 @@ import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.session.SessionTurnService
 import com.mine.minechat.core.domain.tool.AGENT_TOOL_ID
-import com.mine.minechat.core.domain.tool.AgentEventBus
+import com.mine.minechat.core.domain.tool.BackgroundResultSink
 import com.mine.minechat.core.domain.tool.SubagentLiveBus
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.ModelType
@@ -25,7 +25,7 @@ class AgentToolDeps(
     val sessions: SessionRepository,
     val assistants: AssistantRepository,
     // 完成事件总线（父会话注入通知）。
-    val events: AgentEventBus? = null,
+    val events: BackgroundResultSink? = null,
     // 实时增量总线（页面流式 + runningIds = 控制面的运行态真相源）。
     val live: SubagentLiveBus? = null,
     // 任意会话一轮生成（实现住 feature:chat；生产必填，测试可空）。

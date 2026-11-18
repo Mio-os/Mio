@@ -28,7 +28,7 @@ import kotlinx.coroutines.flow.update
 import java.util.UUID
 
 // 会话/消息列表状态管理：切壳与缓存、时间线重载、会话确保与 id 生成；不碰在飞生成态（叠加在宿主），
-// messages 写入的是分页驻留窗口，prompt 侧必须走 chainForPrompt 回补完整链。
+// messages 是供呈现读取的分页驻留窗口。
 internal class ChatSessionManager(
     private val _uiState: MutableStateFlow<ChatUiState>,
     private val selection: ChatSelection,
@@ -41,6 +41,7 @@ internal class ChatSessionManager(
     private val finalMarkdown: com.mine.minechat.feature.chat.message.parts.richtext.FinalMarkdownCache,
     private val richPreheat: RichContentPreheat,
     private val scope: CoroutineScope,
+    private val sendCommands: com.mine.minechat.core.domain.session.SessionSendCommands,
 ) {
     // 会话维度草稿记忆（key = 会话 id；切会话保存旧值/恢复新值，不跨进程持久）；deletedSessions = 已删会话墓碑
     internal val sessionDrafts = mutableMapOf<String, String>()
@@ -56,15 +57,13 @@ internal class ChatSessionManager(
 
     // 新行 id = 纯 UUID v4。
     fun nextId() = UUID.randomUUID().toString()
-    // 无条件新建主会话行并选中（modelId 物化选中值，config 读助手当时值整包冻结）。
     suspend fun createNewSession(assistant: Assistant): ChatSession {
-        val session = ChatSession(
-            id = nextId(), title = "", assistantId = assistant.id,
-            modelId = selection.currentModelId.value.ifBlank { assistant.modelId }.ifBlank { null },
-            config = SessionConfig.of(assistant),
-            sessionType = SessionType.MAIN, depth = 0,
-        )
-        return sessionRepo.createSession(session, selection::applyDraftWorkspace)
+        val draft = selection.draftWorkspace.value
+        val session = sendCommands.create(com.mine.minechat.core.domain.session.NewChat(
+            assistant.id, selection.currentModelId.value, draft,
+        ))
+        selection.draftWorkspace.compareAndSet(draft, null)
+        return session
     }
     // 切换会话：立即切壳（sessionId + 用缓存占位），转场不等 DB 读；再异步读最新消息/版本覆盖。
     suspend fun switchSession(sid: String?, mainChat: Boolean) {
@@ -228,22 +227,6 @@ internal class ChatSessionManager(
         publish(cache)
     }
 
-    // prompt 侧唯一出口：交出去的永远是完整链——分页只改「屏上驻留多少」，绝不改「prompt 看多长历史」
-    // （世界书 AT_DEPTH 注入位依赖 history.size，拿窗口喂 prompt 会把注入点整体挪位）；窗口不完整时重读全链回补。
-    suspend fun chainForPrompt(sessionId: String?, snapshot: List<ChatMessage>, refresh: Boolean = false): List<ChatMessage> {
-        if (sessionId.isNullOrBlank()) return snapshot
-        val cache = cacheBySession[sessionId]
-        if (!refresh && cache != null && !cache.paged) return snapshot
-        return messageRepo.getTimeline(sessionId).messages
-    }
-    // 确保当前有会话；无则按助手默认模型新建（不在这里选中，选中时机在消息落库后）。标题留空，顶部栏回退显示「新聊天」。
-    suspend fun ensureSession(assistant: Assistant): ChatSession {
-        val existingId = selection.selectedSessionId.value
-        if (!existingId.isNullOrBlank()) {
-            sessionRepo.getById(existingId)?.let { return it }
-        }
-        return createNewSession(assistant) // 创建分支与急建共用一份（急建后正常流走首分支直接返回已有行）
-    }
     // 首发收养新会话：立即置 sessionId 并用乐观现场覆盖消息列表 + 种入切换缓存——
     // 防在飞 switchSession(null) 的迟到清屏抹掉乐观气泡，且随后的切壳命中缓存占位、转场零闪变。
     fun adoptSession(sessionId: String, optimistic: List<ChatMessage>) {
@@ -265,7 +248,6 @@ internal class ChatSessionManager(
             )
         }
     }
-    // 用户消息落库已迁 ChatTimelineWriter.appendUser（守 300 行硬门）；播种衔接与分叉树挂链语义随迁。
     private companion object {
         // 驻留快照缓存容量：缓存只为「切壳瞬间有内容可占位」，切回即异步读最新覆盖，8 已远超需求；
         // 当前会话每帧被读 ⇒ LRU 保活永不被驱逐。

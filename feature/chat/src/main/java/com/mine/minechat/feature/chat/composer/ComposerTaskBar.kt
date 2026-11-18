@@ -55,7 +55,7 @@ import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.domain.tool.TodoListStore
-import com.mine.minechat.core.kernel.AgentKernel
+import com.mine.minechat.core.domain.session.AgentPresentation
 import com.mine.minechat.core.model.Goal
 import com.mine.minechat.core.model.TodoStatus
 import com.mine.minechat.feature.chat.ChatViewModel
@@ -77,10 +77,10 @@ private const val sharedAnimationMs = 360
 internal fun ComposerTaskBar(sessionId: String, viewModel: ChatViewModel, canPromote: Boolean) {
     val todos: TodoListStore = koinInject()
     // 目标工具把主会话和子代理目标都按会话 ID 写入应用内核。
-    val kernel: AgentKernel = koinInject()
+    val presentation: AgentPresentation = koinInject()
     key(sessionId) {
-        val pending by remember(viewModel, sessionId) { viewModel.pendingOf(sessionId) }.collectAsStateWithLifecycle()
-        val goal by remember(kernel, sessionId) { kernel.observeGoal(sessionId) }.collectAsStateWithLifecycle()
+        val pending by remember(viewModel, sessionId) { viewModel.pendingOf(sessionId) }.collectAsStateWithLifecycle(initialValue = emptyList())
+        val goal by remember(presentation, sessionId) { presentation.observeGoal(sessionId) }.collectAsStateWithLifecycle()
         val checklist by remember(todos, sessionId) {
             flow {
                 todos.preload(sessionId)

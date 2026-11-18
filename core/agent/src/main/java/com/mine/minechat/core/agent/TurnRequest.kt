@@ -38,7 +38,9 @@ sealed interface TurnRequest {
         val inboxUserId: String? = null,
         val workspaceBindingId: String? = null,
         val automationTaskId: String? = null,
+        val useFrozenAutomationConfig: Boolean = false,
         val receipts: List<PendingInput> = emptyList(),
+        val prepareUser: UserSendPreparation? = null,
         override val context: com.mine.minechat.core.model.RunContext = com.mine.minechat.core.model.RunContext(),
     ) : TurnRequest
 
@@ -64,6 +66,11 @@ sealed interface TurnRequest {
         override val context get() = spec.context
     }
 }
+
+data class UserSendPreparation(
+    val messageId: String,
+    val greeting: com.mine.minechat.core.domain.greeting.GreetingPreview?,
+)
 
 // TurnRequest 的执行管道（宿主装配期注入内核）：内核只排队/串行/取消/记账，生成全在实现里。
 fun interface TurnExecutor {

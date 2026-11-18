@@ -45,7 +45,7 @@ object KernelWire {
     fun encode(envelope: KernelEventEnvelope): WireEnvelope {
         val e = envelope.event
         val payload = when (e) {
-            is KernelEvent.TurnStarted -> obj { put("runId", e.runId.value) }
+            is KernelEvent.TurnStarted -> obj { put("runId", e.runId.value); e.replyId?.let { put("replyId", it) } }
             is KernelEvent.StepStarted -> obj { put("step", e.step) }
             is KernelEvent.TextDelta -> obj { put("text", e.text) }
             is KernelEvent.ThinkingDelta -> obj { put("text", e.text) }
@@ -59,10 +59,11 @@ object KernelWire {
                 put("result", e.result)
             }
             is KernelEvent.TurnFailed -> obj { put("message", e.message) }
-            is KernelEvent.PartsSnapshot -> obj { put("parts", encodeParts(e.parts)) }
+            is KernelEvent.PartsSnapshot -> obj { put("parts", encodeParts(e.parts)); e.replyId?.let { put("replyId", it) } }
             is KernelEvent.LiveStats -> obj {
                 put("usage", KernelWireStatsCodec.encodeUsage(e.usage))
                 put("stats", KernelWireStatsCodec.encodeStats(e.stats))
+                e.replyId?.let { put("replyId", it) }
             }
             is KernelEvent.StepEnded -> obj { put("step", e.step) }
             is KernelEvent.NodeStarted -> obj { put("name", e.name) }
@@ -75,6 +76,7 @@ object KernelWire {
                 put("runId", e.runId.value)
                 put("reason", e.reason)
                 e.messageId?.let { put("messageId", it) }
+                e.replyId?.let { put("replyId", it) }
                 e.usage?.let { put("usage", KernelWireStatsCodec.encodeUsage(it)) }
             }
         }
@@ -111,18 +113,19 @@ object KernelWire {
     fun decode(env: WireEnvelope): KernelEvent? {
         val p = env.payload
         return when (env.type) {
-            KernelEventTypes.TURN_STARTED -> KernelEvent.TurnStarted(env.sessionId, RunId(str(p, "runId")))
+            KernelEventTypes.TURN_STARTED -> KernelEvent.TurnStarted(env.sessionId, RunId(str(p, "runId")), opt(p, "replyId"))
             KernelEventTypes.STEP_STARTED -> KernelEvent.StepStarted(env.sessionId, int(p, "step"))
             KernelEventTypes.TEXT_DELTA -> KernelEvent.TextDelta(env.sessionId, str(p, "text"))
             KernelEventTypes.THINKING_DELTA -> KernelEvent.ThinkingDelta(env.sessionId, str(p, "text"))
             KernelEventTypes.TOOL_CALL_STARTED -> KernelEvent.ToolCallStarted(env.sessionId, str(p, "name"), str(p, "arguments"))
             KernelEventTypes.TOOL_CALL_RESULT -> KernelEvent.ToolCallResult(env.sessionId, str(p, "name"), bool(p, "isError") ?: false, str(p, "result"))
             KernelEventTypes.TURN_FAILED -> KernelEvent.TurnFailed(env.sessionId, str(p, "message"))
-            KernelEventTypes.PARTS_SNAPSHOT -> KernelEvent.PartsSnapshot(env.sessionId, decodeParts(p["parts"]))
+            KernelEventTypes.PARTS_SNAPSHOT -> KernelEvent.PartsSnapshot(env.sessionId, decodeParts(p["parts"]), opt(p, "replyId"))
             KernelEventTypes.LIVE_STATS -> KernelEvent.LiveStats(
                 env.sessionId,
                 KernelWireStatsCodec.decodeUsage(p["usage"]) ?: com.mine.minechat.core.model.TokenUsage(),
                 KernelWireStatsCodec.decodeStats(p["stats"]) ?: com.mine.minechat.core.model.GenerationStats(),
+                opt(p, "replyId"),
             )
             KernelEventTypes.STEP_ENDED -> KernelEvent.StepEnded(env.sessionId, int(p, "step"))
             KernelEventTypes.NODE_STARTED -> KernelEvent.NodeStarted(env.sessionId, str(p, "name"))
@@ -134,6 +137,7 @@ object KernelWire {
                 str(p, "reason"),
                 opt(p, "messageId"),
                 KernelWireStatsCodec.decodeUsage(p["usage"]),
+                opt(p, "replyId"),
             )
             else -> null
         }

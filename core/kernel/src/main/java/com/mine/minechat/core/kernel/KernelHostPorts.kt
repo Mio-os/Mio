@@ -28,8 +28,7 @@ internal class KernelHostPorts(
 
     // 删除组合动作：取消在飞 → 内核清场 → 宿主删行（顺序即契约）。
     suspend fun deleteSession(sessionId: String) {
-        cancelAndForget(sessionId)
-        deleteSessionFn?.invoke(sessionId)
+        deleteSessionFn?.invoke(sessionId) ?: cancelAndForget(sessionId)
     }
 
     suspend fun listAssistants(): List<Assistant> = listAssistantsFn?.invoke() ?: emptyList()

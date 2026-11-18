@@ -4,7 +4,7 @@ package com.mine.minechat.core.kernel
 sealed class KernelEvent {
     abstract val sessionId: String
 
-    data class TurnStarted(override val sessionId: String, val runId: RunId) : KernelEvent()
+    data class TurnStarted(override val sessionId: String, val runId: RunId, val replyId: String? = null) : KernelEvent()
 
     data class StepStarted(override val sessionId: String, val step: Int) : KernelEvent()
     data class TextDelta(override val sessionId: String, val text: String) : KernelEvent()
@@ -14,9 +14,9 @@ sealed class KernelEvent {
     // 失败也是内核事实：从事件流出去，消费者自主决定怎么展示。
     data class TurnFailed(override val sessionId: String, val message: String) : KernelEvent()
     // 完整 parts 快照（投影层据此渲染流式内容）。
-    data class PartsSnapshot(override val sessionId: String, val parts: List<com.mine.minechat.core.model.ChatMessagePart>) : KernelEvent()
+    data class PartsSnapshot(override val sessionId: String, val parts: List<com.mine.minechat.core.model.ChatMessagePart>, val replyId: String? = null) : KernelEvent()
     // 流式期实时统计快照（表盘实时跳动）：usage 含当前轮输出估算，stats 模型用时含在飞轮活体段。
-    data class LiveStats(override val sessionId: String, val usage: com.mine.minechat.core.model.TokenUsage, val stats: com.mine.minechat.core.model.GenerationStats) : KernelEvent()
+    data class LiveStats(override val sessionId: String, val usage: com.mine.minechat.core.model.TokenUsage, val stats: com.mine.minechat.core.model.GenerationStats, val replyId: String? = null) : KernelEvent()
     data class StepEnded(override val sessionId: String, val step: Int) : KernelEvent()
     // 流程节点开始/收口（进度投影消费）。
     data class NodeStarted(override val sessionId: String, val name: String) : KernelEvent()
@@ -31,6 +31,7 @@ sealed class KernelEvent {
         val reason: String,
         val messageId: String?,
         val usage: com.mine.minechat.core.model.TokenUsage? = null,
+        val replyId: String? = null,
     ) : KernelEvent()
 }
 

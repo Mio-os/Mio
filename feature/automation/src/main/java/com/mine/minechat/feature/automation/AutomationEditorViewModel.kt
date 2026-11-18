@@ -6,6 +6,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mine.minechat.core.domain.automation.AutomationDraftError
+import com.mine.minechat.core.domain.automation.createFromDraft
+import com.mine.minechat.core.domain.automation.draftError
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AutomationCreateResult
 import com.mine.minechat.core.domain.repository.AutomationRepository
@@ -19,8 +22,6 @@ import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.AutomationTarget
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.chatSelectable
-import com.mine.minechat.core.model.isSupportedSetup
-import java.util.UUID
 import kotlin.reflect.KProperty1
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -104,13 +105,14 @@ class AutomationEditorViewModel(
         if (saving) return
         val built = buildTriggers(draftTriggers)
         val task = draft.copy(title = draftName.trim(), triggers = built.triggers)
+        val invalid = task.draftError()
         val error = when {
-            task.title.isEmpty() -> R.string.automation_field_required
+            invalid == AutomationDraftError.TITLE_REQUIRED -> R.string.automation_field_required
             !draftExecutionSelected -> R.string.automation_error_no_execution
             built.invalid -> R.string.automation_field_invalid
-            task.triggers.isEmpty() -> R.string.automation_error_no_trigger
-            !task.isSupportedSetup() -> R.string.automation_execution_incompatible
-            task.anchorType != "GLOBAL" && task.anchorId.isBlank() -> R.string.automation_error_anchor
+            invalid == AutomationDraftError.TRIGGER_REQUIRED -> R.string.automation_error_no_trigger
+            invalid == AutomationDraftError.EXECUTION_INCOMPATIBLE -> R.string.automation_execution_incompatible
+            invalid == AutomationDraftError.SCOPE_REQUIRED -> R.string.automation_error_anchor
             else -> null
         }
         onError(error)
@@ -120,9 +122,7 @@ class AutomationEditorViewModel(
         saving = true
         viewModelScope.launch {
             try {
-                val now = System.currentTimeMillis()
-                val created = task.copy(id = "task-${UUID.randomUUID()}", createdAt = now, updatedAt = now)
-                when (repo.createWithBindings(created, created.bindingOverrides, expectedAssistant)) {
+                when (repo.createFromDraft(task, expectedAssistant)) {
                     AutomationCreateResult.CREATED -> onSaved()
                     AutomationCreateResult.PRESET_REQUIRED -> onError(R.string.automation_preset_required)
                     AutomationCreateResult.MISSING_SESSION -> onError(R.string.automation_scope_reselect_session)
