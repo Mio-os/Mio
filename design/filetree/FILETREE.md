@@ -421,6 +421,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── message/RetryLabelTest.kt · 重试态文案单测（2 例，2026-11-12）：次数与原因都在场（「正在重试 2/3 · 429 请求过频」）/ 首次重试同样显次数——用户投诉「转圈看不到在重试」的可见性契约
 │   │   │       ├── message/MessageModelIndexTest.kt · 消息头按条取模型单测 5 例（2026-11-14，用户报「切模型把历史气泡全改成当前模型」）：按自身 modelId 取到当时模型 / 未命中与空 id 返回 null 交调用方回落 / 切模型不改写历史身份（m1 恒 Kimi、m2 恒 Grok）/ **在飞气泡带本轮模型身份**（含基底已含 replyId 的原位替换路径）/ 无模型的在飞气泡不伪造身份
 │   │   │       ├── message/MessageInteractionStateTest.kt · 验证渲染项选区互斥与过期所有者回收。
+│   │   │       ├── message/MessageSelectionBoundaryTest.kt · JVM 验证官方容器跨文本选取、聊天正文跨段及恢复读位时的选区边界。
 │   │   │       ├── message/MessageTextSelectionTest.kt · 验证选中复制、软换行和 CRLF 分隔符。
 │   │   │       ├── message/BackgroundBubbleResumeTest.kt · 逐帧验证后台累积、持续收集、完成交接及恢复读位。
 │   │   │       ├── message/StreamBlockEntryLayoutTest.kt · 逐帧验证贴底时流程转正文、多块同时落位及等待指示独立退出。
