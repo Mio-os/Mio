@@ -15,9 +15,6 @@ import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.session.AgentConfigResolver
 import com.mine.minechat.core.model.AgentConfigBaseline
-import com.mine.minechat.core.model.AgentConfigOverrides
-import com.mine.minechat.core.model.AgentConfigScope
-import com.mine.minechat.core.model.AgentConfigSource
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.AutomationTarget
 import com.mine.minechat.core.model.SessionConfig
@@ -25,11 +22,15 @@ import com.mine.minechat.core.model.chatSelectable
 import com.mine.minechat.core.model.isSupportedSetup
 import java.util.UUID
 import kotlin.reflect.KProperty1
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class AutomationEditorViewModel(
     private val repo: AutomationRepository,
     assistantRepo: AssistantRepository,
@@ -37,9 +38,8 @@ class AutomationEditorViewModel(
     presetRepo: PresetRepository,
     private val sessions: SessionRepository,
 ) : ViewModel() {
-    private val globalSource = AgentConfigSource(AgentConfigScope.GLOBAL)
-    private var bases by mutableStateOf(emptyMap<AgentConfigSource, AgentConfigBaseline>())
-    private var overrides by mutableStateOf(AgentConfigOverrides())
+    private val selectedScope = MutableStateFlow("" to "")
+    private var scopeBase by mutableStateOf<Pair<Pair<String, String>, AgentConfigBaseline?>?>(null)
     private var draftInitialized = false
     private var sessionAssistantId: String? = null
 
@@ -51,8 +51,8 @@ class AutomationEditorViewModel(
         private set
 
     internal val bindingConfig by derivedStateOf {
-        (bases[draft.configBase] ?: bases[globalSource])?.let { base ->
-            AgentConfigResolver.automation(base, draft.id, overrides)
+        scopeBase?.takeIf { it.first == (draft.anchorType to draft.anchorId) }?.let { (_, base) ->
+            AgentConfigResolver.automation(base ?: AgentConfigResolver.builtin, draft.id, draft.bindingOverrides)
         }
     }
 
@@ -63,35 +63,41 @@ class AutomationEditorViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), assistantRepo.assistantsSnapshot())
 
     init {
-        viewModelScope.launch { repo.observeConfigBases().collect { bases = it } }
+        viewModelScope.launch {
+            selectedScope
+                .flatMapLatest { scope -> repo.observeConfigBase(scope.first, scope.second).map { scope to it } }
+                .collect { scopeBase = it }
+        }
     }
 
     internal fun initializeDraft(anchorSessionId: String?) {
         if (draftInitialized) return
         draftInitialized = true
-        if (anchorSessionId != null) draft = draft.copy(anchorType = "SESSION", anchorId = anchorSessionId)
+        if (anchorSessionId != null) setDraftScope("SESSION", anchorSessionId)
     }
 
     internal fun observeSession(id: String) = sessions.observeById(id)
 
     internal fun setScope(target: AutomationTarget): AutomationScopeResult {
         sessionAssistantId = (target as? AutomationTarget.Session)?.assistantId
-        draft = draft.copy(anchorType = target.anchorType, anchorId = target.anchorId)
+        setDraftScope(target.anchorType, target.anchorId)
         return AutomationScopeResult.APPLIED
     }
 
-    internal fun setConfigBase(assistantId: String) {
-        val source = if (assistantId.isBlank()) globalSource else AgentConfigSource(AgentConfigScope.ASSISTANT, assistantId)
-        draft = draft.copy(configBase = source)
+    private fun setDraftScope(type: String, id: String) {
+        draft = draft.copy(anchorType = type, anchorId = id)
+        selectedScope.value = type to id
     }
 
     internal fun writeBinding(field: KProperty1<SessionConfig, *>, transform: ((SessionConfig) -> SessionConfig)? = null) {
-        val values = bindingConfig?.values ?: return
-        overrides = AgentConfigResolver.patchField(overrides, field.name, transform?.invoke(values))
+        val values = transform?.invoke(AgentConfigResolver.explicitAutomationValues(draft.bindingOverrides))
+        draft = draft.copy(bindingOverrides = AgentConfigResolver.patchField(draft.bindingOverrides, field.name, values))
     }
 
-    internal fun toggleDraftTool(group: String, enabled: Boolean) = writeBinding(SessionConfig::localTools) {
-        it.copy(localTools = if (enabled) (it.localTools + group).distinct() else it.localTools - group)
+    internal fun toggleDraftTool(group: String, enabled: Boolean) {
+        val active = bindingConfig?.values?.localTools ?: return
+        val groups = if (enabled) (active + group).distinct() else active - group
+        writeBinding(SessionConfig::localTools) { it.copy(localTools = groups) }
     }
 
     internal fun saveDraft(onError: (Int?) -> Unit, onSaved: () -> Unit) {
@@ -110,14 +116,13 @@ class AutomationEditorViewModel(
         onError(error)
         if (error != null) return
 
-        val bindings = overrides
         val expectedAssistant = sessionAssistantId
         saving = true
         viewModelScope.launch {
             try {
                 val now = System.currentTimeMillis()
                 val created = task.copy(id = "task-${UUID.randomUUID()}", createdAt = now, updatedAt = now)
-                when (repo.createWithBindings(created, bindings, expectedAssistant)) {
+                when (repo.createWithBindings(created, created.bindingOverrides, expectedAssistant)) {
                     AutomationCreateResult.CREATED -> onSaved()
                     AutomationCreateResult.PRESET_REQUIRED -> onError(R.string.automation_preset_required)
                     AutomationCreateResult.MISSING_SESSION -> onError(R.string.automation_scope_reselect_session)

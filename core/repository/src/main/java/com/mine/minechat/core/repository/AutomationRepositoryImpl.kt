@@ -7,8 +7,7 @@ import com.mine.minechat.core.database.dao.SessionDao
 import com.mine.minechat.core.database.entity.AgentConfigEntity
 import com.mine.minechat.core.database.entity.AutomationRoundCursorEntity
 import com.mine.minechat.core.model.AgentConfigOverrides
-import com.mine.minechat.core.model.AgentConfigScope
-import com.mine.minechat.core.model.AgentConfigSource
+import com.mine.minechat.core.model.AgentConfigBaseline
 import com.mine.minechat.core.model.ConfigScope
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.SessionType
@@ -21,6 +20,7 @@ import com.mine.minechat.core.database.entity.AutomationTaskEntity
 import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.domain.repository.AutomationCreateResult
 import com.mine.minechat.core.domain.repository.AutomationScopeResult
+import com.mine.minechat.core.domain.session.AgentConfigResolver
 import com.mine.minechat.core.model.AutomationKind
 import com.mine.minechat.core.model.isSupportedSetup
 import com.mine.minechat.core.model.AutomationAction
@@ -43,35 +43,25 @@ class AutomationRepositoryImpl(
 ) : AutomationRepository {
 
     private val json = Json { ignoreUnknownKeys = true }
+    private val bases = AutomationConfigBases(configs)
     override val tasks: Flow<List<AutomationTask>> = combine(
         taskDao.observeAll(),
         configs.observeByScope(ConfigScope.AUTOMATION.name),
-        configs.observeByScope(ConfigScope.ASSISTANT.name),
-        configs.observe(ConfigScope.GLOBAL.name, ""),
+        bases.observed,
         presets.observeAll(),
-    ) { rows, taskConfigs, assistantConfigs, global, presetRows ->
+    ) { rows, taskConfigs, defaults, presetRows ->
         val taskById = taskConfigs.associateBy { it.ownerId }
-        val assistants = assistantConfigs.associateBy { it.ownerId }
         val available = presetRows.mapTo(hashSetOf()) { it.id }
-        val base = global.globalConfig()
         rows.filter { it.kind != AutomationKind.SYSTEM.name || it.id == com.mine.minechat.core.model.MEMORY_CONSOLIDATION_TASK_ID }
             .map { row ->
-                val defaults = assistants[row.configBaseOwnerId]?.resolve(base) ?: base
-                val config = taskById[row.id]?.resolve(defaults) ?: defaults
-                row.toDomain(config, config.values.presetId in available)
+                val overrides = taskById[row.id].automationOverrides()
+                row.toDomain(defaults.get(row.anchorType, row.anchorId), overrides, overrides.presetId() in available)
             }
     }
 
     override suspend fun getById(id: String): AutomationTask? = tx.run { readTask(id) }
 
-    override fun observeConfigBases() = combine(
-        configs.observe(ConfigScope.GLOBAL.name, ""),
-        configs.observeByScope(ConfigScope.ASSISTANT.name),
-    ) { global, assistants ->
-        val base = global.globalConfig()
-        assistants.associate { AgentConfigSource(AgentConfigScope.ASSISTANT, it.ownerId) to it.resolve(base) } +
-            (AgentConfigSource(AgentConfigScope.GLOBAL) to base)
-    }
+    override fun observeConfigBase(anchorType: String, anchorId: String) = bases.observe(anchorType, anchorId)
 
     override suspend fun createWithBindings(
         task: AutomationTask,
@@ -81,13 +71,15 @@ class AutomationRepositoryImpl(
         if (task.anchorType == "SESSION" && !matchesSession(task.anchorId, sessionAssistantId)) {
             return@run AutomationCreateResult.MISSING_SESSION
         }
-        val row = configRow(ConfigScope.AUTOMATION, task.id).withOverrides(overrides, task.updatedAt)
-        val presetId = row.resolve(baseConfig(task.configBase)).values.presetId
-        if (presetId.isBlank() || presets.getById(presetId) == null) {
+        val normalized = AgentConfigResolver.normalizeAutomationBindings(overrides)
+        val presetId = normalized.presetId()
+        if (presetId != null && presets.getById(presetId) == null) {
             return@run AutomationCreateResult.PRESET_REQUIRED
         }
         taskDao.upsert(task.toEntity())
-        if (overrides.fields.isNotEmpty()) configs.upsert(row)
+        if (normalized.fields.isNotEmpty()) {
+            configs.upsert(configRow(ConfigScope.AUTOMATION, task.id).withOverrides(normalized, task.updatedAt))
+        }
         AutomationCreateResult.CREATED
     }
 
@@ -111,50 +103,40 @@ class AutomationRepositoryImpl(
         return assistantId == null || (session.assistantId == assistantId && session.sessionType == SessionType.MAIN.name)
     }
 
-    private suspend fun readTask(id: String): AutomationTask? {
-        val row = taskDao.getById(id) ?: return null
-        val defaults = baseConfig(AgentConfigSource(AgentConfigScope.valueOf(row.configBaseScope), row.configBaseOwnerId))
-        val config = configs.get(ConfigScope.AUTOMATION.name, id)?.resolve(defaults) ?: defaults
-        return row.toDomain(config, config.values.presetId.isNotBlank() && presets.getById(config.values.presetId) != null)
-    }
+    private suspend fun readTask(id: String): AutomationTask? = taskDao.getById(id)?.read()
 
-    private suspend fun baseConfig(source: AgentConfigSource) = when (source.scope) {
-        AgentConfigScope.ASSISTANT -> configs.assistantBaseline(source.ownerId)
-        AgentConfigScope.GLOBAL -> configs.get(ConfigScope.GLOBAL.name, "").globalConfig()
-        else -> error("自动化配置来源须为全局或助手")
+    private suspend fun AutomationTaskEntity.read(): AutomationTask {
+        val overrides = configs.get(ConfigScope.AUTOMATION.name, id).automationOverrides()
+        return toDomain(bases.read(anchorType, anchorId), overrides,
+            overrides.presetId()?.let { presets.getById(it) != null } ?: false)
     }
 
     override suspend fun upsert(task: AutomationTask) = tx.run {
-        val existing = readTask(task.id)
-        val row = configs.get(ConfigScope.AUTOMATION.name, task.id) ?: configRow(ConfigScope.AUTOMATION, task.id)
-        val base = baseConfig(task.configBase)
-        val current = if (existing == null) SessionConfig() else row.resolve(base).values
-        val requested = if (existing != null && existing.configBase != task.configBase) current.copy(
-            chatModelId = if (task.modelId == existing.modelId) current.chatModelId else task.modelId,
-            presetId = if (task.presetId == existing.presetId) current.presetId else task.presetId,
-            localTools = if (task.toolGroups == existing.toolGroups) current.localTools else task.toolGroups,
-        ) else current.copy(chatModelId = task.modelId, presetId = task.presetId, localTools = task.toolGroups)
-        val patched = row.patch(current, requested)
-        taskDao.upsert(task.toEntity())
-        if (patched != row) configs.upsert(patched)
+        val stored = taskDao.getById(task.id)
+        writeTask(task, stored?.read(), stored)
     }
 
-    override suspend fun setConfigBase(id: String, source: AgentConfigSource) = tx.run {
-        require(source.scope == AgentConfigScope.GLOBAL || source.scope == AgentConfigScope.ASSISTANT)
-        val task = taskDao.getById(id) ?: return@run
-        if (task.configBaseScope != source.scope.name || task.configBaseOwnerId != source.ownerId) {
-            taskDao.upsert(task.copy(configBaseScope = source.scope.name, configBaseOwnerId = source.ownerId,
-                updatedAt = maxOf(System.currentTimeMillis(), task.updatedAt + 1)))
-        }
+    override suspend fun updateTask(id: String, change: (AutomationTask) -> AutomationTask) = tx.run {
+        val stored = taskDao.getById(id) ?: return@run
+        val current = stored.read()
+        val next = change(current)
+        if (next != current) writeTask(next.copy(updatedAt = maxOf(System.currentTimeMillis(), current.updatedAt + 1)), current, stored)
+    }
+
+    private suspend fun writeTask(task: AutomationTask, current: AutomationTask?, stored: AutomationTaskEntity?) {
+        val row = configs.get(ConfigScope.AUTOMATION.name, task.id) ?: configRow(ConfigScope.AUTOMATION, task.id)
+        val base = current?.resolvedConfig?.values ?: SessionConfig()
+        val patched = row.patch(base, base.copy(chatModelId = task.modelId, presetId = task.presetId, localTools = task.toolGroups))
+        taskDao.upsert(task.toEntity(stored))
+        if (patched != row) configs.upsert(patched)
     }
 
     override suspend fun updateBinding(
         id: String, field: kotlin.reflect.KProperty1<SessionConfig, *>, transform: ((SessionConfig) -> SessionConfig)?,
     ) = tx.run {
         val task = taskDao.getById(id) ?: return@run
-        val source = AgentConfigSource(AgentConfigScope.valueOf(task.configBaseScope), task.configBaseOwnerId)
         val row = configs.get(ConfigScope.AUTOMATION.name, id) ?: configRow(ConfigScope.AUTOMATION, id)
-        val value = transform?.invoke(row.resolve(baseConfig(source)).values)
+        val value = transform?.invoke(AgentConfigResolver.explicitAutomationValues(row.automationOverrides()))
         val next = row.patchField(field.name, value)
         if (next != row) {
             configs.upsert(next)
@@ -170,7 +152,9 @@ class AutomationRepositoryImpl(
     ): Boolean = tx.run {
         require(threshold > 0)
         val current = readTask(task.id) ?: return@run false
-        if (!current.enabled || current.updatedAt != task.updatedAt || sessions.getById(sessionId) == null) return@run false
+        if (!current.enabled || !current.isSupportedSetup() || current.updatedAt != task.updatedAt ||
+            sessions.getById(sessionId) == null
+        ) return@run false
         val cursor = cursors.lastClaimed(task.id, sessionId)
         val pending = turns.distinct().sorted().filter { it >= current.createdAt && (cursor == null || it > cursor) }
         val consumed = pending.size / threshold * threshold
@@ -180,7 +164,7 @@ class AutomationRepositoryImpl(
     }
 
     override suspend fun advanceSchedule(task: AutomationTask, nextFireAt: Long?, firedAt: Long?): Boolean = tx.run {
-        if (readTask(task.id)?.enabled != true) return@run false
+        if (readTask(task.id)?.let { it.enabled && it.isSupportedSetup() } != true) return@run false
         taskDao.advanceSchedule(task.id, task.updatedAt, task.nextFireAt, nextFireAt, firedAt) == 1
     }
 
@@ -214,14 +198,19 @@ class AutomationRepositoryImpl(
 
     // ---- entity ↔ domain ----
 
-    private fun AutomationTaskEntity.toDomain(resolved: com.mine.minechat.core.model.AgentConfigBaseline, validPreset: Boolean): AutomationTask {
+    private fun AutomationTaskEntity.toDomain(
+        base: AgentConfigBaseline?,
+        overrides: AgentConfigOverrides,
+        validPreset: Boolean,
+    ): AutomationTask {
+        val resolved = AgentConfigResolver.automation(base ?: AgentConfigResolver.builtin, id, overrides)
         val config = resolved.values
         val settings = TaskSettings.decode(json, id, triggersJson)
-        val task = AutomationTask(
+        return AutomationTask(
         id = id,
         title = title,
         kind = AutomationKind.valueOf(kind),
-        enabled = enabled && validPreset,
+        enabled = enabled,
         triggers = settings.triggers,
         anchorType = anchorType,
         anchorId = anchorId,
@@ -237,17 +226,17 @@ class AutomationRepositoryImpl(
         lastRunAt = lastRunAt,
         runCount = runCount,
         consecutiveMisses = consecutiveMisses,
-        action = settings.action.takeIf { kind == AutomationKind.SYSTEM.name } ?: AutomationAction.PROMPT,
+        action = settings.action.takeIf { it.usesSchedule || kind == AutomationKind.SYSTEM.name } ?: AutomationAction.PROMPT,
         position = settings.position,
         returnResult = settings.returnResult,
-        presetBindingRequired = !validPreset,
-        configBase = AgentConfigSource(AgentConfigScope.valueOf(configBaseScope), configBaseOwnerId),
+        presetBindingRequired = overrides.presetId() != null && !validPreset,
+        bindingOverrides = overrides,
         resolvedConfig = resolved,
+        scopeAvailable = base != null,
         )
-        return task.copy(enabled = task.enabled && task.isSupportedSetup())
     }
 
-    private fun AutomationTask.toEntity() = AutomationTaskEntity(
+    private fun AutomationTask.toEntity(stored: AutomationTaskEntity? = null) = AutomationTaskEntity(
         id = id,
         title = title,
         kind = kind.name,
@@ -256,8 +245,8 @@ class AutomationRepositoryImpl(
         anchorType = anchorType,
         anchorId = anchorId,
         execution = execution.name,
-        configBaseScope = configBase.scope.name,
-        configBaseOwnerId = configBase.ownerId,
+        configBaseScope = stored?.configBaseScope ?: "GLOBAL",
+        configBaseOwnerId = stored?.configBaseOwnerId.orEmpty(),
         recurring = recurring,
         maxRuns = maxRuns,
         createdAt = createdAt,

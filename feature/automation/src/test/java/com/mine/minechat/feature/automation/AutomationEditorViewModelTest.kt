@@ -4,8 +4,6 @@ import com.mine.minechat.core.domain.repository.AutomationCreateResult
 import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.domain.session.AgentConfigResolver
 import com.mine.minechat.core.model.AgentConfigOverrides
-import com.mine.minechat.core.model.AgentConfigScope
-import com.mine.minechat.core.model.AgentConfigSource
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.AutomationTarget
 import com.mine.minechat.core.model.AutomationTrigger
@@ -18,7 +16,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -38,22 +36,24 @@ class AutomationEditorViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     @Test
-    fun `草稿随来源切换并保留明确覆盖 取消覆盖恢复继承`() = runTest(dispatcher) {
+    fun `草稿随范围切换并保留明确覆盖 重置覆盖恢复继承`() = runTest(dispatcher) {
         val repo = DraftRepo()
         val vm = editor(repo)
         vm.initializeDraft(anchorSessionId = null)
         assertEquals("", vm.draftName)
         assertEquals("", vm.draft.anchorType)
         assertFalse(vm.draftExecutionSelected)
+        vm.setScope(AutomationTarget.All)
         advanceUntilIdle()
         assertEquals("global-preset", vm.bindingConfig?.values?.presetId)
 
-        vm.writeBinding(SessionConfig::worldBookGroupIds) { it.copy(worldBookGroupIds = emptyList()) }
-        vm.writeBinding(SessionConfig::workenvId) { it.copy(workenvId = "") }
-        vm.setConfigBase("assistant")
+        vm.writeBinding(SessionConfig::worldBookGroupIds) { it.copy(worldBookGroupIds = listOf("chosen-book")) }
+        vm.writeBinding(SessionConfig::workenvId) { it.copy(workenvId = "chosen-workspace") }
+        vm.setScope(AutomationTarget.Assistant("assistant"))
+        advanceUntilIdle()
         assertEquals("assistant-preset", vm.bindingConfig?.values?.presetId)
-        assertEquals(emptyList<String>(), vm.bindingConfig?.values?.worldBookGroupIds)
-        assertEquals("", vm.bindingConfig?.values?.workenvId)
+        assertEquals(listOf("chosen-book"), vm.bindingConfig?.values?.worldBookGroupIds)
+        assertEquals("chosen-workspace", vm.bindingConfig?.values?.workenvId)
         vm.writeBinding(SessionConfig::worldBookGroupIds)
         assertEquals(listOf("assistant-book"), vm.bindingConfig?.values?.worldBookGroupIds)
         assertTrue(repo.writes.isEmpty(), "保存表单前只改草稿")
@@ -62,9 +62,9 @@ class AutomationEditorViewModelTest {
         vm.saveDraft({ assertNull(it) }, {})
         advanceUntilIdle()
         val (task, bindings) = repo.writes.single()
-        assertEquals(AssistantSource, task.configBase)
-        assertEquals("GLOBAL", task.anchorType)
-        assertEquals(mapOf(SessionConfig::workenvId.name to JsonNull), bindings.fields)
+        assertEquals("ASSISTANT", task.anchorType)
+        assertEquals("assistant", task.anchorId)
+        assertEquals(mapOf(SessionConfig::workenvId.name to JsonPrimitive("chosen-workspace")), bindings.fields)
     }
 
     @Test
@@ -93,7 +93,7 @@ class AutomationEditorViewModelTest {
     }
 
     @Test
-    fun `生效预设失效时停留在草稿`() = runTest(dispatcher) {
+    fun `显式预设失效时停留在草稿`() = runTest(dispatcher) {
         val repo = DraftRepo(AutomationCreateResult.PRESET_REQUIRED)
         val vm = editor(repo)
         vm.initializeDraft(anchorSessionId = null)
@@ -112,7 +112,6 @@ class AutomationEditorViewModelTest {
         val vm = editor(repo)
         vm.initializeDraft(anchorSessionId = null)
         fillDraft(vm)
-        vm.setConfigBase("assistant")
         vm.setScope(AutomationTarget.Session("s2", "target-assistant"))
         assertTrue(repo.writes.isEmpty())
 
@@ -122,7 +121,6 @@ class AutomationEditorViewModelTest {
         val task = repo.writes.single().first
         assertEquals("SESSION", task.anchorType)
         assertEquals("s2", task.anchorId)
-        assertEquals(AssistantSource, task.configBase)
     }
 
     private fun editor(repo: AutomationRepository) =
@@ -132,7 +130,7 @@ class AutomationEditorViewModelTest {
         vm.draftName = " 每轮总结 "
         vm.draftExecutionSelected = true
         vm.draftTriggers = formStateOf(listOf(AutomationTrigger.Rounds(2)))
-        if (vm.draft.anchorType.isBlank()) vm.draft = vm.draft.copy(anchorType = "GLOBAL")
+        if (vm.draft.anchorType.isBlank()) vm.setScope(AutomationTarget.All)
     }
 
     private class DraftRepo(
@@ -141,14 +139,15 @@ class AutomationEditorViewModelTest {
         val writes = mutableListOf<Pair<AutomationTask, AgentConfigOverrides>>()
         var expectedAssistant: String? = null
 
-        override fun observeConfigBases() = flowOf(
-            mapOf(
-                GlobalSource to Global,
-                AssistantSource to Global.copy(values = Global.values.copy(
+        override fun observeConfigBase(anchorType: String, anchorId: String) = flowOf(
+            when (anchorType) {
+                "GLOBAL", "SESSION" -> Global
+                "ASSISTANT" -> Global.copy(values = Global.values.copy(
                     presetId = "assistant-preset",
                     worldBookGroupIds = listOf("assistant-book"),
-                )),
-            ),
+                ))
+                else -> null
+            },
         )
 
         override suspend fun createWithBindings(
@@ -161,8 +160,6 @@ class AutomationEditorViewModelTest {
     }
 
     private companion object {
-        val GlobalSource = AgentConfigSource(AgentConfigScope.GLOBAL)
-        val AssistantSource = AgentConfigSource(AgentConfigScope.ASSISTANT, "assistant")
         val Global = AgentConfigResolver.builtin.copy(values = SessionConfig(
             presetId = "global-preset",
             worldBookGroupIds = listOf("global-book"),

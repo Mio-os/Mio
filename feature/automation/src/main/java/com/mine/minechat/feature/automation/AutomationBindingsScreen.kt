@@ -13,10 +13,8 @@ import com.mine.minechat.core.designsystem.component.ConfigurationBinding
 import com.mine.minechat.core.designsystem.component.OptionPickerItem
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.model.AgentConfigBaseline
+import com.mine.minechat.core.domain.session.AgentConfigResolver
 import com.mine.minechat.core.model.AutomationTask
-import com.mine.minechat.core.model.AgentConfigScope
-import com.mine.minechat.core.model.AgentConfigSource
 import com.mine.minechat.core.model.toggleGroupBinding
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.automation.component.BindingField
@@ -29,7 +27,7 @@ fun AutomationBindingsScreen(taskId: String, onBack: () -> Unit, viewModel: Auto
     val stateFlow = remember(taskId, viewModel) { viewModel.state(taskId) }
     val state by stateFlow.collectAsStateWithLifecycle(initialValue = AutomationBindingsUiState())
     AutomationBindingsContent(
-        state, onBack, onSource = { viewModel.setSource(taskId, it) },
+        state, onBack,
         onWrite = { field, transform -> viewModel.write(taskId, field, transform) },
     )
 }
@@ -46,75 +44,43 @@ fun AutomationDraftBindingsScreen(
         return
     }
     val stateFlow = remember(editor, viewModel) {
-        viewModel.state(snapshotFlow { editor.draft.copy(resolvedConfig = editor.bindingConfig) })
+        viewModel.state(snapshotFlow { editor.draft })
     }
     val state by stateFlow.collectAsStateWithLifecycle(initialValue = AutomationBindingsUiState())
-    AutomationBindingsContent(state, onBack, editor::setConfigBase, editor::writeBinding)
+    AutomationBindingsContent(state, onBack, editor::writeBinding)
 }
 
 @Composable
 private fun AutomationBindingsContent(
     state: AutomationBindingsUiState,
     onBack: () -> Unit,
-    onSource: (String) -> Unit,
     onWrite: (KProperty1<SessionConfig, *>, ((SessionConfig) -> SessionConfig)?) -> Unit,
 ) {
     SettingsPage(title = stringResource(R.string.automation_bindings), onBack = onBack) {
         val task = state.task
-        val config = task?.resolvedConfig
-        if (config != null) TaskBindingRows(state, task, config, onSource, onWrite)
+        if (task != null) {
+            val untitled = stringResource(R.string.automation_anchor_untitled)
+            val values = AgentConfigResolver.explicitAutomationValues(task.bindingOverrides)
+            BindingRows(taskBindingFields(state, values, untitled, onWrite),
+                inherited = automationInheritanceLabel(task.anchorType), onReset = { onWrite(it, null) })
+        }
     }
-}
-
-@Composable
-private fun TaskBindingRows(
-    state: AutomationBindingsUiState,
-    task: AutomationTask,
-    config: AgentConfigBaseline,
-    onSource: (String) -> Unit,
-    onWrite: (KProperty1<SessionConfig, *>, ((SessionConfig) -> SessionConfig)?) -> Unit,
-) {
-    val global = stringResource(R.string.automation_binding_global_source)
-    val none = stringResource(R.string.automation_none_selected)
-    val untitled = stringResource(R.string.automation_anchor_untitled)
-    val taskLabel = stringResource(R.string.automation_binding_task_source)
-    val defaultLabel = stringResource(R.string.automation_binding_builtin_source)
-    fun label(source: AgentConfigSource?) = when (source?.scope) {
-        AgentConfigScope.AUTOMATION -> taskLabel
-        AgentConfigScope.ASSISTANT -> state.assistants.firstOrNull { it.id == source.ownerId }?.name ?: source.ownerId
-        AgentConfigScope.GLOBAL -> global
-        else -> defaultLabel
-    }
-    val source = BindingField(
-        title = stringResource(R.string.automation_binding_base),
-        source = null,
-        selected = setOf(task.configBase.ownerId),
-        options = listOf(OptionPickerItem("", global)) + state.assistants.map { OptionPickerItem(it.id, it.name) },
-        onSelect = onSource,
-    )
-    BindingRows(listOf(source) + taskBindingFields(state, config, none, untitled, ::label, onWrite),
-        onInherit = { onWrite(it, null) })
 }
 
 private fun taskBindingFields(
     state: AutomationBindingsUiState,
-    config: AgentConfigBaseline,
-    none: String,
+    values: SessionConfig,
     untitled: String,
-    label: (AgentConfigSource?) -> String,
     onWrite: (KProperty1<SessionConfig, *>, ((SessionConfig) -> SessionConfig)?) -> Unit,
 ): List<BindingField> {
-    val values = config.values
     fun single(
         binding: ConfigurationBinding,
         field: KProperty1<SessionConfig, String>,
         choices: List<OptionPickerItem>,
         select: (SessionConfig, String) -> SessionConfig,
     ) = BindingField(
-        title = null,
-        source = label(config.sources[field.name]),
-        selected = setOf(field.get(values)),
-        options = listOf(OptionPickerItem("", none)) + choices,
+        selected = setOf(field.get(values)).filterTo(mutableSetOf()) { it.isNotBlank() },
+        options = choices,
         property = field,
         binding = binding,
     ) { id -> onWrite(field) { select(it, id) } }
@@ -125,14 +91,12 @@ private fun taskBindingFields(
         choices: List<OptionPickerItem>,
         select: (SessionConfig, List<String>) -> SessionConfig,
     ) = BindingField(
-        title = null,
-        source = label(config.sources[field.name]),
         selected = field.get(values).toSet(),
         options = choices,
-        onClear = { onWrite(field) { select(it, emptyList()) } },
+        multiple = true,
         property = field,
         binding = binding,
-    ) { id -> onWrite(field) { select(it, field.get(it).toggleGroupBinding(id)) } }
+    ) { id -> onWrite(field) { current -> select(current, selectAutomationGroup(field.get(current), id)) } }
 
     return listOf(
         single(ConfigurationBinding.Preset, SessionConfig::presetId, state.presets.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) },
@@ -154,12 +118,22 @@ private fun taskBindingFields(
     )
 }
 
+internal fun selectAutomationGroup(selected: List<String>, id: String): List<String> =
+    if (selected.singleOrNull() == id) selected else selected.toggleGroupBinding(id)
+
+@Composable
+internal fun automationInheritanceLabel(anchorType: String): String = stringResource(when (anchorType) {
+    "GLOBAL" -> R.string.automation_binding_follow_global
+    "ASSISTANT" -> R.string.automation_binding_follow_assistant
+    "SESSION" -> R.string.automation_binding_follow_session
+    else -> R.string.automation_binding_follow_scope
+})
+
 @Preview(showBackground = true)
 @Composable
 private fun AutomationBindingsPreview() {
-    val config = AgentConfigBaseline(SessionConfig(), emptyMap())
     val task = AutomationTask(id = "preview", title = "每日整理", anchorType = "GLOBAL", anchorId = "")
     MineChatTheme {
-        AutomationBindingsContent(AutomationBindingsUiState(task.copy(resolvedConfig = config)), {}, {}, { _, _ -> })
+        AutomationBindingsContent(AutomationBindingsUiState(task), {}, { _, _ -> })
     }
 }

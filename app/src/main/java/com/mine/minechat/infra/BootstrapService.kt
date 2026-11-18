@@ -27,6 +27,9 @@ import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SelectionStore
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
+import com.mine.minechat.core.domain.session.AgentConfigResolver
+import com.mine.minechat.core.model.AgentConfigOverrides
+import com.mine.minechat.core.model.SessionConfig
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -136,17 +139,20 @@ class BootstrapService(
     }
 
     // 播种内置系统自动化任务（幂等）：记忆沉淀 = 子代理形态 × 记忆配方 × 全部范围 × Rounds(6)。
-    // 2026-11-10：只补「行不存在」——配方 = 预设钉记忆沉淀预设 + 工具只开记忆组（数据可见），
-    // 执行走 CHILD 派发命中注册 runner；触发器/执行类型/三件套都是详情页可改的面，启动不回写。
+    // 只在任务不存在时用公共任务创建入口写入默认字段。
     private suspend fun seedAutomationTasks() {
         val current = com.mine.minechat.core.automation.engine.MemoryConsolidationRunner.TASK_ID
         if (automationRepo.getById(current) == null) {
-            automationRepo.upsert(memoryTask(now = System.currentTimeMillis()))
+            val task = memoryTask(now = System.currentTimeMillis())
+            val overrides = AgentConfigResolver.patchField(
+                AgentConfigOverrides(),
+                SessionConfig::localTools.name,
+                SessionConfig(localTools = listOf(com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID)),
+            )
+            automationRepo.createWithBindings(task, overrides)
         }
     }
 
-    // 记忆沉淀任务行（子代理形态 × GLOBAL 范围 × Rounds(6)；配方归数据：预设 = 记忆沉淀预设、
-    // 工具只开记忆组；模型继承会话/系统）
     private fun memoryTask(now: Long) = com.mine.minechat.core.model.AutomationTask(
         id = com.mine.minechat.core.automation.engine.MemoryConsolidationRunner.TASK_ID,
         action = AutomationAction.MEMORY_CONSOLIDATE,
@@ -157,7 +163,6 @@ class BootstrapService(
         anchorType = "GLOBAL",
         anchorId = "",
         execution = com.mine.minechat.core.model.ExecutionKind.CHILD,
-        toolGroups = listOf(com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID),
         createdAt = now,
         updatedAt = now,
     )

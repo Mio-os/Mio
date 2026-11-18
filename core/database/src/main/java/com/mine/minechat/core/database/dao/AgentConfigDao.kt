@@ -24,6 +24,14 @@ interface AgentConfigDao {
     @Query("SELECT * FROM agent_config WHERE scope = :scope")
     fun observeByScope(scope: String): Flow<List<AgentConfigEntity>>
 
+    @Query("""
+        SELECT agent_config.* FROM agent_config JOIN session ON session.id = agent_config.owner_id
+        WHERE scope = 'SESSION' AND owner_id IN (
+            SELECT anchor_id FROM automation_tasks WHERE anchor_type = 'SESSION'
+        )
+    """)
+    fun observeAutomationSessionConfigs(): Flow<List<AgentConfigEntity>>
+
     @Query("DELETE FROM agent_config WHERE scope = 'SESSION' AND NOT EXISTS (SELECT 1 FROM session WHERE session.id = owner_id)")
     suspend fun deleteOrphanSessions()
 

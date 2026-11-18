@@ -36,7 +36,7 @@ class AutomationTaskViewModel(
     private val repo: AutomationRepository,
     assistantRepo: AssistantRepository,
     modelRepo: ModelRepository,
-    private val presetRepo: PresetRepository,
+    presetRepo: PresetRepository,
     private val sessions: SessionRepository,
 ) : ViewModel() {
 
@@ -101,19 +101,13 @@ class AutomationTaskViewModel(
 
     internal fun saveConfig(change: (AutomationTask) -> AutomationTask) = update { current ->
         val next = change(current)
-        if (!current.enabled && next.enabled && (next.presetBindingRequired ||
-                !next.isSupportedSetup() || presetRepo.getById(next.presetId) == null)
-        ) current else next
+        if (!current.enabled && next.enabled && !next.isSupportedSetup()) current else next
     }
 
-    private fun update(block: suspend (AutomationTask) -> AutomationTask) {
+    private fun update(block: (AutomationTask) -> AutomationTask) {
         val id = taskId.value ?: return
         viewModelScope.launch {
-            updateMutex.withLock {
-                val current = repo.getById(id) ?: return@withLock
-                val next = block(current)
-                if (next != current) repo.upsert(next.copy(updatedAt = System.currentTimeMillis()))
-            }
+            updateMutex.withLock { repo.updateTask(id, block) }
         }
     }
 }

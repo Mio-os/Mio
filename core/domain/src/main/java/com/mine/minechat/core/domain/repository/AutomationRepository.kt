@@ -2,7 +2,6 @@ package com.mine.minechat.core.domain.repository
 
 import com.mine.minechat.core.model.AgentConfigBaseline
 import com.mine.minechat.core.model.AgentConfigOverrides
-import com.mine.minechat.core.model.AgentConfigSource
 import com.mine.minechat.core.model.SessionConfig
 import kotlin.reflect.KProperty1
 import com.mine.minechat.core.model.AutomationRun
@@ -22,9 +21,9 @@ interface AutomationRepository {
     // 新增或更新
     suspend fun upsert(task: AutomationTask)
 
-    fun observeConfigBases(): Flow<Map<AgentConfigSource, AgentConfigBaseline>>
+    fun observeConfigBase(anchorType: String, anchorId: String): Flow<AgentConfigBaseline?>
 
-    /** 保存新任务与它的稀疏覆盖，并在同一事务中验证生效预设及会话范围。 */
+    /** 保存新任务与它的稀疏覆盖，并在同一事务中验证显式预设及会话范围。 */
     suspend fun createWithBindings(
         task: AutomationTask,
         overrides: AgentConfigOverrides,
@@ -33,12 +32,13 @@ interface AutomationRepository {
 
     suspend fun setScope(id: String, target: AutomationTarget): AutomationScopeResult
 
-    suspend fun setConfigBase(id: String, source: AgentConfigSource) {
+    suspend fun updateTask(id: String, change: (AutomationTask) -> AutomationTask) {
         val task = getById(id) ?: return
-        upsert(task.copy(configBase = source))
+        val updated = change(task)
+        if (updated != task) upsert(updated.copy(updatedAt = maxOf(System.currentTimeMillis(), task.updatedAt + 1)))
     }
 
-    /** transform 为空时移除该字段的覆盖，恢复继承。 */
+    /** 在任务的显式覆盖上应用修改。transform 为空时移除该字段。 */
     suspend fun updateBinding(
         id: String, field: KProperty1<SessionConfig, *>, transform: ((SessionConfig) -> SessionConfig)?,
     ) = Unit

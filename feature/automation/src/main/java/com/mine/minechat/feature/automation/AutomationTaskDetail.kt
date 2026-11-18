@@ -68,13 +68,13 @@ fun AutomationTaskDetailScreen(
             onSetGlobalScope = viewModel::setGlobalScope,
             onPickScope = { mode -> onOpenScope(scope.picker(mode), viewModel::setScope) },
         ) {
-            SavedTaskFeedback(current, presets.any { it.id == current.presetId })
+            SavedTaskFeedback(current)
         }
     }
 }
 
 @Composable
-private fun SavedTaskFeedback(task: AutomationTask, hasPreset: Boolean) {
-    if (task.presetBindingRequired || !hasPreset) Text(stringResource(R.string.automation_preset_required))
+private fun SavedTaskFeedback(task: AutomationTask) {
+    if (task.presetBindingRequired) Text(stringResource(R.string.automation_preset_required))
     if (!task.isSupportedSetup()) Text(stringResource(R.string.automation_execution_incompatible))
 }

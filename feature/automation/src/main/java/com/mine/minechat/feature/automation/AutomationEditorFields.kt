@@ -10,10 +10,12 @@ import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.PlainToggleRow
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.domain.session.AgentConfigResolver
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.feature.automation.component.AutomationScopeSection
+import com.mine.minechat.feature.automation.component.ExecutionSection
 import com.mine.minechat.feature.automation.navigation.AutomationScopePickerMode
 
 @Composable
@@ -36,14 +38,16 @@ internal fun AutomationTaskForm(
     onExecutionSelected: () -> Unit = {},
     feedback: @Composable () -> Unit = {},
 ) {
-    val presetId = task.presetId.takeUnless { task.presetBindingRequired }.orEmpty()
-    val preset = presets.firstOrNull { it.id == presetId }
+    val presetId = AgentConfigResolver.explicitAutomationValues(task.bindingOverrides).presetId
+    val presetName = if (presetId.isEmpty()) automationInheritanceLabel(task.anchorType)
+        else presets.firstOrNull { it.id == presetId }?.name ?: stringResource(R.string.automation_binding_unavailable)
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingL), modifier = Modifier.padding(bottom = Dimens.spacingL)) {
         EditorTextField(label = stringResource(R.string.automation_title_label), value = name, onValueChange = onName, maxLines = 1)
         TriggerSections(triggers, onTrigger, task.enabled)
         ExecutionSection(
             task,
             executionSelected,
+            { action -> onChange { it.copy(action = action) } },
             { execution ->
                 onExecutionSelected()
                 onChange { if (it.execution == execution) it else it.copy(execution = execution, returnResult = false) }
@@ -53,7 +57,7 @@ internal fun AutomationTaskForm(
         )
         AutomationScopeSection(scope, onSetGlobalScope, onPickScope)
         ConfigSection(
-            task, models, models.firstOrNull { it.id == task.modelId }?.displayName, preset?.name,
+            task, models, models.firstOrNull { it.id == task.modelId }?.displayName, presetName,
             onModelChange, onOpenTools, onOpenBindings,
         )
         feedback()

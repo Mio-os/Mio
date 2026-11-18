@@ -14,58 +14,11 @@ import com.mine.minechat.core.designsystem.component.AppPopover
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.ModelCapsule
 import com.mine.minechat.core.designsystem.component.ModelSelectMenu
-import com.mine.minechat.core.designsystem.component.SegmentedChoiceRow
 import com.mine.minechat.core.designsystem.component.WideCapsule
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
-import com.mine.minechat.core.model.AutomationPosition
-import com.mine.minechat.core.model.AutomationTrigger
 import com.mine.minechat.core.model.AutomationTask
-import com.mine.minechat.core.model.ExecutionKind
 import com.mine.minechat.core.model.ModelInfo
-
-@Composable
-internal fun ExecutionSection(
-    task: AutomationTask,
-    executionSelected: Boolean,
-    onPick: (ExecutionKind) -> Unit,
-    onPosition: (AutomationPosition) -> Unit,
-    onReturn: (Boolean) -> Unit,
-) {
-    CardGroup(title = { Text(stringResource(R.string.automation_execution_label)) }) {
-        item(headlineContent = {
-            SegmentedChoiceRow(
-                options = listOf(ExecutionKind.CHILD, ExecutionKind.DELIVER, ExecutionKind.INJECT),
-                selected = task.execution.takeIf { executionSelected },
-                onSelect = onPick,
-                label = { executionLabel(it) },
-            )
-        })
-        if (executionSelected && task.execution != ExecutionKind.DELIVER && task.triggers.any { it is AutomationTrigger.Rounds }) {
-            item(headlineContent = {
-                SegmentedChoiceRow(
-                    options = AutomationPosition.entries,
-                    selected = task.position,
-                    onSelect = onPosition,
-                    label = {
-                        stringResource(if (it == AutomationPosition.BEFORE_REPLY) R.string.automation_before_run
-                            else R.string.automation_after_run)
-                    },
-                )
-            })
-        }
-        if (executionSelected && task.execution != ExecutionKind.DELIVER) {
-            item(headlineContent = {
-                SegmentedChoiceRow(
-                    options = listOf(true, false),
-                    selected = task.returnResult,
-                    onSelect = onReturn,
-                    label = { stringResource(if (it) R.string.automation_return else R.string.automation_no_return) },
-                )
-            })
-        }
-    }
-}
 
 // 模型、资源绑定与工具组共用一个配置分区。
 // 模型行行内锚定平铺菜单（长按当前项 = 解绑写空串）。

@@ -42,10 +42,7 @@ interface AutomationDispatcher {
 
 enum class TriggerSource { MANUAL, TIME, ROUNDS }
 
-// 自动化编排器（2026-11-10 收口三轴：执行类型 × 范围 × 触发器集合）：
-// 时间面 = TimeTriggerEngine 到期回调 runScheduled；轮次面 = turn_finished 信号 → Rounds 逐任务逐会话评估；
-// 派发按执行类型分流（DELIVER 投递 / CHILD 子代理），范围矩阵在各自分流内解析。
-// 配方运行器按 action 注册，自建任务与内置任务共用。
+// 时间与轮次共用派发。执行类型决定投递方式，显式动作决定配方。
 class AutomationOrchestrator(
     private val taskRepo: AutomationRepository,
     private val childEngine: AutomationChildEngine,
@@ -146,16 +143,25 @@ class AutomationOrchestrator(
     }
 
     internal fun runScheduled(task: AutomationTask) {
-        scope.launch { dispatch(task, source = TriggerSource.TIME, payload = null) }
+        scope.launch {
+            val current = taskRepo.getById(task.id)?.takeIf { it.updatedAt == task.updatedAt } ?: return@launch
+            dispatch(current, source = TriggerSource.TIME, payload = null)
+        }
     }
 
     // 独立派发。内置沉淀的默认执行配置沿用待整理进度和记忆运行器。
     private suspend fun dispatch(task: AutomationTask, source: TriggerSource, payload: String?) {
         if (!task.enabled || !task.action.usesSchedule || !task.isSupportedSetup() ||
             task.execution == ExecutionKind.INJECT) return
-        if (presets != null && (task.presetId.isBlank() || presets.getById(task.presetId) == null)) {
-            taskRepo.recordRun(AutomationRun(taskId = task.id, startedAt = System.currentTimeMillis(), status = AutomationRunStatus.SKIPPED,
-                error = "请先绑定有效的任务预设"))
+        val unavailable = when {
+            !task.scopeAvailable -> "目标会话已不存在，请重新选择。"
+            presets != null && (task.presetId.isBlank() || presets.getById(task.presetId) == null) ->
+                "任务范围缺少有效预设，可更新默认配置或绑定任务预设。"
+            else -> null
+        }
+        if (unavailable != null) {
+            taskRepo.recordRun(AutomationRun(taskId = task.id, sessionId = payload,
+                startedAt = System.currentTimeMillis(), status = AutomationRunStatus.SKIPPED, error = unavailable))
             return
         }
         runners[task.action]?.takeIf { task.usesMemoryRunner() }?.let { runner ->

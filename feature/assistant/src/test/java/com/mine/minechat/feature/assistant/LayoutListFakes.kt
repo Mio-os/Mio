@@ -119,7 +119,7 @@ internal class LayoutSelectionStore : SelectionStore {
 
 // 自动化仓库：布局期零调用（AssistantDeletion 依赖垫片）。
 internal class LayoutAutomationRepository : com.mine.minechat.core.domain.repository.AutomationRepository {
-    override fun observeConfigBases() = error("Unused by this test")
+    override fun observeConfigBase(anchorType: String, anchorId: String) = error("Unused by this test")
     override suspend fun createWithBindings(
         task: com.mine.minechat.core.model.AutomationTask, overrides: com.mine.minechat.core.model.AgentConfigOverrides,
         sessionAssistantId: String?,

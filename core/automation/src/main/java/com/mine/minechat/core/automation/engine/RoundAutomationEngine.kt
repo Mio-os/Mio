@@ -31,6 +31,7 @@ import com.mine.minechat.core.model.AutomationPosition
 import com.mine.minechat.core.model.AutomationRun
 import com.mine.minechat.core.model.AutomationRunStatus
 import com.mine.minechat.core.model.AutomationTask
+import com.mine.minechat.core.model.isSupportedSetup
 import com.mine.minechat.core.model.AutomationTrigger
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
@@ -148,30 +149,33 @@ internal class RoundAutomationEngine(
 
     private suspend fun rules(sessionId: String, assistantId: String, position: AutomationPosition) =
         tasks.tasks.first().filter {
-            it.enabled && it.action.usesSchedule && it.position == position && it.runsInsideReply() &&
+            it.enabled && it.isSupportedSetup() && it.action.usesSchedule && it.position == position && it.runsInsideReply() &&
                 it.appliesTo(sessionId, assistantId) && it.triggers.any { trigger -> trigger is AutomationTrigger.Rounds }
         }.sortedWith(compareBy<AutomationTask> {
             when (it.anchorType) { "SESSION" -> 0; "ASSISTANT" -> 1; else -> 2 }
         }.thenBy { it.createdAt }.thenBy { it.id })
 
     private suspend fun runMemory(task: AutomationTask, sessionId: String) {
-        if (presets.getById(task.presetId) == null) {
-            tasks.recordRun(AutomationRun(taskId = task.id, sessionId = sessionId, startedAt = System.currentTimeMillis(),
-                status = AutomationRunStatus.SKIPPED, error = "请先绑定有效的任务预设"))
-            return
-        }
+        if (skipWithoutPreset(task, sessionId)) return
         tasks.recordRun(memory.execute(task, TriggerSource.ROUNDS, sessionId))
+    }
+
+    private suspend fun skipWithoutPreset(task: AutomationTask, sessionId: String): Boolean {
+        if (task.presetId.isNotBlank() && presets.getById(task.presetId) != null) return false
+        tasks.recordRun(AutomationRun(taskId = task.id, sessionId = sessionId, startedAt = System.currentTimeMillis(),
+            status = AutomationRunStatus.SKIPPED, error = "任务范围缺少有效预设，可更新默认配置或绑定任务预设。"))
+        return true
     }
 
     private suspend fun runTask(
         task: AutomationTask, identity: TurnIdentity, assistant: Assistant,
         history: List<ChatMessage>, input: List<ChatMessagePart>, timeoutMs: Long,
     ): RoundAutomationResult {
+        if (skipWithoutPreset(task, identity.sessionId)) return RoundAutomationResult()
         val start = System.currentTimeMillis()
         var status = AutomationRunStatus.COMPLETED
         var error: String? = null
         val output = try {
-            require(presets.getById(task.presetId) != null) { "任务预设不存在，请重新绑定。" }
             withTimeoutOrNull(timeoutMs) {
                 if (task.execution == ExecutionKind.CHILD) {
                     val child = children.run(task, identity.sessionId, history.map { it.id }, input)

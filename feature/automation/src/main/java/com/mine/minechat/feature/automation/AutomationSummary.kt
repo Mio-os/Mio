@@ -31,7 +31,7 @@ internal fun scopeLabel(anchorType: String): String = stringResource(
 @Composable
 internal fun taskSummary(task: AutomationTask): String {
     val mode = executionLabel(task.execution)
-    val binding = if (task.presetId.isBlank() || task.presetBindingRequired) " · " +
+    val binding = if (task.presetBindingRequired) " · " +
         stringResource(R.string.automation_preset_required) else ""
     return "$mode · ${scopeLabel(task.anchorType)} · ${triggersDescription(task.triggers)}$binding"
 }

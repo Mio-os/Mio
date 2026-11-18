@@ -51,6 +51,9 @@ class AutomationChildEngine(
         val sourceId = payloadSessionId?.takeIf { it.isNotBlank() }
             ?: task.anchorId.takeIf { task.anchorType == "SESSION" }
         val source = sourceId?.let { sessionRepo.getById(it) }
+        if (sourceId != null && source == null) {
+            return ChildResult(sourceId, SessionTurnResult.Status.FAILED, "目标会话已不存在，请重新选择。", 0L)
+        }
         val assistantId = source?.assistantId
             ?: task.anchorId.takeIf { task.anchorType == "ASSISTANT" }
             ?: SYSTEM_ASSISTANT_ID

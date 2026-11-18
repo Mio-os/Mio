@@ -1,6 +1,5 @@
 package com.mine.minechat.feature.automation
 
-import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.FlowGraph
 import com.mine.minechat.core.model.KnowledgeBase
@@ -12,7 +11,6 @@ import com.mine.minechat.core.model.WorldBook
 
 internal data class AutomationBindingsUiState(
     val task: AutomationTask? = null,
-    val assistants: List<Assistant> = emptyList(),
     val presets: List<TavernPreset> = emptyList(),
     val groups: AutomationBindingGroups = AutomationBindingGroups(),
     val resources: AutomationBindingResources = AutomationBindingResources(),

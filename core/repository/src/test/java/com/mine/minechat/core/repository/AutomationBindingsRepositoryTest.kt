@@ -16,15 +16,18 @@ import com.mine.minechat.core.domain.session.AgentConfigResolver
 import com.mine.minechat.core.model.AgentConfigOverrides
 import com.mine.minechat.core.model.AgentConfigScope
 import com.mine.minechat.core.model.AgentConfigSource
+import com.mine.minechat.core.model.AutomationAction
+import com.mine.minechat.core.model.AutomationKind
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.AutomationTarget
+import com.mine.minechat.core.model.ConfigScope
+import com.mine.minechat.core.model.MEMORY_CONSOLIDATION_TASK_ID
 import com.mine.minechat.core.model.SessionConfig
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.JsonNull
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -32,16 +35,13 @@ import org.junit.jupiter.api.Test
 
 class AutomationBindingsRepositoryTest {
     @Test
-    fun `新任务读取可运行配置 保留同值覆盖和显式清空`() = runBlocking {
+    fun `指定助手跟随助手无需会话 保留同值覆盖并可重置`() = runBlocking {
         val db = Store()
-        val task = AutomationTask("task", "日报", anchorType = "GLOBAL", anchorId = "", configBase = db.assistant)
-        val base = db.repo.observeConfigBases().first().getValue(db.assistant)
-        val overrides = AgentConfigResolver.patchField(
-            AgentConfigResolver.patchField(AgentConfigOverrides(), "knowledgeBaseId", base.values),
-            "workenvId", base.values.copy(workenvId = ""),
-        )
+        val task = AutomationTask("task", "日报", anchorType = "ASSISTANT", anchorId = "a1")
+        val base = db.repo.observeConfigBase("ASSISTANT", "a1").first()!!
+        val overrides = AgentConfigResolver.patchField(AgentConfigOverrides(), "knowledgeBaseId", base.values)
         assertEquals(AutomationCreateResult.CREATED, db.repo.createWithBindings(task, overrides))
-        assertEquals(JsonNull, db.configs.getValue("AUTOMATION" to task.id).overrides().fields["workenvId"])
+        assertTrue(db.sessions.isEmpty())
 
         db.configs["ASSISTANT" to "a1"] = db.assistantRow("new-kb", "new-book")
         val saved = db.repo.getById(task.id)!!
@@ -49,34 +49,67 @@ class AutomationBindingsRepositoryTest {
         assertEquals(saved, db.repo.tasks.first().single())
         assertTrue(saved.enabled)
         assertEquals("preset", runtime.values.presetId)
+        assertEquals("assistant-model", runtime.values.chatModelId)
         assertEquals("kb", runtime.values.knowledgeBaseId)
         assertEquals(db.assistant, runtime.sources["worldBookGroupIds"])
         assertEquals(listOf("new-book"), runtime.values.worldBookGroupIds)
-        assertEquals("", runtime.values.workenvId)
+        assertEquals("global-workspace", runtime.values.workenvId)
 
         db.repo.updateBinding(task.id, SessionConfig::knowledgeBaseId, null)
         assertEquals("new-kb", db.repo.getById(task.id)?.resolvedConfig?.values?.knowledgeBaseId)
+        assertEquals(emptySet<String>(), db.repo.getById(task.id)?.bindingOverrides?.fields?.keys)
     }
 
     @Test
-    fun `失效预设或消失会话不创建任务和覆盖`() = runBlocking {
+    fun `显式失效预设或消失会话不创建 缺默认预设允许保存`() = runBlocking {
         val db = Store()
         val task = AutomationTask("task", "日报", anchorType = "GLOBAL", anchorId = "")
-        val cleared = AgentConfigResolver.patchField(AgentConfigOverrides(), "presetId", SessionConfig())
-        assertEquals(AutomationCreateResult.PRESET_REQUIRED, db.repo.createWithBindings(task, cleared))
+        val invalid = AgentConfigResolver.patchField(AgentConfigOverrides(), "presetId", SessionConfig(presetId = "missing"))
+        assertEquals(AutomationCreateResult.PRESET_REQUIRED, db.repo.createWithBindings(task, invalid))
         assertEquals(AutomationCreateResult.MISSING_SESSION,
             db.repo.createWithBindings(task.copy(anchorType = "SESSION", anchorId = "missing"), AgentConfigOverrides()))
         assertTrue(db.tasks.isEmpty())
         assertFalse(db.configs.keys.any { it.first == "AUTOMATION" })
+        db.configs.remove("GLOBAL" to "")
+        assertEquals(AutomationCreateResult.CREATED, db.repo.createWithBindings(task, AgentConfigOverrides()))
+        val saved = db.repo.getById(task.id)!!
+        assertTrue(saved.enabled)
+        assertFalse(saved.presetBindingRequired)
+    }
+
+    @Test
+    fun `公共任务与内置公开动作同样存取 全部跟随全局并兼容旧空绑定`() = runBlocking {
+        val db = Store()
+        val task = AutomationTask("custom", "记忆沉淀", anchorType = "GLOBAL", anchorId = "",
+            action = AutomationAction.MEMORY_CONSOLIDATE)
+        val builtin = task.copy(id = MEMORY_CONSOLIDATION_TASK_ID, kind = AutomationKind.SYSTEM)
+        for (candidate in listOf(task, builtin)) {
+            assertEquals(AutomationCreateResult.CREATED, db.repo.createWithBindings(candidate, AgentConfigOverrides()))
+            db.configs["AUTOMATION" to candidate.id] = AgentConfigEntity("AUTOMATION", candidate.id,
+                overridesJson = """{"presetId":null,"workenvId":"","worldBookGroupIds":[],"localTools":[]}""")
+            val saved = db.repo.getById(candidate.id)!!
+            assertEquals(candidate.action, saved.action)
+            assertEquals(setOf("localTools"), saved.bindingOverrides.fields.keys)
+            assertEquals("preset", saved.resolvedConfig?.values?.presetId)
+            assertEquals("global-model", saved.resolvedConfig?.values?.chatModelId)
+            assertEquals("global-workspace", saved.resolvedConfig?.values?.workenvId)
+        }
     }
 
     @Test
     fun `指定会话创建与改绑只接受选定助手的主会话`() = runBlocking {
         val db = Store()
-        val task = AutomationTask("task", "日报", anchorType = "SESSION", anchorId = "s1", configBase = db.assistant)
+        val task = AutomationTask("task", "日报", anchorType = "SESSION", anchorId = "s1")
         db.sessions["s1"] = SessionEntity("s1", "owner", "")
+        db.configs["SESSION" to "s1"] = configRow(ConfigScope.SESSION, "s1").freeze(
+            AgentConfigResolver.builtin.copy(values = SessionConfig(chatModelId = "session-model", presetId = "preset")),
+            db.assistant,
+            now = 1,
+        )
         db.sessions["child"] = SessionEntity("child", "owner", "子代理", sessionType = "SUBAGENT")
-        val overrides = AgentConfigResolver.patchField(AgentConfigOverrides(), "workenvId", SessionConfig())
+        val overrides = AgentConfigResolver.patchField(
+            AgentConfigOverrides(), "workenvId", SessionConfig(workenvId = "task-workspace"),
+        )
 
         assertEquals(AutomationCreateResult.MISSING_SESSION, db.repo.createWithBindings(task, overrides, "other"))
         assertTrue(db.tasks.isEmpty())
@@ -98,6 +131,8 @@ class AutomationBindingsRepositoryTest {
         assertEquals(before, after.copy(updatedAt = before.updatedAt))
         assertTrue(after.updatedAt > before.updatedAt)
         assertEquals(bindings, db.configs.getValue("AUTOMATION" to task.id))
+        assertEquals("session-model", db.repo.getById(task.id)?.resolvedConfig?.values?.chatModelId)
+        assertEquals("session-model", db.repo.tasks.first().single().resolvedConfig?.values?.chatModelId)
     }
 
     private class Store {
@@ -106,7 +141,7 @@ class AutomationBindingsRepositoryTest {
         val sessions = mutableMapOf<String, SessionEntity>()
         val configs = mutableMapOf(
             ("GLOBAL" to "") to AgentConfigEntity("GLOBAL", "",
-                overridesJson = """{"presetId":"preset","workenvId":"global-workspace"}"""),
+                overridesJson = """{"chatModelId":"global-model","presetId":"preset","workenvId":"global-workspace"}"""),
             ("ASSISTANT" to "a1") to assistantRow("kb", "book"),
         )
         private val preset = PresetEntity("preset", "日报预设")
@@ -132,6 +167,7 @@ class AutomationBindingsRepositoryTest {
                 when (method) {
                     "observe" -> flow { emit(configs[(args[0] as String) to (args[1] as String)]) }
                     "observeByScope" -> flow { emit(configs.values.filter { it.scope == args[0] }) }
+                    "observeAutomationSessionConfigs" -> flow { emit(configs.values.filter { it.scope == "SESSION" }) }
                     "get" -> configs[(args[0] as String) to (args[1] as String)]
                     "upsert" -> {
                         check(inTransaction)
@@ -168,7 +204,7 @@ class AutomationBindingsRepositoryTest {
         )
 
         fun assistantRow(knowledge: String, book: String) = AgentConfigEntity("ASSISTANT", "a1",
-            overridesJson = """{"knowledgeBaseId":"$knowledge","worldBookGroupIds":["$book"]}""")
+            overridesJson = """{"chatModelId":"assistant-model","knowledgeBaseId":"$knowledge","worldBookGroupIds":["$book"]}""")
     }
 
     private companion object {

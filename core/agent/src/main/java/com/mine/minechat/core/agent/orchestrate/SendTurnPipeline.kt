@@ -18,6 +18,7 @@ import com.mine.minechat.core.domain.task.Trigger
 import com.mine.minechat.core.domain.tool.TurnIdentity
 import com.mine.minechat.core.domain.tool.resolveRunContext
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.isSupportedSetup
 import com.mine.minechat.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -68,7 +69,7 @@ class SendTurnPipeline(
         val (session, assistant) = resolution
         val automation = (request.automationTaskId ?: request.context.automationTaskId)?.let { taskId ->
             automationTasks?.getById(taskId)?.takeIf {
-                it.enabled && automationPresets?.getById(it.presetId) != null
+                it.enabled && it.scopeAvailable && it.isSupportedSetup() && automationPresets?.getById(it.presetId) != null
             } ?: run {
                 listener.onTurnFailed("自动化任务或其预设已不可用")
                 return

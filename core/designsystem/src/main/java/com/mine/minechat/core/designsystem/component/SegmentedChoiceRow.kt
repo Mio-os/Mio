@@ -27,6 +27,7 @@ fun <T> SegmentedChoiceRow(
     selected: T?,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
+    selectable: (T) -> Boolean = { true },
     label: @Composable (T) -> String,
 ) {
     SingleChoiceSegmentedButtonRow(modifier = modifier.fillMaxWidth()) {
@@ -36,6 +37,7 @@ fun <T> SegmentedChoiceRow(
                 icon = {},
                 label = { Text(label(option)) },
                 selected = option == selected,
+                enabled = selectable(option),
                 onClick = { onSelect(option) },
             )
         }

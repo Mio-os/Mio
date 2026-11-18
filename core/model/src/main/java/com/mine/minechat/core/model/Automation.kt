@@ -74,7 +74,7 @@ sealed class AutomationTrigger {
 }
 
 // 一个自动化任务（静态定义）
-// 执行类型、目标范围和触发条件决定调度。任务配置从单独选定的来源解析。
+// 目标范围决定默认配置层，执行类型和触发条件决定调度。
 data class AutomationTask(
     val id: String,
     val title: String,
@@ -105,9 +105,9 @@ data class AutomationTask(
     val position: AutomationPosition = AutomationPosition.AFTER_REPLY,
     val returnResult: Boolean = execution == ExecutionKind.INJECT,
     val presetBindingRequired: Boolean = false,
-    val configBase: AgentConfigSource = AgentConfigSource(AgentConfigScope.GLOBAL),
+    val bindingOverrides: AgentConfigOverrides = AgentConfigOverrides(),
     val resolvedConfig: AgentConfigBaseline? = null,
-
+    val scopeAvailable: Boolean = true,
 )
 
 fun AutomationTask.hasTimeTrigger() = triggers.any { it !is AutomationTrigger.Rounds }

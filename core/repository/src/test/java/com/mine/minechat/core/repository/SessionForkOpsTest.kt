@@ -61,6 +61,7 @@ class SessionForkOpsTest {
         override fun observe(scope: String, ownerId: String): Flow<AgentConfigEntity?> = error("unused")
         override suspend fun listByScope(scope: String): List<AgentConfigEntity> = error("unused")
         override fun observeByScope(scope: String): Flow<List<AgentConfigEntity>> = error("unused")
+        override fun observeAutomationSessionConfigs(): Flow<List<AgentConfigEntity>> = error("unused")
         override suspend fun delete(scope: String, ownerId: String) = error("unused")
         override suspend fun deleteByIds(scope: String, ownerIds: List<String>) = error("unused")
         override suspend fun deleteOrphanSessions() = error("unused")

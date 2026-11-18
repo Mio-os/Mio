@@ -18,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.EmptyStateHint
 import com.mine.minechat.core.designsystem.component.EntityOptionRow
 import com.mine.minechat.core.designsystem.component.LocalNavForeground
@@ -28,7 +27,6 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.domain.repository.AutomationScopeResult
 import com.mine.minechat.core.model.Assistant
-import com.mine.minechat.feature.automation.component.ScopeAssistantAvatar
 import com.mine.minechat.feature.automation.component.scopeAssistantIcon
 import com.mine.minechat.feature.automation.navigation.AutomationScopeAssistantRoute
 import com.mine.minechat.feature.automation.navigation.AutomationScopeSessionRoute
@@ -120,11 +118,6 @@ private fun ScopeSessionContent(
     onSelect: (String) -> Unit,
 ) {
     ScopePickerPage(R.string.automation_scope_pick_session, feedback, onBack, onCancel) {
-        if (assistant != null) {
-            CardGroup {
-                item(leadingContent = { ScopeAssistantAvatar(assistant) }, headlineContent = { Text(assistant.name) })
-            }
-        }
         val message = when {
             assistantLoaded && assistant == null -> R.string.automation_scope_assistant_missing
             assistant == null || rows == null -> R.string.automation_scope_sessions_loading

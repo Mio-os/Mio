@@ -12,6 +12,7 @@ import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.FrozenAgentConfig
 import com.mine.minechat.core.model.SessionConfig
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -59,12 +60,32 @@ object AgentConfigResolver {
     fun session(owner: SessionConfigOwner, config: FrozenAgentConfig): AgentConfigBaseline =
         resolve(config.baseline, AgentConfigSource(AgentConfigScope.SESSION, requireNotNull(owner.sessionId)), config.overrides)
 
-    /** 任务从自身声明的默认来源解析。目标会话仅决定投递位置。 */
+    /** 任务从范围确定的默认层叠加显式覆盖。 */
     fun automation(
         defaultSource: AgentConfigBaseline,
         taskId: String,
         overrides: AgentConfigOverrides,
     ): AgentConfigBaseline = resolve(defaultSource, AgentConfigSource(AgentConfigScope.AUTOMATION, taskId), overrides)
+
+    private val automationBindingKeys = setOf(
+        SessionConfig::presetId.name,
+        SessionConfig::worldBookGroupIds.name,
+        SessionConfig::regexGroupIds.name,
+        SessionConfig::imageModelId.name,
+        SessionConfig::compressModelId.name,
+        SessionConfig::flowId.name,
+        SessionConfig::knowledgeBaseId.name,
+        SessionConfig::workenvId.name,
+    )
+
+    fun normalizeAutomationBindings(overrides: AgentConfigOverrides): AgentConfigOverrides =
+        AgentConfigOverrides(JsonObject(overrides.fields.filterNot { (key, value) ->
+            key in automationBindingKeys && (value == JsonNull || value == JsonPrimitive("") ||
+                value is JsonArray && value.isEmpty())
+        }))
+
+    fun explicitAutomationValues(overrides: AgentConfigOverrides): SessionConfig =
+        automation(builtin, "", overrides).values
 
     /** 会话已解析的配置优先。未创建会话时使用当前助手的有效配置。 */
     fun sessionSnapshot(stored: SessionConfig?, assistant: Assistant): SessionConfig =
