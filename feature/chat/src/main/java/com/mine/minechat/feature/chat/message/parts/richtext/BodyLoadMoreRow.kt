@@ -24,7 +24,9 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.BodyPageEdge
+import com.mine.minechat.feature.chat.message.InlineNonBodyContent
 import com.mine.minechat.feature.chat.message.LocalBodyPaging
+import com.mine.minechat.feature.chat.message.LocalReadPart
 
 // 预取提前量：续加载行进入「视口下方一屏半」内即自动铺下一批。
 private const val BodyPrefetchScreens = 1.5f
@@ -35,12 +37,14 @@ internal fun BodyLoadMoreRow(
     remainingBlocks: Int,
     autoPrefetch: Boolean = false,
     earlier: Boolean = false,
+    messageId: String? = null,
     onLoad: () -> Unit,
 ) {
     val paging = LocalBodyPaging.current
     val latestLoad by rememberUpdatedState(onLoad)
     val prefetchModifier = if (autoPrefetch && paging != null) {
-        val edge = remember(earlier) { BodyPageEdge(earlier) { latestLoad() } }
+        val owner = messageId ?: LocalReadPart.current?.message
+        val edge = remember(earlier, owner, remainingBlocks) { BodyPageEdge(earlier, owner) { latestLoad() } }
         DisposableEffect(paging, edge) {
             paging.add(edge)
             onDispose { paging.remove(edge) }
@@ -69,10 +73,12 @@ internal fun BodyLoadMoreRow(
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = stringResource(R.string.chat_body_load_more, remainingBlocks),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.textColors.secondary,
-        )
+        InlineNonBodyContent {
+            Text(
+                text = stringResource(R.string.chat_body_load_more, remainingBlocks),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.textColors.secondary,
+            )
+        }
     }
 }

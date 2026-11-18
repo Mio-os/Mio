@@ -54,7 +54,7 @@ internal fun MessageListBody(
     content: LazyListScope.() -> Unit,
 ) {
     val bodyPages = remember(positions) { BodyPagingEdges(positions) }
-    val paging = rememberPageScroll(listState, rows, hasOlder, hasNewer, onLoadPage, onWarmPages, touchFlag, bodyPages, pageMotion, pagePending)
+    val paging = rememberPageScroll(listState, rows, hasOlder, hasNewer, onLoadPage, onWarmPages, touchFlag, bodyPages, pageMotion, pagePending, interaction)
     val placed = remember(listState) { mutableStateOf(false) }
     val cacheEnabled = placed.value
     val cacheWindow = remember(cacheEnabled) {
@@ -78,45 +78,47 @@ internal fun MessageListBody(
             LocalStreamForeground provides rememberStreamForeground(),
             LocalStreamTailPlacement provides streamPlacement,
         ) {
-            LazyColumn(
-                state = listState,
-                cacheWindow = cacheWindow,
-                modifier = Modifier
-                    .fillMaxSize()
-                    // 纯被动触摸标志：手指在屏时程序钉底一律不发（Initial pass、零消费，不抢手势）
-                    .trackListTouch(touchFlag)
-                    .nestedScroll(paging)
-                    .padding(top = innerPadding.calculateTopPadding())
-                    .layout { measurable, constraints ->
-                        // Let the actual first measure resolve the oversized tail offset. In the
-                        // predictive pass it would become an animated scroll correction.
-                        if (isLookingAhead && coldTail && !placed.value) {
-                            layout(constraints.maxWidth, constraints.maxHeight) {}
-                        } else {
-                            val list = measurable.measure(constraints)
-                            layout(list.width, list.height) { list.placeRelative(0, 0) }
+            NativeMessageSelection(interaction) {
+                LazyColumn(
+                    state = listState,
+                    cacheWindow = cacheWindow,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        // 纯被动触摸标志：手指在屏时程序钉底一律不发（Initial pass、零消费，不抢手势）
+                        .trackListTouch(touchFlag)
+                        .nestedScroll(paging)
+                        .padding(top = innerPadding.calculateTopPadding())
+                        .layout { measurable, constraints ->
+                            // Let the actual first measure resolve the oversized tail offset. In the
+                            // predictive pass it would become an animated scroll correction.
+                            if (isLookingAhead && coldTail && !placed.value) {
+                                layout(constraints.maxWidth, constraints.maxHeight) {}
+                            } else {
+                                val list = measurable.measure(constraints)
+                                layout(list.width, list.height) { list.placeRelative(0, 0) }
+                            }
                         }
-                    }
-                    .onGloballyPositioned {
-                        positions.viewport = it
-                        if (!placed.value && listState.layoutInfo.totalItemsCount > 0) {
-                            placed.value = true
-                            ChatScrollProbe.ev("markdown first body", "visible=${listState.firstVisibleItemIndex}", slot = probeSlot)
-                        }
-                    },
-                contentPadding = PaddingValues(
-                    start = Dimens.spacingL,
-                    end = Dimens.spacingL,
-                    top = Dimens.spacingL + contentTopInset,
-                    bottom = bottomAnchorPadding(innerPadding),
-                ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                content = content,
-            )
+                        .onGloballyPositioned {
+                            positions.viewport = it
+                            if (!placed.value && listState.layoutInfo.totalItemsCount > 0) {
+                                placed.value = true
+                                ChatScrollProbe.ev("markdown first body", "visible=${listState.firstVisibleItemIndex}", slot = probeSlot)
+                            }
+                        },
+                    contentPadding = PaddingValues(
+                        start = Dimens.spacingL,
+                        end = Dimens.spacingL,
+                        top = Dimens.spacingL + contentTopInset,
+                        bottom = bottomAnchorPadding(innerPadding),
+                    ),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    content = content,
+                )
+            }
         }
 
         if (interaction != null) {
-            MessageInteractionHost(interaction, listState)
+            InlineSelectionLifecycle(interaction, listState)
         }
 
         LoadOlderChip(

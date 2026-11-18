@@ -1,23 +1,45 @@
 package com.mine.minechat.feature.chat.message
 
+import android.content.ClipData
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuData
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuItem
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuSession
+import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuToolbarProvider
+import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuDataProvider
+import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuProvider
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.Clipboard
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.feature.chat.message.parts.richtext.parseToArtifactCached
+import com.mine.minechat.feature.chat.message.parts.richtext.wholeMarkdownSelectionText
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.runBlocking
 import org.jsoup.nodes.Element
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -30,91 +52,137 @@ import org.robolectric.annotation.Config
 class MessageSelectionBoundaryTest {
     @get:Rule val compose = createComposeRule()
 
-    private val paragraphs = (1..6).map { "第${it}段说明如何从正文任意位置开始选择并复制其他段落。" }
+    private val paragraphs = listOf("Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot").map { "$it continues." }
     private val markdown = paragraphs.joinToString("\n\n")
-    private val message = ChatMessage("reply", ChatRole.Assistant, listOf(ChatMessagePart.Text(markdown)))
+    private val message = reply("reply", markdown)
 
     @Test
     fun officialContainerSelectsAcrossSeparateTextNodes() {
         val selection = SelectionState()
         compose.setContent {
-            SelectionContainer(state = selection) {
-                Column { paragraphs.forEach { BasicText(it) } }
-            }
+            SelectionContainer(state = selection) { Column { paragraphs.forEach { BasicText(it) } } }
         }
         assertCrossParagraphSelection(selection)
     }
 
     @Test
-    fun unslicedChatMarkdownSelectsAcrossParagraphs() {
-        val interaction = MessageInteractionState()
-        parseToArtifactCached(markdown, latex = false)
+    fun unslicedChatMarkdownSelectsInPlaceAndKeepsNeighbouringMessageOut() {
+        val state = MessageInteractionState()
         compose.setContent {
-            MineChatTheme {
-                CompositionLocalProvider(LocalMessageInteraction provides interaction) {
-                    ReplyBody(slice = null)
+            SelectionFixture(state, LazyListState()) {
+                Column {
+                    ReplyBody(message, null)
+                    ReplyBody(reply("next", "Neighbouring text."), null)
                 }
-                MessageInteractionHost(interaction, rememberLazyListState())
             }
         }
-        assertCrossParagraphSelection(selectRow(interaction, message.id))
+        compose.runOnIdle { assertTrue(state.selection.getSelectableTexts().isEmpty()) }
+        openSelection(state, message, message.id)
+        assertCrossParagraphSelection(state.selection)
     }
 
     @Test
-    fun selectionFromARestoredParagraphReachesTheWholeMessage() {
-        val interaction = MessageInteractionState()
+    fun restoredLazyRowsShareOriginalSelectionAndKeepTheReadingPosition() {
+        val state = MessageInteractionState()
         val artifact = parseToArtifactCached(markdown, latex = false)
         val paragraphIndices = artifact.blocks.indices.filter { (artifact.blocks[it] as? Element)?.normalName() == "p" }
-        assertEquals(paragraphs.size, paragraphIndices.size)
         val saved = SavedBodyBlock(0, paragraphIndices[2], 0, 400, 1f, 2f)
         val rows = RestoredBodyPages(saved, artifact.blocks.size, artifact.blockPrefixChars, artifact).slices()
-        assertEquals(artifact.blocks.indices.map { it..it }, rows.map { it.range })
-        compose.setContent {
-            MineChatTheme {
-                CompositionLocalProvider(LocalMessageInteraction provides interaction) {
-                    Column { rows.forEach { ReplyBody(it) } }
-                }
-                MessageInteractionHost(interaction, rememberLazyListState())
+        val list = LazyListState()
+        var toolbarData: TextContextMenuDataProvider? = null
+        val platform = object : TextContextMenuProvider {
+            override suspend fun showTextContextMenu(dataProvider: TextContextMenuDataProvider) {
+                toolbarData = dataProvider
+                awaitCancellation()
             }
         }
-        assertCrossParagraphSelection(selectRow(interaction, rows.single { it.restore == saved }.key(message.id)))
+        compose.setContent {
+            CompositionLocalProvider(LocalTextContextMenuToolbarProvider provides platform) {
+                SelectionFixture(state, list) {
+                    LazyColumn(state = list) {
+                        items(rows, key = { it.key(message.id) }) { ReplyBody(message, it) }
+                        item { ReplyBody(reply("next", "Neighbouring text."), null) }
+                    }
+                }
+            }
+        }
+        val before = compose.runOnIdle { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }
+        val tap = compose.onNodeWithText(paragraphs[2]).fetchSemanticsNode().positionInWindow + Offset(6f, 8f)
+        openSelection(state, message, rows.single { it.restore == saved }.key(message.id), tap)
+        compose.runOnIdle {
+            assertEquals("Charlie", state.selection.selectedTexts.joinToString("") { it.text })
+            assertEquals(before, list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset)
+            val keys = checkNotNull(toolbarData) { "Selection did not call the original text toolbar provider" }
+                .data().components.map { it.key }
+            assertTrue(TextContextMenuKeys.CopyKey in keys)
+            assertTrue(TextContextMenuKeys.SelectAllKey in keys)
+        }
+        assertCrossParagraphSelection(state.selection)
     }
 
     @Test
-    fun selectAllIncludesOffscreenPartsFullCodeTableAndFormulaText() {
+    fun nativeSelectAllCopiesUncomposedParagraphsWithoutExpandingTheLazyList() {
+        val all = (1..60).map { "Text part $it" }
+        val text = all.joinToString("\n\n")
+        val reply = reply("long", text)
+        val artifact = parseToArtifactCached(text, latex = false)
+        val rows = artifact.blocks.indices.map { ReadBodySlice(ReadSlice.Body, 0, it..it, artifact = artifact) }
+        val list = LazyListState()
+        val state = MessageInteractionState()
+        lateinit var clipboard: Clipboard
+        var copied = ""
+        compose.setContent {
+            val original = LocalClipboard.current
+            val recording = remember(original) { object : Clipboard by original {
+                override suspend fun setClipEntry(clipEntry: ClipEntry?) {
+                    copied = clipEntry?.clipData?.getItemAt(0)?.text.toString()
+                }
+            } }
+            CompositionLocalProvider(LocalClipboard provides recording) {
+                val adapter = remember(recording, state) { NativeMessageSelectionAdapter(recording, null, null, state, "Select all") }
+                SideEffect { clipboard = adapter.clipboard }
+                SelectionFixture(state, list) {
+                    LazyColumn(Modifier.height(240.dp), state = list) {
+                        items(rows, key = { it.key(reply.id) }) { ReplyBody(reply, it) }
+                    }
+                }
+            }
+        }
+        openSelection(state, reply, rows.first().key(reply.id))
+        compose.runOnIdle {
+            val owner = state.active as MessageInteraction.Selecting
+            val entries = adaptSelectAll(TextContextMenuData.Empty, whole = false, label = "Select all") {
+                owner.selectAll(state.selection)
+            }.components
+            val action = entries.single() as TextContextMenuItem
+            assertEquals(TextContextMenuKeys.SelectAllKey, action.key)
+            action.onClick(object : TextContextMenuSession { override fun close() = Unit })
+            assertTrue(state.selection.selectedTexts.size < all.size)
+        }
+        runBlocking { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("selection", "visible paragraphs"))) }
+        assertEquals(all.joinToString("\n"), copied)
+
+        compose.runOnIdle { state.selection.select(TextRange(0, 4)) }
+        runBlocking { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("selection", "Text"))) }
+        assertEquals("Text", copied)
+    }
+
+    @Test
+    fun fullMarkdownCopyIncludesCodeTableAndFormulaWithoutDialogRendering() = runBlocking {
         val code = (1..65).joinToString("\n") { "code line $it" }
-        val formula = "\$a+b\$"
         val body = MessageSelectionBody(
             parts = listOf(
-                "Opening paragraph.\n\n```text\n$code\n```",
-                """
-                    | Column | Value |
-                    | --- | --- |
-                    | Table cell | Data |
-
-                    <details><summary>Details title</summary><p>Hidden paragraph</p></details>
-
-                    End beyond the viewport $formula.
-                """.trimIndent(),
+                "Opening.\n\n~~~text\n$code\n~~~",
+                "| Column | Value |\n| --- | --- |\n| Table cell | Data |\n\nClosing \$a+b\$.",
             ),
             markdownEnabled = true,
-            htmlEnabled = true,
+            latexEnabled = true,
         )
-        body.parts.forEach { parseToArtifactCached(it, latex = false) }
-        val selection = SelectionState()
-        compose.setContent {
-            MineChatTheme { MessageBodySelectionContent(body, selection, onDismiss = {}) }
-        }
-        compose.runOnIdle {
-            selection.selectAll()
-            val segments = selection.selectedTexts.map { it.text }
-            assertEquals("Opening paragraph.", segments.first())
-            assertTrue(code in segments)
-            assertEquals(1, segments.count { it == "Table cell" })
-            assertTrue("Hidden paragraph" in segments)
-            assertEquals("End beyond the viewport $formula.", segments.last())
-            assertFalse(segments.any { it.startsWith("查看完整代码") })
-        }
+        val full = wholeMarkdownSelectionText(body)
+        assertTrue(full.startsWith("Opening.\n"))
+        assertTrue(code in full)
+        assertEquals(1, Regex("Table cell").findAll(full).count())
+        assertTrue(full.endsWith("Closing \$a+b\$."))
     }
 
     private fun assertCrossParagraphSelection(selection: SelectionState) {
@@ -131,14 +199,33 @@ class MessageSelectionBoundaryTest {
         }
     }
 
-    private fun selectRow(interaction: MessageInteractionState, rowKey: String): SelectionState = compose.runOnIdle {
-        interaction.open(rowKey, IntOffset.Zero)
-        interaction.select(interaction.active as MessageInteraction.Menu, MessageSelectionBody(messageBodyTextParts(message.parts), true, false))
-        (interaction.active as MessageInteraction.Selecting).selection
+    private fun openSelection(state: MessageInteractionState, message: ChatMessage, rowKey: String, point: Offset = Offset.Unspecified) {
+        compose.runOnIdle {
+            state.open(rowKey, IntOffset.Zero, point)
+            state.select(
+                state.active as MessageInteraction.Menu, message,
+                MessageSelectionBody(messageBodyTextParts(message.parts), true, false),
+            )
+        }
+        compose.mainClock.advanceTimeBy(100)
+        compose.runOnIdle {
+            val registered = state.selection.getSelectableTexts().map { it.text }
+            assertTrue("Active=${state.active}; registered=$registered", state.selection.selectedTexts.isNotEmpty())
+        }
     }
 
     @Composable
-    private fun ReplyBody(slice: ReadBodySlice?) {
+    private fun SelectionFixture(state: MessageInteractionState, list: LazyListState, content: @Composable () -> Unit) {
+        MineChatTheme {
+            CompositionLocalProvider(LocalMessageInteraction provides state) {
+                NativeMessageSelection(state, content)
+                InlineSelectionLifecycle(state, list)
+            }
+        }
+    }
+
+    @Composable
+    private fun ReplyBody(message: ChatMessage, slice: ReadBodySlice?) {
         CompositionLocalProvider(LocalReadBodySlice provides slice) {
             MessageBubble(
                 message = message,
@@ -151,4 +238,6 @@ class MessageSelectionBoundaryTest {
             )
         }
     }
+
+    private fun reply(id: String, text: String) = ChatMessage(id, ChatRole.Assistant, listOf(ChatMessagePart.Text(text)))
 }

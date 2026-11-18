@@ -6,7 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.mine.minechat.feature.chat.message.LocalSelectingMessageBody
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichBlockOrdinals
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichContentActivator
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichContentContext
@@ -89,7 +88,7 @@ internal fun MarkdownCodeBlockElement(element: Element, hazeState: HazeState?) {
             modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
             hazeState = hazeState,
             copyText = if (html) source.rawCode else code,
-            showHtmlActions = html && !LocalSelectingMessageBody.current,
+            showHtmlActions = html,
             onOpenHtml = if (html && activate != null) {
                 { activate(RichActivationRequest.Html(richContext?.messageId, source.rawCode)) }
             } else null,

@@ -157,6 +157,13 @@ internal fun blockMathLatex(text: String, formulas: List<String>): String? {
     return formulas.getOrNull(m.groupValues[1].toInt())
 }
 
+internal fun restoreMarkdownSelectionMath(text: String, formulas: List<String>): String =
+    MATH_PLACEHOLDER_REGEX.replace(text) { match ->
+        val latex = formulas.getOrNull(match.groupValues[2].toInt()) ?: return@replace match.value
+        val delimiter = if (match.groupValues[1] == "B") "\$\$" else "\$"
+        "$delimiter$latex$delimiter"
+    }
+
 // 把含「行内公式占位符」的文本 append 进 builder，公式经引擎测量器转 InlineTextContent；
 // measurer 由调用方在 composition 创建后下传，本函数自身同步非 Composable。
 internal fun AnnotatedString.Builder.appendMathAware(

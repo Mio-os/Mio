@@ -80,6 +80,7 @@ fun MessageList(
     val density = LocalDensity.current
     val sid = sessionId.orEmpty()
     val interaction = remember(sid, readOnly) { if (readOnly) null else MessageInteractionState() }
+    if (interaction != null) KeepInlineSelectionOnCurrentMessage(interaction, messages)
     val prepared = LocalPreparedMarkdownWindow.current
     val saved = remember(sid) { savedScroll?.get(sid) }
     val anchorDataIndex = saved?.dataIndexOf(messages)

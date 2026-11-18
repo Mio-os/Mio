@@ -30,6 +30,7 @@ import com.mine.minechat.feature.chat.message.LocalReadBodySlice
 import com.mine.minechat.feature.chat.message.ReadSlice
 import com.mine.minechat.feature.chat.message.LocalReadPart
 import com.mine.minechat.feature.chat.message.LocalReadOrdinal
+import com.mine.minechat.feature.chat.message.inlineSelectionText
 import com.mine.minechat.feature.chat.message.trackReadBlock
 import com.mine.minechat.feature.chat.message.parts.LocalBodyStreaming
 import com.mine.minechat.feature.chat.message.parts.LocalFinishingReply
@@ -68,11 +69,10 @@ fun MarkdownText(
     ProvideTextStyle(style.copy(color = color)) {
         if (!markdownEnabled) {
             // Markdown 渲染关闭：整段退化为纯文本（不解析，公式/粗体/列表/代码块一律按原文换行显示）
-            Text(
+            PlainMarkdownText(
                 text = content,
                 style = style,
                 color = color,
-                softWrap = true,
                 overflow = TextOverflow.Visible,
                 modifier = modifier,
             )
@@ -84,7 +84,7 @@ fun MarkdownText(
             if (artifact == null) {
                 val text = if (paginate && !bodyStreaming) content.take(UncachedBodyPreviewChars) else content
                 if (slice == null || slice.range.first == 0) {
-                    Text(text = text, color = color, style = style, modifier = modifier)
+                    PlainMarkdownText(text = text, color = color, style = style, modifier = modifier)
                 }
                 return@ProvideTextStyle
             }
@@ -209,10 +209,27 @@ internal fun MarkdownBlock(
         is TextNode -> {
             // HTML 空白语义：块级文本行 = collapseText + trim 边缘（空白节点不渲染），行内换行保真。
             val text = HtmlWhitespace.collapseText(node.wholeText).trim()
-            if (text.isNotEmpty()) Text(text = text)
+            if (text.isNotEmpty()) PlainMarkdownText(text)
         }
 
         is Element -> MarkdownTagBlock(node, formulas, hazeState, htmlEnabled)
+    }
+}
+
+@Composable
+private fun PlainMarkdownText(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    style: TextStyle = androidx.compose.material3.LocalTextStyle.current,
+    overflow: TextOverflow = TextOverflow.Clip,
+) {
+    val selection = inlineSelectionText(text)
+    if (selection == null) {
+        Text(text, modifier, color = color, style = style, overflow = overflow)
+    } else {
+        Text(selection.text, modifier.then(selection.modifier), color = color, style = style, overflow = overflow,
+            onTextLayout = selection.onTextLayout)
     }
 }
 

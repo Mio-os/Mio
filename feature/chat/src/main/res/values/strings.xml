@@ -254,8 +254,6 @@
     <string name="chat_message_retry">重试</string>
     <string name="chat_message_voice">语音</string>
     <string name="chat_message_select_text">选择文本</string>
-    <string name="chat_message_select_all">全选</string>
-    <string name="chat_message_copy_selection">复制选中</string>
     <!-- 听（末条消息朗读，2026-11-04）：三态图标的 contentDescription -->
     <string name="chat_listen">听</string>
     <string name="chat_listen_loading">正在合成语音</string>

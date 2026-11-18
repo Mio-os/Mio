@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
@@ -142,13 +143,15 @@ fun MessageBubble(
                 Column(
                     horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
                 ) {
-                    MessageHeader(
-                        isUser = isUser,
-                        config = config,
-                        createdAt = message.createdAt,
-                        surging = surging,
-                        modelId = message.modelId,
-                    )
+                    DisableSelection {
+                        MessageHeader(
+                            isUser = isUser,
+                            config = config,
+                            createdAt = message.createdAt,
+                            surging = surging,
+                            modelId = message.modelId,
+                        )
+                    }
                     Spacer(Modifier.height(AvatarBubbleGap))
                 }
             }
@@ -202,7 +205,7 @@ fun MessageBubble(
                         renderParts.filterIsInstance<ChatMessagePart.Deliverable>()
                     }
                     if (showEnd && deliverables.isNotEmpty()) {
-                        Box(Modifier.streamBlockEntry(blockEntry)) { DeliverableBar(deliverables) }
+                        Box(Modifier.streamBlockEntry(blockEntry)) { DisableSelection { DeliverableBar(deliverables) } }
                     }
                 }
                 // 快捷栏（交付栏之下、统计栏之上；竖序恒定——隐藏只是显隐，流式期整个不在不留占位，
@@ -213,16 +216,18 @@ fun MessageBubble(
                         fadeIn(tween(ChromeEnterMillis)),
                     exit = shrinkVertically(tween(ChromeExitMillis)) + fadeOut(tween(ChromeExitMillis)),
                 ) {
-                    MessageActions(
-                        messageId = message.id,
-                        message = message,
-                        versions = versions,
-                        onCopy = copy,
-                        onRegenerate = retry,
-                        onSwipeVersion = onSwipeVersion,
-                        ttsPhase = listenPhase,
-                        onListen = listen,
-                    )
+                    DisableSelection {
+                        MessageActions(
+                            messageId = message.id,
+                            message = message,
+                            versions = versions,
+                            onCopy = copy,
+                            onRegenerate = retry,
+                            onSwipeVersion = onSwipeVersion,
+                            ttsPhase = listenPhase,
+                            onListen = listen,
+                        )
+                    }
                 }
                 // 统计栏（最底；竖序恒定）：流式期实时跳动，统计没到/无统计不占位——首现原地长出，消失缓收
                 if (showEnd && config.tokenStats) {
@@ -235,7 +240,7 @@ fun MessageBubble(
                             fadeIn(tween(ChromeEnterMillis)),
                         exit = shrinkVertically(tween(ChromeExitMillis)) + fadeOut(tween(ChromeExitMillis)),
                     ) {
-                        MessageStatsLine(message)
+                        DisableSelection { MessageStatsLine(message) }
                     }
                 }
             }

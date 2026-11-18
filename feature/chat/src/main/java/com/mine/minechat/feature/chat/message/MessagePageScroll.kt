@@ -58,6 +58,7 @@ internal fun rememberPageScroll(
     body: BodyPagingEdges,
     motion: PageRowMotion,
     pagePending: Boolean,
+    interaction: MessageInteractionState? = null,
 ): NestedScrollConnection {
     val older by rememberUpdatedState(hasOlder)
     val newer by rememberUpdatedState(hasNewer)
@@ -66,7 +67,7 @@ internal fun rememberPageScroll(
     val latestRows by rememberUpdatedState(rows)
     val pending by rememberUpdatedState(pagePending)
     val scope = rememberCoroutineScope()
-    return remember(state, touch, body, motion) {
+    return remember(state, touch, body, motion, interaction) {
         object : NestedScrollConnection {
             private val intent = PageScrollIntent()
             private var gesture = touch.gestureSerial
@@ -89,6 +90,19 @@ internal fun rememberPageScroll(
                 val moved = state.firstVisibleItemIndex != indexBefore || state.firstVisibleItemScrollOffset != offsetBefore
                 val delta = if (moved) consumed.y + available.y else available.y
                 if (delta == 0f) return Offset.Zero
+                val selection = interaction?.active as? MessageInteraction.Selecting
+                // Compose BringIntoView dispatches UserInput for its handle scroll, without a list touch.
+                if (selection != null && source == NestedScrollSource.UserInput && !touch.touching) {
+                    val edge = body.nearest(earlier = delta > 0f, messageId = selection.message.id)
+                    if (edge != null && !pending && edge.selectionRequest !== selection.menu) {
+                        edge.selectionRequest = selection.menu
+                        scope.launch {
+                            yield()
+                            if (interaction?.active === selection) edge.load()
+                        }
+                    }
+                    return Offset.Zero
+                }
                 intent.update(delta, source == NestedScrollSource.UserInput)
                 val direction = intent.direction
                 if (direction == 0) return Offset.Zero

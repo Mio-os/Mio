@@ -16,7 +16,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
@@ -56,6 +59,11 @@ internal fun MessageBubbleContent(
     val owner by remember(state, rowKey) {
         derivedStateOf { (state.active as? MessageInteraction.Menu)?.takeIf { it.rowKey == rowKey } }
     }
+    val selecting by remember(state, message.id, enabled) {
+        derivedStateOf {
+            (state.active as? MessageInteraction.Selecting)?.takeIf { enabled && it.message.id == message.id }
+        }
+    }
     val menu = owner
     if (menu != null) {
         DisposableEffect(state, menu) { onDispose { state.close(menu) } }
@@ -64,9 +72,13 @@ internal fun MessageBubbleContent(
 
     var showEdit by remember(rowKey) { mutableStateOf(false) }
     CompositionLocalProvider(LocalMessageHandlesCodeLongPress provides enabled) {
-        val longPress = if (enabled) messageLongPress { state.open(rowKey, it) } else Modifier
-        Box(longPress) {
-            content()
+        val longPress = if (enabled && selecting == null) {
+            messageLongPress { anchor, point -> state.open(rowKey, anchor, point) }
+        } else Modifier
+        val start = selecting?.takeIf { it.menu.rowKey == rowKey }?.start
+        val placement = if (start != null) Modifier.onGloballyPositioned { start.placed = true } else Modifier
+        Box(longPress.then(placement)) {
+            InlineSelectionBody(selecting, rowKey, content)
             if (menu != null && enabled) {
                 val mutableMessage = message.parts.none { it is ChatMessagePart.Summary }
                 val selectionParts = remember(displayedParts, config.markdownEnabled, message.role) {
@@ -84,7 +96,7 @@ internal fun MessageBubbleContent(
                     onRetry = onRetry.takeIf { mutableMessage },
                     onListen = onListen,
                     onSelect = if (selectionParts.isNotEmpty()) ({
-                        state.select(menu, MessageSelectionBody(selectionParts, config.markdownEnabled, config.htmlEnabled))
+                        state.select(menu, message, MessageSelectionBody(selectionParts, config.markdownEnabled, config.latexEnabled))
                     }) else null,
                     onEdit = if (mutableMessage) ({
                         if (onExpandEdit != null) onExpandEdit(message.id, message.parts.copyableText()) else showEdit = true
@@ -111,21 +123,27 @@ internal fun messageBodyTextParts(parts: List<ChatMessagePart>): List<String> = 
     }
 }
 
+private class PressCoordinates { var current: LayoutCoordinates? = null }
+
 @Composable
-private fun messageLongPress(onLongPress: (IntOffset) -> Unit): Modifier {
+private fun messageLongPress(onLongPress: (IntOffset, Offset) -> Unit): Modifier {
     val currentAction by rememberUpdatedState(onLongPress)
+    val coordinates = remember { PressCoordinates() }
     val actionLabel = stringResource(R.string.chat_message_options)
     return Modifier
+        .onGloballyPositioned { coordinates.current = it }
         .pointerInput(Unit) {
             awaitEachGesture {
                 val down = awaitFirstDown()
                 val held = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
                 held.consume()
-                currentAction(IntOffset(held.position.x.roundToInt(), held.position.y.roundToInt()))
+                val at = held.position
+                val windowPoint = coordinates.current?.takeIf { it.isAttached }?.localToWindow(at) ?: Offset.Unspecified
+                currentAction(IntOffset(at.x.roundToInt(), at.y.roundToInt()), windowPoint)
                 waitForUpOrCancellation()?.consume()
             }
         }
         .semantics {
-            onLongClick(label = actionLabel) { currentAction(IntOffset.Zero); true }
+            onLongClick(label = actionLabel) { currentAction(IntOffset.Zero, Offset.Unspecified); true }
         }
 }

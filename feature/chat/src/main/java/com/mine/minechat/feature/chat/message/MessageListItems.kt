@@ -86,16 +86,19 @@ internal fun LazyListScope.messageItems(
             BodyLoadMoreRow(
                 if (earlier) pages.remainingBefore else pages.remainingAfter,
                 autoPrefetch = !pages.loading, earlier = earlier,
+                messageId = message.id,
             ) { pages.request(pageScope, earlier) }
             return@itemsIndexed
         }
         // 事件驱动唤醒（role=User 但 source≠user：定时/目标续跑/子代理回报/后台作业/外部调用）：
         // 渲染触发卡（DSH turn-trigger）——不走气泡 chrome（无操作/统计/朗读行），下方回复照常气泡
         if (message.role == ChatRole.User && message.source != MessageSource.USER) {
-            Column(spacing) {
-                EventTriggerCard(message = message, config = config, modifier = Modifier.traceBubbleBounds(probeSlot, message.id))
-                if (flowRun != null) BubbleParts(emptyList(), false, config, flowRun.replyId, flowRun = flowRun)
-                if (isLast) TailGeneratingIndicator(awaiting, awaitingNode, awaitingRetry)
+            InlineNonBodyContent {
+                Column(spacing) {
+                    EventTriggerCard(message = message, config = config, modifier = Modifier.traceBubbleBounds(probeSlot, message.id))
+                    if (flowRun != null) BubbleParts(emptyList(), false, config, flowRun.replyId, flowRun = flowRun)
+                    if (isLast) TailGeneratingIndicator(awaiting, awaitingNode, awaitingRetry)
+                }
             }
             return@itemsIndexed
         }
@@ -148,16 +151,16 @@ internal fun LazyListScope.messageItems(
                 },
             )
             if (flowRun != null && message.role == ChatRole.User) {
-                BubbleParts(emptyList(), false, config, flowRun.replyId, flowRun = flowRun)
+                InlineNonBodyContent { BubbleParts(emptyList(), false, config, flowRun.replyId, flowRun = flowRun) }
             }
             }
-            if (isLast) TailGeneratingIndicator(awaiting, awaitingNode, awaitingRetry)
+            if (isLast) InlineNonBodyContent { TailGeneratingIndicator(awaiting, awaitingNode, awaitingRetry) }
         }
     }
     // 空列表没有宿主，仍可在正文区显示零高度等待提示。
     if (messages.isEmpty() && awaiting) {
         item(key = GeneratingIndicatorItemKey) {
-            TailGeneratingIndicator(true, awaitingNode, awaitingRetry)
+            InlineNonBodyContent { TailGeneratingIndicator(true, awaitingNode, awaitingRetry) }
         }
     }
 }

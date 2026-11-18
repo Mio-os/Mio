@@ -27,6 +27,7 @@ import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.FlowExecution
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
+import com.mine.minechat.feature.chat.message.InlineNonBodyContent
 import com.mine.minechat.feature.chat.message.LocalReadBodySlice
 import com.mine.minechat.feature.chat.message.LocalReadPart
 import com.mine.minechat.feature.chat.message.LocalHistoryBodyPages
@@ -80,8 +81,8 @@ internal fun BubbleParts(
                     ) {
                         when (val part = content.part) {
                             is ChatMessagePart.Text -> UserBodyBubble(part.content, config)
-                            is ChatMessagePart.Image -> ImageAttachment(part.url, userAttachment = true)
-                            is ChatMessagePart.Document -> DocumentAttachment(part.url, part.fileName)
+                            is ChatMessagePart.Image -> InlineNonBodyContent { ImageAttachment(part.url, userAttachment = true) }
+                            is ChatMessagePart.Document -> InlineNonBodyContent { DocumentAttachment(part.url, part.fileName) }
                             is ChatMessagePart.Summary -> SummaryBlock(part, config)
                             else -> Unit
                         }
@@ -148,11 +149,12 @@ internal fun BubbleParts(
                 BodyLoadMoreRow(
                     if (earlier) history.remainingBefore else history.remaining,
                     autoPrefetch = true, earlier = earlier,
+                    messageId = messageId,
                     onLoad = if (earlier) history::loadPrevious else history::loadNext,
                 )
             }
             if (section == null || section == ReadSlice.Tail) {
-                ReplyImageAttachment(replyImage, topSpacing = BubbleBlockSpacing)
+                InlineNonBodyContent { ReplyImageAttachment(replyImage, topSpacing = BubbleBlockSpacing) }
                 BubbleVerticalInset()
             }
         }
@@ -179,20 +181,25 @@ private fun AssistantBlocks(
     a2uiOrdinals: Map<Int, Int>,
 ) {
     Column {
-        if (flowRun != null) Box(Modifier.streamBlockEntry()) { FlowProcessRow(flowRun) }
+        if (flowRun != null) Box(Modifier.streamBlockEntry()) { InlineNonBodyContent { FlowProcessRow(flowRun) } }
         blocks.forEachIndexed { index, block ->
             key(block.foldKey()) {
                 val gap = if (index > 0 || flowRun != null) BubbleBlockSpacing else 0.dp
                 Box(Modifier.streamBlockEntry().padding(top = gap)) {
                     CompositionLocalProvider(LocalReadPart provides ReadPart(messageId, block.readPartIndex)) {
                         when (block) {
-                            is MessagePartBlock.ThinkingBlock -> ProcessFoldRow(block.steps, hazeState = config.hazeState)
+                            is MessagePartBlock.ThinkingBlock -> InlineNonBodyContent {
+                                ProcessFoldRow(block.steps, hazeState = config.hazeState)
+                            }
                             is MessagePartBlock.ContentBlock -> {
                                 val render: @Composable () -> Unit = {
                                     AssistantContentBlock(block, config, messageId, a2uiHost, a2uiOrdinals[block.partIndex] ?: 0)
                                 }
                                 if (block.part is ChatMessagePart.Text && config.markdownEnabled) render()
-                                else Box(Modifier.trackReadBlock(-1)) { render() }
+                                else Box(Modifier.trackReadBlock(-1)) {
+                                    if (block.part is ChatMessagePart.Text || block.part is ChatMessagePart.Summary) render()
+                                    else InlineNonBodyContent(render)
+                                }
                             }
                         }
                     }

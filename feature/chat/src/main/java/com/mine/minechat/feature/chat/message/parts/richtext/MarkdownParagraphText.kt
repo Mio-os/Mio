@@ -30,6 +30,7 @@ import com.mine.minechat.core.renderengine.latex.LatexInlineMeasurer
 import com.mine.minechat.core.renderengine.latex.LocalLatexMeasurer
 import com.mine.minechat.core.renderengine.latex.rememberLatexInlineMeasurer
 import com.mine.minechat.feature.chat.message.BodyBuildProbe
+import com.mine.minechat.feature.chat.message.inlineSelectionText
 import com.mine.minechat.feature.chat.message.traceLargeTextMeasure
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
@@ -88,8 +89,9 @@ internal fun InlineParagraphText(
         // 含行内公式的段落去掉固定 lineHeight，行高由高瘦公式自然撑开（防分式/根号被固定行高夹溢）。
         // 大段 Text 挂测量计时
         val measureTrace = if (rendered.text.length > 4096) Modifier.traceLargeTextMeasure() else Modifier
+        val selection = inlineSelectionText(rendered.text)
         Text(
-            text = rendered.text,
+            text = selection?.text ?: rendered.text,
             style = if (rendered.hasInlineMath) textStyle.copy(lineHeight = TextUnit.Unspecified) else textStyle,
             softWrap = true,
             overflow = TextOverflow.Visible,
@@ -97,7 +99,8 @@ internal fun InlineParagraphText(
             textAlign = textAlign,
             // 不再 fillMaxWidth：段落随内容自然撑开，用户/助手气泡短消息同款收窄
             //（满宽由长文换行或块级组件自身顶满；AssistantBodyBubble 2026-10-29 起不再强制满宽）
-            modifier = modifier.then(measureTrace),
+            modifier = modifier.then(measureTrace).then(selection?.modifier ?: Modifier),
+            onTextLayout = selection?.onTextLayout ?: {},
         )
     }
 }
