@@ -8,6 +8,7 @@ import com.mine.minechat.core.domain.tool.BROWSER_TOOL_ID
 import com.mine.minechat.core.domain.tool.GOAL_TOOL_ID
 import com.mine.minechat.core.domain.tool.GOOGLE_TOOL_ID
 import com.mine.minechat.core.domain.tool.HANIME_TOOL_ID
+import com.mine.minechat.core.domain.tool.ADVANCED_IMAGE_TOOL_ID
 import com.mine.minechat.core.domain.tool.IMAGE_TOOL_ID
 import com.mine.minechat.core.domain.tool.INTERACTION_TOOL_ID
 import com.mine.minechat.core.domain.tool.JOB_TOOL_ID
@@ -39,7 +40,7 @@ internal enum class LocalToolSection(val title: Int, vararg val groupIds: String
     ),
     KNOWLEDGE(R.string.tools_local_section_knowledge, KNOWLEDGE_TOOL_ID),
     WORKENV(R.string.tools_local_section_workenv, WORKENV_TOOL_ID),
-    IMAGE(R.string.tools_local_section_image, IMAGE_TOOL_ID, READ_IMAGE_TOOL_ID),
+    IMAGE(R.string.tools_local_section_image, IMAGE_TOOL_ID, ADVANCED_IMAGE_TOOL_ID, READ_IMAGE_TOOL_ID),
     MEMORY(R.string.tools_local_section_memory, MEMORY_TOOL_ID),
     SKILL(R.string.tools_local_section_skill, SKILL_TOOL_ID),
     AGENT(
@@ -69,6 +70,7 @@ internal fun toolSetSubtitle(id: String): String? = when (id) {
     BROWSER_TOOL_ID -> stringResource(R.string.tools_local_group_browser_desc)
     KNOWLEDGE_TOOL_ID -> stringResource(R.string.tools_local_group_knowledge_desc)
     WORKENV_TOOL_ID -> stringResource(R.string.tools_local_group_workenv_desc)
+    ADVANCED_IMAGE_TOOL_ID -> "使用独立的图片配置和协议字段，不调用简单模型"
     IMAGE_TOOL_ID -> stringResource(R.string.tools_local_group_image_desc)
     READ_IMAGE_TOOL_ID -> stringResource(R.string.tools_local_group_read_image_desc)
     MEMORY_TOOL_ID -> stringResource(R.string.tools_local_group_memory_desc)
@@ -98,6 +100,7 @@ internal fun toolSetDisplayName(id: String): String = when (id) {
     BROWSER_TOOL_ID -> stringResource(R.string.tools_local_group_browser)
     KNOWLEDGE_TOOL_ID -> stringResource(R.string.tools_local_group_knowledge)
     WORKENV_TOOL_ID -> stringResource(R.string.tools_local_group_workenv)
+    ADVANCED_IMAGE_TOOL_ID -> "高级生图工具"
     IMAGE_TOOL_ID -> stringResource(R.string.tools_local_group_image)
     READ_IMAGE_TOOL_ID -> stringResource(R.string.tools_local_group_read_image)
     MEMORY_TOOL_ID -> stringResource(R.string.tools_local_group_memory)

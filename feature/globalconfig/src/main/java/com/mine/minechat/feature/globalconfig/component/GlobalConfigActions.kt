@@ -34,6 +34,7 @@ internal class GlobalConfigActions(
     val clearRegex: () -> Unit = {},
     val writeKnowledgeBase: (String) -> Unit = {},
     val writeWorkEnv: (String) -> Unit = {},
+    val writeAdvancedImage: (String) -> Unit = {},
     val writeImageModel: (String) -> Unit = {},
     val writeFlow: (String) -> Unit = {},
 )

@@ -43,7 +43,7 @@ private val DraggingScale = 0.95f
 @Composable
 internal fun ProviderListContent(
     uiState: ProviderUiState,
-    onBack: () -> Unit,
+    frame: @Composable (actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit, body: @Composable () -> Unit) -> Unit,
     onProviderClick: (Provider) -> Unit,
     onMove: (Int, Int) -> Unit,
     onDragFinished: () -> Unit,
@@ -56,10 +56,8 @@ internal fun ProviderListContent(
 ) {
     var menuFor by remember { mutableStateOf<Provider?>(null) }
 
-    SettingsPage(
-        title = stringResource(R.string.provider_title),
-        onBack = onBack,
-        topBarActions = {
+    frame(
+        {
             IconButton(onClick = onAddClick) {
                 Icon(
                     imageVector = AppIcons.Add,
@@ -67,7 +65,6 @@ internal fun ProviderListContent(
                 )
             }
         },
-        contentScrollable = false,
     ) {
         ProviderReorderableList(
             providers = uiState.providers,
@@ -118,7 +115,7 @@ private fun ProviderReorderableList(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = Dimens.spacingL),
+        contentPadding = PaddingValues(horizontal = Dimens.pageSideInset, vertical = Dimens.spacingL),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
         items(providers, key = { it.id }) { provider ->
@@ -208,7 +205,7 @@ private fun ProviderListContentPreview() {
                     Provider("4", "DeepSeek", ProviderType.OpenAI),
                 ),
             ),
-            onBack = {},
+            frame = { actions, body -> SettingsPage(title = "提供商", onBack = {}, topBarActions = actions, contentScrollable = false) { body() } },
             onProviderClick = {},
             onMove = { _, _ -> },
             onDragFinished = {},

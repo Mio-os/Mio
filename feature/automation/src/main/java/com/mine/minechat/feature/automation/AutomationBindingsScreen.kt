@@ -105,6 +105,8 @@ private fun taskBindingFields(
             { config, ids -> config.copy(worldBookGroupIds = ids) }),
         groups(ConfigurationBinding.Regex, SessionConfig::regexGroupIds, state.groups.regexes.map { OptionPickerItem(it.id, it.name) },
             { config, ids -> config.copy(regexGroupIds = ids) }),
+        single(ConfigurationBinding.AdvancedImage, SessionConfig::advancedImageProfileId, state.resources.advancedProfiles.map { OptionPickerItem(it.id, it.name) },
+            { config, id -> config.copy(advancedImageProfileId = id) }),
         single(ConfigurationBinding.ImageModel, SessionConfig::imageModelId, state.resources.images.map { OptionPickerItem(it.id, it.displayName) },
             { config, id -> config.copy(imageModelId = id) }),
         single(ConfigurationBinding.CompressModel, SessionConfig::compressModelId, state.resources.compressModels.map { OptionPickerItem(it.id, it.displayName) },

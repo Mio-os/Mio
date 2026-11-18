@@ -20,6 +20,7 @@ data class GlobalConfigUiState(
     val regexScripts: List<RegexGroup> = emptyList(),
     val knowledgeBases: List<KnowledgeBase> = emptyList(),
     val workEnvs: List<WorkEnv> = emptyList(),
+    val advancedProfiles: List<com.mine.minechat.core.model.generation.AdvancedImageProfile> = emptyList(),
     val models: List<ModelInfo> = emptyList(),
     val flows: List<FlowGraph> = emptyList(),
 ) {

@@ -1,5 +1,8 @@
 package com.mine.minechat.core.tools.local
 
+import com.mine.minechat.core.model.generation.ImageCreationSource
+import com.mine.minechat.core.model.generation.ImageCreationMode
+import com.mine.minechat.core.model.generation.ImageCreationOrigin
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.attachment.saveGeneratedMedia
 import com.mine.minechat.core.domain.repository.AssistantRepository
@@ -11,7 +14,6 @@ import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.session.resolveSessionRuntime
 import com.mine.minechat.core.domain.tool.IMAGE_TOOL_ID
 import com.mine.minechat.core.domain.tool.Tool
-import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
@@ -21,8 +23,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.File
 
@@ -39,6 +39,8 @@ class ImageGenTool(
     private val dir: File,
     private val media: MediaRepository? = null,
 ) : Tool {
+
+    private val simple = com.mine.minechat.core.domain.generation.SimpleImageGenerationService(modelRepo, providerRepo, imageGenRepo)
 
     override val definition = ToolDefinition(
         name = "generate_image",
@@ -65,26 +67,15 @@ class ImageGenTool(
     )
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
-        val prompt = arguments["prompt"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val prompt = (arguments["prompt"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content?.trim().orEmpty()
         if (prompt.isBlank()) return@withContext ToolResultContent("❌ 缺少参数 prompt。", isError = true)
 
         val runtime = resolveSessionRuntime(call.sessionId.takeIf { it.isNotBlank() } ?: selection.selectedSessionId.value, selection, sessionRepo, assistantRepo, call.runtimeConfig)
             ?: return@withContext ToolResultContent("❌ 当前未选中助手，无法生成图片。", isError = true)
-        val imageModelId = runtime.config.imageModelId
-        if (imageModelId.isBlank()) {
-            return@withContext ToolResultContent("❌ 当前运行未绑定生图模型，请在「绑定」页选择。", isError = true)
-        }
-        val model = modelRepo.getById(imageModelId)
-            ?: return@withContext ToolResultContent("❌ 绑定的生图模型已删除，请重新绑定。", isError = true)
-        val provider = providerRepo.getById(model.providerId)
-            ?: return@withContext ToolResultContent("❌ 生图模型所属服务商已删除，请重新绑定。", isError = true)
-        if (provider.type != ProviderType.OpenAI) {
-            return@withContext ToolResultContent("❌ 生图仅支持 OpenAI 兼容提供商（当前：${provider.type.name}）。", isError = true)
-        }
-
         try {
-            imageGenRepo.consume(provider, model.wireId, prompt) { image ->
-                val stored = media?.storeGeneratedImage(image, prompt)
+            simple.generate(runtime.config.imageModelId, prompt) { image ->
+                val stored = media?.publishCreation(image, ImageCreationSource(ImageCreationMode.SIMPLE,
+                    runtime.config.imageModelId, ImageCreationOrigin.TOOLCALL, prompt, call.sessionId.takeIf { it.isNotBlank() }))
                 val file = stored?.file ?: saveGeneratedMedia(dir, image)
                 val uri = "file://${file.toURI().rawPath}"
                 ToolResultContent(
@@ -97,6 +88,7 @@ class ImageGenTool(
             throw cancel
         } catch (failure: Exception) {
             val message = when {
+                failure is com.mine.minechat.core.domain.generation.ImageConfigurationError -> failure.message.orEmpty()
                 failure.message == "无法识别图片格式" -> "图片落盘失败：无法识别图片格式"
                 else -> {
                     val status = Regex("(?<![0-9])[45][0-9]{2}(?![0-9])").find(failure.message.orEmpty())?.value

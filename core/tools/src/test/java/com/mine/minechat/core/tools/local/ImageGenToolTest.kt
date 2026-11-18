@@ -47,7 +47,7 @@ class ImageGenToolTest {
 
     // ---- fakes ----
 
-    private class FakeSelectionStore(private val snapshot: StartupSnapshot) : SelectionStore {
+    internal class FakeSelectionStore(private val snapshot: StartupSnapshot) : SelectionStore {
         override val modelId: Flow<String> = flowOf("")
         override val assistantId: Flow<String> = flowOf(snapshot.assistantId)
         override val sessionId: Flow<String> = flowOf("")
@@ -59,7 +59,7 @@ class ImageGenToolTest {
         override fun syncStartupMirror(snapshot: StartupSnapshot) = Unit
     }
 
-    private class FakeSessionRepo(private val session: ChatSession? = null) : SessionRepository {
+    internal class FakeSessionRepo(private val session: ChatSession? = null) : SessionRepository {
         override fun observeByAssistant(assistantId: String): Flow<List<ChatSession>> = flowOf(emptyList())
         override fun observeChildren(parentSessionId: String): Flow<List<ChatSession>> = flowOf(emptyList())
         override fun observeMainSessions(): Flow<List<ChatSession>> = flowOf(emptyList())
@@ -83,7 +83,7 @@ class ImageGenToolTest {
         override suspend fun sweepEmptySessions(keep: Collection<String>, graceMs: Long) = Unit
     }
 
-    private class FakeAssistantRepo(private val assistant: Assistant?) : AssistantRepository {
+    internal class FakeAssistantRepo(private val assistant: Assistant?) : AssistantRepository {
         override val assistants: Flow<List<Assistant>> = flowOf(listOfNotNull(assistant))
         override fun assistantsSnapshot(): List<Assistant> = listOfNotNull(assistant)
         override suspend fun assistantsNow(): List<Assistant> = listOfNotNull(assistant)
@@ -95,18 +95,18 @@ class ImageGenToolTest {
         override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
     }
 
-    private class FakeModelRepo(private val model: ModelInfo?) : ModelRepository {
+    internal class FakeModelRepo(private val model: ModelInfo?) : ModelRepository {
         override val models: Flow<List<ModelInfo>> = flowOf(listOfNotNull(model))
         override fun modelsSnapshot(): List<ModelInfo> = listOfNotNull(model)
-        override suspend fun getById(id: String): ModelInfo? = model
+        override suspend fun getById(id: String): ModelInfo? = model?.takeIf { it.id == id }
         override suspend fun getByProvider(providerId: String): List<ModelInfo> = listOfNotNull(model)
         override suspend fun upsert(model: ModelInfo) = Unit
         override suspend fun delete(id: String) = Unit
     }
 
-    private class FakeProviderRepo(private val provider: Provider?) : ProviderRepository {
+    internal class FakeProviderRepo(private val provider: Provider?) : ProviderRepository {
         override val providers: Flow<List<Provider>> = flowOf(listOfNotNull(provider))
-        override suspend fun getById(id: String): Provider? = provider
+        override suspend fun getById(id: String): Provider? = provider?.takeIf { it.id == id }
         override suspend fun upsert(provider: Provider) = Unit
         override suspend fun delete(id: String) = Unit
         override suspend fun reorder(orderedIds: List<String>) = Unit

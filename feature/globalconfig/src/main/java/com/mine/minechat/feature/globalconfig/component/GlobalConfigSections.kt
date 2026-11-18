@@ -138,6 +138,8 @@ private fun GlobalCompressSection(config: SessionConfig, actions: GlobalConfigAc
 @Composable
 internal fun GlobalBindingTab(state: GlobalConfigUiState, actions: GlobalConfigActions) {
     val config = state.config
+    val advanced = rememberConfigurationBindingPicker(ConfigurationBinding.AdvancedImage, config.advancedImageProfileId,
+        state.advancedProfiles.map { OptionPickerItem(it.id, it.name) }, actions.writeAdvancedImage)
     val image = rememberConfigurationModelBinding(ConfigurationBinding.ImageModel, config.imageModelId,
         state.imageModels, actions.writeImageModel)
     val compress = rememberConfigurationModelBinding(ConfigurationBinding.CompressModel, config.compressModelId,
@@ -158,6 +160,7 @@ internal fun GlobalBindingTab(state: GlobalConfigUiState, actions: GlobalConfigA
     }
     BindingSectionCard(BindingSection.Calls) {
         image()
+        advanced()
         compress()
     }
     BindingSectionCard(BindingSection.Agent) {

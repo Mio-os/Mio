@@ -64,6 +64,7 @@ data class Assistant(
     val workenvId: String = "",
     // 绑定的生图模型 id（软引用，"" = 未绑定；generate_image 工具据此解析）
     val imageModelId: String = "",
+    val advancedImageProfileId: String = "",
     // ---- 自动压缩 ----
     // 压缩模型 id 的新会话默认值（软引用，"" = 未配置 ⇒ 压缩整体不可用）；运行期读会话快照，禁止直读
     val compressModelId: String = "",

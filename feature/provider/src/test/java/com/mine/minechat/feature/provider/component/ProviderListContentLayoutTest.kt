@@ -24,7 +24,7 @@ class ProviderListContentLayoutTest {
             MineChatTheme {
                 ProviderListContent(
                     uiState = ProviderUiState(providers = providers),
-                    onBack = {},
+                    frame = { _, body -> body() },
                     onProviderClick = {},
                     onMove = { _, _ -> },
                     onDragFinished = {},

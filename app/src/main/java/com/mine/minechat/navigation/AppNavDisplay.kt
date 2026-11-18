@@ -239,6 +239,7 @@ internal fun AppNavDisplay(
                 HomeZoomPane(visible = homeVisibility(zoomNav.value)) {
                     SharedTransitionBridge {
                         HomeScreen(
+                            creationSlot = { inset -> CreationHomeSlot(inset) { key -> zoomNav.value = false; backStack.add(key) } },
                             // 设置主页降为 home 的一个页签，由 app 壳注入（两侧唯一接线点）；
                             // 传统一推栈函数而非 backStack，闸门只写一次
                             settingsSlot = { bottomOverlayInset ->

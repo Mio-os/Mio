@@ -41,6 +41,7 @@ private const val tabSlideMillis = 260       // 主页 ↔ 设置 内容区左�
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel = koinViewModel(),
+    creationSlot: @Composable (Dp) -> Unit = {},
     settingsSlot: @Composable (bottomOverlayInset: Dp) -> Unit = { },
     onPlusClick: () -> Unit = {},
 ) {
@@ -54,6 +55,7 @@ fun HomeScreen(
         onTabSelect = { selectedTab = it },
         onPlusClick = onPlusClick,
         settingsSlot = settingsSlot,
+        creationSlot = creationSlot,
     )
 }
 
@@ -64,6 +66,7 @@ internal fun HomeFamilyContent(
     selectedTab: HomeTab,
     onTabSelect: (HomeTab) -> Unit,
     onPlusClick: () -> Unit,
+    creationSlot: @Composable (Dp) -> Unit = {},
     settingsSlot: @Composable (bottomOverlayInset: Dp) -> Unit,
 ) {
     // 悬浮底栏总高：作为页签内容的滚动末端内衬量
@@ -78,6 +81,7 @@ internal fun HomeFamilyContent(
         ) { tab ->
             when (tab) {
                 HomeTab.Home -> HomeDashboard(state = uiState)
+                HomeTab.Creation -> creationSlot(bottomOverlayInset)
                 HomeTab.Settings -> settingsSlot(bottomOverlayInset)
             }
         }
@@ -86,6 +90,7 @@ internal fun HomeFamilyContent(
             selectedTab = selectedTab,
             onHomeClick = { onTabSelect(HomeTab.Home) },
             onPlusClick = onPlusClick,
+            onCreationClick = { onTabSelect(HomeTab.Creation) },
             onSettingsClick = { onTabSelect(HomeTab.Settings) },
             modifier = Modifier.align(Alignment.BottomCenter),
         )

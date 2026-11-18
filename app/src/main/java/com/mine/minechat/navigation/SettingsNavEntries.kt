@@ -263,7 +263,6 @@ internal fun HomeSettingsSlot(
         onSkillClick = { pushSubPage(SkillRoute) },
         onMemoryClick = { pushSubPage(MemoryRoute) },
         onWorkEnvClick = { pushSubPage(WorkEnvRoute) },
-        onVoiceClick = { pushSubPage(VoiceRoute) },
         onAutomationClick = { pushSubPage(AutomationRoute()) },
         onNetcaptureClick = { pushSubPage(NetworkCaptureRoute) },
         onLogcatClick = { pushSubPage(LogcatRoute) },

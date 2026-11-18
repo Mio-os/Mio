@@ -9,6 +9,7 @@ import com.mine.minechat.core.domain.repository.GalleryImageStorage
 import com.mine.minechat.core.domain.repository.LibraryImageReferencePrefix
 import com.mine.minechat.core.domain.repository.MediaImageDeleted
 import com.mine.minechat.core.domain.repository.MediaImageEntry
+import com.mine.minechat.core.domain.repository.MediaImageSize
 import com.mine.minechat.core.domain.repository.MediaImageInfo
 import com.mine.minechat.core.domain.repository.MediaOriginalMissing
 import com.mine.minechat.core.domain.repository.MediaReferencePrefix
@@ -64,7 +65,7 @@ internal class MediaImageOwnership(
     private fun activeImages(): List<CatalogImage> = catalog.all().filterNot { it.deleted }
 
     fun entries(): List<MediaImageEntry> = activeImages().asSequence()
-        .map { MediaImageEntry(it.reference, it.time, it.size) }
+        .map { MediaImageEntry(it.reference, it.time, it.size, it.creation) }
         .sortedByDescending { it.time ?: Long.MIN_VALUE }
         .toList()
 
@@ -76,6 +77,15 @@ internal class MediaImageOwnership(
             GalleryImageStorage(images.size, bytes)
         }
     }.distinctUntilChanged().flowOn(Dispatchers.IO)
+
+    suspend fun publish(image: ImageBytes, source: com.mine.minechat.core.model.generation.ImageCreationSource): CatalogImage = writes.withLock {
+        lateinit var size: MediaImageSize
+        val file = originals.store(image, limitForRelay = false) { stage ->
+            size = originals.readSize(stage) ?: error("无法识别图片格式")
+        }
+        catalog.put(CatalogImage(path = requireNotNull(catalog.relative(file)), time = System.currentTimeMillis(),
+            size = size, useImageIdForTitle = true, creation = source.copy(prompt = source.prompt.take(400))))
+    }
 
     suspend fun import(image: ImageBytes, name: String?): CatalogImage = writes.withLock {
         registerFile(originals.store(image, limitForRelay = false), name = name, useImageIdForTitle = true)
@@ -143,6 +153,7 @@ internal class MediaImageOwnership(
                 catalog.put(latest.copy(size = size))
             }
         }
+        image?.creation?.let { return info.copy(description = it.prompt) }
         return if (image?.name == null || image.useImageIdForTitle) info else info.copy(title = image.name)
     }
 
@@ -161,7 +172,10 @@ internal class MediaImageOwnership(
 
     suspend fun unreferenced(references: Set<String>): Set<String> {
         val inUse = parts.loadImageSessionReferences().mapNotNull { catalog.find(it.reference)?.id }.toHashSet()
-        return references.filterTo(linkedSetOf()) { catalog.find(it)?.id !in inUse }
+        return references.filterTo(linkedSetOf()) { reference ->
+            val image = catalog.find(reference)
+            image?.creation == null && image?.id !in inUse
+        }
     }
 
     suspend fun countSessions(references: Set<String>): Int {

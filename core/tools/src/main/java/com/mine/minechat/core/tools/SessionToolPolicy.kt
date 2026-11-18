@@ -54,7 +54,7 @@ internal object SessionToolPolicy {
         "preset_create", "preset_update", "preset_delete", "preset_entry_update", "worldbook_create",
         "worldbook_update", "worldbook_delete", "worldbook_entry_upsert", "worldbook_entry_delete",
         "regex_upsert", "regex_delete", "regex_group",
-        "schedule_create", "schedule_update", "schedule_delete", "generate_image",
+        "schedule_create", "schedule_update", "schedule_delete", "generate_image", "generate_image_advanced",
         "memory_write", "memory_delete", "session_config_update", "global_config_update",
     )
 }

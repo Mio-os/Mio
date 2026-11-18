@@ -29,6 +29,7 @@ object AgentConfigResolver {
         SessionConfig::knowledgeBaseId.name,
         SessionConfig::workenvId.name,
         SessionConfig::imageModelId.name,
+        SessionConfig::advancedImageProfileId.name,
         SessionConfig::flowId.name,
         SessionConfig::workspaceBindingId.name,
     )
@@ -72,6 +73,7 @@ object AgentConfigResolver {
         SessionConfig::worldBookGroupIds.name,
         SessionConfig::regexGroupIds.name,
         SessionConfig::imageModelId.name,
+        SessionConfig::advancedImageProfileId.name,
         SessionConfig::compressModelId.name,
         SessionConfig::flowId.name,
         SessionConfig::knowledgeBaseId.name,

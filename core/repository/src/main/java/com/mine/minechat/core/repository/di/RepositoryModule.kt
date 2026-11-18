@@ -95,6 +95,7 @@ val repositoryModule = module {
     single<StorageStatsRepository> { StorageStatsRepositoryImpl(get(), get(), get()) }
     single<UsageStatsRepository> { UsageStatsRepositoryImpl(get()) }
     single<McpServerRepository> { McpServerRepositoryImpl(get()) }
+    single<com.mine.minechat.core.domain.repository.AdvancedImageProfileRepository> { com.mine.minechat.core.repository.generation.AdvancedImageProfiles(get()) }
     single<ToolDescriptionRepository> { ToolDescriptionRepositoryImpl(get()) }
     single<WebSearchSettingsRepository> { WebSearchSettingsRepositoryImpl(get()) }
     single<ToolSettingsRepository> { ToolSettingsRepositoryImpl(get()) }

@@ -150,6 +150,8 @@ dependencies {
     implementation(project(":feature:chat"))
     implementation(project(":feature:browser"))
     implementation(project(":feature:settings"))
+    implementation(project(":feature:imagegen"))
+    implementation(project(":feature:creation"))
     implementation(project(":feature:provider"))
     implementation(project(":feature:assistant"))
     implementation(project(":feature:datadetails"))

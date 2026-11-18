@@ -102,6 +102,7 @@ internal fun AssistantEntity.toDomain(
         knowledgeBaseId = c.knowledgeBaseId,
         workenvId = c.workenvId,
         imageModelId = c.imageModelId,
+        advancedImageProfileId = c.advancedImageProfileId,
         compressModelId = c.compressModelId,
         compressTriggerPercent = c.compressTriggerPercent,
         compressKeepPercent = c.compressKeepPercent,

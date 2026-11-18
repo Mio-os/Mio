@@ -120,9 +120,10 @@ internal class MediaImageLibrary(
         if (deleted(reference)) null else remoteReference(reference, local(reference))?.let(links::find)
     }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
-    suspend fun storeGeneratedImage(image: ImageBytes, description: String, storeCloud: Boolean): StoredMediaImage =
+    suspend fun storeGeneratedImage(image: ImageBytes, description: String, storeCloud: Boolean,
+        source: com.mine.minechat.core.model.generation.ImageCreationSource? = null): StoredMediaImage =
         withContext(Dispatchers.IO) {
-            val asset = ownership.import(image, name = null)
+            val asset = if (source == null) ownership.import(image, name = null) else ownership.publish(image, source)
             val file = requireNotNull(ownership.file(asset))
             originals.recordGenerated(file, description.take(400))
             fileRevision.update { it + 1 }

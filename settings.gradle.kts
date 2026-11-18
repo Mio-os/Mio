@@ -49,6 +49,8 @@ include(":core:a2ui") // A2UI 愈合器（自研、独立可删位——官方�
 include(":feature:chat")
 include(":feature:browser")
 include(":feature:settings")
+include(":feature:imagegen")
+include(":feature:creation")
 include(":feature:provider")
 include(":feature:assistant")
 include(":feature:datadetails")

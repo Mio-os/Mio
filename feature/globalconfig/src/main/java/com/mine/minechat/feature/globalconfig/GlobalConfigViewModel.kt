@@ -34,6 +34,7 @@ class GlobalConfigViewModel(
     workEnvRepository: WorkEnvRepository,
     modelRepository: ModelRepository,
     flowRepository: FlowRepository,
+    advanced: com.mine.minechat.core.domain.repository.AdvancedImageProfileRepository,
 ) : ViewModel() {
 
     val uiState: StateFlow<GlobalConfigUiState> = combine(
@@ -46,8 +47,8 @@ class GlobalConfigViewModel(
             Triple(worldBooks, regexScripts, knowledgeBases)
         },
         combine(workEnvRepository.workEnvs, modelRepository.models, ::Pair),
-        flowRepository.flows,
-    ) { (config, presets), (worldBooks, regexScripts, knowledgeBases), (workEnvs, models), flows ->
+        combine(flowRepository.flows, advanced.profiles, ::Pair),
+    ) { (config, presets), (worldBooks, regexScripts, knowledgeBases), (workEnvs, models), (flows, advancedProfiles) ->
         GlobalConfigUiState(
             config = config,
             presets = presets,
@@ -57,6 +58,7 @@ class GlobalConfigViewModel(
             workEnvs = workEnvs,
             models = models,
             flows = flows,
+            advancedProfiles = advancedProfiles,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -108,6 +110,7 @@ class GlobalConfigViewModel(
 
     fun onWorkEnvSelect(id: String) = write { it.copy(workenvId = id) }
 
+    fun onAdvancedImageSelect(id: String) = write { it.copy(advancedImageProfileId = id) }
     fun onImageModelSelect(id: String) = write { it.copy(imageModelId = id) }
 
     fun onFlowSelect(id: String) = write { it.copy(flowId = id) }

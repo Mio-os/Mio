@@ -106,6 +106,8 @@ internal class MediaRepositoryImpl(
 
     override suspend fun storeGeneratedImage(image: ImageBytes, description: String) =
         library.storeGeneratedImage(image, description, settings.value.cloudOutput)
+    override suspend fun publishCreation(image: ImageBytes, source: com.mine.minechat.core.model.generation.ImageCreationSource) =
+        library.storeGeneratedImage(image, source.prompt, settings.value.cloudOutput, source)
     override suspend fun importImage(image: ImageBytes, name: String) = library.importImage(image, name)
     override suspend fun registerImage(reference: String) = library.register(reference)
     override suspend fun retainExistingImages() = library.retainExisting()

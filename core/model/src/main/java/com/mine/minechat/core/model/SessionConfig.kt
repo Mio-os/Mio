@@ -23,6 +23,7 @@ data class SessionConfig(
     val knowledgeBaseId: String = "",
     val workenvId: String = "",
     val imageModelId: String = "",
+    val advancedImageProfileId: String = "",
     // 当前层配置生效后的聊天模型引用。
     val chatModelId: String = "",
     // ---- 流程编排：执行模式路由 + 流程图软引用；runMode 永不从 flowId 推导 ----
@@ -54,6 +55,7 @@ data class SessionConfig(
             knowledgeBaseId = config.knowledgeBaseId,
             workenvId = config.workenvId,
             imageModelId = config.imageModelId,
+            advancedImageProfileId = config.advancedImageProfileId,
             runMode = config.runMode,
             flowId = config.flowId,
         )
@@ -74,6 +76,7 @@ data class SessionConfig(
             knowledgeBaseId = a.knowledgeBaseId,
             workenvId = a.workenvId,
             imageModelId = a.imageModelId,
+            advancedImageProfileId = a.advancedImageProfileId,
             runMode = a.runMode,
             flowId = a.flowId,
         )

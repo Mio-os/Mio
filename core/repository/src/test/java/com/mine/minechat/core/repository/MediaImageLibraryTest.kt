@@ -271,7 +271,7 @@ class MediaImageLibraryTest {
 
     private fun fixture() = Fixture(folder.newFolder())
 
-    private class Fixture(root: File) {
+    internal class Fixture(root: File) {
         val refs = MutableStateFlow(emptyList<ImageReferenceRow>())
         var sessions = emptyList<ImageSessionReferenceRow>()
         private val context = object : ContextWrapper(ApplicationProvider.getApplicationContext<Context>()) {

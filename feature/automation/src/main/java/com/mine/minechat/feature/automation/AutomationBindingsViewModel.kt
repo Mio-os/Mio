@@ -35,12 +35,14 @@ class AutomationBindingsViewModel(
     models: ModelRepository,
     workspaces: WorkEnvRepository,
     flows: FlowRepository,
+    advanced: com.mine.minechat.core.domain.repository.AdvancedImageProfileRepository,
 ) : ViewModel() {
     private val presets = presets.presets
-    private val resources = combine(knowledge.knowledgeBases, models.models, workspaces.workEnvs, flows.flows) {
-        bases, candidates, environments, graphs ->
+    private val resources = combine(knowledge.knowledgeBases, models.models, workspaces.workEnvs, flows.flows, advanced.profiles) {
+        bases, candidates, environments, graphs, profiles ->
         AutomationBindingResources(
             knowledge = bases,
+            advancedProfiles = profiles,
             images = candidates.filter { it.type == ModelType.IMAGE },
             workspaces = environments,
             compressModels = candidates.chatSelectable(),

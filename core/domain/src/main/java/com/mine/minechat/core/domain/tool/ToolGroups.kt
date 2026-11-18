@@ -46,6 +46,7 @@ const val KNOWLEDGE_TOOL_ID = "knowledge"
 const val WORKENV_TOOL_ID = "workenv"
 
 // ---- 图片分区 ----
+const val ADVANCED_IMAGE_TOOL_ID = "image_advanced"
 const val IMAGE_TOOL_ID = "image"
 const val READ_IMAGE_TOOL_ID = "read_image"
 

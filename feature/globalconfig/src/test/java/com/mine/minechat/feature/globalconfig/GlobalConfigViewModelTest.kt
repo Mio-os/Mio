@@ -117,6 +117,11 @@ class GlobalConfigViewModelTest {
             workEnvRepository = noWorkEnvs,
             modelRepository = noModels,
             flowRepository = noFlows,
+            advanced = object : com.mine.minechat.core.domain.repository.AdvancedImageProfileRepository {
+                override val profiles = kotlinx.coroutines.flow.flowOf(emptyList<com.mine.minechat.core.model.generation.AdvancedImageProfile>())
+                override suspend fun save(profile: com.mine.minechat.core.model.generation.AdvancedImageProfile) = Unit
+                override suspend fun delete(id: String) = Unit
+            },
         )
     }
 

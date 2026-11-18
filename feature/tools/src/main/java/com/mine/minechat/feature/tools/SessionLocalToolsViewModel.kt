@@ -246,6 +246,8 @@ class SessionLocalToolsViewModel(
         _showImageModelBindDialog.value = false
     }
 
+    fun onAdvancedImageSelect(id: String) { writeConfig { it.copy(advancedImageProfileId = id) } }
+
     fun onImageModelSelect(modelId: String) {
         _showImageModelBindDialog.value = false
         writeConfig { it.copy(imageModelId = modelId) }

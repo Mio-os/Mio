@@ -101,7 +101,7 @@
 
     <!-- 图片分区 -->
     <string name="tools_local_section_image">图片</string>
-    <string name="tools_local_group_image">生图</string>
+    <string name="tools_local_group_image">简单生图工具</string>
     <string name="tools_local_group_image_desc">生成图片并展示</string>
     <string name="tools_local_group_read_image">读图</string>
     <string name="tools_local_group_read_image_desc">读取本地图片供模型查看</string>

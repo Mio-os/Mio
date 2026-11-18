@@ -65,6 +65,7 @@ internal fun HomeBottomBar(
     onHomeClick: () -> Unit,
     onPlusClick: () -> Unit,
     onSettingsClick: () -> Unit,
+    onCreationClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val barStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.BottomBar, null)
@@ -92,6 +93,9 @@ internal fun HomeBottomBar(
                 )
                 // 中槽只留横向间隔：+ 圆是栏层之上的独立节点
                 Box(modifier = Modifier.weight(1f))
+                Box(modifier = Modifier.weight(1f))
+                tabSlot(selected = selectedTab == HomeTab.Creation, onClick = onCreationClick,
+                    icon = AppIcons.Composer_Image, contentDescription = "创作库")
                 // 设置槽：切到设置页签
                 tabSlot(
                     selected = selectedTab == HomeTab.Settings,

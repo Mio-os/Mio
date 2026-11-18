@@ -68,6 +68,7 @@ internal fun renderAssistant(a: Assistant, b: BindingNames): String = buildStrin
     appendLine(
         "· knowledge_base_id: ${a.knowledgeBaseId.ifBlank { "（未绑定）" }}" +
             " · workenv_id: ${a.workenvId.ifBlank { "（未绑定）" }}" +
+            " · advanced_image_profile_id: ${a.advancedImageProfileId.ifBlank { "（未绑定）" }}" +
             " · image_model_id: ${a.imageModelId.ifBlank { "（未绑定）" }}",
     )
     appendLine("· preset_id: ${a.presetId.ifBlank { "（空 ⇒ 内置默认）" }} · world_book_enabled: ${a.worldBookEnabled} · regex_enabled: ${a.regexEnabled}")

@@ -10,7 +10,7 @@ import java.io.OutputStream
 
 private const val MaxEncodedResponse = 30L * 1024 * 1024
 internal const val MaxGeneratedImage = 20L * 1024 * 1024
-private val imageJsonFactory = JsonFactory.builder()
+internal val imageJsonFactory = JsonFactory.builder()
     .streamReadConstraints(StreamReadConstraints.builder()
         .maxDocumentLength(MaxEncodedResponse)
         .maxNestingDepth(40)

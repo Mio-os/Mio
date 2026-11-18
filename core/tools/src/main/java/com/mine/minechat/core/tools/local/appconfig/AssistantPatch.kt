@@ -19,7 +19,7 @@ internal object AssistantPatch {
     val KEYS: Set<String> = setOf(
         "name", "description", "personality", "scenario", "first_message", "mes_examples",
         "alternate_greetings", "avatar", "background", "use_gradient_background", "background_opacity",
-        "model_id", "local_tools", "knowledge_base_id", "image_model_id",
+        "model_id", "local_tools", "knowledge_base_id", "image_model_id", "advanced_image_profile_id",
         "preset_id", "world_book_enabled", "regex_enabled", "world_book_group_ids",
         "regex_group_ids", "compress_model_id", "compress_trigger_percent",
         "compress_keep_percent", "compress_ratio", "run_mode", "flow_id",
@@ -81,6 +81,7 @@ internal object AssistantPatch {
         list("local_tools") { next.copy(localTools = it.distinct()) }
         str("knowledge_base_id") { next.copy(knowledgeBaseId = it) }
         str("image_model_id") { next.copy(imageModelId = it) }
+        str("advanced_image_profile_id") { next.copy(advancedImageProfileId = it) }
 
         // ---- 注入绑定 ----
         str("preset_id") { next.copy(presetId = it) }
@@ -125,6 +126,7 @@ internal object AssistantPatch {
         "local_tools" -> "启用的本地工具组 id 数组（[] = 全关）"
         "knowledge_base_id" -> "绑定知识库 id（\"\" = 解绑）"
         "image_model_id" -> "绑定生图模型 id（\"\" = 解绑）"
+        "advanced_image_profile_id" -> "绑定高级图片配置 id（\"\" = 解绑）"
         "preset_id" -> "绑定预设 id（\"\" = 内置默认）"
         "world_book_enabled" -> "助手私有世界书总开关（布尔）"
         "regex_enabled" -> "助手私有正则总开关（布尔）"

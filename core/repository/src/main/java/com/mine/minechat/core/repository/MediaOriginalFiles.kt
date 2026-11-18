@@ -178,6 +178,7 @@ internal class MediaOriginalFiles(private val upload: File) {
         expectedHash: String? = null,
         expectedSize: Long? = null,
         limitForRelay: Boolean = true,
+        validateStaged: ((File) -> Unit)? = null,
     ): File {
         check(directory.isDirectory || directory.mkdirs() || directory.isDirectory) { "无法创建本机媒体目录" }
         val stage = File.createTempFile(".image-", ".tmp", directory)
@@ -206,6 +207,7 @@ internal class MediaOriginalFiles(private val upload: File) {
                         ?.takeIf { it.matches(Regex("[a-z0-9]{1,10}")) } ?: "img"
                 }
             }
+            validateStaged?.invoke(stage)
             return File(directory, "$actual.$extension").also { file ->
                 synchronized(this) {
                     check(file.isFile || stage.renameTo(file)) { "无法保存图片原件" }

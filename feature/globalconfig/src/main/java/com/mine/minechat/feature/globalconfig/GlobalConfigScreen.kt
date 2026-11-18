@@ -38,6 +38,7 @@ fun GlobalConfigScreen(
             clearRegex = viewModel::onRegexClear,
             writeKnowledgeBase = viewModel::onKnowledgeBaseSelect,
             writeWorkEnv = viewModel::onWorkEnvSelect,
+            writeAdvancedImage = viewModel::onAdvancedImageSelect,
             writeImageModel = viewModel::onImageModelSelect,
             writeFlow = viewModel::onFlowSelect,
         )

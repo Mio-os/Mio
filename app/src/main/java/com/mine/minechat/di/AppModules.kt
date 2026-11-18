@@ -42,6 +42,9 @@ import com.mine.minechat.core.tools.local.google.googleTools
 import com.mine.minechat.core.tools.local.WebSearchTools
 import com.mine.minechat.core.tools.local.hanimeTools
 import com.mine.minechat.core.tools.local.vercelTools
+import com.mine.minechat.feature.creation.CreationLibraryViewModel
+import com.mine.minechat.feature.imagegen.AdvancedImageProfilesViewModel
+import org.koin.core.module.dsl.viewModelOf
 import com.mine.minechat.core.tools.local.imageTools
 import com.mine.minechat.core.tools.local.moegirlTools
 import com.mine.minechat.core.tools.local.ReadImageTool
@@ -77,6 +80,10 @@ import java.io.File
 import kotlinx.coroutines.launch
 
 val appModule = module {
+    viewModelOf(::CreationLibraryViewModel)
+    viewModelOf(::AdvancedImageProfilesViewModel)
+    single { com.mine.minechat.core.domain.generation.SimpleImageGenerationService(get(), get(), get()) }
+    single { com.mine.minechat.core.domain.generation.AdvancedImageGenerationService(get(), get(), get()) }
     // 当前选中态（模型/助手/会话指针落 DataStore 持久）
     single { ChatSelection(get(), get()) }
     single {
@@ -150,6 +157,7 @@ val appModule = module {
             hanimeTools(get(), get()) + vercelTools(get(), get()) + webGrabTools(androidContext()) + browserTools(get()) +
             knowledgeTools(get(), get(), get(), get(), get()) +
             workenvTools(get(), get(), get(), get(), get()) +
+            listOf(com.mine.minechat.core.tools.local.AdvancedImageGenTool(get(), get(), get(), get(), get())) +
             imageTools(get(), get(), get(), get(), get(), get(), File(androidContext().filesDir, AttachmentRepository.UploadDirName), get()) +
             // 视觉通道：read_image（相对路径按文件目录 + 上传目录解析；降采样产物落 cache）
             ReadImageTool(

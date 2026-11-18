@@ -59,7 +59,6 @@ internal fun SettingsFeatureGroup(
     onSkillClick: () -> Unit = {},
     onMemoryClick: () -> Unit,
     onWorkEnvClick: () -> Unit,
-    onVoiceClick: () -> Unit,
     onAutomationClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -100,12 +99,6 @@ internal fun SettingsFeatureGroup(
             icon = AppIcons.Settings_WorkEnv,
             headlineRes = R.string.settings_workenv,
             supportingRes = R.string.settings_workenv_desc,
-        )
-        settingsEntryItem(
-            onClick = onVoiceClick,
-            icon = AppIcons.Settings_Voice,
-            headlineRes = R.string.settings_voice,
-            supportingRes = R.string.settings_voice_desc,
         )
     }
 }
@@ -194,7 +187,6 @@ private fun SettingsFeatureGroupPreview() {
             onSkillClick = {},
             onMemoryClick = {},
             onWorkEnvClick = {},
-            onVoiceClick = {},
         )
     }
 }

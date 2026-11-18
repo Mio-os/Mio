@@ -18,12 +18,21 @@ internal fun EntryProviderScope<NavKey>.providerEntries(
 ) {
     entry<ProviderRoute> {
         ProviderScreen(
-            onBack = { backStack.removeLastOrNull() },
+            frame = { actions, general ->
+                com.mine.minechat.feature.settings.ProviderHubScreen(
+                    onBack = { backStack.removeLastOrNull() }, generalActions = actions, general = general,
+                    images = { com.mine.minechat.feature.imagegen.AdvancedImageProfilesScreen(onEdit = { id -> backStack.add(com.mine.minechat.feature.imagegen.ImageProfileEditRoute(id)) }) },
+                    onVoice = { backStack.add(com.mine.minechat.feature.voice.navigation.VoiceRoute) },
+                )
+            },
             onProviderClick = { provider ->
                 slots.provider.value = provider
                 backStack.add(ProviderDetailRoute(providerId = provider.id))
             },
         )
+    }
+    entry<com.mine.minechat.feature.imagegen.ImageProfileEditRoute> { key ->
+        com.mine.minechat.feature.imagegen.AdvancedImageProfileEditScreen(key.id, onBack = { backStack.removeLastOrNull() })
     }
     entry<ProviderDetailRoute> { key ->
         ProviderDetailScreen(

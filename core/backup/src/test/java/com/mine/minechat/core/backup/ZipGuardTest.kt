@@ -33,6 +33,7 @@ class ZipGuardTest {
         File(staging, "db/minechat.db").writeBytes(ByteArray(256) { it.toByte() })
         File(staging, "datastore").mkdirs()
         File(staging, "datastore/settings.preferences_pb").writeBytes("settings".toByteArray())
+        File(staging, "datastore/advanced_image_profiles.preferences_pb").writeBytes(byteArrayOf(0, 1, -1))
         File(staging, "files/upload").mkdirs()
         File(staging, "files/upload/a.bin").writeBytes("attachment".toByteArray())
     }
@@ -52,6 +53,7 @@ class ZipGuardTest {
         val extracted = ZipGuard.extract(zip, out, read)
         assertEquals(1, extracted.sections.first { it.name == "db" }.fileCount)
         assertEquals(256, File(out, "db/minechat.db").length())
+        assertTrue(File(out, "datastore/advanced_image_profiles.preferences_pb").readBytes().contentEquals(byteArrayOf(0, 1, -1)))
         assertEquals("settings", File(out, "datastore/settings.preferences_pb").readText())
         assertEquals("attachment", File(out, "files/upload/a.bin").readText())
     }

@@ -32,6 +32,7 @@ data class MediaImageEntry(
     val reference: String,
     val time: Long? = null,
     val size: MediaImageSize? = null,
+    val creation: com.mine.minechat.core.model.generation.ImageCreationSource? = null,
 )
 
 data class GalleryImageStorage(val count: Int, val localBytes: Long)
@@ -78,6 +79,8 @@ interface MediaRepository {
     suspend fun setImageUrls(provider: Provider, modelKey: String, wireId: String, enabled: Boolean)
     suspend fun outboundImageUrl(reference: String): String
     suspend fun storeGeneratedImage(image: ImageBytes, description: String): StoredMediaImage
+    suspend fun publishCreation(image: ImageBytes, source: com.mine.minechat.core.model.generation.ImageCreationSource): StoredMediaImage =
+        storeGeneratedImage(image, source.prompt)
     suspend fun importImage(image: ImageBytes, name: String): String = error("图库不可用")
     suspend fun registerImage(reference: String): String = reference
     suspend fun retainExistingImages() = Unit

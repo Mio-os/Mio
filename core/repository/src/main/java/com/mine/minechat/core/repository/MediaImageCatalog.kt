@@ -23,6 +23,7 @@ internal data class CatalogImage(
     val deleted: Boolean = false,
     val size: MediaImageSize? = null,
     val useImageIdForTitle: Boolean = false,
+    val creation: com.mine.minechat.core.model.generation.ImageCreationSource? = null,
 ) {
     val reference: String get() = LibraryImageReferencePrefix + id
 }
@@ -68,6 +69,7 @@ internal class MediaImageCatalog(private val upload: File) {
             .put("deleted", image.deleted)
             .put("width", image.size?.width)
             .put("height", image.size?.height)
+        image.creation?.let { json.put("creation", JSONObject(kotlinx.serialization.json.Json.encodeToString(it))) }
         if (image.useImageIdForTitle) json.put("useImageIdForTitle", true)
         val target = File(directory, image.id)
         val temporary = File(directory, "${image.id}.new")
@@ -118,6 +120,7 @@ internal class MediaImageCatalog(private val upload: File) {
                 time = json.optLong("time").takeIf { it > 0 },
                 deleted = json.optBoolean("deleted"),
                 size = MediaImageSize.from(json.optInt("width"), json.optInt("height")),
+                creation = json.optJSONObject("creation")?.let { kotlinx.serialization.json.Json.decodeFromString<com.mine.minechat.core.model.generation.ImageCreationSource>(it.toString()) },
                 useImageIdForTitle = json.optBoolean("useImageIdForTitle"),
             ))
         }
@@ -130,6 +133,8 @@ internal class MediaImageCatalog(private val upload: File) {
         image.aliases.forEach { aliases[it] = image.id }
         val path = image.path ?: return
         if (!image.deleted) paths[path] = image.id
-        else paths.putIfAbsent(path, image.id)
+        else if (paths[path] == null || images[paths[path]]?.deleted == true) {
+            paths[path] = images.values.firstOrNull { it.path == path && !it.deleted }?.id ?: image.id
+        }
     }
 }

@@ -10,6 +10,11 @@ import com.mine.minechat.feature.datadetails.ImageGalleryScreen
 import com.mine.minechat.feature.datadetails.navigation.GalleryImagePreviewRoute
 import com.mine.minechat.feature.datadetails.navigation.ImageGalleryRoute
 
+@androidx.compose.runtime.Composable
+internal fun CreationHomeSlot(inset: androidx.compose.ui.unit.Dp, navigate: (NavKey) -> Unit) {
+    com.mine.minechat.feature.creation.CreationLibraryScreen(inset, open = { navigate(GalleryImagePreviewRoute(it)) })
+}
+
 internal fun EntryProviderScope<NavKey>.imageGalleryEntries(
     backStack: NavBackStack<NavKey>,
     slots: DetailSnapshotSlots,
