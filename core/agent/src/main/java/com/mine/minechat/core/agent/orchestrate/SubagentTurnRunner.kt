@@ -79,7 +79,11 @@ class SubagentTurnRunner(
     // Subagent 执行体（执行体分派层直调）：跑一轮 + 终局 messageId 报内核 + 回调收尾。
     suspend fun execute(spec: SessionTurnRequest, replyId: String, listener: AgentLoopListener) {
         val result = runTurn(spec, replyId, listener)
-        listener.onResult(result.messageId) // 输出面：终局 messageId 报内核
+        when (result.status) {
+            SessionTurnResult.Status.COMPLETED -> listener.onResult(result.messageId)
+            SessionTurnResult.Status.ABORTED -> listener.onTurnAborted()
+            SessionTurnResult.Status.FAILED -> listener.onTurnFailed(result.error ?: "子会话运行失败")
+        }
         withContext(NonCancellable) {
             try {
                 settle(spec.sessionId, listener.executionId ?: replyId, result, spec.parentContinuation)

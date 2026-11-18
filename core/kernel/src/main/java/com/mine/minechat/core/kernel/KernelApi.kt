@@ -28,6 +28,11 @@ interface KernelApi {
 
     // 进程内全部在飞/排队的 run（排障与落盘用）。
     fun runs(): List<RunRecord>
+    fun getRun(runId: RunId): RunRecord? = runs().firstOrNull { it.runId == runId }
+    suspend fun awaitRun(runId: RunId): RunRecord? {
+        await(runId)
+        return getRun(runId)
+    }
 
     // 会话删除：清掉该会话的运行记录与待送达队列；在飞 run 不在这里取消。
     fun forget(sessionId: String)

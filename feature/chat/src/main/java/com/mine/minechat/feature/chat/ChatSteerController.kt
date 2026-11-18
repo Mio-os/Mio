@@ -1,8 +1,5 @@
 package com.mine.minechat.feature.chat
 
-import com.mine.minechat.core.agent.SessionInbox
-import com.mine.minechat.core.agent.pendingInputMessage
-import com.mine.minechat.core.agent.pendingInputPreview
 import com.mine.minechat.core.model.ChatMessagePart
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -15,7 +12,7 @@ import kotlinx.coroutines.flow.update
 internal class ChatSteerController(
     private val uiState: MutableStateFlow<ChatUiState>,
     // 内核会话级 inbox 取值口（宿主注入 turnKernel.inboxFor）。
-    private val inboxOf: (String) -> SessionInbox,
+    private val commands: com.mine.minechat.core.domain.session.AgentCommands,
 ) {
 
     // 生成中发送 = 排队（等整轮收口，内核驱动器续跑按 FIFO 消费）。
@@ -37,32 +34,26 @@ internal class ChatSteerController(
             val text = rawText.trim()
             if (text.isNotBlank()) add(ChatMessagePart.Text(text))
         }
-        if (parts.isEmpty()) return false
-        inboxOf(sid).offerTurn(pendingInputMessage(parts), pendingInputPreview(parts), parts, context = com.mine.minechat.core.model.RunContext.user(sid))
-        return true
+        return commands.enqueue(sid, parts)
     }
 
     // 升级为立即插话（下一步生效）；false = 该条已不在队列里。
     fun promote(id: String): Boolean {
         val sid = uiState.value.sessionId ?: return false
-        return inboxOf(sid).promote(id)
+        return commands.promote(sid, id)
     }
 
     // 撤回一条待发输入。
     fun remove(id: String): Boolean {
         val sid = uiState.value.sessionId ?: return false
-        return inboxOf(sid).removeTurn(id) || inboxOf(sid).removeSteer(id)
+        return commands.removePending(sid, id)
     }
 
     // 修改一条待发输入：撤下队列 + 文本/附件回填输入框；false = 该条已被取走。
     // parts 缺失（重启恢复的存量项）由 PromptMessage 还原（Text+Image）。
     fun edit(id: String): Boolean {
         val sid = uiState.value.sessionId ?: return false
-        val item = inboxOf(sid).removeAndGet(id) ?: return false
-        val parts = item.parts ?: buildList {
-            addAll(item.message.texts.map { ChatMessagePart.Text(it) })
-            addAll(item.message.images.map { ChatMessagePart.Image(it.url) })
-        }
+        val parts = commands.takePending(sid, id) ?: return false
         val text = parts.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
         val attachments = parts.filterNot { it is ChatMessagePart.Text }
         uiState.update { it.copy(draft = text, attachments = attachments) }

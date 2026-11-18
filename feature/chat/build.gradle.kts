@@ -57,11 +57,6 @@ android {
 dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:domain"))
-    implementation(project(":core:automation"))
-    implementation(project(":core:session"))
-    implementation(project(":core:agent"))
-    implementation(project(":core:kernel"))
-    implementation(project(":core:flow"))
     implementation(project(":core:audio"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:mediaview"))

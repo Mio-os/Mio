@@ -197,6 +197,47 @@ tasks.register("popoverGate") {
     }
 }
 
+tasks.register("agentBoundaryGate") {
+    group = "verification"
+    description = "校验无头运行依赖闭包及聊天层调用边界"
+    doLast {
+        val seen = mutableSetOf<String>()
+        fun visit(module: Project) {
+            if (!seen.add(module.path)) return
+            check(!module.path.startsWith(":feature:") && !module.path.startsWith(":app") &&
+                module.path !in setOf(":core:designsystem", ":core:mediaview", ":core:editor")) {
+                "无头装配依赖表示层 ${module.path}"
+            }
+            val production = module.fileTree("src/main") { include("**/*.kt", "**/*.java") }
+            val uiImport = Regex("""(?m)^\s*import\s+(androidx\.compose\.|androidx\.activity\.|android\.app\.Activity\b|com\.mine\.minechat\.feature\.)""")
+            for (file in production) {
+                check(!uiImport.containsMatchIn(file.readText())) {
+                    "无头模块引用 UI ${file.relativeTo(rootDir)}"
+                }
+            }
+            module.configurations
+                .filter { it.name in setOf("api", "implementation", "compileOnly", "runtimeOnly", "debugImplementation", "releaseImplementation") }
+                .flatMap { it.dependencies.withType<ProjectDependency>() }
+                .forEach { visit(project(it.path)) }
+        }
+        visit(project(":core:runtime"))
+        val executionReference = Regex("""\bcom\.mine\.minechat\.core\.(runtime|kernel|agent|flow\.execution)\.""")
+        val features = subprojects.filter { it.path.startsWith(":feature:") }
+        for (feature in features) {
+            for (file in feature.fileTree("src/main") { include("**/*.kt", "**/*.java") }) {
+                check(!executionReference.containsMatchIn(file.readText())) {
+                    "功能页面引用执行实现 ${file.relativeTo(rootDir)}"
+                }
+            }
+            val declared = feature.configurations.getByName("implementation").dependencies.withType<ProjectDependency>()
+            check(declared.none { it.path in setOf(":core:runtime", ":core:kernel", ":core:agent") }) {
+                "功能页面直接依赖执行模块 ${feature.path}"
+            }
+        }
+        logger.lifecycle("agentBoundaryGate ✓ ${seen.size} 个运行时模块及 ${features.size} 个功能模块通过")
+    }
+}
+
 /**
  * 质量门（P1-3）：一条命令跑完 `lineGate` + **全模块 lint** + **全模块单测**。
  *
@@ -221,6 +262,7 @@ gradle.projectsEvaluated {
     tasks.named("qualityCheck") {
         dependsOn("lineGate")
         dependsOn("popoverGate")
+        dependsOn("agentBoundaryGate")
         dependsOn(lintTasks)
         dependsOn(testTasks)
     }

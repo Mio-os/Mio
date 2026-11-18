@@ -67,7 +67,7 @@ class BackgroundJobRegistry(
         envId: String,
         command: String,
         outputFile: (jobId: String) -> File,
-        onSettled: ((BackgroundJob) -> Unit)? = null,
+        onSettled: (suspend (BackgroundJob) -> Unit)? = null,
         sessionId: String = "",
         execute: suspend () -> ShellResult,
     ): BackgroundJob {
@@ -155,7 +155,7 @@ class BackgroundJobRegistry(
     }
 
     // 终态回调出口：回调异常不得逃逸——CANCELLED 分支尤其不能吞掉随后重抛的 CancellationException
-    private fun notifySettled(onSettled: ((BackgroundJob) -> Unit)?, job: BackgroundJob) {
+    private suspend fun notifySettled(onSettled: (suspend (BackgroundJob) -> Unit)?, job: BackgroundJob) {
         if (onSettled == null) return
         runCatching { onSettled(job) }
     }

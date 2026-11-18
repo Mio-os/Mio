@@ -1,9 +1,9 @@
 package com.mine.minechat.core.automation.engine
 
-import com.mine.minechat.core.domain.session.AgentConfigResolver
-import com.mine.minechat.core.model.AgentConfigSource
-import com.mine.minechat.core.model.AgentConfigScope
 import com.mine.minechat.core.domain.automation.AutomationRoundsCounter
+import com.mine.minechat.core.domain.automation.AutomationDeliveryClaim
+import com.mine.minechat.core.domain.automation.AutomationDeliveryLedger
+import com.mine.minechat.core.domain.automation.AutomationTurnPort
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
@@ -18,14 +18,11 @@ import com.mine.minechat.core.model.AutomationRun
 import com.mine.minechat.core.model.AutomationRunStatus
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.AutomationTrigger
-import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.MessageSource
 import com.mine.minechat.core.model.SessionType
 import com.mine.minechat.core.model.ExecutionKind
-import com.mine.minechat.core.model.SYSTEM_ASSISTANT_ID
 import com.mine.minechat.core.model.appliesTo
-import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -53,8 +50,13 @@ class AutomationOrchestrator(
     private val roundsCounter: AutomationRoundsCounter,
     private val messageRepo: MessageRepository,
     private val presets: PresetRepository? = null,
+    deliveryLedger: AutomationDeliveryLedger,
+    turns: Lazy<AutomationTurnPort>,
 ) : AutomationDispatcher {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val delivery = AutomationRunDelivery(sessionRepo, assistantRepo, deliveryLedger, turns, scope)
+
+    suspend fun reconcileDeliveries() = delivery.reconcile()
 
     // 任务运行器：定时和轮次执行的专用动作实现此接口接入引擎。
     // payload = Rounds 命中的会话 id。
@@ -102,6 +104,10 @@ class AutomationOrchestrator(
                 (session.sessionType == SessionType.SUBAGENT && task.anchorType == "SESSION")
             ) {
                 val turns = ordinaryTurns ?: completedHumanTurns(sessionId).also { ordinaryTurns = it }
+                if (task.execution == ExecutionKind.DELIVER) {
+                    dispatch(task, TriggerSource.ROUNDS, sessionId, AutomationDeliveryClaim.Rounds(sessionId, turns, threshold))
+                    continue
+                }
                 taskRepo.claimRounds(task, sessionId, turns, threshold)
             } else {
                 false
@@ -149,8 +155,13 @@ class AutomationOrchestrator(
         }
     }
 
+    internal suspend fun runScheduledDelivery(task: AutomationTask, nextFireAt: Long?, firedAt: Long) =
+        dispatch(task, TriggerSource.TIME, null, AutomationDeliveryClaim.Scheduled(nextFireAt, firedAt))
+
     // 独立派发。内置沉淀的默认执行配置沿用待整理进度和记忆运行器。
-    private suspend fun dispatch(task: AutomationTask, source: TriggerSource, payload: String?) {
+    private suspend fun dispatch(
+        task: AutomationTask, source: TriggerSource, payload: String?, claim: AutomationDeliveryClaim? = null,
+    ) {
         if (!task.enabled || !task.action.usesSchedule || !task.isSupportedSetup() ||
             task.execution == ExecutionKind.INJECT) return
         val unavailable = when {
@@ -160,7 +171,8 @@ class AutomationOrchestrator(
             else -> null
         }
         if (unavailable != null) {
-            taskRepo.recordRun(AutomationRun(taskId = task.id, sessionId = payload,
+            if (task.execution == ExecutionKind.DELIVER) delivery.recordSkip(task, claim, payload, unavailable)
+            else taskRepo.recordRun(AutomationRun(taskId = task.id, sessionId = payload,
                 startedAt = System.currentTimeMillis(), status = AutomationRunStatus.SKIPPED, error = unavailable))
             return
         }
@@ -170,77 +182,10 @@ class AutomationOrchestrator(
         }
 
         when (task.execution) {
-            ExecutionKind.DELIVER -> dispatchDeliver(task, payload)
+            ExecutionKind.DELIVER -> delivery.dispatch(task, payload, claim)
             ExecutionKind.CHILD -> dispatchChild(task, payload)
             ExecutionKind.INJECT -> Unit
         }
-    }
-
-    // ---- 主线程（DELIVER）：提示词投进目标会话当一轮对话 ----
-
-    private suspend fun dispatchDeliver(task: AutomationTask, payload: String?) {
-        // Rounds 命中：攒够轮次的会话自己收这句话（范围判定已在评估层保证）
-        if (!payload.isNullOrBlank()) {
-            deliverInto(task, payload)
-            return
-        }
-        when (task.anchorType) {
-            // 指定会话：保留目标会话，使用任务的单轮配置
-            "SESSION" -> deliverInto(task, task.anchorId)
-            // 指定助手：为目标助手新建会话，使用任务出生基线
-            "ASSISTANT" -> deliverInto(task, createDeliverSession(task, task.anchorId), useFrozenConfig = true)
-            // 全部助手：fan-out 逐助手各执行一次（每次单开），逐目标独立记账
-            else -> assistantRepo.assistantsNow()
-                .filterNot { it.id == SYSTEM_ASSISTANT_ID }
-                .forEach { assistant -> deliverInto(task, createDeliverSession(task, assistant.id), useFrozenConfig = true) }
-        }
-    }
-
-    // 投递 + 记账（锚悬空 = SKIPPED 不静默）
-    private suspend fun deliverInto(task: AutomationTask, sessionId: String, useFrozenConfig: Boolean = false) {
-        val started = System.currentTimeMillis()
-        if (sessionRepo.getById(sessionId) == null) {
-            taskRepo.recordRun(
-                AutomationRun(
-                    taskId = task.id,
-                    startedAt = started,
-                    finishedAt = System.currentTimeMillis(),
-                    status = AutomationRunStatus.SKIPPED,
-                    error = "目标会话不存在（可能已删除）。",
-                ),
-            )
-            return
-        }
-        deliverBus.emit(
-            DeliverRequest(
-                taskId = task.id,
-                sessionId = sessionId,
-                prompt = if (useFrozenConfig) "自动化任务已触发。" else "[自动化] ${task.title}",
-                useFrozenConfig = useFrozenConfig,
-            ),
-        )
-        taskRepo.recordRun(
-            AutomationRun(
-                taskId = task.id,
-                sessionId = sessionId,
-                startedAt = started,
-                finishedAt = System.currentTimeMillis(),
-                status = AutomationRunStatus.COMPLETED,
-                durationMs = 0,
-            ),
-        )
-    }
-
-    // 投递新会话使用任务基线，目标助手决定该会话归属。
-    private suspend fun createDeliverSession(task: AutomationTask, assistantId: String): String {
-        val config = AgentConfigResolver.forAutomation(task)
-        val id = UUID.randomUUID().toString()
-        sessionRepo.createWithBaseline(
-            ChatSession(id = id, title = task.title, assistantId = assistantId),
-            config,
-            AgentConfigSource(AgentConfigScope.AUTOMATION, task.id),
-        )
-        return id
     }
 
     // ---- 子代理（CHILD）：派子会话处理，不回主线 ----

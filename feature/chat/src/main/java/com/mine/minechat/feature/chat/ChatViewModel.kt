@@ -114,12 +114,7 @@ class ChatViewModel internal constructor(
     // 非用户键入但用户可见可追溯；生成中内核排队，本轮收口后消费）。空会话无卡可点，静默返回。
     fun onA2uiAction(text: String) {
         val sessionId = uiState.value.sessionId ?: return
-        host.programmaticTurns.submit(
-            sessionId = sessionId,
-            parts = listOf(ChatMessagePart.Text(text)),
-            source = RunSource.EXTERNAL,
-            context = com.mine.minechat.core.model.RunContext.user(sessionId),
-        )
+        host.launchInternal { host.commands.submitCard(sessionId, text) }
     }
 
     fun onSwipeVersion(messageId: String, delta: Int) = host.onSwipeVersion(messageId, delta)

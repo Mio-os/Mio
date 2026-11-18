@@ -1,13 +1,11 @@
 package com.mine.minechat.appfunctions
 
-import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.appfunctions.AppFunctionDeclaration
 import androidx.appfunctions.AppFunctionService
 import androidx.appfunctions.AppFunctionServiceEntryPoint
 import com.mine.minechat.core.kernel.AgentKernel
-import com.mine.minechat.core.model.RunSource
-import com.mine.minechat.core.agent.TurnRequest
+import com.mine.minechat.core.domain.session.AgentCommands
 import com.mine.minechat.core.model.ChatMessagePart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -22,10 +20,9 @@ import org.koin.core.context.GlobalContext
 )
 abstract class BaseMineChatKernelService : AppFunctionService() {
 
-    // 经接线钩取内核（T9.4：内核是 app 单例；ensureWired 拉起主宿主完成执行体接线——冷调可用性与旧形态一致）
-    private val kernel: AgentKernel by lazy {
+    private suspend fun runtimeKernel(): AgentKernel {
         val koin = GlobalContext.getOrNull() ?: error("Koin not initialized")
-        koin.get<com.mine.minechat.core.kernel.KernelUiWiring>().ensureWired()
+        return koin.get<com.mine.minechat.core.runtime.AgentRuntime>().awaitReady()
     }
 
     /**
@@ -37,7 +34,7 @@ abstract class BaseMineChatKernelService : AppFunctionService() {
      */
     @AppFunctionDeclaration(isDescribedByKDoc = true)
     internal suspend fun create_chat_session(assistantId: String): String = withContext(Dispatchers.IO) {
-        kernel.createSession(assistantId)
+        runtimeKernel().createSession(assistantId)
             ?: throw IllegalArgumentException("Assistant not found: $assistantId")
     }
 
@@ -51,15 +48,8 @@ abstract class BaseMineChatKernelService : AppFunctionService() {
      */
     @AppFunctionDeclaration(isDescribedByKDoc = true)
     internal suspend fun send_message(sessionId: String, text: String): String = withContext(Dispatchers.IO) {
-        val runId = kernel.submit(
-            TurnRequest.Send(
-                sessionId = sessionId,
-                input = listOf(ChatMessagePart.Text(text)),
-                // 外部调用来源显式标 EXTERNAL（落库 ⇒ UI 触发卡「外部请求」）
-                source = RunSource.EXTERNAL,
-            ),
-        )
-        runId.value
+        GlobalContext.get().get<AgentCommands>()
+            .submitExternal(sessionId, listOf(ChatMessagePart.Text(text)))
     }
 
     /**
@@ -70,6 +60,6 @@ abstract class BaseMineChatKernelService : AppFunctionService() {
      */
     @AppFunctionDeclaration(isDescribedByKDoc = true)
     internal suspend fun cancel_generation(sessionId: String): Boolean = withContext(Dispatchers.IO) {
-        kernel.cancelSession(sessionId) != null
+        GlobalContext.get().get<AgentCommands>().cancelSession(sessionId)
     }
 }

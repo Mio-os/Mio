@@ -15,8 +15,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import com.mine.minechat.core.database.dao.AutomationRunDao
 import com.mine.minechat.core.database.dao.AutomationTaskDao
-import com.mine.minechat.core.database.entity.AutomationRunEntity
 import com.mine.minechat.core.database.entity.AutomationTaskEntity
+import com.mine.minechat.core.domain.automation.AutomationDeliveryClaim
 import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.domain.repository.AutomationCreateResult
 import com.mine.minechat.core.domain.repository.AutomationScopeResult
@@ -25,13 +25,11 @@ import com.mine.minechat.core.model.AutomationKind
 import com.mine.minechat.core.model.isSupportedSetup
 import com.mine.minechat.core.model.AutomationAction
 import com.mine.minechat.core.model.AutomationRun
-import com.mine.minechat.core.model.AutomationRunStatus
 import com.mine.minechat.core.model.AutomationTarget
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.ExecutionKind
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.Json
-
 class AutomationRepositoryImpl(
     private val taskDao: AutomationTaskDao,
     private val runDao: AutomationRunDao,
@@ -40,7 +38,7 @@ class AutomationRepositoryImpl(
     private val presets: PresetDao,
     private val sessions: SessionDao,
     private val tx: TransactionRunner,
-) : AutomationRepository {
+) : AutomationRepository, com.mine.minechat.core.domain.automation.AutomationDeliveryLedger {
 
     private val json = Json { ignoreUnknownKeys = true }
     private val bases = AutomationConfigBases(configs)
@@ -144,28 +142,29 @@ class AutomationRepositoryImpl(
         }
     }
 
-    override suspend fun claimRounds(
-        task: AutomationTask,
-        sessionId: String,
-        turns: List<Long>,
-        threshold: Int,
-    ): Boolean = tx.run {
+    override suspend fun claimRounds(task: AutomationTask, sessionId: String, turns: List<Long>, threshold: Int): Boolean =
+        tx.run { claimRoundSlot(task, sessionId, turns, threshold) }
+
+    private suspend fun claimRoundSlot(task: AutomationTask, sessionId: String, turns: List<Long>, threshold: Int): Boolean {
         require(threshold > 0)
-        val current = readTask(task.id) ?: return@run false
+        val current = readTask(task.id) ?: return false
         if (!current.enabled || !current.isSupportedSetup() || current.updatedAt != task.updatedAt ||
             sessions.getById(sessionId) == null
-        ) return@run false
+        ) return false
         val cursor = cursors.lastClaimed(task.id, sessionId)
         val pending = turns.distinct().sorted().filter { it >= current.createdAt && (cursor == null || it > cursor) }
         val consumed = pending.size / threshold * threshold
-        if (consumed == 0) return@run false
+        if (consumed == 0) return false
         cursors.upsert(AutomationRoundCursorEntity(task.id, sessionId, pending[consumed - 1]))
-        true
+        return true
     }
 
-    override suspend fun advanceSchedule(task: AutomationTask, nextFireAt: Long?, firedAt: Long?): Boolean = tx.run {
-        if (readTask(task.id)?.let { it.enabled && it.isSupportedSetup() } != true) return@run false
-        taskDao.advanceSchedule(task.id, task.updatedAt, task.nextFireAt, nextFireAt, firedAt) == 1
+    override suspend fun advanceSchedule(task: AutomationTask, nextFireAt: Long?, firedAt: Long?): Boolean =
+        tx.run { advanceScheduleSlot(task, nextFireAt, firedAt) }
+
+    private suspend fun advanceScheduleSlot(task: AutomationTask, nextFireAt: Long?, firedAt: Long?): Boolean {
+        if (readTask(task.id)?.let { it.enabled && it.isSupportedSetup() } != true) return false
+        return taskDao.advanceSchedule(task.id, task.updatedAt, task.nextFireAt, nextFireAt, firedAt) == 1
     }
 
     override suspend fun delete(id: String) {
@@ -181,6 +180,21 @@ class AutomationRepositoryImpl(
         runDao.insert(run.toEntity())
     }
 
+    override suspend fun begin(task: AutomationTask, claim: AutomationDeliveryClaim?, runs: List<AutomationRun>): List<Long> = tx.run {
+        val accepted = when (claim) {
+            is AutomationDeliveryClaim.Scheduled -> advanceScheduleSlot(task, claim.nextFireAt, claim.firedAt)
+            is AutomationDeliveryClaim.Rounds -> claimRoundSlot(task, claim.sessionId, claim.turns, claim.threshold)
+            null -> taskDao.getById(task.id)?.let { it.enabled && it.updatedAt == task.updatedAt } == true
+        }
+        if (accepted) runs.map { runDao.insert(it.toEntity()) } else emptyList()
+    }
+
+    override suspend fun setTarget(id: Long, sessionId: String) = runDao.setTarget(id, sessionId)
+    override suspend fun finish(run: AutomationRun) = runDao.finish(run.id, run.status.name, run.error,
+        requireNotNull(run.finishedAt), run.durationMs)
+
+    override suspend fun unfinished(): List<AutomationRun> = runDao.unfinishedDeliveries().map { it.toDomain() }
+
     override suspend fun clearRuns(taskId: String) {
         runDao.clearByTask(taskId)
     }
@@ -195,8 +209,6 @@ class AutomationRepositoryImpl(
     override suspend fun sweepRuns(cutoff: Long) {
         runDao.deleteExpiredBefore(cutoff)
     }
-
-    // ---- entity ↔ domain ----
 
     private fun AutomationTaskEntity.toDomain(
         base: AgentConfigBaseline?,
@@ -255,33 +267,5 @@ class AutomationRepositoryImpl(
         lastRunAt = lastRunAt,
         runCount = runCount,
         consecutiveMisses = consecutiveMisses,
-    )
-
-    private fun AutomationRunEntity.toDomain() = AutomationRun(
-        id = id,
-        taskId = taskId,
-        sessionId = sessionId,
-        startedAt = startedAt,
-        finishedAt = finishedAt,
-        status = AutomationRunStatus.valueOf(status),
-        error = error,
-        durationMs = durationMs,
-        usagePromptTokens = usagePromptTokens,
-        usageCompletionTokens = usageCompletionTokens,
-        kernelRunId = kernelRunId,
-    )
-
-    private fun AutomationRun.toEntity() = AutomationRunEntity(
-        id = id,
-        taskId = taskId,
-        sessionId = sessionId,
-        startedAt = startedAt,
-        finishedAt = finishedAt,
-        status = status.name,
-        error = error,
-        durationMs = durationMs,
-        usagePromptTokens = usagePromptTokens,
-        usageCompletionTokens = usageCompletionTokens,
-        kernelRunId = kernelRunId,
     )
 }

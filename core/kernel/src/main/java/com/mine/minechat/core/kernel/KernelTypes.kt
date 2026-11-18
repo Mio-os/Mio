@@ -13,7 +13,7 @@ value class RunId(val value: String)
 enum class SessionState { IDLE, RUNNING, QUEUED }
 
 // 运行级状态（INTERRUPTED = 进程死时未收尾，启动对账补记）。
-enum class RunState { RUNNING, COMPLETED, FAILED, CANCELLED, QUEUED, INTERRUPTED }
+enum class RunState { RUNNING, COMPLETED, FAILED, CANCELLED, QUEUED, INTERRUPTED, SKIPPED }
 
 // UI 读口：某会话此刻的状态快照。
 data class SessionView(
@@ -43,6 +43,7 @@ data class RunRecord(
     val step: Int = 0,
     // 终局产物：助手消息的 DB id（null = 未收口）
     val resultMessageId: String? = null,
+    val failureCode: String? = null,
 )
 
 // 会话在飞态的内核单一真相（run 级回合相位）——UI 只派生不写；内核只管「跑到哪个相位」。

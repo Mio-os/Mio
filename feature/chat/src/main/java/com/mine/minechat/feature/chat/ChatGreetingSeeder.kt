@@ -113,16 +113,10 @@ internal class ChatGreetingSeeder(
         }
     }
 
-    // 首发落库：把待发开场白整组播种为会话根部真实版本组，返回当前选中版本行 id（= 用户消息 parentId）；
-    // 无待发态返回 null（回落「挂前一轮选中版本行」语义）。仅应在新建会话流程被调用。
-    // assistant = 目标助手：待发态不匹配时域内按目标助手现场重解析；目标会话已有消息则拒绝播种。
-    suspend fun persistPending(sessionId: String, groupId: String, assistant: Assistant): String? {
-        val mismatch = builtForAssistantId != null && builtForAssistantId != assistant.id
-        // 无待发态且无错配（旧会话常规发送 / 助手本就无开场白）：零开销快路径，不读库不解析
-        if (preview.isEmpty && !mismatch) return null
-        val seededId = seeder.persistPending(sessionId, groupId, assistant, preview, builtForAssistantId)
-        clearPending()
-        return seededId
+    fun previewForSend(assistantId: String): GreetingPreview? = when {
+        dismissed -> GreetingPreview()
+        isPendingFor(assistantId) -> preview
+        else -> null
     }
 
     // 左右切换虚拟开场白版本；命中虚拟 id 返回 true（VM 据此短路 DB 版本切换）。

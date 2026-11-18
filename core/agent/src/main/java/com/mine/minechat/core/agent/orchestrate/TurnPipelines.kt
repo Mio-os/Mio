@@ -41,6 +41,8 @@ class TurnPipelines(
     private val errorText: (Throwable) -> String,
     // 失败回音（宿主注入：看得见 → Snackbar；看不见 → 失败通知）。
     private val onFailure: (sessionId: String, text: String) -> Unit,
+    private val prepareUser: UserTurnPreparation? = null,
+    private val onPreparedSendFinished: (String) -> Unit = {},
 ) : TurnExecutor {
 
     override suspend fun execute(request: TurnRequest, listener: AgentLoopListener) {
@@ -54,11 +56,21 @@ class TurnPipelines(
             throw e
         } catch (e: Throwable) {
             MineLog.w("TurnPipelines", "执行会话请求失败：${request.sessionId}", e)
-            onFailure(request.sessionId, errorText(e))
+            val message = errorText(e)
+            listener.onTurnFailed(message)
+            onFailure(request.sessionId, message)
         }
     }
 
-    private suspend fun send(request: TurnRequest.Send, listener: AgentLoopListener) {
+    private suspend fun send(input: TurnRequest.Send, listener: AgentLoopListener) {
+        val resolution = resolver.resolve(input.sessionId, input.assistantId)
+        if (resolution !is SessionResolution.Resolved) {
+            if ((resolution as? SessionResolution.Failed)?.reason == SessionResolution.Reason.ASSISTANT_MISSING) {
+                listener.onTurnFailed("会话所属的助手已被删除，无法生成回复")
+            } else listener.onRunSkipped("SESSION_MISSING", "会话已不存在")
+            return
+        }
+        val request = if (input.prepareUser != null) checkNotNull(prepareUser).prepare(input, resolution) else input
         val replyId = request.replyId
         val userId = request.persistedUserId
         // 本轮身份：会话 + 终稿锚 + 唤醒源；根会话 = 自身（主聊天）
@@ -71,16 +83,11 @@ class TurnPipelines(
             userMessageId = userId,
         )
         val aid = request.assistantId
-        val resolution = resolver.resolve(request.sessionId, aid)
-        if (resolution !is SessionResolution.Resolved) {
-            if ((resolution as? SessionResolution.Failed)?.reason == SessionResolution.Reason.ASSISTANT_MISSING) {
-                listener.onTurnFailed("会话所属的助手已被删除，无法生成回复")
-            }
-            return
-        }
         val (session, assistant) = resolution
         val config = resolution.config
-        if (request.workspaceBindingId != null && request.workspaceBindingId != config.workspaceBindingId) return
+        if (request.workspaceBindingId != null && request.workspaceBindingId != config.workspaceBindingId) {
+            return listener.onRunSkipped("WORKSPACE_CHANGED", "会话已改绑工作区")
+        }
         val receipts = sendPipeline.prepareReceipts(request, listener)
         // 一次解析、一次分派；两个执行体都消费同一个快照，不在入口重新查执行模式。
         if (config.runMode == RunMode.FLOW && request.automationTaskId == null && request.context.automationTaskId == null && request.context.overrideConfig == null) {
@@ -115,6 +122,7 @@ class TurnPipelines(
                 sendPipeline.landSteer(request.sessionId, assistant.id.orEmpty(), steers)
             },
         )
+        onPreparedSendFinished(request.sessionId)
     }
 
     // Regenerate 管道（T9.3 随分派层入住 core）：目标行角色分派——
@@ -130,14 +138,14 @@ class TurnPipelines(
         if (resolution !is SessionResolution.Resolved) {
             if ((resolution as? SessionResolution.Failed)?.reason == SessionResolution.Reason.ASSISTANT_MISSING) {
                 listener.onTurnFailed("会话所属的助手已被删除，无法重生成")
-            }
+            } else listener.onRunSkipped("SESSION_MISSING", "会话已不存在")
             return
         }
         val session = resolution.session
         val assistant = resolution.assistant
         val timeline = messageRepo.getTimeline(request.sessionId).messages
         val targetIndex = timeline.indexOfFirst { it.id == request.targetMessageId }
-        if (targetIndex < 0) return
+        if (targetIndex < 0) return listener.onRunSkipped("MESSAGE_MISSING", "原消息已不存在")
         val target = timeline[targetIndex]
         if (resolution.config.runMode == RunMode.FLOW) {
             replayFlow(request, listener, resolution, timeline, targetIndex)

@@ -45,8 +45,11 @@ val automationModule = module {
             roundsCounter = get(),
             messageRepo = get(),
             presets = get(),
+            deliveryLedger = get(),
+            turns = lazy { getKoin().get() },
         )
     }
+    single<com.mine.minechat.core.domain.automation.AutomationResultNotices> { get<com.mine.minechat.core.automation.engine.AutomationDeliverBus>() }
     // 手动触发口别名（feature:automation 消费面）
     single<AutomationDispatcher> { get<AutomationOrchestrator>() }
     // 时间触发引擎：30s tick 扫到期任务 → 委托编排器派发
@@ -54,6 +57,7 @@ val automationModule = module {
         TimeTriggerEngine(
             taskRepo = get<AutomationRepository>(),
             onFire = { task -> get<AutomationOrchestrator>().runScheduled(task) },
+            onDeliveryDue = { task, next, fired -> get<AutomationOrchestrator>().runScheduledDelivery(task, next, fired) },
         )
     }
     // 记忆沉淀 = 首个内置系统任务（TaskRunner 注册进编排器；MEMORY 配方执行体）

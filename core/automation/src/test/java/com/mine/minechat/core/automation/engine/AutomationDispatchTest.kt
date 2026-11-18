@@ -51,7 +51,7 @@ class AutomationDispatchTest {
         assertTrue(fixture.sessions.isEmpty())
 
         withTimeout(5_000) {
-            val delivery = async(start = CoroutineStart.UNDISPATCHED) { fixture.bus.requests.first() }
+            val delivery = async(start = CoroutineStart.UNDISPATCHED) { fixture.deliveries.receive() }
             fixture.timer.tick()
             val request = delivery.await()
             val run = fixture.runs.receive()
@@ -108,6 +108,7 @@ class AutomationDispatchTest {
         val sessions = mutableMapOf<String, Pair<ChatSession, AgentConfigBaseline>>()
         val runs = Channel<AutomationRun>(4)
         val bus = AutomationDeliverBus()
+        val deliveries = Channel<com.mine.minechat.core.domain.automation.AutomationDelivery>(4)
 
         private val sessionRepo = object : SessionRepository by unused() {
             override suspend fun getById(id: String) = sessions[id]?.first
@@ -125,15 +126,39 @@ class AutomationDispatchTest {
                 return true
             }
         }
+        val recordedRuns = runs
         val dispatcher = AutomationOrchestrator(
             taskRepo, AutomationChildEngine(sessionRepo, unused(), lazy { error("unexpected child run") }),
-            AutomationEventBus(), bus, sessionRepo, unused(), unused<AutomationRoundsCounter>(), unused(),
+            AutomationEventBus(), bus, sessionRepo, unused { method, args ->
+                check(method == "getById")
+                com.mine.minechat.core.model.Assistant(id = args[0] as String, name = "assistant", avatar = "", modelId = "m1")
+            }, unused<AutomationRoundsCounter>(), unused(),
+            deliveryLedger = object : com.mine.minechat.core.domain.automation.AutomationDeliveryLedger {
+                override suspend fun begin(task: AutomationTask,
+                    claim: com.mine.minechat.core.domain.automation.AutomationDeliveryClaim?,
+                    runs: List<AutomationRun>,
+                ): List<Long> {
+                    runs.filter { it.status == AutomationRunStatus.SKIPPED }.forEach { recordedRuns.send(it) }
+                    return runs.mapIndexed { index, _ -> index.toLong() + 1 }
+                }
+                override suspend fun setTarget(id: Long, sessionId: String) = Unit
+                override suspend fun finish(run: AutomationRun) { runs.send(run) }
+                override suspend fun unfinished() = emptyList<AutomationRun>()
+            },
+            turns = lazy { object : com.mine.minechat.core.domain.automation.AutomationTurnPort {
+                override suspend fun submit(delivery: com.mine.minechat.core.domain.automation.AutomationDelivery):
+                    com.mine.minechat.core.domain.automation.AutomationDeliveryResult {
+                    deliveries.send(delivery)
+                    return com.mine.minechat.core.domain.automation.AutomationDeliveryResult(AutomationRunStatus.COMPLETED)
+                }
+                override fun recoveredResult(runId: String): com.mine.minechat.core.domain.automation.AutomationDeliveryResult? = null
+            } },
             presets = unused { method, args ->
                 check(method == "getById")
                 TavernPreset(id = "task-preset", name = "任务预设").takeIf { it.id == args[0] }
             },
         )
-        val timer = TimeTriggerEngine(taskRepo, dispatcher::runScheduled)
+        val timer = TimeTriggerEngine(taskRepo, dispatcher::runScheduled, dispatcher::runScheduledDelivery)
     }
 
     private companion object {

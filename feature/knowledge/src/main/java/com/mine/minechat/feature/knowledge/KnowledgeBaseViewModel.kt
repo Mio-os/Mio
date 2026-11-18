@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.KnowledgeBaseRepository
 import com.mine.minechat.core.domain.repository.KnowledgeIndexRepository
-import com.mine.minechat.core.model.KnowledgeBase
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -15,7 +14,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 // 新建/删除弹窗的瞬时状态（不进列表流）
 private data class DialogState(
@@ -65,15 +63,12 @@ class KnowledgeBaseViewModel(
         dialog.value = DialogState()
     }
 
-    // 确认创建：id = 纯 UUID v4，配置字段全走默认值
     fun onCreateConfirm() {
         val name = dialog.value.createName.trim()
         if (name.isEmpty()) return
         dialog.value = DialogState()
         viewModelScope.launch {
-            knowledgeBaseRepo.upsert(
-                KnowledgeBase(id = UUID.randomUUID().toString(), name = name, createdAt = System.currentTimeMillis())
-            )
+            knowledgeBaseRepo.create(name)
         }
     }
 

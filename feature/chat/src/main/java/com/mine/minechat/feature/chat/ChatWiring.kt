@@ -13,6 +13,5 @@ internal object ChatWiring {
         val koin = GlobalContext.getOrNull() ?: return
         started = true
         koin.get<AutomationDeliverWiring>()
-        koin.get<AgentEventWiring>()
     }
 }

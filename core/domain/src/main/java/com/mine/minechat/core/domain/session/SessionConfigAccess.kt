@@ -3,6 +3,7 @@ package com.mine.minechat.core.domain.session
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.model.SessionConfig
+import com.mine.minechat.core.model.toggleGroupBinding
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -45,6 +46,22 @@ class SessionConfigAccess(
         val fallback = session.config ?: assistants.getById(session.assistantId)?.let(SessionConfig::of) ?: return
         sessions.updateConfig(sessionId) { current -> transform(current ?: fallback) }
     }
+
+    suspend fun selectPreset(owner: SessionConfigOwner, id: String) = update(owner) { it.copy(presetId = id) }
+    suspend fun toggleWorldBook(owner: SessionConfigOwner, id: String) = update(owner) {
+        it.copy(worldBookGroupIds = it.worldBookGroupIds.toggleGroupBinding(id, keepLast = true), worldBookEnabled = true)
+    }
+    suspend fun clearWorldBooks(owner: SessionConfigOwner) = update(owner) { it.copy(worldBookGroupIds = emptyList()) }
+    suspend fun toggleRegex(owner: SessionConfigOwner, id: String) = update(owner) {
+        it.copy(regexGroupIds = it.regexGroupIds.toggleGroupBinding(id, keepLast = true), regexEnabled = true)
+    }
+    suspend fun clearRegex(owner: SessionConfigOwner) = update(owner) { it.copy(regexGroupIds = emptyList()) }
+    suspend fun setRunMode(owner: SessionConfigOwner, mode: com.mine.minechat.core.model.RunMode) =
+        update(owner) { it.withRunMode(mode) }
+    suspend fun setFlow(owner: SessionConfigOwner, id: String) = update(owner) { it.withFlowId(id) }
+    suspend fun setCompressModel(owner: SessionConfigOwner, id: String) = update(owner) { it.withCompressModel(id) }
+    suspend fun setCompressParams(owner: SessionConfigOwner, ratio: Int, keep: Int) =
+        update(owner) { it.withCompressParams(ratio, keep) }
 
     private fun observeAssistant(assistantId: String): Flow<SessionConfig?> {
         if (assistantId.isBlank()) return flowOf(null)

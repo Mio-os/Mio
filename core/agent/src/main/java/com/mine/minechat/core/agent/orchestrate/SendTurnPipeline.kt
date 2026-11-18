@@ -71,11 +71,11 @@ class SendTurnPipeline(
             automationTasks?.getById(taskId)?.takeIf {
                 it.enabled && it.scopeAvailable && it.isSupportedSetup() && automationPresets?.getById(it.presetId) != null
             } ?: run {
-                listener.onTurnFailed("自动化任务或其预设已不可用")
+                listener.onRunSkipped("AUTOMATION_UNAVAILABLE", "自动化任务或其预设已不可用")
                 return
             }
         }
-        val configured = automation?.let { AgentConfigResolver.forAutomation(it).values }
+        val configured = automation?.takeUnless { request.useFrozenAutomationConfig }?.let { AgentConfigResolver.forAutomation(it).values }
         val override = request.context.overrideConfig ?: configured
         check(request.context.overrideConfig == null || configured == null || override == configured) {
             "RESOURCE_CHANGED: 自动化执行配置已改变"
@@ -86,7 +86,8 @@ class SendTurnPipeline(
         // 驱动器续跑的待发项带确定性行 id（q_ + inbox id）：崩溃后重投走 upsert 幂等不重复；
         // 父锚排除自身——重投时链尾可能已含上次半途落库的本行，不自挂。
         val userId = receipts?.parentId ?: request.inboxUserId ?: nextId()
-        val replyId = nextId()
+        val replyId = request.replyId ?: nextId()
+        listener.onReplyAnchor(replyId)
         // 永远走 live 叠加，withLive 按会话过滤渲染——无论谁发起（UI/ADB/定时/子代理），UI 都实时看到流式输出。
         presenter.register(replyId, sessionId, assistant.id)
         try {

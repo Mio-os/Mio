@@ -7,8 +7,7 @@ import android.content.pm.ApplicationInfo
 import android.util.Log
 import com.mine.minechat.core.kernel.AgentKernel
 import com.mine.minechat.core.kernel.KernelEvent
-import com.mine.minechat.core.model.RunSource
-import com.mine.minechat.core.agent.TurnRequest
+import com.mine.minechat.core.domain.session.AgentCommands
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.Goal
 import kotlinx.coroutines.CoroutineScope
@@ -60,21 +59,15 @@ class KernelDebugReceiver : BroadcastReceiver() {
         val isDebuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         if (!isDebuggable) return
 
-        val kernel = try {
-            // 经接线钩取内核（T9.4：ensureWired 拉起主宿主完成执行体接线——冷调可用性与旧形态一致）
-            GlobalContext.get().get<com.mine.minechat.core.kernel.KernelUiWiring>().ensureWired()
-        } catch (e: Exception) {
-            Log.e(TAG, "❌ 内核不可用（Koin 未初始化或宿主未创建）：${e.message}")
-            return
-        }
-
-        ensureEventCollector(kernel)
+        val delivery = goAsync()
         scope.launch {
             try {
+                val kernel = GlobalContext.get().get<com.mine.minechat.core.runtime.AgentRuntime>().awaitReady()
+                ensureEventCollector(kernel)
                 handle(intent.action ?: "", intent, kernel)
             } catch (e: Exception) {
                 Log.e(TAG, "❌ ${e.message}")
-            }
+            } finally { delivery.finish() }
         }
     }
 
@@ -95,8 +88,9 @@ class KernelDebugReceiver : BroadcastReceiver() {
                 val sessionId = intent.getStringExtra("sessionId") ?: ""
                 val text = intent.getStringExtra("text") ?: ""
                 if (sessionId.isBlank() || text.isBlank()) { Log.e(TAG, "❌ 缺少 sessionId 或 text"); return }
-                val runId = kernel.submit(TurnRequest.Send(sessionId, listOf(ChatMessagePart.Text(text)), source = RunSource.EXTERNAL))
-                Log.i(TAG, "✅ SEND_MESSAGE runId=${runId.value}")
+                val runId = GlobalContext.get().get<AgentCommands>()
+                    .submitExternal(sessionId, listOf(ChatMessagePart.Text(text)))
+                Log.i(TAG, "✅ SEND_MESSAGE runId=$runId")
             }
 
             "com.mine.minechat.DEBUG_CANCEL" -> {

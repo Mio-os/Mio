@@ -12,6 +12,11 @@ interface KnowledgeBaseRepository {
     // 新增或更新（按 id 覆盖）
     suspend fun upsert(knowledgeBase: KnowledgeBase)
 
+    suspend fun create(name: String) {
+        require(name.isNotBlank()) { "知识库名称不能为空" }
+        upsert(KnowledgeBase(id = java.util.UUID.randomUUID().toString(), name = name.trim(), createdAt = System.currentTimeMillis()))
+    }
+
     // 删库级联删其全部文档与块
     suspend fun delete(id: String)
 }

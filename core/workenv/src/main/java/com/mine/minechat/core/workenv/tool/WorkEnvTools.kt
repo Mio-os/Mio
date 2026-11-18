@@ -3,7 +3,7 @@ package com.mine.minechat.core.workenv.tool
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
-import com.mine.minechat.core.domain.tool.AgentEventBus
+import com.mine.minechat.core.domain.tool.BackgroundResultSink
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.workenv.WorkEnvEngine
 
@@ -15,7 +15,7 @@ fun workenvTools(
     selection: ChatSelection,
     assistantRepo: AssistantRepository,
     sessionRepo: SessionRepository,
-    events: AgentEventBus? = null,
+    events: BackgroundResultSink? = null,
 ): List<Tool> {
     val ctx = WorkEnvToolContext(engine, selection, assistantRepo, sessionRepo, events)
     return listOf(

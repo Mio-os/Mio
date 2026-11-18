@@ -31,6 +31,38 @@ class FileKernelStoreTest {
     )
 
     @Test
+    fun `scoped ledger imports once, preserves root precedence, and drops scheduled inputs on cold recovery`() = runTest {
+        val io = UnconfinedTestDispatcher(testScheduler)
+        val root = FileKernelStore(dir, backgroundScope, io)
+        val scoped = FileKernelStore(File(dir, "scoped"), backgroundScope, io)
+        root.saveRun(rec("same", "s", RunState.COMPLETED))
+        scoped.saveRun(rec("same", "s", RunState.FAILED))
+        scoped.saveRun(rec("child", "s", RunState.RUNNING))
+        root.saveGoal("s", com.mine.minechat.core.model.Goal("primary"))
+        scoped.saveGoal("s", com.mine.minechat.core.model.Goal("legacy"))
+        root.saveInbox("s", listOf(pending("t1", "root")))
+        scoped.saveInbox("s", listOf(pending("t1", "duplicate"), pending("t2", "scoped"),
+            pending("t3", "old automation").copy(source = RunSource.SCHEDULE),
+            pending("t4", "tracked automation").copy(source = RunSource.SCHEDULE, runId = "delivery"),
+            pending("r1", "receipt").copy(kind = PendingKind.RECEIPT, source = RunSource.SUBAGENT)))
+        runCurrent()
+        val migrated = FileKernelStore(dir, backgroundScope, io)
+        val snapshot = migrated.load()
+        assertEquals(RunState.COMPLETED, snapshot.runs.single { it.runId == RunId("same") }.state)
+        assertEquals(RunState.RUNNING, snapshot.runs.single { it.runId == RunId("child") }.state)
+        assertEquals("primary", snapshot.goals.getValue("s").text)
+        assertEquals(listOf("root", "scoped", "receipt"), snapshot.inboxes.getValue("s").map { it.preview })
+
+        val kernel = AgentKernel(backgroundScope, migrated)
+        kernel.recover()
+        assertEquals(RunState.INTERRUPTED, kernel.getRun(RunId("child"))?.state)
+        kernel.forget("s")
+        runCurrent()
+        assertTrue(File(dir, "scoped").isDirectory)
+        assertTrue(FileKernelStore(dir, backgroundScope, io).load().runs.isEmpty())
+    }
+
+    @Test
     fun `run 与 inbox 往返`() = runTest {
         val io = UnconfinedTestDispatcher(testScheduler)
         val store = FileKernelStore(dir, backgroundScope, io)
@@ -51,13 +83,14 @@ class FileKernelStoreTest {
         val io = UnconfinedTestDispatcher(testScheduler)
         val store = FileKernelStore(dir, backgroundScope, io)
         store.saveRun(rec("r1", "s1", RunState.RUNNING))
-        store.saveRun(rec("r1", "s1", RunState.COMPLETED, turn = 1, step = 3))
+        store.saveRun(rec("r1", "s1", RunState.COMPLETED, turn = 1, step = 3).copy(resultMessageId = "reply"))
         runCurrent()
 
         val runs = FileKernelStore(dir, backgroundScope, io).load().runs.filter { it.runId == RunId("r1") }
         assertEquals(1, runs.size, "last-wins：同 runId 只应折叠成一条")
         assertEquals(RunState.COMPLETED, runs.single().state)
         assertEquals(3, runs.single().step)
+        assertEquals("reply", runs.single().resultMessageId)
     }
 
     @Test

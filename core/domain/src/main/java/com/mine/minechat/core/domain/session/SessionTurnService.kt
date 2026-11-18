@@ -3,7 +3,7 @@ package com.mine.minechat.core.domain.session
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.TokenUsage
 
-// 任意会话的一轮无头生成（子代理用）：接口在 core:domain，实现在 feature:chat，
+// 任意会话的一轮无头生成（子代理用）：接口在 core:domain，实现在进程级 AgentRuntime 装配，
 // 供 core:tools 以接口形式发起/取消指定会话的一轮生成。
 interface SessionTurnService {
 

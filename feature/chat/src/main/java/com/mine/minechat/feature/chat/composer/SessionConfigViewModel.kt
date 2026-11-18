@@ -5,19 +5,13 @@ import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.FlowRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.RegexGroupRepository
-import com.mine.minechat.core.model.toggleGroupBinding
 import com.mine.minechat.core.domain.repository.WorldBookRepository
 import com.mine.minechat.core.domain.session.SessionConfigAccess
 import com.mine.minechat.core.domain.session.SessionConfigOwner
 import com.mine.minechat.core.model.RegexGroup
 import com.mine.minechat.core.model.RunMode
-import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.core.model.WorldBook
-import com.mine.minechat.feature.chat.withCompressModel
-import com.mine.minechat.feature.chat.withCompressParams
-import com.mine.minechat.feature.chat.withFlowId
-import com.mine.minechat.feature.chat.withRunMode
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -47,31 +41,28 @@ internal class SessionConfigViewModel(
 
     val flows = flowRepo.flows.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    private fun writeConfig(owner: SessionConfigOwner, transform: (SessionConfig) -> SessionConfig) {
-        viewModelScope.launch { configs.update(owner, transform) }
-    }
+    fun selectPreset(owner: SessionConfigOwner, presetId: String) =
+        viewModelScope.launch { configs.selectPreset(owner, presetId) }
 
-    fun selectPreset(owner: SessionConfigOwner, presetId: String) = writeConfig(owner) { it.copy(presetId = presetId) }
+    fun selectWorldBook(owner: SessionConfigOwner, bookId: String) =
+        viewModelScope.launch { configs.toggleWorldBook(owner, bookId) }
 
-    fun selectWorldBook(owner: SessionConfigOwner, bookId: String) = writeConfig(owner) {
-        it.copy(worldBookGroupIds = it.worldBookGroupIds.toggleGroupBinding(bookId, keepLast = true), worldBookEnabled = true)
-    }
+    fun clearWorldBook(owner: SessionConfigOwner) = viewModelScope.launch { configs.clearWorldBooks(owner) }
 
-    fun clearWorldBook(owner: SessionConfigOwner) = writeConfig(owner) { it.copy(worldBookGroupIds = emptyList()) }
+    fun selectRegex(owner: SessionConfigOwner, scriptId: String) =
+        viewModelScope.launch { configs.toggleRegex(owner, scriptId) }
 
-    fun selectRegex(owner: SessionConfigOwner, scriptId: String) = writeConfig(owner) {
-        it.copy(regexGroupIds = it.regexGroupIds.toggleGroupBinding(scriptId, keepLast = true), regexEnabled = true)
-    }
+    fun clearRegex(owner: SessionConfigOwner) = viewModelScope.launch { configs.clearRegex(owner) }
 
-    fun clearRegex(owner: SessionConfigOwner) = writeConfig(owner) { it.copy(regexGroupIds = emptyList()) }
+    fun selectRunMode(owner: SessionConfigOwner, mode: RunMode) =
+        viewModelScope.launch { configs.setRunMode(owner, mode) }
 
-    fun selectRunMode(owner: SessionConfigOwner, mode: RunMode) = writeConfig(owner) { it.withRunMode(mode) }
-
-    fun selectFlow(owner: SessionConfigOwner, flowId: String) = writeConfig(owner) { it.withFlowId(flowId) }
+    fun selectFlow(owner: SessionConfigOwner, flowId: String) =
+        viewModelScope.launch { configs.setFlow(owner, flowId) }
 
     fun selectCompressModel(owner: SessionConfigOwner, modelId: String) =
-        writeConfig(owner) { it.withCompressModel(modelId) }
+        viewModelScope.launch { configs.setCompressModel(owner, modelId) }
 
     fun setCompressParams(owner: SessionConfigOwner, ratio: Int, keepPercent: Int) =
-        writeConfig(owner) { it.withCompressParams(ratio, keepPercent) }
+        viewModelScope.launch { configs.setCompressParams(owner, ratio, keepPercent) }
 }

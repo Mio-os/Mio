@@ -30,6 +30,12 @@ internal class KernelTurnRouting(
 ) {
 
     // 会话 busy 判据（Send 路由的唯一开关）：在飞 ∥ 内核队列还有货。
+    fun prepareStart(request: TurnRequest): TurnRequest = if (request is TurnRequest.Send) {
+        request.copy(
+            receipts = if (request.context.userInitiated) inboxFor(request.sessionId).claimReceipts(all = true) else request.receipts,
+        )
+    } else request
+
     fun busy(sessionId: String): Boolean =
         active[sessionId] != null || queues[sessionId]?.isNotEmpty() == true
 
@@ -37,7 +43,8 @@ internal class KernelTurnRouting(
 
     // 解除 Stop 必须来自这次受信发送预约，来源字段与回执身份均不具备恢复发送权。
     fun admit(request: TurnRequest) {
-        val resume = request.context.userInitiated && ownsSend(request.sessionId, request.replyId.orEmpty())
+        val preparedHere = request is TurnRequest.Send && request.prepareUser != null
+        val resume = request.context.userInitiated && (preparedHere || ownsSend(request.sessionId, request.replyId.orEmpty()))
         releaseSend(request.sessionId, request.replyId)
         if (resume) release(request.sessionId)
     }
@@ -79,8 +86,8 @@ internal class KernelTurnRouting(
 
     // busy 时 Send → 会话 inbox：盖排队号（QUEUED 记录 + await 句柄），驱动续跑按入队序接上。
     // UI 姿态的 Send（persistedUserId 非空 = 用户行已落库）不路由——那条链路语义由内核队列保留。
-    fun routeBusySend(request: TurnRequest.Send): RunId {
-        val runId = registerQueued(request.sessionId, request.source)
+    fun routeBusySend(request: TurnRequest.Send, reservedRun: RunId?): RunId {
+        val runId = registerQueued(request.sessionId, request.source, reservedRun)
         inboxFor(request.sessionId).offerTurn(
             message = pendingInputMessage(request.input),
             preview = pendingInputPreview(request.input),
@@ -88,6 +95,8 @@ internal class KernelTurnRouting(
             source = request.source,
             runId = runId.value,
             automationTaskId = request.automationTaskId,
+            useFrozenAutomationConfig = request.useFrozenAutomationConfig,
+            preparedRequest = request.takeIf { it.prepareUser != null },
             context = request.context,
         )
         publish(request.sessionId)
@@ -109,6 +118,8 @@ internal class KernelTurnRouting(
         val item = delivery.input
         val runId = item.runId?.let { RunId(it) } ?: RunId(UUID.randomUUID().toString())
         if (item.runId == null) registerQueued(runId, sessionId, item.source)
+        val prepared = item.preparedRequest
+        if (prepared != null) return runId to prepared
         return runId to TurnRequest.Send(
             sessionId = sessionId,
             input = item.parts ?: rebuildParts(item),
@@ -116,6 +127,7 @@ internal class KernelTurnRouting(
             // 确定性用户行 id（q_ + inbox id）：崩溃后重投走 upsert 幂等，与插话落地（landSteer）同一把刀
             inboxUserId = inboxRowId(item.id),
             automationTaskId = item.automationTaskId,
+            useFrozenAutomationConfig = item.useFrozenAutomationConfig,
             context = item.context,
         )
     }
@@ -132,8 +144,8 @@ internal class KernelTurnRouting(
         return true
     }
 
-    fun registerQueued(sessionId: String, source: RunSource): RunId =
-        RunId(UUID.randomUUID().toString()).also { registerQueued(it, sessionId, source) }
+    fun registerQueued(sessionId: String, source: RunSource, reservedRun: RunId? = null): RunId =
+        (reservedRun ?: RunId(UUID.randomUUID().toString())).also { registerQueued(it, sessionId, source) }
 
     private fun registerQueued(runId: RunId, sessionId: String, source: RunSource) {
         records[runId] = RunRecord(runId, sessionId, source, RunState.QUEUED, now())

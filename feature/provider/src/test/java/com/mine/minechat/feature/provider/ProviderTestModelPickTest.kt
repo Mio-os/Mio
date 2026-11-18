@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.provider
 
+import com.mine.minechat.core.domain.task.pickTestModel
+
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.ModelType
 import kotlinx.coroutines.Dispatchers

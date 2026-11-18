@@ -128,6 +128,8 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:domain"))
     implementation(project(":core:kernel"))
+    implementation(project(":core:runtime"))
+    implementation(project(":core:flow"))
     implementation(project(":core:agent"))
     implementation(project(":core:repository"))
     implementation(project(":core:tools"))

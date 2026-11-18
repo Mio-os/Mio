@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 class TimeTriggerEngine(
     private val taskRepo: AutomationRepository,
     private val onFire: suspend (AutomationTask) -> Unit,
+    private val onDeliveryDue: (suspend (AutomationTask, Long?, Long) -> Unit)? = null,
 ) {
     companion object {
         // 扫描间隔（30s tick，同 ScheduleRuntime 口径）
@@ -58,7 +59,11 @@ class TimeTriggerEngine(
                     }
                 }
                 if (next == null && nextFire == null) continue
-                if (taskRepo.advanceSchedule(task, next, firedAt) && firedAt != null) onFire(task)
+                if (onDeliveryDue != null && firedAt != null && task.execution == com.mine.minechat.core.model.ExecutionKind.DELIVER) {
+                    onDeliveryDue.invoke(task, next, firedAt)
+                } else if (taskRepo.advanceSchedule(task, next, firedAt) && firedAt != null) {
+                    onFire(task)
+                }
             }
         }
     }

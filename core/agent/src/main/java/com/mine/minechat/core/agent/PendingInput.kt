@@ -30,10 +30,12 @@ data class PendingInput(
     // 唤醒源（审计 + 驱动续跑的 RunRecord 归因）：手打/插话 = USER，后台回报/定时/goal 各归其名。
     val source: RunSource = RunSource.USER,
     // 内核排队号：busy 会话的 Send 经内核路由入队时盖的 RunId（驱动续跑按它接上外部 await 方）。
-    // 进程内字段，不落盘——重启后由驱动器另起新号。
+    // 自动化关联号落盘用于重启对账，其它输入由驱动器另起新号。
     val runId: String? = null,
     val automationTaskId: String? = null,
     val context: com.mine.minechat.core.model.RunContext = com.mine.minechat.core.model.RunContext(),
+    val useFrozenAutomationConfig: Boolean = false,
+    val preparedRequest: TurnRequest.Send? = null,
 )
 
 // 待发输入的模型消息（入队共用件：UI 排队与内核 busy 路由同一把刀——Document 已在入队时拍平，无法还原）。
