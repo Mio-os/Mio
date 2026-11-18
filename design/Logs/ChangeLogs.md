@@ -1,3 +1,8 @@
+## 2026-11-18 · 收敛 Vercel 首期工具范围
+
+- 首期只设计 `vercel_deepseek_searh` 与 `vercel_deepseek_fetch` 两项工具，固定调用 DeepSeek 并共用 Gateway Key 和 HTTP 客户端。
+- 移出引擎选择及备选搜索的实施和验收范围，同步全局 #105 与分家待办。
+
 ## 2026-11-18 · 细化 Vercel 工具路由实施流程
 
 - 补齐设置保存、工具发现和分发、Gateway 请求与工具回填的完整流程。明确搜索共用请求模板，按引擎映射上游工具名与参数。
