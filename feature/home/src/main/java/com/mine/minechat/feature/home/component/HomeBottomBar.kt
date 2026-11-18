@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -55,6 +56,7 @@ internal fun HomeBottomBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .pointerInput(Unit) {}
             .surface(barStyle.copy(stroke = null), RectangleShape)
             .drawBehind {
                 barStyle.stroke?.let { drawRect(it.color, size = Size(size.width, it.width.toPx().coerceAtLeast(1f))) }
