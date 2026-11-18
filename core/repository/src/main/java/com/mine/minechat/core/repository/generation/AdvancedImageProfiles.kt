@@ -11,7 +11,7 @@ import kotlinx.serialization.json.*
 
 internal class AdvancedImageProfiles(private val store: AdvancedImageProfileStore,
     private val keys: ImageProfileKeys = ImageProfileKeys()) : AdvancedImageProfileRepository {
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     override val profiles = store.records.map { rows ->
         rows.map { json.decodeFromString<AdvancedImageProfile>(it) }.sortedWith(compareBy({ it.name }, { it.id }))
     }

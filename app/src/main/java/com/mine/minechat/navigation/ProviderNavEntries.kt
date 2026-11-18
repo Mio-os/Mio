@@ -8,6 +8,9 @@ import com.mine.minechat.core.model.VoiceProfile
 import com.mine.minechat.feature.imagegen.AdvancedImageProfileEditScreen
 import com.mine.minechat.feature.imagegen.AdvancedImageProfilesScreen
 import com.mine.minechat.feature.imagegen.ImageProfileEditRoute
+import com.mine.minechat.feature.imagegen.ImageProfileCreateRoute
+import com.mine.minechat.feature.imagegen.ImageProfileTemplateDialog
+import com.mine.minechat.feature.imagegen.AdvancedImageProfilesViewModel
 import com.mine.minechat.feature.provider.ModelEditScreen
 import com.mine.minechat.feature.provider.ProviderDetailScreen
 import com.mine.minechat.feature.provider.ProviderScreen
@@ -33,6 +36,7 @@ internal fun EntryProviderScope<NavKey>.providerEntries(
     entry<ProviderRoute> {
         val providers = koinViewModel<ProviderViewModel>()
         val voice = koinViewModel<VoiceViewModel>()
+        val images = koinViewModel<AdvancedImageProfilesViewModel>()
         val openVoice: (VoiceProfile) -> Unit = { profile ->
             slots.voiceProfile.value = profile
             backStack.add(VoiceDetailRoute(profile.id))
@@ -40,7 +44,7 @@ internal fun EntryProviderScope<NavKey>.providerEntries(
         ProviderHubScreen(
             onBack = { backStack.removeLastOrNull() },
             onAddGeneral = providers::onAddClick,
-            onAddImage = { backStack.add(ImageProfileEditRoute()) },
+            onAddImage = images::openTemplates,
             onAddVoice = voice::onCreateClick,
         ) { tab ->
             when (tab) {
@@ -48,12 +52,13 @@ internal fun EntryProviderScope<NavKey>.providerEntries(
                     slots.provider.value = provider
                     backStack.add(ProviderDetailRoute(provider.id))
                 }
-                ProviderHubTab.IMAGE -> AdvancedImageProfilesScreen(onEdit = { backStack.add(ImageProfileEditRoute(it)) })
+                ProviderHubTab.IMAGE -> AdvancedImageProfilesScreen(onEdit = { backStack.add(ImageProfileEditRoute(it)) }, vm = images)
                 ProviderHubTab.ASR -> VoiceScreen(VoiceKind.ASR, openVoice, voice)
                 ProviderHubTab.TTS -> VoiceScreen(VoiceKind.TTS, openVoice, voice)
             }
         }
         VoiceProfileDialogs(voice, openVoice)
+        ImageProfileTemplateDialog(images) { backStack.add(ImageProfileCreateRoute(it)) }
     }
     entry<VoiceDetailRoute> { key ->
         VoiceDetailScreen(
@@ -63,7 +68,10 @@ internal fun EntryProviderScope<NavKey>.providerEntries(
         )
     }
     entry<ImageProfileEditRoute> { key ->
-        AdvancedImageProfileEditScreen(key.id, onBack = { backStack.removeLastOrNull() })
+        AdvancedImageProfileEditScreen(key, onBack = { backStack.removeLastOrNull() })
+    }
+    entry<ImageProfileCreateRoute> { key ->
+        AdvancedImageProfileEditScreen(key, onBack = { backStack.removeLastOrNull() })
     }
     entry<ProviderDetailRoute> { key ->
         ProviderDetailScreen(

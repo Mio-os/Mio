@@ -1,0 +1,33 @@
+package com.mine.minechat.feature.imagegen.component
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
+import com.mine.minechat.core.designsystem.component.EntityOptionRow
+import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.model.generation.AdvancedImageProtocol
+import com.mine.minechat.feature.imagegen.ImageProfileTemplate
+
+@Composable
+internal fun ImageProfileTemplateSheet(onSelect: (AdvancedImageProtocol) -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) { ImageTemplateOptions(onSelect) }
+}
+
+@Composable
+private fun ImageTemplateOptions(onSelect: (AdvancedImageProtocol) -> Unit) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+        .padding(horizontal = Dimens.spacingL).padding(bottom = Dimens.spacingXl)) {
+        Text("选择图片生成模板", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = Dimens.spacingS))
+        ImageProfileTemplate.entries.forEach { template ->
+            EntityOptionRow(name = template.title, subtitle = template.hint, selected = false, onClick = { onSelect(template.protocol) })
+        }
+    }
+}
+
+@Preview
+@Composable
+private fun ImageTemplateOptionsPreview() = ImageTemplateOptions {}

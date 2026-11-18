@@ -42,7 +42,7 @@ val networkModule = module {
     single<RemoteModelRepository> { RemoteModelRepositoryImpl(get()) }
     single<EmbeddingRepository> { EmbeddingRepositoryImpl(get()) }
     single<RerankRepository> { RerankRepositoryImpl(get()) }
-    single<com.mine.minechat.core.domain.repository.AdvancedImageGenerationRepository> { com.mine.minechat.core.network.imagegen.advanced.GeminiImageAdapter(get(), get<android.content.Context>().cacheDir) }
+    single<com.mine.minechat.core.domain.repository.AdvancedImageGenerationRepository> { com.mine.minechat.core.network.imagegen.advanced.AdvancedImageRouter(get(), get<android.content.Context>().cacheDir) }
     single<ImageGenerationRepository> { ImageGenerationRepositoryImpl(get()) }
     // 语音合成（云端 HTTP，OpenAI 兼容 /audio/speech；不含本地引擎）
     single<TtsRepository> { TtsRepositoryImpl(get()) }

@@ -26,6 +26,19 @@ class DualImageBindingTest {
         val old = Json.decodeFromString<SessionConfig>("""{"imageModelId":"keep"}""")
         assertEquals("", old.advancedImageProfileId); assertEquals("keep", old.imageModelId)
     }
+    @TestFactory fun protocolFormatContracts() = listOf(
+        AdvancedImageProtocol.OPENAI_IMAGES to "1:1=1024x1024 3:2=1536x1024 2:3=1024x1536",
+        AdvancedImageProtocol.GEMINI to "1:1 2:3 3:2 3:4 4:3 4:5 5:4 9:16 16:9 21:9",
+        AdvancedImageProtocol.ARK_SEEDREAM to "1:1=2048x2048 4:3=2304x1728 3:4=1728x2304 16:9=2848x1600 9:16=1600x2848 3:2=2496x1664 2:3=1664x2496 21:9=3136x1344",
+        AdvancedImageProtocol.DASHSCOPE_QWEN_IMAGE to "1:1=2048*2048 4:3=2368*1728 3:4=1728*2368 16:9=2688*1536 9:16=1536*2688",
+    ).map { (protocol, contract) -> DynamicTest.dynamicTest(protocol.name) {
+        val formats = contract.split(' ').associate { it.substringBefore('=') to it.substringAfter('=') }
+        assertEquals(formats, protocol.formats)
+        for (ratio in formats.keys) {
+            val profile = AdvancedImageProfile("id", "同名", "https://private.test", "wire", ratio, protocol)
+            assertEquals(profile, Json.decodeFromString<AdvancedImageProfile>(Json.encodeToString(profile)))
+        }
+    } }
     @TestFactory fun ratioRoundTrips() = AdvancedImageProfile.ratios.map { ratio -> DynamicTest.dynamicTest(ratio) {
         val profile = AdvancedImageProfile("id", "重复名字🎨", "https://image.test/v1beta", "model-1.5", ratio)
         assertEquals(profile, Json.decodeFromString<AdvancedImageProfile>(Json.encodeToString(profile)))

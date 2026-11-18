@@ -569,10 +569,13 @@ MineChat/  (D:\Mine\MineChat)
 │   ├── imagegen/                    · 高级图片配置，不枚举通用模型
 │   │   ├── build.gradle.kts · Android 配置模块装配。
 │   │   ├── src/main/AndroidManifest.xml · 模块清单。
-│   │   └── src/main/java/com/mine/minechat/feature/imagegen/
-│   │       ├── AdvancedImageProfilesScreen.kt · 仅展示独立高级图片配置的列表、空态与条目编辑入口。
-│   │       ├── AdvancedImageProfileEditScreen.kt · 独立 API 地址、遮罩 Key、模型标识、宽高比及样品测试入口。
-│   │       └── AdvancedImageProfilesViewModel.kt · 图片配置读写与测试，不访问通用提供商。
+│   │   ├── src/main/java/com/mine/minechat/feature/imagegen/
+│   │   │   ├── AdvancedImageProfilesScreen.kt · 独立高级配置列表和模板选择弹层入口。
+│   │   │   ├── AdvancedImageProfileEditScreen.kt · 专用新建/编辑路由、协议表单及样品测试入口。
+│   │   │   ├── AdvancedImageProfilesViewModel.kt · 图片配置读写、模板选择与测试，不访问通用提供商。
+│   │   │   ├── ImageProfileTemplate.kt · 四种模板的顺序、名称、地址示例与填写说明。
+│   │   │   └── component/ImageProfileTemplateSheet.kt · 高级图片模板底部选择弹层。
+│   │   └── src/test/java/com/mine/minechat/feature/imagegen/AdvancedImageProfilesViewModelTest.kt · 模板、草稿取消、编辑与删除测试。
 │   ├── creation/                    · 独立创作，不创建聊天
 │   │   ├── build.gradle.kts · Android 创作模块装配。
 │   │   ├── src/main/AndroidManifest.xml · 模块清单。
@@ -1238,6 +1241,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── SessionPermission.kt · 档位、存储状态和工具访问类别
 │   │       ├── AgentConfigLayer.kt · 稀疏覆盖、字段来源及会话基线的可序列化结构。
 │   │       ├── generation/AdvancedImageProfile.kt · 高级配置、协议与可选宽高比。
+│   │       ├── generation/AdvancedImageFormat.kt · 各协议可选画幅与请求尺寸对照。
 │   │       ├── generation/ImageCreationSource.kt · 作品来源、运行入口与绑定标识。
 │   │       ├── SessionConfig.kt · Agent 生效配置，含模型、工具、世界书组与正则组、工作区和执行设置。
 │   │       ├── SessionTimeline.kt   · 会话时间线读取结果：messages=当前选中路径 + versions=每 id→同轮全版本 id；单事务一次读返回体（同快照，杜绝版本图脏读）
@@ -1905,6 +1909,11 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── embedding/RerankRepositoryImpl.kt · 排序精排客户端（POST {base}/rerank：Jina/SiliconFlow 同款 {model, query, documents, top_n}；地址与鉴权同嵌入走 `transport`；results[] 按 relevance_score 降序；失败抛异常=调用方降级纯向量，不配置零调用）
 │   │   │   ├── imagegen/advanced/GeminiImageAdapter.kt · Gemini 原生请求、鉴权、取消与交付。
 │   │   │   ├── imagegen/advanced/GeminiImagePayload.kt · 流式选取最终图像并清理暂存。
+│   │   │   ├── imagegen/advanced/AdvancedImageRouter.kt · 根据私有配置协议派发唯一请求。
+│   │   │   ├── imagegen/advanced/OpenAiImagesAdapter.kt · Images 接口的请求与图片字段。
+│   │   │   ├── imagegen/advanced/ArkSeedreamAdapter.kt · 方舟单图请求、内联图像与条目级错误字段。
+│   │   │   ├── imagegen/advanced/DashScopeQwenImageAdapter.kt · 千问原生同步请求与临时地址字段。
+│   │   │   ├── imagegen/advanced/GeneratedImageDownload.kt · 可取消的一次性请求、无密钥下载与限量暂存交付。
 │   │   │   ├── imagegen/StreamingImagePayload.kt · 增量读取生图 JSON 和解码流。
 │   │   │   ├── media/R2Client.kt · R2 SigV4 预签名、桶连接验证及条件上传。
 │   │   │   ├── media/MediaGatewayClient.kt · 版本 1 媒体网关的认证 HTTP 客户端。
@@ -1949,6 +1958,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── chat/GeminiThoughtSignatureTest.kt · Gemini `thoughtSignature` **往返**回归 13 例（收侧 accumulateToolCalls + 发侧请求体两端同钉——只钉一端会漏「收对了但发丢了」，而 400 恰由发丢了触发）：单个 FC 签名收下 / **并行只有第一个带签名、第二个保持 null** / 签名落在空 text 部件时回填首个缺签名者 / **同 chunk 内联签名优先、孤儿不得错配给第二个并行调用**（防伪造出第二个签名）/ 顺序多步各自保留 / 非 Gemini 网关无签名字段 / 签名写回 model 消息的 functionCall part / 并行回传时只有第一个 part 带键 / **Gemini 3 缺真签名时首个 FC 补占位值 `skip_thought_signature_validator`、后续并行 FC 不补** / 有真签名不被覆盖 / **2.5 系不注入占位值**（签名可选）/ 非 gemini-3 模型名不注入 / 纯文本消息不受影响
 │   │       ├── media/R2SignerTest.kt · 参照签名、地址转义及区域端点。
 │   │       ├── imagegen/advanced/GeminiImageHttpTest.kt · 本机 HTTP、授权头、状态码、重定向及日志隔离。
+│   │       ├── imagegen/advanced/AdvancedImageRouterTest.kt · 四协议线上格式的本地对照、错误/取消矩阵与无凭据取图。
+│   │       ├── imagegen/advanced/ImageTestServer.kt · 本机 HTTP/HTTPS 样本服务、临时 TLS 信任与 PNG 样本。
 │   │       ├── imagegen/advanced/GeminiImagePayloadTest.kt · 字段顺序、过滤、坏响应及临时文件清理。
 │   │       ├── imagegen/StreamingImagePayloadTest.kt · 大 Base64、URL 及截断响应合同用例。
 │   │       ├── imagegen/ImageGenParseTest.kt · 生图响应解析 + 请求体契约单测（9 例，2026-10-18）：data b64 解码 / data url 收址 / 同项 b64 与 url 并存 b64 优先 / data 多张收首 / images 形（SiliconFlow）收首 / data 空 url 跳过落 images 形兜底 / 缺字段抛可读异常（错误文本进模型可见面须可转述）/ 非法 b64 抛可读异常 / 请求体恒两键 {model,prompt}（D3 最小请求契约，多余键不发）

@@ -4,25 +4,15 @@ import com.mine.minechat.core.domain.attachment.ImageBytes
 import com.mine.minechat.core.domain.repository.AdvancedImageGenerationRepository
 import com.mine.minechat.core.domain.repository.AdvancedImageAccess
 import com.mine.minechat.core.network.http.HttpClients
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
-import okhttp3.RequestBody
-import okio.BufferedSink
 import java.io.File
 
 class GeminiImageAdapter(http: HttpClients, private val cacheDir: File) : AdvancedImageGenerationRepository {
-    private val client = http.derived(120) {
-        interceptors().clear()
-        followRedirects(false)
-        retryOnConnectionFailure(false)
-    }
+    private val client = privateImageClient(http)
 
     override suspend fun <T> consume(access: AdvancedImageAccess, prompt: String,
         aspectRatio: String, deliver: suspend (ImageBytes) -> T): T = withContext(Dispatchers.IO) {
@@ -30,23 +20,9 @@ class GeminiImageAdapter(http: HttpClients, private val cacheDir: File) : Advanc
             .addPathSegment("${access.profile.wireId}:generateContent").build()
         val request = Request.Builder().url(url)
             .header("x-goog-api-key", access.apiKey)
-            .post(GeminiRequestBody(geminiImageBody(prompt, aspectRatio).toString().toByteArray())).build()
-        val call = client.newCall(request)
-        val cancellation = launch(start = CoroutineStart.UNDISPATCHED) { try { awaitCancellation() } finally { call.cancel() } }
-        try {
-            call.execute().use { response ->
-                check(response.isSuccessful) { "HTTP ${response.code}" }
-                consumeGeminiImage(response.body.byteStream(), cacheDir, deliver)
-            }
-        } finally { cancellation.cancel() }
+            .post(ImageRequestBody(geminiImageBody(prompt, aspectRatio))).build()
+        client.imageResponse(request) { response -> consumeGeminiImage(response.body.byteStream(), cacheDir, deliver) }
     }
-}
-
-private class GeminiRequestBody(private val payload: ByteArray) : RequestBody() {
-    override fun contentType() = "application/json".toMediaType()
-    override fun contentLength() = payload.size.toLong()
-    override fun isOneShot() = true
-    override fun writeTo(sink: BufferedSink) { sink.write(payload) }
 }
 
 internal fun geminiImageBody(prompt: String, ratio: String) = buildJsonObject {

@@ -11,12 +11,20 @@ import com.mine.minechat.core.designsystem.component.EntityCard
 import com.mine.minechat.core.designsystem.component.EmptyStateHint
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.generation.AdvancedImageProfile
+import com.mine.minechat.core.model.generation.AdvancedImageProtocol
+import com.mine.minechat.feature.imagegen.component.ImageProfileTemplateSheet
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
 fun AdvancedImageProfilesScreen(onEdit: (String) -> Unit, vm: AdvancedImageProfilesViewModel = koinViewModel()) {
     val profiles by vm.profiles.collectAsStateWithLifecycle(null)
     ProfileList(profiles, onEdit)
+}
+
+@Composable
+fun ImageProfileTemplateDialog(vm: AdvancedImageProfilesViewModel, onCreate: (AdvancedImageProtocol) -> Unit) {
+    val choosing by vm.choosingTemplate.collectAsStateWithLifecycle()
+    if (choosing) ImageProfileTemplateSheet({ vm.selectTemplate(it, onCreate) }, vm::closeTemplates)
 }
 
 @Composable
@@ -35,8 +43,9 @@ private fun ProfileList(rows: List<AdvancedImageProfile>?, onEdit: (String) -> U
         modifier = Modifier.fillMaxSize(),
     ) {
         items(rows, key = { it.id }) { profile ->
-            val subtitle = if (profile.baseUrl.isBlank()) "待填写独立 API 地址和 API Key"
-                else "Gemini · ${profile.wireId} · ${profile.aspectRatio}"
+            val template = ImageProfileTemplate.forProtocol(profile.protocol)
+            val detail = if (profile.baseUrl.isBlank()) "待填写独立 API 地址和 API Key" else "${profile.wireId} · ${profile.aspectRatio}"
+            val subtitle = "${template.title} · $detail"
             EntityCard(title = profile.name, subtitle = subtitle,
                 onClick = { onEdit(profile.id) })
         }

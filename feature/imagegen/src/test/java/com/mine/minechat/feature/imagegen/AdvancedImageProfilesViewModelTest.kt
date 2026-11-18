@@ -1,0 +1,64 @@
+package com.mine.minechat.feature.imagegen
+
+import androidx.lifecycle.viewModelScope
+import com.mine.minechat.core.domain.attachment.ImageBytes
+import com.mine.minechat.core.domain.generation.AdvancedImageGenerationService
+import com.mine.minechat.core.domain.repository.*
+import com.mine.minechat.core.model.generation.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.*
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.DynamicTest
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestFactory
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AdvancedImageProfilesViewModelTest {
+    private class MemoryProfiles : AdvancedImageProfileRepository {
+        private val access = mutableMapOf<String, AdvancedImageAccess>()
+        override val profiles = MutableStateFlow(emptyList<AdvancedImageProfile>())
+        override suspend fun access(id: String) = access[id]
+        override suspend fun save(profile: AdvancedImageProfile, apiKey: String) {
+            access[profile.id] = AdvancedImageAccess(profile, apiKey); profiles.value = access.values.map { it.profile }
+        }
+        override suspend fun delete(id: String) { access.remove(id); profiles.value = access.values.map { it.profile } }
+    }
+
+    @Test fun orderedChoicesCoverEveryProtocolExactlyOnce() {
+        assertEquals(listOf("OPENAI_IMAGES", "GEMINI", "ARK_SEEDREAM", "DASHSCOPE_QWEN_IMAGE"), ImageProfileTemplate.entries.map { it.protocol.name })
+        for (protocol in AdvancedImageProtocol.entries) {
+            val template = ImageProfileTemplate.forProtocol(protocol); assertTrue(template.addressExample.startsWith("https://"))
+            assertTrue("1:1" in protocol.formats); assertNotEquals("", template.hint)
+        }
+    }
+
+    @TestFactory fun newCancelEditAndDelete() = AdvancedImageProtocol.entries.map { protocol -> DynamicTest.dynamicTest(protocol.name) {
+        val dispatcher = StandardTestDispatcher(); Dispatchers.setMain(dispatcher)
+        try { runTest(dispatcher) {
+            val records = MemoryProfiles()
+            val noNetwork = object : AdvancedImageGenerationRepository {
+                override suspend fun <T> consume(access: AdvancedImageAccess, prompt: String, aspectRatio: String,
+                    deliver: suspend (ImageBytes) -> T): T = error("editing cannot generate")
+            }
+            val vm = AdvancedImageProfilesViewModel(records, AdvancedImageGenerationService(records, noNetwork))
+            try {
+                vm.openTemplates(); assertTrue(vm.choosingTemplate.value); vm.closeTemplates()
+                vm.selectTemplate(protocol) { error("dismissed sheet") }; assertNull(vm.access("a"))
+                var selected: ImageProfileCreateRoute? = null
+                vm.openTemplates(); vm.selectTemplate(protocol) { selected = ImageProfileCreateRoute(it) }
+                vm.selectTemplate(protocol) { error("duplicate navigation") }
+                assertEquals(protocol, selected?.protocol); assertFalse(vm.choosingTemplate.value); assertTrue(records.profiles.value.isEmpty())
+                var saves = 0
+                for (id in listOf("a", "b")) {
+                    vm.save(protocol, id, "same", "https://image.test/", "key-$id", "same", "1:1") { saves++ }; runCurrent()
+                }
+                val edit = ImageProfileEditRoute("a"); val existing = vm.access(edit.id)!!
+                vm.save(existing.profile.protocol, edit.id, "renamed", existing.profile.baseUrl, "changed", "new-wire", "1:1") { saves++ }; runCurrent()
+                assertEquals(protocol, vm.access("a")!!.profile.protocol); assertEquals(3, saves)
+                assertEquals("key-b", vm.access("b")!!.apiKey); assertEquals("same", vm.access("b")!!.profile.wireId)
+                vm.delete("a") {}; runCurrent(); assertNull(vm.access("a")); assertEquals(listOf("b"), records.profiles.value.map { it.id })
+            } finally { vm.viewModelScope.cancel() }
+        } } finally { Dispatchers.resetMain() }
+    } }
+}

@@ -6,6 +6,7 @@ import com.mine.minechat.core.domain.repository.AdvancedImageProfileRepository
 import com.mine.minechat.core.domain.generation.AdvancedImageGenerationService
 import com.mine.minechat.core.domain.generation.ImageConfigurationError
 import com.mine.minechat.core.model.generation.AdvancedImageProfile
+import com.mine.minechat.core.model.generation.AdvancedImageProtocol
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -13,14 +14,21 @@ import kotlinx.coroutines.launch
 class AdvancedImageProfilesViewModel(private val repository: AdvancedImageProfileRepository,
     private val service: AdvancedImageGenerationService) : ViewModel() {
     val profiles = repository.profiles
+    private val choosing = MutableStateFlow(false)
+    val choosingTemplate = choosing.asStateFlow()
+    fun openTemplates() { choosing.value = true }
+    fun closeTemplates() { choosing.value = false }
+    fun selectTemplate(protocol: AdvancedImageProtocol, open: (AdvancedImageProtocol) -> Unit) {
+        if (choosing.compareAndSet(true, false)) open(protocol)
+    }
     suspend fun access(id: String) = repository.access(id)
     private val operation = MutableStateFlow<String?>(null)
     val status = operation.asStateFlow()
     private val working = MutableStateFlow(false)
     val busy = working.asStateFlow()
 
-    fun save(id: String, name: String, baseUrl: String, apiKey: String, wire: String, ratio: String, done: () -> Unit) = perform {
-        repository.save(AdvancedImageProfile(id, name.trim(), baseUrl.trim().trimEnd('/'), wire.trim(), ratio), apiKey.trim())
+    fun save(protocol: AdvancedImageProtocol, id: String, name: String, baseUrl: String, apiKey: String, wire: String, ratio: String, done: () -> Unit) = perform {
+        repository.save(AdvancedImageProfile(id, name.trim(), baseUrl.trim().trimEnd('/'), wire.trim(), ratio, protocol), apiKey.trim())
         done(); null
     }
     fun delete(id: String, done: () -> Unit) = perform { repository.delete(id); done(); null }

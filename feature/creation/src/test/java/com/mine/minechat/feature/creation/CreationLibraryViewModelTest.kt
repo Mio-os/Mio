@@ -32,9 +32,14 @@ class CreationLibraryViewModelTest {
         }
     }
 
-    private suspend fun TestScope.verify(mode: ImageCreationMode, scenario: String) {
+    @TestFactory fun allAdvancedProfilesPublishThroughLibrary() = AdvancedImageProtocol.entries.map { protocol -> DynamicTest.dynamicTest(protocol.name) {
+        val dispatcher = StandardTestDispatcher(); Dispatchers.setMain(dispatcher)
+        try { runTest(dispatcher) { verify(ImageCreationMode.ADVANCED, "success", protocol) } } finally { Dispatchers.resetMain() }
+    } }
+
+    private suspend fun TestScope.verify(mode: ImageCreationMode, scenario: String, protocol: AdvancedImageProtocol = AdvancedImageProtocol.GEMINI) {
         val model = ModelInfo("simple", "wire", "same name", "open", type = ModelType.IMAGE)
-        val advanced = AdvancedImageProfile("profile", "same name", "https://image.test/v1beta", "wire")
+        val advanced = AdvancedImageProfile("profile", "same name", "https://image.test/v1beta", "wire", protocol = protocol)
         val models = stub<ModelRepository> { method, args -> when (method) {
             "getModels" -> flowOf(listOf(model, model.copy(id = "chat", type = ModelType.CHAT)))
             "getById" -> model.takeIf { args.first() == it.id }; else -> error(method)
@@ -56,7 +61,8 @@ class CreationLibraryViewModelTest {
         val advancedTransport = object : AdvancedImageGenerationRepository {
             override suspend fun <T> consume(access: AdvancedImageAccess, prompt: String,
                 aspectRatio: String, deliver: suspend (ImageBytes) -> T): T {
-                assertEquals("private-key", access.apiKey); request(ImageCreationMode.ADVANCED); return deliver(ImageBytes { it.write(1) })
+                assertEquals(protocol, access.profile.protocol); assertEquals("private-key", access.apiKey)
+                request(ImageCreationMode.ADVANCED); return deliver(ImageBytes { it.write(1) })
             }
         }
         val images = MutableStateFlow(listOf(MediaImageEntry("old-gallery-image")))

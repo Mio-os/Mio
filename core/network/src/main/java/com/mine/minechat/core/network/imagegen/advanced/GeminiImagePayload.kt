@@ -40,6 +40,6 @@ internal suspend fun <T> consumeGeminiImage(input: InputStream, cacheDir: File, 
             }
             check(selected) { "Gemini 未返回可展示的图片" }
         }
-        return deliver(ImageBytes { output -> scratch.inputStream().use { it.copyTo(output) } })
+        return deliverImageFile(scratch, deliver)
     } finally { scratch.delete() }
 }

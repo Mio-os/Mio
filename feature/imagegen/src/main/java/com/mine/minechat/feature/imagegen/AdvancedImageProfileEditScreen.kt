@@ -12,17 +12,24 @@ import androidx.navigation3.runtime.NavKey
 import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.domain.repository.AdvancedImageAccess
-import com.mine.minechat.core.model.generation.AdvancedImageProfile
+import com.mine.minechat.core.model.generation.AdvancedImageProtocol
+import com.mine.minechat.core.model.generation.formats
 import kotlinx.serialization.Serializable
 import org.koin.androidx.compose.koinViewModel
 import java.util.UUID
 
 @Serializable
-data class ImageProfileEditRoute(val id: String? = null) : NavKey
+data class ImageProfileEditRoute(val id: String) : ImageEditorRoute
+
+@Serializable
+data class ImageProfileCreateRoute(val protocol: AdvancedImageProtocol) : ImageEditorRoute
+
+sealed interface ImageEditorRoute : NavKey
 
 @Composable
-fun AdvancedImageProfileEditScreen(id: String?, onBack: () -> Unit, vm: AdvancedImageProfilesViewModel = koinViewModel()) {
-    val entry by key(id) {
+fun AdvancedImageProfileEditScreen(route: ImageEditorRoute, onBack: () -> Unit, vm: AdvancedImageProfilesViewModel = koinViewModel()) {
+    val id = (route as? ImageProfileEditRoute)?.id
+    val entry by key(route) {
         produceState<Result<AdvancedImageAccess?>?>(null) {
             value = try { Result.success(id?.let { vm.access(it) }) }
             catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
@@ -37,16 +44,22 @@ fun AdvancedImageProfileEditScreen(id: String?, onBack: () -> Unit, vm: Advanced
             entry == null -> Text("正在读取配置…")
             entry?.isFailure == true -> Text("无法读取图片配置，请返回后重试")
             id != null && access == null -> Text("该配置已删除")
-            else -> ProfileForm(access, busy, save = { key, name, url, secret, wire, ratio ->
-                vm.save(key, name, url, secret, wire, ratio, onBack)
-            }, delete = { vm.delete(it, onBack) }, test = vm::test)
+            else -> {
+                val protocol = when (route) {
+                    is ImageProfileCreateRoute -> route.protocol
+                    is ImageProfileEditRoute -> requireNotNull(access).profile.protocol
+                }
+                ProfileForm(ImageProfileTemplate.forProtocol(protocol), access, busy, save = { key, name, url, secret, wire, ratio ->
+                    vm.save(protocol, key, name, url, secret, wire, ratio, onBack)
+                }, delete = { vm.delete(it, onBack) }, test = vm::test)
+            }
         }
         status?.let { Text(it) }
     }
 }
 
 @Composable
-private fun ProfileForm(access: AdvancedImageAccess?, busy: Boolean,
+private fun ProfileForm(template: ImageProfileTemplate, access: AdvancedImageAccess?, busy: Boolean,
     save: (String, String, String, String, String, String) -> Unit, delete: (String) -> Unit, test: (String) -> Unit) {
     val profile = access?.profile
     val key = rememberSaveable(profile?.id) { profile?.id ?: UUID.randomUUID().toString() }
@@ -57,13 +70,13 @@ private fun ProfileForm(access: AdvancedImageAccess?, busy: Boolean,
     var ratio by rememberSaveable(key) { mutableStateOf(profile?.aspectRatio ?: "1:1") }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     EditorTextField(label = "配置名称", value = name, onValueChange = { name = it })
-    Text("协议：Gemini 原生图片")
+    Text("协议：${template.title}")
     EditorTextField(label = "API 地址", value = url, onValueChange = { url = it }, keyboardType = KeyboardType.Uri,
-        placeholder = "https://generativelanguage.googleapis.com/v1beta", supportingText = "填写基础地址，含版本路径，不含 /models。")
+        placeholder = template.addressExample, supportingText = "填写本配置的基础地址，含版本路径，不含操作路径。")
     EditorTextField(label = "API Key", value = secret, onValueChange = { secret = it }, keyboardType = KeyboardType.Password,
         visualTransformation = PasswordVisualTransformation(), supportingText = "仅用于此图片配置。")
-    EditorTextField(label = "请求模型标识", value = wire, onValueChange = { wire = it })
-    ProfileChoice("宽高比：$ratio", AdvancedImageProfile.ratios.map { it to it }) { ratio = it }
+    EditorTextField(label = "请求模型标识", value = wire, onValueChange = { wire = it }, supportingText = template.hint)
+    ProfileChoice("默认宽高比：$ratio", template.protocol.formats.keys.map { it to it }) { ratio = it }
     Button(enabled = !busy && name.isNotBlank() && wire.isNotBlank() && url.isNotBlank() && secret.isNotBlank(),
         onClick = { save(key, name, url, secret, wire, ratio) }) { Text("保存") }
     if (profile != null) {
@@ -91,4 +104,4 @@ private fun ProfileChoice(label: String, choices: List<Pair<String, String>>, se
 
 @Preview
 @Composable
-private fun ProfileFormPreview() = Column { ProfileForm(null, false, { _, _, _, _, _, _ -> }, {}, {}) }
+private fun ProfileFormPreview() = Column { ProfileForm(ImageProfileTemplate.OPENAI, null, false, { _, _, _, _, _, _ -> }, {}, {}) }

@@ -9,7 +9,7 @@ import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.ProviderKind
 import com.mine.minechat.core.model.ProviderType
-import com.mine.minechat.core.model.generation.AdvancedImageProfile
+import com.mine.minechat.core.model.generation.formats
 
 class ImageConfigurationError(message: String) : IllegalStateException(message)
 
@@ -36,7 +36,7 @@ class AdvancedImageGenerationService(private val profiles: AdvancedImageProfileR
         if (access.profile.baseUrl.isBlank() || access.apiKey.isBlank())
             throw ImageConfigurationError("请在「图片生成」中填写此配置自己的 API 地址和 API Key")
         val ratio = aspectRatio ?: access.profile.aspectRatio
-        if (ratio !in AdvancedImageProfile.ratios) throw ImageConfigurationError("不支持此宽高比")
+        if (ratio !in access.profile.protocol.formats) throw ImageConfigurationError("此图片配置不支持宽高比 $ratio")
         return transport.consume(access, prompt.trim(), ratio, deliver)
     }
 }

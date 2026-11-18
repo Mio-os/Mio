@@ -10,6 +10,8 @@ import com.mine.minechat.core.domain.generation.ImageConfigurationError
 import com.mine.minechat.core.domain.repository.AdvancedImageAccess
 import com.mine.minechat.core.domain.repository.AdvancedImageGenerationRepository
 import com.mine.minechat.core.model.generation.AdvancedImageProfile
+import com.mine.minechat.core.model.generation.AdvancedImageProtocol
+import com.mine.minechat.core.model.generation.formats
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import okio.FileSystem
@@ -79,6 +81,36 @@ class PrivateImageProfilesTest {
         assertTrue(runCatching { failing.save(configured, "new-secret") }.isFailure); assertEquals(record, store.read("old"))
         vault.key = null; assertUnconfigured(); profiles.save(configured, "replacement")
         assertEquals("replacement", profiles.access("old")!!.apiKey)
+    }
+
+    @Test fun allProtocolsRoundTripAndLegacyKeepsItsEncryptedKey() = fixture { store ->
+        val profiles = AdvancedImageProfiles(store, TestVault().keys)
+        for (protocol in AdvancedImageProtocol.entries) {
+            val profile = AdvancedImageProfile(protocol.name, "同名", "https://private.test", "wire", protocol = protocol)
+            profiles.save(profile, "key-${protocol.name}")
+            val row = store.read(profile.id)!!
+            assertTrue(row.contains("\"protocol\":\"${protocol.name}\"")); assertFalse(row.contains("key-"))
+            if (protocol == AdvancedImageProtocol.GEMINI) store.write(profile.id, row.replace(",\"protocol\":\"GEMINI\"", ""))
+            assertEquals(profile, profiles.access(profile.id)!!.profile)
+            assertEquals("key-${protocol.name}", profiles.access(profile.id)!!.apiKey)
+        }
+        assertEquals(4, profiles.profiles.first().size)
+        store.write("unknown", """{"id":"unknown","name":"x","wireId":"m","protocol":"UNKNOWN"}""")
+        assertTrue(runCatching { profiles.access("unknown") }.isFailure)
+    }
+
+    @Test fun protocolRejectsUnsupportedRatioBeforeTransport() = fixture { store ->
+        val profiles = AdvancedImageProfiles(store, TestVault().keys)
+        val service = AdvancedImageGenerationService(profiles, object : AdvancedImageGenerationRepository {
+            override suspend fun <T> consume(access: AdvancedImageAccess, prompt: String, aspectRatio: String,
+                deliver: suspend (ImageBytes) -> T): T = error("unexpected network access")
+        })
+        for (protocol in AdvancedImageProtocol.entries) {
+            profiles.save(AdvancedImageProfile("id", "x", "https://private.test", "m", protocol = protocol), "key")
+            for (ratio in (AdvancedImageProfile.ratios + "0:1") - protocol.formats.keys) {
+                assertTrue(runCatching { service.generate("id", "cat", ratio) {} }.exceptionOrNull() is ImageConfigurationError)
+            }
+        }
     }
 
     @Test fun wrongRecordForeignDeviceAndCorruptCiphertextCannotYieldTheKey() {

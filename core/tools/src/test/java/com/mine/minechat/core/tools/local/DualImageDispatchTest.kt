@@ -7,6 +7,7 @@ import com.mine.minechat.core.domain.repository.*
 import com.mine.minechat.core.domain.tool.*
 import com.mine.minechat.core.model.*
 import com.mine.minechat.core.model.generation.AdvancedImageProfile
+import com.mine.minechat.core.model.generation.AdvancedImageProtocol
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
@@ -19,14 +20,13 @@ import java.lang.reflect.Proxy
 class DualImageDispatchTest {
     @TempDir lateinit var directory: File
     private val bytes = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
-    private val profile = AdvancedImageProfile("advanced", "same name", "https://image.test/v1beta", "one")
-    private val profiles = object : AdvancedImageProfileRepository {
+    private fun profiles(profile: AdvancedImageProfile) = object : AdvancedImageProfileRepository {
         override val profiles = flowOf(listOf(profile))
         override suspend fun access(id: String) = AdvancedImageAccess(profile, "private-key").takeIf { id == profile.id }
         override suspend fun save(profile: AdvancedImageProfile, apiKey: String) = Unit
         override suspend fun delete(id: String) = Unit
     }
-    private fun pair(count: IntArray): List<Tool> {
+    private fun pair(count: IntArray, protocol: AdvancedImageProtocol = AdvancedImageProtocol.GEMINI): List<Tool> {
         val assistant = Assistant("a", "name", "", modelId = "chat")
         val sessions = ImageGenToolTest.FakeSessionRepo(ChatSession(id = "s", title = "s", assistantId = "a"))
         val assistants = ImageGenToolTest.FakeAssistantRepo(assistant)
@@ -36,16 +36,31 @@ class DualImageDispatchTest {
         }
         val advancedTransport = object : AdvancedImageGenerationRepository {
             override suspend fun <T> consume(access: AdvancedImageAccess, prompt: String,
-                aspectRatio: String, deliver: suspend (ImageBytes) -> T): T { count[1]++; return deliver(ImageBytes { it.write(bytes) }) }
+                aspectRatio: String, deliver: suspend (ImageBytes) -> T): T {
+                assertEquals(protocol, access.profile.protocol); count[1]++; return deliver(ImageBytes { it.write(bytes) })
+            }
         }
         val media = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(MediaRepository::class.java)) { _, method, _ ->
             check(method.name == "publishCreation"); StoredMediaImage("library://work", directory.resolve("work.png"))
         } as MediaRepository
         val simple = ImageGenTool(selection, assistants, sessions, ImageGenToolTest.FakeModelRepo(ModelInfo("simple", "one", "same name", "p", type = ModelType.IMAGE)),
             ImageGenToolTest.FakeProviderRepo(Provider("p", "provider", ProviderType.OpenAI)), simpleTransport, directory, media)
-        val advanced = AdvancedImageGenTool(selection, assistants, sessions, AdvancedImageGenerationService(profiles, advancedTransport), media)
+        val privateConfig = profiles(AdvancedImageProfile("advanced", "same name", "https://image.test/v1beta", "one", protocol = protocol))
+        val advanced = AdvancedImageGenTool(selection, assistants, sessions, AdvancedImageGenerationService(privateConfig, advancedTransport), media)
         return listOf(simple, advanced)
     }
+    @TestFactory fun flowNodeCallsBothToolsWithItsOwnBinding() = AdvancedImageProtocol.entries.map { protocol -> DynamicTest.dynamicTest(protocol.name) {
+        val counts = IntArray(2); val tools = pair(counts, protocol)
+        val config = com.mine.minechat.core.domain.session.AgentConfigResolver.forFlowNode(
+            SessionConfig(imageModelId = "simple", advancedImageProfileId = "advanced"), "preset")
+        val args = buildJsonObject { put("prompt", "cat") }
+        for (tool in tools) {
+            val result = runBlocking { tool.invoke(args, ToolCallContext(tool, tool.definition.name, args, "s", context = RunContext(overrideConfig = config))) }
+            assertFalse(result.isError, result.text); assertEquals(listOf("library://work"), result.images)
+        }
+        assertArrayEquals(intArrayOf(1, 1), counts)
+    } }
+
     @TestFactory fun rejectsWithoutAnyTransmission() = listOf(
         0 to """{"prompt":{}}""", 0 to """{"prompt":[]}""", 0 to """{"prompt":true}""",
         1 to """{"prompt":42}""", 1 to """{"prompt":"yes","aspect_ratio":"bad"}""",

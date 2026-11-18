@@ -26,7 +26,7 @@ class GeminiImageHttpTest {
             server.createContext("/") { exchange -> exchange.use {
                 hits.incrementAndGet(); route.set(it.requestURI.toString()); key.set(it.requestHeaders.getFirst("x-goog-api-key"))
                 body.set(it.requestBody.bufferedReader().readText())
-                val reply = if (code == 200) """{"candidates":[{"content":{"parts":[{"inlineData":{"data":"AQI=","mimeType":"image/png"}}]}}]}""" else "SECRET-FROM-REMOTE"
+                val reply = if (code == 200) """{"candidates":[{"content":{"parts":[{"inlineData":{"data":"$samplePng","mimeType":"image/png"}}]}}]}""" else "SECRET-FROM-REMOTE"
                 if (code == 302) it.responseHeaders.set("Location", "/must-not-follow")
                 if (code == 503 || code == 408) it.responseHeaders.set("Retry-After", "0")
                 it.sendResponseHeaders(code, reply.length.toLong()); it.responseBody.write(reply.toByteArray())
@@ -38,7 +38,7 @@ class GeminiImageHttpTest {
                 val result = runCatching { runBlocking { adapter.consume(AdvancedImageAccess(profile, "image-key"), "cat", "16:9") { image ->
                     ByteArrayOutputStream().also { image.writeTo(it) }.toByteArray()
                 } } }
-                if (code == 200) assertArrayEquals(byteArrayOf(1, 2), result.getOrThrow())
+                if (code == 200) assertArrayEquals(java.util.Base64.getDecoder().decode(samplePng), result.getOrThrow())
                 else assertEquals("HTTP $code", result.exceptionOrNull()?.message)
                 assertEquals("/private/v1beta/models/wire:generateContent", route.get()); assertEquals("image-key", key.get())
                 assertEquals(geminiImageBody("cat", "16:9").toString(), body.get()); assertEquals(1, hits.get())

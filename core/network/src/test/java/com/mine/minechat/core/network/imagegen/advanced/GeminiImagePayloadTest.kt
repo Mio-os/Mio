@@ -10,7 +10,7 @@ import java.util.Base64
 
 class GeminiImagePayloadTest {
     @TempDir lateinit var cache: File
-    private val bytes = ByteArray(9216) { it.toByte() }
+    private val bytes = Base64.getDecoder().decode(samplePng) + ByteArray(9216) { it.toByte() }
     private val data = Base64.getEncoder().encodeToString(bytes)
     private fun response(parts: String) = """{"candidates":[{"content":{"parts":[$parts]}}]}"""
     private fun parse(payload: String) = runBlocking {
