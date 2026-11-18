@@ -22,33 +22,42 @@ internal fun ToolResourceBindingRows(
     onKnowledge: () -> Unit,
     onWorkspace: () -> Unit,
     onImageModel: () -> Unit,
+    onClearKnowledge: () -> Unit,
+    onClearWorkspace: () -> Unit,
+    onClearImageModel: () -> Unit,
     callItems: CardGroupScope.() -> Unit,
     agentItems: CardGroupScope.() -> Unit,
 ) {
     BindingSectionCard(BindingSection.Calls) {
-        imageBindingItem(config, imageModels, onImageModel)
+        imageBindingItem(config, imageModels, onImageModel, onClearImageModel)
         callItems()
     }
     BindingSectionCard(BindingSection.Agent) {
         agentItems()
-        knowledgeBindingItem(config, knowledgeBases, onKnowledge)
-        workspaceBindingItem(config, workEnvs, onWorkspace)
+        knowledgeBindingItem(config, knowledgeBases, onKnowledge, onClearKnowledge)
+        workspaceBindingItem(config, workEnvs, onWorkspace, onClearWorkspace)
     }
 }
 
-internal fun CardGroupScope.imageBindingItem(config: SessionConfig, models: List<ModelInfo>, onClick: () -> Unit) {
+internal fun CardGroupScope.imageBindingItem(
+    config: SessionConfig, models: List<ModelInfo>, onClick: () -> Unit, onClear: () -> Unit,
+) {
     configurationBindingItem(
         binding = ConfigurationBinding.ImageModel,
         value = models.firstOrNull { it.id == config.imageModelId }?.name,
         onClick = onClick,
+        onClear = onClear.takeIf { config.imageModelId.isNotBlank() },
     )
 }
 
-internal fun CardGroupScope.knowledgeBindingItem(config: SessionConfig, bases: List<KnowledgeBase>, onClick: () -> Unit) {
+internal fun CardGroupScope.knowledgeBindingItem(
+    config: SessionConfig, bases: List<KnowledgeBase>, onClick: () -> Unit, onClear: () -> Unit,
+) {
     configurationBindingItem(
         binding = ConfigurationBinding.Knowledge,
         value = bases.firstOrNull { it.id == config.knowledgeBaseId }?.name,
         onClick = onClick,
+        onClear = onClear.takeIf { config.knowledgeBaseId.isNotBlank() },
     )
 }
 
@@ -56,6 +65,7 @@ internal fun CardGroupScope.workspaceBindingItem(
     config: SessionConfig,
     workEnvs: List<WorkEnv>,
     onClick: () -> Unit,
+    onClear: () -> Unit,
     description: @Composable () -> String = { stringResource(ConfigurationBinding.Workspace.description) },
 ) {
     configurationBindingItem(
@@ -63,6 +73,7 @@ internal fun CardGroupScope.workspaceBindingItem(
         value = workEnvs.firstOrNull { it.id == config.workenvId }?.name,
         noneText = { stringResource(if (config.workenvId.isBlank()) R.string.tools_binding_unset else R.string.tools_workspace_invalid) },
         onClick = onClick,
+        onClear = onClear.takeIf { config.workenvId.isNotBlank() },
         description = description,
     )
 }

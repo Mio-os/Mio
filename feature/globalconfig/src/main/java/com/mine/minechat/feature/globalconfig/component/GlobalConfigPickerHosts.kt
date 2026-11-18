@@ -7,7 +7,6 @@ import com.mine.minechat.core.designsystem.component.CompressWheels
 import com.mine.minechat.core.designsystem.component.OptionPickerItem
 import com.mine.minechat.core.designsystem.component.SingleOptionPickerDialog
 import com.mine.minechat.core.designsystem.component.WheelSheet
-import com.mine.minechat.core.model.BUILTIN_PRESET_ID
 import com.mine.minechat.feature.globalconfig.GlobalConfigUiState
 import com.mine.minechat.feature.globalconfig.R
 
@@ -27,36 +26,36 @@ internal fun GlobalConfigPickerHosts(
         GlobalConfigPicker.Preset -> BindingPicker(
             titleRes = R.string.global_config_pick_preset,
             options = state.presets.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) },
-            selectedId = config.presetId.ifBlank { BUILTIN_PRESET_ID },
+            selectedId = config.presetId,
             onSelect = actions.writePreset,
             onDismiss = onDismiss,
         )
         GlobalConfigPicker.WorldBook -> BindingPicker(
             titleRes = R.string.global_config_pick_world_book,
-            options = unbindableOptions(state.worldBooks.map { OptionPickerItem(it.id, it.name) }),
-            selectedId = "",
+            options = state.worldBooks.map { OptionPickerItem(it.id, it.name) },
+            selectedId = null,
             selectedIds = config.worldBookGroupIds.toSet(),
-            onSelect = { id -> if (id.isEmpty()) actions.clearWorldBook() else actions.writeWorldBook(id) },
+            onSelect = actions.writeWorldBook,
             onDismiss = onDismiss,
         )
         GlobalConfigPicker.Regex -> BindingPicker(
             titleRes = R.string.global_config_pick_regex,
-            options = unbindableOptions(state.regexScripts.map { OptionPickerItem(it.id, it.name) }),
-            selectedId = "",
+            options = state.regexScripts.map { OptionPickerItem(it.id, it.name) },
+            selectedId = null,
             selectedIds = config.regexGroupIds.toSet(),
-            onSelect = { id -> if (id.isEmpty()) actions.clearRegex() else actions.writeRegex(id) },
+            onSelect = actions.writeRegex,
             onDismiss = onDismiss,
         )
         GlobalConfigPicker.KnowledgeBase -> BindingPicker(
             titleRes = R.string.global_config_pick_knowledge,
-            options = unbindableOptions(state.knowledgeBases.map { OptionPickerItem(it.id, it.name) }),
+            options = state.knowledgeBases.map { OptionPickerItem(it.id, it.name) },
             selectedId = config.knowledgeBaseId,
             onSelect = actions.writeKnowledgeBase,
             onDismiss = onDismiss,
         )
         GlobalConfigPicker.WorkEnv -> BindingPicker(
             titleRes = R.string.global_config_pick_workenv,
-            options = unbindableOptions(state.workEnvs.map { OptionPickerItem(it.id, it.name) }),
+            options = state.workEnvs.map { OptionPickerItem(it.id, it.name) },
             selectedId = config.workenvId,
             onSelect = actions.writeWorkEnv,
             onDismiss = onDismiss,
@@ -110,7 +109,7 @@ private const val CompressModeAutoId = "auto"
 private fun BindingPicker(
     @StringRes titleRes: Int,
     options: List<OptionPickerItem>,
-    selectedId: String,
+    selectedId: String?,
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
     selectedIds: Set<String>? = null,
@@ -124,12 +123,6 @@ private fun BindingPicker(
         onDismiss = onDismiss,
     )
 }
-
-// 候选表可解绑：最前面固定一条空 id 的「不使用」。
-@Composable
-private fun unbindableOptions(options: List<OptionPickerItem>): List<OptionPickerItem> =
-    listOf(OptionPickerItem("", stringResource(R.string.global_config_unbound))) + options
-
 
 // 压缩比例滚轮（触发 / 保留）：档位表走公共件，确认即写库即关。
 @Composable

@@ -1,23 +1,14 @@
 package com.mine.minechat.feature.tools.component
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import com.mine.minechat.core.designsystem.component.EntityOptionRow
-import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.component.OptionPickerItem
+import com.mine.minechat.core.designsystem.component.SingleOptionPickerDialog
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.KnowledgeBase
 import com.mine.minechat.feature.tools.R
 
-// 助手绑定知识库弹窗：单选列表，首项「不绑定」= 解绑；选中即生效并关闭（ViewModel 即时 upsert）。
 @Composable
 internal fun KnowledgeBindDialog(
     knowledgeBases: List<KnowledgeBase>,
@@ -25,34 +16,12 @@ internal fun KnowledgeBindDialog(
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.tools_assistant_knowledge_bind)) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-            ) {
-                EntityOptionRow(
-                    name = stringResource(R.string.tools_assistant_knowledge_bind_none),
-                    selected = currentId.isBlank(),
-                    onClick = { onSelect("") },
-                )
-                knowledgeBases.forEach { kb ->
-                    EntityOptionRow(
-                        name = kb.name,
-                        selected = kb.id == currentId,
-                        onClick = { onSelect(kb.id) },
-                    )
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.tools_assistant_knowledge_bind_cancel))
-            }
-        },
+    SingleOptionPickerDialog(
+        title = stringResource(R.string.tools_assistant_knowledge_bind),
+        options = knowledgeBases.map { OptionPickerItem(it.id, it.name) },
+        selectedId = currentId,
+        onSelect = onSelect,
+        onDismiss = onDismiss,
     )
 }
 

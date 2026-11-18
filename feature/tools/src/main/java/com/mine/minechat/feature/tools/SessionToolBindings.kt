@@ -36,13 +36,13 @@ fun SessionToolBindings(
     val environment by viewModel.workspaceEnvironment.collectAsStateWithLifecycle(PermissionEnvironment())
     val storage = environment.storage.takeIf { environment.workspaceId == shown.workenvId }
     BindingSectionCard(BindingSection.Calls) {
-        imageBindingItem(shown, imageModels, viewModel::onBindImageModelClick)
+        imageBindingItem(shown, imageModels, viewModel::onBindImageModelClick) { viewModel.onImageModelSelect("") }
         callItems()
     }
     BindingSectionCard(BindingSection.Agent) {
         agentItems()
-        knowledgeBindingItem(shown, knowledgeBases, viewModel::onBindKnowledgeClick)
-        workspaceBindingItem(shown, workEnvs, viewModel::onBindWorkEnvClick) {
+        knowledgeBindingItem(shown, knowledgeBases, viewModel::onBindKnowledgeClick) { viewModel.onKnowledgeBaseSelect("") }
+        workspaceBindingItem(shown, workEnvs, viewModel::onBindWorkEnvClick, viewModel::onWorkEnvClear) {
             sessionWorkspaceBindingDescription(storage)
         }
         if (workEnvs.any { it.id == shown.workenvId }) {

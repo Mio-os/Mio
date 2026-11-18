@@ -1,7 +1,11 @@
 package com.mine.minechat.core.repository
 
+import com.mine.minechat.core.domain.session.AgentConfigResolver
+import com.mine.minechat.core.model.AgentConfigScope
+import com.mine.minechat.core.model.AgentConfigSource
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatSession
+import com.mine.minechat.core.model.ConfigScope
 import com.mine.minechat.core.model.RunMode
 import com.mine.minechat.core.model.SessionConfig
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -78,6 +82,27 @@ class SessionConfigRoundTripTest {
         assertEquals(emptyList<String>(), disabledGroups.resolve(changed).values.regexGroupIds)
         assertEquals("workspace", disabledGroups.patchField(key, null).resolve(changed).values.workenvId)
         assertEquals(listOf("one", "two"), disabledGroups.patchField(groupKey, null).resolve(changed).values.regexGroupIds)
+    }
+
+    @Test
+    fun `清空三个配置层的资源绑定会保留显式空值`() {
+        val defaults = AgentConfigResolver.builtin
+        val bound = fullConfig()
+        val cleared = bound.copy(
+            presetId = "", worldBookGroupIds = emptyList(), regexGroupIds = emptyList(),
+            imageModelId = "", compressModelId = "", flowId = "", knowledgeBaseId = "", workenvId = "",
+        )
+        val global = configRow(ConfigScope.GLOBAL, "").patch(defaults.values, bound).patch(bound, cleared)
+        val inherited = defaults.copy(values = bound)
+        val assistant = configRow(ConfigScope.ASSISTANT, "a1").patch(bound, cleared)
+        val session = configRow(ConfigScope.SESSION, "s1")
+            .freeze(inherited, AgentConfigSource(AgentConfigScope.ASSISTANT, "a1"), 10)
+            .patch(bound, cleared)
+
+        assertEquals(cleared, global.resolve(defaults).values)
+        assertEquals(cleared, assistant.resolve(inherited).values)
+        assertEquals(cleared, assistant.resolve(inherited.copy(values = bound.copy(workenvId = "new-workspace"))).values)
+        assertEquals(cleared, session.toSessionConfig())
     }
 
     // ---- 创建定型（SessionConfig.of） ----

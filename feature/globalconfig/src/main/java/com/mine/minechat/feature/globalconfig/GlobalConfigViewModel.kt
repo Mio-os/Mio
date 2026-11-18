@@ -92,11 +92,15 @@ class GlobalConfigViewModel(
 
     fun onPresetSelect(presetId: String) = write { it.copy(presetId = presetId) }
 
-    fun onWorldBookSelect(id: String) = write { it.copy(worldBookGroupIds = it.worldBookGroupIds.toggleGroupBinding(id)) }
+    fun onWorldBookSelect(id: String) = write {
+        it.copy(worldBookGroupIds = it.worldBookGroupIds.toggleGroupBinding(id, keepLast = true))
+    }
 
     fun onWorldBookClear() = write { it.copy(worldBookGroupIds = emptyList()) }
 
-    fun onRegexSelect(id: String) = write { it.copy(regexGroupIds = it.regexGroupIds.toggleGroupBinding(id)) }
+    fun onRegexSelect(id: String) = write {
+        it.copy(regexGroupIds = it.regexGroupIds.toggleGroupBinding(id, keepLast = true))
+    }
 
     fun onRegexClear() = write { it.copy(regexGroupIds = emptyList()) }
 

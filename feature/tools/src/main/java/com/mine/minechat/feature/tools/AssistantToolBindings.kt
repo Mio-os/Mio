@@ -55,6 +55,9 @@ fun AssistantToolBindings(
         onKnowledge = { picker = AssistantBindingPicker.Knowledge },
         onWorkspace = { picker = AssistantBindingPicker.Workspace },
         onImageModel = { picker = AssistantBindingPicker.ImageModel },
+        onClearKnowledge = { onKnowledgeSelect("") },
+        onClearWorkspace = { onWorkspaceSelect("") },
+        onClearImageModel = { onImageModelSelect("") },
         callItems = compress,
         agentItems = flow,
     )

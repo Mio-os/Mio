@@ -224,7 +224,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── CompressDetailPage.kt · 会话压缩参数校验与手动压缩，保存流确认后才能执行。
 │   │       │   │   ├── CompressModelRow.kt · 调用绑定中的压缩模型行，显示模型胶囊和选择菜单。
 │   │       │   │   ├── FlowBindingRow.kt · Agent 分区的流程图选择、解绑与失效引用显示。
-│   │       │   │   ├── InjectPickerDialogs.kt · 注入页选择弹层（`InjectPickerKind` 四值：注入方式 / 预设 / 世界书 / 正则；限高内滚 + `EntityOptionRow` 点行即选；从 InjectDetailPage 拆出守 300 行硬门）；2026-10-26：弹层本体上提公共件 `SingleOptionPickerDialog`（聊天注入页 + 全局配置页共用），本文件只把会话候选拼成 `OptionPickerItem`
+│   │       │   │   ├── InjectPickerDialogs.kt · 会话预设、世界书与正则的实际资源候选。
 │   │       │   │   ├── InjectDetailPage.kt · 提示词注入分区，展示预设、世界书和正则副标题及绑定选择。
 │   │       │   │   └── SendStopIcon.kt     · 发送↔停止图标切换（箭头↔方块，双 Animatable alpha/rotation 旋转交叉淡入淡出，350ms）
 │   │       │   ├── attachments/     · 附件（导入 + 输入区 chip）
@@ -642,7 +642,6 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── BackgroundPicker.kt · 背景图选择居中弹窗（横排「照片/链接」两键，URL 走二级输入弹窗——公共 TextInputDialog 薄委托；预览/移除已移——移除改设置页行长按）
 │           │   ├── AssistantTavernBindingViewModel.kt · 写入助手的预设、世界书、正则和资源默认绑定。
 │           │   ├── AssistantTavernBindingScreen.kt · 助手绑定页，呈现提示词绑定和资源绑定。
-│           │   ├── TavernBindingDialog.kt · 绑定候选居中弹窗（AlertDialog + TavernBindingOption；候选行 = 公共 EntityOptionRow，点行暂选〔行尾圆圈随选标记、不提交〕，右下「确定」提交/左下「取消」丢弃，限高滚动，空库提示且「确定」禁用）
 │           │   ├── ImageStore.kt · 相册选图复制到私有目录 helper（背景图/头像共用）
 │           │   ├── component/      · feature 级子组件（助手各子页分区/弹层 + 跨页共用字段件；无状态回调上抛）
 │           │   │   ├── CardField.kt · 角色卡字段卡片（标题+输入框：多行走 CursorFollowTextField min~max 行增高、框内滚动光标跟随 / 单行走 OutlinedTextField，两分支共 14dp 圆角+Preview；internal 供角色卡页+三子页共用）
@@ -650,7 +649,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── AssistantBackgroundSections.kt · 助手设定页六件（无状态回调上抛）：SettingsAvatarHeader（头像共享元素飞行+相册挑回调）/BackgroundGradientGroup（渐变开关）/BackgroundPickGroup（背景图宽胶囊行，仅已设背景长按移除）/BackgroundPreviewImage（全貌预览）/BackgroundOpacityGroup（HollowThumbSlider 不透明度）/SettingsBackgroundDialogs（两弹窗）
 │           │   │   ├── AssistantModelConfigParts.kt · 【2026-11-13 两行模型菜单改 toggle + AppPopover 收口】模型配置页部件：ModelSettingSection（**2026-11-11 模型选择统一平铺菜单**：聊天/压缩两行行内锚定 ModelSelectMenu〔菜单态 = 私有 ModelMenu 枚举住本件；长按当前项 = 解绑，**确认弹窗住本件**〔ConfirmDialog 盖在菜单上，取消缩回菜单〕，确认写空串 = 未配置〕+ 标题+副标题+ModelCapsule 宽胶囊气泡〔2026-10-27 胶囊上提公共件，原私有 ChatModelCapsule 退役〕）；ParamSettingSection/ParamWheelSheet/paramLabel 纯函数已随采样归模型级退役（#70 D11）
 │           │   │   ├── AssistantCompressParts.kt · 上下文压缩件：CompressSetting（triggerPercent/keepPercent/windowTokens/modelReady 四字段载体；两个「不可用」条件是**并列**的——未配压缩模型 / 聊天模型行不存在〔未手填按默认 262000〕）+ **CompressSection**（2026-10-27 用户令独立分区：压缩方式枚举居首〔存储派生：手动⇔trigger=OFF、自动⇔>0，不新增键；手动下触发比例行停用胶囊「—」〕+ 触发比例 + 保留比例，desc 经 CompressionPlanner.rulerTokens 把百分比换算成实际 token）+ triggerDesc/keepDesc + ChoiceWheelSheet（滚轮宿主）+ tokenAmountText〔整数算术，不引 Locale ⇒ 不冒「38,4k」〕；档位表/换算 2026-10-27 上提公共件 CompressWheels（原私有八件纯函数退役）；⚠ compressTargetTokens 只在聊天页压缩弹窗
-│           │   │   └── TavernBindingDialogs.kt · Tavern 绑定页两弹窗宿主：BindingKind 枚举（internal）+ TavernBindingPickerDialogs（三种挑选器按 kind 分发，选项由调用方派生表达式预建）+ TavernBindingClearDialog（长按解绑确认）
+│           │   │   └── TavernBindingDialogs.kt · 助手预设、世界书与正则的实际资源候选。
 │           │   └── di/AssistantModule.kt · assistantModule：AssistantCardImport/AssistantDeletion 两 single（core:domain 级联用例装配；Deletion 六依赖 = 仓库+记忆+会话+日程+待办+选中态，2026-11-03 会话级附属清理；**2026-11-14 G2：Deletion 增双内核钩子装配——onBeforeCascade 逐会话 cancelSession+await(帽 5s)、onAfterCascade 逐会话 forget；模块加 core:kernel 依赖**）+ viewModelOf(AssistantViewModel, AssistantDetailViewModel, AssistantEditViewModel, AssistantTavernBindingViewModel)
 │           └── res/values/strings.xml · 助手文案（assistant_*，含上下文压缩压缩模型/触发比例/保留比例/聊天模型未配置或已删除 四条可读提示 + 模型弹层长按取消选择三条 assistant_model_deselect*；**思考子页文案整链已删**）
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
@@ -737,10 +736,10 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── McpServerConfigContent.kt · 配置页（传输二选+名称/地址/请求头+启用〔拨动即落库〕+长时任务〔即时落盘〕；保存入口在顶栏右上、删除在列表页三点弹层 + McpServerConfigForm + 两开关行共用 McpSwitchRow/McpLongTaskRow；名/址/头三文本框下沉 McpServerTextFields）
 │           │   │   ├── McpServerToolsContent.kt · 工具页（按连接状态提示 + 每工具一张 `ToolDescriptionCard`〔可编辑「给模型的描述」CursorFollowTextField 3~6 行；同页同因不从 CardGroup.supporting 走〕）
 │           │   │   ├── ToolDescriptionCard.kt · 工具页「标题 + 长文本编辑」公共卡（本地工具详情 / MCP 工具清单 / Hanime Cookie 三处共用）：Card { Column { 标题; 可选说明; CursorFollowTextField } }；硬约束：多行可编辑框不许进 CardGroup supporting 槽
-│           │   │   ├── KnowledgeBindDialog.kt · 助手绑定知识库弹窗（单选列表：首项「不绑定」="" 软引用解绑 + 每库一项；候选行 = 公共 EntityOptionRow；选中即换绑落库收弹窗）
-│           │   │   ├── WorkEnvBindDialog.kt · 工作区绑定和会话工作目录对话框
+│           │   │   ├── KnowledgeBindDialog.kt · 助手和会话的知识库选择器。
+│           │   │   ├── WorkEnvBindDialog.kt · 工作区选择及会话项目上下文配置。
 │           │   │   ├── WorkspaceSourcesDialog.kt · 项目规则、技能来源和发现诊断
-│           │   │   ├── ImageModelBindDialog.kt · 助手绑定生图模型弹窗（照 WorkEnvBindDialog 逐形复刻：首项「不绑定」="" 解绑 + 每个 IMAGE 模型一项「模型名 · 服务商名」；候选行 = 公共 EntityOptionRow；选中即换绑落库收弹窗；空列表提示先去模型页添加——远端目录含 image 的自动分类）
+│           │   │   ├── ImageModelBindDialog.kt · 助手和会话的生图模型选择器。
 │           │   ├── navigation/ToolsRoute.kt · 工具集合、工具组详情、凭据设置、MCP、助手常驻工具与插件详情导航键。
 │           │   └── di/ToolsModule.kt · 装配工具列表、详情、凭据设置、MCP、插件和常驻工具的 ViewModel。
 │           └── res/values/strings.xml · 本地工具分区、组名和副标题，以及助手工具、移动能力设置、MCP 与插件界面文案。
@@ -1146,7 +1145,7 @@ MineChat/  (D:\Mine\MineChat)
 │       │   │   │   ├── GlobalConfigActions.kt · 弹层枚举（**9 项**：预设/世界书/正则/知识库/工作环境 + 压缩三弹层；**模型三项已随 2026-11-11 统一平铺菜单退役**——模型行行内锚定不进页级弹层态；采样两弹层已退役 #70 D11；**MemoryModel 弹层已随 v2 退役**）+ 动作集合（openPicker / write*；全字段默认空实现供 @Preview 与单测构造）
 │       │   │   │   ├── GlobalConfigContent.kt · 全局模型配置和绑定两个页签，共用设置骨架并各自滚动。
 │       │   │   │   ├── GlobalConfigSections.kt · 全局聊天模型、压缩参数及三个资源绑定分区。
-│       │   │   │   ├── GlobalConfigPickerHosts.kt · 9 类弹层唯一挂载点（预设/世界书/正则/知识库/工作环境绑定壳 + 压缩三弹层 = 方式 SingleOptionPickerDialog + 触发/保留两滚轮〔档位走公共件 CompressWheels〕；MemoryModel 弹层已随 v2 退役；**模型壳已随 2026-11-11 统一平铺菜单退役**——模型选择在 GlobalConfigSections 行内锚定；采样滚轮已随采样归模型级退役 #70 D11）
+│       │   │   │   ├── GlobalConfigPickerHosts.kt · 全局预设、世界书、正则、知识库和工作区选择，以及压缩参数弹层。
 │       │   │   │   └── GlobalConfigChoiceDialogs.kt · 单选/多选弹层（列表 heightIn 360dp、空态 EmptyStateHint；多选在弹层内是草稿，确定才整组回写且按候选顺序）
 │       │   │   ├── navigation/GlobalConfigRoute.kt · GlobalConfigRoute（@Serializable data object NavKey，无参数）
 │       │   │   └── di/GlobalConfigModule.kt · globalConfigModule：viewModelOf(GlobalConfigViewModel)

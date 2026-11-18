@@ -80,4 +80,8 @@ data class SessionConfig(
     }
 }
 
-fun List<String>.toggleGroupBinding(id: String): List<String> = if (id in this) this - id else this + id
+fun List<String>.toggleGroupBinding(id: String, keepLast: Boolean = false): List<String> = when {
+    keepLast && singleOrNull() == id -> this
+    id in this -> this - id
+    else -> this + id
+}

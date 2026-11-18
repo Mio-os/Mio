@@ -170,6 +170,12 @@ class GlobalConfigViewModelTest {
         }
         assertEquals(listOf("b1"), config.stored.value.worldBookGroupIds)
         assertEquals(listOf("r1"), config.stored.value.regexGroupIds)
+        viewModel.onWorldBookSelect("b2")
+        viewModel.onWorldBookSelect("b1")
+        viewModel.onWorldBookSelect("b2")
+        viewModel.onRegexSelect("r1")
+        assertEquals(listOf("b2"), config.stored.value.worldBookGroupIds)
+        assertEquals(listOf("r1"), config.stored.value.regexGroupIds)
         runBlocking {
             viewModel.onWorldBookClear()
             viewModel.onRegexClear()
@@ -179,6 +185,18 @@ class GlobalConfigViewModelTest {
         // 开关两列本页不碰
         assertEquals(true, config.stored.value.worldBookEnabled)
         assertEquals(true, config.stored.value.regexEnabled)
+    }
+
+    @Test
+    fun `清空全局预设显示未绑定 即使库中有默认预设`() {
+        val builtin = TavernPreset(com.mine.minechat.core.model.BUILTIN_PRESET_ID, "默认预设")
+        val original = SessionConfig(presetId = builtin.id, workenvId = "workspace")
+        config.stored.value = original
+        val state = GlobalConfigUiState(original, presets = listOf(builtin))
+        assertEquals(builtin.name, state.presetName)
+        viewModel.onPresetSelect("")
+        assertEquals(original.copy(presetId = ""), config.stored.value)
+        assertEquals(null, state.copy(config = config.stored.value).presetName)
     }
 
     @Test

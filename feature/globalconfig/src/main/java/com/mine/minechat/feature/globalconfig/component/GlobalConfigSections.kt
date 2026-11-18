@@ -147,13 +147,14 @@ internal fun GlobalBindingTab(state: GlobalConfigUiState, actions: GlobalConfigA
 
     BindingSectionCard(BindingSection.Prompt) {
         configurationBindingItem(ConfigurationBinding.Preset, state.presetName,
-            onClick = { actions.openPicker(GlobalConfigPicker.Preset) })
+            onClick = { actions.openPicker(GlobalConfigPicker.Preset) },
+            onClear = if (config.presetId.isNotBlank()) ({ actions.writePreset("") }) else null)
         configurationBindingItem(ConfigurationBinding.WorldBook, state.worldBookName,
             onClick = { actions.openPicker(GlobalConfigPicker.WorldBook) },
-            onClear = actions.clearWorldBook.takeIf { state.worldBookName != null })
+            onClear = actions.clearWorldBook.takeIf { config.worldBookGroupIds.isNotEmpty() })
         configurationBindingItem(ConfigurationBinding.Regex, state.regexName,
             onClick = { actions.openPicker(GlobalConfigPicker.Regex) },
-            onClear = actions.clearRegex.takeIf { state.regexName != null })
+            onClear = actions.clearRegex.takeIf { config.regexGroupIds.isNotEmpty() })
     }
     BindingSectionCard(BindingSection.Calls) {
         image()
@@ -163,9 +164,9 @@ internal fun GlobalBindingTab(state: GlobalConfigUiState, actions: GlobalConfigA
         flow()
         configurationBindingItem(ConfigurationBinding.Knowledge, state.knowledgeBaseName,
             onClick = { actions.openPicker(GlobalConfigPicker.KnowledgeBase) },
-            onClear = if (state.knowledgeBaseName != null) ({ actions.writeKnowledgeBase("") }) else null)
+            onClear = if (config.knowledgeBaseId.isNotBlank()) ({ actions.writeKnowledgeBase("") }) else null)
         configurationBindingItem(ConfigurationBinding.Workspace, state.workEnvName,
             onClick = { actions.openPicker(GlobalConfigPicker.WorkEnv) },
-            onClear = if (state.workEnvName != null) ({ actions.writeWorkEnv("") }) else null)
+            onClear = if (config.workenvId.isNotBlank()) ({ actions.writeWorkEnv("") }) else null)
     }
 }

@@ -87,12 +87,9 @@
 
     <!-- 知识库绑定 -->
     <string name="tools_assistant_knowledge_bind">绑定知识库</string>
-    <string name="tools_assistant_knowledge_bind_none">不绑定</string>
-    <string name="tools_assistant_knowledge_bind_cancel">取消</string>
 
     <!-- 工作区绑定 -->
     <string name="tools_assistant_workenv_bind">绑定工作区</string>
-    <string name="tools_assistant_workenv_bind_none">不绑定</string>
     <string name="tools_assistant_workenv_bind_cancel">取消</string>
 
     <!-- 生图模型绑定 -->
@@ -100,8 +97,6 @@
     <string name="tools_session_workspace_storage_unavailable">共享存储不可用，请检查工作区拓展和 Android 授权</string>
     <string name="tools_binding_unset">未绑定</string>
     <string name="tools_assistant_image_bind">绑定生图模型</string>
-    <string name="tools_assistant_image_bind_none">不绑定</string>
-    <string name="tools_assistant_image_bind_cancel">取消</string>
     <string name="tools_assistant_image_bind_empty">先在模型页添加 IMAGE 类型模型（远端目录含 image 的会自动分类）</string>
 
     <!-- 图片分区 -->

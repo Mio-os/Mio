@@ -88,12 +88,12 @@ class AssistantTavernBindingViewModel(
     // 助手级注入模式：即时 upsert，会话级覆盖另在聊天页。
 
     fun onWorldBookSelect(bookId: String) = update {
-        it.copy(worldBookGroupIds = it.worldBookGroupIds.toggleGroupBinding(bookId))
+        it.copy(worldBookGroupIds = it.worldBookGroupIds.toggleGroupBinding(bookId, keepLast = true))
     }
     fun onWorldBookClear() = update { it.copy(worldBookGroupIds = emptyList()) }
 
     fun onRegexSelect(scriptId: String) = update {
-        it.copy(regexGroupIds = it.regexGroupIds.toggleGroupBinding(scriptId))
+        it.copy(regexGroupIds = it.regexGroupIds.toggleGroupBinding(scriptId, keepLast = true))
     }
     fun onRegexClear() = update { it.copy(regexGroupIds = emptyList()) }
 }

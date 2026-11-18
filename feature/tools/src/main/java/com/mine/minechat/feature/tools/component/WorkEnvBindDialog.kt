@@ -25,7 +25,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.WorkEnv
 import com.mine.minechat.feature.tools.R
 
-// 助手绑定工作环境弹窗：单选列表，首项「不绑定」= 解绑；选中即生效并关闭（ViewModel 即时 upsert）。
+// 只列真实工作区。会话可同时设置项目上下文，再一起应用。
 @Composable
 internal fun WorkEnvBindDialog(
     workEnvs: List<WorkEnv>,
@@ -42,7 +42,7 @@ internal fun WorkEnvBindDialog(
     val choose: (String) -> Unit = {
         if (!changing) {
             if (onContextSelect == null) onSelect(it) else {
-                contextEnabled = it.isNotBlank() && (it != currentId || workspaceContext)
+                contextEnabled = it != currentId || workspaceContext
                 selected = it
             }
         }
@@ -55,11 +55,6 @@ internal fun WorkEnvBindDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
             ) {
-                EntityOptionRow(
-                    name = stringResource(R.string.tools_assistant_workenv_bind_none),
-                    selected = selected.isBlank(),
-                    onClick = { choose("") },
-                )
                 workEnvs.forEach { env ->
                     EntityOptionRow(
                         name = env.name,
@@ -79,7 +74,10 @@ internal fun WorkEnvBindDialog(
         },
         confirmButton = {
             if (onContextSelect != null) {
-                TextButton(enabled = !changing, onClick = { onContextSelect(selected, contextEnabled) }) {
+                TextButton(
+                    enabled = !changing && workEnvs.any { it.id == selected },
+                    onClick = { onContextSelect(selected, contextEnabled) },
+                ) {
                     Text(stringResource(if (changing) R.string.tools_workspace_changing else R.string.tools_workspace_apply))
                 }
             }

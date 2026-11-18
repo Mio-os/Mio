@@ -36,10 +36,7 @@ data class GlobalConfigUiState(
 
     val imageModelName: String? get() = models.firstOrNull { it.id == config.imageModelId }?.displayName
 
-    // 预设永远有一份：空绑定回退到内置默认预设，解析不到则 null。
-    val presetName: String?
-        get() = presets.firstOrNull { it.id == config.presetId }?.name
-            ?: presets.firstOrNull { it.id == com.mine.minechat.core.model.BUILTIN_PRESET_ID }?.name
+    val presetName: String? get() = presets.firstOrNull { it.id == config.presetId }?.name
 
     val worldBookName: String?
         get() = config.worldBookGroupIds.map { id -> worldBooks.firstOrNull { it.id == id }?.name ?: id }

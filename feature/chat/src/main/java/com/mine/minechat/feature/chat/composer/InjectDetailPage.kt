@@ -18,7 +18,6 @@ import com.mine.minechat.core.designsystem.component.ConfigurationBinding
 import com.mine.minechat.core.designsystem.component.configurationBindingItem
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.model.BUILTIN_PRESET_ID
 import com.mine.minechat.core.model.RegexGroup
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TavernPreset
@@ -43,10 +42,10 @@ internal fun InjectDetailBody(
 
     val untitled = stringResource(R.string.chat_prompt_mode_preset_untitled)
 
-    // 预设永远有一份：空绑定 = 库里那条内置「默认预设」（BUILTIN 种子行，不可删）
-    val presetId = config?.presetId?.takeIf { it.isNotBlank() } ?: BUILTIN_PRESET_ID
-    val presetLabel = presets.firstOrNull { it.id == presetId }?.name?.ifBlank { untitled }
-        ?: stringResource(R.string.chat_prompt_mode_preset_builtin)
+    val presetId = config?.presetId.orEmpty()
+    val presetLabel = presetId.takeIf(String::isNotBlank)?.let { id ->
+        presets.firstOrNull { it.id == id }?.name?.ifBlank { untitled } ?: id
+    }
     val bookIds = config?.worldBookGroupIds.orEmpty()
     val bookLabel = bookIds.joinToString("、") { id ->
         worldBooks.firstOrNull { it.id == id }?.name?.ifBlank { untitled } ?: id
@@ -61,6 +60,7 @@ internal fun InjectDetailBody(
             binding = ConfigurationBinding.Preset,
             value = presetLabel,
             onClick = { picker = InjectPickerKind.Preset },
+            onClear = if (presetId.isNotBlank()) ({ onSelectPreset("") }) else null,
         )
         configurationBindingItem(
             binding = ConfigurationBinding.WorldBook,
@@ -85,9 +85,7 @@ internal fun InjectDetailBody(
             regexScripts = regexScripts,
             onSelectPreset = onSelectPreset,
             onSelectWorldBook = onSelectWorldBook,
-            onClearWorldBook = onClearWorldBook,
             onSelectRegex = onSelectRegex,
-            onClearRegex = onClearRegex,
             onDismiss = { picker = null },
         )
     }

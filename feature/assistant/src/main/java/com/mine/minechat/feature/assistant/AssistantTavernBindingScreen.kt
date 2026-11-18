@@ -13,11 +13,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.BindingSection
 import com.mine.minechat.core.designsystem.component.BindingSectionCard
 import com.mine.minechat.core.designsystem.component.ConfigurationBinding
+import com.mine.minechat.core.designsystem.component.OptionPickerItem
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.component.configurationBindingItem
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.assistant.component.BindingKind
-import com.mine.minechat.feature.assistant.component.TavernBindingClearDialog
 import com.mine.minechat.feature.assistant.component.TavernBindingPickerDialogs
 import org.koin.androidx.compose.koinViewModel
 
@@ -41,7 +41,6 @@ fun AssistantTavernBindingScreen(
     val worldBooks by viewModel.worldBooks.collectAsStateWithLifecycle()
     val regexScripts by viewModel.regexScripts.collectAsStateWithLifecycle()
     var pickerFor by remember { mutableStateOf<BindingKind?>(null) }
-    var clearFor by remember { mutableStateOf<BindingKind?>(null) }
 
     val a = assistant
     val untitled = stringResource(R.string.assistant_binding_untitled)
@@ -50,16 +49,16 @@ fun AssistantTavernBindingScreen(
     val boundRegexIds = a?.regexGroupIds.orEmpty()
 
     AssistantTavernBindingContent(
-        presetName = presets.firstOrNull { it.id == boundPresetId }?.name?.ifBlank { untitled },
+        presetName = boundPresetId?.let { id -> presets.firstOrNull { it.id == id }?.name?.ifBlank { untitled } ?: id },
         worldBookName = boundBookIds.joinToString("、") { id -> worldBooks.firstOrNull { it.id == id }?.name?.ifBlank { untitled } ?: id }.ifEmpty { null },
         regexName = boundRegexIds.joinToString("、") { id -> regexScripts.firstOrNull { it.id == id }?.name?.ifBlank { untitled } ?: id }.ifEmpty { null },
         onBack = onBack,
         onPresetClick = { pickerFor = BindingKind.PRESET },
         onWorldBookClick = { pickerFor = BindingKind.WORLD_BOOK },
         onRegexClick = { pickerFor = BindingKind.REGEX },
-        onPresetLongClick = { clearFor = BindingKind.PRESET },
-        onWorldBookLongClick = { clearFor = BindingKind.WORLD_BOOK },
-        onRegexLongClick = { clearFor = BindingKind.REGEX },
+        onPresetLongClick = viewModel::onPresetClear,
+        onWorldBookLongClick = viewModel::onWorldBookClear,
+        onRegexLongClick = viewModel::onRegexClear,
         resourceBindings = {
             resourceBindings(
                 a, viewModel::onKnowledgeBaseSelect, viewModel::onWorkspaceSelect, viewModel::onImageModelSelect,
@@ -70,18 +69,12 @@ fun AssistantTavernBindingScreen(
 
     TavernBindingPickerDialogs(
         pickerFor = pickerFor,
-        presetOptions = presets.map { TavernBindingOption(it.id, it.name.ifBlank { untitled }) },
-        worldBookOptions = worldBooks.map { TavernBindingOption(it.id, it.name.ifBlank { untitled }) },
-        regexOptions = regexScripts.map { TavernBindingOption(it.id, it.name.ifBlank { untitled }) },
+        presetOptions = presets.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) },
+        worldBookOptions = worldBooks.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) },
+        regexOptions = regexScripts.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) },
         boundPresetId = boundPresetId, boundBookIds = boundBookIds, boundRegexIds = boundRegexIds,
         onSelectPreset = viewModel::onPresetSelect, onSelectWorldBook = viewModel::onWorldBookSelect,
         onSelectRegex = viewModel::onRegexSelect, onDismiss = { pickerFor = null },
-    )
-    // 长按解绑确认弹窗
-    TavernBindingClearDialog(
-        kind = clearFor,
-        onClearPreset = viewModel::onPresetClear, onClearWorldBook = viewModel::onWorldBookClear,
-        onClearRegex = viewModel::onRegexClear, onDismiss = { clearFor = null },
     )
 }
 

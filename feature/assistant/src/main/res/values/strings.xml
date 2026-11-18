@@ -19,9 +19,6 @@
     <string name="assistant_binding_regex">正则表达式</string>
     <string name="assistant_binding_none">未选择</string>
     <string name="assistant_binding_untitled">未命名</string>
-    <string name="assistant_binding_clear">解除绑定</string>
-    <string name="assistant_binding_clear_message">确定解除当前%1$s绑定？</string>
-    <string name="assistant_binding_confirm">确定</string>
     <string name="assistant_binding_empty">暂无可选项，请先在全局库中添加</string>
     <!-- 注入模式（B5，路线唯一权威 → st-boundary.md §1 第 5 条）：助手级默认，会话级覆盖在聊天页 -->
     <string name="assistant_prompt_mode">注入模式</string>

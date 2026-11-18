@@ -54,13 +54,13 @@ internal class SessionConfigViewModel(
     fun selectPreset(owner: SessionConfigOwner, presetId: String) = writeConfig(owner) { it.copy(presetId = presetId) }
 
     fun selectWorldBook(owner: SessionConfigOwner, bookId: String) = writeConfig(owner) {
-        it.copy(worldBookGroupIds = it.worldBookGroupIds.toggleGroupBinding(bookId), worldBookEnabled = true)
+        it.copy(worldBookGroupIds = it.worldBookGroupIds.toggleGroupBinding(bookId, keepLast = true), worldBookEnabled = true)
     }
 
     fun clearWorldBook(owner: SessionConfigOwner) = writeConfig(owner) { it.copy(worldBookGroupIds = emptyList()) }
 
     fun selectRegex(owner: SessionConfigOwner, scriptId: String) = writeConfig(owner) {
-        it.copy(regexGroupIds = it.regexGroupIds.toggleGroupBinding(scriptId), regexEnabled = true)
+        it.copy(regexGroupIds = it.regexGroupIds.toggleGroupBinding(scriptId, keepLast = true), regexEnabled = true)
     }
 
     fun clearRegex(owner: SessionConfigOwner) = writeConfig(owner) { it.copy(regexGroupIds = emptyList()) }

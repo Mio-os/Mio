@@ -24,8 +24,7 @@ private val OptionPickerMaxHeight = 420.dp
 // 单选项：id 落库值、label 显示名（空 label 由调用方先兜成「未命名」）
 data class OptionPickerItem(val id: String, val label: String)
 
-// 单选弹层：点行即选即关（不叠暂选/确定两步），行样式 = EntityOptionRow；
-// 解绑可由调用方在候选最前面塞一条空 id 的「不使用」项
+// 单选点选即关闭。多选留在弹层内继续调整。
 @Composable
 fun SingleOptionPickerDialog(
     title: String,
@@ -34,6 +33,7 @@ fun SingleOptionPickerDialog(
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
     selectedIds: Set<String>? = null,
+    emptyMessage: String? = null,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -46,6 +46,7 @@ fun SingleOptionPickerDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
             ) {
+                if (options.isEmpty() && emptyMessage != null) Text(emptyMessage)
                 options.forEach { option ->
                     EntityOptionRow(
                         name = option.label,
@@ -73,7 +74,6 @@ private fun SingleOptionPickerDialogPreview() {
         SingleOptionPickerDialog(
             title = "选择世界书",
             options = listOf(
-                OptionPickerItem(id = "", label = "不使用"),
                 OptionPickerItem(id = "w1", label = "世界观"),
                 OptionPickerItem(id = "w2", label = "角色设定集"),
             ),

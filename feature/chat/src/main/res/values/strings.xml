@@ -61,7 +61,6 @@
     <string name="chat_inject_regex">正则</string>
     <string name="chat_inject_worldbook_pick">选择世界书</string>
     <string name="chat_inject_regex_pick">选择正则组</string>
-    <string name="chat_inject_none">不使用</string>
     <string name="chat_inject_unbound">未绑定</string>
     <string name="chat_inject_dangling">已删除</string>
     <string name="chat_inject_chevron">›</string>

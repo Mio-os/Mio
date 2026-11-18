@@ -208,6 +208,8 @@ class SessionLocalToolsViewModel(
         _showWorkEnvBindDialog.value = false
     }
 
+    internal fun onWorkEnvClear() = onWorkEnvSelect("", enabled = false)
+
     fun onWorkEnvSelect(envId: String, enabled: Boolean = true) {
         if (!_workspaceChanging.compareAndSet(expect = false, update = true)) return
         val sid = owner.sessionId
