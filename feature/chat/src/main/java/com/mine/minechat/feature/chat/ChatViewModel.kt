@@ -118,6 +118,7 @@ class ChatViewModel internal constructor(
             sessionId = sessionId,
             parts = listOf(ChatMessagePart.Text(text)),
             source = RunSource.EXTERNAL,
+            context = com.mine.minechat.core.model.RunContext.user(sessionId),
         )
     }
 

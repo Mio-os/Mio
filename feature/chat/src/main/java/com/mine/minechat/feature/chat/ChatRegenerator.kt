@@ -66,6 +66,7 @@ internal class ChatRegenerator(
             com.mine.minechat.core.agent.TurnRequest.Regenerate(
                 sessionId = sessionId,
                 targetMessageId = target.id,
+                context = com.mine.minechat.core.model.RunContext.user(sessionId),
                 replyId = replyId,
                 assistantId = assistantId,
                 promptHistory = history,
@@ -98,6 +99,7 @@ internal class ChatRegenerator(
             com.mine.minechat.core.agent.TurnRequest.Regenerate(
                 sessionId = sessionId,
                 targetMessageId = target.id,
+                context = com.mine.minechat.core.model.RunContext.user(sessionId),
                 replyId = replyId,
                 assistantId = assistantId,
                 promptHistory = history,

@@ -100,7 +100,7 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
                         toolScopeId = identity?.toolScopeId,
                         workspace = identity?.workspace,
                         workspaceConfig = identity?.workspaceConfig,
-                        runtimeConfig = identity?.runtimeConfig,
+                        context = identity?.context ?: com.mine.minechat.core.model.RunContext(),
                     )
                     t.invoke(call.arguments, callCtx)
                 } ?: ToolResultContent("❌ 未知工具 ${call.name}。", isError = true)

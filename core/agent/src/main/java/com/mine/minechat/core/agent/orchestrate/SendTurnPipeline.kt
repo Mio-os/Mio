@@ -16,6 +16,7 @@ import com.mine.minechat.core.domain.session.SessionTaskResolver
 import com.mine.minechat.core.domain.session.TurnPresenter
 import com.mine.minechat.core.domain.task.Trigger
 import com.mine.minechat.core.domain.tool.TurnIdentity
+import com.mine.minechat.core.domain.tool.resolveRunContext
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
@@ -65,7 +66,7 @@ class SendTurnPipeline(
         val sessionId = request.sessionId
         var parts = request.input
         val (session, assistant) = resolution
-        val automation = request.automationTaskId?.let { taskId ->
+        val automation = (request.automationTaskId ?: request.context.automationTaskId)?.let { taskId ->
             automationTasks?.getById(taskId)?.takeIf {
                 it.enabled && automationPresets?.getById(it.presetId) != null
             } ?: run {
@@ -73,7 +74,11 @@ class SendTurnPipeline(
                 return
             }
         }
-        val override = automation?.let { AgentConfigResolver.forAutomation(it).values }
+        val configured = automation?.let { AgentConfigResolver.forAutomation(it).values }
+        val override = request.context.overrideConfig ?: configured
+        check(request.context.overrideConfig == null || configured == null || override == configured) {
+            "RESOURCE_CHANGED: 自动化执行配置已改变"
+        }
         val effective = override ?: resolution.config
 
         val history = receipts?.history ?: messageRepo.getTimeline(sessionId).messages
@@ -119,7 +124,7 @@ class SendTurnPipeline(
                 runSource = request.source,
                 rootSessionId = sessionId,
                 userMessageId = if (receipts == null) userId else receipts.userMessageId,
-                runtimeConfig = override,
+                context = sessionRepo.resolveRunContext(sessionId, request.context).copy(overrideConfig = override, automationTaskId = automation?.id),
                 toolScopeId = replyId.takeIf { override != null },
             )
             runner().generateWithPresenter(

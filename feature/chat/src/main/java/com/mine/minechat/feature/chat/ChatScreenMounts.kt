@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.chat
 
+import com.mine.minechat.core.domain.tool.runRoot
+
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -59,7 +61,8 @@ internal fun ChatScreenMounts(
     }
 
     // 模型提问卡（#72 M4）：QuestionBus pending 队首弹窗，作答回落 bus resolve
-    AskUserMount()
+    val questionSession by viewModel.uiState.collectAsStateWithLifecycle()
+    AskUserMount(questionSession.sessionId)
 
     // A2UI 卡片交互挂载点（M2）：总线 action → 程序化一轮（EXTERNAL；生成中内核排队）
     A2uiActionMount(onSubmit = viewModel::onA2uiAction)
@@ -68,15 +71,22 @@ internal fun ChatScreenMounts(
     RichContentActivationLayer(host = richHost)
 }
 
-// 模型提问卡挂载点（#72 M4）：collect 进程级 QuestionBus 的 pending 队列，队首弹窗、作答自动顶上下一张；
+// 模型提问按当前真实根会话投影，作答核对根与问题 ID。
 // 不许 dismiss（挂起的工具在等）；取消传播由总线 finally 撤卡（用户点停止 = 问题作废）。
 @Composable
-private fun AskUserMount(bus: com.mine.minechat.core.domain.tool.QuestionBus = koinInject()) {
+private fun AskUserMount(sessionId: String?, bus: com.mine.minechat.core.domain.tool.QuestionBus = koinInject()) {
+    val sessions: com.mine.minechat.core.domain.repository.SessionRepository = koinInject()
+    val resolved by androidx.compose.runtime.produceState<Pair<String?, String?>>(null to null, sessionId) {
+        value = sessionId to sessionId?.let { sid -> sessions.getById(sid)?.let { row ->
+            row.parentSessionId?.let { sessions.runRoot(it) } ?: row.id
+        } }
+    }
+    val owner = resolved.second.takeIf { resolved.first == sessionId }
     val pending by bus.pending.collectAsStateWithLifecycle()
-    pending.firstOrNull()?.let { question ->
+    pending.firstOrNull { it.rootSessionId == owner }?.let { question ->
         com.mine.minechat.feature.chat.component.AskUserDialog(
             question = question,
-            onAnswer = { answer -> bus.answer(question.id, answer) },
+            onAnswer = { answer -> bus.answer(question.rootSessionId, question.id, answer) },
         )
     }
 }

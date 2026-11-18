@@ -25,7 +25,7 @@ internal class ChatTimelineWriter(
     private val reload: suspend (String) -> Unit,
     // 落库成功回调（会话 id + 最终 parts）：完成通知挂这里，「内容真的进库」是一次生成唯一的正常终局判据。
     private val onPersisted: (String, String, List<ChatMessagePart>) -> Unit = { _, _, _ -> },
-    private val onCompletedReply: (String, String, com.mine.minechat.core.model.RunSource?) -> Unit = { _, _, _ -> },
+    private val onCompletedReply: (String, String, com.mine.minechat.core.model.RunSource?, com.mine.minechat.core.model.RunContext) -> Unit = { _, _, _, _ -> },
     // 落屏合并窗口的排期（宿主注入 `scope.launch { delay(STREAM_COALESCE_MS); … }`）。
     scheduleFlush: (block: () -> Unit) -> Unit,
 ) : com.mine.minechat.core.domain.session.TurnPresenter {
@@ -134,7 +134,7 @@ internal class ChatTimelineWriter(
         remove(replyId)
         onPersisted(sessionId, replyId, parts)
         kotlin.coroutines.coroutineContext[com.mine.minechat.core.domain.automation.CompletedReplySource]?.let {
-            onCompletedReply(sessionId, replyId, it.source)
+            onCompletedReply(sessionId, replyId, it.source, it.context)
         }
     }
 
@@ -169,7 +169,7 @@ internal class ChatTimelineWriter(
         remove(replyId)
         onPersisted(sessionId, replyId, parts)
         kotlin.coroutines.coroutineContext[com.mine.minechat.core.domain.automation.CompletedReplySource]?.let {
-            onCompletedReply(sessionId, replyId, it.source)
+            onCompletedReply(sessionId, replyId, it.source, it.context)
         }
     }
 

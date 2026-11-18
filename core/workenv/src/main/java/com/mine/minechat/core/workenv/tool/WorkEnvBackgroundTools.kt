@@ -69,7 +69,7 @@ class WorkEnvBgRunTool(
                 val onSettled: ((BackgroundJob) -> Unit)? =
                     if (events == null || sessionId.isBlank()) null else { job ->
                         settlementEvent(job, sessionId)?.let {
-                            events.emit(it.copy(workspaceBindingId = root.environment.bindingId))
+                            events.emit(it.copy(workspaceBindingId = root.environment.bindingId, context = call.context.continuation()))
                         }
                     }
                 val job = ctx.engine.bgJobs.start(

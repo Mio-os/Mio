@@ -23,8 +23,8 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
     // 启动后台子代理：返回 jobId（= 子会话 id）或可读失败原因。
     // forkSourceSessionId + forkMessageIds 非空 = 真 fork：开子后先把父会话窗口按消息树结构拷进来。
     suspend fun start(
-        permissionGrantId: String? = null,
-        interactiveDelegation: Boolean = false,
+        parentContext: com.mine.minechat.core.model.RunContext = com.mine.minechat.core.model.RunContext(),
+        parentConfig: com.mine.minechat.core.model.SessionConfig? = null,
         task: String,
         title: String?,
         sessionId: String,
@@ -38,11 +38,11 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
         val childId = UUID.randomUUID().toString()
         val store = SubagentRunStore(deps.sessions, deps.assistants)
         try {
-            store.openChild(childId, sessionId, assistantId, modelId, title, task, originMessageId)
+            store.openChild(childId, sessionId, assistantId, modelId, title, task, originMessageId, parentConfig)
         } catch (e: Throwable) {
             release(sessionId)
             deps.events?.emit(
-                AgentEvent(childId, sessionId, AgentEvent.Kind.FAILED, "❌ 子代理 $childId 会话创建失败：${reason(e)}"),
+                AgentEvent(childId, sessionId, AgentEvent.Kind.FAILED, "❌ 子代理 $childId 会话创建失败：${reason(e)}", context = parentContext.continuation()),
             )
             return StartOutcome.Failed("会话创建失败：${reason(e)}")
         }
@@ -61,7 +61,7 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
                 release(sessionId)
                 runCatching { deps.sessions.delete(childId) }
                 deps.events?.emit(
-                    AgentEvent(childId, sessionId, AgentEvent.Kind.FAILED, "❌ 子代理 $childId 携带父会话背景失败：$why"),
+                    AgentEvent(childId, sessionId, AgentEvent.Kind.FAILED, "❌ 子代理 $childId 携带父会话背景失败：$why", context = parentContext.continuation()),
                 )
                 return StartOutcome.Failed("携带父会话背景失败：$why")
             }
@@ -70,8 +70,8 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
         val accepted = deps.turns?.start(
             SessionTurnRequest(
                 sessionId = childId,
-                permissionGrantId = permissionGrantId,
-                interactiveDelegation = interactiveDelegation,
+                context = parentContext.continuation().copy(authority = parentContext.authority?.delegate(), overrideConfig = null),
+                parentContinuation = parentContext.continuation(),
                 input = listOf(ChatMessagePart.Text(task)),
                 modelId = modelId,
                 onDelta = { parts -> deps.live?.pushSteps(childId, parts) },
@@ -87,7 +87,7 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
             // 生成服务拒收时子行还没消息，整行撤回，不留空的「运行中」子会话
             runCatching { deps.sessions.delete(childId) }
             deps.events?.emit(
-                AgentEvent(childId, sessionId, AgentEvent.Kind.FAILED, "❌ 子代理 $childId 启动失败（生成服务未装配或已在运行）。"),
+                AgentEvent(childId, sessionId, AgentEvent.Kind.FAILED, "❌ 子代理 $childId 启动失败（生成服务未装配或已在运行）。", context = parentContext.continuation()),
             )
             return StartOutcome.Failed("生成服务未装配或子会话已在运行。")
         }

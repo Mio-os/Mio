@@ -130,7 +130,7 @@ internal class ChatGenerationHost(
         _live = _live,
         reload = { sid -> sessions.reload(sid) },
         // 落库成功后投递渲染缓存、通知和完成事件。
-        onCompletedReply = { sid, replyId, source -> enqueueRoundAutomation(sid, replyId, source) },
+        onCompletedReply = { sid, replyId, source, context -> enqueueRoundAutomation(sid, replyId, source, context) },
         onPersisted = { sid, replyId, parts ->
             val prefs = settingsRepo.preferenceSettingsSnapshot()
             if (prefs.markdown) finalMarkdown.complete(sid, replyId, parts, prefs.latex)
@@ -280,7 +280,7 @@ internal class ChatGenerationHost(
         // 切会话 / 会话行变化（重命名等）/ 模型 / 助手 → 刷新顶栏（[ChatHeaderWatcher]）并重建新聊天虚拟开场白（见 ChatGreetingSeeder）
         scope.launch { headerWatcher.watch(greetings::refreshForNewChat) }
         // P5：goal 续跑的 submit 接线（programmaticTurns 是 lazy，这里只挂引用不触发求值）
-        goalContinuation.submitFn = { sid, parts, src -> programmaticTurns.submit(sid, parts, src) }
+        goalContinuation.submitFn = { sid, parts, src, context -> programmaticTurns.submit(sid, parts, src, context = context) }
         wireKernelFacade() // P7：TurnExecutor + 会话生命周期接线（实现在 HostActions）
     }
     fun onDraftChange(value: String) = updateUiInternal { it.copy(draft = value) }

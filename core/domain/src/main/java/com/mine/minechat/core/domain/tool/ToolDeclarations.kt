@@ -1,6 +1,5 @@
 package com.mine.minechat.core.domain.tool
 
-import com.mine.minechat.core.domain.prompt.memory.StorySceneMemory
 import com.mine.minechat.core.domain.repository.McpServerRepository
 import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
 import com.mine.minechat.core.model.ModelInfo
@@ -32,7 +31,7 @@ class ToolDeclarations(
             catalog.poolTools(serverIds), groups, reveals.revealed(identity.toolScopeId ?: identity.sessionId),
         ).mapNotNull { tool ->
             val definition = tool.definition
-            if (definition.group in excludedGroups || definition.name == StorySceneMemory.TOOL) null
+            if (!modelVisibleTool(definition, identity, excludedGroups)) null
             else overrides[definition.name]?.let { definition.copy(description = it) } ?: definition
         }
         return dispatcher.filterOffers(identity, available)

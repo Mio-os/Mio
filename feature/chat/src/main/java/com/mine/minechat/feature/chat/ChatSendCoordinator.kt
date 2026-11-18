@@ -210,6 +210,7 @@ internal class ChatSendCoordinator(
             // ⑪ 生成：只交数据——replyId/persistedUserId/promptHistory 全是提交前事实；FREE/FLOW 分派在内核装配的 TurnPipelines。
                 com.mine.minechat.core.agent.TurnRequest.Send(
                     sessionId = session.id,
+                    context = com.mine.minechat.core.model.RunContext.user(session.id),
                     input = storedUser.parts,
                     replyId = replyId,
                     persistedUserId = userId,

@@ -18,6 +18,7 @@ internal class KernelGoalStore(
     private val nowMs: () -> Long,
 ) {
 
+    private val contexts = mutableMapOf<String, com.mine.minechat.core.model.RunContext>()
     private val goals = mutableMapOf<String, Goal>()
     private val views = mutableMapOf<String, MutableStateFlow<Goal?>>()
     private val expiry = CompletionExpiry(scope, goals, nowMs) { sessionId -> write(sessionId, null) }
@@ -26,6 +27,11 @@ internal class KernelGoalStore(
     fun access(boundSessionId: String): GoalAccess = object : GoalAccess {
         override fun get(sessionId: String): Goal? = this@KernelGoalStore.get(boundSessionId)
 
+        override fun context(sessionId: String) = synchronized(goals) { contexts[boundSessionId] }
+        override fun set(sessionId: String, goal: Goal?, context: com.mine.minechat.core.model.RunContext) = synchronized(goals) {
+            setLocked(boundSessionId, goal)
+            if (goal != null) contexts[boundSessionId] = context.continuation()
+        }
         override fun set(sessionId: String, goal: Goal?) = this@KernelGoalStore.set(boundSessionId, goal)
 
         override fun compareAndSet(sessionId: String, expected: Goal, updated: Goal): Boolean = synchronized(goals) {
@@ -35,13 +41,20 @@ internal class KernelGoalStore(
         }
     }
 
+    fun bind(sessionId: String, context: com.mine.minechat.core.model.RunContext) = synchronized(goals) {
+        if (goals[sessionId]?.status == Goal.Status.ACTIVE) contexts[sessionId] = context
+    }
+
     fun observe(sessionId: String): StateFlow<Goal?> = synchronized(goals) {
         views.getOrPut(sessionId) { MutableStateFlow(goals[sessionId]) }
     }
 
     fun get(sessionId: String): Goal? = synchronized(goals) { goals[sessionId] }
 
-    fun set(sessionId: String, goal: Goal?) = synchronized(goals) { setLocked(sessionId, goal) }
+    fun set(sessionId: String, goal: Goal?) = synchronized(goals) {
+        contexts.remove(sessionId)
+        setLocked(sessionId, goal)
+    }
 
     private fun setLocked(sessionId: String, goal: Goal?) {
         val updated = if (goal?.status == Goal.Status.COMPLETED && goal.completedAt == null) {
@@ -56,7 +69,8 @@ internal class KernelGoalStore(
     }
 
     private fun update(sessionId: String, goal: Goal?) {
-        if (goal == null) goals.remove(sessionId) else goals[sessionId] = goal
+        if (goal?.status != Goal.Status.ACTIVE) contexts.remove(sessionId)
+        if (goal == null) { goals.remove(sessionId); contexts.remove(sessionId) } else goals[sessionId] = goal
         views[sessionId]?.value = goal
         expiry.update(sessionId, goal?.takeIf { it.status == Goal.Status.COMPLETED }?.completedAt)
     }
@@ -83,6 +97,7 @@ internal class KernelGoalStore(
         val goal = goals[rec.sessionId] ?: return@synchronized
         if (goal.status == Goal.Status.ACTIVE) {
             write(rec.sessionId, goal.copy(status = Goal.Status.STOPPED))
+            contexts.remove(rec.sessionId)
         }
     }
 }

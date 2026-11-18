@@ -198,14 +198,14 @@ class KernelGoalTest {
     @Test
     fun `续跑提交被拒时不烧预算（先提交后计数）`() = runTest {
         val kernel = AgentKernel(backgroundScope)
-        kernel.goalFor("s1").set("s1", Goal(text = "整理", maxTurns = 5))
+        kernel.goalFor("s1").set("s1", Goal(text = "整理", maxTurns = 5), com.mine.minechat.core.model.RunContext.user("s1"))
         val continuation = GoalContinuation(kernel)
         var submitted = 0
-        continuation.submitFn = { _, _, _ -> false } // 拒收（空文本/未装配）
+        continuation.submitFn = { _, _, _, _ -> false } // 拒收（空文本/未装配）
         continuation.check("s1")
         assertEquals(0, kernel.goalFor("s1").get("s1")?.turnCount, "被拒的续跑不得计数")
 
-        continuation.submitFn = { _, _, _ -> submitted++; true }
+        continuation.submitFn = { _, _, _, _ -> submitted++; true }
         continuation.check("s1")
         assertEquals(1, submitted)
         assertEquals(1, kernel.goalFor("s1").get("s1")?.turnCount, "受理才计数")
@@ -217,7 +217,7 @@ class KernelGoalTest {
         kernel.goalFor("s1").set("s1", Goal(text = "整理", maxTurns = 5, status = Goal.Status.STOPPED))
         val continuation = GoalContinuation(kernel)
         var submitted = 0
-        continuation.submitFn = { _, _, _ -> submitted++; true }
+        continuation.submitFn = { _, _, _, _ -> submitted++; true }
         continuation.check("s1")
         assertEquals(0, submitted, "STOPPED = 自动续跑已解除")
     }

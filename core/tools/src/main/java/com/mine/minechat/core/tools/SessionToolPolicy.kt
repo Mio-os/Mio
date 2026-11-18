@@ -1,7 +1,6 @@
 package com.mine.minechat.core.tools
 
 import com.mine.minechat.core.domain.tool.ToolCallContext
-import com.mine.minechat.core.model.RunSource
 import com.mine.minechat.core.model.SessionPermission
 import com.mine.minechat.core.model.ToolAccess
 import com.mine.minechat.core.model.ToolApprovalPolicy
@@ -14,12 +13,6 @@ internal enum class ToolAdmission { ALLOW, ASK, DENY }
 internal fun targetSession(call: ToolCallContext): String? =
     (call.arguments["session_id"] as? JsonPrimitive)?.content?.trim()
         ?.takeIf { call.name == "session_config_update" && it.isNotBlank() && it != call.sessionId }
-
-internal fun interactive(call: ToolCallContext): Boolean =
-    interactive(call.sessionId, call.runSource, call.interactiveDelegation)
-
-internal fun interactive(sessionId: String, source: RunSource?, delegated: Boolean) =
-    sessionId.isNotBlank() && (source == RunSource.USER || (source == RunSource.SUBAGENT && delegated))
 
 internal object SessionToolPolicy {
     fun decide(mode: SessionPermission, tool: ToolDefinition): ToolAdmission {
@@ -39,6 +32,7 @@ internal object SessionToolPolicy {
     fun access(tool: ToolDefinition): ToolAccess = when {
         tool.source != ToolSource.LOCAL -> ToolAccess.UNKNOWN
         tool.access != ToolAccess.UNKNOWN -> tool.access
+        tool.name == "todo_write" || tool.name == "goal_complete" -> ToolAccess.WRITE
         tool.name in reads -> ToolAccess.READ
         tool.name in changes -> ToolAccess.CHANGE
         else -> ToolAccess.UNKNOWN
@@ -55,7 +49,7 @@ internal object SessionToolPolicy {
         "regex_list", "regex_get", "schedule_list", "memory_search", "memory_read", "memory_list",
     )
     private val changes = setOf(
-        "workenv_bg_cancel", "todo_write", "present", "goal_set", "goal_complete", "agent_run", "agent_send", "agent_interrupt",
+        "workenv_bg_cancel", "present", "goal_set", "agent_run", "agent_send", "agent_interrupt",
         "assistant_create", "assistant_update", "assistant_delete", "assistant_copy", "assistant_card_import",
         "preset_create", "preset_update", "preset_delete", "preset_entry_update", "worldbook_create",
         "worldbook_update", "worldbook_delete", "worldbook_entry_upsert", "worldbook_entry_delete",

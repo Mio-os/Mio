@@ -199,7 +199,10 @@ class KernelDriverTest {
         runCurrent()
 
         // 用户显式动作（submit 新消息）= 解除挂起
-        kernel.submit(send("s1", "用户再发送"))
+        val token = "resume"
+        assertTrue(kernel.reserveUserSend("s1", token))
+        kernel.submitReservedSend(send("s1", "用户再发送").copy(replyId = token,
+            context = com.mine.minechat.core.model.RunContext.user("s1")), token)
         runCurrent()
         // 无在飞 ⇒ 新提交直接开跑（inbox 项仍排队等收口续跑）
         assertEquals(listOf("第一轮", "用户再发送"), exec.texts, "显式继续后新提交直接开跑")

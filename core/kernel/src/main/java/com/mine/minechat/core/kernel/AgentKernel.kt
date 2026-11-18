@@ -73,8 +73,7 @@ class AgentKernel(
         val exec = checkNotNull(executor) { "TurnExecutor not configured" }
         val sid = request.sessionId
         check(sid !in reconfiguring) { "正在切换工作区，请稍后重试。" }
-        routing.releaseSend(sid, request.replyId)
-        if (request.source == RunSource.USER) routing.release(sid)
+        routing.admit(request)
         val defer = routing.reserved(sid) || routing.isHeld(sid)
         if (request is TurnRequest.Send && request.persistedUserId == null && request.workspaceBindingId == null &&
             (routing.busy(sid) || defer)
@@ -89,7 +88,7 @@ class AgentKernel(
 
     fun postSubagentReceipt(event: AgentEvent, executionId: String) = synchronized(lock) {
         val sid = event.sessionId
-        inboxFor(sid).offerReceipt("r_${event.jobId}_$executionId", listOf(ChatMessagePart.Text(event.text)))
+        inboxFor(sid).offerReceipt("r_${event.jobId}_$executionId", listOf(ChatMessagePart.Text(event.text)), event.context)
         if (active[sid] == null && !interrupted.containsKey(sid)) continueLocked(sid)
     }
 
@@ -224,9 +223,10 @@ class AgentKernel(
     }
     // 必须在 lock 内调用；负责登记在飞 + 起协程。
     private fun startLocked(runId: RunId, request: TurnRequest, exec: TurnExecutor) {
-        val prepared = if (request is TurnRequest.Send && request.source == RunSource.USER) {
-            request.copy(receipts = inboxFor(request.sessionId).claimReceipts())
+        val prepared = if (request is TurnRequest.Send && request.context.userInitiated) {
+            request.copy(receipts = inboxFor(request.sessionId).claimReceipts(all = true))
         } else request
+        if (request.context.userInitiated) goalStore.bind(request.sessionId, request.context.continuation())
         active[request.sessionId] = runId
         interrupted.remove(request.sessionId)
         records[runId] = records.getValue(runId).copy(state = RunState.RUNNING, startedAt = now())

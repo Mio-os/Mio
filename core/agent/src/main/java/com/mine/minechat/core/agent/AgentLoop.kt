@@ -71,14 +71,7 @@ class AgentLoop<I>(
             // 首步前端口不支持注入时推迟领取（步末收口支再处理），防步首重复 claim 死循环
             var deferSteer = false
             while (true) {
-                // ★ 每个 REQ 都按当时的库真值重拼前缀（预设/世界书/正则/角色卡/记忆/技能/模型宏），
-                // 只替换前缀区段、原样接回本 RUN 尾巴——历史与工具配对结构不动（ST 每请求现注入语义）。
-                if (step > 0 && !prefixFrozen) {
-                    val tail = messages.subList(prefixLen, messages.size).toList()
-                    val fresh = ports.assemble(step, input)
-                    messages = fresh + tail
-                    prefixLen = fresh.size
-                }
+                var steerInjected = false
                 val checkSteer = !deferSteer
                 deferSteer = false
                 // 步首领取立即插话（上一步工具已回填完）：注入后本步请求带上——不结束轮次、不经宿主投递。
@@ -91,6 +84,7 @@ class AgentLoop<I>(
                         ports.finishSegment(AgentRunResult(AgentStatus.COMPLETED, step))
                         val injected = ports.onSteerClaimed(steers)
                         if (injected) {
+                            steerInjected = true
                             inbox.confirmSteers(steers)
                             listener.onSteerClaimed(steers)
                             recorder.custom(
@@ -114,6 +108,14 @@ class AgentLoop<I>(
                             return done
                         }
                     }
+                }
+                // ★ 每个 REQ 都按当时的库真值重拼前缀（预设/世界书/正则/角色卡/记忆/技能/模型宏），
+                // 只替换前缀区段、原样接回本 RUN 尾巴——历史与工具配对结构不动（ST 每请求现注入语义）。
+                if ((step > 0 || steerInjected) && !prefixFrozen) {
+                    val tail = messages.subList(prefixLen, messages.size).toList()
+                    val fresh = ports.assemble(step, input)
+                    messages = fresh + tail
+                    prefixLen = fresh.size
                 }
                 step++
                 check(step <= maxSteps) { "步数超过上限 $maxSteps" }

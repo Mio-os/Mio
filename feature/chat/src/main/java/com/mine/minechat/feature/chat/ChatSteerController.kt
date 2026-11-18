@@ -38,7 +38,7 @@ internal class ChatSteerController(
             if (text.isNotBlank()) add(ChatMessagePart.Text(text))
         }
         if (parts.isEmpty()) return false
-        inboxOf(sid).offerTurn(pendingInputMessage(parts), pendingInputPreview(parts), parts)
+        inboxOf(sid).offerTurn(pendingInputMessage(parts), pendingInputPreview(parts), parts, context = com.mine.minechat.core.model.RunContext.user(sid))
         return true
     }
 

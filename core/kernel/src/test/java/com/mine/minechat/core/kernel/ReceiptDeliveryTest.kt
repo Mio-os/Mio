@@ -39,7 +39,7 @@ class ReceiptDeliveryTest {
             if ((request as TurnRequest.Send).source == RunSource.USER) parent.await()
             executor.execute(request, listener)
         }
-        stack.kernel.submit(send("翻译首轮"))
+        stack.kernel.submitUser(send("翻译首轮"))
         runCurrent()
         (1..6).forEach { stack.kernel.post(it) }
         assertEquals(6, stack.kernel.inboxFor("s1").pending.value.size)
@@ -71,7 +71,7 @@ class ReceiptDeliveryTest {
                 gate.await()
             }
         }
-        kernel.submit(send("起跑"))
+        kernel.submitUser(send("起跑"))
         listOf(2, 1, 3).forEach { kernel.post(it) }
         runCurrent()
         gates.last().complete(Unit)
@@ -108,7 +108,7 @@ class ReceiptDeliveryTest {
         val input = listOf(ChatMessagePart.Image("https://example.com/a.png"), ChatMessagePart.Text("继续整理"))
         stack.messages.appendUser("s1", "actual-user", input, partial.id, "user")
         val request = TurnRequest.Send("s1", input, replyId = "new-reply", persistedUserId = "actual-user",
-            promptHistory = listOf(partial))
+            promptHistory = listOf(partial), context = com.mine.minechat.core.model.RunContext.user("s1"))
         assertNull(kernel.submitReservedSend(request, "failed-preparation"))
         checkNotNull(kernel.submitReservedSend(request, "new-reply"))
         runCurrent()
@@ -133,7 +133,7 @@ class ReceiptDeliveryTest {
                 listener.onReceiptsPersisted()
             }
         }
-        val stopped = kernel.submit(send("旧输入"))
+        val stopped = kernel.submitUser(send("旧输入"))
         kernel.cancelSessionAndHold("s1")
         kernel.post(1)
         assertTrue(kernel.reserveUserSend("s1", "next"))
@@ -157,10 +157,10 @@ class ReceiptDeliveryTest {
                 listener.onReceiptsPersisted()
             }
         }
-        kernel.submit(send("起跑"))
-        kernel.submit(send("先问"))
+        kernel.submitUser(send("起跑"))
+        kernel.submitUser(send("先问"))
         kernel.post(1)
-        kernel.submit(send("后问"))
+        kernel.submitUser(send("后问"))
         kernel.post(2)
         parent.complete(Unit)
         runCurrent()
@@ -176,7 +176,7 @@ class ReceiptDeliveryTest {
         kernel.post(1)
         kernel.post(2)
         stack.messages.failUserAppendAtSize = 2
-        kernel.submit(send("第一次尝试"))
+        kernel.submitUser(send("第一次尝试"))
         runCurrent()
         assertTrue(kernel.isSendHeld("s1"))
         assertEquals(RunState.FAILED, kernel.runs().single().state)
@@ -184,7 +184,7 @@ class ReceiptDeliveryTest {
         assertTrue(stack.stream.requests.isEmpty())
 
         stack.messages.failUserAppendAtSize = null
-        kernel.submit(send("恢复"))
+        kernel.submitUser(send("恢复"))
         runCurrent()
         val rows = stack.messages.rows
         assertEquals(4, rows.size)
@@ -213,7 +213,7 @@ class ReceiptDeliveryTest {
         recovered.post(2)
         runCurrent()
         assertTrue(requests.isEmpty())
-        recovered.submit(send("恢复"))
+        recovered.submitUser(send("恢复"))
         runCurrent()
         assertEquals(listOf("结果 1", "结果 2"), requests.single().receiptTexts())
     }
@@ -221,7 +221,9 @@ class ReceiptDeliveryTest {
     @Test
     fun `FLOW 在入口取得独立回执且不改变原始用户输入`() = runTest {
         val inputs = mutableListOf<Pair<TurnRequest.Send, ReceiptDelivery>>()
-        val stack = buildTurnStack(backgroundScope, emptyList(), flowPort = FlowTurnPort { request, _, _, _, _, receipts ->
+        var flowContext: com.mine.minechat.core.model.RunContext? = null
+        val stack = buildTurnStack(backgroundScope, emptyList(), flowPort = FlowTurnPort { request, _, identity, _, _, receipts ->
+            flowContext = identity.context
             inputs += request to checkNotNull(receipts)
         })
         val parent = stack.sessions.rows.getValue("s1")
@@ -229,16 +231,25 @@ class ReceiptDeliveryTest {
         stack.kernel.cancelSessionAndHold("s1")
         stack.kernel.post(2)
         stack.kernel.post(1)
-        stack.kernel.submit(send("原流程输入"))
+        stack.kernel.submitUser(send("原流程输入"))
         runCurrent()
         val (request, delivery) = inputs.single()
+        assertEquals(request.context, flowContext)
         assertEquals(listOf(ChatMessagePart.Text("原流程输入")), request.input)
         assertEquals(listOf("结果 2", "结果 1"), delivery.messages.flatMap { it.texts })
         assertEquals(stack.messages.rows.last().id, delivery.parentId)
         assertTrue(stack.kernel.inboxFor("s1").pending.value.isEmpty())
     }
 
-    private fun send(text: String) = TurnRequest.Send("s1", listOf(ChatMessagePart.Text(text)))
+    private fun send(text: String) = TurnRequest.Send("s1", listOf(ChatMessagePart.Text(text)),
+        context = com.mine.minechat.core.model.RunContext.user("s1"))
+
+    private fun AgentKernel.submitUser(request: TurnRequest.Send): RunId {
+        if (!isSendHeld(request.sessionId)) return submit(request)
+        val token = java.util.UUID.randomUUID().toString()
+        check(reserveUserSend(request.sessionId, token))
+        return checkNotNull(submitReservedSend(request.copy(replyId = token), token))
+    }
 
     private fun answer() = listOf(ChatStreamEvent.TextDelta("完成"), ChatStreamEvent.Done(null))
 

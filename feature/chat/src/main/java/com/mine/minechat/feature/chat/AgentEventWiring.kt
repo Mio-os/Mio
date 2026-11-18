@@ -50,12 +50,19 @@ internal class AgentEventWiring(
             val events = queued.filter { it.workspaceBindingId == null ||
                 it.workspaceBindingId == session.config?.workspaceBindingId.orEmpty() }
             if (events.isEmpty()) return@forEach
+            var from = 0
+            while (from < events.size) {
+            val context = events[from].context
+            val group = events.drop(from).takeWhile { it.context.compatible(context) }
+            from += group.size
             programmatic.submit(
                 sessionId = sessionId,
-                parts = listOf(ChatMessagePart.Text(merge(events))),
+                parts = listOf(ChatMessagePart.Text(merge(group))),
+                context = context.continuation(),
                 source = RunSource.JOB,
-                workspaceBindingId = events.firstNotNullOfOrNull { it.workspaceBindingId },
+                workspaceBindingId = group.firstNotNullOfOrNull { it.workspaceBindingId },
             )
+            }
         }
     }
 

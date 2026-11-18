@@ -109,16 +109,20 @@ class AskUserTool(private val bus: QuestionBus) : Tool {
         // 逐题挂卡作答（题内校验失败即整单拒，不弹半张卡）
         val answers = questions.mapIndexed { index, q ->
             q.validate()?.let { return it }
-            val answer = bus.ask(
+            val answer = try { bus.ask(
                 PendingQuestion(
                     id = UUID.randomUUID().toString(),
+                    sessionId = call.sessionId,
+                    rootSessionId = call.rootSessionId ?: call.sessionId,
                     question = q.question,
                     options = q.options,
                     multiSelect = q.multiSelect,
                     createdAt = System.currentTimeMillis(),
                     header = q.header,
                 ),
-            )
+            ) } catch (_: com.mine.minechat.core.domain.tool.InteractionUnavailableException) {
+                return ToolResultContent("INTERACTION_UNAVAILABLE: 当前没有可用的会话交互宿主", isError = true)
+            }
             val label = q.header?.takeIf { it.isNotBlank() } ?: "第 ${index + 1} 题"
             label to answer
         }

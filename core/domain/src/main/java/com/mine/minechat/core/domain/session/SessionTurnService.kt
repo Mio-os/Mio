@@ -23,8 +23,8 @@ data class SessionTurnRequest(
     val onRoundAwaiting: () -> Unit = {},
     val onDelta: (List<ChatMessagePart>) -> Unit = {},
     val onFinished: (SessionTurnResult) -> Unit = {},
-    val permissionGrantId: String? = null,
-    val interactiveDelegation: Boolean = false,
+    val context: com.mine.minechat.core.model.RunContext = com.mine.minechat.core.model.RunContext(),
+    val parentContinuation: com.mine.minechat.core.model.RunContext = com.mine.minechat.core.model.RunContext(),
     val source: com.mine.minechat.core.model.RunSource? = null,
 )
 

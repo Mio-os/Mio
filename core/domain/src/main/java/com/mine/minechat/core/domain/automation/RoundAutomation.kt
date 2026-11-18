@@ -17,7 +17,7 @@ interface RoundAutomation {
         input: List<ChatMessagePart>,
     ): RoundAutomationResult
 
-    fun after(sessionId: String, replyId: String, source: RunSource?, onAttached: suspend () -> Unit)
+    fun after(sessionId: String, replyId: String, source: RunSource?, context: com.mine.minechat.core.model.RunContext = com.mine.minechat.core.model.RunContext(), onAttached: suspend () -> Unit)
 }
 
 data class RoundAutomationResult(

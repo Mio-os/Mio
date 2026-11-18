@@ -84,7 +84,7 @@ internal class RoundAutomationEngine(
         history: List<ChatMessage>,
         input: List<ChatMessagePart>,
     ): RoundAutomationResult {
-        if (identity.runSource != RunSource.USER || identity.replyId.isNullOrBlank() ||
+        if (!identity.context.userInitiated || identity.replyId.isNullOrBlank() ||
             (identity.rootSessionId != null && identity.rootSessionId != identity.sessionId)
         ) return RoundAutomationResult()
         val rules = rules(identity.sessionId, assistant.id.orEmpty(), AutomationPosition.BEFORE_REPLY)
@@ -115,8 +115,8 @@ internal class RoundAutomationEngine(
         )
     }
 
-    override fun after(sessionId: String, replyId: String, source: RunSource?, onAttached: suspend () -> Unit) {
-        if (source != RunSource.USER || !afterRunning.add(replyId)) return
+    override fun after(sessionId: String, replyId: String, source: RunSource?, context: com.mine.minechat.core.model.RunContext, onAttached: suspend () -> Unit) {
+        if (!context.userInitiated || !afterRunning.add(replyId)) return
         scope.launch {
             try {
                 val session = sessions.getById(sessionId)?.takeIf { it.sessionType == SessionType.MAIN } ?: return@launch
@@ -128,7 +128,7 @@ internal class RoundAutomationEngine(
                 val history = messages.automationBranch(sessionId, replyId)
                 if (history.isEmpty()) return@launch
                 val prior = history.dropLast(1)
-                val identity = TurnIdentity(sessionId, replyId, RunSource.USER, rootSessionId = sessionId)
+                val identity = TurnIdentity(sessionId, replyId, source, rootSessionId = sessionId, context = context)
                 var attached = false
                 for (task in rules.filter { it.matchesRound(prior, true) }) {
                     val result = runTask(task, identity, assistant, history, emptyList(), 125_000L)
@@ -207,7 +207,7 @@ internal class RoundAutomationEngine(
         val workspace = assembler.value.openWorkspace(identity.sessionId, config, temporary = true)
         val toolScope = java.util.UUID.randomUUID().toString()
         val taskIdentity = identity.copy(workspace = workspace, workspaceConfig = config,
-            runtimeConfig = config, toolScopeId = toolScope)
+            context = identity.context.copy(overrideConfig = config, automationTaskId = task.id), toolScopeId = toolScope)
         try {
             return runConfigured(task, taskIdentity, assistant, config, model, provider, history, input)
         } finally {

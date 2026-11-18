@@ -51,7 +51,7 @@ class GoalSetTool(private val access: GoalAccess) : Tool {
         val maxTurns = arguments["max_turns"]?.jsonPrimitive?.intOrNull?.coerceIn(1, 20) ?: 10
         val sessionId = call.sessionId.takeIf { it.isNotBlank() }
             ?: return ToolResultContent("❌ goal_set 缺少会话上下文。", isError = true)
-        access.set(sessionId, Goal(text = text, maxTurns = maxTurns))
+        access.set(sessionId, Goal(text = text, maxTurns = maxTurns), call.context.continuation())
         return ToolResultContent("✅ 目标已设定（最多自动续跑 $maxTurns 轮）：$text\n" +
             "本轮结束后如有未完事项，系统会自动开下一轮。完成后请调用 goal_complete。")
     }

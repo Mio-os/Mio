@@ -20,9 +20,10 @@ data class ToolCallContext(
     val toolScopeId: String? = null,
     val permission: com.mine.minechat.core.model.SessionPermission = com.mine.minechat.core.model.SessionPermission.GUARDED,
     val permissionEnvironment: PermissionEnvironment? = null,
-    val permissionGrantId: String? = null,
-    val interactiveDelegation: Boolean = false,
+    val context: com.mine.minechat.core.model.RunContext = com.mine.minechat.core.model.RunContext(),
     val workspace: com.mine.minechat.core.domain.workspace.WorkspaceRun? = null,
     val workspaceConfig: com.mine.minechat.core.model.SessionConfig? = null,
-    val runtimeConfig: com.mine.minechat.core.model.SessionConfig? = null,
-)
+
+) {
+    val runtimeConfig get() = context.overrideConfig
+}

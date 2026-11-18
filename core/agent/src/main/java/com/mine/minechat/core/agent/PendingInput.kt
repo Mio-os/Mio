@@ -33,6 +33,7 @@ data class PendingInput(
     // 进程内字段，不落盘——重启后由驱动器另起新号。
     val runId: String? = null,
     val automationTaskId: String? = null,
+    val context: com.mine.minechat.core.model.RunContext = com.mine.minechat.core.model.RunContext(),
 )
 
 // 待发输入的模型消息（入队共用件：UI 排队与内核 busy 路由同一把刀——Document 已在入队时拍平，无法还原）。

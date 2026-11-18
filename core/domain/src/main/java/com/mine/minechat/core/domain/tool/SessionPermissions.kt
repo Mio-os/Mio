@@ -17,6 +17,7 @@ interface SessionPermissions {
     suspend fun requestChange(sessionId: String, mode: SessionPermission)
     suspend fun confirmChange(sessionId: String, challengeId: String)
     suspend fun cancelChange(sessionId: String, challengeId: String)
+    fun hasInteractionHost(sessionId: String): Boolean = false
     fun attachApprovalHost(sessionId: String): AutoCloseable
     fun pending(sessionId: String): Flow<List<ToolApprovalRequest>>
     fun resolve(sessionId: String, requestId: String, allow: Boolean)

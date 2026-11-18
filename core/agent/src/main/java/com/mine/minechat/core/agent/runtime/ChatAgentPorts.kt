@@ -54,7 +54,8 @@ class ChatAgentPorts(
     // 流式事件上报口（内核转发到 Flow<KernelEvent>）；默认零成本。
     private val streamListener: AgentLoopListener = AgentLoopListener.None,
     // 步边界插话段切换宿主动作（落 user 行 + 登记新段在飞态 + 换落库锚）；null = 不支持轮内注入。
-    private val steerAction: (suspend (List<PendingInput>) -> Unit)? = null,
+    private val steerAction: (suspend (List<PendingInput>) -> Boolean)? = null,
+    private val currentIdentity: () -> com.mine.minechat.core.domain.tool.TurnIdentity = { identity },
 ) : AgentPorts<List<ChatMessagePart>> {
 
     // 组装产物：扁平消息与工作区注入。
@@ -66,6 +67,7 @@ class ChatAgentPorts(
 
     // ResolvedTurn 已拆至同包 ResolvedTurn.kt（守 300 硬门）。
 
+    private var offeredConfig: SessionConfig? = null
     private var offeredTools: Set<String>? = null
     private var offeredWebSearch: Set<String> = emptySet()
     private var overflowRetried = false
@@ -145,6 +147,7 @@ class ChatAgentPorts(
             streamListener.onModelChanged(prevModel, cur.model.id)
         }
         lastModelId = cur.model.id
+        offeredConfig = cur.sessionConfig
         offeredTools = cur.toolDefinitions.mapTo(hashSetOf()) { it.name }
         offeredWebSearch = cur.toolDefinitions.asSequence()
             .filter { it.source == ToolSource.LOCAL && it.group == WEB_SEARCH_TOOL_ID }
@@ -191,7 +194,7 @@ class ChatAgentPorts(
         val output = runToolRound(
             toolDispatcher = toolDispatcher,
             toolCalls = calls,
-            identity = identity.copy(offeredToolNames = offeredTools),
+            identity = currentIdentity().copy(offeredToolNames = offeredTools, workspaceConfig = offeredConfig ?: currentIdentity().workspaceConfig),
             configuredReads = offeredWebSearch,
             parts = parts,
             stats = stats,
@@ -228,7 +231,7 @@ class ChatAgentPorts(
         val final = com.mine.minechat.core.domain.prompt.memory.StorySceneMemory.forPersistence(finalParts(parts.toList()), completed = true)
         if (final.isEmpty()) error("模型返回了空响应")
         val cur = resolveTurn() // 终局上报用实际收尾时的模型
-        kotlinx.coroutines.withContext(com.mine.minechat.core.domain.automation.CompletedReplySource(identity.runSource)) {
+        kotlinx.coroutines.withContext(com.mine.minechat.core.domain.automation.CompletedReplySource(currentIdentity().runSource, currentIdentity().context)) {
             persist(final, cur.model.id, stats.usage(), lastRoundUsage, stats.stats(), segmentStartedAt, System.currentTimeMillis())
         }
     }
@@ -244,7 +247,8 @@ class ChatAgentPorts(
     // 步边界领到插话：宿主动作后段状态复位（新段从零累积）；无动作器 = 不支持（循环回退收段语义）。
     override suspend fun onSteerClaimed(steers: List<PendingInput>): Boolean {
         val action = steerAction ?: return false
-        action(steers)
+        if (!action(steers)) return false
+        assembledTurn = null
         parts.clear()
         stats.reset()
         segmentStartedAt = System.currentTimeMillis()

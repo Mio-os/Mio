@@ -122,6 +122,13 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
         if (deps.live?.runningIds?.value?.contains(agentId) == true) {
             return ToolResultContent("❌ 子代理「${child.title}」还在运行中，等它完成或先用 agent_interrupt 停止。", isError = true)
         }
+        val parentConfig = call.runtimeConfig ?: call.workspaceConfig
+        if (parentConfig != null) {
+            val childConfig = checkNotNull(child.config) { "子代理配置缺失" }
+            if (parentConfig.workenvId != childConfig.workenvId ||
+                parentConfig.workspaceBindingId != childConfig.workspaceBindingId
+            ) return ToolResultContent("RESOURCE_CHANGED: 子代理工作区与本次任务范围不一致，请在当前范围派遣新子代理。", isError = true)
+        }
         deps.live?.markRunning(agentId)
         // 摘要先上实时卡（子代理页立刻可见这次发了什么；子代理开跑后被其输出自然接替）
         if (summary.isNotEmpty()) {
@@ -130,8 +137,8 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
         val accepted = turns.start(
             SessionTurnRequest(
                 sessionId = agentId,
-                permissionGrantId = call.permissionGrantId,
-                interactiveDelegation = call.interactiveDelegation,
+                context = call.context.continuation().copy(authority = call.context.authority?.delegate(), overrideConfig = null),
+                parentContinuation = call.context.continuation(),
                 input = listOf(ChatMessagePart.Text(message)),
                 onDelta = { parts -> deps.live?.pushSteps(agentId, parts) },
                 onFinished = { deps.live?.markEnded(agentId) },

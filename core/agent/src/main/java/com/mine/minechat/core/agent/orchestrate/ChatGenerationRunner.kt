@@ -88,7 +88,7 @@ class ChatGenerationRunner(
         // 助手被中途删除时实现方返回 null，回落冻结快照（本 RUN 用旧卡跑完，不炸）。
         assistantRefresher: (suspend () -> Assistant?)? = null,
         // 步边界领到插话的段切换动作（落 user 行 + 登记新段在飞态 + 换落库锚）；null = 不支持轮内注入（回退收段）。
-        onSteerClaimed: (suspend (List<com.mine.minechat.core.agent.PendingInput>) -> Unit)? = null,
+        onSteerClaimed: (suspend (List<com.mine.minechat.core.agent.PendingInput>) -> com.mine.minechat.core.domain.tool.TurnIdentity?)? = null,
         // 按轮系统提示覆盖（流程分支路由指令通道，2026-11-12 随节点 SIMPLE 槽退役改用途）：非空时作为首条 system 消息注入；空 = 无覆盖
         systemPromptOverride: String = "",
         // 流程内协作不消费父队列；子任务可以禁工具并限制内部请求步数。
@@ -115,6 +115,7 @@ class ChatGenerationRunner(
         val sid = identity.sessionId
         val workspace = promptAssembler.openWorkspace(sid, initial, temporary = identity.runtimeConfig != null)
         val runIdentity = identity.copy(workspace = workspace, workspaceConfig = initial)
+        val segment = com.mine.minechat.core.agent.runtime.GenerationIdentity(runIdentity)
         val excluded = if (identity.runSource == RunSource.SCHEDULE) setOf(SCHEDULE_TOOL_ID) else emptySet()
         val resolveTurn: suspend () -> ResolvedTurn = {
             val session = sessionRefresher?.invoke()
@@ -125,7 +126,7 @@ class ChatGenerationRunner(
                     providerRepo.getById(m.providerId)?.let { p -> lastGoodModel = m; lastGoodProvider = p }
                 }
             }
-            val tools = declarations.resolve(runIdentity, scope?.localTools ?: config.localTools,
+            val tools = declarations.resolve(segment.current, scope?.localTools ?: config.localTools,
                 lastGoodModel, lastGoodProvider, toolsEnabled, excluded)
             ResolvedTurn(lastGoodModel, lastGoodProvider, config, tools)
         }
@@ -139,6 +140,7 @@ class ChatGenerationRunner(
             scope = scope,
             assistant = assistant,
             identity = runIdentity,
+            currentIdentity = { segment.current },
             resolveTurn = resolveTurn,
             // 运行时接收组装后的消息和工作区注入。
             // 每个 REQ 都现读助手行（角色卡/开场白）+ 会话行（配置/模型）后整包重拼——
@@ -180,7 +182,14 @@ class ChatGenerationRunner(
             startedAt = startedAt,
             streamListener = listener, // 流式事件转发给内核
             steerAction = onSteerClaimed?.let { claim ->
-                { steers -> pre = null; claim(steers) }
+                { steers ->
+                    val next = claim(steers)
+                    if (next == null) false else {
+                        pre = null
+                        segment.move(next)
+                        true
+                    }
+                }
             },
         )
         val loop = AgentLoop(

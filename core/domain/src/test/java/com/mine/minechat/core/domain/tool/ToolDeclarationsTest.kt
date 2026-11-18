@@ -67,6 +67,17 @@ class ToolDeclarationsTest {
         assertEquals(initialTask, resolver.resolve(task, groups, model, provider))
     }
 
+    @Test
+    fun `search and declarations share automation and internal tool visibility`() {
+        val definition = tool("schedule_create", SCHEDULE_TOOL_ID, ToolSource.LOCAL).definition
+        val user = TurnIdentity("s", context = com.mine.minechat.core.model.RunContext.user("s"))
+        assertEquals(true, modelVisibleTool(definition, user))
+        assertEquals(false, modelVisibleTool(definition, user.copy(
+            context = user.context.copy(automationTaskId = "task"))))
+        assertEquals(false, modelVisibleTool(definition.copy(
+            name = com.mine.minechat.core.domain.prompt.memory.StorySceneMemory.TOOL), user))
+    }
+
     private fun tool(name: String, group: String, source: ToolSource): Tool = object : Tool {
         override val definition = ToolDefinition(
             name = name, group = group, source = source, description = name,

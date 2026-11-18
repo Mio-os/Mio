@@ -8,7 +8,9 @@ import com.mine.minechat.core.domain.tool.ToolCallContext
 import com.mine.minechat.core.domain.tool.TurnIdentity
 import com.mine.minechat.core.domain.tool.WORKENV_TOOL_ID
 import com.mine.minechat.core.model.ToolDefinition
-import com.mine.minechat.core.model.RunSource
+import com.mine.minechat.core.model.RunAuthority
+import com.mine.minechat.core.model.RunContext
+import com.mine.minechat.core.domain.tool.runRoot
 import com.mine.minechat.core.model.SessionPermission
 import com.mine.minechat.core.model.SessionPermissionState
 import com.mine.minechat.core.model.ToolResultContent
@@ -40,7 +42,8 @@ class SessionPermissionController(
     private val environments: PermissionEnvironmentSource,
     private val sessions: SessionRepository,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-) : SessionPermissions {
+    private val questions: com.mine.minechat.core.domain.tool.QuestionBus? = null,
+) : SessionPermissions, com.mine.minechat.core.domain.tool.ToolOfferPolicy {
     private data class Challenge(val id: String, val host: String)
     private data class Session(
         val grantId: String? = null,
@@ -65,6 +68,8 @@ class SessionPermissionController(
                     tracked.filterNot { it in existing }.forEach { id ->
                         clear(id)
                         invalidate(id)
+                        questions?.cancelSession(id)
+                        questions?.cancelOwner(id)
                     }
                     store.retainSessions(existing)
                 }
@@ -121,11 +126,14 @@ class SessionPermissionController(
         }
     }
 
+    override fun hasInteractionHost(sessionId: String) = approvals.hostToken(sessionId) != null
+
     override fun attachApprovalHost(sessionId: String): AutoCloseable {
         val registration = approvals.attach(sessionId)
         val host = approvals.hostToken(sessionId)
         return AutoCloseable {
             registration.close()
+            if (!hasInteractionHost(sessionId)) questions?.cancelOwner(sessionId)
             if (approvals.hostToken(sessionId) != host) scope.launch {
                 lock.withLock {
                     if (state(sessionId).challenge?.host == host) clear(sessionId)
@@ -136,11 +144,12 @@ class SessionPermissionController(
     override fun pending(sessionId: String) = approvals.pending(sessionId)
     override fun resolve(sessionId: String, requestId: String, allow: Boolean) = approvals.resolve(sessionId, requestId, allow)
 
-    suspend fun filterOffers(identity: TurnIdentity, tools: List<ToolDefinition>): List<ToolDefinition> = lock.withLock {
-        val mode = modeFor(identity.sessionId, rootFor(identity.sessionId), identity.runSource,
-            identity.interactiveDelegation, identity.permissionGrantId)
-        val canAsk = interactive(identity.sessionId, identity.runSource, identity.interactiveDelegation)
+    override suspend fun filterOffers(identity: TurnIdentity, tools: List<ToolDefinition>): List<ToolDefinition> = lock.withLock {
+        val root = rootFor(identity.sessionId)
+        val mode = modeFor(identity.sessionId, root, identity.context)
+        val canAsk = identity.context.authority?.interactive == true && hasInteractionHost(root)
         tools.filter {
+            if (it.name == "ask_user_question" && !canAsk) return@filter false
             when (SessionToolPolicy.decide(mode, it)) {
                 ToolAdmission.ALLOW -> true
                 ToolAdmission.ASK -> canAsk
@@ -155,6 +164,9 @@ class SessionPermissionController(
                 call.arguments.keys.any { it in executionConfigKeys }
             ) return@supervisorScope denied("执行能力设置只能由用户更改。")
             val root = rootFor(call.sessionId)
+            if (call.name == "ask_user_question" && (call.context.authority?.interactive != true || !hasInteractionHost(root))) {
+                return@supervisorScope denied("INTERACTION_UNAVAILABLE: 当前没有可用的会话交互宿主")
+            }
             val execution = lock.withLock {
                 val mode = modeFor(call, root)
                 val target = targetSession(call)
@@ -164,11 +176,10 @@ class SessionPermissionController(
                     decision, SessionToolPolicy.decide(targetMode, call.tool.definition),
                 )
                 if (admission == ToolAdmission.DENY) {
-                    MineLog.w("SessionPermission", "session=${call.sessionId} root=$root mode=$mode decision=DENY")
-                    return@supervisorScope denied("当前会话权限禁止此操作。")
+                    return@supervisorScope denied("PERMISSION_DENIED: 当前会话权限禁止此操作。")
                 }
-                if (admission == ToolAdmission.ASK && !interactive(call)) {
-                    return@supervisorScope denied("此操作需要前台会话审批。")
+                if (admission == ToolAdmission.ASK && call.context.authority?.interactive != true) {
+                    return@supervisorScope denied("INTERACTION_UNAVAILABLE: 此操作需要前台会话审批。")
                 }
                 val grantId = state(root).grantId.takeIf { mode == SessionPermission.FULL }
                 val environment = if (call.tool.definition.group == WORKENV_TOOL_ID) {
@@ -176,7 +187,7 @@ class SessionPermissionController(
                 } else null
                 val authorized = call.copy(
                     permission = mode, permissionEnvironment = environment, rootSessionId = root,
-                    permissionGrantId = grantId, interactiveDelegation = interactive(call),
+                    context = call.context.copy(authority = call.context.authority?.copy(grantId = grantId)),
                 )
                 val worker = async(start = CoroutineStart.LAZY) {
                     if (admission == ToolAdmission.ASK && !approvals.ask(root, authorized)) {
@@ -213,36 +224,24 @@ class SessionPermissionController(
         }
 
     private suspend fun modeFor(call: ToolCallContext, root: String) = modeFor(
-        call.sessionId, root, call.runSource, call.interactiveDelegation, call.permissionGrantId,
+        call.sessionId, root, call.context,
     )
 
     private suspend fun modeFor(
-        sessionId: String, root: String, source: RunSource?, delegated: Boolean, grantId: String?,
+        sessionId: String, root: String, context: RunContext,
     ): SessionPermission {
+        val authority = context.authority
+        check(authority == null || authority.ownerSessionId == root) { "AUTHORITY_EXPIRED: 任务根归属已改变" }
         val planned = store.planned.first()
         val scoped = baseline(sessionId, planned)
         val base = minOf(scoped, baseline(root, planned))
         val activeGrant = state(root).grantId ?: return base
-        if (!interactive(sessionId, source, delegated) || (sessionId != root && scoped == SessionPermission.PLAN)) return base
-        if (sessionId != root && grantId != activeGrant) return base
-        if (sessions.getById(root) == null) {
-            clear(root)
-            invalidate(root)
-            return base
-        }
+        if (authority?.interactive != true || (sessionId != root && scoped == SessionPermission.PLAN)) return base
+        if (authority.role == RunAuthority.Role.DELEGATED && authority.grantId != activeGrant) return base
         return SessionPermission.FULL
     }
 
-    private suspend fun rootFor(sessionId: String): String {
-        var id = sessionId
-        val visited = hashSetOf(id)
-        while (id.isNotEmpty()) {
-            val parent = sessions.getById(id)?.parentSessionId ?: break
-            check(visited.add(parent)) { "会话父级出现循环" }
-            id = parent
-        }
-        return id
-    }
+    private suspend fun rootFor(sessionId: String) = sessions.runRoot(sessionId)
 
     private fun clear(sessionId: String) {
         set(sessionId, Session(stopping = state(sessionId).stopping))

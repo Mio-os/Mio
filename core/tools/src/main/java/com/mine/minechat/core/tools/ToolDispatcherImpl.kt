@@ -33,7 +33,7 @@ class ToolDispatcherImpl(
         callId: String?,
     ): ToolResultContent {
         if (name.isBlank()) return denied("本次 tool_call 未返回工具名 name")
-        if (identity.offeredToolNames?.contains(name) == false) return denied("当前运行未声明此工具")
+        if (identity.offeredToolNames?.contains(name) == false) return denied("NOT_OFFERED: 当前运行未声明此工具", identity)
         val tool = catalog.resolveTool(name) ?: return denied("未注册或未启用工具 '$name'")
         if (!tool.isAvailable()) return denied("此工具当前不可用")
         // 无会话权限服务的独立分发仍按工具声明处理。App 由会话权限服务统一判权。
@@ -51,12 +51,10 @@ class ToolDispatcherImpl(
             rootSessionId = identity.rootSessionId,
             goalRound = identity.goalRound,
             toolScopeId = identity.toolScopeId,
-            permissionGrantId = identity.permissionGrantId,
-            interactiveDelegation = identity.interactiveDelegation,
+            context = identity.context,
             callId = callId,
             workspace = identity.workspace,
             workspaceConfig = identity.workspaceConfig,
-            runtimeConfig = identity.runtimeConfig,
         )
         val decision = hooks.toolPreExecute(context)
         if (decision is ToolGateDecision.Deny) return denied(decision.reason)
@@ -65,7 +63,9 @@ class ToolDispatcherImpl(
             return denied("工具 '$name' 需要审批，但没有可用的审批决策（fail-closed 拒绝）")
         }
 
-        return permissions?.execute(context, ::invoke) ?: invoke(context)
+        val result = permissions?.execute(context, ::invoke) ?: invoke(context)
+        if (result.isError && result.text.substringBefore(':') in admissionCodes) logAdmission(result.text, identity)
+        return result
     }
 
     private suspend fun invoke(context: ToolCallContext): ToolResultContent {
@@ -81,9 +81,19 @@ class ToolDispatcherImpl(
         return finalResult.copy(text = capOutput(finalResult.text))
     }
 
-    private fun denied(reason: String): ToolResultContent = ToolResultContent("❌ $reason", isError = true)
+    private fun denied(reason: String, identity: TurnIdentity? = null): ToolResultContent {
+        if (identity != null) logAdmission(reason, identity)
+        return ToolResultContent("❌ $reason", isError = true)
+    }
+
+    private fun logAdmission(reason: String, identity: TurnIdentity) {
+        com.mine.minechat.core.model.log.MineLog.w("ToolAdmission",
+            "source=${identity.runSource} session=${identity.sessionId} owner=${identity.context.authority?.ownerSessionId} " +
+                "role=${identity.context.authority?.role} code=${reason.substringBefore(':')}")
+    }
 
     private companion object {
+        val admissionCodes = setOf("PERMISSION_DENIED", "INTERACTION_UNAVAILABLE", "AUTHORITY_EXPIRED", "RESOURCE_CHANGED")
         // 出口统一上限：只截文本不改 isError；失败信息同样可能超长。
         const val OUTPUT_CAP_CHARS = 24_000
         // 保头保尾（对齐 DSH tool-result-pruner 的 head/tail 口径）：尾部往往是退出码、

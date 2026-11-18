@@ -44,7 +44,8 @@ class SessionInbox(
         parts: List<ChatMessagePart>? = null,
         source: RunSource = RunSource.USER,
         runId: String? = null,
-    ): String = offer(PendingKind.STEER, nextStep, message, preview, parts, source, runId)
+        context: com.mine.minechat.core.model.RunContext = com.mine.minechat.core.model.RunContext(),
+    ): String = offer(PendingKind.STEER, nextStep, message, preview, parts, source, runId, context = context)
 
     // 投一条排队（整轮收口后生效）。
     fun offerTurn(
@@ -54,7 +55,8 @@ class SessionInbox(
         source: RunSource = RunSource.USER,
         runId: String? = null,
         automationTaskId: String? = null,
-    ): String = offer(PendingKind.TURN, nextTurn, message, preview, parts, source, runId, automationTaskId)
+        context: com.mine.minechat.core.model.RunContext = com.mine.minechat.core.model.RunContext(),
+    ): String = offer(PendingKind.TURN, nextTurn, message, preview, parts, source, runId, automationTaskId, context)
 
     @Synchronized
     private fun offer(
@@ -66,9 +68,10 @@ class SessionInbox(
         source: RunSource,
         runId: String?,
         automationTaskId: String? = null,
+        context: com.mine.minechat.core.model.RunContext = com.mine.minechat.core.model.RunContext(),
     ): String {
         val id = (if (kind == PendingKind.STEER) "s" else "t") + seq.incrementAndGet()
-        target.add(PendingInput(id, kind, preview, message, parts, source, runId, automationTaskId))
+        target.add(PendingInput(id, kind, preview, message, parts, source, runId, automationTaskId, context))
         publish()
         return id
     }
@@ -210,17 +213,19 @@ class SessionInbox(
     }
 
     @Synchronized
-    fun offerReceipt(id: String, parts: List<ChatMessagePart>) {
+    fun offerReceipt(id: String, parts: List<ChatMessagePart>, context: com.mine.minechat.core.model.RunContext = com.mine.minechat.core.model.RunContext()) {
         if (nextTurn.any { it.id == id }) return
         nextTurn.add(PendingInput(id, PendingKind.RECEIPT, pendingInputPreview(parts),
-            pendingInputMessage(parts), parts, RunSource.SUBAGENT))
+            pendingInputMessage(parts), parts, RunSource.SUBAGENT, context = context.continuation()))
         publish()
     }
 
     // 已领取的条目留在持久化快照，写入消息链后才确认。
     @Synchronized
-    fun claimReceipts(): List<PendingInput> {
-        claimedReceipts = nextTurn.filter { it.kind == PendingKind.RECEIPT }
+    fun claimReceipts(all: Boolean = false): List<PendingInput> {
+        val receipts = nextTurn.filter { it.kind == PendingKind.RECEIPT }
+        val context = receipts.firstOrNull()?.context
+        claimedReceipts = if (all) receipts else receipts.takeWhile { it.context.compatible(checkNotNull(context)) }
         if (claimedReceipts.isNotEmpty()) _pending.value = _pending.value - claimedReceipts.toSet()
         return claimedReceipts
     }

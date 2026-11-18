@@ -28,6 +28,7 @@ class SearchToolsTool(
     private val mcpServerRepo: McpServerRepository,
     private val descriptionRepo: ToolDescriptionRepository,
     private val revealRegistry: ToolRevealRegistry,
+    private val admissions: com.mine.minechat.core.domain.tool.ToolOfferPolicy? = null,
 ) : Tool {
 
     override val definition: ToolDefinition = ToolDefinition(
@@ -68,15 +69,14 @@ class SearchToolsTool(
             .coerceIn(1, MAX_LIMIT)
 
         val serverIds = mcpServerRepo.servers.first().filter { it.enabled }.map { it.id }
-        val pool = catalog.value.poolTools(serverIds)
+        val identity = com.mine.minechat.core.domain.tool.TurnIdentity(call.sessionId, runSource = call.runSource, context = call.context)
+        val pool = catalog.value.poolTools(serverIds).filter { com.mine.minechat.core.domain.tool.modelVisibleTool(it.definition, identity) }
         val overrides = descriptionRepo.overrides.first()
 
+        val offered = admissions?.filterOffers(identity, pool.map { it.definition })?.mapTo(hashSetOf()) { it.name }
         val hits = pool
             .asSequence()
-            .filter { tool ->
-                com.mine.minechat.core.tools.SessionToolPolicy.decide(call.permission, tool.definition) !=
-                    com.mine.minechat.core.tools.ToolAdmission.DENY
-            }
+            .filter { offered == null || it.definition.name in offered }
             .map { tool -> Scored(tool, score(tool, query)) }
             .filter { it.score > 0 }
             .sortedByDescending { it.score }

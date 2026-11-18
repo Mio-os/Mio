@@ -30,7 +30,7 @@ class InteractionToolsTest {
             asked += question
             return reply(question)
         }
-        override fun answer(questionId: String, answer: String) = Unit
+        override fun answer(rootSessionId: String, questionId: String, answer: String) = Unit
     }
 
     private fun ctx(tool: com.mine.minechat.core.domain.tool.Tool) = ToolCallContext(

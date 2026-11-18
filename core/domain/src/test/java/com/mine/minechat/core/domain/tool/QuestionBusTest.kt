@@ -24,7 +24,7 @@ class QuestionBusTest {
             while (bus.pending.value.isEmpty()) kotlinx.coroutines.delay(10)
         }
         assertEquals(1, bus.pending.value.size)
-        launch { bus.answer("q1", "A 方案") }
+        launch { bus.answer("", "q1", "A 方案") }
         assertEquals("A 方案", job.await())
         assertTrue(bus.pending.value.isEmpty(), "作答后撤卡")
     }
@@ -43,7 +43,7 @@ class QuestionBusTest {
     @Test
     fun `未知 id 作答静默忽略`() {
         val bus = QuestionBusImpl()
-        bus.answer("ghost", "没人等")
+        bus.answer("", "ghost", "没人等")
         assertTrue(bus.pending.value.isEmpty())
     }
 
@@ -55,8 +55,8 @@ class QuestionBusTest {
             while (bus.pending.value.size < 2) kotlinx.coroutines.delay(10)
         }
         assertEquals(listOf("q1", "q2"), bus.pending.value.map { it.id }, "排队序 = 挂起序")
-        bus.answer("q1", "一")
-        bus.answer("q2", "二")
+        bus.answer("", "q1", "一")
+        bus.answer("", "q2", "二")
         assertEquals(listOf("一", "二"), jobs.map { it.await() })
     }
 }

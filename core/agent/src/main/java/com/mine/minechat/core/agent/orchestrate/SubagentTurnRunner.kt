@@ -82,7 +82,7 @@ class SubagentTurnRunner(
         listener.onResult(result.messageId) // 输出面：终局 messageId 报内核
         withContext(NonCancellable) {
             try {
-                settle(spec.sessionId, listener.executionId ?: replyId, result)
+                settle(spec.sessionId, listener.executionId ?: replyId, result, spec.parentContinuation)
             } finally {
                 spec.onFinished(result)
             }
@@ -91,11 +91,11 @@ class SubagentTurnRunner(
 
     // 子代理会话的每轮终局都回直接父级（普通会话无 parentSessionId = 不投事件）；
     // MEMORY 沉淀会话例外（回传恒 null）——它挂源会话名下只为过程可回看，不向父级投任何结算。
-    private suspend fun settle(sessionId: String, executionId: String, result: SessionTurnResult) {
+    private suspend fun settle(sessionId: String, executionId: String, result: SessionTurnResult, context: com.mine.minechat.core.model.RunContext) {
         val session = sessionRepo.getById(sessionId) ?: return
         if (session.sessionType == com.mine.minechat.core.model.SessionType.MEMORY) return
         val parent = session.parentSessionId ?: return
-        postReceipt(SubagentSettlement.event(sessionId, parent, result), executionId)
+        postReceipt(SubagentSettlement.event(sessionId, parent, result).copy(context = context.continuation()), executionId)
     }
 
     private suspend fun runTurn(request: SessionTurnRequest, replyId: String, listener: AgentLoopListener): SessionTurnResult {
@@ -113,7 +113,7 @@ class SubagentTurnRunner(
         val resolved = resolution as SessionResolution.Resolved
         val session = resolved.session
         val assistant = resolved.assistant
-        val config = AgentConfigResolver.forDelegation(resolved.config, request.modelId)
+        val config = AgentConfigResolver.forDelegation(request.context.overrideConfig ?: resolved.config, request.modelId)
         val modelId = config.chatModelId
         if (modelId.isBlank()) return failed("未绑定聊天模型。")
         modelRepo.getById(modelId) ?: return failed("模型已不存在（id=$modelId）。")
@@ -136,8 +136,7 @@ class SubagentTurnRunner(
             replyId = replyId,
             runSource = request.source ?: if (isMemory) RunSource.MEMORY else RunSource.SUBAGENT,
             rootSessionId = session.parentSessionId,
-            permissionGrantId = request.permissionGrantId,
-            interactiveDelegation = request.interactiveDelegation,
+            context = request.context,
         )
         try {
             runner.generate(

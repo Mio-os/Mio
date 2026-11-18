@@ -18,7 +18,8 @@ val toolModule = module {
     single<McpToolRegistry> { McpToolRegistryImpl(get(), get()) }
     // SessionPermissionController owns tool admission and approval.
     single { AgentHookBus.EMPTY }
-    single { SessionPermissionController(get(), get(), get()) }
+    single { SessionPermissionController(get(), get(), get(), questions = get()) }
+    single<com.mine.minechat.core.domain.tool.ToolOfferPolicy> { get<SessionPermissionController>() }
     single<SessionPermissions> { get<SessionPermissionController>() }
     // 会话激活集：search_tools 命中件记入，下一轮并进 tools 声明。
     single { com.mine.minechat.core.domain.tool.ToolRevealRegistry() }

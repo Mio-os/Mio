@@ -8,6 +8,10 @@ interface GoalAccess {
     // 该会话的 goal；null = 没有。
     fun get(sessionId: String): Goal?
 
+    fun context(sessionId: String): com.mine.minechat.core.model.RunContext? = null
+
+    fun set(sessionId: String, goal: Goal?, context: com.mine.minechat.core.model.RunContext) = set(sessionId, goal)
+
     // 写 / 清（null = 清除）。
     fun set(sessionId: String, goal: Goal?)
 

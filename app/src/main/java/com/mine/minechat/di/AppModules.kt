@@ -102,7 +102,7 @@ val appModule = module {
     // 子代理实时增量总线（只读页流式）
     single { com.mine.minechat.core.domain.tool.SubagentLiveBus() }
     // 模型提问总线（#72 M4）：ask_user_question 挂起等拍板，UI 消费 AskUserDialog
-    single<com.mine.minechat.core.domain.tool.QuestionBus> { com.mine.minechat.core.domain.tool.QuestionBusImpl() }
+    single<com.mine.minechat.core.domain.tool.QuestionBus> { com.mine.minechat.core.domain.tool.QuestionBusImpl { root -> get<com.mine.minechat.core.domain.tool.SessionPermissions>().hasInteractionHost(root) } }
     // 语音合成编排（分段 → 逐段合成 → 缓存），cache 走 cacheDir/tts（派生数据，miss 即重新合成）
     single {
         com.mine.minechat.core.domain.voice.SpeechService(
@@ -205,6 +205,7 @@ val appModule = module {
                 mcpServerRepo = get(),
                 descriptionRepo = get(),
                 revealRegistry = get(),
+                admissions = get(),
             )
         val webSearch = WebSearchTools(get(), get())
         ToolCatalogImpl(

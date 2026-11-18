@@ -9,6 +9,7 @@ import com.mine.minechat.core.domain.session.SessionResolution
 import com.mine.minechat.core.domain.session.SessionTaskResolver
 import com.mine.minechat.core.domain.session.TurnPresenter
 import com.mine.minechat.core.domain.tool.TurnIdentity
+import com.mine.minechat.core.domain.tool.resolveRunContext
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.RunMode
@@ -65,6 +66,7 @@ class TurnPipelines(
             sessionId = request.sessionId,
             replyId = replyId,
             runSource = request.source,
+            context = sessionRepo.resolveRunContext(request.sessionId, request.context),
             rootSessionId = request.sessionId,
             userMessageId = userId,
         )
@@ -81,11 +83,11 @@ class TurnPipelines(
         if (request.workspaceBindingId != null && request.workspaceBindingId != config.workspaceBindingId) return
         val receipts = sendPipeline.prepareReceipts(request, listener)
         // 一次解析、一次分派；两个执行体都消费同一个快照，不在入口重新查执行模式。
-        if (config.runMode == RunMode.FLOW && request.automationTaskId == null) {
+        if (config.runMode == RunMode.FLOW && request.automationTaskId == null && request.context.automationTaskId == null && request.context.overrideConfig == null) {
             flowPort.execute(request, listener, identity, resolution, replay = null, receipts = receipts)
             return
         }
-        if (request.automationTaskId != null || userId == null || replyId == null) {
+        if (request.automationTaskId != null || request.context.overrideConfig != null || userId == null || replyId == null) {
             sendPipeline.runSend(request, listener, resolution, receipts)
             return
         }
@@ -153,6 +155,7 @@ class TurnPipelines(
             sessionId = request.sessionId,
             replyId = request.replyId,
             runSource = request.source,
+            context = sessionRepo.resolveRunContext(request.sessionId, request.context),
             rootSessionId = request.sessionId,
             userMessageId = if (fromUser) target.id else target.parentId,
         )
@@ -215,7 +218,7 @@ class TurnPipelines(
             promptHistory = timeline.take(userIndex),
             assistantId = request.assistantId,
         )
-        val identity = TurnIdentity(request.sessionId, request.replyId, request.source, request.sessionId)
+        val identity = TurnIdentity(request.sessionId, request.replyId, request.source, request.sessionId, context = sessionRepo.resolveRunContext(request.sessionId, request.context))
         flowPort.execute(send, listener, identity, resolution, FlowReplay(previousReply?.id), receipts = null)
     }
 }

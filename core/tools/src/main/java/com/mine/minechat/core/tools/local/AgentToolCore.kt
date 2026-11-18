@@ -54,6 +54,7 @@ internal class SubagentRunStore(
         title: String?,
         task: String,
         originMessageId: String? = null,
+        parentConfig: com.mine.minechat.core.model.SessionConfig? = null,
     ) {
         val now = System.currentTimeMillis()
         val assistant = assistants.getById(assistantId) ?: error("会话所属助手已不存在。")
@@ -62,7 +63,7 @@ internal class SubagentRunStore(
         if (childDepth > AgentToolCore.MAX_DEPTH) {
             error("子代理深度已达上限（最多 ${AgentToolCore.MAX_DEPTH} 层）。")
         }
-        val base = AgentConfigResolver.forSession(parent, assistant)
+        val base = parentConfig ?: AgentConfigResolver.forSession(parent, assistant)
         sessions.createSession(
             ChatSession(
                 id = childId,
@@ -77,8 +78,8 @@ internal class SubagentRunStore(
                 sessionType = SessionType.SUBAGENT,
                 depth = childDepth,
             ),
-        ) { config ->
-            val effective = AgentConfigResolver.forDelegation(config, modelId)
+        ) { _ ->
+            val effective = AgentConfigResolver.forDelegation(base, modelId)
             effective.copy(
                 localTools = if (childDepth < AgentToolCore.MAX_DEPTH) effective.localTools else effective.localTools - AGENT_TOOL_ID,
                 workspaceCwd = if (base.workenvId == effective.workenvId) base.workspaceCwd else effective.workspaceCwd,

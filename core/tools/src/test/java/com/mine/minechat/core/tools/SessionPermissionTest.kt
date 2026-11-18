@@ -57,14 +57,14 @@ class SessionPermissionTest {
             grant("a")
             val tools = ToolAccess.entries.map { definition(it, ToolApprovalPolicy.ASK) } +
                 listOf(definition(ToolAccess.READ, source = ToolSource.MCP), definition(ToolAccess.READ, source = ToolSource.PLUGIN))
-            val identity = com.mine.minechat.core.domain.tool.TurnIdentity("a", runSource = RunSource.USER)
+            val identity = com.mine.minechat.core.domain.tool.TurnIdentity("a", runSource = RunSource.USER, context = com.mine.minechat.core.model.RunContext.user("a"))
             assertEquals(tools, controller.filterOffers(identity, tools))
             for (definition in tools) {
                 val tool = object : Tool {
                     override val definition = definition
                     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext) = error("stub")
                 }
-                val call = ToolCallContext(tool, definition.name, JsonObject(emptyMap()), "a", runSource = RunSource.USER)
+                val call = ToolCallContext(tool, definition.name, JsonObject(emptyMap()), "a", runSource = RunSource.USER, context = com.mine.minechat.core.model.RunContext.user("a"))
                 assertFalse(controller.execute(call) { ToolResultContent("ok") }.isError)
             }
             assertTrue(controller.pending("a").first().isEmpty())
@@ -166,11 +166,11 @@ class SessionPermissionTest {
             grant("a")
             var grant: String? = null
             controller.execute(call(ToolAccess.READ)) {
-                grant = it.permissionGrantId
+                grant = it.context.authority?.grantId
                 ToolResultContent("ok")
             }
             val child = call(ToolAccess.WRITE, RunSource.SUBAGENT).copy(
-                sessionId = "child", interactiveDelegation = true, permissionGrantId = requireNotNull(grant),
+                sessionId = "child", context = com.mine.minechat.core.model.RunContext(com.mine.minechat.core.model.RunAuthority("a", "chain", com.mine.minechat.core.model.RunAuthority.Role.DELEGATED, requireNotNull(grant))),
             )
             controller.execute(child) {
                 assertEquals(SessionPermission.FULL, it.permission)
@@ -195,7 +195,7 @@ class SessionPermissionTest {
         }
         val dispatcher = ToolDispatcherImpl(catalog, permissions = controller)
         val identity = com.mine.minechat.core.domain.tool.TurnIdentity(
-            "a", runSource = RunSource.USER, offeredToolNames = emptySet(),
+            "a", runSource = RunSource.USER, context = com.mine.minechat.core.model.RunContext.user("a"), offeredToolNames = emptySet(),
         )
         assertTrue(dispatcher.dispatch(call.name, call.arguments, identity).isError)
         controller.requestChange("a", SessionPermission.PLAN)
@@ -218,7 +218,7 @@ class SessionPermissionTest {
         val dispatcher = ToolDispatcherImpl(catalog, permissions = controller)
         val name = tool.definition.name
         val identity = com.mine.minechat.core.domain.tool.TurnIdentity(
-            "a", runSource = RunSource.USER, offeredToolNames = setOf(name),
+            "a", runSource = RunSource.USER, context = com.mine.minechat.core.model.RunContext.user("a"), offeredToolNames = setOf(name),
         )
 
         controller.attachApprovalHost("a").use {
@@ -226,7 +226,7 @@ class SessionPermissionTest {
             assertTrue(dispatcher.filterOffers(identity, listOf(tool.definition)).isEmpty())
             val result = dispatcher.dispatch(name, JsonObject(emptyMap()), identity)
             assertTrue(result.isError)
-            assertEquals("当前会话权限禁止此操作。", result.text)
+            assertEquals("PERMISSION_DENIED: 当前会话权限禁止此操作。", result.text)
         }
     }
 
@@ -288,7 +288,7 @@ class SessionPermissionTest {
             override val definition = definition(access)
             override suspend fun invoke(arguments: JsonObject, call: ToolCallContext) = error("stub")
         }
-        return ToolCallContext(tool, tool.definition.name, arguments, "a", runSource = source)
+        return ToolCallContext(tool, tool.definition.name, arguments, "a", runSource = source, context = if (source == RunSource.USER) com.mine.minechat.core.model.RunContext.user("a") else com.mine.minechat.core.model.RunContext())
     }
 
     private fun definition(

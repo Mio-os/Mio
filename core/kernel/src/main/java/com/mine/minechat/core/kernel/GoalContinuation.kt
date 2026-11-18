@@ -10,7 +10,7 @@ import com.mine.minechat.core.model.RunSource
 class GoalContinuation(private val kernel: AgentKernel) {
 
     // submit 函数：宿主接线后赋值；null = 尚未就绪（不续跑）。
-    var submitFn: ((sessionId: String, parts: List<ChatMessagePart>, source: RunSource) -> Boolean)? = null
+    var submitFn: ((sessionId: String, parts: List<ChatMessagePart>, source: RunSource, context: com.mine.minechat.core.model.RunContext) -> Boolean)? = null
 
     fun check(sessionId: String) {
         if (sessionId.isBlank() || kernel.isSendHeld(sessionId)) return
@@ -18,6 +18,7 @@ class GoalContinuation(private val kernel: AgentKernel) {
         val goal = access.get(sessionId) ?: return
         if (goal.status != Goal.Status.ACTIVE) return
 
+        val context = access.context(sessionId) ?: return
         val next = goal.turnCount + 1
         if (next > goal.maxTurns) {
             access.compareAndSet(sessionId, goal, goal.copy(status = Goal.Status.EXHAUSTED, turnCount = next))
@@ -30,6 +31,7 @@ class GoalContinuation(private val kernel: AgentKernel) {
             sessionId,
             listOf(ChatMessagePart.Text("[目标继续 $next/${goal.maxTurns}] ${goal.text}")),
             RunSource.GOAL,
+            context.continuation(),
         )
         if (accepted) access.compareAndSet(sessionId, goal, goal.copy(turnCount = next))
     }

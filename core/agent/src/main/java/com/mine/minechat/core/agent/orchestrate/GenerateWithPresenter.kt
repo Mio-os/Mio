@@ -65,12 +65,18 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
         sessionRefresher = sessionRefresher,
         assistantRefresher = assistantRefresher,
         onSteerClaimed = landSteer?.let { lander ->
-            {
-                val (nextReply, nextParent) = lander(it)
+            { steers ->
+                if (identity.runtimeConfig != null) null else {
+                val (nextReply, nextParent) = lander(steers)
                 // 新段重新武装落库门 + 换锚（段 1 已由 finishSegment 落库并摘除旧在飞态）
                 persisted = false
                 segReplyId = nextReply
                 segParentId = nextParent
+                val context = steers.last().context.let { it.copy(authority = it.authority?.copy(
+                    ownerSessionId = identity.context.authority?.ownerSessionId ?: identity.sessionId)) }
+                identity.copy(replyId = nextReply, userMessageId = nextParent, context = context,
+                    runSource = steers.last().source)
+                }
             }
         },
     )

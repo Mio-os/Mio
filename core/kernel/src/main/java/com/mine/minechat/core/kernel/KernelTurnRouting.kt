@@ -35,6 +35,13 @@ internal class KernelTurnRouting(
 
     // ---- 待发队列挂起位（C1，ZCode held 语义：用户停止 ⇒ 队列保留等显式继续） ----
 
+    // 解除 Stop 必须来自这次受信发送预约，来源字段与回执身份均不具备恢复发送权。
+    fun admit(request: TurnRequest) {
+        val resume = request.context.userInitiated && ownsSend(request.sessionId, request.replyId.orEmpty())
+        releaseSend(request.sessionId, request.replyId)
+        if (resume) release(request.sessionId)
+    }
+
     private val reservedSends = mutableMapOf<String, String>()
 
     fun reserveSend(sessionId: String, token: String): Boolean =
@@ -81,6 +88,7 @@ internal class KernelTurnRouting(
             source = request.source,
             runId = runId.value,
             automationTaskId = request.automationTaskId,
+            context = request.context,
         )
         publish(request.sessionId)
         return runId
@@ -96,7 +104,7 @@ internal class KernelTurnRouting(
         }
         if (delivery.receipts.isNotEmpty()) {
             return registerQueued(sessionId, RunSource.SUBAGENT) to
-                TurnRequest.Send(sessionId, emptyList(), RunSource.SUBAGENT, receipts = delivery.receipts)
+                TurnRequest.Send(sessionId, emptyList(), RunSource.SUBAGENT, receipts = delivery.receipts, context = delivery.input.context.continuation())
         }
         val item = delivery.input
         val runId = item.runId?.let { RunId(it) } ?: RunId(UUID.randomUUID().toString())
@@ -108,6 +116,7 @@ internal class KernelTurnRouting(
             // 确定性用户行 id（q_ + inbox id）：崩溃后重投走 upsert 幂等，与插话落地（landSteer）同一把刀
             inboxUserId = inboxRowId(item.id),
             automationTaskId = item.automationTaskId,
+            context = item.context,
         )
     }
 

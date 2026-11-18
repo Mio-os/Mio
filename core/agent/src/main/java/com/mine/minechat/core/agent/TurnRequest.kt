@@ -13,6 +13,7 @@ import java.util.UUID
 sealed interface TurnRequest {
     val sessionId: String
     val source: RunSource
+    val context: com.mine.minechat.core.model.RunContext
 
     // 流式与落库回复共用的消息身份，内核在飞态据此关联 KernelLive.replyId。
     val replyId: String?
@@ -38,6 +39,7 @@ sealed interface TurnRequest {
         val workspaceBindingId: String? = null,
         val automationTaskId: String? = null,
         val receipts: List<PendingInput> = emptyList(),
+        override val context: com.mine.minechat.core.model.RunContext = com.mine.minechat.core.model.RunContext(),
     ) : TurnRequest
 
     data class Regenerate(
@@ -50,6 +52,7 @@ sealed interface TurnRequest {
         val assistantId: String = "",
         // 目标行之前的历史前缀（UI 预算）
         val promptHistory: List<ChatMessage> = emptyList(),
+        override val context: com.mine.minechat.core.model.RunContext = com.mine.minechat.core.model.RunContext(),
     ) : TurnRequest
 
     data class Subagent(
@@ -58,6 +61,7 @@ sealed interface TurnRequest {
         override val replyId: String = UUID.randomUUID().toString(),
     ) : TurnRequest {
         override val source: RunSource get() = spec.source ?: RunSource.SUBAGENT
+        override val context get() = spec.context
     }
 }
 

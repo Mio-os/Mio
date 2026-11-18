@@ -29,3 +29,11 @@ fun residentToolsWithRevealed(
     val revealed = pool.filter { it.definition.name in revealedNames && it.definition.name !in residentNames }
     return resident + revealed
 }
+fun modelVisibleTool(
+    definition: com.mine.minechat.core.model.ToolDefinition,
+    identity: TurnIdentity,
+    excludedGroups: Set<String> = emptySet(),
+): Boolean = definition.name != com.mine.minechat.core.domain.prompt.memory.StorySceneMemory.TOOL &&
+    definition.group !in excludedGroups &&
+    !(definition.group == SCHEDULE_TOOL_ID &&
+        (identity.runSource == com.mine.minechat.core.model.RunSource.SCHEDULE || identity.context.automationTaskId != null))
