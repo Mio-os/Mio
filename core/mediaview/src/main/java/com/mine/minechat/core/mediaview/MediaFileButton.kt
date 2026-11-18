@@ -4,18 +4,14 @@ import android.provider.DocumentsContract
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
 import java.io.OutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +27,8 @@ internal fun MediaFileButton(
     prepare: suspend () -> MediaExport,
     onSaved: () -> Unit,
     onFailure: () -> Unit,
+    modifier: Modifier,
+    enabled: Boolean,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -63,7 +61,7 @@ internal fun MediaFileButton(
             }
         }
     }
-    TextButton(enabled = !busy && pending == null, colors = ButtonDefaults.textButtonColors(contentColor = Color.White), onClick = {
+    MediaPreviewAction(label = label, modifier = modifier, enabled = enabled && !busy && pending == null, onClick = {
         busy = true
         scope.launch {
             try {
@@ -79,5 +77,5 @@ internal fun MediaFileButton(
                 busy = false
             }
         }
-    }) { Text(stringResource(label)) }
+    })
 }

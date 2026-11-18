@@ -1,16 +1,21 @@
 package com.mine.minechat.core.mediaview
 
 import android.os.Build
+import android.text.format.Formatter
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,7 +27,9 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
@@ -33,18 +40,21 @@ import com.mine.minechat.core.domain.repository.MediaLink
 private val PreviewPanelCorner = 20.dp
 private val PreviewPanelBlur = 20.dp
 private val PreviewDetailsHeight = 208.dp
+private const val HashPrefixLength = 8
 
 @Composable
 internal fun MediaPreviewPanel(
     image: MediaImageState,
     link: MediaLink?,
-    valid: Boolean,
     isolated: Boolean,
     expanded: Boolean,
     title: String?,
     titleModifier: Modifier,
+    problem: Int?,
     modifier: Modifier = Modifier,
+    url: @Composable () -> Unit,
     actions: @Composable () -> Unit,
+    recoveryActions: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(PreviewPanelCorner)
     Box(modifier.clip(shape)) {
@@ -61,63 +71,78 @@ internal fun MediaPreviewPanel(
         Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = if (blur) 0.72f else 0.84f)))
         CompositionLocalProvider(LocalContentColor provides Color.White) {
             Column(Modifier.padding(Dimens.spacingM)) {
-                val info = image.info
-                Text(title ?: stringResource(R.string.media_image), modifier = titleModifier,
-                    style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                info?.description?.let { description ->
-                    Text(description, style = MaterialTheme.typography.bodySmall,
-                        maxLines = if (expanded) 4 else 1, overflow = TextOverflow.Ellipsis)
-                }
-                Text(imageUrlStatus(info, link, valid), style = MaterialTheme.typography.bodySmall)
-                AnimatedVisibility(expanded) { PreviewDetails(info, link) }
+                Text(
+                    title ?: stringResource(R.string.media_image),
+                    modifier = titleModifier,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                url()
                 actions()
+                problem?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall) }
+                AnimatedVisibility(expanded) { PreviewDetails(image.info, link, recoveryActions) }
             }
         }
     }
 }
 
 @Composable
-internal fun imageUrlStatus(info: MediaImageInfo?, link: MediaLink?, valid: Boolean): String = stringResource(
-    when {
-        link != null && !valid -> R.string.media_url_expired
-        link != null -> R.string.media_url_available
-        info?.sourceUrl != null -> R.string.media_url_expiry_unknown
-        info?.hasCloudObject == true -> R.string.media_cloud_present
-        else -> R.string.media_url_missing
-    },
-)
+private fun PreviewDetails(info: MediaImageInfo?, link: MediaLink?, recoveryActions: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val unknown = stringResource(R.string.media_unknown)
+    val resolution = info?.size?.let { stringResource(R.string.media_resolution, it.width, it.height) }
+    val format = info?.mime?.removePrefix("image/")?.uppercase()
+    val size = info?.sizeBytes?.let { Formatter.formatShortFileSize(context, it) }
+    val specification = listOfNotNull(resolution, format, size).joinToString(" · ").ifEmpty { unknown }
+    val timeLabel = when (info?.timeKind) {
+        MediaImageTime.Message -> R.string.media_message_time
+        MediaImageTime.Modified -> R.string.media_modified
+        else -> R.string.media_created
+    }
+    val hash = info?.sha256?.takeUnless { it.isBlank() }?.let {
+        if (it.length > HashPrefixLength) "${it.take(HashPrefixLength)}…" else it
+    }
+    Column {
+        HorizontalDivider(Modifier.padding(bottom = Dimens.spacingS), color = Color.White.copy(alpha = 0.18f))
+        Column(
+            Modifier.heightIn(max = PreviewDetailsHeight).verticalScroll(rememberScrollState()),
+        ) {
+            SelectionContainer {
+                Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+                    info?.originalFileName?.takeUnless { it.isBlank() }?.let {
+                        PreviewDetailRow(R.string.media_original_filename, it)
+                    }
+                    PreviewDetailRow(R.string.media_specification, specification)
+                    PreviewDetailRow(timeLabel, info?.time?.let(::formatImageTime) ?: unknown)
+                    PreviewDetailRow(
+                        R.string.media_local_original,
+                        stringResource(if (info?.localFile == null) R.string.media_local_absent else R.string.media_local_present),
+                    )
+                    PreviewDetailRow(R.string.media_hash, hash ?: unknown)
+                    link?.expiresAt?.let {
+                        PreviewDetailRow(R.string.media_expiration, formatImageTime(it.toEpochMilli()))
+                    }
+                    info?.description?.takeUnless { it.isBlank() }?.let {
+                        PreviewDetailRow(R.string.media_description, it)
+                    }
+                }
+            }
+            recoveryActions()
+        }
+    }
+}
 
 @Composable
-private fun PreviewDetails(info: MediaImageInfo?, link: MediaLink?) {
-    val unknown = stringResource(R.string.media_unknown)
-    SelectionContainer {
-        Column(Modifier.heightIn(max = PreviewDetailsHeight).verticalScroll(rememberScrollState())) {
-            info?.originalFileName?.let { Text(stringResource(R.string.media_original_filename, it)) }
-            Text(stringResource(R.string.media_hash, info?.sha256 ?: unknown))
-            val time = info?.time
-            val timeKind = info?.timeKind
-            if (time != null && timeKind != null) {
-                val label = when (timeKind) {
-                    MediaImageTime.Created -> R.string.media_created
-                    MediaImageTime.Message -> R.string.media_message_time
-                    MediaImageTime.Modified -> R.string.media_modified
-                }
-                Text(stringResource(label, formatImageTime(time)))
-            } else {
-                Text(stringResource(R.string.media_created, unknown))
-            }
-            val width = info?.width
-            val height = info?.height
-            if (width != null && height != null) Text(stringResource(R.string.media_resolution, width, height))
-            info?.mime?.let { Text(it) }
-            info?.sizeBytes?.let { Text(android.text.format.Formatter.formatShortFileSize(
-                androidx.compose.ui.platform.LocalContext.current, it,
-            )) }
-            Text(stringResource(if (info?.localFile == null) R.string.media_local_absent else R.string.media_local_present))
-            link?.expiresAt?.let { Text(stringResource(R.string.media_expiration, formatImageTime(it.toEpochMilli()))) }
-            (link?.url ?: info?.sourceUrl)?.let { url ->
-                Text(stringResource(R.string.media_display_url, url), style = MaterialTheme.typography.bodySmall)
-            }
-        }
+private fun PreviewDetailRow(label: Int, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+        val style = MaterialTheme.typography.bodySmall
+        Text(
+            stringResource(label),
+            Modifier.weight(0.36f),
+            color = Color.White.copy(alpha = 0.76f),
+            style = style,
+        )
+        Text(value, Modifier.weight(0.64f), textAlign = TextAlign.End, style = style)
     }
 }

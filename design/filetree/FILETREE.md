@@ -675,6 +675,7 @@ MineChat/  (D:\Mine\MineChat)
 │           ├── DataDetailsGalleryStatsLayoutTest.kt · 用真实图库和会话数据库验证数据详情的图片计数与占用同步。
 │           ├── ImageGalleryReturnLayoutTest.kt · Compose 测试覆盖全屏返回、导入入口、删除确认时的网格位置和预览占位。
 │           ├── ImageGalleryTransitionDrawingTest.kt · Compose 逐帧验证文件名飞行、底栏遮挡关系和淡入淡出交接。
+│           ├── MediaPreviewPanelLayoutTest.kt · Compose 验证窄屏三行底栏、短哈希和保存的 Base64 文件。
 │           └── ImageGalleryRestartLayoutTest.kt · 真实图库仓库与 Compose 验证重进和重建后的长图首帧微光、解码前后尺寸与失败回退。
 │   ├── tools/                       · Tools 功能模块（本地工具 + MCP，namespace com.mine.minechat.feature.tools）
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + core:tools）
@@ -2264,9 +2265,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── MediaImagePreviewDialog.kt · 图库和聊天共用的全屏预览内容、底部操作与独立弹窗。
 │   │       │   ├── MediaImageState.kt · 统一的本机与云端图片解析及隔离加载器。
 │   │       │   ├── MediaImageThumbnail.kt · 共享缩略图、图片比例和预览首帧。
-│   │       │   ├── MediaPreviewPanel.kt · 全宽遮罩、模糊图像背景、文件名转场接入和展开后的原文件名等详情。
+│   │       │   ├── MediaPreviewPanel.kt · 预览底栏的文件名转场、背景和可滚动的两列详情。
+│   │       │   ├── MediaPreviewActions.kt · 公网 URL 状态与操作，以及详情、下载和导出按钮。
 │   │       │   ├── MediaFileButton.kt · 系统文件选择器和原图及 Base64 流式写入。
-│   │       │   ├── MediaBase64Page.kt · Base64 分段预览。
 │   │       │   └── ZoomablePreviewImage.kt · 全屏等比预览、拖动和缩放。
 │   │       └── res/values/strings.xml · 共享图片预览文案。
 │   ├── editor/                     · **高级文本编辑器（2026-11-14 立项，面向工作区大文本）**：公共件，认识「文本」不认识任何业务实体；渲染模型 = **分块虚拟化**（LazyColumn 里每块独立 BasicTextField，屏幕外不组合 ⇒ 排版成本恒等于可见区，与文件大小/格式无关——这是大文件可编辑的数学基础，BasicTextField 自身不做布局虚拟化）；文本模型 = 间隙缓冲 + 行偏移 IntArray（增量维护，刻意不用 String/List&lt;String&gt;/全文快照撤销）；容量 = 动态上限 `min(堆×0.35÷2.2, 64MB)` 下限 8MB + 三档降级（可编辑→只读→外部打开）；回归门 = :core:editor:testDebugUnitTest

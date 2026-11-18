@@ -281,7 +281,6 @@ internal class GalleryMedia(private val countGate: CompletableDeferred<Unit>? = 
     override suspend fun saveLocal(reference: String) = unused()
     override suspend fun restoreOriginal(reference: String, image: ImageBytes) = unused()
     override suspend fun exportBase64(reference: String, destination: OutputStream) = unused()
-    override suspend fun base64Page(reference: String, page: Int) = unused()
 
     private fun unused(): Nothing = error("Unexpected media operation")
 }

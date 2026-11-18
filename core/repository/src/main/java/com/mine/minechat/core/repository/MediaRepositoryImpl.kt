@@ -129,7 +129,6 @@ internal class MediaRepositoryImpl(
     override fun observeImageStorage() = library.observeImageStorage()
     override suspend fun exportBase64(reference: String, destination: OutputStream) =
         library.exportBase64(reference, destination)
-    override suspend fun base64Page(reference: String, page: Int) = library.base64Page(reference, page)
 
     private fun verifyActiveStorage() {
         val storage = activeStorage()

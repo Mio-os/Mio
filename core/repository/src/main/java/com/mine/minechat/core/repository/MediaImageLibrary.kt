@@ -7,7 +7,6 @@ import com.mine.minechat.core.database.dao.MessagePartDao
 import com.mine.minechat.core.domain.attachment.ImageBytes
 import com.mine.minechat.core.domain.attachment.writeMediaBase64
 import com.mine.minechat.core.domain.repository.AttachmentRepository
-import com.mine.minechat.core.domain.repository.MediaBase64PageBytes
 import com.mine.minechat.core.domain.repository.LibraryImageReferencePrefix
 import com.mine.minechat.core.domain.repository.MediaImageDeleted
 import com.mine.minechat.core.domain.repository.MediaImageSize
@@ -22,7 +21,6 @@ import com.mine.minechat.core.network.media.MediaGatewayClient
 import com.mine.minechat.core.network.media.MediaGatewayError
 import java.io.File
 import java.io.OutputStream
-import java.io.RandomAccessFile
 import java.util.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -247,18 +245,6 @@ internal class MediaImageLibrary(
         originals.associate(uri(file), remote, file)
         fileRevision.update { it + 1 }
         file
-    }
-
-    suspend fun base64Page(reference: String, page: Int): String = withContext(Dispatchers.IO) {
-        require(page >= 0)
-        RandomAccessFile(saveLocal(reference), "r").use { file ->
-            val start = page.toLong() * MediaBase64PageBytes
-            if (start >= file.length()) return@use ""
-            val bytes = ByteArray(minOf(MediaBase64PageBytes.toLong(), file.length() - start).toInt())
-            file.seek(start)
-            file.readFully(bytes)
-            Base64.getEncoder().encodeToString(bytes)
-        }
     }
 
     private fun decodeImageData(reference: String, output: OutputStream) {

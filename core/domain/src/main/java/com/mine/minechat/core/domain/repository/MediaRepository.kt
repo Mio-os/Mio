@@ -99,9 +99,7 @@ interface MediaRepository {
     suspend fun restoreOriginal(reference: String, image: ImageBytes): File
     fun observeImageStorage(): Flow<GalleryImageStorage>
     suspend fun exportBase64(reference: String, destination: OutputStream)
-    suspend fun base64Page(reference: String, page: Int): String
 }
 
 const val LibraryImageReferencePrefix = "minechat-image://v1/"
 const val MediaReferencePrefix = "minechat-media://v1/"
-const val MediaBase64PageBytes = 3 * 512

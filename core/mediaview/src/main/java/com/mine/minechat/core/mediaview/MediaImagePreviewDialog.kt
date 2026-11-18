@@ -1,23 +1,18 @@
 package com.mine.minechat.core.mediaview
 
-import android.content.ClipData
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -31,8 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -83,7 +76,6 @@ fun MediaImagePreviewContent(
     val scope = rememberCoroutineScope()
     var revision by remember(reference) { mutableIntStateOf(0) }
     var expanded by remember(reference) { mutableStateOf(false) }
-    var showBase64 by remember(reference) { mutableStateOf(false) }
     var working by remember(reference) { mutableStateOf(false) }
     var problem by remember(reference) { mutableStateOf<Int?>(null) }
     val loaded = rememberMediaImage(repository, reference, revision)
@@ -106,6 +98,7 @@ fun MediaImagePreviewContent(
                 throw cancel
             } catch (_: MediaOriginalMissing) {
                 problem = R.string.media_original_missing
+                expanded = true
             } catch (_: Exception) {
                 problem = R.string.media_operation_failed
             } finally {
@@ -123,28 +116,36 @@ fun MediaImagePreviewContent(
     }) {
         if (!showActions || image.deleted) return@MediaPreviewFrame
         MediaPreviewPanel(
-            image, link, valid, isolated, expanded,
+            image, link, isolated, expanded,
             title = image.info?.title ?: initialImage?.info?.title,
             titleModifier = titleModifier,
             modifier = Modifier.fillMaxWidth().then(panelModifier),
+            problem = problem,
+            url = {
+                MediaPreviewUrlRow(image.info, link, valid, settings.connected, working) {
+                    perform { repository.refreshImageLink(reference) }
+                }
+            },
+            actions = {
+                MediaPreviewPrimaryActions(
+                    repository, reference, image, expanded,
+                    onToggleDetails = { expanded = !expanded },
+                    onSaved = { problem = null; revision++ },
+                    onFailure = { problem = R.string.media_operation_failed },
+                )
+            },
         ) {
-            problem?.let { Text(stringResource(it), color = Color.White) }
-            MediaPreviewActions(
-                image, link, valid, settings.connected, working, expanded,
-                onToggleDetails = { expanded = !expanded },
-                onShowBase64 = { showBase64 = true },
-                onRefresh = { perform { repository.refreshImageLink(reference) } },
-                onKeepLocal = { perform { repository.saveLocal(reference) } },
-                onRetry = { revision++ },
-            )
+            if (image.info?.hasCloudObject == true && image.info.localFile == null && !image.failed) {
+                MediaPreviewAction(R.string.media_save_local, { perform { repository.saveLocal(reference) } }, !working)
+            }
+            if (image.failed) {
+                MediaPreviewAction(R.string.media_retry, { revision++ }, !working)
+            }
             if (problem == R.string.media_original_missing && image.info?.sha256 != null) {
                 RestoreMediaOriginal(repository, reference, ::perform)
             }
-            MediaPreviewExports(repository, reference, image, onSaved = { problem = null; revision++ },
-                onFailure = { problem = R.string.media_operation_failed })
         }
     }
-    if (showBase64 && !image.deleted) MediaBase64Page(repository, reference, onDismiss = { showBase64 = false; revision++ })
 }
 
 @Composable
@@ -183,7 +184,7 @@ private fun RestoreMediaOriginal(
             })
         }
     }
-    PreviewAction(R.string.media_import_original, { launcher.launch(arrayOf("image/*")) })
+    MediaPreviewAction(R.string.media_import_original, { launcher.launch(arrayOf("image/*")) })
 }
 
 @Composable
@@ -209,62 +210,6 @@ private fun MediaPreviewFrame(
                 tint = Color.White)
         }
         Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(Dimens.spacingM)) { panel() }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun MediaPreviewActions(
-    image: MediaImageState, link: MediaLink?, valid: Boolean, connected: Boolean, working: Boolean,
-    expanded: Boolean, onToggleDetails: () -> Unit, onShowBase64: () -> Unit, onRefresh: () -> Unit,
-    onKeepLocal: () -> Unit, onRetry: () -> Unit,
-) {
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
-    val info = image.info
-    val url = link?.takeIf { valid }?.url ?: info?.sourceUrl
-    FlowRow {
-        PreviewAction(if (expanded) R.string.media_details_hide else R.string.media_details, onToggleDetails)
-        PreviewAction(R.string.media_view_base64, onShowBase64, image.source != null)
-        if (url != null) {
-            PreviewAction(R.string.media_copy_url, {
-                scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("URL", url))) }
-            })
-        }
-        if (info?.hasCloudObject == true || connected && info?.localFile != null) {
-            PreviewAction(if (info.hasCloudObject) R.string.media_refresh_url else R.string.media_create_url,
-                onRefresh, !working)
-        }
-        if (info?.hasCloudObject == true && info.localFile == null && !image.failed) {
-            PreviewAction(R.string.media_save_local, onKeepLocal, !working)
-        }
-        if (image.failed) PreviewAction(R.string.media_retry, onRetry, !working)
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun MediaPreviewExports(
-    repository: MediaRepository, reference: String, image: MediaImageState, onSaved: () -> Unit, onFailure: () -> Unit,
-) {
-    if (image.source == null) return
-    FlowRow {
-        MediaFileButton(R.string.media_download, image.info?.mime ?: "application/octet-stream", prepare = {
-            val file = repository.saveLocal(reference)
-            MediaExport(file.name) { output -> file.inputStream().use { it.copyTo(output) } }
-        }, onSaved, onFailure)
-        MediaFileButton(R.string.media_export_base64, "text/plain", prepare = {
-            val file = repository.saveLocal(reference)
-            MediaExport("${file.nameWithoutExtension}.b64") { repository.exportBase64(reference, it) }
-        }, onSaved, onFailure)
-    }
-}
-
-@Composable
-private fun PreviewAction(label: Int, onClick: () -> Unit, enabled: Boolean = true) {
-    TextButton(enabled = enabled, onClick = onClick,
-        colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
-        Text(stringResource(label))
     }
 }
 

@@ -140,12 +140,11 @@ class ImageGalleryRestartLayoutTest {
             compose.onNode(hasClickAction() and hasText(title)).performClick()
             compose.runOnIdle { assertTrue(decoded.single().thumbnail != null) }
             compose.onNodeWithText(title).assertExists()
-            val label = context.getString(com.mine.minechat.core.mediaview.R.string.media_original_filename, PortraitName)
-            val originalName = compose.onNodeWithText(label, useUnmergedTree = true)
+            val originalName = compose.onNodeWithText(PortraitName, useUnmergedTree = true)
             originalName.assertDoesNotExist()
-            compose.onNodeWithText("图片信息").performClick()
+            compose.onNodeWithText("图片详情").performClick()
             originalName.assertExists()
-            compose.onNodeWithText("收起信息").performClick()
+            compose.onNodeWithText("收起详情").performClick()
             originalName.assertDoesNotExist()
         }
     }
