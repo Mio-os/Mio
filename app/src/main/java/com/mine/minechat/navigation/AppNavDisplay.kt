@@ -58,6 +58,7 @@ import com.mine.minechat.feature.chat.navigation.ChatRoute
 import com.mine.minechat.feature.chat.navigation.SessionConfigRoute
 import com.mine.minechat.feature.chat.navigation.SubagentChatRoute
 import com.mine.minechat.feature.home.HomeScreen
+import com.mine.minechat.feature.pets.PetsScreen
 import com.mine.minechat.feature.home.navigation.HomeRoute
 import com.mine.minechat.feature.memory.SessionMemoryScreen
 import com.mine.minechat.feature.memory.navigation.MemoryFileEditRoute
@@ -239,6 +240,7 @@ internal fun AppNavDisplay(
                 HomeZoomPane(visible = homeVisibility(zoomNav.value)) {
                     SharedTransitionBridge {
                         HomeScreen(
+                            petsSlot = { PetsScreen() },
                             creationSlot = { inset -> CreationHomeSlot(inset) { key -> zoomNav.value = false; backStack.add(key) } },
                             // 设置主页降为 home 的一个页签，由 app 壳注入（两侧唯一接线点）；
                             // 传统一推栈函数而非 backStack，闸门只写一次

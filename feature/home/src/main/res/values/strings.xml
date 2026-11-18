@@ -2,6 +2,7 @@
 <resources>
     <!-- 主页（Home）·底部导航栏三槽 -->
     <string name="home_tab_home">主页</string>
+    <string name="home_tab_pets">桌宠</string>
     <string name="home_tab_new">新建</string>
     <string name="home_tab_settings">设置</string>
 

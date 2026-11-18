@@ -168,6 +168,7 @@ dependencies {
     implementation(project(":feature:skill"))
     implementation(project(":feature:workenv"))
     implementation(project(":feature:home"))
+    implementation(project(":feature:pets"))
     implementation(project(":feature:globalconfig"))
     implementation(project(":feature:voice"))
     implementation(project(":feature:flow"))

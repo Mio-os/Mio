@@ -63,6 +63,7 @@ private const val CosSin45 = 0.70710678f  // 45° 三角值
 internal fun HomeBottomBar(
     selectedTab: HomeTab,
     onHomeClick: () -> Unit,
+    onPetsClick: () -> Unit,
     onPlusClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onCreationClick: () -> Unit = {},
@@ -91,8 +92,13 @@ internal fun HomeBottomBar(
                     icon = AppIcons.Home_Tab,
                     contentDescription = stringResource(R.string.home_tab_home),
                 )
+                tabSlot(
+                    selected = selectedTab == HomeTab.Pets,
+                    onClick = onPetsClick,
+                    icon = AppIcons.Home_Pets,
+                    contentDescription = stringResource(R.string.home_tab_pets),
+                )
                 // 中槽只留横向间隔：+ 圆是栏层之上的独立节点
-                Box(modifier = Modifier.weight(1f))
                 Box(modifier = Modifier.weight(1f))
                 tabSlot(selected = selectedTab == HomeTab.Creation, onClick = onCreationClick,
                     icon = AppIcons.Home_Generation, contentDescription = "创作库")
@@ -223,6 +229,7 @@ private fun HomeBottomBarPreview() {
         HomeBottomBar(
             selectedTab = HomeTab.Home,
             onHomeClick = {},
+            onPetsClick = {},
             onPlusClick = {},
             onSettingsClick = {},
         )

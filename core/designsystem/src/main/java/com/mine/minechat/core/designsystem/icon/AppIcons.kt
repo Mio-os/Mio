@@ -33,6 +33,7 @@ import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Composer_File
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Composer_Image
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Home_Tab
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Home_Generation
+import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Home_Pets
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Model_Thinking
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Model_Test
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Model_Get
@@ -102,6 +103,7 @@ object AppIcons {
     val Back: ImageVector get() = Ic_Back
     val Home_Tab: ImageVector get() = Ic_Home_Tab
     val Home_Generation: ImageVector get() = Ic_Home_Generation
+    val Home_Pets: ImageVector get() = Ic_Home_Pets
     val Assistant_SystemPrompt: ImageVector get() = Ic_Assistant_SystemPrompt
     val Assistant_CharacterCard: ImageVector get() = Ic_Assistant_CharacterCard
     val Assistant_TavernBinding: ImageVector get() = Ic_Assistant_TavernBinding

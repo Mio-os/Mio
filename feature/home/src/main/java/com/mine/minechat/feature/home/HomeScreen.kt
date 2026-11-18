@@ -36,10 +36,9 @@ import org.koin.androidx.compose.koinViewModel
 // 页签滑动时长（私有常量，集中声明）
 private const val tabSlideMillis = 260       // 主页 ↔ 设置 内容区左右滑动时长
 
-// 主页页签容器：主页/设置双页签共用一条悬浮底栏，内容区左右滑动；
-// settingsSlot 由 app 壳注入设置页实现（feature 间零依赖）
 @Composable
 fun HomeScreen(
+    petsSlot: @Composable () -> Unit,
     viewModel: HomeViewModel = koinViewModel(),
     creationSlot: @Composable (Dp) -> Unit = {},
     settingsSlot: @Composable (bottomOverlayInset: Dp) -> Unit = { },
@@ -54,6 +53,7 @@ fun HomeScreen(
         selectedTab = selectedTab,
         onTabSelect = { selectedTab = it },
         onPlusClick = onPlusClick,
+        petsSlot = petsSlot,
         settingsSlot = settingsSlot,
         creationSlot = creationSlot,
     )
@@ -66,6 +66,7 @@ internal fun HomeFamilyContent(
     selectedTab: HomeTab,
     onTabSelect: (HomeTab) -> Unit,
     onPlusClick: () -> Unit,
+    petsSlot: @Composable () -> Unit,
     creationSlot: @Composable (Dp) -> Unit = {},
     settingsSlot: @Composable (bottomOverlayInset: Dp) -> Unit,
 ) {
@@ -81,6 +82,7 @@ internal fun HomeFamilyContent(
         ) { tab ->
             when (tab) {
                 HomeTab.Home -> HomeDashboard(state = uiState)
+                HomeTab.Pets -> petsSlot()
                 HomeTab.Creation -> creationSlot(bottomOverlayInset)
                 HomeTab.Settings -> settingsSlot(bottomOverlayInset)
             }
@@ -89,6 +91,7 @@ internal fun HomeFamilyContent(
         HomeBottomBar(
             selectedTab = selectedTab,
             onHomeClick = { onTabSelect(HomeTab.Home) },
+            onPetsClick = { onTabSelect(HomeTab.Pets) },
             onPlusClick = onPlusClick,
             onCreationClick = { onTabSelect(HomeTab.Creation) },
             onSettingsClick = { onTabSelect(HomeTab.Settings) },
@@ -114,6 +117,7 @@ private fun HomeFamilyContentPreview() {
         HomeFamilyContent(
             uiState = HomeUiState(isLoading = false, todayTokens = 1_284_300, totalTokens = 8_432_100),
             selectedTab = HomeTab.Home,
+            petsSlot = {},
             onTabSelect = {},
             onPlusClick = {},
             settingsSlot = { _ ->
