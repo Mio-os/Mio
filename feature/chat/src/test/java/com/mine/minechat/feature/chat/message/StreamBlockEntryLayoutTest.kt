@@ -56,6 +56,10 @@ class StreamBlockEntryLayoutTest {
     @Test fun plainSplitFrames() = replay("plain-split", Body, markdown = false, split = true)
     @Test fun documentAndBodyShareTheSameLayout() = replay("document-and-body", Body, markdown = true, document = true)
     @Test fun waitEndsWithoutBody() = replay("wait-only", "", markdown = true)
+    @Test fun multiScreenFirstMarkdownBlock() = replay("large-md", LargeBody, markdown = true)
+    @Test fun multiScreenFirstPlainBlock() = replay("large-plain", LargeBody, markdown = false, split = true)
+    @Test fun multiScreenAppendToMarkdown() = replay("append-md", Body, markdown = true, append = LargeBody)
+    @Test fun multiScreenAppendToPlainText() = replay("append-plain", Body, markdown = false, append = LargeBody)
 
     private fun replay(
         name: String,
@@ -63,6 +67,7 @@ class StreamBlockEntryLayoutTest {
         markdown: Boolean,
         split: Boolean = false,
         document: Boolean = false,
+        append: String = "",
     ) {
         val history = List(48) { index ->
             ChatMessage(
@@ -219,6 +224,39 @@ class StreamBlockEntryLayoutTest {
                 assertTrue("The document must not appear on its own", captured.none { it.documentVisible && it.lines == 0 })
             }
         }
+        if (append.isNotEmpty()) {
+            compose.mainClock.autoAdvance = false
+            try {
+                compose.runOnUiThread {
+                    draws.clear()
+                    layouts.clear()
+                    body += append
+                }
+                compose.waitUntil(8000) {
+                    compose.mainClock.advanceTimeByFrame()
+                    compose.waitForIdle()
+                    compose.runOnUiThread { sample().lines > after.lines + 100 }
+                }
+                repeat(80) {
+                    compose.mainClock.advanceTimeByFrame()
+                    compose.waitForIdle()
+                }
+                compose.runOnUiThread {
+                    val final = sample()
+                    val maxDraw = draws.mapNotNull { it.overhang }.maxOrNull()
+                    val maxLayout = layouts.mapNotNull { it.overhang }.maxOrNull()
+                    val maxInput = draws.mapNotNull { frame -> frame.tailBottom?.minus(frame.inputTop) }.maxOrNull()
+                    val maxStep = (listOf(after) + draws).mapNotNull { it.tailHeight }.zipWithNext { a, b -> b - a }.maxOrNull()
+                    println("APPEND|$name|draws=${draws.size}|maxDraw=$maxDraw|maxLayout=$maxLayout|maxInput=$maxInput|maxStep=$maxStep|final=$final")
+                    assertTrue("Append must grow by multiple viewports: $after -> $final",
+                        checkNotNull(final.tailHeight) - checkNotNull(after.tailHeight) > 2 * final.inputTop)
+                    assertTrue("Final bottom after append: $final", final.following && final.overhang == 0f)
+                    assertTrue("Tail crossed anchor before draw by $maxDraw px", maxDraw != null && maxDraw <= 1f)
+                }
+            } finally {
+                compose.mainClock.autoAdvance = true
+            }
+        }
     }
 
     private fun SemanticsNode.flatten(): Sequence<SemanticsNode> = sequence {
@@ -242,5 +280,6 @@ class StreamBlockEntryLayoutTest {
     private companion object {
         const val DocumentName = "fixture-document.pdf"
         val Body = "BODY_START " + "这是工具返回之后输出的第一批正文。".repeat(7)
+        val LargeBody = "BODY_START " + "流式压力测试检查长块交付后的底边。".repeat(300)
     }
 }

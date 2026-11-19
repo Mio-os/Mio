@@ -415,7 +415,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── message/MessageSelectionBoundaryTest.kt · JVM 验证原位起选、恢复读位的跨项选区、消息隔离及原生全选复制。
 │   │   │       ├── message/MessageTextSelectionTest.kt · 验证选中复制、软换行和 CRLF 分隔符。
 │   │   │       ├── message/BackgroundBubbleResumeTest.kt · 逐帧验证后台累积、持续收集、完成交接及恢复读位。
-│   │   │       ├── message/StreamBlockEntryLayoutTest.kt · 逐帧验证贴底时流程转正文、多块同时落位及等待指示独立退出。
+│   │   │       ├── message/StreamBlockEntryLayoutTest.kt · 逐帧验证等待退出、同批首现、多屏正文入场及续写的布局与绘制前底边。
 │   │   │       ├── message/FollowStateTest.kt · 覆盖真实末项判定、跟随滞回、展开高度阈值、连续展开和回底。
 │   │   │       ├── message/ReadWindowTest.kt · 验证首屏位置、多 part 读位拆行、批次接入与手势名额。
 │   │   │       ├── component/PreparedChatContentTest.kt · 验证已显示的实时长回复与完成产物原位交接。
@@ -2953,8 +2953,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │   └── 方案.md · 图片裁剪、文件卡片、附件选择与全屏操作方案。
 │   └── 语音服务/                   · 云端 TTS / ASR 接入（方案.md = 拍板 D1–D6：单一 feature:voice / 端点由用户自填、无预置厂商清单 / TTS 永不内置本地引擎 / ASR 预留本地模型作为同一页的第二种服务来源、不另开页 / 零隐式注入不进提示词管线 / 录音权限与前台服务后置到录音功能落地那版；§3 分 M1 骨架·M2 接口层·M3+ 播放录音；§4 真机验收清单；全局 #59）
 │   └── 网络传输层模块化/           · core:network 四层重构（方案.md = 四层职责 Transport/Codec/Capability/Persistence + 19 文件归属表 + 无中心网关的调用链 + L1/L2/L3 三级扩展模型〔硅基流动/MiniMax/火山 三次演练〕+ B1–B6 批次与验收 + §9 实施记录〔B1–B3 已落地：transport 三件 + 全量迁移 + 双写消除〕；明确排除 RetryPolicy / RequestContext / 全局 provider 层 / 统一响应体生命周期）
-│   ├── testcases/                   · 测试材料用例库（喂 :core:domain:derive 推算跑手；运行产物 out/ 不进树）
+│   ├── testcases/                   · 项目测试材料、提示词推算和专项复现入口
 │   │   ├── BrowserUse/ · 网页控件、表单和遮挡的验收用例
+│   │   ├── chat-scroll/ · 主聊天页手势、长内容跟随和历史思考展开的离线 Compose 复现清单与 Gradle 入口
 │   │   ├── pipeline/                · 提示词管线用例（*.case.json 清单 + 角色卡/世界书/正则材料 + README 格式说明）
 │   │   └── probes/                  · 人工取证探针归档（P1-5：7 个零断言/绝对路径探针移出 feature:chat test 源集，含 README 说明；复核时临时复制回源集）
 │   ├── demo/                        · UI 预览与请求体原型 HTML（一次性草稿，不逐一列举；think_bodyreq.html = 思考请求体原型，ThinkingConfig 等源注释指向它）

@@ -1,0 +1,11 @@
+gradle.beforeProject { project ->
+    if (project.path == ':feature:chat') {
+        project.plugins.withId('com.android.library') {
+            project.androidComponents.finalizeDsl { android ->
+                android.sourceSets.getByName('test').kotlin.srcDir(
+                    project.rootProject.file('design/testcases/chat-scroll')
+                )
+            }
+        }
+    }
+}
