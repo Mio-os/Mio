@@ -46,7 +46,7 @@ internal class FlowNodeExecutor(
     suspend fun info(task: FlowInfoTask, history: List<ChatMessage>, input: String, id: String): FlowInfoOutput {
         var result = FlowInfoOutput("")
         runner.generate(
-            identity = identity.copy(replyId = id, toolScopeId = id), assistant = assistant,
+            identity = identity.copy(replyId = id, toolScopeId = id, flowTaskId = id), assistant = assistant,
             sessionConfig = AgentConfigResolver.forFlowNode(config, task.presetId),
             history = context(history), userInput = listOf(ChatMessagePart.Text(input)),
             onFirstToken = {}, onRoundAwaiting = {}, onDelta = {},
@@ -77,7 +77,7 @@ internal class FlowNodeExecutor(
         executions.task(runId, row)
         try {
             runner.generate(
-                identity = identity.copy(replyId = if (isFinal) replyId else id), assistant = assistant,
+                identity = identity.copy(replyId = if (isFinal) replyId else id, flowTaskId = id), assistant = assistant,
                 sessionConfig = AgentConfigResolver.forFlowNode(config, node.presetId),
                 systemPromptOverride = routeHint.orEmpty(), history = prompt.history,
                 userInput = prompt.userInput,
@@ -86,7 +86,7 @@ internal class FlowNodeExecutor(
                 persist = { parts, mid, usage, lastUsage, stats, _, finishedAt ->
                     totals.put(id, usage, stats)
                     captured = parts
-                    row = row.copy(output = textOf(parts),
+                    row = row.copy(output = flowOutput(parts),
                         inputTokens = usage?.promptTokens ?: 0, outputTokens = usage?.completionTokens ?: 0, parts = parts)
                     if (isFinal) {
                         val (totalUsage, totalStats) = totals.snapshot()
@@ -153,3 +153,12 @@ internal class FlowMainListener(
 }
 
 private fun textOf(parts: List<ChatMessagePart>) = parts.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
+
+internal fun flowOutput(parts: List<ChatMessagePart>): String {
+    val text = textOf(parts)
+    val receipts = parts.filterIsInstance<ChatMessagePart.Tool>()
+        .filter { it.name in setOf("generate_video","get_video_task","generate_image_advanced","get_image_task") && !it.running }
+        .mapNotNull { part -> com.mine.minechat.core.domain.generation.videoReceiptId(part.content)
+            ?.takeUnless(text::contains)?.let { part.content } }
+    return (listOf(text).filter(String::isNotEmpty) + receipts.distinct()).joinToString("\n")
+}

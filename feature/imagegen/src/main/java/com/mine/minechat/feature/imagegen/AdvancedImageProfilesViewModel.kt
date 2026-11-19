@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.imagegen
 
+import java.util.UUID
+import com.mine.minechat.core.comfy.ComfyWorkflow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.AdvancedImageProfileRepository
@@ -18,8 +20,23 @@ class AdvancedImageProfilesViewModel(private val repository: AdvancedImageProfil
     val choosingTemplate = choosing.asStateFlow()
     fun openTemplates() { choosing.value = true }
     fun closeTemplates() { choosing.value = false }
-    fun selectTemplate(protocol: AdvancedImageProtocol, open: (AdvancedImageProtocol) -> Unit) {
-        if (choosing.compareAndSet(true, false)) open(protocol)
+    fun selectTemplate(protocol: AdvancedImageProtocol, open: (String) -> Unit) {
+        if (!choosing.compareAndSet(true, false)) return
+        perform {
+            val template = ImageProfileTemplate.forProtocol(protocol)
+            val comfy = protocol == AdvancedImageProtocol.COMFYUI
+            val profile = AdvancedImageProfile(
+                id = UUID.randomUUID().toString(),
+                name = template.initialName,
+                baseUrl = if (protocol == AdvancedImageProtocol.DASHSCOPE_QWEN_IMAGE) "" else template.addressExample,
+                wireId = if (comfy) "workflow" else "",
+                protocol = protocol,
+                workflow = if (comfy) ComfyWorkflow() else null,
+            )
+            repository.save(profile, "")
+            open(profile.id)
+            null
+        }
     }
     suspend fun access(id: String) = repository.access(id)
     private val operation = MutableStateFlow<String?>(null)
@@ -29,6 +46,10 @@ class AdvancedImageProfilesViewModel(private val repository: AdvancedImageProfil
 
     fun save(protocol: AdvancedImageProtocol, id: String, name: String, baseUrl: String, apiKey: String, wire: String, ratio: String, done: () -> Unit) = perform {
         repository.save(AdvancedImageProfile(id, name.trim(), baseUrl.trim().trimEnd('/'), wire.trim(), ratio, protocol), apiKey.trim())
+        done(); null
+    }
+    fun saveComfy(id: String, name: String, url: String, key: String, graph: com.mine.minechat.core.comfy.ComfyWorkflow, done: () -> Unit) = perform {
+        repository.save(AdvancedImageProfile(id, name.trim(), url.trim().trimEnd('/'), "workflow", protocol = AdvancedImageProtocol.COMFYUI, workflow = graph), key.trim())
         done(); null
     }
     fun delete(id: String, done: () -> Unit) = perform { repository.delete(id); done(); null }
@@ -49,9 +70,9 @@ class AdvancedImageProfilesViewModel(private val repository: AdvancedImageProfil
         operation.value = null
         viewModelScope.launch {
             try { operation.value = block() } catch (cancel: CancellationException) { throw cancel }
-            catch (failure: IllegalArgumentException) { operation.value = "请检查 API 地址、API Key、模型标识与宽高比" }
+            catch (failure: IllegalArgumentException) { operation.value = failure.message ?: "配置无效" }
             catch (failure: ImageConfigurationError) { operation.value = failure.message }
-            catch (failure: Exception) { operation.value = "操作失败，请检查本配置的地址、密钥和模型权限" }
+            catch (failure: Exception) { operation.value = "配置操作失败，请重试" }
             finally { working.value = false }
         }
     }

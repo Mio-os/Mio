@@ -5,6 +5,10 @@ import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.VoiceProfilesRepository
 import com.mine.minechat.core.model.TtsPlaybackMode
 import com.mine.minechat.core.model.VoiceProfile
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,13 +19,16 @@ import kotlinx.coroutines.sync.withLock
 import com.mine.minechat.core.domain.repository.GeminiVoice
 import com.mine.minechat.core.domain.repository.sameVoiceConnection
 
-// 单条语音配置详情页 VM：编辑即落库（无保存按钮），id 不存在时置 notFound 而不自动新建。
+// 单条语音配置详情页 VM：草稿显式保存，id 不存在时置 notFound 而不自动新建。
 class VoiceDetailViewModel(
     private val repo: VoiceProfilesRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(VoiceDetailUiState())
     val uiState: StateFlow<VoiceDetailUiState> = _uiState.asStateFlow()
+
+    private val messages = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val events = messages.asSharedFlow()
 
     private var loadedId: String = ""
     private var seeded = false
@@ -93,19 +100,34 @@ class VoiceDetailViewModel(
 
     // 分段上限不进 UI（固定用 VoiceProfile.DEFAULT_MAX_CHARS_PER_SEGMENT）：语音页只留「能用起来」的字段
 
-    // 改一份草稿并立即落库（取全表 → 换掉自己 → 存）。
     private fun edit(transform: (VoiceProfile) -> VoiceProfile) {
-        val current = _uiState.value.draft
-        if (current.id.isBlank()) return
-        val next = transform(current)
-        _uiState.value = _uiState.value.copy(draft = next)
+        _uiState.update { state -> state.copy(draft = transform(state.draft)) }
+    }
+
+    fun save() {
+        val state = _uiState.value
+        if (!state.loaded || state.notFound || !state.canSave) return
+        val draft = state.draft
+        _uiState.update { it.copy(saving = true) }
         viewModelScope.launch {
-            writes.withLock {
-                val all = repo.profiles.first()
-                repo.save(all.map { if (it.id == next.id) transform(it) else it })
+            try {
+                writes.withLock {
+                    val profiles = repo.profiles.first()
+                    if (profiles.none { it.id == draft.id }) {
+                        _uiState.update { it.copy(notFound = true) }
+                        return@launch
+                    }
+                    repo.save(profiles.map { if (it.id == draft.id) draft.copy(enabled = it.enabled) else it })
+                }
+                _uiState.update { it.copy(savedName = draft.name) }
+                messages.tryEmit("已保存")
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Exception) {
+                messages.tryEmit("保存失败，请重试")
+            } finally {
+                _uiState.update { it.copy(saving = false) }
             }
-            // 名称落库后才更新顶栏标题
-            _uiState.value = _uiState.value.copy(savedName = next.name)
         }
     }
 }

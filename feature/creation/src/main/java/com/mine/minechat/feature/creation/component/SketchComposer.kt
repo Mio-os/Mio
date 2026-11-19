@@ -71,15 +71,17 @@ internal fun SketchComposer(
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
             SourceSelectorPill(state = state, onClick = openSources)
-            EditorTextField(
-                label = null,
-                value = state.prompt,
-                onValueChange = editPrompt,
-                placeholder = stringResource(R.string.creation_example),
-                minLines = 3,
-                maxLines = 5,
-                colors = borderlessEditorColors(),
-            )
+            if (state.workflow?.parameters?.none { it.key == "prompt" && it.type == "string" } != true) {
+                EditorTextField(
+                    label = null,
+                    value = state.prompt,
+                    onValueChange = editPrompt,
+                    placeholder = stringResource(R.string.creation_example),
+                    minLines = 3,
+                    maxLines = 5,
+                    colors = borderlessEditorColors(),
+                )
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
             ComposerFooter(state = state, generate = generate)
         }

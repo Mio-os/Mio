@@ -95,11 +95,10 @@ private fun VoiceProfileList(
     }
 }
 
-// 卡片副标题：模型名 + 无密钥标注 + 启用中标注。
+// 卡片副标题：模型名、音色和启用状态。
 @Composable
 private fun profileSubtitle(profile: VoiceProfile): String = buildList {
-    add(profile.model)
-    if (profile.apiKey.isBlank()) add(stringResource(R.string.voice_no_api_key))
+    if (profile.model.isNotBlank()) add(profile.model)
     if (profile.voice.isNotBlank()) add(profile.voice)
     if (profile.enabled) add(stringResource(R.string.voice_in_use))
 }.joinToString(" · ")

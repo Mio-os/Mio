@@ -79,6 +79,9 @@ internal class MediaImageOwnership(
     }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
     suspend fun publish(image: ImageBytes, source: com.mine.minechat.core.model.generation.ImageCreationSource): CatalogImage = writes.withLock {
+        source.operationId?.let { operation ->
+            catalog.all().firstOrNull { it.creation?.operationId == operation }?.let { return@withLock it }
+        }
         lateinit var size: MediaImageSize
         val file = originals.store(image, limitForRelay = false) { stage ->
             size = originals.readSize(stage) ?: error("无法识别图片格式")

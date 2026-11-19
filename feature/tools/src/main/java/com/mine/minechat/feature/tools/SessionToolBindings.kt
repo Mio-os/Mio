@@ -36,9 +36,11 @@ fun SessionToolBindings(
     val environment by viewModel.workspaceEnvironment.collectAsStateWithLifecycle(PermissionEnvironment())
     val storage = environment.storage.takeIf { environment.workspaceId == shown.workenvId }
     val advanced = advancedProfileBinding(shown.advancedImageProfileId, viewModel::onAdvancedImageSelect)
+    val video = videoProfileBinding(shown.videoProfileId, viewModel::onVideoSelect)
     BindingSectionCard(BindingSection.Calls) {
         imageBindingItem(shown, imageModels, viewModel::onBindImageModelClick) { viewModel.onImageModelSelect("") }
         advanced()
+        video()
         callItems()
     }
     BindingSectionCard(BindingSection.Agent) {

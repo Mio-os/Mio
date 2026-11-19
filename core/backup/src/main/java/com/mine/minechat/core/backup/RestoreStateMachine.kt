@@ -144,7 +144,7 @@ class RestoreStateMachine(private val paths: BackupPaths) {
                 target = paths.database(name),
                 staged = File(stagingRoot, "db/$name"),
                 rollback = File(rollbackRoot, "db/$name"),
-                required = true,
+                required = name != BackupPaths.VIDEO_DB,
             )
             listOf("$name-wal", "$name-shm").forEach { sidecar ->
                 targets += Target(

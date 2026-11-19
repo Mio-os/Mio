@@ -8,6 +8,8 @@ import kotlinx.serialization.json.JsonObject
 interface Tool {
     val definition: ToolDefinition
 
+    suspend fun definitionFor(config: com.mine.minechat.core.model.SessionConfig?): ToolDefinition = definition
+
     suspend fun isAvailable(): Boolean = true
 
     // call = 本次调用的完整身份（会话/锚/唤醒源随实参下传）；工具体只认 call，不读协程环境。

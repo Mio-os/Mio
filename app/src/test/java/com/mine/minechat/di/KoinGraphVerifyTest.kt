@@ -34,6 +34,9 @@ class KoinGraphVerifyTest {
     fun `全模块图静态可解析——缺绑定与反射参数无定义在装机前拦截`() {
         runtimeGraph().verify(
             injections = injectedParameters(
+                // Android 的 ViewModel 创建上下文为创作库的两种草稿注入 SavedStateHandle。
+                definition<com.mine.minechat.feature.creation.CreationLibraryViewModel>(androidx.lifecycle.SavedStateHandle::class),
+                definition<com.mine.minechat.feature.creation.VideoCreationModel>(androidx.lifecycle.SavedStateHandle::class),
                 definition<SessionLocalToolsViewModel>(SessionConfigOwner::class),
                 definition<SettingsThemeCreateViewModel>(ThemeColorMode::class),
                 definition<SettingsThemeEditViewModel>(String::class),

@@ -30,6 +30,7 @@ object AgentConfigResolver {
         SessionConfig::workenvId.name,
         SessionConfig::imageModelId.name,
         SessionConfig::advancedImageProfileId.name,
+        SessionConfig::videoProfileId.name,
         SessionConfig::flowId.name,
         SessionConfig::workspaceBindingId.name,
     )
@@ -74,6 +75,7 @@ object AgentConfigResolver {
         SessionConfig::regexGroupIds.name,
         SessionConfig::imageModelId.name,
         SessionConfig::advancedImageProfileId.name,
+        SessionConfig::videoProfileId.name,
         SessionConfig::compressModelId.name,
         SessionConfig::flowId.name,
         SessionConfig::knowledgeBaseId.name,

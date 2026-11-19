@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.mine.minechat.core.designsystem.component.graphPortGestures
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -98,7 +99,8 @@ internal fun FlowCanvas(
             .fillMaxSize()
             // 画布视口自裁：内容不出屏（翻页器只裁视口不裁单页）
             .clipToBounds()
-            .flowPortGestures(
+            .graphPortGestures(
+                isOutput = { port: FlowPort -> port.output },
                 hitPort = { point, viewport ->
                     connection.touchPort(currentPorts, currentGraph, toCanvasDp(point, viewport), scale)
                 },

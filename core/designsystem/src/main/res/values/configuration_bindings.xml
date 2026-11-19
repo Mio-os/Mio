@@ -23,4 +23,6 @@
     <string name="binding_workspace_description">为 Agent 提供可访问的文件和工作目录</string>
     <string name="binding_advanced_image">高级图片配置</string>
     <string name="binding_advanced_image_description">仅用于高级生图工具，与简单生图模型独立</string>
+    <string name="binding_video">视频生成配置</string>
+    <string name="binding_video_description">用于视频生成工具</string>
 </resources>

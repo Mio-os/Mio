@@ -74,8 +74,14 @@ class PrivateImageProfilesTest {
         suspend fun assertUnconfigured() { assertTrue(runCatching { service.generate("old", "cat", null) {} }.exceptionOrNull() is ImageConfigurationError) }
         assertUnconfigured()
         val configured = old.copy(baseUrl = "https://private.test")
-        assertTrue(runCatching { profiles.save(old, "key") }.isFailure)
-        for (badKey in listOf("", "  ", "line\nbreak")) assertTrue(runCatching { profiles.save(configured, badKey) }.isFailure)
+        profiles.save(old, "key")
+        assertUnconfigured()
+        profiles.save(configured.copy(wireId = ""), "key")
+        assertUnconfigured()
+        profiles.save(configured, "")
+        assertFalse(store.read("old")!!.contains("sealedKey"))
+        assertUnconfigured()
+        for (badKey in listOf("  ", "line\nbreak")) assertTrue(runCatching { profiles.save(configured, badKey) }.isFailure)
         profiles.save(configured, "own-secret"); assertFalse(store.read("old")!!.contains("providerId"))
         val record = store.read("old"); val failing = AdvancedImageProfiles(store, ImageProfileKeys({ null }, { error("vault unavailable") }))
         assertTrue(runCatching { failing.save(configured, "new-secret") }.isFailure); assertEquals(record, store.read("old"))
@@ -94,7 +100,7 @@ class PrivateImageProfilesTest {
             assertEquals(profile, profiles.access(profile.id)!!.profile)
             assertEquals("key-${protocol.name}", profiles.access(profile.id)!!.apiKey)
         }
-        assertEquals(4, profiles.profiles.first().size)
+        assertEquals(AdvancedImageProtocol.entries.size, profiles.profiles.first().size)
         store.write("unknown", """{"id":"unknown","name":"x","wireId":"m","protocol":"UNKNOWN"}""")
         assertTrue(runCatching { profiles.access("unknown") }.isFailure)
     }

@@ -95,7 +95,18 @@ val repositoryModule = module {
     single<StorageStatsRepository> { StorageStatsRepositoryImpl(get(), get(), get()) }
     single<UsageStatsRepository> { UsageStatsRepositoryImpl(get()) }
     single<McpServerRepository> { McpServerRepositoryImpl(get()) }
-    single<com.mine.minechat.core.domain.repository.AdvancedImageProfileRepository> { com.mine.minechat.core.repository.generation.AdvancedImageProfiles(get()) }
+    single<com.mine.minechat.core.domain.repository.AdvancedImageProfileRepository> { com.mine.minechat.core.repository.generation.AdvancedImageProfiles(get(), graphs =
+        com.mine.minechat.core.repository.generation.ComfyWorkflowStore(androidContext().filesDir.resolve("comfy-workflows/image"))) }
+    single<com.mine.minechat.core.domain.generation.ComfyImageJobs> {
+        com.mine.minechat.core.repository.generation.ComfyImageJobsImpl(androidContext().filesDir.resolve("comfy-image-jobs"),get(),get(),get())
+    }
+    single { com.mine.minechat.core.repository.generation.VideoWorkFiles(androidContext().filesDir.resolve("videos"),
+        androidContext().cacheDir.resolve("video-covers")) }
+    single { com.mine.minechat.core.repository.generation.VideoTasks(get(), get(), get(), get(), graphs =
+        com.mine.minechat.core.repository.generation.ComfyWorkflowStore(androidContext().filesDir.resolve("comfy-workflows/video"))) }
+    single<com.mine.minechat.core.domain.generation.VideoGenerationService> { get<com.mine.minechat.core.repository.generation.VideoTasks>() }
+    single<com.mine.minechat.core.domain.repository.VideoProfileRepository> { com.mine.minechat.core.repository.generation.VideoProfiles(get(), graphs =
+        com.mine.minechat.core.repository.generation.ComfyWorkflowStore(androidContext().filesDir.resolve("comfy-workflows/video"))) }
     single<ToolDescriptionRepository> { ToolDescriptionRepositoryImpl(get()) }
     single<WebSearchSettingsRepository> { WebSearchSettingsRepositoryImpl(get()) }
     single<ToolSettingsRepository> { ToolSettingsRepositoryImpl(get()) }

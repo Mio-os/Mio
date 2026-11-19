@@ -26,9 +26,9 @@ class AdvancedImageProfilesViewModelTest {
     }
 
     @Test fun orderedChoicesCoverEveryProtocolExactlyOnce() {
-        assertEquals(listOf("OPENAI_IMAGES", "GEMINI", "ARK_SEEDREAM", "DASHSCOPE_QWEN_IMAGE"), ImageProfileTemplate.entries.map { it.protocol.name })
+        assertEquals(listOf("OPENAI_IMAGES", "GEMINI", "ARK_SEEDREAM", "DASHSCOPE_QWEN_IMAGE", "COMFYUI"), ImageProfileTemplate.entries.map { it.protocol.name })
         for (protocol in AdvancedImageProtocol.entries) {
-            val template = ImageProfileTemplate.forProtocol(protocol); assertTrue(template.addressExample.startsWith("https://"))
+            val template = ImageProfileTemplate.forProtocol(protocol); assertTrue(if (protocol == AdvancedImageProtocol.COMFYUI) template.addressExample.isEmpty() else template.addressExample.startsWith("https://"))
             assertTrue("1:1" in protocol.formats); assertNotEquals("", template.hint)
         }
     }
@@ -39,6 +39,7 @@ class AdvancedImageProfilesViewModelTest {
                 AdvancedImageProtocol.OPENAI_IMAGES to "/v1/images/generations",
                 AdvancedImageProtocol.GEMINI to "/v1beta/models/{model}:generateContent",
                 AdvancedImageProtocol.ARK_SEEDREAM to "/api/v3/images/generations",
+                AdvancedImageProtocol.COMFYUI to "/prompt",
                 AdvancedImageProtocol.DASHSCOPE_QWEN_IMAGE to "/api/v1/services/aigc/multimodal-generation/generation",
             ),
             ImageProfileTemplate.entries.associate { it.protocol to it.requestPath },
@@ -57,10 +58,33 @@ class AdvancedImageProfilesViewModelTest {
             try {
                 vm.openTemplates(); assertTrue(vm.choosingTemplate.value); vm.closeTemplates()
                 vm.selectTemplate(protocol) { error("dismissed sheet") }; assertNull(vm.access("a"))
-                var selected: ImageProfileCreateRoute? = null
-                vm.openTemplates(); vm.selectTemplate(protocol) { selected = ImageProfileCreateRoute(it) }
+                var selected: String? = null
+                vm.openTemplates()
+                vm.selectTemplate(protocol) { id ->
+                    assertEquals(id, records.profiles.value.single().id)
+                    selected = id
+                }
                 vm.selectTemplate(protocol) { error("duplicate navigation") }
-                assertEquals(protocol, selected?.protocol); assertFalse(vm.choosingTemplate.value); assertTrue(records.profiles.value.isEmpty())
+                runCurrent()
+                val created = requireNotNull(vm.access(requireNotNull(selected)))
+                assertEquals(protocol, created.profile.protocol)
+                assertEquals("", created.apiKey)
+                if (protocol == AdvancedImageProtocol.OPENAI_IMAGES) assertEquals("OpenAI", created.profile.name)
+                assertFalse(vm.choosingTemplate.value)
+                vm.delete(created.profile.id) {}
+                runCurrent()
+                if (protocol == AdvancedImageProtocol.COMFYUI) {
+                    val graph = com.mine.minechat.core.comfy.WorkflowImport.read("""{"i":{"class_type":"SaveImage","inputs":{}}}""")
+                    vm.saveComfy("comfy","同名","http://image.lan:8188/","image-key",graph) {}
+                    runCurrent()
+                    val comfy = requireNotNull(vm.access("comfy"))
+                    assertEquals(protocol,comfy.profile.protocol)
+                    assertEquals(graph,comfy.profile.workflow)
+                    assertEquals("http://image.lan:8188",comfy.profile.baseUrl)
+                    assertEquals("image-key",comfy.apiKey)
+                    vm.delete("comfy") {}
+                    runCurrent()
+                }
                 var saves = 0
                 for (id in listOf("a", "b")) {
                     vm.save(protocol, id, "same", "https://image.test/", "key-$id", "same", "1:1") { saves++ }; runCurrent()

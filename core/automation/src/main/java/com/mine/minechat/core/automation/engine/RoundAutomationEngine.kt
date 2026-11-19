@@ -225,7 +225,7 @@ internal class RoundAutomationEngine(
         history: List<ChatMessage>, input: List<ChatMessagePart>,
     ): RoundAutomationResult {
         suspend fun offers() = declarations.resolve(identity, config.localTools, model, provider,
-            excludedGroups = setOf(SCHEDULE_TOOL_ID))
+            excludedGroups = setOf(SCHEDULE_TOOL_ID), config = config)
 
         fun dispatchable(definitions: List<com.mine.minechat.core.model.ToolDefinition>): List<Tool> {
             val scope = identity.copy(offeredToolNames = definitions.mapTo(hashSetOf()) { it.name })

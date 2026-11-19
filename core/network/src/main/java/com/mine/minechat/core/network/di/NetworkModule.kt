@@ -30,6 +30,19 @@ import org.koin.dsl.module
 
 // core:network 的 Koin 装配：流式补全 / 模型目录 / 嵌入排序 / 生图 / 语音双向 / 网络抓包
 val networkModule = module {
+    single {
+        val media = getKoin()
+        com.mine.minechat.core.network.comfy.ComfyClient(get()) { reference ->
+            media.get<com.mine.minechat.core.domain.repository.MediaRepository>().saveLocal(reference)
+        }
+    }
+    single<com.mine.minechat.core.domain.generation.ComfyProfileTest> {
+        com.mine.minechat.core.network.comfy.ComfyProfileVerifier(get(),get<android.content.Context>().cacheDir)
+    }
+    single<com.mine.minechat.core.domain.generation.ComfyDefinitions> {
+        com.mine.minechat.core.domain.generation.ComfyDefinitions(get<com.mine.minechat.core.network.comfy.ComfyClient>()::definitions)
+    }
+    single<com.mine.minechat.core.domain.generation.VideoGateway> { com.mine.minechat.core.network.videogen.VideoNetworkGateway(get(), get()) }
     single { NetworkLogStore() }
     single<NetworkLogRepository> { get<NetworkLogStore>() }
     // 「记录 HTTP 响应体」的同步闸：app 启动时订阅偏好流写入，拦截器同步读

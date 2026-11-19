@@ -57,6 +57,27 @@ class VoiceViewModelTest {
     )
 
     @Test
+    fun `两种语音配置都在保存后才更新名称与密钥`() = runTest(dispatcher) {
+        val originals = VoiceKind.entries.map { profile(it.name, it).copy(baseUrl = "https://voice.test", path = "/voice", apiKey = "key-${it.name}") }
+        for (original in originals) {
+            val repo = FakeRepo(originals)
+            val detail = VoiceDetailViewModel(repo)
+            detail.load(original.id)
+            advanceUntilIdle()
+            detail.onNameChange("新名称")
+            detail.onApiKeyChange("")
+            advanceUntilIdle()
+            assertEquals(original.name, detail.uiState.value.savedName)
+            assertEquals(originals, repo.state.value)
+            detail.save()
+            advanceUntilIdle()
+            assertEquals("新名称", detail.uiState.value.savedName)
+            assertEquals(original.copy(name = "新名称", apiKey = ""), repo.state.value.single { it.id == original.id })
+            assertEquals(originals.filter { it.id != original.id }, repo.state.value.filter { it.id != original.id })
+        }
+    }
+
+    @Test
     fun `启用一条会停用同方向其他条，异方向不受影响`() = runTest(dispatcher) {
         val repo = FakeRepo(
             listOf(

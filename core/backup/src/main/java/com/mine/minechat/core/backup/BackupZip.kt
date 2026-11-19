@@ -67,6 +67,7 @@ object BackupZip {
         name.startsWith("files/upload/") -> "files/upload"
         name.startsWith("files/avatars/") -> "files/avatars"
         name.startsWith("files/backgrounds/") -> "files/backgrounds"
+        name.startsWith("files/videos/works/") -> "files/videos/works"
         name.startsWith("files/fonts/") -> "files/fonts"
         else -> null
     }

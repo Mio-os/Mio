@@ -337,4 +337,6 @@
     <string name="settings_media_r2_secret">Secret Access Key</string>
     <string name="settings_media_r2_connect">连接并使用 R2</string>
     <string name="settings_media_r2_active">当前云端存储：R2 · %1$s</string>
+    <string name="provider_tab_video">视频生成</string>
+    <string name="provider_add_video">添加视频配置</string>
 </resources>

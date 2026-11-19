@@ -19,6 +19,7 @@ class SnapshotTaker(
     private val mainDb: MineChatDatabase,
     private val memoryDb: MemoryDatabase,
     private val knowledgeDb: KnowledgeDatabase,
+    private val videoDb: com.mine.minechat.core.database.db.VideoDatabase,
 ) {
 
     data class Result(
@@ -40,6 +41,7 @@ class SnapshotTaker(
         val dbResults = listOf(
             DbSnapshot.snapshot(mainDb.openHelper.writableDatabase, BackupPaths.MAIN_DB, dbDir),
             DbSnapshot.snapshot(memoryDb.openHelper.writableDatabase, BackupPaths.MEMORY_DB, dbDir),
+            DbSnapshot.snapshot(videoDb.openHelper.writableDatabase, BackupPaths.VIDEO_DB, dbDir),
             DbSnapshot.snapshot(knowledgeDb.openHelper.writableDatabase, BackupPaths.KNOWLEDGE_DB, dbDir),
         )
         onProgress(DataBackupProgress.Snapshot("db", dbResults.sumOf { it.info.bytes }, 0))

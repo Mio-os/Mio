@@ -24,6 +24,7 @@ internal data class AutomationBindingGroups(
 internal data class AutomationBindingResources(
     val knowledge: List<KnowledgeBase> = emptyList(),
     val advancedProfiles: List<com.mine.minechat.core.model.generation.AdvancedImageProfile> = emptyList(),
+    val videoProfiles: List<com.mine.minechat.core.model.generation.VideoProfile> = emptyList(),
     val images: List<ModelInfo> = emptyList(),
     val workspaces: List<WorkEnv> = emptyList(),
     val compressModels: List<ModelInfo> = emptyList(),

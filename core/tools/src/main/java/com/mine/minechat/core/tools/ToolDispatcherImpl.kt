@@ -53,6 +53,10 @@ class ToolDispatcherImpl(
             toolScopeId = identity.toolScopeId,
             context = identity.context,
             callId = callId,
+            toolRound = identity.toolRound,
+            flowTaskId = identity.flowTaskId,
+            comfyOffer = identity.comfyOffers[name],
+            userMessageId = identity.userMessageId,
             workspace = identity.workspace,
             workspaceConfig = identity.workspaceConfig,
         )

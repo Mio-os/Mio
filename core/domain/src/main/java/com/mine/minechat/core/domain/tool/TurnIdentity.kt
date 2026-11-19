@@ -19,6 +19,9 @@ data class TurnIdentity(
     val workspaceConfig: com.mine.minechat.core.model.SessionConfig? = null,
 
     val userMessageId: String? = null,
+    val toolRound: Int? = null,
+    val flowTaskId: String? = null,
+    val comfyOffers: Map<String,com.mine.minechat.core.comfy.ComfyOffer> = emptyMap(),
 ) {
     val runtimeConfig get() = context.overrideConfig
 }

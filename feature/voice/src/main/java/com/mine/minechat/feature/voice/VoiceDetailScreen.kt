@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
 import com.mine.minechat.core.model.VoiceProfile
 import com.mine.minechat.feature.voice.component.VoiceDetailContent
 import org.koin.androidx.compose.koinViewModel
@@ -19,14 +20,17 @@ fun VoiceDetailScreen(
     viewModel: VoiceDetailViewModel = koinViewModel(),
 ) {
     // 首帧兜底（先于 collect）：快照组合期一次种进 VM
-    remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
+    remember(viewModel, fallback) { fallback?.takeIf { it.id == profileId }?.let(viewModel::seed); true }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
+    val snackbar = rememberAppSnackbarState()
+    LaunchedEffect(viewModel) { viewModel.events.collect { snackbar.show(it) } }
     LaunchedEffect(profileId) { viewModel.load(profileId) }
 
     VoiceDetailContent(
         state = state,
         onBack = onBack,
+        onSave = viewModel::save,
         onNameChange = viewModel::onNameChange,
         onModelChange = viewModel::onModelChange,
         onVoiceChange = viewModel::onVoiceChange,
