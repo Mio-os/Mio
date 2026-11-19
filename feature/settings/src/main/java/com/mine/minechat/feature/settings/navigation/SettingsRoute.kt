@@ -33,7 +33,11 @@ data object PreferenceGeneralRoute : NavKey
 @Serializable
 data object PreferenceDebugRoute : NavKey
 
-// 主题配置
+/** A2UI 试点（a2ui-spike 分支）：功能调试下的协议渲染隔离演示页 */
+@Serializable
+data object A2uiSpikeRoute : NavKey
+
+/** 主题配置 */
 @Serializable
 data object SettingsThemeConfigRoute : NavKey
 

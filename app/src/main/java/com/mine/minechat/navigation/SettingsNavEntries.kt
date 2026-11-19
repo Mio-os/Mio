@@ -49,6 +49,8 @@ import com.mine.minechat.feature.provider.navigation.ProviderRoute
 import com.mine.minechat.feature.regex.navigation.RegexGroupRoute
 import com.mine.minechat.feature.regex.navigation.RegexRoute
 import com.mine.minechat.feature.settings.SettingsScreen
+import com.mine.minechat.feature.settings.A2uiSpikeScreen
+import com.mine.minechat.feature.settings.navigation.A2uiSpikeRoute
 import com.mine.minechat.feature.settings.navigation.SettingsPreferencesRoute
 import com.mine.minechat.feature.skill.navigation.SkillRoute
 import com.mine.minechat.feature.tools.navigation.ToolsHubRoute
@@ -217,6 +219,9 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
     }
     preferenceEntries(backStack) // 偏好域（外观/聊天/布局/通用/调试 + 主题/字体配置与新建，见 SettingsPreferenceNavEntries.kt）
     providerEntries(backStack, slots) // 提供商三页（列表/详情/模型编辑，见 ProviderNavEntries.kt，守 300 硬门）
+    entry<A2uiSpikeRoute> {
+        A2uiSpikeScreen(onBack = { backStack.removeLastOrNull() })
+    }
 }
 
 // 设置主页内容注入点：feature/settings 与 feature/home 禁止互依赖，接线必须落 app 壳。
@@ -246,5 +251,6 @@ internal fun HomeSettingsSlot(
         onAutomationClick = { pushSubPage(AutomationRoute()) },
         onNetcaptureClick = { pushSubPage(NetworkCaptureRoute) },
         onLogcatClick = { pushSubPage(LogcatRoute) },
+        onA2uiSpikeClick = { pushSubPage(A2uiSpikeRoute) },
     )
 }

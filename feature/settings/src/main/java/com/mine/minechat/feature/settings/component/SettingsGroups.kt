@@ -133,11 +133,12 @@ internal fun SettingsDataGroup(
     }
 }
 
-// 功能调试气泡：网络请求抓包 + LogCat 系统日志
+/** 功能调试气泡：网络请求抓包 + LogCat 系统日志 + A2UI 试点（协议渲染隔离 demo，a2ui-spike 分支）。 */
 @Composable
 internal fun SettingsDebugGroup(
     onNetcaptureClick: () -> Unit,
     onLogcatClick: () -> Unit,
+    onA2uiSpikeClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     CardGroup(modifier = modifier, title = { Text(stringResource(R.string.settings_section_debug)) }) {
@@ -152,6 +153,12 @@ internal fun SettingsDebugGroup(
             icon = AppIcons.Settings_Logcat,
             headlineRes = R.string.settings_logcat,
             supportingRes = R.string.settings_logcat_desc,
+        )
+        settingsEntryItem(
+            onClick = onA2uiSpikeClick,
+            icon = AppIcons.Settings_A2ui,
+            headlineRes = R.string.settings_a2ui_spike,
+            supportingRes = R.string.settings_a2ui_spike_desc,
         )
     }
 }
@@ -203,6 +210,6 @@ private fun SettingsDataGroupPreview() {
 @Composable
 private fun SettingsDebugGroupPreview() {
     MineChatTheme {
-        SettingsDebugGroup(onNetcaptureClick = {}, onLogcatClick = {})
+        SettingsDebugGroup(onNetcaptureClick = {}, onLogcatClick = {}, onA2uiSpikeClick = {})
     }
 }
