@@ -26,6 +26,8 @@ import com.mine.minechat.core.comfyeditor.ComfyArguments
 import com.mine.minechat.core.designsystem.component.EmptyStateHint
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.domain.generation.ComfyImageJobs
+import com.mine.minechat.core.domain.generation.ImageJob
 import com.mine.minechat.core.domain.generation.VideoPhase
 import com.mine.minechat.core.domain.generation.VideoTask
 import com.mine.minechat.core.domain.repository.MediaImageEntry
@@ -46,6 +48,8 @@ private val emptyWorksPaddingV = 36.dp
 fun CreationLibraryScreen(inset: Dp, open: (String) -> Unit, vm: CreationLibraryViewModel = koinViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val media = koinInject<MediaRepository>()
+    val imageJobs = koinInject<ComfyImageJobs>()
+    val rawImageJobs by imageJobs.jobs.collectAsStateWithLifecycle(emptyList())
     val videos = koinViewModel<VideoCreationModel>()
     val tasks by videos.service.tasks.collectAsStateWithLifecycle(emptyList())
     CreationLibraryContent(
@@ -54,9 +58,10 @@ fun CreationLibraryScreen(inset: Dp, open: (String) -> Unit, vm: CreationLibrary
         editPrompt = vm::editPrompt,
         selectSource = vm::selectSource,
         generate = vm::generate,
+        imageJobs = rawImageJobs,
         videos = tasks,
         editField = vm::editField,
-        imageTasks = { ComfyImageTaskList() },
+        imageTaskItem = { ComfyImageTaskCard(it, imageJobs) },
         videoEditor = { VideoComposer(videos) },
         videoTaskItem = { VideoTaskCard(it, videos.service) },
         videoWorkItem = { VideoWorkCard(it, videos.service) },
@@ -74,9 +79,10 @@ private fun CreationLibraryContent(
     editPrompt: (String) -> Unit,
     selectSource: (CreationSourceRef) -> Unit,
     generate: () -> Unit,
+    imageJobs: List<ImageJob> = emptyList(),
     videos: List<VideoTask> = emptyList(),
     editField: (String, String) -> Unit = { _, _ -> },
-    imageTasks: @Composable () -> Unit = {},
+    imageTaskItem: @Composable (ImageJob) -> Unit = {},
     videoEditor: @Composable () -> Unit = {},
     videoTaskItem: @Composable (VideoTask) -> Unit = {},
     videoWorkItem: @Composable (VideoTask) -> Unit = {},
@@ -84,6 +90,9 @@ private fun CreationLibraryContent(
 ) {
     var video by rememberSaveable { mutableStateOf(false) }
     var showSources by remember { mutableStateOf(false) }
+    val activeImages = remember(imageJobs) {
+        imageJobs.filter { it.owner == "library" && it.state != "已保存" }
+    }
     val activeVideos = remember(videos) {
         videos.filter { it.phase != VideoPhase.DONE && it.phase != VideoPhase.DELETING && it.phase != VideoPhase.DELETED }
     }
@@ -122,7 +131,9 @@ private fun CreationLibraryContent(
             }
         }
         if (!video) {
-            item(span = StaggeredGridItemSpan.FullLine) { imageTasks() }
+            items(activeImages, key = { "imgTask:${it.id}" }, span = { StaggeredGridItemSpan.FullLine }) {
+                imageTaskItem(it)
+            }
         } else {
             items(activeVideos, key = { "task:${it.id}" }, span = { StaggeredGridItemSpan.FullLine }) {
                 videoTaskItem(it)

@@ -40,6 +40,10 @@
 - 在 `design/testcases/chat-ime/` 用项目的聊天输入栏、侧栏组件和 Android 16 系统策略重放同一 Activity 停止、恢复。保留编辑焦点时，立即返回和等待 107 秒的结果一致，只有带前向导航标记才请求自动弹出键盘。开屉后清焦点的对照返回隐藏。
 - 三个专项 Compose 测试通过。复现说明记录同机约 107 秒的 IME 事件及其取证边界，FILETREE 登记重跑入口。本次只新增诊断材料。
 
+## 2026-11-20 · 修复创作库切换「图片 / 视频」时「最近作品」间距跳动 12dp
+- [CreationLibraryScreen.kt](file:///d:/Mine/MineChat/feature/creation/src/main/java/com/mine/minechat/feature/creation/CreationLibraryScreen.kt) & [ComfyImageTaskList.kt](file:///d:/Mine/MineChat/feature/creation/src/main/java/com/mine/minechat/feature/creation/ComfyImageTaskList.kt)：将图片进行中任务由无条件占位的 `item { imageTasks() }` 改为与视频完全对称的 `items(activeImages)`（拆为单卡 `ComfyImageTaskCard`），无活跃任务时占 0 槽位，消除图片/视频切换时多出的一份 `verticalItemSpacing (12dp)` 跳动。
+- **验证**：`:feature:creation:compileDebugKotlin`、`:feature:creation:testDebugUnitTest`、`lineGate`、`popoverGate`、`agentBoundaryGate` 全绿（89 tasks，未出包）。
+
 ## 2026-11-20 · 修复键盘弹出时底部胶囊附件菜单落到下方的问题
 - **`MorphPopup` 视口扣除键盘高度 + 支持 `preferAbove`**（`MorphPopupMath.kt`、`MorphPopup.kt`、`MorphPopupMathTest.kt`）：`MorphOverlayStage` 计算目标位置时自动扣除 `WindowInsets.ime` 底部高度，避免任何同窗弹窗掉进软键盘区；新增 `preferAbove: Boolean = false` 支持底部锚点优先向上展开，并补充对应单测。
 - **底部胶囊附件菜单**（`AttachMenuPopup.kt`）：传入 `preferAbove = true`，确保无论软键盘收起还是弹出均稳定在胶囊上方展开。
