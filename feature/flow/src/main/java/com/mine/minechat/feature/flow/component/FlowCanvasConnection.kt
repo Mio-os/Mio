@@ -1,16 +1,10 @@
 package com.mine.minechat.feature.flow.component
 
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.unit.IntSize
 import com.mine.minechat.core.model.FlowGraph
 import com.mine.minechat.feature.flow.canConnectPorts
 
@@ -74,46 +68,4 @@ internal class FlowCanvasConnection {
 private fun Sequence<FlowPort>.nearestWithin(position: Offset, radius: Float): FlowPort? {
     val nearest = minByOrNull { (it.center - position).getDistanceSquared() } ?: return null
     return nearest.takeIf { (it.center - position).getDistanceSquared() <= radius * radius }
-}
-
-internal fun Modifier.flowPortGestures(
-    hitPort: (Offset, IntSize) -> FlowPort?,
-    onTap: (FlowPort) -> Unit,
-    onDrag: (FlowPort, Offset, IntSize) -> Unit,
-    onRelease: () -> Unit,
-    onCancel: () -> Unit,
-): Modifier = pointerInput(Unit) {
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        if (down.isConsumed) return@awaitEachGesture
-        val port = hitPort(down.position, size) ?: return@awaitEachGesture
-        down.consume()
-        var dragged = false
-        try {
-            while (true) {
-                val event = awaitPointerEvent(PointerEventPass.Initial)
-                if (event.changes.any { it.id != down.id && it.pressed }) break
-                val pointer = event.changes.firstOrNull { it.id == down.id } ?: break
-                if (pointer.isConsumed) break
-                pointer.consume()
-                val overSlop = (pointer.position - down.position).getDistance() >= viewConfiguration.touchSlop
-                if (!pointer.pressed) {
-                    if (dragged) {
-                        onDrag(port, pointer.position, size)
-                        onRelease()
-                        dragged = false
-                    } else if (!overSlop) {
-                        onTap(port)
-                    }
-                    break
-                }
-                if (port.output && (dragged || overSlop)) {
-                    dragged = true
-                    onDrag(port, pointer.position, size)
-                }
-            }
-        } finally {
-            if (dragged) onCancel()
-        }
-    }
 }

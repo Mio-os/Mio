@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.videogen
 
+import com.mine.minechat.core.comfyeditor.ComfyProfileEditorScreen
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -42,8 +43,16 @@ fun VideoProfileEditScreen(route: VideoEditorRoute, onBack: () -> Unit, vm: Vide
     val busy by vm.busy.collectAsStateWithLifecycle()
     val selectedProtocol = (route as? VideoProfileCreateRoute)?.protocol ?: entry?.getOrNull()?.profile?.protocol
     val title = if (selectedProtocol == VideoProtocol.HAPPYHORSE) VideoProfileTemplate.ALIYUN.title else "视频配置"
+    val access = entry?.getOrNull()
+    if (((route as? VideoProfileCreateRoute)?.protocol ?: access?.profile?.protocol) == VideoProtocol.COMFYUI) {
+        key(route) {
+            ComfyProfileEditorScreen(id, access?.profile?.name, access?.profile?.baseUrl, access?.apiKey,
+                access?.profile?.workflow, true, busy, onBack, status, { key,name,url,secret,graph -> vm.saveComfy(key,name,url,secret,graph,onBack) },
+                { vm.delete(it,onBack) })
+        }
+        return
+    }
     SettingsPage(title = title, onBack = onBack) {
-        val access = entry?.getOrNull()
         when {
             entry == null -> Text("正在读取配置…")
             entry?.isFailure == true -> Text("无法读取视频配置，请返回后重试")
@@ -53,11 +62,7 @@ fun VideoProfileEditScreen(route: VideoEditorRoute, onBack: () -> Unit, vm: Vide
                     is VideoProfileCreateRoute -> route.protocol
                     is VideoProfileEditRoute -> requireNotNull(access).profile.protocol
                 }
-                if (protocol == VideoProtocol.COMFYUI) {
-                    com.mine.minechat.core.comfyeditor.ComfyProfileForm(id, access?.profile?.name, access?.profile?.baseUrl, access?.apiKey,
-                        access?.profile?.workflow, true, busy, { key,name,url,secret,graph -> vm.saveComfy(key,name,url,secret,graph,onBack) },
-                        { vm.delete(it,onBack) })
-                } else ProfileForm(VideoProfileTemplate.forProtocol(protocol), access, busy, save = { form ->
+                ProfileForm(VideoProfileTemplate.forProtocol(protocol), access, busy, save = { form ->
                     vm.save(protocol, form, onBack)
                 }, delete = { vm.delete(it, onBack) })
             }

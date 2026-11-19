@@ -3,8 +3,10 @@ package com.mine.minechat.core.comfy
 import kotlinx.serialization.json.*
 
 object WorkflowImport {
-    fun read(source: String, definitions: JsonObject = JsonObject(emptyMap())): ComfyWorkflow {
-        val root = Json.parseToJsonElement(source).jsonObject
+    fun read(source: String, definitions: JsonObject = JsonObject(emptyMap())) =
+        read(Json.parseToJsonElement(source).jsonObject, definitions)
+
+    fun read(root: JsonObject, definitions: JsonObject): ComfyWorkflow {
         if ("positions" in root && root["nodes"] is JsonObject) return Json.decodeFromJsonElement(root)
         if (root["nodes"] is JsonArray) return canvas(root, definitions)
         val api = (root["prompt"] as? JsonObject) ?: root

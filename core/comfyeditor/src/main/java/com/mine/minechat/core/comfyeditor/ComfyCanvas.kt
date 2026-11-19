@@ -1,93 +1,177 @@
 package com.mine.minechat.core.comfyeditor
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
+import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.*
 import com.mine.minechat.core.comfy.*
+import com.mine.minechat.core.designsystem.component.graphPortGestures
+import com.mine.minechat.core.designsystem.theme.Dimens
 import kotlinx.serialization.json.*
+import kotlin.math.*
 
 @Composable
-internal fun ComfyCanvas(doc: ComfyWorkflow, selected: String?, select: (String?) -> Unit, move: (String,NodePoint) -> Unit) {
-    var pan by remember(doc.original, doc.nodes.keys.firstOrNull()) { mutableStateOf(Offset(
-        20f - (doc.positions.values.minOfOrNull { it.x } ?: 0f)*0.75f,
-        20f - (doc.positions.values.minOfOrNull { it.y } ?: 0f)*0.75f)) }
-    var scale by remember { mutableFloatStateOf(0.75f) }
-    val current by rememberUpdatedState(doc)
-    val onMove by rememberUpdatedState(move)
-    val colors = MaterialTheme.colorScheme
-    val paint = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 16f } }
-    val sizes = remember(doc.original) {
-        (doc.original?.get("nodes") as? JsonArray).orEmpty().associate { raw ->
-            val n = raw.jsonObject
-            fun side(index: Int, fallback: Float): Float {
-                val size = n["size"]
-                val value = (size as? JsonArray)?.getOrNull(index) ?: (size as? JsonObject)?.get(index.toString())
-                return (value as? JsonPrimitive)?.floatOrNull?.takeIf { it > 0 } ?: fallback
+internal fun ComfyCanvas(state: ComfyEditorState, layout: ComfyGraphLayout) {
+    val current by rememberUpdatedState(layout)
+    val density=LocalDensity.current.density
+    fun world(px: Offset) = state.world(px/density)
+    fun hit(px: Offset) = current.hit(world(px),23f/state.zoom,state::position)
+    Box(Modifier.fillMaxSize().clipToBounds().background(MaterialTheme.colorScheme.surfaceContainerLow)
+        .onSizeChanged { state.resize(Size(it.width/density,it.height/density)) }) {
+        LaunchedEffect(state.viewport,state.centerOnOpen,layout) {
+            if (state.centerOnOpen && !state.viewport.isEmpty() && layout.cards.isNotEmpty()) {
+                state.fit(layout,initial=true); state.centerOnOpen=false
             }
-            n.text("id") to Size(side(0,198f),side(1,70f))
+        }
+        Box(Modifier.fillMaxSize().graphPortGestures(
+            isOutput={ p: Socket -> p.output }, hitPort={ px,_ -> hit(px) },
+            onTap=state::tap, onDrag={ p,px,_ -> state.dragPort(p,world(px)) },
+            onRelease={ state.finish(state.pointer?.let { current.hit(it,23f/state.zoom,state::position) }) },
+            onCancel=state::cancelConnection,
+        ).canvasGestures(state) { current }) {
+            ComfyWires(state,layout)
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalLayoutDirection provides LayoutDirection.Ltr
+            ) { GraphCards(state,layout) }
+        }
+        if (state.error.isNotEmpty()) {
+            Snackbar(Modifier.align(Alignment.TopCenter).padding(Dimens.spacingM),
+                action={TextButton(onClick={state.error=""}) { Text("关闭") }}) { Text(state.error) }
+            LaunchedEffect(state.error) { kotlinx.coroutines.delay(5000);state.error="" }
+        } else if (layout.cards.isNotEmpty()) {
+            Surface(Modifier.align(Alignment.TopStart).padding(Dimens.spacingM),
+                shape=MaterialTheme.shapes.small,color=MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Text(layout.cards.size.toString()+" 个节点 · "+layout.wires.size+" 条连线",
+                    Modifier.padding(horizontal=Dimens.spacingS,vertical=Dimens.spacingXs),
+                    style=MaterialTheme.typography.labelSmall)
+            }
+        }
+        if (layout.cards.isEmpty()) TextButton(onClick={state.addingAt=state.world(state.viewport.center)},
+            modifier=Modifier.align(Alignment.Center)) { Text("添加第一个节点") }
+        Row(Modifier.align(Alignment.BottomStart).padding(start=Dimens.pageSideInset,bottom=Dimens.segmentTabClearance)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh,MaterialTheme.shapes.medium),
+            verticalAlignment=Alignment.CenterVertically) {
+            TextButton(onClick={state.transform(state.viewport.center,Offset.Zero,.8f)}) { Text("−") }
+            Text((state.zoom*100).roundToInt().toString()+"%",style=MaterialTheme.typography.labelMedium)
+            TextButton(onClick={state.transform(state.viewport.center,Offset.Zero,1.25f)}) { Text("+") }
+            TextButton(onClick={state.fit(layout)}) { Text("全图") }
         }
     }
-    val currentSizes by rememberUpdatedState(sizes)
-    fun hit(screen: Offset): String? {
-        val p = (screen - pan) / scale
-        return current.nodes.keys.lastOrNull {
-            val pos = current.positions[it] ?: NodePoint(0f,0f)
-            val size = currentSizes[it] ?: Size(198f,70f)
-            p.x in pos.x..pos.x+size.width && p.y in pos.y..pos.y+size.height
+}
+
+private fun Modifier.canvasGestures(state: ComfyEditorState, layout: ()->ComfyGraphLayout) =
+    pointerInput(state) {
+        var lastTap=0L
+        var lastPoint=Offset.Unspecified
+        awaitEachGesture {
+            val down=awaitFirstDown(requireUnconsumed=false)
+            if (!down.isConsumed) {
+                val start=state.world(down.position/density)
+                val node=layout().cards.values.lastOrNull { c ->
+                    Rect(state.position(c.id),Size(c.width,c.height)).contains(start)
+                }
+                var moved=false
+                var transformed=false
+                try {
+                    do {
+                        val event=awaitPointerEvent()
+                        val pointer=event.changes.firstOrNull { it.id==down.id }
+                        if (event.changes.count { it.pressed }>1) {
+                            transformed=true; state.finishMove(); state.cancelConnection()
+                            state.transform(event.calculateCentroid(false)/density,event.calculatePan()/density,event.calculateZoom())
+                        } else if (!transformed && pointer!=null) {
+                            val delta=pointer.position-down.position
+                            if (delta.getDistance()>viewConfiguration.touchSlop) moved=true
+                            if (moved) {
+                                if (node==null) state.pan+=pointer.positionChange()/density
+                                else { state.moving=node.id; state.delta=delta/(density*state.zoom) }
+                            } else if (!pointer.pressed) {
+                                state.cancelConnection()
+                                if (node!=null) { state.selected=node.id; state.inspecting=true }
+                                else if (pointer.uptimeMillis-lastTap in 1..viewConfiguration.doubleTapTimeoutMillis &&
+                                    lastPoint.isSpecified && (pointer.position-lastPoint).getDistance()<viewConfiguration.touchSlop*2) {
+                                    state.addingAt=start; lastTap=0L
+                                } else { lastTap=pointer.uptimeMillis; lastPoint=pointer.position }
+                            }
+                        }
+                        event.changes.forEach { it.consume() }
+                    } while (event.changes.any { it.pressed })
+                    state.finishMove()
+                } finally { state.moving=null; state.delta=Offset.Zero }
+            }
         }
     }
-    Canvas(Modifier.fillMaxWidth().height(300.dp).background(colors.surfaceContainerLow)
-        .pointerInput(Unit) { detectTapGestures { select(hit(it)) } }
-        .pointerInput(Unit) {
-            awaitEachGesture {
-                val first = awaitFirstDown(false)
-                val id = hit(first.position)
-                do {
-                    val ev = awaitPointerEvent()
-                    val delta = ev.calculatePan()
-                    if (ev.changes.count { it.pressed } > 1) {
-                        val focus = ev.calculateCentroid(useCurrent = false)
-                        val next = (scale * ev.calculateZoom()).coerceIn(0.15f, 3f)
-                        pan = focus - (focus-pan)*(next/scale) + delta
-                        scale = next
-                    } else if (delta != Offset.Zero && id != null) {
-                        val p = current.positions[id] ?: NodePoint(0f,0f)
-                        onMove(id,NodePoint(p.x+delta.x/scale,p.y+delta.y/scale))
-                    } else pan += delta
-                    if (delta != Offset.Zero || ev.changes.size > 1) ev.changes.forEach { it.consume() }
-                } while (ev.changes.any { it.pressed })
-            }
-        }) {
-        withTransform({ translate(pan.x,pan.y); scale(scale,scale,Offset.Zero) }) {
-            for (raw in (doc.original?.get("groups") as? JsonArray).orEmpty()) {
-                val group = raw.jsonObject
-                val bounds = (group["bounding"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.floatOrNull }
-                if (bounds.size == 4 && bounds[2] > 0 && bounds[3] > 0) {
-                    drawRect(colors.secondaryContainer.copy(alpha=.45f),Offset(bounds[0],bounds[1]),Size(bounds[2],bounds[3]))
-                    paint.color=colors.onSurfaceVariant.toArgb()
-                    drawContext.canvas.nativeCanvas.drawText(group.text("title").orEmpty(),bounds[0]+8,bounds[1]+20,paint)
+
+@Composable
+private fun GraphCards(state: ComfyEditorState, layout: ComfyGraphLayout) {
+    val visible=Rect(state.world(Offset.Zero),state.world(Offset(state.viewport.width,state.viewport.height))).inflate(30f)
+    val cards=layout.cards.values.filter { visible.overlaps(Rect(state.position(it.id),Size(it.width,it.height))) }
+    Layout(content={ for (card in cards) key(card.id) { ComfyNodeCard(card,layout.wired,state) } },
+        modifier=Modifier.fillMaxSize()) { measurables,constraints ->
+        val measured=measurables.map { it.measure(Constraints()) }
+        layout(constraints.maxWidth,constraints.maxHeight) {
+            measured.forEachIndexed { index,item ->
+                val point=(state.pan+state.position(cards[index].id)*state.zoom)*density
+                item.placeWithLayer(point.x.roundToInt(),point.y.roundToInt()) {
+                    transformOrigin=TransformOrigin(0f,0f); scaleX=state.zoom; scaleY=state.zoom
                 }
             }
-            for ((id,b) in doc.positions) if (id in doc.nodes) for (input in doc.inputs(id).values) {
-                val a = doc.positions[input.linkSource()] ?: continue
-                drawLine(colors.outline, Offset(a.x+(sizes[input.linkSource()]?.width ?: 198f),a.y+35), Offset(b.x,b.y+35),3f)
+        }
+    }
+}
+
+@Composable
+private fun ComfyWires(state: ComfyEditorState, layout: ComfyGraphLayout) {
+    val grid=MaterialTheme.colorScheme.outlineVariant
+    val groupColor=MaterialTheme.colorScheme.secondaryContainer
+    val ink=MaterialTheme.colorScheme.onSurfaceVariant
+    val groups=remember(state.doc.original) {
+        (state.doc.original?.get("groups") as? JsonArray).orEmpty().mapNotNull {
+            val b=(it.jsonObject["bounding"] as? JsonArray).orEmpty().mapNotNull { n->(n as? JsonPrimitive)?.floatOrNull }
+            if(b.size==4 && b[2]>0 && b[3]>0) it.jsonObject.text("title").orEmpty() to Rect(Offset(b[0],b[1]),Size(b[2],b[3])) else null
+        }
+    }
+    val paint=remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize=15f } }
+    Canvas(Modifier.fillMaxSize()) {
+        val unit=density*state.zoom
+        val origin=state.pan*density
+        val step=(22f*unit).coerceAtLeast(12.dp.toPx())
+        var x=(origin.x%step+step)%step
+        while(x<size.width) {
+            var y=(origin.y%step+step)%step
+            while(y<size.height) { drawCircle(grid,1.dp.toPx(),Offset(x,y)); y+=step }
+            x+=step
+        }
+        withTransform({ translate(origin.x,origin.y); scale(unit,unit,Offset.Zero) }) {
+            for((title,rect) in groups) {
+                drawRect(groupColor.copy(alpha=.45f),rect.topLeft,rect.size)
+                paint.color=ink.toArgb();drawContext.canvas.nativeCanvas.drawText(title,rect.left+8,rect.top+20,paint)
             }
-            for ((id,p) in doc.positions) if (id in doc.nodes) {
-                drawRoundRect(if (id == selected) colors.primaryContainer else colors.surfaceContainerHighest,
-                    Offset(p.x,p.y), sizes[id] ?: Size(198f,70f), CornerRadius(10f))
-                paint.color = colors.onSurface.toArgb()
-                drawContext.canvas.nativeCanvas.drawText(doc.type(id).take(21),p.x+8,p.y+27,paint)
-                drawContext.canvas.nativeCanvas.drawText("#"+id,p.x+8,p.y+53,paint)
+            fun anchor(p: Socket)=state.position(p.node)+layout.cards.getValue(p.node).anchor(p)
+            fun wire(a: Offset,b: Offset,color: Color) {
+                val bend=(abs(b.x-a.x)*.5f).coerceIn(40f,160f)
+                val path=Path().apply { moveTo(a.x,a.y); cubicTo(a.x+bend,a.y,b.x-bend,b.y,b.x,b.y) }
+                drawPath(path,color,style=Stroke(width=2.4f,cap=StrokeCap.Round))
+            }
+            for(w in layout.wires) wire(anchor(w.from),anchor(w.to),socketColor(w.from.type))
+            val src=state.armed
+            val end=state.pointer
+            if (src != null && src.node in layout.cards && end != null) {
+                val target = layout.hit(end, 23f / state.zoom, state::position)
+                val snapped = target?.takeIf { state.compatible(src,it) }?.let(::anchor)
+                wire(anchor(src), snapped ?: end, socketColor(src.type))
             }
         }
     }

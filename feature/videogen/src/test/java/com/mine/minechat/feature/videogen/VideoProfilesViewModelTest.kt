@@ -37,6 +37,16 @@ class VideoProfilesViewModelTest {
                 vm.save(VideoProtocol.SEEDANCE, VideoForm("id", "方舟", url, key, "ep-own", "9:16", 5, "720p")) {}
                 runCurrent()
             }
+            val comfyGraph = com.mine.minechat.core.comfy.WorkflowImport.read("""{"v":{"class_type":"SaveVideo","inputs":{}}}""")
+            vm.saveComfy("comfy","同名","http://video.lan:8188/","video-key",comfyGraph) {}
+            runCurrent()
+            val comfy = requireNotNull(vm.access("comfy"))
+            assertEquals(VideoProtocol.COMFYUI,comfy.profile.protocol)
+            assertEquals(comfyGraph,comfy.profile.workflow)
+            assertEquals("http://video.lan:8188",comfy.profile.baseUrl)
+            assertEquals("video-key",comfy.apiKey)
+            vm.delete("comfy") {}
+            runCurrent()
             val base = "https://ark.cn-beijing.volces.com/api/v3"
             save("$base/contents/generations/tasks", "k")
             assertTrue(rows.isEmpty())

@@ -1254,7 +1254,12 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyCanvas.kt
 │   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyEditor.kt
 │   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyInspector.kt
-│   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyProfileForm.kt
+│   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyProfileEditorScreen.kt · 画布与设置双页签。
+│   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyProfileDraft.kt · 配置编辑页草稿与实例节点定义。
+│   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyGraphLayout.kt · 节点尺寸、真实端口、命中与 API 图排版。
+│   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyNodeCard.kt · 原生节点卡、输入输出与端口标记。
+│   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyEditorState.kt · 视口、选择、移动与连线草稿。
+│   │   ├── src/test/java/com/mine/minechat/core/comfyeditor/ComfyCanvasInteractionTest.kt · 端口、连线、排版与切页状态回归。
 │   ├── model/                      · 领域模型（纯 Kotlin · java-library，零 Android 依赖）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── src/main/java/com/mine/minechat/core/model/
@@ -2689,6 +2694,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── Vibration.kt        · 震动反馈工具
 │           │   │   ├── SettingsPage.kt     · 设置页容器（整页单滚动骨架；imePadding 内置；**无 snackbarHost 槽**——2026-10-26 提示条全局单宿主化，宿主 = app 根层 AppSnackbarRoot，页面 `rememberAppSnackbarState().show(...)` 即可；contentScrollable=false 退出滚动模式——内容 Column 高度有界，空态双轴居中 / 自持 LazyColumn 页用，nestedScroll 折叠联动恒在骨架不受影响；**collapsible 参数（2026-11-14 加，默认 true）**：false 换 M3 pinnedScrollBehavior（顶栏恒定居顶、不参与滚动）——编辑器等「边滚边保存、按钮不能跑」的页面用，默认档零影响）
 │           │   │   ├── EmptyStateHint.kt   · 列表空态提示（全项目唯一标准，两档规范见 design/claude/ui-rules.md §3.8：bodyMedium 灰字（textColors.secondary）水平居中；整页列表空态双轴居中——调用方传 fillMaxSize + 骨架 contentScrollable 随列表空否 / 页内区块 in-flow 档只传 padding；不自带 fillMaxSize，高度语境归调用方；私有 CenteredHint/CenteredEmptyHint/RegexEmptyHint 变体已铲）
+│           │   │   ├── GraphPortGestures.kt · 流程图与媒体工作流共用的端口点选和拖线手势。
 │           │   │   ├── SettingsTabsPage.kt · 设置页签骨架：折叠顶栏、固定视口翻页器与悬浮分段底栏，可设置最大可见项数（默认三项）。
 │           │   │   ├── SettingsTabsPager.kt · 翻页器形态的页签内容分发 + **同步闸 `SwipeTabSync`**（2026-10-27 自骨架文件拆出独立成件守 300 行硬门）：`pagerState` 由骨架持有（= 唯一位置，内容与药丸同读）——本件只做三件事：① 药丸点击（selectedTab 先变）→ animateScrollToPage（先在正位〔currentPage==目标 且 偏移<ε〕则跳过，避免零距离动画白翻滚动状态）；② 拖拽起止〔pagerState.interactionSource 的 Stop/Cancel；气泡拖动经骨架自有 interactionSource 同样记进闸〕→ onDragEnd；③ 落定 consume 掉才回写 selectedTab，药丸点击 invalidate 作废悬挂标记（防 animateScrollToPage 被后一击取消时 isScrollInProgress 回落 + settledPage 抖动的**过路落定**反转点击意图 ⇒ 连点药丸反向弹/页面被拽回）；回写读 rememberUpdatedState；**2026-10-31 起本闸只管语义态、不参与任何动画**（`onProgress` 进度外抛与 `dragging`/`hasPendingDrag` 已删）；契约单测 = SwipeTabSyncTest
 │           │   │   ├── SettingsTabsBottomBar.kt · 底部悬浮分段条布局；透传最大可见项数、位置与拖动，两侧可放操作按钮。

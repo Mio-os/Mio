@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.imagegen
 
+import com.mine.minechat.core.comfyeditor.ComfyProfileEditorScreen
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -41,8 +42,16 @@ fun AdvancedImageProfileEditScreen(route: ImageEditorRoute, onBack: () -> Unit, 
     }
     val status by vm.status.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val access = entry?.getOrNull()
+    if (((route as? ImageProfileCreateRoute)?.protocol ?: access?.profile?.protocol) == AdvancedImageProtocol.COMFYUI) {
+        key(route) {
+            ComfyProfileEditorScreen(id, access?.profile?.name, access?.profile?.baseUrl, access?.apiKey,
+                access?.profile?.workflow, false, busy, onBack, status, { key,name,url,secret,graph -> vm.saveComfy(key,name,url,secret,graph,onBack) },
+                { vm.delete(it,onBack) })
+        }
+        return
+    }
     SettingsPage(title = "高级图片配置", onBack = onBack) {
-        val access = entry?.getOrNull()
         when {
             entry == null -> Text("正在读取配置…")
             entry?.isFailure == true -> Text("无法读取图片配置，请返回后重试")
@@ -52,11 +61,7 @@ fun AdvancedImageProfileEditScreen(route: ImageEditorRoute, onBack: () -> Unit, 
                     is ImageProfileCreateRoute -> route.protocol
                     is ImageProfileEditRoute -> requireNotNull(access).profile.protocol
                 }
-                if (protocol == AdvancedImageProtocol.COMFYUI) {
-                    com.mine.minechat.core.comfyeditor.ComfyProfileForm(id, access?.profile?.name, access?.profile?.baseUrl, access?.apiKey,
-                        access?.profile?.workflow, false, busy, { key,name,url,secret,graph -> vm.saveComfy(key,name,url,secret,graph,onBack) },
-                        { vm.delete(it,onBack) })
-                } else ProfileForm(ImageProfileTemplate.forProtocol(protocol), access, busy, save = { key, name, url, secret, wire, ratio ->
+                ProfileForm(ImageProfileTemplate.forProtocol(protocol), access, busy, save = { key, name, url, secret, wire, ratio ->
                     vm.save(protocol, key, name, url, secret, wire, ratio, onBack)
                 }, delete = { vm.delete(it, onBack) }, test = vm::test)
             }

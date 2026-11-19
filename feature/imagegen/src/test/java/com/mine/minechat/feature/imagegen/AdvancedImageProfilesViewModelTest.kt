@@ -62,6 +62,18 @@ class AdvancedImageProfilesViewModelTest {
                 vm.openTemplates(); vm.selectTemplate(protocol) { selected = ImageProfileCreateRoute(it) }
                 vm.selectTemplate(protocol) { error("duplicate navigation") }
                 assertEquals(protocol, selected?.protocol); assertFalse(vm.choosingTemplate.value); assertTrue(records.profiles.value.isEmpty())
+                if (protocol == AdvancedImageProtocol.COMFYUI) {
+                    val graph = com.mine.minechat.core.comfy.WorkflowImport.read("""{"i":{"class_type":"SaveImage","inputs":{}}}""")
+                    vm.saveComfy("comfy","同名","http://image.lan:8188/","image-key",graph) {}
+                    runCurrent()
+                    val comfy = requireNotNull(vm.access("comfy"))
+                    assertEquals(protocol,comfy.profile.protocol)
+                    assertEquals(graph,comfy.profile.workflow)
+                    assertEquals("http://image.lan:8188",comfy.profile.baseUrl)
+                    assertEquals("image-key",comfy.apiKey)
+                    vm.delete("comfy") {}
+                    runCurrent()
+                }
                 var saves = 0
                 for (id in listOf("a", "b")) {
                     vm.save(protocol, id, "same", "https://image.test/", "key-$id", "same", "1:1") { saves++ }; runCurrent()

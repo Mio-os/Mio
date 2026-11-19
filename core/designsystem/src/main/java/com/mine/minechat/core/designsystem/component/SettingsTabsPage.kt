@@ -55,6 +55,7 @@ fun SettingsTabsPage(
     // 底部条右侧动作圆（null = 无；非空时药丸收窄、与圆并排）
     bottomBarTrailing: (@Composable () -> Unit)? = null,
     maxVisibleTabs: Int = DefaultVisibleTabs,
+    contentSwipeEnabled: Boolean = true,
     // 页签内容分发：入参 = 该份内容对应的页签字号，数据必须按页签可寻址，
     // 禁止按宿主 selectedTab 取数（切页瞬间两页会同时变成新页签数据）
     content: @Composable ColumnScope.(Int) -> Unit,
@@ -143,7 +144,7 @@ fun SettingsTabsPage(
                         selectedTab = selectedTab,
                         onTabSelect = onTabSelect,
                         sync = sync,
-                        userScrollEnabled = !keyboardVisible,
+                        userScrollEnabled = contentSwipeEnabled && !keyboardVisible,
                         content = content,
                     )
                 }
