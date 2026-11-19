@@ -90,13 +90,6 @@ internal fun segmentActivityOf(steps: List<ChatMessagePart>): SegmentActivity {
     return SegmentActivity.Done(seconds, toolCount)
 }
 
-// 渲染步稳定 key（段展开状态不错位；同 ThinkingBlock.stepKey 口径）
-private fun stepKeyOf(step: ChainStep): String = when (step) {
-    is ChainStep.Think -> "thinking_${step.part.createdAt}"
-    is ChainStep.Tool -> "tool_${step.part.name}_${step.part.arguments.hashCode()}"
-    is ChainStep.StandaloneImage -> "image_${step.part.url}"
-}
-
 // 过程折叠行：头部（图标+实时文案+箭头）+ RevealBox 段内容（思考行/工具行平铺）
 @Composable
 internal fun ProcessFoldRow(
@@ -140,8 +133,8 @@ private fun ProcessSteps(steps: List<ChatMessagePart>, hazeState: HazeState?) {
     val entry = rememberStreamEntryScope(steps)
     Column(Modifier.fillMaxWidth()) {
         chain.forEachIndexed { index, step ->
-            val stepKey = stepKeyOf(step)
-            key(stepKey) {
+            // 工具在原步骤回填，配对的回显图片不占步骤序号。同名调用各有自己的展开状态。
+            key(step::class, index) {
                 val gap = if (index > 0) FoldStepSpacing else 0.dp
                 Box(Modifier.streamBlockEntry(entry).padding(top = gap)) {
                     FoldStepItem(step, hazeState)

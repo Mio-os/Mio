@@ -73,7 +73,7 @@ internal fun BubbleParts(
     if (isUser) {
         // 用户消息无过程段：正文气泡 + 附件直排（原 PartBlockItem 内联，旧分派器已退役）
         blocks.forEach { block ->
-            key(block.foldKey()) {
+            key(block::class, block.entryKey) {
                 val content = block as? MessagePartBlock.ContentBlock
                 if (content != null) {
                     ProvideRichContentContext(
@@ -183,7 +183,7 @@ private fun AssistantBlocks(
     Column {
         if (flowRun != null) Box(Modifier.streamBlockEntry()) { InlineNonBodyContent { FlowProcessRow(flowRun) } }
         blocks.forEachIndexed { index, block ->
-            key(block.foldKey()) {
+            key(block::class, block.entryKey) {
                 val gap = if (index > 0 || flowRun != null) BubbleBlockSpacing else 0.dp
                 Box(Modifier.streamBlockEntry().padding(top = gap)) {
                     CompositionLocalProvider(LocalReadPart provides ReadPart(messageId, block.readPartIndex)) {

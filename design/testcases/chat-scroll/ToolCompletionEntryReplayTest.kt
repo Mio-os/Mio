@@ -14,6 +14,8 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
+import com.mine.minechat.core.model.NativeSearchReport
+import com.mine.minechat.core.model.NativeWebSearch
 import com.mine.minechat.feature.chat.StreamFrameCoalescer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -39,12 +41,12 @@ class ToolCompletionEntryReplayTest {
     private lateinit var flush: () -> Unit
     private val coalescer = StreamFrameCoalescer({ flush = it }) { _, snapshot, _, _ -> parts.value = snapshot }
 
-    @Test fun resultAfterFirstPlacedRunningFrame() = completeAfterPlacement(running, expectGap = true)
+    @Test fun resultAfterFirstPlacedRunningFrame() = completeAfterPlacement(running)
 
-    @Test fun resultAfterRunningForASecond() = completeAfterPlacement(running, expectGap = true, waitMillis = 1000L)
+    @Test fun resultAfterRunningForASecond() = completeAfterPlacement(running, waitMillis = 1000L)
 
     @Test fun identicalArgumentsAcrossSnapshots() =
-        completeAfterPlacement(running.copy(arguments = done.arguments), expectGap = false)
+        completeAfterPlacement(running.copy(arguments = done.arguments))
 
     @Test fun resultWhileRunningBlockAwaitsPlacement() {
         mount()
@@ -78,7 +80,7 @@ class ToolCompletionEntryReplayTest {
         assertTrue(frames.dropWhile { !it.done }.all { it.done && it.height > baseline.height })
     }
 
-    private fun completeAfterPlacement(placeholder: ChatMessagePart.Tool, expectGap: Boolean, waitMillis: Long = 0) {
+    private fun completeAfterPlacement(placeholder: ChatMessagePart.Tool, waitMillis: Long = 0) {
         mount()
         val baseline = sample()
         publish(placeholder)
@@ -91,21 +93,73 @@ class ToolCompletionEntryReplayTest {
             compose.waitForIdle()
             assertEquals(entry.last(), sample())
         }
+        val headerId = placedIds("正在调用").single()
         publish(done)
         val result = List(4) { frame() }
-        println("expectGap=$expectGap waitMillis=$waitMillis baseline=$baseline entry=$entry result=$result")
-        assertTrue(result.last().done)
+        println("waitMillis=$waitMillis baseline=$baseline entry=$entry result=$result")
         assertTrue((entry + result).all { it.body })
-        if (expectGap) {
-            assertEquals(baseline.height, result.first().height)
-            assertTrue(!result.first().running && !result.first().done)
-            assertTrue(result.drop(1).all { it.done && it.height > baseline.height })
-        } else {
-            assertTrue(result.all { it.done && it.height > baseline.height })
+        assertTrue(result.all { it.done && !it.running && it.height == entry.last().height })
+        assertEquals(listOf(headerId), placedIds("1 个工具"))
+    }
+
+    @Test fun expandedRepeatedToolsKeepBothRowsWhenResultsArrive() {
+        val think = ChatMessagePart.Thinking("前置思考", createdAt = 1L, finishedAt = 2L)
+        parts.value = listOf(body, think)
+        val restore = SavedBodyBlock(1, -1, 0, 393, 1f, 2f, expanded = true)
+        mount(ReadBodySlice(ReadSlice.Part, 1, restore = restore))
+        val label = "工具：read_file"
+        publishParts(listOf(body, think, running, running))
+        repeat(5) { frame() }
+        val ids = placedIds(label)
+        assertEquals(2, ids.distinct().size)
+        val fullHeight = sample().height
+        for (second in listOf(running, done.copy(toolCallId = "call-2"))) {
+            publishParts(listOf(body, think, done, second))
+            repeat(4) {
+                val current = frame()
+                assertEquals(fullHeight, current.height)
+                assertEquals(ids, placedIds(label))
+            }
+        }
+        assertTrue(placed("2 个工具"))
+    }
+
+    @Test fun sourceCardAndTextKeepTheirNodesWhenSourcesMoveBehindText() {
+        mount()
+        val report = NativeSearchReport(NativeWebSearch.OPENAI, used = true, running = true)
+        val answer = ChatMessagePart.Text("后续正文")
+        publishParts(listOf(body, ChatMessagePart.WebSearch(report), answer))
+        repeat(5) { frame() }
+        val sourceId = placedIds("正在搜索").single()
+        val bodyId = placedIds(answer.content).single()
+        publishParts(listOf(body, answer, ChatMessagePart.WebSearch(report.copy(running = false))))
+        val sourceFrames = List(6) {
+            frame()
+            Triple(placedIds("正在搜索"), placedIds("已搜索，未返回引用"), placedIds(answer.content))
+        }
+        println("source=$sourceId body=$bodyId frames=$sourceFrames")
+        assertTrue(sourceFrames.all { (before, after, text) -> before + after == listOf(sourceId) && text == listOf(bodyId) })
+        assertEquals(listOf(sourceId), sourceFrames.last().second)
+    }
+
+    @Test fun repeatedCallsAcrossProseKeepDistinctHeadersAfterBlankPartsAreDropped() {
+        val blank = ChatMessagePart.Text("\n")
+        val between = ChatMessagePart.Text("继续读文件。")
+        parts.value = listOf(body, blank, done, between)
+        mount()
+        val first = placedIds("1 个工具").single()
+        publishParts(parts.value + running)
+        repeat(5) { frame() }
+        val second = placedIds("正在调用").single()
+        assertTrue(first != second)
+        publishParts(listOf(body, done, between, done.copy(toolCallId = "call-2")))
+        repeat(4) {
+            frame()
+            assertEquals(listOf(first, second), placedIds("1 个工具"))
         }
     }
 
-    private fun mount() {
+    private fun mount(slice: ReadBodySlice? = null) {
         compose.setContent {
             MineChatTheme {
                 list = rememberLazyListState()
@@ -115,6 +169,7 @@ class ToolCompletionEntryReplayTest {
                     LocalStreamTailPlacement provides placement,
                     LocalStreamTailKey provides "reply",
                     LocalStreamForeground provides rememberStreamForeground(),
+                    LocalReadBodySlice provides slice,
                 ) {
                     LookaheadScope {
                         LazyColumn(state = list) {
@@ -134,8 +189,10 @@ class ToolCompletionEntryReplayTest {
         compose.mainClock.autoAdvance = false
     }
 
-    private fun publish(tool: ChatMessagePart.Tool) = compose.runOnUiThread {
-        coalescer.submitParts("reply", listOf(body, tool))
+    private fun publish(tool: ChatMessagePart.Tool) = publishParts(listOf(body, tool))
+
+    private fun publishParts(snapshot: List<ChatMessagePart>) = compose.runOnUiThread {
+        coalescer.submitParts("reply", snapshot)
         flush()
     }
 
@@ -152,7 +209,9 @@ class ToolCompletionEntryReplayTest {
         placed(body.content), placed("正在调用"), placed("1 个工具"),
     )
 
-    private fun placed(label: String) =
+    private fun placed(label: String) = placedIds(label).isNotEmpty()
+
+    private fun placedIds(label: String) =
         compose.onAllNodesWithText(label, substring = true, useUnmergedTree = true).fetchSemanticsNodes()
-            .any { it.layoutInfo.isPlaced && it.boundsInRoot.height > 0 }
+            .filter { it.layoutInfo.isPlaced && it.boundsInRoot.height > 0 }.map { it.id }
 }

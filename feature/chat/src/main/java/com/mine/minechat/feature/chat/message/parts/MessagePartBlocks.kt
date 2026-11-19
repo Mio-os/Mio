@@ -5,8 +5,9 @@ import com.mine.minechat.core.model.ChatMessagePart
 // 消息 part 分组块：连续「思考+工具」合成 ThinkingBlock，其它 part 单独成 ContentBlock，顺序不变；
 // ContentBlock.partIndex = part 在原始 parts 里的下标（富内容块标识要素）
 sealed interface MessagePartBlock {
-    data class ThinkingBlock(val steps: List<ChatMessagePart>, val partIndex: Int) : MessagePartBlock
-    data class ContentBlock(val part: ChatMessagePart, val partIndex: Int) : MessagePartBlock
+    val entryKey: Int
+    data class ThinkingBlock(val steps: List<ChatMessagePart>, val partIndex: Int, override val entryKey: Int) : MessagePartBlock
+    data class ContentBlock(val part: ChatMessagePart, val partIndex: Int, override val entryKey: Int) : MessagePartBlock
 }
 
 // 把消息 parts 分组：连续思考/工具聚成 ThinkingBlock；遇其它 part 先冲刷再单独成内容块；
@@ -15,10 +16,13 @@ fun List<ChatMessagePart>.groupMessageParts(): List<MessagePartBlock> {
     val result = mutableListOf<MessagePartBlock>()
     val thinking = mutableListOf<ChatMessagePart>()
     var thinkingStart = 0
+    // 消息内按显示顺序编号。来源卡完成时可从正文前移到正文后，单独从 -1 起编号。
+    var nextBlock = 0
+    var nextSearch = -1
 
     fun flush() {
         if (thinking.isNotEmpty()) {
-            result.add(MessagePartBlock.ThinkingBlock(thinking.toList(), thinkingStart))
+            result.add(MessagePartBlock.ThinkingBlock(thinking.toList(), thinkingStart, nextBlock++))
             thinking.clear()
         }
     }
@@ -40,7 +44,8 @@ fun List<ChatMessagePart>.groupMessageParts(): List<MessagePartBlock> {
 
             else -> {
                 flush()
-                result.add(MessagePartBlock.ContentBlock(part, index))
+                val entryKey = if (part is ChatMessagePart.WebSearch) nextSearch-- else nextBlock++
+                result.add(MessagePartBlock.ContentBlock(part, index, entryKey))
             }
         }
     }
@@ -97,16 +102,6 @@ internal fun pairToolImages(steps: List<ChatMessagePart>): List<ChainStep> {
     return result
 }
 
-// 块的稳定 key（跨追加稳定）：思考链取首步身份，内容块取 partIndex（自 MessageFold.kt 迁入）
-internal fun MessagePartBlock.foldKey(): String = when (this) {
-    is MessagePartBlock.ThinkingBlock -> "chain_" + when (val s = steps.firstOrNull()) {
-        is ChatMessagePart.Thinking -> "t${s.createdAt}"
-        is ChatMessagePart.Tool -> "u${s.name}_${s.arguments.hashCode()}"
-        null -> "empty"
-        else -> "x${hashCode()}"
-    }
-    is MessagePartBlock.ContentBlock -> "content_$partIndex"
-}
 internal val MessagePartBlock.readPartIndex: Int
     get() = when (this) {
         is MessagePartBlock.ThinkingBlock -> partIndex
