@@ -69,7 +69,7 @@ internal fun VideoCreationItem(task: VideoTask, service: VideoGenerationService)
     }
     if (play && file != null) MediaVideoPreview(file) { play = false }
     if (stop) AlertDialog(onDismissRequest = { stop = false }, title = { Text("停止本地跟踪？") },
-        text = { Text("方舟可能继续执行已提交的任务并计费。") },
+        text = { Text("服务商可能继续执行已提交的任务并计费。") },
         confirmButton = { TextButton(onClick = { stop = false; scope.launch { service.stopTracking(task.id) } }) { Text("停止跟踪") } },
         dismissButton = { TextButton(onClick = { stop = false }) { Text("取消") } })
     if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("删除视频作品？") },

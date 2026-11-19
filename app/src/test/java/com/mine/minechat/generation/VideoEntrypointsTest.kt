@@ -9,6 +9,7 @@ import com.mine.minechat.core.domain.repository.*
 import com.mine.minechat.core.domain.session.AgentConfigResolver
 import com.mine.minechat.core.domain.tool.ToolCallContext
 import com.mine.minechat.core.model.*
+import com.mine.minechat.core.model.generation.VideoProtocol
 import com.mine.minechat.core.model.generation.VideoProfile
 import com.mine.minechat.core.network.imagegen.advanced.ImageTestServer
 import com.mine.minechat.core.network.imagegen.advanced.reply
@@ -41,7 +42,10 @@ import org.robolectric.shadows.util.DataSource
 @Config(sdk = [36], application = Application::class, manifest = Config.NONE)
 @OptIn(ExperimentalCoroutinesApi::class)
 class VideoEntrypointsTest {
-    @Test fun chatFlowAndLibraryPublishThroughTheProductionGraph() = runBlocking(Dispatchers.IO) {
+    @Test fun seedancePublishesThroughThreeEntrypoints() = verifyEntrypoints(VideoProtocol.SEEDANCE)
+    @Test fun aliyunPublishesThroughThreeEntrypoints() = verifyEntrypoints(VideoProtocol.HAPPYHORSE)
+
+    private fun verifyEntrypoints(protocol: VideoProtocol) = runBlocking(Dispatchers.IO) {
         val clip = File(System.getProperty("minechat.fixture.mp4")).readBytes()
         val models = CopyOnWriteArrayList<String>()
         val downloads = CopyOnWriteArrayList<String>()
@@ -53,20 +57,28 @@ class VideoEntrypointsTest {
             ImageTestServer { exchange ->
                 val key = exchange.requestHeaders.getFirst("Authorization").removePrefix("Bearer key-")
                 val id = "cgt-$key"
+                val aliyun = protocol == VideoProtocol.HAPPYHORSE
                 val result = if (exchange.requestMethod == "POST") {
                     val body = Json.parseToJsonElement(exchange.requestBody.reader().readText()).jsonObject
                     check(body["model"]?.jsonPrimitive?.content == "ep-$key")
                     models += key
-                    """{"id":"$id"}"""
+                    if (aliyun) {
+                        check(exchange.requestURI.path == "/api/v1/services/aigc/video-generation/video-synthesis")
+                        check(exchange.requestHeaders.getFirst("X-DashScope-Async") == "enable")
+                        """{"output":{"task_id":"$id","task_status":"PENDING"}}"""
+                    } else """{"id":"$id"}"""
                 } else {
                     check(exchange.requestURI.path.endsWith("/$id"))
-                    """{"id":"$id","status":"succeeded","content":{"video_url":"${cdn.url}/$key.mp4"}}"""
+                    if (aliyun) {
+                        check(exchange.requestURI.path == "/api/v1/tasks/$id")
+                        """{"output":{"task_id":"$id","task_status":"SUCCEEDED","video_url":"${cdn.url}/$key.mp4"}}"""
+                    } else """{"id":"$id","status":"succeeded","content":{"video_url":"${cdn.url}/$key.mp4"}}"""
                 }
                 exchange.reply(200, result.toByteArray())
             }.use { api ->
                 val profiles = object : VideoProfileRepository {
                     override val profiles = flowOf(listOf("chat", "flow", "library").map {
-                        VideoProfile(it, it, api.url + "/api/v3", "ep-$it")
+                        VideoProfile(it, it, if (protocol == VideoProtocol.SEEDANCE) api.url + "/api/v3" else api.url, "ep-$it", protocol = protocol)
                     })
                     override suspend fun access(id: String) = profiles.first().find { it.id == id }?.let { VideoAccess(it, "key-$id") }
                     override suspend fun save(profile: VideoProfile, apiKey: String) = error("unexpected save")

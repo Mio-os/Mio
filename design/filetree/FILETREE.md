@@ -576,7 +576,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── VideoProfilesScreen.kt · 视频配置列表与模板弹层入口。
 │   │   │   ├── VideoProfilesViewModel.kt · 视频配置的创建、保存及删除。
 │   │   │   ├── VideoProfileEditScreen.kt · 私有凭据、模型与默认参数表单。
-│   │   │   ├── VideoProfileTemplate.kt · 方舟 Seedance 请求路径与配置说明。
+│   │   │   ├── VideoProfileTemplate.kt · 方舟和阿里云视频模板、默认名称与基础地址。
 │   │   │   └── component/VideoProfileTemplateSheet.kt · 视频模板选择器。
 │   │   └── src/test/java/com/mine/minechat/feature/videogen/VideoProfilesViewModelTest.kt · 创建、取消、编辑和删除测试。
 │   ├── imagegen/                    · 高级图片配置，不枚举通用模型
@@ -1267,7 +1267,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── Automation.kt · 自动化的动作、触发器、作用范围、执行方式和运行记录模型。
 │   │       ├── SessionPermission.kt · 档位、存储状态和工具访问类别
 │   │       ├── AgentConfigLayer.kt · 稀疏覆盖、字段来源及会话基线的可序列化结构。
-│   │       ├── generation/VideoProfile.kt · Seedance 私有配置及文生视频参数。
+│   │       ├── generation/VideoProfile.kt · 私有视频配置及各协议的画幅、时长与分辨率。
 │   │       ├── generation/AdvancedImageProfile.kt · 高级配置、协议与可选宽高比。
 │   │       ├── generation/AdvancedImageFormat.kt · 各协议可选画幅与请求尺寸对照。
 │   │       ├── generation/ImageCreationSource.kt · 作品来源、运行入口与绑定标识。
@@ -1945,7 +1945,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── embedding/RerankRepositoryImpl.kt · 排序精排客户端（POST {base}/rerank：Jina/SiliconFlow 同款 {model, query, documents, top_n}；地址与鉴权同嵌入走 `transport`；results[] 按 relevance_score 降序；失败抛异常=调用方降级纯向量，不配置零调用）
 │   │   │   ├── imagegen/advanced/GeminiImageAdapter.kt · Gemini 原生请求、鉴权、取消与交付。
 │   │   │   ├── imagegen/advanced/GeminiImagePayload.kt · 流式选取最终图像并清理暂存。
-│   │   │   ├── videogen/seedance/SeedanceAdapter.kt · 方舟任务提交、查询与无 Bearer 下载。
+│   │   │   ├── videogen/VideoNetworkGateway.kt · 按视频配置选择协议，负责单次提交、鉴权与无凭据下载。
+│   │   │   ├── videogen/happyhorse/HappyHorseAdapter.kt · 阿里云文生视频请求和异步任务状态解析。
+│   │   │   ├── videogen/seedance/SeedanceAdapter.kt · 方舟文生视频请求和异步任务状态解析。
 │   │   │   ├── imagegen/advanced/AdvancedImageRouter.kt · 根据私有配置协议派发唯一请求。
 │   │   │   ├── imagegen/advanced/OpenAiImagesAdapter.kt · Images 接口的请求与图片字段。
 │   │   │   ├── imagegen/advanced/ArkSeedreamAdapter.kt · 方舟单图请求、内联图像与条目级错误字段。
@@ -1995,6 +1997,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── chat/GeminiThoughtSignatureTest.kt · Gemini `thoughtSignature` **往返**回归 13 例（收侧 accumulateToolCalls + 发侧请求体两端同钉——只钉一端会漏「收对了但发丢了」，而 400 恰由发丢了触发）：单个 FC 签名收下 / **并行只有第一个带签名、第二个保持 null** / 签名落在空 text 部件时回填首个缺签名者 / **同 chunk 内联签名优先、孤儿不得错配给第二个并行调用**（防伪造出第二个签名）/ 顺序多步各自保留 / 非 Gemini 网关无签名字段 / 签名写回 model 消息的 functionCall part / 并行回传时只有第一个 part 带键 / **Gemini 3 缺真签名时首个 FC 补占位值 `skip_thought_signature_validator`、后续并行 FC 不补** / 有真签名不被覆盖 / **2.5 系不注入占位值**（签名可选）/ 非 gemini-3 模型名不注入 / 纯文本消息不受影响
 │   │       ├── media/R2SignerTest.kt · 参照签名、地址转义及区域端点。
 │   │       ├── imagegen/advanced/GeminiImageHttpTest.kt · 本机 HTTP、授权头、状态码、重定向及日志隔离。
+│   │       ├── videogen/happyhorse/HappyHorseAdapterTest.kt · 百炼请求响应样例、参数与异常状态测试。
 │   │       ├── videogen/seedance/SeedanceAdapterTest.kt · 回环服务的协议与重试测试。
 │   │       ├── imagegen/advanced/AdvancedImageRouterTest.kt · 四协议线上格式的本地对照、错误/取消矩阵与无凭据取图。
 │   │       ├── imagegen/advanced/ImageTestServer.kt · 本机 HTTP/HTTPS 样本服务、临时 TLS 信任与 PNG 样本。
@@ -2533,7 +2536,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       └── di/RepositoryModule.kt · repositoryModule：绑定 domain 接口→实现 + includes(database/dataStore/network)；ApiKeyCipher 单例（Keystore），Provider/VoiceProfiles 两实现共用；SelectionStore 单例（ChatSelection 消费，启动指针 DataStore）；Assistant/Session/Message 三实现均注入 AttachmentRepository——五条 FK 级联删除路径事务后补 sweepOrphans；Message/Provider/Model 三实现均接 RoomTransactionRunner(get())（删除与软引用清扫必须同事务）；MessageRepositoryImpl 另注子代理孤儿扫除口（v36：{ get<SessionRepository>().sweepOrphanChildren() }）；AutomationRepository 绑定（taskDao/runDao 两参）；schedule 存档注册已退役（schedule_* 工具切 AutomationRepository）；**SessionForkRepository 绑定 SessionForker（2026-11-09 分叉/窗口 fork）**
 │   │   └── src/test/java/com/mine/minechat/core/repository/
 │   │       ├── generation/PrivateVideoProfilesTest.kt · 视频私有密钥、编辑和删除隔离。
-│   │       ├── generation/VideoTaskRecoveryTest.kt · 磁盘 Room 重开、并发、模拟方舟与断点恢复。
+│   │       ├── generation/VideoTaskRecoveryTest.kt · 磁盘 Room 重开、并发、方舟和阿里云任务的断点恢复。
 │   │       ├── generation/PrivateImageProfilesTest.kt · 私有地址与密钥隔离、旧记录断开、加密失败与换机补填回归。
 │   │       ├── AutomationBindingsRepositoryTest.kt · 验证任务绑定、范围、复制及触发认领的事务行为。
 │   │       ├── AutomationRepositoryFixture.kt · 自动化仓库单测共用的内存 DAO 与事务替身。

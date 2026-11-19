@@ -24,7 +24,7 @@ class VideoProfilesViewModelTest {
                 override suspend fun delete(id: String) { rows.remove(id); profiles.value = rows.values.map { it.profile } }
             }
             val vm = VideoProfilesViewModel(repo)
-            assertEquals(listOf(VideoProtocol.SEEDANCE), VideoProfileTemplate.entries.map { it.protocol })
+            assertEquals(listOf(VideoProtocol.SEEDANCE, VideoProtocol.HAPPYHORSE), VideoProfileTemplate.entries.map { it.protocol })
             vm.openTemplates()
             vm.closeTemplates()
             var opens = 0
@@ -44,6 +44,17 @@ class VideoProfilesViewModelTest {
             assertEquals(base, vm.access("id")!!.profile.baseUrl)
             save(base, "rotated")
             assertEquals("rotated", vm.access("id")!!.apiKey)
+            val aliyun = VideoProfileTemplate.forProtocol(VideoProtocol.HAPPYHORSE)
+            assertEquals("阿里云", aliyun.title)
+            assertEquals(aliyun.title, aliyun.initialName)
+            assertEquals("https://dashscope.aliyuncs.com", aliyun.addressExample)
+            vm.save(aliyun.protocol, VideoForm("ali", aliyun.initialName, "https://custom.example/", "other",
+                "happyhorse-1.1-t2v", "4:3", 3, "480P")) {}
+            runCurrent()
+            assertEquals("https://custom.example", vm.access("ali")!!.profile.baseUrl)
+            assertEquals(aliyun.protocol, vm.access("ali")!!.profile.protocol)
+            vm.delete("ali") {}
+            runCurrent()
             vm.delete("id") {}
             runCurrent()
             assertTrue(rows.isEmpty())

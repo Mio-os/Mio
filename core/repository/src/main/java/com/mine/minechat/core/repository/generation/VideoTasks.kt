@@ -72,7 +72,7 @@ class VideoTasks internal constructor(
     private suspend fun process(row: VideoRow) {
         val phase = VideoPhase.valueOf(row.phase)
         if (phase == VideoPhase.SUBMITTING) {
-            save(row, VideoPhase.UNKNOWN, "上次提交未取得任务标识，请核对方舟记录")
+            save(row, VideoPhase.UNKNOWN, "上次提交未取得任务标识，请核对服务商记录")
             return
         }
         if (phase == VideoPhase.DELETING) {
@@ -97,8 +97,8 @@ class VideoTasks internal constructor(
             catch (e: Exception) {
                 when {
                     e is VideoHttpFailure && e.status in setOf(401, 403) -> save(row, VideoPhase.PAUSED, "请修复视频配置凭据")
-                    e is VideoHttpFailure && e.status in 400..499 && e.status != 408 -> save(row, VideoPhase.FAILED, "方舟拒绝提交（HTTP ${e.status}）")
-                    else -> save(row, VideoPhase.UNKNOWN, "提交结果待核实，请检查方舟记录")
+                    e is VideoHttpFailure && e.status in 400..499 && e.status != 408 -> save(row, VideoPhase.FAILED, "服务商拒绝提交（HTTP ${e.status}）")
+                    else -> save(row, VideoPhase.UNKNOWN, "提交结果待核实，请检查服务商记录")
                 }
                 return
             }
@@ -110,7 +110,7 @@ class VideoTasks internal constructor(
         catch (e: Exception) {
             when {
                 e is VideoHttpFailure && e.status in setOf(401, 403) -> save(row, VideoPhase.PAUSED, "请修复视频配置凭据")
-                e is VideoHttpFailure && e.status == 404 -> save(row, VideoPhase.EXPIRED, "方舟已无法找到原任务")
+                e is VideoHttpFailure && e.status == 404 -> save(row, VideoPhase.EXPIRED, "服务商已无法找到原任务")
                 e is VideoHttpFailure && e.status in 400..499 && e.status !in setOf(408, 429) -> save(row, VideoPhase.FAILED, "查询被拒绝（HTTP ${e.status}）")
                 else -> retry(row, "查询暂未成功")
             }

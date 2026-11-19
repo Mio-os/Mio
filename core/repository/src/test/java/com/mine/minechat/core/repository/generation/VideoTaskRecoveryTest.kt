@@ -4,10 +4,11 @@ import androidx.room.Room
 import com.mine.minechat.core.database.db.VideoDatabase
 import com.mine.minechat.core.domain.generation.*
 import com.mine.minechat.core.domain.repository.*
+import com.mine.minechat.core.model.generation.VideoProtocol
 import com.mine.minechat.core.model.generation.VideoProfile
 import com.mine.minechat.core.network.imagegen.advanced.ImageTestServer
 import com.mine.minechat.core.network.imagegen.advanced.reply
-import com.mine.minechat.core.network.videogen.seedance.SeedanceAdapter
+import com.mine.minechat.core.network.videogen.VideoNetworkGateway
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import okhttp3.OkHttpClient
@@ -57,7 +58,10 @@ class VideoTaskRecoveryTest {
     private fun service(gateway: VideoGateway = remote) = VideoTasks(db.tasks(), profiles, gateway,
         VideoWorkFiles(root, context.cacheDir) { require(it.readBytes().contentEquals(clip)); VideoMetadata(1000, 32, 32) }) { clock }
 
-    @Test fun httpContractSurvivesDatabaseReopensAndPublishesOnce() = runBlocking(Dispatchers.IO) {
+    @Test fun seedanceSurvivesDatabaseReopensAndPublishesOnce() = verifyRecovery(VideoProtocol.SEEDANCE)
+    @Test fun aliyunSurvivesDatabaseReopensAndPublishesOnce() = verifyRecovery(VideoProtocol.HAPPYHORSE)
+
+    private fun verifyRecovery(protocol: VideoProtocol) = runBlocking(Dispatchers.IO) {
         val posts = AtomicInteger()
         val gets = AtomicInteger()
         val downloads = AtomicInteger()
@@ -70,16 +74,25 @@ class VideoTaskRecoveryTest {
                 check(exchange.requestHeaders.getFirst("Authorization") == "Bearer private-fixture")
                 val json = if (exchange.requestMethod == "POST") {
                     posts.incrementAndGet()
-                    """{"id":"cgt-1"}"""
+                    if (protocol == VideoProtocol.HAPPYHORSE) """{"output":{"task_id":"cgt-1","task_status":"PENDING"}}"""
+                    else """{"id":"cgt-1"}"""
                 } else {
-                    val status = listOf("queued", "running", "succeeded")[gets.getAndIncrement()]
-                    """{"id":"cgt-1","status":"$status","content":{"video_url":"${cdn.url}/signed.mp4"}}"""
+                    val index = gets.getAndIncrement()
+                    if (protocol == VideoProtocol.HAPPYHORSE) {
+                        check(exchange.requestURI.path == "/api/v1/tasks/cgt-1")
+                        val status = listOf("PENDING", "RUNNING", "SUCCEEDED")[index]
+                        """{"output":{"task_id":"cgt-1","task_status":"$status","video_url":"${cdn.url}/signed.mp4"}}"""
+                    } else {
+                        val status = listOf("queued", "running", "succeeded")[index]
+                        """{"id":"cgt-1","status":"$status","content":{"video_url":"${cdn.url}/signed.mp4"}}"""
+                    }
                 }
                 exchange.reply(200, json.toByteArray())
             }.use { api ->
-                profile = profile.copy(baseUrl = api.url + "/api/v3")
+                profile = if (protocol == VideoProtocol.HAPPYHORSE) VideoProfile("id", "阿里云", api.url, "happyhorse-1.1-t2v", protocol = protocol)
+                else profile.copy(baseUrl = api.url + "/api/v3")
                 val (tls, trust) = ImageTestServer.tls
-                val gateway = SeedanceAdapter(OkHttpClient.Builder().sslSocketFactory(tls.socketFactory, trust).build())
+                val gateway = VideoNetworkGateway(OkHttpClient.Builder().sslSocketFactory(tls.socketFactory, trust).build())
                 var queue = service(gateway)
                 val ids = (1..6).map { async { queue.submit("id", "海浪", "library", "click").id } }.awaitAll()
                 assertEquals(1, ids.distinct().size)

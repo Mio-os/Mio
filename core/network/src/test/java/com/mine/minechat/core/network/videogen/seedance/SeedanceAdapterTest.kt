@@ -4,6 +4,8 @@ import com.mine.minechat.core.domain.generation.*
 import com.mine.minechat.core.model.generation.VideoProfile
 import com.mine.minechat.core.network.imagegen.advanced.ImageTestServer
 import com.mine.minechat.core.network.imagegen.advanced.reply
+import com.mine.minechat.core.model.generation.VideoProtocol
+import com.mine.minechat.core.network.videogen.VideoNetworkGateway
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import okhttp3.OkHttpClient
@@ -35,7 +37,7 @@ class SeedanceAdapterTest {
                 exchange.reply(200, result.toByteArray())
             }.use { api ->
                 val (ssl, trust) = ImageTestServer.tls
-                val gateway = SeedanceAdapter(OkHttpClient.Builder().sslSocketFactory(ssl.socketFactory, trust).build())
+                val gateway = VideoNetworkGateway(OkHttpClient.Builder().sslSocketFactory(ssl.socketFactory, trust).build())
                 val profile = VideoProfile("id", "测试", api.url + "/api/v3/", "doubao-seedance-2-0-260128")
                 val id = gateway.create(profile, "test-only", "慢慢推近窗台")
                 assertEquals("cgt-contract", id)
@@ -63,8 +65,8 @@ class SeedanceAdapterTest {
             payloads += Json.parseToJsonElement(exchange.requestBody.reader().readText()).jsonObject
             exchange.reply(200, """{"id":"cgt-test"}""".toByteArray())
         }.use { api ->
-            val gateway = SeedanceAdapter(OkHttpClient())
-            for (ratio in VideoProfile.ratios) for (seconds in VideoProfile.durations) for (size in VideoProfile.resolutions) {
+            val gateway = VideoNetworkGateway(OkHttpClient())
+            for (ratio in VideoProtocol.SEEDANCE.ratios) for (seconds in VideoProtocol.SEEDANCE.durations) for (size in VideoProtocol.SEEDANCE.resolutions) {
                 gateway.create(VideoProfile("p", "p", api.url, "ep-private", ratio, duration = seconds, resolution = size), "k", "片段")
                 val body = payloads.last()
                 assertEquals(JsonPrimitive(seconds), body["duration"])
@@ -83,7 +85,7 @@ class SeedanceAdapterTest {
                 exchange.responseHeaders.add("Location", "/another")
                 exchange.reply(code, "{}".toByteArray())
             }.use { api ->
-                val gateway = SeedanceAdapter(OkHttpClient())
+                val gateway = VideoNetworkGateway(OkHttpClient())
                 assertTrue(runCatching { gateway.create(VideoProfile("id","x",api.url,"ep-test"), "k", "x") }.isFailure)
                 assertEquals(1, hits)
                 assertTrue(runCatching { gateway.download(api.url, dir.resolve("bad")) }.isFailure)
