@@ -39,6 +39,7 @@ fun GlobalConfigScreen(
             writeKnowledgeBase = viewModel::onKnowledgeBaseSelect,
             writeWorkEnv = viewModel::onWorkEnvSelect,
             writeAdvancedImage = viewModel::onAdvancedImageSelect,
+            writeVideo = viewModel::onVideoSelect,
             writeImageModel = viewModel::onImageModelSelect,
             writeFlow = viewModel::onFlowSelect,
         )

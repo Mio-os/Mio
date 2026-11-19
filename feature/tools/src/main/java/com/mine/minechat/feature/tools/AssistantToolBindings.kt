@@ -34,6 +34,7 @@ fun AssistantToolBindings(
     onCompressModelSelect: (String) -> Unit,
     onFlowSelect: (String) -> Unit,
     onAdvancedSelect: (String) -> Unit,
+    onVideoSelect: (String) -> Unit,
 ) {
     val knowledgeRepo: KnowledgeBaseRepository = koinInject()
     val workEnvRepo: WorkEnvRepository = koinInject()
@@ -48,6 +49,7 @@ fun AssistantToolBindings(
     var picker by remember(assistant?.id) { mutableStateOf<AssistantBindingPicker?>(null) }
     val config = assistant?.let(SessionConfig::of) ?: SessionConfig()
     val advanced = advancedProfileBinding(config.advancedImageProfileId, onAdvancedSelect)
+    val video = videoProfileBinding(config.videoProfileId, onVideoSelect)
     val compress = rememberConfigurationModelBinding(ConfigurationBinding.CompressModel, config.compressModelId,
         models.chatSelectable(), onCompressModelSelect)
     val flow = rememberConfigurationBindingPicker(ConfigurationBinding.Flow, config.flowId,
@@ -60,7 +62,7 @@ fun AssistantToolBindings(
         onClearKnowledge = { onKnowledgeSelect("") },
         onClearWorkspace = { onWorkspaceSelect("") },
         onClearImageModel = { onImageModelSelect("") },
-        callItems = { advanced(); compress() },
+        callItems = { advanced(); video(); compress() },
         agentItems = flow,
     )
     if (assistant == null) return

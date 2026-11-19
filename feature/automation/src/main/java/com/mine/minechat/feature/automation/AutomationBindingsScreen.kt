@@ -107,6 +107,8 @@ private fun taskBindingFields(
             { config, ids -> config.copy(regexGroupIds = ids) }),
         single(ConfigurationBinding.AdvancedImage, SessionConfig::advancedImageProfileId, state.resources.advancedProfiles.map { OptionPickerItem(it.id, it.name) },
             { config, id -> config.copy(advancedImageProfileId = id) }),
+        single(ConfigurationBinding.Video, SessionConfig::videoProfileId, state.resources.videoProfiles.map { OptionPickerItem(it.id, it.name) },
+            { config, id -> config.copy(videoProfileId = id) }),
         single(ConfigurationBinding.ImageModel, SessionConfig::imageModelId, state.resources.images.map { OptionPickerItem(it.id, it.displayName) },
             { config, id -> config.copy(imageModelId = id) }),
         single(ConfigurationBinding.CompressModel, SessionConfig::compressModelId, state.resources.compressModels.map { OptionPickerItem(it.id, it.displayName) },

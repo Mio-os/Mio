@@ -3,6 +3,10 @@ package com.mine.minechat.feature.creation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.mine.minechat.core.domain.generation.VideoPhase
+import com.mine.minechat.core.domain.generation.VideoTask
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -25,7 +29,10 @@ import org.koin.compose.koinInject
 fun CreationLibraryScreen(inset: Dp, open: (String) -> Unit, vm: CreationLibraryViewModel = koinViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val media = koinInject<MediaRepository>()
-    CreationLibraryContent(state, inset, vm::editPrompt, vm::selectSource, vm::generate) { entry ->
+    val videos = koinViewModel<VideoCreationModel>()
+    val tasks by videos.service.tasks.collectAsStateWithLifecycle(emptyList())
+    CreationLibraryContent(state, inset, vm::editPrompt, vm::selectSource, vm::generate, tasks,
+        videoEditor = { VideoComposer(videos) }, videoItem = { VideoCreationItem(it, videos.service) }) { entry ->
         RecentCreationItem(entry, media, onOpen = { open(entry.reference) })
     }
 }
@@ -37,8 +44,17 @@ private fun CreationLibraryContent(
     editPrompt: (String) -> Unit,
     selectSource: (CreationSourceRef) -> Unit,
     generate: () -> Unit,
+    videos: List<VideoTask> = emptyList(),
+    videoEditor: @Composable () -> Unit = {},
+    videoItem: @Composable (VideoTask) -> Unit = {},
     work: @Composable (MediaImageEntry) -> Unit,
 ) {
+    var video by rememberSaveable { mutableStateOf(false) }
+    val recent = remember(state.works, videos) {
+        (state.works.map { RecentWork(it.time ?: 0L, it.reference, image = it) } +
+            videos.filter { it.phase == VideoPhase.DONE }.map { RecentWork(it.updated, it.id, video = it) })
+            .sortedByDescending { it.time }
+    }
     var showSources by remember { mutableStateOf(false) }
     LazyVerticalGrid(
         columns = GridCells.Fixed(2), modifier = Modifier.fillMaxSize().statusBarsPadding().imePadding(),
@@ -55,16 +71,27 @@ private fun CreationLibraryContent(
             }
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
-            SketchComposer(state, editPrompt, openSources = { showSources = true }, generate = generate)
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+                FilterChip(selected = !video, onClick = { video = false }, label = { Text("图片") })
+                FilterChip(selected = video, onClick = { video = true }, label = { Text("视频") })
+            }
         }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            if (video) videoEditor() else SketchComposer(state, editPrompt, openSources = { showSources = true }, generate = generate)
+        }
+        if (video) items(videos.filter { it.phase != VideoPhase.DONE && it.phase != VideoPhase.DELETING }, key = { it.id },
+            span = { GridItemSpan(maxLineSpan) }) { videoItem(it) }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Text(stringResource(R.string.creation_recent), Modifier.padding(top = Dimens.spacingS),
                 style = MaterialTheme.typography.titleMedium)
         }
-        if (state.worksLoaded && state.works.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+        if (state.worksLoaded && recent.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
             EmptyStateHint(stringResource(R.string.creation_empty_works))
         }
-        items(state.works, key = { it.reference }, contentType = { "image" }) { work(it) }
+        items(recent, key = { it.key }, contentType = { if (it.video == null) "image" else "video" }) {
+            it.image?.let { image -> work(image) }
+            it.video?.let { video -> videoItem(video) }
+        }
     }
     if (showSources) {
         ImageSourceSheet(state, select = { selectSource(it); showSources = false }, dismiss = { showSources = false })
@@ -74,5 +101,7 @@ private fun CreationLibraryContent(
 @Preview(showBackground = true)
 @Composable
 private fun CreationPreview() = MineChatTheme {
-    CreationLibraryContent(CreationLibraryUiState(worksLoaded = true), Dimens.spacingL, {}, {}, {}, {})
+    CreationLibraryContent(CreationLibraryUiState(worksLoaded = true), Dimens.spacingL, {}, {}, {}) {}
 }
+
+private data class RecentWork(val time: Long, val key: String, val image: MediaImageEntry? = null, val video: VideoTask? = null)

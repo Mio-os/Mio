@@ -96,6 +96,11 @@ val repositoryModule = module {
     single<UsageStatsRepository> { UsageStatsRepositoryImpl(get()) }
     single<McpServerRepository> { McpServerRepositoryImpl(get()) }
     single<com.mine.minechat.core.domain.repository.AdvancedImageProfileRepository> { com.mine.minechat.core.repository.generation.AdvancedImageProfiles(get()) }
+    single { com.mine.minechat.core.repository.generation.VideoWorkFiles(androidContext().filesDir.resolve("videos"),
+        androidContext().cacheDir.resolve("video-covers")) }
+    single { com.mine.minechat.core.repository.generation.VideoTasks(get(), get(), get(), get()) }
+    single<com.mine.minechat.core.domain.generation.VideoGenerationService> { get<com.mine.minechat.core.repository.generation.VideoTasks>() }
+    single<com.mine.minechat.core.domain.repository.VideoProfileRepository> { com.mine.minechat.core.repository.generation.VideoProfiles(get()) }
     single<ToolDescriptionRepository> { ToolDescriptionRepositoryImpl(get()) }
     single<WebSearchSettingsRepository> { WebSearchSettingsRepositoryImpl(get()) }
     single<ToolSettingsRepository> { ToolSettingsRepositoryImpl(get()) }

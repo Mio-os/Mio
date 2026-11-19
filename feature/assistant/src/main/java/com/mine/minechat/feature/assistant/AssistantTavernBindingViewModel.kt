@@ -78,6 +78,7 @@ class AssistantTavernBindingViewModel(
 
     fun onKnowledgeBaseSelect(id: String) = update { it.copy(knowledgeBaseId = id) }
     fun onAdvancedImageSelect(id: String) = update { it.copy(advancedImageProfileId = id) }
+    fun onVideoSelect(id: String) = update { it.copy(videoProfileId = id) }
     fun onImageModelSelect(id: String) = update { it.copy(imageModelId = id) }
     fun onWorkspaceSelect(id: String) = update { it.copy(workenvId = id) }
     fun onCompressModelSelect(id: String) = update { it.copy(compressModelId = id) }

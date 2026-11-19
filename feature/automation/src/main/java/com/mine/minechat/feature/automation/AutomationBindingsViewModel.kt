@@ -35,6 +35,7 @@ class AutomationBindingsViewModel(
     models: ModelRepository,
     workspaces: WorkEnvRepository,
     flows: FlowRepository,
+    videos: com.mine.minechat.core.domain.repository.VideoProfileRepository,
     advanced: com.mine.minechat.core.domain.repository.AdvancedImageProfileRepository,
 ) : ViewModel() {
     private val presets = presets.presets
@@ -50,10 +51,12 @@ class AutomationBindingsViewModel(
         )
     }
 
+    private val allResources = resources.combine(videos.profiles) { current, profiles -> current.copy(videoProfiles = profiles) }
+
     internal fun state(id: String) = state(observe(id))
 
     internal fun state(task: Flow<AutomationTask?>) = combine(
-        task, presets, groups(task), resources, ::AutomationBindingsUiState,
+        task, presets, groups(task), allResources, ::AutomationBindingsUiState,
     )
 
     private fun observe(id: String) = automation.tasks.map { it.firstOrNull { task -> task.id == id } }.distinctUntilChanged()

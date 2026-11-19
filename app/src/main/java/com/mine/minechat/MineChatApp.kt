@@ -125,6 +125,9 @@ class MineChatApp : Application() {
             koin.get<com.mine.minechat.core.domain.tool.TodoListStore>()
             koin.get<com.mine.minechat.core.runtime.AgentRuntime>().awaitReady()
         }
+        appScope.launch {
+            com.mine.minechat.generation.VideoQueue.run(this@MineChatApp, GlobalContext.get().get())
+        }
         val sharedHttp = GlobalContext.get().get<OkHttpClient>()
         // 品牌 logo（assets/icons 下 SVG）经 Coil 解码；背景图 URL 经 OkHttp 网络加载
         SingletonImageLoader.setSafe { context ->

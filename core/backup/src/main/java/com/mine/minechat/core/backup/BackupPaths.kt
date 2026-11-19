@@ -30,7 +30,8 @@ class BackupPaths(
         const val MAIN_DB = "minechat.db"
         const val MEMORY_DB = "memory.db"
         const val KNOWLEDGE_DB = "knowledge.db"
-        val DB_NAMES = listOf(MAIN_DB, MEMORY_DB, KNOWLEDGE_DB)
+        const val VIDEO_DB = "video.db"
+        val DB_NAMES = listOf(MAIN_DB, MEMORY_DB, KNOWLEDGE_DB, VIDEO_DB)
 
         const val DATASTORE_DIR = "datastore"
         const val BACKUP_DIR = ".backup"
@@ -38,7 +39,7 @@ class BackupPaths(
         const val ROLLBACK_DIR = ".rollback"
         const val STATE_DIR = ".backup-state"
 
-        val MEDIA_DIR_NAMES = listOf("upload", "avatars", "backgrounds", "fonts")
+        val MEDIA_DIR_NAMES = listOf("upload", "avatars", "backgrounds", "fonts", "videos/works")
 
         fun from(context: Context): BackupPaths = BackupPaths(
             filesDir = context.filesDir,

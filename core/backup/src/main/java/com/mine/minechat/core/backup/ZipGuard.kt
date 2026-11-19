@@ -23,6 +23,7 @@ object ZipGuard {
         "files/avatars",
         "files/backgrounds",
         "files/fonts",
+        "files/videos/works",
     )
 
     fun extract(
@@ -79,6 +80,7 @@ object ZipGuard {
 
         verifySections(sections, manifest.sections)
         val dbFiles = sectionFiles.getValue("db").associateBy { it.name }
+        if (("video.db" in dbFiles) != manifest.databases.any { it.name == "video.db" }) throw DataBackupException("视频数据库清单不一致")
         verifyDatabases(dbFiles, manifest.databases)
         return ExtractedBackup(sections, dbFiles, totalBytes)
     }
@@ -109,7 +111,7 @@ object ZipGuard {
     }
 
     private fun verifySections(actual: List<BackupSection>, expected: List<BackupSection>) {
-        val actualMap = actual.associateBy { it.name }
+        val actualMap = actual.filter { it.name != "files/videos/works" || it.fileCount > 0 || expected.any { section -> section.name == it.name } }.associateBy { it.name }
         val expectedMap = expected.associateBy { it.name }
         if (actualMap.keys != expectedMap.keys) {
             throw DataBackupException("备份段清单不一致")
@@ -137,12 +139,14 @@ object ZipGuard {
             "db" -> if (rest !in setOf(
                     "minechat.db", "minechat.db-wal", "minechat.db-shm",
                     "memory.db", "memory.db-wal", "memory.db-shm",
+                    "video.db",
                     "knowledge.db", "knowledge.db-wal", "knowledge.db-shm",
                 )
             ) {
                 throw DataBackupException("备份数据库条目非法：$name")
             }
 
+            "files/videos/works" -> if (!rest.matches(Regex("[a-f0-9-]{36}\\.mp4"))) throw DataBackupException("视频作品路径非法")
             "datastore" -> if (rest.contains('/') || !rest.endsWith(".preferences_pb")) {
                 throw DataBackupException("备份 DataStore 条目非法：$name")
             }

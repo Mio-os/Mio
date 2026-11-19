@@ -17,6 +17,7 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── AndroidManifest.xml       · App 主清单（Application/Activity/权限/启动图标；`android:allowBackup="false"`——预览期关闭系统 Auto Backup，手动导出见数据管理页；深链 intent-filter = VIEW+BROWSABLE + scheme minechat host chat（通知点击入口走 onNewIntent）；launchMode 刻意保持默认 standard，通知侧自带 FLAG_ACTIVITY_NEW_TASK|SINGLE_TOP|CLEAR_TOP）；**2026-11-13：KernelDebugReceiver 注册迁 src/debug/AndroidManifest.xml（release 不再注册）+ QUERY_ALL_PACKAGES 挂 tools:ignore=QueryAllPackagesPermission（launch_app 包可见性预览期取舍，「上架前换 <queries>」待办不变）**
 │       ├── baseline-prof.txt         · 随包 Baseline Profile（种子版，手写通配规则 HSP：应用壳/聊天首帧/启动数据链/设计系统/vendored markdown/jsoup 解析子集/koin+room+datastore；AGP expandArtProfileWildcards 按真实类展开、R8 依 mapping 重写，混淆无忧；真机生成产物与本文件取并集）
 │       ├── java/com/mine/minechat/    · 根包（包名 com.mine.minechat）
+│           ├── generation/VideoQueue.kt · 应用进程消费视频任务，系统持久 JobScheduler 在后台唤醒。
 │           ├── MineChatApp.kt         · Application 入口：CrashGuard → MineLog 汇点 → debug 装 StrictMode（FLAG_DEBUGGABLE 门控，release 零开销）→ 恢复对账（APPLYING/ROLLBACK_READY 同步且先于 Room；其余丢 IO）→ startKoin（先于 Coil）→ Coil setSafe + 抓包闸同步 + 附件回收 + onTrimMemory 转发 + mine.log 汇点（**v2：app_hidden 发射点已随事件退役——Activity 计数回调整体删除**）
 │           ├── MainActivity.kt        · 唯一 Activity（启动入口）：installSplashScreen() 静态启动屏交接 → 检出崩溃标记直接承载崩溃兜底调试页；否则收集 themeSettings 定明暗/主题/动态颜色（同步镜像快照，首帧即真主题零闪变）+ **根层引擎 provide（rememberSurfaceEngine(玻璃关)——全树渲染派发底座，聊天页自带玻璃闸引擎覆盖）** + **AppSnackbarRoot 包住全部页面**（提示条全局唯一宿主，2026-10-26）+ 挂导航 + TTFD 信号 reportFullyDrawn（LaunchedEffect(Unit)+withFrameNanos 首内容帧后一次性上报，供 macrobenchmark/Baseline Profile 消费）；深链：handleDeepLink（校验 scheme/host）onCreate 于 setContent 前调一次 + onNewIntent 同路，deepLinkSessionId 一次性值传 AppNavHost（消费后置 null）
 │           ├── debug/                · **内核 Debug 广播（P7+P6，2026-11-02）**
@@ -74,6 +75,7 @@ MineChat/  (D:\Mine\MineChat)
 │   ├── src/test/java/com/mine/minechat/
 │   │   ├── navigation/            · 应用导航与提示注入布局测试。
 │   │   │   └── AutomationScopeNavigationTest.kt · 验证一步与两步选择、返回、取消和失效目标。
+│   │   ├── generation/VideoEntrypointsTest.kt · Chat、流程和创作库经生产仓储和模拟方舟交付视频。
 │   │   └── di/                    · Koin 装配验证
 │   │       ├── KoinGraphVerifyTest.kt · 验证应用依赖图和导航提供的会话归属、主题色数与主题 ID。
 │   │       ├── AgentRuntimeGraphTest.kt · 从生产运行时模块启动带测试端口的独立 Koin 图。
@@ -284,6 +286,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │       ├── InlineSearchCitations.kt · OpenAI 引用的显示态行内投影
 │   │       │   │       ├── BubbleParts.kt · 助手气泡按顺序渲染过程段、正文、附件和卡片。流式新块与间距在气泡内原位增长。
 │   │       │   │       ├── FlowProcessRow.kt · 回复内默认折叠的流程过程与子代理状态。
+│   │       │   │       ├── VideoTaskCard.kt · 订阅视频工具回执，展示状态及本地播放。
 │   │       │   │       ├── ProcessFoldRow.kt · 过程段状态与按需展开，已展开时新增的流式步骤分帧长出。
 │   │       │   │       ├── ProcessFoldSteps.kt  · 思考与工具二级折叠，按需读取思考全文，异步解析工具 diff。
 │   │       │   │       ├── DeliverableBar.kt    · **交付栏（2026-11-08 拍板）**：气泡下方、正文与操作行之间的单行胶囊带——只装文件不装图片、仅一行不换行、多条 LazyRow 横滑、点击 FileProvider ACTION_VIEW 打开；空集零占位；表面随「显示消息气泡」门；旧消息流交付卡保留待统一退役
@@ -566,6 +569,16 @@ MineChat/  (D:\Mine\MineChat)
 │   │           ├── SettingsThemeEditViewModelTest.kt · 原色读取、单槽隔离、取消、提交与失败。
 │   │           ├── ThemePaletteGroupsTest.kt · 七区 48 槽覆盖及 HEX 转换。
 │   │           └── ThemeListColorsTest.kt · 明度步幅、撞色阈值、透明合成和黑白勾。
+│   ├── videogen/                    · 独立视频配置模块
+│   │   ├── build.gradle.kts · Compose 与 Koin 配置模块。
+│   │   ├── src/main/AndroidManifest.xml · 模块清单。
+│   │   ├── src/main/java/com/mine/minechat/feature/videogen/
+│   │   │   ├── VideoProfilesScreen.kt · 视频配置列表与模板弹层入口。
+│   │   │   ├── VideoProfilesViewModel.kt · 视频配置的创建、保存及删除。
+│   │   │   ├── VideoProfileEditScreen.kt · 私有凭据、模型与默认参数表单。
+│   │   │   ├── VideoProfileTemplate.kt · 方舟 Seedance 请求路径与配置说明。
+│   │   │   └── component/VideoProfileTemplateSheet.kt · 视频模板选择器。
+│   │   └── src/test/java/com/mine/minechat/feature/videogen/VideoProfilesViewModelTest.kt · 创建、取消、编辑和删除测试。
 │   ├── imagegen/                    · 高级图片配置，不枚举通用模型
 │   │   ├── build.gradle.kts · Android 配置模块装配。
 │   │   ├── src/main/AndroidManifest.xml · 模块清单。
@@ -581,6 +594,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── src/main/AndroidManifest.xml · 模块清单。
 │   │   ├── src/main/java/com/mine/minechat/feature/creation/
 │   │   │   ├── CreationLibraryScreen.kt · 速写首页、分组弹层与最近作品网格。
+│   │   │   ├── VideoCreationModel.kt · 保存视频草稿与独立选源，接受一次提交操作。
+│   │   │   ├── VideoCreationPanel.kt · 视频编辑器、进行中任务与作品操作。
 │   │   │   ├── CreationLibraryViewModel.kt · Home 条目内的草稿、来源选择与作品发布。
 │   │   │   ├── CreationLibraryUiState.kt · 来源类型与 ID、加载及失效状态、提交条件。
 │   │   │   └── component/
@@ -588,6 +603,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── ImageSourceSheet.kt · 通用模型与图片私有配置的单层分组选择。
 │   │   │       └── RecentCreationItem.kt · 作品缩略图、短标题及详情入口。
 │   │   ├── src/main/res/values/strings.xml · 速写、选源与作品文案。
+│   │   ├── src/test/java/com/mine/minechat/feature/creation/VideoCreationModelTest.kt · 视频草稿、来源与重复点击测试。
 │   │   └── src/test/java/com/mine/minechat/feature/creation/CreationLibraryViewModelTest.kt · 草稿恢复、来源隔离、重复提交、发布与手动重试。
 │   ├── provider/                   · 提供商
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（额外依赖 reorderable 拖拽排序）
@@ -720,6 +736,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── AssistantToolBindings.kt · 助手的默认资源绑定正文。
 │           │   ├── ToolResourceBindingRows.kt · 会话与助手共用生图模型、知识库、工作区绑定行。
 │           │   ├── TaskToolsBody.kt · 自动化任务工具开关正文，写入当前任务工具组。
+│           │   ├── VideoProfileBinding.kt · 助手与会话的视频配置选择器。
 │           │   ├── AdvancedProfileBinding.kt · 助手和会话的独立高级图片配置选择器。
 │           │   ├── LocalToolSection.kt · 本地工具目录与配置共用分区，Auto use 按 Mobile use、Browser use 排列。
 │           │   ├── ToolToggleSections.kt · 三个工具配置入口共用的纯开关正文。
@@ -1250,6 +1267,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── Automation.kt · 自动化的动作、触发器、作用范围、执行方式和运行记录模型。
 │   │       ├── SessionPermission.kt · 档位、存储状态和工具访问类别
 │   │       ├── AgentConfigLayer.kt · 稀疏覆盖、字段来源及会话基线的可序列化结构。
+│   │       ├── generation/VideoProfile.kt · Seedance 私有配置及文生视频参数。
 │   │       ├── generation/AdvancedImageProfile.kt · 高级配置、协议与可选宽高比。
 │   │       ├── generation/AdvancedImageFormat.kt · 各协议可选画幅与请求尺寸对照。
 │   │       ├── generation/ImageCreationSource.kt · 作品来源、运行入口与绑定标识。
@@ -1344,6 +1362,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   └── MobileStatusRepository.kt · 无障碍状态口（Mobile use）：accessibilityEnabled Flow（服务生命周期 + 系统设置双源）+ captureReady Flow（M2 视觉通道）+ adbState Flow（M3 ADB/Shizuku 三态，MobileAdbState 枚举住本文件）+ requestAdbPermission() + suspend refresh()；实现在 core:mobile，唯一消费方 = feature:tools Mobile use 设置页
 │   │   │   │   ├── MediaRepository.kt · 媒体配置、图库索引、宽高批量读取、短链与原件读写端口。
 │   │   │   │   ├── AdvancedImageGenerationRepository.kt · 高级生图的流式传输端口。
+│   │   │   │   ├── VideoProfileRepository.kt · 视频配置的私有读写契约。
 │   │   │   │   ├── AdvancedImageProfileRepository.kt · 独立配置的观察、读取、保存与删除。
 │   │   │   │   ├── ImageGenerationRepository.kt · 简单生图传输端口，按选定通用模型流式交付原图。
 │   │   │   │   ├── TtsRepository.kt · 语音合成仓库端口，提供完整音频字节与可取消的 PCM 流。
@@ -1442,6 +1461,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── greeting/           · 开场白播种域规则（包 com.mine.minechat.core.domain.greeting；懒播种两段式的域半段：自 feature:chat ChatGreetingSeeder 下沉的规则裁决，编排/投影/预热留 feature 侧）
 │   │   │   │   ├── GreetingPreview.kt · 预览态值对象（不可变）：版本文本（首位 = 主开场白，其余 = 备用）+ 当前预览位；swiped 边界钳制 / edited 只改当前位，均返回新实例；空实例 = 无待发开场白（投影清气泡与落库拒播的统一判据）
 │   │   │   │   └── GreetingSeeder.kt · 播种域用例（settingsRepo + messageRepo）：resolveGreetings 候选裁决（主开场白空 → 整组不播，备用非空也不播；档案只在候选非空后取）+ 逐条独立宏解析（Default 纯 CPU，条内 setvar 不跨条污染；{{user}}/{{persona}} ← 档案，映射唯一出处 = AssistantCardMapper.macroContextOf）；persistPending 守卫先行（hasAnyMessage 旧会话拒播，先于错配重解析省一次解析）→ 错配按目标助手现场重解析 → seedGreeting 落库返回选中版本行 id（= 用户消息 parentId；selectedIndex 落库前钳界）
+│   │   │   ├── generation/VideoGeneration.kt · 提交、观察、恢复、发布及视频网络契约。
+│   │   │   ├── generation/VideoReceipt.kt · 工具回执的编码与任务 ID 提取。
 │   │   │   ├── generation/ImageGenerationServices.kt · 按不同 ID 和协议分别验证和执行简单、高级生图。
 │   │   │   ├── voice/              · 语音合成编排（包 com.mine.minechat.core.domain.voice；**业务规则层**——切几段/在哪切/要不要复用/失败怎么算，传输细节归 core:network）
 │   │   │   │   ├── SpeechService.kt · 按协议分段并顺序合成，整段交出文件路径，流式连续交出 PCM。
@@ -1543,6 +1564,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── workspace/
 │   │       │   │   └── WorkspacePromptTest.kt · 验证显式宏、去重、目录作用域和权限失效
 │   │       │   ├── session/
+│   │       │   │   ├── VideoBindingTest.kt · 视频继承、覆盖、解绑与旧快照的变体测试。
 │   │       │   │   ├── DualImageBindingTest.kt · 双绑定、历史快照和高级参数变体。
 │   │       │   │   └── AgentConfigResolverTest.kt · 验证覆盖序列化、实时继承、会话冻结、派生和自动化来源。
 │   │       │   ├── ChatSelectionTest.kt · 验证启动恢复与显式切换的区分、选中指针、工作区草稿及来源会话配置的隔离和快照缺行回退。
@@ -1804,6 +1826,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── FlowTurnService.kt · 生产 FLOW 执行体和结算。
 │   │   │       └── FlowUsageTotals.kt · 合并父流程内的模型用量。
 │   │   └── src/test/java/com/mine/minechat/core/flow/
+│   │       ├── execution/VideoFlowOutputTest.kt · 视频提交回执传至下游节点。
 │   │       ├── FlowEngineTest.kt   · 执行链（headless）：顺序链全链（传递统一律+事件序+isFinal 唯一）/ 宏展开（登记簿+flow.input+未命中保留）/ 自定义输入槽覆盖信物 / 历史策略 NONE·FULL / **分支四例**（标记剥离进登记簿·全角冒号命中·无标记回落默认边·无默认边可读失败）
 │   │       ├── ParallelInfoStageTest.kt · 并行汇聚、限流、失败保留、取消、超时与结果格式测试。
 │   │       └── FlowGraphRulesTest.kt · 装配期规则：空图 / 环（前置报环）/ 孤岛 / 多默认边·标签重复拒收 + 带标签分支合法 / **终局结构六例**（终局边带标签·非唯一出口·节点无出口·无终局边·END 作节点 id·边离开 END）/ **归一化**（补终局边通过验证且幂等）
@@ -1836,6 +1859,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── dao/AgentConfigDao.kt · 按复合所有者读写配置，清理无主行。
 │   │       ├── entity/AgentConfigEntity.kt · 按所有者保存基线、覆盖、来源与版本。
 │   │       ├── db/MineChatDatabase.kt · 主库 v57，包含 18 张业务表。
+│   │       ├── db/VideoDatabase.kt · 视频独立 Room 库、唯一操作索引及恢复调度 DAO。
 │   │       ├── db/FlowExecutionDatabase.kt · 流程运行独立 Room 库：运行快照与事件，按会话及 run 建索引。
 │   │       ├── entity/             · 16 实体
 │   │       │   ├── AssistantEntity.kt · 助手身份、人设及显示设置。
@@ -1884,12 +1908,14 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── ToolDescriptionDataStore.kt · 工具描述覆盖底层读写（工具名→描述 JSON 落盘 1 键）
 │   │   │   ├── SessionPermissionDataStore.kt · 计划模式会话 ID 集合
 │   │   │   ├── ToolSettingsDataStore.kt · 工具配置 Preferences 读写，保存 Gateway Key、Hanime Cookie、MCP 长时任务和网页搜索配置。
+│   │   │   ├── VideoProfileStore.kt · 视频专属 Preferences 文件。
 │   │   │   ├── AdvancedImageProfileStore.kt · 高级配置的独立 Preferences 文件。
 │   │   │   └── di/DataStoreModule.kt · 设置及专用 DataStore 装配，包含高级图片配置存储。
 │   │   └── src/test/java/com/mine/minechat/core/datastore/
 │   │       ├── AdvancedImageProfileStoreTest.kt · 多记录并发编辑、删除与恢复。
 │   │       └── CustomThemeStoreTest.kt · 旧 JSON、单事务、并发写入及失败保留测试。
 │   ├── network/                    · 网络（Android library · 依赖 core:domain + core:model）
+│   │   ├── src/test/resources/seedance/sample.mp4 · 本地模拟下载和作品字节验证的 H.264 样本。
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
 │   │   ├── src/main/java/com/mine/minechat/core/network/
@@ -1919,6 +1945,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── embedding/RerankRepositoryImpl.kt · 排序精排客户端（POST {base}/rerank：Jina/SiliconFlow 同款 {model, query, documents, top_n}；地址与鉴权同嵌入走 `transport`；results[] 按 relevance_score 降序；失败抛异常=调用方降级纯向量，不配置零调用）
 │   │   │   ├── imagegen/advanced/GeminiImageAdapter.kt · Gemini 原生请求、鉴权、取消与交付。
 │   │   │   ├── imagegen/advanced/GeminiImagePayload.kt · 流式选取最终图像并清理暂存。
+│   │   │   ├── videogen/seedance/SeedanceAdapter.kt · 方舟任务提交、查询与无 Bearer 下载。
 │   │   │   ├── imagegen/advanced/AdvancedImageRouter.kt · 根据私有配置协议派发唯一请求。
 │   │   │   ├── imagegen/advanced/OpenAiImagesAdapter.kt · Images 接口的请求与图片字段。
 │   │   │   ├── imagegen/advanced/ArkSeedreamAdapter.kt · 方舟单图请求、内联图像与条目级错误字段。
@@ -1968,6 +1995,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── chat/GeminiThoughtSignatureTest.kt · Gemini `thoughtSignature` **往返**回归 13 例（收侧 accumulateToolCalls + 发侧请求体两端同钉——只钉一端会漏「收对了但发丢了」，而 400 恰由发丢了触发）：单个 FC 签名收下 / **并行只有第一个带签名、第二个保持 null** / 签名落在空 text 部件时回填首个缺签名者 / **同 chunk 内联签名优先、孤儿不得错配给第二个并行调用**（防伪造出第二个签名）/ 顺序多步各自保留 / 非 Gemini 网关无签名字段 / 签名写回 model 消息的 functionCall part / 并行回传时只有第一个 part 带键 / **Gemini 3 缺真签名时首个 FC 补占位值 `skip_thought_signature_validator`、后续并行 FC 不补** / 有真签名不被覆盖 / **2.5 系不注入占位值**（签名可选）/ 非 gemini-3 模型名不注入 / 纯文本消息不受影响
 │   │       ├── media/R2SignerTest.kt · 参照签名、地址转义及区域端点。
 │   │       ├── imagegen/advanced/GeminiImageHttpTest.kt · 本机 HTTP、授权头、状态码、重定向及日志隔离。
+│   │       ├── videogen/seedance/SeedanceAdapterTest.kt · 回环服务的协议与重试测试。
 │   │       ├── imagegen/advanced/AdvancedImageRouterTest.kt · 四协议线上格式的本地对照、错误/取消矩阵与无凭据取图。
 │   │       ├── imagegen/advanced/ImageTestServer.kt · 本机 HTTP/HTTPS 样本服务、临时 TLS 信任与 PNG 样本。
 │   │       ├── imagegen/advanced/GeminiImagePayloadTest.kt · 字段顺序、过滤、坏响应及临时文件清理。
@@ -2033,6 +2061,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── GoogleUrl.kt · 查询 URL 拼装与钳制（纯 Kotlin：num/page 1–10、tbs 时间过滤五档、site 拼进 q、lr/hl/gl、tbm=nws/isch、uploadbyurl 编码）
 │   │   │   │   ├── GoogleJson.kt · 抽取回执解析与格式化（纯 Kotlin：SERP/图搜/Lens → 结果文本；blockedMessage 识别 /sorry/ 与异常流量文本；rawOf + fallbackText 兜底文案）
 │   │   │   │   └── GoogleCache.kt · 结果缓存 TTL 10min（SynchronizedLruCache 32 条）+ google.com 同域冷却闸（时钟注入可测）
+│   │   │   ├── local/VideoGenerationTools.kt · 视频生成与只读查询，按会话和调用身份归属。
 │   │   │   ├── local/AdvancedImageGenTools.kt · 高级配置的独立 toolcall，不读取简单模型。
 │   │   │   ├── local/ImageGenTools.kt · 简单工具 generate_image，仅消费通用 IMAGE 绑定并发布作品。
 │   │   │   ├── local/ReadImageTool.kt · 读图组工具，将本地图片降采样后回传。
@@ -2079,6 +2108,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── local/TodoWriteToolTest.kt · 任务清单契约单测（10 例，T2 + M8）：整表替换回显勾选态 / 多项进行中拒收不落库 / 空表清空 / 缺 content / 未知状态 / 无会话上下文 / 缺省 status 默认 PENDING + **M8：content 新名与 priority 解析（HIGH/LOW）/ 未知优先级拒 / todo_read 回读与空态**
 │   │       ├── local/SearchToolsToolTest.kt · 搜索契约单测（6 例，#67 终版 + 2026-11-10 D7 退役）：空关键词拒 / 本地全可搜（常驻与否不影响）/ 禁用 server 的 MCP 工具不进池 / name 精确命中 / 空命中可读提示 / 存在即入池可搜（禁用轴已删）
 │   │       ├── local/VercelToolsTest.kt · DeepSeek 工具名、可用池、分发及输入校验测试。
+│   │       ├── local/VideoToolDispatchTest.kt · Chat、流程、重复派发和跨会话查询测试。
 │   │       ├── local/DualImageDispatchTest.kt · 双工具常驻组合、双绑定和零跨侧调用矩阵。
 │   │       ├── local/ImageGenToolTest.kt · generate_image 失败矩阵 + 成功路径单测（11 例，2026-10-18）：缺 prompt / 未选中助手 / 未绑定生图模型 / 绑定模型悬空 / 提供商悬空 / 非 OpenAI 兼容 / 生成异常转可读文本 / 未知格式字节报落盘失败（以上全 ❌ 绝不抛）+ 成功落盘且回显 file URI 与文件名（images 单元素 = 展示通道、text 内嵌同名同 URI + Markdown 引导、@TempDir 落单文件字节全等）/ 文件名格式 gen_前缀时间戳随机段嗅探扩展名 / JPEG 嗅探 .jpg；fakes 复刻各仓库最小面 + 真 ChatSelection（FakeSelectionStore 启动快照 priming）
 │   │       ├── local/google/ · 谷歌纯逻辑单测（#83，25 例全 JVM 零 Android）：GoogleUrlTest 10 例（URL 拼装/关键词编码/site 拼进 q/tbs 映射/start 翻页/语言地区/条数页码钳制/tbm 通道/uploadbyurl 编码/时间过滤五档）+ GoogleJsonTest 8 例（SERP 与新闻格式化/来源时间行/空结果与坏 JSON 回 null/图搜双链/Lens 概览匹配商品/sorry 页与异常流量识别/raw 兜底字段/空 raw 文案）+ GoogleCacheTest 7 例（TTL 命中与过期/同键覆盖/冷却窗口/LRU 逐出/clear/fresh 标记）
@@ -2170,7 +2200,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
 │   │   └── src/
 │   │       ├── main/java/com/mine/minechat/core/backup/
-│   │       │   ├── BackupPaths.kt · 路径唯一权威：三库名（minechat.db/memory.db/knowledge.db）+ datastore + shared_prefs + 四媒体目录 + .backup/.restore/.rollback/.backup-state
+│   │       │   ├── BackupPaths.kt · 数据库、偏好、媒体及恢复暂存目录清单。
 │   │       │   ├── BackupContainer.kt · `.mcb` 公开头（MINEBK/formatVersion/encrypted/headerLen/headerJson/headerSha256）编解码 + 长度上限
 │   │       │   ├── BackupCrypto.kt · PBKDF2-HMAC-SHA256 600k + AES-256-GCM 1MiB 分块编排；头校验、AAD 绑定、peek/open、明文直拷
 │   │       │   ├── BackupCipherStreams.kt · ChunkedAeadOutputStream/InputStream（nonce=8B base+4B counter；尾块/截断/多余数据校验；拆文件守 300 硬门）
@@ -2178,7 +2208,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── BackupZip.kt · 内层 zip 写（manifest 第一 entry）+ 读 manifest + 相对名/段映射/逐段 SHA-256
 │   │       │   ├── ZipGuard.kt · 不可信 zip 解包：拒路径穿越/绝对路径/重复/超限/压缩比；段哈希 + 三库哈希复验
 │   │       │   ├── DbSnapshot.kt · checkpoint 结果行校验（busy==0 && log==checkpointed）+ 主库复制 + quick_check/user_version/identity_hash 自校验；不复制 -wal/-shm
-│   │       │   ├── SnapshotTaker.kt · 三库 + DataStore + SharedPreferences + 四目录快照与 manifest
+│   │       │   ├── RestoredVideos.kt · 恢复副本中的在途视频任务暂停或标记待核实。
+│   │       │   ├── SnapshotTaker.kt · 数据库、设置与媒体作品快照和 manifest
 │   │       │   ├── RestoreState.kt · RestoreState/JournalEntry/报告原子读写；ndjson 日志（compact JSON，逐行可回放）
 │   │       │   ├── RestoreStateMachine.kt · PREPARED→ROLLBACK_READY→APPLYING→COMMITTED；MOVED/ADDED 先记账后动文件；rollback 逆序回放；cleanup
 │   │       │   ├── RestoreReconciler.kt · 启动对账：COMMITTED 清理并清 success 报告 / APPLYING·ROLLBACK_READY 回滚 / PREPARED 清暂存；无状态时清旧 success、保留 failure
@@ -2186,6 +2217,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   └── di/DataBackupModule.kt · BackupPaths/SnapshotTaker/DataBackupRepository 绑定
 │   │       └── test/java/com/mine/minechat/core/backup/
 │   │           ├── BackupCryptoTest.kt · 9 例（加密/明文/空载荷往返、错口令、篡改、截断、尾多余、头不一致、peek）
+│   │           ├── RestoredVideosTest.kt · 恢复数据库后的跟踪与已完成作品状态验证。
 │   │           ├── ZipGuardTest.kt · 5 例（合法解包、段/库哈希、路径穿越、重复条目）
 │   │           ├── RestoreStateMachineTest.kt · 5 例（apply/rollback/cleanupCommitted/cleanupPrepared/未完成状态拒绝二次 apply）
 │   │           └── RestoreReconcilerTest.kt · 5 例（COMMITTED 清 success / 无状态清旧 success / 保留 failure / APPLYING 经 reconciler 回滚 / PREPARED 只清暂存）
@@ -2392,6 +2424,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── java/com/mine/minechat/core/mediaview/
 │   │       │   ├── MediaImagePreviewDialog.kt · 图库和聊天共用的全屏预览内容、底部操作与独立弹窗。
 │   │       │   ├── MediaImageState.kt · 统一的本机与云端图片解析及隔离加载器。
+│   │       │   ├── MediaVideoPreview.kt · 视频缩略图、本地播放器和系统播放控制。
 │   │       │   ├── MediaImageThumbnail.kt · 共享缩略图、图片比例和预览首帧。
 │   │       │   ├── MediaPreviewPanel.kt · 预览底栏的文件名转场、背景和可滚动的两列详情。
 │   │       │   ├── MediaPreviewActions.kt · 公网 URL 状态与操作，以及详情、下载和导出按钮。
@@ -2474,6 +2507,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── McpServerRepositoryImpl.kt · MCP 服务器实现（委托 McpServerDao；upsert 保留 sort_order/created_at，servers Flow 映射）
 │   │       ├── FlowRepositoryImpl.kt · 流程图实现（#65 M0：委托 FlowDao；payload 整包 JSON 编解码〔ignoreUnknownKeys 容旧〕，坏 JSON 回 null 记 W 绝不静默换默认；save 保 created_at；含 toFlowGraph/toEntity 映射对）
 │   │       ├── FlowExecutionRepositoryImpl.kt · 运行快照与事件事务保存、并发合并、启动中断标记。
+│   │       ├── generation/VideoProfileKeys.kt · 视频专用 Keystore 密钥和逐记录加密。
+│   │       ├── generation/VideoProfiles.kt · 视频私有记录的持久化。
+│   │       ├── generation/VideoTasks.kt · 持久任务状态机、轮询、去重、恢复与作品索引。
+│   │       ├── generation/VideoWorkFiles.kt · 临时文件、视频轨校验、原子发布与删除。
 │   │       ├── generation/AdvancedImageProfiles.kt · 独立保存图片配置与密文，列表只投影元数据。
 │   │       ├── generation/ImageProfileKeys.kt · 图片配置专用 Keystore 别名与按记录 ID 认证的加解密。
 │   │       ├── ToolDescriptionRepositoryImpl.kt · 工具描述覆盖实现（委托 ToolDescriptionDataStore）
@@ -2495,6 +2532,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── AttachmentRepositoryImpl.kt · 附件垃圾回收实现（Android library 侧唯一需 androidContext() 者）：clearPending 删 cacheDir/pending 全部文件 + 清 camera_* 残留；sweepOrphans = loadAllAttachmentPaths 经 localPathOf 解引用集 → 比 filesDir/upload 枚举，未引用且 mtime 早于 cutoff（年龄闸）者删；文件 IO 在 Dispatchers.IO
 │   │       └── di/RepositoryModule.kt · repositoryModule：绑定 domain 接口→实现 + includes(database/dataStore/network)；ApiKeyCipher 单例（Keystore），Provider/VoiceProfiles 两实现共用；SelectionStore 单例（ChatSelection 消费，启动指针 DataStore）；Assistant/Session/Message 三实现均注入 AttachmentRepository——五条 FK 级联删除路径事务后补 sweepOrphans；Message/Provider/Model 三实现均接 RoomTransactionRunner(get())（删除与软引用清扫必须同事务）；MessageRepositoryImpl 另注子代理孤儿扫除口（v36：{ get<SessionRepository>().sweepOrphanChildren() }）；AutomationRepository 绑定（taskDao/runDao 两参）；schedule 存档注册已退役（schedule_* 工具切 AutomationRepository）；**SessionForkRepository 绑定 SessionForker（2026-11-09 分叉/窗口 fork）**
 │   │   └── src/test/java/com/mine/minechat/core/repository/
+│   │       ├── generation/PrivateVideoProfilesTest.kt · 视频私有密钥、编辑和删除隔离。
+│   │       ├── generation/VideoTaskRecoveryTest.kt · 磁盘 Room 重开、并发、模拟方舟与断点恢复。
 │   │       ├── generation/PrivateImageProfilesTest.kt · 私有地址与密钥隔离、旧记录断开、加密失败与换机补填回归。
 │   │       ├── AutomationBindingsRepositoryTest.kt · 验证任务绑定、范围、复制及触发认领的事务行为。
 │   │       ├── AutomationRepositoryFixture.kt · 自动化仓库单测共用的内存 DAO 与事务替身。

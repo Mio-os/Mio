@@ -151,6 +151,7 @@ dependencies {
     implementation(project(":feature:browser"))
     implementation(project(":feature:settings"))
     implementation(project(":feature:imagegen"))
+    implementation(project(":feature:videogen"))
     implementation(project(":feature:creation"))
     implementation(project(":feature:provider"))
     implementation(project(":feature:assistant"))
@@ -213,10 +214,20 @@ dependencies {
     testImplementation(libs.junit.jupiter.api)
     // Koin 图静态校验门禁（KoinGraphVerifyTest）：缺绑定/反射参数无定义在测试期拦截
     testImplementation(libs.koin.test)
+    testImplementation(libs.kotlinx.coroutines.test)
     testRuntimeOnly(libs.junit.jupiter.engine)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
+}
+
+tasks.withType<KotlinCompile>().matching { it.name.endsWith("UnitTestKotlin") }.configureEach {
+    source(project(":core:network").file("src/test/java/com/mine/minechat/core/network/imagegen/advanced/ImageTestServer.kt"))
+}
+tasks.withType<Test>().configureEach {
+    val clip = project(":core:network").file("src/test/resources/seedance/sample.mp4")
+    inputs.file(clip)
+    systemProperty("minechat.fixture.mp4", clip.absolutePath)
 }

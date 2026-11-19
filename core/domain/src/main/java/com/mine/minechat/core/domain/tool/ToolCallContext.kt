@@ -24,6 +24,8 @@ data class ToolCallContext(
     val workspace: com.mine.minechat.core.domain.workspace.WorkspaceRun? = null,
     val workspaceConfig: com.mine.minechat.core.model.SessionConfig? = null,
 
+    val toolRound: Int? = null,
+    val flowTaskId: String? = null,
 ) {
     val runtimeConfig get() = context.overrideConfig
 }

@@ -1,0 +1,137 @@
+package com.mine.minechat.generation
+
+import android.app.Application
+import android.media.MediaFormat
+import androidx.lifecycle.SavedStateHandle
+import com.mine.minechat.core.domain.ChatSelection
+import com.mine.minechat.core.domain.generation.*
+import com.mine.minechat.core.domain.repository.*
+import com.mine.minechat.core.domain.session.AgentConfigResolver
+import com.mine.minechat.core.domain.tool.ToolCallContext
+import com.mine.minechat.core.model.*
+import com.mine.minechat.core.model.generation.VideoProfile
+import com.mine.minechat.core.network.imagegen.advanced.ImageTestServer
+import com.mine.minechat.core.network.imagegen.advanced.reply
+import com.mine.minechat.core.repository.di.repositoryModule
+import com.mine.minechat.core.repository.generation.VideoTasks
+import com.mine.minechat.core.tools.local.videoGenerationTools
+import com.mine.minechat.feature.creation.VideoCreationModel
+import java.io.File
+import java.lang.reflect.Proxy
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.*
+import okhttp3.OkHttpClient
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.koin.android.ext.koin.androidContext
+import org.koin.dsl.koinApplication
+import org.koin.dsl.module
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowMediaExtractor
+import org.robolectric.shadows.util.DataSource
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = Application::class, manifest = Config.NONE)
+@OptIn(ExperimentalCoroutinesApi::class)
+class VideoEntrypointsTest {
+    @Test fun chatFlowAndLibraryPublishThroughTheProductionGraph() = runBlocking(Dispatchers.IO) {
+        val clip = File(System.getProperty("minechat.fixture.mp4")).readBytes()
+        val models = CopyOnWriteArrayList<String>()
+        val downloads = CopyOnWriteArrayList<String>()
+        ImageTestServer(true) { request ->
+            check(request.requestHeaders.getFirst("Authorization") == null)
+            downloads += request.requestURI.path
+            request.reply(200, clip)
+        }.use { cdn ->
+            ImageTestServer { exchange ->
+                val key = exchange.requestHeaders.getFirst("Authorization").removePrefix("Bearer key-")
+                val id = "cgt-$key"
+                val result = if (exchange.requestMethod == "POST") {
+                    val body = Json.parseToJsonElement(exchange.requestBody.reader().readText()).jsonObject
+                    check(body["model"]?.jsonPrimitive?.content == "ep-$key")
+                    models += key
+                    """{"id":"$id"}"""
+                } else {
+                    check(exchange.requestURI.path.endsWith("/$id"))
+                    """{"id":"$id","status":"succeeded","content":{"video_url":"${cdn.url}/$key.mp4"}}"""
+                }
+                exchange.reply(200, result.toByteArray())
+            }.use { api ->
+                val profiles = object : VideoProfileRepository {
+                    override val profiles = flowOf(listOf("chat", "flow", "library").map {
+                        VideoProfile(it, it, api.url + "/api/v3", "ep-$it")
+                    })
+                    override suspend fun access(id: String) = profiles.first().find { it.id == id }?.let { VideoAccess(it, "key-$id") }
+                    override suspend fun save(profile: VideoProfile, apiKey: String) = error("unexpected save")
+                    override suspend fun delete(id: String) = error("unexpected delete")
+                }
+                val context = RuntimeEnvironment.getApplication()
+                val graph = koinApplication {
+                    androidContext(context)
+                    modules(repositoryModule, module {
+                        single<VideoProfileRepository> { profiles }
+                        single<OkHttpClient> {
+                            val (ssl, trust) = ImageTestServer.tls
+                            OkHttpClient.Builder().sslSocketFactory(ssl.socketFactory, trust).build()
+                        }
+                    })
+                }
+                Dispatchers.setMain(Dispatchers.Unconfined)
+                try {
+                    val service = graph.koin.get<VideoGenerationService>()
+                    submitTools(service)
+                    val library = VideoCreationModel(service, profiles, SavedStateHandle())
+                    library.select("library")
+                    library.edit("海浪")
+                    library.submit()
+                    withTimeout(10000) { while (service.tasks.first().size != 3) delay(10) }
+                    val queue = graph.koin.get<VideoTasks>()
+                    for (task in service.tasks.first()) {
+                        val path = context.filesDir.resolve("videos/.staging/${task.id}.part").path
+                        val format = MediaFormat.createVideoFormat("video/avc", 32, 32).apply { setLong(MediaFormat.KEY_DURATION, 1000000) }
+                        ShadowMediaExtractor.addTrack(DataSource.toDataSource(path), format, clip)
+                    }
+                    repeat(6) { assertTrue(queue.processDue()) }
+                    assertEquals(listOf("chat", "flow", "library"), models.sorted())
+                    assertEquals(3, downloads.distinct().size)
+                    for (task in service.tasks.first()) {
+                        assertEquals(VideoPhase.DONE, task.phase)
+                        assertEquals(1000L, task.durationMs)
+                        assertArrayEquals(clip, service.file(task)!!.readBytes())
+                    }
+                    assertFalse(queue.processDue())
+                } finally {
+                    Dispatchers.resetMain()
+                    graph.close()
+                }
+            }
+        }
+    }
+
+    private suspend fun submitTools(service: VideoGenerationService) {
+        val sessions = port<SessionRepository> { ChatSession("s", "session", "a") }
+        val assistant = Assistant("a", "assistant", "", modelId = "chat", videoProfileId = "chat")
+        val selection = ChatSelection(port<SelectionStore> { StartupSnapshot(assistantId = "a") }, sessions)
+        val (submit, query) = videoGenerationTools(selection, port<AssistantRepository> { assistant }, sessions, service)
+        val args = buildJsonObject { put("prompt", "海浪") }
+        val chat = ToolCallContext(submit, "generate_video", args, "s", replyId = "r", callId = "call_0")
+        val flow = chat.copy(flowTaskId = "run/node/main", workspaceConfig = AgentConfigResolver.forFlowNode(SessionConfig(videoProfileId = "flow"), "preset"))
+        for (call in listOf(chat, flow, flow)) {
+            val result = submit.invoke(args, call)
+            assertFalse(result.text, result.isError)
+            val id = requireNotNull(videoReceiptId(result.text))
+            val read = query.invoke(buildJsonObject { put("task_id", id) }, call)
+            assertEquals(id, videoReceiptId(read.text))
+        }
+    }
+
+    private inline fun <reified T> port(crossinline value: () -> Any): T =
+        Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, _, _ -> value() } as T
+}

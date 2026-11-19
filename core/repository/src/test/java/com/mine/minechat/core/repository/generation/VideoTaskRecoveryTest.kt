@@ -1,0 +1,204 @@
+package com.mine.minechat.core.repository.generation
+
+import androidx.room.Room
+import com.mine.minechat.core.database.db.VideoDatabase
+import com.mine.minechat.core.domain.generation.*
+import com.mine.minechat.core.domain.repository.*
+import com.mine.minechat.core.model.generation.VideoProfile
+import com.mine.minechat.core.network.imagegen.advanced.ImageTestServer
+import com.mine.minechat.core.network.imagegen.advanced.reply
+import com.mine.minechat.core.network.videogen.seedance.SeedanceAdapter
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import okhttp3.OkHttpClient
+import org.junit.*
+import org.junit.Assert.*
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], manifest = Config.NONE)
+class VideoTaskRecoveryTest {
+    private val context get() = RuntimeEnvironment.getApplication()
+    private lateinit var db: VideoDatabase
+    private val root get() = context.filesDir.resolve("videos")
+    private var clock = 1L
+    private val clip by lazy { File(System.getProperty("minechat.fixture.mp4")).readBytes() }
+    private var profile = VideoProfile("id", "Seedance", wireId = "doubao-seedance-2-0-260128")
+    private val profiles = object : VideoProfileRepository {
+        override val profiles get() = flowOf(listOf(profile))
+        override suspend fun access(id: String) = VideoAccess(profile, "private-fixture").takeIf { id == profile.id }
+        override suspend fun save(profile: VideoProfile, apiKey: String) = Unit
+        override suspend fun delete(id: String) = Unit
+    }
+    private val creates = AtomicInteger()
+    private var failure: Exception? = null
+    private val remote = object : VideoGateway {
+        override suspend fun create(profile: VideoProfile, key: String, prompt: String): String {
+            creates.incrementAndGet()
+            failure?.let { throw it }
+            return "cgt-123"
+        }
+        override suspend fun query(profile: VideoProfile, key: String, remoteId: String): RemoteVideo {
+            failure?.let { throw it }
+            return RemoteVideo(VideoPhase.DOWNLOADING, "https://cdn.test/file")
+        }
+        override suspend fun download(url: String, destination: File) = destination.writeBytes(clip)
+    }
+    private fun open() = Room.databaseBuilder(context, VideoDatabase::class.java, "video.db").allowMainThreadQueries().build()
+    private fun reopen() { db.close(); db = open() }
+    @Before fun setup() { db = open() }
+    @After fun cleanup() { db.close(); context.deleteDatabase("video.db"); root.deleteRecursively() }
+    private fun service(gateway: VideoGateway = remote) = VideoTasks(db.tasks(), profiles, gateway,
+        VideoWorkFiles(root, context.cacheDir) { require(it.readBytes().contentEquals(clip)); VideoMetadata(1000, 32, 32) }) { clock }
+
+    @Test fun httpContractSurvivesDatabaseReopensAndPublishesOnce() = runBlocking(Dispatchers.IO) {
+        val posts = AtomicInteger()
+        val gets = AtomicInteger()
+        val downloads = AtomicInteger()
+        ImageTestServer(true) { exchange ->
+            check(exchange.requestHeaders.getFirst("Authorization") == null)
+            downloads.incrementAndGet()
+            exchange.reply(200, clip)
+        }.use { cdn ->
+            ImageTestServer { exchange ->
+                check(exchange.requestHeaders.getFirst("Authorization") == "Bearer private-fixture")
+                val json = if (exchange.requestMethod == "POST") {
+                    posts.incrementAndGet()
+                    """{"id":"cgt-1"}"""
+                } else {
+                    val status = listOf("queued", "running", "succeeded")[gets.getAndIncrement()]
+                    """{"id":"cgt-1","status":"$status","content":{"video_url":"${cdn.url}/signed.mp4"}}"""
+                }
+                exchange.reply(200, json.toByteArray())
+            }.use { api ->
+                profile = profile.copy(baseUrl = api.url + "/api/v3")
+                val (tls, trust) = ImageTestServer.tls
+                val gateway = SeedanceAdapter(OkHttpClient.Builder().sslSocketFactory(tls.socketFactory, trust).build())
+                var queue = service(gateway)
+                val ids = (1..6).map { async { queue.submit("id", "海浪", "library", "click").id } }.awaitAll()
+                assertEquals(1, ids.distinct().size)
+                repeat(4) {
+                    reopen()
+                    queue = service(gateway)
+                    clock += 15000
+                    queue.processDue()
+                }
+                val task = queue.find(ids.first(), "library")!!
+                assertEquals(VideoPhase.DONE, task.phase)
+                assertEquals("minechat-video://v1/${task.id}", task.reference)
+                assertArrayEquals(clip, queue.file(task)!!.readBytes())
+                assertFalse(queue.processDue())
+                assertEquals(1, posts.get()); assertEquals(3, gets.get()); assertEquals(1, downloads.get())
+                assertNull(queue.find(task.id, "another"))
+                queue.removeWork(task.id)
+                reopen()
+                queue = service(gateway)
+                queue.processDue()
+                assertFalse(root.resolve("works/${task.id}.mp4").exists())
+                assertEquals(0, queue.tasks.first().size)
+            }
+        }
+    }
+
+    @Test fun interruptedDownloadRefreshesOriginalIdAndRejectsCorruptContent() = runBlocking(Dispatchers.IO) {
+        var fetches = 0
+        var queries = 0
+        val gateway = object : VideoGateway by remote {
+            override suspend fun query(profile: VideoProfile, key: String, remoteId: String): RemoteVideo {
+                assertEquals("cgt-123", remoteId)
+                return RemoteVideo(VideoPhase.DOWNLOADING, "https://cdn.test/" + ++queries)
+            }
+            override suspend fun download(url: String, destination: File) {
+                assertEquals("https://cdn.test/" + ++fetches, url)
+                when (fetches) {
+                    1 -> throw VideoHttpFailure(403)
+                    2 -> destination.writeText("<html>expired</html>")
+                    else -> destination.writeBytes(clip)
+                }
+            }
+        }
+        var queue = service(gateway)
+        val task = queue.submit("id", "片段", "library", "save")
+        queue.processDue()
+        repeat(2) {
+            queue.processDue()
+            assertNull(queue.find(task.id, "library")!!.reference)
+            assertTrue(root.resolve(".staging").listFiles().orEmpty().isEmpty())
+            reopen()
+            queue = service(gateway)
+            clock += 20000
+        }
+        queue.processDue()
+        assertEquals(VideoPhase.DONE, queue.find(task.id, "library")!!.phase)
+        assertEquals(1, creates.get())
+        assertEquals(3, fetches)
+    }
+
+    @Test fun validatedLocalMp4NeedsReadableVideoTrack() = runBlocking(Dispatchers.IO) {
+        val id = java.util.UUID.randomUUID().toString()
+        val files = VideoWorkFiles(root, context.cacheDir)
+        assertTrue(runCatching { files.publish(id) { it.writeText("html") } }.isFailure)
+        assertTrue(runCatching { files.publish(id) { it.writeBytes(clip) } }.isFailure)
+        val path = root.resolve(".staging/$id.part").path
+        val format = android.media.MediaFormat.createVideoFormat("video/avc", 32, 32).apply {
+            setLong(android.media.MediaFormat.KEY_DURATION, 1_000_000)
+        }
+        org.robolectric.shadows.ShadowMediaExtractor.addTrack(org.robolectric.shadows.util.DataSource.toDataSource(path), format, clip)
+        assertTrue(runCatching { files.publish(id) { it.writeBytes(clip.copyOf(clip.size - 10)) } }.isFailure)
+        assertEquals(VideoMetadata(1000L, 32, 32), files.publish(id) { it.writeBytes(clip) })
+        assertArrayEquals(clip, files.file(id).readBytes())
+    }
+
+    @Test fun interruptedAndAmbiguousSubmissionsNeverPostAgain() = runBlocking(Dispatchers.IO) {
+        var queue = service()
+        val interrupted = queue.submit("id", "one", "chat", "one")
+        db.tasks().update(db.tasks().get(interrupted.id)!!.copy(phase = "SUBMITTING"))
+        reopen()
+        queue = service()
+        queue.processDue()
+        assertEquals(VideoPhase.UNKNOWN, queue.find(interrupted.id, "chat")!!.phase)
+        assertEquals(0, creates.get())
+        failure = IOException("lost response")
+        val timedOut = queue.submit("id", "one", "chat", "two")
+        queue.processDue()
+        reopen()
+        queue = service()
+        queue.resume(timedOut.id)
+        assertFalse(queue.processDue())
+        assertEquals(1, creates.get())
+    }
+
+    @Test fun retryQueryAuthRepairAndRenameRecoveryUseSameRemoteTask() = runBlocking(Dispatchers.IO) {
+        var queue = service()
+        val task = queue.submit("id", "one", "flow", "node")
+        queue.processDue(false)
+        assertEquals(0, creates.get())
+        clock += 16000
+        queue.processDue()
+        failure = VideoHttpFailure(429)
+        queue.processDue()
+        assertFalse(queue.processDue())
+        clock += 6000
+        failure = VideoHttpFailure(401)
+        queue.processDue()
+        assertEquals(VideoPhase.PAUSED, queue.find(task.id, "flow")!!.phase)
+        queue.resume(task.id)
+        profile = profile.copy(baseUrl = "https://other.test/v3")
+        queue.processDue()
+        assertEquals(VideoPhase.PAUSED, queue.find(task.id, "flow")!!.phase)
+        val row = db.tasks().get(task.id)!!
+        db.tasks().update(row.copy(phase = "DOWNLOADING", nextAt = clock))
+        root.resolve("works/${task.id}.mp4").apply { parentFile!!.mkdirs(); writeBytes(clip) }
+        reopen()
+        queue = service()
+        queue.processDue()
+        assertEquals(VideoPhase.DONE, queue.find(task.id, "flow")!!.phase)
+        assertEquals(1, creates.get())
+    }
+}

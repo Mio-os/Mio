@@ -4,8 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -140,6 +140,8 @@ internal fun GlobalBindingTab(state: GlobalConfigUiState, actions: GlobalConfigA
     val config = state.config
     val advanced = rememberConfigurationBindingPicker(ConfigurationBinding.AdvancedImage, config.advancedImageProfileId,
         state.advancedProfiles.map { OptionPickerItem(it.id, it.name) }, actions.writeAdvancedImage)
+    val video = rememberConfigurationBindingPicker(ConfigurationBinding.Video, config.videoProfileId,
+        state.videoProfiles.map { OptionPickerItem(it.id, it.name) }, actions.writeVideo)
     val image = rememberConfigurationModelBinding(ConfigurationBinding.ImageModel, config.imageModelId,
         state.imageModels, actions.writeImageModel)
     val compress = rememberConfigurationModelBinding(ConfigurationBinding.CompressModel, config.compressModelId,
@@ -161,6 +163,7 @@ internal fun GlobalBindingTab(state: GlobalConfigUiState, actions: GlobalConfigA
     BindingSectionCard(BindingSection.Calls) {
         image()
         advanced()
+        video()
         compress()
     }
     BindingSectionCard(BindingSection.Agent) {

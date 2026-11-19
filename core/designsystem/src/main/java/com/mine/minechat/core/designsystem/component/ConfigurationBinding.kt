@@ -34,6 +34,7 @@ enum class ConfigurationBinding(
     Regex(BindingSection.Prompt, R.string.binding_regex, R.string.binding_regex_description),
     ImageModel(BindingSection.Calls, R.string.binding_image_model, R.string.binding_image_model_description),
     AdvancedImage(BindingSection.Calls, R.string.binding_advanced_image, R.string.binding_advanced_image_description),
+    Video(BindingSection.Calls, R.string.binding_video, R.string.binding_video_description),
     CompressModel(BindingSection.Calls, R.string.binding_compress_model, R.string.binding_compress_model_description),
     Flow(BindingSection.Agent, R.string.binding_flow, R.string.binding_flow_description),
     Knowledge(BindingSection.Agent, R.string.binding_knowledge, R.string.binding_knowledge_description),

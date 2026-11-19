@@ -21,6 +21,7 @@ data class GlobalConfigUiState(
     val knowledgeBases: List<KnowledgeBase> = emptyList(),
     val workEnvs: List<WorkEnv> = emptyList(),
     val advancedProfiles: List<com.mine.minechat.core.model.generation.AdvancedImageProfile> = emptyList(),
+    val videoProfiles: List<com.mine.minechat.core.model.generation.VideoProfile> = emptyList(),
     val models: List<ModelInfo> = emptyList(),
     val flows: List<FlowGraph> = emptyList(),
 ) {

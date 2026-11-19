@@ -58,6 +58,26 @@ class ZipGuardTest {
         assertEquals("attachment", File(out, "files/upload/a.bin").readText())
     }
 
+    @Test fun videoWorkAndIndexRoundTripAndOldBackupIsAccepted() {
+        val legacy = manifest().let { it.copy(sections = it.sections.filterNot { s -> s.name == "files/videos/works" }) }
+        fun extract(snapshot: DataBackupManifest, dest: File) = ZipInputStream(ByteArrayInputStream(writeZip(snapshot))).use {
+            val header = BackupZip.readManifest(it)
+            ZipGuard.extract(it, dest, header)
+        }
+        extract(legacy, root.resolve("old"))
+        val id = java.util.UUID.randomUUID().toString()
+        val name = "files/videos/works/$id.mp4"
+        staging.resolve(name).apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2, 3)) }
+        val videoDb = staging.resolve("db/video.db").apply { writeText("fixture") }
+        val current = manifest().let {
+            it.copy(databases = it.databases + BackupDatabaseInfo("video.db", 1, "video", videoDb.length(), BackupZip.sha256(videoDb)))
+        }
+        val dest = root.resolve("current")
+        extract(current, dest)
+        assertTrue(dest.resolve(name).readBytes().contentEquals(byteArrayOf(1, 2, 3)))
+        assertEquals("fixture", dest.resolve("db/video.db").readText())
+    }
+
     @Test
     fun pathTraversalRejected() {
         val bytes = zipOf(

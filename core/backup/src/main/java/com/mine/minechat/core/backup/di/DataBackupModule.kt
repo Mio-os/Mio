@@ -9,8 +9,8 @@ import org.koin.dsl.module
 
 val dataBackupModule = module {
     single { BackupPaths.from(androidContext()) }
-    single { SnapshotTaker(androidContext(), get(), get(), get(), get()) }
+    single { SnapshotTaker(androidContext(), get(), get(), get(), get(), get()) }
     single<DataBackupRepository> {
-        DataBackupRepositoryImpl(androidContext(), get(), get(), get(), get(), get())
+        DataBackupRepositoryImpl(androidContext(), get(), get(), get(), get(), get(), get())
     }
 }

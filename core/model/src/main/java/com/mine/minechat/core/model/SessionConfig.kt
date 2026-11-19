@@ -37,6 +37,7 @@ data class SessionConfig(
     // ---- 记忆（2026-11-09 v2 退役三级开关与全局沉淀模型：启停 = 自动化页「记忆沉淀」任务的
     // Switch；沉淀模型 = 任务三件套的 modelId 绑定；旧 JSON 行的 memoryAuto/memoryModelId 键被
     // ignoreUnknownKeys 静默丢弃）----
+    val videoProfileId: String = "",
 ) {
     companion object {
         // 新建助手从全局种子物化：配置键整体覆盖助手，身份与内容字段原样不动
@@ -56,6 +57,7 @@ data class SessionConfig(
             workenvId = config.workenvId,
             imageModelId = config.imageModelId,
             advancedImageProfileId = config.advancedImageProfileId,
+            videoProfileId = config.videoProfileId,
             runMode = config.runMode,
             flowId = config.flowId,
         )
@@ -77,6 +79,7 @@ data class SessionConfig(
             workenvId = a.workenvId,
             imageModelId = a.imageModelId,
             advancedImageProfileId = a.advancedImageProfileId,
+            videoProfileId = a.videoProfileId,
             runMode = a.runMode,
             flowId = a.flowId,
         )

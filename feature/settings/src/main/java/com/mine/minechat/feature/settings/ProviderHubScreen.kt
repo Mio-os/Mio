@@ -23,11 +23,13 @@ enum class ProviderHubTab(val title: Int, val addLabel: Int) {
     GENERAL(R.string.provider_tab_general, R.string.provider_add_general),
     IMAGE(R.string.provider_tab_image, R.string.provider_add_image),
     ASR(R.string.provider_tab_asr, R.string.provider_add_asr),
-    TTS(R.string.provider_tab_tts, R.string.provider_add_tts);
+    TTS(R.string.provider_tab_tts, R.string.provider_add_tts),
+    VIDEO(R.string.provider_tab_video, R.string.provider_add_video);
 
-    internal fun create(general: () -> Unit, image: () -> Unit, voice: (VoiceKind) -> Unit) = when (this) {
+    internal fun create(general: () -> Unit, image: () -> Unit, voice: (VoiceKind) -> Unit, video: () -> Unit) = when (this) {
         GENERAL -> general()
         IMAGE -> image()
+        VIDEO -> video()
         ASR -> voice(VoiceKind.ASR)
         TTS -> voice(VoiceKind.TTS)
     }
@@ -39,6 +41,7 @@ fun ProviderHubScreen(
     onAddGeneral: () -> Unit,
     onAddImage: () -> Unit,
     onAddVoice: (VoiceKind) -> Unit,
+    onAddVideo: () -> Unit,
     content: @Composable (ProviderHubTab) -> Unit,
 ) {
     var selected by rememberSaveable { mutableStateOf(ProviderHubTab.GENERAL) }
@@ -51,7 +54,7 @@ fun ProviderHubScreen(
         selectedTab = selected.ordinal,
         onTabSelect = { selected = tabs[it] },
         topBarActions = {
-            IconButton(onClick = { selected.create(onAddGeneral, onAddImage, onAddVoice) }) {
+            IconButton(onClick = { selected.create(onAddGeneral, onAddImage, onAddVoice, onAddVideo) }) {
                 Icon(AppIcons.Add, stringResource(selected.addLabel), Modifier.size(Dimens.iconMedium))
             }
         },
@@ -60,4 +63,4 @@ fun ProviderHubScreen(
 
 @Preview
 @Composable
-private fun ProviderHubPreview() = MineChatTheme { ProviderHubScreen({}, {}, {}, {}) {} }
+private fun ProviderHubPreview() = MineChatTheme { ProviderHubScreen({}, {}, {}, {}, {}) {} }
