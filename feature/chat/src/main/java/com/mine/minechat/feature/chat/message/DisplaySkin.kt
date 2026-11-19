@@ -14,6 +14,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.lazy.LazyListState
 import com.mine.minechat.core.model.ChatMessage
 import kotlinx.coroutines.flow.collectLatest
+import com.mine.minechat.feature.chat.message.parts.LocalFinishingReplies
 import com.mine.minechat.feature.chat.message.parts.richtext.loadMarkdownArtifact
 import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.minechat.core.model.ChatMessagePart
@@ -108,11 +109,14 @@ internal fun PreheatSkinnedBodyWindow(
     skin: DisplaySkinHandle?,
     macroStamp: String,
     latex: Boolean,
-    newerCount: Int = 0,
+    newerCount: Int,
+    generating: Boolean,
 ) {
     if (skin == null || skin.scripts.isEmpty()) return
     val latestMessages by rememberUpdatedState(messages)
-    LaunchedEffect(listState, skin, macroStamp, latex, messages.size, newerCount) {
+    val liveId = messages.lastOrNull()?.takeIf { generating && newerCount == 0 && it.role == ChatRole.Assistant }?.id
+    val finishing = LocalFinishingReplies.current
+    LaunchedEffect(listState, skin, macroStamp, latex, messages.size, newerCount, liveId, finishing) {
         snapshotFlow {
             val key = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == listState.firstVisibleItemIndex }?.key
             val id = (key as? String)?.let(::messageIdForReadKey)
@@ -122,6 +126,7 @@ internal fun PreheatSkinnedBodyWindow(
             withContext(SkinDispatcher) {
                 for (index in (band * 4 - 4).coerceAtLeast(0) until (band * 4 + 12).coerceAtMost(window.size)) {
                     val message = window[index]
+                    if (message.id == liveId || message.id in finishing) continue
                     val depth = window.lastIndex - index + newerCount
                     message.parts.forEach { part ->
                         if (part is ChatMessagePart.Text) {

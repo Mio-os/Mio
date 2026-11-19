@@ -113,7 +113,7 @@ fun MessageList(
     val pageWindow = rememberPageRowWindow(plannedRows, messages, listState, pageMotion, newerCount)
     val rows = pageWindow.rows
     if (config.markdownEnabled && prepared.isEmpty()) {
-        PreheatSkinnedBodyWindow(listState, messages, skin, macroEvaluator?.contextStamp.orEmpty(), config.latexEnabled, newerCount)
+        PreheatSkinnedBodyWindow(listState, messages, skin, macroEvaluator?.contextStamp.orEmpty(), config.latexEnabled, newerCount, generating)
     }
     val scope = rememberCoroutineScope()
     val followState = remember {

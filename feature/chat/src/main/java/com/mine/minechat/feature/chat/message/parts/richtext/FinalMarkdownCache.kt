@@ -127,11 +127,13 @@ internal class FinalMarkdownCache(private val disk: FinalMarkdownDiskStore) {
         latex: Boolean,
         persist: Boolean,
     ): MarkdownArtifact {
-        if (!persist || session.isBlank()) return loadMarkdownArtifact(text, latex)
+        val cached = MarkdownParseCache.get(text, latex) ?: PresentedStreamArtifact.forFinal(message, part, text, latex)
+            ?.also { MarkdownParseCache.put(text, latex, it) }
+        if (!persist || session.isBlank()) return cached ?: loadMarkdownArtifact(text, latex)
         val key = FinalMarkdownKey.of(session, message, part, latex, text)
-        MarkdownParseCache.get(text, latex)?.let { artifact ->
-            queue.trySend(Write(key, artifact, session))
-            return artifact
+        if (cached != null) {
+            queue.trySend(Write(key, cached, session))
+            return cached
         }
         val bytes = withContext(Dispatchers.IO) { disk.read(key) }
         val restored = bytes?.let(FinalMarkdownCodec::decode)

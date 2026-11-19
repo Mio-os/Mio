@@ -189,11 +189,20 @@ class StreamingMarkdownCompositionTest {
         awaitText("complete tail on a cold disk")
         val before = parsesOf(final)
         assertEquals(1, before)
+        val shown = PresentedStreamArtifact.forFinal("reply", 0, final, false)
+        assertNotNull(shown)
+        assertNull(MarkdownParseCache.get(final, false))
+        assertNull(PresentedStreamArtifact.forFinal("reply", 0, "opening", false))
+        assertNull(PresentedStreamArtifact.forFinal("reply", 0, final, true))
+        assertNull(PresentedStreamArtifact.forFinal("reply", 1, final, false))
+        assertNull(PresentedStreamArtifact.forFinal("other", 0, final, false))
         compose.runOnIdle { streaming = false }
         val key = FinalMarkdownKey.of(session, "reply", 0, false, final)
         compose.waitUntil(10_000) { compose.runOnIdle { preparedArtifact != null } }
         compose.waitUntil(10_000) { disk.contains(key) }
+        assertSame(shown, preparedArtifact)
         assertSame(preparedArtifact, MarkdownParseCache.get(final, false))
+        assertNull(PresentedStreamArtifact.forFinal("reply", 0, final, false))
         assertEquals("Additional parse during session handoff", before, parsesOf(final))
     }
 

@@ -46,10 +46,14 @@ internal val LocalMarkdownArtifact = staticCompositionLocalOf<MarkdownArtifact?>
 private val MarkdownDispatcher = Dispatchers.Default.limitedParallelism(2)
 private val MarkdownParseLocks = Array(32) { Mutex() }
 
-internal suspend fun loadMarkdownArtifact(content: String, latex: Boolean): MarkdownArtifact =
+internal suspend fun loadMarkdownArtifact(
+    content: String,
+    latex: Boolean,
+    cacheResult: Boolean = true,
+): MarkdownArtifact =
     MarkdownParseCache.get(content, latex) ?: withContext(MarkdownDispatcher) {
         val lockIndex = (content.hashCode() and Int.MAX_VALUE) % MarkdownParseLocks.size
-        MarkdownParseLocks[lockIndex].withLock { parseToArtifactCached(content, latex) }
+        MarkdownParseLocks[lockIndex].withLock { parseToArtifactCached(content, latex, cacheResult) }
     }
 
 // Markdown 解析产物的组合外缓存：键 =（内容, latex 开关），值 = MarkdownArtifact。
@@ -77,9 +81,13 @@ internal object MarkdownParseCache {
     }
 }
 
-// 带缓存解析（完整产物）：命中直返、未命中「markdown 解析 + jsoup 解析 + 显示端清洗」后写回；冷组合与流式异步的统一入口。
-// jsoup 失败退空文档；清洗步 = ST 的 DOMPurify.sanitize 等价物 + head 前移 + 文本守恒兜底。
-internal fun parseToArtifactCached(content: String, latex: Boolean): MarkdownArtifact {
+// 带缓存解析（完整产物）：命中直返、未命中「markdown 解析 + jsoup 解析 + 显示端清洗」；
+// cacheResult=false 用于流式中间稿（只读共享缓存不回写，防止挤占 512 项历史消息缓存）。
+internal fun parseToArtifactCached(
+    content: String,
+    latex: Boolean,
+    cacheResult: Boolean = true,
+): MarkdownArtifact {
     MarkdownParseCache.get(content, latex)?.let { return it }
     return RichPerfProbe.cost("解析未命中", "len${lenBucket(content.length)}") {
         val parsed = RichPerfProbe.cost("解析段", "markdown") { parseMarkdown(content, latex = latex) }
@@ -104,7 +112,7 @@ internal fun parseToArtifactCached(content: String, latex: Boolean): MarkdownArt
         val document = if (display.fallback) plainTextDocument(content) else rawDoc
         MarkdownArtifact(
             parsed.formulas, document, sourceLength = content.length,
-        ).also { MarkdownParseCache.put(content, latex, it) }
+        ).also { if (cacheResult) MarkdownParseCache.put(content, latex, it) }
     }
 }
 

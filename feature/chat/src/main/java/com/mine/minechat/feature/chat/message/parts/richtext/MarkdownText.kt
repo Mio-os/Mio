@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -31,6 +32,7 @@ import com.mine.minechat.feature.chat.message.LocalBodyPaging
 import com.mine.minechat.feature.chat.message.LocalReadBodySlice
 import com.mine.minechat.feature.chat.message.ReadSlice
 import com.mine.minechat.feature.chat.message.LocalReadPart
+import com.mine.minechat.feature.chat.message.ReadPart
 import com.mine.minechat.feature.chat.message.LocalReadOrdinal
 import com.mine.minechat.feature.chat.message.inlineSelectionText
 import com.mine.minechat.feature.chat.message.trackReadBlock
@@ -83,7 +85,7 @@ fun MarkdownText(
             val part = LocalReadPart.current
             val slice = LocalReadBodySlice.current?.takeIf { it.section == ReadSlice.Body && part?.part == it.part }
             val artifact = slice?.artifact ?: LocalPreparedMarkdown.current?.artifact(part?.part, content, latexEnabled)
-                ?: rememberMarkdownArtifact(content, latexEnabled, bodyStreaming, parseInBackground, finishing)
+                ?: rememberMarkdownArtifact(content, latexEnabled, bodyStreaming, parseInBackground, finishing, part)
             if (artifact == null) {
                 val text = if (paginate && !bodyStreaming) content.take(UncachedBodyPreviewChars) else content
                 if (slice == null || slice.range.first == 0) {
@@ -165,7 +167,7 @@ private fun stagedBodyEnd(artifact: MarkdownArtifact, requested: Int): Int {
     return visible.coerceAtMost(requested)
 }
 
-// 历史列表首绑读缓存，未命中时后台解析。首发和流式的首绑沿用已有呈现契约。
+// 历史列表首绑读缓存，未命中时后台解析；流式中间稿不回写共享 LRU，收尾定稿原位转正入库防闪烁。
 @Composable
 private fun rememberMarkdownArtifact(
     content: String,
@@ -173,32 +175,42 @@ private fun rememberMarkdownArtifact(
     streaming: Boolean,
     parseInBackground: Boolean,
     finishing: Boolean,
+    part: ReadPart?,
 ): MarkdownArtifact? {
+    val previous = remember(part, latex) { PresentedStreamArtifact(latex) }
     if (!streaming) {
-        if (!parseInBackground) return remember(content, latex) { parseToArtifactCached(content, latex) }
-        var cached by remember(content, latex) { mutableStateOf(MarkdownParseCache.get(content, latex)) }
+        val settled = remember(previous, content) {
+            previous.get(content)?.also { MarkdownParseCache.put(content, latex, it) }
+        }
+        if (!parseInBackground) return remember(content, latex) { settled ?: parseToArtifactCached(content, latex) }
+        var cached by remember(content, latex) { mutableStateOf(settled ?: MarkdownParseCache.get(content, latex)) }
         LaunchedEffect(content, latex) {
             if (cached == null) cached = loadMarkdownArtifact(content, latex)
         }
         return cached
     }
-    var loaded by remember(latex) {
-        mutableStateOf(if (parseInBackground) MarkdownParseCache.get(content, latex) else parseToArtifactCached(content, latex))
+    var loaded by remember(previous) {
+        val initial = previous.get(content) ?: if (parseInBackground) {
+            MarkdownParseCache.get(content, latex)
+        } else {
+            parseToArtifactCached(content, latex, cacheResult = false)
+        }
+        mutableStateOf(initial?.also { previous.set(content, it) })
     }
-    val previous = remember(latex) { PresentedStreamArtifact(loaded) }
+    if (part != null) DisposableEffect(previous) {
+        previous.mount(part)
+        onDispose { previous.unmount(part) }
+    }
     val latestContent by rememberUpdatedState(content)
-    LaunchedEffect(latex, finishing) {
+    LaunchedEffect(previous, finishing) {
         if (finishing) return@LaunchedEffect
         snapshotFlow { latestContent }.conflate().collect { text ->
-            loaded = loadMarkdownArtifact(text, latex)
+            loaded = previous.get(text) ?: loadMarkdownArtifact(text, latex, cacheResult = false)
+                .also { previous.set(text, it) }
         }
     }
-    val shown = if (finishing) previous.artifact else loaded
-    if (!finishing) SideEffect { previous.artifact = shown }
-    return shown
+    return loaded
 }
-
-private class PresentedStreamArtifact(var artifact: MarkdownArtifact?)
 
 // 块级分派薄壳：文本节点直出；元素节点交 MarkdownTagBlock（单图检测 + 块级 style 继承 + 标签分派，见 MarkdownBlocks.kt）。
 @Composable
