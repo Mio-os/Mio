@@ -52,22 +52,21 @@ internal fun ComfyEditorActions(state: ComfyEditorState, definitions: JsonObject
             catch(e: Exception) { state.error=e.message ?: "无法导出工作流" }
         }
     }
-    MorphPopup(
-        state=menu,
-        hideAnchorWhileOpen=true,
-        anchor={ IconButton(onClick=menu::toggle) { Icon(AppIcons.More_Vertical,"更多工作流操作") } },
-    ) {
-        DropdownMenuItem(text={Text("导入 JSON")},onClick={menu.dismiss();pairing=false;picker.launch(arrayOf("*/*"))})
-        if(state.doc.issues.isNotEmpty()) DropdownMenuItem(text={Text("补充 API 导出")},onClick={
-            menu.dismiss();pairing=true;picker.launch(arrayOf("*/*"))
-        })
-        DropdownMenuItem(text={Text("导出画布")},onClick={menu.dismiss();exportingApi=false;export.launch("workflow.json")})
-        DropdownMenuItem(text={Text("导出 API")},enabled=state.doc.issues.isEmpty(),onClick={
-            menu.dismiss();exportingApi=true;export.launch("workflow_api.json")
-        })
-        state.undo?.let { prev -> DropdownMenuItem(text={Text("撤销上次导入或删除")},onClick={
-            menu.dismiss();state.replace(prev);state.undo=null
-        }) }
+    AppPopover(state=menu) {
+        IconButton(onClick=menu::toggle) { Icon(AppIcons.More_Vertical,"更多工作流操作") }
+        DropdownMenu(expanded=menu.expanded,onDismissRequest=menu::dismiss,properties=PopupProperties(focusable=false)) {
+            DropdownMenuItem(text={Text("导入 JSON")},onClick={menu.dismiss();pairing=false;picker.launch(arrayOf("*/*"))})
+            if(state.doc.issues.isNotEmpty()) DropdownMenuItem(text={Text("补充 API 导出")},onClick={
+                menu.dismiss();pairing=true;picker.launch(arrayOf("*/*"))
+            })
+            DropdownMenuItem(text={Text("导出画布")},onClick={menu.dismiss();exportingApi=false;export.launch("workflow.json")})
+            DropdownMenuItem(text={Text("导出 API")},enabled=state.doc.issues.isEmpty(),onClick={
+                menu.dismiss();exportingApi=true;export.launch("workflow_api.json")
+            })
+            state.undo?.let { prev -> DropdownMenuItem(text={Text("撤销上次导入或删除")},onClick={
+                menu.dismiss();state.replace(prev);state.undo=null
+            }) }
+        }
     }
 }
 

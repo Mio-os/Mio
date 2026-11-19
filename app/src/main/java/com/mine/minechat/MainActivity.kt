@@ -25,6 +25,7 @@ import com.mine.minechat.feature.chat.ChatSessionNavigator
 import com.mine.minechat.feature.logcat.CrashFallbackScreen
 import com.mine.minechat.feature.logcat.CrashReportStore
 import com.mine.minechat.navigation.AppNavHost
+import com.mine.minechat.core.designsystem.component.MorphOverlayHost
 import com.mine.minechat.navigation.AppSnackbarRoot
 import com.mine.minechat.navigation.SelectionRepairEffect
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -85,21 +86,23 @@ class MainActivity : ComponentActivity() {
                         withFrameNanos { }
                         reportFullyDrawn()
                     }
-                    // 提示条全局单宿主（详见 AppSnackbarRoot）
+                    // 提示条全局单宿主（详见 AppSnackbarRoot）+ 同窗形态浮层宿主（MorphOverlayHost）
                     AppSnackbarRoot {
-                        SelectionRepairEffect()   // 选中助手悬空自愈（库被清/助手重建后配置各面全空）
-                        if (showCrashFallback) {
-                            CrashFallbackScreen(
-                                onEnterApp = {
-                                    crashStore.clearCrashMarker()
-                                    recreate()
-                                },
-                            )
-                        } else {
-                            AppNavHost(
-                                deepLinkSessionId = deepLinkSessionId.value,
-                                onDeepLinkConsumed = { deepLinkSessionId.value = null },
-                            )
+                        MorphOverlayHost {
+                            SelectionRepairEffect()   // 选中助手悬空自愈（库被清/助手重建后配置各面全空）
+                            if (showCrashFallback) {
+                                CrashFallbackScreen(
+                                    onEnterApp = {
+                                        crashStore.clearCrashMarker()
+                                        recreate()
+                                    },
+                                )
+                            } else {
+                                AppNavHost(
+                                    deepLinkSessionId = deepLinkSessionId.value,
+                                    onDeepLinkConsumed = { deepLinkSessionId.value = null },
+                                )
+                            }
                         }
                     }
                 }

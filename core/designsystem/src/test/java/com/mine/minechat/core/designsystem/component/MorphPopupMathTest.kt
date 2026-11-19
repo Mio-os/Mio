@@ -30,7 +30,7 @@ class MorphPopupMathTest {
     }
 
     @Test
-    fun `morph frame at 0 matches anchor and scales content proportionally`() {
+    fun `morph frame at 0 uses min ratio scale and keeps trigger visible`() {
         val anchor = Rect(left = 960f, top = 120f, right = 1040f, bottom = 200f)
         val target = computeMorphPopupTargetRect(anchor, menuSize, viewport, marginPx = 24f, gapPx = 12f)
         val frame = computeMorphPopupFrame(
@@ -38,16 +38,13 @@ class MorphPopupMathTest {
             target = target,
             contentSize = menuSize,
             progress = 0f,
-            cornerProgress = 0f,
             anchorCornerPx = 40f,
             targetCornerPx = 36f,
         )
         assertEquals(anchor.left, frame.left, 0.01f)
         assertEquals(anchor.top, frame.top, 0.01f)
-        assertEquals(anchor.right, frame.right, 0.01f)
-        assertEquals(anchor.bottom, frame.bottom, 0.01f)
-        assertEquals(80f / 400f, frame.scale, 0.001f)
-        assertEquals(0f, frame.surfaceAlpha, 0.001f)
+        assertEquals(minOf(80f / 400f, 80f / 320f), frame.scale, 0.001f)
+        assertEquals(1f, frame.triggerAlpha, 0.001f)
         assertEquals(0f, frame.contentAlpha, 0.001f)
     }
 
@@ -60,7 +57,6 @@ class MorphPopupMathTest {
             target = target,
             contentSize = menuSize,
             progress = 1f,
-            cornerProgress = 1f,
             anchorCornerPx = 40f,
             targetCornerPx = 36f,
         )
@@ -71,7 +67,7 @@ class MorphPopupMathTest {
         assertEquals(1f, frame.scale, 0.0001f)
         assertEquals(target.left, frame.translateX, 0.01f)
         assertEquals(target.top, frame.translateY, 0.01f)
-        assertEquals(1f, frame.surfaceAlpha, 0.001f)
+        assertEquals(0f, frame.triggerAlpha, 0.001f)
         assertEquals(1f, frame.contentAlpha, 0.001f)
         assertTrue(frame.cornerRadius > 0f)
     }

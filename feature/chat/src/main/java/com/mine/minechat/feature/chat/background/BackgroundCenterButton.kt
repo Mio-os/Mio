@@ -35,6 +35,8 @@ import com.mine.minechat.core.designsystem.component.MorphPopup
 import com.mine.minechat.core.designsystem.component.rememberAppPopoverState
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.feature.chat.R
@@ -117,11 +119,15 @@ private fun BackgroundCenterEntry(
     val runningFlows = flowRuns.count { it.status == com.mine.minechat.core.model.FlowExecutionStatus.RUNNING }
     val activeCount = runningSubagents + runningJobs + runningFlows + if (consolidating) 1 else 0
 
+    // 保留原毛玻璃 / 噪声颗粒 / 发丝描边材质：同窗 Overlay 下直接采样聊天背景，零跨窗错位
+    val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
     MorphPopup(
         state = popover,
         modifier = modifier,
         hideAnchorWhileOpen = true,
         cornerRadius = menuCorner,
+        surfaceStyle = surfaceStyle,
+        hazeState = hazeState,
         anchor = {
             if (pillSlot) {
                 // 胶囊槽：40dp 方槽内 20dp 图标（底盘归宿主胶囊，本槽只管点击与内容）

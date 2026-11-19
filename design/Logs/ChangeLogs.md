@@ -2,6 +2,16 @@
 - 在 `design/testcases/chat-ime/` 用项目的聊天输入栏、侧栏组件和 Android 16 系统策略重放同一 Activity 停止、恢复。保留编辑焦点时，立即返回和等待 107 秒的结果一致，只有带前向导航标记才请求自动弹出键盘。开屉后清焦点的对照返回隐藏。
 - 三个专项 Compose 测试通过。复现说明记录同机约 107 秒的 IME 事件及其取证边界，FILETREE 登记重跑入口。本次只新增诊断材料。
 
+## 2026-11-20 · `MorphPopup` 升级为全局同窗 Overlay + 后台中心保留毛玻璃/颗粒/描边与装机
+- **新增全局同窗浮层宿主 `MorphOverlayHost`**（`core/designsystem/.../component/MorphOverlayHost.kt`、`app/.../MainActivity.kt`）：与 `AppSnackbarRoot` 同构挂在根层，主窗口最顶层直接渲染形态弹窗，消除 Android `Popup` 建窗 3~5 帧延迟（无宿主时自动回退 `Popup`）。
+- **根治偷跑、残影与直角分离**（`MorphPopup.kt`、`MorphPopupMath.kt`、`MorphPopupMathTest.kt`）：
+  - 就绪点火：等 `contentSize` 与视口测量完成再从 `0f` 启动弹簧（彻底消除动画偷跑）；
+  - 单时钟同步外框与圆角 + `min(宽比,高比)` 等比缩放 + 触发态与展示态同壳交叉淡化；
+  - `PathFillType.EvenOdd` 镂空外阴影（半透明期绝对零残影）；
+  - 支持传入 `SurfaceStyle + HazeState`，变形外壳实时套用同窗毛玻璃/噪声颗粒/发丝描边。
+- **按收敛范围精准接入**：当前仅 `Home ↔ Chat`（`HomeZoom.kt`）与聊天顶栏「后台中心」（`BackgroundCenterButton.kt`，保留 `SurfaceSlot.Composer` 毛玻璃/颗粒/描边）使用流式变形；`AssistantSwitcher.kt`、`ComfyEditor.kt`、`ProfileFormFields.kt` 已还原为 `AppPopover + DropdownMenu`。
+- **验证与装机**：`:core:designsystem:testDebugUnitTest`、`:app:testDebugUnitTest`、`:app:compileDebugKotlin`、`lineGate`、`popoverGate`、`agentBoundaryGate`、`:app:assembleRelease` 全绿；已出包 `装机包/minechat-release-20261120-00-17-morph-overlay.apk` 并 `adb -s ca772abf install -r` 覆盖安装（数据保留）。同步更新 `FILETREE.md`。
+
 ## 2026-11-19 · 创作库重构（方案 B 顶部滑块 + 方案 A 创作框 + M3 官方表面色阶）与装机
 - **页头与模式切换**（`feature/creation/.../CreationHeader.kt`）：移除右上角带 `primary` 亮蓝的大气泡切换器；顶部回归与 `HomeDashboard` 同款的左对齐大标题「创作库」，下方改为全宽中性分段滑块 `CreationModeSlider`（`surfaceContainerHigh` 轨道 + `surfaceBright` 浮起胶囊平滑滑动，零主色抢戏）。
 - **创作框结构与 M3 官方色系**（`SketchComposer.kt`、`VideoCreationPanel.kt`、`ComfyImageTaskList.kt`）：
