@@ -21,10 +21,15 @@ import kotlinx.serialization.json.put
 internal class BrowserBridge(
     private val onSnapshot: (BrowserSnapshot) -> Unit,
     private val onPicked: (String, Int) -> Unit,
+    private val canDispatchFrameAction: () -> Boolean,
 ) {
     private data class Channel(val id: String, val proxy: JavaScriptReplyProxy)
     private var channel: Channel? = null
     private val replies = mutableMapOf<Int, CompletableDeferred<JsonObject?>>()
+    private val frames = BrowserFrameRelay<JavaScriptReplyProxy>(
+        actionPending = { id -> replies[id]?.isActive == true && canDispatchFrameAction() },
+        send = { proxy, data -> proxy.postMessage(data) },
+    )
     private var nextRequest = 0
     private val retiredChannels = mutableSetOf<String>()
     private var closed = false
@@ -33,24 +38,31 @@ internal class BrowserBridge(
         name = WebViewFeature.JS_INJECTION_IN_FRAME_AND_WORLD,
         enforcement = "androidx.webkit.WebViewFeature#isFeatureSupported",
     )
-    fun install(view: WebView, script: String) {
+    fun install(view: WebView) {
         val world = WebViewCompat.getExecutionWorld(view, "MineChatBrowser")
         val origins = setOf("*")
         WebViewCompat.addWebMessageListener(view, "mineBrowser", origins, world) { _, message, origin, main, proxy ->
-            if (main && origin.scheme in setOf("http", "https")) message.data?.let { receive(it, proxy) }
+            if (origin.scheme == "http" || origin.scheme == "https") {
+                message.data?.let { receive(it, main, proxy, origin.toString()) }
+            }
+        }
+        val script = listOf("browser-frames.js", "browser-content.js", "browser-use.js").joinToString("\n") { asset ->
+            view.context.assets.open(asset).bufferedReader().use { it.readText() }
         }
         WebViewCompat.addJavaScriptOnEvent(view, script, WebViewCompat.INJECTION_EVENT_DOCUMENT_START, origins, world)
     }
 
-    private fun receive(raw: String, proxy: JavaScriptReplyProxy) {
+    private fun receive(raw: String, main: Boolean, proxy: JavaScriptReplyProxy, origin: String) {
         if (closed) return
         val message = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return
-        val id = message.string("documentId") ?: return
         val channelId = message.string("channelId") ?: return
         if (channelId in retiredChannels) return
+        val event = message.string("event") ?: return
+        if (frames.handle(event, channelId, proxy, message, origin) || !main) return
+        val id = message.string("documentId") ?: return
         val current = channel
-        if (current != null && current.id != channelId) return
-        when (message.string("event")) {
+        if (current != null && (current.id != channelId || current.proxy !== proxy)) return
+        when (event) {
             "snapshot" -> {
                 val snapshot = runCatching { parser.decodeFromJsonElement(BrowserSnapshot.serializer(), message) }.getOrNull() ?: return
                 if (current == null) channel = Channel(channelId, proxy)
@@ -88,6 +100,7 @@ internal class BrowserBridge(
         current.proxy.postMessage(buildJsonObject {
             put("op", "display")
             put("picking", state.picking)
+            put("manual", state.manual)
             put("numbers", state.numbers && !state.manual)
             put("documentId", documentId)
             id?.let { put("id", it) }
@@ -104,6 +117,7 @@ internal class BrowserBridge(
     fun reset() {
         channel?.let { retiredChannels.add(it.id) }
         channel = null
+        frames.clear()
         replies.values.forEach { it.complete(null) }
         replies.clear()
     }

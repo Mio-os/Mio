@@ -1,6 +1,6 @@
 (() => {
-    if (window !== window.top) return;
     const bridge = globalThis.mineBrowser;
+    if (!bridge) return;
     const newDocumentId = () => Array.from(crypto.getRandomValues(new Uint32Array(3)), n => n.toString(36)).join('-');
     let documentId = newDocumentId();
     let channelId = documentId;
@@ -13,7 +13,7 @@
     const byId = new Map();
     let identity = new WeakMap();
     let next = 0, revision = 0, dirty = true, timer, candidates = [];
-    let selecting = false, showNumbers = false, selected = 0, highlight, previous = '';
+    let selecting = false, showNumbers = false, manual = false, selected = 0, highlight, previous = '';
 
     function syncTargets(force = false) {
         const url = location.href, entry = window.navigation?.currentEntry?.key;
@@ -27,6 +27,7 @@
         selected = 0;
         selecting = false;
         dirty = true;
+        frames.reset();
     }
 
     function labelText(element) {
@@ -87,15 +88,20 @@
         return { left, top, right: left + (view?.width ?? innerWidth), bottom: top + (view?.height ?? innerHeight) };
     }
 
-    function hit(node, rect, view) {
+    function geometry(node, rect, view, includePoints) {
         const left = Math.max(view.left, rect.left), top = Math.max(view.top, rect.top);
         const right = Math.min(view.right, rect.right), bottom = Math.min(view.bottom, rect.bottom);
-        if (right <= left || bottom <= top) return 'offscreen';
+        const points = [];
+        if (right <= left || bottom <= top) return { visibility: 'offscreen', points };
         for (const [x, y] of [[.5,.5],[.18,.5],[.82,.5],[.5,.18],[.5,.82]]) {
-            const front = document.elementFromPoint(left + (right - left) * x, top + (bottom - top) * y);
-            if (front && (node.contains(front) || front.closest('label')?.control === node)) return 'visible';
+            const cx = left + (right - left) * x, cy = top + (bottom - top) * y;
+            const front = document.elementFromPoint(cx, cy);
+            if (front && (node.contains(front) || front.closest('label')?.control === node)) {
+                if (!includePoints) return { visibility: 'visible', points };
+                points.push([cx / innerWidth, cy / innerHeight]);
+            }
         }
-        return 'covered';
+        return { visibility: points.length ? 'visible' : 'covered', points };
     }
 
     const disabled = node => node.matches(':disabled') || !!node.closest('[aria-disabled=true]');
@@ -114,6 +120,7 @@
     function scan() {
         for (const [id, entry] of byId) if (!entry.node.isConnected) byId.delete(id);
         candidates = document.querySelectorAll(selector);
+        frames.scan();
         dirty = false;
     }
 
@@ -126,26 +133,27 @@
         for (const node of candidates) {
             const rect = bounds(node);
             if (!rect) continue;
-            const visibility = hit(node, rect, view);
+            const { visibility, points } = geometry(node, rect, view, !frames.root);
             const list = visibility === 'offscreen' ? loaded : visible;
             if (list.length >= 180) continue;
             const info = describe(node);
             const id = number(node, info);
             const item = { id, kind: info.kind, name: info.name, region: info.region, visibility,
-                disabled: disabled(node), manual: info.manual };
+                disabled: disabled(node), manual: info.manual, points };
             if (info.kind === 'toggle') {
                 item.toggleType = info.toggleType;
                 Object.assign(item, toggleState(node, info.toggleType));
             }
             list.push(item);
         }
+        frames.collect(visible, loaded);
         const elements = visible.concat(loaded);
-        draw(visible);
+        if (frames.root) draw(visible);
         const snapshot = { documentId, url: location.href, title: text(document.title, 160), elements, revision };
         const key = JSON.stringify(snapshot);
         if (force || key !== previous) {
             previous = key;
-            post({ event: 'snapshot', ...snapshot });
+            frames.snapshot(snapshot);
         }
     }
 
@@ -162,7 +170,9 @@
         if (!highlight.isConnected) document.documentElement.append(highlight);
         const fragment = document.createDocumentFragment();
         for (const item of visible.filter(item => item.visibility === 'visible' && (showNumbers || item.id === selected)).slice(0, 40)) {
-            const rect = byId.get(item.id).node.getBoundingClientRect();
+            const point = item.points[0];
+            const rect = byId.get(item.id)?.node.getBoundingClientRect() ||
+                { left: point[0] * innerWidth, top: point[1] * innerHeight };
             const badge = document.createElement('span');
             badge.style.cssText = 'position:absolute;color:white;background:#172538;border:1px solid white;border-radius:5px;padding:2px 4px;font:700 11px sans-serif;';
             badge.style.left = `${Math.max(0, rect.left)}px`;
@@ -226,22 +236,42 @@
         });
     }
 
+    function measure(id) {
+        const node = resolve({ id, documentId });
+        if (!node) return { status: 'stale_target' };
+        let rect = bounds(node);
+        if (!rect) return { status: 'hidden' };
+        if (geometry(node, rect, viewport()).visibility === 'offscreen') {
+            node.scrollIntoView({ block: 'center', inline: 'nearest' });
+            rect = bounds(node);
+            if (!rect) return { status: 'hidden' };
+        }
+        const geo = geometry(node, rect, viewport(), true);
+        return { status: geo.visibility, ...geo };
+    }
+
     async function act(command) {
         syncTargets();
         if (command.action === 'scroll') {
             window.scrollBy({ top: innerHeight * .8 * (command.direction === 'up' ? -1 : 1) });
             return { status: 'dispatched' };
         }
+        if (frames.has(command.id)) return frames.act(command);
         const node = resolve(command);
         if (!node) return { status: 'stale_target' };
         if (disabled(node)) return { status: 'disabled' };
         if (describe(node).manual) return { status: 'needs_user' };
         let rect = bounds(node);
         if (!rect) return { status: 'hidden' };
-        if (hit(node, rect, viewport()) === 'offscreen') node.scrollIntoView({ block: 'center', inline: 'nearest' });
+        if (geometry(node, rect, viewport()).visibility === 'offscreen') node.scrollIntoView({ block: 'center', inline: 'nearest' });
         rect = bounds(node);
-        if (!rect || hit(node, rect, viewport()) !== 'visible') {
+        if (!rect || geometry(node, rect, viewport()).visibility !== 'visible') {
             return { status: document.hidden ? 'needs_visible_page' : 'covered' };
+        }
+        if (command.point) {
+            const [u, v] = command.point;
+            const front = document.elementFromPoint(u * innerWidth, v * innerHeight);
+            if (!front || (!node.contains(front) && front.closest('label')?.control !== node)) return { status: 'covered' };
         }
         if (command.action === 'click') {
             if (typeof node.click !== 'function') return { status: 'needs_user' };
@@ -271,6 +301,21 @@
     }
 
     const post = message => bridge.postMessage(JSON.stringify({ ...message, channelId }));
+    function display(picking, id) {
+        selecting = picking;
+        if (id && (byId.has(id) || frames.has(id))) {
+            selected = id;
+            byId.get(id)?.node.scrollIntoView({ block: 'center', inline: 'nearest' });
+        }
+        frames.display(picking, id);
+        schedule();
+    }
+    const frames = browserFrameTree({
+        post, viewport, bounds, text, act, publish, display, measure, schedule, sync: syncTargets, wait: waitTextPresent,
+        channel: () => channelId, document: () => documentId, next: () => ++next, random: newDocumentId,
+        changed: () => { revision++; schedule(); }, active: () => !selecting && !manual,
+        picked: id => { selected = id; display(false); publish(true); },
+    });
     function schedule() {
         if (timer) return;
         timer = setTimeout(() => { timer = null; publish(); }, 90);
@@ -278,31 +323,33 @@
 
     bridge.onmessage = async ({ data }) => {
         const command = JSON.parse(data);
+        if (command.op === 'frameRelay') {
+            await frames.receive(command.from, command.body);
+            return;
+        }
+        if (!frames.root) return;
         if (command.op === 'observe') {
-            const present = waitTextPresent(command.waitText);
+            const present = command.frameWait ? await frames.wait(command.frameWait, command.waitText) : waitTextPresent(command.waitText);
             publish(true);
-            post({ event: 'reply', request: command.request, documentId, result: { text: pageText(), waitTextPresent: present } });
+            const content = command.content ? globalThis.mineBrowserContent(command.content, bounds) : {};
+            post({ event: 'reply', request: command.request, documentId, result: { text: pageText(), waitTextPresent: present, ...content } });
         } else if (command.op === 'act') {
             let result, presentBefore;
             try {
-                presentBefore = waitTextPresent(command.waitText);
+                if (!frames.has(command.id)) presentBefore = waitTextPresent(command.waitText);
                 result = await act(command);
             }
             catch (_) { result = { status: 'failed' }; }
             if (result.form) publish();
-            post({ event: 'reply', request: command.request, documentId, result: { ...result, waitTextPresentBefore: presentBefore } });
+            post({ event: 'reply', request: command.request, documentId, result: { waitTextPresentBefore: presentBefore, ...result } });
             schedule();
         } else if (command.op === 'reindex') {
             if (command.documentId === documentId) syncTargets(true);
             publish(true);
         } else if (command.op === 'display' && command.documentId === documentId) {
-            selecting = command.picking;
             showNumbers = command.numbers;
-            if (command.id && resolve(command)) {
-                selected = command.id;
-                byId.get(selected).node.scrollIntoView({ block: 'center', inline: 'nearest' });
-            }
-            schedule();
+            manual = !!command.manual;
+            display(command.picking, command.id);
         }
     };
 
@@ -322,10 +369,7 @@
         event.stopImmediatePropagation();
         const node = controlAt(event.target);
         if (!node) return;
-        selected = number(node, describe(node));
-        selecting = false;
-        publish(true);
-        post({ event: 'picked', documentId, id: selected });
+        frames.picked(number(node, describe(node)));
     }, true);
 
     new MutationObserver(mutations => {
@@ -341,12 +385,14 @@
             'checked', 'switch', 'contenteditable', 'aria-hidden', 'aria-disabled', 'aria-checked', 'aria-label',
             'aria-labelledby', 'placeholder', 'open', 'id', 'name'],
     });
+    frames.start();
     document.addEventListener('DOMContentLoaded', () => publish(true), { once: true });
     window.addEventListener('pageshow', event => {
         if (event.persisted) {
             syncTargets(true);
             channelId = documentId;
         }
+        frames.start();
         publish(true);
     });
     window.navigation?.addEventListener('currententrychange', () => { syncTargets(); schedule(); });

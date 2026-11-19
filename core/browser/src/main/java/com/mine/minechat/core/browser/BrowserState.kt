@@ -16,6 +16,7 @@ data class BrowserElement(
     val checked: Boolean? = null,
     val indeterminate: Boolean = false,
     val toggleType: String? = null,
+    val frameOrigin: String? = null,
 )
 
 @Serializable
@@ -30,12 +31,15 @@ data class BrowserSnapshot(
         elements.asSequence()
             .filter { loaded || it.visibility != "offscreen" }
             .filter { kind.isEmpty() || it.kind == kind || it.toggleType == kind }
-            .filter { it.region.contains(region, ignoreCase = true) }
-            .filter { it.name.contains(query, ignoreCase = true) || it.region.contains(query, ignoreCase = true) || it.id.toString() == query }
+            .filter { it.matchesRegion(region) }
+            .filter { it.name.contains(query, ignoreCase = true) || it.matchesRegion(query) || it.id.toString() == query }
             .sortedBy { it.visibility != "visible" }
 
     fun reference(id: Int): String = "$documentId:$id"
 }
+
+private fun BrowserElement.matchesRegion(value: String) =
+    region.contains(value, ignoreCase = true) || frameOrigin?.contains(value, ignoreCase = true) == true
 
 data class BrowserPanelState(
     val sessionId: String,
@@ -73,4 +77,12 @@ internal data class BrowserResult(
     val text: String? = null,
     val url: String? = null,
     val form: BrowserFormVerification? = null,
+    val content: JsonObject? = null,
 )
+
+internal fun BrowserPanelState?.observationResult(document: String?, reply: JsonObject?): BrowserResult {
+    if (reply == null || document == null || this?.snapshot?.documentId != document) {
+        return BrowserResult("page_loading", this?.snapshot, url = this?.url)
+    }
+    return BrowserResult("ready", snapshot, reply.string("text"), url, content = reply)
+}

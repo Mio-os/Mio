@@ -34,6 +34,57 @@ class BrowserSnapshotTest {
     }
 
     @Test
+    fun `observing during navigation or reindex never combines the previous body with the new controls`() {
+        val panel = BrowserPanelState("session", null, page.url, snapshot = page)
+        val reply = buildJsonObject { put("json_body", "old data") }
+        assertEquals(reply, panel.observationResult(page.documentId, reply).content)
+        for (state in listOf(panel.copy(snapshot = null), panel.copy(snapshot = page.copy(documentId = "doc-b")))) {
+            val result = state.observationResult(page.documentId, reply)
+            assertEquals("page_loading", result.status)
+            assertNull(result.content)
+        }
+    }
+
+    @Test
+    fun `frame origin can disambiguate controls with matching names and frame titles`() {
+        val snapshot = page.copy(elements = listOf(
+            page.elements[0].copy(region = "iframe Account", frameOrigin = "https://original.test"),
+            page.elements[1].copy(region = "iframe Account", frameOrigin = "https://supplier.test"),
+        ))
+        val result = BrowserResult("ready", snapshot).toToolResult(buildJsonObject { put("region", "supplier.test") })
+        val item = Json.parseToJsonElement(result.text).jsonObject.getValue("elements").jsonArray.single().jsonObject
+        assertEquals("https://supplier.test", item.string("frame_origin"))
+        assertEquals("doc-a:2", item.string("target"))
+    }
+
+    @Test
+    fun `observe content cursors use separate offsets from controls`() {
+        val parameters = Json.parseToJsonElement(
+            """{"offset":99,"table_index":1,"row_offset":12,"column_offset":24,"cell_offset":239,"json_offset":3599}""",
+        ).jsonObject
+        val command = observeContentCommand(parameters)
+        assertEquals("observe", command.string("op"))
+        assertEquals(parameters.keys - "offset", command.getValue("content").jsonObject.keys)
+        assertEquals("3599", command.getValue("content").jsonObject.string("json_offset"))
+        assertEquals("239", command.getValue("content").jsonObject.string("cell_offset"))
+        assertTrue(observeContentCommand(buildJsonObject {}).getValue("content").jsonObject.isEmpty())
+    }
+
+    @Test
+    fun `observe returns structured table and raw JSON without exposing bridge metadata`() {
+        val fields = Json.parseToJsonElement(
+            """{"table_count":2,"table":{"index":0,"rows":[{"cells":[{"text":"价格","header":true}]}]},
+               "json_body":{"text":"123456789012345678901234","offset":0,"length":24},"waitTextPresent":true}""",
+        ).jsonObject
+        val result = BrowserResult("ready", page, text = "库存", content = fields).toToolResult(null)
+        val payload = Json.parseToJsonElement(result.text).jsonObject
+        for (key in listOf("table_count", "table", "json_body")) assertEquals(fields[key], payload[key])
+        assertEquals("库存", payload.string("page_text"))
+        assertNull(payload["waitTextPresent"])
+        assertEquals(2, payload.getValue("elements").jsonArray.size)
+    }
+
+    @Test
     fun `same number in a new document produces a different reference`() {
         assertEquals("doc-a:2", page.reference(2))
         assertEquals("doc-b:2", page.copy(documentId = "doc-b").reference(2))

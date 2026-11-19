@@ -1,6 +1,6 @@
 # Browser Use 实现
 
-> 截至 2026-11-17。
+> 截至 2026-11-20。
 
 ## 使用入口
 
@@ -19,7 +19,7 @@
 | 工具 | 输入 | 回执 |
 | --- | --- | --- |
 | `browser_open` | `url` | 当前地址、标题和首批候选 |
-| `browser_observe` | `query`、`kind`、`region`、`scope`、`offset` | 当前网页文字片段、候选总数和每页至多 30 个控件 |
+| `browser_observe` | `query`、`kind`、`region`、`scope`、`offset`，以及下述表格、JSON 游标 | 当前网页文字片段、表格或 JSON 正文、候选总数和每页至多 30 个控件 |
 | `browser_act` | `action`、`target`、`value`、`direction`、`wait_text` | 动作状态、候选和可观察的页面变化。按目标操作需完整引用 |
 
 `browser_act` 的 `back`、`forward`、`reload` 使用当前 WebView 的原生历史与刷新能力，不传 `target` 或 `wait_text`。无可返回或前进的记录时回 `no_history`。导航派发前清掉出发页的控件和已选引用，等 WebView 提交目标地址且新控件快照到达后，才回 `navigation_observed` 和新 `target`。超过 9 秒仍在等待时回 `page_loading`，可继续观察。失败回 `load_failed`，可继续尝试返回或刷新。[Android WebView 导航](https://developer.android.com/reference/android/webkit/WebView#goBackOrForward(int)) · [Chromium 导航回调](https://chromium.googlesource.com/chromium/src.git/+/refs/heads/main/android_webview/java/src/org/chromium/android_webview/AwWebContentsObserver.java)
@@ -36,6 +36,22 @@
 
 浏览器会话在前台接收工具调用。设备支持隔离执行环境及 `MULTI_PROFILE` 时，顶层网页使用独立 Profile，DOM 模块和 Kotlin 通过带来源的 WebMessage 通道交换结构化消息。技术能力缺失时保留手动浏览入口。[Android WebViewCompat](https://developer.android.com/reference/androidx/webkit/WebViewCompat)
 
+### 读取表格与 JSON 正文
+
+在顶层网页调用一次 `browser_observe`，有表格时会得到 `table_count` 和第一张 `table`。换表传从 0 开始的 `table_index`。原生 HTML 表格和 ARIA 表格、网格均保留行列顺序、表头标记、合并跨度和可见文字。嵌套表格单独编号。单元格里的输入值和可编辑正文不会进入表格回执。
+
+每次最多读取 12 行，每行最多读取 12 个单元格。在同一行页内用 `next_column_offset` 续读宽表，再用 `next_row_offset` 进入下一行页并将列偏移归零。行号和单元格序号从 0 起算，按原表的位置返回，隐藏行或格可能留下空号。`column` 表示该行的单元格序号，跨行跨列另见 `rowspan`、`colspan`。
+
+单格预览最多 240 个 UTF-16 单元。遇到 `truncated: true`，下次观察用 `table_index`、`row_offset`、`column_offset` 指定该格，将格内的 `next_offset` 作为 `cell_offset`。每段返回该格最多 3,600 个 UTF-16 单元，可连续读取至末尾。
+
+网页正文为 JSON 时，`json_body.text` 保留页面中的原文，包括数值位数、空白、`false` 和 `null`。工具识别 JSON 媒体类型，也会校验独立纯文本或单个预格式化正文中的 JSON。普通 HTML 页中的配置脚本不参与采集。按 `json_body.next_offset` 传回 `json_offset` 可以接着读，每段最多 3,600 个 UTF-16 单元，分段避开代理对。表格和 JSON 在显式观察时读取。
+
+### iframe 中的控件
+
+嵌入页的控件和主文档共用 `elements` 列表。区域包含 iframe 标题或来源、嵌套路径及表单名，`frame_origin` 给出最内层控件所在文档的来源。可按 `region` 筛选 iframe 名称或站点，用返回的完整 `target` 点击、填写或选择。网页上两个同名的「保存」各有独立引用。iframe 换页、移除或替换控件后，旧引用失效。对 iframe 动作指定 `wait_text` 时，工具在目标所在文档核对新出现的文字。
+
+同源和跨源 HTTP(S) iframe 各自在 WebView 隔离执行环境中采集。父页逐层核对 iframe 的可见区域与遮挡，原生桥用 WebView 回报的来源标记快照，并把请求送到对应文档。没有可识别 HTTP(S) 来源的沙箱框架由用户接管。旋转或透视使控件位置无法可靠换算时，工具仍列出控件并标记 `needs_user`。表格与 JSON 正文从顶层文档读取。[AndroidX WebView 脚本注入](https://developer.android.com/reference/androidx/webkit/WebViewCompat#addJavaScriptOnEvent(android.webkit.WebView,java.lang.String,int,java.util.Set,androidx.webkit.JavaScriptExecutionWorld)) · [WebMessage 的来源与回复通道](https://developer.android.com/reference/androidx/webkit/WebViewCompat.WebMessageListener)
+
 ## 浮窗与固定网页视口
 
 - 宿主参考 `D:/Mine/TestAPK` 的根层叠放方式，自研 Compose 外壳，不依赖 EasyFloat，不申请系统悬浮权限。显示范围是当前 MineChat 聊天页。宿主没有全屏手势拦截层，只有四个悬浮控件接收各自触区的输入，间隙属于下方网页，网页保留原生滚动和双指缩放。
@@ -50,6 +66,8 @@
 
 ## 机器侧验证
 
+浏览器核心 JVM 用例验证分页参数、回执编码、来源筛选、文档换代与原生消息路由。在能加载 jsdom 的 Node 环境中，从仓库根目录执行 `node --test design/testcases/BrowserUse/content.test.cjs design/testcases/BrowserUse/frames.test.cjs`，会对实际的网页脚本运行表格、JSON 和嵌套 iframe 回归。测试使用内存 DOM 和模拟消息转发。设备上的 WebView 互通和触摸由下列真机用例验收。
+
 `feature:browser` 有纯 JVM 几何、控件摆位、胶囊位置与触摸逆矩阵测试，覆盖内容全铺而控件避让、30% 边界和跨阈值恢复、不同尺寸设备、双向胶囊移动与全屏往返保持、两种位置独立保存、键盘临时避让、窄区域和随机连续操作。`core:browser` 有观察契约单测。没有为浮窗建立设备端 UI 自动化测试，窗口观感、实际触摸命中和输入法交互按项目分工由用户验收。
 
 ## 真机验收
@@ -63,3 +81,6 @@
 5. 在三个点工具页打开筛选，筛选「输入框」，点选「搜索商品」。聊天草稿应多一个目标引用。输入「填 MineChat 并点搜索」再发送，核对搜索按钮启用、出现 `搜索结果：MineChat`。
 6. 分别搜索「配送地址」「个人资料」，确认两个「保存」编号和区域不同。手动点「替换资料保存按钮」后把旧引用给 Agent，旧控件应失效。打开遮挡，验证背景按钮回报被遮挡。
 7. 打开列表并进入详情，依次执行返回、前进、刷新。每次用工具回执的新 `target`，再用旧引用调用一次以核对回 `stale_target`。在有真实登录的测试站点手动接管、登录和交回 Agent，核对 Agent 从当前页继续。遇到懒加载或必须可见的页面时展开再核对，避免在提交结果尚不确定时重复点击。
+8. 进入[内容采集验收页](../testcases/BrowserUse/content.html)，让 Agent 读取「仓库余量」。苏州仓应有青瓷杯 17 箱、玻璃杯 0 箱，泉州仓有茶盘 23 箱。打开「仓库 JSON 原文」应能读出单号 `MC-0007`、`expedited: false` 和 `tracking: null`。
+9. 回到内容页，请 Agent 找到「同源分单」里的「分单编号」，填入 `MC-42`，点击同区域的「保存草稿」，等待「已保存分单 MC-42」。主单应保持原状。点「重新载入分单」，再用旧引用操作，应回 `stale_target`。内层「核对单」的输入框也应可按区域找到。
+10. 用另一个端口（如 8766）提供同一份样例目录，打开 `content.html?peer_port=8766`。应同时看到「同源分单」和「跨源分单」，工具回执的 `frame_origin` 可区分两个端口。选跨源分单填写时，只应改变该分单。若有偏差，请反馈所在分单、工具参数及实际回执。

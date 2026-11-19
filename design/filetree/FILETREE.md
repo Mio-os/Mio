@@ -1229,9 +1229,12 @@ MineChat/  (D:\Mine\MineChat)
 ├── core/                           · ④ 横向共享层（16 子模块：model / domain / session / agent / database / datastore / network / tools / knowledge / workenv / audio / memory / repository / backup / designsystem / renderengine / highlight）
 │   ├── browser/ · 独立 WebView 网页会话、控制协议和本地工具
 │   │   ├── build.gradle.kts · Android、WebKit 和 JVM 单测配置
-│   │   ├── src/main/assets/browser-use.js · 控件编号、命中检测和网页动作
+│   │   ├── src/main/assets/browser-content.js · 表格、长单元格与 JSON 正文的分页采集
+│   │   ├── src/main/assets/browser-frames.js · iframe 文档绑定、嵌套控件编号与逐层定位
+│   │   ├── src/main/assets/browser-use.js · 文档内控件编号、命中检测、目标指认和网页动作
 │   │   ├── src/main/java/com/mine/minechat/core/browser/
 │   │   │   ├── BrowserBridge.kt · 隔离脚本消息、通道与控件重建请求
+│   │   │   ├── BrowserFrameRelay.kt · 按 WebView 的隔离通道转发 iframe 消息，核对待执行动作
 │   │   │   ├── BrowserPageNavigation.kt · 历史动作、导航提交与新快照确认
 │   │   │   ├── BrowserSession.kt · Activity 浏览器会话、动作和结果观察
 │   │   │   ├── BrowserState.kt · 控件快照、筛选、面板状态与表单校验回执
@@ -1239,8 +1242,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── BrowserTools.kt · browser_open、browser_observe、browser_act
 │   │   │   └── BrowserWebView.kt · 网页导航、独立 Profile 和 WebView 配置
 │   │   └── src/test/java/com/mine/minechat/core/browser/
+│   │       ├── BrowserFrameRelayTest.kt · 验证通道归属、来源、导航清理和过期动作
 │   │       ├── BrowserPageNavigationTest.kt · 历史导航、旧引用失效和手动交回回归
-│   │       ├── BrowserSnapshotTest.kt · 筛选、排序、文档引用、勾选与表单回执
+│   │       ├── BrowserSnapshotTest.kt · 筛选、来源、文档引用、表单回执与分页正文
 │   │       └── BrowserTextWaitTest.kt · 初始匹配、延迟出现、超时和接管回归
 │   ├── comfy/ · 工作流文档、官方节点、导入导出和执行图编译（JVM）
 │   │   ├── build.gradle.kts
@@ -3079,7 +3083,7 @@ MineChat/  (D:\Mine\MineChat)
 │   └── 语音服务/                   · 云端 TTS / ASR 接入（方案.md = 拍板 D1–D6：单一 feature:voice / 端点由用户自填、无预置厂商清单 / TTS 永不内置本地引擎 / ASR 预留本地模型作为同一页的第二种服务来源、不另开页 / 零隐式注入不进提示词管线 / 录音权限与前台服务后置到录音功能落地那版；§3 分 M1 骨架·M2 接口层·M3+ 播放录音；§4 真机验收清单；全局 #59）
 │   └── 网络传输层模块化/           · core:network 四层重构（方案.md = 四层职责 Transport/Codec/Capability/Persistence + 19 文件归属表 + 无中心网关的调用链 + L1/L2/L3 三级扩展模型〔硅基流动/MiniMax/火山 三次演练〕+ B1–B6 批次与验收 + §9 实施记录〔B1–B3 已落地：transport 三件 + 全量迁移 + 双写消除〕；明确排除 RetryPolicy / RequestContext / 全局 provider 层 / 统一响应体生命周期）
 │   ├── testcases/                   · 项目测试材料、提示词推算和专项复现入口
-│   │   ├── BrowserUse/ · 网页控件、表单和遮挡的验收用例
+│   │   ├── BrowserUse/ · 网页表单、表格、JSON 与嵌套 iframe 验收样例和 DOM 回归
 │   │   ├── chat-ime/ · 聊天侧栏隐藏键盘后，同一 Activity 恢复时的 Compose 输入连接与 Android 16 自动显示策略复现
 │   │   ├── chat-scroll/ · 聊天手势、长内容跟随、历史思考展开和工具完成空帧的本地 Compose 用例与 Gradle 入口
 │   │   ├── pipeline/                · 提示词管线用例（*.case.json 清单 + 角色卡/世界书/正则材料 + README 格式说明）

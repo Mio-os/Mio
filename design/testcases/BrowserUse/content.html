@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Browser Use 内容采集验收</title>
+<h1>仓库发货单</h1>
+<table>
+    <caption>仓库余量</caption>
+    <thead>
+        <tr><th rowspan="2" scope="col">仓库</th><th colspan="2">可发货</th></tr>
+        <tr><th scope="col">品名</th><th scope="col">箱数</th></tr>
+    </thead>
+    <tbody>
+        <tr><th rowspan="2" scope="rowgroup">苏州仓</th><td>青瓷杯</td><td>17</td></tr>
+        <tr><td>玻璃杯</td><td>0</td></tr>
+        <tr><th scope="row">泉州仓</th><td>茶盘</td><td>23</td></tr>
+        <tr hidden><td colspan="3">测试隐藏库存</td></tr>
+    </tbody>
+</table>
+<p><a href="inventory.json">仓库 JSON 原文</a></p>
+<section aria-label="主单">
+    <button id="main-save">保存草稿</button>
+    <output id="main-result" role="status"></output>
+</section>
+<section aria-label="嵌入单据">
+    <button id="reload-frame">重新载入分单</button>
+    <iframe id="order-frame" title="同源分单" src="frame.html"></iframe>
+</section>
+<script>
+    const order = document.querySelector('#order-frame');
+    document.querySelector('#main-save').onclick = () => {
+        document.querySelector('#main-result').textContent = '主单已保存';
+    };
+    document.querySelector('#reload-frame').onclick = () => {
+        order.contentWindow.location.reload();
+    };
+    // 两个端口运行相同样例目录时，?peer_port=8766 加入独立 HTTP 来源。
+    const port = new URLSearchParams(location.search).get('peer_port');
+    if (port && /^\d{1,5}$/.test(port) && Number(port) > 0 && Number(port) <= 65535) {
+        const peerUrl = new URL('frame.html', location.href);
+        peerUrl.port = port;
+        const peer = document.createElement('iframe');
+        peer.title = '跨源分单';
+        peer.src = peerUrl.href;
+        order.after(peer);
+    }
+</script>
+</html>

@@ -125,12 +125,12 @@ class BrowserSession {
         state.awaitBrowserPage(panel, "navigation_observed") { foreground }
     }
 
-    internal suspend fun observe(sessionId: String): BrowserResult = serialized {
+    internal suspend fun observe(sessionId: String, arguments: JsonObject): BrowserResult = serialized {
         val reason = unavailable(sessionId, action = false)
         if (reason != null) return@serialized BrowserResult(reason)
-        val response = readPage()
-        val panel = mutableState.value
-        BrowserResult(if (response == null) "page_loading" else "ready", panel?.snapshot, response, panel?.url)
+        val document = mutableState.value?.snapshot?.documentId
+        val response = bridge?.request(observeContentCommand(arguments))
+        mutableState.value.observationResult(document, response)
     }
 
     internal suspend fun act(sessionId: String, command: JsonObject, waitText: String): BrowserResult = serialized {
@@ -161,7 +161,7 @@ class BrowserSession {
             } else if (waitText.isEmpty()) {
                 observeAction(sessionId, previous, startNavigation, ack)
             } else {
-                confirmActionText(starting, waitText, receipt?.boolean("waitTextPresentBefore")).copy(form = form)
+                confirmActionText(starting, waitText, receipt).copy(form = form)
             }
         } finally {
             if (mutableState.value?.status == BrowserStatus.Working) mark(BrowserStatus.Ready)
@@ -194,14 +194,15 @@ class BrowserSession {
     private suspend fun confirmActionText(
         starting: BrowserPanelState,
         waitText: String,
-        presentBefore: Boolean?,
+        receipt: JsonObject?,
     ): BrowserResult {
         val observe = buildJsonObject {
             put("op", "observe")
             put("waitText", waitText)
+            receipt?.get("frameWait")?.let { put("frameWait", it) }
         }
         val result = awaitNewBrowserText(
-            presentBefore,
+            receipt?.boolean("waitTextPresentBefore"),
             active = { isActive(starting) },
         ) {
             val reply = bridge?.request(observe)
@@ -238,8 +239,10 @@ class BrowserSession {
         val compatible = WebViewFeature.isFeatureSupported(WebViewFeature.JS_INJECTION_IN_FRAME_AND_WORLD) &&
             WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
         if (compatible) {
-            val script = owner.assets.open("browser-use.js").bufferedReader().use { it.readText() }
-            bridge = BrowserBridge(onSnapshot = ::snapshot, onPicked = ::pick).also { it.install(view, script) }
+            bridge = BrowserBridge(::snapshot, ::pick) {
+                val panel = mutableState.value
+                foreground && panel?.view === view && panel.status == BrowserStatus.Working && !panel.picking && !panel.manual
+            }.also { it.install(view) }
         }
         mutableState.value = BrowserPanelState(sessionId, view, url)
         return view
