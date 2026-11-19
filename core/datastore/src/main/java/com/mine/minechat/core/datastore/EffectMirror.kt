@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.mine.minechat.core.model.ChatHeaderStyle
 import com.mine.minechat.core.model.EffectSettings
+import com.mine.minechat.core.model.NavBarMode
 import com.mine.minechat.core.model.SidebarMode
 
 // 特效五键的 SP 镜像：DataStore 为唯一权威源，本镜像供 ChatScreen 重进首帧同步快照
@@ -18,6 +19,7 @@ internal class EffectMirror(context: Context) {
             .putBoolean(KEY_MESSAGE_ANIMATION, e.messageAnimation)
             .putBoolean(KEY_GLASS_BLUR, e.glassBlur)
             .putString(KEY_SIDEBAR_MODE, e.sidebarMode.name)
+            .putString(KEY_NAV_BAR_MODE, e.navBarMode.name)
             .putString(KEY_CHAT_HEADER_STYLE, e.chatHeaderStyle.name)
             .putBoolean(KEY_SCROLL_BOUNCE, e.scrollBounce)
             .apply()
@@ -31,6 +33,9 @@ internal class EffectMirror(context: Context) {
         sidebarMode = prefs.getString(KEY_SIDEBAR_MODE, null)
             ?.let { runCatching { SidebarMode.valueOf(it) }.getOrNull() }
             ?: SidebarMode.Overlay,
+        navBarMode = prefs.getString(KEY_NAV_BAR_MODE, null)
+            ?.let { runCatching { NavBarMode.valueOf(it) }.getOrNull() }
+            ?: NavBarMode.Normal,
         chatHeaderStyle = prefs.getString(KEY_CHAT_HEADER_STYLE, null)
             ?.let { runCatching { ChatHeaderStyle.valueOf(it) }.getOrNull() }
             ?: ChatHeaderStyle.Simple,
@@ -43,6 +48,7 @@ internal class EffectMirror(context: Context) {
         const val KEY_MESSAGE_ANIMATION = "message_animation"
         const val KEY_GLASS_BLUR = "glass_blur"
         const val KEY_SIDEBAR_MODE = "sidebar_mode"
+        const val KEY_NAV_BAR_MODE = "nav_bar_mode"
         const val KEY_CHAT_HEADER_STYLE = "chat_header_style"
         const val KEY_SCROLL_BOUNCE = "scroll_bounce"
     }

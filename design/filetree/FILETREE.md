@@ -515,8 +515,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── PreferenceGeneralScreen.kt · 偏好·通用子页（启动逻辑单气泡〔已接启动恢复链〕）
 │   │       │   ├── PreferenceDebugScreen.kt · 偏好·调试子页（网络「记录 HTTP 响应体」单气泡〔已接线〕：app 订阅偏好流写 HttpCaptureGate，抓包页响应体采集随之开关，拨动下一条请求生效）
 │   │       │   ├── SettingsThemeConfigScreen.kt · 主题配置页固定进页配色，承载预设、自定义主题、创建与删除确认。
-│   │       │   ├── SettingsFontConfigScreen.kt · 字体配置页：预设字体网格 + 自定义字体列表（选中/编辑/删除/新建）；主体只留骨架，FontPresetSection/CustomFontHeaderRow/CustomFontList 为私有子件，区块空态 = 公共 EmptyStateHint（in-flow 档，私有 CenteredEmptyHint 已铲）
-│   │       │   ├── SettingsFontCreateScreen.kt · 创建/编辑字体页：名称 + 预览 + 英文/中文字体槽（添加按钮选文件）+ 保存；两槽同构选文件 launcher 归一 rememberFontCopyLauncher（ManagedActivityResultLauncher<String, Uri?>）
+│   │       │   ├── SettingsFontConfigScreen.kt · 选择预设或自定义字体组，使用正文的选字规则显示自定义组的 Aa 样本，提供新建、编辑与删除入口。
+│   │       │   ├── SettingsFontCreateScreen.kt · 新建或编辑字体组，维护名称及中英文两个文件槽，按当前草稿实时预览正文。
 │   │       │   ├── FontFileStore.kt · 字体文件复制到私有目录 helper（filesDir/fonts，返回绝对路径）
 │   │       │   ├── SettingsThemeCreateScreen.kt · 从名称、种子色、生成方式到创建确认的表单。
 │   │       │   ├── SettingsThemeCreateUiState.kt · 创建草稿、当前种子与提交状态。
@@ -1284,7 +1284,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── UserProfile.kt        · 用户档案（名称+头像+persona）；home 设置页签用户头/用户消息头部/用户资料页消费；persona = {{persona}} 宏数据源
 │   │       ├── AssistantHeaderDisplay.kt · 「助手头像显示」二选一枚举（Assistant 助手 / Model 模型）
 │   │       ├── SidebarMode.kt      · 「侧边栏模式」二选一枚举（Overlay 覆盖默认 / Push 挤压）
-│   │       ├── FontSettings.kt    · 字体设置模型（fontGroupId 选中 id + customFontGroups 自定义字体组列表，供 chat 正文渲染解析 FontFamily）
+│   │       ├── NavBarMode.kt       · 「导航栏模式」二选一枚举（Normal 普通默认 / Glass 液态玻璃折射与高光）
+│   │       ├── FontSettings.kt    · 字体设置模型，保存已选字体组 ID 与自定义字体组列表。
 │   │       ├── ChatMessage.kt      · 聊天消息（ChatRole + List<ChatMessagePart> + 树字段 parent/swipe/version + usage「本次生成累计」/ lastUsage「最后一轮真实值」/ stats + **source 消息来源〔2026-11-04 DSH MessageSource 对齐〕**）；⚠ ChatRole 枚举名是落库契约（message.role 列存 .name），改名须配存量行改写（预览期可直接清库），ChatRoleContractTest 钉死；**MessageSource 常量同为落库契约**（message.source 列存小写字面量 = RunSource.name.lowercase()，MessageSourceContractTest 双向镜像钉死）；source 管「谁叫醒的」（人类视图：≠user ⇒ UI 触发卡）、role 管 prompt 协议语义（恒 user），两者正交
 │   │       ├── ChatMessagePart.kt  · 消息内容块 sealed（Thinking/Text/Tool/Image/Document/Summary/Deliverable/**A2ui**）；思考块唯一来源 = 上游原生思考字段（ChatStreamEvent.ThinkingDelta），正文即正文不做推断性改写；**Thinking.signature = Claude 加密签名、Tool.toolCallId = 服务商原样调用 id（2026-10-28 B 轮，跨任务原样回传的前提：缺签名 Claude 400、缺 id 配对失败）**；**A2ui（2026-11-12 A2UI 迁入）= raw 单一真相**（哨兵标签全文，closed 由尾标签推导不落库）；Summary = 真树一等节点：所在消息 role 恒 Assistant 且唯一 part，树上插在折叠段末条之后并把后续重挂到自己名下，「折叠」只体现在读取窗口 ChainWindow；⚠ modelId 不在 part、落 message.model_id
 │   │       ├── A2uiProtocol.kt    · A2UI 协议常量（哨兵开/闭标签 + v0_9 basic catalog id——单一权威；消费方 = core:a2ui / core:agent / feature:chat）
@@ -2653,7 +2654,8 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── Theme.kt            · 主题入口（明暗 / 动态色 / 预设主题合并 / LocalTextColors + LocalContentColor 全局默认装配）
 │           │   │   ├── PresetTheme.kt      · 预设主题枚举
 │           │   │   ├── PresetFont.kt       · 预设字体组（英文槽 + 中文槽合成 FontFamily + JetBrainsMono）
-│           │   │   ├── CustomFont.kt     · 自定义字体解析（latinPath/cjkPath → Font(File) 合成 FontFamily，英文槽优先）
+│           │   │   ├── CustomFont.kt     · 正文与字体设置预览共用的字体选择规则，按当前字符在英文槽、中文槽和系统之间选取字体。
+│           │   │   ├── FontGlyphCoverage.kt · 读取字体文件的 Unicode 映射并检查实际字形边界，判断该字体能否绘制指定字符。
 │           │   │   ├── CustomThemeScheme.kt · 创建时生成明暗两套，供应用按模式读取已存色盘。
 │           │   │   ├── ColorSchemeArgb.kt · ColorScheme 与已保存的 48 个 ARGB 值双向转换。
 │           │   │   ├── ThemeColorSlot.kt · 主题色槽与持久化索引。
@@ -2712,6 +2714,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── AppPopover.kt      · **锚点浮层唯一收口件（2026-11-13 全局立法，规则 → ui-rules.md §3.12）**：一个 AppPopover 同时给四件事——① 开合语义 AppPopoverState.toggle()/open()/dismiss()〔+Saver，触发点写 state::toggle，禁写 = true〕② 无焦点 PopupProperties(focusable=false)（不抢窗口焦点 / 不收键盘 / 不断焦点链）③ **拦截层**（开着时全屏透明 focusless Popup 接住点按 = 收：二次点锚点 = 收、点外部 = 收，且**不穿透**到底层控件）④ 返回键归属（自注册 BackHandler，宿主不再逐处补）；两形态 = AppPopover(state)（单锚点）/ AppPopover(expanded, onDismiss)（派生状态，多行共用一张菜单）；为什么拦截层不可省 → focusless 窗口收不到 ACTION_OUTSIDE、Popup 的 onDismissRequest 不触发（FocuslessScrimDialog 同款实证），只改取反会「收了又弹」；⚠ content 内必须再嵌独立窗口浮层（DropdownMenu/Popup），行内直挂布局会被拦截层吃点按；机械闸门 = popoverGate；@Stable 状态 + Saver，Preview 无返回键派发者时跳过 BackHandler
 │           │   │   ├── ModelSelectMenu.kt · 公共模型选择菜单，按提供商分组。AppPopover 管理开合，Material3 Popup 定位按实际窗口宽度水平居中，纵向按锚点翻面。
 │           │   │   ├── MorphOverlayHost.kt · 全局同窗浮层宿主（挂在 `MainActivity` 根层，与 `AppSnackbarRoot` 同构）：主窗口最顶层承接 `MorphPopup`，消除 Android `Popup` 建窗延迟并支持同窗毛玻璃采样
+│           │   │   ├── LiquidGlassNavSurface.kt · 导航栏液态玻璃封装（`io.github.kyant0:backdrop`）与 `LocalNavBarMode` 下发口：仅 `NavBarMode.Glass` 启用折射与高光，供 `HomeBottomBar`、`SegmentTabRow` 与创作库滑块复用
 │           │   │   ├── MorphPopup.kt      · 通用「触发态 ↔ 展示态」同窗流式形态弹窗（复用 `AppPopoverState` 与 §3.12 契约）：投递到 `MorphOverlayHost`、就绪后从 `0f` 点火单时钟弹簧、触发态与展示态同壳交叉淡化、支持 `SurfaceStyle + HazeState`（毛玻璃/颗粒/描边）与 `anchorRectOverride`（无宿主时自动回退 `Popup`）；已接入聊天顶栏后台中心、会话配置菜单、底部胶囊附件菜单
 │           │   │   ├── MorphPopupMath.kt  · `MorphPopup` 纯几何算法（防越界目标定位、`min(宽比,高比)` 等比缩放、`PathFillType.EvenOdd` 镂空外阴影与内容裁剪绘制）
 │           │   │   ├── Vibration.kt        · 震动反馈工具
@@ -2853,6 +2856,7 @@ MineChat/  (D:\Mine\MineChat)
 │           ├── res/values/configuration_bindings.xml · 各配置层共用的绑定分区、行标题和用途说明。
 │           └── res/values/strings.xml · 公共组件文案。
 │       ├── src/test/java/com/mine/minechat/core/designsystem/theme/
+│       │   ├── CustomTextFontsTest.kt · 自定义字体组单槽、双槽、缺字和空字形的选字回归。
 │       │   ├── TextColorsTest.kt · 文字角色派生契约 5 例（纯 JVM）：Brand/Claude 明暗四套映射直通 · tertiary 高对比原值直通/低对比钳 ≥3:1 · disabled=onSurface@38%（alpha 按 Color 8bit 量化容差 1/255）
 │       │   ├── ColorSchemeArgbTest.kt · 48 槽历史顺序、alpha 与双向转换回归。
 │       │   └── style/
@@ -2861,6 +2865,8 @@ MineChat/  (D:\Mine\MineChat)
 │       │       ├── GradientEndpointsTest.kt · 渐变端点数学 4 例（纯 JVM）：0° 左→右 · 90° 上→下 · 180° 右→左 · 45° 对角中心对称
 │       │       ├── ImageCoverTest.kt · 图片覆盖铺法数学 3 例（纯 JVM）：宽图高度撑满水平居中 · 高图宽度撑满垂直居中 · 等比零偏移
 │       │       └── SurfaceEnginePackTest.kt · 引擎解析契约 2 例（纯 JVM）：specFor 按玻璃闸索引内置包 · 全槽位一致索引（无配置层，Spec 只来自内置包）
+│       ├── src/test/resources/fonts/LatinSlotFixture.ttf · 选字测试用 TrueType 字形样本。
+│       ├── src/test/resources/fonts/CjkSlotFixture.otf · 选字测试用 OpenType 字形样本。
 │       ├── src/test/java/com/mine/minechat/core/designsystem/component/
 │       │   ├── AppSnackbarStateTest.kt · 提示条存活/固定/展开契约 6 例（纯 JVM）：show 覆盖未固定条 · 固定条不被顶掉且新提示排队、关闭后补显 · 排队只留最新一条 · 展开即固定且收起不回退固定 · 无排队时 dismiss 清空 · 存活策略（绿条计时 / 红条常驻 / 固定条常驻）
 │       │   ├── SvgSilhouetteTest.kt · 剪影判定单测 7 例（JUnit5）：currentColor/无 fill 判剪影 · 写死黑白灰单色仍判剪影（#000 与 black 同色不裂两种）· 写死品牌色（粉/gold/rgb 彩色）不判剪影 · 真彩多色不判 · 黑白双色保守判真彩 · fill-opacity/stroke-width/fill-rule 不误当颜色 · 渐变看 stop-color、none/transparent 跳过
@@ -2890,6 +2896,7 @@ MineChat/  (D:\Mine\MineChat)
 │   ├── docs/                       · 成品实现文档区（现在时；触碰成品逻辑同任务修订）
 │   │   ├── BrowserUse实现.md · 等比浮窗、固定网页视口、工具协议和用户验收
 │   │   ├── 自定义主题实现.md · 创建、明暗色槽编辑、事务保存与用户验收。
+│   │   ├── 字体家族实现.md · 字体组的配置、正文与预览的逐字选字规则，以及中英混排验收。
 │   │   ├── 公共文本编辑器实现.md · 分块编辑、文本变更判定、草稿保存与键盘光标跟随
 │   │   ├── 流程并行信息节点实现.md · 单 run 并行信息组执行、保存、人工验收与回滚说明。
 │   │   ├── 流程图画布实现.md · 端口手势、吸附与流程边的几何约定。

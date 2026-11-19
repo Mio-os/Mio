@@ -8,6 +8,7 @@ import com.mine.minechat.core.model.CustomTheme
 import com.mine.minechat.core.model.EffectSettings
 import com.mine.minechat.core.model.FontSettings
 import com.mine.minechat.core.model.PreferenceSettings
+import com.mine.minechat.core.model.NavBarMode
 import com.mine.minechat.core.model.SidebarMode
 import com.mine.minechat.core.model.ThemeSettings
 import com.mine.minechat.core.model.UserProfile
@@ -65,6 +66,9 @@ interface SettingsRepository {
 
     // 设置毛玻璃效果开关（全局一闸）
     suspend fun setGlassBlur(enabled: Boolean)
+
+    // 设置导航栏模式（普通 Normal / 玻璃 Glass）
+    suspend fun setNavBarMode(mode: NavBarMode) = Unit
 
     // 设置侧边栏模式（覆盖 Overlay / 挤压 Push）
     suspend fun setSidebarMode(mode: SidebarMode)

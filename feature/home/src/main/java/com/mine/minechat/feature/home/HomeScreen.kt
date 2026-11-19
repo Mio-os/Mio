@@ -27,8 +27,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.mine.minechat.core.designsystem.component.LocalNavBarMode
 import com.mine.minechat.core.designsystem.component.LocalNavForeground
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.model.NavBarMode
 import com.mine.minechat.feature.home.component.HomeBottomBar
 import com.mine.minechat.feature.home.component.HomeDashboard
 import org.koin.androidx.compose.koinViewModel
@@ -73,11 +77,14 @@ internal fun HomeFamilyContent(
     // 悬浮底栏总高：作为页签内容的滚动末端内衬量
     val bottomOverlayInset = homeBottomBarTotalInset +
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val glassBackdrop = if (LocalNavBarMode.current == NavBarMode.Glass) rememberLayerBackdrop() else null
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedContent(
             targetState = selectedTab,
             transitionSpec = { tabSlide() },
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (glassBackdrop != null) Modifier.layerBackdrop(glassBackdrop) else Modifier),
             label = "homeTab",
         ) { tab ->
             when (tab) {
@@ -95,6 +102,7 @@ internal fun HomeFamilyContent(
             onPlusClick = onPlusClick,
             onCreationClick = { onTabSelect(HomeTab.Creation) },
             onSettingsClick = { onTabSelect(HomeTab.Settings) },
+            glassBackdrop = glassBackdrop,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
     }

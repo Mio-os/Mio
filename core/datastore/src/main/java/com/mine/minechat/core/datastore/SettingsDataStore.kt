@@ -14,6 +14,7 @@ import com.mine.minechat.core.model.CustomFontGroup
 import com.mine.minechat.core.model.CustomTheme
 import com.mine.minechat.core.model.EffectSettings
 import com.mine.minechat.core.model.FontSettings
+import com.mine.minechat.core.model.NavBarMode
 import com.mine.minechat.core.model.SidebarMode
 import com.mine.minechat.core.model.ThemeSettings
 import com.mine.minechat.core.model.UserProfile
@@ -40,6 +41,7 @@ class SettingsDataStore(private val context: Context) {
     // 毛玻璃效果全局一闸（旧 input_blur / bubble_blur 已弃用不读）
     private val keyGlassBlur = booleanPreferencesKey("glass_blur")
     private val keySidebarMode = stringPreferencesKey("sidebar_mode")
+    private val keyNavBarMode = stringPreferencesKey("nav_bar_mode")
     // 顶栏布局：简洁 / 普通
     private val keyChatHeaderStyle = stringPreferencesKey("chat_header_style")
     // 用户档案（侧边栏底部用户身份 + 用户设定）
@@ -108,6 +110,9 @@ class SettingsDataStore(private val context: Context) {
             sidebarMode = prefs[keySidebarMode]
                 ?.let { runCatching { SidebarMode.valueOf(it) }.getOrNull() }
                 ?: SidebarMode.Overlay,
+            navBarMode = prefs[keyNavBarMode]
+                ?.let { runCatching { NavBarMode.valueOf(it) }.getOrNull() }
+                ?: NavBarMode.Normal,
             chatHeaderStyle = prefs[keyChatHeaderStyle]
                 ?.let { runCatching { ChatHeaderStyle.valueOf(it) }.getOrNull() }
                 ?: ChatHeaderStyle.Simple,
@@ -139,6 +144,11 @@ class SettingsDataStore(private val context: Context) {
     // 侧边栏模式（enum.name 落盘）
     suspend fun setSidebarMode(mode: SidebarMode) {
         context.settingsDataStore.edit { prefs -> prefs[keySidebarMode] = mode.name }
+    }
+
+    // 导航栏模式：普通 / 玻璃（enum.name 落盘）
+    suspend fun setNavBarMode(mode: NavBarMode) {
+        context.settingsDataStore.edit { prefs -> prefs[keyNavBarMode] = mode.name }
     }
 
     // 顶栏布局：简洁 / 普通（enum.name 落盘）

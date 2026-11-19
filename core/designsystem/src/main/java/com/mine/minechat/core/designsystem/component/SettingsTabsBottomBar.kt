@@ -18,6 +18,7 @@ import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import com.kyant.backdrop.Backdrop
 import com.mine.minechat.core.designsystem.theme.Dimens
 
 // SettingsTabsPage 的悬浮底部页签条：SegmentTabRow 药丸 wrap 居中 + 手势条避让 + 离底间距；
@@ -36,6 +37,7 @@ internal fun BoxScope.TabsBottomBar(
     onPositionDrag: ((deltaPages: Float) -> Unit)? = null,
     // 气泡松手：吸附目标页
     onPositionDragEnd: ((targetPage: Int) -> Unit)? = null,
+    glassBackdrop: Backdrop? = null,
 ) {
     val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     AnimatedVisibility(
@@ -61,6 +63,7 @@ internal fun BoxScope.TabsBottomBar(
                 position = position,
                 onPositionDrag = onPositionDrag,
                 onPositionDragEnd = onPositionDragEnd,
+                glassBackdrop = glassBackdrop,
                 // 动态撑开：左右留 pageSideInset 屏幕边距，药丸撑满分段等分；浮于手势条上方
                 modifier = barPadding,
             )
@@ -80,6 +83,7 @@ internal fun BoxScope.TabsBottomBar(
                     position = position,
                     onPositionDrag = onPositionDrag,
                     onPositionDragEnd = onPositionDragEnd,
+                    glassBackdrop = glassBackdrop,
                     modifier = Modifier.weight(1f),
                 )
                 trailing?.invoke()

@@ -34,8 +34,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.component.LocalNavBarMode
+import com.mine.minechat.core.designsystem.component.liquidGlassLensPill
+import com.mine.minechat.core.designsystem.component.liquidGlassNavBar
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
+import com.mine.minechat.core.model.NavBarMode
 import com.mine.minechat.feature.creation.R
 import kotlin.math.roundToInt
 
@@ -68,32 +72,47 @@ internal fun CreationHeaderRow(video: Boolean, onVideoChange: (Boolean) -> Unit)
     }
 }
 
-// 方案 B 全宽中性分段滑块：对齐设置页 SegmentTabRow 色系（surfaceContainerHigh 轨道 + surfaceBright 浮起胶囊，零主色抢戏）
+// 全宽中性分段滑块：普通模式对齐设置页 SegmentTabRow；玻璃模式开启液态玻璃高光轨道与折射透镜滑块
 @Composable
 private fun CreationModeSlider(video: Boolean, onVideoChange: (Boolean) -> Unit) {
+    val glassNav = LocalNavBarMode.current == NavBarMode.Glass
     val fraction by animateFloatAsState(
         targetValue = if (video) 1f else 0f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
         label = "creationModeSlide",
     )
+    val trackMod = if (glassNav) {
+        Modifier.liquidGlassNavBar()
+    } else {
+        Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+    }
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .height(sliderHeight)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .then(trackMod)
             .padding(sliderTrackPadding),
     ) {
         val halfWidth = maxWidth / 2
-        Surface(
-            modifier = Modifier
-                .width(halfWidth)
-                .fillMaxHeight()
-                .offset { IntOffset((halfWidth.toPx() * fraction).roundToInt(), 0) },
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceBright,
-            shadowElevation = sliderPillElevation,
-        ) {}
+        if (glassNav) {
+            Box(
+                modifier = Modifier
+                    .width(halfWidth)
+                    .fillMaxHeight()
+                    .offset { IntOffset((halfWidth.toPx() * fraction).roundToInt(), 0) }
+                    .liquidGlassLensPill(),
+            )
+        } else {
+            Surface(
+                modifier = Modifier
+                    .width(halfWidth)
+                    .fillMaxHeight()
+                    .offset { IntOffset((halfWidth.toPx() * fraction).roundToInt(), 0) },
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceBright,
+                shadowElevation = sliderPillElevation,
+            ) {}
+        }
         Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             SliderTab(
                 label = stringResource(R.string.creation_tab_image),

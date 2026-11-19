@@ -10,6 +10,8 @@ data class EffectSettings(
     val glassBlur: Boolean = false,
     // 侧边栏模式：覆盖（滑入盖住内容）/ 挤压（内容层随抽屉进度缩小右移）
     val sidebarMode: SidebarMode = SidebarMode.Overlay,
+    // 导航栏模式：普通（默认）/ 玻璃（开启液态玻璃折射与高光）
+    val navBarMode: NavBarMode = NavBarMode.Normal,
     // 顶栏布局：简洁（默认，悬浮+带底盘圆按钮）/ 普通（CenterAlignedTopAppBar）
     val chatHeaderStyle: ChatHeaderStyle = ChatHeaderStyle.Simple,
     // 滚动回弹（默认关）：开 = 弹性回弹 + 拉伸光效，关 = 硬边界（主题层全局一闸）

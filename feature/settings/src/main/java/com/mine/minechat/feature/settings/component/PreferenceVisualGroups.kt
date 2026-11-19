@@ -9,6 +9,7 @@ import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.ValuePill
 import com.mine.minechat.core.designsystem.theme.PresetFontGroups
 import com.mine.minechat.core.model.CustomFontGroup
+import com.mine.minechat.core.model.NavBarMode
 import com.mine.minechat.core.model.SidebarMode
 import com.mine.minechat.feature.settings.R
 
@@ -80,11 +81,13 @@ internal fun VisualEffectGroup(
     avatarSurge: Boolean,
     messageAnimation: Boolean,
     glassBlur: Boolean,
+    navBarMode: NavBarMode,
     sidebarMode: SidebarMode,
     scrollBounce: Boolean,
     onAvatarSurgeToggle: (Boolean) -> Unit,
     onMessageAnimationToggle: (Boolean) -> Unit,
     onGlassBlurToggle: (Boolean) -> Unit,
+    onNavBarModeSelect: (NavBarMode) -> Unit,
     onSidebarModeSelect: (SidebarMode) -> Unit,
     onScrollBounceToggle: (Boolean) -> Unit,
 ) {
@@ -109,6 +112,11 @@ internal fun VisualEffectGroup(
             headlineContent = { Text(stringResource(R.string.settings_item_effect_scroll_bounce)) },
             supportingContent = { Text(stringResource(R.string.settings_item_effect_scroll_bounce_desc)) },
             trailingContent = { Switch(checked = scrollBounce, onCheckedChange = onScrollBounceToggle) },
+        )
+        item(
+            headlineContent = { Text(stringResource(R.string.settings_item_effect_nav_bar_mode)) },
+            supportingContent = { Text(stringResource(R.string.settings_item_effect_nav_bar_mode_desc)) },
+            trailingContent = { NavBarModeChip(current = navBarMode, onSelect = onNavBarModeSelect) },
         )
         item(
             headlineContent = { Text(stringResource(R.string.settings_item_effect_sidebar_mode)) },

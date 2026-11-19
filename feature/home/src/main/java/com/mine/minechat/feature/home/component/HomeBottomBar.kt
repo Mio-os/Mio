@@ -31,6 +31,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.Backdrop
+import com.mine.minechat.core.designsystem.component.liquidGlassNavBar
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
@@ -58,10 +60,16 @@ internal fun HomeBottomBar(
     onPlusClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onCreationClick: () -> Unit = {},
+    glassBackdrop: Backdrop? = null,
     modifier: Modifier = Modifier,
 ) {
     val barStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.BottomBar, null)
     val floatingStyle = barStyle.copy(elevation = maxOf(barStyle.elevation, barElevation))
+    val barSurfaceMod = if (glassBackdrop != null) {
+        Modifier.liquidGlassNavBar(backdrop = glassBackdrop)
+    } else {
+        Modifier.surface(floatingStyle, CircleShape)
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -73,7 +81,7 @@ internal fun HomeBottomBar(
                 .fillMaxWidth()
                 .height(homeBottomBarHeight)
                 .pointerInput(Unit) {}
-                .surface(floatingStyle, CircleShape)
+                .then(barSurfaceMod)
                 .padding(horizontal = barInnerPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {

@@ -33,8 +33,11 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.model.NavBarMode
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 
@@ -120,6 +123,7 @@ fun SettingsTabsPage(
             )
         },
     ) { innerPadding ->
+        val glassBackdrop = if (tabs != null && LocalNavBarMode.current == NavBarMode.Glass) rememberLayerBackdrop() else null
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -131,7 +135,9 @@ fun SettingsTabsPage(
         ) {
             // 骨架无左右框：水平边距由各页 content 自管；底栏药丸自己只吃一份 pageSideInset
             Column(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (glassBackdrop != null) Modifier.layerBackdrop(glassBackdrop) else Modifier),
             ) {
                 if (pagerState == null) {
                     // 单页形态：无页签条、无额外容器
@@ -160,6 +166,7 @@ fun SettingsTabsPage(
                     position = tabPosition,
                     onPositionDrag = onPositionDrag,
                     onPositionDragEnd = onPositionDragEnd,
+                    glassBackdrop = glassBackdrop,
                 )
             }
         }

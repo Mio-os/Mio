@@ -39,6 +39,8 @@ dependencies {
     api(libs.haze)
     api(libs.haze.blur)
     api(libs.haze.blur.material3)
+    // 液态玻璃导航栏（NavBarMode.Glass 专用，与 haze 职责独立）
+    api(libs.backdrop)
 
     implementation(platform(libs.androidx.compose.bom))
     // 浮层收口件 AppPopover 的返回键归属（BackHandler）——无焦点浮层收不到返回键，

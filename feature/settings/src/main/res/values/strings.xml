@@ -51,6 +51,10 @@
     <string name="settings_item_effect_glass">毛玻璃效果</string>
     <string name="settings_item_effect_scroll_bounce">滚动回弹</string>
     <string name="settings_item_effect_scroll_bounce_desc">关闭 = 滚到头是硬边界，不弹；开启 = 有弹性回弹与拉伸光效</string>
+    <string name="settings_item_effect_nav_bar_mode">导航栏模式</string>
+    <string name="settings_item_effect_nav_bar_mode_desc">普通沿用现行外观；玻璃开启导航栏液态折射与高光</string>
+    <string name="settings_item_nav_bar_mode_normal">普通</string>
+    <string name="settings_item_nav_bar_mode_glass">玻璃</string>
     <string name="settings_item_effect_sidebar_mode">侧边栏模式</string>
     <string name="settings_item_sidebar_mode_overlay">覆盖</string>
     <string name="settings_item_sidebar_mode_push">挤压</string>

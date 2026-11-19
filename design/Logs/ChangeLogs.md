@@ -2,6 +2,14 @@
 - 在 `design/testcases/chat-ime/` 用项目的聊天输入栏、侧栏组件和 Android 16 系统策略重放同一 Activity 停止、恢复。保留编辑焦点时，立即返回和等待 107 秒的结果一致，只有带前向导航标记才请求自动弹出键盘。开屉后清焦点的对照返回隐藏。
 - 三个专项 Compose 测试通过。复现说明记录同机约 107 秒的 IME 事件及其取证边界，FILETREE 登记重跑入口。本次只新增诊断材料。
 
+## 2026-11-20 · 新增外观设置「导航栏模式（普通 / 玻璃）」与液态玻璃导航栏（`backdrop:2.0.1`）落地装机
+- **配置与持久化链路**（非破坏性）：新增 `NavBarMode`（`Normal` 默认 / `Glass` 玻璃），接入 `EffectSettings`、`SettingsDataStore`、`EffectMirror`、`SettingsRepository`、`SettingsViewModel`；在偏好设置 → 外观设置「侧边栏模式」正上方新增「导航栏模式」二选一滑动胶囊（`NavBarModeChip`）。
+- **液态玻璃公共封装**（`core/designsystem`）：引入 `io.github.kyant0:backdrop:2.0.1`，新增 `LiquidGlassNavSurface.kt`（提供 `LocalNavBarMode` 与 `liquidGlassNavBar` / `liquidGlassLensPill`，由 `MainActivity` 根层统一下发；普通模式零开销、Android 13+ 硬件 AGSL 折射高光、低版本自动降级）。
+- **两处导航栏接入**：
+  - **Home 底部悬浮导航栏**（`HomeScreen.kt`、`HomeBottomBar.kt`）：玻璃模式下内容区挂 `layerBackdrop`，底栏实时折射背后滚动内容并叠边缘高光。
+  - **分段滑块导航栏**（`SettingsTabsPage.kt`、`SettingsTabsBottomBar.kt`、`SegmentTabRow.kt`、创作库 `CreationHeader.kt`）：玻璃模式下轨道与滑块切换为液态玻璃底盘 + 折射透镜高光胶囊。
+- **验证与装机**：`:core:designsystem:testDebugUnitTest`、`:feature:settings:testDebugUnitTest`、`:feature:creation:testDebugUnitTest`、`:app:compileDebugKotlin`、`lineGate`、`popoverGate`、`agentBoundaryGate`、`lintVitalRelease`、`:app:assembleRelease` 全绿；已出包 `装机包/minechat-release-20261120-00-54-liquid-glass-nav.apk` 并 `adb -s ca772abf install -r` 覆盖安装（数据保留）。同步更新 `FILETREE.md`。
+
 ## 2026-11-20 · 聊天页会话配置与底部胶囊附件菜单接入 `MorphPopup` 同窗变形动效
 - **`MorphPopup.kt` 扩展 `anchorRectOverride`**：支持外部显式传入锚点矩形（供底部胶囊复用 `LocalHomeZoomAnchor.pillRect`），同时兼容 0×0 锚点回退。
 - **聊天顶栏「后台中心」左侧会话配置**（`ConfigBoxMenu.kt`、`ConfigBoxPermissionMenu.kt`）：主菜单、执行模式、权限模式统一收进同窗 `MorphPopup`，完整保留 `SurfaceSlot.Composer` 毛玻璃/噪声颗粒/发丝描边，点「思考」继续弹出原档位 `AlertDialog`。

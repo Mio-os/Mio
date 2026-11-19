@@ -8,6 +8,7 @@ import com.mine.minechat.core.model.ColorMode
 import com.mine.minechat.core.model.CustomFontGroup
 import com.mine.minechat.core.model.CustomTheme
 import com.mine.minechat.core.model.FontSettings
+import com.mine.minechat.core.model.NavBarMode
 import com.mine.minechat.core.model.SidebarMode
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import kotlinx.coroutines.flow.SharingStarted
@@ -39,6 +40,7 @@ class SettingsViewModel(
             avatarSurge = effect.avatarSurge,
             messageAnimation = effect.messageAnimation,
             glassBlur = effect.glassBlur,
+            navBarMode = effect.navBarMode,
             sidebarMode = effect.sidebarMode,
             scrollBounce = effect.scrollBounce,
             chatHeaderStyle = effect.chatHeaderStyle,
@@ -129,6 +131,12 @@ class SettingsViewModel(
     fun onSidebarModeSelect(mode: SidebarMode) {
         viewModelScope.launch {
             settingsRepository.setSidebarMode(mode)
+        }
+    }
+
+    fun onNavBarModeSelect(mode: NavBarMode) {
+        viewModelScope.launch {
+            settingsRepository.setNavBarMode(mode)
         }
     }
 

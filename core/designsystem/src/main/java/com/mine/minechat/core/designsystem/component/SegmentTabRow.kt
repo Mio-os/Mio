@@ -42,7 +42,9 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.kyant.backdrop.Backdrop
 import com.mine.minechat.core.designsystem.theme.textColors
+import com.mine.minechat.core.model.NavBarMode
 import kotlin.math.roundToInt
 
 // 无外部位置时（纯点击切换的宿主）：位置自己跑到位——略带回弹，过冲由拉伸形态自然体现
@@ -64,6 +66,7 @@ fun SegmentTabRow(
     onPositionDrag: ((deltaPages: Float) -> Unit)? = null,
     // 气泡松手：吸附目标页（就近，甩动则按方向多走一格）
     onPositionDragEnd: ((targetPage: Int) -> Unit)? = null,
+    glassBackdrop: Backdrop? = null,
 ) {
     val count = tabs.size
     if (count == 0) return
@@ -86,17 +89,22 @@ fun SegmentTabRow(
     val pos = (external?.value ?: selfFollow.value).coerceIn(0f, lastIndex)
     val direction = rememberTabDirection(pos)
 
+    val glassNav = LocalNavBarMode.current == NavBarMode.Glass
+    val trackSurfaceMod = if (glassNav) {
+        Modifier.liquidGlassNavBar(backdrop = glassBackdrop)
+    } else {
+        Modifier
+            .shadow(elevation = Dimens.segmentTabElevation, shape = RoundedCornerShape(Dimens.segmentTabCorner))
+            .clip(RoundedCornerShape(Dimens.segmentTabCorner))
+            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), RoundedCornerShape(Dimens.segmentTabCorner))
+    }
+
     // 关闭 M3 最小触达强制（48dp）：36dp 分段不再被撑到 48dp 布局高
     CompositionLocalProvider(LocalMinimumInteractiveComponentEnforcement provides false) {
         BoxWithConstraints(
             modifier = modifier
                 .fillMaxWidth()
-                .shadow(
-                    elevation = Dimens.segmentTabElevation,
-                    shape = RoundedCornerShape(Dimens.segmentTabCorner),
-                )
-                .clip(RoundedCornerShape(Dimens.segmentTabCorner))
-                .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), RoundedCornerShape(Dimens.segmentTabCorner))
+                .then(trackSurfaceMod)
                 .padding(Dimens.segmentTabInnerPadding),
         ) {
             val gapPx = with(density) { Dimens.segmentTabGap.toPx() }
@@ -137,13 +145,19 @@ fun SegmentTabRow(
 
                 // 指示器：elastic 拉伸区间，只有这一处决定它在哪、多宽
                 val span = SegmentTabMath.indicatorSpan(localPos, stridePx, slotPx, direction)
+                val indicatorMod = if (glassNav) {
+                    Modifier.liquidGlassLensPill(backdrop = glassBackdrop)
+                } else {
+                    Modifier
+                        .clip(RoundedCornerShape(Dimens.segmentTabButtonCorner))
+                        .surface(solidStyle(SchemeColorSlot.SurfaceBright), RoundedCornerShape(Dimens.segmentTabButtonCorner))
+                }
                 Box(
                     modifier = Modifier
                         .offset { IntOffset(x = span.left.roundToInt(), y = 0) }
                         .width(with(density) { span.width.coerceAtLeast(0f).toDp() })
                         .height(Dimens.segmentTabHeight)
-                        .clip(RoundedCornerShape(Dimens.segmentTabButtonCorner))
-                        .surface(solidStyle(SchemeColorSlot.SurfaceBright), RoundedCornerShape(Dimens.segmentTabButtonCorner)),
+                        .then(indicatorMod),
                 )
 
                 // 可点范围 = 当前窗口内的段（窗口连续滚动时用四舍五入决定命中归属）

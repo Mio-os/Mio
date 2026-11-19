@@ -25,6 +25,7 @@ import com.mine.minechat.feature.chat.ChatSessionNavigator
 import com.mine.minechat.feature.logcat.CrashFallbackScreen
 import com.mine.minechat.feature.logcat.CrashReportStore
 import com.mine.minechat.navigation.AppNavHost
+import com.mine.minechat.core.designsystem.component.LocalNavBarMode
 import com.mine.minechat.core.designsystem.component.MorphOverlayHost
 import com.mine.minechat.navigation.AppSnackbarRoot
 import com.mine.minechat.navigation.SelectionRepairEffect
@@ -79,8 +80,11 @@ class MainActivity : ComponentActivity() {
                 customThemes = themeSettings.customThemes,
                 scrollBounce = effectSettings.scrollBounce,
             ) {
-                // 根层引擎：全树渲染派发底座（玻璃关）；聊天页自带玻璃闸引擎覆盖
-                CompositionLocalProvider(LocalSurfaceEngine provides rememberSurfaceEngine(glassEnabled = false)) {
+                // 根层引擎：全树渲染派发底座（玻璃关）；聊天页自带玻璃闸引擎覆盖；同时下发全局导航栏模式
+                CompositionLocalProvider(
+                    LocalSurfaceEngine provides rememberSurfaceEngine(glassEnabled = false),
+                    LocalNavBarMode provides effectSettings.navBarMode,
+                ) {
                     // TTFD 信号：首内容帧提交后再报 reportFullyDrawn，全程只报一次
                     LaunchedEffect(Unit) {
                         withFrameNanos { }

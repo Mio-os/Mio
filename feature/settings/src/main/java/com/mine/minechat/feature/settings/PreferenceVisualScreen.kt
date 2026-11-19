@@ -13,6 +13,7 @@ import com.mine.minechat.core.designsystem.component.WheelSheet
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.CustomFontGroup
 import com.mine.minechat.core.model.FontSettings
+import com.mine.minechat.core.model.NavBarMode
 import com.mine.minechat.core.model.SidebarMode
 import com.mine.minechat.feature.settings.R
 import com.mine.minechat.feature.settings.component.VisualEffectGroup
@@ -41,6 +42,7 @@ fun PreferenceVisualScreen(
         avatarSurge = uiState.avatarSurge,
         messageAnimation = uiState.messageAnimation,
         glassBlur = uiState.glassBlur,
+        navBarMode = uiState.navBarMode,
         sidebarMode = uiState.sidebarMode,
         scrollBounce = uiState.scrollBounce,
         onBack = onBack,
@@ -48,6 +50,7 @@ fun PreferenceVisualScreen(
         onAvatarSurgeToggle = viewModel::onAvatarSurgeToggle,
         onMessageAnimationToggle = viewModel::onMessageAnimationToggle,
         onGlassBlurToggle = viewModel::onGlassBlurToggle,
+        onNavBarModeSelect = viewModel::onNavBarModeSelect,
         onSidebarModeSelect = viewModel::onSidebarModeSelect,
         onScrollBounceToggle = viewModel::onScrollBounceToggle,
         onThemeConfigClick = onThemeConfigClick,
@@ -94,6 +97,7 @@ private fun PreferenceVisualScreenContent(
     avatarSurge: Boolean,
     messageAnimation: Boolean,
     glassBlur: Boolean,
+    navBarMode: NavBarMode,
     sidebarMode: SidebarMode,
     scrollBounce: Boolean,
     onBack: () -> Unit,
@@ -101,6 +105,7 @@ private fun PreferenceVisualScreenContent(
     onAvatarSurgeToggle: (Boolean) -> Unit,
     onMessageAnimationToggle: (Boolean) -> Unit,
     onGlassBlurToggle: (Boolean) -> Unit,
+    onNavBarModeSelect: (NavBarMode) -> Unit,
     onSidebarModeSelect: (SidebarMode) -> Unit,
     onScrollBounceToggle: (Boolean) -> Unit,
     onThemeConfigClick: () -> Unit,
@@ -130,11 +135,13 @@ private fun PreferenceVisualScreenContent(
             avatarSurge = avatarSurge,
             messageAnimation = messageAnimation,
             glassBlur = glassBlur,
+            navBarMode = navBarMode,
             sidebarMode = sidebarMode,
             scrollBounce = scrollBounce,
             onAvatarSurgeToggle = onAvatarSurgeToggle,
             onMessageAnimationToggle = onMessageAnimationToggle,
             onGlassBlurToggle = onGlassBlurToggle,
+            onNavBarModeSelect = onNavBarModeSelect,
             onSidebarModeSelect = onSidebarModeSelect,
             onScrollBounceToggle = onScrollBounceToggle,
         )
@@ -154,6 +161,7 @@ private fun PreferenceVisualScreenPreview() {
             avatarSurge = true,
             messageAnimation = true,
             glassBlur = false,
+            navBarMode = NavBarMode.Normal,
             sidebarMode = SidebarMode.Overlay,
             scrollBounce = false,
             onBack = {},
@@ -161,6 +169,7 @@ private fun PreferenceVisualScreenPreview() {
             onAvatarSurgeToggle = {},
             onMessageAnimationToggle = {},
             onGlassBlurToggle = {},
+            onNavBarModeSelect = {},
             onSidebarModeSelect = {},
             onScrollBounceToggle = {},
             onThemeConfigClick = {},

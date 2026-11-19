@@ -6,6 +6,7 @@ import com.mine.minechat.core.model.ColorMode
 import com.mine.minechat.core.model.CustomFontGroup
 import com.mine.minechat.core.model.CustomTheme
 import com.mine.minechat.core.model.FontSettings
+import com.mine.minechat.core.model.NavBarMode
 import com.mine.minechat.core.model.SidebarMode
 import com.mine.minechat.core.model.ThemeSettings
 
@@ -24,6 +25,7 @@ data class SettingsUiState(
     val avatarSurge: Boolean = true,
     val messageAnimation: Boolean = true,
     val glassBlur: Boolean = false,
+    val navBarMode: NavBarMode = NavBarMode.Normal,
     val sidebarMode: SidebarMode = SidebarMode.Overlay,
     // 滚动回弹（默认关 = 硬边界）
     val scrollBounce: Boolean = false,
