@@ -13,7 +13,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.mine.minechat.core.comfy.*
-import com.mine.minechat.core.designsystem.component.EditorTextField
+import com.mine.minechat.core.designsystem.component.ProfileChoiceRow
+import com.mine.minechat.core.designsystem.component.ProfileConnectionSection
+import com.mine.minechat.core.designsystem.component.ProfileTemplatePath
+import com.mine.minechat.core.designsystem.component.ProfileTextField
+import com.mine.minechat.core.designsystem.component.SheetDetailSection
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.domain.generation.*
@@ -22,7 +26,7 @@ import kotlinx.serialization.json.*
 import org.koin.compose.koinInject
 
 @Composable
-fun ComfyProfileEditorScreen(id: String, title: String, base: String?, storedKey: String?, initial: ComfyWorkflow?, video: Boolean,
+fun ComfyProfileEditorScreen(id: String, title: String, base: String?, storedKey: String?, requestPath: String, initial: ComfyWorkflow?, video: Boolean,
     busy: Boolean, onBack: ()->Unit, status: String?, save: (String,String,String,String,ComfyWorkflow)->Unit, delete: (String)->Unit) {
     val draft = viewModel<ComfyProfileDraft>(key="comfy/$video/$id") {
         ComfyProfileDraft(title,base,storedKey,initial)
@@ -44,8 +48,10 @@ fun ComfyProfileEditorScreen(id: String, title: String, base: String?, storedKey
         else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(start=Dimens.pageSideInset,end=Dimens.pageSideInset,bottom=Dimens.segmentTabClearance),
             verticalArrangement=Arrangement.spacedBy(Dimens.spacingM)) {
-            EditorTextField(label="配置名称",value=draft.name,onValueChange={draft.name=it})
-            ComfyConnectionSettings(draft.url,draft::address,draft.secret,draft::credential,draft::received)
+            SheetDetailSection("基本信息") {
+                ProfileTextField("配置名称", draft.name, { draft.name = it }, inline = true)
+            }
+            ComfyConnectionSettings(requestPath,draft.url,draft::address,draft.secret,draft::credential,draft::received)
             ComfyOutputSettings(editor,video)
             ComfyTestSettings(editor.doc,draft.url,draft.secret,video)
             status?.let { Text(it,color=MaterialTheme.colorScheme.error) }
@@ -58,37 +64,34 @@ fun ComfyProfileEditorScreen(id: String, title: String, base: String?, storedKey
 }
 
 @Composable
-private fun SettingsGroup(title: String,content: @Composable ColumnScope.()->Unit) {
-    Surface(shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Column(Modifier.fillMaxWidth().padding(Dimens.spacingM),verticalArrangement=Arrangement.spacedBy(Dimens.spacingS)) {
-            Text(title,style=MaterialTheme.typography.titleMedium)
-            content()
-        }
-    }
-}
-
-@Composable
-private fun ComfyConnectionSettings(url: String,editUrl: (String)->Unit,secret: String,editSecret: (String)->Unit,
+private fun ComfyConnectionSettings(requestPath: String, url: String,editUrl: (String)->Unit,secret: String,editSecret: (String)->Unit,
     receive: (String,String,JsonObject)->Unit) {
     val discovery=koinInject<ComfyDefinitions>()
     val scope=rememberCoroutineScope()
     var message by remember(url,secret) { mutableStateOf("") }
     var request by remember { mutableStateOf<Job?>(null) }
-    SettingsGroup("实例连接") {
-        EditorTextField(label="基础地址 URL",value=url,onValueChange={request?.cancel();editUrl(it)},
-            keyboardType=KeyboardType.Uri,placeholder="http://192.168.1.10:8188")
-        EditorTextField(label="API Key（可选）",value=secret,onValueChange={request?.cancel();editSecret(it)},
-            keyboardType=KeyboardType.Password,visualTransformation=PasswordVisualTransformation())
-        TextButton(enabled=url.isNotBlank(),onClick={
-            request?.cancel()
-            request=scope.launch {
-                try { val defs=discovery.read(url.trim(),secret.trim());receive(url,secret,defs);message="已读取 "+defs.size+" 种节点" }
-                catch(cancel: CancellationException) { throw cancel }
-                catch(_: Exception) { message="无法读取实例节点" }
-            }
-        }) { Text("读取实例节点") }
-        if(message.isNotEmpty()) Text(message)
-    }
+    ProfileConnectionSection(
+        address = {
+            ProfileTextField("API 地址", url, { request?.cancel(); editUrl(it) },
+                keyboardType = KeyboardType.Uri, placeholder = "http://192.168.1.10:8188")
+        },
+        path = { ProfileTemplatePath(requestPath) },
+        keyField = {
+            ProfileTextField("API Key（可选）", secret, { request?.cancel(); editSecret(it) },
+                keyboardType = KeyboardType.Password, visualTransformation = PasswordVisualTransformation())
+        },
+        actions = {
+            TextButton(enabled=url.isNotBlank(),onClick={
+                request?.cancel()
+                request=scope.launch {
+                    try { val defs=discovery.read(url.trim(),secret.trim());receive(url,secret,defs);message="已读取 "+defs.size+" 种节点" }
+                    catch(cancel: CancellationException) { throw cancel }
+                    catch(_: Exception) { message="无法读取实例节点" }
+                }
+            }) { Text("读取实例节点") }
+            if(message.isNotEmpty()) Text(message)
+        },
+    )
 }
 
 @Composable
@@ -96,14 +99,14 @@ private fun ComfyOutputSettings(editor: ComfyEditorState,video: Boolean) {
     val doc=editor.doc
     val allowed=if(video) "SaveVideo" else "SaveImage"
     val options=doc.nodes.keys.filter { doc.type(it)==allowed || doc.type(it) !in ComfyNodes.catalog }
-    SettingsGroup("工作流输出") {
+    SheetDetailSection("工作流输出") {
         val labels=options.associateWith { doc.type(it)+" · #"+it }
         if(options.isEmpty()) Text("暂无输出节点")
-        else ComfyChoice("最终节点",labels[doc.output].orEmpty(),labels.values.toList()) { selection ->
-            editor.doc=doc.copy(output=labels.entries.first { it.value==selection }.key)
+        else ProfileChoiceRow("最终节点", labels[doc.output] ?: "选择", labels.toList()) { id ->
+            editor.doc = doc.copy(output = id)
         }
         var index by remember(doc.output,doc.resultIndex) { mutableStateOf(doc.resultIndex.toString()) }
-        EditorTextField(label="结果序号（从 0 开始）",value=index,onValueChange={ value ->
+        ProfileTextField(label="结果序号（从 0 开始）",value=index,inline=true,onValueChange={ value ->
             index=value
             value.toIntOrNull()?.takeIf { it>=0 }?.let { editor.doc=doc.copy(resultIndex=it) }
         },keyboardType=KeyboardType.Number)
@@ -127,13 +130,13 @@ private fun ComfyTestSettings(doc: ComfyWorkflow,url: String,secret: String,vide
     var prompt by remember(doc.parameters) { mutableStateOf("") }
     var fields by remember(doc.parameters) { mutableStateOf(emptyMap<String,String>()) }
     var message by remember { mutableStateOf("") }
-    SettingsGroup("试运行") {
+    SheetDetailSection("试运行") {
         TextButton(enabled=!running && url.isNotBlank() && doc.output.isNotEmpty(),onClick={testing=!testing}) {
             Text(if(testing) "收起测试参数" else "测试当前配置")
         }
         if(testing) {
             if(doc.parameters.any { it.key=="prompt" && it.type=="string" })
-                EditorTextField(label="提示词",value=prompt,onValueChange={prompt=it})
+                ProfileTextField(label="提示词",value=prompt,onValueChange={prompt=it})
             ComfyArguments(doc,fields) { k,v -> fields=fields+(k to v) }
             TextButton(enabled=!running,onClick={scope.launch {
                 running=true;message="测试中"

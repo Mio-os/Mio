@@ -1,5 +1,11 @@
 package com.mine.minechat.feature.videogen
 
+import com.mine.minechat.core.designsystem.component.SheetDetailSection
+import com.mine.minechat.core.designsystem.component.ReadOnlyFieldRow
+import com.mine.minechat.core.designsystem.component.ProfileConnectionSection
+import com.mine.minechat.core.designsystem.component.ProfileTemplatePath
+import com.mine.minechat.core.designsystem.component.ProfileTextField
+import com.mine.minechat.core.designsystem.component.ProfileChoiceRow
 import com.mine.minechat.core.comfyeditor.ComfyProfileEditorScreen
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -10,10 +16,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
-import androidx.compose.ui.window.PopupProperties
-import com.mine.minechat.core.designsystem.component.AppPopover
-import com.mine.minechat.core.designsystem.component.rememberAppPopoverState
-import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.domain.repository.VideoAccess
 import com.mine.minechat.core.model.generation.VideoProfile
@@ -41,7 +43,7 @@ fun VideoProfileEditScreen(route: VideoProfileEditRoute, onBack: () -> Unit, vm:
     val access = entry?.getOrNull()
     if (access != null && access.profile.protocol == VideoProtocol.COMFYUI) {
         ComfyProfileEditorScreen(id, access.profile.name, access.profile.baseUrl, access.apiKey,
-            access.profile.workflow, true, busy, onBack, status, { key,name,url,secret,graph -> vm.saveComfy(key,name,url,secret,graph,saved) },
+            VideoProfileTemplate.COMFY.requestPath, access.profile.workflow, true, busy, onBack, status, { key,name,url,secret,graph -> vm.saveComfy(key,name,url,secret,graph,saved) },
             { vm.delete(it,onBack) })
         return
     }
@@ -74,18 +76,25 @@ private fun ProfileForm(template: VideoProfileTemplate, access: VideoAccess, bus
     var duration by rememberSaveable(key) { mutableStateOf(profile.duration) }
     var resolution by rememberSaveable(key) { mutableStateOf(profile.resolution) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
-    EditorTextField(label = "配置名称", value = name, onValueChange = { name = it })
-    Text("协议：${template.title}")
-    EditorTextField(label = "API 地址", value = url, onValueChange = { url = it }, keyboardType = KeyboardType.Uri,
-        placeholder = template.addressExample, supportingText = "填写本配置的基础地址，不含提交或查询任务的路径。")
-    EditorTextField(label = "API Key", value = secret, onValueChange = { secret = it }, keyboardType = KeyboardType.Password,
-        visualTransformation = PasswordVisualTransformation())
-    EditorTextField(label = "请求模型标识", value = wire, onValueChange = { wire = it }, supportingText = template.hint)
-    ProfileChoice("默认宽高比：$ratio", template.protocol.ratios.map { it to it }) { ratio = it }
-    ProfileChoice("时长：" + (duration?.let { "$it 秒" } ?: "模型默认"),
-        listOf("" to "模型默认") + template.protocol.durations.map { it.toString() to "$it 秒" }) { duration = it.toIntOrNull() }
-    ProfileChoice("分辨率：" + (resolution ?: "模型默认"),
-        listOf("" to "模型默认") + template.protocol.resolutions.map { it to it }) { resolution = it.ifEmpty { null } }
+    SheetDetailSection("基本信息") {
+        ProfileTextField("配置名称", name, { name = it }, inline = true)
+        ReadOnlyFieldRow("协议", template.title)
+    }
+    ProfileConnectionSection(
+        address = { ProfileTextField("API 地址", url, { url = it }, keyboardType = KeyboardType.Uri,
+            placeholder = template.addressExample) },
+        path = { ProfileTemplatePath(template.requestPath) },
+        keyField = { ProfileTextField("API Key", secret, { secret = it }, keyboardType = KeyboardType.Password,
+            visualTransformation = PasswordVisualTransformation()) },
+    )
+    SheetDetailSection("视频参数") {
+        ProfileTextField("请求模型标识", wire, { wire = it }, supportingText = template.hint)
+        ProfileChoiceRow("默认宽高比", ratio, template.protocol.ratios.map { it to it }) { ratio = it }
+        ProfileChoiceRow("时长", duration?.let { "$it 秒" } ?: "模型默认",
+            listOf("" to "模型默认") + template.protocol.durations.map { it.toString() to "$it 秒" }) { duration = it.toIntOrNull() }
+        ProfileChoiceRow("分辨率", resolution ?: "模型默认",
+            listOf("" to "模型默认") + template.protocol.resolutions.map { it to it }) { resolution = it.ifEmpty { null } }
+    }
     Button(enabled = !busy && name.isNotBlank(),
         onClick = { save(VideoForm(key, name, url, secret, wire, ratio, duration, resolution)) }) { Text("保存") }
     TextButton(enabled = !busy, onClick = { confirmDelete = true }) { Text("删除视频配置") }
@@ -93,17 +102,6 @@ private fun ProfileForm(template: VideoProfileTemplate, access: VideoAccess, bus
         text = { Text("已有绑定将失效，已保存的视频可以继续播放。") },
         confirmButton = { TextButton(onClick = { confirmDelete = false; delete(key) }) { Text("删除") } },
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } })
-}
-
-@Composable
-private fun ProfileChoice(label: String, choices: List<Pair<String, String>>, select: (String) -> Unit) {
-    val menu = rememberAppPopoverState()
-    AppPopover(state = menu) {
-        TextButton(enabled = choices.isNotEmpty(), onClick = menu::toggle) { Text(label) }
-        DropdownMenu(expanded = menu.expanded, onDismissRequest = menu::dismiss, properties = PopupProperties(focusable = false)) {
-            choices.forEach { (id, title) -> DropdownMenuItem(text = { Text(title) }, onClick = { menu.dismiss(); select(id) }) }
-        }
-    }
 }
 
 @Preview

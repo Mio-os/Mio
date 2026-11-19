@@ -1,5 +1,8 @@
 package com.mine.minechat.feature.voice.component
 
+import com.mine.minechat.core.designsystem.component.SheetDetailSection
+import com.mine.minechat.core.designsystem.component.ProfileConnectionSection
+import com.mine.minechat.core.designsystem.component.ProfileTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,7 +16,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import com.mine.minechat.core.designsystem.component.EditorTextField
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.mine.minechat.core.designsystem.component.EmptyStateHint
 import com.mine.minechat.core.designsystem.component.OptionPickerItem
 import com.mine.minechat.core.designsystem.component.ReadOnlyFieldRow
@@ -82,9 +86,7 @@ internal fun VoiceDetailContent(
     }
 }
 
-// 表单主体：协议（只读）→ 名称 / 模型 → 连接三项 → 合成专属（仅 TTS）。
-// 占位/long hint一律不写：与提供商配置页同款只留标签，错误才出说明（placeholder 只在真需要提示默认值时用，
-// 语音页的默认值由协议决定、不需要用户记住）。
+// 两个方向共用连接分组，能力参数按当前语音协议显示。
 @Composable
 private fun VoiceConfigForm(
     draft: VoiceProfile,
@@ -103,23 +105,18 @@ private fun VoiceConfigForm(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
     ) {
-        // 协议只读：创建时选定，事后不可改
-        ReadOnlyFieldRow(
-            label = stringResource(R.string.voice_detail_protocol),
-            value = draft.protocol.label,
-        )
-
-        EditorTextField(
-            label = stringResource(R.string.voice_create_name),
-            value = draft.name,
-            onValueChange = onNameChange,
-        )
-
-        if (draft.requiresModel) VoiceModelField(draft, onModelChange)
-
+        SheetDetailSection("基本信息") {
+            ProfileTextField(stringResource(R.string.voice_create_name), draft.name, onNameChange, inline = true)
+            ReadOnlyFieldRow(stringResource(R.string.voice_detail_protocol), draft.protocol.label)
+        }
         VoiceConnectionFields(draft, onBaseUrlChange, onPathChange, onApiKeyChange)
-        if (draft.kind == VoiceKind.TTS) {
-            TtsOnlyFields(draft, onVoiceChange, onInstructionChange, onFormatChange, onPlaybackModeChange)
+        if (draft.kind == VoiceKind.TTS || draft.requiresModel) {
+            SheetDetailSection(if (draft.kind == VoiceKind.TTS) "合成参数" else "识别参数") {
+                if (draft.requiresModel) VoiceModelField(draft, onModelChange)
+                if (draft.kind == VoiceKind.TTS) {
+                    TtsOnlyFields(draft, onVoiceChange, onInstructionChange, onFormatChange, onPlaybackModeChange)
+                }
+            }
         }
     }
 }
@@ -127,7 +124,7 @@ private fun VoiceConfigForm(
 @Composable
 private fun VoiceModelField(draft: VoiceProfile, onModelChange: (String) -> Unit) {
     val isResource = draft.protocol == VoiceProtocol.Doubao
-    EditorTextField(
+    ProfileTextField(
         label = stringResource(if (isResource) R.string.voice_resource_id else R.string.voice_model),
         value = draft.model,
         onValueChange = onModelChange,
@@ -145,27 +142,18 @@ private fun VoiceConnectionFields(
     onPathChange: (String) -> Unit,
     onApiKeyChange: (String) -> Unit,
 ) {
-        EditorTextField(
-            label = stringResource(R.string.voice_detail_base_url),
-            value = draft.baseUrl,
-            onValueChange = onBaseUrlChange,
-            isError = draft.requiresWorkspaceAddress,
-            supportingText = if (draft.requiresWorkspaceAddress) {
-                stringResource(R.string.voice_asr_workspace_hint)
-            } else null,
-        )
-
-        EditorTextField(
-            label = stringResource(R.string.voice_detail_path),
-            value = draft.path,
-            onValueChange = onPathChange,
-        )
-
-        EditorTextField(
-            label = stringResource(R.string.voice_create_api_key),
-            value = draft.apiKey,
-            onValueChange = onApiKeyChange,
-        )
+    ProfileConnectionSection(
+        address = {
+            ProfileTextField(stringResource(R.string.voice_detail_base_url), draft.baseUrl, onBaseUrlChange,
+                keyboardType = KeyboardType.Uri, isError = draft.requiresWorkspaceAddress,
+                supportingText = if (draft.requiresWorkspaceAddress) stringResource(R.string.voice_asr_workspace_hint) else null)
+        },
+        path = { ProfileTextField(stringResource(R.string.voice_detail_path), draft.path, onPathChange) },
+        keyField = {
+            ProfileTextField(stringResource(R.string.voice_create_api_key), draft.apiKey, onApiKeyChange,
+                keyboardType = KeyboardType.Password, visualTransformation = PasswordVisualTransformation())
+        },
+    )
 }
 
 // TTS 专属三项：音色 / 风格指令（仅 MiMo）/ 音频格式（弹层单选）。
@@ -181,7 +169,7 @@ private fun TtsOnlyFields(
 
     // 风格指令：MiMo 专有（作为 user 消息），其余协议无此通道故不显示——避免填了不生效
     if (draft.protocol.supportsInstruction) {
-        EditorTextField(
+        ProfileTextField(
             label = stringResource(R.string.voice_tts_instruction),
             value = draft.instruction,
             onValueChange = onInstructionChange,
@@ -228,9 +216,10 @@ private fun TtsVoiceField(draft: VoiceProfile, onVoiceChange: (String) -> Unit) 
     val choices = draft.protocol.voiceChoices
     val label = stringResource(R.string.voice_tts_voice)
     if (choices.isEmpty()) {
-        EditorTextField(
+        ProfileTextField(
             label = label,
             value = draft.voice,
+            inline = true,
             onValueChange = onVoiceChange,
             isError = draft.protocol.requiresVoice && draft.effectiveVoice.isBlank(),
         )
