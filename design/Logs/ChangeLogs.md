@@ -1,3 +1,9 @@
+## 2026-11-20 · 子代理回执在工具批次后送达，普通待发逐条开轮
+
+- 自由回复和重生成在完整工具批次后的下一次模型请求中交付兼容回执。父轮收口时，剩余回执按返回顺序独立合批，然后逐条处理未上提的用户输入。手动 Stop 后的显式恢复沿用单独的交接路径。
+- 轮内回执保留来源和任务归属。回执与上提同时到达时按模型读取顺序写入消息树，稳定行 ID 支持部分落库后的重投。专项测试检查实际请求、重生成分支与写入故障恢复。
+- 同步发送生命周期、子代理会话、运行身份、架构说明、FILETREE 和 #104 台账。
+
 ## 2026-11-20 · 同一次工具调用只入场一次
 
 - 聊天过程段按消息内的显示块编号，展开步骤按段内顺序区分。工具回填参数、结果和调用 ID 时沿用原节点，两次同名同参调用各自保留状态。搜索来源卡单独编号，移动到正文后仍沿用原节点。
@@ -26,6 +32,12 @@
 ## 2026-11-19 · 聊天侧栏收键盘后回前台的本地复现
 - 在 `design/testcases/chat-ime/` 用项目的聊天输入栏、侧栏组件和 Android 16 系统策略重放同一 Activity 停止、恢复。保留编辑焦点时，立即返回和等待 107 秒的结果一致，只有带前向导航标记才请求自动弹出键盘。开屉后清焦点的对照返回隐藏。
 - 三个专项 Compose 测试通过。复现说明记录同机约 107 秒的 IME 事件及其取证边界，FILETREE 登记重跑入口。本次只新增诊断材料。
+
+## 2026-11-20 · Home 液态玻璃底栏升级为三层折射透镜 + 按住动态高光/色散/手指光晕
+- **源码级对齐 `LiquidBottomTabs` 三层架构**（`LiquidGlassNavSurface.kt`、`HomeBottomBar.kt`、`HomeBottomBarGlass.kt`）：
+  - 新增 `liquidGlassInteractiveLens` 与 `liquidGlassTouchGlow`：静止期克制柔和选中底；按住/长按/拖动期（`pressProgress → 1`）动态爆发 `chromaticAberration = true` 彩虹色散折射、`Highlight.Default` 边缘高光、`Shadow` 外阴影、`InnerShadow` 内阴影与手指落点径向亮斑。
+  - `GlassHomeBottomBar` 采用三层合成：① 可见玻璃底座 + 落点光晕 + 常规图标；② `alpha = 0f` 的 `primary` 主色放大图标层（录进 `tabsBackdrop`）；③ 顶层 `rememberCombinedBackdrop(glassBackdrop, tabsBackdrop)` 水滴放大镜透镜（按住弹大 `1.30x`、拖动带果冻拉伸形变、滑过图标直接折射放大并泛出彩色色散边）；中央聊天球保持独立点击。
+- **验证**：`:core:designsystem:testDebugUnitTest`、`:feature:home:compileDebugKotlin`、`:feature:creation:compileDebugKotlin`、`lineGate`、`popoverGate`、`agentBoundaryGate` 全绿（69 tasks；未出包，未触碰并发任务文件）。
 
 ## 2026-11-20 · 修复液态玻璃导航栏发黑问题并补齐 Home 底栏按住放大与滑动透镜
 - **根治离屏透明黑采样**（`HomeScreen.kt`、`SettingsTabsPage.kt`、`LiquidGlassNavSurface.kt`）：为 `rememberLayerBackdrop` 补齐 `{ drawRect(pageBg); drawContent() }` 真实页面底色，并校准浅/暗玻璃透度与高光，彻底消除开启玻璃模式后导航栏发暗发黑。
