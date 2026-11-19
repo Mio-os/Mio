@@ -573,7 +573,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── AdvancedImageProfilesScreen.kt · 独立高级配置列表和模板选择弹层入口。
 │   │   │   ├── AdvancedImageProfileEditScreen.kt · 专用新建/编辑路由、协议表单及样品测试入口。
 │   │   │   ├── AdvancedImageProfilesViewModel.kt · 图片配置读写、模板选择与测试，不访问通用提供商。
-│   │   │   ├── ImageProfileTemplate.kt · 四种模板的顺序、名称、地址示例与填写说明。
+│   │   │   ├── ImageProfileTemplate.kt · 四种生图模板的名称、请求路径、基础地址示例与表单提示。
 │   │   │   └── component/ImageProfileTemplateSheet.kt · 高级图片模板底部选择弹层。
 │   │   └── src/test/java/com/mine/minechat/feature/imagegen/AdvancedImageProfilesViewModelTest.kt · 模板、草稿取消、编辑与删除测试。
 │   ├── creation/                    · 独立创作，不创建聊天

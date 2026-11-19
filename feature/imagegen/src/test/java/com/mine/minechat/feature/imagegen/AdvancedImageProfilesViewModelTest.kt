@@ -33,6 +33,18 @@ class AdvancedImageProfilesViewModelTest {
         }
     }
 
+    @Test fun templatePathsMatchTheProviderEndpoints() {
+        assertEquals(
+            mapOf(
+                AdvancedImageProtocol.OPENAI_IMAGES to "/v1/images/generations",
+                AdvancedImageProtocol.GEMINI to "/v1beta/models/{model}:generateContent",
+                AdvancedImageProtocol.ARK_SEEDREAM to "/api/v3/images/generations",
+                AdvancedImageProtocol.DASHSCOPE_QWEN_IMAGE to "/api/v1/services/aigc/multimodal-generation/generation",
+            ),
+            ImageProfileTemplate.entries.associate { it.protocol to it.requestPath },
+        )
+    }
+
     @TestFactory fun newCancelEditAndDelete() = AdvancedImageProtocol.entries.map { protocol -> DynamicTest.dynamicTest(protocol.name) {
         val dispatcher = StandardTestDispatcher(); Dispatchers.setMain(dispatcher)
         try { runTest(dispatcher) {

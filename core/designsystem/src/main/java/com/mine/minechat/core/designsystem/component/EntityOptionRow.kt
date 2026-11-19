@@ -31,6 +31,7 @@ fun EntityOptionRow(
     subtitle: String? = null,
     // 可选图标配置；不传 = 名称首字 + SurfaceBright 头像底
     icon: EntityIconSpec? = null,
+    subtitleMaxLines: Int = 1,
 ) {
     Row(
         modifier = modifier
@@ -66,7 +67,7 @@ fun EntityOptionRow(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.textColors.secondary,
-                    maxLines = 1,
+                    maxLines = subtitleMaxLines,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

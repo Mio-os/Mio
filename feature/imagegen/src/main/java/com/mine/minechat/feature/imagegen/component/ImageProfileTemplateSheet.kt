@@ -23,7 +23,13 @@ private fun ImageTemplateOptions(onSelect: (AdvancedImageProtocol) -> Unit) {
         .padding(horizontal = Dimens.spacingL).padding(bottom = Dimens.spacingXl)) {
         Text("选择图片生成模板", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = Dimens.spacingS))
         ImageProfileTemplate.entries.forEach { template ->
-            EntityOptionRow(name = template.title, subtitle = template.hint, selected = false, onClick = { onSelect(template.protocol) })
+            EntityOptionRow(
+                name = template.title,
+                subtitle = template.requestPath,
+                subtitleMaxLines = Int.MAX_VALUE,
+                selected = false,
+                onClick = { onSelect(template.protocol) },
+            )
         }
     }
 }
