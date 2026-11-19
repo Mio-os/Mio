@@ -21,6 +21,9 @@ internal class BrowserPageInvalidation {
     private var awaitingCommit = false
     private var committedUrl: String? = null
     private var candidate: BrowserSnapshot? = null
+    private var pendingFailure: BrowserLoadFailure? = null
+    private var pendingCertificate: BrowserLoadFailure? = null
+    private var departingUrl: String? = null
 
     fun invalidate(panel: BrowserPanelState, url: String = panel.url, navigation: Boolean = false): BrowserPanelState {
         panel.snapshot?.let { invalidatedId = it.documentId }
@@ -28,10 +31,55 @@ internal class BrowserPageInvalidation {
             awaitingCommit = true
             committedUrl = null
             candidate = null
+            pendingFailure = null
+            pendingCertificate = null
+            departingUrl = panel.url.takeUnless { it == url }
         }
-        return panel.copy(url = url, snapshot = null, status = if (panel.manual) BrowserStatus.Manual else BrowserStatus.Loading,
-            picking = false, selection = null)
+        val failure = panel.loadFailure.takeUnless { navigation }
+        val status = when {
+            panel.manual -> BrowserStatus.Manual
+            failure != null -> BrowserStatus.Failed
+            else -> BrowserStatus.Loading
+        }
+        return panel.copy(url = url, snapshot = null, status = status, loadFailure = failure, picking = false, selection = null)
     }
+
+    fun started(panel: BrowserPanelState, url: String): BrowserPanelState {
+        val early = pendingFailure?.takeIf { it.matches(url) }
+        val certificate = pendingCertificate?.takeIf { it.matches(url) }
+        val departure = departingUrl
+        val loading = invalidate(panel, url, navigation = true)
+        pendingCertificate = certificate
+        if (panel.url == url) departingUrl = departure
+        return early?.let { loading.withFailure(it) } ?: loading
+    }
+
+    // A redirect's resource callback can precede its top-level URL callback.
+    fun failed(panel: BrowserPanelState, failure: BrowserLoadFailure): BrowserPanelState? {
+        if (failure.kind == "tls") {
+            if (pendingCertificate?.matches(panel.url) != true || failure.matches(panel.url)) pendingCertificate = failure
+            return null
+        }
+        val http = (panel.loadFailure ?: pendingFailure)?.takeIf { it.kind == "http" && it.matches(failure.url) }
+        val detail = if (failure.kind == "network" && http != null) http else failure
+        pendingFailure = detail
+        return if (detail.matches(panel.url)) panel.withFailure(detail) else null
+    }
+
+    fun failureAt(panel: BrowserPanelState, url: String, finished: Boolean = false): BrowserPanelState? {
+        val certificate = pendingCertificate?.takeIf { it.matches(url) }
+        if (certificate != null) pendingCertificate = null
+        // A successful commit rules out a canceled certificate challenge as this document's cause of failure.
+        val failure = pendingFailure?.takeIf { it.matches(url) } ?: certificate?.takeIf { finished } ?: return null
+        if (failure === pendingFailure) pendingFailure = null
+        if (departingUrl?.let(failure::matches) == true && !failure.matches(panel.url)) return null
+        if (failure.kind == "tls" && panel.snapshot?.url?.let(failure::matches) == true) return null
+        return panel.withFailure(failure)
+    }
+
+    private fun BrowserPanelState.withFailure(failure: BrowserLoadFailure) = copy(
+        url = failure.url, status = BrowserStatus.Failed, loadFailure = failure, snapshot = null, picking = false, selection = null,
+    )
 
     fun accepts(snapshot: BrowserSnapshot): Boolean {
         if (snapshot.documentId == invalidatedId) return false
@@ -60,7 +108,7 @@ internal suspend fun StateFlow<BrowserPanelState?>.awaitBrowserPage(
     withTimeoutOrNull(9_000) {
         first { panel ->
             !belongs(panel) || !foreground() || panel?.manual == true ||
-                panel?.status == BrowserStatus.Failed || panel?.snapshot != null
+                panel?.loadFailure != null || panel?.snapshot != null
         }
     }
     val current = value
@@ -71,7 +119,7 @@ internal suspend fun StateFlow<BrowserPanelState?>.awaitBrowserPage(
     if (current == null || !belongs(current)) return BrowserResult("result_unconfirmed")
     if (current.manual) return BrowserResult("manual_control")
     return when {
-        current.status == BrowserStatus.Failed -> BrowserResult("load_failed", url = current.url)
+        current.loadFailure != null -> current.loadFailure.toResult()
         current.snapshot == null -> BrowserResult("page_loading", url = current.url)
         else -> BrowserResult(success, current.snapshot)
     }

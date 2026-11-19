@@ -250,12 +250,39 @@
         return { status: geo.visibility, ...geo };
     }
 
+    function scrollPosition() {
+        const root = document.scrollingElement || document.documentElement, view = window.visualViewport;
+        const height = view?.height ?? (root.clientHeight || innerHeight);
+        return { y: view?.pageTop ?? window.scrollY, max: Math.max(0, root.scrollHeight - height) };
+    }
+
+    async function scrollPage(direction) {
+        const source = documentId, before = scrollPosition();
+        const start = performance.now();
+        let last = before, changedAt = start;
+        window.scrollBy({ top: innerHeight * .8 * (direction === 'up' ? -1 : 1) });
+        // The page may use smooth scrolling, snapping, or grow as it scrolls.
+        // Sample the visible position and extent together without dispatching a second scroll.
+        for (;;) {
+            await new Promise(done => setTimeout(done, 32));
+            syncTargets();
+            if (source !== documentId || manual || selecting) return { status: 'result_unconfirmed' };
+            const now = performance.now(), current = scrollPosition();
+            if (current.y !== last.y || current.max !== last.max) changedAt = now;
+            last = current;
+            const settled = now - changedAt >= 100;
+            if (settled || now - start >= 900) {
+                return { status: 'dispatched', scrollDocument: source, scroll_result: {
+                    unit: 'css_px', before_y: before.y, after_y: current.y, delta_y: current.y - before.y,
+                    max_y: current.max, at_top: current.y <= 0, at_bottom: current.max - current.y < 1, settled,
+                } };
+            }
+        }
+    }
+
     async function act(command) {
         syncTargets();
-        if (command.action === 'scroll') {
-            window.scrollBy({ top: innerHeight * .8 * (command.direction === 'up' ? -1 : 1) });
-            return { status: 'dispatched' };
-        }
+        if (command.action === 'scroll') return scrollPage(command.direction);
         if (frames.has(command.id)) return frames.act(command);
         const node = resolve(command);
         if (!node) return { status: 'stale_target' };
@@ -275,8 +302,25 @@
         }
         if (command.action === 'click') {
             if (typeof node.click !== 'function') return { status: 'needs_user' };
-            node.click();
-            return { status: 'dispatched' };
+            // A link can repaint the outgoing document before WebView receives its first navigation callback.
+            const link = node.closest('a[href],area[href]');
+            const target = link?.getAttribute('target') || document.querySelector('base[target]')?.target || '_self';
+            const topTarget = target.toLowerCase() === '_top' || (target.toLowerCase() === '_parent' && window.parent === window.top) ||
+                (frames.root && (target.toLowerCase() === '_self' || target === window.name));
+            const followsLink = link && topTarget && !link.hasAttribute('download') &&
+                ['http:', 'https:'].includes(link.protocol) && link.href !== location.href;
+            let clickEvent, navigationEvent;
+            const captureClick = event => { if (event.target === node) clickEvent = event; };
+            const captureNavigation = event => { navigationEvent = event; };
+            if (followsLink) window.addEventListener('click', captureClick, true);
+            if (frames.root) window.navigation?.addEventListener('navigate', captureNavigation);
+            try { node.click(); }
+            finally {
+                if (followsLink) window.removeEventListener('click', captureClick, true);
+                if (frames.root) window.navigation?.removeEventListener('navigate', captureNavigation);
+            }
+            const expectsNavigation = (navigationEvent && !navigationEvent.defaultPrevented) || (followsLink && !clickEvent?.defaultPrevented);
+            return { status: 'dispatched', topNavigationExpected: !!expectsNavigation };
         }
         if (command.action === 'fill') return fill(node, command);
         if (command.action === 'select' && node instanceof HTMLSelectElement) return select(node, command);
@@ -336,11 +380,11 @@
         } else if (command.op === 'act') {
             let result, presentBefore;
             try {
-                if (!frames.has(command.id)) presentBefore = waitTextPresent(command.waitText);
+                if (command.action === 'scroll' || !frames.has(command.id)) presentBefore = waitTextPresent(command.waitText);
                 result = await act(command);
             }
             catch (_) { result = { status: 'failed' }; }
-            if (result.form) publish();
+            if (result.form || result.scroll_result) publish();
             post({ event: 'reply', request: command.request, documentId, result: { waitTextPresentBefore: presentBefore, ...result } });
             schedule();
         } else if (command.op === 'reindex') {

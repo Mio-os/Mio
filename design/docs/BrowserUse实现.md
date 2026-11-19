@@ -24,6 +24,14 @@
 
 `browser_act` 的 `back`、`forward`、`reload` 使用当前 WebView 的原生历史与刷新能力，不传 `target` 或 `wait_text`。无可返回或前进的记录时回 `no_history`。导航派发前清掉出发页的控件和已选引用，等 WebView 提交目标地址且新控件快照到达后，才回 `navigation_observed` 和新 `target`。超过 9 秒仍在等待时回 `page_loading`，可继续观察。失败回 `load_failed`，可继续尝试返回或刷新。[Android WebView 导航](https://developer.android.com/reference/android/webkit/WebView#goBackOrForward(int)) · [Chromium 导航回调](https://chromium.googlesource.com/chromium/src.git/+/refs/heads/main/android_webview/java/src/org/chromium/android_webview/AwWebContentsObserver.java)
 
+点击引发顶层导航时，回执用 WebView 实际完成的地址和对应的新文档快照确认落点。连续跳转会更新候选落点，稳定后才回 `url`。普通按钮在短观察窗中检查是否留在本页；已识别的链接跳转或已开始的加载最多观察 9 秒。到期仍在加载时回 `page_loading`，只有跳转意图而没有可确认落点时回 `result_unconfirmed`。这两种情形均省略最终地址，可用 `browser_observe` 继续核对。页内历史切换使用新快照确认，`wait_text` 的文字证据须属于最终文档。
+
+主框架加载失败时，`url` 为失败的请求地址，`error.kind`、`error.code`、`error.description` 给出类别、错误码和说明。`http` 返回 HTTP 状态码（如 404），`network` 返回 WebView 网络错误码和描述，`tls` 返回主页面证书校验错误及原因。观察失败页面会读到同一原因，重新打开、返回或刷新会重新判断。图片或 iframe 单独加载失败时，顶层页面仍可使用。
+
+`scroll` 的 `scroll_result` 以 CSS 像素记录顶层网页可视区域的纵向位置。读 `before_y`、`after_y` 和带正负号的 `delta_y` 即可判断实际滚动量，向下为正。`max_y` 是测量时的最大位置，`at_top`、`at_bottom` 表示边界，已到底再向下滚通常得到 `delta_y=0`、`at_bottom=true`。平滑滚动、滚动吸附和页面增高都参与重复采样。`settled=false` 表示采样截止时仍在变化。文字等待结果单独判定；文档更换时不会把旧页的位移附给新页。
+
+后退默认记录原始调用和执行前后的 WebView 历史，直接重放原来的 `{"action":"back"}` 即可取证。要对照整条导航链，可在同一聊天的 `browser_open`、`browser_observe` 和 `click/forward/reload` 中传 `trace_history=true`。`history_trace` 保留原始参数、会话及可用的调用 ID。每次操作前后的快照各有时间、当前索引、实际 WebView URL、可前进/后退状态，以及按原生顺序排列的 URL 和原始请求 URL。前后属于同一 WebView 且历史条目一致时，`index_delta` 给出实际索引差；已确认的前进或后退还列出 `skipped_indices`。遇到 `no_history` 可直接对照当时的索引和 `can_go_back`。WebView 的公开历史快照不提供 Chromium 对每一项的内部跳过原因。[WebView 历史快照](https://developer.android.com/reference/android/webkit/WebView#copyBackForwardList()) · [Chromium 历史跳过规则](https://chromium.googlesource.com/chromium/src/+/main/docs/history_manipulation_intervention.md)
+
 网页脚本区分消息通道和控件引用。页内历史项或 URL 改变时重建控件索引，消息通道继续使用。整页导航、刷新和从缓存恢复使用新的通道与控件索引，旧通道消息不参与观察。用户交回控制时在当前页重建索引，无需导航。即使页面地址和短编号相同，旧的完整 `target` 也会回 `stale_target`。[Chrome Navigation API](https://developer.chrome.com/docs/web-platform/navigation-api)
 
 勾选控件回执保留 `kind: "toggle"`，同时以 `toggle_type` 区分 `checkbox`、`radio` 和 `switch`。`browser_observe` 的 `kind` 可按总类或具体类型过滤。原生控件读取实时 `checked` 属性，ARIA 控件读取 `aria-checked`，已勾选返回 `true`，未勾选返回 `false`。复选框部分选中返回 `indeterminate: true`，应优先按该字段解释。缺少布尔状态时省略 `checked`。勾选变化不影响控件引用。[HTML Input](https://html.spec.whatwg.org/multipage/input.html#dom-input-checked) · [WAI-ARIA aria-checked](https://www.w3.org/TR/wai-aria-1.2/#aria-checked)
@@ -66,7 +74,7 @@
 
 ## 机器侧验证
 
-浏览器核心 JVM 用例验证分页参数、回执编码、来源筛选、文档换代与原生消息路由。在能加载 jsdom 的 Node 环境中，从仓库根目录执行 `node --test design/testcases/BrowserUse/content.test.cjs design/testcases/BrowserUse/frames.test.cjs`，会对实际的网页脚本运行表格、JSON 和嵌套 iframe 回归。测试使用内存 DOM 和模拟消息转发。设备上的 WebView 互通和触摸由下列真机用例验收。
+浏览器核心 JVM 用例覆盖分页、消息路由、点击与重定向、加载失败、历史索引及工具回执。在能加载 jsdom 的 Node 环境中，从仓库根目录执行 `node --test design/testcases/BrowserUse/content.test.cjs design/testcases/BrowserUse/frames.test.cjs design/testcases/BrowserUse/scroll.test.cjs`，可运行表格、JSON、iframe、点击派发及滚动测量回归。这些测试在内存 DOM 中执行实际网页脚本。设备上的 WebView 互通和触摸由下列真机用例验收。
 
 `feature:browser` 有纯 JVM 几何、控件摆位、胶囊位置与触摸逆矩阵测试，覆盖内容全铺而控件避让、30% 边界和跨阈值恢复、不同尺寸设备、双向胶囊移动与全屏往返保持、两种位置独立保存、键盘临时避让、窄区域和随机连续操作。`core:browser` 有观察契约单测。没有为浮窗建立设备端 UI 自动化测试，窗口观感、实际触摸命中和输入法交互按项目分工由用户验收。
 
@@ -84,3 +92,5 @@
 8. 进入[内容采集验收页](../testcases/BrowserUse/content.html)，让 Agent 读取「仓库余量」。苏州仓应有青瓷杯 17 箱、玻璃杯 0 箱，泉州仓有茶盘 23 箱。打开「仓库 JSON 原文」应能读出单号 `MC-0007`、`expedited: false` 和 `tracking: null`。
 9. 回到内容页，请 Agent 找到「同源分单」里的「分单编号」，填入 `MC-42`，点击同区域的「保存草稿」，等待「已保存分单 MC-42」。主单应保持原状。点「重新载入分单」，再用旧引用操作，应回 `stale_target`。内层「核对单」的输入框也应可按区域找到。
 10. 用另一个端口（如 8766）提供同一份样例目录，打开 `content.html?peer_port=8766`。应同时看到「同源分单」和「跨源分单」，工具回执的 `frame_origin` 可区分两个端口。选跨源分单填写时，只应改变该分单。若有偏差，请反馈所在分单、工具参数及实际回执。
+11. 请 Agent 先打开 Selenium 的 `web-form.html`，再打开 `https://www.example.com/`，点页面的 IANA 链接，然后后退一次。让它在这四次调用里都传 `trace_history=true`。点击回执应给出实际 IANA 地址；后退后核对 `before.index`、`after.index`、`skipped_indices` 及对应网址，再对照最终页面。
+12. 在长页面里向下滚到末尾，再向下滚一次，核对实际位移归零、`at_bottom=true`；向上滚时位移应为负。打开验收服务中不存在的路径，核对 `load_failed` 给出失败 URL、HTTP 404 和说明。

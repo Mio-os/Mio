@@ -51,6 +51,7 @@ data class BrowserPanelState(
     val numbers: Boolean = false,
     val manual: Boolean = false,
     val selection: BrowserSelection? = null,
+    val loadFailure: BrowserLoadFailure? = null,
 )
 
 data class BrowserSelection(val reference: String, val sequence: Long)
@@ -78,9 +79,18 @@ internal data class BrowserResult(
     val url: String? = null,
     val form: BrowserFormVerification? = null,
     val content: JsonObject? = null,
+    val loadFailure: BrowserLoadFailure? = null,
+    val historyTrace: JsonObject? = null,
+    val scroll: JsonObject? = null,
 )
 
+internal fun BrowserResult.withScrollMeasurement(source: BrowserSnapshot, receipt: JsonObject?): BrowserResult {
+    if (source.documentId != receipt?.string("scrollDocument") || source.documentId != snapshot?.documentId) return this
+    return copy(scroll = receipt["scroll_result"] as? JsonObject)
+}
+
 internal fun BrowserPanelState?.observationResult(document: String?, reply: JsonObject?): BrowserResult {
+    this?.loadFailure?.let { return it.toResult() }
     if (reply == null || document == null || this?.snapshot?.documentId != document) {
         return BrowserResult("page_loading", this?.snapshot, url = this?.url)
     }

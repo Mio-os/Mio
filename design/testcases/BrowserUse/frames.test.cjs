@@ -91,6 +91,31 @@ async function until(read) {
     assert.fail('timed out waiting for a modeled frame reply or snapshot');
 }
 
+test('点击回执区分已取消的链接与将导航的链接，同次动作只派发一次', async t => {
+    for (const cancelled of [true, false]) {
+        const dom = new JSDOM('<a href="#destination">详情</a><p id="destination">落点</p>',
+            { url: 'https://warehouse.test/content.html', runScripts: 'outside-only' });
+        t.after(() => dom.window.close());
+        const window = dom.window;
+        const link = window.document.querySelector('a');
+        setGeometry(window);
+        window.document.elementFromPoint = () => link;
+        let clicks = 0;
+        link.addEventListener('click', event => {
+            clicks++;
+            if (cancelled) event.preventDefault();
+        });
+        const bridge = bridgeModel();
+        bridge.attach(window);
+        const snapshot = await until(() => bridge.events.find(event => event.event === 'snapshot'));
+        const id = snapshot.elements.find(item => item.name === '详情').id;
+        await bridge.send(window, { op: 'act', action: 'click', documentId: snapshot.documentId, id, request: 1 });
+        const receipt = await until(() => bridge.events.find(event => event.event === 'reply'));
+        assert.equal(receipt.result.topNavigationExpected, !cancelled);
+        assert.equal(clicks, 1);
+    }
+});
+
 for (const origin of ['https://warehouse.test', 'https://supplier.test']) {
     test(`iframe 嵌套、同名定位、遮挡、重新导航与卸载（${origin}）`, async t => {
         const dom = new JSDOM(`<p>核对完成</p><button>保存草稿</button><iframe title="分单" src="${origin}/frame.html"></iframe>`,

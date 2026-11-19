@@ -33,6 +33,10 @@ private class BrowserTool(private val operation: BrowserOperation, private val s
         inputSchema = buildJsonObject {
             put("type", "object")
             putJsonObject("properties") {
+                putJsonObject("trace_history") {
+                    put("type", "boolean")
+                    put("description", "后退默认附原始调用和操作前后的 WebView 历史及索引。open、observe、click、forward、reload 可设为 true 同步记录。")
+                }
                 when (operation) {
                     BrowserOperation.Open -> field("url", "网页地址")
                     BrowserOperation.Observe -> {
@@ -53,7 +57,7 @@ private class BrowserTool(private val operation: BrowserOperation, private val s
                             *BrowserHistoryAction.entries.map { it.wireName }.toTypedArray())
                         field("target", "元素动作需要最近观察返回的完整 target")
                         field("value", "fill 的填入文本，或 select 的选项值或名称")
-                        field("direction", "scroll 方向，默认 down", "up", "down")
+                        field("direction", "scroll 方向，默认 down。scroll_result 回报实际纵向位移（CSS 像素）、是否到顶或到底。", "up", "down")
                         field("wait_text", "可选，仅用于 click、fill、select 或 scroll。等待动作后新出现的文字，已有或超时返回 result_unconfirmed。")
                     }
                 }
@@ -73,18 +77,22 @@ private class BrowserTool(private val operation: BrowserOperation, private val s
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
         val sid = call.sessionId.takeIf { it.isNotBlank() } ?: return error("needs_chat_session")
+        val action = if (operation == BrowserOperation.Act) arguments.string("action") else null
+        val trace = if (traceBrowserHistory(action, arguments.boolean("trace_history"))) {
+            BrowserTraceCall(sid, call.callId, operation.toolName, arguments)
+        } else null
         val result = when (operation) {
-            BrowserOperation.Open -> session.open(sid, arguments.string("url").orEmpty())
-            BrowserOperation.Observe -> session.observe(sid, arguments)
+            BrowserOperation.Open -> session.open(sid, arguments.string("url").orEmpty(), trace)
+            BrowserOperation.Observe -> session.observe(sid, arguments, trace)
             BrowserOperation.Act -> {
                 val waitText = arguments.string("wait_text").orEmpty().trim().take(220)
                 val history = BrowserHistoryAction.entries.firstOrNull { it.wireName == arguments.string("action") }
                 if (history != null) {
                     if (waitText.isNotEmpty()) return error("invalid_action_or_target")
-                    session.navigate(sid, history)
+                    session.navigate(sid, history, trace)
                 } else {
                     val command = actionCommand(arguments) ?: return error("invalid_action_or_target")
-                    session.act(sid, command, waitText)
+                    session.act(sid, command, waitText, trace)
                 }
             }
         }
@@ -114,8 +122,17 @@ private fun actionCommand(arguments: JsonObject): JsonObject? {
 internal fun BrowserResult.toToolResult(filter: JsonObject?): ToolResultContent {
     val payload = buildJsonObject {
         put("status", status)
+        loadFailure?.let { failure ->
+            putJsonObject("error") {
+                put("kind", failure.kind)
+                put("code", failure.code)
+                put("description", failure.description)
+            }
+        }
+        historyTrace?.let { put("history_trace", it) }
         (snapshot?.url ?: url)?.let { put("url", it) }
         text?.takeIf { it.isNotEmpty() }?.let { put("page_text", it) }
+        scroll?.let { put("scroll_result", it) }
         content?.let { fields ->
             for (key in listOf("table_count", "table", "json_body")) fields[key]?.let { put(key, it) }
         }
@@ -161,6 +178,11 @@ internal fun BrowserResult.toToolResult(filter: JsonObject?): ToolResultContent 
 }
 
 private fun error(status: String) = BrowserResult(status).toToolResult(null)
+
+private val tracedNavigationActions = setOf("click", "back", "forward", "reload")
+
+internal fun traceBrowserHistory(action: String?, requested: Boolean?): Boolean =
+    (requested ?: (action == "back")) && (action == null || action in tracedNavigationActions)
 
 internal fun observeContentCommand(arguments: JsonObject) = buildJsonObject {
     put("op", "observe")

@@ -4,7 +4,9 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.graphics.Bitmap
 import android.net.Uri
+import android.net.http.SslError
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.SslErrorHandler
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -20,10 +22,11 @@ internal fun browserUrl(raw: String): String? = WebGrabUrl.normalize(raw)?.takeI
 private fun isWebAddress(uri: Uri) = uri.scheme in setOf("http", "https") && !uri.host.isNullOrBlank() && uri.userInfo == null
 
 internal interface BrowserNavigation {
+    fun requested(view: WebView)
     fun started(view: WebView, url: String)
     fun committed(view: WebView, url: String)
-    fun failed(view: WebView)
-    fun finished(view: WebView)
+    fun failed(view: WebView, failure: BrowserLoadFailure)
+    fun finished(view: WebView, url: String)
     fun rendererGone(view: WebView)
 }
 
@@ -44,21 +47,33 @@ internal fun createBrowserView(activity: Activity, navigation: BrowserNavigation
         displayZoomControls = false
     }
     webViewClient = object : WebViewClient() {
-        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-            request.isForMainFrame && !isWebAddress(request.url)
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            if (!request.isForMainFrame) return false
+            if (!isWebAddress(request.url)) return true
+            navigation.requested(view)
+            return false
+        }
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) = navigation.started(view, url)
 
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) = navigation.committed(view, url)
 
-        override fun onPageFinished(view: WebView, url: String) = navigation.finished(view)
+        override fun onPageFinished(view: WebView, url: String) = navigation.finished(view, url)
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-            if (request.isForMainFrame) navigation.failed(view)
+            if (request.isForMainFrame) navigation.failed(view,
+                BrowserLoadFailure.network(request.url.toString(), error.errorCode, error.description))
         }
 
         override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
-            if (request.isForMainFrame) navigation.failed(view)
+            if (request.isForMainFrame) navigation.failed(view,
+                BrowserLoadFailure.http(request.url.toString(), response.statusCode, response.reasonPhrase))
+        }
+
+        override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+            handler.cancel()
+            // The SSL callback has no isForMainFrame. Confirm its URL on the top-level navigation before reporting.
+            navigation.failed(view, BrowserLoadFailure.tls(error.url, error.primaryError))
         }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {

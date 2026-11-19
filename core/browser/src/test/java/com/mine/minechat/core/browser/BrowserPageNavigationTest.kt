@@ -86,7 +86,8 @@ class BrowserPageNavigationTest {
         val loading = BrowserPageInvalidation().invalidate(owner, navigation = true)
         val panels = MutableStateFlow<BrowserPanelState?>(loading.copy(manual = true))
         assertEquals("manual_control", panels.awaitBrowserPage(owner, "navigation_observed") { true }.status)
-        panels.value = loading.copy(status = BrowserStatus.Failed)
-        assertEquals("load_failed", panels.awaitBrowserPage(owner, "navigation_observed") { true }.status)
+        val error = BrowserLoadFailure.http(url, 404, "Not Found")
+        panels.value = BrowserPageInvalidation().failed(loading, error)
+        assertEquals(error.toResult(), panels.awaitBrowserPage(owner, "navigation_observed") { true })
     }
 }

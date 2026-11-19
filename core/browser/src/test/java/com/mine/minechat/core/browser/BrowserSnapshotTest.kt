@@ -34,6 +34,27 @@ class BrowserSnapshotTest {
     }
 
     @Test
+    fun `scroll measurements accompany both successful and unmet text conditions only on their source document`() {
+        val measurement = buildJsonObject {
+            put("delta_y", 12.5)
+            put("at_bottom", true)
+        }
+        val receipt = buildJsonObject {
+            put("scrollDocument", page.documentId)
+            put("scroll_result", measurement)
+        }
+        for (status in listOf("dispatched", "page_changed", "expected_text_observed", "result_unconfirmed")) {
+            val result = BrowserResult(status, page).withScrollMeasurement(page, receipt)
+            val payload = Json.parseToJsonElement(result.toToolResult(null).text).jsonObject
+            assertEquals(status, payload.string("status"))
+            assertEquals(measurement, payload["scroll_result"])
+        }
+        val next = page.copy(documentId = "doc-b")
+        assertNull(BrowserResult("navigation_observed", next).withScrollMeasurement(page, receipt).scroll)
+        assertNull(BrowserResult("dispatched", next).withScrollMeasurement(next, receipt).scroll)
+    }
+
+    @Test
     fun `observing during navigation or reindex never combines the previous body with the new controls`() {
         val panel = BrowserPanelState("session", null, page.url, snapshot = page)
         val reply = buildJsonObject { put("json_body", "old data") }
