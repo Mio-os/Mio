@@ -171,6 +171,8 @@ class VoiceProfilesRepositoryImplTest {
         val repo = VoiceProfilesRepositoryImpl(providers, models, FakeCipher(), directTx)
 
         assertTrue(repo.profiles.first().isEmpty(), "语音列表只认 VOICE 提供商的模型")
+        repo.save(emptyList())
+        assertEquals("m1", models.rows.single().id)
     }
 
     @Test

@@ -26,8 +26,7 @@ internal class VideoProfiles(private val store: VideoProfileStore,
         VideoAccess(profile, key)
     }
     override suspend fun save(profile: VideoProfile, apiKey: String) = withContext(Dispatchers.IO) {
-        require(profile.baseUrl.isNotBlank()) { "请填写本配置的 API 地址" }
-        require((apiKey.isNotEmpty() || profile.protocol == com.mine.minechat.core.model.generation.VideoProtocol.COMFYUI) && apiKey.all { it.code in 33..126 }) { "请填写有效的 API Key" }
+        require(apiKey.all { it.code in 33..126 }) { "请填写有效的 API Key" }
         val record = buildJsonObject {
             json.encodeToJsonElement(profile).jsonObject.forEach { (field, value) -> put(field, value) }
             if (apiKey.isNotEmpty()) put("sealedKey", keys.seal(profile.id, apiKey))

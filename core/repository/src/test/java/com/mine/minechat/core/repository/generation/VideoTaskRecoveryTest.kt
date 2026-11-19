@@ -31,9 +31,10 @@ class VideoTaskRecoveryTest {
     private var clock = 1L
     private val clip by lazy { File(System.getProperty("minechat.fixture.mp4")).readBytes() }
     private var profile = VideoProfile("id", "Seedance", wireId = "doubao-seedance-2-0-260128")
+    private var apiKey = "private-fixture"
     private val profiles = object : VideoProfileRepository {
         override val profiles get() = flowOf(listOf(profile))
-        override suspend fun access(id: String) = VideoAccess(profile, "private-fixture").takeIf { id == profile.id }
+        override suspend fun access(id: String) = VideoAccess(profile, apiKey).takeIf { id == profile.id }
         override suspend fun save(profile: VideoProfile, apiKey: String) = Unit
         override suspend fun delete(id: String) = Unit
     }
@@ -57,6 +58,21 @@ class VideoTaskRecoveryTest {
     @After fun cleanup() { db.close(); context.deleteDatabase("video.db"); root.deleteRecursively() }
     private fun service(gateway: VideoGateway = remote) = VideoTasks(db.tasks(), profiles, gateway,
         VideoWorkFiles(root, context.cacheDir) { require(it.readBytes().contentEquals(clip)); VideoMetadata(1000, 32, 32) }) { clock }
+
+    @Test fun incompleteCloudProfilesFailAtSubmissionBeforeEnqueuing() = runBlocking {
+        val tasks = service()
+        for (protocol in listOf(VideoProtocol.SEEDANCE, VideoProtocol.HAPPYHORSE)) {
+            profile = profile.copy(protocol = protocol, wireId = "")
+            for (key in listOf("", "private-fixture")) {
+                apiKey = key
+                val operation = "${protocol.name}-${key.length}"
+                val failure = runCatching { tasks.submit(profile.id, "cat", "owner", operation) }.exceptionOrNull()
+                assertTrue(failure is IllegalArgumentException)
+                assertNull(db.tasks().operation("owner", operation))
+            }
+        }
+        assertEquals(0, creates.get())
+    }
 
     @Test fun seedanceSurvivesDatabaseReopensAndPublishesOnce() = verifyRecovery(VideoProtocol.SEEDANCE)
     @Test fun aliyunSurvivesDatabaseReopensAndPublishesOnce() = verifyRecovery(VideoProtocol.HAPPYHORSE)

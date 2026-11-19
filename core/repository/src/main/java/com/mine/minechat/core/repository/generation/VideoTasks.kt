@@ -36,6 +36,8 @@ class VideoTasks internal constructor(
         require(owner.isNotBlank() && operation.isNotBlank()) { "缺少提示词或调用身份" }
         val access = profiles.access(profileId)
         require(access != null && (access.profile.protocol == VideoProtocol.COMFYUI || access.apiKey.isNotBlank())) { "请选择已填写密钥的视频配置" }
+        require(access.profile.baseUrl.isNotBlank()) { "请填写此视频配置的 API 地址" }
+        require(access.profile.protocol == VideoProtocol.COMFYUI || access.profile.wireId.isNotBlank()) { "请填写此视频配置的请求模型标识" }
         require(offer == null || (offer.profileId == profileId && offer.baseUrl == access.profile.baseUrl && access.profile.protocol == VideoProtocol.COMFYUI)) { "视频实例已更换，请重新选择配置" }
         val snapshot = if (access.profile.protocol == VideoProtocol.COMFYUI) {
             val flow = requireNotNull(offer?.graph ?: access.profile.workflow).forSubmission()

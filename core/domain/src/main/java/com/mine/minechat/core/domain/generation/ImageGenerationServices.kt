@@ -35,8 +35,11 @@ class AdvancedImageGenerationService(private val profiles: AdvancedImageProfileR
         if (prompt.isBlank()) throw ImageConfigurationError("缺少参数 prompt")
         if (id.isBlank()) throw ImageConfigurationError("当前运行未绑定高级图片配置")
         val access = profiles.access(id) ?: throw ImageConfigurationError("高级图片配置已删除，请重新绑定")
-        if (access.profile.baseUrl.isBlank() || (access.apiKey.isBlank() && access.profile.protocol != com.mine.minechat.core.model.generation.AdvancedImageProtocol.COMFYUI))
-            throw ImageConfigurationError("请在「图片生成」中填写此配置自己的 API 地址和 API Key")
+        if (access.profile.baseUrl.isBlank()) throw ImageConfigurationError("请填写此图片配置的 API 地址")
+        if (access.profile.protocol != com.mine.minechat.core.model.generation.AdvancedImageProtocol.COMFYUI) {
+            if (access.apiKey.isBlank()) throw ImageConfigurationError("请填写此图片配置的 API Key")
+            if (access.profile.wireId.isBlank()) throw ImageConfigurationError("请填写此图片配置的请求模型标识")
+        }
         val ratio = aspectRatio ?: access.profile.aspectRatio
         if (ratio !in access.profile.protocol.formats) throw ImageConfigurationError("此图片配置不支持宽高比 $ratio")
         return transport.consume(access, prompt.trim(), ratio, deliver)

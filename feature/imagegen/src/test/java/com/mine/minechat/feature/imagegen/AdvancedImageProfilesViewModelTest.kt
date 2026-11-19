@@ -58,10 +58,21 @@ class AdvancedImageProfilesViewModelTest {
             try {
                 vm.openTemplates(); assertTrue(vm.choosingTemplate.value); vm.closeTemplates()
                 vm.selectTemplate(protocol) { error("dismissed sheet") }; assertNull(vm.access("a"))
-                var selected: ImageProfileCreateRoute? = null
-                vm.openTemplates(); vm.selectTemplate(protocol) { selected = ImageProfileCreateRoute(it) }
+                var selected: String? = null
+                vm.openTemplates()
+                vm.selectTemplate(protocol) { id ->
+                    assertEquals(id, records.profiles.value.single().id)
+                    selected = id
+                }
                 vm.selectTemplate(protocol) { error("duplicate navigation") }
-                assertEquals(protocol, selected?.protocol); assertFalse(vm.choosingTemplate.value); assertTrue(records.profiles.value.isEmpty())
+                runCurrent()
+                val created = requireNotNull(vm.access(requireNotNull(selected)))
+                assertEquals(protocol, created.profile.protocol)
+                assertEquals("", created.apiKey)
+                if (protocol == AdvancedImageProtocol.OPENAI_IMAGES) assertEquals("OpenAI", created.profile.name)
+                assertFalse(vm.choosingTemplate.value)
+                vm.delete(created.profile.id) {}
+                runCurrent()
                 if (protocol == AdvancedImageProtocol.COMFYUI) {
                     val graph = com.mine.minechat.core.comfy.WorkflowImport.read("""{"i":{"class_type":"SaveImage","inputs":{}}}""")
                     vm.saveComfy("comfy","同名","http://image.lan:8188/","image-key",graph) {}

@@ -216,22 +216,28 @@ class ProviderDetailViewModel(
             notify("API 地址与路径不能为空")
             return false
         }
-        _uiState.update { it.copy(savedName = s.name) }
         viewModelScope.launch {
-            providerRepo.upsert(
-                Provider(
-                    id = s.providerId,
-                    name = s.name,
-                    type = s.type,
-                    baseUrl = s.baseUrl,
-                    apiKey = s.apiKey,
-                    path = s.path,
-                    enabled = s.enabled,
-                    thinkingPassback = s.thinkingPassback,
-                ),
-            )
+            try {
+                providerRepo.upsert(
+                    Provider(
+                        id = s.providerId,
+                        name = s.name,
+                        type = s.type,
+                        baseUrl = s.baseUrl,
+                        apiKey = s.apiKey,
+                        path = s.path,
+                        enabled = s.enabled,
+                        thinkingPassback = s.thinkingPassback,
+                    ),
+                )
+                _uiState.update { it.copy(savedName = s.name) }
+                notify("已保存")
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (failure: Exception) {
+                notify("保存失败，请重试")
+            }
         }
-        notify("已保存")
         return true
     }
 }

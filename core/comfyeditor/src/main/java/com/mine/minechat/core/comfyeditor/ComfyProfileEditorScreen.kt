@@ -5,7 +5,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
@@ -21,13 +20,11 @@ import com.mine.minechat.core.domain.generation.*
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import org.koin.compose.koinInject
-import java.util.UUID
 
 @Composable
-fun ComfyProfileEditorScreen(id: String?, title: String?, base: String?, storedKey: String?, initial: ComfyWorkflow?, video: Boolean,
+fun ComfyProfileEditorScreen(id: String, title: String, base: String?, storedKey: String?, initial: ComfyWorkflow?, video: Boolean,
     busy: Boolean, onBack: ()->Unit, status: String?, save: (String,String,String,String,ComfyWorkflow)->Unit, delete: (String)->Unit) {
-    val record=rememberSaveable(id,video) { id ?: UUID.randomUUID().toString() }
-    val draft = viewModel<ComfyProfileDraft>(key="comfy/$video/$record") {
+    val draft = viewModel<ComfyProfileDraft>(key="comfy/$video/$id") {
         ComfyProfileDraft(title,base,storedKey,initial)
     }
     val editor = draft.editor
@@ -40,23 +37,21 @@ fun ComfyProfileEditorScreen(id: String?, title: String?, base: String?, storedK
             measure.measure(name, style=label, maxLines=1).size.width / density.density
         }
     }
-    SettingsTabsPage(title=(if(video) "视频生成" else "图片生成")+" · "+draft.name.ifBlank { "ComfyUI" },onBack=onBack,tabs=listOf("画布","设置"),
+    SettingsTabsPage(title=title,onBack=onBack,tabs=listOf("画布","设置"),
         selectedTab=draft.tab,onTabSelect=draft::selectTab,contentSwipeEnabled=false,
         topBarActions={ if(draft.tab==0) ComfyEditorActions(editor,definitions) }) { page ->
         if(page==0) ComfyCanvas(editor,layout)
         else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(start=Dimens.pageSideInset,end=Dimens.pageSideInset,bottom=Dimens.segmentTabClearance),
             verticalArrangement=Arrangement.spacedBy(Dimens.spacingM)) {
-            SettingsGroup(if(video) "视频配置" else "图片配置") {
-                EditorTextField(label="配置名称",value=draft.name,onValueChange={draft.name=it})
-            }
+            EditorTextField(label="配置名称",value=draft.name,onValueChange={draft.name=it})
             ComfyConnectionSettings(draft.url,draft::address,draft.secret,draft::credential,draft::received)
             ComfyOutputSettings(editor,video)
             ComfyTestSettings(editor.doc,draft.url,draft.secret,video)
             status?.let { Text(it,color=MaterialTheme.colorScheme.error) }
-            Button(enabled=!busy && draft.name.isNotBlank() && draft.url.isNotBlank(),
-                onClick={save(record,draft.name,draft.url,draft.secret,editor.doc)}) { Text("保存配置") }
-            if(id!=null) DeleteProfile(busy) { delete(id) }
+            Button(enabled=!busy && draft.name.isNotBlank(),
+                onClick={save(id,draft.name,draft.url,draft.secret,editor.doc)}) { Text("保存") }
+            DeleteProfile(busy) { delete(id) }
         }
     }
     ComfyEditorDialogs(editor,layout,definitions)
@@ -169,7 +164,7 @@ private fun ComfyEditorPreview() {
     }
     val editor = remember { ComfyEditorState(graph) }
     com.mine.minechat.core.designsystem.theme.MineChatTheme {
-        SettingsTabsPage(title="图片生成 · ComfyUI",onBack={},tabs=listOf("画布","设置")) { page ->
+        SettingsTabsPage(title="ComfyUI",onBack={},tabs=listOf("画布","设置")) { page ->
             if (page==0) ComfyCanvas(editor,remember { ComfyGraphLayout(graph,JsonObject(emptyMap())) })
         }
     }

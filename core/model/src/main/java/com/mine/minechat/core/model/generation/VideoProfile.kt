@@ -18,8 +18,8 @@ data class VideoProfile(
 ) {
     init {
         require(id.isNotBlank() && name.isNotBlank()) { "配置名称不能为空" }
-        require(validBaseUrl(baseUrl, protocol)) { "API 地址须为 HTTP(S) 基础地址，不含账号、查询或片段" }
-        require(modelName.matches(wireId)) { "请填写不带路径的模型标识" }
+        require(baseUrl.isEmpty() || validBaseUrl(baseUrl, protocol)) { "API 地址须为 HTTP(S) 基础地址，不含账号、查询或片段" }
+        require(wireId.isEmpty() || modelName.matches(wireId)) { "请填写不带路径的模型标识" }
         require(duration == null || duration in protocol.durations) { "此配置不支持所选时长" }
         require(resolution == null || resolution in protocol.resolutions) { "此配置不支持所选分辨率" }
         require(aspectRatio in protocol.ratios) { "此视频协议不支持宽高比 $aspectRatio" }

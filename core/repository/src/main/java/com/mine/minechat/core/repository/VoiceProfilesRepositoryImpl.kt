@@ -55,11 +55,12 @@ class VoiceProfilesRepositoryImpl(
 
     override suspend fun save(profiles: List<VoiceProfile>) {
         tx.run {
-            val existing = modelDao.getByTypes(VOICE_TYPES)
-            val oldProviderIds = existing.map { it.providerId }.toSet()
             val providers = providerDao.getAll()
                 .filter { it.kind == ProviderKind.VOICE.name }
                 .toMutableList()
+            val voiceIds = providers.mapTo(mutableSetOf()) { it.id }
+            val existing = modelDao.getByTypes(VOICE_TYPES).filter { it.providerId in voiceIds }
+            val oldProviderIds = existing.map { it.providerId }.toSet()
             var nextSortOrder = (providerDao.maxSortOrder() ?: -1) + 1
             val writtenModelIds = mutableSetOf<String>()
 
@@ -85,7 +86,7 @@ class VoiceProfilesRepositoryImpl(
             }
 
             existing.filterNot { it.id in writtenModelIds }.forEach { modelDao.deleteById(it.id) }
-            (oldProviderIds + existing.map { it.providerId }).distinct().forEach { providerId ->
+            oldProviderIds.forEach { providerId ->
                 val provider = providerDao.getById(providerId)
                 // 只回收语音渠道：MODEL 提供商即便没有模型也不归语音页处置
                 if (provider != null && provider.kind == ProviderKind.VOICE.name &&

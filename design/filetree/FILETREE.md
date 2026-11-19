@@ -578,7 +578,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── VideoProfilesScreen.kt · 视频配置列表与模板弹层入口。
 │   │   │   ├── VideoProfilesViewModel.kt · 视频配置的创建、保存及删除。
 │   │   │   ├── VideoProfileEditScreen.kt · 私有凭据、模型与默认参数表单。
-│   │   │   ├── VideoProfileTemplate.kt · 方舟和阿里云视频模板、默认名称与基础地址。
+│   │   │   ├── VideoProfileTemplate.kt · 方舟、阿里云和 ComfyUI 视频模板的默认名称与基础地址。
 │   │   │   └── component/VideoProfileTemplateSheet.kt · 视频模板选择器。
 │   │   └── src/test/java/com/mine/minechat/feature/videogen/VideoProfilesViewModelTest.kt · 创建、取消、编辑和删除测试。
 │   ├── imagegen/                    · 高级图片配置，不枚举通用模型
@@ -586,9 +586,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── src/main/AndroidManifest.xml · 模块清单。
 │   │   ├── src/main/java/com/mine/minechat/feature/imagegen/
 │   │   │   ├── AdvancedImageProfilesScreen.kt · 独立高级配置列表和模板选择弹层入口。
-│   │   │   ├── AdvancedImageProfileEditScreen.kt · 专用新建/编辑路由、协议表单及样品测试入口。
+│   │   │   ├── AdvancedImageProfileEditScreen.kt · 已创建的图片记录编辑路由、协议表单及样品测试入口。
 │   │   │   ├── AdvancedImageProfilesViewModel.kt · 图片配置读写、模板选择与测试，不访问通用提供商。
-│   │   │   ├── ImageProfileTemplate.kt · 四种生图模板的名称、请求路径、基础地址示例与表单提示。
+│   │   │   ├── ImageProfileTemplate.kt · 独立生图模板的名称、请求路径、基础地址示例与表单提示。
 │   │   │   └── component/ImageProfileTemplateSheet.kt · 高级图片模板底部选择弹层。
 │   │   └── src/test/java/com/mine/minechat/feature/imagegen/AdvancedImageProfilesViewModelTest.kt · 模板、草稿取消、编辑与删除测试。
 │   ├── creation/                    · 独立创作，不创建聊天
@@ -1198,7 +1198,7 @@ MineChat/  (D:\Mine\MineChat)
 │       │   ├── java/com/mine/minechat/feature/voice/
 │       │   │   ├── VoiceUiState.kt · TTS / ASR 列表、模板弹层与删除确认状态，详情状态持有配置草稿
 │       │   │   ├── VoiceViewModel.kt · 语音列表 VM。按方向预填模板名、地址、路径和模型，管理启用与删除。
-│       │   │   ├── VoiceDetailViewModel.kt · 单条语音配置的详情 VM。编辑即保存，包括协议支持的 TTS 播放方式。
+│       │   │   ├── VoiceDetailViewModel.kt · 单条语音配置的详情 VM。保存草稿后更新名称和语音参数，包括 TTS 播放方式。
 │       │   │   ├── VoiceScreen.kt · 按 VoiceKind 接入单向列表；宿主只挂一份模板、删除弹层和新建后的导航。
 │       │   │   ├── VoiceDetailScreen.kt · 按 profileId 载入语音配置并转发字段编辑与播放方式选择。
 │       │   │   ├── component/VoiceContent.kt · 单个语音方向的 EntityCard 列表、空态与启用/删除菜单，不含页签导航。

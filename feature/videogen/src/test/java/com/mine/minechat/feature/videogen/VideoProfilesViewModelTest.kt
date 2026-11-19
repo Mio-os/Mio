@@ -29,10 +29,23 @@ class VideoProfilesViewModelTest {
             vm.closeTemplates()
             var opens = 0
             vm.selectTemplate(VideoProtocol.SEEDANCE) { opens++ }
-            vm.openTemplates()
-            repeat(2) { vm.selectTemplate(VideoProtocol.SEEDANCE) { opens++ } }
-            assertEquals(1, opens)
-            assertTrue(rows.isEmpty())
+            for (template in VideoProfileTemplate.entries) {
+                vm.openTemplates()
+                repeat(2) {
+                    vm.selectTemplate(template.protocol) { id ->
+                        val created = rows.getValue(id)
+                        assertEquals(template.protocol, created.profile.protocol)
+                        assertEquals(template.initialName, created.profile.name)
+                        assertEquals(template.addressExample, created.profile.baseUrl)
+                        assertEquals("", created.apiKey)
+                        opens++
+                    }
+                }
+                runCurrent()
+                vm.delete(rows.keys.single()) {}
+                runCurrent()
+            }
+            assertEquals(VideoProfileTemplate.entries.size, opens)
             fun save(url: String, key: String) {
                 vm.save(VideoProtocol.SEEDANCE, VideoForm("id", "方舟", url, key, "ep-own", "9:16", 5, "720p")) {}
                 runCurrent()

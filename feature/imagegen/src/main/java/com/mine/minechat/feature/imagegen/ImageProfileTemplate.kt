@@ -9,9 +9,10 @@ internal enum class ImageProfileTemplate(
     val addressExample: String,
     val requestPath: String,
     val hint: String,
+    val initialName: String = title,
 ) {
     OPENAI(OPENAI_IMAGES, "OpenAI Images", "https://api.openai.com/v1",
-        "/v1/images/generations", "使用 Images 文生图接口，不是聊天接口"),
+        "/v1/images/generations", "使用 Images 文生图接口，不是聊天接口", "OpenAI"),
     GOOGLE(GEMINI, "Google Gemini", "https://generativelanguage.googleapis.com/v1beta",
         "/v1beta/models/{model}:generateContent", "使用支持图片输出的 Gemini 原生模型"),
     ARK(ARK_SEEDREAM, "火山方舟 · Seedream", "https://ark.cn-beijing.volces.com/api/v3",

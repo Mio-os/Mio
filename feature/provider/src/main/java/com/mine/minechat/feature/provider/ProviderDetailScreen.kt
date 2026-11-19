@@ -28,7 +28,7 @@ fun ProviderDetailScreen(
     onAddModelClick: () -> Unit = {},
 ) {
     // 首帧兜底（先于 collect）：快照组合期一次种进 VM
-    remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
+    remember(viewModel, fallback) { fallback?.takeIf { it.id == providerId }?.let(viewModel::seed); true }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showPicker by rememberSaveable { mutableStateOf(false) }

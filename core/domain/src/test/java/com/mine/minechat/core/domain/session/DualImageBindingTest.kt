@@ -43,7 +43,14 @@ class DualImageBindingTest {
         val profile = AdvancedImageProfile("id", "重复名字🎨", "https://image.test/v1beta", "model-1.5", ratio)
         assertEquals(profile, Json.decodeFromString<AdvancedImageProfile>(Json.encodeToString(profile)))
     } }
-    @TestFactory fun invalidProfileInputs() = listOf("bad/model", "models/test", "../x", "?key", "", "a:b", "a b").map { wire ->
+    @Test fun newProfilesRoundTripBeforeAModelIsChosen() {
+        for (protocol in AdvancedImageProtocol.entries) {
+            val profile = AdvancedImageProfile("id", "配置", wireId = "", protocol = protocol)
+            assertEquals(profile, Json.decodeFromString<AdvancedImageProfile>(Json.encodeToString(profile)))
+        }
+    }
+
+    @TestFactory fun invalidProfileInputs() = listOf("bad/model", "models/test", "../x", "?key", " ", "a:b", "a b").map { wire ->
         DynamicTest.dynamicTest("invalid '$wire'") { assertThrows(IllegalArgumentException::class.java) {
             AdvancedImageProfile("id", "配置", "https://image.test/v1beta", wire)
         } }

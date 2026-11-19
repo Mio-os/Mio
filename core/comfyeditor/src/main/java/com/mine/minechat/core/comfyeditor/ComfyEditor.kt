@@ -10,7 +10,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.center
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.PopupProperties
 import com.mine.minechat.core.comfy.*
@@ -53,7 +52,6 @@ internal fun ComfyEditorActions(state: ComfyEditorState, definitions: JsonObject
             catch(e: Exception) { state.error=e.message ?: "无法导出工作流" }
         }
     }
-    IconButton(onClick={state.addingAt=state.world(state.viewport.center)}) { Icon(AppIcons.Add,"添加节点") }
     AppPopover(state=menu) {
         IconButton(onClick=menu::toggle) { Icon(AppIcons.More_Vertical,"更多工作流操作") }
         DropdownMenu(expanded=menu.expanded,onDismissRequest=menu::dismiss,properties=PopupProperties(focusable=false)) {

@@ -11,8 +11,6 @@ import com.mine.minechat.feature.imagegen.AdvancedImageProfilesScreen
 import com.mine.minechat.feature.videogen.VideoProfilesScreen
 import com.mine.minechat.feature.imagegen.ImageProfileEditRoute
 import com.mine.minechat.feature.videogen.VideoProfileEditRoute
-import com.mine.minechat.feature.imagegen.ImageProfileCreateRoute
-import com.mine.minechat.feature.videogen.VideoProfileCreateRoute
 import com.mine.minechat.feature.imagegen.ImageProfileTemplateDialog
 import com.mine.minechat.feature.videogen.VideoProfileTemplateDialog
 import com.mine.minechat.feature.imagegen.AdvancedImageProfilesViewModel
@@ -67,8 +65,8 @@ internal fun EntryProviderScope<NavKey>.providerEntries(
             }
         }
         VoiceProfileDialogs(voice, openVoice)
-        ImageProfileTemplateDialog(images) { backStack.add(ImageProfileCreateRoute(it)) }
-        VideoProfileTemplateDialog(videos) { backStack.add(VideoProfileCreateRoute(it)) }
+        ImageProfileTemplateDialog(images) { backStack.add(ImageProfileEditRoute(it)) }
+        VideoProfileTemplateDialog(videos) { backStack.add(VideoProfileEditRoute(it)) }
     }
     entry<VoiceDetailRoute> { key ->
         VoiceDetailScreen(
@@ -80,13 +78,7 @@ internal fun EntryProviderScope<NavKey>.providerEntries(
     entry<ImageProfileEditRoute> { key ->
         AdvancedImageProfileEditScreen(key, onBack = { backStack.removeLastOrNull() })
     }
-    entry<ImageProfileCreateRoute> { key ->
-        AdvancedImageProfileEditScreen(key, onBack = { backStack.removeLastOrNull() })
-    }
     entry<VideoProfileEditRoute> { key ->
-        VideoProfileEditScreen(key, onBack = { backStack.removeLastOrNull() })
-    }
-    entry<VideoProfileCreateRoute> { key ->
         VideoProfileEditScreen(key, onBack = { backStack.removeLastOrNull() })
     }
     entry<ProviderDetailRoute> { key ->

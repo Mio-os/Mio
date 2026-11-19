@@ -58,8 +58,6 @@ internal fun ComfyCanvas(state: ComfyEditorState, layout: ComfyGraphLayout) {
                     style=MaterialTheme.typography.labelSmall)
             }
         }
-        if (layout.cards.isEmpty()) TextButton(onClick={state.addingAt=state.world(state.viewport.center)},
-            modifier=Modifier.align(Alignment.Center)) { Text("添加第一个节点") }
         Row(Modifier.align(Alignment.BottomStart).padding(start=Dimens.pageSideInset,bottom=Dimens.segmentTabClearance)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh,MaterialTheme.shapes.medium),
             verticalAlignment=Alignment.CenterVertically) {

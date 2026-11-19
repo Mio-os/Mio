@@ -41,6 +41,7 @@ internal class ComfyImageJobsImpl(private val root: File, private val profiles: 
             val id = UUID.nameUUIDFromBytes(("$owner\u0000$operation").toByteArray()).toString()
             read(id)?.let { return@withLock it.job }
             val profile = requireNotNull(profiles.access(source.bindingId)).profile
+            require(profile.baseUrl.isNotBlank()) { "请填写此图片配置的实例地址" }
             require(offer == null || (offer.profileId == profile.id && offer.baseUrl == profile.baseUrl && profile.protocol == AdvancedImageProtocol.COMFYUI)) { "图片实例已更换，请重新选择配置" }
             val graph = requireNotNull(offer?.graph ?: profile.workflow).forSubmission()
             graph.compile(args)

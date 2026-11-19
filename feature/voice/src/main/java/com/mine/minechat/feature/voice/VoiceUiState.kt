@@ -37,6 +37,7 @@ data class VoiceDetailUiState(
     val loaded: Boolean = false,
     // 引用的配置已不存在。
     val notFound: Boolean = false,
+    val saving: Boolean = false,
 ) {
-    val canSave: Boolean get() = draft.name.isNotBlank()
+    val canSave: Boolean get() = !saving && draft.name.isNotBlank()
 }

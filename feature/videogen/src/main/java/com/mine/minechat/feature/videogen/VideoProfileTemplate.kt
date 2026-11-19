@@ -9,7 +9,7 @@ internal enum class VideoProfileTemplate(
     val addressExample: String,
     val requestPath: String,
     val hint: String,
-    val initialName: String = "",
+    val initialName: String = title,
 ) {
     ARK(SEEDANCE, "火山方舟 · Seedance", "https://ark.cn-beijing.volces.com/api/v3",
         "/api/v3/contents/generations/tasks", "填写已开通的 Seedance 模型或接入点 ID"),

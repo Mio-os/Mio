@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,7 +27,7 @@ import com.mine.minechat.core.model.VoiceProtocol
 import com.mine.minechat.feature.voice.R
 import com.mine.minechat.feature.voice.VoiceDetailUiState
 
-// 单条语音配置的配置页内容：协议只读行 + 公共编辑字段 + TTS 专属三项，编辑即落库无保存按钮。
+// 语音配置草稿由详情页持有，保存后更新顶栏名称。
 @Composable
 internal fun VoiceDetailContent(
     state: VoiceDetailUiState,
@@ -38,6 +40,7 @@ internal fun VoiceDetailContent(
     onApiKeyChange: (String) -> Unit,
     onPathChange: (String) -> Unit,
     onFormatChange: (String) -> Unit,
+    onSave: () -> Unit,
     onPlaybackModeChange: (TtsPlaybackMode) -> Unit = {},
 ) {
     val draft = state.draft
@@ -49,6 +52,13 @@ internal fun VoiceDetailContent(
         onBack = onBack,
         // 滚动归属二选一：表单交给骨架滚；空态关掉骨架滚（否则无限高度约束崩）。
         contentScrollable = !showEmptyState,
+        topBarActions = {
+            if (state.loaded && !state.notFound) {
+                TextButton(onClick = onSave, enabled = state.canSave) {
+                    Text("保存")
+                }
+            }
+        },
     ) {
         when {
             !state.loaded -> Unit // 载入中：骨架已在，不留白屏闪烁
@@ -155,7 +165,6 @@ private fun VoiceConnectionFields(
             label = stringResource(R.string.voice_create_api_key),
             value = draft.apiKey,
             onValueChange = onApiKeyChange,
-            isError = draft.protocol.requiresApiKey && draft.apiKey.isBlank(),
         )
 }
 

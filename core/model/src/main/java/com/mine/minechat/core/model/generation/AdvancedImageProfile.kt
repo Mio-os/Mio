@@ -17,7 +17,7 @@ data class AdvancedImageProfile(
     init {
         require(id.isNotBlank() && name.isNotBlank()) { "配置名称不能为空" }
         require(baseUrl.isEmpty() || validBaseUrl(baseUrl)) { "API 地址须为 HTTP(S) 基础地址，不含账号、查询或片段" }
-        require(modelName.matches(wireId)) { "请填写不带路径的模型标识" }
+        require(wireId.isEmpty() || modelName.matches(wireId)) { "请填写不带路径的模型标识" }
         require(aspectRatio in protocol.formats) { "此图片协议不支持宽高比 $aspectRatio" }
     }
 
