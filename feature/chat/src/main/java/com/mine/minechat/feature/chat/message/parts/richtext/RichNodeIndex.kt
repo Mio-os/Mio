@@ -1,36 +1,78 @@
 package com.mine.minechat.feature.chat.message.parts.richtext
 
 import androidx.compose.runtime.staticCompositionLocalOf
+import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
-import java.util.IdentityHashMap
-import java.util.concurrent.atomic.AtomicInteger
+import org.jsoup.nodes.TextNode
 
-// 单份解析产物内的节点身份序号表：为段落记忆化提供「同产物内稳定、内容一变即变」的键
-//（generation 跨产物单调递增，序号单产物内唯一；随 artifact 一起被 LRU 逐出）。
-internal class RichNodeIndex {
+// 节点内容签名：跨解析产物稳定，流式增量解析不会击穿前序未变块的缓存。
+// 公式占位符（\uE000[BI]<idx>\uE001）按实际 LaTeX 源码展开，避免尾部新增公式使前序块签名失效。
+private const val MathStart = '\uE000'
+private const val MathEnd = '\uE001'
+private val SignatureAttrs = arrayOf("href", "src", "alt", "color", "style", "align", "class")
 
-    // 产物世代：进程内单调递增，避免碰撞与 ABA。
-    val generation: Int = NEXT_GENERATION.getAndIncrement()
-
-    private val ordinals = IdentityHashMap<Node, Int>()
-    private var nextOrdinal = 1
-
-    private fun ordinalOf(node: Node): Int = synchronized(this) {
-        ordinals[node] ?: nextOrdinal++.also { ordinals[node] = it }
-    }
-
-    // 节点列表 → 折叠键（单产物内唯一；空列表恒 0）。
-    fun foldOf(nodes: List<Node>): Long {
-        if (nodes.isEmpty()) return 0L
-        var h = 17L
-        for (i in nodes.indices) h = h * 31 + ordinalOf(nodes[i])
-        return h
-    }
-
-    private companion object {
-        val NEXT_GENERATION = AtomicInteger(1)
+internal fun inlineContentSignature(nodes: List<Node>, formulas: List<String>): String {
+    if (nodes.isEmpty()) return ""
+    return buildString {
+        for (i in nodes.indices) appendNodeSignature(this, nodes[i], formulas)
     }
 }
 
-// 当前解析产物的序号表；默认为进程级共享实例（Preview/单测场景），生产路径由 MarkdownText 逐产物 provide。
+internal fun blockContentSignature(node: Node, formulas: List<String>): String =
+    buildString { appendNodeSignature(this, node, formulas) }
+
+private fun appendNodeSignature(out: StringBuilder, node: Node, formulas: List<String>) {
+    when (node) {
+        is TextNode -> {
+            out.append('T')
+            appendTextWithFormulas(out, node.wholeText, formulas)
+            out.append(';')
+        }
+        is Element -> {
+            val tag = node.tagName()
+            out.append('<').append(tag)
+            for (attr in SignatureAttrs) {
+                val value = node.attr(attr)
+                if (value.isNotEmpty()) {
+                    out.append(' ').append(attr).append('=')
+                    out.appendField(value)
+                }
+            }
+            out.append('>')
+            val children = node.childNodes()
+            for (i in children.indices) appendNodeSignature(out, children[i], formulas)
+            out.append("</").append(tag).append('>')
+        }
+    }
+}
+
+// 字面值按 UTF-16 长度写入；值中的标签、分隔符都只属于该字段。
+private fun StringBuilder.appendField(value: String, start: Int = 0, end: Int = value.length) {
+    append(end - start).append(':').append(value, start, end)
+}
+
+private fun appendTextWithFormulas(out: StringBuilder, text: String, formulas: List<String>) {
+    var cursor = 0
+    while (cursor < text.length) {
+        val start = text.indexOf(MathStart, cursor)
+        if (start < 0) break
+        val end = text.indexOf(MathEnd, start + 1)
+        if (end < start + 3) break
+        if (start > cursor) out.appendField(text, cursor, start)
+        val kind = text[start + 1]
+        val idx = text.substring(start + 2, end).toIntOrNull()
+        val formula = if (idx != null) formulas.getOrNull(idx) else null
+        if (formula != null) {
+            out.append('M').append(kind)
+            out.appendField(formula)
+        } else {
+            out.appendField(text, start, end + 1)
+        }
+        cursor = end + 1
+    }
+    if (cursor < text.length) out.appendField(text, cursor, text.length)
+}
+
+internal class RichNodeIndex
+
 internal val LocalRichNodeIndex = staticCompositionLocalOf { RichNodeIndex() }

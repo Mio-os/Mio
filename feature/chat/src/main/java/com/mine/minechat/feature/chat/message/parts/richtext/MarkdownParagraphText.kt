@@ -59,14 +59,12 @@ internal fun InlineParagraphText(
     // 暗色守卫基准：气泡底近似取主题 surface（毛玻璃/容器色与 surface 明度差可忽略）
     val backgroundLuminance = colorScheme.surface.luminance()
 
-    // 组合外记忆化：键 =（产物世代, 节点序号折叠, 公式表, HTML 开关, 样式, 配色, 测量器）。
-    // 不用 remember：表格两阶段测量是两套 slotId、LazyColumn 回收滚回是新组合，产物必须提到组合之外。
-    val index = LocalRichNodeIndex.current
+    // 组合外记忆化：键 =（跨世代内容签名, HTML 开关, 样式, 配色, 测量器）。
+    // 不用 remember：表格两阶段测量是两套 slotId、LazyColumn 回收滚回是新组合，产物必须提到组合之外；
+    // 也不订阅每帧变化的 LocalRichNodeIndex，流式新世代下前序未变段落直接命中缓存。
     val bodyFonts = LocalBodyFonts.current
     val cacheKey = InlineCacheKey(
-        generation = index.generation,
-        fold = index.foldOf(nodes),
-        formulas = formulas,
+        contentSignature = inlineContentSignature(nodes, formulas),
         htmlEnabled = htmlEnabled,
         textStyle = textStyle,
         contentColor = contentColor,

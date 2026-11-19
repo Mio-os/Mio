@@ -2,6 +2,7 @@ package com.mine.minechat.feature.chat.message.parts.richtext
 
 import org.jsoup.Jsoup
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -17,6 +18,20 @@ class MarkdownParseCacheTest {
             Jsoup.parse(html),
             sourceLength = sourceLength,
         )
+
+    @Test
+    fun `literal strong tags and bold text have distinct inline and block cache signatures`() {
+        val literal = parseToArtifactCached("""\<strong>x\</strong>""", latex = false).document.select("p").single()
+        val bold = parseToArtifactCached("**x**", latex = false).document.select("p").single()
+        assertEquals("<strong>x</strong>", literal.text())
+        assertEquals("x", bold.select("strong").single().text())
+
+        assertNotEquals(
+            inlineContentSignature(literal.childNodes(), emptyList()),
+            inlineContentSignature(bold.childNodes(), emptyList()),
+        )
+        assertNotEquals(blockContentSignature(literal, emptyList()), blockContentSignature(bold, emptyList()))
+    }
 
     @Test
     fun `only long source uses the paging budget`() {

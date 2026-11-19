@@ -15,12 +15,10 @@ internal class RenderedParagraph(
     val hasInlineMath: Boolean,
 )
 
-// 段落记忆化键：身份侧 =（产物世代, 节点序号折叠, 公式表, HTML 开关）。
+// 段落记忆化键：身份侧 =（跨世代内容签名 + HTML 开关）；
 // 样式侧把一切影响产物的量入键：TextStyle、字色、结构色（行内代码/链接/mark）、背景明度、测量器。
 internal class InlineCacheKey(
-    val generation: Int,
-    val fold: Long,
-    val formulas: List<String>,
+    val contentSignature: String,
     val htmlEnabled: Boolean,
     val textStyle: TextStyle,
     val contentColor: Color,
@@ -35,9 +33,7 @@ internal class InlineCacheKey(
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is InlineCacheKey) return false
-        return generation == other.generation &&
-            fold == other.fold &&
-            htmlEnabled == other.htmlEnabled &&
+        return htmlEnabled == other.htmlEnabled &&
             textStyle == other.textStyle &&
             contentColor == other.contentColor &&
             linkColor == other.linkColor &&
@@ -46,13 +42,11 @@ internal class InlineCacheKey(
             backgroundLuminance == other.backgroundLuminance &&
             measurer === other.measurer &&
             bodyFonts === other.bodyFonts &&
-            formulas == other.formulas
+            contentSignature == other.contentSignature
     }
 
     override fun hashCode(): Int {
-        var h = generation
-        h = 31 * h + fold.hashCode()
-        h = 31 * h + formulas.hashCode()
+        var h = contentSignature.hashCode()
         h = 31 * h + htmlEnabled.hashCode()
         h = 31 * h + textStyle.hashCode()
         h = 31 * h + contentColor.hashCode()
