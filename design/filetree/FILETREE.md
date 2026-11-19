@@ -3081,7 +3081,7 @@ MineChat/  (D:\Mine\MineChat)
 │   ├── testcases/                   · 项目测试材料、提示词推算和专项复现入口
 │   │   ├── BrowserUse/ · 网页控件、表单和遮挡的验收用例
 │   │   ├── chat-ime/ · 聊天侧栏隐藏键盘后，同一 Activity 恢复时的 Compose 输入连接与 Android 16 自动显示策略复现
-│   │   ├── chat-scroll/ · 主聊天页手势、长内容跟随和历史思考展开的离线 Compose 复现清单与 Gradle 入口
+│   │   ├── chat-scroll/ · 聊天手势、长内容跟随、历史思考展开和工具完成空帧的本地 Compose 用例与 Gradle 入口
 │   │   ├── pipeline/                · 提示词管线用例（*.case.json 清单 + 角色卡/世界书/正则材料 + README 格式说明）
 │   │   └── probes/                  · 人工取证探针归档（P1-5：7 个零断言/绝对路径探针移出 feature:chat test 源集，含 README 说明；复核时临时复制回源集）
 │   ├── demo/                        · UI 预览与请求体原型 HTML（一次性草稿，不逐一列举；think_bodyreq.html = 思考请求体原型，ThinkingConfig 等源注释指向它）
