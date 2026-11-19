@@ -23,6 +23,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -89,7 +90,9 @@ fun EditorTextField(
     textStyle: TextStyle? = null,
     isError: Boolean = false,
     supportingText: String? = null,
+    colors: TextFieldColors? = null,
 ) {
+    val resolvedColors = colors ?: editorFieldColors()
     if (minLines > 1) {
         // 多行走公共光标跟随框：限高后框内滚 + 光标始终滚进可见区
         CursorFollowTextField(
@@ -108,7 +111,7 @@ fun EditorTextField(
             isError = isError,
             supportingText = supportingText,
             shape = RoundedCornerShape(Dimens.editorFieldCorner),
-            colors = editorFieldColors(),
+            colors = resolvedColors,
         )
     } else {
         OutlinedTextField(
@@ -127,7 +130,7 @@ fun EditorTextField(
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
             visualTransformation = visualTransformation,
             shape = RoundedCornerShape(Dimens.editorFieldCorner),
-            colors = editorFieldColors(),
+            colors = resolvedColors,
         )
     }
 }

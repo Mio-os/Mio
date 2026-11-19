@@ -2,6 +2,7 @@ package com.mine.minechat.feature.creation
 
 import com.mine.minechat.core.domain.repository.MediaImageEntry
 import com.mine.minechat.core.model.generation.ImageCreationMode
+import com.mine.minechat.core.model.generation.ImageCreationSource
 
 data class CreationSourceRef(val mode: ImageCreationMode, val id: String)
 
@@ -24,6 +25,9 @@ data class CreationLibraryUiState(
         ImageCreationMode.SIMPLE -> models
         ImageCreationMode.ADVANCED -> profiles
     }
+
+    fun sourceNameFor(creation: ImageCreationSource): String? =
+        options(creation.mode)?.get(creation.bindingId)
 
     val sourceName: String? get() = selection?.let { options(it.mode)?.get(it.id) }
     val sourceMissing: Boolean get() = selection?.let { options(it.mode)?.containsKey(it.id) == false } == true

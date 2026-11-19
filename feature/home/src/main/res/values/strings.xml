@@ -3,6 +3,7 @@
     <string name="home_tab_home">主页</string>
     <string name="home_tab_pets">桌宠</string>
     <string name="home_chat_label">聊天</string>
+    <string name="home_tab_creation">创作库</string>
     <string name="home_tab_settings">设置</string>
 
     <!-- 主页（Home）·品牌标题（品牌名，不可翻译） -->

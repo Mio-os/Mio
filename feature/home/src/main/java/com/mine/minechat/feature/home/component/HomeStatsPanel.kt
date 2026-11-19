@@ -1,97 +1,92 @@
 package com.mine.minechat.feature.home.component
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.graphics.Color
-import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.minechat.core.designsystem.theme.style.solidStyle
-import com.mine.minechat.core.designsystem.theme.style.surface
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.format.compactNumber
-import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.home.HomeUiState
 import com.mine.minechat.feature.home.R
 
-// 统计面板尺寸（私有集中）
-private val PanelGap = 12.dp          // 大气泡 ↔ 小气泡行
-private val PanelCorner = 20.dp       // 气泡圆角
-private val HeroPadding = 20.dp       // 大气泡内距
-private val HeroInnerGap = 4.dp       // 大气泡内纵向间隔
-private val HeroUnitGap = 6.dp        // 大数字 ↔ 单位
-private val HeroUnitBaseline = 4.dp   // 单位下沉对齐基线
-private val ChipPadding = 16.dp       // 小气泡内距
-private val ChipInnerGap = 6.dp       // 小气泡内纵向间隔
-private val ChipIconSize = 16.dp
-private val ChipIconGap = 6.dp
-private val ChipsGap = 12.dp          // 两小气泡之间
+private val panelGap = 14.dp
+private val heroCorner = 24.dp
+private val splitCorner = 22.dp
+private val heroPaddingV = 26.dp
+private val heroPaddingH = 20.dp
+private val heroInnerGap = 6.dp
+private val heroUnitGap = 6.dp
+private val heroUnitBaseline = 6.dp
+private val splitPaddingV = 18.dp
+private val splitPaddingH = 16.dp
+private val splitInnerGap = 4.dp
+private val splitDividerHeight = 36.dp
+private val borderStrokeWidth = 1.dp
 
-// 主页统计面板：顶部大气泡（今日/累计 token）+ 下方两小气泡（今日/累计消息数）
+// 主页居中用量看板：居中 Token 主卡 + 双栏分割消息卡
 @Composable
 internal fun HomeStatsPanel(
     state: HomeUiState,
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(PanelGap),
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(panelGap),
     ) {
         HomeTokenHero(state)
-        Row(horizontalArrangement = Arrangement.spacedBy(ChipsGap)) {
-            HomeStatChip(
-                icon = AppIcons.Chat_Send,
-                label = stringResource(R.string.home_stats_today_messages),
-                value = state.todayMessages,
-                isLoading = state.isLoading,
-                modifier = Modifier.weight(1f),
-            )
-            HomeStatChip(
-                icon = AppIcons.Chat_Send,
-                label = stringResource(R.string.home_stats_total_messages),
-                value = state.totalMessages,
-                isLoading = state.isLoading,
-                modifier = Modifier.weight(1f),
-            )
-        }
+        HomeMessageSplitCard(state)
     }
 }
 
-// 大气泡：今日 token 用量为主数字，累计用量为次级行
 @Composable
 private fun HomeTokenHero(
     state: HomeUiState,
     modifier: Modifier = Modifier,
 ) {
-    // 填充归 surface 收口（surfaceContainerHigh 纯色槽）
-    Surface(
+    val shape = RoundedCornerShape(heroCorner)
+    val heroBrush = Brush.linearGradient(
+        colors = listOf(
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.52f),
+            MaterialTheme.colorScheme.surfaceContainerHigh,
+        ),
+    )
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), RoundedCornerShape(PanelCorner)),
-        color = Color.Transparent,
-        shape = RoundedCornerShape(PanelCorner),
+            .clip(shape)
+            .background(heroBrush)
+            .border(borderStrokeWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), shape)
+            .padding(horizontal = heroPaddingH, vertical = heroPaddingV),
+        contentAlignment = Alignment.Center,
     ) {
         Column(
-            modifier = Modifier.padding(HeroPadding),
-            verticalArrangement = Arrangement.spacedBy(HeroInnerGap),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(heroInnerGap),
         ) {
             Text(
                 text = stringResource(R.string.home_stats_today_usage),
@@ -101,21 +96,21 @@ private fun HomeTokenHero(
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     text = statNumberText(state.todayTokens, state.isLoading),
-                    style = MaterialTheme.typography.displaySmall,
+                    style = MaterialTheme.typography.displayMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.textColors.link,
+                    color = MaterialTheme.colorScheme.primary,
                 )
-                Spacer(Modifier.width(HeroUnitGap))
+                Spacer(Modifier.width(heroUnitGap))
                 Text(
                     text = stringResource(R.string.home_stats_token_unit),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.textColors.secondary,
-                    modifier = Modifier.padding(bottom = HeroUnitBaseline),
+                    modifier = Modifier.padding(bottom = heroUnitBaseline),
                 )
             }
             Text(
                 text = "${stringResource(R.string.home_stats_total_prefix)} " +
-                    statNumberText(state.totalTokens, state.isLoading),
+                    "${statNumberText(state.totalTokens, state.isLoading)} ${stringResource(R.string.home_stats_token_unit)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.textColors.secondary,
             )
@@ -123,52 +118,65 @@ private fun HomeTokenHero(
     }
 }
 
-// 小气泡：图标 + 标签一行，数字为主
 @Composable
-private fun HomeStatChip(
-    icon: ImageVector,
-    label: String,
-    value: Long,
-    isLoading: Boolean,
+private fun HomeMessageSplitCard(
+    state: HomeUiState,
     modifier: Modifier = Modifier,
 ) {
-    // 填充归 surface 收口（surfaceContainerHigh 纯色槽）
-    Surface(
-        modifier = modifier.surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), RoundedCornerShape(PanelCorner)),
-        color = Color.Transparent,
-        shape = RoundedCornerShape(PanelCorner),
+    val shape = RoundedCornerShape(splitCorner)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), shape)
+            .border(borderStrokeWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), shape)
+            .padding(horizontal = splitPaddingH, vertical = splitPaddingV),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(
-            modifier = Modifier.padding(ChipPadding),
-            verticalArrangement = Arrangement.spacedBy(ChipInnerGap),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(ChipIconGap),
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(ChipIconSize),
-                )
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.textColors.secondary,
-                )
-            }
-            Text(
-                text = statNumberText(value, isLoading),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.textColors.link,
-            )
-        }
+        MessageMetricColumn(
+            label = stringResource(R.string.home_stats_today_messages),
+            value = statNumberText(state.todayMessages, state.isLoading),
+            valueColor = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f),
+        )
+        VerticalDivider(
+            modifier = Modifier.height(splitDividerHeight),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+        )
+        MessageMetricColumn(
+            label = stringResource(R.string.home_stats_total_messages),
+            value = statNumberText(state.totalMessages, state.isLoading),
+            valueColor = MaterialTheme.textColors.primary,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
-// 数字位文案：加载中显示占位（不闪假 0），否则走共享 k/m 缩写
+@Composable
+private fun MessageMetricColumn(
+    label: String,
+    value: String,
+    valueColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(splitInnerGap),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.textColors.secondary,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = valueColor,
+        )
+    }
+}
+
 @Composable
 private fun statNumberText(value: Long, isLoading: Boolean): String =
     if (isLoading) stringResource(R.string.home_stats_placeholder) else value.compactNumber()
@@ -187,13 +195,5 @@ private fun HomeStatsPanelPreview() {
             ),
             modifier = Modifier.padding(16.dp),
         )
-    }
-}
-
-@Preview(showBackground = true, widthDp = 400)
-@Composable
-private fun HomeStatsPanelLoadingPreview() {
-    MineChatTheme {
-        HomeStatsPanel(state = HomeUiState(), modifier = Modifier.padding(16.dp))
     }
 }

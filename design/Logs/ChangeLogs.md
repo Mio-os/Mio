@@ -1,3 +1,19 @@
+## 2026-11-19 · Home 悬浮全条底栏、桌宠爪印与创作库瀑布流改版
+- **桌宠图标**（`core/designsystem/.../Ic_Home_Pets.kt`）：改用 4 枚独立圆趾 + 掌垫的中心线均匀描边（`1.85~1.9f`），消除原内缩裁切导致的小尺寸黑点问题。
+- **Home 用量看板与悬浮底栏**（`feature/home/`）：
+  - `HomeDashboard.kt`、`HomeStatsPanel.kt`：保留四项真实用量统计并改为视觉居中排版（居中 Token 渐变主卡 + 双栏分割消息卡）。
+  - `HomeBottomBar.kt`、`HomeDimens.kt`、`HomeScreen.kt`：改为悬浮全条圆角底栏（`60dp` 高 + `14dp` 底距）；中央回聊天按钮去掉「聊天」文字短签与默认涟漪，改为 `46dp` 主色纯图标圆钮带按压微缩回弹。
+- **创作库改版**（`core/designsystem/.../EditorFields.kt`、`feature/creation/`）：
+  - `EditorTextField` 新增可选 `colors` 参数；`SketchComposer.kt` 改为无边框一体化输入卡（顶部来源胶囊 + 无外框多行输入 + 底栏生成按钮）。
+  - `CreationLibraryScreen.kt` 去掉左上角「创作库」小字直接从「今天想画什么？」起笔，下方改用 `LazyVerticalStaggeredGrid` 两列瀑布流；`RecentCreationItem.kt` 取消 `2f` 扁条裁切，改按 `MediaImageEntry.size` 还原画幅并叠加来源角标与底部渐变提示词。
+- **验证与台账**：`:core:designsystem:compileDebugKotlin`、`:feature:home:compileDebugKotlin`、`:feature:creation:compileDebugKotlin`、`:feature:creation:testDebugUnitTest`、`:app:compileDebugKotlin`、`lineGate`、`agentBoundaryGate` 全绿；同步 `FILETREE.md` 与 `design/docs/提供商页面.md`。未打包或操作真机 UI，交由用户验收。
+
+## 2026-11-19 · Home / 桌宠图标 / 创作库美化三案交互原型
+- 严格对照源码真实字段（`HomeUiState` 四项用量、`PetsScreen` 空白占位与 `Ic_Home_Pets` 图标、`HomeBottomBar` 回聊天按钮、`CreationLibraryUiState` 提示词+通用模型/图片配置调用+`MediaImageEntry` 原生 `size`/`time`/`creation`），在 `design/demo/` 更新两份离线可交互 HTML 对比稿：
+  - `design/demo/Home与桌宠美化三案对比.html`（悬浮岛+独立回聊天FAB / 纯图标居中方圆垫 / 居中排版+悬浮栏三案，以及 `Ic_Home_Pets` 内描边挤成四个小点的问题解剖与三款重绘线稿）
+  - `design/demo/创作库美化三案对比.html`（无框一体化画布+原比例瀑布流 / 作品主视角+底部悬浮调用条 / 4:5 图文画册三案，含 `ImageSourceSheet` 分组选源弹窗模拟）
+- 本次未改动任何 Kotlin/Android 应用源码、构建或台账结构。
+
 ## 2026-11-19 · OpenAI Images 官方端点实测
 
 - 开发机通过 MineChat 高级生图适配器调用官方 `/v1/images/generations`，模型 `gpt-image-1-mini`。单次生成请求 HTTP 200，18.39 秒完成保存及解码，结果为 1024 × 1024 PNG，共 1,600,494 字节。此次覆盖开发机适配器至图片文件链路，真机创作库仍由用户验收。

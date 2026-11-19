@@ -1,30 +1,34 @@
 package com.mine.minechat.feature.home.component
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
@@ -34,13 +38,17 @@ import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.feature.home.HomeTab
 import com.mine.minechat.feature.home.R
+import com.mine.minechat.feature.home.homeBottomBarBottomGap
 import com.mine.minechat.feature.home.homeBottomBarHeight
 
-private val slotIconSize = 26.dp
-private val chatPillWidth = 68.dp
-private val chatPillHeight = 34.dp
-private val chatIconSize = 18.dp
-private val chatLabelGap = 3.dp
+private val barHorizontalMargin = 16.dp
+private val barInnerPadding = 8.dp
+private val barElevation = 6.dp
+private val slotIconSize = 23.dp
+private val chatOrbSize = 46.dp
+private val chatOrbIconSize = 22.dp
+private const val pressScaleOrb = 0.86f
+private const val pressScaleTab = 0.88f
 
 @Composable
 internal fun HomeBottomBar(
@@ -53,70 +61,91 @@ internal fun HomeBottomBar(
     modifier: Modifier = Modifier,
 ) {
     val barStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.BottomBar, null)
-    Row(
+    val floatingStyle = barStyle.copy(elevation = maxOf(barStyle.elevation, barElevation))
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .pointerInput(Unit) {}
-            .surface(barStyle.copy(stroke = null), RectangleShape)
-            .drawBehind {
-                barStyle.stroke?.let { drawRect(it.color, size = Size(size.width, it.width.toPx().coerceAtLeast(1f))) }
-            }
             .navigationBarsPadding()
-            .height(homeBottomBarHeight),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(start = barHorizontalMargin, end = barHorizontalMargin, bottom = homeBottomBarBottomGap),
     ) {
-        tabSlot(selectedTab == HomeTab.Home, onHomeClick, AppIcons.Home_Tab, stringResource(R.string.home_tab_home))
-        tabSlot(selectedTab == HomeTab.Pets, onPetsClick, AppIcons.Home_Pets, stringResource(R.string.home_tab_pets))
-        ChatPill(onClick = onPlusClick, modifier = Modifier.weight(1f))
-        tabSlot(selectedTab == HomeTab.Creation, onCreationClick, AppIcons.Home_Generation, "创作库")
-        tabSlot(selectedTab == HomeTab.Settings, onSettingsClick, AppIcons.Settings_Preference, stringResource(R.string.home_tab_settings))
-    }
-}
-
-@Composable
-private fun ChatPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier, contentAlignment = Alignment.Center) {
-        Surface(
-            onClick = onClick,
-            modifier = Modifier.width(chatPillWidth),
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(homeBottomBarHeight)
+                .pointerInput(Unit) {}
+                .surface(floatingStyle, CircleShape)
+                .padding(horizontal = barInnerPadding),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.height(chatPillHeight),
-                horizontalArrangement = Arrangement.spacedBy(chatLabelGap, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(AppIcons.Chat_Text, contentDescription = null, modifier = Modifier.size(chatIconSize))
-                Text(stringResource(R.string.home_chat_label), style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-            }
+            TabSlot(selectedTab == HomeTab.Home, onHomeClick, AppIcons.Home_Tab, stringResource(R.string.home_tab_home))
+            TabSlot(selectedTab == HomeTab.Pets, onPetsClick, AppIcons.Home_Pets, stringResource(R.string.home_tab_pets))
+            ChatOrb(onClick = onPlusClick, contentDescription = stringResource(R.string.home_chat_label))
+            TabSlot(selectedTab == HomeTab.Creation, onCreationClick, AppIcons.Home_Generation, stringResource(R.string.home_tab_creation))
+            TabSlot(selectedTab == HomeTab.Settings, onSettingsClick, AppIcons.Settings_Preference, stringResource(R.string.home_tab_settings))
         }
     }
 }
 
-// 左右页签槽：选中 primary、未选中 onSurfaceVariant
 @Composable
-private fun RowScope.tabSlot(
+private fun RowScope.ChatOrb(
+    onClick: () -> Unit,
+    contentDescription: String,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressScaleOrb else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "chatOrbScale",
+    )
+    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier
+                .size(chatOrbSize)
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary)
+                .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = AppIcons.Chat_Text,
+                contentDescription = contentDescription,
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(chatOrbIconSize),
+            )
+        }
+    }
+}
+
+@Composable
+private fun RowScope.TabSlot(
     selected: Boolean,
     onClick: () -> Unit,
     icon: ImageVector,
     contentDescription: String,
 ) {
-    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-        IconButton(onClick = onClick) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                modifier = Modifier.size(slotIconSize),
-            )
-        }
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressScaleTab else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "tabScale",
+    )
+    Box(
+        modifier = Modifier
+            .weight(1f)
+            .height(chatOrbSize)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clickable(interactionSource = interaction, indication = null, role = Role.Tab, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(slotIconSize),
+        )
     }
 }
 

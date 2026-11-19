@@ -71,7 +71,7 @@ internal fun HomeFamilyContent(
     settingsSlot: @Composable (bottomOverlayInset: Dp) -> Unit,
 ) {
     // 悬浮底栏总高：作为页签内容的滚动末端内衬量
-    val bottomOverlayInset = homeBottomBarHeight +
+    val bottomOverlayInset = homeBottomBarTotalInset +
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedContent(
@@ -81,7 +81,7 @@ internal fun HomeFamilyContent(
             label = "homeTab",
         ) { tab ->
             when (tab) {
-                HomeTab.Home -> HomeDashboard(state = uiState)
+                HomeTab.Home -> HomeDashboard(state = uiState, bottomInset = bottomOverlayInset)
                 HomeTab.Pets -> petsSlot()
                 HomeTab.Creation -> creationSlot(bottomOverlayInset)
                 HomeTab.Settings -> settingsSlot(bottomOverlayInset)

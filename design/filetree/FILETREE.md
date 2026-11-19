@@ -580,13 +580,13 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── build.gradle.kts · Android 创作模块装配。
 │   │   ├── src/main/AndroidManifest.xml · 模块清单。
 │   │   ├── src/main/java/com/mine/minechat/feature/creation/
-│   │   │   ├── CreationLibraryScreen.kt · 速写首页、分组弹层与最近作品网格。
+│   │   │   ├── CreationLibraryScreen.kt · 「今天想画什么」提示、分组弹层与真实比例两列瀑布流作品。
 │   │   │   ├── CreationLibraryViewModel.kt · Home 条目内的草稿、来源选择与作品发布。
-│   │   │   ├── CreationLibraryUiState.kt · 来源类型与 ID、加载及失效状态、提交条件。
+│   │   │   ├── CreationLibraryUiState.kt · 来源类型与 ID、加载及失效状态、提交条件与来源名解析。
 │   │   │   └── component/
-│   │   │       ├── SketchComposer.kt · 画面描述、来源入口、生成按钮和结果反馈。
+│   │   │       ├── SketchComposer.kt · 来源胶囊、无边框一体化描述框、生成按钮与结果反馈。
 │   │   │       ├── ImageSourceSheet.kt · 通用模型与图片私有配置的单层分组选择。
-│   │   │       └── RecentCreationItem.kt · 作品缩略图、短标题及详情入口。
+│   │   │       └── RecentCreationItem.kt · 作品按尺寸还原画幅的缩略图卡、角标与渐变提示词叠层。
 │   │   ├── src/main/res/values/strings.xml · 速写、选源与作品文案。
 │   │   └── src/test/java/com/mine/minechat/feature/creation/CreationLibraryViewModelTest.kt · 草稿恢复、来源隔离、重复提交、发布与手动重试。
 │   ├── provider/                   · 提供商
@@ -1101,11 +1101,11 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── HomeViewModel.kt · 主页 VM（注入 UsageStatsRepository，init 一次性 viewModelScope.launch 拉快照后 _uiState.update——刻意不取 Room Flow：流式期每 chunk 更新行会触发全表 SUM 反复重算；VM 随 nav entry 重建即重拉；已知边界：停主页期间后台流式不实时刷新）
 │           │   ├── HomeTab.kt      · 主页、桌宠、创作库、设置的页签及转场顺序。
 │           │   ├── HomeScreen.kt   · 内容区切换页签，共用悬浮底栏；app 注入桌宠、创作库及设置。非主页按返回先回主页。
-│           │   ├── HomeDimens.kt    · 底栏内容高 64dp，不含系统导航条；页签用此值计算末端内衬。
+│           │   ├── HomeDimens.kt    · 悬浮底栏高 60dp 与底边距 14dp，合计 74dp；页签用此值计算末端内衬。
 │           │   ├── component/       · 主页私有子组件（§1 两次法则：暂无第二消费方，不上提 designsystem）
-│           │   │   ├── HomeDashboard.kt · ★ 主页页签内容：品牌标题 MineChat（headlineMedium + Bold，跟主题字体）+ HomeStatsPanel；吃 statusBarsPadding()（底栏在容器末位、与状态栏无关）；只画主页单页签，零底栏/零转场感知
-│           │   │   ├── HomeStatsPanel.kt · ★ 主页统计面板（单文件）：HomeStatsPanel（根 Row：大气泡+两小气泡）+ HomeTokenHero（今日用量 displaySmall + tokens + 累计行）+ HomeStatChip（小气泡×2，图标 AppIcons.Chat_Send）+ statNumberText（占位 -- / CompactNumber）；同色系：surfaceContainerHigh 素底、标签/单位 textColors.secondary、数字 textColors.link；尺寸私有常量
-│           │   │   └── HomeBottomBar.kt · 平直底栏的四个页签与居中的「聊天」短签胶囊。
+│           │   │   ├── HomeDashboard.kt · 主页页签内容：顶部品牌标题 MineChat 与视觉居中放置的 HomeStatsPanel。
+│           │   │   ├── HomeStatsPanel.kt · 主页居中用量看板：居中 Token 渐变主卡与双栏分割消息卡。
+│           │   │   └── HomeBottomBar.kt · 圆角悬浮全条底栏，含四页签与中央纯图标回聊天主色圆钮（按压缩放反馈）。
 │           │   ├── navigation/HomeRoute.kt · HomeRoute（data object，主页路由；进出场 = nav3 一等路由页 SinglePane，⚠ 不可再当覆盖层渲染——同路由双用即「Key HomeRoute was used multiple times」崩溃；缩放/淡入由 app 壳 HomeZoomPane 按本页在场度演：自胶囊锚点 0.72 长出 + 快速淡入、离场镜像回放，锚点由 chat 胶囊经 LocalHomeZoomAnchor 上报）
 │           │   └── di/HomeModule.kt · homeModule：viewModelOf(HomeViewModel)（VM 的仓库构造参数由 Koin 自动解析，仓库注册在 RepositoryModule）
 │           └── res/values/strings.xml · 主页文案（home_tab_*：主页/新建/设置 + home_title「MineChat」品牌标题（translatable=false）+ home_stats_*：今日用量/tokens/累计/今日消息/累计消息/占位）
@@ -2704,7 +2704,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │           ├── Ic_Datamanage_Export.kt · 数据管理·导出（箭头离开托盘；源 design/SVG/daochu.svg，Material Symbols 960 → 24 画布；导入和导出页「导出备份」）
 │           │           ├── Ic_Datamanage_Import.kt · 数据管理·导入（箭头进入托盘；源 design/SVG/daoru.svg，Material Symbols 960 → 24 画布；导入和导出页「导入恢复」）
 │           │           ├── Ic_Home_Generation.kt · 底部导航创作库入口的叠片播放图标。
-│           │           ├── Ic_Home_Pets.kt · 桌宠空心爪印，以原轮廓裁去描边外侧，保留 2 单位内描边。
+│           │           ├── Ic_Home_Pets.kt · 桌宠空心爪印，4 枚独立圆趾与掌垫中心线均匀描边（24×24）。
 │           │           ├── Ic_Home_Tab.kt    · 主页·底部导航（房子线稿：尖顶屋顶 + 两侧墙体 + 中间门下凹；⚠ 渲染为空心环非实心块——两条子路径绕向相反（鞋带和 +456/−198），NonZero 填充把内轮廓减掉 ⇒ 墙/顶带均匀 2 单位厚，与右槽设置齿轮 strokeLineWidth=2f 同一档线稿；第三条子路径是 Symbols 惯有零长光学中心标记，照抄不删，同 Ic_Chat_Text）
 │           │           ├── Ic_More_Vertical.kt    · 更多（竖三点）
 │           │           ├── Ic_Clean.kt            · 通用·清理（扫帚，EvenOdd 单路径；网络请求页「清空」与系统日志页「清理」两处消费，调用点均 tint primary + Modifier.size(Dimens.iconMedium)）

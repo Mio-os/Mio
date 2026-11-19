@@ -1,0 +1,670 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MineChat · 创作库美化三案对比（严格基于 CreationLibrary 源码）</title>
+<style>
+  * { box-sizing: border-box; }
+  :root {
+    --bg: #f3f5fa;
+    --card: #ffffff;
+    --ink: #191c20;
+    --sub: #565e71;
+    --line: #dce1ec;
+    --primary: #1f6feb;
+    --on-primary: #ffffff;
+    --primary-c: #d9e2ff;
+    --on-primary-c: #001a41;
+    --surface: #f8f9ff;
+    --surf-low: #f3f4f9;
+    --surf-mid: #eceef4;
+    --surf-high: #e6e8ef;
+    --bar-bg: rgba(255, 255, 255, 0.9);
+    --badge-bg: #e7efff;
+    --err: #ba1a1a;
+    --shadow: 0 12px 32px rgba(20, 32, 60, 0.08);
+    --phone-border: #cfd6e4;
+  }
+  body.dark {
+    --bg: #0c0e13;
+    --card: #151821;
+    --ink: #e2e2e9;
+    --sub: #a0a8ba;
+    --line: #282e3d;
+    --primary: #adc6ff;
+    --on-primary: #002e69;
+    --primary-c: #004494;
+    --on-primary-c: #d9e2ff;
+    --surface: #111318;
+    --surf-low: #171a20;
+    --surf-mid: #1d2026;
+    --surf-high: #262932;
+    --bar-bg: rgba(23, 26, 32, 0.92);
+    --badge-bg: #1c2c4d;
+    --err: #ffb4ab;
+    --shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+    --phone-border: #2c3344;
+  }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    transition: background .2s ease, color .2s ease;
+  }
+  button, textarea, input { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; background: none; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .shell { max-width: 1380px; margin: 0 auto; padding: 26px clamp(14px, 3vw, 44px) 56px; }
+  .mast {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    padding-bottom: 14px; border-bottom: 1px solid var(--line);
+  }
+  .brand { font-size: 20px; font-weight: 800; letter-spacing: -.03em; }
+  .brand span { color: var(--primary); }
+  .tag-mono { font: 600 11px/1 ui-monospace, Consolas, monospace; letter-spacing: .1em; color: var(--sub); }
+
+  .hero {
+    display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(260px, .85fr);
+    gap: 24px; align-items: end; padding: 26px 0 20px;
+  }
+  .kicker { font: 700 11px/1.4 ui-monospace, monospace; letter-spacing: .12em; color: var(--primary); margin: 0 0 8px; }
+  h1 { font-size: clamp(26px, 3.4vw, 40px); line-height: 1.18; letter-spacing: -.04em; margin: 0; }
+  .intro { color: var(--sub); margin: 0; font-size: 13px; }
+
+  .toolbar {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+    margin-bottom: 18px;
+  }
+  .toolbar-hint { color: var(--sub); font-size: 13px; }
+  .seg {
+    display: inline-flex; padding: 3px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--card); gap: 2px;
+  }
+  .seg button { padding: 5px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--sub); }
+  .seg button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
+
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+  .plan-card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 24px;
+    padding: 18px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 12px;
+  }
+  .plan-card.rec { border-color: var(--primary); }
+  .plan-head { display: flex; justify-content: space-between; align-items: center; }
+  .plan-num { font: 700 11px/1 ui-monospace, monospace; color: var(--sub); letter-spacing: .08em; }
+  .plan-badge {
+    font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
+    background: var(--surf-high); color: var(--sub);
+  }
+  .plan-card.rec .plan-badge { background: var(--badge-bg); color: var(--primary); }
+  .plan-title { margin: 0; font-size: 18px; letter-spacing: -.02em; }
+  .plan-sub { margin: -6px 0 0; font-size: 12.5px; color: var(--sub); }
+
+  /* 手机模拟框 */
+  .phone {
+    position: relative; width: 100%; height: 615px; border-radius: 34px;
+    border: 6px solid var(--phone-border); background: var(--surf-low);
+    overflow: hidden; display: flex; flex-direction: column;
+  }
+  .statusbar {
+    height: 28px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; font-weight: 700; color: var(--sub); flex-shrink: 0;
+  }
+  .screen {
+    flex: 1; overflow-y: auto; padding: 8px 14px 86px; scrollbar-width: none; position: relative;
+  }
+  .screen::-webkit-scrollbar { display: none; }
+
+  .head-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; margin-bottom: 12px; }
+  .head-eyebrow { font-size: 11.5px; font-weight: 600; color: var(--sub); }
+  .head-title { margin: 2px 0 0; font-size: 23px; font-weight: 800; letter-spacing: -.03em; line-height: 1.15; }
+
+  /* 一体化无框感输入卡（砍掉“大灰卡套带线框输入框”的双层嵌套） */
+  .composer {
+    background: var(--card); border: 1px solid var(--line); border-radius: 22px;
+    padding: 13px 14px; display: flex; flex-direction: column; gap: 10px;
+    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04);
+  }
+  .composer-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .source-pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px;
+    border-radius: 999px; background: var(--surf-mid); border: 1px solid var(--line);
+    font-size: 12px; font-weight: 600; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .source-pill.unset { color: var(--primary); background: var(--badge-bg); border-color: transparent; }
+  .source-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--primary); flex-shrink: 0; }
+
+  .prompt-input {
+    width: 100%; border: 0; background: transparent; resize: none; outline: none;
+    font-size: 14px; line-height: 1.55; min-height: 62px; padding: 2px 0;
+  }
+  .prompt-input::placeholder { color: var(--sub); opacity: .72; }
+
+  .composer-foot {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding-top: 8px; border-top: 1px solid var(--line);
+  }
+  .hint-txt { font-size: 11px; color: var(--sub); }
+  .gen-btn {
+    padding: 8px 16px; border-radius: 999px; background: var(--primary); color: var(--on-primary);
+    font-size: 12.5px; font-weight: 700; white-space: nowrap;
+    box-shadow: 0 4px 12px rgba(31, 111, 235, 0.25);
+    transition: transform .15s ease;
+  }
+  .gen-btn:active { transform: scale(.94); }
+
+  .sec-row { display: flex; justify-content: space-between; align-items: baseline; margin: 16px 0 10px; }
+  .sec-row h4 { margin: 0; font-size: 14px; font-weight: 700; }
+  .sec-row span { font-size: 11.5px; color: var(--sub); }
+
+  /* 方案 A：利用 MediaImageEntry.size 真实宽高做的 2 列瀑布流（告别 2f 扁条！） */
+  .masonry { column-count: 2; column-gap: 10px; }
+  .m-item {
+    break-inside: avoid; margin-bottom: 10px; border-radius: 16px; overflow: hidden;
+    position: relative; background: var(--card); border: 1px solid var(--line); cursor: pointer;
+    transition: transform .15s ease;
+  }
+  .m-item:active { transform: scale(.97); }
+  .m-item svg { display: block; width: 100%; height: auto; }
+  .m-badge {
+    position: absolute; top: 7px; left: 7px; padding: 2px 7px; border-radius: 999px;
+    background: rgba(12, 16, 26, .58); backdrop-filter: blur(6px);
+    color: #fff; font-size: 10px; font-weight: 600; max-width: 82%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .m-scrim {
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 22px 9px 8px;
+    background: linear-gradient(to top, rgba(10, 14, 24, .82) 0%, rgba(10, 14, 24, 0) 100%);
+    color: #fff;
+  }
+  .m-scrim p {
+    margin: 0; font-size: 11px; line-height: 1.35; font-weight: 600;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+
+  /* 方案 B：作品画廊优先 + 底栏上方悬浮调用栏 */
+  .float-bar-b {
+    position: absolute; left: 10px; right: 10px; bottom: 68px; z-index: 15;
+    background: var(--bar-bg); backdrop-filter: blur(16px);
+    border: 1px solid var(--line); border-radius: 22px; padding: 10px 12px;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, .14);
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .float-b-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .float-b-row { display: flex; align-items: center; gap: 8px; }
+  .float-b-row input {
+    flex: 1; border: 0; background: transparent; outline: none; font-size: 13px; padding: 4px 0;
+  }
+
+  /* 方案 C：规整 1:1 / 4:5 图文卡（图下配双行元信息：Prompt + 来源名称 · 时间） */
+  .card-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .c-item {
+    background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
+    cursor: pointer; display: flex; flex-direction: column;
+  }
+  .c-item svg { display: block; width: 100%; aspect-ratio: 4/5; }
+  .c-meta { padding: 8px 9px 9px; }
+  .c-meta strong {
+    display: block; font-size: 12px; line-height: 1.35;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .c-meta span {
+    display: block; font-size: 10.5px; color: var(--sub); margin-top: 2px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  /* 空态卡片 */
+  .empty-card {
+    border: 1px dashed var(--line); border-radius: 18px; padding: 26px 16px; text-align: center;
+    background: var(--card);
+  }
+  .empty-card strong { display: block; font-size: 14px; margin-bottom: 4px; }
+  .empty-card span { font-size: 12px; color: var(--sub); }
+
+  /* 底部 HomeBottomBar 示意 */
+  .mini-dock {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 56px;
+    background: var(--bar-bg); backdrop-filter: blur(14px);
+    border-top: 1px solid var(--line);
+    display: grid; grid-template-columns: repeat(5, 1fr); align-items: center;
+    text-align: center; font-size: 10.5px; font-weight: 600; color: var(--sub);
+  }
+  .mini-dock b { color: var(--primary); }
+
+  .pros-cons { font-size: 12.5px; color: var(--sub); border-top: 1px solid var(--line); padding-top: 10px; margin-top: auto; }
+  .pros-cons b { color: var(--ink); }
+
+  /* 弹窗（模拟 ImageSourceSheet 分组选源 & 作品预览） */
+  dialog {
+    border: 1px solid var(--line); border-radius: 24px; width: min(410px, calc(100% - 28px));
+    background: var(--card); color: var(--ink); padding: 18px; box-shadow: var(--shadow);
+  }
+  dialog::backdrop { background: rgba(10, 14, 24, .6); backdrop-filter: blur(4px); }
+  .dlg-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .dlg-close { width: 30px; height: 30px; border-radius: 50%; background: var(--surf-high); font-weight: 700; }
+  .grp-lbl { font-size: 12px; font-weight: 700; color: var(--primary); margin: 12px 0 6px; }
+  .opt-row {
+    width: 100%; display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 12px; border-radius: 14px; background: var(--surf-low); margin-bottom: 6px; text-align: left;
+  }
+  .opt-row.sel { background: var(--primary-c); color: var(--on-primary-c); font-weight: 700; }
+
+  /* 底部诊断对照 */
+  .anatomy {
+    margin-top: 28px; background: var(--card); border: 1px solid var(--line); border-radius: 24px;
+    padding: 22px; box-shadow: var(--shadow);
+  }
+  .anatomy h2 { margin: 0 0 6px; font-size: 18px; }
+  .anatomy > p { margin: 0 0 16px; color: var(--sub); font-size: 13px; }
+  .ba { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .ba-box { border: 1px solid var(--line); border-radius: 18px; padding: 16px; background: var(--surf-low); }
+  .ba-box.good { border-color: var(--primary); background: var(--surface); }
+
+  @media (max-width: 1080px) {
+    .grid { grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); }
+    .hero, .ba { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<!-- 示例插画（仅代表用户通过通用模型/图片配置生成的多比例历史作品） -->
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="art-1" viewBox="0 0 300 400">
+      <rect width="300" height="400" fill="#182242"/>
+      <circle cx="215" cy="95" r="46" fill="#ff7aa8" opacity=".88"/>
+      <rect x="34" y="130" width="68" height="270" rx="6" fill="#22305c"/>
+      <rect x="116" y="88" width="90" height="312" rx="6" fill="#2b3a6e"/>
+      <rect x="218" y="160" width="54" height="240" rx="6" fill="#1d294d"/>
+      <rect x="132" y="122" width="22" height="58" rx="4" fill="#5ce1ff"/>
+    </symbol>
+    <symbol id="art-2" viewBox="0 0 300 300">
+      <rect width="300" height="300" fill="#f7b28b"/>
+      <circle cx="195" cy="112" r="38" fill="#fff3d1"/>
+      <path d="M0 190 Q75 162 150 186 T300 174 V300 H0 Z" fill="#2e6171"/>
+      <path d="M0 222 Q90 202 180 225 T300 214 V300 H0 Z" fill="#1e4454"/>
+    </symbol>
+    <symbol id="art-3" viewBox="0 0 320 240">
+      <rect width="320" height="240" fill="#233240"/>
+      <circle cx="105" cy="74" r="32" fill="#f5e6c4"/>
+      <path d="M0 185 L85 112 L165 156 L235 98 L320 165 V240 H0 Z" fill="#3b5a63"/>
+      <path d="M0 205 L95 160 L195 190 L320 148 V240 H0 Z" fill="#1c2f36"/>
+    </symbol>
+    <symbol id="art-4" viewBox="0 0 300 400">
+      <rect width="300" height="400" fill="#e8c8b0"/>
+      <path d="M40 400 V155 A110 110 0 0 1 260 155 V400 Z" fill="#bf7456"/>
+      <path d="M78 400 V165 A72 72 0 0 1 222 165 V400 Z" fill="#f6dfc2"/>
+      <path d="M115 400 V190 A35 35 0 0 1 185 190 V400 Z" fill="#593a32"/>
+    </symbol>
+  </defs>
+</svg>
+
+<main class="shell">
+  <div class="mast">
+    <span class="brand">MineChat<span>.</span></span>
+    <span class="tag-mono">CREATION LIBRARY · 源码能力对齐优化</span>
+  </div>
+
+  <header class="hero">
+    <div>
+      <p class="kicker">严格基于 CreationLibraryUiState 与 MediaImageEntry</p>
+      <h1>只用现有真实能力，把创作库改顺眼、改好用</h1>
+    </div>
+    <p class="intro">
+      严格保留创作库「输入画面描述 → 选择通用模型 / 图片配置 → 调用提供商生成 → 查看历史作品」的全部真实链路，不加虚构控件；重点解决 <code>SketchComposer</code> 的框套框表单感、以及 <code>RecentCreationItem</code> 强制 <code>thumbnailAspect = 2f</code> 裁成扁条的问题。
+    </p>
+  </header>
+
+  <div class="toolbar">
+    <span class="toolbar-hint" id="hint">可交互：点选生成来源（通用模型 / 图片配置）、输入描述点「生成图片」、切换空作品库对比。</span>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <div class="seg" role="group">
+        <button type="button" data-empty="0" aria-pressed="true">有历史作品</button>
+        <button type="button" data-empty="1" aria-pressed="false">暂无作品</button>
+      </div>
+      <div class="seg" role="group">
+        <button type="button" data-theme="light" aria-pressed="true">浅色</button>
+        <button type="button" data-theme="dark" aria-pressed="false">深色</button>
+      </div>
+    </div>
+  </div>
+
+  <section class="grid">
+    <!-- ==================== 方案 A ==================== -->
+    <article class="plan-card rec" data-plan="a">
+      <div class="plan-head">
+        <span class="plan-num">OPTION A · 推荐</span>
+        <span class="plan-badge">一体化画布 + 原比例瀑布流</span>
+      </div>
+      <h2 class="plan-title">无边框一体化输入卡 + 真实比例瀑布流</h2>
+      <p class="plan-sub">去掉框套框 · 顶部来源胶囊一眼可见 · 用 MediaImageEntry.size 还原真实画幅</p>
+
+      <div class="phone">
+        <div class="statusbar"><span>19:42</span><span>5G · 92%</span></div>
+        <div class="screen">
+          <div class="head-row">
+            <div>
+              <div class="head-eyebrow">创作库</div>
+              <h3 class="head-title">今天想画什么？</h3>
+            </div>
+          </div>
+
+          <div class="composer">
+            <div class="composer-head">
+              <button type="button" class="source-pill" data-pick-source>
+                <i class="source-dot"></i>
+                <span data-source-label>图片配置 · OpenAI gpt-image-1</span>
+                <span>›</span>
+              </button>
+            </div>
+            <textarea class="prompt-input" placeholder="例如：傍晚的海岸，最后一束光落在潮线上。"></textarea>
+            <div class="composer-foot">
+              <span class="hint-txt" data-feedback>调用已选提供商直接出图</span>
+              <button type="button" class="gen-btn" data-gen>生成图片</button>
+            </div>
+          </div>
+
+          <div class="sec-row">
+            <h4>最近作品</h4>
+            <span data-count>4 件</span>
+          </div>
+          <div class="gallery-host" data-layout="masonry"></div>
+        </div>
+
+        <div class="mini-dock">
+          <span>主页</span><span>桌宠</span><span>聊天</span><b>创作库</b><span>设置</span>
+        </div>
+      </div>
+
+      <div class="pros-cons">
+        <b>改了什么（不加一句假功能）：</b>① 把 <code>SketchComposer</code> 外层卡里的带框 <code>EditorTextField</code> 换成一体化纯净画布，把来源选择从灰字 <code>TextButton</code> 升成高辨识度胶囊；② <code>RecentCreationItem</code> 直接读 <code>entry.size</code>（已有字段！）做瀑布流，彻底删掉 <code>thumbnailAspect = 2f</code> 裁切，图片内叠层显示来源名称与提示词。
+      </div>
+    </article>
+
+    <!-- ==================== 方案 B ==================== -->
+    <article class="plan-card" data-plan="b">
+      <div class="plan-head">
+        <span class="plan-num">OPTION B · 作品主视角</span>
+        <span class="plan-badge">底部悬浮调用条</span>
+      </div>
+      <h2 class="plan-title">画廊占首屏主体 · 底部悬浮输入调用条</h2>
+      <p class="plan-sub">作品列表不被大输入框顶下去 · 随时在底栏上方输入并调用提供商</p>
+
+      <div class="phone">
+        <div class="statusbar"><span>19:42</span><span>5G · 92%</span></div>
+        <div class="screen" style="padding-bottom:175px">
+          <div class="head-row">
+            <div>
+              <div class="head-eyebrow">创作库</div>
+              <h3 class="head-title">最近作品</h3>
+            </div>
+            <span style="font-size:12px;color:var(--sub)" data-count>4 件</span>
+          </div>
+          <div class="gallery-host" data-layout="masonry"></div>
+        </div>
+
+        <div class="float-bar-b">
+          <div class="float-b-top">
+            <button type="button" class="source-pill" data-pick-source style="padding:4px 10px;font-size:11.5px">
+              <i class="source-dot"></i>
+              <span data-source-label>通用模型 · Gemini Image</span>
+              <span>›</span>
+            </button>
+            <span class="hint-txt" data-feedback></span>
+          </div>
+          <div class="float-b-row">
+            <input type="text" class="prompt-input" style="min-height:auto" placeholder="输入画面描述，调用提供商生成…">
+            <button type="button" class="gen-btn" data-gen style="padding:7px 14px">生成</button>
+          </div>
+        </div>
+
+        <div class="mini-dock">
+          <span>主页</span><span>桌宠</span><span>聊天</span><b>创作库</b><span>设置</span>
+        </div>
+      </div>
+
+      <div class="pros-cons">
+        <b>改观要点：</b>进页面第一眼就是自己生成过的图库（与 <code>bottomOverlayInset</code> 天然衔接），调用提供商的输入条收在拇指区上方，不用每次先划过半个屏幕的大框才能看历史作品。
+      </div>
+    </article>
+
+    <!-- ==================== 方案 C ==================== -->
+    <article class="plan-card" data-plan="c">
+      <div class="plan-head">
+        <span class="plan-num">OPTION C · 规整画册</span>
+        <span class="plan-badge">干净卡片 + 4:5 作品卡</span>
+      </div>
+      <h2 class="plan-title">对称顶部卡片 + 4:5 图文分栏画册</h2>
+      <p class="plan-sub">保留完整图下文字区（不压图），把 2:1 扁条改成 4:5 画册卡并补来源/时间</p>
+
+      <div class="phone">
+        <div class="statusbar"><span>19:42</span><span>5G · 92%</span></div>
+        <div class="screen">
+          <div class="head-row">
+            <div>
+              <div class="head-eyebrow">创作库</div>
+              <h3 class="head-title">今天想画什么？</h3>
+            </div>
+            <button type="button" class="source-pill" data-pick-source style="font-size:11px;padding:5px 9px">
+              <i class="source-dot"></i>
+              <span data-source-label>图片配置 · 千问生图</span>
+              <span>›</span>
+            </button>
+          </div>
+
+          <div class="composer" style="padding:11px 13px">
+            <textarea class="prompt-input" style="min-height:54px" placeholder="例如：傍晚的海岸，最后一束光落在潮线上。"></textarea>
+            <div class="composer-foot">
+              <span class="hint-txt" data-feedback>已保存的提供商配置将直接执行</span>
+              <button type="button" class="gen-btn" data-gen>生成图片</button>
+            </div>
+          </div>
+
+          <div class="sec-row">
+            <h4>最近作品</h4>
+            <span data-count>4 件</span>
+          </div>
+          <div class="gallery-host" data-layout="album"></div>
+        </div>
+
+        <div class="mini-dock">
+          <span>主页</span><span>桌宠</span><span>聊天</span><b>创作库</b><span>设置</span>
+        </div>
+      </div>
+
+      <div class="pros-cons">
+        <b>改观要点：</b>把「来源选择胶囊」放到右上角标题对齐，输入区更加利落；作品网格用统一 <code>4:5</code> 圆角卡片承接，下方展示 <b>1 行提示词 + 1 行来源名称与时间</b>（全部取自 <code>MediaImageEntry</code> 现有字段）。
+      </div>
+    </article>
+  </section>
+
+  <!-- ==================== 诊断对比区 ==================== -->
+  <section class="anatomy">
+    <h2>🔍 对照源码：现有创作库「为什么丑」的三处硬伤</h2>
+    <p>问题不在业务缺功能，而在 <code>SketchComposer.kt</code>（框套框）与 <code>RecentCreationItem.kt</code>（<code>thumbnailAspect = 2f</code>）的视觉呈现方式：</p>
+    <div class="ba">
+      <div class="ba-box">
+        <strong style="color:#d94848;display:block;margin-bottom:10px">❌ 现状源码：框套框表单 + 2:1 扁条裁切</strong>
+        <div style="border-radius:18px;background:var(--surf-high);padding:12px;margin-bottom:12px">
+          <div style="border:1px solid var(--sub);border-radius:10px;padding:8px 10px;font-size:12px;color:var(--sub)">画面描述（外层大灰卡又套了一层边框输入框）</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">
+            <span style="font-size:12px;color:var(--primary)">选择生成来源 ›</span>
+            <span style="padding:5px 12px;border-radius:999px;background:var(--primary);color:var(--on-primary);font-size:12px">生成图片</span>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <div>
+            <div style="aspect-ratio:2/1;overflow:hidden;border-radius:10px;background:var(--surf-high)">
+              <svg viewBox="0 130 300 150" style="width:100%;height:100%"><use href="#art-1"/></svg>
+            </div>
+            <div style="font-size:12px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">雨夜霓虹下的东京小巷...</div>
+          </div>
+          <div>
+            <div style="aspect-ratio:2/1;overflow:hidden;border-radius:10px;background:var(--surf-high)">
+              <svg viewBox="0 100 300 150" style="width:100%;height:100%"><use href="#art-4"/></svg>
+            </div>
+            <div style="font-size:12px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">午后阳光穿过赤陶拱廊...</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ba-box good">
+        <strong style="color:var(--primary);display:block;margin-bottom:10px">✅ 改造方向：一体画布 + 尊重 entry.size 原画幅</strong>
+        <div style="display:flex;gap:10px;align-items:flex-start">
+          <div style="flex:1;border-radius:14px;overflow:hidden;position:relative;border:1px solid var(--line)">
+            <svg viewBox="0 0 300 400" style="width:100%;display:block;max-height:175px"><use href="#art-1"/></svg>
+            <span class="m-badge">gpt-image-1</span>
+            <div class="m-scrim"><p>雨夜霓虹下的东京小巷</p></div>
+          </div>
+          <div style="flex:1;border-radius:14px;overflow:hidden;position:relative;border:1px solid var(--line)">
+            <svg viewBox="0 0 300 300" style="width:100%;display:block;max-height:175px"><use href="#art-2"/></svg>
+            <span class="m-badge">Gemini Image</span>
+            <div class="m-scrim"><p>傍晚的海岸与白色灯塔</p></div>
+          </div>
+        </div>
+        <p style="font-size:12px;color:var(--sub);margin:10px 0 0">完全使用 <code>MediaImageEntry</code> 现有字段：用 <code>entry.size</code> 保住比例、用 <code>entry.creation</code> 反查来源名，不增加额外接口或字段。</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- 模拟现有 ImageSourceSheet 分组选源弹窗 -->
+<dialog id="sourceDialog">
+  <div class="dlg-head">
+    <strong>选择生成来源</strong>
+    <button type="button" class="dlg-close" data-close-dlg>×</button>
+  </div>
+  <div class="grp-lbl">通用模型（SIMPLE · ModelType.IMAGE）</div>
+  <button type="button" class="opt-row" data-pick="通用模型 · Gemini Image"><span>Gemini Image</span><span>›</span></button>
+  <button type="button" class="opt-row" data-pick="通用模型 · Grok-2 Image"><span>Grok-2 Image</span><span>›</span></button>
+  <div class="grp-lbl">图片配置（ADVANCED · 独立图片配置）</div>
+  <button type="button" class="opt-row sel" data-pick="图片配置 · OpenAI gpt-image-1"><span>OpenAI gpt-image-1</span><span>✓</span></button>
+  <button type="button" class="opt-row" data-pick="图片配置 · 千问生图"><span>千问生图</span><span>›</span></button>
+  <button type="button" class="opt-row" data-pick="图片配置 · 火山 Seedream"><span>火山 Seedream</span><span>›</span></button>
+</dialog>
+
+<!-- 模拟点击作品跳 GalleryImagePreviewRoute 预览 -->
+<dialog id="previewDialog">
+  <div class="dlg-head">
+    <strong id="pvTitle">图片预览</strong>
+    <button type="button" class="dlg-close" data-close-dlg>×</button>
+  </div>
+  <div id="pvArt" style="border-radius:14px;overflow:hidden"></div>
+  <p id="pvDesc" style="font-size:12.5px;color:var(--sub);margin:10px 0 0"></p>
+</dialog>
+
+<script>
+const sampleWorks = [
+  { art: 'art-1', vb: '0 0 300 400', source: '图片配置 · gpt-image-1', time: '刚刚', prompt: '雨夜霓虹下的东京小巷，湿润路面反光' },
+  { art: 'art-2', vb: '0 0 300 300', source: '通用模型 · Gemini', time: '12 分钟前', prompt: '傍晚的海岸，最后一束光落在潮线上' },
+  { art: 'art-3', vb: '0 0 320 240', source: '图片配置 · 千问生图', time: '昨天', prompt: '月光下的雪山谷地剪影，冷暖交错' },
+  { art: 'art-4', vb: '0 0 300 400', source: '图片配置 · Seedream', time: '昨天', prompt: '午后阳光穿过赤陶拱廊，几何投影' }
+];
+let works = [...sampleWorks];
+let isEmpty = false;
+let targetPlan = null;
+
+function render() {
+  document.querySelectorAll('.plan-card').forEach(card => {
+    const host = card.querySelector('.gallery-host');
+    const layout = host.dataset.layout;
+    const list = isEmpty ? [] : works;
+    card.querySelectorAll('[data-count]').forEach(el => el.textContent = `${list.length} 件`);
+
+    if (!list.length) {
+      host.innerHTML = `<div class="empty-card"><strong>暂无作品</strong><span>在上方输入画面描述并选好来源，生成的图片会展示在这里</span></div>`;
+      return;
+    }
+
+    if (layout === 'album') {
+      host.innerHTML = `<div class="card-grid">${list.map((w, i) => `
+        <div class="c-item" data-open="${i}">
+          <svg viewBox="${w.vb}" preserveAspectRatio="xMidYMid slice"><use href="#${w.art}"/></svg>
+          <div class="c-meta">
+            <strong>${w.prompt}</strong>
+            <span>${w.source} · ${w.time}</span>
+          </div>
+        </div>`).join('')}</div>`;
+    } else {
+      host.innerHTML = `<div class="masonry">${list.map((w, i) => `
+        <div class="m-item" data-open="${i}">
+          <span class="m-badge">${w.source}</span>
+          <svg viewBox="${w.vb}" preserveAspectRatio="xMidYMid slice"><use href="#${w.art}"/></svg>
+          <div class="m-scrim"><p>${w.prompt}</p></div>
+        </div>`).join('')}</div>`;
+    }
+  });
+}
+
+const srcDlg = document.getElementById('sourceDialog');
+const pvDlg = document.getElementById('previewDialog');
+
+document.addEventListener('click', e => {
+  const themeBtn = e.target.closest('[data-theme]');
+  if (themeBtn) {
+    document.body.classList.toggle('dark', themeBtn.dataset.theme === 'dark');
+    document.querySelectorAll('[data-theme]').forEach(b => b.setAttribute('aria-pressed', String(b === themeBtn)));
+    return;
+  }
+  const emptyBtn = e.target.closest('[data-empty]');
+  if (emptyBtn) {
+    isEmpty = emptyBtn.dataset.empty === '1';
+    document.querySelectorAll('[data-empty]').forEach(b => b.setAttribute('aria-pressed', String(b === emptyBtn)));
+    render();
+    return;
+  }
+  if (e.target.closest('[data-close-dlg]')) {
+    srcDlg.close(); pvDlg.close(); return;
+  }
+
+  const pickRow = e.target.closest('[data-pick]');
+  if (pickRow && targetPlan) {
+    const label = pickRow.dataset.pick;
+    targetPlan.querySelector('[data-source-label]').textContent = label;
+    srcDlg.querySelectorAll('[data-pick]').forEach(r => {
+      const hit = r === pickRow;
+      r.classList.toggle('sel', hit);
+      r.lastElementChild.textContent = hit ? '✓' : '›';
+    });
+    srcDlg.close();
+    return;
+  }
+
+  const card = e.target.closest('.plan-card');
+  if (!card) return;
+
+  if (e.target.closest('[data-pick-source]')) {
+    targetPlan = card;
+    srcDlg.showModal();
+    return;
+  }
+
+  const openEl = e.target.closest('[data-open]');
+  if (openEl) {
+    const w = works[Number(openEl.dataset.open)];
+    document.getElementById('pvTitle').textContent = `${w.source} · ${w.time}`;
+    document.getElementById('pvArt').innerHTML = `<svg viewBox="${w.vb}" style="width:100%;max-height:320px;display:block"><use href="#${w.art}"/></svg>`;
+    document.getElementById('pvDesc').textContent = w.prompt;
+    pvDlg.showModal();
+    return;
+  }
+
+  if (e.target.closest('[data-gen]')) {
+    const input = card.querySelector('.prompt-input');
+    const txt = (input.value || '').trim();
+    const fb = card.querySelector('[data-feedback]');
+    if (!txt) { input.focus(); fb.textContent = '请先输入画面描述'; return; }
+    isEmpty = false;
+    document.querySelectorAll('[data-empty]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.empty === '0')));
+    const src = card.querySelector('[data-source-label]').textContent;
+    const arts = [['art-2','0 0 300 300'],['art-1','0 0 300 400'],['art-3','0 0 320 240']];
+    const pick = arts[works.length % arts.length];
+    works.unshift({ art: pick[0], vb: pick[1], source: src, time: '刚刚', prompt: txt });
+    input.value = '';
+    fb.textContent = '作品已保存（仅前端预览）';
+    render();
+  }
+});
+
+render();
+</script>
+</body>
+</html>

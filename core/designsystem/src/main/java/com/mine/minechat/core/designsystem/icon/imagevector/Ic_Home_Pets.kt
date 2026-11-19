@@ -1,24 +1,15 @@
 package com.mine.minechat.core.designsystem.icon.imagevector
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.addPathNodes
-import androidx.compose.ui.graphics.vector.group
+import androidx.compose.ui.graphics.vector.path
 import com.mine.minechat.core.designsystem.theme.Dimens
 
+// 桌宠（爪印线稿）：4 枚独立圆趾 + 底部掌垫中心线描边，避免内缩裁切导致小尺寸糊成黑点
 internal val Ic_Home_Pets: ImageVector by lazy {
-    val outline = addPathNodes(
-        "M4.5,12.13q-1.05,0-1.78-0.73Q2,10.68 2,9.63Q2,8.57 2.73,7.85Q3.45,7.13 4.5,7.13T6.28,7.85T7,9.63T6.28,11.4" +
-            "Q5.55,12.13 4.5,12.13ZM7.23,7.4Q6.5,6.68 6.5,5.63T7.23,3.85Q7.95,3.13 9,3.13t1.78,0.72T11.5,5.63T10.78,7.4" +
-            "Q10.05,8.13 9,8.13T7.23,7.4Zm6,0Q12.5,6.68 12.5,5.63t0.73-1.78Q13.95,3.13 15,3.13t1.78,0.72T17.5,5.63T16.78,7.4" +
-            "Q16.05,8.13 15,8.13T13.23,7.4Zm6.27,4.73q-1.05,0-1.77-0.73Q17,10.68 17,9.63q0-1.05 0.73-1.78q0.72-0.72 1.77-0.72" +
-            "t1.78,0.72T22,9.63T21.28,11.4q-0.73,0.73-1.78,0.73Zm-12.85,10q-1.13,0-1.89-0.86T4,19.23q0-1.3 0.89-2.28" +
-            "q0.89-0.97 1.76-1.92q0.72-0.78 1.25-1.69q0.53-0.91 1.25-1.71q0.55-0.65 1.28-1.08q0.72-0.42 1.57-0.42t1.58,0.4" +
-            "q0.72,0.4 1.28,1.05q0.7,0.8 1.24,1.72q0.54,0.93 1.26,1.73q0.88,0.95 1.76,1.92Q20,17.93 20,19.23q0,1.17-0.76,2.04" +
-            "t-1.89,0.86q-1.35,0-2.68-0.23Q13.35,21.68 12,21.68T9.33,21.9Q8,22.13 6.65,22.13Z",
-    )
     ImageVector.Builder(
         name = "Ic_Home_Pets",
         defaultWidth = Dimens.iconMedium,
@@ -26,9 +17,46 @@ internal val Ic_Home_Pets: ImageVector by lazy {
         viewportWidth = 24f,
         viewportHeight = 24f,
     ).apply {
-        group(clipPathData = outline) {
-            addPath(pathData = outline, stroke = SolidColor(Color.Black), strokeLineWidth = 4f,
-                strokeLineJoin = StrokeJoin.Round)
+        val stroke = SolidColor(Color.Black)
+        toeCircle(cx = 4.8f, cy = 10.6f, r = 2.0f, stroke = stroke)
+        toeCircle(cx = 9.2f, cy = 6.2f, r = 2.1f, stroke = stroke)
+        toeCircle(cx = 14.8f, cy = 6.2f, r = 2.1f, stroke = stroke)
+        toeCircle(cx = 19.2f, cy = 10.6f, r = 2.0f, stroke = stroke)
+        path(
+            fill = null,
+            stroke = stroke,
+            strokeLineWidth = 1.9f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(12f, 11.8f)
+            curveTo(14.6f, 11.8f, 17.3f, 14.3f, 17.9f, 16.8f)
+            curveTo(18.4f, 18.6f, 17.3f, 20.2f, 15.3f, 20.2f)
+            curveTo(14.2f, 20.2f, 13.3f, 19.65f, 12f, 19.65f)
+            curveTo(10.7f, 19.65f, 9.8f, 20.2f, 8.7f, 20.2f)
+            curveTo(6.7f, 20.2f, 5.6f, 18.6f, 6.1f, 16.8f)
+            curveTo(6.7f, 14.3f, 9.4f, 11.8f, 12f, 11.8f)
+            close()
         }
     }.build()
+}
+
+private fun ImageVector.Builder.toeCircle(
+    cx: Float,
+    cy: Float,
+    r: Float,
+    stroke: SolidColor,
+) {
+    path(
+        fill = null,
+        stroke = stroke,
+        strokeLineWidth = 1.85f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round,
+    ) {
+        moveTo(cx - r, cy)
+        arcTo(r, r, 0f, isMoreThanHalf = true, isPositiveArc = true, cx + r, cy)
+        arcTo(r, r, 0f, isMoreThanHalf = true, isPositiveArc = true, cx - r, cy)
+        close()
+    }
 }
