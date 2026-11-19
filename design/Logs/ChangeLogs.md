@@ -1,3 +1,11 @@
+## 2026-11-19 · 主页等比缩放容器转场修复 + 流式形态弹窗 `MorphPopup` 落地与装机
+- **修复 `HomeZoomPane`「拉开帷幕」式裁剪问题**（`app/.../navigation/HomeZoom.kt`）：
+  - 新增纯几何计算 `computeHomeZoomFrame`（含 `HomeZoomMathTest.kt` 单测），在 `clipPath(morphPath)` 内引入 `withTransform` 等比缩放（`scaleX == scaleY = rectWidth / layerWidth`）与外框中心对齐位移；双击胶囊进入主页时，主页以完整等比微缩窗口从胶囊生长到全屏，返回时等比回缩进胶囊，同时保持预测返回手势 seek 连续性与 `p = 1` 短路零开销；进出时长微调为 280ms / 220ms。
+- **新增可复用流式形态弹窗 `MorphPopup` 并接入高频菜单**（`core/designsystem/.../component/MorphPopup.kt`、`MorphPopupMath.kt`、`MorphPopupMathTest.kt`）：
+  - 复用 `AppPopoverState` 并完整遵守 `ui-rules.md` §3.12（无焦点 `PopupProperties` + 全屏防穿透拦截层 + `BackHandler`）；采用屏幕坐标差捕获锚点、双弹簧物理（外框 400/0.754 + 延迟 70ms 圆角 324/0.75）、一次测量零重排与 `withTransform` 等比缩放 + 双层投影 + 发丝描边，关闭时等比回缩进锚点后再卸载。
+  - 已接入 4 处高频锚点菜单：聊天顶栏后台中心（`BackgroundCenterButton.kt`）、抽屉助手切换（`AssistantSwitcher.kt`）、Comfy 编辑器顶栏更多（`ComfyEditor.kt`）与表单选择行（`ProfileFormFields.kt`）。
+- **验证与出包**：`:core:designsystem:testDebugUnitTest`、`:app:testDebugUnitTest`、`:app:compileDebugKotlin`、`lineGate`、`popoverGate`、`agentBoundaryGate`、`:app:assembleRelease` 全绿；已出包 `装机包/minechat-release-20261119-23-15-fluid-morph.apk`（当前 `adb devices` 无在线真机，未装机）。同步更新 `FILETREE.md`。
+
 ## 2026-11-19 · 恢复预设私有正则与相邻 system 消息合并
 - 预设直接拥有有序正则条目，导入、导出、复制、删除、实际发送与聊天显示统一按预设 ID；不再绑定正则组，全局与助手组保持原语义。
 - 恢复预设开关与旧 ST 字段 `squash_system_messages` 的读写，配置工具同步。主库 v58，按预览期策略重建旧库。

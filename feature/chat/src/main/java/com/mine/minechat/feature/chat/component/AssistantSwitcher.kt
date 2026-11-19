@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,9 +23,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.PopupProperties
-import com.mine.minechat.core.designsystem.component.AppPopover
 import com.mine.minechat.core.designsystem.component.EntityIcon
+import com.mine.minechat.core.designsystem.component.MorphPopup
 import com.mine.minechat.core.designsystem.component.entityAvatarStyle
 import com.mine.minechat.core.designsystem.component.rememberAppPopoverState
 import com.mine.minechat.core.designsystem.icon.AppIcons
@@ -54,20 +52,17 @@ internal fun AssistantSwitcher(
     // 锚点浮层收口：开合 + 拦截层 + 返回键归属统一走 AppPopover（二次点触发行 = 收）
     val popover = rememberAppPopoverState()
 
-    AppPopover(state = popover) {
-        AssistantSwitcherTrigger(
-            current = current,
-            onWidthChanged = { triggerWidth = it },
-            onClick = popover::toggle,
-        )
-        DropdownMenu(
-            expanded = popover.expanded,
-            onDismissRequest = popover::dismiss,
-            modifier = Modifier.width(with(density) { triggerWidth.toDp() }),
-            shape = MaterialTheme.shapes.large,
-            // 无焦点窗口：不抢焦点、不收键盘；外点/返回键归 AppPopover 的拦截层
-            properties = PopupProperties(focusable = false, dismissOnClickOutside = false, dismissOnBackPress = false),
-        ) {
+    MorphPopup(
+        state = popover,
+        anchor = {
+            AssistantSwitcherTrigger(
+                current = current,
+                onWidthChanged = { triggerWidth = it },
+                onClick = popover::toggle,
+            )
+        },
+    ) {
+        Column(modifier = Modifier.width(with(density) { triggerWidth.toDp() })) {
             assistants.forEach { a ->
                 Row(
                     modifier = Modifier

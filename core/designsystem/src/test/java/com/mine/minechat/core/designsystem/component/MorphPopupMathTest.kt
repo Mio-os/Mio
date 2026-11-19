@@ -1,0 +1,78 @@
+package com.mine.minechat.core.designsystem.component
+
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.IntSize
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MorphPopupMathTest {
+
+    private val viewport = IntSize(1080, 2400)
+    private val menuSize = IntSize(400, 320)
+
+    @Test
+    fun `top-right anchor aligns menu right edge and places below anchor`() {
+        val anchor = Rect(left = 960f, top = 120f, right = 1040f, bottom = 200f)
+        val target = computeMorphPopupTargetRect(anchor, menuSize, viewport, marginPx = 24f, gapPx = 12f)
+        assertEquals(anchor.right, target.right, 0.01f)
+        assertEquals(anchor.bottom + 12f, target.top, 0.01f)
+        assertEquals(400f, target.width, 0.01f)
+        assertEquals(320f, target.height, 0.01f)
+    }
+
+    @Test
+    fun `bottom-left anchor flips menu above anchor and aligns left edge`() {
+        val anchor = Rect(left = 40f, top = 2240f, right = 120f, bottom = 2320f)
+        val target = computeMorphPopupTargetRect(anchor, menuSize, viewport, marginPx = 24f, gapPx = 12f)
+        assertEquals(anchor.left, target.left, 0.01f)
+        assertEquals(anchor.top - 12f, target.bottom, 0.01f)
+    }
+
+    @Test
+    fun `morph frame at 0 matches anchor and scales content proportionally`() {
+        val anchor = Rect(left = 960f, top = 120f, right = 1040f, bottom = 200f)
+        val target = computeMorphPopupTargetRect(anchor, menuSize, viewport, marginPx = 24f, gapPx = 12f)
+        val frame = computeMorphPopupFrame(
+            anchor = anchor,
+            target = target,
+            contentSize = menuSize,
+            progress = 0f,
+            cornerProgress = 0f,
+            anchorCornerPx = 40f,
+            targetCornerPx = 36f,
+        )
+        assertEquals(anchor.left, frame.left, 0.01f)
+        assertEquals(anchor.top, frame.top, 0.01f)
+        assertEquals(anchor.right, frame.right, 0.01f)
+        assertEquals(anchor.bottom, frame.bottom, 0.01f)
+        assertEquals(80f / 400f, frame.scale, 0.001f)
+        assertEquals(0f, frame.surfaceAlpha, 0.001f)
+        assertEquals(0f, frame.contentAlpha, 0.001f)
+    }
+
+    @Test
+    fun `morph frame at 1 settles cleanly to target rect with scale 1`() {
+        val anchor = Rect(left = 960f, top = 120f, right = 1040f, bottom = 200f)
+        val target = computeMorphPopupTargetRect(anchor, menuSize, viewport, marginPx = 24f, gapPx = 12f)
+        val frame = computeMorphPopupFrame(
+            anchor = anchor,
+            target = target,
+            contentSize = menuSize,
+            progress = 1f,
+            cornerProgress = 1f,
+            anchorCornerPx = 40f,
+            targetCornerPx = 36f,
+        )
+        assertEquals(target.left, frame.left, 0.01f)
+        assertEquals(target.top, frame.top, 0.01f)
+        assertEquals(target.right, frame.right, 0.01f)
+        assertEquals(target.bottom, frame.bottom, 0.01f)
+        assertEquals(1f, frame.scale, 0.0001f)
+        assertEquals(target.left, frame.translateX, 0.01f)
+        assertEquals(target.top, frame.translateY, 0.01f)
+        assertEquals(1f, frame.surfaceAlpha, 0.001f)
+        assertEquals(1f, frame.contentAlpha, 0.001f)
+        assertTrue(frame.cornerRadius > 0f)
+    }
+}

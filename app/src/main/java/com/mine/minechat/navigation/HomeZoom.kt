@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -30,18 +31,54 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import com.mine.minechat.core.designsystem.component.HomeZoomAnchor
 import com.mine.minechat.core.designsystem.component.LocalHomeZoomAnchor
 
-// 主页转场参数：Container Transform 同款——形状自胶囊矩形逐帧 morph 至全屏 + 新旧内容交叉淡化
-internal const val HomeEnterMillis = 240   // 进 Home 时长
-internal const val HomeExitMillis = 200    // 回 Chat 时长（镜像回放）
+// 主页转场参数：Container Transform 同款——形状自胶囊矩形逐帧 morph 至全屏 + 内容等比缩放居中对齐 + 新旧交叉淡化
+internal const val HomeEnterMillis = 280   // 进 Home 时长
+internal const val HomeExitMillis = 220    // 回 Chat 时长（镜像回放）
 // 形状内容淡入速度倍率（进场 40% 即全不透明——交叉淡化的「新页」侧）
 private const val HomeAlphaSpeed = 2.5f
 // 聊天页（旧内容侧）交叉淡化完成点：在场度低于此值即全透明
 private const val ChatFadeBelow = 0.4f
+// 内容等比缩放下限（防极端小锚点导致 0 缩放矩阵奇异）
+private const val MinContentScale = 0.05f
 // 回退胶囊位形（锚点未上报时的兜底，对齐真实胶囊 128×32dp + 全圆角）
 private val FallbackPillWidth = 128.dp
 private val FallbackPillHeight = 32.dp
 private const val FallbackPillCenterX = 0.5f   // 横向居中
 private const val FallbackPillCenterY = 0.9f    // 靠底，胶囊大致位置
+
+// 主页 morph 单帧几何：外框圆角矩形 + 内容等比缩放（scaleX == scaleY）与中心对齐位移
+internal data class HomeZoomFrame(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+    val radius: Float,
+    val scale: Float,
+    val translateX: Float,
+    val translateY: Float,
+)
+
+// 计算主页 morph 单帧几何：内容保持 1:1 纵横比按外框宽占比等比缩放，并与外框中心对齐（p=1 退化为恒等变换）
+internal fun computeHomeZoomFrame(
+    pill: Rect,
+    layerWidth: Float,
+    layerHeight: Float,
+    progress: Float,
+): HomeZoomFrame {
+    val p = progress.coerceIn(0f, 1f)
+    val left = lerp(pill.left, 0f, p)
+    val top = lerp(pill.top, 0f, p)
+    val right = lerp(pill.right, layerWidth, p)
+    val bottom = lerp(pill.bottom, layerHeight, p)
+    val radius = lerp(pill.height / 2f, 0f, p)
+    val rectWidth = (right - left).coerceAtLeast(1f)
+    val scale = if (layerWidth > 0f) (rectWidth / layerWidth).coerceIn(MinContentScale, 1f) else 1f
+    val rectCenterX = (left + right) / 2f
+    val rectCenterY = (top + bottom) / 2f
+    val translateX = rectCenterX - (layerWidth / 2f) * scale
+    val translateY = rectCenterY - (layerHeight / 2f) * scale
+    return HomeZoomFrame(left, top, right, bottom, radius, scale, translateX, translateY)
+}
 
 // 回退胶囊矩形（锚点未上报时）：按 layer 尺寸与密度现算一个胶囊位形
 internal fun fallbackPillRect(layerWidth: Float, layerHeight: Float, density: Float): Rect {
@@ -127,8 +164,8 @@ internal fun ChatZoomPane(
     }
 }
 
-// 主页 = morph 形状层：bounds 自胶囊矩形逐帧 lerp 至全屏（起点 = 所点胶囊，无缝由此成立），
-// 内容视窗式 clip 露出 + 底色铺底外层快速淡入，与聊天页淡出交错；进度 = 各页在场度
+// 主页 = morph 形状层：bounds 自胶囊矩形逐帧 lerp 至全屏，内容在 clip 内按外框宽占比等比缩放并居中对齐，
+// 零重排直接由微缩窗口长成全屏（告别「拉开帷幕」）；进度 = 各页在场度（兼容预测返回 seek）
 @Composable
 internal fun HomeZoomPane(
     visible: State<Float>,
@@ -143,27 +180,30 @@ internal fun HomeZoomPane(
             .graphicsLayer { alpha = (visible.value * HomeAlphaSpeed).coerceIn(0f, 1f) }
             .drawWithContent {
                 val p = visible.value
+                if (p <= 0f) return@drawWithContent
                 if (p >= 1f) {
-                    // 完全在场短路：整页底色 + 内容（无 clip 开销）
+                    // 完全在场短路：整页底色 + 内容（无 clip/transform 开销）
                     drawRect(backgroundColor)
                     drawContent()
                     return@drawWithContent
                 }
-                val density = this.density
                 val pill = anchor?.pillRect?.takeIf { it.width > 0f && it.height > 0f }
                     ?: fallbackPillRect(size.width, size.height, density)
-                val left = lerp(pill.left, 0f, p)
-                val top = lerp(pill.top, 0f, p)
-                val right = lerp(pill.right, size.width, p)
-                val bottom = lerp(pill.bottom, size.height, p)
-                val radius = lerp(pill.height / 2f, 0f, p)
+                val frame = computeHomeZoomFrame(pill, size.width, size.height, p)
                 morphPath.rewind()
                 morphPath.addRoundRect(
-                    androidx.compose.ui.geometry.RoundRect(left, top, right, bottom, radius, radius),
+                    androidx.compose.ui.geometry.RoundRect(
+                        frame.left, frame.top, frame.right, frame.bottom, frame.radius, frame.radius,
+                    ),
                 )
                 clipPath(morphPath) {
                     drawRect(backgroundColor)
-                    this@drawWithContent.drawContent()
+                    withTransform({
+                        translate(left = frame.translateX, top = frame.translateY)
+                        scale(scaleX = frame.scale, scaleY = frame.scale, pivot = Offset.Zero)
+                    }) {
+                        this@drawWithContent.drawContent()
+                    }
                 }
             },
     ) {

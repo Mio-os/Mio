@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,16 +29,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.AppPopover
 import com.mine.minechat.core.designsystem.component.CornerCountBadge
+import com.mine.minechat.core.designsystem.component.MorphPopup
 import com.mine.minechat.core.designsystem.component.rememberAppPopoverState
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.designsystem.theme.style.surface
-import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.feature.chat.R
@@ -123,77 +117,70 @@ private fun BackgroundCenterEntry(
     val runningFlows = flowRuns.count { it.status == com.mine.minechat.core.model.FlowExecutionStatus.RUNNING }
     val activeCount = runningSubagents + runningJobs + runningFlows + if (consolidating) 1 else 0
 
-    AppPopover(state = popover, modifier = modifier) {
-        if (pillSlot) {
-            // 胶囊槽：40dp 方槽内 20dp 图标（底盘归宿主胶囊，本槽只管点击与内容）
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(pillSlotSize)
-                    .clickable(onClick = popover::toggle),
-            ) {
-                // 定尺寸图标盒：角标裸数字外溢画不撑槽（同提供商页获取模型，无气泡不被裁）
-                Box(Modifier.size(pillSlotIconSize)) {
-                    Icon(
-                        imageVector = AppIcons.Chat_Task,
-                        contentDescription = stringResource(R.string.chat_background_center),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(pillSlotIconSize),
-                    )
-                    CornerCountBadge(count = activeCount, color = MaterialTheme.textColors.secondary)
+    MorphPopup(
+        state = popover,
+        modifier = modifier,
+        hideAnchorWhileOpen = true,
+        cornerRadius = menuCorner,
+        anchor = {
+            if (pillSlot) {
+                // 胶囊槽：40dp 方槽内 20dp 图标（底盘归宿主胶囊，本槽只管点击与内容）
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(pillSlotSize)
+                        .clickable(onClick = popover::toggle),
+                ) {
+                    // 定尺寸图标盒：角标裸数字外溢画不撑槽（同提供商页获取模型，无气泡不被裁）
+                    Box(Modifier.size(pillSlotIconSize)) {
+                        Icon(
+                            imageVector = AppIcons.Chat_Task,
+                            contentDescription = stringResource(R.string.chat_background_center),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(pillSlotIconSize),
+                        )
+                        CornerCountBadge(count = activeCount, color = MaterialTheme.textColors.secondary)
+                    }
+                }
+            } else {
+                IconButton(onClick = popover::toggle) {
+                    Box(Modifier.size(entryIconSize)) {
+                        Icon(
+                            imageVector = AppIcons.Chat_Task,
+                            contentDescription = stringResource(R.string.chat_background_center),
+                            modifier = Modifier.size(entryIconSize),
+                        )
+                        CornerCountBadge(count = activeCount, color = MaterialTheme.textColors.secondary)
+                    }
                 }
             }
-        } else {
-            IconButton(onClick = popover::toggle) {
-                Box(Modifier.size(entryIconSize)) {
-                    Icon(
-                        imageVector = AppIcons.Chat_Task,
-                        contentDescription = stringResource(R.string.chat_background_center),
-                        modifier = Modifier.size(entryIconSize),
-                    )
-                    CornerCountBadge(count = activeCount, color = MaterialTheme.textColors.secondary)
-                }
-            }
-        }
-        // 透明壳 + 自绘表面：颗粒/玻璃 + 发丝描边（小面积浮层，跨窗采毛玻璃）
-        val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
-        DropdownMenu(
-            expanded = popover.expanded,
-            onDismissRequest = popover::dismiss,
-            containerColor = Color.Transparent,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-            // 不抢焦点 = 键盘在场也不收（顶栏后台中心是输入态可达的快捷面板）；外点/返回归 AppPopover
-            properties = PopupProperties(focusable = false, dismissOnClickOutside = false, dismissOnBackPress = false),
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .width(IntrinsicSize.Max)
+                .widthIn(max = MenuMaxWidth),
         ) {
-            Column(
-                // 宽度动态撑开：取「最宽那一行」的自然宽，各行 fillMaxWidth ⇒ 状态列对齐成一条；只做上限保护
-                modifier = Modifier
-                    .width(IntrinsicSize.Max)
-                    .widthIn(max = MenuMaxWidth)
-                    .surface(surfaceStyle, RoundedCornerShape(menuCorner), hazeState),
-            ) {
-                MenuRow(
-                    icon = AppIcons.Agent,
-                    title = stringResource(R.string.chat_background_subagents),
-                    status = subagentMenuLine(children.size, runningSubagents),
-                ) { popover.dismiss(); dialog = BackgroundDialog.Subagents }
-                MenuRow(
-                    icon = AppIcons.Chat_Task,
-                    title = stringResource(R.string.chat_background_jobs),
-                    status = jobsMenuLine(jobs.size, runningJobs),
-                ) { popover.dismiss(); dialog = BackgroundDialog.Jobs }
-                MenuRow(
-                    icon = AppIcons.Settings_Flow,
-                    title = stringResource(R.string.chat_flow_runs),
-                    status = subagentMenuLine(flowRuns.size, runningFlows),
-                ) { popover.dismiss(); dialog = BackgroundDialog.Flows }
-                MenuRow(
-                    icon = AppIcons.Settings_Memory,
-                    title = stringResource(R.string.chat_background_consolidation),
-                    status = consolidationMenuLine(sessionStatus),
-                ) { popover.dismiss(); dialog = BackgroundDialog.Consolidation }
-            }
+            MenuRow(
+                icon = AppIcons.Agent,
+                title = stringResource(R.string.chat_background_subagents),
+                status = subagentMenuLine(children.size, runningSubagents),
+            ) { popover.dismiss(); dialog = BackgroundDialog.Subagents }
+            MenuRow(
+                icon = AppIcons.Chat_Task,
+                title = stringResource(R.string.chat_background_jobs),
+                status = jobsMenuLine(jobs.size, runningJobs),
+            ) { popover.dismiss(); dialog = BackgroundDialog.Jobs }
+            MenuRow(
+                icon = AppIcons.Settings_Flow,
+                title = stringResource(R.string.chat_flow_runs),
+                status = subagentMenuLine(flowRuns.size, runningFlows),
+            ) { popover.dismiss(); dialog = BackgroundDialog.Flows }
+            MenuRow(
+                icon = AppIcons.Settings_Memory,
+                title = stringResource(R.string.chat_background_consolidation),
+                status = consolidationMenuLine(sessionStatus),
+            ) { popover.dismiss(); dialog = BackgroundDialog.Consolidation }
         }
     }
 
