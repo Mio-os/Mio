@@ -339,6 +339,4 @@
     <string name="settings_media_r2_active">当前云端存储：R2 · %1$s</string>
     <string name="provider_tab_video">视频生成</string>
     <string name="provider_add_video">添加视频配置</string>
-    <string name="settings_a2ui_spike">A2UI 试点</string>
-    <string name="settings_a2ui_spike_desc">Agent-to-UI 协议渲染隔离演示</string>
 </resources>

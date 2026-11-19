@@ -8,10 +8,7 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 android {
     namespace = "com.mine.minechat.feature.settings"
-    // A2UI 试点（a2ui-spike 分支）：仅本模块吃 a2ui alpha01，其 compileSdk 37.1 硬要求不外溢
-    compileSdk {
-        version = release(37) { minorApiLevel = 1 }
-    }
+    compileSdk = 37
 
     defaultConfig {
         minSdk = 26
@@ -43,12 +40,6 @@ dependencies {
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.material3)
-    // A2UI 试点五工件（隔离 demo 页专用，不进任何消息链路）
-    implementation(libs.a2ui.compose.runtime)
-    implementation(libs.a2ui.compose.ui)
-    implementation(libs.a2ui.model)
-    implementation(libs.a2ui.engine)
-    implementation(libs.material3.a2ui)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation3.runtime)

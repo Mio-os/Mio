@@ -507,10 +507,6 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── SettingsViewModel.kt · 设置状态、全局选项、主题列表选择与删除、字体组管理。
 │   │       │   ├── R2MediaSettings.kt · 用公共单行输入框配置直连桶和 S3 凭据。
 │   │       │   ├── MediaSettingsScreen.kt · 网关配对、连接测试和生成图云端副本配置，表单使用公共单行输入框。
-│   │       │   ├── A2uiDemoScript.kt
-│   │       │   ├── A2uiSpikeScreen.kt
-│   │       │   ├── A2uiSpikeUiState.kt
-│   │       │   ├── A2uiSpikeViewModel.kt
 │   │       │   ├── SettingsScreen.kt · 首页设置页签，包含固定顶栏、用户头和五个配置分组。底栏避让取 bottomOverlayInset。
 │   │       │   ├── SettingsPreferencesScreen.kt · 偏好设置首页：五入口（外观/聊天/**布局**/通用/调试）融合成一个气泡 → 各自子页（布局 2026-10-24 新增，位置 = 聊天下方、通用上方，图标 AppIcons.Layout，副标题「组件的形式以及布局方式」；调试入口图标 = AppIcons.Settings_Developer，2026-10-24 起换源 developer_tiaoshi.svg）
 │   │       │   ├── PreferenceLayoutScreen.kt · 偏好·布局子页（2026-10-24）：分区「主页面」→ 顶栏布局两档滑动胶囊（简洁默认 / 普通）；简洁 = 悬浮圆底盘按钮 + 吃「毛玻璃效果」闸，普通 = 现行标题顶栏
@@ -2812,7 +2808,6 @@ MineChat/  (D:\Mine\MineChat)
 │           │           ├── Ic_Settings_Component.kt  · 设置·组件
 │           │           ├── Ic_Settings_ContextCompress.kt · 上下文压缩公共图标（三条逐行缩短的左对齐圆头线）。
 │           │           ├── Ic_Settings_DataUsage.kt  · 设置·数据详情（饼图）
-│           │           ├── Ic_Settings_A2ui.kt
 │           │           ├── Ic_Settings_MediaRelay.kt · 设置·媒体中转（相框与向右传输的箭头）。
 │           │           ├── Ic_Settings_Delete.kt     · 设置·删除（垃圾桶轮廓 delete outline；源 design/SVG/删除.svg Material Symbols 960 空间换算 ÷40，四子路径单 Path nonZero 环绕镂空）
 │           │           ├── Ic_Settings_Edit.kt       · 设置·编辑

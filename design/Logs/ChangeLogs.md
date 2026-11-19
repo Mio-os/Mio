@@ -1,3 +1,10 @@
+## 2026-11-19 · 移除设置页早期 A2UI 试点及其多余模块依赖
+- **移除早期预研试点代码与入口**（正式版 `core:a2ui` 与 `feature:chat` A2UI 全链路保留不动）：
+  - 删除 `feature/settings` 下 `A2uiSpikeScreen.kt`、`A2uiSpikeViewModel.kt`、`A2uiSpikeUiState.kt`、`A2uiDemoScript.kt`，并清理 `SettingsModule.kt`、`SettingsRoute.kt`、`SettingsScreen.kt`、`SettingsGroups.kt`、`strings.xml` 与 `app/.../SettingsNavEntries.kt` 中的调试入口及路由接线。
+  - 删除无其他消费方的试点专用图标 `Ic_Settings_A2ui.kt` 及 `AppIcons.Settings_A2ui`。
+- **收敛 `feature:settings` 多余依赖**：`feature/settings/build.gradle.kts` 移除仅服务于旧试点的 `androidx.a2ui` 五工件依赖并将 `compileSdk` 回收到标准 `37`，恢复正式架构「`androidx.a2ui` 与 `compileSdk 37.1` 仅 `feature:chat` 与 `app` 消费」的边界。
+- **验证与台账**：`:core:a2ui:test`、`:core:designsystem:testDebugUnitTest`、`:feature:settings:testDebugUnitTest`、`:feature:chat:testDebugUnitTest`、`:app:compileDebugKotlin`、`lineGate` 与 `agentBoundaryGate` 全绿（538 tasks）；同步更新 `FILETREE.md`。按指令本轮不出包、不装机。
+
 ## 2026-11-19 · 提供商五页签命名/可编辑路径/顶栏保存测试/未选模型占位统一与装机
 - **模板名称全面统一、去除括号与中圆点注释**：
   - 通用模型（`ChatVideoInput.kt`、`ProviderTemplate.kt`）、图片生成（`ImageProfileTemplate.kt`）、ASR/TTS（`VoiceProtocol.kt`、`VoiceProtocolSheet.kt`）、视频生成（`VideoProfileTemplate.kt`）的阿里云模板统一命名为 `阿里云`（图标统一 `alibabacloud`，兼容百炼与千问 AI 地址）。
