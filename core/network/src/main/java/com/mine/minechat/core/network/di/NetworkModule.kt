@@ -8,6 +8,8 @@ import com.mine.minechat.core.domain.repository.ImageGenerationRepository
 import com.mine.minechat.core.domain.repository.NetworkLogRepository
 import com.mine.minechat.core.domain.repository.RemoteModelRepository
 import com.mine.minechat.core.domain.repository.RerankRepository
+import com.mine.minechat.core.domain.repository.GeminiVoicesRepository
+import com.mine.minechat.core.network.voice.GeminiVoicesRepositoryImpl
 import com.mine.minechat.core.domain.repository.TtsRepository
 import com.mine.minechat.core.domain.tool.VercelGateway
 import com.mine.minechat.core.network.chat.ChatStreamRepositoryImpl
@@ -46,6 +48,7 @@ val networkModule = module {
     single<ImageGenerationRepository> { ImageGenerationRepositoryImpl(get()) }
     // 语音合成（云端 HTTP，OpenAI 兼容 /audio/speech；不含本地引擎）
     single<TtsRepository> { TtsRepositoryImpl(get()) }
+    single<GeminiVoicesRepository> { GeminiVoicesRepositoryImpl(get<HttpClients>()) }
     // 语音识别（云端 HTTP，OpenAI 兼容 /audio/transcriptions，multipart）
     single<AsrRepository> { AsrRepositoryImpl(get()) }
 }

@@ -39,6 +39,7 @@ internal fun VoiceDetailContent(
     onPathChange: (String) -> Unit,
     onFormatChange: (String) -> Unit,
     onPlaybackModeChange: (TtsPlaybackMode) -> Unit = {},
+    geminiVoiceField: @Composable (VoiceProfile) -> Unit = {},
 ) {
     val draft = state.draft
     // 空态要双轴居中 ⇒ 需有界高度，故关掉骨架滚动
@@ -67,6 +68,7 @@ internal fun VoiceDetailContent(
                 onPathChange = onPathChange,
                 onFormatChange = onFormatChange,
                 onPlaybackModeChange = onPlaybackModeChange,
+                geminiVoiceField = geminiVoiceField,
             )
         }
     }
@@ -87,6 +89,7 @@ private fun VoiceConfigForm(
     onPathChange: (String) -> Unit,
     onFormatChange: (String) -> Unit,
     onPlaybackModeChange: (TtsPlaybackMode) -> Unit,
+    geminiVoiceField: @Composable (VoiceProfile) -> Unit,
 ) {
     // 不自套 verticalScroll：滚动由 SettingsPage 骨架承担。
     Column(
@@ -109,7 +112,8 @@ private fun VoiceConfigForm(
 
         VoiceConnectionFields(draft, onBaseUrlChange, onPathChange, onApiKeyChange)
         if (draft.kind == VoiceKind.TTS) {
-            TtsOnlyFields(draft, onVoiceChange, onInstructionChange, onFormatChange, onPlaybackModeChange)
+            if (draft.protocol == VoiceProtocol.Gemini) geminiVoiceField(draft) else TtsVoiceField(draft, onVoiceChange)
+            TtsOnlyFields(draft, onInstructionChange, onFormatChange, onPlaybackModeChange)
         }
     }
 }
@@ -159,25 +163,23 @@ private fun VoiceConnectionFields(
         )
 }
 
-// TTS 专属三项：音色 / 风格指令（仅 MiMo）/ 音频格式（弹层单选）。
+// 协议专属的朗读风格、播放方式与音频格式。
 @Composable
 private fun TtsOnlyFields(
     draft: VoiceProfile,
-    onVoiceChange: (String) -> Unit,
     onInstructionChange: (String) -> Unit,
     onFormatChange: (String) -> Unit,
     onPlaybackModeChange: (TtsPlaybackMode) -> Unit,
 ) {
-    TtsVoiceField(draft, onVoiceChange)
 
-    // 风格指令：MiMo 专有（作为 user 消息），其余协议无此通道故不显示——避免填了不生效
+    // 只向有风格通道的协议开放此字段。
     if (draft.protocol.supportsInstruction) {
         EditorTextField(
             label = stringResource(R.string.voice_tts_instruction),
             value = draft.instruction,
             onValueChange = onInstructionChange,
             minLines = 3,
-            supportingText = stringResource(R.string.voice_tts_instruction_hint),
+            supportingText = stringResource(if (draft.protocol == VoiceProtocol.Gemini) R.string.voice_gemini_style else R.string.voice_tts_instruction_hint),
         )
     }
 

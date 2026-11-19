@@ -31,6 +31,8 @@ android {
 
 dependencies {
     implementation(project(":core:model"))
+    implementation(project(":core:audio"))
+    implementation(libs.androidx.activity.compose)
     implementation(project(":core:domain"))
     implementation(project(":core:designsystem"))
 

@@ -30,6 +30,7 @@ fun VoiceDetailScreen(
         onNameChange = viewModel::onNameChange,
         onModelChange = viewModel::onModelChange,
         onVoiceChange = viewModel::onVoiceChange,
+        geminiVoiceField = { draft -> GeminiVoiceField(draft, viewModel::selectVoice) },
         onInstructionChange = viewModel::onInstructionChange,
         onBaseUrlChange = viewModel::onBaseUrlChange,
         onApiKeyChange = viewModel::onApiKeyChange,

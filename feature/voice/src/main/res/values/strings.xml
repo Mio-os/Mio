@@ -39,4 +39,5 @@
     <!-- 删除确认 -->
     <string name="voice_delete_title">删除语音配置</string>
     <string name="voice_delete_message">确定删除「%1$s」吗？删除后无法恢复。</string>
+    <string name="voice_gemini_style">可填写语气、语速或朗读风格</string>
 </resources>

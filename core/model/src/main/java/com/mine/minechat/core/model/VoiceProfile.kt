@@ -33,6 +33,7 @@ data class VoiceProfile(
     // 启用中 = 该方向当前正在使用的那一条（每方向至多一条启用，用户在列表三点里切换）
     val enabled: Boolean = false,
     val ttsPlaybackMode: TtsPlaybackMode = TtsPlaybackMode.Batch,
+    val voiceDisplayName: String = "",
 ) {
     // 实际使用的基址（配置优先 → 协议默认兜底 → 去尾斜杠）
     val effectiveBaseUrl: String

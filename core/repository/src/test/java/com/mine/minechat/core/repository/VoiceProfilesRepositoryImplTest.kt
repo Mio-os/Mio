@@ -1,7 +1,5 @@
 package com.mine.minechat.core.repository
 
-import com.mine.minechat.core.database.dao.ModelDao
-import com.mine.minechat.core.database.dao.ProviderDao
 import com.mine.minechat.core.database.entity.ModelEntity
 import com.mine.minechat.core.database.entity.ProviderEntity
 import com.mine.minechat.core.model.ModelType
@@ -11,8 +9,6 @@ import com.mine.minechat.core.model.VoiceKind
 import com.mine.minechat.core.model.VoiceProfile
 import com.mine.minechat.core.model.VoiceProtocol
 import com.mine.minechat.core.repository.security.ApiKeyCipher
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
@@ -32,49 +28,6 @@ class VoiceProfilesRepositoryImplTest {
         override fun decrypt(stored: String): String = stored.removePrefix("enc:")
     }
 
-    private class FakeProviderDao : ProviderDao {
-        val rows = mutableListOf<ProviderEntity>()
-        private val flow = MutableStateFlow<List<ProviderEntity>>(emptyList())
-        private fun refresh() { flow.value = rows.toList() }
-        override fun observeAll(): Flow<List<ProviderEntity>> = flow
-        override suspend fun getAll(): List<ProviderEntity> = rows.toList()
-        override suspend fun getById(id: String): ProviderEntity? = rows.firstOrNull { it.id == id }
-        override suspend fun upsert(provider: ProviderEntity) {
-            val i = rows.indexOfFirst { it.id == provider.id }
-            if (i >= 0) rows[i] = provider else rows.add(provider)
-            refresh()
-        }
-        override suspend fun delete(provider: ProviderEntity) { rows.removeAll { it.id == provider.id }; refresh() }
-        override suspend fun deleteById(id: String) { rows.removeAll { it.id == id }; refresh() }
-        override suspend fun updateSortOrder(id: String, sortOrder: Int) {
-            val i = rows.indexOfFirst { it.id == id }
-            if (i >= 0) rows[i] = rows[i].copy(sortOrder = sortOrder)
-            refresh()
-        }
-        override suspend fun maxSortOrder(): Int? = rows.maxOfOrNull { it.sortOrder }
-    }
-
-    private class FakeModelDao : ModelDao {
-        val rows = mutableListOf<ModelEntity>()
-        private val flow = MutableStateFlow<List<ModelEntity>>(emptyList())
-        private fun refresh() { flow.value = rows.toList() }
-        override fun observeAll(): Flow<List<ModelEntity>> = flow
-        override suspend fun getByProvider(providerId: String): List<ModelEntity> =
-            rows.filter { it.providerId == providerId }
-        override suspend fun getByTypes(types: List<String>): List<ModelEntity> =
-            rows.filter { it.type in types }
-        override suspend fun countByProvider(providerId: String): Int =
-            rows.count { it.providerId == providerId }
-        override suspend fun getById(id: String): ModelEntity? = rows.firstOrNull { it.id == id }
-        override suspend fun findIdByWire(providerId: String, wireId: String): String? =
-            rows.firstOrNull { it.providerId == providerId && it.wireId == wireId }?.id
-        override suspend fun upsert(model: ModelEntity) {
-            val i = rows.indexOfFirst { it.id == model.id }
-            if (i >= 0) rows[i] = model else rows.add(model)
-            refresh()
-        }
-        override suspend fun deleteById(id: String) { rows.removeAll { it.id == id }; refresh() }
-    }
 
     private fun profile(
         id: String,
@@ -101,8 +54,8 @@ class VoiceProfilesRepositoryImplTest {
     }
 
     private fun repo(
-        providers: FakeProviderDao = FakeProviderDao(),
-        models: FakeModelDao = FakeModelDao(),
+        providers: VoiceFakeProviderDao = VoiceFakeProviderDao(),
+        models: VoiceFakeModelDao = VoiceFakeModelDao(),
     ) = Triple(
         providers,
         models,
@@ -127,8 +80,8 @@ class VoiceProfilesRepositoryImplTest {
 
     @Test
     fun `绝不复用 MODEL 提供商——同 baseUrl 与 key 也另建 VOICE 行`() = runTest {
-        val providers = FakeProviderDao()
-        val models = FakeModelDao()
+        val providers = VoiceFakeProviderDao()
+        val models = VoiceFakeModelDao()
         val repo = VoiceProfilesRepositoryImpl(providers, models, FakeCipher(), directTx)
         // 先摆一条聊天用的 MODEL 提供商：地址与 key 都和语音配置完全一致
         providers.rows += ProviderEntity(
@@ -151,8 +104,8 @@ class VoiceProfilesRepositoryImplTest {
 
     @Test
     fun `MODEL 提供商下混入的 TTS 行不归语音页`() = runTest {
-        val providers = FakeProviderDao()
-        val models = FakeModelDao()
+        val providers = VoiceFakeProviderDao()
+        val models = VoiceFakeModelDao()
         providers.rows += ProviderEntity(
             id = "pm",
             name = "聊天",
@@ -225,8 +178,8 @@ class VoiceProfilesRepositoryImplTest {
 
     @Test
     fun `老数据没有 instruction 键时读回空串`() = runTest {
-        val providers = FakeProviderDao()
-        val models = FakeModelDao()
+        val providers = VoiceFakeProviderDao()
+        val models = VoiceFakeModelDao()
         providers.upsert(
             ProviderEntity(
                 id = "pv",
@@ -258,6 +211,23 @@ class VoiceProfilesRepositoryImplTest {
         repo.save(listOf(profile("t1", key = "")))
         assertEquals("", providers.rows.single().apiKey)
         assertEquals("", repo.profiles.first().single().apiKey)
+    }
+
+    @Test
+    fun `同名 Gemini 配置独立保存云端 ID 和显示名`() = runTest {
+        val (_, _, repo) = repo()
+        val first = profile("a").copy(protocol = VoiceProtocol.Gemini, voice = "voice_1", voiceDisplayName = "我的音色")
+        repo.save(listOf(first, first.copy(id = "b", voice = "Kore", voiceDisplayName = "")))
+        val restored = repo.profiles.first().associateBy { it.id }
+        assertEquals("voice_1", restored.getValue("a").voice)
+        assertEquals("我的音色", restored.getValue("a").voiceDisplayName)
+        assertEquals("", restored.getValue("b").voiceDisplayName)
+        val choice = com.mine.minechat.core.domain.repository.GeminiVoice("voice_2", "新音色", "replicated")
+        assertFalse(repo.selectVoice(first.copy(apiKey = "changed"), choice))
+        assertTrue(repo.selectVoice(first, choice))
+        assertEquals("voice_2", repo.profiles.first().single { it.id == "a" }.voice)
+        repo.save(emptyList())
+        assertFalse(repo.selectVoice(first, choice))
     }
 
     @Test

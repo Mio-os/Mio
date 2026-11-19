@@ -34,7 +34,7 @@ import java.util.Base64
 // 各协议接收一段文本，组装完整音频后交给朗读缓存和播放器。
 class TtsRepositoryImpl internal constructor(
     private val client: OkHttpClient,
-    private val qwenClient: OkHttpClient,
+    private val privateClient: OkHttpClient,
 ) : TtsRepository {
     constructor(http: HttpClients) : this(
         http.derived(readTimeoutSeconds = 60) {
@@ -44,7 +44,7 @@ class TtsRepositoryImpl internal constructor(
         http.derived(readTimeoutSeconds = 60) {
             retryOnConnectionFailure(false)
             followRedirects(false)
-            // 合成 JSON 和下载 URL 都可能包含预签名查询参数。
+            // Gemini 的语音数据、密钥和 Qwen 的预签名下载地址不进入抓包。
             interceptors().clear()
         },
     )
@@ -63,8 +63,10 @@ class TtsRepositoryImpl internal constructor(
         val format = if (protocol.fixedTtsFormat) protocol.defaultTtsFormat else responseFormat
         val request = ttsPost(provider, protocol, modelName, voice, text, format, instruction)
         val audio = if (protocol == VoiceProtocol.Qwen) {
-            val download = qwenClient.readTts(request, protocol) { qwenAudioRequest(it.string()) }
-            qwenClient.readTts(download, protocol) { checkTtsWav(it.bytes(), protocol.label) }
+            val download = privateClient.readTts(request, protocol) { qwenAudioRequest(it.string()) }
+            privateClient.readTts(download, protocol) { checkTtsWav(it.bytes(), protocol.label) }
+        } else if (protocol == VoiceProtocol.Gemini) {
+            privateClient.readTts(request, protocol) { readGeminiWav(it.string()) }
         } else {
             client.readTts(request, protocol) { body ->
                 when (protocol) {
@@ -89,11 +91,11 @@ class TtsRepositoryImpl internal constructor(
         instruction: String,
     ): Flow<ByteArray> = callbackFlow {
         require(text.isNotBlank()) { "待合成文本为空" }
-        require(protocol == VoiceProtocol.MiMo && provider.type == ProviderType.OpenAI) {
+        require(protocol.streamingPcm != null && provider.type == ProviderType.OpenAI) {
             "此语音配置不支持流式朗读"
         }
         val request = ttsPost(provider, protocol, modelName, voice, text, "pcm16", instruction, stream = true)
-        val call = client.newCall(request)
+        val call = (if (protocol == VoiceProtocol.Gemini) privateClient else client).newCall(request)
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) { close(ttsIoFailure(protocol, e)) }
 
@@ -101,9 +103,10 @@ class TtsRepositoryImpl internal constructor(
                 val result = runCatching {
                     response.use {
                         check(it.isSuccessful) { ttsHttpFailure(protocol, it) }
-                        val body = checkNotNull(it.body) { "MiMo 返回空响应" }
+                        val body = checkNotNull(it.body) { "${protocol.label} 返回空响应" }
                         body.charStream().buffered().useLines { lines ->
-                            readMiMoPcm(lines) { chunk -> trySendBlocking(chunk).isSuccess }
+                            val emit: (ByteArray) -> Boolean = { chunk -> trySendBlocking(chunk).isSuccess }
+                            if (protocol == VoiceProtocol.Gemini) readGeminiPcm(lines, emit) else readMiMoPcm(lines, emit)
                         }
                     }
                 }
@@ -147,7 +150,10 @@ private fun ttsIoFailure(protocol: VoiceProtocol, cause: IOException): IOExcepti
 }
 
 private fun ttsHttpFailure(protocol: VoiceProtocol, response: Response): String {
-    val detail = if (protocol == VoiceProtocol.Qwen) "" else response.peekBody(1500).string().take(400)
+    val detail = if (protocol == VoiceProtocol.Qwen || protocol == VoiceProtocol.Gemini) "" else response.peekBody(1500).string().take(400)
+    if (protocol == VoiceProtocol.Gemini && response.code in listOf(400, 404)) {
+        return "Gemini TTS HTTP ${response.code}，请检查模型与音色；云端音色可重新获取后选用"
+    }
     val message = if (protocol == VoiceProtocol.DeepSeek) when (response.code) {
         400 -> if ("Content Exists Risk" in detail) "文本未通过内容审核" else "没有可朗读的文本或请求参数无效"
         429 -> "语音合成并发已达上限"

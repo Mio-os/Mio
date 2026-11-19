@@ -10,6 +10,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import com.mine.minechat.core.domain.repository.GeminiVoice
+import com.mine.minechat.core.domain.repository.sameVoiceConnection
 
 // 单条语音配置详情页 VM：编辑即落库（无保存按钮），id 不存在时置 notFound 而不自动新建。
 class VoiceDetailViewModel(
@@ -21,6 +25,16 @@ class VoiceDetailViewModel(
 
     private var loadedId: String = ""
     private var seeded = false
+    private val writes = Mutex()
+
+    suspend fun selectVoice(expected: VoiceProfile, voice: GeminiVoice): Boolean = writes.withLock {
+        if (!_uiState.value.draft.sameVoiceConnection(expected)) return@withLock false
+        if (!repo.selectVoice(expected, voice)) return@withLock false
+        val latest = _uiState.value
+        if (!latest.draft.sameVoiceConnection(expected)) return@withLock false
+        _uiState.value = latest.copy(draft = latest.draft.copy(voice = voice.id, voiceDisplayName = voice.displayName))
+        true
+    }
 
     // 首帧兜底：列表页快照随路由送入、组合期一次种进（幂等）——转场首帧即终态；
     // load() 到场以库真值接管（含老数据补默认值与落库）。
@@ -62,7 +76,7 @@ class VoiceDetailViewModel(
 
     fun onModelChange(model: String) = edit { it.copy(model = model) }
 
-    fun onVoiceChange(voice: String) = edit { it.copy(voice = voice) }
+    fun onVoiceChange(voice: String) = edit { it.copy(voice = voice, voiceDisplayName = "") }
 
     // 风格指令（MiMo 的 user message）；空串 = 不发 user 消息
     fun onInstructionChange(instruction: String) = edit { it.copy(instruction = instruction) }
@@ -86,8 +100,10 @@ class VoiceDetailViewModel(
         val next = transform(current)
         _uiState.value = _uiState.value.copy(draft = next)
         viewModelScope.launch {
-            val all = repo.profiles.first()
-            repo.save(all.map { if (it.id == next.id) next else it })
+            writes.withLock {
+                val all = repo.profiles.first()
+                repo.save(all.map { if (it.id == next.id) transform(it) else it })
+            }
             // 名称落库后才更新顶栏标题
             _uiState.value = _uiState.value.copy(savedName = next.name)
         }

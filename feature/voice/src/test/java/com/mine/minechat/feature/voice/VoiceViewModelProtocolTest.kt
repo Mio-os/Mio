@@ -27,6 +27,19 @@ class VoiceViewModelProtocolTest {
 
     private val dispatcher = StandardTestDispatcher()
 
+    @Test
+    fun `Gemini 预置目录和新建播放方式`() = runTest(dispatcher) {
+        val vm = VoiceViewModel(FakeRepo())
+        vm.onCreateClick(VoiceKind.TTS)
+        vm.onCreateProtocolPick(VoiceProtocol.Gemini)
+        advanceUntilIdle()
+        val profile = vm.pendingOpenProfile.value!!
+        assertEquals("Kore", profile.voice)
+        assertEquals(24_000, profile.streamingTtsFormat!!.sampleRate)
+        assertEquals(30, profile.protocol.voiceChoices.size)
+        assertFalse(profile.protocol.supports(VoiceKind.ASR))
+    }
+
     @BeforeEach
     fun setUp() = Dispatchers.setMain(dispatcher)
 
@@ -104,7 +117,7 @@ class VoiceViewModelProtocolTest {
         assertTrue(state(vm).showTemplateSheet)
         assertEquals(
             listOf(
-                VoiceProtocol.OpenAICompat, VoiceProtocol.MiMo, VoiceProtocol.DeepSeek, VoiceProtocol.MiniMax,
+                VoiceProtocol.OpenAICompat, VoiceProtocol.MiMo, VoiceProtocol.Gemini, VoiceProtocol.DeepSeek, VoiceProtocol.MiniMax,
                 VoiceProtocol.Qwen, VoiceProtocol.Grok, VoiceProtocol.ElevenLabs, VoiceProtocol.StepFun,
                 VoiceProtocol.FishAudio, VoiceProtocol.Doubao,
             ),

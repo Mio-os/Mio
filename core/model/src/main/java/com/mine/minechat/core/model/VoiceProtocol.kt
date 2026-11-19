@@ -52,6 +52,17 @@ enum class VoiceProtocol(
         supportsInstruction = true,
         streamingPcm = Pcm16Format(sampleRate = 24_000, channelCount = 1),
     ),
+    Gemini(
+        label = "Gemini TTS",
+        defaultTtsPath = "/v1beta/interactions",
+        defaultTtsBaseUrl = "https://generativelanguage.googleapis.com",
+        defaultTtsFormat = "wav",
+        defaultModel = "gemini-3.8-flash-lite-tts",
+        defaultVoice = "Kore",
+        voiceChoices = geminiPrebuiltVoices,
+        supportsInstruction = true,
+        streamingPcm = Pcm16Format(sampleRate = 24_000, channelCount = 1),
+    ),
     DeepSeek(
         label = "DeepSeek",
         defaultTtsPath = "/tools/tts",

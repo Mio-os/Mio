@@ -4,6 +4,8 @@ import com.mine.minechat.core.database.dao.ModelDao
 import com.mine.minechat.core.database.dao.ProviderDao
 import com.mine.minechat.core.database.entity.ModelEntity
 import com.mine.minechat.core.database.entity.ProviderEntity
+import com.mine.minechat.core.domain.repository.GeminiVoice
+import com.mine.minechat.core.domain.repository.sameVoiceConnection
 import com.mine.minechat.core.domain.repository.VoiceProfilesRepository
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.ProviderKind
@@ -52,6 +54,16 @@ class VoiceProfilesRepositoryImpl(
                 .map { it.first }
                 .toList()
         }.flowOn(Dispatchers.IO)
+
+    override suspend fun selectVoice(expected: VoiceProfile, voice: GeminiVoice): Boolean = tx.run {
+        val model = modelDao.getById(expected.id) ?: return@run false
+        val provider = providerDao.getById(model.providerId) ?: return@run false
+        val current = model.toVoiceProfile(provider)
+        if (!current.sameVoiceConnection(expected)) return@run false
+        val config = encodeCapability(current.copy(voice = voice.id, voiceDisplayName = voice.displayName))
+        modelDao.upsert(model.copy(capabilityConfig = config))
+        true
+    }
 
     override suspend fun save(profiles: List<VoiceProfile>) {
         tx.run {
@@ -116,6 +128,7 @@ class VoiceProfilesRepositoryImpl(
             path = config.path,
             model = wireId,
             voice = config.voice,
+            voiceDisplayName = config.voiceDisplayName,
             // 风格指令（MiMo 的 user message）；老数据无此键 = 空串 = 不发 user
             instruction = config.instruction,
             // 格式空值回落协议默认（MiMo 不吃 mp3）
@@ -146,6 +159,7 @@ class VoiceProfilesRepositoryImpl(
         put("protocol", profile.protocol.name)
         put("path", profile.path)
         put("voice", profile.voice)
+        if (profile.voiceDisplayName.isNotBlank()) put("voiceDisplayName", profile.voiceDisplayName)
         put("instruction", profile.instruction)
         put("format", profile.format)
         put("maxCharsPerSegment", profile.maxCharsPerSegment)
@@ -160,6 +174,7 @@ class VoiceProfilesRepositoryImpl(
             protocol = obj["protocol"]?.jsonPrimitive?.contentOrNull ?: VoiceProtocol.DEFAULT.name,
             path = obj["path"]?.jsonPrimitive?.contentOrNull.orEmpty(),
             voice = obj["voice"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            voiceDisplayName = obj["voiceDisplayName"]?.jsonPrimitive?.contentOrNull.orEmpty(),
             instruction = obj["instruction"]?.jsonPrimitive?.contentOrNull.orEmpty(),
             format = obj["format"]?.jsonPrimitive?.contentOrNull.orEmpty(),
             maxCharsPerSegment = obj["maxCharsPerSegment"]?.jsonPrimitive?.intOrNull
@@ -175,6 +190,7 @@ class VoiceProfilesRepositoryImpl(
         val protocol: String = VoiceProtocol.DEFAULT.name,
         val path: String = "",
         val voice: String = "",
+        val voiceDisplayName: String = "",
         val instruction: String = "",
         val format: String = "",
         val maxCharsPerSegment: Int = VoiceProfile.DEFAULT_MAX_CHARS_PER_SEGMENT,

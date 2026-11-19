@@ -18,14 +18,14 @@ import kotlin.math.max
 import kotlin.math.sqrt
 
 // 麦克风录音器：采 16kHz/单声道/16bit PCM，停止时封装成 WAV 字节，供云端 ASR 使用；不管权限（调用方负责）
-class AudioRecorder : AudioSource {
+class AudioRecorder(private val sampleRate: Int = SampleRate) : AudioSource {
 
     private var record: AudioRecord? = null
     private var captureJob: Job? = null
     private val pcm = ByteArrayOutputStream()
 
     // 是否正在录
-    override var isRecording: Boolean = false
+    @Volatile override var isRecording: Boolean = false
         private set
 
     private val _amplitude = MutableStateFlow(0f)
@@ -38,16 +38,16 @@ class AudioRecorder : AudioSource {
     override suspend fun start(scope: CoroutineScope) = withContext(Dispatchers.IO) {
         if (isRecording) return@withContext
 
-        val minBuf = AudioRecord.getMinBufferSize(SampleRate, ChannelConfig, AudioEncoding)
+        val minBuf = AudioRecord.getMinBufferSize(sampleRate, ChannelConfig, AudioEncoding)
         if (minBuf <= 0) {
-            error("这台设备的麦克风不支持 16kHz 录音（可能被其它应用占用）")
+            error("麦克风不支持当前采样率（" + sampleRate + " Hz），或已被占用")
         }
         // 缓冲区取 minBuf 的 4 倍：过小丢帧漏字，过大停止时残留多余音频
         val bufSize = minBuf * 4
 
         val recorder = runCatching {
             @SuppressLint("MissingPermission")
-            AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, SampleRate, ChannelConfig, AudioEncoding, bufSize)
+            AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, sampleRate, ChannelConfig, AudioEncoding, bufSize)
         }.getOrElse {
             error("无法创建录音器：${it.message ?: "未知原因"}")
         }
@@ -89,27 +89,25 @@ class AudioRecorder : AudioSource {
 
     // 停止录音并返回 WAV 字节；没录到内容（极短按）返回 null
     override suspend fun stop(): ByteArray? = withContext(Dispatchers.IO) {
-        if (!isRecording) return@withContext null
+        if (record == null) return@withContext null
         isRecording = false
         _amplitude.value = 0f
         lastAmplitudeAt = 0L
-
-        // 等采集协程收尾，保证最后一帧已写入
-        runCatching { captureJob?.join() }
-        captureJob = null
 
         val recorder = record
         record = null
         runCatching {
             if (recorder?.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
         }
+        captureJob?.join()
+        captureJob = null
         runCatching { recorder?.release() }
 
         val raw = synchronized(pcm) { pcm.toByteArray() }
         pcm.reset()
 
         if (raw.isEmpty()) return@withContext null
-        wrapWav(raw)
+        wrapWav(raw, sampleRate)
     }
 
     // 取消录音并丢弃
@@ -117,13 +115,14 @@ class AudioRecorder : AudioSource {
         isRecording = false
         _amplitude.value = 0f
         lastAmplitudeAt = 0L
-        runCatching { captureJob?.cancel() }
-        captureJob = null
+        captureJob?.cancel()
         val recorder = record
         record = null
         runCatching {
             if (recorder?.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
         }
+        captureJob?.join()
+        captureJob = null
         runCatching { recorder?.release() }
         pcm.reset()
         Unit
@@ -166,9 +165,9 @@ class AudioRecorder : AudioSource {
         private const val AmplitudeCeilDb = -10f
 
         // 裸 PCM → WAV（44 字节标准头），头部字段与上方常量同源
-        internal fun wrapWav(pcm: ByteArray): ByteArray {
+        internal fun wrapWav(pcm: ByteArray, sampleRate: Int = SampleRate): ByteArray {
             val totalDataLen = pcm.size
-            val byteRate = SampleRate * 2 // 采样率 × 位深字节数 × 声道数(1)
+            val byteRate = sampleRate * 2
             val out = ByteArray(44 + totalDataLen)
             var p = 0
 
@@ -191,7 +190,7 @@ class AudioRecorder : AudioSource {
             writeIntLE(16)               // fmt 块长度
             writeShortLE(1)              // PCM
             writeShortLE(1)              // 单声道
-            writeIntLE(SampleRate)
+            writeIntLE(sampleRate)
             writeIntLE(byteRate)
             writeShortLE(2)              // 块对齐 = 声道数 × 位深/8
             writeShortLE(16)             // 位深

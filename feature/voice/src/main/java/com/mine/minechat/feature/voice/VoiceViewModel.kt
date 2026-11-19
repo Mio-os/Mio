@@ -3,6 +3,7 @@ package com.mine.minechat.feature.voice
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.VoiceProfilesRepository
+import com.mine.minechat.core.model.TtsPlaybackMode
 import com.mine.minechat.core.model.VoiceKind
 import com.mine.minechat.core.model.VoiceProfile
 import com.mine.minechat.core.model.VoiceProtocol
@@ -79,6 +80,7 @@ class VoiceViewModel(
             name = protocol.label,
             kind = kind,
             protocol = protocol,
+            ttsPlaybackMode = if (protocol == VoiceProtocol.Gemini) TtsPlaybackMode.Streaming else TtsPlaybackMode.Batch,
             baseUrl = protocol.defaultBaseUrl(kind),
             path = protocol.defaultPath(kind),
             model = if (kind == VoiceKind.TTS) protocol.defaultModel else protocol.defaultAsrModel,

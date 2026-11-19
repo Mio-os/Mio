@@ -34,6 +34,7 @@ internal fun ttsPost(
             url.setPathSegment(index, voice).setQueryParameter("output_format", "mp3_44100_128")
             request.header("xi-api-key", provider.apiKey.trim())
         }
+        VoiceProtocol.Gemini -> request.header("x-goog-api-key", provider.apiKey.trim())
         VoiceProtocol.Doubao -> request
             .header("X-Api-Key", provider.apiKey.trim())
             .header("X-Api-Resource-Id", model)
@@ -54,7 +55,7 @@ internal fun ttsPost(
     return request.url(url.build()).post(TtsJsonBody(payload)).build()
 }
 
-private class TtsJsonBody(private val bytes: ByteArray) : RequestBody() {
+internal class TtsJsonBody(private val bytes: ByteArray) : RequestBody() {
     override fun contentType() = "application/json".toMediaType()
     override fun contentLength() = bytes.size.toLong()
     // 合成可能计费，禁止 OkHttp 在收到可重试信号后重发。
@@ -71,6 +72,7 @@ private fun ttsPayload(
     instruction: String,
     stream: Boolean,
 ): JsonObject = when (protocol) {
+    VoiceProtocol.Gemini -> geminiTtsBody(model, voice, text, instruction, stream)
     VoiceProtocol.OpenAICompat -> buildTtsBody(model, voice, text, format)
     VoiceProtocol.MiMo -> buildMiMoTtsBody(model, voice, text, format, instruction, stream)
     VoiceProtocol.StepFun -> buildTtsBody(model, voice, text, format, language = "zh")
