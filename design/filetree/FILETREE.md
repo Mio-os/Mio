@@ -260,7 +260,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── MessageDisplayConfig.kt · 消息展示配置。正文 HTML 白名单和 Mermaid 独立配置。
 │   │       │   │   ├── MessageHeader.kt    · 消息头部（头像 + 名 + 时间日期，assistant 二选一 / user 跟开关；头像统一 EntityIcon：assistant/user 用 entityAvatarStyle，模型 logo 用 SurfaceBright 圆底 + contentSize 内缩）；**模型头像/名称按本条 message.modelId 查 config.modelIndex**（2026-11-14 修「切模型把全部历史气泡统一改成当前模型」：旧写法恒读页面级 config.modelName）；图标匹配优先本条 wire 名，查不到才回落当前模型；⚠ AssistantHeaderAvatar 以 key(surging) 切瞬间重建整头像节点——item 缓存渲染下纯 clip 轮廓改不触发重绘，surging 完结那下终态轮廓不重建就永不上屏定格，重建首绘即须正确
 │   │       │   │   ├── MessageStatsLine.kt · 消息统计行（2026-10-17 改版 → design/功能/统计栏改版/方案.md：两块各一枚图标 + 文字永不折行——[表盘] Nreq · tok/s 与 [知识库图标复用] Σtok · 缓存%，数据 = 本次生成累计；每块长按 280ms 浮窗〔块 1 模型/工具耗时·TTFT·TPS，块 2 缓存命中·未缓存输入·缓存读取·输出，松手即隐，Popup 独立窗层〕；落库不变量（2026-10-22 立约）：凡落库的生成回复 usage/stats 必写（provider 不回 = 真实 0 值）⇒ 两块无条件渲染、无隐藏分支；compactNumber/千分位 fullNumber/compactDuration 私有格式器（**MessageStatsLinePlaceholder 已删**：2026-11-11 拆占位令——统计行紧贴正文、统计没到不占位，首现长出）
-│   │       │   │   ├── AssistantAvatar.kt  · 头像涌动形状钩子（rememberAvatarSurgeShape：生成中 Cookie6Sided 六瓣花边 3s/圈旋转；⚠ 回圆的上屏保证不在本函数而在 MessageHeader 的 key(surging) 节点重建——纯 clip outline 变更不触发重绘）
+│   │       │   │   ├── AssistantAvatar.kt  · 生成中头像的六瓣轮廓裁剪，绘制阶段按三秒一圈旋转，内容保持正立。
 │   │       │   │   ├── GeneratingIndicator.kt · 请求等待、节点和重试提示。尾项浮层显隐不占列表高度。
 │   │       │   │   ├── RetryLabel.kt · **重试态文案拼装纯函数**（`retryLabel(attempt, maxAttempts, reason)` = 「正在重试 n/m · 原因」）；delayMs 有意不上屏（静置期间会立刻变成谎话）；颜色/排版归 GeneratingIndicator，本件零 Compose 依赖
 │   │       │   │   ├── ReadingState.kt    · 阅读令牌用于延后完成折盒，需要立即脱离跟随的卡片另行声明。
@@ -406,7 +406,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │   │   │   └── java/com/mine/minechat/feature/chat/
 │   │   │       ├── FlowExecutionProjectionTest.kt · 流程归档和终局的聊天投影。
-│   │   │       ├── ChatAnimationCompositionTest.kt · 用 Compose 帧时钟检查胶囊、头像、渐变、昼夜滑块及骨架屏的动画通道、重组和形状复用。
+│   │   │       ├── ChatAnimationCompositionTest.kt · 用 Compose 帧时钟检查聊天动画通道与重组，逐帧核对头像角度并采样比较轮廓和字形。
 │   │   │       ├── SessionConfigRouteTest.kt · 子会话配置路由序列化。
 │   │   │       ├── ChatSteerControllerTest.kt · 待发接纳期间的重复点击、草稿编辑和会话切换回归。
 │   │   │       ├── FinalPartsTest.kt          · 收尾归一单测（6 例）：全空·纯空白返回空列表（不再落「（空回复）」兜底）/ 正常正文原样保留 / 思考段未结束补结束时间 / 工具执行中态去除 / **markInterruptedTools 执行中行写标记且已完成行不动（B1，2026-11-14）** / **标记后接 finalParts 不再产出空结果工具行（B1）**

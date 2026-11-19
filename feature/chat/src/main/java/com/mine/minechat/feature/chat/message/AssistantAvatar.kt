@@ -8,18 +8,18 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import kotlin.math.roundToInt
 
 // 涌动旋转周期：3 秒一圈匀速
 private const val SurgeRotationMillis = 3000
@@ -27,10 +27,9 @@ private const val SurgeRotationMillis = 3000
 // 预览头像直径（与消息头部 HeaderAvatarSize 32dp 一致）
 private val PreviewAvatarSize = 32.dp
 
-// 头像涌动形状：生成中用 Material 3 Expressive Cookie6Sided 六瓣花边以 3 秒一圈匀速旋转，非生成时静态 CircleShape。
-// 是否涌动由上游把「头像涌动」开关与流式态合取后传入；transition 常驻组合只切返回值，不涌时零 UI 成本。
 @Composable
-fun rememberAvatarSurgeShape(animating: Boolean): Shape {
+internal fun Modifier.rotatingAvatarOutline(): Modifier {
+    val cookie = MaterialShapes.Cookie6Sided.toShape()
     val transition = rememberInfiniteTransition(label = "avatarSurge")
     val rotateAngle = transition.animateFloat(
         initialValue = 0f,
@@ -40,10 +39,18 @@ fun rememberAvatarSurgeShape(animating: Boolean): Shape {
         ),
         label = "avatarSurgeAngle",
     )
-    return if (animating) {
-        MaterialShapes.Cookie6Sided.toShape(rotateAngle.value.roundToInt())
-    } else {
-        CircleShape
+    return drawWithCache {
+        val outline = cookie.createOutline(size, layoutDirection, this)
+        val path = Path().apply { addOutline(outline) }
+        onDrawWithContent {
+            val angle = rotateAngle.value
+            withTransform({
+                rotate(angle)
+                clipPath(path)
+                // 裁剪区已旋转，恢复内容坐标后再绘制头像。
+                rotate(-angle)
+            }) { this@onDrawWithContent.drawContent() }
+        }
     }
 }
 
@@ -51,11 +58,10 @@ fun rememberAvatarSurgeShape(animating: Boolean): Shape {
 @Composable
 private fun AvatarSurgeShapePreview() {
     MineChatTheme {
-        val shape = rememberAvatarSurgeShape(animating = true)
         Box(
             modifier = Modifier
                 .size(PreviewAvatarSize)
-                .clip(shape)
+                .rotatingAvatarOutline()
                 .background(MaterialTheme.colorScheme.surfaceBright),
         )
     }

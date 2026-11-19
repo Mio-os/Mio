@@ -5,12 +5,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.component.BrandIconType
@@ -112,7 +114,6 @@ private fun HeaderTextColumn(
 }
 
 // 助手消息头部头像：二选一——助手头像或模型品牌 logo；surging 时轮廓随花边旋转涌动。
-// surging 翻转须用 key 整体重建头像节点：item 缓存绘制路径下纯 clip outline 变更不触发重绘。
 // ownModel 非空 = 本条消息当时那轮的模型（图标认 wire 名，中文显示名归一化后命不中品牌表）。
 @Composable
 private fun AssistantHeaderAvatar(
@@ -120,18 +121,21 @@ private fun AssistantHeaderAvatar(
     surging: Boolean,
     ownModel: ModelInfo?,
 ) {
-    val shape = rememberAvatarSurgeShape(surging)
     // 品牌匹配名：优先本条模型的 wire 名 → 当前模型 wire 名 → 显示名兜底（首字母）
     val iconName = ownModel?.wireId ?: config.modelWireName.ifBlank { config.modelName }
     key(surging) {
+        val outline = if (surging) Modifier.rotatingAvatarOutline() else Modifier
+        val shape = if (surging) RectangleShape else CircleShape
         when (config.assistantHeader) {
             AssistantHeaderDisplay.Assistant -> EntityIcon(
                 name = config.assistantName.trim().take(1).ifEmpty { "A" },
+                modifier = outline,
                 image = config.assistantAvatarImage.takeIf { it.isNotBlank() },
                 style = entityAvatarStyle(HeaderAvatarSize, shape),
             )
             AssistantHeaderDisplay.Model -> EntityIcon(
                 name = iconName,
+                modifier = outline,
                 type = BrandIconType.Model,
                 style = EntityIconStyle(
                     size = HeaderAvatarSize,
