@@ -50,7 +50,7 @@ private const val TriggerFadeSpeed = 2.6f
 private const val ContentRevealStart = 0.14f
 private const val ContentRevealSpan = 0.56f
 
-// 计算弹窗最终目标矩形（同窗根坐标系）：贴近锚点、防越界裁切
+// 计算弹窗最终目标矩形（同窗根坐标系）：贴近锚点、扣除底部软键盘高度、防越界裁切
 fun computeMorphPopupTargetRect(
     anchor: Rect,
     contentSize: IntSize,
@@ -58,11 +58,14 @@ fun computeMorphPopupTargetRect(
     marginPx: Float,
     gapPx: Float,
     alignment: MorphPopupAlignment = MorphPopupAlignment.Auto,
+    bottomInsetPx: Float = 0f,
+    preferAbove: Boolean = false,
 ): Rect {
     val w = contentSize.width.toFloat().coerceAtLeast(1f)
     val h = contentSize.height.toFloat().coerceAtLeast(1f)
     val vw = viewport.width.toFloat().coerceAtLeast(w + marginPx * 2f)
     val vh = viewport.height.toFloat().coerceAtLeast(h + marginPx * 2f)
+    val usableBottom = (vh - bottomInsetPx.coerceAtLeast(0f) - marginPx).coerceAtLeast(marginPx + h)
 
     val rawLeft = when (alignment) {
         MorphPopupAlignment.CenterHorizontal -> anchor.center.x - w / 2f
@@ -74,12 +77,22 @@ fun computeMorphPopupTargetRect(
 
     val belowTop = anchor.bottom + gapPx
     val aboveTop = anchor.top - gapPx - h
-    val rawTop = when {
-        belowTop + h <= vh - marginPx -> belowTop
-        aboveTop >= marginPx -> aboveTop
-        else -> if (vh - anchor.bottom >= anchor.top) belowTop else aboveTop
+    val fitsBelow = belowTop + h <= usableBottom
+    val fitsAbove = aboveTop >= marginPx
+    val rawTop = if (preferAbove) {
+        when {
+            fitsAbove -> aboveTop
+            fitsBelow -> belowTop
+            else -> if (anchor.top >= usableBottom - anchor.bottom) aboveTop else belowTop
+        }
+    } else {
+        when {
+            fitsBelow -> belowTop
+            fitsAbove -> aboveTop
+            else -> if (usableBottom - anchor.bottom >= anchor.top) belowTop else aboveTop
+        }
     }
-    val top = rawTop.coerceIn(marginPx, (vh - marginPx - h).coerceAtLeast(marginPx))
+    val top = rawTop.coerceIn(marginPx, (usableBottom - h).coerceAtLeast(marginPx))
     return Rect(left, top, left + w, top + h)
 }
 

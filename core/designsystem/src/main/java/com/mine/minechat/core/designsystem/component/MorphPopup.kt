@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -73,6 +75,7 @@ fun MorphPopup(
     state: AppPopoverState,
     modifier: Modifier = Modifier,
     alignment: MorphPopupAlignment = MorphPopupAlignment.Auto,
+    preferAbove: Boolean = false,
     hideAnchorWhileOpen: Boolean = true,
     cornerRadius: Dp = MorphPopupDefaultCorner,
     surfaceStyle: SurfaceStyle? = null,
@@ -81,7 +84,7 @@ fun MorphPopup(
     anchor: @Composable () -> Unit,
     menuContent: @Composable ColumnScope.() -> Unit,
 ) = MorphPopup(
-    state.expanded, state::dismiss, modifier, alignment, hideAnchorWhileOpen,
+    state.expanded, state::dismiss, modifier, alignment, preferAbove, hideAnchorWhileOpen,
     cornerRadius, surfaceStyle, hazeState, anchorRectOverride, anchor, menuContent,
 )
 
@@ -91,6 +94,7 @@ fun MorphPopup(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     alignment: MorphPopupAlignment = MorphPopupAlignment.Auto,
+    preferAbove: Boolean = false,
     hideAnchorWhileOpen: Boolean = true,
     cornerRadius: Dp = MorphPopupDefaultCorner,
     surfaceStyle: SurfaceStyle? = null,
@@ -142,6 +146,7 @@ fun MorphPopup(
             viewport = viewport,
             progress = progress,
             alignment = alignment,
+            preferAbove = preferAbove,
             targetCorner = cornerRadius,
             surfaceStyle = surfaceStyle,
             hazeState = hazeState,
@@ -190,6 +195,7 @@ private fun MorphOverlayStage(
     viewport: IntSize,
     progress: Animatable<Float, *>,
     alignment: MorphPopupAlignment,
+    preferAbove: Boolean,
     targetCorner: Dp,
     surfaceStyle: SurfaceStyle?,
     hazeState: HazeState?,
@@ -201,6 +207,7 @@ private fun MorphOverlayStage(
     menuContent: @Composable ColumnScope.() -> Unit,
 ) {
     val density = LocalDensity.current
+    val imeBottomPx = WindowInsets.ime.getBottom(density).toFloat()
     val marginPx = with(density) { MorphPopupViewportMargin.toPx() }
     val gapPx = with(density) { MorphPopupAnchorGap.toPx() }
     val targetCornerPx = with(density) { targetCorner.toPx() }
@@ -211,9 +218,9 @@ private fun MorphOverlayStage(
     val shadowDrawPath = remember { Path() }
     val contentMorphPath = remember { Path() }
 
-    val target = remember(ready, anchor, contentSize, viewport, alignment, marginPx, gapPx) {
+    val target = remember(ready, anchor, contentSize, viewport, alignment, marginPx, gapPx, imeBottomPx, preferAbove) {
         if (!ready) Rect.Zero
-        else computeMorphPopupTargetRect(anchor, contentSize, viewport, marginPx, gapPx, alignment)
+        else computeMorphPopupTargetRect(anchor, contentSize, viewport, marginPx, gapPx, alignment, imeBottomPx, preferAbove)
     }
     val p = progress.value
     val frame = if (ready && p > 0.005f) {

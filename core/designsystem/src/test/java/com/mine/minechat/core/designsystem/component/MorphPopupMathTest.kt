@@ -30,6 +30,33 @@ class MorphPopupMathTest {
     }
 
     @Test
+    fun `anchor raised by keyboard stays above anchor when ime inset or preferAbove is set`() {
+        val anchorAboveIme = Rect(left = 340f, top = 1360f, right = 740f, bottom = 1440f)
+        val targetPreferAbove = computeMorphPopupTargetRect(
+            anchor = anchorAboveIme,
+            contentSize = menuSize,
+            viewport = viewport,
+            marginPx = 24f,
+            gapPx = 12f,
+            alignment = MorphPopupAlignment.CenterHorizontal,
+            bottomInsetPx = 900f,
+            preferAbove = true,
+        )
+        assertEquals(anchorAboveIme.top - 12f, targetPreferAbove.bottom, 0.01f)
+
+        val targetImeOnly = computeMorphPopupTargetRect(
+            anchor = anchorAboveIme,
+            contentSize = menuSize,
+            viewport = viewport,
+            marginPx = 24f,
+            gapPx = 12f,
+            bottomInsetPx = 900f,
+            preferAbove = false,
+        )
+        assertEquals(anchorAboveIme.top - 12f, targetImeOnly.bottom, 0.01f)
+    }
+
+    @Test
     fun `morph frame at 0 uses min ratio scale and keeps trigger visible`() {
         val anchor = Rect(left = 960f, top = 120f, right = 1040f, bottom = 200f)
         val target = computeMorphPopupTargetRect(anchor, menuSize, viewport, marginPx = 24f, gapPx = 12f)

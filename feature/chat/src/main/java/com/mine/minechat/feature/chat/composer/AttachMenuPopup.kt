@@ -37,6 +37,7 @@ internal fun AttachMenuPopup(
         expanded = expanded,
         onDismiss = onDismiss,
         alignment = MorphPopupAlignment.CenterHorizontal,
+        preferAbove = true,
         hideAnchorWhileOpen = false,
         cornerRadius = attachMenuCorner,
         surfaceStyle = style,
