@@ -137,7 +137,7 @@ class ChatPromptAssembler(
         } else emptyList()
         val (characterBooks, globalBooks) = books.partition { it.ownerAssistantId != null }
         val regexScripts = if (cfg.regexEnabled) {
-            regexRepo.getByGroups(cfg.regexGroupIds + preset.regexGroupIds, assistant.id)
+            regexRepo.getByGroups(cfg.regexGroupIds, assistant.id) + regexRepo.getByPreset(preset.id)
         } else emptyList()
 
         val result = PromptBuilder.build(

@@ -32,7 +32,6 @@ fun PresetDetailScreen(
     // 首帧兜底（先于 collect）：快照组合期一次种进 VM
     remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val regexGroups by viewModel.regexGroupOptions.collectAsStateWithLifecycle(initialValue = emptyList())
     val scope = rememberCoroutineScope()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
 
@@ -54,8 +53,7 @@ fun PresetDetailScreen(
         onTabSelect = { selectedTab = it },
         onBack = saveAndBack,
         onNameChange = viewModel::onNameChange,
-        regexGroups = regexGroups,
-        onToggleRegexGroup = viewModel::onToggleRegexGroup,
+        onSquashChange = viewModel::onSquashChange,
         onEntryClick = { entryIndex ->
             // 先落库再进条目编辑器：编辑器重新 getById 取整组聚合，不能读到旧数据
             scope.launch {

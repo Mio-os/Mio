@@ -10,8 +10,7 @@ data class PresetDetailUiState(
     val entries: List<PresetEntry> = emptyList(),
     // 内置正则条数（配置页签入口卡展示）
     val regexCount: Int = 0,
-    val regexGroupIds: List<String> = emptyList(),
-    val regexGroupsDirty: Boolean = false,
+    val squashSystemMessages: Boolean = false,
     val loaded: Boolean = false,
     val dirty: Boolean = false,
 ) {

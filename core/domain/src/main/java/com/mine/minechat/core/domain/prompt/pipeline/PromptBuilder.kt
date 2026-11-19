@@ -142,7 +142,7 @@ object PromptBuilder {
             msgs = msgs.filter { it.content.isNotBlank() || it.segments.isNotEmpty() || it.reasoning.isNotEmpty() || it.videos.isNotEmpty() }
         }
 
-        val finalMsgs = if (config.squashSystem) squash(msgs) else msgs
+        val finalMsgs = if (config.squashSystem || preset?.squashSystemMessages == true) squash(msgs) else msgs
         val unresolved = eng.findUnresolved(finalMsgs.joinToString("") { it.content })
             .toSet().sorted()
         return PipelineResult(finalMsgs, unresolved, trace)

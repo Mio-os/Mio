@@ -155,7 +155,7 @@ class DaoCrudTest {
     }
 
     @Test
-    fun v57SchemaHasOnlyTheExpectedBusinessTables() {
+    fun v58SchemaHasOnlyTheExpectedBusinessTables() {
         val expected = setOf(
             "provider", "model", "assistant", "session", "agent_config", "message", "message_part", "mcp_server",
             "presets", "preset_entries", "world_books", "world_book_entries", "regex_scripts", "regex_groups",
@@ -181,9 +181,17 @@ class DaoCrudTest {
         assertNull(db.regexGroupDao().getById("another-private"))
         db.regexScriptDao().upsert(RegexScriptEntity("two", "二", "shared", 2, findRegex = "2"))
         db.regexScriptDao().upsert(RegexScriptEntity("one", "一", "shared", 1, findRegex = "1"))
+        db.presetDao().upsert(PresetEntity("preset", "预设", squashSystemMessages = true))
+        db.regexScriptDao().upsert(RegexScriptEntity("owned", "内置", null, findRegex = "x", presetId = "preset"))
+        assertEquals(listOf("owned"), db.regexScriptDao().getByPreset("preset").map { it.id })
+        assertEquals(true, db.presetDao().getById("preset")?.squashSystemMessages)
         db.regexScriptDao().upsert(RegexScriptEntity("secret", "私有", "private", 0, findRegex = "secret"))
         assertEquals(listOf("one", "two"), db.regexScriptDao().getByGroups(listOf("shared", "private"), "other").map { it.id })
         assertEquals(listOf("secret", "one", "two"), db.regexScriptDao().getByGroups(listOf("shared", "private"), "a1").map { it.id })
+        db.presetDao().deleteById("preset")
+        assertNull(db.regexScriptDao().getById("owned"))
+        assertNotNull(db.regexScriptDao().getById("secret"))
+        assertNotNull(db.regexScriptDao().getById("one"))
         db.assistantDao().delete(assistant("a1"))
         assertNull(db.regexGroupDao().getById("private"))
         assertNull(db.regexScriptDao().getById("secret"))

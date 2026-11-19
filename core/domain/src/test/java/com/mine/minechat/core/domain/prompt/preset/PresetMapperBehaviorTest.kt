@@ -144,7 +144,7 @@ class PresetMapperBehaviorTest {
              "names_behavior":2,"continue_prefill":true,
              "function_calling":true,"media_inlining":true}
         """)
-        assertEquals(StPresetMapper.map(stJson("{}"), "pt"), StPresetMapper.map(json, "pt"))
+        assertEquals(StPresetMapper.map(stJson("{}"), "pt").copy(squashSystemMessages = true), StPresetMapper.map(json, "pt"))
     }
 
     @Test
@@ -197,7 +197,7 @@ class PresetMapperBehaviorTest {
         // 无内置正则 → 不写 extensions；采样键往返
         assertFalse(StPresetExporter.toJson(preset).containsKey("extensions"))
         assertFalse(json.containsKey("temperature"))
-        assertFalse(json.containsKey("squash_system_messages"))
+        assertEquals(preset.squashSystemMessages, StPresetMapper.map(json, "export").squashSystemMessages)
     }
 
     // 身份面 ST 对齐：prompts[] 只写 identifier（ST 按其索引，不发明 id 键）；

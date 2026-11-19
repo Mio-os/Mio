@@ -45,6 +45,21 @@ class ChatPromptAssemblerRouteTest {
     }
 
 
+    @Test
+    fun `发送只使用当前预设内置正则而无需绑定组`() = runBlocking {
+        val base = DefaultPresetFactory.createMinimal()
+        val rules = listOf("p1", "p2").map { id ->
+            RegexScript(id, id, presetId = id, findRegex = "你好", replaceString = id,
+                placement = listOf(com.mine.minechat.core.model.RegexPlacement.USER_INPUT))
+        }
+        val runner = assembler(rules.associate { it.id to base.copy(id = it.id) }, rules)
+        for (rule in rules) {
+            val result = runner.assemble(assistant(presetId = rule.id), SessionConfig(presetId = rule.id),
+                modelWireId = "gpt", history = emptyList(), userInput = userInput)
+            assertEquals(rule.id, result.messages.last().texts.single())
+        }
+    }
+
     // ---- 单路线组合 ----
 
     @Test
@@ -184,10 +199,10 @@ class ChatPromptAssemblerRouteTest {
         presetId = presetId,
     )
 
-    internal fun assembler(presets: Map<String, TavernPreset>) = ChatPromptAssembler(
+    internal fun assembler(presets: Map<String, TavernPreset>, rules: List<RegexScript> = emptyList()) = ChatPromptAssembler(
         presetRepo = FakePresetRepo(presets),
         worldBookRepo = FakeWorldBookRepo(),
-        regexRepo = FakeRegexRepo(),
+        regexRepo = FakeRegexRepo(rules),
         settingsRepo = FakeSettingsRepo(),
         modelRepo = FakeModelRepo(),
     )
@@ -209,12 +224,12 @@ class ChatPromptAssemblerRouteTest {
         override suspend fun delete(id: String): Unit = error("unused")
     }
 
-    private class FakeRegexRepo : RegexRepository {
+    private class FakeRegexRepo(private val rules: List<RegexScript>) : RegexRepository {
         override val globalScripts: Flow<List<RegexScript>> get() = error("unused")
         override fun observeByOwner(assistantId: String): Flow<List<RegexScript>> = error("unused")
         override fun observeByPreset(presetId: String): Flow<List<RegexScript>> = error("unused")
         override fun observeByGroup(groupId: String): Flow<List<RegexScript>> = error("unused")
-        override suspend fun getByPreset(presetId: String): List<RegexScript> = emptyList()
+        override suspend fun getByPreset(presetId: String): List<RegexScript> = rules.filter { it.presetId == presetId }
         override suspend fun getById(id: String): RegexScript? = error("unused")
         override suspend fun getByIds(ids: List<String>): List<RegexScript> = emptyList()
         override suspend fun getPrivateForAssistant(assistantId: String): List<RegexScript> = emptyList()

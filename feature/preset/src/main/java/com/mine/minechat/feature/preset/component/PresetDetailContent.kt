@@ -15,7 +15,6 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.PresetEntry
-import com.mine.minechat.core.model.RegexGroup
 import com.mine.minechat.feature.preset.PresetDetailUiState
 import com.mine.minechat.feature.preset.R
 import kotlinx.coroutines.launch
@@ -36,8 +35,7 @@ internal fun PresetDetailContent(
     onUnmountEntry: (String) -> Unit,
     onDeleteEntry: (String) -> Unit,
     onMoveEntry: (Int, Int) -> Unit,
-    regexGroups: List<RegexGroup> = emptyList(),
-    onToggleRegexGroup: (String) -> Unit = {},
+    onSquashChange: (Boolean) -> Unit = {},
 ) {
     // 条目列表状态宿主持有：添加后滚到新卡位需要它；页签切换不丢滚动位
     val entriesListState = rememberLazyListState()
@@ -79,8 +77,7 @@ internal fun PresetDetailContent(
             tabModifier = tabModifier,
             entriesListState = entriesListState,
             onNameChange = onNameChange,
-            regexGroups = regexGroups,
-            onToggleRegexGroup = onToggleRegexGroup,
+            onSquashChange = onSquashChange,
             onEntryClick = onEntryClick,
             onNavigateToRegexList = onNavigateToRegexList,
             onToggleEntry = onToggleEntry,
@@ -107,8 +104,7 @@ private fun PresetDetailTabBody(
     onUnmountEntry: (String) -> Unit,
     onDeleteEntry: (String) -> Unit,
     onMoveEntry: (Int, Int) -> Unit,
-    regexGroups: List<RegexGroup> = emptyList(),
-    onToggleRegexGroup: (String) -> Unit = {},
+    onSquashChange: (Boolean) -> Unit = {},
 ) {
     when (selectedTab) {
         0 -> PresetEntriesTab(
@@ -125,10 +121,9 @@ private fun PresetDetailTabBody(
         else -> PresetConfigTab(
             name = uiState.name,
             onNameChange = onNameChange,
-            regexGroups = regexGroups,
-            onToggleRegexGroup = onToggleRegexGroup,
+            onSquashChange = onSquashChange,
             regexCount = uiState.regexCount,
-            regexGroupIds = uiState.regexGroupIds,
+            squashSystemMessages = uiState.squashSystemMessages,
             onNavigateToRegexList = onNavigateToRegexList,
             modifier = tabModifier,
         )

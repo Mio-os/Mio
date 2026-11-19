@@ -23,6 +23,7 @@ object StPresetExporter {
     // 领域聚合 → ST preset JSON 树
     fun toJson(preset: TavernPreset, builtInRegex: List<RegexScript> = emptyList()): JsonObject = buildJsonObject {
         put("name", preset.name)
+        put("squash_system_messages", preset.squashSystemMessages)
         put("prompts", promptsOf(preset.entries))
         put("prompt_order", promptOrderOf(preset.entries))
         if (builtInRegex.isNotEmpty()) {

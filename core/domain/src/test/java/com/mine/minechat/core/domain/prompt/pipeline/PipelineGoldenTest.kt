@@ -23,7 +23,6 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 // 阶段 F 管线 golden：9 用例对拍 Python 权威参考（gen_pipeline_golden.py 生成，resources/pipeline/），Kotlin 侧走 PromptBuilder.build 全链逐字节断言 messages/unresolved/trace。
-// squash_on 的消息按 MineChat 语义保留独立槽位，旧预设参数不合并消息。
 // 例外：regex_placements / regex_only_names 两用例的 expect 已按 ST 真实语义（正则按消息类型路由）手工修订，不可用生成器重刷。
 class PipelineGoldenTest {
 

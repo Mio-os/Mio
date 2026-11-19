@@ -144,6 +144,9 @@ class RegexUpsertTool(private val deps: AppConfigDeps) : Tool {
         val owner = arguments.strOrNull("owner_assistant_id") ?: old?.ownerAssistantId
         val presetId = arguments.strOrNull("preset_id") ?: old?.presetId
         val groupId = arguments.strOrNull("group_id") ?: old?.groupId
+        if (presetId != null && (owner != null || groupId != null)) {
+            return ToolResultContent("❌ 预设内置正则不能同时归属于助手或正则组。", isError = true)
+        }
         val placements = arguments.listOrNull("placement")?.map { raw ->
             RegexPlacement.entries.firstOrNull { it.name.equals(raw, ignoreCase = true) }
                 ?: return ToolResultContent("❌ placement 非法：$raw（USER_INPUT/AI_OUTPUT/SLASH/WORLD_INFO/REASONING）。", isError = true)
@@ -189,7 +192,7 @@ class RegexUpsertTool(private val deps: AppConfigDeps) : Tool {
 class RegexDeleteTool(private val deps: AppConfigDeps) : Tool {
     override val definition = ToolDefinition(
         name = "regex_delete",
-        description = "删除一条正则脚本（四级都允许，与 UI 一致）。",
+        description = "删除一条正则脚本（所有归属均允许，与 UI 一致）。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(

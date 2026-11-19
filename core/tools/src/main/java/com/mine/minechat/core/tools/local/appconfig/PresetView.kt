@@ -6,6 +6,7 @@ import com.mine.minechat.core.model.TavernPreset
 // 预设渲染：结构摘要（头 + 条目索引）+ 按需单条正文。长正文默认不返回，避免出口 24K 截断。
 internal fun renderPreset(p: TavernPreset, contentOf: String?): String = buildString {
     appendLine("预设 ${p.id}｜${p.name}｜${p.entries.size} 条" + if (p.id in BUILTIN_PRESET_IDS) "｜内置(不可删)" else "")
+    appendLine("squash_system_messages=${p.squashSystemMessages}")
     appendLine("条目：")
     p.entries.forEach { e ->
         appendLine(

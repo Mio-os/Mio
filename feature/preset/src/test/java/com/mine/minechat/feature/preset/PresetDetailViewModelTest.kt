@@ -96,17 +96,17 @@ class PresetDetailViewModelTest {
         TavernPreset(id = id, name = name, entries = entries)
 
     @Test
-    fun `preset keeps multiple group references and can unbind one`() = runTest {
-        val repo = FakePresetRepository().apply { seed(TavernPreset("p1", "预设", regexGroupIds = listOf("g1"))) }
-        val vm = PresetDetailViewModel(repo, FakeRegexRepository(), FakeRegexGroups)
+    fun `preset persists squash switch in both directions`() = runTest {
+        val repo = FakePresetRepository().apply { seed(TavernPreset("p1", "预设")) }
+        val vm = PresetDetailViewModel(repo, FakeRegexRepository())
         vm.load("p1")
-        vm.onToggleRegexGroup("g2")
+        vm.onSquashChange(true)
         vm.saveIfDirty()
-        assertEquals(listOf("g1", "g2"), repo.getById("p1")?.regexGroupIds)
+        assertEquals(true, repo.getById("p1")?.squashSystemMessages)
 
-        vm.onToggleRegexGroup("g1")
+        vm.onSquashChange(false)
         vm.saveIfDirty()
-        assertEquals(listOf("g2"), repo.getById("p1")?.regexGroupIds)
+        assertEquals(false, repo.getById("p1")?.squashSystemMessages)
     }
 
     @Test
@@ -115,7 +115,7 @@ class PresetDetailViewModelTest {
             seed(preset("p1", "甲", listOf(e(0, "a"), e(1, "b"))))
             seed(preset("p2", "乙", listOf(e(0, "c"))))
         }
-        val vm = PresetDetailViewModel(repo, FakeRegexRepository(), FakeRegexGroups)
+        val vm = PresetDetailViewModel(repo, FakeRegexRepository())
         vm.load("p1")
         assertEquals("甲", vm.uiState.value.name)
         vm.onNameChange("草稿") // 制造脏草稿
@@ -149,7 +149,7 @@ class PresetDetailViewModelTest {
                 ),
             )
         }
-        val vm = PresetDetailViewModel(repo, FakeRegexRepository(), FakeRegexGroups)
+        val vm = PresetDetailViewModel(repo, FakeRegexRepository())
         vm.load("p1")
         vm.onMountEntry("target")
         val state = vm.uiState.value
@@ -172,7 +172,7 @@ class PresetDetailViewModelTest {
                 ),
             )
         }
-        val vm = PresetDetailViewModel(repo, FakeRegexRepository(), FakeRegexGroups)
+        val vm = PresetDetailViewModel(repo, FakeRegexRepository())
         vm.load("p1")
         val before = vm.uiState.value
         vm.onUnmountEntry("sys")
@@ -200,7 +200,7 @@ class PresetDetailViewModelTest {
                 ),
             )
         }
-        val vm = PresetDetailViewModel(repo, FakeRegexRepository(), FakeRegexGroups)
+        val vm = PresetDetailViewModel(repo, FakeRegexRepository())
         vm.load("p1")
         val before = vm.uiState.value
         vm.onMoveEntry(-1, 0)
@@ -220,7 +220,7 @@ class PresetDetailViewModelTest {
         val repo = FakePresetRepository().apply {
             seed(preset("p1", "甲", listOf(e(0, "m0"), e(1, "m1"), e(2, "u0", mounted = false))))
         }
-        val vm = PresetDetailViewModel(repo, FakeRegexRepository(), FakeRegexGroups)
+        val vm = PresetDetailViewModel(repo, FakeRegexRepository())
         vm.load("p1")
         vm.onCreateEntry()
         val entries = vm.uiState.value.entries
@@ -240,7 +240,7 @@ class PresetDetailViewModelTest {
         val repo = FakePresetRepository().apply {
             seed(preset("p1", "甲", listOf(e(0, "a", enabled = false), e(1, "b"))))
         }
-        val vm = PresetDetailViewModel(repo, FakeRegexRepository(), FakeRegexGroups)
+        val vm = PresetDetailViewModel(repo, FakeRegexRepository())
         vm.saveIfDirty()
         assertTrue(repo.upserts.isEmpty(), "未 loaded 零落库")
         vm.load("p1")
@@ -260,12 +260,4 @@ class PresetDetailViewModelTest {
     private companion object {
         const val UUID_PATTERN = """^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"""
     }
-}
-
-private object FakeRegexGroups : com.mine.minechat.core.domain.repository.RegexGroupRepository {
-    override val groupsWithCount = kotlinx.coroutines.flow.flowOf(emptyList<com.mine.minechat.core.model.RegexGroup>())
-    override suspend fun getById(id: String): com.mine.minechat.core.model.RegexGroup? = null
-    override suspend fun create(name: String): String = error("unused")
-    override suspend fun rename(id: String, name: String) = Unit
-    override suspend fun delete(id: String) = Unit
 }

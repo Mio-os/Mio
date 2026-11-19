@@ -5,7 +5,7 @@ package com.mine.minechat.core.model
 data class TavernPreset(
     val id: String,
     val name: String,
-    val regexGroupIds: List<String> = emptyList(),
+    val squashSystemMessages: Boolean = false,
     // prompt_order 展开后的条目（含 marker 槽位与普通内容块），按 entryIndex 升序
     val entries: List<PresetEntry> = emptyList(),
 )

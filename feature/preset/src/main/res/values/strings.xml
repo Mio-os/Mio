@@ -45,8 +45,7 @@
     <string name="preset_hint_max_tokens">空 = 无限制</string>
 
     <!-- 配置页签（预设正则脚本入口 + 其他设置） -->
-    <string name="preset_config_regex_groups">正则组绑定</string>
-    <string name="preset_config_regex_empty">未绑定</string>
+    <string name="preset_config_squash">合并相邻 system 消息</string>
     <string name="preset_config_regex_card">预设正则脚本</string>
     <string name="preset_config_regex_count">共 %1$d 条脚本</string>
     <string name="preset_config_regex_manage">管理</string>

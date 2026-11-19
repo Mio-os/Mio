@@ -864,7 +864,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── PresetEntryCard.kt · 条目卡（挂载=拖拽把手+Switch·结构性 marker 白名单控显〔世界书两槽+聊天历史〕 / 未挂载=挂载按钮；五类标签判定；双动作左滑容器 取消+卸载+删除，systemPrompt 不套滑动）
 │   │       │   │   ├── PresetEntriesTab.kt · 条目页签（**纯条目列表**——顶栏右上「+」〔宿主 topBarActions，随 tab 显隐〕、listState 宿主持有；主件只留列表态+拖拽 key 解析；已挂载/未挂载组头单 LazyColumn，组头走公共 SectionLabel；拖拽 onMove 用 key→identifier 解析挂载区下标；添加后滚到挂载区末尾；空态提示 = 公共 EmptyStateHint（in-flow 档）；五个 item 块下沉 LazyListScope 私有扩展 presetEntryItems（列表 DSL 非 Composable））
 │   │       │   │   ├── PresetDetailContent.kt · 预设详情的条目和配置页签。
-│   │       │   │   ├── PresetConfigTab.kt · 编辑预设名称、选择多个正则组以及打开组内规则管理。.
+│   │       │   │   ├── PresetConfigTab.kt · 编辑名称、合并相邻 system 消息开关与内置正则管理入口。
 │   │       │   │   └── PresetEntryTabs.kt · 条目编辑两页签（基础=名称+注入内容 minLines6 含 builtinPlaceholder 12 槽位 / 激活=角色+位置下拉+深度+顺序；marker 全只读；触发器/禁止覆盖 UI 不露出、仅存储层往返保真）+ ReadOnlyBanner 横幅
 │   │       │   ├── navigation/PresetRoute.kt · PresetRoute（列表·data object）+ PresetDetailRoute（presetId）+ PresetEntryRoute（presetId+entryIndex）
 │   │       │   └── di/PresetModule.kt · presetModule：viewModelOf(PresetViewModel / PresetDetailViewModel / PresetEntryViewModel)
@@ -1300,7 +1300,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── ConfigScope.kt · 主库配置的全局、助手、会话、自动化四种所有者。
 │   │       ├── ThinkingConfig.kt   · 思考（推理强度）配置**模型级一份**（2026-11-01 从助手/会话下沉）：单份 = 请求体模板 + 档位表 ThinkingLevel + 选中位；renderBody 把任意 `$名称` 占位符替换为档位值（空值=null，非空=JSON 字符串·JsonPrimitive 转义），buildExtraBody 解析为 JsonObject（越界/非法 JSON/空模板容错回 null=不注入）；三份默认常量落本文件——OPENAI（`reasoning_effort: $think`，关闭("")/低/中/高）、OPENAI_RESPONSES（`reasoning.effort: $think`，默认("")/最小/低/中/高；**默认不带 summary**——`reasoning` 是非推理模型不认的参数，要思考摘要由用户自己加 `"summary":"auto"`，事件 `response.reasoning_summary_text.delta` 已接通）、GOOGLE（嵌套 `generationConfig.thinkingConfig`，thinkingLevel 默认("")/最小/低/中/高 **五档** + 字面 `includeThoughts: true` 恒发；仅 3.x+、不接 thinkingBudget；默认档不叫「关闭」因 3.1 Pro 关不掉）、CLAUDE（**adaptive 思考**：字面 `thinking:{type:"adaptive",display:"summarized"}` + `output_config.effort:$think`，**六档** 默认("")/低/中/高/极高(xhigh)/最大(max)；默认档渲染 null ⇒ 递归摘键 ⇒ 整个 output_config 被摘除 ⇒ 用模型默认强度〔多数模型 high，Opus 5.5/Haiku 5.5 为 medium〕；⚠ **绝不写旧形态** `type:enabled`+`budget_tokens`——4.7+ 收到即 400；4.5 及更早只认旧形态，按「支持最新的、老的让用户自己填」口径由用户改模板）；读取唯一入口 `ProviderType.defaultThinking()`（模型 `ModelInfo.thinking` 为 null 时回退；**不再有 Map/forType——一个模型只属一个协议**）
 │   │       ├── ProviderResolution.kt · 「当前协议」解析 `providerTypeOf(modelId, models, providers)`：模型 → 归属提供商 → ProviderType（思考已模型级，不再需要它选配置；仍用于展示/兜底）；归属按 providerId 直取（providerName 只是展示字段）；返回 null = 未选/已删 ⇒ 调用方按 OpenAI 口径兜底
-│   │       ├── TavernPreset.kt · ChatHistory 预设、正则组引用与注入条目。
+│   │       ├── TavernPreset.kt · ChatHistory 预设、system 消息合并设置与注入条目。
 │   │       ├── WorldBook.kt        · ST 世界书（WorldBook 头 + WorldBookEntry 明细（含 caseSensitive/matchWholeWords = ST matchKeys 条目匹配选项）+ WorldInfoPosition 8 位注入点；ownerAssistantId 非 null=助手单内置书；enabled 休眠字段无 UI 不消费；对应 world_books/world_book_entries）
 │   │       ├── RegexScript.kt      · ST 正则脚本（RegexScript + RegexScope 三来源 / RegexPlacement 生效位置 枚举；groupId 归属全局组；对应 regex_scripts）
 │   │       ├── RegexGroup.kt       · 全局正则组（RegexGroup id/name/scriptCount；组概念仅 GLOBAL 作用域，成员走 regex_scripts.group_id，删组级联删脚本）
@@ -1903,7 +1903,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   └── src/main/java/com/mine/minechat/core/database/
 │   │       ├── dao/AgentConfigDao.kt · 按复合所有者读写配置，清理无主行。
 │   │       ├── entity/AgentConfigEntity.kt · 按所有者保存基线、覆盖、来源与版本。
-│   │       ├── db/MineChatDatabase.kt · 主库 v57，包含 18 张业务表。
+│   │       ├── db/MineChatDatabase.kt · 主库 v58，包含 18 张业务表。
 │   │       ├── db/VideoDatabase.kt · 视频独立 Room 库、唯一操作索引及恢复调度 DAO。
 │   │       ├── db/FlowExecutionDatabase.kt · 流程运行独立 Room 库：运行快照与事件，按会话及 run 建索引。
 │   │       ├── entity/             · 16 实体
@@ -1916,11 +1916,11 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── McpServerEntity.kt · MCP 服务器实体（transport/url/command/args/headersJson/enabled/sort_order；**args = JSON 数组列**——参数自由文本可含逗号，旧逗号拼接读侧宽容兼容，2026-11-03）
 │   │       │   ├── FlowEntity.kt  · 流程图表 `flow`（#65 M0，v46：id 主键 + payload=FlowGraph 整包 JSON 单列单一真相 + created_at/updated_at 投影；坏 JSON 读侧回 null 记 W）
 │   │       │   ├── AutomationEntity.kt · 自动化任务、运行历史和按任务及会话隔离的轮次游标。
-│   │       │   ├── PresetEntity.kt · 预设名称与正则组引用。
+│   │       │   ├── PresetEntity.kt · 预设名称与 system 消息合并设置。
 │   │       │   ├── PresetEntryEntity.kt · 预设注入条目与编辑标记。
 │   │       │   ├── WorldBookEntity.kt · 世界书头实体（world_books：owner_assistant_id null=全局/非null=助手私有，FK→assistant 级联）
 │   │       │   ├── WorldBookEntryEntity.kt · 世界书明细实体（world_book_entries：复合主键 world_book_id+entry_id，FK→world_books 级联；keys/position/order 等 + case_sensitive/match_whole_words ST matchKeys 匹配选项两列（v18））
-│   │       │   ├── RegexScriptEntity.kt · 有序组成员及其查找替换、适用位置和深度参数。
+│   │       │   ├── RegexScriptEntity.kt · 属于预设或正则组的有序条目及其查找替换、适用位置和深度参数。
 │   │       │   ├── RegexGroupEntity.kt · 共享或助手私有组。每个助手最多一个私有组。
 │   │       ├── dao/                · 12 DAO
 │   │       │   ├── AssistantDao.kt  · 助手 DAO（getAll suspend 直查 = observeAll 同排序的写后立读口——Flow 值经 invalidation 异步重发射；含悬空软引用清扫 clearOrphanModelRefs = @Transaction 包三个 UPDATE：model_id 指不到 model 行 → NULL、compress_model_id 同况 → ''、image_model_id 同况 → ''（2026-10-18 v31 起），写回值与写入路径逐字一致；删模型 / 删提供商两处调用）
@@ -2091,7 +2091,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── AssistantConfigTools.kt · 助手四件：`assistant_list`（索引层，不返卡正文）/`assistant_get`（卡七项 + 配置全表 + 绑定解析）/`assistant_create`（与 UI 新建同一 upsert，模型回落链：会话 → 首个 CHAT）/`assistant_update`（RMW 只改给定键 + 引用存在性校验〔UI 只能从选择器挑 ⇒ 同口径〕+ 回执三档分生效面）
 │   │   │   │   ├── AssistantLifecycleTools.kt · 助手生命周期三件（**2026-11-14 M3**）：ssistant_delete（走装配注入的删除能力端口 = AssistantDeletion 级联用例；先取会话清单算影响面再删）ssistant_copy（repo.copy，名称加「（副本）」，私有书/正则不随副本 = 与 UI 一致）ssistant_card_import（直吃 ST V2/V3 卡 JSON 文本 → CharacterCardJsonParser → AssistantCardImport，含内嵌书与正则；PNG 卡仍归 UI）；impactText 纯函数钉级联文案
 │   │   │   │   ├── AssistantView.kt · 助手视图层：`resolveTarget`（显式 id → 会话归属）+ `bindingNames`（预设名走 PromptRouteResolver 同一回落，避免与管线分叉）+ `renderAssistant`
-│   │   │   │   ├── PresetConfigTools.kt · 读取和修改预设、注入条目及多个正则组引用。.
+│   │   │   │   ├── PresetConfigTools.kt · 读取和修改预设、注入条目与合并开关。
 │   │   │   │   ├── PresetEntryTool.kt · 预设条目级单件：op=update/add/delete/toggle/move；结构性槽位（marker）禁删禁改正文；挂载在前归一 + entryIndex 重排（与 UI normalizeEntryOrder 同口径）
 │   │   │   │   ├── PresetView.kt · 预设渲染（头 + 条目索引 + 单条正文）
 │   │   │   │   ├── WorldBookConfigTools.kt · 世界书六件：list（全局 + 助手私有）/get（摘要，正文按 include_content 或 entry_id）/create（带 owner = 私有，已有则回现有 id）/update（name/enabled）/entry_upsert（15 字段，给 entry_id 存在 = 改，否则新建；position 枚举校验）/entry_delete/delete（私有书由 repo 守卫拒）
@@ -2546,7 +2546,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── AssistantRepositoryImpl.kt · 解析全局默认和助手覆盖，事务保存和复制助手配置。
 │   │       ├── PresetRepositoryImpl.kt · 预设 Room 实现（头+明细聚合，withTransaction 原子重建明细，保 created_at；**delete 对 BUILTIN_PRESET_IDS 抛可读错误**——内置预设不可删，UI 灰显之外的第二道防线）
 │   │       ├── WorldBookRepositoryImpl.kt · 世界书 Room 实现（头+明细聚合，getByIds 保引用序·缺失跳过；ensurePrivateBook 有则取第一本/无则自动建默认名「世界书」；**2026-11-14 delete 守卫：`check(ownerAssistantId == null)`——私有书是助手组成部分（UI 无独立删除入口），删除闸下沉到逻辑层**）
-│   │       ├── RegexRepositoryImpl.kt · 按绑定组与组内顺序展开脚本，并校验私有归属。
+│   │       ├── RegexRepositoryImpl.kt · 按组或预设读取有序条目，并校验组的私有归属。
 │   │       ├── RegexGroupRepositoryImpl.kt · 读取组及其脚本数，删除由外键级联。
 │   │       ├── AgentConfigRows.kt · 配置行的编码、稀疏写入、基线固定及来源投影。
 │   │       ├── ConfigRepositoryImpl.kt · 全局默认配置的事务读写和生效投影。

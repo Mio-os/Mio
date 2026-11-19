@@ -19,19 +19,11 @@ import com.mine.minechat.core.designsystem.theme.style.surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import com.mine.minechat.core.designsystem.component.BindingBubble
 import com.mine.minechat.core.designsystem.component.EditorTextField
-import com.mine.minechat.core.designsystem.component.OptionPickerItem
-import com.mine.minechat.core.designsystem.component.SingleOptionPickerDialog
-import com.mine.minechat.core.model.RegexGroup
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
@@ -45,12 +37,9 @@ internal fun PresetConfigTab(
     regexCount: Int,
     onNavigateToRegexList: () -> Unit,
     modifier: Modifier = Modifier,
-    regexGroups: List<RegexGroup> = emptyList(),
-    regexGroupIds: List<String> = emptyList(),
-    onToggleRegexGroup: (String) -> Unit = {},
+    squashSystemMessages: Boolean = false,
+    onSquashChange: (Boolean) -> Unit = {},
 ) {
-    var pickerOpen by remember { mutableStateOf(false) }
-    val groupTitle = stringResource(R.string.preset_config_regex_groups)
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -63,26 +52,11 @@ internal fun PresetConfigTab(
             value = name,
             onValueChange = onNameChange,
         )
-        BindingBubble(
-            title = groupTitle,
-            boundName = regexGroupIds.joinToString("、") { id -> regexGroups.firstOrNull { it.id == id }?.name ?: id }
-                .ifEmpty { null },
-            noneText = stringResource(R.string.preset_config_regex_empty),
-            onClick = { pickerOpen = true },
-        )
         RegexEntryCard(regexCount = regexCount, onClick = onNavigateToRegexList)
-    }
-    if (pickerOpen) {
-        val options = regexGroups.map { OptionPickerItem(it.id, it.name) }
-        val missing = regexGroupIds.filter { id -> regexGroups.none { it.id == id } }
-        SingleOptionPickerDialog(
-            title = groupTitle,
-            options = options + missing.map { OptionPickerItem(it, it) },
-            selectedId = null,
-            selectedIds = regexGroupIds.toSet(),
-            onSelect = onToggleRegexGroup,
-            onDismiss = { pickerOpen = false },
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.preset_config_squash), modifier = Modifier.weight(1f))
+            androidx.compose.material3.Switch(checked = squashSystemMessages, onCheckedChange = onSquashChange)
+        }
     }
 }
 

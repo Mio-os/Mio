@@ -14,6 +14,7 @@ import java.util.UUID
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -110,7 +111,7 @@ class PresetCreateTool(private val deps: AppConfigDeps) : Tool {
         val created = if (copyFrom != null) {
             val src = deps.presets.getById(copyFrom)
                 ?: return ToolResultContent("❌ 源预设不存在（$copyFrom）。", isError = true)
-            src.copy(id = newId, name = name, regexGroupIds = emptyList())
+            src.copy(id = newId, name = name)
         } else {
             DefaultPresetFactory.create().copy(id = newId, name = name)
         }
@@ -132,7 +133,7 @@ class PresetCreateTool(private val deps: AppConfigDeps) : Tool {
 class PresetUpdateTool(private val deps: AppConfigDeps) : Tool {
     override val definition = ToolDefinition(
         name = "preset_update",
-        description = "修改预设名称与正则组绑定。",
+        description = "修改预设名称与合并相邻 system 消息开关。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -140,10 +141,7 @@ class PresetUpdateTool(private val deps: AppConfigDeps) : Tool {
                 buildJsonObject {
                     put("preset_id", buildJsonObject { put("type", "string"); put("description", "预设 id") })
                     put("name", buildJsonObject { put("type", "string"); put("description", "新名称") })
-                    put("regex_group_ids", buildJsonObject {
-                        put("type", "array")
-                        put("items", buildJsonObject { put("type", "string") })
-                    })
+                    put("squash_system_messages", buildJsonObject { put("type", "boolean") })
                 },
             )
             put("required", buildJsonArray { add("preset_id") })
@@ -156,15 +154,10 @@ class PresetUpdateTool(private val deps: AppConfigDeps) : Tool {
         val id = arguments.strOrNull("preset_id") ?: return ToolResultContent("❌ 缺少 preset_id。", isError = true)
         val preset = deps.presets.getById(id) ?: return ToolResultContent("❌ 预设不存在（$id）。", isError = true)
         val name = arguments.strOrNull("name")
-        val groups = (arguments["regex_group_ids"] as? kotlinx.serialization.json.JsonArray)
-            ?.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { value -> value.isString }?.content }
-            ?.distinct()
-        if (name == null && groups == null) return ToolResultContent("❌ 没有可应用的字段。", isError = true)
-        if (groups?.any { deps.regexGroups.getById(it)?.let { group -> group.ownerAssistantId == null } != true } == true) {
-            return ToolResultContent("❌ 预设只能关联现有的共享正则组。", isError = true)
-        }
-        val next = preset.copy(name = name ?: preset.name, regexGroupIds = groups ?: preset.regexGroupIds)
-        val touched = listOfNotNull("name".takeIf { name != null }, "regex_group_ids".takeIf { groups != null }).joinToString()
+        val squash = (arguments["squash_system_messages"] as? JsonPrimitive)?.booleanOrNull
+        if (name == null && squash == null) return ToolResultContent("❌ 没有可应用的字段。", isError = true)
+        val next = preset.copy(name = name ?: preset.name, squashSystemMessages = squash ?: preset.squashSystemMessages)
+        val touched = listOfNotNull("name".takeIf { name != null }, "squash_system_messages".takeIf { squash != null }).joinToString()
         return runCatching { deps.presets.upsert(next) }.fold(
             onSuccess = { ToolResultContent("✅ 已写入预设 ${next.id}（${next.name}）：$touched。下一个请求起生效。") },
             onFailure = { ToolResultContent("❌ 写入失败：${it.message}", isError = true) },

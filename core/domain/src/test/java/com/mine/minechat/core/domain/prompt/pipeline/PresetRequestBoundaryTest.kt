@@ -33,7 +33,7 @@ class PresetRequestBoundaryTest {
         val stripped = json.replace(""""temperature":2,"top_p":0.1,"openai_max_tokens":11,"squash_system_messages":true,""", "")
             .replace(""","injection_trigger":["x"]""", "")
         assertEquals(
-            StPresetMapper.map(Json.parseToJsonElement(stripped), "legacy"),
+            StPresetMapper.map(Json.parseToJsonElement(stripped), "legacy").copy(squashSystemMessages = true),
             StPresetMapper.map(Json.parseToJsonElement(json), "legacy"),
         )
 

@@ -9,7 +9,7 @@ import androidx.room.PrimaryKey
 data class PresetEntity(
     @PrimaryKey val id: String,
     val name: String,
-    @ColumnInfo(name = "regex_group_ids_json") val regexGroupIdsJson: String = "[]",
+    @ColumnInfo(name = "squash_system_messages") val squashSystemMessages: Boolean = false,
     @ColumnInfo(name = "created_at") val createdAt: Long = 0L,
     @ColumnInfo(name = "updated_at") val updatedAt: Long = 0L,
 )

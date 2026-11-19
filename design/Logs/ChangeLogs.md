@@ -1,3 +1,8 @@
+## 2026-11-19 · 恢复预设私有正则与相邻 system 消息合并
+- 预设直接拥有有序正则条目，导入、导出、复制、删除、实际发送与聊天显示统一按预设 ID；不再绑定正则组，全局与助手组保持原语义。
+- 恢复预设开关与旧 ST 字段 `squash_system_messages` 的读写，配置工具同步。主库 v58，按预览期策略重建旧库。
+- App Debug 编译、数据库／仓储／领域／工具／预设／聊天 JVM 单测、lineGate 和 agentBoundaryGate 通过；未出包、未装机。
+
 ## 2026-11-19 · Home 主页用量看板移回顶部
 - `feature/home/.../HomeDashboard.kt`：移除将 `HomeStatsPanel` 垂直居中的 `Box(weight(1f), Alignment.Center)`，改在顶部标题 `MineChat` 下方直接上置排布并补齐纵向滚动，同步更新 `FILETREE.md`。
 - `:feature:home:compileDebugKotlin`、`:app:compileDebugKotlin`、`lineGate` 与 `agentBoundaryGate` 全绿（未出包）。

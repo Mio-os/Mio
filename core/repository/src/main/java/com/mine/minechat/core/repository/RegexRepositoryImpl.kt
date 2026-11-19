@@ -7,19 +7,15 @@ import com.mine.minechat.core.database.entity.RegexGroupEntity
 import com.mine.minechat.core.database.entity.RegexScriptEntity
 import com.mine.minechat.core.domain.repository.RegexRepository
 import com.mine.minechat.core.model.RegexScript
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
-@OptIn(ExperimentalCoroutinesApi::class)
 class RegexRepositoryImpl(
     private val scripts: RegexScriptDao,
     private val db: MineChatDatabase,
 ) : RegexRepository {
     private val groups = db.regexGroupDao()
-    private val presets = db.presetDao()
 
     override val globalScripts: Flow<List<RegexScript>> =
         scripts.observeGlobal().map { rows -> rows.map { it.toDomain() } }
@@ -28,10 +24,7 @@ class RegexRepositoryImpl(
         scripts.observeByOwner(assistantId).map { rows -> rows.map { it.toDomain(assistantId) } }
 
     override fun observeByPreset(presetId: String): Flow<List<RegexScript>> =
-        presets.observeById(presetId).flatMapLatest { preset ->
-            observeByGroups(preset?.regexGroupIdsJson.orEmpty().fromJsonArrayString(), null)
-                .map { list -> list.map { it.copy(presetId = presetId, scope = com.mine.minechat.core.model.RegexScope.PRESET) } }
-        }
+        scripts.observeByPreset(presetId).map { rows -> rows.map { it.toDomain() } }
 
     override fun observeByGroup(groupId: String): Flow<List<RegexScript>> =
         scripts.observeByGroup(groupId).map { list ->
@@ -52,8 +45,7 @@ class RegexRepositoryImpl(
     }
 
     override suspend fun getByPreset(presetId: String): List<RegexScript> =
-        getByGroups(presets.getById(presetId)?.regexGroupIdsJson.orEmpty().fromJsonArrayString(), null)
-            .map { it.copy(presetId = presetId, scope = com.mine.minechat.core.model.RegexScope.PRESET) }
+        scripts.getByPreset(presetId).map { it.toDomain() }
 
     override suspend fun getById(id: String): RegexScript? = scripts.getById(id)?.withOwner()
 
@@ -63,7 +55,7 @@ class RegexRepositoryImpl(
         return ids.distinct().mapNotNull { byId[it]?.withOwner() }
     }
 
-    private suspend fun RegexScriptEntity.withOwner() = toDomain(groups.getById(groupId)?.ownerAssistantId)
+    private suspend fun RegexScriptEntity.withOwner() = toDomain(groupId?.let { groups.getById(it)?.ownerAssistantId })
 
     override suspend fun getPrivateForAssistant(assistantId: String): List<RegexScript> =
         scripts.getByOwner(assistantId).map { it.toDomain(assistantId) }
@@ -72,10 +64,10 @@ class RegexRepositoryImpl(
         db.withTransaction {
             val now = System.currentTimeMillis()
             val existing = scripts.getById(script.id)
-            val groupId = groupFor(script, now)
-            val order = if (existing != null && existing.groupId == groupId) {
+            val groupId = if (script.presetId == null) groupFor(script, now) else null
+            val order = if (existing != null && existing.groupId == groupId && existing.presetId == script.presetId) {
                 script.sortOrder.takeIf { it >= 0 } ?: existing.sortOrder
-            } else scripts.nextOrder(groupId)
+            } else if (groupId != null) scripts.nextOrder(groupId) else scripts.nextPresetOrder(requireNotNull(script.presetId))
             scripts.upsert(script.copy(groupId = groupId, sortOrder = order).toEntity(existing?.createdAt ?: now, now))
         }
     }
@@ -84,15 +76,6 @@ class RegexRepositoryImpl(
         val ownerId = script.ownerAssistantId
         if (ownerId != null) {
             return groups.getByOwner(ownerId)?.id ?: ensureGroup("assistant-regex:$ownerId", "私有正则", now, ownerId)
-        }
-        val presetId = script.presetId
-        if (presetId != null) {
-            val preset = checkNotNull(presets.getById(presetId)) { "预设不存在" }
-            val refs = preset.regexGroupIdsJson.fromJsonArrayString()
-            script.groupId?.takeIf { it in refs }?.let { return it }
-            val id = ensureGroup("preset-regex:$presetId", preset.name, now)
-            if (id !in refs) presets.upsert(preset.copy(regexGroupIdsJson = (refs + id).toJsonArrayString(), updatedAt = now))
-            return id
         }
         return script.groupId ?: ensureGroup("builtin-regex-shared", "未分类", now)
     }

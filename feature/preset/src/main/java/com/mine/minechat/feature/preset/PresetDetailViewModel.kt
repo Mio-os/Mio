@@ -4,8 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.RegexRepository
-import com.mine.minechat.core.domain.repository.RegexGroupRepository
-import com.mine.minechat.core.model.toggleGroupBinding
 import com.mine.minechat.core.model.PresetEntry
 import com.mine.minechat.core.model.TavernPreset
 import kotlinx.coroutines.Job
@@ -13,7 +11,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -21,13 +18,11 @@ import java.util.UUID
 class PresetDetailViewModel(
     private val repository: PresetRepository,
     private val regexRepository: RegexRepository,
-    regexGroups: RegexGroupRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PresetDetailUiState())
     val uiState: StateFlow<PresetDetailUiState> = _uiState.asStateFlow()
 
-    val regexGroupOptions = regexGroups.groupsWithCount.map { groups -> groups.filter { it.ownerAssistantId == null } }
 
     private var seeded = false
 
@@ -40,7 +35,7 @@ class PresetDetailViewModel(
             presetId = preset.id,
             name = preset.name,
             entries = preset.entries,
-            regexGroupIds = preset.regexGroupIds,
+            squashSystemMessages = preset.squashSystemMessages,
             loaded = true,
         )
     }
@@ -71,15 +66,15 @@ class PresetDetailViewModel(
                 name = full.name,
                 entries = full.entries,
                 regexCount = current.regexCount,
-                regexGroupIds = full.regexGroupIds,
+                squashSystemMessages = full.squashSystemMessages,
                 loaded = true,
                 dirty = false,
             )
         }
     }
 
-    fun onToggleRegexGroup(id: String) = _uiState.update {
-        it.copy(regexGroupIds = it.regexGroupIds.toggleGroupBinding(id), regexGroupsDirty = true, dirty = true)
+    fun onSquashChange(enabled: Boolean) = _uiState.update {
+        it.copy(squashSystemMessages = enabled, dirty = true)
     }
 
     fun onNameChange(name: String) = _uiState.update { it.copy(name = name, dirty = true) }
@@ -153,12 +148,11 @@ class PresetDetailViewModel(
             TavernPreset(
                 id = state.presetId,
                 name = state.name.trim(),
-                regexGroupIds = if (state.regexGroupsDirty) state.regexGroupIds
-                    else repository.getById(state.presetId)?.regexGroupIds.orEmpty(),
+                squashSystemMessages = state.squashSystemMessages,
                 entries = state.entries,
             ),
         )
-        _uiState.update { it.copy(dirty = false, regexGroupsDirty = false) }
+        _uiState.update { it.copy(dirty = false) }
     }
 
     // 归一：挂载在前 + 未挂载在后，entryIndex 重排 0..n-1

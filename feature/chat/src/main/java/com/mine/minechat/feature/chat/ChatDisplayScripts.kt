@@ -48,7 +48,10 @@ class ChatDisplayScripts(
                 else {
                     val preset = headers.firstOrNull { it.id == cfg.presetId }
                         ?: headers.firstOrNull { it.id == com.mine.minechat.core.model.BUILTIN_PRESET_ID }
-                    regexRepo.observeByGroups(cfg.regexGroupIds + preset?.regexGroupIds.orEmpty(), assistant.id)
+                    combine(
+                        regexRepo.observeByGroups(cfg.regexGroupIds, assistant.id),
+                        preset?.let { regexRepo.observeByPreset(it.id) } ?: flowOf(emptyList()),
+                    ) { grouped, owned -> grouped + owned }
                 }
             }
 

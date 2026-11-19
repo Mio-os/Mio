@@ -48,6 +48,7 @@ object StPresetMapper {
         return TavernPreset(
             id = presetId,
             name = obj.strOrNull("name") ?: "",
+            squashSystemMessages = obj.boolOrNull("squash_system_messages") ?: false,
             entries = mounted + unmounted,
         )
     }

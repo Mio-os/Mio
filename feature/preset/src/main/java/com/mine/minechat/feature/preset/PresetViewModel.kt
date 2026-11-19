@@ -67,7 +67,6 @@ class PresetViewModel(
             full.copy(
                 id = newId,
                 name = "${full.name} (副本)",
-                regexGroupIds = emptyList(),
             ),
         )
         regexRepository.getByPreset(id).forEach { script ->

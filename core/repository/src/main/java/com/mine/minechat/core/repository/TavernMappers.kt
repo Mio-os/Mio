@@ -33,7 +33,7 @@ private val paramsJson = Json {
 internal fun TavernPreset.toEntity(createdAt: Long = 0L, updatedAt: Long = 0L) = PresetEntity(
     id = id,
     name = name,
-    regexGroupIdsJson = regexGroupIds.distinct().toJsonArrayString(),
+    squashSystemMessages = squashSystemMessages,
     createdAt = createdAt,
     updatedAt = updatedAt,
 )
@@ -42,7 +42,7 @@ internal fun TavernPreset.toEntity(createdAt: Long = 0L, updatedAt: Long = 0L) =
 internal fun PresetEntity.toDomain(entries: List<PresetEntry> = emptyList()) = TavernPreset(
     id = id,
     name = name,
-    regexGroupIds = regexGroupIdsJson.fromJsonArrayString(),
+    squashSystemMessages = squashSystemMessages,
     entries = entries,
 )
 
@@ -152,7 +152,8 @@ internal fun RegexGroupEntity.toDomain(scriptCount: Int = 0) = RegexGroup(
 internal fun RegexScript.toEntity(createdAt: Long = 0L, updatedAt: Long = 0L) = RegexScriptEntity(
     id = id,
     name = name,
-    groupId = requireNotNull(groupId),
+    groupId = groupId,
+    presetId = presetId,
     sortOrder = sortOrder,
     findRegex = findRegex,
     replaceString = replaceString,
@@ -169,7 +170,7 @@ internal fun RegexScript.toEntity(createdAt: Long = 0L, updatedAt: Long = 0L) = 
     updatedAt = updatedAt,
 )
 
-internal fun RegexScriptEntity.toDomain(ownerAssistantId: String? = null, presetId: String? = null) = RegexScript(
+internal fun RegexScriptEntity.toDomain(ownerAssistantId: String? = null) = RegexScript(
     id = id,
     name = name,
     ownerAssistantId = ownerAssistantId,
