@@ -1,3 +1,12 @@
+## 2026-11-19 · 创作库背景色槽修正与图片/视频双模式界面统一
+- **彻底解决创作库背景与卡片颜色冲突**（`feature/creation/`）：
+  - `SketchComposer.kt`、`RecentCreationItem.kt`、`CreationLibraryScreen.kt`：移除之前在 `surfaceContainerLow` 页面底色上使用 `surfaceContainerLowest`（暗色模式下黑成凹陷黑坑）+ `BorderStroke` + `primaryContainer` 色块及带边框 `EmptyWorksCard` 的错配配色，全面对齐设置页标准卡片色槽 `SchemeColorSlot.SurfaceBright`（来源胶囊统一用 `SurfaceContainerHigh`，空态直接使用无边框 `EmptyStateHint`）。
+  - 新增 `CreationHeader.kt`：标题随模式动态切换（「今天想画什么？」/「今天想拍什么？」），右侧改用无边框 `SurfaceBright` 胶囊轨道 + `primary` 选中胶囊切换「图片 / 视频」，替换裸 M3 `FilterChip`。
+- **视频创作页与图片创作页完全统一**：
+  - `VideoCreationPanel.kt`：`VideoComposer` 复用与图片完全同款的 `CreationComposerCard`（来源胶囊 + 无边框多行 `EditorTextField` + 内聚 `ComfyArguments` + 底栏提示与圆形「生成视频」按钮），来源弹层 `VideoSourceSheet` 升级为完整展开 `ModalBottomSheet` 并接入品牌图标；进行中任务与 `ComfyImageTaskList.kt` 统一为 `SurfaceBright` 状态卡。
+  - 新增 `VideoWorkCard.kt`：已完成视频作品在下方两列瀑布流中采用与图片作品完全同款的真实画幅圆角卡（左上来源角标、右上时长角标、底部渐变提示词叠层；点击直接播放预览，长按弹删除确认菜单）。
+- **验证与台账**：`:feature:creation:testDebugUnitTest`、`:app:compileDebugKotlin`、`lineGate` 与 `agentBoundaryGate` 全绿（452 tasks）；同步更新 `FILETREE.md` 与 `design/docs/提供商页面.md`。按指令本轮不出包、不装机。
+
 ## 2026-11-19 · 移除设置页早期 A2UI 试点及其多余模块依赖
 - **移除早期预研试点代码与入口**（正式版 `core:a2ui` 与 `feature:chat` A2UI 全链路保留不动）：
   - 删除 `feature/settings` 下 `A2uiSpikeScreen.kt`、`A2uiSpikeViewModel.kt`、`A2uiSpikeUiState.kt`、`A2uiDemoScript.kt`，并清理 `SettingsModule.kt`、`SettingsRoute.kt`、`SettingsScreen.kt`、`SettingsGroups.kt`、`strings.xml` 与 `app/.../SettingsNavEntries.kt` 中的调试入口及路由接线。

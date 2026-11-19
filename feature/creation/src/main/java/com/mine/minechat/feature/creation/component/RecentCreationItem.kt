@@ -1,6 +1,5 @@
 package com.mine.minechat.feature.creation.component
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -28,6 +27,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.domain.repository.MediaImageEntry
 import com.mine.minechat.core.domain.repository.MediaImageSize
 import com.mine.minechat.core.domain.repository.MediaRepository
@@ -38,7 +40,7 @@ import com.mine.minechat.feature.creation.R
 private const val minWorkAspect = 0.62f
 private const val maxWorkAspect = 1.65f
 private const val fallbackWorkAspect = 1f
-private val workCardCorner = 18.dp
+internal val creationWorkCardCorner = 18.dp
 private val badgeInset = 8.dp
 private val badgePadH = 8.dp
 private val badgePadV = 3.dp
@@ -58,11 +60,13 @@ internal fun RecentCreationItem(
     val image = rememberMediaImage(media, entry.reference)
     var decodeFailed by remember(image.source) { mutableStateOf(false) }
     val aspect = remember(entry.size) { resolveAspect(entry.size) }
-    val shape = RoundedCornerShape(workCardCorner)
+    val shape = RoundedCornerShape(creationWorkCardCorner)
     Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .surface(solidStyle(SchemeColorSlot.SurfaceBright), shape),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        color = Color.Transparent,
     ) {
         Box(
             modifier = Modifier
@@ -93,7 +97,11 @@ internal fun RecentCreationItem(
 }
 
 @Composable
-private fun BoxScope.WorkOverlay(sourceBadge: String, prompt: String) {
+internal fun BoxScope.WorkOverlay(
+    sourceBadge: String,
+    prompt: String,
+    trailingBadge: String? = null,
+) {
     Box(
         modifier = Modifier
             .align(Alignment.TopStart)
@@ -110,25 +118,47 @@ private fun BoxScope.WorkOverlay(sourceBadge: String, prompt: String) {
             overflow = TextOverflow.Ellipsis,
         )
     }
-    Box(
-        modifier = Modifier
-            .align(Alignment.BottomCenter)
-            .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = scrimEndAlpha))))
-            .padding(start = scrimPadH, end = scrimPadH, top = scrimPadTop, bottom = scrimPadBottom),
-    ) {
-        Text(
-            text = prompt,
-            style = MaterialTheme.typography.bodySmall,
-            color = Color.White,
-            fontWeight = FontWeight.Medium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+    if (!trailingBadge.isNullOrBlank()) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(badgeInset)
+                .background(Color.Black.copy(alpha = badgeBgAlpha), CircleShape)
+                .padding(horizontal = badgePadH, vertical = badgePadV),
+        ) {
+            Text(
+                text = trailingBadge,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+            )
+        }
+    }
+    if (prompt.isNotBlank()) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = scrimEndAlpha))))
+                .padding(start = scrimPadH, end = scrimPadH, top = scrimPadTop, bottom = scrimPadBottom),
+        ) {
+            Text(
+                text = prompt,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
-private fun resolveAspect(size: MediaImageSize?): Float {
-    if (size == null || size.width <= 0 || size.height <= 0) return fallbackWorkAspect
-    return (size.width.toFloat() / size.height.toFloat()).coerceIn(minWorkAspect, maxWorkAspect)
+internal fun resolveCreationAspect(width: Int, height: Int, fallback: Float = fallbackWorkAspect): Float {
+    if (width <= 0 || height <= 0) return fallback
+    return (width.toFloat() / height.toFloat()).coerceIn(minWorkAspect, maxWorkAspect)
 }
+
+private fun resolveAspect(size: MediaImageSize?): Float =
+    resolveCreationAspect(size?.width ?: 0, size?.height ?: 0, fallbackWorkAspect)

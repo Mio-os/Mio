@@ -595,15 +595,17 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── build.gradle.kts · Android 创作模块装配。
 │   │   ├── src/main/AndroidManifest.xml · 模块清单。
 │   │   ├── src/main/java/com/mine/minechat/feature/creation/
-│   │   │   ├── ComfyImageTaskList.kt
+│   │   │   ├── ComfyImageTaskList.kt · ComfyUI 异步生图进行中任务卡片。
 │   │   │   ├── VideoCreationModel.kt · 保存视频草稿与独立选源，接受一次提交操作。
-│   │   │   ├── VideoCreationPanel.kt · 视频编辑器、进行中任务与作品操作。
-│   │   │   ├── CreationLibraryScreen.kt · 「今天想画什么」提示、分组弹层与真实比例两列瀑布流作品。
+│   │   │   ├── VideoCreationPanel.kt · 视频创作输入卡、来源选择弹层与进行中任务卡片。
+│   │   │   ├── CreationLibraryScreen.kt · 图片/视频双模式创作库与真实比例两列瀑布流作品。
 │   │   │   ├── CreationLibraryViewModel.kt · Home 条目内的草稿、来源选择与作品发布。
 │   │   │   ├── CreationLibraryUiState.kt · 来源类型与 ID、加载及失效状态、提交条件与来源名解析。
 │   │   │   └── component/
-│   │   │       ├── SketchComposer.kt · 来源胶囊、无边框一体化描述框、生成按钮与结果反馈。
-│   │   │       ├── ImageSourceSheet.kt · 通用模型与图片私有配置的单层分组选择。
+│   │   │       ├── CreationHeader.kt · 创作库顶部动态标题、图片/视频胶囊切换条与最近作品栏头。
+│   │   │       ├── SketchComposer.kt · 图片与视频共用的 SurfaceBright 一体式输入卡、来源胶囊、无边框描述框与生成底栏。
+│   │   │       ├── ImageSourceSheet.kt · 通用模型与图片私有配置的完整展开分组选择弹层（含品牌图标）。
+│   │   │       ├── VideoWorkCard.kt · 视频作品按真实画幅展示的两列瀑布流缩略图卡、时长角标、预览与长按删除。
 │   │   │       └── RecentCreationItem.kt · 作品按尺寸还原画幅的缩略图卡、角标与渐变提示词叠层。
 │   │   ├── src/main/res/values/strings.xml · 速写、选源与作品文案。
 │   │   ├── src/test/java/com/mine/minechat/feature/creation/VideoCreationModelTest.kt · 视频草稿、来源与重复点击测试。
