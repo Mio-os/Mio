@@ -3054,6 +3054,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── 引擎化方案.md      · 回合请求、执行器与会话调度边界
 │   │   │   ├── 服务化方案.md      · 会话执行管线、事件协议与接入面
 │   │   │   ├── 无头运行收口方案.md · 生产无头装配、文件迁移、流程图与两层验收合同
+│   │   │   ├── 待发输入与ZCode对齐方案.md · 队列项立即发送、停止、失败与冷启动的行为对照和验收时序
 │   │   │   └── 待办清单.md        · Agent 内核实施台账，关联全局 #64 和 #81
 │   │   ├── 事件流方言桥/           · 内核事件流对外标准方言 AG-UI（方案.md ★ T1+T2 已落地：一流一真相〔wireEvents 唯一权威流 / session-log 落盘真相 / AG-UI 仅导出方言〕+ 内核只补事实不补表现〔TurnEnded 补 usage，session-log 信封不动；RunProgress 三出口发 TurnStarted/TurnEnded 括号事件〕+ 桥独立可删位 core/kernel/wire/agui 纯函数〔出向映射表钉死 + 状态机合成 START/END 表现括号 + 入向 RunAgentInput→TurnRequest.Send + usage 会计翻译；契约门 AguiWireTest 12 例〕+ 三不做：STATE 家族〔消息树单向投影立法〕/ SUBAGENT〔服务化 D4 印证〕/ M3 传输面〔#81 P11 触发锁未开〕；对外表述按 capabilities 措辞不宣称全兼容；待办清单.md = 分家台账 = 全局 #87）
 │   │   ├── Agent形态/             · 单 Agent 解剖定位（方案.md v1：「MineChat = 单 Agent 应用」——三件套〔ST 管线 = 提示词组装层 / rootfs 工作环境 = 沙盒 / 本地工具组 = 工具面〕+ 会话〔Agent 对话·树〕+ 助手〔会话之上的归属层，与 DSH workspace 反向包含：归属配置归助手、文件执行归 workenv〕；「Agent 能力全走本地工具通道」硬纪律；D6 修订〔异步 harness 全做，另立工具异步档案〕+ D7「以 Agent 运行器（harness）为核心、RP 是产出场景」〔2026-11-01 口径纠正〕〔提示词与工具面归用户〕+ D8 任务依据阶梯〔GLOBAL→ASSISTANT→SESSION→GENERATION + 五字段登记制：依据/锚/触发/产物/生命周期 + §5 全表〕；判断尺 = 新功能先答归位哪一层）
