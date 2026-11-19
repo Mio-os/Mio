@@ -2,9 +2,8 @@ package com.mine.minechat.feature.settings
 
 import androidx.a2ui.compose.runtime.A2uiMessageParser
 import androidx.a2ui.compose.ui.A2uiMessageProcessor
-import androidx.a2ui.model.catalog.functions.A2uiLocaleProvider
-import androidx.a2ui.model.catalog.functions.A2uiMessageFormatter
-import androidx.a2ui.model.catalog.functions.A2uiUrlOpener
+import androidx.a2ui.compose.ui.catalog.A2uiBasicCatalogV1
+import androidx.a2ui.model.protocol.A2uiExecutionContext
 import androidx.a2ui.model.processor.A2uiMessageParser
 import androidx.a2ui.model.processor.A2uiSurfaceModel
 import androidx.a2ui.model.processor.processInput
@@ -16,7 +15,6 @@ import androidx.compose.material3.a2ui.catalog.MaterialA2uiBasicCatalogV1Default
 import androidx.compose.material3.a2ui.catalog.materialA2uiBasicCatalogV1
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import java.util.Locale
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -90,7 +88,7 @@ private fun demoCatalog() = materialA2uiBasicCatalogV1(
     image = MaterialA2uiBasicCatalogV1Defaults.image { _, _, _, modifier, _ -> Box(modifier) },
     video = MaterialA2uiBasicCatalogV1Defaults.video { _, modifier, _ -> Box(modifier) },
     audioPlayer = MaterialA2uiBasicCatalogV1Defaults.audioPlayer { _, _, modifier, _ -> Box(modifier) },
-    urlOpener = A2uiUrlOpener { },
-    messageFormatter = A2uiMessageFormatter { pattern, _, _ -> pattern },
-    localeProvider = A2uiLocaleProvider { Locale.getDefault() },
+    functions = object : A2uiBasicCatalogV1.Functions {
+        override fun openUrl(url: String, context: A2uiExecutionContext) = Unit
+    },
 )
