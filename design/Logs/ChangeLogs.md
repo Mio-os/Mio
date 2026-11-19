@@ -27,6 +27,11 @@
 - 在 `design/testcases/chat-ime/` 用项目的聊天输入栏、侧栏组件和 Android 16 系统策略重放同一 Activity 停止、恢复。保留编辑焦点时，立即返回和等待 107 秒的结果一致，只有带前向导航标记才请求自动弹出键盘。开屉后清焦点的对照返回隐藏。
 - 三个专项 Compose 测试通过。复现说明记录同机约 107 秒的 IME 事件及其取证边界，FILETREE 登记重跑入口。本次只新增诊断材料。
 
+## 2026-11-20 · 修复液态玻璃导航栏发黑问题并补齐 Home 底栏按住放大与滑动透镜
+- **根治离屏透明黑采样**（`HomeScreen.kt`、`SettingsTabsPage.kt`、`LiquidGlassNavSurface.kt`）：为 `rememberLayerBackdrop` 补齐 `{ drawRect(pageBg); drawContent() }` 真实页面底色，并校准浅/暗玻璃透度与高光，彻底消除开启玻璃模式后导航栏发暗发黑。
+- **补齐 Home 底部导航栏液态交互**（`HomeBottomBar.kt`）：玻璃模式下新增选中液态透镜胶囊（`liquidGlassLensPill`）、按住/长按放大（透镜 `1.26x`、图标 `1.18x`、底栏 `1.035x`）与横向跟手滑动切页；普通模式保持零改动。
+- **验证**：`:core:designsystem:testDebugUnitTest`、`:feature:home:compileDebugKotlin`、`:feature:creation:compileDebugKotlin`、`lineGate`、`popoverGate`、`agentBoundaryGate` 全绿（工作区存在另一路并发未完成改动于 `core:agent`/`core:browser`，本轮未出包、仅提交本任务 5 个文件）。
+
 ## 2026-11-20 · 新增外观设置「导航栏模式（普通 / 玻璃）」与液态玻璃导航栏（`backdrop:2.0.1`）落地装机
 - **配置与持久化链路**（非破坏性）：新增 `NavBarMode`（`Normal` 默认 / `Glass` 玻璃），接入 `EffectSettings`、`SettingsDataStore`、`EffectMirror`、`SettingsRepository`、`SettingsViewModel`；在偏好设置 → 外观设置「侧边栏模式」正上方新增「导航栏模式」二选一滑动胶囊（`NavBarModeChip`）。
 - **液态玻璃公共封装**（`core/designsystem`）：引入 `io.github.kyant0:backdrop:2.0.1`，新增 `LiquidGlassNavSurface.kt`（提供 `LocalNavBarMode` 与 `liquidGlassNavBar` / `liquidGlassLensPill`，由 `MainActivity` 根层统一下发；普通模式零开销、Android 13+ 硬件 AGSL 折射高光、低版本自动降级）。

@@ -26,10 +26,10 @@ private val DefaultRefractionHeight = 18.dp
 private val DefaultRefractionAmount = 24.dp
 private val LensRefractionHeight = 10.dp
 private val LensRefractionAmount = 14.dp
-private val LightGlassTint = Color(0xFFFAFAFA).copy(alpha = 0.42f)
-private val DarkGlassTint = Color(0xFF14161C).copy(alpha = 0.46f)
-private val LightLensTint = Color(0xFFFFFFFF).copy(alpha = 0.34f)
-private val DarkLensTint = Color(0xFFFFFFFF).copy(alpha = 0.14f)
+private val LightGlassTint = Color(0xFFFFFFFF).copy(alpha = 0.56f)
+private val DarkGlassTint = Color(0xFF282B34).copy(alpha = 0.52f)
+private val LightLensTint = Color(0xFFFFFFFF).copy(alpha = 0.42f)
+private val DarkLensTint = Color(0xFFFFFFFF).copy(alpha = 0.20f)
 
 // 悬浮导航栏 / 分段轨道液态玻璃表面（折射背后内容 + 边缘高光描边；Android 13+ AGSL 硬件加速，低版本自动降级）
 @Composable

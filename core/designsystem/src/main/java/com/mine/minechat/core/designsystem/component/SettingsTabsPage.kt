@@ -123,7 +123,13 @@ fun SettingsTabsPage(
             )
         },
     ) { innerPadding ->
-        val glassBackdrop = if (tabs != null && LocalNavBarMode.current == NavBarMode.Glass) rememberLayerBackdrop() else null
+        val pageBg = solidColor(SchemeColorSlot.SurfaceContainer)
+        val glassBackdrop = if (tabs != null && LocalNavBarMode.current == NavBarMode.Glass) {
+            rememberLayerBackdrop {
+                drawRect(pageBg)
+                drawContent()
+            }
+        } else null
         Box(
             modifier = Modifier
                 .fillMaxSize()

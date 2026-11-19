@@ -77,7 +77,13 @@ internal fun HomeFamilyContent(
     // 悬浮底栏总高：作为页签内容的滚动末端内衬量
     val bottomOverlayInset = homeBottomBarTotalInset +
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val glassBackdrop = if (LocalNavBarMode.current == NavBarMode.Glass) rememberLayerBackdrop() else null
+    val pageBg = MaterialTheme.colorScheme.surfaceContainerLow
+    val glassBackdrop = if (LocalNavBarMode.current == NavBarMode.Glass) {
+        rememberLayerBackdrop {
+            drawRect(pageBg)
+            drawContent()
+        }
+    } else null
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedContent(
             targetState = selectedTab,
