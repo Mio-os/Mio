@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>MineChat 创作库 UI 方案对比（M3 官方色系）</title>
+<style>
+  /* ===== 严格取自 MineChat BrandPreset.kt (Google Material 3 官方 48 色槽) ===== */
+  :root[data-theme="light"] {
+    --primary: #1F6FEB;
+    --on-primary: #FFFFFF;
+    --primary-container: #D9E2FF;
+    --on-primary-container: #001A41;
+    --secondary: #565E71;
+    --secondary-container: #DAE2F9;
+    --on-secondary-container: #141C2B;
+    --background: #F8F9FF;
+    --surface: #FFFFFF;
+    --on-surface: #191C20;
+    --on-surface-variant: #44464F;
+    --outline: #757780;
+    --outline-variant: #C4C6D0;
+    --surface-container-lowest: #FFFFFF;
+    --surface-container-low: #F3F4F9;
+    --surface-container: #ECEEF4;
+    --surface-container-high: #E6E8EF;
+    --surface-container-highest: #E0E2EC;
+    --surface-bright: #FFFFFF;
+    --bar-bg: rgba(255, 255, 255, 0.94);
+    --bar-shadow: 0 8px 24px rgba(25, 28, 32, 0.08), 0 1px 3px rgba(25, 28, 32, 0.06);
+    --pill-shadow: 0 2px 8px rgba(25, 28, 32, 0.08);
+    --card-bg: var(--surface-bright);
+    --outer-bg: #E5E7EE;
+  }
+
+  :root[data-theme="dark"] {
+    --primary: #ADC6FF;
+    --on-primary: #002E69;
+    --primary-container: #004494;
+    --on-primary-container: #D9E2FF;
+    --secondary: #BCC7DC;
+    --secondary-container: #3E4858;
+    --on-secondary-container: #DAE2F9;
+    --background: #111318;
+    --surface: #111318;
+    --on-surface: #E2E2E9;
+    --on-surface-variant: #C4C6D0;
+    --outline: #8E9099;
+    --outline-variant: #44464F;
+    --surface-container-lowest: #0A0B0F;
+    --surface-container-low: #171A20;
+    --surface-container: #1D2026;
+    --surface-container-high: #262932;
+    --surface-container-highest: #2F323B;
+    --surface-bright: #2F323B;
+    --bar-bg: rgba(38, 41, 50, 0.94);
+    --bar-shadow: 0 10px 28px rgba(0, 0, 0, 0.42), 0 1px 3px rgba(0, 0, 0, 0.35);
+    --pill-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+    /* M3 官方暗色层级：页底 surfaceContainerLow(#171A20) → 卡片 surfaceContainer(#1D2026) → 控件 surfaceContainerHigh(#262932) */
+    --card-bg: var(--surface-container);
+    --outer-bg: #090B0E;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Roboto", sans-serif;
+    background: var(--outer-bg);
+    color: var(--on-surface);
+    min-height: 100vh;
+  }
+
+  /* 顶部方案切换控制条（仅用于评审切换，不属页面本身） */
+  .switcher-bar {
+    position: sticky; top: 0; z-index: 100;
+    background: var(--surface-container);
+    border-bottom: 1px solid var(--outline-variant);
+    padding: 10px 14px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px;
+  }
+  .switcher-group {
+    display: inline-flex; background: var(--surface-container-high);
+    padding: 3px; border-radius: 999px; gap: 2px;
+  }
+  .sw-btn {
+    border: none; background: transparent; color: var(--on-surface-variant);
+    padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 500;
+    cursor: pointer; transition: all 0.2s ease;
+  }
+  .sw-btn.active {
+    background: var(--surface-bright); color: var(--on-surface);
+    box-shadow: var(--pill-shadow); font-weight: 600;
+  }
+  .theme-btn {
+    border: 1px solid var(--outline-variant); background: var(--surface-container-low);
+    color: var(--on-surface); padding: 6px 12px; border-radius: 999px;
+    font-size: 12px; font-weight: 500; cursor: pointer;
+  }
+
+  /* 说明条 */
+  .plan-note {
+    max-width: 412px; margin: 10px auto 0; padding: 10px 14px;
+    font-size: 12px; line-height: 1.55; color: var(--on-surface-variant);
+    background: var(--surface-container); border-radius: 14px;
+  }
+  .plan-note strong { color: var(--on-surface); }
+
+  /* 手机视口容器 */
+  .phone-wrap {
+    display: flex; justify-content: center; padding: 12px 0 28px;
+  }
+  .phone {
+    width: 100%; max-width: 412px; min-height: 780px;
+    background: var(--surface-container-low);
+    border-radius: 34px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.18);
+    position: relative; overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+  @media (max-width: 480px) {
+    .phone-wrap { padding: 0; }
+    .phone { max-width: 100%; min-height: calc(100vh - 56px); border-radius: 0; box-shadow: none; }
+    .plan-note { margin: 8px 12px; }
+  }
+
+  .status-bar {
+    height: 28px; padding: 6px 22px 0;
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 12px; font-weight: 600; color: var(--on-surface);
+    flex-shrink: 0;
+  }
+
+  .screen-scroll {
+    flex: 1; overflow-y: auto; padding: 14px 16px 104px;
+    display: flex; flex-direction: column; gap: 16px;
+  }
+
+  .page-title {
+    font-size: 28px; font-weight: 700; letter-spacing: -0.3px;
+    line-height: 1.2; margin: 0; color: var(--on-surface);
+  }
+  .section-row {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-top: 2px;
+  }
+  .section-title {
+    font-size: 15px; font-weight: 600; color: var(--on-surface);
+  }
+  .section-count {
+    font-size: 12px; color: var(--on-surface-variant);
+  }
+
+  /* ===== 方案 A：极简文档流 + 无气泡下划线文字页签 ===== */
+  .tabs-underline {
+    display: flex; gap: 24px; border-bottom: 1px solid var(--outline-variant);
+    margin-top: -4px;
+  }
+  .tab-u {
+    position: relative; border: none; background: transparent;
+    padding: 8px 2px 10px; font-size: 15px; font-weight: 500;
+    color: var(--on-surface-variant); cursor: pointer;
+    transition: color 0.18s;
+  }
+  .tab-u.active { color: var(--on-surface); font-weight: 600; }
+  .tab-u.active::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -1px;
+    height: 2.5px; border-radius: 2px; background: var(--primary);
+  }
+
+  /* 通用创作卡片（M3 干净层级，零粗描边） */
+  .composer-card {
+    background: var(--card-bg);
+    border-radius: 24px;
+    padding: 14px 16px 12px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .source-pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    align-self: flex-start;
+    background: var(--surface-container-high);
+    color: var(--on-surface);
+    border: none; border-radius: 999px;
+    padding: 6px 12px 6px 8px;
+    font-size: 13px; font-weight: 500; cursor: pointer;
+  }
+  .brand-dot {
+    width: 20px; height: 20px; border-radius: 50%;
+    background: var(--secondary-container); color: var(--on-secondary-container);
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 700;
+  }
+  .prompt-input {
+    width: 100%; border: none; outline: none; resize: none;
+    background: transparent; color: var(--on-surface);
+    font-family: inherit; font-size: 15px; line-height: 1.5;
+    min-height: 68px; padding: 2px 0;
+  }
+  .prompt-input::placeholder { color: var(--on-surface-variant); opacity: 0.72; }
+  .composer-footer {
+    display: flex; align-items: center; justify-content: space-between;
+    padding-top: 2px;
+  }
+  .param-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .mini-chip {
+    background: var(--surface-container-high); color: var(--on-surface-variant);
+    border: none; border-radius: 999px; padding: 5px 10px;
+    font-size: 12px; font-weight: 500; cursor: pointer;
+  }
+  .send-fab {
+    width: 40px; height: 40px; border-radius: 50%; border: none;
+    background: var(--primary); color: var(--on-primary);
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; flex-shrink: 0;
+    transition: transform 0.15s;
+  }
+  .send-fab:active { transform: scale(0.92); }
+
+  /* ===== 方案 B：全宽同族 SegmentTabRow + 轻量单行输入条（画廊优先） ===== */
+  .segment-track {
+    display: flex; background: var(--surface-container-high);
+    padding: 4px; border-radius: 999px; height: 44px;
+  }
+  .segment-item {
+    flex: 1; border: none; background: transparent;
+    color: var(--on-surface-variant); border-radius: 999px;
+    font-size: 14px; font-weight: 500; cursor: pointer;
+    transition: all 0.2s;
+  }
+  .segment-item.active {
+    background: var(--surface-bright); color: var(--on-surface);
+    font-weight: 600; box-shadow: var(--pill-shadow);
+  }
+  .compact-bar {
+    background: var(--card-bg); border-radius: 28px;
+    padding: 8px 8px 8px 12px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .compact-input {
+    flex: 1; border: none; outline: none; background: transparent;
+    color: var(--on-surface); font-size: 14px; font-family: inherit;
+  }
+  .compact-input::placeholder { color: var(--on-surface-variant); opacity: 0.72; }
+  .icon-btn-tonal {
+    width: 34px; height: 34px; border-radius: 50%; border: none;
+    background: var(--surface-container-high); color: var(--on-surface-variant);
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+    font-size: 13px; font-weight: 700; flex-shrink: 0;
+  }
+
+  /* ===== 方案 C：极简画廊 + M3 FilterChip + 悬浮创作入口 + 底部抽屉 ===== */
+  .top-row-c {
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .filter-row {
+    display: flex; gap: 8px; align-items: center;
+  }
+  .m3-filter-chip {
+    height: 32px; padding: 0 14px; border-radius: 8px;
+    font-size: 13px; font-weight: 500; cursor: pointer;
+    border: 1px solid var(--outline-variant);
+    background: transparent; color: var(--on-surface-variant);
+    display: inline-flex; align-items: center; gap: 6px;
+    transition: all 0.16s;
+  }
+  .m3-filter-chip.active {
+    background: var(--secondary-container);
+    color: var(--on-secondary-container);
+    border-color: transparent;
+  }
+  .fab-create {
+    position: absolute; right: 16px; bottom: 88px; z-index: 15;
+    height: 52px; padding: 0 20px; border-radius: 16px; border: none;
+    background: var(--primary-container); color: var(--on-primary-container);
+    box-shadow: var(--bar-shadow);
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+
+  /* 方案 C 底部抽屉 */
+  .sheet-backdrop {
+    position: absolute; inset: 0; z-index: 30;
+    background: rgba(0, 0, 0, 0.36);
+    display: none; align-items: flex-end;
+  }
+  .sheet-backdrop.open { display: flex; }
+  .sheet-panel {
+    width: 100%; background: var(--surface-container-low);
+    border-radius: 28px 28px 0 0; padding: 12px 16px 24px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .sheet-handle {
+    width: 36px; height: 4px; border-radius: 2px;
+    background: var(--outline-variant); margin: 0 auto 2px;
+  }
+
+  /* ===== 作品双列瀑布流 ===== */
+  .masonry {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+    align-items: start;
+  }
+  .work-col { display: flex; flex-direction: column; gap: 12px; }
+  .work-card {
+    position: relative; border-radius: 20px; overflow: hidden;
+    background: var(--surface-container-high);
+  }
+  .work-img {
+    width: 100%; display: block;
+  }
+  .art-1 { aspect-ratio: 3 / 4; background: linear-gradient(155deg, #2C3E50 0%, #4CA1AF 60%, #C4E0E5 100%); }
+  .art-2 { aspect-ratio: 1 / 1; background: linear-gradient(145deg, #3A2D4F 0%, #6A5A7F 55%, #D9BDEC 100%); }
+  .art-3 { aspect-ratio: 4 / 5; background: linear-gradient(160deg, #1F3A5F 0%, #3D5A80 55%, #98C1D9 100%); }
+  .art-4 { aspect-ratio: 4 / 3; background: linear-gradient(140deg, #374151 0%, #6B7280 55%, #D1D5DB 100%); }
+  .vid-1 { aspect-ratio: 9 / 12; background: linear-gradient(155deg, #1B2838 0%, #2A475E 50%, #66C0F4 100%); }
+  .vid-2 { aspect-ratio: 16 / 10; background: linear-gradient(135deg, #2D2A32 0%, #594A6E 55%, #A68DAD 100%); }
+
+  .work-badge {
+    position: absolute; top: 8px; left: 8px;
+    background: rgba(17, 19, 24, 0.56); color: #F1F2F8;
+    backdrop-filter: blur(6px);
+    font-size: 11px; font-weight: 500; padding: 3px 8px; border-radius: 999px;
+  }
+  .work-dur {
+    position: absolute; top: 8px; right: 8px;
+    background: rgba(17, 19, 24, 0.56); color: #F1F2F8;
+    font-size: 11px; font-weight: 600; padding: 3px 7px; border-radius: 999px;
+  }
+  .work-caption {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    padding: 24px 10px 10px;
+    background: linear-gradient(to top, rgba(17, 19, 24, 0.72), transparent);
+    color: #F8F9FF; font-size: 12px; line-height: 1.35;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  /* ===== 还原 MineChat 真实底部悬浮栏 HomeBottomBar ===== */
+  .home-bottom-bar {
+    position: absolute; left: 16px; right: 16px; bottom: 16px; z-index: 20;
+    height: 60px; border-radius: 999px;
+    background: var(--bar-bg);
+    box-shadow: var(--bar-shadow);
+    display: flex; align-items: center; justify-content: space-around;
+    padding: 0 8px;
+    backdrop-filter: blur(12px);
+  }
+  .nav-slot {
+    flex: 1; display: flex; align-items: center; justify-content: center;
+    color: var(--on-surface-variant); height: 44px;
+  }
+  .nav-slot.active { color: var(--primary); }
+  .chat-orb {
+    width: 46px; height: 46px; border-radius: 50%;
+    background: var(--primary); color: var(--on-primary);
+    display: flex; align-items: center; justify-content: center;
+  }
+  svg { display: block; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<div class="switcher-bar">
+  <div class="switcher-group" id="planTabs">
+    <button class="sw-btn active" data-plan="A">方案 A · 极简下划线</button>
+    <button class="sw-btn" data-plan="B">方案 B · 滑块+画廊优先</button>
+    <button class="sw-btn" data-plan="C">方案 C · 沉浸库+悬浮创作</button>
+  </div>
+  <button class="theme-btn" id="themeToggle">切换暗色</button>
+</div>
+
+<div class="plan-note" id="planNote"></div>
+
+<div class="phone-wrap">
+  <div class="phone">
+    <div class="status-bar">
+      <span>23:20</span>
+      <span>5G · 92%</span>
+    </div>
+
+    <!-- ==================== 方案 A ==================== -->
+    <div class="screen-scroll" id="screenA">
+      <h1 class="page-title">创作库</h1>
+      <div class="tabs-underline">
+        <button class="tab-u active" data-mode="image" onclick="setMode('image')">图片</button>
+        <button class="tab-u" data-mode="video" onclick="setMode('video')">视频</button>
+      </div>
+
+      <div class="composer-card">
+        <button class="source-pill">
+          <span class="brand-dot" id="dotA">阿</span>
+          <span id="srcA">阿里云 · wanx-v1</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <textarea class="prompt-input" id="promptA" placeholder="描述你想生成的画面，风格、光影或构图…"></textarea>
+        <div class="composer-footer">
+          <div class="param-chips" id="chipsA">
+            <button class="mini-chip">3:4</button>
+            <button class="mini-chip">高清</button>
+          </div>
+          <button class="send-fab" aria-label="生成">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="section-row">
+        <span class="section-title" id="secTitleA">最近图片</span>
+        <span class="section-count" id="secCountA">4 件作品</span>
+      </div>
+      <div class="masonry" id="gridA"></div>
+    </div>
+
+    <!-- ==================== 方案 B ==================== -->
+    <div class="screen-scroll hidden" id="screenB">
+      <h1 class="page-title">创作库</h1>
+      <div class="segment-track">
+        <button class="segment-item active" data-mode="image" onclick="setMode('image')">图片</button>
+        <button class="segment-item" data-mode="video" onclick="setMode('video')">视频</button>
+      </div>
+
+      <div class="compact-bar">
+        <button class="icon-btn-tonal" title="切换来源" id="dotB">阿</button>
+        <input class="compact-input" id="promptB" placeholder="输入画面描述，直接生成图片…" />
+        <button class="send-fab" aria-label="生成">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+        </button>
+      </div>
+
+      <div class="section-row">
+        <span class="section-title" id="secTitleB">作品画廊</span>
+        <span class="section-count" id="secCountB">阿里云 · 4 件</span>
+      </div>
+      <div class="masonry" id="gridB"></div>
+    </div>
+
+    <!-- ==================== 方案 C ==================== -->
+    <div class="screen-scroll hidden" id="screenC">
+      <div class="top-row-c">
+        <h1 class="page-title">创作库</h1>
+        <button class="source-pill" onclick="toggleSheet(true)">
+          <span class="brand-dot" id="dotC">阿</span>
+          <span id="srcC">阿里云</span>
+        </button>
+      </div>
+
+      <div class="filter-row">
+        <button class="m3-filter-chip active" data-filter="all" onclick="setFilterC('all')">全部</button>
+        <button class="m3-filter-chip" data-filter="image" onclick="setFilterC('image')">图片</button>
+        <button class="m3-filter-chip" data-filter="video" onclick="setFilterC('video')">视频</button>
+      </div>
+
+      <div class="masonry" id="gridC"></div>
+    </div>
+
+    <button class="fab-create hidden" id="fabC" onclick="toggleSheet(true)">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
+      <span>新建创作</span>
+    </button>
+
+    <!-- 方案 C 底部创作面板 -->
+    <div class="sheet-backdrop" id="sheetC" onclick="if(event.target===this)toggleSheet(false)">
+      <div class="sheet-panel">
+        <div class="sheet-handle"></div>
+        <div class="segment-track">
+          <button class="segment-item active" data-mode="image" onclick="setMode('image')">生成图片</button>
+          <button class="segment-item" data-mode="video" onclick="setMode('video')">生成视频</button>
+        </div>
+        <div class="composer-card">
+          <button class="source-pill">
+            <span class="brand-dot" id="dotSheet">阿</span>
+            <span id="srcSheet">阿里云 · wanx-v1</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <textarea class="prompt-input" id="promptSheet" placeholder="输入提示词，开始创作…"></textarea>
+          <div class="composer-footer">
+            <div class="param-chips" id="chipsSheet">
+              <button class="mini-chip">3:4</button>
+              <button class="mini-chip">高清</button>
+            </div>
+            <button class="send-fab" onclick="toggleSheet(false)">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 还原 MineChat 真实 HomeBottomBar -->
+    <div class="home-bottom-bar">
+      <div class="nav-slot" title="主页">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1z"/></svg>
+      </div>
+      <div class="nav-slot" title="桌宠">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="9.5" cy="10.5" r="1" fill="currentColor"/><circle cx="14.5" cy="10.5" r="1" fill="currentColor"/></svg>
+      </div>
+      <div class="chat-orb" title="回到聊天">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8.5 8.5 0 0 1-12.4 7.5L3 21l1.5-5.6A8.5 8.5 0 1 1 21 12z"/></svg>
+      </div>
+      <div class="nav-slot active" title="创作库">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="1.5" fill="currentColor"/><path d="M21 15l-5-5L5 21"/></svg>
+      </div>
+      <div class="nav-slot" title="设置">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9c0 .7.4 1.3 1 1.5h.1a2 2 0 1 1 0 4h-.1c-.6.2-1 .8-1 1.5z"/></svg>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const NOTES = {
+    A: "<strong>方案 A · 极简下划线（最贴合 Home 主页与设置页）</strong>：去掉右上角多余大气泡，改用 M3 原生无框下划线文字页签「图片 / 视频」；全页仅生成按钮一处主色 <code>primary</code>，卡片用 M3 官方表面层级（浅色 <code>#FFFFFF</code> / 暗色 <code>#1D2026</code>）。",
+    B: "<strong>方案 B · 全宽滑块 + 画廊优先（同族 SegmentTabRow）</strong>：沿用 MineChat 设置页同款中性灰轨道 + 浮起白胶囊（零蓝块抢戏），创作区收紧为类似聊天输入栏的轻量胶囊条，把首屏大片视野直接让给作品画廊。",
+    C: "<strong>方案 C · 沉浸素材库 + 悬浮创作入口（M3 Expressive）</strong>：主界面回归纯粹素材库，用 M3 官方 <code>FilterChip</code>（<code>secondaryContainer</code>）混排或筛选图片/视频；点击右下角 <code>primaryContainer</code> 悬浮按钮再呼出底部创作面板，零压迫感。"
+  };
+
+  const IMAGE_WORKS = [
+    { cls: "art-1", badge: "阿里云", cap: "晨雾中的北欧木屋与湖面倒影" },
+    { cls: "art-2", badge: "OpenAI", cap: "极简建筑光影，柔和冷调材质" },
+    { cls: "art-3", badge: "ComfyUI", cap: "雨夜东京街头，胶片颗粒质感" },
+    { cls: "art-4", badge: "火山方舟", cap: "静物陶瓷茶器，自然窗光摄影" },
+  ];
+  const VIDEO_WORKS = [
+    { cls: "vid-1", badge: "阿里云", dur: "5s", cap: "缓慢推镜，海浪拍打黑色礁石" },
+    { cls: "vid-2", badge: "火山方舟", dur: "10s", cap: "城市黄昏延时摄影，车流光轨" },
+  ];
+
+  let currentPlan = "A";
+  let currentMode = "image";
+  let filterC = "all";
+
+  function renderMasonry(containerId, items) {
+    const left = [], right = [];
+    items.forEach((it, idx) => (idx % 2 === 0 ? left : right).push(it));
+    const cardHtml = (it) => `
+      <div class="work-card">
+        <div class="work-img ${it.cls}"></div>
+        <span class="work-badge">${it.badge}</span>
+        ${it.dur ? `<span class="work-dur">${it.dur}</span>` : ""}
+        <div class="work-caption">${it.cap}</div>
+      </div>`;
+    document.getElementById(containerId).innerHTML =
+      `<div class="work-col">${left.map(cardHtml).join("")}</div>` +
+      `<div class="work-col">${right.map(cardHtml).join("")}</div>`;
+  }
+
+  function syncModeUI() {
+    const isVideo = currentMode === "video";
+    document.querySelectorAll("[data-mode]").forEach(el => {
+      el.classList.toggle("active", el.dataset.mode === currentMode);
+    });
+    document.getElementById("srcA").textContent = isVideo ? "阿里云 · wan2.1-t2v" : "阿里云 · wanx-v1";
+    document.getElementById("promptA").placeholder = isVideo
+      ? "描述视频镜头运动、主体动作与氛围…"
+      : "描述你想生成的画面，风格、光影或构图…";
+    document.getElementById("chipsA").innerHTML = isVideo
+      ? `<button class="mini-chip">5 秒</button><button class="mini-chip">16:9</button>`
+      : `<button class="mini-chip">3:4</button><button class="mini-chip">高清</button>`;
+    document.getElementById("secTitleA").textContent = isVideo ? "最近视频" : "最近图片";
+    const list = isVideo ? VIDEO_WORKS : IMAGE_WORKS;
+    document.getElementById("secCountA").textContent = `${list.length} 件作品`;
+    renderMasonry("gridA", list);
+
+    document.getElementById("promptB").placeholder = isVideo
+      ? "输入镜头描述，直接生成视频…"
+      : "输入画面描述，直接生成图片…";
+    document.getElementById("secCountB").textContent = `阿里云 · ${list.length} 件`;
+    renderMasonry("gridB", list);
+
+    document.getElementById("srcSheet").textContent = isVideo ? "阿里云 · wan2.1-t2v" : "阿里云 · wanx-v1";
+    document.getElementById("chipsSheet").innerHTML = isVideo
+      ? `<button class="mini-chip">5 秒</button><button class="mini-chip">16:9</button>`
+      : `<button class="mini-chip">3:4</button><button class="mini-chip">高清</button>`;
+  }
+
+  function setMode(m) {
+    currentMode = m;
+    syncModeUI();
+  }
+
+  function setFilterC(f) {
+    filterC = f;
+    document.querySelectorAll("[data-filter]").forEach(el => {
+      el.classList.toggle("active", el.dataset.filter === f);
+    });
+    const list = f === "all" ? [...IMAGE_WORKS, ...VIDEO_WORKS]
+      : (f === "image" ? IMAGE_WORKS : VIDEO_WORKS);
+    renderMasonry("gridC", list);
+  }
+
+  function setPlan(p) {
+    currentPlan = p;
+    document.querySelectorAll("#planTabs .sw-btn").forEach(b => {
+      b.classList.toggle("active", b.dataset.plan === p);
+    });
+    ["A", "B", "C"].forEach(k => {
+      document.getElementById("screen" + k).classList.toggle("hidden", k !== p);
+    });
+    document.getElementById("fabC").classList.toggle("hidden", p !== "C");
+    document.getElementById("planNote").innerHTML = NOTES[p];
+    toggleSheet(false);
+  }
+
+  function toggleSheet(open) {
+    document.getElementById("sheetC").classList.toggle("open", open);
+  }
+
+  document.querySelectorAll("#planTabs .sw-btn").forEach(b => {
+    b.addEventListener("click", () => setPlan(b.dataset.plan));
+  });
+
+  document.getElementById("themeToggle").addEventListener("click", () => {
+    const root = document.documentElement;
+    const dark = root.getAttribute("data-theme") === "dark";
+    root.setAttribute("data-theme", dark ? "light" : "dark");
+    document.getElementById("themeToggle").textContent = dark ? "切换暗色" : "切换浅色";
+  });
+
+  syncModeUI();
+  setFilterC("all");
+  setPlan("A");
+</script>
+</body>
+</html>

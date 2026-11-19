@@ -5,18 +5,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -36,24 +33,26 @@ import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.minechat.core.designsystem.theme.style.solidStyle
-import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.creation.CreationFeedback
 import com.mine.minechat.feature.creation.CreationLibraryUiState
 import com.mine.minechat.feature.creation.R
 
-private val composerPaddingH = 14.dp
-private val composerPaddingV = 12.dp
-private val sourceDotSize = 7.dp
+private val composerCorner = 24.dp
+private val composerPaddingH = 16.dp
+private val composerPaddingTop = 14.dp
+private val composerPaddingBottom = 12.dp
+private val sourceDotSize = 8.dp
 private val sourceChevronSize = 15.dp
 private val sourcePillPadH = 12.dp
 private val sourcePillPadV = 6.dp
-private val sourcePillGap = 6.dp
-private val generateProgressSize = 14.dp
-private val generateBtnPadH = 16.dp
-private val generateBtnPadV = 8.dp
+private val sourcePillGap = 8.dp
+private val paramChipPadH = 10.dp
+private val paramChipPadV = 5.dp
+private val paramChipGap = 6.dp
+private val sendButtonSize = 40.dp
+private val sendIconSize = 20.dp
+private val sendProgressSize = 18.dp
 private val progressStroke = 2.dp
 
 @Composable
@@ -65,10 +64,14 @@ internal fun SketchComposer(
     extraFields: (@Composable () -> Unit)? = null,
 ) {
     val showPrompt = state.workflow?.parameters?.none { it.key == "prompt" && it.type == "string" } != true
-    val (hintText, hintColor) = when (val fb = state.feedback) {
+    val (feedbackText, feedbackColor) = when (val fb = state.feedback) {
         CreationFeedback.Saved -> stringResource(R.string.creation_saved) to MaterialTheme.colorScheme.primary
         is CreationFeedback.Failure -> (fb.reason ?: stringResource(R.string.creation_failed)) to MaterialTheme.colorScheme.error
-        null -> stringResource(R.string.creation_composer_hint) to MaterialTheme.textColors.secondary
+        null -> null to MaterialTheme.textColors.secondary
+    }
+    val params = buildList {
+        state.selection?.let { add(stringResource(it.mode.groupLabel)) }
+        state.workflow?.parameters?.takeIf { it.isNotEmpty() }?.let { add("${it.size} 项参数") }
     }
     CreationComposerCard(
         sourceText = sourceLabel(state),
@@ -79,16 +82,18 @@ internal fun SketchComposer(
         prompt = state.prompt,
         onPromptChange = editPrompt,
         placeholder = stringResource(R.string.creation_example),
-        hintText = hintText,
-        hintColor = hintColor,
+        paramTags = params,
+        feedbackText = feedbackText,
+        feedbackColor = feedbackColor,
         canSubmit = state.canGenerate,
         busy = state.busy,
-        submitLabel = stringResource(if (state.busy) R.string.creation_generating else R.string.creation_generate),
+        submitContentDescription = stringResource(if (state.busy) R.string.creation_generating else R.string.creation_generate),
         onSubmit = generate,
         extraFields = extraFields,
     )
 }
 
+// 方案 A 创作框：顶部选择配置 → 中间输入信息（+ 动态参数） → 底部左侧参数 + 右侧圆形发送
 @Composable
 internal fun CreationComposerCard(
     sourceText: String,
@@ -99,27 +104,30 @@ internal fun CreationComposerCard(
     prompt: String,
     onPromptChange: (String) -> Unit,
     placeholder: String,
-    hintText: String,
-    hintColor: Color,
+    paramTags: List<String>,
+    feedbackText: String?,
+    feedbackColor: Color,
     canSubmit: Boolean,
     busy: Boolean,
-    submitLabel: String,
+    submitContentDescription: String,
     onSubmit: () -> Unit,
     extraFields: (@Composable () -> Unit)? = null,
 ) {
-    val cardShape = RoundedCornerShape(Dimens.cardGroupCorner)
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .surface(solidStyle(SchemeColorSlot.SurfaceBright), cardShape),
-        shape = cardShape,
-        color = Color.Transparent,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(composerCorner),
+        color = creationCardColor(),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .animateContentSize()
-                .padding(horizontal = composerPaddingH, vertical = composerPaddingV),
+                .padding(
+                    start = composerPaddingH,
+                    end = composerPaddingH,
+                    top = composerPaddingTop,
+                    bottom = composerPaddingBottom,
+                ),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
             SourceSelectorPill(sourceText, sourceReady, sourceMissing, onOpenSources)
@@ -135,19 +143,13 @@ internal fun CreationComposerCard(
                 )
             }
             extraFields?.invoke()
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-            ComposerFooter(hintText, hintColor, canSubmit, busy, submitLabel, onSubmit)
+            ComposerFooter(paramTags, feedbackText, feedbackColor, canSubmit, busy, submitContentDescription, onSubmit)
         }
     }
 }
 
 @Composable
-private fun SourceSelectorPill(
-    label: String,
-    isReady: Boolean,
-    isMissing: Boolean,
-    onClick: () -> Unit,
-) {
+private fun SourceSelectorPill(label: String, isReady: Boolean, isMissing: Boolean, onClick: () -> Unit) {
     val dotColor = when {
         isMissing -> MaterialTheme.colorScheme.error
         isReady -> MaterialTheme.colorScheme.primary
@@ -156,9 +158,8 @@ private fun SourceSelectorPill(
     val textColor = if (isReady) MaterialTheme.textColors.primary else MaterialTheme.textColors.secondary
     Surface(
         onClick = onClick,
-        modifier = Modifier.surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), CircleShape),
         shape = CircleShape,
-        color = Color.Transparent,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = textColor,
     ) {
         Row(
@@ -180,13 +181,15 @@ private fun SourceSelectorPill(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ComposerFooter(
-    hintText: String,
-    hintColor: Color,
+    paramTags: List<String>,
+    feedbackText: String?,
+    feedbackColor: Color,
     canSubmit: Boolean,
     busy: Boolean,
-    submitLabel: String,
+    submitContentDescription: String,
     onSubmit: () -> Unit,
 ) {
     Row(
@@ -194,31 +197,49 @@ private fun ComposerFooter(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
-        Text(
-            text = hintText,
-            style = MaterialTheme.typography.bodySmall,
-            color = hintColor,
-            modifier = Modifier.weight(1f),
-        )
-        Button(
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
+            if (paramTags.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(paramChipGap),
+                    verticalArrangement = Arrangement.spacedBy(paramChipGap),
+                ) {
+                    paramTags.forEach { tag ->
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.textColors.secondary,
+                        ) {
+                            Text(
+                                text = tag,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = paramChipPadH, vertical = paramChipPadV),
+                            )
+                        }
+                    }
+                }
+            }
+            if (!feedbackText.isNullOrBlank()) {
+                Text(feedbackText, style = MaterialTheme.typography.bodySmall, color = feedbackColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        val btnBg = if (canSubmit || busy) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
+        val btnFg = if (canSubmit || busy) MaterialTheme.colorScheme.onPrimary else MaterialTheme.textColors.disabled
+        Surface(
             onClick = onSubmit,
             enabled = canSubmit,
             shape = CircleShape,
-            contentPadding = PaddingValues(horizontal = generateBtnPadH, vertical = generateBtnPadV),
+            color = btnBg,
+            contentColor = btnFg,
+            modifier = Modifier.size(sendButtonSize),
         ) {
-            if (busy) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(generateProgressSize),
-                    strokeWidth = progressStroke,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                )
-                Spacer(Modifier.width(Dimens.spacingXs))
+            Box(contentAlignment = Alignment.Center) {
+                if (busy) {
+                    CircularProgressIndicator(Modifier.size(sendProgressSize), strokeWidth = progressStroke, color = btnFg)
+                } else {
+                    Icon(AppIcons.Chat_Send, contentDescription = submitContentDescription, modifier = Modifier.size(sendIconSize))
+                }
             }
-            Text(
-                text = submitLabel,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-            )
         }
     }
 }
@@ -235,8 +256,8 @@ private fun borderlessEditorColors() = OutlinedTextFieldDefaults.colors(
     unfocusedBorderColor = Color.Transparent,
     disabledBorderColor = Color.Transparent,
     errorBorderColor = Color.Transparent,
-    focusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
-    unfocusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
+    focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+    unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
 )
 
 @Composable

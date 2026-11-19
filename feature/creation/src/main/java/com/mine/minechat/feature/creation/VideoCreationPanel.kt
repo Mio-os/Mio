@@ -38,9 +38,6 @@ import com.mine.minechat.core.designsystem.component.EntityOptionRow
 import com.mine.minechat.core.designsystem.component.providerBrandIconSpec
 import com.mine.minechat.core.designsystem.component.resolveProviderIconName
 import com.mine.minechat.core.designsystem.theme.Dimens
-import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.minechat.core.designsystem.theme.style.solidStyle
-import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.domain.generation.VideoGenerationService
 import com.mine.minechat.core.domain.generation.VideoPhase
@@ -48,6 +45,7 @@ import com.mine.minechat.core.domain.generation.VideoTask
 import com.mine.minechat.core.model.generation.VideoProfile
 import com.mine.minechat.core.model.generation.VideoProtocol
 import com.mine.minechat.feature.creation.component.CreationComposerCard
+import com.mine.minechat.feature.creation.component.creationCardColor
 import kotlinx.coroutines.launch
 
 private val taskSpinnerSize = 18.dp
@@ -76,10 +74,18 @@ internal fun VideoComposer(vm: VideoCreationModel) {
         else -> stringResource(R.string.creation_select_video_source)
     }
     val showPrompt = selected?.workflow?.parameters?.none { it.key == "prompt" && it.type == "string" } != true
-    val (hintText, hintColor) = if (error.isNotBlank()) {
-        error to MaterialTheme.colorScheme.error
-    } else {
-        stringResource(R.string.creation_video_composer_hint) to MaterialTheme.textColors.secondary
+    val feedbackText = error.takeIf { it.isNotBlank() }
+    val paramTags = buildList {
+        if (selected != null) {
+            if (selected.protocol == VideoProtocol.COMFYUI) {
+                add("ComfyUI")
+                selected.workflow?.parameters?.takeIf { it.isNotEmpty() }?.let { add("${it.size} 项参数") }
+            } else {
+                selected.aspectRatio.takeIf { it.isNotBlank() }?.let(::add)
+                selected.duration?.let { add("${it} 秒") }
+                selected.resolution?.takeIf { it.isNotBlank() }?.let(::add)
+            }
+        }
     }
 
     CreationComposerCard(
@@ -91,11 +97,12 @@ internal fun VideoComposer(vm: VideoCreationModel) {
         prompt = prompt,
         onPromptChange = vm::edit,
         placeholder = stringResource(R.string.creation_video_example),
-        hintText = hintText,
-        hintColor = hintColor,
+        paramTags = paramTags,
+        feedbackText = feedbackText,
+        feedbackColor = MaterialTheme.colorScheme.error,
         canSubmit = selected != null && (prompt.isNotBlank() || selected.workflow != null) && !busy,
         busy = busy,
-        submitLabel = stringResource(if (busy) R.string.creation_generating else R.string.creation_generate_video),
+        submitContentDescription = stringResource(if (busy) R.string.creation_generating else R.string.creation_generate_video),
         onSubmit = vm::submit,
         extraFields = selected?.workflow?.let { graph ->
             { ComfyArguments(graph, fields, vm::editField) }
@@ -173,11 +180,9 @@ internal fun VideoTaskCard(task: VideoTask, service: VideoGenerationService) {
     val terminalFailed = task.phase in setOf(VideoPhase.FAILED, VideoPhase.CANCELLED, VideoPhase.EXPIRED)
     val shape = RoundedCornerShape(Dimens.cardGroupCorner)
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .surface(solidStyle(SchemeColorSlot.SurfaceBright), shape),
+        modifier = Modifier.fillMaxWidth(),
         shape = shape,
-        color = Color.Transparent,
+        color = creationCardColor(),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(Dimens.spacingM),

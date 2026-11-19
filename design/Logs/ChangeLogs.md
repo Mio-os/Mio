@@ -2,6 +2,13 @@
 - 在 `design/testcases/chat-ime/` 用项目的聊天输入栏、侧栏组件和 Android 16 系统策略重放同一 Activity 停止、恢复。保留编辑焦点时，立即返回和等待 107 秒的结果一致，只有带前向导航标记才请求自动弹出键盘。开屉后清焦点的对照返回隐藏。
 - 三个专项 Compose 测试通过。复现说明记录同机约 107 秒的 IME 事件及其取证边界，FILETREE 登记重跑入口。本次只新增诊断材料。
 
+## 2026-11-19 · 创作库重构（方案 B 顶部滑块 + 方案 A 创作框 + M3 官方表面色阶）与装机
+- **页头与模式切换**（`feature/creation/.../CreationHeader.kt`）：移除右上角带 `primary` 亮蓝的大气泡切换器；顶部回归与 `HomeDashboard` 同款的左对齐大标题「创作库」，下方改为全宽中性分段滑块 `CreationModeSlider`（`surfaceContainerHigh` 轨道 + `surfaceBright` 浮起胶囊平滑滑动，零主色抢戏）。
+- **创作框结构与 M3 官方色系**（`SketchComposer.kt`、`VideoCreationPanel.kt`、`ComfyImageTaskList.kt`）：
+  - 统一 `creationCardColor()`（浅色 `surfaceBright` `#FFFFFF` / 暗色 `surfaceContainer` `#1D2026`，严格对齐 `BrandPreset.kt` 的 M3 表面层级）。
+  - `CreationComposerCard` 按确认布局排布：顶部选择配置胶囊 → 中间无框多行提示词输入（含动态 Comfy 参数） → 底部左侧参数标签与反馈 + 右侧全场唯一主色 `primary` 圆形发送按钮（`AppIcons.Chat_Send`）；图片与视频模式完全统一。
+- **验证与装机**：`:feature:creation:testDebugUnitTest`、`:app:compileDebugKotlin`、`lineGate`、`agentBoundaryGate`、`:app:assembleRelease` 全绿；已出包 `装机包/minechat-release-20261119-23-31-creation-m3.apk` 并 `adb -s ca772abf install -r` 覆盖安装（数据保留）。留存演示稿 `design/创作库方案演示.html`。
+
 ## 2026-11-19 · 主页等比缩放容器转场修复 + 流式形态弹窗 `MorphPopup` 落地与装机
 - **修复 `HomeZoomPane`「拉开帷幕」式裁剪问题**（`app/.../navigation/HomeZoom.kt`）：
   - 新增纯几何计算 `computeHomeZoomFrame`（含 `HomeZoomMathTest.kt` 单测），在 `clipPath(morphPath)` 内引入 `withTransform` 等比缩放（`scaleX == scaleY = rectWidth / layerWidth`）与外框中心对齐位移；双击胶囊进入主页时，主页以完整等比微缩窗口从胶囊生长到全屏，返回时等比回缩进胶囊，同时保持预测返回手势 seek 连续性与 `p = 1` 短路零开销；进出时长微调为 280ms / 220ms。

@@ -21,11 +21,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.theme.Dimens
-import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.minechat.core.designsystem.theme.style.solidStyle
-import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.domain.generation.ComfyImageJobs
+import com.mine.minechat.feature.creation.component.creationCardColor
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -44,11 +42,9 @@ internal fun ComfyImageTaskList() {
         active.forEach { job ->
             val shape = RoundedCornerShape(Dimens.cardGroupCorner)
             Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .surface(solidStyle(SchemeColorSlot.SurfaceBright), shape),
+                modifier = Modifier.fillMaxWidth(),
                 shape = shape,
-                color = Color.Transparent,
+                color = creationCardColor(),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(Dimens.spacingM),
