@@ -157,7 +157,7 @@ private fun textOf(parts: List<ChatMessagePart>) = parts.filterIsInstance<ChatMe
 internal fun flowOutput(parts: List<ChatMessagePart>): String {
     val text = textOf(parts)
     val receipts = parts.filterIsInstance<ChatMessagePart.Tool>()
-        .filter { it.name == "generate_video" && !it.running }
+        .filter { it.name in setOf("generate_video","get_video_task","generate_image_advanced","get_image_task") && !it.running }
         .mapNotNull { part -> com.mine.minechat.core.domain.generation.videoReceiptId(part.content)
             ?.takeUnless(text::contains)?.let { part.content } }
     return (listOf(text).filter(String::isNotEmpty) + receipts.distinct()).joinToString("\n")

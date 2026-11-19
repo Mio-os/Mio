@@ -67,6 +67,7 @@ class ChatAgentPorts(
 
     // ResolvedTurn 已拆至同包 ResolvedTurn.kt（守 300 硬门）。
 
+    private var comfyOffers = emptyMap<String,com.mine.minechat.core.comfy.ComfyOffer>()
     private var offeredConfig: SessionConfig? = null
     private var offeredTools: Set<String>? = null
     private var offeredWebSearch: Set<String> = emptySet()
@@ -147,6 +148,7 @@ class ChatAgentPorts(
             streamListener.onModelChanged(prevModel, cur.model.id)
         }
         lastModelId = cur.model.id
+        comfyOffers = cur.toolDefinitions.mapNotNull { def -> def.comfyOffer?.let { def.name to it } }.toMap()
         offeredConfig = cur.sessionConfig
         offeredTools = cur.toolDefinitions.mapTo(hashSetOf()) { it.name }
         offeredWebSearch = cur.toolDefinitions.asSequence()
@@ -194,7 +196,7 @@ class ChatAgentPorts(
         val output = runToolRound(
             toolDispatcher = toolDispatcher,
             toolCalls = calls,
-            identity = currentIdentity().copy(offeredToolNames = offeredTools, workspaceConfig = offeredConfig ?: currentIdentity().workspaceConfig),
+            identity = currentIdentity().copy(comfyOffers = comfyOffers, offeredToolNames = offeredTools, workspaceConfig = offeredConfig ?: currentIdentity().workspaceConfig),
             configuredReads = offeredWebSearch,
             parts = parts,
             stats = stats,

@@ -18,6 +18,8 @@ data class CreationLibraryUiState(
     val works: List<MediaImageEntry> = emptyList(),
     val worksLoaded: Boolean = false,
     val busy: Boolean = false,
+    val workflows: Map<String,com.mine.minechat.core.comfy.ComfyWorkflow> = emptyMap(),
+    val fields: Map<String,String> = emptyMap(),
     val feedback: CreationFeedback? = null,
 ) {
     fun options(mode: ImageCreationMode) = when (mode) {
@@ -27,5 +29,6 @@ data class CreationLibraryUiState(
 
     val sourceName: String? get() = selection?.let { options(it.mode)?.get(it.id) }
     val sourceMissing: Boolean get() = selection?.let { options(it.mode)?.containsKey(it.id) == false } == true
-    val canGenerate: Boolean get() = !busy && prompt.isNotBlank() && sourceName != null
+    val workflow get() = selection?.takeIf { it.mode == ImageCreationMode.ADVANCED }?.let { workflows[it.id] }
+    val canGenerate: Boolean get() = !busy && (workflow != null || prompt.isNotBlank()) && sourceName != null
 }

@@ -40,7 +40,18 @@
 
 模型文件、采样器和枚举从当前实例的节点定义读取；离线可打开草稿。首批从零搭建覆盖 SD 1.5 兼容 checkpoint 和 Wan 2.1。18 指工具箱中的节点种类，画布可重复放置。模板参数是编辑器叠加的映射，不占这 18 项，也不发送为服务端节点。
 
-### 三张基准图与一条变体
+### 四个独立验收用例（本轮采用模拟服务，不启动 GPU）
+
+| 用例 | 注入的输入与预期检查 | 目标作品 |
+|---|---|---|
+| T2I 文生图 | 提示词 → 文本编码，空图像 latent 进入采样 | 图片库一张图片 |
+| I2I 图生图 | 原图上传 → VAEEncode → 采样器，检查 denoise 整图重绘强度 | 图片库一张图片 |
+| T2V 文生视频 | 文本条件、空视频 latent、帧数和 fps | 视频库一条 MP4 |
+| I2V 图生视频 | 首帧上传并接入视觉编码及 Wan 条件，三个输出进入采样 | 视频库一条 MP4 |
+
+每例从空白图搭建官方节点，分别验证上传、提交、状态查询、最终节点选择和下载。按本轮裁定，以 HTTP 回环替代下文第 7 节原拟的 GPU 实例联验。图片和视频按各自业务发布。
+
+### 接线参考
 
 1. **文生图**。CheckpointLoaderSimple 的 CLIP 分两路进 CLIPTextEncode，正、负输出接 KSampler 的 positive 和 negative；MODEL 接 model，EmptyLatentImage 接 latent_image。采样结果接 VAEDecode，同一 checkpoint 的 VAE 接其 vae，最后接 SaveImage。烟测用单张 512 × 512。图生图变体用 LoadImage → VAEEncode 替换空 latent，给 VAEEncode 接同一个 VAE，并调整 denoise。
 2. **文生视频**。用 UNETLoader 选 Wan 2.1 T2V，接 ModelSamplingSD3 → KSampler.model；CLIPLoader 选对应 UMT5，接两路 CLIPTextEncode → 正负条件；EmptyHunyuanLatentVideo → latent_image。采样后 VAEDecode 与 Wan VAELoader 配对，图像序列 → CreateVideo → SaveVideo。首个样本固定 seed、batch 1、33 帧、16 fps、MP4/H.264。分辨率、shift 和采样设置随选定官方示例与模型记录。

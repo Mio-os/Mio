@@ -125,6 +125,9 @@ internal fun ProcessFoldRow(
         steps.filterIsInstance<ChatMessagePart.Tool>().filter { it.name == "generate_video" && !it.running }.forEach {
             VideoTaskCard(it.content)
         }
+        steps.filterIsInstance<ChatMessagePart.Tool>().filter { it.name == "generate_image_advanced" && !it.running }.forEach {
+            ComfyImageTaskCard(it.content)
+        }
         RevealBox(visible = expanded, releaseWhenClosed = true, follow = revealFollow) {
             ProcessSteps(steps, hazeState)
         }

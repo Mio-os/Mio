@@ -94,7 +94,7 @@ class PrivateImageProfilesTest {
             assertEquals(profile, profiles.access(profile.id)!!.profile)
             assertEquals("key-${protocol.name}", profiles.access(profile.id)!!.apiKey)
         }
-        assertEquals(4, profiles.profiles.first().size)
+        assertEquals(AdvancedImageProtocol.entries.size, profiles.profiles.first().size)
         store.write("unknown", """{"id":"unknown","name":"x","wireId":"m","protocol":"UNKNOWN"}""")
         assertTrue(runCatching { profiles.access("unknown") }.isFailure)
     }

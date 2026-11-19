@@ -24,6 +24,8 @@ object ZipGuard {
         "files/backgrounds",
         "files/fonts",
         "files/videos/works",
+        "files/comfy-workflows",
+        "files/comfy-image-jobs",
     )
 
     fun extract(
@@ -111,7 +113,7 @@ object ZipGuard {
     }
 
     private fun verifySections(actual: List<BackupSection>, expected: List<BackupSection>) {
-        val actualMap = actual.filter { it.name != "files/videos/works" || it.fileCount > 0 || expected.any { section -> section.name == it.name } }.associateBy { it.name }
+        val actualMap = actual.filter { it.name !in setOf("files/videos/works","files/comfy-workflows","files/comfy-image-jobs") || it.fileCount > 0 || expected.any { section -> section.name == it.name } }.associateBy { it.name }
         val expectedMap = expected.associateBy { it.name }
         if (actualMap.keys != expectedMap.keys) {
             throw DataBackupException("备份段清单不一致")

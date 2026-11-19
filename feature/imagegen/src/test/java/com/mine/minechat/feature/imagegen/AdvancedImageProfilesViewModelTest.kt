@@ -26,9 +26,9 @@ class AdvancedImageProfilesViewModelTest {
     }
 
     @Test fun orderedChoicesCoverEveryProtocolExactlyOnce() {
-        assertEquals(listOf("OPENAI_IMAGES", "GEMINI", "ARK_SEEDREAM", "DASHSCOPE_QWEN_IMAGE"), ImageProfileTemplate.entries.map { it.protocol.name })
+        assertEquals(listOf("OPENAI_IMAGES", "GEMINI", "ARK_SEEDREAM", "DASHSCOPE_QWEN_IMAGE", "COMFYUI"), ImageProfileTemplate.entries.map { it.protocol.name })
         for (protocol in AdvancedImageProtocol.entries) {
-            val template = ImageProfileTemplate.forProtocol(protocol); assertTrue(template.addressExample.startsWith("https://"))
+            val template = ImageProfileTemplate.forProtocol(protocol); assertTrue(if (protocol == AdvancedImageProtocol.COMFYUI) template.addressExample.isEmpty() else template.addressExample.startsWith("https://"))
             assertTrue("1:1" in protocol.formats); assertNotEquals("", template.hint)
         }
     }
@@ -39,6 +39,7 @@ class AdvancedImageProfilesViewModelTest {
                 AdvancedImageProtocol.OPENAI_IMAGES to "/v1/images/generations",
                 AdvancedImageProtocol.GEMINI to "/v1beta/models/{model}:generateContent",
                 AdvancedImageProtocol.ARK_SEEDREAM to "/api/v3/images/generations",
+                AdvancedImageProtocol.COMFYUI to "/prompt",
                 AdvancedImageProtocol.DASHSCOPE_QWEN_IMAGE to "/api/v1/services/aigc/multimodal-generation/generation",
             ),
             ImageProfileTemplate.entries.associate { it.protocol to it.requestPath },

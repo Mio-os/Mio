@@ -3,6 +3,9 @@ package com.mine.minechat.feature.imagegen
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.window.PopupProperties
+import com.mine.minechat.core.designsystem.component.AppPopover
+import com.mine.minechat.core.designsystem.component.rememberAppPopoverState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -49,7 +52,11 @@ fun AdvancedImageProfileEditScreen(route: ImageEditorRoute, onBack: () -> Unit, 
                     is ImageProfileCreateRoute -> route.protocol
                     is ImageProfileEditRoute -> requireNotNull(access).profile.protocol
                 }
-                ProfileForm(ImageProfileTemplate.forProtocol(protocol), access, busy, save = { key, name, url, secret, wire, ratio ->
+                if (protocol == AdvancedImageProtocol.COMFYUI) {
+                    com.mine.minechat.core.comfyeditor.ComfyProfileForm(id, access?.profile?.name, access?.profile?.baseUrl, access?.apiKey,
+                        access?.profile?.workflow, false, busy, { key,name,url,secret,graph -> vm.saveComfy(key,name,url,secret,graph,onBack) },
+                        { vm.delete(it,onBack) })
+                } else ProfileForm(ImageProfileTemplate.forProtocol(protocol), access, busy, save = { key, name, url, secret, wire, ratio ->
                     vm.save(protocol, key, name, url, secret, wire, ratio, onBack)
                 }, delete = { vm.delete(it, onBack) }, test = vm::test)
             }
@@ -93,11 +100,11 @@ private fun ProfileForm(template: ImageProfileTemplate, access: AdvancedImageAcc
 
 @Composable
 private fun ProfileChoice(label: String, choices: List<Pair<String, String>>, select: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        TextButton(enabled = choices.isNotEmpty(), onClick = { open = true }) { Text(label) }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            choices.forEach { (id, title) -> DropdownMenuItem(text = { Text(title) }, onClick = { open = false; select(id) }) }
+    val menu = rememberAppPopoverState()
+    AppPopover(state = menu) {
+        TextButton(enabled = choices.isNotEmpty(), onClick = menu::toggle) { Text(label) }
+        DropdownMenu(expanded = menu.expanded, onDismissRequest = menu::dismiss, properties = PopupProperties(focusable = false)) {
+            choices.forEach { (id, title) -> DropdownMenuItem(text = { Text(title) }, onClick = { menu.dismiss(); select(id) }) }
         }
     }
 }

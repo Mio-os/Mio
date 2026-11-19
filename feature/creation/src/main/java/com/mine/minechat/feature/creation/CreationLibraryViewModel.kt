@@ -30,6 +30,7 @@ class CreationLibraryViewModel(
     private val advanced: AdvancedImageGenerationService,
     private val media: MediaRepository,
     private val saved: SavedStateHandle,
+    private val imageJobs: com.mine.minechat.core.domain.generation.ComfyImageJobs? = null,
 ) : ViewModel() {
     private val current = MutableStateFlow(CreationLibraryUiState(
         prompt = saved[PromptKey] ?: "",
@@ -49,7 +50,7 @@ class CreationLibraryViewModel(
         viewModelScope.launch {
             profiles.profiles.collect { rows ->
                 val options = rows.associate { it.id to it.name }
-                current.update { it.copy(profiles = options) }
+                current.update { it.copy(profiles = options,workflows = rows.mapNotNull { p -> p.workflow?.let { p.id to it } }.toMap()) }
             }
         }
         viewModelScope.launch {
@@ -68,8 +69,10 @@ class CreationLibraryViewModel(
     fun selectSource(source: CreationSourceRef) {
         saved[SourceModeKey] = source.mode.name
         saved[SourceIdKey] = source.id
-        current.update { it.copy(selection = source) }
+        current.update { it.copy(selection = source,fields=emptyMap()) }
     }
+
+    fun editField(key: String,value: String) { current.update { it.copy(fields=it.fields+(key to value)) } }
 
     fun generate() {
         val draft = current.value
@@ -78,6 +81,12 @@ class CreationLibraryViewModel(
         val work = ImageCreationSource(source.mode, source.id, ImageCreationOrigin.LIBRARY, draft.prompt.trim())
         viewModelScope.launch {
             val feedback = try {
+                val graph = draft.workflow
+                if (graph != null) {
+                    requireNotNull(imageJobs).submit(work,graph.formArguments(work.prompt,draft.fields),"library",java.util.UUID.randomUUID().toString())
+                    current.update { it.copy(busy=false,feedback=null) }
+                    return@launch
+                }
                 when (source.mode) {
                     ImageCreationMode.SIMPLE -> simple.generate(source.id, work.prompt) { media.publishCreation(it, work) }
                     ImageCreationMode.ADVANCED -> advanced.generate(source.id, work.prompt, null) { media.publishCreation(it, work) }
@@ -88,6 +97,8 @@ class CreationLibraryViewModel(
                 throw cancel
             } catch (error: ImageConfigurationError) {
                 CreationFeedback.Failure(error.message)
+            } catch (e: IllegalArgumentException) {
+                CreationFeedback.Failure(e.message)
             } catch (_: Exception) {
                 CreationFeedback.Failure()
             }

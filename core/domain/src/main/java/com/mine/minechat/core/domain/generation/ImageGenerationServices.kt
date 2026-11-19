@@ -29,11 +29,13 @@ class SimpleImageGenerationService(private val models: ModelRepository, private 
 
 class AdvancedImageGenerationService(private val profiles: AdvancedImageProfileRepository,
     private val transport: AdvancedImageGenerationRepository) {
+    suspend fun offer(id: String) = profiles.access(id)?.profile?.let { p -> p.workflow?.let { com.mine.minechat.core.comfy.ComfyOffer(p.id,p.baseUrl,it) } }
+    suspend fun workflow(id: String) = profiles.access(id)?.profile?.workflow
     suspend fun <T> generate(id: String, prompt: String, aspectRatio: String?, deliver: suspend (ImageBytes) -> T): T {
         if (prompt.isBlank()) throw ImageConfigurationError("缺少参数 prompt")
         if (id.isBlank()) throw ImageConfigurationError("当前运行未绑定高级图片配置")
         val access = profiles.access(id) ?: throw ImageConfigurationError("高级图片配置已删除，请重新绑定")
-        if (access.profile.baseUrl.isBlank() || access.apiKey.isBlank())
+        if (access.profile.baseUrl.isBlank() || (access.apiKey.isBlank() && access.profile.protocol != com.mine.minechat.core.model.generation.AdvancedImageProtocol.COMFYUI))
             throw ImageConfigurationError("请在「图片生成」中填写此配置自己的 API 地址和 API Key")
         val ratio = aspectRatio ?: access.profile.aspectRatio
         if (ratio !in access.profile.protocol.formats) throw ImageConfigurationError("此图片配置不支持宽高比 $ratio")

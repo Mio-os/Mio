@@ -75,6 +75,7 @@ MineChat/  (D:\Mine\MineChat)
 │   ├── src/test/java/com/mine/minechat/
 │   │   ├── navigation/            · 应用导航与提示注入布局测试。
 │   │   │   └── AutomationScopeNavigationTest.kt · 验证一步与两步选择、返回、取消和失效目标。
+│   │   ├── generation/ComfyImageEntrypointsTest.kt
 │   │   ├── generation/VideoEntrypointsTest.kt · Chat、流程和创作库经生产仓储和模拟方舟交付视频。
 │   │   └── di/                    · Koin 装配验证
 │   │       ├── KoinGraphVerifyTest.kt · 验证应用依赖图和导航提供的会话归属、主题色数与主题 ID。
@@ -287,6 +288,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │       ├── BubbleParts.kt · 助手气泡按顺序渲染过程段、正文、附件和卡片。流式新块与间距在气泡内原位增长。
 │   │       │   │       ├── FlowProcessRow.kt · 回复内默认折叠的流程过程与子代理状态。
 │   │       │   │       ├── VideoTaskCard.kt · 订阅视频工具回执，展示状态及本地播放。
+│   │       │   │       ├── ComfyImageTaskCard.kt
 │   │       │   │       ├── ProcessFoldRow.kt · 过程段状态与按需展开，已展开时新增的流式步骤分帧长出。
 │   │       │   │       ├── ProcessFoldSteps.kt  · 思考与工具二级折叠，按需读取思考全文，异步解析工具 diff。
 │   │       │   │       ├── DeliverableBar.kt    · **交付栏（2026-11-08 拍板）**：气泡下方、正文与操作行之间的单行胶囊带——只装文件不装图片、仅一行不换行、多条 LazyRow 横滑、点击 FileProvider ACTION_VIEW 打开；空集零占位；表面随「显示消息气泡」门；旧消息流交付卡保留待统一退役
@@ -593,6 +595,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── build.gradle.kts · Android 创作模块装配。
 │   │   ├── src/main/AndroidManifest.xml · 模块清单。
 │   │   ├── src/main/java/com/mine/minechat/feature/creation/
+│   │   │   ├── ComfyImageTaskList.kt
 │   │   │   ├── CreationLibraryScreen.kt · 速写首页、分组弹层与最近作品网格。
 │   │   │   ├── VideoCreationModel.kt · 保存视频草稿与独立选源，接受一次提交操作。
 │   │   │   ├── VideoCreationPanel.kt · 视频编辑器、进行中任务与作品操作。
@@ -1228,6 +1231,30 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── BrowserPageNavigationTest.kt · 历史导航、旧引用失效和手动交回回归
 │   │       ├── BrowserSnapshotTest.kt · 筛选、排序、文档引用、勾选与表单回执
 │   │       └── BrowserTextWaitTest.kt · 初始匹配、延迟出现、超时和接管回归
+│   ├── comfy/ · 工作流文档、官方节点、导入导出和执行图编译（JVM）
+│   │   ├── build.gradle.kts
+│   │   ├── src/main/java/com/mine/minechat/core/comfy/CanvasExecution.kt
+│   │   ├── src/main/java/com/mine/minechat/core/comfy/ComfyNodes.kt
+│   │   ├── src/main/java/com/mine/minechat/core/comfy/ComfyWorkflow.kt
+│   │   ├── src/main/java/com/mine/minechat/core/comfy/WorkflowExport.kt
+│   │   ├── src/main/java/com/mine/minechat/core/comfy/WorkflowImport.kt
+│   │   ├── src/test/java/com/mine/minechat/core/comfy/OfficialWorkflowTest.kt
+│   │   ├── src/test/java/com/mine/minechat/core/comfy/WorkflowTest.kt
+│   │   ├── src/test/resources/official/i2i-prompt.json
+│   │   ├── src/test/resources/official/i2i-workflow.json
+│   │   ├── src/test/resources/official/i2v-prompt.json
+│   │   ├── src/test/resources/official/i2v-workflow.json
+│   │   ├── src/test/resources/official/t2i-prompt.json
+│   │   ├── src/test/resources/official/t2i-workflow.json
+│   │   ├── src/test/resources/official/t2v-prompt.json
+│   │   ├── src/test/resources/official/t2v-workflow.json
+│   ├── comfyeditor/ · 图片和视频共用的 Compose 画布、参数与测试表单
+│   │   ├── build.gradle.kts
+│   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyArguments.kt
+│   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyCanvas.kt
+│   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyEditor.kt
+│   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyInspector.kt
+│   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyProfileForm.kt
 │   ├── model/                      · 领域模型（纯 Kotlin · java-library，零 Android 依赖）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── src/main/java/com/mine/minechat/core/model/
@@ -1463,6 +1490,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   └── GreetingSeeder.kt · 播种域用例（settingsRepo + messageRepo）：resolveGreetings 候选裁决（主开场白空 → 整组不播，备用非空也不播；档案只在候选非空后取）+ 逐条独立宏解析（Default 纯 CPU，条内 setvar 不跨条污染；{{user}}/{{persona}} ← 档案，映射唯一出处 = AssistantCardMapper.macroContextOf）；persistPending 守卫先行（hasAnyMessage 旧会话拒播，先于错配重解析省一次解析）→ 错配按目标助手现场重解析 → seedGreeting 落库返回选中版本行 id（= 用户消息 parentId；selectedIndex 落库前钳界）
 │   │   │   ├── generation/VideoGeneration.kt · 提交、观察、恢复、发布及视频网络契约。
 │   │   │   ├── generation/VideoReceipt.kt · 工具回执的编码与任务 ID 提取。
+│   │   │   ├── generation/ComfyDefinitions.kt
+│   │   │   ├── generation/ComfyImageJobs.kt
 │   │   │   ├── generation/ImageGenerationServices.kt · 按不同 ID 和协议分别验证和执行简单、高级生图。
 │   │   │   ├── voice/              · 语音合成编排（包 com.mine.minechat.core.domain.voice；**业务规则层**——切几段/在哪切/要不要复用/失败怎么算，传输细节归 core:network）
 │   │   │   │   ├── SpeechService.kt · 按协议分段并顺序合成，整段交出文件路径，流式连续交出 PCM。
@@ -1915,6 +1944,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── AdvancedImageProfileStoreTest.kt · 多记录并发编辑、删除与恢复。
 │   │       └── CustomThemeStoreTest.kt · 旧 JSON、单事务、并发写入及失败保留测试。
 │   ├── network/                    · 网络（Android library · 依赖 core:domain + core:model）
+│   │   ├── src/test/resources/comfy/t2i.json
+│   │   ├── src/test/resources/comfy/i2i.json
+│   │   ├── src/test/resources/comfy/t2v.json
+│   │   ├── src/test/resources/comfy/i2v.json
 │   │   ├── src/test/resources/seedance/sample.mp4 · 本地模拟下载和作品字节验证的 H.264 样本。
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
@@ -1947,6 +1980,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── imagegen/advanced/GeminiImagePayload.kt · 流式选取最终图像并清理暂存。
 │   │   │   ├── videogen/VideoNetworkGateway.kt · 按视频配置选择协议，负责单次提交、鉴权与无凭据下载。
 │   │   │   ├── videogen/happyhorse/HappyHorseAdapter.kt · 阿里云文生视频请求和异步任务状态解析。
+│   │   │   ├── comfy/ComfyClient.kt
+│   │   │   ├── comfy/ComfyProfileVerifier.kt
 │   │   │   ├── videogen/seedance/SeedanceAdapter.kt · 方舟文生视频请求和异步任务状态解析。
 │   │   │   ├── imagegen/advanced/AdvancedImageRouter.kt · 根据私有配置协议派发唯一请求。
 │   │   │   ├── imagegen/advanced/OpenAiImagesAdapter.kt · Images 接口的请求与图片字段。
@@ -1998,6 +2033,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── media/R2SignerTest.kt · 参照签名、地址转义及区域端点。
 │   │       ├── imagegen/advanced/GeminiImageHttpTest.kt · 本机 HTTP、授权头、状态码、重定向及日志隔离。
 │   │       ├── videogen/happyhorse/HappyHorseAdapterTest.kt · 百炼请求响应样例、参数与异常状态测试。
+│   │       ├── comfy/ComfyFlowTest.kt
 │   │       ├── videogen/seedance/SeedanceAdapterTest.kt · 回环服务的协议与重试测试。
 │   │       ├── imagegen/advanced/AdvancedImageRouterTest.kt · 四协议线上格式的本地对照、错误/取消矩阵与无凭据取图。
 │   │       ├── imagegen/advanced/ImageTestServer.kt · 本机 HTTP/HTTPS 样本服务、临时 TLS 信任与 PNG 样本。
@@ -2065,6 +2101,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── GoogleJson.kt · 抽取回执解析与格式化（纯 Kotlin：SERP/图搜/Lens → 结果文本；blockedMessage 识别 /sorry/ 与异常流量文本；rawOf + fallbackText 兜底文案）
 │   │   │   │   └── GoogleCache.kt · 结果缓存 TTL 10min（SynchronizedLruCache 32 条）+ google.com 同域冷却闸（时钟注入可测）
 │   │   │   ├── local/VideoGenerationTools.kt · 视频生成与只读查询，按会话和调用身份归属。
+│   │   │   ├── local/ComfyAttachments.kt
+│   │   │   ├── local/ComfyImageQuery.kt
 │   │   │   ├── local/AdvancedImageGenTools.kt · 高级配置的独立 toolcall，不读取简单模型。
 │   │   │   ├── local/ImageGenTools.kt · 简单工具 generate_image，仅消费通用 IMAGE 绑定并发布作品。
 │   │   │   ├── local/ReadImageTool.kt · 读图组工具，将本地图片降采样后回传。
@@ -2512,6 +2550,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── FlowExecutionRepositoryImpl.kt · 运行快照与事件事务保存、并发合并、启动中断标记。
 │   │       ├── generation/VideoProfileKeys.kt · 视频专用 Keystore 密钥和逐记录加密。
 │   │       ├── generation/VideoProfiles.kt · 视频私有记录的持久化。
+│   │       ├── generation/ComfyImageJobsImpl.kt
+│   │       ├── generation/ComfyWorkflowStore.kt
 │   │       ├── generation/VideoTasks.kt · 持久任务状态机、轮询、去重、恢复与作品索引。
 │   │       ├── generation/VideoWorkFiles.kt · 临时文件、视频轨校验、原子发布与删除。
 │   │       ├── generation/AdvancedImageProfiles.kt · 独立保存图片配置与密文，列表只投影元数据。
@@ -2537,6 +2577,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   └── src/test/java/com/mine/minechat/core/repository/
 │   │       ├── generation/PrivateVideoProfilesTest.kt · 视频私有密钥、编辑和删除隔离。
 │   │       ├── generation/VideoTaskRecoveryTest.kt · 磁盘 Room 重开、并发、方舟和阿里云任务的断点恢复。
+│   │       ├── generation/ComfyImageRecoveryTest.kt
 │   │       ├── generation/PrivateImageProfilesTest.kt · 私有地址与密钥隔离、旧记录断开、加密失败与换机补填回归。
 │   │       ├── AutomationBindingsRepositoryTest.kt · 验证任务绑定、范围、复制及触发认领的事务行为。
 │   │       ├── AutomationRepositoryFixture.kt · 自动化仓库单测共用的内存 DAO 与事务替身。

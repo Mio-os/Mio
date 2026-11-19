@@ -128,6 +128,7 @@ class MineChatApp : Application() {
         appScope.launch {
             com.mine.minechat.generation.VideoQueue.run(this@MineChatApp, GlobalContext.get().get())
         }
+        appScope.launch { GlobalContext.get().get<com.mine.minechat.core.domain.generation.ComfyImageJobs>().run() }
         val sharedHttp = GlobalContext.get().get<OkHttpClient>()
         // 品牌 logo（assets/icons 下 SVG）经 Coil 解码；背景图 URL 经 OkHttp 网络加载
         SingletonImageLoader.setSafe { context ->

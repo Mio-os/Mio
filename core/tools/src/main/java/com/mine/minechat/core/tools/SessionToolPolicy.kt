@@ -42,7 +42,7 @@ internal object SessionToolPolicy {
         ToolAccess.CHANGE, ToolAccess.SHELL, ToolAccess.NATIVE, ToolAccess.UNKNOWN, ToolAccess.ALWAYS_ASK,
     )
     private val reads = setOf(
-        "get_video_task", "search_tools", "ask_user_question", "session_search", "agent_list", "job_list", "todo_read",
+        "get_video_task", "get_image_task", "search_tools", "ask_user_question", "session_search", "agent_list", "job_list", "todo_read",
         "workenv_bg_status", "workenv_bg_output", "read_image", "skill_list", "skill", "search_knowledge", "web_search", "url_content",
         "google_search", "google_news", "google_images", "hanime_search", "hanime_details", "moegirl_search", "moegirl_page", "moegirl_sections",
         "assistant_list", "assistant_get", "preset_list", "preset_get", "worldbook_list", "worldbook_get",

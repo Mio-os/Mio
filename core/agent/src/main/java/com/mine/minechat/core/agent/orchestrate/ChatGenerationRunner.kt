@@ -127,7 +127,7 @@ class ChatGenerationRunner(
                 }
             }
             val tools = declarations.resolve(segment.current, scope?.localTools ?: config.localTools,
-                lastGoodModel, lastGoodProvider, toolsEnabled, excluded)
+                lastGoodModel, lastGoodProvider, toolsEnabled, excluded, config)
             ResolvedTurn(lastGoodModel, lastGoodProvider, config, tools)
         }
         var pre = if (isolatedInbox) null else roundAutomation?.before(

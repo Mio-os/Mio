@@ -30,7 +30,8 @@ internal fun SketchComposer(
             Modifier.fillMaxWidth().animateContentSize().padding(Dimens.spacingM),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
-            EditorTextField(label = stringResource(R.string.creation_prompt), value = state.prompt,
+            if (state.workflow?.parameters?.none { it.key == "prompt" && it.type == "string" } != true)
+                EditorTextField(label = stringResource(R.string.creation_prompt), value = state.prompt,
                 onValueChange = editPrompt, placeholder = stringResource(R.string.creation_example),
                 minLines = 3, maxLines = 5)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {

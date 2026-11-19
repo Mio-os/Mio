@@ -26,6 +26,8 @@ data class ToolCallContext(
 
     val toolRound: Int? = null,
     val flowTaskId: String? = null,
+    val userMessageId: String? = null,
+    val comfyOffer: com.mine.minechat.core.comfy.ComfyOffer? = null,
 ) {
     val runtimeConfig get() = context.overrideConfig
 }

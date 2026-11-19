@@ -19,6 +19,8 @@ rootProject.name = "MineChat"
 include(":app")
 include(":app:baselineprofile") // Baseline Profile 生成模块（2026-10-05 激活：已接线进 :app 依赖，产物并入 release 合并链；采集需真机 API 33+ 或 rooted 28+，伞任务 = :app:generateReleaseBaselineProfile）
 include(":core:model")
+include(":core:comfy")
+include(":core:comfyeditor")
 include(":core:domain")
 include(":core:session")
 include(":core:agent")

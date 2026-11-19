@@ -229,5 +229,8 @@ tasks.withType<KotlinCompile>().matching { it.name.endsWith("UnitTestKotlin") }.
 tasks.withType<Test>().configureEach {
     val clip = project(":core:network").file("src/test/resources/seedance/sample.mp4")
     inputs.file(clip)
+    val comfy = rootProject.file("core/network/src/test/resources/comfy/t2v.json")
+    inputs.file(comfy)
+    systemProperty("minechat.fixture.comfy", comfy.absolutePath)
     systemProperty("minechat.fixture.mp4", clip.absolutePath)
 }

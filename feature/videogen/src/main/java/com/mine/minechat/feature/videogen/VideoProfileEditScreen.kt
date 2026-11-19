@@ -53,7 +53,11 @@ fun VideoProfileEditScreen(route: VideoEditorRoute, onBack: () -> Unit, vm: Vide
                     is VideoProfileCreateRoute -> route.protocol
                     is VideoProfileEditRoute -> requireNotNull(access).profile.protocol
                 }
-                ProfileForm(VideoProfileTemplate.forProtocol(protocol), access, busy, save = { form ->
+                if (protocol == VideoProtocol.COMFYUI) {
+                    com.mine.minechat.core.comfyeditor.ComfyProfileForm(id, access?.profile?.name, access?.profile?.baseUrl, access?.apiKey,
+                        access?.profile?.workflow, true, busy, { key,name,url,secret,graph -> vm.saveComfy(key,name,url,secret,graph,onBack) },
+                        { vm.delete(it,onBack) })
+                } else ProfileForm(VideoProfileTemplate.forProtocol(protocol), access, busy, save = { form ->
                     vm.save(protocol, form, onBack)
                 }, delete = { vm.delete(it, onBack) })
             }

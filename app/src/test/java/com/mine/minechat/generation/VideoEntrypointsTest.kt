@@ -1,5 +1,6 @@
 package com.mine.minechat.generation
 
+import com.mine.minechat.core.comfy.*
 import android.app.Application
 import android.media.MediaFormat
 import androidx.lifecycle.SavedStateHandle
@@ -45,8 +46,10 @@ class VideoEntrypointsTest {
     @Test fun seedancePublishesThroughThreeEntrypoints() = verifyEntrypoints(VideoProtocol.SEEDANCE)
     @Test fun aliyunPublishesThroughThreeEntrypoints() = verifyEntrypoints(VideoProtocol.HAPPYHORSE)
 
+    @Test fun comfyPublishesThroughThreeEntrypoints() = verifyEntrypoints(VideoProtocol.COMFYUI)
+
     private fun verifyEntrypoints(protocol: VideoProtocol) = runBlocking(Dispatchers.IO) {
-        val clip = File(System.getProperty("minechat.fixture.mp4")).readBytes()
+        val clip = File(requireNotNull(System.getProperty("minechat.fixture.mp4"))).readBytes()
         val models = CopyOnWriteArrayList<String>()
         val downloads = CopyOnWriteArrayList<String>()
         ImageTestServer(true) { request ->
@@ -57,6 +60,25 @@ class VideoEntrypointsTest {
             ImageTestServer { exchange ->
                 val key = exchange.requestHeaders.getFirst("Authorization").removePrefix("Bearer key-")
                 val id = "cgt-$key"
+                if (protocol == VideoProtocol.COMFYUI) {
+                    val reply = when (exchange.requestURI.path) {
+                        "/prompt" -> {
+                            val graph = Json.parseToJsonElement(exchange.requestBody.reader().readText()).jsonObject.getValue("prompt").jsonObject
+                            check(graph.getValue("2").jsonObject.getValue("inputs").jsonObject["text"] == JsonPrimitive("海浪"))
+                            models += key
+                            """{"prompt_id":"$id","number":1,"node_errors":{}}"""
+                        }
+                        "/history/$id" -> """{"$id":{"status":{"status_str":"success","completed":true},"outputs":{"8":{"images":[{"filename":"$key.mp4","type":"output"}]}}}}"""
+                        "/view" -> {
+                            downloads += exchange.requestURI.query
+                            exchange.reply(200,clip)
+                            return@ImageTestServer
+                        }
+                        else -> error("unexpected ComfyUI request")
+                    }
+                    exchange.reply(200,reply.toByteArray())
+                    return@ImageTestServer
+                }
                 val aliyun = protocol == VideoProtocol.HAPPYHORSE
                 val result = if (exchange.requestMethod == "POST") {
                     val body = Json.parseToJsonElement(exchange.requestBody.reader().readText()).jsonObject
@@ -78,7 +100,9 @@ class VideoEntrypointsTest {
             }.use { api ->
                 val profiles = object : VideoProfileRepository {
                     override val profiles = flowOf(listOf("chat", "flow", "library").map {
-                        VideoProfile(it, it, if (protocol == VideoProtocol.SEEDANCE) api.url + "/api/v3" else api.url, "ep-$it", protocol = protocol)
+                        VideoProfile(it, it, if (protocol == VideoProtocol.SEEDANCE) api.url + "/api/v3" else api.url, "ep-$it", protocol = protocol,
+                            workflow = if (protocol == VideoProtocol.COMFYUI) WorkflowImport.read(File(requireNotNull(System.getProperty("minechat.fixture.comfy"))).readText())
+                                .copy(parameters=listOf(ComfyParameter("prompt","string",listOf(ComfyField("2","text"))))) else null)
                     })
                     override suspend fun access(id: String) = profiles.first().find { it.id == id }?.let { VideoAccess(it, "key-$id") }
                     override suspend fun save(profile: VideoProfile, apiKey: String) = error("unexpected save")

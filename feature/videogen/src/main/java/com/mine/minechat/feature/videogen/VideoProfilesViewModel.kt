@@ -34,6 +34,10 @@ class VideoProfilesViewModel(private val repository: VideoProfileRepository) : V
         done()
         null
     }
+    fun saveComfy(id: String, name: String, url: String, key: String, graph: com.mine.minechat.core.comfy.ComfyWorkflow, done: () -> Unit) = perform {
+        repository.save(VideoProfile(id, name.trim(), url.trim().trimEnd('/'), "workflow", protocol = VideoProtocol.COMFYUI, workflow = graph), key.trim())
+        done(); null
+    }
     fun delete(id: String, done: () -> Unit) = perform { repository.delete(id); done(); null }
     private fun perform(block: suspend () -> String?) {
         if (!working.compareAndSet(false, true)) return

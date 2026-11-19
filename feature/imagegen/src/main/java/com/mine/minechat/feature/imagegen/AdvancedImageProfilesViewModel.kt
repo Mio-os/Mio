@@ -31,6 +31,10 @@ class AdvancedImageProfilesViewModel(private val repository: AdvancedImageProfil
         repository.save(AdvancedImageProfile(id, name.trim(), baseUrl.trim().trimEnd('/'), wire.trim(), ratio, protocol), apiKey.trim())
         done(); null
     }
+    fun saveComfy(id: String, name: String, url: String, key: String, graph: com.mine.minechat.core.comfy.ComfyWorkflow, done: () -> Unit) = perform {
+        repository.save(AdvancedImageProfile(id, name.trim(), url.trim().trimEnd('/'), "workflow", protocol = AdvancedImageProtocol.COMFYUI, workflow = graph), key.trim())
+        done(); null
+    }
     fun delete(id: String, done: () -> Unit) = perform { repository.delete(id); done(); null }
     fun test(id: String) = perform {
         service.generate(id, "绘制一枚蓝色圆点", null) { bytes ->

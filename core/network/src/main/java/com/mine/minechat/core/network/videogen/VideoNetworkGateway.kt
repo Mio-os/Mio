@@ -14,6 +14,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import com.mine.minechat.core.network.comfy.ComfyPhase
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -32,7 +33,8 @@ internal fun JsonObject.string(key: String) = (get(key) as? JsonPrimitive)?.cont
 
 internal fun JsonObject.errorCode() = string("code").orEmpty().takeIf { it.matches(Regex("[A-Za-z0-9._-]{1,100}")) }.orEmpty()
 
-class VideoNetworkGateway(base: OkHttpClient) : VideoGateway {
+class VideoNetworkGateway(base: OkHttpClient, private val comfy: com.mine.minechat.core.network.comfy.ComfyClient =
+    com.mine.minechat.core.network.comfy.ComfyClient(base)) : VideoGateway {
     private val client = base.newBuilder().apply {
         interceptors().clear()
         networkInterceptors().clear()
@@ -44,6 +46,7 @@ class VideoNetworkGateway(base: OkHttpClient) : VideoGateway {
         }.build()
 
     private fun api(profile: VideoProfile): VideoTaskApi = when (profile.protocol) {
+        VideoProtocol.COMFYUI -> error("ComfyUI 使用工作流协议")
         VideoProtocol.SEEDANCE -> SeedanceAdapter
         VideoProtocol.HAPPYHORSE -> HappyHorseAdapter
     }
@@ -57,7 +60,26 @@ class VideoNetworkGateway(base: OkHttpClient) : VideoGateway {
         id
     }
 
+    override suspend fun createBound(profile: VideoProfile, key: String, prompt: String, args: JsonObject, requestId: String): String =
+        if (profile.protocol == VideoProtocol.COMFYUI) comfy.submit(profile.baseUrl, key, requireNotNull(profile.workflow), args, requestId)
+        else create(profile, key, prompt)
+
+    override suspend fun downloadFor(profile: VideoProfile, key: String, url: String, destination: File) {
+        if (profile.protocol == VideoProtocol.COMFYUI) comfy.download(profile.baseUrl, key, url, destination)
+        else download(url, destination)
+    }
+
     override suspend fun query(profile: VideoProfile, key: String, remoteId: String): RemoteVideo = withContext(Dispatchers.IO) {
+        if (profile.protocol == VideoProtocol.COMFYUI) {
+            val state = comfy.status(profile.baseUrl, key, remoteId, requireNotNull(profile.workflow), true)
+            return@withContext when (state.phase) {
+                ComfyPhase.QUEUED -> RemoteVideo(VideoPhase.QUEUED)
+                ComfyPhase.RUNNING -> RemoteVideo(VideoPhase.RUNNING)
+                ComfyPhase.READY -> RemoteVideo(VideoPhase.DOWNLOADING, state.file.toString())
+                ComfyPhase.FAILED -> RemoteVideo(VideoPhase.FAILED, errorCode = state.detail)
+                ComfyPhase.MISSING -> RemoteVideo(VideoPhase.PAUSED, errorCode = "任务暂未找到，请核实后继续查询")
+            }
+        }
         val adapter = api(profile)
         val request = Request.Builder().url(adapter.queryUrl(profile, remoteId)).header("Authorization", "Bearer $key").build()
         adapter.parse(json(request), remoteId)

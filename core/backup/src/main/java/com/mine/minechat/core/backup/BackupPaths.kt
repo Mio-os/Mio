@@ -39,7 +39,7 @@ class BackupPaths(
         const val ROLLBACK_DIR = ".rollback"
         const val STATE_DIR = ".backup-state"
 
-        val MEDIA_DIR_NAMES = listOf("upload", "avatars", "backgrounds", "fonts", "videos/works")
+        val MEDIA_DIR_NAMES = listOf("upload", "avatars", "backgrounds", "fonts", "videos/works", "comfy-workflows", "comfy-image-jobs")
 
         fun from(context: Context): BackupPaths = BackupPaths(
             filesDir = context.filesDir,

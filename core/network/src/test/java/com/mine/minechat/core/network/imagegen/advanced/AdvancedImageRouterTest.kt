@@ -36,7 +36,7 @@ class AdvancedImageRouterTest {
         }
     }
 
-    @TestFactory fun wireContracts() = AdvancedImageProtocol.entries.flatMap { protocol -> protocol.formats.map { (ratio, size) ->
+    @TestFactory fun wireContracts() = AdvancedImageProtocol.entries.filterNot { it == COMFYUI }.flatMap { protocol -> protocol.formats.map { (ratio, size) ->
         DynamicTest.dynamicTest("$protocol $ratio") {
             val calls = CopyOnWriteArrayList<Triple<String, String?, String>>()
             val downloads = CopyOnWriteArrayList<Pair<String?, String?>>()
@@ -58,6 +58,7 @@ class AdvancedImageRouterTest {
                 val suffix = when (protocol) { GEMINI -> "models/wire:generateContent"; DASHSCOPE_QWEN_IMAGE -> "services/aigc/multimodal-generation/generation"; else -> "images/generations" }
                 assertEquals("/private/v1/$suffix", path)
                 when (protocol) {
+                    COMFYUI -> error("covered by ComfyFlowTest")
                     GEMINI -> assertEquals(geminiImageBody(prompt, ratio), json)
                     DASHSCOPE_QWEN_IMAGE -> {
                         assertEquals(setOf("model", "input", "parameters"), json.keys)
@@ -78,7 +79,7 @@ class AdvancedImageRouterTest {
         }
     } }
 
-    @TestFactory fun errorsDoNotDeliverRetryOrDisclose() = AdvancedImageProtocol.entries.flatMap { protocol ->
+    @TestFactory fun errorsDoNotDeliverRetryOrDisclose() = AdvancedImageProtocol.entries.filterNot { it == COMFYUI }.flatMap { protocol ->
         (listOf(302, 401, 403, 408, 429, 500, 503).map { it to "private-key" } + listOf("{}", "{", "{\"output\":{\"task_id\":\"t\"}}",
             """{"data":[{"b64_json":"aA=="}]}""", """{"data":[{"b64_json":"%"}]}""", """{"data":[{"error":{"message":"private-key"}}]}""",
             """{"code":"bad","message":"private-key"}""").map { 200 to it }).mapIndexed { index, (code, body) ->

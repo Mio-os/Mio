@@ -86,6 +86,7 @@ val appModule = module {
     viewModelOf(::AdvancedImageProfilesViewModel)
     viewModelOf(::VideoCreationModel)
     viewModelOf(::VideoProfilesViewModel)
+    single { com.mine.minechat.core.tools.local.ComfyAttachments(get(),get()) }
     single { com.mine.minechat.core.domain.generation.SimpleImageGenerationService(get(), get(), get()) }
     single { com.mine.minechat.core.domain.generation.AdvancedImageGenerationService(get(), get()) }
     // 当前选中态（模型/助手/会话指针落 DataStore 持久）
@@ -161,8 +162,9 @@ val appModule = module {
             hanimeTools(get(), get()) + vercelTools(get(), get()) + webGrabTools(androidContext()) + browserTools(get()) +
             knowledgeTools(get(), get(), get(), get(), get()) +
             workenvTools(get(), get(), get(), get(), get()) +
-            com.mine.minechat.core.tools.local.videoGenerationTools(get(), get(), get(), get()) +
-            listOf(com.mine.minechat.core.tools.local.AdvancedImageGenTool(get(), get(), get(), get(), get())) +
+            com.mine.minechat.core.tools.local.videoGenerationTools(get(), get(), get(), get(), get()) +
+            listOf(com.mine.minechat.core.tools.local.AdvancedImageGenTool(get(), get(), get(), get(), get(), get(), get()),
+                com.mine.minechat.core.tools.local.ComfyImageQuery(get())) +
             imageTools(get(), get(), get(), get(), get(), get(), File(androidContext().filesDir, AttachmentRepository.UploadDirName), get()) +
             // 视觉通道：read_image（相对路径按文件目录 + 上传目录解析；降采样产物落 cache）
             ReadImageTool(

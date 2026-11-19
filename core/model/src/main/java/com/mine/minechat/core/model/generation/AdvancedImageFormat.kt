@@ -8,6 +8,7 @@ private val qwen = mapOf("1:1" to "2048*2048", "4:3" to "2368*1728", "3:4" to "1
     "16:9" to "2688*1536", "9:16" to "1536*2688")
 
 val AdvancedImageProtocol.formats: Map<String, String> get() = when (this) {
+    AdvancedImageProtocol.COMFYUI -> mapOf("1:1" to "1:1")
     AdvancedImageProtocol.GEMINI -> gemini
     AdvancedImageProtocol.OPENAI_IMAGES -> openAi
     AdvancedImageProtocol.ARK_SEEDREAM -> seedream

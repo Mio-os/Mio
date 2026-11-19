@@ -24,7 +24,7 @@ class VideoProfilesViewModelTest {
                 override suspend fun delete(id: String) { rows.remove(id); profiles.value = rows.values.map { it.profile } }
             }
             val vm = VideoProfilesViewModel(repo)
-            assertEquals(listOf(VideoProtocol.SEEDANCE, VideoProtocol.HAPPYHORSE), VideoProfileTemplate.entries.map { it.protocol })
+            assertEquals(listOf(VideoProtocol.SEEDANCE, VideoProtocol.HAPPYHORSE, VideoProtocol.COMFYUI), VideoProfileTemplate.entries.map { it.protocol })
             vm.openTemplates()
             vm.closeTemplates()
             var opens = 0

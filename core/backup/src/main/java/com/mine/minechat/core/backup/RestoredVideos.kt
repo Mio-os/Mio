@@ -2,6 +2,7 @@ package com.mine.minechat.core.backup
 
 import android.database.sqlite.SQLiteDatabase
 import java.io.File
+import kotlinx.serialization.json.*
 
 // 修改的是已验哈希的暂存副本。恢复事务随后把它与作品目录一起换入。
 internal fun pauseRestoredVideos(file: File) {
@@ -10,5 +11,15 @@ internal fun pauseRestoredVideos(file: File) {
         db.execSQL("""UPDATE video_task SET nextAt=NULL, phase=CASE WHEN remoteId='' THEN 'UNKNOWN' ELSE 'PAUSED' END,
             detail=CASE WHEN remoteId='' THEN '从备份恢复，请核对服务商记录' ELSE '从备份恢复，可继续查询原任务' END
             WHERE phase IN ('PENDING','SUBMITTING','QUEUED','RUNNING','DOWNLOADING','PAUSED')""")
+    }
+}
+
+internal fun pauseRestoredImageJobs(directory: File) {
+    for (file in directory.listFiles { f -> f.extension == "json" }.orEmpty()) {
+        val record = Json.parseToJsonElement(file.readText()).jsonObject
+        val job = record.getValue("job").jsonObject
+        if (job["state"]?.jsonPrimitive?.content !in setOf("待提交","生成中")) continue
+        val paused = JsonObject(job + mapOf("state" to JsonPrimitive("已暂停"), "detail" to JsonPrimitive("从备份恢复，可手动继续")))
+        file.writeText(JsonObject(record + ("job" to paused)).toString())
     }
 }

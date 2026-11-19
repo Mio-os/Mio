@@ -32,7 +32,7 @@ fun CreationLibraryScreen(inset: Dp, open: (String) -> Unit, vm: CreationLibrary
     val videos = koinViewModel<VideoCreationModel>()
     val tasks by videos.service.tasks.collectAsStateWithLifecycle(emptyList())
     CreationLibraryContent(state, inset, vm::editPrompt, vm::selectSource, vm::generate, tasks,
-        videoEditor = { VideoComposer(videos) }, videoItem = { VideoCreationItem(it, videos.service) }) { entry ->
+        editField = vm::editField, imageTasks = { ComfyImageTaskList() }, videoEditor = { VideoComposer(videos) }, videoItem = { VideoCreationItem(it, videos.service) }) { entry ->
         RecentCreationItem(entry, media, onOpen = { open(entry.reference) })
     }
 }
@@ -45,14 +45,16 @@ private fun CreationLibraryContent(
     selectSource: (CreationSourceRef) -> Unit,
     generate: () -> Unit,
     videos: List<VideoTask> = emptyList(),
+    editField: (String,String)->Unit = { _,_ -> },
+    imageTasks: @Composable () -> Unit = {},
     videoEditor: @Composable () -> Unit = {},
     videoItem: @Composable (VideoTask) -> Unit = {},
     work: @Composable (MediaImageEntry) -> Unit,
 ) {
     var video by rememberSaveable { mutableStateOf(false) }
-    val recent = remember(state.works, videos) {
-        (state.works.map { RecentWork(it.time ?: 0L, it.reference, image = it) } +
-            videos.filter { it.phase == VideoPhase.DONE }.map { RecentWork(it.updated, it.id, video = it) })
+    val recent = remember(state.works, videos, video) {
+        (if (video) videos.filter { it.phase == VideoPhase.DONE }.map { RecentWork(it.updated, it.id, video = it) }
+         else state.works.map { RecentWork(it.time ?: 0L, it.reference, image = it) })
             .sortedByDescending { it.time }
     }
     var showSources by remember { mutableStateOf(false) }
@@ -77,7 +79,11 @@ private fun CreationLibraryContent(
             }
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
-            if (video) videoEditor() else SketchComposer(state, editPrompt, openSources = { showSources = true }, generate = generate)
+            if (video) videoEditor() else Column {
+                SketchComposer(state, editPrompt, openSources = { showSources = true }, generate = generate)
+                state.workflow?.let { com.mine.minechat.core.comfyeditor.ComfyArguments(it,state.fields,editField) }
+                imageTasks()
+            }
         }
         if (video) items(videos.filter { it.phase != VideoPhase.DONE && it.phase != VideoPhase.DELETING }, key = { it.id },
             span = { GridItemSpan(maxLineSpan) }) { videoItem(it) }

@@ -23,6 +23,10 @@ interface VideoGenerationService {
     val tasks: Flow<List<VideoTask>>
     fun observe(id: String): Flow<VideoTask?>
     suspend fun submit(profileId: String, prompt: String, owner: String, operation: String): VideoTask
+    suspend fun offer(id: String): com.mine.minechat.core.comfy.ComfyOffer? = null
+    suspend fun workflow(profileId: String): com.mine.minechat.core.comfy.ComfyWorkflow? = null
+    suspend fun submitBound(profileId: String, prompt: String, owner: String, operation: String,
+        arguments: kotlinx.serialization.json.JsonObject, offer: com.mine.minechat.core.comfy.ComfyOffer? = null): VideoTask = submit(profileId, prompt, owner, operation)
     suspend fun find(id: String, owner: String): VideoTask?
     suspend fun stopTracking(id: String)
     suspend fun resume(id: String)
@@ -31,10 +35,13 @@ interface VideoGenerationService {
 }
 
 data class RemoteVideo(val phase: VideoPhase, val download: String? = null, val errorCode: String = "")
-class VideoHttpFailure(val status: Int) : IOException("HTTP $status")
+class VideoHttpFailure(val status: Int, val detail: String = "") : IOException(detail.ifBlank { "HTTP $status" })
 
 interface VideoGateway {
     suspend fun create(profile: VideoProfile, key: String, prompt: String): String
+    suspend fun createBound(profile: VideoProfile, key: String, prompt: String, args: kotlinx.serialization.json.JsonObject, requestId: String) =
+        create(profile, key, prompt)
+    suspend fun downloadFor(profile: VideoProfile, key: String, url: String, destination: File) = download(url, destination)
     suspend fun query(profile: VideoProfile, key: String, remoteId: String): RemoteVideo
     suspend fun download(url: String, destination: File)
 }

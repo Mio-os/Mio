@@ -25,12 +25,17 @@ internal fun VideoComposer(vm: VideoCreationModel) {
     var choosing by rememberSaveable { mutableStateOf(false) }
     val selected = profiles.find { it.id == source }
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-        OutlinedTextField(prompt, vm::edit, Modifier.fillMaxWidth(), minLines = 3,
+        if (selected?.workflow?.parameters?.none { it.key == "prompt" && it.type == "string" } != true)
+            OutlinedTextField(prompt, vm::edit, Modifier.fillMaxWidth(), minLines = 3,
             placeholder = { Text("描述视频画面与镜头运动") })
+        selected?.workflow?.let { graph ->
+            val fields by vm.fields.collectAsStateWithLifecycle()
+            com.mine.minechat.core.comfyeditor.ComfyArguments(graph,fields,vm::editField)
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { choosing = true }) { Text(selected?.name ?: "选择视频来源") }
             Spacer(Modifier.weight(1f))
-            Button(enabled = selected != null && prompt.isNotBlank() && !busy, onClick = vm::submit) { Text("生成视频") }
+            Button(enabled = selected != null && (prompt.isNotBlank() || selected.workflow != null) && !busy, onClick = vm::submit) { Text("生成视频") }
         }
         if (error.isNotEmpty()) Text(error)
     }

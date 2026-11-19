@@ -61,6 +61,8 @@ class VideoTaskRecoveryTest {
     @Test fun seedanceSurvivesDatabaseReopensAndPublishesOnce() = verifyRecovery(VideoProtocol.SEEDANCE)
     @Test fun aliyunSurvivesDatabaseReopensAndPublishesOnce() = verifyRecovery(VideoProtocol.HAPPYHORSE)
 
+    @Test fun comfyTracksSameJobAcrossDatabaseReopens() = verifyRecovery(VideoProtocol.COMFYUI)
+
     private fun verifyRecovery(protocol: VideoProtocol) = runBlocking(Dispatchers.IO) {
         val posts = AtomicInteger()
         val gets = AtomicInteger()
@@ -72,6 +74,19 @@ class VideoTaskRecoveryTest {
         }.use { cdn ->
             ImageTestServer { exchange ->
                 check(exchange.requestHeaders.getFirst("Authorization") == "Bearer private-fixture")
+                if (protocol == VideoProtocol.COMFYUI) {
+                    val body = when (exchange.requestURI.path) {
+                        "/prompt" -> { posts.incrementAndGet(); """{"prompt_id":"cgt-1"}""" }
+                        "/history/cgt-1" -> if (gets.incrementAndGet() < 3) "{}" else
+                            """{"cgt-1":{"status":{"status_str":"success"},"outputs":{"2":{"images":[{"filename":"result.mp4","type":"output"}]}}}}"""
+                        "/queue" -> if (gets.get()==1) """{"queue_pending":[[0,"cgt-1",{},{}]],"queue_running":[]}""" else
+                            """{"queue_pending":[],"queue_running":[[0,"cgt-1",{},{}]]}"""
+                        "/view" -> { downloads.incrementAndGet(); exchange.reply(200,clip); return@ImageTestServer }
+                        else -> error("unexpected route")
+                    }
+                    exchange.reply(200,body.toByteArray())
+                    return@ImageTestServer
+                }
                 val json = if (exchange.requestMethod == "POST") {
                     posts.incrementAndGet()
                     if (protocol == VideoProtocol.HAPPYHORSE) """{"output":{"task_id":"cgt-1","task_status":"PENDING"}}"""
@@ -90,6 +105,9 @@ class VideoTaskRecoveryTest {
                 exchange.reply(200, json.toByteArray())
             }.use { api ->
                 profile = if (protocol == VideoProtocol.HAPPYHORSE) VideoProfile("id", "阿里云", api.url, "happyhorse-1.1-t2v", protocol = protocol)
+                else if (protocol == VideoProtocol.COMFYUI) profile.copy(baseUrl=api.url,protocol=protocol,workflow=
+                    com.mine.minechat.core.comfy.WorkflowImport.read("""{"1":{"class_type":"Caption","inputs":{"text":""}},"2":{"class_type":"SaveVideo","inputs":{"video":["1",0]}}}""")
+                        .copy(parameters=listOf(com.mine.minechat.core.comfy.ComfyParameter("prompt","string",listOf(com.mine.minechat.core.comfy.ComfyField("1","text"))))))
                 else profile.copy(baseUrl = api.url + "/api/v3")
                 val (tls, trust) = ImageTestServer.tls
                 val gateway = VideoNetworkGateway(OkHttpClient.Builder().sslSocketFactory(tls.socketFactory, trust).build())

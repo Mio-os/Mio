@@ -164,6 +164,7 @@ class DataBackupRepositoryImpl(
                 }
                 ensureBackupNotCancelled()
                 verifyStagedDatabases(extracted.dbFiles, manifest.databases)
+                pauseRestoredImageJobs(staging.resolve("files/comfy-image-jobs"))
                 extracted.dbFiles[BackupPaths.VIDEO_DB]?.let(::pauseRestoredVideos)
                 onProgress(DataBackupProgress.Packing(extracted.totalBytes, extracted.totalBytes))
                 ensureBackupNotCancelled()

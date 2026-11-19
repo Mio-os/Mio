@@ -12,24 +12,41 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.*
+import com.mine.minechat.core.model.generation.VideoProtocol
 
 /** The application and JobService share this single consumer of the durable queue. */
 class VideoTasks internal constructor(
     private val db: VideoDao, private val profiles: VideoProfileRepository, private val gateway: VideoGateway,
-    private val works: VideoWorkFiles, private val now: () -> Long = System::currentTimeMillis,
+    private val works: VideoWorkFiles, private val graphs: ComfyWorkflowStore? = null,
+    private val now: () -> Long = System::currentTimeMillis,
 ) : VideoGenerationService {
     private val gate = VideoMaintenance.lock
     val next = db.next()
     override fun observe(id: String) = db.observeTask(id).map { it?.view() }
     override val tasks = db.observe().map { rows -> rows.map { it.view() } }
 
-    override suspend fun submit(profileId: String, prompt: String, owner: String, operation: String): VideoTask {
+    override suspend fun submit(profileId: String, prompt: String, owner: String, operation: String): VideoTask =
+        submitBound(profileId, prompt, owner, operation, buildJsonObject { put("prompt", prompt) })
+
+    override suspend fun offer(id: String) = profiles.access(id)?.profile?.let { p -> p.workflow?.let { com.mine.minechat.core.comfy.ComfyOffer(p.id,p.baseUrl,it) } }
+    override suspend fun workflow(profileId: String) = profiles.access(profileId)?.profile?.workflow
+    override suspend fun submitBound(profileId: String, prompt: String, owner: String, operation: String, arguments: JsonObject, offer: com.mine.minechat.core.comfy.ComfyOffer?): VideoTask {
         db.operation(owner, operation)?.let { return it.view() }
-        require(prompt.isNotBlank() && owner.isNotBlank() && operation.isNotBlank()) { "缺少提示词或调用身份" }
+        require(owner.isNotBlank() && operation.isNotBlank()) { "缺少提示词或调用身份" }
         val access = profiles.access(profileId)
-        require(access != null && access.apiKey.isNotBlank()) { "请选择已填写密钥的视频配置" }
-        val row = VideoRow(UUID.randomUUID().toString(), owner, operation, prompt.trim(), Json.encodeToString(access.profile),
+        require(access != null && (access.profile.protocol == VideoProtocol.COMFYUI || access.apiKey.isNotBlank())) { "请选择已填写密钥的视频配置" }
+        require(offer == null || (offer.profileId == profileId && offer.baseUrl == access.profile.baseUrl && access.profile.protocol == VideoProtocol.COMFYUI)) { "视频实例已更换，请重新选择配置" }
+        val snapshot = if (access.profile.protocol == VideoProtocol.COMFYUI) {
+            val flow = requireNotNull(offer?.graph ?: access.profile.workflow).forSubmission()
+            flow.compile(arguments)
+            val record = Json.encodeToJsonElement(access.profile.copy(workflow=flow)).jsonObject
+            buildJsonObject { put("profile", graphs?.archive(record) ?: record); put("args", arguments) }.toString()
+        } else {
+            require(prompt.isNotBlank()) { "请输入视频描述" }
+            Json.encodeToString(access.profile)
+        }
+        val row = VideoRow(UUID.randomUUID().toString(), owner, operation, prompt.trim(), snapshot,
             access.profile.name, VideoPhase.PENDING.name, now(), nextAt = now())
         gate.withLock { db.insert(row) }
         return requireNotNull(db.operation(owner, operation)).view()
@@ -72,7 +89,8 @@ class VideoTasks internal constructor(
     private suspend fun process(row: VideoRow) {
         val phase = VideoPhase.valueOf(row.phase)
         if (phase == VideoPhase.SUBMITTING) {
-            save(row, VideoPhase.UNKNOWN, "上次提交未取得任务标识，请核对服务商记录")
+            if (row.remoteId.isNotEmpty()) save(row, VideoPhase.QUEUED, delay = 0)
+            else save(row, VideoPhase.UNKNOWN, "上次提交未取得任务标识，请核对服务商记录")
             return
         }
         if (phase == VideoPhase.DELETING) {
@@ -84,20 +102,27 @@ class VideoTasks internal constructor(
             publish(row, null)
             return
         }
-        val profile = Json.decodeFromString<VideoProfile>(row.profile)
+        val snapshot = Json.parseToJsonElement(row.profile).jsonObject
+        val record = (snapshot["profile"] ?: snapshot).jsonObject
+        val profile = Json.decodeFromJsonElement<VideoProfile>(graphs?.restore(record) ?: record)
+        val comfy = profile.protocol == VideoProtocol.COMFYUI
         val access = profiles.access(profile.id)
-        if (access == null || access.apiKey.isBlank() || access.profile.baseUrl != profile.baseUrl) {
+        if (access == null || (!comfy && access.apiKey.isBlank()) || access.profile.baseUrl != profile.baseUrl) {
             save(row, VideoPhase.PAUSED, "请恢复原视频配置的地址和密钥后继续")
             return
         }
         if (phase == VideoPhase.PENDING) {
-            save(row, VideoPhase.SUBMITTING, delay = 0)
-            val id = try { gateway.create(profile, access.apiKey, row.prompt) }
+            val posting = save(if (comfy) row.copy(remoteId = row.id) else row, VideoPhase.SUBMITTING, delay = 0)
+            val id = try {
+                if (comfy) gateway.createBound(profile, access.apiKey, row.prompt, snapshot.getValue("args").jsonObject, row.id)
+                else gateway.create(profile, access.apiKey, row.prompt)
+            }
             catch (cancel: CancellationException) { throw cancel }
             catch (e: Exception) {
                 when {
                     e is VideoHttpFailure && e.status in setOf(401, 403) -> save(row, VideoPhase.PAUSED, "请修复视频配置凭据")
-                    e is VideoHttpFailure && e.status in 400..499 && e.status != 408 -> save(row, VideoPhase.FAILED, "服务商拒绝提交（HTTP ${e.status}）")
+                    e is VideoHttpFailure && e.status in 400..499 && e.status != 408 -> save(row, VideoPhase.FAILED, e.detail.ifBlank { "服务商拒绝提交（HTTP ${e.status}）" })
+                    comfy -> save(posting, VideoPhase.QUEUED, delay = 10000)
                     else -> save(row, VideoPhase.UNKNOWN, "提交结果待核实，请检查服务商记录")
                 }
                 return
@@ -119,16 +144,19 @@ class VideoTasks internal constructor(
         when (remote.phase) {
             VideoPhase.DOWNLOADING -> {
                 val saving = save(row, VideoPhase.DOWNLOADING, delay = 0)
-                publish(saving, remote.download)
+                publish(saving, remote.download, profile, access.apiKey)
             }
             VideoPhase.QUEUED, VideoPhase.RUNNING -> save(row, remote.phase, delay = 10000)
             else -> save(row, remote.phase, remote.errorCode)
         }
     }
 
-    private suspend fun publish(row: VideoRow, url: String?) {
+    private suspend fun publish(row: VideoRow, url: String?, profile: VideoProfile? = null, key: String = "") {
         val metadata = try {
-            works.publish(row.id) { file -> gateway.download(requireNotNull(url), file) }
+            works.publish(row.id) { file ->
+                if (profile?.protocol == VideoProtocol.COMFYUI) gateway.downloadFor(profile,key,requireNotNull(url),file)
+                else gateway.download(requireNotNull(url),file)
+            }
         } catch (cancel: CancellationException) { throw cancel }
         catch (_: Exception) {
             if (row.attempts >= 4) save(row, VideoPhase.PAUSED, "视频保存失败，请检查空间后继续")
