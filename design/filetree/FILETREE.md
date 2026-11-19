@@ -2700,6 +2700,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │           ├── Ic_Settings_Component.kt  · 设置·组件
 │           │           ├── Ic_Settings_ContextCompress.kt · 上下文压缩公共图标（三条逐行缩短的左对齐圆头线）。
 │           │           ├── Ic_Settings_DataUsage.kt  · 设置·数据详情（饼图）
+│           │           ├── Ic_Settings_MediaRelay.kt · 设置·媒体中转（相框与向右传输的箭头）。
 │           │           ├── Ic_Settings_Delete.kt     · 设置·删除（垃圾桶轮廓 delete outline；源 design/SVG/删除.svg Material Symbols 960 空间换算 ÷40，四子路径单 Path nonZero 环绕镂空）
 │           │           ├── Ic_Settings_Edit.kt       · 设置·编辑
 │           │           ├── Ic_Settings_Feature.kt    · 设置·功能

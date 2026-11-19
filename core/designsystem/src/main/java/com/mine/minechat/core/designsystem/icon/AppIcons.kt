@@ -52,6 +52,7 @@ import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Delete
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Datamanage_Export
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Datamanage_Import
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_DataUsage
+import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_MediaRelay
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Moon
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Config
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Preference
@@ -181,6 +182,7 @@ object AppIcons {
     val Settings_Edit: ImageVector get() = Ic_Settings_Edit
     val Settings_Delete: ImageVector get() = Ic_Settings_Delete
     val Settings_DataUsage: ImageVector get() = Ic_Settings_DataUsage
+    val Settings_MediaRelay: ImageVector get() = Ic_Settings_MediaRelay
     val Datamanage_Export: ImageVector get() = Ic_Datamanage_Export
     val Datamanage_Import: ImageVector get() = Ic_Datamanage_Import
     val Time_Moon: ImageVector get() = Ic_Time_Moon

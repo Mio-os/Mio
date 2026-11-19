@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import com.mine.minechat.core.designsystem.component.EmptyStateHint
 import com.mine.minechat.core.designsystem.component.EntityOptionRow
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.generation.ImageCreationMode
@@ -37,19 +38,14 @@ internal fun ImageSourceSheet(state: CreationLibraryUiState, select: (CreationSo
         LazyColumn(contentPadding = PaddingValues(horizontal = Dimens.pageSideInset, vertical = Dimens.spacingS)) {
             item { Text(stringResource(R.string.creation_select_source), style = MaterialTheme.typography.titleLarge) }
             ImageCreationMode.entries.forEach { mode ->
-                val simple = mode == ImageCreationMode.SIMPLE
-                val options = if (simple) models else profiles
+                val options = if (mode == ImageCreationMode.SIMPLE) models else profiles
                 item {
                     Text(stringResource(mode.groupLabel), Modifier.padding(top = Dimens.spacingL, bottom = Dimens.spacingXs),
                         style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                 }
                 if (options.isNullOrEmpty()) item {
-                    val message = when {
-                        options == null -> R.string.creation_loading_source
-                        simple -> R.string.creation_empty_models
-                        else -> R.string.creation_empty_profiles
-                    }
-                    Text(stringResource(message), style = MaterialTheme.typography.bodyMedium)
+                    val message = if (options == null) R.string.creation_loading_source else R.string.creation_empty_source
+                    EmptyStateHint(stringResource(message))
                 } else items(options, key = { (id, _) -> "${mode.name}:$id" }) { (id, name) ->
                     val source = CreationSourceRef(mode, id)
                     EntityOptionRow(name = name, selected = state.selection == source, onClick = { select(source) })

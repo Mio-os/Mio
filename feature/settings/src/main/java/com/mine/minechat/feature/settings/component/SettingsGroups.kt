@@ -126,7 +126,7 @@ internal fun SettingsDataGroup(
         )
         settingsEntryItem(
             onClick = onMediaClick,
-            icon = AppIcons.Settings_DataUsage,
+            icon = AppIcons.Settings_MediaRelay,
             headlineRes = R.string.settings_media_title,
             supportingRes = R.string.settings_media_desc,
         )
