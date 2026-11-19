@@ -3070,6 +3070,7 @@ MineChat/  (D:\Mine\MineChat)
 │   └── 网络传输层模块化/           · core:network 四层重构（方案.md = 四层职责 Transport/Codec/Capability/Persistence + 19 文件归属表 + 无中心网关的调用链 + L1/L2/L3 三级扩展模型〔硅基流动/MiniMax/火山 三次演练〕+ B1–B6 批次与验收 + §9 实施记录〔B1–B3 已落地：transport 三件 + 全量迁移 + 双写消除〕；明确排除 RetryPolicy / RequestContext / 全局 provider 层 / 统一响应体生命周期）
 │   ├── testcases/                   · 项目测试材料、提示词推算和专项复现入口
 │   │   ├── BrowserUse/ · 网页控件、表单和遮挡的验收用例
+│   │   ├── chat-ime/ · 聊天侧栏隐藏键盘后，同一 Activity 恢复时的 Compose 输入连接与 Android 16 自动显示策略复现
 │   │   ├── chat-scroll/ · 主聊天页手势、长内容跟随和历史思考展开的离线 Compose 复现清单与 Gradle 入口
 │   │   ├── pipeline/                · 提示词管线用例（*.case.json 清单 + 角色卡/世界书/正则材料 + README 格式说明）
 │   │   └── probes/                  · 人工取证探针归档（P1-5：7 个零断言/绝对路径探针移出 feature:chat test 源集，含 README 说明；复核时临时复制回源集）

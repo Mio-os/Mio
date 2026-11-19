@@ -1,3 +1,7 @@
+## 2026-11-19 · 聊天侧栏收键盘后回前台的本地复现
+- 在 `design/testcases/chat-ime/` 用项目的聊天输入栏、侧栏组件和 Android 16 系统策略重放同一 Activity 停止、恢复。保留编辑焦点时，立即返回和等待 107 秒的结果一致，只有带前向导航标记才请求自动弹出键盘。开屉后清焦点的对照返回隐藏。
+- 三个专项 Compose 测试通过。复现说明记录同机约 107 秒的 IME 事件及其取证边界，FILETREE 登记重跑入口。本次只新增诊断材料。
+
 ## 2026-11-19 · 主页等比缩放容器转场修复 + 流式形态弹窗 `MorphPopup` 落地与装机
 - **修复 `HomeZoomPane`「拉开帷幕」式裁剪问题**（`app/.../navigation/HomeZoom.kt`）：
   - 新增纯几何计算 `computeHomeZoomFrame`（含 `HomeZoomMathTest.kt` 单测），在 `clipPath(morphPath)` 内引入 `withTransform` 等比缩放（`scaleX == scaleY = rectWidth / layerWidth`）与外框中心对齐位移；双击胶囊进入主页时，主页以完整等比微缩窗口从胶囊生长到全屏，返回时等比回缩进胶囊，同时保持预测返回手势 seek 连续性与 `p = 1` 短路零开销；进出时长微调为 280ms / 220ms。
