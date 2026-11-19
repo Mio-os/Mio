@@ -10,8 +10,7 @@ import kotlinx.serialization.json.*
 internal fun ComfyInspector(doc: ComfyWorkflow, id: String, definition: JsonObject?, change: (ComfyWorkflow) -> Unit) {
     val fields = doc.inputs(id)
     val inputs = definition?.get("input") as? JsonObject
-    for ((name,value) in fields) key(id,name) {
-        if (value !is JsonPrimitive) return@key
+    for ((name,value) in fields) if (value is JsonPrimitive) key(id,name) {
         var raw by remember(value) { mutableStateOf(value.content) }
         val metadata = listOf("required","optional").firstNotNullOfOrNull { (inputs?.get(it) as? JsonObject)?.get(name) }
         val parts = metadata as? JsonArray
