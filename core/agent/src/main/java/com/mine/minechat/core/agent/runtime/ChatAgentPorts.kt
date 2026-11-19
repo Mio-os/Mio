@@ -7,6 +7,7 @@ import com.mine.minechat.core.agent.AgentRunResult
 import com.mine.minechat.core.agent.AgentStepResult
 import com.mine.minechat.core.agent.AgentToolsResult
 import com.mine.minechat.core.agent.PendingInput
+import com.mine.minechat.core.agent.steerContext
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
 import com.mine.minechat.core.domain.tool.ToolDispatcher
@@ -53,8 +54,7 @@ class ChatAgentPorts(
     private val startedAt: Long,
     // 流式事件上报口（内核转发到 Flow<KernelEvent>）；默认零成本。
     private val streamListener: AgentLoopListener = AgentLoopListener.None,
-    // 步边界插话段切换宿主动作（落 user 行 + 登记新段在飞态 + 换落库锚）；null = 不支持轮内注入。
-    private val steerAction: (suspend (List<PendingInput>) -> Boolean)? = null,
+    private val landInputs: (suspend (List<PendingInput>) -> Boolean)? = null,
     private val currentIdentity: () -> com.mine.minechat.core.domain.tool.TurnIdentity = { identity },
 ) : AgentPorts<List<ChatMessagePart>> {
 
@@ -246,10 +246,15 @@ class ChatAgentPorts(
         persist(final, cur.model.id, stats.usage(), lastRoundUsage, stats.stats(), segmentStartedAt, System.currentTimeMillis())
     }
 
-    // 步边界领到插话：宿主动作后段状态复位（新段从零累积）；无动作器 = 不支持（循环回退收段语义）。
-    override suspend fun onSteerClaimed(steers: List<PendingInput>): Boolean {
-        val action = steerAction ?: return false
-        if (!action(steers)) return false
+    override fun receiptContext(steer: PendingInput?): com.mine.minechat.core.model.RunContext? {
+        if (landInputs == null) return null
+        val target = currentIdentity()
+        return steer?.steerContext(target) ?: target.context
+    }
+
+    override suspend fun onStepInputs(inputs: List<PendingInput>): Boolean {
+        val action = landInputs ?: return false
+        if (!action(inputs)) return false
         assembledTurn = null
         parts.clear()
         stats.reset()

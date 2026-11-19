@@ -48,6 +48,10 @@ class AgentInbox<I>(
     // 两段式领取的确认半段（按 id 移除已落库条目——见 SessionInbox.confirmSteers）。
     fun confirmSteers(items: List<PendingInput>) = pending.confirmSteers(items)
 
+    fun claimStepReceipts(context: com.mine.minechat.core.model.RunContext) = pending.claimReceipts(context = context)
+
+    fun finishStepReceipts(persisted: Boolean) = pending.finishReceipts(persisted)
+
     // 取一条待送达输入（立即档优先；宿主逐条送达用）。
     fun takeNext(): PendingInput? = pending.takeNext()
 

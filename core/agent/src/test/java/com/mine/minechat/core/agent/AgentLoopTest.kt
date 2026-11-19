@@ -1,6 +1,8 @@
 package com.mine.minechat.core.agent
 
+import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.PromptMessage
+import com.mine.minechat.core.model.RunContext
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.model.session.SessionEventTypes
@@ -119,23 +121,27 @@ class AgentLoopTest {
     }
 
     @Test
-    fun `收口支插话：assistant 回填后继续，插话进下一请求`() = runTest {
+    fun `文本收口有立即插话时 插话和已就绪回执依序进入续次请求`() = runTest {
         lateinit var loop: AgentLoop<List<PromptMessage>>
+        val inbox = SessionInbox()
+        inbox.offerReceipt("r1", listOf(ChatMessagePart.Text("回执")))
         val ports = FakePorts(
             listOf(step("第一答"), step("第二答")),
             onRequest = { step -> if (step == 1) loop.steer(PromptMessage("user", listOf("插一句"))) },
             steerInjection = true,
+            receiptContext = RunContext(),
         )
-        loop = AgentLoop(ports, info, RecordingRecorder())
+        loop = AgentLoop(ports, info, RecordingRecorder(), inbox = AgentInbox(inbox))
 
         val result = loop.run(userInput)
 
         assertEquals(2, result.steps)
         assertEquals(1, ports.segments)
         assertEquals(1, ports.finished.size)
-        // 步 2 请求 = 首条 user + 段1 assistant + 插话 user
+        assertEquals(userInput, ports.requestedMessages.first())
         val second = ports.requestedMessages[1]
-        assertEquals(listOf("user", "assistant", "user"), second.map { it.role })
+        assertEquals(listOf("user", "assistant", "user", "user"), second.map { it.role })
+        assertEquals(listOf("你好", "第一答", "插一句", "回执"), second.flatMap { it.texts })
     }
 
     @Test

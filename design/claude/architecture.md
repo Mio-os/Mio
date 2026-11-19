@@ -511,8 +511,8 @@ core/knowledge/src/main/java/com/mine/minechat/core/knowledge/
   - 每步顺序：`inbox.drain()`（steer）→ `step/start` → `prompt/assembled` → `ports.request` → `assistant/message` → `step/end` → 有工具则 `tool/call` + `tool/result` → 回填消息进入下一步。
   - 收口：模型不再要工具，或该步 `concludesTurn`；步数闸 `maxSteps`（默认 64）超限 = 失败收尾。
   - 终局：三条出口一律发 `turn/end`（completed / aborted / failed），**中断也发**。
-- **`AgentInbox` 与 `SessionInbox`**。AgentLoop 在安全步边界领取立即插话。内核持有会话收件箱和 run 边界，分别调度普通待发与子代理回执。
-- **`AgentPorts`**（五个方法）：`assemble`（ST 管线/压缩）、`request`（网络+流）、`executeTools`、`beforeNextStep`（步间消息再处理：轮间预算/压缩）、`finish`（落库）；另有 `finishSegment`/`onSteerClaimed` 两个缺省口（立即插话分段）。
+- **`AgentInbox` 与 `SessionInbox`**。AgentLoop 在步边界领取立即插话，在工具批次后或已上提消息触发的续步中领取兼容的子代理回执。内核持有会话收件箱和 run 边界。
+- **`AgentPorts`** 负责组装、模型请求、工具执行、步间预算与回复落库。`receiptContext` 提供当前接收段的归属，`finishSegment` 和 `onStepInputs` 保存当前段并交接下一段的输入。
   - **纪律**：实现方不得在 `request` 内自行落事件——事件统一由循环发，否则重放会重复步。
 - **迁移状态**：循环库已落地并单测；**生产路径已切换**——`ChatGenerationRunner` 降为适配层（`ChatAgentPorts` 实现五端口）。**steer 已全链接线**：内核 `inboxFor(sid).steers` → `ChatGenerationHostActions` 消费 + `ChatSteerController` + 发送链 queueNextTurn/promote + composer `QueueCard` 立即档 UI；`AgentLoop` 中断出口经 `AgentLoopListener.onTurnAborted` 上报内核（事件流方言桥 #87 补齐 run 括号事件）。
 
@@ -524,7 +524,7 @@ core/knowledge/src/main/java/com/mine/minechat/core/knowledge/
 
 - **形态**：Kotlin JVM `java-library`，依赖 `core:model` + `core:domain` + `core:session` + `core:agent`，零 Android / 零 Room。
 - **`KernelApi`** 接受 `TurnRequest` 并返回 `RunId`。运行可查询、等待或取消，会话可订阅投影。终态保存已提交的回复 ID 和失败原因。
-- **`AgentKernel`** 串行执行同一会话，跨会话可并行。普通待发逐条推进，子代理回执在同一会话边界按入队顺序成批领取。回执写入消息链后才确认出队。手动停止后保留队列，用户恢复发送时为其准备阶段保留执行权。`SessionView` 提供运行态，状态迁移由内核的会话临界区收口。
+- **`AgentKernel`** 串行执行同一会话，跨会话可并行。收口时剩余的回执按返回顺序分兼容批次独立开轮，优先于逐条送达的普通用户待发。回执写入消息链后才确认出队。手动停止后保留队列，用户恢复发送时为其准备阶段保留执行权。`SessionView` 提供运行态，状态迁移由内核的会话临界区收口。
 - **`RunSource`** 记录唤醒事实（枚举以代码为准）。宿主授权上下文以 `RunAuthority/RunContext` 沿运行链显式传递，权限不从来源字段或消息正文推导。回执、Goal、插话与独立任务边界见 [运行身份与授权续接实现](../docs/运行身份与授权续接实现.md)。
 - **turn/step 可见（T1.5，2026-11-02）**：`AgentLoop` 经 `AgentLoopListener` 在回合/步边界上报，内核把 `activeTurn/activeStep` 写进 `SessionView` 与 `RunRecord`；这是 P2 落盘 in-flight 轮次的唯一数据源。
 - **运行态持久化（P2，2026-11-02）**：`KernelStore` 契约 + `FileKernelStore`（`session-log/runs.jsonl` last-wins + `session-log/inbox/<sid>.inbox.json` 原子写；单消费者 `trySend`、512 行压紧）；`recover()` 把 `RUNNING/QUEUED` 标 `INTERRUPTED` 并置 `SessionView.interrupted`，**不自动续跑**。

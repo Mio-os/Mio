@@ -165,8 +165,11 @@ class SessionInbox(
     @Synchronized
     fun takeNextForRun(): InboxDelivery? {
         val next = nextStep.firstOrNull() ?: nextTurn.firstOrNull() ?: return null
-        return if (next.kind == PendingKind.RECEIPT) InboxDelivery(next, claimReceipts())
-        else InboxDelivery(checkNotNull(takeNext()))
+        if (next.kind == PendingKind.RECEIPT || (next.kind == PendingKind.TURN && next.source == RunSource.USER)) {
+            val receipts = claimReceipts()
+            if (receipts.isNotEmpty()) return InboxDelivery(receipts.first(), receipts)
+        }
+        return InboxDelivery(checkNotNull(takeNext()))
     }
 
     // 撤下并取回一条（修改用：原文 parts 回填输入框）；已被取走 = null。
@@ -229,10 +232,11 @@ class SessionInbox(
 
     // 已领取的条目留在持久化快照，写入消息链后才确认。
     @Synchronized
-    fun claimReceipts(all: Boolean = false): List<PendingInput> {
+    fun claimReceipts(all: Boolean = false, context: com.mine.minechat.core.model.RunContext? = null): List<PendingInput> {
+        if (nextTurn.isEmpty()) return emptyList()
         val receipts = nextTurn.filter { it.kind == PendingKind.RECEIPT }
-        val context = receipts.firstOrNull()?.context
-        claimedReceipts = if (all) receipts else receipts.takeWhile { it.context.compatible(checkNotNull(context)) }
+        val expected = context ?: receipts.firstOrNull()?.context ?: return emptyList()
+        claimedReceipts = if (all) receipts else receipts.takeWhile { it.context.compatible(expected) }
         if (claimedReceipts.isNotEmpty()) _pending.value = _pending.value - claimedReceipts.toSet()
         return claimedReceipts
     }

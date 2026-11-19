@@ -7,6 +7,8 @@ import com.mine.minechat.core.domain.prompt.memory.StorySceneMemory
 import com.mine.minechat.core.model.RunSource
 import com.mine.minechat.core.agent.AgentLoop
 import com.mine.minechat.core.agent.AgentSessionInfo
+import com.mine.minechat.core.agent.PendingInput
+import com.mine.minechat.core.agent.PendingKind
 import com.mine.minechat.core.agent.runtime.ChatAgentPorts
 import com.mine.minechat.core.agent.runtime.ResolvedTurn
 import com.mine.minechat.core.agent.runtime.GenerationScope
@@ -21,6 +23,7 @@ import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
 import com.mine.minechat.core.domain.tool.ToolCatalog
 import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.core.domain.tool.ToolRevealRegistry
+import com.mine.minechat.core.domain.tool.TurnIdentity
 import com.mine.minechat.core.domain.toolloop.ToolLoopCompactor
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessage
@@ -87,8 +90,7 @@ class ChatGenerationRunner(
         // 每步现读助手行的取值口——改角色卡/背景/备用开场白下一个请求即生效；null = 本 RUN 冻结（子代理/测试）。
         // 助手被中途删除时实现方返回 null，回落冻结快照（本 RUN 用旧卡跑完，不炸）。
         assistantRefresher: (suspend () -> Assistant?)? = null,
-        // 步边界领到插话的段切换动作（落 user 行 + 登记新段在飞态 + 换落库锚）；null = 不支持轮内注入（回退收段）。
-        onSteerClaimed: (suspend (List<com.mine.minechat.core.agent.PendingInput>) -> com.mine.minechat.core.domain.tool.TurnIdentity?)? = null,
+        onStepInputs: (suspend (TurnIdentity, List<PendingInput>) -> TurnIdentity?)? = null,
         // 按轮系统提示覆盖（流程分支路由指令通道，2026-11-12 随节点 SIMPLE 槽退役改用途）：非空时作为首条 system 消息注入；空 = 无覆盖
         systemPromptOverride: String = "",
         // 流程内协作不消费父队列；子任务可以禁工具并限制内部请求步数。
@@ -181,11 +183,11 @@ class ChatGenerationRunner(
             },
             startedAt = startedAt,
             streamListener = listener, // 流式事件转发给内核
-            steerAction = onSteerClaimed?.let { claim ->
-                { steers ->
-                    val next = claim(steers)
+            landInputs = onStepInputs?.let { claim ->
+                { inputs ->
+                    val next = claim(segment.current, inputs)
                     if (next == null) false else {
-                        pre = null
+                        if (inputs.any { it.kind == PendingKind.STEER }) pre = null
                         segment.move(next)
                         true
                     }

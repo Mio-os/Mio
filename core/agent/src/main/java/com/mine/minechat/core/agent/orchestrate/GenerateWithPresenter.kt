@@ -2,6 +2,9 @@ package com.mine.minechat.core.agent.orchestrate
 
 import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.agent.PendingInput
+import com.mine.minechat.core.agent.PendingKind
+import com.mine.minechat.core.agent.inboxRowId
+import com.mine.minechat.core.agent.steerContext
 import com.mine.minechat.core.agent.runtime.GenerationScope
 import com.mine.minechat.core.domain.session.TurnPresenter
 import com.mine.minechat.core.domain.tool.TurnIdentity
@@ -15,13 +18,13 @@ import com.mine.minechat.core.model.SessionConfig
 // register/错误处理/appendUser 由 caller 各自管。（T9.3 自 feature:chat GenerateWithWriter 随迁，
 // writer → TurnPresenter 端口化；表现层实现 = feature:chat ChatTimelineWriter。）
 // 身份即数据：identity 由调用方从 TurnRequest 构造显式传入，随生成链下传到每个工具调用。
-// 插话轮内注入：landSteer 由 caller 注入（落 user 行 + 登记新段在飞态）；锚随段切换，persist 恒读当前段锚。
+// 步边界插话和回执落地后切换回复锚；只有人工插话会换当前段的执行身份。
 suspend fun ChatGenerationRunner.generateWithPresenter(
     identity: TurnIdentity,
     presenter: TurnPresenter,
     replyId: String,
     sessionId: String,
-    userId: String,
+    userId: String?,
     assistant: Assistant,
     sessionConfig: SessionConfig?,
     history: List<ChatMessage>,
@@ -33,12 +36,12 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
     sessionRefresher: (suspend () -> com.mine.minechat.core.model.ChatSession?)? = null,
     // 每步现读助手行——改角色卡/背景/备用开场白下一个请求即生效；null = 本 RUN 冻结。
     assistantRefresher: (suspend () -> Assistant?)? = null,
-    // 步边界插话落地器（caller 注入，闭包自带依赖）；null = 不支持轮内注入（回退收段语义）。
-    landSteer: (suspend (List<PendingInput>) -> Pair<String, String>)? = null,
+    landInputs: (suspend (List<PendingInput>) -> Pair<String, String>)? = null,
     receiptMessages: List<com.mine.minechat.core.model.PromptMessage> = emptyList(),
+    regenerateTargetId: String? = null,
+    allowSteer: Boolean = true,
 ) {
     var persisted = false
-    // 当前段锚（插话段切换时换）：助手行 id + parent = 末条插话 user 行
     var segReplyId = replyId
     var segParentId = userId
     generate(
@@ -53,8 +56,14 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
         onRoundAwaiting = { },
         persist = { p, usedModelId, usage, lastUsage, stats, startedAt, finishedAt ->
             if (!persisted) {
+                if (regenerateTargetId != null && segReplyId == replyId) {
+                    presenter.persistRegenerate(segReplyId, sessionId, regenerateTargetId, p, usedModelId, usage,
+                        lastUsage, stats, startedAt, finishedAt)
+                } else {
+                    presenter.persistReply(segReplyId, sessionId, checkNotNull(segParentId), p, usedModelId, usage,
+                        lastUsage, stats, startedAt, finishedAt)
+                }
                 persisted = true
-                presenter.persistReply(segReplyId, sessionId, segParentId, p, usedModelId, usage, lastUsage, stats, startedAt, finishedAt)
             }
         },
         // 流式渲染走投影层（kernel.events → 表现层投影）
@@ -64,19 +73,19 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
         sessionModelId = modelId,
         sessionRefresher = sessionRefresher,
         assistantRefresher = assistantRefresher,
-        onSteerClaimed = landSteer?.let { lander ->
-            { steers ->
-                if (identity.runtimeConfig != null) null else {
-                val (nextReply, nextParent) = lander(steers)
-                // 新段重新武装落库门 + 换锚（段 1 已由 finishSegment 落库并摘除旧在飞态）
-                persisted = false
-                segReplyId = nextReply
-                listener.onReplyAnchor(nextReply)
-                segParentId = nextParent
-                val context = steers.last().context.let { it.copy(authority = it.authority?.copy(
-                    ownerSessionId = identity.context.authority?.ownerSessionId ?: identity.sessionId)) }
-                identity.copy(replyId = nextReply, userMessageId = nextParent, context = context,
-                    runSource = steers.last().source)
+        onStepInputs = landInputs?.let { lander ->
+            { current, inputs ->
+                val steer = inputs.lastOrNull { it.kind == PendingKind.STEER }
+                if (steer != null && (!allowSteer || current.runtimeConfig != null)) null else {
+                    val (nextReply, nextParent) = lander(inputs)
+                    persisted = false
+                    segReplyId = nextReply
+                    segParentId = nextParent
+                    listener.onReplyAnchor(nextReply)
+                    if (steer == null) current.copy(replyId = nextReply) else {
+                        current.copy(replyId = nextReply, userMessageId = inboxRowId(steer.id),
+                            context = steer.steerContext(current), runSource = steer.source)
+                    }
                 }
             }
         },

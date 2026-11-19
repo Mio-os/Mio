@@ -71,6 +71,7 @@ class AgentKernel(
         val exec = checkNotNull(executor) { "TurnExecutor not configured" }
         val sid = request.sessionId
         check(sid !in reconfiguring) { "正在切换工作区，请稍后重试。" }
+        val resuming = routing.isHeld(sid) || interrupted.containsKey(sid)
         routing.admit(request)
         val defer = routing.reserved(sid) || routing.isHeld(sid)
         if (request is TurnRequest.Send && request.persistedUserId == null && request.workspaceBindingId == null &&
@@ -80,7 +81,7 @@ class AgentKernel(
         if (active[sid] != null || defer) {
             queues.getOrPut(sid) { ArrayDeque() }.add(runId to request)
             publish(sid)
-        } else startLocked(runId, request, exec)
+        } else startLocked(runId, if (resuming) routing.prepareResume(request) else request, exec)
         runId
     }
 
@@ -226,18 +227,17 @@ class AgentKernel(
         publish(sessionId)
     }
     private fun startLocked(runId: RunId, request: TurnRequest, exec: TurnExecutor) {
-        val prepared = routing.prepareStart(request)
         if (request.context.userInitiated) goalStore.bind(request.sessionId, request.context.continuation())
         active[request.sessionId] = runId
         interrupted.remove(request.sessionId)
         records[runId] = records.getValue(runId).copy(state = RunState.RUNNING, startedAt = now())
         store.saveRun(records.getValue(runId))
-        liveRuns.start(request.sessionId, runId, prepared.replyId)
+        liveRuns.start(request.sessionId, runId, request.replyId)
         publish(request.sessionId)
         val progress = runProgress(runId, request.sessionId)
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                exec.execute(prepared, progress)
+                exec.execute(request, progress)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

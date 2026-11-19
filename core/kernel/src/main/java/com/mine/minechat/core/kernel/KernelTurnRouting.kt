@@ -13,10 +13,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
 
-// 内核单队列路由（DSH kick 语义的 MineChat 落地）：busy 会话的 Send 不进内核队列、改入会话 inbox；
-// 收口时驱动器同锁续跑按 FIFO 消费——全会话单队列，根除「收口 → 宿主重发 → 被并发提交抢号」的
-// 双队列交接竞态（2026-11-13 插话被子代理回报插队案）。三法都必须在 AgentKernel 的 lock 内调用
-// （状态迁移与 startLocked 同临界区，号从未释放）。
+// 忙会话的待发输入进入会话收件箱。队首选择、运行登记与启动共用内核锁。
 internal class KernelTurnRouting(
     private val records: ConcurrentHashMap<RunId, RunRecord>,
     private val done: ConcurrentHashMap<RunId, CompletableDeferred<Unit>>,
@@ -29,11 +26,9 @@ internal class KernelTurnRouting(
     private val publish: (String) -> Unit,
 ) {
 
-    // 会话 busy 判据（Send 路由的唯一开关）：在飞 ∥ 内核队列还有货。
-    fun prepareStart(request: TurnRequest): TurnRequest = if (request is TurnRequest.Send) {
-        request.copy(
-            receipts = if (request.context.userInitiated) inboxFor(request.sessionId).claimReceipts(all = true) else request.receipts,
-        )
+    // Stop 或进程恢复后的显式发信保留恢复交接；普通排队发送各自开轮。
+    fun prepareResume(request: TurnRequest): TurnRequest = if (request is TurnRequest.Send && request.context.userInitiated) {
+        request.copy(receipts = inboxFor(request.sessionId).claimReceipts(all = true))
     } else request
 
     fun busy(sessionId: String): Boolean =
@@ -103,7 +98,7 @@ internal class KernelTurnRouting(
         return runId
     }
 
-    // 驱动续跑取件（finish 内调用）：inbox 有待发 ⇒ 取一条（立即档优先）造 Send；空 ⇒ null 交回内核队列轮询。
+    // 收口时分别交付回执批次和单条普通待发；空队列交回内核轮询。
     // 返回的 (runId, request) 由 AgentKernel.startLocked 同锁开跑——上一位收口的瞬间号就易主，无裸奔窗。
     fun takeInboxNext(sessionId: String): Pair<RunId, TurnRequest.Send>? {
         val inbox = inboxFor(sessionId)
@@ -124,7 +119,7 @@ internal class KernelTurnRouting(
             sessionId = sessionId,
             input = item.parts ?: rebuildParts(item),
             source = item.source,
-            // 确定性用户行 id（q_ + inbox id）：崩溃后重投走 upsert 幂等，与插话落地（landSteer）同一把刀
+            // 排队和上提使用相同的稳定行 ID，供恢复投递复用。
             inboxUserId = inboxRowId(item.id),
             automationTaskId = item.automationTaskId,
             useFrozenAutomationConfig = item.useFrozenAutomationConfig,

@@ -1,6 +1,7 @@
 package com.mine.minechat.core.agent
 
 import com.mine.minechat.core.model.PromptMessage
+import com.mine.minechat.core.model.RunContext
 import com.mine.minechat.core.model.ToolCall
 
 // AgentLoop 单测端口夹具（自 AgentLoopTest 拆出守 300 硬门，同 RecordingRecorder 先例）：
@@ -17,6 +18,7 @@ internal class FakePorts(
     private val steerThrows: Boolean = false,
     // 逐请求组装（REQ 级重拼）：null = 恒等回 input；非 null = 按 step 现造前缀（模拟现读库）
     private val onAssemble: ((Int) -> List<PromptMessage>)? = null,
+    private val receiptContext: RunContext? = null,
 ) : AgentPorts<List<PromptMessage>> {
 
     val requestedMessages = mutableListOf<List<PromptMessage>>()
@@ -29,14 +31,16 @@ internal class FakePorts(
     // 领到的插话（轮内注入时）。
     var claimedSteers: List<PendingInput>? = null
 
+    override fun receiptContext(steer: PendingInput?): RunContext? = receiptContext?.let { steer?.context ?: it }
+
     override suspend fun assemble(step: Int, input: List<PromptMessage>): List<PromptMessage> {
         assembledSteps += step
         return onAssemble?.invoke(step) ?: input
     }
 
-    override suspend fun onSteerClaimed(steers: List<PendingInput>): Boolean {
+    override suspend fun onStepInputs(inputs: List<PendingInput>): Boolean {
         if (steerThrows) error("注入失败：宿主落库异常")
-        claimedSteers = steers
+        claimedSteers = inputs
         return steerInjection
     }
 

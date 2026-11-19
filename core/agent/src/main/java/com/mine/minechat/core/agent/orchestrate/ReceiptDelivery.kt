@@ -30,9 +30,7 @@ internal suspend fun persistReceiptDelivery(
     val sessionId = request.sessionId
     val timeline = messages.getTimeline(sessionId).messages
     val existing = timeline.mapTo(HashSet()) { it.id }
-    val receipts = request.receipts.associateBy {
-        "receipt_" + UUID.nameUUIDFromBytes("$sessionId:${it.id}".toByteArray())
-    }
+    val receipts = request.receipts.associateBy { receiptRowId(sessionId, it.id) }
     val userId = request.persistedUserId ?: (request.inboxUserId ?: nextId()).takeIf { request.input.isNotEmpty() }
     var parent = timeline.lastOrNull()?.id
     if (userId != null && userId !in existing) {
@@ -52,5 +50,8 @@ internal suspend fun persistReceiptDelivery(
         rows, receipts.values.map { it.message })
 }
 
-private fun PendingInput.deliveryParts(): List<ChatMessagePart> =
+internal fun receiptRowId(sessionId: String, itemId: String): String =
+    "receipt_" + UUID.nameUUIDFromBytes("$sessionId:$itemId".toByteArray())
+
+internal fun PendingInput.deliveryParts(): List<ChatMessagePart> =
     parts ?: (message.texts.map { ChatMessagePart.Text(it) } + message.images.map { ChatMessagePart.Image(it.url) })

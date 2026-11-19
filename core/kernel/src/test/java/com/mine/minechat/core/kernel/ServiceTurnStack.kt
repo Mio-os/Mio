@@ -1,5 +1,6 @@
 package com.mine.minechat.core.kernel
 
+import com.mine.minechat.core.agent.AgentInbox
 import com.mine.minechat.core.agent.orchestrate.ChatGenerationRunner
 import com.mine.minechat.core.agent.orchestrate.FlowTurnPort
 import com.mine.minechat.core.agent.orchestrate.SendTurnPipeline
@@ -59,9 +60,11 @@ internal class StubTool(
 internal class CountingDispatcher(private val result: String) : ToolDispatcher {
     var calls = 0
     var lastIdentity: TurnIdentity? = null
+    var onDispatch: (Int) -> Unit = {}
     override suspend fun dispatch(name: String, arguments: JsonObject, identity: TurnIdentity, callId: String?): com.mine.minechat.core.model.ToolResultContent {
         calls++
         lastIdentity = identity
+        onDispatch(calls)
         return com.mine.minechat.core.model.ToolResultContent(result)
     }
 }
@@ -72,6 +75,7 @@ internal class FakePresenter : TurnPresenter {
     val registers = mutableListOf<Triple<String, String, String>>()
     val persistReplies = mutableListOf<Persisted>()
     val persistRegenerates = mutableListOf<Persisted>()
+    var onRegenerate: suspend (Persisted) -> Unit = {}
     val removes = mutableListOf<String>()
     override fun register(replyId: String, sessionId: String, assistantId: String) {
         registers += Triple(replyId, sessionId, assistantId)
@@ -80,7 +84,9 @@ internal class FakePresenter : TurnPresenter {
         persistReplies += Persisted(replyId, sessionId, parentId, parts)
     }
     override suspend fun persistRegenerate(replyId: String, sessionId: String, existingId: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, startedAt: Long, finishedAt: Long) {
-        persistRegenerates += Persisted(replyId, sessionId, existingId, parts)
+        val persisted = Persisted(replyId, sessionId, existingId, parts)
+        persistRegenerates += persisted
+        onRegenerate(persisted)
     }
     override fun remove(replyId: String) {
         removes += replyId
@@ -123,6 +129,7 @@ internal fun buildTurnStack(
         rows["p1"] = com.mine.minechat.core.model.Provider(id = "p1", name = "p", type = com.mine.minechat.core.model.ProviderType.OpenAI)
     }
     val messages = FakeMessages()
+    val kernel = AgentKernel(scope)
     val stream = ScriptedStream(scripts)
     val settings = FakeSettings()
     val dispatcher = CountingDispatcher("ok")
@@ -149,6 +156,7 @@ internal fun buildTurnStack(
         promptAssembler = assembler,
         compactor = ToolLoopCompactor(ContextCompressor(models, providers, stream), settings),
         recorder = SessionRecorder.Noop,
+        inboxFor = { AgentInbox(kernel.inboxFor(it)) },
     )
     val sendPipeline = SendTurnPipeline(
         sessionRepo = sessions,
@@ -181,7 +189,6 @@ internal fun buildTurnStack(
         settingsRepo = settings,
         recorder = SessionRecorder.Noop,
     )
-    val kernel = AgentKernel(scope)
     // 会话生命周期接线（宿主面）：快照口的时间线来源。
     kernel.getTimelineFn = { sid -> messages.getTimeline(sid).messages }
     kernel.executor = TurnPipelines(

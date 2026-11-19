@@ -13,7 +13,6 @@ import com.mine.minechat.core.domain.tool.resolveRunContext
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.RunMode
-import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
 
@@ -23,7 +22,7 @@ import kotlinx.coroutines.CancellationException
 // 身份即数据：每条路径从 TurnRequest 构造 TurnIdentity 显式下传——重生成/流程节点与主发送同一条身份通道。
 // UI 缝全注入：presenter（表现层端口）/ reload（UI 缓存刷新）/ errorText（失败文案映射）/ onFailure（回音分流）。
 class TurnPipelines(
-    // Send(程序化) 管道：runSend 全管道 + landSteer 段切换共用。
+    // 程序化发送与步边界输入的落库共用同一管道。
     private val sendPipeline: SendTurnPipeline,
     // FLOW 执行口（T9.3 只接口化；实现留宿主侧 FlowTurnService）。
     private val flowPort: FlowTurnPort,
@@ -83,7 +82,7 @@ class TurnPipelines(
             userMessageId = userId,
         )
         val aid = request.assistantId
-        val (session, assistant) = resolution
+        val assistant = resolution.assistant
         val config = resolution.config
         if (request.workspaceBindingId != null && request.workspaceBindingId != config.workspaceBindingId) {
             return listener.onRunSkipped("WORKSPACE_CHANGED", "会话已改绑工作区")
@@ -117,9 +116,8 @@ class TurnPipelines(
             assistantRefresher = {
                 (resolver.resolve(request.sessionId, aid) as? SessionResolution.Resolved)?.assistant
             },
-            // 步边界插话轮内注入（regenerate 路径刻意不接：回退收段语义，宿主轮末投递）
-            landSteer = { steers ->
-                sendPipeline.landSteer(request.sessionId, assistant.id.orEmpty(), steers)
+            landInputs = { inputs ->
+                sendPipeline.landInputs(request.sessionId, assistant.id.orEmpty(), inputs)
             },
         )
         onPreparedSendFinished(request.sessionId)
@@ -141,7 +139,6 @@ class TurnPipelines(
             } else listener.onRunSkipped("SESSION_MISSING", "会话已不存在")
             return
         }
-        val session = resolution.session
         val assistant = resolution.assistant
         val timeline = messageRepo.getTimeline(request.sessionId).messages
         val targetIndex = timeline.indexOfFirst { it.id == request.targetMessageId }
@@ -167,32 +164,28 @@ class TurnPipelines(
             rootSessionId = request.sessionId,
             userMessageId = if (fromUser) target.id else target.parentId,
         )
-        runner().generate(
+        runner().generateWithPresenter(
             identity = identity,
+            presenter = presenter,
+            replyId = request.replyId,
+            sessionId = request.sessionId,
+            userId = identity.userMessageId,
+            regenerateTargetId = if (fromUser) null else target.id,
+            allowSteer = false,
             assistant = assistant,
-            // 会话 config 快照：生成零引用；null = 哨兵，effectiveConfig 内回退一次
             sessionConfig = resolution.config,
-            sessionModelId = resolution.config.chatModelId,
+            modelId = resolution.config.chatModelId,
             history = request.promptHistory,
             userInput = if (fromUser) target.parts else emptyList(),
-            // 轮相位事实经 listener 报内核
-            onFirstToken = { },
-            onRoundAwaiting = { },
-            persist = { p, modelId, usage, lastUsage, stats, startedAt, finishedAt ->
-                if (fromUser) {
-                    presenter.persistReply(request.replyId, request.sessionId, target.id, p, modelId, usage, lastUsage, stats, startedAt, finishedAt)
-                } else {
-                    presenter.persistRegenerate(request.replyId, request.sessionId, target.id, p, modelId, usage, lastUsage, stats, startedAt, finishedAt)
-                }
-            },
-            // 流式渲染走投影层（kernel.events → 表现层投影）
-            onDelta = { },
             listener = listener,
             // 重生成轮同样每步现读会话行
             sessionRefresher = { sessionRepo.getById(request.sessionId) },
             // 重生成轮同样每步现读助手行（角色卡改动下一个请求即生效）
             assistantRefresher = {
                 (resolver.resolve(request.sessionId, request.assistantId) as? SessionResolution.Resolved)?.assistant
+            },
+            landInputs = { inputs ->
+                sendPipeline.landInputs(request.sessionId, assistant.id.orEmpty(), inputs)
             },
         )
     }

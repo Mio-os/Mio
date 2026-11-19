@@ -19,6 +19,9 @@ enum class ClaimTarget { STEP, TURN }
 
 data class InboxDelivery(val input: PendingInput, val receipts: List<PendingInput> = emptyList())
 
+// 混合输入写到一半失败时，已落库的上提消息从队列确认，回执批次留给内核恢复。
+internal class PartialStepInputWrite(val persistedSteers: List<PendingInput>, val original: Exception) : Exception(original)
+
 // 待送达的一条输入：住在两个档位之一。
 data class PendingInput(
     val id: String,
@@ -49,11 +52,14 @@ fun pendingInputMessage(parts: List<ChatMessagePart>): PromptMessage {
     )
 }
 
-// 待发输入的落库行 id 前缀：同一条输入无论经插话落地（landSteer）还是驱动器送达（runSend）
+// 待发用户输入的落库行 id 前缀：同一条输入无论经插话落地还是驱动器送达
 // 都派生同一个确定性 id——崩溃后重投走 upsert 幂等，不产生重复行（两段式领取的配套件）。
 const val INBOX_ROW_ID_PREFIX = "q_"
 
 fun inboxRowId(itemId: String): String = INBOX_ROW_ID_PREFIX + itemId
+
+internal fun PendingInput.steerContext(current: com.mine.minechat.core.domain.tool.TurnIdentity) =
+    context.copy(authority = context.authority?.copy(ownerSessionId = current.context.authority?.ownerSessionId ?: current.sessionId))
 
 // 待发输入的预览文本（输入区排队栏与内核路由共用；纯图/纯附件给占位词）。
 fun pendingInputPreview(parts: List<ChatMessagePart>): String {

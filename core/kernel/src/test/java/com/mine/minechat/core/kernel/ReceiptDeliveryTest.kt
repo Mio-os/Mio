@@ -147,25 +147,31 @@ class ReceiptDeliveryTest {
     }
 
     @Test
-    fun `普通用户待发仍按顺序 两份回执跟随最先送达的用户输入`() = runTest {
-        val requests = mutableListOf<TurnRequest.Send>()
-        val parent = CompletableDeferred<Unit>()
-        val kernel = AgentKernel(backgroundScope).apply {
-            executor = TurnExecutor { request, listener ->
-                requests += request as TurnRequest.Send
-                if (requests.size == 1) parent.await()
-                listener.onReceiptsPersisted()
-            }
+    fun `父轮以文本收口 已到回执独立合批 两条相同待发各占一轮`() = runTest {
+        val stack = buildTurnStack(backgroundScope, List(4) { answer() })
+        val kernel = stack.kernel
+        val started = mutableListOf<TurnRequest.Send>()
+        val runOrder = mutableListOf<RunId>()
+        val executor = checkNotNull(kernel.executor)
+        kernel.executor = TurnExecutor { request, listener ->
+            started += request as TurnRequest.Send
+            runOrder += checkNotNull(kernel.observe("s1").value.activeRunId)
+            executor.execute(request, listener)
         }
         kernel.submitUser(send("起跑"))
-        kernel.submitUser(send("先问"))
+        val first = kernel.submitUser(send("你好"))
+        kernel.post(3)
+        val second = kernel.submitUser(send("你好"))
         kernel.post(1)
-        kernel.submitUser(send("后问"))
         kernel.post(2)
-        parent.complete(Unit)
         runCurrent()
-        assertEquals(listOf("起跑", "先问", "后问"), requests.map { (it.input.single() as ChatMessagePart.Text).content })
-        assertEquals(listOf(emptyList(), listOf("结果 1", "结果 2"), emptyList()), requests.map { it.receiptTexts() })
+        assertEquals(listOf(RunSource.USER, RunSource.SUBAGENT, RunSource.USER, RunSource.USER), started.map { it.source })
+        assertEquals(listOf("结果 3", "结果 1", "结果 2"), started[1].receiptTexts())
+        assertTrue(started[1].input.isEmpty())
+        assertTrue(started.filter { it.source == RunSource.USER }.all { it.receipts.isEmpty() })
+        assertEquals(listOf(0, 0, 1, 2), stack.stream.requests.map { request -> request.messages.flatMap { it.texts }.count { it == "你好" } })
+        assertEquals(listOf(first, second), runOrder.drop(2))
+        assertEquals(listOf("结果 3", "结果 1", "结果 2"), stack.stream.requests[1].messages.flatMap { it.texts }.filter { it.startsWith("结果 ") })
     }
 
     @Test

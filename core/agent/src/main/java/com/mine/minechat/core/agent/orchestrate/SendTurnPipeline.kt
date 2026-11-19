@@ -3,6 +3,8 @@ package com.mine.minechat.core.agent.orchestrate
 import com.mine.minechat.core.domain.session.AgentConfigResolver
 import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.agent.PendingInput
+import com.mine.minechat.core.agent.PendingKind
+import com.mine.minechat.core.agent.PartialStepInputWrite
 import com.mine.minechat.core.agent.TurnRequest
 import com.mine.minechat.core.agent.inboxRowId
 import com.mine.minechat.core.agent.runtime.GenerationScope
@@ -150,8 +152,7 @@ class SendTurnPipeline(
                 assistantRefresher = {
                     (resolver.resolve(sessionId) as? SessionResolution.Resolved)?.assistant
                 },
-                // 步边界插话轮内注入：程序化轮（定时/子代理/goal）与 UI 轮同一循环同语义
-                landSteer = { steers -> landSteer(sessionId, assistant.id.orEmpty(), steers) },
+                landInputs = { inputs -> landInputs(sessionId, assistant.id.orEmpty(), inputs) },
             )
         } catch (e: CancellationException) {
             throw e
@@ -168,35 +169,32 @@ class SendTurnPipeline(
         onGoalCheck?.invoke(sessionId)
     }
 
-    // 步边界插话段切换落地器（T9.3 自 feature:chat SteerInjection.landSteerSegment 随迁；UI 主路径共用）：
-    // 逐条 appendUser（原始 parts 保真，首条挂链尾、后续串链）→ reload 上屏 → 登记新段在飞态 → 返回新段锚
-    // （新段助手行 id + 末条插话行 id）。消息树形状与旧「断轮重发」一致（U1→A1→U2→A2，段 2 同 run 内继续）。
-    // 行 id = 确定性（q_ + inbox id）：崩溃后重投走 upsert 幂等不重复；首条父锚排除本批 id——
-    // 重投时链尾可能已含上次半途落库的本批行，不自挂。
-    suspend fun landSteer(sessionId: String, assistantId: String, steers: List<PendingInput>): Pair<String, String> {
-        var parentId: String? = null
-        var lastUserId = ""
-        val batchIds = steers.map { inboxRowId(it.id) }.toSet()
-        for (steer in steers) {
-            val id = inboxRowId(steer.id)
-            val parts = steer.parts ?: rebuildParts(steer)
-            // 首条挂链尾（段 1 已由 finishSegment 落库；空段时为原链尾），后续条目依次串链；
-            // 排除本批行自身（重投场景链尾即本批上次半途落库的行）
-            val parent = parentId ?: messageRepo.getTimeline(sessionId).messages.lastOrNull { it.id !in batchIds }?.id
-            messageRepo.appendUser(sessionId, id, parts, parent)
-            parentId = id
-            lastUserId = id
+    // 前段已落库。插话和回执各自保留来源、稳定行 ID，同一批输入沿选中链依次落地。
+    suspend fun landInputs(sessionId: String, assistantId: String, inputs: List<PendingInput>): Pair<String, String> {
+        val timeline = messageRepo.getTimeline(sessionId).messages
+        val existing = timeline.mapTo(HashSet()) { it.id }
+        var parent = timeline.lastOrNull()?.id
+        var written = 0
+        try {
+            for (input in inputs) {
+                val id = if (input.kind == PendingKind.RECEIPT) receiptRowId(sessionId, input.id) else inboxRowId(input.id)
+                if (id !in existing) {
+                    messageRepo.appendUser(sessionId, id, input.deliveryParts(), parent, input.source.name.lowercase())
+                    parent = id
+                }
+                written++
+            }
+            reload(sessionId)
+            val newReplyId = nextId()
+            presenter.register(newReplyId, sessionId, assistantId)
+            return newReplyId to checkNotNull(parent)
+        } catch (failure: Exception) {
+            if (written > 0 && inputs.first().kind == PendingKind.STEER && inputs.last().kind == PendingKind.RECEIPT) {
+                throw PartialStepInputWrite(inputs.take(written).takeWhile { it.kind == PendingKind.STEER }, failure)
+            }
+            throw failure
         }
-        reload(sessionId)
-        val newReplyId = nextId()
-        presenter.register(newReplyId, sessionId, assistantId)
-        return newReplyId to lastUserId
     }
-
-    // 兜底重建：原始 parts 缺失时由 PromptMessage 还原（Text+Image；Document 已在入队时拍平，无法还原）。
-    private fun rebuildParts(steer: PendingInput): List<ChatMessagePart> =
-        steer.message.texts.map { ChatMessagePart.Text(it) } +
-            steer.message.images.map { ChatMessagePart.Image(it.url) }
 
     private companion object {
         const val TAG = "MineChat"

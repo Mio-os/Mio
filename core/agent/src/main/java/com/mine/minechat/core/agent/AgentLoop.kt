@@ -5,6 +5,8 @@ import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.session.TurnEndReason
 import com.mine.minechat.core.session.SessionRecorder
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -70,48 +72,51 @@ class AgentLoop<I>(
             var prefixFrozen = false
             // 首步前端口不支持注入时推迟领取（步末收口支再处理），防步首重复 claim 死循环
             var deferSteer = false
+            var afterTools = false
             while (true) {
-                var steerInjected = false
-                val checkSteer = !deferSteer
+                val steers = if (deferSteer) emptyList() else inbox.peekSteers()
                 deferSteer = false
-                // 步首领取立即插话（上一步工具已回填完）：注入后本步请求带上——不结束轮次、不经宿主投递。
-                if (checkSteer && inbox.hasSteer()) {
-                    // 两段式领取（persist-then-claim，对齐 ZCode）：peek 不出队 → 端口先落库（landSteer
-                    // 确定性行 id）→ 成功才 confirm 出队。崩溃窗口内条目仍在档，重启重投幂等不丢文本；
-                    // 端口抛异常也无需回滚——从未出队。
-                    val steers = inbox.peekSteers()
-                    if (steers.isNotEmpty()) {
+                // 回执只跟已有的续次请求：完整工具批次，或文本收口时已上提的插话。
+                val receipts = if (step in 1 until maxSteps && (afterTools || steers.isNotEmpty())) {
+                    ports.receiptContext(steers.lastOrNull())?.let(inbox::claimStepReceipts).orEmpty()
+                } else emptyList()
+                val inputs = if (receipts.isEmpty()) steers else steers + receipts
+                if (inputs.isNotEmpty()) {
+                    suspend fun land(): Boolean {
                         ports.finishSegment(AgentRunResult(AgentStatus.COMPLETED, step))
-                        val injected = ports.onSteerClaimed(steers)
-                        if (injected) {
-                            steerInjected = true
-                            inbox.confirmSteers(steers)
-                            listener.onSteerClaimed(steers)
-                            recorder.custom(
-                                info.sessionId,
-                                "steer/claimed",
-                                buildJsonObject {
-                                    put("step", step)
-                                    put("count", steers.size)
-                                },
-                            )
-                            messages = messages + steers.map { it.message }
-                        } else {
-                            // 端口不支持轮内注入：回退收段语义（未 confirm，条目留在档，宿主收口后驱动器续跑送达）
-                            if (step == 0) {
-                                deferSteer = true
-                                continue
-                            }
-                            val done = AgentRunResult(AgentStatus.COMPLETED, step)
-                            recorder.turnEnd(info.sessionId, TurnEndReason.COMPLETED, null)
-                            listener.onCompleted(done)
-                            return done
+                        val accepted = try {
+                            ports.onStepInputs(inputs)
+                        } catch (failure: PartialStepInputWrite) {
+                            inbox.confirmSteers(failure.persistedSteers)
+                            throw failure.original
                         }
+                        if (accepted) inbox.confirmSteers(steers)
+                        if (receipts.isNotEmpty()) inbox.finishStepReceipts(persisted = accepted)
+                        return accepted
                     }
+                    val injected = if (receipts.isEmpty()) land() else withContext(NonCancellable) { land() }
+                    if (!injected) {
+                        if (step == 0) {
+                            deferSteer = true
+                            continue
+                        }
+                        val done = AgentRunResult(AgentStatus.COMPLETED, step)
+                        recorder.turnEnd(info.sessionId, TurnEndReason.COMPLETED, null)
+                        listener.onCompleted(done)
+                        return done
+                    }
+                    if (steers.isNotEmpty()) {
+                        listener.onSteerClaimed(steers)
+                        recorder.custom(info.sessionId, "steer/claimed", buildJsonObject {
+                            put("step", step)
+                            put("count", steers.size)
+                        })
+                    }
+                    messages = messages + inputs.map { it.message }
                 }
                 // ★ 每个 REQ 都按当时的库真值重拼前缀（预设/世界书/正则/角色卡/记忆/技能/模型宏），
                 // 只替换前缀区段、原样接回本 RUN 尾巴——历史与工具配对结构不动（ST 每请求现注入语义）。
-                if ((step > 0 || steerInjected) && !prefixFrozen) {
+                if ((step > 0 || inputs.isNotEmpty()) && !prefixFrozen) {
                     val tail = messages.subList(prefixLen, messages.size).toList()
                     val fresh = ports.assemble(step, input)
                     messages = fresh + tail
@@ -148,6 +153,7 @@ class AgentLoop<I>(
                 if (result.toolCalls.isEmpty() || result.concludesTurn) {
                     // 收口判定：有立即插话 ⇒ 不收口，回填本步 assistant 后回步首领取（DSH turn-stopping 语义）
                     if (inbox.hasSteer()) {
+                        afterTools = false
                         messages = messages + (result.assistant ?: assistantMessage(result))
                         continue
                     }
@@ -184,6 +190,7 @@ class AgentLoop<I>(
                 // 重拼会以原始尾部覆盖压缩产物，且越线 RUN 会每步重复触发摘要调用。
                 if (shrunk != messages) prefixFrozen = true
                 messages = shrunk
+                afterTools = true
             }
         } catch (e: CancellationException) {
             listener.onTurnAborted()
