@@ -153,7 +153,7 @@ fun ChatScreen(
     }
 
     val permissions = ChatPermissions(uiState.sessionId.orEmpty(), enabled = onSessionSelect == null)
-    ChatScreenMounts(uiState, viewModel, bundles.displayConfig, snackbarState) {
+    ChatScreenMounts(uiState, viewModel, bundles.displayConfig, snackbarState, settingsRepository.fontSettings) {
         ChatScreenFrame(
             currentAssistant = bundles.currentAssistant, hazeState = hazeState,
             drawerState = drawerState, pushSidebar = pushSidebar,

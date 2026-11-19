@@ -1,13 +1,14 @@
 package com.mine.minechat.core.designsystem.theme
 
 import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import com.mine.minechat.core.designsystem.R
 import com.mine.minechat.core.model.FontSettings
 
-// 预设字体组：一个组 = 英文槽 + 中文槽合成一个 FontFamily（英文槽优先、中文槽回退）；
-// 加新预设 = PresetFontGroups 里加一行
+// 预设组使用平台字族或内置字体；自定义组按文件的实际字形覆盖选择。
 data class PresetFontGroup(
     val id: String,
     // 组名（字符串资源），UI 侧 stringResource 取文案
@@ -46,4 +47,12 @@ val PresetFontGroups by lazy {
             cjk = null, // 无 CJK 等宽字体，中文回退系统默认
         ),
     )
+}
+
+@Composable
+fun rememberSelectedTextFonts(settings: FontSettings): CustomTextFonts {
+    val preset = PresetFontGroups.firstOrNull { it.id == settings.fontGroupId }
+    if (preset != null) return remember(preset) { CustomTextFonts.preset(preset.family) }
+    val group = settings.customFontGroups.firstOrNull { it.id == settings.fontGroupId } ?: return CustomTextFonts.System
+    return rememberCustomFonts(group.latinPath, group.cjkPath)
 }

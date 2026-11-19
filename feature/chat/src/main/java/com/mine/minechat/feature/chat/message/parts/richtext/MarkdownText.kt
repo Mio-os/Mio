@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -25,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import com.mine.minechat.core.designsystem.theme.CustomTextFonts
 import com.mine.minechat.feature.chat.message.LocalBodyPaging
 import com.mine.minechat.feature.chat.message.LocalReadBodySlice
 import com.mine.minechat.feature.chat.message.ReadSlice
@@ -48,6 +50,7 @@ private const val AllBodyPages = 0
 private const val UncachedBodyPreviewChars = 1024
 internal const val BodyBlocksPerFrame = 4
 internal val LocalHistoryMarkdown = staticCompositionLocalOf { false }
+internal val LocalBodyFonts = compositionLocalOf { CustomTextFonts.System }
 
 @Composable
 fun MarkdownText(
@@ -224,12 +227,15 @@ private fun PlainMarkdownText(
     style: TextStyle = androidx.compose.material3.LocalTextStyle.current,
     overflow: TextOverflow = TextOverflow.Clip,
 ) {
-    val selection = inlineSelectionText(text)
-    if (selection == null) {
+    val fonts = LocalBodyFonts.current
+    val styled = if (fonts === CustomTextFonts.System) null else fonts.rememberText(text)
+    val selection = if (styled == null) inlineSelectionText(text) else inlineSelectionText(styled)
+    val annotated = selection?.text ?: styled
+    if (annotated == null) {
         Text(text, modifier, color = color, style = style, overflow = overflow)
     } else {
-        Text(selection.text, modifier.then(selection.modifier), color = color, style = style, overflow = overflow,
-            onTextLayout = selection.onTextLayout)
+        Text(annotated, modifier.then(selection?.modifier ?: Modifier), color = color,
+            style = style, overflow = overflow, onTextLayout = selection?.onTextLayout ?: {})
     }
 }
 

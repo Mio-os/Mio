@@ -144,8 +144,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── A2uiActionBus.kt · **A2UI 卡片交互总线（M2）**：进程级单例（提问卡 QuestionBus 同款拓扑——避免 onAction 回调穿五层渲染树）；A2uiCardHost 拦截器点击现场投递（tryEmit 满则丢——点击可重试不排队）→ ChatScreen 挂载点消费成程序化一轮；A2uiActionEvent(eventName/context/surfaceId/componentId) + toUserText()（action → `[a2ui-action] {"name":…,"context":…}` 用户消息文本；手写小 JSON 发射器序列化 context Any? 树）
 │   │       │   ├── KernelEventProjection.kt · 只读展示事件到聊天气泡投影的适配。
 │   │       │   ├── AutomationDeliverWiring.kt · 自动化 Deliver 轨投递接线：收 AutomationDeliverBus.requests → `programmatic.submit(source=SCHEDULE)`；prompt 已由编排器框定 `[自动化]` 前缀
-│   │       │   ├── ChatScreen.kt · 聊天页入口，收集交互状态并挂载消息、输入、工具回交与配置。配置回调携带显示会话 ID。
-│   │       │   ├── ChatScreenMounts.kt · 聊天宿主的富内容、流程、朗读、问答与编辑器挂载
+│   │       │   ├── ChatScreen.kt · 聊天页入口，收集交互状态和字体设置，挂载消息、输入、工具回交及会话配置。
+│   │       │   ├── ChatScreenMounts.kt · 聊天宿主订阅已选字体组，并向正文、富内容、流程、朗读、问答和编辑器提供各自的上下文。
 │   │       │   ├── SessionConfigScreen.kt · 按路由归属装配工具、绑定、执行模式和压缩页。
 │   │       │   ├── SubagentChatScreen.kt · 复用 ChatScreen，以子会话 ID 创建作用域选中态和宿主，进场刷新时间线。
 │   │       │   ├── ChatScopedHostFactory.kt · 独立页选中态、草稿和呈现缓存，共用应用运行时。
@@ -314,20 +314,20 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │       ├── SummaryBlock.kt     · 压缩摘要卡（方案 → design/功能/上下文压缩/方案.md）：只读卡片——Settings_ContextCompress 图标 +「上下文摘要」+ ≈N token（estimateTokens 现算）+ 右箭头展开收起（rememberSaveable；二十一拍展开 = rememberReadingToken(active = expanded && userToggled)，流式期不被下一 chunk 拽走；userToggled 防进程重启后把恢复的展开态误当读位），hint 恒显，展开后 TextPart 渲染摘要正文（三开关与气泡同源；外观走表面风格槽 summary）；⚠ 永不接删除等写操作（parent_id CASCADE 连带删整段下游 = 唯一丢用户数据处，见 MessageActions 特判）
 │   │       │   │       ├── ChatPartsDimens.kt    · 内容块共享尺寸
 │   │       │   │       └── richtext/            · 富文本渲染
-│   │       │   │           ├── MarkdownText.kt       · 后台合并流式增量，交接期间持有已显示产物与正文范围。
+│   │       │   │           ├── MarkdownText.kt       · 渲染普通正文，合并流式增量并维持交接期间的可见范围。纯文本路径对整段应用所选字体组。
 │   │       │   │           ├── BodyPaging.kt         · 超长正文按块分页，每页按块数和字符预算推进。
 │   │       │   │           ├── RestoredMarkdownSection.kt · 渲染指定范围的 Markdown 块，保持句段间距。
 │   │       │   │           ├── BodyLoadMoreRow.kt     · 正文点击续页入口，工具长输出支持自动续载。
 │   │       │   │           ├── BodyStreamingLocal.kt · 正文流式状态、等待完成产物的回复及完整正文显示范围。
 │   │       │   │           ├── MessageSurfaceLocal.kt · `LocalMessageSurfaceVisible` + `SurfaceStyle.respectMessageSurface()`：「显示消息气泡」在消息内**全部表面**上的统一作用点（MessageBubble provide config.messageBubble）；门关 = `untinted()`（玻璃转无色玻璃 / 颗粒平涂转完全隐身），组件签名零改动；**独立窗口（盒子弹窗/工具面板）必须重设为 true**，自绘面（不走 surface 收口的富内容卡/文件附件）须单独读门 —— 详见 design/功能/消息气泡显隐/方案.md
-│   │       │   │           ├── MarkdownBlocks.kt     · 块级渲染实现（MarkdownText.kt 配套）：MarkdownTagBlock（单图检测 → style 经 ProvideTextStyle 成子树默认 → TagDispatch）/ 标题（继承样式 + text-align）/ 列表（li 内行内 run 合并，#40：纯空白 run 整段丢弃 + 边缘 trim，见 HtmlWhitespace.runNodes；**间距两档**：松散〔项间空行⇒GFM 包 p〕=12dp、紧凑=4dp，项内子块同档）/ 代码块元素 → **MarkdownCodeBlocks.kt**（2026-10-11 拆出守 300 硬门）/ p 兜底共用 styleTextAlign 对齐 / 未知标签含块级子走容器分派（hasBlockChildren）/ details 折叠卡 / 引用体子块 spacedBy(12dp) / **hr 素线**（呼吸位由 spacedBy 供给）；围栏日志加 DEBUG 闸
+│   │       │   │           ├── MarkdownBlocks.kt     · 按 Markdown 块类型分派标题、列表、引用、代码和段落，列表标记与正文使用相同的字体选择规则。
 │   │       │   │           ├── MarkdownCodeBlocks.kt · Markdown 围栏源码和预览提取。HTML 源码块带全量复制和全屏入口。
 │   │       │   │           ├── MarkdownHtmlContainer.kt · 原生 HTML 块容器（与 MarkdownBlocks.kt 配套）：HtmlContainerTags（div/section 族 9 个）+ HtmlDispatchBlockTags（可独立成块标签全集，混排分派与兜底判定共用）+ hasBlockChildren 纯函数（JVM 可测）+ HtmlBlockContainer（混排内容按行内 run 合并 + 块级子递归分派，style text-align 两路生效；#40：flushInline 纯空白 run 整段丢弃 + 边缘 trim（HtmlWhitespace.runNodes），Paragraph 侧 trimEdges 关闭防双扣；**子块 spacedBy(12dp)**）
 │   │       │   │           ├── MarkdownDetails.kt    · <details>+<summary> 折叠卡：detailsParts 拆解（首 summary = 标题 / open = 默认展开 / 余归折叠体）+ 折叠卡 Composable（箭头旋转 + rememberSaveable + animateContentSize，外观与折叠动画对齐思考卡；**二十一拍**：用户点开才计读位电平〔rememberReadingToken(active = expanded && userToggled)〕，openByDefault 不误计；折叠体可递归嵌套块，**子块 spacedBy(12dp)** #40），外观走表面风格槽 details（同代码块），仅 htmlEnabled 进入、关则剥壳；标题行 DetailsHeaderRow 私件
 │   │       │   │           ├── MarkdownInline.kt     · 行内**分段与分派**（2026-11-01 拆出文本构建守 300 硬门）：DOM inline 节点 → 单条 AnnotatedString（粗斜体/删除线/行内代码/链接/数学占位）；#40 HTML 空白语义：文本节点 = **collapseText(wholeText)**（换行保真：\n=换行永不折空格、2+ \n 封顶 1 空行、纯空格 run 折 1；DOM wholeText 仍逐字=守恒/导出真相）、br=append('\n') 永生；Paragraph 入口带**边缘 trim**（HtmlWhitespace.trimEdges，flush 场景 trimEdges=false 防双扣）；htmlEnabled 白名单行内 HTML 带样式渲染、余剥壳；splitByImages 按顶层 img 切段（升块级 MarkdownImageBlock，appendInline 保 alt 兜底；分段列 4dp）；测量器与文本构建同住 MarkdownParagraphText.kt（屏级共享 LocalLatexMeasurer 优先，Preview 回落自建）
-│   │       │   │           ├── MarkdownParagraphText.kt · 行内文本**构建**（2026-11-01 自 MarkdownInline.kt 拆出，滚动卡顿治理第 4 层）：`InlineParagraphText` = DOM 行内节点 → `buildAnnotatedString`（appendInline：粗斜体/删除线/行内代码/链接/br/公式占位/HTML 白名单 SizedSpan），产物经 `RichInlineCache` 组合外记忆化（`RenderedParagraph` 只读、公式占位表同代）；`BodyBuildProbe` 计数因之=「真实重建次数」；大段（>4096 字）挂 `traceLargeTextMeasure`
+│   │       │   │           ├── MarkdownParagraphText.kt · 构建带链接、强调、代码及公式占位的行内文本，向普通字符应用正文字体并复用段落缓存。
 │   │       │   │           ├── RichNodeIndex.kt       · **段落记忆化键的承重件**（2026-11-01）：单产物内节点身份序号表（`IdentityHashMap<Node,Int>`，按需分配）+ 进程级单调 `generation`；住在 `MarkdownArtifact` 里随 LRU 逐出 ⇒ 同一产物跨重组/跨 item 回收世代不变（缓存可命中）、重解析即新世代（整体失效）；`LocalRichNodeIndex` 由 MarkdownText 逐产物 provide，默认值仅供 Preview/单测
-│   │       │   │           ├── RichInlineCache.kt     · 段落构建结果**组合外** LRU（2026-11-01，第 4 层）：`SynchronizedLruCache<InlineCacheKey, RenderedParagraph>(256)`；键 = 世代 / 序号折叠 / 公式表 / htmlEnabled / TextStyle / 字色 / 3 结构色 / 背景明度 / 测量器（identity）；选组合外而非 remember 的两个理由 = 表格两槽位是两个 Composition、LazyColumn 回收后滚回是新组合——正是症状现场；value 不可变、可跨线程读
+│   │       │   │           ├── RichInlineCache.kt     · 缓存富文本段落及行内占位，缓存键包含字体组、内容标识、排版样式、颜色与公式测量器。
 │   │       │   │           ├── HtmlStyleExtractor.kt · ST `encodeStyleTags` 对等物（**字符串阶段先摘**，解析器不得有机会吞）：闭合 `<style>` 提 CSS 并整段摘除（非贪婪）/ 闭合 `<script>` 连内容剔（DOMPurify 行为）/ **未闭合只摘标签、内容留正文**（守「绝不丢正文」）⇒ ExtractedMarkup(html, css, anomalies)
 │   │       │   │           ├── HtmlDisplaySanitizer.kt · 显示端清洗（ST `DOMPurify.sanitize` KEEP_CONTENT 等价，台账 #33 问题二）：head 子节点前移进 body / style·script 兜底（未闭合区**显式转文本**——DataNode 内容渲染器不迭代）/ 渲染不认的标签剥壳留文本 / **不碰任何空白字符**（#40：DOM=源真相，折叠与 trim 全在渲染层 HtmlWhitespace 完成）/ **文本守恒兜底**（应可见−可视 > 300 且可视不足 1/3 ⇒ fallback，调用方换纯文本文档）；产出 SanitizedDisplay(css / expectedText / visibleText / anomalies / fallback)
 │   │       │   │           ├── HtmlWhitespace.kt     · HTML 空白语义结算（全局 #40，2026-10-16；**DOM 不被改写**，折叠全在渲染层、换副本）：用户裁定「跟 MT 管理器一样」+ 真机修正「换行是内容」；#39 修对的三样保留（br 永生 / markdown 软换行→br 管线不动 / 守恒不吞字），终态语义：**行内换行保真**（collapseText：1 个 \n=1 换行永不折空格〔text() 折 \n = #38 原 bug，真机当日修正〕、2+ \n 封顶 1 空行、纯空格 run 折 1）+ **纯空白节点不渲染** + **边缘 trim 且穿入未知行内元素**（trimEdge 边界向内走：折空 T 跳过、裸 summary 类标签深克隆削其内部首/末 T〔test-mc.md 病灶〕、块级子/br/img/代码族止步）+ **块距全走样式**（根/容器/引用/折叠体 12dp、列表松 12/紧 4、hr 素线）；runNodes = 空白 run 丢弃 + trimEdges；trimEdges（Paragraph 入口默认，flush 场景关闭防双扣）/ collapseText（行内折算，生产表达式）
@@ -539,6 +539,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── SettingsUserHeader.kt · 设置页顶部用户头：裸行，左 52dp EntityIcon（entityAvatarStyle）右名称 titleMedium（显式 onSurface：宿主链无 Surface），整行 clickable 进资料页；数据自取 SettingsRepository.userProfile（DataStore 流，首帧值走 userProfileSnapshot() 同步镜像快照而非默认值）；只有头像挂 UserProfileSharedKeys 整元素配对飞行（桥 = app 壳 SharedTransitionBridge，作用域缺失回退）
 │   │       │   │   ├── PresetThemeButton.kt · 预设主题按钮
 │   │       │   │   ├── PresetFontButton.kt  · 预设字体按钮（选中角标 = 私有 PresetFontCheckBadge）
+│   │       │   │   ├── CustomFontList.kt · 自定义字体组列表，展示 Aa 样本与两个文件槽，提供选择、编辑和删除操作。
+│   │       │   │   ├── FontGroupEditorFields.kt · 字体组表单的正文预览和中英文文件槽控件。
 │   │       │   │   ├── ThemeCreateModeDialog.kt · 新建主题弹窗（一色/两色/三色分段选中 + 确定，与新建提供商弹窗共用 SegmentedChoiceRow）
 │   │       │   │   ├── ThemeCreateWidgets.kt · 创建页种子色圈和选中样式。
 │   │       │   │   ├── ThemeSchemeSettings.kt · 右上角齿轮→「配色方案」弹窗（规范段(一/二色) + 对比度五档 -1~+1，点选即生效不关闭）
@@ -1275,7 +1277,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── session/SessionEvent.kt · 会话事件信封（seq/ts/sessionId/type/payload + SessionEventDraft + SessionEventTypes 常量〔#65 M1 增 node/start·node/end·node/output 三 type——流程节点审计/重放通道〕+ TurnEndReason 三态；信封式 = 跨版本可读，见 design/功能/Agent运行时/方案.md）
 │   │       ├── ColorMode.kt        · 颜色模式枚举（System/Light/Dark）
 │   │       ├── CustomTheme.kt      · 自定义主题，包含生成参数与可编辑的明暗各 48 个 ARGB 色槽。
-│   │       ├── CustomFontGroup.kt · 自定义字体组（id/名称/latinPath 英文槽/cjkPath 中文槽，@Serializable）
+│   │       ├── CustomFontGroup.kt · 可序列化的自定义字体组，保存组 ID、名称以及英文槽和中文槽的文件路径。
 │   │       ├── ThemeSettings.kt    · 主题设置模型（colorMode/themeId/dynamicColor/customThemes）
 │   │       ├── StartupSnapshot.kt  · 冷启动预填快照：模型/助手/会话三指针 + restoreLastSession 开关的 SP 镜像同步读结果，供 ChatSelection 构造期首帧预填；默认全空+开关开，权威源仍 DataStore
 │   │       ├── EffectSettings.kt   · 特效设置模型（avatarSurge 头像涌动/messageAnimation 过渡动画/glassBlur 毛玻璃一闸/sidebarMode 侧边栏模式/chatHeaderStyle 顶栏布局〔简洁默认/普通，2026-10-24 设置·布局·主页面消费〕）
@@ -2653,7 +2655,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── theme/          · 主题（颜色/字体/尺寸/形状）
 │           │   │   ├── Theme.kt            · 主题入口（明暗 / 动态色 / 预设主题合并 / LocalTextColors + LocalContentColor 全局默认装配）
 │           │   │   ├── PresetTheme.kt      · 预设主题枚举
-│           │   │   ├── PresetFont.kt       · 预设字体组（英文槽 + 中文槽合成 FontFamily + JetBrainsMono）
+│           │   │   ├── PresetFont.kt       · 定义预设字族与 JetBrains Mono，根据已选组 ID 解析聊天正文使用的预设或自定义字体。
 │           │   │   ├── CustomFont.kt     · 正文与字体设置预览共用的字体选择规则，按当前字符在英文槽、中文槽和系统之间选取字体。
 │           │   │   ├── FontGlyphCoverage.kt · 读取字体文件的 Unicode 映射并检查实际字形边界，判断该字体能否绘制指定字符。
 │           │   │   ├── CustomThemeScheme.kt · 创建时生成明暗两套，供应用按模式读取已存色盘。
@@ -2865,8 +2867,8 @@ MineChat/  (D:\Mine\MineChat)
 │       │       ├── GradientEndpointsTest.kt · 渐变端点数学 4 例（纯 JVM）：0° 左→右 · 90° 上→下 · 180° 右→左 · 45° 对角中心对称
 │       │       ├── ImageCoverTest.kt · 图片覆盖铺法数学 3 例（纯 JVM）：宽图高度撑满水平居中 · 高图宽度撑满垂直居中 · 等比零偏移
 │       │       └── SurfaceEnginePackTest.kt · 引擎解析契约 2 例（纯 JVM）：specFor 按玻璃闸索引内置包 · 全槽位一致索引（无配置层，Spec 只来自内置包）
-│       ├── src/test/resources/fonts/LatinSlotFixture.ttf · 选字测试用 TrueType 字形样本。
-│       ├── src/test/resources/fonts/CjkSlotFixture.otf · 选字测试用 OpenType 字形样本。
+│       ├── src/test/resources/font-fixtures/LatinSlotFixture.ttf · 选字测试用 TrueType 字形样本。
+│       ├── src/test/resources/font-fixtures/CjkSlotFixture.otf · 选字测试用 OpenType 字形样本。
 │       ├── src/test/java/com/mine/minechat/core/designsystem/component/
 │       │   ├── AppSnackbarStateTest.kt · 提示条存活/固定/展开契约 6 例（纯 JVM）：show 覆盖未固定条 · 固定条不被顶掉且新提示排队、关闭后补显 · 排队只留最新一条 · 展开即固定且收起不回退固定 · 无排队时 dismiss 清空 · 存活策略（绿条计时 / 红条常驻 / 固定条常驻）
 │       │   ├── SvgSilhouetteTest.kt · 剪影判定单测 7 例（JUnit5）：currentColor/无 fill 判剪影 · 写死黑白灰单色仍判剪影（#000 与 black 同色不裂两种）· 写死品牌色（粉/gold/rgb 彩色）不判剪影 · 真彩多色不判 · 黑白双色保守判真彩 · fill-opacity/stroke-width/fill-rule 不误当颜色 · 渐变看 stop-color、none/transparent 跳过

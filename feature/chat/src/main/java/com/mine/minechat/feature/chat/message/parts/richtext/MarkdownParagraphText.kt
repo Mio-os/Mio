@@ -26,6 +26,7 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
+import com.mine.minechat.core.designsystem.theme.CustomTextFonts
 import com.mine.minechat.core.renderengine.latex.LatexInlineMeasurer
 import com.mine.minechat.core.renderengine.latex.LocalLatexMeasurer
 import com.mine.minechat.core.renderengine.latex.rememberLatexInlineMeasurer
@@ -61,6 +62,7 @@ internal fun InlineParagraphText(
     // 组合外记忆化：键 =（产物世代, 节点序号折叠, 公式表, HTML 开关, 样式, 配色, 测量器）。
     // 不用 remember：表格两阶段测量是两套 slotId、LazyColumn 回收滚回是新组合，产物必须提到组合之外。
     val index = LocalRichNodeIndex.current
+    val bodyFonts = LocalBodyFonts.current
     val cacheKey = InlineCacheKey(
         generation = index.generation,
         fold = index.foldOf(nodes),
@@ -73,6 +75,7 @@ internal fun InlineParagraphText(
         markForeground = colorScheme.onSecondaryContainer,
         backgroundLuminance = backgroundLuminance,
         measurer = latexMeasurer,
+        bodyFonts = bodyFonts,
     )
     val rendered = RichInlineCache.get(cacheKey) ?: buildRenderedParagraph(
         nodes = nodes,
@@ -83,6 +86,7 @@ internal fun InlineParagraphText(
         backgroundLuminance = backgroundLuminance,
         latexMeasurer = latexMeasurer,
         contentColor = contentColor,
+        bodyFonts = bodyFonts,
     ).also { RichInlineCache.put(cacheKey, it) }
 
     if (rendered.text.isNotEmpty()) {
@@ -115,6 +119,7 @@ private fun buildRenderedParagraph(
     backgroundLuminance: Float,
     latexMeasurer: LatexInlineMeasurer,
     contentColor: Color,
+    bodyFonts: CustomTextFonts,
 ): RenderedParagraph {
     val buildStart = System.nanoTime()
     // 行内公式占位表与 AnnotatedString 同源同代（构建期同步写入，之后只读）⇒ 一起入缓存，
@@ -131,7 +136,7 @@ private fun buildRenderedParagraph(
         spans = text.spanStyles.size + text.paragraphStyles.size,
         inlineFormulas = inlineContents.size,
     )
-    return RenderedParagraph(text, inlineContents, inlineContents.isNotEmpty())
+    return RenderedParagraph(bodyFonts.applyTo(text), inlineContents, inlineContents.isNotEmpty())
 }
 
 private fun appendInline(

@@ -9,18 +9,22 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.AppSnackbarState
 import com.mine.minechat.core.designsystem.component.AppSnackbarType
+import com.mine.minechat.core.designsystem.theme.rememberSelectedTextFonts
 import com.mine.minechat.core.editor.source.LocalEditorSessions
+import com.mine.minechat.core.model.FontSettings
 import com.mine.minechat.feature.chat.component.LocalFlowRuns
 import com.mine.minechat.feature.chat.component.LocalFlowTranscriptDisplay
 import com.mine.minechat.feature.chat.component.rememberSessionFlowRuns
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
 import com.mine.minechat.feature.chat.message.MessageTextEditorSource
+import com.mine.minechat.feature.chat.message.parts.richtext.LocalBodyFonts
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichContentActivator
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichContentCoordinator
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.LocalRichStreamingMessageId
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentActivationLayer
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentHost
 import com.mine.minechat.feature.chat.voice.LocalTtsPlayback
+import kotlinx.coroutines.flow.Flow
 import org.koin.compose.koinInject
 
 @Composable
@@ -29,6 +33,7 @@ internal fun ChatScreenMounts(
     viewModel: ChatViewModel,
     displayConfig: MessageDisplayConfig,
     snackbarState: AppSnackbarState,
+    fontSettings: Flow<FontSettings>,
     content: @Composable () -> Unit,
 ) {
     // ===== 富内容宿主穿线：协调器 + 激活器两个 Local 盖住整棵会话树（不捅穿五层参数链） =====
@@ -47,7 +52,9 @@ internal fun ChatScreenMounts(
         }
     }
     val flowRuns = rememberSessionFlowRuns(uiState.sessionId)
+    val fonts by fontSettings.collectAsStateWithLifecycle(initialValue = FontSettings())
     CompositionLocalProvider(
+        LocalBodyFonts provides rememberSelectedTextFonts(fonts),
         LocalFlowRuns provides flowRuns,
         LocalFlowTranscriptDisplay provides displayConfig,
         LocalRichContentCoordinator provides richHost.coordinator,

@@ -168,7 +168,7 @@ internal fun MarkdownList(
             val bullet = if (ordered) "${index++}. " else "• "
             Row(modifier = Modifier.padding(vertical = 1.dp)) {
                 Text(
-                    text = bullet,
+                    text = LocalBodyFonts.current.rememberText(bullet),
                     color = MaterialTheme.textColors.link,
                     style = LocalTextStyle.current,
                     modifier = Modifier.padding(end = 6.dp),

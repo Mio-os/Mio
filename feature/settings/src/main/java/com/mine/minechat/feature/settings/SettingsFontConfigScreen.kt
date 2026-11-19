@@ -1,7 +1,5 @@
 package com.mine.minechat.feature.settings
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -14,11 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.minechat.core.designsystem.theme.style.solidStyle
-import com.mine.minechat.core.designsystem.theme.style.surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,28 +22,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.theme.textColors
-import com.mine.minechat.feature.settings.R
-import com.mine.minechat.core.model.CustomFontGroup
-import com.mine.minechat.feature.settings.component.PresetFontButtonGroup
-import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.ConfirmDeleteDialog
-import com.mine.minechat.core.designsystem.component.EmptyStateHint
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.designsystem.theme.resolveCustomFontFamily
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.solidStyle
+import com.mine.minechat.core.designsystem.theme.style.surface
+import com.mine.minechat.core.designsystem.theme.textColors
+import com.mine.minechat.core.model.CustomFontGroup
+import com.mine.minechat.feature.settings.component.CustomFontList
+import com.mine.minechat.feature.settings.component.PresetFontButtonGroup
 import org.koin.androidx.compose.koinViewModel
-import java.io.File
 
-// 自定义字体区块空态提示外边距
-private val SectionHintPadding = 32.dp
+private val sectionSpacing = 8.dp
+private val presetTitleInset = 4.dp
+private val presetCorner = 20.dp
+private val addIconSize = 18.dp
+private val addLabelSpacing = 4.dp
 
 // 字体配置页：预设字体网格 + 自定义字体组列表 + 新建入口
 @Composable
@@ -99,7 +93,7 @@ private fun SettingsFontConfigScreenContent(
         title = stringResource(R.string.settings_sub_font),
         onBack = onBack,
     ) {
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(sectionSpacing))
         FontPresetSection(fontGroupId = uiState.fontGroupId, onFontSelect = onFontSelect)
         CustomFontHeaderRow(onCreateClick = onCreateClick)
         CustomFontList(
@@ -122,10 +116,10 @@ private fun FontPresetSection(
         text = stringResource(R.string.settings_preset_font),
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.textColors.link,
-        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+        modifier = Modifier.padding(start = presetTitleInset, bottom = sectionSpacing),
     )
     // 填充归 surface 收口（surfaceBright 纯色槽）
-    val previewShape = RoundedCornerShape(20.dp)
+    val previewShape = RoundedCornerShape(presetCorner)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -154,117 +148,12 @@ private fun CustomFontHeaderRow(onCreateClick: () -> Unit) {
             color = MaterialTheme.textColors.link,
         )
         FilledTonalButton(onClick = onCreateClick) {
-            Icon(AppIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(4.dp))
+            Icon(AppIcons.Add, contentDescription = null, modifier = Modifier.size(addIconSize))
+            Spacer(Modifier.width(addLabelSpacing))
             Text(stringResource(R.string.settings_add_theme))
         }
     }
 }
-
-// 自定义字体列表：空则灰提示，否则每组一张 CardGroup 行
-@Composable
-private fun CustomFontList(
-    customFontGroups: List<CustomFontGroup>,
-    selectedFontGroupId: String,
-    onFontSelect: (String) -> Unit,
-    onEditClick: (String) -> Unit,
-    onDeleteRequest: (CustomFontGroup) -> Unit,
-) {
-    if (customFontGroups.isEmpty()) {
-        // 页内区块 in-flow 空态提示：公共 EmptyStateHint + 外边距
-        EmptyStateHint(
-            text = stringResource(R.string.settings_no_custom_fonts),
-            modifier = Modifier.padding(SectionHintPadding),
-        )
-        return
-    }
-    customFontGroups.forEach { group ->
-        CardGroup {
-            item(
-                onClick = { onFontSelect(group.id) },
-                leadingContent = {
-                    CustomFontSwatch(
-                        group = group,
-                        selected = selectedFontGroupId == group.id,
-                    )
-                },
-                headlineContent = {
-                    Text(
-                        text = group.name.ifEmpty { stringResource(R.string.settings_unnamed_font) },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                supportingContent = {
-                    Text(
-                        text = groupSlotSummary(group),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                trailingContent = {
-                    Row {
-                        IconButton(onClick = { onEditClick(group.id) }) {
-                            Icon(AppIcons.Settings_Edit, contentDescription = null)
-                        }
-                        IconButton(onClick = { onDeleteRequest(group) }) {
-                            Icon(
-                                AppIcons.Settings_Delete,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    }
-                },
-            )
-        }
-    }
-}
-
-// 自定义字体组的前置色块：渲染「Aa」合成字体预览，选中加描边
-@Composable
-private fun CustomFontSwatch(
-    group: CustomFontGroup,
-    selected: Boolean,
-) {
-    val fontFamily = remember(group.latinPath, group.cjkPath) {
-        resolveCustomFontFamily(group.latinPath, group.cjkPath)
-    }
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(CustomFontSwatchSize)
-            .clip(RoundedCornerShape(12.dp))
-            .background(
-                if (selected) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceContainerHighest,
-            )
-            .border(
-                width = 2.dp,
-                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                shape = RoundedCornerShape(12.dp),
-            ),
-    ) {
-        Text(
-            text = "Aa",
-            fontFamily = fontFamily,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.textColors.primary,
-        )
-    }
-}
-
-// 自定义字体组的槽位摘要：英文 / 中文各显示文件名
-private fun groupSlotSummary(group: CustomFontGroup): String {
-    val parts = buildList {
-        if (group.latinPath.isNotBlank()) add(File(group.latinPath).name)
-        if (group.cjkPath.isNotBlank()) add(File(group.cjkPath).name)
-    }
-    return if (parts.isEmpty()) "" else parts.joinToString(" · ")
-}
-
-// 自定义字体列表项前置色块尺寸
-private val CustomFontSwatchSize = 48.dp
 
 @Preview(showBackground = true)
 @Composable

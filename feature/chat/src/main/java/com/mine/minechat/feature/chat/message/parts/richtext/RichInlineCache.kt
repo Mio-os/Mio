@@ -4,6 +4,7 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
+import com.mine.minechat.core.designsystem.theme.CustomTextFonts
 import com.mine.minechat.core.model.cache.SynchronizedLruCache
 import com.mine.minechat.core.renderengine.latex.LatexInlineMeasurer
 
@@ -28,6 +29,7 @@ internal class InlineCacheKey(
     val markForeground: Color,
     val backgroundLuminance: Float,
     val measurer: LatexInlineMeasurer,
+    val bodyFonts: CustomTextFonts,
 ) {
 
     override fun equals(other: Any?): Boolean {
@@ -43,6 +45,7 @@ internal class InlineCacheKey(
             markForeground == other.markForeground &&
             backgroundLuminance == other.backgroundLuminance &&
             measurer === other.measurer &&
+            bodyFonts === other.bodyFonts &&
             formulas == other.formulas
     }
 
@@ -58,6 +61,7 @@ internal class InlineCacheKey(
         h = 31 * h + markForeground.hashCode()
         h = 31 * h + backgroundLuminance.hashCode()
         h = 31 * h + System.identityHashCode(measurer)
+        h = 31 * h + System.identityHashCode(bodyFonts)
         return h
     }
 }
