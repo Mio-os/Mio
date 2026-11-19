@@ -28,7 +28,12 @@ fun McpServerToolsContent(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = Dimens.pageSideInset, vertical = Dimens.spacingL),
+            .padding(
+                start = Dimens.pageSideInset,
+                end = Dimens.pageSideInset,
+                top = Dimens.spacingL,
+                bottom = Dimens.segmentTabClearance,
+            ),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
     ) {
         val hint = when {

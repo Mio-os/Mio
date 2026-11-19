@@ -45,6 +45,14 @@
 - 在 `design/testcases/chat-ime/` 用项目的聊天输入栏、侧栏组件和 Android 16 系统策略重放同一 Activity 停止、恢复。保留编辑焦点时，立即返回和等待 107 秒的结果一致，只有带前向导航标记才请求自动弹出键盘。开屉后清焦点的对照返回隐藏。
 - 三个专项 Compose 测试通过。复现说明记录同机约 107 秒的 IME 事件及其取证边界，FILETREE 登记重跑入口。本次只新增诊断材料。
 
+## 2026-11-20 · 全仓排查并补齐 `SettingsTabsPage` 滚动页签底部避让（`segmentTabClearance`）
+- **修复提供商详情「配置」页签底部被分段栏遮挡**（`ProviderConfigContent.kt`）：滚动容器底边距由 `Dimens.spacingL`（`16dp`）改为 `Dimens.segmentTabClearance`（`108dp`），对齐「模型」与提供商列表等页签。
+- **全仓 19 处 `SettingsTabsPage` 排查同类型遗漏并一并修复**：
+  - `feature/tools/.../McpServerConfigContent.kt`（MCP 服务器详情「配置」页签）补齐 `bottom = Dimens.segmentTabClearance`；
+  - `feature/tools/.../McpServerToolsContent.kt`（MCP 服务器详情「工具」页签）补齐 `bottom = Dimens.segmentTabClearance`；
+  - 其余 16 处页签页面均已核实具备正确底部避让。
+- **验证**：`:feature:provider:compileDebugKotlin`、`:feature:provider:testDebugUnitTest`、`:feature:tools:compileDebugKotlin`、`:feature:tools:testDebugUnitTest`、`lineGate`、`popoverGate`、`agentBoundaryGate` 全绿（105 tasks，未出包）。
+
 ## 2026-11-20 · 修复创作库切换「图片 / 视频」时「最近作品」间距跳动 12dp
 - [CreationLibraryScreen.kt](file:///d:/Mine/MineChat/feature/creation/src/main/java/com/mine/minechat/feature/creation/CreationLibraryScreen.kt) & [ComfyImageTaskList.kt](file:///d:/Mine/MineChat/feature/creation/src/main/java/com/mine/minechat/feature/creation/ComfyImageTaskList.kt)：将图片进行中任务由无条件占位的 `item { imageTasks() }` 改为与视频完全对称的 `items(activeImages)`（拆为单卡 `ComfyImageTaskCard`），无活跃任务时占 0 槽位，消除图片/视频切换时多出的一份 `verticalItemSpacing (12dp)` 跳动。
 - **验证**：`:feature:creation:compileDebugKotlin`、`:feature:creation:testDebugUnitTest`、`lineGate`、`popoverGate`、`agentBoundaryGate` 全绿（89 tasks，未出包）。
