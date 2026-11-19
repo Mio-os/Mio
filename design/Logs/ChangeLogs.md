@@ -1,3 +1,7 @@
+## 2026-11-19 · Home 主页用量看板移回顶部
+- `feature/home/.../HomeDashboard.kt`：移除将 `HomeStatsPanel` 垂直居中的 `Box(weight(1f), Alignment.Center)`，改在顶部标题 `MineChat` 下方直接上置排布并补齐纵向滚动，同步更新 `FILETREE.md`。
+- `:feature:home:compileDebugKotlin`、`:app:compileDebugKotlin`、`lineGate` 与 `agentBoundaryGate` 全绿（未出包）。
+
 ## 2026-11-19 · 创作库背景色槽修正与图片/视频双模式界面统一
 - **彻底解决创作库背景与卡片颜色冲突**（`feature/creation/`）：
   - `SketchComposer.kt`、`RecentCreationItem.kt`、`CreationLibraryScreen.kt`：移除之前在 `surfaceContainerLow` 页面底色上使用 `surfaceContainerLowest`（暗色模式下黑成凹陷黑坑）+ `BorderStroke` + `primaryContainer` 色块及带边框 `EmptyWorksCard` 的错配配色，全面对齐设置页标准卡片色槽 `SchemeColorSlot.SurfaceBright`（来源胶囊统一用 `SurfaceContainerHigh`，空态直接使用无边框 `EmptyStateHint`）。

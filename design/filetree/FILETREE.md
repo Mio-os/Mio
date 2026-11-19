@@ -1125,7 +1125,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── HomeScreen.kt   · 内容区切换页签，共用悬浮底栏；app 注入桌宠、创作库及设置。非主页按返回先回主页。
 │           │   ├── HomeDimens.kt    · 悬浮底栏高 60dp 与底边距 14dp，合计 74dp；页签用此值计算末端内衬。
 │           │   ├── component/       · 主页私有子组件（§1 两次法则：暂无第二消费方，不上提 designsystem）
-│           │   │   ├── HomeDashboard.kt · 主页页签内容：顶部品牌标题 MineChat 与视觉居中放置的 HomeStatsPanel。
+│           │   │   ├── HomeDashboard.kt · 主页页签内容：顶部品牌标题 MineChat 与紧接上方的 HomeStatsPanel 用量看板。
 │           │   │   ├── HomeStatsPanel.kt · 主页居中用量看板：居中 Token 渐变主卡与双栏分割消息卡。
 │           │   │   └── HomeBottomBar.kt · 圆角悬浮全条底栏，含四页签与中央纯图标回聊天主色圆钮（按压缩放反馈）。
 │           │   ├── navigation/HomeRoute.kt · HomeRoute（data object，主页路由；进出场 = nav3 一等路由页 SinglePane，⚠ 不可再当覆盖层渲染——同路由双用即「Key HomeRoute was used multiple times」崩溃；缩放/淡入由 app 壳 HomeZoomPane 按本页在场度演：自胶囊锚点 0.72 长出 + 快速淡入、离场镜像回放，锚点由 chat 胶囊经 LocalHomeZoomAnchor 上报）
