@@ -107,6 +107,29 @@ class KernelDriverTest {
     }
 
     @Test
+    fun `已有发送预约时 新输入和重生成均等首条发送启动`() = runTest {
+        val exec = GatedExecutor()
+        val kernel = kernel(backgroundScope, exec)
+        val first = send("s1", "第一条").copy(replyId = "sending")
+        assertTrue(kernel.reserveUserSend("s1", "sending"))
+        val regenerate = kernel.submit(TurnRequest.Regenerate("s1", "old-reply"))
+        assertTrue(kernel.enqueueUserInput("s1", send("s1", "第二条").input))
+        kernel.submit(first)
+        runCurrent()
+        assertEquals(listOf("第一条"), exec.texts)
+
+        finishRound(exec)
+        runCurrent()
+        assertEquals(listOf("第一条", "第二条"), exec.texts)
+        finishRound(exec)
+        runCurrent()
+        assertEquals(RunState.RUNNING, kernel.getRun(regenerate)?.state)
+        finishRound(exec)
+        runCurrent()
+        assertEquals(SessionState.IDLE, kernel.observe("s1").value.state)
+    }
+
+    @Test
     fun `驱动续跑取件：立即档优先于排队档`() = runTest {
         val exec = GatedExecutor()
         val kernel = kernel(backgroundScope, exec)

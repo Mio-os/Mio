@@ -1,6 +1,7 @@
 package com.mine.minechat.core.kernel
 import java.util.ArrayDeque
 import java.util.concurrent.ConcurrentHashMap
+import com.mine.minechat.core.agent.SessionInbox
 import com.mine.minechat.core.agent.TurnExecutor
 import com.mine.minechat.core.agent.TurnRequest
 import com.mine.minechat.core.domain.tool.AgentEvent
@@ -32,7 +33,7 @@ class AgentKernel(
     private val done = ConcurrentHashMap<RunId, CompletableDeferred<Unit>>()
     private val liveRuns = KernelLiveRegistry()
     private val routing = KernelTurnRouting(records, done, active, queues, ::inboxFor, store, ::now, ::publish)
-    private val inboxes = ConcurrentHashMap<String, com.mine.minechat.core.agent.SessionInbox>()
+    private val inboxes = ConcurrentHashMap<String, SessionInbox>()
     private val interrupted = ConcurrentHashMap<String, RunId>()
     private val goalStore = KernelGoalStore(store, scope, nowMs)
     private var recovered = false
@@ -40,12 +41,8 @@ class AgentKernel(
     val events = signals.events
     val wireEvents = signals.wireEvents
 
-    override fun inboxFor(sessionId: String): com.mine.minechat.core.agent.SessionInbox =
-        inboxes.getOrPut(sessionId) {
-            com.mine.minechat.core.agent.SessionInbox(
-                onMutated = { items -> store.saveInbox(sessionId, items) },
-            )
-        }
+    override fun inboxFor(sessionId: String): SessionInbox =
+        inboxes.getOrPut(sessionId) { SessionInbox { items -> store.saveInbox(sessionId, items) } }
 
     override fun goalFor(sessionId: String): com.mine.minechat.core.domain.tool.GoalAccess = goalStore.access(sessionId)
 
@@ -72,10 +69,10 @@ class AgentKernel(
         val sid = request.sessionId
         check(sid !in reconfiguring) { "正在切换工作区，请稍后重试。" }
         val resuming = routing.isHeld(sid) || interrupted.containsKey(sid)
-        routing.admit(request)
+        val ownedSlot = routing.admit(request)
         val defer = routing.reserved(sid) || routing.isHeld(sid)
         if (request is TurnRequest.Send && request.persistedUserId == null && request.workspaceBindingId == null &&
-            (routing.busy(sid) || defer)
+            (defer || routing.busy(sid, includeQueued = !ownedSlot))
         ) return@synchronized routing.routeBusySend(request, reservedRun)
         val runId = routing.registerQueued(sid, request.source, reservedRun)
         if (active[sid] != null || defer) {
@@ -90,10 +87,15 @@ class AgentKernel(
         else submit(request)
     }
 
+    fun enqueueUserInput(sessionId: String, parts: List<ChatMessagePart>): Boolean = synchronized(lock) {
+        if (parts.isEmpty()) return false
+        continueLocked(sessionId, parts)
+        true
+    }
     fun postSubagentReceipt(event: AgentEvent, executionId: String) = synchronized(lock) {
         val sid = event.sessionId
         inboxFor(sid).offerReceipt("r_${event.jobId}_$executionId", listOf(ChatMessagePart.Text(event.text)), event.context)
-        if (active[sid] == null && !interrupted.containsKey(sid)) continueLocked(sid)
+        continueLocked(sid)
     }
 
     fun reserveUserSend(sessionId: String, token: String): Boolean = synchronized(lock) {
@@ -112,9 +114,7 @@ class AgentKernel(
     }
 
     fun releaseUserSend(sessionId: String, token: String) = synchronized(lock) {
-        if (routing.releaseSend(sessionId, token) && active[sessionId] == null && !interrupted.containsKey(sessionId)) {
-            continueLocked(sessionId)
-        }
+        if (routing.releaseSend(sessionId, token)) continueLocked(sessionId)
     }
 
     fun submitWorkspaceEvent(request: TurnRequest.Send): Boolean = synchronized(lock) {
@@ -285,11 +285,11 @@ class AgentKernel(
         }
         done.remove(runId)?.complete(Unit)
     }
-    private fun continueLocked(sessionId: String) {
+    private fun continueLocked(sessionId: String, userInput: List<ChatMessagePart>? = null) {
         val exec = executor
-        val next = if (exec != null && !routing.isHeld(sessionId) && !routing.reserved(sessionId)) {
-            routing.takeInboxNext(sessionId) ?: queues[sessionId]?.pollFirst()
-        } else null
+        val available = exec != null && active[sessionId] == null && !interrupted.containsKey(sessionId) &&
+            !routing.isHeld(sessionId) && !routing.reserved(sessionId)
+        val next = routing.nextRun(sessionId, available, userInput)
         if (next != null && exec != null) startLocked(next.first, next.second, exec) else publish(sessionId)
     }
     private fun publish(sessionId: String) {

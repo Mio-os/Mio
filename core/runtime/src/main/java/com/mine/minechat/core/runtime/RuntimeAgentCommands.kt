@@ -1,9 +1,6 @@
 package com.mine.minechat.core.runtime
 
-import com.mine.minechat.core.agent.PendingKind
 import com.mine.minechat.core.agent.TurnRequest
-import com.mine.minechat.core.agent.pendingInputMessage
-import com.mine.minechat.core.agent.pendingInputPreview
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
@@ -19,7 +16,6 @@ import com.mine.minechat.core.kernel.RunId
 import com.mine.minechat.core.kernel.SessionState
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
-import com.mine.minechat.core.model.RunContext
 import com.mine.minechat.core.model.RunSource
 import java.util.UUID
 import kotlinx.coroutines.flow.map
@@ -119,12 +115,7 @@ class RuntimeAgentCommands(
         items.map { PendingMessage(it.id, it.preview, PendingMessage.Kind.valueOf(it.kind.name), it.source, it.parts, it.message) }
     }
 
-    override fun enqueue(sessionId: String, parts: List<ChatMessagePart>): Boolean {
-        if (parts.isEmpty()) return false
-        kernel.inboxFor(sessionId).offerTurn(pendingInputMessage(parts), pendingInputPreview(parts), parts,
-            context = RunContext.user(sessionId))
-        return true
-    }
+    override fun enqueue(sessionId: String, parts: List<ChatMessagePart>) = kernel.enqueueUserInput(sessionId, parts)
 
     override fun promote(sessionId: String, id: String) = kernel.inboxFor(sessionId).promote(id)
     override fun removePending(sessionId: String, id: String): Boolean =

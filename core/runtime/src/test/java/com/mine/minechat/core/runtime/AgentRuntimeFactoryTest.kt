@@ -192,7 +192,7 @@ class AgentRuntimeFactoryTest {
         assertThrows(IllegalStateException::class.java) { client.answer("q", "stale") }
     }
 
-    private class Fixture(
+    internal class Fixture(
         scope: CoroutineScope,
         scripts: List<List<ChatStreamEvent>>,
         sessionPreset: TavernPreset? = null,
@@ -261,7 +261,7 @@ class AgentRuntimeFactoryTest {
         val queries = RuntimeAgentQueries(runtime)
     }
 
-    private companion object {
+    internal companion object {
         fun parts(text: String) = listOf(ChatMessagePart.Text(text))
         fun answers(vararg texts: String) = texts.map { listOf(ChatStreamEvent.TextDelta(it), ChatStreamEvent.Done()) }
         inline fun <reified T> port(crossinline handle: (String, Array<out Any?>) -> Any? = { name, _ -> error(name) }): T =

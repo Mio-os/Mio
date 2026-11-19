@@ -7,6 +7,7 @@ import com.mine.minechat.core.agent.inboxRowId
 import com.mine.minechat.core.agent.pendingInputMessage
 import com.mine.minechat.core.agent.pendingInputPreview
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.RunContext
 import com.mine.minechat.core.model.RunSource
 import java.util.ArrayDeque
 import java.util.UUID
@@ -31,17 +32,17 @@ internal class KernelTurnRouting(
         request.copy(receipts = inboxFor(request.sessionId).claimReceipts(all = true))
     } else request
 
-    fun busy(sessionId: String): Boolean =
-        active[sessionId] != null || queues[sessionId]?.isNotEmpty() == true
+    fun busy(sessionId: String, includeQueued: Boolean = true): Boolean =
+        active[sessionId] != null || (includeQueued && queues[sessionId]?.isNotEmpty() == true)
 
     // ---- 待发队列挂起位（C1，ZCode held 语义：用户停止 ⇒ 队列保留等显式继续） ----
 
     // 解除 Stop 必须来自这次受信发送预约，来源字段与回执身份均不具备恢复发送权。
-    fun admit(request: TurnRequest) {
+    fun admit(request: TurnRequest): Boolean {
         val preparedHere = request is TurnRequest.Send && request.prepareUser != null
-        val resume = request.context.userInitiated && (preparedHere || ownsSend(request.sessionId, request.replyId.orEmpty()))
-        releaseSend(request.sessionId, request.replyId)
-        if (resume) release(request.sessionId)
+        val ownedSlot = releaseSend(request.sessionId, request.replyId)
+        if (request.context.userInitiated && (preparedHere || ownedSlot)) release(request.sessionId)
+        return ownedSlot
     }
 
     private val reservedSends = mutableMapOf<String, String>()
@@ -98,9 +99,22 @@ internal class KernelTurnRouting(
         return runId
     }
 
-    // 收口时分别交付回执批次和单条普通待发；空队列交回内核轮询。
-    // 返回的 (runId, request) 由 AgentKernel.startLocked 同锁开跑——上一位收口的瞬间号就易主，无裸奔窗。
-    fun takeInboxNext(sessionId: String): Pair<RunId, TurnRequest.Send>? {
+    // 普通输入到达和前轮收口共用取件顺序。可立即开轮且没有在先的收件时，直接启动用户输入。
+    fun nextRun(sessionId: String, available: Boolean, userInput: List<ChatMessagePart>?): Pair<RunId, TurnRequest>? {
+        if (userInput != null) {
+            val inbox = inboxFor(sessionId)
+            val context = RunContext.user(sessionId)
+            if (available && !inbox.hasPending()) {
+                val request = TurnRequest.Send(sessionId, userInput, RunSource.USER, context = context)
+                return registerQueued(sessionId, request.source) to request
+            }
+            inbox.offerTurn(pendingInputMessage(userInput), pendingInputPreview(userInput), userInput, context = context)
+        }
+        if (!available) return null
+        return takeInboxNext(sessionId) ?: queues[sessionId]?.pollFirst()
+    }
+
+    private fun takeInboxNext(sessionId: String): Pair<RunId, TurnRequest.Send>? {
         val inbox = inboxFor(sessionId)
         var delivery = inbox.takeNextForRun() ?: return null
         while (delivery.receipts.isEmpty() && delivery.input.isEmpty()) {
