@@ -3,13 +3,20 @@ package com.mine.minechat.core.kernel
 import com.mine.minechat.core.model.RunSource
 import com.mine.minechat.core.agent.PendingInput
 import com.mine.minechat.core.agent.PendingKind
+import com.mine.minechat.core.agent.TurnExecutor
+import com.mine.minechat.core.agent.TurnRequest
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.PromptMessage
+import com.mine.minechat.core.model.RunContext
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -29,6 +36,83 @@ class FileKernelStoreTest {
         preview = text,
         message = PromptMessage("user", listOf(text)),
     )
+
+    @Test
+    fun `空收件箱读盘前收到新输入 只交付一次`() = checkColdInput(emptyList(), duringLoad = false)
+
+    @Test
+    fun `空收件箱读盘后安装快照前收到新输入 只交付一次`() = checkColdInput(emptyList(), duringLoad = true)
+
+    @Test
+    fun `已有待发时读盘前收到新输入 旧队列仍完整`() = checkColdInput(listOf("旧一", "旧二"), duringLoad = false)
+
+    @Test
+    fun `已有待发时读盘后安装快照前收到新输入 不抢用旧标识`() = checkColdInput(listOf("旧一", "旧二"), duringLoad = true)
+
+    private fun checkColdInput(oldTexts: List<String>, duringLoad: Boolean) = runTest {
+        val io = UnconfinedTestDispatcher(testScheduler)
+        fun files() = FileKernelStore(dir, backgroundScope, io)
+        val oldItems = oldTexts.mapIndexed { index, text -> pending("t${index + 1}", text) }
+        if (oldItems.isNotEmpty()) {
+            files().saveInbox("s", oldItems)
+            runCurrent()
+            assertEquals(oldItems, files().load().inboxes.getValue("s"))
+        }
+        val disk = files()
+        val captured = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var loads = 0
+        val store = object : KernelStore by disk {
+            override suspend fun load(): KernelSnapshot {
+                loads++
+                val snapshot = disk.load()
+                captured.complete(Unit)
+                release.await()
+                return snapshot
+            }
+        }
+        val kernel = AgentKernel(backgroundScope, store)
+        val executed = mutableListOf<String>()
+        kernel.executor = TurnExecutor { request, _ ->
+            val input = (request as TurnRequest.Send).input.single() as ChatMessagePart.Text
+            executed += input.content
+        }
+        assertTrue(kernel.reserveUserSend("s", "A"))
+        val recovery = async(start = CoroutineStart.LAZY) { kernel.recover() }
+        if (duringLoad) {
+            recovery.start()
+            captured.await()
+        }
+        val admission = async(start = CoroutineStart.UNDISPATCHED) {
+            kernel.enqueueUserInput("s", listOf(ChatMessagePart.Text("B")))
+        }
+        runCurrent()
+        assertTrue(captured.isCompleted, "即使 B 先抵达，也会触发恢复")
+        assertFalse(admission.isCompleted, "恢复期间不能提前确认收到 B")
+        recovery.start()
+        runCurrent()
+        assertEquals(1, loads, "并发的接纳和显式恢复只读一次快照")
+        if (oldItems.isNotEmpty()) {
+            val onDisk = files().load().inboxes.getValue("s").associateBy { it.id }
+            assertTrue(oldItems.all { onDisk[it.id] == it }, "恢复期间进程再次退出也不能覆盖磁盘上已有待发")
+        }
+        release.complete(Unit)
+        recovery.await()
+        assertTrue(admission.await())
+        runCurrent()
+
+        val pending = kernel.inboxFor("s").pending.value
+        assertEquals(oldTexts + "B", pending.map { it.preview })
+        assertEquals(oldItems.map { it.id }, pending.take(oldItems.size).map { it.id })
+        assertEquals(pending.size, pending.map { it.id }.distinct().size)
+        assertEquals(pending.map { it.id to it.preview }, files().load().inboxes.getValue("s").map { it.id to it.preview })
+        assertTrue(executed.isEmpty(), "A 持有发送预约，收件箱不能抢跑")
+        val first = TurnRequest.Send("s", listOf(ChatMessagePart.Text("A")), replyId = "A", context = RunContext.user("s"))
+        checkNotNull(kernel.submitReservedSend(first, "A"))
+        runCurrent()
+        assertEquals(listOf("A") + oldTexts + "B", executed)
+        assertTrue(files().load().inboxes["s"].orEmpty().isEmpty())
+    }
 
     @Test
     fun `scoped ledger imports once, preserves root precedence, and drops scheduled inputs on cold recovery`() = runTest {

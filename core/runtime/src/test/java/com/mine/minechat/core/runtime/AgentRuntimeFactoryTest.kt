@@ -196,6 +196,7 @@ class AgentRuntimeFactoryTest {
         scope: CoroutineScope,
         scripts: List<List<ChatStreamEvent>>,
         sessionPreset: TavernPreset? = null,
+        store: KernelStore = KernelStore.Noop,
     ) {
         val sessions = FakeSessions().apply { rows["s"] = ChatSession("s", "Test", "a", modelId = "m") }
         private val assistants = FakeAssistants().apply { rows["a"] = Assistant("a", "Test", "", "m") }
@@ -237,10 +238,10 @@ class AgentRuntimeFactoryTest {
             object : com.mine.minechat.core.domain.automation.AutomationEventPort {
                 override fun emit(event: String, payload: String?) { completedSessions += requireNotNull(payload) }
             }, timeline, GreetingSeeder(settings, messages),
-        ).create(scope, object : KernelStore by KernelStore.Noop {
+        ).create(scope, object : KernelStore by store {
             override suspend fun load(): KernelSnapshot {
                 loads++
-                return KernelStore.Noop.load()
+                return store.load()
             }
         }, runner = { inbox ->
             ChatGenerationRunner(

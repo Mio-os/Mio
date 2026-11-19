@@ -34,7 +34,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 // 生成宿主：生成态 + UI 缝装配与投影（进程级单例），ChatViewModel 退化为按 nav entry 创建的门面（只转发）；
@@ -107,7 +106,7 @@ internal class ChatGenerationHost(
     internal fun isSessionBusy(sessionId: String?): Boolean =
         writer.isGenerating(sessionId) || (sessionId != null && commands.busy(sessionId))
 
-    internal val steerCtl = ChatSteerController(_uiState, commands)
+    internal val steerCtl = ChatSteerController(_uiState, commands, scope, sessions.sessionDrafts, ::postErrorInternal)
 
     internal val sender: ChatSendCoordinator by lazy {
         ChatSendCoordinator(
@@ -154,7 +153,7 @@ internal class ChatGenerationHost(
         updateUiInternal { it.copy(attachments = it.attachments + parts) }
     }
     // 两个写入口的实现住 composer/ChatAttachmentEntries.kt（守 300 硬门）
-    internal fun updateUiInternal(transform: (ChatUiState) -> ChatUiState) = _uiState.update(transform)
+    internal fun updateUiInternal(transform: (ChatUiState) -> ChatUiState) = steerCtl.changeDraft(transform)
     internal fun postErrorInternal(message: String) { _errorEvents.tryEmit(message) }
     internal fun launchInternal(block: suspend CoroutineScope.() -> Unit) { scope.launch(block = block) }
     internal val hostApplication: Application get() = application

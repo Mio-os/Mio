@@ -3,20 +3,30 @@ package com.mine.minechat.core.runtime
 import com.mine.minechat.core.domain.session.NewChat
 import com.mine.minechat.core.domain.session.SendChat
 import com.mine.minechat.core.domain.session.SendChatResult
+import com.mine.minechat.core.agent.PendingInput
+import com.mine.minechat.core.agent.PendingKind
+import com.mine.minechat.core.kernel.FileKernelStore
+import com.mine.minechat.core.kernel.KernelSnapshot
+import com.mine.minechat.core.kernel.KernelStore
 import com.mine.minechat.core.kernel.RunState
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
+import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.RunSource
 import com.mine.minechat.core.runtime.AgentRuntimeFactoryTest.Companion.answers
 import com.mine.minechat.core.runtime.AgentRuntimeFactoryTest.Companion.parts
 import com.mine.minechat.core.runtime.AgentRuntimeFactoryTest.Fixture
+import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 
 class RuntimeQueuedInputTest {
     @Test
@@ -54,21 +64,44 @@ class RuntimeQueuedInputTest {
     }
 
     @Test
-    fun `queued input waits for an earlier user send suspended in cold start`() = runTest {
-        val f = Fixture(backgroundScope, answers("A reply", "B reply"))
+    fun `cold sends wait for the real inbox and preserve its earlier input`(@TempDir dir: File) = runTest {
+        val io = UnconfinedTestDispatcher(testScheduler)
+        val old = PendingInput("t1", PendingKind.TURN, "old", PromptMessage("user", listOf("old")), parts("old"))
+        FileKernelStore(dir, backgroundScope, io).saveInbox("s", listOf(old))
+        testScheduler.runCurrent()
+        val disk = FileKernelStore(dir, backgroundScope, io)
+        val reading = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val store = object : KernelStore by disk {
+            override suspend fun load(): KernelSnapshot {
+                reading.complete(Unit)
+                release.await()
+                return disk.load()
+            }
+        }
+        val f = Fixture(backgroundScope, answers("A reply", "old reply", "B reply"), store = store)
         val first = async(start = CoroutineStart.UNDISPATCHED) {
             f.send.send(SendChat("s", NewChat("a", "m"), parts("A"), "send-a", null))
         }
-        assertFalse(first.isCompleted)
-        assertEquals(0, f.stream.calls)
-        assertTrue(f.commands.enqueue("s", parts("B")))
+        reading.await()
+        val second = async(start = CoroutineStart.UNDISPATCHED) { f.commands.enqueue("s", parts("B")) }
         testScheduler.runCurrent()
+        assertFalse(second.isCompleted)
+        assertEquals(listOf(old), FileKernelStore(dir, backgroundScope, io).load().inboxes.getValue("s"))
+        assertEquals(0, f.stream.calls)
 
+        release.complete(Unit)
         assertTrue(first.await() is SendChatResult.Accepted)
-        assertEquals(listOf("A", "B"), f.userTexts())
-        assertEquals(2, f.stream.calls)
+        assertTrue(second.await())
+        testScheduler.runCurrent()
+        assertEquals(1, f.loads)
+        assertEquals(listOf("A", "old", "B"), f.userTexts())
+        assertEquals(3, f.stream.calls)
         val requests = f.stream.requests.map { request -> request.messages.flatMap { it.texts } }
         assertFalse("B" in requests.first())
+        assertFalse("old" in requests.first())
+        assertTrue("old" in requests[1])
+        assertFalse("B" in requests[1])
         assertTrue("B" in requests.last())
         assertTrue(f.runtime.kernel.runs().all { it.source == RunSource.USER && it.state == RunState.COMPLETED })
         assertFalse(f.runtime.kernel.inboxFor("s").hasPending())

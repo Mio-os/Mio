@@ -31,7 +31,7 @@ internal class ChatSendCoordinator(
     fun send() {
         val state = uiState.value
         val sid = state.sessionId
-        if (busy(sid) && (sid == null || !held(sid))) {
+        if ((busy(sid) || steer.hasWaiting(sid)) && (sid == null || !held(sid))) {
             queueNextTurn()
             return
         }

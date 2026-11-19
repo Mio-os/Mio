@@ -22,9 +22,10 @@ internal fun ChatGenerationHost.onAddPastedText(text: String) {
 // 移除附件后，待发列表与历史消息均无引用时才清理文件。
 internal fun ChatGenerationHost.onRemoveAttachment(index: Int) {
     val removed: ChatMessagePart = attachmentsSnapshot.getOrNull(index) ?: return
+    val path = removed.localPathOrNull()
+    val submitted = path != null && steerCtl.referencesAttachment(path)
     updateUiInternal { it.copy(attachments = it.attachments.filterIndexed { i, _ -> i != index }) }
-    val path = removed.localPathOrNull() ?: return
-    if (attachmentsSnapshot.any { it.localPathOrNull() == path }) return
+    if (path == null || submitted || attachmentsSnapshot.any { it.localPathOrNull() == path }) return
     launchInternal {
         if (messageRepo.isAttachmentReferenced(path)) return@launchInternal
         discardPending(hostApplication, listOf(removed))

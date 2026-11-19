@@ -36,7 +36,7 @@ class AgentKernel(
     private val inboxes = ConcurrentHashMap<String, SessionInbox>()
     private val interrupted = ConcurrentHashMap<String, RunId>()
     private val goalStore = KernelGoalStore(store, scope, nowMs)
-    private var recovered = false
+    private val recovery = KernelRecovery(scope) { restore(store.load()) }
     private val signals = KernelRunSignals()
     val events = signals.events
     val wireEvents = signals.wireEvents
@@ -87,10 +87,10 @@ class AgentKernel(
         else submit(request)
     }
 
-    fun enqueueUserInput(sessionId: String, parts: List<ChatMessagePart>): Boolean = synchronized(lock) {
+    suspend fun enqueueUserInput(sessionId: String, parts: List<ChatMessagePart>): Boolean {
         if (parts.isEmpty()) return false
-        continueLocked(sessionId, parts)
-        true
+        recovery.admitInput { synchronized(lock) { continueLocked(sessionId, parts) } }
+        return true
     }
     fun postSubagentReceipt(event: AgentEvent, executionId: String) = synchronized(lock) {
         val sid = event.sessionId
@@ -189,10 +189,8 @@ class AgentKernel(
     }
     override fun runs(): List<RunRecord> = records.values.toList()
     override fun getRun(runId: RunId) = records[runId]
-    suspend fun recover() {
-        if (recovered) return
-        val snapshot = store.load()
-        recovered = true
+    suspend fun recover() = recovery.await()
+    private fun restore(snapshot: KernelSnapshot) {
         val fixed = mutableListOf<RunRecord>()
         synchronized(lock) {
             snapshot.runs.forEach { rec ->

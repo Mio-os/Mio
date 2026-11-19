@@ -29,7 +29,7 @@ interface AgentCommands {
     suspend fun chooseModel(sessionId: String?, assistantId: String, modelId: String)
     suspend fun compress(sessionId: String): BudgetOutcome?
     fun pending(sessionId: String): Flow<List<PendingMessage>>
-    fun enqueue(sessionId: String, parts: List<ChatMessagePart>): Boolean
+    suspend fun enqueue(sessionId: String, parts: List<ChatMessagePart>): Boolean
     fun promote(sessionId: String, id: String): Boolean
     fun removePending(sessionId: String, id: String): Boolean
     fun takePending(sessionId: String, id: String): List<ChatMessagePart>?

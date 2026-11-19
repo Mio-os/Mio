@@ -115,7 +115,7 @@ class RuntimeAgentCommands(
         items.map { PendingMessage(it.id, it.preview, PendingMessage.Kind.valueOf(it.kind.name), it.source, it.parts, it.message) }
     }
 
-    override fun enqueue(sessionId: String, parts: List<ChatMessagePart>) = kernel.enqueueUserInput(sessionId, parts)
+    override suspend fun enqueue(sessionId: String, parts: List<ChatMessagePart>) = kernel.enqueueUserInput(sessionId, parts)
 
     override fun promote(sessionId: String, id: String) = kernel.inboxFor(sessionId).promote(id)
     override fun removePending(sessionId: String, id: String): Boolean =

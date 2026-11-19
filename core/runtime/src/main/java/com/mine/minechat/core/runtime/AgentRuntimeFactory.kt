@@ -122,7 +122,7 @@ class AgentRuntimeFactory(
         }
         kernel.getTimelineFn = { messages.getTimeline(it).messages }
         kernel.updateSessionConfigFn = sessions::updateConfig
-        return AgentRuntime(kernel, scope)
+        return AgentRuntime(kernel)
     }
 
     private suspend fun settleManualSubagent(

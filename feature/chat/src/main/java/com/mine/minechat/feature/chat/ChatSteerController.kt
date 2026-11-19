@@ -1,8 +1,14 @@
 package com.mine.minechat.feature.chat
 
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.feature.chat.attachments.localPathOrNull
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 // 生成中「待发送输入」的输入侧控制（对齐 DSH 双档队列）：输入框有内容即可发送，发送键只有一个。
 // 生成中发送 = 排队（nextTurn，整轮收口后由内核驱动器续跑消费）；栏上 ↑ 升级为立即插话
@@ -11,30 +17,82 @@ import kotlinx.coroutines.flow.update
 // attach/detach 登记窗口，任何时刻可入可撤（2026-11-13 单队列改造，AgentFeedHub 随之退役）。
 internal class ChatSteerController(
     private val uiState: MutableStateFlow<ChatUiState>,
-    // 内核会话级 inbox 取值口（宿主注入 turnKernel.inboxFor）。
     private val commands: com.mine.minechat.core.domain.session.AgentCommands,
+    private val scope: CoroutineScope,
+    private val savedDrafts: MutableMap<String, String>,
+    private val onError: (String) -> Unit,
 ) {
-
-    // 生成中发送 = 排队（等整轮收口，内核驱动器续跑按 FIFO 消费）。
-    fun steer(): Boolean = queueNextTurn()
-
-    // 排队入队：草稿搬进队列，成功即清空输入框。
-    fun queueNextTurn(): Boolean {
-        val s = uiState.value
-        val ok = queueNextTurn(s.draft, s.attachments)
-        if (ok) uiState.update { it.copy(draft = "", attachments = emptyList()) }
-        return ok
+    private class Draft(val sessionId: String, val text: String, val attachments: List<ChatMessagePart>) {
+        var edited = false
     }
 
-    // 显式 parts 入队（插话重投递被门卫拦下时无损回排：排这条而不是当前草稿；不动草稿）。
-    fun queueNextTurn(rawText: String, attachments: List<ChatMessagePart>): Boolean {
-        val sid = uiState.value.sessionId ?: return false
-        val parts = buildList {
-            addAll(attachments)
-            val text = rawText.trim()
-            if (text.isNotBlank()) add(ChatMessagePart.Text(text))
+    private val waiting = mutableListOf<Draft>()
+    // 编辑中的草稿可与已经接纳、尚未写入消息表的待发共用本地文件。
+    private var sharedSession: String? = null
+    private val sharedPaths = mutableSetOf<String>()
+
+    fun hasWaiting(sessionId: String?) = waiting.any { it.sessionId == sessionId }
+
+    fun referencesAttachment(path: String) =
+        (uiState.value.sessionId == sharedSession && path in sharedPaths) ||
+            waiting.any { draft -> draft.attachments.any { it.localPathOrNull() == path } }
+
+    fun changeDraft(transform: (ChatUiState) -> ChatUiState) {
+        val previous = uiState.getAndUpdate(transform)
+        val current = uiState.value
+        if (sharedPaths.isNotEmpty()) {
+            if (sharedSession != current.sessionId || previous.attachments.isEmpty()) sharedPaths.clear()
+            else if (current.attachments != previous.attachments) retainShared(current)
         }
-        return commands.enqueue(sid, parts)
+        if (waiting.isEmpty()) return
+        if (previous.draft != current.draft || previous.attachments != current.attachments) {
+            waiting.forEach { if (it.sessionId == previous.sessionId) it.edited = true }
+        }
+    }
+
+    fun queueNextTurn() {
+        val state = uiState.value
+        val sid = state.sessionId ?: return
+        if (waiting.any { it.sessionId == sid && !it.edited && it.text == state.draft && it.attachments == state.attachments }) return
+        val text = state.draft.trim()
+        val parts = if (text.isEmpty()) state.attachments else state.attachments + ChatMessagePart.Text(text)
+        if (parts.isEmpty()) return
+        val draft = Draft(sid, state.draft, state.attachments)
+        waiting += draft
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                if (commands.enqueue(sid, parts)) accepted(draft)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onError(e.message ?: "消息排队失败")
+            } finally {
+                waiting.remove(draft)
+            }
+        }
+    }
+
+    private fun accepted(draft: Draft) {
+        val current = uiState.value
+        if (draft.edited && current.sessionId == draft.sessionId && draft.attachments.isNotEmpty()) {
+            retainShared(current, draft.attachments)
+        } else if (!draft.edited) {
+            if (current.sessionId == draft.sessionId) {
+                uiState.update { state ->
+                    if (state.sessionId == draft.sessionId && state.draft == draft.text) {
+                        state.copy(draft = "", attachments = emptyList())
+                    } else state
+                }
+            } else savedDrafts.remove(draft.sessionId, draft.text)
+            if (sharedPaths.isNotEmpty()) retainShared(uiState.value)
+        }
+    }
+
+    private fun retainShared(state: ChatUiState, accepted: List<ChatMessagePart> = emptyList()) {
+        if (sharedSession != state.sessionId) sharedPaths.clear()
+        sharedSession = state.sessionId
+        accepted.mapNotNullTo(sharedPaths) { it.localPathOrNull() }
+        sharedPaths.retainAll(state.attachments.mapNotNullTo(mutableSetOf()) { it.localPathOrNull() })
     }
 
     // 升级为立即插话（下一步生效）；false = 该条已不在队列里。
@@ -56,7 +114,7 @@ internal class ChatSteerController(
         val parts = commands.takePending(sid, id) ?: return false
         val text = parts.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
         val attachments = parts.filterNot { it is ChatMessagePart.Text }
-        uiState.update { it.copy(draft = text, attachments = attachments) }
+        changeDraft { it.copy(draft = text, attachments = attachments) }
         return true
     }
 }

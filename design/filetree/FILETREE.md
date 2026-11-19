@@ -123,7 +123,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ChatWiring.kt · 聊天页面呈现生命周期与通知处理。
 │   │       │   ├── ChatGenerationHost.kt · 主聊天或子代理页面的状态合成、流式投影和通知适配。
 │   │       │   ├── ChatGenerationHostActions.kt · 用户动作到领域命令和视图投影的转发。
-│   │       │   ├── ChatSteerController.kt · 待发输入控制（internal，2026-11-04 双档化）：生成中发送=排队（`nextTurn`，整轮收口后由内核驱动器续跑消费）/ 升级立即（`nextStep`，下个步边界生效）/ 修改（撤下队列+原文回填输入框，parts 缺失由 PromptMessage 重建）/ 删除；不再有临时气泡与撤销状态机（待发状态一律以队列快照为准）；**queueNextTurn(text, attachments) 显式 parts 重载（2026-11-07）：重投递被门卫拦下时无损回排这条而非空草稿，不动草稿**；**2026-11-13 单队列改造：全部操作直连内核会话 inbox（宿主注入 `turnKernel.inboxFor`）——不经在飞循环的 attach/detach 登记窗口，任何时刻可入可撤（AgentFeedHub 退役）**
+│   │       │   ├── ChatSteerController.kt · 会话待发的草稿快照、接纳确认、上提、编辑与撤回。
 │   │       │   ├── ChatLiveGeneration.kt · 在飞生成**表现层注册项** + 叠加（internal 纯函数，JVM 可测；#64 P6 后只剩表现职责）：LiveGeneration（replyId/sessionId/replacedId/swipeGroupId/parts〔事件累积+#10 合并窗〕/assistantId/**modelId〔2026-11-14：本轮实际模型库主键，登记时写一次；消息头按条显模型图标靠它，中途切模型不回溯〕**/**usage+stats〔流式期实时统计 2026-11-11：req 数/token 估算/活体耗时，首个请求发出即有；null = 统计未到占位撑着〕**——**轮相位三旗〔awaitingFirstToken/awaitingRound/flowNode〕已上提内核 KernelLive**，本类不再是状态真相源）+ withLive 幂等叠加三分支（含 replyId 替该条/replacedId 原位替/否则追加；**空占位**——新轮从 register 起叠加空 parts 占位、首 delta 原地长出〔§3.9 首现语义〕；重生成等待期豁免；**modelId 随气泡叠加**——否则流式期先回落当前模型、落库瞬间跳变；usage/stats 随气泡叠加）+ liveFor/isGeneratingFor 按会话判；**门卫边界知情项**：isGenerating 守 UI 发送意图（③ 登记→submit 间最长 60s 压缩窗，内核尚不知情），与 kernel.observe 的 run 真相是两段生命周期
 │   │       │   ├── ChatTimelineWriter.kt · 流式内容和统计的帧合并、提交后的在飞状态交接。
 │   │       │   ├── StreamFrameCoalescer.kt · 流式增量落屏合并窗口（internal）：**双槽帧（2026-11-11）**——窗口内同 key 多次 delta 只留最后一份 parts、实时统计（usage/stats）各写各的槽共一个窗口（统计跳动与内容渲染同节奏，不多付一次重组）、到期尾随补发一次 ⇒ 下游链（withLive 叠加/气泡重组/换肤变换/Markdown 重解析）每帧至多一遍；**补发后帧留在 pending**（只来统计没来内容的窗口带最后已知 parts 落屏——摘掉会让统计帧清空内容槽把气泡闪没）；parts 是全量快照，合并只改「何时写」不改「写什么」，不丢字；⚠ 只在主线程用（HashMap 不加锁）；STREAM_COALESCE_MS = 16L；承重论证详版在类 KDoc
@@ -406,6 +406,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   └── java/com/mine/minechat/feature/chat/
 │   │   │       ├── FlowExecutionProjectionTest.kt · 流程归档和终局的聊天投影。
 │   │   │       ├── SessionConfigRouteTest.kt · 子会话配置路由序列化。
+│   │   │       ├── ChatSteerControllerTest.kt · 待发接纳期间的重复点击、草稿编辑和会话切换回归。
 │   │   │       ├── FinalPartsTest.kt          · 收尾归一单测（6 例）：全空·纯空白返回空列表（不再落「（空回复）」兜底）/ 正常正文原样保留 / 思考段未结束补结束时间 / 工具执行中态去除 / **markInterruptedTools 执行中行写标记且已完成行不动（B1，2026-11-14）** / **标记后接 finalParts 不再产出空结果工具行（B1）**
 │   │   │       ├── ToolSelectionTest.kt · 生成配置解析单测（#67 终版 7 例）：本地组勾选解析四态（快照优先 / scope 优先 / 回退助手 / 空快照显式全关）+ 模型解析三态
 │   │   │       ├── AdjacentSessionPagesTest.kt · 验证方向优先、每侧复用同一个请求和切会话取消。
@@ -1831,6 +1832,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── KernelApi.kt        · 内核三动词（**submit 只收 [TurnRequest] 数据** / cancel+cancelSession / observe StateFlow）+ runs() 排障 + `forget(sid)`（P2 会话清账）；P7 收官：LoopFactory 已随闭包退役——内核不执行代码，执行体 = 宿主注入的 TurnExecutor
 │   │   │   ├── KernelStore.kt      · P2 持久化契约：`load()` → KernelSnapshot（runs + inboxes）/ `saveRun` / `saveInbox` / `forgetSession`；Noop 默认实现；写口非阻塞纪律写在 KDoc
 │   │   │   ├── FileKernelStore.kt · 顺序持久化 run、收件箱和目标，并接管历史作用域账本。
+│   │   │   ├── KernelRecovery.kt · 共享内核启动恢复任务，按到达顺序在恢复后接纳普通输入。
 │   │   │   ├── KernelRunRecordWire.kt · 运行记录的兼容编解码。
 │   │   │   ├── KernelTurnRouting.kt · 会话收件箱出队、回执批次、发送保留和运行登记
 │   │   │   ├── AgentKernel.kt      · 会话串行调度、收件箱续跑、停止恢复和会话查询
