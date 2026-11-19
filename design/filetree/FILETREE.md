@@ -405,6 +405,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │   │   │   └── java/com/mine/minechat/feature/chat/
 │   │   │       ├── FlowExecutionProjectionTest.kt · 流程归档和终局的聊天投影。
+│   │   │       ├── ChatAnimationCompositionTest.kt · 用 Compose 帧时钟检查胶囊、头像、渐变、昼夜滑块及骨架屏的动画通道、重组和形状复用。
 │   │   │       ├── SessionConfigRouteTest.kt · 子会话配置路由序列化。
 │   │   │       ├── ChatSteerControllerTest.kt · 待发接纳期间的重复点击、草稿编辑和会话切换回归。
 │   │   │       ├── FinalPartsTest.kt          · 收尾归一单测（6 例）：全空·纯空白返回空列表（不再落「（空回复）」兜底）/ 正常正文原样保留 / 思考段未结束补结束时间 / 工具执行中态去除 / **markInterruptedTools 执行中行写标记且已完成行不动（B1，2026-11-14）** / **标记后接 finalParts 不再产出空结果工具行（B1）**
@@ -455,6 +456,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │           ├── HtmlContainerDispatchTest.kt · 未知标签兜底分派判定单测（3 例）：catsay 含 details 判含块级子元素 / div·p·ul 子元素判含块级 / 纯行内子元素（文本·b·span）不判定
 │   │   │           ├── ParagraphImageSplitTest.kt   · 段落级 img 切分单测（4 例）：图后紧跟说明同段切两段（整图消失现场）/ 文字·图·文字切三段保序 / 纯文本单段与原节点一致 / 空 src 的 img 不切出留兜底
 │   │   │           ├── MarkdownParseCacheTest.kt   · 验证冷解析完整产物、缓存键与逐出、围栏顺序、表格模型和分页门槛。
+│   │   │           ├── StreamingMarkdownCompositionTest.kt · 验证流式正文的共享缓存准入、换肤预热、解析次数和会话定稿交接。
 │   │   │           ├── FinalMarkdownCacheTest.kt    · 校验块树往返、损坏检测、跨实例读取及磁盘预算。
 │   │   │           ├── MarkdownMathTest.kt        · 公式预抽取边界单测（21 例 = 防回归 11 + 边界锁定 10，2026-11-09 修复轮翻转版）：防回归锁 CJK/标点/括号/加粗紧贴抽取 + 关系式 + \(…\) 形态 + 块级 + 行内块级混排按序编号 + 行内/围栏代码跳过 + blockMathLatex 纯块占位判定；边界锁定 = 货币对/转义美元数字与字母/转义反斜杠后真公式/开侧闭侧空白/闭侧跟数字/~~~围栏/流式半围栏护串尾 全不抽取 + 缩进代码块不设防取舍存照
 │   │   │           ├── MarkdownMathPipelineTest.kt · 公式管线整链单测（4 例，parseMarkdown latex 两态对照，2026-11-09 修复轮翻转版）：关·货币保持原文 / 关·公式按原文渲染（MathParser 摘挂后 $ 不再剥壳）/ 开·货币保持原文（预抽取边界拦截）/ 开·中文公式正常入管线
