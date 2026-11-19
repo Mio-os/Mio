@@ -8,13 +8,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.component.EntityOptionRow
+import com.mine.minechat.core.designsystem.component.providerBrandIconSpec
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.generation.VideoProtocol
 import com.mine.minechat.feature.videogen.VideoProfileTemplate
 
 @Composable
 internal fun VideoProfileTemplateSheet(onSelect: (VideoProtocol) -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) { VideoTemplateOptions(onSelect) }
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) { VideoTemplateOptions(onSelect) }
 }
 
 @Composable
@@ -26,6 +31,7 @@ private fun VideoTemplateOptions(onSelect: (VideoProtocol) -> Unit) {
             EntityOptionRow(
                 name = template.title,
                 subtitle = template.requestPath,
+                icon = providerBrandIconSpec(template.iconName),
                 subtitleMaxLines = Int.MAX_VALUE,
                 selected = false,
                 onClick = { onSelect(template.protocol) },

@@ -3,6 +3,7 @@ package com.mine.minechat.core.network.videogen.happyhorse
 import com.mine.minechat.core.domain.generation.RemoteVideo
 import com.mine.minechat.core.domain.generation.VideoPhase
 import com.mine.minechat.core.model.generation.VideoProfile
+import com.mine.minechat.core.model.generation.effectivePath
 import com.mine.minechat.core.network.videogen.*
 import kotlinx.serialization.json.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -10,11 +11,15 @@ import java.io.IOException
 
 internal object HappyHorseAdapter : VideoTaskApi {
     private fun endpoint(profile: VideoProfile) = profile.baseUrl.trimEnd('/').toHttpUrl().let { base ->
-        base.newBuilder().apply { if (!base.encodedPath.endsWith("/api/v1")) addPathSegments("api/v1") }
+        base.newBuilder().apply {
+            if (!base.encodedPath.endsWith("/api/v1") && !profile.effectivePath().startsWith("/api/v1/")) {
+                addPathSegments("api/v1")
+            }
+        }
     }
 
     override fun create(profile: VideoProfile, prompt: String) = videoPost(
-        endpoint(profile).addPathSegments("services/aigc/video-generation/video-synthesis").build(),
+        endpoint(profile).addPathSegments(profile.effectivePath().trimStart('/').removePrefix("api/v1/")).build(),
         buildJsonObject {
             put("model", profile.wireId)
             putJsonObject("input") { put("prompt", prompt) }

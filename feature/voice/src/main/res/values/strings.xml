@@ -7,6 +7,7 @@
     <string name="voice_enable">启用</string>
     <string name="voice_disable">未启用</string>
     <string name="voice_in_use">使用中</string>
+    <string name="voice_no_model">未选择模型</string>
 
     <!-- 新建云配置：第一步底部协议弹层 + 第二步名称弹窗 -->
     <string name="voice_create_protocol_title">选择语音模板</string>
@@ -15,8 +16,8 @@
     <!-- 配置页 -->
     <string name="voice_detail_title">云配置</string>
     <string name="voice_detail_protocol">协议</string>
-    <string name="voice_detail_base_url">服务地址</string>
-    <string name="voice_detail_path">端点路径</string>
+    <string name="voice_detail_base_url">API 地址</string>
+    <string name="voice_detail_path">路径</string>
     <string name="voice_detail_not_found">这条语音配置不存在（可能已被删除）</string>
     <string name="voice_detail_model_hint">必填：不填模型无法使用</string>
 
@@ -24,7 +25,7 @@
     <string name="voice_model">模型</string>
     <string name="voice_resource_id">资源 ID</string>
     <string name="voice_asr_workspace_hint">将 {WorkspaceId} 替换为百炼工作空间 ID</string>
-    <string name="voice_create_api_key">API 密钥</string>
+    <string name="voice_create_api_key">API Key</string>
 
     <!-- TTS 专属 -->
     <string name="voice_tts_format">音频格式</string>

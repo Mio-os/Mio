@@ -13,10 +13,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.mine.minechat.core.comfy.*
+import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.ProfileChoiceRow
 import com.mine.minechat.core.designsystem.component.ProfileConnectionSection
 import com.mine.minechat.core.designsystem.component.ProfileTemplatePath
-import com.mine.minechat.core.designsystem.component.ProfileTextField
 import com.mine.minechat.core.designsystem.component.SheetDetailSection
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.theme.Dimens
@@ -27,12 +27,13 @@ import org.koin.compose.koinInject
 
 @Composable
 fun ComfyProfileEditorScreen(id: String, title: String, base: String?, storedKey: String?, requestPath: String, initial: ComfyWorkflow?, video: Boolean,
-    busy: Boolean, onBack: ()->Unit, status: String?, save: (String,String,String,String,ComfyWorkflow)->Unit, delete: (String)->Unit) {
+    busy: Boolean, onBack: ()->Unit, status: String?, save: (String,String,String,String,ComfyWorkflow)->Unit, delete: (String)->Unit = {}) {
     val draft = viewModel<ComfyProfileDraft>(key="comfy/$video/$id") {
         ComfyProfileDraft(title,base,storedKey,initial)
     }
     val editor = draft.editor
     val definitions = draft.definitions
+    var showTestDialog by remember { mutableStateOf(false) }
     val measure = rememberTextMeasurer()
     val density = LocalDensity.current
     val label = MaterialTheme.typography.labelMedium.copy(fontFamily=FontFamily.Monospace)
@@ -41,26 +42,29 @@ fun ComfyProfileEditorScreen(id: String, title: String, base: String?, storedKey
             measure.measure(name, style=label, maxLines=1).size.width / density.density
         }
     }
-    SettingsTabsPage(title=title,onBack=onBack,tabs=listOf("画布","设置"),
-        selectedTab=draft.tab,onTabSelect=draft::selectTab,contentSwipeEnabled=false,
-        topBarActions={ if(draft.tab==0) ComfyEditorActions(editor,definitions) }) { page ->
-        if(page==0) ComfyCanvas(editor,layout)
-        else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(start=Dimens.pageSideInset,end=Dimens.pageSideInset,bottom=Dimens.segmentTabClearance),
-            verticalArrangement=Arrangement.spacedBy(Dimens.spacingM)) {
-            SheetDetailSection("基本信息") {
-                ProfileTextField("配置名称", draft.name, { draft.name = it }, inline = true)
-            }
-            ComfyConnectionSettings(requestPath,draft.url,draft::address,draft.secret,draft::credential,draft::received)
-            ComfyOutputSettings(editor,video)
-            ComfyTestSettings(editor.doc,draft.url,draft.secret,video)
-            status?.let { Text(it,color=MaterialTheme.colorScheme.error) }
-            Button(enabled=!busy && draft.name.isNotBlank(),
-                onClick={save(id,draft.name,draft.url,draft.secret,editor.doc)}) { Text("保存") }
-            DeleteProfile(busy) { delete(id) }
-        }
+    SettingsTabsPage(title = title, onBack = onBack, tabs = listOf("画布", "设置"),
+        selectedTab = draft.tab, onTabSelect = draft::selectTab, contentSwipeEnabled = false,
+        topBarActions = {
+            if (draft.tab == 0) ComfyEditorActions(editor, definitions)
+            else TextButton(enabled = draft.url.isNotBlank() && editor.doc.output.isNotEmpty(), onClick = { showTestDialog = true }) { Text("测试") }
+            TextButton(enabled = !busy && draft.name.isNotBlank(), onClick = { save(id, draft.name, draft.url, draft.secret, editor.doc) }) { Text("保存") }
+        },
+    ) { page ->
+        if (page == 0) ComfyCanvas(editor, layout) else ComfySettingsBody(draft, editor, requestPath, video)
     }
+    if (showTestDialog) ComfyTestDialog(editor.doc, draft.url, draft.secret, video) { showTestDialog = false }
     ComfyEditorDialogs(editor,layout,definitions)
+}
+
+@Composable
+private fun ComfySettingsBody(draft: ComfyProfileDraft, editor: ComfyEditorState, requestPath: String, video: Boolean) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        .padding(start = Dimens.pageSideInset, end = Dimens.pageSideInset, bottom = Dimens.segmentTabClearance),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spacingM)) {
+        SheetDetailSection("基本信息") { EditorTextField("名称", draft.name, { draft.name = it }) }
+        ComfyConnectionSettings(requestPath, draft.url, draft::address, draft.secret, draft::credential, draft::received)
+        ComfyOutputSettings(editor, video)
+    }
 }
 
 @Composable
@@ -72,12 +76,12 @@ private fun ComfyConnectionSettings(requestPath: String, url: String,editUrl: (S
     var request by remember { mutableStateOf<Job?>(null) }
     ProfileConnectionSection(
         address = {
-            ProfileTextField("API 地址", url, { request?.cancel(); editUrl(it) },
+            EditorTextField("API 地址", url, { request?.cancel(); editUrl(it) },
                 keyboardType = KeyboardType.Uri, placeholder = "http://192.168.1.10:8188")
         },
         path = { ProfileTemplatePath(requestPath) },
         keyField = {
-            ProfileTextField("API Key（可选）", secret, { request?.cancel(); editSecret(it) },
+            EditorTextField("API Key", secret, { request?.cancel(); editSecret(it) },
                 keyboardType = KeyboardType.Password, visualTransformation = PasswordVisualTransformation())
         },
         actions = {
@@ -106,7 +110,7 @@ private fun ComfyOutputSettings(editor: ComfyEditorState,video: Boolean) {
             editor.doc = doc.copy(output = id)
         }
         var index by remember(doc.output,doc.resultIndex) { mutableStateOf(doc.resultIndex.toString()) }
-        ProfileTextField(label="结果序号（从 0 开始）",value=index,inline=true,onValueChange={ value ->
+        EditorTextField(label="结果序号（从 0 开始）",value=index,onValueChange={ value ->
             index=value
             value.toIntOrNull()?.takeIf { it>=0 }?.let { editor.doc=doc.copy(resultIndex=it) }
         },keyboardType=KeyboardType.Number)
@@ -122,41 +126,43 @@ private fun ComfyOutputSettings(editor: ComfyEditorState,video: Boolean) {
 }
 
 @Composable
-private fun ComfyTestSettings(doc: ComfyWorkflow,url: String,secret: String,video: Boolean) {
-    val tester=koinInject<ComfyProfileTest>()
-    val scope=rememberCoroutineScope()
-    var testing by remember { mutableStateOf(false) }
+private fun ComfyTestDialog(doc: ComfyWorkflow, url: String, secret: String, video: Boolean, onDismiss: () -> Unit) {
+    val tester = koinInject<ComfyProfileTest>()
+    val scope = rememberCoroutineScope()
     var running by remember { mutableStateOf(false) }
     var prompt by remember(doc.parameters) { mutableStateOf("") }
-    var fields by remember(doc.parameters) { mutableStateOf(emptyMap<String,String>()) }
+    var fields by remember(doc.parameters) { mutableStateOf(emptyMap<String, String>()) }
     var message by remember { mutableStateOf("") }
-    SheetDetailSection("试运行") {
-        TextButton(enabled=!running && url.isNotBlank() && doc.output.isNotEmpty(),onClick={testing=!testing}) {
-            Text(if(testing) "收起测试参数" else "测试当前配置")
-        }
-        if(testing) {
-            if(doc.parameters.any { it.key=="prompt" && it.type=="string" })
-                ProfileTextField(label="提示词",value=prompt,onValueChange={prompt=it})
-            ComfyArguments(doc,fields) { k,v -> fields=fields+(k to v) }
-            TextButton(enabled=!running,onClick={scope.launch {
-                running=true;message="测试中"
-                try { message=tester.verify(url.trim(),secret.trim(),doc,doc.formArguments(prompt,fields),video) }
-                catch(cancel: CancellationException) { throw cancel }
-                catch(e: Exception) { message=e.message ?: "试运行失败" }
-                finally { running=false }
-            }}) { Text("提交测试") }
-            if(message.isNotEmpty()) Text(message)
-        }
-    }
-}
-
-@Composable
-private fun DeleteProfile(busy: Boolean,delete: ()->Unit) {
-    var confirm by remember { mutableStateOf(false) }
-    TextButton(enabled=!busy,onClick={confirm=true}) { Text("删除配置") }
-    if(confirm) AlertDialog(onDismissRequest={confirm=false},title={Text("删除此配置？")},
-        confirmButton={TextButton(onClick={confirm=false;delete()}){Text("删除")}},
-        dismissButton={TextButton(onClick={confirm=false}){Text("取消")}})
+    AlertDialog(
+        onDismissRequest = { if (!running) onDismiss() },
+        title = { Text("测试当前配置") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+                if (doc.parameters.any { it.key == "prompt" && it.type == "string" }) {
+                    EditorTextField(label = "提示词", value = prompt, onValueChange = { prompt = it })
+                }
+                ComfyArguments(doc, fields) { k, v -> fields = fields + (k to v) }
+                if (message.isNotEmpty()) Text(message)
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !running,
+                onClick = {
+                    scope.launch {
+                        running = true; message = "测试中…"
+                        try { message = tester.verify(url.trim(), secret.trim(), doc, doc.formArguments(prompt, fields), video) }
+                        catch (cancel: CancellationException) { throw cancel }
+                        catch (e: Exception) { message = e.message ?: "试运行失败" }
+                        finally { running = false }
+                    }
+                },
+            ) { Text(if (running) "测试中…" else "提交测试") }
+        },
+        dismissButton = {
+            TextButton(enabled = !running, onClick = onDismiss) { Text("关闭") }
+        },
+    )
 }
 
 @androidx.compose.ui.tooling.preview.Preview

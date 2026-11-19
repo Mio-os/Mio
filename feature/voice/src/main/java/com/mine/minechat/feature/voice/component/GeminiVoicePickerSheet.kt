@@ -16,7 +16,11 @@ import com.mine.minechat.feature.voice.*
 
 @Composable
 internal fun GeminiVoicePickerSheet(profile: VoiceProfile, state: GeminiLibraryState, library: GeminiVoiceLibrary) {
-    ModalBottomSheet(onDismissRequest = { library.dismiss(VoicePanel.Closed) }) {
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
+    ModalBottomSheet(onDismissRequest = { library.dismiss(VoicePanel.Closed) }, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().padding(horizontal = Dimens.spacingL)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("音色", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)

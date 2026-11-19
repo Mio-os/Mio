@@ -31,7 +31,11 @@ internal fun GeminiVoiceReplicationSheet(state: GeminiLibraryState, library: Gem
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    ModalBottomSheet(onDismissRequest = { library.dismiss(VoicePanel.Picker) }) {
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
+    ModalBottomSheet(onDismissRequest = { library.dismiss(VoicePanel.Picker) }, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(Dimens.spacingL),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingM)) {
             Text("复刻音色", style = MaterialTheme.typography.titleLarge)

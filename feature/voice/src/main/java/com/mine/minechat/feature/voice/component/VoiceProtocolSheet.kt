@@ -7,12 +7,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.component.EntityOptionRow
+import com.mine.minechat.core.designsystem.component.providerBrandIconSpec
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.VoiceKind
@@ -27,7 +30,11 @@ internal fun VoiceProtocolSheet(
     onSelect: (VoiceProtocol) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -47,6 +54,7 @@ internal fun VoiceProtocolSheet(
                     EntityOptionRow(
                         name = protocol.label,
                         subtitle = protocol.defaultPath(kind),
+                        icon = providerBrandIconSpec(protocol.iconName()),
                         selected = false,
                         onClick = { onSelect(protocol) },
                     )
@@ -54,6 +62,20 @@ internal fun VoiceProtocolSheet(
             }
         }
     }
+}
+
+internal fun VoiceProtocol.iconName(): String = when (this) {
+    VoiceProtocol.OpenAICompat -> "openai"
+    VoiceProtocol.MiMo -> "xiaomimimo"
+    VoiceProtocol.Gemini -> "gemini"
+    VoiceProtocol.DeepSeek -> "deepseek"
+    VoiceProtocol.MiniMax -> "minimax"
+    VoiceProtocol.Qwen -> "alibabacloud"
+    VoiceProtocol.Grok -> "grok"
+    VoiceProtocol.ElevenLabs -> "elevenlabs"
+    VoiceProtocol.StepFun -> "stepfun"
+    VoiceProtocol.FishAudio -> "fishaudio"
+    VoiceProtocol.Doubao -> "doubao"
 }
 
 @Preview(showBackground = true)

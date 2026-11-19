@@ -1,8 +1,5 @@
 package com.mine.minechat.feature.provider.component
 
-import com.mine.minechat.core.designsystem.component.SheetDetailSection
-import com.mine.minechat.core.designsystem.component.ProfileConnectionSection
-import com.mine.minechat.core.designsystem.component.ProfileTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -11,11 +8,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import com.mine.minechat.core.designsystem.component.PlainToggleRow
-import com.mine.minechat.core.designsystem.component.ReadOnlyFieldRow
-import com.mine.minechat.core.designsystem.theme.Dimens
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import com.mine.minechat.core.designsystem.component.EditorTextField
+import com.mine.minechat.core.designsystem.component.PlainToggleRow
+import com.mine.minechat.core.designsystem.component.ProfileConnectionSection
+import com.mine.minechat.core.designsystem.component.ReadOnlyFieldRow
+import com.mine.minechat.core.designsystem.component.SheetDetailSection
+import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.feature.provider.ProviderDetailUiState
 import com.mine.minechat.feature.provider.R
 
@@ -31,7 +31,6 @@ fun ProviderConfigContent(
     onToggleEnabled: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // 表单滚动区独占整页
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
@@ -39,7 +38,11 @@ fun ProviderConfigContent(
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
     ) {
         SheetDetailSection("基本信息") {
-            ProfileTextField(stringResource(R.string.provider_name_label), uiState.name, onNameChange, inline = true)
+            EditorTextField(
+                label = stringResource(R.string.provider_name_label),
+                value = uiState.name,
+                onValueChange = onNameChange,
+            )
             ReadOnlyFieldRow(stringResource(R.string.provider_format_label), providerTypeName(uiState.type))
         }
         ProviderConnectionFields(
@@ -63,7 +66,6 @@ fun ProviderConfigContent(
     }
 }
 
-// 地址与路径的校验仍由提供商详情页负责。
 @Composable
 private fun ProviderConnectionFields(
     uiState: ProviderDetailUiState,
@@ -73,18 +75,32 @@ private fun ProviderConnectionFields(
 ) {
     ProfileConnectionSection(
         address = {
-            ProfileTextField(stringResource(R.string.provider_base_url_label), uiState.baseUrl, onBaseUrlChange,
-                keyboardType = KeyboardType.Uri, isError = uiState.baseUrlError,
-                supportingText = if (uiState.baseUrlError) stringResource(R.string.provider_base_url_error) else null)
+            EditorTextField(
+                label = stringResource(R.string.provider_base_url_label),
+                value = uiState.baseUrl,
+                onValueChange = onBaseUrlChange,
+                keyboardType = KeyboardType.Uri,
+                isError = uiState.baseUrlError,
+                supportingText = if (uiState.baseUrlError) stringResource(R.string.provider_base_url_error) else null,
+            )
         },
         path = {
-            ProfileTextField(stringResource(R.string.provider_path_label), uiState.path, onPathChange,
+            EditorTextField(
+                label = stringResource(R.string.provider_path_label),
+                value = uiState.path,
+                onValueChange = onPathChange,
                 isError = uiState.pathError,
-                supportingText = if (uiState.pathError) stringResource(R.string.provider_path_error) else null)
+                supportingText = if (uiState.pathError) stringResource(R.string.provider_path_error) else null,
+            )
         },
         keyField = {
-            ProfileTextField(stringResource(R.string.provider_api_key_label), uiState.apiKey, onApiKeyChange,
-                keyboardType = KeyboardType.Password, visualTransformation = PasswordVisualTransformation())
+            EditorTextField(
+                label = stringResource(R.string.provider_api_key_label),
+                value = uiState.apiKey,
+                onValueChange = onApiKeyChange,
+                keyboardType = KeyboardType.Password,
+                visualTransformation = PasswordVisualTransformation(),
+            )
         },
     )
 }

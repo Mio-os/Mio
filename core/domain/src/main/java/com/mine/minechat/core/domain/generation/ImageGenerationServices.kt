@@ -1,6 +1,7 @@
 package com.mine.minechat.core.domain.generation
 
 import com.mine.minechat.core.domain.attachment.ImageBytes
+import com.mine.minechat.core.domain.repository.AdvancedImageAccess
 import com.mine.minechat.core.domain.repository.AdvancedImageGenerationRepository
 import com.mine.minechat.core.domain.repository.AdvancedImageProfileRepository
 import com.mine.minechat.core.domain.repository.ImageGenerationRepository
@@ -35,6 +36,11 @@ class AdvancedImageGenerationService(private val profiles: AdvancedImageProfileR
         if (prompt.isBlank()) throw ImageConfigurationError("缺少参数 prompt")
         if (id.isBlank()) throw ImageConfigurationError("当前运行未绑定高级图片配置")
         val access = profiles.access(id) ?: throw ImageConfigurationError("高级图片配置已删除，请重新绑定")
+        return generate(access, prompt, aspectRatio, deliver)
+    }
+
+    suspend fun <T> generate(access: AdvancedImageAccess, prompt: String, aspectRatio: String?, deliver: suspend (ImageBytes) -> T): T {
+        if (prompt.isBlank()) throw ImageConfigurationError("缺少参数 prompt")
         if (access.profile.baseUrl.isBlank()) throw ImageConfigurationError("请填写此图片配置的 API 地址")
         if (access.profile.protocol != com.mine.minechat.core.model.generation.AdvancedImageProtocol.COMFYUI) {
             if (access.apiKey.isBlank()) throw ImageConfigurationError("请填写此图片配置的 API Key")

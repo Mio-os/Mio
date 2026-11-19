@@ -70,7 +70,7 @@ class VideoProfilesViewModelTest {
             val aliyun = VideoProfileTemplate.forProtocol(VideoProtocol.HAPPYHORSE)
             assertEquals("阿里云", aliyun.title)
             assertEquals(aliyun.title, aliyun.initialName)
-            assertEquals("https://dashscope.aliyuncs.com", aliyun.addressExample)
+            assertEquals("https://dashscope.aliyuncs.com/api/v1", aliyun.addressExample)
             vm.save(aliyun.protocol, VideoForm("ali", aliyun.initialName, "https://custom.example/", "other",
                 "happyhorse-1.1-t2v", "4:3", 3, "480P")) {}
             runCurrent()

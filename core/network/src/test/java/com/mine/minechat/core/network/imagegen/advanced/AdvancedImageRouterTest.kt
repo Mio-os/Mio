@@ -94,6 +94,27 @@ class AdvancedImageRouterTest {
         }
     }
 
+    @Test fun customRequestPathsAreHonored() {
+        val customRoutes = CopyOnWriteArrayList<String>()
+        ImageTestServer { req ->
+            customRoutes += req.requestURI.path
+            val body = if (req.requestURI.path.contains("generateContent")) gemini() else inline
+            req.reply(200, body.toByteArray())
+        }.use { api ->
+            val router = AdvancedImageRouter(GeminiImageAdapter(http, cache), privateImageClient(http), cache)
+            val openAi = AdvancedImageProfile("1", "OpenAI", "${api.url}/gateway", "wire", "1:1", OPENAI_IMAGES, path = "/custom/draw")
+            val gem = AdvancedImageProfile("2", "Gemini", "${api.url}/gateway", "wire", "1:1", GEMINI, path = "/v2/models/{model}:generateContent")
+            runBlocking {
+                router.consume(AdvancedImageAccess(openAi, "k"), prompt, "1:1") { image -> ByteArrayOutputStream().also { image.writeTo(it) } }
+                router.consume(AdvancedImageAccess(gem, "k"), prompt, "1:1") { image -> ByteArrayOutputStream().also { image.writeTo(it) } }
+            }
+        }
+        assertEquals(
+            listOf("/gateway/custom/draw", "/gateway/v2/models/wire:generateContent"),
+            customRoutes,
+        )
+    }
+
     @Test fun rejectsExpiredAndOversizedDownloads() {
         for (status in listOf(403, 200)) ImageTestServer(true) { req ->
             if (status == 403) req.reply(status, byteArrayOf()) else req.use { it.sendResponseHeaders(200, 21L * 1024 * 1024) }

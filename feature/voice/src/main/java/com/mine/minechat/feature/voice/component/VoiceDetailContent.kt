@@ -1,8 +1,8 @@
 package com.mine.minechat.feature.voice.component
 
+import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.SheetDetailSection
 import com.mine.minechat.core.designsystem.component.ProfileConnectionSection
-import com.mine.minechat.core.designsystem.component.ProfileTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -109,7 +109,7 @@ private fun VoiceConfigForm(
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
     ) {
         SheetDetailSection("基本信息") {
-            ProfileTextField(stringResource(R.string.voice_create_name), draft.name, onNameChange, inline = true)
+            EditorTextField(stringResource(R.string.voice_create_name), draft.name, onNameChange)
             ReadOnlyFieldRow(stringResource(R.string.voice_detail_protocol), draft.protocol.label)
         }
         VoiceConnectionFields(draft, onBaseUrlChange, onPathChange, onApiKeyChange)
@@ -128,7 +128,7 @@ private fun VoiceConfigForm(
 @Composable
 private fun VoiceModelField(draft: VoiceProfile, onModelChange: (String) -> Unit) {
     val isResource = draft.protocol == VoiceProtocol.Doubao
-    ProfileTextField(
+    EditorTextField(
         label = stringResource(if (isResource) R.string.voice_resource_id else R.string.voice_model),
         value = draft.model,
         onValueChange = onModelChange,
@@ -148,13 +148,13 @@ private fun VoiceConnectionFields(
 ) {
     ProfileConnectionSection(
         address = {
-            ProfileTextField(stringResource(R.string.voice_detail_base_url), draft.baseUrl, onBaseUrlChange,
+            EditorTextField(stringResource(R.string.voice_detail_base_url), draft.baseUrl, onBaseUrlChange,
                 keyboardType = KeyboardType.Uri, isError = draft.requiresWorkspaceAddress,
                 supportingText = if (draft.requiresWorkspaceAddress) stringResource(R.string.voice_asr_workspace_hint) else null)
         },
-        path = { ProfileTextField(stringResource(R.string.voice_detail_path), draft.path, onPathChange) },
+        path = { EditorTextField(stringResource(R.string.voice_detail_path), draft.path, onPathChange) },
         keyField = {
-            ProfileTextField(stringResource(R.string.voice_create_api_key), draft.apiKey, onApiKeyChange,
+            EditorTextField(stringResource(R.string.voice_create_api_key), draft.apiKey, onApiKeyChange,
                 keyboardType = KeyboardType.Password, visualTransformation = PasswordVisualTransformation())
         },
     )
@@ -171,7 +171,7 @@ private fun TtsOnlyFields(
 
     // 只向有风格通道的协议开放此字段。
     if (draft.protocol.supportsInstruction) {
-        ProfileTextField(
+        EditorTextField(
             label = stringResource(R.string.voice_tts_instruction),
             value = draft.instruction,
             onValueChange = onInstructionChange,
@@ -218,10 +218,9 @@ private fun TtsVoiceField(draft: VoiceProfile, onVoiceChange: (String) -> Unit) 
     val choices = draft.protocol.voiceChoices
     val label = stringResource(R.string.voice_tts_voice)
     if (choices.isEmpty()) {
-        ProfileTextField(
+        EditorTextField(
             label = label,
             value = draft.voice,
-            inline = true,
             onValueChange = onVoiceChange,
             isError = draft.protocol.requiresVoice && draft.effectiveVoice.isBlank(),
         )

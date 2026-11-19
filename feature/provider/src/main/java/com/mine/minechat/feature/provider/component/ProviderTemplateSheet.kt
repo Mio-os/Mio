@@ -11,17 +11,17 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import com.mine.minechat.core.designsystem.component.BrandIconType
 import com.mine.minechat.core.designsystem.component.EntityIcon
-import com.mine.minechat.core.designsystem.component.EntityIconBackground
-import com.mine.minechat.core.designsystem.component.EntityIconStyle
+import com.mine.minechat.core.designsystem.component.providerBrandIconSpec
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.provider.ProviderTemplate
@@ -32,7 +32,11 @@ internal fun ProviderTemplateSheet(
     onSelect: (ProviderTemplate) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = stringResource(R.string.provider_template_sheet_title),
@@ -53,18 +57,15 @@ internal fun ProviderTemplateSheet(
 
 @Composable
 private fun ProviderTemplateRow(template: ProviderTemplate, onClick: () -> Unit) {
+    val iconSpec = providerBrandIconSpec(template.iconName)
     ListItem(
         modifier = Modifier.clickable(onClick = onClick),
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         leadingContent = {
             EntityIcon(
-                name = template.iconName,
-                type = BrandIconType.Provider,
-                style = EntityIconStyle(
-                    size = Dimens.entityOptionRowAvatarSize,
-                    contentSize = Dimens.entityOptionRowAvatarSize,
-                    background = EntityIconBackground.None,
-                ),
+                name = iconSpec.name,
+                type = iconSpec.type,
+                style = iconSpec.style,
             )
         },
         headlineContent = { Text(template.channel?.title ?: providerTypeName(template.type)) },

@@ -1,3 +1,45 @@
+## 2026-11-19 · 提供商五页签命名/可编辑路径/顶栏保存测试/未选模型占位统一与装机
+- **模板名称全面统一、去除括号与中圆点注释**：
+  - 通用模型（`ChatVideoInput.kt`、`ProviderTemplate.kt`）、图片生成（`ImageProfileTemplate.kt`）、ASR/TTS（`VoiceProtocol.kt`、`VoiceProtocolSheet.kt`）、视频生成（`VideoProfileTemplate.kt`）的阿里云模板统一命名为 `阿里云`（图标统一 `alibabacloud`，兼容百炼与千问 AI 地址）。
+  - 去掉所有模板名称后的括号注释与中圆点注释：`火山方舟 · Seedream` / `火山方舟 · Seedance` → `火山方舟`、`Grok（xAI）` → `Grok`、`StepFun（阶跃星辰）` → `StepFun`、`豆包语音（火山引擎）` → `豆包语音`。
+- **请求路径去重修正 + 路径可编辑（对齐通用模型）**：
+  - 去掉图片/视频默认请求路径中与 API 地址重复的版本前缀：OpenAI Images 与火山方舟图片改为 `/images/generations`、Gemini 图片改为 `/models/{model}:generateContent`、阿里云图片改为 `/services/aigc/multimodal-generation/generation`、火山方舟视频改为 `/contents/generations/tasks`、阿里云视频改为 `https://dashscope.aliyuncs.com/api/v1` + `/services/aigc/video-generation/video-synthesis`。
+  - `AdvancedImageProfile` 与 `VideoProfile` 新增持久化 `path` 字段与 `effectivePath()`，`AdvancedImageProfileEditScreen` 与 `VideoProfileEditScreen` 改为可编辑 `EditorTextField("路径", ...)`，`AdvancedImageRouter`、`GeminiImageAdapter`、`SeedanceAdapter`、`HappyHorseAdapter` 按配置路径发请求；五页签连接字段统一为 `名称` / `API 地址` / `路径` / `API Key`。
+- **保存与测试统一收入右上角顶栏**：
+  - 通用模型配置页（`ProviderDetailContent.kt`）、图片生成（`AdvancedImageProfileEditScreen.kt`）、视频生成（`VideoProfileEditScreen.kt`）、ASR/TTS（`VoiceDetailContent.kt`）、ComfyUI（`ComfyProfileEditorScreen.kt`）的「保存」统一放在右上角 `topBarActions`；移除底部占高的大按钮与常驻试运行卡片，通用模型配置页、图片生成（支持直接测当前未保存草稿）与 ComfyUI 设置页的「测试」一并收入右上角顶栏，结果统一走 `AppSnackbar`。
+- **未选模型占位**：`VoiceContent.kt`（ASR/TTS）、`AdvancedImageProfilesScreen.kt`、`VideoProfilesScreen.kt` 在未填写模型时列表卡片副标题统一显示 `未选择模型`，消除空白副标题。
+- **验证与装机**：全套单测、`lineGate`、`agentBoundaryGate`、`lintVitalRelease` 与 `:app:assembleRelease` 全绿（1997 tasks），产出 `装机包/minechat-release-20261119-21-36-provider-unified.apk`（13,476,143 字节），经 `adb -s ca772abf install -r` 覆盖安装至 `RMX3823`（Android 16，`ca772abf`，数据保留，`lastUpdateTime=2026-11-19 21:36:51`）；同步更新 `FILETREE.md` 与 `design/docs/提供商页面.md`。未启动或操作 UI，留待用户验收。
+
+## 2026-11-19 · 提供商五页签移除二次封装输入框并统一直调公共 EditorTextField
+- **移除 `ProfileTextField` 二次封装**（`core/designsystem/.../ProfileFormFields.kt`）：删除为配置页单独包底色的 `ProfileTextField`，消除 `OutlinedTextField` 浮动标签 `ClipOp.Difference` 在异色分组卡片内切出浅色补丁块的问题，严格对齐单输入入口规则（透明容器 + `outline`/`primary` 描边的 `editorFieldColors()`）。
+- **五页签及 ComfyUI 表单直调 `EditorTextField`**：`ProviderConfigContent.kt`、`AdvancedImageProfileEditScreen.kt`、`VideoProfileEditScreen.kt`、`VoiceDetailContent.kt`、`ComfyProfileEditorScreen.kt` 全部改为直接调用公共 `EditorTextField`（与助手详情角色卡表单完全同款）。
+- **验证与台账**：`:core:designsystem`、`:feature:provider`、`:feature:imagegen`、`:feature:videogen`、`:feature:voice`、`:core:comfyeditor` 全套 `testDebugUnitTest`、`:app:compileDebugKotlin`、`lineGate` 与 `agentBoundaryGate` 全绿（546 tasks）；同步更新 `FILETREE.md` 与 `design/docs/提供商页面.md`。按指令本轮不出包、不装机，等待后续 UI 修改指令。
+
+## 2026-11-19 · 提供商五页签输入框重绘与删除入口统一 Release 覆盖装机
+- 构建 `:app:assembleRelease` 成功（1701 tasks），交付包：[minechat-release-20261119-20-49-provider-forms.apk](../../装机包/minechat-release-20261119-20-49-provider-forms.apk)（13,471,199 字节）。
+- 使用 `adb -s ca772abf install -r` 覆盖安装至 `RMX3823`（Android 16，`ca772abf`），原数据保留；设备 `lastUpdateTime=2026-11-19 20:49:23`。未启动应用或操作 UI，留待用户验收。
+
+## 2026-11-19 · 提供商五页签输入框显隐重绘与三点删除逻辑统一
+- **彻底解决卡片内输入框「隐身只剩横线」**（`core/designsystem/.../ProfileFormFields.kt`、`SheetDetailSection.kt`）：
+  - `ProfileTextField` 取消透明背景与全透明边框，改用 `surfaceContainerLow` 柔和实体填充底色、`outlineVariant` 浅描边与 `errorContainer` 错态高亮，并取消 `inline = true` 窄右对齐框，统一为全宽标准圆角框（覆盖通用模型、图片、ASR、TTS、视频及 ComfyUI 设置页，修复 ASR 空白模型提示「模型不填无法使用」时上方框体不可见的问题）。
+  - `ProfileConnectionSection` 去掉与圆角框冲突的 `HorizontalDivider`，`SheetDetailSection` 内距调整为 `16.dp` / `12.dp`。
+- **五页签删除入口逻辑统一**：
+  - `feature/imagegen/AdvancedImageProfilesScreen.kt`、`feature/videogen/VideoProfilesScreen.kt` 的列表 `EntityCard` 统一补上右侧三点菜单（`onMore` → `EntityActionSheet` → `ConfirmDeleteDialog` → 删除）。
+  - 移除 `AdvancedImageProfileEditScreen.kt`、`VideoProfileEditScreen.kt`、`ComfyProfileEditorScreen.kt` 详情页内部的删除按钮与删除确认弹窗，对齐通用模型 / ASR / TTS「只在外部三点删除、内部不许删」规则。
+- **验证与台账**：`:core:designsystem`、`:feature:provider`、`:feature:imagegen`、`:feature:videogen`、`:feature:voice`、`:core:comfyeditor` 全套 `testDebugUnitTest`、`:app:compileDebugKotlin`、`lineGate` 与 `agentBoundaryGate` 全绿（546 tasks）；同步更新 `FILETREE.md` 与 `design/docs/提供商页面.md`。未重新打 Release 包及操作真机 UI，交由用户验收或确认出包。
+
+## 2026-11-19 · UI 综合改版 Release 覆盖装机
+- 基于 `58acaed7` 与本轮 Home / 创作库 / 提供商五页签 UI 改版构建 `:app:assembleRelease`（546+1701 任务链路均通过，lintVitalRelease 无新增告警），交付包：`装机包/minechat-release-20261119-20-36-ui-polish.apk`（13,469,211 字节）。
+- 使用 `adb -s ca772abf install -r` 覆盖安装至 `RMX3823`（Android 16，`ca772abf`），原数据保留；设备 `lastUpdateTime=2026-11-19 20:36:39`。未启动应用或操作 UI，页面视觉与交互留待用户验收。
+
+## 2026-11-19 · 提供商五页签分组无框输入、模板全展开与品牌图标补全
+- **分组输入框去框套框**（`core/designsystem/.../ProfileFormFields.kt`）：修正原仅置透明 `unfocusedIndicatorColor` 对 `OutlinedTextField` 聚焦/异常边框无效的问题，统一将 `focused/unfocused/disabled/errorIndicatorColor` 置透明，聚焦时仅给柔和 `surfaceContainerLow` 底色提示，并对齐 `ProfileTemplatePath` 左侧边距与 `HorizontalDivider` 细线；同时将图片/视频详情页底部按钮收口为全宽胶囊主钮与独立危险操作钮。
+- **Claude 图标防裁剪与品牌图标接入**：
+  - `core/designsystem/.../EntityIcon.kt` 新增 `providerBrandIconSpec`（`32dp` 槽位内放 `24dp` 图标、`RectangleShape` 不做圆形切角）与 `resolveProviderIconName`；`BrandIconResolver.kt` 补齐 `阿里云百炼`、`火山方舟`、`豆包语音`、`小米` 等确定性别名并补充 `BrandIconResolverTest` 单测。
+  - 分别接入 `ProviderTemplateSheet`（修复 Anthropic 底角被圆切）、`ImageProfileTemplate` + `ImageProfileTemplateSheet` + `AdvancedImageProfilesScreen`、`VideoProfileTemplate` + `VideoProfileTemplateSheet` + `VideoProfilesScreen`、`VoiceProtocolSheet` + `VoiceContent`。
+- **模板与音色弹窗首帧直展**：`ProviderTemplateSheet`、`ImageProfileTemplateSheet`、`VideoProfileTemplateSheet`、`VoiceProtocolSheet`、`GeminiVoicePickerSheet`、`GeminiVoiceReplicationSheet` 全部补配 `SheetValue.Expanded` 状态限制，打开直接完整展示。
+- **验证与台账**：`:core:designsystem`、`:feature:provider`、`:feature:imagegen`、`:feature:videogen`、`:feature:voice`、`:core:comfyeditor` 全部 `testDebugUnitTest`、`:app:compileDebugKotlin`、`lineGate` 及 `agentBoundaryGate` 全绿（546 tasks）；同步更新 `FILETREE.md`。未出包及操作真机 UI，留待用户验收。
+
 ## 2026-11-19 · 源码主线与全局回滚点
 
 - 在 D 盘源码主线整合视频生成、ComfyUI、创作库瀑布流、Gemini 音色和 A2UI 调试演示。整合前源码回滚提交为 `36e7993a`。

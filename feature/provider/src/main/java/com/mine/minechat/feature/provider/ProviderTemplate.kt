@@ -9,7 +9,7 @@ internal enum class ProviderTemplate(
     val channel: ChatChannelPreset? = null,
     private val nameOverride: String? = null,
 ) {
-    DashScope(ProviderType.OpenAI, "bailian", ChatChannelPreset.DashScope),
+    DashScope(ProviderType.OpenAI, "alibabacloud", ChatChannelPreset.DashScope),
     Ark(ProviderType.OpenAI, "doubao", ChatChannelPreset.Ark),
     OpenAiChat(ProviderType.OpenAI, "openai", nameOverride = "OpenAI"),
     OpenAiResponses(ProviderType.OpenAIResponses, "openai", nameOverride = "OpenAI"),

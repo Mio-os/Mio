@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import com.mine.minechat.core.comfy.*
+import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.domain.attachment.ImageBytes
 import com.mine.minechat.core.domain.repository.MediaRepository
 import kotlinx.coroutines.*
@@ -37,7 +38,7 @@ fun ComfyArguments(graph: ComfyWorkflow, values: Map<String,String>, update: (St
         } else if (p.type == "boolean") {
             Row { Checkbox(value.toBoolean(),{update(p.key,it.toString())}); Text(label) }
         } else if (p.choices.isNotEmpty()) ComfyChoice(label,value,p.choices) { update(p.key,it) }
-        else OutlinedTextField(value,{update(p.key,it)},label={Text(label)})
+        else EditorTextField(label, value, { update(p.key, it) })
     }
     if(error.isNotBlank()) Text(error)
 }

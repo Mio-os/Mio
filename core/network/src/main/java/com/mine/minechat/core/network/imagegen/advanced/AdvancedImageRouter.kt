@@ -4,6 +4,7 @@ import com.mine.minechat.core.domain.attachment.ImageBytes
 import com.mine.minechat.core.domain.repository.AdvancedImageAccess
 import com.mine.minechat.core.domain.repository.AdvancedImageGenerationRepository
 import com.mine.minechat.core.model.generation.AdvancedImageProtocol
+import com.mine.minechat.core.model.generation.effectivePath
 import com.mine.minechat.core.model.generation.formats
 import com.mine.minechat.core.network.http.HttpClients
 import kotlinx.coroutines.Dispatchers
@@ -59,7 +60,8 @@ internal class AdvancedImageRouter(
             AdvancedImageProtocol.DASHSCOPE_QWEN_IMAGE -> DashScopeQwenImageAdapter
         }
         val body = format.body(profile.wireId, prompt, profile.protocol.formats.getValue(aspectRatio))
-        val url = profile.baseUrl.toHttpUrl().newBuilder().addPathSegments(format.path).build()
+        val route = profile.effectivePath().trimStart('/').ifEmpty { format.path }
+        val url = profile.baseUrl.toHttpUrl().newBuilder().addPathSegments(route).build()
         val request = Request.Builder().url(url).header("Authorization", "Bearer ${access.apiKey}")
             .post(ImageRequestBody(body)).build()
         client.imageResponse(request) { response ->

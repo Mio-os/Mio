@@ -85,7 +85,7 @@ enum class VoiceProtocol(
         maxTtsSegmentChars = 10_000,
     ),
     Qwen(
-        label = "Qwen（阿里云百炼）",
+        label = "阿里云",
         defaultTtsPath = "/services/aigc/multimodal-generation/generation",
         defaultTtsBaseUrl = "https://dashscope.aliyuncs.com/api/v1",
         defaultAsrPath = "/chat/completions",
@@ -97,7 +97,7 @@ enum class VoiceProtocol(
         maxTtsSegmentChars = 600,
     ),
     Grok(
-        label = "Grok（xAI）",
+        label = "Grok",
         defaultTtsPath = "/tts",
         defaultTtsBaseUrl = "https://api.x.ai/v1",
         requiresTtsModel = false,
@@ -113,7 +113,7 @@ enum class VoiceProtocol(
         maxTtsSegmentChars = 3000,
     ),
     StepFun(
-        label = "StepFun（阶跃星辰）",
+        label = "StepFun",
         defaultTtsPath = "/audio/speech",
         defaultTtsBaseUrl = "https://api.stepfun.com/v1",
         defaultAsrPath = "/audio/asr/sse",
@@ -131,7 +131,7 @@ enum class VoiceProtocol(
         maxTtsSegmentChars = 3000,
     ),
     Doubao(
-        label = "豆包语音（火山引擎）",
+        label = "豆包语音",
         defaultTtsPath = "/tts/unidirectional",
         defaultTtsBaseUrl = "https://openspeech.bytedance.com/api/v3",
         defaultAsrPath = "/auc/bigmodel/recognize/flash",

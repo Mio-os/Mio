@@ -2,6 +2,7 @@ package com.mine.minechat.core.network.videogen.seedance
 
 import com.mine.minechat.core.domain.generation.*
 import com.mine.minechat.core.model.generation.VideoProfile
+import com.mine.minechat.core.model.generation.effectivePath
 import com.mine.minechat.core.network.videogen.*
 import kotlinx.serialization.json.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -9,7 +10,7 @@ import java.io.IOException
 
 internal object SeedanceAdapter : VideoTaskApi {
     private fun endpoint(profile: VideoProfile) =
-        profile.baseUrl.trimEnd('/').toHttpUrl().newBuilder().addPathSegments("contents/generations/tasks")
+        profile.baseUrl.trimEnd('/').toHttpUrl().newBuilder().addPathSegments(profile.effectivePath().trimStart('/'))
 
     override fun create(profile: VideoProfile, prompt: String) = videoPost(endpoint(profile).build(),
         buildJsonObject {

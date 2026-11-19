@@ -10,6 +10,7 @@ class BrandIconResolverTest {
     private val assets = setOf(
         "tencentcloud", "hunyuan", "openai", "gemini", "anthropic",
         "google", "alibabacloud", "baiducloud", "aws", "azure",
+        "bailian", "doubao", "xiaomimimo",
     )
 
     @Test
@@ -41,6 +42,10 @@ class BrandIconResolverTest {
         assertEquals("openai", BrandIconResolver.providerIconKeyFor("openaicompatible", assets))
         assertEquals("anthropic", BrandIconResolver.providerIconKeyFor("claude", assets))
         assertEquals("alibabacloud", BrandIconResolver.providerIconKeyFor("阿里云", assets))
+        assertEquals("bailian", BrandIconResolver.providerIconKeyFor("阿里云百炼", assets))
+        assertEquals("doubao", BrandIconResolver.providerIconKeyFor("火山方舟", assets))
+        assertEquals("doubao", BrandIconResolver.providerIconKeyFor("豆包语音", assets))
+        assertEquals("xiaomimimo", BrandIconResolver.providerIconKeyFor("小米", assets))
         assertEquals("baiducloud", BrandIconResolver.providerIconKeyFor("百度", assets))
     }
 

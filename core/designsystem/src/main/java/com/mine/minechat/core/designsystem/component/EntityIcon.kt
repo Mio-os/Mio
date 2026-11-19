@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -68,6 +69,32 @@ fun entityAvatarStyle(size: Dp, shape: Shape = CircleShape): EntityIconStyle = E
     fallbackTextStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
     fallbackColor = MaterialTheme.colorScheme.onSurface,
 )
+
+// 模板弹窗提供商图标规格：32dp 占位框内放 24dp 图标（留 4dp 呼吸边距）且不做圆形裁剪，避免贴边 SVG 被切角
+fun providerBrandIconSpec(name: String): EntityIconSpec = EntityIconSpec(
+    name = name,
+    type = BrandIconType.Provider,
+    style = EntityIconStyle(
+        size = Dimens.entityOptionRowAvatarSize,
+        contentSize = Dimens.entityIconSize,
+        shape = RectangleShape,
+        background = EntityIconBackground.None,
+    ),
+)
+
+// 列表卡提供商图标名解析：优先按用户自定义名称匹配，未命中则回落到模板/协议默认图标键
+@Composable
+fun resolveProviderIconName(displayName: String, fallbackIconName: String): String {
+    val context = LocalContext.current
+    val darkTheme = LocalDarkMode.current
+    return remember(displayName, fallbackIconName, darkTheme) {
+        if (BrandIconResolver.resolve(context, BrandIconType.Provider, displayName, darkTheme) != null) {
+            displayName
+        } else {
+            fallbackIconName
+        }
+    }
+}
 
 // 全局唯一实体图标派发器：图片 → 品牌 SVG → 首字兜底；
 // 背景、尺寸、形状、着色全由本件负责，调用方只用 style 表达语义

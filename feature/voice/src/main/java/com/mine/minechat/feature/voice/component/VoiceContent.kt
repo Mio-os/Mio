@@ -12,10 +12,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import com.mine.minechat.core.designsystem.component.BrandIconType
 import com.mine.minechat.core.designsystem.component.EntityActionSheet
 import com.mine.minechat.core.designsystem.component.EntityCard
+import com.mine.minechat.core.designsystem.component.EntityIcon
 import com.mine.minechat.core.designsystem.component.EmptyStateHint
 import com.mine.minechat.core.designsystem.component.SheetAction
+import com.mine.minechat.core.designsystem.component.resolveProviderIconName
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.VoiceKind
@@ -84,9 +87,11 @@ private fun VoiceProfileList(
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
         items(profiles, key = { it.id }) { profile ->
+            val iconName = resolveProviderIconName(profile.displayName, profile.protocol.iconName())
             EntityCard(
                 title = profile.displayName,
                 subtitle = profileSubtitle(profile),
+                leading = { EntityIcon(name = iconName, type = BrandIconType.Provider) },
                 // 点卡片 = 进配置页
                 onClick = { onProfileClick(profile) },
                 onMore = { onMoreClick(profile) },
@@ -95,10 +100,14 @@ private fun VoiceProfileList(
     }
 }
 
-// 卡片副标题：模型名、音色和启用状态。
+// 卡片副标题：未填模型时显式显示「未选择模型」，避免列表气泡空副标题。
 @Composable
 private fun profileSubtitle(profile: VoiceProfile): String = buildList {
-    if (profile.model.isNotBlank()) add(profile.model)
+    when {
+        profile.model.isNotBlank() -> add(profile.model)
+        profile.requiresModel -> add(stringResource(R.string.voice_no_model))
+        else -> add(profile.protocol.label)
+    }
     if (profile.voice.isNotBlank()) add(profile.voice)
     if (profile.enabled) add(stringResource(R.string.voice_in_use))
 }.joinToString(" · ")

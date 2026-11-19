@@ -103,7 +103,7 @@ class ProviderViewModelTest {
 
     @Test
     fun `点模板即以默认名称保存并打开详情`() = runTest {
-        val expectedNames = listOf("阿里云百炼", "火山方舟", "OpenAI", "OpenAI", "Gemini", "Anthropic")
+        val expectedNames = listOf("阿里云", "火山方舟", "OpenAI", "OpenAI", "Gemini", "Anthropic")
         val repo = FakeProviderRepository()
         val vm = ProviderViewModel(repo)
         subscribe(vm)

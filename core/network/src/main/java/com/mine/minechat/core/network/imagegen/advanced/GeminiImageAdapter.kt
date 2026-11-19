@@ -3,6 +3,7 @@ package com.mine.minechat.core.network.imagegen.advanced
 import com.mine.minechat.core.domain.attachment.ImageBytes
 import com.mine.minechat.core.domain.repository.AdvancedImageGenerationRepository
 import com.mine.minechat.core.domain.repository.AdvancedImageAccess
+import com.mine.minechat.core.model.generation.effectivePath
 import com.mine.minechat.core.network.http.HttpClients
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -16,8 +17,8 @@ class GeminiImageAdapter(http: HttpClients, private val cacheDir: File) : Advanc
 
     override suspend fun <T> consume(access: AdvancedImageAccess, prompt: String,
         aspectRatio: String, deliver: suspend (ImageBytes) -> T): T = withContext(Dispatchers.IO) {
-        val url = access.profile.baseUrl.toHttpUrl().newBuilder().addPathSegment("models")
-            .addPathSegment("${access.profile.wireId}:generateContent").build()
+        val route = access.profile.effectivePath().trimStart('/').replace("{model}", access.profile.wireId)
+        val url = access.profile.baseUrl.toHttpUrl().newBuilder().addPathSegments(route).build()
         val request = Request.Builder().url(url)
             .header("x-goog-api-key", access.apiKey)
             .post(ImageRequestBody(geminiImageBody(prompt, aspectRatio))).build()

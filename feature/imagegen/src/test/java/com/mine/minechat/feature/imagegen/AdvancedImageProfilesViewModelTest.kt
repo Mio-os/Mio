@@ -36,11 +36,11 @@ class AdvancedImageProfilesViewModelTest {
     @Test fun templatePathsMatchTheProviderEndpoints() {
         assertEquals(
             mapOf(
-                AdvancedImageProtocol.OPENAI_IMAGES to "/v1/images/generations",
-                AdvancedImageProtocol.GEMINI to "/v1beta/models/{model}:generateContent",
-                AdvancedImageProtocol.ARK_SEEDREAM to "/api/v3/images/generations",
+                AdvancedImageProtocol.OPENAI_IMAGES to "/images/generations",
+                AdvancedImageProtocol.GEMINI to "/models/{model}:generateContent",
+                AdvancedImageProtocol.ARK_SEEDREAM to "/images/generations",
                 AdvancedImageProtocol.COMFYUI to "/prompt",
-                AdvancedImageProtocol.DASHSCOPE_QWEN_IMAGE to "/api/v1/services/aigc/multimodal-generation/generation",
+                AdvancedImageProtocol.DASHSCOPE_QWEN_IMAGE to "/services/aigc/multimodal-generation/generation",
             ),
             ImageProfileTemplate.entries.associate { it.protocol to it.requestPath },
         )
@@ -70,6 +70,9 @@ class AdvancedImageProfilesViewModelTest {
                 assertEquals(protocol, created.profile.protocol)
                 assertEquals("", created.apiKey)
                 if (protocol == AdvancedImageProtocol.OPENAI_IMAGES) assertEquals("OpenAI", created.profile.name)
+                if (protocol == AdvancedImageProtocol.DASHSCOPE_QWEN_IMAGE) assertEquals("阿里云", created.profile.name)
+                if (protocol == AdvancedImageProtocol.ARK_SEEDREAM) assertEquals("火山方舟", created.profile.name)
+                assertEquals(ImageProfileTemplate.forProtocol(protocol).requestPath, created.profile.path)
                 assertFalse(vm.choosingTemplate.value)
                 vm.delete(created.profile.id) {}
                 runCurrent()

@@ -65,8 +65,8 @@ fun SheetDetailSection(
             color = Color.Transparent,
         ) {
             Column(
-                modifier = Modifier.padding(Dimens.spacingM),
-                verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+                modifier = Modifier.padding(Dimens.spacingL),
+                verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
                 content = content,
             )
         }

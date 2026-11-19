@@ -579,21 +579,21 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── build.gradle.kts · Compose 与 Koin 配置模块。
 │   │   ├── src/main/AndroidManifest.xml · 模块清单。
 │   │   ├── src/main/java/com/mine/minechat/feature/videogen/
-│   │   │   ├── VideoProfilesScreen.kt · 视频配置列表与模板弹层入口。
+│   │   │   ├── VideoProfilesScreen.kt · 视频配置列表、外部三点删除菜单与模板弹层入口。
 │   │   │   ├── VideoProfilesViewModel.kt · 视频配置的创建、保存及删除。
-│   │   │   ├── VideoProfileEditScreen.kt · 私有凭据、模型与默认参数表单。
-│   │   │   ├── VideoProfileTemplate.kt · 方舟、阿里云和 ComfyUI 视频模板的默认名称与基础地址。
-│   │   │   └── component/VideoProfileTemplateSheet.kt · 视频模板选择器。
+│   │   │   ├── VideoProfileEditScreen.kt · 视频配置编辑路由、顶栏保存入口及私有连接与参数表单（含可编辑请求路径）。
+│   │   │   ├── VideoProfileTemplate.kt · 方舟、阿里云和 ComfyUI 视频模板的默认名称、图标键与基础地址。
+│   │   │   └── component/VideoProfileTemplateSheet.kt · 完整展开的视频模板选择器（含品牌图标）。
 │   │   └── src/test/java/com/mine/minechat/feature/videogen/VideoProfilesViewModelTest.kt · 创建、取消、编辑和删除测试。
 │   ├── imagegen/                    · 高级图片配置，不枚举通用模型
 │   │   ├── build.gradle.kts · Android 配置模块装配。
 │   │   ├── src/main/AndroidManifest.xml · 模块清单。
 │   │   ├── src/main/java/com/mine/minechat/feature/imagegen/
-│   │   │   ├── AdvancedImageProfilesScreen.kt · 独立高级配置列表和模板选择弹层入口。
-│   │   │   ├── AdvancedImageProfileEditScreen.kt · 已创建的图片记录编辑路由、协议表单及样品测试入口。
+│   │   │   ├── AdvancedImageProfilesScreen.kt · 独立高级配置列表、外部三点删除菜单与模板选择弹层入口。
+│   │   │   ├── AdvancedImageProfileEditScreen.kt · 图片配置编辑路由、顶栏测试与保存入口及协议表单（含可编辑请求路径）。
 │   │   │   ├── AdvancedImageProfilesViewModel.kt · 图片配置读写、模板选择与测试，不访问通用提供商。
-│   │   │   ├── ImageProfileTemplate.kt · 独立生图模板的名称、请求路径、基础地址示例与表单提示。
-│   │   │   └── component/ImageProfileTemplateSheet.kt · 高级图片模板底部选择弹层。
+│   │   │   ├── ImageProfileTemplate.kt · 独立生图模板的名称、图标键、请求路径、基础地址示例与表单提示。
+│   │   │   └── component/ImageProfileTemplateSheet.kt · 完整展开的高级图片模板底部选择弹层（含品牌图标）。
 │   │   └── src/test/java/com/mine/minechat/feature/imagegen/AdvancedImageProfilesViewModelTest.kt · 模板、草稿取消、编辑与删除测试。
 │   ├── creation/                    · 独立创作，不创建聊天
 │   │   ├── build.gradle.kts · Android 创作模块装配。
@@ -629,10 +629,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ModelEditScreen.kt · 模型编辑子页薄壳（**SettingsTabsPage 两页签「基本配置 / 思考字段」** + 顶栏保存 + 返回脏确认 + missing 回退；create/edit 同页，modelId 为空=新增）
 │   │       │   ├── component/      · 提供商私有子组件（列表骨架/详情页骨架/配置/模型 + 弹窗）
 │   │       │   │   ├── ProviderListContent.kt · 通用模型提供商列表与空态；拖拽排序、菜单和模板弹层归本页，顶栏归提供商宿主。
-│   │       │   │   ├── ProviderDetailContent.kt · 公共设置页骨架，测试按钮锚定公共模型选择器，列表限当前提供商的已挂载聊天模型
+│   │       │   │   ├── ProviderDetailContent.kt · 公共页签设置骨架：配置页顶栏放置测试（锚定当前提供商聊天模型选择器）与保存，模型页底栏放置获取与添加动作圆
 │   │       │   │   ├── ProviderDialogs.kt · 提供商格式显示名和删除动作菜单
-│   │       │   │   ├── ProviderTemplateSheet.kt · 底部模板列表，显示名称和端点路径，点选直接创建并进入配置
-│   │       │   │   ├── ProviderConfigContent.kt · 提供商配置内容（**首行 API 格式只读行 = 公共 `ReadOnlyFieldRow`**——创建即定型、无切换入口；四输入框走公共 EditorTextField：名称/APIKey/API 地址/路径，地址·路径带 isError+supportingText 错误态；**思考回传开关（2026-11-10）= 公共 PlainToggleRow 裸行**，位置在「路径」下方、「启用提供商」上方，默认开、即时落库，语义 = 历史轮思考内容是否随请求发回；**启用开关 = 公共 PlainToggleRow 裸行无气泡即时落库**（2026-11-10 两次法则上提 designsystem，私有原件已删；Switch 配色走公共 editorSwitchColors）；保存入口 = 详情页底部右圆（2026-10-22；顶栏文字保存已撤）；连接三字段内聚 ProviderConnectionFields）
+│   │       │   │   ├── ProviderTemplateSheet.kt · 完整展开的底部模板列表，显示无裁剪品牌图标、名称和端点路径，点选直接创建并进入配置
+│   │       │   │   ├── ProviderConfigContent.kt · 提供商配置内容：基本信息（名称、API 格式只读行）、服务连接（API 地址、路径、API Key，直调公共 EditorTextField）与行为开关（思考回传、启用提供商，走 PlainToggleRow 即时落库）
 │   │       │   │   ├── ProviderModelsContent.kt · 归属模型内容（2026-10-31 模型编辑改独立子页：本件不再挂表单弹层；单列模型行卡列表〔整卡/行尾「设置」同路 → onModelClick 导航到 ModelEditRoute〕；挑选器弹层由详情页 showPicker 驱动；卡片长按 = 删除确认，挑选器**取消勾选**卸载走静默路径；列表底部避让 = segmentTabClearance）
 │   │       │   │   ├── ModelEditSections.kt · 模型编辑页表单体（基本区：模型 ID 编辑只读/显示名，**两个框都不给示例占位**（2026-11-12 用户令：不允许举例模型）/**类型候选 = providerKind.modelTypes()（MODEL 只四档：聊天/嵌入/图像/重排）**；CHAT 区：**三数值参数小组（上下文窗口/温度/Top-p）组内 8dp 紧挨**——上下文窗口纯数字空串=0〔占位 262000〕+ 采样双件温度/Top-p 小数框〔#70 D11：留空 = 关闭不进请求体，量程 SAMPLING_* 各自校验，两位小数 Locale.US〕；输入模态走公共 SegmentedMultiChoiceRow，能力多选已随 ModelAbility 退役）
 │   │       │   │   ├── ModelEditDiscardDialog.kt · 模型编辑页返回脏确认（未保存丢弃提示，不自动保存）
@@ -1212,9 +1212,9 @@ MineChat/  (D:\Mine\MineChat)
 │       │   │   ├── component/VoiceDetailContent.kt · 语音配置表单，按协议显示连接、模型、音色、格式与播放方式。
 │       │   │   ├── component/TtsPlaybackModeField.kt · 选择整段合成或流式播放。
 │       │   │   ├── component/VoiceDeleteDialog.kt · 删除确认弹窗，复用公共 ConfirmDeleteDialog
-│       │   │   ├── component/GeminiVoicePickerSheet.kt · 预置及项目音色列表、刷新和复刻入口。
-│       │   │   ├── component/GeminiVoiceReplicationSheet.kt · 复刻表单、文件选择器与录音权限入口。
-│       │   │   ├── component/VoiceProtocolSheet.kt · 可滚动的语音模板底部列表，显示该方向支持的协议及默认路径。
+│       │   │   ├── component/GeminiVoicePickerSheet.kt · 完整展开的预置及项目音色列表、刷新和复刻入口。
+│       │   │   ├── component/GeminiVoiceReplicationSheet.kt · 完整展开的复刻表单、文件选择器与录音权限入口。
+│       │   │   ├── component/VoiceProtocolSheet.kt · 完整展开的语音模板底部列表，显示品牌图标、协议及默认路径。
 │       │   │   ├── component/VoiceFormats.kt · 常见音频容器格式序列（mp3/wav/opus/aac/flac/pcm，顺序 = 推荐度；详情页「点一行循环切换」取它）
 │       │   │   ├── navigation/VoiceDetailRoute.kt · ASR 或 TTS 单条配置的详情路由。
 │       │   │   └── di/VoiceModule.kt · voiceModule：viewModelOf(VoiceViewModel / VoiceDetailViewModel)
@@ -1265,7 +1265,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyCanvas.kt
 │   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyEditor.kt
 │   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyInspector.kt
-│   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyProfileEditorScreen.kt · 画布与设置双页签。
+│   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyProfileEditorScreen.kt · 画布与设置双页签，顶栏放置测试与保存入口。
 │   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyProfileDraft.kt · 配置编辑页草稿与实例节点定义。
 │   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyGraphLayout.kt · 节点尺寸、真实端口、命中与 API 图排版。
 │   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyNodeCard.kt · 原生节点卡、输入输出与端口标记。
@@ -1310,14 +1310,14 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── Automation.kt · 自动化的动作、触发器、作用范围、执行方式和运行记录模型。
 │   │       ├── SessionPermission.kt · 档位、存储状态和工具访问类别
 │   │       ├── AgentConfigLayer.kt · 稀疏覆盖、字段来源及会话基线的可序列化结构。
-│   │       ├── generation/VideoProfile.kt · 私有视频配置及各协议的画幅、时长与分辨率。
-│   │       ├── generation/AdvancedImageProfile.kt · 高级配置、协议与可选宽高比。
+│   │       ├── generation/VideoProfile.kt · 私有视频配置（含可编辑请求路径）及各协议的默认路径、画幅、时长与分辨率。
+│   │       ├── generation/AdvancedImageProfile.kt · 高级图片配置（含可编辑请求路径）、协议默认路径与可选宽高比。
 │   │       ├── generation/AdvancedImageFormat.kt · 各协议可选画幅与请求尺寸对照。
 │   │       ├── generation/ImageCreationSource.kt · 作品来源、运行入口与绑定标识。
 │   │       ├── SessionConfig.kt · Agent 生效配置，含模型、工具、世界书组与正则组、工作区和执行设置。
 │   │       ├── SessionTimeline.kt   · 会话时间线读取结果：messages=当前选中路径 + versions=每 id→同轮全版本 id；单事务一次读返回体（同快照，杜绝版本图脏读）
 │   │       ├── TimelineWindow.kt · 窗口请求与结果，记录双向分页边界和选中分支定位结果。
-│   │       ├── ChatVideoInput.kt   · 百炼与方舟连接模板、官方端点和模型视频能力判定、绑定 URL 的模型覆盖设置
+│   │       ├── ChatVideoInput.kt   · 阿里云与火山方舟连接模板、官方端点和模型视频能力判定、绑定 URL 的模型覆盖设置
 │   │       ├── ChatStream.kt · 协议共用的补全请求、消息、工具调用与流式事件。ModelInfo.chatRequest 统一构造模型请求。
 │   │       ├── TokenUsage.kt       · 补全 token 用量（输入/缓存/输出，各 provider 归一）
 │   │       ├── GenerationStats.kt  · 任务级生成统计（2026-10-17 统计栏改版）：GenerationStats（请求数/模型·工具耗时/TTFT 和与计数，气泡两块统计栏数据源）+ GenerationStatsCollector 纯函数收集器（轮边界打点：onRoundStart/onFirstToken 同轮幂等/onRoundEnd/onToolRun/onUsage → stats()/usage() 快照；token 求和写 usage 列「累计」新语义；**reset()（2026-11-07）：插话段切换时全归零，新段从零累积**；**实时面（2026-11-11）**：onStreamDelta（流式期每内容 delta 计 1 = 当前轮输出 token 估算）+ usageLive()（已完轮真实值 + 当前轮估算；onUsage 落地即清估算防双算）+ statsLive(now)（模型用时含在飞轮活体段）——表盘实时跳动的事实源，不落库）
@@ -2692,7 +2692,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── SettingsEntryItem.kt · 设置页「图标条目」统一构建（CardGroupScope 扩展：`settingsEntryItem(onClick, icon, @StringRes headlineRes, supportingRes)`，图标+标题+说明；五大分区复用；参数 `@StringRes` 因 CardGroup 内容 lambda 非 Composable 上下文）
 │           │   │   ├── EntityCard.kt       · 实体卡片（全项目列表气泡唯一标准：行首图标内置（默认渲染 EntityIcon，iconType/iconImage/iconModifier 逃生参数，leading 槽位可整体覆盖）/ subtitle 第二行小字 / badge 徽标 / trailing 尾部控件槽位；titleModifier = 名称 Text 的共享元素槽位；覆盖 助手/提供商/预设/世界书/正则/知识库）
 │           │   │   ├── FileBrowser.kt · 技能和工作区共用文件浏览组件（可点击的面包屑、文件与文件夹图标、大小格式、条目操作和空态）
-│           │   │   ├── EntityIcon.kt       · **全局唯一图标派发器**：`EntityIcon(name,image,type,style)` + `EntityIconStyle(size/contentSize/shape/background/fallbackTextStyle/fallbackColor)` + `EntityIconSpec`；三级内容 image→BrandIcon→首字；背景/圆角/尺寸/内缩/着色统一在本件画，`background = None/SurfaceBright/Custom`，调用方只选语义；`entityAvatarStyle(size)` 提供原 AvatarCircle 观感；ModelCard/EntityCard/OptionRow/消息头/头像全部走它
+│           │   │   ├── EntityIcon.kt       · **全局唯一图标派发器**：`EntityIcon(name,image,type,style)` + `EntityIconStyle` + `EntityIconSpec` + `providerBrandIconSpec` + `resolveProviderIconName`；三级内容 image→BrandIcon→首字；背景/圆角/尺寸/内缩/着色统一在本件画；ModelCard/EntityCard/OptionRow/消息头/头像全部走它
 │           │   │   ├── EntityImage.kt      · 头像 / 实体图标图片共用底座（EntityImage + EntityImageCache，两次法则上提）：① 固定解码尺寸 EntityImageDecodeSize = Size(320,320)（覆盖最大档 88dp×3.5=308px）⇒ 共享元素两端 Coil 记忆缓存键（含 coil#size）**同键**，源端已解码那份目标端直接命中，12MP 原图解码不再落在转场窗口内；② 进程内 SynchronizedLruCache<String, ImageBitmap>（8 条 ≈3.3MB 上界，键 = 图片引用字符串、文件名带时间戳故天然不失效）组合期同步命中即 Image(bitmap) 首帧直画，未命中才回落 AsyncImage 并在 onSuccess 写回（只取 BitmapImage.bitmap 原样引用 + asImageBitmap 包装，不拷贝）
 │           │   │   ├── ReadOnlyFieldRow.kt · 只读「标签—值」行（左灰标签 + 右值；`onClick` 非空 = 可点并补行尾尖角，暗示进下一层选）——创建即定型字段的公共行：提供商 API 格式行、语音协议行、TTS 音频格式行共用（两次法则）
 │           │   │   ├── PlainToggleRow.kt · **裸开关行（2026-11-10 新，两次法则上提）**：透明无气泡无分区标题，左文字右 Switch（editorSwitchColors）；提供商配置页 / 自动化任务详情页底部「启用」共用
@@ -2743,7 +2743,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── SingleOptionPickerDialog.kt · 共用的单选与多选选项弹层。
 │           │   │   ├── CompressWheels.kt     · 上下文压缩两把滚轮（触发/保留比例）的**档位表与换算**（纯函数 object：triggerEntries/Index/Value + keepEntries/Index/Value，数字一律取 core:model 常量；**表内无「关闭」档**——2026-10-27「手动/自动」枚举上线后关自动的语义由方式枚举承担，OFF/脏值经 triggerIndex 落首档防越界；两次法则：助手「上下文压缩」+ 全局配置「上下文压缩」两分区共用，原助手私有档位表退役）
 │           │   │   ├── CompressParamsDialog.kt · 上下文压缩弹窗（两必填数字框：**压缩比** / 保留比例，两框都合法才回传；文案槽 CompressDialogLabels，可选「立即压缩」支）——**聊天配置区专用**（全局配置页 2026-10-27 改独立分区滚轮后退出消费）
-│           │   │   ├── ProfileFormFields.kt · 提供商配置的分组输入行、连接卡、模板路径与短值选择行。
+│           │   │   ├── ProfileFormFields.kt · 提供商配置的连接分组卡、模板请求路径与短值选择行（文本输入直接走公共 EditorTextField）。
 │           │   │   ├── EditorFields.kt     · 编辑表单三件套（输入行/开关行/只读下拉；editorFieldColors 透明底 + 聚焦描边/label/光标 = primary / **失焦·失能描边 = outline 槽**〔真·M3 出厂同款；旧 outlineVariant 浅一档在 Claude 主题下与弹窗底近同色不可见，2026-10-21 修正〕；editorSwitchColors 开关 M3 默认配色 App 一款；EditorTextField = 全项目单行/多行输入唯一入口（label 可空 / minLines / maxLines / labelStyle / textStyle / visualTransformation / isError / supportingText，**两分支同口径**；⚠ 单行分支必须 singleLine=true（防软换行不可见 + 回车插 \n 两坑）；多行委托 CursorFollowTextField；**visualTransformation 仅单行分支**〔多行走 OutlinedTextField(state=) 重载无此参数〕；各编辑器页共用）
 │           │   │   ├── CompactTextField.kt · 紧凑输入框（BasicTextField + 小圆角底盒，36dp 高 / 8dp 圆角 / 左右 10dp 内衬〔Dimens.compactField*〕，空值显灰色斜体占位、持焦 primary 描边 + bringIntoView 滚入视野；**表格化多框一行**场景专用，与 EditorTextField 明确分家；模型编辑页「思考字段」档位行使用，行高 ~52dp）
 │           │   │   ├── CursorFollowTextField.kt · 光标跟随输入框（全项目多行输入标准组件：TextFieldState、min~max 行生长 + 到顶框内滚 + 双向光标跟随 + 键盘 inset 变化向外层可滚祖先发 bringIntoView 顶起请求；效应分置 CursorFieldTextSync/CursorFieldImeLift/CursorFieldFollow 三子件；**colors 默认 = editorFieldColors 统一槽**〔2026-10-21 归一，旧裸出厂与统一槽两档口径曾并存〕；**仅 EditorTextField 多行分支调用，禁止业务侧直调**；圆角统一 editorFieldCorner）

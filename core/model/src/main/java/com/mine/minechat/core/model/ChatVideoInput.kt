@@ -7,7 +7,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.net.URI
 
 enum class ChatChannelPreset(val title: String, val baseUrl: String) {
-    DashScope("阿里云百炼", "https://dashscope.aliyuncs.com/compatible-mode/v1"),
+    DashScope("阿里云", "https://dashscope.aliyuncs.com/compatible-mode/v1"),
     Ark("火山方舟", "https://ark.cn-beijing.volces.com/api/v3"),
 }
 
