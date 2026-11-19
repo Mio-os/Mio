@@ -77,11 +77,12 @@ fun MorphPopup(
     cornerRadius: Dp = MorphPopupDefaultCorner,
     surfaceStyle: SurfaceStyle? = null,
     hazeState: HazeState? = null,
+    anchorRectOverride: Rect? = null,
     anchor: @Composable () -> Unit,
     menuContent: @Composable ColumnScope.() -> Unit,
 ) = MorphPopup(
     state.expanded, state::dismiss, modifier, alignment, hideAnchorWhileOpen,
-    cornerRadius, surfaceStyle, hazeState, anchor, menuContent,
+    cornerRadius, surfaceStyle, hazeState, anchorRectOverride, anchor, menuContent,
 )
 
 @Composable
@@ -94,6 +95,7 @@ fun MorphPopup(
     cornerRadius: Dp = MorphPopupDefaultCorner,
     surfaceStyle: SurfaceStyle? = null,
     hazeState: HazeState? = null,
+    anchorRectOverride: Rect? = null,
     anchor: @Composable () -> Unit,
     menuContent: @Composable ColumnScope.() -> Unit,
 ) {
@@ -105,7 +107,10 @@ fun MorphPopup(
     var mounted by remember { mutableStateOf(expanded) }
     val progress = remember { Animatable(if (expanded) 1f else 0f) }
 
-    val ready = mounted && contentSize.width > 0 && viewport.width > 0 && anchorInRoot.width > 0f
+    val resolvedAnchor = anchorRectOverride?.takeIf { it.width > 0f && it.height > 0f }
+        ?: if (anchorInRoot.width > 0f && anchorInRoot.height > 0f) anchorInRoot
+        else Rect(anchorInRoot.left, anchorInRoot.top, anchorInRoot.left + 1f, anchorInRoot.top + 1f)
+    val ready = mounted && contentSize.width > 0 && viewport.width > 0
 
     // 就绪后再从 0f 点火动画：彻底杜绝「窗口未就绪动画已偷跑一半」导致的突兀闪现
     LaunchedEffect(expanded) {
@@ -129,7 +134,7 @@ fun MorphPopup(
 
     val overlayComposable: @Composable () -> Unit = {
         val origin = overlayHost?.hostOriginInRoot ?: androidx.compose.ui.geometry.Offset.Zero
-        val anchorInHost = remember(anchorInRoot, origin) { anchorInRoot.translate(-origin.x, -origin.y) }
+        val anchorInHost = remember(resolvedAnchor, origin) { resolvedAnchor.translate(-origin.x, -origin.y) }
         MorphOverlayStage(
             ready = ready,
             anchor = anchorInHost,

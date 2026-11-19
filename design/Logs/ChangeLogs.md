@@ -2,6 +2,12 @@
 - 在 `design/testcases/chat-ime/` 用项目的聊天输入栏、侧栏组件和 Android 16 系统策略重放同一 Activity 停止、恢复。保留编辑焦点时，立即返回和等待 107 秒的结果一致，只有带前向导航标记才请求自动弹出键盘。开屉后清焦点的对照返回隐藏。
 - 三个专项 Compose 测试通过。复现说明记录同机约 107 秒的 IME 事件及其取证边界，FILETREE 登记重跑入口。本次只新增诊断材料。
 
+## 2026-11-20 · 聊天页会话配置与底部胶囊附件菜单接入 `MorphPopup` 同窗变形动效
+- **`MorphPopup.kt` 扩展 `anchorRectOverride`**：支持外部显式传入锚点矩形（供底部胶囊复用 `LocalHomeZoomAnchor.pillRect`），同时兼容 0×0 锚点回退。
+- **聊天顶栏「后台中心」左侧会话配置**（`ConfigBoxMenu.kt`、`ConfigBoxPermissionMenu.kt`）：主菜单、执行模式、权限模式统一收进同窗 `MorphPopup`，完整保留 `SurfaceSlot.Composer` 毛玻璃/噪声颗粒/发丝描边，点「思考」继续弹出原档位 `AlertDialog`。
+- **底部胶囊单击附件菜单**（`AttachMenuPopup.kt`、`AttachSheet.kt`）：以底部胶囊矩形为锚点居中向上同窗变形展开（保留毛玻璃/颗粒/描边，展开时保持胶囊可见不干扰双击/语音手势），收起时等比缩回胶囊。
+- **验证与台账**：`:core:designsystem:testDebugUnitTest`、`:feature:chat:testDebugUnitTest`（含 `ConfigBoxMenusLayoutTest`）、`:app:compileDebugKotlin`、`lineGate`、`popoverGate`、`agentBoundaryGate` 全绿（515 tasks）；同步更新 `FILETREE.md`。按指令本轮不出包、不装机。
+
 ## 2026-11-20 · `MorphPopup` 升级为全局同窗 Overlay + 后台中心保留毛玻璃/颗粒/描边与装机
 - **新增全局同窗浮层宿主 `MorphOverlayHost`**（`core/designsystem/.../component/MorphOverlayHost.kt`、`app/.../MainActivity.kt`）：与 `AppSnackbarRoot` 同构挂在根层，主窗口最顶层直接渲染形态弹窗，消除 Android `Popup` 建窗 3~5 帧延迟（无宿主时自动回退 `Popup`）。
 - **根治偷跑、残影与直角分离**（`MorphPopup.kt`、`MorphPopupMath.kt`、`MorphPopupMathTest.kt`）：

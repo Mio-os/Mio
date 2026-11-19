@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -18,56 +17,30 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.PopupProperties
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.extendColors
 import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
-import com.mine.minechat.core.designsystem.theme.style.SurfaceStyle
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.SessionPermission
 import com.mine.minechat.core.model.SessionPermissionState
 import com.mine.minechat.feature.chat.R
-import dev.chrisbanes.haze.HazeState
 
 private val permissionMenuCorner = 20.dp
 private val permissionCheckSize = 18.dp
-private val permissionMenuElevation = 0.dp
 private val permissionTextPadding = 12.dp
 private val permissionDotRadius = 1.8.dp
 private val permissionDotBorder = 0.7.dp
 
-// AppPopover 由 ConfigBoxMenus 承载；表面与主菜单共享 Composer 配方及采样源。
+// 权限模式二级菜单内容：由 ConfigBoxMenus 的 MorphPopup 统一承载毛玻璃/颗粒/描边外框。
 @Composable
-internal fun ConfigBoxPermissionMenu(
-    open: Boolean,
+internal fun ConfigBoxPermissionRows(
     controls: PermissionControls,
     close: () -> Unit,
-    surfaceStyle: SurfaceStyle,
-    hazeState: HazeState?,
 ) {
-    DropdownMenu(
-        expanded = open,
-        onDismissRequest = close,
-        containerColor = Color.Transparent,
-        tonalElevation = permissionMenuElevation,
-        shadowElevation = permissionMenuElevation,
-        properties = PopupProperties(focusable = false, dismissOnClickOutside = false, dismissOnBackPress = false),
-    ) {
-        PermissionMenuContent(controls, close, surfaceStyle, hazeState)
-    }
-}
-
-@Composable
-private fun PermissionMenuContent(
-    controls: PermissionControls,
-    close: () -> Unit,
-    surfaceStyle: SurfaceStyle,
-    hazeState: HazeState?,
-) {
-    Column(Modifier.surface(surfaceStyle, RoundedCornerShape(permissionMenuCorner), hazeState)) {
+    Column {
         SessionPermission.entries.forEach { mode ->
             val isSelected = controls.state.mode == mode
             DropdownMenuItem(
@@ -145,9 +118,9 @@ internal fun PermissionModeIcon(mode: SessionPermission) {
 @Composable
 private fun PermissionMenuPreview() {
     MineChatTheme {
-        PermissionMenuContent(
-            PermissionControls(SessionPermissionState(), true, {}), {},
-            LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, null), null,
-        )
+        val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, null)
+        Column(Modifier.surface(style, RoundedCornerShape(permissionMenuCorner), null)) {
+            ConfigBoxPermissionRows(PermissionControls(SessionPermissionState(), true, {}), {})
+        }
     }
 }

@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import com.mine.minechat.core.designsystem.component.AppPopover
 import dev.chrisbanes.haze.HazeState
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
@@ -47,29 +46,27 @@ internal fun AttachSheet(
     val scope = rememberCoroutineScope()
     var showInApp by remember { mutableStateOf(false) }
     var inAppFiles by remember { mutableStateOf<List<InAppFile>>(emptyList()) }
-    AppPopover(expanded = show && !showInApp, onDismiss = onDismiss) {
-        AttachMenuPopup(
-            expanded = show && !showInApp,
-            onDismiss = onDismiss,
-            hazeState = hazeState,
-            onCamera = pickers.onCamera,
-            onGallery = pickers.onGallery,
-            onFile = pickers.onFile,
-            onInApp = {
-                scope.launch {
-                    val images = try {
-                        listInAppImages(media)
-                    } catch (cancel: CancellationException) {
-                        throw cancel
-                    } catch (_: Exception) {
-                        emptyList()
-                    }
-                    inAppFiles = images + listInAppDocuments(context)
-                    showInApp = true
+    AttachMenuPopup(
+        expanded = show && !showInApp,
+        onDismiss = onDismiss,
+        hazeState = hazeState,
+        onCamera = pickers.onCamera,
+        onGallery = pickers.onGallery,
+        onFile = pickers.onFile,
+        onInApp = {
+            scope.launch {
+                val images = try {
+                    listInAppImages(media)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    emptyList()
                 }
-            },
-        )
-    }
+                inAppFiles = images + listInAppDocuments(context)
+                showInApp = true
+            }
+        },
+    )
     if (show && showInApp) {
         ModalBottomSheet(
             onDismissRequest = { showInApp = false; onDismiss() },
