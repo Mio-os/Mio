@@ -1,31 +1,26 @@
 package com.mine.minechat.feature.home
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -35,10 +30,8 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.NavBarMode
 import com.mine.minechat.feature.home.component.HomeBottomBar
 import com.mine.minechat.feature.home.component.HomeDashboard
+import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
-
-// 页签滑动时长（私有常量，集中声明）
-private const val tabSlideMillis = 260       // 主页 ↔ 设置 内容区左右滑动时长
 
 @Composable
 fun HomeScreen(
@@ -49,13 +42,22 @@ fun HomeScreen(
     onPlusClick: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var selectedTab by rememberSaveable { mutableStateOf(HomeTab.Home) }
-    // 设置页签按返回先切回主页页签；非栈顶（转场期）禁用，手势落回 nav3
-    BackHandler(enabled = selectedTab != HomeTab.Home && LocalNavForeground.current) { selectedTab = HomeTab.Home }
+    val pagerState = rememberPagerState(initialPage = HomeTab.Home.ordinal, pageCount = { HomeTab.entries.size })
+    val scope = rememberCoroutineScope()
+    val selectedTab = HomeTab.entries[pagerState.currentPage]
+    // 非主页页签按返回先滑回主页；非栈顶（转场期）禁用，手势落回 nav3
+    BackHandler(enabled = selectedTab != HomeTab.Home && LocalNavForeground.current) {
+        scope.launch { pagerState.animateScrollToPage(HomeTab.Home.ordinal) }
+    }
+    val pagerPosition = remember(pagerState) {
+        derivedStateOf { pagerState.currentPage + pagerState.currentPageOffsetFraction }
+    }
     HomeFamilyContent(
         uiState = uiState,
+        pagerState = pagerState,
         selectedTab = selectedTab,
-        onTabSelect = { selectedTab = it },
+        pagerPosition = { pagerPosition.value },
+        onTabSelect = { tab -> scope.launch { pagerState.animateScrollToPage(tab.ordinal) } },
         onPlusClick = onPlusClick,
         petsSlot = petsSlot,
         settingsSlot = settingsSlot,
@@ -63,18 +65,21 @@ fun HomeScreen(
     )
 }
 
-// 页签容器内容（无状态）：内容区全出血铺满，底栏悬浮吸底盖在内容之上
+// 页签容器内容：HorizontalPager 支持内容区左右手势跟手翻页 + 键盘在场自动关横滑；底栏悬浮吸底盖在内容之上
 @Composable
 internal fun HomeFamilyContent(
     uiState: HomeUiState,
-    selectedTab: HomeTab,
+    pagerState: androidx.compose.foundation.pager.PagerState = rememberPagerState(pageCount = { HomeTab.entries.size }),
+    selectedTab: HomeTab = HomeTab.entries[pagerState.currentPage],
+    pagerPosition: () -> Float = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
     onTabSelect: (HomeTab) -> Unit,
     onPlusClick: () -> Unit,
     petsSlot: @Composable () -> Unit,
     creationSlot: @Composable (Dp) -> Unit = {},
     settingsSlot: @Composable (bottomOverlayInset: Dp) -> Unit,
 ) {
-    // 悬浮底栏总高：作为页签内容的滚动末端内衬量
+    val density = LocalDensity.current
+    val keyboardVisible = WindowInsets.ime.getBottom(density) > 0
     val bottomOverlayInset = homeBottomBarTotalInset +
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val pageBg = MaterialTheme.colorScheme.surfaceContainerLow
@@ -85,22 +90,22 @@ internal fun HomeFamilyContent(
         }
     } else null
     Box(modifier = Modifier.fillMaxSize()) {
-        AnimatedContent(
-            targetState = selectedTab,
-            transitionSpec = { tabSlide() },
+        HorizontalPager(
+            state = pagerState,
+            beyondViewportPageCount = 1,
+            userScrollEnabled = !keyboardVisible,
             modifier = Modifier
                 .fillMaxSize()
                 .then(if (glassBackdrop != null) Modifier.layerBackdrop(glassBackdrop) else Modifier),
-            label = "homeTab",
-        ) { tab ->
-            when (tab) {
+        ) { page ->
+            when (HomeTab.entries[page]) {
                 HomeTab.Home -> HomeDashboard(state = uiState, bottomInset = bottomOverlayInset)
                 HomeTab.Pets -> petsSlot()
                 HomeTab.Creation -> creationSlot(bottomOverlayInset)
                 HomeTab.Settings -> settingsSlot(bottomOverlayInset)
             }
         }
-        // 悬浮底栏：叠在页签内容之上吸底
+        // 悬浮底栏：叠在页签内容之上吸底，玻璃模式透镜随 pagerPosition 实时跟手
         HomeBottomBar(
             selectedTab = selectedTab,
             onHomeClick = { onTabSelect(HomeTab.Home) },
@@ -109,18 +114,9 @@ internal fun HomeFamilyContent(
             onCreationClick = { onTabSelect(HomeTab.Creation) },
             onSettingsClick = { onTabSelect(HomeTab.Settings) },
             glassBackdrop = glassBackdrop,
+            pagerPosition = pagerPosition,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
-    }
-}
-
-// 页签滑动方向：按枚举序判前进/后退，两页滑满全幅严丝合缝拼接，零重叠零残影
-private fun AnimatedContentTransitionScope<HomeTab>.tabSlide(): ContentTransform {
-    val spec = tween<IntOffset>(tabSlideMillis, easing = FastOutSlowInEasing)
-    return if (targetState.ordinal > initialState.ordinal) {
-        slideInHorizontally(spec) { it } togetherWith slideOutHorizontally(spec) { -it }
-    } else {
-        slideInHorizontally(spec) { -it } togetherWith slideOutHorizontally(spec) { it }
     }
 }
 
@@ -130,7 +126,6 @@ private fun HomeFamilyContentPreview() {
     MineChatTheme {
         HomeFamilyContent(
             uiState = HomeUiState(isLoading = false, todayTokens = 1_284_300, totalTokens = 8_432_100),
-            selectedTab = HomeTab.Home,
             petsSlot = {},
             onTabSelect = {},
             onPlusClick = {},

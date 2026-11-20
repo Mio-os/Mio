@@ -68,6 +68,16 @@ private fun HomeTab.slotIndex(): Int = when (this) {
     HomeTab.Settings -> 4
 }
 
+// 4 个页签的连续位置 (0..3) 映射到底栏 5 个槽位 (0, 1, 跳过中央 2, 3, 4)
+private fun pagePositionToSlot(pos: Float): Float {
+    val clamped = pos.coerceIn(0f, 3f)
+    return when {
+        clamped <= 1f -> clamped
+        clamped <= 2f -> 1f + (clamped - 1f) * 2f
+        else -> 3f + (clamped - 2f)
+    }
+}
+
 // 三层真液态玻璃底栏（对齐 AndroidLiquidGlass LiquidBottomTabs）：
 // ① 可见玻璃底座 + 手指落点光晕 + 常规图标；② alpha=0 主色放大图标层（录进 tabsBackdrop）；
 // ③ 顶层 combinedBackdrop 水滴透镜：按住/长按即刻弹大 1.3x + 高光 + 内外阴影 + 折射图标产生彩虹色散。
@@ -80,6 +90,7 @@ internal fun GlassHomeBottomBar(
     onCreationClick: () -> Unit,
     onSettingsClick: () -> Unit,
     glassBackdrop: Backdrop,
+    pagerPosition: (() -> Float)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val tabsBackdrop = rememberLayerBackdrop()
@@ -90,12 +101,16 @@ internal fun GlassHomeBottomBar(
     var dragVelocity by remember { mutableFloatStateOf(0f) }
     var touchPosition by remember { mutableStateOf(Offset.Zero) }
 
-    val targetSlot = if (scrubbing) scrubSlot else selectedTab.slotIndex().toFloat()
-    val animatedSlot by animateFloatAsState(
-        targetValue = targetSlot,
+    val fallbackSlot by animateFloatAsState(
+        targetValue = selectedTab.slotIndex().toFloat(),
         animationSpec = spring(dampingRatio = 0.75f, stiffness = 420f),
         label = "glassLensSlot",
     )
+    val lensSlot = when {
+        scrubbing -> scrubSlot
+        pagerPosition != null -> pagePositionToSlot(pagerPosition())
+        else -> fallbackSlot
+    }
 
     val selectSlot: (Int) -> Unit = { idx ->
         when {
@@ -145,7 +160,7 @@ internal fun GlassHomeBottomBar(
         Box(
             modifier = Modifier
                 .padding(horizontal = homeBarInnerPadding)
-                .offset { IntOffset((slotWidth.toPx() * animatedSlot).roundToInt(), 0) }
+                .offset { IntOffset((slotWidth.toPx() * lensSlot).roundToInt(), 0) }
                 .width(slotWidth)
                 .height(glassLensHeight)
                 .liquidGlassInteractiveLens(

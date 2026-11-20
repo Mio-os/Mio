@@ -29,6 +29,14 @@
 - 行内和块级签名区分文本节点与元素，按长度编码字面值。转义的 `<strong>x</strong>` 和 `**x**` 即使使用相同样式也拥有不同的内容签名。
 - 回归测试从两段 Markdown 源文分别解析并比较行内和块级签名。修复前复现碰撞，修复后富文本 206 项单测、应用 Debug Kotlin 编译和 `lineGate` 均通过。
 
+## 2026-11-20 · 无限动画空闲空转清扫、绘制阶段延后读值与流式 Markdown 共享缓存保护
+
+- **胶囊按钮零空闲空转与零无效重绘**：`ComposerDecorPill` 仅在 `messageAnimation && generating` 时挂载 `InfiniteTransition`（按阶段仅建呼吸或旋转单通道），且在 `drawBehind` 内仅当需画动态描边时才读取动画 `State<Float>`，消除空闲态常驻动画与每帧重绘静态白线。
+- **静态历史助手头像零动画空转**：`rememberAvatarSurgeShape` 非涌动态直接早退返回 `CircleShape`；涌动态按 `0..359` 整数角度懒缓存 `Cookie6Sided` 形状，保留内容正立、只转外圈花边轮廓的原视觉语义。
+- **动态背景与同类无限动画延后至绘制阶段读值**：`MeshGradientBackground` 将 3 个动画进度推迟到 `Canvas` 绘制块内求值并静态化颜色列表；顺手清扫全仓其余 `InfiniteTransition`，将 `DayNightTrack` 抽屉滑块呼吸缩放/透明度推迟到 `graphicsLayer` 读取，`ShimmerBox` 提取静态渐变色列表。
+- **流式中间稿不污染共享解析缓存**：`parseToArtifactCached` / `loadMarkdownArtifact` 新增 `cacheResult` 门控，流式态（含换肤预热）只查 `MarkdownParseCache` 不回写中间半成品，防止冲刷挤占 512 项历史消息缓存；流式结束切回静态态时原位复用末帧产物并转正入库，零闪烁、零重解析且完整保留 CommonMark 语义。
+- 新增流式中间稿不挤占共享缓存单测；`:core:designsystem:testDebugUnitTest`、`:feature:chat:testDebugUnitTest`（`MarkdownParseCacheTest`）、`:app:compileDebugKotlin` 与 `lineGate` 硬门全部通过。
+
 ## 2026-11-20 · 修复冷启动恢复期间新待发重复执行
 
 - 普通待发与启动恢复共享同一次读盘。装入旧收件箱后才接纳新输入，聊天端在确认后清理对应草稿。
@@ -39,6 +47,27 @@
 
 - 在 Agent 内核方案中记录了队列项立即发送、Stop、失败暂停与冷启动结算的差异，以及逐项对齐顺序和验收时序。
 - 真实内核复现 A 最终失败后仍启动 B、C，真实文件存储复现恢复期间新 B 重复执行和同会话旧快照被覆盖。33 项现有内核回归通过。本次交付为方案。
+
+## 2026-11-20 · 主聊天页顶层重组隔离、稳定性契约补全与流式布局回调降噪
+
+- **稳定性契约扩编**：`compose_stability.conf` 补充只读值语义模型（`ModelInfo`、`ThinkingConfig`、`SessionConfig`、`FlowExecution`、`AgentRetry`、`ChatUiState`、`ComposerBindings`、`DisplaySkinHandle`），并同步更新 `design/docs/性能/性能技术实现.md` §3.4。
+- **消除 `ChatScreen` 与列表项每帧新建对象/Unstable Lambda**：`buildComposerBindings` 升级为 `rememberComposerBindings`；`ChatScreen` 记忆化 `chatModels`、`modelName`/`thinking`/`ringWindow`/`contextRing`、`configOwner`、`browserSlot`、`onMenuClick` 与 `chatMessageEditor`；`MessageListItems` 记忆化 `onListen`；`MessageBubble` 记忆化 `copy`/`retry`/`listen`；`MessageList` 补齐 `listContent` 记忆化键与 `flowInProgress`。
+- **多轮步骤过滤与流式布局回调降噪**：`ProcessFoldRow` 记忆化视频/生图工具卡片过滤；`Modifier.trackReadBlock` 在流式态（`LocalBodyStreaming.current`）直接短路返回 `this`，消除流式每帧几十个 Markdown 块的 `onGloballyPositioned` 回调与多余 `Box` 嵌套（流式结束后照常记录阅读断点）。
+- `:feature:chat:testDebugUnitTest`（`message.*`）、`:app:compileDebugKotlin` 与 `lineGate` 硬门全部通过。
+
+## 2026-11-20 · 最小化内部浏览器空闲暂停渲染与全仓 `WebView`/`AndroidView` 审计
+
+- **内部浏览器空闲自动暂停**：在 `core:browser` 新增 `BrowserPauseGate` 并接入 `BrowserSession`（覆盖 `foreground`、浮窗 `panelVisible`、`serialized` 工具调用与 `Loading` 状态）：仅当 App 切后台，或浮窗最小化且无 Agent 工具在飞且非页面加载期时调用 `webView.onPause()`，展开浮窗或 Agent 发起 `open`/`navigate`/`observe`/`act` 时立即 `webView.onResume()`，完整保留后台控网页语义且消除与聊天页的 `RenderThread`/CPU 争抢。
+- **隐藏态跳过视图绘制与离屏层**：`BrowserViewport` 非交互态将 `BrowserTouchHost` 设为 `View.INVISIBLE`（保留逻辑视口尺寸供后台 DOM/坐标查询，但跳过 `draw()`）；`BrowserScaledLayout` 隐藏态不再额外创建 `placeWithLayer` 缩放层。
+- **全仓同类审计**：核查全仓其余 3 处 `AndroidView`/`WebView`（`NativeSearchSources`、`RichContentActivationLayer`、`MediaVideoPreview`），均为纯静态或弹窗销毁释放，无同类隐藏活体争抢。
+- 新增 `BrowserPauseGate` JVM 单测；`:core:browser:testDebugUnitTest`、`:feature:browser:testDebugUnitTest`、`:app:compileDebugKotlin` 与 `lineGate` 硬门全部通过。
+
+## 2026-11-20 · 流式 Markdown 跨世代内容缓存、块级稳定跳过与全仓 `staticCompositionLocalOf` 清扫
+
+- **流式段落缓存改内容签名**：`InlineCacheKey` 去掉随每次流式解析自增的 `generation` 与整篇 `formulas`，改为跨世代内容签名（`inlineContentSignature`，公式占位符按实际 LaTeX 源码展开），彻底消除流式增量对前序未变段落/标题/列表/表格格造成的 `RichInlineCache` 100% 击穿。
+- **顶层 Markdown 块稳定包装**：`MarkdownArtifact` 后台预构 `@Immutable StableMarkdownBlock`（按内容签名与代码块序判等，并直传预计算的 `codeSource` / `preOrdinal` / `tableModel`），`MarkdownText` 与 `RestoredMarkdownSection` 消费稳定块，流式追加时前序已闭合块在 Strong Skipping 下直接跳过且零订阅高频 `CompositionLocal`。
+- **全仓高频/未记忆化 `staticCompositionLocalOf` 清扫**：将 `LocalMarkdownArtifact`、`LocalRichNodeIndex`、`LocalThinkingSkin`、`LocalPreparedMarkdown`、`LocalReadOrdinal`、`LocalReadPart`、`LocalReadBodySlice`、`LocalHistoryBodyPages`、`LocalSelectionStart` 改为 `compositionLocalOf`；`MessageBubble` 记忆化 `thinkingSkin`；`PageBackdrop` 记忆化 `Backdrop` 并改为 `data class`，消除全应用公共背景壳的整树穿透重组。
+- 新增跨世代稳定块与尾部追加公式不击穿前序签名的单测；`:core:designsystem:testDebugUnitTest`、`:feature:chat:testDebugUnitTest`（`richtext.*`）、`:app:compileDebugKotlin` 与 `lineGate` 硬门全部通过。
 
 ## 2026-11-20 · 修复前轮收口时普通输入滞留待发
 
@@ -86,6 +115,11 @@
 ## 2026-11-19 · 聊天侧栏收键盘后回前台的本地复现
 - 在 `design/testcases/chat-ime/` 用项目的聊天输入栏、侧栏组件和 Android 16 系统策略重放同一 Activity 停止、恢复。保留编辑焦点时，立即返回和等待 107 秒的结果一致，只有带前向导航标记才请求自动弹出键盘。开屉后清焦点的对照返回隐藏。
 - 三个专项 Compose 测试通过。复现说明记录同机约 107 秒的 IME 事件及其取证边界，FILETREE 登记重跑入口。本次只新增诊断材料。
+
+## 2026-11-20 · Home 四页签升级为 `HorizontalPager` 支持内容区手势左右滑动切换
+- [HomeScreen.kt](file:///d:/Mine/MineChat/feature/home/src/main/java/com/mine/minechat/feature/home/HomeScreen.kt)：将 4 页签（主页 / 桌宠 / 创作库 / 设置）由 `AnimatedContent` 升级为 `HorizontalPager`（`beyondViewportPageCount = 1`），支持内容区手势左右跟手翻页、点击底栏图标平滑联动、返回键平滑滚回主页；键盘在场（IME inset > 0）时自动关闭横滑，防止干扰输入框操作。
+- [HomeBottomBar.kt](file:///d:/Mine/MineChat/feature/home/src/main/java/com/mine/minechat/feature/home/component/HomeBottomBar.kt) & [HomeBottomBarGlass.kt](file:///d:/Mine/MineChat/feature/home/src/main/java/com/mine/minechat/feature/home/component/HomeBottomBarGlass.kt)：接入 `pagerPosition` 连续位置映射（`pagePositionToSlot` 自动平滑跨过中央聊天球），玻璃模式下内容区横滑时底栏水滴透镜实时跟手滑过。
+- **验证**：`:feature:home:compileDebugKotlin`、`lineGate`、`popoverGate`、`agentBoundaryGate` 全绿（54 tasks，未出包）。
 
 ## 2026-11-20 · 全仓排查并补齐 `SettingsTabsPage` 滚动页签底部避让（`segmentTabClearance`）
 - **修复提供商详情「配置」页签底部被分段栏遮挡**（`ProviderConfigContent.kt`）：滚动容器底边距由 `Dimens.spacingL`（`16dp`）改为 `Dimens.segmentTabClearance`（`108dp`），对齐「模型」与提供商列表等页签。

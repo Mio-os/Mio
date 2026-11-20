@@ -60,6 +60,7 @@ internal fun HomeBottomBar(
     onSettingsClick: () -> Unit,
     onCreationClick: () -> Unit = {},
     glassBackdrop: Backdrop? = null,
+    pagerPosition: (() -> Float)? = null,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -77,6 +78,7 @@ internal fun HomeBottomBar(
                 onCreationClick = onCreationClick,
                 onSettingsClick = onSettingsClick,
                 glassBackdrop = glassBackdrop,
+                pagerPosition = pagerPosition,
             )
         } else {
             NormalHomeBottomBar(
