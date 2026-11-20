@@ -58,8 +58,12 @@ internal class ContinuationRuntimeFixture(scope: CoroutineScope, questions: Ques
     val dispatcher = ToolDispatcherImpl(catalog, permissions = permissions)
     val messages = stub<MessageRepository> { method, a -> when (method) {
         "getTimeline" -> SessionTimeline(rows.toList(), emptyMap())
-        "appendUser" -> ChatMessage(a[1] as String, ChatRole.User, parts(a[2]), parentId = a[3] as String?)
+        "appendUser" -> ChatMessage(a[1] as String, ChatRole.User, parts(a[2]), parentId = a[3] as String?, source = a[4] as String)
             .also { row -> rows.removeAll { it.id == row.id }; rows += row }
+        "setReceiptPlacement" -> {
+            val ids = a[0] as List<*>
+            rows.replaceAll { row -> if (row.id in ids) row.copy(receiptPlacement = a[1] as ReceiptPlacement?) else row }
+        }
         "appendAssistant" -> ChatMessage(a[1] as String, ChatRole.Assistant, parts(a[3]), parentId = a[2] as String)
             .also { rows += it }
         else -> error("Unexpected MessageRepository.$method")

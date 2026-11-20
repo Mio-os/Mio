@@ -239,7 +239,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── MessageListScrollEffects.kt · 记录消息和可见块读位、跟随真实末项及显式回底。
 │   │       │   │   ├── MessagePageScroll.kt · 会话边界预取、正文页接入及原生选柄边缘接页，复用滚动接入预算。
 │   │       │   │   ├── PageRowWindow.kt · 会话页从接缝按最多 32 个渲染行接入，以布局键和手势位移确认稳定。
-│   │       │   │   ├── EventTriggerCard.kt · **事件触发卡（2026-11-04 DSH turn-trigger 对齐，#68）**：非用户来源唤醒消息（source≠user：定时/目标续跑/子代理回报/后台作业/外部调用）的渲染件——全宽通知条（图标 + 标题〔triggerTitleRes 按 source 映射，未知回落「事件触发」〕+ HH:mm + chevron），点开 RevealBox 原位展开正文（240dp 封顶内部滚动）；**二十一拍**：展开 = rememberReadingToken(active = open) 读位电平，流式期下一 chunk 不再把整列 Pin 拽走；表面走 foldedBox 槽（通知族卡，玻璃闸同盒头卡）；替代该消息行全部气泡 chrome（无操作/统计/朗读行）；**首现天然小**（一行，守 §3.9 首现）；@Preview 双卡示例
+│   │       │   │   ├── EventTriggerCard.kt · 事件消息折叠卡，显示来源、时间和可展开正文。子代理报告按交付归属显示「同一轮继续」或「本批另起一轮」，未标记的报告沿用通用标题。
 │   │       │   │   ├── MessageBubble.kt · 正文换肤、固定顺序的消息区域及底栏与快捷菜单的共用动作。
 │   │       │   │   ├── MessageBubbleContent.kt · 正文长按、动作可用条件、菜单与编辑入口。
 │   │       │   │   ├── MessageContextMenu.kt · 按点锚定的无焦点消息快捷菜单，复用颗粒与毛玻璃材质。
@@ -402,7 +402,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │       ├── css/font-awesome-4.7.0.min.css · Font Awesome 4.7.0 样式（31,000 B；图标 786 个，字体族依赖下方 woff2）
 │   │       │       └── fonts/fontawesome-webfont.woff2 · Font Awesome 字体（77,160 B；⚠ MIME 自决见 RichContentAssetMap.mimeOfAsset——WebViewAssetLoader 按扩展名猜的表有 woff 无 woff2，兜底 text/plain 会被 Chromium 拒收 ⇒ 图标全变叉框）
 │   │       ├── res/drawable/ic_chat_notification.xml · 通知小图标（单色白 24×24 矢量——setSmallIcon 只认单色剪影，彩色/alpha 渐变会被系统涂成白块）；⚠ 放 feature 不放 app：drawable 在 app 则引用 com.mine.minechat.R，feature→app 属红线（ops.md §1.1，例外理由见文件头注释）
-│   │       ├── res/values/strings.xml · 聊天文案（chat_*（**chat_attach_inapp* 五条〔#84 应用内选择器：按钮名/图片与文件分区头/空态/「添加 (N)」确认〕**） / **chat_process_*（过程折叠行四条〔2026-11-08 新 UI〕：正在思考 / 正在调用 %s / 已思考 %.1f 秒 / 已思考 %.1f 秒·N 个工具）** / **chat_code_view_full + chat_code_full_title（代码预览查看器两条〔2026-11-09〕）** / drawer_* / chat_notify_*（通知七条：两条渠道名 + 进度标题·正文 + 完成标题·正文 + 失败标题）/ **chat_config_compress*（上下文压缩十一条：标题、值「触发 %1$d%% · 保留 %2$d%%」、关档「自动压缩已关闭」、目标 token label/hint、保留比例 label/hint、必填校验、越界校验、未配模型提示、「立即压缩」）** / **chat_config_subagent + chat_subagent_*（子代理块与 sheet 六条：标题/空态/过程回放标题/关闭，T4）** / **chat_todo_title（任务清单进度卡，T2）** / chat_shell_*（审批弹窗五条：标题/说明/仅放行此条/放行本会话/拒绝）/ chat_rich_*（富内容激活层五条：关闭大图/展开查看大图/快照概述/在外部浏览器打开/**刷新页面〔2026-10-11〕**，T6/T7）/ session_memory_status_*（记忆 sheet 状态四态 + D13 进度版）等）
+│   │       ├── res/values/strings.xml · 聊天、输入与附件、工具过程、事件卡、通知、会话配置、历史和消息操作文案，含子代理报告的同轮与另开轮标题。
 │   │   ├── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │   │   │   └── java/com/mine/minechat/feature/chat/
 │   │   │       ├── FlowExecutionProjectionTest.kt · 流程归档和终局的聊天投影。
@@ -434,7 +434,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── message/DisplaySkinTest.kt · 异步换肤入口纯函数单测 8 例：空表变换同实例零 fresh / 冷缓存全未命中且保原实例（原文先上屏）/ 热缓存零未命中给皮肤实例 / 流式仅尾 part 未命中而前缀皮肤 / 续接判据（前缀同实例 + 尾纯追加 → 沿用 / 版本切换与内容改写 → 回落原文 / 长度或类型变化 → 不沿用）；调度与去抖不在此测（真机验收 + 编译门覆盖）
 │   │   │       ├── message/DisplaySkinSnapshotStoreTest.kt · 快照磁盘仓单测 9 例：roundtrip（record → flush → 新仓 → promote → L2 命中）/ 全链路经柄记账（fresh → Entry → 落盘 → 提升）/ 原文指纹失配跳过（防新原文贴旧皮）/ 类型翻转与未知消息跳过 / 坏文件当空不炸 / 会话文件隔离 / 条目帽 256 挤最老 / 文件帽 sweep 保 16 新 / 去抖自动落盘
 │   │   │       ├── message/DisplaySkinFlipProbe.kt · 换肤续接判据探针（2026-10-09 #33「一大块直接往下闪」，含断言 + 真素材）：复刻 rememberDisplaySkinnedParts 的五步帧序列，实证「判据若比『皮肤 vs 原文』，则皮肤改写内容体量时（真素材 183 → 8272 字）每个 delta 都回落原文 ⇒ 250ms 后贴回 = 整块爆缩」⇒ 定案**两端都必须是原文**（`DisplaySkin.sameSkinnedShape`）
-│   │   │       ├── message/EventTriggerCardTest.kt · 触发卡标题映射单测 2 例（2026-11-04 #68 DSH turn-trigger 对齐）：五种唤醒源各自映射专属标题 / user 与未知 kind 回落通用「事件触发」（前向兼容面，不炸不吞）
+│   │   │       ├── message/EventTriggerCardTest.kt · 事件卡标题映射测试，覆盖各消息来源，以及子代理报告同轮、独立开轮和无归属标记三种标题。
 │   │   │       ├── message/parts/MessageFoldTest.kt · 块装箱折叠策略单测（9 例，2026-11-04 DSH 对齐版）：流式恒不折 / 完成态全收只留最终正文 / 无块数门槛（单链也折）/ 无正文纯链整收 / 粘性块永不进盒保序 / 纯正文与纯粘性零变化 / 稳定键链块取首步身份 / boxAt 插位等
 │   │   │       ├── message/parts/ToolImagePairTest.kt · 工具回媒体配对单测（10 例，2026-10-18 r2「图收进工具行」）：分组层——运行中到达的图收进折叠盒不再独立成块 / 工具后连多图全收 / 用户消息图照旧独立成块〔存量行为不许动〕/ 裸图独立成块 / 图后正文各归其位；配对层——图配给紧随其前的工具 / 两工具各吞并自己的连续图 / 图不占折叠窗口步数 / 无主图兜底独立渲染不静默吞 / 无图工具零变化
 │   │   │       ├── message/parts/InlineSearchCitationsTest.kt · 内置引用定位与歧义回退测试
@@ -1305,7 +1305,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── SidebarMode.kt      · 「侧边栏模式」二选一枚举（Overlay 覆盖默认 / Push 挤压）
 │   │       ├── NavBarMode.kt       · 「导航栏模式」二选一枚举（Normal 普通默认 / Glass 液态玻璃折射与高光）
 │   │       ├── FontSettings.kt    · 字体设置模型，保存已选字体组 ID 与自定义字体组列表。
-│   │       ├── ChatMessage.kt      · 聊天消息（ChatRole + List<ChatMessagePart> + 树字段 parent/swipe/version + usage「本次生成累计」/ lastUsage「最后一轮真实值」/ stats + **source 消息来源〔2026-11-04 DSH MessageSource 对齐〕**）；⚠ ChatRole 枚举名是落库契约（message.role 列存 .name），改名须配存量行改写（预览期可直接清库），ChatRoleContractTest 钉死；**MessageSource 常量同为落库契约**（message.source 列存小写字面量 = RunSource.name.lowercase()，MessageSourceContractTest 双向镜像钉死）；source 管「谁叫醒的」（人类视图：≠user ⇒ UI 触发卡）、role 管 prompt 协议语义（恒 user），两者正交
+│   │       ├── ChatMessage.kt      · 聊天消息、角色与来源。消息记录分支版本、内容分片、模型用量与生成统计，子代理报告可携带交付轮次标记。
 │   │       ├── ChatMessagePart.kt  · 消息内容块 sealed（Thinking/Text/Tool/Image/Document/Summary/Deliverable/**A2ui**）；思考块唯一来源 = 上游原生思考字段（ChatStreamEvent.ThinkingDelta），正文即正文不做推断性改写；**Thinking.signature = Claude 加密签名、Tool.toolCallId = 服务商原样调用 id（2026-10-28 B 轮，跨任务原样回传的前提：缺签名 Claude 400、缺 id 配对失败）**；**A2ui（2026-11-12 A2UI 迁入）= raw 单一真相**（哨兵标签全文，closed 由尾标签推导不落库）；Summary = 真树一等节点：所在消息 role 恒 Assistant 且唯一 part，树上插在折叠段末条之后并把后续重挂到自己名下，「折叠」只体现在读取窗口 ChainWindow；⚠ modelId 不在 part、落 message.model_id
 │   │       ├── A2uiProtocol.kt    · A2UI 协议常量（哨兵开/闭标签 + v0_9 basic catalog id——单一权威；消费方 = core:a2ui / core:agent / feature:chat）
 │   │       ├── ModelInfo.kt · 领域模型、模态、上下文与模型级请求参数，包括温度、Top P、最大输出、思考配置和能力设置。
@@ -1400,7 +1400,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── ConfigRepository.kt · 配置层读写口（v43）：`observeGlobal()` / `global()` / `updateGlobal(transform)`——全局 = 出厂种子（新建助手读一次物化，此后不回溯）；缺行 = 出厂默认
 │   │   │   │   ├── SessionRepository.kt · 会话接口：observeByAssistant（侧边栏，排除子会话）/observeChildren（子代理面板，**2026-11-09 面板分家只列 SUBAGENT**）/**observeMemorySessions(parentId?)（沉淀会话列表：非空 = 会话域源会话名下 / 空 = 全局域 builtin_system 名下）/observeMemorySessionsOfAssistant（助手域源会话并集）——记忆页与后台中心消费**/getById/observeById/**latestWithMessages（删除回退：某助手最近一条有真实消息的会话，无则 null）/upsert/delete(单个·批量，删父级联删子)/setPinned(单个·批量)/rename/touch/**sweepOrphanChildren（v36 孤儿扫除：锚悬空的子会话行删除；删消息后 + resetAfter 后 + 启动三路触发）**/**sessionIdsOfAssistant（2026-11-03 删助手前收集会话清单——行随 FK 级联消失，删后枚举不到；供会话级附属存储逐会话清理）**/**observeMainSessions（v2：全部主会话——自动化「指定会话」锚选择器）**/**mainSessionIds（v2：Rounds 冷启补评逐会话扫描）**；updateConfig 契约写明「transform 原样返回 = 零落库」+ 判据只能比传入的 config、不得拿助手出厂值当对照（2026-10-26）
 │   │   │   │   ├── SessionForkRepository.kt · **会话分叉接口（2026-11-09 派发统一）**：branchSession 全量分支（会话行+配置快照+整棵消息树含压缩前历史与全部版本组）/ forkWindow 窗口 fork（选中链连续片段按原结构拷进子会话，首条挂 null 成根）/ **forkFull 全量 fork（v2：整棵树拷进已存在目标——自动化 CHILD×指定会话「copy 整个主会话」）**；实现在 core:repository SessionForker
-│   │   │   │   ├── MessageRepository.kt · 消息树接口：getTimeline（单事务读时间线+版本图）/hasAnyMessage/appendUser（**带 source 消息来源**，2026-11-04 DSH 对齐：UI=user、程序化轮=RunSource 小写——role 恒 User 管 prompt，source 管人类视图）/seedGreeting/appendAssistant/regenerate/versionsOf/selectVersion/delete/insertSummary（插摘要行 + foldedToId 孩子改挂摘要名下；四条门卫任一不满足即抛）/unfoldSummary（逆操作；⚠ 绝不复用 delete——CASCADE 会删折叠点后整段下游）；appendAssistant/regenerate 带 lastUsage（末轮真实 usage，2026-10-22 上下文环）/**isAttachmentReferenced（#84 附件引用守卫：默认 false 放行删除——测试假件零改动，生产实现覆写真查询）**
+│   │   │   │   ├── MessageRepository.kt · 消息树读写接口，提供时间线、分页、追加、版本、摘要、附件引用查询及回执批次交付轮次的写入。
 │   │   │   │   ├── ChatStreamRepository.kt · 流式补全接口：stream(request) → Flow<ChatStreamEvent>
 │   │   │   │   ├── RemoteModelRepository.kt · 远端模型目录接口：listModels(provider, forceRefresh=false) → List<ModelInfo>；契约含进程内结果缓存——默认走缓存、forceRefresh 跳过并覆盖（UI 刷新按钮专用）、缓存键含格式/地址/密钥指纹 ⇒ 改配置即 miss、失败不回退过期值、返回值视为只读
 │   │   │   │   ├── StorageStatsRepository.kt · 实时占用快照及按需读取首个快照。
@@ -1816,11 +1816,11 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ChatGenerationRunner.kt · 模型与工具解析、提示词组装、Agent 循环、成功回复场景记忆和中断落库接线。
 │   │   │       ├── GenerateWithPresenter.kt · 发送和重生成的分段回复落库、版本目标、输入父锚与最终回复身份。
 │   │   │       ├── SubagentTurnRunner.kt · 子代理回合管线（T9.3 SubagentPipeline，自 feature:chat HeadlessTurnRunner 管线本体随迁）：execute = 会话+助手经 SessionTaskResolver 解析（失败文案逐字保持直查口径）→generate（TurnIdentity：root=父会话；MEMORY 会话专属唤醒源 RunSource.MEMORY + 结算挡 MEMORY）→落库→结算回父（scope.localTools 恒摘 agent 组）；runner lazy 装配（ToolCatalog lazy 破构造环）；内核客户端（start/cancel）留 feature 薄壳
-│   │   │       ├── SendTurnPipeline.kt · 程序化自由模式发送：使用分派快照，落用户消息、按预算压缩、生成并保存回复。
+│   │   │       ├── SendTurnPipeline.kt · 按分派快照保存输入、压缩上下文、生成并分段保存回复，工具批次间领取的子代理报告标记为同轮交付。
 │   │   │       ├── GenerationErrorText.kt · 执行错误的用户可读映射。
 │   │   │       ├── ReplyCommitter.kt · 回复、重生成的持久化与提交事件。
 │   │   │       ├── UserTurnPreparation.kt · 人工发送的历史、开场白、压缩与原件入库。
-│   │   │       ├── ReceiptDelivery.kt · 回执批次写入、首请求内容与回复锚
+│   │   │       ├── ReceiptDelivery.kt · 保存回执批次并构建首请求内容与回复锚点，回执独立开轮时为整批记录交付轮次标记。
 │   │   │       ├── FlowTurnPort.kt · 流程执行端口：接收发送请求、分派快照、事件监听和可选的重跑版本目标。
 │   │   │       └── TurnPipelines.kt · 内核分派：根据生效模式执行发送与重生成；流程重生成回取原用户消息及历史前缀。
 │   │   └── src/test/java/com/mine/minechat/core/agent/
@@ -1863,7 +1863,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── KernelDriverTest.kt · **驱动器续跑 8 例（2026-11-13 单队列改造验收 + 2026-11-14 C1 held 验收）**：busy Send 入 inbox 收口后按 FIFO 续跑不被并发提交插队（插话先于子代理回报 + 来源透传）/ inbox 空才轮到内核队列（Regenerate 不进 inbox）/ 立即档优先于排队档 / 停止当前轮后照常消费队列（程序化取消语义保留）/ await 对路由排队号在续跑完成后兑现 + **C1 三例：cancelSessionAndHold 挂起后收口不自动续跑且排队项留档 / 挂起后 submit 即显式继续恢复消费 / 普通取消（cancelSession）不挂起**——逐轮闸门假执行体记录请求文本与来源
 │   │       ├── RunContextBoundaryTest.kt · 兼容回执前缀、Stop 恢复握手及 wire/文件恢复授权隔离。
 │   │       ├── ReceiptDeliveryTest.kt · 收口合批、两条普通待发独立开轮、显式恢复及写入失败的回归。
-│   │       ├── ActiveReceiptDeliveryTest.kt · 工具批次间的顺序交付、任务归属、重生成版本及写入中断回归。
+│   │       ├── ActiveReceiptDeliveryTest.kt · 工具批次间顺序交付、同轮标记、任务归属、重生成版本与写入中断测试。
 │   │       ├── TurnMachineTest.kt · **P8 T8.1：8 例**（转移表穷举对拍 / 完整回合走查 / FLOW 终态重臂 / 失败重臂 / 非法事实不转移 / 自指返回 false / 工具执行中直达 FAILED / 步0插话回退收段直达 COMPLETED）
 │   │       ├── MessageSourceContractTest.kt · RunSource↔MessageSource 镜像契约 2 例（2026-11-04 #68）：每个 RunSource.name.lowercase() 都是合法 MessageSource 字面量 / 每个 MessageSource 常量都有 RunSource 来源——写入侧换算改名即红，杜绝落库字面量与 UI 映射静默失配
 │   │       ├── FileKernelStoreTest.kt · 运行账、旧格式收件箱、作用域接管和删除回归。
@@ -1917,6 +1917,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   └── WorkspaceBindingService.kt · 工作目录校验和工作区绑定切换。
 │   │   └── src/test/java/com/mine/minechat/core/runtime/
 │   │       ├── AgentRuntimeFactoryTest.kt · 生产工厂无头集成测试，覆盖 FLOW 节点与子任务的预设继承及回复落库。
+│   │       ├── RuntimeReceiptAttributionTest.kt · 通过生产运行时复现 21＋2 次请求与收口后回执开轮，对照主 run ID、回执归属、消息分段及模型收到的正文。
 │   │       └── RuntimeQueuedInputTest.kt · 普通输入在前轮收口前后送达及首条发送准备期间的顺序回归。
 │   ├── database/                   · Room 持久化（Android library · 依赖 Room + ksp）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（**无 androidTest / 不导出 schema**；无迁移链与 `schemas/`，清库重建是唯一升级路径）
@@ -1935,7 +1936,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ModelEntity.kt · 模型持久化，含温度、Top P、最大输出、思考和能力配置。
 │   │       │   ├── SessionEntity.kt · 会话身份、谱系、当前目录与工作区绑定代次。
 │   │       │   ├── MessageEntity.kt   · 消息（★树节点：parent/swipe/version；prompt/completion/cached 三列 2026-10-17 语义升级「末轮快照→本次生成累计」+ last_prompt/last_completion/last_cached 三列 = 最后一轮真实 usage〔2026-10-22 上下文环〕+ stats_* 五任务级统计列〔请求数/模型·工具耗时/TTFT 和与计数，v29〕+ **source 消息来源列**〔v48，2026-11-04：MessageSource 小写字面量，null=旧行→读侧回落 user〕）
-│   │       │   ├── MessagePartEntity.kt · 消息分片实体（folded_from_id/folded_to_id 两可空列仅 type='summary' 有值；**tool_call_id 仅 type='tool'（服务商原样调用 id，跨任务回传配对键）/ signature 仅 type='thinking'（Claude 思考块加密签名，2026-10-28 B 轮补列，清库 v43）**；type 是 TEXT 自由字面量⇒新增取值不改 schema，字面量契约由 MessagePartTypeContractTest 钉住——防止回读静默丢分片的唯一护栏）
+│   │       │   ├── MessagePartEntity.kt · Room 消息分片行，定义正文、摘要、工具和思考分片的存储字段，另用 receipt_placement 行保存回执的交付轮次。
 │   │       │   ├── McpServerEntity.kt · MCP 服务器实体（transport/url/command/args/headersJson/enabled/sort_order；**args = JSON 数组列**——参数自由文本可含逗号，旧逗号拼接读侧宽容兼容，2026-11-03）
 │   │       │   ├── FlowEntity.kt  · 流程图表 `flow`（#65 M0，v46：id 主键 + payload=FlowGraph 整包 JSON 单列单一真相 + created_at/updated_at 投影；坏 JSON 读侧回 null 记 W）
 │   │       │   ├── AutomationEntity.kt · 自动化任务、运行历史和按任务及会话隔离的轮次游标。
@@ -1951,7 +1952,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ModelDao.kt      · 模型 DAO（含 findIdByWire：(provider_id, wire_id) 查重）
 │   │       │   ├── SessionDao.kt    · 会话 DAO（observeByAssistant 按 session_type='MAIN' 过滤侧边栏 / **observeAllMain（v2：全部主会话——自动化「指定会话」锚选择器）+ mainSessionIds（v2：Rounds 冷启补评逐会话扫描）** / **observeChildren 收口只列 SUBAGENT（2026-11-09 面板分家）** / **沉淀会话三查询：observeMemoryChildren（会话域）/ observeGlobalMemorySessions（全局域，builtin_system 名下）/ observeMemorySessionsOfAssistant（助手域源会话并集）** / childIds 按 parent_session_id + SUBAGENT / **idsByAssistant（2026-11-03 删助手前收集会话清单）** / sweepOrphanChildren 按 session_type='SUBAGENT' 扫锚悬空行 / upsert / touch / delete + **subtreeIds（WITH RECURSIVE 取根+全部后代，删会话连子代理/孙代一起删；parent_session_id 是软引用无 FK，2026-10-31）** / latestWithMessages（删除回退：EXISTS message 判真实对话 + 置顶/活跃序取首条））
 │   │       │   ├── MessageDao.kt    · 消息 DAO（树·版本查询 + hasAnyInSession 会话空判定 + **insertAll 批量插入（2026-11-09 分叉/fork 事务体：整批新行一次落库，id 均为调用方重铸）** + loadHomeUsageSnapshot 主页统计单遍聚合（口径 → design/功能/主页统计/方案.md；⚠ role 过滤值由调用侧传 ChatRole.User.name 不写字面量）+ reparentChildren 孩子整体改挂（⚠ 只准在 newParentId 行尚不存在时调用，否则新行自环⇒下游从时间线静默消失）+ HomeUsageSnapshot 投影类）
-│   │       │   ├── MessagePartDao.kt · 消息分片 DAO（getByMessage/getBySession；⚠ getBySession 锁定 INNER JOIN message：禁改 IN(:ids)（999 变量上限）与 IN(SELECT…)（退化 SCAN），改前须 EXPLAIN 验证；loadUsageAggRows 按 type×助手聚合（⚠ 图片/文件行 byteTotal 是 path 串长度须忽略）；loadAllAttachmentPaths 清扫引用集（⚠ 须单表无 JOIN 防误删孤儿）；**isAttachmentReferenced 引用守卫 EXISTS 查询（#84，同律单表无 JOIN）**）
+│   │       │   ├── MessagePartDao.kt · 读写消息分片，支持时间线分页、附件引用与回执标记删除。正文检索和用量统计排除回执展示元数据。
 │   │       │   ├── McpServerDao.kt  · MCP 服务器 DAO（observeAll/getById/upsert/delete）
 │   │       │   ├── FlowDao.kt     · 流程图 DAO（#65 M0：observeAll 更新时间倒序/getById/upsert/deleteById）
 │   │       │   ├── AutomationDao.kt · 自动化任务、运行历史和轮次游标读写。
@@ -2181,10 +2182,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── WebSearchServicesTest.kt · 多实例独立派发与开关生效测试
 │   │       ├── ToolIdentityTest.kt · 身份即数据回归（4 例）：dispatch 快照身份进 ToolCallContext / 空串哨兵照常进工具 / goal 工具空串可读拒且不落库 / 按身份会话落库
 │   │       ├── ContinuationRuntimeFixture.kt · 真实调度、生成、权限和分发集成装具，使用内存仓库与脚本模型。
-│   │       ├── ContinuationPermissionIntegrationTest.kt · 六回执续跑的真实工具声明和清单写入回归。
+│   │       ├── ContinuationPermissionIntegrationTest.kt · 验证六份回执合用一个新 run、每张卡的交付归属，以及该轮的工具权限和清单写入。
 │   │       ├── ContinuationBoundaryTest.kt · Goal、撤销、插话、独立配置、子代理资源与发现准入回归。
 │   │       ├── ToolDispatcherCapTest.kt · 出口截断契约单测（5 例，2026-10-17 新建测试源集——jupiter 三件套 + useJUnitPlatform 进 build.gradle）：短结果原样 / **超长保头保尾中段截断带说明（2026-11-14 B6：头 20K + 尾 4K 原样保留、中段换省略标记）** / 错误结果同样截断且 isError 保持 / 恰好等于上限不截断 / 图片回显 URI 原样带过不受文本截断影响（2026-10-18：result.copy 语义天然带过 images，钉死防手滑改成整包重建）
-│   │       ├── local/AgentControlToolsTest.kt · 控制面 + fork 契约单测（#72 M2 + 2026-11-09 派发统一）：list 空提示与运行态 / send 落子会话·三拒 / interrupt 真停与幂等·拒他属 / **fork 窗口选取（预算保尾至少一条 / 切口对齐用户轮 / 非文本段计零）** / **fork 真 fork 接线（窗口拷进子会话 + 任务原文直传 + 标题不污染）/ 不 fork 原文直传零拷贝**；附 FakeMessageRepository（只喂 timeline）+ FakeSessionForkRepository（记录 forkWindow 调用）
+│   │       ├── local/AgentControlToolsTest.kt · 子代理控制面和会话分叉测试，覆盖运行状态与停止、源会话归属检查、选中窗口拷贝，以及任务原文和标题传递。
 │   │       ├── local/appconfig/AppConfigToolsTest.kt · appconfig 契约单测（10 例，2026-11-14 M2）：update RMW 只改给定键·未知驼峰键点名 / 空补丁可读错误 / 快照类字段回执分档 / create 落行+模型回落 / **内置预设删除回后端同一句人话且库里仍在** / 条目级只动目标且 marker 禁删 / 世界书条目 upsert 不增不丢 / **私有书 delete 被守卫拒** / regex scope 由归属派生 / 补丁空数组=清空且数字元素丢弃
 │   │       ├── local/appconfig/AppConfigTestSupport.kt · 假件与共用夹具（**2026-11-14 M3 扩**）：预设（复刻内置删守卫）/ 世界书（复刻私有书守卫）/ 正则 / 正则组 / 全局种子；ppConfigTestDeps/	oolCall/yName 供两个测试类共用（守 300 硬门）
 │   │       ├── local/appconfig/AppConfigLifecycleTest.kt · 生命周期+配置层契约单测（5 例，M3）：会话快照拒写死引用且不落半截 / 全局种子只影响新助手 / **删除走端口且回报 N 会话级联面** / **卡 JSON 直建助手（不落中间文件）** / 补丁空数组=清空且数字元素丢弃
@@ -2198,7 +2199,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── local/ImageGenToolTest.kt · generate_image 失败矩阵 + 成功路径单测（11 例，2026-10-18）：缺 prompt / 未选中助手 / 未绑定生图模型 / 绑定模型悬空 / 提供商悬空 / 非 OpenAI 兼容 / 生成异常转可读文本 / 未知格式字节报落盘失败（以上全 ❌ 绝不抛）+ 成功落盘且回显 file URI 与文件名（images 单元素 = 展示通道、text 内嵌同名同 URI + Markdown 引导、@TempDir 落单文件字节全等）/ 文件名格式 gen_前缀时间戳随机段嗅探扩展名 / JPEG 嗅探 .jpg；fakes 复刻各仓库最小面 + 真 ChatSelection（FakeSelectionStore 启动快照 priming）
 │   │       ├── local/google/ · 谷歌纯逻辑单测（#83，25 例全 JVM 零 Android）：GoogleUrlTest 10 例（URL 拼装/关键词编码/site 拼进 q/tbs 映射/start 翻页/语言地区/条数页码钳制/tbm 通道/uploadbyurl 编码/时间过滤五档）+ GoogleJsonTest 8 例（SERP 与新闻格式化/来源时间行/空结果与坏 JSON 回 null/图搜双链/Lens 概览匹配商品/sorry 页与异常流量识别/raw 兜底字段/空 raw 文案）+ GoogleCacheTest 7 例（TTL 命中与过期/同键覆盖/冷却窗口/LRU 逐出/clear/fresh 标记）
 │   │       ├── local/webgrab/ · 网页抓取纯逻辑单测（65 例，全 JVM 零 Android）：WebGrabFilterTest 18 例（第 3 参 N/区间/开区间/越界夹紧/非法格式，第 4 参行区间/正则三种写法/捕获组/跨行/坏正则，先截取后脚本的语义顺序，tidyMarkdown 折叠空行·全角空格·围栏保护·列表缩进）+ WebGrabComposerTest 11 例（四参处理顺序、HTML 档逐字不清洗、头尾文案、空内容/无命中/坏正则的可读失败）+ WebGrabHeadersTest 11 例（UA 只剥 wv 保真实版本、带端口站点根、目标页带 Referer 与语言、预热不带 Referer、429/403/503 判拒绝且可重试、404/500 不重试）+ WebGrabRetryPolicyTest 7 例（正常页不重试、首次 429/403/503 预热重取、第二次仍拒则报错、预热完成复位、取不出站点根直接报错）+ WebGrabScriptTest 7 例（三档都写同一 buffer 并回长度、HTML 档无清洗标志物、Markdown 关 br 硬换行、turndown 缺失拒拼装、格式解析）+ WebGrabJsUnescapeTest 6 例（中文与转义还原、非字面量原样、不完整转义不吞字符、20 万字大串）+ WebGrabUrlTest 5 例（补 https、协议大小写归一、file/content/javascript/data 全拒）
-│   │       └── local/AgentToolTestSupport.kt · 子代理单测共用装具（非测试类）：五假仓储（Model/Provider/Stream〔reply 可按 nth 出事件 + requests 记录〕/Session/Assistant）+ FakeSelectionStore（snapshot 供 ChatSelection 构造期预填）+ FakeTurnService（记录 SessionTurnRequest，默认立即回 COMPLETED「报告」；resultFor=null 持续占活跃供容量测试；cancel 记录 id）+ `awaitUntil` 后台轮询等待；Session 假件含 sweepOrphanChildren + sessionIdsOfAssistant 空实现（v36 / 2026-11-03 接口成员）
+│   │       └── local/AgentToolTestSupport.kt · 子代理工具测试共用的模型流、会话、助手、只读消息树和分叉仓库，以及选择状态、任务执行和等待夹具。
 │   ├── plugin/                    · 插件引擎（Rhino 沙箱；Kotlin JVM · java-library · 依赖 core:domain + rhino 1.9.2 + serialization/coroutines；方案 → design/功能/插件生态/方案.md D2/D3——插件 = ToolSource.PLUGIN 进同一目录）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（rhino api + core:domain api + serialization 插件 + jupiter 三件套）
 │   │   └── src/
@@ -2557,7 +2558,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（单测显式声明 kotlinx-coroutines-core——往返测试直接依赖 runBlocking，不靠 testImplementation 继承）
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
 │   │   ├── src/main/java/com/mine/minechat/core/repository/
-│   │       ├── Mappers.kt          · 实体↔领域模型映射（Provider/Assistant/Session/Message/McpServer；Assistant 含 ST 绑定列与引用 id 回填、knowledgeBaseId/workenvId/imageModelId 软引用直通（image 2026-10-18 v31）、**思考三列↔Map<ProviderType, ThinkingConfig>**（columnStringFor 按协议比对：等于该协议默认就存空串〔基准是该协议默认而非 OpenAI 口径的 ThinkingConfig()，否则会把 Gemini/Claude 默认误判成已自定义〕；putColumn 空串/解析失败不落键⇒读取侧回退协议默认；两 codec 自 MappersCodec.kt 拆入〔2026-10-18 加 image_model_id 触线 300 硬门，按「超出即拆文件」分家〕）；Session 段含 parentSessionId + originMessageId 出生锚直通（行随消息存亡）+ **config 快照直通**（`toColumnString` ↔ `configFromColumn`，坏 JSON 回退 null + 哨兵日志、行不丢）+ **sessionType（枚举↔TEXT，坏值回落 MAIN）与 depth 直通**；message.role 未知值回落 Assistant 并落一行 MineLog.w（TAG=ChatRole）；**message.source null 回落 MessageSource.USER（2026-11-04 v48：旧行/用户输入语义不变，读侧不引入静默第三态）**；压缩四列同名同序直通；stats_* 五列→GenerationStats（全 null 双哨兵判空，2026-10-17）；last_* 三列→lastUsage（2026-10-22 上下文环）；**McpServer.args 编解码改 JSON 数组往返（2026-11-03：旧逗号拼接把 `--filter=a,b` 拆错——写侧 toJsonArrayString、读侧 MappersCodec.parseArgsColumn 宽容兼容旧行）**；Model 段在 MappersModel.kt）
+│   │       ├── Mappers.kt          · 提供商、助手、会话、消息和 MCP 服务的实体与领域模型映射。聊天消息接收独立于正文分片的回执轮次标记。
 │   │       ├── MappersModel.kt     · Model↔ModelEntity 映射（Mappers.kt 守 300 行硬门，Model 段独立成本文件；含 contextTokens + 采样双件 temperature/topP 双向直通〔#70 D11〕 + wire_id 空串防御回退主键 + modalities 逗号列表解析）
 │   │       ├── MappersCodec.kt     · 库列 JSON 编解码 codec（自 Mappers.kt 拆出守 300 硬门）：toJsonArrayString/fromJsonArrayString（列表列）+ **parseArgsColumn（mcp_server.args 宽容读：JSON 数组优先、旧逗号格式回退切分，2026-11-03——与 modalities 不同源：那是枚举 name 恒无逗号，参数是自由文本）** + columnStringFor/putColumn（思考三协议列）+ **toColumnString/configFromColumn（session.config 会话快照列：整包编码、坏 JSON 回退 null + 哨兵 W，行不丢）**；消费方 = Mappers.kt 与 TavernMappers.kt 同包 internal 互见
 │   │       ├── TavernMappers.kt    · ST 组装管线实体↔领域模型映射（Preset/WorldBook/Regex；值对象 JSON 列 + 枚举↔整数·名称 + modelParams @Serializable 编解码；WorldBookEntry 全字段直通含 caseSensitive/matchWholeWords）
@@ -2582,11 +2583,11 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── SessionForker.kt · SessionForkRepository 实现（事务边界 + id 铸造，事务体在 SessionForkOps；**v2 + forkFull = forkAll 整树拷进既有目标**）
 │   │       ├── MessagePartType.kt · `message_part.type` 字面量唯一权威（internal object）：THINKING/TOOL/TEXT/IMAGE/DOCUMENT/SUMMARY/DELIVERABLE/**A2UI（2026-11-12 迁入：content = 标签全文 raw）**；⚠ 写侧落库用常量、读侧 toPart 比的也是同批常量，改名不会报错，库里既有行静默落进 `else -> null` 被丢；internal 而非 private 供同模块契约测试读到常量本身
 │   │       ├── MessageTimeline.kt · 时间线重组纯函数：flattenTimeline（一趟建 byGroup/firstChildOf 索引；根检测三级回退、代表 isSelected→versionIndex 最小回退、孩子挂代表行 id 取 createdAt 最早、visited 防环）+ buildVersions（每 id→全组有序 id）+ resolveRepresentative（代表解析规则成函数，flattenTimeline 与 insertSummary 门卫共用防各写一份漂移）
-│   │       ├── TimelineWindowReader.kt · 单事务定位选中路径并读取窗口正文和分片；完整时间线由同文件读取。
+│   │       ├── TimelineWindowReader.kt · 在事务中读取选中路径、消息版本、正文和回执交付轮次，向完整时间线与分页窗口返回同一消息投影。
 │   │       ├── SessionQueryImpl.kt · 会话检索实现（#72 M3）：消息全文 = message_part LIKE（标题按命中会话去重解析）+ 事件日志 = SessionLogSource 读口 payload 过滤保最近（行截 300 字）；RepositoryModule 装配 FileSessionLogSource 同 session-log 根
-│   │       ├── MessageRepositoryImpl.kt · 消息树 Room 实现（分叉树：孩子挂选中版本行 id，is_selected 即分支指针；getTimeline 单事务同快照、映射走 Dispatchers.Default、distinctBy{id} 防 key 崩溃；delete/resetAfter 后补附件清扫 + 子代理孤儿扫除；appendAssistant/regenerate 带 stats 五列与 last_* 三列；**append 两入口带同会话门卫 requireSameSessionParent——跨会话父当场炸而非等读侧根检测兜底成错树（2026-11-03）**；**regenerate/editMessage 的 version_index 在事务内取 max+1——事务外计算并发撞号（2026-11-03）**；**isAttachmentReferenced 覆真 EXISTS 查询〔#84 引用守卫，types=image/document 单表无 JOIN〕**；摘要增删事务体见下两行）
+│   │       ├── MessageRepositoryImpl.kt · 消息树的 Room 仓储，处理输入、回复、版本、摘要与分支清理，按回执消息 ID 在同一事务更新整批交付标记。
 │   │       ├── WebSearchSettingsRepositoryImpl.kt · 网页搜索集合与实例的 DataStore 事务
-│   │       ├── MessagePartMapping.kt · message_part 行 ↔ ChatMessagePart 的**唯一互转点**（读侧 toPart〔else 收容未知 type 且只记一行 MineLog.w，行仍在库〕/ partsOf / groupPartsByMessage；写侧 toPartEntity / persistParts；冗余正文 joinedText）；护栏 = MessagePartTypeCoverageTest
+│   │       ├── MessagePartMapping.kt · 读写消息正文分片和回执展示元数据。按消息 ID 汇集正文及交付标记，分别映射到 ChatMessage 的对应字段。
 │   │       ├── MessageSummaryOps.kt · 上下文压缩摘要行增删事务体（insert 四道门卫全抛异常、⚠ **先插摘要行→再改挂(谓词排除摘要自身)**〔2026-10-27 真机外键 787 事故定稿：旧「先改挂」序把下游 parent_id 指向不存在的行当场炸；简单对调又自环〕；unfold 改挂回→断言叶子→删行，不复用 delete；MessageRepositoryImpl 两行委托；假 DAO（RepositoryTestSupport）镜像外键校验作回归护栏）
 │   │       ├── MessageVersionOps.kt · 同轮新版本追加事务体（2026-11-03 自 MessageRepositoryImpl 拆出守 300 硬门，同 MessageSummaryOps 先例）：regenerate（继承 parent、max+1、清场置选中、stats/last_usage 全列）+ edit（role/modelId 继承原行、id 换新开新分支）；⚠ **version_index 在事务内取 max+1**——事务外计算并发撞号（护栏 = MessageWriteGuardTest）
 │   │       ├── TransactionRunner.kt · 事务边界注入缝：suspend fun <R> run(block) 把 RoomDatabase.withTransaction 挡在接口后，生产实现 RoomTransactionRunner（RepositoryModule 装配 RoomTransactionRunner(get())）；本模块单测跑纯 JVM 无 Android/Room，而最需测的恰是事务体，有此缝单测才能驱动真实仓储实现而非另抄等价逻辑
@@ -2659,6 +2660,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── MessagePartExtraColumnsRoundTripTest.kt · tool_call_id / signature 两列往返保真 6 例（2026-10-28 B 轮）：tool 行存原调用 id / thinking 行存签名、老行保持 null 不伪造、空白值不入库、两类列互不串味——跨任务原样回传的落库前提
 │   │       ├── ChatRoleMappingCoverageTest.kt · role 读侧完备性 2 例：每个 ChatRole 往返不落静默默认且零日志、未知 role 仍回落 Assistant 但恰好一行 W（带原始列值与 message.id）
 │   │       ├── MessageSourceRoundTripTest.kt · source 往返契约 2 例（2026-11-04 #68）：appendUser 六种 source 原样落列且读回一致、旧行 source=null 回落 USER（历史行语义不变）
+│   │       ├── ReceiptPlacementStorageTest.kt · 使用 Room 文件库验证关库重开后的回执归属、正文检索与统计，以及批量更新的重投与回滚。
 │   │       ├── TimelineWindowReaderTest.kt · 覆盖恢复、相邻页载荷范围和分支锚点。
 │   │       ├── CapturingLogSink.kt · 测试用 MineLog 采集汇点（非测试类）：供上两条断言「该记的记了、不该记的没记」
 │   │       ├── StorageStatsAggTest.kt · 数据详情统计归纳测试，覆盖图库总量与消息引用分开取值及助手附件占用。

@@ -1,12 +1,16 @@
 package com.mine.minechat.core.repository
 
 import com.mine.minechat.core.database.dao.MessagePartDao
+import com.mine.minechat.core.database.entity.MessageEntity
 import com.mine.minechat.core.database.entity.MessagePartEntity
+import com.mine.minechat.core.domain.chat.ChainPager
+import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.ReceiptPlacement
 import com.mine.minechat.core.model.log.MineLog
 import kotlinx.serialization.json.Json
 
-// message_part 行 ↔ domain 分片的唯一互转点（读 toPart/partsOf，写 toPartEntity/persistParts）
+// 消息分片和回执展示元数据的存取。
 
 // 单条分片行 → domain 分片；未知 type 记 W 后丢弃（返回 null，行仍在库）
 internal fun MessagePartEntity.toPart(): ChatMessagePart? = when (type) {
@@ -70,10 +74,6 @@ internal fun ChatMessagePart.toPartEntity(id: String, messageId: String, index: 
     )
 }
 
-// 某条消息的分片（按 part_index 保序）
-internal suspend fun MessagePartDao.partsOf(messageId: String): List<ChatMessagePart> =
-    getByMessage(messageId).sortedBy { it.index }.mapNotNull { it.toPart() }
-
 // 全量分片落库：先清该消息旧分片再插入
 internal suspend fun MessagePartDao.persistParts(messageId: String, parts: List<ChatMessagePart>) {
     deleteByMessage(messageId)
@@ -81,11 +81,30 @@ internal suspend fun MessagePartDao.persistParts(messageId: String, parts: List<
     insertAll(parts.mapIndexed { i, p -> p.toPartEntity("${messageId}_p$i", messageId, i) })
 }
 
-// 整会话批读的分片按 message_id 分组
-internal fun groupPartsByMessage(parts: List<MessagePartEntity>, sizeHint: Int): Map<String, List<ChatMessagePart>> {
-    val byMessage = HashMap<String, MutableList<ChatMessagePart>>(sizeHint)
-    for (p in parts) p.toPart()?.let { byMessage.getOrPut(p.messageId) { ArrayList(2) }.add(it) }
-    return byMessage
+internal suspend fun MessagePartDao.writeReceiptPlacements(ids: List<String>, placement: ReceiptPlacement?) {
+    for (batch in ids.chunked(ChainPager.PAGE_SIZE)) {
+        deleteReceiptPlacements(batch)
+        if (placement != null) insertAll(batch.map { id ->
+            MessagePartEntity("${id}_placement", id, MessagePartEntity.RECEIPT_PLACEMENT, -1, placement.name)
+        })
+    }
+}
+
+internal class StoredMessageParts(rows: List<MessagePartEntity>, sizeHint: Int) {
+    private val partsById = HashMap<String, MutableList<ChatMessagePart>>(sizeHint)
+    private val placements = mutableMapOf<String, ReceiptPlacement>()
+
+    init {
+        for (row in rows) {
+            if (row.type == MessagePartEntity.RECEIPT_PLACEMENT) {
+                placements[row.messageId] = ReceiptPlacement.valueOf(row.content)
+            } else {
+                row.toPart()?.let { partsById.getOrPut(row.messageId) { ArrayList(2) }.add(it) }
+            }
+        }
+    }
+
+    fun read(row: MessageEntity): ChatMessage = row.toDomain(partsById[row.id].orEmpty(), placements[row.id])
 }
 
 // 正文冗余列 message.content 的来源：正文分片按序换行拼接

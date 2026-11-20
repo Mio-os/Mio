@@ -106,6 +106,7 @@ class GreetingSeederTest {
         override suspend fun appendUser(
             sessionId: String, id: String, parts: List<ChatMessagePart>, parentId: String?, source: String,
         ): ChatMessage = TODO()
+        override suspend fun setReceiptPlacement(receiptIds: List<String>, placement: com.mine.minechat.core.model.ReceiptPlacement?) = error("未使用")
         override suspend fun appendAssistant(
             sessionId: String, id: String, parentId: String, parts: List<ChatMessagePart>,
             modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?,

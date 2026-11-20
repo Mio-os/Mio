@@ -156,7 +156,7 @@ class MessagePartTypeCoverageTest {
             daos.persistParts("m1", listOf(original))
             assertEquals(
                 listOf(original),
-                daos.partsOf("m1"),
+                StoredMessageParts(daos.getByMessage("m1"), 1).read(testMsg("m1")).parts,
                 "${original.javaClass.simpleName} 往返后不等于原文（写侧或读侧漏了字段）",
             )
         }

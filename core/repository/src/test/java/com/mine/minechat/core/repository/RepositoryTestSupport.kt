@@ -118,6 +118,10 @@ internal class FakeMessagePartDao(private val messages: FakeMessageDao) : Messag
         parts.removeAll { it.messageId == messageId }
     }
 
+    override suspend fun deleteReceiptPlacements(ids: List<String>) {
+        parts.removeAll { it.type == MessagePartEntity.RECEIPT_PLACEMENT && it.messageId in ids }
+    }
+
     override suspend fun loadUsageAggRows(): List<PartUsageAggRow> =
         error("数据详情占用不属树形态测试的范围")
 

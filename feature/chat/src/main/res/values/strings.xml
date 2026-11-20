@@ -301,6 +301,8 @@
     <string name="event_trigger_schedule">定时唤醒</string>
     <string name="event_trigger_goal">目标续跑</string>
     <string name="event_trigger_subagent">子代理报告</string>
+    <string name="event_trigger_subagent_same_run">子代理报告 · 同一轮继续</string>
+    <string name="event_trigger_subagent_new_run">子代理报告 · 本批另起一轮</string>
     <string name="event_trigger_job">后台任务完成</string>
     <string name="event_trigger_external">外部请求</string>
     <string name="event_trigger_default">事件触发</string>

@@ -23,9 +23,9 @@ internal suspend fun readFullTimeline(
     val (rows, partRows) = tx.run { messages.getBySession(sessionId) to parts.getBySession(sessionId) }
     if (rows.isEmpty()) return SessionTimeline(emptyList(), emptyMap())
     return withContext(Dispatchers.Default) {
-        val partsById = groupPartsByMessage(partRows, rows.size)
+        val parts = StoredMessageParts(partRows, rows.size)
         val timeline = flattenTimeline(rows).distinctBy { it.id }
-        SessionTimeline(timeline.map { it.toDomain(partsById[it.id].orEmpty()) }, buildVersions(rows))
+        SessionTimeline(timeline.map(parts::read), buildVersions(rows))
     }
 }
 
@@ -59,12 +59,12 @@ internal suspend fun readTimelineWindow(
             val rowsById = ids.chunked(ChainPager.PAGE_SIZE)
                 .flatMap { messages.getByIds(it) }.associateBy { it.id }
             val windowParts = ids.chunked(ChainPager.PAGE_SIZE).flatMap { parts.getByMessages(it) }
-            val partsById = groupPartsByMessage(windowParts, ids.size)
+            val parts = StoredMessageParts(windowParts, ids.size)
             val versions = ids.associateWith { id ->
                 val row = rowsById.getValue(id)
                 groups.getValue(row.swipeGroupId ?: row.id).sortedBy { it.versionIndex }.map { it.id }
             }
-            SessionTimeline(ids.map { rowsById.getValue(it).toDomain(partsById[it].orEmpty()) }, versions)
+            SessionTimeline(ids.map { parts.read(rowsById.getValue(it)) }, versions)
         }
         TimelineWindow(timeline, range.first > 0, path.size - (range.last + 1), path.getOrNull(anchor)?.id)
     }

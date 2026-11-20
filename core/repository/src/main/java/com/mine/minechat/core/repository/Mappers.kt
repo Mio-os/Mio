@@ -15,6 +15,7 @@ import com.mine.minechat.core.model.GenerationStats
 import com.mine.minechat.core.model.McpServer
 import com.mine.minechat.core.model.McpTransport
 import com.mine.minechat.core.model.MessageSource
+import com.mine.minechat.core.model.ReceiptPlacement
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderKind
 import com.mine.minechat.core.model.ProviderType
@@ -153,7 +154,10 @@ internal fun SessionEntity.toDomain(config: SessionConfig? = null) = ChatSession
     depth = depth.coerceAtLeast(0),
 )
 
-internal fun MessageEntity.toDomain(parts: List<ChatMessagePart> = emptyList()) = ChatMessage(
+internal fun MessageEntity.toDomain(
+    parts: List<ChatMessagePart> = emptyList(),
+    receiptPlacement: ReceiptPlacement? = null,
+) = ChatMessage(
     id = id,
     role = roleColumnToChatRole(role, id),
     parts = if (parts.isNotEmpty()) parts
@@ -165,6 +169,7 @@ internal fun MessageEntity.toDomain(parts: List<ChatMessagePart> = emptyList()) 
     modelId = modelId,
     // null = 旧行 / 用户输入：回落 user
     source = source ?: MessageSource.USER,
+    receiptPlacement = receiptPlacement,
     createdAt = createdAt,
     finishedAt = finishedAt,
     usage = if (promptTokens == null && completionTokens == null && cachedTokens == null) null

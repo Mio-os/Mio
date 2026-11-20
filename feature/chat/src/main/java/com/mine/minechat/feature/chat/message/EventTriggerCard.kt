@@ -3,7 +3,6 @@ package com.mine.minechat.feature.chat.message
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -38,6 +37,7 @@ import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.MessageSource
+import com.mine.minechat.core.model.ReceiptPlacement
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.parts.ChatPartsDimens
 import com.mine.minechat.feature.chat.message.parts.RevealBox
@@ -51,11 +51,14 @@ private val TriggerShape = RoundedCornerShape(16.dp)
 private val TriggerBodyMaxHeight = 240.dp
 private val TriggerTimeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
 
-// 事件来源 → 触发卡标题（strings），未认识的 kind 回落通用「事件触发」。
-internal fun triggerTitleRes(source: String): Int = when (source) {
+internal fun ChatMessage.triggerTitleRes(): Int = when (source) {
     MessageSource.SCHEDULE -> R.string.event_trigger_schedule
     MessageSource.GOAL -> R.string.event_trigger_goal
-    MessageSource.SUBAGENT -> R.string.event_trigger_subagent
+    MessageSource.SUBAGENT -> when (receiptPlacement) {
+        ReceiptPlacement.SAME_RUN -> R.string.event_trigger_subagent_same_run
+        ReceiptPlacement.NEW_RUN -> R.string.event_trigger_subagent_new_run
+        null -> R.string.event_trigger_subagent
+    }
     MessageSource.JOB -> R.string.event_trigger_job
     MessageSource.EXTERNAL -> R.string.event_trigger_external
     else -> R.string.event_trigger_default
@@ -110,12 +113,11 @@ internal fun EventTriggerCard(message: ChatMessage, config: MessageDisplayConfig
                     modifier = Modifier.size(ChatPartsDimens.stepIconSize),
                 )
                 Text(
-                    text = stringResource(triggerTitleRes(message.source)),
+                    text = stringResource(message.triggerTitleRes()),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.textColors.secondary,
-                    modifier = Modifier.padding(start = Dimens.spacingS),
+                    modifier = Modifier.weight(1f).padding(horizontal = Dimens.spacingS),
                 )
-                Spacer(Modifier.weight(1f))
                 Text(
                     text = time,
                     style = MaterialTheme.typography.labelSmall,
@@ -166,6 +168,7 @@ private fun EventTriggerCardPreview() {
                     "e2", com.mine.minechat.core.model.ChatRole.User,
                     listOf(ChatMessagePart.Text("【子代理报告 · a1】\n调研完成……")),
                     source = MessageSource.SUBAGENT,
+                    receiptPlacement = ReceiptPlacement.SAME_RUN,
                     createdAt = 1_700_000_012_000L,
                 ),
                 config = MessageDisplayConfig(),

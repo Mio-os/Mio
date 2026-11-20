@@ -8,6 +8,8 @@ import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.PromptMessage
+import com.mine.minechat.core.model.ReceiptPlacement
+import com.mine.minechat.core.model.RunSource
 import java.util.UUID
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -43,6 +45,8 @@ internal suspend fun persistReceiptDelivery(
         parent = id
     }
     sessions.touch(sessionId)
+    val placement = if (request.source == RunSource.SUBAGENT && userId == null) ReceiptPlacement.NEW_RUN else null
+    messages.setReceiptPlacement(receipts.keys.toList(), placement)
     listener.onReceiptsPersisted()
     val rows = receipts.keys
     ReceiptDelivery(checkNotNull(parent), userId,

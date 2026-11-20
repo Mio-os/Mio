@@ -4,6 +4,7 @@ import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.GenerationStats
 import com.mine.minechat.core.model.MessageSource
+import com.mine.minechat.core.model.ReceiptPlacement
 import com.mine.minechat.core.model.SessionTimeline
 import com.mine.minechat.core.model.TokenUsage
 
@@ -25,6 +26,9 @@ interface MessageRepository {
         parentId: String?,
         source: String = MessageSource.USER,
     ): ChatMessage
+
+    // 一批回执全部落入消息链后统一记录交付边界；跨 run 重试使用原行 ID 更新归属。
+    suspend fun setReceiptPlacement(receiptIds: List<String>, placement: ReceiptPlacement?)
 
     // 播种开场白：仅全新会话创建时调用，texts 组成根部版本组，返回选中版本行供后续消息挂靠
     suspend fun seedGreeting(

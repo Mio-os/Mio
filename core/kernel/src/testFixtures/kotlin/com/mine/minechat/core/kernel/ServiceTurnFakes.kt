@@ -21,6 +21,7 @@ import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.McpServer
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.Provider
+import com.mine.minechat.core.model.ReceiptPlacement
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.SessionTimeline
 import com.mine.minechat.core.model.TavernPreset
@@ -113,11 +114,17 @@ class FakeMessages : MessageRepository {
         check(rows.size != failUserAppendAtSize) { "injected append failure" }
         lastUserSource = source
         userSources[id] = source
-        return ChatMessage(id = id, role = ChatRole.User, parts = parts, parentId = parentId).also { rows += it }
+        return ChatMessage(id = id, role = ChatRole.User, parts = parts, parentId = parentId, source = source).also { rows += it }
+    }
+    override suspend fun setReceiptPlacement(receiptIds: List<String>, placement: ReceiptPlacement?) {
+        for (id in receiptIds) {
+            val index = rows.indexOfFirst { it.id == id }
+            rows[index] = rows[index].copy(receiptPlacement = placement)
+        }
     }
     override suspend fun seedGreeting(sessionId: String, groupId: String, texts: List<String>, selectedIndex: Int, createdAt: Long): ChatMessage = error("unused")
     override suspend fun appendAssistant(sessionId: String, id: String, parentId: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, createdAt: Long, finishedAt: Long?): ChatMessage =
-        ChatMessage(id = id, role = ChatRole.Assistant, parts = parts, parentId = parentId).also { rows += it }
+        ChatMessage(id = id, role = ChatRole.Assistant, parts = parts, parentId = parentId, stats = stats).also { rows += it }
     override suspend fun regenerate(existingId: String, id: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, createdAt: Long, finishedAt: Long?): ChatMessage {
         val existing = rows.firstOrNull { it.id == existingId } ?: error("目标行不存在")
         return ChatMessage(id = id, role = existing.role, parts = parts, parentId = existing.parentId).also { rows += it }
@@ -140,12 +147,14 @@ class FakeMessages : MessageRepository {
 // toolDefinitions 同一份，这条断言只有拿到真实请求体才能做（2026-11-14）。
 class ScriptedStream(scripts: List<List<ChatStreamEvent>>) : ChatStreamRepository {
     var calls = 0
+    var onRequest: (Int) -> Unit = {}
     val requests = mutableListOf<ChatStreamRequest>()
     private val scripts = scripts
     override fun stream(request: ChatStreamRequest): Flow<ChatStreamEvent> = flow {
         requests += request
         val script = scripts.getOrElse(calls) { listOf(ChatStreamEvent.Done(null)) }
         calls++
+        onRequest(calls)
         script.forEach { emit(it) }
     }
 }

@@ -20,6 +20,7 @@ import com.mine.minechat.core.domain.task.Trigger
 import com.mine.minechat.core.domain.tool.TurnIdentity
 import com.mine.minechat.core.domain.tool.resolveRunContext
 import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.ReceiptPlacement
 import com.mine.minechat.core.model.isSupportedSetup
 import com.mine.minechat.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
@@ -174,16 +175,19 @@ class SendTurnPipeline(
         val timeline = messageRepo.getTimeline(sessionId).messages
         val existing = timeline.mapTo(HashSet()) { it.id }
         var parent = timeline.lastOrNull()?.id
+        val receiptIds = mutableListOf<String>()
         var written = 0
         try {
             for (input in inputs) {
                 val id = if (input.kind == PendingKind.RECEIPT) receiptRowId(sessionId, input.id) else inboxRowId(input.id)
+                if (input.kind == PendingKind.RECEIPT) receiptIds.add(id)
                 if (id !in existing) {
                     messageRepo.appendUser(sessionId, id, input.deliveryParts(), parent, input.source.name.lowercase())
                     parent = id
                 }
                 written++
             }
+            if (receiptIds.isNotEmpty()) messageRepo.setReceiptPlacement(receiptIds, ReceiptPlacement.SAME_RUN)
             reload(sessionId)
             val newReplyId = nextId()
             presenter.register(newReplyId, sessionId, assistantId)

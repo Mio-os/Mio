@@ -95,6 +95,7 @@ class ContextBudgetImplTest {
         override suspend fun getTimeline(sessionId: String): SessionTimeline = SessionTimeline(emptyList(), emptyMap())
         override suspend fun hasAnyMessage(sessionId: String): Boolean = false
         override suspend fun appendUser(sessionId: String, id: String, parts: List<ChatMessagePart>, parentId: String?, source: String): ChatMessage = TODO()
+        override suspend fun setReceiptPlacement(receiptIds: List<String>, placement: com.mine.minechat.core.model.ReceiptPlacement?) = error("未使用")
         override suspend fun seedGreeting(sessionId: String, groupId: String, texts: List<String>, selectedIndex: Int, createdAt: Long): ChatMessage = TODO()
         override suspend fun appendAssistant(sessionId: String, id: String, parentId: String, parts: List<ChatMessagePart>, modelId: String?, usage: com.mine.minechat.core.model.TokenUsage?, lastUsage: com.mine.minechat.core.model.TokenUsage?, stats: com.mine.minechat.core.model.GenerationStats?, createdAt: Long, finishedAt: Long?): ChatMessage = TODO()
         override suspend fun regenerate(existingId: String, id: String, parts: List<ChatMessagePart>, modelId: String?, usage: com.mine.minechat.core.model.TokenUsage?, lastUsage: com.mine.minechat.core.model.TokenUsage?, stats: com.mine.minechat.core.model.GenerationStats?, createdAt: Long, finishedAt: Long?): ChatMessage = TODO()

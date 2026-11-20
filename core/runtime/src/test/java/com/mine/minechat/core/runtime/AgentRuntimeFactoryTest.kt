@@ -197,6 +197,7 @@ class AgentRuntimeFactoryTest {
         scripts: List<List<ChatStreamEvent>>,
         sessionPreset: TavernPreset? = null,
         store: KernelStore = KernelStore.Noop,
+        dispatchTool: (String, TurnIdentity) -> ToolResultContent = { name, _ -> error("Unexpected tool $name") },
     ) {
         val sessions = FakeSessions().apply { rows["s"] = ChatSession("s", "Test", "a", modelId = "m") }
         private val assistants = FakeAssistants().apply { rows["a"] = Assistant("a", "Test", "", "m") }
@@ -252,7 +253,7 @@ class AgentRuntimeFactoryTest {
                 },
                 object : ToolDispatcher {
                     override suspend fun dispatch(name: String, arguments: kotlinx.serialization.json.JsonObject,
-                        identity: TurnIdentity, callId: String?): ToolResultContent = error("Unexpected tool $name")
+                        identity: TurnIdentity, callId: String?): ToolResultContent = dispatchTool(name, identity)
                 }, FakeDescRepo(), FakeMcpRepo(), ToolRevealRegistry(), assembler,
                 ToolLoopCompactor(ContextCompressor(models, providers, stream), settings), inboxFor = inbox,
             )

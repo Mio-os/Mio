@@ -2,6 +2,7 @@ package com.mine.minechat.core.tools.local
 
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
+import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SelectionStore
@@ -10,14 +11,19 @@ import com.mine.minechat.core.domain.session.SessionTurnRequest
 import com.mine.minechat.core.domain.session.SessionTurnResult
 import com.mine.minechat.core.domain.session.SessionTurnService
 import com.mine.minechat.core.model.Assistant
+import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.ChatStreamRequest
+import com.mine.minechat.core.model.GenerationStats
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.Provider
+import com.mine.minechat.core.model.ReceiptPlacement
 import com.mine.minechat.core.model.SessionConfig
+import com.mine.minechat.core.model.SessionTimeline
 import com.mine.minechat.core.model.StartupSnapshot
+import com.mine.minechat.core.model.TokenUsage
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.Flow
@@ -169,4 +175,68 @@ internal class FakeSessionForkRepository : com.mine.minechat.core.domain.reposit
     }
 
     override suspend fun forkFull(sourceSessionId: String, targetSessionId: String) = Unit
+}
+
+// 消息树假件：只喂 timeline；写方法全部空实现（控制面测试不写消息树）。
+internal class FakeMessageRepository : MessageRepository {
+    var timeline: SessionTimeline = SessionTimeline(messages = emptyList(), versions = emptyMap())
+
+    override suspend fun getWindow(
+        sessionId: String,
+        request: com.mine.minechat.core.model.TimelineWindowRequest,
+    ): com.mine.minechat.core.model.TimelineWindow = error("Unexpected display window read")
+    override suspend fun getTimeline(sessionId: String): SessionTimeline = timeline
+    override suspend fun hasAnyMessage(sessionId: String): Boolean = timeline.messages.isNotEmpty()
+    override suspend fun appendUser(
+        sessionId: String,
+        id: String,
+        parts: List<ChatMessagePart>,
+        parentId: String?,
+        source: String,
+    ): ChatMessage = error("测试假件不支持写")
+    override suspend fun setReceiptPlacement(receiptIds: List<String>, placement: ReceiptPlacement?) = error("测试假件不支持写")
+    override suspend fun seedGreeting(
+        sessionId: String,
+        groupId: String,
+        texts: List<String>,
+        selectedIndex: Int,
+        createdAt: Long,
+    ): ChatMessage = error("测试假件不支持写")
+    override suspend fun appendAssistant(
+        sessionId: String,
+        id: String,
+        parentId: String,
+        parts: List<ChatMessagePart>,
+        modelId: String?,
+        usage: TokenUsage?,
+        lastUsage: TokenUsage?,
+        stats: GenerationStats?,
+        createdAt: Long,
+        finishedAt: Long?,
+    ): ChatMessage = error("测试假件不支持写")
+    override suspend fun regenerate(
+        existingId: String,
+        id: String,
+        parts: List<ChatMessagePart>,
+        modelId: String?,
+        usage: TokenUsage?,
+        lastUsage: TokenUsage?,
+        stats: GenerationStats?,
+        createdAt: Long,
+        finishedAt: Long?,
+    ): ChatMessage = error("测试假件不支持写")
+    override suspend fun insertSummary(
+        sessionId: String,
+        id: String,
+        content: String,
+        foldedFromId: String,
+        foldedToId: String,
+        modelId: String?,
+    ): ChatMessage = error("测试假件不支持写")
+    override suspend fun unfoldSummary(summaryId: String) = Unit
+    override suspend fun versionsOf(messageId: String): List<ChatMessage> = emptyList()
+    override suspend fun selectVersion(messageId: String) = Unit
+    override suspend fun delete(messageId: String) = Unit
+    override suspend fun editMessage(messageId: String, parts: List<ChatMessagePart>): ChatMessage = error("测试假件不支持写")
+    override suspend fun resetAfter(messageId: String) = Unit
 }

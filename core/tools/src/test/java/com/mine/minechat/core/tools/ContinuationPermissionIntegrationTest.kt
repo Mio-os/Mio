@@ -39,6 +39,8 @@ class ContinuationPermissionIntegrationTest {
             gate.complete(Unit)
             runCurrent()
             assertEquals(2, f.kernel.runs().size)
+            val reports = f.rows.filter { it.source == MessageSource.SUBAGENT }
+            assertEquals(List(6) { ReceiptPlacement.NEW_RUN }, reports.map { it.receiptPlacement })
             assertEquals(listOf("result 1", "result 2", "result 3", "result 4", "result 5", "result 6"),
                 f.stream.requests[1].messages.flatMap { it.texts }.filter { it.startsWith("result ") })
             assertTrue(f.stream.requests[1].tools.map { it.name }.containsAll(listOf("todo_write", "agent_run")))

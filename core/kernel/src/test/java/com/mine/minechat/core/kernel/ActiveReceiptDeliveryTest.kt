@@ -6,6 +6,7 @@ import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.ChatStreamEvent
+import com.mine.minechat.core.model.MessageSource
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.RunContext
 import com.mine.minechat.core.model.RunSource
@@ -169,6 +170,7 @@ class ActiveReceiptDeliveryTest {
         assertEquals(1, stack.stream.calls)
         assertEquals(listOf("结果 1"), stack.receiptRows())
         assertEquals(listOf("结果 1", "结果 2"), stack.kernel.inboxFor("s1").pending.value.map { it.preview })
+        assertEquals(listOf(null), stack.messages.rows.filter { it.source == MessageSource.SUBAGENT }.map { it.receiptPlacement })
         assertTrue(stack.kernel.isSendHeld("s1"))
         assertEquals(RunState.FAILED, stack.kernel.runs().single().state)
 
@@ -179,6 +181,7 @@ class ActiveReceiptDeliveryTest {
         assertEquals(2, stack.stream.calls)
         assertEquals(listOf("结果 1", "结果 2"), stack.stream.requests.last().messages.flatMap { it.texts }.filter { it.startsWith("结果 ") })
         assertEquals(listOf("结果 1", "结果 2"), stack.receiptRows())
+        assertEquals(listOf(null, null), stack.messages.rows.filter { it.source == MessageSource.SUBAGENT }.map { it.receiptPlacement })
         assertFalse(stack.kernel.inboxFor("s1").hasPending())
     }
 

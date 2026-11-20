@@ -7,6 +7,7 @@ import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.GenerationStats
+import com.mine.minechat.core.model.ReceiptPlacement
 import com.mine.minechat.core.model.SessionTimeline
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.domain.repository.AttachmentRepository
@@ -66,8 +67,8 @@ class MessageRepositoryImpl(
         val visited = mutableSetOf<String>()
         val chain = generateSequence(reply) { it.parentId?.let(rows::get) }
             .takeWhile { visited.add(it.id) }.toList().asReversed()
-        val partsById = groupPartsByMessage(messagePartDao.getBySession(sessionId), rows.size)
-        chain.map { it.toDomain(partsById[it.id].orEmpty()) }
+        val parts = StoredMessageParts(messagePartDao.getBySession(sessionId), rows.size)
+        chain.map(parts::read)
     }
 
     override suspend fun appendAutomationResult(
@@ -98,6 +99,9 @@ class MessageRepositoryImpl(
             )
         }
     }
+
+    override suspend fun setReceiptPlacement(receiptIds: List<String>, placement: ReceiptPlacement?) =
+        tx.run { messagePartDao.writeReceiptPlacements(receiptIds, placement) }
 
     override suspend fun appendUser(
         sessionId: String,
@@ -248,7 +252,7 @@ class MessageRepositoryImpl(
         val groupId = target.swipeGroupId ?: target.id
         val entities = messageDao.getVersionsOfGroup(groupId)
         return buildList {
-            for (e in entities) add(e.toDomain(messagePartDao.partsOf(e.id)))
+            for (e in entities) add(StoredMessageParts(messagePartDao.getByMessage(e.id), 1).read(e))
         }
     }
 
