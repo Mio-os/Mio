@@ -1,7 +1,6 @@
 package com.mine.minechat.navigation
 
 import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -33,8 +32,8 @@ object NavTransitions {
     // 回聊天（home → chat）：镜像回放载体，时长 HomeExitMillis
     val HomePop: ContentTransform = zoomDurationCarrier(HomeExitMillis)
 
-    // chat ↔ home 零视觉时长载体：不产生像素变化，只为撑满转场时钟（时长须与两页 pageVisibility 同值）
+    // chat ↔ home 零视觉时长载体：不产生像素变化，只为撑满转场时钟（时长与曲线须与 HomeZoom 同值）
     private fun zoomDurationCarrier(millis: Int): ContentTransform =
-        scaleIn(initialScale = 1f, animationSpec = tween(millis, easing = FastOutSlowInEasing)) togetherWith
-            scaleOut(targetScale = 1f, animationSpec = tween(millis, easing = FastOutSlowInEasing))
+        scaleIn(initialScale = 1f, animationSpec = tween(millis, easing = HomeMorphEasing)) togetherWith
+            scaleOut(targetScale = 1f, animationSpec = tween(millis, easing = HomeMorphEasing))
 }

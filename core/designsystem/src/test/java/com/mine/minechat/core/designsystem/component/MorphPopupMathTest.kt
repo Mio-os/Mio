@@ -98,4 +98,27 @@ class MorphPopupMathTest {
         assertEquals(1f, frame.contentAlpha, 0.001f)
         assertTrue(frame.cornerRadius > 0f)
     }
+
+    @Test
+    fun `bottom pill to fullscreen page morphs cleanly and reaches identity at 1`() {
+        val pill = Rect(left = 360f, top = 2200f, right = 720f, bottom = 2296f)
+        val screen = Rect(0f, 0f, 1080f, 2400f)
+        val screenSize = IntSize(1080, 2400)
+
+        val start = computeMorphPopupFrame(pill, screen, screenSize, progress = 0f, anchorCornerPx = 48f, targetCornerPx = 0f)
+        assertEquals(pill.left, start.left, 0.01f)
+        assertEquals(pill.top, start.top, 0.01f)
+        assertEquals(0.05f, start.scale, 0.001f)
+
+        val early = computeMorphPopupFrame(pill, screen, screenSize, progress = 0.2f, anchorCornerPx = 48f, targetCornerPx = 0f)
+        assertEquals(1f, early.surfaceAlpha, 0.001f)
+
+        val end = computeMorphPopupFrame(pill, screen, screenSize, progress = 1f, anchorCornerPx = 48f, targetCornerPx = 0f)
+        assertEquals(0f, end.left, 0.01f)
+        assertEquals(0f, end.top, 0.01f)
+        assertEquals(1f, end.scale, 0.0001f)
+        assertEquals(0f, end.translateX, 0.01f)
+        assertEquals(0f, end.translateY, 0.01f)
+        assertEquals(0f, end.cornerRadius, 0.01f)
+    }
 }

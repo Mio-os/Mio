@@ -149,7 +149,7 @@ private const val ShadowAlphaNear = 0.08f
 private const val ShadowAlphaFar = 0.05f
 
 // FlClash 同款 EvenOdd 镂空外阴影：把圆角框内部挖空再画投影，半透明毛玻璃/淡入期绝对零残影
-internal fun DrawScope.drawMorphPopupOuterShadow(
+fun DrawScope.drawMorphPopupOuterShadow(
     frame: MorphPopupFrame,
     morphPath: Path,
     cutoutPath: Path,

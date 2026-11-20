@@ -1,7 +1,7 @@
 package com.mine.minechat.navigation
 
 import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -13,72 +13,41 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.lerp
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
-import com.mine.minechat.core.designsystem.component.HomeZoomAnchor
 import com.mine.minechat.core.designsystem.component.LocalHomeZoomAnchor
+import com.mine.minechat.core.designsystem.component.computeMorphPopupFrame
+import com.mine.minechat.core.designsystem.component.drawMorphPopupOuterShadow
+import kotlin.math.roundToInt
 
-// 主页转场参数：Container Transform 同款——形状自胶囊矩形逐帧 morph 至全屏 + 内容等比缩放居中对齐 + 新旧交叉淡化
-internal const val HomeEnterMillis = 280   // 进 Home 时长
-internal const val HomeExitMillis = 220    // 回 Chat 时长（镜像回放）
-// 形状内容淡入速度倍率（进场 40% 即全不透明——交叉淡化的「新页」侧）
-private const val HomeAlphaSpeed = 2.5f
+// 主页转场参数：与 MorphPopup 共享同一套容器变形算法（快起顺收曲线 + 全程实色贴合胶囊 + EvenOdd 镂空外阴影）
+internal const val HomeEnterMillis = 300   // 进 Home 时长
+internal const val HomeExitMillis = 240    // 回 Chat 时长（镜像回放）
+internal val HomeMorphEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 // 聊天页（旧内容侧）交叉淡化完成点：在场度低于此值即全透明
 private const val ChatFadeBelow = 0.4f
-// 内容等比缩放下限（防极端小锚点导致 0 缩放矩阵奇异）
-private const val MinContentScale = 0.05f
 // 回退胶囊位形（锚点未上报时的兜底，对齐真实胶囊 128×32dp + 全圆角）
 private val FallbackPillWidth = 128.dp
 private val FallbackPillHeight = 32.dp
-private const val FallbackPillCenterX = 0.5f   // 横向居中
-private const val FallbackPillCenterY = 0.9f    // 靠底，胶囊大致位置
-
-// 主页 morph 单帧几何：外框圆角矩形 + 内容等比缩放（scaleX == scaleY）与中心对齐位移
-internal data class HomeZoomFrame(
-    val left: Float,
-    val top: Float,
-    val right: Float,
-    val bottom: Float,
-    val radius: Float,
-    val scale: Float,
-    val translateX: Float,
-    val translateY: Float,
-)
-
-// 计算主页 morph 单帧几何：内容保持 1:1 纵横比按外框宽占比等比缩放，并与外框中心对齐（p=1 退化为恒等变换）
-internal fun computeHomeZoomFrame(
-    pill: Rect,
-    layerWidth: Float,
-    layerHeight: Float,
-    progress: Float,
-): HomeZoomFrame {
-    val p = progress.coerceIn(0f, 1f)
-    val left = lerp(pill.left, 0f, p)
-    val top = lerp(pill.top, 0f, p)
-    val right = lerp(pill.right, layerWidth, p)
-    val bottom = lerp(pill.bottom, layerHeight, p)
-    val radius = lerp(pill.height / 2f, 0f, p)
-    val rectWidth = (right - left).coerceAtLeast(1f)
-    val scale = if (layerWidth > 0f) (rectWidth / layerWidth).coerceIn(MinContentScale, 1f) else 1f
-    val rectCenterX = (left + right) / 2f
-    val rectCenterY = (top + bottom) / 2f
-    val translateX = rectCenterX - (layerWidth / 2f) * scale
-    val translateY = rectCenterY - (layerHeight / 2f) * scale
-    return HomeZoomFrame(left, top, right, bottom, radius, scale, translateX, translateY)
-}
+private const val FallbackPillCenterX = 0.5f
+private const val FallbackPillCenterY = 0.9f
 
 // 回退胶囊矩形（锚点未上报时）：按 layer 尺寸与密度现算一个胶囊位形
 internal fun fallbackPillRect(layerWidth: Float, layerHeight: Float, density: Float): Rect {
@@ -90,12 +59,12 @@ internal fun fallbackPillRect(layerWidth: Float, layerHeight: Float, density: Fl
 }
 
 // 本页「在场度」（1 = 完全在场 / 0 = 完全离场）：取 nav3 每内容的子转场，每页各持一根，
-// 预测返回 seek 直接驱动 morph；时长须与 NavTransitions.HomePush/HomePop 载体同值
+// 预测返回 seek 直接驱动 morph；时长与曲线须与 NavTransitions.HomePush/HomePop 载体同值
 @Composable
 private fun pageVisibility(millisFor: (EnterExitState) -> Int): State<Float> {
     val transition = LocalNavAnimatedContentScope.current.transition
     return transition.animateFloat(
-        transitionSpec = { tween(millisFor(targetState), easing = FastOutSlowInEasing) },
+        transitionSpec = { tween(millisFor(targetState), easing = HomeMorphEasing) },
         label = "pageVisibility",
     ) { state -> if (state == EnterExitState.Visible) 1f else 0f }
 }
@@ -142,7 +111,6 @@ private fun TransitionInputBlocker(visible: State<Float>) {
 }
 
 // 聊天页 = 交叉淡化的旧内容侧：在场度跌破 ChatFadeBelow 即全透明（graphicsLayer 纯 alpha，完全在场时短路零开销）。
-// onMorphActiveChanged 上报 morph 进行中，供壳层启用 PredictiveBackHandler 拦截转场空窗期手势
 @Composable
 internal fun ChatZoomPane(
     visible: State<Float>,
@@ -164,8 +132,9 @@ internal fun ChatZoomPane(
     }
 }
 
-// 主页 = morph 形状层：bounds 自胶囊矩形逐帧 lerp 至全屏，内容在 clip 内按外框宽占比等比缩放并居中对齐，
-// 零重排直接由微缩窗口长成全屏（告别「拉开帷幕」）；进度 = 各页在场度（兼容预测返回 seek）
+// 主页 = 统一容器变形层（直接消费 MorphPopupMath 公共公式，零重复逻辑）：
+// 局部坐标对齐真实胶囊 + 0.16 内快速实色显形 + EvenOdd 镂空外阴影 + min(宽比,高比) 等比缩放；
+// 进度 = nav3 在场度（完整兼容系统侧滑预测返回 seek，p=1 短路零开销）。
 @Composable
 internal fun HomeZoomPane(
     visible: State<Float>,
@@ -174,30 +143,42 @@ internal fun HomeZoomPane(
     val anchor = LocalHomeZoomAnchor.current
     val backgroundColor = MaterialTheme.colorScheme.surfaceContainerLow
     val morphPath = remember { Path() }
+    val shadowMorphPath = remember { Path() }
+    val shadowCutoutPath = remember { Path() }
+    val shadowDrawPath = remember { Path() }
+    var paneOriginInRoot by remember { mutableStateOf(Offset.Zero) }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer { alpha = (visible.value * HomeAlphaSpeed).coerceIn(0f, 1f) }
+            .onGloballyPositioned { paneOriginInRoot = it.positionInRoot() }
             .drawWithContent {
                 val p = visible.value
-                if (p <= 0f) return@drawWithContent
-                if (p >= 1f) {
-                    // 完全在场短路：整页底色 + 内容（无 clip/transform 开销）
+                if (p <= 0.005f) return@drawWithContent
+                if (p >= 0.999f) {
                     drawRect(backgroundColor)
                     drawContent()
                     return@drawWithContent
                 }
-                val pill = anchor?.pillRect?.takeIf { it.width > 0f && it.height > 0f }
+                val rawPill = anchor?.pillRect?.takeIf { it.width > 0f && it.height > 0f }
+                val localPill = rawPill?.translate(-paneOriginInRoot.x, -paneOriginInRoot.y)
                     ?: fallbackPillRect(size.width, size.height, density)
-                val frame = computeHomeZoomFrame(pill, size.width, size.height, p)
+                val target = Rect(0f, 0f, size.width, size.height)
+                val frame = computeMorphPopupFrame(
+                    anchor = localPill,
+                    target = target,
+                    contentSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                    progress = p,
+                    anchorCornerPx = localPill.height / 2f,
+                    targetCornerPx = 0f,
+                )
+                drawMorphPopupOuterShadow(frame, shadowMorphPath, shadowCutoutPath, shadowDrawPath)
                 morphPath.rewind()
                 morphPath.addRoundRect(
-                    androidx.compose.ui.geometry.RoundRect(
-                        frame.left, frame.top, frame.right, frame.bottom, frame.radius, frame.radius,
-                    ),
+                    RoundRect(frame.left, frame.top, frame.right, frame.bottom, frame.cornerRadius, frame.cornerRadius),
                 )
                 clipPath(morphPath) {
-                    drawRect(backgroundColor)
+                    drawRect(backgroundColor.copy(alpha = frame.surfaceAlpha))
                     withTransform({
                         translate(left = frame.translateX, top = frame.translateY)
                         scale(scaleX = frame.scale, scaleY = frame.scale, pivot = Offset.Zero)
@@ -207,7 +188,16 @@ internal fun HomeZoomPane(
                 }
             },
     ) {
-        content()
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val p = visible.value
+                    alpha = if (p >= 0.999f) 1f else ((p - 0.14f) / 0.56f).coerceIn(0f, 1f)
+                },
+        ) {
+            content()
+        }
         TransitionInputBlocker(visible)
     }
 }

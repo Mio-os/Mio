@@ -121,6 +121,13 @@
 - 在 `design/testcases/chat-ime/` 用项目的聊天输入栏、侧栏组件和 Android 16 系统策略重放同一 Activity 停止、恢复。保留编辑焦点时，立即返回和等待 107 秒的结果一致，只有带前向导航标记才请求自动弹出键盘。开屉后清焦点的对照返回隐藏。
 - 三个专项 Compose 测试通过。复现说明记录同机约 107 秒的 IME 事件及其取证边界，FILETREE 登记重跑入口。本次只新增诊断材料。
 
+## 2026-11-20 · `HomeZoomPane` 与 `MorphPopup` 统一收归同一套容器变形引擎，删除旧版算法
+- **删除旧版独立形变实现**：移除 `HomeZoom.kt` 里的旧 `HomeZoomFrame`、`computeHomeZoomFrame`、`HomeAlphaSpeed = 2.5f` 与裸 `boundsInRoot()` 绘制，并删除旧单测 `app/.../navigation/HomeZoomMathTest.kt`；保留 Navigation 3 路由时钟与预测返回桥接壳（`NavTransitions.HomePush/HomePop`、`pageVisibility`、`ChatZoomPane`、`TransitionInputBlocker`）。
+- **统一消费 `MorphPopupMath` 公共算法**（`MorphPopupMath.kt`、`MorphPopupMathTest.kt`、`HomeZoom.kt`、`NavTransitions.kt`）：
+  - 开放 `drawMorphPopupOuterShadow` 公共 API，补充「底部胶囊 → 全屏页面」场景单测；
+  - `HomeZoomPane` 补齐 `paneOriginInRoot` 局部坐标校准，直接消费 `computeMorphPopupFrame`（`0.16` 快速实色显形 + `min(宽比,高比)` 等比缩放 + `EvenOdd` 镂空外阴影），进出场曲线升级为快起顺收的 `CubicBezierEasing(0.22f, 1f, 0.36f, 1f)`（300ms / 240ms），与后台中心 / 会话配置 / 底部胶囊菜单手感完全统一。
+- **验证**：`MorphPopupMathTest`、`popoverGate`、`agentBoundaryGate` 全绿，且本次改动文件均 ≤ 210 行（注：`feature:chat` 的 `EventTriggerCard.kt` 与 `core:tools` 的 `AgentControlToolsTest.kt` 存在另一路并发未完成改动，未触碰且未混入本次提交）。
+
 ## 2026-11-20 · 分段导航栏统一收编进公共 `SegmentTabRow` 并升级三层液态玻璃透镜
 - **全仓排查并清除唯一手写重复滑块**（`CreationHeader.kt`）：删除创作库手写的 `CreationModeSlider`，直接由公共 `SegmentTabRow` 派发，全仓不再存在私有手写分段导航条。
 - **公共 `SegmentTabRow` 升级**（`SegmentTabRow.kt`）：
