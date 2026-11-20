@@ -3115,6 +3115,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── 子代理派发统一/           · **派发统一立法档案（2026-11-09，方案.md ★ 已落地）**：四律——一条生成管线（TaskAgentRunner 会话用途退役，仅存内部单发文本变换）/ 一个提示词来源（沉淀纪律住内置可编辑预设 builtin_memory·builtin_memory_global）/ 一套配置面（MEMORY 会话 config = 源会话 copy + preset 钉记忆预设 + localTools=[memory] 可编辑）/ 一个落库口径（普通消息树一轮一条）；真 fork 两形态（branchSession 全量分支含压缩前历史 / forkWindow 窗口拷贝）共用行重铸 id 唯一口径；工具语境从调用身份解析（RunSource.MEMORY + CallMemoryContextResolver）；`任务代理/方案.md` D12 退役、AUTO 任务 = 下一批收编对象
 │   │   ├── 流程编排/               · 双执行器之流程图引擎（方案.md：FlowGraph 纯数据资产〔主库 flow 表 payload 单列〕+ 会话级 RunMode FREE/FLOW **显式路由、永不从绑定推导** + FlowEngine 链调度复用内核协作机器；**D13 节点=完整 Agent 协作**〔工具模型自主调、会话勾组门控〕/ **D14 登记簿+宏引用** / **D15 五槽上下文配方**〔Dify 四槽同构+NODE:X 协作历史来源〕；拍板 D1–D15；M0 资产路由 ✅ → M1 引擎闭环 ✅（外部/AppFunctions/headless 路径；UI 主路径分派=M2）→ M2 分支/投影 → M3 并行/环 → **M4 画布已提前落地** ✅；ADK 只参照不引依赖（D10 实测）；待办清单.md = 分家台账 = 全局 #65）
 │   │   ├── 工具补全/              · DSH 工具面缺口全量对齐（方案.md：视觉通道+read_image / 子代理控制面+fork / session_search / ask_user+present / job_* 绑作业中心 / skill / web_search 自填端点 / 计划模式 / terminal_*〔唯一归 workenv〕/ MCP 资源 / agent_batch；D1–D14；M0 = #71 M1 地基；台账 = 待办清单.md = #72；方案成稿，零代码）
+│   │   ├── 主聊天会话视图/        · 聊天、轨迹、统计与会话工作目录入口
+│   │   │   ├── 方案.md            · 字段审计、采集边界、统计口径与验证流程
+│   │   │   └── 待办清单.md        · 会话视图实施与验收台账
 │   │   ├── 聊天输入区任务栏/      · 待发送、目标与清单的输入区入口
 │   │   │   ├── 方案.md            · 单行横滑、单块展开和完成清理
 │   │   │   └── 待办清单.md        · 输入区任务栏的实施与验收任务
