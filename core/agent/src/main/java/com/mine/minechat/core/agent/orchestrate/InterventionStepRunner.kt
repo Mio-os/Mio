@@ -48,7 +48,9 @@ internal class InterventionStepRunner(
             throw e
         } catch (e: Exception) {
             record("failed", detail = e.message)
-            throw IllegalStateException("步骤「${step.instruction.take(36)}」失败：${e.message}", e)
+            val label = step.instruction.takeIf { it.isNotBlank() }?.take(36)?.let { "步骤「$it」" }
+                ?: if (phase == RunPhase.BEFORE_MAIN) "前置步骤" else "后置步骤"
+            throw IllegalStateException("${label}失败：${e.message}", e)
         } finally {
             reveals.clear(scopeId)
         }
@@ -84,12 +86,11 @@ internal class InterventionStepRunner(
         }
         val tools = toolsForRound(1)
         val names = tools.mapTo(mutableSetOf()) { it.definition.name }
-        val task = buildString {
-            append(step.instruction)
-            if (step.requiredTools.isNotEmpty()) append("\n必须成功调用：").append(step.requiredTools.joinToString())
-        }
+        val parts = input.forInterventionModel(model)
+        val userInput = if (step.instruction.isBlank()) parts else parts + ChatMessagePart.Text("\n本步骤任务：${step.instruction}")
+        val toolRequirement = if (step.requiredTools.isEmpty()) "" else "必须成功调用：${step.requiredTools.joinToString()}"
         val seed = assembler.assemble(assistant, config, model.wireId, history,
-            input.forInterventionModel(model) + ChatMessagePart.Text("\n本步骤任务：$task"), identity.sessionId, provider.thinkingPassback,
+            userInput, identity.sessionId, provider.thinkingPassback, systemPromptOverride = toolRequirement,
             toolNames = names, workspace = identity.workspace, requireSelectedPreset = step.presetId.isNotEmpty()).messages
         val outcome = TaskAgentRunner(streams).run(TaskAgentSpec(seed, model, provider, tools,
             maxSteps = if (tools.isEmpty()) 1 else 32, toolIdentity = identity,

@@ -181,7 +181,7 @@ object AppIcons {
 
 - 双轴居中的物理原理：`verticalScroll` 下内容高度约束无穷大，`fillMaxSize()` 撑不满屏 → 空态必须**退出滚动模式**（`contentScrollable` 参数为此而生；非空列表照旧可滚）。
 - 页签空态（`SettingsTabsPage` 承载，如知识库文件页签）：宿主给页签 `Modifier.weight(1f)` 高度有界，`EmptyStateHint` 直接双轴居中，无需 contentScrollable。
-- 空态文案进各 feature 自己的 strings.xml，措辞带下一步动作（如「暂无助手，点击右上角 + 新建或导入」）；**列表为空时页面不许白屏**（MCP 页历史缺陷：空列表什么都不渲染）。
+- 空态文案取自本 feature 的 strings.xml，默认只显示「暂无」。
 
 ### 3.9 高度动画纪律（反「一帧暴增」/ 反「裁剪闪烁」，2026-10-14 用户裁定全局铁律）
 

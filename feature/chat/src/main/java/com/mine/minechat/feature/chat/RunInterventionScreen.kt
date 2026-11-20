@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,7 +40,7 @@ internal fun RunInterventionScreen(owner: SessionConfigOwner, onBack: () -> Unit
         if (saving) return
         saving = true
         scope.launch {
-            try { write(); draft = null; feedback = "已保存，下次主会话运行时生效" }
+            try { write(); draft = null; feedback = "" }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { feedback = e.message ?: "保存失败" }
             finally { saving = false }
@@ -63,14 +64,11 @@ internal fun RunInterventionScreen(owner: SessionConfigOwner, onBack: () -> Unit
         return
     }
     SettingsPage("运行干预", onBack) {
-        Text(when { owner.sessionId == null -> "应用到此助手今后创建的主会话"
-            local -> "当前会话使用独立配置"
-            else -> "当前会话沿用创建时的配置" }, style = MaterialTheme.typography.bodyMedium)
         config?.let { current -> RunPhase.entries.forEach { phase ->
             val stage = current.runInterventions.find { it.phase == phase } ?: RunIntervention(phase)
             StepList(stage, choices, ::open) { launchSave { vm.change(phase) { it.copy(actions = emptyList(), materials = emptyList(), result = null) } } }
         } }
-        if (local) TextButton(onClick = { launchSave { vm.restore() } }, enabled = !saving) { Text("恢复会话创建时的配置") }
+        if (local) TextButton(onClick = { launchSave { vm.restore() } }, enabled = !saving) { Text("恢复初始步骤") }
         if (feedback.isNotEmpty()) Text(feedback)
     }
 }
@@ -86,13 +84,13 @@ private fun StepList(stage: RunIntervention, choices: InterventionChoices, edit:
             TextButton(onClick = { edit(StepEdit(stage.phase, InterventionStep(UUID.randomUUID().toString()),
                 stage.steps.size, false, stage.hasLegacyActions)) }) { Text(if (stage.hasLegacyActions) "改为步骤" else "添加步骤") }
         }
-        if (stage.steps.isEmpty() && !stage.hasLegacyActions) EmptyStateHint(if (stage.phase == RunPhase.BEFORE_MAIN)
-            "在这里准备主任务要用的资料或配图" else "在这里处理已经生成的回复")
-        if (stage.hasLegacyActions) EntityCard("旧版动作配置", onClick = { confirm = true }, subtitle = if (stage.phase == RunPhase.BEFORE_MAIN && stage.result != null) "直接完成本轮 · 点按可移除" else "已保留运行方式 · 点按可移除")
+        if (stage.steps.isEmpty() && !stage.hasLegacyActions) EmptyStateHint(stringResource(R.string.chat_intervention_empty))
+        if (stage.hasLegacyActions) EntityCard("旧版动作配置", onClick = { confirm = true }, subtitle = if (stage.phase == RunPhase.BEFORE_MAIN && stage.result != null) "直接完成本轮" else null)
         stage.steps.forEachIndexed { index, step ->
-            EntityCard(title = step.instruction, onClick = { edit(StepEdit(stage.phase, step, index, true)) },
+            val preset = choices.presets.label(step.presetId, "会话预设")
+            EntityCard(title = step.instruction.ifBlank { preset }, onClick = { edit(StepEdit(stage.phase, step, index, true)) },
                 leading = { Text((index + 1).toString(), style = MaterialTheme.typography.titleMedium) },
-                subtitle = listOf(choices.presets.label(step.presetId, "会话预设"), step.contextLabel()).joinToString(" · "),
+                subtitle = if (step.instruction.isBlank()) step.contextLabel() else "$preset · ${step.contextLabel()}",
                 badge = if (step.enabled) null else "停用")
         }
     }

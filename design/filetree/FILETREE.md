@@ -149,7 +149,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ChatScreenMounts.kt · 聊天宿主订阅已选字体组，并向正文、富内容、流程、朗读、问答和编辑器提供各自的上下文。
 │   │       │   ├── RunInterventionScreen.kt · 主会话与助手的两阶段步骤列表及编辑入口。
 │   │       │   ├── RunInterventionViewModel.kt · 绑定真实资源、配置写入和当前会话最近步骤记录。
-│   │       │   ├── InterventionStepEditor.kt · 编辑任务、资源、输入范围、顺序与回复处理。
+│   │       │   ├── InterventionStepEditor.kt · 选择步骤预设、模型、工具、上下文及回复处理方式。
 │   │       │   ├── SessionConfigScreen.kt · 按路由归属装配工具、绑定、执行模式、运行干预和压缩页。
 │   │       │   ├── SubagentChatScreen.kt · 复用 ChatScreen，以子会话 ID 创建作用域选中态和宿主，进场刷新时间线。
 │   │       │   ├── ChatScopedHostFactory.kt · 独立页选中态、草稿和呈现缓存，共用应用运行时。

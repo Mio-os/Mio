@@ -2,6 +2,7 @@ package com.mine.minechat.feature.chat
 
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.input.KeyboardType
 import com.mine.minechat.core.designsystem.component.*
@@ -15,13 +16,13 @@ internal fun InterventionStepEditor(edit: StepEdit, choices: InterventionChoices
     var picker by rememberSaveable { mutableStateOf("") }
     var confirm by rememberSaveable { mutableStateOf(false) }
     var turns by rememberSaveable(step.id) { mutableStateOf(step.recentTurns.toString()) }
-    val valid = step.instruction.isNotBlank() && (step.context != StepContext.RECENT || (turns.toIntOrNull() ?: 0) > 0)
+    val valid = step.context != StepContext.RECENT || (turns.toIntOrNull() ?: 0) > 0
+    val hasOldInstruction = rememberSaveable(step.id) { edit.existing && step.instruction.isNotBlank() }
     SettingsPage(if (edit.existing) "编辑步骤" else "添加步骤", { if (!saving) close() }, topBarActions = {
         TextButton(onClick = save, enabled = valid && !saving) { Text("保存") }
     }) {
-        if (edit.replaceLegacy) Text("保存此步骤将替换本阶段已保留的旧版动作。")
-        EditorTextField("步骤任务", step.instruction, { update(step.copy(instruction = it)) }, minLines = 2,
-            placeholder = "例如：检索与这次提问有关的项目资料，注明来源")
+        if (edit.replaceLegacy) Text("保存后替换旧版动作")
+        if (hasOldInstruction) EditorTextField("旧版指令", step.instruction, { update(step.copy(instruction = it)) }, minLines = 2)
         CardGroup(title = { Text("执行配置") }) {
             item(onClick = { picker = "preset" }, headlineContent = { Text("预设") },
                 supportingContent = { Text(choices.presets.label(step.presetId, "沿用会话预设")) })
@@ -92,7 +93,7 @@ private fun StepPicker(kind: String, edit: StepEdit, choices: InterventionChoice
                     val selected = if (id.isEmpty()) null else toggle(step.toolNames.orEmpty())
                     update(step.copy(toolNames = selected, requiredTools = step.requiredTools.intersect(selected ?: choices.inheritedTools)))
                 } else update(step.copy(requiredTools = toggle(step.requiredTools)))
-            }, close, selectedIds = checked, emptyMessage = "请先为此步骤选择可用工具")
+            }, close, selectedIds = checked, emptyMessage = stringResource(R.string.chat_intervention_empty))
         }
     }
 }

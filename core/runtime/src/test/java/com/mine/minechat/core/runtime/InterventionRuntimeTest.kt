@@ -42,7 +42,7 @@ class InterventionRuntimeTest {
             }
             f.models.rows["drawing"] = f.models.rows.getValue("m").copy(id = "drawing", wireId = "step-model")
             f.models.rows["m"] = f.models.rows.getValue("m").copy(inputModalities = setOf(Modality.TEXT, Modality.IMAGE))
-            val lookup = InterventionStep("lookup", "find sources", presetId = preset.id,
+            val lookup = InterventionStep("lookup", presetId = preset.id,
                 toolNames = setOf("search_knowledge"), requiredTools = setOf("search_knowledge"))
             val draw = InterventionStep("draw", "draw illustration", modelId = "drawing",
                 toolNames = setOf("generate_image"), requiredTools = setOf("generate_image"))
@@ -58,6 +58,10 @@ class InterventionRuntimeTest {
             val requests = f.stream.requests
             assertEquals(6, requests.size)
             fun requestText(i: Int) = requests[i].messages.flatMap { it.texts }.joinToString("\n")
+            val userText = requests[0].messages.filter { it.role == "user" }.flatMap { it.texts }.joinToString()
+            assertTrue(userText.contains("user-table-request"))
+            assertFalse(userText.contains("本步骤任务"))
+            assertFalse(userText.contains("必须成功调用"))
             assertTrue(requestText(0).contains("ONLY_STEP_PRESET"))
             assertFalse(requestText(4).contains("ONLY_STEP_PRESET"))
             assertTrue(requestText(2).contains("research-note"))

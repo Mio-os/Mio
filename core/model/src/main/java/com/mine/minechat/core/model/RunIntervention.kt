@@ -47,7 +47,6 @@ fun List<RunIntervention>.validateInterventions() {
     val ids = mutableSetOf<String>()
     for (stage in this) for (step in stage.steps) {
         require(ids.add(step.id) && step.id.isNotBlank()) { "步骤标识重复或缺失" }
-        require(step.instruction.isNotBlank()) { "请填写步骤任务" }
         require(step.context != StepContext.RECENT || step.recentTurns > 0) { "最近轮数至少为 1" }
         require(stage.phase == RunPhase.BEFORE_COMMIT || (step.context != StepContext.REPLY && !step.updateReply)) {
             "主回复提交前才能读取或更新候选回复"
