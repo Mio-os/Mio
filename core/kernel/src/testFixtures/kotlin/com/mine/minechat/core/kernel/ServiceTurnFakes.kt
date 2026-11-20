@@ -124,12 +124,21 @@ class FakeMessages : MessageRepository {
     }
     override suspend fun seedGreeting(sessionId: String, groupId: String, texts: List<String>, selectedIndex: Int, createdAt: Long): ChatMessage = error("unused")
     override suspend fun appendAssistant(sessionId: String, id: String, parentId: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, createdAt: Long, finishedAt: Long?): ChatMessage =
-        ChatMessage(id = id, role = ChatRole.Assistant, parts = parts, parentId = parentId, stats = stats).also { rows += it }
+        ChatMessage(id = id, role = ChatRole.Assistant, parts = parts, parentId = parentId,
+            usage = usage, lastUsage = lastUsage, stats = stats).also { rows += it }
     override suspend fun regenerate(existingId: String, id: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, createdAt: Long, finishedAt: Long?): ChatMessage {
         val existing = rows.firstOrNull { it.id == existingId } ?: error("目标行不存在")
         return ChatMessage(id = id, role = existing.role, parts = parts, parentId = existing.parentId).also { rows += it }
     }
-    override suspend fun insertSummary(sessionId: String, id: String, content: String, foldedFromId: String, foldedToId: String, modelId: String?): ChatMessage = error("unused")
+    override suspend fun insertSummary(sessionId: String, id: String, content: String, foldedFromId: String, foldedToId: String, modelId: String?): ChatMessage {
+        val keptStart = rows.indexOfFirst { it.parentId == foldedToId }
+        check(keptStart >= 0)
+        val summary = ChatMessage(id, ChatRole.Assistant, listOf(ChatMessagePart.Summary(content, foldedFromId, foldedToId)),
+            parentId = foldedToId, modelId = modelId)
+        rows[keptStart] = rows[keptStart].copy(parentId = id)
+        rows.add(keptStart, summary)
+        return summary
+    }
     override suspend fun unfoldSummary(summaryId: String) = error("unused")
     override suspend fun versionsOf(messageId: String): List<ChatMessage> = emptyList()
     override suspend fun selectVersion(messageId: String) = Unit

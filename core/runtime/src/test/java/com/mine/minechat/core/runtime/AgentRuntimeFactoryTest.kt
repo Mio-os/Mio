@@ -1,6 +1,7 @@
 package com.mine.minechat.core.runtime
 
 import com.mine.minechat.core.agent.orchestrate.ChatGenerationRunner
+import com.mine.minechat.core.agent.orchestrate.ContextBudgetImpl
 import com.mine.minechat.core.agent.orchestrate.SessionTaskResolverImpl
 import com.mine.minechat.core.domain.automation.RoundAutomation
 import com.mine.minechat.core.domain.greeting.GreetingSeeder
@@ -212,7 +213,7 @@ class AgentRuntimeFactoryTest {
         var task: AutomationTask? = null
         private val preset = FakePresets(sessionPreset)
         private val settings = FakeSettings()
-        private val budget = port<ContextBudget> { _, _ -> BudgetOutcome.Skipped(null) }
+        private val budget = ContextBudgetImpl(sessions, models, messages, settings, ContextCompressor(models, providers, stream)::compress)
         private val resolver = SessionTaskResolverImpl(sessions, assistants)
         private val timeline = RuntimeTimeline()
         private val assembler = ChatPromptAssembler(preset, FakeWorldBooks(), FakeRegexes(), settings, models)
