@@ -24,7 +24,7 @@ internal class AutomationRepositoryFixture {
     val tasks = mutableMapOf<String, AutomationTaskEntity>()
     val sessions = mutableMapOf<String, SessionEntity>()
     val runRows = mutableListOf<AutomationRunEntity>()
-    val roundCursors = mutableMapOf<Pair<String, String>, Long>()
+    val roundCursors = mutableMapOf<Pair<String, String>, AutomationRoundCursorEntity>()
     var rejectInsert = false
     var rejectBindingUpsert = false
     val configs = mutableMapOf(
@@ -76,10 +76,11 @@ internal class AutomationRepositoryFixture {
         cursors = dao<AutomationRoundCursorDao> { method, args ->
             check(inTransaction)
             when (method) {
-                "lastClaimed" -> roundCursors[args[0] as String to args[1] as String]
+                "cursor" -> roundCursors[args[0] as String to args[1] as String]
+                "lastClaimed" -> roundCursors[args[0] as String to args[1] as String]?.lastClaimedTurnAt
                 "upsert" -> {
                     val row = args[0] as AutomationRoundCursorEntity
-                    roundCursors[row.taskId to row.sessionId] = row.lastClaimedTurnAt
+                    roundCursors[row.taskId to row.sessionId] = row
                     Unit
                 }
                 else -> error(method)

@@ -1,6 +1,9 @@
 package com.mine.minechat.core.database.di
 
+import android.util.Log
 import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.mine.minechat.core.database.db.MineChatDatabase
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
@@ -16,6 +19,15 @@ val databaseModule = module {
     single {
         Room.databaseBuilder(androidContext(), MineChatDatabase::class.java, "minechat.db")
             .fallbackToDestructiveMigration(dropAllTables = true)
+            .addCallback(object : RoomDatabase.Callback() {
+                override fun onDestructiveMigration(db: SupportSQLiteDatabase) {
+                    Log.i("MineChatDatabase", "重建旧主库，原版本=${db.version}")
+                }
+
+                override fun onOpen(db: SupportSQLiteDatabase) {
+                    Log.i("MineChatDatabase", "主库已打开，版本=${db.version}")
+                }
+            })
             .build()
     }
     single { get<MineChatDatabase>().providerDao() }

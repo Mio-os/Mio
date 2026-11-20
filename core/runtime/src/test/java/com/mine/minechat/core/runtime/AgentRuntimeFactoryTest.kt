@@ -167,7 +167,7 @@ class AgentRuntimeFactoryTest {
     @Test
     fun `automation uses supplied correlation and only completes after the reply is committed`() = runTest {
         val f = Fixture(backgroundScope, answers("report"))
-        val task = AutomationTask("task", "Report", anchorType = "SESSION", anchorId = "s", execution = ExecutionKind.DELIVER,
+        val task = AutomationTask("task", "Report", anchorType = "SESSION", anchorId = "s", execution = ExecutionKind.SESSION_WAKE,
             presetId = BUILTIN_PRESET_ID, triggers = listOf(AutomationTrigger.After(60)),
             resolvedConfig = AgentConfigResolver.builtin.copy(values = SessionConfig(chatModelId = "m", presetId = BUILTIN_PRESET_ID)))
         f.task = task

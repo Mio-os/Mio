@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-// 定时唤醒工具组契约（后端 = 自动化 DELIVER 轨任务）：创建回显 id/时间 / 时机互斥 / 列表与删除 / 修改重算。
+// 定时唤醒工具组契约（后端 = 自动化 SESSION_WAKE 轨任务）：创建回显 id/时间 / 时机互斥 / 列表与删除 / 修改重算。
 class ScheduleToolsTest {
 
     private class FakeAutomationRepo : AutomationRepository {
@@ -107,7 +107,7 @@ class ScheduleToolsTest {
         assertEquals(1, ctx.repo.rows.size)
         val task = ctx.repo.rows.values.first()
         assertEquals("s1", task.anchorId)
-        assertEquals(ExecutionKind.DELIVER, task.execution)
+        assertEquals(ExecutionKind.SESSION_WAKE, task.execution)
         assertTrue(task.enabled, "一次性任务应直接启用")
     }
 

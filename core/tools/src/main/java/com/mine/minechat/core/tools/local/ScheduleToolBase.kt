@@ -27,7 +27,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-// 定时唤醒工具组基类（schedule_create/list/update/delete）：后端 = AutomationRepository（DELIVER 轨任务）。
+// 定时唤醒工具组基类（schedule_create/list/update/delete）：后端 = AutomationRepository（SESSION_WAKE 轨任务）。
 // 到点由 TimeTriggerEngine 派发 → AutomationDeliverWiring 注入会话拉起一轮。
 open class ScheduleToolBase(
     protected val repo: AutomationRepository,

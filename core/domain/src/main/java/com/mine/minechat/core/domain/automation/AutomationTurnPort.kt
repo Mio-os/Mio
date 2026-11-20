@@ -27,14 +27,13 @@ interface AutomationTurnPort {
 sealed interface AutomationDeliveryClaim {
     data class Scheduled(val nextFireAt: Long?, val firedAt: Long) : AutomationDeliveryClaim
     data class Window(val sessionId: String, val eligibleUsers: List<String>, val threshold: Int) : AutomationDeliveryClaim
-    data class Rounds(val sessionId: String, val turns: List<Long>, val threshold: Int) : AutomationDeliveryClaim
 }
 
 data class AutomationWindowState(val claimed: Set<String> = emptySet(), val consumed: Set<String> = emptySet())
 
 interface AutomationDeliveryLedger {
     suspend fun window(taskId: String, sessionId: String): AutomationWindowState = AutomationWindowState()
-    suspend fun begin(task: AutomationTask, claim: AutomationDeliveryClaim?, runs: List<AutomationRun>): List<Long>
+    suspend fun begin(task: AutomationTask, claim: AutomationDeliveryClaim?, run: AutomationRun): Long?
     suspend fun setTarget(id: Long, sessionId: String)
     suspend fun finish(run: AutomationRun)
     suspend fun unfinished(): List<AutomationRun>

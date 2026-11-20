@@ -20,7 +20,7 @@ data class AutomationTaskEntity(
     // SESSION | ASSISTANT | GLOBAL（SESSION = schedule_* 工具内部形态，UI 不暴露）
     @ColumnInfo(name = "anchor_type") val anchorType: String,
     @ColumnInfo(name = "anchor_id") val anchorId: String,
-    // DELIVER | CHILD
+    // SESSION_WAKE | CHILD
     @ColumnInfo(name = "execution") val execution: String,
     @ColumnInfo(name = "config_base_scope") val configBaseScope: String = "GLOBAL",
     @ColumnInfo(name = "config_base_owner_id") val configBaseOwnerId: String = "",
@@ -34,7 +34,7 @@ data class AutomationTaskEntity(
     @ColumnInfo(name = "consecutive_misses") val consecutiveMisses: Int,
 )
 
-// 自动化运行行（automation_runs）：一次触发 = 一行；fan-out 逐目标各一条。倒序限量查询。
+// 自动化运行行（automation_runs）：一次触发认领一条宿主运行。倒序限量查询。
 @Entity(tableName = "automation_runs", indices = [Index("taskId"), Index("started_at"),
     Index(value = ["taskId", "trigger_key", "logical_target"], unique = true)])
 data class AutomationRunEntity(

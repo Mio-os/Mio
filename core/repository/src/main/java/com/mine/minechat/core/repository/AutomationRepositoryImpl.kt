@@ -207,15 +207,15 @@ class AutomationRepositoryImpl(
         runDao.insert(run.toEntity())
     }
 
-    override suspend fun begin(task: AutomationTask, claim: AutomationDeliveryClaim?, runs: List<AutomationRun>): List<Long> = tx.run {
-        if (runs.any { it.triggerKey != null && runDao.claimed(task.id, requireNotNull(it.triggerKey), requireNotNull(it.logicalTarget)) != null }) return@run emptyList()
+    override suspend fun begin(task: AutomationTask, claim: AutomationDeliveryClaim?, run: AutomationRun): Long? = tx.run {
+        val key = run.triggerKey
+        if (key != null && runDao.claimed(task.id, key, requireNotNull(run.logicalTarget)) != null) return@run null
         val accepted = when (claim) {
             is AutomationDeliveryClaim.Window -> claimWindow(task, claim)
             is AutomationDeliveryClaim.Scheduled -> advanceScheduleSlot(task, claim.nextFireAt, claim.firedAt)
-            is AutomationDeliveryClaim.Rounds -> claimRoundSlot(task, claim.sessionId, claim.turns, claim.threshold)
             null -> taskDao.getById(task.id)?.let { it.enabled && it.updatedAt == task.updatedAt } == true
         }
-        if (accepted) runs.map { runDao.insert(it.toEntity()) } else emptyList()
+        if (accepted) runDao.insert(run.toEntity()) else null
     }
 
     override suspend fun setTarget(id: Long, sessionId: String) = runDao.setTarget(id, sessionId)

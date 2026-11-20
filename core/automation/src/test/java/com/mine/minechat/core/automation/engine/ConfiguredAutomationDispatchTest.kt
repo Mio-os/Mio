@@ -19,6 +19,7 @@ class ConfiguredAutomationDispatchTest {
     private val finished = mutableListOf<AutomationRun>()
     private val claims = mutableSetOf<String>()
     private val counted = mutableSetOf<String>()
+    private val receipts = mutableListOf<Pair<String, String?>>()
     private val consumed = mutableSetOf<String>()
     private var status = AutomationRunStatus.COMPLETED
     private var branch = (1..6).flatMap(::turn)
@@ -28,10 +29,10 @@ class ConfiguredAutomationDispatchTest {
 
     private val ledger = object : AutomationDeliveryLedger {
         override suspend fun window(taskId: String, sessionId: String) = AutomationWindowState(counted.toSet(), consumed.toSet())
-        override suspend fun begin(task: AutomationTask, claim: AutomationDeliveryClaim?, runs: List<AutomationRun>): List<Long> {
-            if (!claims.add(requireNotNull(runs.single().triggerKey))) return emptyList()
+        override suspend fun begin(task: AutomationTask, claim: AutomationDeliveryClaim?, run: AutomationRun): Long? {
+            if (!claims.add(requireNotNull(run.triggerKey))) return null
             if (claim is AutomationDeliveryClaim.Window) counted += claim.eligibleUsers
-            return listOf(claims.size.toLong())
+            return claims.size.toLong()
         }
         override suspend fun setTarget(id: Long, sessionId: String) = Unit
         override suspend fun unfinished() = emptyList<AutomationRun>()
@@ -49,6 +50,10 @@ class ConfiguredAutomationDispatchTest {
         }, object : AssistantRepository by unused() {
             override suspend fun getById(id: String) = Assistant(id, "助手", "", modelId = "m")
         }, object : MessageRepository by unused() {
+            override suspend fun deliverAutomationReceipt(sessionId: String, replyId: String?, runId: String, output: List<ChatMessagePart>): Boolean {
+                receipts += sessionId to replyId
+                return true
+            }
             override suspend fun automationBranch(sessionId: String, replyId: String) = branch
             override suspend fun getTimeline(sessionId: String) = SessionTimeline(branch, emptyMap())
         }, object : PresetRepository by unused() {
@@ -78,21 +83,36 @@ class ConfiguredAutomationDispatchTest {
         assertEquals(listOf(SessionType.AUTO, SessionType.AUTO), created.map { it.sessionType })
         assertTrue(created.all { it.parentSessionId == "s" })
         assertEquals(branch.map { it.id }.toSet(), consumed)
+        assertTrue(receipts.isEmpty())
         assertEquals("r12", finished.last().sourceReplyId)
         assertEquals("整理", sent.last().prompt)
         assertTrue(sent.last().materials.contains(ChatMessagePart.Text("问题1")))
     }
 
-    @Test fun `global timer requires one target and duplicate expiry opens just one independent chat`() = runBlocking {
+    @Test fun `each six turns return to the triggering reply from one child of the same host`() = runBlocking {
+        val rule = task.copy(recipe = AutomationRecipe("日报", DispatchMode.RETURN_TO_PARENT))
+        dispatcher.dispatch(rule, source.id, 6, null, "r6")
+        branch += (7..12).flatMap(::turn)
+        repeat(2) { dispatcher.dispatch(rule, source.id, 6, null, "r12") }
+        assertEquals(listOf(source.id to "r6", source.id to "r12"), receipts)
+        assertEquals(2, created.size)
+        assertTrue(created.all { it.sessionType == SessionType.AUTO && it.parentSessionId == source.id })
+    }
+
+    @Test fun `a timer needs a host and duplicate expiry creates only one child`() = runBlocking {
         val clock = task.copy(triggers = listOf(AutomationTrigger.At(10)), nextFireAt = 10)
+        val due = AutomationDeliveryClaim.Scheduled(null, 12)
         assertFalse(clock.isSupportedSetup())
-        val cross = clock.copy(recipe = AutomationRecipe("日报", DispatchMode.NEW_CHAT, targetAssistantId = "b"))
-        repeat(2) { dispatcher.dispatch(cross, null, null, AutomationDeliveryClaim.Scheduled(null, 12)) }
-        assertEquals(SessionType.MAIN, created.single().sessionType)
-        assertEquals("b", created.single().assistantId)
-        assertNull(created.single().parentSessionId)
+        dispatcher.dispatch(clock, null, null, due)
+        assertTrue(created.isEmpty())
+
+        val scheduled = clock.copy(recipe = AutomationRecipe("日报", DispatchMode.SILENT, timerSessionId = source.id))
+        repeat(2) { dispatcher.dispatch(scheduled, null, null, due) }
+        assertEquals(SessionType.AUTO, created.single().sessionType)
+        assertEquals(source.assistantId, created.single().assistantId)
+        assertEquals(source.id, created.single().parentSessionId)
         assertTrue(sent.single().materials.isEmpty())
-        assertEquals("assistant:b", finished.single().logicalTarget)
+        assertEquals("session:s", finished.single().logicalTarget)
     }
 
     private inline fun <reified T> unused(): T =

@@ -34,7 +34,7 @@ internal fun AutomationTaskForm(
     onOpenBindings: () -> Unit,
     onSetGlobalScope: () -> Unit,
     onPickScope: (AutomationScopePickerMode) -> Unit,
-    onPickDispatchTarget: (Boolean) -> Unit = {},
+    onPickTimerSession: () -> Unit = {},
     executionSelected: Boolean = true,
     onExecutionSelected: () -> Unit = {},
     feedback: @Composable () -> Unit = {},
@@ -45,7 +45,8 @@ internal fun AutomationTaskForm(
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingL), modifier = Modifier.padding(bottom = Dimens.spacingL)) {
         EditorTextField(label = stringResource(R.string.automation_title_label), value = name, onValueChange = onName, maxLines = 1)
         TriggerSections(triggers, onTrigger, task.enabled)
-        if (task.recipe != null) AutomationRecipeFields(task, executionSelected, onExecutionSelected, onChange, onPickDispatchTarget)
+        if (task.recipe != null) AutomationRecipeFields(task, executionSelected, onExecutionSelected, onChange, onPickTimerSession)
+        else if (task.execution == com.mine.minechat.core.model.ExecutionKind.SESSION_WAKE) Text(executionLabel(task.execution))
         else ExecutionSection(
             task,
             executionSelected,
@@ -57,7 +58,7 @@ internal fun AutomationTaskForm(
             { position -> onChange { it.copy(position = position) } },
             { returnResult -> onChange { it.copy(returnResult = returnResult) } },
         )
-        AutomationScopeSection(scope, onSetGlobalScope, onPickScope)
+        AutomationScopeSection(if (task.execution == com.mine.minechat.core.model.ExecutionKind.SESSION_WAKE) scope.copy(fixed = true) else scope, onSetGlobalScope, onPickScope)
         ConfigSection(
             task, models, models.firstOrNull { it.id == task.modelId }?.displayName, presetName,
             onModelChange, onOpenTools, onOpenBindings,

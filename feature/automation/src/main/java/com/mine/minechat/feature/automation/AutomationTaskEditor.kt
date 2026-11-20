@@ -16,6 +16,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.AutomationTarget
 import com.mine.minechat.core.model.SessionConfig
+import com.mine.minechat.feature.automation.navigation.AutomationScopePickerMode
 import com.mine.minechat.feature.automation.navigation.OpenAutomationScopePicker
 import org.koin.androidx.compose.koinViewModel
 
@@ -81,11 +82,10 @@ private fun EditorForm(
             onPickScope = { mode ->
                 if (!viewModel.saving) onOpenScope(scope.picker(mode)) { target -> viewModel.setScope(target) }
             },
-            onPickDispatchTarget = { assistant ->
-                onOpenScope(scope.picker(if (assistant) com.mine.minechat.feature.automation.navigation.AutomationScopePickerMode.ASSISTANT else com.mine.minechat.feature.automation.navigation.AutomationScopePickerMode.SESSION)) { target ->
+            onPickTimerSession = {
+                onOpenScope(scope.picker(AutomationScopePickerMode.SESSION)) { target ->
                     val recipe = requireNotNull(draft.recipe)
-                    draft = draft.copy(recipe = if (assistant) recipe.copy(targetAssistantId = target.anchorId)
-                        else recipe.copy(timerSessionId = target.anchorId))
+                    draft = draft.copy(recipe = recipe.copy(timerSessionId = target.anchorId))
                     com.mine.minechat.core.domain.repository.AutomationScopeResult.APPLIED
                 }
             },

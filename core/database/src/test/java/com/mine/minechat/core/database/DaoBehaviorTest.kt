@@ -1,5 +1,6 @@
 package com.mine.minechat.core.database
 
+import org.koin.android.ext.koin.androidContext
 import androidx.room.Room
 import com.mine.minechat.core.database.db.MineChatDatabase
 import com.mine.minechat.core.database.entity.AssistantEntity
@@ -37,6 +38,29 @@ class DaoBehaviorTest {
     @After
     fun tearDown() {
         db.close()
+    }
+
+    @Test
+    fun `opening the upgraded main database clears old records only once`() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val name = "minechat.db"
+        suspend fun open(block: suspend (MineChatDatabase) -> Unit) {
+            val graph = org.koin.dsl.koinApplication {
+                modules(com.mine.minechat.core.database.di.databaseModule)
+                androidContext(context)
+            }
+            val database = graph.koin.get<MineChatDatabase>()
+            try { block(database) } finally { database.close(); graph.close() }
+        }
+        try {
+            open { it.assistantDao().upsert(assistant("old")) }
+            context.openOrCreateDatabase(name, 0, null).use { it.version = 59 }
+            open {
+                assertNull(it.assistantDao().getById("old"))
+                it.assistantDao().upsert(assistant("after-upgrade"))
+            }
+            open { assertEquals("after-upgrade", it.assistantDao().getById("after-upgrade")?.id) }
+        } finally { context.deleteDatabase(name) }
     }
 
     private fun assistant(id: String, sort: Int = 0) = AssistantEntity(

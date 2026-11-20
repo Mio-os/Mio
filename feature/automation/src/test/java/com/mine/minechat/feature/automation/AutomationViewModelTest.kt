@@ -118,9 +118,9 @@ class AutomationViewModelTest {
         vm.load("t1")
         val job = launch { vm.task.collect {} }
         advanceUntilIdle()
-        vm.saveConfig { it.copy(execution = ExecutionKind.DELIVER) }
+        vm.saveConfig { it.copy(execution = ExecutionKind.INJECT) }
         advanceUntilIdle()
-        assertEquals(ExecutionKind.DELIVER, repo.store.value.single().execution, "执行类型就地可切")
+        assertEquals(ExecutionKind.INJECT, repo.store.value.single().execution, "执行类型就地可切")
         assertEquals(AutomationScopeResult.APPLIED, vm.setScope(AutomationTarget.Session("s1", "a1")))
         advanceUntilIdle()
         val updated = repo.store.value.single()

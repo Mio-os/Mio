@@ -41,13 +41,13 @@
     <string name="automation_position_label">插入位置</string>
     <string name="automation_position_timed">按时间触发</string>
     <string name="automation_return_label">结果回传</string>
-    <string name="automation_execution_deliver">交叉会话</string>
+    <string name="automation_session_wake">唤醒原会话</string>
     <string name="automation_execution_child">子代理</string>
     <string name="automation_scope_label">范围</string>
     <string name="automation_scope_session">指定会话</string>
     <string name="automation_scope_assistant">指定助手</string>
     <string name="automation_scope_global">全部</string>
-    <string name="automation_anchor_assistant_label">目标助手</string>
+    <string name="automation_anchor_assistant_label">注册助手</string>
     <string name="automation_anchor_session_label">目标会话</string>
     <string name="automation_scope_pick_assistant">选择助手</string>
     <string name="automation_scope_pick_session">选择会话</string>
@@ -106,7 +106,7 @@
     <string name="automation_return">交回会话</string>
     <string name="automation_no_return">不回传</string>
     <string name="automation_preset_required">所选预设已失效，请重新选择</string>
-    <string name="automation_execution_incompatible">仅执行任务适用于按轮触发。定时子代理回传时须绑定具体会话。</string>
+    <string name="automation_execution_incompatible">请检查任务说明、触发条件和回传方式。按时间派发子任务时须指定宿主会话。</string>
     <string name="automation_bindings">绑定</string>
     <string name="automation_binding_follow_global">跟随全局</string>
     <string name="automation_binding_follow_assistant">跟随助手</string>

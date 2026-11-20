@@ -56,7 +56,7 @@ class AutomationOrchestrator(
     effects: com.mine.minechat.core.domain.automation.AutomationWindowEffects? = null,
 ) : AutomationDispatcher, com.mine.minechat.core.domain.consolidation.MemoryAutomationLauncher {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val delivery = AutomationRunDelivery(sessionRepo, assistantRepo, deliveryLedger, turns, scope)
+    private val delivery = AutomationRunDelivery(sessionRepo, deliveryLedger, turns, scope)
 
     private val configured = ConfiguredAutomationDispatch(sessionRepo, assistantRepo, messageRepo, presets,
         taskRepo, deliveryLedger, turns, deliverBus, effects)
@@ -98,7 +98,7 @@ class AutomationOrchestrator(
     }
 
     // Rounds 评估：turn_finished（带会话）→ 现查启用中含 Rounds 的任务 → 范围过滤 → 阈值判定 → 派发。
-    // payload = 攒够轮次的那个会话，本次执行的目标会话（DELIVER 投进它 / CHILD fork 它 / MEMORY 整理它）。
+    // payload 是达到轮次阈值的来源会话。
     private suspend fun evaluateRounds(sessionId: String?, replyId: String? = null) {
         if (sessionId.isNullOrBlank()) return
         val session = sessionRepo.getById(sessionId) ?: return
@@ -108,6 +108,7 @@ class AutomationOrchestrator(
         for (task in tasks) {
             if (!task.appliesTo(sessionId, session.assistantId) || task.runsInsideReply()) continue
             val threshold = task.roundThreshold() ?: continue
+            if (task.execution == ExecutionKind.SESSION_WAKE) continue
             if (task.recipe != null) {
                 if (session.sessionType == SessionType.MAIN) configured.dispatch(task, sessionId, threshold, null, replyId)
                 continue
@@ -118,10 +119,6 @@ class AutomationOrchestrator(
                 (session.sessionType == SessionType.SUBAGENT && task.anchorType == "SESSION")
             ) {
                 val turns = ordinaryTurns ?: completedHumanTurns(sessionId).also { ordinaryTurns = it }
-                if (task.execution == ExecutionKind.DELIVER) {
-                    dispatch(task, TriggerSource.ROUNDS, sessionId, AutomationDeliveryClaim.Rounds(sessionId, turns, threshold))
-                    continue
-                }
                 taskRepo.claimRounds(task, sessionId, turns, threshold)
             } else {
                 false
@@ -198,7 +195,7 @@ class AutomationOrchestrator(
             else -> null
         }
         if (unavailable != null) {
-            if (task.execution == ExecutionKind.DELIVER) delivery.recordSkip(task, claim, payload, unavailable)
+            if (task.execution == ExecutionKind.SESSION_WAKE) delivery.recordSkip(task, claim, payload, unavailable)
             else taskRepo.recordRun(AutomationRun(taskId = task.id, sessionId = payload,
                 startedAt = System.currentTimeMillis(), status = AutomationRunStatus.SKIPPED, error = unavailable))
             return
@@ -217,7 +214,7 @@ class AutomationOrchestrator(
         }
 
         when (task.execution) {
-            ExecutionKind.DELIVER -> delivery.dispatch(task, payload, claim)
+            ExecutionKind.SESSION_WAKE -> delivery.wakeSession(task, claim)
             ExecutionKind.CHILD -> dispatchChild(task, payload)
             ExecutionKind.INJECT -> Unit
         }

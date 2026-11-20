@@ -39,9 +39,7 @@ internal class ConfiguredAutomationDispatch(
         if (!task.enabled || !recipe.validFor(task)) return false
         val hostId = sourceId ?: if (task.anchorType == "SESSION") task.anchorId else recipe.timerSessionId
         val host = hostId.takeIf { it.isNotBlank() }?.let { sessions.getById(it) }
-        val assistant = if (recipe.mode == DispatchMode.NEW_CHAT) {
-            recipe.targetAssistantId.ifBlank { host?.assistantId ?: task.anchorId.takeIf { task.anchorType == "ASSISTANT" }.orEmpty() }
-        } else host?.assistantId.orEmpty()
+        val assistant = host?.assistantId.orEmpty()
         val completed = host?.let {
             val branch = if (replyId != null) messages.automationBranch(it.id, replyId) else messages.getTimeline(it.id).messages
             completedMemoryConversation(branch)
@@ -64,19 +62,18 @@ internal class ConfiguredAutomationDispatch(
             }
             AutomationInput.INCREMENTAL -> inputBranch.filterNot { it.id in state.consumed }
         }
-        val target = if (recipe.mode == DispatchMode.NEW_CHAT) "assistant:$assistant" else "session:$hostId"
+        val target = "session:$hostId"
         val key = if (due != null) "time:${task.nextFireAt}" else "round:$hostId:$triggerUser"
         val now = System.currentTimeMillis()
-        val base = if (recipe.mode == DispatchMode.NEW_CHAT) tasks.observeConfigBase("ASSISTANT", assistant).first()
-            else host?.let { tasks.observeConfigBase("SESSION", it.id).first() }
+        val base = host?.let { tasks.observeConfigBase("SESSION", it.id).first() }
         val config = base?.let { AgentConfigResolver.automation(it, task.id, task.bindingOverrides) }
-        val transactional = recipe.mode != DispatchMode.NEW_CHAT && host != null && chosen.isNotEmpty() &&
+        val transactional = host != null && chosen.isNotEmpty() &&
             config?.values?.let { effects?.applies(it) } == true
         val excluded = if (transactional) effects!!.excludedSources(requireNotNull(host).id) else emptySet()
         val window = chosen.filterNot { it.id in excluded || it.parentId in excluded }
         val snapshot = config?.let { DispatchSnapshot(it, recipe, transactional) }
         val error = when {
-            hostId.isNotEmpty() && (host == null || host.sessionType != SessionType.MAIN || !task.appliesTo(host.id, host.assistantId)) -> "来源主会话已失效"
+            host == null || host.sessionType != SessionType.MAIN || !task.appliesTo(host.id, host.assistantId) -> "来源主会话已失效"
             assistant.isBlank() || assistants.getById(assistant) == null -> "执行助手已不存在"
             config == null || config.values.presetId.isBlank() || presets?.getById(config.values.presetId) == null -> "执行目标缺少有效预设"
             recipe.input != AutomationInput.INSTRUCTION && window.isEmpty() -> "没有可处理的输入"
@@ -89,18 +86,17 @@ internal class ConfiguredAutomationDispatch(
             kernelRunId = if (error == null) UUID.randomUUID().toString() else null,
             status = if (error == null) AutomationRunStatus.RUNNING else AutomationRunStatus.SKIPPED,
             finishedAt = if (error == null) null else now, error = error)
-        val id = ledger.begin(task, claim, listOf(draft)).singleOrNull() ?: return false
+        val id = ledger.begin(task, claim, draft) ?: return false
         val pending = threshold != null && eligible.size - counted.size >= threshold
         if (error != null) return pending
         val actualConfig = requireNotNull(config)
         val executionId = UUID.randomUUID().toString()
         var run = draft.copy(id = id)
         val status = try {
-            val cross = recipe.mode == DispatchMode.NEW_CHAT
-            val session = ChatSession(executionId, title = task.title, assistantId = assistant,
-                parentSessionId = host?.id.takeUnless { cross }, depth = if (cross) 0 else (host?.depth ?: 0) + 1,
-                sessionType = if (cross) SessionType.MAIN else SessionType.AUTO)
-            val baseline = if (cross) actualConfig.values.copy(runMode = RunMode.FREE) else AgentConfigResolver.forDelegation(actualConfig.values)
+            val parent = requireNotNull(host)
+            val session = ChatSession(executionId, title = task.title, assistantId = parent.assistantId,
+                parentSessionId = parent.id, depth = parent.depth + 1, sessionType = SessionType.AUTO)
+            val baseline = AgentConfigResolver.forDelegation(actualConfig.values)
             sessions.createWithBaseline(session, actualConfig.copy(values = baseline),
                 AgentConfigSource(AgentConfigScope.AUTOMATION, task.id))
             ledger.setTarget(id, executionId)

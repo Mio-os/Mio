@@ -43,7 +43,8 @@ class AutomationBindingsRepositoryTest {
         )
         db.tasks[id] = original
         db.runRows += AutomationRun(taskId = id, startedAt = 100).toEntity()
-        db.roundCursors[id to "s1"] = 99
+        val cursor = com.mine.minechat.core.database.entity.AutomationRoundCursorEntity(id, "s1", 99)
+        db.roundCursors[id to "s1"] = cursor
 
         db.repo.copyTask(id, "记忆沉淀 (副本)")
 
@@ -65,7 +66,7 @@ class AutomationBindingsRepositoryTest {
         ), row)
         assertEquals(original, db.tasks.getValue(id))
         assertEquals(id, db.runRows.single().taskId)
-        assertEquals(mapOf((id to "s1") to 99L), db.roundCursors)
+        assertEquals(mapOf((id to "s1") to cursor), db.roundCursors)
     }
 
     @Test
@@ -211,42 +212,43 @@ class AutomationBindingsRepositoryTest {
     }
 
     @Test
-    fun `time claim and fan out audit use one transaction and refuse the same tick`() = runBlocking {
+    fun `time claim and host run use one transaction and refuse the same tick`() = runBlocking {
         val db = AutomationRepositoryFixture()
-        val task = AutomationTask("task", "日报", anchorType = "GLOBAL", anchorId = "", execution = ExecutionKind.DELIVER,
+        db.sessions["s"] = SessionEntity("s", "a1", "")
+        val task = AutomationTask("task", "日报", anchorType = "SESSION", anchorId = "s", execution = ExecutionKind.SESSION_WAKE,
             triggers = listOf(AutomationTrigger.At(100)), nextFireAt = 100)
         db.repo.createWithBindings(task, AgentConfigOverrides())
         val current = checkNotNull(db.repo.getById(task.id))
         val claim = AutomationDeliveryClaim.Scheduled(null, 101)
-        val drafts = listOf("run1", "run2").map { AutomationRun(taskId = task.id, startedAt = 101, kernelRunId = it) }
+        val draft = AutomationRun(taskId = task.id, sessionId = "s", startedAt = 101, kernelRunId = "run1")
         db.rejectInsert = true
         var failed = false
         try {
-            db.repo.begin(current, claim, drafts)
+            db.repo.begin(current, claim, draft)
         } catch (_: IllegalStateException) {
             failed = true
         }
         assertTrue(failed)
         assertEquals(100L, db.tasks.getValue(task.id).nextFireAt)
         db.rejectInsert = false
-        assertEquals(listOf(1L, 2L), db.repo.begin(current, claim, drafts))
-        assertTrue(db.repo.begin(current, claim, drafts).isEmpty())
-        assertEquals(listOf("run1", "run2"), db.runRows.map { it.kernelRunId })
+        assertEquals(1L, db.repo.begin(current, claim, draft))
+        assertEquals(null, db.repo.begin(current, claim, draft))
+        assertEquals(listOf("run1"), db.runRows.map { it.kernelRunId })
     }
 
     @Test
     fun `round claim inserts a single correlated run and advances the cursor in the same transaction`() = runBlocking {
         val db = AutomationRepositoryFixture()
         db.sessions["s"] = SessionEntity("s", "a1", "")
-        val task = AutomationTask("task", "日报", anchorType = "GLOBAL", anchorId = "", execution = ExecutionKind.DELIVER,
+        val task = AutomationTask("task", "日报", anchorType = "GLOBAL", anchorId = "", execution = ExecutionKind.CHILD,
             triggers = listOf(AutomationTrigger.Rounds(2)), createdAt = 1)
         db.repo.createWithBindings(task, AgentConfigOverrides())
         val current = checkNotNull(db.repo.getById(task.id))
-        val claim = AutomationDeliveryClaim.Rounds("s", listOf(3, 5, 9), 2)
+        val claim = AutomationDeliveryClaim.Window("s", listOf("u3", "u5"), 2)
         val draft = AutomationRun(taskId = task.id, sessionId = "s", startedAt = 10, kernelRunId = "run")
-        assertEquals(listOf(1L), db.repo.begin(current, claim, listOf(draft)))
-        assertTrue(db.repo.begin(current, claim, listOf(draft)).isEmpty())
+        assertEquals(1L, db.repo.begin(current, claim, draft))
+        assertEquals(null, db.repo.begin(current, claim, draft))
         assertEquals(1, db.runRows.size)
-        assertEquals(5L, db.roundCursors[task.id to "s"])
+        assertEquals(setOf("u3", "u5"), kotlinx.serialization.json.Json.decodeFromString<Set<String>>(db.roundCursors.getValue(task.id to "s").claimedUsers))
     }
 }

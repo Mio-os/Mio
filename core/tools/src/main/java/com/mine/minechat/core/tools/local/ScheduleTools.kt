@@ -24,7 +24,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-// 定时唤醒·创建：五档时机之一 + 到点注入的显式消息（后端 = 自动化 DELIVER 轨任务）。
+// 定时唤醒·创建：五档时机之一 + 到点注入的显式消息（后端 = 自动化 SESSION_WAKE 轨任务）。
 class ScheduleCreateTool(
     repo: AutomationRepository,
     selection: ChatSelection,
@@ -62,7 +62,7 @@ class ScheduleCreateTool(
             triggers = listOf(timing.trigger),
             anchorType = "SESSION",
             anchorId = sid,
-            execution = ExecutionKind.DELIVER,
+            execution = ExecutionKind.SESSION_WAKE,
             createdAt = now,
             updatedAt = now,
             nextFireAt = timing.nextFireAt,
@@ -75,7 +75,7 @@ class ScheduleCreateTool(
     }
 }
 
-// 定时唤醒·列表：本会话全部 DELIVER 轨任务（启用中按下次时间排序）。
+// 定时唤醒·列表：本会话全部 SESSION_WAKE 轨任务（启用中按下次时间排序）。
 class ScheduleListTool(
     repo: AutomationRepository,
     selection: ChatSelection,
@@ -92,7 +92,7 @@ class ScheduleListTool(
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
         val sid = sessionId(call) ?: return err("定时唤醒缺少会话上下文（无选中会话）。")
         val all = runCatching { repo.tasks.first() }.getOrDefault(emptyList())
-            .filter { it.anchorId == sid && it.execution == ExecutionKind.DELIVER }
+            .filter { it.anchorId == sid && it.execution == ExecutionKind.SESSION_WAKE }
             .sortedWith(compareBy({ !it.enabled }, { it.nextFireAt ?: Long.MAX_VALUE }))
         if (all.isEmpty()) return ToolResultContent("⏰ 当前会话没有定时唤醒。")
         val lines = all.joinToString("\n") { s ->
@@ -126,7 +126,7 @@ class ScheduleDeleteTool(
         val id = arguments["id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         if (id.isEmpty()) return err("缺少参数 id。")
         val target = runCatching { repo.getById(id) }.getOrNull()
-        if (target == null || target.anchorType != "SESSION" || target.anchorId != sid || target.execution != ExecutionKind.DELIVER) return err("未找到定时唤醒 $id（可能已被删除或属于其他会话）。")
+        if (target == null || target.anchorType != "SESSION" || target.anchorId != sid || target.execution != ExecutionKind.SESSION_WAKE) return err("未找到定时唤醒 $id（可能已被删除或属于其他会话）。")
         runCatching { repo.delete(id) }.onFailure { return err("删除失败：${it.message}") }
         return ToolResultContent("✅ 已删除定时唤醒 $id。")
     }
@@ -169,7 +169,7 @@ class ScheduleUpdateTool(
         val id = arguments["id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         if (id.isEmpty()) return err("缺少参数 id。")
         val current = runCatching { repo.getById(id) }.getOrNull()
-        if (current == null || current.anchorType != "SESSION" || current.anchorId != sid || current.execution != ExecutionKind.DELIVER) return err("未找到定时唤醒 $id（可能已被删除或属于其他会话）。")
+        if (current == null || current.anchorType != "SESSION" || current.anchorId != sid || current.execution != ExecutionKind.SESSION_WAKE) return err("未找到定时唤醒 $id（可能已被删除或属于其他会话）。")
         val now = System.currentTimeMillis()
         val hasTiming = arguments.containsKey("after_seconds") || arguments.containsKey("at") ||
             arguments.containsKey("daily") || arguments.containsKey("weekly") ||

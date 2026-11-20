@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 
 enum class AutomationKind { SYSTEM, USER }
 
-enum class ExecutionKind { DELIVER, CHILD, INJECT }
+enum class ExecutionKind { SESSION_WAKE, CHILD, INJECT }
 
 sealed class AutomationTarget(val anchorType: String, val anchorId: String) {
     data object All : AutomationTarget("GLOBAL", "")
@@ -83,7 +83,7 @@ data class AutomationTask(
     // 触发器集合（多选 OR；至少一个才可能触发）
     val triggers: List<AutomationTrigger> = emptyList(),
     // 范围（锚）：决定投递或派生的目标
-    // ASSISTANT = 指定助手（主线程=每次单开新会话；子代理=该助手全部会话）| GLOBAL = 全部
+    // ASSISTANT = 指定助手下的会话 | GLOBAL = 全部会话
     // SESSION = 绑定既有会话（会话入口新建时固定）
     val anchorType: String,  // "SESSION" | "ASSISTANT" | "GLOBAL"
     val anchorId: String,   // 会话 id | 助手 id | ""
@@ -116,7 +116,7 @@ fun AutomationTask.hasTimeTrigger() = triggers.any { it !is AutomationTrigger.Ro
 fun AutomationTask.isSupportedSetup() = recipe?.validFor(this) ?: when (execution) {
     ExecutionKind.INJECT -> !hasTimeTrigger()
     ExecutionKind.CHILD -> !returnResult || !hasTimeTrigger() || anchorType == "SESSION"
-    ExecutionKind.DELIVER -> true
+    ExecutionKind.SESSION_WAKE -> anchorType == "SESSION" && anchorId.isNotBlank() && hasTimeTrigger() && triggers.none { it is AutomationTrigger.Rounds }
 }
 
 fun AutomationTask.appliesTo(sessionId: String, assistantId: String): Boolean = when (anchorType) {
@@ -131,7 +131,7 @@ fun AutomationTask.appliesTo(sessionId: String, assistantId: String): Boolean = 
 // 一次触发的完整执行状态
 enum class AutomationRunStatus { RUNNING, COMPLETED, FAILED, SKIPPED }
 
-// 一次运行（每次触发 = 一次 run；fan-out 逐目标各一条）
+// 一条宿主任务的运行记录
 data class AutomationRun(
     val id: Long = 0,
     val taskId: String,

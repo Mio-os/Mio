@@ -6,7 +6,6 @@ import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.session.AgentConfigResolver
 import com.mine.minechat.core.model.AgentConfigBaseline
-import com.mine.minechat.core.model.AgentConfigOverrides
 import com.mine.minechat.core.model.AgentConfigSource
 import com.mine.minechat.core.model.AutomationAction
 import com.mine.minechat.core.model.AutomationKind
@@ -16,14 +15,9 @@ import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.AutomationTrigger
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.ExecutionKind
-import com.mine.minechat.core.model.SessionConfig
-import com.mine.minechat.core.model.SessionType
 import com.mine.minechat.core.model.TavernPreset
 import java.lang.reflect.Proxy
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -34,37 +28,20 @@ import org.junit.jupiter.api.Test
 
 class AutomationDispatchTest {
     @Test
-    fun `定时交叉会话为没有旧会话的指定助手新建主会话`() = runBlocking {
-        val assistant = "new-assistant"
-        val fireAt = System.currentTimeMillis() - 1_000
-        val task = AutomationTask("task", "日报", anchorType = "ASSISTANT", anchorId = assistant,
-            execution = ExecutionKind.DELIVER, triggers = listOf(AutomationTrigger.At(fireAt)),
-            nextFireAt = fireAt, updatedAt = 123)
-        val assistantConfig = AgentConfigResolver.builtin.copy(
-            values = SessionConfig(chatModelId = "assistant-model", presetId = "assistant-preset"),
-        )
-        val overrides = AgentConfigResolver.patchField(
-            AgentConfigOverrides(), "presetId", SessionConfig(presetId = "task-preset"),
-        )
-        val resolved = AgentConfigResolver.automation(assistantConfig, task.id, overrides)
-        val fixture = Fixture(task.copy(presetId = resolved.values.presetId, resolvedConfig = resolved))
-        assertTrue(fixture.sessions.isEmpty())
-
+    fun `定时唤醒只投递到原会话`() = runBlocking {
+        val due = System.currentTimeMillis() - 1_000
+        val task = AutomationTask("task", "日报", anchorType = "SESSION", anchorId = "s",
+            execution = ExecutionKind.SESSION_WAKE, triggers = listOf(AutomationTrigger.At(due)),
+            nextFireAt = due, presetId = "task-preset")
+        val fixture = Fixture(task)
+        fixture.sessions["s"] = ChatSession("s", "原会话", "assistant") to AgentConfigResolver.builtin
         withTimeout(5_000) {
-            val delivery = async(start = CoroutineStart.UNDISPATCHED) { fixture.deliveries.receive() }
             fixture.timer.tick()
-            val request = delivery.await()
-            val run = fixture.runs.receive()
-            val (session, baseline) = fixture.sessions.getValue(request.sessionId)
-            assertEquals(1, fixture.sessions.size)
-            assertEquals(assistant, session.assistantId)
-            assertEquals(SessionType.MAIN, session.sessionType)
-            assertNull(session.parentSessionId)
-            assertEquals("assistant-model", baseline.values.chatModelId)
-            assertEquals("task-preset", baseline.values.presetId)
-            assertTrue(request.useFrozenConfig)
-            assertEquals(AutomationRunStatus.COMPLETED, run.status)
-            assertEquals(session.id, run.sessionId)
+            val delivery = fixture.deliveries.receive()
+            assertEquals("s", delivery.sessionId)
+            assertEquals(false, delivery.useFrozenConfig)
+            assertEquals(AutomationRunStatus.COMPLETED, fixture.runs.receive().status)
+            assertEquals(setOf("s"), fixture.sessions.keys)
         }
     }
 
@@ -117,8 +94,8 @@ class AutomationDispatchTest {
 
     @Test
     fun `范围缺默认预设时记录跳过并且不新建会话`() = runBlocking {
-        val task = AutomationTask("task", "日报", anchorType = "ASSISTANT", anchorId = "assistant",
-            execution = ExecutionKind.DELIVER, triggers = listOf(AutomationTrigger.After(60)))
+        val task = AutomationTask("task", "日报", anchorType = "SESSION", anchorId = "s",
+            execution = ExecutionKind.SESSION_WAKE, triggers = listOf(AutomationTrigger.After(60)))
         val fixture = Fixture(task)
         fixture.dispatcher.runScheduled(task)
         val run = withTimeout(5_000) { fixture.runs.receive() }
@@ -160,10 +137,10 @@ class AutomationDispatchTest {
             deliveryLedger = object : com.mine.minechat.core.domain.automation.AutomationDeliveryLedger {
                 override suspend fun begin(task: AutomationTask,
                     claim: com.mine.minechat.core.domain.automation.AutomationDeliveryClaim?,
-                    runs: List<AutomationRun>,
-                ): List<Long> {
-                    runs.filter { it.status == AutomationRunStatus.SKIPPED }.forEach { recordedRuns.send(it) }
-                    return runs.mapIndexed { index, _ -> index.toLong() + 1 }
+                    run: AutomationRun,
+                ): Long {
+                    if (run.status == AutomationRunStatus.SKIPPED) recordedRuns.send(run)
+                    return 1L
                 }
                 override suspend fun setTarget(id: Long, sessionId: String) = Unit
                 override suspend fun finish(run: AutomationRun) { runs.send(run) }

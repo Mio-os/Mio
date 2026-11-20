@@ -2291,7 +2291,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── AutomationEventBus.kt · 触发事件和结果呈现通知，业务投递走领域端口。
 │   │       │   │   ├── AutomationChildEngine.kt · 复用自动化子会话执行框架，按触发锚派生并交回结果。
 │   │       │   │   ├── RoundAutomationEngine.kt · 按来源、位置和轮次选择任务，执行预设、工具并交付至原回复。
-│   │       │   │   ├── AutomationOrchestrator.kt · 按时间、轮次或手动触发派发，交叉会话由投递用例结账。
+│   │       │   │   ├── AutomationOrchestrator.kt · 按时间或轮次向宿主派发任务，分别结算子任务和原会话唤醒。
 │   │       │   │   ├── ConfiguredAutomationDispatch.kt · 认领新模板的触发实例、冻结资源、派发和核对提交凭据。
 │   │       │   │   ├── AutomationRunDelivery.kt · 计划目标、事务认领、投递与终态对账。
 │   │       │   │   └── MemoryConsolidationRunner.kt · 将单个主会话的整理结果登记到自动化运行记录。
@@ -2301,8 +2301,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   └── TimeTriggerEngine.kt · 进程内定期扫描，条件更新到期点后派发；错过的时点合并一次。
 │   │       │   └── di/AutomationModule.kt · automationModule（2026-11-09 v2）：事件总线（= AutomationEventPort 实现）+ AutomationDispatcher 别名（编排器）+ Deliver 总线 + **ChildEngine（turns Lazy 断环）** + 编排器（roundsCounter 注入 + init 即订阅总线）+ 时间触发引擎 + 记忆 Runner
 │   │       └── test/java/com/mine/minechat/core/automation/
-│   │           ├── engine/ConfiguredAutomationDispatchTest.kt · 验证增量消费、重生成去重与定时交叉会话。
-│   │           ├── engine/AutomationDispatchTest.kt · 验证无旧会话的定时新建、内置动作等价派发和缺预设跳过。
+│   │           ├── engine/ConfiguredAutomationDispatchTest.kt · 验证增量消费、重生成去重、宿主子任务和回传。
+│   │           ├── engine/AutomationDispatchTest.kt · 验证原会话唤醒、内置动作等价派发和缺预设跳过。
 │   │           ├── engine/AutomationEventBusTest.kt · 验证按事件订阅、全量订阅和退订。
 │   │           ├── engine/MemoryConsolidationRunnerTest.kt · runner 执行体路由契约 5 例（2026-11-09 v2）：payload 命中会话走会话路 / 无载荷按锚分派 + 手动档全库整理 / 任务模型透传 / 调度器抛错记失败态不炸 / 跳过与失败如实入账
 │   │           ├── engine/RoundAutomationEngineTest.kt · 覆盖轮次、重生成、定时回传和内置任务执行分流。

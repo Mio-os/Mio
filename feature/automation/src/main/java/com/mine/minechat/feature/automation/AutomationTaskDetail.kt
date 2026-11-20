@@ -12,6 +12,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.model.isSupportedSetup
 import com.mine.minechat.core.model.AutomationTask
+import com.mine.minechat.feature.automation.navigation.AutomationScopePickerMode
 import com.mine.minechat.feature.automation.navigation.OpenAutomationScopePicker
 import org.koin.androidx.compose.koinViewModel
 
@@ -66,12 +67,11 @@ fun AutomationTaskDetailScreen(
             onOpenTools = { onOpenTools(current.id) },
             onOpenBindings = onOpenBindings,
             onSetGlobalScope = viewModel::setGlobalScope,
-            onPickDispatchTarget = { assistant ->
-                onOpenScope(scope.picker(if (assistant) com.mine.minechat.feature.automation.navigation.AutomationScopePickerMode.ASSISTANT
-                    else com.mine.minechat.feature.automation.navigation.AutomationScopePickerMode.SESSION)) { target ->
+            onPickTimerSession = {
+                onOpenScope(scope.picker(AutomationScopePickerMode.SESSION)) { target ->
                     viewModel.saveConfig { old ->
                         val recipe = requireNotNull(old.recipe)
-                        old.copy(recipe = if (assistant) recipe.copy(targetAssistantId = target.anchorId) else recipe.copy(timerSessionId = target.anchorId))
+                        old.copy(recipe = recipe.copy(timerSessionId = target.anchorId))
                     }
                     com.mine.minechat.core.domain.repository.AutomationScopeResult.APPLIED
                 }

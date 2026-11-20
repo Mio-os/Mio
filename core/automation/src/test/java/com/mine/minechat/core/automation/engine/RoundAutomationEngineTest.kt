@@ -66,7 +66,7 @@ class RoundAutomationEngineTest {
         assertFalse(injected.usesMemoryRunner())
         assertTrue(injected.runsInsideReply())
 
-        val delivered = memory.copy(execution = ExecutionKind.DELIVER)
+        val delivered = memory.copy(execution = ExecutionKind.SESSION_WAKE)
         assertFalse(delivered.usesMemoryRunner())
         assertFalse(delivered.runsInsideReply())
     }

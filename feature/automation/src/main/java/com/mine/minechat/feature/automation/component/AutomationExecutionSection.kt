@@ -17,7 +17,7 @@ import com.mine.minechat.feature.automation.R
 import com.mine.minechat.feature.automation.executionLabel
 
 private val PublicActions = listOf(AutomationAction.PROMPT, AutomationAction.MEMORY_CONSOLIDATE)
-private val ExecutionTypes = listOf(ExecutionKind.CHILD, ExecutionKind.DELIVER, ExecutionKind.INJECT)
+private val ExecutionTypes = listOf(ExecutionKind.CHILD, ExecutionKind.INJECT)
 private val ReturnOptions = listOf(true, false)
 
 internal data class ExecutionOptions(
@@ -30,7 +30,6 @@ internal data class ExecutionOptions(
 )
 
 internal fun executionOptions(task: AutomationTask, executionSelected: Boolean): ExecutionOptions {
-    val delivery = executionSelected && task.execution == ExecutionKind.DELIVER
     val hasTime = task.hasTimeTrigger()
     val timeOnly = hasTime && task.triggers.none { it is AutomationTrigger.Rounds }
     val fixedReturn = task.execution == ExecutionKind.CHILD && hasTime &&
@@ -39,12 +38,12 @@ internal fun executionOptions(task: AutomationTask, executionSelected: Boolean):
         usesTimeOnly = timeOnly,
         position = when {
             timeOnly -> null
-            delivery || !executionSelected -> AutomationPosition.AFTER_REPLY
+            !executionSelected -> AutomationPosition.AFTER_REPLY
             else -> task.position
         },
-        canChangePosition = executionSelected && !delivery && !timeOnly,
-        returnResult = executionSelected && !delivery && task.returnResult,
-        canChangeReturn = executionSelected && !delivery,
+        canChangePosition = executionSelected && !timeOnly,
+        returnResult = executionSelected && task.returnResult,
+        canChangeReturn = executionSelected,
         canReturn = !fixedReturn,
     )
 }
