@@ -57,6 +57,8 @@ class NetworkCaptureScreenLayoutTest {
         private val state = MutableStateFlow(seed)
         override val entries: MutableStateFlow<List<NetworkLogEntry>> get() = state
 
+        override fun openRequestBody(id: String) = error("No captured body")
+
         override fun clear() {
             state.value = emptyList()
         }

@@ -22,11 +22,12 @@ fun NetworkLogDetailScreen(
     LaunchedEffect(entryId) { viewModel.load(entryId) }
     // 只读页无输入框：渲染路径合并即可（VM 流到场接管；快照 id 对不上路由即弃用）
     val shown = remember(uiState, fallback, entryId) {
-        if (uiState.entry == null && fallback != null && fallback.id == entryId) {
+        if (uiState.loadedId != entryId && fallback != null && fallback.id == entryId) {
             uiState.copy(entry = fallback)
         } else {
             uiState
         }
     }
-    NetworkLogDetailContent(uiState = shown, onBack = onBack)
+    val body = remember(entryId, viewModel) { viewModel.bodySession(entryId) }
+    NetworkLogDetailContent(uiState = shown, body = body, onBack = onBack)
 }

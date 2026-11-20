@@ -7,12 +7,10 @@ import okhttp3.Headers
 import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
-import okio.Buffer
+import okio.buffer
+import okio.sink
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
-
-// 请求体最多抄 100 万字符（NetworkLogEntry.REQUEST_BODY_MAX_CHARS），超出截断；内存上界由 NetworkLogStore 兜住
-private const val MaxBodyChars = NetworkLogEntry.REQUEST_BODY_MAX_CHARS
 
 // 需要打码的敏感请求头（全小写比对）
 private val SensitiveHeaders = setOf(
@@ -45,7 +43,7 @@ class NetworkDebugInterceptor(
         val request = chain.request()
         val id = "${System.currentTimeMillis()}-${counter.incrementAndGet()}"
         val startedAt = System.currentTimeMillis()
-        val (body, truncated) = peekRequestBody(request)
+        val captured = captureRequestBody(id, request)
         store.append(
             NetworkLogEntry(
                 id = id,
@@ -53,8 +51,8 @@ class NetworkDebugInterceptor(
                 method = request.method,
                 url = request.url.toString(),
                 requestHeaders = maskedHeaders(request.headers),
-                requestBody = body,
-                requestBodyTruncated = truncated,
+                requestBodyBytes = captured?.getOrNull(),
+                requestBodyCaptureFailed = captured?.isFailure == true,
             ),
         )
         return try {
@@ -115,17 +113,16 @@ class NetworkDebugInterceptor(
         }
     }
 
-    // 抄请求体到缓冲（非流式/非一次性体才抄），UTF-8 解码；返回 (体文本, 是否被截断)
-    private fun peekRequestBody(request: Request): Pair<String?, Boolean> {
-        if (request.tag(PrivateRequestBody::class.java) != null) return null to false
-        val body = request.body ?: return null to false
-        if (body.isDuplex() || body.isOneShot()) return null to false
-        return runCatching {
-            val buffer = Buffer()
-            body.writeTo(buffer)
-            val full = buffer.readUtf8()
-            if (full.length > MaxBodyChars) full.take(MaxBodyChars) to true else full to false
-        }.getOrDefault(null to false)
+    // 仅抓取可重复读取的正文。OkHttp 工作线程分段写私有缓存，保留失败请求的完整发送参数。
+    private fun captureRequestBody(id: String, request: Request): Result<Long>? {
+        val body = request.body ?: return null
+        if (request.tag(PrivateRequestBody::class.java) != null || body.isDuplex() || body.isOneShot()) return null
+        return try {
+            Result.success(store.capture(id) { file -> file.sink().buffer().use { body.writeTo(it) } })
+        } catch (e: Exception) {
+            // 采集失败仍发送原始请求。
+            Result.failure(e)
+        }
     }
 
     private fun maskedHeaders(headers: Headers): Map<String, String> =

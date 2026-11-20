@@ -820,27 +820,30 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── java/com/mine/minechat/feature/netcapture/
 │   │       │   ├── NetworkCaptureViewModel.kt · 抓包页 VM（NetworkLogRepository.entries 流 + onClearClick 清空）
 │   │       │   ├── NetworkCaptureScreen.kt · 抓包页（SettingsPage 骨架 + 右上清空 + 请求气泡 forEach 列表 + **点气泡进详情子页**〔onEntryClick(id) → 路由〕）
-│   │       │   ├── NetworkLogDetailScreen.kt · 请求详情子页薄壳（**原底部弹层已整件删除**）：koinViewModel + LaunchedEffect(entryId) load + 内容全在 component/NetworkLogDetailContent.kt
-│   │       │   ├── NetworkLogDetailViewModel.kt · 详情 VM：按 id **订阅** entries 流（combine + filterNotNull，非快照）⇒ 流式接收中该条持续刷新、被挤掉/清空自然映射成 entry=null
-│   │       │   ├── NetworkLogDetailUiState.kt · 详情页状态（entry=null = 缓冲里已没有这一条，页面给空态而非白屏/崩溃）
-│   │       │   ├── NetcaptureDimens.kt · feature 级共享尺寸（JSON 树缩进步长/箭头尺寸/节点行内边距，JsonTree + JsonLeafNodes 跨文件共用）
+│   │       │   ├── NetworkLogDetailScreen.kt · 请求详情路由与加载期快照。
+│   │       │   ├── NetworkLogDetailViewModel.kt · 按 id 订阅请求记录，持有详情页的正文会话。
+│   │       │   ├── NetworkLogDetailUiState.kt · 已加载的路由 id 与最新抓包条目。
+│   │       │   ├── RequestBodySession.kt · 按需异步读取、复用索引与原字节导出。
+│   │       │   ├── NetcaptureDimens.kt · 抓包 JSON 行的共享尺寸。
 │   │       │   ├── component/      · 抓包页私有子组件
-│   │       │   │   ├── JsonTree.kt · JSON 折叠树（递归 Composable：箭头展开收起 + depth 缩进 + 收起计数摘要 + 字符串全文弹层〔按 8K 字符分段铺，防整串进一个 Text〕；**容器子项分页装载**——每容器批游标 rememberSaveable(path) 按节点路径隔离、默认 1 页；末尾「还有 N 项」行点击装载 + 出现在视口下方一屏半内自动预取〔只追加不重建〕；stateKey = body 指纹 ⇒ 换条目重置批与展开态）
-│   │       │   │   ├── JsonPaging.kt · 请求体树分页策略（纯函数 JVM 可测，口径照抄消息分页 ChainPager）：页 = 50 子项或 10 万渲染字符取先到 / 单节点永不拆页（超预算自成一批）/ 行内值截断 200 字符（`renderChars` 只按可见量计价）；`pageEnd` / `visibleEnd` / `inlineValueText`
-│   │       │   │   ├── JsonLeafNodes.kt · JSON 树叶子节点与类型着色（key=primary / 字符串=green7 下划线可点 / 布尔=orange7 / 数字=blue7 / null=outline，色档随明暗主题；**行内值只显示前 200 字符**加省略号、转义只对切片做——完整内容归点击后的全文弹层）
+│   │       │   │   ├── JsonTree.kt · 请求体加载状态、按屏渲染的折叠树、全文懒分段。
+│   │       │   │   ├── RequestBodyDocument.kt · 后台 JSON 行索引、容器范围和 Unicode 安全分段。
+│   │       │   │   ├── JsonTreeRow.kt · 树节点的有界预览、类型着色与展开入口。
 │   │       │   │   ├── NetworkLogCard.kt · 请求气泡卡（方法+时间/URL 等宽两行/状态码+耗时/**响应体积**〔`响应 12.3 KB`，接收中后缀「· 接收中」〕/错误行；方法+时间行与状态码+耗时行为两私有子件，timeFormat 留主件传下）
 │   │       │   │   ├── NetworkLogDetailContent.kt · 详情页内容：`SettingsTabsPage` 四页签（概览/请求头/请求体/响应体）+ **顶栏右上角唯一导出按钮**（目标跟页签走：响应体页导响应体 .txt、其余页导请求体 .json）+ 条目被挤掉时的空态页；@Preview
-│   │       │   │   ├── NetworkLogDetailTabs.kt · 概览 / 请求头+响应头 / 请求体三页内容 + 行级排版子件（SheetEmptyHint〔internal，响应体页复用〕/HeaderItem）+ 私有尺寸；**概览 = 一区一卡**（时间 / URL / 方法 / 状态码 / 耗时 / 错误，`SheetDetailSection` 小标题 + surfaceBright 圆角卡，卡内等宽值；缺省项不出现）；**请求头 = 请求头 / 响应头各一张卡**，卡内每条缩进（key/value 左缘对齐，敏感头已打码）；三页各自 `fillMaxSize` 滚动、底部留 `segmentTabClearance` 避让悬浮页签条；请求体 = **后台解析**（`produceState` + `Dispatchers.Default`，解析期占位）→ 分页树；解析失败或采集端截断 = 等宽原文（超 20 万字符只铺头部并提示导出）+ 截断条目顶部红字明示；@Preview
+│   │       │   │   ├── NetworkLogDetailTabs.kt · 概览、请求头和响应头分区及空态。
 │   │       │   │   ├── NetworkLogResponseTab.kt · 响应体页（调试开关「记录 HTTP 响应体」开时才有内容）：摘要行 `Content-Type · 体积 · N 块 · 接收中`（截断红字）+「分块/原文」两档 + 原文视图（等宽可选中，超 20 万字符只铺头部，底部留页签条避让）+ 未采集时只给一句「请先打开记录 HTTP 响应」（非文本响应单独提示 MIME）；分块解析走 `produceState` 后台线程且**保留上一份结果**（流式增量刷新不闪空）
 │   │       │   │   ├── NetworkLogSseChunkList.kt · 分块列表（LazyColumn：`#序号 · event/字符数 · 载荷预览〔8 行截断〕`，bottom contentPadding 避让页签条；点行进整块全文弹层〔单层〕，按 8K 字符分段铺——一次回复 chunk 可达数千，全量铺进 Column 是白付布局成本）
 │   │       │   │   ├── SseChunks.kt · SSE 分帧纯函数 `splitSseChunks`（空行分帧 / 多行 data 用 `\n` 连接 / `event:` 名 / id·retry·注释行不展示但计入块大小 / **末尾被截断的半帧照样成块** / 非 SSE 正文返回空表隐掉分块视图）+ `SseChunk`
 │   │       │   │   ├── NetcaptureFormat.kt · 展示格式化（`formatByteSize` B/KB/MB 递进、`responseContentType` 大小写不敏感、`looksBinaryType` **只用于「非文本未采集」文案**——采集侧是否跳过由 core:network 白名单决定）
-│   │       │   │   └── NetworkLogExportAction.kt · 顶栏导出动作（唯一一个下载按钮：`ExportTarget.Request` = `.json` 美化 / `Response` = `.txt` 原文不美化；共用 SAF CreateDocument + IO 写入 + 截断/失败/完成三态 snackbar 回执；无体禁用；@Preview）
+│   │       │   │   └── NetworkLogExportAction.kt · 通过 SAF 流式导出请求原始字节或当前响应文本。
 │   │       │   ├── navigation/NetworkCaptureRoute.kt · NetworkCaptureRoute（列表页 data object）+ **NetworkLogDetailRoute(entryId)**（详情子页，id 定位内存缓冲那一条）
 │   │       │   └── di/NetworkCaptureModule.kt · netcaptureModule：viewModelOf(NetworkCaptureViewModel + NetworkLogDetailViewModel)
-│   │       ├── res/values/strings.xml · 网络请求文案（netcapture_*，含请求体解析中/还有 N 项/截断明示/原文超限提示/响应体摘要·分块·导出·未采集原因）
+│   │       ├── res/values/strings.xml · 网络请求页签、正文与导出文案。
+│   │       ├── androidTest/java/com/mine/minechat/feature/netcapture/LargeRequestBodyTest.kt · 大正文真实设备非 UI 回归。
 │   │       └── test/ · JVM 单测源集（jupiter 三件套 + useJUnitPlatform）
-│   │           ├── java/com/mine/minechat/feature/netcapture/component/JsonPagingTest.kt · 请求体树分页策略 6 例：条数先到 50 项 / 字符预算先到（长键撑满）/ 超预算单节点自成一批不拆页 / 多页累加无重叠 / 行内截断只按可见量计价 / 页数超总量夹到末尾
+│   │           ├── java/com/mine/minechat/feature/netcapture/NetworkCaptureScreenLayoutTest.kt · 列表页布局单测。
+│   │           ├── java/com/mine/minechat/feature/netcapture/component/RequestBodyDocumentTest.kt · 行索引、原文回退与 Unicode 分段回归。
 │   │           └── java/com/mine/minechat/feature/netcapture/component/SseChunksTest.kt · SSE 分块 8 例：OpenAI 三帧按序切开 / 多行 data 用 \n 连接 / event 事件名 / CRLF 分帧 / 末尾半帧照样成块 / 非 SSE 正文不分块（普通 JSON 换行不算帧）/ 注释与 id 行不污染载荷但计入块大小 / 体积格式化 B·KB·MB
 │   ├── logcat/                      · 系统日志抓取调试 + 崩溃兜底调试（namespace com.mine.minechat.feature.logcat）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（额外依赖 activity-compose：SAF 导出）
@@ -1385,7 +1388,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── cache/SynchronizedLruCache.kt · 纯 Kotlin 有界 LRU 原语（core/feature 两侧唯一实现）：LinkedHashMap(accessOrder=true) + removeEldestEntry + synchronized(store) 单锁；get 也刷新新鲜度；require(maxEntries>0)；不用 android.util.LruCache——local test 是空壳 stub 测不了逐出；无锁主线程变体见 feature/chat/LruMap.kt
 │   │       ├── log/MineLog.kt      · 进程级日志汇点（预期内失败唯一落点）：w/e 两级 + install(Sink) 装配；缺省空实现 ⇒ JVM 单测零副作用（全仓未开 returnDefaultValues），Android 侧由 app 壳装到 android.util.Log；热路径成功分支禁调
 │   │       ├── log/ProbeGate.kt    · 取证探针全局唯一开关（2026-10-16 用户令：全仓只此一闸、默认关）：ON 一值两层接入——发射层（app 壳按关态 MineLog.silence 静默 4 个取证标签：RichRepro/GeoProbe/ThinkProbe/RichPerf）+ 直连层（裸 Log.d 工具执行·latex 失败 + 混在契约标签下的反查零候选/B 系列读数行内判闸）；**机械层已退役**〔2026-10-18 十八拍结案：UI 帧滚动几何族整体拆除（StreamProbe/ThinkingProbe/ThinkingTimeline/FrameGeometryProbe+Host+Ime/FrameJankProbe 及全部挂点）；现役测量工具 = RichPerfProbe（P1 正文构建）+ BodyBuildProbe（大段 Text 测量），内部自闸 ON〕；契约失败收容/AppNav 哨兵/功能性探测量（RichVisualGate 视觉就绪探测、B 复量确认轮、REPAIR_VH_JS 兜底修复）不在管辖
-│   │       └── NetworkLogEntry.kt  · 网络抓包条目（方法/URL/请求头·请求体/响应体/状态码·响应头/耗时/错误；响应体四字段 `responseBody`〔null=未采集、""=已采集但空〕/`responseBodyTruncated`/`responseBodyBytes`〔实际到达字节，截断后仍计数〕/`responseBodyDone`〔接收中 vs 定稿〕；companion 两条上限权威 `REQUEST_BODY_MAX_CHARS = 1_000_000` / `RESPONSE_BODY_MAX_CHARS = 500_000`）
+│   │       └── NetworkLogEntry.kt · 请求元数据、完整请求文件字节数与响应采集状态。
 │   │   └── src/test/java/com/mine/minechat/core/model/
 │   │       ├── ThinkingConfigTest.kt · 思考配置 JVM 单测（gradlew :core:model:test；JUnit5 17 例：关闭档→JsonNull / 非空档→字符串 / 任意 `$名称` 占位符 / 引号·反斜杠转义 / 非法模板·顶层非对象→null / 越界选中位容错 / 预览文本 / 嵌套对象模板 + **三协议默认**〔OpenAI 顶层 reasoning_effort 且默认关闭；Gemini 默认档不发 thinkingLevel 但恒带 includeThoughts、五档且无「关闭」档名、选中档出小写枚举值；Claude 空模板零注入〕 + **读取回退**〔缺键回落协议默认 / 有配置不回落 / 协议未知按 OpenAI 兜底〕）
 │   │       ├── FlowExecutionTest.kt · 旧流程默认值与运行快照 JSON 往返测试。
@@ -1432,7 +1435,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── WorldBookRepository.kt · 世界书接口：globalWorldBooks Flow + ensurePrivateBook（助手单内置书：有则取第一本/无则自动建）+ getById/getByIds/getPrivateForAssistant/upsert/delete（ST 组装管线，无 observeByOwner）
 │   │   │   │   ├── RegexRepository.kt · 正则接口：globalScripts Flow + observeByOwner/observeByPreset/observeByGroup（管理 UI 反应式）/getByPreset（组装·导出·复制一次性取）/getById/getByIds/getPrivateForAssistant/upsert/delete（ST 组装管线）
 │   │   │   │   ├── RegexGroupRepository.kt · 全局正则组接口：groupsWithCount Flow + getById/create/rename/delete（删组级联删组内脚本；组制仅全局级）
-│   │   │   │   ├── NetworkLogRepository.kt · 网络抓包接口：entries Flow（新请求在前）+ clear（实现在 core/network debug/NetworkLogStore）
+│   │   │   │   ├── NetworkLogRepository.kt · 观察与清空抓包记录、按请求 id 打开原始字节流。
 │   │   │   │   ├── KnowledgeBaseRepository.kt · 知识库接口：knowledgeBases Flow + getById/upsert/delete（删库级联删文档与块；助手软引用——删库不动绑定列，实现见 core:knowledge）
 │   │   │   │   ├── FlowRepository.kt · 流程图接口（#65 M0）：flows Flow（更新时间倒序，坏 payload 跳过）+ getById/save（id 空串由实现生成）/delete；死引用读侧过滤不回清（实现见 core:repository）
 │   │   │   │   ├── FlowExecutionRepository.kt · 流程运行存档接口：观察、开始、任务更新、终局与删除。
@@ -2091,8 +2094,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── voice/MiMoPcmStream.kt · MiMo SSE 音频块解码、完成与提前断开检测。
 │   │   │   ├── voice/TtsAudioResponse.kt · MiniMax 十六进制、Qwen 下载请求与豆包音频分帧解析。
 │   │   │   ├── voice/TtsWave.kt · 校验 RIFF WAV 的分块和音频长度，并补齐流式未知长度头。
-│   │   │   ├── debug/NetworkLogStore.kt · 网络抓包内存存储（StateFlow 环形缓冲：条数 50 + **正文总字符预算 800 万**双闸，`trimNetworkLogs` 纯函数从最旧挤且至少留 1 条；`bodyCharsOf` = 请求体 + 响应体**共用同一本账**——响应体接线不放开总预算，只挤出更旧的条目）
-│   │   │   ├── debug/NetworkDebugInterceptor.kt · HTTP 抓包拦截器，遮盖敏感头并按请求标记省略正文。
+│   │   │   ├── debug/NetworkLogStore.kt · 私有临时正文文件、内存元数据与环形留存预算。
+│   │   │   ├── debug/NetworkDebugInterceptor.kt · 分段采集可重复请求体、遮盖敏感头、按开关采集响应。
 │   │   │   ├── debug/ResponseCapture.kt · 响应体三通管（`CapturingResponseBody`：下游读多少抄多少、不额外读不阻塞、不改时序；UTF-8 安全切片〔跨 TCP 包切断的中文不花〕；250ms 合并回写、EOF/close/取消/异常四条路径都定稿；超 50 万字符截断但**字节继续计数**；`isTextualContentType` 文本白名单 text/·JSON·ndjson·form·XML，缺 Content-Type 按文本采）
 │   │   │   ├── codec/stream/SseFrameDecoder.kt · SSE **帧级**解码纯函数（`String(一行) → SseFrame`：Data〔已剥 data: 前缀并 trim〕/ Done〔[DONE] 哨兵〕/ Ignore〔event: 行·注释·空行·空载荷〕）。**只做帧，不碰业务**——parseDelta/parseUsage/结束判定留能力层；**也不碰传输**——readUtf8Line/timeout 收窄/ensureActive 留在 ChatStreamRepositoryImpl 循环（三者耦合，抽走即破）。Ignore 刻意不细分：四类在消费方行为一致（跳过），「注释行=链路活着」属传输层判定。当前唯一消费方 = chat 流式；预期第二消费方 = 语音流式 TTS
 │   │   │   └── transport/          · 传输层三件（全能力共用，见 design/功能/网络传输层模块化/方案.md）
@@ -2140,7 +2143,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── voice/NativeAsrContractTest.kt · 四家 ASR 的鉴权、音频上传、限额、完整文本、静音和断流测试。
 │   │       ├── voice/MiMoTtsTest.kt · MiMo TTS 契约 11 例（2026-11-04 立项，2026-11-12 按官方文档修角色）：**目标文本住 assistant 且绝不落 user** / 无指令时 messages 只有一条 assistant / 有指令时 user 在前·assistant 在后且内容各归各 / 音色与格式进顶层 audio 键（input·response_format 键不得出现）/ 音色空省键 / `stream:false` 显式非流式 / base64 响应解码 / 非 JSON·缺音频字段·坏 base64 三类可读错误 / 两协议默认格式各归各（mp3 vs wav）
 │   │       ├── util/MergeJsonTest.kt · 深度合并单测 8 例：顶层 null 摘键 / **嵌套 null 递归摘除**（含空 thinkingConfig 父键整体不落、兄弟键不受影响）/嵌套非 null 合并且保基底兄弟键 / 嵌套 null 只摘自己那层不清空非空父对象 / 标量覆盖 / 空片段与 null 片段原样返回 / 基底无该键时嵌套对象整体并入 / 基底无该键时全 null 嵌套对象不落键
-│   │       ├── debug/NetworkLogRetentionTest.kt · 抓包环形缓冲裁剪 4 例（纯函数）：条数上限只留最新 50 / 正文总预算超线从最旧的挤且最新必留 / 单条自身超预算仍保留（永不空表）/ **响应体与请求体共用同一本正文预算**（150 万/条 ⇒ 800 万只留 5 条）
+│   │       ├── debug/NetworkLogRetentionTest.kt · 条数与容量预算、文件淘汰、清空与增量响应回归。
 │   │       ├── debug/ResponseCaptureTest.kt · 响应体三通管 8 例（真 TCP 假服务端，走真实 OkHttp 栈）：非流式 JSON 整包逐字节落盘 / **流式 SSE 逐 chunk 且中文被 TCP 包边界切断仍拼回原样** / 提前 close 半截仍落盘（第二段永不到达）/ 闸关零采集 / `image/png` 零采集（连 tee 都不包）/ **非 2xx 错误体在下游不读时也主动抄下**（chat 流只看状态码）/ 超上限截断但**字节计数继续** / `safeUtf8PrefixLength` 只在切断处回退
 │   │       └── model/ModelListCacheTest.kt · 缓存判据单测 5 例：未过期命中同一实例（阈值 > 边界仍命中）/过期即移除/键失配（只换地址或只换密钥指纹都不命中）/封顶丢取得最早一条而非清空/封顶优先清过期项/空列表是有效结果不被当未命中
 │   ├── tools/                       · 工具引擎（Android library · 依赖 core:model + core:domain + okhttp + jsoup + koin；MCP JSON-RPC 协议层 P2 落此，network 只做传输）
@@ -3025,7 +3028,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── 全局配置页实现.md         · ★ 全局配置成品实现（三层配置 GLOBAL 层种子页：生效时机=新建助手物化一次 / 四分区 13 行与各自落库键 / SettingsPage 结构 / 只读候选与名字读时解析 / 写路径 = updateGlobal / 五把滚轮取值域 / 图标归一化参数 / 已知边界）
 │   │   ├── 知识库配置实现.md · 库配置、文档操作与原文及索引的存储生命周期。
 │   │   ├── 网页抓取工具实现.md       · ★ 网页抓取成品实现（url_content 四参 url/format/slice/script 语义与不可调换的处理顺序 / 三档格式〔html 零清洗〕/ 正文容器挑选与 tidyMarkdown 三条规则 / detached WebView 抓取流程与为何必须手写 LP·为何轮询 textContent 判稳 / 串行闸·超时·取消·单终态 / 24K 出口上限下 slice·script 的必要性 / 装配位置 / 文件与测试地图）
-│   │   ├── 网络抓包实现.md           · ★ 抓包成品实现（单拦截器采集链 / 开关＝同步快照 HttpCaptureGate 为何必要 / 响应体三通管 tee 与「为何不是 peekBody」/ UTF-8 跨包切片 / 50 万字符上限与字节计数 / 四条收口路径 / 文本白名单与二进制零拷贝 / 50 条 + 800 万字符双闸（请求+响应同账）/ 详情四页签与 SSE 分块规则 / 边界：拿不到 TCP 包级分片、不落盘）
+│   │   ├── 网络抓包实现.md · 请求正文临时缓存、响应采集、详情按需加载、导出及验证。
 │   │   ├── A2UI实现.md              · ★ A2UI 成品实现（2026-11-12 M1：哨签块链路全图 / raw 单一真相 / 愈合器两件语义〔分裂器·读取器〕与独立可删位 / 流式姿态〔占位·渐进·降级〕/ gen-ui 预设条目与自愈 / 历史回传 / alpha02 API 断裂与 javap 验真口径 / 持久化与 wire / M2·M3 未做边界 / 真机走查四条）
 │   │   ├── 渲染/                    · 消息渲染管线文档
 │   │   │   ├── 渲染管线与流式时序.md  · 从 SSE 到 Compose 的完整渲染数据流 + 流式逐字/语法检测时序

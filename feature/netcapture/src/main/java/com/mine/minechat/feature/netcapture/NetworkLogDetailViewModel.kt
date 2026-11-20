@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.stateIn
 
 // 请求详情页 VM：按 id 订阅抓包列表流（条目持续变化），被挤掉/清空即映射成空态
 class NetworkLogDetailViewModel(
-    networkLogRepo: NetworkLogRepository,
+    private val networkLogRepo: NetworkLogRepository,
 ) : ViewModel() {
 
     private val entryId = MutableStateFlow<String?>(null)
@@ -20,9 +20,14 @@ class NetworkLogDetailViewModel(
     val uiState: StateFlow<NetworkLogDetailUiState> = entryId
         .filterNotNull()
         .combine(networkLogRepo.entries) { id, entries ->
-            NetworkLogDetailUiState(entry = entries.firstOrNull { it.id == id })
+            NetworkLogDetailUiState(loadedId = id, entry = entries.firstOrNull { it.id == id })
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NetworkLogDetailUiState())
+
+    private var body: RequestBodySession? = null
+
+    internal fun bodySession(id: String): RequestBodySession = body?.takeIf { it.id == id }
+        ?: RequestBodySession(id, viewModelScope, networkLogRepo::openRequestBody).also { body = it }
 
     // 由 Screen 的 LaunchedEffect 调用（id 来自路由参数）
     fun load(id: String) {

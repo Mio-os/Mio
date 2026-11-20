@@ -1,64 +1,44 @@
 package com.mine.minechat.core.network.debug
 
 import com.mine.minechat.core.model.NetworkLogEntry
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
 
-// trimNetworkLogs 回归：条数上限 / 正文总预算从最旧挤 / 单条超预算仍保留（永不空表）
 class NetworkLogRetentionTest {
+    @TempDir lateinit var cache: File
 
-    private fun entry(id: Int, chars: Int) = NetworkLogEntry(
-        id = id.toString(),
-        timestamp = id.toLong(),
-        method = "POST",
-        url = "https://api.example.com/chat",
-        requestBody = "x".repeat(chars),
-    )
+    private fun entry(id: Int, bytes: Long = 0) =
+        NetworkLogEntry(id.toString(), 0, "POST", "https://example.com", requestBodyBytes = bytes)
 
-    @Test
-    fun `条数上限_只留最新 50 条`() {
-        val list = (0 until 60).map { entry(it, 10) } // 新在前
-        val trimmed = trimNetworkLogs(list)
-        assertEquals(MaxEntries, trimmed.size)
-        assertEquals("0", trimmed.first().id)
-        assertEquals("49", trimmed.last().id)
+    @Test fun countAndDiskBudgetKeepNewestWhole() {
+        assertEquals((0 until 50).map { entry(it) }, trimNetworkLogs((0 until 60).map { entry(it) }))
+        val half = MaxRequestCacheBytes / 2
+        assertEquals(2, trimNetworkLogs((0 until 6).map { entry(it, half) }).size)
+        val big = entry(0, MaxRequestCacheBytes + 1)
+        assertEquals(listOf(big), trimNetworkLogs(listOf(big, entry(1))))
     }
 
-    @Test
-    fun `正文总预算超线_从最旧的挤且总量达标`() {
-        // 每条 100 万字符，预算 800 万只能留 8 条
-        val list = (0 until 12).map { entry(it, NetworkLogEntry.REQUEST_BODY_MAX_CHARS) }
-        val trimmed = trimNetworkLogs(list)
-        assertEquals(8, trimmed.size)
-        assertTrue(trimmed.sumOf { it.requestBody!!.length } <= MaxTotalBodyChars)
-        assertEquals("0", trimmed.first().id, "最新那条必须保留")
-        assertEquals("7", trimmed.last().id)
-    }
-
-    @Test
-    fun `单条就超预算_仍保留该条不空表`() {
-        val huge = entry(0, MaxTotalBodyChars + 1)
-        val trimmed = trimNetworkLogs(listOf(huge))
-        assertEquals(listOf(huge), trimmed)
-    }
-
-    @Test
-    fun `响应体与请求体共用同一本正文预算`() {
-        // 每条 150 万（100 万请求体 + 50 万响应体），800 万预算只留 5 条
-        val list = (0 until 10).map { i ->
-            NetworkLogEntry(
-                id = i.toString(),
-                timestamp = i.toLong(),
-                method = "POST",
-                url = "https://api.example.com/chat",
-                requestBody = "x".repeat(NetworkLogEntry.REQUEST_BODY_MAX_CHARS),
-                responseBody = "y".repeat(NetworkLogEntry.RESPONSE_BODY_MAX_CHARS),
-            )
+    @Test fun evictionAndClearReleaseFiles() {
+        val store = NetworkLogStore(cache)
+        repeat(51) { id ->
+            val bytes = store.capture(id.toString()) { it.writeText("body $id") }
+            store.append(entry(id, bytes))
         }
-        val trimmed = trimNetworkLogs(list)
-        assertEquals(5, trimmed.size)
-        assertEquals("0", trimmed.first().id, "最新那条必须保留")
-        assertTrue(trimmed.sumOf { bodyCharsOf(it) } <= MaxTotalBodyChars)
+        assertEquals(50, cache.listFiles()!!.size)
+        assertFalse(cache.resolve("0.body").exists())
+        store.openRequestBody("50").bufferedReader().use { assertEquals("body 50", it.readText()) }
+        store.clear()
+        assertTrue(cache.listFiles()!!.isEmpty())
+    }
+
+    @Test fun responseGrowthEnforcesMemoryBudget() {
+        val store = NetworkLogStore(cache)
+        val response = "x".repeat(NetworkLogEntry.RESPONSE_BODY_MAX_CHARS)
+        repeat(17) { store.append(entry(it).copy(requestBodyBytes = null)) }
+        for (id in 16 downTo 0) store.update(id.toString()) { it.copy(responseBody = response) }
+        assertTrue(store.entries.value.sumOf { it.responseBody?.length ?: 0 } <= MaxResponseChars)
+        assertEquals("16", store.entries.value.first().id)
     }
 }

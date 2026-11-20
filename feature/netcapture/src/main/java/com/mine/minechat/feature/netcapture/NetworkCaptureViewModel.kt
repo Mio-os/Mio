@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.NetworkLogRepository
 import com.mine.minechat.core.model.NetworkLogEntry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -16,5 +18,5 @@ class NetworkCaptureViewModel(
     val entries: StateFlow<List<NetworkLogEntry>> = networkLogRepo.entries
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    fun onClearClick() = networkLogRepo.clear()
+    fun onClearClick() { viewModelScope.launch(Dispatchers.IO) { networkLogRepo.clear() } }
 }

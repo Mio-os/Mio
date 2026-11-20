@@ -8,10 +8,9 @@ data class NetworkLogEntry(
     val method: String,
     val url: String,
     val requestHeaders: Map<String, String> = emptyMap(),
-    // 请求体文本（超限截断）；GET / 无体为 null
-    val requestBody: String? = null,
-    // 请求体超长被采集端截断
-    val requestBodyTruncated: Boolean = false,
+    // 私有缓存中的原始请求字节数；null 表示未采集。正文按 id 读取。
+    val requestBodyBytes: Long? = null,
+    val requestBodyCaptureFailed: Boolean = false,
     // 响应状态码；未收到响应（进行中 / 失败）为 null
     val responseCode: Int? = null,
     val responseHeaders: Map<String, String> = emptyMap(),
@@ -29,9 +28,6 @@ data class NetworkLogEntry(
     val error: String? = null,
 ) {
     companion object {
-        // 请求体采集上限（字符数）：采集端超限截断 + 详情页请求体树解析门槛共用的唯一权威值
-        const val REQUEST_BODY_MAX_CHARS = 1_000_000
-
         // 响应体采集上限（字符数）：超出只保留前段并置 truncated，但字节计数继续（体积要如实）
         const val RESPONSE_BODY_MAX_CHARS = 500_000
     }

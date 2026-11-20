@@ -43,7 +43,7 @@ val networkModule = module {
         com.mine.minechat.core.domain.generation.ComfyDefinitions(get<com.mine.minechat.core.network.comfy.ComfyClient>()::definitions)
     }
     single<com.mine.minechat.core.domain.generation.VideoGateway> { com.mine.minechat.core.network.videogen.VideoNetworkGateway(get(), get()) }
-    single { NetworkLogStore() }
+    single { NetworkLogStore(get<android.content.Context>().cacheDir.resolve("network-requests")) }
     single<NetworkLogRepository> { get<NetworkLogStore>() }
     // 「记录 HTTP 响应体」的同步闸：app 启动时订阅偏好流写入，拦截器同步读
     single { HttpCaptureGate() }

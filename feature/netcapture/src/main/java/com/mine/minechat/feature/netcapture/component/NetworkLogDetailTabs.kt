@@ -13,8 +13,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,15 +26,11 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.NetworkLogEntry
 import com.mine.minechat.feature.netcapture.R
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-// 请求详情子页：概览 / 请求头+响应头 / 请求体三页的内容子件（响应体页在 NetworkLogResponseTab.kt）
+// 请求详情子页：概览 / 请求头+响应头两页的内容子件（响应体页在 NetworkLogResponseTab.kt）
 
 // ── 页签内容私有尺寸 ──
 private val SheetContentSideInset = 16.dp
@@ -48,12 +42,6 @@ private val SheetSectionSpacing = Dimens.spacingL
 // 头部条目缩进（key 与 value 左缘对齐）
 private val SheetHeaderItemIndent = Dimens.spacingM
 private val SheetHeaderItemVertical = 2.dp
-
-// 请求体提示条与正文之间的间距
-private val BodyNoticeSpacing = 8.dp
-
-// 解析失败时原文最多铺多少字符（超长只铺头部并提示导出）
-private const val RawBodyDisplayMaxChars = 200_000
 
 // 概览：时间 / URL / 方法 / 状态码 / 耗时 / 错误——一区一卡（小标题 + 圆角卡内一行值）
 @Composable
@@ -134,73 +122,6 @@ internal fun HeadersContent(requestHeaders: Map<String, String>, responseHeaders
     }
 }
 
-// 请求体：后台解析 → JSON 分页树（默认展开前两层）；解析失败/已截断 → 等宽纯文本（超长只铺头部）
-@Composable
-internal fun BodyContent(body: String?, emptyHint: String, truncated: Boolean = false) {
-    if (body.isNullOrBlank()) {
-        SheetEmptyHint(hint = emptyHint)
-        return
-    }
-    // 解析放后台：主线程不同步付大 parse，解析期先给占位
-    val parsed by produceState<Result<JsonElement>?>(null, body) {
-        value = withContext(Dispatchers.Default) { runCatching { Json.parseToJsonElement(body) } }
-    }
-    val jsonElement = parsed?.getOrNull()
-    SelectionContainer {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(
-                    start = SheetContentSideInset,
-                    end = SheetContentSideInset,
-                    top = SheetContentTopInset,
-                    bottom = Dimens.segmentTabClearance,
-                ),
-        ) {
-            if (truncated) {
-                Text(
-                    text = stringResource(
-                        R.string.netcapture_body_truncated,
-                        NetworkLogEntry.REQUEST_BODY_MAX_CHARS / 10_000,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.textColors.danger,
-                    modifier = Modifier.padding(bottom = BodyNoticeSpacing),
-                )
-            }
-            when {
-                parsed == null -> Text(
-                    text = stringResource(R.string.netcapture_body_parsing),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.textColors.secondary,
-                )
-                jsonElement != null -> JsonTree(
-                    json = jsonElement,
-                    initialExpandLevel = 2,
-                    stateKey = "${body.length}:${body.hashCode()}",
-                )
-                else -> RawBodyText(body)
-            }
-        }
-    }
-}
-
-// 解析失败（或已截断）时的原文兜底：超长只铺头部并提示
-@Composable
-private fun RawBodyText(body: String) {
-    val shown = body.take(RawBodyDisplayMaxChars)
-    Text(text = shown, fontFamily = FontFamily.Monospace)
-    if (shown.length < body.length) {
-        Text(
-            text = stringResource(R.string.netcapture_body_raw_capped, RawBodyDisplayMaxChars / 10_000),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.textColors.secondary,
-            modifier = Modifier.padding(top = BodyNoticeSpacing),
-        )
-    }
-}
-
 // 空态：居中一句 outline 色提示
 @Composable
 internal fun SheetEmptyHint(hint: String) {
@@ -255,7 +176,6 @@ private fun NetworkLogDetailTabsPreview() {
                     "Authorization" to "Bearer ••••cdef",
                     "Content-Type" to "application/json",
                 ),
-                requestBody = """{"model":"deepseek-chat","stream":true,"messages":[{"role":"user","content":"你好"}]}""",
                 responseCode = 200,
                 responseHeaders = mapOf("Content-Type" to "text/event-stream"),
                 durationMs = 1234,

@@ -79,7 +79,6 @@ private fun NetworkCapturePreview() {
                     method = "POST",
                     url = "https://api.deepseek.com/chat/completions",
                     requestHeaders = mapOf("Authorization" to "Bearer ••••cdef"),
-                    requestBody = """{"model":"deepseek-chat","stream":true}""",
                     responseCode = 200,
                     responseBody = "data: {\"choices\":[{\"delta\":{\"content\":\"你好\"}}]}\n\n",
                     responseBodyBytes = 64,

@@ -87,7 +87,7 @@ class VercelGatewayClientTest {
         assertEquals(403, entry.responseCode)
         assertNull(entry.responseBody)
         assertFalse(entry.requestHeaders.values.any { it.contains("secret-gateway-token") })
-        assertFalse(entry.requestBody.orEmpty().contains("secret-gateway-token"))
+        assertFalse(logs.openRequestBody(entry.id).bufferedReader().use { it.readText() }.contains("secret-gateway-token"))
     }
 
     @Test
