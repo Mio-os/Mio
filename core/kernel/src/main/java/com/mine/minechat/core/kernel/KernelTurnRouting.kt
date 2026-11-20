@@ -46,11 +46,27 @@ internal class KernelTurnRouting(
     }
 
     private val reservedSends = mutableMapOf<String, String>()
+    private data class Handoff(val owner: RunId, val input: PendingInput)
+    private val handoffs = mutableMapOf<String, Handoff>()
 
     fun reserveSend(sessionId: String, token: String): Boolean =
-        (!busy(sessionId) || isHeld(sessionId)) && reservedSends.putIfAbsent(sessionId, token) == null
+        sessionId !in handoffs && (!busy(sessionId) || isHeld(sessionId)) && reservedSends.putIfAbsent(sessionId, token) == null
 
-    fun reserved(sessionId: String): Boolean = sessionId in reservedSends
+    fun reserved(sessionId: String): Boolean = sessionId in reservedSends || sessionId in handoffs
+
+    fun reserveHandoff(sessionId: String, owner: RunId, pendingId: String): Boolean {
+        if (reserved(sessionId) || isHeld(sessionId)) return false
+        return inboxFor(sessionId).reserveUserTurn(pendingId, UUID.randomUUID().toString()) {
+            handoffs[sessionId] = Handoff(owner, it)
+        }
+    }
+
+    fun selectedInput(sessionId: String, owner: RunId) = handoffs[sessionId]?.takeIf { it.owner == owner }?.input
+
+    fun finishHandoff(sessionId: String, started: Boolean) {
+        val handoff = handoffs.remove(sessionId) ?: return
+        inboxFor(sessionId).finishUserTurn(handoff.input, started)
+    }
 
     fun ownsSend(sessionId: String, token: String): Boolean = reservedSends[sessionId] == token
 
@@ -64,6 +80,7 @@ internal class KernelTurnRouting(
     // 用户停止时置位：驱动器收口不再自动续跑（finish 里读）。
     fun hold(sessionId: String) {
         drainHeld.add(sessionId)
+        finishHandoff(sessionId, started = false)
     }
 
     // 该会话当前是否挂起（finish 续跑闸门）。
@@ -78,6 +95,7 @@ internal class KernelTurnRouting(
     fun clearHeld(sessionId: String) {
         drainHeld.remove(sessionId)
         reservedSends.remove(sessionId)
+        finishHandoff(sessionId, started = false)
     }
 
     // busy 时 Send → 会话 inbox：盖排队号（QUEUED 记录 + await 句柄），驱动续跑按入队序接上。
@@ -117,15 +135,18 @@ internal class KernelTurnRouting(
     private fun takeInboxNext(sessionId: String): Pair<RunId, TurnRequest.Send>? {
         val inbox = inboxFor(sessionId)
         var delivery = inbox.takeNextForRun() ?: return null
-        while (delivery.receipts.isEmpty() && delivery.input.isEmpty()) {
+        while (delivery.receipts.isEmpty() && !delivery.input.hasContent()) {
             delivery = inbox.takeNextForRun() ?: return null
         }
         if (delivery.receipts.isNotEmpty()) {
             return registerQueued(sessionId, RunSource.SUBAGENT) to
                 TurnRequest.Send(sessionId, emptyList(), RunSource.SUBAGENT, receipts = delivery.receipts, context = delivery.input.context.continuation())
         }
-        val item = delivery.input
-        val runId = item.runId?.let { RunId(it) } ?: RunId(UUID.randomUUID().toString())
+        return runForInput(sessionId, delivery.input)
+    }
+
+    fun runForInput(sessionId: String, item: PendingInput): Pair<RunId, TurnRequest.Send> {
+        val runId = RunId(item.runId ?: item.handoffRunId ?: UUID.randomUUID().toString())
         if (item.runId == null) registerQueued(runId, sessionId, item.source)
         val prepared = item.preparedRequest
         if (prepared != null) return runId to prepared
@@ -141,16 +162,24 @@ internal class KernelTurnRouting(
         )
     }
 
-    // cancel 用：按排队号从 inbox 摘除 busy 路由项；命中则记 CANCELLED 并完成 await 句柄。
-    fun cancelInboxQueued(runId: RunId): Boolean {
+    // 按排队号撤销尚未开轮的请求，并完成原 await 句柄。
+    fun cancelQueued(runId: RunId): Boolean {
         val rec = records[runId] ?: return false
         if (rec.state != RunState.QUEUED) return false
-        if (inboxFor(rec.sessionId).removeByRunId(runId.value) == null) return false
+        if (inboxFor(rec.sessionId).removeByRunId(runId.value) == null &&
+            queues[rec.sessionId]?.removeIf { it.first == runId } != true) return false
         records[runId] = rec.copy(state = RunState.CANCELLED)
         store.saveRun(records.getValue(runId))
         done.remove(runId)?.complete(Unit)
         publish(rec.sessionId)
         return true
+    }
+
+    fun restoreInbox(sessionId: String, items: List<PendingInput>) {
+        inboxFor(sessionId).restore(items) { item ->
+            val record = records[RunId(checkNotNull(item.handoffRunId))]
+            record?.sessionId == sessionId && record.handoffInputId == item.id
+        }
     }
 
     fun registerQueued(sessionId: String, source: RunSource, reservedRun: RunId? = null): RunId =
@@ -163,9 +192,6 @@ internal class KernelTurnRouting(
     }
 
     // 兜底重建：原始 parts 缺失（重启恢复的存量项）时由 PromptMessage 还原（Text+Image）。
-    private fun PendingInput.isEmpty(): Boolean =
-        parts.isNullOrEmpty() && message.texts.isEmpty() && message.images.isEmpty()
-
     private fun rebuildParts(item: PendingInput): List<ChatMessagePart> =
         item.message.texts.map { ChatMessagePart.Text(it) } +
             item.message.images.map { ChatMessagePart.Image(it.url) }

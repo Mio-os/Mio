@@ -30,8 +30,13 @@ class RuntimePresentation(runtime: AgentRuntime) : AgentPresentation {
 
     override fun live(sessionId: String) = kernel.liveFor(sessionId).map { value ->
         value?.let {
-            AgentLiveView(it.replyId, AgentLiveView.Phase.valueOf(it.phase.name), it.flowNode,
-                it.retry?.let { retry -> AgentRetry(retry.attempt, retry.maxAttempts, retry.reason, retry.delayMs) })
+            AgentLiveView(
+                replyId = it.replyId,
+                phase = AgentLiveView.Phase.valueOf(it.phase.name),
+                flowNode = it.flowNode,
+                retry = it.retry?.let { retry -> AgentRetry(retry.attempt, retry.maxAttempts, retry.reason, retry.delayMs) },
+                runId = it.runId.value,
+            )
         }
     }
 

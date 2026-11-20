@@ -14,6 +14,7 @@ data class AgentLiveView(
     val phase: Phase,
     val flowNode: String?,
     val retry: AgentRetry?,
+    val runId: String? = null,
 ) {
     enum class Phase { ASSEMBLING, AWAITING_FIRST, STREAMING, TOOL_EXECUTING, AWAITING_ROUND, COMPLETED, FAILED }
 }

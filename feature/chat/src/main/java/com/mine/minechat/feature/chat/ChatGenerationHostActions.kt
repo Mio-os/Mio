@@ -19,10 +19,13 @@ internal fun ChatGenerationHost.onRemoveQueued(sessionId: String?, id: String): 
         commands.removePending(it, id)
     } ?: false
 
-// 把一条排队项升级为立即插话（当前轮下一个步边界生效）。
+// 把一条待发补充到当前任务（下一个步边界生效）。
 internal fun ChatGenerationHost.onPromoteQueued(sessionId: String?, id: String): Boolean =
     sessionId?.takeIf { it.isNotBlank() && uiState.value.flowNode == null }
         ?.let { commands.promote(it, id) } ?: false
+
+internal fun ChatGenerationHost.onStopAndSendPending(sessionId: String, expectedRunId: String, pendingId: String) =
+    commands.stopAndSendPending(sessionId, expectedRunId, pendingId)
 
 // 修改一条待发输入：撤下队列、原文回填输入框（含附件）。
 internal fun ChatGenerationHost.onEditQueued(id: String): Boolean = sender.editPending(id)

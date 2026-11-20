@@ -100,8 +100,11 @@ class ChatViewModel internal constructor(
     // 撤回一条待发输入。
     internal fun onRemoveQueued(sessionId: String, id: String) = host.onRemoveQueued(sessionId, id)
 
-    // 把排队项升级为立即插话（当前轮下一个步边界生效）。
+    // 把一条待发补充到当前任务（下一个步边界生效）。
     internal fun onPromoteQueued(sessionId: String, id: String) = host.onPromoteQueued(sessionId, id)
+
+    internal fun onStopAndSendPending(sessionId: String, expectedRunId: String, pendingId: String) =
+        host.onStopAndSendPending(sessionId, expectedRunId, pendingId)
 
     // 修改一条待发输入：撤下队列、原文回填输入框（含附件）。
     internal fun onEditQueued(sessionId: String, id: String) {

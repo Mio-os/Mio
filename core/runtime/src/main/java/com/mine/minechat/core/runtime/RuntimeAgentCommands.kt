@@ -48,6 +48,8 @@ class RuntimeAgentCommands(
     override suspend fun cancelRun(runId: String): Boolean = runtime.awaitReady().cancel(RunId(runId))
     override suspend fun cancelSession(sessionId: String): Boolean = runtime.awaitReady().cancelSession(sessionId) != null
     override fun stopSession(sessionId: String) { kernel.cancelSessionAndHold(sessionId) }
+    override fun stopAndSendPending(sessionId: String, expectedRunId: String, pendingId: String): Boolean =
+        kernel.stopAndSendPending(sessionId, RunId(expectedRunId), pendingId)
     override fun held(sessionId: String) = kernel.isSendHeld(sessionId)
     override fun busy(sessionId: String) = kernel.observe(sessionId).value.state != SessionState.IDLE
 

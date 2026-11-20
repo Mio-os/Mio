@@ -39,7 +39,11 @@ data class PendingInput(
     val context: com.mine.minechat.core.model.RunContext = com.mine.minechat.core.model.RunContext(),
     val useFrozenAutomationConfig: Boolean = false,
     val preparedRequest: TurnRequest.Send? = null,
-)
+    // 换任务预约。新 run 登记前条目仍按原顺序落盘。
+    val handoffRunId: String? = null,
+) {
+    fun hasContent() = !parts.isNullOrEmpty() || message.texts.isNotEmpty() || message.images.isNotEmpty()
+}
 
 // 待发输入的模型消息（入队共用件：UI 排队与内核 busy 路由同一把刀——Document 已在入队时拍平，无法还原）。
 fun pendingInputMessage(parts: List<ChatMessagePart>): PromptMessage {

@@ -87,7 +87,7 @@ class SessionInbox(
 
     @Synchronized
     private fun remove(id: String): Boolean {
-        if (claimedReceipts.any { it.id == id }) return false
+        if (claimedReceipts.any { it.id == id } || nextTurn.any { it.id == id && it.handoffRunId != null }) return false
         val removed = nextStep.removeAll { it.id == id } or nextTurn.removeAll { it.id == id }
         if (removed) publish()
         return removed
@@ -102,7 +102,7 @@ class SessionInbox(
             publish()
             return true
         }
-        val indexTurn = nextTurn.indexOfFirst { it.id == id }
+        val indexTurn = nextTurn.indexOfFirst { it.id == id && it.handoffRunId == null }
         if (indexTurn >= 0) {
             nextTurn[indexTurn] = nextTurn[indexTurn].copy(message = message, preview = preview, parts = parts)
             publish()
@@ -114,7 +114,7 @@ class SessionInbox(
     // 升级为立即插话：把一条排队项挪到立即档尾部，下一个步边界生效；false = 不在排队档里。
     @Synchronized
     fun promote(id: String): Boolean {
-        val index = nextTurn.indexOfFirst { it.id == id && it.source == RunSource.USER && it.runId == null }
+        val index = nextTurn.indexOfFirst { it.id == id && it.source == RunSource.USER && it.runId == null && it.handoffRunId == null }
         if (index < 0) return false
         val item = nextTurn.removeAt(index)
         nextStep.add(item.copy(kind = PendingKind.STEER))
@@ -131,7 +131,7 @@ class SessionInbox(
             claimed += nextStep.toList()
             nextStep.clear()
         }
-        if (target == ClaimTarget.TURN && nextTurn.firstOrNull()?.kind == PendingKind.TURN) {
+        if (target == ClaimTarget.TURN && nextTurn.firstOrNull()?.availableTurn() == true) {
             claimed += nextTurn.removeAt(0)
         }
         if (claimed.isNotEmpty()) publish()
@@ -155,7 +155,7 @@ class SessionInbox(
     fun takeNext(): PendingInput? {
         val next = when {
             nextStep.isNotEmpty() -> nextStep.removeAt(0)
-            nextTurn.firstOrNull()?.kind == PendingKind.TURN -> nextTurn.removeAt(0)
+            nextTurn.firstOrNull()?.availableTurn() == true -> nextTurn.removeAt(0)
             else -> return null
         }
         publish()
@@ -169,31 +169,46 @@ class SessionInbox(
             val receipts = claimReceipts()
             if (receipts.isNotEmpty()) return InboxDelivery(receipts.first(), receipts)
         }
-        return InboxDelivery(checkNotNull(takeNext()))
+        return takeNext()?.let { InboxDelivery(it) }
+    }
+
+    private fun PendingInput.availableTurn() = kind == PendingKind.TURN && handoffRunId == null
+
+    @Synchronized
+    fun reserveUserTurn(id: String, newRunId: String, onReserved: (PendingInput) -> Unit): Boolean {
+        val index = nextTurn.indexOfFirst { it.id == id && it.availableTurn() && it.source == RunSource.USER }
+        if (index < 0) return false
+        val item = nextTurn[index]
+        if (!item.hasContent()) return false
+        val reserved = item.copy(handoffRunId = item.runId ?: newRunId)
+        nextTurn[index] = reserved
+        onReserved(reserved)
+        publish()
+        return true
+    }
+
+    @Synchronized
+    fun finishUserTurn(item: PendingInput, started: Boolean) {
+        val index = nextTurn.indexOfFirst { it.id == item.id && it.handoffRunId == item.handoffRunId }
+        check(index >= 0 && item.handoffRunId != null)
+        if (started) nextTurn.removeAt(index) else nextTurn[index] = item.copy(handoffRunId = null)
+        publish()
     }
 
     // 撤下并取回一条（修改用：原文 parts 回填输入框）；已被取走 = null。
     @Synchronized
     fun removeAndGet(id: String): PendingInput? {
-        if (pending.value.none { it.id == id && it.source == RunSource.USER && it.runId == null }) return null
-        return removeInternal(nextStep, id) ?: removeInternal(nextTurn, id)
+        val editable = { item: PendingInput -> item.id == id && item.source == RunSource.USER && item.runId == null }
+        return extract(nextStep, editable) ?: extract(nextTurn, editable)
     }
 
     // 按内核排队号摘一条（cancel 用：busy 时 Send 经内核路由入队的项）。
     @Synchronized
     fun removeByRunId(runId: String): PendingInput? =
-        removeInternalBy(nextStep, runId) ?: removeInternalBy(nextTurn, runId)
+        extract(nextStep) { it.runId == runId } ?: extract(nextTurn) { it.runId == runId }
 
-    private fun removeInternal(list: MutableList<PendingInput>, id: String): PendingInput? {
-        val index = list.indexOfFirst { it.id == id && it.source == RunSource.USER && it.runId == null }
-        if (index < 0) return null
-        val item = list.removeAt(index)
-        publish()
-        return item
-    }
-
-    private fun removeInternalBy(list: MutableList<PendingInput>, runId: String): PendingInput? {
-        val index = list.indexOfFirst { it.runId == runId }
+    private fun extract(list: MutableList<PendingInput>, matches: (PendingInput) -> Boolean): PendingInput? {
+        val index = list.indexOfFirst { it.handoffRunId == null && matches(it) }
         if (index < 0) return null
         val item = list.removeAt(index)
         publish()
@@ -209,15 +224,18 @@ class SessionInbox(
 
     // 启动恢复：按 kind 放回原档位，并把 seq 抬到已恢复 id 之后防撞车。
     @Synchronized
-    fun restore(items: List<PendingInput>) {
+    fun restore(items: List<PendingInput>, handoffStarted: (PendingInput) -> Boolean = { false }) {
         if (items.isEmpty()) return
         items.forEach { saved ->
-            val item = if (saved.kind == PendingKind.TURN && saved.source == RunSource.SUBAGENT) {
+            val n = saved.id.drop(1).toLongOrNull()
+            if (n != null) seq.updateAndGet { current -> maxOf(current, n) }
+            val item = if (saved.handoffRunId != null) {
+                if (handoffStarted(saved)) return@forEach
+                saved.copy(handoffRunId = null)
+            } else if (saved.kind == PendingKind.TURN && saved.source == RunSource.SUBAGENT) {
                 saved.copy(kind = PendingKind.RECEIPT)
             } else saved
             if (item.kind == PendingKind.STEER) nextStep.add(item) else nextTurn.add(item)
-            val n = item.id.drop(1).toLongOrNull()
-            if (n != null) seq.updateAndGet { current -> maxOf(current, n) }
         }
         publish()
     }
@@ -259,9 +277,9 @@ class SessionInbox(
 
     private fun publish() {
         val all = nextStep.toList() + nextTurn.toList()
+        onMutated?.invoke(all)
         _steers.value = nextStep.map { InboxSteer(it.id, it.preview) }
         _turns.value = nextTurn.map { InboxTurn(it.id, it.preview) }
         _pending.value = all - claimedReceipts.toSet()
-        onMutated?.invoke(all)
     }
 }

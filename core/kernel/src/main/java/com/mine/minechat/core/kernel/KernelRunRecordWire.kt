@@ -21,6 +21,7 @@ internal fun parseRunRecord(line: String): RunRecord? = runCatching {
             step = o.long("step").toInt(),
             resultMessageId = o["resultMessageId"]?.jsonPrimitive?.contentOrNull,
             failureCode = o["failureCode"]?.jsonPrimitive?.contentOrNull,
+            handoffInputId = o["handoffInputId"]?.jsonPrimitive?.contentOrNull,
         )
     }.getOrNull()
 
@@ -34,6 +35,7 @@ internal fun encodeRunRecord(r: RunRecord): JsonObject = buildJsonObject {
         put("step", JsonPrimitive(r.step))
         r.resultMessageId?.let { put("resultMessageId", JsonPrimitive(it)) }
         r.failureCode?.let { put("failureCode", JsonPrimitive(it)) }
+        r.handoffInputId?.let { put("handoffInputId", JsonPrimitive(it)) }
     }
 
 private fun JsonObject.str(key: String) = getValue(key).jsonPrimitive.content

@@ -15,7 +15,8 @@
     <string name="chat_goal_progress">%1$s · 续跑 %2$d/%3$d</string>
     <string name="chat_queue_images">%1$d 张图片</string>
     <string name="chat_queue_videos">%1$d 个视频</string>
-    <string name="chat_queue_promote">立即插话</string>
+    <string name="chat_queue_promote">补充到当前任务</string>
+    <string name="chat_queue_stop_and_send">停止当前任务并发送此条</string>
     <string name="chat_queue_edit">修改</string>
     <string name="chat_queue_remove">删除</string>
     <string name="chat_queue_ready">已就绪</string>

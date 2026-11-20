@@ -20,6 +20,8 @@ interface AgentCommands {
     suspend fun cancelRun(runId: String): Boolean
     suspend fun cancelSession(sessionId: String): Boolean
     fun stopSession(sessionId: String)
+    /** 核对用户看到的当前 run，受理后在它退出时单独发送选中的待发。 */
+    fun stopAndSendPending(sessionId: String, expectedRunId: String, pendingId: String): Boolean
     fun held(sessionId: String): Boolean
     fun busy(sessionId: String): Boolean
     suspend fun regenerate(sessionId: String, messageId: String, replyId: String): String?

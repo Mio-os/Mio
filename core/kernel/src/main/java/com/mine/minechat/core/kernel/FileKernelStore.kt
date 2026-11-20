@@ -163,6 +163,7 @@ class FileKernelStore(
             // A2：原始 parts 落盘回读（Document 附件卡等不再退化为 Text+Image 重建）；
             // 缺席（存量文件）= null ⇒ 送达方走现行兜底重建。
             runId = o["runId"]?.jsonPrimitive?.contentOrNull,
+            handoffRunId = o["handoffRunId"]?.jsonPrimitive?.contentOrNull,
             parts = parts,
         )
     }.getOrNull()
@@ -259,6 +260,7 @@ class FileKernelStore(
                     put("texts", JsonArray(item.message.texts.map { JsonPrimitive(it) }))
                     put("images", JsonArray(item.message.images.map { JsonPrimitive(it.url) }))
                     put("source", JsonPrimitive(item.source.name))
+                    item.handoffRunId?.let { put("handoffRunId", JsonPrimitive(it)) }
                     item.automationTaskId?.let { put("automationTaskId", JsonPrimitive(it)) }
                     if (item.source == RunSource.SCHEDULE) {
                         item.runId?.let { put("runId", JsonPrimitive(it)) }

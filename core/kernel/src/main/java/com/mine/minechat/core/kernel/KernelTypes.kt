@@ -44,6 +44,8 @@ data class RunRecord(
     // 终局产物：助手消息的 DB id（null = 未收口）
     val resultMessageId: String? = null,
     val failureCode: String? = null,
+    // 已为所选待发登记本轮，供启动恢复核对尚未更新的收件箱快照。
+    val handoffInputId: String? = null,
 )
 
 // 会话在飞态的内核单一真相（run 级回合相位）——UI 只派生不写；内核只管「跑到哪个相位」。

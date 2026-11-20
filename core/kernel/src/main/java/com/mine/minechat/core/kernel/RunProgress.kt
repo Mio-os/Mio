@@ -15,6 +15,7 @@ import java.util.concurrent.ConcurrentHashMap
 internal class RunProgress(
     private val runId: RunId,
     private val sessionId: String,
+    private var replyAnchor: String?,
     private val lock: Any,
     private val records: ConcurrentHashMap<RunId, RunRecord>,
     private val store: KernelStore,
@@ -24,8 +25,6 @@ internal class RunProgress(
     private val publish: (String) -> Unit,
 ) : AgentLoopListener {
     override fun onReceiptsPersisted() = synchronized(lock) { receiptsPersisted() }
-
-    private var replyAnchor = liveRuns.liveFor(sessionId).value?.replyId
 
     override fun onReplyAnchor(replyId: String) {
         replyAnchor = replyId

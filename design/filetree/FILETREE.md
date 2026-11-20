@@ -206,7 +206,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── SessionConfigViewModel.kt · 提供绑定与流程候选，按指定会话归属写入模式、绑定及压缩参数。
 │   │       │   │   ├── RunModeDetailPage.kt · 会话执行模式选择及流程图绑定入口说明。
 │   │       │   │   ├── ComposerTaskBar.kt · 横滑任务小块、互斥展开与共享边界
-│   │       │   │   ├── QueueDetails.kt · 按来源投影待发小块、详情正文、附件摘要与操作
+│   │       │   │   ├── QueueDetails.kt · 按来源展示待发和附件，用户队列按展开时的主 run 提供补充与切换操作。
 │   │       │   │   ├── TodoDetails.kt · 清单条目、进度与优先级标记
 │   │       │   │   ├── ComposerBottomRow.kt · 布局左侧模型入口、中间胶囊及附件菜单、右侧发送/停止键。
 │   │       │   │   ├── ComposerDecorPill.kt · 中央装饰胶囊绘制：DecorPillRingGeometry + decorPillRingGeometry() 解出胶囊外扩 1dp 的体育场缝几何（**缝与上下文环共用一份，禁止各算**）+ drawDecorPillHole 在气泡层剜 1dp 格线环（Clear 需气泡离屏合成；同时是上下文环的隐形轨道，必先于环执行）+ drawDecorPillFace 在胶囊节点层描白线柄与生成周期四色渐变环（等待闪动/接收旋转；经节点自绘才整节点飞）
@@ -1496,10 +1496,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   └── ChainWindow.kt  · 选中链「锚 id 读窗口」唯一权威（object 纯函数）：foldStartIndex（最近摘要行下标；无摘要 = 0 = 全量；⚠ 取最新而非最早——压缩可嵌套）/window（越界 → 空表不夹取）/readFrom（含锚向后取；★ 锚不在链中返回空、绝不回落链头）/promptWindow（foldStartIndex 起的子表；无摘要 = 同实例零拷贝；ChatPromptAssembler 消费）；锚 id 而非 OFFSET——插删行会偏移错位；prompt 拼装与分页共用此界
 │   │   │   ├── session/             · 任意会话生成与结算（包 com.mine.minechat.core.domain.session；子代理 = 隐藏普通会话）
 │   │   │   │   ├── SessionTurnService.kt · 无头会话执行的受理、取消和结果回调接口。派遣端可取本次执行 ID，并为必需结果指定接收回执的父会话。
-│   │   │   │   ├── AgentCommands.kt · 会话命令、取消和待发输入合同。
+│   │   │   │   ├── AgentCommands.kt · 会话命令、取消和待发输入合同，支持按预期 run 选择待发接手。
 │   │   │   │   ├── AgentQueries.kt · 按运行 ID 查询或等待并读取时间线。
 │   │   │   │   ├── AgentInteractions.kt · 根会话批准与提问客户端。
-│   │   │   │   ├── AgentPresentation.kt · 运行相位和流式只读投影。
+│   │   │   │   ├── AgentPresentation.kt · 当前 run ID、运行相位和流式只读投影。
 │   │   │   │   ├── RuntimeTimelineUpdates.kt · 时间线与回复提交的呈现通知。
 │   │   │   │   ├── SessionConfigWrites.kt · 会话配置字段及压缩参数的更新规则。
 │   │   │   │   ├── ModelThinkingSelection.kt · 模型思考档位选择与协议默认值归一。
@@ -1841,8 +1841,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── FileKernelStore.kt · 顺序持久化 run、收件箱和目标，并接管历史作用域账本。
 │   │   │   ├── KernelRecovery.kt · 共享内核启动恢复任务，按到达顺序在恢复后接纳普通输入。
 │   │   │   ├── KernelRunRecordWire.kt · 运行记录的兼容编解码。
-│   │   │   ├── KernelTurnRouting.kt · 会话收件箱出队、回执批次、发送保留和运行登记
-│   │   │   ├── AgentKernel.kt      · 按会话串行调度、收发回执、停止和恢复执行；受理的必需子执行在 Job 终态向父会话结算。
+│   │   │   ├── KernelTurnRouting.kt · 普通待发出队、回执分批、发送预约和运行登记，按选中项交接执行权。
+│   │   │   ├── AgentKernel.kt      · 按会话串行调度，处理停止、指定待发接手和恢复执行，必需子执行在终态向父会话结算。
 │   │   │   ├── RunProgress.kt · 上报运行相位、回复锚点与终态，保存必需子执行的产出，按实际完成、失败或取消状态回报父任务。
 │   │   │   ├── KernelRunSignals.kt · 发布原始内核事件与带每会话序号的信封
 │   │   │   ├── TurnMachine.kt     · **P8 T8.1 回合相位状态机**：`TurnPhase` 七相位（ASSEMBLING/AWAITING_FIRST/STREAMING/TOOL_EXECUTING/AWAITING_ROUND/COMPLETED/FAILED）+ 合法转移表单一权威（终态可重臂——FLOW 一 run 多回合；取消不经相位 = run 级终局）；非法事实不转移（保持上一合法相位，上报口纪律不抛；穷举单测锁表）
@@ -1921,6 +1921,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── AgentRuntimeFactoryTest.kt · 生产工厂无头集成测试，覆盖 FLOW 节点与子任务的预设继承及回复落库。
 │   │       ├── RuntimeReceiptAttributionTest.kt · 通过生产运行时复现 21＋2 次请求与收口后回执开轮，对照主 run ID、回执归属、消息分段及模型收到的正文。
 │   │       ├── RuntimeRequiredReceiptsTest.kt · 生产运行时验证分批回执、可选派遣、异归属插话与停止，核对模型超限重试时首次交付的回执仍逐份保留原文。
+│   │       ├── RuntimeStopAndSendPendingTest.kt · 复现取消收尾、待发接手和回执并发，核对实际模型输入、原附件、运行身份和队列顺序。
+│   │       ├── RuntimePendingHandoffRecoveryTest.kt · 使用文件账本检查交接期间重启时选中项的归属及其余待发的顺序。
 │   │       └── RuntimeQueuedInputTest.kt · 普通输入在前轮收口前后送达及首条发送准备期间的顺序回归。
 │   ├── database/                   · Room 持久化（Android library · 依赖 Room + ksp）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（**无 androidTest / 不导出 schema**；无迁移链与 `schemas/`，清库重建是唯一升级路径）

@@ -74,7 +74,7 @@ private const val panelAnimationMs = 480
 private const val sharedAnimationMs = 360
 
 @Composable
-internal fun ComposerTaskBar(sessionId: String, viewModel: ChatViewModel, canPromote: Boolean) {
+internal fun ComposerTaskBar(sessionId: String, viewModel: ChatViewModel, activeRunId: String?, canPromote: Boolean) {
     val todos: TodoListStore = koinInject()
     // 目标工具把主会话和子代理目标都按会话 ID 写入应用内核。
     val presentation: AgentPresentation = koinInject()
@@ -90,7 +90,9 @@ internal fun ComposerTaskBar(sessionId: String, viewModel: ChatViewModel, canPro
 
         val pendingTasks = pendingTaskItems(
             pending = pending,
+            activeRunId = activeRunId,
             onPromote = if (canPromote) ({ id -> viewModel.onPromoteQueued(sessionId, id) }) else null,
+            onStopAndSend = { runId, id -> viewModel.onStopAndSendPending(sessionId, runId, id) },
             onEdit = { viewModel.onEditQueued(sessionId, it) },
             onRemove = { viewModel.onRemoveQueued(sessionId, it) },
         )

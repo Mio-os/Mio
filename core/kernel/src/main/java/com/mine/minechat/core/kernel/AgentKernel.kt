@@ -12,6 +12,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -124,30 +125,20 @@ class AgentKernel(
         if (request.sessionId in reconfiguring) false else { submit(request); true }
     }
 
-    override fun cancel(runId: RunId): Boolean {
-        synchronized(lock) {
-            val rec = records[runId]
-            jobs.remove(runId)?.let {
-                it.cancel()
-                goalStore.disarmIfGoalRun(rec)
-                return true
-            }
-            if (routing.cancelInboxQueued(runId)) {
-                goalStore.disarmIfGoalRun(rec)
-                return true
-            }
-            val sid = rec?.sessionId ?: return false
-            val queue = queues[sid] ?: return false
-            val removed = queue.removeIf { it.first == runId }
-            if (removed) {
-                records[runId] = records.getValue(runId).copy(state = RunState.CANCELLED)
-                store.saveRun(records.getValue(runId))
-                done.remove(runId)?.complete(Unit)
-                goalStore.disarmIfGoalRun(records[runId])
-                publish(sid)
-            }
-            return removed
-        }
+    override fun cancel(runId: RunId): Boolean = synchronized(lock) {
+        val job = jobs.remove(runId)
+        if (job != null) job.cancel() else if (!routing.cancelQueued(runId)) return false
+        goalStore.disarmIfGoalRun(records[runId])
+        true
+    }
+
+    fun stopAndSendPending(sessionId: String, expectedRunId: RunId, pendingId: String): Boolean = synchronized(lock) {
+        val job = jobs[expectedRunId] ?: return false
+        if (active[sessionId] != expectedRunId || job.isCompleted || job.isCancelled ||
+            executor == null || !scope.isActive || sessionId in reconfiguring) return false
+        if (!routing.reserveHandoff(sessionId, expectedRunId, pendingId)) return false
+        cancel(expectedRunId)
+        true
     }
 
     override fun cancelSession(sessionId: String): RunId? {
@@ -206,7 +197,7 @@ class AgentKernel(
                     if (active[rec.sessionId] == null) interrupted[rec.sessionId] = rec.runId
                 }
             }
-            snapshot.inboxes.forEach { (sid, items) -> inboxFor(sid).restore(items) }
+            snapshot.inboxes.forEach { (sid, items) -> routing.restoreInbox(sid, items) }
             snapshot.goals.forEach { (sid, goal) -> goalStore.restore(sid, goal) }
             snapshot.runs.map { it.sessionId }.distinct().forEach { publish(it) }
         }
@@ -227,17 +218,18 @@ class AgentKernel(
         store.forgetSession(sessionId)
         publish(sessionId)
     }
-    private fun startLocked(runId: RunId, request: TurnRequest, exec: TurnExecutor) {
+    private fun startLocked(runId: RunId, request: TurnRequest, exec: TurnExecutor, handoffId: String? = null) {
         if (request.context.userInitiated) goalStore.bind(request.sessionId, request.context.continuation())
         active[request.sessionId] = runId
         interrupted.remove(request.sessionId)
-        records[runId] = records.getValue(runId).copy(state = RunState.RUNNING, startedAt = now())
+        records[runId] = records.getValue(runId).copy(state = RunState.RUNNING, startedAt = now(), handoffInputId = handoffId)
         store.saveRun(records.getValue(runId))
-        liveRuns.start(request.sessionId, runId, request.replyId)
-        publish(request.sessionId)
-        val progress = runProgress(runId, request.sessionId)
+        val progress = runProgress(runId, request.sessionId, request.replyId)
         val job = scope.launch(start = CoroutineStart.LAZY) { progress.execute(request, exec) }
         jobs[runId] = job
+        if (handoffId != null) routing.finishHandoff(request.sessionId, started = true)
+        liveRuns.start(request.sessionId, runId, request.replyId)
+        publish(request.sessionId)
         job.invokeOnCompletion { cause ->
             val state = progress.finalState(cause)
             try {
@@ -249,9 +241,10 @@ class AgentKernel(
         }
         job.start()
     }
-    private fun runProgress(runId: RunId, sessionId: String) = RunProgress(
+    private fun runProgress(runId: RunId, sessionId: String, replyId: String?) = RunProgress(
         runId = runId,
         sessionId = sessionId,
+        replyAnchor = replyId,
         lock = lock,
         records = records,
         store = store,
@@ -267,7 +260,8 @@ class AgentKernel(
             jobs.remove(runId)
             if (!active.remove(sessionId, runId)) return
             // 写入失败保留回执，等待显式继续，避免同一批无限重试。
-            val unconfirmed = inboxes[sessionId]?.finishReceipts(persisted = false) == true
+            val returned = inboxes[sessionId]?.finishReceipts(persisted = false) == true
+            val unconfirmed = returned && !(state == RunState.CANCELLED && routing.selectedInput(sessionId, runId) != null)
             if (unconfirmed) routing.hold(sessionId)
             records[runId]?.let { rec ->
                 val finalState = if (unconfirmed && state == RunState.COMPLETED) RunState.FAILED else state
@@ -277,7 +271,16 @@ class AgentKernel(
                 progress.emitTerminal(final)
             }
             liveRuns.end(sessionId, runId)
-            continueLocked(sessionId)
+            val exec = executor
+            val selected = routing.selectedInput(sessionId, runId)
+            if (selected == null) continueLocked(sessionId)
+            else if (exec == null || !scope.isActive) {
+                routing.finishHandoff(sessionId, started = false)
+                publish(sessionId)
+            } else {
+                val (id, request) = routing.runForInput(sessionId, selected)
+                startLocked(id, request, exec, selected.id)
+            }
         }
     }
     private fun continueLocked(sessionId: String, userInput: List<ChatMessagePart>? = null) {

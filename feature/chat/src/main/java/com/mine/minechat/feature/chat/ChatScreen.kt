@@ -188,7 +188,7 @@ fun ChatScreen(
                 },
                 taskBar = {
                     uiState.sessionId?.takeIf { it.isNotBlank() }?.let { sid ->
-                        ComposerTaskBar(sid, viewModel, canPromote = uiState.flowNode == null)
+                        ComposerTaskBar(sid, viewModel, uiState.activeRunId, canPromote = uiState.flowNode == null)
                     }
                 },
             )
