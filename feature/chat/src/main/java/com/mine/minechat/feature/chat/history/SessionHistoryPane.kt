@@ -51,10 +51,7 @@ private fun TracePane(sessionId: String, page: HistoryPage, query: SessionHistor
     var loading by remember(page) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val filtered = remember(extended, focus) {
-        if (focus == null) extended.trace else traceRecords(extended.rows.filter {
-            val event = it.event
-            event.field("runId") == focus.substringBefore('#') && ('#' !in focus || event.stepKey() == focus.substringAfter('#'))
-        }, includeRuntime = true)
+        if (focus == null) extended.trace else extended.focusedTrace(focus.substringBefore('#'), focus.substringAfter('#', "").ifEmpty { null })
     }
     if (focus != null) TextButton(onClick = clear) { Text("全部轨迹") }
     val before = extended.rows.firstOrNull()?.index

@@ -1538,6 +1538,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── SessionHistory.kt · 按会话读取消息摘要和历史运行的契约。
 │   │   │   │   ├── SessionHistoryQuery.kt · 合并日志、内核运行与消息，加载事件详情。
 │   │   │   │   ├── TraceRecord.kt · 按记录顺序投影轨迹，关联模型尝试、分步组装与请求阶段。
+│   │   │   │   ├── TraceReplyCoverage.kt · 识别已有助手步骤的回复，按运行关联和旧日志生成区间匹配历史版本。
 │   │   │   │   ├── SessionMetrics.kt · 按运行与步骤计算请求、并行工具、用量和计时。
 │   │   │   │   └── SessionLog.kt · 会话日志写入、重放、按游标分页、订阅及详情读口。
 │   │   │   ├── toolloop/            · 工具循环预算（包 com.mine.minechat.core.domain.toolloop；自 feature:chat 下沉，消费 task 压缩引擎 + 仓库设置接口 → design/功能/工具循环预算/方案.md）

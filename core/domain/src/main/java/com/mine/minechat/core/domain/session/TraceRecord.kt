@@ -16,7 +16,9 @@ data class TraceRecord(
 private data class PromptStep(val run: String?, val reply: String?, val task: String?, val step: String, val legacyTurn: String?)
 
 /** 只用同一执行步骤中已经发生的组装。压缩请求有独立输入，同一步的普通重试共用组装记录。 */
-fun traceRecords(lines: List<HistoryLine>, includeRuntime: Boolean = false): List<TraceRecord> {
+internal fun traceRecords(lines: List<HistoryLine>, includeRuntime: Boolean = false, complete: Boolean = true): List<TraceRecord> {
+    val covered = if (complete) coveredTraceReplies(lines) else emptySet()
+    val storedReplies = mutableSetOf<String>()
     val prompts = mutableMapOf<PromptStep, HistoryLine>()
     val requested = mutableSetOf<PromptStep>()
     val requests = lines.filter { it.event.type.startsWith("request/") && it.event.field("requestId") != null }
@@ -25,6 +27,10 @@ fun traceRecords(lines: List<HistoryLine>, includeRuntime: Boolean = false): Lis
     return buildList {
         for (line in lines) {
             val event = line.event
+            if (event.isStoredMessage() && event.field("role") == "Assistant") {
+                val id = event.field("messageId")
+                if (!complete || (id != null && (id in covered || !storedReplies.add(id)))) continue
+            }
             val run = event.field("runId")
             val reply = event.field("replyId")
             if (run == null && reply == null) {
@@ -63,8 +69,10 @@ fun traceRecords(lines: List<HistoryLine>, includeRuntime: Boolean = false): Lis
     }
 }
 
+internal fun SessionEvent.isStoredMessage() = type == "message/committed" || type == "message/stored"
+
 private fun SessionEvent.traceActor(): TraceActor? = when {
-    type == "message/committed" || type == "message/stored" -> when (field("role")) {
+    isStoredMessage() -> when (field("role")) {
         "User" -> TraceActor.User
         "Assistant" -> TraceActor.Assistant
         else -> null

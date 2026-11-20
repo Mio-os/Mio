@@ -22,7 +22,13 @@ data class HistoryLine(val key: String, val event: SessionEvent, val index: Inde
 data class RunMetrics(val id: String, val state: String?, val time: Long, val total: SessionMetrics,
     val started: Boolean, val steps: Map<String, SessionMetrics>, val transitions: Map<String, StepTransition>, val legacy: HistoryMessage?)
 data class HistoryPage(val rows: List<HistoryLine>, val stats: SessionMetrics, val runs: List<RunMetrics>, val legacy: List<HistoryMessage>, val complete: Boolean = true) {
-    val trace = traceRecords(rows)
+    private val records = traceRecords(rows, includeRuntime = true, complete = complete)
+    val trace = records.filterNot { it.actor == TraceActor.Runtime }
+
+    fun focusedTrace(run: String, step: String?) = records.filter {
+        val event = it.line.event
+        event.field("runId") == run && (step == null || event.stepKey() == step)
+    }
 }
 
 class SessionHistoryQuery(private val logs: SessionLogSource, private val messages: HistoryMessages,
@@ -49,7 +55,7 @@ class SessionHistoryQuery(private val logs: SessionLogSource, private val messag
             put("type", event.type); put("ts", event.ts); put("sessionId", id)
             event.payload.forEach { (k, v) -> put(k, v) }
         })
-        val messageId = row.message?.id ?: event.field("messageId")
+        val messageId = if (event.isStoredMessage()) row.message?.id ?: event.field("messageId") else null
         val message = messageId?.let { bodies.messageVersion(it) }
         val callId = event.field("callId")
         val body = when {
@@ -95,9 +101,11 @@ internal fun projectHistory(id: String, entries: List<IndexedSessionEvent>, stor
     }
     created?.let { add("session", it, "session/created", buildJsonObject { put("sessionId", id) }) }
     val committed = events.filter { it.type == "message/committed" }.mapNotNull { it.field("messageId") }.toSet()
+    val runByReply = kernel.mapNotNull { run -> run.reply?.let { it to run.id } }.toMap()
     stored.filterNot { it.id in committed }.forEach { msg ->
         add("msg:${msg.id}", msg.ended ?: msg.time, "message/stored", buildJsonObject {
             put("messageId", msg.id); put("role", msg.role); put("createdAt", msg.time); put("finishedAt", msg.ended)
+            runByReply[msg.id]?.let { put("runId", it) }
             put("input", msg.input); put("output", msg.output); put("requests", msg.requests)
             put("modelMs", msg.modelMs); put("toolMs", msg.toolMs)
         }, msg)
