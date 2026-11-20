@@ -35,7 +35,7 @@ import com.mine.minechat.feature.chat.message.ReadPart
 import com.mine.minechat.feature.chat.message.ReadSlice
 import com.mine.minechat.feature.chat.message.trackReadBlock
 import com.mine.minechat.feature.chat.message.UserBodyBubble
-import com.mine.minechat.feature.chat.message.streamContentSize
+import com.mine.minechat.feature.chat.message.ReadTailText
 import com.mine.minechat.feature.chat.message.streamBlockEntry
 import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.ProvideRichContentContext
 import com.mine.minechat.feature.chat.message.parts.richtext.BodyLoadMoreRow
@@ -223,14 +223,10 @@ private fun AssistantContentBlock(
     ) {
         when (val part = block.part) {
             // 首次展示按自然尺寸，连续前台增量在正文容器内平滑。
-            is ChatMessagePart.Text -> TextPart(
-                part.content,
-                modifier = Modifier.streamContentSize(part.content),
-                hazeState = config.hazeState,
-                markdownEnabled = config.markdownEnabled,
-                latexEnabled = config.latexEnabled,
-                htmlEnabled = config.htmlEnabled,
-            )
+            is ChatMessagePart.Text -> ReadTailText(part.content) { text, size ->
+                TextPart(text, modifier = size, hazeState = config.hazeState, markdownEnabled = config.markdownEnabled,
+                    latexEnabled = config.latexEnabled, htmlEnabled = config.htmlEnabled)
+            }
             is ChatMessagePart.Image -> ImageAttachment(part.url)
             is ChatMessagePart.Document -> DocumentAttachment(part.url, part.fileName)
             is ChatMessagePart.Summary -> SummaryBlock(part, config)

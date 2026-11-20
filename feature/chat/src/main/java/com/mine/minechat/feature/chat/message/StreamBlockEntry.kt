@@ -110,6 +110,21 @@ internal class StreamTailPlacement(
     private val touch: ListTouchFlag,
     private val scope: CoroutineScope,
 ) {
+    val bottomPadding: Int get() = list.layoutInfo.afterContentPadding
+    val viewportHeight: Int get() = list.layoutInfo.let { it.viewportEndOffset - it.afterContentPadding }
+    val hasSpace: Boolean get() = list.layoutInfo.let { layout ->
+        (layout.lastItemOverhangPx(layout.afterContentPadding.toFloat()) ?: 0f) < 0f
+    }
+    fun considerGrowth(height: Int) {
+        val viewport = viewportHeight
+        if (viewport <= 0 || height < viewport / 2 || !follow.isFollowing) return
+        val layout = list.layoutInfo
+        val overhang = layout.lastItemOverhangPx(layout.afterContentPadding.toFloat()) ?: return
+        if (overhang + height > 0) follow.holdRead()
+    }
+
+    fun writing(start: Boolean) { follow.visibleWriters += if (start) 1 else -1 }
+
     private val pending = linkedSetOf<StreamBlockNode>()
     private var job: Job? = null
 

@@ -65,7 +65,32 @@ internal class FollowState(
     }
 
     // 位置事件：overhang = 末条底边探出锚线多少 px（>0 离底，<0 不满一屏）
+    var visibleWriters = 0
+        internal set
+    private var returningFollower = false
+    private var holdingRead = false
+
+    fun restoreRead(wasFollowing: Boolean) {
+        startDetached()
+        returningFollower = wasFollowing
+        holdingRead = !wasFollowing
+    }
+
+    fun resolveReturn(overhang: Float): Boolean {
+        if (!returningFollower) return false
+        returningFollower = false
+        if (overhang <= detachBandPx) follow() else holdRead()
+        return true
+    }
+
+    fun holdRead() {
+        holdingRead = true
+        startDetached()
+    }
+
     fun onOverhang(overhangPx: Float, fromUserScroll: Boolean = false) {
+        if (holdingRead && !fromUserScroll) return
+        if (fromUserScroll && overhangPx <= attachBandPx) holdingRead = false
         when {
             overhangPx > detachBandPx -> set(FollowMode.Detached, overhangPx)
             overhangPx <= attachBandPx && (!detachedForExpansion || fromUserScroll) -> {
@@ -77,6 +102,8 @@ internal class FollowState(
 
     // 显式回底（发送 / 回底 FAB）：用户要最新，立即复跟
     fun follow() {
+        holdingRead = false
+        returningFollower = false
         expansions.clear()
         isExpanding = false
         detachedForExpansion = false

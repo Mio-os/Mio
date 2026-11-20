@@ -68,6 +68,17 @@ class HomeChatWindowTest {
         assertEquals(listOf(live), visible.messages)
     }
 
+    @Test fun departedRowSurvivesAppendButMovesToASurvivingNeighbourAfterEdit() {
+        val position = SavedScroll(b.id, 35, lastVisibleId = c.id, previousId = a.id)
+        val read = DepartureRead(position, true, b.id, 35, b)
+        val appended = b.copy(parts = listOf(ChatMessagePart.Text("home-window-b with a new tail")))
+        assertSame(position, read.resolve(listOf(a, appended, c)))
+        val edited = b.copy(parts = listOf(ChatMessagePart.Text("replacement")))
+        assertEquals(SavedScroll(a.id, 0), read.resolve(listOf(a, edited, c)))
+        assertEquals(SavedScroll(c.id, 0), read.resolve(listOf(c)))
+        assertNull(read.resolve(listOf(edited)))
+    }
+
     private fun trip(): HomeChatWindow.Window =
         HomeChatWindow.Window("main", PreparedChatContent(rows, emptyMap(), cached, false, 0), true, inputs, null)
 

@@ -74,6 +74,7 @@ class HomeReturnBurstTest {
     private val owner = object : LifecycleOwner { override val lifecycle = LifecycleRegistry.createUnsafe(this) }
     private val padding = PaddingValues(bottom = 80.dp)
     private var mounted by mutableStateOf(false)
+    private var covered by mutableStateOf(false)
     private var lastCollected: ChatUiState? = null
     private lateinit var reader: BurstFrameReader
     private lateinit var markdown: FinalMarkdownCache
@@ -104,7 +105,7 @@ class HomeReturnBurstTest {
                 val holder = rememberSaveableStateHolder()
                 Box(Modifier.fillMaxSize()) {
                     if (mounted) holder.SaveableStateProvider(requireNotNull(projection.value.sessionId)) {
-                        CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                        CompositionLocalProvider(LocalLifecycleOwner provides owner, com.mine.minechat.core.designsystem.component.LocalNavForeground provides !covered) {
                             val state by projection.collectAsStateWithLifecycle()
                             SideEffect { lastCollected = state }
                             Box(Modifier.fillMaxSize().testTag("main-chat")) {
@@ -131,6 +132,20 @@ class HomeReturnBurstTest {
     @Test fun childReceiptAndRunningParent() = runCases(Kind.ChildLive)
     @Test fun childReceiptAndFinishedParent() = runCases(Kind.ChildDone)
 
+    @Test fun departureAndSparseBaselines() {
+        val failures = listOf(
+            replay(Kind.Empty, "early", 42, 0, false),
+            replay(Kind.Empty, "late", 42, 7, false),
+            replay(Kind.Empty, "sparse", 42, 7, false, sparse = true),
+            replay(Kind.Empty, "foreground", 42, 7, false, sparse = true, leave = false),
+            replay(Kind.Finish, "sparse-finish", 42, 7, false, sparse = true),
+            replay(Kind.ChildDone, "sparse-receipt", 42, 7, false, sparse = true),
+            replay(Kind.Empty, "sparse-stream", 42, 7, false, sparse = true, stream = true),
+            replay(Kind.Empty, "immediate-return", 42, 0, false, retain = true),
+        )
+        assertTrue("baseline cases: $failures", failures.all(String::isEmpty))
+    }
+
     private enum class Kind { Empty, Append, Finish, Split, ChildLive, ChildDone, WrappedFirst, WrappedAppend }
     // A value of 1 publishes immediately AFTER the first returned layout, 7 during the
     // transition and 17 after resume. Zero publishes while the composition is still absent.
@@ -146,7 +161,7 @@ class HomeReturnBurstTest {
         assertTrue("Burst acceptance violations: ${failed.joinToString()}", failed.isEmpty())
     }
 
-    private fun replay(kind: Kind, id: String, lines: Int, delivery: Int, reading: Boolean): String {
+    private fun replay(kind: Kind, id: String, lines: Int, delivery: Int, reading: Boolean, sparse: Boolean = false, leave: Boolean = true, stream: Boolean = false, retain: Boolean = false): String {
         val body = "reply-$id"
         val end = "END-$id"
         val coveredBody = if (kind == Kind.Split) body + (1..14).joinToString("") { "  \n后台已到第 $it 行" } else body
@@ -159,7 +174,8 @@ class HomeReturnBurstTest {
                 repeat(lines) { append("  \n"); append(if (it == lines - 1) end else "正文第 ${it + 1} 行") }
             }
         }
-        val history = (0..27).map { row("h$it", "history-$it") }
+        val history = if (sparse) listOf(row("h27", "history-27?").copy(role = ChatRole.User))
+            else (0..27).map { row("h$it", "history-$it") }
         val child = kind == Kind.ChildLive || kind == Kind.ChildDone
         val running = kind != Kind.ChildDone && kind != Kind.Finish
         val short = kind in listOf(Kind.Append, Kind.Finish, Kind.Split, Kind.WrappedAppend)
@@ -174,7 +190,7 @@ class HomeReturnBurstTest {
         val initial = ChatUiState(sessionId = id, messages = previous, generating = !child,
             liveReplyId = "reply".takeUnless { child }, awaitingFirstToken = !short && !child)
         val updated = initial.copy(messages = latest, generating = running, liveReplyId = "reply".takeIf { running }, awaitingFirstToken = false)
-        val marker = if (reading) "history-6" else "history-27"
+        val marker = if (reading) "history-6" else if (sparse) "history-27?" else "history-27"
         fun sample(number: Int, suffix: String = end) = compose.runOnUiThread { reader.read(number, body, suffix, marker) }
         compose.runOnIdle {
             anchor = if (reading) SavedScroll("h6", 7) else SavedScroll.Bottom
@@ -185,74 +201,85 @@ class HomeReturnBurstTest {
         compose.waitUntil(15_000) { frame(); sample(-1).oldY != null }
         repeat(18) { frame() }
         val before = sample(-1)
-        compose.runOnIdle {
-            home.leave(id)
-            owner.lifecycle.currentState = Lifecycle.State.CREATED
-            mounted = false
-        }
-        frame()
-        assertTrue("chat still mounted $id", compose.onAllNodesWithTag("main-chat").fetchSemanticsNodes().isEmpty())
-        compose.mainClock.advanceTimeBy(3000)
-        if (delivery == 0) {
-            if (child || !running) {
-                val live = if (running) LiveGeneration("reply", id, parts = latest.last().parts) else null
-                runBlocking { requireNotNull(home.departure).prepareTimeline(if (running) latest.dropLast(1) else latest, 0, markdown, live) }
+        if (retain) {
+            compose.runOnIdle { home.leave(id); covered = true; projection.value = updated }
+            repeat(3) { frame() }
+            compose.runOnIdle { covered = false }
+        } else if (leave) {
+            compose.runOnIdle {
+                home.leave(id)
+                owner.lifecycle.currentState = Lifecycle.State.CREATED
+                mounted = false
             }
-            projection.value = updated
-        } else if (kind == Kind.Split) {
-            projection.value = initial.copy(messages = history + row("reply", coveredBody))
-        }
-        compose.runOnIdle {
-            owner.lifecycle.currentState = Lifecycle.State.STARTED
-            mounted = true
+            frame()
+            assertTrue("chat still mounted $id", compose.onAllNodesWithTag("main-chat").fetchSemanticsNodes().isEmpty())
+            compose.mainClock.advanceTimeBy(3000)
+            if (delivery == 0) {
+                if (child || !running) {
+                    val live = if (running) LiveGeneration("reply", id, parts = latest.last().parts) else null
+                    runBlocking { requireNotNull(home.departure).prepareTimeline(if (running) latest.dropLast(1) else latest, 0, markdown, live) }
+                }
+                projection.value = updated
+            } else if (kind == Kind.Split) {
+                projection.value = initial.copy(messages = history + row("reply", coveredBody))
+            }
+            compose.runOnIdle {
+                owner.lifecycle.currentState = Lifecycle.State.STARTED
+                mounted = true
+            }
         }
         val frames = mutableListOf<BurstFrame>()
         var firstBaselineMatches = false
         repeat(52) { index ->
             if (index == 16) compose.runOnIdle { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
-            if (delivery > 0 && index == delivery) compose.runOnIdle { projection.value = updated }
+            if (stream && index in delivery until delivery + 12) compose.runOnIdle {
+                val remaining = (delivery + 11 - index) * 3
+                projection.value = updated.copy(messages = latest.dropLast(1) + row("reply", text.dropLast(remaining)))
+            } else if (delivery > 0 && index == delivery) compose.runOnIdle { projection.value = updated }
             frame()
             frames += sample(index + 1)
             if (index == 0) {
                 val first = frames.single()
-                firstBaselineMatches = when {
-                    reading -> first.oldY != null && first.oldY == before.oldY
-                    delivery == 0 -> first.hasLastLine
-                    kind == Kind.Split -> sample(1, "后台已到第 14 行").hasLastLine
-                    short -> sample(1, body).hasLastLine
-                    else -> first.itemHeight == null && first.oldY != null && first.oldY == before.oldY
-                }
+                firstBaselineMatches = first.oldY != null && first.oldY == before.oldY
                 compose.runOnIdle { home.returned() }
             }
         }
-        // Default-dispatcher parsing is independent of the Compose clock. Keep every
-        // intervening frame until the latest glyph settles, including any late handoff.
-        if (!reading && !frames.last().hasLastLine) {
-            compose.waitUntil(5_000) { frame(); frames += sample(frames.size + 1); frames.last().hasLastLine }
+        // Detached readers deliberately cannot see the final glyph. Verify publication and
+        // allow asynchronous preparation to settle without scrolling the reader to inspect it.
+        if (sparse) compose.waitUntil(10_000) {
+            frame(); frames += sample(frames.size + 1)
+            (frames.last().itemHeight ?: 0) > frames.last().viewport * 2
         }
         repeat(18) { frame(); frames += sample(frames.size + 1) }
         assertEquals("component did not receive latest projection $id", updated, lastCollected)
-        val result = assessBurst(frames, before.oldY, reading)
+        val result = assessBurst(frames, before.oldY, true)
         val first = frames.first()
         val last = frames.last()
-        if (!reading) {
-            assertTrue("final glyph was never placed $id", last.hasLastLine)
-            assertTrue("layout too short to exercise the requested payload $id", last.lines >= lines + 1)
-        }
+        if (sparse) assertTrue("test needs visible writing", last.visibleEnd > first.viewport / 2)
         val bad = buildList {
             if (result.missingAllFrames > 0) add("blank")
-            if (reading && (result.missingHistoryFrames > 0 || result.historyDriftPx > 2)) add("read-position")
+            if (result.missingHistoryFrames > 0 || result.historyDriftPx > 2) add("read-position")
             if (!firstBaselineMatches) add("wrong-first")
             if (!reading && delivery > 0 && result.firstCurrent) add("early-payload")
             if (!reading && (result.reverseRowPx > 2 || result.reverseTextPx > 2)) add("rebound")
-            if (!reading && maxOf(result.largestHeightStep, result.largestTextStep) > 20) add("over-20px")
-            if (!reading && maxOf(result.largestHeightStep, result.largestTextStep) * 2 >= first.viewport) add("half-screen")
+            if (!reading && result.largestTextStep > 20) add("over-20px")
+            if (!reading && result.largestTextStep * 2 >= first.viewport) add("half-screen")
         }
         println("BURST|$id|${first.viewport}|${before.itemHeight ?: 0}|${first.itemHeight ?: 0}|${last.itemHeight ?: 0}|" +
             "${result.firstCurrent}|${result.largestHeightStep}|${result.largestTextStep}|${result.reverseRowPx}|${result.reverseTextPx}|" +
             "${result.historyDriftPx}|${result.missingHistoryFrames}|${result.missingAllFrames}|${result.maxHeightFrame}|${result.maxTextFrame}|" +
             "${last.lines}|${last.hasLastLine}|$firstBaselineMatches|${bad.joinToString(",").ifEmpty { "ok" }}")
         frames.forEach { println(it.record(id)) }
+        compose.runOnIdle { mounted = false }
+        frame()
+        // Independent full-tail projection, without driving a gesture or button in the test.
+        compose.runOnIdle {
+            anchor = SavedScroll.Bottom
+            projection.value = updated.copy(sessionId = "$id-latest", coldSessionRestore = true)
+            mounted = true
+        }
+        compose.waitUntil(10_000) { frame(); sample(-1).hasLastLine }
+        assertTrue("tail payload incomplete $id", sample(-1).lines >= lines + 1)
         compose.runOnIdle { mounted = false }
         frame()
         return bad.joinToString(",")

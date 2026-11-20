@@ -37,7 +37,8 @@ internal class BurstFrameReader(private val root: RootForTest, private val botto
             if (!node.layoutInfo.isPlaced) return
             val scroll = if (node.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange) != null) node else list
             val value = node.config.getOrNull(SemanticsProperties.Text)?.firstOrNull()?.text
-            if (scroll != null && value != null && (value.startsWith("history-") || value.startsWith(body)) &&
+            val reply = !value.isNullOrEmpty() && (value.startsWith(body) || body.startsWith(value))
+            if (scroll != null && value != null && (value.startsWith("history-") || reply) &&
                 generateSequence(node.layoutInfo) { it.parentInfo }.all { it.isPlaced }
             ) {
                 val coordinates = node.layoutInfo.coordinates
@@ -45,7 +46,7 @@ internal class BurstFrameReader(private val root: RootForTest, private val botto
                 val clipped = node.boundsInRoot
                 val low = minOf(clipped.bottom, viewport.toFloat())
                 val visible = clipped.width > 0 && low > maxOf(0f, clipped.top)
-                if (value.startsWith(body)) {
+                if (reply) {
                     val item = generateSequence(node.layoutInfo) { it.parentInfo }.first {
                         it.parentInfo === scroll.layoutInfo
                     }

@@ -35,6 +35,11 @@ def export(xml_path, output_dir):
         for kind in KINDS for size in (7, 42, 112, 224)
         for when in (0, 1, 7, 17) for position in ("read", "tail")
     }
+    focused = {"early", "late", "sparse", "foreground", "sparse-finish", "sparse-receipt", "sparse-stream", "immediate-return"}
+    # Earlier archives contain only the original matrix. A current suite must also
+    # produce every frame from each of the independently runnable focused cases.
+    if any(case.get("name") == "departureAndSparseBaselines" for case in suite.iter("testcase")):
+        expected.update(focused)
     if set(summaries) != expected or set(frames) != expected:
         raise ValueError(f"Incomplete matrix: {len(summaries)} summaries and {len(frames)} frame sequences")
     for key, sequence in frames.items():

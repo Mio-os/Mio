@@ -11,6 +11,11 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.PaddingValues
 import com.mine.minechat.core.designsystem.component.LocalNavForeground
 import com.mine.minechat.feature.chat.message.LocalHomeReturnPresentation
+import com.mine.minechat.feature.chat.message.LocalMainTailId
+import com.mine.minechat.feature.chat.message.LocalPendingTail
+import com.mine.minechat.feature.chat.message.LocalTailChange
+import com.mine.minechat.feature.chat.message.rememberTailChange
+import com.mine.minechat.feature.chat.message.pendingTailGrowth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -104,9 +109,11 @@ internal fun ChatSessionSwitcher(
                 onDispose { markdownCache.hide(sid, inputs) }
             }
         }
+        val read = returning?.takeIf { it.session == sid }?.read
+        val homeRead = remember(sid, read) { read?.resolve(cached.messages) }
         val prepared = rememberPreparedChatContent(
             markdownCache, richPreheat, sid, cached, inputs,
-            sid?.let { savedScroll?.get(it) }, active && uiState.generating, slot.coldRestore, loading || !skinReady, active,
+            if (read == null) sid?.let { savedScroll?.get(it) } else homeRead, active && uiState.generating, slot.coldRestore, loading || !skinReady, active,
             active && uiState.hasOlder, if (active) uiState.newerCount else 0,
             media = media, homeWindow = homeWindow, returning = returning,
         )
@@ -116,6 +123,13 @@ internal fun ChatSessionSwitcher(
                 SessionLoadingSkeleton(innerPadding = innerPadding, contentTopInset = contentTopInset)
             } else if (prepared != null) {
                 CompositionLocalProvider(
+                    LocalMainTailId provides prepared.messages.lastOrNull()?.id?.takeIf { active && homeWindow != null && prepared.newerCount == 0 },
+                    LocalTailChange provides (if (active && homeWindow != null && prepared.newerCount == 0)
+                        rememberTailChange(sid, prepared.messages.lastOrNull()) else null),
+                    LocalPendingTail provides (active && homeWindow != null &&
+                        pendingTailGrowth(prepared.messages.lastOrNull(), cached.messages.lastOrNull())),
+                    LocalHomeChatWindow provides homeWindow.takeIf { active },
+                    LocalDepartureRead provides read,
                     LocalHomeReturnPresentation provides (returning != null && sid == returning.session && LocalNavForeground.current),
                     LocalPreparedMarkdownWindow provides prepared.bodies,
                     LocalFinishingReplies provides prepared.finishingReplies,

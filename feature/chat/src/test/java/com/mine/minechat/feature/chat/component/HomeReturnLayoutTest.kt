@@ -185,7 +185,7 @@ class HomeReturnLayoutTest {
                 owner.lifecycle.currentState = Lifecycle.State.RESUMED
                 mounted = true
             }
-            val departureText = if (reading) "historical block 13" else if (before && !waiting) firstText else "history paragraph 23"
+            val departureText = if (reading) "historical block 13" else "history paragraph 22"
             compose.waitUntil(15_000) { frame(); bounds(departureText) != null }
             repeat(20) { frame() }
             val oldBounds = bounds(departureText)!!
@@ -210,22 +210,15 @@ class HomeReturnLayoutTest {
                 owner.lifecycle.currentState = Lifecycle.State.STARTED
                 mounted = true
             }
-            val target = if (reading) departureText else lastText
+            val target = departureText
+            val held = reading || phase in listOf(Phase.Growing, Phase.Finished, Phase.ReceiptRunning, Phase.ReceiptFinished)
             val start = compose.mainClock.currentTime
             frame()
             val first = bounds(target)
             val hostFirstMicros = (System.nanoTime() - reentryNanos) / 1_000
             assertNotNull("first placed frame $session text=$target", first)
             val firstBounds = requireNotNull(first)
-            if (receipt && !reading) {
-                val trigger = ApplicationProvider.getApplicationContext<Context>()
-                    .getString(com.mine.minechat.feature.chat.R.string.event_trigger_subagent_new_run)
-                assertNotNull("subagent receipt on first frame $session", bounds(trigger))
-            }
-            if (reading || phase == Phase.Static || phase == Phase.PausedStream) {
-                assertEquals("departure bounds $session", oldBounds, firstBounds)
-            }
-            if (target != firstText && before && !reading) assertEquals(null, bounds(firstText))
+            assertEquals("departure bounds $session", oldBounds, firstBounds)
             val firstMillis = compose.mainClock.currentTime - start
             val eventFrame = when (away) {
                 0L -> 1
@@ -264,13 +257,13 @@ class HomeReturnLayoutTest {
                         awaitingFirstToken = false, generating = !finished, liveReplyId = "a".takeUnless { finished })
                 }
                 frame()
-                if (reading || !after || index < eventFrame) {
+                if (held || !after || index < eventFrame) {
                     assertEquals("frame $index $session", firstBounds, bounds(target))
                 } else {
                     observeAppend()
                 }
             }
-            if (after && !reading && phase != Phase.QuietFinish && !advanced) {
+            if (after && !held && phase != Phase.QuietFinish && !advanced) {
                 // Markdown parsing uses a real Default dispatcher outside the Compose test clock.
                 // Observe every intervening frame until that independent append is placed.
                 compose.waitUntil(5_000) {

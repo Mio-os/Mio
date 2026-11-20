@@ -4,7 +4,11 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import com.mine.minechat.core.designsystem.component.LocalNavForeground
+import com.mine.minechat.feature.chat.component.DepartureRead
+import com.mine.minechat.feature.chat.component.LocalHomeChatWindow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -84,32 +88,54 @@ internal fun MessageListScrollEffects(
     positions: BodyReadPositions,
     messages: List<ChatMessage>,
     rows: List<MessageReadRow>,
+    restoredPosition: SavedScroll? = null,
 ) {
     val latestFollow by rememberUpdatedState(followState)
     val latestPadding by rememberUpdatedState(bottomPaddingPx)
     val latestHasNewer by rememberUpdatedState(hasNewer)
     val latestMessages by rememberUpdatedState(messages)
 
+    val pendingTail by rememberUpdatedState(LocalPendingTail.current)
+    val latestRows by rememberUpdatedState(rows)
+    fun capture(): SavedScroll? {
+        val layout = listState.layoutInfo
+        val firstIndex = listState.firstVisibleItemIndex
+        val first = layout.visibleItemsInfo.firstOrNull { it.index == firstIndex } ?: return null
+        val message = messageIdForReadKey(first.key as String)
+        val index = readAnchorIndex(message, firstIndex, latestRows, latestMessages)
+        if (index < 0) return null
+        return SavedScroll(message, listState.firstVisibleItemScrollOffset,
+            positions.capture(message, layout.beforeContentPadding),
+            layout.visibleItemsInfo.lastOrNull()?.let { messageIdForReadKey(it.key as String) },
+            latestMessages.getOrNull(index - 1)?.id)
+    }
+    val home = LocalHomeChatWindow.current
+    if (home != null) DisposableEffect(home, listState, sid) {
+        val reader: (String) -> DepartureRead? = { session ->
+            if (session != sid) null else capture()?.let { read ->
+                val row = latestRows.getOrNull(listState.firstVisibleItemIndex)
+                val position = when {
+                    row?.slice == null -> read.copy(block = null)
+                    restoredPosition?.anchorId == read.anchorId && restoredPosition.block != null -> restoredPosition
+                    else -> read
+                }
+                val key = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == listState.firstVisibleItemIndex }?.key
+                val source = position.dataIndexOf(latestMessages)?.let(latestMessages::get) ?: return@let null
+                val following = latestFollow.isFollowing
+                latestFollow.restoreRead(following)
+                DepartureRead(position, following, key as? String ?: read.anchorId, listState.firstVisibleItemScrollOffset, source)
+            }
+        }
+        home.onDeparture = reader
+        onDispose { if (home.onDeparture === reader) home.onDeparture = null }
+    }
+
     // 1. 位置记录：贴底记哨兵，否则记首可见消息 id + 偏移；首帧布局前不记
     if (savedScroll != null) {
-        val latestRows by rememberUpdatedState(rows)
         LaunchedEffect(listState, sid) {
             snapshotFlow {
                 val layout = listState.layoutInfo
-                val firstIndex = listState.firstVisibleItemIndex
-                val first = layout.visibleItemsInfo.firstOrNull { it.index == firstIndex } ?: return@snapshotFlow null
-                if (!latestHasNewer && layout.isAtBottom(latestPadding)) SavedScroll.Bottom
-                else {
-                    val message = messageIdForReadKey(first.key as String)
-                    val visibleBottom = layout.visibleItemsInfo.lastOrNull()?.let { messageIdForReadKey(it.key as String) }
-                    val index = readAnchorIndex(message, firstIndex, latestRows, latestMessages)
-                    if (index < 0) return@snapshotFlow null
-                    SavedScroll(
-                        message, listState.firstVisibleItemScrollOffset,
-                        positions.capture(message, layout.beforeContentPadding), visibleBottom,
-                        latestMessages.getOrNull(index - 1)?.id,
-                    )
-                }
+                if (!latestHasNewer && layout.isAtBottom(latestPadding)) SavedScroll.Bottom else capture()
             }
                 .filterNotNull()
                 .drop(1)
@@ -120,10 +146,14 @@ internal fun MessageListScrollEffects(
     // 2. 跟随态 + 主动钉底（同一效应同一读数口，无竞态）：跟随中且无人碰屏时增长先补平、不进态机
     //    （增长/IME 不误判离底）；手势/惯性/读位回带才把 overhang 喂给态机（滞回判脱离/复跟）；
     //    手指在屏但未确认滚动 = 意图未确认不作数（静止按屏期间的增长既不钉也不判）
-    LaunchedEffect(listState, followState) {
+    val foreground = LocalNavForeground.current
+    LaunchedEffect(listState, followState, foreground) {
+        if (home != null && !foreground) return@LaunchedEffect
         var wasScrolling = false
         var userScroll = false
         var previousItemCount = 0
+        var previousViewport = -1
+        var previousPadding = -1
         snapshotFlow { Triple(listState.layoutInfo, latestHasNewer, latestFollow.isExpanding) }.collect { (layout, newer, expanding) ->
             if (newer) {
                 previousItemCount = layout.totalItemsCount
@@ -131,6 +161,7 @@ internal fun MessageListScrollEffects(
                 return@collect
             }
             val overhang = layout.lastItemOverhangPx(latestPadding) ?: return@collect
+            if (latestFollow.resolveReturn(overhang)) return@collect
             // 取证：每段滚动收尾吐一次正文构建/富内容账面（flush 内部空账早退，闸关零成本）
             val scrolling = listState.isScrollInProgress
             val touching = touchFlag.touching
@@ -155,13 +186,21 @@ internal fun MessageListScrollEffects(
             if (expanding && !userScroll) return@collect
             val oldItemCount = previousItemCount
             previousItemCount = layout.totalItemsCount
-            if (touching && !scrolling) return@collect
+            if (pendingTail || touching && !scrolling) return@collect
+            if (home != null && latestFollow.isFollowing && overhang > PinThresholdPx &&
+                (latestFollow.visibleWriters > 0 || overhang.isFinite() &&
+                    overhang >= (layout.viewportEndOffset - latestPadding) / 2 && oldItemCount > 0 &&
+                    layout.viewportSize.height == previousViewport && layout.afterContentPadding == previousPadding && !touching && !scrolling)) {
+                latestFollow.holdRead()
+            }
+            previousViewport = layout.viewportSize.height
+            previousPadding = layout.afterContentPadding
             val canPin = latestFollow.isFollowing && !touching && !scrolling
             if (!overhang.isFinite()) {
                 // 跟随中的新尾项可能尚未入屏。旧末项仍可见才继续追尾。
                 val appended = oldItemCount > 0 && layout.totalItemsCount > oldItemCount &&
                     layout.visibleItemsInfo.last().index >= oldItemCount - 1
-                if (canPin && appended) listState.scrollOrYield { scrollToItem(layout.totalItemsCount - 1) }
+                if (canPin && appended && (home == null || layout.totalItemsCount == oldItemCount + 1)) listState.scrollOrYield { scrollToItem(layout.totalItemsCount - 1) }
                 else latestFollow.startDetached()
             } else if (canPin && overhang > PinThresholdPx) {
                 ChatScrollProbe.ev("PIN", slot = probeSlot) { "scrollBy=${overhang.toInt()}px" }

@@ -250,6 +250,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── InlineMessageSelection.kt · 原气泡正文登记、按点命中字词、选区建立和退出回收。
 │   │       │   │   ├── NativeMessageSelection.kt · Compose 选择容器及原生全选、剪贴板的整条正文接线。
 │   │       │   │   ├── MessageTextSelection.kt · 只读消息选择适配、选中文字拼接与思考分隔符恢复。
+│   │       │   │   ├── ReadTailContent.kt · 主聊天末段正文的自然高度、屏内增量呈现和批量追加判定。
 │   │       │   │   ├── StreamContentMotion.kt · 共享列表的前台观察基线，正文和思考连续增量的尺寸过渡。
 │   │       │   │   ├── StreamBlockEntry.kt · 前台末条新块分批落位，贴底时在同一滚动事务中重测到尾。
 │   │       │   │   ├── MessageBodyBubble.kt · 用户正文气泡，首帧以完整正文布局。

@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.chat.component
 
+import androidx.compose.runtime.staticCompositionLocalOf
 import com.mine.minechat.core.domain.repository.MediaRepository
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
@@ -12,8 +13,28 @@ import com.mine.minechat.feature.chat.message.parts.richtext.MarkdownDisplayInpu
 import com.mine.minechat.feature.chat.message.parts.richtext.PreparedMarkdown
 import com.mine.minechat.feature.chat.message.parts.richtext.cachedPreparedMarkdown
 
+internal val LocalHomeChatWindow = staticCompositionLocalOf<HomeChatWindow?> { null }
+internal val LocalDepartureRead = staticCompositionLocalOf<DepartureRead?> { null }
+
+internal data class DepartureRead(
+    val position: SavedScroll, val following: Boolean, val rowKey: String, val rowOffset: Int, val source: ChatMessage,
+) {
+    fun resolve(messages: List<ChatMessage>): SavedScroll? {
+        val current = position.dataIndexOf(messages)?.let(messages::get)
+        if (current != null && (current.parts === source.parts || source.parts.indices.all { index ->
+                val before = source.parts[index]
+                val now = current.parts.getOrNull(index)
+                before == now || before is ChatMessagePart.Text && now is ChatMessagePart.Text && now.content.startsWith(before.content)
+            })) return position
+        val neighbour = listOfNotNull(position.previousId, position.lastVisibleId).filter { it != position.anchorId }
+            .firstOrNull { id -> messages.any { it.id == id } } ?: return null
+        return SavedScroll(neighbour, 0)
+    }
+}
+
 /** One main navigation entry. Only an explicit departure to Home makes a window restorable. */
 internal class HomeChatWindow {
+    var onDeparture: ((String) -> DepartureRead?)? = null
     private var visible: Window? = null
     var departure: Window? = null
         private set
@@ -34,7 +55,7 @@ internal class HomeChatWindow {
     }
 
     fun leave(session: String?) {
-        departure = visible?.takeIf { it.session == session }
+        departure = visible?.takeIf { it.session == session }?.also { it.read = onDeparture?.invoke(it.session) }
     }
 
     fun returned() { departure = null }
@@ -43,6 +64,8 @@ internal class HomeChatWindow {
         val session: String, var page: PreparedChatContent, val markdown: Boolean,
         val display: MarkdownDisplayInputs, private val media: MediaRepository?,
     ) {
+        var read: DepartureRead? = null
+            internal set
         private var revision = 0L
 
         // The normal window reload already prepares media and skin data before publication.

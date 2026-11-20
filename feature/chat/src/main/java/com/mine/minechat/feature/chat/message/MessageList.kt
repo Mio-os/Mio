@@ -33,7 +33,7 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.feature.chat.voice.LocalTtsPlayback
 import kotlinx.coroutines.launch
-
+import com.mine.minechat.feature.chat.component.LocalDepartureRead
 // 消息列表（正向布局 + 跟随态机，2026-11-09 弃 reverseLayout 重写）：新内容在底、锚定边 = 首可见项顶边
 // ⇒ 读位物理冻结零机器；跟随 = 主动贴底（增长/IME/新消息按探出量补滚，晚到的只有新内容）。
 // 首帧即就位（无事后追打）、程序滚动只有显式意图 + 跟随钉底。保留产品语义：savedScroll 会话位置记忆、
@@ -82,7 +82,8 @@ fun MessageList(
     val interaction = remember(sid, readOnly) { if (readOnly) null else MessageInteractionState() }
     if (interaction != null) KeepInlineSelectionOnCurrentMessage(interaction, messages)
     val prepared = LocalPreparedMarkdownWindow.current
-    val saved = remember(sid) { savedScroll?.get(sid) }
+    val departure = LocalDepartureRead.current
+    val saved = remember(sid) { if (departure == null) savedScroll?.get(sid) else departure.resolve(messages) }
     val anchorDataIndex = saved?.dataIndexOf(messages)
     val anchor = anchorDataIndex?.let(messages::get)
     val restoredPages = rememberRestoredBodyPages(sid, saved?.block, anchor, anchor?.id?.let(prepared::get), config)
@@ -103,7 +104,11 @@ fun MessageList(
     val readIndex = anchorDataIndex?.let { index ->
         plannedRows.indexOfFirst { it.index == index && (restoreBlock == null || it.slice?.restore == restoreBlock) }
     }
-    val initial = initialMessageListPosition(plannedRows.size, readIndex, readOffset, coldTail)
+    val departedRow = remember(departure, plannedRows) {
+        departure?.takeIf { it.position.anchorId == saved?.anchorId }?.let { read -> plannedRows.indexOfFirst { it.key(messages) == read.rowKey } }?.takeIf { it >= 0 }
+    }
+    val initial = if (departedRow != null && departure != null) InitialMessageListPosition(departedRow, departure.rowOffset)
+        else initialMessageListPosition(plannedRows.size, readIndex, readOffset, coldTail)
     val listState = if (restoreCold) {
         remember(sid) { LazyListState(initial.index, initial.offset) }
     } else {
@@ -120,7 +125,10 @@ fun MessageList(
         FollowState(
             detachBandPx = with(density) { FollowBandDp.toPx() },
             attachBandPx = with(density) { AttachBandDp.toPx() },
-        ).also { if (anchorDataIndex != null) it.startDetached() }
+        ).also {
+            if (anchorDataIndex != null && departure != null) it.restoreRead(departure.following)
+            else if (anchorDataIndex != null) it.startDetached()
+        }
     }
     val touchFlag = remember { ListTouchFlag() }
     val ttsController = LocalTtsPlayback.current
@@ -189,7 +197,7 @@ fun MessageList(
         // 用户发送判据：末条为用户行且来源 user（程序化轮的 schedule/goal/子代理行不算发送）
         lastIsUserSend = lastMessage != null &&
             lastMessage.role == ChatRole.User && lastMessage.source == MessageSource.USER,
-        hasNewer = newerCount > 0 || pageWindow.hasRemainingNewerRows, positions = positions, messages = messages, rows = rows,
+        hasNewer = newerCount > 0 || pageWindow.hasRemainingNewerRows, positions = positions, messages = messages, rows = rows, restoredPosition = saved,
     )
 
     // 等待指示器（末条下方的零高度浮层）：首响/轮间/流程节点任一为真 ⇒ 亮起。
