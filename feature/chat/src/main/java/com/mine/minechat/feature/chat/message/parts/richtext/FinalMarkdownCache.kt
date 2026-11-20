@@ -62,7 +62,7 @@ internal class FinalMarkdownCache(private val disk: FinalMarkdownDiskStore) {
             for (entry in queue) {
                 if (disk.contains(entry.key)) continue
                 val bytes = FinalMarkdownCodec.encode(entry.artifact, FinalMarkdownMaxEntry) ?: continue
-                if (disk.write(entry.key, bytes)) report(entry.session, "write", bytes.size)
+                if (disk.write(entry.key, bytes)) reportDiskUsage(entry.session, "write", bytes.size)
             }
         }
     }
@@ -115,10 +115,6 @@ internal class FinalMarkdownCache(private val disk: FinalMarkdownDiskStore) {
         PreparedMarkdown(message, displayed, artifacts, depth, inputs)
     }
 
-    suspend fun reportWindow(session: String, stage: String) = withContext(Dispatchers.IO) {
-        report(session, stage, 0)
-    }
-
     private suspend fun loadFinal(
         session: String,
         message: String,
@@ -139,22 +135,23 @@ internal class FinalMarkdownCache(private val disk: FinalMarkdownDiskStore) {
         val restored = bytes?.let(FinalMarkdownCodec::decode)
         if (restored != null) {
             MarkdownParseCache.put(text, latex, restored)
-            ChatScrollProbe.ev("markdown hit", "sid=${session.takeLast(6)} msg=${message.takeLast(6)} bytes=${bytes.size}")
+            ChatScrollProbe.ev("markdown hit") { "sid=${session.takeLast(6)} msg=${message.takeLast(6)} bytes=${bytes.size}" }
             return restored
         }
         if (bytes != null) withContext(Dispatchers.IO) { disk.invalidate(key) }
-        ChatScrollProbe.ev("markdown miss", "sid=${session.takeLast(6)} msg=${message.takeLast(6)} part=$part")
+        ChatScrollProbe.ev("markdown miss") { "sid=${session.takeLast(6)} msg=${message.takeLast(6)} part=$part" }
         return loadMarkdownArtifact(text, latex).also { queue.trySend(Write(key, it, session)) }
     }
 
-    private fun report(session: String, stage: String, entryBytes: Int) {
+    suspend fun reportDiskUsage(session: String, stage: String, entryBytes: Int = 0) {
         if (!ProbeGate.ON) return
-        val usage = disk.usage(FinalMarkdownKey.sessionId(session))
-        ChatScrollProbe.ev(
-            "markdown disk",
-            "sid=${session.takeLast(6)} stage=$stage entry=$entryBytes bytes=${usage.bytes} " +
-                "sessionBytes=${usage.sessionBytes} charged=${usage.charged} peak=${usage.peakCharged}",
-        )
+        withContext(Dispatchers.IO) {
+            val usage = disk.usage(FinalMarkdownKey.sessionId(session))
+            ChatScrollProbe.ev("markdown disk") {
+                "sid=${session.takeLast(6)} stage=$stage entry=$entryBytes bytes=${usage.bytes} " +
+                    "sessionBytes=${usage.sessionBytes} charged=${usage.charged} peak=${usage.peakCharged}"
+            }
+        }
     }
 }
 

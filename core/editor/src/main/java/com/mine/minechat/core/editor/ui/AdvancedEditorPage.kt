@@ -176,9 +176,9 @@ private fun EditorBlocks(
     }
 }
 
-// 状态提示（加载中 / 空 / 错误）
+// 编辑和只读文本页共用的加载、空内容与错误提示。
 @Composable
-private fun EditorHint(text: String) {
+internal fun EditorHint(text: String) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Text(
             text = text,

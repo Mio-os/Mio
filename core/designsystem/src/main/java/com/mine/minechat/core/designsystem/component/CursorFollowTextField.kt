@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
@@ -43,6 +42,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.EditorFieldShape
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -58,7 +58,7 @@ fun CursorFollowTextField(
     modifier: Modifier = Modifier,
     minLines: Int = 3,
     maxLines: Int = 10,
-    shape: Shape = RoundedCornerShape(Dimens.editorFieldCorner),
+    shape: Shape = EditorFieldShape,
     placeholder: String? = null,
     labelStyle: TextStyle? = null,
     textStyle: TextStyle = MaterialTheme.typography.bodyLarge,

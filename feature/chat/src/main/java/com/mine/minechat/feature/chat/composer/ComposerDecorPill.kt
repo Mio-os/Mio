@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.chat.composer
 
+import androidx.compose.ui.draw.CacheDrawScope
+import androidx.compose.ui.draw.DrawResult
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -38,10 +40,12 @@ internal class DecorPillRingGeometry(
     val height: Float,
     // 缝宽（= 环宽，1dp）。
     val gap: Float,
-)
+) {
+    val stroke = Stroke(width = gap)
+}
 
 // 按气泡层自身尺寸解出缝的几何：水平居中、底边距气泡底 = 底部 Spacer。
-internal fun DrawScope.decorPillRingGeometry(): DecorPillRingGeometry {
+internal fun CacheDrawScope.decorPillRingGeometry(): DecorPillRingGeometry {
     val gap = decorPillHoleGap.toPx()
     val capsuleW = ComposerDimens.pillWidth.toPx()
     val capsuleH = ComposerDimens.buttonSize.toPx()
@@ -58,79 +62,51 @@ internal fun DrawScope.decorPillRingGeometry(): DecorPillRingGeometry {
 
 // 气泡层：沿胶囊四周挖 1dp 环形格线，胶囊中心透出 hazeBlur 糊层 = 毛玻璃胶囊；调用层需已开启离屏合成。
 // 必须先于上下文环执行（Clear 会擦掉同层先画的一切）。
-internal fun DrawScope.drawDecorPillHole() {
-    val ring = decorPillRingGeometry()
+internal fun DrawScope.drawDecorPillHole(ring: DecorPillRingGeometry) {
     drawRoundRect(
         color = Color.Black, // Clear 只认区域，颜色值无意义
         topLeft = Offset(ring.left, ring.top),
         size = Size(ring.width, ring.height),
         cornerRadius = CornerRadius(ring.height / 2f, ring.height / 2f),
-        style = Stroke(width = ring.gap), // 只挖 1dp 环，不挖实心（保留胶囊中心的糊层）
+        style = ring.stroke, // 只挖 1dp 环，不挖实心（保留胶囊中心的糊层）
         blendMode = BlendMode.Clear,
     )
 }
 
-// 胶囊节点层：内底白线把手 + 生成周期动态四色描边（等待期呼吸闪烁 / 接收期旋转；空闲不画）。
-internal fun DrawScope.drawDecorPillFace(
-    messageAnimation: Boolean,
-    generating: Boolean,
+// 胶囊节点的尺寸与密度决定把手和描边几何。等待首字时只更新透明度，接收中才旋转渐变。
+internal fun CacheDrawScope.drawDecorPillFace(
+    borderAnimating: Boolean,
     awaitingFirstToken: Boolean,
-    pulseAlpha: Float,
-    spinDeg: Float,
-) {
-    // 胶囊内底部的纯白横线（拖拽把手样式）
-    val lineW = decorPillLineWidth.toPx()
-    val lineH = decorPillLineHeight.toPx()
-    val lineLeft = (size.width - lineW) / 2f
-    val lineTop = size.height - decorPillLineBottomInset.toPx() - lineH
-    drawRoundRect(
-        color = Color.White,
-        topLeft = Offset(lineLeft, lineTop),
-        size = Size(lineW, lineH),
-        cornerRadius = CornerRadius(lineH / 2f, lineH / 2f),
-    )
-    // 生成周期动态动画：胶囊外缘 1dp 四色描边（等待期呼吸闪烁、接收期旋转；空闲/关闭不画）
-    if (messageAnimation && generating) {
-        drawPillBorderStroke(
-            capsuleLeft = 0f,
-            capsuleTop = 0f,
-            capsuleW = size.width,
-            capsuleH = size.height,
-            strokeW = pillBorderStroke.toPx(),
-            degrees = if (awaitingFirstToken) 0f else spinDeg,
-            alpha = if (awaitingFirstToken) pulseAlpha else 1f,
-        )
+    pulseAlpha: () -> Float,
+    spinDeg: () -> Float,
+): DrawResult {
+    val handle = Size(decorPillLineWidth.toPx(), decorPillLineHeight.toPx())
+    val handleTop = Offset((size.width - handle.width) / 2f, size.height - decorPillLineBottomInset.toPx() - handle.height)
+    val handleRadius = CornerRadius(handle.height / 2f)
+    val strokeW = pillBorderStroke.toPx()
+    val stroke = if (borderAnimating) Stroke(width = strokeW) else null
+    val borderTop = Offset(strokeW / 2f, strokeW / 2f)
+    val border = Size(size.width - strokeW, size.height - strokeW)
+    val borderRadius = CornerRadius(border.height / 2f)
+    val center = Offset(size.width / 2f, size.height / 2f)
+    val radius = sqrt(size.width * size.width + size.height * size.height) / 2f
+    val pulseBrush = if (borderAnimating && awaitingFirstToken) pillBorderBrush(center, radius, 0f) else null
+    return onDrawBehind {
+        drawRoundRect(Color.White, handleTop, handle, handleRadius)
+        if (stroke != null) {
+            drawRoundRect(
+                brush = pulseBrush ?: pillBorderBrush(center, radius, spinDeg()),
+                topLeft = borderTop, size = border, cornerRadius = borderRadius,
+                alpha = if (awaitingFirstToken) pulseAlpha() else 1f, style = stroke,
+            )
+        }
     }
 }
 
-// 胶囊外缘 1dp 四色渐变描边：渐变带随 degrees 沿边框轨迹流动，透明度 alpha。
-private fun DrawScope.drawPillBorderStroke(
-    capsuleLeft: Float,
-    capsuleTop: Float,
-    capsuleW: Float,
-    capsuleH: Float,
-    strokeW: Float,
-    degrees: Float,
-    alpha: Float,
-) {
-    val cx = capsuleLeft + capsuleW / 2f
-    val cy = capsuleTop + capsuleH / 2f
-    // 渐变带取对角线半径，任意角度都能覆盖整条边框；方向随 degrees 旋转 → 颜色带沿胶囊轮廓流动
-    val radius = sqrt(capsuleW * capsuleW + capsuleH * capsuleH) / 2f
+private fun pillBorderBrush(center: Offset, radius: Float, degrees: Float): Brush {
     val rad = degrees * (PI.toFloat() / 180f)
-    val dx = cos(rad)
-    val dy = sin(rad)
-    val brush = Brush.linearGradient(
-        colorStops = pillBorderColorStops,
-        start = Offset(cx - dx * radius, cy - dy * radius),
-        end = Offset(cx + dx * radius, cy + dy * radius),
-    )
-    drawRoundRect(
-        brush = brush,
-        topLeft = Offset(capsuleLeft + strokeW / 2f, capsuleTop + strokeW / 2f),
-        size = Size(capsuleW - strokeW, capsuleH - strokeW),
-        cornerRadius = CornerRadius((capsuleH - strokeW) / 2f, (capsuleH - strokeW) / 2f),
-        alpha = alpha,
-        style = Stroke(width = strokeW),
+    val direction = Offset(cos(rad) * radius, sin(rad) * radius)
+    return Brush.linearGradient(
+        colorStops = pillBorderColorStops, start = center - direction, end = center + direction,
     )
 }

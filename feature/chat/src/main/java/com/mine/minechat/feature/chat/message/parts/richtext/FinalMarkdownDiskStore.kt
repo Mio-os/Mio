@@ -24,7 +24,7 @@ internal data class FinalMarkdownKey(val session: String, val digest: String) {
         private fun sha256(prefix: String, content: String): String {
             val digest = MessageDigest.getInstance("SHA-256")
             digest.update(prefix.toByteArray(Charsets.UTF_8))
-            return digest.digest(content.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+            return digest.digest(content.toByteArray(Charsets.UTF_8)).toHexString()
         }
     }
 }
@@ -79,19 +79,21 @@ internal class FinalMarkdownDiskStore(
             var occupied = indexReserve + files.sumOf { charge(it.length()) }
             var count = files.size
             peakCharged = maxOf(peakCharged, occupied)
-            val victims = files.filter { it.name.endsWith(".mdpack") }.sortedWith(
-                compareBy<File> { preferredSession?.let { session -> it.name.startsWith("$session-") } == true }
-                    .thenBy(File::lastModified),
-            )
-            for (file in victims) {
-                if (occupied + newCharge <= budget && count < MaxFiles) break
-                val size = charge(file.length())
-                if (file.delete()) {
-                    occupied -= size
-                    count--
+            if (occupied + newCharge > budget || count >= MaxFiles) {
+                val victims = files.filter { it.name.endsWith(".mdpack") }.sortedWith(
+                    compareBy<File> { preferredSession?.let { session -> it.name.startsWith("$session-") } == true }
+                        .thenBy(File::lastModified),
+                )
+                for (file in victims) {
+                    val size = charge(file.length())
+                    if (file.delete()) {
+                        occupied -= size
+                        count--
+                        if (occupied + newCharge <= budget && count < MaxFiles) break
+                    }
                 }
+                if (occupied + newCharge > budget || count >= MaxFiles) return false
             }
-            if (occupied + newCharge > budget || count >= MaxFiles) return false
             staging.writeBytes(bytes)
             peakCharged = maxOf(peakCharged, occupied + newCharge)
             try {
@@ -109,10 +111,17 @@ internal class FinalMarkdownDiskStore(
 
     @Synchronized
     fun usage(session: String): MarkdownDiskUsage {
-        val files = dir.listFiles()?.filter(File::isFile).orEmpty()
-        val total = files.sumOf(File::length)
-        val charged = if (dir.isDirectory) indexReserve + files.sumOf { charge(it.length()) } else 0
-        val sessionBytes = files.filter { it.name.startsWith("$session-") }.sumOf(File::length)
+        var total = 0L
+        var charged = if (dir.isDirectory) indexReserve else 0L
+        var sessionBytes = 0L
+        val prefix = "$session-"
+        for (file in dir.listFiles().orEmpty()) {
+            if (!file.isFile) continue
+            val length = file.length()
+            total += length
+            charged += charge(length)
+            if (file.name.startsWith(prefix)) sessionBytes += length
+        }
         return MarkdownDiskUsage(total, sessionBytes, charged, maxOf(peakCharged, charged))
     }
 }

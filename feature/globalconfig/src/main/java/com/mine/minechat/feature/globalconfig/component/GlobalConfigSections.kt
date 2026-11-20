@@ -42,7 +42,7 @@ internal fun GlobalModelTab(state: GlobalConfigUiState, actions: GlobalConfigAct
                 headlineContent = {
                     ModelMenuHeadline(
                         titleRes = R.string.global_config_chat_model,
-                        models = state.chatModels,
+                        models = remember(state.models) { state.chatModels },
                         currentModelId = config.chatModelId,
                         expanded = showChatModel,
                         onSelect = { actions.writeChatModel(it); showChatModel = false },
@@ -139,15 +139,15 @@ private fun GlobalCompressSection(config: SessionConfig, actions: GlobalConfigAc
 internal fun GlobalBindingTab(state: GlobalConfigUiState, actions: GlobalConfigActions) {
     val config = state.config
     val advanced = rememberConfigurationBindingPicker(ConfigurationBinding.AdvancedImage, config.advancedImageProfileId,
-        state.advancedProfiles.map { OptionPickerItem(it.id, it.name) }, actions.writeAdvancedImage)
+        remember(state.advancedProfiles) { state.advancedProfiles.map { OptionPickerItem(it.id, it.name) } }, actions.writeAdvancedImage)
     val video = rememberConfigurationBindingPicker(ConfigurationBinding.Video, config.videoProfileId,
-        state.videoProfiles.map { OptionPickerItem(it.id, it.name) }, actions.writeVideo)
+        remember(state.videoProfiles) { state.videoProfiles.map { OptionPickerItem(it.id, it.name) } }, actions.writeVideo)
     val image = rememberConfigurationModelBinding(ConfigurationBinding.ImageModel, config.imageModelId,
-        state.imageModels, actions.writeImageModel)
+        remember(state.models) { state.imageModels }, actions.writeImageModel)
     val compress = rememberConfigurationModelBinding(ConfigurationBinding.CompressModel, config.compressModelId,
-        state.chatModels, actions.writeCompressModel)
+        remember(state.models) { state.chatModels }, actions.writeCompressModel)
     val flow = rememberConfigurationBindingPicker(ConfigurationBinding.Flow, config.flowId,
-        state.flows.map { OptionPickerItem(it.id, it.name.ifBlank { it.id }) }, actions.writeFlow)
+        remember(state.flows) { state.flows.map { OptionPickerItem(it.id, it.name.ifBlank { it.id }) } }, actions.writeFlow)
 
     BindingSectionCard(BindingSection.Prompt) {
         configurationBindingItem(ConfigurationBinding.Preset, state.presetName,

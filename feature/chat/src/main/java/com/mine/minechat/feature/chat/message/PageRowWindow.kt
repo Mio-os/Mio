@@ -95,8 +95,10 @@ internal fun rememberPageRowWindow(
                 val height = layout.viewportEndOffset - layout.viewportStartOffset
                 pageRowsStayedInPlace(before, layout.laidRows(), keys, (motion.consumed - consumed).roundToInt(), height)
             }
-            val first = before.firstOrNull()?.key?.toString()?.substringBefore("#read-")?.takeLast(6)
-            ChatScrollProbe.ev("page rows anchored", "added=${next.count() - current.count()} first=$first")
+            ChatScrollProbe.ev("page rows anchored") {
+                val first = before.firstOrNull()?.key?.toString()?.substringBefore("#read-")?.takeLast(6)
+                "added=${next.count() - current.count()} first=$first"
+            }
             current = next
         }
         awaitingLayout = false

@@ -39,6 +39,8 @@
 - Room：`message_part.type = "a2ui"`，content = raw（自由字面量，无 schema 变更）；护栏 = MessagePartTypeContractTest（7 常量）+ MessagePartTypeCoverageTest（a2ui 样本往返）。
 - 内核 wire：`{"type":"a2ui","raw":…}`（KernelWireParts.kt，KernelWire 拆件守 300 硬门）；KernelWireTest 八型往返。
 
+卡片文本框先检查外部规则，再校验非空草稿。进入正则校验时按当前表达式缓存编译结果，规则变化即使用新的表达式。
+
 ## 4. M2（2026-11-12 落地）：action 回传 + 跨块编排
 
 - **action 回传链路**：按钮点击 → `A2uiActionInterceptor`（processor 工厂第二参，官方拦截点）在点击现场投 `A2uiActionBus`（进程级单例，提问卡 QuestionBus 同款拓扑——避免回调穿五层渲染树）→ ChatScreen `A2uiActionMount` 消费 → `ChatViewModel.onA2uiAction` → `ChatProgrammaticTurns.submit(EXTERNAL)`——**生成中内核排队，本轮收口后消费**。action → 用户消息文本 `[a2ui-action] {"name":"…","context":{…}}`（可见可追溯；GenUiInstructions 教模型认识该格式）。

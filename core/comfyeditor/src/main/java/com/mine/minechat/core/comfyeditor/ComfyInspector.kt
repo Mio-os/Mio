@@ -6,13 +6,16 @@ import androidx.compose.runtime.*
 import com.mine.minechat.core.comfy.*
 import kotlinx.serialization.json.*
 
+private val ParameterKeyPattern = Regex("[a-zA-Z_][a-zA-Z0-9_]*")
+
 @Composable
 internal fun ComfyInspector(doc: ComfyWorkflow, id: String, definition: JsonObject?, change: (ComfyWorkflow) -> Unit) {
     val fields = doc.inputs(id)
     val inputs = definition?.get("input") as? JsonObject
     for ((name,value) in fields) if (value is JsonPrimitive) key(id,name) {
         var raw by remember(value) { mutableStateOf(value.content) }
-        val metadata = listOf("required","optional").firstNotNullOfOrNull { (inputs?.get(it) as? JsonObject)?.get(name) }
+        val metadata = (inputs?.get("required") as? JsonObject)?.get(name)
+            ?: (inputs?.get("optional") as? JsonObject)?.get(name)
         val parts = metadata as? JsonArray
         val choices = ((parts?.firstOrNull() as? JsonArray) ?: ((parts?.getOrNull(1) as? JsonObject)?.get("options") as? JsonArray))
             .orEmpty().filterIsInstance<JsonPrimitive>().map { it.content }
@@ -58,7 +61,7 @@ internal fun ComfyInspector(doc: ComfyWorkflow, id: String, definition: JsonObje
                     if (exposed != null) TextButton(onClick={change(doc.copy(parameters=without()));editing=false}) { Text("取消暴露") }
                 }
             },confirmButton={
-                TextButton(enabled=keyName.matches(Regex("[a-zA-Z_][a-zA-Z0-9_]*")) && (same == null || same.type == kind),onClick={
+                TextButton(enabled=keyName.matches(ParameterKeyPattern) && (same == null || same.type == kind),onClick={
                     val p = ComfyParameter(keyName,kind,same?.targets.orEmpty()+target,required,
                         if (required || kind=="image") null else value,desc,choices)
                     change(doc.copy(parameters=without().filterNot { it.key==keyName }+p));editing=false

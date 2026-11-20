@@ -128,17 +128,17 @@ private fun LocalToolsScreenPreview() {
     MineChatTheme {
         LocalToolsScreenContent(
             toolSets = listOf(
-                ToolSet(id = MOEGIRL_TOOL_ID, tools = listOf(mockTool("moegirl_search", "搜索ACG、二次元、动漫、游戏相关条目"))),
-                ToolSet(id = GOOGLE_TOOL_ID, tools = listOf(mockTool("google_search", "谷歌网页搜索：标题、链接与摘要"))),
-                ToolSet(id = HANIME_TOOL_ID, tools = listOf(mockTool("hanime_search", "Hanime平台里番动漫搜索，返回列表"))),
-                ToolSet(id = WEBGRAB_TOOL_ID, tools = listOf(mockTool("url_content", "抓取网页内容并清洗成 Markdown/HTML/纯文本"))),
-                ToolSet(id = KNOWLEDGE_TOOL_ID, tools = listOf(mockTool("search_knowledge", "检索知识库中的文档资料"))),
-                ToolSet(id = WORKENV_TOOL_ID, tools = listOf(mockTool("workenv_list_files", "列出工作环境目录下的文件与子目录"))),
-                ToolSet(id = IMAGE_TOOL_ID, tools = listOf(mockTool("generate_image", "生成一张图片并直接展示给用户"))),
-                ToolSet(id = MEMORY_TOOL_ID, tools = listOf(mockTool("memory_read", "读取记忆：现场状态卡 + 全局记忆清单"))),
-                ToolSet(id = AGENT_TOOL_ID, tools = listOf(mockTool("agent_run", "把任务派给子代理独立完成并交回报告"))),
-                ToolSet(id = TODO_TOOL_ID, tools = listOf(mockTool("todo_write", "维护当前会话的任务清单（多步任务进度）"))),
-                ToolSet(id = SCHEDULE_TOOL_ID, tools = listOf(mockTool("schedule_create", "创建定时唤醒：到点自动发起一轮对话"))),
+                ToolSet(id = MOEGIRL_TOOL_ID, tools = listOf(previewLocalTool("moegirl_search", "搜索ACG、二次元、动漫、游戏相关条目"))),
+                ToolSet(id = GOOGLE_TOOL_ID, tools = listOf(previewLocalTool("google_search", "谷歌网页搜索：标题、链接与摘要"))),
+                ToolSet(id = HANIME_TOOL_ID, tools = listOf(previewLocalTool("hanime_search", "Hanime平台里番动漫搜索，返回列表"))),
+                ToolSet(id = WEBGRAB_TOOL_ID, tools = listOf(previewLocalTool("url_content", "抓取网页内容并清洗成 Markdown/HTML/纯文本"))),
+                ToolSet(id = KNOWLEDGE_TOOL_ID, tools = listOf(previewLocalTool("search_knowledge", "检索知识库中的文档资料"))),
+                ToolSet(id = WORKENV_TOOL_ID, tools = listOf(previewLocalTool("workenv_list_files", "列出工作环境目录下的文件与子目录"))),
+                ToolSet(id = IMAGE_TOOL_ID, tools = listOf(previewLocalTool("generate_image", "生成一张图片并直接展示给用户"))),
+                ToolSet(id = MEMORY_TOOL_ID, tools = listOf(previewLocalTool("memory_read", "读取记忆：现场状态卡 + 全局记忆清单"))),
+                ToolSet(id = AGENT_TOOL_ID, tools = listOf(previewLocalTool("agent_run", "把任务派给子代理独立完成并交回报告"))),
+                ToolSet(id = TODO_TOOL_ID, tools = listOf(previewLocalTool("todo_write", "维护当前会话的任务清单（多步任务进度）"))),
+                ToolSet(id = SCHEDULE_TOOL_ID, tools = listOf(previewLocalTool("schedule_create", "创建定时唤醒：到点自动发起一轮对话"))),
             ),
             onBack = {},
             onToolSetClick = {},
@@ -146,7 +146,7 @@ private fun LocalToolsScreenPreview() {
     }
 }
 
-private fun mockTool(name: String, description: String): Tool = object : Tool {
+internal fun previewLocalTool(name: String, description: String): Tool = object : Tool {
     override val definition = ToolDefinition(
         name = name,
         description = description,

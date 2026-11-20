@@ -102,7 +102,9 @@ internal class ChatGenerationHost(
         _live = _live,
         scheduleFlush = { block -> scope.launch { delay(STREAM_COALESCE_MS); block() } }, // 流式增量落屏合并（#10）：一窗口至多写一次 _live（见 StreamFrameCoalescer）
     )
-    internal val regenerator = ChatRegenerator(scope, _uiState, selection, greetings, writer, commands)
+    internal val regenerator = ChatRegenerator(
+        scope, _uiState, selection, greetings, writer, ::isSessionBusy, commands::regenerate, ::postErrorInternal,
+    )
     internal fun isSessionBusy(sessionId: String?): Boolean =
         writer.isGenerating(sessionId) || (sessionId != null && commands.busy(sessionId))
 

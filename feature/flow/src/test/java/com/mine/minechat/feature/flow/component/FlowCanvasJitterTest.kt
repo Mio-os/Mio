@@ -3,13 +3,38 @@ package com.mine.minechat.feature.flow.component
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import com.mine.minechat.core.model.FlowEdge
+import com.mine.minechat.core.model.FlowGraph
 import com.mine.minechat.core.model.FlowNode
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.math.abs
 
 class FlowCanvasJitterTest {
+    @Test
+    fun overlappingPortsKeepFirstEligibleTieAndDistantPointersSkipEdgeValidation() {
+        val existing = listOf(FlowEdge("source", "blocked"))
+        var edgeReads = 0
+        val edges = object : AbstractList<FlowEdge>() {
+            override val size = existing.size
+            override fun get(index: Int): FlowEdge {
+                edgeReads++
+                return existing[index]
+            }
+        }
+        val graph = FlowGraph(edges = edges)
+        val card = Rect(0f, 0f, 40f, 40f)
+        fun input(id: String, x: Float) = FlowPort(id, id, Offset(x, 0f), card, output = false)
+        val ports = listOf(input("blocked", 12f), input("first", 6f), input("second", 18f))
+        val connection = FlowCanvasConnection()
+        connection.drag("source", Offset(500f, 500f), ports, graph, 1f)
+        assertNull(connection.draft?.target)
+        assertEquals(0, edgeReads)
+        connection.drag("source", Offset(12f, 0f), ports, graph, 1f)
+        assertEquals("first", connection.draft?.target?.nodeId)
+    }
+
     private val upper = FlowNode("upper", "Upper", x = 100f, y = 80f)
     private val lower = FlowNode("lower", "Lower", x = 100f, y = 320f)
     private val forward = FlowEdge(upper.id, lower.id, "Forward")

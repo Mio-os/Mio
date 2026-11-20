@@ -2,6 +2,7 @@ package com.mine.minechat.core.domain
 
 import com.mine.minechat.core.domain.repository.SelectionStore
 import com.mine.minechat.core.domain.repository.SessionRepository
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -53,12 +54,13 @@ class ChatSelection(
     private var primedAssistantId: String? = null
 
     // 按助手寄存「上次停留的会话」（内存态不落盘）：写点 = setSession，读点 = selectAssistant
-    private val lastSessionByAssistant = mutableMapOf<String, String>()
+    private val lastSessionByAssistant = ConcurrentHashMap<String, String>()
 
     // 落盘写者：选中态（内存真值）留本类、「落盘」归它，语义边界见 [SelectionWriter]
     private val writer = SelectionWriter(scope, store, sessionRepo) { assistantId, candidate ->
-        lastSessionByAssistant.remove(assistantId)
-        if (_selectedSessionId.value == candidate) _selectedSessionId.value = null
+        if (lastSessionByAssistant.remove(assistantId, candidate) && _currentAssistantId.value == assistantId) {
+            _selectedSessionId.compareAndSet(candidate, null)
+        }
     }
 
     init {
@@ -77,8 +79,6 @@ class ChatSelection(
 
     fun selectModel(id: String) {
         _currentModelId.value = id
-        // 同值去重：重复选中同一模型不入队
-        if (writer.persistedModelId == id) return
         writer.enqueue(SelectionWriter.Persist.Model(id))
     }
 
@@ -111,8 +111,6 @@ class ChatSelection(
         selectionTouched = true
         lastSessionByAssistant[assistantId] = sessionId
         _selectedSessionId.value = sessionId
-        // 同值去重（同 [setSession]）：助手与会话都没变才跳过；助手变了必须写——助手键也在这笔里
-        if (from == assistantId && writer.persistedSessionId == sessionId) return
         writer.enqueue(SelectionWriter.Persist.AssistantAndSession(assistantId, sessionId))
     }
 
@@ -126,10 +124,7 @@ class ChatSelection(
         val assistant = _currentAssistantId.value
         if (assistant.isNotBlank()) lastSessionByAssistant[assistant] = id.orEmpty()
         if (!persist) return
-        val value = id.orEmpty()
-        // 同值去重：选中没变就不入队
-        if (writer.persistedSessionId == value) return
-        writer.enqueue(SelectionWriter.Persist.Session(value))
+        writer.enqueue(SelectionWriter.Persist.Session(id.orEmpty()))
     }
 
     // 启动灌入（仅 BootstrapService 调用）：把盘上权威值或首启兜底值灌进内存助手指针；用户显式意图不覆盖

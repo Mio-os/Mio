@@ -42,7 +42,8 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 // 长按菜单圆角（仅本文件使用）
-private val DrawerMenuCorner = 16.dp
+private val DrawerMenuShape = RoundedCornerShape(16.dp)
+private val DrawerRowShape = RoundedCornerShape(ChatDimens.drawerSessionHighlightCorner)
 // 会话行高亮气泡：纵向内边距 6 / 高亮背景抬升 8dp
 private val DrawerRowVerticalPadding = 6.dp
 private val DrawerHighlightElevation = 8.dp
@@ -70,7 +71,6 @@ internal fun DrawerSessionRow(
     modifier: Modifier = Modifier,
 ) {
     val highlighted = if (multiSelectMode) inSelection else session.id == selectedSessionId
-    val shape = RoundedCornerShape(ChatDimens.drawerSessionHighlightCorner)
 
     // 幽灵菜单守卫：Lazy item 被回收时 popup 随槽位销毁且不回调 onDismissRequest，行 dispose 时补一次关闭
     val menuOpenNow by rememberUpdatedState(menuOpen)
@@ -82,7 +82,7 @@ internal fun DrawerSessionRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = Dimens.spacingS)  // 气泡左右外边距 8dp（行间距由外层 spacedBy 统一）
-                .clip(shape)
+                .clip(DrawerRowShape)
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick)
                 .background(
                     if (highlighted) MaterialTheme.colorScheme.surfaceColorAtElevation(DrawerHighlightElevation) else Color.Transparent
@@ -190,7 +190,7 @@ private fun SessionMenu(
         onDismissRequest = onDismiss,
         modifier = Modifier.width(ChatDimens.drawerMenuWidth),
         offset = DpOffset(offsetX, 0.dp),
-        shape = RoundedCornerShape(DrawerMenuCorner),
+        shape = DrawerMenuShape,
         // 无焦点（不动焦点链/不收键盘）；外点与返回键归宿主 AppPopover
         properties = PopupProperties(focusable = false, dismissOnClickOutside = false, dismissOnBackPress = false),
     ) {

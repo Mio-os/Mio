@@ -42,6 +42,7 @@ private val INLINE_MATH_REGEXES = listOf(
 )
 // 公式占位符： + (B|I) + idx + 
 private val MATH_PLACEHOLDER_REGEX = Regex("([BI])(\\d+)")
+private val BLOCK_PLACEHOLDER_REGEX = Regex("^\\s*B(\\d+)\\s*$")
 
 // 日志埋点全局 TAG（adb logcat -s MineChatMarkdown 过滤）
 private const val TAG = "MineChatMarkdown"
@@ -107,24 +108,23 @@ internal fun holdTrailingHalfTag(content: String): String {
 // 已知取舍：缩进代码块（4 空格）不设防——CommonMark 缩进代码判定需段落延续跟踪，预抽取层做不全，
 // 风险低（模型代码输出走围栏），登记于 MarkdownMathTest。
 internal fun extractMath(content: String, formulas: MutableList<String>): String {
+    if ('$' !in content && '\\' !in content) return content
     val protected = CODE_REGEX.findAll(content).map { it.range }.toList()
-    fun intersects(a: IntRange, b: IntRange) = a.first <= b.last && b.first <= a.last
-    val hits = buildList {
-        BLOCK_MATH_REGEXES.forEach { regex ->
-            regex.findAll(content).forEach { m ->
-                if (protected.none { intersects(m.range, it) } && !delimitersEscaped(content, m)) {
-                    add(Triple(m.range, m.groupValues[1], true))
-                }
+    val hits = buildList<Triple<IntRange, String, Boolean>> {
+        fun collectMatches(regex: Regex, block: Boolean) {
+            // Each pattern scans the original string from left to right, as do the code ranges.
+            var codeIndex = 0
+            for (match in regex.findAll(content)) {
+                val range = match.range
+                while (codeIndex < protected.size && protected[codeIndex].last < range.first) codeIndex++
+                if (codeIndex < protected.size && protected[codeIndex].first <= range.last) continue
+                if (!delimitersEscaped(content, match)) add(Triple(range, match.groupValues[1], block))
             }
         }
-        INLINE_MATH_REGEXES.forEach { regex ->
-            regex.findAll(content).forEach { m ->
-                if (protected.none { intersects(m.range, it) } && !delimitersEscaped(content, m)) {
-                    add(Triple(m.range, m.groupValues[1], false))
-                }
-            }
-        }
+        BLOCK_MATH_REGEXES.forEach { collectMatches(it, block = true) }
+        INLINE_MATH_REGEXES.forEach { collectMatches(it, block = false) }
     }.sortedBy { it.first.first }
+    if (hits.isEmpty()) return content
     hits.forEach { formulas.add(it.second.trim()) }
     val sb = StringBuilder(content)
     for (i in hits.indices.reversed()) {
@@ -153,7 +153,7 @@ private fun escapedDollar(content: String, dollarIndex: Int): Boolean {
 
 // 若整段文本是单一「块公式占位符」，返回其 latex；否则 null（交给行内渲染）。
 internal fun blockMathLatex(text: String, formulas: List<String>): String? {
-    val m = Regex("^\\s*B(\\d+)\\s*$").find(text) ?: return null
+    val m = BLOCK_PLACEHOLDER_REGEX.find(text) ?: return null
     return formulas.getOrNull(m.groupValues[1].toInt())
 }
 

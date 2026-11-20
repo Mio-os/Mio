@@ -35,6 +35,9 @@ internal val FlowStartW = 120.dp
 internal val FlowStartH = 44.dp
 internal val FlowEndW = 120.dp
 internal val FlowEndH = 44.dp
+private val FlowNodeShape = RoundedCornerShape(12.dp)
+private val FlowTerminalShape = RoundedCornerShape(10.dp)
+private val FlowEdgeShape = RoundedCornerShape(8.dp)
 
 // 「用户输入」卡位置：存 payload，未定过用兜底坐标。
 internal fun flowStartPos(graph: FlowGraph): Pair<Float, Float> {
@@ -60,12 +63,12 @@ internal fun FlowNodeCard(
     Box(modifier = modifier.size(FlowNodeW, FlowNodeH)) {
         // 填充归 surface 收口（surfaceBright 纯色槽）；节点描边是结构线，保持 M3 border
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = FlowNodeShape,
             color = Color.Transparent,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             modifier = Modifier
                 .fillMaxSize()
-                .surface(solidStyle(SchemeColorSlot.SurfaceBright), RoundedCornerShape(12.dp)),
+                .surface(solidStyle(SchemeColorSlot.SurfaceBright), FlowNodeShape),
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -94,11 +97,11 @@ internal fun FlowStartCard(label: String, modifier: Modifier = Modifier) {
     Box(modifier = modifier.size(FlowStartW, FlowStartH)) {
         // 填充归 surface 收口（primaryContainer 纯色槽）
         Surface(
-            shape = RoundedCornerShape(10.dp),
+            shape = FlowTerminalShape,
             color = Color.Transparent,
             modifier = Modifier
                 .fillMaxSize()
-                .surface(solidStyle(SchemeColorSlot.PrimaryContainer), RoundedCornerShape(10.dp)),
+                .surface(solidStyle(SchemeColorSlot.PrimaryContainer), FlowTerminalShape),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text(
@@ -119,11 +122,11 @@ internal fun FlowEndCard(label: String, modifier: Modifier = Modifier) {
     Box(modifier = modifier.size(FlowEndW, FlowEndH)) {
         // 填充归 surface 收口（tertiaryContainer 纯色槽）
         Surface(
-            shape = RoundedCornerShape(10.dp),
+            shape = FlowTerminalShape,
             color = Color.Transparent,
             modifier = Modifier
                 .fillMaxSize()
-                .surface(solidStyle(SchemeColorSlot.TertiaryContainer), RoundedCornerShape(10.dp)),
+                .surface(solidStyle(SchemeColorSlot.TertiaryContainer), FlowTerminalShape),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Text(
@@ -143,7 +146,7 @@ internal fun FlowEndCard(label: String, modifier: Modifier = Modifier) {
 internal fun FlowEdgeChip(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     // 可点击 M3 宿主走 containerColor 适配器（外层 surface 会跟随 48dp 最小触达包装变 48）
     Surface(
-        shape = RoundedCornerShape(8.dp),
+        shape = FlowEdgeShape,
         color = solidColor(SchemeColorSlot.SecondaryContainer),
         onClick = onClick,
         modifier = modifier,

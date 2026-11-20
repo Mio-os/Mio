@@ -13,6 +13,7 @@ import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.core.model.WorldBook
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,21 +34,22 @@ class AssistantTavernBindingViewModel(
 
     private val _assistant = MutableStateFlow<Assistant?>(null)
     val assistant: StateFlow<Assistant?> = _assistant.asStateFlow()
+    private val assistantId = _assistant.map { it?.id }.distinctUntilChanged()
 
     // 全局预设候选（仅头，名称展示够用）。
     val presets: StateFlow<List<TavernPreset>> = presetRepo.presets
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     // 全局世界书候选（owner=null 共享库，仅头）。
-    val worldBooks: StateFlow<List<WorldBook>> = _assistant.map { it?.id.orEmpty() }
+    val worldBooks: StateFlow<List<WorldBook>> = assistantId
         .flatMapLatest { id ->
-            combine(worldBookRepo.globalWorldBooks, worldBookRepo.observePrivateForAssistant(id)) { global, owned -> global + owned }
+            combine(worldBookRepo.globalWorldBooks, worldBookRepo.observePrivateForAssistant(id.orEmpty())) { global, owned -> global + owned }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     // 全局正则候选（owner=null 且无 preset 的共享库）。
-    val regexScripts: StateFlow<List<RegexGroup>> = combine(regexRepo.groupsWithCount, _assistant) { groups, assistant ->
-        groups.filter { it.ownerAssistantId == null || it.ownerAssistantId == assistant?.id }
+    val regexScripts: StateFlow<List<RegexGroup>> = combine(regexRepo.groupsWithCount, assistantId) { groups, id ->
+        groups.filter { it.ownerAssistantId == null || it.ownerAssistantId == id }
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

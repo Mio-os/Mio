@@ -2,8 +2,8 @@ package com.mine.minechat.feature.chat.message.parts.richtext
 
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
-import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
+import org.jsoup.select.Selector
 
 // 显示端 HTML 清洗：对齐 ST/DOMPurify 的「剥壳留文本」语义——不在白名单里的标签剥壳、
 // script 连内容剔除、style 的 CSS 不当正文；head 内容前移进 body，未知标签剥壳留文本。
@@ -36,16 +36,14 @@ internal object HtmlDisplaySanitizer {
     private val CLOSED_STYLE = Regex("<style\\b[^>]*>[\\s\\S]*?</style\\s*>", RegexOption.IGNORE_CASE)
     private val CLOSED_SCRIPT = Regex("<script\\b[^>]*>[\\s\\S]*?</script\\s*>", RegexOption.IGNORE_CASE)
     private val ANY_TAG = Regex("<[^>]*>")
+    private val WHITESPACE = Regex("[\\s\\uFEFF]+")
 
     // 本端渲染不认、必须剥壳留文本的标签（figure/figcaption 归分派，不在此列）。
-    private val UNWRAP_TAGS = setOf(
-        "html", "head", "title", "meta", "link", "base", "noscript",
-        "iframe", "frame", "frameset", "template", "object", "embed", "applet",
-        "svg", "math", "canvas", "video", "audio", "source", "track", "param",
-        "select", "option", "optgroup", "textarea", "form", "input", "button",
-        "label", "fieldset", "legend", "dialog", "menu", "dir", "marquee", "blink",
-        "nobr", "wbr", "area", "map", "datalist", "meter", "progress", "output",
-        "slot", "portal", "picture", "legend",
+    private val UNWRAP_TAGS = Selector.evaluatorOf(
+        "html,head,title,meta,link,base,noscript,iframe,frame,frameset,template,object,embed,applet," +
+            "svg,math,canvas,video,audio,source,track,param,select,option,optgroup,textarea,form,input,button," +
+            "label,fieldset,legend,dialog,menu,dir,marquee,blink,nobr,wbr,area,map,datalist,meter,progress," +
+            "output,slot,portal,picture",
     ) // figure/figcaption 归分派（HtmlContainerTags），不在此列
 
     fun sanitize(
@@ -69,7 +67,7 @@ internal object HtmlDisplaySanitizer {
         while (pass++ < MAX_PASSES) {
             var changed = false
 
-            body.select("style").forEach { el ->
+            body.getElementsByTag("style").forEach { el ->
                 if (styleUnclosed) {
                     // 未闭合 = 它吞掉的是正文而不是真 CSS ⇒ 显式转文本保留
                     val kept = el.data().ifEmpty { el.wholeText() }
@@ -81,7 +79,7 @@ internal object HtmlDisplaySanitizer {
                 el.remove()
                 changed = true
             }
-            body.select("script").forEach { el ->
+            body.getElementsByTag("script").forEach { el ->
                 if (scriptUnclosed) {
                     val kept = el.data().ifEmpty { el.wholeText() }
                     el.before(TextNode(kept))
@@ -90,7 +88,7 @@ internal object HtmlDisplaySanitizer {
                 el.remove()
                 changed = true
             }
-            body.select(UNWRAP_TAGS.joinToString(",")).forEach { el ->
+            body.select(UNWRAP_TAGS).forEach { el ->
                 el.unwrap()
                 changed = true
             }
@@ -121,7 +119,7 @@ internal object HtmlDisplaySanitizer {
     // 只剔除已闭合的 style/script 区，未闭合区一律计入（本端会保留其文本）。
     fun expectedVisibleText(source: String): Int =
         ANY_TAG.replace(CLOSED_SCRIPT.replace(CLOSED_STYLE.replace(source, " "), " "), " ")
-            .replace(Regex("[\\s\\uFEFF]+"), "").length
+            .replace(WHITESPACE, "").length
 
     // 纯文本化（守恒兜底文档用）：剥标签、剔除已闭合的 style/script 区，并丢掉纯空壳行。
     fun plainText(source: String): String =

@@ -1,13 +1,17 @@
 package com.mine.minechat.feature.chat.message.parts.richtext
 
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import org.jsoup.Jsoup
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -25,6 +29,20 @@ class MarkdownTableLayoutTest {
     val compose = createComposeRule()
 
     private fun table(html: String) = Jsoup.parse(html).selectFirst("table")!!
+
+    @Test
+    fun scrollRangeTracksViewportResizeWithoutChangingCellContent() {
+        val width = mutableStateOf(240.dp)
+        val element = table("<table><tr><td>A</td><td>B</td><td>C</td></tr></table>")
+        compose.setContent { MineChatTheme { MarkdownTable(element, emptyList(), Modifier.width(width.value)) } }
+        val scroll = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange))
+        fun maxScroll() = scroll.fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange].maxValue()
+        assertEquals(0f, maxScroll(), 0f)
+        compose.runOnIdle { width.value = 72.dp }
+        assertTrue(maxScroll() > 0f)
+        compose.runOnIdle { width.value = 240.dp }
+        assertEquals(0f, maxScroll(), 0f)
+    }
 
     @Test
     fun `两阶段测量后表格完成布局且单元格有真实高度`() {

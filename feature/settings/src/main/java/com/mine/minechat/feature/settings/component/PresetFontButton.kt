@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
 import com.mine.minechat.core.designsystem.theme.style.solidStyle
 import com.mine.minechat.core.designsystem.theme.style.surface
@@ -42,7 +43,7 @@ import com.mine.minechat.core.designsystem.theme.textColors
 // 预设字体按钮尺寸
 private val PresetFontBoxWidth = 88.dp
 private val PresetFontBoxHeight = 52.dp
-private val PresetFontBoxRadius = 12.dp
+private val PresetFontBoxShape = RoundedCornerShape(12.dp)
 private val PresetFontCheckSize = 16.dp
 
 // 单个预设字体按钮：预览框 + 选中描边与打勾 + 字体组名
@@ -55,26 +56,26 @@ internal fun PresetFontButton(
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(PresetButtonShape)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = LocalIndication.current,
                 onClick = onClick,
             )
-            .padding(8.dp),
+            .padding(Dimens.spacingS),
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(width = PresetFontBoxWidth, height = PresetFontBoxHeight)
-                .clip(RoundedCornerShape(PresetFontBoxRadius))
-                .surface(solidStyle(SchemeColorSlot.SurfaceContainerHighest), RoundedCornerShape(PresetFontBoxRadius))
+                .clip(PresetFontBoxShape)
+                .surface(solidStyle(SchemeColorSlot.SurfaceContainerHighest), PresetFontBoxShape)
                 .border(
                     width = 2.dp,
                     color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                    shape = RoundedCornerShape(PresetFontBoxRadius),
+                    shape = PresetFontBoxShape,
                 ),
         ) {
             Text(
@@ -99,7 +100,7 @@ private fun PresetFontCheckBadge(modifier: Modifier = Modifier) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .padding(4.dp)
+            .padding(Dimens.spacingXs)
             .size(PresetFontCheckSize)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.primary),
@@ -121,8 +122,8 @@ internal fun PresetFontButtonGroup(
     onChangeFont: (String) -> Unit,
 ) {
     Column(
-        modifier = modifier.padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier.padding(Dimens.spacingM),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(

@@ -118,7 +118,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── src/main/
 │   │       ├── java/com/mine/minechat/feature/chat/
 │   │       │   ├── ChatUiState.kt · 聊天状态、实时回复身份、双向分页进度与启动恢复会话槽。
-│   │       │   ├── ChatUiStateProjection.kt · **#64 P6：UI 状态投影（宿主 uiState 的唯一派生实现）**：三个真相源各管一段——基底 `_uiState`（UI 事实）/ 表现在飞 `_live`（内容+气泡身份，生命周期 = UI 发送意图，早于内核 submit）/ 内核 `observe`+`liveFor`（generating + KernelLive 回合相位 + flowNode）；**P8 起相位派生：`awaitingFirstToken = 表现在飞在 && phase ∈ {null, ASSEMBLING, AWAITING_FIRST}`（提交前压缩窗也算等——门卫与投影的边界知情项写在此）、`awaitingRound = phase == AWAITING_ROUND`——从 TurnPhase 派生不双轨，两布尔旗已退役**；**retrying = KernelLive.retry 直投**（重试是内核事实，UI 不另记；内核离开 AWAITING_FIRST 即清）；**2026-11-13 增第四源 `observed: ObservedTurnLive?`（子代理页外派轮观察面）**：generating = 自家内核 RUNNING ∪ 观察面内核 RUNNING（同会话），kernelLive = 自家优先、观察面兜底，current = writer 在飞气泡优先、观察面合成气泡兜底——本页自建的轮走原路径，父代理派发的轮走观察面，两路同构进同一份投影；主聊天宿主不传（null ⇒ 行为与改动前逐字一致）
+│   │       │   ├── ChatUiStateProjection.kt · 按当前会话合并历史消息、在飞回复与内核轮状态。历史和回复均未变化时复用已投影的消息列表。
 │   │       │   ├── ChatViewModel.kt · 聊天页门面（薄壳）：按 nav entry 创建随页面销毁，只转发不起协程不持生成态——构造器 internal 收 ChatGenerationHost（进程级单例），转发 uiState/errorEvents/noticeEvents/sessionScrolls + notifier（只维护在屏态）+ 16 个入口（发送/重生成/滑版本/删/编辑/loadOlder/思考档/压缩/会话选建新/取消等）；生成态与编排全在宿主 ⇒ 换页不断生成、VM 重建读同一 StateFlow 气泡不丢；**onA2uiAction（M2）：A2UI 卡片按钮回传 → programmaticTurns.submit(EXTERNAL)（生成中内核排队；空会话静默返回）**
 │   │       │   ├── ChatWiring.kt · 聊天页面呈现生命周期与通知处理。
 │   │       │   ├── ChatGenerationHost.kt · 主聊天或子代理页面的状态合成、流式投影和通知适配。
@@ -135,8 +135,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── SessionDeletion.kt · 调用核心删除接口后更新聊天投影和选择。
 │   │       │   ├── SessionEviction.kt · 删除会话后的内存清场（internal 扩展）：登记墓碑 + 丢 cacheBySession/sessionDrafts/滚动位置；独立成文件守 ChatSessionManager 300 行硬门（2026-10-31）
 │   │       │   ├── ChatHeaderWatcher.kt · 顶部标题栏订阅（internal，宿主 init 挂 watch，只依赖 _uiState/selection/sessionRepo）：combine 当前会话行流（selectedSessionId flatMapLatest SessionRepository.observeById——重命名只改会话行不碰 selection 流，标题随行热更新）× currentModelId × currentAssistantId（**第三参仅当触发器**：新聊天态切助手靠它兜底重建虚拟开场白）→ 刷 sessionTitle（**只这一行**，副标题撤除，2026-11-01）；顺带把会话级 model_id 同步进选中态；标题由流携来不二次读库；同源附带动作（新聊天态开场白重建）经 onChange 回调挂入
-│   │       │   ├── ChatRegenerator.kt · 重生成消息协作类（internal）：按角色分派——assistant = 同组流式追加新版本 / user = 截断其下子树重发首条；虚拟开场白拦截；目标会话/助手在点击瞬间同步快照；**P7 收官：只交 `TurnRequest.Regenerate` 数据**（构建器做前置校验+分页回补前缀，null=目标失效不提交；「原位替换 vs 删下游重答」由执行体按目标行角色分派，resetAfter/reload/touch/AgentSessionContext/persist 回调全在执行体侧）；在飞态注册（replacedId 原位替换）仍是 UI 侧前置；**2026-11-13：门卫改宿主 `isSessionBusy` 单一判据（内核态 ∪ 表现在飞）**
-│   │       │   ├── ChatSendCoordinator.kt · 收集编辑器输入、打开乐观投影，调用人工发送命令。
+│   │       │   ├── ChatRegenerator.kt · 登记目标会话的重生成意图，阻止重复提交，提交失败或取消时释放登记。
+│   │       │   ├── ChatSendCoordinator.kt · 从当前会话草稿发起乐观消息，按请求及原会话处理接纳、排队与拒绝。
 
 │   │       │   ├── ChatCompressor.kt · 发送前自动压缩与按来源会话 ID 执行的手动压缩，共用 ContextBudget 并反馈结果。
 │   │       │   ├── ChatGreetingSeeder.kt · 开场白播种协作类（internal，懒播种两段式的 feature 侧：竞态编排 + UI 投影 + 预热）：新聊态虚拟开场白气泡（vg 稳定 id、可滑切/改/删不落库）+ 代际令牌防串台 + 等皮/预热时序（治A 双跳/治C 稳定 id/第四装载点/夜十四宏指纹等待链）；域规则半段（候选裁决/逐条独立宏解析 Default/守卫落库）= core:domain GreetingSeeder、预览态（版本文本+当前位）= GreetingPreview 值对象；铁律只在新会话创建瞬间写：切进已有会话清 pending + hasAnyMessage 空检 + 助手一致性校验三道闸
@@ -408,7 +408,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── FlowExecutionProjectionTest.kt · 流程归档和终局的聊天投影。
 │   │   │       ├── ChatAnimationCompositionTest.kt · 用 Compose 帧时钟检查聊天动画通道与重组，逐帧核对头像角度并采样比较轮廓和字形。
 │   │   │       ├── SessionConfigRouteTest.kt · 子会话配置路由序列化。
+│   │   │       ├── ChatSendLifecycleTest.kt · 发送被拒的原会话草稿恢复，以及重生成的重复提交、失败与取消回归。
 │   │   │       ├── ChatSteerControllerTest.kt · 待发接纳期间的重复点击、草稿编辑和会话切换回归。
+│   │   │       ├── ChatUiStateProjectionTest.kt · 切换会话时的在飞回复、生成指示与新会话收养回归。
 │   │   │       ├── FinalPartsTest.kt          · 收尾归一单测（6 例）：全空·纯空白返回空列表（不再落「（空回复）」兜底）/ 正常正文原样保留 / 思考段未结束补结束时间 / 工具执行中态去除 / **markInterruptedTools 执行中行写标记且已完成行不动（B1，2026-11-14）** / **标记后接 finalParts 不再产出空结果工具行（B1）**
 │   │   │       ├── ToolSelectionTest.kt · 生成配置解析单测（#67 终版 7 例）：本地组勾选解析四态（快照优先 / scope 优先 / 回退助手 / 空快照显式全关）+ 模型解析三态
 │   │   │       ├── AdjacentSessionPagesTest.kt · 验证方向优先、每侧复用同一个请求和切会话取消。
@@ -849,6 +851,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       └── res/values/strings.xml · 系统日志（logcat_*）+ 崩溃兜底调试（crash_*）文案
 │   │   └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │   │       └── java/com/mine/minechat/feature/logcat/
+│   │           ├── LogcatRecorderTest.kt · 开启期间停止、跨批收尾和导出、重录及读取进程失败恢复
 │   │           └── LogFileTrimmerTest.kt · 尾部裁剪单测 11 例（@TempDir 真文件、不碰 android.content）：超限裁到 keepLines / 恰好达上限不重写（断 mtime 未变）/ 不足上限返回实际行数不动文件 / 无尾换行算一行 / 巨型单行裁成 1 行 / 跨多个 64KB 块裁剪 / 中文裁后无 U+FFFD（切点字符对齐实证）/ 空文件 0 / 不存在 -1 / keepLines≤0 返回 -1 原文件不动 / 连裁三次不残留 .trim 临时文件
 │   ├── preset/                      · 预设管理（全局入口：设置页「服务配置」；namespace com.mine.minechat.feature.preset）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（额外依赖 reorderable：条目拖拽排序）
@@ -1487,7 +1490,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── debug/              · 运行时调试闸（包 com.mine.minechat.core.domain.debug；纯 Kotlin、零 Android 依赖）
 │   │   │   │   └── HttpCaptureGate.kt · 「记录 HTTP 响应体」**同步快照**（@Volatile 布尔 + set）：app 启动订阅 preferenceSettings 写入，OkHttp 拦截器同步读（拦截器跑在同步栈上，读不了 suspend/Flow 设置；默认关 = 零采集）
 │   │   │   ├── ChatSelection.kt    · 「当前选中」三指针态：selectAssistant 存旧取新（寄存表不落盘）；三写点收敛私有 setSession；restoreXxx 仅 BootstrapService 纯内存回灌；构造期快照预填 ⇒ 首帧即目标会话；isStartupSession 识别显式选中前的启动恢复指针；selectSessionInAssistant = 深链唯一原子写入口；restoreAssistant 让位三态判据（2026-10-15 根治首启空助手卡死：空指针必灌/预填猜测可纠偏/用户确定意图不覆盖——selectionTouched 一刀切旧判据会把首启兜底也挡掉）；⚠ 去重基准与落盘队列住 SelectionWriter；单笔异常不终结循环不崩溃
-│   │   │   ├── SelectionWriter.kt  · 选中落盘写者（internal，2026-10-15 自 ChatSelection 拆出——原文件撞 300 行硬门按铁律拆）：Channel 单消费者串行 + 同步 enqueue ⇒ 入队序即落盘序；同值去重基准 = persisted* 最近写盘成功值（StateFlow/镜像不可用，理由在 KDoc）；切助手候选会话归属校验在消费者内做（与其它写同序），失效回调主类撤表+精确撤销
+│   │   │   ├── SelectionWriter.kt · 通过单消费者队列持久化模型、助手和会话选择。在消费顺序内按最近成功写入去重。
 │   │   │   ├── chat/               · 会话历史读取窗口（包 com.mine.minechat.core.domain.chat；锚 id 原语，压缩与分页共用）
 │   │   │   │   ├── ChainPager.kt  · 消息时间线页界策略（object 纯函数；切片原语见 ChainWindow）：PAGE_SIZE=50 与 PAGE_CHAR_BUDGET=100k 先到者；单条超预算 ⇒ 独占一页（永不劈消息）；tailAnchor（整链一页装得下 ⇒ null = 全量驻留）/olderAnchor/startOf/normalizedAnchor（⚠ 陈锚归一化后必须回存）；⚠ 不做驱逐（链尾驱逐会静默改展示深度/{{lastMessage}} 宏/钉底语义）；详见 design/功能/消息分页/方案.md
 │   │   │   │   └── ChainWindow.kt  · 选中链「锚 id 读窗口」唯一权威（object 纯函数）：foldStartIndex（最近摘要行下标；无摘要 = 0 = 全量；⚠ 取最新而非最早——压缩可嵌套）/window（越界 → 空表不夹取）/readFrom（含锚向后取；★ 锚不在链中返回空、绝不回落链头）/promptWindow（foldStartIndex 起的子表；无摘要 = 同实例零拷贝；ChatPromptAssembler 消费）；锚 id 而非 OFFSET——插删行会偏移错位；prompt 拼装与分页共用此界

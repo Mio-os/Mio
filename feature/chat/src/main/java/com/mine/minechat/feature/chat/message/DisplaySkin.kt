@@ -88,7 +88,7 @@ internal fun rememberDisplaySkinnedParts(
                 }
         }
         // 计算期间键若已变，本效应在 withContext 返回处被取消 → 下列写入不执行（旧结果不回写屏）
-        lastComputeAt.value = System.nanoTime()
+        lastComputeAt.longValue = System.nanoTime()
         shown = built.parts
         lastShown.parts = built.parts
         lastShown.raw = parts
@@ -106,6 +106,7 @@ internal fun rememberDisplaySkinnedParts(
 internal fun PreheatSkinnedBodyWindow(
     listState: LazyListState,
     messages: List<ChatMessage>,
+    rows: List<MessageReadRow>,
     skin: DisplaySkinHandle?,
     macroStamp: String,
     latex: Boolean,
@@ -114,13 +115,15 @@ internal fun PreheatSkinnedBodyWindow(
 ) {
     if (skin == null || skin.scripts.isEmpty()) return
     val latestMessages by rememberUpdatedState(messages)
+    val latestRows by rememberUpdatedState(rows)
     val liveId = messages.lastOrNull()?.takeIf { generating && newerCount == 0 && it.role == ChatRole.Assistant }?.id
     val finishing = LocalFinishingReplies.current
     LaunchedEffect(listState, skin, macroStamp, latex, messages.size, newerCount, liveId, finishing) {
         snapshotFlow {
-            val key = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == listState.firstVisibleItemIndex }?.key
-            val id = (key as? String)?.let(::messageIdForReadKey)
-            latestMessages.indexOfFirst { it.id == id }.coerceAtLeast(0) / 4
+            val firstIndex = listState.firstVisibleItemIndex
+            val key = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == firstIndex }?.key as? String
+                ?: return@snapshotFlow 0
+            readAnchorIndex(messageIdForReadKey(key), firstIndex, latestRows, latestMessages).coerceAtLeast(0) / 4
         }.collectLatest { band ->
             val window = latestMessages
             withContext(SkinDispatcher) {

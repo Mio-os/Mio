@@ -14,6 +14,10 @@ internal data class Socket(val node: String, val name: String, val type: String,
 internal data class Wire(val from: Socket, val to: Socket)
 internal data class GraphCard(val id: String, val type: String, val title: String, val summary: String,
     val inputs: List<Socket>, val outputs: List<Socket>, val width: Float, val height: Float, val textScale: Float) {
+    inline fun forEachPort(action: (Socket) -> Unit) {
+        inputs.forEach(action)
+        outputs.forEach(action)
+    }
     val headerHeight get() = HeaderHeight * textScale
     val rowHeight get() = PortRowHeight * textScale
     val footerHeight get() = FooterHeight * textScale
@@ -82,7 +86,13 @@ internal class ComfyGraphLayout(doc: ComfyWorkflow, definitions: JsonObject,
         val to = cards[it.dst]?.inputs?.find { port -> port.name == it.field } ?: return@mapNotNull null
         Wire(from,to)
     }
-    val wired = wires.flatMap { listOf(it.from,it.to) }.toSet()
+    val wired = buildSet {
+        for (wire in wires) {
+            add(wire.from)
+            add(wire.to)
+        }
+    }
+    private val hitOrder = cards.values.reversed()
 
     fun newCard(type: String, definitions: JsonObject): GraphCard {
         val doc = ComfyWorkflow().add(type, NodePoint(0f, 0f))
@@ -92,17 +102,18 @@ internal class ComfyGraphLayout(doc: ComfyWorkflow, definitions: JsonObject,
     fun hit(point: Offset, radius: Float, position: (String)->Offset): Socket? {
         var nearest: Socket? = null
         var distance = radius*radius
-        for (card in cards.values.reversed()) {
+        for (card in hitOrder) {
             val local = point-position(card.id)
-            if (!Rect(0f,0f,card.width,card.height).inflate(radius).contains(local)) continue
-            for (ports in listOf(card.inputs,card.outputs)) for (p in ports) {
+            if (!(local.x >= -radius && local.x < card.width + radius &&
+                    local.y >= -radius && local.y < card.height + radius)) continue
+            card.forEachPort { p ->
                 val d = (local-card.anchor(p)).getDistanceSquared()
                 if (d < distance) { nearest=p; distance=d }
             }
             if (nearest != null) return nearest
             if (Rect(0f,0f,card.width,card.height).contains(local)) {
                 // The visible field name is part of the target as well as its dot.
-                for (ports in listOf(card.inputs,card.outputs)) for (p in ports) {
+                card.forEachPort { p ->
                     val anchor = card.anchor(p)
                     val inward = (local.x - anchor.x) * if (p.output) -1f else 1f
                     val width = labelWidths.getValue(p.name) + 12f

@@ -47,7 +47,6 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.worldbook.R
 import com.mine.minechat.feature.worldbook.WorldBookEntryListItem
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.ReorderableLazyListState
@@ -87,7 +86,6 @@ internal fun WorldBookEntriesTab(
     // 拖拽结束（下降沿）→ 把最终顺序写回库；drop(1) 跳过进场初值
     LaunchedEffect(reorderableState) {
         snapshotFlow { reorderableState.isAnyItemDragging }
-            .distinctUntilChanged()
             .drop(1)
             .collect { dragging ->
                 if (!dragging) onDragFinished()

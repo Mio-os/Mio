@@ -14,7 +14,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import com.mine.minechat.core.designsystem.component.EntityCard
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.MemoryFile
-import kotlinx.coroutines.flow.distinctUntilChanged
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -44,7 +43,6 @@ internal fun MemoryReorderableList(
     }
     LaunchedEffect(reorderableState) {
         snapshotFlow { reorderableState.isAnyItemDragging }
-            .distinctUntilChanged()
             .collect { dragging -> if (!dragging) onDragFinished?.invoke() }
     }
     LazyColumn(

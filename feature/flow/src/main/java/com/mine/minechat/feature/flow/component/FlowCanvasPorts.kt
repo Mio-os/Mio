@@ -8,7 +8,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -80,13 +83,15 @@ private fun routeBetween(source: FlowPort, end: Offset, target: FlowPort?): Flow
 internal fun FlowPortAffordances(
     ports: List<FlowPort>,
     graph: FlowGraph,
-    draft: FlowConnectionDraft?,
+    connection: FlowCanvasConnection,
     onTap: (FlowPort) -> Unit,
 ) {
+    val from by remember(connection) { derivedStateOf { connection.draft?.from } }
+    val target by remember(connection) { derivedStateOf { connection.draft?.target?.nodeId } }
     for (port in ports) {
         key(port.nodeId, port.output) {
-            val available = !port.output && draft != null && graph.canConnectPorts(draft.from, port.nodeId)
-            val active = if (port.output) draft?.from == port.nodeId else draft?.target?.nodeId == port.nodeId
+            val available = !port.output && from?.let { graph.canConnectPorts(it, port.nodeId) } == true
+            val active = if (port.output) from == port.nodeId else target == port.nodeId
             val description = stringResource(
                 if (port.output) R.string.flow_output_port else R.string.flow_input_port,
                 port.label,

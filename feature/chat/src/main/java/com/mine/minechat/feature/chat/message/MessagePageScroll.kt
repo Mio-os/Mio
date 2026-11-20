@@ -127,7 +127,7 @@ internal fun rememberPageScroll(
                 val bodyEdge = body.nearest(earlier)
                 val sessionEdge = if (earlier) older && nearStart else newer && nearEnd
                 if ((bodyEdge != null || sessionEdge) && intent.takePage()) {
-                    ChatScrollProbe.ev("page", "body=${bodyEdge != null} earlier=$earlier")
+                    ChatScrollProbe.ev("page") { "body=${bodyEdge != null} earlier=$earlier" }
                     scope.launch {
                         yield()
                         if (bodyEdge != null) bodyEdge.load() else load(earlier)

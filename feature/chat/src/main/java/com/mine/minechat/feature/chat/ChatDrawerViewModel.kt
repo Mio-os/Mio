@@ -76,31 +76,28 @@ class ChatDrawerViewModel internal constructor(
     // 入参已按 pinned DESC, updated_at DESC 排好：置顶块开头插置顶头；非置顶按 LocalDate 变化插日期头。
     private fun groupSessions(sessions: List<ChatSession>): List<SessionListItem> {
         val items = ArrayList<SessionListItem>(sessions.size)
-        var prev: SessionListItem.Item? = null
+        val zone = ZoneId.systemDefault()
+        var previousDate: LocalDate? = null
         // 置顶头至多一个：用一次性标志位，与入参顺序无关（重复头会让 LazyColumn 重复 key 崩溃）。
         var pinnedHeaderEmitted = false
         for (session in sessions) {
-            val item = SessionListItem.Item(session)
             if (session.pinned) {
+                previousDate = null
                 if (!pinnedHeaderEmitted) {
                     items += SessionListItem.PinnedHeader
                     pinnedHeaderEmitted = true
                 }
             } else {
-                val date = session.updatedAt.toLocalDate()
-                val prevDate = prev?.session?.updatedAt?.toLocalDate()
-                if (prev == null || prev.session.pinned || prevDate != date) {
+                val date = Instant.ofEpochMilli(session.updatedAt).atZone(zone).toLocalDate()
+                if (date != previousDate) {
                     items += SessionListItem.DateHeader(date)
                 }
+                previousDate = date
             }
-            items += item
-            prev = item
+            items += SessionListItem.Item(session)
         }
         return items
     }
-
-    private fun Long.toLocalDate(): LocalDate =
-        Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).toLocalDate()
 
     private companion object {
         // 尾随去抖窗口（与消息列表侧 SavedScrollRegistry 同值：停手 400ms 即落一笔）。

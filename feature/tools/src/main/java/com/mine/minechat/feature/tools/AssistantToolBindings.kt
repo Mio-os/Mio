@@ -51,9 +51,9 @@ fun AssistantToolBindings(
     val advanced = advancedProfileBinding(config.advancedImageProfileId, onAdvancedSelect)
     val video = videoProfileBinding(config.videoProfileId, onVideoSelect)
     val compress = rememberConfigurationModelBinding(ConfigurationBinding.CompressModel, config.compressModelId,
-        models.chatSelectable(), onCompressModelSelect)
+        remember(models) { models.chatSelectable() }, onCompressModelSelect)
     val flow = rememberConfigurationBindingPicker(ConfigurationBinding.Flow, config.flowId,
-        flows.map { OptionPickerItem(it.id, it.name.ifBlank { it.id }) }, onFlowSelect)
+        remember(flows) { flows.map { OptionPickerItem(it.id, it.name.ifBlank { it.id }) } }, onFlowSelect)
     ToolResourceBindingRows(
         config, knowledgeBases, workEnvs, imageModels,
         onKnowledge = { picker = AssistantBindingPicker.Knowledge },

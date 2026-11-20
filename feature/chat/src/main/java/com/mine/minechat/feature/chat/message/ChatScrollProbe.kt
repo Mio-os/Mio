@@ -52,12 +52,15 @@ internal object ChatScrollProbe {
     }
 
     // 记一个点事件（slot = 来源槽位号，0 = 无槽位语义的行）
-    fun ev(event: String, detail: String = "", slot: Int = 0) {
-        if (!ProbeGate.ON) return
+    inline fun ev(event: String, slot: Int = 0, detail: () -> String = { "" }) {
+        if (ProbeGate.ON) recordEvent(event, slot, detail())
+    }
+
+    private fun recordEvent(event: String, slot: Int, text: String) {
         val prefix = if (slot > 0) "s$slot " else ""
         append(
-            if (detail.isEmpty()) "t=${SystemClock.elapsedRealtime()} $prefix$event"
-            else "t=${SystemClock.elapsedRealtime()} $prefix$event $detail",
+            if (text.isEmpty()) "t=${SystemClock.elapsedRealtime()} $prefix$event"
+            else "t=${SystemClock.elapsedRealtime()} $prefix$event $text",
         )
     }
 
@@ -82,7 +85,7 @@ internal object ChatScrollProbe {
     fun padding(px: Float) {
         if (!ProbeGate.ON || px == lastPadPx) return
         lastPadPx = px
-        ev("锚线padding", "px=${px.toInt()}")
+        ev("锚线padding") { "px=${px.toInt()}" }
     }
 
     // 主线程只入队；已排发射则不再重复排
@@ -120,11 +123,9 @@ internal fun Modifier.traceBubbleBounds(slot: Int, id: String): Modifier =
         val node = remember { ChatScrollProbe.nextNode() }
         onGloballyPositioned { coords ->
             val y = coords.localToRoot(Offset.Zero).y
-            ChatScrollProbe.ev(
-                "bubble",
-                "id=${id.takeLast(6)} n=$node y=${y.toInt()} h=${coords.size.height} bottom=${(y + coords.size.height).toInt()}",
-                slot = slot,
-            )
+            ChatScrollProbe.ev("bubble", slot = slot) {
+                "id=${id.takeLast(6)} n=$node y=${y.toInt()} h=${coords.size.height} bottom=${(y + coords.size.height).toInt()}"
+            }
         }
     } else this
 

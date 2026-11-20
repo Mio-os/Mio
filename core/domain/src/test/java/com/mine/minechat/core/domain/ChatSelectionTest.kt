@@ -10,6 +10,8 @@ import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.StartupSnapshot
 import com.mine.minechat.core.model.SessionType
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -134,6 +136,89 @@ class ChatSelectionTest {
 
         configs.update(SessionConfigOwner(null, ownerAssistant.id)) { it.copy(presetId = "new-default") }
         assertEquals("new-default", assistants.getById(ownerAssistant.id)?.presetId)
+    }
+
+    @Test
+    fun rapidReturnToPersistedSelectionSurvivesQueuedWrites() = runBlocking {
+        for (deepLink in listOf(false, true)) {
+            val disk = FakeStore(StartupSnapshot(assistantId = "assistant"))
+            val entered = CompletableDeferred<Unit>()
+            val resume = CompletableDeferred<Unit>()
+            val drained = CompletableDeferred<Unit>()
+            val writes = mutableListOf<String>()
+            val store = object : SelectionStore by disk {
+                override suspend fun setModelId(id: String) {
+                    if (id == "drained") {
+                        drained.complete(Unit)
+                        return
+                    }
+                    if (id == "in-flight") {
+                        entered.complete(Unit)
+                        resume.await()
+                    }
+                    writes += "model $id"
+                    disk.setModelId(id)
+                }
+                override suspend fun setSessionId(id: String) {
+                    writes += "session $id"
+                    disk.setSessionId(id)
+                }
+                override suspend fun setAssistantAndSession(assistantId: String, sessionId: String) {
+                    writes += "session $sessionId"
+                    disk.setAssistantAndSession(assistantId, sessionId)
+                }
+            }
+            val selection = ChatSelection(store, FakeSessions())
+            fun chooseSession(id: String) {
+                if (deepLink) selection.selectSessionInAssistant("assistant", id) else selection.selectSession(id)
+            }
+            selection.selectModel("first")
+            chooseSession("first")
+            selection.selectModel("in-flight")
+            withTimeout(5_000) { entered.await() }
+            selection.selectModel("first")
+            chooseSession("other")
+            chooseSession("first")
+            // 重复最后的意图，只写一份同值。
+            chooseSession("first")
+            selection.selectModel("drained")
+            resume.complete(Unit)
+            withTimeout(5_000) { drained.await() }
+
+            assertEquals("first" to "first", disk.modelId.first() to disk.sessionId.first())
+            assertEquals(listOf("model first", "session first", "model in-flight", "model first",
+                "session other", "session first"), writes)
+        }
+    }
+
+    @Test
+    fun lateInvalidationKeepsNewerSavedSessionForTheAssistant() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        val disk = FakeStore(StartupSnapshot(assistantId = "A"))
+        val rows = FakeSessions()
+        rows.upsert(ChatSession("new", "", "A"))
+        val sessions = object : SessionRepository by rows {
+            override suspend fun getById(id: String): ChatSession? {
+                if (id == "old") {
+                    entered.complete(Unit)
+                    resume.await()
+                }
+                return rows.getById(id)
+            }
+        }
+        val selection = ChatSelection(disk, sessions)
+        selection.selectSession("old")
+        selection.selectAssistant("B")
+        selection.selectAssistant("A")
+        withTimeout(5_000) { entered.await() }
+        selection.selectSession("new")
+        selection.selectAssistant("B")
+        selection.selectModel("drained")
+        resume.complete(Unit)
+        withTimeout(5_000) { disk.modelId.first { it == "drained" } }
+        selection.selectAssistant("A")
+        assertEquals("new", selection.selectedSessionId.value)
     }
 
     @Test

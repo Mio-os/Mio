@@ -12,9 +12,9 @@ internal enum class BindingKind { PRESET, WORLD_BOOK, REGEX }
 @Composable
 internal fun TavernBindingPickerDialogs(
     pickerFor: BindingKind?,
-    presetOptions: List<OptionPickerItem>,
-    worldBookOptions: List<OptionPickerItem>,
-    regexOptions: List<OptionPickerItem>,
+    presetOptions: () -> List<OptionPickerItem>,
+    worldBookOptions: () -> List<OptionPickerItem>,
+    regexOptions: () -> List<OptionPickerItem>,
     boundPresetId: String?,
     boundBookIds: List<String>,
     boundRegexIds: List<String>,
@@ -26,7 +26,7 @@ internal fun TavernBindingPickerDialogs(
     when (pickerFor) {
         BindingKind.PRESET -> SingleOptionPickerDialog(
             title = stringResource(R.string.assistant_binding_preset),
-            options = presetOptions,
+            options = presetOptions(),
             selectedId = boundPresetId,
             onSelect = onSelectPreset,
             onDismiss = onDismiss,
@@ -34,7 +34,7 @@ internal fun TavernBindingPickerDialogs(
         )
         BindingKind.WORLD_BOOK -> SingleOptionPickerDialog(
             title = stringResource(R.string.assistant_binding_worldbook),
-            options = worldBookOptions,
+            options = worldBookOptions(),
             selectedId = null,
             selectedIds = boundBookIds.toSet(),
             onSelect = onSelectWorldBook,
@@ -42,7 +42,7 @@ internal fun TavernBindingPickerDialogs(
         )
         BindingKind.REGEX -> SingleOptionPickerDialog(
             title = stringResource(R.string.assistant_binding_regex),
-            options = regexOptions,
+            options = regexOptions(),
             selectedId = null,
             selectedIds = boundRegexIds.toSet(),
             onSelect = onSelectRegex,

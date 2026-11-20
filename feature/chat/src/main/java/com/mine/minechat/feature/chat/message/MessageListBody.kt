@@ -102,7 +102,7 @@ internal fun MessageListBody(
                             positions.viewport = it
                             if (!placed.value && listState.layoutInfo.totalItemsCount > 0) {
                                 placed.value = true
-                                ChatScrollProbe.ev("markdown first body", "visible=${listState.firstVisibleItemIndex}", slot = probeSlot)
+                                ChatScrollProbe.ev("markdown first body", slot = probeSlot) { "visible=${listState.firstVisibleItemIndex}" }
                             }
                         },
                     contentPadding = PaddingValues(

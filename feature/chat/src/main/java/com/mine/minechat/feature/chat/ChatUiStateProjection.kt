@@ -22,14 +22,29 @@ internal fun uiStateProjection(
     presentation: AgentPresentation,
 ): StateFlow<ChatUiState> {
     val session = base.map { it.sessionId }.distinctUntilChanged()
-    val running = session.flatMapLatest { sid -> sid?.let(presentation::running) ?: flowOf(false) }
-    val runningTurn = session.flatMapLatest { sid -> sid?.let(presentation::live) ?: flowOf(null) }
-    return combine(base, live, running, runningTurn) { state, replies, generating, turn ->
+    val runningSession = session.flatMapLatest { sid ->
+        if (sid == null) flowOf(null) else presentation.running(sid).map { running -> sid.takeIf { running } }
+    }
+    val runningTurn = session.flatMapLatest { sid ->
+        if (sid == null) flowOf(null) else presentation.live(sid).map { turn -> turn?.let { sid to it } }
+    }
+    var sourceMessages = base.value.messages
+    var displayedReply: LiveGeneration? = null
+    var messages = sourceMessages
+    return combine(base, live, runningSession, runningTurn) { state, replies, busySession, observedTurn ->
+        // 切壳先于新会话订阅送达时，只叠加同一会话已经到达的数据。
+        val turn = observedTurn?.takeIf { it.first == state.sessionId }?.second
         val reply = turn?.replyId?.let(replies::get) ?: replies.liveFor(state.sessionId)
+        val visibleReply = reply.takeIf { state.newerCount == 0 }
+        if (sourceMessages !== state.messages || displayedReply !== visibleReply) {
+            sourceMessages = state.messages
+            displayedReply = visibleReply
+            messages = sourceMessages.withLive(visibleReply)
+        }
         state.copy(
-            messages = if (state.newerCount == 0) state.messages.withLive(reply) else state.messages,
-            liveReplyId = reply?.replyId.takeIf { state.newerCount == 0 },
-            generating = generating,
+            messages = messages,
+            liveReplyId = visibleReply?.replyId,
+            generating = busySession != null && busySession == state.sessionId,
             awaitingFirstToken = reply != null &&
                 (turn?.phase == null || turn.phase == Phase.ASSEMBLING || turn.phase == Phase.AWAITING_FIRST),
             awaitingRound = reply != null && turn?.phase == Phase.AWAITING_ROUND,

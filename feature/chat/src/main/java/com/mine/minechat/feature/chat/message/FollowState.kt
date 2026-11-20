@@ -94,9 +94,9 @@ internal class FollowState(
         val prev = mode
         mode = target
         if (prev == target) return
-        ChatScrollProbe.ev(
-            "mode ${prev.name}→${target.name}",
-            if (overhangPx.isNaN()) "" else "ov=${overhangPx.toInt()}",
-        )
+        ChatScrollProbe.ev("mode") {
+            val change = "${prev.name}→${target.name}"
+            if (overhangPx.isNaN()) change else "$change ov=${overhangPx.toInt()}"
+        }
     }
 }

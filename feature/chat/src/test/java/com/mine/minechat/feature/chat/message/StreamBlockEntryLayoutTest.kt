@@ -163,7 +163,7 @@ class StreamBlockEntryLayoutTest {
                         listState = list, followState = follow, touchFlag = touch, sid = name,
                         savedScroll = null, probeSlot = 0, bottomPaddingPx = bottomPadding,
                         lastMessageId = "tail", lastIsUserSend = false, hasNewer = false,
-                        positions = positions, messages = messages,
+                        positions = positions, messages = messages, rows = rows,
                     )
                     MessageListBody(
                         listState = list, innerPadding = padding, listAnchor = anchor, touchFlag = touch,

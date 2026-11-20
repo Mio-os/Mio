@@ -1,9 +1,16 @@
 package com.mine.minechat.feature.assistant
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.domain.repository.WorldBookRepository
+import com.mine.minechat.core.domain.repository.PresetRepository
+import com.mine.minechat.core.model.TavernPreset
 import com.mine.minechat.core.model.Assistant
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -47,6 +54,61 @@ class AssistantTavernBindingScreenLayoutTest {
             }
         }
         compose.waitForIdle()
+    }
+
+    @Test
+    fun closedUnboundPickerSkipsPresetCandidates() {
+        val source = List(1024) { TavernPreset("p$it", "Preset $it") }
+        var reads = 0
+        val candidates = object : AbstractList<TavernPreset>() {
+            override val size get() = source.size
+            override fun get(index: Int): TavernPreset {
+                reads++
+                return source[index]
+            }
+        }
+        val presets = object : PresetRepository by LayoutPresetRepository() {
+            override val presets = flowOf(candidates)
+        }
+        val assistant = layoutAssistant().copy(presetId = "")
+        val vm = AssistantTavernBindingViewModel(LayoutAssistantRepository(listOf(assistant)),
+            presets, LayoutWorldBookRepository(), LayoutRegexGroups)
+        val epoch = mutableIntStateOf(0)
+        compose.setContent {
+            MineChatTheme {
+                val generation = epoch.intValue
+                val onBack = remember(generation) { { check(generation >= 0) } }
+                AssistantTavernBindingScreen(assistant.id, assistant, vm, onBack)
+            }
+        }
+        compose.waitForIdle()
+        assertEquals(1024, vm.presets.value.size)
+        reads = 0
+        repeat(64) {
+            compose.runOnIdle { epoch.intValue++ }
+            compose.waitForIdle()
+        }
+        assertEquals(0, reads)
+    }
+
+    @Test
+    fun resourceChangesWithinAssistantKeepBookSubscription() = runTest {
+        val assistant = layoutAssistant()
+        val observed = mutableListOf<String>()
+        val books = object : WorldBookRepository by LayoutWorldBookRepository() {
+            override fun observePrivateForAssistant(assistantId: String) =
+                flowOf(emptyList<com.mine.minechat.core.model.WorldBook>()).also { observed += assistantId }
+        }
+        val vm = AssistantTavernBindingViewModel(LayoutAssistantRepository(listOf(assistant)),
+            LayoutPresetRepository(), books, LayoutRegexGroups)
+        vm.load(assistant.id)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.worldBooks.collect {} }
+        testScheduler.runCurrent()
+        repeat(32) {
+            vm.onWorkspaceSelect("workspace-$it")
+            testScheduler.runCurrent()
+        }
+        assertEquals(listOf(assistant.id), observed)
     }
 
     @Test

@@ -12,6 +12,7 @@ import com.mine.minechat.core.domain.repository.MediaRepository
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
+import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.feature.chat.message.ChatScrollProbe
 import com.mine.minechat.feature.chat.message.SavedScroll
 import com.mine.minechat.feature.chat.message.parts.richtext.FinalMarkdownCache
@@ -84,7 +85,7 @@ internal fun rememberPreparedChatContent(
         val first = cache != null && committed?.messages.isNullOrEmpty() && cold && settled.isNotEmpty()
         if (first) {
             val range = firstPreparedRange(settled, saved)
-            val started = android.os.SystemClock.elapsedRealtime()
+            val started = if (ProbeGate.ON) android.os.SystemClock.elapsedRealtime() else 0L
             prepare(range.reversed())
             val pendingNewer = settled.lastIndex - range.last
             val initialMessages = settled.subList(range.first, range.last + 1)
@@ -96,7 +97,7 @@ internal fun rememberPreparedChatContent(
                 canLoadNewer = pendingNewer == 0, tailReady = pendingNewer == 0,
                 sentImageSizes = imageSizes.toMap(),
             )
-            ChatScrollProbe.ev("markdown ready", "sid=${session.takeLast(6)} messages=${range.count()} ms=${android.os.SystemClock.elapsedRealtime() - started}")
+            ChatScrollProbe.ev("markdown ready") { "sid=${session.takeLast(6)} messages=${range.count()} ms=${android.os.SystemClock.elapsedRealtime() - started}" }
             yield()
             prepare(settled.lastIndex downTo (range.last + 1))
             prepare((range.first - 1) downTo 0)
@@ -111,21 +112,21 @@ internal fun rememberPreparedChatContent(
         }
         committed = PreparedChatContent(settled, content.versions, bodies, hasOlder, newerCount,
             sentImageSizes = imageSizes.toMap())
-        cache?.reportWindow(session, if (first) "restore" else "window")
+        cache?.reportDiskUsage(session, if (first) "restore" else "window")
     }
     val page = committed ?: return null
     val shown = page.withPresentedTail(content, live?.id, generating, shownReplies.messages, waitForSentImages = media != null)
     SideEffect {
         val displayedLive = shown.messages.lastOrNull()?.takeIf { it.id == live?.id && it.parts.isNotEmpty() }
-        val held = shownReplies.messages.filterKeys { it in shown.finishingReplies }
-        shownReplies.messages = if (displayedLive == null) held else held + (displayedLive.id to displayedLive)
-        if (shownReplies.finishing != shown.finishingReplies) {
+        shownReplies.messages.keys.removeAll { it != displayedLive?.id && it !in shown.finishingReplies }
+        if (displayedLive != null) shownReplies.messages[displayedLive.id] = displayedLive
+        if (ProbeGate.ON && shownReplies.finishing != shown.finishingReplies) {
             val added = shown.finishingReplies - shownReplies.finishing
             val removed = shownReplies.finishing - shown.finishingReplies
-            for (id in added) ChatScrollProbe.ev("reply handoff hold", "id=${id.takeLast(6)}")
+            for (id in added) ChatScrollProbe.ev("reply handoff hold") { "id=${id.takeLast(6)}" }
             for (id in removed) {
                 val prepared = page.bodies.containsKey(id)
-                ChatScrollProbe.ev("reply handoff end", "id=${id.takeLast(6)} prepared=$prepared")
+                ChatScrollProbe.ev("reply handoff end") { "id=${id.takeLast(6)} prepared=$prepared" }
             }
             shownReplies.finishing = shown.finishingReplies
         }
@@ -134,7 +135,7 @@ internal fun rememberPreparedChatContent(
 }
 
 private class ShownReplies {
-    var messages = emptyMap<String, ChatMessage>()
+    val messages = mutableMapOf<String, ChatMessage>()
     var finishing = emptySet<String>()
 }
 
@@ -151,7 +152,7 @@ internal fun PreparedChatContent.withPresentedTail(
     val source = content.messages
     val lastShown = messages.lastOrNull()
     val start = lastShown?.let { shown -> source.indexOfLast { it.id == shown.id } + 1 } ?: 0
-    if (lastShown != null && start == 0) return this
+    if (start == source.size || lastShown != null && start == 0) return this
     val finishing = mutableSetOf<String>()
     val immediate = buildList {
         for (index in start until source.size) {

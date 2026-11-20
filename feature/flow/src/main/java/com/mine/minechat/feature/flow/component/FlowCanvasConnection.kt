@@ -31,9 +31,9 @@ internal class FlowCanvasConnection {
 
     fun touchPort(ports: List<FlowPort>, graph: FlowGraph, position: Offset, scale: Float): FlowPort? {
         val from = draft?.from
-        return ports.asSequence()
-            .filter { it.output || (from != null && graph.canConnectPorts(from, it.nodeId)) }
-            .nearestWithin(position, PortTouchRadius / scale)
+        return ports.nearestWithin(position, PortTouchRadius / scale) {
+            it.output || (from != null && graph.canConnectPorts(from, it.nodeId))
+        }
     }
 
     fun tap(port: FlowPort, connect: (String, String) -> Unit) {
@@ -45,10 +45,11 @@ internal class FlowCanvasConnection {
     }
 
     fun drag(from: String, position: Offset, ports: List<FlowPort>, graph: FlowGraph, scale: Float) {
-        val candidates = ports.asSequence().filter { !it.output && graph.canConnectPorts(from, it.nodeId) }
-        val target = candidates.nearestWithin(position, PortTouchRadius / scale)
-            ?: candidates.filter { it.card.inflate(CardDropInset).contains(position) }
-                .minByOrNull { (it.center - position).getDistanceSquared() }
+        val target = ports.nearestWithin(position, PortTouchRadius / scale) {
+            !it.output && graph.canConnectPorts(from, it.nodeId)
+        } ?: ports.asSequence().filter {
+            !it.output && it.card.inflate(CardDropInset).contains(position) && graph.canConnectPorts(from, it.nodeId)
+        }.minByOrNull { (it.center - position).getDistanceSquared() }
         draft = FlowConnectionDraft(from, position, target)
     }
 
@@ -65,7 +66,16 @@ internal class FlowCanvasConnection {
     }
 }
 
-private fun Sequence<FlowPort>.nearestWithin(position: Offset, radius: Float): FlowPort? {
-    val nearest = minByOrNull { (it.center - position).getDistanceSquared() } ?: return null
-    return nearest.takeIf { (it.center - position).getDistanceSquared() <= radius * radius }
+private inline fun List<FlowPort>.nearestWithin(position: Offset, radius: Float, eligible: (FlowPort) -> Boolean): FlowPort? {
+    val radiusSquared = radius * radius
+    var nearest: FlowPort? = null
+    var nearestDistance = Float.POSITIVE_INFINITY
+    for (port in this) {
+        val distance = (port.center - position).getDistanceSquared()
+        if (distance <= radiusSquared && (nearest == null || distance < nearestDistance) && eligible(port)) {
+            nearest = port
+            nearestDistance = distance
+        }
+    }
+    return nearest
 }

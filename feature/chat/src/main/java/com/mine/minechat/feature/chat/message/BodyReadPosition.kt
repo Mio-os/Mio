@@ -20,19 +20,25 @@ internal val LocalReadOrdinal = staticCompositionLocalOf<Int?> { null }
 internal val LocalReadPart = staticCompositionLocalOf<ReadPart?> { null }
 
 internal class BodyReadPositions {
+    private class PlacedBlock(var coordinates: LayoutCoordinates, var width: Int, var density: Density)
+
     var viewport: LayoutCoordinates? = null
-    private val positions = mutableMapOf<ReadBlockKey, LayoutCoordinates>()
-    private val environments = mutableMapOf<ReadBlockKey, Pair<Int, Density>>()
+    private val positions = mutableMapOf<ReadBlockKey, PlacedBlock>()
     private val expansions = mutableMapOf<ReadBlockKey, Boolean>()
 
     fun place(key: ReadBlockKey, coordinates: LayoutCoordinates, width: Int, density: Density) {
-        positions[key] = coordinates
-        environments[key] = width to density
+        val block = positions[key]
+        if (block == null) {
+            positions[key] = PlacedBlock(coordinates, width, density)
+        } else {
+            block.coordinates = coordinates
+            block.width = width
+            block.density = density
+        }
     }
 
     fun remove(key: ReadBlockKey) {
         positions.remove(key)
-        environments.remove(key)
         expansions.remove(key)
     }
 
@@ -40,14 +46,14 @@ internal class BodyReadPositions {
 
     fun capture(messageId: String, viewportTop: Int): SavedBodyBlock? {
         val root = viewport?.takeIf { it.isAttached } ?: return null
-        for ((key, coordinates) in positions) {
+        for ((key, block) in positions) {
+            val coordinates = block.coordinates
             if (key.message != messageId || !coordinates.isAttached) continue
             val y = root.localPositionOf(coordinates, Offset.Zero).y
             val local = viewportTop - y
             if (local >= 0 && local < coordinates.size.height) {
-                val (width, density) = environments.getValue(key)
                 return SavedBodyBlock(
-                    key.part, key.ordinal, local.toInt(), width, density.fontScale, density.density, expansions[key],
+                    key.part, key.ordinal, local.toInt(), block.width, block.density.fontScale, block.density.density, expansions[key],
                 )
             }
         }
@@ -57,6 +63,7 @@ internal class BodyReadPositions {
 
 @Composable
 internal fun Modifier.trackReadBlock(index: Int): Modifier {
+    if (LocalBodyStreaming.current) return this
     val positions = LocalReadPositions.current ?: return this
     val part = LocalReadPart.current ?: return this
     val density = LocalDensity.current
@@ -66,7 +73,7 @@ internal fun Modifier.trackReadBlock(index: Int): Modifier {
     return onGloballyPositioned { positions.place(key, it, width, density) }
 }
 
-internal val LocalReadBodySlice = staticCompositionLocalOf<ReadBodySlice?> { null }
+internal val LocalReadBodySlice = compositionLocalOf<ReadBodySlice?> { null }
 
 internal fun messageIdForReadKey(key: String): String = key.substringBefore("#read-")
 

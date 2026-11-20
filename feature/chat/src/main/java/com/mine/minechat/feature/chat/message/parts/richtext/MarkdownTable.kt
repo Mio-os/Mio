@@ -3,7 +3,6 @@ package com.mine.minechat.feature.chat.message.parts.richtext
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -21,7 +20,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import org.jsoup.Jsoup
@@ -49,26 +47,20 @@ private fun alignOf(cell: Element?): TextAlign = when (cell?.attr("align")?.lowe
 
 // 展平 DOM → TableModel：jsoup CSS 查询只在元素换身份时跑一次（remember 键 = element）。
 internal fun buildTableModel(element: Element): TableModel? {
-    val trs = element.select("tr").toList()
-    if (trs.isEmpty()) return null
-    val headerCells = trs.first().select("th").toList()
-    val hasHeader = headerCells.isNotEmpty()
-    val dataTrs = if (hasHeader) trs.drop(1) else trs
-    val columnCount = if (hasHeader) headerCells.size else dataTrs.firstOrNull()?.select("td")?.size ?: 0
+    val rows = element.getElementsByTag("tr")
+    val first = rows.firstOrNull() ?: return null
+    val headers = first.getElementsByTag("th")
+    val firstCells = headers.ifEmpty { first.getElementsByTag("td") }
+    val columnCount = firstCells.size
     if (columnCount == 0) return null
 
     val cells = buildList {
-        if (hasHeader) {
+        rows.forEachIndexed { index, row ->
+            val cellsInRow = if (index == 0) firstCells else row.getElementsByTag("td")
+            val isHeader = index == 0 && headers.isNotEmpty()
             repeat(columnCount) { c ->
-                val cell = headerCells.getOrNull(c)
-                add(Cell(isHeader = true, nodes = cell?.childNodes() ?: emptyList(), align = alignOf(cell)))
-            }
-        }
-        dataTrs.forEach { tr ->
-            val tds = tr.select("td").toList()
-            repeat(columnCount) { c ->
-                val cell = tds.getOrNull(c)
-                add(Cell(isHeader = false, nodes = cell?.childNodes() ?: emptyList(), align = alignOf(cell)))
+                val cell = cellsInRow.getOrNull(c)
+                add(Cell(isHeader, cell?.childNodes() ?: emptyList(), alignOf(cell)))
             }
         }
     }
@@ -84,16 +76,13 @@ internal fun MarkdownTable(element: Element, formulas: List<String>, modifier: M
         else remember(element) { buildTableModel(element) }
     if (model == null) return
     val shape = MaterialTheme.shapes.small
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
     ) {
-        val viewport = if (maxWidth == Dp.Infinity) null else maxWidth
-        Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-            TableLayout(model = model, formulas = formulas, viewport = viewport)
-        }
+        TableLayout(model, formulas, Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()))
     }
 }
 
@@ -101,11 +90,11 @@ internal fun MarkdownTable(element: Element, formulas: List<String>, modifier: M
 private fun TableLayout(
     model: TableModel,
     formulas: List<String>,
-    viewport: Dp?,
+    modifier: Modifier,
 ) {
     val cells = model.cells
     val columnCount = model.columnCount
-    SubcomposeLayout { constraints ->
+    SubcomposeLayout(modifier) { constraints ->
         val infinity = Constraints.Infinity
         val unbounded = Constraints(0, infinity, 0, infinity)
         val minW = MinCellWidth.roundToPx()
@@ -113,18 +102,19 @@ private fun TableLayout(
 
         // 阶段1：按内容量自然列宽（每列各格最大宽，clamp 最小宽）。
         // 阶段一/二必须是两个槽位（同一 Measurable 不得 measure 两次）；第二遍的组合成本由组合外 RichInlineCache 吸收。
-        val natural = IntArray(columnCount) { 0 }
+        val colW = IntArray(columnCount) { minW }
         for (i in cells.indices) {
             val p = subcompose("m1_$i") { DisableSelection { MarkdownTableCell(cells[i], formulas) } }
                 .first().measure(unbounded)
-            natural[i % columnCount] = max(natural[i % columnCount], p.width)
+            val column = i % columnCount
+            colW[column] = max(colW[column], p.width)
         }
-        val colW = IntArray(columnCount) { c -> max(natural[c], minW) }
         var tableW = colW.sum()
 
         // 窄表：均分剩余空间填满视口
-        val vp = viewport?.roundToPx()
-        if (vp != null && tableW < vp) {
+        // fillMaxWidth fixes the viewport before horizontalScroll releases the maximum.
+        val vp = constraints.minWidth
+        if (tableW < vp) {
             val extra = vp - tableW
             val perCol = extra / columnCount
             val rem = extra % columnCount
@@ -134,16 +124,14 @@ private fun TableLayout(
 
         // 阶段2：固定列宽重测（另一槽位），得每格高 → 行高取同行最大，拉齐等高
         val placeables = ArrayList<Placeable>(cells.size)
+        val rowHeights = IntArray(rowCount)
         for (i in cells.indices) {
             val cw = colW[i % columnCount]
-            placeables.add(
-                subcompose("m2_$i") { MarkdownTableCell(cells[i], formulas) }
-                    .first().measure(Constraints(0, cw, 0, infinity))
-            )
-        }
-        val rowHeights = IntArray(rowCount) { 0 }
-        for (i in cells.indices) {
-            rowHeights[i / columnCount] = max(rowHeights[i / columnCount], placeables[i].height)
+            val cell = subcompose("m2_$i") { MarkdownTableCell(cells[i], formulas) }
+                .first().measure(Constraints(0, cw, 0, infinity))
+            placeables.add(cell)
+            val row = i / columnCount
+            rowHeights[row] = max(rowHeights[row], cell.height)
         }
         val totalH = rowHeights.sum()
 

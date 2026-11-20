@@ -38,6 +38,7 @@ import kotlinx.coroutines.launch
 
 // 持焦描边宽（与行选中描边同口径 1dp）
 private val CompactFieldFocusBorderWidth = 1.dp
+private val CompactFieldShape = RoundedCornerShape(Dimens.compactFieldCorner)
 
 // 紧凑框字号（13sp：与 36dp 框高成比例）
 private val CompactFieldFontSize = 13.sp
@@ -96,11 +97,10 @@ private fun CompactFieldDecoration(
     innerTextField: @Composable () -> Unit,
 ) {
     // 底盒填充归 surface 收口（surfaceContainer 纯色槽）；持焦描边是交互态，仍走 M3 border
-    val boxShape = RoundedCornerShape(Dimens.compactFieldCorner)
     Surface(
-        shape = boxShape,
+        shape = CompactFieldShape,
         color = Color.Transparent,
-        modifier = Modifier.surface(solidStyle(SchemeColorSlot.SurfaceContainer), boxShape),
+        modifier = Modifier.surface(solidStyle(SchemeColorSlot.SurfaceContainer), CompactFieldShape),
         border = if (focused) {
             BorderStroke(CompactFieldFocusBorderWidth, MaterialTheme.colorScheme.primary)
         } else {

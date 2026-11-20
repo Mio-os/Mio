@@ -23,7 +23,8 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun rememberCronNext(expression: String, zone: String): Long? {
     return key(expression, zone) {
-        val next by produceState(cronNext(expression, zone, Instant.now())) {
+        val initial = remember { cronNext(expression, zone, Instant.now()) }
+        val next by produceState(initial) {
             while (true) {
                 val fireAt = value ?: break
                 delay((fireAt - System.currentTimeMillis()).coerceAtLeast(1))

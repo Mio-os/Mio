@@ -69,9 +69,9 @@ fun AssistantTavernBindingScreen(
 
     TavernBindingPickerDialogs(
         pickerFor = pickerFor,
-        presetOptions = presets.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) },
-        worldBookOptions = worldBooks.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) },
-        regexOptions = regexScripts.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) },
+        presetOptions = { presets.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) } },
+        worldBookOptions = { worldBooks.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) } },
+        regexOptions = { regexScripts.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) } },
         boundPresetId = boundPresetId, boundBookIds = boundBookIds, boundRegexIds = boundRegexIds,
         onSelectPreset = viewModel::onPresetSelect, onSelectWorldBook = viewModel::onWorldBookSelect,
         onSelectRegex = viewModel::onRegexSelect, onDismiss = { pickerFor = null },

@@ -3,6 +3,8 @@ package com.mine.minechat.feature.logcat
 import android.app.Application
 import android.net.Uri
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -18,10 +20,12 @@ import kotlinx.coroutines.withContext
 import java.io.BufferedWriter
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicLong
 
 // 保留行数上限：界面与磁盘同一个数
 private const val MaxLines = 3000
@@ -38,7 +42,11 @@ private const val CacheFilePrefix = "logcat-"
 
 // App 级录制引擎（Koin 单例）：录制生命周期随进程不随页面，退出页面继续录、重进页面续上状态流
 // 磁盘占用有界：界面与磁盘同为末尾 [MaxLines] 行，超限由 [maybeTrimDisk] 原地重写
-class LogcatRecorder(private val application: Application) {
+class LogcatRecorder internal constructor(
+    private val application: Application,
+    private val openLogcat: () -> Process,
+) {
+    constructor(application: Application) : this(application, ::openLogcatProcess)
 
     // 单例自持作用域：不随页面/VM 销毁而取消
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -48,6 +56,8 @@ class LogcatRecorder(private val application: Application) {
 
     // 开始/停止状态迁移串行化（防连点交叠出双读取进程）
     private val captureMutex = Mutex()
+    private val requestedCapture = AtomicLong()
+    private var activeCapture = 0L
     private var reader: LogcatReader? = null
     private var readerJob: Job? = null
     private var flushJob: Job? = null
@@ -62,59 +72,56 @@ class LogcatRecorder(private val application: Application) {
     fun start() {
         if (_uiState.value.phase == LogcatPhase.Recording) return
         // 先占位成录制中（同时清掉上一轮的 UI 行），再串行做「清理旧录制 + 起新读取」
+        val capture = requestedCapture.incrementAndGet()
         _uiState.value = LogcatUiState(phase = LogcatPhase.Recording)
-        scope.launch {
-            captureMutex.withLock {
-                finishCapture(keepFile = false)
-                beginReader()
-            }
+        withCapture {
+            finishCapture(keepFile = false)
+            if (capture == requestedCapture.get()) beginReader(capture)
         }
     }
 
     fun stop() {
         if (_uiState.value.phase != LogcatPhase.Recording) return
         _uiState.update { it.copy(phase = LogcatPhase.Stopped) }
-        scope.launch {
-            captureMutex.withLock { finishCapture(keepFile = true) }
-        }
+        withCapture { finishCapture(keepFile = true) }
     }
 
     // 清理（仅「已停止」可用）：删缓存文件 + 清空界面行，回「未开始」态
     fun clear() {
         if (_uiState.value.phase == LogcatPhase.Recording) return
         // 先同步回空态（界面立刻清干净，不等下面的 IO）
+        requestedCapture.incrementAndGet()
         _uiState.value = LogcatUiState()
-        scope.launch {
-            captureMutex.withLock {
-                finishCapture(keepFile = false, drain = false)
-                pendingLines.clear()
-            }
+        withCapture { finishCapture(keepFile = false) }
+    }
+
+    // 在调用线程排入互斥锁，使相邻的开始、停止、清理、导出按请求顺序处理。
+    private fun withCapture(block: suspend () -> Unit) {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            captureMutex.withLock { withContext(Dispatchers.IO) { block() } }
         }
+    }
+
+    private inline fun updateCapture(id: Long, change: (LogcatUiState) -> LogcatUiState) {
+        _uiState.update { if (requestedCapture.get() == id) change(it) else it }
     }
 
     // 导出：把磁盘文件拷到 SAF 目标 Uri；写结果经 [onResult] 回吐（IO 协程上发）
     fun exportTo(uri: Uri, onResult: (Boolean) -> Unit = {}) {
-        val file = diskFile
-        if (file == null) {
-            onResult(false)
-            return
-        }
-        val resolver = application.contentResolver
-        scope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                runCatching {
-                    resolver.openOutputStream(uri)?.use { output ->
-                        file.inputStream().use { input -> input.copyTo(output) }
-                    } != null
-                }.getOrDefault(false)
-            }
+        withCapture {
+            val file = diskFile
+            val ok = file != null && runCatching {
+                application.contentResolver.openOutputStream(uri)?.use { output ->
+                    file.inputStream().use { input -> input.copyTo(output) }
+                } != null
+            }.getOrDefault(false)
             onResult(ok)
         }
     }
 
     // 起一轮新录制：清扫旧缓存 + 新缓存文件 + logcat 读取（IO）+ 批量刷新循环
-    private fun beginReader() {
-        pendingLines.clear()
+    private fun beginReader(capture: Long) {
+        activeCapture = capture
         diskLineCount = 0
         trimFailedAt = -1
         // 清掉历史残留（含孤儿文件），cacheDir 不越积越多
@@ -129,17 +136,30 @@ class LogcatRecorder(private val application: Application) {
         val writer = runCatching { BufferedWriter(file.writer()) }.getOrNull()
         if (writer == null) {
             // 缓存文件开不出来，直接退回停止态
-            _uiState.update { it.copy(phase = LogcatPhase.Stopped) }
+            updateCapture(capture) { it.copy(phase = LogcatPhase.Stopped) }
             return
         }
         diskFile = file
         diskWriter = writer
-        _uiState.update { it.copy(exportFileName = fileName) }
+        updateCapture(capture) { it.copy(exportFileName = fileName) }
 
-        val logcatReader = LogcatReader(onLine = ::onLogLine)
+        val logcatReader = LogcatReader(openLogcat, ::onLogLine)
         reader = logcatReader
-        readerJob = scope.launch(Dispatchers.IO) { logcatReader.start() }
-        flushJob = scope.launch { flushLoop() }
+        readerJob = scope.launch(Dispatchers.IO) {
+            try {
+                logcatReader.start()
+            } catch (_: IOException) {
+                // 操作系统无法启动读取器时也走同一个收尾入口。
+            } finally {
+                withCapture {
+                    if (reader === logcatReader) {
+                        finishCapture(keepFile = true)
+                        updateCapture(capture) { it.copy(phase = LogcatPhase.Stopped) }
+                    }
+                }
+            }
+        }
+        flushJob = scope.launch { flushLoop(capture) }
     }
 
     // 读取回调（IO 线程）：磁盘逐行写 + 进 UI 待刷队列
@@ -148,17 +168,17 @@ class LogcatRecorder(private val application: Application) {
             val writer = diskWriter
             if (writer != null && runCatching { writer.appendLine(line) }.isSuccess) diskLineCount++
         }
-        pendingLines.add(line)
+        pendingLines.add(line.take(UiMaxLineChars))
     }
 
-    private suspend fun flushLoop() {
+    private suspend fun flushLoop(capture: Long) {
         while (true) {
             delay(FlushIntervalMs)
             synchronized(this) {
                 runCatching { diskWriter?.flush() }
                 maybeTrimDisk()
             }
-            drainPending()
+            drainPending(capture, all = false)
         }
     }
 
@@ -183,31 +203,37 @@ class LogcatRecorder(private val application: Application) {
     }
 
     // 队列 → UI 状态：单次最多 [FlushMaxLines] 行，逐行截断，界面缓冲只留末尾 [MaxLines] 行
-    private fun drainPending() {
-        if (pendingLines.isEmpty()) return
-        val batch = ArrayList<String>(FlushMaxLines)
-        while (batch.size < FlushMaxLines) {
-            batch.add(pendingLines.poll() ?: break)
+    private fun drainPending(capture: Long, all: Boolean) {
+        var line = pendingLines.poll() ?: return
+        val tail = ArrayDeque<String>(FlushMaxLines)
+        var count = 0L
+        while (true) {
+            if (tail.size == MaxLines) tail.removeFirst()
+            tail.addLast(line)
+            count++
+            if (!all && count == FlushMaxLines.toLong()) break
+            line = pendingLines.poll() ?: break
         }
-        if (batch.isEmpty()) return
-        _uiState.update { state ->
-            state.copy(
-                lines = (state.lines + batch.map { it.take(UiMaxLineChars) }).takeLast(MaxLines),
-                lineCount = state.lineCount + batch.size,
-            )
+        updateCapture(capture) { state ->
+            val keep = minOf(state.lines.size, MaxLines - tail.size)
+            val lines = buildList(keep + tail.size) {
+                addAll(state.lines.subList(state.lines.size - keep, state.lines.size))
+                addAll(tail)
+            }
+            state.copy(lines = lines, lineCount = state.lineCount + count)
         }
     }
 
-    // 停读取并关写盘；keepFile=false 连缓存文件一起删；drain=false 余量直接丢弃
-    private suspend fun finishCapture(keepFile: Boolean, drain: Boolean = true) {
+    // 停止时收齐最后一批，清理或开始新轮时丢弃旧队列。
+    private suspend fun finishCapture(keepFile: Boolean) {
         reader?.stop()
         reader = null
-        flushJob?.cancel()
+        flushJob?.cancelAndJoin()
         flushJob = null
         // 等读取循环真正收尾，把流内余量落盘
         readerJob?.join()
         readerJob = null
-        if (drain) drainPending() else pendingLines.clear()
+        if (keepFile) drainPending(activeCapture, all = true) else pendingLines.clear()
         synchronized(this) {
             runCatching { diskWriter?.flush() }
             runCatching { diskWriter?.close() }

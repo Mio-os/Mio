@@ -9,8 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -55,12 +53,9 @@ internal object MineChatA2uiTextField : A2uiBasicCatalogV1.TextField {
         LaunchedEffect(external) { if (external != draft) draft = external }
 
         val longText = variant == A2uiBasicCatalogV1.TextField.Variant.LongText
-        val error = a2uiFieldError(
-            text = draft,
-            variant = variant,
-            validationRegexp = validationRegexp,
-            checks = checks,
-        )
+        val error = a2uiFieldError(draft, checks) {
+            validationRegexp?.let { pattern -> remember(pattern) { Regex(pattern) } }
+        }
 
         EditorTextField(
             label = label.ifBlank { null },
@@ -95,14 +90,13 @@ internal fun a2uiKeyboardType(variant: A2uiBasicCatalogV1.TextField.Variant): Ke
 
 // 错误文案（纯函数，JVM 可测）：先看 checks 首条失败，再看 validationRegexp 不匹配。
 // 空文本不报校验错（官方同位：length > 0 才判 regexp）。
-internal fun a2uiFieldError(
+internal inline fun a2uiFieldError(
     text: String,
-    variant: A2uiBasicCatalogV1.TextField.Variant,
-    validationRegexp: String?,
     checks: List<A2uiBasicCatalogV1.CheckRule>,
+    validationPattern: () -> Regex?,
 ): String? {
     checks.firstOrNull { !it.condition }?.let { return it.message }
-    if (validationRegexp != null && text.isNotEmpty() && !Regex(validationRegexp).matches(text)) {
+    if (text.isNotEmpty() && validationPattern()?.matches(text) == false) {
         return "格式不正确"
     }
     return null

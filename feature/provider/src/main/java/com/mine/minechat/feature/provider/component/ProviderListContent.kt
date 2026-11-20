@@ -28,7 +28,6 @@ import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.feature.provider.ProviderTemplate
 import com.mine.minechat.feature.provider.ProviderUiState
 import com.mine.minechat.feature.provider.R
-import kotlinx.coroutines.flow.distinctUntilChanged
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -92,7 +91,6 @@ private fun ProviderReorderableList(
 
     LaunchedEffect(reorderableState) {
         snapshotFlow { reorderableState.isAnyItemDragging }
-            .distinctUntilChanged()
             .collect { dragging ->
                 if (!dragging) onDragFinished()
             }

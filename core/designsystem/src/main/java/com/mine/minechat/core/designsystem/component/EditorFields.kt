@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenu
@@ -38,6 +37,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.EditorFieldShape
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
 // 编辑表单三件套：世界书条目 / 预设条目 / 正则脚本编辑器共用；
@@ -110,7 +110,7 @@ fun EditorTextField(
             textStyle = textStyle ?: MaterialTheme.typography.bodyLarge,
             isError = isError,
             supportingText = supportingText,
-            shape = RoundedCornerShape(Dimens.editorFieldCorner),
+            shape = EditorFieldShape,
             colors = resolvedColors,
         )
     } else {
@@ -129,7 +129,7 @@ fun EditorTextField(
             supportingText = supportingText?.let { { Text(it) } },
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
             visualTransformation = visualTransformation,
-            shape = RoundedCornerShape(Dimens.editorFieldCorner),
+            shape = EditorFieldShape,
             colors = resolvedColors,
         )
     }
@@ -147,8 +147,8 @@ fun EditorToggleField(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Dimens.editorFieldCorner))
-            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), RoundedCornerShape(Dimens.editorFieldCorner))
+            .clip(EditorFieldShape)
+            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), EditorFieldShape)
             .padding(horizontal = Dimens.editorFieldPaddingH, vertical = Dimens.editorFieldPaddingV),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -192,7 +192,7 @@ fun EditorDropdownField(
             modifier = modifier
                 .fillMaxWidth()
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-            shape = RoundedCornerShape(Dimens.editorFieldCorner),
+            shape = EditorFieldShape,
             colors = editorFieldColors(),
         )
         ExposedDropdownMenu(

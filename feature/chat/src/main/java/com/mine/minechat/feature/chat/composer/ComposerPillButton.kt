@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.mine.minechat.core.designsystem.component.LocalHomeZoomAnchor
@@ -78,16 +78,15 @@ internal fun ComposerDecorPill(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .drawBehind {
+                    .drawWithCache {
                         if (waveform != null) {
-                            drawPillWaveform(waveform)
+                            onDrawBehind { drawPillWaveform(waveform) }
                         } else {
                             drawDecorPillFace(
-                                messageAnimation = messageAnimation,
-                                generating = generating,
+                                borderAnimating = messageAnimation && generating,
                                 awaitingFirstToken = awaitingFirstToken,
-                                pulseAlpha = pulseAlpha,
-                                spinDeg = spinDeg,
+                                pulseAlpha = { pulseAlpha },
+                                spinDeg = { spinDeg },
                             )
                         }
                     },

@@ -32,12 +32,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.LocalDarkMode
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.PresetTheme
 import com.mine.minechat.core.designsystem.theme.PresetThemes
 
 // 预设主题按钮尺寸
+internal val PresetButtonShape = RoundedCornerShape(16.dp)
 private val PresetCircleSize = 48.dp
 private val PresetCheckSize = 16.dp
 private val PresetCircleSelectedRadius = 12.dp
@@ -56,15 +58,15 @@ internal fun PresetThemeButton(
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(PresetButtonShape)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = LocalIndication.current,
                 onClick = onClick,
             )
-            .padding(8.dp),
+            .padding(Dimens.spacingS),
     ) {
         Box(contentAlignment = Alignment.Center) {
             Canvas(
@@ -112,8 +114,8 @@ internal fun PresetThemeButtonGroup(
     onChangeTheme: (String) -> Unit,
 ) {
     Column(
-        modifier = modifier.padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier.padding(Dimens.spacingM),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(

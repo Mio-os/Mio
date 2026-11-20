@@ -31,9 +31,10 @@ internal class SelectionWriter(
         data class AssistantAndSession(val assistantId: String, val sessionId: String) : Persist
     }
 
-    // 同值去重基准 = 最近一次真正写盘成功的值；null = 从未写过（首次必写）
-    internal var persistedModelId: String? = null
-    internal var persistedSessionId: String? = null
+    // 消费者依次与上一次成功写入比对，包含队列中排在当前意图前面的写入。
+    private var persistedModelId: String? = null
+    private var persistedSessionId: String? = null
+    private var persistedAssistantId: String? = null
 
     private val writes = Channel<Persist>(Channel.UNLIMITED)
 
@@ -58,10 +59,12 @@ internal class SelectionWriter(
     private suspend fun applyWrite(cmd: Persist) {
         when (cmd) {
             is Persist.Model -> {
+                if (persistedModelId == cmd.id) return
                 store.setModelId(cmd.id)
                 persistedModelId = cmd.id
             }
             is Persist.Session -> {
+                if (persistedSessionId == cmd.id) return
                 store.setSessionId(cmd.id)
                 persistedSessionId = cmd.id
             }
@@ -80,7 +83,9 @@ internal class SelectionWriter(
 
     // 助手 + 会话一次写齐；写成功后推进会话基准
     private suspend fun persistAssistantAndSession(assistantId: String, sessionId: String) {
+        if (persistedAssistantId == assistantId && persistedSessionId == sessionId) return
         store.setAssistantAndSession(assistantId, sessionId)
+        persistedAssistantId = assistantId
         persistedSessionId = sessionId
     }
 }

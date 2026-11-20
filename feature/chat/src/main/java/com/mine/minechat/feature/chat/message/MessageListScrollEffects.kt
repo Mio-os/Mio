@@ -52,6 +52,18 @@ internal fun LazyListLayoutInfo.isAtBottom(bottomPaddingPx: Float): Boolean {
     return overhang <= BottomTolerancePx
 }
 
+// Layout may still report an older row after history is prepended or a body page is split.
+internal fun readAnchorIndex(
+    messageId: String,
+    firstRow: Int,
+    rows: List<MessageReadRow>,
+    messages: List<ChatMessage>,
+): Int {
+    val index = rows.getOrNull(firstRow)?.index
+    if (index != null && messages.getOrNull(index)?.id == messageId) return index
+    return messages.indexOfFirst { it.id == messageId }
+}
+
 // 消息列表全部滚动副作用（正向布局，新内容在底，锚定边 = 首可见项顶边）：
 // 跟随 = 主动贴底——增长/IME/新消息按探出量补一记挂起式滚动，晚到的只有新内容、旧内容零位移（无抖）；
 // 读位冻结零机器——脱离后增长发生在锚点之下，画面物理冻结（2026-11-09 用户拍板弃 reverseLayout：
@@ -71,6 +83,7 @@ internal fun MessageListScrollEffects(
     hasNewer: Boolean,
     positions: BodyReadPositions,
     messages: List<ChatMessage>,
+    rows: List<MessageReadRow>,
 ) {
     val latestFollow by rememberUpdatedState(followState)
     val latestPadding by rememberUpdatedState(bottomPaddingPx)
@@ -79,6 +92,7 @@ internal fun MessageListScrollEffects(
 
     // 1. 位置记录：贴底记哨兵，否则记首可见消息 id + 偏移；首帧布局前不记
     if (savedScroll != null) {
+        val latestRows by rememberUpdatedState(rows)
         LaunchedEffect(listState, sid) {
             snapshotFlow {
                 val layout = listState.layoutInfo
@@ -88,7 +102,7 @@ internal fun MessageListScrollEffects(
                 else {
                     val message = messageIdForReadKey(first.key as String)
                     val visibleBottom = layout.visibleItemsInfo.lastOrNull()?.let { messageIdForReadKey(it.key as String) }
-                    val index = latestMessages.indexOfFirst { it.id == message }
+                    val index = readAnchorIndex(message, firstIndex, latestRows, latestMessages)
                     if (index < 0) return@snapshotFlow null
                     SavedScroll(
                         message, listState.firstVisibleItemScrollOffset,
@@ -150,7 +164,7 @@ internal fun MessageListScrollEffects(
                 if (canPin && appended) listState.scrollOrYield { scrollToItem(layout.totalItemsCount - 1) }
                 else latestFollow.startDetached()
             } else if (canPin && overhang > PinThresholdPx) {
-                ChatScrollProbe.ev("PIN", "scrollBy=${overhang.toInt()}px", slot = probeSlot)
+                ChatScrollProbe.ev("PIN", slot = probeSlot) { "scrollBy=${overhang.toInt()}px" }
                 listState.scrollOrYield { scrollBy(overhang) }
             } else {
                 latestFollow.onOverhang(overhang, fromUserScroll = userScroll)
@@ -168,7 +182,7 @@ internal fun MessageListScrollEffects(
             .drop(1)
             .collect {
                 if (latestLastIsUserSend && !latestHasNewer) {
-                    ChatScrollProbe.ev("newMsg回底", "total=${listState.layoutInfo.totalItemsCount}", slot = probeSlot)
+                    ChatScrollProbe.ev("newMsg回底", slot = probeSlot) { "total=${listState.layoutInfo.totalItemsCount}" }
                     latestFollow.follow()
                     listState.scrollOrYield { scrollToItem(listState.layoutInfo.totalItemsCount) }
                 }

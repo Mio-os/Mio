@@ -4,8 +4,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
+import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.VoiceProfile
 import com.mine.minechat.feature.voice.component.VoiceDetailContent
 import org.koin.androidx.compose.koinViewModel
@@ -42,4 +44,18 @@ fun VoiceDetailScreen(
         onFormatChange = viewModel::onFormatSelect,
         onPlaybackModeChange = viewModel::onPlaybackModeSelect,
     )
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun VoiceDetailPreview() {
+    val draft = VoiceProfile(id = "sample", name = "语音合成", model = "tts-1", voice = "alloy")
+    MineChatTheme {
+        VoiceDetailContent(
+            state = VoiceDetailUiState(draft = draft, savedName = draft.name, loaded = true),
+            onBack = {}, onNameChange = {}, onModelChange = {}, onVoiceChange = {},
+            onInstructionChange = {}, onBaseUrlChange = {}, onApiKeyChange = {},
+            onPathChange = {}, onFormatChange = {}, onSave = {},
+        )
+    }
 }

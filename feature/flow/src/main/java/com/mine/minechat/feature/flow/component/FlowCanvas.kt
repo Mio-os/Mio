@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -49,7 +50,7 @@ internal fun FlowCanvas(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
-    var scale by remember { mutableStateOf(1f) }
+    var scale by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) } // 屏幕像素
     val connection = remember { FlowCanvasConnection() }
     var draggingId by remember { mutableStateOf<String?>(null) }
@@ -90,9 +91,7 @@ internal fun FlowCanvas(
     }
     val currentPorts by rememberUpdatedState(ports)
     val connect by rememberUpdatedState(onConnect)
-    val draft = connection.draft
     val edges = remember(graph.edges, ports) { layoutFlowEdges(graph.edges, ports) }
-    val preview = draft?.let { previewFlowEdge(it, ports) }
 
     Box(
         modifier = modifier
@@ -142,9 +141,14 @@ internal fun FlowCanvas(
             Modifier
                 .fillMaxSize()
                 // 内容层不裁：graphicsLayer(clip = true) 裁的是层自己的盒子，缩小时会切内容；裁切交给最外层
-                .graphicsLayer(scaleX = scale, scaleY = scale, translationX = pan.x, translationY = pan.y),
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = pan.x
+                    translationY = pan.y
+                },
         ) {
-            EdgeLayer(edges, preview)
+            EdgeLayer(edges, ports, connection)
             FlowStartCard(
                 label = startLabel,
                 // 起点卡：可拖（松手落库）；吞点击（不在卡底加节点）
@@ -223,7 +227,7 @@ internal fun FlowCanvas(
                 connection.cancel()
                 onEdgeTap(edge)
             }
-            FlowPortAffordances(ports, graph, draft) { connection.tap(it, connect) }
+            FlowPortAffordances(ports, graph, connection) { connection.tap(it, connect) }
         }
     }
 }

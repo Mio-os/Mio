@@ -31,7 +31,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
@@ -193,14 +193,13 @@ private fun ComposerBubbleColumn(
             // 挖 1dp 格线需要离屏合成：Clear 只作用在本层（气泡），不会捅穿到窗口根
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .surface(surfaceStyle, bubbleShape, hazeState)
-            .drawWithContent {
-                // 先画气泡底面（填充/颗粒/描边）+ 内部内容（输入框、模型chip/胶囊节点/发送），
-                // 再挖居中装饰胶囊的 1dp 格线环，最后在缝的正中叠上下文环
-                drawContent()
-                drawDecorPillHole()
-                // 环只填「已用」段、空着仍透（无轨道）；读 Animatable ⇒ 扫弧每帧只重绘、不重组。
-                // 必须排在 drawDecorPillHole 之后：Clear 会擦掉同层先前画的一切
-                drawPillContextRing(decorPillRingGeometry(), contextRing, ringColors)
+            .drawWithCache {
+                val ring = decorPillRingGeometry()
+                onDrawWithContent {
+                    drawContent()
+                    drawDecorPillHole(ring)
+                    drawPillContextRing(ring, contextRing, ringColors)
+                }
             },
         content = content,
     )

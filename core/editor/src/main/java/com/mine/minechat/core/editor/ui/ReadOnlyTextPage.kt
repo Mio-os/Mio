@@ -65,8 +65,8 @@ fun ReadOnlyTextPage(
         Column(modifier = modifier.fillMaxSize()) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 when {
-                    state.errorText != null -> Hint(state.errorText)
-                    state.source == null -> Hint(stringResource(R.string.editor_loading))
+                    state.errorText != null -> EditorHint(state.errorText)
+                    state.source == null -> EditorHint(stringResource(R.string.editor_loading))
                     else -> Pages(state = state, onLoadPage = onLoadPage)
                 }
             }
@@ -134,18 +134,6 @@ private fun PageBlock(
             .fillMaxWidth()
             .padding(horizontal = Dimens.spacingM),
     )
-}
-
-@Composable
-private fun Hint(text: String) {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(Dimens.spacingL),
-        )
-    }
 }
 
 // 底部状态栏：行数 · 编码 · 只读原因（必须让用户知道为什么不能改）

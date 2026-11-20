@@ -29,7 +29,6 @@ import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.feature.chat.ChatDimens
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.SessionListItem
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -116,7 +115,6 @@ private fun DrawerListScrollMemory(
     }
     LaunchedEffect(listState) {
         snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
-            .distinctUntilChanged()
             .collect { (index, offset) -> onScrolled(index, offset) }
     }
 }

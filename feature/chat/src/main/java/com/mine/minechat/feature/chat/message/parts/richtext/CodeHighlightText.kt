@@ -62,7 +62,7 @@ internal fun rememberHighlightedAsync(
         val sinceTokenizeMs = (System.nanoTime() - lastTokenizeAt.longValue) / 1_000_000
         if (sinceTokenizeMs < PERIOD_MS) delay(SETTLE_MS)
         val built = withContext(Dispatchers.Default) { buildHighlightedString(code, language, colors) }
-        lastTokenizeAt.value = System.nanoTime()
+        lastTokenizeAt.longValue = System.nanoTime()
         HighlightCache.put(code, language, colors, built)
         state.value = built
         sticky.record(code, language, colors, built)

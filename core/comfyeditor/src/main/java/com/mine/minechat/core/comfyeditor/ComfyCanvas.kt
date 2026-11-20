@@ -22,6 +22,8 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import kotlinx.serialization.json.*
 import kotlin.math.*
 
+private val WireStroke = Stroke(width = 2.4f, cap = StrokeCap.Round)
+
 @Composable
 internal fun ComfyCanvas(state: ComfyEditorState, layout: ComfyGraphLayout) {
     val current by rememberUpdatedState(layout)
@@ -62,11 +64,16 @@ internal fun ComfyCanvas(state: ComfyEditorState, layout: ComfyGraphLayout) {
             .background(MaterialTheme.colorScheme.surfaceContainerHigh,MaterialTheme.shapes.medium),
             verticalAlignment=Alignment.CenterVertically) {
             TextButton(onClick={state.transform(state.viewport.center,Offset.Zero,.8f)}) { Text("−") }
-            Text((state.zoom*100).roundToInt().toString()+"%",style=MaterialTheme.typography.labelMedium)
+            ZoomLabel(state)
             TextButton(onClick={state.transform(state.viewport.center,Offset.Zero,1.25f)}) { Text("+") }
             TextButton(onClick={state.fit(layout)}) { Text("全图") }
         }
     }
+}
+
+@Composable
+private fun ZoomLabel(state: ComfyEditorState) {
+    Text((state.zoom * 100).roundToInt().toString() + "%", style = MaterialTheme.typography.labelMedium)
 }
 
 private fun Modifier.canvasGestures(state: ComfyEditorState, layout: ()->ComfyGraphLayout) =
@@ -114,8 +121,13 @@ private fun Modifier.canvasGestures(state: ComfyEditorState, layout: ()->ComfyGr
 
 @Composable
 private fun GraphCards(state: ComfyEditorState, layout: ComfyGraphLayout) {
-    val visible=Rect(state.world(Offset.Zero),state.world(Offset(state.viewport.width,state.viewport.height))).inflate(30f)
-    val cards=layout.cards.values.filter { visible.overlaps(Rect(state.position(it.id),Size(it.width,it.height))) }
+    val cards = remember(state, layout) {
+        derivedStateOf {
+            val end = Offset(state.viewport.width, state.viewport.height)
+            val visible = Rect(state.world(Offset.Zero), state.world(end)).inflate(30f)
+            layout.cards.values.filter { visible.overlaps(Rect(state.position(it.id), Size(it.width, it.height))) }
+        }
+    }.value
     Layout(content={ for (card in cards) key(card.id) { ComfyNodeCard(card,layout.wired,state) } },
         modifier=Modifier.fillMaxSize()) { measurables,constraints ->
         val measured=measurables.map { it.measure(Constraints()) }
@@ -142,14 +154,17 @@ private fun ComfyWires(state: ComfyEditorState, layout: ComfyGraphLayout) {
         }
     }
     val paint=remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize=15f } }
+    val wirePath by remember { lazy(LazyThreadSafetyMode.NONE) { Path() } }
     Canvas(Modifier.fillMaxSize()) {
         val unit=density*state.zoom
         val origin=state.pan*density
         val step=(22f*unit).coerceAtLeast(12.dp.toPx())
+        val radius = 1.dp.toPx()
+        val firstY = (origin.y % step + step) % step
         var x=(origin.x%step+step)%step
         while(x<size.width) {
-            var y=(origin.y%step+step)%step
-            while(y<size.height) { drawCircle(grid,1.dp.toPx(),Offset(x,y)); y+=step }
+            var y = firstY
+            while(y<size.height) { drawCircle(grid,radius,Offset(x,y)); y+=step }
             x+=step
         }
         withTransform({ translate(origin.x,origin.y); scale(unit,unit,Offset.Zero) }) {
@@ -160,8 +175,11 @@ private fun ComfyWires(state: ComfyEditorState, layout: ComfyGraphLayout) {
             fun anchor(p: Socket)=state.position(p.node)+layout.cards.getValue(p.node).anchor(p)
             fun wire(a: Offset,b: Offset,color: Color) {
                 val bend=(abs(b.x-a.x)*.5f).coerceIn(40f,160f)
-                val path=Path().apply { moveTo(a.x,a.y); cubicTo(a.x+bend,a.y,b.x-bend,b.y,b.x,b.y) }
-                drawPath(path,color,style=Stroke(width=2.4f,cap=StrokeCap.Round))
+                val path = wirePath
+                path.rewind()
+                path.moveTo(a.x, a.y)
+                path.cubicTo(a.x + bend, a.y, b.x - bend, b.y, b.x, b.y)
+                drawPath(path, color, style = WireStroke)
             }
             for(w in layout.wires) wire(anchor(w.from),anchor(w.to),socketColor(w.from.type))
             val src=state.armed

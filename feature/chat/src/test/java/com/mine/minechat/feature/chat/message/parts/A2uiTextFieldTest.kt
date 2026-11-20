@@ -36,9 +36,8 @@ class A2uiTextFieldTest {
     fun `failed check wins over regexp and reports its own message`() {
         val error = a2uiFieldError(
             text = "abc",
-            variant = ShortText,
-            validationRegexp = "^\\d+$",
             checks = listOf(rule(false, "必填")),
+            validationPattern = { error("Failed checks take precedence over the pattern") },
         )
         assertEquals("必填", error)
     }
@@ -47,9 +46,8 @@ class A2uiTextFieldTest {
     fun `first failing check wins`() {
         val error = a2uiFieldError(
             text = "abc",
-            variant = ShortText,
-            validationRegexp = null,
             checks = listOf(rule(true, "A"), rule(false, "B"), rule(false, "C")),
+            validationPattern = { null },
         )
         assertEquals("B", error)
     }
@@ -58,9 +56,8 @@ class A2uiTextFieldTest {
     fun `regexp mismatch reports format error`() {
         val error = a2uiFieldError(
             text = "abc",
-            variant = ShortText,
-            validationRegexp = "^\\d+$",
             checks = emptyList(),
+            validationPattern = { Regex("^\\d+$") },
         )
         assertEquals("格式不正确", error)
     }
@@ -70,9 +67,8 @@ class A2uiTextFieldTest {
         assertNull(
             a2uiFieldError(
                 text = "",
-                variant = ShortText,
-                validationRegexp = "^\\d+$",
                 checks = emptyList(),
+                validationPattern = { error("Empty text skips pattern validation") },
             ),
         )
     }
@@ -82,9 +78,8 @@ class A2uiTextFieldTest {
         assertNull(
             a2uiFieldError(
                 text = "123",
-                variant = Number,
-                validationRegexp = "^\\d+$",
                 checks = listOf(rule(true, "ok")),
+                validationPattern = { Regex("^\\d+$") },
             ),
         )
     }

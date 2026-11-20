@@ -55,19 +55,18 @@ fun Modifier.surface(
             }
         is SurfaceFill.Gradient -> Modifier
             .clip(shape)
-            .drawBehind {
+            .drawWithCache {
                 val (start, end) = gradientEndpoints(size.width, size.height, f.angleDeg)
-                drawRect(
-                    brush = if (f.stops != null) {
-                        Brush.linearGradient(
-                            colorStops = f.stops.zip(f.colors).toTypedArray(),
-                            start = start,
-                            end = end,
-                        )
-                    } else {
-                        Brush.linearGradient(colors = f.colors, start = start, end = end)
-                    },
-                )
+                val brush = if (f.stops != null) {
+                    Brush.linearGradient(
+                        colorStops = f.stops.zip(f.colors).toTypedArray(),
+                        start = start,
+                        end = end,
+                    )
+                } else {
+                    Brush.linearGradient(colors = f.colors, start = start, end = end)
+                }
+                onDrawBehind { drawRect(brush) }
             }
         is SurfaceFill.Image -> Modifier
             .clip(shape)
@@ -105,10 +104,11 @@ private fun Modifier.segmentStroke(
     val below = if (openBottom) width else 0f
     val outlineSize = Size((size.width - width).coerceAtLeast(0f), (size.height - width + above + below).coerceAtLeast(0f))
     val outline = shape.createOutline(outlineSize, layoutDirection, this)
+    val line = Stroke(width)
     onDrawWithContent {
         drawContent()
         clipRect {
-            translate(inset, inset - above) { drawOutline(outline, stroke.color, style = Stroke(width)) }
+            translate(inset, inset - above) { drawOutline(outline, stroke.color, style = line) }
         }
     }
 }

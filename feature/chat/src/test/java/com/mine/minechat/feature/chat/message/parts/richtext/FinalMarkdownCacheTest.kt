@@ -11,9 +11,24 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.security.MessageDigest
 
 class FinalMarkdownCacheTest {
     @get:Rule val folder = TemporaryFolder()
+
+    @Test
+    fun filenamesStayCompatibleWithPreviouslyPersistedUnicodeContent() {
+        val sessionHash = "a63280253f17d4401f9d5b66220903ea555fbd499bd9196ee0392696d192c18f"
+        val content = "中文 body 😀"
+        val previousDigest = MessageDigest.getInstance("SHA-256")
+            .digest("${FinalMarkdownCodec.VERSION}|reply|2|true|$content".toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val dir = folder.newFolder()
+        val bytes = byteArrayOf(4, 2)
+        File(dir, "$sessionHash-$previousDigest.mdpack").writeBytes(bytes)
+        val key = FinalMarkdownKey.of("会话", "reply", 2, true, content)
+        assertArrayEquals(bytes, FinalMarkdownDiskStore(dir).read(key))
+    }
 
     @Test
     fun roundTripKeepsTheSanitizedNodesAndPageBoundaries() {

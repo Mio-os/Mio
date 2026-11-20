@@ -47,6 +47,9 @@ import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.NavBarMode
 import kotlin.math.roundToInt
 
+private val SegmentTrackShape = RoundedCornerShape(Dimens.segmentTabCorner)
+private val SegmentButtonShape = RoundedCornerShape(Dimens.segmentTabButtonCorner)
+
 // 无外部位置时（纯点击切换的宿主）：位置自己跑到位——略带回弹，过冲由拉伸形态自然体现
 private const val SelfFollowDamping = 0.82f
 private const val SelfFollowStiffness = 900f
@@ -85,18 +88,14 @@ fun SegmentTabRow(
             )
         }
     }
-    // 越界夹取：弹簧到站会轻微过冲
-    val pos = (external?.value ?: selfFollow.value).coerceIn(0f, lastIndex)
-    val direction = rememberTabDirection(pos)
-
     val glassNav = LocalNavBarMode.current == NavBarMode.Glass
     val trackSurfaceMod = if (glassNav) {
         Modifier.liquidGlassNavBar(backdrop = glassBackdrop)
     } else {
         Modifier
-            .shadow(elevation = Dimens.segmentTabElevation, shape = RoundedCornerShape(Dimens.segmentTabCorner))
-            .clip(RoundedCornerShape(Dimens.segmentTabCorner))
-            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), RoundedCornerShape(Dimens.segmentTabCorner))
+            .shadow(elevation = Dimens.segmentTabElevation, shape = SegmentTrackShape)
+            .clip(SegmentTrackShape)
+            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), SegmentTrackShape)
     }
 
     // 关闭 M3 最小触达强制（48dp）：36dp 分段不再被撑到 48dp 布局高
@@ -107,6 +106,9 @@ fun SegmentTabRow(
                 .then(trackSurfaceMod)
                 .padding(Dimens.segmentTabInnerPadding),
         ) {
+            // 越界夹取：弹簧到站会轻微过冲。只有滑块和标签跟随每一帧。
+            val pos = (external?.value ?: selfFollow.value).coerceIn(0f, lastIndex)
+            val direction = rememberTabDirection(pos)
             val gapPx = with(density) { Dimens.segmentTabGap.toPx() }
             val innerPx = with(density) { maxWidth.toPx() }
             val slotPx = ((innerPx - gapPx * (visible - 1)) / visible).coerceAtLeast(0f)
@@ -149,8 +151,8 @@ fun SegmentTabRow(
                     Modifier.liquidGlassLensPill(backdrop = glassBackdrop)
                 } else {
                     Modifier
-                        .clip(RoundedCornerShape(Dimens.segmentTabButtonCorner))
-                        .surface(solidStyle(SchemeColorSlot.SurfaceBright), RoundedCornerShape(Dimens.segmentTabButtonCorner))
+                        .clip(SegmentButtonShape)
+                        .surface(solidStyle(SchemeColorSlot.SurfaceBright), SegmentButtonShape)
                 }
                 Box(
                     modifier = Modifier

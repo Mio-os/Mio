@@ -72,9 +72,9 @@ fun rememberConfigurationBindingPicker(
     onSelect: (String) -> Unit,
 ): CardGroupScope.() -> Unit {
     var open by remember(binding) { mutableStateOf(false) }
-    val selected = options.firstOrNull { it.id == selectedId }
-    val value = selectedId.takeIf(String::isNotBlank)?.let {
-        selected?.label ?: stringResource(R.string.binding_unavailable)
+    val value = selectedId.takeIf(String::isNotBlank)?.let { id ->
+        remember(options, id) { options.firstOrNull { it.id == id }?.label }
+            ?: stringResource(R.string.binding_unavailable)
     }
     if (open) {
         SingleOptionPickerDialog(
@@ -99,7 +99,7 @@ fun rememberConfigurationModelBinding(
     onSelect: (String) -> Unit,
 ): CardGroupScope.() -> Unit {
     var open by remember(binding) { mutableStateOf(false) }
-    val selected = models.firstOrNull { it.id == selectedId }
+    val selected = remember(models, selectedId) { models.firstOrNull { it.id == selectedId } }
     return {
         item(
             onClick = { open = !open },

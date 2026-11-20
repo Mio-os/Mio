@@ -12,7 +12,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import com.mine.minechat.core.designsystem.theme.ContextRingColors
 import kotlin.math.PI
 
@@ -78,7 +77,6 @@ internal fun DrawScope.drawPillContextRing(
     val inF = state.inputFraction.coerceIn(0f, 1f)
     val outF = state.outputFraction.coerceIn(0f, 1f - inF)
     if (inF <= 0f && outF <= 0f) return
-    val style = Stroke(width = geometry.gap, cap = StrokeCap.Butt)
     fun strip(from: Float, to: Float, color: Color) {
         pillRingStrip(
             width = geometry.width, height = geometry.height, from = from, to = to,
@@ -99,7 +97,7 @@ internal fun DrawScope.drawPillContextRing(
                     useCenter = false,
                     topLeft = Offset(geometry.left + left, geometry.top + top),
                     size = Size(side, side),
-                    style = style,
+                    style = geometry.stroke,
                 )
             },
         )

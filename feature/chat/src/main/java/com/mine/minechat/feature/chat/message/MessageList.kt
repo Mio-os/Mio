@@ -113,7 +113,7 @@ fun MessageList(
     val pageWindow = rememberPageRowWindow(plannedRows, messages, listState, pageMotion, newerCount)
     val rows = pageWindow.rows
     if (config.markdownEnabled && prepared.isEmpty()) {
-        PreheatSkinnedBodyWindow(listState, messages, skin, macroEvaluator?.contextStamp.orEmpty(), config.latexEnabled, newerCount, generating)
+        PreheatSkinnedBodyWindow(listState, messages, rows, skin, macroEvaluator?.contextStamp.orEmpty(), config.latexEnabled, newerCount, generating)
     }
     val scope = rememberCoroutineScope()
     val followState = remember {
@@ -126,15 +126,13 @@ fun MessageList(
     val ttsController = LocalTtsPlayback.current
     val ttsState = ttsController?.state?.collectAsStateWithLifecycle()?.value
 
-    val probeSlot = remember { ChatScrollProbe.nextSlot() }
+    val probeSlot = if (ProbeGate.ON) remember { ChatScrollProbe.nextSlot() } else 0
     if (ProbeGate.ON) {
-        ChatScrollProbe.ev(
-            "restore",
+        ChatScrollProbe.ev("restore", slot = probeSlot) {
             "saved=${saved?.let { if (it.anchorId.isEmpty()) "Bottom" else "${it.anchorId.takeLast(6)}:${it.offset}" } ?: "null"} " +
                 "anchorIdx=$anchorDataIndex initIdx=${initial.index} initOff=${initial.offset} " +
-                "size=${messages.size} part=${restoreBlock?.part} block=${restoreBlock?.ordinal} mode=${if (anchorDataIndex != null) "D" else "F"}",
-            slot = probeSlot,
-        )
+                "size=${messages.size} part=${restoreBlock?.part} block=${restoreBlock?.ordinal} mode=${if (anchorDataIndex != null) "D" else "F"}"
+        }
         SideEffect { ChatScrollProbe.ev("ML重组", slot = probeSlot) }
         DisposableEffect(Unit) { onDispose { ChatScrollProbe.ev("slot销毁", slot = probeSlot) } }
     }
@@ -191,7 +189,7 @@ fun MessageList(
         // 用户发送判据：末条为用户行且来源 user（程序化轮的 schedule/goal/子代理行不算发送）
         lastIsUserSend = lastMessage != null &&
             lastMessage.role == ChatRole.User && lastMessage.source == MessageSource.USER,
-        hasNewer = newerCount > 0 || pageWindow.hasRemainingNewerRows, positions = positions, messages = messages,
+        hasNewer = newerCount > 0 || pageWindow.hasRemainingNewerRows, positions = positions, messages = messages, rows = rows,
     )
 
     // 等待指示器（末条下方的零高度浮层）：首响/轮间/流程节点任一为真 ⇒ 亮起。

@@ -15,17 +15,12 @@ import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.tool.Tool
-import com.mine.minechat.core.model.ToolDefinition
-import com.mine.minechat.core.model.ToolResultContent
-import com.mine.minechat.core.model.ToolSource
 import com.mine.minechat.core.domain.tool.HANIME_TOOL_ID
 import com.mine.minechat.core.domain.tool.MOBILE_TOOL_ID
 import com.mine.minechat.core.domain.tool.MOEGIRL_TOOL_ID
 import com.mine.minechat.core.domain.tool.VERCEL_GATEWAY_TOOL_ID
 import com.mine.minechat.feature.tools.R
 import com.mine.minechat.feature.tools.component.ToolDescriptionCard
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
 import org.koin.androidx.compose.koinViewModel
 
 // 本地工具集详情页：一个工具一张可编辑「给模型的描述」卡（多工具并行）。
@@ -96,7 +91,7 @@ private fun LocalToolsDetailPreview() {
     MineChatTheme {
         LocalToolsDetailContent(
             groupId = MOEGIRL_TOOL_ID,
-            tools = listOf(mockTool("moegirl_search", "搜索ACG、二次元、动漫、游戏相关条目 — 萌娘百科专用搜索")),
+            tools = listOf(previewLocalTool("moegirl_search", "搜索ACG、二次元、动漫、游戏相关条目 — 萌娘百科专用搜索")),
             overrides = emptyMap(),
             onBack = {},
             onSettingsClick = {},
@@ -112,8 +107,8 @@ private fun LocalToolsDetailHanimePreview() {
         LocalToolsDetailContent(
             groupId = HANIME_TOOL_ID,
             tools = listOf(
-                mockTool("hanime_search", "Hanime平台里番动漫搜索，返回列表"),
-                mockTool("hanime_details", "需要先调用搜索工具获取对应想要访问的链接，作为输入值，获取对应的详情"),
+                previewLocalTool("hanime_search", "Hanime平台里番动漫搜索，返回列表"),
+                previewLocalTool("hanime_details", "需要先调用搜索工具获取对应想要访问的链接，作为输入值，获取对应的详情"),
             ),
             overrides = emptyMap(),
             onBack = {},
@@ -121,18 +116,4 @@ private fun LocalToolsDetailHanimePreview() {
             onDescriptionChange = { _, _ -> },
         )
     }
-}
-
-private fun mockTool(name: String, description: String): Tool = object : Tool {
-    override val definition = ToolDefinition(
-        name = name,
-        description = description,
-        inputSchema = buildJsonObject { },
-        source = ToolSource.LOCAL,
-    )
-
-    override suspend fun invoke(
-        arguments: JsonObject,
-        call: com.mine.minechat.core.domain.tool.ToolCallContext,
-    ): ToolResultContent = ToolResultContent("")
 }

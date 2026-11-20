@@ -1,10 +1,13 @@
 package com.mine.minechat.feature.globalconfig.component
 
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.model.FlowGraph
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.globalconfig.GlobalConfigUiState
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,6 +33,37 @@ class GlobalConfigContentLayoutTest {
             }
         }
         compose.waitForIdle()
+    }
+
+    private class CountedList<T>(private val items: List<T>) : AbstractList<T>() {
+        var reads = 0
+        override val size get() = items.size
+        override fun get(index: Int): T {
+            reads++
+            return items[index]
+        }
+    }
+
+    @Test
+    fun unrelatedConfigChangesReuseBindingCandidates() {
+        val flows = CountedList(List(256) { FlowGraph("f$it", "Flow $it") })
+        val models = CountedList(List(256) { ModelInfo("m$it", "wire$it", "Model $it", "p") })
+        val state = GlobalConfigUiState(models = models, flows = flows)
+        val setting = mutableIntStateOf(0)
+        val actions = GlobalConfigActions()
+        compose.setContent {
+            MineChatTheme {
+                GlobalBindingTab(state.copy(config = state.config.copy(compressRatio = setting.intValue)), actions)
+            }
+        }
+        compose.waitForIdle()
+        flows.reads = 0
+        models.reads = 0
+        repeat(32) {
+            compose.runOnIdle { setting.intValue++ }
+            compose.waitForIdle()
+        }
+        assertEquals(listOf(0, 0), listOf(flows.reads, models.reads))
     }
 
     // 空态：候选清单全空 ⇒ 各行全落「未选择 · 未绑定」，手动压缩分支。

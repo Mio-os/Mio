@@ -80,10 +80,14 @@ internal class ChatSendCoordinator(
                 }
                 is SendChatResult.Rejected -> {
                     writer.remove(request.requestId)
-                    uiState.update {
-                        it.copy(messages = it.messages.filterNot { item -> item.id == request.messageId },
-                            draft = it.draft.ifBlank { state.draft },
-                            attachments = state.attachments + it.attachments)
+                    if (uiState.value.sessionId == sid && (sid != null || selection.currentAssistantId.value == assistantId)) {
+                        uiState.update {
+                            it.copy(messages = it.messages.filterNot { item -> item.id == request.messageId },
+                                draft = it.draft.ifBlank { state.draft },
+                                attachments = state.attachments + it.attachments)
+                        }
+                    } else if (sid != null && sessions.sessionDrafts[sid]?.isBlank() == true) {
+                        sessions.sessionDrafts[sid] = state.draft
                     }
                     errors.tryEmit(result.message)
                 }

@@ -8,6 +8,7 @@ import androidx.compose.material3.SliderColors
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -43,6 +44,7 @@ internal fun HollowSliderTrack(
     val trackHeight = with(density) { HollowTrackHeight.toPx() }
     val colors = SliderDefaults.colors()
     val ringColor = MaterialTheme.colorScheme.primary
+    val paths = remember { HollowTrackPaths() }
     Canvas(modifier = Modifier.fillMaxWidth().height(HollowTrackHeight)) {
         val length = size.width
         if (length <= 0f) return@Canvas
@@ -52,28 +54,26 @@ internal fun HollowSliderTrack(
         val span = range.endInclusive - range.start
         val fraction = if (span <= 0f) 0f else ((state.value - range.start) / span).coerceIn(0f, 1f)
         val ringX = fraction * length
-        val cut = hollowRingCutPath(ringX = ringX, centerY = center.y, radius = radius)
+        paths.setRing(ringX = ringX, centerY = center.y, radius = radius)
         // 底轨（未活动色）：环心 → 槽右端再外扩一个 r；外端全圆，缺口侧由环外圆咬掉
         drawPath(
-            path = hollowBarPath(
+            path = paths.bar(
                 startX = ringX,
                 endX = length + radius,
                 height = trackHeight,
                 leftRadius = 0f,
                 rightRadius = barRadius,
-                cut = cut,
             ),
             color = colors.inactiveTrackColor,
         )
         // 活动色：槽左端外扩一个 r → 环心；外端全圆，缺口侧由环外圆咬掉
         drawPath(
-            path = hollowBarPath(
+            path = paths.bar(
                 startX = -radius,
                 endX = ringX,
                 height = trackHeight,
                 leftRadius = barRadius,
                 rightRadius = 0f,
-                cut = cut,
             ),
             color = colors.activeTrackColor,
         )
@@ -126,33 +126,30 @@ private fun DrawScope.drawLevelDots(
     }
 }
 
-// 环外圆挖孔路径（缺口 = 环脚印本身）；半径必须与 drawHollowRing 的环外缘同值，否则相切处漏 1px 缝
-private fun hollowRingCutPath(ringX: Float, centerY: Float, radius: Float): Path = Path().apply {
-    addOval(Rect(ringX - radius, centerY - radius, ringX + radius, centerY + radius))
-}
+// 两段轨道依次绘制。每次更新复用三个路径，缺口半径与环外缘相同。
+private class HollowTrackPaths {
+    private val cut = Path()
+    private val outline = Path()
+    private val result = Path()
 
-// 轨道条路径：[startX, endX] 区间，左右端各自圆角（0 = 平口），再减去环外圆
-private fun hollowBarPath(
-    startX: Float,
-    endX: Float,
-    height: Float,
-    leftRadius: Float,
-    rightRadius: Float,
-    cut: Path,
-): Path = Path().apply {
-    op(
-        Path().apply {
-            addRoundRect(
-                RoundRect(
-                    rect = Rect(startX, 0f, endX, height),
-                    topLeft = CornerRadius(leftRadius),
-                    bottomLeft = CornerRadius(leftRadius),
-                    topRight = CornerRadius(rightRadius),
-                    bottomRight = CornerRadius(rightRadius),
-                )
-            )
-        },
-        cut,
-        PathOperation.Difference,
-    )
+    fun setRing(ringX: Float, centerY: Float, radius: Float) {
+        cut.rewind()
+        cut.addOval(Rect(ringX - radius, centerY - radius, ringX + radius, centerY + radius))
+    }
+
+    fun bar(startX: Float, endX: Float, height: Float, leftRadius: Float, rightRadius: Float): Path {
+        outline.rewind()
+        outline.addRoundRect(
+            RoundRect(
+                rect = Rect(startX, 0f, endX, height),
+                topLeft = CornerRadius(leftRadius),
+                bottomLeft = CornerRadius(leftRadius),
+                topRight = CornerRadius(rightRadius),
+                bottomRight = CornerRadius(rightRadius),
+            ),
+        )
+        result.rewind()
+        result.op(outline, cut, PathOperation.Difference)
+        return result
+    }
 }
