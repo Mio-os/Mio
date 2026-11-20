@@ -195,7 +195,9 @@ class AgentLoop<I>(
                     )
                 }
                 messages = messages + (result.assistant ?: assistantMessage(result)) + tools.messages
-                val shrunk = ports.beforeNextStep(step, messages)
+                val shrunk = com.mine.minechat.core.domain.session.withTraceFields({ put("step", step) }) {
+                    ports.beforeNextStep(step, messages)
+                }
                 // 瘦身真改动了结构（清旧占位/前缀摘要）⇒ 本 RUN 冻结重拼：
                 // 重拼会以原始尾部覆盖压缩产物，且越线 RUN 会每步重复触发摘要调用。
                 if (shrunk != messages) prefixFrozen = true

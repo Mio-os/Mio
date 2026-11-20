@@ -182,12 +182,12 @@ internal object OpenAiResponsesStreamFormat : ChatStreamFormat {
         val usage = obj["response"]?.jsonObjectOrNull?.get("usage")?.jsonObjectOrNull
             ?: obj["usage"]?.jsonObjectOrNull
             ?: return null
-        return TokenUsage(
-            promptTokens = usage["input_tokens"]?.jsonPrimitiveOrNull?.intOrNull ?: 0,
-            completionTokens = usage["output_tokens"]?.jsonPrimitiveOrNull?.intOrNull ?: 0,
-            cachedTokens = usage["input_tokens_details"]?.jsonObjectOrNull
-                ?.get("cached_tokens")?.jsonPrimitiveOrNull?.intOrNull ?: 0,
-        )
+        return com.mine.minechat.core.model.ReportedTokens(
+            input = usage["input_tokens"]?.jsonPrimitiveOrNull?.intOrNull,
+            output = usage["output_tokens"]?.jsonPrimitiveOrNull?.intOrNull,
+            read = usage["input_tokens_details"]?.jsonObjectOrNull
+                ?.get("cached_tokens")?.jsonPrimitiveOrNull?.intOrNull,
+        ).usage()
     }
 
     // 错误两形态：顶层 message（error 事件）/ response.error.message（response.failed）

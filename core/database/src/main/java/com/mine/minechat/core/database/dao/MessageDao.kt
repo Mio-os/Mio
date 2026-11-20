@@ -20,6 +20,12 @@ interface MessageDao {
     """)
     suspend fun getPath(sessionId: String): List<MessagePathRow>
 
+    @Query("""SELECT id, role, created_at AS time, finished_at AS ended, substr(content,1,100) AS preview,
+        prompt_tokens AS input, completion_tokens AS output, stats_request_count AS requests,
+        stats_model_time_ms AS modelMs, stats_tool_time_ms AS toolMs, stats_ttft_sum_ms AS firstSum,
+        stats_ttft_count AS firstCount FROM message WHERE session_id = :sessionId ORDER BY created_at,id""")
+    fun observeHistory(sessionId: String): kotlinx.coroutines.flow.Flow<List<MessageHistoryRow>>
+
     @Query("SELECT * FROM message WHERE id IN (:ids)")
     suspend fun getByIds(ids: List<String>): List<MessageEntity>
 
@@ -104,4 +110,10 @@ data class MessagePathRow(
     @ColumnInfo(name = "version_index") val versionIndex: Int,
     @ColumnInfo(name = "is_selected") val isSelected: Boolean,
     @ColumnInfo(name = "created_at") val createdAt: Long,
+)
+
+data class MessageHistoryRow(
+    val id: String, val role: String, val time: Long, val ended: Long?, val preview: String,
+    val input: Int?, val output: Int?, val requests: Int?, val modelMs: Long?, val toolMs: Long?,
+    val firstSum: Long?, val firstCount: Int?,
 )

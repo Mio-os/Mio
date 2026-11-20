@@ -8,6 +8,9 @@ import com.mine.minechat.core.domain.session.SessionTurnResult
 import com.mine.minechat.core.domain.session.SubagentSettlement
 import com.mine.minechat.core.domain.tool.AgentEvent
 import com.mine.minechat.core.model.session.TurnEndReason
+import com.mine.minechat.core.domain.session.SessionTrace
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.util.concurrent.ConcurrentHashMap
 
 // 单 run 的回合/步上报口（AgentKernel 内部件）：事实 → RunRecord + 回合相位机 + 内核事件流。
@@ -21,9 +24,13 @@ internal class RunProgress(
     private val store: KernelStore,
     private val liveRuns: KernelLiveRegistry,
     private val emit: (KernelEvent) -> Unit,
+    traceEvent: (String, String, kotlinx.serialization.json.JsonObject) -> Unit,
     private val receiptsPersisted: () -> Unit = {},
     private val publish: (String) -> Unit,
 ) : AgentLoopListener {
+    val trace = SessionTrace(sessionId, { type, payload -> traceEvent(sessionId, type, payload) }, {
+        buildJsonObject { put("runId", runId.value); put("replyId", replyAnchor) }
+    })
     override fun onReceiptsPersisted() = synchronized(lock) { receiptsPersisted() }
 
     override fun onReplyAnchor(replyId: String) {
@@ -161,6 +168,7 @@ internal class RunProgress(
             else -> TurnEndReason.FAILED
         }
         val messageId = record.resultMessageId
+        trace.event("run/end") { put("status", reason); put("messageId", messageId); put("durationMs", trace.elapsed()); put("error", failureMessage) }
         emit(KernelEvent.TurnEnded(sessionId, runId, reason, messageId, lastUsage, replyAnchor))
     }
 

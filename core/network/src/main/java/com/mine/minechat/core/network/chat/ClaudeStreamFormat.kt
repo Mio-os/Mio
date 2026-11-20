@@ -231,13 +231,17 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
     // usage 只在 message_delta 事件里携带
     override fun parseUsage(payload: String): TokenUsage? {
         val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return null
-        if (obj["type"]?.jsonPrimitiveOrNull?.contentOrNull != "message_delta") return null
-        val u = obj["usage"]?.jsonObjectOrNull ?: return null
-        return TokenUsage(
-            promptTokens = u["input_tokens"]?.jsonPrimitiveOrNull?.intOrNull ?: 0,
-            completionTokens = u["output_tokens"]?.jsonPrimitiveOrNull?.intOrNull ?: 0,
-            cachedTokens = (u["cache_read_input_tokens"]?.jsonPrimitiveOrNull?.intOrNull ?: 0) +
-                (u["cache_creation_input_tokens"]?.jsonPrimitiveOrNull?.intOrNull ?: 0),
-        )
+        val u = when (obj["type"]?.jsonPrimitiveOrNull?.contentOrNull) {
+            "message_start" -> obj["message"]?.jsonObjectOrNull?.get("usage")
+            "message_delta" -> obj["usage"]
+            else -> null
+        }?.jsonObjectOrNull ?: return null
+        return com.mine.minechat.core.model.ReportedTokens(
+            input = u["input_tokens"]?.jsonPrimitiveOrNull?.intOrNull,
+            output = u["output_tokens"]?.jsonPrimitiveOrNull?.intOrNull,
+            read = u["cache_read_input_tokens"]?.jsonPrimitiveOrNull?.intOrNull,
+            write = u["cache_creation_input_tokens"]?.jsonPrimitiveOrNull?.intOrNull,
+            exclusiveInput = true,
+        ).usage()
     }
 }

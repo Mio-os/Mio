@@ -40,6 +40,21 @@ class ChatToolBatchTest {
     }
 
     @Test
+    fun `parallel completion events precede ordered result assembly`() = runBlocking {
+        val finishes = mutableListOf<String>()
+        val trace = com.mine.minechat.core.domain.session.SessionTrace("s", { type, data ->
+            if (type == "tool/dispatch/end") finishes += data.getValue("callId").toString().trim('"')
+        }, { JsonObject(emptyMap()) })
+        val calls = listOf(call("a"), call("b"))
+        val result = kotlinx.coroutines.withContext(trace) {
+            runToolCalls(FakeDispatcher(mapOf("a" to 100L, "b" to 1L)), calls,
+                com.mine.minechat.core.domain.tool.TurnIdentity("s", toolRound = 1), configuredReads = setOf("a","b"))
+        }
+        assertEquals(listOf("c-b","c-a"), finishes)
+        assertEquals(calls, result.map { it.call })
+    }
+
+    @Test
     fun `结果按原调用顺序回填且并发有上限`() = runBlocking {
         val dispatcher = FakeDispatcher(mapOf("a" to 120L, "b" to 60L, "c" to 30L, "d" to 10L, "e" to 5L))
         val calls = listOf("a", "b", "c", "d", "e").map { call(it) }

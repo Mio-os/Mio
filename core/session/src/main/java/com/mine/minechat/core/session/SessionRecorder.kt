@@ -13,6 +13,9 @@ import kotlinx.serialization.json.putJsonArray
 // 会话记录器：把生成过程翻译成事件（core:session 的唯一业务入口，事件格式集中在此定义）；实现绝不抛。
 interface SessionRecorder {
 
+    fun snapshot(messages: List<PromptMessage>): String? = null
+    fun scoped(session: String, fields: () -> JsonObject): SessionRecorder = this
+
     fun turnStart(sessionId: String, assistantId: String, modelWireId: String)
 
     fun stepStart(sessionId: String, step: Int)
@@ -56,7 +59,16 @@ interface SessionRecorder {
 class JsonlSessionRecorder(
     private val sink: com.mine.minechat.core.domain.session.SessionLogSink,
     private val snapshots: PromptSnapshotStore,
+    private val ownerSession: String? = null,
+    private val fields: () -> JsonObject = { JsonObject(emptyMap()) },
 ) : SessionRecorder {
+    override fun snapshot(messages: List<PromptMessage>): String? = runCatching {
+        val text = PromptCodec.encode(messages)
+        snapshots.prepare(text).also { snapshots.writeAsync(text, it) }.hash
+    }.getOrNull()
+
+    override fun scoped(session: String, fields: () -> JsonObject) = JsonlSessionRecorder(sink, snapshots, session, fields)
+
 
     override fun turnStart(sessionId: String, assistantId: String, modelWireId: String) = emit(
         sessionId,
@@ -172,7 +184,11 @@ class JsonlSessionRecorder(
     override fun custom(sessionId: String, type: String, payload: JsonObject) = emit(sessionId, type, payload)
 
     private fun emit(sessionId: String, type: String, payload: JsonObject) {
-        runCatching { sink.append(SessionEventDraft(sessionId, type, payload)) }
+        runCatching {
+            val draft = SessionEventDraft(sessionId, type, JsonObject(fields() + payload))
+            sink.append(draft)
+            if (ownerSession != null && ownerSession != sessionId) sink.append(draft.copy(sessionId = ownerSession))
+        }
     }
 
     private companion object {

@@ -18,6 +18,7 @@ import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.RunSource
 import java.util.UUID
+import kotlinx.serialization.json.put
 import kotlinx.coroutines.flow.map
 
 class RuntimeAgentCommands(
@@ -109,8 +110,12 @@ class RuntimeAgentCommands(
         runtime.awaitReady()
         if (busy(sessionId)) return null
         val resolved = resolver.resolve(sessionId) as? SessionResolution.Resolved ?: return null
-        return budget.fold(resolved.assistant, sessionId, messages.getTimeline(sessionId).messages, Trigger.Manual, "")
-            .also { if (it is com.mine.minechat.core.domain.session.BudgetOutcome.Compressed) timeline.changed(sessionId) }
+        val trace = com.mine.minechat.core.domain.session.SessionTrace(sessionId, { type, data ->
+            kernel.sessionRecorder.custom(sessionId, type, data)
+        }, { kotlinx.serialization.json.buildJsonObject { put("source", "manual") } })
+        return kotlinx.coroutines.withContext(trace + com.mine.minechat.core.domain.session.RequestSnapshot(kernel.sessionRecorder::snapshot)) {
+            budget.fold(resolved.assistant, sessionId, messages.getTimeline(sessionId).messages, Trigger.Manual, "")
+        }.also { if (it is com.mine.minechat.core.domain.session.BudgetOutcome.Compressed) timeline.changed(sessionId) }
     }
 
     override fun pending(sessionId: String) = kernel.inboxFor(sessionId).pending.map { items ->

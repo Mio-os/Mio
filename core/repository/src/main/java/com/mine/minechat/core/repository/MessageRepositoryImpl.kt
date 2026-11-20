@@ -94,10 +94,8 @@ class MessageRepositoryImpl(
         if (parentId == null) return
         val parent = messageDao.getById(parentId)
             ?: throw IllegalStateException("$action 失败：父消息不存在（$parentId）")
-        if (parent.sessionId != sessionId) {
-            throw IllegalStateException(
-                "$action 失败：父消息（$parentId）属于会话 ${parent.sessionId}，不是传入的 $sessionId",
-            )
+        check(parent.sessionId == sessionId) {
+            "$action 失败：父消息（$parentId）属于会话 ${parent.sessionId}，不是传入的 $sessionId"
         }
     }
 
@@ -132,7 +130,7 @@ class MessageRepositoryImpl(
             messageDao.upsert(entity)
             messagePartDao.persistParts(id, storedParts)
         }
-        return entity.toDomain(storedParts)
+        return entity.toDomain(storedParts).recordCommitted(sessionId)
     }
 
     override suspend fun seedGreeting(
@@ -211,7 +209,7 @@ class MessageRepositoryImpl(
             messageDao.upsert(entity)
             messagePartDao.persistParts(id, parts)
         }
-        return entity.toDomain(parts)
+        return entity.toDomain(parts).recordCommitted(sessionId)
     }
 
     override suspend fun regenerate(

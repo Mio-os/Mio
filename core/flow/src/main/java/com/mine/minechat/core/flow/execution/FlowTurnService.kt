@@ -109,12 +109,12 @@ class FlowTurnService(
             val audited = object : AgentLoopListener by listener {
                 override fun onNodeStarted(name: String) {
                     listener.onNodeStarted(name)
-                    logNode(sessionId, com.mine.minechat.core.model.session.SessionEventTypes.NODE_START, name, null)
+                    logNode(sessionId, runId, replyId, com.mine.minechat.core.model.session.SessionEventTypes.NODE_START, name, null)
                 }
 
                 override fun onNodeEnded(name: String) {
                     listener.onNodeEnded(name)
-                    logNode(sessionId, com.mine.minechat.core.model.session.SessionEventTypes.NODE_END, name, null)
+                    logNode(sessionId, runId, replyId, com.mine.minechat.core.model.session.SessionEventTypes.NODE_END, name, null)
                 }
             }
             val direct = active?.begin()
@@ -152,11 +152,13 @@ class FlowTurnService(
         }
     }
 
-    private fun logNode(sessionId: String, type: String, name: String, output: String?) {
+    private fun logNode(sessionId: String, runId: String, replyId: String, type: String, name: String, output: String?) {
         recorder.custom(
             sessionId,
             type,
             kotlinx.serialization.json.buildJsonObject {
+                put("runId", kotlinx.serialization.json.JsonPrimitive(runId))
+                put("replyId", kotlinx.serialization.json.JsonPrimitive(replyId))
                 put("name", kotlinx.serialization.json.JsonPrimitive(name))
                 if (output != null) put("output", kotlinx.serialization.json.JsonPrimitive(output))
             },

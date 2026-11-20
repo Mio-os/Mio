@@ -167,7 +167,7 @@ fun ChatScreen(
         ) {
             ChatScaffoldContent(
                 uiState = uiState, composer = composer.copy(permissions = permissions),
-                effectiveConfig = effectiveConfig,
+                effectiveConfig = effectiveConfig, configOwner = configOwner,
                 displayConfig = bundles.displayConfig, skin = displaySkin,
                 skinReady = displayScripts != null, homeWindow = viewModel.homeWindow, returning = returning,
                 macroEvaluator = bundles.macroEvaluator, savedScroll = viewModel.sessionScrolls,

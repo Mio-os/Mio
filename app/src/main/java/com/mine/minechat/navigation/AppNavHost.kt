@@ -83,6 +83,9 @@ fun AppNavHost(
                 LocalSharedTransitionScope provides this@SharedTransitionLayout,
                 LocalHomeZoomAnchor provides homeAnchor,
                 LocalEditorSessions provides editorSessions,
+                com.mine.minechat.feature.chat.navigation.LocalSessionDirectoryEditor provides { owner, dismiss ->
+                    SessionDirectorySlot(owner, dismiss)
+                },
             ) {
                 AppNavDisplay(
                     backStack = backStack,

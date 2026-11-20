@@ -33,6 +33,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -120,6 +122,26 @@ class HeadlessTurnTest {
     }
 
     private fun send() = TurnRequest.Send("s1", listOf(ChatMessagePart.Text("hi")))
+
+    @Test
+    fun runTraceSurvivesRestartAndSeparatesSessions() = runTest {
+        val log = JsonlSessionLog(dir, backgroundScope)
+        val recorder = JsonlSessionRecorder(log, PromptSnapshotStore(dir))
+        val kernel = AgentKernel(backgroundScope).apply { sessionRecorder = recorder }
+        kernel.executor = TurnExecutor { request, listener ->
+            val trace = checkNotNull(kotlin.coroutines.coroutineContext[com.mine.minechat.core.domain.session.SessionTrace])
+            trace.event("message/committed") { put("messageId", request.sessionId + "-input") }
+            listener.onResult(request.sessionId + "-reply")
+        }
+        val first = kernel.submit(send())
+        kernel.submit(TurnRequest.Send("other", listOf(ChatMessagePart.Text("two"))))
+        runCurrent()
+        val records = FileSessionLogSource(dir).read("s1")
+        assertEquals(listOf("run/queued","run/start","message/committed","run/end"), records.map { it.type })
+        assertTrue(records.all { it.payload["runId"]?.jsonPrimitive?.content == first.value })
+        assertEquals("s1-reply",records.last().payload["messageId"]?.jsonPrimitive?.content)
+        assertTrue(FileSessionLogSource(dir).read("other").none { it.payload["runId"] == records.first().payload["runId"] })
+    }
 
     @Test
     fun `正常回合：事件序列完整且落库与 prompt 快照对齐`() = runTest {

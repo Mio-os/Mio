@@ -4,6 +4,9 @@ import com.mine.minechat.core.domain.tool.ToolDispatcher
 import com.mine.minechat.core.domain.tool.TurnIdentity
 import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.model.ToolResultContent
+import com.mine.minechat.core.domain.session.withTraceFields
+import com.mine.minechat.core.domain.session.traceInterval
+import kotlinx.serialization.json.put
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -48,19 +51,20 @@ suspend fun runToolCalls(
 ): List<ToolOutcome> = coroutineScope {
     if (calls.isEmpty()) return@coroutineScope emptyList()
     val allReadOnly = calls.all { it.name in READ_ONLY_TOOLS || it.name in configuredReads }
-    if (!allReadOnly) {
-        return@coroutineScope calls.map { call ->
-            val started = System.currentTimeMillis()
-            ToolOutcome(call, dispatcher.dispatch(call.name, call.arguments, identity, call.id), System.currentTimeMillis() - started)
+    val parentCall = coroutineContext[com.mine.minechat.core.domain.session.SessionTrace]?.context()?.get("callId")
+    suspend fun dispatch(call: ToolCall): ToolOutcome = withTraceFields({
+        parentCall?.let { put("parentCallId", it) }; put("step", identity.toolRound); put("callId", call.id); put("name", call.name)
+    }) {
+        val start = System.nanoTime()
+        val result = traceInterval("tool/dispatch", { if (it.isError) "failed" else "completed" }, { result ->
+            put("resultChars", result.text.length)
+            if (result.isError) put("error", result.text.take(240))
+        }) {
+            dispatcher.dispatch(call.name, call.arguments, identity, call.id)
         }
+        ToolOutcome(call, result, (System.nanoTime() - start) / 1_000_000)
     }
+    if (!allReadOnly) return@coroutineScope calls.map { dispatch(it) }
     val semaphore = Semaphore(concurrency)
-    calls.map { call ->
-        async {
-            semaphore.withPermit {
-                val started = System.currentTimeMillis()
-                ToolOutcome(call, dispatcher.dispatch(call.name, call.arguments, identity, call.id), System.currentTimeMillis() - started)
-            }
-        }
-    }.awaitAll()
+    calls.map { call -> async { semaphore.withPermit { dispatch(call) } } }.awaitAll()
 }

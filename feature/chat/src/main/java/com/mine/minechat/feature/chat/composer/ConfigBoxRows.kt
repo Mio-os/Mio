@@ -34,6 +34,7 @@ internal fun ConfigBoxRow(
     title: String,
     value: String,
     singleLineTitle: Boolean = false,
+    selected: Boolean = false,
     onClick: () -> Unit,
 ) {
     DropdownMenuItem(
@@ -61,6 +62,7 @@ internal fun ConfigBoxRow(
                 )
             }
         },
+        trailingIcon = if (selected) { { ConfigBoxIcon(com.mine.minechat.core.designsystem.icon.AppIcons.Settings_Check) } } else null,
         onClick = onClick,
     )
 }

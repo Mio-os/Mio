@@ -66,7 +66,7 @@ class AgentRuntimeFactory(
         subagent: () -> SubagentTurnRunner,
         deleteSession: suspend (AgentKernel, String) -> Unit,
     ): AgentRuntime {
-        val kernel = AgentKernel(scope, store)
+        val kernel = AgentKernel(scope, store).apply { sessionRecorder = recorder }
         val generation by lazy { runner { id -> AgentInbox(sharedQueue = kernel.inboxFor(id)) } }
         val goal = GoalContinuation(kernel)
         goal.submitFn = { sid, parts, source, context ->

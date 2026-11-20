@@ -11,6 +11,8 @@ import com.mine.minechat.core.network.http.HttpClients
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import kotlinx.coroutines.runBlocking
 import java.net.ServerSocket
 
@@ -52,6 +54,29 @@ class ChatStreamTruncationTest {
             runCatching { repo.stream(request(server.localPort)).collect { events += it } }
             return events
         }
+    }
+
+    @Test
+    fun tracesActualRequestAndReportedCounts() = runBlocking {
+        val events = mutableListOf<Pair<String, kotlinx.serialization.json.JsonObject>>()
+        val trace = com.mine.minechat.core.domain.session.SessionTrace("session", { type, fields -> events += type to fields },
+            { kotlinx.serialization.json.buildJsonObject { put("runId", "run"); put("step", 1); put("attempt", 2) } })
+        kotlinx.coroutines.withContext(trace) {
+            collectAgainst("""data: {"choices":[{"delta":{"content":"text"}}]}
+
+data: {"choices":[],"usage":{"prompt_tokens":100,"completion_tokens":5,"prompt_tokens_details":{"cached_tokens":0}}}
+
+data: [DONE]
+
+""")
+        }
+        assertEquals(listOf("request/start", "request/first", "request/end"), events.map { it.first })
+        val last = events.last().second
+        assertEquals("run", last["runId"]!!.jsonPrimitive.content)
+        assertEquals("completed", last["status"]!!.jsonPrimitive.content)
+        assertEquals("100", last["input"]!!.jsonPrimitive.content)
+        assertEquals("0", last["cacheRead"]!!.jsonPrimitive.content)
+        assertTrue(events.all { it.second["requestId"] == last["requestId"] })
     }
 
     @Test

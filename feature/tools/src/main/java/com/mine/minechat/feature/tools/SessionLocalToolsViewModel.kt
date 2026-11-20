@@ -127,21 +127,12 @@ class SessionLocalToolsViewModel(
         _workspaceSources.value = null
     }
 
-    private val _showWorkDirectoryDialog = MutableStateFlow(false)
-    val showWorkDirectoryDialog = _showWorkDirectoryDialog.asStateFlow()
     private val _workDirectoryRejected = MutableStateFlow(false)
     val workDirectoryRejected = _workDirectoryRejected.asStateFlow()
 
-    fun openWorkDirectory() {
-        _workDirectoryRejected.value = false
-        _showWorkDirectoryDialog.value = true
-    }
+    fun openWorkDirectory() { _workDirectoryRejected.value = false }
 
-    fun closeWorkDirectory() {
-        if (!_workspaceChanging.value) _showWorkDirectoryDialog.value = false
-    }
-
-    fun changeWorkDirectory(path: String) {
+    fun changeWorkDirectory(path: String, onChanged: () -> Unit = {}) {
         val current = config.value ?: return
         if (current.workenvId.isBlank() || !_workspaceChanging.compareAndSet(false, true)) return
         val sid = owner.sessionId
@@ -155,7 +146,7 @@ class SessionLocalToolsViewModel(
                     workspaceRebinder?.changeDirectory(sid, current.workenvId, path) == true
                 }
                 _workDirectoryRejected.value = !changed
-                if (changed) _showWorkDirectoryDialog.value = false
+                if (changed) onChanged()
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (_: Exception) {

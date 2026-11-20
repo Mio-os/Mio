@@ -9,7 +9,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.BindingSection
 import com.mine.minechat.core.designsystem.component.BindingSectionCard
 import com.mine.minechat.core.designsystem.component.CardGroupScope
-import com.mine.minechat.core.designsystem.component.bindingItem
 import com.mine.minechat.core.domain.tool.PermissionEnvironment
 import com.mine.minechat.core.model.KnowledgeBase
 import com.mine.minechat.core.model.ModelInfo
@@ -50,12 +49,6 @@ fun SessionToolBindings(
             sessionWorkspaceBindingDescription(storage)
         }
         if (workEnvs.any { it.id == shown.workenvId }) {
-            bindingItem(
-                title = { stringResource(R.string.tools_workspace_directory) },
-                boundName = shown.workspaceCwd,
-                noneText = { "" },
-                onClick = viewModel::openWorkDirectory,
-            )
             if (shown.workspaceContext) {
                 item(
                     headlineContent = { Text(stringResource(R.string.tools_workspace_sources)) },
@@ -78,8 +71,6 @@ private fun SessionToolDialogs(
     val showBindDialog by viewModel.showBindDialog.collectAsState()
     val showWorkEnvBindDialog by viewModel.showWorkEnvBindDialog.collectAsState()
     val workspaceChanging by viewModel.workspaceChanging.collectAsState()
-    val showWorkDirectoryDialog by viewModel.showWorkDirectoryDialog.collectAsState()
-    val directoryRejected by viewModel.workDirectoryRejected.collectAsState()
     val workspaceError by viewModel.workspaceError.collectAsState()
     val workspaceSources by viewModel.workspaceSources.collectAsState()
     val showImageModelBindDialog by viewModel.showImageModelBindDialog.collectAsState()
@@ -104,15 +95,6 @@ private fun SessionToolDialogs(
             error = workspaceError,
         )
     }
-    if (showWorkDirectoryDialog) {
-        WorkspaceDirectoryDialog(
-            initialDirectory = shown.workspaceCwd,
-            changing = workspaceChanging,
-            rejected = directoryRejected,
-            onSelect = viewModel::changeWorkDirectory,
-            onDismiss = viewModel::closeWorkDirectory,
-        )
-    }
     if (showImageModelBindDialog) {
         ImageModelBindDialog(
             imageModels = imageModels,
@@ -123,5 +105,17 @@ private fun SessionToolDialogs(
     }
     workspaceSources?.let {
         WorkspaceSourcesDialog(it, viewModel::closeWorkspaceSources)
+    }
+}
+
+@Composable
+fun SessionDirectoryEditor(viewModel: SessionLocalToolsViewModel, dismiss: () -> Unit) {
+    val config by viewModel.config.collectAsStateWithLifecycle()
+    val changing by viewModel.workspaceChanging.collectAsStateWithLifecycle()
+    val rejected by viewModel.workDirectoryRejected.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(viewModel) { viewModel.openWorkDirectory() }
+    config?.let { current ->
+        WorkspaceDirectoryDialog(initialDirectory = current.workspaceCwd, changing = changing, rejected = rejected,
+            onSelect = { viewModel.changeWorkDirectory(it, dismiss) }, onDismiss = { if (!changing) dismiss() })
     }
 }

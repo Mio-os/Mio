@@ -149,11 +149,11 @@ internal object OpenAiStreamFormat : ChatStreamFormat {
     override fun parseUsage(payload: String): TokenUsage? {
         val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return null
         val u = obj["usage"]?.jsonObjectOrNull ?: return null
-        return TokenUsage(
-            promptTokens = u["prompt_tokens"]?.jsonPrimitiveOrNull?.intOrNull ?: 0,
-            completionTokens = u["completion_tokens"]?.jsonPrimitiveOrNull?.intOrNull ?: 0,
-            cachedTokens = u["prompt_tokens_details"]?.jsonObjectOrNull?.get("cached_tokens")?.jsonPrimitiveOrNull?.intOrNull ?: 0,
-        )
+        return com.mine.minechat.core.model.ReportedTokens(
+            input = u["prompt_tokens"]?.jsonPrimitiveOrNull?.intOrNull,
+            output = u["completion_tokens"]?.jsonPrimitiveOrNull?.intOrNull,
+            read = u["prompt_tokens_details"]?.jsonObjectOrNull?.get("cached_tokens")?.jsonPrimitiveOrNull?.intOrNull,
+        ).usage()
     }
 
     // choices[].finish_reason 非空 = 本轮语义结束（字符串匹配，避免多一次 JSON 解析）

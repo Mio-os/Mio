@@ -135,6 +135,7 @@ internal val agentRuntimeModule = module {
             deleteSession = { _, sid -> koin.get<SessionLifecycleCommands>().deleteSessions(listOf(sid)) },
         )
     }
+    single<com.mine.minechat.core.domain.session.HistoryRuns> { com.mine.minechat.core.kernel.KernelHistoryRuns(get()) }
     single<AgentKernel> { get<AgentRuntime>().kernel }
     single<SessionSendCommands> { RuntimeSessionSend(get(), get(), get()) }
     single<com.mine.minechat.core.domain.session.AgentPresentation> { com.mine.minechat.core.runtime.RuntimePresentation(get()) }

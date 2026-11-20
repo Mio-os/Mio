@@ -190,7 +190,9 @@ class SessionPermissionController(
                     context = call.context.copy(authority = call.context.authority?.copy(grantId = grantId)),
                 )
                 val worker = async(start = CoroutineStart.LAZY) {
-                    if (admission == ToolAdmission.ASK && !approvals.ask(root, authorized)) {
+                    if (admission == ToolAdmission.ASK && !com.mine.minechat.core.domain.session.traceInterval(
+                            "approval", { if (it) "allowed" else "denied" },
+                        ) { approvals.ask(root, authorized) }) {
                         return@async denied("操作未获当前会话批准。")
                     }
                     lock.withLock {

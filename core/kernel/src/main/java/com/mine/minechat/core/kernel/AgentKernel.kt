@@ -17,12 +17,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.put
 class AgentKernel(
     private val scope: CoroutineScope,
     private val store: KernelStore = KernelStore.Noop,
     nowMs: () -> Long = System::currentTimeMillis,
 ) : KernelApi {
 
+    var sessionRecorder: com.mine.minechat.core.session.SessionRecorder = com.mine.minechat.core.session.SessionRecorder.Noop
     var executor: TurnExecutor? = null
 
     private val lock = Any()
@@ -33,7 +35,7 @@ class AgentKernel(
     private val jobs = ConcurrentHashMap<RunId, Job>()
     private val done = ConcurrentHashMap<RunId, CompletableDeferred<Unit>>()
     private val liveRuns = KernelLiveRegistry()
-    private val routing = KernelTurnRouting(records, done, active, queues, ::inboxFor, store, ::now, ::publish)
+    private val routing = KernelTurnRouting(records, done, active, queues, ::inboxFor, store, ::now, ::publish, { record, type -> traceState(record, type) })
     private val inboxes = ConcurrentHashMap<String, SessionInbox>()
     private val interrupted = ConcurrentHashMap<String, RunId>()
     private val goalStore = KernelGoalStore(store, scope, nowMs)
@@ -191,7 +193,7 @@ class AgentKernel(
                 val restored = rec.copy(state = state)
                 records[rec.runId] = restored
                 if (state == RunState.INTERRUPTED) {
-                    fixed += restored
+                    if (rec.state != state) fixed += restored
                     if (active[rec.sessionId] == null) interrupted[rec.sessionId] = rec.runId
                 }
             }
@@ -199,7 +201,7 @@ class AgentKernel(
             snapshot.goals.forEach { (sid, goal) -> goalStore.restore(sid, goal) }
             snapshot.runs.map { it.sessionId }.distinct().forEach { publish(it) }
         }
-        fixed.forEach { store.saveRun(it) }
+        fixed.forEach { store.saveRun(it); traceState(it, "run/recovered") }
     }
     override fun forget(sessionId: String) {
         synchronized(lock) {
@@ -223,7 +225,8 @@ class AgentKernel(
         records[runId] = records.getValue(runId).copy(state = RunState.RUNNING, startedAt = now(), handoffInputId = handoffId)
         store.saveRun(records.getValue(runId))
         val progress = runProgress(runId, request.sessionId, request.replyId)
-        val job = scope.launch(start = CoroutineStart.LAZY) { progress.execute(request, exec) }
+        progress.trace.event("run/start") { put("source", request.source.name) }
+        val job = scope.launch(progress.trace + com.mine.minechat.core.domain.session.RequestSnapshot(sessionRecorder::snapshot), start = CoroutineStart.LAZY) { progress.execute(request, exec) }
         jobs[runId] = job
         if (handoffId != null) routing.finishHandoff(request.sessionId, started = true)
         liveRuns.start(request.sessionId, runId, request.replyId)
@@ -243,6 +246,7 @@ class AgentKernel(
         runId = runId,
         sessionId = sessionId,
         replyAnchor = replyId,
+        traceEvent = sessionRecorder::custom,
         lock = lock,
         records = records,
         store = store,

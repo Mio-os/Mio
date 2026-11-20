@@ -190,11 +190,11 @@ internal object GeminiStreamFormat : ChatStreamFormat {
     override fun parseUsage(payload: String): TokenUsage? {
         val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return null
         val u = obj["usageMetadata"]?.jsonObjectOrNull ?: return null
-        return TokenUsage(
-            promptTokens = u["promptTokenCount"]?.jsonPrimitiveOrNull?.intOrNull ?: 0,
-            completionTokens = u["candidatesTokenCount"]?.jsonPrimitiveOrNull?.intOrNull ?: 0,
-            cachedTokens = u["cachedContentTokenCount"]?.jsonPrimitiveOrNull?.intOrNull ?: 0,
-        )
+        return com.mine.minechat.core.model.ReportedTokens(
+            input = u["promptTokenCount"]?.jsonPrimitiveOrNull?.intOrNull,
+            output = u["candidatesTokenCount"]?.jsonPrimitiveOrNull?.intOrNull,
+            read = u["cachedContentTokenCount"]?.jsonPrimitiveOrNull?.intOrNull,
+        ).usage()
     }
 
     // candidates[].finishReason 非空 = 本轮语义结束（Gemini 从不发 [DONE]）

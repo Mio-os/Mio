@@ -165,11 +165,13 @@ class ChatStreamRepositoryImpl(
                     call.cancel()
                 }
             }
+            val timing = RequestTiming.start(request)
+            suspend fun deliver(event: ChatStreamEvent) { timing?.accept(event); emit(event) }
             try {
                 call.execute().use { response ->
                     if (!response.isSuccessful) {
                         // 非 2xx 抛人话并透传状态码 + Retry-After（429 限流重试依据）
-                        emit(ChatStreamEvent.Failed(httpFailureMessage(response.code), response.code, response.header("Retry-After")?.toLongOrNull()?.times(1000)))
+                        deliver(ChatStreamEvent.Failed(httpFailureMessage(response.code), response.code, response.header("Retry-After")?.toLongOrNull()?.times(1000)))
                         return@use
                     }
                     val source = response.body!!.source()
@@ -202,16 +204,21 @@ class ChatStreamRepositoryImpl(
                             is SseFrame.Data -> frame.payload
                         }
                         // 先积累用量（一般在流的最后一个 chunk），再解析增量
-                        runCatching { format.parseUsage(payload) }.getOrNull()?.let { usage = it }
+                        runCatching { format.parseUsage(payload) }.getOrNull()?.let { next ->
+                            usage = next.reported?.let { usage?.reported?.merge(it)?.usage() } ?: next
+                            timing?.usage(usage?.reported)
+                        }
                         // 语义结束标记只记标志、不就地收流（其后可能还有 usage chunk）
                         if (format.marksStreamEnd(payload)) sawEndSentinel = true
                         // tool_calls 按 index 分片归并；工具名一到先发 ToolCallStart
+                        val previousArgs = if (timing == null) 0 else toolCallsAcc.values.sumOf { it.arguments.length }
                         format.accumulateToolCalls(payload, toolCallsAcc)
+                        if (timing != null && toolCallsAcc.values.sumOf { it.arguments.length } > previousArgs) timing.content("arguments")
                         // 协议专有块同步累积，流尾封块回传
                         search?.accept(payload)
                         if (!searchStarted && native != null && search?.hasSearchActivity == true) {
                             searchStarted = true
-                            emit(ChatStreamEvent.SearchReport(NativeSearchReport(native, used = true, running = true)))
+                            deliver(ChatStreamEvent.SearchReport(NativeSearchReport(native, used = true, running = true)))
                         }
                         if (!claudeSearch) format.accumulateNativeBlocks(payload, nativeBlocksAcc)
                         // 块序列（Claude 交错顺序须原样回传）
@@ -222,11 +229,11 @@ class ChatStreamRepositoryImpl(
                         toolCallsAcc.values.forEach { acc ->
                             val name = acc.name
                             if (!name.isNullOrEmpty() && acc.startEmitted.compareAndSet(false, true)) {
-                                emit(ChatStreamEvent.ToolCallStart(name))
+                                deliver(ChatStreamEvent.ToolCallStart(name))
                             }
                         }
                         if (events.isEmpty()) continue
-                        events.filterNot { it is ChatStreamEvent.Done }.forEach { emit(it) }
+                        events.filterNot { it is ChatStreamEvent.Done }.forEach { deliver(it) }
                         if (events.any { it is ChatStreamEvent.Done }) parserDone = true
                         if (events.any { it is ChatStreamEvent.Done || it is ChatStreamEvent.Failed }) {
                             endedByParser = true
@@ -243,31 +250,33 @@ class ChatStreamRepositoryImpl(
                             ?: buildJsonObject { }
                         ToolCall(acc.id ?: "call_$index", name, arguments, acc.thoughtSignature)
                     }
-                    if (pendingCalls.isNotEmpty()) emit(ChatStreamEvent.ToolCalls(pendingCalls))
+                    if (pendingCalls.isNotEmpty()) deliver(ChatStreamEvent.ToolCalls(pendingCalls))
                     // 块序列按 index 升序还原位次，先于 Done 发出
                     if (blockOrder.isNotEmpty()) {
-                        emit(ChatStreamEvent.ContentOrder(blockOrder.toSortedMap().values.toList()))
+                        deliver(ChatStreamEvent.ContentOrder(blockOrder.toSortedMap().values.toList()))
                     }
                     // 协议专有块封块回传，先于 Done 发出；无签名的块丢弃
                     nativeBlocksAcc.values.forEach { acc ->
-                        claudeNativeBlockOf(acc)?.let { emit(ChatStreamEvent.NativeBlockReceived(it)) }
+                        claudeNativeBlockOf(acc)?.let { deliver(ChatStreamEvent.NativeBlockReceived(it)) }
                     }
                     when {
                         parserDone || sawEndSentinel || (!endedByParser && pendingCalls.isNotEmpty()) -> {
-                            search?.nativeBlocks()?.forEach { emit(ChatStreamEvent.NativeBlockReceived(it)) }
-                            search?.report()?.let { emit(ChatStreamEvent.SearchReport(it)) }
-                            emit(ChatStreamEvent.Done(usage, paused = search?.paused == true))
+                            search?.nativeBlocks()?.forEach { deliver(ChatStreamEvent.NativeBlockReceived(it)) }
+                            search?.report()?.let { deliver(ChatStreamEvent.SearchReport(it)) }
+                            deliver(ChatStreamEvent.Done(usage, paused = search?.paused == true))
                         }
                         endedByParser -> Unit
                         // 流被提前掐断：出声报截断，不静默当成功
-                        else -> emit(ChatStreamEvent.Failed("连接提前断开，未收到生成结束标记"))
+                        else -> deliver(ChatStreamEvent.Failed("连接提前断开，未收到生成结束标记"))
                     }
                 }
             } catch (e: IOException) {
                 // 取消收口：Job 已取消时 socket 异常收敛为 CancellationException
                 if (!job.isActive) throw CancellationException("Stream cancelled", e)
+                timing?.failed(e.message)
                 throw e
             } finally {
+                timing?.finish(!job.isActive)
                 socketWatchdog.cancel()
                 call.cancel()
             }

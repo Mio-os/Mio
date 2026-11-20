@@ -8,6 +8,14 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.mine.minechat.core.domain.session.SessionConfigOwner
+import com.mine.minechat.feature.chat.composer.SessionView
+import com.mine.minechat.feature.chat.history.SessionHistoryPane
+import com.mine.minechat.feature.chat.navigation.LocalSessionDirectoryEditor
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,10 +66,14 @@ internal fun ChatScaffoldContent(
     taskBar: @Composable () -> Unit = {},
     browserPane: (@Composable (Modifier) -> Unit)? = null,
     effectiveConfig: SessionConfig? = null,
+    configOwner: SessionConfigOwner? = null,
     homeWindow: HomeChatWindow? = null,
     returning: HomeChatWindow.Window? = null,
 ) {
     // 转场快照：按会话缓存（LruMap 加帽），跨 AnimatedContent 切换存活，供退出动画读旧内容
+    var view by rememberSaveable(configOwner) { mutableStateOf(SessionView.Chat) }
+    var editDirectory by rememberSaveable(configOwner) { mutableStateOf(false) }
+    var focusRun by rememberSaveable(configOwner) { mutableStateOf<String?>(null) }
     val contentCache = remember { LruMap<String, CachedContent>(contentCacheMax) }
 
     // 任务栏与输入框共用输入区表面配置。
@@ -79,7 +91,7 @@ internal fun ChatScaffoldContent(
                 containerColor = Color.Transparent,
                 contentWindowInsets = WindowInsets(0),
                 bottomBar = {
-                    Column {
+                    if (view == SessionView.Chat) Column {
                         taskBar()
                         ComposerBar(
                             draft = uiState.draft, attachments = uiState.attachments,
@@ -93,7 +105,7 @@ internal fun ChatScaffoldContent(
                 val statusBarTop = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() }
                 val floatingTopBarSpace = chatTopBarFloatingHeight + Dimens.spacingS
                 Box {
-                    ChatSessionSwitcher(
+                    if (view == SessionView.Chat) ChatSessionSwitcher(
                         homeWindow = homeWindow, returning = returning,
                         uiState = uiState, contentCache = contentCache, displayConfig = displayConfig,
                         skin = skin, skinReady = skinReady, macroEvaluator = macroEvaluator, savedScroll = savedScroll,
@@ -104,8 +116,14 @@ internal fun ChatScaffoldContent(
                         innerPadding = innerPadding,
                         contentTopInset = statusBarTop + floatingTopBarSpace,
                     )
+                    else androidx.compose.runtime.key(configOwner) {
+                        SessionHistoryPane(uiState.sessionId, view, statusBarTop + floatingTopBarSpace, focusRun) { run ->
+                            focusRun = run; view = SessionView.Trace
+                        }
+                    }
                     // 简洁形态顶栏：叠在内容之上（零布局高度），命中区为侧栏按钮与右侧胶囊
                     ChatTopBar(
+                        view = view, select = { focusRun = null; view = it }, editDirectory = { editDirectory = true },
                         composer = composer,
                         effectiveConfig = effectiveConfig,
                         onMenuClick = onMenuClick,
@@ -118,7 +136,8 @@ internal fun ChatScaffoldContent(
                     )
                 }
             }
-            browserPane?.invoke(Modifier.matchParentSize())
+            if (editDirectory && configOwner != null) LocalSessionDirectoryEditor.current(configOwner) { editDirectory = false }
+            if (view == SessionView.Chat) browserPane?.invoke(Modifier.matchParentSize())
         }
     }
 }

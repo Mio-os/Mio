@@ -13,12 +13,13 @@ data class SessionEvent(
     val payload: JsonObject = JsonObject(emptyMap()),
 )
 
-// 待落盘的事件（调用方产出，seq/ts 由单写者补——保证「行序 = 事实序」）
+// 发生时记录墙钟，单写者分配持久化序号。
 @Serializable
 data class SessionEventDraft(
     val sessionId: String,
     val type: String,
     val payload: JsonObject = JsonObject(emptyMap()),
+    val occurredAt: Long = System.currentTimeMillis(),
 )
 
 // 事件类型常量（命名沿用 DSH 的「域/动作」形式）

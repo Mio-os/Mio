@@ -46,9 +46,7 @@ class JsonlSessionLog(
 
     // 关闭队列并刷盘；之后 append 静默丢弃
     fun close() {
-        queue.close()
-        files.values.forEach { runCatching { it.writer.close() } }
-        files.clear()
+        queue.close() // 已入队记录由 drain 写完后统一关闭
     }
 
     private suspend fun drain() {
@@ -69,7 +67,7 @@ class JsonlSessionLog(
         val file = fileFor(draft.sessionId)
         val event = SessionEvent(
             seq = file.nextSeq++,
-            ts = System.currentTimeMillis(),
+            ts = draft.occurredAt,
             sessionId = draft.sessionId,
             type = draft.type,
             payload = draft.payload,
@@ -77,7 +75,8 @@ class JsonlSessionLog(
         file.writer.write(json.encodeToString(SessionEvent.serializer(), event))
         file.writer.write("\n")
         file.writer.flush()
-        if (file.file.length() >= maxBytes) rotate(draft.sessionId, file)
+        if (file.file.length() >= maxBytes) synchronized(SessionLogChanges) { rotate(draft.sessionId, file) }
+        SessionLogChanges.changed(file.file)
     }
 
     private fun fileFor(sessionId: String): SessionFile = files.computeIfAbsent(sessionId) {
@@ -131,7 +130,10 @@ class JsonlSessionLog(
                     }
                     ?.let { line ->
                         json.decodeFromString(SessionEvent.serializer(), line).seq + 1
-                    } ?: 0L
+                    } ?: if (tail == file.length()) 0L else file.bufferedReader().useLines { lines ->
+                        lines.mapNotNull { runCatching { json.decodeFromString(SessionEvent.serializer(), it).seq + 1 }.getOrNull() }
+                            .lastOrNull() ?: 0L
+                    }
             }
         }.getOrDefault(0L)
     }

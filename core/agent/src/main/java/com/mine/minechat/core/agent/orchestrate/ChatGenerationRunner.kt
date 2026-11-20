@@ -161,6 +161,7 @@ class ChatGenerationRunner(
         val runIdentity = identity.copy(workspace = workspace, workspaceConfig = initial,
             acceptsRequiredReceipts = onStepInputs != null && !isolatedInbox)
         val segment = com.mine.minechat.core.agent.runtime.GenerationIdentity(runIdentity)
+        val trace = generationTrace(kotlin.coroutines.coroutineContext, recorder, listener, sid) { segment.current }
         val excluded = if (identity.runSource == RunSource.SCHEDULE) setOf(SCHEDULE_TOOL_ID) else emptySet()
         val resolveTurn: suspend () -> ResolvedTurn = {
             val session = sessionRefresher?.invoke()
@@ -251,7 +252,7 @@ class ChatGenerationRunner(
         val loop = AgentLoop(
             ports = ports,
             info = AgentSessionInfo(recordingSessionId ?: sid, assistant.id.orEmpty(), model.wireId),
-            recorder = recorder,
+            recorder = recorder.scoped(sid, trace::context),
             // 插话队列 = 内核持有的会话级队列（跨 run 存活，撤回有权威状态）
             inbox = if (isolatedInbox) com.mine.minechat.core.agent.AgentInbox() else inboxFor(sid),
             // 轮数不设界（方案 D1）；库层默认 64 只约束其他消费者
@@ -272,7 +273,7 @@ class ChatGenerationRunner(
             true
         }
         try {
-            loop.run(userInput + (active?.materials ?: flowInterventionMaterials).forInterventionModel(model))
+            withContext(trace + com.mine.minechat.core.domain.session.RequestSnapshot(recorder::snapshot)) { loop.run(userInput + (active?.materials ?: flowInterventionMaterials).forInterventionModel(model)) }
         } catch (e: CancellationException) {
             if (!committingIntervention) persistPartial()
             throw e

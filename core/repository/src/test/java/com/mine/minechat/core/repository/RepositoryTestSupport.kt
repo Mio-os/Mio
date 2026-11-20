@@ -29,6 +29,10 @@ internal class FakeMessageDao(initial: List<MessageEntity> = emptyList()) : Mess
     override suspend fun getBySession(sessionId: String): List<MessageEntity> =
         rows.filter { it.sessionId == sessionId }.sortedBy { it.createdAt }
 
+    override fun observeHistory(sessionId: String) = kotlinx.coroutines.flow.flowOf(rows.filter { it.sessionId == sessionId }.map {
+        com.mine.minechat.core.database.dao.MessageHistoryRow(it.id, it.role, it.createdAt, it.finishedAt, it.content.take(100),
+            it.promptTokens, it.completionTokens, it.statsRequestCount, it.statsModelTimeMs, it.statsToolTimeMs, it.statsTtftSumMs, it.statsTtftCount)
+    })
     override suspend fun getPath(sessionId: String) = getBySession(sessionId).map { it.pathRow() }
     override suspend fun getByIds(ids: List<String>) = rows.filter { it.id in ids }
 

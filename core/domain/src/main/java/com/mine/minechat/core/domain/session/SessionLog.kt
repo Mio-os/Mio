@@ -19,6 +19,13 @@ interface SessionLogSource {
     // 读整个会话的事件流（按 seq 升序；坏行跳过）。
     fun read(sessionId: String): List<SessionEvent>
 
+    fun observe(sessionId: String): kotlinx.coroutines.flow.Flow<List<IndexedSessionEvent>>
+
+    fun pageBefore(sessionId: String, before: IndexedSessionEvent?, limit: Int): List<IndexedSessionEvent>
+    fun detail(sessionId: String, entry: IndexedSessionEvent): SessionEvent?
+
     // 读 prompt 快照原文；不存在/损坏返回 null。
     fun promptSnapshot(hash: String): String?
 }
+/** 摘要用于列表与归并；原始载荷按文件位置读取。 */
+data class IndexedSessionEvent(val event: SessionEvent, val segment: Int, val offset: Long, val bytes: Int)

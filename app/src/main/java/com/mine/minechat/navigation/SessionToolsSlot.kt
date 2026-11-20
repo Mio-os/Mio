@@ -33,3 +33,10 @@ internal fun rememberSessionResourceBindingsSlot(
         }
     }
 }
+
+@Composable
+internal fun SessionDirectorySlot(owner: SessionConfigOwner, dismiss: () -> Unit) {
+    val local: SessionLocalToolsViewModel = koinViewModel(key = "directory:${owner.sessionId}:${owner.assistantId}",
+        parameters = { parametersOf(owner) })
+    com.mine.minechat.feature.tools.SessionDirectoryEditor(local, dismiss)
+}

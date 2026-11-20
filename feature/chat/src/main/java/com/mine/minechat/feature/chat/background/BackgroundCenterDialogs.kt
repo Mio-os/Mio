@@ -56,6 +56,7 @@ internal fun BackgroundCenterDialogHost(
 internal fun BackgroundDialogScaffold(
     title: String,
     onDismiss: () -> Unit,
+    contentScrollsItself: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     FocuslessScrimDialog(onDismiss = onDismiss) {
@@ -81,7 +82,7 @@ internal fun BackgroundDialogScaffold(
                 Column(
                     modifier = Modifier
                         .heightIn(max = dialogMaxHeight)
-                        .verticalScroll(rememberScrollState()),
+                        .then(if (contentScrollsItself) Modifier else Modifier.verticalScroll(rememberScrollState())),
                 ) {
                     content()
                 }

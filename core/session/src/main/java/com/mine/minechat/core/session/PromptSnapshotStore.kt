@@ -33,6 +33,7 @@ class PromptSnapshotStore(root: File) {
 
     // 读回快照原文；不存在/损坏返回 null
     fun get(hash: String): String? {
+        if (hash.length != 64 || hash.any { it !in '0'..'9' && it !in 'a'..'f' }) return null
         val plain = File(dir, "$hash.json")
         if (plain.exists()) return runCatching { plain.readText(Charsets.UTF_8) }.getOrNull()
         val gz = File(dir, "$hash.json.gz")

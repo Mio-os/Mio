@@ -25,6 +25,7 @@ internal class KernelTurnRouting(
     private val store: KernelStore,
     private val now: () -> Long,
     private val publish: (String) -> Unit,
+    private val wire: (RunRecord, String) -> Unit = { _, _ -> },
 ) {
 
     // Stop 或进程恢复后的显式发信保留恢复交接；普通排队发送各自开轮。
@@ -169,6 +170,7 @@ internal class KernelTurnRouting(
         if (inboxFor(rec.sessionId).removeByRunId(runId.value) == null &&
             queues[rec.sessionId]?.removeIf { it.first == runId } != true) return false
         records[runId] = rec.copy(state = RunState.CANCELLED)
+        wire(records.getValue(runId), "run/end")
         store.saveRun(records.getValue(runId))
         done.remove(runId)?.complete(Unit)
         publish(rec.sessionId)
@@ -187,6 +189,7 @@ internal class KernelTurnRouting(
 
     private fun registerQueued(runId: RunId, sessionId: String, source: RunSource) {
         records[runId] = RunRecord(runId, sessionId, source, RunState.QUEUED, now())
+        wire(records.getValue(runId), "run/queued")
         store.saveRun(records.getValue(runId))
         done[runId] = CompletableDeferred()
     }

@@ -127,6 +127,8 @@ val repositoryModule = module {
     single<com.mine.minechat.core.domain.session.SessionLogSource> {
         FileSessionLogSource(File(androidContext().filesDir, "session-log"))
     }
+    single<com.mine.minechat.core.domain.session.HistoryMessages> { com.mine.minechat.core.repository.RoomHistoryMessages(get()) }
+    single { com.mine.minechat.core.domain.session.SessionHistoryQuery(get(), get(), get(), get(), get()) }
     single<SessionQuery> {
         SessionQueryImpl(
             partDao = get(),

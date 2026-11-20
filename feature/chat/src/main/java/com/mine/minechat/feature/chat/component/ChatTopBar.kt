@@ -8,7 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import com.mine.minechat.feature.chat.composer.SessionView
+import com.mine.minechat.feature.chat.composer.SessionViewMenu
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -20,7 +21,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
-import com.mine.minechat.core.designsystem.theme.style.SurfaceStyle
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
@@ -29,7 +29,6 @@ import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.background.BackgroundCenterPillSlot
 import com.mine.minechat.feature.chat.composer.ChatSessionConfigAction
 import com.mine.minechat.feature.chat.composer.ComposerBindings
-import dev.chrisbanes.haze.HazeState
 
 // 悬浮顶栏私有尺寸：圆底盘直径 / 内图标 / 左右边距 / 距状态栏下沿呼吸 / 一体胶囊高与圆角
 private val topBarCircleSize = 40.dp
@@ -48,6 +47,7 @@ internal fun ChatTopBar(
     effectiveConfig: SessionConfig?,
     onMenuClick: () -> Unit,
     onNewChatClick: () -> Unit,
+    view: SessionView, select: (SessionView) -> Unit, editDirectory: () -> Unit,
     onOpenSubagent: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -66,13 +66,12 @@ internal fun ChatTopBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ChatTopBarCircleButton(
-            icon = AppIcons.Chat_Menu,
-            contentDescription = stringResource(R.string.chat_open_menu),
-            onClick = onMenuClick,
-            surfaceStyle = surfaceStyle,
-            hazeState = hazeState,
-        )
+        Row(Modifier.height(topBarCircleSize).surface(surfaceStyle, RoundedCornerShape(topBarPillCornerRadius), hazeState)) {
+            ChatTopBarPillButton(AppIcons.Chat_Menu, stringResource(R.string.chat_open_menu), onMenuClick)
+            SessionViewMenu(view, select, composer, effectiveConfig, editDirectory) { open ->
+                ChatTopBarPillButton(AppIcons.Layout, "会话视图，当前${view.title}", open)
+            }
+        }
         Row(
             modifier = Modifier
                 .height(topBarCircleSize)
@@ -111,32 +110,6 @@ private fun ChatTopBarPillButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier.size(topBarCircleSize).clickable(onClick = onClick),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(topBarCircleIconSize),
-        )
-    }
-}
-
-// 简洁形态的单颗圆按钮：底盘（输入框同槽 composer 风格）+ 居中图标；hazeState 必须传进 surface，否则玻璃态降级成 tint 平涂
-@Composable
-private fun ChatTopBarCircleButton(
-    icon: ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
-    surfaceStyle: SurfaceStyle,
-    hazeState: HazeState?,
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(topBarCircleSize)
-            // surface 收口：玻璃闸开且采样源在位 = 真毛玻璃 + 发丝描边；否则颗粒 + 发丝描边
-            .surface(surfaceStyle, CircleShape, hazeState)
-            .clickable(onClick = onClick),
     ) {
         Icon(
             imageVector = icon,

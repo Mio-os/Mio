@@ -1,5 +1,6 @@
 package com.mine.minechat.core.domain.task
 
+import kotlinx.serialization.json.put
 import com.mine.minechat.core.domain.prompt.macro.MacroContext
 import com.mine.minechat.core.domain.prompt.macro.TavernMacroResolver
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
@@ -43,7 +44,23 @@ class ContextCompressor(
     private val agentRunner = TaskAgentRunner(streams)
 
     // 执行一次压缩：整体墙钟超时包住全部块 + 融合；分块 > 1 时追加一次融合调用，融合失败 = 整体失败
-    suspend fun compress(plan: FoldPlan, macro: MacroContext, locale: String): CompressionOutcome {
+    suspend fun compress(plan: FoldPlan, macro: MacroContext, locale: String): CompressionOutcome =
+        com.mine.minechat.core.domain.session.withTraceFields({
+            put("compressionId", java.util.UUID.randomUUID().toString())
+            put("fromMessageId", plan.foldedFromId); put("toMessageId", plan.foldedToId)
+            put("foldedMessages", plan.foldedMessages.size); put("targetTokensEstimate", plan.targetTokens)
+        }) {
+            com.mine.minechat.core.domain.session.traceInterval("compression", { if (it is CompressionOutcome.Success) "completed" else "failed" }, {
+                when (it) {
+                    is CompressionOutcome.Success -> put("chunks", it.chunkCount)
+                    is CompressionOutcome.Failed -> put("error", it.reason)
+                }
+            }) {
+                compressPlan(plan, macro, locale)
+            }
+        }
+
+    private suspend fun compressPlan(plan: FoldPlan, macro: MacroContext, locale: String): CompressionOutcome {
         if (plan.foldedMessages.isEmpty()) return CompressionOutcome.Failed("待压缩区间为空")
 
         val model = models.getById(plan.modelId)

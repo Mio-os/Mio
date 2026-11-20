@@ -31,6 +31,9 @@ import com.mine.minechat.core.model.ToolCall
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.model.log.ProbeGate
 import kotlinx.coroutines.CancellationException
+import com.mine.minechat.core.domain.session.withTraceFields
+import com.mine.minechat.core.domain.session.traceInterval
+import kotlinx.serialization.json.put
 
 // AgentPorts 的聊天实现：把一次模型请求 / 一轮工具 / 轮间压缩 / 收尾落库接进 core:agent 的循环。
 // 保存一次生成的上下文，是 per-generate 的临时对象而非单例；事件由循环发，这里不落事件。
@@ -97,14 +100,14 @@ class ChatAgentPorts(
     override suspend fun request(step: Int, messages: List<PromptMessage>, keepTailMessages: Int): AgentStepResult {
         streamStarted = false
         sawRoundContent = false
-        stats.onRoundStart(System.currentTimeMillis())
-        emitLiveStats(stats, streamListener) // 请求已发出：req 数此刻 +1（不等首 token）
         var prepared = assembledTurn
         assembledTurn = null
         var retries = 0
+        var attempt = 0
         while (true) {
             try {
-                return streamOnce(step, messages, rewritten = null, prepared ?: resolveTurn())
+                val number = ++attempt
+                return withTraceFields({ put("step", step); put("attempt", number) }) { streamOnce(step, messages, null, prepared ?: resolveTurn()) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -120,7 +123,7 @@ class ChatAgentPorts(
                         cur.model.id, cur.windowTokens,
                     )
                     if (keepTailMessages > 0) recovered.addAll(messages.subList(tailStart, messages.size))
-                    return streamOnce(step, recovered, rewritten = recovered, cur)
+                    return withTraceFields({ put("step", step); put("attempt", attempt + 1) }) { streamOnce(step, recovered, recovered, cur) }
                 }
                 // 瞬态梯度重试：429/5xx/网络瞬断按指数退避再来（最多 3 次）；
                 // 已发出任何内容一律不重试（防半截内容与重试重复）。
@@ -132,7 +135,9 @@ class ChatAgentPorts(
                     if (ProbeGate.ON) MineLog.w("MineChat", "[重试] step=$step 第 $retries/${LlmRetryPolicy.MAX_RETRIES} 次（$reason），${decision.delayMs}ms 后重试")
                     // 重试是事实、不是内部细节：上报内核，UI 在转圈旁显次数与原因（本轮相位不动，仍是等首字）
                     streamListener.onRetry(retries, LlmRetryPolicy.MAX_RETRIES, reason, decision.delayMs)
-                    kotlinx.coroutines.delay(decision.delayMs)
+                    withTraceFields({ put("step", step); put("attempt", retries); put("reason", reason) }) {
+                        traceInterval("retry") { kotlinx.coroutines.delay(decision.delayMs) }
+                    }
                     continue
                 }
                 throw e
@@ -170,6 +175,8 @@ class ChatAgentPorts(
             geminiGrounding = request.nativeWebSearch == NativeWebSearch.GEMINI,
         )
         check(identity.workspace?.files?.isCurrent() != false) { "工作目录或授权已变更，请重新发起运行。" }
+        stats.onRoundStart(System.currentTimeMillis())
+        emitLiveStats(stats, streamListener)
         chatStreamRepo.stream(request).collect { applier.apply(it) }
         stats.onRoundEnd(System.currentTimeMillis())
         lastRoundUsage = applier.usage

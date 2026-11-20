@@ -38,8 +38,8 @@ internal fun ConfigBoxBindingRows(config: SessionConfig?, sessionId: String, onC
     }
     ConfigBoxRow(
         leadingIcon = { ConfigBoxIcon(AppIcons.Workenv_Folder) },
-        title = title,
-        value = compactWorkspacePath(workspaceConfig.workspaceCwd),
+        title = stringResource(R.string.chat_config_workspace),
+        value = title,
         singleLineTitle = true,
         onClick = onClick,
     )

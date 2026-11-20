@@ -10,6 +10,12 @@ class FileSessionLogSource(private val root: File) : SessionLogSource {
 
     private val json = Json { ignoreUnknownKeys = true }
 
+    private val index = SessionLogIndex(root, json)
+    override fun observe(sessionId: String) = index.observe(sessionId)
+    override fun pageBefore(sessionId: String, before: com.mine.minechat.core.domain.session.IndexedSessionEvent?, limit: Int) =
+        index.pageBefore(sessionId, before, limit)
+    override fun detail(sessionId: String, entry: com.mine.minechat.core.domain.session.IndexedSessionEvent) = index.detail(sessionId, entry)
+
     private val snapshots = PromptSnapshotStore(root)
 
     override fun read(sessionId: String): List<SessionEvent> {

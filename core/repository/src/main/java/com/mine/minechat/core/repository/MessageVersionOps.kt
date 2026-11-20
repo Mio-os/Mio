@@ -75,7 +75,7 @@ internal class MessageVersionOps(
             messageDao.upsert(entity)
             messagePartDao.persistParts(id, parts)
             entity.toDomain(parts)
-        }
+        }.recordCommitted(existing.sessionId)
     }
 
     suspend fun edit(messageId: String, parts: List<ChatMessagePart>): ChatMessage {

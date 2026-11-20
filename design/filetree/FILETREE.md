@@ -33,7 +33,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── AppNavDisplay.kt · 装配导航入口与过渡。配置页接收来源路由及同一路由的首帧快照。
 │           │   ├── TextEditorRoute.kt · **通用文本编辑路由**（输入框放大 → 全屏编辑器）：只带可序列化 `sessionId`，真实 `EditorSource` 住 `EditorSessionRegistry`
 │           │   ├── EditorSessionNavDecorator.kt · **编辑会话清理装饰器**：用 `NavEntryDecorator.onPop` —— 触发条件 = 已离 Composition **且** 已不在 backStack（宿主被遮挡不清，真正 Pop 才清）；编辑器 Entry → `remove(sessionId)`，宿主 Entry → `removeByHost`
-│           │   ├── SessionToolsSlot.kt · 按会话路由装配工具开关与资源绑定分区，并接入聊天配置行。
+│           │   ├── SessionToolsSlot.kt · 按来源会话装配工具、资源绑定和工作目录编辑器。
 │           │   ├── NavContentKeys.kt · chat↔home 转场键定义与载体分流（2026-10-23 自 AppNavHost 拆出守 300 硬门）：ChatContentKey/HomeContentKey = 空壳 NavEntry 借库自己的 contentKey 缺省表达式（公式再改自动跟走，2026-10-14 事故防复发）+ homePopTo 判定（命中 HomePop 镜像载体否则 Pop + 哨兵日志）
 │           │   ├── DetailSnapshotSlots.kt · 详情首帧快照，含图库和待发附件图片，以及自动化子页草稿引用。
 │           │   ├── DraftImageNavEntries.kt · 聊天附件预览路由、共享元素作用域与缩略图首帧快照。
@@ -173,7 +173,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── FlowExecutionCard.kt · 会话流程快照、回复归属与节点状态投影。
 │   │       │   │   ├── FlowTaskResultDialog.kt · 任务全屏只读过程页，复用聊天消息列表并衔接实时与归档消息块。
 │   │       │   │   ├── ChatScaffoldContent.kt · 聊天页骨架，装配悬浮顶栏、消息区、输入栏与任务卡。
-│   │       │   │   ├── ChatTopBar.kt · 悬浮顶栏，左侧打开侧栏，右侧胶囊包含会话配置、后台中心和新建会话。
+│   │       │   │   ├── ChatTopBar.kt · 左侧胶囊提供侧栏、会话视图与工作目录，右侧提供配置、后台中心和新建会话。
 │   │       │   │   ├── ChatSessionSwitcher.kt · 会话转场、正文与已发图宽高准备窗口、冷启动无渐显接入。
 │   │       │   │   ├── HomeChatWindow.kt · 主聊天条目持有的可读窗口，按当前消息、显示配置和读位恢复。
 │   │       │   │   ├── PreparedChatContent.kt · 按窗口准备正文和已发图宽高，保留等待完成态接替的实时回复。
@@ -196,8 +196,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ThinkingLevelDialog.kt · 思考档位弹窗（2026-11-05 旧样式恢复：居中卡 + 公共 ThinkingLevelSlider +「完成」，点档即写回模型、不关窗可连续调；**2026-11-13 换 FocuslessScrimDialog 壳：不抢焦点、键盘在场不收**）——chip 思考叉与配置菜单「思考」行共用（窄盒版 ThinkingLevelMenu 已退役）
 │   │       │   │   ├── ChatPermissions.kt · 会话权限状态与确认、审批弹窗接线
 │   │       │   │   ├── ConfigBoxPermissionMenu.kt · 会话权限三档菜单、用途说明和主菜单共用的带色点盾牌。
+│   │       │   │   ├── SessionViewMenu.kt · 锚定左侧第二格的会话视图和工作目录菜单。
 │   │       │   │   ├── ConfigBoxMenu.kt · 顶栏会话配置按钮接线与共用菜单；AppPopover 管理主菜单与二级菜单，压缩配置与立即执行分流。
-│   │       │   │   ├── ConfigBoxBindingRows.kt · 配置菜单的绑定入口及工作区名称、路径简写。
+│   │       │   │   ├── ConfigBoxBindingRows.kt · 配置菜单中的资源绑定和已绑定工作区。
 │   │       │   │   ├── ConfigBoxCompressRow.kt · 压缩菜单单行标题与独立立即执行按钮；不显示副标题和导航箭头。
 │   │       │   │   ├── ConfigBoxRows.kt · 配置菜单通用行及思考、绑定、执行模式、工具和压缩摘要。
 │   │       │   │   ├── ToolsDetailPage.kt · 工具页内容体（2026-11-05 整页化：ToolsDetailBody 单页只剩本地工具——勾选 = 常驻、不勾 = 沉池子靠搜索；内容由 app 薄壳 slot 注入，宿主 = SessionConfigScreen）
@@ -396,6 +397,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── VoiceTranscriber.kt · 识别依赖面（fun interface）：只 `transcribe(profile, audio, fileName, language)`。收窄的唯一目的 = 状态机可纯 JVM 测（SpeechService 是 final class 且兼管 TTS/ASR）；生产实现 = `SpeechService.transcribe` 的 object 表达式（⚠ suspend SAM 不能用 lambda 简写）
 │   │       │   │   └── VoiceInputWiring.kt · UI 接线（`rememberVoiceInputWiring`）：RECORD_AUDIO 运行时申请 + 错误文案转全局 Snackbar；**授权成功不自动开录**，只提示「请再长按一次」（弹框期间手指大概率已抬，自动开录会录到「放下手机」片段且**松手事件已错过 ⇒ 录音永不停止**）；返 `VoiceInputWiring(state, amplitude, onLongPressStart, onLongPressEnd)` 喂 ComposerBindings（state/amplitude = 胶囊波形的驱动流）
 │   │       │   ├── navigation/ChatRoute.kt · 聊天、子代理会话和待发附件图片预览的 Navigation 3 路由。
+│   │       │   ├── history/SessionHistoryPane.kt · 会话轨迹、历史分页及按需事件详情。
+│   │       │   ├── history/SessionStatistics.kt · 会话和运行的统计、历史回复汇总与轨迹入口。
+│   │       │   ├── history/StepSummary.kt · 步骤延迟、上下文变化及并行执行时间条。
+│   │       │   ├── navigation/SessionDirectorySlot.kt · 由应用装配的会话目录编辑插槽。
 │   │       │   ├── navigation/SessionConfigRoute.kt · 会话配置、步骤详情与工具页的来源身份和序列化路由。
 │   │       │   ├── ChatSessionNavigator.kt · 通知点击深链的消费端（public，Koin 单例）：open(sessionId) = 会话不存在则静默忽略（返回 false），否则 selectSessionInAssistant(assistantId, sessionId) 原子写（归属与选中同次落盘）；SCHEME/HOST 常量 + sessionUri(sid) 工厂与通知端 contentIntent、app 壳 intent-filter 三处共用同一字面量；属业务规则 ⇒ 放 feature 不放 app
 │   │       │   └── di/ChatModule.kt · Koin 聊天 ViewModel、展示适配器、通知与渲染缓存。
@@ -751,7 +756,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── AssistantLocalToolsViewModel.kt · 读写助手默认常驻工具组。
 │           │   ├── SessionLocalToolsViewModel.kt · 按路由归属读写工具组与资源绑定，处理工作区目录和项目来源。
 │           │   ├── SessionToolsBodies.kt · 会话工具配置正文，仅渲染共享工具开关。
-│           │   ├── SessionToolBindings.kt · 调用与 Agent 资源绑定，展示工作区共享挂载、工作目录和项目来源。
+│           │   ├── SessionToolBindings.kt · 资源绑定、项目来源，以及供聊天页调用的会话目录编辑器。
 │           │   ├── AssistantToolBindings.kt · 助手的默认资源绑定正文。
 │           │   ├── ToolResourceBindingRows.kt · 会话与助手共用生图模型、知识库、工作区绑定行。
 │           │   ├── TaskToolsBody.kt · 自动化任务和运行干预步骤共用的工具组开关正文。
@@ -1524,7 +1529,12 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── SessionTaskResolver.kt · 会话任务解析口（#81 服务化 T9.1）：resolve(sessionId, assistantId?) → SessionResolution（Resolved{session, assistant} / Failed{SESSION_MISSING·ASSISTANT_MISSING}）；显式 assistantId 优先、缺省回退会话归属；模型链/生效配置/历史刻意不在本口（各消费方哨兵语义各异，管道合一时收口）；实现 = core:agent/orchestrate/SessionTaskResolverImpl
 │   │   │   │   ├── ContextBudget.kt · 上下文压缩决策口（#81 服务化 T9.2）：fold(assistant, sessionId, chain, trigger, pendingInput) → BudgetOutcome（Compressed{chain, foldedCount} / Skipped{reason?—null=静默} / Failed{reason?}）；绝不抛（取消除外），Skip/失败 ⇒ 原链照发；门禁全在 CompressionPlanner.decide；实现 = core:agent/orchestrate/ContextBudgetImpl
 │   │   │   │   ├── TurnPresenter.kt · 轮次表现层端口（#81 服务化 T9.3）：core 管道对 UI 的唯一缝——register（在飞气泡登记）/ persistReply / persistRegenerate（落库+表现层扇出）/ remove（幂等摘除）；实现 = feature:chat ChatTimelineWriter；流式内容不经本口（走 kernel.events）
-│   │   │   │   └── SessionLog.kt · 事件日志读写口（SessionLogSink 写「绝不抛/非阻塞/允许丢」+ SessionLogSource 读；M0 = design/功能/Agent运行时/方案.md）
+│   │   │   │   ├── RequestSnapshot.kt · 传递当前请求的提示词快照写口。
+│   │   │   │   ├── SessionTrace.kt · 运行时钟、事件关联、子作用域和操作区间。
+│   │   │   │   ├── SessionHistory.kt · 按会话读取消息摘要和历史运行的契约。
+│   │   │   │   ├── SessionHistoryQuery.kt · 合并日志、内核运行与消息，加载事件详情。
+│   │   │   │   ├── SessionMetrics.kt · 按运行与步骤计算请求、并行工具、用量和计时。
+│   │   │   │   └── SessionLog.kt · 会话日志写入、重放、按游标分页、订阅及详情读口。
 │   │   │   ├── toolloop/            · 工具循环预算（包 com.mine.minechat.core.domain.toolloop；自 feature:chat 下沉，消费 task 压缩引擎 + 仓库设置接口 → design/功能/工具循环预算/方案.md）
 │   │   │   │   ├── ToolLoopBudget.kt · 轮间预算纯函数（object）：估算器（增量优先 = 上轮真实 prompt+completion + 新增结果折算；chars/3 兜底）+ 触发线（窗口×0.8）+ **纯 token 量纲（2026-10-28：KEEP_PAIRS=3 / TAIL_MESSAGES=8 两条「按条数」闸已退役）——RETAIN_RATIO=0.16（尾部逐字保留 = 窗口 16%，对齐 DSH compaction-basic）+ KEEP_LAST_TOOL_RESULT=1（协议安全底线，非内容预算）+ retainTokens / messageTokens** + 上下文超限错误关键词判别（三家文案并集）；动作编排在 feature:chat ChatGenerationRunner
 │   │   │   │   └── ToolLoopCompactor.kt · 轮间瘦身（宿主 runner lazy 内联装配 ContextCompressor 超时 120s）：shrinkIfNeeded 两段式编排（清旧 → 仍越线 → 前缀摘要压缩，失败降级只清不压绝不阻塞生成）+ **清旧改为按 token 预算逐级放开**（2026-10-28：先留最后一条结果，仍越线就再放掉一条，清到线下或无可清；守 MAX_CLEAR_ROUNDS=8 防病态链死循环）+ recoverFromOverflow（溢出恢复不判线直接清+压，需 windowTokens）+ 纯函数组 clearOldToolResults（只换 tool 结果文本为占位符，配对/nativeBlocks 一概不碰）/ splitForCompact（internal，**自链尾按 token 累加选边界**〔原按条数〕+ 保尾整对不切 + system 永不动）/ assembleCompacted；摘要模型 = 会话 config 快照（runner 显式传入）优先，否则聊天模型，**摘要目标经 CompressionPlanner.targetTokensFor(折叠区÷压缩比) 与会话级同源**（原自写 `?: 800` 缺省值已铲除）；in-loop 纯内存不动 DB；探针线经 MineLog（随迁移自直连 android.Log 换芯）
@@ -1651,6 +1661,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ToolDeclarationsTest.kt · 对拍常驻、发现、MCP 停用、描述覆盖与 Schema。
 │   │       │   │   └── ToolExposureTest.kt · #67 纯函数面契约 5 例：residentTools（勾选组过滤 / MCP 永不常驻 / 空勾选=纯聊天）+ poolTools（本地恒入池 / MCP 按 server id 过滤且 refreshMCP 只收启用清单）
 │   │       │   ├── session/
+│   │       │   │   ├── SessionHistoryMetricsTest.kt · 验证并行区间、分母覆盖、重试和历史归属。
 │   │       │   │   ├── SessionQueryTest.kt · 会话查询契约单测（时间线/树链取段；细目以文件为准）
 │   │       │   │   └── SubagentSettlementTest.kt · 结算路由单测：MEMORY 沉淀会话不投结算 / 有 parent 只投直接父级 / 普通会话无 parent 不投
 │   │       │   ├── schedule/
@@ -1795,11 +1806,14 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── src/main/java/com/mine/minechat/core/session/
 │   │   │   ├── JsonlSessionLog.kt  · 写入实现：单写者（UNLIMITED Channel + 单消费者）+ seq 分配 + 行序=事实序 + 16MB 分段滚动（`<sid>.<n>.jsonl`，seq 不重置）+ 失败吞掉只记 W
-│   │   │   ├── FileSessionLogSource.kt · 读取实现：多段归并按 seq 排序 + 坏行跳过（绝不抛）+ 快照读
+│   │   │   ├── ReverseLines.kt · 按块倒读已提交的 UTF-8 日志行。
+│   │   │   ├── SessionLogIndex.kt · 按分段与偏移读取会话日志尾页、旧页、增量和详情。
+│   │   │   ├── FileSessionLogSource.kt · 提供分段日志重放、分页和请求快照读取。
 │   │   │   ├── PromptSnapshotStore.kt · prompt 快照内容寻址（sha256；>8KB 走 gzip；同内容幂等去重；读失败 null）；`prepare()` 纯 CPU 算引用、`writeAsync()` 专用 IO 作用域异步落盘（P1-1：发送链路不再主线程写盘，`put()` 保留同步语义给单测）
 │   │   │   ├── PromptCodec.kt      · List<PromptMessage> → 稳定 JSON（只抽协议无关列；编码稳定是 M0 重放等价判据）
 │   │   │   └── SessionRecorder.kt  · 事件表唯一入口（turn/step/prompt/tool/assistant 八法）+ Noop 空实现
 │   │   └── src/test/java/com/mine/minechat/core/session/
+│   │       ├── SessionLogIndexTest.kt · 验证跨段分页、实时追读及长行重开续号。
 │   │       ├── SessionLogTest.kt   · 11 例（顺序/多会话/坏行/滚动/续号/关闭后丢弃/快照往返/gzip/去重/缺快照/重放等价）
 │   │       └── RecorderTest.kt     · 4 例（编码稳定/事件序列/大结果不内联/Noop 零副作用）
 │   ├── agent/                      · Agent 主循环（M1；Kotlin JVM · java-library，依赖 core:model + core:domain + core:session，零 Android）
@@ -1829,6 +1843,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── InterventionStepStore.kt · 认领本轮步骤、读取已完成产物及清理会话记录。
 │   │       │   ├── AutomationPromptMaterials.kt · 将轮内自动化的文本和视觉资料加入模型请求。
 │   │       │   ├── MainRunIntervention.kt · 控制前后步骤顺序、上下文窗口、材料和候选回复。
+│   │       │   ├── GenerationTrace.kt · 将回复锚点、用户消息和流程任务关联到当前运行。
 │   │       │   ├── ChatGenerationRunner.kt · 解析模型与工具、组装提示词并接入生成循环；按当前执行面是否支持轮内回执，给工具提供对应能力。
 │   │   │       ├── GenerateWithPresenter.kt · 发送和重生成的回复分段、落库、版本目标与输入父锚；将当前任务的插话接纳条件交给生成端口。
 │   │   │       ├── SubagentTurnRunner.kt · 执行子会话请求、保存回复并提供终态结果。普通回执发给直接父会话，必需回执的完整结果交给内核在执行结束时投递。
@@ -1860,6 +1875,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── KernelRunRecordWire.kt · 运行记录的兼容编解码。
 │   │   │   ├── KernelTurnRouting.kt · 普通待发出队、回执分批、发送预约和运行登记，按选中项交接执行权。
 │   │   │   ├── AgentKernel.kt      · 按会话串行调度，处理停止、指定待发接手和恢复执行，必需子执行在终态向父会话结算。
+│   │   │   ├── KernelHistoryRuns.kt · 投影当前会话的内核运行记录与来源。
 │   │   │   ├── RunProgress.kt · 上报运行相位、回复锚点与终态，保存必需子执行的产出，按实际完成、失败或取消状态回报父任务。
 │   │   │   ├── KernelRunSignals.kt · 发布原始内核事件与带每会话序号的信封
 │   │   │   ├── TurnMachine.kt     · **P8 T8.1 回合相位状态机**：`TurnPhase` 七相位（ASSEMBLING/AWAITING_FIRST/STREAMING/TOOL_EXECUTING/AWAITING_ROUND/COMPLETED/FAILED）+ 合法转移表单一权威（终态可重臂——FLOW 一 run 多回合；取消不经相位 = run 级终局）；非法事实不转移（保持上一合法相位，上报口纪律不抛；穷举单测锁表）
@@ -2032,6 +2048,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── vercel/VercelGatewayClient.kt · 读取 Gateway 密钥，执行可取消 HTTP 调用并处理失败。
 │   │   │   ├── vercel/VercelGatewayProtocol.kt · DeepSeek 两种服务端工具的请求编码与回执解析。
 │   │   │   ├── chat/GeminiStreamFormat.kt · Gemini SSE 实现（端点 = `transport/Endpoint` 的 baseUrl/path 再拼 `/{model}:streamGenerateContent?alt=sse`——模型名进路径与 alt 开关属协议语义留本能力；鉴权走 `transport/Auth` 的 x-goog-api-key/functionCall·functionResponse/thought 思考解析（2.5 标志位·3 字符串，part 路由委托 DeltaContentParsers）/**thoughtSignature 往返 + 占位值兜底**（与 functionCall 同级挂 part 上，Gemini 3 对当前 turn 内每个 FC 强制校验、漏传 400；**真机实证并行时仅第一个 FC 带签名、第二个无**——收侧两遍扫描：先摘无 FC 部件捎带的孤儿签名〔**真机实证流式末行形态即 `{"text":"","thoughtSignature":"…"}`**，签名确实落在空 text 部件上〕，再建 FC 槽位内联归属，孤儿只在无内联签名时回填首个缺签名者，防并行错配；发侧原样写回该 part；**gemini-3 系真签名缺失时给首个 FC 补 `skip_thought_signature_validator`**〔官方跳过校验魔法串，照 ST prompt-converters.js:574；**真机实证：缺签名 400、换占位值 200**；且乱填非 base64 串同样 400（`Base64 decoding failed`），该魔法串本身合法 base64 故可用；2.5 系签名可选故不补，后续并行 FC 不补——不越界伪造〕；带工具调用的 model 消息**先回填同轮正文 text part 再排 FC**，原先正文被静默丢弃）/usageMetadata/finishReason 结束哨兵 marksStreamEnd（Gemini 从不发 [DONE]；**真机实证流式含 finishReason、不含 [DONE]**）；**工具结果消息 role 必须是 `user`**（真机实证：写 `function` 即 400 `Role 'function' is not supported`），`functionResponse.name` 必须是**函数名**（真机实证：空名即 400 `function_response.name: Name cannot be empty.`；不能拿调用 id 充数，故读 `PromptMessage.toolName` 而非 toolCallId）；尾部 deepMerge extraBody——Gemini 那份模板注入 `generationConfig.thinkingConfig.{thinkingLevel,includeThoughts}`，默认档的 null 由递归摘键吃掉；⚠ 顶层出现未定义字段即被 proto-JSON 解析器 400 硬拒，故请求侧必须按协议取配置）
+│   │   │   ├── chat/RequestTiming.kt · 记录实际请求、首末有效分片、服务商用量与终态。
 │   │   │   ├── chat/ChatStreamRepositoryImpl.kt · 流式客户端主干（OkHttp + data: 行循环 + formatOf(ProviderType) 四协议归一 + 非 2xx→可读文案委托 `transport/HttpFailure`（保留本包 internal 别名 httpFailureMessage，主干与既有测试零改动）；**停滞阈值可注入**（构造两参数 `idleTimeoutBeforeFirstByteSeconds`/`idleTimeoutStreamingSeconds`，默认 120s/60s = 生产值，零变化；注入小值才可在单测里验证「首字节前宽、进流后收窄」的状态机）；取消感知：看门狗协程 awaitCancellation→finally call.cancel()（invokeOnCompletion(onCancelling) 是 Internal API 被拒），阻塞读被唤醒抛的 IOException 在 Job 已取消时收敛为 CancellationException，循环内 ensureActive 兜心跳行无挂起点；停滞看门狗：读超时=字节间隔语义，首字节前 120s、首行后 60s，超时经 InterruptedIOException 中断收尾（**抛异常交上层中断，不发 Failed**）；sawEndSentinel 记 [DONE]/marksStreamEnd，只记不收流；流尾三分：解析器已结/哨兵或工具齐→补 Done/都无→Failed；**流尾还发协议专有块与块序**——accumulateNativeBlocks 收齐后经 claudeNativeBlockOf 封块发 NativeBlockReceived（**无签名者丢弃**〔回传无意义且会 400〕），accumulateBlockOrder 按 **index 升序**还原块位次发 ContentOrder；两者都**先于 Done** 发出，以便下一轮已持有块与序）
 │   │   │   ├── chat/ClaudeContentBlocks.kt · Claude assistant content 组装（自 ClaudeStreamFormat 拆出，2026-10-13）。**块序保真**（claudeAssistantContent）：按 `PromptMessage.blockOrder` 原样回放块序列，**禁止按类型分组输出**——`text, thinking, tool_use` 这类交错回合下分组会改写成 `thinking, text, tool_use`，即官方明禁的「rearrange」⇒ 400；blockOrder 为空（历史消息/非流式/OpenAI·Gemini 侧构造）时退回「专有块→正文→工具」（Claude 典型产出序，先思考再说话再调工具）；回放用**按类游标**推进（同类块相对序由各自列表追加序天然保序，故粗粒度 kind 序列足以精确还原）；**兜底：顺序表未覆盖的尾块仍发出**（否则即「partially drop」，同样违规）。**封块**（claudeNativeBlockOf）：收→存→发链路中间那一环，单独成函数才可测（收侧字段对、发侧透传对，但中间重建 payload 写错键名/漏字段，两头测试都发现不了）；两种块形态不可混用——`thinking`→`{type,thinking,signature}`、`redacted_thinking`→`{type,data}`（密文在 data，无 signature/thinking 键）；无签名返回 null
 │   │   │   ├── chat/ImageEncoder.kt · 图片→base64（GIF 原样，其余 Exif 归一 + JPEG q85，maxDimension 10000/maxPixels 16M；GIF 判定改走统一判定层 FileMagic〔2026-11-13 私有 guessMimeType 退役，魔数表单一权威〕；urlToFile 经 AttachmentPaths.localPathOf 解码——裸剥前缀会让转义扩展名图片静默不进请求）
@@ -2084,6 +2101,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── chat/NativeWebSearchTest.kt · 内置搜索声明、引用与 Claude 块契约
 │   │       ├── search/WebSearchClientTest.kt · 五家独立 API 请求和结果契约
 │   │       ├── vercel/VercelGatewayClientTest.kt · Gateway 路由、执行证据、取消和抓包遮蔽单测。
+│   │       ├── chat/RequestTimingTest.kt · 验证分片边界与分帧缓存用量。
 │   │       ├── chat/OpenAiResponsesStreamFormatTest.kt · Responses 协议契约 **15 例**（纯 JVM）：端点 /responses + Bearer trim / 请求体 identity（input 而非 messages、store=false、max_output_tokens、temperature）/ 纯文本与 system 消息映射 / assistant 文本+工具调用拆项 / 工具结果 function_call_output / 扁平工具声明 / 思考模板合并与默认档整键摘除 / 正文与思考事件 / completed 即结束 / 两种错误形态 / usage 字段 / 工具调用分片归并 / done 整串覆盖
 │   │       ├── chat/DeltaContentParsersTest.kt · delta 内容路由注册表契约 **16 例**（2026-11-06 拆出配套）：CC 兄弟字段探测（reasoning_content 优先/reasoning 兜底/思考正文同帧思考先发）/content 字符串与空串/Mistral 三形（思考帧取 thinking[].text·过渡帧思考块与正文块同帧保序·未知块与非对象元素跳过）/content 缺省与 null/Responses 两思考事件与非思考事件返 null·空增量返空表/Gemini thought 字符串形·布尔形·false 形·text 缺省/两 format 整帧委托接线各 1 例
 │   │       ├── chat/ChatStreamTruncationTest.kt · **半路 EOF 截断**回归 2 例（互为对照，只差一个结束标记）：有正文+EOF+无标记 ⇒ 正文增量照常到达 + `Failed("…提前断开…")` + **不得有 Done**（补 Done 会让上层把半句话当完整回复落库、计入统计、继续下一轮）；同正文 + 一个 `finish_reason` 非空 chunk ⇒ `Done` 不报错。⚠ 夹具坑：裸 ServerSocket 写完立刻 close 发 **RST 而非 FIN**，客户端已读字节被内核丢弃（实测一个 TextDelta 都没有）⇒ 写完须留 300ms 再关
@@ -2621,6 +2639,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── TimelineWindowReader.kt · 在事务中读取选中路径、消息版本、正文和回执交付轮次，向完整时间线与分页窗口返回同一消息投影。
 │   │       ├── SessionQueryImpl.kt · 会话检索实现（#72 M3）：消息全文 = message_part LIKE（标题按命中会话去重解析）+ 事件日志 = SessionLogSource 读口 payload 过滤保最近（行截 300 字）；RepositoryModule 装配 FileSessionLogSource 同 session-log 根
 │   │       ├── AutomationMessageReceipt.kt · 在宿主消息树中持久化定时任务的幂等回执。
+│   │       ├── RoomHistoryMessages.kt · 查询会话内各消息版本的时间、摘要及已有计量。
+│   │       ├── TraceMessage.kt · 在消息提交后记录消息 ID 和角色。
 │   │       ├── MessageRepositoryImpl.kt · 消息树的 Room 仓储，处理输入、回复、版本、摘要与分支清理，按回执消息 ID 在同一事务更新整批交付标记。
 │   │       ├── WebSearchSettingsRepositoryImpl.kt · 网页搜索集合与实例的 DataStore 事务
 │   │       ├── MessagePartMapping.kt · 读写消息正文分片和回执展示元数据。按消息 ID 汇集正文及交付标记，分别映射到 ChatMessage 的对应字段。
