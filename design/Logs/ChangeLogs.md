@@ -166,6 +166,13 @@
 - 在 `design/testcases/chat-ime/` 用项目的聊天输入栏、侧栏组件和 Android 16 系统策略重放同一 Activity 停止、恢复。保留编辑焦点时，立即返回和等待 107 秒的结果一致，只有带前向导航标记才请求自动弹出键盘。开屉后清焦点的对照返回隐藏。
 - 三个专项 Compose 测试通过。复现说明记录同机约 107 秒的 IME 事件及其取证边界，FILETREE 登记重跑入口。本次只新增诊断材料。
 
+## 2026-11-20 · 修复导航栏拖到目标项松手时「先闪回原位再滑向目标」并完成全仓排查
+- **Home 液态玻璃底栏**（`HomeBottomBarGlass.kt`）：松手吸附时通过 `pendingTargetSlot` + `settledSlot` 直接从松手位置弹簧吸附到目标槽位，待 `pagerState` 到达目标页后再交回 `livePagerSlot` 跟随，彻底消除松手瞬间闪回旧页签再重跑一遍动画的回跳。
+- **全仓排查两类问题并一并修掉同源隐患**：
+  - 排查全仓 `alpha(0f)` / `layerBackdrop`：仅 `SegmentTabRow` 与 `HomeBottomBarGlass` 使用透明折射采样层，前者已移除 `clickable`、后者无点击节点，全仓无其余隐形点击拦截；
+  - 排查全仓 `rememberDraggableState` / 拖动交接：发现 `SegmentTabRow.kt` 独立自驱动模式（`external == null`，如创作库顶部）松手时 `selfDragging = false` 会早于父级 `selected` 重组触发一次向旧 `selected` 的回弹；新增 `selfTarget` 先落新目标再结束拖拽，彻底杜绝回跳。
+- **验证**：`:core:designsystem:compileDebugKotlin`、`:feature:home:compileDebugKotlin`、`:feature:creation:compileDebugKotlin`、`popoverGate`、`agentBoundaryGate` 全绿（46 tasks，未出包）。
+
 ## 2026-11-20 · 修复玻璃模式下公共 `SegmentTabRow` 单击切换被透明采样层吞掉的问题
 - [SegmentTabCell.kt](file:///d:/Mine/MineChat/core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/SegmentTabCell.kt) & [SegmentTabRow.kt](file:///d:/Mine/MineChat/core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/SegmentTabRow.kt)：`TabCell` 支持 `onClick: (() -> Unit)?`（为 `null` 时不挂载 `Modifier.clickable`）；玻璃模式的 `.alpha(0f)` 折射采样层移至真实标签层之下并传 `onSelect = null`，彻底消除点击事件被吞，单击切换与按住/横拖恢复双态同时可用。
 - **验证**：`:core:designsystem:compileDebugKotlin`、`:feature:creation:compileDebugKotlin`、`popoverGate`、`agentBoundaryGate` 全绿（40 tasks，未出包）。

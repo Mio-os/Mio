@@ -94,10 +94,14 @@ fun SegmentTabRow(
     val selfFollow = remember { Animatable(selected.coerceIn(0, count - 1).toFloat()) }
     val external = position
     var selfDragging by remember { mutableStateOf(false) }
-    LaunchedEffect(selected, external == null, selfDragging) {
+    var selfTarget by remember { mutableIntStateOf(selected.coerceIn(0, count - 1)) }
+    LaunchedEffect(selected) {
+        if (!selfDragging) selfTarget = selected.coerceIn(0, count - 1)
+    }
+    LaunchedEffect(selfTarget, external == null, selfDragging) {
         if (external == null && !selfDragging) {
             selfFollow.animateTo(
-                targetValue = selected.coerceIn(0, count - 1).toFloat(),
+                targetValue = selfTarget.toFloat(),
                 animationSpec = spring(dampingRatio = SelfFollowDamping, stiffness = SelfFollowStiffness),
             )
         }
@@ -187,11 +191,10 @@ fun SegmentTabRow(
                             if (onPositionDragEnd != null) {
                                 onPositionDragEnd(target)
                             } else if (external == null) {
+                                // 先更新 selfTarget 再结束拖拽，避免松手瞬间用旧 selected 触发一次往回弹的动画
+                                selfTarget = target
                                 selfDragging = false
                                 onSelect(target)
-                                scope.launch {
-                                    selfFollow.animateTo(target.toFloat(), spring(SelfFollowDamping, SelfFollowStiffness))
-                                }
                             }
                         },
                     ),

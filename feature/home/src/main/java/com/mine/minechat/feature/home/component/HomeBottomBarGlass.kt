@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -98,6 +99,8 @@ internal fun GlassHomeBottomBar(
     val pressProgress = remember { Animatable(0f) }
     var scrubbing by remember { mutableStateOf(false) }
     var scrubSlot by remember { mutableFloatStateOf(selectedTab.slotIndex().toFloat()) }
+    var pendingTargetSlot by remember { mutableStateOf<Float?>(null) }
+    val settledSlot = remember { Animatable(selectedTab.slotIndex().toFloat()) }
     var dragVelocity by remember { mutableFloatStateOf(0f) }
     var touchPosition by remember { mutableStateOf(Offset.Zero) }
 
@@ -106,9 +109,18 @@ internal fun GlassHomeBottomBar(
         animationSpec = spring(dampingRatio = 0.75f, stiffness = 420f),
         label = "glassLensSlot",
     )
+    val livePagerSlot = pagerPosition?.let { pagePositionToSlot(it()) }
+    // 松手吸附到目标槽位后，等 pagerState 真正到达目标页才交回实时跟随，杜绝「松手瞬间闪回 A 再滑向 B」
+    LaunchedEffect(pendingTargetSlot, livePagerSlot) {
+        val pending = pendingTargetSlot ?: return@LaunchedEffect
+        if (livePagerSlot == null || abs(livePagerSlot - pending) < 0.03f) {
+            pendingTargetSlot = null
+        }
+    }
     val lensSlot = when {
         scrubbing -> scrubSlot
-        pagerPosition != null -> pagePositionToSlot(pagerPosition())
+        pendingTargetSlot != null -> settledSlot.value
+        livePagerSlot != null -> livePagerSlot
         else -> fallbackSlot
     }
 
@@ -191,6 +203,7 @@ internal fun GlassHomeBottomBar(
                         val startIdx = (down.position.x / slotW).toInt().coerceIn(0, totalSlots - 1)
                         if (startIdx == centerSlotIndex) return@awaitEachGesture
                         touchPosition = down.position
+                        pendingTargetSlot = null
                         scrubbing = true
                         scrubSlot = startIdx.toFloat()
                         dragVelocity = 0f
@@ -202,6 +215,14 @@ internal fun GlassHomeBottomBar(
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
                             if (!change.pressed) {
                                 val target = scrubSlot.roundToInt().coerceIn(0, totalSlots - 1)
+                                val resolvedTarget = if (target == centerSlotIndex) selectedTab.slotIndex() else target
+                                val targetF = resolvedTarget.toFloat()
+                                pendingTargetSlot = targetF
+                                val fromSlot = scrubSlot
+                                scope.launch {
+                                    settledSlot.snapTo(fromSlot)
+                                    settledSlot.animateTo(targetF, spring(0.78f, 440f))
+                                }
                                 if (target != centerSlotIndex) selectSlot(target)
                                 break
                             }
