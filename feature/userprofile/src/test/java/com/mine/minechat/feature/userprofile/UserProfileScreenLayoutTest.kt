@@ -4,7 +4,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.model.AssistantHeaderDisplay
-import com.mine.minechat.core.model.ChatHeaderStyle
 import com.mine.minechat.core.model.ColorMode
 import com.mine.minechat.core.model.CustomFontGroup
 import com.mine.minechat.core.model.CustomTheme
@@ -70,7 +69,6 @@ class UserProfileScreenLayoutTest {
         override suspend fun setMessageAnimation(enabled: Boolean) = Unit
         override suspend fun setGlassBlur(enabled: Boolean) = Unit
         override suspend fun setSidebarMode(mode: SidebarMode) = Unit
-        override suspend fun setChatHeaderStyle(style: ChatHeaderStyle) = Unit
         override suspend fun setScrollBounce(enabled: Boolean) = Unit
         override suspend fun setAvatarSurge(enabled: Boolean) = Unit
         override suspend fun setMarkdown(enabled: Boolean) = Unit

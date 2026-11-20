@@ -10,7 +10,6 @@ import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.model.ChatMessagePart
-import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.SavedScrollRegistry
 import com.mine.minechat.feature.chat.message.SavedScrollStore
@@ -26,14 +25,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 // 生成宿主：生成态 + UI 缝装配与投影（进程级单例），ChatViewModel 退化为按 nav entry 创建的门面（只转发）；
@@ -98,7 +94,6 @@ internal class ChatGenerationHost(
         liveFor = { _live.value.liveFor(it) },
     )
 
-    private val headerWatcher = ChatHeaderWatcher(_uiState, selection, sessionRepo)
     internal val writer = ChatTimelineWriter(
         _live = _live,
         scheduleFlush = { block -> scope.launch { delay(STREAM_COALESCE_MS); block() } }, // 流式增量落屏合并（#10）：一窗口至多写一次 _live（见 StreamFrameCoalescer）
@@ -133,8 +128,7 @@ internal class ChatGenerationHost(
         }
         // 换肤快照仓文件数帽清扫（快照层，一次）：按 mtime 保最新 16 个会话文件；孤儿（会话已删/清库）由帽挤出
         scope.launch { skinSnapshots.sweep() }
-        // 切会话 / 会话行变化（重命名等）/ 模型 / 助手 → 刷新顶栏（[ChatHeaderWatcher]）并重建新聊天虚拟开场白（见 ChatGreetingSeeder）
-        scope.launch { headerWatcher.watch(greetings::refreshForNewChat) }
+        scope.launch { syncSessionModelAndGreeting() }
         KernelEventProjection(presentation, writer, _errorEvents, scope, scopedSessionId) { sessions.reload(it) }
         scope.launch {
             timelineUpdates.updates.collect { update ->
@@ -150,6 +144,20 @@ internal class ChatGenerationHost(
             }
         }
     }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private suspend fun syncSessionModelAndGreeting() {
+        val currentSession = selection.selectedSessionId.flatMapLatest { id ->
+            if (id.isNullOrBlank()) flowOf(null) else sessionRepo.observeById(id)
+        }
+        combine(currentSession, selection.currentModelId, selection.currentAssistantId) { session, selected, _ ->
+            session?.modelId to selected
+        }.collect { (sessionModel, selected) ->
+            if (!sessionModel.isNullOrBlank() && sessionModel != selected) selection.selectModel(sessionModel)
+            greetings.refreshForNewChat()
+        }
+    }
+
     fun onDraftChange(value: String) = updateUiInternal { it.copy(draft = value) }
     fun onAddAttachments(parts: List<ChatMessagePart>) {
         if (parts.isEmpty()) return

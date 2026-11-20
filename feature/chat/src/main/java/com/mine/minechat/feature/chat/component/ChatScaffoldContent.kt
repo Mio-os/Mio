@@ -2,31 +2,23 @@ package com.mine.minechat.feature.chat.component
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.minechat.core.designsystem.theme.style.rememberSurfaceEngine
-import com.mine.minechat.core.model.ChatHeaderStyle
 import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.minechat.feature.chat.ChatUiState
 import com.mine.minechat.feature.chat.LruMap
@@ -38,7 +30,7 @@ import com.mine.minechat.feature.chat.message.DisplaySkinHandle
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
 import com.mine.minechat.feature.chat.message.SavedScrollStore
 
-// 聊天页内容骨架：Scaffold + 顶栏（普通 / 简洁悬浮两形态）+ ComposerBar + 会话切换转场；无状态纯函数，状态与回调由 ChatScreen 壳层下发
+// 聊天页内容骨架：Scaffold + 悬浮顶栏+ ComposerBar + 会话切换转场；无状态纯函数，状态与回调由 ChatScreen 壳层下发
 @Composable
 internal fun ChatScaffoldContent(
     uiState: ChatUiState,
@@ -61,8 +53,6 @@ internal fun ChatScaffoldContent(
     onLoadPage: (Boolean) -> Unit,
     onWarmPages: (Boolean) -> Unit = {},
     onJumpToLatest: () -> Unit = {},
-    // 顶栏布局：简洁（悬浮圆按钮，默认）/ 普通（标题顶栏）
-    chatHeaderStyle: ChatHeaderStyle = ChatHeaderStyle.Simple,
     // 后台中心子代理弹窗点行 → 进子代理会话页（app 壳接线；默认空 = 预览/无路由场景）
     onOpenSubagent: (String) -> Unit = {},
     taskBar: @Composable () -> Unit = {},
@@ -84,88 +74,52 @@ internal fun ChatScaffoldContent(
         // 表面引擎：玻璃偏好页面级注入一次，消息树/输入栏/顶栏/菜单全树读 LocalSurfaceEngine
         LocalSurfaceEngine provides rememberSurfaceEngine(composer.glassBlur),
     ) {
-    Box {
-    Scaffold(
-        containerColor = Color.Transparent,
-        // 全出血关键：contentWindowInsets 默认含系统状态栏，简洁形态显式清空，由本层两级自行让位；
-        // 普通形态保持默认（topBar 有实体高度，innerPadding.top 语义本就正确）
-        contentWindowInsets = if (chatHeaderStyle == ChatHeaderStyle.Simple) {
-            WindowInsets(0)
-        } else {
-            ScaffoldDefaults.contentWindowInsets
-        },
-        topBar = {
-                if (chatHeaderStyle == ChatHeaderStyle.Normal) {
-                    ChatTopBarNormal(
-                        uiState = uiState,
+        Box {
+            Scaffold(
+                containerColor = Color.Transparent,
+                contentWindowInsets = WindowInsets(0),
+                bottomBar = {
+                    Column {
+                        taskBar()
+                        ComposerBar(
+                            draft = uiState.draft, attachments = uiState.attachments,
+                            generating = uiState.generating, awaitingFirstToken = uiState.awaitingFirstToken,
+                            bindings = composer,
+                        )
+                    }
+                },
+            ) { innerPadding ->
+                // 简洁顶栏只改变首项位置，浏览器独立叠放，不参与聊天布局测量。
+                val statusBarTop = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() }
+                val floatingTopBarSpace = chatTopBarFloatingHeight + Dimens.spacingS
+                Box {
+                    ChatSessionSwitcher(
+                        homeWindow = homeWindow, returning = returning,
+                        uiState = uiState, contentCache = contentCache, displayConfig = displayConfig,
+                        skin = skin, skinReady = skinReady, macroEvaluator = macroEvaluator, savedScroll = savedScroll,
+                        onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
+                        onDeleteMessage = onDeleteMessage, onEditMessage = onEditMessage,
+                        onExpandEdit = onExpandEdit,
+                        onLoadPage = onLoadPage, onWarmPages = onWarmPages, onJumpToLatest = onJumpToLatest,
+                        innerPadding = innerPadding,
+                        contentTopInset = statusBarTop + floatingTopBarSpace,
+                    )
+                    // 简洁形态顶栏：叠在内容之上（零布局高度），命中区为侧栏按钮与右侧胶囊
+                    ChatTopBar(
                         composer = composer,
                         effectiveConfig = effectiveConfig,
                         onMenuClick = onMenuClick,
                         onNewChatClick = onNewChatClick,
                         onOpenSubagent = onOpenSubagent,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            // 状态栏（edge-to-edge）让位：悬浮顶栏必须自己躲开刘海/状态栏
+                            .windowInsetsPadding(WindowInsets.statusBars),
                     )
                 }
-        },
-        bottomBar = {
-            Column {
-                taskBar()
-                ComposerBar(
-                    draft = uiState.draft, attachments = uiState.attachments,
-                    generating = uiState.generating, awaitingFirstToken = uiState.awaitingFirstToken,
-                    bindings = composer,
-                )
             }
-        },
-    ) { innerPadding ->
-        // 简洁顶栏只改变首项位置，浏览器独立叠放，不参与聊天布局测量。
-        val statusBarTop = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() }
-        val floatingTopBarSpace = chatTopBarFloatingHeight + Dimens.spacingS
-        val listInnerPadding = if (chatHeaderStyle == ChatHeaderStyle.Simple) {
-            PaddingValues(
-                start = innerPadding.calculateStartPadding(LocalLayoutDirection.current),
-                top = innerPadding.calculateTopPadding(),
-                end = innerPadding.calculateEndPadding(LocalLayoutDirection.current),
-                bottom = innerPadding.calculateBottomPadding(),
-            )
-        } else {
-            innerPadding
+            browserPane?.invoke(Modifier.matchParentSize())
         }
-        // 首项起点内衬：状态栏 + 悬浮顶栏两条，只作用于 contentPadding（不缩视口）
-        val listContentTopInset = if (chatHeaderStyle == ChatHeaderStyle.Simple && listInnerPadding.calculateTopPadding() == 0.dp) {
-            statusBarTop + floatingTopBarSpace
-        } else {
-            0.dp
-        }
-        Box {
-            ChatSessionSwitcher(
-                homeWindow = homeWindow, returning = returning,
-                uiState = uiState, contentCache = contentCache, displayConfig = displayConfig,
-                skin = skin, skinReady = skinReady, macroEvaluator = macroEvaluator, savedScroll = savedScroll,
-                onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
-                onDeleteMessage = onDeleteMessage, onEditMessage = onEditMessage,
-                onExpandEdit = onExpandEdit,
-                onLoadPage = onLoadPage, onWarmPages = onWarmPages, onJumpToLatest = onJumpToLatest,
-                innerPadding = listInnerPadding,
-                contentTopInset = listContentTopInset,
-            )
-            // 简洁形态顶栏：叠在内容之上（零布局高度），命中区为侧栏按钮与右侧胶囊
-            if (chatHeaderStyle == ChatHeaderStyle.Simple) {
-                ChatTopBarSimple(
-                    composer = composer,
-                    effectiveConfig = effectiveConfig,
-                    onMenuClick = onMenuClick,
-                    onNewChatClick = onNewChatClick,
-                    onOpenSubagent = onOpenSubagent,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        // 状态栏（edge-to-edge）让位：悬浮顶栏必须自己躲开刘海/状态栏
-                        .windowInsetsPadding(WindowInsets.statusBars),
-                )
-            }
-        }
-    }
-    browserPane?.invoke(Modifier.matchParentSize())
-    }
     }
 }
 
@@ -187,7 +141,6 @@ private fun ChatScaffoldContentPreview() {
             onDeleteMessage = {},
             onEditMessage = { _, _ -> },
             onLoadPage = {},
-            chatHeaderStyle = ChatHeaderStyle.Simple,
         )
     }
 }

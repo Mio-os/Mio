@@ -8,7 +8,6 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.mine.minechat.core.model.ChatHeaderStyle
 import com.mine.minechat.core.model.ColorMode
 import com.mine.minechat.core.model.CustomFontGroup
 import com.mine.minechat.core.model.CustomTheme
@@ -42,8 +41,6 @@ class SettingsDataStore(private val context: Context) {
     private val keyGlassBlur = booleanPreferencesKey("glass_blur")
     private val keySidebarMode = stringPreferencesKey("sidebar_mode")
     private val keyNavBarMode = stringPreferencesKey("nav_bar_mode")
-    // 顶栏布局：简洁 / 普通
-    private val keyChatHeaderStyle = stringPreferencesKey("chat_header_style")
     // 用户档案（侧边栏底部用户身份 + 用户设定）
     private val keyProfileName = stringPreferencesKey("user_name")
     private val keyProfileAvatar = stringPreferencesKey("user_avatar_ref")
@@ -97,7 +94,7 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun deleteCustomTheme(id: String) = customThemeStore.delete(id)
 
-    // 特效五键 SP 镜像：随 effectSettings 每次发射同步写入
+    // 特效 SP 镜像：随 effectSettings 每次发射同步写入
     private val effectMirror = EffectMirror(context)
 
     // 读特效设置，脏数据兜底回默认值；每次发射顺写镜像
@@ -113,9 +110,6 @@ class SettingsDataStore(private val context: Context) {
             navBarMode = prefs[keyNavBarMode]
                 ?.let { runCatching { NavBarMode.valueOf(it) }.getOrNull() }
                 ?: NavBarMode.Normal,
-            chatHeaderStyle = prefs[keyChatHeaderStyle]
-                ?.let { runCatching { ChatHeaderStyle.valueOf(it) }.getOrNull() }
-                ?: ChatHeaderStyle.Simple,
         )
     }.onEach { effectMirror.write(it) }
 
@@ -149,11 +143,6 @@ class SettingsDataStore(private val context: Context) {
     // 导航栏模式：普通 / 玻璃（enum.name 落盘）
     suspend fun setNavBarMode(mode: NavBarMode) {
         context.settingsDataStore.edit { prefs -> prefs[keyNavBarMode] = mode.name }
-    }
-
-    // 顶栏布局：简洁 / 普通（enum.name 落盘）
-    suspend fun setChatHeaderStyle(style: ChatHeaderStyle) {
-        context.settingsDataStore.edit { prefs -> prefs[keyChatHeaderStyle] = style.name }
     }
 
     // 读用户档案，脏数据兜底回默认值；每次发射顺写镜像

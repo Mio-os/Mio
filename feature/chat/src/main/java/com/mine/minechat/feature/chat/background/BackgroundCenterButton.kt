@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,8 +47,6 @@ internal enum class BackgroundDialog { Subagents, Jobs, Flows, Consolidation }
 // 胶囊单槽尺寸：与顶栏圆按钮同径（40dp 槽 + 20dp 图标），由宿主胶囊提供底盘
 private val pillSlotSize = 40.dp
 private val pillSlotIconSize = 20.dp
-// 普通形态 IconButton 内图标（M3 默认 24dp）：定尺寸盒给角标外溢画锚定
-private val entryIconSize = 24.dp
 // 菜单板圆角（与输入框/展开容器观感同族）
 private val menuCorner = 20.dp
 // 菜单行尺寸（私有集中）：行首图标 / 间距 / 内边距；宽度不写死（靠 IntrinsicSize.Max 动态撑开，只封顶）
@@ -63,43 +59,12 @@ private val MenuRowVerticalPadding = 12.dp
 // 宽度上限：状态文案（如沉淀进度）过长时别把菜单撑出屏
 private val MenuMaxWidth = 320.dp
 
-// 后台中心入口（普通顶栏形态）：任务图标 + 运行角标（裸数字）；点开 = 锚定下拉三分区菜单（表面 = 输入框同款）
-@Composable
-internal fun BackgroundCenterIconButton(
-    onOpenSubagent: (String) -> Unit = {},
-    // 采样源：小面积浮层，允许跨窗采样
-    hazeState: HazeState? = null,
-    modifier: Modifier = Modifier,
-) {
-    BackgroundCenterEntry(
-        onOpenSubagent = onOpenSubagent,
-        hazeState = hazeState,
-        modifier = modifier,
-    )
-}
-
 // 后台中心入口（简洁顶栏胶囊中槽）：裸图标 + 角标 + 菜单/弹窗路由，底盘由宿主胶囊统一渲染
 @Composable
 internal fun BackgroundCenterPillSlot(
     onOpenSubagent: (String) -> Unit = {},
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
-) {
-    BackgroundCenterEntry(
-        onOpenSubagent = onOpenSubagent,
-        hazeState = hazeState,
-        pillSlot = true,
-        modifier = modifier,
-    )
-}
-
-// 入口本体：角标（裸数字 = 运行中子代理 + 运行中作业 + 本会话沉淀中，全 0 不出）+ 锚定菜单 + 二级弹窗路由
-@Composable
-private fun BackgroundCenterEntry(
-    onOpenSubagent: (String) -> Unit,
-    hazeState: HazeState?,
-    modifier: Modifier = Modifier,
-    pillSlot: Boolean = false,
 ) {
     val viewModel: BackgroundCenterViewModel = koinViewModel()
     val children by viewModel.children.collectAsStateWithLifecycle()
@@ -129,35 +94,22 @@ private fun BackgroundCenterEntry(
         surfaceStyle = surfaceStyle,
         hazeState = hazeState,
         anchor = {
-            if (pillSlot) {
-                // 胶囊槽：40dp 方槽内 20dp 图标（底盘归宿主胶囊，本槽只管点击与内容）
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(pillSlotSize)
-                        .clickable(onClick = popover::toggle),
-                ) {
-                    // 定尺寸图标盒：角标裸数字外溢画不撑槽（同提供商页获取模型，无气泡不被裁）
-                    Box(Modifier.size(pillSlotIconSize)) {
-                        Icon(
-                            imageVector = AppIcons.Chat_Task,
-                            contentDescription = stringResource(R.string.chat_background_center),
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(pillSlotIconSize),
-                        )
-                        CornerCountBadge(count = activeCount, color = MaterialTheme.textColors.secondary)
-                    }
-                }
-            } else {
-                IconButton(onClick = popover::toggle) {
-                    Box(Modifier.size(entryIconSize)) {
-                        Icon(
-                            imageVector = AppIcons.Chat_Task,
-                            contentDescription = stringResource(R.string.chat_background_center),
-                            modifier = Modifier.size(entryIconSize),
-                        )
-                        CornerCountBadge(count = activeCount, color = MaterialTheme.textColors.secondary)
-                    }
+            // 胶囊槽：40dp 方槽内 20dp 图标（底盘归宿主胶囊，本槽只管点击与内容）
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(pillSlotSize)
+                    .clickable(onClick = popover::toggle),
+            ) {
+                // 定尺寸图标盒：角标裸数字外溢画不撑槽（同提供商页获取模型，无气泡不被裁）
+                Box(Modifier.size(pillSlotIconSize)) {
+                    Icon(
+                        imageVector = AppIcons.Chat_Task,
+                        contentDescription = stringResource(R.string.chat_background_center),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(pillSlotIconSize),
+                    )
+                    CornerCountBadge(count = activeCount, color = MaterialTheme.textColors.secondary)
                 }
             }
         },

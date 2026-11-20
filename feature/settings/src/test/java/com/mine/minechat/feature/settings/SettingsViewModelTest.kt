@@ -2,7 +2,6 @@ package com.mine.minechat.feature.settings
 
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.model.AssistantHeaderDisplay
-import com.mine.minechat.core.model.ChatHeaderStyle
 import com.mine.minechat.core.model.ColorMode
 import com.mine.minechat.core.model.CustomFontGroup
 import com.mine.minechat.core.model.CustomTheme
@@ -88,7 +87,6 @@ class SettingsViewModelTest {
         override suspend fun setMessageAnimation(enabled: Boolean): Unit = TODO()
         override suspend fun setGlassBlur(enabled: Boolean): Unit = TODO()
         override suspend fun setSidebarMode(mode: SidebarMode): Unit = TODO()
-        override suspend fun setChatHeaderStyle(style: ChatHeaderStyle): Unit = TODO()
         // 滚动回弹开关写入记账（断言真值靠流回流用）
         var lastScrollBounce: Boolean? = null
         override suspend fun setScrollBounce(enabled: Boolean) { lastScrollBounce = enabled }

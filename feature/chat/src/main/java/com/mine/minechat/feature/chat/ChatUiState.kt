@@ -31,8 +31,6 @@ data class ChatUiState(
     val draft: String = "",
     // 待发送附件（图片 / 文件，按添加顺序；发送时与草稿文本合一进用户消息 parts）
     val attachments: List<ChatMessagePart> = emptyList(),
-    // 顶部标题栏：会话标题（空白 → 由 UI 回退显示默认「新聊天」；普通形态顶栏只显示这一行）
-    val sessionTitle: String = "",
     // 当前会话 id（null = 未选中会话；作为会话维度滚动/草稿记忆的 key）
     val sessionId: String? = null,
     // 本会话时间线装载中（切壳无缓存占位时置 true，内容就绪/乐观收养即 false）：消息区骨架屏判据

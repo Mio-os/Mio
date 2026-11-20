@@ -1,7 +1,6 @@
 package com.mine.minechat.feature.settings
 
 import com.mine.minechat.core.model.AssistantHeaderDisplay
-import com.mine.minechat.core.model.ChatHeaderStyle
 import com.mine.minechat.core.model.ColorMode
 import com.mine.minechat.core.model.CustomFontGroup
 import com.mine.minechat.core.model.CustomTheme
@@ -10,7 +9,7 @@ import com.mine.minechat.core.model.NavBarMode
 import com.mine.minechat.core.model.SidebarMode
 import com.mine.minechat.core.model.ThemeSettings
 
-// 设置页 UI 状态：颜色模式、主题、字体、动效、布局与各偏好开关
+// 设置页 UI 状态：颜色模式、主题、字体、动效与各偏好开关
 data class SettingsUiState(
     val colorMode: ColorMode = ColorMode.System,
     val themeId: String = ThemeSettings.DEFAULT_THEME_ID,
@@ -29,8 +28,6 @@ data class SettingsUiState(
     val sidebarMode: SidebarMode = SidebarMode.Overlay,
     // 滚动回弹（默认关 = 硬边界）
     val scrollBounce: Boolean = false,
-    // 布局：顶栏布局（简洁 = 悬浮圆按钮 / 普通 = 标题顶栏）
-    val chatHeaderStyle: ChatHeaderStyle = ChatHeaderStyle.Simple,
     // 偏好开关（渲染 / 交互 / 展示 / 功能）
     val markdown: Boolean = true,
     val latex: Boolean = true,

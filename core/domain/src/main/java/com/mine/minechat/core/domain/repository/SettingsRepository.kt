@@ -1,7 +1,6 @@
 package com.mine.minechat.core.domain.repository
 
 import com.mine.minechat.core.model.AssistantHeaderDisplay
-import com.mine.minechat.core.model.ChatHeaderStyle
 import com.mine.minechat.core.model.ColorMode
 import com.mine.minechat.core.model.CustomFontGroup
 import com.mine.minechat.core.model.CustomTheme
@@ -72,9 +71,6 @@ interface SettingsRepository {
 
     // 设置侧边栏模式（覆盖 Overlay / 挤压 Push）
     suspend fun setSidebarMode(mode: SidebarMode)
-
-    // 设置顶栏布局（简洁 Simple / 普通 Normal）
-    suspend fun setChatHeaderStyle(style: ChatHeaderStyle)
 
     // 滚动回弹开关（默认关 = 硬边界）
     suspend fun setScrollBounce(enabled: Boolean)

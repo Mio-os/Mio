@@ -135,7 +135,6 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── AdjacentSessionPages.kt · 两侧各缓存一个相邻页，滑动方向优先，切会话取消。
 │   │       │   ├── SessionDeletion.kt · 调用核心删除接口后更新聊天投影和选择。
 │   │       │   ├── SessionEviction.kt · 删除会话后的内存清场（internal 扩展）：登记墓碑 + 丢 cacheBySession/sessionDrafts/滚动位置；独立成文件守 ChatSessionManager 300 行硬门（2026-10-31）
-│   │       │   ├── ChatHeaderWatcher.kt · 顶部标题栏订阅（internal，宿主 init 挂 watch，只依赖 _uiState/selection/sessionRepo）：combine 当前会话行流（selectedSessionId flatMapLatest SessionRepository.observeById——重命名只改会话行不碰 selection 流，标题随行热更新）× currentModelId × currentAssistantId（**第三参仅当触发器**：新聊天态切助手靠它兜底重建虚拟开场白）→ 刷 sessionTitle（**只这一行**，副标题撤除，2026-11-01）；顺带把会话级 model_id 同步进选中态；标题由流携来不二次读库；同源附带动作（新聊天态开场白重建）经 onChange 回调挂入
 │   │       │   ├── ChatRegenerator.kt · 登记目标会话的重生成意图，阻止重复提交，提交失败或取消时释放登记。
 │   │       │   ├── ChatSendCoordinator.kt · 从当前会话草稿发起乐观消息，按请求及原会话处理接纳、排队与拒绝。
 
@@ -161,7 +160,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ChatDimens.kt    · 侧栏抽屉共用尺寸（internal object：drawerMenuWidth 144dp——菜单横移量按列表级实测宽度算与行渲染两处共用，跨两文件故落 feature 级）
 │   │       │   ├── background/       · 后台中心（右上角入口，#70 M1）：三分区锚定下拉 + 二级弹窗（高度帽 420dp 内滚）
 │   │       │   │   ├── BackgroundCenterViewModel.kt · 汇聚子代理、后台作业和记忆沉淀状态，转发作业操作
-│   │       │   │   ├── BackgroundCenterButton.kt · 后台中心图标、运行徽章与锚定菜单；普通顶栏使用独立按钮，简洁顶栏使用右侧胶囊中间槽。
+│   │       │   │   ├── BackgroundCenterButton.kt · 后台中心的胶囊按钮、运行徽章与菜单。
 │   │       │   │   ├── BackgroundWorkRow.kt · 子代理、后台作业、流程运行的单行入口。
 │   │       │   │   ├── BackgroundFlowsDialog.kt · 后台中心的会话流程列表与父 run 详情。
 │   │       │   │   ├── BackgroundCenterDialogs.kt · 弹窗壳（**2026-11-13 换 FocuslessScrimDialog 壳：不抢焦点、键盘在场不收**；Surface **`fillMaxWidth(0.8f)` = 侧边栏同口径宽** + 标题行关闭钮 + heightIn 帽内滚；任务/沉淀共用）+ 沉淀弹窗（**2026-11-09 面板分家：列本会话 MEMORY 沉淀子会话，走公共 MemorySessionList，点行进子会话页；run 账本行退役**；无全局块、无状态行、无重试——重试归记忆页底部沉淀钮）+ `EmptyLine`（internal）+ formatTime 月-日 时:分；**子代理列表已拆 BackgroundSubagentsDialog.kt**（守 300 行硬门）
@@ -173,8 +172,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ChatScreenFrame.kt · 聊天页抽屉宿主框（internal）：外层 Box 收 ChatDrawerHost（pushSidebar 挤压/覆盖）+ 内衬背景层 AssistantBackground（PageBackdrop 首实例：hazeSource 采样源 + LocalBackdrop provide，随抽屉挤压变换层内一起缩放平移）+ 内容槽（宿主装 ChatScaffoldContent）
 │   │       │   │   ├── FlowExecutionCard.kt · 会话流程快照、回复归属与节点状态投影。
 │   │       │   │   ├── FlowTaskResultDialog.kt · 任务全屏只读过程页，复用聊天消息列表并衔接实时与归档消息块。
-│   │       │   │   ├── ChatScaffoldContent.kt · 聊天骨架，分派普通与简洁顶栏；共享会话生效配置，装配消息区、分页浮条、输入栏与任务卡。
-│   │       │   │   ├── ChatTopBar.kt · 普通与简洁顶栏。左侧打开侧栏，右侧依次为会话配置、后台中心、新建；简洁形态共用悬浮胶囊。
+│   │       │   │   ├── ChatScaffoldContent.kt · 聊天页骨架，装配悬浮顶栏、消息区、输入栏与任务卡。
+│   │       │   │   ├── ChatTopBar.kt · 悬浮顶栏，左侧打开侧栏，右侧胶囊包含会话配置、后台中心和新建会话。
 │   │       │   │   ├── ChatSessionSwitcher.kt · 会话转场、正文与已发图宽高准备窗口、冷启动无渐显接入。
 │   │       │   │   ├── HomeChatWindow.kt · 主聊天条目持有的可读窗口，按当前消息、显示配置和读位恢复。
 │   │       │   │   ├── PreparedChatContent.kt · 按窗口准备正文和已发图宽高，保留等待完成态接替的实时回复。
@@ -524,7 +523,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── MediaSettingsScreen.kt · 网关配对、连接测试和生成图云端副本配置，表单使用公共单行输入框。
 │   │       │   ├── SettingsScreen.kt · 首页设置页签，包含固定顶栏、用户头和五个配置分组。底栏避让取 bottomOverlayInset。
 │   │       │   ├── SettingsPreferencesScreen.kt · 偏好设置首页：五入口（外观/聊天/**布局**/通用/调试）融合成一个气泡 → 各自子页（布局 2026-10-24 新增，位置 = 聊天下方、通用上方，图标 AppIcons.Layout，副标题「组件的形式以及布局方式」；调试入口图标 = AppIcons.Settings_Developer，2026-10-24 起换源 developer_tiaoshi.svg）
-│   │       │   ├── PreferenceLayoutScreen.kt · 偏好·布局子页（2026-10-24）：分区「主页面」→ 顶栏布局两档滑动胶囊（简洁默认 / 普通）；简洁 = 悬浮圆底盘按钮 + 吃「毛玻璃效果」闸，普通 = 现行标题顶栏
+│   │       │   ├── PreferenceLayoutScreen.kt · 偏好设置的布局页，保留标题和返回入口，内容区为空。
 │   │       │   ├── PreferenceVisualScreen.kt · 偏好·外观子页（三分区气泡在 component/PreferenceVisualGroups.kt，本页只留接线 + 字号/字重滚轮弹窗）
 │   │       │   ├── PreferenceChatScreen.kt · 偏好·聊天子页（内容渲染五门〔Markdown/公式/正文 HTML/图表 Mermaid/代码块 HTML——后两门 = 富内容 A/B 门，正文 vs 代码块文案区分坑点〕+ 消息展示五项 + 聊天行为三开关，三分区气泡在 component/PreferenceChatGroups.kt，聊天行为三项仅落盘未接线）
 │   │       │   ├── PreferenceGeneralScreen.kt · 偏好·通用子页（启动逻辑单气泡〔已接启动恢复链〕）
@@ -544,8 +543,6 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ColorModeChip.kt   · 颜色模式芯片（SlideSelectChip 三档薄壳：浅色/跟随系统/深色）
 │   │       │   │   ├── AssistantHeaderChip.kt · 助手头像显示二选一芯片（SlideSelectChip 两档薄壳：助手/模型）
 │   │       │   │   ├── SidebarModeChip.kt · 侧边栏模式二选一芯片（SlideSelectChip 两档薄壳：覆盖/挤压）
-│   │       │   │   ├── ChatHeaderStyleChip.kt · 顶栏布局二选一芯片（SlideSelectChip 两档薄壳：简洁/普通，简洁默认居中）
-│   │       │   │   ├── LayoutGroups.kt · 布局子页分区气泡 LayoutHomePageGroup（「主页面」= 顶栏布局项 + 单行说明「简洁=全屏 / 普通=顶栏」〔maxLines=1，原 22 字文案会被尾部 88dp 胶囊挤成两行，2026-10-24 压缩〕；后续主页面形态项同进本文件）
 │   │       │   │   ├── ColorModeIcon.kt   · 颜色模式图标
 
 │   │       │   │   ├── SettingsServiceGroup.kt · 「服务配置」气泡：助手/提供商/预设/世界书/正则表达式五入口（无状态只发回调）
@@ -1310,8 +1307,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── CustomFontGroup.kt · 可序列化的自定义字体组，保存组 ID、名称以及英文槽和中文槽的文件路径。
 │   │       ├── ThemeSettings.kt    · 主题设置模型（colorMode/themeId/dynamicColor/customThemes）
 │   │       ├── StartupSnapshot.kt  · 冷启动预填快照：模型/助手/会话三指针 + restoreLastSession 开关的 SP 镜像同步读结果，供 ChatSelection 构造期首帧预填；默认全空+开关开，权威源仍 DataStore
-│   │       ├── EffectSettings.kt   · 特效设置模型（avatarSurge 头像涌动/messageAnimation 过渡动画/glassBlur 毛玻璃一闸/sidebarMode 侧边栏模式/chatHeaderStyle 顶栏布局〔简洁默认/普通，2026-10-24 设置·布局·主页面消费〕）
-│   │       ├── ChatHeaderStyle.kt · 「顶栏布局」二选一枚举（Simple 简洁 = 悬浮圆底盘按钮、吃毛玻璃闸、默认 / Normal 普通 = 现行 CenterAlignedTopAppBar）
+│   │       ├── EffectSettings.kt · 头像涌动、消息动画、毛玻璃、导航栏、侧边栏与滚动回弹的特效偏好。
 │   │       ├── PreferenceSettings.kt · 正文白名单 HTML、Mermaid、Markdown、公式及展示交互偏好。
 │   │       ├── UserProfile.kt        · 用户档案（名称+头像+persona）；home 设置页签用户头/用户消息头部/用户资料页消费；persona = {{persona}} 宏数据源
 │   │       ├── AssistantHeaderDisplay.kt · 「助手头像显示」二选一枚举（Assistant 助手 / Model 模型）
@@ -1997,7 +1993,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── CustomThemeStore.kt · 在同一 Preferences 事务内维护自定义主题列表及选中 ID。
 │   │   │   ├── PreferenceSettingsDataStore.kt · 读写内容渲染、聊天显示、行为及调试偏好，更新首帧同步读取的镜像。
 │   │   │   ├── PreferenceMirror.kt · 同步读取的偏好镜像，供设置和聊天首帧使用。
-│   │   │   ├── EffectMirror.kt · 特效五键 SP 镜像（internal，effect_mirror：avatar_surge/message_animation/glass_blur/sidebar_mode/chat_header_style；write 随特效流发射顺写 + snapshot 同步读出；供 Chat 首帧 initialValue 零闪默认态——顶栏布局键位 2026-10-24 新增，否则重进首帧会闪一帧简洁/普通错档）
+│   │   │   ├── EffectMirror.kt · 特效偏好的首帧同步快照，随 DataStore 特效流更新。
 │   │   │   ├── ThemeMirror.kt · 主题四键 SharedPreferences 镜像（internal，theme_mirror 微型 SP 文件：write 随主题流发射顺写 + snapshot 同步读出供 MainActivity 首帧 initialValue——根治「先默认主题 1-2 秒后闪切」；DataStore 仍为唯一权威源，镜像失效最坏 = 闪一帧等同旧行为）
 │   │   │   ├── ProfileMirror.kt · 用户档案三键 SP 镜像（internal，profile_mirror：名称/头像/设定；write 随 userProfile 流发射顺写 + snapshot 同步读出；供头像共享元素两端与聊天页用户头做 initialValue——根治转场首帧飞兜底首字母「M」〔overlay 画的是目标端冷组合首帧〕；DataStore 仍为唯一权威源，镜像失效最坏 = 闪一帧等同旧行为）
 │   │   │   ├── StartupMirror.kt · 启动指针四键 SP 镜像（internal，startup_mirror：模型/助手/会话三指针 + restoreLastSession 开关；写入=指针落盘处顺写 + Bootstrap 每次冷启权威回填；供 ChatSelection 构造期同步读首帧预填，镜像失效最坏=退回异步路径；writeAssistantAndSession 助手+会话两键单次提交，防「新助手+旧会话」错配）
