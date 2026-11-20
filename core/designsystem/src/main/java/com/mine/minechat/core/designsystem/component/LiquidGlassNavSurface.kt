@@ -36,8 +36,6 @@ private val LensRefractionAmount = 14.dp
 private val LensInnerShadowRadius = 8.dp
 private val LightGlassTint = Color(0xFFFFFFFF).copy(alpha = 0.56f)
 private val DarkGlassTint = Color(0xFF282B34).copy(alpha = 0.52f)
-private val LightLensTint = Color(0xFFFFFFFF).copy(alpha = 0.42f)
-private val DarkLensTint = Color(0xFFFFFFFF).copy(alpha = 0.20f)
 private val LightRestLensFill = Color.Black.copy(alpha = 0.08f)
 private val DarkRestLensFill = Color.White.copy(alpha = 0.12f)
 private val ActiveLensShade = Color.Black.copy(alpha = 0.03f)
@@ -140,29 +138,4 @@ fun Modifier.liquidGlassTouchGlow(
         )
     }
     drawContent()
-}
-
-// 分段滑块内的静态/滑动液态玻璃透镜胶囊（供 SegmentTabRow 与创作库滑块用）
-@Composable
-fun Modifier.liquidGlassLensPill(
-    backdrop: Backdrop? = null,
-): Modifier {
-    val isDark = MaterialTheme.colorScheme.background.luminance() <= 0.5f
-    val fallbackBg = MaterialTheme.colorScheme.surfaceContainerHigh
-    val resolvedBackdrop = backdrop ?: rememberCanvasBackdrop { drawRect(fallbackBg) }
-    val lensTint = if (isDark) DarkLensTint else LightLensTint
-    return drawBackdrop(
-        backdrop = resolvedBackdrop,
-        shape = { CircleShape },
-        effects = {
-            lens(
-                refractionHeight = LensRefractionHeight.toPx(),
-                refractionAmount = LensRefractionAmount.toPx(),
-                chromaticAberration = true,
-            )
-        },
-        highlight = { Highlight.Default },
-        innerShadow = { InnerShadow(radius = LensInnerShadowRadius, alpha = 0.35f) },
-        onDrawSurface = { drawRect(lensTint) },
-    )
 }

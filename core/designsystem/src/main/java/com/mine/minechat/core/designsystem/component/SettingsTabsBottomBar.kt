@@ -14,12 +14,16 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import com.kyant.backdrop.Backdrop
 import com.mine.minechat.core.designsystem.theme.Dimens
+
+internal val LocalTabsGlassBackdrop = compositionLocalOf<Backdrop?> { null }
 
 // SettingsTabsPage 的悬浮底部页签条：SegmentTabRow 药丸 wrap 居中 + 手势条避让 + 离底间距；
 // 键盘弹出沉降隐藏、收起浮回；只做排布与透传，位置与拖动写入口由骨架给
@@ -68,25 +72,27 @@ internal fun BoxScope.TabsBottomBar(
                 modifier = barPadding,
             )
         } else {
-            // 两侧动作圆：药丸收窄到中间 weight，圆与药丸同高、同底边距
-            Row(
-                modifier = barPadding,
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Dimens.segmentTabActionGap),
-            ) {
-                leading?.invoke()
-                SegmentTabRow(
-                    tabs = tabs,
-                    maxVisible = maxVisible,
-                    selected = selectedTab,
-                    onSelect = onTabSelect,
-                    position = position,
-                    onPositionDrag = onPositionDrag,
-                    onPositionDragEnd = onPositionDragEnd,
-                    glassBackdrop = glassBackdrop,
-                    modifier = Modifier.weight(1f),
-                )
-                trailing?.invoke()
+            // 两侧动作圆：药丸收窄到中间 weight，圆与药丸同高、同底边距，共享液态玻璃 backdrop
+            CompositionLocalProvider(LocalTabsGlassBackdrop provides glassBackdrop) {
+                Row(
+                    modifier = barPadding,
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.segmentTabActionGap),
+                ) {
+                    leading?.invoke()
+                    SegmentTabRow(
+                        tabs = tabs,
+                        maxVisible = maxVisible,
+                        selected = selectedTab,
+                        onSelect = onTabSelect,
+                        position = position,
+                        onPositionDrag = onPositionDrag,
+                        onPositionDragEnd = onPositionDragEnd,
+                        glassBackdrop = glassBackdrop,
+                        modifier = Modifier.weight(1f),
+                    )
+                    trailing?.invoke()
+                }
             }
         }
     }

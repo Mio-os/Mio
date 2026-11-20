@@ -14,10 +14,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
+import com.mine.minechat.core.model.NavBarMode
 
 // 动作圆内图标尺寸（44dp 圆内 20dp 图标，四周 12dp 呼吸）
 private val SegmentTabActionIconSize = 20.dp
@@ -38,14 +40,16 @@ fun SegmentTabAction(
     loading: Boolean = false,
     badgeCount: Int = 0,
 ) {
+    val glassNav = LocalNavBarMode.current == NavBarMode.Glass
+    val glassMod = if (glassNav) Modifier.liquidGlassNavBar(backdrop = LocalTabsGlassBackdrop.current) else Modifier
     // 可点击 M3 宿主走 containerColor 适配器（44dp < 48 最小触达，外层 surface 会撑到 48）
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.size(Dimens.segmentTabActionSize),
+        modifier = modifier.size(Dimens.segmentTabActionSize).then(glassMod),
         shape = CircleShape,
-        color = solidColor(SchemeColorSlot.SurfaceContainerHigh),
-        shadowElevation = Dimens.segmentTabElevation,
+        color = if (glassNav) Color.Transparent else solidColor(SchemeColorSlot.SurfaceContainerHigh),
+        shadowElevation = if (glassNav) 0.dp else Dimens.segmentTabElevation,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
     ) {
         Box(contentAlignment = Alignment.Center) {

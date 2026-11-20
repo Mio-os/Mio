@@ -116,6 +116,14 @@
 - 在 `design/testcases/chat-ime/` 用项目的聊天输入栏、侧栏组件和 Android 16 系统策略重放同一 Activity 停止、恢复。保留编辑焦点时，立即返回和等待 107 秒的结果一致，只有带前向导航标记才请求自动弹出键盘。开屉后清焦点的对照返回隐藏。
 - 三个专项 Compose 测试通过。复现说明记录同机约 107 秒的 IME 事件及其取证边界，FILETREE 登记重跑入口。本次只新增诊断材料。
 
+## 2026-11-20 · 分段导航栏统一收编进公共 `SegmentTabRow` 并升级三层液态玻璃透镜
+- **全仓排查并清除唯一手写重复滑块**（`CreationHeader.kt`）：删除创作库手写的 `CreationModeSlider`，直接由公共 `SegmentTabRow` 派发，全仓不再存在私有手写分段导航条。
+- **公共 `SegmentTabRow` 升级**（`SegmentTabRow.kt`）：
+  - 无外部 pager 时内置自驱动 `Modifier.draggable` 横拖与 `SegmentTabMath.settlePage` 吸附，任何独立调用点自动获得按住横拖 + `indicatorSpan` 弹性拉伸；
+  - 玻璃模式升级为与 `HomeBottomBarGlass` 同款三层架构（玻璃轨道 + 手指落点光晕 / `alpha = 0f` 放大标签采样层 / 顶层 `rememberCombinedBackdrop` 水滴折射透镜，按住/拖动弹大并爆发彩虹色散、边缘高光与内外阴影）。
+- **配套收编两侧动作圆**（`SettingsTabsBottomBar.kt`、`SegmentTabAction.kt`、`LiquidGlassNavSurface.kt`）：`SegmentTabAction` 共享 `LocalTabsGlassBackdrop`，玻璃模式下自动切换为液态玻璃圆钮，并清理废弃的 `liquidGlassLensPill`。
+- **验证**：`:core:designsystem:testDebugUnitTest`、`:feature:creation:testDebugUnitTest`、`:feature:creation:compileDebugKotlin`、`:feature:home:compileDebugKotlin`、`lineGate`、`popoverGate`、`agentBoundaryGate` 全绿（109 tasks，未出包）。
+
 ## 2026-11-20 · Home 四页签升级为 `HorizontalPager` 支持内容区手势左右滑动切换
 - [HomeScreen.kt](file:///d:/Mine/MineChat/feature/home/src/main/java/com/mine/minechat/feature/home/HomeScreen.kt)：将 4 页签（主页 / 桌宠 / 创作库 / 设置）由 `AnimatedContent` 升级为 `HorizontalPager`（`beyondViewportPageCount = 1`），支持内容区手势左右跟手翻页、点击底栏图标平滑联动、返回键平滑滚回主页；键盘在场（IME inset > 0）时自动关闭横滑，防止干扰输入框操作。
 - [HomeBottomBar.kt](file:///d:/Mine/MineChat/feature/home/src/main/java/com/mine/minechat/feature/home/component/HomeBottomBar.kt) & [HomeBottomBarGlass.kt](file:///d:/Mine/MineChat/feature/home/src/main/java/com/mine/minechat/feature/home/component/HomeBottomBarGlass.kt)：接入 `pagerPosition` 连续位置映射（`pagePositionToSlot` 自动平滑跨过中央聊天球），玻璃模式下内容区横滑时底栏水滴透镜实时跟手滑过。
