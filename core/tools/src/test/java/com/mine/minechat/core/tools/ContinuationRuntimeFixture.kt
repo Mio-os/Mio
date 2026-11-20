@@ -42,8 +42,11 @@ internal class ContinuationRuntimeFixture(scope: CoroutineScope, questions: Ques
     val todos = TodoListStore()
     val todoTool = TodoWriteTool(todos, com.mine.minechat.core.domain.ChatSelection(FakeSelectionStore(), sessions))
     val tools = listOf("todo_write", "agent_run").map { name -> object : Tool {
-        override val definition = ToolDefinition(name, "test", kotlinx.serialization.json.JsonObject(emptyMap()),
-            ToolSource.LOCAL, group = "test")
+        override val definition = if (name == todoTool.definition.name) {
+            todoTool.definition.copy(group = "test")
+        } else {
+            ToolDefinition(name, "test", kotlinx.serialization.json.JsonObject(emptyMap()), ToolSource.LOCAL, group = "test")
+        }
         override suspend fun invoke(arguments: kotlinx.serialization.json.JsonObject, call: ToolCallContext): ToolResultContent {
             called += name
             callContexts += call

@@ -20,8 +20,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-// 任务清单工具 todo_write：整表替换语义，同时只允许一项 in_progress；清单落会话级内存态（TodoListStore），
-// 聊天页进度卡实时渲染，不落库；结果文本回主模型。
+// 整表校验通过后交给 TodoListStore 按会话保存；存储负责恢复与到期清理。
 class TodoWriteTool(
     private val store: TodoListStore,
     private val selection: ChatSelection,
@@ -29,9 +28,9 @@ class TodoWriteTool(
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
-        description = "维护当前会话的任务清单（整表替换语义）：把多步任务拆成条目并标状态，" +
-            "同时只允许一项 in_progress。清单会实时显示在聊天页的进度卡上，不落库（应用关闭即失）。" +
-            "每次调用传完整清单（旧清单被整表覆盖）；任务全部完成或放弃时传空表清空。",
+        description = "维护当前会话的任务清单，把多步任务拆成条目并标状态，进度实时显示在聊天页。" +
+            "每次提交完整清单，整表替换，同时最多一项可为 IN_PROGRESS。" +
+            "清单按会话保存，重启后可恢复未完成的清单。全部完成后保留 5 分钟，传空数组可立即清空。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -106,13 +105,20 @@ class TodoWriteTool(
                 ?: return ToolResultContent("❌ 未知优先级「$rawPriority」（只认 HIGH/MEDIUM/LOW）。", isError = true)
             TodoItem(text = text, status = status, priority = priority)
         }
-        if (items.count { it.status == TodoStatus.IN_PROGRESS } > 1) {
-            return ToolResultContent("❌ 同时只允许一项 in_progress（当前给了多项）。", isError = true)
+        val doing = items.count { it.status == TodoStatus.IN_PROGRESS }
+        if (doing > 1) {
+            val conflicts = items.mapIndexedNotNull { index, item ->
+                if (item.status == TodoStatus.IN_PROGRESS) "第 ${index + 1} 项「${item.text}」" else null
+            }.joinToString("、")
+            return ToolResultContent(
+                "❌ 清单未更新。$conflicts 同时标为 IN_PROGRESS（共 $doing 项）。" +
+                    "请按实际进度至多保留一项进行中，其余改为 PENDING 或 COMPLETED，再提交完整清单。",
+                isError = true,
+            )
         }
         store.replace(sessionId, items)
         if (items.isEmpty()) return ToolResultContent("✅ 任务清单已清空。")
         val done = items.count { it.status == TodoStatus.COMPLETED }
-        val doing = items.count { it.status == TodoStatus.IN_PROGRESS }
         val lines = items.joinToString("\n") { item ->
             val mark = when (item.status) {
                 TodoStatus.COMPLETED -> "[x]"

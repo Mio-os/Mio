@@ -2,6 +2,8 @@ package com.mine.minechat.core.tools.local
 
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.tool.TodoListStore
+import com.mine.minechat.core.model.TodoItem
+import com.mine.minechat.core.model.TodoPriority
 import com.mine.minechat.core.model.TodoStatus
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
@@ -9,16 +11,18 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
 
 // TodoWriteTool 契约测试：整表替换回显 / 单步 in_progress 约束 / 空表清空 / 非法输入可读错误且不落库。
 class TodoWriteToolTest {
 
-    private class Fakes {
-        val store = TodoListStore()
+    private class Fakes(val store: TodoListStore = TodoListStore()) {
         val selectionStore = FakeSelectionStore()
         val sessions = FakeSessionRepository()
     }
@@ -56,6 +60,18 @@ class TodoWriteToolTest {
         )
     }
 
+    private fun payload(items: List<TodoItem>) = buildJsonObject {
+        put("items", buildJsonArray {
+            items.forEach { item ->
+                add(buildJsonObject {
+                    put("text", item.text)
+                    put("status", item.status.name)
+                    put("priority", item.priority.name)
+                })
+            }
+        })
+    }
+
     @Test
     fun `整表替换回显勾选态`() = runBlocking {
         val fakes = Fakes().apply { selectionStore.snapshot = com.mine.minechat.core.model.StartupSnapshot(sessionId = "s1") }
@@ -78,8 +94,78 @@ class TodoWriteToolTest {
         val result = tool(fakes).invokeWith(args("A" to "IN_PROGRESS", "B" to "IN_PROGRESS"))
 
         assertTrue(result.isError)
-        assertTrue("只允许一项" in result.text)
+        assertTrue("第 1 项「A」、第 2 项「B」" in result.text, result.text)
         assertTrue(fakes.store.list("s1").value.isEmpty())
+    }
+
+    @Test
+    fun `真机清单冲突整表拒写 重开文件后可按提示修正并重提`(@TempDir dir: File) = runBlocking {
+        val fakes = Fakes(TodoListStore(dir))
+        val selection = ChatSelection(fakes.selectionStore, fakes.sessions)
+        val write = tool(fakes)
+        val read = TodoReadTool(fakes.store, selection)
+        val original = listOf(
+            TodoItem("测试 todo_write / todo_read 持久性", TodoStatus.IN_PROGRESS, TodoPriority.HIGH),
+            TodoItem("测试 job_list 返回结构"),
+            TodoItem("派遣简单子代理任务并验证报告", priority = TodoPriority.HIGH),
+            TodoItem("测试 agent_list / agent_send 空闲检查"),
+        )
+        assertFalse(write.invokeWith(payload(original)).isError)
+        assertFalse(write.invokeWith(args("另一会话" to "PENDING"), sessionId = "s2").isError)
+        val originalText = read.invokeWith().text
+        val originalFile = dir.resolve("s1.json").readBytes()
+        val submitted = listOf(
+            TodoItem("A 项", TodoStatus.IN_PROGRESS, TodoPriority.HIGH),
+            TodoItem("B 项", TodoStatus.IN_PROGRESS, TodoPriority.HIGH),
+            TodoItem("C 项", TodoStatus.PENDING, TodoPriority.LOW),
+        )
+        val result = write.invokeWith(payload(submitted))
+        assertTrue(result.isError)
+        assertTrue("第 1 项「A 项」、第 2 项「B 项」" in result.text, result.text)
+        assertFalse("C 项" in result.text)
+        for (detail in listOf("清单未更新", "PENDING", "COMPLETED", "提交完整清单")) {
+            assertTrue(detail in result.text, result.text)
+        }
+        assertEquals(originalText, read.invokeWith().text)
+        assertArrayEquals(originalFile, dir.resolve("s1.json").readBytes())
+        val reopened = TodoListStore(dir)
+        assertEquals(original, reopened.list("s1").value)
+        assertEquals(originalText, TodoReadTool(reopened, selection).invokeWith().text)
+
+        val corrected = listOf(submitted[0], submitted[1].copy(status = TodoStatus.PENDING), submitted[2])
+        val retry = TodoWriteTool(reopened, selection).invokeWith(payload(corrected))
+        assertFalse(retry.isError)
+        assertTrue("3 项 · 0 完成 · 1 进行中" in retry.text)
+        val restored = TodoListStore(dir)
+        assertEquals(corrected, restored.list("s1").value)
+        assertEquals(listOf(TodoItem("另一会话")), restored.list("s2").value)
+        assertEquals(
+            "当前任务清单（3 项 · 0 完成 · 1 进行中）\n[>]（高） A 项\n[ ]（高） B 项\n[ ] C 项",
+            TodoReadTool(restored, selection).invokeWith().text,
+        )
+    }
+
+    @Test
+    fun `六条同名任务的全部进行中位置组合均可区分`() = runBlocking {
+        val write = tool(Fakes())
+        for (mask in 0 until 64) {
+            val items = List(6) { index ->
+                val active = mask and (1 shl index) != 0
+                val status = when {
+                    active -> TodoStatus.IN_PROGRESS
+                    index % 2 == 0 -> TodoStatus.PENDING
+                    else -> TodoStatus.COMPLETED
+                }
+                TodoItem("同名", status)
+            }
+            val expected = items.indices.filter { items[it].status == TodoStatus.IN_PROGRESS }
+                .map { "第 ${it + 1} 项「同名」" }
+            val result = write.invokeWith(payload(items))
+            assertEquals(expected.size > 1, result.isError, "mask=$mask")
+            if (result.isError) {
+                assertEquals(expected, Regex("第 [0-9]+ 项「同名」").findAll(result.text).map { it.value }.toList())
+            }
+        }
     }
 
     @Test

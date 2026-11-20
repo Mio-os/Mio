@@ -2155,7 +2155,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── local/AgentRunTool.kt · 子代理派发工具（**纯后台化 2026-10-22**：同步路径整删、无 background 参数，恒后台对齐 DSH）：agent_run 单件 + AGENT_TOOL_ID 组 + fork_parent〔**真 fork 2026-11-09**：forkWindowIds 纯函数尾回收 ~8K 字符、切口对齐用户轮 → SessionForkRepository.forkWindow 按消息树结构拷进子会话，替代「渲染成文本前缀拼任务」旧口径；标题兜底用短任务原文〕；invoke = 同步校验（可读错误）→ 建后台子代理 → **立即回 jobId**（主聊天生成永不阻塞）；**归属与锚读 ToolCallContext（call.sessionId/call.replyId——身份即数据，切会话不串台；空串哨兵 = 可读拒绝）；出生锚 = call.replyId（行随消息存亡）**；**先按父会话 depth 校验 MAX_DEPTH=1，到顶可读拒派**；子会话 depth=1 时 localTools 过滤 agent 组；jobId = 完整 UUID；满额（每会话 5 活跃）可读错误
 │   │   │   ├── local/ForkWindow.kt · fork 窗口选取纯函数（forkWindowIds：链尾回收字符预算、至少保最末一条、切口对齐轮边界〔窗口首条非用户消息则前移到窗口内第一条用户消息〕；子代理 fork 只拿「最新的规划窗口」）
 │   │   │   ├── local/AgentToolCore.kt · 子代理工具共享层：AgentToolDeps（models/providers/streams/selection/sessions/assistants/events/live/turns/messageRepo〔fork 窗口选取源〕/**forks〔SessionForkRepository，真 fork 拷贝口，2026-11-09〕**）+ SubagentRunStore.openChild（继承父会话快照并摘 agent 组——常驻语义下子代理看不到 agent_run）+ AgentToolCore 纯函数（MAX_DEPTH=1 / 模型可用性可读错误）
-│   │   │   ├── local/TodoWriteTool.kt · 任务清单工具（T2，todo 组 + M8 对齐）：`todo_write(items)` 整表替换——条目 {content（text 兼容旧名）/status/priority(HIGH/MEDIUM/LOW 缺省 MEDIUM)}；单步 IN_PROGRESS 约束（多项 = 可读错误不落库）/ 空表清空 / 缺 content·未知状态·未知优先级可读错误；结果回勾选态清单（[x]/[>]/[ ]）回主模型；清单写 TodoListStore
+│   │   │   ├── local/TodoWriteTool.kt · 按会话整表写入任务清单，多项进行中时回报冲突序号、名称及重提方法。
 │   │   │   ├── local/TodoReadTool.kt · 任务清单回读工具（M8 新增，todo 组）：`todo_read` 无参——回读当前会话清单全文（[x]/[>]/[ ] + 高优先（高）标记 + 计数行）；纯读不落库，空清单如实回空；对齐 ZCode TodoRead
 │   │   │   ├── local/ScheduleToolBase.kt · 定时唤醒工具基类（T3）：会话解析（sessionId(call) 身份优先、回退全局选中）+ 时机五档互斥解析（after_seconds/at/daily/weekly/cron）+ 入口 schema + 可读错误
 │   │   │   ├── local/ScheduleTools.kt · 定时唤醒四件套（T3，schedule 组）：create（五档之一 + message，回 id/下次时间；**v2：triggers = listOf(单触发)**）/ list（本会话、按时间排）/ update（message/时机/启停）/ delete（仅本会话）
@@ -2182,7 +2182,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── WebSearchServicesTest.kt · 多实例独立派发与开关生效测试
 │   │       ├── ToolIdentityTest.kt · 身份即数据回归（4 例）：dispatch 快照身份进 ToolCallContext / 空串哨兵照常进工具 / goal 工具空串可读拒且不落库 / 按身份会话落库
 │   │       ├── ContinuationRuntimeFixture.kt · 真实调度、生成、权限和分发集成装具，使用内存仓库与脚本模型。
-│   │       ├── ContinuationPermissionIntegrationTest.kt · 验证六份回执合用一个新 run、每张卡的交付归属，以及该轮的工具权限和清单写入。
+│   │       ├── ContinuationPermissionIntegrationTest.kt · 验证成批回执的归属与权限、清单声明和冲突回包进入模型请求后的重提。
 │   │       ├── ContinuationBoundaryTest.kt · Goal、撤销、插话、独立配置、子代理资源与发现准入回归。
 │   │       ├── ToolDispatcherCapTest.kt · 出口截断契约单测（5 例，2026-10-17 新建测试源集——jupiter 三件套 + useJUnitPlatform 进 build.gradle）：短结果原样 / **超长保头保尾中段截断带说明（2026-11-14 B6：头 20K + 尾 4K 原样保留、中段换省略标记）** / 错误结果同样截断且 isError 保持 / 恰好等于上限不截断 / 图片回显 URI 原样带过不受文本截断影响（2026-10-18：result.copy 语义天然带过 images，钉死防手滑改成整包重建）
 │   │       ├── local/AgentControlToolsTest.kt · 子代理控制面和会话分叉测试，覆盖运行状态与停止、源会话归属检查、选中窗口拷贝，以及任务原文和标题传递。
@@ -2191,7 +2191,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── local/appconfig/AppConfigLifecycleTest.kt · 生命周期+配置层契约单测（5 例，M3）：会话快照拒写死引用且不落半截 / 全局种子只影响新助手 / **删除走端口且回报 N 会话级联面** / **卡 JSON 直建助手（不落中间文件）** / 补丁空数组=清空且数字元素丢弃
 │   │       ├── local/ReadImageToolTest.kt · 验证读图独立常驻组、降采样步长及路径解析。
 │   │       ├── local/AgentRunToolTest.kt · 子代理派发契约单测（8 例）：立即回完整 UUID jobId 且真会话落库（快照摘 agent 组）/ 标题与模型覆盖落库 / 继承父快照并扣 agent 组 / 空任务与上下文缺失可读错误 / 归属随派发上下文（锚 = replyId）/ 后台满额拒发 / 生成服务缺失撤回子行 / depth=1 到顶拒派
-│   │       ├── local/TodoWriteToolTest.kt · 任务清单契约单测（10 例，T2 + M8）：整表替换回显勾选态 / 多项进行中拒收不落库 / 空表清空 / 缺 content / 未知状态 / 无会话上下文 / 缺省 status 默认 PENDING + **M8：content 新名与 priority 解析（HIGH/LOW）/ 未知优先级拒 / todo_read 回读与空态**
+│   │       ├── local/TodoWriteToolTest.kt · 清单整表读写、条目参数、同名冲突定位与真实文件重开后的拒写和重提测试。
 │   │       ├── local/SearchToolsToolTest.kt · 搜索契约单测（6 例，#67 终版 + 2026-11-10 D7 退役）：空关键词拒 / 本地全可搜（常驻与否不影响）/ 禁用 server 的 MCP 工具不进池 / name 精确命中 / 空命中可读提示 / 存在即入池可搜（禁用轴已删）
 │   │       ├── local/VercelToolsTest.kt · DeepSeek 工具名、可用池、分发及输入校验测试。
 │   │       ├── local/VideoToolDispatchTest.kt · Chat、流程、重复派发和跨会话查询测试。
