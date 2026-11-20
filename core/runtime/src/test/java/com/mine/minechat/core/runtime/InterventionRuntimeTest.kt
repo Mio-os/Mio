@@ -74,6 +74,28 @@ class InterventionRuntimeTest {
         }
     }
 
+    @Test fun `empty context runs its preset with the session model and no conversation messages`() = runTest {
+        val builtin = DefaultPresetFactory.createMinimal()
+        val preset = builtin.copy(id = "empty-preset", entries = builtin.entries.map {
+            if (it.identifier == "main") it.copy(content = "EMPTY_STEP_PRESET") else it
+        })
+        val f = Fixture(backgroundScope, answers("previous-step-product", "candidate-reply", "checked"), preset)
+        val host = f.models.rows.getValue("m")
+        f.models.rows["custom"] = host.copy(id = "custom", wireId = "custom-wire")
+        val first = InterventionStep("before", modelId = "custom", context = StepContext.BRANCH)
+        val empty = InterventionStep("after", presetId = preset.id, context = StepContext.NONE)
+        f.sessions.rows["s"] = f.sessions.rows.getValue("s").copy(config = SessionConfig(chatModelId = host.id,
+            runInterventions = listOf(RunIntervention(RunPhase.BEFORE_MAIN, steps = listOf(first)),
+                RunIntervention(RunPhase.BEFORE_COMMIT, steps = listOf(empty)))))
+        val send = f.send.send(SendChat("s", NewChat("a", host.id), parts("original-user-input"), "request", null)) as SendChatResult.Accepted
+        assertEquals(AgentRunView.State.COMPLETED, f.queries.awaitRun(send.runId)?.state)
+        val requests = f.stream.requests
+        assertEquals(listOf("custom-wire", host.wireId, host.wireId), requests.map { it.modelId })
+        val content = requests.last().messages.flatMap { it.texts }.joinToString()
+        assertTrue("EMPTY_STEP_PRESET" in content)
+        assertTrue(listOf("original-user-input", "previous-step-product", "candidate-reply").none { it in content })
+    }
+
     @Test fun `a model may finish without calling an enabled tool`() = runTest {
         val f = Fixture(backgroundScope, answers("step result", "main reply"), tools = listOf(imageTool))
         val step = InterventionStep("draw", "draw", toolNames = setOf("generate_image"))

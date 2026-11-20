@@ -1,17 +1,17 @@
 package com.mine.minechat.feature.chat
 
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.*
-import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.*
 import com.mine.minechat.feature.chat.navigation.InterventionStepRoute
 import org.koin.androidx.compose.koinViewModel
@@ -72,76 +72,85 @@ private fun InterventionStepFields(phase: RunPhase, step: InterventionStep, host
     val preset = step.presetId.ifEmpty { host?.presetId.orEmpty() }
     val model = step.modelId.ifEmpty { host?.chatModelId.orEmpty() }
     val modelName = choices.models.find { it.id == model }?.displayName
-    ConfigField("预设", "组织本步的提示词和上下文", { picker = "preset" },
-        if (step.presetId.isEmpty()) null else ({ change { it.copy(presetId = "") } })) {
-        WideCapsule(choices.presets.find { it.id == preset }?.label, if (preset.isEmpty()) "沿用" else "未找到")
-    }
-    AppPopover(expanded = picker == "model", onDismiss = { picker = "" }) {
-        ConfigField("聊天模型", "执行本步的模型", { picker = "model" },
-            if (step.modelId.isEmpty()) null else ({ change { it.copy(modelId = "") } })) {
-            ModelCapsule(modelName, if (model.isEmpty()) "沿用" else "未找到")
-        }
-        ModelSelectMenu(choices.models, model, { id -> change { it.copy(modelId = id) }; picker = "" },
-            { picker = "" }, expanded = picker == "model",
-            onDeselect = if (step.modelId.isEmpty()) null else ({ change { it.copy(modelId = "") }; picker = "" }))
-    }
-    ConfigField("读取上下文", "当前分支的消息，本轮输入计为一条", { picker = "context" }) {
-        WideCapsule(step.contextLabel(), "全部")
-    }
-    ConfigField("工具", "本步可调用的工具", tools,
-        if (step.toolGroups == null && step.toolNames == null) null else ({ change { it.copy(toolNames = null, toolGroups = null) } })) {
-        val groups = step.toolGroups
-        val names = step.toolNames
-        val summary = when {
-            names != null -> "${names.size} 个工具"
-            groups != null -> "${groups.size} 个工具组"
-            else -> null
-        }
-        WideCapsule(summary, "沿用")
-    }
-    if (phase == RunPhase.BEFORE_COMMIT) Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("用步骤结果更新回复", Modifier.weight(1f))
-        Switch(step.updateReply, { checked -> change { it.copy(updateReply = checked) } })
+    CardGroup(title = { Text("执行配置") }) {
+        item(onClick = { picker = "preset" }, onLongClick = {
+            if (step.presetId.isNotEmpty()) change { it.copy(presetId = "") }
+        }, headlineContent = { Text("预设") }, supportingContent = {
+            ConfigurationValue("组织本步的提示词和上下文") {
+                WideCapsule(choices.presets.find { it.id == preset }?.label, if (preset.isEmpty()) "沿用会话" else "未找到")
+            }
+        })
+        item(onClick = { picker = "model" }, onLongClick = {
+            if (step.modelId.isNotEmpty()) change { it.copy(modelId = "") }
+        }, headlineContent = {
+            AppPopover(expanded = picker == "model", onDismiss = { picker = "" }) {
+                Text("聊天模型")
+                ModelSelectMenu(choices.models, model, { id ->
+                    change { it.copy(modelId = id) }
+                    picker = ""
+                }, { picker = "" }, expanded = picker == "model")
+            }
+        }, supportingContent = {
+            ConfigurationValue(if (step.modelId.isEmpty()) "沿用会话" else "执行本步的模型") {
+                ModelCapsule(modelName, if (model.isEmpty()) "未选择" else "未找到")
+            }
+        })
+        item(headlineContent = { Text("读取上下文") }, supportingContent = { StepContextField(step, change) })
+        item(onClick = tools, onLongClick = {
+            if (step.toolGroups != null || step.toolNames != null) change { it.copy(toolNames = null, toolGroups = null) }
+        }, headlineContent = { Text("工具") }, supportingContent = {
+            ConfigurationValue("本步可调用的工具") {
+                val summary = step.toolNames?.let { "${it.size} 个工具" } ?: step.toolGroups?.let { "${it.size} 个工具组" }
+                WideCapsule(summary, "沿用会话")
+            }
+        })
+        if (phase == RunPhase.BEFORE_COMMIT) item(headlineContent = { Text("用步骤结果更新回复") }, trailingContent = {
+            Switch(step.updateReply, { checked -> change { it.copy(updateReply = checked) } })
+        })
     }
     if (step.instruction.isNotBlank()) {
         Text(step.instruction)
         TextButton(onClick = { change { it.copy(instruction = "") } }) { Text("清除旧版指令") }
     }
-    when (picker) {
-        "preset" -> SingleOptionPickerDialog("预设", choices.presets, preset,
-            { id -> change { it.copy(presetId = id) } }, { picker = "" }, emptyMessage = stringResource(R.string.chat_intervention_empty))
-        "context" -> ContextWheel(step, { count ->
-            change { it.copy(context = if (count == 0) StepContext.BRANCH else StepContext.MESSAGES, messageCount = count.coerceAtLeast(1)) }
-        }) { picker = "" }
-    }
+    if (picker == "preset") SingleOptionPickerDialog("预设", choices.presets, preset,
+        { id -> change { it.copy(presetId = id) } }, { picker = "" }, emptyMessage = stringResource(R.string.chat_intervention_empty))
 }
 
-@Composable
-private fun ConfigField(title: String, description: String, click: () -> Unit, reset: (() -> Unit)? = null,
-    capsule: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().combinedClickable(onClick = click, onLongClick = reset, onLongClickLabel = "沿用")
-        .padding(vertical = Dimens.spacingS), verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        ConfigurationValue(description, capsule)
-    }
-}
+private val contextOptions = listOf(StepContext.BRANCH, StepContext.NONE, StepContext.MESSAGES)
+private val countLabels = INTERVENTION_MESSAGE_COUNTS.map { "$it 条" }
 
 @Composable
-private fun ContextWheel(step: InterventionStep, select: (Int) -> Unit, close: () -> Unit) {
-    val count = when (step.context) {
-        StepContext.CURRENT -> 1
-        StepContext.BRANCH -> 0
-        StepContext.MESSAGES -> step.messageCount
-        else -> -1
+private fun StepContextField(step: InterventionStep, change: ((InterventionStep) -> InterventionStep) -> Unit) {
+    var showCount by rememberSaveable(step.id) { mutableStateOf(false) }
+    val selected = if (step.context == StepContext.CURRENT) StepContext.MESSAGES else step.context
+    val count = if (step.context == StepContext.CURRENT) 1 else step.effectiveMessageCount
+    val description = when (selected) {
+        StepContext.NONE -> "不读取会话消息"
+        StepContext.REPLY, StepContext.RECENT -> step.contextLabel()
+        else -> "当前分支的消息，本轮输入计为一条"
     }
-    val values = remember(count) { ((0..200).toList() + count).distinct().sorted() }
-    val entries = remember(values, step.context, step.recentTurns) {
-        values.map { when (it) { -1 -> step.contextLabel(); 0 -> "全部"; else -> "$it 条" } }
+    ConfigurationValue(description) {
+        SegmentedChoiceRow(options = contextOptions, selected = selected, onSelect = { mode ->
+            showCount = false
+            change { it.copy(context = mode, messageCount = if (it.context == StepContext.CURRENT) 1 else it.effectiveMessageCount) }
+        }, label = {
+            when (it) {
+                StepContext.BRANCH -> "全部"
+                StepContext.NONE -> "空"
+                else -> "指定"
+            }
+        })
+        AnimatedVisibility(visible = selected == StepContext.MESSAGES) {
+            WideCapsule("$count 条", "", Modifier.clip(CircleShape).clickable { showCount = true })
+        }
     }
-    WheelSheet("读取上下文", entries, values.indexOf(count), { index ->
-        if (values[index] >= 0) select(values[index])
-        close()
-    }, close)
+    if (showCount && selected == StepContext.MESSAGES) {
+        WheelSheet("消息条数", countLabels, INTERVENTION_MESSAGE_COUNTS.indexOf(count), { index ->
+            val value = INTERVENTION_MESSAGE_COUNTS.first + index
+            change { it.copy(context = StepContext.MESSAGES, messageCount = value) }
+            showCount = false
+        }, { showCount = false })
+    }
 }
 
 @Composable

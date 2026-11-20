@@ -59,7 +59,7 @@ class MainRunIntervention(
             val branch = when (step.context) {
                 StepContext.BRANCH -> history
                 // The step runner appends this turn as one user message after the selected history.
-                StepContext.MESSAGES -> history.takeLast(step.messageCount - 1)
+                StepContext.MESSAGES -> history.takeLast(step.effectiveMessageCount - 1)
                 StepContext.RECENT -> {
                     val complete = com.mine.minechat.core.domain.consolidation.completedMemoryConversation(history)
                     val first = complete.filter { it.role == ChatRole.User }.takeLast(step.recentTurns).firstOrNull()
@@ -67,8 +67,11 @@ class MainRunIntervention(
                 }
                 else -> emptyList()
             }
-            val parts = if (step.context == StepContext.REPLY) reply.orEmpty()
-                else input + products + reply.orEmpty()
+            val parts = when (step.context) {
+                StepContext.NONE -> emptyList()
+                StepContext.REPLY -> reply.orEmpty()
+                else -> input + products + reply.orEmpty()
+            }
             val result = executeStep(stage.phase, step, branch, parts)
             products += result
             if (step.updateReply) reply = result + reply.orEmpty().filter { it.isInterventionAttachment() && it !in result }

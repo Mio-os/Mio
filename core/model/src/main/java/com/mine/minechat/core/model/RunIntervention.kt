@@ -7,7 +7,9 @@ import kotlinx.serialization.json.*
 enum class RunPhase { BEFORE_MAIN, BEFORE_COMMIT }
 
 @Serializable
-enum class StepContext { CURRENT, RECENT, BRANCH, REPLY, MESSAGES }
+enum class StepContext { CURRENT, RECENT, BRANCH, REPLY, MESSAGES, NONE }
+
+val INTERVENTION_MESSAGE_COUNTS = 1..30
 
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @JsonIgnoreUnknownKeys
@@ -24,7 +26,10 @@ data class InterventionStep(
     val updateReply: Boolean = false,
     val messageCount: Int = 1,
     val toolGroups: List<String>? = null,
-)
+) {
+    // 旧步骤可能保存过更大的窗口，列表、滚轮与实际执行共用同一个条数。
+    val effectiveMessageCount: Int get() = messageCount.coerceIn(INTERVENTION_MESSAGE_COUNTS)
+}
 
 @Serializable
 data class RunActionBinding(

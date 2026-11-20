@@ -1,3 +1,7 @@
+## 2026-11-20 · 运行干预执行配置与上下文范围
+
+- 执行配置收进公共分组气泡。聊天模型轻点选择、长按沿用会话。读取上下文可选全部、空或指定，指定时才显示 1～30 条滚轮。[实现说明](../docs/自动化任务实现.md)
+
 ## 2026-11-20 · 全仓收编硬编码颜色进主题槽位与扩展色板，修复液态玻璃导航栏配色
 
 - **液态玻璃导航栏全面改走主题槽位**（`LiquidGlassNavSurface.kt`）：移除全部硬编码黑白与写死灰蓝；明暗改读 `LocalDarkMode.current`，门板盖色统一走 `colorScheme.surfaceBright`（浅色清透、深色随主题冷暖自动提亮一档）并加轻微 `colorControls(brightness)` 补偿，外阴影收紧并走 `colorScheme.scrim`，浅色静止选中透镜改为 `colorScheme.secondaryContainer`（不再叠 8% 纯黑发灰），按住态取消叠黑并走 `surfaceBright` 高光与落点光晕，解决「底栏背后无内容时比背景更深发黑」的问题。

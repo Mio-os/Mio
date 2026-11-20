@@ -29,7 +29,8 @@ internal fun InterventionStep.contextLabel(): String = when (context) {
     StepContext.RECENT -> "最近 ${recentTurns} 轮及本轮"
     StepContext.BRANCH -> "全部"
     StepContext.REPLY -> "仅候选回复"
-    StepContext.MESSAGES -> "${messageCount} 条"
+    StepContext.MESSAGES -> "${effectiveMessageCount} 条"
+    StepContext.NONE -> "空"
 }
 
 internal fun List<OptionPickerItem>.label(id: String, fallback: String) =

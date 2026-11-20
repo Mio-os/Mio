@@ -69,15 +69,16 @@ class MainRunInterventionTest {
 
     @Test fun `message window counts the current input and truncates by message not by turn`() = runBlocking {
         fun text(value: String) = listOf(ChatMessagePart.Text(value))
-        val history = listOf(ChatMessage("u", ChatRole.User, text("q")), ChatMessage("a", ChatRole.Assistant, text("a")))
-        val sizes = listOf(1, 2, 6)
+        val history = (1..40).map { ChatMessage("m$it", ChatRole.User, text("q$it")) }
+        val sizes = listOf(1, 2, 30, 31, 200)
         val steps = sizes.map { InterventionStep(it.toString(), context = StepContext.MESSAGES, messageCount = it) }
         val observed = mutableListOf<List<String>>()
         val run = MainRunIntervention(listOf(RunIntervention(RunPhase.BEFORE_MAIN, steps = steps)), text("now"), history,
             { _, _, past, input -> observed += past.map { it.id }; assertEquals(text("now").first(), input.first()); text("done") }
         ) { _, _ -> error("unexpected action") }
         run.begin()
-        assertEquals(listOf(emptyList<String>(), listOf("a"), listOf("u", "a")), observed)
+        val last29 = (12..40).map { "m$it" }
+        assertEquals(listOf(emptyList<String>(), listOf("m40"), last29, last29, last29), observed)
     }
 
     @Test fun `recovery reuses finished products and never replays an uncertain tool submission`(
