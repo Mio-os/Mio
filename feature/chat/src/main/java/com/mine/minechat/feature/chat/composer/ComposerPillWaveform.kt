@@ -68,7 +68,7 @@ internal object ComposerPillWaveform {
         return next
     }
 
-    internal fun DrawScope.drawPillWaveform(levels: List<State<Float>>) {
+    internal fun DrawScope.drawPillWaveform(levels: List<State<Float>>, barColor: Color) {
         val width = barWidth.toPx()
         val step = width + barGap.toPx()
         val heightRange = barHeightMax.toPx() - width
@@ -77,7 +77,7 @@ internal object ComposerPillWaveform {
         levels.forEachIndexed { index, level ->
             val height = width + heightRange * level.value
             drawRoundRect(
-                color = Color.White,
+                color = barColor,
                 topLeft = Offset(left + index * step, (size.height - height) / 2f),
                 size = Size(width, height),
                 cornerRadius = radius,

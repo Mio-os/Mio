@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.*
 import com.mine.minechat.core.comfy.*
 import com.mine.minechat.core.designsystem.component.graphPortGestures
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.extendColors
 import kotlinx.serialization.json.*
 import kotlin.math.*
 
@@ -155,6 +156,7 @@ private fun ComfyWires(state: ComfyEditorState, layout: ComfyGraphLayout) {
     }
     val paint=remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize=15f } }
     val wirePath by remember { lazy(LazyThreadSafetyMode.NONE) { Path() } }
+    val extColors = MaterialTheme.extendColors
     Canvas(Modifier.fillMaxSize()) {
         val unit=density*state.zoom
         val origin=state.pan*density
@@ -181,13 +183,13 @@ private fun ComfyWires(state: ComfyEditorState, layout: ComfyGraphLayout) {
                 path.cubicTo(a.x + bend, a.y, b.x - bend, b.y, b.x, b.y)
                 drawPath(path, color, style = WireStroke)
             }
-            for(w in layout.wires) wire(anchor(w.from),anchor(w.to),socketColor(w.from.type))
+            for(w in layout.wires) wire(anchor(w.from),anchor(w.to),socketColor(w.from.type, extColors))
             val src=state.armed
             val end=state.pointer
             if (src != null && src.node in layout.cards && end != null) {
                 val target = layout.hit(end, 23f / state.zoom, state::position)
                 val snapped = target?.takeIf { state.compatible(src,it) }?.let(::anchor)
-                wire(anchor(src), snapped ?: end, socketColor(src.type))
+                wire(anchor(src), snapped ?: end, socketColor(src.type, extColors))
             }
         }
     }

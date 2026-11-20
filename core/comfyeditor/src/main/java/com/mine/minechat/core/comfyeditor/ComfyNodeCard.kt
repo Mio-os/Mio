@@ -15,17 +15,19 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.theme.ExtendColors
+import com.mine.minechat.core.designsystem.theme.extendColors
 
-internal fun socketColor(type: String): Color = when(type) {
-    "MODEL" -> Color(0xFFA492CF)
-    "CLIP" -> Color(0xFFC8A442)
-    "VAE" -> Color(0xFFCA796B)
-    "CONDITIONING" -> Color(0xFFD28E59)
-    "LATENT" -> Color(0xFFBC81AA)
-    "IMAGE" -> Color(0xFF6CA4CF)
-    "MASK" -> Color(0xFF78AF88)
-    "VIDEO" -> Color(0xFF5EAFAC)
-    else -> Color(0xFF919CAC)
+internal fun socketColor(type: String, colors: ExtendColors): Color = when (type) {
+    "MODEL" -> colors.comfyModel
+    "CLIP" -> colors.comfyClip
+    "VAE" -> colors.comfyVae
+    "CONDITIONING" -> colors.comfyConditioning
+    "LATENT" -> colors.comfyLatent
+    "IMAGE" -> colors.comfyImage
+    "MASK" -> colors.comfyMask
+    "VIDEO" -> colors.comfyVideo
+    else -> colors.comfyFallback
 }
 
 @Composable
@@ -60,7 +62,7 @@ internal fun ComfyNodeCard(card: GraphCard, wired: Set<Socket>, state: ComfyEdit
 
 @Composable
 private fun SocketLabel(socket: Socket, connected: Boolean, state: ComfyEditorState) {
-    val tint=socketColor(socket.type)
+    val tint = socketColor(socket.type, MaterialTheme.extendColors)
     val armed=state.armed
     val highlight=armed==socket || (armed!=null && (state.compatible(armed,socket) || state.compatible(socket,armed)))
     val dot: @Composable ()->Unit = {

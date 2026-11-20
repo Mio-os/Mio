@@ -95,7 +95,7 @@ internal fun PresetThemeButton(
                 Icon(
                     imageVector = AppIcons.Settings_Check,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = scheme.onPrimary,
                     modifier = Modifier.size(PresetCheckSize),
                 )
             }

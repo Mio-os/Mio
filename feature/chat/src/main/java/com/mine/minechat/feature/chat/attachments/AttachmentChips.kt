@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.component.sharedElementTransition
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.extendColors
 import com.mine.minechat.core.domain.attachment.AttachmentPaths
 import com.mine.minechat.core.domain.repository.LibraryImageReferencePrefix
 import com.mine.minechat.core.domain.repository.MediaRepository
@@ -136,19 +138,21 @@ private fun DraftImage(url: String, sessionId: String, index: Int, onRemove: () 
 
 @Composable
 private fun RemoveImageButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val badgeBg = MaterialTheme.colorScheme.scrim.copy(alpha = 0.72f)
+    val iconTint = MaterialTheme.extendColors.onScrim
     Box(
         modifier = modifier.size(RemoveTouchSize).clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.TopEnd,
     ) {
         Box(
             modifier = Modifier.padding(top = RemoveBadgeInset, end = RemoveBadgeInset)
-                .size(RemoveBadgeSize).background(Color.Black.copy(alpha = 0.72f), CircleShape),
+                .size(RemoveBadgeSize).background(badgeBg, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = AppIcons.Close,
                 contentDescription = stringResource(R.string.chat_attachment_remove_image),
-                tint = Color.White,
+                tint = iconTint,
                 modifier = Modifier.size(RemoveIconSize),
             )
         }

@@ -21,18 +21,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.extendColors
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.logcat.LogcatPhase
 import com.mine.minechat.feature.logcat.LogcatUiState
 import com.mine.minechat.feature.logcat.R
 
-// 终端列表私有尺寸/颜色
+// 终端列表私有尺寸
 private val LineVerticalPadding = 1.dp
 private val ListSideInset = 12.dp
 private val ListTopInset = Dimens.spacingXs
 private val ListBottomInset = Dimens.spacingS
-// W 级日志警示黄（对齐 Android Studio Logcat 配色）
-private val WarningLevelColor = Color(0xFFF9AB00)
 
 // logcat -v time 行首格式：时间 PID TID 级别 标签
 private val LogLevelPattern = Regex("""^\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3}\s+\d+\s+\d+\s+([VDIWEF])\s""")
@@ -70,7 +69,7 @@ private fun LogcatLine(line: String) {
         style = MaterialTheme.typography.bodySmall,
         fontFamily = FontFamily.Monospace,
         color = when (level) {
-            "W" -> WarningLevelColor
+            "W" -> MaterialTheme.extendColors.orange6
             "E", "F" -> MaterialTheme.textColors.danger
             "I" -> MaterialTheme.textColors.primary
             else -> MaterialTheme.textColors.secondary

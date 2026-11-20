@@ -10,19 +10,22 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.highlight.HighlightStyle
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
+import com.mine.minechat.core.designsystem.theme.LocalDarkMode
 import com.mine.minechat.core.model.NavBarMode
 
 // 全局导航栏模式下发（MainActivity 根层提供，默认 Normal 不开启液态玻璃）
@@ -31,20 +34,33 @@ val LocalNavBarMode = compositionLocalOf { NavBarMode.Normal }
 private val DefaultGlassBlur = 8.dp
 private val DefaultRefractionHeight = 20.dp
 private val DefaultRefractionAmount = 24.dp
+private val NavBarShadowRadius = 14.dp
+private val NavBarShadowOffsetY = 3.dp
 private val LensRefractionHeight = 10.dp
 private val LensRefractionAmount = 14.dp
 private val LensInnerShadowRadius = 8.dp
-private val LightGlassTint = Color(0xFFFFFFFF).copy(alpha = 0.56f)
-private val DarkGlassTint = Color(0xFF282B34).copy(alpha = 0.52f)
-private val LightRestLensFill = Color.Black.copy(alpha = 0.08f)
-private val DarkRestLensFill = Color.White.copy(alpha = 0.12f)
-private val ActiveLensShade = Color.Black.copy(alpha = 0.03f)
+private const val LightGlassTintAlpha = 0.64f
+private const val DarkGlassTintAlpha = 0.52f
+private const val LightGlassBrightnessBoost = 0.02f
+private const val DarkGlassBrightnessBoost = 0.03f
+private const val LightRestLensAlpha = 0.56f
+private const val DarkRestLensAlpha = 0.12f
+private const val ActiveLensTintAlpha = 0.08f
+private const val LightHighlightAlpha = 0.65f
+private const val DarkHighlightAlpha = 0.36f
+private const val LightBarShadowAlpha = 0.05f
+private const val DarkBarShadowAlpha = 0.18f
+private const val LightLensShadowAlpha = 0.09f
+private const val DarkLensShadowAlpha = 0.24f
+private const val LightLensInnerShadowAlpha = 0.06f
+private const val DarkLensInnerShadowAlpha = 0.16f
 private const val GlowAmbientAlpha = 0.08f
 private const val GlowSpotAlpha = 0.22f
 private const val GlowRadiusFactor = 1.45f
 
-// 悬浮导航栏 / 分段轨道液态玻璃底座（实时折射背后内容 + 高光描边 + 可选按住微膨）
-// samplingLayer = true 用于隐藏的 Layer 2 门板采样层（对齐 LiquidBottomTabs：去外阴影，静止期无多余白边，按住时同步淡入折射与高光）
+// 悬浮导航栏 / 分段轨道液态玻璃底座（全部取自 MaterialTheme.colorScheme 主题槽位，零硬编码）：
+// 门板盖色统一走 surfaceBright（浅色清亮透白、深色按当前主题冷暖色相自动提亮一档），并辅以轻微亮度补偿防止纯背景发暗发黑；
+// samplingLayer = true 用于隐藏的 Layer 2 门板采样层（去外阴影，静止期无多余描边，按住时同步淡入折射与高光）
 @Composable
 fun Modifier.liquidGlassNavBar(
     backdrop: Backdrop? = null,
@@ -54,23 +70,34 @@ fun Modifier.liquidGlassNavBar(
     pressProgress: () -> Float = { 0f },
     samplingLayer: Boolean = false,
 ): Modifier {
-    val isDark = MaterialTheme.colorScheme.background.luminance() <= 0.5f
-    val fallbackBg = MaterialTheme.colorScheme.surfaceContainerLow
+    val isDark = LocalDarkMode.current
+    val scheme = MaterialTheme.colorScheme
+    val fallbackBg = scheme.surfaceContainerLow
     val resolvedBackdrop = backdrop ?: rememberCanvasBackdrop { drawRect(fallbackBg) }
-    val surfaceTint = if (isDark) DarkGlassTint else LightGlassTint
+    val surfaceTint = scheme.surfaceBright.copy(alpha = if (isDark) DarkGlassTintAlpha else LightGlassTintAlpha)
+    val brightnessBoost = if (isDark) DarkGlassBrightnessBoost else LightGlassBrightnessBoost
+    val highlightStyle = HighlightStyle.Default(
+        color = scheme.surfaceBright.copy(alpha = if (isDark) DarkHighlightAlpha else LightHighlightAlpha),
+    )
+    val barShadow = Shadow(
+        radius = NavBarShadowRadius,
+        offset = DpOffset(0.dp, NavBarShadowOffsetY),
+        color = scheme.scrim.copy(alpha = if (isDark) DarkBarShadowAlpha else LightBarShadowAlpha),
+    )
     return drawBackdrop(
         backdrop = resolvedBackdrop,
         shape = { CircleShape },
         effects = {
             vibrancy()
+            colorControls(brightness = brightnessBoost)
             blur(blurRadius.toPx())
             val factor = if (samplingLayer) pressProgress() else 1f
             lens(refractionHeight.toPx() * factor, refractionAmount.toPx() * factor)
         },
         highlight = {
-            if (samplingLayer) Highlight.Default.copy(alpha = pressProgress()) else Highlight.Default
+            Highlight(alpha = if (samplingLayer) pressProgress() else 1f, style = highlightStyle)
         },
-        shadow = if (samplingLayer) null else ({ Shadow() }),
+        shadow = if (samplingLayer) null else ({ barShadow }),
         layerBlock = if (samplingLayer) null else {
             {
                 val p = pressProgress()
@@ -85,8 +112,9 @@ fun Modifier.liquidGlassNavBar(
     )
 }
 
-// 交互式液态水滴透镜（对齐 LiquidBottomTabs 三层范式）：
-// 静止期克制柔和选中底；按住/长按/拖动期（pressProgress → 1）爆发色散折射 + 边缘高光 + 浮起阴影 + 内阴影 + 弹性放大
+// 交互式液态水滴透镜（全走主题槽位，零硬编码黑/白）：
+// 静止期浅色走 secondaryContainer 柔和同色系胶囊（不叠黑发灰）、深色走 onSurface 低透柔光；
+// 按住/长按/拖动期（pressProgress → 1）爆发色散折射 + 主题高光 + scrim 阴影 + 弹性放大
 @Composable
 fun Modifier.liquidGlassInteractiveLens(
     backdrop: Backdrop,
@@ -94,8 +122,19 @@ fun Modifier.liquidGlassInteractiveLens(
     scaleXProvider: () -> Float,
     scaleYProvider: () -> Float,
 ): Modifier {
-    val isDark = MaterialTheme.colorScheme.background.luminance() <= 0.5f
-    val restFill = if (isDark) DarkRestLensFill else LightRestLensFill
+    val isDark = LocalDarkMode.current
+    val scheme = MaterialTheme.colorScheme
+    val restFill = if (isDark) {
+        scheme.onSurface.copy(alpha = DarkRestLensAlpha)
+    } else {
+        scheme.secondaryContainer.copy(alpha = LightRestLensAlpha)
+    }
+    val activeTint = scheme.surfaceBright.copy(alpha = ActiveLensTintAlpha)
+    val highlightStyle = HighlightStyle.Default(
+        color = scheme.surfaceBright.copy(alpha = if (isDark) DarkHighlightAlpha else LightHighlightAlpha),
+    )
+    val lensShadowColor = scheme.scrim.copy(alpha = if (isDark) DarkLensShadowAlpha else LightLensShadowAlpha)
+    val innerShadowColor = scheme.scrim.copy(alpha = if (isDark) DarkLensInnerShadowAlpha else LightLensInnerShadowAlpha)
     return drawBackdrop(
         backdrop = backdrop,
         shape = { CircleShape },
@@ -107,11 +146,11 @@ fun Modifier.liquidGlassInteractiveLens(
                 chromaticAberration = true,
             )
         },
-        highlight = { Highlight.Default.copy(alpha = pressProgress()) },
-        shadow = { Shadow(alpha = pressProgress()) },
+        highlight = { Highlight(alpha = pressProgress(), style = highlightStyle) },
+        shadow = { Shadow(color = lensShadowColor, alpha = pressProgress()) },
         innerShadow = {
             val p = pressProgress()
-            InnerShadow(radius = LensInnerShadowRadius * p, alpha = p)
+            InnerShadow(radius = LensInnerShadowRadius * p, color = innerShadowColor, alpha = p)
         },
         layerBlock = {
             scaleX = scaleXProvider()
@@ -120,30 +159,34 @@ fun Modifier.liquidGlassInteractiveLens(
         onDrawSurface = {
             val p = pressProgress()
             drawRect(restFill, alpha = (1f - p).coerceIn(0f, 1f))
-            drawRect(ActiveLensShade, alpha = p.coerceIn(0f, 1f))
+            drawRect(activeTint, alpha = p.coerceIn(0f, 1f))
         },
     )
 }
 
-// 手指落点径向亮斑（InteractiveHighlight 同款视觉，纯 Compose 硬件加速全版本可用）
+// 手指落点径向亮斑（取主题 surfaceBright，纯 Compose 硬件加速全版本可用）
+@Composable
 fun Modifier.liquidGlassTouchGlow(
     pressProgress: () -> Float,
     touchPosition: () -> Offset,
-): Modifier = drawWithContent {
-    val p = pressProgress()
-    if (p > 0.005f) {
-        drawRect(Color.White.copy(alpha = GlowAmbientAlpha * p), blendMode = BlendMode.Plus)
-        val pos = touchPosition()
-        val center = Offset(pos.x.coerceIn(0f, size.width), pos.y.coerceIn(0f, size.height))
-        val radius = (size.minDimension * GlowRadiusFactor).coerceAtLeast(1f)
-        drawRect(
-            brush = Brush.radialGradient(
-                colors = listOf(Color.White.copy(alpha = GlowSpotAlpha * p), Color.Transparent),
-                center = center,
-                radius = radius,
-            ),
-            blendMode = BlendMode.Plus,
-        )
+): Modifier {
+    val glowColor = MaterialTheme.colorScheme.surfaceBright
+    return drawWithContent {
+        val p = pressProgress()
+        if (p > 0.005f) {
+            drawRect(glowColor.copy(alpha = GlowAmbientAlpha * p), blendMode = BlendMode.Plus)
+            val pos = touchPosition()
+            val center = Offset(pos.x.coerceIn(0f, size.width), pos.y.coerceIn(0f, size.height))
+            val radius = (size.minDimension * GlowRadiusFactor).coerceAtLeast(1f)
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(glowColor.copy(alpha = GlowSpotAlpha * p), Color.Transparent),
+                    center = center,
+                    radius = radius,
+                ),
+                blendMode = BlendMode.Plus,
+            )
+        }
+        drawContent()
     }
-    drawContent()
 }

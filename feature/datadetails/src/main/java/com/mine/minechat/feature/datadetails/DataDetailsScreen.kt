@@ -27,10 +27,10 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.AssistantUsage
 import com.mine.minechat.core.model.StorageStats
 import com.mine.minechat.feature.datadetails.component.PieSegment
-import com.mine.minechat.feature.datadetails.component.StorageDocumentColor
 import com.mine.minechat.feature.datadetails.component.StorageDonutChart
-import com.mine.minechat.feature.datadetails.component.StorageImageColor
-import com.mine.minechat.feature.datadetails.component.StorageTextColor
+import com.mine.minechat.feature.datadetails.component.storageDocumentColor
+import com.mine.minechat.feature.datadetails.component.storageImageColor
+import com.mine.minechat.feature.datadetails.component.storageTextColor
 import org.koin.androidx.compose.koinViewModel
 
 // 圆环图直径（仅本文件使用，私有集中）
@@ -93,9 +93,9 @@ private fun DataDonutSection(stats: StorageStats) {
     ) {
         StorageDonutChart(
             segments = listOf(
-                PieSegment(stats.textBytes, StorageTextColor),
-                PieSegment(stats.imageBytes, StorageImageColor),
-                PieSegment(stats.documentBytes, StorageDocumentColor),
+                PieSegment(stats.textBytes, storageTextColor()),
+                PieSegment(stats.imageBytes, storageImageColor()),
+                PieSegment(stats.documentBytes, storageDocumentColor()),
             ),
             centerTitle = formatBytes(stats.totalBytes),
             centerLabel = stringResource(R.string.datadetails_total_label),
@@ -107,9 +107,12 @@ private fun DataDonutSection(stats: StorageStats) {
 // 四行统计组：文本/图片/文档三分类 + 助手用量入口行
 @Composable
 private fun DataStatsGroup(stats: StorageStats, onAssistantUsageClick: () -> Unit, onImagesClick: () -> Unit) {
+    val textColor = storageTextColor()
+    val imageColor = storageImageColor()
+    val documentColor = storageDocumentColor()
     CardGroup {
         item(
-            leadingContent = { CategoryIcon(AppIcons.Chat_Text, StorageTextColor) },
+            leadingContent = { CategoryIcon(AppIcons.Chat_Text, textColor) },
             headlineContent = { Text(stringResource(R.string.datadetails_text)) },
             supportingContent = {
                 Text(stringResource(R.string.datadetails_text_count, stats.textCharCount))
@@ -117,7 +120,7 @@ private fun DataStatsGroup(stats: StorageStats, onAssistantUsageClick: () -> Uni
             trailingContent = { Text(formatBytes(stats.textBytes)) },
         )
         item(
-            leadingContent = { CategoryIcon(AppIcons.Composer_Image, StorageImageColor) },
+            leadingContent = { CategoryIcon(AppIcons.Composer_Image, imageColor) },
             onClick = onImagesClick,
             headlineContent = { Text(stringResource(R.string.datadetails_image)) },
             supportingContent = {
@@ -126,7 +129,7 @@ private fun DataStatsGroup(stats: StorageStats, onAssistantUsageClick: () -> Uni
             trailingContent = { Text(formatBytes(stats.imageBytes)) },
         )
         item(
-            leadingContent = { CategoryIcon(AppIcons.Composer_File, StorageDocumentColor) },
+            leadingContent = { CategoryIcon(AppIcons.Composer_File, documentColor) },
             headlineContent = { Text(stringResource(R.string.datadetails_document)) },
             supportingContent = {
                 Text(stringResource(R.string.datadetails_document_count, stats.documentCount))

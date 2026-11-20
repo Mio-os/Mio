@@ -10,8 +10,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.layout.boundsInRoot
@@ -19,6 +20,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import com.mine.minechat.core.designsystem.component.LocalHomeZoomAnchor
 import com.mine.minechat.core.designsystem.component.ShortDoubleTapGestureLayer
 import com.mine.minechat.core.designsystem.component.rememberVibrator
+import com.mine.minechat.core.designsystem.theme.extendColors
 import com.mine.minechat.feature.chat.composer.ComposerPillWaveform.drawPillWaveform
 import com.mine.minechat.feature.chat.voice.VoiceInputState
 import kotlinx.coroutines.flow.StateFlow
@@ -44,21 +46,31 @@ internal fun ComposerDecorPill(
     val vibrate = rememberVibrator()
     // 主页缩放锚点（designsystem 公共层桥上报 app 壳；@Preview 等未 provide 时 null → 壳侧回退默认锚点）
     val homeAnchor = LocalHomeZoomAnchor.current
-    // 生成周期动态动画（自 ComposerBar 下移，随胶囊面走）：等待期呼吸闪烁（0.15↔1 · 2s 循环）、
-    // 接收期旋转（2s/圈）。idle 不画，transition 空闲也转、开销可忽略
-    val pillTransition = rememberInfiniteTransition(label = "pill-border")
-    val pulseAlpha by pillTransition.animateFloat(
-        initialValue = 0.15f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "pill-pulse",
-    )
-    val spinDeg by pillTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(2000, easing = LinearEasing), RepeatMode.Restart),
-        label = "pill-spin",
-    )
+    // 生成周期动态动画：仅在需要绘制动态描边时才挂载 InfiniteTransition（空闲态零动画实例、零重绘）；
+    // State<Float> 在 drawBehind 的生成分支内才求值，避免空闲态每帧重绘静态白线。
+    val borderAnimating = messageAnimation && generating
+    val pillTransition = if (borderAnimating) rememberInfiniteTransition(label = "pill-border") else null
+    val pulseAlphaState = if (pillTransition != null && awaitingFirstToken) {
+        pillTransition.animateFloat(
+            initialValue = 0.15f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(1000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "pill-pulse",
+        )
+    } else null
+    val spinDegState = if (pillTransition != null && !awaitingFirstToken) {
+        pillTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(2000, easing = LinearEasing), RepeatMode.Restart),
+            label = "pill-spin",
+        )
+    } else null
+    val extColors = MaterialTheme.extendColors
+    val handleColor = extColors.onScrim
+    val borderStops = remember(extColors) {
+        pillBorderColorStops(extColors.pillGlowBlue, extColors.pillGlowRed, extColors.pillGlowYellow, extColors.pillGlowGreen)
+    }
     val waveform = ComposerPillWaveform.rememberPillWaveform(voiceState, pillAmplitude)
     ShortDoubleTapGestureLayer(
         onTap = { vibrate(pillHapticMs); onAttachTap() },
@@ -80,13 +92,15 @@ internal fun ComposerDecorPill(
                     .fillMaxSize()
                     .drawWithCache {
                         if (waveform != null) {
-                            onDrawBehind { drawPillWaveform(waveform) }
+                            onDrawBehind { drawPillWaveform(waveform, handleColor) }
                         } else {
                             drawDecorPillFace(
-                                borderAnimating = messageAnimation && generating,
+                                handleColor = handleColor,
+                                borderStops = borderStops,
+                                borderAnimating = borderAnimating,
                                 awaitingFirstToken = awaitingFirstToken,
-                                pulseAlpha = { pulseAlpha },
-                                spinDeg = { spinDeg },
+                                pulseAlpha = { pulseAlphaState?.value ?: 1f },
+                                spinDeg = { spinDegState?.value ?: 0f },
                             )
                         }
                     },

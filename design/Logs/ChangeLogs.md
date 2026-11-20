@@ -1,3 +1,19 @@
+## 2026-11-20 · 全仓收编硬编码颜色进主题槽位与扩展色板，修复液态玻璃导航栏配色
+
+- **液态玻璃导航栏全面改走主题槽位**（`LiquidGlassNavSurface.kt`）：移除全部硬编码黑白与写死灰蓝；明暗改读 `LocalDarkMode.current`，门板盖色统一走 `colorScheme.surfaceBright`（浅色清透、深色随主题冷暖自动提亮一档）并加轻微 `colorControls(brightness)` 补偿，外阴影收紧并走 `colorScheme.scrim`，浅色静止选中透镜改为 `colorScheme.secondaryContainer`（不再叠 8% 纯黑发灰），按住态取消叠黑并走 `surfaceBright` 高光与落点光晕，解决「底栏背后无内容时比背景更深发黑」的问题。
+- **全仓硬编码颜色收编**：在 `ExtendColors.kt` 增补 `onScrim`、流体背景 `mesh*`、胶囊流光 `pillGlow*` 与 Comfy 9 档端口 `comfy*` 槽位；`GlassStyle.kt`、`ShimmerBox.kt`、`MorphPopupMath.kt`/`MorphPopup.kt`/`HomeZoom.kt`、`ComfyNodeCard.kt`/`ComfyCanvas.kt`、`core/mediaview` 4 件、`StorageDonutChart.kt`/`DataDetailsScreen.kt`、`LogcatLineList.kt`、`PresetFontButton.kt`、`PresetThemeButton.kt`、`RecentCreationItem.kt`、`ConfigBoxPermissionMenu.kt`、`FocuslessScrimDialog.kt`、`AttachmentChips.kt`、`MeshGradientBackground.kt`、`ComposerDecorPill.kt`/`ComposerPillWaveform.kt`/`ComposerPillButton.kt` 全部改为读取 `MaterialTheme.colorScheme` 与 `MaterialTheme.extendColors`，复扫全仓 UI 业务层硬编码颜色归零。
+- **验证**：全量受影响模块与 `:app:compileDebugKotlin`、`popoverGate`、`agentBoundaryGate`、`lineGate` 全部通过（此次未打 APK）。
+
+## 2026-11-20 · 修复 `MorphPopup` 路由跳转残留收缩与展开超调回正
+
+- **页面级浮层宿主 + 离场即卸**（`MorphOverlayHost.kt`、`MorphPopup.kt`、`NavForegroundDecorator.kt`、`MainActivity.kt`）：`MorphOverlayHost` 从 App 根层下沉至每个 `NavEntry` 并改用宿主局部坐标换算（`localBoundingBoxOf` / `localPositionOf`）；`MorphPopup` 监听 `LocalNavForeground`，路由切离前台时同帧卸载浮层不播回缩动画，根治点「配置 → 自动化」等跳转项时弹窗漂移收缩并残留在新页面的问题。
+- **临界阻尼无超调展开**（`MorphPopup.kt`、`MorphPopupMath.kt`）：`MorphPopup` 展开/收起改用临界阻尼弹簧（`DampingRatioNoBouncy`，亚像素阈值 `0.001f`），几何插值上限严格钳至 `[0, 1]`（`MaxMorphScale = 1f`），消除展开至 ~102% 后尾段硬跳回正。
+- **验证**：`MorphPopupMathTest`、`MorphPopupTest`、`ConfigBoxMenusLayoutTest`、`lineGate`、`popoverGate`、`:app:assembleRelease` 全绿，覆盖安装至 `RMX3823`（`ca772abf`）。
+
+## 2026-11-20 · 运行干预步骤列表与配置
+
+- 步骤即加即存，支持点行进入详情、长按排序和三点删除。预设与模型长按沿用，工具复用公共页面，上下文按消息条数滚轮选择。[实现说明](../docs/自动化任务实现.md)
+
 ## 2026-11-20 · 运行干预文案精简
 
 - 删去配置来源提示与示例占位，空列表显示「暂无」。新增步骤直接使用预设。项目最高指令统一要求文案从简。

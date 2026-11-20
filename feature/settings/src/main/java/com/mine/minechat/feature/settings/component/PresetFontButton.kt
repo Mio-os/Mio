@@ -108,7 +108,7 @@ private fun PresetFontCheckBadge(modifier: Modifier = Modifier) {
         Icon(
             imageVector = AppIcons.Settings_Check,
             contentDescription = null,
-            tint = Color.White,
+            tint = MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier.size(12.dp),
         )
     }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -29,10 +30,10 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 private const val ShimmerSweepMillis = 1400
 // 高光带宽度占盒宽比例
 private const val ShimmerBandFraction = 0.6f
-// 白色高光峰值透明度：浅色主题下灰底上提亮、深色主题下暗底上扫光，两态通用
+// 高光峰值透明度：浅色主题下灰底上提亮、深色主题下暗底上扫光，两态通用
 private const val ShimmerHighlightAlpha = 0.28f
 
-// 微光占位块（骨架屏样式，自绘 infiniteTransition）：灰底 + 白色高光带从左往右循环扫过；
+// 微光占位块（骨架屏样式，自绘 infiniteTransition）：灰底 + 主题高光带从左往右循环扫过；
 // 尺寸由调用方 modifier 决定，本组件只管绘制不做测量
 @Composable
 fun ShimmerBox(
@@ -50,6 +51,10 @@ fun ShimmerBox(
         label = "shimmerProgress",
     )
     val base = MaterialTheme.colorScheme.surfaceContainerHighest
+    val highlight = MaterialTheme.colorScheme.surfaceBright
+    val brushColors = remember(highlight) {
+        listOf(Color.Transparent, highlight.copy(alpha = ShimmerHighlightAlpha), Color.Transparent)
+    }
     Box(
         modifier = modifier
             .clip(shape)
@@ -60,11 +65,7 @@ fun ShimmerBox(
                 val start = progress * (size.width + band) - band
                 drawRect(
                     brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.White.copy(alpha = ShimmerHighlightAlpha),
-                            Color.Transparent,
-                        ),
+                        colors = brushColors,
                         start = Offset(start, size.height),
                         end = Offset(start + band, 0f),
                     ),

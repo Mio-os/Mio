@@ -24,13 +24,8 @@ private val decorPillLineHeight = 4.dp  // 高 4dp（对齐 M3 拖拽把手）
 private val decorPillLineBottomInset = 8.dp  // 白线底边距胶囊底
 // 胶囊外缘四色渐变描边宽（生成周期动态动画，对齐 texiao2 的 1.5px 描边取整 1dp）
 private val pillBorderStroke = 1.dp
-// 描边渐变带色标（demo 谷歌色：蓝 → 红 → 黄 → 绿，偏移对齐 texiao2 的 0 / 36.63% / 64.69% / 98.91%）
-private val pillBorderColorStops = arrayOf(
-    0f to Color(0xFF4285F4),
-    0.3663f to Color(0xFFEA4335),
-    0.6469f to Color(0xFFFBBC05),
-    0.9891f to Color(0xFF34A853),
-)
+// 描边渐变带色标位置（对齐 texiao2 的 0 / 36.63% / 64.69% / 98.91%，颜色取自 MaterialTheme.extendColors）
+private val pillBorderStopOffsets = floatArrayOf(0f, 0.3663f, 0.6469f, 0.9891f)
 
 // 缝的几何（px，气泡层坐标）：胶囊外扩一个缝宽的体育场形；挖格线与上下文环共用同一份几何，避免漂移。
 internal class DecorPillRingGeometry(
@@ -75,6 +70,8 @@ internal fun DrawScope.drawDecorPillHole(ring: DecorPillRingGeometry) {
 
 // 胶囊节点的尺寸与密度决定把手和描边几何。等待首字时只更新透明度，接收中才旋转渐变。
 internal fun CacheDrawScope.drawDecorPillFace(
+    handleColor: Color,
+    borderStops: Array<Pair<Float, Color>>,
     borderAnimating: Boolean,
     awaitingFirstToken: Boolean,
     pulseAlpha: () -> Float,
@@ -90,12 +87,12 @@ internal fun CacheDrawScope.drawDecorPillFace(
     val borderRadius = CornerRadius(border.height / 2f)
     val center = Offset(size.width / 2f, size.height / 2f)
     val radius = sqrt(size.width * size.width + size.height * size.height) / 2f
-    val pulseBrush = if (borderAnimating && awaitingFirstToken) pillBorderBrush(center, radius, 0f) else null
+    val pulseBrush = if (borderAnimating && awaitingFirstToken) pillBorderBrush(borderStops, center, radius, 0f) else null
     return onDrawBehind {
-        drawRoundRect(Color.White, handleTop, handle, handleRadius)
+        drawRoundRect(handleColor, handleTop, handle, handleRadius)
         if (stroke != null) {
             drawRoundRect(
-                brush = pulseBrush ?: pillBorderBrush(center, radius, spinDeg()),
+                brush = pulseBrush ?: pillBorderBrush(borderStops, center, radius, spinDeg()),
                 topLeft = borderTop, size = border, cornerRadius = borderRadius,
                 alpha = if (awaitingFirstToken) pulseAlpha() else 1f, style = stroke,
             )
@@ -103,10 +100,23 @@ internal fun CacheDrawScope.drawDecorPillFace(
     }
 }
 
-private fun pillBorderBrush(center: Offset, radius: Float, degrees: Float): Brush {
+internal fun pillBorderColorStops(blue: Color, red: Color, yellow: Color, green: Color): Array<Pair<Float, Color>> =
+    arrayOf(
+        pillBorderStopOffsets[0] to blue,
+        pillBorderStopOffsets[1] to red,
+        pillBorderStopOffsets[2] to yellow,
+        pillBorderStopOffsets[3] to green,
+    )
+
+private fun pillBorderBrush(
+    stops: Array<Pair<Float, Color>>,
+    center: Offset,
+    radius: Float,
+    degrees: Float,
+): Brush {
     val rad = degrees * (PI.toFloat() / 180f)
     val direction = Offset(cos(rad) * radius, sin(rad) * radius)
     return Brush.linearGradient(
-        colorStops = pillBorderColorStops, start = center - direction, end = center + direction,
+        colorStops = stops, start = center - direction, end = center + direction,
     )
 }

@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.theme.extendColors
 import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
 import com.mine.minechat.core.designsystem.theme.style.solidStyle
 import com.mine.minechat.core.designsystem.theme.style.surface
@@ -102,17 +103,19 @@ internal fun BoxScope.WorkOverlay(
     prompt: String,
     trailingBadge: String? = null,
 ) {
+    val scrim = MaterialTheme.colorScheme.scrim
+    val onScrim = MaterialTheme.extendColors.onScrim
     Box(
         modifier = Modifier
             .align(Alignment.TopStart)
             .padding(badgeInset)
-            .background(Color.Black.copy(alpha = badgeBgAlpha), CircleShape)
+            .background(scrim.copy(alpha = badgeBgAlpha), CircleShape)
             .padding(horizontal = badgePadH, vertical = badgePadV),
     ) {
         Text(
             text = sourceBadge,
             style = MaterialTheme.typography.labelSmall,
-            color = Color.White,
+            color = onScrim,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -123,13 +126,13 @@ internal fun BoxScope.WorkOverlay(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(badgeInset)
-                .background(Color.Black.copy(alpha = badgeBgAlpha), CircleShape)
+                .background(scrim.copy(alpha = badgeBgAlpha), CircleShape)
                 .padding(horizontal = badgePadH, vertical = badgePadV),
         ) {
             Text(
                 text = trailingBadge,
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White,
+                color = onScrim,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
             )
@@ -140,13 +143,13 @@ internal fun BoxScope.WorkOverlay(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = scrimEndAlpha))))
+                .background(Brush.verticalGradient(listOf(Color.Transparent, scrim.copy(alpha = scrimEndAlpha))))
                 .padding(start = scrimPadH, end = scrimPadH, top = scrimPadTop, bottom = scrimPadBottom),
         ) {
             Text(
                 text = prompt,
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White,
+                color = onScrim,
                 fontWeight = FontWeight.Medium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

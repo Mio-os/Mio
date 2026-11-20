@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.extendColors
 import com.mine.minechat.core.designsystem.theme.textColors
 
 // 圆环图专属尺寸（仅本文件使用，私有集中）
@@ -32,14 +33,12 @@ private val DonutSegmentGapDegrees = 15f
 private val DonutDotSweepDegrees = 0.01f     // 小段退化圆点：0.01° 扫角 + 圆帽 ≈ 完整圆豆（直径=环厚）
 private val DonutEntranceDurationMs = 600    // 入场展开动画时长
 
-// 三块环段的固定语义色（文本蓝 / 图片绿 / 文件黄），与主页面气泡着色共用。
-internal val StorageTextColor = Color(0xFF1F6FEB)
-internal val StorageImageColor = Color(0xFF34A853)
-internal val StorageDocumentColor = Color(0xFFF9AB00)
-// 空数据浅灰环
-internal val StorageEmptyColor = Color(0xFFE6E8EF)
+// 三块环段的语义色（文本蓝 / 图片绿 / 文件橙），统一取自扩展色板
+@Composable internal fun storageTextColor(): Color = MaterialTheme.extendColors.blue6
+@Composable internal fun storageImageColor(): Color = MaterialTheme.extendColors.green6
+@Composable internal fun storageDocumentColor(): Color = MaterialTheme.extendColors.orange6
 
-// 通用圆环图：按字节占比描环 + 环心两行文字；入场展开动画，全零画浅灰空环。
+// 通用圆环图：按字节占比描环 + 环心两行文字；入场展开动画，全零画主题容器空环。
 @Composable
 internal fun StorageDonutChart(
     segments: List<PieSegment>,
@@ -48,6 +47,7 @@ internal fun StorageDonutChart(
     modifier: Modifier = Modifier,
 ) {
     val total = segments.sumOf { it.bytes }
+    val emptyRingColor = MaterialTheme.colorScheme.surfaceContainerHigh
     // 入场动画：进度 0→1，乘进每段扫角实现整环展开
     val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
@@ -66,7 +66,7 @@ internal fun StorageDonutChart(
             val arcBounds = Size(arcSize, arcSize)
 
             if (total <= 0L) {
-                drawEmptyRing(strokePx = strokePx, topLeft = topLeft, arcBounds = arcBounds)
+                drawEmptyRing(color = emptyRingColor, strokePx = strokePx, topLeft = topLeft, arcBounds = arcBounds)
                 return@Canvas
             }
             drawDonutSegments(
@@ -82,10 +82,10 @@ internal fun StorageDonutChart(
     }
 }
 
-// 全零空环：整圈浅灰描边
-private fun DrawScope.drawEmptyRing(strokePx: Float, topLeft: Offset, arcBounds: Size) {
+// 全零空环：整圈主题容器色描边
+private fun DrawScope.drawEmptyRing(color: Color, strokePx: Float, topLeft: Offset, arcBounds: Size) {
     drawArc(
-        color = StorageEmptyColor,
+        color = color,
         startAngle = 0f,
         sweepAngle = 360f,
         useCenter = false,
@@ -183,9 +183,9 @@ private fun StorageDonutChartPreview() {
     MineChatTheme {
         StorageDonutChart(
             segments = listOf(
-                PieSegment(3_500_000, StorageTextColor),
-                PieSegment(1_200_000, StorageImageColor),
-                PieSegment(800_000, StorageDocumentColor),
+                PieSegment(3_500_000, storageTextColor()),
+                PieSegment(1_200_000, storageImageColor()),
+                PieSegment(800_000, storageDocumentColor()),
             ),
             centerTitle = "5.5 MB",
             centerLabel = "总占用",
@@ -199,7 +199,7 @@ private fun StorageDonutChartPreview() {
 private fun StorageDonutChartEmptyPreview() {
     MineChatTheme {
         StorageDonutChart(
-            segments = listOf(PieSegment(0L, StorageTextColor)),
+            segments = listOf(PieSegment(0L, storageTextColor())),
             centerTitle = "0 B",
             centerLabel = "总占用",
             modifier = Modifier.size(200.dp),
@@ -214,9 +214,9 @@ private fun StorageDonutChartSinglePreview() {
     MineChatTheme {
         StorageDonutChart(
             segments = listOf(
-                PieSegment(5_500_000, StorageTextColor),
-                PieSegment(0L, StorageImageColor),
-                PieSegment(0L, StorageDocumentColor),
+                PieSegment(5_500_000, storageTextColor()),
+                PieSegment(0L, storageImageColor()),
+                PieSegment(0L, storageDocumentColor()),
             ),
             centerTitle = "5.5 MB",
             centerLabel = "总占用",
@@ -232,9 +232,9 @@ private fun StorageDonutChartTinySegmentPreview() {
     MineChatTheme {
         StorageDonutChart(
             segments = listOf(
-                PieSegment(4_950_000, StorageTextColor),
-                PieSegment(440_000, StorageImageColor),
-                PieSegment(110_000, StorageDocumentColor),
+                PieSegment(4_950_000, storageTextColor()),
+                PieSegment(440_000, storageImageColor()),
+                PieSegment(110_000, storageDocumentColor()),
             ),
             centerTitle = "5.5 MB",
             centerLabel = "总占用",
@@ -250,9 +250,9 @@ private fun StorageDonutChartExtremeRatioPreview() {
     MineChatTheme {
         StorageDonutChart(
             segments = listOf(
-                PieSegment(1_843, StorageTextColor),
-                PieSegment(2_621_440, StorageImageColor),
-                PieSegment(0L, StorageDocumentColor),
+                PieSegment(1_843, storageTextColor()),
+                PieSegment(2_621_440, storageImageColor()),
+                PieSegment(0L, storageDocumentColor()),
             ),
             centerTitle = "2.5 MB",
             centerLabel = "总占用",

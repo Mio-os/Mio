@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.extendColors
 import com.mine.minechat.core.domain.repository.MediaImageInfo
 import com.mine.minechat.core.domain.repository.MediaLink
 import com.mine.minechat.core.domain.repository.MediaRepository
@@ -53,7 +54,7 @@ internal fun MediaPreviewUrlRow(
     ) {
         val style = MaterialTheme.typography.bodySmall
         Text(stringResource(R.string.media_public_url), style = style)
-        Text(stringResource(status), Modifier.weight(1f), style = style, color = Color.White.copy(alpha = 0.76f))
+        Text(stringResource(status), Modifier.weight(1f), style = style, color = MaterialTheme.extendColors.onScrim.copy(alpha = 0.76f))
         when {
             url != null -> MediaPreviewAction(R.string.media_copy_url, {
                 scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("URL", url))) }
@@ -117,14 +118,15 @@ internal fun MediaPreviewAction(
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
+    val onScrim = MaterialTheme.extendColors.onScrim
     TextButton(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
         contentPadding = PaddingValues(horizontal = Dimens.spacingXs),
         colors = ButtonDefaults.textButtonColors(
-            contentColor = Color.White,
-            disabledContentColor = Color.White.copy(alpha = 0.38f),
+            contentColor = onScrim,
+            disabledContentColor = onScrim.copy(alpha = 0.38f),
         ),
     ) {
         Text(stringResource(label))

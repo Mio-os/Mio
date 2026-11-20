@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -33,6 +34,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.extendColors
 import com.mine.minechat.core.domain.attachment.ImageBytes
 import com.mine.minechat.core.domain.repository.MediaLink
 import com.mine.minechat.core.domain.repository.MediaImageSize
@@ -108,7 +110,7 @@ fun MediaImagePreviewContent(
     }
     MediaPreviewFrame(onDismiss, modifier, image.failed, image = {
         if (image.deleted) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.media_image_deleted), color = Color.White)
+            Text(stringResource(R.string.media_image_deleted), color = MaterialTheme.extendColors.onScrim)
         } else {
             MediaPreviewPicture(localFile ?: image.source, isolated, onDismiss, imageModifier,
                 (loaded.info?.size ?: initialImageSize)?.aspectRatio, imagePlaceholder)
@@ -195,9 +197,11 @@ private fun MediaPreviewFrame(
     image: @Composable () -> Unit,
     panel: @Composable () -> Unit,
 ) {
-    Box(modifier.background(Color.Black)) {
+    val scrim = MaterialTheme.colorScheme.scrim
+    val onScrim = MaterialTheme.extendColors.onScrim
+    Box(modifier.background(scrim)) {
         if (failed) {
-            Text(stringResource(R.string.media_image_unavailable), color = Color.White,
+            Text(stringResource(R.string.media_image_unavailable), color = onScrim,
                 modifier = Modifier.align(Alignment.Center))
         } else {
             image()
@@ -207,7 +211,7 @@ private fun MediaPreviewFrame(
             modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(Dimens.spacingS),
         ) {
             Icon(AppIcons.Close, stringResource(R.string.media_close), Modifier.size(Dimens.iconMedium),
-                tint = Color.White)
+                tint = onScrim)
         }
         Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(Dimens.spacingM)) { panel() }
     }

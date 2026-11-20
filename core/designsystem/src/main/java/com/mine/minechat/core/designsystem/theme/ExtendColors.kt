@@ -2,8 +2,8 @@ package com.mine.minechat.core.designsystem.theme
 
 import androidx.compose.ui.graphics.Color
 
-// 扩展色板：M3 色槽之外的语义色（红/橙/绿/蓝/灰 × 10 档，明暗各一套），
-// 供聊天气泡、代码高亮、标签等场景；读取 MaterialTheme.extendColors
+// 扩展色板：M3 色槽之外的语义色（红/橙/绿/蓝/灰 × 10 档 + 领域专槽，明暗各一套），
+// 供聊天气泡、代码高亮、图表、流体背景、Comfy 端口、暗底浮层等场景；读取 MaterialTheme.extendColors
 data class ExtendColors(
     val red1: Color, val red2: Color, val red3: Color, val red4: Color, val red5: Color,
     val red6: Color, val red7: Color, val red8: Color, val red9: Color, val red10: Color,
@@ -15,6 +15,16 @@ data class ExtendColors(
     val blue6: Color, val blue7: Color, val blue8: Color, val blue9: Color, val blue10: Color,
     val gray1: Color, val gray2: Color, val gray3: Color, val gray4: Color, val gray5: Color,
     val gray6: Color, val gray7: Color, val gray8: Color, val gray9: Color, val gray10: Color,
+    // 暗房/遮罩暗底（colorScheme.scrim）上的高对比前景亮色（看图器/图片角标/胶囊把手波形）
+    val onScrim: Color,
+    // 动态网格流体背景（基础色 + 三光斑）
+    val meshBase: Color, val meshBlob1: Color, val meshBlob2: Color, val meshBlob3: Color,
+    // 输入框装饰胶囊四色流光（蓝/红/黄/绿）
+    val pillGlowBlue: Color, val pillGlowRed: Color, val pillGlowYellow: Color, val pillGlowGreen: Color,
+    // ComfyUI 节点数据类型端口色
+    val comfyModel: Color, val comfyClip: Color, val comfyVae: Color, val comfyConditioning: Color,
+    val comfyLatent: Color, val comfyImage: Color, val comfyMask: Color, val comfyVideo: Color,
+    val comfyFallback: Color,
 )
 
 fun lightExtendColors(): ExtendColors = ExtendColors(
@@ -38,6 +48,14 @@ fun lightExtendColors(): ExtendColors = ExtendColors(
     gray4 = Color(201, 205, 212), gray5 = Color(169, 174, 184), gray6 = Color(134, 144, 156),
     gray7 = Color(107, 119, 133), gray8 = Color(78, 89, 105), gray9 = Color(39, 46, 59),
     gray10 = Color(29, 33, 41),
+    onScrim = Color(0xFFFFFFFF),
+    meshBase = Color(0xFFF5E6FF), meshBlob1 = Color(0xFFD4A5FF),
+    meshBlob2 = Color(0xFFA5D6FF), meshBlob3 = Color(0xFFFFC8A5),
+    pillGlowBlue = Color(0xFF4285F4), pillGlowRed = Color(0xFFEA4335),
+    pillGlowYellow = Color(0xFFFBBC05), pillGlowGreen = Color(0xFF34A853),
+    comfyModel = Color(0xFFA492CF), comfyClip = Color(0xFFC8A442), comfyVae = Color(0xFFCA796B),
+    comfyConditioning = Color(0xFFD28E59), comfyLatent = Color(0xFFBC81AA), comfyImage = Color(0xFF6CA4CF),
+    comfyMask = Color(0xFF78AF88), comfyVideo = Color(0xFF5EAFAC), comfyFallback = Color(0xFF919CAC),
 )
 
 fun darkExtendColors(): ExtendColors = ExtendColors(
@@ -61,4 +79,12 @@ fun darkExtendColors(): ExtendColors = ExtendColors(
     gray4 = Color(95, 95, 96), gray5 = Color(120, 120, 122), gray6 = Color(146, 146, 147),
     gray7 = Color(171, 171, 172), gray8 = Color(197, 197, 197), gray9 = Color(223, 223, 223),
     gray10 = Color(246, 246, 246),
+    onScrim = Color(0xFFFFFFFF),
+    meshBase = Color(0xFF1A0A2E), meshBlob1 = Color(0xFF4A1A7A),
+    meshBlob2 = Color(0xFF1A3A6A), meshBlob3 = Color(0xFF6A2A1A),
+    pillGlowBlue = Color(0xFF4285F4), pillGlowRed = Color(0xFFEA4335),
+    pillGlowYellow = Color(0xFFFBBC05), pillGlowGreen = Color(0xFF34A853),
+    comfyModel = Color(0xFFA492CF), comfyClip = Color(0xFFC8A442), comfyVae = Color(0xFFCA796B),
+    comfyConditioning = Color(0xFFD28E59), comfyLatent = Color(0xFFBC81AA), comfyImage = Color(0xFF6CA4CF),
+    comfyMask = Color(0xFF78AF88), comfyVideo = Color(0xFF5EAFAC), comfyFallback = Color(0xFF919CAC),
 )

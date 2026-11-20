@@ -3,7 +3,6 @@ package com.mine.minechat.core.designsystem.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
@@ -24,11 +23,11 @@ fun glassHazeStyle(tint: Color, blurRadius: Dp): HazeBlurStyle =
         fallbackColorEffect(HazeColorEffect.tint(tint.copy(alpha = GlassFallbackTintAlpha)))
     }
 
-// 玻璃描边色：深色=中性白高光、浅色=outlineVariant 发丝线；按应用主题 background 亮度判明暗
+// 玻璃描边色：深色走 onSurface 柔和高光、浅色走 outlineVariant 发丝线，全走主题槽位零硬编码
 @Composable
 fun glassBorderColor(): Color =
-    if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
-        Color.White.copy(alpha = 0.16f)
+    if (LocalDarkMode.current) {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
     } else {
         MaterialTheme.colorScheme.outlineVariant
     }

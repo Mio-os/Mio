@@ -12,53 +12,60 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.extendColors
 import kotlin.math.cos
 import kotlin.math.sin
 
-// 动态网格渐变背景：基础色 + 3 个沿近圆轨道漂移的径向光斑，明暗由主题背景 luminance 判断；供 AssistantBackground 使用
+// 动态网格渐变背景：基础色 + 3 个沿近圆轨道漂移的径向光斑，色彩统一取自 MaterialTheme.extendColors（随明暗自动切换）。
+// 动画进度延后到 Canvas 绘制阶段读取，避免组合阶段每帧重组。
 @Composable
 fun MeshGradientBackground(modifier: Modifier = Modifier) {
     val transition = rememberInfiniteTransition(label = "mesh_gradient")
 
-    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val colors = if (darkTheme) DarkGradientColors else LightGradientColors
+    val ext = MaterialTheme.extendColors
+    val colors = remember(ext) {
+        GradientColors(base = ext.meshBase, blob1 = ext.meshBlob1, blob2 = ext.meshBlob2, blob3 = ext.meshBlob3)
+    }
 
-    val blob1Offset = animateBlobOffset(transition, 0, periodMs = 14_000)
-    val blob2Offset = animateBlobOffset(transition, 1, periodMs = 17_000)
-    val blob3Offset = animateBlobOffset(transition, 2, periodMs = 20_000)
+    val blob1Progress = animateBlobProgress(transition, 0, periodMs = 14_000)
+    val blob2Progress = animateBlobProgress(transition, 1, periodMs = 17_000)
+    val blob3Progress = animateBlobProgress(transition, 2, periodMs = 20_000)
 
     Canvas(modifier = modifier.fillMaxSize()) {
         val canvasSize = size
         val maxDim = maxOf(canvasSize.width, canvasSize.height)
+        val blob1Offset = computeBlobOffset(blob1Progress.value, 0)
+        val blob2Offset = computeBlobOffset(blob2Progress.value, 1)
+        val blob3Offset = computeBlobOffset(blob3Progress.value, 2)
 
         // 基础色
         drawRect(color = colors.base)
 
         drawRect(
             brush = Brush.radialGradient(
-                colors = listOf(colors.blob1, colors.blob1.copy(alpha = 0.0f)),
+                colors = colors.blob1Stops,
                 center = Offset(canvasSize.width * blob1Offset.x, canvasSize.height * blob1Offset.y),
                 radius = maxDim * 0.7f,
             ),
         )
         drawRect(
             brush = Brush.radialGradient(
-                colors = listOf(colors.blob2, colors.blob2.copy(alpha = 0.0f)),
+                colors = colors.blob2Stops,
                 center = Offset(canvasSize.width * blob2Offset.x, canvasSize.height * blob2Offset.y),
                 radius = maxDim * 0.6f,
             ),
         )
         drawRect(
             brush = Brush.radialGradient(
-                colors = listOf(colors.blob3, colors.blob3.copy(alpha = 0.0f)),
+                colors = colors.blob3Stops,
                 center = Offset(canvasSize.width * blob3Offset.x, canvasSize.height * blob3Offset.y),
                 radius = maxDim * 0.5f,
             ),
@@ -66,50 +73,37 @@ fun MeshGradientBackground(modifier: Modifier = Modifier) {
     }
 }
 
-private data class GradientColors(
+private class GradientColors(
     val base: Color,
-    val blob1: Color,
-    val blob2: Color,
-    val blob3: Color,
-)
-
-private val LightGradientColors = GradientColors(
-    base = Color(0xFFF5E6FF),
-    blob1 = Color(0xFFD4A5FF),
-    blob2 = Color(0xFFA5D6FF),
-    blob3 = Color(0xFFFFC8A5),
-)
-
-private val DarkGradientColors = GradientColors(
-    base = Color(0xFF1A0A2E),
-    blob1 = Color(0xFF4A1A7A),
-    blob2 = Color(0xFF1A3A6A),
-    blob3 = Color(0xFF6A2A1A),
-)
+    blob1: Color,
+    blob2: Color,
+    blob3: Color,
+) {
+    val blob1Stops = listOf(blob1, blob1.copy(alpha = 0.0f))
+    val blob2Stops = listOf(blob2, blob2.copy(alpha = 0.0f))
+    val blob3Stops = listOf(blob3, blob3.copy(alpha = 0.0f))
+}
 
 @Composable
-private fun animateBlobOffset(
+private fun animateBlobProgress(
     transition: InfiniteTransition,
     index: Int,
     periodMs: Int,
-): Offset {
+): State<Float> = transition.animateFloat(
+    initialValue = 0f,
+    targetValue = 1f,
+    animationSpec = infiniteRepeatable(
+        animation = tween(durationMillis = periodMs, easing = LinearEasing),
+        repeatMode = RepeatMode.Reverse,
+    ),
+    label = "blob_${index}_progress",
+)
+
+private fun computeBlobOffset(progress: Float, index: Int): Offset {
     val phaseOffset = index * 2.094f // 120 度（弧度）
-
-    val progress by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = periodMs, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "blob_${index}_progress",
-    )
-
     val eased = FastOutSlowInEasing.transform(progress)
-
     val angle = eased * 2f * Math.PI.toFloat() + phaseOffset
     val radius = 0.25f + 0.15f * sin(eased * Math.PI.toFloat())
-
     return Offset(
         x = 0.5f + radius * cos(angle),
         y = 0.5f + radius * sin(angle * 0.7f),

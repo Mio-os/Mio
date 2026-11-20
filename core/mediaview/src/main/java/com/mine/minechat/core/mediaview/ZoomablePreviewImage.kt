@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -34,6 +35,7 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.compose.SubcomposeAsyncImage
 import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.designsystem.theme.extendColors
 
 // 全屏预览手势参数（私有，仅本文件使用）
 private const val MinZoomScale = 1f       // 缩放下限 = 铺满即原大
@@ -114,7 +116,7 @@ private fun PreviewImageError() {
             imageVector = AppIcons.Composer_Image,
             contentDescription = null,
             modifier = Modifier.size(PreviewErrorIconSize),
-            tint = Color.White.copy(alpha = 0.7f),
+            tint = MaterialTheme.extendColors.onScrim.copy(alpha = 0.7f),
         )
     }
 }
@@ -127,7 +129,7 @@ private fun LoadingPreviewImage(placeholder: Painter?, contentScale: ContentScal
         PreviewPlaceholder {
             CircularProgressIndicator(
                 modifier = Modifier.size(PreviewProgressSize),
-                color = Color.White,
+                color = MaterialTheme.extendColors.onScrim,
                 strokeWidth = 2.dp,
             )
         }

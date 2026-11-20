@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.extendColors
 import com.mine.minechat.core.domain.repository.MediaImageInfo
 import com.mine.minechat.core.domain.repository.MediaImageTime
 import com.mine.minechat.core.domain.repository.MediaLink
@@ -68,8 +69,10 @@ internal fun MediaPreviewPanel(
                 scale = ContentScale.Crop,
             )
         }
-        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = if (blur) 0.72f else 0.84f)))
-        CompositionLocalProvider(LocalContentColor provides Color.White) {
+        val scrim = MaterialTheme.colorScheme.scrim
+        val onScrim = MaterialTheme.extendColors.onScrim
+        Box(Modifier.matchParentSize().background(scrim.copy(alpha = if (blur) 0.72f else 0.84f)))
+        CompositionLocalProvider(LocalContentColor provides onScrim) {
             Column(Modifier.padding(Dimens.spacingM)) {
                 Text(
                     title ?: stringResource(R.string.media_image),
@@ -104,7 +107,7 @@ private fun PreviewDetails(info: MediaImageInfo?, link: MediaLink?, recoveryActi
         if (it.length > HashPrefixLength) "${it.take(HashPrefixLength)}…" else it
     }
     Column {
-        HorizontalDivider(Modifier.padding(bottom = Dimens.spacingS), color = Color.White.copy(alpha = 0.18f))
+        HorizontalDivider(Modifier.padding(bottom = Dimens.spacingS), color = MaterialTheme.extendColors.onScrim.copy(alpha = 0.18f))
         Column(
             Modifier.heightIn(max = PreviewDetailsHeight).verticalScroll(rememberScrollState()),
         ) {
@@ -140,7 +143,7 @@ private fun PreviewDetailRow(label: Int, value: String) {
         Text(
             stringResource(label),
             Modifier.weight(0.36f),
-            color = Color.White.copy(alpha = 0.76f),
+            color = MaterialTheme.extendColors.onScrim.copy(alpha = 0.76f),
             style = style,
         )
         Text(value, Modifier.weight(0.64f), textAlign = TextAlign.End, style = style)
