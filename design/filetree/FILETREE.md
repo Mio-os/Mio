@@ -3061,6 +3061,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── M2方案.md          · 助手域与共享范围设计
 │   │   │   ├── M3方案.md          · 三级归属与两路沉淀设计
 │   │   │   ├── M4方案.md          · 语义召回、派生索引与沉淀归并研究方案
+│   │   │   ├── 会话驱动的三层记忆整理方案.md · 会话增量整理、三层写入与跨层去重流程
 │   │   │   └── 待办清单.md        · 记忆功能分家台账
 │   │   ├── 工具diff预览/          · 工具调用 diff 用户侧预览（方案.md：workenv 四件〔edit/write/delete/move〕红绿对照——入参 JSON 直接推 diff 零协议改动，详情面板「变更预览」分区置顶 + 时间线行尾 +N −M 徽章，ExtendColors 红绿档零新增色板，截断 50 行/侧 + 500 字/行，坏参回退现状；模型侧回显文本不动〔D3 纯 UI〕；单批完工无分家台账 = 全局 #45）
 │   │   ├── 任务代理/              · 任务代理底座（方案.md v1 + D15 修订：core:domain/task/agent 唯一运行时 TaskAgentRunner；**D12 已退役 2026-11-09（派发统一）——会话型生成含记忆沉淀一律走 SessionTurnService，TaskAgentRunner 仅存内部单发文本变换〔全局沉淀 map 提取等无会话无工具调用〕**；**子代理已改为隐藏普通会话**〔D15：parentSessionId / 主 PromptBuilder 管线 / 终局只回直接父级 / 当前关闭嵌套〕；零持久化零新表、usage 必选件、主链路 ChatGenerationRunner 永不收编；D13 过程可见态；待办清单.md = 分家台账 T1–T8 = 全局 #49）
