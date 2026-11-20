@@ -1,13 +1,13 @@
 package com.mine.minechat.feature.chat
 
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.ViewModel
 import com.mine.minechat.core.designsystem.component.OptionPickerItem
 import com.mine.minechat.core.domain.repository.*
 import com.mine.minechat.core.domain.session.*
 import com.mine.minechat.core.domain.tool.*
 import com.mine.minechat.core.model.*
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
@@ -15,9 +15,9 @@ import kotlinx.coroutines.sync.withLock
 
 internal data class InterventionChoices(
     val presets: List<OptionPickerItem> = emptyList(),
-    val models: List<OptionPickerItem> = emptyList(),
+    val models: List<ModelInfo> = emptyList(),
     val tools: List<OptionPickerItem> = emptyList(),
-    val inheritedTools: Set<String> = emptySet(),
+    val namesByGroup: Map<String, Set<String>> = emptyMap(),
 )
 
 class RunInterventionViewModel(
@@ -27,17 +27,35 @@ class RunInterventionViewModel(
 ) : ViewModel() {
     val config = access.observe(owner)
     val local = owner.sessionId?.let(sessions::observesLocalInterventions) ?: flowOf(false)
-    private val writes = Mutex()
+    private companion object { val writes = Mutex() }
+    private val failure = MutableStateFlow<String?>(null)
+    val error = failure.asStateFlow()
+
+    // Finish an accepted write even when its navigation entry is popped immediately.
+    fun write(block: suspend () -> Unit) {
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            withContext(NonCancellable) {
+                try {
+                    writes.withLock { block() }
+                    failure.value = null
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    failure.value = e.message ?: "保存失败"
+                }
+            }
+        }
+    }
     private val options = servers.servers.map { list -> catalog.poolTools(list.filter { it.enabled }.map { it.id })
         .filter { modelVisibleTool(it.definition, TurnIdentity(owner.sessionId.orEmpty())) } }
-    internal val choices = combine(config.filterNotNull(), presets.presets, models.models, options) { current, allPresets, allModels, tools ->
+    internal val choices = combine(presets.presets, models.models, options) { allPresets, allModels, tools ->
         InterventionChoices(allPresets.map { OptionPickerItem(it.id, it.name) },
-            allModels.chatSelectable().map { OptionPickerItem(it.id, "${it.displayName} · ${it.providerName}") },
+            allModels.chatSelectable(),
             tools.map { OptionPickerItem(it.definition.name, toolLabel(it.definition)) }.sortedBy { it.label },
-            residentTools(tools, current.localTools).mapTo(mutableSetOf()) { it.definition.name })
+            tools.groupBy { it.definition.group }.mapValues { (_, members) -> members.map { it.definition.name }.toSet() })
     }
 
-    suspend fun change(phase: RunPhase, edit: (RunIntervention) -> RunIntervention) = writes.withLock {
+    suspend fun change(phase: RunPhase, edit: (RunIntervention) -> RunIntervention) {
         fun update(current: SessionConfig): SessionConfig {
             val stages = current.runInterventions
             val changed = edit(stages.find { it.phase == phase } ?: RunIntervention(phase))
@@ -47,6 +65,16 @@ class RunInterventionViewModel(
             return current.copy(runInterventions = next)
         }
         access.update(owner, ::update)
+    }
+
+    fun updateStep(phase: RunPhase, id: String, edit: (InterventionStep, SessionConfig) -> InterventionStep) = write {
+        access.update(owner) { current ->
+            current.copy(runInterventions = current.runInterventions.map { stage ->
+                if (stage.phase != phase) stage else stage.copy(steps = stage.steps.map { step ->
+                    if (step.id == id) edit(step, current) else step
+                })
+            }.also { it.validateInterventions() })
+        }
     }
 
     internal suspend fun lastExecution(stepId: String): StepExecutionSummary? = withContext(Dispatchers.IO) {
@@ -61,7 +89,7 @@ class RunInterventionViewModel(
             last.payload["presetId"]?.jsonPrimitive?.content.orEmpty(), last.payload["historyMessages"]?.jsonPrimitive?.intOrNull ?: 0)
     }
 
-    suspend fun restore() = writes.withLock { sessions.setLocalInterventions(requireNotNull(owner.sessionId), null) }
+    fun restore() = write { sessions.setLocalInterventions(requireNotNull(owner.sessionId), null) }
 
     private fun toolLabel(def: ToolDefinition): String = when (def.name) {
         "search_knowledge" -> "检索知识库"

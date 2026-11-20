@@ -1,101 +1,147 @@
 package com.mine.minechat.feature.chat
 
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.*
+import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.*
+import com.mine.minechat.feature.chat.navigation.InterventionStepRoute
+import org.koin.androidx.compose.koinViewModel
+import org.koin.core.parameter.parametersOf
 
 @Composable
-internal fun InterventionStepEditor(edit: StepEdit, choices: InterventionChoices, count: Int, feedback: String, saving: Boolean, trace: StepExecutionSummary?,
-    change: (StepEdit) -> Unit, close: () -> Unit, save: () -> Unit, remove: () -> Unit) {
-    val step = edit.step
-    fun update(next: InterventionStep) = change(edit.copy(step = next))
+fun InterventionStepScreen(route: InterventionStepRoute, fallback: SessionConfig?, onBack: () -> Unit, onOpenTools: (SessionConfig) -> Unit,
+    toolsBody: @Composable (List<String>, (String, Boolean) -> Unit) -> Unit) {
+    val vm: RunInterventionViewModel = koinViewModel(key = route.owner.toString()) { parametersOf(route.owner) }
+    val config by vm.config.collectAsStateWithLifecycle(fallback)
+    val choices by vm.choices.collectAsStateWithLifecycle(InterventionChoices())
+    val error by vm.error.collectAsStateWithLifecycle()
+    val steps = config?.runInterventions?.find { it.phase == route.phase }?.steps
+    val step = steps?.find { it.id == route.stepId }
+    val removed = config != null && step == null
+    LaunchedEffect(removed) { if (removed) onBack() }
+    val index = steps?.indexOfFirst { it.id == route.stepId } ?: -1
+    val title = if (route.tools) "工具" else if (index >= 0) "步骤 ${index + 1}" else "步骤"
+    SettingsPage(title, onBack) {
+        val host = config ?: return@SettingsPage
+        if (step == null) return@SettingsPage
+        if (route.tools) {
+            toolsBody(step.enabledGroups(host.localTools, choices)) { group, checked ->
+                vm.updateStep(route.phase, step.id) { saved, current ->
+                    saved.toggleGroup(group, checked, current.localTools, choices)
+                }
+            }
+        } else {
+            InterventionStepFields(route.phase, step, host, choices, { onOpenTools(host) }) { edit ->
+                vm.updateStep(route.phase, step.id) { saved, _ -> edit(saved) }
+            }
+            val trace by produceState<StepExecutionSummary?>(null, vm, step.id) { value = vm.lastExecution(step.id) }
+            trace?.let { StepExecutionDetails(it, choices) }
+        }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    }
+}
+
+internal fun InterventionStep.enabledGroups(inherited: List<String>, choices: InterventionChoices): List<String> {
+    val legacy = toolNames ?: return toolGroups ?: inherited
+    return choices.namesByGroup.filterValues { names -> names.any { it in legacy } }.keys.toList()
+}
+
+internal fun InterventionStep.toggleGroup(group: String, checked: Boolean, inherited: List<String>,
+    choices: InterventionChoices): InterventionStep {
+    toolNames?.let { legacy ->
+        val names = choices.namesByGroup[group].orEmpty()
+        return copy(toolNames = if (checked) legacy + names else legacy - names)
+    }
+    val current = toolGroups ?: inherited
+    return copy(toolGroups = if (checked) (current + group).distinct() else current - group)
+}
+
+@Composable
+private fun InterventionStepFields(phase: RunPhase, step: InterventionStep, host: SessionConfig?,
+    choices: InterventionChoices, tools: () -> Unit, change: ((InterventionStep) -> InterventionStep) -> Unit) {
     var picker by rememberSaveable { mutableStateOf("") }
-    var confirm by rememberSaveable { mutableStateOf(false) }
-    var turns by rememberSaveable(step.id) { mutableStateOf(step.recentTurns.toString()) }
-    val valid = step.context != StepContext.RECENT || (turns.toIntOrNull() ?: 0) > 0
-    val hasOldInstruction = rememberSaveable(step.id) { edit.existing && step.instruction.isNotBlank() }
-    SettingsPage(if (edit.existing) "编辑步骤" else "添加步骤", { if (!saving) close() }, topBarActions = {
-        TextButton(onClick = save, enabled = valid && !saving) { Text("保存") }
-    }) {
-        if (edit.replaceLegacy) Text("保存后替换旧版动作")
-        if (hasOldInstruction) EditorTextField("旧版指令", step.instruction, { update(step.copy(instruction = it)) }, minLines = 2)
-        CardGroup(title = { Text("执行配置") }) {
-            item(onClick = { picker = "preset" }, headlineContent = { Text("预设") },
-                supportingContent = { Text(choices.presets.label(step.presetId, "沿用会话预设")) })
-            item(onClick = { picker = "model" }, headlineContent = { Text("聊天模型") },
-                supportingContent = { Text(choices.models.label(step.modelId, "沿用会话模型")) })
-            item(onClick = { picker = "context" }, headlineContent = { Text("读取上下文") }, supportingContent = { Text(step.contextLabel()) })
-            if (step.context == StepContext.RECENT) item(headlineContent = {
-                EditorTextField("已完成的历史轮数", turns, { value ->
-                    turns = value
-                    value.toIntOrNull()?.takeIf { it > 0 }?.let { update(step.copy(recentTurns = it)) }
-                }, keyboardType = KeyboardType.Number, maxLines = 1)
-            })
-            item(onClick = { picker = "tools" }, headlineContent = { Text("可用工具") },
-                supportingContent = { Text(toolSummary(step.toolNames, choices, "沿用会话工具")) })
-            item(onClick = { picker = "required" }, headlineContent = { Text("必须成功调用") },
-                supportingContent = { Text(toolSummary(step.requiredTools, choices, "")) })
-        }
-        CardGroup(title = { Text(edit.phase.title) }) {
-            item(onClick = { picker = "position" }, headlineContent = { Text("执行顺序") }, supportingContent = { Text("第 ${edit.index + 1} 步") })
-            item(headlineContent = { Text("启用步骤") }, trailingContent = { Switch(step.enabled, { update(step.copy(enabled = it)) }) })
-            if (edit.phase == RunPhase.BEFORE_COMMIT) item(headlineContent = { Text("用步骤结果更新回复") },
-                trailingContent = { Switch(step.updateReply, { update(step.copy(updateReply = it)) }) })
-        }
-        if (trace != null) StepExecutionDetails(trace, choices)
-        if (feedback.isNotEmpty()) Text(feedback, color = MaterialTheme.colorScheme.error)
-        if (edit.existing) TextButton(onClick = { confirm = true }, enabled = !saving) { Text("删除步骤") }
+    val preset = step.presetId.ifEmpty { host?.presetId.orEmpty() }
+    val model = step.modelId.ifEmpty { host?.chatModelId.orEmpty() }
+    val modelName = choices.models.find { it.id == model }?.displayName
+    ConfigField("预设", "组织本步的提示词和上下文", { picker = "preset" },
+        if (step.presetId.isEmpty()) null else ({ change { it.copy(presetId = "") } })) {
+        WideCapsule(choices.presets.find { it.id == preset }?.label, if (preset.isEmpty()) "沿用" else "未找到")
     }
-    if (picker.isNotEmpty()) StepPicker(picker, edit, choices, count, change) { picker = "" }
-    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("删除这个步骤？") },
-        confirmButton = { TextButton(onClick = { confirm = false; remove() }) { Text("删除") } },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text("取消") } })
-}
-
-private fun toolSummary(names: Set<String>?, choices: InterventionChoices, inherited: String): String = when {
-    names == null -> inherited
-    names.isEmpty() -> "无"
-    else -> names.joinToString("、") { name -> choices.tools.find { it.id == name }?.label ?: name }
+    AppPopover(expanded = picker == "model", onDismiss = { picker = "" }) {
+        ConfigField("聊天模型", "执行本步的模型", { picker = "model" },
+            if (step.modelId.isEmpty()) null else ({ change { it.copy(modelId = "") } })) {
+            ModelCapsule(modelName, if (model.isEmpty()) "沿用" else "未找到")
+        }
+        ModelSelectMenu(choices.models, model, { id -> change { it.copy(modelId = id) }; picker = "" },
+            { picker = "" }, expanded = picker == "model",
+            onDeselect = if (step.modelId.isEmpty()) null else ({ change { it.copy(modelId = "") }; picker = "" }))
+    }
+    ConfigField("读取上下文", "当前分支的消息，本轮输入计为一条", { picker = "context" }) {
+        WideCapsule(step.contextLabel(), "全部")
+    }
+    ConfigField("工具", "本步可调用的工具", tools,
+        if (step.toolGroups == null && step.toolNames == null) null else ({ change { it.copy(toolNames = null, toolGroups = null) } })) {
+        val groups = step.toolGroups
+        val names = step.toolNames
+        val summary = when {
+            names != null -> "${names.size} 个工具"
+            groups != null -> "${groups.size} 个工具组"
+            else -> null
+        }
+        WideCapsule(summary, "沿用")
+    }
+    if (phase == RunPhase.BEFORE_COMMIT) Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("用步骤结果更新回复", Modifier.weight(1f))
+        Switch(step.updateReply, { checked -> change { it.copy(updateReply = checked) } })
+    }
+    if (step.instruction.isNotBlank()) {
+        Text(step.instruction)
+        TextButton(onClick = { change { it.copy(instruction = "") } }) { Text("清除旧版指令") }
+    }
+    when (picker) {
+        "preset" -> SingleOptionPickerDialog("预设", choices.presets, preset,
+            { id -> change { it.copy(presetId = id) } }, { picker = "" }, emptyMessage = stringResource(R.string.chat_intervention_empty))
+        "context" -> ContextWheel(step, { count ->
+            change { it.copy(context = if (count == 0) StepContext.BRANCH else StepContext.MESSAGES, messageCount = count.coerceAtLeast(1)) }
+        }) { picker = "" }
+    }
 }
 
 @Composable
-private fun StepPicker(kind: String, edit: StepEdit, choices: InterventionChoices, count: Int,
-    change: (StepEdit) -> Unit, close: () -> Unit) {
-    val step = edit.step
-    fun update(next: InterventionStep) = change(edit.copy(step = next))
-    val inherited = OptionPickerItem("", "沿用会话配置")
-    when (kind) {
-        "preset", "model" -> {
-            val preset = kind == "preset"
-            SingleOptionPickerDialog(if (preset) "选择预设" else "选择聊天模型",
-                listOf(inherited) + if (preset) choices.presets else choices.models, if (preset) step.presetId else step.modelId,
-                { update(if (preset) step.copy(presetId = it) else step.copy(modelId = it)) }, close)
-        }
-        "context" -> SingleOptionPickerDialog("读取上下文", StepContext.entries.filter {
-            it != StepContext.REPLY || edit.phase == RunPhase.BEFORE_COMMIT
-        }.map { OptionPickerItem(it.name, step.copy(context = it).contextLabel()) }, step.context.name,
-            { update(step.copy(context = StepContext.valueOf(it))) }, close)
-        "position" -> SingleOptionPickerDialog("执行顺序", List(if (edit.existing) count else count + 1) {
-            OptionPickerItem(it.toString(), "第 ${it + 1} 步")
-        }, edit.index.toString(), { change(edit.copy(index = it.toInt())) }, close)
-        else -> {
-            val available = step.toolNames ?: choices.inheritedTools
-            val selecting = kind == "tools"
-            val options = if (selecting) listOf(inherited) + choices.tools else choices.tools.filter { it.id in available || it.id in step.requiredTools }
-            val checked = if (selecting) step.toolNames ?: setOf("") else step.requiredTools
-            SingleOptionPickerDialog(if (selecting) "可用工具" else "必须成功调用", options, null, { id ->
-                fun toggle(names: Set<String>) = if (id in names) names - id else names + id
-                if (selecting) {
-                    val selected = if (id.isEmpty()) null else toggle(step.toolNames.orEmpty())
-                    update(step.copy(toolNames = selected, requiredTools = step.requiredTools.intersect(selected ?: choices.inheritedTools)))
-                } else update(step.copy(requiredTools = toggle(step.requiredTools)))
-            }, close, selectedIds = checked, emptyMessage = stringResource(R.string.chat_intervention_empty))
-        }
+private fun ConfigField(title: String, description: String, click: () -> Unit, reset: (() -> Unit)? = null,
+    capsule: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().combinedClickable(onClick = click, onLongClick = reset, onLongClickLabel = "沿用")
+        .padding(vertical = Dimens.spacingS), verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        ConfigurationValue(description, capsule)
     }
+}
+
+@Composable
+private fun ContextWheel(step: InterventionStep, select: (Int) -> Unit, close: () -> Unit) {
+    val count = when (step.context) {
+        StepContext.CURRENT -> 1
+        StepContext.BRANCH -> 0
+        StepContext.MESSAGES -> step.messageCount
+        else -> -1
+    }
+    val values = remember(count) { ((0..200).toList() + count).distinct().sorted() }
+    val entries = remember(values, step.context, step.recentTurns) {
+        values.map { when (it) { -1 -> step.contextLabel(); 0 -> "全部"; else -> "$it 条" } }
+    }
+    WheelSheet("读取上下文", entries, values.indexOf(count), { index ->
+        if (values[index] >= 0) select(values[index])
+        close()
+    }, close)
 }
 
 @Composable
@@ -104,17 +150,22 @@ private fun StepExecutionDetails(trace: StepExecutionSummary, choices: Intervent
         "completed" -> "已完成"
         "failed" -> "失败"
         "cancelled" -> "已取消"
-        else -> "已开始，尚无完成记录"
+        else -> "已开始"
     }
-    CardGroup(title = { Text("最近一次执行") }) {
-        item(headlineContent = { Text(status) }, supportingContent = {
-            Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(trace.time)))
-        })
-        item(headlineContent = { Text(choices.models.label(trace.modelId, "会话模型")) },
-            supportingContent = { Text(choices.presets.label(trace.presetId, "默认预设") + " · 历史 ${trace.historyMessages} 条") })
-        if (trace.tools.isNotEmpty()) item(headlineContent = { Text("已调用工具") }, supportingContent = {
-            Text(toolSummary(trace.tools.toSet(), choices, ""))
-        })
-        if (trace.status == "failed") item(headlineContent = { Text(trace.detail) })
+    Text("最近一次执行", style = MaterialTheme.typography.titleMedium)
+    val time = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(trace.time))
+    Text("$status · $time")
+    val model = choices.models.find { it.id == trace.modelId }?.displayName ?: "会话模型"
+    Text("$model · ${choices.presets.label(trace.presetId, "默认预设")} · 历史 ${trace.historyMessages} 条")
+    if (trace.tools.isNotEmpty()) Text(trace.tools.joinToString("、") { name -> choices.tools.find { it.id == name }?.label ?: name })
+    if (trace.status == "failed") Text(trace.detail)
+}
+
+@Preview
+@Composable
+private fun StepEditorPreview() {
+    SettingsPage("步骤 1", {}) {
+        InterventionStepFields(RunPhase.BEFORE_MAIN, InterventionStep("one", context = StepContext.BRANCH),
+            null, InterventionChoices(), {}, {})
     }
 }

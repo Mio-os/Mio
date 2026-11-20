@@ -82,7 +82,8 @@ class ChatGenerationRunner(
         val scope = identity.copy(workspaceConfig = config,
             workspace = identity.workspace ?: promptAssembler.openWorkspace(identity.sessionId, config, temporary = false))
         val branch = if (plan.stages.any { stage -> stage.steps.any { it.enabled && it.context in setOf(
-                com.mine.minechat.core.model.StepContext.RECENT, com.mine.minechat.core.model.StepContext.BRANCH) } }) history() else emptyList()
+                com.mine.minechat.core.model.StepContext.RECENT, com.mine.minechat.core.model.StepContext.BRANCH,
+                com.mine.minechat.core.model.StepContext.MESSAGES) } }) history() else emptyList()
         val beforeUser = branch.indexOfFirst { it.id == identity.userMessageId }.let { if (it < 0) branch else branch.take(it) }
         return MainRunIntervention(plan.stages, input, beforeUser, { phase, step, past, parts ->
             stepRunner.run(requireNotNull(plan.runId ?: identity.replyId), phase, step, scope, assistant, config, past, parts)

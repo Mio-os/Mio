@@ -58,6 +58,8 @@ class MainRunIntervention(
         for (step in stage.steps.filter { it.enabled }) {
             val branch = when (step.context) {
                 StepContext.BRANCH -> history
+                // The step runner appends this turn as one user message after the selected history.
+                StepContext.MESSAGES -> history.takeLast(step.messageCount - 1)
                 StepContext.RECENT -> {
                     val complete = com.mine.minechat.core.domain.consolidation.completedMemoryConversation(history)
                     val first = complete.filter { it.role == ChatRole.User }.takeLast(step.recentTurns).firstOrNull()

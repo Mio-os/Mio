@@ -44,6 +44,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── NavForegroundDecorator.kt · 栈顶门控 entry decorator（手势被吞根治层，2026-10-16）：逐 entry（含转场期间的旧页）provide LocalNavForeground（本页 key == 回退栈顶）；判定读 entries 发生在组合内 → 栈一变同帧重组、门控即时切换；实现模式对齐 nav3 官方 BackStackAwareLifecycleNavEntryDecorator（那件降 lifecycle，本件只发信号不动 lifecycle，影响面收窄到返回手势）
 │           │   ├── NavTransitions.kt  · 页面切换转场（Fade/Push/Pop + HomePush(240)/HomePop(200)，Navigation 3 全局共用）：HomePush/HomePop = chat↔home 专项零视觉时长载体——scaleIn/scaleOut 目标恒 1f（零像素变化，只为撑满转场时钟：nav3 不设 KeepUntilTransitionsFinished，载体为 0 会把出场页立刻拆掉、缩放中断；载体时长＝两页 tween 时长 ⇒ 进度与 fraction 同轴）
 │           │   ├── AutomationFlowScreen.kt · 设置聚合页，底部页签切换自动化与流程图列表。
+│           │   ├── InterventionStepEntry.kt · 来源会话的配置、步骤详情与工具开关页的导航装配。
 │           │   ├── AutomationNavEntries.kt · 设置聚合页、会话自动化列表及任务详情、新建、绑定与工具设置的路由装配。
 │           │   ├── AutomationScopeNavEntries.kt · 助手与会话选择导航、返回和取消，将结果交回来源表单。
 │           │   ├── SettingsNavEntries.kt · 设置家族导航装配与首页设置入口。知识库含列表、库详情和文档原文三条路由。
@@ -147,7 +148,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── AutomationDeliverWiring.kt · 自动化 Deliver 轨投递接线：收 AutomationDeliverBus.requests → `programmatic.submit(source=SCHEDULE)`；prompt 已由编排器框定 `[自动化]` 前缀
 │   │       │   ├── ChatScreen.kt · 聊天页入口，收集交互状态和字体设置，挂载消息、输入、工具回交及会话配置。
 │   │       │   ├── ChatScreenMounts.kt · 聊天宿主订阅已选字体组，并向正文、富内容、流程、朗读、问答和编辑器提供各自的上下文。
-│   │       │   ├── RunInterventionScreen.kt · 主会话与助手的两阶段步骤列表及编辑入口。
+│   │       │   ├── RunInterventionScreen.kt · 两阶段步骤列表、添加定位、长按换序及三点删除。
 │   │       │   ├── RunInterventionViewModel.kt · 绑定真实资源、配置写入和当前会话最近步骤记录。
 │   │       │   ├── InterventionStepEditor.kt · 选择步骤预设、模型、工具、上下文及回复处理方式。
 │   │       │   ├── SessionConfigScreen.kt · 按路由归属装配工具、绑定、执行模式、运行干预和压缩页。
@@ -397,7 +398,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── VoiceTranscriber.kt · 识别依赖面（fun interface）：只 `transcribe(profile, audio, fileName, language)`。收窄的唯一目的 = 状态机可纯 JVM 测（SpeechService 是 final class 且兼管 TTS/ASR）；生产实现 = `SpeechService.transcribe` 的 object 表达式（⚠ suspend SAM 不能用 lambda 简写）
 │   │       │   │   └── VoiceInputWiring.kt · UI 接线（`rememberVoiceInputWiring`）：RECORD_AUDIO 运行时申请 + 错误文案转全局 Snackbar；**授权成功不自动开录**，只提示「请再长按一次」（弹框期间手指大概率已抬，自动开录会录到「放下手机」片段且**松手事件已错过 ⇒ 录音永不停止**）；返 `VoiceInputWiring(state, amplitude, onLongPressStart, onLongPressEnd)` 喂 ComposerBindings（state/amplitude = 胶囊波形的驱动流）
 │   │       │   ├── navigation/ChatRoute.kt · 聊天、子代理会话和待发附件图片预览的 Navigation 3 路由。
-│   │       │   ├── navigation/SessionConfigRoute.kt · 会话配置页种类与来源会话归属的可序列化路由。
+│   │       │   ├── navigation/SessionConfigRoute.kt · 会话配置、步骤详情与工具页的来源身份和序列化路由。
 │   │       │   ├── ChatSessionNavigator.kt · 通知点击深链的消费端（public，Koin 单例）：open(sessionId) = 会话不存在则静默忽略（返回 false），否则 selectSessionInAssistant(assistantId, sessionId) 原子写（归属与选中同次落盘）；SCHEME/HOST 常量 + sessionUri(sid) 工厂与通知端 contentIntent、app 壳 intent-filter 三处共用同一字面量；属业务规则 ⇒ 放 feature 不放 app
 │   │       │   └── di/ChatModule.kt · Koin 聊天 ViewModel、展示适配器、通知与渲染缓存。
 │   │       ├── assets/richcontent/ · 富内容 ③ 壳资产（WebViewAssetLoader 加载，D9）：壳域 appassets 自写页与离线包 + **`vendor/` 本地资产**（治「拦网后卡片依赖链断裂、内容全空」；溯源登记 feature/chat/NOTICE.md，Google Fonts 刻意不本地化）
@@ -757,7 +758,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── SessionToolBindings.kt · 调用与 Agent 资源绑定，展示工作区共享挂载、工作目录和项目来源。
 │           │   ├── AssistantToolBindings.kt · 助手的默认资源绑定正文。
 │           │   ├── ToolResourceBindingRows.kt · 会话与助手共用生图模型、知识库、工作区绑定行。
-│           │   ├── TaskToolsBody.kt · 自动化任务工具开关正文，写入当前任务工具组。
+│           │   ├── TaskToolsBody.kt · 自动化任务和运行干预步骤共用的工具组开关正文。
 │           │   ├── VideoProfileBinding.kt · 助手与会话的视频配置选择器。
 │           │   ├── AdvancedProfileBinding.kt · 助手和会话的独立高级图片配置选择器。
 │           │   ├── LocalToolSection.kt · 本地工具目录与配置共用分区，Auto use 按 Mobile use、Browser use 排列。
@@ -1339,7 +1340,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── RegexGroup.kt       · 全局正则组（RegexGroup id/name/scriptCount；组概念仅 GLOBAL 作用域，成员走 regex_scripts.group_id，删组级联删脚本）
 │   │       ├── ChatSession.kt      · 会话（id/标题 + assistantId/modelId/时间戳 + pinned 置顶 + parentSessionId 父会话标记〔子代理真会话〕+ originMessageId 出生锚〔行随消息存亡，null=无锚永生〕+ config 会话配置快照〔#47 v38：创建瞬间读助手当时值整包定型冻结、助手后改不回溯；null=新聊天未落库态〕+ **sessionType（MAIN/SUBAGENT/MEMORY/AUTO，v39 显式列）/ depth（主 0、直接子 1）**；id 一律完整 UUID v4、无 sub- 前缀）
 │   │       ├── AutomationRecipe.kt · 任务说明、执行方式、输入窗口及触发目标的配置与校验。
-│   │       ├── RunIntervention.kt · 主运行的阶段、步骤、上下文与必用工具约束，以及旧配置解码。
+│   │       ├── RunIntervention.kt · 主运行的阶段、步骤、消息窗口与工具组配置。
 │   │       ├── Automation.kt · 自动化的动作、触发器、作用范围、执行方式和运行记录模型。
 │   │       ├── SessionPermission.kt · 档位、存储状态和工具访问类别
 │   │       ├── AgentConfigLayer.kt · 稀疏覆盖、字段来源及会话基线的可序列化结构。
@@ -1941,7 +1942,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   └── WorkspaceBindingService.kt · 工作目录校验和工作区绑定切换。
 │   │   └── src/test/java/com/mine/minechat/core/runtime/
 │   │       ├── AgentRuntimeFactoryTest.kt · 生产工厂无头集成测试，覆盖 FLOW 节点与子任务的预设继承及回复落库。
-│   │       ├── InterventionRuntimeTest.kt · 验证两种主运行模式下的预设、模型、必用工具、图片和单次提交。
+│   │       ├── InterventionRuntimeTest.kt · 验证两种主运行模式下的预设、模型、工具组、图片和单次提交。
 │   │       ├── RuntimeAutoCompressionTest.kt · 人工发送跨过压缩阈值时的模型请求、摘要历史、后续对话及压缩失败回退测试。
 │   │       ├── RuntimeReceiptAttributionTest.kt · 通过生产运行时复现 21＋2 次请求与收口后回执开轮，对照主 run ID、回执归属、消息分段及模型收到的正文。
 │   │       ├── RuntimeRequiredReceiptsTest.kt · 生产运行时验证分批回执、可选派遣、异归属插话与停止，核对模型超限重试时首次交付的回执仍逐份保留原文。
@@ -2804,7 +2805,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── ThinkingLevelSlider.kt · 思考档位滑条（模型编辑页「思考字段」使用）：Slider 离散吸附 steps=档数−2（M3 只留拖动/吸附/无障碍）+ 公共 HollowSliderTrack 轨道层（levelCount = 档数 ⇒ 档位圆点等距等大、选中那颗被环心实心点盖住，轨道与连续滑条同一套口径）+ 档位名标签行（每格 weight 等宽保整格点按跳档、格内文字按 hollowTrackCenterX 同一落点像素级平移对齐环心、激活 primary 加粗、空名显「—」；档位 <2 不渲染）；零字符串资源、档名全参数传入；alpha28 插槽只挂 SliderState 重载——rememberSliderState 位置传参 + LaunchedEffect 外部档位回同步
 │           │   │   ├── WheelSheet.kt       · 通用「密码锁式」滚轮底部弹层（LazyColumn + SnapFlingBehavior；字号/字重 / 温度 / Top-p 共用，到达即停）
 │           │   │   ├── SheetDetailSection.kt · 详情页分区（小标题 + 右动作 + surfaceBright 圆角卡；**2026-11-05 SheetDetailPage 退役后仍存**——netcapture 请求/响应头分区与会话配置压缩页消费）
-│           │   │   ├── WideCapsule.kt     · 宽胶囊（单行文本，null 显 noneText 占位次色；surfaceContainerHigh 底 + 圆形胶囊）——**2026-10-26 由 feature/assistant 上提**（两次法则：助手绑定页 + 聊天配置弹窗「注入」页两处消费）
+│           │   │   ├── WideCapsule.kt     · 通用宽胶囊及配置项共用的简介、胶囊布局。
 │           │   │   ├── ValuePill.kt       · 值胶囊（固定高 32dp / 左右 12dp 内衬的圆形小气泡，单行值文字；尺寸 = `Dimens.valuePill*`）——**设置类行尾「当前值」唯一件**（助手模型配置页 + 偏好外观页 + 全局配置页三处同件同尺寸；两处私有副本已并）
 │           │   │   ├── BindingBubble.kt · 独立绑定卡和组内绑定行，支持宽胶囊及可选副标题。
 │           │   │   ├── ConfigurationBinding.kt · 四层绑定页共用分区、资源标题与副标题，以及资源选择行。

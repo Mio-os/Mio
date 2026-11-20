@@ -22,7 +22,8 @@ internal class InterventionStepRunner(
 ) {
     suspend fun run(runId: String, phase: RunPhase, step: InterventionStep, identity: TurnIdentity, assistant: Assistant,
         host: SessionConfig, history: List<ChatMessage>, input: List<ChatMessagePart>): List<ChatMessagePart> {
-        val config = host.copy(presetId = step.presetId.ifBlank { host.presetId }, chatModelId = step.modelId.ifBlank { host.chatModelId })
+        val config = host.copy(localTools = step.toolGroups ?: host.localTools,
+            presetId = step.presetId.ifBlank { host.presetId }, chatModelId = step.modelId.ifBlank { host.chatModelId })
         fun record(status: String, parts: List<ChatMessagePart> = emptyList(), detail: String? = null) {
             recorder.custom(identity.sessionId, "intervention/step", buildJsonObject {
                 put("runId", runId); put("phase", phase.name); put("stepId", step.id); put("task", step.instruction); put("status", status)
@@ -33,7 +34,9 @@ internal class InterventionStepRunner(
             })
         }
         val scopeId = "$runId/intervention/${step.id}"
-        reveals.reveal(scopeId, reveals.revealed(identity.toolScopeId ?: identity.sessionId))
+        if (step.toolGroups == null && step.toolNames == null) {
+            reveals.reveal(scopeId, reveals.revealed(identity.toolScopeId ?: identity.sessionId))
+        }
         record("started")
         try {
             val scoped = identity.copy(toolScopeId = scopeId, workspaceConfig = config, acceptsRequiredReceipts = false)
@@ -60,13 +63,10 @@ internal class InterventionStepRunner(
         history: List<ChatMessage>, input: List<ChatMessagePart>, used: (String) -> Unit): List<ChatMessagePart> {
         val model = requireNotNull(models.getById(config.chatModelId)) { "请选择可用的聊天模型" }
         val provider = requireNotNull(providers.getById(model.providerId)) { "模型渠道不可用" }
-        val completed = mutableSetOf<String>()
         val attachments = mutableListOf<ChatMessagePart>()
         suspend fun toolsForRound(round: Int): List<Tool> {
             val offers = declarations.resolve(identity, config.localTools, model, provider, config = config, selectedNames = step.toolNames)
             val names = offers.mapTo(mutableSetOf()) { it.name }
-            val missing = step.requiredTools - completed - names
-            require(missing.isEmpty()) { "必用工具当前不可用：${missing.joinToString()}" }
             val scope = identity.copy(offeredToolNames = names, toolRound = round,
                 comfyOffers = offers.mapNotNull { def -> def.comfyOffer?.let { def.name to it } }.toMap())
             return offers.map { offer ->
@@ -75,7 +75,6 @@ internal class InterventionStepRunner(
                     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
                         val result = dispatcher.dispatch(offer.name, arguments, scope, call.callId)
                         check(!result.isError) { "${offer.name}：${result.text}" }
-                        completed += offer.name
                         used(offer.name)
                         attachments += result.images.map { ChatMessagePart.Image(it) }
                         attachments += result.deliverables
@@ -88,9 +87,8 @@ internal class InterventionStepRunner(
         val names = tools.mapTo(mutableSetOf()) { it.definition.name }
         val parts = input.forInterventionModel(model)
         val userInput = if (step.instruction.isBlank()) parts else parts + ChatMessagePart.Text("\n本步骤任务：${step.instruction}")
-        val toolRequirement = if (step.requiredTools.isEmpty()) "" else "必须成功调用：${step.requiredTools.joinToString()}"
         val seed = assembler.assemble(assistant, config, model.wireId, history,
-            userInput, identity.sessionId, provider.thinkingPassback, systemPromptOverride = toolRequirement,
+            userInput, identity.sessionId, provider.thinkingPassback,
             toolNames = names, workspace = identity.workspace, requireSelectedPreset = step.presetId.isNotEmpty()).messages
         val outcome = TaskAgentRunner(streams).run(TaskAgentSpec(seed, model, provider, tools,
             maxSteps = if (tools.isEmpty()) 1 else 32, toolIdentity = identity,
@@ -100,7 +98,6 @@ internal class InterventionStepRunner(
             is TaskAgentOutcome.Failed -> error(outcome.reason)
             is TaskAgentOutcome.StepsExhausted -> error("超过步骤内模型请求次数")
         }
-        check(completed.containsAll(step.requiredTools)) { "未成功调用必用工具：${(step.requiredTools - completed).joinToString()}" }
         return buildList {
             if (result.isNotBlank()) add(ChatMessagePart.Text(result))
             addAll(attachments.distinct())

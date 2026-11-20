@@ -1,8 +1,5 @@
 package com.mine.minechat.feature.automation
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -15,8 +12,7 @@ import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.ModelCapsule
 import com.mine.minechat.core.designsystem.component.ModelSelectMenu
 import com.mine.minechat.core.designsystem.component.WideCapsule
-import com.mine.minechat.core.designsystem.theme.Dimens
-import com.mine.minechat.core.designsystem.theme.textColors
+import com.mine.minechat.core.designsystem.component.ConfigurationValue
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.ModelInfo
 
@@ -46,35 +42,23 @@ internal fun ConfigSection(
                 TaskModelPicker(task.modelId, models, showModelPicker, onModelChange) { showModelPicker = false }
             },
             supportingContent = {
-                ConfigValue(R.string.automation_model_desc) { ModelCapsule(modelName = modelName, noneText = none) }
+                ConfigurationValue(stringResource(R.string.automation_model_desc)) { ModelCapsule(modelName = modelName, noneText = none) }
             },
         )
         item(
             onClick = onOpenBindings,
             headlineContent = { Text(stringResource(R.string.automation_bindings)) },
             supportingContent = {
-                ConfigValue(R.string.automation_preset_label) { WideCapsule(text = presetName, noneText = none) }
+                ConfigurationValue(stringResource(R.string.automation_preset_label)) { WideCapsule(text = presetName, noneText = none) }
             },
         )
         item(
             onClick = onOpenTools,
             headlineContent = { Text(stringResource(R.string.automation_tools_label)) },
             supportingContent = {
-                ConfigValue(R.string.automation_tools_desc) { WideCapsule(text = toolsValue, noneText = none) }
+                ConfigurationValue(stringResource(R.string.automation_tools_desc)) { WideCapsule(text = toolsValue, noneText = none) }
             },
         )
-    }
-}
-
-@Composable
-private fun ConfigValue(description: Int, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-        Text(
-            text = stringResource(description),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.textColors.secondary,
-        )
-        content()
     }
 }
 

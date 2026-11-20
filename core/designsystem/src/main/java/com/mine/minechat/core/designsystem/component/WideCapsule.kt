@@ -44,6 +44,15 @@ fun WideCapsule(
     }
 }
 
+/** Shared description and value layout for model, preset and tool configuration. */
+@Composable
+fun ConfigurationValue(description: String, capsule: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+        Text(description, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.textColors.secondary)
+        capsule()
+    }
+}
+
 @Preview(showBackground = true)
 @Composable
 private fun WideCapsulePreview() {

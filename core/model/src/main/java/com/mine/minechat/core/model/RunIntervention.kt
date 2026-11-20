@@ -7,8 +7,10 @@ import kotlinx.serialization.json.*
 enum class RunPhase { BEFORE_MAIN, BEFORE_COMMIT }
 
 @Serializable
-enum class StepContext { CURRENT, RECENT, BRANCH, REPLY }
+enum class StepContext { CURRENT, RECENT, BRANCH, REPLY, MESSAGES }
 
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+@JsonIgnoreUnknownKeys
 @Serializable
 data class InterventionStep(
     val id: String,
@@ -19,8 +21,9 @@ data class InterventionStep(
     val context: StepContext = StepContext.CURRENT,
     val recentTurns: Int = 3,
     val toolNames: Set<String>? = null,
-    val requiredTools: Set<String> = emptySet(),
     val updateReply: Boolean = false,
+    val messageCount: Int = 1,
+    val toolGroups: List<String>? = null,
 )
 
 @Serializable
@@ -51,7 +54,7 @@ fun List<RunIntervention>.validateInterventions() {
         require(stage.phase == RunPhase.BEFORE_COMMIT || (step.context != StepContext.REPLY && !step.updateReply)) {
             "主回复提交前才能读取或更新候选回复"
         }
-        require(step.toolNames?.containsAll(step.requiredTools) != false) { "必用工具必须在本步开放" }
+        require(step.context != StepContext.MESSAGES || step.messageCount > 0) { "消息条数至少为 1" }
     }
     val names = mutableSetOf("run.input")
     for (stage in sortedBy { it.phase.ordinal }) {

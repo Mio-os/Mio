@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import com.mine.minechat.core.designsystem.theme.Dimens
 
-// 自动化任务工具页经 app 注入，开关回写任务，不展示资源绑定及配置管理。
+// 任务和运行干预步骤由宿主提供当前工具组及写入回调。
 @Composable
 fun TaskToolsBody(
     localTools: List<String>,

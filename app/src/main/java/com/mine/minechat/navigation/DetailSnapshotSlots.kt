@@ -61,6 +61,7 @@ class DetailSnapshotSlots internal constructor(internal val automationScope: Aut
     val knowledgeBase = mutableStateOf<KnowledgeBase?>(null)
     val networkLog = mutableStateOf<NetworkLogEntry?>(null)
     val workEnv = mutableStateOf<WorkEnv?>(null)
+    internal val intervention = mutableStateOf<Pair<com.mine.minechat.feature.chat.navigation.InterventionStepRoute, com.mine.minechat.core.model.SessionConfig>?>(null)
     val automationTask = mutableStateOf<AutomationTask?>(null)
     val automationDraftEditor = mutableStateOf<com.mine.minechat.feature.automation.AutomationEditorViewModel?>(null)
 }

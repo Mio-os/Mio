@@ -43,9 +43,9 @@ class InterventionRuntimeTest {
             f.models.rows["drawing"] = f.models.rows.getValue("m").copy(id = "drawing", wireId = "step-model")
             f.models.rows["m"] = f.models.rows.getValue("m").copy(inputModalities = setOf(Modality.TEXT, Modality.IMAGE))
             val lookup = InterventionStep("lookup", presetId = preset.id,
-                toolNames = setOf("search_knowledge"), requiredTools = setOf("search_knowledge"))
+                toolGroups = listOf("knowledge"))
             val draw = InterventionStep("draw", "draw illustration", modelId = "drawing",
-                toolNames = setOf("generate_image"), requiredTools = setOf("generate_image"))
+                toolNames = setOf("generate_image"))
             val polish = InterventionStep("polish", "proofread", context = StepContext.REPLY, updateReply = true)
             f.sessions.rows["s"] = f.sessions.rows.getValue("s").copy(config = SessionConfig(chatModelId = "m",
                 runMode = mode, flowId = "g", runInterventions = listOf(
@@ -74,14 +74,14 @@ class InterventionRuntimeTest {
         }
     }
 
-    @Test fun `missing required invocation fails the step before main generation`() = runTest {
-        val f = Fixture(backgroundScope, answers("I drew it"), tools = listOf(imageTool))
-        val step = InterventionStep("draw", "draw", toolNames = setOf("generate_image"), requiredTools = setOf("generate_image"))
+    @Test fun `a model may finish without calling an enabled tool`() = runTest {
+        val f = Fixture(backgroundScope, answers("step result", "main reply"), tools = listOf(imageTool))
+        val step = InterventionStep("draw", "draw", toolNames = setOf("generate_image"))
         f.sessions.rows["s"] = f.sessions.rows.getValue("s").copy(config = SessionConfig(chatModelId = "m",
             runInterventions = listOf(RunIntervention(RunPhase.BEFORE_MAIN, steps = listOf(step)))))
         val send = f.send.send(SendChat("s", NewChat("a", "m"), parts("draw"), "request", null)) as SendChatResult.Accepted
-        assertEquals(AgentRunView.State.FAILED, f.queries.awaitRun(send.runId)?.state)
-        assertEquals(1, f.stream.calls)
-        assertTrue(f.completedSessions.isEmpty())
+        assertEquals(AgentRunView.State.COMPLETED, f.queries.awaitRun(send.runId)?.state)
+        assertEquals(2, f.stream.calls)
+        assertEquals(listOf("s"), f.completedSessions)
     }
 }

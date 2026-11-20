@@ -50,7 +50,6 @@ import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.model.log.ProbeGate
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.chat.ChatScreen
-import com.mine.minechat.feature.chat.SessionConfigScreen
 import com.mine.minechat.feature.automation.navigation.AutomationRoute
 import com.mine.minechat.feature.chat.SubagentChatScreen
 import com.mine.minechat.feature.chat.ChatSessionNavigator
@@ -199,16 +198,7 @@ internal fun AppNavDisplay(
                     )
                 }
             }
-            // 会话配置整页：工具内容经 slot 注入（工具正文住 feature:tools）
-            entry<SessionConfigRoute> { key ->
-                SessionConfigScreen(
-                    route = key,
-                    toolsContent = rememberSessionToolsSlot(key.owner),
-                    resourceBindings = rememberSessionResourceBindingsSlot(key.owner),
-                    fallbackConfig = configFallback.value?.takeIf { it.first == key }?.second,
-                    onBack = { backStack.removeLastOrNull() },
-                )
-            }
+            sessionConfigEntries(backStack, configFallback, slots)
             // 会话记忆整页：与全局/助手共用同一身体，点文件进会话级编辑页
             entry<SessionMemoryRoute> { key ->
                 SessionMemoryScreen(
