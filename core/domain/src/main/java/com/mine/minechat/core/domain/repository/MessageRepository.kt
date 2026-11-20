@@ -81,6 +81,9 @@ interface MessageRepository {
 
     suspend fun publishAutomationResult(sessionId: String, output: List<ChatMessagePart>): Boolean = false
 
+    suspend fun deliverAutomationReceipt(sessionId: String, replyId: String?, runId: String, output: List<ChatMessagePart>): Boolean =
+        if (replyId == null) publishAutomationResult(sessionId, output) else appendAutomationResult(sessionId, replyId, runId, output)
+
     suspend fun automationUser(sessionId: String, userId: String): ChatMessage? = null
 
     suspend fun automationBranch(sessionId: String, replyId: String): List<ChatMessage> = emptyList()

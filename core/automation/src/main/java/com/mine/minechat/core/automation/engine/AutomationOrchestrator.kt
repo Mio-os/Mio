@@ -53,11 +53,14 @@ class AutomationOrchestrator(
     private val presets: PresetRepository? = null,
     deliveryLedger: AutomationDeliveryLedger,
     turns: Lazy<AutomationTurnPort>,
+    effects: com.mine.minechat.core.domain.automation.AutomationWindowEffects? = null,
 ) : AutomationDispatcher, com.mine.minechat.core.domain.consolidation.MemoryAutomationLauncher {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val delivery = AutomationRunDelivery(sessionRepo, assistantRepo, deliveryLedger, turns, scope)
 
-    suspend fun reconcileDeliveries() = delivery.reconcile()
+    private val configured = ConfiguredAutomationDispatch(sessionRepo, assistantRepo, messageRepo, presets,
+        taskRepo, deliveryLedger, turns, deliverBus, effects)
+    suspend fun reconcileDeliveries() = delivery.reconcile(configured::recover)
 
     // 任务运行器：定时和轮次执行的专用动作实现此接口接入引擎。
     // payload = Rounds 命中的会话 id。
@@ -84,13 +87,19 @@ class AutomationOrchestrator(
     // 事件入口（v2 只剩 turn_finished 一条在用——Rounds 触发器的评估信号）
     fun onEvent(event: String, payload: String?) {
         scope.launch {
-            if (event == AutomationEvent.TURN_FINISHED) evaluateRounds(payload)
+            when (event) {
+                AutomationEvent.TURN_FINISHED -> evaluateRounds(payload)
+                AutomationEvent.TURN_COMMITTED -> {
+                    val ids = kotlinx.serialization.json.Json.decodeFromString<List<String>>(requireNotNull(payload))
+                    evaluateRounds(ids[0], ids[1])
+                }
+            }
         }
     }
 
     // Rounds 评估：turn_finished（带会话）→ 现查启用中含 Rounds 的任务 → 范围过滤 → 阈值判定 → 派发。
     // payload = 攒够轮次的那个会话，本次执行的目标会话（DELIVER 投进它 / CHILD fork 它 / MEMORY 整理它）。
-    private suspend fun evaluateRounds(sessionId: String?) {
+    private suspend fun evaluateRounds(sessionId: String?, replyId: String? = null) {
         if (sessionId.isNullOrBlank()) return
         val session = sessionRepo.getById(sessionId) ?: return
         val tasks = taskRepo.tasks.first()
@@ -99,6 +108,10 @@ class AutomationOrchestrator(
         for (task in tasks) {
             if (!task.appliesTo(sessionId, session.assistantId) || task.runsInsideReply()) continue
             val threshold = task.roundThreshold() ?: continue
+            if (task.recipe != null) {
+                if (session.sessionType == SessionType.MAIN) configured.dispatch(task, sessionId, threshold, null, replyId)
+                continue
+            }
             val reached = if (task.usesMemoryRunner()) {
                 session.sessionType == SessionType.MAIN && roundsCounter.pendingTurns(sessionId) >= threshold
             } else if (session.sessionType == SessionType.MAIN ||
@@ -172,6 +185,10 @@ class AutomationOrchestrator(
     private suspend fun dispatch(
         task: AutomationTask, source: TriggerSource, payload: String?, claim: AutomationDeliveryClaim? = null,
     ) {
+        if (task.recipe != null) {
+            if (source == TriggerSource.TIME && claim is AutomationDeliveryClaim.Scheduled) configured.dispatch(task, null, null, claim)
+            return
+        }
         if (!task.enabled || !task.action.usesSchedule || !task.isSupportedSetup() ||
             task.execution == ExecutionKind.INJECT) return
         val unavailable = when {
@@ -248,8 +265,8 @@ internal fun AutomationTask.usesMemoryRunner(): Boolean =
     action == AutomationAction.MEMORY_CONSOLIDATE && execution == ExecutionKind.CHILD && !returnResult
 
 internal fun AutomationTask.runsInsideReply(): Boolean =
-    execution == ExecutionKind.INJECT || execution == ExecutionKind.CHILD &&
-        (position == AutomationPosition.BEFORE_REPLY || returnResult)
+    recipe == null && (execution == ExecutionKind.INJECT || execution == ExecutionKind.CHILD &&
+        (position == AutomationPosition.BEFORE_REPLY || returnResult))
 
 internal fun AutomationTask.roundThreshold(): Int? =
     triggers.filterIsInstance<AutomationTrigger.Rounds>().minOfOrNull { it.everyNTurns }

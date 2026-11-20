@@ -6,4 +6,6 @@ package com.mine.minechat.core.domain.automation
 // 实现在 core:automation 的 AutomationEventBus；feature 层经本端口注入，不引 core:automation。
 interface AutomationEventPort {
     fun emit(event: String, payload: String? = null)
+
+    fun turnCommitted(sessionId: String, replyId: String) = emit(com.mine.minechat.core.model.AutomationEvent.TURN_FINISHED, sessionId)
 }

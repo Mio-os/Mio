@@ -17,7 +17,7 @@ class RuntimeAutomationTurns(private val runtime: AgentRuntime) : AutomationTurn
         val id = kernel.submit(
             TurnRequest.Send(
                 sessionId = delivery.sessionId,
-                input = listOf(ChatMessagePart.Text(delivery.prompt)),
+                input = listOf(ChatMessagePart.Text(delivery.prompt)) + delivery.materials,
                 source = RunSource.SCHEDULE,
                 automationTaskId = delivery.taskId,
                 useFrozenAutomationConfig = delivery.useFrozenConfig,

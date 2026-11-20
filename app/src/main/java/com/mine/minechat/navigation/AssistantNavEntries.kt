@@ -83,6 +83,10 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(
                 },
                 onRegexClick = { id -> backStack.add(RegexRoute(ownerAssistantId = id)) },
                 onToolsClick = { id -> backStack.add(AssistantLocalToolsRoute(id)) },
+                onInterventionClick = { id -> backStack.add(com.mine.minechat.feature.chat.navigation.SessionConfigRoute(
+                    com.mine.minechat.feature.chat.navigation.SessionConfigTarget.Intervention,
+                    com.mine.minechat.core.domain.session.SessionConfigOwner(null, id),
+                )) },
                 onMemoryClick = { id -> backStack.add(AssistantMemoryRoute(assistantId = id)) },
             )
         }

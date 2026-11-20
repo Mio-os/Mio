@@ -114,6 +114,7 @@ internal fun AssistantEntity.toDomain(
         regexEnabled = c.regexEnabled,
         runMode = c.runMode,
         flowId = c.flowId,
+        runInterventions = c.runInterventions,
         worldBookGroupIds = c.worldBookGroupIds,
         regexGroupIds = c.regexGroupIds,
     )
@@ -187,7 +188,7 @@ internal fun MessageEntity.toDomain(
     stats = if (statsRequestCount == null && statsModelTimeMs == null) null
     else GenerationStats(
         statsRequestCount ?: 0, statsModelTimeMs ?: 0L,
-        statsToolTimeMs ?: 0L, statsTtftSumMs ?: 0L, statsTtftCount ?: 0,
+        statsToolTimeMs ?: 0L, statsTtftSumMs ?: 0L, statsTtftCount ?: 0, interrupted,
     ),
 )
 

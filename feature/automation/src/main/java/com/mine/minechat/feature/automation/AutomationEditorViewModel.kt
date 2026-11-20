@@ -44,7 +44,7 @@ class AutomationEditorViewModel(
     private var draftInitialized = false
     private var sessionAssistantId: String? = null
 
-    internal var draft by mutableStateOf(AutomationTask("", "", anchorType = "", anchorId = ""))
+    internal var draft by mutableStateOf(AutomationTask("", "", anchorType = "", anchorId = "", enabled = false, recipe = com.mine.minechat.core.model.AutomationRecipe()))
     internal var draftName by mutableStateOf("")
     internal var draftExecutionSelected by mutableStateOf(false)
     internal var draftTriggers by mutableStateOf(formStateOf(emptyList()))
@@ -108,7 +108,7 @@ class AutomationEditorViewModel(
         val invalid = task.draftError()
         val error = when {
             invalid == AutomationDraftError.TITLE_REQUIRED -> R.string.automation_field_required
-            !draftExecutionSelected -> R.string.automation_error_no_execution
+            !draftExecutionSelected && task.enabled -> R.string.automation_error_no_execution
             built.invalid -> R.string.automation_field_invalid
             invalid == AutomationDraftError.TRIGGER_REQUIRED -> R.string.automation_error_no_trigger
             invalid == AutomationDraftError.EXECUTION_INCOMPATIBLE -> R.string.automation_execution_incompatible

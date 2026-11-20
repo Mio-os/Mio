@@ -45,6 +45,9 @@ interface AutomationTaskDao {
 // 自动化运行 DAO：run 历史（倒序限量）+ TTL 清扫。
 @Dao
 interface AutomationRunDao {
+    @Query("SELECT * FROM automation_runs WHERE taskId = :taskId AND trigger_key = :key AND logical_target = :target LIMIT 1")
+    suspend fun claimed(taskId: String, key: String, target: String): AutomationRunEntity?
+
 
     @androidx.room.Insert
     suspend fun insert(entity: AutomationRunEntity): Long
@@ -70,6 +73,9 @@ interface AutomationRunDao {
 
 @Dao
 interface AutomationRoundCursorDao {
+    @Query("SELECT * FROM automation_round_cursors WHERE task_id = :taskId AND session_id = :sessionId")
+    suspend fun cursor(taskId: String, sessionId: String): AutomationRoundCursorEntity?
+
     @Query("SELECT last_claimed_turn_at FROM automation_round_cursors WHERE task_id = :taskId AND session_id = :sessionId")
     suspend fun lastClaimed(taskId: String, sessionId: String): Long?
 

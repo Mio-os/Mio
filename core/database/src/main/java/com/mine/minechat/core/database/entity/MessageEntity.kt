@@ -57,5 +57,6 @@ data class MessageEntity(
     @ColumnInfo(name = "stats_model_time_ms") val statsModelTimeMs: Long? = null,
     @ColumnInfo(name = "stats_tool_time_ms") val statsToolTimeMs: Long? = null,
     @ColumnInfo(name = "stats_ttft_sum_ms") val statsTtftSumMs: Long? = null,
+    @ColumnInfo(name = "interrupted") val interrupted: Boolean = false,
     @ColumnInfo(name = "stats_ttft_count") val statsTtftCount: Int? = null,
 )

@@ -147,7 +147,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── AutomationDeliverWiring.kt · 自动化 Deliver 轨投递接线：收 AutomationDeliverBus.requests → `programmatic.submit(source=SCHEDULE)`；prompt 已由编排器框定 `[自动化]` 前缀
 │   │       │   ├── ChatScreen.kt · 聊天页入口，收集交互状态和字体设置，挂载消息、输入、工具回交及会话配置。
 │   │       │   ├── ChatScreenMounts.kt · 聊天宿主订阅已选字体组，并向正文、富内容、流程、朗读、问答和编辑器提供各自的上下文。
-│   │       │   ├── SessionConfigScreen.kt · 按路由归属装配工具、绑定、执行模式和压缩页。
+│   │       │   ├── RunInterventionScreen.kt · 按助手或会话编辑动作、参数、顺序、材料与提交结果。
+│   │       │   ├── SessionConfigScreen.kt · 按路由归属装配工具、绑定、执行模式、运行干预和压缩页。
 │   │       │   ├── SubagentChatScreen.kt · 复用 ChatScreen，以子会话 ID 创建作用域选中态和宿主，进场刷新时间线。
 │   │       │   ├── ChatScopedHostFactory.kt · 独立页选中态、草稿和呈现缓存，共用应用运行时。
 │   │       │   ├── ScopedChatSelection.kt · 子代理页选中态存储（internal）：SelectionStore 内存实现，模型/助手/会话三指针只回灌本页、不落盘不碰全局；ChatSelection 构造后即固定在该子代理会话
@@ -1157,8 +1158,6 @@ MineChat/  (D:\Mine\MineChat)
 │       │   │   ├── AutomationViewModel.kt · 共享规则热流、会话范围解析、任务复制和用户任务删除。
 │       │   │   ├── AutomationTaskViewModel.kt · 已保存任务的配置与工具写入口，触发条件按类型更新。
 │       │   │   ├── AutomationEditorViewModel.kt · 新建任务草稿、配置继承与覆盖及保存。
-│       │   │   ├── MemoryAutomationRuns.kt · 选定记忆任务立即运行、查看各会话结果和重试单项。
-│       │   │   ├── MemoryAutomationRunsViewModel.kt · 加载逐会话状态、执行手动整理与重试。
 │       │   │   ├── AutomationTaskDetail.kt · 通过公共表单直接配置已有任务，按入口显示会话范围。
 │       │   │   ├── AutomationScopeUiState.kt · 按当前目标解析范围卡的助手与会话信息。
 │       │   │   ├── AutomationScopePickerScreen.kt · 助手与会话选择页、头像和选中回显。
@@ -1173,6 +1172,7 @@ MineChat/  (D:\Mine\MineChat)
 │       │   │   ├── AutomationTriggerCard.kt · 标题右侧新建触发条件，列表提供编辑、移除和 CRON 计划时间。
 │       │   │   ├── AutomationTriggerDialogs.kt · 触发参数弹窗，分派指定日期、间隔、重复日程、CRON 与轮次编辑。
 │       │   │   ├── AutomationCronPreview.kt · CRON 参数弹层与下次计划时间展示。
+│       │   │   ├── AutomationRecipeFields.kt · 新任务说明、执行目标、输入窗口和批次确认表单。
 │       │   │   ├── AutomationSummary.kt · 人读摘要（executionLabel 两型 / scopeLabel / taskSummary「类型 · 范围 · 触发」——列表与详情底部共用）
 │       │   │   ├── AutomationConfigSections.kt · 公共表单的标题、模型、绑定与工具配置。
 │       │   │   ├── AutomationToolsScreen.kt · **2026-11-10 新** 任务工具页（详情「配置 → 工具」→ 本页）：正文经 `sections` slot 注入（app 薄壳喂 feature:tools TaskToolsBody——禁止 feature 互依赖）；开关写 task.toolGroups
@@ -1335,6 +1335,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── RegexScript.kt      · ST 正则脚本（RegexScript + RegexScope 三来源 / RegexPlacement 生效位置 枚举；groupId 归属全局组；对应 regex_scripts）
 │   │       ├── RegexGroup.kt       · 全局正则组（RegexGroup id/name/scriptCount；组概念仅 GLOBAL 作用域，成员走 regex_scripts.group_id，删组级联删脚本）
 │   │       ├── ChatSession.kt      · 会话（id/标题 + assistantId/modelId/时间戳 + pinned 置顶 + parentSessionId 父会话标记〔子代理真会话〕+ originMessageId 出生锚〔行随消息存亡，null=无锚永生〕+ config 会话配置快照〔#47 v38：创建瞬间读助手当时值整包定型冻结、助手后改不回溯；null=新聊天未落库态〕+ **sessionType（MAIN/SUBAGENT/MEMORY/AUTO，v39 显式列）/ depth（主 0、直接子 1）**；id 一律完整 UUID v4、无 sub- 前缀）
+│   │       ├── AutomationRecipe.kt · 任务说明、执行方式、输入窗口及触发目标的配置与校验。
+│   │       ├── RunIntervention.kt · 主 Run 两个阶段的有序动作、具名输入和输出校验。
 │   │       ├── Automation.kt · 自动化的动作、触发器、作用范围、执行方式和运行记录模型。
 │   │       ├── SessionPermission.kt · 档位、存储状态和工具访问类别
 │   │       ├── AgentConfigLayer.kt · 稀疏覆盖、字段来源及会话基线的可序列化结构。
@@ -1490,6 +1492,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │       └── TaskAgentRunner.kt · 唯一运行时（D1 薄约束：只管怎么跑）：流式 collect 四事件（TextDelta/ToolCalls/Failed/Done★usage）+ 工具回环 + 步数闸 + 进度事件（**三态：步始/工具起跑〔2026-10-22 修三，invoke 前发——执行中即显行〕/工具结果**）+ **身份即数据：按 spec.toolIdentity 构造 ToolCallContext 随实参进工具**；**in-loop assistant 消息带本轮思考原文（reasoning，受 spec.provider.thinkingPassback 开关控制，2026-11-10）**；异常与取消**不吞**原样上抛；超时归编排层；单发（tools 空）忽略幻觉 ToolCalls
 │   │   │   ├── automation/            · 自动化事件「端口」（2026-11-09 D1 新：feature:chat/app 壳的注入面，不引 core:automation）
 │   │   │   │   └── AutomationEventPort.kt · emit(event, payload)——触发点只发事件不关心谁在听；实现 = core:automation AutomationEventBus
+│   │   │   │   ├── AutomationWindowEffects.kt · 事务工具对输入窗口的筛选、批次执行和提交凭据接口。
 │   │   │   │   ├── AutomationTurnPort.kt · 自动化投递、运行账和触发事务接口。
 │   │   │   │   ├── AutomationConfiguration.kt · 自动化定义验证及草稿创建接口。
 │   │   │   ├── consolidation/          · 记忆沉淀执行面「接口」（**2026-11-09 v2 瘦身：六触发口退役，判据归自动化任务触发器**——接口只剩 pendingTurns/consolidateSession/consolidateAssistant/consolidateGlobal/organize/sweepDerived/statusFlow；实现见 core:memory）+ AutomationRoundsCounter.kt（**v2 新窄口**：Rounds 评估数据源——编排器消费面，实现 = 调度器本体；判据不回记忆的立法件）
@@ -1823,6 +1826,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   └── orchestrate/        · 会话引擎编排（#81 服务化方案：T9.3 四管道搬家目的地；纯 JVM）
 │   │   │       ├── SessionTaskResolverImpl.kt · 会话任务解析实现：会话 → 助手（显式 id 优先，回退会话归属）；仓库接口注入（SessionRepository + AssistantRepository）
 │   │   │       ├── ContextBudgetImpl.kt · 上下文压缩决策实现（T9.2 自 feature:chat ChatCompressor 下沉）：读会话行快照 → CompressConfig 五件（modelId 经 TaskModelResolver(config) / windowTokens 走 resolveModelId 同发送链路取聊天模型 / trigger·keep·ratio 原样不夹范围）→ CompressionPlanner.decide → 引擎（注入 lambda 保可测，生产 = ContextCompressor::compress）→ insertSummary → 接回缝上；通知/回音留消费方（BudgetOutcome 带原因返回）
+│   │       │   ├── InterventionActions.kt · 以本轮身份执行显式模型和工具动作，写入会话日志。
+│   │       │   ├── MainRunIntervention.kt · 在同一主 Run 中传递动作数据并解析继续与提交结果。
 │   │       │   ├── ChatGenerationRunner.kt · 解析模型与工具、组装提示词并接入生成循环；按当前执行面是否支持轮内回执，给工具提供对应能力。
 │   │   │       ├── GenerateWithPresenter.kt · 发送和重生成的回复分段、落库、版本目标与输入父锚；将当前任务的插话接纳条件交给生成端口。
 │   │   │       ├── SubagentTurnRunner.kt · 执行子会话请求、保存回复并提供终态结果。普通回执发给直接父会话，必需回执的完整结果交给内核在执行结束时投递。
@@ -1837,6 +1842,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── AgentLoopTest.kt    · 15 例（单步收口/工具回填/**收段回退（fake 端口不支持注入）**/followup 只入队不续跑/beforeNextStep/rewritten/assistant 原样/显式收口/取消/失败/步数闸 + **轮内注入：工具轮步首领取段1落库步2带插话** + **收口支插话：assistant 回填后继续** + **两段式领取：注入动作抛异常时插话留在档（2026-11-14 A1-steer 验收——未 confirm 不出队、异常原样上抛）**）
 │   │       ├── AgentInboxTest.kt   · 13 例（快照/撤回/FIFO 单条出队/**双档物理分开**/claim TURN 口径/**升级排队→立即**/改写原位/立即档优先/恢复按 kind 还原 + **两段式领取 3 例（2026-11-14）：peek 只读不出队 confirm 才移除 / confirm 幂等且只删命中 id / peek 过的条目仍可撤回**）
 │   │       ├── AgentLoopReassembleTest.kt · 4 例（**REQ 级重拼契约，2026-11-14**：每请求重组装且新前缀接回尾巴 / 轮间瘦身改写后冻结 / 溢出恢复改写后冻结 / 插话跨重拼只出现一次）
+│   │       ├── orchestrate/MainRunInterventionTest.kt · 验证同一轮的具名材料、两个阶段与无效引用。
 │   │       ├── AgentLoopHookTest.kt · 验证生成前置钩子和请求钩子能阻断模型调用，空钩子总线放行。
 │   │       ├── FakeAgentPorts.kt  · 生成循环的脚本端口夹具，记录模型请求、组装和分段结果，模拟插话落库、工具回填和溢出恢复。
 │   │       ├── RecordingRecorder.kt · 测试装具：只记事件类型序列与终局原因（自 AgentLoopTest 拆出守硬门）
@@ -2286,6 +2292,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── AutomationChildEngine.kt · 复用自动化子会话执行框架，按触发锚派生并交回结果。
 │   │       │   │   ├── RoundAutomationEngine.kt · 按来源、位置和轮次选择任务，执行预设、工具并交付至原回复。
 │   │       │   │   ├── AutomationOrchestrator.kt · 按时间、轮次或手动触发派发，交叉会话由投递用例结账。
+│   │       │   │   ├── ConfiguredAutomationDispatch.kt · 认领新模板的触发实例、冻结资源、派发和核对提交凭据。
 │   │       │   │   ├── AutomationRunDelivery.kt · 计划目标、事务认领、投递与终态对账。
 │   │       │   │   └── MemoryConsolidationRunner.kt · 将单个主会话的整理结果登记到自动化运行记录。
 │   │       │   ├── trigger/
@@ -2294,6 +2301,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   └── TimeTriggerEngine.kt · 进程内定期扫描，条件更新到期点后派发；错过的时点合并一次。
 │   │       │   └── di/AutomationModule.kt · automationModule（2026-11-09 v2）：事件总线（= AutomationEventPort 实现）+ AutomationDispatcher 别名（编排器）+ Deliver 总线 + **ChildEngine（turns Lazy 断环）** + 编排器（roundsCounter 注入 + init 即订阅总线）+ 时间触发引擎 + 记忆 Runner
 │   │       └── test/java/com/mine/minechat/core/automation/
+│   │           ├── engine/ConfiguredAutomationDispatchTest.kt · 验证增量消费、重生成去重与定时交叉会话。
 │   │           ├── engine/AutomationDispatchTest.kt · 验证无旧会话的定时新建、内置动作等价派发和缺预设跳过。
 │   │           ├── engine/AutomationEventBusTest.kt · 验证按事件订阅、全量订阅和退订。
 │   │           ├── engine/MemoryConsolidationRunnerTest.kt · runner 执行体路由契约 5 例（2026-11-09 v2）：payload 命中会话走会话路 / 无载荷按锚分派 + 手动档全库整理 / 任务模型透传 / 调度器抛错记失败态不炸 / 跳过与失败如实入账
@@ -2609,6 +2617,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── MessageTimeline.kt · 时间线重组纯函数：flattenTimeline（一趟建 byGroup/firstChildOf 索引；根检测三级回退、代表 isSelected→versionIndex 最小回退、孩子挂代表行 id 取 createdAt 最早、visited 防环）+ buildVersions（每 id→全组有序 id）+ resolveRepresentative（代表解析规则成函数，flattenTimeline 与 insertSummary 门卫共用防各写一份漂移）
 │   │       ├── TimelineWindowReader.kt · 在事务中读取选中路径、消息版本、正文和回执交付轮次，向完整时间线与分页窗口返回同一消息投影。
 │   │       ├── SessionQueryImpl.kt · 会话检索实现（#72 M3）：消息全文 = message_part LIKE（标题按命中会话去重解析）+ 事件日志 = SessionLogSource 读口 payload 过滤保最近（行截 300 字）；RepositoryModule 装配 FileSessionLogSource 同 session-log 根
+│   │       ├── AutomationMessageReceipt.kt · 在宿主消息树中持久化定时任务的幂等回执。
 │   │       ├── MessageRepositoryImpl.kt · 消息树的 Room 仓储，处理输入、回复、版本、摘要与分支清理，按回执消息 ID 在同一事务更新整批交付标记。
 │   │       ├── WebSearchSettingsRepositoryImpl.kt · 网页搜索集合与实例的 DataStore 事务
 │   │       ├── MessagePartMapping.kt · 读写消息正文分片和回执展示元数据。按消息 ID 汇集正文及交付标记，分别映射到 ChatMessage 的对应字段。

@@ -30,7 +30,12 @@ internal fun scopeLabel(anchorType: String): String = stringResource(
 // 列表气泡副标题：类型 · 范围 · 触发描述
 @Composable
 internal fun taskSummary(task: AutomationTask): String {
-    val mode = executionLabel(task.execution)
+    val mode = task.recipe?.let { recipe -> when (recipe.mode) {
+        com.mine.minechat.core.model.DispatchMode.RETURN_TO_PARENT -> "子代理回传"
+        com.mine.minechat.core.model.DispatchMode.SILENT -> "仅执行任务"
+        com.mine.minechat.core.model.DispatchMode.NEW_CHAT -> "交叉会话"
+        null -> "未选择执行方式"
+    } } ?: executionLabel(task.execution)
     val binding = if (task.presetBindingRequired) " · " +
         stringResource(R.string.automation_preset_required) else ""
     return "$mode · ${scopeLabel(task.anchorType)} · ${triggersDescription(task.triggers)}$binding"

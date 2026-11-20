@@ -46,11 +46,20 @@ class TurnPipelines(
 
     override suspend fun execute(request: TurnRequest, listener: AgentLoopListener) {
         try {
-            when (request) {
+            suspend fun dispatch() = when (request) {
                 is TurnRequest.Subagent -> headless().execute(request.spec, request.replyId, listener)
                 is TurnRequest.Regenerate -> regenerate(request, listener)
                 is TurnRequest.Send -> send(request, listener)
             }
+            val manual = request.source == com.mine.minechat.core.model.RunSource.USER &&
+                request.context.userInitiated && request.context.automationTaskId == null && request.context.overrideConfig == null &&
+                (request is TurnRequest.Regenerate || request is TurnRequest.Send && request.automationTaskId == null)
+            val session = if (manual) sessionRepo.getById(request.sessionId) else null
+            val stages = session?.takeIf { it.sessionType == com.mine.minechat.core.model.SessionType.MAIN }
+                ?.config?.runInterventions.orEmpty()
+            if (stages.isEmpty()) dispatch() else kotlinx.coroutines.withContext(
+                MainInterventionPlan(stages, listener.executionId),
+            ) { dispatch() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {

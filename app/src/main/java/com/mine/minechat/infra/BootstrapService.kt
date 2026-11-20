@@ -154,14 +154,20 @@ class BootstrapService(
                 SessionConfig::localTools.name,
                 SessionConfig(localTools = listOf(com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID)),
             )
-            automationRepo.createWithBindings(task, overrides)
+            automationRepo.createWithBindings(task, AgentConfigResolver.patchField(overrides,
+                SessionConfig::presetId.name, SessionConfig(presetId = MEMORY_PRESET_ID)))
         }
     }
 
     private fun memoryTask(now: Long) = com.mine.minechat.core.model.AutomationTask(
         id = com.mine.minechat.core.automation.engine.MemoryConsolidationRunner.TASK_ID,
-        action = AutomationAction.MEMORY_CONSOLIDATE,
-        title = "整理记忆",
+        recipe = com.mine.minechat.core.model.AutomationRecipe(
+            instruction = "根据来源消息整理和核对会话、助手和全局记忆。先读取现有文件，用原消息 ID 标明来源。",
+            input = com.mine.minechat.core.model.AutomationInput.INCREMENTAL,
+            mode = com.mine.minechat.core.model.DispatchMode.SILENT,
+            requireWindowCommit = true,
+        ),
+        title = "记忆沉淀",
         enabled = false,
         kind = com.mine.minechat.core.model.AutomationKind.SYSTEM,
         triggers = listOf(com.mine.minechat.core.model.AutomationTrigger.Rounds(6)),

@@ -40,6 +40,7 @@ fun SessionConfigScreen(
     resourceBindings: @Composable (SessionConfig?, CardGroupScope.() -> Unit, CardGroupScope.() -> Unit) -> Unit,
 ) {
     when (route.target) {
+        SessionConfigTarget.Intervention -> RunInterventionScreen(route.owner, onBack)
         SessionConfigTarget.Tools -> ToolsPageHost(toolsContent, fallbackConfig, onBack)
         SessionConfigTarget.Inject -> InjectPageHost(route.owner, fallbackConfig, onBack, resourceBindings)
         SessionConfigTarget.RunMode -> RunModePageHost(route.owner, fallbackConfig, onBack)

@@ -15,7 +15,9 @@ internal fun AutomationRunEntity.toDomain() = AutomationRun(
     durationMs = durationMs,
     usagePromptTokens = usagePromptTokens,
     usageCompletionTokens = usageCompletionTokens,
-    kernelRunId = kernelRunId,
+    kernelRunId = kernelRunId, triggerKey = triggerKey, logicalTarget = logicalTarget,
+    sourceSessionId = sourceSessionId, sourceReplyId = sourceReplyId, ruleVersion = ruleVersion,
+    inputIds = kotlinx.serialization.json.Json.decodeFromString(inputIds), configSnapshot = configSnapshot,
 )
 
 internal fun AutomationRun.toEntity() = AutomationRunEntity(
@@ -29,5 +31,7 @@ internal fun AutomationRun.toEntity() = AutomationRunEntity(
     durationMs = durationMs,
     usagePromptTokens = usagePromptTokens,
     usageCompletionTokens = usageCompletionTokens,
-    kernelRunId = kernelRunId,
+    kernelRunId = kernelRunId, triggerKey = triggerKey, logicalTarget = logicalTarget,
+    sourceSessionId = sourceSessionId, sourceReplyId = sourceReplyId, ruleVersion = ruleVersion,
+    inputIds = kotlinx.serialization.json.Json.encodeToString(inputIds), configSnapshot = configSnapshot,
 )

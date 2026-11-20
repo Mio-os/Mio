@@ -76,9 +76,11 @@ class FlowTurnService(
         }
 
         val runId = listener.executionId ?: replyId
-        val executor = FlowNodeExecutor(runner(), executions, messageRepo, sessionRepo,
+        val generation = runner()
+        val active = generation.intervention(identity.copy(replyId = replyId, userMessageId = userId), config, request.input)
+        val executor = FlowNodeExecutor(generation, executions, messageRepo, sessionRepo,
             runId, identity, assistant, config, modelId, receipts?.parentId ?: userId, replyId,
-            retainContext = graph.nodes.any { it.parallelTasks.isNotEmpty() },
+            intervention = active, retainContext = graph.nodes.any { it.parallelTasks.isNotEmpty() },
             replaceReplyId = replay?.replaceReplyId, flowLive = flowLive, receiptMessages = receipts?.messages.orEmpty())
         val engine = FlowEngine(
             collab = FlowCollabRunner { node, nodeHistory, input, isFinal, routeHint, l, results ->
@@ -113,7 +115,22 @@ class FlowTurnService(
                     logNode(sessionId, com.mine.minechat.core.model.session.SessionEventTypes.NODE_END, name, null)
                 }
             }
-            engine.execute(graph, sessionId, text.ifBlank { null }, audited)
+            val direct = active?.begin()
+            if (direct != null) {
+                val final = active.finish(direct)
+                val previous = replay?.replaceReplyId
+                if (previous == null) messageRepo.appendAssistant(sessionId, replyId, userId, final, null,
+                    null, null, null, finishedAt = System.currentTimeMillis())
+                else messageRepo.regenerate(previous, replyId, final, null, null, null, null,
+                    finishedAt = System.currentTimeMillis())
+                sessionRepo.touch(sessionId)
+                listener.onPartsSnapshot(final)
+            } else {
+                val materials = active?.materials.orEmpty()
+                val graphInput = if (materials.isEmpty()) text else text + "\n" +
+                    kotlinx.serialization.json.Json.encodeToString(materials)
+                engine.execute(graph, sessionId, graphInput.ifBlank { null }, audited)
+            }
             executions.finish(runId, com.mine.minechat.core.model.FlowExecutionStatus.SUCCEEDED)
             onTimelineChanged(sessionId)
             listener.onResult(replyId)

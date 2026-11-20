@@ -98,6 +98,7 @@ class FakeMemoryProgressDao : MemoryProgressDao {
 
 // 沉淀历史假 DAO（insert 全存；查询倒序限量；清空按 scope 键）。
 class FakeMemoryRunDao : MemoryRunDao {
+    override suspend fun deleteExpiredWindowReceipts(cutoff: Long) = Unit
     private val state = MutableStateFlow<List<MemoryRunEntity>>(emptyList())
 
     val inserted = mutableListOf<MemoryRunEntity>()

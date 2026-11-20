@@ -34,6 +34,7 @@ internal fun AutomationTaskForm(
     onOpenBindings: () -> Unit,
     onSetGlobalScope: () -> Unit,
     onPickScope: (AutomationScopePickerMode) -> Unit,
+    onPickDispatchTarget: (Boolean) -> Unit = {},
     executionSelected: Boolean = true,
     onExecutionSelected: () -> Unit = {},
     feedback: @Composable () -> Unit = {},
@@ -44,7 +45,8 @@ internal fun AutomationTaskForm(
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingL), modifier = Modifier.padding(bottom = Dimens.spacingL)) {
         EditorTextField(label = stringResource(R.string.automation_title_label), value = name, onValueChange = onName, maxLines = 1)
         TriggerSections(triggers, onTrigger, task.enabled)
-        ExecutionSection(
+        if (task.recipe != null) AutomationRecipeFields(task, executionSelected, onExecutionSelected, onChange, onPickDispatchTarget)
+        else ExecutionSection(
             task,
             executionSelected,
             { action -> onChange { it.copy(action = action) } },

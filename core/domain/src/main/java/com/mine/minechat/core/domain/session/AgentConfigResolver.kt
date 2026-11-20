@@ -116,7 +116,7 @@ object AgentConfigResolver {
     }
 
     fun forDelegation(config: SessionConfig, modelId: String? = null): SessionConfig =
-        config.copy(runMode = RunMode.FREE, chatModelId = modelId?.takeIf(String::isNotBlank) ?: config.chatModelId)
+        config.copy(runInterventions = emptyList(), runMode = RunMode.FREE, chatModelId = modelId?.takeIf(String::isNotBlank) ?: config.chatModelId)
 
     fun forFlowNode(config: SessionConfig, presetId: String): SessionConfig =
         forDelegation(config).copy(presetId = presetId.ifBlank { config.presetId })

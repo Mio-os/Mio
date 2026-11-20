@@ -59,7 +59,7 @@ class TimeTriggerEngine(
                     }
                 }
                 if (next == null && nextFire == null) continue
-                if (onDeliveryDue != null && firedAt != null && task.execution == com.mine.minechat.core.model.ExecutionKind.DELIVER) {
+                if (onDeliveryDue != null && firedAt != null && (task.recipe != null || task.execution == com.mine.minechat.core.model.ExecutionKind.DELIVER)) {
                     onDeliveryDue.invoke(task, next, firedAt)
                 } else if (taskRepo.advanceSchedule(task, next, firedAt) && firedAt != null) {
                     onFire(task)

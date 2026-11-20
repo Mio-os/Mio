@@ -67,6 +67,20 @@ class ChatGenerationRunner(
 ) {
     private val declarations = ToolDeclarations(toolCatalog, toolDispatcher, toolDescriptionRepo, mcpServerRepo, revealRegistry)
 
+    private val interventionActions = InterventionActions(modelRepo, providerRepo, chatStreamRepo, toolCatalog,
+        toolDispatcher, mcpServerRepo, revealRegistry, recorder)
+
+    suspend fun intervention(
+        identity: TurnIdentity, config: SessionConfig, input: List<ChatMessagePart>,
+    ): MainRunIntervention? {
+        val plan = kotlin.coroutines.coroutineContext[MainInterventionPlan] ?: return null
+        val scope = identity.copy(workspaceConfig = config,
+            workspace = identity.workspace ?: promptAssembler.openWorkspace(identity.sessionId, config, temporary = false))
+        return MainRunIntervention(plan.stages, input) { binding, args ->
+            interventionActions.execute(plan.runId, binding, args, scope, config)
+        }
+    }
+
     suspend fun generate(
         // 本轮生成身份（会话/终稿锚/唤醒源/根会话）：由执行体从 TurnRequest 构造显式传入——身份即数据，不读全局选中
         identity: com.mine.minechat.core.domain.tool.TurnIdentity,
@@ -100,12 +114,27 @@ class ChatGenerationRunner(
         recordingSessionId: String? = null,
         receiptMessages: List<com.mine.minechat.core.model.PromptMessage> = emptyList(),
         allowSteer: Boolean = true,
+        flowFinalIntervention: MainRunIntervention? = null,
     ) {
         // FLOW 会话不经此路径执行的兜底守卫：绕过分派层带 FLOW 进来时可读回绝，绝不静默跑自由模式
         if ((sessionConfig ?: SessionConfig()).runMode == com.mine.minechat.core.model.RunMode.FLOW) {
             error("流程模式会话不经此路径执行（分派层漏接）；请走内核提交或切回自由模式。")
         }
         val initial = AgentConfigResolver.sessionSnapshot(sessionConfig, assistant)
+        val originalInput = userInput.ifEmpty { history.lastOrNull { it.id == identity.userMessageId && it.role == com.mine.minechat.core.model.ChatRole.User }?.parts.orEmpty() }
+        val active = if (isolatedInbox) null else intervention(identity, initial, originalInput)
+        val direct = active?.begin()
+        if (direct != null) {
+            val now = System.currentTimeMillis()
+            listener.onTurnStart(1)
+            val value = active.finish(direct)
+            withContext(com.mine.minechat.core.domain.automation.CompletedReplySource(identity.runSource, identity.context)) {
+                persist(value, null, null, null, null, now, System.currentTimeMillis())
+            }
+            listener.onPartsSnapshot(value)
+            listener.onCompleted(com.mine.minechat.core.agent.AgentRunResult(com.mine.minechat.core.agent.AgentStatus.COMPLETED, 0))
+            return
+        }
         val modelId = scope?.modelId ?: sessionModelId?.takeIf(String::isNotBlank) ?: initial.chatModelId
         if (modelId.isBlank()) error("尚未选择模型，请先在输入栏或「模型」页选一个模型。")
         val model = modelRepo.getById(modelId) ?: error("未找到模型「$modelId」，可能已被删除。")
@@ -140,6 +169,7 @@ class ChatGenerationRunner(
         val parts = mutableListOf<ChatMessagePart>()
         val startedAt = System.currentTimeMillis()
         val stats = GenerationStatsCollector()
+        var committingIntervention = false
         val ports = ChatAgentPorts(
             scope = scope,
             assistant = assistant,
@@ -182,7 +212,16 @@ class ChatGenerationRunner(
             persist = { result, usedModel, usage, lastUsage, stats, started, finished ->
                 val media = if (kotlin.coroutines.coroutineContext[com.mine.minechat.core.domain.automation.CompletedReplySource.Key] != null)
                     pre?.attachments.orEmpty() else emptyList()
-                persist(result + media.filterNot { it in result }, usedModel, usage, lastUsage, stats, started, finished)
+                val candidate = result + media.filterNot { it in result }
+                val finalStage = active ?: flowFinalIntervention
+                val completed = kotlin.coroutines.coroutineContext[com.mine.minechat.core.domain.automation.CompletedReplySource.Key] != null
+                val final = if (completed && finalStage != null) {
+                    committingIntervention = true
+                    finalStage.finish(candidate)
+                } else candidate
+                persist(final, usedModel, usage, lastUsage, stats, started, finished)
+                if (final != candidate) listener.onPartsSnapshot(final)
+                committingIntervention = false
             },
             startedAt = startedAt,
             streamListener = listener, // 流式事件转发给内核
@@ -217,16 +256,16 @@ class ChatGenerationRunner(
         suspend fun persistPartial(): Boolean = withContext(NonCancellable) {
             val final = StorySceneMemory.forPersistence(finalParts(markInterruptedTools(parts.toList())), completed = false)
             if (final.isEmpty()) return@withContext false
-            persist(final, model.id, stats.usage(), ports.lastRoundUsage, stats.stats(), ports.segmentStartedAt, System.currentTimeMillis())
+            persist(final, model.id, stats.usage(), ports.lastRoundUsage, stats.stats().copy(interrupted = true), ports.segmentStartedAt, System.currentTimeMillis())
             true
         }
         try {
-            loop.run(userInput)
+            loop.run(userInput + active?.materials.orEmpty())
         } catch (e: CancellationException) {
-            persistPartial()
+            if (!committingIntervention) persistPartial()
             throw e
         } catch (e: Throwable) {
-            throw if (persistPartial()) InterruptedWithPersistedPartial(e) else e
+            throw if (!committingIntervention && persistPartial()) InterruptedWithPersistedPartial(e) else e
         } finally {
             identity.toolScopeId?.let(revealRegistry::clear)
         }

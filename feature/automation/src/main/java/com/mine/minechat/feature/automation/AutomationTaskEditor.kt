@@ -81,6 +81,14 @@ private fun EditorForm(
             onPickScope = { mode ->
                 if (!viewModel.saving) onOpenScope(scope.picker(mode)) { target -> viewModel.setScope(target) }
             },
+            onPickDispatchTarget = { assistant ->
+                onOpenScope(scope.picker(if (assistant) com.mine.minechat.feature.automation.navigation.AutomationScopePickerMode.ASSISTANT else com.mine.minechat.feature.automation.navigation.AutomationScopePickerMode.SESSION)) { target ->
+                    val recipe = requireNotNull(draft.recipe)
+                    draft = draft.copy(recipe = if (assistant) recipe.copy(targetAssistantId = target.anchorId)
+                        else recipe.copy(timerSessionId = target.anchorId))
+                    com.mine.minechat.core.domain.repository.AutomationScopeResult.APPLIED
+                }
+            },
             executionSelected = viewModel.draftExecutionSelected,
             onExecutionSelected = { viewModel.draftExecutionSelected = true },
         ) {

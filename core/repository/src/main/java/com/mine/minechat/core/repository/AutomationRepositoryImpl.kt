@@ -54,7 +54,7 @@ class AutomationRepositoryImpl(
         rows.filter { it.kind != AutomationKind.SYSTEM.name || it.id == com.mine.minechat.core.model.MEMORY_CONSOLIDATION_TASK_ID }
             .map { row ->
                 val overrides = taskById[row.id].automationOverrides()
-                row.toDomain(defaults.get(row.anchorType, row.anchorId), overrides, overrides.presetId() in available)
+                row.toDomain(json, defaults.get(row.anchorType, row.anchorId), overrides, overrides.presetId() in available)
             }
     }
 
@@ -131,7 +131,7 @@ class AutomationRepositoryImpl(
 
     private suspend fun AutomationTaskEntity.read(): AutomationTask {
         val overrides = configs.get(ConfigScope.AUTOMATION.name, id).automationOverrides()
-        return toDomain(bases.read(anchorType, anchorId), overrides,
+        return toDomain(json, bases.read(anchorType, anchorId), overrides,
             overrides.presetId()?.let { presets.getById(it) != null } ?: false)
     }
 
@@ -151,7 +151,8 @@ class AutomationRepositoryImpl(
         val row = configs.get(ConfigScope.AUTOMATION.name, task.id) ?: configRow(ConfigScope.AUTOMATION, task.id)
         val base = current?.resolvedConfig?.values ?: SessionConfig()
         val patched = row.patch(base, base.copy(chatModelId = task.modelId, presetId = task.presetId, localTools = task.toolGroups))
-        taskDao.upsert(task.toEntity(json, stored))
+        val checked = if (task.recipe != null && task.enabled && !task.isSupportedSetup()) task.copy(enabled = false) else task
+        taskDao.upsert(checked.toEntity(json, stored))
         if (patched != row) configs.upsert(patched)
     }
 
@@ -207,7 +208,9 @@ class AutomationRepositoryImpl(
     }
 
     override suspend fun begin(task: AutomationTask, claim: AutomationDeliveryClaim?, runs: List<AutomationRun>): List<Long> = tx.run {
+        if (runs.any { it.triggerKey != null && runDao.claimed(task.id, requireNotNull(it.triggerKey), requireNotNull(it.logicalTarget)) != null }) return@run emptyList()
         val accepted = when (claim) {
+            is AutomationDeliveryClaim.Window -> claimWindow(task, claim)
             is AutomationDeliveryClaim.Scheduled -> advanceScheduleSlot(task, claim.nextFireAt, claim.firedAt)
             is AutomationDeliveryClaim.Rounds -> claimRoundSlot(task, claim.sessionId, claim.turns, claim.threshold)
             null -> taskDao.getById(task.id)?.let { it.enabled && it.updatedAt == task.updatedAt } == true
@@ -216,8 +219,33 @@ class AutomationRepositoryImpl(
     }
 
     override suspend fun setTarget(id: Long, sessionId: String) = runDao.setTarget(id, sessionId)
-    override suspend fun finish(run: AutomationRun) = runDao.finish(run.id, run.status.name, run.error,
-        requireNotNull(run.finishedAt), run.durationMs)
+    override suspend fun finish(run: AutomationRun) = tx.run {
+        runDao.finish(run.id, run.status.name, run.error, requireNotNull(run.finishedAt), run.durationMs)
+        if (run.status == com.mine.minechat.core.model.AutomationRunStatus.COMPLETED && run.sourceSessionId != null && run.inputIds.isNotEmpty()) {
+            val sid = requireNotNull(run.sourceSessionId)
+            if (sessions.getById(sid) == null || taskDao.getById(run.taskId) == null) return@run
+            val row = cursors.cursor(run.taskId, sid) ?: AutomationRoundCursorEntity(run.taskId, sid, 0)
+            val consumed = json.decodeFromString<Set<String>>(row.consumedMessages) + run.inputIds
+            cursors.upsert(row.copy(consumedMessages = json.encodeToString(consumed)))
+        }
+    }
+
+    override suspend fun window(taskId: String, sessionId: String): com.mine.minechat.core.domain.automation.AutomationWindowState {
+        val row = cursors.cursor(taskId, sessionId)
+        return com.mine.minechat.core.domain.automation.AutomationWindowState(
+            row?.let { json.decodeFromString(it.claimedUsers) } ?: emptySet(),
+            row?.let { json.decodeFromString(it.consumedMessages) } ?: emptySet())
+    }
+
+    private suspend fun claimWindow(task: AutomationTask, claim: AutomationDeliveryClaim.Window): Boolean {
+        if (taskDao.getById(task.id)?.let { it.enabled && it.updatedAt == task.updatedAt } != true) return false
+        if (sessions.getById(claim.sessionId) == null) return false
+        val row = cursors.cursor(task.id, claim.sessionId) ?: AutomationRoundCursorEntity(task.id, claim.sessionId, 0)
+        val previous = json.decodeFromString<Set<String>>(row.claimedUsers)
+        if ((claim.eligibleUsers.toSet() - previous).size < claim.threshold) return false
+        cursors.upsert(row.copy(claimedUsers = json.encodeToString(previous + claim.eligibleUsers)))
+        return true
+    }
 
     override suspend fun unfinished(): List<AutomationRun> = runDao.unfinishedDeliveries().map { it.toDomain() }
 
@@ -235,50 +263,4 @@ class AutomationRepositoryImpl(
     override suspend fun sweepRuns(cutoff: Long) {
         runDao.deleteExpiredBefore(cutoff)
     }
-
-    private fun AutomationTaskEntity.toDomain(
-        base: AgentConfigBaseline?,
-        overrides: AgentConfigOverrides,
-        validPreset: Boolean,
-    ): AutomationTask {
-        val settings = TaskSettings.decode(json, id, triggersJson)
-        val defaults = base ?: AgentConfigResolver.builtin
-        val useOrganizer = settings.action == AutomationAction.MEMORY_CONSOLIDATE &&
-            execution == ExecutionKind.CHILD.name && !settings.returnResult
-        val effectiveBase = if (useOrganizer) defaults.copy(values = defaults.values.copy(
-            presetId = com.mine.minechat.core.model.MEMORY_PRESET_ID,
-            localTools = listOf(com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID),
-        )) else defaults
-        val resolved = AgentConfigResolver.automation(effectiveBase, id, overrides)
-        val config = resolved.values
-        return AutomationTask(
-        id = id,
-        title = title,
-        kind = AutomationKind.valueOf(kind),
-        enabled = enabled,
-        triggers = settings.triggers,
-        anchorType = anchorType,
-        anchorId = anchorId,
-        execution = ExecutionKind.valueOf(execution),
-        modelId = config.chatModelId,
-        presetId = config.presetId,
-        toolGroups = config.localTools,
-        recurring = recurring,
-        maxRuns = maxRuns,
-        createdAt = createdAt,
-        updatedAt = updatedAt,
-        nextFireAt = nextFireAt,
-        lastRunAt = lastRunAt,
-        runCount = runCount,
-        consecutiveMisses = consecutiveMisses,
-        action = settings.action.takeIf { it.usesSchedule || kind == AutomationKind.SYSTEM.name } ?: AutomationAction.PROMPT,
-        position = settings.position,
-        returnResult = settings.returnResult,
-        presetBindingRequired = overrides.presetId() != null && !validPreset,
-        bindingOverrides = overrides,
-        resolvedConfig = resolved,
-        scopeAvailable = base != null,
-        )
-    }
-
 }

@@ -38,6 +38,7 @@ data class SessionConfig(
     // Switch；沉淀模型 = 任务三件套的 modelId 绑定；旧 JSON 行的 memoryAuto/memoryModelId 键被
     // ignoreUnknownKeys 静默丢弃）----
     val videoProfileId: String = "",
+    val runInterventions: List<RunIntervention> = emptyList(),
 ) {
     companion object {
         // 新建助手从全局种子物化：配置键整体覆盖助手，身份与内容字段原样不动
@@ -60,6 +61,7 @@ data class SessionConfig(
             videoProfileId = config.videoProfileId,
             runMode = config.runMode,
             flowId = config.flowId,
+            runInterventions = config.runInterventions,
         )
 
         // 创建定型唯一入口：读助手当时值整包合成，只在会话建行时调用一次
@@ -82,6 +84,7 @@ data class SessionConfig(
             videoProfileId = a.videoProfileId,
             runMode = a.runMode,
             flowId = a.flowId,
+            runInterventions = a.runInterventions,
         )
     }
 }

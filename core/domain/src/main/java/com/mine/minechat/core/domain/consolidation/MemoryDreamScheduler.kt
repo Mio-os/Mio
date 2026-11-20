@@ -42,7 +42,7 @@ interface MemoryConsolidationScheduler {
 // 只有用户实际发送、且已有完成回复的轮次可作为整理来源。
 fun completedMemoryConversation(messages: List<ChatMessage>): List<ChatMessage> {
     val users = messages.filter { it.role == ChatRole.User && it.source == MessageSource.USER }.mapTo(hashSetOf()) { it.id }
-    val replies = messages.filter { it.role == ChatRole.Assistant && it.finishedAt != null && it.parentId in users }
+    val replies = messages.filter { it.role == ChatRole.Assistant && it.finishedAt != null && it.stats?.interrupted != true && it.parentId in users }
     val ids = replies.flatMapTo(hashSetOf()) { listOf(it.parentId, it.id) }
     return messages.filter { it.id in ids }
 }

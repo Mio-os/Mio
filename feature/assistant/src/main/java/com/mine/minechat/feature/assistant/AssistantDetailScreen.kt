@@ -50,6 +50,7 @@ fun AssistantDetailScreen(
     onWorldBookClick: (String) -> Unit = {},
     onRegexClick: (String) -> Unit = {},
     onToolsClick: (String) -> Unit = {},
+    onInterventionClick: (String) -> Unit = {},
     onMemoryClick: (String) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -67,6 +68,7 @@ fun AssistantDetailScreen(
         onWorldBookClick = onWorldBookClick,
         onRegexClick = onRegexClick,
         onToolsClick = onToolsClick,
+        onInterventionClick = onInterventionClick,
         onMemoryClick = onMemoryClick,
     )
 }
@@ -83,6 +85,7 @@ private fun AssistantDetailContent(
     onWorldBookClick: (String) -> Unit,
     onRegexClick: (String) -> Unit,
     onToolsClick: (String) -> Unit,
+    onInterventionClick: (String) -> Unit,
     onMemoryClick: (String) -> Unit,
 ) {
     val id = uiState.id
@@ -107,6 +110,7 @@ private fun AssistantDetailContent(
         FeatureConfigGroup(
             id = id,
             onToolsClick = onToolsClick,
+            onInterventionClick = onInterventionClick,
             onMemoryClick = onMemoryClick,
         )
         PromptEngineeringGroup(
@@ -184,6 +188,7 @@ private fun BasicSettingsGroup(
 private fun FeatureConfigGroup(
     id: String?,
     onToolsClick: (String) -> Unit,
+    onInterventionClick: (String) -> Unit,
     onMemoryClick: (String) -> Unit,
 ) {
     CardGroup(title = { Text(stringResource(R.string.assistant_feature_section)) }) {
@@ -192,6 +197,12 @@ private fun FeatureConfigGroup(
             leadingContent = { DetailItemIcon(AppIcons.Settings_Tools) },
             headlineContent = { Text(stringResource(R.string.assistant_local_tools)) },
             supportingContent = { Text(stringResource(R.string.assistant_local_tools_desc)) },
+        )
+        item(
+            onClick = id?.let { i -> { onInterventionClick(i) } },
+            leadingContent = { DetailItemIcon(AppIcons.Settings_Flow) },
+            headlineContent = { Text("运行干预") },
+            supportingContent = { Text("新主会话的开始动作与回复提交前动作") },
         )
         item(
             onClick = id?.let { i -> { onMemoryClick(i) } },
@@ -260,6 +271,7 @@ private fun AssistantDetailPreview() {
             onWorldBookClick = {},
             onRegexClick = {},
             onToolsClick = {},
+            onInterventionClick = {},
             onMemoryClick = {},
         )
     }

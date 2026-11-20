@@ -91,5 +91,6 @@ data class Assistant(
     val runMode: RunMode = RunMode.DEFAULT,
     // 绑定的流程图 id（软引用，"" = 未绑定；删图不动本字段）
     val flowId: String = "",
+    val runInterventions: List<RunIntervention> = emptyList(),
     val videoProfileId: String = "",
 )

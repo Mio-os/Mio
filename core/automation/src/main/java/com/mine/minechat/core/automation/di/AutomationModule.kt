@@ -45,7 +45,7 @@ val automationModule = module {
             roundsCounter = get(),
             messageRepo = get(),
             presets = get(),
-            deliveryLedger = get(),
+            deliveryLedger = get(), effects = get(),
             turns = lazy { getKoin().get() },
         )
     }

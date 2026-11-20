@@ -35,7 +35,11 @@ internal class MemoryBatch(
     private var readFiles = false
     private val errors = mutableMapOf<String, String>()
 
+    var used = false
+        private set
+
     suspend fun invoke(name: String, args: JsonObject, call: ToolCallContext): ToolResultContent = mutex.withLock {
+        used = true
         val tool = fileTools.getValue(name)
         if (name == "memory_read") {
             val result = tool.invoke(args, call)
@@ -70,7 +74,7 @@ internal class MemoryBatch(
         result
     }
 
-    suspend fun commit(progress: List<String>, requireRead: Boolean = true): Pair<List<String>, List<String>> = mutex.withLock {
+    suspend fun commit(progress: List<String>, requireRead: Boolean = true, receipt: List<String> = emptyList()): Pair<List<String>, List<String>> = mutex.withLock {
         check(!requireRead || readFiles) { "模型未读取记忆，已保留待整理进度" }
         check(errors.isEmpty()) { errors.values.joinToString("；") }
         live.fileLock.withLock {
@@ -109,6 +113,12 @@ internal class MemoryBatch(
                 }
                 journal.insert(rows)
                 recordProgress(db.memoryProgressDao(), scope, progress)
+                if (receipt.isNotEmpty()) {
+                    val now = System.currentTimeMillis()
+                    db.memoryProgressDao().insertAll(receipt.map {
+                        com.mine.minechat.core.memory.entity.MemoryProgressEntity("AUTOMATION_RUN", id, it, now)
+                    })
+                }
                 changed to deleted
             }
         }

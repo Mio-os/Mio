@@ -28,6 +28,7 @@ internal class FlowNodeExecutor(
     private val modelId: String?,
     private val userId: String,
     private val replyId: String,
+    private val intervention: com.mine.minechat.core.agent.orchestrate.MainRunIntervention? = null,
     private val retainContext: Boolean,
     private val replaceReplyId: String?,
     private val flowLive: FlowTaskLive,
@@ -89,7 +90,8 @@ internal class FlowNodeExecutor(
                     row = row.copy(output = flowOutput(parts),
                         inputTokens = usage?.promptTokens ?: 0, outputTokens = usage?.completionTokens ?: 0, parts = parts)
                     if (isFinal) {
-                        val (totalUsage, totalStats) = totals.snapshot()
+                        val (totalUsage, combined) = totals.snapshot()
+                        val totalStats = combined.copy(interrupted = stats?.interrupted == true)
                         if (replaceReplyId == null) {
                             messages.appendAssistant(identity.sessionId, replyId, userId, parts, mid,
                                 totalUsage, lastUsage, totalStats, flowStartedAt, finishedAt)
@@ -106,6 +108,7 @@ internal class FlowNodeExecutor(
                 },
                 listener = flowLive.listener(id, FlowMainListener(listener, isFinal, id, totals)),
                 scope = GenerationScope(sessionId = identity.sessionId), sessionModelId = modelId,
+                flowFinalIntervention = intervention.takeIf { isFinal },
                 isolatedInbox = true, recordingSessionId = id.replace('/', '_'),
             )
             if (isFinal) check(captured.isNotEmpty()) { "流程终点未返回可保存的回复" }

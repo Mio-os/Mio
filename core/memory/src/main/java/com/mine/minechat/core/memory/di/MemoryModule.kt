@@ -32,9 +32,11 @@ val memoryModule = module {
     single { get<MemoryDatabase>().memoryFileDao() }
     single { get<MemoryDatabase>().memoryProgressDao() }
     single { get<MemoryDatabase>().memoryRunDao() }
-    single { MemoryRepositoryImpl(get(), get(), get(), get<MemoryDatabase>().memoryChangeDao()) }
+    single { get<MemoryDatabase>().memoryChangeDao() }
+    single { MemoryRepositoryImpl(get(), get(), get(), get()) }
     single<MemoryRepository> { get<MemoryRepositoryImpl>() }
     single { com.mine.minechat.core.memory.tool.MemoryToolRuns(get(), get(), get(), get()) }
+    single<com.mine.minechat.core.domain.automation.AutomationWindowEffects> { get<com.mine.minechat.core.memory.tool.MemoryToolRuns>() }
     // 沉淀整理器（派发统一：真 fork + SessionTurnService 主管线）。⚠ turns 必须 Lazy 断构造环：
     // SessionTurnService → HeadlessTurnRunner → ChatGenerationHost →（构造期）ToolCatalog → AgentRunTool(turns)
     // 回到 SessionTurnService；eager 解析会在冷启动把半成品的 ChatGenerationHost 拉进环 → StackOverflow。
@@ -55,7 +57,7 @@ val memoryModule = module {
             runs = get(),
             config = get(),
             presets = get(),
-            journal = get<MemoryDatabase>().memoryChangeDao(),
+            journal = get(),
         )
     }
     single {

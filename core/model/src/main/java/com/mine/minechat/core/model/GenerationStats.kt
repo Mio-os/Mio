@@ -12,6 +12,7 @@ data class GenerationStats(
     val ttftSumMs: Long = 0L,
     // 出现过首 token 的轮数（失败/空轮不进 TTFT 分母）
     val ttftCount: Int = 0,
+    val interrupted: Boolean = false,
 )
 
 // GenerationStats 的纯函数收集器，另做 token 三项求和落库

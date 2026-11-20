@@ -113,8 +113,6 @@ private fun taskBindingFields(
             { config, id -> config.copy(imageModelId = id) }),
         single(ConfigurationBinding.CompressModel, SessionConfig::compressModelId, state.resources.compressModels.map { OptionPickerItem(it.id, it.displayName) },
             { config, id -> config.copy(compressModelId = id) }),
-        single(ConfigurationBinding.Flow, SessionConfig::flowId, state.resources.flows.map { OptionPickerItem(it.id, it.name.ifBlank { it.id }) },
-            { config, id -> config.copy(flowId = id) }),
         single(ConfigurationBinding.Knowledge, SessionConfig::knowledgeBaseId, state.resources.knowledge.map { OptionPickerItem(it.id, it.name) },
             { config, id -> config.copy(knowledgeBaseId = id) }),
         single(ConfigurationBinding.Workspace, SessionConfig::workenvId, state.resources.workspaces.map { OptionPickerItem(it.id, it.name) },

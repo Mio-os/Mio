@@ -15,7 +15,7 @@ class AutomationEventBus : AutomationEventPort {
     // 订阅者：事件名 → 处理器列表（处理器收 (事件名, 载荷)）
     private val subscribers = mutableMapOf<String, MutableList<(String, String?) -> Unit>>()
     private val allSubscribers = mutableListOf<(String, String?) -> Unit>()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
 
     // 订阅指定事件集（OR 语义）
     fun subscribe(events: Set<String>, handler: (String, String?) -> Unit) {
@@ -39,6 +39,10 @@ class AutomationEventBus : AutomationEventPort {
     }
 
     // 发射事件（异步，不阻塞发射点；载荷 = 事件上下文，如 turn_finished 的 sessionId）
+    override fun turnCommitted(sessionId: String, replyId: String) =
+        emit(com.mine.minechat.core.model.AutomationEvent.TURN_COMMITTED,
+            kotlinx.serialization.json.Json.encodeToString(listOf(sessionId, replyId)))
+
     override fun emit(event: String, payload: String?) {
         val handlers = synchronized(subscribers) {
             subscribers[event].orEmpty() + allSubscribers.toList()

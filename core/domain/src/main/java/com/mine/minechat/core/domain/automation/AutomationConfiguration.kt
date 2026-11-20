@@ -10,8 +10,8 @@ enum class AutomationDraftError { TITLE_REQUIRED, TRIGGER_REQUIRED, EXECUTION_IN
 
 fun AutomationTask.draftError(): AutomationDraftError? = when {
     title.isBlank() -> AutomationDraftError.TITLE_REQUIRED
-    triggers.isEmpty() -> AutomationDraftError.TRIGGER_REQUIRED
-    !isSupportedSetup() -> AutomationDraftError.EXECUTION_INCOMPATIBLE
+    triggers.isEmpty() && (enabled || recipe == null) -> AutomationDraftError.TRIGGER_REQUIRED
+    (enabled || recipe == null) && !isSupportedSetup() -> AutomationDraftError.EXECUTION_INCOMPATIBLE
     anchorType != "GLOBAL" && anchorId.isBlank() -> AutomationDraftError.SCOPE_REQUIRED
     else -> null
 }

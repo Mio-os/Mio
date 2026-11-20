@@ -23,6 +23,9 @@ interface MemoryRunDao {
     @Query("DELETE FROM memory_runs WHERE finishedAt < :cutoff")
     suspend fun deleteExpiredBefore(cutoff: Long)
 
+    @Query("DELETE FROM memory_progress WHERE scope_type = 'AUTOMATION_RUN' AND consolidated_at < :cutoff")
+    suspend fun deleteExpiredWindowReceipts(cutoff: Long)
+
     companion object {
         // 历史列表上限（弹窗显示量级）。
         const val LIMIT = 50

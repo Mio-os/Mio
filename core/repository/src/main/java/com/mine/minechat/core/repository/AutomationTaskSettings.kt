@@ -13,9 +13,11 @@ import kotlinx.serialization.json.Json
 @Serializable
 internal data class TaskSettings(
     val triggers: List<AutomationTrigger>,
-    val action: AutomationAction,
+    val action: AutomationAction = AutomationAction.PROMPT,
     val position: AutomationPosition = AutomationPosition.AFTER_REPLY,
     val returnResult: Boolean = false,
+    val recipe: com.mine.minechat.core.model.AutomationRecipe? = null,
+    val version: Int = 1,
 ) {
     fun encode(json: Json): String = json.encodeToString(serializer(), this)
 

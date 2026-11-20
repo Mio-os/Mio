@@ -43,19 +43,20 @@ class MessageRepositoryImpl(
     ): com.mine.minechat.core.model.TimelineWindow =
         readTimelineWindow(sessionId, request, messageDao, messagePartDao, tx)
 
-    override suspend fun publishAutomationResult(sessionId: String, output: List<ChatMessagePart>): Boolean = tx.run {
-        val parent = flattenTimeline(messageDao.getBySession(sessionId)).lastOrNull()
-        if (parent?.role == ChatRole.User.name) return@run false
-        val id = UUID.randomUUID().toString()
-        val now = System.currentTimeMillis()
-        messageDao.upsert(MessageEntity(
-            id = id, sessionId = sessionId, role = ChatRole.Assistant.name, parentId = parent?.id,
-            swipeGroupId = id, content = output.joinedText(), source = com.mine.minechat.core.model.MessageSource.SCHEDULE,
-            modelId = null, createdAt = now, finishedAt = now,
-        ))
-        messagePartDao.persistParts(id, output)
-        true
+    override suspend fun deliverAutomationReceipt(sessionId: String, replyId: String?, runId: String, output: List<ChatMessagePart>): Boolean = tx.run {
+        if (replyId == null) {
+            val id = "automation-receipt:$runId"
+            messageDao.getById(id)?.sessionId == sessionId || publishReceipt(messageDao, messagePartDao, sessionId, output, id)
+        } else {
+            val prefix = "automation:$replyId:$runId:"
+            messagePartDao.getByMessage(replyId).any { it.id.startsWith(prefix) } || appendAutomationResult(sessionId, replyId, runId, output)
+        }
     }
+
+    override suspend fun publishAutomationResult(sessionId: String, output: List<ChatMessagePart>): Boolean = tx.run {
+        publishReceipt(messageDao, messagePartDao, sessionId, output, UUID.randomUUID().toString())
+    }
+
 
     override suspend fun automationUser(sessionId: String, userId: String): ChatMessage? =
         messageDao.getById(userId)?.takeIf { it.sessionId == sessionId && it.role == ChatRole.User.name }?.toDomain(emptyList())
@@ -204,6 +205,7 @@ class MessageRepositoryImpl(
             statsToolTimeMs = stats?.toolTimeMs,
             statsTtftSumMs = stats?.ttftSumMs,
             statsTtftCount = stats?.ttftCount,
+            interrupted = stats?.interrupted == true,
         )
         tx.run {
             messageDao.upsert(entity)

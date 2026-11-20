@@ -54,8 +54,28 @@ class AgentRuntimeFactoryTest {
         assertEquals(parts("external reply"), timeline.getValue(externalRun.resultMessageId!!).parts)
         assertEquals(parts("human reply"), timeline.getValue(userRun.resultMessageId!!).parts)
         assertEquals(listOf("external", "user"), f.messages.userSources.values.toList())
-        assertEquals(listOf("s", "s"), f.completedSessions)
+        assertEquals(listOf("s"), f.completedSessions, "只有人工发起的主回复参与轮次自动化")
         assertEquals(2, f.stream.calls)
+    }
+
+    @Test
+    fun `manual direct completion in FREE and FLOW persists one reply without model calls`() = runTest {
+        for (mode in RunMode.entries) {
+            val f = Fixture(backgroundScope, answers())
+            val stages = listOf(
+                com.mine.minechat.core.model.RunIntervention(com.mine.minechat.core.model.RunPhase.BEFORE_MAIN, result = "run.input"),
+                com.mine.minechat.core.model.RunIntervention(com.mine.minechat.core.model.RunPhase.BEFORE_COMMIT, result = "run.reply"),
+            )
+            f.sessions.rows["s"] = f.sessions.rows.getValue("s").copy(
+                config = SessionConfig(chatModelId = "m", runMode = mode, flowId = "g", runInterventions = stages),
+            )
+            val send = f.send.send(SendChat("s", NewChat("a", "m"), parts("direct"), "request", null)) as SendChatResult.Accepted
+            val run = f.queries.awaitRun(send.runId)!!
+            assertEquals(AgentRunView.State.COMPLETED, run.state, failures::toString)
+            assertEquals(parts("direct"), f.queries.timeline("s").single { it.id == run.resultMessageId }.parts)
+            assertEquals(0, f.stream.calls)
+            assertEquals(listOf("s"), f.completedSessions)
+        }
     }
 
     @Test

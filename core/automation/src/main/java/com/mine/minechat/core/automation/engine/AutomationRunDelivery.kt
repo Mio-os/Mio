@@ -27,11 +27,11 @@ internal class AutomationRunDelivery(
     private val turns: Lazy<AutomationTurnPort>,
     private val scope: CoroutineScope,
 ) {
-    suspend fun reconcile() {
+    suspend fun reconcile(configured: (suspend (AutomationRun, AutomationDeliveryResult) -> AutomationDeliveryResult)? = null) {
         for (run in ledger.unfinished()) {
             val result = turns.value.recoveredResult(requireNotNull(run.kernelRunId))
                 ?: AutomationDeliveryResult(AutomationRunStatus.FAILED, "INTERRUPTED")
-            ledger.finish(run.settled(result))
+            ledger.finish(run.settled(if (run.triggerKey != null && configured != null) configured(run, result) else result))
         }
     }
 

@@ -108,11 +108,12 @@ data class AutomationTask(
     val bindingOverrides: AgentConfigOverrides = AgentConfigOverrides(),
     val resolvedConfig: AgentConfigBaseline? = null,
     val scopeAvailable: Boolean = true,
+    val recipe: AutomationRecipe? = null,
 )
 
 fun AutomationTask.hasTimeTrigger() = triggers.any { it !is AutomationTrigger.Rounds }
 
-fun AutomationTask.isSupportedSetup() = when (execution) {
+fun AutomationTask.isSupportedSetup() = recipe?.validFor(this) ?: when (execution) {
     ExecutionKind.INJECT -> !hasTimeTrigger()
     ExecutionKind.CHILD -> !returnResult || !hasTimeTrigger() || anchorType == "SESSION"
     ExecutionKind.DELIVER -> true
@@ -144,6 +145,13 @@ data class AutomationRun(
     val usagePromptTokens: Int? = null,
     val usageCompletionTokens: Int? = null,
     val kernelRunId: String? = null,
+    val triggerKey: String? = null,
+    val logicalTarget: String? = null,
+    val sourceSessionId: String? = null,
+    val sourceReplyId: String? = null,
+    val ruleVersion: Long? = null,
+    val inputIds: List<String> = emptyList(),
+    val configSnapshot: String? = null,
 )
 
 // ── 事件总线 ──
@@ -153,6 +161,7 @@ data class AutomationRun(
 // 迁出记忆整体退役——沉淀触发 = 任务上的 Rounds/时间触发器；turn_finished 只喂 Rounds 计数。
 object AutomationEvent {
     // 一轮生成成功后（Rounds 触发器的唯一评估信号，带 sessionId 载荷）
+    const val TURN_COMMITTED = "turn_committed"
     const val TURN_FINISHED = "turn_finished"
     // 后台作业完成（常量保留未接线）
     const val JOB_FINISHED = "job_finished"

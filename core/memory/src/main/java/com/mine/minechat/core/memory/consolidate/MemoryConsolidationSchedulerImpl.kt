@@ -66,5 +66,6 @@ internal class MemoryConsolidationSchedulerImpl(
         if (MaintenanceGate.isActive()) return
         sessionRepo.sweepDerivedSessions(cutoff)
         runDao.deleteExpiredBefore(cutoff)
+        runDao.deleteExpiredWindowReceipts(cutoff)
     }
 }

@@ -75,7 +75,8 @@ class AgentRuntimeFactory(
         }
 
         fun completed(sid: String, reply: String, source: RunSource?, context: RunContext) {
-            automationEvents.emit(AutomationEvent.TURN_FINISHED, sid)
+            if (source == RunSource.USER && context.userInitiated && context.automationTaskId == null)
+                automationEvents.turnCommitted(sid, reply)
             runCatching {
                 automation.value.after(sid, reply, source, context) { timeline.changed(sid) }
             }.onFailure { MineLog.w("AgentRuntime", "Failed to submit reply automation", it) }

@@ -35,12 +35,20 @@ data class AutomationTaskEntity(
 )
 
 // 自动化运行行（automation_runs）：一次触发 = 一行；fan-out 逐目标各一条。倒序限量查询。
-@Entity(tableName = "automation_runs", indices = [Index("taskId"), Index("started_at")])
+@Entity(tableName = "automation_runs", indices = [Index("taskId"), Index("started_at"),
+    Index(value = ["taskId", "trigger_key", "logical_target"], unique = true)])
 data class AutomationRunEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     @ColumnInfo(name = "taskId") val taskId: String,
     @ColumnInfo(name = "session_id") val sessionId: String?,
     @ColumnInfo(name = "kernel_run_id") val kernelRunId: String? = null,
+    @ColumnInfo(name = "trigger_key") val triggerKey: String? = null,
+    @ColumnInfo(name = "logical_target") val logicalTarget: String? = null,
+    @ColumnInfo(name = "source_session_id") val sourceSessionId: String? = null,
+    @ColumnInfo(name = "source_reply_id") val sourceReplyId: String? = null,
+    @ColumnInfo(name = "rule_version") val ruleVersion: Long? = null,
+    @ColumnInfo(name = "input_ids") val inputIds: String = "[]",
+    @ColumnInfo(name = "config_snapshot") val configSnapshot: String? = null,
     @ColumnInfo(name = "started_at") val startedAt: Long,
     @ColumnInfo(name = "finished_at") val finishedAt: Long?,
     // RUNNING | COMPLETED | FAILED | SKIPPED
@@ -63,4 +71,6 @@ data class AutomationRoundCursorEntity(
     @ColumnInfo(name = "task_id") val taskId: String,
     @ColumnInfo(name = "session_id") val sessionId: String,
     @ColumnInfo(name = "last_claimed_turn_at") val lastClaimedTurnAt: Long,
+    @ColumnInfo(name = "claimed_users") val claimedUsers: String = "[]",
+    @ColumnInfo(name = "consumed_messages") val consumedMessages: String = "[]",
 )

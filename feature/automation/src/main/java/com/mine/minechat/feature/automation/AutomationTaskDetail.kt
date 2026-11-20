@@ -66,12 +66,19 @@ fun AutomationTaskDetailScreen(
             onOpenTools = { onOpenTools(current.id) },
             onOpenBindings = onOpenBindings,
             onSetGlobalScope = viewModel::setGlobalScope,
+            onPickDispatchTarget = { assistant ->
+                onOpenScope(scope.picker(if (assistant) com.mine.minechat.feature.automation.navigation.AutomationScopePickerMode.ASSISTANT
+                    else com.mine.minechat.feature.automation.navigation.AutomationScopePickerMode.SESSION)) { target ->
+                    viewModel.saveConfig { old ->
+                        val recipe = requireNotNull(old.recipe)
+                        old.copy(recipe = if (assistant) recipe.copy(targetAssistantId = target.anchorId) else recipe.copy(timerSessionId = target.anchorId))
+                    }
+                    com.mine.minechat.core.domain.repository.AutomationScopeResult.APPLIED
+                }
+            },
             onPickScope = { mode -> onOpenScope(scope.picker(mode), viewModel::setScope) },
         ) {
             SavedTaskFeedback(current)
-            if (current.action == com.mine.minechat.core.model.AutomationAction.MEMORY_CONSOLIDATE &&
-                current.execution == com.mine.minechat.core.model.ExecutionKind.CHILD && !current.returnResult
-            ) MemoryAutomationRuns(current)
         }
     }
 }

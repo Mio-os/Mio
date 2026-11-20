@@ -49,6 +49,9 @@ internal fun ChatSessionConfigAction(
         permissions = bindings.permissions,
         onToolsClick = { bindings.onOpenSessionConfig(SessionConfigTarget.Tools, effectiveConfig) },
         onMemoryClick = { bindings.onOpenSessionMemory(bindings.sessionId) },
+        onInterventionClick = if (bindings.onOpenSessionAutomation != null && bindings.sessionId.isNotBlank()) {
+            { bindings.onOpenSessionConfig(SessionConfigTarget.Intervention, effectiveConfig) }
+        } else null,
         onAutomationClick = bindings.onOpenSessionAutomation
             ?.takeIf { bindings.sessionId.isNotBlank() }
             ?.let { open -> { open(bindings.sessionId) } },
@@ -80,6 +83,7 @@ internal fun ConfigBoxMenus(
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
     permissions: PermissionControls? = null,
+    onInterventionClick: (() -> Unit)? = null,
     onAutomationClick: (() -> Unit)? = null,
     anchor: @Composable () -> Unit = {},
 ) {
@@ -110,6 +114,7 @@ internal fun ConfigBoxMenus(
                 permissions = permissions,
                 onPermissionClick = { page = ConfigBoxPage.Permission },
                 onMemoryClick = { close(); onMemoryClick() },
+                onInterventionClick = onInterventionClick?.let { fn -> { close(); fn() } },
                 onAutomationClick = onAutomationClick?.let { fn -> { close(); fn() } },
                 onBindingClick = { close(); onBindingClick() },
                 onCompressClick = { close(); onCompressClick() },
@@ -151,6 +156,7 @@ private fun ConfigBoxMainRows(
     onCompressNow: () -> Unit,
     permissions: PermissionControls?,
     onPermissionClick: () -> Unit,
+    onInterventionClick: (() -> Unit)?,
     onAutomationClick: (() -> Unit)?,
 ) {
     ConfigBoxRow(
@@ -187,6 +193,9 @@ private fun ConfigBoxMainRows(
             onClick = onAutomationClick,
         )
     }
+    if (onInterventionClick != null) ConfigBoxRow(
+        leadingIcon = { ConfigBoxIcon(AppIcons.Settings_Flow) }, title = "运行干预", value = "", onClick = onInterventionClick,
+    )
     ConfigBoxBindingRows(config, sessionId, onBindingClick)
     ConfigBoxRow(
         leadingIcon = { ConfigBoxIcon(AppIcons.Settings_Flow) },

@@ -18,6 +18,19 @@ import org.junit.jupiter.api.Test
 class SessionConfigRoundTripTest {
 
     @Test
+    fun `local explicit empty and removal preserve the assistant birth stages`() {
+        val stages = listOf(com.mine.minechat.core.model.RunIntervention(com.mine.minechat.core.model.RunPhase.BEFORE_MAIN, result = "run.input"))
+        val base = AgentConfigResolver.builtin.copy(values = SessionConfig(runInterventions = stages))
+        val origin = AgentConfigSource(AgentConfigScope.ASSISTANT, "a")
+        val row = configRow(ConfigScope.SESSION, "s").freeze(base, origin, 1)
+        val key = SessionConfig::runInterventions.name
+        val off = row.patchField(key, SessionConfig())
+        assertEquals(emptyList<Any>(), off.toSessionConfig().runInterventions)
+        assertEquals(stages, off.patchField(key, null).toSessionConfig().runInterventions)
+        assertEquals(emptyList<Any>(), AgentConfigResolver.forDelegation(base.values).runInterventions)
+    }
+
+    @Test
     fun `整包真值往返不丢不串`() {
         val base = com.mine.minechat.core.domain.session.AgentConfigResolver.builtin.copy(values = fullConfig())
         val origin = com.mine.minechat.core.model.AgentConfigSource(com.mine.minechat.core.model.AgentConfigScope.ASSISTANT, "a1")

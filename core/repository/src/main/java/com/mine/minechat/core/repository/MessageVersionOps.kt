@@ -69,6 +69,7 @@ internal class MessageVersionOps(
                 statsToolTimeMs = stats?.toolTimeMs,
                 statsTtftSumMs = stats?.ttftSumMs,
                 statsTtftCount = stats?.ttftCount,
+                interrupted = stats?.interrupted == true,
             )
             messageDao.clearSelectedOfGroup(groupId)
             messageDao.upsert(entity)

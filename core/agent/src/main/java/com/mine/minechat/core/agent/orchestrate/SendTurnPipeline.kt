@@ -72,7 +72,7 @@ class SendTurnPipeline(
         val (session, assistant) = resolution
         val automation = (request.automationTaskId ?: request.context.automationTaskId)?.let { taskId ->
             automationTasks?.getById(taskId)?.takeIf {
-                it.enabled && it.scopeAvailable && it.isSupportedSetup() && automationPresets?.getById(it.presetId) != null
+                it.enabled && it.scopeAvailable && it.isSupportedSetup() && (it.recipe != null && request.useFrozenAutomationConfig || automationPresets?.getById(it.presetId) != null)
             } ?: run {
                 listener.onRunSkipped("AUTOMATION_UNAVAILABLE", "自动化任务或其预设已不可用")
                 return
@@ -141,7 +141,7 @@ class SendTurnPipeline(
                 assistant = assistant,
                 sessionConfig = effective,
                 history = promptChain,
-                userInput = if (automation == null) parts else listOf(ChatMessagePart.Text("自动化任务已触发。")),
+                userInput = if (automation == null || automation.recipe != null) parts else listOf(ChatMessagePart.Text("自动化任务已触发。")),
                 modelId = modelId,
                 listener = listener,
                 receiptMessages = receipts?.messages.orEmpty(),
