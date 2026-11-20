@@ -1,6 +1,7 @@
 package com.mine.minechat.core.session
 
 import com.mine.minechat.core.domain.session.IndexedSessionEvent
+import com.mine.minechat.core.domain.session.field
 import com.mine.minechat.core.model.session.SessionEvent
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** 仅打开的会话持有通知槽。先订阅再从游标追读，合并通知也不丢记录。 */
 internal object SessionLogChanges {
@@ -105,7 +107,9 @@ internal class SessionLogIndex(private val root: File, private val json: Json) {
     }
 
     private fun indexed(line: String, segment: Int, offset: Long, bytes: Int) = decode(line)?.let { event ->
-        val summary = JsonObject(event.payload.filterKeys { it in indexedFields })
+        val fields = event.payload.filterKeys { it in indexedFields }.toMutableMap()
+        if (event.type == "assistant/message") event.field("text")?.take(100)?.let { fields["preview"] = JsonPrimitive(it) }
+        val summary = JsonObject(fields)
         IndexedSessionEvent(event.copy(payload = summary), segment, offset, bytes)
     }
 

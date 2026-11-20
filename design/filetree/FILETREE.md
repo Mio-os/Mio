@@ -398,6 +398,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   └── VoiceInputWiring.kt · UI 接线（`rememberVoiceInputWiring`）：RECORD_AUDIO 运行时申请 + 错误文案转全局 Snackbar；**授权成功不自动开录**，只提示「请再长按一次」（弹框期间手指大概率已抬，自动开录会录到「放下手机」片段且**松手事件已错过 ⇒ 录音永不停止**）；返 `VoiceInputWiring(state, amplitude, onLongPressStart, onLongPressEnd)` 喂 ComposerBindings（state/amplitude = 胶囊波形的驱动流）
 │   │       │   ├── navigation/ChatRoute.kt · 聊天、子代理会话和待发附件图片预览的 Navigation 3 路由。
 │   │       │   ├── history/SessionHistoryPane.kt · 会话轨迹、历史分页及按需事件详情。
+│   │       │   ├── history/TraceRow.kt · 单行轨迹的角色、摘要、时间和请求详情页签。
 │   │       │   ├── history/SessionStatistics.kt · 会话和运行的统计、历史回复汇总与轨迹入口。
 │   │       │   ├── history/StepSummary.kt · 步骤延迟、上下文变化及并行执行时间条。
 │   │       │   ├── navigation/SessionDirectorySlot.kt · 由应用装配的会话目录编辑插槽。
@@ -1533,6 +1534,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── SessionTrace.kt · 运行时钟、事件关联、子作用域和操作区间。
 │   │   │   │   ├── SessionHistory.kt · 按会话读取消息摘要和历史运行的契约。
 │   │   │   │   ├── SessionHistoryQuery.kt · 合并日志、内核运行与消息，加载事件详情。
+│   │   │   │   ├── TraceRecord.kt · 按记录顺序投影轨迹，关联模型尝试、分步组装与请求阶段。
 │   │   │   │   ├── SessionMetrics.kt · 按运行与步骤计算请求、并行工具、用量和计时。
 │   │   │   │   └── SessionLog.kt · 会话日志写入、重放、按游标分页、订阅及详情读口。
 │   │   │   ├── toolloop/            · 工具循环预算（包 com.mine.minechat.core.domain.toolloop；自 feature:chat 下沉，消费 task 压缩引擎 + 仓库设置接口 → design/功能/工具循环预算/方案.md）
@@ -1662,6 +1664,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   └── ToolExposureTest.kt · #67 纯函数面契约 5 例：residentTools（勾选组过滤 / MCP 永不常驻 / 空勾选=纯聊天）+ poolTools（本地恒入池 / MCP 按 server id 过滤且 refreshMCP 只收启用清单）
 │   │       │   ├── session/
 │   │       │   │   ├── SessionHistoryMetricsTest.kt · 验证并行区间、分母覆盖、重试和历史归属。
+│   │       │   │   ├── TraceRecordTest.kt · 验证请求重试、分支隔离、旧回合归属及轨迹分页边界。
 │   │       │   │   ├── SessionQueryTest.kt · 会话查询契约单测（时间线/树链取段；细目以文件为准）
 │   │       │   │   └── SubagentSettlementTest.kt · 结算路由单测：MEMORY 沉淀会话不投结算 / 有 parent 只投直接父级 / 普通会话无 parent 不投
 │   │       │   ├── schedule/

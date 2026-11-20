@@ -21,7 +21,9 @@ import kotlinx.serialization.json.put
 data class HistoryLine(val key: String, val event: SessionEvent, val index: IndexedSessionEvent? = null, val message: HistoryMessage? = null)
 data class RunMetrics(val id: String, val state: String?, val time: Long, val total: SessionMetrics,
     val started: Boolean, val steps: Map<String, SessionMetrics>, val transitions: Map<String, StepTransition>, val legacy: HistoryMessage?)
-data class HistoryPage(val rows: List<HistoryLine>, val stats: SessionMetrics, val runs: List<RunMetrics>, val legacy: List<HistoryMessage>, val complete: Boolean = true)
+data class HistoryPage(val rows: List<HistoryLine>, val stats: SessionMetrics, val runs: List<RunMetrics>, val legacy: List<HistoryMessage>, val complete: Boolean = true) {
+    val trace = traceRecords(rows)
+}
 
 class SessionHistoryQuery(private val logs: SessionLogSource, private val messages: HistoryMessages,
     private val runs: HistoryRuns, private val sessions: SessionRepository, private val bodies: MessageRepository) {
@@ -33,7 +35,7 @@ class SessionHistoryQuery(private val logs: SessionLogSource, private val messag
         val tail = earlier(id, null)
         if (tail.isNotEmpty()) emit(HistoryPage(tail, SessionMetrics(emptyList()), emptyList(), emptyList(), complete = false))
         emitAll(fullHistory(id))
-    }
+    }.flowOn(Dispatchers.Default)
 
     private fun fullHistory(id: String) = combine(
         logs.observe(id).runningReduce { acc, batch -> acc + batch },
@@ -82,7 +84,11 @@ internal fun projectHistory(id: String, entries: List<IndexedSessionEvent>, stor
             group.any { it.type == "run/start" } || (group.none { it.type == "run/queued" } && rec?.state in setOf("running","completed","failed","interrupted")),
             group.filter { it.stepKey() != null }.groupBy { it.stepKey()!! }.mapValues { SessionMetrics(it.value) }, transitions(group), legacy)
     }.sortedByDescending { it.time }
-    val recorded = entries.map { HistoryLine("event:${it.event.seq}", it.event, it) }
+    val recorded = entries.map { entry ->
+        val event = entry.event
+        val message = if (event.type == "message/committed") messages[event.field("messageId")] else null
+        HistoryLine("event:${event.seq}", event, entry, message)
+    }
     val facts = mutableListOf<HistoryLine>()
     fun add(key: String, time: Long, type: String, data: JsonObject, msg: HistoryMessage? = null) {
         facts += HistoryLine(key, SessionEvent(-1, time, id, type, data), message = msg)

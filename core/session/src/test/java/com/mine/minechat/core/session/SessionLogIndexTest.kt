@@ -25,6 +25,7 @@ class SessionLogIndexTest {
                 seen += batch.map { it.event.seq }
                 for (entry in batch) {
                     assertFalse(entry.event.payload.containsKey("text"))
+                    assertEquals("正文".repeat(50), entry.event.payload["preview"]!!.jsonPrimitive.content)
                     assertEquals("正文".repeat(90),source.detail("a",entry)!!.payload["text"]!!.jsonPrimitive.content)
                 }
                 if (seen.size == 60) { repeat(15) { append(60 + it) } }
