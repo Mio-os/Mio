@@ -62,7 +62,7 @@ internal object SessionForkOps {
     ) {
         val messages = messageDao.getBySession(sourceId)
         if (messages.isEmpty()) return
-        val partsByMessage = partDao.getBySession(sourceId).groupBy { it.messageId }
+        val partsByMessage = partDao.getBySession(sourceId).filterNot { it.type == StoredChangeLink.TYPE }.groupBy { it.messageId }
         val idMap = messages.associate { it.id to UUID.randomUUID().toString() }
         val groupMap = messages.mapNotNull { it.swipeGroupId }.distinct()
             .associateWith { UUID.randomUUID().toString() }
@@ -110,7 +110,7 @@ internal object SessionForkOps {
                 swipeGroupId = newMessageId,
                 isSelected = true,
             )
-            val parts = partDao.getByMessage(m.id)
+            val parts = partDao.getByMessage(m.id).filterNot { it.type == StoredChangeLink.TYPE }
             // 窗口拷贝：折叠锚保留原值（折叠区间通常不在窗口内；目标侧对它「展开」会拿到可读拦截）
             if (parts.isNotEmpty()) {
                 newParts += parts.map { p ->

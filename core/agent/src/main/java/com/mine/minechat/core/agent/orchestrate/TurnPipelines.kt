@@ -172,6 +172,7 @@ class TurnPipelines(
             context = sessionRepo.resolveRunContext(request.sessionId, request.context),
             rootSessionId = request.sessionId,
             userMessageId = if (fromUser) target.id else target.parentId,
+            regenerateId = target.id.takeUnless { fromUser },
         )
         runner().generateWithPresenter(
             identity = identity,
@@ -228,7 +229,8 @@ class TurnPipelines(
             promptHistory = timeline.take(userIndex),
             assistantId = request.assistantId,
         )
-        val identity = TurnIdentity(request.sessionId, request.replyId, request.source, request.sessionId, context = sessionRepo.resolveRunContext(request.sessionId, request.context))
+        val identity = TurnIdentity(request.sessionId, request.replyId, request.source, request.sessionId,
+            context = sessionRepo.resolveRunContext(request.sessionId, request.context), replyParentId = user.id)
         flowPort.execute(send, listener, identity, resolution, FlowReplay(previousReply?.id), receipts = null)
     }
 }

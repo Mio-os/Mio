@@ -92,11 +92,15 @@ internal suspend fun MessagePartDao.writeReceiptPlacements(ids: List<String>, pl
 
 internal class StoredMessageParts(rows: List<MessagePartEntity>, sizeHint: Int) {
     private val partsById = HashMap<String, MutableList<ChatMessagePart>>(sizeHint)
+    private val changes = mutableMapOf<String, MutableList<String>>()
     private val placements = mutableMapOf<String, ReceiptPlacement>()
 
     init {
         for (row in rows) {
-            if (row.type == MessagePartEntity.RECEIPT_PLACEMENT) {
+            if (row.type == StoredChangeLink.TYPE) {
+                val link = Json.decodeFromString<StoredChangeLink>(row.content)
+                if (link.version == 1 && link.type == StoredChangeLink.TYPE) changes.getOrPut(row.messageId) { mutableListOf() }.add(link.changeSetId)
+            } else if (row.type == MessagePartEntity.RECEIPT_PLACEMENT) {
                 placements[row.messageId] = ReceiptPlacement.valueOf(row.content)
             } else {
                 row.toPart()?.let { partsById.getOrPut(row.messageId) { ArrayList(2) }.add(it) }
@@ -104,7 +108,9 @@ internal class StoredMessageParts(rows: List<MessagePartEntity>, sizeHint: Int) 
         }
     }
 
-    fun read(row: MessageEntity): ChatMessage = row.toDomain(partsById[row.id].orEmpty(), placements[row.id])
+    fun read(row: MessageEntity): ChatMessage = row.toDomain(partsById[row.id].orEmpty(), placements[row.id]).let { message ->
+        changes[row.id]?.let { message.copy(workspaceChangeIds = it) } ?: message
+    }
 }
 
 // 正文冗余列 message.content 的来源：正文分片按序换行拼接

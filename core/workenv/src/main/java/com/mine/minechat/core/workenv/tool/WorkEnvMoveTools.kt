@@ -26,7 +26,7 @@ class WorkEnvDeleteFileTool(
         name = TOOL_NAME,
         access = com.mine.minechat.core.model.ToolAccess.CHANGE,
         description = "删除工作环境中的文件或目录：目录会连同其下全部内容递归删除，返回删除的条目数。" +
-            "操作不可恢复，请确认路径。",
+            "私有工作区内的普通文件支持从变更卡撤销。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -54,8 +54,10 @@ class WorkEnvDeleteFileTool(
                 is WorkEnvToolContext.Root.Ok -> {
                     val path = str(arguments, "path") ?: return@run err("缺少路径参数 path。")
                     val resolved = ctx.resolvePath(root, path)
-                    val count = FileOps.delete(resolved.root, resolved.rel)
-                    ok(if (count > 1) "已删除 $path（含 $count 个条目）" else "已删除 $path")
+                    ctx.modify(call, root, listOf(resolved)) {
+                        val count = FileOps.delete(resolved.root, resolved.rel)
+                        ok(if (count > 1) "已删除 $path（含 $count 个条目）" else "已删除 $path")
+                    }
                 }
             }
         }
@@ -116,8 +118,10 @@ class WorkEnvMoveFileTool(
                     if (src.root != dst.root) {
                         return@run err("暂不支持跨根移动（workspace ↔ ext ↔ skills）；请先复制到目标根再删除源文件。")
                     }
-                    FileOps.move(src.root, src.rel, dst.rel)
-                    ok("已移动：$source → $destination")
+                    ctx.modify(call, root, listOf(src, dst)) {
+                        FileOps.move(src.root, src.rel, dst.rel)
+                        ok("已移动：$source → $destination")
+                    }
                 }
             }
         }

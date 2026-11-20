@@ -29,6 +29,8 @@ data class ToolCallContext(
     val userMessageId: String? = null,
     val comfyOffer: com.mine.minechat.core.comfy.ComfyOffer? = null,
     val acceptsRequiredReceipts: Boolean = false,
+    val regenerateId: String? = null,
+    val replyParentId: String? = null,
 ) {
     val runtimeConfig get() = context.overrideConfig
 }

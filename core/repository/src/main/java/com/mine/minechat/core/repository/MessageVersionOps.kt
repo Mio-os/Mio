@@ -16,6 +16,7 @@ internal class MessageVersionOps(
     private val messageDao: MessageDao,
     private val messagePartDao: MessagePartDao,
     private val tx: TransactionRunner,
+    private val workspaceLinks: WorkspaceMessageLinks? = null,
 ) {
 
     suspend fun messageVersion(id: String): ChatMessage? = messageDao.getById(id)?.let {
@@ -45,6 +46,7 @@ internal class MessageVersionOps(
         val existing = messageDao.getById(existingId)
             ?: throw IllegalStateException("重生成失败：原消息不存在（$existingId）")
         val groupId = existing.swipeGroupId ?: existing.id
+        val links = workspaceLinks?.prepare(existing.sessionId, id).orEmpty()
         return tx.run {
             val entity = MessageEntity(
                 id = id,
@@ -74,8 +76,9 @@ internal class MessageVersionOps(
             messageDao.clearSelectedOfGroup(groupId)
             messageDao.upsert(entity)
             messagePartDao.persistParts(id, parts)
-            entity.toDomain(parts)
-        }.recordCommitted(existing.sessionId)
+            workspaceLinks?.insert(id, links)
+            entity.toDomain(parts).copy(workspaceChangeIds = links.map { it.changeSetId })
+        }.also { workspaceLinks?.linked(links) }.recordCommitted(existing.sessionId)
     }
 
     suspend fun edit(messageId: String, parts: List<ChatMessagePart>): ChatMessage {

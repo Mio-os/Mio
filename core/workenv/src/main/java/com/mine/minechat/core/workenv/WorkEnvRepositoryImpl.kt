@@ -27,7 +27,7 @@ class WorkEnvRepositoryImpl(private val engineProvider: () -> WorkEnvEngine) : W
     }
 
     override suspend fun delete(id: String) {
-        withContext(Dispatchers.IO) { engine.store.delete(id) }
+        withContext(Dispatchers.IO) { engine.changes.locked(id) { engine.store.delete(id) } }
     }
 
     override suspend fun extension(id: String): WorkEnvExtension? =

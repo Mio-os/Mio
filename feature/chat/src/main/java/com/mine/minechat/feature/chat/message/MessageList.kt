@@ -224,7 +224,7 @@ fun MessageList(
     ) {
         {
             messageItems(
-                messages = messages, versions = versions,
+                messages = messages, versions = versions, sessionId = sid,
                 generating = generating && newerCount == 0, newerCount = newerCount,
                 rows = rows, pages = restoredPages, pageScope = scope,
                 config = config, skin = skin, macroEvaluator = macroEvaluator,

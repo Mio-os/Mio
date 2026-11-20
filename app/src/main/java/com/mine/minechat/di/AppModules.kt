@@ -111,7 +111,8 @@ val appModule = module {
     single {
         val koin = getKoin()
         BootstrapService(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(),
-            startBackgroundDelivery = { koin.get<com.mine.minechat.core.runtime.RuntimeBackgroundDelivery>() })
+            startBackgroundDelivery = { koin.get<com.mine.minechat.core.runtime.RuntimeBackgroundDelivery>() },
+            recoverChanges = { koin.get<com.mine.minechat.core.repository.WorkspaceMessageLinks>().recover() })
     }
     // 工具目录装配：本地全套工具（萌百/Hanime1/网页抓取/RAG/工作环境/生图/记忆/子代理/任务清单等），
     // 两处 get() 共用 core:network 的共享 OkHttpClient。本地工具页的显示顺序由 feature:tools 的 LocalToolSection 定义。

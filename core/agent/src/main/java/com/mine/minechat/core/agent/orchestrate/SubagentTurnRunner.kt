@@ -142,6 +142,7 @@ class SubagentTurnRunner(
             replyId = replyId,
             runSource = request.source ?: if (isMemory) RunSource.MEMORY else RunSource.SUBAGENT,
             rootSessionId = session.parentSessionId,
+            userMessageId = userId,
             context = request.context,
         )
         try {

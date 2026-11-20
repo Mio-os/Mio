@@ -45,4 +45,5 @@ data class ChatMessage(
     val stats: GenerationStats? = null,
     // 仅在交付边界明确时填写；历史回执和随用户恢复发送的回执为空。
     val receiptPlacement: ReceiptPlacement? = null,
+    val workspaceChangeIds: List<String> = emptyList(),
 )

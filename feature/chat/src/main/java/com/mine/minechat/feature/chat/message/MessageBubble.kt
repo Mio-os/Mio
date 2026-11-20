@@ -89,6 +89,7 @@ fun MessageBubble(
     onListen: ((String) -> Unit)? = null,
     flowRun: FlowExecution? = null,
     readOnly: Boolean = false,
+    sessionId: String = "",
 ) {
     val slice = LocalReadBodySlice.current?.section
     val showStart = slice == null || slice == ReadSlice.Head
@@ -96,7 +97,7 @@ fun MessageBubble(
     val isUser = message.role == ChatRole.User
     val blockEntry = rememberStreamEntryScope(message.parts)
     // 空占位门：发送瞬间的空 parts 占位整条不渲染（≈0 高），首内容到达后原地长出。
-    if (message.parts.isEmpty() && flowRun == null) return
+    if (message.parts.isEmpty() && message.workspaceChangeIds.isEmpty() && flowRun == null) return
     val finishing = LocalFinishingReply.current
     val bodyStreaming = !isUser && (streaming || finishing)
     var fullBody by rememberSaveable(message.id) { mutableStateOf(false) }
@@ -207,6 +208,9 @@ fun MessageBubble(
                     if (showEnd && deliverables.isNotEmpty()) {
                         Box(Modifier.streamBlockEntry(blockEntry)) { DisableSelection { DeliverableBar(deliverables) } }
                     }
+                }
+                if (showEnd && !isUser && !streaming && sessionId.isNotEmpty() && message.workspaceChangeIds.isNotEmpty()) {
+                    com.mine.minechat.feature.chat.message.parts.WorkspaceChangeCards(sessionId, message.id, message.workspaceChangeIds, readOnly, Modifier.streamBlockEntry(blockEntry))
                 }
                 // 快捷栏（交付栏之下、统计栏之上；竖序恒定——隐藏只是显隐，流式期整个不在不留占位，
                 // 生成结束原地长出〔AnimatedVisibility 展开+淡入〕，消失一律缓收）

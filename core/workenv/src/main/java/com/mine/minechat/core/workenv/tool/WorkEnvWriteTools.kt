@@ -70,8 +70,10 @@ class WorkEnvWriteFileTool(
                     val content = arguments["content"]?.jsonPrimitive?.contentOrNull
                         ?: return@run err("缺少内容参数 content。")
                     val resolved = ctx.resolvePath(root, path)
-                    FileOps.write(resolved.root, resolved.rel, content)
-                    ok("已写入 $path（${fmtBytes(content.toByteArray(Charsets.UTF_8).size.toLong())}）")
+                    ctx.modify(call, root, listOf(resolved), content) {
+                        FileOps.write(resolved.root, resolved.rel, content)
+                        ok("已写入 $path（${fmtBytes(content.toByteArray(Charsets.UTF_8).size.toLong())}）")
+                    }
                 }
             }
         }
@@ -146,21 +148,16 @@ class WorkEnvEditFileTool(
                         ?: return@run err("缺少 new_text 参数。")
                     val replaceAll = WorkEnvToolContext.bool(arguments, "replace_all")
                     val resolved = ctx.resolvePath(root, path)
-                    val current = FileOps.readText(
-                        resolved.root,
-                        resolved.rel,
-                        maxBytes = WorkEnvLimits.WRITE_MAX_BYTES.toInt(),
-                    )
-                    if (current.truncated) {
-                        return@run err(
-                            "文件超过 ${WorkEnvLimits.WRITE_MAX_BYTES / (1024 * 1024)}MB 编辑上限，" +
-                                "无法整读改写；请用 workenv_write_file 覆盖或拆分处理。",
-                        )
+                    ctx.engine.changes.locked(root.envId) {
+                        val current = FileOps.readText(resolved.root, resolved.rel, WorkEnvLimits.WRITE_MAX_BYTES.toInt())
+                        if (current.truncated) return@locked err("文件超过编辑上限，请拆分处理。")
+                        val patched = EditPatcher.apply(current.text, oldText, newText, replaceAll)
+                        ctx.modify(call, root, listOf(resolved), patched) {
+                            FileOps.write(resolved.root, resolved.rel, patched)
+                            val count = if (replaceAll) EditPatcher.countMatches(current.text, oldText) else 1
+                            ok("已编辑 $path（替换 $count 处）")
+                        }
                     }
-                    val patched = EditPatcher.apply(current.text, oldText, newText, replaceAll)
-                    FileOps.write(resolved.root, resolved.rel, patched)
-                    val count = if (replaceAll) EditPatcher.countMatches(current.text, oldText) else 1
-                    ok("已编辑 $path（替换 $count 处）")
                 }
             }
         }

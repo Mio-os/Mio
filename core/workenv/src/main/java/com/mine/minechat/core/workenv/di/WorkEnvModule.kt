@@ -19,6 +19,7 @@ val workenvModule = module {
     single<com.mine.minechat.core.domain.workspace.WorkspaceSource> {
         com.mine.minechat.core.workenv.WorkEnvWorkspaceSource(get(), get())
     }
+    single<com.mine.minechat.core.domain.workspace.WorkspaceChanges> { get<WorkEnvEngine>().changes }
     single<WorkEnvFileRepository> { WorkEnvFileRepositoryImpl(get()) }
     single<LinuxEnvRepository> { get<WorkEnvEngine>().linuxEnv }
     single<com.mine.minechat.core.domain.tool.PermissionEnvironmentSource> {
