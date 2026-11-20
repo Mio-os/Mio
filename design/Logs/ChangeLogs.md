@@ -1,3 +1,8 @@
+## 2026-11-20 · 数据详情图片共享转场补齐顶角圆角同步插值
+
+- 扩展公共 `sharedElementTransition`（`core:designsystem` `SharedTransitions.kt`），支持传入静止端与对端 `CornerBasedShape`，在共享 Overlay 中按与边界动画同频的 `StiffnessMediumLow` 弹簧同步插值四角圆角（仅在绘制阶段读态、复用 `Path`，不额外触发重组）。
+- 数据详情图库卡片与全屏预览两端（`ImageGalleryTile.kt` / `ImageGalleryScreen.kt`）接入卡片顶角圆角 ↔ 全屏直角的双向插值，底角保持直角，消除进出全屏脱离/落回 `Card` 裁剪时的首尾帧硬切；在 `ImageGalleryTransitionDrawingTest` 中补齐开合全程与中间帧的像素级圆角插值断言，并同步 `design/docs/公共媒体转换实现.md`。
+
 ## 2026-11-20 · 主聊天从 Home 返回的大段正文压力测试
 
 - 在现有离线回放入口加入专项测试，交叉检查四档文本长度、四个投影发布时间、贴底与历史读位，记录每帧已放置正文的位置和高度。

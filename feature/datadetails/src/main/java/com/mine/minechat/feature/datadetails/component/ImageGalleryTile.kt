@@ -8,7 +8,11 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +43,19 @@ import com.mine.minechat.feature.datadetails.R
 import com.mine.minechat.feature.datadetails.GalleryImagePreviewSnapshot
 import java.text.DateFormat
 import java.util.Date
+
+@Composable
+internal fun galleryImageTileTopShape(): CornerBasedShape {
+    val card = CardDefaults.shape as? CornerBasedShape ?: MaterialTheme.shapes.medium
+    return remember(card) {
+        RoundedCornerShape(
+            topStart = card.topStart,
+            topEnd = card.topEnd,
+            bottomEnd = ZeroCornerSize,
+            bottomStart = ZeroCornerSize,
+        )
+    }
+}
 
 @Composable
 internal fun ImageGalleryTile(

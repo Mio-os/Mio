@@ -44,6 +44,7 @@ import com.mine.minechat.core.domain.repository.MediaRepository
 import com.mine.minechat.core.mediaview.MediaImagePreviewContent
 import com.mine.minechat.core.mediaview.MediaImageState
 import com.mine.minechat.feature.datadetails.component.ImageGalleryTile
+import com.mine.minechat.feature.datadetails.component.galleryImageTileTopShape
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
@@ -100,7 +101,10 @@ fun ImageGalleryScreen(
         ImageGalleryTile(
             entry = entry,
             repository = viewModel.repository,
-            imageModifier = Modifier.sharedElementTransition(galleryImageKey(entry.reference)),
+            imageModifier = Modifier.sharedElementTransition(
+                key = galleryImageKey(entry.reference),
+                restShape = galleryImageTileTopShape(),
+            ),
             titleModifier = Modifier.galleryTitleTransition(entry.reference),
             selected = selected,
             onOpen = {
@@ -132,7 +136,10 @@ fun GalleryImagePreviewScreen(
         modifier = Modifier.fillMaxSize(),
         initialImageSize = snapshot?.size,
         imagePlaceholder = snapshot?.thumbnail,
-        imageModifier = Modifier.sharedElementTransition(galleryImageKey(reference)),
+        imageModifier = Modifier.sharedElementTransition(
+            key = galleryImageKey(reference),
+            otherShape = galleryImageTileTopShape(),
+        ),
         initialImage = snapshot?.image,
         titleModifier = Modifier.galleryTitleTransition(reference),
         panelModifier = Modifier.sharedTransitionOverlayFade(GalleryPanelOverlayZIndex),

@@ -131,6 +131,8 @@ class ImageGalleryTransitionDrawingTest {
         }
         compose.waitUntil(timeoutMillis = 10_000) { titlePositions().isNotEmpty() }
         val galleryY = titlePositions().single()
+        val restingCorner = requireNotNull(topLeftCornerInset(compose.onRoot().captureToImage().toPixelMap()))
+        assertTrue("Resting gallery card top-left corner should be rounded: $restingCorner", restingCorner >= 5)
         compose.mainClock.autoAdvance = false
         try {
             compose.onNodeWithText(Title).performClick()
@@ -144,6 +146,12 @@ class ImageGalleryTransitionDrawingTest {
             assertTrue("The flying photo must not completely cover the panel: $sharedOpening",
                 sharedOpening.none { it.panelRed > .94f })
             assertEquals("Panel brightness across the overlay handoff", resting, sharedOpening.last().panelRed, .08f)
+            val openingCorners = opening.filter { it.shared }.mapNotNull { it.cornerInset }
+            assertTrue("Opening transition should interpolate top corners from rounded to sharp: $openingCorners (rest=$restingCorner)",
+                openingCorners.size >= 3 &&
+                    openingCorners.first() >= restingCorner - 2 &&
+                    openingCorners.any { it in 2..(restingCorner - 2) } &&
+                    openingCorners.last() <= 1)
 
             compose.runOnIdle { backStack.removeLastOrNull() }
             val closing = captureFrames(shared)
@@ -153,6 +161,14 @@ class ImageGalleryTransitionDrawingTest {
             assertTrue("Panel should fade out over the flying photo: $sharedClosing",
                 sharedClosing.any { it.panelRed in (resting + .07f)..0.94f })
             assertTrue("Panel should be gone after return", closing.last().panelRed < .05f)
+            val closingCorners = closing.filter { it.shared }.mapNotNull { it.cornerInset }
+            assertTrue(
+                "Closing transition should interpolate top corners back to rounded before handoff: $closingCorners (rest=$restingCorner)",
+                closingCorners.size >= 3 &&
+                    closingCorners.first() <= 2 &&
+                    closingCorners.any { it in 2..(restingCorner - 2) } &&
+                    closingCorners.last() >= restingCorner - 2,
+            )
 
             assertTitleMoved(opening, galleryY, previewY)
             assertTitleMoved(closing, galleryY, previewY)
@@ -175,7 +191,26 @@ class ImageGalleryTransitionDrawingTest {
             val color = pixels[x, (pixels.height * fraction).toInt()]
             return (color.red - color.green).coerceAtLeast(0f)
         }
-        Frame(shared, redAt(.68f), redAt(.90f), titlePositions())
+        Frame(shared, redAt(.68f), redAt(.90f), titlePositions(), topLeftCornerInset(pixels))
+    }
+
+    private fun topLeftCornerInset(pixels: androidx.compose.ui.graphics.PixelMap): Int? {
+        fun isPhotoRed(px: Int, py: Int): Boolean {
+            if (px !in 0 until pixels.width || py !in 0 until pixels.height) return false
+            val c = pixels[px, py]
+            return c.red - c.green > 0.6f
+        }
+        var top = -1
+        for (y in 0 until pixels.height) {
+            if ((0 until pixels.width step 2).any { x -> isPhotoRed(x, y) }) {
+                top = y
+                break
+            }
+        }
+        if (top < 0) return null
+        val probeY = (top + 40).coerceAtMost(pixels.height - 1)
+        val left = (0 until pixels.width).firstOrNull { x -> isPhotoRed(x, probeY) } ?: return null
+        return (0..24).firstOrNull { d -> isPhotoRed(left + d, top + d) } ?: 25
     }
 
     private fun assertTitleMoved(frames: List<Frame>, galleryY: Float, previewY: Float) {
@@ -185,7 +220,13 @@ class ImageGalleryTransitionDrawingTest {
             frames.any { frame -> frame.shared && frame.titles.any { it in between } })
     }
 
-    private data class Frame(val shared: Boolean, val photoRed: Float, val panelRed: Float, val titles: List<Float>)
+    private data class Frame(
+        val shared: Boolean,
+        val photoRed: Float,
+        val panelRed: Float,
+        val titles: List<Float>,
+        val cornerInset: Int?,
+    )
 
     private companion object {
         const val Reference = "minechat-image://v1/fixture"
