@@ -52,7 +52,7 @@ internal fun TabCell(
     emphasis: Float,
     slotWidth: Dp,
     enabled: Boolean,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
 ) {
     val contentColor = lerp(
         MaterialTheme.colorScheme.onSurfaceVariant,
@@ -65,11 +65,17 @@ internal fun TabCell(
         modifier = Modifier
             .requiredWidth(slotWidth)
             .height(Dimens.segmentTabHeight)
-            .clickable(
-                enabled = enabled,
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        enabled = enabled,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onClick,
+                    )
+                } else {
+                    Modifier
+                },
             ),
         contentAlignment = Alignment.Center,
     ) {

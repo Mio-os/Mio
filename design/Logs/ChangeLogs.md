@@ -166,6 +166,10 @@
 - 在 `design/testcases/chat-ime/` 用项目的聊天输入栏、侧栏组件和 Android 16 系统策略重放同一 Activity 停止、恢复。保留编辑焦点时，立即返回和等待 107 秒的结果一致，只有带前向导航标记才请求自动弹出键盘。开屉后清焦点的对照返回隐藏。
 - 三个专项 Compose 测试通过。复现说明记录同机约 107 秒的 IME 事件及其取证边界，FILETREE 登记重跑入口。本次只新增诊断材料。
 
+## 2026-11-20 · 修复玻璃模式下公共 `SegmentTabRow` 单击切换被透明采样层吞掉的问题
+- [SegmentTabCell.kt](file:///d:/Mine/MineChat/core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/SegmentTabCell.kt) & [SegmentTabRow.kt](file:///d:/Mine/MineChat/core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/SegmentTabRow.kt)：`TabCell` 支持 `onClick: (() -> Unit)?`（为 `null` 时不挂载 `Modifier.clickable`）；玻璃模式的 `.alpha(0f)` 折射采样层移至真实标签层之下并传 `onSelect = null`，彻底消除点击事件被吞，单击切换与按住/横拖恢复双态同时可用。
+- **验证**：`:core:designsystem:compileDebugKotlin`、`:feature:creation:compileDebugKotlin`、`popoverGate`、`agentBoundaryGate` 全绿（40 tasks，未出包）。
+
 ## 2026-11-20 · `HomeZoomPane` 与 `MorphPopup` 统一收归同一套容器变形引擎，删除旧版算法
 - **删除旧版独立形变实现**：移除 `HomeZoom.kt` 里的旧 `HomeZoomFrame`、`computeHomeZoomFrame`、`HomeAlphaSpeed = 2.5f` 与裸 `boundsInRoot()` 绘制，并删除旧单测 `app/.../navigation/HomeZoomMathTest.kt`；保留 Navigation 3 路由时钟与预测返回桥接壳（`NavTransitions.HomePush/HomePop`、`pageVisibility`、`ChatZoomPane`、`TransitionInputBlocker`）。
 - **统一消费 `MorphPopupMath` 公共算法**（`MorphPopupMath.kt`、`MorphPopupMathTest.kt`、`HomeZoom.kt`、`NavTransitions.kt`）：

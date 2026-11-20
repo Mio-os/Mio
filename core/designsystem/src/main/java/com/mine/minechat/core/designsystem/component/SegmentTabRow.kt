@@ -207,9 +207,8 @@ fun SegmentTabRow(
                     )
                 }
 
-                SegmentLabelStrip(tabs, pos, stripOffset, slotDp, hitStart, visible, onSelect = onSelect)
-
                 if (tabsBackdrop != null && combinedBackdrop != null) {
+                    // 纯绘制采样层（不挂 clickable，绝不拦截点击事件）
                     Box(
                         modifier = Modifier
                             .clearAndSetSemantics {}
@@ -221,8 +220,13 @@ fun SegmentTabRow(
                                 scaleY = s
                             },
                     ) {
-                        SegmentLabelStrip(tabs, pos, stripOffset, slotDp, hitStart, visible, onSelect = {})
+                        SegmentLabelStrip(tabs, pos, stripOffset, slotDp, hitStart, visible, onSelect = null)
                     }
+                }
+
+                SegmentLabelStrip(tabs, pos, stripOffset, slotDp, hitStart, visible, onSelect = onSelect)
+
+                if (tabsBackdrop != null && combinedBackdrop != null) {
                     Box(
                         modifier = Modifier
                             .offset { IntOffset(x = span.left.roundToInt(), y = 0) }
@@ -249,7 +253,7 @@ private fun SegmentLabelStrip(
     slotDp: Dp,
     hitStart: Int,
     visible: Int,
-    onSelect: (Int) -> Unit,
+    onSelect: ((Int) -> Unit)?,
 ) {
     Layout(
         modifier = Modifier.fillMaxWidth().clipToBounds(),
@@ -266,7 +270,7 @@ private fun SegmentLabelStrip(
                         emphasis = SegmentTabMath.emphasis(pos, index),
                         slotWidth = slotDp,
                         enabled = index in hitStart until hitStart + visible,
-                        onClick = { onSelect(index) },
+                        onClick = onSelect?.let { fn -> { fn(index) } },
                     )
                 }
             }
