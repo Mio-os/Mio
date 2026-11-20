@@ -83,7 +83,7 @@ val chatModule = module {
     // speech 传 Lazy：VM 构造不再解析 SpeechService（它摸 cacheDir + DataStore）
     viewModel { com.mine.minechat.feature.chat.composer.ChatPermissionsViewModel(get(), get()) }
     viewModel { ChatViewModel(get(), speech = lazy { get() }, profiles = get(), displayScripts = get()) }
-    viewModel { params -> com.mine.minechat.feature.chat.RunInterventionViewModel(params.get(), get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { params -> com.mine.minechat.feature.chat.RunInterventionViewModel(params.get(), get(), get(), get(), get(), get(), get()) }
     viewModelOf(::ChatDrawerViewModel)
     // 后台中心 VM：右上角入口三分区（子代理/后台作业/沉淀）三源合一
     viewModelOf(::BackgroundCenterViewModel)

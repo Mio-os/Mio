@@ -21,12 +21,11 @@ internal data class InterventionChoices(
 )
 
 class RunInterventionViewModel(
-    private val owner: SessionConfigOwner, private val access: SessionConfigAccess, private val sessions: SessionRepository,
+    private val owner: SessionConfigOwner, private val access: SessionConfigAccess,
     presets: PresetRepository, models: ModelRepository, catalog: ToolCatalog, servers: McpServerRepository,
     private val logs: SessionLogSource,
 ) : ViewModel() {
     val config = access.observe(owner)
-    val local = owner.sessionId?.let(sessions::observesLocalInterventions) ?: flowOf(false)
     private companion object { val writes = Mutex() }
     private val failure = MutableStateFlow<String?>(null)
     val error = failure.asStateFlow()
@@ -88,8 +87,6 @@ class RunInterventionViewModel(
             last.payload["detail"]?.jsonPrimitive?.content.orEmpty(), tools, last.payload["modelId"]?.jsonPrimitive?.content.orEmpty(),
             last.payload["presetId"]?.jsonPrimitive?.content.orEmpty(), last.payload["historyMessages"]?.jsonPrimitive?.intOrNull ?: 0)
     }
-
-    fun restore() = write { sessions.setLocalInterventions(requireNotNull(owner.sessionId), null) }
 
     private fun toolLabel(def: ToolDefinition): String = when (def.name) {
         "search_knowledge" -> "检索知识库"

@@ -8,7 +8,6 @@ import com.mine.minechat.core.model.AgentConfigScope
 import com.mine.minechat.core.model.AgentConfigSource
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.ConfigScope
-import com.mine.minechat.core.model.RunIntervention
 import com.mine.minechat.core.model.SessionType
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.domain.repository.AttachmentRepository
@@ -117,19 +116,6 @@ class SessionRepositoryImpl(
 
     private fun ChatSession.birthConfig(config: SessionConfig): SessionConfig =
         if (sessionType == SessionType.MAIN) config else config.copy(runInterventions = emptyList())
-
-    override fun observesLocalInterventions(sessionId: String): Flow<Boolean> =
-        configDao.observe(ConfigScope.SESSION.name, sessionId).map { row ->
-            row?.overrides()?.fields?.containsKey(SessionConfig::runInterventions.name) == true
-        }
-
-    override suspend fun setLocalInterventions(sessionId: String, value: List<RunIntervention>?) {
-        tx.run {
-            val row = requireNotNull(configDao.get(ConfigScope.SESSION.name, sessionId))
-            val patched = row.patchField(SessionConfig::runInterventions.name, value?.let { row.toSessionConfig().copy(runInterventions = it) })
-            if (patched != row) configDao.upsert(patched)
-        }
-    }
 
     override suspend fun updateConfig(sessionId: String, transform: (SessionConfig?) -> SessionConfig) {
         tx.run {

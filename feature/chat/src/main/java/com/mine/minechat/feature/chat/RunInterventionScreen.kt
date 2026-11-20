@@ -42,12 +42,11 @@ internal fun RunInterventionScreen(owner: SessionConfigOwner, fallback: SessionC
     val vm: RunInterventionViewModel = koinViewModel(key = owner.toString()) { parametersOf(owner) }
     val config by vm.config.collectAsStateWithLifecycle(fallback)
     val choices by vm.choices.collectAsStateWithLifecycle(InterventionChoices())
-    val local by vm.local.collectAsStateWithLifecycle(false)
     val error by vm.error.collectAsStateWithLifecycle()
     var menu by remember { mutableStateOf<Pair<RunPhase, InterventionStep?>?>(null) }
     SettingsTabsPage("运行干预", onBack) {
         config?.let { current ->
-            StepList(current, choices, error, if (local) vm::restore else null,
+            StepList(current, choices, error,
                 add = { phase ->
                     val step = InterventionStep(UUID.randomUUID().toString(), context = StepContext.BRANCH)
                     vm.write { vm.change(phase) { it.copy(steps = it.steps + step) } }
@@ -81,7 +80,7 @@ internal fun List<InterventionStep>.inOrder(order: List<String>): List<Intervent
 }
 
 @Composable
-private fun StepList(config: SessionConfig, choices: InterventionChoices, error: String?, restore: (() -> Unit)?,
+private fun StepList(config: SessionConfig, choices: InterventionChoices, error: String?,
     add: (RunPhase) -> String, open: (RunPhase, InterventionStep) -> Unit, more: (RunPhase, InterventionStep?) -> Unit,
     reorder: (RunPhase, List<String>) -> Unit) {
     val list = rememberLazyListState()
@@ -122,7 +121,6 @@ private fun StepList(config: SessionConfig, choices: InterventionChoices, error:
                 }
             }
         }
-        if (restore != null) item { TextButton(onClick = restore) { Text("恢复初始步骤") } }
         if (error != null) item { Text(error, color = MaterialTheme.colorScheme.error) }
     }
     RevealAddedStep(list, stages, reveal, error) { reveal = null }
@@ -160,5 +158,5 @@ private fun RevealAddedStep(list: LazyListState, stages: List<RunIntervention>, 
 @Preview
 @Composable
 private fun StepListPreview() {
-    StepList(SessionConfig(), InterventionChoices(), null, null, { "new" }, { _, _ -> }, { _, _ -> }, { _, _ -> })
+    StepList(SessionConfig(), InterventionChoices(), null, { "new" }, { _, _ -> }, { _, _ -> }, { _, _ -> })
 }

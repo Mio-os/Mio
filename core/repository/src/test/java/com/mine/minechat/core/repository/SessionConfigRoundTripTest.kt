@@ -6,6 +6,9 @@ import com.mine.minechat.core.model.AgentConfigSource
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.ConfigScope
+import com.mine.minechat.core.model.InterventionStep
+import com.mine.minechat.core.model.RunIntervention
+import com.mine.minechat.core.model.RunPhase
 import com.mine.minechat.core.model.RunMode
 import com.mine.minechat.core.model.SessionConfig
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -18,16 +21,23 @@ import org.junit.jupiter.api.Test
 class SessionConfigRoundTripTest {
 
     @Test
-    fun `local explicit empty and removal preserve the assistant birth stages`() {
-        val stages = listOf(com.mine.minechat.core.model.RunIntervention(com.mine.minechat.core.model.RunPhase.BEFORE_MAIN, result = "run.input"))
-        val base = AgentConfigResolver.builtin.copy(values = SessionConfig(runInterventions = stages))
+    fun `逐条删除后会话保留空步骤`() {
+        val before = RunIntervention(RunPhase.BEFORE_MAIN, steps = listOf(InterventionStep("before")))
+        val after = RunIntervention(RunPhase.BEFORE_COMMIT, steps = listOf(InterventionStep("after")))
+        val base = AgentConfigResolver.builtin.copy(values = SessionConfig(runInterventions = listOf(before, after)))
         val origin = AgentConfigSource(AgentConfigScope.ASSISTANT, "a")
         val row = configRow(ConfigScope.SESSION, "s").freeze(base, origin, 1)
-        val key = SessionConfig::runInterventions.name
-        val off = row.patchField(key, SessionConfig())
-        assertEquals(emptyList<Any>(), off.toSessionConfig().runInterventions)
-        assertEquals(stages, off.patchField(key, null).toSessionConfig().runInterventions)
-        assertEquals(emptyList<Any>(), AgentConfigResolver.forDelegation(base.values).runInterventions)
+        val initial = row.toSessionConfig()
+
+        val remaining = row.patch(initial, initial.copy(runInterventions = listOf(after)))
+        val oneStep = remaining.toSessionConfig()
+        assertEquals(listOf(after), oneStep.runInterventions)
+
+        val empty = remaining.patch(oneStep, oneStep.copy(runInterventions = emptyList()))
+        val reloaded = empty.toSessionConfig()
+        assertEquals(emptyList<RunIntervention>(), reloaded.runInterventions)
+        assertEquals(reloaded.copy(chatModelId = "m2"), empty.patch(reloaded, reloaded.copy(chatModelId = "m2")).toSessionConfig())
+        assertEquals(emptyList<RunIntervention>(), AgentConfigResolver.forDelegation(base.values).runInterventions)
     }
 
     @Test

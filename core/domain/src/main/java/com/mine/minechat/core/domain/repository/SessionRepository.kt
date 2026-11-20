@@ -54,12 +54,6 @@ interface SessionRepository {
     }
 
     // 就地改会话 config 快照（读-改-写一跳；会话不存在静默跳过；同值不落库）
-    fun observesLocalInterventions(sessionId: String): Flow<Boolean> = kotlinx.coroutines.flow.flowOf(false)
-
-    suspend fun setLocalInterventions(sessionId: String, value: List<com.mine.minechat.core.model.RunIntervention>?) {
-        error("此会话仓库未实现干预配置")
-    }
-
     suspend fun updateConfig(sessionId: String, transform: (SessionConfig?) -> SessionConfig)
 
     // 删会话（级联删其全部消息）
