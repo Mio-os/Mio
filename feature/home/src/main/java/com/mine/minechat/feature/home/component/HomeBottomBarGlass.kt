@@ -152,13 +152,16 @@ internal fun GlassHomeBottomBar(
             GlassIconsStrip(tint = MaterialTheme.colorScheme.onSurfaceVariant, iconScale = { 1f })
         }
 
-        // Layer 2：隐藏的高亮主色放大图标层（仅录进 tabsBackdrop 供顶层水滴透镜折射与色散）
+        // Layer 2：隐藏的高亮门板采样层（先画同款模糊玻璃门板 + 光晕，再画主色放大图标，录进 tabsBackdrop；
+        // 确保顶层水滴透镜看到的是「模糊门板 + 主色图标」，绝不把导航栏戳穿露出清晰底图）
         Row(
             modifier = Modifier
                 .clearAndSetSemantics {}
                 .fillMaxSize()
                 .alpha(0f)
                 .layerBackdrop(tabsBackdrop)
+                .liquidGlassNavBar(backdrop = glassBackdrop, pressProgress = { pressProgress.value }, samplingLayer = true)
+                .liquidGlassTouchGlow(pressProgress = { pressProgress.value }, touchPosition = { touchPosition })
                 .padding(horizontal = homeBarInnerPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {

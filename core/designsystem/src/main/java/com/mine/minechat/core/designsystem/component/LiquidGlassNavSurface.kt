@@ -44,6 +44,7 @@ private const val GlowSpotAlpha = 0.22f
 private const val GlowRadiusFactor = 1.45f
 
 // 悬浮导航栏 / 分段轨道液态玻璃底座（实时折射背后内容 + 高光描边 + 可选按住微膨）
+// samplingLayer = true 用于隐藏的 Layer 2 门板采样层（对齐 LiquidBottomTabs：去外阴影，静止期无多余白边，按住时同步淡入折射与高光）
 @Composable
 fun Modifier.liquidGlassNavBar(
     backdrop: Backdrop? = null,
@@ -51,6 +52,7 @@ fun Modifier.liquidGlassNavBar(
     refractionHeight: Dp = DefaultRefractionHeight,
     refractionAmount: Dp = DefaultRefractionAmount,
     pressProgress: () -> Float = { 0f },
+    samplingLayer: Boolean = false,
 ): Modifier {
     val isDark = MaterialTheme.colorScheme.background.luminance() <= 0.5f
     val fallbackBg = MaterialTheme.colorScheme.surfaceContainerLow
@@ -62,15 +64,21 @@ fun Modifier.liquidGlassNavBar(
         effects = {
             vibrancy()
             blur(blurRadius.toPx())
-            lens(refractionHeight.toPx(), refractionAmount.toPx())
+            val factor = if (samplingLayer) pressProgress() else 1f
+            lens(refractionHeight.toPx() * factor, refractionAmount.toPx() * factor)
         },
-        highlight = { Highlight.Default },
-        layerBlock = {
-            val p = pressProgress()
-            if (p > 0f) {
-                val scale = lerp(1f, 1f + 12.dp.toPx() / size.width.coerceAtLeast(1f), p)
-                scaleX = scale
-                scaleY = scale
+        highlight = {
+            if (samplingLayer) Highlight.Default.copy(alpha = pressProgress()) else Highlight.Default
+        },
+        shadow = if (samplingLayer) null else ({ Shadow() }),
+        layerBlock = if (samplingLayer) null else {
+            {
+                val p = pressProgress()
+                if (p > 0f) {
+                    val scale = lerp(1f, 1f + 12.dp.toPx() / size.width.coerceAtLeast(1f), p)
+                    scaleX = scale
+                    scaleY = scale
+                }
             }
         },
         onDrawSurface = { drawRect(surfaceTint) },

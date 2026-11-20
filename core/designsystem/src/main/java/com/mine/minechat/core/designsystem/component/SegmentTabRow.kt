@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalMinimumInteractiveComponentEnforcement
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -58,7 +58,6 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
 import com.mine.minechat.core.designsystem.theme.style.solidStyle
 import com.mine.minechat.core.designsystem.theme.style.surface
-import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.NavBarMode
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -152,12 +151,11 @@ fun SegmentTabRow(
         BoxWithConstraints(
             modifier = modifier
                 .fillMaxWidth()
-                .then(touchTrackMod)
-                .then(trackSurfaceMod)
-                .padding(Dimens.segmentTabInnerPadding),
+                .height(Dimens.segmentTabHeight + Dimens.segmentTabInnerPadding * 2)
+                .then(touchTrackMod),
         ) {
             val gapPx = with(density) { Dimens.segmentTabGap.toPx() }
-            val innerPx = with(density) { maxWidth.toPx() }
+            val innerPx = with(density) { (maxWidth - Dimens.segmentTabInnerPadding * 2).toPx() }
             val slotPx = ((innerPx - gapPx * (visible - 1)) / visible).coerceAtLeast(0f)
             val stridePx = slotPx + gapPx
             val slotDp = with(density) { slotPx.toDp() }
@@ -179,9 +177,34 @@ fun SegmentTabRow(
             val span = SegmentTabMath.indicatorSpan(localPos, stridePx, slotPx, direction)
             val hitStart = windowStart.roundToInt().coerceIn(0, count - visible)
 
+            // Layer 1：可见导航栏底座（铺满含内边距的整条药丸轨道）
+            Box(modifier = Modifier.fillMaxSize().then(trackSurfaceMod))
+
+            if (resolvedBackdrop != null && tabsBackdrop != null && combinedBackdrop != null) {
+                // Layer 2：满尺寸纯绘制门板采样层（与 Layer 1 药丸完全同框；不挂 clickable，防透镜戳穿露出清晰底图）
+                Box(
+                    modifier = Modifier
+                        .clearAndSetSemantics {}
+                        .fillMaxSize()
+                        .alpha(0f)
+                        .layerBackdrop(tabsBackdrop)
+                        .liquidGlassNavBar(backdrop = resolvedBackdrop, pressProgress = { pressProgress.value }, samplingLayer = true)
+                        .liquidGlassTouchGlow(pressProgress = { pressProgress.value }, touchPosition = { touchPosition })
+                        .padding(Dimens.segmentTabInnerPadding),
+                ) {
+                    Box(Modifier.fillMaxSize().graphicsLayer {
+                        val s = lerp(1f, GlassLabelScale, pressProgress.value)
+                        scaleX = s; scaleY = s
+                    }) {
+                        SegmentLabelStrip(tabs, pos, stripOffset, slotDp, hitStart, visible, onSelect = null)
+                    }
+                }
+            }
+
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxSize()
+                    .padding(Dimens.segmentTabInnerPadding)
                     .draggable(
                         state = dragState,
                         orientation = Orientation.Horizontal,
@@ -208,23 +231,6 @@ fun SegmentTabRow(
                             .clip(RoundedCornerShape(Dimens.segmentTabButtonCorner))
                             .surface(solidStyle(SchemeColorSlot.SurfaceBright), RoundedCornerShape(Dimens.segmentTabButtonCorner)),
                     )
-                }
-
-                if (tabsBackdrop != null && combinedBackdrop != null) {
-                    // 纯绘制采样层（不挂 clickable，绝不拦截点击事件）
-                    Box(
-                        modifier = Modifier
-                            .clearAndSetSemantics {}
-                            .alpha(0f)
-                            .layerBackdrop(tabsBackdrop)
-                            .graphicsLayer {
-                                val s = lerp(1f, GlassLabelScale, pressProgress.value)
-                                scaleX = s
-                                scaleY = s
-                            },
-                    ) {
-                        SegmentLabelStrip(tabs, pos, stripOffset, slotDp, hitStart, visible, onSelect = null)
-                    }
                 }
 
                 SegmentLabelStrip(tabs, pos, stripOffset, slotDp, hitStart, visible, onSelect = onSelect)

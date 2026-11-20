@@ -1,3 +1,9 @@
+## 2026-11-20 · 修复液态玻璃导航栏透镜戳穿露出清晰底图
+
+- 参照 `AndroidLiquidGlass` 的 `LiquidBottomTabs` 三层范式，为 `LiquidGlassNavSurface.kt` 的 `liquidGlassNavBar` 增加 `samplingLayer` 模式（去外阴影、静止期零多余描边、按住期同步淡入折射与高光）。
+- `HomeBottomBarGlass.kt` 与 `SegmentTabRow.kt` 的 Layer 2（`tabsBackdrop` 采样层）统一与 Layer 1 药丸轨道满尺寸同框，先绘制同款模糊玻璃门板与落点光晕再绘制高亮图标/文字，确保顶层 `liquidGlassInteractiveLens` 折射的是「导航栏模糊门板 + 高亮图标/标签」而不再把导航栏戳穿露出背后未模糊的页面内容。
+- 编译与门禁验证：`:core:designsystem:compileDebugKotlin`、`:feature:home:compileDebugKotlin`、`:feature:creation:compileDebugKotlin`、`popoverGate`、`agentBoundaryGate` 通过（此次未打 APK）。
+
 ## 2026-11-20 · 聊天发送前自动压缩回归测试
 
 - 运行时测试接入实际压缩规划器和摘要引擎，使用模拟模型流连续发送三轮。窗口为 1000 token、触发比例为 75% 时，预算 750 直接发送，751 调用一次压缩模型。本轮和下一轮的聊天请求均携带摘要与保留段，原消息仍可从时间线读取。
