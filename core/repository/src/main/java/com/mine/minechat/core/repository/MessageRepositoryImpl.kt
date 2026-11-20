@@ -247,14 +247,9 @@ class MessageRepositoryImpl(
     // 展开摘要行 = 插入的镜像（先改挂、再删行）
     override suspend fun unfoldSummary(summaryId: String) = summaryOps.unfold(summaryId)
 
-    override suspend fun versionsOf(messageId: String): List<ChatMessage> {
-        val target = messageDao.getById(messageId) ?: return emptyList()
-        val groupId = target.swipeGroupId ?: target.id
-        val entities = messageDao.getVersionsOfGroup(groupId)
-        return buildList {
-            for (e in entities) add(StoredMessageParts(messagePartDao.getByMessage(e.id), 1).read(e))
-        }
-    }
+    override suspend fun messageVersion(id: String) = versionOps.messageVersion(id)
+
+    override suspend fun versionsOf(messageId: String) = versionOps.versionsOf(messageId)
 
     override suspend fun selectVersion(messageId: String) {
         val target = messageDao.getById(messageId) ?: return

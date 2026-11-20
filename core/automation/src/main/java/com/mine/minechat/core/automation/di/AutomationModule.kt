@@ -51,6 +51,7 @@ val automationModule = module {
     }
     single<com.mine.minechat.core.domain.automation.AutomationResultNotices> { get<com.mine.minechat.core.automation.engine.AutomationDeliverBus>() }
     // 手动触发口别名（feature:automation 消费面）
+    single<com.mine.minechat.core.domain.consolidation.MemoryAutomationLauncher> { get<AutomationOrchestrator>() }
     single<AutomationDispatcher> { get<AutomationOrchestrator>() }
     // 时间触发引擎：30s tick 扫到期任务 → 委托编排器派发
     single {

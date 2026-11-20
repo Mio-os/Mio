@@ -4,7 +4,6 @@ import com.mine.minechat.core.memory.dao.MemoryFileDao
 import com.mine.minechat.core.memory.dao.MemoryProgressDao
 import com.mine.minechat.core.memory.dao.MemoryRunDao
 import com.mine.minechat.core.memory.entity.MemoryFileEntity
-import com.mine.minechat.core.memory.entity.MemoryProgressEntity
 import com.mine.minechat.core.memory.guard.findForbiddenMemoryContent
 import com.mine.minechat.core.domain.repository.MemoryRepository
 import com.mine.minechat.core.model.MemoryCategory
@@ -22,6 +21,7 @@ internal class MemoryRepositoryImpl(
     private val fileDao: MemoryFileDao,
     private val progressDao: MemoryProgressDao,
     private val runDao: MemoryRunDao,
+    private val changes: com.mine.minechat.core.memory.dao.MemoryChangeDao? = null,
 ) : MemoryRepository {
 
     companion object {
@@ -38,7 +38,15 @@ internal class MemoryRepositoryImpl(
         )
     }
 
-    private val fileLock = Mutex()
+    internal val fileLock = Mutex()
+
+    override fun changesFlow(scope: MemoryScope) = changes?.observe(scope.type.name, scope.id)?.map { rows ->
+        rows.map { row -> com.mine.minechat.core.model.MemoryChange(
+            row.runId, row.at, row.category, row.fileName, if (row.forgotten) "已遗忘" else row.operation,
+            row.summary, row.sourceSession, row.sourceMessage.takeUnless { row.forgotten }.orEmpty(),
+            row.sourceFile.takeUnless { row.forgotten }.orEmpty(),
+        ) }
+    } ?: kotlinx.coroutines.flow.flowOf(emptyList())
 
     // ---- 文件库（三级 × 两栏）----
 
@@ -170,9 +178,11 @@ internal class MemoryRepositoryImpl(
         upsertContent(type, id, category, target, content, current)
     }
 
-    override suspend fun deleteScopeFiles(scope: MemoryScope) {
+    override suspend fun deleteScopeFiles(scope: MemoryScope) = fileLock.withLock {
         val (type, id) = scope.toColumns()
         fileDao.deleteByScope(type, id)
+        changes?.deleteScope(type, id)
+        Unit
     }
 
     // ---- 注入池（三级 × 两栏六宏）----
@@ -202,7 +212,8 @@ internal class MemoryRepositoryImpl(
 
     // ---- 会话级清理 ----
 
-    override suspend fun deleteSessionMemory(sessionId: String) {
+    override suspend fun deleteSessionMemory(sessionId: String) = fileLock.withLock {
+        changes?.deleteScope("SESSION", sessionId)
         fileDao.deleteByScope("SESSION", sessionId)
         progressDao.deleteSessionProgress(sessionId)
     }
@@ -260,18 +271,6 @@ internal class MemoryRepositoryImpl(
 
     private fun rejectedName(name: String) =
         MemoryWriteResult.Rejected("文件名不合法 \"$name\"：请用简洁主题词（中文或英文，≤40 字，不带路径/特殊符号）。")
-}
-
-// 整理进度写入（consolidate/ 沉淀器专用口，不经 domain 接口）。
-internal suspend fun recordProgress(
-    progressDao: MemoryProgressDao,
-    scope: MemoryScope,
-    messageIds: List<String>,
-    at: Long = System.currentTimeMillis(),
-) {
-    if (messageIds.isEmpty()) return
-    val (type, id) = scope.toColumns()
-    progressDao.insertAll(messageIds.map { MemoryProgressEntity(type, id, it, at) })
 }
 
 // 删的是完整一行时连换行一起去掉，不留空行。

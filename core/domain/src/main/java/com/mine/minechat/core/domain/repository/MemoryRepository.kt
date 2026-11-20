@@ -85,6 +85,8 @@ interface MemoryRepository {
     // ---- 沉淀历史 ----
 
     // 该域的沉淀 run 历史（倒序限量，含失败 run）
+    fun changesFlow(scope: MemoryScope): Flow<List<com.mine.minechat.core.model.MemoryChange>> = kotlinx.coroutines.flow.flowOf(emptyList())
+
     fun runsFlow(scope: MemoryScope): Flow<List<MemoryConsolidationRun>>
 
     // 清空该域的沉淀历史（只清历史，不动记忆本体）

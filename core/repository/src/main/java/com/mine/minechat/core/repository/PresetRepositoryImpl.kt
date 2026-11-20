@@ -36,6 +36,12 @@ class PresetRepositoryImpl(
         }
     }
 
+    override suspend fun retireUnused(preset: TavernPreset) {
+        db.withTransaction {
+            if (getById(preset.id) == preset && !presetDao.hasStoredBinding(preset.id)) presetDao.deleteById(preset.id)
+        }
+    }
+
     override suspend fun delete(id: String) {
         // 内置预设不可删（UI 灰显之外的第二道兜底，抛可读错误而非静默）
         check(id !in BUILTIN_PRESET_IDS) { "内置预设不可删除（要改请复制一份）" }

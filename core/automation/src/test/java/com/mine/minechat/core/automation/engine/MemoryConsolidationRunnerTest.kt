@@ -20,9 +20,9 @@ import org.junit.jupiter.api.Test
 // run 记真实终态（失败 / 跳过如实入账）。
 class MemoryConsolidationRunnerTest {
 
-    // 记录调用的假调度器（throwOnGlobal = consolidateGlobal 抛错，供失败态用例）
+    // 记录调用的假调度器（throwOnSession = 来源会话执行抛错，供失败态用例）
     private open class FakeScheduler(
-        private val throwOnGlobal: Boolean = false,
+        private val throwOnSession: Boolean = false,
         private val skipped: Boolean = false,
     ) : MemoryConsolidationScheduler {
         val calls = mutableListOf<String>()
@@ -34,18 +34,12 @@ class MemoryConsolidationRunnerTest {
             return MemoryConsolidationRun(scope = MemoryScope.session(sessionId), finishedAt = 0)
         }
 
-        override suspend fun consolidateAssistant(assistantId: String) {
-            calls += "consolidateAssistant($assistantId)"
-        }
+        override suspend fun review(sessionId: String, firstMessage: String, lastMessage: String) = consolidateSession(sessionId)
 
-        override suspend fun consolidateGlobal(fullReview: Boolean, taskModelId: String): MemoryConsolidationRun {
-            if (throwOnGlobal) throw IllegalStateException("boom")
-            calls += "consolidateGlobal(fullReview=$fullReview, model=$taskModelId)"
-            return if (skipped) {
-                MemoryConsolidationRun(scope = MemoryScope.global(), finishedAt = 0, skippedReason = "无待整理内容")
-            } else {
-                MemoryConsolidationRun(scope = MemoryScope.global(), finishedAt = 0)
-            }
+        override suspend fun consolidateSession(sessionId: String, task: AutomationTask): MemoryConsolidationRun {
+            if (throwOnSession) error("boom")
+            val run = consolidateSession(sessionId)
+            return if (skipped) run.copy(skippedReason = "无待整理内容") else run
         }
 
         override suspend fun organize(scope: MemoryScope) {
@@ -77,38 +71,20 @@ class MemoryConsolidationRunnerTest {
     }
 
     @Test
-    fun `无载荷按锚分派且手动档全库整理`() = runBlocking {
+    fun `广域任务缺少来源时跳过，指定会话可以直接执行`() = runBlocking {
         val scheduler = FakeScheduler()
         val runner = MemoryConsolidationRunner(scheduler)
-        // GLOBAL 锚 + 时间触发 = 全域路（非全库）
-        runner.execute(task(), source = TriggerSource.TIME, payload = null)
-        // GLOBAL 锚 + 手动档 = 全库整理（fullReview = true）
-        runner.execute(task(), source = TriggerSource.MANUAL, payload = null)
-        // SESSION 锚 = 会话路；ASSISTANT 锚 = 批量
-        runner.execute(task("SESSION"), source = TriggerSource.MANUAL, payload = null)
-        runner.execute(task("ASSISTANT"), source = TriggerSource.MANUAL, payload = null)
-        assertEquals(
-            listOf(
-                "consolidateGlobal(fullReview=false, model=)",
-                "consolidateGlobal(fullReview=true, model=)",
-                "consolidateSession(s1)",
-                "consolidateAssistant(a1)",
-            ),
-            scheduler.calls,
-        )
-    }
-
-    @Test
-    fun `任务三件套模型透传全局路`() = runBlocking {
-        val scheduler = FakeScheduler()
-        MemoryConsolidationRunner(scheduler).execute(task(modelId = "m1"), source = TriggerSource.TIME, payload = null)
-        assertTrue(scheduler.calls.single().contains("model=m1"), "任务模型绑定透传")
+        for (scope in listOf("GLOBAL", "ASSISTANT")) {
+            assertEquals(AutomationRunStatus.SKIPPED, runner.execute(task(scope), TriggerSource.MANUAL, null).status)
+        }
+        runner.execute(task("SESSION"), TriggerSource.MANUAL, null)
+        assertEquals(listOf("consolidateSession(s1)"), scheduler.calls)
     }
 
     @Test
     fun `调度器抛错记失败态不炸`() = runBlocking {
-        val scheduler = FakeScheduler(throwOnGlobal = true)
-        val run = MemoryConsolidationRunner(scheduler).execute(task(), source = TriggerSource.MANUAL, payload = null)
+        val scheduler = FakeScheduler(throwOnSession = true)
+        val run = MemoryConsolidationRunner(scheduler).execute(task(), source = TriggerSource.MANUAL, payload = "s1")
         assertEquals(AutomationRunStatus.FAILED, run.status)
         assertTrue(run.error!!.contains("boom"), "错误文本可读")
     }
@@ -116,10 +92,10 @@ class MemoryConsolidationRunnerTest {
     @Test
     fun `跳过与失败如实入账`() = runBlocking {
         val skipped = MemoryConsolidationRunner(FakeScheduler(skipped = true))
-            .execute(task(), source = TriggerSource.TIME, payload = null)
+            .execute(task(), source = TriggerSource.TIME, payload = "s1")
         assertEquals(AutomationRunStatus.SKIPPED, skipped.status, "无待整理 = SKIPPED")
-        val failed = MemoryConsolidationRunner(FakeScheduler(throwOnGlobal = true))
-            .execute(task(), source = TriggerSource.TIME, payload = null)
+        val failed = MemoryConsolidationRunner(FakeScheduler(throwOnSession = true))
+            .execute(task(), source = TriggerSource.TIME, payload = "s1")
         assertEquals(AutomationRunStatus.FAILED, failed.status)
     }
 }

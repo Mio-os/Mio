@@ -27,6 +27,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 // 手动触发口（feature:automation 消费面——VM 只认此接口，测试可 fake）
@@ -52,7 +53,7 @@ class AutomationOrchestrator(
     private val presets: PresetRepository? = null,
     deliveryLedger: AutomationDeliveryLedger,
     turns: Lazy<AutomationTurnPort>,
-) : AutomationDispatcher {
+) : AutomationDispatcher, com.mine.minechat.core.domain.consolidation.MemoryAutomationLauncher {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val delivery = AutomationRunDelivery(sessionRepo, assistantRepo, deliveryLedger, turns, scope)
 
@@ -99,7 +100,7 @@ class AutomationOrchestrator(
             if (!task.appliesTo(sessionId, session.assistantId) || task.runsInsideReply()) continue
             val threshold = task.roundThreshold() ?: continue
             val reached = if (task.usesMemoryRunner()) {
-                roundsCounter.pendingTurns(sessionId) >= threshold
+                session.sessionType == SessionType.MAIN && roundsCounter.pendingTurns(sessionId) >= threshold
             } else if (session.sessionType == SessionType.MAIN ||
                 (session.sessionType == SessionType.SUBAGENT && task.anchorType == "SESSION")
             ) {
@@ -148,6 +149,15 @@ class AutomationOrchestrator(
         }
     }
 
+    override suspend fun runMemory(taskId: String, sessionId: String?) = scope.async {
+        val task = taskRepo.getById(taskId)?.takeIf { it.enabled && it.usesMemoryRunner() } ?: return@async
+        if (sessionId != null) {
+            val target = sessionRepo.getById(sessionId) ?: return@async
+            if (target.sessionType != SessionType.MAIN || !task.appliesTo(target.id, target.assistantId)) return@async
+        }
+        dispatch(task, TriggerSource.MANUAL, sessionId)
+    }.await()
+
     internal fun runScheduled(task: AutomationTask) {
         scope.launch {
             val current = taskRepo.getById(task.id)?.takeIf { it.updatedAt == task.updatedAt } ?: return@launch
@@ -177,7 +187,15 @@ class AutomationOrchestrator(
             return
         }
         runners[task.action]?.takeIf { task.usesMemoryRunner() }?.let { runner ->
-            taskRepo.recordRun(runner.execute(task, source, payload))
+            val targets = when {
+                payload != null -> listOf(payload)
+                task.anchorType == "SESSION" -> listOf(task.anchorId)
+                task.anchorType == "ASSISTANT" -> sessionRepo.observeByAssistant(task.anchorId).first().filter { it.sessionType == SessionType.MAIN }.map { it.id }
+                else -> sessionRepo.mainSessionIds()
+            }
+            if (targets.isEmpty()) taskRepo.recordRun(AutomationRun(taskId = task.id,
+                startedAt = System.currentTimeMillis(), status = AutomationRunStatus.SKIPPED, error = "范围内没有会话"))
+            for (id in targets) taskRepo.recordRun(runner.execute(task, source, id).copy(sessionId = id))
             return
         }
 

@@ -79,6 +79,7 @@ class AutomationDispatchTest {
             override val action = AutomationAction.MEMORY_CONSOLIDATE
             override suspend fun execute(task: AutomationTask, source: TriggerSource, payload: String?): AutomationRun {
                 assertEquals(TriggerSource.MANUAL, source)
+                assertEquals("root", payload)
                 calls.send(task)
                 return AutomationRun(taskId = task.id, startedAt = 1, status = AutomationRunStatus.COMPLETED)
             }
@@ -90,6 +91,28 @@ class AutomationDispatchTest {
                 assertEquals(candidate.id, fixture.runs.receive().taskId)
             }
         }
+    }
+
+    @Test
+    fun `单会话重试使用最新任务范围`() = runBlocking {
+        val task = AutomationTask("memory", "整理记忆", anchorType = "SESSION", anchorId = "a",
+            presetId = "task-preset", action = AutomationAction.MEMORY_CONSOLIDATE)
+        val fixture = Fixture(task)
+        for (id in listOf("a", "b")) {
+            fixture.sessions[id] = ChatSession(id = id, title = id, assistantId = "assistant") to com.mine.minechat.core.domain.session.AgentConfigResolver.builtin
+        }
+        val visited = mutableListOf<String?>()
+        fixture.dispatcher.registerRunner(object : AutomationOrchestrator.TaskRunner {
+            override val action = AutomationAction.MEMORY_CONSOLIDATE
+            override suspend fun execute(task: AutomationTask, source: TriggerSource, payload: String?): AutomationRun {
+                visited += payload
+                return AutomationRun(taskId = task.id, startedAt = 1, status = AutomationRunStatus.COMPLETED)
+            }
+        })
+        fixture.dispatcher.runMemory(task.id, "b")
+        fixture.dispatcher.runMemory(task.id, "a")
+        assertEquals(listOf("a"), visited)
+        assertEquals("a", fixture.runs.receive().sessionId)
     }
 
     @Test
@@ -111,6 +134,7 @@ class AutomationDispatchTest {
         val deliveries = Channel<com.mine.minechat.core.domain.automation.AutomationDelivery>(4)
 
         private val sessionRepo = object : SessionRepository by unused() {
+            override suspend fun mainSessionIds() = listOf("root")
             override suspend fun getById(id: String) = sessions[id]?.first
             override suspend fun createWithBaseline(session: ChatSession, baseline: AgentConfigBaseline, origin: AgentConfigSource) {
                 sessions[session.id] = session to baseline

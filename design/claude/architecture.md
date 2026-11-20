@@ -56,7 +56,7 @@ MineChat/
     ├── knowledge/      #   知识库引擎：RAG 形态 A（独立桶 knowledge.db + 切块/嵌入/余弦/精排/search_knowledge，见 §5）
     ├── workenv/        #   AI 工作环境引擎：L0 纯 Kotlin 文件沙箱 + L1 静态二进制（PathGuard / 双轨搜索 / envs 目录树即真相，见 §9）
     ├── audio/         #   录音能力：AudioSource 接口 + AudioRecorder（WAV 封装，纯协程零项目依赖）
-    ├── memory/         #   记忆引擎：独立桶 memory.db（文件库/会话现场卡/整理进度三表，scope 复合键天然三域）+ memory_* 四件工具（scope 缺省 assistant）+ 两路沉淀（会话路 = 卡+角色库双产物一次跑 / 全局路 = 跨会话 [stated]+/world/；M3 并二，方案 = design/功能/记忆/方案.md + M2方案.md + M3方案.md）
+    ├── memory/         #   记忆引擎：三层文件、来源会话进度、运行摘要和持久变更记录；会话按适用范围整理，助手页和全局页可直接维护已有文件。
     ├── skill/          #   技能引擎：全局文件资产 filesDir/skills（Agent Skills 开放标准宽容子集）+ SkillRepository 实现 + skill/skill_list 工具（全文回传显式注入；成品文档 = design/docs/技能实现.md）
     ├── mobile/         #   手机自动化操控引擎（Mobile use）：AccessibilityService 薄壳 + MobileBridge + mobile_* 二十件工具（感知/手势/控件/wait_for + 视觉通道 + ADB 通道）；方案 = design/功能/MobileUse/方案.md
     ├── automation/    #   自动化引擎：手动、时间、轮次触发 → AutomationOrchestrator → 投递、子代理或内置任务 → run 记录；内置系统任务（记忆沉淀等）经 TaskRunner 接口接入
@@ -92,7 +92,7 @@ MineChat/
 | `core:browser` | 浏览器会话、隔离 DOM 控件索引、导航与网页动作。`browser_*` 经 app 汇入 ToolCatalog，成品见 [Browser Use 实现](../docs/BrowserUse实现.md) | 依赖 app/feature、放 Compose 界面 |
 | `core:knowledge` | 知识库引擎（RAG 形态 A）：knowledge.db 三表 Room + 切块/嵌入/余弦检索/精排 + search_knowledge 工具 + 知识库两仓库实现 | 依赖 app/feature、放 UI、碰主库 |
 | `core:workenv` | Agent 工作环境：提供文件访问范围和内置文件、搜索与命令工具，管理其容器和挂载。工具准入由 `core:tools` 判定 | 依赖 app/feature、放 UI、碰主库 |
-| `core:memory` | 记忆引擎：memory.db 独立桶 + memory_* 四工具 + 两路沉淀 + 注入池宏源（prompt/memory，{{memory_*}}/{{profile_*}} 六宏取值，宏站位由用户显式摆位） | 碰主库、隐式注入（不摆位不注入） |
+| `core:memory` | 独立 memory.db、记忆工具、会话驱动的三层整理及显式记忆宏的数据源 | 碰主库、隐式注入 |
 | `core:mobile` | 手机自动化操控引擎（Mobile use M1+M2+M3）：无障碍服务薄壳 + MobileBridge（enabled 状态流/事件流/**多窗口根**/手势/launch/剪贴板）+ MobileUiTree 瘦身 XML + MobileCapture 视觉通道（MediaProjection 截图回传模型）+ MobileAdb ADB 通道（Shizuku UserService shell uid）+ mobile_* 二十件工具 + MobileStatusRepository 实现 | 依赖 app/feature、放 UI、进 workenv（独立能力面，方案 = design/功能/MobileUse/方案.md） |
 | `core:skill` | 技能引擎：全局技能目录 filesDir/skills 文件系统即真相（frontmatter 宽容解析 + 仓库 + skill/skill_list 工具——全文回传显式注入零隐式管线；附属文件读写走 workenv `skills/` 第三根、脚本执行走 workenv_shell 既有审批闸） | 碰 Android、放 UI、新增执行通道、隐式注入 |
 | `core:backup` | 数据备份引擎：三库文件级快照/恢复 + .mcb 加密容器 + 恢复状态机（消费面 = feature:datamanage） | 依赖 app、放 UI |
@@ -139,7 +139,7 @@ core:tools ──→ core:model + core:domain    （实现接口 + 用模型：M
 core:browser ──→ core:model + core:domain + core:tools （Tool 契约、WebGrab URL 规范化和 WebView 释放；app 装配工具组和 Activity 宿主）
 core:knowledge ──→ core:model + core:domain （实现知识库两接口；Room 独立桶 knowledge.db 自持，不碰主库）
 core:workenv ──→ core:model + core:domain （实现工作环境接口：WorkEnv/WorkEnvFile 已落地 + LinuxEnv M2 T14 落地；存储 = filesDir/workenv 目录树即真相，无 Room、不碰主库）
-core:memory ──→ core:model + core:domain （实现 MemoryRepository + MemoryConsolidationScheduler：Room 独立桶 memory.db 自持不碰主库；memory_* 四工具〔scope 缺省 assistant〕+ 两路沉淀〔会话路 SESSION 键 = 卡+角色库双产物 / 全局路 GLOBAL 键 = [stated]+/world/〕；**零隐式注入 = 宏站位由用户显式摆位**：记忆内容经 `prompt/memory` 注入池（MemoryPools 三级×两栏 6 池）供给 {{memory_*}}/{{profile_*}} 六宏取值，不摆位不注入；方案 = design/功能/记忆/方案.md + M2方案.md）
+core:memory ──→ core:model + core:domain （实现 MemoryRepository 与 MemoryConsolidationScheduler；自持 Room memory.db；文件按会话、助手、全局分域。注入池供 {{memory_*}}/{{profile_*}} 六个显式宏取值。）
 core:mobile ──→ core:model + core:domain （实现 MobileStatusRepository；AccessibilityService 薄壳 + MobileBridge + MobileUiTree 瘦身 XML + MobileCapture 视觉通道〔MediaProjection FGS〕+ MobileAdb ADB 通道〔Shizuku UserService，外部坐标 dev.rikka.shizuku〕+ mobile_* 二十件工具〔组 MOBILE_TOOL_ID，经 mobileTools(…) 汇入 app ToolCatalog；adb_shell 走 ASK 审批〕；服务未启用统一回引导错误，❌ 前缀归工具层；方案 = design/功能/MobileUse/方案.md）
 core:skill ──→ core:model + core:domain （实现 SkillRepository + skill/skill_list 工具：全局技能目录 filesDir/skills 文件系统即真相；Agent Skills 开放标准宽容子集 frontmatter；全文回传 = 显式注入零隐式管线；附属文件经 workenv skills/ 第三根读写、脚本经 workenv_shell 执行；方案 → design/功能/工具补全/方案.md D8 增补版 + 成品 = design/docs/技能实现.md）
 core:backup ──→ core:model + core:domain + core:database + core:datastore + core:memory + core:knowledge （三库文件级快照/恢复，消费面 = feature:datamanage）

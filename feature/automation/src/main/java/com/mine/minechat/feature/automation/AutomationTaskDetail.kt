@@ -69,6 +69,9 @@ fun AutomationTaskDetailScreen(
             onPickScope = { mode -> onOpenScope(scope.picker(mode), viewModel::setScope) },
         ) {
             SavedTaskFeedback(current)
+            if (current.action == com.mine.minechat.core.model.AutomationAction.MEMORY_CONSOLIDATE &&
+                current.execution == com.mine.minechat.core.model.ExecutionKind.CHILD && !current.returnResult
+            ) MemoryAutomationRuns(current)
         }
     }
 }

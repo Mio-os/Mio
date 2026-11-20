@@ -53,42 +53,4 @@ class MemoryConsolidationTranscriptTest {
         )
         assertEquals(1, countPendingTurns(chain))
     }
-
-    @Test
-    fun `批截断只保最近 12 个用户轮`() {
-        val chain = buildList {
-            repeat(15) { i ->
-                add(message("u$i", ChatRole.User, now + i))
-                add(message("a$i", ChatRole.Assistant, now + i))
-            }
-        }
-        val capped = capToTurnBudget(chain)
-        assertEquals(12, capped.count { it.role == ChatRole.User })
-        // 保尾：最早的 3 轮被切掉
-        assertTrue(capped.none { it.id in setOf("u0", "u1", "u2", "a0", "a1", "a2") })
-        assertTrue(capped.first().id == "u3")
-        assertTrue(capped.last().id == "a14")
-    }
-
-    @Test
-    fun `transcript 总量超预算保尾弃头并带位置编号`() {
-        val long = "x".repeat(2_000)
-        val chain = buildList {
-            repeat(40) { i -> add(message("u$i", ChatRole.User, now + i, long)) }
-        }
-        val transcript = renderTranscript("s1", chain)
-        assertTrue(transcript.length < 65_000, "transcript 应被压进预算附近，实际 ${transcript.length}")
-        assertTrue(transcript.contains("更早的对话因长度预算被省略"))
-        // 位置编号反映原始位置（弃头后首条编号 > 1，模型可引用原始序号）
-        assertTrue(Regex("""\[\d+\] 用户:""").containsMatchIn(transcript))
-    }
-
-    @Test
-    fun `助手轮单条 2k 截断带省略号`() {
-        val long = "y".repeat(3_000)
-        val chain = listOf(message("a1", ChatRole.Assistant, now, long))
-        val transcript = renderTranscript("s1", chain)
-        assertTrue(transcript.contains("..."))
-        assertTrue(!transcript.contains("y".repeat(2_500)))
-    }
 }

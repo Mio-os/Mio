@@ -29,6 +29,7 @@ private const val MAX_READ_NAMES = 20
 class MemoryReadTool internal constructor(
     private val sessions: com.mine.minechat.core.domain.repository.SessionRepository,
     private val memoryRepo: MemoryRepository,
+    private val owner: MemoryContextResolver? = null,
 ) : Tool {
 
     override val definition = ToolDefinition(
@@ -75,7 +76,7 @@ class MemoryReadTool internal constructor(
     )
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
-        val resolver = CallMemoryContextResolver(sessions, call)
+        val resolver = owner ?: CallMemoryContextResolver(sessions, call)
         val names = parseNames(arguments)
         if (names == null) defaultRead(resolver) else readNames(resolver, names, arguments.argString("scope"), arguments.argString("category"))
     }
@@ -127,7 +128,8 @@ class MemoryReadTool internal constructor(
             if (file == null) {
                 notFound += raw
             } else {
-                builder.append("<memory_file name=\"${file.name}\" version=\"${file.version}\">\n")
+                val source = "${target.scope.type}/${target.scope.id}/${file.category}/${file.name}@${file.version}"
+                builder.append("<memory_file source=\"$source\" name=\"${file.name}\" version=\"${file.version}\">\n")
                 builder.append(file.content.trim())
                 builder.append("\n</memory_file>\n\n")
             }

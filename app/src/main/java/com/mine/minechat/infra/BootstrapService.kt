@@ -161,7 +161,7 @@ class BootstrapService(
     private fun memoryTask(now: Long) = com.mine.minechat.core.model.AutomationTask(
         id = com.mine.minechat.core.automation.engine.MemoryConsolidationRunner.TASK_ID,
         action = AutomationAction.MEMORY_CONSOLIDATE,
-        title = "记忆沉淀",
+        title = "整理记忆",
         enabled = false,
         kind = com.mine.minechat.core.model.AutomationKind.SYSTEM,
         triggers = listOf(com.mine.minechat.core.model.AutomationTrigger.Rounds(6)),
@@ -172,7 +172,7 @@ class BootstrapService(
         updatedAt = now,
     )
 
-    // 播种内置预设（默认 / ZCode / 插件开发 / 记忆沉淀 / 全局记忆沉淀）：每次启动都查
+    // 播种内置预设（默认 / ZCode / 插件开发 / 记忆整理等）：每次启动都查
     // （默认预设的存在是单组装路线兜底的结构前提），幂等
     private suspend fun seedBuiltinPreset() {
         seedPreset(BUILTIN_PRESET_ID, "默认预设") { DefaultPresetFactory.createMinimal() }
@@ -209,8 +209,15 @@ class BootstrapService(
             presetRepo.upsert(DevPresets.createPluginDev().copy(id = PLUGIN_DEV_PRESET_ID, name = DevPresets.PLUGIN_DEV_NAME))
         }
         seedPreset(STORY_PRESET_ID, "小说写作") { MemoryPresets.createStory() }
-        seedPreset(MEMORY_PRESET_ID, "记忆沉淀") { MemoryPresets.createConversation() }
-        seedPreset(MEMORY_GLOBAL_PRESET_ID, "全局记忆沉淀") { MemoryPresets.createGlobal() }
+        val current = presetRepo.getById(MEMORY_PRESET_ID)
+        if (current == null || current.name == "记忆沉淀" && MemoryPresets.isPreviousFactory(current, global = false)) {
+            presetRepo.upsert(MemoryPresets.createConversation().copy(id = MEMORY_PRESET_ID, name = "整理记忆"))
+        }
+        presetRepo.getById(MEMORY_GLOBAL_PRESET_ID)?.let { old ->
+            if (old.name == "全局记忆沉淀" && MemoryPresets.isPreviousFactory(old, global = true)) {
+                presetRepo.retireUnused(old)
+            }
+        }
     }
 
     // 播种单枚内置预设：缺失补种 + 名称纠偏 + 形状自愈（marker 出结构槽 = 旧形状整形为新工厂形状）

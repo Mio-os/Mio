@@ -59,6 +59,18 @@ sealed interface MemoryWriteResult {
     data class Rejected(val reason: String) : MemoryWriteResult
 }
 
+data class MemoryChange(
+    val runId: String,
+    val at: Long,
+    val category: String,
+    val file: String,
+    val operation: String,
+    val summary: String,
+    val sourceSession: String,
+    val sourceMessage: String,
+    val sourceFile: String,
+)
+
 // 一次沉淀整理的结果；usage = 本次 run 的 token 账（失败 run / 服务端不回 = null）
 data class MemoryConsolidationRun(
     val scope: MemoryScope,

@@ -92,6 +92,8 @@ interface MessageRepository {
     // 同组全部版本（左右切换时遍历）
     suspend fun versionsOf(messageId: String): List<ChatMessage>
 
+    suspend fun messageVersion(id: String): ChatMessage? = versionsOf(id).firstOrNull { it.id == id }
+
     // 左右切换：把该版本置为当前选中
     suspend fun selectVersion(messageId: String)
 

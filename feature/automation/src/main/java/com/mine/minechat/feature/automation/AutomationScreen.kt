@@ -82,7 +82,7 @@ private fun AutomationScreenPreview() {
     MineChatTheme {
         SettingsPage(title = "自动化", onBack = {}) {
             EntityCard(
-                title = "记忆沉淀",
+                title = "整理记忆",
                 subtitle = "子代理 · 全部 · 每 6 轮",
                 badge = "内置",
                 onClick = {},

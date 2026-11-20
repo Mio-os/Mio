@@ -6,6 +6,8 @@ import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
+import com.mine.minechat.core.memory.dao.MemoryProgressDao
+import com.mine.minechat.core.memory.entity.MemoryProgressEntity
 import com.mine.minechat.core.model.MemoryScopeType
 import com.mine.minechat.core.model.TokenUsage
 
@@ -59,3 +61,15 @@ internal fun MemoryConsolidationRun.toEntity(): MemoryRunEntity = MemoryRunEntit
 
 // scope → 表列（GLOBAL 的 id 归一空串，免 null 语义）。
 internal fun MemoryScope.toColumns(): Pair<String, String> = type.name to id
+
+// 整理进度写入（consolidate/ 沉淀器专用口，不经 domain 接口）。
+internal suspend fun recordProgress(
+    progressDao: MemoryProgressDao,
+    scope: MemoryScope,
+    messageIds: List<String>,
+    at: Long = System.currentTimeMillis(),
+) {
+    if (messageIds.isEmpty()) return
+    val (type, id) = scope.toColumns()
+    progressDao.insertAll(messageIds.map { MemoryProgressEntity(type, id, it, at) })
+}

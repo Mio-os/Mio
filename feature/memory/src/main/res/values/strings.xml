@@ -11,29 +11,29 @@
     <string name="memory_create_file_confirm">创建</string>
     <string name="memory_create_file_cancel">取消</string>
     <string name="memory_empty">暂无记忆</string>
-    <string name="memory_consolidation_running">沉淀中…</string>
-    <string name="memory_consolidation_running_progress">沉淀中 · %1$s</string>
-    <string name="memory_consolidation_done">上次沉淀完成，更新 %1$d 处</string>
-    <string name="memory_consolidation_failed">上次沉淀失败：%1$s（新对话或手动可重试）</string>
-    <string name="memory_consolidation_skipped">上次跳过沉淀：%1$s</string>
-    <string name="memory_consolidation_never">还没沉淀过；聊天后自动触发</string>
-    <string name="memory_consolidation_organize">立即沉淀</string>
+    <string name="memory_consolidation_running">整理中…</string>
+    <string name="memory_consolidation_running_progress">整理中 · %1$s</string>
+    <string name="memory_consolidation_done">上次整理完成，更新 %1$d 处</string>
+    <string name="memory_consolidation_failed">上次整理失败：%1$s（新对话或手动可重试）</string>
+    <string name="memory_consolidation_skipped">上次跳过整理：%1$s</string>
+    <string name="memory_consolidation_never">暂无整理记录</string>
+    <string name="memory_consolidation_organize">整理全局记忆文件</string>
     <!-- 沉淀历史弹窗（底栏左侧圆；这个域、这条沉淀路的历史 + 状态） -->
-    <string name="memory_history_title">沉淀会话</string>
-    <string name="memory_history_empty">暂无沉淀会话</string>
+    <string name="memory_history_title">整理历史</string>
+    <string name="memory_history_empty">暂无执行会话</string>
     <string name="memory_history_close">关闭</string>
     <!-- 导出（VM zip 打包逻辑已备，UI 暂无出口——恢复时补回顶栏/页尾动作行 + SAF launcher） -->
 
     <!-- 助手记忆页（三级同构：两页签「角色画像 / 综合记忆」，标题同全局页就叫「记忆」） -->
     <string name="assistant_memory_tab_view">用户画像</string>
     <string name="assistant_memory_tab_comprehensive">综合记忆</string>
-    <string name="assistant_memory_organize">沉淀角色记忆</string>
+    <string name="assistant_memory_organize">整理助手记忆文件</string>
     <string name="assistant_memory_create_label_view">文件名（记入用户画像）</string>
     <string name="assistant_memory_create_label_comprehensive">文件名（记入综合记忆）</string>
 
     <!-- 会话记忆页（#55：三级同构的会话级薄壳，标题带「本会话」区分） -->
     <string name="memory_title_session">记忆 · 本会话</string>
-    <string name="session_memory_organize">立即沉淀本会话</string>
+    <string name="session_memory_organize">整理本会话记忆</string>
 
     <!-- 记忆文件编辑页 -->
     <string name="memory_edit_name">文件名</string>

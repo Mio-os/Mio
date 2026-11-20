@@ -18,6 +18,19 @@ internal class MessageVersionOps(
     private val tx: TransactionRunner,
 ) {
 
+    suspend fun messageVersion(id: String): ChatMessage? = messageDao.getById(id)?.let {
+        StoredMessageParts(messagePartDao.getByMessage(id), 1).read(it)
+    }
+
+    suspend fun versionsOf(messageId: String): List<ChatMessage> {
+        val target = messageDao.getById(messageId) ?: return emptyList()
+        val groupId = target.swipeGroupId ?: target.id
+        val entities = messageDao.getVersionsOfGroup(groupId)
+        return buildList {
+            for (e in entities) add(StoredMessageParts(messagePartDao.getByMessage(e.id), 1).read(e))
+        }
+    }
+
     suspend fun regenerate(
         existingId: String,
         id: String,

@@ -49,6 +49,9 @@ class ScopedMemoryViewModel(
         }
     }
 
+    val changes = scope.flatMapLatest { it?.let(memoryRepo::changesFlow) ?: flowOf(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val consolidationStatus: StateFlow<MemoryConsolidationStatus> = scope
         .flatMapLatest { it?.let(scheduler::statusFlow) ?: flowOf(MemoryConsolidationStatus()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MemoryConsolidationStatus())

@@ -37,7 +37,7 @@ internal fun failedRun(scope: MemoryScope, started: Long, reason: String) = Memo
 internal suspend fun createMemorySession(
     sessionRepo: SessionRepository,
     assistantId: String,
-    parentSessionId: String?,
+    parentSessionId: String,
     depth: Int,
     modelId: String?,
     config: SessionConfig,
@@ -46,7 +46,7 @@ internal suspend fun createMemorySession(
     val id = UUID.randomUUID().toString()
     val session = ChatSession(
         id = id,
-        title = if (parentSessionId == null) "全局记忆沉淀" else "记忆沉淀",
+        title = "整理记忆",
         assistantId = assistantId,
         modelId = modelId?.takeIf { it.isNotBlank() },
         parentSessionId = parentSessionId,
@@ -62,22 +62,3 @@ internal suspend fun createMemorySession(
     }
     return id
 }
-
-// 助手动档聚合行：一次批量触发的总账（首错入 error；usage 求和；跳过 run 不进账）
-internal fun aggregateAssistantRun(assistantId: String, runs: List<MemoryConsolidationRun>, batchStarted: Long) =
-    MemoryConsolidationRun(
-        scope = MemoryScope.assistant(assistantId),
-        finishedAt = System.currentTimeMillis(),
-        fullReview = false,
-        changedFiles = runs.flatMap { it.changedFiles }.distinct(),
-        deletedFiles = runs.flatMap { it.deletedFiles }.distinct(),
-        durationMs = System.currentTimeMillis() - batchStarted,
-        error = runs.firstOrNull { it.error != null }?.error,
-        usage = runs.mapNotNull { it.usage }.takeIf { it.isNotEmpty() }?.let { usages ->
-            TokenUsage(
-                promptTokens = usages.sumOf { it.promptTokens },
-                cachedTokens = usages.sumOf { it.cachedTokens },
-                completionTokens = usages.sumOf { it.completionTokens },
-            )
-        },
-    )

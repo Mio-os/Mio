@@ -37,7 +37,7 @@
     <string name="automation_execution_label">执行类型</string>
     <string name="automation_action_label">任务动作</string>
     <string name="automation_action_prompt">普通任务</string>
-    <string name="automation_action_memory">记忆沉淀</string>
+    <string name="automation_action_memory">整理记忆</string>
     <string name="automation_position_label">插入位置</string>
     <string name="automation_position_timed">按时间触发</string>
     <string name="automation_return_label">结果回传</string>

@@ -12,7 +12,7 @@ import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.feature.memory.component.CreateFileDialog
-import com.mine.minechat.feature.memory.component.MemoryHistoryDialog
+import com.mine.minechat.feature.memory.component.ScopedMemoryHistory
 import org.koin.androidx.compose.koinViewModel
 
 // 会话记忆页（入口 = 聊天配置盒「记忆」）：与全局/助手共用 AssistantMemoryContent 身体，
@@ -57,7 +57,9 @@ fun SessionMemoryScreen(
 
     var showHistoryDialog by rememberSaveable { mutableStateOf(false) }
     if (showHistoryDialog) {
-        MemoryHistoryDialog(
+        ScopedMemoryHistory(
+            scope = MemoryScope.session(sessionId),
+            changes = viewModel.changes.collectAsStateWithLifecycle().value,
             status = status,
             sessions = sessions,
             onOpenSession = { id -> showHistoryDialog = false; onOpenMemorySession(id) },

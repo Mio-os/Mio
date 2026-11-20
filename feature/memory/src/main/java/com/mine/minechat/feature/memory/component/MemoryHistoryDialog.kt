@@ -1,12 +1,11 @@
 package com.mine.minechat.feature.memory.component
 
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,13 +22,14 @@ import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.feature.memory.R
 
-// 沉淀会话弹窗（全局/助手/会话三记忆页共用，2026-11-09 面板分家）：
-// 状态行 + 该域的 MEMORY 子会话平铺列表（点行进子会话页看过程/续话）；空列表显空态。
-// run 账本行退役——过程即会话，账本只喂状态行；run 行 24h TTL 自清。
+private val historyHeight = 360.dp
+private val historyGap = 8.dp
+
 @Composable
 internal fun MemoryHistoryDialog(
     status: MemoryConsolidationStatus,
     sessions: List<ChatSession>,
+    content: LazyListScope.() -> Unit = {},
     onOpenSession: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -37,23 +37,20 @@ internal fun MemoryHistoryDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.memory_history_title)) },
         text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                Text(
-                    text = consolidationStatusText(status),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.textColors.tertiary,
-                )
-                Spacer(Modifier.height(8.dp))
-                MemorySessionList(
-                    sessions = sessions,
-                    onOpen = onOpenSession,
-                    emptyText = stringResource(R.string.memory_history_empty),
-                )
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = historyHeight)) {
+                item {
+                    Text(
+                        text = consolidationStatusText(status),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.textColors.tertiary,
+                    )
+                    Spacer(Modifier.height(historyGap))
+                }
+                content()
+                if (sessions.isNotEmpty()) item {
+                    MemorySessionList(sessions = sessions, onOpen = onOpenSession,
+                        emptyText = stringResource(R.string.memory_history_empty))
+                }
             }
         },
         confirmButton = {

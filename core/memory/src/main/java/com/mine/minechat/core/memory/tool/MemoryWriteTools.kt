@@ -26,6 +26,7 @@ import kotlinx.serialization.json.put
 class MemoryWriteTool internal constructor(
     private val sessions: com.mine.minechat.core.domain.repository.SessionRepository,
     private val memoryRepo: MemoryRepository,
+    private val owner: MemoryContextResolver? = null,
 ) : Tool {
 
     override val definition = ToolDefinition(
@@ -34,7 +35,7 @@ class MemoryWriteTool internal constructor(
             "scope = 级（隔离范围）：\"assistant\" = 当前角色自己的记忆〔缺省〕/ \"session\" = 所属主会话的共享记忆" +
             " / \"global\" = 用户全局记忆〔所有角色可见〕。category = 栏（记什么）：\"comprehensive\" = 综合记忆〔缺省，" +
             "剧情/设定/关系/事件，什么都可记〕/ \"profile\" = 用户画像〔只记用户本人的事实〕。" +
-            "if_version 传最近一次读到的 version（新建传 \"new\"）。仅在用户明确要求记住某事时使用。",
+            "if_version 传最近一次读到的 version（新建传 \"new\"）。用于用户明确保存或已启动的整理任务。",
         inputSchema = writeSchema(
             extra = {
                 put("content", buildJsonObject {
@@ -58,7 +59,7 @@ class MemoryWriteTool internal constructor(
             return@withContext ToolResultContent("❌ 缺少参数 name 或 content。", isError = true)
         }
         val ifVersion = arguments.argString("if_version").ifBlank { null }
-        val target = CallMemoryContextResolver(sessions, call).resolveTarget(arguments.argString("scope"), arguments.argString("category"))
+        val target = (owner ?: CallMemoryContextResolver(sessions, call)).resolveTarget(arguments.argString("scope"), arguments.argString("category"))
         if (target.error != null) return@withContext ToolResultContent(target.error!!, isError = true)
         toolResultOf(name, memoryRepo.writeFile(target.scope!!, target.category!!, name, content, ifVersion))
     }
@@ -67,6 +68,7 @@ class MemoryWriteTool internal constructor(
 class MemoryEditTool internal constructor(
     private val sessions: com.mine.minechat.core.domain.repository.SessionRepository,
     private val memoryRepo: MemoryRepository,
+    private val owner: MemoryContextResolver? = null,
 ) : Tool {
 
     override val definition = ToolDefinition(
@@ -102,7 +104,7 @@ class MemoryEditTool internal constructor(
         }
         val newStr = arguments.argString("new_str")
         val ifVersion = arguments.argString("if_version").ifBlank { null }
-        val target = CallMemoryContextResolver(sessions, call).resolveTarget(arguments.argString("scope"), arguments.argString("category"))
+        val target = (owner ?: CallMemoryContextResolver(sessions, call)).resolveTarget(arguments.argString("scope"), arguments.argString("category"))
         if (target.error != null) return@withContext ToolResultContent(target.error!!, isError = true)
         toolResultOf(name, memoryRepo.replaceInFile(target.scope!!, target.category!!, name, oldStr, newStr, ifVersion))
     }
@@ -111,6 +113,7 @@ class MemoryEditTool internal constructor(
 class MemoryDeleteTool internal constructor(
     private val sessions: com.mine.minechat.core.domain.repository.SessionRepository,
     private val memoryRepo: MemoryRepository,
+    private val owner: MemoryContextResolver? = null,
 ) : Tool {
 
     override val definition = ToolDefinition(
@@ -134,7 +137,7 @@ class MemoryDeleteTool internal constructor(
         val name = arguments.argString("name")
         if (name.isBlank()) return@withContext ToolResultContent("❌ 缺少参数 name。", isError = true)
         val ifVersion = arguments.argString("if_version").ifBlank { null }
-        val target = CallMemoryContextResolver(sessions, call).resolveTarget(arguments.argString("scope"), arguments.argString("category"))
+        val target = (owner ?: CallMemoryContextResolver(sessions, call)).resolveTarget(arguments.argString("scope"), arguments.argString("category"))
         if (target.error != null) return@withContext ToolResultContent(target.error!!, isError = true)
         toolResultOf(name, memoryRepo.deleteFile(target.scope!!, target.category!!, name, ifVersion))
     }
@@ -201,6 +204,14 @@ private fun writeSchema(
             put("name", buildJsonObject {
                 put("type", "string")
                 put("description", "文件名（简洁主题词，中文优先；同主题合并进已有文件，别另起新名）")
+            })
+            put("source", buildJsonObject {
+                put("type", "string")
+                put("description", "整理时填写证据清单里的消息编号，整理已有文件时填写 memory_read 返回的来源文件 source 标识。")
+            })
+            put("forget", buildJsonObject {
+                put("type", "boolean")
+                put("description", "用户明确要求遗忘该条时传 true；移动或普通去重无需设置。")
             })
             extra()
         },

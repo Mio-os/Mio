@@ -75,7 +75,7 @@ class AutomationRepositoryImpl(
         if (presetId != null && presets.getById(presetId) == null) {
             return@run AutomationCreateResult.PRESET_REQUIRED
         }
-        saveNewTask(task.toEntity(), normalized)
+        saveNewTask(task.toEntity(json), normalized)
         AutomationCreateResult.CREATED
     }
 
@@ -151,7 +151,7 @@ class AutomationRepositoryImpl(
         val row = configs.get(ConfigScope.AUTOMATION.name, task.id) ?: configRow(ConfigScope.AUTOMATION, task.id)
         val base = current?.resolvedConfig?.values ?: SessionConfig()
         val patched = row.patch(base, base.copy(chatModelId = task.modelId, presetId = task.presetId, localTools = task.toolGroups))
-        taskDao.upsert(task.toEntity(stored))
+        taskDao.upsert(task.toEntity(json, stored))
         if (patched != row) configs.upsert(patched)
     }
 
@@ -241,9 +241,16 @@ class AutomationRepositoryImpl(
         overrides: AgentConfigOverrides,
         validPreset: Boolean,
     ): AutomationTask {
-        val resolved = AgentConfigResolver.automation(base ?: AgentConfigResolver.builtin, id, overrides)
-        val config = resolved.values
         val settings = TaskSettings.decode(json, id, triggersJson)
+        val defaults = base ?: AgentConfigResolver.builtin
+        val useOrganizer = settings.action == AutomationAction.MEMORY_CONSOLIDATE &&
+            execution == ExecutionKind.CHILD.name && !settings.returnResult
+        val effectiveBase = if (useOrganizer) defaults.copy(values = defaults.values.copy(
+            presetId = com.mine.minechat.core.model.MEMORY_PRESET_ID,
+            localTools = listOf(com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID),
+        )) else defaults
+        val resolved = AgentConfigResolver.automation(effectiveBase, id, overrides)
+        val config = resolved.values
         return AutomationTask(
         id = id,
         title = title,
@@ -274,24 +281,4 @@ class AutomationRepositoryImpl(
         )
     }
 
-    private fun AutomationTask.toEntity(stored: AutomationTaskEntity? = null) = AutomationTaskEntity(
-        id = id,
-        title = title,
-        kind = kind.name,
-        enabled = enabled,
-        triggersJson = TaskSettings(triggers, action, position, returnResult).encode(json),
-        anchorType = anchorType,
-        anchorId = anchorId,
-        execution = execution.name,
-        configBaseScope = stored?.configBaseScope ?: "GLOBAL",
-        configBaseOwnerId = stored?.configBaseOwnerId.orEmpty(),
-        recurring = recurring,
-        maxRuns = maxRuns,
-        createdAt = createdAt,
-        updatedAt = updatedAt,
-        nextFireAt = nextFireAt,
-        lastRunAt = lastRunAt,
-        runCount = runCount,
-        consecutiveMisses = consecutiveMisses,
-    )
 }

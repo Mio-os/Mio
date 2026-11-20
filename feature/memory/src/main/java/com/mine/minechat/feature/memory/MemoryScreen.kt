@@ -18,7 +18,7 @@ import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.feature.memory.component.CreateFileDialog
-import com.mine.minechat.feature.memory.component.MemoryHistoryDialog
+import com.mine.minechat.feature.memory.component.ScopedMemoryHistory
 import org.koin.androidx.compose.koinViewModel
 
 // 设置页·全局记忆：底部两页签「用户画像（默认）/ 综合记忆」；顶栏 + 新建、底部历史与立即沉淀。
@@ -61,7 +61,9 @@ fun MemoryScreen(
 
     var showHistoryDialog by rememberSaveable { mutableStateOf(false) }
     if (showHistoryDialog) {
-        MemoryHistoryDialog(
+        ScopedMemoryHistory(
+            scope = MemoryScope.global(),
+            changes = viewModel.changes.collectAsStateWithLifecycle().value,
             status = status,
             sessions = sessions,
             onOpenSession = { id -> showHistoryDialog = false; onOpenMemorySession(id) },

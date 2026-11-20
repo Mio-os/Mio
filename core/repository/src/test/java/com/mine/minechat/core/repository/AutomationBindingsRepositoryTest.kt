@@ -164,7 +164,8 @@ class AutomationBindingsRepositoryTest {
             val saved = db.repo.getById(candidate.id)!!
             assertEquals(candidate.action, saved.action)
             assertEquals(setOf("localTools"), saved.bindingOverrides.fields.keys)
-            assertEquals("preset", saved.resolvedConfig?.values?.presetId)
+            assertEquals(emptyList<String>(), saved.toolGroups)
+            assertEquals(com.mine.minechat.core.model.MEMORY_PRESET_ID, saved.presetId)
             assertEquals("global-model", saved.resolvedConfig?.values?.chatModelId)
             assertEquals("global-workspace", saved.resolvedConfig?.values?.workenvId)
         }

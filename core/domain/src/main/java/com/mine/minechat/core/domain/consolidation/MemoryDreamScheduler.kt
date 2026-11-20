@@ -4,6 +4,9 @@ import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.AutomationTask
+import com.mine.minechat.core.model.ChatMessage
+import com.mine.minechat.core.model.ChatRole
+import com.mine.minechat.core.model.MessageSource
 import kotlinx.coroutines.flow.Flow
 
 // 记忆沉淀执行面（2026-11-09 v2 瘦身：调度判据整体退役——什么时候跑归自动化任务上的触发器，
@@ -22,18 +25,10 @@ interface MemoryConsolidationScheduler {
     // 会话路：fork 待整理窗口 → MEMORY 子会话 → 沉淀预设 + memory 工具组 → 主管线一轮
     suspend fun consolidateSession(sessionId: String): MemoryConsolidationRun
 
-    // 助手批量：该助手全部会话各跑一遍会话路（≤8 按活跃倒序，并发 2）
-    suspend fun consolidateAssistant(assistantId: String)
-
-    // 全局路：map 提取 + reduce 融合（taskModelId = 任务三件套的模型绑定，空 = 回退会话模型）
-    suspend fun consolidateGlobal(fullReview: Boolean, taskModelId: String = ""): MemoryConsolidationRun
-
     suspend fun consolidateSession(sessionId: String, task: AutomationTask): MemoryConsolidationRun = consolidateSession(sessionId)
 
-    suspend fun consolidateAssistant(assistantId: String, task: AutomationTask) = consolidateAssistant(assistantId)
-
-    suspend fun consolidateGlobal(fullReview: Boolean, task: AutomationTask): MemoryConsolidationRun =
-        consolidateGlobal(fullReview, task.modelId)
+    // 用户明确选择一个根会话及该分支的起止消息进行回顾。
+    suspend fun review(sessionId: String, firstMessage: String, lastMessage: String): MemoryConsolidationRun
 
     // 手动档（记忆页沉淀钮）：SESSION/ASSISTANT/GLOBAL 三域直入（不受触发器影响）
     suspend fun organize(scope: MemoryScope)
@@ -42,4 +37,17 @@ interface MemoryConsolidationScheduler {
     suspend fun sweepDerived(cutoff: Long)
 
     fun statusFlow(scope: MemoryScope): Flow<MemoryConsolidationStatus>
+}
+
+// 只有用户实际发送、且已有完成回复的轮次可作为整理来源。
+fun completedMemoryConversation(messages: List<ChatMessage>): List<ChatMessage> {
+    val users = messages.filter { it.role == ChatRole.User && it.source == MessageSource.USER }.mapTo(hashSetOf()) { it.id }
+    val replies = messages.filter { it.role == ChatRole.Assistant && it.finishedAt != null && it.parentId in users }
+    val ids = replies.flatMapTo(hashSetOf()) { listOf(it.parentId, it.id) }
+    return messages.filter { it.id in ids }
+}
+
+// 立即执行当前记忆自动化，允许只重试一个仍在任务范围内的来源。
+interface MemoryAutomationLauncher {
+    suspend fun runMemory(taskId: String, sessionId: String? = null)
 }

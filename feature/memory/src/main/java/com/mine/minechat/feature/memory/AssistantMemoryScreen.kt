@@ -17,7 +17,7 @@ import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.feature.memory.component.CreateFileDialog
-import com.mine.minechat.feature.memory.component.MemoryHistoryDialog
+import com.mine.minechat.feature.memory.component.ScopedMemoryHistory
 import org.koin.androidx.compose.koinViewModel
 
 // 助手记忆页（入口 = 助手详情页·功能配置）：底部两页签「用户画像 / 综合记忆」，顶栏三钮
@@ -60,7 +60,9 @@ fun AssistantMemoryScreen(
 
     var showHistoryDialog by rememberSaveable { mutableStateOf(false) }
     if (showHistoryDialog) {
-        MemoryHistoryDialog(
+        ScopedMemoryHistory(
+            scope = MemoryScope.assistant(assistantId),
+            changes = viewModel.changes.collectAsStateWithLifecycle().value,
             status = status,
             sessions = sessions,
             onOpenSession = { id -> showHistoryDialog = false; onOpenMemorySession(id) },

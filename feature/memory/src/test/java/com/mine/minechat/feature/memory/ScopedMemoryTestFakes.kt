@@ -86,8 +86,7 @@ internal class FakeScheduler : MemoryConsolidationScheduler {
     val organizeScopes = mutableListOf<MemoryScope>()
     override suspend fun pendingTurns(sessionId: String): Int = 0
     override suspend fun consolidateSession(sessionId: String) = TODO()
-    override suspend fun consolidateAssistant(assistantId: String) = TODO()
-    override suspend fun consolidateGlobal(fullReview: Boolean, taskModelId: String) = TODO()
+    override suspend fun review(sessionId: String, firstMessage: String, lastMessage: String) = consolidateSession(sessionId)
     override suspend fun organize(scope: MemoryScope) { organizeScopes += scope }
     override suspend fun sweepDerived(cutoff: Long) = Unit
     override fun statusFlow(scope: MemoryScope): Flow<MemoryConsolidationStatus> {
