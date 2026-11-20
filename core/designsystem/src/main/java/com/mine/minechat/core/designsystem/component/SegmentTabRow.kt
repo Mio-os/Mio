@@ -67,10 +67,8 @@ private const val SelfFollowStiffness = 900f
 private const val GlassLensScaleX = 1.12f
 private const val GlassLensScaleY = 1.24f
 private const val GlassLabelScale = 1.06f
-internal const val DefaultVisibleTabs = 3
 
-// 分段页签条（全仓唯一公共导航滑块）：支持点击、横拖（内置自驱动 + 外部 pager 驱动）、elastic 拉伸，
-// 玻璃模式下自动升级为三层液态玻璃透镜（按住/拖动放大 + 彩虹色散折射文字 + 高光 + 落点光晕）。
+// 公共分段页签支持点击、横拖和外部 pager 驱动，玻璃模式使用三层透镜。
 @Composable
 fun SegmentTabRow(
     tabs: List<String>,

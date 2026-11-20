@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.chat
 
+import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.prompt.pipeline.PromptRouteResolver
 import com.mine.minechat.core.domain.repository.AssistantRepository
@@ -20,6 +22,14 @@ import kotlinx.coroutines.flow.map
 // 显示端正则脚本流：任一绑定脚本（助手私有 / 预设内置 / 引用全局）编辑、增删、启停 → 流重发射 → 渲染端即时换肤。
 // 三级收集与 prompt 侧同口径（注入模式唯一权威）：预设内置只在 PRESET 收集；助手私有与引用全局不受模式影响。
 // 产物只喂显示通道（DisplayRegexTransformer），prompt 管线不消费。
+@Composable
+internal fun ChatDisplayScripts.currentFor(viewModel: ChatViewModel, session: String?): List<RegexScript>? {
+    val retained = viewModel.scriptSnapshot ?: return scripts.collectAsStateWithLifecycle(initialValue = null).value
+    return retained.collectAsStateWithLifecycle().value?.takeIf { it.session == session }?.scripts
+}
+
+internal data class DisplayScriptSnapshot(val session: String?, val scripts: List<RegexScript>)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatDisplayScripts(
     private val selection: ChatSelection,
@@ -30,14 +40,14 @@ class ChatDisplayScripts(
 ) {
 
     // 当前会话的配置快照（null = 新聊天未落库态 ⇒ effectiveConfig 回退助手当前值一次）。
-    private val sessionConfig: Flow<SessionConfig?> = selection.selectedSessionId
-        .flatMapLatest { sid ->
-            if (sid.isNullOrBlank()) flowOf(null)
-            else sessionRepo.observeById(sid).map { it?.config }
-        }
+    internal val snapshots = selection.selectedSessionId.flatMapLatest { sid ->
+        val config = if (sid.isNullOrBlank()) flowOf(null) else sessionRepo.observeById(sid).map { it?.config }
+        scriptsFor(config).map { DisplayScriptSnapshot(sid, it) }
+    }
+    val scripts: Flow<List<RegexScript>> = snapshots.map { it.scripts }
 
-    val scripts: Flow<List<RegexScript>> =
-        combine(currentAssistant(), sessionConfig, presetRepo.presets) { assistant, config, headers ->
+    private fun scriptsFor(configFlow: Flow<SessionConfig?>): Flow<List<RegexScript>> =
+        combine(currentAssistant(), configFlow, presetRepo.presets) { assistant, config, headers ->
             // 未选中助手（理论不可达）⇒ 空包兜底：三级全空产出零脚本
             val cfg = assistant?.let { PromptRouteResolver.effectiveConfig(config, it) } ?: SessionConfig()
             Triple(assistant, cfg, headers)

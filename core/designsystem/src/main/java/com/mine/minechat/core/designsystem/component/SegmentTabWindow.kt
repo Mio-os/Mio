@@ -2,6 +2,8 @@ package com.mine.minechat.core.designsystem.component
 
 import kotlin.math.min
 
+internal const val DefaultVisibleTabs = 3
+
 // 分段页签条的滑动窗口数学：最多同显 maxVisible 段，选中项尽量停在中格，
 // 越靠左右时窗口被夹住；偶数档取偏左
 

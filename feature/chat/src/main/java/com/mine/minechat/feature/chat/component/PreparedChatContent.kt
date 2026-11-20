@@ -49,14 +49,21 @@ internal fun rememberPreparedChatContent(
     hasOlder: Boolean,
     newerCount: Int,
     media: MediaRepository? = null,
+    homeWindow: HomeChatWindow? = null,
+    returning: HomeChatWindow.Window? = null,
 ): PreparedChatContent? {
     val source = content.messages
     val needsImageSizes = cache == null && media != null &&
         remember(source) { source.any { it.hasUnpreparedSentImage(emptyMap()) } }
     if (session == null || cache == null && !needsImageSizes) {
-        return PreparedChatContent(content.messages, content.versions, emptyMap(), hasOlder, newerCount)
+        val direct = PreparedChatContent(content.messages, content.versions, emptyMap(), hasOlder, newerCount)
+        if (active && !loading && session != null) SideEffect { homeWindow?.displayed(session, direct, false, inputs, media) }
+        return direct
     }
-    var committed by remember(session, cache) { mutableStateOf<PreparedChatContent?>(null) }
+    var committed by remember(session, cache) {
+        mutableStateOf(if (active && !loading && returning?.session == session)
+            returning.restore(content, inputs, cache != null, saved, hasOlder, newerCount) else null)
+    }
     val shownReplies = remember(session) { ShownReplies() }
     val live = source.lastOrNull()?.takeIf { it.id == content.liveReplyId && newerCount == 0 }
     val settled = if (live == null) source else source.dropLast(1)
@@ -76,9 +83,7 @@ internal fun rememberPreparedChatContent(
                 val message = settled[index]
                 val depth = settled.lastIndex - index + newerCount + if (live != null) 1 else 0
                 val old = ready[message.id]
-                if (old?.message?.parts == message.parts && old.inputs == inputs &&
-                    (inputs.skin?.scripts.isNullOrEmpty() || old.depth == depth)
-                ) continue
+                if (old?.matches(message, depth, inputs) == true) continue
                 ready[message.id] = cache.prepare(session, message, depth, inputs)
             }
         }
@@ -117,6 +122,7 @@ internal fun rememberPreparedChatContent(
     val page = committed ?: return null
     val shown = page.withPresentedTail(content, live?.id, generating, shownReplies.messages, waitForSentImages = media != null)
     SideEffect {
+        if (active && !loading) homeWindow?.displayed(session, page, cache != null, inputs, media)
         val displayedLive = shown.messages.lastOrNull()?.takeIf { it.id == live?.id && it.parts.isNotEmpty() }
         shownReplies.messages.keys.removeAll { it != displayedLive?.id && it !in shown.finishingReplies }
         if (displayedLive != null) shownReplies.messages[displayedLive.id] = displayedLive

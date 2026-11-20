@@ -42,6 +42,7 @@ internal class ChatSessionManager(
     private val richPreheat: RichContentPreheat,
     private val scope: CoroutineScope,
     private val sendCommands: com.mine.minechat.core.domain.session.SessionSendCommands,
+    private val liveFor: (String) -> LiveGeneration? = { null },
 ) {
     // 会话维度草稿记忆（key = 会话 id；切会话保存旧值/恢复新值，不跨进程持久）；deletedSessions = 已删会话墓碑
     internal val sessionDrafts = mutableMapOf<String, String>()
@@ -52,6 +53,7 @@ internal class ChatSessionManager(
     // 会话维度驻留快照（窗口 + 版本图 + 分页锚，见 SessionCache）：切换时用缓存占位立刻切壳、
     // 转场不等 DB 读，再异步读最新覆盖；LruMap 有界（帽见 sessionCacheMax）。
     internal val cacheBySession = LruMap<String, SessionCache>(sessionCacheMax)
+    internal var homeDeparture: com.mine.minechat.feature.chat.component.HomeChatWindow.Window? = null
     private var pageJob: Job? = null
     private val adjacent = AdjacentSessionPages(scope, ::prepareAdjacent)
 
@@ -67,6 +69,7 @@ internal class ChatSessionManager(
     }
     // 切换会话：立即切壳（sessionId + 用缓存占位），转场不等 DB 读；再异步读最新消息/版本覆盖。
     suspend fun switchSession(sid: String?, mainChat: Boolean) {
+        if (homeDeparture?.session != sid) homeDeparture = null
         cancelPage()
         // null 态 = 立即建行选中（新聊天从此是真会话）；助手未定（首启边角）= 旧懒建口径兜底。
         if (sid.isNullOrBlank()) {
@@ -142,6 +145,7 @@ internal class ChatSessionManager(
     private suspend fun prepare(sid: String, cache: SessionCache) {
         skinSnapshots.promote(sid, cache.messages)
         richPreheat.seedAspects()
+        homeDeparture?.takeIf { it.session == sid }?.prepareTimeline(cache.messages, cache.newerCount, finalMarkdown, liveFor(sid))
     }
 
     private fun publish(cache: SessionCache) = _uiState.update {

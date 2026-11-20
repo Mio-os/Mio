@@ -35,13 +35,22 @@ internal class PreparedMarkdown(
     val parts: List<ChatMessagePart>,
     val artifacts: Map<Int, MarkdownArtifact>,
     val depth: Int,
-    val inputs: MarkdownDisplayInputs,
+    inputs: MarkdownDisplayInputs,
 ) {
+    private val latexEnabled = inputs.latex
+    private val scriptsStamp = inputs.skin?.takeIf { it.scripts.isNotEmpty() }?.scriptsStamp
+    private val macroStamp = inputs.macroStamp.takeIf { scriptsStamp != null }
+
+    fun matches(current: ChatMessage, currentDepth: Int, display: MarkdownDisplayInputs): Boolean =
+        message.role == current.role && message.parts == current.parts && latexEnabled == display.latex &&
+            scriptsStamp == display.skin?.takeIf { it.scripts.isNotEmpty() }?.scriptsStamp &&
+            (scriptsStamp == null || depth == currentDepth && macroStamp == display.macroStamp)
+
     val blocks = parts.groupMessageParts()
     val blocksByPart = blocks.associateBy { it.readPartIndex }
 
     fun artifact(part: Int?, text: String, latex: Boolean): MarkdownArtifact? {
-        if (latex != inputs.latex) return null
+        if (latex != latexEnabled) return null
         val index = part ?: artifacts.keys.firstOrNull { parts[it].markdownSource() == text } ?: return null
         return artifacts[index]?.takeIf { parts[index].markdownSource() == text }
     }
@@ -155,7 +164,7 @@ internal class FinalMarkdownCache(private val disk: FinalMarkdownDiskStore) {
     }
 }
 
-private fun ChatMessagePart.markdownSource(): String? = when (this) {
+internal fun ChatMessagePart.markdownSource(): String? = when (this) {
     is ChatMessagePart.Text -> content
     is ChatMessagePart.Summary -> content
     else -> null

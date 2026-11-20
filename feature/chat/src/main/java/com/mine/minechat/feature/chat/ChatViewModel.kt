@@ -13,6 +13,9 @@ import com.mine.minechat.feature.chat.voice.VoiceInputController
 import com.mine.minechat.feature.chat.voice.VoiceTranscriber
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import com.mine.minechat.feature.chat.component.HomeChatWindow
 
 // 聊天页门面：按 nav entry 创建、随页面销毁，只做转发——全部状态与编排在进程级单例 [ChatGenerationHost]，
 // 故生成中真换页不中断生成、VM 重建后读到同一份 StateFlow。构造器 internal（参数是模块内实现细节）。
@@ -22,7 +25,29 @@ class ChatViewModel internal constructor(
     // 语音服务（Lazy）：构造要摸 cacheDir/tts 并拉起语音配置 DataStore，首次长按才解析。
     speech: Lazy<com.mine.minechat.core.domain.voice.SpeechService>,
     profiles: com.mine.minechat.core.domain.repository.VoiceProfilesRepository,
+    displayScripts: ChatDisplayScripts? = null,
 ) : ViewModel() {
+    internal val scriptSnapshot = displayScripts?.snapshots?.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    internal val homeWindow = displayScripts?.let { HomeChatWindow() }
+
+    internal val homeDeparture get() = homeWindow?.departure?.takeIf { it === host.sessions.homeDeparture }
+
+    internal fun openHome(navigate: () -> Unit) {
+        homeWindow?.leave(uiState.value.sessionId)
+        host.sessions.homeDeparture = homeWindow?.departure
+        navigate()
+    }
+
+    internal fun finishHomeReturn() {
+        val trip = homeWindow?.departure ?: return
+        if (host.sessions.homeDeparture === trip) host.sessions.homeDeparture = null
+        homeWindow.returned()
+    }
+
+    override fun onCleared() {
+        finishHomeReturn()
+        super.onCleared()
+    }
 
     // 语音输入编排（长按胶囊录音 → 松手识别 → 回填草稿）。lazy：首次长按才实例化；
     // 录音协程跑在 [viewModelScope]，页面销毁即取消（不遗留麦克风占用）。

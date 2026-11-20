@@ -9,6 +9,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.PaddingValues
+import com.mine.minechat.core.designsystem.component.LocalNavForeground
+import com.mine.minechat.feature.chat.message.LocalHomeReturnPresentation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -63,7 +65,16 @@ internal fun ChatSessionSwitcher(
     innerPadding: PaddingValues,
     // 悬浮顶栏内衬（只推首项起点，见 MessageListBody KDoc）
     contentTopInset: Dp = 0.dp,
+    homeWindow: HomeChatWindow? = null,
+    returning: HomeChatWindow.Window? = null,
 ) {
+    val currentSid = uiState.sessionId.orEmpty()
+    val previous = contentCache[currentSid]
+    if (previous == null || previous.messages !== uiState.messages || previous.versions !== uiState.versions ||
+        previous.liveReplyId != uiState.liveReplyId
+    ) {
+        contentCache[currentSid] = CachedContent(uiState.messages, uiState.versions, uiState.liveReplyId)
+    }
     val targetSlot = remember(uiState.sessionId, uiState.coldSessionRestore) {
         SessionContentSlot(uiState.sessionId, uiState.coldSessionRestore)
     }
@@ -97,7 +108,7 @@ internal fun ChatSessionSwitcher(
             markdownCache, richPreheat, sid, cached, inputs,
             sid?.let { savedScroll?.get(it) }, active && uiState.generating, slot.coldRestore, loading || !skinReady, active,
             active && uiState.hasOlder, if (active) uiState.newerCount else 0,
-            media = media,
+            media = media, homeWindow = homeWindow, returning = returning,
         )
         val showSkeleton = prepared == null || sid != null && loading && cached.messages.isEmpty()
         val content: @Composable (Boolean) -> Unit = { skeleton ->
@@ -105,6 +116,7 @@ internal fun ChatSessionSwitcher(
                 SessionLoadingSkeleton(innerPadding = innerPadding, contentTopInset = contentTopInset)
             } else if (prepared != null) {
                 CompositionLocalProvider(
+                    LocalHomeReturnPresentation provides (returning != null && sid == returning.session && LocalNavForeground.current),
                     LocalPreparedMarkdownWindow provides prepared.bodies,
                     LocalFinishingReplies provides prepared.finishingReplies,
                     LocalSentImageSizes provides prepared.sentImageSizes,
@@ -135,7 +147,7 @@ internal fun ChatSessionSwitcher(
                     hasOlder = active && prepared.hasOlder,
                     newerCount = if (active) prepared.newerCount else 0,
                     loadingOlder = sid == uiState.sessionId && uiState.loadingOlder,
-                    restoreCold = slot.coldRestore,
+                    restoreCold = slot.coldRestore || returning != null && sid == returning.session,
                     onLoadPage = { older -> if (active && (older || prepared.canLoadNewer)) onLoadPage(older) },
                     onWarmPages = { older -> if (sid == uiState.sessionId) onWarmPages(older) },
                     onJumpToLatest = onJumpToLatest,

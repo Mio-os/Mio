@@ -95,6 +95,7 @@ internal class ChatGenerationHost(
 
     internal val sessions = ChatSessionManager(
         _uiState, selection, assistantRepo, sessionRepo, messageRepo, greetings, savedScrolls, skinSnapshots, finalMarkdown, richPreheat, scope, sendCommands,
+        liveFor = { _live.value.liveFor(it) },
     )
 
     private val headerWatcher = ChatHeaderWatcher(_uiState, selection, sessionRepo)

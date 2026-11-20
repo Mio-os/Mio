@@ -68,17 +68,11 @@ internal fun ChatScaffoldContent(
     taskBar: @Composable () -> Unit = {},
     browserPane: (@Composable (Modifier) -> Unit)? = null,
     effectiveConfig: SessionConfig? = null,
+    homeWindow: HomeChatWindow? = null,
+    returning: HomeChatWindow.Window? = null,
 ) {
     // 转场快照：按会话缓存（LruMap 加帽），跨 AnimatedContent 切换存活，供退出动画读旧内容
     val contentCache = remember { LruMap<String, CachedContent>(contentCacheMax) }
-    val currentSid = uiState.sessionId.orEmpty()
-
-    // 每次 recompose 把「当前会话」内容刷进快照（只写当前槽，旧槽保留）；守卫用引用同一性而非 ==，
-    // 流式期每 chunk 都是新 List 实例该写就写，值未变的普通重组一条不写
-    val cachedNow = contentCache[currentSid]
-    if (cachedNow == null || cachedNow.messages !== uiState.messages || cachedNow.versions !== uiState.versions) {
-        contentCache[currentSid] = CachedContent(uiState.messages, uiState.versions, uiState.liveReplyId)
-    }
 
     // 任务栏与输入框共用输入区表面配置。
     val composerGlass = remember(composer.hazeState) {
@@ -144,6 +138,7 @@ internal fun ChatScaffoldContent(
         }
         Box {
             ChatSessionSwitcher(
+                homeWindow = homeWindow, returning = returning,
                 uiState = uiState, contentCache = contentCache, displayConfig = displayConfig,
                 skin = skin, skinReady = skinReady, macroEvaluator = macroEvaluator, savedScroll = savedScroll,
                 onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,

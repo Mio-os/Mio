@@ -34,7 +34,6 @@ import com.mine.minechat.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.minechat.feature.chat.message.displaySkinHandle
 import com.mine.minechat.feature.chat.navigation.SessionConfigRoute
 import com.mine.minechat.core.domain.session.SessionConfigOwner
-import com.mine.minechat.core.model.RegexScript
 import com.mine.minechat.feature.chat.composer.SessionConfigViewModel
 import com.mine.minechat.feature.chat.voice.rememberVoiceInputWiring
 import com.mine.minechat.feature.chat.notify.rememberChatNotificationGate
@@ -72,7 +71,10 @@ fun ChatScreen(
     val providers by providerRepo.providers.collectAsStateWithLifecycle(initialValue = emptyList())
     val currentModelId by selection.currentModelId.collectAsStateWithLifecycle()
     // 显示端正则脚本（方案 B 临时换肤）：任一绑定脚本编辑/增删/启停 → Room Flow 重发射 → 列表即时重组
-    val displayScripts by chatDisplayScripts.scripts.collectAsStateWithLifecycle<List<RegexScript>?>(initialValue = null)
+    val displayScripts = chatDisplayScripts.currentFor(viewModel, uiState.sessionId)
+    val returning = remember(viewModel, uiState.sessionId) { viewModel.homeDeparture }
+    val foreground = LocalNavForeground.current
+    LaunchedEffect(foreground) { if (foreground) viewModel.finishHomeReturn() }
     // 换肤上下文柄（快照层）：脚本表 + 全值指纹 + 快照仓 + 会话键；指纹是持久值 ⇒ Home 往返/重启命中缓存。
     // 新聊天虚拟期（sessionId=null）用合成键 newchat 落盘：开场白皮肤冷启动不闪原文。
     val skinStore: DisplaySkinSnapshotStore = koinInject()
@@ -132,7 +134,7 @@ fun ChatScreen(
     val effectiveConfig = rememberSessionConfig(configOwner)
     val configViewModel: SessionConfigViewModel = koinViewModel()
     val composer = buildComposerBindings(viewModel, notifyGate, modelName, thinking, contextRing, hazeState,
-        effectSettings, configOwner.sessionId.orEmpty(), onHomeClick,
+        effectSettings, configOwner.sessionId.orEmpty(), { viewModel.openHome(onHomeClick) },
         models.chatSelectable(), currentModelId,
         viewModel::onModelSelect,
         { target, config -> onOpenSessionConfig(SessionConfigRoute(target, configOwner), config) },
@@ -167,7 +169,7 @@ fun ChatScreen(
                 uiState = uiState, composer = composer.copy(permissions = permissions),
                 effectiveConfig = effectiveConfig,
                 displayConfig = bundles.displayConfig, skin = displaySkin,
-                skinReady = displayScripts != null,
+                skinReady = displayScripts != null, homeWindow = viewModel.homeWindow, returning = returning,
                 macroEvaluator = bundles.macroEvaluator, savedScroll = viewModel.sessionScrolls,
                 onMenuClick = { scope.launch { drawerState.open() } },
                 onNewChatClick = onNewChatClick ?: viewModel::onNewChat, onRegenerate = viewModel::onRegenerate,

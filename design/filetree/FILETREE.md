@@ -74,7 +74,8 @@ MineChat/  (D:\Mine\MineChat)
 │               └── file_paths.xml     · 相机拍照临时缓存路径
 │   ├── src/test/java/com/mine/minechat/
 │   │   ├── navigation/            · 应用导航与提示注入布局测试。
-│   │   │   └── AutomationScopeNavigationTest.kt · 验证一步与两步选择、返回、取消和失效目标。
+│   │   │   ├── AutomationScopeNavigationTest.kt · 验证一步与两步选择、返回、取消和失效目标。
+│   │   │   └── HomeReturnTimingTest.kt · 测量 Home 回程开始露出聊天与转场结束的时刻，覆盖进场中立即返回。
 │   │   ├── generation/ComfyImageEntrypointsTest.kt
 │   │   ├── generation/VideoEntrypointsTest.kt · Chat、流程和创作库经生产仓储和模拟方舟交付视频。
 │   │   └── di/                    · Koin 装配验证
@@ -172,6 +173,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ChatScaffoldContent.kt · 聊天骨架，分派普通与简洁顶栏；共享会话生效配置，装配消息区、分页浮条、输入栏与任务卡。
 │   │       │   │   ├── ChatTopBar.kt · 普通与简洁顶栏。左侧打开侧栏，右侧依次为会话配置、后台中心、新建；简洁形态共用悬浮胶囊。
 │   │       │   │   ├── ChatSessionSwitcher.kt · 会话转场、正文与已发图宽高准备窗口、冷启动无渐显接入。
+│   │       │   │   ├── HomeChatWindow.kt · 主聊天条目持有的可读窗口，按当前消息、显示配置和读位恢复。
 │   │       │   │   ├── PreparedChatContent.kt · 按窗口准备正文和已发图宽高，保留等待完成态接替的实时回复。
 │   │       │   │   ├── AssistantSwitcher.kt · 【2026-11-13 收口 AppPopover：触发行 toggle、菜单改无焦点、外点/返回归收口件】顶栏助手切换器：当前助手显示条（头像+名+下拉箭头）→ 等宽圆角下拉菜单；触发行 AssistantSwitcherTrigger（实测宽度经 onWidthChanged 回传主体供下拉等宽用），主体持 expanded 态 + Box{触发行 + 下拉菜单}
 │   │       │   │   ├── SessionDrawerList.kt · 抽屉会话列表骨架：LazyColumn + key + contentType + **三种 item 全挂 `Modifier.animateItem()`**（删会话 = 被删行原地淡出 + 其余行 spring 上移，2026-10-28） + onSizeChanged 实测宽度供全行菜单横移 + rememberLazyListState 滚动记忆 + snapshotFlow 回写 VM；拆分为三件：DrawerListScrollMemory（效应对声明序即契约）/DrawerSessionItemRow（置顶/**创建分支〔SessionForkRepository.branchSession 全量拷贝，2026-11-09〕**/删落库直连，modifier 透传动画槽）/SessionRenameDialogHost（重命名，remember(targetId) 现名快照）；**删会话改为 onDeleteRequest 上抛（UI 不直调仓储），2026-10-31**
@@ -344,6 +346,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │           ├── FinalMarkdownCache.kt · 完成态正文后台加载、解析与落仓，窗口持有已接入产物。
 │   │       │   │           ├── PresentedStreamArtifact.kt · 按消息和 part 跟踪在屏流式正文的最近一次解析，供匹配的定稿复用。
 │   │       │   │           ├── FinalMarkdownCodec.kt · 序列化终版清洗块树、公式表和分页边界。
+│   │       │   │           ├── CachedPreparedMarkdown.kt · 通过已换肤和已解析的内存产物恢复当前消息正文。
 │   │       │   │           ├── FinalMarkdownDiskStore.kt · 16 MiB 文件索引、临时写入预算与淘汰。
 │   │       │   │           ├── MarkdownParseCache.kt · 内存复用只读 DOM、代码与表格模型和分页元数据。
 │   │       │   │           ├── MarkdownSelectionDocument.kt · 从完整显示 Markdown 生成系统全选的剪贴板文本。
@@ -428,6 +431,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── message/StreamBlockEntryLayoutTest.kt · 逐帧验证等待退出、同批首现、多屏正文入场及续写的布局与绘制前底边。
 │   │   │       ├── message/FollowStateTest.kt · 覆盖真实末项判定、跟随滞回、展开高度阈值、连续展开和回底。
 │   │   │       ├── message/ReadWindowTest.kt · 验证首屏位置、多 part 读位拆行、批次接入与手势名额。
+│   │   │       ├── component/HomeChatWindowTest.kt · 验证回程记录的会话归属、版本失效和读位覆盖范围。
+│   │   │       ├── component/HomeReturnLayoutTest.kt · 交叉验证 Home 停留时长、任务状态与读位，逐帧检查已放置正文。
 │   │   │       ├── component/PreparedChatContentTest.kt · 验证已显示的实时长回复与完成产物原位交接。
 │   │   │       ├── component/SentImageColdStartLayoutTest.kt · 重建图库与聊天窗口，逐帧核对已发图片首帧布局。
 │   │   │       ├── message/DisplayRegexPartCacheTest.kt · 换肤逐 part 缓存单测 11 例：对拍等价（缓存路 ≡ transformParts 现算路，角色 × 深度 × part 类型 × 脚本形态 × 求值器在环——防静默旧皮）/ 命中证明（同输入二调同结果实例，现算必是新 copy）/ 流式前缀恒等尾现算 / 滚回冷重组结构相等命中 / 键失效（脚本指纹 · 宏指纹值 · 角色 · 深度窗口 · part 类型防撞键）/ 宏定格语义（同值新实例命中、改值重算）/ 空表短路原列表 / 无变化恒等条目 / LRU 逐出值等实例新

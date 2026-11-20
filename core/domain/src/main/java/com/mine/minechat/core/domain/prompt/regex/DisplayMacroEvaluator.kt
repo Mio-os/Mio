@@ -43,6 +43,11 @@ class DisplayMacroEvaluator {
         contextStamp = DisplaySkinFingerprints.macroStamp(assistantName, userName, persona, modelName, chatId)
     }
 
+    /** Independent evaluator for preparing a specific presentation window after its page has left. */
+    fun forMessages(messages: List<ChatMessage>): DisplayMacroEvaluator = DisplayMacroEvaluator().also { copy ->
+        pending?.let { copy.update(it.assistantName, it.userName, it.persona, it.modelName, it.chatId, messages) }
+    }
+
     // 确定性宏上下文的值指纹：上下文变则变，重组/重启不变；动态宏不进指纹（定格烘焙）。
     @Volatile
     var contextStamp: String = ""
