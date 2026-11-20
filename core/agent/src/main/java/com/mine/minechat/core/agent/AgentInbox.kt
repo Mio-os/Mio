@@ -2,7 +2,9 @@ package com.mine.minechat.core.agent
 
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.PromptMessage
+import com.mine.minechat.core.model.RunContext
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 
 // Agent 的输入邮箱，双档：立即插话（steer，步边界生效）与排队（followup，整轮收口后生效）。
 class AgentInbox<I>(
@@ -48,7 +50,15 @@ class AgentInbox<I>(
     // 两段式领取的确认半段（按 id 移除已落库条目——见 SessionInbox.confirmSteers）。
     fun confirmSteers(items: List<PendingInput>) = pending.confirmSteers(items)
 
-    fun claimStepReceipts(context: com.mine.minechat.core.model.RunContext) = pending.claimReceipts(context = context)
+    fun claimStepReceipts(context: RunContext, requiredIds: Set<String> = emptySet()) =
+        pending.claimReceipts(context = context, requiredIds = requiredIds)
+
+    internal suspend fun awaitRequiredInput(ids: Set<String>, context: RunContext, acceptsSteer: (PendingInput) -> Boolean) {
+        pending.pending.first { queued ->
+            queued.any { it.kind == PendingKind.RECEIPT && it.id in ids && it.context.compatible(context) } ||
+                queued.firstOrNull { it.kind == PendingKind.STEER }?.let(acceptsSteer) == true
+        }
+    }
 
     fun finishStepReceipts(persisted: Boolean) = pending.finishReceipts(persisted)
 

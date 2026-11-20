@@ -28,6 +28,7 @@ data class ToolCallContext(
     val flowTaskId: String? = null,
     val userMessageId: String? = null,
     val comfyOffer: com.mine.minechat.core.comfy.ComfyOffer? = null,
+    val acceptsRequiredReceipts: Boolean = false,
 ) {
     val runtimeConfig get() = context.overrideConfig
 }

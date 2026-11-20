@@ -19,7 +19,7 @@ class AgentLoopHookTest {
         override suspend fun assemble(step: Int, input: String): List<PromptMessage> =
             listOf(PromptMessage("user", listOf(input)))
 
-        override suspend fun request(step: Int, messages: List<PromptMessage>): AgentStepResult {
+        override suspend fun request(step: Int, messages: List<PromptMessage>, keepTailMessages: Int): AgentStepResult {
             requests++
             return AgentStepResult("done")
         }

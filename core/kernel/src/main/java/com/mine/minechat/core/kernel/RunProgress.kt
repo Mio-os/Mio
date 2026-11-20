@@ -2,6 +2,11 @@ package com.mine.minechat.core.kernel
 
 import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.agent.AgentRunResult
+import com.mine.minechat.core.agent.TurnExecutor
+import com.mine.minechat.core.agent.TurnRequest
+import com.mine.minechat.core.domain.session.SessionTurnResult
+import com.mine.minechat.core.domain.session.SubagentSettlement
+import com.mine.minechat.core.domain.tool.AgentEvent
 import com.mine.minechat.core.model.session.TurnEndReason
 import java.util.concurrent.ConcurrentHashMap
 
@@ -28,6 +33,40 @@ internal class RunProgress(
     }
 
     override val executionId: String get() = runId.value
+    private var childResult: SessionTurnResult? = null
+    private var failureMessage: String? = null
+
+    suspend fun execute(request: TurnRequest, executor: TurnExecutor) {
+        // 必须等齐的子执行由 Job 终态统一投递，包括执行体尚未启动就被取消。
+        val bound = if (request is TurnRequest.Subagent && request.spec.requiredParentSessionId != null) {
+            request.copy(spec = request.spec.copy(onFinished = { childResult = it }))
+        } else request
+        try {
+            executor.execute(bound, this)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            onTurnFailed(e.message ?: "运行失败")
+        }
+    }
+
+    fun settleRequiredChild(request: TurnRequest, state: RunState, cause: Throwable?, post: (AgentEvent, String) -> Unit) {
+        val spec = (request as? TurnRequest.Subagent)?.spec ?: return
+        val parent = spec.requiredParentSessionId ?: return
+        val produced = childResult ?: SessionTurnResult(null, emptyList(), null, SessionTurnResult.Status.FAILED,
+            error = failureMessage ?: cause?.message ?: "未取得子执行结果。")
+        val result = when (state) {
+            RunState.CANCELLED -> produced.copy(status = SessionTurnResult.Status.ABORTED, error = null)
+            RunState.COMPLETED -> produced
+            else -> produced.copy(status = SessionTurnResult.Status.FAILED, error = failureMessage ?: produced.error)
+        }
+        try {
+            val event = SubagentSettlement.event(spec.sessionId, parent, result)
+            post(event.copy(context = spec.parentContinuation.continuation()), executionId)
+        } finally {
+            spec.onFinished(result)
+        }
+    }
     private var outcome = RunState.COMPLETED
     fun finalState(cause: Throwable?) = when (cause) {
         null -> outcome
@@ -103,6 +142,7 @@ internal class RunProgress(
 
     override fun onTurnFailed(message: String) {
         outcome = RunState.FAILED
+        failureMessage = message
         failureCode = "TURN_FAILED"
         if (machine.onFailed()) publishPhase()
         emit(KernelEvent.TurnFailed(sessionId, message))

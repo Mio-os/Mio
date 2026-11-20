@@ -232,11 +232,18 @@ class SessionInbox(
 
     // 已领取的条目留在持久化快照，写入消息链后才确认。
     @Synchronized
-    fun claimReceipts(all: Boolean = false, context: com.mine.minechat.core.model.RunContext? = null): List<PendingInput> {
+    fun claimReceipts(all: Boolean = false, context: com.mine.minechat.core.model.RunContext? = null,
+        requiredIds: Set<String> = emptySet()): List<PendingInput> {
         if (nextTurn.isEmpty()) return emptyList()
         val receipts = nextTurn.filter { it.kind == PendingKind.RECEIPT }
         val expected = context ?: receipts.firstOrNull()?.context ?: return emptyList()
-        claimedReceipts = if (all) receipts else receipts.takeWhile { it.context.compatible(expected) }
+        claimedReceipts = if (all) receipts else {
+            val prefix = receipts.takeWhile { it.context.compatible(expected) }
+            // 前方若有其他任务的回执，只允许当前 run 明确依赖的执行越过它。
+            if (requiredIds.isEmpty() || prefix.size == receipts.size) prefix else {
+                prefix + receipts.subList(prefix.size, receipts.size).filter { it.id in requiredIds && it.context.compatible(expected) }
+            }
+        }
         if (claimedReceipts.isNotEmpty()) _pending.value = _pending.value - claimedReceipts.toSet()
         return claimedReceipts
     }

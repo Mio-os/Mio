@@ -99,6 +99,7 @@ class ChatGenerationRunner(
         maxSteps: Int = Int.MAX_VALUE,
         recordingSessionId: String? = null,
         receiptMessages: List<com.mine.minechat.core.model.PromptMessage> = emptyList(),
+        allowSteer: Boolean = true,
     ) {
         // FLOW 会话不经此路径执行的兜底守卫：绕过分派层带 FLOW 进来时可读回绝，绝不静默跑自由模式
         if ((sessionConfig ?: SessionConfig()).runMode == com.mine.minechat.core.model.RunMode.FLOW) {
@@ -116,7 +117,8 @@ class ChatGenerationRunner(
         var lastGoodProvider = provider
         val sid = identity.sessionId
         val workspace = promptAssembler.openWorkspace(sid, initial, temporary = identity.runtimeConfig != null)
-        val runIdentity = identity.copy(workspace = workspace, workspaceConfig = initial)
+        val runIdentity = identity.copy(workspace = workspace, workspaceConfig = initial,
+            acceptsRequiredReceipts = onStepInputs != null && !isolatedInbox)
         val segment = com.mine.minechat.core.agent.runtime.GenerationIdentity(runIdentity)
         val excluded = if (identity.runSource == RunSource.SCHEDULE) setOf(SCHEDULE_TOOL_ID) else emptySet()
         val resolveTurn: suspend () -> ResolvedTurn = {
@@ -143,6 +145,7 @@ class ChatGenerationRunner(
             assistant = assistant,
             identity = runIdentity,
             currentIdentity = { segment.current },
+            allowSteer = allowSteer,
             resolveTurn = resolveTurn,
             // 运行时接收组装后的消息和工作区注入。
             // 每个 REQ 都现读助手行（角色卡/开场白）+ 会话行（配置/模型）后整包重拼——

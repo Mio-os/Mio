@@ -7,6 +7,7 @@ import com.mine.minechat.core.agent.AgentRunResult
 import com.mine.minechat.core.agent.AgentStepResult
 import com.mine.minechat.core.agent.AgentToolsResult
 import com.mine.minechat.core.agent.PendingInput
+import com.mine.minechat.core.agent.PendingKind
 import com.mine.minechat.core.agent.steerContext
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
@@ -56,6 +57,7 @@ class ChatAgentPorts(
     private val streamListener: AgentLoopListener = AgentLoopListener.None,
     private val landInputs: (suspend (List<PendingInput>) -> Boolean)? = null,
     private val currentIdentity: () -> com.mine.minechat.core.domain.tool.TurnIdentity = { identity },
+    private val allowSteer: Boolean = true,
 ) : AgentPorts<List<ChatMessagePart>> {
 
     // 组装产物：扁平消息与工作区注入。
@@ -92,7 +94,7 @@ class ChatAgentPorts(
         return assembled.messages
     }
 
-    override suspend fun request(step: Int, messages: List<PromptMessage>): AgentStepResult {
+    override suspend fun request(step: Int, messages: List<PromptMessage>, keepTailMessages: Int): AgentStepResult {
         streamStarted = false
         sawRoundContent = false
         stats.onRoundStart(System.currentTimeMillis())
@@ -111,10 +113,13 @@ class ChatAgentPorts(
                     overflowRetried = true
                     if (ProbeGate.ON) MineLog.w("MineChat", "[工具循环预算] step=$step 上下文超限 → 清旧+压缩后重试一次")
                     val cur = resolveTurn()
+                    // 本步首次交付的必需报告要原样进入一次成功的父模型请求。
+                    val tailStart = messages.size - keepTailMessages
                     val recovered = compactor.recoverFromOverflow(
-                        messages.toMutableList(), assistant, AgentConfigResolver.sessionSnapshot(cur.sessionConfig, assistant),
+                        messages.subList(0, tailStart).toMutableList(), assistant, AgentConfigResolver.sessionSnapshot(cur.sessionConfig, assistant),
                         cur.model.id, cur.windowTokens,
                     )
+                    if (keepTailMessages > 0) recovered.addAll(messages.subList(tailStart, messages.size))
                     return streamOnce(step, recovered, rewritten = recovered, cur)
                 }
                 // 瞬态梯度重试：429/5xx/网络瞬断按指数退避再来（最多 3 次）；
@@ -249,11 +254,13 @@ class ChatAgentPorts(
     override fun receiptContext(steer: PendingInput?): com.mine.minechat.core.model.RunContext? {
         if (landInputs == null) return null
         val target = currentIdentity()
+        if (steer != null && (!allowSteer || target.runtimeConfig != null)) return null
         return steer?.steerContext(target) ?: target.context
     }
 
     override suspend fun onStepInputs(inputs: List<PendingInput>): Boolean {
         val action = landInputs ?: return false
+        if (receiptContext(inputs.lastOrNull { it.kind == PendingKind.STEER }) == null) return false
         if (!action(inputs)) return false
         assembledTurn = null
         parts.clear()

@@ -1,6 +1,7 @@
 package com.mine.minechat.core.tools.local
 
 import com.mine.minechat.core.domain.ChatSelection
+import com.mine.minechat.core.domain.session.SubagentSettlement
 import com.mine.minechat.core.domain.tool.ToolCallContext
 import com.mine.minechat.core.domain.tool.SubagentLiveBus
 import com.mine.minechat.core.model.Assistant
@@ -60,9 +61,11 @@ class AgentRunToolTest {
         arguments: JsonObject,
         sessionId: String = "s1",
         replyId: String? = null,
+        acceptsRequiredReceipts: Boolean = false,
     ) = invoke(
         arguments,
-        ToolCallContext(tool = this, name = definition.name, arguments = arguments, sessionId = sessionId, replyId = replyId),
+        ToolCallContext(tool = this, name = definition.name, arguments = arguments, sessionId = sessionId,
+            replyId = replyId, acceptsRequiredReceipts = acceptsRequiredReceipts),
     )
 
     private fun fakesWithContext(): Fakes = Fakes().apply {
@@ -102,10 +105,45 @@ class AgentRunToolTest {
         // 生成 = 统一服务：会话 id / 任务文本 / 模型 / 召回
         val request = fakes.turns.requests.single()
         assertEquals(jobId, request.sessionId)
+        assertEquals(null, result.requiredReceiptId)
+        assertEquals(null, request.requiredParentSessionId)
         assertEquals("分析一下世界设定", (request.input.single() as ChatMessagePart.Text).content)
         assertEquals("m1", request.modelId)
         // 子会话快照继承父会话并扣掉 agent 组（不勾的组沉池子靠搜索揭示）
         assertEquals(listOf("moegirl"), child.config?.localTools)
+    }
+
+    @Test
+    fun `等齐派遣绑定已受理的这次子执行 即时完成也保留标识`() = runBlocking {
+        val fakes = fakesWithContext()
+        val args = buildJsonObject {
+            put("task", "汇总依赖")
+            put("require_result", true)
+        }
+        val result = tool(fakes).invokeWith(args, acceptsRequiredReceipts = true)
+
+        val job = fakes.turns.requests.single()
+        assertEquals(job.sessionId, jobIdOf(result))
+        assertEquals("s1", job.requiredParentSessionId)
+        assertEquals(SubagentSettlement.receiptId(job.sessionId, "test-run-1"), result.requiredReceiptId)
+    }
+
+    @Test
+    fun `缺少轮内交付能力或等齐参数无效时不启动子会话`() = runBlocking {
+        val fakes = fakesWithContext()
+        val run = tool(fakes)
+        val unsupported = run.invokeWith(buildJsonObject {
+            put("task", "等齐")
+            put("require_result", true)
+        })
+        val malformed = run.invokeWith(buildJsonObject {
+            put("task", "等齐")
+            put("require_result", "yes")
+        }, acceptsRequiredReceipts = true)
+        assertTrue(unsupported.isError)
+        assertTrue(malformed.isError)
+        assertTrue(fakes.turns.requests.isEmpty())
+        assertEquals(setOf("s1"), fakes.sessions.byId.keys)
     }
 
     // 标题与模型覆盖落库（生成服务收到覆盖模型；会话行锁定）。

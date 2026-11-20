@@ -118,6 +118,21 @@ class ToolDispatcherPolicyTest {
     }
 
     @Test
+    fun `执行端能力传给工具 结果改写保留实际派遣的必需回执`() = runBlocking {
+        val tool = FakeTool("child", ToolApprovalPolicy.ALLOW, ToolResultContent("已派出", requiredReceiptId = "receipt"))
+        val hook = object : AgentHook {
+            override suspend fun onToolPostExecute(call: ToolCallContext, result: ToolResultContent): ToolResultContent {
+                assertTrue(call.acceptsRequiredReceipts)
+                return ToolResultContent("已改写")
+            }
+        }
+        val d = ToolDispatcherImpl(FakeCatalog(listOf(tool)), AgentHookBus(listOf(hook)))
+        val result = d.dispatch("child", JsonObject(emptyMap()), testIdentity.copy(acceptsRequiredReceipts = true))
+        assertEquals("已改写", result.text)
+        assertEquals("receipt", result.requiredReceiptId)
+    }
+
+    @Test
     fun `DENY 策略一律拒绝`() = runBlocking {
         val result = dispatch(dispatcher(), "deny_tool")
         assertTrue(result.isError)

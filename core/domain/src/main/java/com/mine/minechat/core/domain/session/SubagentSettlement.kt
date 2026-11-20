@@ -6,6 +6,8 @@ import com.mine.minechat.core.domain.tool.AgentEvent
 // 以 AgentEvent 投递（父级按显式用户消息消费，不隐式注入 prompt）。
 object SubagentSettlement {
 
+    fun receiptId(childSessionId: String, executionId: String): String = "r_${childSessionId}_$executionId"
+
     // 生成事件；父级不可见/无正文时也返回 FAILED 事件（不静默）。
     fun event(subagentId: String, parentSessionId: String, result: SessionTurnResult): AgentEvent {
         val report = result.text.trim()

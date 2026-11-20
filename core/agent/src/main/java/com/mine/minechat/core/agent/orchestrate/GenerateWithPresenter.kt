@@ -51,6 +51,7 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
         history = history,
         userInput = userInput,
         receiptMessages = receiptMessages,
+        allowSteer = allowSteer,
         // 轮相位事实经 listener 报内核（KernelLive）
         onFirstToken = { },
         onRoundAwaiting = { },
@@ -76,16 +77,14 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
         onStepInputs = landInputs?.let { lander ->
             { current, inputs ->
                 val steer = inputs.lastOrNull { it.kind == PendingKind.STEER }
-                if (steer != null && (!allowSteer || current.runtimeConfig != null)) null else {
-                    val (nextReply, nextParent) = lander(inputs)
-                    persisted = false
-                    segReplyId = nextReply
-                    segParentId = nextParent
-                    listener.onReplyAnchor(nextReply)
-                    if (steer == null) current.copy(replyId = nextReply) else {
-                        current.copy(replyId = nextReply, userMessageId = inboxRowId(steer.id),
-                            context = steer.steerContext(current), runSource = steer.source)
-                    }
+                val (nextReply, nextParent) = lander(inputs)
+                persisted = false
+                segReplyId = nextReply
+                segParentId = nextParent
+                listener.onReplyAnchor(nextReply)
+                if (steer == null) current.copy(replyId = nextReply) else {
+                    current.copy(replyId = nextReply, userMessageId = inboxRowId(steer.id),
+                        context = steer.steerContext(current), runSource = steer.source)
                 }
             }
         },

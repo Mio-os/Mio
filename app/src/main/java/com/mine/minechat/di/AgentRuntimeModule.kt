@@ -154,8 +154,10 @@ internal val agentRuntimeModule = module {
     single<SessionTurnService> {
         val runtime = get<AgentRuntime>()
         object : SessionTurnService {
-            override fun start(request: SessionTurnRequest): Boolean =
-                request.input.isNotEmpty() && runtime.kernel.submitIfIdle(TurnRequest.Subagent(request.sessionId, request)) != null
+            override fun startExecution(request: SessionTurnRequest): String? {
+                if (request.input.isEmpty()) return null
+                return runtime.kernel.submitIfIdle(TurnRequest.Subagent(request.sessionId, request))?.value
+            }
 
             override fun cancel(sessionId: String) {
                 runtime.kernel.cancelSession(sessionId)

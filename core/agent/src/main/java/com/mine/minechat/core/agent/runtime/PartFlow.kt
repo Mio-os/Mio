@@ -80,7 +80,7 @@ suspend fun runToolRound(
     val toolMessages = mutableListOf<PromptMessage>()
     val outcomes = mutableListOf<AgentToolOutcome>()
     for ((call, result, elapsed) in runToolCalls(toolDispatcher, toolCalls, identity.copy(toolRound = round), configuredReads = configuredReads)) {
-        outcomes += AgentToolOutcome(call.id, result.isError, result.text)
+        outcomes += AgentToolOutcome(call.id, result.isError, result.text, result.requiredReceiptId)
         stats.onToolRun(elapsed)
         roundResultChars += result.text.length
         // 工具执行留痕（取证面，接全局 ProbeGate）

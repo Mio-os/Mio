@@ -26,7 +26,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   └── BaseMineChatKernelService.kt · 平台建会话、发送和取消适配，等待同一运行时就绪。
 │           ├── di/                    · 装配层（Koin 依赖注入）
 │           │   ├── AppModules.kt · 应用 Koin 模块、平台能力和导航装配。
-│           │   └── AgentRuntimeModule.kt · 生产运行时、执行体、领域端口和文件账本的 Koin 装配。
+│           │   └── AgentRuntimeModule.kt · 生产运行时、执行体、领域端口与文件账本装配，向子代理派遣端返回受理的执行 ID。
 │           ├── navigation/            · 导航图 + 转场（路由定义已下沉各 feature/navigation）
 │           │   ├── SelectionRepair.kt · 选中助手自愈：ChatSelection.currentAssistantId 悬空（清库/助手重建）⇒ 一切 effectiveConfig 派生面全 null，本效应观察助手清单并把选中重指到第一个（2026-10-26 工具页空白的根因）
 │           │   ├── AppNavHost.kt · nav3 导航宿主：backStack + entryProvider 聚合（chat/子代理/会话配置整页/会话记忆/assistant/settings/tools/mcp/memory/home/userprofile/深链）；聊天与子代理页接线整页路由回调（SessionConfigRoute/SessionMemoryRoute/ProviderRoute），工具内容 slot 注入 SessionConfigScreen；configFallback = 配置子页首帧兜底快照（配置盒点击瞬间随回调写值，push 前先写）；**slots = DetailSnapshotSlots 详情页首帧兜底快照槽（2026-11-10 全局铺开，见该文件）——settingsEntries/assistantEntries/tavernEntries 三装配同收**；转场空窗手势拦截 = `PredictiveBackHandler(enabled = morphActive)` 等手势流结束再 pop（**必须 `lastOrNull()` 不能 `last()`**：空流时 last 抛 NoSuchElementException 且逃出 CancellationException 捕获 → 主线程 FATAL，2026-11-12 真机切后台回前台复现）
@@ -1340,7 +1340,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── TokenUsage.kt       · 补全 token 用量（输入/缓存/输出，各 provider 归一）
 │   │       ├── GenerationStats.kt  · 任务级生成统计（2026-10-17 统计栏改版）：GenerationStats（请求数/模型·工具耗时/TTFT 和与计数，气泡两块统计栏数据源）+ GenerationStatsCollector 纯函数收集器（轮边界打点：onRoundStart/onFirstToken 同轮幂等/onRoundEnd/onToolRun/onUsage → stats()/usage() 快照；token 求和写 usage 列「累计」新语义；**reset()（2026-11-07）：插话段切换时全归零，新段从零累积**；**实时面（2026-11-11）**：onStreamDelta（流式期每内容 delta 计 1 = 当前轮输出 token 估算）+ usageLive()（已完轮真实值 + 当前轮估算；onUsage 落地即清估算防双算）+ statsLive(now)（模型用时含在飞轮活体段）——表盘实时跳动的事实源，不落库）
 │   │       ├── McpServer.kt        · MCP 服务器模型（id/name/transport·SSE·HTTP·STDIO/url/command/args/headersJson/enabled）
-│   │       ├── Tool.kt             · 工具声明（ToolDefinition + ToolResultContent〔text + isError + images 展示通道 + modelImages 视觉通道 + deliverables 交付卡通道（#72 M4：present 成品 → Deliverable part）〕 + ToolSource 枚举 LOCAL/MCP/PLUGIN）
+│   │       ├── Tool.kt             · 工具声明、审批策略与调用结果；结果可携带文本、展示图片、模型可见图片、交付卡和本次派遣的必需回执 ID。
 │   │       ├── RunAuthority.kt · 宿主任务授权归属、委托代次与进程内运行配置上下文。
 │   │       ├── RunSource.kt       · 运行唤醒来源；只记录来源事实，不决定任务授权。
 │   │       ├── KnowledgeBase.kt    · 知识库（RAG 形态 A：id/name + 检索配置五项——嵌入模型 id（必选软引用，""=未配置）/排序模型 id（可选，""=零调用）/topK(5)/threshold(0.5)/dimensions(null=请求体不传)；助手经 knowledgeBaseId 软引用换绑；对应 knowledge.db knowledge_base）
@@ -1454,8 +1454,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── SessionPermissions.kt · 会话权限门面、存储和资源状态端口
 │   │   │   │   ├── BackgroundResultSink.kt · 后台作业结果回报接口及事件。
 │   │   │   │   ├── RunContexts.kt · 会话根解析、可信输入上下文归一与工具准入查询接口。
-│   │   │   │   ├── TurnIdentity.kt · 当前段的会话与消息锚、唤醒事实及宿主授权上下文。
-│   │   │   │   ├── ToolCallContext.kt · 工具执行身份、真实资源快照、任务授权及调用参数。
+│   │   │   │   ├── TurnIdentity.kt · 当前生成段的会话、消息锚、授权和工具派发身份，标明执行面是否支持读取必需回执。
+│   │   │   │   ├── ToolCallContext.kt · 提供当前工具调用的身份、参数、授权与资源快照，以及当前任务是否支持等齐子执行。
 │   │   │   │   ├── ToolDispatcher.kt · 工具调度：dispatch(name, args, identity, callId?) → 命中 invoke，未命中返回错误文本
 │   │   │   │   ├── McpToolRegistry.kt · MCP 工具注册表接口：connectionStates StateFlow + check/listTools/cachedTools/cachedToolCounts（按服务器计数）/invalidate + McpConnectionState(Idle/Checking/Connected/Failed)
 │   │   │   │   ├── AgentHook.kt · P3 四闸契约：AgentHook（onPreStep/onRequest/onToolPreExecute/onToolPostExecute，默认放行）+ 三个决策 sealed（PreStep/Request/ToolGate）+ AgentHookBus（同步链、先拒绝者赢、post 首个替换生效、EMPTY 默认全放行）
@@ -1495,7 +1495,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── ChainPager.kt  · 消息时间线页界策略（object 纯函数；切片原语见 ChainWindow）：PAGE_SIZE=50 与 PAGE_CHAR_BUDGET=100k 先到者；单条超预算 ⇒ 独占一页（永不劈消息）；tailAnchor（整链一页装得下 ⇒ null = 全量驻留）/olderAnchor/startOf/normalizedAnchor（⚠ 陈锚归一化后必须回存）；⚠ 不做驱逐（链尾驱逐会静默改展示深度/{{lastMessage}} 宏/钉底语义）；详见 design/功能/消息分页/方案.md
 │   │   │   │   └── ChainWindow.kt  · 选中链「锚 id 读窗口」唯一权威（object 纯函数）：foldStartIndex（最近摘要行下标；无摘要 = 0 = 全量；⚠ 取最新而非最早——压缩可嵌套）/window（越界 → 空表不夹取）/readFrom（含锚向后取；★ 锚不在链中返回空、绝不回落链头）/promptWindow（foldStartIndex 起的子表；无摘要 = 同实例零拷贝；ChatPromptAssembler 消费）；锚 id 而非 OFFSET——插删行会偏移错位；prompt 拼装与分页共用此界
 │   │   │   ├── session/             · 任意会话生成与结算（包 com.mine.minechat.core.domain.session；子代理 = 隐藏普通会话）
-│   │   │   │   ├── SessionTurnService.kt · 按会话 id 启动/取消一轮的抽象：SessionTurnRequest（input parts、可选 modelId、首响/轮间/delta/终局回调）+ SessionTurnResult（messageId/parts/usage/COMPLETED·ABORTED·FAILED/error；text 只取 Text 块）
+│   │   │   │   ├── SessionTurnService.kt · 无头会话执行的受理、取消和结果回调接口。派遣端可取本次执行 ID，并为必需结果指定接收回执的父会话。
 │   │   │   │   ├── AgentCommands.kt · 会话命令、取消和待发输入合同。
 │   │   │   │   ├── AgentQueries.kt · 按运行 ID 查询或等待并读取时间线。
 │   │   │   │   ├── AgentInteractions.kt · 根会话批准与提问客户端。
@@ -1507,7 +1507,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── SessionSendCommands.kt · 人工输入、建会话和提交结果。
 │   │   │   │   ├── SessionQuery.kt · 会话检索口（#72 M3）：searchMessages（消息全文跨会话）+ searchEvents（本会话事件日志）+ SessionQueryHit（会话/标题/角色/分片类型/片段）+ 纯函数 escapeLikePattern（LIKE 通配转义配 ESCAPE）/ buildSnippet（命中窗口片段）
 │   │   │   │   ├── SessionRuntime.kt · 工具执行时的会话事实（resolveSessionRuntime）：sessionId 显式入参（调用方传 ToolCallContext.sessionId），空/缺回退 ChatSelection.selectedSessionId；按 session.assistantId 取助手，config 缺快照才 SessionConfig.of(assistant)；供 KnowledgeTool / WorkEnvToolContext / ImageGenTool 统一读会话配置，不读全局选中
-│   │   │   │   ├── SubagentSettlement.kt · 子代理终局 → 直接父级 AgentEvent（source=SUBAGENT）：完成/停止/失败都投；完成与停止带报告帧，空停止/空完成转 FAILED；只带最终正文，思考与工具过程不跨层
+│   │   │   │   ├── SubagentSettlement.kt · 以子会话与本次执行的 ID 生成回执键，将完成、取消和失败的结果写入发给直接父会话的报告。
 │   │   │   │   ├── ConversationMemoryOwner.kt · 沿父子关系解析共享记忆归属，识别全局沉淀。
 │   │   │   │   ├── AgentConfigResolver.kt · 解析逐字段继承与覆盖、固定会话基线和自动化默认来源。
 │   │   │   │   ├── SessionConfigAccess.kt · 提供明确归属的会话配置读写，缺快照时读取所属助手。
@@ -1794,18 +1794,18 @@ MineChat/  (D:\Mine\MineChat)
 │   ├── agent/                      · Agent 主循环（M1；Kotlin JVM · java-library，依赖 core:model + core:domain + core:session，零 Android）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── src/main/java/com/mine/minechat/core/agent/
-│   │   │   ├── AgentLoop.kt        · 模型步、工具批次与终局状态机，在续次请求前按序交付立即插话和兼容回执。
+│   │   │   ├── AgentLoop.kt        · 驱动模型步与工具批，按序交付插话和回执。显式依赖的子执行尚有结果未读时，在自然收口边界等候续步。
 │   │   │   ├── AgentLoopListener.kt · 回合/步边界上报口（T1.5）：onTurnStart/onStepStart/onStepEnd/onTools/onCompleted + 流式五件（TextDelta/ThinkingDelta/ToolCallStart/ToolCallResult/PartsSnapshot）+ **onLiveStats（2026-11-11 流式期实时统计快照——表盘实时跳动的事实源，不落库）** + onTurnFailed + **onTurnAborted（回合中断终局上报——AgentLoop 的 CancellationException 出口调它，内核转 TurnEnded(aborted)）** + **onNodeStarted/onNodeEnded（流程节点事件）** + **onFirstToken/onRoundAwaiting（#64 P6 轮相位事实——内核据此维护 KernelLive；与 Ports 的同名回调并存：那是消费方契约口，这是内核事实口）** + **onModelChanged（P8 T8.2 步边界换模事实——内核转 ModelChanged 事件）** + onSteerClaimed（轮内注入成功通知，落库归端口）+ **onRetry（2026-11-12 瞬态重试事实：第 attempt 次/上限/人话原因/退避时长——转圈旁「正在重试 n/m · 原因」的唯一来源）** + `None` 零成本默认；生产实现 = `core:kernel` 的 RunProgress
-│   │   │   ├── AgentInbox.kt       · 向生成循环提供共享会话收件箱与步边界领取、确认接口。
-│   │   │   ├── SessionInbox.kt     · 会话输入投影、立即档、普通待发与有序回执批次的领取、确认和恢复。
+│   │   │   ├── AgentInbox.kt       · 提供步边界的输入领取、确认和可取消等待；依赖由本次运行指定的回执 ID 唤醒。
+│   │   │   ├── SessionInbox.kt     · 维护会话插话、普通待发及回执，支持按归属与稳定执行键领取必需回执，保留其余输入的顺序。
 │   │   │   ├── PendingInput.kt     · 收件箱条目、类别、预览与模型消息表示
-│   │   │   └── AgentPorts.kt       · 生成循环的模型、工具、步间处理与分段持久化端口。
+│   │   │   └── AgentPorts.kt       · 生成循环的模型、工具、分段持久化端口与步结果契约；工具批逐项返回派遣产生的必需回执 ID。
 │   │   │   ├── TurnRequest.kt    · **sealed 请求家族（P7 收官 / P6 补 replyId 上接口；#81 T9.3 自 core:kernel 下移 core:agent——执行体分派层落 core:agent 的前置，kernel → agent 单向不变）**：Send（replyId/persistedUserId/promptHistory/assistantId——UI 主路径提交前事实全随请求走；**2026-11-14 增 inboxUserId：内核待发队列送达的确定性用户行 id**）/ Regenerate（targetMessageId+replyId+前缀历史）/ Subagent（SessionTurnRequest 回调包透传，不可序列化）；接口级 `replyId` 供内核关联 KernelLive；TurnExecutor 执行缝（同文件）
 │   │   │   ├── runtime/            · 运行时实现（T1.1 自 feature:chat 搬入，2026-11-02；纯 JVM 零 Android/Compose）
 │   │   │       ├── GenerationIdentity.kt · 生成内当前段的统一身份快照，在安全步边界切换。
-│   │   │       ├── ChatAgentPorts.kt · 生成端口适配，按当前段快照声明和派发工具，收口流式、压缩与持久化。
+│   │   │       ├── ChatAgentPorts.kt · 生成端口适配，处理模型调用、工具派发、压缩和回复落库，并按当前段的配置判断回执和插话能否交付。
 │   │   │       ├── LlmRetryPolicy.kt · **LLM 请求重试纯决策（2026-11-11 立）**：4xx 致错直接停；429/408/5xx 与 IOException 瞬断梯度重试（1s×2^n + 70%~130% 抖动，Retry-After 优先，上限 30s，MAX_RETRIES=3 ⇒ 总尝试 4）；已发出内容一律不重试；**2026-11-12 补 reasonOf(e)**：重试人话原因（429 请求过频 / 408 请求超时 / 服务端错误 5xx / 请求超时 / 无法连接服务器 / 网络断开 / 网络瞬断）——UI「正在重试 n/m · 原因」的原料；13+2 例单测
-│   │   │       ├── PartFlow.kt     · part 流水纯函数：appendPart / closeOpenThinking / attachThinkingSignature / appendToolImages / finalParts / runToolRound（含视觉通道：modelImages → 紧随 user 图片消息 + 交付卡通道：deliverables → Deliverable part（展示+落库，不进 prompt）nd（返回 ToolRoundOutput）+ `MineLog` 替代 android.util.Log；**2026-11-14 B1：`markInterruptedTools` + `INTERRUPTED_TOOL_RESULT`——中断收尾把执行中（running=true）的工具行写「工具未完成」标记（对齐 ZCode interrupt-marker，被停止的轮次给模型留中断事实而非空 tool_result），已完成行一字不动；须在 finalParts 之前调**
+│   │   │       ├── PartFlow.kt     · 整理思考与正文分片，按工具调用回填结果、图片和交付卡，把真实派遣返回的必需回执 ID 交给循环。
 │   │   │       ├── ToolBatch.kt    · 工具批派发（T5 并行）：只读白名单并发（上限 3）、写独占串行、结果按原序回填；identity 随每次派发下传
 │   │   │       ├── ResolvedTurn.kt · **P8 拆出（守 300 硬门）：逐请求解析产物**——模型+服务商+会话配置+工具表 + windowTokens/toolDefsChars 派生值（一并派生不冻结；原 ChatAgentPorts 嵌套类上提顶层）
 │   │   │       ├── RoundStreamApplier.kt · **一轮流式事件应用器（2026-11-11 自 ChatAgentPorts 拆出守 300 硬门）**：逐 SSE 事件落 parts、累积轮内文本/思考/工具调用/原生块/块序/usage，并上报实时统计（emitLiveStats 顶层函数 ports 与本件共用）；sawRoundContent/markStreamStarted 是 ports 的跨重试状态，经 onContent 回调上交；**A2UI 分裂器接线（2026-11-12 迁入）**：TextDelta 经 A2uiStreamSplitter（core:a2ui）分派——块外正文照旧落 Text part、<a2ui-json> 块落 A2ui part（raw 含标签全文，BlockOpened 占位起步 / BlockAppended 增长 / Done 收口放行扣尾）；texts 原样累积不受影响（轮内历史含块原文）
@@ -1813,9 +1813,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   └── orchestrate/        · 会话引擎编排（#81 服务化方案：T9.3 四管道搬家目的地；纯 JVM）
 │   │   │       ├── SessionTaskResolverImpl.kt · 会话任务解析实现：会话 → 助手（显式 id 优先，回退会话归属）；仓库接口注入（SessionRepository + AssistantRepository）
 │   │   │       ├── ContextBudgetImpl.kt · 上下文压缩决策实现（T9.2 自 feature:chat ChatCompressor 下沉）：读会话行快照 → CompressConfig 五件（modelId 经 TaskModelResolver(config) / windowTokens 走 resolveModelId 同发送链路取聊天模型 / trigger·keep·ratio 原样不夹范围）→ CompressionPlanner.decide → 引擎（注入 lambda 保可测，生产 = ContextCompressor::compress）→ insertSummary → 接回缝上；通知/回音留消费方（BudgetOutcome 带原因返回）
-│   │       │   ├── ChatGenerationRunner.kt · 模型与工具解析、提示词组装、Agent 循环、成功回复场景记忆和中断落库接线。
-│   │   │       ├── GenerateWithPresenter.kt · 发送和重生成的分段回复落库、版本目标、输入父锚与最终回复身份。
-│   │   │       ├── SubagentTurnRunner.kt · 子代理回合管线（T9.3 SubagentPipeline，自 feature:chat HeadlessTurnRunner 管线本体随迁）：execute = 会话+助手经 SessionTaskResolver 解析（失败文案逐字保持直查口径）→generate（TurnIdentity：root=父会话；MEMORY 会话专属唤醒源 RunSource.MEMORY + 结算挡 MEMORY）→落库→结算回父（scope.localTools 恒摘 agent 组）；runner lazy 装配（ToolCatalog lazy 破构造环）；内核客户端（start/cancel）留 feature 薄壳
+│   │       │   ├── ChatGenerationRunner.kt · 解析模型与工具、组装提示词并接入生成循环；按当前执行面是否支持轮内回执，给工具提供对应能力。
+│   │   │       ├── GenerateWithPresenter.kt · 发送和重生成的回复分段、落库、版本目标与输入父锚；将当前任务的插话接纳条件交给生成端口。
+│   │   │       ├── SubagentTurnRunner.kt · 执行子会话请求、保存回复并提供终态结果。普通回执发给直接父会话，必需回执的完整结果交给内核在执行结束时投递。
 │   │   │       ├── SendTurnPipeline.kt · 按分派快照保存输入、压缩上下文、生成并分段保存回复，工具批次间领取的子代理报告标记为同轮交付。
 │   │   │       ├── GenerationErrorText.kt · 执行错误的用户可读映射。
 │   │   │       ├── ReplyCommitter.kt · 回复、重生成的持久化与提交事件。
@@ -1827,7 +1827,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── AgentLoopTest.kt    · 15 例（单步收口/工具回填/**收段回退（fake 端口不支持注入）**/followup 只入队不续跑/beforeNextStep/rewritten/assistant 原样/显式收口/取消/失败/步数闸 + **轮内注入：工具轮步首领取段1落库步2带插话** + **收口支插话：assistant 回填后继续** + **两段式领取：注入动作抛异常时插话留在档（2026-11-14 A1-steer 验收——未 confirm 不出队、异常原样上抛）**）
 │   │       ├── AgentInboxTest.kt   · 13 例（快照/撤回/FIFO 单条出队/**双档物理分开**/claim TURN 口径/**升级排队→立即**/改写原位/立即档优先/恢复按 kind 还原 + **两段式领取 3 例（2026-11-14）：peek 只读不出队 confirm 才移除 / confirm 幂等且只删命中 id / peek 过的条目仍可撤回**）
 │   │       ├── AgentLoopReassembleTest.kt · 4 例（**REQ 级重拼契约，2026-11-14**：每请求重组装且新前缀接回尾巴 / 轮间瘦身改写后冻结 / 溢出恢复改写后冻结 / 插话跨重拼只出现一次）
-│   │       ├── FakeAgentPorts.kt  · 测试端口夹具：脚本化步结果 + 步内钩子 + steerInjection 注入开关 + steerThrows 注入抛异常开关（2026-11-14 两段式领取测试用）+ **onAssemble 逐请求组装覆盖与 assembledSteps 记录（2026-11-14 重拼断言用）**（自 AgentLoopTest 拆出守硬门，同 RecordingRecorder 先例）
+│   │       ├── AgentLoopHookTest.kt · 验证生成前置钩子和请求钩子能阻断模型调用，空钩子总线放行。
+│   │       ├── FakeAgentPorts.kt  · 生成循环的脚本端口夹具，记录模型请求、组装和分段结果，模拟插话落库、工具回填和溢出恢复。
 │   │       ├── RecordingRecorder.kt · 测试装具：只记事件类型序列与终局原因（自 AgentLoopTest 拆出守硬门）
 │   │       ├── orchestrate/GenerationErrorTextTest.kt · 按错误类型映射提示。
 │   │       ├── runtime/            · 运行时测试（自 feature:chat 随迁）：RealPortsTest 6 例（真端口单步/工具轮/失败不落库 + 快照覆盖两例 + **P8：步边界换模第二步上报一次（派发器内翻转模型，首步基线不上报）**）+ ToolImageChannelTest 3 例（视觉通道回填协议：modelImages 转紧随 user 图片消息 / 无 modelImages 不注入 / 多图按序）+ FinalParts/AppendToolImages/ToolBatch/ToolSelection 共 18 例
@@ -1841,8 +1842,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── KernelRecovery.kt · 共享内核启动恢复任务，按到达顺序在恢复后接纳普通输入。
 │   │   │   ├── KernelRunRecordWire.kt · 运行记录的兼容编解码。
 │   │   │   ├── KernelTurnRouting.kt · 会话收件箱出队、回执批次、发送保留和运行登记
-│   │   │   ├── AgentKernel.kt      · 会话串行调度、收件箱续跑、停止恢复和会话查询
-│   │   │   ├── RunProgress.kt · 在飞事实、结果 ID 和内核终态的统一上报。
+│   │   │   ├── AgentKernel.kt      · 按会话串行调度、收发回执、停止和恢复执行；受理的必需子执行在 Job 终态向父会话结算。
+│   │   │   ├── RunProgress.kt · 上报运行相位、回复锚点与终态，保存必需子执行的产出，按实际完成、失败或取消状态回报父任务。
 │   │   │   ├── KernelRunSignals.kt · 发布原始内核事件与带每会话序号的信封
 │   │   │   ├── TurnMachine.kt     · **P8 T8.1 回合相位状态机**：`TurnPhase` 七相位（ASSEMBLING/AWAITING_FIRST/STREAMING/TOOL_EXECUTING/AWAITING_ROUND/COMPLETED/FAILED）+ 合法转移表单一权威（终态可重臂——FLOW 一 run 多回合；取消不经相位 = run 级终局）；非法事实不转移（保持上一合法相位，上报口纪律不抛；穷举单测锁表）
 │   │   │   ├── KernelLiveRegistry.kt · **#64 P6：会话在飞轮相位注册表**（AgentKernel 内部件）：start（run 开跑建，带请求 replyId 气泡锚）/end（只清自己那条，迟到收尾不误伤后继）/forget/update（事实翻转，迟到上报自然丢弃）；单 run 内无并发，自带锁
@@ -1864,6 +1865,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── RunContextBoundaryTest.kt · 兼容回执前缀、Stop 恢复握手及 wire/文件恢复授权隔离。
 │   │       ├── ReceiptDeliveryTest.kt · 收口合批、两条普通待发独立开轮、显式恢复及写入失败的回归。
 │   │       ├── ActiveReceiptDeliveryTest.kt · 工具批次间顺序交付、同轮标记、任务归属、重生成版本与写入中断测试。
+│   │       ├── RequiredChildSettlementTest.kt · 验证显式依赖的子执行在成功、取消、准备失败及子会话消失时，向父会话结算一次。
 │   │       ├── TurnMachineTest.kt · **P8 T8.1：8 例**（转移表穷举对拍 / 完整回合走查 / FLOW 终态重臂 / 失败重臂 / 非法事实不转移 / 自指返回 false / 工具执行中直达 FAILED / 步0插话回退收段直达 COMPLETED）
 │   │       ├── MessageSourceContractTest.kt · RunSource↔MessageSource 镜像契约 2 例（2026-11-04 #68）：每个 RunSource.name.lowercase() 都是合法 MessageSource 字面量 / 每个 MessageSource 常量都有 RunSource 来源——写入侧换算改名即红，杜绝落库字面量与 UI 映射静默失配
 │   │       ├── FileKernelStoreTest.kt · 运行账、旧格式收件箱、作用域接管和删除回归。
@@ -1918,6 +1920,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   └── src/test/java/com/mine/minechat/core/runtime/
 │   │       ├── AgentRuntimeFactoryTest.kt · 生产工厂无头集成测试，覆盖 FLOW 节点与子任务的预设继承及回复落库。
 │   │       ├── RuntimeReceiptAttributionTest.kt · 通过生产运行时复现 21＋2 次请求与收口后回执开轮，对照主 run ID、回执归属、消息分段及模型收到的正文。
+│   │       ├── RuntimeRequiredReceiptsTest.kt · 生产运行时验证分批回执、可选派遣、异归属插话与停止，核对模型超限重试时首次交付的回执仍逐份保留原文。
 │   │       └── RuntimeQueuedInputTest.kt · 普通输入在前轮收口前后送达及首条发送准备期间的顺序回归。
 │   ├── database/                   · Room 持久化（Android library · 依赖 Room + ksp）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（**无 androidTest / 不导出 schema**；无迁移链与 `schemas/`，清库重建是唯一升级路径）
@@ -2152,7 +2155,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── local/ImageGenTools.kt · 简单工具 generate_image，仅消费通用 IMAGE 绑定并发布作品。
 │   │   │   ├── local/ReadImageTool.kt · 读图组工具，将本地图片降采样后回传。
 │   │   │   ├── local/AgentControlTools.kt · 子代理控制面三件（agent 组，#72 M2 + M8）：agent_list〔observeChildren + runningIds 运行态〕/ agent_send〔续话落到子会话——上下文不丢，拒运行中·他属·不存在；**M8 + summary（≤60 字，摘要先上子代理实时卡「📩 …」，开跑后被输出自然接替**〕/ agent_interrupt〔在飞真停 + 空闲幂等〕
-│   │   │   ├── local/AgentRunTool.kt · 子代理派发工具（**纯后台化 2026-10-22**：同步路径整删、无 background 参数，恒后台对齐 DSH）：agent_run 单件 + AGENT_TOOL_ID 组 + fork_parent〔**真 fork 2026-11-09**：forkWindowIds 纯函数尾回收 ~8K 字符、切口对齐用户轮 → SessionForkRepository.forkWindow 按消息树结构拷进子会话，替代「渲染成文本前缀拼任务」旧口径；标题兜底用短任务原文〕；invoke = 同步校验（可读错误）→ 建后台子代理 → **立即回 jobId**（主聊天生成永不阻塞）；**归属与锚读 ToolCallContext（call.sessionId/call.replyId——身份即数据，切会话不串台；空串哨兵 = 可读拒绝）；出生锚 = call.replyId（行随消息存亡）**；**先按父会话 depth 校验 MAX_DEPTH=1，到顶可读拒派**；子会话 depth=1 时 localTools 过滤 agent 组；jobId = 完整 UUID；满额（每会话 5 活跃）可读错误
+│   │   │   ├── local/AgentRunTool.kt · 校验并后台派遣子代理，可携带父会话历史。require_result 声明最终答复依赖本次执行，受理后通知父循环等待对应回执。
 │   │   │   ├── local/ForkWindow.kt · fork 窗口选取纯函数（forkWindowIds：链尾回收字符预算、至少保最末一条、切口对齐轮边界〔窗口首条非用户消息则前移到窗口内第一条用户消息〕；子代理 fork 只拿「最新的规划窗口」）
 │   │   │   ├── local/AgentToolCore.kt · 子代理工具共享层：AgentToolDeps（models/providers/streams/selection/sessions/assistants/events/live/turns/messageRepo〔fork 窗口选取源〕/**forks〔SessionForkRepository，真 fork 拷贝口，2026-11-09〕**）+ SubagentRunStore.openChild（继承父会话快照并摘 agent 组——常驻语义下子代理看不到 agent_run）+ AgentToolCore 纯函数（MAX_DEPTH=1 / 模型可用性可读错误）
 │   │   │   ├── local/TodoWriteTool.kt · 按会话整表写入任务清单，多项进行中时回报冲突序号、名称及重提方法。
@@ -2164,7 +2167,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── local/JobListTool.kt · 后台作业清单工具（#72 M5-B，job 组）：job_list 单件绑 BackgroundJobCenter（后台中心同一数据源，纯读；运行中计数 + 命令/状态/退出码行格式，上限 20 保最近）
 │   │   │   ├── local/SessionSearchTool.kt · 会话检索工具（#72 M3，session 组）：session_search 单件——消息全文（跨会话，命中带会话标题/角色/分片类型/片段）+ 事件日志模式（in_events=true 翻本会话执行记录；缺省回退当前会话）；limit 1..30 缺省 10
 │   │   │   ├── local/SearchToolsTool.kt · 工具池搜索、统一准入过滤与会话级揭示激活。
-│   │   │   ├── local/AgentBackgroundJobs.kt · 子代理准入、实际配置派生、运行计数与父任务续跑上下文。
+│   │   │   ├── local/AgentBackgroundJobs.kt · 管理父会话派遣容量、子会话创建与历史分叉，向派遣工具返回子会话 ID 及受理的执行 ID。
 │   │   │   ├── mcp/                · MCP 远程工具（JSON-RPC 2.0 + SSE/Streamable-HTTP 两传输，实现 domain McpToolRegistry；不做本地 STDIO）
 │   │   │   │   ├── McpJsonRpc.kt   · JSON-RPC 助手（PROTOCOL_VERSION 2025-03-26 + request/notification/resultOf + 空安全取值）
 │   │   │   │   ├── McpSession.kt   · 会话抽象 + HttpMcpSession/SseMcpSession（SSE GET stream / HTTP POST，Mcp-Session-Id 会话绑定）；request/notify 收 callTimeoutMs，POST 一律走 Call.awaitResponse()；openStream() 阻塞读有意保留，由 invalidate()→cancel() 承包；⚠ POST ≥400 就地抛 McpException（防被拒误报超时）
@@ -2175,7 +2178,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── SessionApprovalQueue.kt · 根会话单次审批队列与前台宿主
 │   │   │   ├── SessionPermissionController.kt · 会话授权、确认与在飞执行撤销
 │   │   │   ├── SessionToolPolicy.kt · 工具分类与三档准入矩阵
-│   │   │   ├── ToolDispatcherImpl.kt · 工具执行入口，核对当前声明和目录可用性，运行 hook，再把 App 的准入交给会话权限服务；出口 24K 保头尾截断
+│   │   │   ├── ToolDispatcherImpl.kt · 按声明和权限执行工具，传递运行能力并截断超长文本，保留工具真实返回的派遣依赖。
 │   │   │   └── di/ToolModule.kt · toolModule：single<McpToolRegistry>（共享 OkHttpClient）/AgentHookBus（审批闸）/single<ToolDispatcher>（禁用集读口 = ToolSettingsRepository.disabledToolNames 现取，D7）
 │   │   └── src/test/java/com/mine/minechat/core/tools/
 │   │       ├── SessionPermissionTest.kt · 档位、确认归属、后台边界与撤销测试
@@ -2183,6 +2186,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── ToolIdentityTest.kt · 身份即数据回归（4 例）：dispatch 快照身份进 ToolCallContext / 空串哨兵照常进工具 / goal 工具空串可读拒且不落库 / 按身份会话落库
 │   │       ├── ContinuationRuntimeFixture.kt · 真实调度、生成、权限和分发集成装具，使用内存仓库与脚本模型。
 │   │       ├── ContinuationPermissionIntegrationTest.kt · 验证成批回执的归属与权限、清单声明和冲突回包进入模型请求后的重提。
+│   │       ├── ToolDispatcherPolicyTest.kt · 覆盖工具审批及后置钩子，校验分发出口保留真实派遣产生的回执依赖。
+│   │       ├── RequiredAgentRunIntegrationTest.kt · 用实际派遣工具贯穿子执行、结算与父模型续步，核对受理 ID 和报告归属。
 │   │       ├── ContinuationBoundaryTest.kt · Goal、撤销、插话、独立配置、子代理资源与发现准入回归。
 │   │       ├── ToolDispatcherCapTest.kt · 出口截断契约单测（5 例，2026-10-17 新建测试源集——jupiter 三件套 + useJUnitPlatform 进 build.gradle）：短结果原样 / **超长保头保尾中段截断带说明（2026-11-14 B6：头 20K + 尾 4K 原样保留、中段换省略标记）** / 错误结果同样截断且 isError 保持 / 恰好等于上限不截断 / 图片回显 URI 原样带过不受文本截断影响（2026-10-18：result.copy 语义天然带过 images，钉死防手滑改成整包重建）
 │   │       ├── local/AgentControlToolsTest.kt · 子代理控制面和会话分叉测试，覆盖运行状态与停止、源会话归属检查、选中窗口拷贝，以及任务原文和标题传递。
@@ -2190,7 +2195,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── local/appconfig/AppConfigTestSupport.kt · 假件与共用夹具（**2026-11-14 M3 扩**）：预设（复刻内置删守卫）/ 世界书（复刻私有书守卫）/ 正则 / 正则组 / 全局种子；ppConfigTestDeps/	oolCall/yName 供两个测试类共用（守 300 硬门）
 │   │       ├── local/appconfig/AppConfigLifecycleTest.kt · 生命周期+配置层契约单测（5 例，M3）：会话快照拒写死引用且不落半截 / 全局种子只影响新助手 / **删除走端口且回报 N 会话级联面** / **卡 JSON 直建助手（不落中间文件）** / 补丁空数组=清空且数字元素丢弃
 │   │       ├── local/ReadImageToolTest.kt · 验证读图独立常驻组、降采样步长及路径解析。
-│   │       ├── local/AgentRunToolTest.kt · 子代理派发契约单测（8 例）：立即回完整 UUID jobId 且真会话落库（快照摘 agent 组）/ 标题与模型覆盖落库 / 继承父快照并扣 agent 组 / 空任务与上下文缺失可读错误 / 归属随派发上下文（锚 = replyId）/ 后台满额拒发 / 生成服务缺失撤回子行 / depth=1 到顶拒派
+│   │       ├── local/AgentRunToolTest.kt · 验证后台派遣、模型和标题继承、容量及错误报告，覆盖必需回执参数、稳定执行键和不支持等齐的执行面。
 │   │       ├── local/TodoWriteToolTest.kt · 清单整表读写、条目参数、同名冲突定位与真实文件重开后的拒写和重提测试。
 │   │       ├── local/SearchToolsToolTest.kt · 搜索契约单测（6 例，#67 终版 + 2026-11-10 D7 退役）：空关键词拒 / 本地全可搜（常驻与否不影响）/ 禁用 server 的 MCP 工具不进池 / name 精确命中 / 空命中可读提示 / 存在即入池可搜（禁用轴已删）
 │   │       ├── local/VercelToolsTest.kt · DeepSeek 工具名、可用池、分发及输入校验测试。
@@ -2199,7 +2204,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── local/ImageGenToolTest.kt · generate_image 失败矩阵 + 成功路径单测（11 例，2026-10-18）：缺 prompt / 未选中助手 / 未绑定生图模型 / 绑定模型悬空 / 提供商悬空 / 非 OpenAI 兼容 / 生成异常转可读文本 / 未知格式字节报落盘失败（以上全 ❌ 绝不抛）+ 成功落盘且回显 file URI 与文件名（images 单元素 = 展示通道、text 内嵌同名同 URI + Markdown 引导、@TempDir 落单文件字节全等）/ 文件名格式 gen_前缀时间戳随机段嗅探扩展名 / JPEG 嗅探 .jpg；fakes 复刻各仓库最小面 + 真 ChatSelection（FakeSelectionStore 启动快照 priming）
 │   │       ├── local/google/ · 谷歌纯逻辑单测（#83，25 例全 JVM 零 Android）：GoogleUrlTest 10 例（URL 拼装/关键词编码/site 拼进 q/tbs 映射/start 翻页/语言地区/条数页码钳制/tbm 通道/uploadbyurl 编码/时间过滤五档）+ GoogleJsonTest 8 例（SERP 与新闻格式化/来源时间行/空结果与坏 JSON 回 null/图搜双链/Lens 概览匹配商品/sorry 页与异常流量识别/raw 兜底字段/空 raw 文案）+ GoogleCacheTest 7 例（TTL 命中与过期/同键覆盖/冷却窗口/LRU 逐出/clear/fresh 标记）
 │   │       ├── local/webgrab/ · 网页抓取纯逻辑单测（65 例，全 JVM 零 Android）：WebGrabFilterTest 18 例（第 3 参 N/区间/开区间/越界夹紧/非法格式，第 4 参行区间/正则三种写法/捕获组/跨行/坏正则，先截取后脚本的语义顺序，tidyMarkdown 折叠空行·全角空格·围栏保护·列表缩进）+ WebGrabComposerTest 11 例（四参处理顺序、HTML 档逐字不清洗、头尾文案、空内容/无命中/坏正则的可读失败）+ WebGrabHeadersTest 11 例（UA 只剥 wv 保真实版本、带端口站点根、目标页带 Referer 与语言、预热不带 Referer、429/403/503 判拒绝且可重试、404/500 不重试）+ WebGrabRetryPolicyTest 7 例（正常页不重试、首次 429/403/503 预热重取、第二次仍拒则报错、预热完成复位、取不出站点根直接报错）+ WebGrabScriptTest 7 例（三档都写同一 buffer 并回长度、HTML 档无清洗标志物、Markdown 关 br 硬换行、turndown 缺失拒拼装、格式解析）+ WebGrabJsUnescapeTest 6 例（中文与转义还原、非字面量原样、不完整转义不吞字符、20 万字大串）+ WebGrabUrlTest 5 例（补 https、协议大小写归一、file/content/javascript/data 全拒）
-│   │       └── local/AgentToolTestSupport.kt · 子代理工具测试共用的模型流、会话、助手、只读消息树和分叉仓库，以及选择状态、任务执行和等待夹具。
+│   │       └── local/AgentToolTestSupport.kt · 子代理工具测试共用的模型流、会话、助手、消息和分叉仓库，以及返回受理执行 ID 的任务夹具。
 │   ├── plugin/                    · 插件引擎（Rhino 沙箱；Kotlin JVM · java-library · 依赖 core:domain + rhino 1.9.2 + serialization/coroutines；方案 → design/功能/插件生态/方案.md D2/D3——插件 = ToolSource.PLUGIN 进同一目录）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（rhino api + core:domain api + serialization 插件 + jupiter 三件套）
 │   │   └── src/

@@ -59,6 +59,7 @@ class ToolDispatcherImpl(
             userMessageId = identity.userMessageId,
             workspace = identity.workspace,
             workspaceConfig = identity.workspaceConfig,
+            acceptsRequiredReceipts = identity.acceptsRequiredReceipts,
         )
         val decision = hooks.toolPreExecute(context)
         if (decision is ToolGateDecision.Deny) return denied(decision.reason)
@@ -82,7 +83,7 @@ class ToolDispatcherImpl(
             ToolResultContent("工具执行失败：${e.message}", isError = true)
         }
         val finalResult = hooks.toolPostExecute(context, result)
-        return finalResult.copy(text = capOutput(finalResult.text))
+        return finalResult.copy(text = capOutput(finalResult.text), requiredReceiptId = result.requiredReceiptId)
     }
 
     private fun denied(reason: String, identity: TurnIdentity? = null): ToolResultContent {

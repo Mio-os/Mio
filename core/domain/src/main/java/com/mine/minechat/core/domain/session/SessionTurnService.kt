@@ -8,7 +8,10 @@ import com.mine.minechat.core.model.TokenUsage
 interface SessionTurnService {
 
     // 启动一轮；同会话已有在飞回合 = false（不排队）。user 消息由实现落库。
-    fun start(request: SessionTurnRequest): Boolean
+    fun start(request: SessionTurnRequest): Boolean = startExecution(request) != null
+
+    // 返回内核接纳的本次执行 ID，供派遣方与这次执行的终态回执对账。
+    fun startExecution(request: SessionTurnRequest): String?
 
     // 停止该会话在飞回合；终局仍会以 ABORTED 回调。无在飞 = 忽略。
     fun cancel(sessionId: String)
@@ -26,6 +29,7 @@ data class SessionTurnRequest(
     val context: com.mine.minechat.core.model.RunContext = com.mine.minechat.core.model.RunContext(),
     val parentContinuation: com.mine.minechat.core.model.RunContext = com.mine.minechat.core.model.RunContext(),
     val source: com.mine.minechat.core.model.RunSource? = null,
+    val requiredParentSessionId: String? = null,
 )
 
 // 一轮的终局：完成 / 停止 / 失败都算终局。

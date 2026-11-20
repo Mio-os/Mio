@@ -44,7 +44,7 @@ internal class FakePorts(
         return steerInjection
     }
 
-    override suspend fun request(step: Int, messages: List<PromptMessage>): AgentStepResult {
+    override suspend fun request(step: Int, messages: List<PromptMessage>, keepTailMessages: Int): AgentStepResult {
         requestedMessages += messages
         onRequest?.invoke(step)
         val base = script.getOrElse(step - 1) { script.last() }

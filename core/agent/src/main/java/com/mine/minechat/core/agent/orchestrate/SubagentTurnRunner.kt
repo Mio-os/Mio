@@ -86,7 +86,9 @@ class SubagentTurnRunner(
         }
         withContext(NonCancellable) {
             try {
-                settle(spec.sessionId, listener.executionId ?: replyId, result, spec.parentContinuation)
+                if (spec.requiredParentSessionId == null) {
+                    settle(spec.sessionId, listener.executionId ?: replyId, result, spec.parentContinuation)
+                }
             } finally {
                 spec.onFinished(result)
             }

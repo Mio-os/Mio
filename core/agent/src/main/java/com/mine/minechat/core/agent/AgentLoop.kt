@@ -73,14 +73,27 @@ class AgentLoop<I>(
             // 首步前端口不支持注入时推迟领取（步末收口支再处理），防步首重复 claim 死循环
             var deferSteer = false
             var afterTools = false
+            val requiredReceipts = mutableSetOf<String>()
+            var waitingForReceipts = false
             while (true) {
-                val steers = if (deferSteer) emptyList() else inbox.peekSteers()
+                val requiredContext = if (requiredReceipts.isEmpty()) null else checkNotNull(ports.receiptContext(null))
+                fun acceptsSteer(item: PendingInput): Boolean = requiredContext == null ||
+                    ports.receiptContext(item)?.compatible(requiredContext) == true
+                if (waitingForReceipts) {
+                    inbox.awaitRequiredInput(requiredReceipts, checkNotNull(requiredContext), ::acceptsSteer)
+                }
+                val steers = when {
+                    deferSteer -> emptyList()
+                    requiredContext == null -> inbox.peekSteers()
+                    else -> inbox.peekSteers().takeWhile(::acceptsSteer)
+                }
                 deferSteer = false
-                // 回执只跟已有的续次请求：完整工具批次，或文本收口时已上提的插话。
-                val receipts = if (step in 1 until maxSteps && (afterTools || steers.isNotEmpty())) {
-                    ports.receiptContext(steers.lastOrNull())?.let(inbox::claimStepReceipts).orEmpty()
+                val receipts = if (step in 1 until maxSteps && (afterTools || waitingForReceipts || steers.isNotEmpty())) {
+                    ports.receiptContext(steers.lastOrNull())?.let { inbox.claimStepReceipts(it, requiredReceipts) }.orEmpty()
                 } else emptyList()
                 val inputs = if (receipts.isEmpty()) steers else steers + receipts
+                if (waitingForReceipts && inputs.isEmpty()) continue // 上提在唤醒后被撤回，继续挂起。
+                waitingForReceipts = false
                 if (inputs.isNotEmpty()) {
                     suspend fun land(): Boolean {
                         ports.finishSegment(AgentRunResult(AgentStatus.COMPLETED, step))
@@ -96,6 +109,7 @@ class AgentLoop<I>(
                     }
                     val injected = if (receipts.isEmpty()) land() else withContext(NonCancellable) { land() }
                     if (!injected) {
+                        check(requiredReceipts.isEmpty()) { "必需的子代理回执无法交付给当前任务" }
                         if (step == 0) {
                             deferSteer = true
                             continue
@@ -138,7 +152,10 @@ class AgentLoop<I>(
                         error("request 被阻断：${gate.reason}")
                     else -> Unit
                 }
-                val result = ports.request(step, messages)
+                val firstRequired = if (requiredReceipts.isEmpty()) -1 else receipts.indexOfFirst { it.id in requiredReceipts }
+                val keepTail = if (firstRequired < 0) 0 else receipts.size - firstRequired
+                val result = ports.request(step, messages, keepTail)
+                receipts.forEach { requiredReceipts.remove(it.id) }
                 // 端口回传的改写消息表立刻接管，下一步看到的就是它
                 // （改写 = 溢出恢复等结构性变更 ⇒ 本 RUN 停止重拼，避免与压缩产物打架）
                 result.rewritten?.let {
@@ -151,8 +168,10 @@ class AgentLoop<I>(
                 listener.onStepEnd(TURN, step)
 
                 if (result.toolCalls.isEmpty() || result.concludesTurn) {
-                    // 收口判定：有立即插话 ⇒ 不收口，回填本步 assistant 后回步首领取（DSH turn-stopping 语义）
-                    if (inbox.hasSteer()) {
+                    // 文本可作为进度留在当前 run，等待被唤醒后再领取输入。
+                    waitingForReceipts = requiredReceipts.isNotEmpty()
+                    if (waitingForReceipts || inbox.hasSteer()) {
+                        check(!waitingForReceipts || step < maxSteps) { "达到步数上限，尚有必需的子代理回执未读" }
                         afterTools = false
                         messages = messages + (result.assistant ?: assistantMessage(result))
                         continue
@@ -171,6 +190,7 @@ class AgentLoop<I>(
                 }
                 val tools = ports.executeTools(step, result.toolCalls)
                 tools.outcomes.forEach {
+                    it.requiredReceiptId?.let(requiredReceipts::add)
                     recorder.toolResult(info.sessionId, step, it.callId, it.isError, it.text)
                 }
                 // 视觉通道留痕：工具结果注入的模型可见图片数（审计面；完整请求另存 prompt 快照）

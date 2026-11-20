@@ -147,16 +147,18 @@ internal class FakeSelectionStore : SelectionStore {
 
 // 生成服务假件：只记录请求并按 resultFor 立即回调终局；resultFor = null 表示永不收尾（占满活跃计数）。
 internal class FakeTurnService : SessionTurnService {
+    private val executions = AtomicInteger()
     val requests = Collections.synchronizedList(mutableListOf<SessionTurnRequest>())
     val cancelled = Collections.synchronizedList(mutableListOf<String>())
     var resultFor: ((SessionTurnRequest) -> SessionTurnResult?)? = { req ->
         SessionTurnResult("a-${req.sessionId}", listOf(ChatMessagePart.Text("报告")), null, SessionTurnResult.Status.COMPLETED)
     }
 
-    override fun start(request: SessionTurnRequest): Boolean {
+    override fun startExecution(request: SessionTurnRequest): String {
+        val id = "test-run-${executions.incrementAndGet()}"
         requests.add(request)
         resultFor?.invoke(request)?.let { request.onFinished(it) }
-        return true
+        return id
     }
 
     override fun cancel(sessionId: String) {

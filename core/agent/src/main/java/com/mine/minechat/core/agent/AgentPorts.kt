@@ -38,6 +38,7 @@ data class AgentToolOutcome(
     val callId: String,
     val isError: Boolean,
     val text: String,
+    val requiredReceiptId: String? = null,
 )
 
 // 一次工具批次的执行结果：回填消息 + 结果字符量 + 逐调用结果。
@@ -58,8 +59,8 @@ interface AgentPorts<I> {
     // 唯一例外：本 RUN 被轮间瘦身/溢出恢复改写过消息表后循环冻结重拼、不再调用（AgentLoop.prefixFrozen）。
     suspend fun assemble(step: Int, input: I): List<PromptMessage>
 
-    // 发一次模型请求并消费流；返回正文 + 工具调用 + 用量。
-    suspend fun request(step: Int, messages: List<PromptMessage>): AgentStepResult
+    // 发一次模型请求并消费流。溢出重试时，保留末尾 keepTailMessages 条尚待模型读取的输入。
+    suspend fun request(step: Int, messages: List<PromptMessage>, keepTailMessages: Int = 0): AgentStepResult
 
     // 执行本步的工具调用；返回回填消息 + 逐调用结果。
     suspend fun executeTools(step: Int, calls: List<ToolCall>): AgentToolsResult

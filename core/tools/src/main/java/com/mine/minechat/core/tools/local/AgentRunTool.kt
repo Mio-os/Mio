@@ -1,6 +1,7 @@
 package com.mine.minechat.core.tools.local
 
 import com.mine.minechat.core.domain.session.AgentConfigResolver
+import com.mine.minechat.core.domain.session.SubagentSettlement
 import com.mine.minechat.core.domain.tool.AGENT_TOOL_ID
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.domain.tool.ToolCallContext
@@ -8,6 +9,7 @@ import com.mine.minechat.core.model.ToolDefinition
 import com.mine.minechat.core.model.ToolResultContent
 import com.mine.minechat.core.model.ToolSource
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -26,12 +28,17 @@ class AgentRunTool(private val deps: AgentToolDeps) : Tool {
         description = "把一件可独立完成的事派给子代理在后台执行：立即返回子代理 id（不阻塞当前对话），" +
             "子代理有独立上下文窗口、看不到当前对话，跑完交回书面报告（完成时自动在本会话收到一条带报告的通知，" +
             "过程可在「子代理」面板查看）。适合需要大量检索/阅读/分析的长任务。task 必须自包含（背景 + 目标 + 预期产出）。" +
-            "派出后你可以继续做别的或先收尾本轮，不必等待。",
+            "当最终答复需要这份结果，或用户明确要求等齐后汇总时，对每个必需的派遣设置 require_result=true。" +
+            "等待期间可继续做其他工作或报告进度，收到所有必需结果后再汇总，分别说明失败和已停止的任务。普通后台派遣可先收尾。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
                 "properties",
                 buildJsonObject {
+                    put("require_result", buildJsonObject {
+                        put("type", "boolean")
+                        put("description", "本轮最终答复需要读取这次子执行的结算结果时设为 true，默认 false。")
+                    })
                     put(
                         "task",
                         buildJsonObject {
@@ -72,6 +79,13 @@ class AgentRunTool(private val deps: AgentToolDeps) : Tool {
         val task = arguments["task"]?.let { runCatching { it.jsonPrimitive.content }.getOrNull() }
             ?.trim().orEmpty()
         if (task.isEmpty()) return ToolResultContent("❌ 子代理任务为空（task 必填）。", isError = true)
+        val requireResult = arguments["require_result"]?.let { value ->
+            (value as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
+                ?: return ToolResultContent("❌ require_result 须为布尔值 true 或 false。", isError = true)
+        } ?: false
+        if (requireResult && !call.acceptsRequiredReceipts) {
+            return ToolResultContent("❌ 当前执行不支持等齐子代理报告。此次派遣未启动。", isError = true)
+        }
 
         // 父归属读调用身份（谁在跑这轮生成就挂谁名下）；出生锚 = 本轮终稿行
         val sessionId = call.sessionId.takeIf { it.isNotBlank() }
@@ -115,21 +129,29 @@ class AgentRunTool(private val deps: AgentToolDeps) : Tool {
             originMessageId = call.replyId,
             forkSourceSessionId = sessionId.takeIf { forkIds.isNotEmpty() },
             forkMessageIds = forkIds,
+            requireResult = requireResult,
         )
-        val jobId = when (started) {
-            is AgentBackgroundJobs.StartOutcome.Started -> started.jobId
-            AgentBackgroundJobs.StartOutcome.AtCapacity -> return ToolResultContent(
+        return when (started) {
+            is AgentBackgroundJobs.StartOutcome.Started -> {
+                val jobId = started.jobId
+                if (requireResult) {
+                    ToolResultContent(
+                        "✅ 已后台启动子代理 $jobId。本轮将收到这次执行的报告，读到结果后再完成最终答复。",
+                        requiredReceiptId = SubagentSettlement.receiptId(jobId, started.executionId),
+                    )
+                } else {
+                    ToolResultContent("✅ 已后台启动子代理 $jobId（不阻塞当前对话；完成后会收到一条带书面报告的通知，过程可在「子代理」面板查看）。")
+                }
+            }
+            AgentBackgroundJobs.StartOutcome.AtCapacity -> ToolResultContent(
                 "❌ 后台子代理已达上限（每会话最多 ${AgentBackgroundJobs.MAX_ACTIVE_PER_SESSION} 个活跃），等一个完成再派。",
                 isError = true,
             )
-            is AgentBackgroundJobs.StartOutcome.Failed -> return ToolResultContent(
+            is AgentBackgroundJobs.StartOutcome.Failed -> ToolResultContent(
                 "❌ 子代理启动失败：${started.reason}",
                 isError = true,
             )
         }
-        return ToolResultContent(
-            "✅ 已后台启动子代理 $jobId（不阻塞当前对话；完成后会收到一条带书面报告的通知，过程可在「子代理」面板查看）。",
-        )
     }
 
     companion object {

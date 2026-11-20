@@ -13,7 +13,7 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
 
     // 启动结果：容量满 / 建会话失败 / 生成服务拒收必须可区分。
     internal sealed interface StartOutcome {
-        data class Started(val jobId: String) : StartOutcome
+        data class Started(val jobId: String, val executionId: String) : StartOutcome
         data object AtCapacity : StartOutcome
         data class Failed(val reason: String) : StartOutcome
     }
@@ -33,6 +33,7 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
         originMessageId: String?,
         forkSourceSessionId: String? = null,
         forkMessageIds: List<String> = emptyList(),
+        requireResult: Boolean = false,
     ): StartOutcome {
         if (!acquire(sessionId)) return StartOutcome.AtCapacity
         val childId = UUID.randomUUID().toString()
@@ -67,11 +68,12 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
             }
         }
         deps.live?.markRunning(childId)
-        val accepted = deps.turns?.start(
+        val executionId = deps.turns?.startExecution(
             SessionTurnRequest(
                 sessionId = childId,
                 context = parentContext.continuation().copy(authority = parentContext.authority?.delegate(), overrideConfig = null),
                 parentContinuation = parentContext.continuation(),
+                requiredParentSessionId = sessionId.takeIf { requireResult },
                 input = listOf(ChatMessagePart.Text(task)),
                 modelId = modelId,
                 onDelta = { parts -> deps.live?.pushSteps(childId, parts) },
@@ -80,8 +82,8 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
                     release(sessionId)
                 },
             ),
-        ) ?: false
-        if (!accepted) {
+        )
+        if (executionId == null) {
             deps.live?.markEnded(childId)
             release(sessionId)
             // 生成服务拒收时子行还没消息，整行撤回，不留空的「运行中」子会话
@@ -91,7 +93,7 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
             )
             return StartOutcome.Failed("生成服务未装配或子会话已在运行。")
         }
-        return StartOutcome.Started(childId)
+        return StartOutcome.Started(childId, executionId)
     }
 
     

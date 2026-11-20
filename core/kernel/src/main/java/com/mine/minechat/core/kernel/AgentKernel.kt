@@ -4,10 +4,10 @@ import java.util.concurrent.ConcurrentHashMap
 import com.mine.minechat.core.agent.SessionInbox
 import com.mine.minechat.core.agent.TurnExecutor
 import com.mine.minechat.core.agent.TurnRequest
+import com.mine.minechat.core.domain.session.SubagentSettlement
 import com.mine.minechat.core.domain.tool.AgentEvent
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.RunSource
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -83,7 +83,10 @@ class AgentKernel(
     }
 
     fun submitIfIdle(request: TurnRequest): RunId? = synchronized(lock) {
-        if (request.sessionId in reconfiguring || sessionIdView(request.sessionId).state != SessionState.IDLE) null
+        val sid = request.sessionId
+        val required = request is TurnRequest.Subagent && request.spec.requiredParentSessionId != null
+        if (sid in reconfiguring || sessionIdView(sid).state != SessionState.IDLE ||
+            (required && (routing.isHeld(sid) || routing.reserved(sid)))) null
         else submit(request)
     }
 
@@ -94,7 +97,7 @@ class AgentKernel(
     }
     fun postSubagentReceipt(event: AgentEvent, executionId: String) = synchronized(lock) {
         val sid = event.sessionId
-        inboxFor(sid).offerReceipt("r_${event.jobId}_$executionId", listOf(ChatMessagePart.Text(event.text)), event.context)
+        inboxFor(sid).offerReceipt(SubagentSettlement.receiptId(event.jobId, executionId), listOf(ChatMessagePart.Text(event.text)), event.context)
         continueLocked(sid)
     }
 
@@ -233,18 +236,16 @@ class AgentKernel(
         liveRuns.start(request.sessionId, runId, request.replyId)
         publish(request.sessionId)
         val progress = runProgress(runId, request.sessionId)
-        val job = scope.launch(start = CoroutineStart.LAZY) {
-            try {
-                exec.execute(request, progress)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                progress.onTurnFailed(e.message ?: "运行失败")
-            }
-        }
+        val job = scope.launch(start = CoroutineStart.LAZY) { progress.execute(request, exec) }
         jobs[runId] = job
         job.invokeOnCompletion { cause ->
-            finish(request.sessionId, runId, progress.finalState(cause), progress)
+            val state = progress.finalState(cause)
+            try {
+                finish(request.sessionId, runId, state, progress)
+                progress.settleRequiredChild(request, state, cause, ::postSubagentReceipt)
+            } finally {
+                done.remove(runId)?.complete(Unit)
+            }
         }
         job.start()
     }
@@ -264,10 +265,7 @@ class AgentKernel(
     private fun finish(sessionId: String, runId: RunId, state: RunState, progress: RunProgress) {
         synchronized(lock) {
             jobs.remove(runId)
-            if (!active.remove(sessionId, runId)) {
-                done.remove(runId)?.complete(Unit)
-                return
-            }
+            if (!active.remove(sessionId, runId)) return
             // 写入失败保留回执，等待显式继续，避免同一批无限重试。
             val unconfirmed = inboxes[sessionId]?.finishReceipts(persisted = false) == true
             if (unconfirmed) routing.hold(sessionId)
@@ -281,7 +279,6 @@ class AgentKernel(
             liveRuns.end(sessionId, runId)
             continueLocked(sessionId)
         }
-        done.remove(runId)?.complete(Unit)
     }
     private fun continueLocked(sessionId: String, userInput: List<ChatMessagePart>? = null) {
         val exec = executor

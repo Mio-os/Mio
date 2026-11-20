@@ -32,4 +32,6 @@ data class ToolResultContent(
     val modelImages: List<String> = emptyList(),
     // 交付卡通道（#72 M4）：present 宣告的成品文件，回填时追加为 Deliverable part（展示+落库，不进 prompt）
     val deliverables: List<ChatMessagePart.Deliverable> = emptyList(),
+    // 已派出的必需子执行对应的收件箱回执 ID，只供本轮完成条件消费。
+    val requiredReceiptId: String? = null,
 )

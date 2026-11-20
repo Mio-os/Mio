@@ -22,6 +22,7 @@ data class TurnIdentity(
     val toolRound: Int? = null,
     val flowTaskId: String? = null,
     val comfyOffers: Map<String,com.mine.minechat.core.comfy.ComfyOffer> = emptyMap(),
+    val acceptsRequiredReceipts: Boolean = false,
 ) {
     val runtimeConfig get() = context.overrideConfig
 }
