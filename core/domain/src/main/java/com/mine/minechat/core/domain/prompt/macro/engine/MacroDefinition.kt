@@ -8,11 +8,6 @@ enum class MacroValueType(val stValue: String) {
     INTEGER("integer"),
     NUMBER("number"),
     BOOLEAN("boolean"),
-    ;
-
-    companion object {
-        fun byStValue(value: String): MacroValueType? = entries.firstOrNull { it.stValue == value }
-    }
 }
 
 // ST MacroUnnamedArgDef：归一化后的参数定义（type 统一 List 建模，渲染与 JS 逐字节等价）。

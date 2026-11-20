@@ -5,8 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
-import com.mine.minechat.core.domain.prompt.card.AssistantCardMapper
-import com.mine.minechat.core.domain.prompt.card.CharacterCardFields
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.COMPRESS_TRIGGER_PERCENT_OFF
 import com.mine.minechat.core.model.DEFAULT_COMPRESS_TRIGGER_PERCENT
@@ -88,9 +86,6 @@ class AssistantEditViewModel(
             it
         }
     }
-
-    // 导入角色卡：整卡覆盖角色卡字段（映射唯一出处 = AssistantCardMapper.overlay，保留本机配置）。
-    fun onImportCard(fields: CharacterCardFields) = update { AssistantCardMapper.overlay(it, fields) }
 
     fun onModelSelect(id: String) = update { it.copy(modelId = id) }
 

@@ -17,7 +17,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.textColors
-import com.mine.minechat.core.model.DEFAULT_COMPRESS_KEEP_PERCENT
 import com.mine.minechat.core.model.RunMode
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.ThinkingConfig
@@ -105,17 +104,5 @@ internal fun toolsSummary(config: SessionConfig?): String {
         String.format(stringResource(R.string.chat_config_tools_count), count)
     } else {
         stringResource(R.string.chat_config_tools_none)
-    }
-}
-
-// 压缩行值：触发档为 0 显「已关闭」，否则显「触发 x% · 保留 y%」（原 ConfigTiles 同口径）。
-@Composable
-internal fun compressSummary(config: SessionConfig?): String {
-    val trigger = config?.compressTriggerPercent ?: 0
-    val keep = config?.compressKeepPercent ?: DEFAULT_COMPRESS_KEEP_PERCENT
-    return if (trigger <= 0) {
-        stringResource(R.string.chat_config_compress_trigger_off)
-    } else {
-        String.format(stringResource(R.string.chat_config_compress_value_percent), trigger, keep)
     }
 }

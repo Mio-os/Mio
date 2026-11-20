@@ -241,6 +241,21 @@ class McpServerDetailViewModelTest {
     }
 
     @Test
+    fun `启用已删除的服务器不会重建记录`() = runTest(mainDispatcher) {
+        val repo = FakeMcpServerRepository().apply { stored["s1"] = storedServer() }
+        val registry = FakeRegistry()
+        val vm = vm(repo, registry)
+        vm.load("s1")
+        advanceUntilIdle()
+        repo.stored.remove("s1")
+        vm.onEnabledChange(true)
+        advanceUntilIdle()
+        assertTrue(repo.upserts.isEmpty())
+        assertTrue(registry.invalidates.isEmpty())
+        assertTrue(registry.listToolsCalls.isEmpty())
+    }
+
+    @Test
     fun `load回填longTask按集合成员判定未命中保持默认`() = runTest(mainDispatcher) {
         val repo = FakeMcpServerRepository().apply {
             stored["s1"] = storedServer(id = "s1")

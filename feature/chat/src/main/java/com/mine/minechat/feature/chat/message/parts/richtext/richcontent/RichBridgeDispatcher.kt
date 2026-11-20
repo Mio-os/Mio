@@ -29,8 +29,6 @@ internal class RichBridgeDispatcher {
         snapshot = commands.toMap()
     }
 
-    fun registeredCommands(): List<String> = snapshot.keys.toList()
-
     suspend fun dispatch(cmd: String, args: JsonObject): Outcome {
         val handler = snapshot[cmd]
             ?: return Outcome.Err(

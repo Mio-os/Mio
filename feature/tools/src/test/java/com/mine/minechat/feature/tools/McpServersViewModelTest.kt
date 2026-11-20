@@ -17,7 +17,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
@@ -78,32 +77,6 @@ class McpServersViewModelTest {
     // 打开 WhileSubscribed 订阅（stateIn 无订阅者时 servers.value 停在初值）。
     private fun kotlinx.coroutines.test.TestScope.subscribe(vm: McpServersViewModel) {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.servers.toList(mutableListOf()) }
-    }
-
-    @Test
-    fun `toggle不存在id早退零落库`() = runTest {
-        val repo = FakeMcpServerRepository().apply { servers.value = listOf(server("a"), server("b")) }
-        val registry = FakeRegistry()
-        val vm = McpServersViewModel(repo, registry)
-        subscribe(vm)
-        vm.toggleServer("ghost", true)
-        assertTrue(repo.upserts.isEmpty(), "未知 id 不落库（列表现值是唯一事实源，不凭空造实体）")
-    }
-
-    @Test
-    fun `toggle取列表现值仅翻enabled其余字段原样`() = runTest {
-        val repo = FakeMcpServerRepository().apply { servers.value = listOf(server("a", enabled = true)) }
-        val registry = FakeRegistry()
-        val vm = McpServersViewModel(repo, registry)
-        subscribe(vm)
-        vm.toggleServer("a", false)
-        assertEquals(
-            listOf(server("a", enabled = false)),
-            repo.upserts,
-            "copy(enabled) 整体落库：url/headers/command/args 等字段原样透传",
-        )
-        assertEquals(listOf("a"), registry.invalidates, "toggle 走 upsert 通道：落库即失效缓存")
-        assertTrue(registry.checks.isEmpty(), "关掉的 server 不触发重连")
     }
 
     @Test

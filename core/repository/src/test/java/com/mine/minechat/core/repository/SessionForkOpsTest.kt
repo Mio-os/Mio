@@ -31,7 +31,6 @@ class SessionForkOpsTest {
         override suspend fun latestWithMessages(assistantId: String): SessionEntity? = error("unused")
         override fun observeChildren(parentSessionId: String): Flow<List<SessionEntity>> = error("unused")
         override suspend fun idsByAssistant(assistantId: String): List<String> = error("unused")
-        override suspend fun childIds(parentSessionId: String): List<String> = error("unused")
         override suspend fun subtreeIds(rootId: String): List<String> = error("unused")
         override suspend fun sweepOrphanChildren() = error("unused")
         override suspend fun sweepEmptySessions(keep: List<String>, cutoff: Long) = error("unused")

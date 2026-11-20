@@ -6,7 +6,6 @@ import java.io.EOFException
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.SecureRandom
-import java.util.Arrays
 import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.SecretKeyFactory
@@ -257,9 +256,4 @@ class OpenedBackup(
     private val drain: () -> Unit,
 ) {
     fun finish() = drain()
-}
-
-// 擦掉测试/诊断用字节数组，避免口令残留在堆上
-internal fun wipe(bytes: ByteArray) {
-    Arrays.fill(bytes, 0)
 }

@@ -1,6 +1,5 @@
 package com.mine.minechat.core.editor.source
 
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 
 // 编辑会话注册表的 CompositionLocal（NavHost 装配处 provide，各页面 consume）。
@@ -13,6 +12,3 @@ import androidx.compose.runtime.staticCompositionLocalOf
 // 那一侧缺失时页面自然退回内置小弹窗（见 ChatScreen）。
 
 val LocalEditorSessions = staticCompositionLocalOf<EditorSessionRegistry?> { null }
-
-@Composable
-fun rememberEditorSessions(): EditorSessionRegistry? = LocalEditorSessions.current

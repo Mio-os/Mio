@@ -25,8 +25,6 @@ data class ReadOnlyViewerUiState(
     // 已加载的页：页号 → 该页的行
     val pageCache: Map<Int, List<String>> = emptyMap(),
 ) {
-    // 该页是否已加载（UI 判占位用）
-    fun isPageLoaded(page: Int): Boolean = pageCache.containsKey(page)
 
     // 每页固定行数（分页粒度）：200 行/页在手机上约 3~4 屏，够大且重读代价低
     companion object {

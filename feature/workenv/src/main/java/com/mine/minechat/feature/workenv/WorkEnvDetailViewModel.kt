@@ -165,7 +165,6 @@ class WorkEnvDetailViewModel(
     fun onInstallConfirm() = containerController.onInstallConfirm()
     fun onReinstallClick() = containerController.onReinstallClick()
     fun onUninstallContainer() = containerController.onUninstallContainer()
-    fun onContainerErrorShown() = containerController.onContainerErrorShown()
     // snackbar 已消费 errorText，清空防重放。
     fun onErrorShown() {
         _uiState.update { it.copy(errorText = null) }

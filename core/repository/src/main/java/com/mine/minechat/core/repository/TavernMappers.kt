@@ -22,12 +22,6 @@ import kotlinx.serialization.json.JsonPrimitive
 // ST 组装管线实体 ↔ 领域模型映射：枚举存 .name 或整数 code（解析失败回退默认），
 // 值对象存 JSON 字符串列，时间戳由各 RepositoryImpl 补齐
 
-private val paramsJson = Json {
-    ignoreUnknownKeys = true
-    encodeDefaults = false
-    explicitNulls = false
-}
-
 // ---- Preset ----
 
 internal fun TavernPreset.toEntity(createdAt: Long = 0L, updatedAt: Long = 0L) = PresetEntity(

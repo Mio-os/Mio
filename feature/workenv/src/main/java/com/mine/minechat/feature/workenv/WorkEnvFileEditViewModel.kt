@@ -121,7 +121,6 @@ class WorkEnvFileEditViewModel(
                 readOnly = readOnlyReason != null,
                 readOnlyReason = readOnlyReason,
                 wrap = !EditorLimits.wrapOffByDefault(read.totalBytes),
-                byteSize = read.totalBytes,
                 lineCount = doc.lineCount,
                 charCount = doc.length,
                 dirty = false,

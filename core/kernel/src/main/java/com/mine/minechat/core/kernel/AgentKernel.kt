@@ -60,8 +60,6 @@ class AgentKernel(
     suspend fun listAssistants() = hostPorts.listAssistants()
     suspend fun listSessions(assistantId: String? = null) = hostPorts.listSessions(assistantId)
     suspend fun getTimeline(sessionId: String) = hostPorts.getTimeline(sessionId)
-    var updateSessionConfigFn: (suspend (String, (com.mine.minechat.core.model.SessionConfig?) -> com.mine.minechat.core.model.SessionConfig) -> Unit)? by hostPorts::updateSessionConfigFn
-    suspend fun updateSessionConfig(sessionId: String, transform: (com.mine.minechat.core.model.SessionConfig?) -> com.mine.minechat.core.model.SessionConfig) = hostPorts.updateSessionConfig(sessionId, transform)
     private val reconfiguring = mutableSetOf<String>()
     override fun submit(request: TurnRequest): RunId = submit(request, null)
     fun submit(request: TurnRequest, reservedRun: RunId?): RunId = synchronized(lock) {

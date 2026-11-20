@@ -91,7 +91,4 @@ internal class WorkEnvContainerController(
         }
     }
 
-    fun onContainerErrorShown() {
-        update { it.copy(containerError = null) }
-    }
 }

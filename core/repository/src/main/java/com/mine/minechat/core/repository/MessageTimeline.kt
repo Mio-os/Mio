@@ -5,9 +5,6 @@ import com.mine.minechat.core.database.entity.MessageEntity
 
 // 会话消息树重组纯函数（ChatGPT 式分叉树）：孩子 parent_id 指向具体版本行，
 // 每轮取组内 is_selected 版本当代表、沿代表自身 id 找孩子；切版本 = 切整棵下游子树
-internal fun MessageEntity.pathRow() =
-    MessagePathRow(id, parentId, swipeGroupId, versionIndex, isSelected, createdAt)
-
 internal fun flattenTimeline(rows: List<MessageEntity>): List<MessageEntity> = selectedPath(
     rows, MessageEntity::id, MessageEntity::parentId, MessageEntity::swipeGroupId,
     MessageEntity::versionIndex, MessageEntity::isSelected, MessageEntity::createdAt,

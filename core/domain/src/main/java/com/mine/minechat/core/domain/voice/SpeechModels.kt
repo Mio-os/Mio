@@ -33,17 +33,6 @@ data class SpeechResult(
 ) {
     val isEmpty: Boolean get() = segments.isEmpty()
 
-    // 合并后的完整音频（仅在各段格式可拼接时使用，mp3 拼接可能有间隙）
-    fun concatBytes(): ByteArray {
-        val total = segments.sumOf { it.audio.size }
-        val out = ByteArray(total)
-        var offset = 0
-        segments.forEach { seg ->
-            seg.audio.copyInto(out, offset)
-            offset += seg.audio.size
-        }
-        return out
-    }
 }
 
 // 合成进度事件流（供「第 2/5 段」提示），事件流形式支持任意线程收集与取消。

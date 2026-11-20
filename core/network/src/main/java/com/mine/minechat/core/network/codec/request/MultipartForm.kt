@@ -2,7 +2,6 @@ package com.mine.minechat.core.network.codec.request
 
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.RequestBody
@@ -85,6 +84,4 @@ internal object MultipartForm {
         (v as? JsonPrimitive)?.content?.takeIf { it.isNotEmpty() }?.let { text(k, it) }
     }
 
-    // 供调用方拿 media type 常量
-    val FormMediaType: MediaType = MultipartBody.FORM
 }

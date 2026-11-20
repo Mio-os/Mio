@@ -3,9 +3,6 @@ package com.mine.minechat.core.domain.task
 // 非聊天任务的内置常量一处收口（当前只有上下文压缩）
 object TaskDefinitions {
 
-    // 压缩任务 id（日志 / 调试标记，不落库）
-    const val COMPRESS_HISTORY = "compress_history"
-
     // 摘要目标的兜底值，只服务 chunkTargetTokens 的默认参数
     const val SUMMARY_TARGET_TOKENS = 1000
 

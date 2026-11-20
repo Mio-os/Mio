@@ -28,8 +28,4 @@ internal object HighlightCache {
         store.put(Key(code, language, colors), value)
     }
 
-    // 测试专用：清空（单测互不污染）。
-    fun clearForTest() {
-        store.clear()
-    }
 }

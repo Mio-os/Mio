@@ -21,7 +21,6 @@ import org.jsoup.nodes.Element
 // 代码块提取 + 富内容路由：<pre> 元素 → language/code 提取（裸围栏 html 嗅探兜底）→ RichContentRoute.decide 分流。
 // HTML 直接显示源码，Mermaid 按设置使用快照，其他语言沿用源码卡。
 
-
 // 裸围栏内容嗅探：文档头是 DOCTYPE/html 即视为 html（剥 BOM/前导注释/空白后截窗，大小写不敏感）。
 internal fun looksLikeHtmlDocument(code: String): Boolean {
     var i = 0
@@ -90,7 +89,7 @@ internal fun MarkdownCodeBlockElement(element: Element, hazeState: HazeState?) {
             copyText = if (html) source.rawCode else code,
             showHtmlActions = html,
             onOpenHtml = if (html && activate != null) {
-                { activate(RichActivationRequest.Html(richContext?.messageId, source.rawCode)) }
+                { activate(RichActivationRequest.Html(source.rawCode)) }
             } else null,
         )
     }

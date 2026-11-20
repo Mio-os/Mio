@@ -52,9 +52,6 @@ interface KnowledgeChunkDao {
     @Query("UPDATE knowledge_chunk SET embedding = :embedding, model = :model, dim = :dim WHERE id = :id")
     suspend fun updateEmbedding(id: String, embedding: ByteArray, model: String, dim: Int)
 
-    @Query("SELECT COUNT(*) FROM knowledge_chunk WHERE doc_id = :docId")
-    suspend fun countByDoc(docId: String): Int
-
     // 陈旧块数：已向量但 model/dim 与库当前配置不一致。
     @Query(
         "SELECT COUNT(*) FROM knowledge_chunk WHERE kb_id = :kbId AND embedding IS NOT NULL " +

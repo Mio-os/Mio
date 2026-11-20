@@ -64,17 +64,3 @@ private fun codeSpanStyleOf(scope: String, colors: CodeHighlightColors): SpanSty
 
     else -> null
 }
-
-// 纯文本兜底色（未收录语言 / 非 Styled token）
-fun plainSpanStyle(colors: CodeHighlightColors): SpanStyle = SpanStyle(color = colors.fallback)
-
-// 某 scope（含逐层回退）是否有显式映射；false = 会落到 fallback
-fun hasCodeSpanStyle(scope: String, colors: CodeHighlightColors): Boolean {
-    var current = scope
-    while (true) {
-        if (codeSpanStyleOf(current, colors) != null) return true
-        val separator = current.lastIndexOf('.')
-        if (separator == -1) return false
-        current = current.substring(0, separator)
-    }
-}

@@ -154,12 +154,6 @@ internal class ChatSessionManager(
         )
     }
 
-    // 重载当前显示会话（消息级操作落库后刷新；新聊天态无会话可刷 → 直接返回，不清虚拟开场白）。
-    suspend fun reloadCurrent() {
-        val sid = _uiState.value.sessionId
-        if (sid.isNullOrBlank()) return
-        reload(sid)
-    }
     private fun edge(sid: String, cache: SessionCache, older: Boolean): SessionPageEdge? {
         if (older && !cache.hasOlder || !older && cache.newerCount == 0) return null
         val message = if (older) cache.messages.firstOrNull() else cache.messages.lastOrNull()

@@ -32,7 +32,6 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── AppNavHost.kt · nav3 导航宿主：backStack + entryProvider 聚合（chat/子代理/会话配置整页/会话记忆/assistant/settings/tools/mcp/memory/home/userprofile/深链）；聊天与子代理页接线整页路由回调（SessionConfigRoute/SessionMemoryRoute/ProviderRoute），工具内容 slot 注入 SessionConfigScreen；configFallback = 配置子页首帧兜底快照（配置盒点击瞬间随回调写值，push 前先写）；**slots = DetailSnapshotSlots 详情页首帧兜底快照槽（2026-11-10 全局铺开，见该文件）——settingsEntries/assistantEntries/tavernEntries 三装配同收**；转场空窗手势拦截 = `PredictiveBackHandler(enabled = morphActive)` 等手势流结束再 pop（**必须 `lastOrNull()` 不能 `last()`**：空流时 last 抛 NoSuchElementException 且逃出 CancellationException 捕获 → 主线程 FATAL，2026-11-12 真机切后台回前台复现）
 │           │   ├── AppNavDisplay.kt · 装配导航入口与过渡。配置页接收来源路由及同一路由的首帧快照。
 │           │   ├── TextEditorRoute.kt · **通用文本编辑路由**（输入框放大 → 全屏编辑器）：只带可序列化 `sessionId`，真实 `EditorSource` 住 `EditorSessionRegistry`
-│           │   ├── EditorRouteFactory.kt · 跳转入口 `EditorSessionRegistry.editorRouteFor()`：注册源 + 返路由 key，把「生成 id + register」收在一处防漏步
 │           │   ├── EditorSessionNavDecorator.kt · **编辑会话清理装饰器**：用 `NavEntryDecorator.onPop` —— 触发条件 = 已离 Composition **且** 已不在 backStack（宿主被遮挡不清，真正 Pop 才清）；编辑器 Entry → `remove(sessionId)`，宿主 Entry → `removeByHost`
 │           │   ├── SessionToolsSlot.kt · 按会话路由装配工具开关与资源绑定分区，并接入聊天配置行。
 │           │   ├── NavContentKeys.kt · chat↔home 转场键定义与载体分流（2026-10-23 自 AppNavHost 拆出守 300 硬门）：ChatContentKey/HomeContentKey = 空壳 NavEntry 借库自己的 contentKey 缺省表达式（公式再改自动跟走，2026-10-14 事故防复发）+ homePopTo 判定（命中 HomePop 镜像载体否则 Pop + 哨兵日志）
@@ -371,7 +370,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │               ├── RichShellProtocol.kt · A 壳数据通道协议编解码（§3.4/D9，kotlinx.serialization 纯 JVM）：请求 {kind:render, reqId, source, theme, themeVariables} / 回执三形态（shell-ready〔壳加载即报 D11〕· rendered{svg,width,height} · error）；坏 JSON → null 丢弃不炸；reqId = 回执配对键——作废/超时后迟到回执按未知 reqId 丢（引擎侧第二道闸）
 │   │       │   │               ├── RichBridgeProtocol.kt · **T12 公用桥协议**（§3.6 二轮裁定：传输层/命令集分层——「随便谁都可以用」）：页面⇄宿主 reqId 配对 JSON 面（bridge-call / bridge-reply〔ok+result | code+error〕；与 A 壳协议同款先例）；错误码七档（malformed/unknown-command/bad-args/scope-unsupported/bridge-not-mounted/write-target-pinned/engine-rejected/internal）；**异步诚实项**——JSR `_` 函数族同步语义过进程边界不可保 ⇒ 面板按 reqId 配对 await；编解码永不抛
 │   │       │   │               ├── RichBridgeDispatcher.kt · **T12 桥分发器**（公用白名单边界）：命令注册表（fun interface + 注册期快照无锁）+ dispatch（未注册 = unknown-command；RichBridgeException 按携带码折算；意外异常兜底 internal 不静默）；新命令面 = 再写一组命令类 registerInto，本层零改动
-│   │       │   │               ├── RichBridgeMount.kt · **T12 桥 WebView 传输面**：`minechatBridge` 注入对象挂 WebMessageListener（非 addJavascriptInterface，D13 载体裁定）；origin 规则**构造注入**（宿主给 appassets 真源——A 壳监听同款先例；**真机实证修订**：about:blank 空源对象注入可达但消息永不投递 ⇒ B 面板页改走虚拟路径 + 真源门比 `*` 更紧；桥安全边界 = origin 真源门 + 白名单/作用域/钉楼层）；回执走 JavaScriptReplyProxy.postMessage 直达发消息帧（**JS 侧收信口 = `minechatBridge.onmessage` 回调〔event 形 .data〕——window "message" 事件不达**；页面已离场 = 记日志不炸）；挂载纪律 = attach 归 acquire〔先于 load ⇒ 脚本起来时注入对象已在；幂等〕、dismiss 即卸；主线程回调 → 宿主 scope 协程分发；**真机跑通三连绿（2026-10-10，含 compose.waitUntil 饿死投递坑的驱动纪律）**
+│   │       │   │               ├── RichBridgeMount.kt · 在激活面板上挂载 WebView 消息监听，验证来源，向命令分发器转交请求并返回回执。
 │   │       │   │               ├── MermaidThemeVariables.kt · ColorScheme → mermaid themeVariables 映射（33 键槽位——primary/secondary/tertiary 三族 + node/cluster/actor/task/error 槽位；主题底 dark?dark:default；CSS hex #RRGGBBAA alpha 在尾；主题变更失效走 spec.themeStamp 代次，本映射只管值）
 │   │       │   │               ├── MermaidShellEngine.kt · 通过离线 WebView 壳加载 Mermaid 并返回 SVG。
 │   │       │   │               ├── RichAspectIndex.kt · 快照**宽高比内存索引**（2026-11-14 冷启动首帧占位真值）：language|sourceHash → 宽/高，进程级 object、`@Volatile` 整表发布/无锁读；仓在**索引载入（loadedIndex）/写索引（writeIndex）/清仓（clear）**三处 publish ⇒ 组合期 `aspectFor` 同步可读、零 IO；同键多条目按 timestampMs 升序覆写留最新（与 latestKeyFor 同裁决）；键刻意不含宽桶/主题戳（截高 = 一屏时比值 = 1/屏幕比、不足一屏同比缩放 ⇒ 宽度无关）；非正比值视为坏条目返 null。治的缺陷 = 冷启动首帧只能硬编码 4:3 占位 ⇒ 真高到达一帧硬切（整块掉落 + 下方文字下移 + 跟随态误判回底）
@@ -778,7 +777,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── MobileSettingsViewModel.kt · Mobile use 设置 VM（enabled + captureReady + adbState 三流 stateIn；init refresh 兜底窗口期；onRequestAdbPermission 转发）
 │           │   ├── LocalToolsViewModel.kt · 本地工具 VM（ToolCatalog.all() 按 group 聚合出工具集列表）
 │           │   ├── McpServersScreen.kt · MCP 服务器列表页（公共 EntityCard 一级列表 + 行尾三点弹层〔公共 EntityActionSheet·仅删除〕→ ConfirmDeleteDialog 删除确认；行首两态图标走 component/McpStatusIcon〔实心=启用且已连〕；副标题：启用且已连=「格式 · N个工具」/未启用=「格式 · 已禁用」/其余只格式；空态 = 公共 EmptyStateHint 双轴居中〔contentScrollable 恒 false〕；添加弹窗拆至 component/McpServerEditorDialog）
-│           │   ├── McpServersViewModel.kt · MCP 服务器 VM（servers + connectionStates 流，parallel check + upsert/toggleServer/delete + toolCounts 同步读缓存计数）
+│           │   ├── McpServersViewModel.kt · 提供服务器列表、连接状态、工具计数、保存、删除与刷新。
 │           │   ├── McpServerDetailScreen.kt · MCP 服务器编辑页壳（顶栏〔MCP 图标+名+右上「保存」TextButton 仅配置 tab 显示〕+ 底部「配置/工具」两 tab 导航；页签状态切换 when(tab)（无 HorizontalPager，Pager 手势仲裁会抢多行框内垂直滚）；imePadding 只挂配置 tab（工具页零输入框不吃键盘压缩）；删除走列表页三点弹层，本页无删除入口）
 │           │   ├── McpServerDetailUiState.kt · 编辑页状态（serverId/name/transport/url/headersJson/enabled）
 │           │   ├── McpServerDetailViewModel.kt · 编辑页 VM（load 回填 + refreshTools 发现 + onSave + 防抖写描述覆盖 + onLongTaskChange 拨动即落盘 + onEnabledChange 拨动即落库〔从库取已存形态回写开关不掺草稿；启用即重连探测、禁用即清工具〕；onDelete 候命——删除入口在列表页）
@@ -805,8 +804,8 @@ MineChat/  (D:\Mine\MineChat)
 │               ├── PluginViewModelTest.kt · 插件分区 VM 契约 6 例（真实 PluginManager + TempDir + 虚拟 IO）：导入暂存授权前零落地 / 取消清暂存 / 坏 zip 可读错误 / 撞名拒装 / 启停与卸载 / 生成区候选送审安装且保留源目录
 │               ├── AssistantLocalToolsViewModelTest.kt · 验证工具组开关即时保存且保留资源绑定。
 │               ├── AssistantLocalToolsScreenLayoutTest.kt · 覆盖助手工具开关页的空态和有数据状态。
-│               ├── McpServersViewModelTest.kt · MCP 服务器列表单测 3 例（WhileSubscribed 订阅 helper）：幽灵 id 零落库 / toggle 仅翻 enabled 全字段原样 / upsert 三连 + refresh 只试连启用项
-│               ├── McpServerDetailViewModelTest.kt · MCP 服务器详情单测 6 例（虚拟时钟）：onSave 空白名守卫 + 六字段一致（command/args 落默认空）/ url 单行清洗 / refreshTools 三态（Connected/Failed/禁用→Idle）/ onEnabledChange 库内形态草稿隔离 + 禁用清 tools / load longTask 成员判定 / onDelete 三连
+│               ├── McpServersViewModelTest.kt · 覆盖服务器保存、缓存失效和刷新启用项。
+│               ├── McpServerDetailViewModelTest.kt · 覆盖配置保存、启停、工具发现、记录已删除时拨动开关和删除操作。
 │               ├── HanimeSettingsViewModelTest.kt · Cookie 防抖单测 3 例（虚拟时钟 500ms）：回填 / 499ms 未落 / 连改只落末值
 │               └── ToolsLayoutTestFakes.kt · 布局测试共用假件（SessionRepository 含 sessionIdsOfAssistant 空表〔2026-11-03 接口成员〕/ SelectionStore / 各 VM 依赖替身 + 装配函数）
 │   ├── netcapture/                  · 网络抓包调试（namespace com.mine.minechat.feature.netcapture）
@@ -1034,7 +1033,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── WorkEnvScreen.kt · 工作环境列表页薄壳（SettingsPage 骨架（contentScrollable 随列表空否）+ 顶栏**加号 → 创建弹窗**〔M4 已删「容器」图标入口〕+ 空态 EmptyStateHint 双轴居中 + EntityCard 副题「N 个文件 · 大小」、三点 → 动作弹层（WorkEnvActionSheet，menuFor 局部态，删除转确认——**删整区唯一入口**）；列表体 = WorkEnvList 私有件、弹层+两弹窗在 component/WorkEnvListDialogs；@Preview 空/列表两枚）
 │           │   ├── WorkEnvDetailUiState.kt · 详情页状态（名称草稿/两 TAB〔配置/文件〕/currentPath + breadcrumb 派生 getter〔atContainerRoot = 左圆「返回上一级」禁用判据〕/条目列表/stats/能力档案/预览弹层 WorkEnvPreview/删文件目标 + 一次性失败提示 errorText（@StringRes，null = 无，含新建条目失败））
 │           │   ├── WorkEnvDetailViewModel.kt · 详情 VM（load 回填 meta；能力档案独立并发取（suspend+IO）；改名 300ms 防抖〔名称框住配置页签〕、切 TAB 先 saveNow；下钻/面包屑回跳/**onNavigateUp 返回上一级（面包屑去尾，容器根不动）**/**onCreateEntry 新建文件/目录落位当前目录（失败塞 errorText）**/512K 截断预览；SAF 多选导入计数；两段式导出：pendingExportBytes 住 VM、writePendingExport 取走即清且三处写入失败各落日志；读/列/删/新建失败塞 errorText + onErrorShown() 清位）
-│           │   │   ├── WorkEnvContainerController.kt · 容器动作控制器（M4，自 WorkEnvDetailViewModel 拆出守 300 行门）：onInstallClick〔开安装弹窗，installUrl 空则预填 defaultContainerUrl〕/ onInstallUrlChange / onInstallConfirm〔startInstall(envId,url) 后台受理〕/ onReinstallClick / onUninstallContainer / onContainerErrorShown
+│           │   │   ├── WorkEnvContainerController.kt · 处理镜像安装、重装、卸载和容器错误显示状态。
 │           │   │   ├── WorkEnvBrowseController.kt · 文件动作控制器（2026-11-11 自 WorkEnvDetailViewModel 拆出守 300 行门）：目录导航（onEntryClick 下钻·预览·二进制外部打开事件 / onBreadcrumbClick 面包屑回跳 / onNavigateUp 返回上一级·容器根不动）+ onCreateEntry 新建（失败塞 errorText）/ onDeleteFileRequest·Confirm / onImportFiles SAF 导入计数 / refreshDir·refreshStats；state/update/scope 注入，对齐 Name/Container/Extension 四 controller 同款形制
 │           │   ├── WorkEnvFileEditScreen.kt · **文件编辑页（2026-11-14）**：文件页点文本文件直接进本页，不再走底部预览弹层；**两条分支按文件大小分派**——可编辑档 → AdvancedEditorPage（分块可编辑 + 原子写 + 按原编码写回）、只读档（超本机可编辑上限，M1.5）→ ReadOnlyTextPage（窗口化分页读盘，整份不进内存，可看至 200MB）；三道守卫在 VM
 │           │   ├── WorkEnvFileEditViewModel.kt · 文件编辑 VM：读档 → 建文档 → 编辑 → 保存（三道守卫：截断/二进制只读、超容量降只读、保存前比 size+mtime 防 AI 并发覆盖）；**M1.5 只读档走独立状态流** `readOnlyState`（与 `uiState` 互斥——混一个 state 会让「既有 document 又有 viewer」成为可能）；按页读盘 `loadReadOnlyPage` 带页号去重；**`load` 开头必须复位**（关旧窗口化源 + 清只读态，否则路由复用会拿上一文件缓存渲染新文件）
@@ -1367,13 +1366,12 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── text/TextCodec.kt    · 编码检测与编解码（纯 Kotlin/JVM 零 Android，JVM 单测直跑）：检测顺序 = BOM → **无 BOM UTF-16（必须先于 UTF-8 判，NUL 在 UTF-8 里也合法，顺序错了 UTF-16 会被当 UTF-8 = 显示夹 NUL 乱码且保存毁文件）** → 严格 UTF-8 → GB18030 候选 → Latin-1 兜底；**decode/encode 必须可往返逐字节还原**（编码判错不是显示问题，是永久毁数据——GBK 文件被当 UTF-8 存回去就没救了）；BOM 跳字节一律取 `TextEncoding.bomSkip`（decode 与 decodeStream 同源，不两处漂移）；大文件走 `decodeStream` 不落地整份 ByteArray；`charsetFor` 单点收口（窗口化读取共用）；回归门 = :core:model:test TextCodecTest 16 例
 │   │       ├── text/WindowedTextSource.kt · **窗口化文本源接口（M1.5）**：totalBytes / encodingName / lineCount + `readLines(from,to)`（越界自动收窄、**不抛异常**）；实现方在 core:workenv（要 File IO）、消费方在 core:editor（要渲染），接口住 model 让两边都不反向依赖对方
 │   │       ├── WorkEnvExtension.kt · **M6 工作区拓展领域视图**（global 全文件权限意图 / nativeShell 危险开关 / treeUri SAF / path 子集真实路径；`enabled = global || path`）
-│   │       ├── LinuxEnv.kt         · Linux 环境（M2 L2 + M3 多容器）模型：LinuxEnvStatus 五态 sealed（NotInstalled / Downloading(percent，负值=不定量) / Extracting(entries) / Installed(image) / Broken(reason)——容器列表页与能力档案行唯一判据，RootfsDoctor 同款）+ RootfsImageInfo（+verified = 安装时 sha256 硬验过与否）+ ContainerInfo/ContainerState（容器登记条目投影 × 五态 = 容器列表页数据源）/ AddContainerResult；方案 → design/功能/workenv/M2方案.md §3.3 + M3方案.md
+│   │       ├── LinuxEnv.kt         · 容器登记信息、镜像元数据，以及下载安装与运行状态。
 │   │       ├── Memory.kt          · 记忆域模型（→ design/功能/记忆/方案.md + M2方案.md + M3方案.md）：MemoryScopeType 三档（SESSION/ASSISTANT/GLOBAL）+ MemoryScope（id：GLOBAL 恒空串；companion 三工厂 global()/session()/assistant()）+ MemoryFile（content=frontmatter+正文全文〔模型读写真身〕+ title/description/aliases/body 实现层解析字段 + version=SHA-256 前 12 hex 乐观锁；MAX_BYTES=48K 唯一权威住 model）+ MemorySceneCard（锚版本）+ MemoryWriteResult 三态（Success/Conflict 附 current/Rejected）+ MemoryConsolidationRun/MemoryConsolidationStatus（M3 随沉淀改名；status.progress = D13 运行中进度行，非运行态 null；run.usage = T2 token 账）
 │   │       ├── Skill.kt           · 技能域模型（#72 M6）：SkillSummary（name=目录名 + description 来自 frontmatter + fileCount 递归计数 + hasSkillMd + lastModifiedMillis）+ SkillFileEntry（relPath 相对技能根正斜杠/name/isDir/sizeBytes——详情页目录级浏览条目）；存储 = 文件系统即真相（filesDir/skills），无 Room
-│   │       ├── Subagent.kt         · 子代理域模型（T4 旧桶时代遗物，真会话化后**零引用候命死代码**——删除待用户明令）：SubagentSession/SubagentMessage/SubagentStatus
 │   │       ├── TodoList.kt         · 任务清单条目、三种状态及优先级模型
 │   │       ├── Goal.kt             · 会话目标正文、状态、续跑预算及完成时间
-│   │       ├── Schedule.kt         · 定时唤醒域模型（工具异步 T3）：ScheduleKind 四态（ONCE/DAILY/WEEKLY/CRON）+ Schedule（id/sessionId/message/kind/runAt/timeOfDay/weekdays/cron/createdAt/lastFiredAt/enabled）
+│   │       ├── Schedule.kt         · ScheduleKind 定义一次、每天、每周和 cron 四种调度周期。
 │   │       ├── StorageStats.kt     · 数据占用快照（文本字节/图片·文件磁盘大小 + AssistantUsage 每助手聚合）；⚠ textCharCount 口径 = Unicode 码点（SQLite LENGTH 语义，astral 字符计 1）
 │   │       ├── UsageStats.kt       · 主页统计快照（今日/累计 token + 今日/累计用户消息数；一次性聚合非实时流，Long 防溢出）；token=SUM(prompt)+SUM(completion) 且 cached 不并入、不按 is_selected 过滤；消息数只算 role 用户且 is_selected；权威定义 → design/功能/主页统计/方案.md §4
 │   │       ├── GeminiPrebuiltVoices.kt · Gemini TTS 标准预置名称目录。
@@ -1452,7 +1450,6 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── MemoryRepository.kt · 记忆仓库接口（四元组定位 scope+category+name：文件库 content 层 write/replace/append/delete + updateFileFields 字段层〔带重命名语义，锁内写新删旧〕+ **注入池两口：setPinned〔只拨常驻开关，不动顺序〕/ reorder〔全列顺序写回，常驻与否都参与〕** + 会话清理 + 记忆变更订阅与按域清理运行摘要）
 │   │   │   │   └── AttachmentRepository.kt · 附件垃圾回收接口：clearPending()（待发目录整目录盲删——按定义那里的文件不被任何消息行引用）+ sweepOrphans(keepYoungerThanMs)（已发目录「目录枚举 − message_part 引用集」差集清扫；⚠ 引用集必须单表无 JOIN 查询——JOIN 会缩引用集删活文件）；年龄闸 5min（挡「改名完成但行未落库」，promote 后须 setLastModified）；目录名常量 UploadDirName/PendingDirName
 │   │   │   ├── attachment/         · 附件路径工具 + 文件归一化判定层（纯 JVM，无 Android 依赖）
-│   │   │   │   ├── GeneratedImageFiles.kt · 生成图片格式识别与附件写入。
 │   │   │   │   ├── ImageBytes.kt · 单次写入图片源与 SHA-256 本机原件提交。
 │   │   │   │   ├── MediaBase64.kt · 流式裸 Base64 编码。
 │   │   │   │   ├── AttachmentPaths.kt · localPathOf(url)：落库 url（Uri.fromFile 的 file:// 形态，含百分号转义）→ 本地绝对路径；⚠ 用 java.net.URI 而非 URLDecoder——「+」在物理名里合法，URLDecoder 会解成空格 ⇒ 差集判定误判成孤儿删掉活文件；非 file 协议返 null；URI 解析失败退回裸剥前缀（宁可少收一个垃圾，不可误删一个真文件）；单测同模块同包（AttachmentPathsTest 6 例）
@@ -1484,7 +1481,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── ToolExposure.kt · #67 常量/纯函数面：SEARCH_TOOL_NAME/SEARCH_TOOL_ID + residentTools（本地与插件按勾选组常驻；**常驻例外表（D7）已于 2026-11-10 退役**）+ **residentToolsWithRevealed（激活制：常驻 ∪ 会话激活集，去重；MCP 也可激活）**
 │   │   │   ├── task/               · 任务基建（非聊天任务：模型解析 + 定义 + 压缩引擎；纯 JVM，零 Room/Context）
 │   │   │   │   ├── TaskModelResolver.kt · 任务级模型取值唯一入口（object）：compressModelId(assistant, globalDefault) = assistant.compressModelId.ifBlank { globalDefault }；chatWindowTokens(model) = **压缩分母**（★ 铁律：一切调用点走本入口，禁止直读 assistant.compressModelId / 就地映射 modelId→窗口）：模型存在且手填正数取用户值、未手填回落 `DEFAULT_CONTEXT_TOKENS` 262000、模型行不存在为 0（仅此时压缩不可用；手动自动都拦），不回落聊天模型；详见 design/docs/上下文压缩实现.md
-│   │   │   │   ├── TaskDefinitions.kt · 任务内置常量一处收口：任务 id compress_history + 压缩提示词模板（[system]+[user: 历史文本]；⚠ 占位符只有 {{target_tokens}}/{{locale}} 与 {{user}}/{{char}}，不得含 {{history}} 字面量——它属 user 消息、不是模板）+ **FUSION_PROMPT_TEMPLATE**（多块融合模板，T3：六要素 + 去重合并 + 冲突以更晚为准 + 关键事实原样保留；占位符 target_tokens/locale 字面替换、不跑宏）+ SUMMARY_TARGET_TOKENS 出厂缺省（生效值经 CompressionPlanner 解析）+ 分块 256/下限 200/并发 4/超时 60s
+│   │   │   │   ├── TaskDefinitions.kt · 任务内置常量一处收口：压缩提示词模板（[system]+[user: 历史文本]；⚠ 占位符只有 {{target_tokens}}/{{locale}} 与 {{user}}/{{char}}，不得含 {{history}} 字面量——它属 user 消息、不是模板）+ **FUSION_PROMPT_TEMPLATE**（多块融合模板，T3：六要素 + 去重合并 + 冲突以更晚为准 + 关键事实原样保留；占位符 target_tokens/locale 字面替换、不跑宏）+ SUMMARY_TARGET_TOKENS 出厂缺省（生效值经 CompressionPlanner 解析）+ 分块 256/下限 200/并发 4/超时 60s
 │   │   │   │   ├── CompressionBudget.kt · 预算尺子（纯函数）：estimateTokens（CJK≈1 字/token、其余 4 字符/token）/estimateMessagesTokens（可计量文本 + 固定开销 + **附件计额**：2026-11-13 起 Document 不再零计——Text 型按 min(文件大小, 内联帽)/3 字节粗估、其余按占位符定值 32、未知后缀按文本方向估〔宁过额触发压缩不漏计撑爆〕）/historyTokens = 主尺子（锚点 promptTokens + 锚后增量 + 本轮输入）；★ 口径 = 发送窗口非完整链——按 ChainWindow.foldStartIndex 切窗口（完整链会把已折叠历史重复计入 ⇒ 滞回退化）；★ **锚点取 lastUsage（末轮），无则回落 usage**（2026-10-28 修：读 usage = 多轮工具循环累计 ⇒ 预算虚高数倍，与读末轮的上下文环对不上账）；⚠ promptTokens 含系统提示/世界书/角色卡固定开销 ⇒ 偏早触发；消费点 = 触发线比较与门禁 ④
 │   │   │   │   ├── CompressionDecision.kt · 判定产物词汇表（只有枚举与数据类，判定算术不在此册）：Trigger（Auto/Manual，差别只在门禁）/ SkipReason 六值 / FoldPlan（折叠区 + 保留段 + 模型主键 + 生效摘要目标；applyTo 按 keepMessages.size 反推接缝并 require 接缝 id==foldedToId）/ Decision（sealed：Skip / Compress）
 │   │   │   │   ├── CompressionPlanner.kt · 折叠规划器（口径 → design/功能/自动压缩/方案.md §3.3）：decide → Decision（见 CompressionDecision.kt）；顺序=契约：算边界→对齐→门禁③→④；rulerTokens(窗口,%) = 触发线/保留预算唯一算术入口；四门禁 = 未配压缩模型 / 未配分母 / 折叠区无真消息③ / 折了不值④；Manual 只豁免自动档开关与越线；三参口径 = 触发比例（×窗口）/ 保留比例（×**实际上下文**，2026-10-29 换分母）/ 压缩比（折叠区÷本值=摘要，clamp 2–100，默认 30）；effectiveRatio + targetTokensFor(ratio, folded) 为唯一解析点，decide 与 ToolLoopCompactor 同源；keepStartIndex 取**离预算最近的一侧**（可往少走，链尾那条无条件保留）；接缝不匹配抛 ⇒ 降级
@@ -1531,7 +1528,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── SessionTaskResolver.kt · 会话任务解析口（#81 服务化 T9.1）：resolve(sessionId, assistantId?) → SessionResolution（Resolved{session, assistant} / Failed{SESSION_MISSING·ASSISTANT_MISSING}）；显式 assistantId 优先、缺省回退会话归属；模型链/生效配置/历史刻意不在本口（各消费方哨兵语义各异，管道合一时收口）；实现 = core:agent/orchestrate/SessionTaskResolverImpl
 │   │   │   │   ├── ContextBudget.kt · 上下文压缩决策口（#81 服务化 T9.2）：fold(assistant, sessionId, chain, trigger, pendingInput) → BudgetOutcome（Compressed{chain, foldedCount} / Skipped{reason?—null=静默} / Failed{reason?}）；绝不抛（取消除外），Skip/失败 ⇒ 原链照发；门禁全在 CompressionPlanner.decide；实现 = core:agent/orchestrate/ContextBudgetImpl
 │   │   │   │   ├── TurnPresenter.kt · 轮次表现层端口（#81 服务化 T9.3）：core 管道对 UI 的唯一缝——register（在飞气泡登记）/ persistReply / persistRegenerate（落库+表现层扇出）/ remove（幂等摘除）；实现 = feature:chat ChatTimelineWriter；流式内容不经本口（走 kernel.events）
-│   │   │   │   └── SessionLog.kt · 事件日志读写口（SessionLogSink 写「绝不抛/非阻塞/允许丢」+ SessionLogSource 读 + NoopSessionLogSink；M0 = design/功能/Agent运行时/方案.md）
+│   │   │   │   └── SessionLog.kt · 事件日志读写口（SessionLogSink 写「绝不抛/非阻塞/允许丢」+ SessionLogSource 读；M0 = design/功能/Agent运行时/方案.md）
 │   │   │   ├── toolloop/            · 工具循环预算（包 com.mine.minechat.core.domain.toolloop；自 feature:chat 下沉，消费 task 压缩引擎 + 仓库设置接口 → design/功能/工具循环预算/方案.md）
 │   │   │   │   ├── ToolLoopBudget.kt · 轮间预算纯函数（object）：估算器（增量优先 = 上轮真实 prompt+completion + 新增结果折算；chars/3 兜底）+ 触发线（窗口×0.8）+ **纯 token 量纲（2026-10-28：KEEP_PAIRS=3 / TAIL_MESSAGES=8 两条「按条数」闸已退役）——RETAIN_RATIO=0.16（尾部逐字保留 = 窗口 16%，对齐 DSH compaction-basic）+ KEEP_LAST_TOOL_RESULT=1（协议安全底线，非内容预算）+ retainTokens / messageTokens** + 上下文超限错误关键词判别（三家文案并集）；动作编排在 feature:chat ChatGenerationRunner
 │   │   │   │   └── ToolLoopCompactor.kt · 轮间瘦身（宿主 runner lazy 内联装配 ContextCompressor 超时 120s）：shrinkIfNeeded 两段式编排（清旧 → 仍越线 → 前缀摘要压缩，失败降级只清不压绝不阻塞生成）+ **清旧改为按 token 预算逐级放开**（2026-10-28：先留最后一条结果，仍越线就再放掉一条，清到线下或无可清；守 MAX_CLEAR_ROUNDS=8 防病态链死循环）+ recoverFromOverflow（溢出恢复不判线直接清+压，需 windowTokens）+ 纯函数组 clearOldToolResults（只换 tool 结果文本为占位符，配对/nativeBlocks 一概不碰）/ splitForCompact（internal，**自链尾按 token 累加选边界**〔原按条数〕+ 保尾整对不切 + system 永不动）/ assembleCompacted；摘要模型 = 会话 config 快照（runner 显式传入）优先，否则聊天模型，**摘要目标经 CompressionPlanner.targetTokensFor(折叠区÷压缩比) 与会话级同源**（原自写 `?: 800` 缺省值已铲除）；in-loop 纯内存不动 DB；探针线经 MineLog（随迁移自直连 android.Log 换芯）
@@ -1581,7 +1578,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       │       ├── MacroFlags.kt · 宏执行标志（ST MacroFlags.js 移植）：MacroFlagType 六符号（!?~ TBD 占位 / > 仅解析 / / # 已由 Walker 消费生效：/=scoped 闭合标记配对、#=scoped 保留空白禁自动 trim）+ MacroFlags + parseFlags（符号集被词法封闭，ST 未知符号 warn 分支不可达不移植）
 │   │   │       │       ├── MacroAst.kt · typed AST（节点形状由 Walker 消费契约决定）：MacroItem sealed（Token/Call）+ MacroDocument + MacroCall（endToken=null ≡ recovery 插入 → 展平纯文本；identifier=null → name ''）+ MacroArguments/Argument（rawArgText 按 location 切原文、空参数 ''）+ 变量表达式/运算符/解析错误/解析结果类型族
 │   │   │       │       ├── MacroParser.kt · 手写递归下降解析器（ST MacroParser.js 等价移植）：document（MacroStart 双路分派 = chevrotain lookahead(4) 等价复刻，裸 Start 作纯文本零错误）/macro/variableExpr（15 运算符）/arguments（:: 分隔可空）/参数嵌套宏递归；★ 降级永不抛：CONSUME 失配不消费、NoViableAlt 记错继续、杂散 token 文档级放行纯文本
-│   │   │       │       ├── MacroLog.kt · 诊断日志（ST MacroDiagnostics.js 移植，UI/console payload 部分不移植）：MacroLogKind 六类别 → ST console 前缀映射 + MacroLog 接口（log/warn/error）+ SilentMacroLog 缺省静默 + CollectingMacroLog 测试收集（golden warning 断言 = 条数 + 前缀消息对拍）
+│   │   │       │       ├── MacroLog.kt · 宏诊断类别、日志接口、静默实现和运行时错误类型。
 │   │   │       │       ├── MacroCoercion.kt · JS 弱类型强转单点收敛（definitions 与 Walker 禁散落自判）：jsToNumber（StringToNumber 规格：NBSP/BOM 空白、0x/0b/0o 进制、Infinity 大小写敏感、拒 Kotlin 宽松形）+ jsToString（ECMAScript 规格）+ truthy/equals 系 + 布尔字符串集 + jsTrim 系/jsStringOf/jsStringify + IDENTIFIER_REGEX
 │   │   │       │       ├── MacroVariables.kt · 变量仓库（ST variables.js 语义移植；仓库实例挂 MacroEnv.variables 由调用方注入）：MacroVariableStore 接口（get 缺失→''、数值串→Double / set 原样存 / has / del 返存在性 / add：JSON 数组→push+stringify、任一侧 NaN→字符串拼接、和 NaN→返 '' 不存 / inc=add(1) / dec）+ MapVariableStore 内存实现
 │   │   │       │       ├── MacroEnv.kt · 运行环境（ST MacroEnv/MacroEnvBuilder 移植）：DynamicMacroValue sealed 三形态（直接值/Handler/Options）+ Names/Character 环境（charPrompt/charInstruction/creatorNotes/version 载体已随卡字段退役 2026-11-11；preferCharacterPrompt 同删）+ MacroEnv（variables/functions/state）+ MacroEnvRawContext + 阶段4 扩展字段 + MacroEnvBuilder（dynamicMacros 键小写化、原味一次性闭包）
@@ -1722,6 +1719,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │       ├── MacroRegistryTest.kt · 注册表单测 18 例（harness 打不到的面，message 逐字节对照 ST MacroRegistry.js）：trim+lowercase 查找、RegisterError 包装、别名条目与冲突、重复注册覆盖、registerMacroAlias 三失败、注销不级联 + 悬挂别名 + 空名 IAE、executeMacro（未注册 ISE、arity strict/非 strict、结果归一四值域、defOverride 旁路）、isIdentifierValid
 │   │       │   │       ├── MacroDefinitionBuildTest.kt · buildMacroDefFromOptions 校验单测 8 例（ST message 逐字节）：trim + 缺省值、无效名、缺 handler、别名三拒 + trim/visible 归一、argDefs 归一化（type 缺省 STRING）、argDefs 三拒（空名/required 跟随 optional/负 count）、count 展开 arg1/arg2、list min/max 校验
 │   │       │   │       ├── MacroEngineTest.kt · 引擎门面单测 18 例（harness 盲区）：前处理（legacy-time-syntax/legacy-markers）、后处理（unescape-braces/legacy-trim）、SOE 回归 3 例（量词组递归改手写迭代 O(1) 栈深）、resolveMacro 出口（动态宏三形态、异常分类 InternalError vs RuntimeWarning）、normalizeMacroResult 六值域、trimScopedContent 七形态
+│   │       │   │       ├── CollectingMacroLog.kt · 宏引擎测试收集诊断条目与警告。
 │   │       │   │       ├── MacroWalkerTest.kt · Walker 机制单测 13 例（注册宏驱动完整 evaluate 管线；借用 4 例期望值为 golden 收割原文零手推）：参数由内向外/多参独立、delayArgResolution 原文参数、scoped 自动 trim/dedent/# 保留空白/内容宏求值/嵌套深度配对/isScoped 可见、未匹配闭合保原文、canAcceptScopedContent=false → 开闭两侧均 keepRaw、不完整宏展平嵌套仍求值、裸 {{ 纯文本
 │   │       │   │       ├── MacroCoercionTest.kt · JS 弱类型强转单测 12 例（样例值出自 ECMAScript 规格）：jsToNumber（空白/进制/Infinity/拒 Kotlin 宽松形）、jsToNumberOf 值域、jsToString 十六样例（-0→"0" 等）、jsTruthy、jsStrictEquals（0===-0、NaN!==NaN）、jsTrim/Start、jsStringOf、jsonStringify、IDENTIFIER_REGEX
 │   │       │   │       ├── MacroEngineRelationalSupport.kt · 关系型移植共用装具（非测试类）：头注 46 例总账（37 移植 + 9 N/A 裁决：处理器注册 API 8 例无消费者不移植；numeric 动态宏 1 例 = ST 自标 unsupported）；复刻 ST e2e 两种 harness（evaluateWithEngine/evaluateBare）；testablePick 种子链以固定 chat_id_hash 重建（R-12：Random 确定性同构）
@@ -1871,7 +1869,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── TurnMachine.kt     · **P8 T8.1 回合相位状态机**：`TurnPhase` 七相位（ASSEMBLING/AWAITING_FIRST/STREAMING/TOOL_EXECUTING/AWAITING_ROUND/COMPLETED/FAILED）+ 合法转移表单一权威（终态可重臂——FLOW 一 run 多回合；取消不经相位 = run 级终局）；非法事实不转移（保持上一合法相位，上报口纪律不抛；穷举单测锁表）
 │   │   │   ├── KernelLiveRegistry.kt · **#64 P6：会话在飞轮相位注册表**（AgentKernel 内部件）：start（run 开跑建，带请求 replyId 气泡锚）/end（只清自己那条，迟到收尾不误伤后继）/forget/update（事实翻转，迟到上报自然丢弃）；单 run 内无并发，自带锁
 │   │   │   ├── KernelGoalStore.kt  · 目标状态和只读投影、条件写入、续轮停止与完成清理
-│   │   │   ├── KernelHostPorts.kt  · **宿主接线口（2026-11-14 自 AgentKernel 拆出守 300 硬门）**：会话生命周期（createSessionFn/deleteSessionFn；deleteSession 组合 = cancelAndForget 回调 + 宿主删行）/ 数据查询三口 / updateSessionConfigFn——AgentKernel 以属性委托转发保外部 API 不变
+│   │   │   ├── KernelHostPorts.kt  · 宿主接入会话创建、删除、助手列表、会话列表与时间线查询。
 │   │   │   ├── KernelEvent.kt     · 内核事件流 sealed 家族（14 型，含 **LiveStats（流式期实时统计快照）**；**TurnEnded 载荷 = runId + reason 三态 + messageId? + usage?（回合计账快照 = 最近 LiveStats 用量，缺席 = 未上报不得编零）**）+ **KernelEventEnvelope（seq/ts 盖章信封——第二消费者订阅 wireEvents 拿信封，原始 events 流 UI 消费零改动）** + **KernelEventTypes（14 型 type 常量表单一权威，wire 信封 type 字面量以此为准）**
 │   │   │   ├── GoalContinuation.kt · 绑定授权上下文的目标续轮调度与预算更新。
 │   │   │   ├── wire/              · wire 协议层（#81 T10.2）：传输层（进程内/AppFunctions/ADB/未来 WS）共用的编解码面
@@ -2236,13 +2234,14 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（rhino api + core:domain api + serialization 插件 + jupiter 三件套）
 │   │   └── src/
 │   │       ├── main/java/com/mine/minechat/core/plugin/
-│   │       │   ├── PluginSandbox.kt · Rhino 沙箱封装：ClassShutter 全拒（互操作关死——插件碰宿主唯一通道 = 注册过的 PluginBridge 白名单桥，返回值只收 JS 原语）+ 指令预算/墙钟超时（observeInstructionCount 双守卫）+ PluginSandboxException 可读失败态 + UnguardedRhino 无守卫对照（仅攻防测试引用，生产路径禁用）；⚠ 子类 Context 必须显式传本工厂——Context() 无参构造自绑全局工厂，观察回调会全数漏进全局空实现（预算/超时失效而逃逸闸不受影响）
+│   │       │   ├── PluginSandbox.kt · 执行 Rhino 插件，限制宿主类访问、指令数量和执行时间，提供白名单桥。
 │   │       │   ├── PluginManifest.kt · manifest.json 模型（id/name/version/permissions/tools——2026-11-09 pages/UI DSL 退役，旧 manifest 的 pages 键被 ignoreUnknownKeys 静默容忍）+ 解析校验（id·工具名只收小写字母数字下划线；未知权限 fail-closed 拒装；工具名查重）
 │   │       │   ├── PluginBridges.kt · 桥面：按 manifest 权限声明注册（未声明 = JS 侧 undefined）；http 桥 mc_http_get/mc_http_post（HttpURLConnection，15s 超时 + 1M 截断 + 只收 http/https——入口一道守卫）
 │   │       │   ├── PluginTool.kt · 插件工具（Tool 实现）：definition source=PLUGIN·group=插件 id·审批默认 ASK（第三方代码每调先过闸）；JS 契约 = main.js 定义与工具同名函数，invoke 一次求值「装载+调用」，IO 走 Dispatchers.IO
 │   │       │   └── PluginManager.kt · 插件管理器：pluginsDir/<id>/ 文件系统即真相 + state.json 启停态（损坏按全启用兜底）+ stageFromZip（zip-slip 守卫 + manifest 预检）+ installFrom 安装门（语法编译检查 + 工具函数在场干跑 + 撞现役名拒装 + 原子换位；removeSource=false = 生成区装后保留源目录）+ pluginTools()（enabled 插件工具面）+ **scanDevPlugins（2026-11-09 生成区扫描：各工作环境 /workspace 根与一级子目录里 manifest.json+main.js 齐备者，env 名宽容取 meta.json，坏 manifest 跳过不炸；runAction 已随 UI DSL 退役）**
 │   │       └── test/java/com/mine/minechat/core/plugin/
 │   │           ├── PluginSandboxExecuteTest.kt · 样例执行 6 例：字符串加工与函数定义 / JSON 解析序列化 / 桥白名单注册件可调且收参 / 未注册宿主能力 undefined / 脚本错误转可读异常 / undefined 归一 null
+│   │           ├── UnguardedRhino.kt · 沙箱回归测试使用的对照实现。
 │   │           ├── PluginSandboxEscapeTest.kt · 逃逸攻防 5 例（M0 守卫必要性活体证明）：无守卫时 Java 互操作可达（危险演示，守卫必要性的证据）/ 守卫在场 java 直取被拦 / Packages 绕路被拦 / Class 的 forName 绕路被拦 / 反射伪装被拦
 │   │           ├── PluginSandboxResourceTest.kt · 资源防线 3 例：死循环被指令预算秒级掐断 / 墙钟超时毫秒级兜底 / 正常脚本零误伤（10 万循环预算内跑完）
 │   │           ├── PluginManifestTest.kt · manifest 契约 8 例：合法全字段 / 未知字段容忍 / id 非法拒 / 未知权限拒装 / 工具名非法缺描述拒 / 工具名重复拒 / 坏 JSON 可读 / inputSchema 透传
@@ -2599,7 +2598,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── src/main/java/com/mine/minechat/core/repository/
 │   │       ├── Mappers.kt          · 提供商、助手、会话、消息和 MCP 服务的实体与领域模型映射。聊天消息接收独立于正文分片的回执轮次标记。
 │   │       ├── MappersModel.kt     · Model↔ModelEntity 映射（Mappers.kt 守 300 行硬门，Model 段独立成本文件；含 contextTokens + 采样双件 temperature/topP 双向直通〔#70 D11〕 + wire_id 空串防御回退主键 + modalities 逗号列表解析）
-│   │       ├── MappersCodec.kt     · 库列 JSON 编解码 codec（自 Mappers.kt 拆出守 300 硬门）：toJsonArrayString/fromJsonArrayString（列表列）+ **parseArgsColumn（mcp_server.args 宽容读：JSON 数组优先、旧逗号格式回退切分，2026-11-03——与 modalities 不同源：那是枚举 name 恒无逗号，参数是自由文本）** + columnStringFor/putColumn（思考三协议列）+ **toColumnString/configFromColumn（session.config 会话快照列：整包编码、坏 JSON 回退 null + 哨兵 W，行不丢）**；消费方 = Mappers.kt 与 TavernMappers.kt 同包 internal 互见
+│   │       ├── MappersCodec.kt     · 库列 JSON 编解码 codec（自 Mappers.kt 拆出守 300 硬门）：toJsonArrayString/fromJsonArrayString（列表列）+ **parseArgsColumn（mcp_server.args 宽容读：JSON 数组优先、旧逗号格式回退切分，2026-11-03——与 modalities 不同源：那是枚举 name 恒无逗号，参数是自由文本）**+ **toColumnString/configFromColumn（session.config 会话快照列：整包编码、坏 JSON 回退 null + 哨兵 W，行不丢）**；消费方 = Mappers.kt 与 TavernMappers.kt 同包 internal 互见
 │   │       ├── TavernMappers.kt    · ST 组装管线实体↔领域模型映射（Preset/WorldBook/Regex；值对象 JSON 列 + 枚举↔整数·名称 + modelParams @Serializable 编解码；WorldBookEntry 全字段直通含 caseSensitive/matchWholeWords）
 │   │       ├── SessionPermissionStoreImpl.kt · 会话权限配置持久化适配器
 │   │       ├── SelectionStoreImpl.kt · 选中态实现（委托 SelectionDataStore：DataStore 权威源 + SP 启动镜像两口直透；setAssistantAndSession 直透）
@@ -2886,7 +2885,6 @@ MineChat/  (D:\Mine\MineChat)
 │           │           ├── Ic_Settings_Edit.kt       · 设置·编辑
 │           │           ├── Ic_Settings_Feature.kt    · 设置·功能
 │           │           ├── Ic_Settings_Developer.kt · 设置·调试（开发者窗口+三格区块，fill；源 design/SVG/developer_tiaoshi.svg〔Material Symbols 960 栅格 + group 平移〕；偏好首页「调试」入口专用）
-│           │           ├── Ic_Settings_Interaction.kt · 设置·交互（当前无消费方，留作原料）
 │           │           ├── Ic_Settings_Knowledge.kt  · 设置·知识库（三层数据库圆柱 database，fill；源 design/SVG/rag.svg Material Symbols 960 空间换算（÷40、y+24）；功能配置分区入口（MCP 下方）+ AppIcons.Settings_Knowledge）
 │           │           ├── Ic_Settings_Logcat.kt     · 设置·LogCat（系统日志抓取，功能调试分区入口）
 │           │           ├── Ic_Settings_Mcp.kt        · 设置·MCP

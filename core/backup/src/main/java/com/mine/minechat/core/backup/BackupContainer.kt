@@ -7,7 +7,6 @@ import kotlinx.serialization.json.Json
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
-import java.io.EOFException
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
@@ -138,12 +137,4 @@ private fun OutputStream.writeInt(value: Int) {
             value.toByte(),
         ),
     )
-}
-
-private fun DataInputStream.readFullyChecked(buffer: ByteArray) {
-    try {
-        readFully(buffer)
-    } catch (e: EOFException) {
-        throw DataBackupException("备份文件被截断", e)
-    }
 }

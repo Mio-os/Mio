@@ -96,7 +96,6 @@ internal class ChatSendCoordinator(
     }
 
     fun queueNextTurn() = steer.queueNextTurn()
-    fun promotePending(id: String) = steer.promote(id)
     fun removePending(id: String) = steer.remove(id)
     fun editPending(id: String) = steer.edit(id)
 }

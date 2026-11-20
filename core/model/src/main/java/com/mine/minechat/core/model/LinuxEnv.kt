@@ -39,15 +39,3 @@ data class ContainerInfo(
     val sha256: String = "",
     val builtin: Boolean = false,
 )
-
-// 容器列表行 = 登记条目 × 各自五态（容器列表页数据源）
-data class ContainerState(
-    val info: ContainerInfo,
-    val status: LinuxEnvStatus,
-)
-
-// LinuxEnvRepository.addContainer 结果：error = 可读错误文本（null = 成功），container = 新登记条目
-data class AddContainerResult(
-    val error: String? = null,
-    val container: ContainerInfo? = null,
-)

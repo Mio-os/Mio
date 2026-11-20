@@ -2,6 +2,7 @@ package com.mine.minechat.core.repository
 
 import com.mine.minechat.core.database.dao.HomeUsageSnapshot
 import com.mine.minechat.core.database.dao.MessageDao
+import com.mine.minechat.core.database.dao.MessagePathRow
 import com.mine.minechat.core.database.dao.MessagePartDao
 import com.mine.minechat.core.database.dao.PartFilePathRow
 import com.mine.minechat.core.database.dao.PartSearchRow
@@ -9,6 +10,9 @@ import com.mine.minechat.core.database.dao.PartUsageAggRow
 import com.mine.minechat.core.database.entity.MessageEntity
 import com.mine.minechat.core.database.entity.MessagePartEntity
 import com.mine.minechat.core.domain.repository.AttachmentRepository
+
+private fun MessageEntity.pathRow() =
+    MessagePathRow(id, parentId, swipeGroupId, versionIndex, isSelected, createdAt)
 
 // 仓储测试脚手架：内存版 DAO + 事务直通，让纯 JVM 单测驱动真实 MessageRepositoryImpl；
 // 假 DAO 忠实复刻 SQLite 危险行为（deleteById 按 parent_id 级联删），不许为测试好过而阉割
@@ -32,9 +36,6 @@ internal class FakeMessageDao(initial: List<MessageEntity> = emptyList()) : Mess
         rows.any { it.sessionId == sessionId }
 
     override suspend fun getById(id: String): MessageEntity? = rows.firstOrNull { it.id == id }
-
-    override suspend fun getLastOfSession(sessionId: String): MessageEntity? =
-        rows.filter { it.sessionId == sessionId }.maxByOrNull { it.createdAt }
 
     override suspend fun getSelectedOfGroup(groupId: String): MessageEntity? =
         rows.firstOrNull { (it.swipeGroupId ?: it.id) == groupId && it.isSelected }
@@ -73,10 +74,6 @@ internal class FakeMessageDao(initial: List<MessageEntity> = emptyList()) : Mess
         val doomed = HashSet<String>()
         collectSubtree(id, doomed)
         rows.removeAll { it.id in doomed }
-    }
-
-    override suspend fun deleteBySession(sessionId: String) {
-        rows.removeAll { it.sessionId == sessionId }
     }
 
     override suspend fun loadHomeUsageSnapshot(since: Long, userRole: String): HomeUsageSnapshot =

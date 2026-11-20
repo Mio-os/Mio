@@ -49,7 +49,7 @@ class RichContentP0AcceptanceTest {
         val probe = AtomicReference<String?>(null)
         withContext(Dispatchers.Main) {
             val view = host.acquireActivationWebView()
-            host.requestActivation(RichActivationRequest.Html(spec.id.messageId, spec.source))
+            host.requestActivation(RichActivationRequest.Html(spec.source))
             host.awaitActivationLayoutAndLoad(checkNotNull(host.activation.value))
             // 轮询探针：origin 是否有效 + localStorage 读写 + Tailwind 编译产物
             val js = """
@@ -87,7 +87,7 @@ class RichContentP0AcceptanceTest {
         val probe = AtomicReference<String?>(null)
         withContext(Dispatchers.Main) {
             val view = host.acquireActivationWebView()
-            host.requestActivation(RichActivationRequest.Html(spec.id.messageId, spec.source))
+            host.requestActivation(RichActivationRequest.Html(spec.source))
             host.awaitActivationLayoutAndLoad(checkNotNull(host.activation.value))
             var tries = 0
             while (probe.get() == null && tries++ < 300) {

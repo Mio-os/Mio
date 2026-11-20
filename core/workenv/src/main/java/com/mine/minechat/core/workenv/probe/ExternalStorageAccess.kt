@@ -7,8 +7,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
-import android.os.storage.StorageManager
-import android.provider.DocumentsContract
 import android.provider.Settings
 import java.io.File
 
@@ -57,23 +55,4 @@ object ExternalStorageAccess {
             )
         }
 
-    // SAF 树 URI → 真实路径；解析不出/不是目录 = null；非主卷在 API 30+ 用 StorageVolume
-    fun resolveTreePath(context: Context, uri: Uri): String? {
-        val docId = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull() ?: return null
-        val volumeId = docId.substringBefore(':', "")
-        val relative = docId.substringAfter(':', "").trim('/')
-        val volumeRoot = when {
-            volumeId.isBlank() || volumeId.equals("primary", ignoreCase = true) -> sharedRoot()
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
-                val manager = context.getSystemService(StorageManager::class.java)
-                manager?.storageVolumes
-                    ?.firstOrNull { it.uuid?.equals(volumeId, ignoreCase = true) == true }
-                    ?.directory
-            }
-            else -> null
-        } ?: return null
-        val dir = if (relative.isEmpty()) volumeRoot else File(volumeRoot, relative)
-        val canonical = runCatching { dir.canonicalFile }.getOrNull() ?: return null
-        return canonical.takeIf { it.isDirectory && it.canRead() }?.path
-    }
 }

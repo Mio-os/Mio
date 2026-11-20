@@ -31,10 +31,6 @@ interface MessageDao {
     @Query("SELECT * FROM message WHERE id = :id")
     suspend fun getById(id: String): MessageEntity?
 
-    // 某会话最后一条消息（摘要/排序）。
-    @Query("SELECT * FROM message WHERE session_id = :sessionId ORDER BY created_at DESC LIMIT 1")
-    suspend fun getLastOfSession(sessionId: String): MessageEntity?
-
     // 某轮当前激活（显示）的版本。
     @Query("SELECT * FROM message WHERE swipe_group_id = :groupId AND is_selected = 1 LIMIT 1")
     suspend fun getSelectedOfGroup(groupId: String): MessageEntity?
@@ -69,9 +65,6 @@ interface MessageDao {
 
     @Query("DELETE FROM message WHERE id = :id")
     suspend fun deleteById(id: String)
-
-    @Query("DELETE FROM message WHERE session_id = :sessionId")
-    suspend fun deleteBySession(sessionId: String)
 
     // 主页统计聚合口径：token 不按 is_selected 过滤（烧掉即计）；消息数过滤 is_selected；cached 独立求和不并入 prompt。
 

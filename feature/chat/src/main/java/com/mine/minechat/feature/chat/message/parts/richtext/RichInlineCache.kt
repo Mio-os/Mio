@@ -73,9 +73,4 @@ internal object RichInlineCache {
 
     fun put(key: InlineCacheKey, value: RenderedParagraph) = store.put(key, value)
 
-    // 测试专用：清空（单测互不污染）。
-    fun clearForTest() = store.clear()
-
-    // 测试专用：当前条目数。
-    val sizeForTest: Int get() = store.size
 }

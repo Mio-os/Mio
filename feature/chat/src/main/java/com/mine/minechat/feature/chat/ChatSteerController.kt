@@ -95,12 +95,6 @@ internal class ChatSteerController(
         sharedPaths.retainAll(state.attachments.mapNotNullTo(mutableSetOf()) { it.localPathOrNull() })
     }
 
-    // 升级为立即插话（下一步生效）；false = 该条已不在队列里。
-    fun promote(id: String): Boolean {
-        val sid = uiState.value.sessionId ?: return false
-        return commands.promote(sid, id)
-    }
-
     // 撤回一条待发输入。
     fun remove(id: String): Boolean {
         val sid = uiState.value.sessionId ?: return false

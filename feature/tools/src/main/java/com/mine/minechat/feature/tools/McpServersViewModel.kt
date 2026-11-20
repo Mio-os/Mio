@@ -40,11 +40,6 @@ class McpServersViewModel(
         }
     }
 
-    fun toggleServer(id: String, enabled: Boolean) {
-        val target = servers.value.firstOrNull { it.id == id } ?: return
-        upsert(target.copy(enabled = enabled))
-    }
-
     fun delete(id: String) {
         viewModelScope.launch {
             mcpServerRepo.delete(id)

@@ -45,15 +45,6 @@ class SpeechService(
         SpeechResult(out, text.length)
     }
 
-    // 同上但逐段吐出（合成一段发一段，调用方可边收边播）
-    fun synthesizeStream(profile: VoiceProfile, text: String): Flow<SpeechSegment> = flow {
-        requireProfile(profile, VoiceKind.TTS)
-        if (text.isBlank()) return@flow
-        ttsSegments(profile, text).forEachIndexed { index, segmentText ->
-            emit(SpeechSegment(index, segmentText, synthesizeSegment(profile, segmentText)))
-        }
-    }
-
     // 连续交付各段的 PCM；缓存命中和实时合成都喂同一个播放器。
     fun streamPcm(profile: VoiceProfile, text: String): Flow<ByteArray> = flow {
         requireProfile(profile, VoiceKind.TTS)

@@ -49,9 +49,6 @@ internal class RichContentHost(
         load = ::loadActivationContent,
     )
 
-    // 桥上下文（B 激活期非空；写目标钉面板所属消息）。公用桥挂载面（命令集注册制扩展，当前空置）。
-    @Volatile
-    private var bridgeContext: RichBridgeContext? = null
     private val bridgeMount: RichBridgeMount = RichBridgeMount(
         scope,
         RichBridgeDispatcher(), // 命令集空置：新命令面注册进分发器即可
@@ -100,21 +97,15 @@ internal class RichContentHost(
     fun requestActivation(request: RichActivationRequest) {
         mermaidEngine.invalidate()
         _activation.value = when (request) {
-            is RichActivationRequest.Mermaid -> {
-                bridgeContext = null
+            is RichActivationRequest.Mermaid ->
                 RichActivation(request.spec.language, request.svg, null, activationSession.begin(request.spec))
-            }
-            is RichActivationRequest.Html -> {
-                bridgeContext = request.messageId?.let(::RichBridgeContext)
-                RichActivation("html", null, request.source, activationSession.begin())
-            }
+            is RichActivationRequest.Html -> RichActivation("html", null, request.source, activationSession.begin())
         }
     }
 
     fun dismiss() {
         _activation.value = null
         activationSession.endActivation() // 代次作废：迟到撤罩/超时回调全弃（边界 3）
-        bridgeContext = null // 上下文随激活层收层清空（此后读桥 = 明确「未挂载」错）
         wiring.panelSource = null // 激活卡片源同口径下回空供
         bridgeMount.detach()
         activationSession.clear() // Mermaid 刷新后的快照结算
@@ -206,7 +197,6 @@ internal class RichContentHost(
             MineLog.w(TAG, "WebView 渲染进程崩溃：销毁重建（在飞任务转失败，D5）")
             _activation.value = null // 激活中崩溃 → 收层（重建零语义损失）
             activationSession.endActivation() // 代次作废（崩溃实例的一切迟到回调全弃）
-            bridgeContext = null // 实例亡 = 页面亡，桥上下文随之清（监听随实例死，无须 detach）
             mermaidEngine.invalidate() // A 在飞即刻 Failed ⇒ 降级源码卡
             view.destroy()
             webView = null // 下次任务惰性新实例

@@ -6,6 +6,8 @@
 
 **MineChat 已经具备可独立测试的 Agent 调度器和执行循环。完整生产运行时仍未通过严格两层验收。** AppFunctions 可以经 Android 服务调用内核，但执行装配依赖聊天宿主。部分自动化和后台反馈进一步依赖聊天页面启动订阅。最严重的后果是交叉会话自动化可以记录完成，却没有内核受理该轮。其中两条总线的冷订阅丢失已用编译后的生产类复现。 [外部服务](../../app/src/main/java/com/mine/minechat/appfunctions/BaseMineChatKernelService.kt#L19) · [宿主接线](../../feature/chat/src/main/java/com/mine/minechat/feature/chat/di/ChatModule.kt#L77) · [自动化投递](../../core/automation/src/main/java/com/mine/minechat/core/automation/engine/AutomationOrchestrator.kt#L194)
 
+聊天页订阅内核的运行事件。内核也提供 `wireEvents`，把同一事件与会话内递增序号、产生时间一起交给订阅者。目前仓库中只有测试订阅此接口。 [事件分发](../../core/kernel/src/main/java/com/mine/minechat/core/kernel/KernelRunSignals.kt)
+
 ## 1. 两层架构验收
 
 UI 层接收用户意图、调用接口、订阅状态和事件、显示结果。滚动、焦点、草稿、过渡、渲染缓存属呈现状态。逻辑层拥有用例、授权、运行调度、模型与工具决策、消息写入和后台触发。Android `Application`、Service、Room、网络和系统能力可作为逻辑层的宿主与适配器。验收条件是移除 Compose、Activity 和全部 `feature:*` 后，核心用例仍可由非 UI 入口执行，并留下可查询的结果或明确终态。需要用户答复或平台前台宿主的能力，经显式契约报告等待或不可用。 [Android 架构指南](https://developer.android.com/topic/architecture) · [Android UI 层](https://developer.android.com/topic/architecture/ui-layer)

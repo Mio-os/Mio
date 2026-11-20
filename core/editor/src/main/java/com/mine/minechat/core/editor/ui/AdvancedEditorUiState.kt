@@ -9,7 +9,7 @@ import com.mine.minechat.core.editor.format.FileKind
 // ⚠ 行数/字符数/脏标记刻意是**显式字段**而不是 `document?.xxx` 派生属性：
 // document 是可变对象（dirty 是普通 var），`copy()` 出的新 UiState 字段全等 ⇒ 与旧值 == ⇒
 // Compose 判定「参数没变」跳过重组，保存按钮/状态栏会永远停在首帧值（曾真机复现：保存点不动）。
-// 每次编辑必须显式写这四个字段，让 equals 能感知变化。
+// 每次编辑必须同步这些字段，让 equals 能感知变化。
 data class AdvancedEditorUiState(
     // 加载中（读文件 + 建索引）
     val loading: Boolean = true,
@@ -40,9 +40,6 @@ data class AdvancedEditorUiState(
     val saving: Boolean = false,
     // 一次性提示（保存成功 / 失败原因）
     val snackbar: String? = null,
-
-    // 文件字节数（状态栏显示）
-    val byteSize: Long = 0L,
 
     // ── 由文档派生但必须显式存储的镜像字段（见类头说明）──
     // 行数 / 字符数（状态栏）

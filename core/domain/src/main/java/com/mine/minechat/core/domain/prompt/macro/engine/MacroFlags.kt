@@ -36,10 +36,7 @@ data class MacroFlags(
     val closingBlock: Boolean = false,
     val preserveWhitespace: Boolean = false,
     val raw: List<String> = emptyList(),
-) {
-    // ST hasAnyFlag(flags)
-    val hasAny: Boolean get() = raw.isNotEmpty()
-}
+)
 
 // ST parseFlags：符号集合被词法封闭，未知符号按内部不变量破坏处理。
 fun parseFlags(flagSymbols: List<String>): MacroFlags {

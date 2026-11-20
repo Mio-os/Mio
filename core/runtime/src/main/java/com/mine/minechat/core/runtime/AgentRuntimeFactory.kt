@@ -122,7 +122,6 @@ class AgentRuntimeFactory(
             ids.flatMap { sessions.observeByAssistant(it).first() }
         }
         kernel.getTimelineFn = { messages.getTimeline(it).messages }
-        kernel.updateSessionConfigFn = sessions::updateConfig
         return AgentRuntime(kernel)
     }
 

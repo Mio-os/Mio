@@ -8,7 +8,6 @@ import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.tool.TodoListStore
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatSession
-import com.mine.minechat.core.model.Schedule
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.MemoryFile

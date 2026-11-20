@@ -31,7 +31,7 @@ class TavernMacroResolverGoldenTest {
                 scenario = str("scenario"), persona = str("persona"),
                 mesExamplesRaw = str("mesExamplesRaw"),
                 model = str("model"),
-                maxPrompt = str("maxPrompt"), input = str("input"), original = str("original"),
+                input = str("input"), original = str("original"),
             ),
             nowProvider = { ZonedDateTime.parse(golden["fixedNow"]!!.jsonPrimitive.content) },
         )

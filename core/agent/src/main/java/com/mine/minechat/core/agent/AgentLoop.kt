@@ -33,22 +33,12 @@ class AgentLoop<I>(
     // 立即档快照（输入区「已就绪」判据）。
     val steers: kotlinx.coroutines.flow.StateFlow<List<InboxSteer>> get() = inbox.steers
 
-    // 撤回一条尚未生效的立即插话；已生效返回 false。
-    fun removeSteer(id: String): Boolean = inbox.removeSteer(id)
-
     // 投一条排队：本轮完整收口后作为新用户消息开新一轮。返回 id 供撤回。
     fun followUp(message: PromptMessage, preview: String = "", parts: List<ChatMessagePart>? = null): String =
         inbox.offerTurn(message, preview, parts)
 
     // 排队档快照（输入区排队栏数据源）。
     val queued: kotlinx.coroutines.flow.StateFlow<List<InboxTurn>> get() = inbox.turns
-
-    // 撤回一条排队消息。
-    fun removeQueued(id: String): Boolean = inbox.removeTurn(id)
-
-    // 原位改写一条待发输入（排队 / 立即均可）。
-    fun replacePending(id: String, message: PromptMessage, preview: String, parts: List<ChatMessagePart>? = null): Boolean =
-        inbox.replace(id, message, preview, parts)
 
     // 把一条排队项升级为立即插话（下一步生效）。
     fun promote(id: String): Boolean = inbox.promote(id)

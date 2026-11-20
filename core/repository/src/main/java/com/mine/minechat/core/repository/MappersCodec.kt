@@ -1,8 +1,5 @@
 package com.mine.minechat.core.repository
 
-import com.mine.minechat.core.model.ProviderType
-import com.mine.minechat.core.model.ThinkingConfig
-import com.mine.minechat.core.model.defaultThinking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -23,18 +20,6 @@ internal fun String.parseArgsColumn(): List<String> {
         }
     }
     return split(",").map { it.trim() }.filter { it.isNotEmpty() }
-}
-
-// 某协议的思考配置 → 存列 JSON；等于该协议默认（defaultThinking）时存空串
-internal fun Map<ProviderType, ThinkingConfig>.columnStringFor(type: ProviderType): String {
-    val cfg = this[type] ?: return ""
-    return if (cfg == type.defaultThinking()) "" else Json.encodeToString(ThinkingConfig.serializer(), cfg)
-}
-
-// 存列 JSON → 该协议的思考配置；空串/解析失败不落键（读取侧回退协议默认）
-internal fun MutableMap<ProviderType, ThinkingConfig>.putColumn(type: ProviderType, raw: String) {
-    if (raw.isBlank()) return
-    runCatching { Json.decodeFromString(ThinkingConfig.serializer(), raw) }.getOrNull()?.let { put(type, it) }
 }
 
 // JSON 数组字符串 → 字符串列表（解析失败回退空表）

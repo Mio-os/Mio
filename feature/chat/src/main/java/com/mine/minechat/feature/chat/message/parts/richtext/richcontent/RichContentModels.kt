@@ -31,7 +31,7 @@ internal data class RichSnapshotPayload(val aspectRatio: Float, val svg: String)
 
 internal sealed interface RichActivationRequest {
     data class Mermaid(val spec: RichRenderSpec, val svg: String) : RichActivationRequest
-    data class Html(val messageId: String?, val source: String) : RichActivationRequest
+    data class Html(val source: String) : RichActivationRequest
 }
 
 // 激活层会话（唯一在席，新请求顶旧会话）：A 类 = SVG，B 类 = 原文，互斥二选一；gen = 代次令牌。

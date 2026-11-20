@@ -46,14 +46,6 @@ internal class ContainerRootView(
         return rest.fold(base) { acc, seg -> File(acc, seg) }
     }
 
-    // 视图相对路径的父路径（根 = ""，根的父 = null）
-    fun parentOf(relPath: String): String? {
-        val norm = relPath.replace('\\', '/').trim('/')
-        if (norm.isEmpty()) return null
-        val idx = norm.lastIndexOf('/')
-        return if (idx < 0) "" else norm.substring(0, idx)
-    }
-
     // 列目录：视图根额外保证 workspace/ 与 tmp/ 在场（即便磁盘上没有）
     fun list(relPath: String, maxEntries: Int): List<WorkEnvFileEntry> {
         val real = resolve(relPath)

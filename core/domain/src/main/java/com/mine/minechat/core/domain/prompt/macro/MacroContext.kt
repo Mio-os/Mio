@@ -19,7 +19,6 @@ class MacroContext(
     var mesExamplesRaw: String = "",
     // 状态
     var model: String = "",
-    var maxPrompt: String = "",
     // 特殊
     var input: String = "",
     var original: String = "",

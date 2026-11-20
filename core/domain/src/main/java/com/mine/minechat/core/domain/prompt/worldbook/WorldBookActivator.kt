@@ -29,7 +29,6 @@ object WorldBookActivator {
     const val LOGIC_AND_ANY = 0
     const val LOGIC_NOT_ALL = 1
     const val LOGIC_NOT_ANY = 2
-    const val LOGIC_AND_ALL = 3
 
     private val DECORATOR = Regex("^(@@\\w+)")
 

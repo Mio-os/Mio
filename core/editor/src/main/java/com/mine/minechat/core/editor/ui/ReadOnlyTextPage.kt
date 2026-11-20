@@ -43,9 +43,6 @@ import com.mine.minechat.core.model.text.WindowedTextSource
 // 所以"能滚多远"只受磁盘限制，不受堆限制。
 private const val PAGE_LINES = ReadOnlyViewerUiState.PAGE_LINES
 
-// 窗口前预读页数（上下各留一页，滚动时不易看到空白）
-private const val PRELOAD_PAGES = 1
-
 @Composable
 fun ReadOnlyTextPage(
     state: ReadOnlyViewerUiState,

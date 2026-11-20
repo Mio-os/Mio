@@ -18,9 +18,6 @@ interface AutomationTaskDao {
     @Query("SELECT * FROM automation_tasks WHERE id = :id")
     suspend fun getById(id: String): AutomationTaskEntity?
 
-    @Query("SELECT * FROM automation_tasks WHERE enabled = 1")
-    suspend fun getEnabled(): List<AutomationTaskEntity>
-
     @Upsert
     suspend fun upsert(entity: AutomationTaskEntity)
 
@@ -47,7 +44,6 @@ interface AutomationTaskDao {
 interface AutomationRunDao {
     @Query("SELECT * FROM automation_runs WHERE taskId = :taskId AND trigger_key = :key AND logical_target = :target LIMIT 1")
     suspend fun claimed(taskId: String, key: String, target: String): AutomationRunEntity?
-
 
     @androidx.room.Insert
     suspend fun insert(entity: AutomationRunEntity): Long

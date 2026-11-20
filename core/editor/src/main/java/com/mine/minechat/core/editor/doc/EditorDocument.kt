@@ -64,9 +64,6 @@ class EditorDocument private constructor(
         return if (to <= from) "" else buffer.substring(from, to)
     }
 
-    // 行首偏移（块回灌定位替换起点）
-    fun offsetOfLine(line: Int): Int = lines.start(line.coerceIn(0, lines.size - 1))
-
     // 整篇物化：保存 / 外部读取专用，渲染热路径禁用
     fun text(): String = buffer.text()
 

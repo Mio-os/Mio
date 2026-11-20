@@ -36,8 +36,6 @@ data class GlobalConfigUiState(
     // 全局默认聊天模型名（查不到 = 未选择）。
     val chatModelName: String? get() = models.firstOrNull { it.id == config.chatModelId }?.displayName
 
-    val imageModelName: String? get() = models.firstOrNull { it.id == config.imageModelId }?.displayName
-
     val presetName: String? get() = presets.firstOrNull { it.id == config.presetId }?.name
 
     val worldBookName: String?

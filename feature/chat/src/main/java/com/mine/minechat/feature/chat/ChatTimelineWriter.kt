@@ -20,10 +20,6 @@ internal class ChatTimelineWriter(
     fun register(replyId: String, sessionId: String, assistantId: String) =
         register(LiveGeneration(replyId = replyId, sessionId = sessionId, assistantId = assistantId))
 
-    // 指定会话的全部在飞生成令牌（删除时按会话取消用；正常至多一条）。
-    fun liveTokensFor(sessionId: String): List<String> =
-        _live.value.values.filter { it.sessionId == sessionId }.map { it.replyId }
-
     // 指定会话的在飞生成态（UI 派生叠加用）。
     fun liveFor(sessionId: String?): LiveGeneration? = _live.value.liveFor(sessionId)
 
@@ -32,9 +28,6 @@ internal class ChatTimelineWriter(
 
     // 指定会话是否有生成在飞（门卫与「停止」按钮唯一判据）。
     fun isGenerating(sessionId: String?): Boolean = _live.value.isGeneratingFor(sessionId)
-
-    // 全局是否还有生成在飞（Phase 2 ongoing 通知用）。
-    fun hasAnyGeneration(): Boolean = _live.value.isNotEmpty()
 
     // 登记一次生成（点发送 / 点重生成瞬间**同步**调用：门卫立即生效，不等 suspend 的建会话/读库）。
     fun register(live: LiveGeneration) {

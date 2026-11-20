@@ -5,7 +5,6 @@ import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -158,6 +157,4 @@ object ScheduleMath {
         }
     }
 
-    @Suppress("unused")
-    private fun LocalTime.asMillisOfDay(): Long = toSecondOfDay() * 1000L
 }

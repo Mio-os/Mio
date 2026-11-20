@@ -77,11 +77,3 @@ internal fun ChoiceWheelSheet(
         onDismiss = onDismiss,
     )
 }
-
-// token 数 → 人读文字（96000 → 「96k」）；整数算术，不引 Locale。
-internal fun tokenAmountText(tokens: Int): String {
-    if (tokens < 1000) return tokens.toString()
-    val tenths = tokens / 100
-    val frac = tenths % 10
-    return if (frac == 0) "${tenths / 10}k" else "${tenths / 10}.${frac}k"
-}

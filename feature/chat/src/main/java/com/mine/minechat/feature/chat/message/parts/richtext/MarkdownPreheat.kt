@@ -9,7 +9,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -57,29 +56,6 @@ internal class MarkdownPreheat(
         }
     }
 
-    // 首次组合前等待视口窗，剩余正文由会话宿主在发布后预热。
-    // 与 preheatNow 的区别：后者等整表（新聊天开场白），本口只等视口窗。
-    suspend fun preheatWindow(messages: List<ChatMessage>, anchor: Int?) {
-        job?.cancel()
-        if (messages.isEmpty()) return
-        val prefs = settingsRepo.preferenceSettings.first()
-        if (!prefs.markdown) return
-        val latex = prefs.latex
-        withContext(Dispatchers.Default) {
-            coroutineScope {
-                for (index in preheatWindowIndices(messages.size, anchor)) {
-                    ensureActive()
-                    launch { preheatMessage(messages[index], latex) }
-                }
-            }
-        }
-    }
-
-    suspend fun preheatSeam(messages: List<ChatMessage>, fromEnd: Boolean) {
-        val edge = if (fromEnd) messages.takeLast(SeamReadyMessages).asReversed() else messages.take(SeamReadyMessages)
-        preheatNow(edge)
-    }
-
     private suspend fun preheatMessage(message: ChatMessage, latex: Boolean) {
         val parts = if (message.role == ChatRole.Assistant) message.parts.withInlineSearchCitations() else message.parts
         parts.forEachIndexed { index, part ->
@@ -95,8 +71,6 @@ internal class MarkdownPreheat(
         }
     }
 }
-
-private const val SeamReadyMessages = 2
 
 // 视口窗跨度：anchor 是 firstVisibleItemIndex（视口顶），可见体在其下方，留 HEADROOM 给向上露出。
 private const val VISIBLE_SPAN = 8

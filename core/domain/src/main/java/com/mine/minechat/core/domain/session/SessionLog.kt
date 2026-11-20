@@ -13,12 +13,6 @@ interface SessionLogSink {
     fun flush()
 }
 
-// 默认空实现：未装配日志的模块/测试零改动、零开销。
-object NoopSessionLogSink : SessionLogSink {
-    override fun append(draft: SessionEventDraft) = Unit
-    override fun flush() = Unit
-}
-
 // 会话事件日志读口：供重放/审计/调试读取事件流与 prompt 快照。
 interface SessionLogSource {
 

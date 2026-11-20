@@ -52,10 +52,6 @@ interface SessionDao {
     @Query("SELECT id FROM session WHERE session_type = 'MAIN'")
     suspend fun mainSessionIds(): List<String>
 
-    // 父会话的子代理会话 id（删父级联删子用）。
-    @Query("SELECT id FROM session WHERE parent_session_id = :parentSessionId AND session_type = 'SUBAGENT'")
-    suspend fun childIds(parentSessionId: String): List<String>
-
     // 会话子树 id（含根）：删会话连子代理会话一起删（parent_session_id 是软引用无 FK）。
     @Query(
         "WITH RECURSIVE subtree(id) AS (" +

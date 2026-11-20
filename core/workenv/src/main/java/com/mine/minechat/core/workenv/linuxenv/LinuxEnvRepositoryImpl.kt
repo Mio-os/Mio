@@ -49,13 +49,3 @@ class LinuxEnvRepositoryImpl(
 
 // 异常 → 人读片段（message 优先，缺则类名），只拼进可读错误，绝不外抛
 private fun Exception.readable(): String = message ?: javaClass.simpleName
-
-// LinuxEnvStatus → 能力档案 rootfsStatus 人读摘要（现取消费）
-internal fun linuxEnvStatusSummary(status: LinuxEnvStatus): String = when (status) {
-    LinuxEnvStatus.NotInstalled -> "未安装"
-    is LinuxEnvStatus.Downloading ->
-        if (status.percent >= 0) "下载中（${status.percent}%）" else "下载中"
-    is LinuxEnvStatus.Extracting -> "解压中（${status.entries} 条目）"
-    is LinuxEnvStatus.Installed -> "已安装（${status.image.displayName} ${status.image.version}）"
-    is LinuxEnvStatus.Broken -> "损坏（${status.reason}）"
-}

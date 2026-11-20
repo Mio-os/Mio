@@ -17,7 +17,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -160,9 +159,6 @@ internal fun FlowEdgeChip(text: String, onClick: () -> Unit, modifier: Modifier 
         )
     }
 }
-
-// 图例行数据（画布空态提示用，图标可空）。
-internal data class FlowLegend(val icon: ImageVector?, val text: String)
 
 // 节点卡副题：历史策略；自定义输入再补一行标记。
 @Composable

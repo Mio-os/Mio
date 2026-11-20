@@ -9,14 +9,9 @@ import com.mine.minechat.core.model.log.MineLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-// 桥上下文（B 激活期由宿主钉入）：写目标钉面板所属消息，防串楼层；页面/实例亡即随清。
-internal data class RichBridgeContext(
-    val messageId: String,
-)
-
 // 桥的 WebView 传输面：把 RichBridgeDispatcher 挂到 WebView 的 minechatBridge 注入对象
 //（WebMessageListener），并把分发结局按 reqId 编码回执。
-// origin 门 = 构造方传入的壳域+卡片域白名单；安全边界 = origin 门 + 命令白名单 + 写目标钉楼层。
+// origin 门 = 构造方传入的壳域+卡片域白名单；安全边界 = origin 门 + 命令白名单。
 // 只在激活层 B 分支挂载（先于 load，幂等），快照渲染期不挂；onPostMessage 主线程回调、宿主 scope 分发。
 internal class RichBridgeMount(
     private val scope: CoroutineScope,

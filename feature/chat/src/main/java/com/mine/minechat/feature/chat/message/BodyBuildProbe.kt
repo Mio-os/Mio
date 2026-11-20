@@ -34,14 +34,6 @@ internal object BodyBuildProbe {
         }
     }
 
-    // 节点数分桶，聚合标签用。
-    fun nodeBucket(n: Int): String = when {
-        n <= 3 -> "1-3"
-        n <= 10 -> "4-10"
-        n <= 40 -> "11-40"
-        else -> "40+"
-    }
-
     // 汇总行：本窗有数据才产出，产出即归零。
     fun summaryLines(): List<String> = synchronized(lock) {
         if (count == 0) return emptyList()

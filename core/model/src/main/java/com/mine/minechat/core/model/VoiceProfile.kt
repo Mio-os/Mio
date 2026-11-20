@@ -86,7 +86,6 @@ data class VoiceProfile(
         // 分段默认 3000 字符（OpenAI 硬上限 4096 减余量；保守取小——超限是硬 400）
         const val DEFAULT_MAX_CHARS_PER_SEGMENT = 3000
 
-        const val MIN_CHARS_PER_SEGMENT = 200
         const val MAX_CHARS_PER_SEGMENT = 128_000
 
         // 兼容旧的静态入口：默认协议的默认地址；新代码请用 profile.protocol.defaultBaseUrl(kind)
