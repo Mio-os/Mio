@@ -10,7 +10,6 @@ import com.mine.minechat.core.domain.tool.TodoListStore
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.MemoryCategory
-import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryWriteResult
@@ -75,7 +74,6 @@ internal class LayoutMemoryRepository : MemoryRepository {
     override suspend fun reorder(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>) = Unit
     override suspend fun deleteSessionMemory(sessionId: String) = Unit
     override suspend fun deleteGlobalProgressByMessages(messageIds: List<String>) = Unit
-    override fun runsFlow(scope: MemoryScope) = flowOf(emptyList<MemoryConsolidationRun>())
     override suspend fun clearRuns(scope: MemoryScope) = Unit
 }
 
@@ -134,9 +132,7 @@ internal class LayoutAutomationRepository : com.mine.minechat.core.domain.reposi
     override suspend fun getById(id: String): com.mine.minechat.core.model.AutomationTask? = TODO("布局测试不碰任务读写")
     override suspend fun upsert(task: com.mine.minechat.core.model.AutomationTask) = TODO("布局测试不碰任务读写")
     override suspend fun delete(id: String) = TODO("布局测试不碰任务读写")
-    override fun runsOf(taskId: String): kotlinx.coroutines.flow.Flow<List<com.mine.minechat.core.model.AutomationRun>> = TODO("布局测试不碰任务读写")
     override suspend fun recordRun(run: com.mine.minechat.core.model.AutomationRun) = TODO("布局测试不碰任务读写")
-    override suspend fun clearRuns(taskId: String) = TODO("布局测试不碰任务读写")
     override suspend fun deleteByAnchor(anchorId: String) = Unit
     override suspend fun sweepRuns(cutoff: Long) = TODO("布局测试不碰任务读写")
 }

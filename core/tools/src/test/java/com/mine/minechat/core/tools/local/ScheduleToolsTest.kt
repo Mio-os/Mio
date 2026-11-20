@@ -47,9 +47,7 @@ class ScheduleToolsTest {
             rows.remove(id)
             flow.value = rows.values.toList()
         }
-        override fun runsOf(taskId: String): Flow<List<AutomationRun>> = MutableStateFlow(emptyList())
         override suspend fun recordRun(run: AutomationRun) = Unit
-        override suspend fun clearRuns(taskId: String) = Unit
         override suspend fun deleteByAnchor(anchorId: String) = Unit
         override suspend fun sweepRuns(cutoff: Long) = Unit
     }

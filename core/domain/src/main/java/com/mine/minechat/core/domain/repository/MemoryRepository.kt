@@ -1,7 +1,6 @@
 package com.mine.minechat.core.domain.repository
 
 import com.mine.minechat.core.model.MemoryCategory
-import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryWriteResult
@@ -84,10 +83,8 @@ interface MemoryRepository {
 
     // ---- 沉淀历史 ----
 
-    // 该域的沉淀 run 历史（倒序限量，含失败 run）
+    // 该域的记忆变更记录
     fun changesFlow(scope: MemoryScope): Flow<List<com.mine.minechat.core.model.MemoryChange>> = kotlinx.coroutines.flow.flowOf(emptyList())
-
-    fun runsFlow(scope: MemoryScope): Flow<List<MemoryConsolidationRun>>
 
     // 清空该域的沉淀历史（只清历史，不动记忆本体）
     suspend fun clearRuns(scope: MemoryScope)

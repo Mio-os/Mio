@@ -3,7 +3,7 @@ package com.mine.minechat.feature.chat.message
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -13,9 +13,6 @@ import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.feature.chat.R
-import com.mine.minechat.feature.chat.message.parts.ReasoningStep
-import com.mine.minechat.feature.chat.message.parts.ToolStep
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,7 +53,7 @@ class MessageChainSmokeTest {
                     message = ChatMessage(
                         "a1", ChatRole.Assistant,
                         listOf(
-                            ChatMessagePart.Thinking("先读一下代码，再逐行检查潜在问题……"),
+                            ChatMessagePart.Thinking("先读一下代码，再逐行检查潜在问题……", createdAt = 1_000L, finishedAt = 2_000L),
                             ChatMessagePart.Tool("web_search", "搜索结果：……", arguments = """{"query":"test"}"""),
                             ChatMessagePart.Text("这段代码主要有一个空指针风险。"),
                         ),
@@ -66,41 +63,20 @@ class MessageChainSmokeTest {
                     ),
                     versions = listOf("a1"),
                     onRegenerate = {}, onSwipeVersion = { _, _ -> }, onDelete = {}, onEdit = { _, _ -> },
-                    // 思考区展开（默认自动折叠会把 ReasoningStep 收起，看不到「思考」标签）
-                    config = MessageDisplayConfig(autoCollapseThinking = false),
                 )
             }
         }
         // 正文（经 TextPart → MarkdownBlocks → renderengine 全链）
         compose.onNodeWithText("这段代码主要有一个空指针风险。").assertIsDisplayed()
-        // 工具行标签 = 「工具：<名>」
+        val thinking = compose.onNodeWithText(res.getString(R.string.chat_thinking_seconds, 1f))
+        thinking.assertDoesNotExist()
+        compose.onNodeWithText(res.getString(R.string.chat_process_done_tools, 1f, 1)).performClick()
+        thinking.assertIsDisplayed()
         compose.onNodeWithText(res.getString(R.string.chat_tool_prefix, "web_search")).assertIsDisplayed()
-        // 思考标签（「思考」可能同时出现在折叠头等处 ⇒ 只钉存在性不钉计数）
-        assertTrue(
-            compose.onAllNodesWithText(res.getString(R.string.chat_thinking_title))
-                .fetchSemanticsNodes().isNotEmpty(),
-        )
-    }
-
-    @Test
-    fun toolStep_完成态渲染工具名() {
-        compose.setContent {
-            MessageBubbleFixture {
-                ToolStep(ChatMessagePart.Tool("web_search", "结果文本", arguments = """{"q":1}"""))
-            }
-        }
-        compose.onNodeWithText(res.getString(R.string.chat_tool_prefix, "web_search")).assertIsDisplayed()
-    }
-
-    @Test
-    fun reasoningStep_完成态渲染思考标签() {
-        compose.setContent {
-            MessageBubbleFixture {
-                // createdAt=0 ⇒ hasTiming=false ⇒ 标签走固定「思考」文案（不碰「思考了 %.1f 秒」的浮点/locale）
-                ReasoningStep(ChatMessagePart.Thinking("推理正文", createdAt = 0L, finishedAt = 1_000L))
-            }
-        }
-        compose.onNodeWithText(res.getString(R.string.chat_thinking_title)).assertIsDisplayed()
+        val details = compose.onNodeWithText("先读一下代码，再逐行检查潜在问题……")
+        details.assertDoesNotExist()
+        thinking.performClick()
+        details.assertIsDisplayed()
     }
 }
 

@@ -21,7 +21,6 @@ data class PreferenceSettings(
     val assistantHeader: AssistantHeaderDisplay = AssistantHeaderDisplay.Assistant,
     val dateTime: Boolean = true,
     val tokenStats: Boolean = true,
-    val foldThinking: Boolean = true,
     // 功能
     val httpBody: Boolean = false,
 )

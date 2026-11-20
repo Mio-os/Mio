@@ -29,7 +29,6 @@ class PreferenceSettingsDataStore(private val context: Context) {
     private val keyAssistantHeader = stringPreferencesKey("assistant_header")
     private val keyDateTime = booleanPreferencesKey("date_time")
     private val keyTokenStats = booleanPreferencesKey("token_stats")
-    private val keyFoldThinking = booleanPreferencesKey("fold_thinking")
     private val keyHttpBody = booleanPreferencesKey("http_body")
 
     // 偏好开关 SP 镜像：随 preferenceSettings 每次发射同步写入
@@ -56,7 +55,6 @@ class PreferenceSettingsDataStore(private val context: Context) {
                 ?: AssistantHeaderDisplay.Assistant,
             dateTime = prefs[keyDateTime] ?: true,
             tokenStats = prefs[keyTokenStats] ?: true,
-            foldThinking = prefs[keyFoldThinking] ?: true,
             httpBody = prefs[keyHttpBody] ?: false,
         )
     }.onEach { preferenceMirror.write(it) }
@@ -97,8 +95,6 @@ class PreferenceSettingsDataStore(private val context: Context) {
     suspend fun setDateTime(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyDateTime] = enabled } }
 
     suspend fun setTokenStats(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyTokenStats] = enabled } }
-
-    suspend fun setFoldThinking(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyFoldThinking] = enabled } }
 
     suspend fun setHttpBody(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyHttpBody] = enabled } }
 }

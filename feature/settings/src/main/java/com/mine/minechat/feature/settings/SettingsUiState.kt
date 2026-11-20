@@ -45,6 +45,5 @@ data class SettingsUiState(
     val assistantHeader: AssistantHeaderDisplay = AssistantHeaderDisplay.Assistant,
     val dateTime: Boolean = true,
     val tokenStats: Boolean = true,
-    val foldThinking: Boolean = true,
     val httpBody: Boolean = false,
 )

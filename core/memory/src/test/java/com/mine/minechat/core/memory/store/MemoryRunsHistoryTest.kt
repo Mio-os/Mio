@@ -20,21 +20,20 @@ class MemoryRunsHistoryTest {
     )
 
     @Test
-    fun `runsFlow 按域过滤且倒序（entity ↔ run 映射）`() = runBlocking {
+    fun `沉淀状态查询按域过滤且倒序（entity ↔ run 映射）`() = runBlocking {
         val fakes = TestRunsFakes()
-        val repo = MemoryRepositoryImpl(fakes.file, fakes.progress, fakes.runs)
         val scope = MemoryScope.assistant("a1")
         fakes.runs.insert(runOf(scope, changedFiles = listOf("背景"), finishedAt = 100).toEntity())
         fakes.runs.insert(runOf(MemoryScope.global(), changedFiles = listOf("事件"), finishedAt = 200).toEntity())
         fakes.runs.insert(runOf(scope, changedFiles = listOf("用户"), finishedAt = 300).toEntity())
 
-        val runs = repo.runsFlow(scope).first()
+        val runs = fakes.runs.runsByScope(scope.type.name, scope.id).first().map { it.toDomain() }
 
         assertEquals(2, runs.size)
         assertEquals(300, runs.first().finishedAt) // 倒序：最新在前
         assertTrue("用户" in runs.first().changedFiles)
         assertEquals("用户", runs.first().changedFiles.first()) // 换行分隔列还原
-        assertEquals(1, repo.runsFlow(MemoryScope.global()).first().size)
+        assertEquals(1, fakes.runs.runsByScope("GLOBAL", MemoryScope.global().id).first().size)
     }
 
     @Test
@@ -53,8 +52,8 @@ class MemoryRunsHistoryTest {
 
         repo.clearRuns(scope)
 
-        assertEquals(0, repo.runsFlow(scope).first().size)
-        assertEquals(1, repo.runsFlow(MemoryScope.global()).first().size)
+        assertEquals(0, fakes.runs.runsByScope(scope.type.name, scope.id).first().size)
+        assertEquals(1, fakes.runs.runsByScope("GLOBAL", MemoryScope.global().id).first().size)
         assertEquals(1, fakes.file.getByScope("SESSION", "s1").size) // 记忆本体不动
     }
 

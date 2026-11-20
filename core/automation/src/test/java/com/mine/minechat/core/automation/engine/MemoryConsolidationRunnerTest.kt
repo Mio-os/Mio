@@ -75,16 +75,16 @@ class MemoryConsolidationRunnerTest {
         val scheduler = FakeScheduler()
         val runner = MemoryConsolidationRunner(scheduler)
         for (scope in listOf("GLOBAL", "ASSISTANT")) {
-            assertEquals(AutomationRunStatus.SKIPPED, runner.execute(task(scope), TriggerSource.MANUAL, null).status)
+            assertEquals(AutomationRunStatus.SKIPPED, runner.execute(task(scope), TriggerSource.TIME, null).status)
         }
-        runner.execute(task("SESSION"), TriggerSource.MANUAL, null)
+        runner.execute(task("SESSION"), TriggerSource.TIME, null)
         assertEquals(listOf("consolidateSession(s1)"), scheduler.calls)
     }
 
     @Test
     fun `调度器抛错记失败态不炸`() = runBlocking {
         val scheduler = FakeScheduler(throwOnSession = true)
-        val run = MemoryConsolidationRunner(scheduler).execute(task(), source = TriggerSource.MANUAL, payload = "s1")
+        val run = MemoryConsolidationRunner(scheduler).execute(task(), source = TriggerSource.TIME, payload = "s1")
         assertEquals(AutomationRunStatus.FAILED, run.status)
         assertTrue(run.error!!.contains("boom"), "错误文本可读")
     }

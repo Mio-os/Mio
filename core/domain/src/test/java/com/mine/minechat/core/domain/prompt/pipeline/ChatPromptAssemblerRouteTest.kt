@@ -274,7 +274,6 @@ class ChatPromptAssemblerRouteTest {
         override suspend fun setAssistantHeader(display: com.mine.minechat.core.model.AssistantHeaderDisplay): Unit = error("unused")
         override suspend fun setDateTime(enabled: Boolean): Unit = error("unused")
         override suspend fun setTokenStats(enabled: Boolean): Unit = error("unused")
-        override suspend fun setFoldThinking(enabled: Boolean): Unit = error("unused")
         override suspend fun setHttpBody(enabled: Boolean): Unit = error("unused")
         override suspend fun setProfileName(name: String): Unit = error("unused")
         override suspend fun setProfileAvatar(avatar: String): Unit = error("unused")

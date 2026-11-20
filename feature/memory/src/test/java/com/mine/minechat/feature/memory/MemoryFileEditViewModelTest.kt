@@ -2,7 +2,6 @@ package com.mine.minechat.feature.memory
 
 import com.mine.minechat.core.domain.repository.MemoryRepository
 import com.mine.minechat.core.model.MemoryCategory
-import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryWriteResult
@@ -78,7 +77,6 @@ class MemoryFileEditViewModelTest {
         override suspend fun reorder(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>): Unit = TODO()
         override suspend fun deleteSessionMemory(sessionId: String): Unit = TODO()
         override suspend fun deleteGlobalProgressByMessages(messageIds: List<String>): Unit = TODO()
-        override fun runsFlow(scope: MemoryScope): Flow<List<MemoryConsolidationRun>> = TODO()
         override suspend fun clearRuns(scope: MemoryScope): Unit = TODO()
     }
 

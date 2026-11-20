@@ -61,7 +61,6 @@ class AutomationViewModelTest {
         override suspend fun advanceSchedule(task: AutomationTask, nextFireAt: Long?, firedAt: Long?): Boolean = error("Unexpected schedule advance")
 
         val store = MutableStateFlow<List<AutomationTask>>(emptyList())
-        val runStore = MutableStateFlow<List<AutomationRun>>(emptyList())
 
         override val tasks: Flow<List<AutomationTask>> = store
         override suspend fun getById(id: String): AutomationTask? = store.value.firstOrNull { it.id == id }
@@ -73,9 +72,7 @@ class AutomationViewModelTest {
             store.value = store.value.filterNot { it.id == id }
         }
 
-        override fun runsOf(taskId: String): Flow<List<AutomationRun>> = runStore
         override suspend fun recordRun(run: AutomationRun) = Unit
-        override suspend fun clearRuns(taskId: String) = Unit
         override suspend fun deleteByAnchor(anchorId: String) = Unit
         override suspend fun sweepRuns(cutoff: Long) = Unit
     }

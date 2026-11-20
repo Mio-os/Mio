@@ -30,7 +30,6 @@ class DataManageViewModel(
     }
 
     private var operationJob: Job? = null
-    private var pendingUri: Uri? = null
     private var pendingPassphrase: String? = null
 
     init {
@@ -40,13 +39,10 @@ class DataManageViewModel(
     fun refresh() {
         viewModelScope.launch {
             val estimate = runCatching { repository.estimate() }
-            val report = runCatching { repository.lastRestoreReport() }
-                .getOrNull()?.takeIf { it.status != "success" }
             _uiState.update {
                 it.copy(
                     loading = false,
                     estimateBytes = estimate.getOrNull()?.totalBytes ?: it.estimateBytes,
-                    lastReport = report,
                     error = estimate.exceptionOrNull()?.message,
                 )
             }
@@ -72,7 +68,6 @@ class DataManageViewModel(
             failMessage("导出已取消：口令状态丢失，请重新导出", mode = DataManageMode.Idle)
             return
         }
-        pendingUri = uri
         pendingPassphrase = passphrase
         _uiState.update {
             it.copy(
@@ -120,7 +115,6 @@ class DataManageViewModel(
     }
 
     fun onImportPicked(uri: Uri, resolver: ContentResolver) {
-        pendingUri = uri
         pendingPassphrase = null
         _uiState.update {
             it.copy(
@@ -188,15 +182,11 @@ class DataManageViewModel(
             }
             when (result) {
                 is DataBackupResult.NeedsRestart -> {
-                    val report = runCatching { repository.lastRestoreReport() }
-                        .getOrNull()
-                        ?.takeIf { it.status != "success" }
                     _uiState.update {
                         it.copy(
                             mode = DataManageMode.Restart,
                             operation = DataManageOperation.None,
                             progress = null,
-                            lastReport = report,
                             restartMessage = result.message,
                         )
                     }

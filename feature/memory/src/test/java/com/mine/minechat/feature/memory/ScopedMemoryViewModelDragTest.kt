@@ -42,7 +42,6 @@ class ScopedMemoryViewModelDragTest {
     // 打开两条 WhileSubscribed 订阅（stateIn 无订阅者时 value 停在初值）
     private fun kotlinx.coroutines.test.TestScope.subscribe(vm: ScopedMemoryViewModel) {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.shownByCategory.toList(mutableListOf()) }
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.shownFiles.toList(mutableListOf()) }
     }
 
     @Test

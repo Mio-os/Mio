@@ -154,14 +154,9 @@ class ScopedMemoryViewModel(
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
-    // 当前页签的展示列表（动作面的便捷视图）
-    val shownFiles: StateFlow<List<MemoryFile>> = combine(shownByCategory, _tab) { byCategory, tab ->
-        byCategory[categoryOfTab(tab)].orEmpty()
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
     // 拖拽过程换位（仅内存，不落库）；from/to = 当前展示列表下标。
     // 顺序源 = dragOrder 自身（同步累积）：换位永远作用在上一次换位的结果上，
-    // 不回读 shownFiles 等派生流——派生流滞后一帧会导致换错位再弹回（页面闪烁回跳的根因）。
+    // 连续换位使用上一步的内存顺序。
     fun onMove(from: Int, to: Int) {
         val category = categoryOfTab(_tab.value)
         val current = dragOrder.value?.takeIf { it.first == category }?.second

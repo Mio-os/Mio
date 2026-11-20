@@ -7,7 +7,6 @@ import com.mine.minechat.core.memory.entity.MemoryFileEntity
 import com.mine.minechat.core.memory.guard.findForbiddenMemoryContent
 import com.mine.minechat.core.domain.repository.MemoryRepository
 import com.mine.minechat.core.model.MemoryCategory
-import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryWriteResult
@@ -223,11 +222,6 @@ internal class MemoryRepositoryImpl(
     }
 
     // ---- 沉淀历史（memory_runs，三域键各查各的）----
-
-    override fun runsFlow(scope: MemoryScope): Flow<List<MemoryConsolidationRun>> {
-        val (type, id) = scope.toColumns()
-        return runDao.runsByScope(type, id).map { entities -> entities.map { it.toDomain() } }
-    }
 
     override suspend fun clearRuns(scope: MemoryScope) {
         val (type, id) = scope.toColumns()

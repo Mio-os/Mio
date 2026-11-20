@@ -4,7 +4,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.repository.MemoryRepository
 import com.mine.minechat.core.model.MemoryCategory
-import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryWriteResult
@@ -108,7 +107,6 @@ class MemoryFileEditScreenLayoutTest {
 
         override suspend fun deleteSessionMemory(sessionId: String) = Unit
         override suspend fun deleteGlobalProgressByMessages(messageIds: List<String>) = Unit
-        override fun runsFlow(scope: MemoryScope): Flow<List<MemoryConsolidationRun>> = flowOf(emptyList())
         override suspend fun clearRuns(scope: MemoryScope) = Unit
     }
 

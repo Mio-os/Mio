@@ -26,7 +26,6 @@ internal class PreferenceMirror(context: Context) {
             .putString(KEY_ASSISTANT_HEADER, p.assistantHeader.name)
             .putBoolean(KEY_DATE_TIME, p.dateTime)
             .putBoolean(KEY_TOKEN_STATS, p.tokenStats)
-            .putBoolean(KEY_FOLD_THINKING, p.foldThinking)
             .putBoolean(KEY_HTTP_BODY, p.httpBody)
             .apply()
     }
@@ -48,7 +47,6 @@ internal class PreferenceMirror(context: Context) {
             ?: AssistantHeaderDisplay.Assistant,
         dateTime = prefs.getBoolean(KEY_DATE_TIME, true),
         tokenStats = prefs.getBoolean(KEY_TOKEN_STATS, true),
-        foldThinking = prefs.getBoolean(KEY_FOLD_THINKING, true),
         httpBody = prefs.getBoolean(KEY_HTTP_BODY, false),
     )
 
@@ -67,7 +65,6 @@ internal class PreferenceMirror(context: Context) {
         const val KEY_ASSISTANT_HEADER = "assistant_header"
         const val KEY_DATE_TIME = "date_time"
         const val KEY_TOKEN_STATS = "token_stats"
-        const val KEY_FOLD_THINKING = "fold_thinking"
         const val KEY_HTTP_BODY = "http_body"
     }
 }

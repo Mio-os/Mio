@@ -121,9 +121,6 @@ interface SettingsRepository {
     // 设置显示 Token 统计开关
     suspend fun setTokenStats(enabled: Boolean)
 
-    // 设置自动折叠思考开关
-    suspend fun setFoldThinking(enabled: Boolean)
-
     // 设置记录 HTTP 响应体开关
     suspend fun setHttpBody(enabled: Boolean)
 

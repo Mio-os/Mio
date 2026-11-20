@@ -57,7 +57,6 @@ class SettingsViewModel(
             assistantHeader = preference.assistantHeader,
             dateTime = preference.dateTime,
             tokenStats = preference.tokenStats,
-            foldThinking = preference.foldThinking,
             httpBody = preference.httpBody,
         )
     }
@@ -196,10 +195,6 @@ class SettingsViewModel(
 
     fun onTokenStatsToggle(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setTokenStats(enabled) }
-    }
-
-    fun onFoldThinkingToggle(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setFoldThinking(enabled) }
     }
 
     fun onHttpBodyToggle(enabled: Boolean) {

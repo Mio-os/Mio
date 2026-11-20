@@ -5,7 +5,6 @@ import com.mine.minechat.core.model.DataBackupInspection
 import com.mine.minechat.core.model.DataBackupPeek
 import com.mine.minechat.core.model.DataBackupProgress
 import com.mine.minechat.core.model.DataBackupResult
-import com.mine.minechat.core.model.RestoreReport
 import java.io.InputStream
 import java.io.OutputStream
 
@@ -38,9 +37,6 @@ interface DataBackupRepository {
 
     // 请求取消当前导出/导入；导入进入关库替换阶段后不可取消
     fun cancel()
-
-    // 最近一次启动对账结果（没有则 null）
-    fun lastRestoreReport(): RestoreReport?
 }
 
 // 备份域的可读异常；UI 直接展示 message

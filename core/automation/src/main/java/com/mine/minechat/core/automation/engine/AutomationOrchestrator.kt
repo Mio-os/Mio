@@ -27,18 +27,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
-// 手动触发口（feature:automation 消费面——VM 只认此接口，测试可 fake）
-interface AutomationDispatcher {
-    fun runNow(taskId: String)
-
-    // Rounds 冷启补评：全部主会话逐会话评估（进程被杀前攒够 N 轮没来得及跑的，启动即补）
-    fun evaluateRoundsColdStart()
-}
-
-enum class TriggerSource { MANUAL, TIME, ROUNDS }
+enum class TriggerSource { TIME, ROUNDS }
 
 // 时间与轮次共用派发。执行类型决定投递方式，显式动作决定配方。
 class AutomationOrchestrator(
@@ -54,7 +45,7 @@ class AutomationOrchestrator(
     deliveryLedger: AutomationDeliveryLedger,
     turns: Lazy<AutomationTurnPort>,
     effects: com.mine.minechat.core.domain.automation.AutomationWindowEffects? = null,
-) : AutomationDispatcher, com.mine.minechat.core.domain.consolidation.MemoryAutomationLauncher {
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val delivery = AutomationRunDelivery(sessionRepo, deliveryLedger, turns, scope)
 
@@ -141,7 +132,7 @@ class AutomationOrchestrator(
     }
 
     // 冷启补评：全部主会话逐会话走同一评估（对齐时间触发器的补跑语义）
-    override fun evaluateRoundsColdStart() {
+    fun evaluateRoundsColdStart() {
         scope.launch {
             runCatching {
                 val scopedIds = taskRepo.tasks.first().asSequence()
@@ -151,22 +142,6 @@ class AutomationOrchestrator(
             }
         }
     }
-
-    // 手动触发入口（用户点「立即运行」）
-    override fun runNow(taskId: String) {
-        scope.launch {
-            taskRepo.getById(taskId)?.let { dispatch(it, source = TriggerSource.MANUAL, payload = null) }
-        }
-    }
-
-    override suspend fun runMemory(taskId: String, sessionId: String?) = scope.async {
-        val task = taskRepo.getById(taskId)?.takeIf { it.enabled && it.usesMemoryRunner() } ?: return@async
-        if (sessionId != null) {
-            val target = sessionRepo.getById(sessionId) ?: return@async
-            if (target.sessionType != SessionType.MAIN || !task.appliesTo(target.id, target.assistantId)) return@async
-        }
-        dispatch(task, TriggerSource.MANUAL, sessionId)
-    }.await()
 
     internal fun runScheduled(task: AutomationTask) {
         scope.launch {

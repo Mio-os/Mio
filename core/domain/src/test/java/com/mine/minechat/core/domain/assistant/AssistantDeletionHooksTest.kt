@@ -85,7 +85,6 @@ class AssistantDeletionHooksTest {
         ) = TODO()
         override suspend fun deleteSessionMemory(sessionId: String) = Unit
         override suspend fun deleteGlobalProgressByMessages(messageIds: List<String>) = TODO()
-        override fun runsFlow(scope: MemoryScope) = TODO()
         override suspend fun clearRuns(scope: MemoryScope) = Unit
     }
 
@@ -153,9 +152,7 @@ class AssistantDeletionHooksTest {
         override suspend fun getById(id: String): com.mine.minechat.core.model.AutomationTask? = TODO()
         override suspend fun upsert(task: com.mine.minechat.core.model.AutomationTask) = TODO()
         override suspend fun delete(id: String) = TODO()
-        override fun runsOf(taskId: String): Flow<List<com.mine.minechat.core.model.AutomationRun>> = TODO()
         override suspend fun recordRun(run: com.mine.minechat.core.model.AutomationRun) = TODO()
-        override suspend fun clearRuns(taskId: String) = TODO()
         override suspend fun deleteByAnchor(anchorId: String) = Unit
         override suspend fun sweepRuns(cutoff: Long) = TODO()
     }

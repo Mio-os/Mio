@@ -35,7 +35,7 @@ internal fun ChatRenderGroup(
     }
 }
 
-// 消息展示气泡：头像（助手头像二选一胶囊）+ 气泡 + 日期时间 + Token 统计 + 折叠思考
+// 消息展示气泡：头像（助手头像二选一胶囊）+ 气泡 + 日期时间 + Token 统计
 @Composable
 internal fun ChatDisplayGroup(
     userAvatar: Boolean,
@@ -43,13 +43,11 @@ internal fun ChatDisplayGroup(
     messageBubble: Boolean,
     dateTime: Boolean,
     tokenStats: Boolean,
-    foldThinking: Boolean,
     onUserAvatarToggle: (Boolean) -> Unit,
     onAssistantHeaderSelect: (AssistantHeaderDisplay) -> Unit,
     onMessageBubbleToggle: (Boolean) -> Unit,
     onDateTimeToggle: (Boolean) -> Unit,
     onTokenStatsToggle: (Boolean) -> Unit,
-    onFoldThinkingToggle: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     CardGroup(modifier = modifier, title = { Text(stringResource(R.string.settings_sub_message_display)) }) {
@@ -62,7 +60,6 @@ internal fun ChatDisplayGroup(
         preferenceSwitch(R.string.settings_item_message_bubble, R.string.settings_item_message_bubble_desc, messageBubble, onMessageBubbleToggle)
         preferenceSwitch(R.string.settings_item_datetime, R.string.settings_item_datetime_desc, dateTime, onDateTimeToggle)
         preferenceSwitch(R.string.settings_item_token_stats, R.string.settings_item_token_stats_desc, tokenStats, onTokenStatsToggle)
-        preferenceSwitch(R.string.settings_item_fold_thinking, R.string.settings_item_fold_thinking_desc, foldThinking, onFoldThinkingToggle)
     }
 }
 
@@ -105,13 +102,11 @@ private fun ChatGroupsPreview() {
                 messageBubble = true,
                 dateTime = true,
                 tokenStats = true,
-                foldThinking = true,
                 onUserAvatarToggle = {},
                 onAssistantHeaderSelect = {},
                 onMessageBubbleToggle = {},
                 onDateTimeToggle = {},
                 onTokenStatsToggle = {},
-                onFoldThinkingToggle = {},
             )
             ChatBehaviorGroup(
                 autoScroll = true,

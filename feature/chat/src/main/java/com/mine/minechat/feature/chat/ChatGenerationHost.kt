@@ -162,5 +162,4 @@ internal class ChatGenerationHost(
     internal val hostApplication: Application get() = application
     internal val attachmentsSnapshot: List<ChatMessagePart> get() = _uiState.value.attachments
     fun onLoadPage(older: Boolean) { scope.launch { kotlinx.coroutines.yield(); sessions.loadPage(older) } }
-    fun onDevelopStub() { _noticeEvents.tryEmit("功能正在开发") }
 }

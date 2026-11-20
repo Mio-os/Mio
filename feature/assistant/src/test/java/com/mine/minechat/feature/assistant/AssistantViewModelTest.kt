@@ -17,7 +17,6 @@ import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.DEFAULT_ASSISTANT_ID
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.MemoryCategory
-import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryWriteResult
@@ -141,7 +140,6 @@ class AssistantViewModelTest {
         ) { TODO() }
         override suspend fun deleteSessionMemory(sessionId: String) { TODO() }
         override suspend fun deleteGlobalProgressByMessages(messageIds: List<String>) { TODO() }
-        override fun runsFlow(scope: MemoryScope): Flow<List<MemoryConsolidationRun>> = TODO()
         override suspend fun clearRuns(scope: MemoryScope) { TODO() }
     }
 

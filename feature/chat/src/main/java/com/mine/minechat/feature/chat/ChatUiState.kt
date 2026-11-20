@@ -15,7 +15,6 @@ data class ChatUiState(
     // 正在拼接更早一页（读回全链期间）：顶部浮条显隐判据（见 LoadOlderChip）
     val loadingOlder: Boolean = false,
     val newerCount: Int = 0,
-    val loadingNewer: Boolean = false,
     // 是否正在等待助手响应（决定是否显示生成中动效）
     val generating: Boolean = false,
     internal val liveReplyId: String? = null,

@@ -98,7 +98,6 @@ internal class ChatSessionManager(
                 hasOlder = placeholder?.hasOlder == true,
                 newerCount = placeholder?.newerCount ?: 0,
                 loadingOlder = false,
-                loadingNewer = false,
                 sessionLoading = sid != null && placeholder == null,
             )
         }
@@ -195,7 +194,7 @@ internal class ChatSessionManager(
         val target = edge(sid, current, older) ?: return
         val job = currentCoroutineContext().job
         pageJob = job
-        _uiState.update { it.copy(loadingOlder = older, loadingNewer = !older) }
+        _uiState.update { it.copy(loadingOlder = older) }
         try {
             val page = adjacent.request(target).await() ?: return
             if (_uiState.value.sessionId == sid && cacheBySession[sid] === current) {
@@ -207,7 +206,7 @@ internal class ChatSessionManager(
             if (pageJob === job) {
                 adjacent.forget(target)
                 pageJob = null
-                _uiState.update { it.copy(loadingOlder = false, loadingNewer = false) }
+                _uiState.update { it.copy(loadingOlder = false) }
             }
         }
     }
@@ -216,7 +215,7 @@ internal class ChatSessionManager(
         pageJob?.cancel()
         pageJob = null
         adjacent.clear()
-        _uiState.update { it.copy(loadingOlder = false, loadingNewer = false) }
+        _uiState.update { it.copy(loadingOlder = false) }
     }
 
     suspend fun jumpToLatest(sid: String? = _uiState.value.sessionId) {
@@ -245,7 +244,7 @@ internal class ChatSessionManager(
         _uiState.update {
             it.copy(
                 sessionId = sessionId, messages = optimistic, hasOlder = false, loadingOlder = false,
-                newerCount = 0, loadingNewer = false,
+                newerCount = 0,
                 coldSessionRestore = false,
                 // 乐观现场即内容（收养 = 从不骨架）
                 sessionLoading = false,

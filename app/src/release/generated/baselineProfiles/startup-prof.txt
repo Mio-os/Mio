@@ -21652,7 +21652,6 @@ SPLcom/mine/minechat/core/datastore/SettingsDataStore;->access$getKeyCrashAutoLo
 SPLcom/mine/minechat/core/datastore/SettingsDataStore;->access$getKeyCustomThemes$p(Lcom/mine/minechat/core/datastore/SettingsDataStore;)Landroidx/datastore/preferences/core/Preferences$Key;
 SPLcom/mine/minechat/core/datastore/SettingsDataStore;->access$getKeyDateTime$p(Lcom/mine/minechat/core/datastore/SettingsDataStore;)Landroidx/datastore/preferences/core/Preferences$Key;
 SPLcom/mine/minechat/core/datastore/SettingsDataStore;->access$getKeyDynamicColor$p(Lcom/mine/minechat/core/datastore/SettingsDataStore;)Landroidx/datastore/preferences/core/Preferences$Key;
-SPLcom/mine/minechat/core/datastore/SettingsDataStore;->access$getKeyFoldThinking$p(Lcom/mine/minechat/core/datastore/SettingsDataStore;)Landroidx/datastore/preferences/core/Preferences$Key;
 SPLcom/mine/minechat/core/datastore/SettingsDataStore;->access$getKeyGlassBlur$p(Lcom/mine/minechat/core/datastore/SettingsDataStore;)Landroidx/datastore/preferences/core/Preferences$Key;
 SPLcom/mine/minechat/core/datastore/SettingsDataStore;->access$getKeyHaptic$p(Lcom/mine/minechat/core/datastore/SettingsDataStore;)Landroidx/datastore/preferences/core/Preferences$Key;
 SPLcom/mine/minechat/core/datastore/SettingsDataStore;->access$getKeyHtml$p(Lcom/mine/minechat/core/datastore/SettingsDataStore;)Landroidx/datastore/preferences/core/Preferences$Key;
@@ -22772,7 +22771,6 @@ SPLcom/mine/minechat/core/model/PreferenceSettings;-><init>(ZZZZZZZZZZLcom/mine/
 SPLcom/mine/minechat/core/model/PreferenceSettings;->equals(Ljava/lang/Object;)Z
 SPLcom/mine/minechat/core/model/PreferenceSettings;->getAssistantHeader()Lcom/mine/minechat/core/model/AssistantHeaderDisplay;
 SPLcom/mine/minechat/core/model/PreferenceSettings;->getDateTime()Z
-SPLcom/mine/minechat/core/model/PreferenceSettings;->getFoldThinking()Z
 SPLcom/mine/minechat/core/model/PreferenceSettings;->getHtml()Z
 SPLcom/mine/minechat/core/model/PreferenceSettings;->getLatex()Z
 SPLcom/mine/minechat/core/model/PreferenceSettings;->getMarkdown()Z

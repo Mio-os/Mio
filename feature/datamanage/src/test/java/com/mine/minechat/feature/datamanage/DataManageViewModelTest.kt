@@ -6,7 +6,6 @@ import com.mine.minechat.core.model.DataBackupInspection
 import com.mine.minechat.core.model.DataBackupPeek
 import com.mine.minechat.core.model.DataBackupProgress
 import com.mine.minechat.core.model.DataBackupResult
-import com.mine.minechat.core.model.RestoreReport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -40,7 +39,6 @@ class DataManageViewModelTest {
     private class FakeDataBackupRepository : DataBackupRepository {
         var estimateBytes: Long = 0
         var estimateError: Throwable? = null
-        var report: RestoreReport? = null
         val cancels = mutableListOf<Int>()
         override suspend fun estimate(): DataBackupEstimate {
             estimateError?.let { throw it }
@@ -51,31 +49,19 @@ class DataManageViewModelTest {
         override suspend fun exportTo(output: OutputStream, passphrase: String?, onProgress: (DataBackupProgress) -> Unit): DataBackupResult = TODO()
         override suspend fun importFrom(input: InputStream, passphrase: String?, onProgress: (DataBackupProgress) -> Unit): DataBackupResult = TODO()
         override fun cancel() { cancels += 1 }
-        override fun lastRestoreReport(): RestoreReport? = report
     }
 
     @Test
-    fun `refresh估算落位成功报告被过滤`() = runTest {
+    fun `刷新后显示估算并结束加载`() = runTest {
         val repo = FakeDataBackupRepository().apply {
             estimateBytes = 1234
-            report = RestoreReport(status = "success", message = "对账一致", timestamp = 1L)
         }
         val vm = DataManageViewModel(repo)
         vm.refresh()
         val s = vm.uiState.value
         assertFalse(s.loading, "init 已 refresh 过，二次 refresh 同样收口 loading")
         assertEquals(1234L, s.estimateBytes)
-        assertNull(s.lastReport, "success 报告不上页面（只展示非 success）")
         assertNull(s.error)
-    }
-
-    @Test
-    fun `partial报告保留进页面`() = runTest {
-        val repo = FakeDataBackupRepository().apply {
-            report = RestoreReport(status = "partial", message = "部分回滚", timestamp = 2L)
-        }
-        val vm = DataManageViewModel(repo)
-        assertEquals(repo.report, vm.uiState.value.lastReport, "非 success 报告原样透出")
     }
 
     @Test

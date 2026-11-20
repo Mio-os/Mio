@@ -2,7 +2,6 @@ package com.mine.minechat.feature.datamanage
 
 import com.mine.minechat.core.model.DataBackupInspection
 import com.mine.minechat.core.model.DataBackupProgress
-import com.mine.minechat.core.model.RestoreReport
 
 enum class DataManageMode {
     Idle,
@@ -26,7 +25,6 @@ data class DataManageUiState(
     val operation: DataManageOperation = DataManageOperation.None,
     val progress: DataBackupProgress? = null,
     val inspection: DataBackupInspection? = null,
-    val lastReport: RestoreReport? = null,
     val message: String? = null,
     val error: String? = null,
     val exportedBytes: Long? = null,

@@ -200,9 +200,6 @@ class AutomationRepositoryImpl(
         }
     }
 
-    override fun runsOf(taskId: String): Flow<List<AutomationRun>> =
-        runDao.runsOf(taskId).map { rows -> rows.map { it.toDomain() } }
-
     override suspend fun recordRun(run: AutomationRun) {
         runDao.insert(run.toEntity())
     }
@@ -248,10 +245,6 @@ class AutomationRepositoryImpl(
     }
 
     override suspend fun unfinished(): List<AutomationRun> = runDao.unfinishedDeliveries().map { it.toDomain() }
-
-    override suspend fun clearRuns(taskId: String) {
-        runDao.clearByTask(taskId)
-    }
 
     override suspend fun deleteByAnchor(anchorId: String) {
         tx.run {

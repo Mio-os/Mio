@@ -46,8 +46,3 @@ fun completedMemoryConversation(messages: List<ChatMessage>): List<ChatMessage> 
     val ids = replies.flatMapTo(hashSetOf()) { listOf(it.parentId, it.id) }
     return messages.filter { it.id in ids }
 }
-
-// 立即执行当前记忆自动化，允许只重试一个仍在任务范围内的来源。
-interface MemoryAutomationLauncher {
-    suspend fun runMemory(taskId: String, sessionId: String? = null)
-}

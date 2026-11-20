@@ -73,7 +73,6 @@ internal class FakeMemoryRepository : MemoryRepository {
     }
     override suspend fun deleteSessionMemory(sessionId: String): Unit = TODO()
     override suspend fun deleteGlobalProgressByMessages(messageIds: List<String>): Unit = TODO()
-    override fun runsFlow(scope: MemoryScope): Flow<List<com.mine.minechat.core.model.MemoryConsolidationRun>> = TODO()
     override suspend fun clearRuns(scope: MemoryScope): Unit = TODO()
     fun emitFiles(scope: MemoryScope, files: List<MemoryFile>) {
         fileStates.getOrPut(scope) { MutableStateFlow(emptyList()) }.value = files

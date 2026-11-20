@@ -16,7 +16,6 @@ import com.mine.minechat.core.model.DataBackupManifest
 import com.mine.minechat.core.model.DataBackupPeek
 import com.mine.minechat.core.model.DataBackupProgress
 import com.mine.minechat.core.model.DataBackupResult
-import com.mine.minechat.core.model.RestoreReport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -212,8 +211,6 @@ class DataBackupRepositoryImpl(
     override fun cancel() {
         MaintenanceGate.cancel()
     }
-
-    override fun lastRestoreReport(): RestoreReport? = RestoreFiles.readReport(paths)
 
     private fun validateManifest(manifest: DataBackupManifest) {
         if (manifest.formatVersion != 2) {

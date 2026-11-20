@@ -118,7 +118,6 @@ class SettingsRepositoryImpl(
 
     override suspend fun setTokenStats(enabled: Boolean) { preferenceDataStore.setTokenStats(enabled) }
 
-    override suspend fun setFoldThinking(enabled: Boolean) { preferenceDataStore.setFoldThinking(enabled) }
 
     override suspend fun setHttpBody(enabled: Boolean) { preferenceDataStore.setHttpBody(enabled) }
 

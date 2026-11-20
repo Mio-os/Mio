@@ -508,7 +508,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │               ├── RichContentFullFlowTest.kt · 富内容**全流程真机验收**（台账 T6「全流程测试」）：真宿主装配（ChatScreen 同款两 Local）→ 快照卡组合 → settle → 引擎（缓存装饰→A 壳）→ Ready 快照面（coil-svg + 展开钮）→ 点击展开 → 激活层（顶栏语言名+关闭）→ 关闭归还（层退出、快照卡仍在——列表层零依赖激活层存活 D5）；断言走字符串资源；60s 兜底（T4 实测整链 2.4s）
 │   │   │               ├── RichContentP0AcceptanceTest.kt · HTML 全屏的本地资产、卡片域存储和桥隔离真机用例。
 │   │   │               └── RichContentTrimReleaseTest.kt · Mermaid 空闲 WebView 的内存压力释放与重建真机用例。
-│   │   │       └── MessageChainSmokeTest.kt · 消息链冒烟 4 例：用户气泡正文 / 助手全链（思考+工具+正文+Token，走通 MessageBubble→renderengine）/ ToolStep / ReasoningStep 完成态。覆盖判据：只测单 part 数据类能驱动的组件，整页装配件不测（伪造 UiState 贵一个量级，靠编译门 + 手测）；⚠ 全用完成态 part——运行态计时循环与 infinite_transition 会把 waitForIdle 永挂；文本经字符串资源取；标签只钉存在
+│   │   │       └── MessageChainSmokeTest.kt · 用户正文与助手过程行冒烟，覆盖默认收起、按步骤展开及正文显示。
 │   │   └── src/debug/             · debug-only 装配（不进 release 合并产物）
 │   │       ├── AndroidManifest.xml · 快滑取证 Activity 声明（T8b；无 intent-filter 仅显式启动，exported 供 am start）
 │   │       └── java/.../richtext/richcontent/
@@ -527,7 +527,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── SettingsPreferencesScreen.kt · 偏好设置首页：五入口（外观/聊天/**布局**/通用/调试）融合成一个气泡 → 各自子页（布局 2026-10-24 新增，位置 = 聊天下方、通用上方，图标 AppIcons.Layout，副标题「组件的形式以及布局方式」；调试入口图标 = AppIcons.Settings_Developer，2026-10-24 起换源 developer_tiaoshi.svg）
 │   │       │   ├── PreferenceLayoutScreen.kt · 偏好·布局子页（2026-10-24）：分区「主页面」→ 顶栏布局两档滑动胶囊（简洁默认 / 普通）；简洁 = 悬浮圆底盘按钮 + 吃「毛玻璃效果」闸，普通 = 现行标题顶栏
 │   │       │   ├── PreferenceVisualScreen.kt · 偏好·外观子页（三分区气泡在 component/PreferenceVisualGroups.kt，本页只留接线 + 字号/字重滚轮弹窗）
-│   │       │   ├── PreferenceChatScreen.kt · 偏好·聊天子页（内容渲染五门〔Markdown/公式/正文 HTML/图表 Mermaid/代码块 HTML——后两门 = 富内容 A/B 门，正文 vs 代码块文案区分坑点〕+ 消息展示六项 + 聊天行为三开关，三分区气泡在 component/PreferenceChatGroups.kt，聊天行为三项仅落盘未接线）
+│   │       │   ├── PreferenceChatScreen.kt · 偏好·聊天子页（内容渲染五门〔Markdown/公式/正文 HTML/图表 Mermaid/代码块 HTML——后两门 = 富内容 A/B 门，正文 vs 代码块文案区分坑点〕+ 消息展示五项 + 聊天行为三开关，三分区气泡在 component/PreferenceChatGroups.kt，聊天行为三项仅落盘未接线）
 │   │       │   ├── PreferenceGeneralScreen.kt · 偏好·通用子页（启动逻辑单气泡〔已接启动恢复链〕）
 │   │       │   ├── PreferenceDebugScreen.kt · 偏好·调试子页（网络「记录 HTTP 响应体」单气泡〔已接线〕：app 订阅偏好流写 HttpCaptureGate，抓包页响应体采集随之开关，拨动下一条请求生效）
 │   │       │   ├── SettingsThemeConfigScreen.kt · 主题配置页固定进页配色，承载预设、自定义主题、创建与删除确认。
@@ -569,7 +569,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ThemeSlotColorSheet.kt · 单槽取色面板，候选值确认与取消。
 │   │       │   │   ├── ThemeSlotHex.kt · 色槽 HEX 输入和显示转换。
 │   │       │   │   ├── PreferenceVisualGroups.kt · 偏好·外观页三分区气泡（VisualThemeGroup/VisualFontGroup/VisualEffectGroup internal + ValuePill 值胶囊 + fontGroupDisplayName/fontWeightLabelRes；字体组整组仅落盘未接线）
-│   │       │   │   ├── PreferenceChatGroups.kt · 偏好·聊天页三分区气泡（ChatRenderGroup 渲染五门 / ChatDisplayGroup 展示六项〔助手头像 = AssistantHeaderChip 二选一〕/ ChatBehaviorGroup 行为三开关 internal；行为三项仅落盘未接线）
+│   │       │   │   ├── PreferenceChatGroups.kt · 偏好·聊天页三分区气泡（ChatRenderGroup 渲染五门 / ChatDisplayGroup 展示五项〔助手头像 = AssistantHeaderChip 二选一〕/ ChatBehaviorGroup 行为三开关 internal；行为三项仅落盘未接线）
 │   │       │   │   ├── ThemePresetSection.kt · 主题配置页预设主题区块（小标题 + 圆角容器内的预设按钮网格；@Preview）
 │   │       │   │   ├── CustomThemeSection.kt · 自定义主题公共卡片，固定四色圆块、选中底色和三点删除菜单。
 │   │       │   │   ├── ThemeListColors.kt · 选中卡明度、撞色内描边及选中勾对比度计算。
@@ -1119,7 +1119,7 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── AndroidManifest.xml      · 声明 `RestartActivity`：`:restart` 独立进程 / exported=false / 不透明主题 / 独立 taskAffinity
 │       ├── src/main/
 │           ├── java/com/mine/minechat/feature/datamanage/
-│           │   ├── DataManageUiState.kt · 模式机（Idle/ExportConfirm/ImportPassphrase/ImportPreview/Progress/Restart）+ 操作/进度/预估/预览/报告/一次性消息
+│           │   ├── DataManageUiState.kt · 导出与恢复的模式、进度、估算、预览和操作提示。
 │           │   ├── DataManageViewModel.kt · 导出/导入编排（estimate/peek/inspect/export/import + SAF Uri→流；错口令回口令态；NeedsRestart 回重启态；取消转 repository.cancel；internal setModeForTest = JVM 单测进场口〔生产不调用〕，299 行贴线）
 │           │   ├── DataManageScreen.kt · 页面薄壳（CreateDocument/OpenDocument launcher + Snackbar/重启/进度/口令/预览弹窗；口令丢失不降级明文；133 行）
 │           │   ├── AppRestart.kt · 启动 `:restart` 跳板后 500ms exitProcess（不再用 AlarmManager/PendingIntent）
@@ -1131,7 +1131,7 @@ MineChat/  (D:\Mine\MineChat)
 │           └── res/values/strings.xml · 数据管理文案（标题/两行/范围/版本/口令/进度/错误/重启/报告）
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │           └── java/com/mine/minechat/feature/datamanage/
-│               └── DataManageViewModelTest.kt · JVM 可达子集单测 6 例：刷新成功报告过滤（lastReport=null）/ 部分报告透出 / estimate 失败保旧估值 + 错误透出 / dismissDialog 模式机（Progress 拒关·ImportPreview 复位清预览——Android 门内态经 VM 的 internal setModeForTest 进场，2026-10-21 起替代反射，改名随编译期检查）/ onExportClick→ExportConfirm / cancelOperation 转 repo.cancel + 「已取消」+ 消息一次性消费（export/import/inspect/口令主链在 SAF 门内，纯 JVM 不测）
+│               └── DataManageViewModelTest.kt · 覆盖备份估算、错误、导入预览、取消操作及一次性提示。
 │   ├── pets/                        · 独立桌宠空页。
 │   │   ├── build.gradle.kts · Compose Android Library 配置。
 │   │   ├── src/main/AndroidManifest.xml · 无组件、无权限的模块清单。
@@ -1449,7 +1449,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── WorkEnvFileRepository.kt · 工作区文件面接口（用户侧：浏览/预览/导入/新建/导出/统计/能力档案；AI 八件套工具不经本接口直走引擎，两面共用同一 PathGuard 与限额）：listDir（500 截断）/readText（512K 截断 truncated）/importFile（20M 上限、同名 (1) 后缀，返回实际落位路径）/createEntry（新建空文件或目录，同名已存在/名称非法 = false，2026-11-11）/delete/exportZip（files/ 子树整包）/stats/capabilities（suspend+IO 调度——首调真 exec 数枚进程，绝不可主线程即取）；越界/非法路径 = null/false 绝不抛异常（实现见 core:workenv）
 │   │   │   │   ├── SkillRepository.kt   · 技能仓库接口（#72 M6：管理面 + AI 工具面共用实现〔core:skill〕）：list 摘要扫描〔ListSkillResult = summaries + errorMessage〕/create(name)〔**只建目录——SKILL.md 不自动生成，2026-11-10 用户裁定**〕/skillMdTemplate〔SKILL.md frontmatter 模板预填——模板唯一权威防 feature 层复制格式知识〕/delete/tree〔目录级浏览〕/readText〔1MB 上限〕/writeText〔不存在即创建〕/createFolder/deleteEntry〔拒删技能根〕；契约 = 失败 null/false + errorMessage 绝不抛；实现见 core:skill
 │   │   │   │   ├── LinuxEnvRepository.kt · **工作区容器接口**（M4 2026-10-29「一个工作区就是一个容器」重写，仓库接口第 16 个）：install(envId)/startInstall(envId)〔后台受理，立即返回〕/status〔envId→五态流〕/installFailures/clearInstallFailure/reinstall/uninstall/imageInfo/statusOf(envId)/containerPath(envId)〔落盘绝对路径，配置页胶囊数据源〕/defaultContainerUrl；**登记面（containers/addContainer/removeContainer/containerState）随容器层整体退役**；镜像源 = RootfsRegistry 内置常量，**sha256 一律不校验**（→ M4方案.md）
-│   │   │   │   ├── MemoryRepository.kt · 记忆仓库接口（四元组定位 scope+category+name：文件库 content 层 write/replace/append/delete + updateFileFields 字段层〔带重命名语义，锁内写新删旧〕+ **注入池两口：setPinned〔只拨常驻开关，不动顺序〕/ reorder〔全列顺序写回，常驻与否都参与〕** + 会话清理 + 沉淀历史 runsFlow/clearRuns）
+│   │   │   │   ├── MemoryRepository.kt · 记忆仓库接口（四元组定位 scope+category+name：文件库 content 层 write/replace/append/delete + updateFileFields 字段层〔带重命名语义，锁内写新删旧〕+ **注入池两口：setPinned〔只拨常驻开关，不动顺序〕/ reorder〔全列顺序写回，常驻与否都参与〕** + 会话清理 + 记忆变更订阅与按域清理运行摘要）
 │   │   │   │   └── AttachmentRepository.kt · 附件垃圾回收接口：clearPending()（待发目录整目录盲删——按定义那里的文件不被任何消息行引用）+ sweepOrphans(keepYoungerThanMs)（已发目录「目录枚举 − message_part 引用集」差集清扫；⚠ 引用集必须单表无 JOIN 查询——JOIN 会缩引用集删活文件）；年龄闸 5min（挡「改名完成但行未落库」，promote 后须 setLastModified）；目录名常量 UploadDirName/PendingDirName
 │   │   │   ├── attachment/         · 附件路径工具 + 文件归一化判定层（纯 JVM，无 Android 依赖）
 │   │   │   │   ├── GeneratedImageFiles.kt · 生成图片格式识别与附件写入。
@@ -1997,7 +1997,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── src/main/java/com/mine/minechat/core/datastore/
 │   │   │   ├── SettingsDataStore.kt · 个性化设置底层读写（颜色模式/主题/动态颜色/自定义主题 JSON + 特效 5 键 + 用户档案 3 键 + 字体组 1 键 + 崩溃日志开关 1 键；偏好域 2026-10-14 拆至 PreferenceSettingsDataStore；themeSettings/userProfile 每次发射顺写各自 SP 镜像 + 同名 Snapshot() 首帧同步快照；effectSettings 顺写 effect 镜像 + effectSettingsSnapshot()——毛玻璃/涌动/侧边栏重进首帧不闪默认态）
 │   │   │   ├── CustomThemeStore.kt · 在同一 Preferences 事务内维护自定义主题列表及选中 ID。
-│   │   │   ├── PreferenceSettingsDataStore.kt · 偏好开关域底层读写（十六键自成一体拆出：markdown/latex/mermaid/html/rich_html/auto_scroll/haptic/nav_button/restore_last_session/user_avatar/message_bubble/assistant_header/date_time/token_stats/fold_thinking/http_body + 流 + 十六 setter；preferenceSettings 每次发射顺写偏好 SP 镜像 + preferenceSettingsSnapshot() 首帧同步快照——根治重进首帧富路由两门误判「关」闪源码卡；与 SettingsDataStore 共用同一 settings DataStore 实例；restore_last_session setter 顺写启动镜像）
+│   │   │   ├── PreferenceSettingsDataStore.kt · 读写内容渲染、聊天显示、行为及调试偏好，更新首帧同步读取的镜像。
 │   │   │   ├── PreferenceMirror.kt · 同步读取的偏好镜像，供设置和聊天首帧使用。
 │   │   │   ├── EffectMirror.kt · 特效五键 SP 镜像（internal，effect_mirror：avatar_surge/message_animation/glass_blur/sidebar_mode/chat_header_style；write 随特效流发射顺写 + snapshot 同步读出；供 Chat 首帧 initialValue 零闪默认态——顶栏布局键位 2026-10-24 新增，否则重进首帧会闪一帧简洁/普通错档）
 │   │   │   ├── ThemeMirror.kt · 主题四键 SharedPreferences 镜像（internal，theme_mirror 微型 SP 文件：write 随主题流发射顺写 + snapshot 同步读出供 MainActivity 首帧 initialValue——根治「先默认主题 1-2 秒后闪切」；DataStore 仍为唯一权威源，镜像失效最坏 = 闪一帧等同旧行为）
@@ -2307,12 +2307,12 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── TriggerScheduler.kt · 时间五族下一次到期计算（At/After/Every/Daily/Weekly/Cron；**Rounds 恒 null 不参与时间面——轮次面由编排器事件评估**；After 锚定创建时刻秒口径、Every 间隔对齐、Daily/Weekly 墙钟 IANA 时区）
 │   │       │   │   ├── CronExpression.kt · 严格解析五段数字表达式，按规则和时区计算下次匹配。
 │   │       │   │   └── TimeTriggerEngine.kt · 进程内定期扫描，条件更新到期点后派发；错过的时点合并一次。
-│   │       │   └── di/AutomationModule.kt · automationModule（2026-11-09 v2）：事件总线（= AutomationEventPort 实现）+ AutomationDispatcher 别名（编排器）+ Deliver 总线 + **ChildEngine（turns Lazy 断环）** + 编排器（roundsCounter 注入 + init 即订阅总线）+ 时间触发引擎 + 记忆 Runner
+│   │       │   └── di/AutomationModule.kt · 装配事件总线、运行器、按时和按轮次派发及结果通知。
 │   │       └── test/java/com/mine/minechat/core/automation/
 │   │           ├── engine/ConfiguredAutomationDispatchTest.kt · 验证增量消费、重生成去重、宿主子任务和回传。
 │   │           ├── engine/AutomationDispatchTest.kt · 验证原会话唤醒、内置动作等价派发和缺预设跳过。
-│   │           ├── engine/AutomationEventBusTest.kt · 验证按事件订阅、全量订阅和退订。
-│   │           ├── engine/MemoryConsolidationRunnerTest.kt · runner 执行体路由契约 5 例（2026-11-09 v2）：payload 命中会话走会话路 / 无载荷按锚分派 + 手动档全库整理 / 任务模型透传 / 调度器抛错记失败态不炸 / 跳过与失败如实入账
+│   │           ├── engine/AutomationEventBusTest.kt · 验证全部事件及其载荷到达订阅者。
+│   │           ├── engine/MemoryConsolidationRunnerTest.kt · 验证来源会话、整理结果、缺少来源和调度错误。
 │   │           ├── engine/RoundAutomationEngineTest.kt · 覆盖轮次、重生成、定时回传和内置任务执行分流。
 │   │           └── trigger/TriggerSchedulerTest.kt · 验证时间触发器及 CRON 的严格校验、跨闰年和夏令时。
 │   ├── backup/                     · 整机备份/覆盖恢复引擎（M1；Android library · namespace com.mine.minechat.core.backup · 依赖 core:model/domain/database/datastore/memory/knowledge + coroutines/serialization/Koin；方案 design/功能/数据管理/方案.md；对账零 Koin 在 app startKoin 前跑）

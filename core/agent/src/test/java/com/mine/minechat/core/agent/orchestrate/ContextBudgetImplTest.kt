@@ -143,7 +143,6 @@ class ContextBudgetImplTest {
         override suspend fun setAssistantHeader(display: com.mine.minechat.core.model.AssistantHeaderDisplay) = TODO()
         override suspend fun setDateTime(enabled: Boolean) = TODO()
         override suspend fun setTokenStats(enabled: Boolean) = TODO()
-        override suspend fun setFoldThinking(enabled: Boolean) = TODO()
         override suspend fun setHttpBody(enabled: Boolean) = TODO()
         override suspend fun setProfileName(name: String) = TODO()
         override suspend fun setProfileAvatar(avatar: String) = TODO()

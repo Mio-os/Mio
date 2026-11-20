@@ -85,7 +85,7 @@ class ChatViewModel internal constructor(
     // 错误事件总线：生成失败 / 缺模型 / 缺服务商等 → 底部 Snackbar（不进消息气泡）。
     val errorEvents: SharedFlow<String> = host.errorEvents
 
-    // 轻提示事件总线：通用「未实现」占位文案 → 底部 Snackbar。
+    // 聊天操作的轻提示。
     val noticeEvents: SharedFlow<String> = host.noticeEvents
 
     // 会话维度滚动位置记忆（寄存于宿主）：跨 Home 真换页的 pane dispose 存活，返回时按会话恢复；还落盘（只记最后所在会话）。
@@ -116,9 +116,6 @@ class ChatViewModel internal constructor(
 
     fun onRemoveAttachment(index: Int) = host.onRemoveAttachment(index)
     fun onSendClick() = host.onSendClick()
-
-    // 生成中发送 = 排队：本轮完整收口后发出。
-    fun onQueueNextTurn() = host.onQueueNextTurn()
 
     internal fun pendingOf(sessionId: String) = host.pendingOf(sessionId)
 
@@ -169,7 +166,4 @@ class ChatViewModel internal constructor(
     fun onNewChat() = host.onNewChat()
 
     fun onCancelGenerate() = host.onCancelGenerate()
-
-    // 通用占位（保留给后续未实现入口）。
-    fun onDevelopStub() = host.onDevelopStub()
 }

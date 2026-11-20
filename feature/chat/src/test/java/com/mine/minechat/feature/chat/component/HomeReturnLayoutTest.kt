@@ -121,9 +121,9 @@ class HomeReturnLayoutTest {
             MineChatTheme {
                 val holder = rememberSaveableStateHolder()
                 Box(Modifier.fillMaxSize()) {
-                    if (mounted) holder.SaveableStateProvider(requireNotNull(projection.value.sessionId)) {
-                        CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                            val state by projection.collectAsStateWithLifecycle()
+                    if (mounted) CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                        val state by projection.collectAsStateWithLifecycle()
+                        holder.SaveableStateProvider(requireNotNull(state.sessionId)) {
                             Box(Modifier.fillMaxSize().testTag("chat")) {
                                 ChatSessionSwitcher(
                                     state, remember { LruMap(4) }, MessageDisplayConfig(avatarSurge = false),

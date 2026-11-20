@@ -214,7 +214,6 @@ class ScopedMemoryViewModelTest {
         val repo = FakeMemoryRepository()
         val vm = vm(repo)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.shownByCategory.toList(mutableListOf()) }
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.shownFiles.toList(mutableListOf()) }
         vm.bind(MemoryScope.assistant("a1"))
         repo.emitFiles(
             MemoryScope.assistant("a1"),
@@ -226,9 +225,8 @@ class ScopedMemoryViewModelTest {
         val byCategory = vm.shownByCategory.value
         assertEquals(listOf("p1"), byCategory[MemoryCategory.PROFILE]?.map { it.name }, "左页数据在场")
         assertEquals(listOf("c1"), byCategory[MemoryCategory.COMPREHENSIVE]?.map { it.name }, "右页数据同时在场")
-        // 切页签只换「当前页」便捷视图，两栏快照不变（离场副本才能继续画自己那份）
+        // 切换页签后两栏快照仍可独立读取。
         vm.onTabSelect(1)
-        assertEquals(listOf("c1"), vm.shownFiles.value.map { it.name })
         assertEquals(listOf("p1"), vm.shownByCategory.value[MemoryCategory.PROFILE]?.map { it.name })
         assertEquals(listOf("c1"), vm.shownByCategory.value[MemoryCategory.COMPREHENSIVE]?.map { it.name })
     }

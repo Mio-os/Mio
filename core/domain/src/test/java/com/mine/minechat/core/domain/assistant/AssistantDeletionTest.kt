@@ -11,7 +11,6 @@ import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.Schedule
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.MemoryCategory
-import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryWriteResult
@@ -88,7 +87,6 @@ class AssistantDeletionTest {
         ): Unit = TODO()
         override suspend fun deleteSessionMemory(sessionId: String) { deletedSessions += sessionId }
         override suspend fun deleteGlobalProgressByMessages(messageIds: List<String>): Unit = TODO()
-        override fun runsFlow(scope: MemoryScope): Flow<List<MemoryConsolidationRun>> = TODO()
         override suspend fun clearRuns(scope: MemoryScope) { clearedRunScopes += scope }
     }
 
@@ -110,9 +108,7 @@ class AssistantDeletionTest {
         override suspend fun getById(id: String): com.mine.minechat.core.model.AutomationTask? = TODO()
         override suspend fun upsert(task: com.mine.minechat.core.model.AutomationTask) { TODO() }
         override suspend fun delete(id: String) { TODO() }
-        override fun runsOf(taskId: String): Flow<List<com.mine.minechat.core.model.AutomationRun>> = TODO()
         override suspend fun recordRun(run: com.mine.minechat.core.model.AutomationRun) { TODO() }
-        override suspend fun clearRuns(taskId: String) { TODO() }
         override suspend fun deleteByAnchor(anchorId: String) { deletedAnchors += anchorId }
         override suspend fun sweepRuns(cutoff: Long) { TODO() }
     }

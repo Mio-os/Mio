@@ -70,7 +70,6 @@ class GreetingSeederTest {
         override suspend fun setAssistantHeader(display: AssistantHeaderDisplay): Unit = TODO()
         override suspend fun setDateTime(enabled: Boolean): Unit = TODO()
         override suspend fun setTokenStats(enabled: Boolean): Unit = TODO()
-        override suspend fun setFoldThinking(enabled: Boolean): Unit = TODO()
         override suspend fun setHttpBody(enabled: Boolean): Unit = TODO()
         override suspend fun setProfileName(name: String): Unit = TODO()
         override suspend fun setProfileAvatar(avatar: String): Unit = TODO()

@@ -9,7 +9,7 @@ import com.mine.minechat.core.model.AutomationTarget
 import com.mine.minechat.core.model.AutomationTask
 import kotlinx.coroutines.flow.Flow
 
-// 自动化任务仓库接口（实现在 data 模块）：任务 CRUD + run 历史 + 观测流
+// 自动化任务仓库接口（实现在 data 模块）：任务配置、触发认领和运行记录
 interface AutomationRepository {
 
     // 全部任务（含系统内置，按 kind+updatedAt 排序）
@@ -55,14 +55,8 @@ interface AutomationRepository {
     // 删除（系统任务拒删）
     suspend fun delete(id: String)
 
-    // 某任务的 run 历史（倒序限量）
-    fun runsOf(taskId: String): Flow<List<AutomationRun>>
-
     // 记录一次 run
     suspend fun recordRun(run: AutomationRun)
-
-    // 清空某任务的 run 历史
-    suspend fun clearRuns(taskId: String)
 
     // 按锚清理（删会话/助手时联动清该锚名下全部任务）
     suspend fun deleteByAnchor(anchorId: String)

@@ -101,7 +101,6 @@ class CrashFallbackScreenLayoutTest {
         override suspend fun setAssistantHeader(display: AssistantHeaderDisplay) = Unit
         override suspend fun setDateTime(enabled: Boolean) = Unit
         override suspend fun setTokenStats(enabled: Boolean) = Unit
-        override suspend fun setFoldThinking(enabled: Boolean) = Unit
         override suspend fun setHttpBody(enabled: Boolean) = Unit
         override suspend fun setProfileName(name: String) = Unit
         override suspend fun setProfileAvatar(avatar: String) = Unit

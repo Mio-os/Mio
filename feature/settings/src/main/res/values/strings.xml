@@ -79,7 +79,6 @@
     <string name="settings_item_message_bubble">显示消息气泡</string>
     <string name="settings_item_datetime">显示日期和时间</string>
     <string name="settings_item_token_stats">显示 Token 统计</string>
-    <string name="settings_item_fold_thinking">自动折叠思考</string>
 
     <!-- 功能组 item -->
     <string name="settings_item_http_body">记录 HTTP 响应体</string>
@@ -314,7 +313,6 @@
     <string name="settings_item_message_bubble_desc">显示用户与助手消息的气泡背景</string>
     <string name="settings_item_datetime_desc">显示消息发送的日期和时间</string>
     <string name="settings_item_token_stats_desc">显示消息的 Token 用量统计</string>
-    <string name="settings_item_fold_thinking_desc">默认折叠助手的思考内容</string>
     <string name="settings_item_http_body_desc">抓包页记录响应体（含流式每个 chunk），二进制响应不采集</string>
 
     <!-- 布局子页（2026-10-24）：分区「主页面」内的顶栏布局两档 -->

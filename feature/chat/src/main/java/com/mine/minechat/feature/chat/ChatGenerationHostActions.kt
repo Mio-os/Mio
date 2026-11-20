@@ -8,9 +8,6 @@ package com.mine.minechat.feature.chat
 // 点发送：链路与顺序契约见 ChatSendCoordinator。
 internal fun ChatGenerationHost.onSendClick() = sender.send()
 
-// 生成中发送 = 排队（整轮收口后发出）。
-internal fun ChatGenerationHost.onQueueNextTurn() = sender.queueNextTurn()
-
 internal fun ChatGenerationHost.pendingOf(sessionId: String) = commands.pending(sessionId)
 
 // 撤回一条待发输入（内核队列权威）。

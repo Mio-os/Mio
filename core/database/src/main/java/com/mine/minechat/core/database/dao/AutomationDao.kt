@@ -42,7 +42,7 @@ interface AutomationTaskDao {
     ): Int
 }
 
-// 自动化运行 DAO：run 历史（倒序限量）+ TTL 清扫。
+// 自动化运行账本：记录、认领、投递恢复与结算。
 @Dao
 interface AutomationRunDao {
     @Query("SELECT * FROM automation_runs WHERE taskId = :taskId AND trigger_key = :key AND logical_target = :target LIMIT 1")
@@ -60,12 +60,6 @@ interface AutomationRunDao {
 
     @Query("SELECT * FROM automation_runs WHERE kernel_run_id IS NOT NULL AND status = 'RUNNING'")
     suspend fun unfinishedDeliveries(): List<AutomationRunEntity>
-
-    @Query("SELECT * FROM automation_runs WHERE taskId = :taskId ORDER BY started_at DESC LIMIT :limit")
-    fun runsOf(taskId: String, limit: Int = 50): Flow<List<AutomationRunEntity>>
-
-    @Query("DELETE FROM automation_runs WHERE taskId = :taskId")
-    suspend fun clearByTask(taskId: String)
 
     @Query("DELETE FROM automation_runs WHERE started_at < :cutoff")
     suspend fun deleteExpiredBefore(cutoff: Long)

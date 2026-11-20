@@ -41,7 +41,6 @@ data class MessageDisplayConfig(
     val assistantHeader: AssistantHeaderDisplay = AssistantHeaderDisplay.Assistant,
     val dateTime: Boolean = true,
     val tokenStats: Boolean = true,
-    val autoCollapseThinking: Boolean = true,
     // 身份（用户 / 助手 / 当前模型）
     val userName: String = "Mine",
     val userAvatarImage: String = "",
