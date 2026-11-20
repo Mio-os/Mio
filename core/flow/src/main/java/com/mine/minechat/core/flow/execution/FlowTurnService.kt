@@ -77,7 +77,9 @@ class FlowTurnService(
 
         val runId = listener.executionId ?: replyId
         val generation = runner()
-        val active = generation.intervention(identity.copy(replyId = replyId, userMessageId = userId), config, request.input)
+        val active = generation.intervention(identity.copy(replyId = replyId, userMessageId = userId), assistant, config, request.input) {
+            request.promptHistory ?: messageRepo.getTimeline(sessionId).messages
+        }
         val executor = FlowNodeExecutor(generation, executions, messageRepo, sessionRepo,
             runId, identity, assistant, config, modelId, receipts?.parentId ?: userId, replyId,
             intervention = active, retainContext = graph.nodes.any { it.parallelTasks.isNotEmpty() },
@@ -126,10 +128,7 @@ class FlowTurnService(
                 sessionRepo.touch(sessionId)
                 listener.onPartsSnapshot(final)
             } else {
-                val materials = active?.materials.orEmpty()
-                val graphInput = if (materials.isEmpty()) text else text + "\n" +
-                    kotlinx.serialization.json.Json.encodeToString(materials)
-                engine.execute(graph, sessionId, graphInput.ifBlank { null }, audited)
+                engine.execute(graph, sessionId, text.ifBlank { null }, audited)
             }
             executions.finish(runId, com.mine.minechat.core.model.FlowExecutionStatus.SUCCEEDED)
             onTimelineChanged(sessionId)

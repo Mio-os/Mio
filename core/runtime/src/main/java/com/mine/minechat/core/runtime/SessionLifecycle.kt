@@ -20,12 +20,16 @@ class SessionLifecycle(
     private val automation: AutomationRepository,
     private val todos: TodoListStore,
     private val timeline: RuntimeTimeline,
+    private val stepStore: com.mine.minechat.core.agent.orchestrate.InterventionStepStore? = null,
 ) : SessionLifecycleCommands {
     suspend fun withStoppedAssistantSessions(ids: List<String>, delete: suspend () -> Unit) {
         val kernel = runtime.awaitReady()
         holdSessionTree(kernel, sessions, ids.toSet()) { affected ->
             delete()
-            affected.forEach { id -> if (sessions.getById(id) == null) kernel.forget(id) }
+            affected.forEach { id -> if (sessions.getById(id) == null) {
+                kernel.forget(id)
+                stepStore?.deleteSession(id)
+            } }
         }
     }
 
@@ -43,6 +47,7 @@ class SessionLifecycle(
                     memory.clearRuns(MemoryScope.session(id))
                     automation.deleteByAnchor(id)
                     todos.delete(id)
+                    stepStore?.deleteSession(id)
                     timeline.changed(id)
                 }
                 if (messageIds.isNotEmpty()) memory.deleteGlobalProgressByMessages(messageIds)

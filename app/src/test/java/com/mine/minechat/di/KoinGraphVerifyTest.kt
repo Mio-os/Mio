@@ -37,6 +37,7 @@ class KoinGraphVerifyTest {
                 // Android 的 ViewModel 创建上下文为创作库的两种草稿注入 SavedStateHandle。
                 definition<com.mine.minechat.feature.creation.CreationLibraryViewModel>(androidx.lifecycle.SavedStateHandle::class),
                 definition<com.mine.minechat.feature.creation.VideoCreationModel>(androidx.lifecycle.SavedStateHandle::class),
+                definition<com.mine.minechat.feature.chat.RunInterventionViewModel>(SessionConfigOwner::class),
                 definition<SessionLocalToolsViewModel>(SessionConfigOwner::class),
                 definition<SettingsThemeCreateViewModel>(ThemeColorMode::class),
                 definition<SettingsThemeEditViewModel>(String::class),

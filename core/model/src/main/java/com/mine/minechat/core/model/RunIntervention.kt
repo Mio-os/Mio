@@ -7,6 +7,23 @@ import kotlinx.serialization.json.*
 enum class RunPhase { BEFORE_MAIN, BEFORE_COMMIT }
 
 @Serializable
+enum class StepContext { CURRENT, RECENT, BRANCH, REPLY }
+
+@Serializable
+data class InterventionStep(
+    val id: String,
+    val instruction: String = "",
+    val enabled: Boolean = true,
+    val presetId: String = "",
+    val modelId: String = "",
+    val context: StepContext = StepContext.CURRENT,
+    val recentTurns: Int = 3,
+    val toolNames: Set<String>? = null,
+    val requiredTools: Set<String> = emptySet(),
+    val updateReply: Boolean = false,
+)
+
+@Serializable
 data class RunActionBinding(
     val action: String,
     val output: String,
@@ -20,10 +37,23 @@ data class RunIntervention(
     val actions: List<RunActionBinding> = emptyList(),
     val materials: List<String> = emptyList(),
     val result: String? = null,
-)
+    val steps: List<InterventionStep> = emptyList(),
+) {
+    val hasLegacyActions get() = actions.isNotEmpty() || materials.isNotEmpty() || result != null
+}
 
 fun List<RunIntervention>.validateInterventions() {
     require(distinctBy { it.phase }.size == size) { "同一阶段只能配置一次" }
+    val ids = mutableSetOf<String>()
+    for (stage in this) for (step in stage.steps) {
+        require(ids.add(step.id) && step.id.isNotBlank()) { "步骤标识重复或缺失" }
+        require(step.instruction.isNotBlank()) { "请填写步骤任务" }
+        require(step.context != StepContext.RECENT || step.recentTurns > 0) { "最近轮数至少为 1" }
+        require(stage.phase == RunPhase.BEFORE_COMMIT || (step.context != StepContext.REPLY && !step.updateReply)) {
+            "主回复提交前才能读取或更新候选回复"
+        }
+        require(step.toolNames?.containsAll(step.requiredTools) != false) { "必用工具必须在本步开放" }
+    }
     val names = mutableSetOf("run.input")
     for (stage in sortedBy { it.phase.ordinal }) {
         if (stage.phase == RunPhase.BEFORE_COMMIT) names += "run.reply"

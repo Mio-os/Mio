@@ -39,7 +39,10 @@ data class ActionValue(val value: JsonElement, val parts: List<ChatMessagePart>)
 
 class MainRunIntervention(
     private val stages: List<RunIntervention>,
-    input: List<ChatMessagePart>,
+    private val input: List<ChatMessagePart>,
+    private val history: List<ChatMessage> = emptyList(),
+    private val executeStep: suspend (RunPhase, InterventionStep, List<ChatMessage>, List<ChatMessagePart>) -> List<ChatMessagePart> =
+        { _, _, _, _ -> error("步骤执行器未连接") },
     private val execute: suspend (RunActionBinding, JsonObject) -> ActionValue,
 ) {
     init { stages.validateInterventions() }
@@ -47,17 +50,46 @@ class MainRunIntervention(
     var materials: List<ChatMessagePart> = emptyList()
         private set
 
+    private val products = mutableListOf<ChatMessagePart>()
+    private var preparedAttachments: List<ChatMessagePart> = emptyList()
+
+    private suspend fun steps(stage: RunIntervention, initialReply: List<ChatMessagePart>?): List<ChatMessagePart>? {
+        var reply = initialReply
+        for (step in stage.steps.filter { it.enabled }) {
+            val branch = when (step.context) {
+                StepContext.BRANCH -> history
+                StepContext.RECENT -> {
+                    val complete = com.mine.minechat.core.domain.consolidation.completedMemoryConversation(history)
+                    val first = complete.filter { it.role == ChatRole.User }.takeLast(step.recentTurns).firstOrNull()
+                    if (first == null) emptyList() else complete.dropWhile { it.id != first.id }
+                }
+                else -> emptyList()
+            }
+            val parts = if (step.context == StepContext.REPLY) reply.orEmpty()
+                else input + products + reply.orEmpty()
+            val result = executeStep(stage.phase, step, branch, parts)
+            products += result
+            if (step.updateReply) reply = result + reply.orEmpty().filter { it.isInterventionAttachment() && it !in result }
+        }
+        return reply
+    }
+
     suspend fun begin(): List<ChatMessagePart>? {
         val stage = stages.find { it.phase == RunPhase.BEFORE_MAIN } ?: return null
         val result = runStage(stage)
-        materials = stage.materials.flatMap { outputs.getValue(it).parts }
+        products += stage.materials.flatMap { outputs.getValue(it).parts }
+        val firstStepProduct = products.size
+        steps(stage, null)
+        preparedAttachments = products.drop(firstStepProduct).filter { it.isInterventionAttachment() }.distinct()
+        materials = products.toList()
         return result
     }
 
     suspend fun finish(candidate: List<ChatMessagePart>): List<ChatMessagePart> {
-        val stage = stages.find { it.phase == RunPhase.BEFORE_COMMIT } ?: return candidate
-        outputs["run.reply"] = ActionValue.parts(candidate)
-        return runStage(stage) ?: candidate
+        val withFiles = candidate + preparedAttachments.filterNot { it in candidate }
+        val stage = stages.find { it.phase == RunPhase.BEFORE_COMMIT } ?: return withFiles
+        outputs["run.reply"] = ActionValue.parts(withFiles)
+        return steps(stage, runStage(stage) ?: withFiles).orEmpty()
     }
 
     private suspend fun runStage(stage: RunIntervention): List<ChatMessagePart>? {
@@ -75,5 +107,16 @@ class MainRunIntervention(
         is JsonPrimitive -> if (value.isString && value.content.startsWith('$')) {
             outputs.getValue(value.content.drop(1)).value
         } else value
+    }
+}
+
+internal fun ChatMessagePart.isInterventionAttachment() =
+    this is ChatMessagePart.Image || this is ChatMessagePart.Document || this is ChatMessagePart.Deliverable
+
+internal fun List<ChatMessagePart>.forInterventionModel(model: ModelInfo): List<ChatMessagePart> = map { part ->
+    when {
+        part is ChatMessagePart.Image && Modality.IMAGE !in model.inputModalities -> ChatMessagePart.Text("图片：${part.url}")
+        part is ChatMessagePart.Deliverable -> ChatMessagePart.Text("交付文件：${part.description} ${part.path}")
+        else -> part
     }
 }

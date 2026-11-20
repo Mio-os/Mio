@@ -50,6 +50,7 @@ internal class FlowNodeExecutor(
             identity = identity.copy(replyId = id, toolScopeId = id, flowTaskId = id), assistant = assistant,
             sessionConfig = AgentConfigResolver.forFlowNode(config, task.presetId),
             history = context(history), userInput = listOf(ChatMessagePart.Text(input)),
+            flowInterventionMaterials = intervention?.materials.orEmpty(),
             onFirstToken = {}, onRoundAwaiting = {}, onDelta = {},
             persist = { parts, _, usage, _, stats, _, _ ->
                 totals.put(id, usage, stats)
@@ -81,7 +82,7 @@ internal class FlowNodeExecutor(
                 identity = identity.copy(replyId = if (isFinal) replyId else id, flowTaskId = id), assistant = assistant,
                 sessionConfig = AgentConfigResolver.forFlowNode(config, node.presetId),
                 systemPromptOverride = routeHint.orEmpty(), history = prompt.history,
-                userInput = prompt.userInput,
+                userInput = prompt.userInput, flowInterventionMaterials = intervention?.materials.orEmpty(),
                 receiptMessages = receiptMessages,
                 onFirstToken = {}, onRoundAwaiting = {}, onDelta = {},
                 persist = { parts, mid, usage, lastUsage, stats, _, finishedAt ->

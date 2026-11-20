@@ -218,6 +218,7 @@ class AgentRuntimeFactoryTest {
         scripts: List<List<ChatStreamEvent>>,
         sessionPreset: TavernPreset? = null,
         store: KernelStore = KernelStore.Noop,
+        tools: List<Tool> = emptyList(),
         dispatchTool: (String, TurnIdentity) -> ToolResultContent = { name, _ -> error("Unexpected tool $name") },
     ) {
         val sessions = FakeSessions().apply { rows["s"] = ChatSession("s", "Test", "a", modelId = "m") }
@@ -268,8 +269,8 @@ class AgentRuntimeFactoryTest {
         }, runner = { inbox ->
             ChatGenerationRunner(
                 models, providers, stream, object : ToolCatalog {
-                    override fun all() = emptyList<Tool>()
-                    override fun findByName(name: String): Tool? = null
+                    override fun all() = tools
+                    override fun findByName(name: String) = tools.find { it.definition.name == name }
                     override suspend fun refreshMCP(serverIds: List<String>) = Unit
                 },
                 object : ToolDispatcher {

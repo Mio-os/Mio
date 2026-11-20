@@ -89,6 +89,7 @@ class ChatPromptAssembler(
         workspace: WorkspaceRun? = null,
         deferWorkspace: Boolean = false,
         storyAction: AutomationTask? = null,
+        requireSelectedPreset: Boolean = false,
     ): AssembledPrompt {
         val (inputText, images) = ChatInputMapper.userInputOf(userInput)
         // 折叠窗口（阶段 4）：历史只送 ChainWindow.promptWindow 段（压缩后 = 最新摘要行起），老行不删、只是不进 prompt
@@ -121,6 +122,7 @@ class ChatPromptAssembler(
             lookup = presetRepo::getById,
             builtin = { presetRepo.getById(BUILTIN_PRESET_ID) },
         ) ?: error("内置预设缺失（BootstrapService 未播种或被删）——提示词工程管线的地板不可用")
+        check(!requireSelectedPreset || payload.source == PromptRouteResolver.PayloadSource.CONFIG) { "步骤绑定的预设已删除" }
         val preset = payload.preset
         val workspacePrompt = WorkspacePrompt.place(preset, workspace, workspaceSkills, skillRepo)
         // Regenerating an assistant message supplies the original user text in history.

@@ -39,4 +39,44 @@ class MainRunInterventionTest {
         assertThrows(IllegalArgumentException::class.java) { listOf(stage).validateInterventions() }
         assertThrows(IllegalArgumentException::class.java) { listOf(stage.copy(actions = emptyList(), result = "run.reply")).validateInterventions() }
     }
+
+    @Test fun `scope order and updated candidate are local to one run`() = runBlocking {
+        fun text(s: String) = listOf(ChatMessagePart.Text(s))
+        fun turn(i: Int) = listOf(ChatMessage("u$i", ChatRole.User, text("q$i")),
+            ChatMessage("a$i", ChatRole.Assistant, text("a$i"), parentId = "u$i", finishedAt = i.toLong()))
+        val lookup = InterventionStep("lookup", "lookup", context = StepContext.RECENT, recentTurns = 1)
+        val check = InterventionStep("check", "check", context = StepContext.BRANCH)
+        val polish = InterventionStep("polish", "polish", context = StepContext.REPLY, updateReply = true)
+        val audit = polish.copy(id = "audit", updateReply = false)
+        val stages = listOf(RunIntervention(RunPhase.BEFORE_MAIN, steps = listOf(lookup, check)),
+            RunIntervention(RunPhase.BEFORE_COMMIT, steps = listOf(polish, audit)))
+        val seen = mutableListOf<String>()
+        val runtime = MainRunIntervention(stages, text("current"), turn(1) + turn(2), { _, step, history, input ->
+            seen += step.id
+            when (step.id) {
+                "lookup" -> { assertEquals(listOf("u2", "a2"), history.map { it.id }); assertEquals(text("current"), input) }
+                "check" -> { assertEquals(4, history.size); assertEquals(text("current") + text("lookup"), input) }
+                "polish" -> { assertTrue(history.isEmpty()); assertEquals(text("candidate"), input) }
+                "audit" -> { assertTrue(history.isEmpty()); assertEquals(text("polish"), input) }
+            }
+            text(step.id)
+        }) { _, _ -> error("unexpected legacy action") }
+        assertNull(runtime.begin())
+        assertEquals(text("lookup") + text("check"), runtime.materials)
+        assertEquals(text("polish"), runtime.finish(text("candidate")))
+        assertEquals(listOf("lookup", "check", "polish", "audit"), seen)
+    }
+
+    @Test fun `recovery reuses finished products and never replays an uncertain tool submission`(
+        @org.junit.jupiter.api.io.TempDir dir: java.io.File,
+    ) = runBlocking {
+        val image = listOf(ChatMessagePart.Image("media://one"))
+        InterventionStepStore(dir).once("s","run","finished") { image }
+        assertEquals(image, InterventionStepStore(dir).once("s","run","finished") { error("duplicate submit") })
+        runCatching { InterventionStepStore(dir).once("s","run","inflight") { error("interrupted") } }
+        var repeated = false
+        val error = runCatching { InterventionStepStore(dir).once("s","run","inflight") { repeated = true; image } }
+        assertTrue(error.isFailure)
+        assertFalse(repeated)
+    }
 }

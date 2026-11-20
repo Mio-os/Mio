@@ -64,6 +64,7 @@ internal val agentRuntimeModule = module {
         ChatPromptAssembler(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get())
     }
     // 会话事件日志：写口 filesDir/session-log 单写者顺序落盘，prompt 快照内容寻址；写失败静默不影响生成。
+    single { com.mine.minechat.core.agent.orchestrate.InterventionStepStore(File(androidContext().filesDir, "session-log/interventions")) }
     single<SessionRecorder> {
         val context: Context = get()
         val root = File(context.filesDir, "session-log")
@@ -126,6 +127,7 @@ internal val agentRuntimeModule = module {
                     toolCatalog = koin.get(), toolDispatcher = koin.get(), toolDescriptionRepo = koin.get(),
                     mcpServerRepo = koin.get(), revealRegistry = koin.get(), promptAssembler = koin.get(),
                     compactor = ToolLoopCompactor(ContextCompressor(koin.get(), koin.get(), koin.get(), timeoutMs = 120_000), koin.get()),
+                    stepStore = koin.get(),
                     recorder = koin.get(), inboxFor = inboxFor, hooks = koin.get(), roundAutomation = koin.get(),
                 )
             },
@@ -141,7 +143,7 @@ internal val agentRuntimeModule = module {
     }
     single<com.mine.minechat.core.domain.session.AgentQueries> { com.mine.minechat.core.runtime.RuntimeAgentQueries(get()) }
     single<com.mine.minechat.core.domain.session.AgentInteractions> { com.mine.minechat.core.runtime.RuntimeInteractions(get(), get(), get()) }
-    single { SessionLifecycle(get(), get(), get(), get(), get(), get(), get()) }
+    single { SessionLifecycle(get(), get(), get(), get(), get(), get(), get(), get()) }
     single<SessionLifecycleCommands> { get<SessionLifecycle>() }
     single {
         com.mine.minechat.core.domain.assistant.AssistantDeletion(get(), get(), get(), get(), get(), get(),

@@ -147,7 +147,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── AutomationDeliverWiring.kt · 自动化 Deliver 轨投递接线：收 AutomationDeliverBus.requests → `programmatic.submit(source=SCHEDULE)`；prompt 已由编排器框定 `[自动化]` 前缀
 │   │       │   ├── ChatScreen.kt · 聊天页入口，收集交互状态和字体设置，挂载消息、输入、工具回交及会话配置。
 │   │       │   ├── ChatScreenMounts.kt · 聊天宿主订阅已选字体组，并向正文、富内容、流程、朗读、问答和编辑器提供各自的上下文。
-│   │       │   ├── RunInterventionScreen.kt · 按助手或会话编辑动作、参数、顺序、材料与提交结果。
+│   │       │   ├── RunInterventionScreen.kt · 主会话与助手的两阶段步骤列表及编辑入口。
+│   │       │   ├── RunInterventionViewModel.kt · 绑定真实资源、配置写入和当前会话最近步骤记录。
+│   │       │   ├── InterventionStepEditor.kt · 编辑任务、资源、输入范围、顺序与回复处理。
 │   │       │   ├── SessionConfigScreen.kt · 按路由归属装配工具、绑定、执行模式、运行干预和压缩页。
 │   │       │   ├── SubagentChatScreen.kt · 复用 ChatScreen，以子会话 ID 创建作用域选中态和宿主，进场刷新时间线。
 │   │       │   ├── ChatScopedHostFactory.kt · 独立页选中态、草稿和呈现缓存，共用应用运行时。
@@ -1337,7 +1339,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── RegexGroup.kt       · 全局正则组（RegexGroup id/name/scriptCount；组概念仅 GLOBAL 作用域，成员走 regex_scripts.group_id，删组级联删脚本）
 │   │       ├── ChatSession.kt      · 会话（id/标题 + assistantId/modelId/时间戳 + pinned 置顶 + parentSessionId 父会话标记〔子代理真会话〕+ originMessageId 出生锚〔行随消息存亡，null=无锚永生〕+ config 会话配置快照〔#47 v38：创建瞬间读助手当时值整包定型冻结、助手后改不回溯；null=新聊天未落库态〕+ **sessionType（MAIN/SUBAGENT/MEMORY/AUTO，v39 显式列）/ depth（主 0、直接子 1）**；id 一律完整 UUID v4、无 sub- 前缀）
 │   │       ├── AutomationRecipe.kt · 任务说明、执行方式、输入窗口及触发目标的配置与校验。
-│   │       ├── RunIntervention.kt · 主 Run 两个阶段的有序动作、具名输入和输出校验。
+│   │       ├── RunIntervention.kt · 主运行的阶段、步骤、上下文与必用工具约束，以及旧配置解码。
 │   │       ├── Automation.kt · 自动化的动作、触发器、作用范围、执行方式和运行记录模型。
 │   │       ├── SessionPermission.kt · 档位、存储状态和工具访问类别
 │   │       ├── AgentConfigLayer.kt · 稀疏覆盖、字段来源及会话基线的可序列化结构。
@@ -1827,8 +1829,11 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   └── orchestrate/        · 会话引擎编排（#81 服务化方案：T9.3 四管道搬家目的地；纯 JVM）
 │   │   │       ├── SessionTaskResolverImpl.kt · 会话任务解析实现：会话 → 助手（显式 id 优先，回退会话归属）；仓库接口注入（SessionRepository + AssistantRepository）
 │   │   │       ├── ContextBudgetImpl.kt · 上下文压缩决策实现（T9.2 自 feature:chat ChatCompressor 下沉）：读会话行快照 → CompressConfig 五件（modelId 经 TaskModelResolver(config) / windowTokens 走 resolveModelId 同发送链路取聊天模型 / trigger·keep·ratio 原样不夹范围）→ CompressionPlanner.decide → 引擎（注入 lambda 保可测，生产 = ContextCompressor::compress）→ insertSummary → 接回缝上；通知/回音留消费方（BudgetOutcome 带原因返回）
-│   │       │   ├── InterventionActions.kt · 以本轮身份执行显式模型和工具动作，写入会话日志。
-│   │       │   ├── MainRunIntervention.kt · 在同一主 Run 中传递动作数据并解析继续与提交结果。
+│   │       │   ├── InterventionActions.kt · 已保存的旧版模型和工具动作执行器。
+│   │       │   ├── InterventionStepRunner.kt · 使用预设、模型与受宿主授权的工具执行单个步骤。
+│   │       │   ├── InterventionStepStore.kt · 认领本轮步骤、读取已完成产物及清理会话记录。
+│   │       │   ├── AutomationPromptMaterials.kt · 将轮内自动化的文本和视觉资料加入模型请求。
+│   │       │   ├── MainRunIntervention.kt · 控制前后步骤顺序、上下文窗口、材料和候选回复。
 │   │       │   ├── ChatGenerationRunner.kt · 解析模型与工具、组装提示词并接入生成循环；按当前执行面是否支持轮内回执，给工具提供对应能力。
 │   │   │       ├── GenerateWithPresenter.kt · 发送和重生成的回复分段、落库、版本目标与输入父锚；将当前任务的插话接纳条件交给生成端口。
 │   │   │       ├── SubagentTurnRunner.kt · 执行子会话请求、保存回复并提供终态结果。普通回执发给直接父会话，必需回执的完整结果交给内核在执行结束时投递。
@@ -1936,6 +1941,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   └── WorkspaceBindingService.kt · 工作目录校验和工作区绑定切换。
 │   │   └── src/test/java/com/mine/minechat/core/runtime/
 │   │       ├── AgentRuntimeFactoryTest.kt · 生产工厂无头集成测试，覆盖 FLOW 节点与子任务的预设继承及回复落库。
+│   │       ├── InterventionRuntimeTest.kt · 验证两种主运行模式下的预设、模型、必用工具、图片和单次提交。
 │   │       ├── RuntimeAutoCompressionTest.kt · 人工发送跨过压缩阈值时的模型请求、摘要历史、后续对话及压缩失败回退测试。
 │   │       ├── RuntimeReceiptAttributionTest.kt · 通过生产运行时复现 21＋2 次请求与收口后回执开轮，对照主 run ID、回执归属、消息分段及模型收到的正文。
 │   │       ├── RuntimeRequiredReceiptsTest.kt · 生产运行时验证分批回执、可选派遣、异归属插话与停止，核对模型超限重试时首次交付的回执仍逐份保留原文。

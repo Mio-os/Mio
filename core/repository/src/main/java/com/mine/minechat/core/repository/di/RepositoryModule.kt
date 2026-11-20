@@ -124,11 +124,14 @@ val repositoryModule = module {
         com.mine.minechat.core.repository.FlowExecutionRepositoryImpl(get())
     }
     // 会话检索（#72 M3）：消息全文 LIKE + 事件日志；读口与 ChatModule 的 session-log 同根
+    single<com.mine.minechat.core.domain.session.SessionLogSource> {
+        FileSessionLogSource(File(androidContext().filesDir, "session-log"))
+    }
     single<SessionQuery> {
         SessionQueryImpl(
             partDao = get(),
             sessionRepo = get(),
-            logSource = FileSessionLogSource(File(androidContext().filesDir, "session-log")),
+            logSource = get(),
         )
     }
     // 自动化任务仓库（2026-11-07）：任务 CRUD + run 历史 + TTL 清扫

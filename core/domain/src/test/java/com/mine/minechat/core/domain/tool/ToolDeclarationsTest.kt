@@ -55,6 +55,8 @@ class ToolDeclarationsTest {
         val groups = listOf("workspace", "plugin-group")
         val direct = resolver.resolve(target, groups, model, provider)
         assertEquals(listOf("read", "plugin", "mcp"), direct.map { it.name })
+        assertEquals(listOf("plugin"), resolver.resolve(target, emptyList(), model, provider,
+            selectedNames = setOf("plugin", "other")).map { it.name })
         val initialTask = resolver.resolve(task, groups, model, provider)
         assertEquals(direct.take(2), initialTask)
         assertEquals("user text", initialTask.first().description)

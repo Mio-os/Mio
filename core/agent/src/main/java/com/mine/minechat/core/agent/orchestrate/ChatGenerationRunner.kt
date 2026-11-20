@@ -64,19 +64,29 @@ class ChatGenerationRunner(
     private val hooks: com.mine.minechat.core.domain.tool.AgentHookBus =
         com.mine.minechat.core.domain.tool.AgentHookBus.EMPTY,
     private val roundAutomation: com.mine.minechat.core.domain.automation.RoundAutomation? = null,
+    stepStore: InterventionStepStore? = null,
 ) {
     private val declarations = ToolDeclarations(toolCatalog, toolDispatcher, toolDescriptionRepo, mcpServerRepo, revealRegistry)
 
     private val interventionActions = InterventionActions(modelRepo, providerRepo, chatStreamRepo, toolCatalog,
         toolDispatcher, mcpServerRepo, revealRegistry, recorder)
 
+    private val stepRunner = InterventionStepRunner(modelRepo, providerRepo, chatStreamRepo, declarations,
+        toolDispatcher, revealRegistry, promptAssembler, recorder, stepStore)
+
     suspend fun intervention(
-        identity: TurnIdentity, config: SessionConfig, input: List<ChatMessagePart>,
+        identity: TurnIdentity, assistant: Assistant, config: SessionConfig, input: List<ChatMessagePart>,
+        history: suspend () -> List<ChatMessage>,
     ): MainRunIntervention? {
         val plan = kotlin.coroutines.coroutineContext[MainInterventionPlan] ?: return null
         val scope = identity.copy(workspaceConfig = config,
             workspace = identity.workspace ?: promptAssembler.openWorkspace(identity.sessionId, config, temporary = false))
-        return MainRunIntervention(plan.stages, input) { binding, args ->
+        val branch = if (plan.stages.any { stage -> stage.steps.any { it.enabled && it.context in setOf(
+                com.mine.minechat.core.model.StepContext.RECENT, com.mine.minechat.core.model.StepContext.BRANCH) } }) history() else emptyList()
+        val beforeUser = branch.indexOfFirst { it.id == identity.userMessageId }.let { if (it < 0) branch else branch.take(it) }
+        return MainRunIntervention(plan.stages, input, beforeUser, { phase, step, past, parts ->
+            stepRunner.run(requireNotNull(plan.runId ?: identity.replyId), phase, step, scope, assistant, config, past, parts)
+        }) { binding, args ->
             interventionActions.execute(plan.runId, binding, args, scope, config)
         }
     }
@@ -115,6 +125,7 @@ class ChatGenerationRunner(
         receiptMessages: List<com.mine.minechat.core.model.PromptMessage> = emptyList(),
         allowSteer: Boolean = true,
         flowFinalIntervention: MainRunIntervention? = null,
+        flowInterventionMaterials: List<ChatMessagePart> = emptyList(),
     ) {
         // FLOW 会话不经此路径执行的兜底守卫：绕过分派层带 FLOW 进来时可读回绝，绝不静默跑自由模式
         if ((sessionConfig ?: SessionConfig()).runMode == com.mine.minechat.core.model.RunMode.FLOW) {
@@ -122,7 +133,7 @@ class ChatGenerationRunner(
         }
         val initial = AgentConfigResolver.sessionSnapshot(sessionConfig, assistant)
         val originalInput = userInput.ifEmpty { history.lastOrNull { it.id == identity.userMessageId && it.role == com.mine.minechat.core.model.ChatRole.User }?.parts.orEmpty() }
-        val active = if (isolatedInbox) null else intervention(identity, initial, originalInput)
+        val active = if (isolatedInbox) null else intervention(identity, assistant, initial, originalInput) { history }
         val direct = active?.begin()
         if (direct != null) {
             val now = System.currentTimeMillis()
@@ -260,7 +271,7 @@ class ChatGenerationRunner(
             true
         }
         try {
-            loop.run(userInput + active?.materials.orEmpty())
+            loop.run(userInput + (active?.materials ?: flowInterventionMaterials).forInterventionModel(model))
         } catch (e: CancellationException) {
             if (!committingIntervention) persistPartial()
             throw e
@@ -274,18 +285,3 @@ class ChatGenerationRunner(
 
 // 中断但半截已落库（取消/失败路径 persistPartial 成功后换装上抛——消费方文案「已保留已生成的内容」）。
 class InterruptedWithPersistedPartial(val original: Throwable) : Exception(original.message, original)
-
-private fun List<PromptMessage>.injectAutomationData(
-    pre: com.mine.minechat.core.domain.automation.RoundAutomationResult?,
-    visionEnabled: Boolean,
-): List<PromptMessage> {
-    if (pre == null) return this
-    val text = pre.text.takeIf { it.isNotBlank() }?.let { listOf("【本轮自动化返回的资料】\n$it") }.orEmpty()
-    val images = if (visionEnabled) pre.modelImages.map { com.mine.minechat.core.model.PromptImage(it) } else emptyList()
-    if (text.isEmpty() && images.isEmpty()) return this
-    val target = indexOfLast { it.role == "user" }
-    return if (target < 0) this + PromptMessage("user", text, images)
-    else mapIndexed { index, message ->
-        if (index == target) message.copy(texts = message.texts + text, images = message.images + images) else message
-    }
-}

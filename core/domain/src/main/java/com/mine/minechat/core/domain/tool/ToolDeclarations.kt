@@ -24,13 +24,16 @@ class ToolDeclarations(
         enabled: Boolean = true,
         excludedGroups: Set<String> = emptySet(),
         config: com.mine.minechat.core.model.SessionConfig? = identity.workspaceConfig ?: identity.runtimeConfig,
+        selectedNames: Set<String>? = null,
     ): List<ToolDefinition> {
         if (!enabled || model.resolveNativeWebSearch(provider) == NativeWebSearch.GEMINI) return emptyList()
         val serverIds = servers.servers.first().filter { it.enabled }.map { it.id }
         val overrides = descriptions.overrides.first()
-        val available = residentToolsWithRevealed(
-            catalog.poolTools(serverIds), groups, reveals.revealed(identity.toolScopeId ?: identity.sessionId),
-        ).mapNotNull { tool ->
+        val pool = catalog.poolTools(serverIds)
+        val selected = if (selectedNames == null)
+            residentToolsWithRevealed(pool, groups, reveals.revealed(identity.toolScopeId ?: identity.sessionId))
+        else pool.filter { it.definition.name in selectedNames }
+        val available = selected.mapNotNull { tool ->
             val definition = tool.definitionFor(config)
             if (!modelVisibleTool(definition, identity, excludedGroups)) null
             else overrides[definition.name]?.let { definition.copy(description = it) } ?: definition
