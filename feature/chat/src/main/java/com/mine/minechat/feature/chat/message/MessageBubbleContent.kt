@@ -29,7 +29,7 @@ import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.message.parts.withInlineSearchCitations
-import com.mine.minechat.feature.chat.voice.TtsPlaybackPhase
+import com.mine.minechat.core.audio.TtsPlaybackPhase
 import kotlin.math.roundToInt
 
 @Composable

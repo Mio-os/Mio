@@ -22,9 +22,9 @@ import com.mine.minechat.feature.chat.message.parts.richtext.LocalPreparedMarkdo
 import com.mine.minechat.feature.chat.message.parts.richtext.LocalPreparedMarkdownWindow
 import com.mine.minechat.core.model.MessageSource
 import com.mine.minechat.core.model.log.ProbeGate
-import com.mine.minechat.feature.chat.voice.TtsPlaybackController
-import com.mine.minechat.feature.chat.voice.TtsPlaybackPhase
-import com.mine.minechat.feature.chat.voice.TtsPlaybackState
+import com.mine.minechat.core.audio.TtsPlaybackController
+import com.mine.minechat.core.audio.TtsPlaybackPhase
+import com.mine.minechat.core.audio.TtsPlaybackState
 
 // 消息列表条目 DSL（正向布局：消息时间正序，新内容在底；纯消息项，无底锚）。
 // ⚠ 新消息插入不自动进视口（key 锚定保旧位）——跟随中的可见性由钉底效应按探出量补滚，是功能不是冗余。

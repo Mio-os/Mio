@@ -182,7 +182,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── DrawerSessionRow.kt · 【2026-11-13 长按菜单外层 Box → AppPopover（无焦点 + 拦截层 + 返回键归属）】抽屉单条会话行：圆角高亮 + 多选勾 + 长按菜单（右对齐；**多选/置顶/重命名/创建分支/删除 五项，2026-11-09**）+ 组头（置顶/日期，均收 `modifier` 动画槽）+ 幽灵菜单守卫（DisposableEffect：Lazy item 回收时弹窗随槽销毁、onDismissRequest 不回调，残留态会让菜单滚回视口凭空弹出；挂 animateItem 后该守卫随淡出延后一个动画时长触发，语义不变）；⚠ 菜单外 0 尺寸包裹 Box 不可撤——DropdownMenu 锚取宿主 bounds.bottom，整行作锚会让菜单下坠一行；动画 modifier 必须落整行根 Box（不是内层 Row）；行内容拆 DrawerSessionRowContent，Row 修饰符链与包裹留主体
 │   │       │   │   ├── DayNightClock.kt · 日昼夜时钟卡：卡底随主题透明，只留滑轨·滑块/夜间星点/底两列界限字；当前时间为 8sp 小字挂滑块下方跟随（在 DayNightTrack 内）；日落/日出标 10sp；15s tick + active = 抽屉开闸；文字辉光仅暗底（primary tint + blur 近似）
 │   │       │   │   ├── DayNightSky.kt · 时钟卡昼夜分段数学与星空：日落 17:59/日出 05:54 硬编码常量 + 段内进度 + 星窗 21:00–05:00（两端 30 分钟渐显渐隐）+ drawStars（16 星，色 = 主题 onSurface）
-│   │       │   │   ├── DayNightTrack.kt · 时钟卡轨道 + 滑块：左段 primary 渐变/右段 onSurface 12% + 滑块 1s easeOutCubic 插值/跨段瞬移（SnapThreshold）+ 呼吸光晕（primary 25%）+ 日/月图标弹跳切换 + 随动当前时间（8sp tnum 挂滑块正下方、夹取全程在轨道内；轨道区 46dp）；随动小字拆 DayThumbTimeText（BoxScope 扩展，自测宽）
+│   │       │   │   ├── DayNightTrack.kt · 日夜时钟轨道、滑块和日月切换。呼吸参数在绘制层读取，随行时刻钳在轨道内。
 │   │       │   │   ├── FocuslessScrimDialog.kt · 无抢焦点弹窗壳（2026-11-13 输入态保键盘案）：focusless `Popup` + 全屏遮罩（点遮罩 = 关）+ 居中内容（内容层自吞点按防误关）；本版 Compose `DialogProperties` 无 decorative ⇒ Dialog/AlertDialog 窗口必抢焦点必收键盘，输入态要保键盘的弹窗（思考档位/后台中心二级窗/子代理删除确认）统一换本壳；返回键收不到，由各宿主 BackHandler 兜「先关弹窗」
 │   │       │   │   ├── InertSheetDragHandle.kt · sheet 拖拽把手（2026-11-13 三拍「还原」，用户令）：外观/按压反馈照 M3 原装——32×4 横条（onSurfaceVariant）+ 上下各 22dp 留白 + 按压白块（bounded ripple，宿主 = 全宽 × 48dp 把手区，与 M3 包装层 clickable 同构）；**只删两行为不还原**：长按 tooltip（占位）与点按收面板（onClick 空操作）；把手不拦截拖动 ⇒ 下滑收面板照常；附件面板与消息「更多」面板共用
 │   │       │   │   ├── ShellApprovalDialog.kt · 当前根会话的单次工具确认弹窗
@@ -392,9 +392,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   └── ChatViewStateStore.kt · 视图状态持久化口（Koin 单例，宿主与抽屉 VM 共用）：chat_view_state SP = 权威源（非镜像）；两组键两种时机——抽屉 drawer_index/offset（开即写，去抖）/ 列表 last_session_id + last_scroll_anchor（锚消息 id）+ last_scroll_offset（只记最后所在会话，⚠ 三键单次 edit 提交；旧 index 格式键只清不写、读侧锚键缺失 = 无记忆一次性作废）；读全同步（调用点在首帧组合前）；写用 apply()（热路径不阻塞）
 │   │       │   ├── LruMap.kt · 有界 LRU map（internal）：LinkedHashMap(accessOrder=true) + removeEldestEntry（形态与 core:model 的 SynchronizedLruCache 同源，差别 = 本类刻意不加锁；不用 android.util.LruCache——纯 JVM 单测可跑，后者在 local test 是空壳 stub）；⚠ 仅主线程访问（无锁：加锁反而掩盖契约违反）；accessOrder=true ⇒ get 也算访问
 │   │       │   ├── voice/           · 语音面（输入：长按胶囊录音 → 松手识别 → 回填草稿；朗读：每条助手消息「听」→ TTS → 分段播放）
-│   │       │   │   ├── VoiceInputController.kt · 聊天语音输入状态机，执行长按录音、松手转写与草稿回填；只用启用且就绪的 ASR。
-│   │       │   │   ├── TtsPlaybackController.kt · 聊天朗读状态机。按配置选整段或 PCM 流，切换会话时取消旧网络和播放器。
-│   │       │   │   ├── VoiceTranscriber.kt · 识别依赖面（fun interface）：只 `transcribe(profile, audio, fileName, language)`。收窄的唯一目的 = 状态机可纯 JVM 测（SpeechService 是 final class 且兼管 TTS/ASR）；生产实现 = `SpeechService.transcribe` 的 object 表达式（⚠ suspend SAM 不能用 lambda 简写）
+│   │       │   │   ├── TtsPlaybackController.kt · 聊天气泡读取共用朗读控制器的 CompositionLocal。
 │   │       │   │   └── VoiceInputWiring.kt · UI 接线（`rememberVoiceInputWiring`）：RECORD_AUDIO 运行时申请 + 错误文案转全局 Snackbar；**授权成功不自动开录**，只提示「请再长按一次」（弹框期间手指大概率已抬，自动开录会录到「放下手机」片段且**松手事件已错过 ⇒ 录音永不停止**）；返 `VoiceInputWiring(state, amplitude, onLongPressStart, onLongPressEnd)` 喂 ComposerBindings（state/amplitude = 胶囊波形的驱动流）
 │   │       │   ├── navigation/ChatRoute.kt · 聊天、子代理会话和待发附件图片预览的 Navigation 3 路由。
 │   │       │   ├── history/SessionHistoryPane.kt · 会话轨迹、历史分页及按需事件详情。
@@ -1133,10 +1131,27 @@ MineChat/  (D:\Mine\MineChat)
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │           └── java/com/mine/minechat/feature/datamanage/
 │               └── DataManageViewModelTest.kt · 覆盖备份估算、错误、导入预览、取消操作及一次性提示。
-│   ├── pets/                        · 独立桌宠空页。
-│   │   ├── build.gradle.kts · Compose Android Library 配置。
-│   │   ├── src/main/AndroidManifest.xml · 无组件、无权限的模块清单。
-│   │   └── src/main/java/com/mine/minechat/feature/pets/PetsScreen.kt · 无状态的全幅空白容器。
+│   ├── pets/                       · Home 的宠物渲染、任务收发、助手与会话绑定及语音交互。
+│   │   ├── build.gradle.kts         · 桌宠 Android Library 配置。
+│   │   ├── src/main/AndroidManifest.xml · 模块清单。
+│   │   ├── src/main/java/com/mine/minechat/feature/pets/
+│   │   │   ├── PetsRoute.kt · 桌宠页签生命周期、权限和模型导入入口。
+│   │   │   ├── PetsScreen.kt · 宠物、绑定状态和小窗的全页排布。
+│   │   │   ├── PetsViewModel.kt · 草稿、绑定、运行投影与语音收发。
+│   │   │   ├── PetsUiState.kt · 桌宠绑定、任务和输入状态。
+│   │   │   ├── PetTasks.kt · 复用会话发送、运行历史和终态回复查询。
+│   │   │   ├── di/PetsModule.kt · 桌宠依赖注册。
+│   │   │   ├── component/PetBindingPicker.kt · 依次选择助手及主会话。
+│   │   │   ├── component/PetPanel.kt · 多行输入、语音和运行记录小窗。
+│   │   │   ├── model/PetModel.kt · 模型描述和包内资源校验。
+│   │   │   ├── model/PetModelStore.kt · 从文件提供方导入并定位选中模型。
+│   │   │   ├── model/PetZip.kt · 有界解压单模型 ZIP。
+│   │   │   ├── model/PetEgl.kt · EGL surface 与上下文的生命周期。
+│   │   │   └── model/PetTextureView.kt · 在 GL 线程渲染 Cubism 并更新口型。
+│   │   └── src/test/java/com/mine/minechat/feature/pets/
+│   │       ├── PetBindingTest.kt · 验证绑定映射、草稿隔离和中文录音追加。
+│   │       ├── PetTasksTest.kt · 验证发送目标、结果归属及排队投影。
+│   │       └── model/PetArchiveTest.kt · 验证 ZIP 与模型引用、口型映射。
 │   ├── home/                        · 主页、桌宠、创作库与设置共用的导航容器。
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + androidx.activity.compose 供 BackHandler）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
@@ -1376,6 +1391,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── StorageStats.kt     · 数据占用快照（文本字节/图片·文件磁盘大小 + AssistantUsage 每助手聚合）；⚠ textCharCount 口径 = Unicode 码点（SQLite LENGTH 语义，astral 字符计 1）
 │   │       ├── UsageStats.kt       · 主页统计快照（今日/累计 token + 今日/累计用户消息数；一次性聚合非实时流，Long 防溢出）；token=SUM(prompt)+SUM(completion) 且 cached 不并入、不按 is_selected 过滤；消息数只算 role 用户且 is_selected；权威定义 → design/功能/主页统计/方案.md §4
 │   │       ├── GeminiPrebuiltVoices.kt · Gemini TTS 标准预置名称目录。
+│   │       ├── PetSettings.kt     · 桌宠绑定引用、自动播报与模型路径。
 │   │       ├── VoiceProfile.kt     · 语音配置领域视图，按方向解析有效连接、模型及流式播放方式。
 │   │       ├── VoiceProtocol.kt    · 按语音方向声明端点与默认模型。支持流式播放的协议声明 PCM 格式。
 │   │       ├── Pcm16Format.kt · 原始 PCM 的采样率、声道数和每帧字节数。
@@ -1424,6 +1440,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── ToolDescriptionRepository.kt · 工具描述覆盖接口：overrides Flow（工具名→描述）+ setOverride(toolName, description)
 │   │   │   │   ├── WebSearchRepository.kt · 搜索和连接配置的域契约
 │   │   │   │   ├── ToolSettingsRepository.kt · 工具配置读写，包含 Gateway Key、Hanime Cookie 和 MCP 长时任务配置。
+│   │   │   │   ├── PetSettingsRepository.kt · 桌宠绑定、播报开关和本地模型设置接口。
 │   │   │   │   ├── VoiceProfilesRepository.kt · 语音配置仓库接口：profiles Flow + save(整体覆盖)。**存储 = provider + model**（一条 VoiceProfile = 一个 provider 连接 + 一个 type=TTS/ASR 的 model；能力参数落 model.capability_config，密钥只住 provider.api_key）
 │   │   │   │   ├── PresetRepository.kt · 预设接口：presets Flow + getById/upsert/delete（ST 组装管线消费；身份定位一律 id，无默认预设概念——未绑定预设走原生简单路线）
 │   │   │   │   ├── WorldBookRepository.kt · 世界书接口：globalWorldBooks Flow + ensurePrivateBook（助手单内置书：有则取第一本/无则自动建）+ getById/getByIds/getPrivateForAssistant/upsert/delete（ST 组装管线，无 observeByOwner）
@@ -2009,6 +2026,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── src/main/java/com/mine/minechat/core/datastore/
 │   │   │   ├── SettingsDataStore.kt · 个性化设置底层读写（颜色模式/主题/动态颜色/自定义主题 JSON + 特效 5 键 + 用户档案 3 键 + 字体组 1 键 + 崩溃日志开关 1 键；偏好域 2026-10-14 拆至 PreferenceSettingsDataStore；themeSettings/userProfile 每次发射顺写各自 SP 镜像 + 同名 Snapshot() 首帧同步快照；effectSettings 顺写 effect 镜像 + effectSettingsSnapshot()——毛玻璃/涌动/侧边栏重进首帧不闪默认态）
 │   │   │   ├── CustomThemeStore.kt · 在同一 Preferences 事务内维护自定义主题列表及选中 ID。
+│   │   │   ├── PetSettingsDataStore.kt · 原子保存桌宠助手与会话绑定、TTS 开关和模型路径。
 │   │   │   ├── PreferenceSettingsDataStore.kt · 读写内容渲染、聊天显示、行为及调试偏好，更新首帧同步读取的镜像。
 │   │   │   ├── PreferenceMirror.kt · 同步读取的偏好镜像，供设置和聊天首帧使用。
 │   │   │   ├── EffectMirror.kt · 特效偏好的首帧同步快照，随 DataStore 特效流更新。
@@ -2354,17 +2372,279 @@ MineChat/  (D:\Mine\MineChat)
 │   │           ├── ZipGuardTest.kt · 5 例（合法解包、段/库哈希、路径穿越、重复条目）
 │   │           ├── RestoreStateMachineTest.kt · 5 例（apply/rollback/cleanupCommitted/cleanupPrepared/未完成状态拒绝二次 apply）
 │   │           └── RestoreReconcilerTest.kt · 5 例（COMMITTED 清 success / 无状态清旧 success / 保留 failure / APPLYING 经 reconciler 回滚 / PREPARED 只清暂存）
-│   ├── audio/                      · 麦克风录音（语音输入底座；**只做采集与封装，不做识别、不管权限**）：`AudioSource` 接口（便于编排层单测替换）+ `AudioRecorder` 实现（16kHz/单声道/16bit PCM = 云端 ASR 共同下限；停止时自封 44 字节 WAV 头〔裸 PCM 按 wav 解码会 400〕；采集协程与 `stop()` 用 join 收尾保证末帧不丢；初始化失败给可读文案而非 AudioRecord 错误码）；**实时响度 `amplitude: StateFlow<Float>`**（2026-11-04：采集循环每块 PCM 算 RMS→dBFS→[-50,-10]dB 归一化 0..1，50ms 节流发布，波形 UI 的数据源）；Android library · 依赖 coroutines；manifest 仅声明 `RECORD_AUDIO`（运行时申请归 UI 层；**不声明前台服务**——当前是「手指按着才录」的前台可见手势，非后台录音）
+│   ├── audio/                      · Android 录音、解码、语音交互、播放与响度采样。
 │   │   ├── src/main/java/com/mine/minechat/core/audio/
 │   │   │   ├── AudioSource.kt · 录音能力接口：`isRecording` / **`amplitude: StateFlow<Float>`**（0..1 归一化实时响度，录音期才有值 ~20Hz，非录音期恒 0）/ `start(scope)` / `stop(): ByteArray?` / `cancel()`。**语义约定**：start 幂等（已在录不产生第二条流）/ stop 返 WAV 字节、没录到东西返 null（调用方据 null 区分「太短」与「有音频」）/ 异常文案必须面向用户可读。抽接口的唯一目的是让 `VoiceInputController` 状态机可纯 JVM 测（构造真 AudioRecord 必须真机）
+│   │   │   ├── PlaybackLevels.kt · 按 PCM 分箱计算播放响度并按文件播放位置读取。
+│   │   │   ├── TtsPlaybackController.kt · 共用 TTS 播放、暂停、切换和响度状态。
+│   │   │   ├── VoiceInputController.kt · 共用语音录制与识别状态机，处理取消及迟到结果。
+│   │   │   ├── VoiceTranscriber.kt · 语音转写调用接口。
 │   │   ├── PcmStreamPlayer.kt · 基于 AudioTrack 的可取消 PCM 播放，包含预缓冲与尾部排空。
 │   │   ├── VoiceSampleDecoder.kt · 从 Android 文件 URI 解码原始或压缩音轨。
 │   │   ├── VoiceSamplePcm.kt · 单声道混音、连续重采样、WAV 封装与时长约束。
 │   │   └── AudioRecorder.kt · 录制单声道 PCM16 WAV，采样率随调用指定，ASR 默认 16 kHz。
 │   │   └── src/test/java/com/mine/minechat/core/audio/
+│   │       ├── PlaybackLevelsTest.kt · 验证实际样本分箱、静音及尾部测量。
 │   │       ├── VoiceSamplePcmTest.kt · 验证分块立体声、重采样后的时长和两种录音的时长边界。
 │   │       ├── WavWrapTest.kt · 8 例（总长度/四标记位置/采样率=16000 且与常量同源/声道位深/字节率与块对齐/两长度字段自洽/PCM 原样搬运/空 PCM 不崩）
 │   │       └── AmplitudeTest.kt · 响度换算 8 例（2026-11-04）：纯静音归 0 / 空块不除零 / 恒幅 RMS 与手算一致 / 满幅钳 1 / 映射区间钉死〔-50→0、-10→1、两端钳〕/ 小端字节序对称 / 奇数长度只取整样本 / 说话音量落映射中段
+│   ├── live2d/                     · Live2D Cubism Android SDK 与 alive2d JNI。
+│   │   ├── build.gradle.kts
+│   │   ├── consumer-rules.pro
+│   │   ├── LICENSE-MineAvata
+│   │   ├── NOTICE.md
+│   │   └── src/
+│   │       └── main/
+│   │           ├── AndroidManifest.xml
+│   │           ├── cpp/
+│   │           │   ├── CMakeLists.txt
+│   │           │   ├── JE.h
+│   │           │   ├── Live2D.cpp
+│   │           │   ├── Live2DModel.cpp
+│   │           │   └── Live2D/
+│   │           │       ├── README.md
+│   │           │       ├── cmake/
+│   │           │       │   ├── Core.cmake
+│   │           │       │   ├── Framework.cmake
+│   │           │       │   ├── Glad.cmake
+│   │           │       │   ├── Live2D.cmake
+│   │           │       │   └── Main.cmake
+│   │           │       ├── Core/
+│   │           │       │   ├── CHANGELOG.md
+│   │           │       │   ├── LICENSE.md
+│   │           │       │   ├── README.ja.md
+│   │           │       │   ├── README.md
+│   │           │       │   ├── RedistributableFiles.txt
+│   │           │       │   ├── include/
+│   │           │       │   │   └── Live2DCubismCore.h
+│   │           │       │   └── lib/
+│   │           │       │       └── android/
+│   │           │       │           ├── arm64-v8a/
+│   │           │       │           │   └── libLive2DCubismCore.a
+│   │           │       │           ├── x86/
+│   │           │       │           │   └── libLive2DCubismCore.a
+│   │           │       │           └── x86_64/
+│   │           │       │               └── libLive2DCubismCore.a
+│   │           │       ├── Framework/
+│   │           │       │   ├── CHANGELOG.md
+│   │           │       │   ├── CMakeLists.txt
+│   │           │       │   ├── LICENSE.md
+│   │           │       │   ├── README.ja.md
+│   │           │       │   ├── README.md
+│   │           │       │   ├── TRANSLATION.md
+│   │           │       │   └── src/
+│   │           │       │       ├── CMakeLists.txt
+│   │           │       │       ├── CubismCdiJson.cpp
+│   │           │       │       ├── CubismCdiJson.hpp
+│   │           │       │       ├── CubismDefaultParameterId.cpp
+│   │           │       │       ├── CubismDefaultParameterId.hpp
+│   │           │       │       ├── CubismFramework.cpp
+│   │           │       │       ├── CubismFramework.hpp
+│   │           │       │       ├── CubismFrameworkConfig.hpp
+│   │           │       │       ├── CubismJsonHolder.hpp
+│   │           │       │       ├── CubismModelSettingJson.cpp
+│   │           │       │       ├── CubismModelSettingJson.hpp
+│   │           │       │       ├── ICubismAllocator.hpp
+│   │           │       │       ├── ICubismModelSetting.hpp
+│   │           │       │       ├── Live2DCubismCore.hpp
+│   │           │       │       ├── Effect/
+│   │           │       │       │   ├── CMakeLists.txt
+│   │           │       │       │   ├── CubismBreath.cpp
+│   │           │       │       │   ├── CubismBreath.hpp
+│   │           │       │       │   ├── CubismEyeBlink.cpp
+│   │           │       │       │   ├── CubismEyeBlink.hpp
+│   │           │       │       │   ├── CubismPose.cpp
+│   │           │       │       │   └── CubismPose.hpp
+│   │           │       │       ├── Id/
+│   │           │       │       │   ├── CMakeLists.txt
+│   │           │       │       │   ├── CubismId.cpp
+│   │           │       │       │   ├── CubismId.hpp
+│   │           │       │       │   ├── CubismIdManager.cpp
+│   │           │       │       │   └── CubismIdManager.hpp
+│   │           │       │       ├── Math/
+│   │           │       │       │   ├── CMakeLists.txt
+│   │           │       │       │   ├── CubismMath.cpp
+│   │           │       │       │   ├── CubismMath.hpp
+│   │           │       │       │   ├── CubismMatrix44.cpp
+│   │           │       │       │   ├── CubismMatrix44.hpp
+│   │           │       │       │   ├── CubismModelMatrix.cpp
+│   │           │       │       │   ├── CubismModelMatrix.hpp
+│   │           │       │       │   ├── CubismTargetPoint.cpp
+│   │           │       │       │   ├── CubismTargetPoint.hpp
+│   │           │       │       │   ├── CubismVector2.cpp
+│   │           │       │       │   ├── CubismVector2.hpp
+│   │           │       │       │   ├── CubismViewMatrix.cpp
+│   │           │       │       │   └── CubismViewMatrix.hpp
+│   │           │       │       ├── Model/
+│   │           │       │       │   ├── CMakeLists.txt
+│   │           │       │       │   ├── CubismMoc.cpp
+│   │           │       │       │   ├── CubismMoc.hpp
+│   │           │       │       │   ├── CubismModel.cpp
+│   │           │       │       │   ├── CubismModel.hpp
+│   │           │       │       │   ├── CubismModelUserData.cpp
+│   │           │       │       │   ├── CubismModelUserData.hpp
+│   │           │       │       │   ├── CubismModelUserDataJson.cpp
+│   │           │       │       │   ├── CubismModelUserDataJson.hpp
+│   │           │       │       │   ├── CubismUserModel.cpp
+│   │           │       │       │   └── CubismUserModel.hpp
+│   │           │       │       ├── Motion/
+│   │           │       │       │   ├── ACubismMotion.cpp
+│   │           │       │       │   ├── ACubismMotion.hpp
+│   │           │       │       │   ├── CMakeLists.txt
+│   │           │       │       │   ├── CubismExpressionMotion.cpp
+│   │           │       │       │   ├── CubismExpressionMotion.hpp
+│   │           │       │       │   ├── CubismExpressionMotionManager.cpp
+│   │           │       │       │   ├── CubismExpressionMotionManager.hpp
+│   │           │       │       │   ├── CubismMotion.cpp
+│   │           │       │       │   ├── CubismMotion.hpp
+│   │           │       │       │   ├── CubismMotionInternal.hpp
+│   │           │       │       │   ├── CubismMotionJson.cpp
+│   │           │       │       │   ├── CubismMotionJson.hpp
+│   │           │       │       │   ├── CubismMotionManager.cpp
+│   │           │       │       │   ├── CubismMotionManager.hpp
+│   │           │       │       │   ├── CubismMotionQueueEntry.cpp
+│   │           │       │       │   ├── CubismMotionQueueEntry.hpp
+│   │           │       │       │   ├── CubismMotionQueueManager.cpp
+│   │           │       │       │   └── CubismMotionQueueManager.hpp
+│   │           │       │       ├── Physics/
+│   │           │       │       │   ├── CMakeLists.txt
+│   │           │       │       │   ├── CubismPhysics.cpp
+│   │           │       │       │   ├── CubismPhysics.hpp
+│   │           │       │       │   ├── CubismPhysicsInternal.hpp
+│   │           │       │       │   ├── CubismPhysicsJson.cpp
+│   │           │       │       │   └── CubismPhysicsJson.hpp
+│   │           │       │       ├── Rendering/
+│   │           │       │       │   ├── CMakeLists.txt
+│   │           │       │       │   ├── CubismClippingManager.hpp
+│   │           │       │       │   ├── CubismClippingManager.tpp
+│   │           │       │       │   ├── CubismRenderer.cpp
+│   │           │       │       │   ├── CubismRenderer.hpp
+│   │           │       │       │   ├── D3D11/
+│   │           │       │       │   │   ├── CMakeLists.txt
+│   │           │       │       │   │   ├── CubismNativeInclude_D3D11.hpp
+│   │           │       │       │   │   ├── CubismOffscreenSurface_D3D11.cpp
+│   │           │       │       │   │   ├── CubismOffscreenSurface_D3D11.hpp
+│   │           │       │       │   │   ├── CubismRenderer_D3D11.cpp
+│   │           │       │       │   │   ├── CubismRenderer_D3D11.hpp
+│   │           │       │       │   │   ├── CubismRenderState_D3D11.cpp
+│   │           │       │       │   │   ├── CubismRenderState_D3D11.hpp
+│   │           │       │       │   │   ├── CubismShader_D3D11.cpp
+│   │           │       │       │   │   ├── CubismShader_D3D11.hpp
+│   │           │       │       │   │   └── CubismType_D3D11.hpp
+│   │           │       │       │   ├── D3D9/
+│   │           │       │       │   │   ├── CMakeLists.txt
+│   │           │       │       │   │   ├── CubismNativeInclude_D3D9.hpp
+│   │           │       │       │   │   ├── CubismOffscreenSurface_D3D9.cpp
+│   │           │       │       │   │   ├── CubismOffscreenSurface_D3D9.hpp
+│   │           │       │       │   │   ├── CubismRenderer_D3D9.cpp
+│   │           │       │       │   │   ├── CubismRenderer_D3D9.hpp
+│   │           │       │       │   │   ├── CubismRenderState_D3D9.cpp
+│   │           │       │       │   │   ├── CubismRenderState_D3D9.hpp
+│   │           │       │       │   │   ├── CubismShader_D3D9.cpp
+│   │           │       │       │   │   ├── CubismShader_D3D9.hpp
+│   │           │       │       │   │   └── CubismType_D3D9.hpp
+│   │           │       │       │   ├── Metal/
+│   │           │       │       │   │   ├── CMakeLists.txt
+│   │           │       │       │   │   ├── CubismCommandBuffer_Metal.hpp
+│   │           │       │       │   │   ├── CubismCommandBuffer_Metal.mm
+│   │           │       │       │   │   ├── CubismOffscreenSurface_Metal.hpp
+│   │           │       │       │   │   ├── CubismOffscreenSurface_Metal.mm
+│   │           │       │       │   │   ├── CubismRenderer_Metal.hpp
+│   │           │       │       │   │   ├── CubismRenderer_Metal.mm
+│   │           │       │       │   │   ├── CubismRenderingInstanceSingleton_Metal.h
+│   │           │       │       │   │   ├── CubismRenderingInstanceSingleton_Metal.m
+│   │           │       │       │   │   ├── CubismShader_Metal.hpp
+│   │           │       │       │   │   ├── CubismShader_Metal.mm
+│   │           │       │       │   │   ├── MetalShaders.metal
+│   │           │       │       │   │   └── MetalShaderTypes.h
+│   │           │       │       │   ├── OpenGL/
+│   │           │       │       │   │   ├── CMakeLists.txt
+│   │           │       │       │   │   ├── CubismOffscreenSurface_OpenGLES2.cpp
+│   │           │       │       │   │   ├── CubismOffscreenSurface_OpenGLES2.hpp
+│   │           │       │       │   │   ├── CubismRenderer_OpenGLES2.cpp
+│   │           │       │       │   │   ├── CubismRenderer_OpenGLES2.hpp
+│   │           │       │       │   │   ├── CubismShader_OpenGLES2.cpp
+│   │           │       │       │   │   └── CubismShader_OpenGLES2.hpp
+│   │           │       │       │   └── Vulkan/
+│   │           │       │       │       ├── CMakeLists.txt
+│   │           │       │       │       ├── CubismClass_Vulkan.cpp
+│   │           │       │       │       ├── CubismClass_Vulkan.hpp
+│   │           │       │       │       ├── CubismOffscreenSurface_Vulkan.cpp
+│   │           │       │       │       ├── CubismOffscreenSurface_Vulkan.hpp
+│   │           │       │       │       ├── CubismRenderer_Vulkan.cpp
+│   │           │       │       │       ├── CubismRenderer_Vulkan.hpp
+│   │           │       │       │       └── Shaders/
+│   │           │       │       │           ├── CMakeLists.txt
+│   │           │       │       │           └── src/
+│   │           │       │       │               ├── common.glsl
+│   │           │       │       │               ├── FragShaderSrc.frag
+│   │           │       │       │               ├── FragShaderSrcMask.frag
+│   │           │       │       │               ├── FragShaderSrcMaskInverted.frag
+│   │           │       │       │               ├── FragShaderSrcMaskInvertedPremultipliedAlpha.frag
+│   │           │       │       │               ├── FragShaderSrcMaskPremultipliedAlpha.frag
+│   │           │       │       │               ├── FragShaderSrcPremultipliedAlpha.frag
+│   │           │       │       │               ├── FragShaderSrcSetupMask.frag
+│   │           │       │       │               ├── VertShaderSrc.vert
+│   │           │       │       │               ├── VertShaderSrcMasked.vert
+│   │           │       │       │               └── VertShaderSrcSetupMask.vert
+│   │           │       │       ├── Type/
+│   │           │       │       │   ├── CMakeLists.txt
+│   │           │       │       │   ├── csmMap.hpp
+│   │           │       │       │   ├── csmRectF.cpp
+│   │           │       │       │   ├── csmRectF.hpp
+│   │           │       │       │   ├── csmString.cpp
+│   │           │       │       │   ├── csmString.hpp
+│   │           │       │       │   ├── csmVector.hpp
+│   │           │       │       │   └── CubismBasicType.hpp
+│   │           │       │       └── Utils/
+│   │           │       │           ├── CMakeLists.txt
+│   │           │       │           ├── CubismDebug.cpp
+│   │           │       │           ├── CubismDebug.hpp
+│   │           │       │           ├── CubismJson.cpp
+│   │           │       │           ├── CubismJson.hpp
+│   │           │       │           ├── CubismString.cpp
+│   │           │       │           └── CubismString.hpp
+│   │           │       ├── Glad/
+│   │           │       │   ├── CMakeLists.txt
+│   │           │       │   ├── README.md
+│   │           │       │   ├── include/
+│   │           │       │   │   ├── GL/
+│   │           │       │   │   │   └── glew.h
+│   │           │       │   │   └── KHR/
+│   │           │       │   │       └── khrplatform.h
+│   │           │       │   └── src/
+│   │           │       │       └── glad.c
+│   │           │       └── Main/
+│   │           │           ├── CMakeLists.txt
+│   │           │           └── src/
+│   │           │               ├── CMakeLists.txt
+│   │           │               ├── LAppAllocator.cpp
+│   │           │               ├── LAppAllocator.hpp
+│   │           │               ├── LAppDefine.cpp
+│   │           │               ├── LAppDefine.hpp
+│   │           │               ├── LAppModel.cpp
+│   │           │               ├── LAppModel.hpp
+│   │           │               ├── LAppPal.cpp
+│   │           │               ├── LAppPal.hpp
+│   │           │               ├── LAppTextureManager.cpp
+│   │           │               ├── LAppTextureManager.hpp
+│   │           │               ├── Log.cpp
+│   │           │               ├── Log.hpp
+│   │           │               ├── MatrixManager.cpp
+│   │           │               ├── MatrixManager.hpp
+│   │           │               ├── MotionTag.hpp
+│   │           │               ├── stb_image.h
+│   │           │               └── fine-grained/
+│   │           │                   ├── Model.cpp
+│   │           │                   └── Model.hpp
+│   │           └── java/
+│   │               └── com/
+│   │                   └── arkueid/
+│   │                       └── alive2d/
+│   │                           ├── Live2D.java
+│   │                           ├── Live2DModel.java
+│   │                           ├── MotionPriority.java
+│   │                           └── StandardParams.java
 │   ├── workenv/                    · Agent 工作环境，含工作区文件与项目根、每区 rootfs、Shell 和后台作业
 │   │   ├── CLAUDE.md               · WorkEnv 模块规则与现行实现索引
 │   │   ├── NOTICE.md               · WorkEnv 随包二进制、容器镜像来源、许可证与验证记录
@@ -2653,6 +2933,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── generation/ImageProfileKeys.kt · 图片配置专用 Keystore 别名与按记录 ID 认证的加解密。
 │   │       ├── ToolDescriptionRepositoryImpl.kt · 工具描述覆盖实现（委托 ToolDescriptionDataStore）
 │   │       ├── ToolSettingsRepositoryImpl.kt · 将 Gateway Key、Hanime Cookie 和 MCP 长时任务读写委托给工具配置 DataStore。
+│   │       ├── PetSettingsRepositoryImpl.kt · 桌宠设置的 DataStore 仓库实现。
 │   │       ├── VoiceProfilesRepositoryImpl.kt · 语音配置落盘到 VOICE provider 与 model。密钥独存，播放方式保存在能力 JSON。
 │   │       ├── security/ApiKeyCipher.kt · api_key 落盘编解码（接口 + Android Keystore AES-256-GCM 实现：密钥不可导出、`enc:v1:<base64(iv||ct)>` 落盘、无前缀旧明文兼容读、解密失败回空串+日志）
 │   │       ├── SpeechSoundCacheImpl.kt · cacheDir/tts 朗读缓存实现，流式 PCM 缓存由 PcmWavCache 读写。
@@ -2963,6 +3244,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── ops.md                  · 资源、构建签名、真机分工、流式与生命周期取证及交付。
 │   │   └── docs-rules.md           · 文档归属、规则写体、待办维护、文件树及同步纪律。
 │   ├── docs/                       · 成品实现文档区（现在时；触碰成品逻辑同任务修订）
+│   │   ├── 首页桌宠实现.md · 桌宠绑定、任务、语音与模型的成品说明。
 │   │   ├── BrowserUse实现.md · 等比浮窗、固定网页视口、工具协议和用户验收
 │   │   ├── 自定义主题实现.md · 创建、明暗色槽编辑、事务保存与用户验收。
 │   │   ├── 字体家族实现.md · 字体组的配置、正文与预览的逐字选字规则，以及中英混排验收。
@@ -3024,6 +3306,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── BrowserUse/ · 网页控件观察和动作能力的设计档案。
 │   │   │   ├── 方案.md · WebView 会话、控件筛选、用户指认、编号执行和验收。
 │   │   │   └── 待办清单.md · Browser Use 分家台账（全局 #103）。
+│   │   ├── 首页桌宠/ · 助手与会话绑定、小窗、语音和 Live2D 的方案。
+│   │   │   ├── 方案.md · 桌宠接入与验收口径。
+│   │   │   └── 待办清单.md · 首页桌宠验收与分支合并台账。
 │   │   ├── 桌宠入口/ · 底栏桌宠页签与独立空页的规划。
 │   │   │   ├── 方案.md · 五个位置、模块归属与验收边界。
 │   │   │   └── 待办清单.md · 桌宠入口分家台账（全局 #113）。

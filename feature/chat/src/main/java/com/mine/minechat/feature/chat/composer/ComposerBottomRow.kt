@@ -40,7 +40,7 @@ internal fun ComposerBottomRow(
     onSendClick: () -> Unit,
     onCancelGenerate: () -> Unit,
     // 语音输入状态/响度（null = 不启用语音；录音期胶囊画波形）。
-    voiceState: StateFlow<com.mine.minechat.feature.chat.voice.VoiceInputState>? = null,
+    voiceState: StateFlow<com.mine.minechat.core.audio.VoiceInputState>? = null,
     pillAmplitude: StateFlow<Float>? = null,
     // 输入框有内容（草稿或附件）：有内容即可发送，生成中同样的键用于入队。
     canSend: Boolean = false,

@@ -33,7 +33,7 @@ data class ComposerBindings(
     // 长按后抬手（语音输入：松手即停止录音），与 onPillLongClick 成对。
     val onPillLongPressEnd: () -> Unit = {},
     // 语音输入状态与实时响度（0..1）；null = 该页不启用语音，录音期间以 pillAmplitude 画波形。
-    val voiceState: StateFlow<com.mine.minechat.feature.chat.voice.VoiceInputState>? = null,
+    val voiceState: StateFlow<com.mine.minechat.core.audio.VoiceInputState>? = null,
     val pillAmplitude: StateFlow<Float>? = null,
     val onDraftChange: (String) -> Unit = {},
     val onAddAttachments: (List<ChatMessagePart>) -> Unit = {},

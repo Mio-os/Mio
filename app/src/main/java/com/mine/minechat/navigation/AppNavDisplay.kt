@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import kotlinx.coroutines.flow.collect
@@ -40,7 +41,7 @@ import com.mine.minechat.feature.chat.navigation.ChatRoute
 import com.mine.minechat.feature.chat.navigation.SessionConfigRoute
 import com.mine.minechat.feature.chat.navigation.SubagentChatRoute
 import com.mine.minechat.feature.home.HomeScreen
-import com.mine.minechat.feature.pets.PetsScreen
+import com.mine.minechat.feature.pets.PetsRoute
 import com.mine.minechat.feature.home.navigation.HomeRoute
 import com.mine.minechat.feature.memory.SessionMemoryScreen
 import com.mine.minechat.feature.memory.navigation.MemoryFileEditRoute
@@ -76,6 +77,7 @@ internal fun AppNavDisplay(
     val automationScope = rememberAutomationScopeNavigation(backStack)
     val slots = remember(automationScope) { DetailSnapshotSlots(automationScope) }
     val navigator: ChatSessionNavigator = koinInject()
+    val petsOwner = checkNotNull(LocalViewModelStoreOwner.current)
     val sessions: SessionRepository = koinInject()
     val navigationScope = rememberCoroutineScope()
     val openSessionAutomation: (String) -> Unit = { sessionId -> backStack.add(AutomationRoute(sessionId)) }
@@ -212,7 +214,16 @@ internal fun AppNavDisplay(
                 HomeZoomPane(visible = homeVisibility(zoomNav.value)) {
                     SharedTransitionBridge {
                         HomeScreen(
-                            petsSlot = { PetsScreen() },
+                            petsSlot = { inset, tabVisible ->
+                                PetsRoute(inset, tabVisible, petsOwner) { sessionId ->
+                                    navigationScope.launch {
+                                        if (backStack.lastOrNull() == HomeRoute && navigator.open(sessionId)) {
+                                            zoomNav.value = true
+                                            backStack.removeLastOrNull()
+                                        }
+                                    }
+                                }
+                            },
                             creationSlot = { inset -> CreationHomeSlot(inset) { key -> zoomNav.value = false; backStack.add(key) } },
                             // 设置主页降为 home 的一个页签，由 app 壳注入（两侧唯一接线点）；
                             // 传统一推栈函数而非 backStack，闸门只写一次

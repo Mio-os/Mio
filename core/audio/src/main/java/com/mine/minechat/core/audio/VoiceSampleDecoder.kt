@@ -14,16 +14,24 @@ import java.nio.ByteBuffer
 
 /** 使用文件提供方的 URI，不持久化授权或临时音频文件。 */
 suspend fun decodeVoiceSample(context: Context, uri: Uri, kind: VoiceSampleKind): ByteArray = withContext(Dispatchers.IO) {
+    val samples = VoiceSamplePcm(kind)
+    decodeAudioPcm({ setDataSource(context, uri, null) }, samples::append)
+    samples.finish()
+}
+
+internal suspend fun decodeAudioPcm(
+    open: MediaExtractor.() -> Unit,
+    consume: (ByteBuffer, Int, Int, Int) -> Unit,
+) {
     val extractor = MediaExtractor()
     try {
-        extractor.setDataSource(context, uri, null)
+        extractor.open()
         val track = (0 until extractor.trackCount).firstOrNull {
             extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
         } ?: error("文件中没有可解码的音轨")
         extractor.selectTrack(track)
         val format = extractor.getTrackFormat(track)
         val mime = requireNotNull(format.getString(MediaFormat.KEY_MIME))
-        val samples = VoiceSamplePcm(kind)
         if (mime == "audio/raw") {
             val size = if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE) else 0
             val buffer = ByteBuffer.allocateDirect(size.coerceIn(64 * 1024, 1024 * 1024))
@@ -32,25 +40,26 @@ suspend fun decodeVoiceSample(context: Context, uri: Uri, kind: VoiceSampleKind)
                 buffer.clear()
                 val count = extractor.readSampleData(buffer, 0)
                 if (count < 0) break
-                samples.appendFormat(buffer.apply { position(0); limit(count) }, format)
+                consume.appendFormat(buffer.apply { position(0); limit(count) }, format)
                 if (!extractor.advance()) break
             }
         } else {
-            decodeCompressed(extractor, mime, format, samples)
+            decodeCompressed(extractor, mime, format, consume)
         }
-        samples.finish()
     } finally {
         extractor.release()
     }
 }
 
-private fun VoiceSamplePcm.appendFormat(buffer: ByteBuffer, format: MediaFormat) {
+private fun ((ByteBuffer, Int, Int, Int) -> Unit).appendFormat(buffer: ByteBuffer, format: MediaFormat) {
     val encoding = if (format.containsKey(MediaFormat.KEY_PCM_ENCODING)) format.getInteger(MediaFormat.KEY_PCM_ENCODING)
         else AudioFormat.ENCODING_PCM_16BIT
-    append(buffer, format.getInteger(MediaFormat.KEY_SAMPLE_RATE), format.getInteger(MediaFormat.KEY_CHANNEL_COUNT), encoding)
+    invoke(buffer, format.getInteger(MediaFormat.KEY_SAMPLE_RATE), format.getInteger(MediaFormat.KEY_CHANNEL_COUNT), encoding)
 }
 
-private suspend fun decodeCompressed(extractor: MediaExtractor, mime: String, format: MediaFormat, samples: VoiceSamplePcm) {
+private suspend fun decodeCompressed(
+    extractor: MediaExtractor, mime: String, format: MediaFormat, consume: (ByteBuffer, Int, Int, Int) -> Unit,
+) {
     val codec = MediaCodec.createDecoderByType(mime)
     try {
         codec.configure(format, null, null, 0)
@@ -76,7 +85,7 @@ private suspend fun decodeCompressed(extractor: MediaExtractor, mime: String, fo
                     val buf = requireNotNull(codec.getOutputBuffer(output))
                     buf.position(info.offset)
                     buf.limit(info.offset + info.size)
-                    samples.appendFormat(buf, codec.getOutputFormat(output))
+                    consume.appendFormat(buf, codec.getOutputFormat(output))
                 }
                 codec.releaseOutputBuffer(output, false)
                 if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break

@@ -35,7 +35,7 @@ import org.koin.androidx.compose.koinViewModel
 
 @Composable
 fun HomeScreen(
-    petsSlot: @Composable () -> Unit,
+    petsSlot: @Composable (Dp, Boolean) -> Unit,
     viewModel: HomeViewModel = koinViewModel(),
     creationSlot: @Composable (Dp) -> Unit = {},
     settingsSlot: @Composable (bottomOverlayInset: Dp) -> Unit = { },
@@ -74,7 +74,7 @@ internal fun HomeFamilyContent(
     pagerPosition: () -> Float = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
     onTabSelect: (HomeTab) -> Unit,
     onPlusClick: () -> Unit,
-    petsSlot: @Composable () -> Unit,
+    petsSlot: @Composable (Dp, Boolean) -> Unit,
     creationSlot: @Composable (Dp) -> Unit = {},
     settingsSlot: @Composable (bottomOverlayInset: Dp) -> Unit,
 ) {
@@ -100,7 +100,7 @@ internal fun HomeFamilyContent(
         ) { page ->
             when (HomeTab.entries[page]) {
                 HomeTab.Home -> HomeDashboard(state = uiState, bottomInset = bottomOverlayInset)
-                HomeTab.Pets -> petsSlot()
+                HomeTab.Pets -> petsSlot(bottomOverlayInset, pagerState.settledPage == page)
                 HomeTab.Creation -> creationSlot(bottomOverlayInset)
                 HomeTab.Settings -> settingsSlot(bottomOverlayInset)
             }
@@ -126,7 +126,7 @@ private fun HomeFamilyContentPreview() {
     MineChatTheme {
         HomeFamilyContent(
             uiState = HomeUiState(isLoading = false, todayTokens = 1_284_300, totalTokens = 8_432_100),
-            petsSlot = {},
+            petsSlot = { _, _ -> },
             onTabSelect = {},
             onPlusClick = {},
             settingsSlot = { _ ->
