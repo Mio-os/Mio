@@ -5,7 +5,6 @@ import com.mine.minechat.core.domain.tool.ToolDeclarations
 import com.mine.minechat.core.domain.tool.ToolRevealRegistry
 import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
 import com.mine.minechat.core.domain.repository.McpServerRepository
-import com.mine.minechat.core.domain.automation.AutomationRoundsCounter
 import com.mine.minechat.core.domain.automation.RoundAutomation
 import com.mine.minechat.core.domain.automation.RoundAutomationResult
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
@@ -67,8 +66,6 @@ internal class RoundAutomationEngine(
     private val catalog: Lazy<ToolCatalog>,
     private val dispatcher: Lazy<ToolDispatcher>,
     private val children: AutomationChildEngine,
-    private val memory: MemoryConsolidationRunner,
-    private val pendingMemory: AutomationRoundsCounter,
     descriptions: ToolDescriptionRepository,
     servers: McpServerRepository,
     private val reveals: ToolRevealRegistry,
@@ -97,15 +94,6 @@ internal class RoundAutomationEngine(
         for (task in rules) {
             val remaining = (deadline - System.nanoTime()) / 1_000_000
             if (remaining <= 0) break
-            if (task.usesMemoryRunner()) {
-                val threshold = task.roundThreshold() ?: continue
-                if (pendingMemory.pendingTurns(identity.sessionId) >= threshold) {
-                    withTimeoutOrNull(remaining) {
-                        runMemory(task, identity.sessionId)
-                    }
-                }
-                continue
-            }
             if (!task.matchesRound(history, includesInput, pending)) continue
             results += runTask(task, identity, assistant, history, input, remaining.coerceAtMost(15_000))
         }
@@ -154,11 +142,6 @@ internal class RoundAutomationEngine(
         }.sortedWith(compareBy<AutomationTask> {
             when (it.anchorType) { "SESSION" -> 0; "ASSISTANT" -> 1; else -> 2 }
         }.thenBy { it.createdAt }.thenBy { it.id })
-
-    private suspend fun runMemory(task: AutomationTask, sessionId: String) {
-        if (skipWithoutPreset(task, sessionId)) return
-        tasks.recordRun(memory.execute(task, TriggerSource.ROUNDS, sessionId))
-    }
 
     private suspend fun skipWithoutPreset(task: AutomationTask, sessionId: String): Boolean {
         if (task.presetId.isNotBlank() && presets.getById(task.presetId) != null) return false

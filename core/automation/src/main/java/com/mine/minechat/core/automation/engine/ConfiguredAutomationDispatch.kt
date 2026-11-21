@@ -1,7 +1,7 @@
 package com.mine.minechat.core.automation.engine
 
 import com.mine.minechat.core.domain.automation.*
-import com.mine.minechat.core.domain.consolidation.completedMemoryConversation
+import com.mine.minechat.core.domain.chat.ChainWindow
 import com.mine.minechat.core.domain.repository.*
 import com.mine.minechat.core.domain.session.AgentConfigResolver
 import com.mine.minechat.core.model.*
@@ -16,6 +16,7 @@ internal class ConfiguredAutomationDispatch(
     private val messages: MessageRepository,
     private val presets: PresetRepository?,
     private val tasks: AutomationRepository,
+    private val forks: SessionForkRepository,
     private val ledger: AutomationDeliveryLedger,
     private val turns: Lazy<AutomationTurnPort>,
     private val notices: AutomationDeliverBus,
@@ -40,33 +41,39 @@ internal class ConfiguredAutomationDispatch(
         val hostId = sourceId ?: if (task.anchorType == "SESSION") task.anchorId else recipe.timerSessionId
         val host = hostId.takeIf { it.isNotBlank() }?.let { sessions.getById(it) }
         val assistant = host?.assistantId.orEmpty()
-        val completed = host?.let {
-            val branch = if (replyId != null) messages.automationBranch(it.id, replyId) else messages.getTimeline(it.id).messages
-            completedMemoryConversation(branch)
-        }.orEmpty()
+        val branch = when {
+            host == null -> emptyList()
+            replyId != null -> messages.automationBranch(host.id, replyId)
+            else -> messages.getTimeline(host.id).messages
+        }
+        val completed = ChainWindow.completedUserTurns(branch)
         val userTurns = completed.filter { it.role == ChatRole.User }
-        val state = host?.let { ledger.window(task.id, it.id) } ?: AutomationWindowState()
-        val eligible = userTurns.filter { it.createdAt >= task.createdAt && it.id !in state.claimed }
+        val claimed = if (threshold != null && host != null) ledger.claimedUsers(task.id, host.id) else emptySet()
+        val eligible = userTurns.filter { it.createdAt >= task.createdAt && it.id !in claimed }
         if (threshold != null && eligible.size < threshold) return false
         val counted = if (threshold != null) eligible.take(threshold) else emptyList()
         val triggerUser = counted.lastOrNull()?.id
         val claim = due ?: AutomationDeliveryClaim.Window(requireNotNull(sourceId), counted.map { it.id }, requireNotNull(threshold))
         val reply = if (due == null) completed.lastOrNull { it.role == ChatRole.Assistant && it.parentId == triggerUser }?.id else null
-        val inputBranch = if (reply != null) completed.takeWhile { it.id != reply } + completed.first { it.id == reply } else completed
-        val chosen = when (recipe.input) {
-            AutomationInput.INSTRUCTION -> emptyList()
-            AutomationInput.TRIGGER_TURN -> completed.filter { it.id == triggerUser || it.id == reply }
-            AutomationInput.RECENT -> {
-                val ids = inputBranch.filter { it.role == ChatRole.User }.takeLast(recipe.recentTurns).map { it.id }.toSet()
-                inputBranch.filter { it.id in ids || it.parentId in ids }
+        val end = if (reply == null) branch.size else branch.indexOfFirst { it.id == reply } + 1
+        val inputBranch = branch.take(end)
+        val chosen = when (recipe.history) {
+            AutomationHistory.NONE -> emptyList()
+            AutomationHistory.RECENT -> {
+                val turns = ChainWindow.completedUserTurns(inputBranch)
+                val ids = turns.filter { it.role == ChatRole.User }.takeLast(recipe.recentTurns).mapTo(hashSetOf()) { it.id }
+                turns.filter { it.id in ids || it.parentId in ids }
             }
-            AutomationInput.INCREMENTAL -> inputBranch.filterNot { it.id in state.consumed }
+            AutomationHistory.EFFECTIVE -> ChainWindow.promptWindow(inputBranch)
         }
         val target = "session:$hostId"
         val key = if (due != null) "time:${task.nextFireAt}" else "round:$hostId:$triggerUser"
         val now = System.currentTimeMillis()
         val base = host?.let { tasks.observeConfigBase("SESSION", it.id).first() }
-        val config = base?.let { AgentConfigResolver.automation(it, task.id, task.bindingOverrides) }
+        val config = base?.let {
+            val defaults = if (task.action == AutomationAction.MEMORY_CONSOLIDATE) AgentConfigResolver.legacyMemoryDefaults(it) else it
+            AgentConfigResolver.automation(defaults, task.id, task.bindingOverrides)
+        }
         val transactional = host != null && chosen.isNotEmpty() &&
             config?.values?.let { effects?.applies(it) } == true
         val excluded = if (transactional) effects!!.excludedSources(requireNotNull(host).id) else emptySet()
@@ -76,8 +83,6 @@ internal class ConfiguredAutomationDispatch(
             host == null || host.sessionType != SessionType.MAIN || !task.appliesTo(host.id, host.assistantId) -> "来源主会话已失效"
             assistant.isBlank() || assistants.getById(assistant) == null -> "执行助手已不存在"
             config == null || config.values.presetId.isBlank() || presets?.getById(config.values.presetId) == null -> "执行目标缺少有效预设"
-            recipe.input != AutomationInput.INSTRUCTION && window.isEmpty() -> "没有可处理的输入"
-            recipe.requireWindowCommit && !transactional -> "任务要求确认输入，请绑定支持批次提交的工具"
             else -> null
         }
         val draft = AutomationRun(taskId = task.id, startedAt = now, triggerKey = key, logicalTarget = target,
@@ -101,17 +106,10 @@ internal class ConfiguredAutomationDispatch(
                 AgentConfigSource(AgentConfigScope.AUTOMATION, task.id))
             ledger.setTarget(id, executionId)
             run = run.copy(sessionId = executionId)
-            val materials = buildList {
-                for (message in window) {
-                    add(ChatMessagePart.Text("\n[${message.id}] ${message.role.name}\n"))
-                    addAll(message.parts.filter { it is ChatMessagePart.Text || it is ChatMessagePart.Document ||
-                        it is ChatMessagePart.Image || it is ChatMessagePart.Deliverable })
-                }
-            }
-            val delivery = AutomationDelivery(requireNotNull(run.kernelRunId), task.id, executionId, recipe.instruction, true, materials)
+            forks.forkWindow(parent.id, executionId, run.inputIds, requireComplete = true)
+            val delivery = AutomationDelivery(requireNotNull(run.kernelRunId), task.id, executionId, recipe.userInput, true)
             val result = if (transactional) {
-                effects!!.execute(executionId, requireNotNull(host).id, assistant, window,
-                    requireRead = recipe.requireWindowCommit) { turns.value.submit(delivery) }
+                effects!!.execute(executionId, requireNotNull(host).id, assistant, window) { turns.value.submit(delivery) }
             } else turns.value.submit(delivery)
             complete(run, requireNotNull(snapshot), result)
         } catch (e: CancellationException) {
@@ -134,11 +132,11 @@ internal class ConfiguredAutomationDispatch(
     private suspend fun complete(run: AutomationRun, snapshot: DispatchSnapshot, result: AutomationDeliveryResult): AutomationDeliveryResult {
         if (result.status != AutomationRunStatus.COMPLETED) return result
         val execution = run.sessionId ?: return AutomationDeliveryResult(AutomationRunStatus.FAILED, "缺少执行会话")
-        if (snapshot.transactionalWindow && effects?.committed(execution, run.inputIds) != true) {
-            return AutomationDeliveryResult(AutomationRunStatus.FAILED, "事务未提交，输入保留至下次整理")
+        if (snapshot.transactionalWindow && effects?.committed(execution) != true) {
+            return AutomationDeliveryResult(AutomationRunStatus.FAILED, "记忆变更未提交")
         }
         if (snapshot.recipe.mode == DispatchMode.RETURN_TO_PARENT) {
-            val parts = messages.getTimeline(execution).messages.lastOrNull { it.role == ChatRole.Assistant }?.parts.orEmpty()
+            val parts = result.resultMessageId?.let { messages.messageVersion(it) }?.parts.orEmpty()
             val sid = requireNotNull(run.sourceSessionId)
             if (parts.isEmpty() || !messages.deliverAutomationReceipt(sid, run.sourceReplyId, requireNotNull(run.kernelRunId), parts)) {
                 return AutomationDeliveryResult(AutomationRunStatus.FAILED, "宿主未能接收任务回执")

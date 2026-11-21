@@ -76,7 +76,7 @@ internal class AutomationRepositoryFixture {
         cursors = dao<AutomationRoundCursorDao> { method, args ->
             check(inTransaction)
             when (method) {
-                "cursor" -> roundCursors[args[0] as String to args[1] as String]
+                "claimedUsers" -> roundCursors[args[0] as String to args[1] as String]?.claimedUsers
                 "lastClaimed" -> roundCursors[args[0] as String to args[1] as String]?.lastClaimedTurnAt
                 "upsert" -> {
                     val row = args[0] as AutomationRoundCursorEntity

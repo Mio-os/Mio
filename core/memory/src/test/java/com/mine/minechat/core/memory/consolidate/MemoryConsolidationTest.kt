@@ -1,12 +1,10 @@
 package com.mine.minechat.core.memory.consolidate
 
+import com.mine.minechat.core.domain.chat.ChainWindow
 import com.mine.minechat.core.domain.prompt.preset.MemoryPresets
-import com.mine.minechat.core.memory.store.FakeMemoryProgressDao
-import com.mine.minechat.core.memory.store.recordProgress
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
-import com.mine.minechat.core.model.MemoryScope
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -27,27 +25,7 @@ class MemoryConsolidationTest {
         val wake = message("wake", now).copy(source = com.mine.minechat.core.model.MessageSource.SCHEDULE)
         val reply = finished.copy(id = "answer", role = ChatRole.Assistant, parentId = "human", finishedAt = now)
         val chain = listOf(finished, reply, wake, reply.copy(id = "timer", parentId = "wake"), pending)
-        assertEquals(listOf(finished, reply), com.mine.minechat.core.domain.consolidation.completedMemoryConversation(chain))
-    }
-
-    @Test
-    fun `同一条消息两路进度行互不干扰`() = runBlockingTest {
-        val dao = FakeMemoryProgressDao()
-        val m = listOf(message("m1", now), message("m2", now + 10))
-        // 会话路与全局路都整完了 m1
-        for (scope in listOf(MemoryScope.session("s1"), MemoryScope.global())) {
-            recordProgress(dao, scope, listOf("m1"))
-        }
-
-        // 两路各自看：m1 已整理、m2 待整理
-        for ((type, id) in listOf("SESSION" to "s1", "GLOBAL" to "")) {
-            val consolidated = dao.getConsolidatedMessageIds(type, id)
-            assertEquals(listOf("m1"), consolidated)
-            val pending = computePendingMessages(m, consolidated.toSet(), now = now + 1000)
-            assertEquals(listOf("m2"), pending.map { it.id })
-        }
-        // 另一会话的键完全独立（没整理过）
-        assertEquals(emptyList<String>(), dao.getConsolidatedMessageIds("SESSION", "other"))
+        assertEquals(listOf(finished, reply), ChainWindow.completedUserTurns(chain))
     }
 
     @Test
@@ -70,5 +48,3 @@ class MemoryConsolidationTest {
     }
 
 }
-
-private fun runBlockingTest(block: suspend () -> Unit) = kotlinx.coroutines.runBlocking { block() }

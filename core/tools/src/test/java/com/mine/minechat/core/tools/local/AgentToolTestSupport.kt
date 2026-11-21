@@ -172,7 +172,7 @@ internal class FakeSessionForkRepository : com.mine.minechat.core.domain.reposit
 
     override suspend fun branchSession(sourceId: String): String? = null
 
-    override suspend fun forkWindow(sourceSessionId: String, targetSessionId: String, messageIds: List<String>) {
+    override suspend fun forkWindow(sourceSessionId: String, targetSessionId: String, messageIds: List<String>, requireComplete: Boolean) {
         calls += Triple(sourceSessionId, targetSessionId, messageIds)
     }
 

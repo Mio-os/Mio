@@ -1,7 +1,6 @@
 package com.mine.minechat.core.memory.store
 
 import com.mine.minechat.core.memory.dao.MemoryFileDao
-import com.mine.minechat.core.memory.dao.MemoryProgressDao
 import com.mine.minechat.core.memory.dao.MemoryRunDao
 import com.mine.minechat.core.memory.entity.MemoryFileEntity
 import com.mine.minechat.core.memory.entity.MemoryProgressEntity
@@ -75,29 +74,11 @@ class FakeMemoryFileDao : MemoryFileDao {
     }
 }
 
-class FakeMemoryProgressDao : MemoryProgressDao {
-    val rows = mutableListOf<MemoryProgressEntity>()
-
-    override suspend fun getConsolidatedMessageIds(scopeType: String, scopeId: String): List<String> =
-        rows.filter { it.scopeType == scopeType && it.scopeId == scopeId }.map { it.messageId }
-
-    override suspend fun insertAll(entities: List<MemoryProgressEntity>) {
-        rows += entities
-        // REPLACE 语义：同主键不重复
-        rows.distinctBy { Triple(it.scopeType, it.scopeId, it.messageId) }.let { rows.clear(); rows.addAll(it) }
-    }
-
-    override suspend fun deleteSessionProgress(sessionId: String) {
-        rows.removeAll { it.scopeType == "SESSION" && it.scopeId == sessionId }
-    }
-
-    override suspend fun deleteGlobalProgressByMessages(messageIds: List<String>) {
-        rows.removeAll { it.scopeType == "GLOBAL" && it.messageId in messageIds }
-    }
-}
-
 // 沉淀历史假 DAO（insert 全存；查询倒序限量；清空按 scope 键）。
 class FakeMemoryRunDao : MemoryRunDao {
+    private val receipts = mutableSetOf<String>()
+    override suspend fun hasRunReceipt(runId: String) = runId in receipts
+    override suspend fun insertReceipt(receipt: MemoryProgressEntity) { receipts += receipt.scopeId }
     override suspend fun deleteExpiredWindowReceipts(cutoff: Long) = Unit
     private val state = MutableStateFlow<List<MemoryRunEntity>>(emptyList())
 

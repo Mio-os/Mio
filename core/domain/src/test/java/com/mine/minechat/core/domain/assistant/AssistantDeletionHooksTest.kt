@@ -84,7 +84,6 @@ class AssistantDeletionHooksTest {
             scope: MemoryScope, category: com.mine.minechat.core.model.MemoryCategory, orderedNames: List<String>,
         ) = TODO()
         override suspend fun deleteSessionMemory(sessionId: String) = Unit
-        override suspend fun deleteGlobalProgressByMessages(messageIds: List<String>) = TODO()
         override suspend fun clearRuns(scope: MemoryScope) = Unit
     }
 

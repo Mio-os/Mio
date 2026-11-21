@@ -84,18 +84,20 @@ internal object SessionForkOps {
         if (newParts.isNotEmpty()) partDao.insertAll(newParts)
     }
 
-    // 窗口 fork：messageIds = 源会话选中链上的连续片段（链序）；并发删除缺行按原序跳过。
+    // 窗口 fork：messageIds = 源会话选中链上的消息（链序）；严格模式在缺行时终止整个复制。
     suspend fun forkWindow(
         messageDao: MessageDao,
         partDao: MessagePartDao,
         sourceSessionId: String,
         targetSessionId: String,
         messageIds: List<String>,
+        requireComplete: Boolean = false,
     ) {
         if (messageIds.isEmpty()) return
         val wanted = messageIds.toSet()
         val byId = messageDao.getBySession(sourceSessionId).filter { it.id in wanted }.associateBy { it.id }
         val ordered = messageIds.mapNotNull { byId[it] }
+        check(!requireComplete || ordered.size == messageIds.size) { "来源历史已变更" }
         if (ordered.isEmpty()) return
         val newMessages = mutableListOf<MessageEntity>()
         val newParts = mutableListOf<MessagePartEntity>()

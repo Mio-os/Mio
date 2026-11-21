@@ -1,7 +1,6 @@
 package com.mine.minechat.core.memory.store
 
 import com.mine.minechat.core.memory.dao.MemoryFileDao
-import com.mine.minechat.core.memory.dao.MemoryProgressDao
 import com.mine.minechat.core.memory.dao.MemoryRunDao
 import com.mine.minechat.core.memory.entity.MemoryFileEntity
 import com.mine.minechat.core.memory.guard.findForbiddenMemoryContent
@@ -18,7 +17,6 @@ import kotlinx.coroutines.sync.withLock
 // MemoryRepository 实现：读-校-写在写锁内一次完成；四元组定位 = scope + category + name。
 internal class MemoryRepositoryImpl(
     private val fileDao: MemoryFileDao,
-    private val progressDao: MemoryProgressDao,
     private val runDao: MemoryRunDao,
     private val changes: com.mine.minechat.core.memory.dao.MemoryChangeDao? = null,
 ) : MemoryRepository {
@@ -26,9 +24,6 @@ internal class MemoryRepositoryImpl(
     companion object {
         // "new" = 新建（模型工具与实现层之间约定，domain 无此常量）。
         const val NEW_FILE_VERSION = "new"
-
-        // SQLite 变量上限保守批（900 分块）。
-        private const val DELETE_BATCH = 900
 
         private val EDITABLE_KEYS = setOf(
             MemoryFrontmatter.KEY_NAME,
@@ -214,11 +209,6 @@ internal class MemoryRepositoryImpl(
     override suspend fun deleteSessionMemory(sessionId: String) = fileLock.withLock {
         changes?.deleteScope("SESSION", sessionId)
         fileDao.deleteByScope("SESSION", sessionId)
-        progressDao.deleteSessionProgress(sessionId)
-    }
-
-    override suspend fun deleteGlobalProgressByMessages(messageIds: List<String>) {
-        messageIds.chunked(DELETE_BATCH).forEach { progressDao.deleteGlobalProgressByMessages(it) }
     }
 
     // ---- 沉淀历史（memory_runs，三域键各查各的）----

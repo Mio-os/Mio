@@ -23,7 +23,13 @@ interface MemoryRunDao {
     @Query("DELETE FROM memory_runs WHERE finishedAt < :cutoff")
     suspend fun deleteExpiredBefore(cutoff: Long)
 
-    @Query("DELETE FROM memory_progress WHERE scope_type = 'AUTOMATION_RUN' AND consolidated_at < :cutoff")
+    @Query("SELECT EXISTS(SELECT 1 FROM memory_progress WHERE scope_type = 'AUTOMATION_RUN' AND scope_id = :runId)")
+    suspend fun hasRunReceipt(runId: String): Boolean
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun insertReceipt(receipt: com.mine.minechat.core.memory.entity.MemoryProgressEntity)
+
+    @Query("DELETE FROM memory_progress WHERE scope_type != 'AUTOMATION_RUN' OR consolidated_at < :cutoff")
     suspend fun deleteExpiredWindowReceipts(cutoff: Long)
 
     companion object {

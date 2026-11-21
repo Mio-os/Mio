@@ -51,23 +51,18 @@ class RoundAutomationEngineTest {
             position = AutomationPosition.AFTER_REPLY,
             returnResult = false,
         )
-        assertTrue(memory.usesMemoryRunner())
         assertFalse(memory.runsInsideReply())
 
         val before = memory.copy(position = AutomationPosition.BEFORE_REPLY)
-        assertTrue(before.usesMemoryRunner())
         assertTrue(before.runsInsideReply())
 
         val returning = memory.copy(returnResult = true)
-        assertFalse(returning.usesMemoryRunner())
         assertTrue(returning.runsInsideReply())
 
         val injected = memory.copy(execution = ExecutionKind.INJECT)
-        assertFalse(injected.usesMemoryRunner())
         assertTrue(injected.runsInsideReply())
 
         val delivered = memory.copy(execution = ExecutionKind.SESSION_WAKE)
-        assertFalse(delivered.usesMemoryRunner())
         assertFalse(delivered.runsInsideReply())
     }
 

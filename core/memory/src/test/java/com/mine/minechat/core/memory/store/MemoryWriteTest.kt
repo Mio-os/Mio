@@ -17,16 +17,15 @@ class MemoryWriteTest {
     private val global = MemoryScope.global()
     private val food = MemoryCategory.COMPREHENSIVE
 
-    private fun repo(fakes: Fakes = Fakes()) = fakes to MemoryRepositoryImpl(fakes.file, fakes.progress, FakeMemoryRunDao())
+    private fun repo(fakes: Fakes = Fakes()) = fakes to MemoryRepositoryImpl(fakes.file, FakeMemoryRunDao())
 
     private class Fakes(
         val file: FakeMemoryFileDao = FakeMemoryFileDao(),
-        val progress: FakeMemoryProgressDao = FakeMemoryProgressDao(),
         val runs: FakeMemoryRunDao = FakeMemoryRunDao(),
     )
 
     private suspend fun createFood(fakes: Fakes, content: String = "- [stated] 不吃香菜\n"): MemoryFile {
-        val result = MemoryRepositoryImpl(fakes.file, fakes.progress, FakeMemoryRunDao())
+        val result = MemoryRepositoryImpl(fakes.file, FakeMemoryRunDao())
             .writeFile(global, food, "饮食", content, "new")
         return (result as MemoryWriteResult.Success).file!!
     }
@@ -166,7 +165,7 @@ class MemoryWriteTest {
     }
 
     private suspend fun createFood2(fakes: Fakes) {
-        MemoryRepositoryImpl(fakes.file, fakes.progress, FakeMemoryRunDao())
+        MemoryRepositoryImpl(fakes.file, FakeMemoryRunDao())
             .writeFile(global, food, "口味", "- y", "new")
     }
 

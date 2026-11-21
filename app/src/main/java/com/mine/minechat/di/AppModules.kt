@@ -110,7 +110,7 @@ val appModule = module {
     // 启动引导：首次播种内置服务商/助手/默认预设/系统任务 + 恢复上次选中 + Rounds 冷启补评（幂等）
     single {
         val koin = getKoin()
-        BootstrapService(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(),
+        BootstrapService(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(),
             startBackgroundDelivery = { koin.get<com.mine.minechat.core.runtime.RuntimeBackgroundDelivery>() })
     }
     // 工具目录装配：本地全套工具（萌百/Hanime1/网页抓取/RAG/工作环境/生图/记忆/子代理/任务清单等），

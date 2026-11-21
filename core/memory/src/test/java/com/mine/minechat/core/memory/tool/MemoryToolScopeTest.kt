@@ -4,7 +4,6 @@ import com.mine.minechat.core.domain.prompt.memory.MemoryPoolBuilder
 import com.mine.minechat.core.domain.repository.MemoryRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.memory.store.FakeMemoryFileDao
-import com.mine.minechat.core.memory.store.FakeMemoryProgressDao
 import com.mine.minechat.core.memory.store.FakeMemoryRunDao
 import com.mine.minechat.core.memory.store.MemoryRepositoryImpl
 import com.mine.minechat.core.model.ChatSession
@@ -68,7 +67,7 @@ class MemoryToolScopeTest {
     )
 
     private val fileDao = FakeMemoryFileDao()
-    private val repo: MemoryRepository = MemoryRepositoryImpl(fileDao, FakeMemoryProgressDao(), FakeMemoryRunDao())
+    private val repo: MemoryRepository = MemoryRepositoryImpl(fileDao, FakeMemoryRunDao())
 
     // 直调助手：调用身份 = (sessionId, runSource, rootSessionId)——语境全部从它解析
     private suspend fun com.mine.minechat.core.domain.tool.Tool.invokeWith(

@@ -72,7 +72,6 @@ internal class FakeMemoryRepository : MemoryRepository {
         reorderCalls += Triple(scope, category, orderedNames)
     }
     override suspend fun deleteSessionMemory(sessionId: String): Unit = TODO()
-    override suspend fun deleteGlobalProgressByMessages(messageIds: List<String>): Unit = TODO()
     override suspend fun clearRuns(scope: MemoryScope): Unit = TODO()
     fun emitFiles(scope: MemoryScope, files: List<MemoryFile>) {
         fileStates.getOrPut(scope) { MutableStateFlow(emptyList()) }.value = files
@@ -83,9 +82,7 @@ internal class FakeMemoryRepository : MemoryRepository {
 internal class FakeScheduler : MemoryConsolidationScheduler {
     val statusFlowScopes = mutableListOf<MemoryScope>()
     val organizeScopes = mutableListOf<MemoryScope>()
-    override suspend fun pendingTurns(sessionId: String): Int = 0
-    override suspend fun consolidateSession(sessionId: String) = TODO()
-    override suspend fun review(sessionId: String, firstMessage: String, lastMessage: String) = consolidateSession(sessionId)
+    override suspend fun review(sessionId: String, firstMessage: String, lastMessage: String): com.mine.minechat.core.model.MemoryConsolidationRun = TODO()
     override suspend fun organize(scope: MemoryScope) { organizeScopes += scope }
     override suspend fun sweepDerived(cutoff: Long) = Unit
     override fun statusFlow(scope: MemoryScope): Flow<MemoryConsolidationStatus> {

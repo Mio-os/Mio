@@ -2,7 +2,6 @@ package com.mine.minechat.core.runtime
 
 import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.domain.repository.MemoryRepository
-import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.session.SessionLifecycleCommands
 import com.mine.minechat.core.domain.tool.TodoListStore
@@ -15,7 +14,6 @@ import kotlinx.coroutines.withContext
 class SessionLifecycle(
     private val runtime: AgentRuntime,
     private val sessions: SessionRepository,
-    private val messages: MessageRepository,
     private val memory: MemoryRepository,
     private val automation: AutomationRepository,
     private val todos: TodoListStore,
@@ -38,7 +36,6 @@ class SessionLifecycle(
         val targets = ids.filter(String::isNotBlank).toSet()
         if (targets.isEmpty()) return
         holdSessionTree(kernel, sessions, targets) { affected ->
-            val messageIds = affected.flatMap { id -> messages.getTimeline(id).messages.map { it.id } }
             sessions.delete(targets.toList())
             withContext(Dispatchers.IO) {
                 affected.forEach { id ->
@@ -50,7 +47,6 @@ class SessionLifecycle(
                     stepStore?.deleteSession(id)
                     timeline.changed(id)
                 }
-                if (messageIds.isNotEmpty()) memory.deleteGlobalProgressByMessages(messageIds)
             }
         }
     }

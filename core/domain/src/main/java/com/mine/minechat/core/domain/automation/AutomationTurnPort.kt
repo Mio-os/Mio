@@ -10,10 +10,9 @@ data class AutomationDelivery(
     val sessionId: String,
     val prompt: String,
     val useFrozenConfig: Boolean,
-    val materials: List<com.mine.minechat.core.model.ChatMessagePart> = emptyList(),
 )
 
-data class AutomationDeliveryResult(val status: AutomationRunStatus, val reason: String? = null)
+data class AutomationDeliveryResult(val status: AutomationRunStatus, val reason: String? = null, val resultMessageId: String? = null)
 
 interface AutomationResultNotices {
     val updatedSessions: kotlinx.coroutines.flow.Flow<String>
@@ -29,10 +28,8 @@ sealed interface AutomationDeliveryClaim {
     data class Window(val sessionId: String, val eligibleUsers: List<String>, val threshold: Int) : AutomationDeliveryClaim
 }
 
-data class AutomationWindowState(val claimed: Set<String> = emptySet(), val consumed: Set<String> = emptySet())
-
 interface AutomationDeliveryLedger {
-    suspend fun window(taskId: String, sessionId: String): AutomationWindowState = AutomationWindowState()
+    suspend fun claimedUsers(taskId: String, sessionId: String): Set<String> = emptySet()
     suspend fun begin(task: AutomationTask, claim: AutomationDeliveryClaim?, run: AutomationRun): Long?
     suspend fun setTarget(id: Long, sessionId: String)
     suspend fun finish(run: AutomationRun)

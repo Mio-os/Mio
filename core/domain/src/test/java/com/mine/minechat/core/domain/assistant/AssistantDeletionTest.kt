@@ -85,7 +85,6 @@ class AssistantDeletionTest {
             scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>,
         ): Unit = TODO()
         override suspend fun deleteSessionMemory(sessionId: String) { deletedSessions += sessionId }
-        override suspend fun deleteGlobalProgressByMessages(messageIds: List<String>): Unit = TODO()
         override suspend fun clearRuns(scope: MemoryScope) { clearedRunScopes += scope }
     }
 

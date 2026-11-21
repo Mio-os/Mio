@@ -76,7 +76,6 @@ class MemoryFileEditViewModelTest {
         }
         override suspend fun reorder(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>): Unit = TODO()
         override suspend fun deleteSessionMemory(sessionId: String): Unit = TODO()
-        override suspend fun deleteGlobalProgressByMessages(messageIds: List<String>): Unit = TODO()
         override suspend fun clearRuns(scope: MemoryScope): Unit = TODO()
     }
 

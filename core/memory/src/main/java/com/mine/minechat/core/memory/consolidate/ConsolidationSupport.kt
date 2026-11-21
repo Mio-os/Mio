@@ -2,9 +2,6 @@ package com.mine.minechat.core.memory.consolidate
 
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.session.AgentConfigResolver
-import com.mine.minechat.core.model.AgentConfigScope
-import com.mine.minechat.core.model.AgentConfigSource
-import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.MemoryConsolidationRun
 import com.mine.minechat.core.model.MemoryScope
@@ -33,7 +30,7 @@ internal fun failedRun(scope: MemoryScope, started: Long, reason: String) = Memo
     durationMs = System.currentTimeMillis() - started,
 )
 
-// 手动沉淀继承正常会话基线；自动化沉淀冻结任务的生效配置。
+// 手动整理会话继承来源配置。
 internal suspend fun createMemorySession(
     sessionRepo: SessionRepository,
     assistantId: String,
@@ -41,7 +38,6 @@ internal suspend fun createMemorySession(
     depth: Int,
     modelId: String?,
     config: SessionConfig,
-    recipe: AutomationTask?,
 ): String {
     val id = UUID.randomUUID().toString()
     val session = ChatSession(
@@ -53,12 +49,6 @@ internal suspend fun createMemorySession(
         sessionType = SessionType.MEMORY,
         depth = depth,
     )
-    if (recipe == null) {
-        sessionRepo.upsert(session.copy(config = AgentConfigResolver.forDelegation(config, modelId)))
-    } else {
-        sessionRepo.createWithBaseline(
-            session, AgentConfigResolver.forAutomation(recipe), AgentConfigSource(AgentConfigScope.AUTOMATION, recipe.id),
-        )
-    }
+    sessionRepo.upsert(session.copy(config = AgentConfigResolver.forDelegation(config, modelId)))
     return id
 }

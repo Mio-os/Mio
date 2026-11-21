@@ -63,8 +63,8 @@ interface AutomationRunDao {
 
 @Dao
 interface AutomationRoundCursorDao {
-    @Query("SELECT * FROM automation_round_cursors WHERE task_id = :taskId AND session_id = :sessionId")
-    suspend fun cursor(taskId: String, sessionId: String): AutomationRoundCursorEntity?
+    @Query("SELECT claimed_users FROM automation_round_cursors WHERE task_id = :taskId AND session_id = :sessionId")
+    suspend fun claimedUsers(taskId: String, sessionId: String): String?
 
     @Query("SELECT last_claimed_turn_at FROM automation_round_cursors WHERE task_id = :taskId AND session_id = :sessionId")
     suspend fun lastClaimed(taskId: String, sessionId: String): Long?

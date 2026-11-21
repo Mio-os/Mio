@@ -22,8 +22,8 @@ class SessionForker(
         return if (ok) newId else null
     }
 
-    override suspend fun forkWindow(sourceSessionId: String, targetSessionId: String, messageIds: List<String>) {
-        tx.run { SessionForkOps.forkWindow(messageDao, partDao, sourceSessionId, targetSessionId, messageIds) }
+    override suspend fun forkWindow(sourceSessionId: String, targetSessionId: String, messageIds: List<String>, requireComplete: Boolean) {
+        tx.run { SessionForkOps.forkWindow(messageDao, partDao, sourceSessionId, targetSessionId, messageIds, requireComplete) }
     }
 
     // 全量 fork（自动化 CHILD × 指定会话）：整棵树拷进已存在的目标子会话

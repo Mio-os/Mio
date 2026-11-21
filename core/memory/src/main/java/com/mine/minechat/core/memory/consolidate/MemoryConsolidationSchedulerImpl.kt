@@ -1,7 +1,6 @@
 package com.mine.minechat.core.memory.consolidate
 
 import com.mine.minechat.core.domain.MaintenanceGate
-import com.mine.minechat.core.domain.automation.AutomationRoundsCounter
 import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.session.resolveMemoryOwner
@@ -16,24 +15,20 @@ internal class MemoryConsolidationSchedulerImpl(
     private val consolidator: MemoryConsolidator,
     private val runDao: MemoryRunDao,
     private val sessionRepo: SessionRepository,
-) : MemoryConsolidationScheduler, AutomationRoundsCounter {
+) : MemoryConsolidationScheduler {
     private val state = MutableStateFlow<Map<MemoryScope, MemoryConsolidationStatus>>(emptyMap())
 
-    override suspend fun pendingTurns(sessionId: String) = countPendingTurns(consolidator.pending(sessionId))
-
-    override suspend fun consolidateSession(sessionId: String) = runSession(sessionId, null)
-    override suspend fun consolidateSession(sessionId: String, task: AutomationTask) = runSession(sessionId, task)
     override suspend fun review(sessionId: String, firstMessage: String, lastMessage: String) =
-        runSession(sessionId, null, firstMessage to lastMessage)
+        runSession(sessionId, firstMessage to lastMessage)
 
-    private suspend fun runSession(id: String, task: AutomationTask?, range: Pair<String, String>? = null): MemoryConsolidationRun {
+    private suspend fun runSession(id: String, range: Pair<String, String>? = null): MemoryConsolidationRun {
         val root = sessionRepo.resolveMemoryOwner(id)?.sessionId
             ?: return skippedRun(MemoryScope.session(id), System.currentTimeMillis(), "来源会话已删除")
-        return tracked(MemoryScope.session(root)) { consolidator.conversation(root, task, manual = task == null, range) }
+        return tracked(MemoryScope.session(root)) { consolidator.conversation(root, range) }
     }
 
     override suspend fun organize(scope: MemoryScope) {
-        if (scope.type == MemoryScopeType.SESSION) runSession(scope.id, null)
+        if (scope.type == MemoryScopeType.SESSION) runSession(scope.id)
         else tracked(scope) { consolidator.files(scope) }
     }
 

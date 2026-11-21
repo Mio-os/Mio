@@ -17,7 +17,7 @@ class RuntimeAutomationTurns(private val runtime: AgentRuntime) : AutomationTurn
         val id = kernel.submit(
             TurnRequest.Send(
                 sessionId = delivery.sessionId,
-                input = listOf(ChatMessagePart.Text(delivery.prompt)) + delivery.materials,
+                input = listOf(ChatMessagePart.Text(delivery.prompt)),
                 source = RunSource.SCHEDULE,
                 automationTaskId = delivery.taskId,
                 useFrozenAutomationConfig = delivery.useFrozenConfig,
@@ -34,7 +34,7 @@ class RuntimeAutomationTurns(private val runtime: AgentRuntime) : AutomationTurn
     private fun RunRecord.toDeliveryResult(): AutomationDeliveryResult? = when (state) {
         RunState.COMPLETED -> if (resultMessageId == null) {
             AutomationDeliveryResult(AutomationRunStatus.FAILED, "RESULT_UNAVAILABLE")
-        } else AutomationDeliveryResult(AutomationRunStatus.COMPLETED)
+        } else AutomationDeliveryResult(AutomationRunStatus.COMPLETED, resultMessageId = resultMessageId)
         RunState.SKIPPED -> AutomationDeliveryResult(AutomationRunStatus.SKIPPED, failureCode)
         RunState.FAILED, RunState.INTERRUPTED, RunState.CANCELLED ->
             AutomationDeliveryResult(AutomationRunStatus.FAILED, failureCode ?: state.name)

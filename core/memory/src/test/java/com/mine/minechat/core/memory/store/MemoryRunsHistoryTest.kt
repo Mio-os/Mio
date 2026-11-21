@@ -15,7 +15,6 @@ class MemoryRunsHistoryTest {
 
     private class TestRunsFakes(
         val file: FakeMemoryFileDao = FakeMemoryFileDao(),
-        val progress: FakeMemoryProgressDao = FakeMemoryProgressDao(),
         val runs: FakeMemoryRunDao = FakeMemoryRunDao(),
     )
 
@@ -39,7 +38,7 @@ class MemoryRunsHistoryTest {
     @Test
     fun `clearRuns 只清本域不动记忆`() = runBlocking {
         val fakes = TestRunsFakes()
-        val repo = MemoryRepositoryImpl(fakes.file, fakes.progress, fakes.runs)
+        val repo = MemoryRepositoryImpl(fakes.file, fakes.runs)
         val scope = MemoryScope.session("s1")
         fakes.runs.insert(runOf(scope, changedFiles = listOf("本局约定"), finishedAt = 100).toEntity())
         fakes.runs.insert(runOf(MemoryScope.global(), changedFiles = listOf("世界大事"), finishedAt = 200).toEntity())

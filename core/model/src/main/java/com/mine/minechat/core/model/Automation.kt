@@ -66,8 +66,7 @@ sealed class AutomationTrigger {
     @SerialName("cron")
     data class Cron(val expression: String, val zone: String) : AutomationTrigger()
 
-    // 每 N 轮：锚会话的待整理轮次 ≥ N 即触发（持久计数——进度标记在库，进程被杀不清零；
-    // 沉淀完成后标记前移，计数自然清零）。轮 = 现有 pendingTurns 口径（时间线消息 ∖ 已沉淀标记）。
+    // 来源会话每完成 N 个用户轮次触发一次。
     @Serializable
     @SerialName("rounds")
     data class Rounds(val everyNTurns: Int) : AutomationTrigger()

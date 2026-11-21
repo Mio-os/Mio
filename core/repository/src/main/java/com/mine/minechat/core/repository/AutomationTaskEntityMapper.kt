@@ -16,7 +16,7 @@ internal fun AutomationTask.toEntity(json: kotlinx.serialization.json.Json, stor
     title = title,
     kind = kind.name,
     enabled = enabled,
-    triggersJson = (recipe?.let { TaskSettings(triggers, recipe = it, version = 2) }
+    triggersJson = (recipe?.let { TaskSettings(triggers, action = action, recipe = it, version = 3) }
         ?: TaskSettings(triggers, action, position, returnResult)).encode(json),
     anchorType = anchorType,
     anchorId = anchorId,
@@ -43,10 +43,7 @@ internal fun AutomationTaskEntity.toDomain(
     val defaults = base ?: AgentConfigResolver.builtin
     val useOrganizer = settings.action == AutomationAction.MEMORY_CONSOLIDATE &&
         execution == ExecutionKind.CHILD.name && !settings.returnResult
-    val effectiveBase = if (useOrganizer) defaults.copy(values = defaults.values.copy(
-        presetId = com.mine.minechat.core.model.MEMORY_PRESET_ID,
-        localTools = listOf(com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID),
-    )) else defaults
+    val effectiveBase = if (useOrganizer) AgentConfigResolver.legacyMemoryDefaults(defaults) else defaults
     val resolved = AgentConfigResolver.automation(effectiveBase, id, overrides)
     val config = resolved.values
     return AutomationTask(
@@ -76,6 +73,6 @@ internal fun AutomationTaskEntity.toDomain(
     bindingOverrides = overrides,
     resolvedConfig = resolved,
     scopeAvailable = base != null,
-    recipe = settings.recipe,
+    recipe = settings.recipe ?: com.mine.minechat.core.model.memoryConsolidationRecipe().takeIf { useOrganizer },
     )
 }

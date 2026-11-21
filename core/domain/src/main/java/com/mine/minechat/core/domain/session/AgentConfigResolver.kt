@@ -69,6 +69,11 @@ object AgentConfigResolver {
         overrides: AgentConfigOverrides,
     ): AgentConfigBaseline = resolve(defaultSource, AgentConfigSource(AgentConfigScope.AUTOMATION, taskId), overrides)
 
+    fun legacyMemoryDefaults(base: AgentConfigBaseline) = base.copy(values = base.values.copy(
+        presetId = com.mine.minechat.core.model.MEMORY_PRESET_ID,
+        localTools = listOf(com.mine.minechat.core.domain.tool.MEMORY_TOOL_ID),
+    ))
+
     private val automationBindingKeys = setOf(
         SessionConfig::presetId.name,
         SessionConfig::worldBookGroupIds.name,

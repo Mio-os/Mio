@@ -72,7 +72,6 @@ internal class LayoutMemoryRepository : MemoryRepository {
     ) = Unit
     override suspend fun reorder(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>) = Unit
     override suspend fun deleteSessionMemory(sessionId: String) = Unit
-    override suspend fun deleteGlobalProgressByMessages(messageIds: List<String>) = Unit
     override suspend fun clearRuns(scope: MemoryScope) = Unit
 }
 

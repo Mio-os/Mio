@@ -216,31 +216,19 @@ class AutomationRepositoryImpl(
     }
 
     override suspend fun setTarget(id: Long, sessionId: String) = runDao.setTarget(id, sessionId)
-    override suspend fun finish(run: AutomationRun) = tx.run {
+    override suspend fun finish(run: AutomationRun) =
         runDao.finish(run.id, run.status.name, run.error, requireNotNull(run.finishedAt), run.durationMs)
-        if (run.status == com.mine.minechat.core.model.AutomationRunStatus.COMPLETED && run.sourceSessionId != null && run.inputIds.isNotEmpty()) {
-            val sid = requireNotNull(run.sourceSessionId)
-            if (sessions.getById(sid) == null || taskDao.getById(run.taskId) == null) return@run
-            val row = cursors.cursor(run.taskId, sid) ?: AutomationRoundCursorEntity(run.taskId, sid, 0)
-            val consumed = json.decodeFromString<Set<String>>(row.consumedMessages) + run.inputIds
-            cursors.upsert(row.copy(consumedMessages = json.encodeToString(consumed)))
-        }
-    }
 
-    override suspend fun window(taskId: String, sessionId: String): com.mine.minechat.core.domain.automation.AutomationWindowState {
-        val row = cursors.cursor(taskId, sessionId)
-        return com.mine.minechat.core.domain.automation.AutomationWindowState(
-            row?.let { json.decodeFromString(it.claimedUsers) } ?: emptySet(),
-            row?.let { json.decodeFromString(it.consumedMessages) } ?: emptySet())
-    }
+    override suspend fun claimedUsers(taskId: String, sessionId: String): Set<String> =
+        cursors.claimedUsers(taskId, sessionId)?.let { json.decodeFromString(it) } ?: emptySet()
 
     private suspend fun claimWindow(task: AutomationTask, claim: AutomationDeliveryClaim.Window): Boolean {
         if (taskDao.getById(task.id)?.let { it.enabled && it.updatedAt == task.updatedAt } != true) return false
         if (sessions.getById(claim.sessionId) == null) return false
-        val row = cursors.cursor(task.id, claim.sessionId) ?: AutomationRoundCursorEntity(task.id, claim.sessionId, 0)
-        val previous = json.decodeFromString<Set<String>>(row.claimedUsers)
+        val previous = claimedUsers(task.id, claim.sessionId)
         if ((claim.eligibleUsers.toSet() - previous).size < claim.threshold) return false
-        cursors.upsert(row.copy(claimedUsers = json.encodeToString(previous + claim.eligibleUsers)))
+        cursors.upsert(AutomationRoundCursorEntity(task.id, claim.sessionId, cursors.lastClaimed(task.id, claim.sessionId) ?: 0,
+            claimedUsers = json.encodeToString(previous + claim.eligibleUsers)))
         return true
     }
 

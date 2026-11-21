@@ -89,7 +89,6 @@ data class MemoryConsolidationRun(
 
 // 一个域的沉淀状态（记忆页 / 状态卡消费）；progress = 运行中的实时进度行，非运行态恒 null
 data class MemoryConsolidationStatus(
-    val pendingTurns: Int = 0,
     val running: Boolean = false,
     val lastRun: MemoryConsolidationRun? = null,
     val progress: String? = null,

@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.memory
 
+import com.mine.minechat.core.domain.chat.ChainWindow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
@@ -28,7 +29,7 @@ internal class MemoryReviewViewModel(
     }.filter { it.sessionType == SessionType.MAIN }
 
     suspend fun timeline(session: ChatSession) =
-        com.mine.minechat.core.domain.consolidation.completedMemoryConversation(messages.getTimeline(session.id).messages)
+        ChainWindow.completedUserTurns(messages.getTimeline(session.id).messages)
 
     suspend fun evidence(change: MemoryChange): String {
         if (change.sourceMessage.isEmpty()) {

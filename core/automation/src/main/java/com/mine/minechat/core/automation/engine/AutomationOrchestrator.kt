@@ -1,6 +1,5 @@
 package com.mine.minechat.core.automation.engine
 
-import com.mine.minechat.core.domain.automation.AutomationRoundsCounter
 import com.mine.minechat.core.domain.automation.AutomationDeliveryClaim
 import com.mine.minechat.core.domain.automation.AutomationDeliveryLedger
 import com.mine.minechat.core.domain.automation.AutomationTurnPort
@@ -12,7 +11,6 @@ import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.model.AutomationPosition
 import com.mine.minechat.core.model.isSupportedSetup
 import com.mine.minechat.core.model.ChatMessagePart
-import com.mine.minechat.core.model.AutomationAction
 import com.mine.minechat.core.model.AutomationEvent
 import com.mine.minechat.core.model.AutomationRun
 import com.mine.minechat.core.model.AutomationRunStatus
@@ -39,7 +37,7 @@ class AutomationOrchestrator(
     private val deliverBus: AutomationDeliverBus,
     private val sessionRepo: SessionRepository,
     private val assistantRepo: AssistantRepository,
-    private val roundsCounter: AutomationRoundsCounter,
+    forks: com.mine.minechat.core.domain.repository.SessionForkRepository,
     private val messageRepo: MessageRepository,
     private val presets: PresetRepository? = null,
     deliveryLedger: AutomationDeliveryLedger,
@@ -50,25 +48,8 @@ class AutomationOrchestrator(
     private val delivery = AutomationRunDelivery(sessionRepo, deliveryLedger, turns, scope)
 
     private val configured = ConfiguredAutomationDispatch(sessionRepo, assistantRepo, messageRepo, presets,
-        taskRepo, deliveryLedger, turns, deliverBus, effects)
+        taskRepo, forks, deliveryLedger, turns, deliverBus, effects)
     suspend fun reconcileDeliveries() = delivery.reconcile(configured::recover)
-
-    // 任务运行器：定时和轮次执行的专用动作实现此接口接入引擎。
-    // payload = Rounds 命中的会话 id。
-    interface TaskRunner {
-        // 该 runner 处理的动作
-        val action: AutomationAction
-
-        // 执行一次 run（编排器已过闸门，runner 只管跑）
-        suspend fun execute(task: AutomationTask, source: TriggerSource, payload: String?): AutomationRun
-    }
-
-    private val runners = mutableMapOf<AutomationAction, TaskRunner>()
-
-    // 启动时注册动作运行器
-    fun registerRunner(runner: TaskRunner) {
-        runners[runner.action] = runner
-    }
 
     init {
         // 订阅全部事件：命中哪些任务每次现查 DB（任务增删改不必重订）
@@ -104,9 +85,7 @@ class AutomationOrchestrator(
                 if (session.sessionType == SessionType.MAIN) configured.dispatch(task, sessionId, threshold, null, replyId)
                 continue
             }
-            val reached = if (task.usesMemoryRunner()) {
-                session.sessionType == SessionType.MAIN && roundsCounter.pendingTurns(sessionId) >= threshold
-            } else if (session.sessionType == SessionType.MAIN ||
+            val reached = if (session.sessionType == SessionType.MAIN ||
                 (session.sessionType == SessionType.SUBAGENT && task.anchorType == "SESSION")
             ) {
                 val turns = ordinaryTurns ?: completedHumanTurns(sessionId).also { ordinaryTurns = it }
@@ -153,7 +132,7 @@ class AutomationOrchestrator(
     internal suspend fun runScheduledDelivery(task: AutomationTask, nextFireAt: Long?, firedAt: Long) =
         dispatch(task, TriggerSource.TIME, null, AutomationDeliveryClaim.Scheduled(nextFireAt, firedAt))
 
-    // 独立派发。内置沉淀的默认执行配置沿用待整理进度和记忆运行器。
+    // 配置模板共用子会话派发入口。
     private suspend fun dispatch(
         task: AutomationTask, source: TriggerSource, payload: String?, claim: AutomationDeliveryClaim? = null,
     ) {
@@ -175,19 +154,6 @@ class AutomationOrchestrator(
                 startedAt = System.currentTimeMillis(), status = AutomationRunStatus.SKIPPED, error = unavailable))
             return
         }
-        runners[task.action]?.takeIf { task.usesMemoryRunner() }?.let { runner ->
-            val targets = when {
-                payload != null -> listOf(payload)
-                task.anchorType == "SESSION" -> listOf(task.anchorId)
-                task.anchorType == "ASSISTANT" -> sessionRepo.observeByAssistant(task.anchorId).first().filter { it.sessionType == SessionType.MAIN }.map { it.id }
-                else -> sessionRepo.mainSessionIds()
-            }
-            if (targets.isEmpty()) taskRepo.recordRun(AutomationRun(taskId = task.id,
-                startedAt = System.currentTimeMillis(), status = AutomationRunStatus.SKIPPED, error = "范围内没有会话"))
-            for (id in targets) taskRepo.recordRun(runner.execute(task, source, id).copy(sessionId = id))
-            return
-        }
-
         when (task.execution) {
             ExecutionKind.SESSION_WAKE -> delivery.wakeSession(task, claim)
             ExecutionKind.CHILD -> dispatchChild(task, payload)
@@ -232,9 +198,6 @@ class AutomationOrchestrator(
         )
     }
 }
-
-internal fun AutomationTask.usesMemoryRunner(): Boolean =
-    action == AutomationAction.MEMORY_CONSOLIDATE && execution == ExecutionKind.CHILD && !returnResult
 
 internal fun AutomationTask.runsInsideReply(): Boolean =
     recipe == null && (execution == ExecutionKind.INJECT || execution == ExecutionKind.CHILD &&

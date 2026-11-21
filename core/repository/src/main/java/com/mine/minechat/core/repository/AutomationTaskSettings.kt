@@ -16,6 +16,7 @@ internal data class TaskSettings(
     val action: AutomationAction = AutomationAction.PROMPT,
     val position: AutomationPosition = AutomationPosition.AFTER_REPLY,
     val returnResult: Boolean = false,
+    @Serializable(with = com.mine.minechat.core.model.StoredAutomationRecipe::class)
     val recipe: com.mine.minechat.core.model.AutomationRecipe? = null,
     val version: Int = 1,
 ) {

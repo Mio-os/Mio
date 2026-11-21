@@ -144,7 +144,7 @@ internal val agentRuntimeModule = module {
     }
     single<com.mine.minechat.core.domain.session.AgentQueries> { com.mine.minechat.core.runtime.RuntimeAgentQueries(get()) }
     single<com.mine.minechat.core.domain.session.AgentInteractions> { com.mine.minechat.core.runtime.RuntimeInteractions(get(), get(), get()) }
-    single { SessionLifecycle(get(), get(), get(), get(), get(), get(), get(), get()) }
+    single { SessionLifecycle(get(), get(), get(), get(), get(), get(), get()) }
     single<SessionLifecycleCommands> { get<SessionLifecycle>() }
     single {
         com.mine.minechat.core.domain.assistant.AssistantDeletion(get(), get(), get(), get(), get(), get(),

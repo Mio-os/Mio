@@ -13,14 +13,14 @@ import org.junit.jupiter.api.Test
 class ConfiguredAutomationDispatchTest {
     private val source = ChatSession("s", "来源", "a")
     private val task = AutomationTask("rule", "普通任务", anchorType = "GLOBAL", anchorId = "", createdAt = 0, triggers = listOf(AutomationTrigger.Rounds(6)),
-        recipe = AutomationRecipe("整理", DispatchMode.SILENT, AutomationInput.INCREMENTAL))
+        recipe = memoryConsolidationRecipe())
     private val created = mutableListOf<ChatSession>()
     private val sent = mutableListOf<AutomationDelivery>()
     private val finished = mutableListOf<AutomationRun>()
     private val claims = mutableSetOf<String>()
     private val counted = mutableSetOf<String>()
     private val receipts = mutableListOf<Pair<String, String?>>()
-    private val consumed = mutableSetOf<String>()
+    private val forked = mutableMapOf<String, List<String>>()
     private var status = AutomationRunStatus.COMPLETED
     private var branch = (1..6).flatMap(::turn)
 
@@ -28,7 +28,7 @@ class ConfiguredAutomationDispatchTest {
         ChatMessage("r$n", ChatRole.Assistant, listOf(ChatMessagePart.Text("答$n")), parentId = "u$n", finishedAt = 1))
 
     private val ledger = object : AutomationDeliveryLedger {
-        override suspend fun window(taskId: String, sessionId: String) = AutomationWindowState(counted.toSet(), consumed.toSet())
+        override suspend fun claimedUsers(taskId: String, sessionId: String) = counted.toSet()
         override suspend fun begin(task: AutomationTask, claim: AutomationDeliveryClaim?, run: AutomationRun): Long? {
             if (!claims.add(requireNotNull(run.triggerKey))) return null
             if (claim is AutomationDeliveryClaim.Window) counted += claim.eligibleUsers
@@ -38,7 +38,6 @@ class ConfiguredAutomationDispatchTest {
         override suspend fun unfinished() = emptyList<AutomationRun>()
         override suspend fun finish(run: AutomationRun) {
             finished += run
-            if (run.status == AutomationRunStatus.COMPLETED) consumed += run.inputIds
         }
     }
     private val dispatcher = ConfiguredAutomationDispatch(
@@ -51,29 +50,38 @@ class ConfiguredAutomationDispatchTest {
             override suspend fun getById(id: String) = Assistant(id, "助手", "", modelId = "m")
         }, object : MessageRepository by unused() {
             override suspend fun deliverAutomationReceipt(sessionId: String, replyId: String?, runId: String, output: List<ChatMessagePart>): Boolean {
+                assertEquals(listOf(ChatMessagePart.Text("新结果")), output)
                 receipts += sessionId to replyId
                 return true
             }
             override suspend fun automationBranch(sessionId: String, replyId: String) = branch
+            override suspend fun messageVersion(id: String) = ChatMessage(id, ChatRole.Assistant, listOf(ChatMessagePart.Text("新结果")))
             override suspend fun getTimeline(sessionId: String) = SessionTimeline(branch, emptyMap())
         }, object : PresetRepository by unused() {
             override suspend fun getById(id: String) = TavernPreset(id = id, name = "预设")
         }, object : AutomationRepository by unused() {
             override fun observeConfigBase(anchorType: String, anchorId: String) =
                 flowOf(AgentConfigResolver.builtin.copy(values = SessionConfig(presetId = "p")))
+        }, object : SessionForkRepository by unused() {
+            override suspend fun forkWindow(sourceSessionId: String, targetSessionId: String, messageIds: List<String>, requireComplete: Boolean) {
+                assertEquals(source.id, sourceSessionId)
+                assertEquals(created.last().id, targetSessionId)
+                forked[targetSessionId] = messageIds
+            }
         }, ledger, lazy { object : AutomationTurnPort {
             override suspend fun submit(delivery: AutomationDelivery): AutomationDeliveryResult {
+                assertTrue(forked.containsKey(delivery.sessionId))
                 sent += delivery
-                return AutomationDeliveryResult(status)
+                return AutomationDeliveryResult(status, resultMessageId = "child-result")
             }
             override fun recoveredResult(runId: String): AutomationDeliveryResult? = null
         } }, AutomationDeliverBus(), null,
     )
 
-    @Test fun `incremental windows are local and only successful work consumes messages`() = runBlocking {
+    @Test fun `six completed turns fork before each user input even after a failed run`() = runBlocking {
         status = AutomationRunStatus.FAILED
         dispatcher.dispatch(task, "s", 6, null, "r6")
-        assertTrue(consumed.isEmpty())
+        assertEquals((1..6).flatMap(::turn).map { it.id }, forked.values.single())
         branch = branch.dropLast(1) + branch.last().copy(id = "regenerated")
         dispatcher.dispatch(task, "s", 6, null, "regenerated")
         assertEquals(1, created.size)
@@ -82,11 +90,32 @@ class ConfiguredAutomationDispatchTest {
         dispatcher.dispatch(task, "s", 6, null, "r12")
         assertEquals(listOf(SessionType.AUTO, SessionType.AUTO), created.map { it.sessionType })
         assertTrue(created.all { it.parentSessionId == "s" })
-        assertEquals(branch.map { it.id }.toSet(), consumed)
+        assertEquals((7..12).flatMap(::turn).map { it.id }, forked.values.last())
         assertTrue(receipts.isEmpty())
         assertEquals("r12", finished.last().sourceReplyId)
-        assertEquals("整理", sent.last().prompt)
-        assertTrue(sent.last().materials.contains(ChatMessagePart.Text("问题1")))
+        assertEquals(memoryConsolidationRecipe().userInput, sent.last().prompt)
+    }
+
+    @Test fun `history length is independent of the trigger interval during catch up`() = runBlocking {
+        val rule = task.copy(recipe = task.recipe!!.copy(recentTurns = 2))
+        branch = (1..12).flatMap(::turn)
+        dispatcher.dispatch(rule, "s", 6, null)
+        assertEquals(listOf(5..6, 11..12).map { range -> range.flatMap(::turn).map { it.id } }, forked.values.toList())
+    }
+
+    @Test fun `effective context starts at the latest summary and stops at each trigger`() = runBlocking {
+        val summary = ChatMessage("summary", ChatRole.Assistant, listOf(ChatMessagePart.Summary("摘要", "u1", "r3", 1)))
+        branch = (1..3).flatMap(::turn) + summary + (4..12).flatMap(::turn)
+        val full = task.copy(recipe = task.recipe!!.copy(history = AutomationHistory.EFFECTIVE))
+        dispatcher.dispatch(full, "s", 6, null, null)
+        assertEquals(listOf("summary") + (4..6).flatMap(::turn).map { it.id }, forked.values.first())
+        assertEquals(listOf("summary") + (4..12).flatMap(::turn).map { it.id }, forked.values.last())
+    }
+
+    @Test fun `without compression effective context keeps the whole branch including the greeting`() = runBlocking {
+        branch = listOf(ChatMessage("greeting", ChatRole.Assistant, listOf(ChatMessagePart.Text("你好")))) + branch
+        dispatcher.dispatch(task.copy(recipe = task.recipe!!.copy(history = AutomationHistory.EFFECTIVE)), "s", 6, null, "r6")
+        assertEquals(branch.map { it.id }, forked.values.single())
     }
 
     @Test fun `each six turns return to the triggering reply from one child of the same host`() = runBlocking {
@@ -111,7 +140,7 @@ class ConfiguredAutomationDispatchTest {
         assertEquals(SessionType.AUTO, created.single().sessionType)
         assertEquals(source.assistantId, created.single().assistantId)
         assertEquals(source.id, created.single().parentSessionId)
-        assertTrue(sent.single().materials.isEmpty())
+        assertEquals(emptyList<String>(), forked.values.single())
         assertEquals("session:s", finished.single().logicalTarget)
     }
 

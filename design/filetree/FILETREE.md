@@ -1181,7 +1181,7 @@ MineChat/  (D:\Mine\MineChat)
 │       │   │   ├── AutomationTriggerCard.kt · 标题右侧新建触发条件，列表提供编辑、移除和 CRON 计划时间。
 │       │   │   ├── AutomationTriggerDialogs.kt · 触发参数弹窗，分派指定日期、间隔、重复日程、CRON 与轮次编辑。
 │       │   │   ├── AutomationCronPreview.kt · CRON 参数弹层与下次计划时间展示。
-│       │   │   ├── AutomationRecipeFields.kt · 新任务说明、执行目标、输入窗口和批次确认表单。
+│       │   │   ├── AutomationRecipeFields.kt · 用户输入、历史范围、子代理回传方式和定时宿主表单。
 │       │   │   ├── AutomationSummary.kt · 人读摘要（executionLabel 两型 / scopeLabel / taskSummary「类型 · 范围 · 触发」——列表与详情底部共用）
 │       │   │   ├── AutomationConfigSections.kt · 公共表单的标题、模型、绑定与工具配置。
 │       │   │   ├── AutomationToolsScreen.kt · **2026-11-10 新** 任务工具页（详情「配置 → 工具」→ 本页）：正文经 `sections` slot 注入（app 薄壳喂 feature:tools TaskToolsBody——禁止 feature 互依赖）；开关写 task.toolGroups
@@ -1343,7 +1343,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── RegexScript.kt      · ST 正则脚本（RegexScript + RegexScope 三来源 / RegexPlacement 生效位置 枚举；groupId 归属全局组；对应 regex_scripts）
 │   │       ├── RegexGroup.kt       · 全局正则组（RegexGroup id/name/scriptCount；组概念仅 GLOBAL 作用域，成员走 regex_scripts.group_id，删组级联删脚本）
 │   │       ├── ChatSession.kt      · 会话（id/标题 + assistantId/modelId/时间戳 + pinned 置顶 + parentSessionId 父会话标记〔子代理真会话〕+ originMessageId 出生锚〔行随消息存亡，null=无锚永生〕+ config 会话配置快照〔#47 v38：创建瞬间读助手当时值整包定型冻结、助手后改不回溯；null=新聊天未落库态〕+ **sessionType（MAIN/SUBAGENT/MEMORY/AUTO，v39 显式列）/ depth（主 0、直接子 1）**；id 一律完整 UUID v4、无 sub- 前缀）
-│   │       ├── AutomationRecipe.kt · 任务说明、执行方式、输入窗口及触发目标的配置与校验。
+│   │       ├── AutomationRecipe.kt · 用户输入、三种历史范围、执行配置校验及旧模板解码。
 │   │       ├── RunIntervention.kt · 主运行的阶段、步骤、消息窗口与工具组配置。
 │   │       ├── Automation.kt · 自动化的动作、触发器、作用范围、执行方式和运行记录模型。
 │   │       ├── SessionPermission.kt · 档位、存储状态和工具访问类别
@@ -1501,7 +1501,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── AutomationWindowEffects.kt · 事务工具对输入窗口的筛选、批次执行和提交凭据接口。
 │   │   │   │   ├── AutomationTurnPort.kt · 自动化投递、运行账和触发事务接口。
 │   │   │   │   ├── AutomationConfiguration.kt · 自动化定义验证及草稿创建接口。
-│   │   │   ├── consolidation/          · 记忆沉淀执行面「接口」（**2026-11-09 v2 瘦身：六触发口退役，判据归自动化任务触发器**——接口只剩 pendingTurns/consolidateSession/consolidateAssistant/consolidateGlobal/organize/sweepDerived/statusFlow；实现见 core:memory）+ AutomationRoundsCounter.kt（**v2 新窄口**：Rounds 评估数据源——编排器消费面，实现 = 调度器本体；判据不回记忆的立法件）
+│   │   │   ├── consolidation/ · 记忆页手动整理、历史回顾与运行状态接口。
 │   │   │   ├── automation/CompletedReplySource.kt · 成功回复才可触发结尾任务的协程信号。
 │   │   │   ├── automation/RoundAutomation.kt · 生成链前后置注入接口与结果。
 │   │   │   ├── automation/AutomationActions.kt · 按当前会话、助手与预设解析适用的生命周期动作。
@@ -1512,7 +1512,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── SelectionWriter.kt · 通过单消费者队列持久化模型、助手和会话选择。在消费顺序内按最近成功写入去重。
 │   │   │   ├── chat/               · 会话历史读取窗口（包 com.mine.minechat.core.domain.chat；锚 id 原语，压缩与分页共用）
 │   │   │   │   ├── ChainPager.kt  · 消息时间线页界策略（object 纯函数；切片原语见 ChainWindow）：PAGE_SIZE=50 与 PAGE_CHAR_BUDGET=100k 先到者；单条超预算 ⇒ 独占一页（永不劈消息）；tailAnchor（整链一页装得下 ⇒ null = 全量驻留）/olderAnchor/startOf/normalizedAnchor（⚠ 陈锚归一化后必须回存）；⚠ 不做驱逐（链尾驱逐会静默改展示深度/{{lastMessage}} 宏/钉底语义）；详见 design/功能/消息分页/方案.md
-│   │   │   │   └── ChainWindow.kt  · 选中链「锚 id 读窗口」唯一权威（object 纯函数）：foldStartIndex（最近摘要行下标；无摘要 = 0 = 全量；⚠ 取最新而非最早——压缩可嵌套）/window（越界 → 空表不夹取）/readFrom（含锚向后取；★ 锚不在链中返回空、绝不回落链头）/promptWindow（foldStartIndex 起的子表；无摘要 = 同实例零拷贝；ChatPromptAssembler 消费）；锚 id 而非 OFFSET——插删行会偏移错位；prompt 拼装与分页共用此界
+│   │   │   │   └── ChainWindow.kt · 选中分支上的完成轮次、压缩摘要边界及按消息锚截取的窗口。
 │   │   │   ├── session/             · 任意会话生成与结算（包 com.mine.minechat.core.domain.session；子代理 = 隐藏普通会话）
 │   │   │   │   ├── SessionTurnService.kt · 无头会话执行的受理、取消和结果回调接口。派遣端可取本次执行 ID，并为必需结果指定接收回执的父会话。
 │   │   │   │   ├── AgentCommands.kt · 会话命令、取消和待发输入合同，支持按预期 run 选择待发接手。
@@ -1960,6 +1960,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   └── src/test/java/com/mine/minechat/core/runtime/
 │   │       ├── AgentRuntimeFactoryTest.kt · 生产工厂无头集成测试，覆盖 FLOW 节点与子任务的预设继承及回复落库。
 │   │       ├── InterventionRuntimeTest.kt · 验证两种主运行模式下的预设、模型、工具组、图片和单次提交。
+│   │       ├── RuntimeAutomationHistoryTest.kt · 在模型请求和子会话消息中核对 fork 历史的角色、顺序及用户输入。
 │   │       ├── RuntimeAutoCompressionTest.kt · 人工发送跨过压缩阈值时的模型请求、摘要历史、后续对话及压缩失败回退测试。
 │   │       ├── RuntimeReceiptAttributionTest.kt · 通过生产运行时复现 21＋2 次请求与收口后回执开轮，对照主 run ID、回执归属、消息分段及模型收到的正文。
 │   │       ├── RuntimeRequiredReceiptsTest.kt · 生产运行时验证分批回执、可选派遣、异归属插话与停止，核对模型超限重试时首次交付的回执仍逐份保留原文。
@@ -2320,19 +2321,17 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── AutomationChildEngine.kt · 复用自动化子会话执行框架，按触发锚派生并交回结果。
 │   │       │   │   ├── RoundAutomationEngine.kt · 按来源、位置和轮次选择任务，执行预设、工具并交付至原回复。
 │   │       │   │   ├── AutomationOrchestrator.kt · 按时间或轮次向宿主派发任务，分别结算子任务和原会话唤醒。
-│   │       │   │   ├── ConfiguredAutomationDispatch.kt · 认领新模板的触发实例、冻结资源、派发和核对提交凭据。
-│   │       │   │   ├── AutomationRunDelivery.kt · 计划目标、事务认领、投递与终态对账。
-│   │       │   │   └── MemoryConsolidationRunner.kt · 将单个主会话的整理结果登记到自动化运行记录。
+│   │       │   │   ├── ConfiguredAutomationDispatch.kt · 按触发回复选取来源历史、派生子会话、追加用户输入并结算。
+│   │       │   │   └── AutomationRunDelivery.kt · 计划目标、事务认领、投递与终态对账。
 │   │       │   ├── trigger/
 │   │       │   │   ├── TriggerScheduler.kt · 时间五族下一次到期计算（At/After/Every/Daily/Weekly/Cron；**Rounds 恒 null 不参与时间面——轮次面由编排器事件评估**；After 锚定创建时刻秒口径、Every 间隔对齐、Daily/Weekly 墙钟 IANA 时区）
 │   │       │   │   ├── CronExpression.kt · 严格解析五段数字表达式，按规则和时区计算下次匹配。
 │   │       │   │   └── TimeTriggerEngine.kt · 进程内定期扫描，条件更新到期点后派发；错过的时点合并一次。
 │   │       │   └── di/AutomationModule.kt · 装配事件总线、运行器、按时和按轮次派发及结果通知。
 │   │       └── test/java/com/mine/minechat/core/automation/
-│   │           ├── engine/ConfiguredAutomationDispatchTest.kt · 验证增量消费、重生成去重、宿主子任务和回传。
+│   │           ├── engine/ConfiguredAutomationDispatchTest.kt · 验证分批取最近轮、重生成去重、无历史与摘要边界及子会话回传。
 │   │           ├── engine/AutomationDispatchTest.kt · 验证原会话唤醒、内置动作等价派发和缺预设跳过。
 │   │           ├── engine/AutomationEventBusTest.kt · 验证全部事件及其载荷到达订阅者。
-│   │           ├── engine/MemoryConsolidationRunnerTest.kt · 验证来源会话、整理结果、缺少来源和调度错误。
 │   │           ├── engine/RoundAutomationEngineTest.kt · 覆盖轮次、重生成、定时回传和内置任务执行分流。
 │   │           └── trigger/TriggerSchedulerTest.kt · 验证时间触发器及 CRON 的严格校验、跨闰年和夏令时。
 │   ├── backup/                     · 整机备份/覆盖恢复引擎（M1；Android library · namespace com.mine.minechat.core.backup · 依赖 core:model/domain/database/datastore/memory/knowledge + coroutines/serialization/Koin；方案 design/功能/数据管理/方案.md；对账零 Koin 在 app startKoin 前跑）
@@ -2476,20 +2475,19 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── MemoryChangeEntity.kt · 文件条目、操作、来源、来源时间及跨层沿革。
 │   │       │   │   ├── MemoryFileEntity.kt · 文件实体（memory_file：scope_type+scope_id+category+name 四元组主键——栏是一等列〔PROFILE/COMPREHENSIVE〕、name 即显示标题，无路径列；**pinned 常驻开关〔只管进不进注入池〕+ sort_order 全列列表序**〔常驻与否都参与排序；注入池按此序挑常驻项〕）
 │   │       │   │   ├── MemoryRunEntity.kt · 沉淀历史实体（memory_runs：id PK 自增 + scope 复合索引 + changed/deletedFiles〔文件名换行分隔列〕/error/duration + usagePromptTokens/usageCompletionTokens〔v5 T2 token 账本，null = 服务端不回〕——一条 = 一次 run 归档〔含失败〕）
-│   │       │   │   └── MemoryProgressEntity.kt · 整理进度实体（memory_progress：scope_type+scope_id+message_id 复合主键——消息 id 锚，regenerate/fork 免特判；跨桶软引用无 FK）
+│   │       │   │   └── MemoryProgressEntity.kt · 记忆工具提交凭据，按自动化执行会话保存。
 │   │       │   ├── dao/            · 文件、进度、运行摘要和变更 DAO
 │   │       │   │   ├── MemoryChangeDao.kt · 按域读取变更，定位来源、更新遗忘记录。
 │   │       │   │   ├── MemoryFileDao.kt · 文件 DAO（四元组键 CRUD：getFile/delete 带 category+name；域整删 deleteByScope；**排序三方法**：setPinned〔只改 pinned 一列〕/ setSortOrder〔全列顺序写回〕/ maxSortOrder〔新建排尾用〕；getPinned 已删〔拼池走 getFiles+filter〕）
-│   │       │   │   ├── MemoryRunDao.kt · 历史 DAO（insert / runsByScope 倒序 LIMIT 50 / clearByScope / deleteExpiredBefore TTL 扫除）
-│   │       │   │   └── MemoryProgressDao.kt · 进度 DAO（getConsolidatedMessageIds 一次拉全内存做差集/insertAll REPLACE/deleteSessionProgress/deleteGlobalProgressByMessages）
-│   │       │   ├── db/MemoryDatabase.kt · 独立 Room 记忆库 v7，文件、进度、运行摘要和变更四张表。
+│   │       │   │   └── MemoryRunDao.kt · 手动整理运行历史、自动化事务凭据与过期回收。
+│   │       │   ├── db/MemoryDatabase.kt · 独立 Room 记忆库 v7，保存文件、变更、提交凭据与运行摘要。
 │   │       │   ├── guard/MemoryContentGuard.kt · 写前兜底拦截（internal 纯 JVM）：中国身份证 18 位加权校验码 + 银行卡 Luhn + SSN——校验码验证防误杀普通长数字串；命中返回类别描述
 │   │       │   ├── store/           · 仓库、文件格式和批次事务
 │   │       │   │   ├── MemoryPaths.kt · 文件名规范化 normalizeMemoryName（平名字 ≤40 字禁分隔符/控制字符/点开头；非法 null → Rejected）
 │   │       │   │   ├── MemoryMappers.kt · 文件、运行摘要、作用域映射及会话进度写入。
 │   │       │   │   ├── MemoryDraftFiles.kt · 提供批次独立的文件快照及读己之写。
 │   │       │   │   ├── MemoryChangeSet.kt · 正文行差异、证据、移动与遗忘记录。
-│   │       │   │   ├── MemoryBatch.kt · 按版本把三层文件、变更和消息进度作为整体提交。
+│   │       │   │   ├── MemoryBatch.kt · 校验并原子提交三层文件、变更、原消息来源及执行凭据。
 │   │       │   │   └── MemoryRepositoryImpl.kt · 记忆文件 CRUD、常驻与排序、持久变更和运行摘要查询。
 │   │       │   ├── tool/            · 记忆工具四件（方案 D3；300 行硬门拆四文件）
 │   │       │   │   ├── MemoryContextResolver.kt · 沿会话树解析记忆工具的共享会话和助手范围。
@@ -2499,13 +2497,12 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── MemoryTools.kt · 记忆工具组装配，含三域文件读写和小说场景登记。
 │   │       │   │   └── StorySceneTool.kt · 在配置适用的主会话为本轮正文提交场景变化。
 │   │       │   ├── consolidate/         · 沉淀整理（2026-11-09 派发统一：沉淀 = 被派发的主聊天，走 SessionTurnService 主管线；方案 → design/功能/子代理派发统一/方案.md）
-│   │       │   │   ├── MemoryConsolidationTranscript.kt · 按会话计算七天增量和轮数。
 │   │       │   │   ├── MemoryConsolidationPrompts.kt · 会话消息编号与文件整理任务指令。
 │   │       │   │   ├── MemoryConsolidationModelResolver.kt · 为文件整理解析已启用服务商和聊天模型。
 │   │       │   │   ├── MemoryTurnDispatcher.kt · 派发并等待 MEMORY 会话的实际终态，转交取消。
 │   │       │   │   ├── MemoryConsolidator.kt · 逐窗口整理所选主会话，或从助手与全局页维护已有文件。
 │   │       │   │   ├── ConsolidationSupport.kt · 创建 MEMORY 会话和沉淀运行记录。自动化子会话保存任务生效配置及来源。
-│   │       │   │   └── MemoryConsolidationSchedulerImpl.kt · 按范围协调增量整理、显式回顾、运行状态及临时记录回收。
+│   │       │   │   └── MemoryConsolidationSchedulerImpl.kt · 协调手动整理、显式回顾、运行状态与临时记录回收。
 │   │       │   └── di/MemoryModule.kt · 装配独立数据库、记忆工具、暂存批次、会话整理器和调度器。
 │   │       └── test/java/com/mine/minechat/core/memory/
 │   │           ├── guard/MemoryContentGuardTest.kt · 护栏 8 例（身份证/卡号正反例〔含空格卡〕/SSN/手机号与流水号不误杀/干净文本直通）
@@ -2692,7 +2689,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── generation/PrivateImageProfilesTest.kt · 私有地址与密钥隔离、旧记录断开、加密失败与换机补填回归。
 │   │       ├── AutomationBindingsRepositoryTest.kt · 验证任务绑定、范围、复制及触发认领的事务行为。
 │   │       ├── AutomationRepositoryFixture.kt · 自动化仓库单测共用的内存 DAO 与事务替身。
-│   │       ├── AutomationTaskSettingsTest.kt · 验证启动时的小说任务配置往返与旧触发器数组兼容。
+│   │       ├── AutomationTaskSettingsTest.kt · 验证内置任务往返、旧模板历史范围和旧触发器兼容。
 │   │       ├── MessagePartTypeContractTest.kt · type 字面量 = 库中存量字面量契约 1 例（与 ChatRoleContractTest 同族）：7 个常量逐个对字面量；⚠ 最刺眼的是 summary——老 APK 回读同一库时 toPart 没这个分支，摘要 part 消失（行仍在库），用户看到压缩过的历史整段不见
 │   │       ├── ModelContextTokensRoundTripTest.kt · contextTokens 往返保真 3 例（0 / 128000 / 同批字段一并往返）：守的是「toEntity·toDomain 两处手写清单漏一列不编译错」——存进去的窗口读回变 0（未手填），表单看着是空的、压缩按默认 262000 静默生效而不报错
 │   │       ├── ModelCapabilityConfigRoundTripTest.kt · capability_config 往返 2 例（TTS JSON 原样往返 / 未配置空串）：非 CHAT 能力参数（voice/format/protocol/path）落库不丢

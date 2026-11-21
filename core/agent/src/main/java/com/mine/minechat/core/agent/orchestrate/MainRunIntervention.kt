@@ -1,5 +1,6 @@
 package com.mine.minechat.core.agent.orchestrate
 
+import com.mine.minechat.core.domain.chat.ChainWindow
 import com.mine.minechat.core.model.*
 import kotlinx.serialization.json.*
 import kotlin.coroutines.AbstractCoroutineContextElement
@@ -61,7 +62,7 @@ class MainRunIntervention(
                 // The step runner appends this turn as one user message after the selected history.
                 StepContext.MESSAGES -> history.takeLast(step.effectiveMessageCount - 1)
                 StepContext.RECENT -> {
-                    val complete = com.mine.minechat.core.domain.consolidation.completedMemoryConversation(history)
+                    val complete = ChainWindow.completedUserTurns(history)
                     val first = complete.filter { it.role == ChatRole.User }.takeLast(step.recentTurns).firstOrNull()
                     if (first == null) emptyList() else complete.dropWhile { it.id != first.id }
                 }

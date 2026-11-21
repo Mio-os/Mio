@@ -38,13 +38,12 @@ class MemoryToolRuns internal constructor(
     override suspend fun excludedSources(sourceSession: String) =
         db.memoryChangeDao().forgottenSources(sourceSession).toSet()
 
-    override suspend fun committed(executionSession: String, inputs: List<String>): Boolean =
-        inputs.isNotEmpty() && db.memoryProgressDao().getConsolidatedMessageIds("AUTOMATION_RUN", executionSession).toSet().containsAll(inputs)
+    override suspend fun committed(executionSession: String) = db.memoryRunDao().hasRunReceipt(executionSession)
 
     override suspend fun execute(
         executionSession: String, sourceSession: String, assistantId: String,
         messages: List<com.mine.minechat.core.model.ChatMessage>,
-        requireRead: Boolean, run: suspend () -> com.mine.minechat.core.domain.automation.AutomationDeliveryResult,
+        run: suspend () -> com.mine.minechat.core.domain.automation.AutomationDeliveryResult,
     ): com.mine.minechat.core.domain.automation.AutomationDeliveryResult {
         val owner = ConversationMemoryOwner(sourceSession, assistantId)
         val ids = messages.map { it.id }
@@ -52,7 +51,7 @@ class MemoryToolRuns internal constructor(
         return using(draft) {
             val result = run()
             if (result.status == com.mine.minechat.core.model.AutomationRunStatus.COMPLETED) {
-                draft.commit(if (draft.used || requireRead) ids else emptyList(), requireRead = requireRead || draft.used, receipt = ids)
+                draft.commit(requireRead = draft.used, recordReceipt = true)
             }
             result
         }
@@ -76,7 +75,7 @@ class MemoryToolRuns internal constructor(
                 val result = draft.invoke(name, arguments, call)
                 if (result.isError) return result
                 return try {
-                    draft.commit(emptyList(), requireRead = false)
+                    draft.commit(requireRead = false)
                     result
                 } catch (e: IllegalStateException) {
                     ToolResultContent(e.message.orEmpty(), isError = true)

@@ -1,14 +1,11 @@
 package com.mine.minechat.core.automation.engine
 
 import com.mine.minechat.core.automation.trigger.TimeTriggerEngine
-import com.mine.minechat.core.domain.automation.AutomationRoundsCounter
 import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.session.AgentConfigResolver
 import com.mine.minechat.core.model.AgentConfigBaseline
 import com.mine.minechat.core.model.AgentConfigSource
-import com.mine.minechat.core.model.AutomationAction
-import com.mine.minechat.core.model.AutomationKind
 import com.mine.minechat.core.model.AutomationRun
 import com.mine.minechat.core.model.AutomationRunStatus
 import com.mine.minechat.core.model.AutomationTask
@@ -42,55 +39,6 @@ class AutomationDispatchTest {
             assertEquals(false, delivery.useFrozenConfig)
             assertEquals(AutomationRunStatus.COMPLETED, fixture.runs.receive().status)
             assertEquals(setOf("s"), fixture.sessions.keys)
-        }
-    }
-
-    @Test
-    fun `同配置的内置和公共任务调用同一个沉淀动作`() = runBlocking {
-        val task = AutomationTask("public", "记忆沉淀", anchorType = "GLOBAL", anchorId = "",
-            presetId = "task-preset", action = AutomationAction.MEMORY_CONSOLIDATE)
-        val builtin = task.copy(id = "builtin", kind = AutomationKind.SYSTEM)
-        val fixture = Fixture(task, builtin)
-        val calls = Channel<AutomationTask>(2)
-        fixture.dispatcher.registerRunner(object : AutomationOrchestrator.TaskRunner {
-            override val action = AutomationAction.MEMORY_CONSOLIDATE
-            override suspend fun execute(task: AutomationTask, source: TriggerSource, payload: String?): AutomationRun {
-                assertEquals(TriggerSource.TIME, source)
-                assertEquals("root", payload)
-                calls.send(task)
-                return AutomationRun(taskId = task.id, startedAt = 1, status = AutomationRunStatus.COMPLETED)
-            }
-        })
-        withTimeout(5_000) {
-            for (candidate in listOf(task, builtin)) {
-                fixture.dispatcher.runScheduled(candidate)
-                assertEquals(candidate, calls.receive())
-                assertEquals(candidate.id, fixture.runs.receive().taskId)
-            }
-        }
-    }
-
-    @Test
-    fun `轮次补评只在指定主会话派发`() = runBlocking {
-        val task = AutomationTask("memory", "整理记忆", anchorType = "SESSION", anchorId = "a",
-            triggers = listOf(AutomationTrigger.Rounds(6)), presetId = "task-preset", action = AutomationAction.MEMORY_CONSOLIDATE)
-        val fixture = Fixture(task)
-        for (id in listOf("b", "a")) {
-            fixture.sessions[id] = ChatSession(id = id, title = id, assistantId = "assistant") to com.mine.minechat.core.domain.session.AgentConfigResolver.builtin
-        }
-        val visited = Channel<String?>(2)
-        fixture.dispatcher.registerRunner(object : AutomationOrchestrator.TaskRunner {
-            override val action = AutomationAction.MEMORY_CONSOLIDATE
-            override suspend fun execute(task: AutomationTask, source: TriggerSource, payload: String?): AutomationRun {
-                assertEquals(TriggerSource.ROUNDS, source)
-                visited.send(payload)
-                return AutomationRun(taskId = task.id, startedAt = 1, status = AutomationRunStatus.COMPLETED)
-            }
-        })
-        fixture.dispatcher.evaluateRoundsColdStart()
-        withTimeout(5_000) {
-            assertEquals("a", visited.receive())
-            assertEquals("a", fixture.runs.receive().sessionId)
         }
     }
 
@@ -135,9 +83,7 @@ class AutomationDispatchTest {
             AutomationEventBus(), bus, sessionRepo, unused { method, args ->
                 check(method == "getById")
                 com.mine.minechat.core.model.Assistant(id = args[0] as String, name = "assistant", avatar = "", modelId = "m1")
-            }, object : AutomationRoundsCounter {
-                override suspend fun pendingTurns(sessionId: String) = 6
-            }, unused(),
+            }, unused(), unused(),
             deliveryLedger = object : com.mine.minechat.core.domain.automation.AutomationDeliveryLedger {
                 override suspend fun begin(task: AutomationTask,
                     claim: com.mine.minechat.core.domain.automation.AutomationDeliveryClaim?,

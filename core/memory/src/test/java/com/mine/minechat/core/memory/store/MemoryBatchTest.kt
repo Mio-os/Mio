@@ -36,7 +36,7 @@ class MemoryBatchTest {
 
     @Before fun open() {
         db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), MemoryDatabase::class.java).build()
-        repo = MemoryRepositoryImpl(db.memoryFileDao(), db.memoryProgressDao(), db.memoryRunDao(), db.memoryChangeDao())
+        repo = MemoryRepositoryImpl(db.memoryFileDao(), db.memoryRunDao(), db.memoryChangeDao())
     }
 
     @After fun close() = db.close()
@@ -60,52 +60,52 @@ class MemoryBatchTest {
     @Test fun moveAndForgetPreserveOtherFactsAndRedactOriginalEvidence() = runBlocking {
         val first = batch("original")
         first.write("session", "水彩\n保留")
-        first.commit(listOf("original"))
+        first.commit()
         val move = batch("promotion", 2)
         move.write("global", "水彩")
         move.write("session", "保留")
         assertNull(repo.getFile(global, category, "偏好"))
-        move.commit(listOf("promotion"))
+        move.commit()
         assertEquals("保留", repo.getFile(root, category, "偏好")!!.content)
         assertEquals("从会话移入", repo.changesFlow(global).first().single().operation)
         assertEquals(move.id, repo.changesFlow(root).first().first().runId)
         val forget = batch("forget", 3)
         assertFalse(forget.call("memory_delete", "scope" to "global", "name" to "偏好", "forget" to "true").isError)
-        forget.commit(listOf("forget"))
+        forget.commit()
         assertTrue(repo.changesFlow(global).first().all { it.summary.isBlank() && it.sourceMessage.isBlank() })
         assertFalse(repo.changesFlow(root).first().any { it.summary == "水彩" })
         assertTrue(db.memoryChangeDao().forgottenSources("root").contains("original"))
         val replay = batch("original")
         replay.write("global", "水彩")
-        assertThrows(IllegalStateException::class.java) { runBlocking { replay.commit(emptyList()) } }
+        assertThrows(IllegalStateException::class.java) { runBlocking { replay.commit() } }
         val later = batch("new-request", 4)
         later.write("global", "水彩")
-        later.commit(emptyList())
+        later.commit()
         assertEquals("水彩", repo.getFile(global, category, "偏好")!!.content)
     }
 
-    @Test fun concurrentEditRollsBackWholeMoveAndProgress() = runBlocking {
+    @Test fun concurrentEditRollsBackWholeMoveAndReceipt() = runBlocking {
         val seed = batch("first")
         seed.write("session", "旧条目")
-        seed.commit(emptyList())
+        seed.commit()
         val stale = batch("second")
         stale.write("global", "旧条目")
         stale.write("session", "其余")
         repo.writeFile(root, category, "偏好", "更新后的正文", null)
-        assertThrows(MemoryVersionConflict::class.java) { runBlocking { stale.commit(listOf("second")) } }
+        assertThrows(MemoryVersionConflict::class.java) { runBlocking { stale.commit(recordReceipt = true) } }
         assertNull(repo.getFile(global, category, "偏好"))
         assertEquals("更新后的正文", repo.getFile(root, category, "偏好")!!.content)
-        assertTrue(db.memoryProgressDao().getConsolidatedMessageIds("SESSION","root").isEmpty())
+        assertFalse(db.memoryRunDao().hasRunReceipt(stale.id))
         assertTrue(repo.changesFlow(global).first().isEmpty())
     }
 
     @Test fun olderSourceCannotReplaceANewerCorrection() = runBlocking {
         val newer = batch("newer", 50)
         newer.write("global", "黑白")
-        newer.commit(emptyList())
+        newer.commit()
         val older = batch("older", 10)
         older.write("global", "彩色")
-        assertThrows(MemoryVersionConflict::class.java) { runBlocking { older.commit(listOf("older")) } }
+        assertThrows(MemoryVersionConflict::class.java) { runBlocking { older.commit() } }
         assertEquals("黑白", repo.getFile(global, category, "偏好")!!.content)
     }
 
@@ -113,7 +113,7 @@ class MemoryBatchTest {
         val restricted = batch("example", owner = ConversationMemoryOwner(null,null))
         restricted.write("global", "允许")
         assertTrue(restricted.call("memory_write","name" to "偏好","scope" to "assistant","content" to "越界").isError)
-        assertThrows(IllegalStateException::class.java) { runBlocking { restricted.commit(listOf("example")) } }
+        assertThrows(IllegalStateException::class.java) { runBlocking { restricted.commit() } }
         assertTrue(repo.getFiles(global).isEmpty())
     }
 
@@ -128,9 +128,8 @@ class MemoryBatchTest {
             "content" to "水彩", "source" to reference)
         assertFalse(result.text, result.isError)
         assertEquals("水彩\n水彩", repo.getFile(global, category, "偏好")!!.content)
-        onlyFiles.commit(emptyList())
+        onlyFiles.commit()
         assertEquals(reference, repo.changesFlow(global).first().single().sourceFile)
-        assertTrue(db.memoryProgressDao().getConsolidatedMessageIds("SESSION", root.id).isEmpty())
     }
 
     @Test fun openingV6RebuildsOnlyTheSelectedMemoryDatabase() {

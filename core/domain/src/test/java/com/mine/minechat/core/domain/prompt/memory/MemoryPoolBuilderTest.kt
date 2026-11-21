@@ -154,7 +154,6 @@ class MemoryPoolBuilderTest {
         override suspend fun setPinned(scope: MemoryScope, category: MemoryCategory, name: String, pinned: Boolean): Unit = TODO()
         override suspend fun reorder(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>): Unit = TODO()
         override suspend fun deleteSessionMemory(sessionId: String): Unit = TODO()
-        override suspend fun deleteGlobalProgressByMessages(messageIds: List<String>): Unit = TODO()
         override suspend fun clearRuns(scope: MemoryScope): Unit = TODO()
     }
 }

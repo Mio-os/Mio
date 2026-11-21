@@ -106,7 +106,6 @@ class MemoryFileEditScreenLayoutTest {
         ) = Unit
 
         override suspend fun deleteSessionMemory(sessionId: String) = Unit
-        override suspend fun deleteGlobalProgressByMessages(messageIds: List<String>) = Unit
         override suspend fun clearRuns(scope: MemoryScope) = Unit
     }
 

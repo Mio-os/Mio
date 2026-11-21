@@ -106,7 +106,7 @@
     <string name="automation_return">交回会话</string>
     <string name="automation_no_return">不回传</string>
     <string name="automation_preset_required">所选预设已失效，请重新选择</string>
-    <string name="automation_execution_incompatible">请检查任务说明、触发条件和回传方式。按时间派发子任务时须指定宿主会话。</string>
+    <string name="automation_execution_incompatible">请检查用户输入、触发条件和回传方式。按时间派发子任务时须指定宿主会话。</string>
     <string name="automation_bindings">绑定</string>
     <string name="automation_binding_follow_global">跟随全局</string>
     <string name="automation_binding_follow_assistant">跟随助手</string>

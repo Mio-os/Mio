@@ -226,6 +226,16 @@ class SessionForkOpsTest {
     }
 
     @Test
+    fun `strict history fork rejects a missing source before copying any messages`() = runBlocking {
+        val messages = FakeMessageDao()
+        val parts = FakeMessagePartDao(messages)
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException::class.java) {
+            runBlocking { SessionForkOps.forkWindow(messages, parts, "s1", "child", listOf("missing"), requireComplete = true) }
+        }
+        assertTrue(messages.rows.isEmpty())
+    }
+
+    @Test
     fun `forkWindow 空窗口与全部缺行零写入`() = runBlocking {
         val messages = FakeMessageDao()
         val parts = FakeMessagePartDao(messages)

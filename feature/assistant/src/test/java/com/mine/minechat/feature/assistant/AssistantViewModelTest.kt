@@ -139,7 +139,6 @@ class AssistantViewModelTest {
             scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>,
         ) { TODO() }
         override suspend fun deleteSessionMemory(sessionId: String) { TODO() }
-        override suspend fun deleteGlobalProgressByMessages(messageIds: List<String>) { TODO() }
         override suspend fun clearRuns(scope: MemoryScope) { TODO() }
     }
 

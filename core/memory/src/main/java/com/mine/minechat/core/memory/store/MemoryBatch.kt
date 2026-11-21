@@ -25,7 +25,7 @@ internal class MemoryBatch(
     private val fileDao = db.memoryFileDao()
     private val draft = MemoryDraftFiles(fileDao)
     private val edits = MemoryChangeSet(id)
-    private val store = MemoryRepositoryImpl(draft, db.memoryProgressDao(), db.memoryRunDao())
+    private val store = MemoryRepositoryImpl(draft, db.memoryRunDao())
     private val resolver = object : MemoryContextResolver {
         override suspend fun sessionId() = owner.sessionId
         override suspend fun assistantId() = owner.assistantId
@@ -74,8 +74,8 @@ internal class MemoryBatch(
         result
     }
 
-    suspend fun commit(progress: List<String>, requireRead: Boolean = true, receipt: List<String> = emptyList()): Pair<List<String>, List<String>> = mutex.withLock {
-        check(!requireRead || readFiles) { "模型未读取记忆，已保留待整理进度" }
+    suspend fun commit(requireRead: Boolean = true, recordReceipt: Boolean = false): Pair<List<String>, List<String>> = mutex.withLock {
+        check(!requireRead || readFiles) { "写入前须先读取记忆" }
         check(errors.isEmpty()) { errors.values.joinToString("；") }
         live.fileLock.withLock {
             db.withTransaction {
@@ -112,13 +112,9 @@ internal class MemoryBatch(
                     journal.forget(row.lineage)
                 }
                 journal.insert(rows)
-                recordProgress(db.memoryProgressDao(), scope, progress)
-                if (receipt.isNotEmpty()) {
-                    val now = System.currentTimeMillis()
-                    db.memoryProgressDao().insertAll(receipt.map {
-                        com.mine.minechat.core.memory.entity.MemoryProgressEntity("AUTOMATION_RUN", id, it, now)
-                    })
-                }
+                if (recordReceipt) db.memoryRunDao().insertReceipt(
+                    com.mine.minechat.core.memory.entity.MemoryProgressEntity("AUTOMATION_RUN", id, id, System.currentTimeMillis())
+                )
                 changed to deleted
             }
         }

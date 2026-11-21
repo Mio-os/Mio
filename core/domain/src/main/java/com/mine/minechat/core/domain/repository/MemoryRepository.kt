@@ -75,11 +75,8 @@ interface MemoryRepository {
 
     // ---- 会话级清理 ----
 
-    // 会话记忆清理：删 SESSION 域全部文件 + 进度行（会话删除联动）
+    // 会话记忆清理：删 SESSION 域全部文件（会话删除联动）
     suspend fun deleteSessionMemory(sessionId: String)
-
-    // GLOBAL 域进度按消息 id 清（会话删除联动）
-    suspend fun deleteGlobalProgressByMessages(messageIds: List<String>)
 
     // ---- 沉淀历史 ----
 

@@ -49,7 +49,6 @@ class BootstrapService(
     private val consolidationScheduler: MemoryConsolidationScheduler,
     private val automationRepo: AutomationRepository,
     private val automationOrchestrator: com.mine.minechat.core.automation.engine.AutomationOrchestrator,
-    private val memoryRunner: com.mine.minechat.core.automation.engine.MemoryConsolidationRunner,
     private val timeTriggerEngine: com.mine.minechat.core.automation.trigger.TimeTriggerEngine,
     private val runtime: com.mine.minechat.core.runtime.AgentRuntime,
     private val startBackgroundDelivery: () -> Unit,
@@ -71,7 +70,6 @@ class BootstrapService(
             if (assistantRepo.assistantsNow().isEmpty()) {
                 Builtin.assistants.forEach { assistantRepo.upsert(it) }
             }
-            automationOrchestrator.registerRunner(memoryRunner)
             runtime.awaitReady()
             startBackgroundDelivery()
             automationOrchestrator.reconcileDeliveries()
@@ -146,7 +144,7 @@ class BootstrapService(
     // 播种内置系统自动化任务（幂等）：记忆沉淀 = 子代理形态 × 记忆配方 × 全部范围 × Rounds(6)。
     // 只在任务不存在时用公共任务创建入口写入默认字段。
     private suspend fun seedAutomationTasks() {
-        val current = com.mine.minechat.core.automation.engine.MemoryConsolidationRunner.TASK_ID
+        val current = com.mine.minechat.core.model.MEMORY_CONSOLIDATION_TASK_ID
         if (automationRepo.getById(current) == null) {
             val task = memoryTask(now = System.currentTimeMillis())
             val overrides = AgentConfigResolver.patchField(
@@ -160,13 +158,8 @@ class BootstrapService(
     }
 
     private fun memoryTask(now: Long) = com.mine.minechat.core.model.AutomationTask(
-        id = com.mine.minechat.core.automation.engine.MemoryConsolidationRunner.TASK_ID,
-        recipe = com.mine.minechat.core.model.AutomationRecipe(
-            instruction = "根据来源消息整理和核对会话、助手和全局记忆。先读取现有文件，用原消息 ID 标明来源。",
-            input = com.mine.minechat.core.model.AutomationInput.INCREMENTAL,
-            mode = com.mine.minechat.core.model.DispatchMode.SILENT,
-            requireWindowCommit = true,
-        ),
+        id = com.mine.minechat.core.model.MEMORY_CONSOLIDATION_TASK_ID,
+        recipe = com.mine.minechat.core.model.memoryConsolidationRecipe(),
         title = "记忆沉淀",
         enabled = false,
         kind = com.mine.minechat.core.model.AutomationKind.SYSTEM,
