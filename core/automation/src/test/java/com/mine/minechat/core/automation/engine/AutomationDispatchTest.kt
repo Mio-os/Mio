@@ -70,6 +70,7 @@ class AutomationDispatchTest {
         private val taskRepo = object : AutomationRepository by unused() {
             override val tasks = flowOf(definitions.toList())
             override suspend fun getById(id: String) = definitions.firstOrNull { it.id == id }
+            override fun observeExecutionError(sessionId: String): kotlinx.coroutines.flow.Flow<String?> = kotlinx.coroutines.flow.flowOf(null)
             override suspend fun recordRun(run: AutomationRun) { runs.send(run) }
             override suspend fun advanceSchedule(task: AutomationTask, nextFireAt: Long?, firedAt: Long?): Boolean {
                 assertNull(nextFireAt)

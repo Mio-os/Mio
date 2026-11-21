@@ -140,7 +140,7 @@ internal fun ChatSession.toEntity(
     depth = depth,
 )
 
-internal fun SessionEntity.toDomain(config: SessionConfig? = null) = ChatSession(
+internal fun SessionEntity.toDomain(config: SessionConfig? = null, automated: Boolean = false) = ChatSession(
     id = id,
     title = title,
     assistantId = assistantId,
@@ -151,8 +151,12 @@ internal fun SessionEntity.toDomain(config: SessionConfig? = null) = ChatSession
     parentSessionId = parentSessionId,
     originMessageId = originMessageId,
     config = config?.copy(workspaceCwd = workspaceCwd, workspaceBindingId = workspaceBindingId),
-    sessionType = runCatching { SessionType.valueOf(sessionType) }.getOrDefault(SessionType.MAIN),
+    sessionType = when (sessionType) {
+        "AUTO", "MEMORY" -> SessionType.SUBAGENT
+        else -> runCatching { SessionType.valueOf(sessionType) }.getOrDefault(SessionType.MAIN)
+    },
     depth = depth.coerceAtLeast(0),
+    dispatchedByAutomation = automated || sessionType == "AUTO" || sessionType == "MEMORY",
 )
 
 internal fun MessageEntity.toDomain(

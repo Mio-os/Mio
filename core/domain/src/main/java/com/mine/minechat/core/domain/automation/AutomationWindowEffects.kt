@@ -6,6 +6,7 @@ import com.mine.minechat.core.model.ChatMessage
 interface AutomationWindowEffects {
     fun applies(config: com.mine.minechat.core.model.SessionConfig): Boolean
     suspend fun excludedSources(sourceSession: String): Set<String>
+    suspend fun sweepExpired(cutoff: Long)
     suspend fun committed(executionSession: String): Boolean
 
     suspend fun execute(

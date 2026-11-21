@@ -63,6 +63,18 @@ class DaoBehaviorTest {
         } finally { context.deleteDatabase(name) }
     }
 
+    @Test
+    fun `parent child list includes previously saved automation and memory conversations`() = runBlocking {
+        db.assistantDao().upsert(assistant("a"))
+        val dao = db.sessionDao()
+        for (id in listOf("root", "other")) dao.upsert(session(id, "a"))
+        for ((i, type) in listOf("SUBAGENT", "AUTO", "MEMORY").withIndex()) {
+            dao.upsert(session("child-$type", "a").copy(parentSessionId = "root", sessionType = type, createdAt = i.toLong()))
+        }
+        dao.upsert(session("elsewhere", "a").copy(parentSessionId = "other", sessionType = "SUBAGENT"))
+        assertEquals(listOf("child-MEMORY", "child-AUTO", "child-SUBAGENT"), dao.observeChildren("root").first().map { it.id })
+    }
+
     private fun assistant(id: String, sort: Int = 0) = AssistantEntity(
         id = id, name = id, avatar = "", sortOrder = sort,
     )

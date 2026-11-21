@@ -77,12 +77,4 @@ interface MemoryRepository {
 
     // 会话记忆清理：删 SESSION 域全部文件（会话删除联动）
     suspend fun deleteSessionMemory(sessionId: String)
-
-    // ---- 沉淀历史 ----
-
-    // 该域的记忆变更记录
-    fun changesFlow(scope: MemoryScope): Flow<List<com.mine.minechat.core.model.MemoryChange>> = kotlinx.coroutines.flow.flowOf(emptyList())
-
-    // 清空该域的沉淀历史（只清历史，不动记忆本体）
-    suspend fun clearRuns(scope: MemoryScope)
 }

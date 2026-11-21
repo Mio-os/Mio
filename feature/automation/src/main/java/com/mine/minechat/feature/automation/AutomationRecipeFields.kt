@@ -38,7 +38,7 @@ internal fun AutomationRecipeFields(
         label = { when (it) {
             AutomationHistory.NONE -> "无历史"
             AutomationHistory.RECENT -> "最近 N 轮"
-            AutomationHistory.EFFECTIVE -> "全部有效上下文"
+            AutomationHistory.EFFECTIVE -> "全部上下文"
         } })
     if (recipe.history == AutomationHistory.RECENT) {
         var text by remember(task.id, recipe.recentTurns) { mutableStateOf(recipe.recentTurns.toString()) }

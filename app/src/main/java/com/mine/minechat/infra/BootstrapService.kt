@@ -9,18 +9,15 @@ import com.mine.minechat.core.model.MEMORY_PRESET_ID
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.StartupSnapshot
-import com.mine.minechat.core.model.SYSTEM_ASSISTANT_ID
 import com.mine.minechat.core.model.ZCODE_PRESET_ID
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.MaintenanceGate
-import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
 import com.mine.minechat.core.domain.prompt.preset.DefaultPresetFactory
 import com.mine.minechat.core.domain.prompt.preset.DevPresets
 import com.mine.minechat.core.domain.prompt.preset.MemoryPresets
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AutomationRepository
-import com.mine.minechat.core.model.AutomationAction
 import com.mine.minechat.core.model.STORY_PRESET_ID
 import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
@@ -32,7 +29,6 @@ import com.mine.minechat.core.model.AgentConfigOverrides
 import com.mine.minechat.core.model.SessionConfig
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -46,7 +42,7 @@ class BootstrapService(
     private val settingsRepo: SettingsRepository,
     private val selection: ChatSelection,
     private val selectionStore: SelectionStore,
-    private val consolidationScheduler: MemoryConsolidationScheduler,
+    private val memoryEffects: com.mine.minechat.core.domain.automation.AutomationWindowEffects,
     private val automationRepo: AutomationRepository,
     private val automationOrchestrator: com.mine.minechat.core.automation.engine.AutomationOrchestrator,
     private val timeTriggerEngine: com.mine.minechat.core.automation.trigger.TimeTriggerEngine,
@@ -65,7 +61,6 @@ class BootstrapService(
         val seeding = launch {
             seedProviders()
             seedBuiltinPreset()
-            seedSystemAssistant()
             seedAutomationTasks()
             if (assistantRepo.assistantsNow().isEmpty()) {
                 Builtin.assistants.forEach { assistantRepo.upsert(it) }
@@ -116,7 +111,9 @@ class BootstrapService(
         // 派生工件 TTL 扫除：过期子代理/记忆沉淀会话 + 过期沉淀 run 历史（24h 即弃线），旁路不挡冷启链
         launch {
             runCatching {
-                consolidationScheduler.sweepDerived(System.currentTimeMillis() - MemoryConsolidationScheduler.DERIVED_TTL_MS)
+                val cutoff = System.currentTimeMillis() - java.util.concurrent.TimeUnit.DAYS.toMillis(1)
+                sessionRepo.sweepDerivedSessions(cutoff)
+                memoryEffects.sweepExpired(cutoff)
             }.onFailure { MineLog.w("MemoryConsolidate", "TTL 清扫失败", it as? Exception) }
         }
         // 空会话扫除：急建「新聊天」被放弃的零消息行开机清一次；保留当前选中 + 60s 宽限线
@@ -131,13 +128,6 @@ class BootstrapService(
         val existing = providerRepo.providers.first()
         if (existing.isEmpty()) {
             Builtin.providers.forEach { providerRepo.upsert(it) }
-        }
-    }
-
-    // 播种系统代理（框架派发后台事务的公共锚，幂等：存在即跳过；列表/删除口已挡）
-    private suspend fun seedSystemAssistant() {
-        if (assistantRepo.getById(SYSTEM_ASSISTANT_ID) == null) {
-            assistantRepo.upsert(Assistant(SYSTEM_ASSISTANT_ID, "系统代理", "系", modelId = ""))
         }
     }
 

@@ -25,7 +25,7 @@ internal class MemoryBatch(
     private val fileDao = db.memoryFileDao()
     private val draft = MemoryDraftFiles(fileDao)
     private val edits = MemoryChangeSet(id)
-    private val store = MemoryRepositoryImpl(draft, db.memoryRunDao())
+    private val store = MemoryRepositoryImpl(draft)
     private val resolver = object : MemoryContextResolver {
         override suspend fun sessionId() = owner.sessionId
         override suspend fun assistantId() = owner.assistantId

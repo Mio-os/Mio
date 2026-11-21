@@ -26,7 +26,7 @@ class AgentToolDeps(
     val assistants: AssistantRepository,
     // 完成事件总线（父会话注入通知）。
     val events: BackgroundResultSink? = null,
-    // 实时增量总线（页面流式 + runningIds = 控制面的运行态真相源）。
+    // 子代理工具输出的实时增量总线。
     val live: SubagentLiveBus? = null,
     // 任意会话一轮生成（实现住 feature:chat；生产必填，测试可空）。
     val turns: SessionTurnService? = null,

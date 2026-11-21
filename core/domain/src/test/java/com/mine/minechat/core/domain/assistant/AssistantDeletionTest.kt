@@ -52,7 +52,6 @@ class AssistantDeletionTest {
     private class FakeMemoryRepo : MemoryRepository {
         val deletedScopes = mutableListOf<MemoryScope>()
         val deletedSessions = mutableListOf<String>()
-        val clearedRunScopes = mutableListOf<MemoryScope>()
         var failScopeDelete = false
         override suspend fun deleteScopeFiles(scope: MemoryScope) {
             if (failScopeDelete) throw IOException("清理失败")
@@ -85,7 +84,6 @@ class AssistantDeletionTest {
             scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>,
         ): Unit = TODO()
         override suspend fun deleteSessionMemory(sessionId: String) { deletedSessions += sessionId }
-        override suspend fun clearRuns(scope: MemoryScope) { clearedRunScopes += scope }
     }
 
     // 只实现 deleteByAnchor（记录调用），其余成员本测试不触达，触达即抛。
@@ -106,6 +104,7 @@ class AssistantDeletionTest {
         override suspend fun getById(id: String): com.mine.minechat.core.model.AutomationTask? = TODO()
         override suspend fun upsert(task: com.mine.minechat.core.model.AutomationTask) { TODO() }
         override suspend fun delete(id: String) { TODO() }
+        override fun observeExecutionError(sessionId: String): kotlinx.coroutines.flow.Flow<String?> = kotlinx.coroutines.flow.flowOf(null)
         override suspend fun recordRun(run: com.mine.minechat.core.model.AutomationRun) { TODO() }
         override suspend fun deleteByAnchor(anchorId: String) { deletedAnchors += anchorId }
         override suspend fun sweepRuns(cutoff: Long) { TODO() }
@@ -136,8 +135,6 @@ class AssistantDeletionTest {
         override fun observeChildren(parentSessionId: String): Flow<List<ChatSession>> =
             MutableStateFlow(rows.values.filter { it.parentSessionId == parentSessionId })
         override fun observeMainSessions(): Flow<List<ChatSession>> = MutableStateFlow(emptyList())
-        override fun observeMemorySessions(parentSessionId: String?): Flow<List<ChatSession>> = MutableStateFlow(emptyList())
-        override fun observeMemorySessionsOfAssistant(assistantId: String): Flow<List<ChatSession>> = MutableStateFlow(emptyList())
         override suspend fun mainSessionIds(): List<String> = emptyList()
         override suspend fun sessionIdsOfAssistant(assistantId: String): List<String> =
             rows.values.filter { it.assistantId == assistantId }.map { it.id }
@@ -260,7 +257,6 @@ class AssistantDeletionTest {
 
         // 会话级附属四件逐会话补删，且只动 a2 名下的（s3 不受牵连）
         assertEquals(listOf("s1", "s2"), memory.deletedSessions)
-        assertEquals(listOf(MemoryScope.session("s1"), MemoryScope.session("s2")), memory.clearedRunScopes)
         assertEquals(listOf("s1", "s2"), automation.deletedAnchors)
         assertTrue(todos.list("s1").value.isEmpty(), "任务清单随会话删除清空")
         // 别人的会话与记忆原封不动

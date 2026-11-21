@@ -4,10 +4,8 @@ import com.mine.minechat.core.database.dao.AgentConfigDao
 import com.mine.minechat.core.database.dao.AutomationRoundCursorDao
 import com.mine.minechat.core.database.dao.PresetDao
 import com.mine.minechat.core.database.dao.SessionDao
-import com.mine.minechat.core.database.entity.AgentConfigEntity
 import com.mine.minechat.core.database.entity.AutomationRoundCursorEntity
 import com.mine.minechat.core.model.AgentConfigOverrides
-import com.mine.minechat.core.model.AgentConfigBaseline
 import com.mine.minechat.core.model.ConfigScope
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.SessionType
@@ -23,11 +21,9 @@ import com.mine.minechat.core.domain.repository.AutomationScopeResult
 import com.mine.minechat.core.domain.session.AgentConfigResolver
 import com.mine.minechat.core.model.AutomationKind
 import com.mine.minechat.core.model.isSupportedSetup
-import com.mine.minechat.core.model.AutomationAction
 import com.mine.minechat.core.model.AutomationRun
 import com.mine.minechat.core.model.AutomationTarget
 import com.mine.minechat.core.model.AutomationTask
-import com.mine.minechat.core.model.ExecutionKind
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.Json
@@ -57,6 +53,8 @@ class AutomationRepositoryImpl(
                 row.toDomain(json, defaults.get(row.anchorType, row.anchorId), overrides, overrides.presetId() in available)
             }
     }
+
+    override fun observeExecutionError(sessionId: String) = runDao.observeExecutionError(sessionId)
 
     override suspend fun getById(id: String): AutomationTask? = tx.run { readTask(id) }
 
@@ -208,6 +206,7 @@ class AutomationRepositoryImpl(
         val key = run.triggerKey
         if (key != null && runDao.claimed(task.id, key, requireNotNull(run.logicalTarget)) != null) return@run null
         val accepted = when (claim) {
+            is AutomationDeliveryClaim.Manual -> taskDao.getById(task.id)?.updatedAt == task.updatedAt
             is AutomationDeliveryClaim.Window -> claimWindow(task, claim)
             is AutomationDeliveryClaim.Scheduled -> advanceScheduleSlot(task, claim.nextFireAt, claim.firedAt)
             null -> taskDao.getById(task.id)?.let { it.enabled && it.updatedAt == task.updatedAt } == true

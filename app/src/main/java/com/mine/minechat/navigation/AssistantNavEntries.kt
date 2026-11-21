@@ -2,7 +2,6 @@ package com.mine.minechat.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavBackStack
@@ -10,10 +9,8 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import com.mine.minechat.core.designsystem.component.LocalNavAnimatedVisibilityScope
 import com.mine.minechat.core.domain.repository.WorldBookRepository
-import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.feature.assistant.AssistantAltGreetingsScreen
 import com.mine.minechat.feature.assistant.AssistantDetailScreen
-import com.mine.minechat.feature.chat.navigation.SubagentChatRoute
 import com.mine.minechat.feature.memory.AssistantMemoryScreen
 import com.mine.minechat.feature.memory.navigation.AssistantMemoryRoute
 import com.mine.minechat.feature.memory.navigation.MemoryFileEditRoute
@@ -107,7 +104,6 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(
                 )
             },
             // 点沉淀会话行 → 进该 MEMORY 子会话页（沉淀过程可回看可续话）
-            onOpenMemorySession = { id -> backStack.add(SubagentChatRoute(id)) },
         )
     }
     entry<AssistantLocalToolsRoute> { key ->

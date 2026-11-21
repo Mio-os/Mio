@@ -14,14 +14,11 @@ data class SubagentLive(
     val runningTool: ChatMessagePart.Tool? = null,
 )
 
-// 子代理实时总线：按 subagentId 分槽的实时流 + 运行中 id 集，供子代理页/面板消费；进程级单例、零持久化。
+// 子代理实时总线：按 subagentId 分槽的实时流，供子代理页/面板消费；进程级单例、零持久化。
 class SubagentLiveBus {
 
     private val _live = MutableStateFlow<Map<String, SubagentLive>>(emptyMap())
     val live: StateFlow<Map<String, SubagentLive>> = _live
-
-    private val _runningIds = MutableStateFlow<Set<String>>(emptySet())
-    val runningIds: StateFlow<Set<String>> = _runningIds
 
     private fun update(subagentId: String, block: (SubagentLive) -> SubagentLive) {
         _live.value = _live.value + (
@@ -53,14 +50,5 @@ class SubagentLiveBus {
 
     fun clear(subagentId: String) {
         _live.value = _live.value - subagentId
-    }
-
-    fun markRunning(subagentId: String) {
-        _runningIds.value = _runningIds.value + subagentId
-    }
-
-    fun markEnded(subagentId: String) {
-        _runningIds.value = _runningIds.value - subagentId
-        clear(subagentId)
     }
 }

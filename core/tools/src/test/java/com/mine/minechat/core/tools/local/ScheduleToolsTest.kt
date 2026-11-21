@@ -47,6 +47,7 @@ class ScheduleToolsTest {
             rows.remove(id)
             flow.value = rows.values.toList()
         }
+        override fun observeExecutionError(sessionId: String): kotlinx.coroutines.flow.Flow<String?> = kotlinx.coroutines.flow.flowOf(null)
         override suspend fun recordRun(run: AutomationRun) = Unit
         override suspend fun deleteByAnchor(anchorId: String) = Unit
         override suspend fun sweepRuns(cutoff: Long) = Unit

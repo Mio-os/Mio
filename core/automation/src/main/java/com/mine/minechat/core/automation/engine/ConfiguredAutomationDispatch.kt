@@ -24,20 +24,22 @@ internal class ConfiguredAutomationDispatch(
 ) {
     private val locks = Array(64) { kotlinx.coroutines.sync.Mutex() }
 
-    suspend fun dispatch(task: AutomationTask, sourceId: String?, threshold: Int?, due: AutomationDeliveryClaim.Scheduled?, replyId: String? = null) {
+    suspend fun dispatch(task: AutomationTask, sourceId: String?, threshold: Int?, trigger: AutomationDeliveryClaim?, replyId: String? = null,
+        onChild: (String) -> Unit = {}) {
         val host = sourceId ?: if (task.anchorType == "SESSION") task.anchorId else task.recipe?.timerSessionId.orEmpty()
         val lock = locks[Math.floorMod((task.id to host).hashCode(), locks.size)]
         lock.lock()
         try {
             do {
-                val pending = dispatchWindow(task, sourceId, threshold, due, replyId)
+                val pending = dispatchWindow(task, sourceId, threshold, trigger, replyId, onChild)
             } while (pending)
         } finally { lock.unlock() }
     }
 
-    private suspend fun dispatchWindow(task: AutomationTask, sourceId: String?, threshold: Int?, due: AutomationDeliveryClaim.Scheduled?, replyId: String?): Boolean {
+    private suspend fun dispatchWindow(task: AutomationTask, sourceId: String?, threshold: Int?, trigger: AutomationDeliveryClaim?, replyId: String?, onChild: (String) -> Unit): Boolean {
         val recipe = requireNotNull(task.recipe)
-        if (!task.enabled || !recipe.validFor(task)) return false
+        val manual = trigger is AutomationDeliveryClaim.Manual
+        if ((!manual && !task.enabled) || !recipe.validFor(task)) return false
         val hostId = sourceId ?: if (task.anchorType == "SESSION") task.anchorId else recipe.timerSessionId
         val host = hostId.takeIf { it.isNotBlank() }?.let { sessions.getById(it) }
         val assistant = host?.assistantId.orEmpty()
@@ -53,8 +55,10 @@ internal class ConfiguredAutomationDispatch(
         if (threshold != null && eligible.size < threshold) return false
         val counted = if (threshold != null) eligible.take(threshold) else emptyList()
         val triggerUser = counted.lastOrNull()?.id
-        val claim = due ?: AutomationDeliveryClaim.Window(requireNotNull(sourceId), counted.map { it.id }, requireNotNull(threshold))
-        val reply = if (due == null) completed.lastOrNull { it.role == ChatRole.Assistant && it.parentId == triggerUser }?.id else null
+        val claim = trigger ?: AutomationDeliveryClaim.Window(requireNotNull(sourceId), counted.map { it.id }, requireNotNull(threshold))
+        val reply = triggerUser?.let { user ->
+            completed.lastOrNull { it.role == ChatRole.Assistant && it.parentId == user }?.id
+        }
         val end = if (reply == null) branch.size else branch.indexOfFirst { it.id == reply } + 1
         val inputBranch = branch.take(end)
         val chosen = when (recipe.history) {
@@ -67,7 +71,11 @@ internal class ConfiguredAutomationDispatch(
             AutomationHistory.EFFECTIVE -> ChainWindow.promptWindow(inputBranch)
         }
         val target = "session:$hostId"
-        val key = if (due != null) "time:${task.nextFireAt}" else "round:$hostId:$triggerUser"
+        val key = when (trigger) {
+            is AutomationDeliveryClaim.Manual -> "manual:${trigger.id}"
+            is AutomationDeliveryClaim.Scheduled -> "time:${task.nextFireAt}"
+            else -> "round:$hostId:$triggerUser"
+        }
         val now = System.currentTimeMillis()
         val base = host?.let { tasks.observeConfigBase("SESSION", it.id).first() }
         val config = base?.let {
@@ -93,21 +101,25 @@ internal class ConfiguredAutomationDispatch(
             finishedAt = if (error == null) null else now, error = error)
         val id = ledger.begin(task, claim, draft) ?: return false
         val pending = threshold != null && eligible.size - counted.size >= threshold
-        if (error != null) return pending
+        if (error != null) {
+            if (manual) throw IllegalStateException(error)
+            return pending
+        }
         val actualConfig = requireNotNull(config)
         val executionId = UUID.randomUUID().toString()
         var run = draft.copy(id = id)
         val status = try {
             val parent = requireNotNull(host)
             val session = ChatSession(executionId, title = task.title, assistantId = parent.assistantId,
-                parentSessionId = parent.id, depth = parent.depth + 1, sessionType = SessionType.AUTO)
+                parentSessionId = parent.id, depth = parent.depth + 1, sessionType = SessionType.SUBAGENT)
             val baseline = AgentConfigResolver.forDelegation(actualConfig.values)
             sessions.createWithBaseline(session, actualConfig.copy(values = baseline),
                 AgentConfigSource(AgentConfigScope.AUTOMATION, task.id))
             ledger.setTarget(id, executionId)
             run = run.copy(sessionId = executionId)
             forks.forkWindow(parent.id, executionId, run.inputIds, requireComplete = true)
-            val delivery = AutomationDelivery(requireNotNull(run.kernelRunId), task.id, executionId, recipe.userInput, true)
+            onChild(executionId)
+            val delivery = AutomationDelivery(requireNotNull(run.kernelRunId), task.id, executionId, recipe.userInput, useFrozenConfig = true, manual = manual)
             val result = if (transactional) {
                 effects!!.execute(executionId, requireNotNull(host).id, assistant, window) { turns.value.submit(delivery) }
             } else turns.value.submit(delivery)
@@ -119,6 +131,7 @@ internal class ConfiguredAutomationDispatch(
             AutomationDeliveryResult(AutomationRunStatus.FAILED, e.message ?: "任务执行失败")
         }
         settle(run, status)
+        if (manual && status.status != AutomationRunStatus.COMPLETED) error(status.reason ?: "派发失败")
         return pending
     }
 

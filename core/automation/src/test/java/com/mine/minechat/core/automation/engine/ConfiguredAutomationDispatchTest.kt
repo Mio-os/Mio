@@ -78,6 +78,22 @@ class ConfiguredAutomationDispatchTest {
         } }, AutomationDeliverBus(), null,
     )
 
+    @Test fun `manual and sixth turn use the same child history without consuming each other or returning`() = runBlocking {
+        val manual = AutomationDeliveryClaim.Manual("clicked")
+        var opened: String? = null
+        dispatcher.dispatch(task.copy(enabled = false), source.id, null, manual, onChild = { opened = it })
+        assertEquals(created.single().id, opened)
+        assertTrue(counted.isEmpty())
+        dispatcher.dispatch(task, source.id, 6, null, "r6")
+        assertEquals(2, created.size)
+        assertTrue(created.all { it.parentSessionId == source.id && it.sessionType == SessionType.SUBAGENT })
+        assertEquals(listOf(true, false), sent.map { it.manual })
+        assertEquals(forked.values.first(), forked.values.last())
+        assertEquals(1, sent.map { it.prompt }.distinct().size)
+        assertTrue(receipts.isEmpty())
+        assertEquals(listOf("manual:clicked", "round:s:u6"), finished.map { it.triggerKey })
+    }
+
     @Test fun `six completed turns fork before each user input even after a failed run`() = runBlocking {
         status = AutomationRunStatus.FAILED
         dispatcher.dispatch(task, "s", 6, null, "r6")
@@ -88,7 +104,7 @@ class ConfiguredAutomationDispatchTest {
         branch += (7..12).flatMap(::turn)
         status = AutomationRunStatus.COMPLETED
         dispatcher.dispatch(task, "s", 6, null, "r12")
-        assertEquals(listOf(SessionType.AUTO, SessionType.AUTO), created.map { it.sessionType })
+        assertEquals(listOf(SessionType.SUBAGENT, SessionType.SUBAGENT), created.map { it.sessionType })
         assertTrue(created.all { it.parentSessionId == "s" })
         assertEquals((7..12).flatMap(::turn).map { it.id }, forked.values.last())
         assertTrue(receipts.isEmpty())
@@ -125,7 +141,7 @@ class ConfiguredAutomationDispatchTest {
         repeat(2) { dispatcher.dispatch(rule, source.id, 6, null, "r12") }
         assertEquals(listOf(source.id to "r6", source.id to "r12"), receipts)
         assertEquals(2, created.size)
-        assertTrue(created.all { it.sessionType == SessionType.AUTO && it.parentSessionId == source.id })
+        assertTrue(created.all { it.sessionType == SessionType.SUBAGENT && it.parentSessionId == source.id })
     }
 
     @Test fun `a timer needs a host and duplicate expiry creates only one child`() = runBlocking {
@@ -137,7 +153,7 @@ class ConfiguredAutomationDispatchTest {
 
         val scheduled = clock.copy(recipe = AutomationRecipe("日报", DispatchMode.SILENT, timerSessionId = source.id))
         repeat(2) { dispatcher.dispatch(scheduled, null, null, due) }
-        assertEquals(SessionType.AUTO, created.single().sessionType)
+        assertEquals(SessionType.SUBAGENT, created.single().sessionType)
         assertEquals(source.assistantId, created.single().assistantId)
         assertEquals(source.id, created.single().parentSessionId)
         assertEquals(emptyList<String>(), forked.values.single())

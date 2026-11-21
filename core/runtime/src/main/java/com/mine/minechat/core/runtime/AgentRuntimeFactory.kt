@@ -27,7 +27,6 @@ import com.mine.minechat.core.flow.execution.FlowTurnService
 import com.mine.minechat.core.kernel.AgentKernel
 import com.mine.minechat.core.kernel.GoalContinuation
 import com.mine.minechat.core.kernel.KernelStore
-import com.mine.minechat.core.model.AutomationEvent
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.RunContext
@@ -86,7 +85,9 @@ class AgentRuntimeFactory(
             timeline.committed(sid, replyId, parts)
             if (info != null) {
                 completed(sid, replyId, info.source, info.context)
-                scope.launch { settleManualSubagent(kernel, sid, replyId, parts, info.context) }
+                if (info.context.automationTaskId == null) {
+                    scope.launch { settleManualSubagent(kernel, sid, replyId, parts, info.context) }
+                }
             }
         }
         val send = SendTurnPipeline(
@@ -130,7 +131,7 @@ class AgentRuntimeFactory(
         parts: List<ChatMessagePart>, context: RunContext,
     ) {
         val session = sessions.getById(sessionId) ?: return
-        if (session.sessionType != SessionType.SUBAGENT) return
+        if (session.sessionType != SessionType.SUBAGENT || session.dispatchedByAutomation) return
         val parent = session.parentSessionId ?: return
         val result = SessionTurnResult(replyId, parts, null, SessionTurnResult.Status.COMPLETED)
         kernel.postSubagentReceipt(SubagentSettlement.event(sessionId, parent, result)

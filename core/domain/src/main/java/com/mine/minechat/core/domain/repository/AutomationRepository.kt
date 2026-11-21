@@ -55,6 +55,8 @@ interface AutomationRepository {
     // 删除（系统任务拒删）
     suspend fun delete(id: String)
 
+    fun observeExecutionError(sessionId: String): Flow<String?>
+
     // 记录一次 run
     suspend fun recordRun(run: AutomationRun)
 

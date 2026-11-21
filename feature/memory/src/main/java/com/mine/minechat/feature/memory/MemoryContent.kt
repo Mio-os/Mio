@@ -9,7 +9,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import com.mine.minechat.core.designsystem.component.ConfirmDeleteDialog
-import com.mine.minechat.core.designsystem.component.SegmentTabAction
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.model.MemoryCategory
@@ -30,10 +29,6 @@ internal fun AssistantMemoryContent(
     onBack: () -> Unit,
     onFileClick: (MemoryFile) -> Unit,
     onAddFile: () -> Unit,
-    onOrganize: () -> Unit,
-    // 沉淀钮描述（薄壳定域语义）
-    organizeLabel: String,
-    onShowHistory: () -> Unit = {},
     onMove: (from: Int, to: Int) -> Unit,
     onDragFinished: () -> Unit,
     // 删除确认后回薄壳（VM 直删当前绑定域）；三点与两级弹窗状态留在本体（三级共用）
@@ -52,25 +47,10 @@ internal fun AssistantMemoryContent(
         ),
         selectedTab = tab,
         onTabSelect = onTabSelect,
-        // 顶栏只留「新建」；历史/手动沉淀挪到底部两圆
         topBarActions = {
             IconButton(onClick = onAddFile) {
                 Icon(AppIcons.Add, contentDescription = stringResource(R.string.memory_tab_add_file))
             }
-        },
-        bottomBarLeading = {
-            SegmentTabAction(
-                icon = AppIcons.History,
-                contentDescription = stringResource(R.string.memory_history_title),
-                onClick = onShowHistory,
-            )
-        },
-        bottomBarTrailing = {
-            SegmentTabAction(
-                icon = AppIcons.Refresh,
-                contentDescription = organizeLabel,
-                onClick = onOrganize,
-            )
         },
     ) { animatedTab ->
         // 这一份副本自己的栏：离场副本拿旧字号、进场副本拿新字号（骨架契约）

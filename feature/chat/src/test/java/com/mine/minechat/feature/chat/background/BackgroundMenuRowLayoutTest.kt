@@ -61,11 +61,11 @@ class BackgroundMenuRowLayoutTest {
         compose.setContent {
             MineChatTheme {
                 Column(Modifier.width(IntrinsicSize.Max)) {
-                    MenuRow(icon = AppIcons.Settings_Memory, title = "记忆沉淀", status = "", onClick = {})
+                    MenuRow(icon = AppIcons.Chat_Task, title = "后台任务", status = "", onClick = {})
                 }
             }
         }
-        compose.onNodeWithText("记忆沉淀").assertExists()
+        compose.onNodeWithText("后台任务").assertExists()
         assertEquals(0, compose.onAllNodesWithText("暂无", useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 

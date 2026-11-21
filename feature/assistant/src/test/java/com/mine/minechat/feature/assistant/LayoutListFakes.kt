@@ -72,7 +72,6 @@ internal class LayoutMemoryRepository : MemoryRepository {
     ) = Unit
     override suspend fun reorder(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>) = Unit
     override suspend fun deleteSessionMemory(sessionId: String) = Unit
-    override suspend fun clearRuns(scope: MemoryScope) = Unit
 }
 
 // 会话仓库：布局期零调用。
@@ -80,8 +79,6 @@ internal class LayoutSessionRepository : SessionRepository {
     override fun observeByAssistant(assistantId: String) = flowOf(emptyList<ChatSession>())
     override fun observeChildren(parentSessionId: String) = flowOf(emptyList<ChatSession>())
     override fun observeMainSessions() = flowOf(emptyList<ChatSession>())
-    override fun observeMemorySessions(parentSessionId: String?) = flowOf(emptyList<ChatSession>())
-    override fun observeMemorySessionsOfAssistant(assistantId: String) = flowOf(emptyList<ChatSession>())
     override suspend fun mainSessionIds(): List<String> = emptyList()
     override suspend fun sessionIdsOfAssistant(assistantId: String): List<String> = emptyList()
     override suspend fun getById(id: String): ChatSession? = TODO("布局测试不碰会话读写")
@@ -130,6 +127,7 @@ internal class LayoutAutomationRepository : com.mine.minechat.core.domain.reposi
     override suspend fun getById(id: String): com.mine.minechat.core.model.AutomationTask? = TODO("布局测试不碰任务读写")
     override suspend fun upsert(task: com.mine.minechat.core.model.AutomationTask) = TODO("布局测试不碰任务读写")
     override suspend fun delete(id: String) = TODO("布局测试不碰任务读写")
+    override fun observeExecutionError(sessionId: String): kotlinx.coroutines.flow.Flow<String?> = kotlinx.coroutines.flow.flowOf(null)
     override suspend fun recordRun(run: com.mine.minechat.core.model.AutomationRun) = TODO("布局测试不碰任务读写")
     override suspend fun deleteByAnchor(anchorId: String) = Unit
     override suspend fun sweepRuns(cutoff: Long) = TODO("布局测试不碰任务读写")

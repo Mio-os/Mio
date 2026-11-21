@@ -6,7 +6,6 @@ import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.session.SessionLifecycleCommands
 import com.mine.minechat.core.domain.tool.TodoListStore
 import com.mine.minechat.core.kernel.AgentKernel
-import com.mine.minechat.core.model.MemoryScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -41,7 +40,6 @@ class SessionLifecycle(
                 affected.forEach { id ->
                     kernel.forget(id)
                     memory.deleteSessionMemory(id)
-                    memory.clearRuns(MemoryScope.session(id))
                     automation.deleteByAnchor(id)
                     todos.delete(id)
                     stepStore?.deleteSession(id)
@@ -67,7 +65,7 @@ internal suspend fun holdSessionTree(
         }
         kernel.reconfigureSessions(current) {
             val children = current.flatMap { id ->
-                sessions.observeChildren(id).first() + sessions.observeMemorySessions(id).first()
+                sessions.observeChildren(id).first()
             }
             hold(children.mapTo(linkedSetOf()) { it.id })
         }

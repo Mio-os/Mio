@@ -84,7 +84,6 @@ class AssistantDeletionHooksTest {
             scope: MemoryScope, category: com.mine.minechat.core.model.MemoryCategory, orderedNames: List<String>,
         ) = TODO()
         override suspend fun deleteSessionMemory(sessionId: String) = Unit
-        override suspend fun clearRuns(scope: MemoryScope) = Unit
     }
 
     private class FakeSessions : SessionRepository {
@@ -94,8 +93,6 @@ class AssistantDeletionHooksTest {
         override fun observeChildren(parentSessionId: String): Flow<List<ChatSession>> =
             MutableStateFlow(rows.values.filter { it.parentSessionId == parentSessionId })
         override fun observeMainSessions(): Flow<List<ChatSession>> = MutableStateFlow(emptyList())
-        override fun observeMemorySessions(parentSessionId: String?): Flow<List<ChatSession>> = MutableStateFlow(emptyList())
-        override fun observeMemorySessionsOfAssistant(assistantId: String): Flow<List<ChatSession>> = MutableStateFlow(emptyList())
         override suspend fun mainSessionIds(): List<String> = emptyList()
         override suspend fun sessionIdsOfAssistant(assistantId: String): List<String> =
             rows.values.filter { it.assistantId == assistantId }.map { it.id }
@@ -151,6 +148,7 @@ class AssistantDeletionHooksTest {
         override suspend fun getById(id: String): com.mine.minechat.core.model.AutomationTask? = TODO()
         override suspend fun upsert(task: com.mine.minechat.core.model.AutomationTask) = TODO()
         override suspend fun delete(id: String) = TODO()
+        override fun observeExecutionError(sessionId: String): kotlinx.coroutines.flow.Flow<String?> = kotlinx.coroutines.flow.flowOf(null)
         override suspend fun recordRun(run: com.mine.minechat.core.model.AutomationRun) = TODO()
         override suspend fun deleteByAnchor(anchorId: String) = Unit
         override suspend fun sweepRuns(cutoff: Long) = TODO()

@@ -45,6 +45,8 @@ class RequiredAgentRunIntegrationTest {
         val turns = object : SessionTurnService {
             override fun startExecution(request: SessionTurnRequest) =
                 f.kernel.submitIfIdle(TurnRequest.Subagent(request.sessionId, request))?.value
+            override fun isRunning(sessionId: String) = f.kernel.observe(sessionId).value.state == com.mine.minechat.core.kernel.SessionState.RUNNING
+
             override fun cancel(sessionId: String) { f.kernel.cancelSession(sessionId) }
         }
         val agent = AgentRunTool(AgentToolDeps(f.models, f.providers, f.stream,

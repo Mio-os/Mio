@@ -22,7 +22,8 @@ class SessionTaskResolverTest {
     fun `记忆沉淀续聊使用原预设而不会重跑继承的父流程`() = runTest {
         val inherited = SessionConfig(presetId = "memory-preset", runMode = RunMode.FLOW, flowId = "parent-flow")
         val sessions = FakeSessions().apply {
-            rows["memory"] = session("memory", "a1").copy(sessionType = SessionType.MEMORY, config = inherited)
+            rows["memory"] = session("memory", "a1").copy(sessionType = SessionType.SUBAGENT, config = inherited, dispatchedByAutomation = true)
+            rows["tool-child"] = session("tool-child", "a1").copy(sessionType = SessionType.SUBAGENT, config = inherited)
             rows["main"] = session("main", "a1").copy(config = inherited)
         }
         val assistants = FakeAssistants().apply { rows["a1"] = assistant("a1") }
@@ -32,6 +33,7 @@ class SessionTaskResolverTest {
 
         assertEquals(inherited.copy(runMode = RunMode.FREE), memory.session.config)
         assertEquals(inherited, main.session.config)
+        assertEquals(inherited, (resolver.resolve("tool-child") as SessionResolution.Resolved).session.config)
         assertEquals(inherited, sessions.rows["memory"]?.config)
     }
 
@@ -41,8 +43,6 @@ class SessionTaskResolverTest {
             MutableStateFlow(rows.values.filter { it.assistantId == assistantId })
         override fun observeChildren(parentSessionId: String): Flow<List<ChatSession>> = MutableStateFlow(emptyList())
         override fun observeMainSessions(): Flow<List<ChatSession>> = MutableStateFlow(emptyList())
-        override fun observeMemorySessions(parentSessionId: String?): Flow<List<ChatSession>> = MutableStateFlow(emptyList())
-        override fun observeMemorySessionsOfAssistant(assistantId: String): Flow<List<ChatSession>> = MutableStateFlow(emptyList())
         override suspend fun mainSessionIds(): List<String> = emptyList()
         override suspend fun sessionIdsOfAssistant(assistantId: String): List<String> = emptyList()
         override suspend fun getById(id: String): ChatSession? = rows[id]

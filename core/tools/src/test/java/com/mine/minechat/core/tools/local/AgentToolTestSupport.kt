@@ -78,8 +78,6 @@ internal class FakeSessionRepository : SessionRepository {
     override fun observeChildren(parentSessionId: String): Flow<List<ChatSession>> =
         flowOf(byId.values.filter { it.parentSessionId == parentSessionId })
     override fun observeMainSessions(): Flow<List<ChatSession>> = flowOf(byId.values.toList())
-    override fun observeMemorySessions(parentSessionId: String?): Flow<List<ChatSession>> = flowOf(emptyList())
-    override fun observeMemorySessionsOfAssistant(assistantId: String): Flow<List<ChatSession>> = flowOf(emptyList())
     override suspend fun sessionIdsOfAssistant(assistantId: String): List<String> =
         byId.values.filter { it.assistantId == assistantId }.map { it.id }
     override suspend fun mainSessionIds(): List<String> = byId.values.map { it.id }
@@ -147,6 +145,8 @@ internal class FakeSelectionStore : SelectionStore {
 
 // 生成服务假件：只记录请求并按 resultFor 立即回调终局；resultFor = null 表示永不收尾（占满活跃计数）。
 internal class FakeTurnService : SessionTurnService {
+    val running = mutableSetOf<String>()
+    override fun isRunning(sessionId: String) = sessionId in running
     private val executions = AtomicInteger()
     val requests = Collections.synchronizedList(mutableListOf<SessionTurnRequest>())
     val cancelled = Collections.synchronizedList(mutableListOf<String>())

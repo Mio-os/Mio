@@ -1,7 +1,6 @@
 package com.mine.minechat.core.memory.store
 
 import com.mine.minechat.core.memory.dao.MemoryFileDao
-import com.mine.minechat.core.memory.dao.MemoryRunDao
 import com.mine.minechat.core.memory.entity.MemoryFileEntity
 import com.mine.minechat.core.memory.guard.findForbiddenMemoryContent
 import com.mine.minechat.core.domain.repository.MemoryRepository
@@ -17,7 +16,6 @@ import kotlinx.coroutines.sync.withLock
 // MemoryRepository 实现：读-校-写在写锁内一次完成；四元组定位 = scope + category + name。
 internal class MemoryRepositoryImpl(
     private val fileDao: MemoryFileDao,
-    private val runDao: MemoryRunDao,
     private val changes: com.mine.minechat.core.memory.dao.MemoryChangeDao? = null,
 ) : MemoryRepository {
 
@@ -33,14 +31,6 @@ internal class MemoryRepositoryImpl(
     }
 
     internal val fileLock = Mutex()
-
-    override fun changesFlow(scope: MemoryScope) = changes?.observe(scope.type.name, scope.id)?.map { rows ->
-        rows.map { row -> com.mine.minechat.core.model.MemoryChange(
-            row.runId, row.at, row.category, row.fileName, if (row.forgotten) "已遗忘" else row.operation,
-            row.summary, row.sourceSession, row.sourceMessage.takeUnless { row.forgotten }.orEmpty(),
-            row.sourceFile.takeUnless { row.forgotten }.orEmpty(),
-        ) }
-    } ?: kotlinx.coroutines.flow.flowOf(emptyList())
 
     // ---- 文件库（三级 × 两栏）----
 
@@ -212,11 +202,6 @@ internal class MemoryRepositoryImpl(
     }
 
     // ---- 沉淀历史（memory_runs，三域键各查各的）----
-
-    override suspend fun clearRuns(scope: MemoryScope) {
-        val (type, id) = scope.toColumns()
-        runDao.clearByScope(type, id)
-    }
 
     // ---- 内部收口 ----
 

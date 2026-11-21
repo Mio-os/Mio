@@ -36,8 +36,17 @@ class MemoryBatchTest {
 
     @Before fun open() {
         db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), MemoryDatabase::class.java).build()
-        repo = MemoryRepositoryImpl(db.memoryFileDao(), db.memoryRunDao(), db.memoryChangeDao())
+        repo = MemoryRepositoryImpl(db.memoryFileDao(), db.memoryChangeDao())
     }
+
+    private data class Change(val runId: String, val summary: String, val operation: String, val sourceFile: String, val forgotten: Boolean)
+
+    private fun changes(scope: MemoryScope) = db.openHelper.readableDatabase.query(
+        "SELECT runId, summary, operation, sourceFile, forgotten FROM memory_changes WHERE scopeType=? AND scopeId=? ORDER BY id DESC",
+        arrayOf(scope.type.name, scope.id)
+    ).use { rows -> buildList {
+        while (rows.moveToNext()) add(Change(rows.getString(0), rows.getString(1), rows.getString(2), rows.getString(3), rows.getInt(4) != 0))
+    } }
 
     @After fun close() = db.close()
 
@@ -67,13 +76,13 @@ class MemoryBatchTest {
         assertNull(repo.getFile(global, category, "偏好"))
         move.commit()
         assertEquals("保留", repo.getFile(root, category, "偏好")!!.content)
-        assertEquals("从会话移入", repo.changesFlow(global).first().single().operation)
-        assertEquals(move.id, repo.changesFlow(root).first().first().runId)
+        assertEquals("从会话移入", changes(global).single().operation)
+        assertEquals(move.id, changes(root).first().runId)
         val forget = batch("forget", 3)
         assertFalse(forget.call("memory_delete", "scope" to "global", "name" to "偏好", "forget" to "true").isError)
         forget.commit()
-        assertTrue(repo.changesFlow(global).first().all { it.summary.isBlank() && it.sourceMessage.isBlank() })
-        assertFalse(repo.changesFlow(root).first().any { it.summary == "水彩" })
+        assertTrue(changes(global).all { it.summary.isBlank() && it.forgotten })
+        assertFalse(changes(root).any { it.summary == "水彩" })
         assertTrue(db.memoryChangeDao().forgottenSources("root").contains("original"))
         val replay = batch("original")
         replay.write("global", "水彩")
@@ -96,7 +105,7 @@ class MemoryBatchTest {
         assertNull(repo.getFile(global, category, "偏好"))
         assertEquals("更新后的正文", repo.getFile(root, category, "偏好")!!.content)
         assertFalse(db.memoryRunDao().hasRunReceipt(stale.id))
-        assertTrue(repo.changesFlow(global).first().isEmpty())
+        assertTrue(changes(global).isEmpty())
     }
 
     @Test fun olderSourceCannotReplaceANewerCorrection() = runBlocking {
@@ -129,7 +138,7 @@ class MemoryBatchTest {
         assertFalse(result.text, result.isError)
         assertEquals("水彩\n水彩", repo.getFile(global, category, "偏好")!!.content)
         onlyFiles.commit()
-        assertEquals(reference, repo.changesFlow(global).first().single().sourceFile)
+        assertEquals(reference, changes(global).single().sourceFile)
     }
 
     @Test fun openingV6RebuildsOnlyTheSelectedMemoryDatabase() {
@@ -146,7 +155,7 @@ class MemoryBatchTest {
             assertEquals(7, upgraded.openHelper.writableDatabase.version)
             runBlocking {
                 assertTrue(upgraded.memoryFileDao().getByScope("GLOBAL", "").isEmpty())
-                assertTrue(upgraded.memoryChangeDao().observe("GLOBAL", "").first().isEmpty())
+                assertTrue(upgraded.memoryChangeDao().forgottenSources("root").isEmpty())
             }
         } finally {
             upgraded.close()

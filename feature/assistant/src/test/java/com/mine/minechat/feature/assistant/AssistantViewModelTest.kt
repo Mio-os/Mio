@@ -139,7 +139,6 @@ class AssistantViewModelTest {
             scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>,
         ) { TODO() }
         override suspend fun deleteSessionMemory(sessionId: String) { TODO() }
-        override suspend fun clearRuns(scope: MemoryScope) { TODO() }
     }
 
     // ChatSelection 构造垫片：只实现构造期同步读的 startupSnapshot。
@@ -159,8 +158,6 @@ class AssistantViewModelTest {
         override fun observeByAssistant(assistantId: String): Flow<List<ChatSession>> = TODO()
         override fun observeChildren(parentSessionId: String): Flow<List<ChatSession>> = TODO()
         override fun observeMainSessions(): Flow<List<ChatSession>> = TODO()
-        override fun observeMemorySessions(parentSessionId: String?): Flow<List<ChatSession>> = TODO()
-        override fun observeMemorySessionsOfAssistant(assistantId: String): Flow<List<ChatSession>> = TODO()
         override suspend fun mainSessionIds(): List<String> = TODO()
         override suspend fun sessionIdsOfAssistant(assistantId: String): List<String> = TODO()
         override suspend fun getById(id: String): ChatSession? = TODO()

@@ -3,29 +3,37 @@ package com.mine.minechat.core.automation.engine
 import com.mine.minechat.core.domain.automation.AutomationDeliveryClaim
 import com.mine.minechat.core.domain.automation.AutomationDeliveryLedger
 import com.mine.minechat.core.domain.automation.AutomationTurnPort
+import com.mine.minechat.core.domain.automation.AutomationWindowEffects
+import com.mine.minechat.core.domain.automation.ManualAutomation
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AutomationRepository
-import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
-import com.mine.minechat.core.model.AutomationPosition
-import com.mine.minechat.core.model.isSupportedSetup
-import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.domain.repository.SessionForkRepository
+import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.domain.session.SessionTurnResult
 import com.mine.minechat.core.model.AutomationEvent
+import com.mine.minechat.core.model.AutomationPosition
 import com.mine.minechat.core.model.AutomationRun
 import com.mine.minechat.core.model.AutomationRunStatus
 import com.mine.minechat.core.model.AutomationTask
 import com.mine.minechat.core.model.AutomationTrigger
+import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
+import com.mine.minechat.core.model.ExecutionKind
 import com.mine.minechat.core.model.MessageSource
 import com.mine.minechat.core.model.SessionType
-import com.mine.minechat.core.model.ExecutionKind
 import com.mine.minechat.core.model.appliesTo
+import com.mine.minechat.core.model.isSupportedSetup
+import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 
 enum class TriggerSource { TIME, ROUNDS }
 
@@ -37,19 +45,33 @@ class AutomationOrchestrator(
     private val deliverBus: AutomationDeliverBus,
     private val sessionRepo: SessionRepository,
     private val assistantRepo: AssistantRepository,
-    forks: com.mine.minechat.core.domain.repository.SessionForkRepository,
+    forks: SessionForkRepository,
     private val messageRepo: MessageRepository,
     private val presets: PresetRepository? = null,
     deliveryLedger: AutomationDeliveryLedger,
     turns: Lazy<AutomationTurnPort>,
-    effects: com.mine.minechat.core.domain.automation.AutomationWindowEffects? = null,
-) {
+    effects: AutomationWindowEffects? = null,
+) : ManualAutomation {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val delivery = AutomationRunDelivery(sessionRepo, deliveryLedger, turns, scope)
 
     private val configured = ConfiguredAutomationDispatch(sessionRepo, assistantRepo, messageRepo, presets,
         taskRepo, forks, deliveryLedger, turns, deliverBus, effects)
     suspend fun reconcileDeliveries() = delivery.reconcile(configured::recover)
+
+    override suspend fun start(taskId: String, sessionId: String): String {
+        val child = CompletableDeferred<String>()
+        val job = scope.async {
+            val task = requireNotNull(taskRepo.getById(taskId)) { "任务已删除" }
+            check(task.recipe != null && task.isSupportedSetup()) { "请检查任务配置" }
+            val trigger = AutomationDeliveryClaim.Manual(UUID.randomUUID().toString())
+            configured.dispatch(task, sessionId, null, trigger, onChild = { child.complete(it) })
+        }
+        job.invokeOnCompletion { failure ->
+            if (!child.isCompleted) child.completeExceptionally(failure ?: IllegalStateException("任务配置已变更，请重试"))
+        }
+        return child.await()
+    }
 
     init {
         // 订阅全部事件：命中哪些任务每次现查 DB（任务增删改不必重订）
@@ -62,7 +84,7 @@ class AutomationOrchestrator(
             when (event) {
                 AutomationEvent.TURN_FINISHED -> evaluateRounds(payload)
                 AutomationEvent.TURN_COMMITTED -> {
-                    val ids = kotlinx.serialization.json.Json.decodeFromString<List<String>>(requireNotNull(payload))
+                    val ids = Json.decodeFromString<List<String>>(requireNotNull(payload))
                     evaluateRounds(ids[0], ids[1])
                 }
             }
@@ -171,7 +193,7 @@ class AutomationOrchestrator(
         val result = childEngine.run(task, payload)
         var undelivered = false
         if (task.returnResult && task.anchorType == "SESSION" &&
-            result.status == com.mine.minechat.core.domain.session.SessionTurnResult.Status.COMPLETED
+            result.status == SessionTurnResult.Status.COMPLETED
         ) {
             val output = result.parts.filter { it is ChatMessagePart.Text || it is ChatMessagePart.Image ||
                 it is ChatMessagePart.Document || it is ChatMessagePart.Deliverable }
@@ -188,7 +210,7 @@ class AutomationOrchestrator(
                 startedAt = started,
                 finishedAt = System.currentTimeMillis(),
                 status = when (result.status) {
-                    com.mine.minechat.core.domain.session.SessionTurnResult.Status.COMPLETED ->
+                    SessionTurnResult.Status.COMPLETED ->
                         if (undelivered) AutomationRunStatus.SKIPPED else AutomationRunStatus.COMPLETED
                     else -> AutomationRunStatus.FAILED
                 },

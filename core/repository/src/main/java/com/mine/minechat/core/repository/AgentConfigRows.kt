@@ -2,12 +2,14 @@ package com.mine.minechat.core.repository
 
 import com.mine.minechat.core.database.dao.AgentConfigDao
 import com.mine.minechat.core.database.entity.AgentConfigEntity
+import com.mine.minechat.core.database.entity.SessionEntity
 import com.mine.minechat.core.domain.session.AgentConfigResolver
 import com.mine.minechat.core.domain.session.SessionConfigOwner
 import com.mine.minechat.core.model.AgentConfigBaseline
 import com.mine.minechat.core.model.AgentConfigOverrides
 import com.mine.minechat.core.model.AgentConfigScope
 import com.mine.minechat.core.model.AgentConfigSource
+import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.ConfigScope
 import com.mine.minechat.core.model.FrozenAgentConfig
 import com.mine.minechat.core.model.SessionConfig
@@ -33,9 +35,18 @@ internal fun AgentConfigEntity.overrides() = AgentConfigOverrides(configJson.dec
 internal fun AgentConfigEntity.resolve(parent: AgentConfigBaseline): AgentConfigBaseline =
     AgentConfigResolver.resolve(parent, AgentConfigSource(AgentConfigScope.valueOf(scope), ownerId), overrides())
 
-internal fun AgentConfigEntity.frozenSession(): AgentConfigBaseline {
+private fun AgentConfigEntity.baselineSource() = configJson.decodeFromString<BaselineSource>(checkNotNull(baselineSourceJson))
+
+internal fun SessionEntity.withConfig(row: AgentConfigEntity?): ChatSession {
+    if (row == null) return toDomain()
+    val source = row.baselineSource()
+    return toDomain(row.sessionBaseline(source).values, automated = source.origin.scope == AgentConfigScope.AUTOMATION)
+}
+
+internal fun AgentConfigEntity.frozenSession(): AgentConfigBaseline = sessionBaseline(baselineSource())
+
+private fun AgentConfigEntity.sessionBaseline(source: BaselineSource): AgentConfigBaseline {
     val values = configJson.decodeFromString<SessionConfig>(checkNotNull(baselineJson))
-    val source = configJson.decodeFromString<BaselineSource>(checkNotNull(baselineSourceJson))
     return AgentConfigResolver.session(SessionConfigOwner(ownerId, ""), FrozenAgentConfig(AgentConfigBaseline(values, source.fields), overrides()))
 }
 

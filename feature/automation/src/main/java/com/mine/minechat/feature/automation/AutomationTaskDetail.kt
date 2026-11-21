@@ -1,20 +1,29 @@
 package com.mine.minechat.feature.automation
 
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.SettingsPage
-import com.mine.minechat.core.model.isSupportedSetup
+import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
+import com.mine.minechat.core.domain.automation.ManualAutomation
+import com.mine.minechat.core.domain.repository.AutomationScopeResult
 import com.mine.minechat.core.model.AutomationTask
+import com.mine.minechat.core.model.SessionType
+import com.mine.minechat.core.model.isSupportedSetup
 import com.mine.minechat.feature.automation.navigation.AutomationScopePickerMode
 import com.mine.minechat.feature.automation.navigation.OpenAutomationScopePicker
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 
 // 任务详情页 = 配置页（2026-11-10 收口，一级路由）：
 // 名称、触发、执行、范围和配置在本页就地修改。
@@ -24,6 +33,7 @@ fun AutomationTaskDetailScreen(
     taskId: String,
     fallback: AutomationTask? = null,
     onBack: () -> Unit = {},
+    onOpenChild: (String) -> Unit,
     onOpenTools: (String) -> Unit = {},
     viewModel: AutomationTaskViewModel = koinViewModel(),
     anchorSessionId: String? = null,
@@ -73,12 +83,18 @@ fun AutomationTaskDetailScreen(
                         val recipe = requireNotNull(old.recipe)
                         old.copy(recipe = recipe.copy(timerSessionId = target.anchorId))
                     }
-                    com.mine.minechat.core.domain.repository.AutomationScopeResult.APPLIED
+                    AutomationScopeResult.APPLIED
                 }
             },
             onPickScope = { mode -> onOpenScope(scope.picker(mode), viewModel::setScope) },
         ) {
             SavedTaskFeedback(current)
+            if (anchorSessionId != null && current.recipe != null) {
+                val host by remember(anchorSessionId) { viewModel.observeSession(anchorSessionId) }.collectAsStateWithLifecycle(null)
+                if (host?.sessionType == SessionType.MAIN) {
+                    RunSessionTask(current, anchorSessionId, onOpenChild)
+                }
+            }
         }
     }
 }
@@ -87,4 +103,27 @@ fun AutomationTaskDetailScreen(
 private fun SavedTaskFeedback(task: AutomationTask) {
     if (task.presetBindingRequired) Text(stringResource(R.string.automation_preset_required))
     if (!task.isSupportedSetup()) Text(stringResource(R.string.automation_execution_incompatible))
+}
+
+@Composable
+private fun RunSessionTask(task: AutomationTask, sessionId: String, onOpenChild: (String) -> Unit) {
+    val manual: ManualAutomation = koinInject()
+    val scope = rememberCoroutineScope()
+    val snackbar = rememberAppSnackbarState()
+    val dispatchFailed = stringResource(R.string.automation_dispatch_failed)
+    var starting by remember(task.id, sessionId) { mutableStateOf(false) }
+    TextButton(enabled = !starting && task.isSupportedSetup(), onClick = {
+        starting = true
+        scope.launch {
+            try {
+                onOpenChild(manual.start(task.id, sessionId))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                snackbar.show(failure.message ?: dispatchFailed)
+            } finally {
+                starting = false
+            }
+        }
+    }) { Text(stringResource(R.string.automation_run_once)) }
 }

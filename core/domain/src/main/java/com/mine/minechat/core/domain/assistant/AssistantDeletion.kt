@@ -38,8 +38,6 @@ class AssistantDeletion(
         sessionIds.forEach { sid ->
             runCatching { memoryRepo.deleteSessionMemory(sid) }
                 .onFailure { MineLog.w("Memory", "删除助手时清理会话记忆失败（$sid）", it) }
-            runCatching { memoryRepo.clearRuns(MemoryScope.session(sid)) }
-                .onFailure { MineLog.w("Memory", "删除助手时清理沉淀历史失败（$sid）", it) }
             runCatching { automation.deleteByAnchor(sid) }
                 .onFailure { MineLog.w("Automation", "删除助手时清理自动化任务失败（$sid）", it) }
             runCatching { todos.delete(sid) }
