@@ -80,16 +80,16 @@ class WorkEnvBgRunTool(
                     onSettled = onSettled,
                 ) {
                     // 独立通道：不占会话锁、不建常驻会话 ⇒ 不被 TTL 收割
-                    ctx.engine.changes.whileShellRuns(root.envId) { ctx.engine.shell.executeAuthorized(
+                    ctx.engine.shell.executeAuthorized(
                         envId = root.envId,
                         command = command,
                         cwd = root.shellCwd(str(arguments, "cwd")),
                         timeoutMs = timeout * 1000L,
                         external = root.external,
                         project = root.dir,
-                    ) }
+                    )
                 }
-                plain(BgResultText.started(job) + "（不支持撤回）")
+                plain(BgResultText.started(job))
             }
         }
     }

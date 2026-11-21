@@ -45,7 +45,7 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
     var segReplyId = replyId
     var segParentId = userId
     generate(
-        identity = identity.copy(replyParentId = userId ?: identity.replyParentId),
+        identity = identity,
         assistant = assistant,
         sessionConfig = sessionConfig,
         history = history,
@@ -82,9 +82,8 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
                 segReplyId = nextReply
                 segParentId = nextParent
                 listener.onReplyAnchor(nextReply)
-                val next = current.copy(replyId = nextReply, replyParentId = nextParent, regenerateId = null)
-                if (steer == null) next else {
-                    next.copy(userMessageId = inboxRowId(steer.id),
+                if (steer == null) current.copy(replyId = nextReply) else {
+                    current.copy(replyId = nextReply, userMessageId = inboxRowId(steer.id),
                         context = steer.steerContext(current), runSource = steer.source)
                 }
             }

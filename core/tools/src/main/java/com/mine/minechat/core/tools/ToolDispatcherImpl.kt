@@ -57,8 +57,6 @@ class ToolDispatcherImpl(
             flowTaskId = identity.flowTaskId,
             comfyOffer = identity.comfyOffers[name],
             userMessageId = identity.userMessageId,
-            regenerateId = identity.regenerateId,
-            replyParentId = identity.replyParentId ?: identity.userMessageId,
             workspace = identity.workspace,
             workspaceConfig = identity.workspaceConfig,
             acceptsRequiredReceipts = identity.acceptsRequiredReceipts,

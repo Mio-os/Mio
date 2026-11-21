@@ -312,7 +312,6 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │       ├── ToolStep.kt           · 工具步骤（icon/label lambda 为 ToolStepIcon/ToolStepLabel 私件，呼吸动画取值留本件——**十五拍 C 路根治：alpha 以 `State<Float>` 不读值 + 全行 `graphicsLayer { alpha = …value }`（layer 块内读 = 只失效该层重绘、每 vsync 零重组；旧组合态读 = 2~4 次/帧重组，帧实测流式 worst 帧共犯）**，完成后恒 1f 静态；行尾 diff 徽章 `+N −M`〔extra 槽 = ToolDiffBadge，running 态无 arguments 不渲染〕；详情面板两档化 Hidden/Expanded〔回显图异步长高不塌缩〕：变更预览〔workenv 四件红绿块 → ToolDiff.kt〕置顶 + 请求参数 + 响应内容 + 回显图〔r2：pairToolImages 配对，与用户发图同款 ImageAttachment〕，时间线不独立成块，有内容即 expandable；分区壳唯一同形容器 ToolSection〔r1 泛化 content: @Composable——标题样式/间距单点〕+ ToolJsonSection 薄壳〔JSON 段专用〕；**2026-10-23 两分区件拆出 ToolResultSections.kt**（本文件曾触 300 硬门））
 │   │       │   │       ├── ToolResultSections.kt   · 工具详情分区，后台美化 JSON，长输出分行分页并自动续载，复制保留全文。
 │   │       │   │       ├── ToolResultPaging.kt     · 工具文本分行分段策略（纯函数 JVM 可测）：toolLineOffsets（行起始表含末位）/ 页 = 300 行或 2 万字符取先到 / 单行永不拆页 / 启用门槛 2 万字符 / 美化门槛 20 万字符
-│   │       │   │       ├── WorkspaceChangeCard.kt · 回复底部的文件统计、三条一批的路径列表、历史差异和撤销操作。
 │   │       │   │       ├── ToolDiff.kt           · 识别支持的工具并解码参数，产出截断的差异内容和完整计数。
 │   │       │   │       ├── ToolDiffBlock.kt       · 工具 diff 渲染件（同方案）：ToolDiffBlock 红绿行块——全宽背景 + 行首 +/- 符号 + 等宽 12sp/16sp + 横向滚动〔IntrinsicSize.Max 钉列宽防锯齿〕，容器复用 codeBlock 风格槽同质感同圆角，长按复制〔「已复制」绿条通道对齐代码块〕，截断尾注 + 覆盖写标注（Kind 派生）；DiffLineRow 行件自管色（按行种类读红绿档，调用点零颜色知识）；ToolDiffBadge 行尾徽章（labelSmall 染色、零值省略、不撑行高）；配色 = ExtendColors 红绿档 slot1 底 + slot8 字〔明暗同索引对称，零新增色板〕）
 │   │       │   │       ├── ReplyImageAttachment.kt · 自动配图末尾显示与增长动画。
@@ -456,7 +455,6 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── message/parts/A2uiOrdinalTest.kt · A2UI 卡序号契约单测（4 例，M2.5）：卡序号按 A2ui 分片出现次序编号 / **空白正文被落库丢弃后卡序号不变（病根回归：绝对下标 1→0 漂移而序号恒 0）** / 多卡消息丢空白分片后各卡序号一一对应 / 无卡消息返回空表
 │   │   │       ├── message/parts/A2uiTabIndexTest.kt · Tabs 选中下标钳制契约单测（4 例，M2.9）：合法下标原样 / **卡片换面后 tabs 变短 → 钳回末位（崩溃回归：不钳 = `tabs[index]` IndexOutOfBounds 画卡即崩）** / 负下标钳 0 / 空表返 0 不抛
 │   │   │       ├── message/parts/A2uiTextFieldTest.kt · A2UI TextField 渲染器纯函数契约单测（8 例）：variant→键盘类型（Number/Obscured/ShortText/LongText）+ `checks` 首条失败优先于 regexp + 空串不判 regexp + 合法值两道全过
-│   │   │       ├── message/parts/WorkspaceChangePageTest.kt · 变更卡路径分批展开边界。
 │   │   │       ├── message/parts/ToolDiffTest.kt · 工具 diff 解析单测（10 例，2026-10-19 → design/功能/工具diff预览/方案.md）：edit 多行红前绿后 / 空 new_text 纯删除（徽章零值省略）/ write 全绿带覆盖标注 / delete 单行红 / move 红一行绿一行 / 超 50 行截断但徽章计数取截断前真值 / 单行超 500 字加省略号 / CRLF 归一 / 坏 JSON 与空参回退 null / 白名单外与缺参与非字符串原语回退 null
 │   │   │       ├── composer/ContextRingSweepTest.kt · 上下文环角度单测 4 例（2026-10-22）：输入/输出按窗口百分比换算 / 合计超 100% 只夹角度（先保输入、输出吃剩余）/ 输入满格输出 0 / 窗口 0 与负 token 归零
 │   │   │       ├── composer/ComposerPillWaveformTest.kt · 验证响度采样顺序、幅度范围、历史快照与静音回落。
@@ -1467,7 +1465,6 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │       ├── ExtensionTableText.kt · 文本/代码半表（自 ExtensionTable.kt 拆出守 300 硬门）：~100 后缀全归 Text——文档数据/标记样式/代码/脚本/shell/diff·字幕·构建脚本；**svg 刻意归 Text**（XML 源码，模型读源码比被 vision 通道静默丢掉有用；svgz 是 gzip 归 Archive）
 │   │   │   │       ├── FileClassifier.kt · 三源合判入口：classify(文件名, 头块)——①魔数赢（.txt 改名的 mp4 判 Video；zip 族扩展名细分 docx/apk，伪装文本后缀仍 Archive）②后缀归类 + **NUL 准入带**（后缀 Text 但头块含 NUL = 改名二进制，降 Binary）③未知/无后缀内容扫描（NUL + 控制字符率 ≤10%）；kindByExtension 纯表查零 IO（预算估算用）；readHead 8KB 读失败回空数组（嗅探失败绝不丢附件）
 │   │   │   │       └── DocumentPromptText.kt · 附件归一化，文本按 256 KiB 帽内联，其余类型输出标签，视频另外保留 MIME；按路径、显示名、大小和 mtime 缓存
-│   │   │   ├── workspace/WorkspaceChanges.kt · 回复锚、文件变更摘要、分页、历史详情及按卡撤销接口。
 │   │   │   ├── tool/               · 工具「接口」（本地/MCP 统一抽象，纯 JVM）
 │   │   │   │   ├── Tool.kt         · 单个工具：definition(ToolDefinition) + suspend invoke(JsonObject, ToolCallContext) → ToolResultContent
 │   │   │   │   ├── ToolCatalog.kt · 工具目录接口（all/findByName/refreshMCP）+ **poolTools 池子**（#67 终版 + D2 + 2026-11-10 D7 退役：本地与插件工具 100% 入池——无入池开关，存在即可搜可调；MCP 按 enabled server id 过滤，refreshMCP 只收启用清单），distinctBy(name) 防撞名
@@ -2423,16 +2420,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── WorkEnvMeta.kt · 工作区 meta.json（`envs/<id>/meta.json`）：@Serializable formatVersion/id/name/createdAt/updatedAt + **M6 拓展四字段 extGlobal/extNativeShell/extTreeUri/extPath**——**M4 起无 `rootfsId`**（旧 meta 该键被 ignoreUnknownKeys 静默忽略）；原子写、损坏=null；`envRootfsDir` 同级放 `rootfs/`（容器随工作区）
 │   │       │   │   ├── WorkEnvStore.kt · 工作区存储（MutableStateFlow 触发器 → 目录扫描 Flow 倒排；create 铸 UUID + mkdirs files/、rename、delete 递归删整目录（不回清绑定列）；filesDirFor 存在性即真相不建目录；**metaFor/setRootfsId（M3）：绑定读写两腿——setRootfsId 原子重写 + bump updatedAt，不校验目标在装（悬空 = shell 前置报错）**；validateId 拒空·点·斜杠·NUL——绑定列可能残留任意脏串，路径注入第一道防线）
 │   │       │   │   └── ZipExporter.kt · 整包导出（files/ 子树 → ByteArray；预测量 >20M 先拒；目录以 rel/ 条目入 zip；根本身跳过）
-│   │       │   ├── changes/
-│   │       │   │   ├── ChangeStorage.kt · 私有操作日志与按 SHA-256 复用的文件版本。
-│   │       │   │   ├── ChangeTree.kt · 受管路径、目录快照及文件版本写回。
-│   │       │   │   ├── ChangeVersions.kt · 汇总首尾状态、移动关系和交错修改。
-│   │       │   │   ├── ChangeDiff.kt · UTF-8 文本逐行差异及二进制识别。
-│   │       │   │   ├── StoredRow.kt · 历史文件行数摘要的持久化格式。
-│   │       │   │   ├── ChangeUndo.kt · 整卡冲突检查、恢复和故障补偿。
-│   │       │   │   └── WorkspaceChangeHistory.kt · 回复归属、工作区互斥、历史查询和版本回收。
 │   │       │   ├── tool/           · AI 十三件套工具（文件八件 + shell + bg_run/bg_status/bg_output/bg_cancel；唯一暴露面 workenv_*，零隐式注入；schema 契约 = 方案 §3.4 + M2方案 §3.6 + 工具异步 T1 v1.1）
-│   │       │   │   ├── TrackedFiles.kt · 四种内置文件操作的受管范围与回复锚接线。
 │   │       │   │   ├── WorkEnvToolContext.kt · 为 WorkEnv 工具解析会话目录与挂载，检查运行快照并收敛错误
 │   │       │   │   ├── WorkEnvReadTools.kt · 文件目录列表和文本读取，支持会话路径与按行分段读取
 │   │       │   │   ├── WorkEnvWriteTools.kt · workenv_write_file（content 允许空串不走 trim 语义；FileOps 原子写；✅ 报字节数）+ workenv_edit_file（WRITE_MAX 上限整读、truncated 拒并指引 write_file；EditPatcher 逐字替换；replace_all 报替换处数）
@@ -2452,9 +2440,6 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── WorkEnvFileRepositoryImpl.kt · WorkEnvFileRepository 实现（用户侧 null/false 契约唯一收敛点：io(op){}——CancellationException 先重抛、其余异常收敛 null/false 并落 MineLog.w（TAG=WorkEnvRepo + 操作名）；delete/createEntry 收敛 Boolean、stats 兜零值、capabilities suspend+IO 调度（首调真 exec 多枚））
 │   │       │   └── di/WorkEnvModule.kt · workenvModule：WorkEnvEngine(androidContext()) 单例 + 三 domain 接口绑定（WorkEnvRepository〔`WorkEnvRepositoryImpl { get() }` 引擎惰性〕/ WorkEnvFileRepository / LinuxEnvRepository〔engine.linuxEnv 门面〕）+ ToolApprovalGate 单例（WorkEnvApprovalGate，workenv_shell 与 T17 弹窗 UI 消费同一实例）+ BackgroundJobCenter 单例（#70，feature:chat 后台中心消费）；AI 工具面 workenvTools 在 app ToolCatalog 现场组——工具实例持运行期选择态，对齐 knowledgeTools 先例
 │   │       ├── test/java/com/mine/minechat/core/workenv/ · JVM 单测 28 文件 182 例（JUnit5 + @TempDir + 中文反引号名；含 BackgroundJobRegistryTest 13 例〔启动即回/完成落盘/失败可读/超时保留部分输出/未知 null/截断透传/取消转 cancelled/取消已结束幂等/取消未知 null/状态流快照 + 多作业全量 + onSettled 三终态回调（完成/失败/取消）〕+ BgResultTextTest 8 例 + WorkEnvBgRunToolTest 3 例〔终态→事件映射：完成投 FINISHED/失败投 FAILED/取消与运行不投〕+ ShellSessionManagerTest 忙会话不被 TTL 收割；动 filecore/probe/store/linuxenv/approval/tool 语义必须跑 :core:workenv:testDebugUnitTest）
-│   │           ├── changes/ChangeDiffTest.kt · 文本行数、格式边界及随机差异对拍。
-│   │           ├── changes/WorkspaceChangeHistoryTest.kt · 历史、分页、撤销、故障及并发回归。
-│   │           ├── tool/TrackedFileToolsTest.kt · 通过四种工具验证私有挂载与会话改绑。
 │   │           ├── filecore/PathGuardTest.kt · 路径守卫 8 例（正常解析/嵌套不存在也可解析/.. 逃逸/绝对路径两形态/空串纯点/同前缀兄弟欺骗/反斜杠归一/符号链接逃逸——Windows 无权限即跳过，真机语义归红队验收）
 │   │           ├── filecore/GlobMatcherTest.kt · glob 翻译 6 例（basename 任意深度/含斜杠全路径/** 匹配零层/单星不跨段+问号恰一字符/花括号可读拒绝/空模式拒绝+正则元字符字面转义）
 │   │           ├── filecore/EditPatcherTest.kt · 精确替换 6 例（唯一替换/空 old_text 拒并指引 write_file/零匹配/多匹配报数 3/replaceAll 全替/不重叠计数 aa 在 aaa 只算一次）
@@ -2665,7 +2650,6 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── TraceMessage.kt · 在消息提交后记录消息 ID 和角色。
 │   │       ├── MessageRepositoryImpl.kt · 消息树的 Room 仓储，处理输入、回复、版本、摘要与分支清理，按回执消息 ID 在同一事务更新整批交付标记。
 │   │       ├── WebSearchSettingsRepositoryImpl.kt · 网页搜索集合与实例的 DataStore 事务
-│   │       ├── WorkspaceMessageLinks.kt · 用类型化消息分片保存、修复和回收本地变更引用。
 │   │       ├── MessagePartMapping.kt · 读写消息正文分片和回执展示元数据。按消息 ID 汇集正文及交付标记，分别映射到 ChatMessage 的对应字段。
 │   │       ├── MessageSummaryOps.kt · 上下文压缩摘要行增删事务体（insert 四道门卫全抛异常、⚠ **先插摘要行→再改挂(谓词排除摘要自身)**〔2026-10-27 真机外键 787 事故定稿：旧「先改挂」序把下游 parent_id 指向不存在的行当场炸；简单对调又自环〕；unfold 改挂回→断言叶子→删行，不复用 delete；MessageRepositoryImpl 两行委托；假 DAO（RepositoryTestSupport）镜像外键校验作回归护栏）
 │   │       ├── MessageVersionOps.kt · 同轮新版本追加事务体（2026-11-03 自 MessageRepositoryImpl 拆出守 300 硬门，同 MessageSummaryOps 先例）：regenerate（继承 parent、max+1、清场置选中、stats/last_usage 全列）+ edit（role/modelId 继承原行、id 换新开新分支）；⚠ **version_index 在事务内取 max+1**——事务外计算并发撞号（护栏 = MessageWriteGuardTest）
@@ -2738,7 +2722,6 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── MessagePartTypeCoverageTest.kt · type 字面量读侧完备性护栏 4 例（三方对拍：反射取常量集 ↔ 显式样本表 ↔ 读分支）：每个常量都有样本且有读分支、每个样本经落库读回与原文相等、未知 type 丢弃分片并留恰好一行 W、已知分片零日志（热路径禁记）
 │   │       ├── MessagePartExtraColumnsRoundTripTest.kt · tool_call_id / signature 两列往返保真 6 例（2026-10-28 B 轮）：tool 行存原调用 id / thinking 行存签名、老行保持 null 不伪造、空白值不入库、两类列互不串味——跨任务原样回传的落库前提
 │   │       ├── ChatRoleMappingCoverageTest.kt · role 读侧完备性 2 例：每个 ChatRole 往返不落静默默认且零日志、未知 role 仍回落 Assistant 但恰好一行 W（带原始列值与 message.id）
-│   │       ├── WorkspaceMessageLinksTest.kt · 回复及重新生成版本的变更引用往返、中断恢复与归属校验。
 │   │       ├── MessageSourceRoundTripTest.kt · source 往返契约 2 例（2026-11-04 #68）：appendUser 六种 source 原样落列且读回一致、旧行 source=null 回落 USER（历史行语义不变）
 │   │       ├── ReceiptPlacementStorageTest.kt · 使用 Room 文件库验证关库重开后的回执归属、正文检索与统计，以及批量更新的重投与回滚。
 │   │       ├── TimelineWindowReaderTest.kt · 覆盖恢复、相邻页载荷范围和分支锚点。
@@ -3039,9 +3022,6 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── 性能技术实现.md        · ★ 性能现状全景台账（保活并发 / 缓存五层 / 数据层 / 渲染滚动 / 启动 / 网络 / 构建包体 + 债务台账编号只增不删）
 │   │       └── 对拍/                  · 主页统计、RAG 候选与 ANN 检索的可复跑基准。
 │   ├── 功能/                        · 功能档案区（每功能一目录；方案.md 六节模板，完工即冻结、永不回改；mining/ 取证工具、参照源码树与 zip 存档不列举）
-│   │   ├── 工作区变更卡/ · 工作区文件改动的记录、展示与撤回设计。
-│   │   │   ├── 方案.md · 原工作区寻址、历史版本、解绑与冲突处理。
-│   │   │   └── 待办清单.md · 工作区变更卡实施与验收台账。
 │   │   ├── 主聊天从Home返回/ · 主聊天往返 Home 时的消息恢复设计。
 │   │   │   ├── 方案.md · 消息窗口、显示脚本、流式接替与首帧读位的改动边界和验收。
 │   │   │   ├── 回程读位方案.md · 返回首帧的阅读位置、大段正文的跟随行为及逐帧验收。

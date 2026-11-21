@@ -53,7 +53,6 @@ class BootstrapService(
     private val timeTriggerEngine: com.mine.minechat.core.automation.trigger.TimeTriggerEngine,
     private val runtime: com.mine.minechat.core.runtime.AgentRuntime,
     private val startBackgroundDelivery: () -> Unit,
-    private val recoverChanges: suspend () -> Unit = {},
 ) {
     suspend fun run() = coroutineScope {
         // 维护期（备份/恢复）跳过播种
@@ -74,7 +73,6 @@ class BootstrapService(
             }
             automationOrchestrator.registerRunner(memoryRunner)
             runtime.awaitReady()
-            recoverChanges()
             startBackgroundDelivery()
             automationOrchestrator.reconcileDeliveries()
             timeTriggerEngine.start()

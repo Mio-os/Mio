@@ -74,8 +74,7 @@ val repositoryModule = module {
     single<SelectionStore> { SelectionStoreImpl(get()) }
 
     // 附件文件仓库：唯一的 Context 依赖 = 私有目录根
-    single { com.mine.minechat.core.repository.WorkspaceMessageLinks(get(), get(), get(), RoomTransactionRunner(get())) }
-    single<AttachmentRepository> { AttachmentRepositoryImpl(androidContext(), get(), get(), { get<com.mine.minechat.core.repository.WorkspaceMessageLinks>().sweep() }) }
+    single<AttachmentRepository> { AttachmentRepositoryImpl(androidContext(), get(), get()) }
     // 定时唤醒仓库：JSON 文件持久化 filesDir/schedule/schedules.json（独立于主库）
 // schedule 存档已退役（schedule_* 工具切 AutomationRepository）
     single<SettingsRepository> { SettingsRepositoryImpl(get(), get()) }
@@ -92,7 +91,7 @@ val repositoryModule = module {
     // 会话分叉/窗口 fork（2026-11-09 派发统一）：侧边栏「创建分支」与子代理派发共用
     single<SessionForkRepository> { SessionForker(get(), get(), get(), get(), RoomTransactionRunner(get())) }
     // 消息修剪后顺手扫子代理孤儿行（sweep 口 = 上面 SessionRepository 的实现）
-    single<MessageRepository> { MessageRepositoryImpl(get(), get(), get(), { get<SessionRepository>().sweepOrphanChildren() }, RoomTransactionRunner(get()), get(), get()) }
+    single<MessageRepository> { MessageRepositoryImpl(get(), get(), get(), { get<SessionRepository>().sweepOrphanChildren() }, RoomTransactionRunner(get()), get()) }
     single<StorageStatsRepository> { StorageStatsRepositoryImpl(get(), get(), get()) }
     single<UsageStatsRepository> { UsageStatsRepositoryImpl(get()) }
     single<McpServerRepository> { McpServerRepositoryImpl(get()) }

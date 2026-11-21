@@ -63,7 +63,7 @@ class WorkEnvShellTool(
     override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = ctx.run {
         when (val root = ctx.resolveRoot(call, shell = true)) {
             is WorkEnvToolContext.Root.Err -> root.content
-            is WorkEnvToolContext.Root.Ok -> ctx.engine.changes.whileShellRuns(root.envId) { execute(root, arguments) }
+            is WorkEnvToolContext.Root.Ok -> execute(root, arguments)
         }
     }
 
@@ -86,7 +86,7 @@ class WorkEnvShellTool(
         return if (result.timedOut) {
             err(ShellResultText.timeout(timeout, result))
         } else {
-            plain(ShellResultText.success(result) + "（不支持撤回）")
+            plain(ShellResultText.success(result))
         }
     }
 

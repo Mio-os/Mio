@@ -15,14 +15,12 @@ class AttachmentRepositoryImpl(
     private val context: Context,
     private val messagePartDao: MessagePartDao,
     private val media: MediaRepository,
-    private val sweepChanges: suspend () -> Unit = {},
 ) : AttachmentRepository {
     override suspend fun retainExistingImages() = media.retainExistingImages()
 
     override suspend fun sweepOrphans(keepYoungerThanMs: Long): Int {
         // 备份/恢复维护期不删任何附件：快照可能正在复制同一批文件。
         if (MaintenanceGate.isActive()) return 0
-        sweepChanges()
         retainExistingImages()
         // 引用集合：只认本地文件路径（远端 url 引用不到本地文件，不能拿来「保住」同名文件）
         val referenced = HashSet<String>()

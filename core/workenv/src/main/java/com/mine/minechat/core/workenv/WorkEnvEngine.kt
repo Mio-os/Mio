@@ -48,11 +48,6 @@ class WorkEnvEngine(
     }
 
     val store: WorkEnvStore = WorkEnvStore(baseDir)
-    val changes by lazy {
-        com.mine.minechat.core.workenv.changes.WorkspaceChangeHistory(
-            File(baseDir.parentFile, "workenv-change-history"), ::rootFor, { store.getById(it)?.name },
-        )
-    }
 
     // 本机 ABI → 可用容器镜像（唯一镜像源 = 内置官方条目）
     private fun specForAbi(): RootfsImageSpec? = RootfsRegistry.specFor(abiProvider())

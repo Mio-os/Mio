@@ -17,9 +17,7 @@ class RootResolver internal constructor(
         val rel: String,
         val prefix: String,
         val skills: Boolean = false,
-    ) {
-        internal val inWorkspace get() = prefix == WORKSPACE_PREFIX
-    }
+    )
 
     internal fun resolve(cwd: String, raw: String): Resolved {
         val input = raw.trim().replace('\\', '/')
@@ -29,7 +27,7 @@ class RootResolver internal constructor(
         val mount = absolute.substringBefore('/')
         val rel = absolute.substringAfter('/', "")
         return when (mount) {
-            "workspace" -> Resolved(workspace, rel, WORKSPACE_PREFIX)
+            "workspace" -> Resolved(workspace, rel, "/workspace/")
             "ext" -> Resolved(
                 external ?: throw WorkEnvFileException(externalError ?: "共享存储未挂载"), rel, "/ext/",
             )
@@ -56,7 +54,6 @@ class RootResolver internal constructor(
         if (path.rel.isEmpty()) path.root.canonicalFile else PathGuard.resolve(path.root, path.rel)
 
     companion object {
-        private const val WORKSPACE_PREFIX = "/workspace/"
         private val explicitMounts = setOf("workspace", "ext", "skills")
 
         internal fun isExplicit(raw: String): Boolean {

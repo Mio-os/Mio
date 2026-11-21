@@ -57,7 +57,6 @@ internal fun LazyListScope.messageItems(
     rows: List<MessageReadRow>,
     pages: RestoredBodyPages? = null,
     pageScope: CoroutineScope,
-    sessionId: String = "",
 ) {
     // 头像涌动：仅命中「正在流式生成的末尾助手消息」（流式回复经 withLive 叠加恒在数据链尾）
     val lastMessageId = messages.lastOrNull()?.id
@@ -123,7 +122,7 @@ internal fun LazyListScope.messageItems(
             ) {
                 MessageBubble(
                 message = message,
-                versions = versions[message.id], sessionId = sessionId,
+                versions = versions[message.id],
                 modifier = Modifier.traceBubbleBounds(probeSlot, message.id),
                 onRegenerate = onRegenerate,
                 onSwipeVersion = onSwipeVersion,

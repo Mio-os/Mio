@@ -68,7 +68,6 @@ class ToolIdentityTest {
             replyId = "r1",
             runSource = RunSource.USER,
             rootSessionId = "s1",
-            userMessageId = "user", replyParentId = "segment-parent", regenerateId = "old-version",
         )
         ToolDispatcherImpl(FakeCatalog(tool)).dispatch("capture", JsonObject(emptyMap()), identity, callId = "call-9")
 
@@ -79,9 +78,6 @@ class ToolIdentityTest {
         assertEquals(RunSource.USER, captured!!.runSource)
         assertEquals("s1", captured!!.rootSessionId)
         assertEquals("call-9", captured!!.callId)
-        assertEquals("segment-parent", captured.replyParentId)
-        assertEquals("old-version", captured.regenerateId)
-        assertEquals("user", captured.userMessageId)
     }
 
     @Test

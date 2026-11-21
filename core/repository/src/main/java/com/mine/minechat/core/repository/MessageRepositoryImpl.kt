@@ -26,22 +26,22 @@ class MessageRepositoryImpl(
     // 事务边界注入缝：生产传 RoomTransactionRunner，纯 JVM 单测直通以驱动真实仓储逻辑
     private val tx: TransactionRunner,
     private val media: MediaRepository? = null,
-    private val workspaceLinks: WorkspaceMessageLinks? = null,
 ) : MessageRepository {
 
+    // 摘要插入/展开的事务体，委托给 MessageSummaryOps
     private val summaryOps = MessageSummaryOps(messageDao, messagePartDao, tx)
 
-    private val versionOps = MessageVersionOps(messageDao, messagePartDao, tx, workspaceLinks)
+    // 同轮新版本追加（重生成/编辑）的事务体，委托给 MessageVersionOps
+    private val versionOps = MessageVersionOps(messageDao, messagePartDao, tx)
 
-    override suspend fun getTimeline(sessionId: String): SessionTimeline {
-        workspaceLinks?.recover()
-        return readFullTimeline(sessionId, messageDao, messagePartDao, tx)
-    }
+    override suspend fun getTimeline(sessionId: String): SessionTimeline =
+        readFullTimeline(sessionId, messageDao, messagePartDao, tx)
 
-    override suspend fun getWindow(sessionId: String, request: com.mine.minechat.core.model.TimelineWindowRequest): com.mine.minechat.core.model.TimelineWindow {
-        workspaceLinks?.recover()
-        return readTimelineWindow(sessionId, request, messageDao, messagePartDao, tx)
-    }
+    override suspend fun getWindow(
+        sessionId: String,
+        request: com.mine.minechat.core.model.TimelineWindowRequest,
+    ): com.mine.minechat.core.model.TimelineWindow =
+        readTimelineWindow(sessionId, request, messageDao, messagePartDao, tx)
 
     override suspend fun deliverAutomationReceipt(sessionId: String, replyId: String?, runId: String, output: List<ChatMessagePart>): Boolean = tx.run {
         if (replyId == null) {
@@ -180,7 +180,6 @@ class MessageRepositoryImpl(
         finishedAt: Long?,
     ): ChatMessage {
         requireSameSessionParent("追加回复", sessionId, parentId)
-        val links = workspaceLinks?.prepare(sessionId, id).orEmpty()
         val entity = MessageEntity(
             id = id,
             sessionId = sessionId,
@@ -209,10 +208,8 @@ class MessageRepositoryImpl(
         tx.run {
             messageDao.upsert(entity)
             messagePartDao.persistParts(id, parts)
-            workspaceLinks?.insert(id, links)
         }
-        workspaceLinks?.linked(links)
-        return entity.toDomain(parts).copy(workspaceChangeIds = links.map { it.changeSetId }).recordCommitted(sessionId)
+        return entity.toDomain(parts).recordCommitted(sessionId)
     }
 
     override suspend fun regenerate(

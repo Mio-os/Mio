@@ -57,7 +57,7 @@ class WorkEnvNativeShellTool(
     override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent = ctx.run {
         when (val root = ctx.resolveRoot(call, shell = true)) {
             is WorkEnvToolContext.Root.Err -> root.content
-            is WorkEnvToolContext.Root.Ok -> ctx.engine.changes.whileShellRuns(root.envId) { execute(root, arguments) }
+            is WorkEnvToolContext.Root.Ok -> execute(root, arguments)
         }
     }
 
@@ -99,7 +99,7 @@ class WorkEnvNativeShellTool(
         return if (outcome.timedOut) {
             err("命令超时（${timeout}s，已强制结束）\n$body$tail")
         } else {
-            plain("exit=${outcome.exit} · ${elapsed}ms · mode=native\n$body$tail（不支持撤回）")
+            plain("exit=${outcome.exit} · ${elapsed}ms · mode=native\n$body$tail")
         }
     }
 

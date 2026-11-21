@@ -37,15 +37,16 @@ class WorkEnvFileRepositoryImpl(private val engine: WorkEnvEngine) : WorkEnvFile
 
     override suspend fun importFile(envId: String, relDir: String, name: String, bytes: ByteArray): String? =
         io("importFile") {
-            engine.changes.locked(envId) { viewFor(envId)?.importBytes(relDir, name, bytes) }
+            viewFor(envId)?.importBytes(relDir, name, bytes)
         }
 
     override suspend fun createEntry(envId: String, relDir: String, name: String, isDirectory: Boolean): Boolean =
-        io("createEntry") { engine.changes.locked(envId) { viewFor(envId)?.createEntry(relDir, name, isDirectory) } } != null
+        io("createEntry") { viewFor(envId)?.createEntry(relDir, name, isDirectory) } != null
 
     override suspend fun delete(envId: String, relPath: String): Boolean =
         io("delete") {
-            engine.changes.locked(envId) { (viewFor(envId)?.delete(relPath) ?: 0) > 0 }
+            val view = viewFor(envId) ?: return@io false
+            view.delete(relPath) > 0
         } ?: false
 
     // 编辑器保存通道：复用容器视图的原子写（临时文件 + replace），按读入时检测到的编码写回
@@ -55,7 +56,7 @@ class WorkEnvFileRepositoryImpl(private val engine: WorkEnvEngine) : WorkEnvFile
         content: String,
         encodingName: String,
     ): Boolean = io("writeText") {
-        engine.changes.locked(envId) { viewFor(envId)?.writeText(relPath, content, TextEncoding.fromName(encodingName)) }
+        viewFor(envId)?.writeText(relPath, content, TextEncoding.fromName(encodingName))
     } != null
 
     // M1.5 窗口化只读源：建源要流式扫全文建稀疏索引，必须 IO 调度
