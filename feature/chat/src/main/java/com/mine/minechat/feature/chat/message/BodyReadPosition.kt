@@ -3,6 +3,7 @@ package com.mine.minechat.feature.chat.message
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -11,6 +12,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Density
+import com.mine.minechat.feature.chat.message.parts.LocalBodyStreaming
 
 internal data class ReadBlockKey(val message: String, val part: Int, val ordinal: Int)
 internal data class ReadPart(val message: String, val part: Int)

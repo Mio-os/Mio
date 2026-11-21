@@ -53,6 +53,7 @@ internal class ChatSendCoordinator(
         sessions.cancelPage()
         uiState.update {
             it.copy(draft = "", attachments = emptyList(),
+                sentMessageId = message.id,
                 messages = if (it.newerCount == 0) it.messages + message else it.messages)
         }
         scope.launch {
@@ -74,7 +75,10 @@ internal class ChatSendCoordinator(
                     }
                     if (result.queued) {
                         writer.remove(request.requestId)
-                        uiState.update { it.copy(messages = it.messages.filterNot { item -> item.id == request.messageId }) }
+                        uiState.update {
+                            it.copy(messages = it.messages.filterNot { item -> item.id == message.id },
+                                sentMessageId = it.sentMessageId.takeUnless { id -> id == message.id })
+                        }
                     } else writer.attachSession(request.requestId, result.sessionId)
                     if (state.newerCount > 0) sessions.jumpToLatest(result.sessionId)
                 }
@@ -83,6 +87,7 @@ internal class ChatSendCoordinator(
                     if (uiState.value.sessionId == sid && (sid != null || selection.currentAssistantId.value == assistantId)) {
                         uiState.update {
                             it.copy(messages = it.messages.filterNot { item -> item.id == request.messageId },
+                                sentMessageId = it.sentMessageId.takeUnless { id -> id == message.id },
                                 draft = it.draft.ifBlank { state.draft },
                                 attachments = state.attachments + it.attachments)
                         }

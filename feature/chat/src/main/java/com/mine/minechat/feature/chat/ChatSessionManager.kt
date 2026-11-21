@@ -91,6 +91,7 @@ internal class ChatSessionManager(
             it.copy(
                 sessionId = sid,
                 coldSessionRestore = coldRestore,
+                sentMessageId = it.sentMessageId.takeIf { oldSid == sid },
                 draft = draft,
                 attachments = emptyList(),
                 messages = placeholder?.messages ?: emptyList(),

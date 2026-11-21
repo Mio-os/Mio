@@ -110,6 +110,7 @@ internal fun ChatSessionSwitcher(
             }
         }
         val read = returning?.takeIf { it.session == sid }?.read
+        val sentBeforeReturn = remember(sid, read) { uiState.sentMessageId.takeIf { read != null } }
         val homeRead = remember(sid, read) { read?.resolve(cached.messages) }
         val prepared = rememberPreparedChatContent(
             markdownCache, richPreheat, sid, cached, inputs,
@@ -137,6 +138,7 @@ internal fun ChatSessionSwitcher(
                 ) {
                 MessageList(
                     messages = prepared.messages,
+                    sentMessageId = uiState.sentMessageId?.takeIf { active && it != sentBeforeReturn },
                     generating = if (sid == uiState.sessionId) uiState.generating else false,
                     awaitingFirstToken = if (sid == uiState.sessionId) uiState.awaitingFirstToken else false,
                     // 轮间等待转圈同款会话闸：旧槽不吃当前会话的轮间态

@@ -10,7 +10,10 @@ import com.mine.minechat.core.designsystem.component.LocalNavForeground
 import com.mine.minechat.feature.chat.component.DepartureRead
 import com.mine.minechat.feature.chat.component.LocalHomeChatWindow
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.model.ChatMessage
@@ -82,8 +85,7 @@ internal fun MessageListScrollEffects(
     savedScroll: SavedScrollStore?,
     probeSlot: Int,
     bottomPaddingPx: Float,
-    lastMessageId: String?,
-    lastIsUserSend: Boolean,
+    sentMessageId: String?,
     hasNewer: Boolean,
     positions: BodyReadPositions,
     messages: List<ChatMessage>,
@@ -94,6 +96,8 @@ internal fun MessageListScrollEffects(
     val latestPadding by rememberUpdatedState(bottomPaddingPx)
     val latestHasNewer by rememberUpdatedState(hasNewer)
     val latestMessages by rememberUpdatedState(messages)
+    val latestSendId by rememberUpdatedState(sentMessageId)
+    var handledSend by rememberSaveable(sid) { mutableStateOf<String?>(null) }
 
     val pendingTail by rememberUpdatedState(LocalPendingTail.current)
     val latestRows by rememberUpdatedState(rows)
@@ -122,6 +126,7 @@ internal fun MessageListScrollEffects(
                 val key = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == listState.firstVisibleItemIndex }?.key
                 val source = position.dataIndexOf(latestMessages)?.let(latestMessages::get) ?: return@let null
                 val following = latestFollow.isFollowing
+                latestSendId?.let { handledSend = it }
                 latestFollow.restoreRead(following)
                 DepartureRead(position, following, key as? String ?: read.anchorId, listState.firstVisibleItemScrollOffset, source)
             }
@@ -186,8 +191,9 @@ internal fun MessageListScrollEffects(
             if (expanding && !userScroll) return@collect
             val oldItemCount = previousItemCount
             previousItemCount = layout.totalItemsCount
-            if (pendingTail || touching && !scrolling) return@collect
-            if (home != null && latestFollow.isFollowing && overhang > PinThresholdPx &&
+            val protectingReturn = latestFollow.protectsHomeRead
+            if (protectingReturn && pendingTail || touching && !scrolling) return@collect
+            if (protectingReturn && latestFollow.isFollowing && overhang > PinThresholdPx &&
                 (latestFollow.visibleWriters > 0 || overhang.isFinite() &&
                     overhang >= (layout.viewportEndOffset - latestPadding) / 2 && oldItemCount > 0 &&
                     layout.viewportSize.height == previousViewport && layout.afterContentPadding == previousPadding && !touching && !scrolling)) {
@@ -200,7 +206,9 @@ internal fun MessageListScrollEffects(
                 // 跟随中的新尾项可能尚未入屏。旧末项仍可见才继续追尾。
                 val appended = oldItemCount > 0 && layout.totalItemsCount > oldItemCount &&
                     layout.visibleItemsInfo.last().index >= oldItemCount - 1
-                if (canPin && appended && (home == null || layout.totalItemsCount == oldItemCount + 1)) listState.scrollOrYield { scrollToItem(layout.totalItemsCount - 1) }
+                if (canPin && appended && (!protectingReturn || layout.totalItemsCount == oldItemCount + 1)) {
+                    listState.scrollOrYield { scrollToItem(layout.totalItemsCount - 1, TailScrollOffset) }
+                } else if (protectingReturn) latestFollow.holdRead()
                 else latestFollow.startDetached()
             } else if (canPin && overhang > PinThresholdPx) {
                 ChatScrollProbe.ev("PIN", slot = probeSlot) { "scrollBy=${overhang.toInt()}px" }
@@ -211,21 +219,14 @@ internal fun MessageListScrollEffects(
         }
     }
 
-    // 3. 新消息（JetChat resetScroll 同构）：末条 id 变时——用户发送（source=user 的用户行 = 发送/插话落行）
-    //    = 显式回底意图，无条件复跟 + 直滚到底；助手侧/程序化轮（schedule/goal/子代理）不拽人，
-    //    跟随中的可见性由钉底效应按探出量自然保持
-    val latestLastId by rememberUpdatedState(lastMessageId)
-    val latestLastIsUserSend by rememberUpdatedState(lastIsUserSend)
-    LaunchedEffect(listState, followState) {
-        snapshotFlow { latestLastId }
-            .drop(1)
-            .collect {
-                if (latestLastIsUserSend && !latestHasNewer) {
-                    ChatScrollProbe.ev("newMsg回底", slot = probeSlot) { "total=${listState.layoutInfo.totalItemsCount}" }
-                    latestFollow.follow()
-                    listState.scrollOrYield { scrollToItem(listState.layoutInfo.totalItemsCount) }
-                }
-            }
+    // 3. 主动发送等自己的消息进入尾部窗口，再按当次布局的末行回底。
+    val sendReady = sentMessageId != null && sentMessageId != handledSend && foreground && !hasNewer &&
+        rows.any { messages[it.index].id == sentMessageId }
+    if (sendReady) LaunchedEffect(listState, sentMessageId) {
+        ChatScrollProbe.ev("newMsg回底", slot = probeSlot) { "total=${latestRows.size}" }
+        latestFollow.follow()
+        listState.scrollOrYield { scrollToItem(latestRows.lastIndex, TailScrollOffset) }
+        handledSend = sentMessageId
     }
 
 }

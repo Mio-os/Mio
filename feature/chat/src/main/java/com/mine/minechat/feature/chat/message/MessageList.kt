@@ -76,6 +76,7 @@ fun MessageList(
     contentTopInset: Dp = 0.dp,
     readOnly: Boolean = false,
     restoreCold: Boolean = false,
+    sentMessageId: String? = null,
 ) {
     val density = LocalDensity.current
     val sid = sessionId.orEmpty()
@@ -187,16 +188,12 @@ fun MessageList(
     }
 
     // 全部滚动副作用（跟随态 + 主动钉底 / 记录 / 新消息 / 预取）——回底只挂用户显式意图
-    val lastMessage = messages.lastOrNull()
     ChatScrollProbe.padding(bottomPaddingPx)
     MessageListScrollEffects(
         listState = listState, followState = followState, touchFlag = touchFlag,
         sid = sid, savedScroll = savedScroll, probeSlot = probeSlot,
         bottomPaddingPx = bottomPaddingPx,
-        lastMessageId = lastMessage?.id,
-        // 用户发送判据：末条为用户行且来源 user（程序化轮的 schedule/goal/子代理行不算发送）
-        lastIsUserSend = lastMessage != null &&
-            lastMessage.role == ChatRole.User && lastMessage.source == MessageSource.USER,
+        sentMessageId = sentMessageId,
         hasNewer = newerCount > 0 || pageWindow.hasRemainingNewerRows, positions = positions, messages = messages, rows = rows, restoredPosition = saved,
     )
 

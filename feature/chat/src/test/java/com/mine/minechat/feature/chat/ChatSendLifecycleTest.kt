@@ -92,6 +92,9 @@ class ChatSendLifecycleTest {
     @Test fun rejectedSendInCurrentSessionPreservesNewDraftAndBothAttachments() = runTest {
         val f = Fixture(backgroundScope)
         f.sender.send()
+        val projected = f.state.value.messages.withLive(f.writer.liveFor("A"))
+        assertEquals(projected.first().id, f.state.value.sentMessageId)
+        assertEquals(ChatRole.Assistant, projected.last().role)
         val newPhoto = ChatMessagePart.Image("file:///later.png")
         f.state.value = f.state.value.copy(draft = "next", attachments = listOf(newPhoto))
         f.accepted.complete(SendChatResult.Rejected("offline"))

@@ -137,7 +137,8 @@ class HomeReturnBurstTest {
             replay(Kind.Empty, "early", 42, 0, false),
             replay(Kind.Empty, "late", 42, 7, false),
             replay(Kind.Empty, "sparse", 42, 7, false, sparse = true),
-            replay(Kind.Empty, "foreground", 42, 7, false, sparse = true, leave = false),
+            replay(Kind.Empty, "foreground-reading", 42, 7, true, leave = false),
+            replay(Kind.Empty, "return-with-old-send", 42, 0, true, sentBeforeReturn = true),
             replay(Kind.Finish, "sparse-finish", 42, 7, false, sparse = true),
             replay(Kind.ChildDone, "sparse-receipt", 42, 7, false, sparse = true),
             replay(Kind.Empty, "sparse-stream", 42, 7, false, sparse = true, stream = true),
@@ -161,7 +162,8 @@ class HomeReturnBurstTest {
         assertTrue("Burst acceptance violations: ${failed.joinToString()}", failed.isEmpty())
     }
 
-    private fun replay(kind: Kind, id: String, lines: Int, delivery: Int, reading: Boolean, sparse: Boolean = false, leave: Boolean = true, stream: Boolean = false, retain: Boolean = false): String {
+    private fun replay(kind: Kind, id: String, lines: Int, delivery: Int, reading: Boolean, sparse: Boolean = false,
+        leave: Boolean = true, stream: Boolean = false, retain: Boolean = false, sentBeforeReturn: Boolean = false): String {
         val body = "reply-$id"
         val end = "END-$id"
         val coveredBody = if (kind == Kind.Split) body + (1..14).joinToString("") { "  \n后台已到第 $it 行" } else body
@@ -175,7 +177,10 @@ class HomeReturnBurstTest {
             }
         }
         val history = if (sparse) listOf(row("h27", "history-27?").copy(role = ChatRole.User))
-            else (0..27).map { row("h$it", "history-$it") }
+            else (0..27).map { index ->
+                val message = row("h$index", "history-$index")
+                if (sentBeforeReturn && index == 27) message.copy(role = ChatRole.User) else message
+            }
         val child = kind == Kind.ChildLive || kind == Kind.ChildDone
         val running = kind != Kind.ChildDone && kind != Kind.Finish
         val short = kind in listOf(Kind.Append, Kind.Finish, Kind.Split, Kind.WrappedAppend)
@@ -189,7 +194,8 @@ class HomeReturnBurstTest {
         val latest = history + (if (child) listOf(receipt) else emptyList()) + row("reply", text)
         val initial = ChatUiState(sessionId = id, messages = previous, generating = !child,
             liveReplyId = "reply".takeUnless { child }, awaitingFirstToken = !short && !child)
-        val updated = initial.copy(messages = latest, generating = running, liveReplyId = "reply".takeIf { running }, awaitingFirstToken = false)
+        val updated = initial.copy(messages = latest, generating = running, liveReplyId = "reply".takeIf { running },
+            awaitingFirstToken = false, sentMessageId = history.last().id.takeIf { sentBeforeReturn })
         val marker = if (reading) "history-6" else if (sparse) "history-27?" else "history-27"
         fun sample(number: Int, suffix: String = end) = compose.runOnUiThread { reader.read(number, body, suffix, marker) }
         compose.runOnIdle {
