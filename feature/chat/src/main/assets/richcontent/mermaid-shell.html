@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>MineChat Rich Shell</title>
+<style>
+    html, body { margin: 0; padding: 0; background: transparent; }
+    #stage { position: absolute; left: -9999px; top: 0; width: auto; }
+</style>
+<script src="./mermaid.min.js"></script>
+</head>
+<body>
+<div id="stage"></div>
+<script>
+(function () {
+    "use strict";
+    // MineChat A 类壳（app 自写可信页，方案 §3.4 / D9）：
+    // - 图源只经 postMessage 数据通道进出（绝不做字符串拼接注入——字符串拼接注入路径即此废除）；
+    // - mermaid securityLevel: strict（坑点 #13：SVG 出厂消毒）；
+    // - 尺寸读 SVG 自身 width/height 属性（内在尺寸，与 WebView 布局无关——后台渲染时 WebView 无布局），
+    //   兜底 viewBox、再兜底 getBoundingClientRect；
+    // - 本页与宿主同源可信（appassets 域 + WebMessageListener allowedOriginRules），消息不带来源校验。
+    function reply(obj) {
+        try { window.minechat.postMessage(JSON.stringify(obj)); } catch (e) { /* 壳通道未就绪：丢弃 */ }
+    }
+
+    function parseSize(value) {
+        if (!value) { return 0; }
+        var n = parseFloat(String(value).replace(/px$/i, ""));
+        return isFinite(n) && n > 0 ? Math.ceil(n) : 0;
+    }
+
+    function measure(svg) {
+        var width = parseSize(svg.getAttribute("width"));
+        var height = parseSize(svg.getAttribute("height"));
+        if (!width || !height) {
+            var viewBox = String(svg.getAttribute("viewBox") || "").trim();
+            var parts = viewBox.split(/[\s,]+/).map(Number);
+            if (parts.length === 4 && parts[2] > 0 && parts[3] > 0) {
+                width = width || Math.ceil(parts[2]);
+                height = height || Math.ceil(parts[3]);
+            }
+        }
+        if (!width || !height) { // 末位兜底：DOM 实测（激活层场景 WebView 有布局）
+            var rect = svg.getBoundingClientRect();
+            width = width || Math.ceil(rect.width);
+            height = height || Math.ceil(rect.height);
+        }
+        return { width: width, height: height };
+    }
+
+    function handleRequest(req) {
+        if (!req || req.kind !== "render" || typeof req.source !== "string" || !req.reqId) {
+            reply({ kind: "error", reqId: req && req.reqId, error: "bad-request" });
+            return;
+        }
+        try {
+            mermaid.initialize({
+                startOnLoad: false,
+                securityLevel: "strict",
+                theme: req.theme || "default",
+                themeVariables: req.themeVariables || {},
+                flowchart: { useMaxWidth: false },
+                sequence: { useMaxWidth: false },
+                gantt: { useMaxWidth: false }
+            });
+            mermaid.render("m" + req.reqId, req.source).then(function (result) {
+                var stage = document.getElementById("stage");
+                stage.innerHTML = result.svg;
+                var svg = stage.querySelector("svg");
+                var size = svg ? measure(svg) : { width: 0, height: 0 };
+                stage.innerHTML = "";
+                reply({ kind: "rendered", reqId: req.reqId, svg: result.svg, width: size.width, height: size.height });
+            }).catch(function (err) {
+                reply({ kind: "error", reqId: req.reqId, error: String(err && err.message || err) });
+            });
+        } catch (e) {
+            reply({ kind: "error", reqId: req.reqId, error: String(e && e.message || e) });
+        }
+    }
+
+    window.addEventListener("message", function (event) {
+        try {
+            handleRequest(JSON.parse(event.data));
+        } catch (e) {
+            reply({ kind: "error", reqId: null, error: "bad-json" });
+        }
+    });
+
+    // 壳就绪信号：本内联脚本位于同步 mermaid.min.js 之后 ⇒ 执行到此处 mermaid 全局已在（D11 预热天然发生）
+    reply({ kind: "shell-ready" });
+})();
+</script>
+</body>
+</html>

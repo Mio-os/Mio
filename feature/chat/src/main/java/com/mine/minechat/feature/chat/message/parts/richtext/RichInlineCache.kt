@@ -1,0 +1,76 @@
+package com.mine.minechat.feature.chat.message.parts.richtext
+
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import com.mine.minechat.core.designsystem.theme.CustomTextFonts
+import com.mine.minechat.core.model.cache.SynchronizedLruCache
+import com.mine.minechat.core.renderengine.latex.LatexInlineMeasurer
+
+// 段落记忆化产物：构建完成即只读（AnnotatedString 与行内占位表同代）。
+internal class RenderedParagraph(
+    val text: AnnotatedString,
+    val inlineContents: Map<String, InlineTextContent>,
+    val hasInlineMath: Boolean,
+)
+
+// 段落记忆化键：身份侧 =（跨世代内容签名 + HTML 开关）；
+// 样式侧把一切影响产物的量入键：TextStyle、字色、结构色（行内代码/链接/mark）、背景明度、测量器。
+internal class InlineCacheKey(
+    val contentSignature: String,
+    val htmlEnabled: Boolean,
+    val textStyle: TextStyle,
+    val contentColor: Color,
+    val linkColor: Color,
+    val markBackground: Color,
+    val markForeground: Color,
+    val backgroundLuminance: Float,
+    val measurer: LatexInlineMeasurer,
+    val bodyFonts: CustomTextFonts,
+) {
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is InlineCacheKey) return false
+        return htmlEnabled == other.htmlEnabled &&
+            textStyle == other.textStyle &&
+            contentColor == other.contentColor &&
+            linkColor == other.linkColor &&
+            markBackground == other.markBackground &&
+            markForeground == other.markForeground &&
+            backgroundLuminance == other.backgroundLuminance &&
+            measurer === other.measurer &&
+            bodyFonts === other.bodyFonts &&
+            contentSignature == other.contentSignature
+    }
+
+    override fun hashCode(): Int {
+        var h = contentSignature.hashCode()
+        h = 31 * h + htmlEnabled.hashCode()
+        h = 31 * h + textStyle.hashCode()
+        h = 31 * h + contentColor.hashCode()
+        h = 31 * h + linkColor.hashCode()
+        h = 31 * h + markBackground.hashCode()
+        h = 31 * h + markForeground.hashCode()
+        h = 31 * h + backgroundLuminance.hashCode()
+        h = 31 * h + System.identityHashCode(measurer)
+        h = 31 * h + System.identityHashCode(bodyFonts)
+        return h
+    }
+}
+
+// 段落构建结果的组合外 LRU（SynchronizedLruCache 原语，与 MarkdownParseCache/HighlightCache 同款）。
+// 不用 remember：表格两阶段测量是两套 slotId、LazyColumn 回收滚回是新组合；容量 512 覆盖长会话驻留窗
+//（2026-11-08 与解析缓存同批扩容，防回屏段落重建）。
+internal object RichInlineCache {
+
+    private const val MAX_ENTRIES = 512
+
+    private val store = SynchronizedLruCache<InlineCacheKey, RenderedParagraph>(MAX_ENTRIES)
+
+    fun get(key: InlineCacheKey): RenderedParagraph? = store.get(key)
+
+    fun put(key: InlineCacheKey, value: RenderedParagraph) = store.put(key, value)
+
+}

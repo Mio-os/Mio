@@ -1,0 +1,134 @@
+package com.mine.minechat.core.mediaview
+
+import android.content.ClipData
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.extendColors
+import com.mine.minechat.core.domain.repository.MediaImageInfo
+import com.mine.minechat.core.domain.repository.MediaLink
+import com.mine.minechat.core.domain.repository.MediaRepository
+import kotlinx.coroutines.launch
+
+private val PreviewUrlMinHeight = 48.dp
+
+@Composable
+internal fun MediaPreviewUrlRow(
+    info: MediaImageInfo?,
+    link: MediaLink?,
+    valid: Boolean,
+    connected: Boolean,
+    working: Boolean,
+    onRefresh: () -> Unit,
+) {
+    val currentLink = link?.takeIf { valid }
+    val url = currentLink?.url ?: info?.sourceUrl
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    val status = when {
+        currentLink != null -> R.string.media_url_available
+        info?.sourceUrl != null -> R.string.media_url_expiry_unknown
+        link != null -> R.string.media_url_expired
+        else -> R.string.media_url_missing
+    }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = PreviewUrlMinHeight),
+        horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val style = MaterialTheme.typography.bodySmall
+        Text(stringResource(R.string.media_public_url), style = style)
+        Text(stringResource(status), Modifier.weight(1f), style = style, color = MaterialTheme.extendColors.onScrim.copy(alpha = 0.76f))
+        when {
+            url != null -> MediaPreviewAction(R.string.media_copy_url, {
+                scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("URL", url))) }
+            })
+            info?.hasCloudObject == true || connected && info?.localFile != null -> MediaPreviewAction(
+                if (link == null) R.string.media_create_url else R.string.media_refresh_url,
+                onRefresh, enabled = !working,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun MediaPreviewPrimaryActions(
+    repository: MediaRepository,
+    reference: String,
+    image: MediaImageState,
+    expanded: Boolean,
+    onToggleDetails: () -> Unit,
+    onSaved: () -> Unit,
+    onFailure: () -> Unit,
+) {
+    val canSave = image.source != null
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        MediaPreviewAction(
+            if (expanded) R.string.media_details_hide else R.string.media_details,
+            onToggleDetails,
+            modifier = Modifier.weight(1f),
+        )
+        MediaFileButton(
+            R.string.media_download,
+            image.info?.mime ?: "application/octet-stream",
+            prepare = {
+                val file = repository.saveLocal(reference)
+                MediaExport(file.name) { output -> file.inputStream().use { it.copyTo(output) } }
+            },
+            onSaved = onSaved,
+            onFailure = onFailure,
+            modifier = Modifier.weight(1f),
+            enabled = canSave,
+        )
+        MediaFileButton(
+            R.string.media_export_base64,
+            "text/plain",
+            prepare = {
+                val file = repository.saveLocal(reference)
+                MediaExport("${file.nameWithoutExtension}.b64") { repository.exportBase64(reference, it) }
+            },
+            onSaved = onSaved,
+            onFailure = onFailure,
+            modifier = Modifier.weight(1f),
+            enabled = canSave,
+        )
+    }
+}
+
+@Composable
+internal fun MediaPreviewAction(
+    label: Int,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val onScrim = MaterialTheme.extendColors.onScrim
+    TextButton(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        contentPadding = PaddingValues(horizontal = Dimens.spacingXs),
+        colors = ButtonDefaults.textButtonColors(
+            contentColor = onScrim,
+            disabledContentColor = onScrim.copy(alpha = 0.38f),
+        ),
+    ) {
+        Text(stringResource(label))
+    }
+}

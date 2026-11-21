@@ -1,0 +1,245 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tools_vercel_title">Vercel AI Gateway</string>
+    <string name="tools_vercel_desc">DeepSeek 网页搜索与读取</string>
+    <string name="tools_vercel_api_key">Gateway API Key</string>
+    <string name="tools_vercel_save">保存</string>
+    <string name="tools_vercel_test">测试搜索（可能计费）</string>
+    <string name="tools_vercel_saved">密钥已保存</string>
+    <string name="tools_vercel_cleared">密钥已清空</string>
+    <string name="tools_vercel_read_failed">读取密钥失败</string>
+    <string name="tools_vercel_save_failed">保存密钥失败</string>
+    <string name="tools_vercel_testing">正在测试 DeepSeek 搜索</string>
+    <string name="tools_vercel_test_success">DeepSeek 搜索测试成功</string>
+    <string name="tools_vercel_key_missing">请先保存 Gateway API Key</string>
+    <string name="tools_vercel_auth_failed">Gateway API Key 无效</string>
+    <string name="tools_vercel_access_denied">当前账户没有访问此模型或工具的权限</string>
+    <string name="tools_vercel_budget_exhausted">Gateway 余额不足或预算已用尽</string>
+    <string name="tools_vercel_rate_limited">Gateway 请求限流，请稍后重试</string>
+    <string name="tools_vercel_network_failed">Gateway 连接失败或超时</string>
+    <string name="tools_vercel_upstream_failed">Gateway 或 DeepSeek 暂时无法完成请求</string>
+    <string name="tools_vercel_invalid_response">Gateway 返回的内容不可用</string>
+    <string name="tools_vercel_execution_unconfirmed">Gateway 回执缺少 DeepSeek 工具执行证据</string>
+    <!-- 通用 -->
+    <string name="settings_back">返回</string>
+
+    <!-- 本地工具 -->
+    <string name="tools_local_title">本地工具</string>
+    <!-- 会话版（#54）：读写本会话 config 快照，与助手版（出厂值）同款分区、不同数据面 -->
+    <string name="tools_local_title_session">本地工具 · 本会话</string>
+    <string name="tools_mcp_title_session">MCP · 本会话</string>
+    <string name="tools_local_group_moegirl">萌娘百科</string>
+    <string name="tools_local_group_moegirl_desc">萌娘百科专用搜索</string>
+    <string name="tools_local_group_google">谷歌搜索</string>
+    <string name="tools_local_group_google_desc">网页/新闻/图片搜索与识图</string>
+    <string name="tools_local_group_hanime">Hanime1</string>
+    <string name="tools_local_group_hanime_desc">Hanime平台里番动漫搜索</string>
+    <string name="tools_local_group_webgrab">网页抓取</string>
+    <string name="tools_local_group_webgrab_desc">抓取网页正文</string>
+    <string name="tools_local_group_knowledge">RAG 搜索</string>
+    <string name="tools_local_group_knowledge_desc">检索本地知识库文档</string>
+    <string name="tools_local_group_workenv">工作环境</string>
+    <string name="tools_local_group_workenv_desc">启用 workenv_* 操作文件系统</string>
+    <string name="tools_local_section_search">搜索</string>
+    <string name="tools_local_section_knowledge">知识</string>
+    <string name="tools_local_section_workenv">工作环境</string>
+    <string name="tools_local_tool_section">工具</string>
+    <string name="tools_local_tool_description_label">描述</string>
+    <string name="tools_hub_tab_plugin">插件</string>
+    <string name="tools_plugin_import">导入插件</string>
+    <string name="tools_plugin_import_zip">导入 zip 包</string>
+    <string name="tools_plugin_install_dev">从工作环境安装</string>
+    <string name="tools_plugin_dev_empty">工作环境里没有找到可安装的插件（需在工作区写好 manifest.json + main.js）</string>
+    <string name="tools_plugin_empty">暂无插件</string>
+    <string name="tools_plugin_uninstall">卸载</string>
+    <string name="tools_plugin_uninstall_confirm">卸载后「%1$s」的工具将全部下架，插件目录会被删除。确定卸载？</string>
+    <string name="tools_plugin_enabled">启用插件</string>
+    <string name="tools_plugin_version_label">版本</string>
+    <string name="tools_plugin_install_permissions_label">权限</string>
+    <string name="tools_plugin_install_title">安装插件「%1$s」？</string>
+    <string name="tools_plugin_install_version">版本：%1$s</string>
+    <string name="tools_plugin_install_permissions">权限：%1$s</string>
+    <string name="tools_plugin_no_permission">无</string>
+    <string name="tools_plugin_install_tools">将注册以下工具：</string>
+    <string name="tools_plugin_install_confirm">安装</string>
+    <string name="tools_plugin_cancel">取消</string>
+    <string name="tools_plugin_error_title">导入失败</string>
+    <string name="tools_local_settings">设置</string>
+    <string name="tools_local_group_search">工具搜索</string>
+    <string name="tools_local_group_search_desc">搜索池内工具并按需揭示</string>
+    <string name="tools_local_group_search_builtin">内置揭示通道：始终随请求下发，未勾选的工具靠它搜索后直接调用</string>
+
+    <!-- 工具按需暴露（#67）：池子管理开关（组级入池 + 工具级常驻） -->
+    <string name="tools_pool_switch">入池</string>
+    <string name="tools_pool_switch_desc">开启 = 该组工具可被 search_tools 搜索并调用；关闭 = 搜不到、点名被拒</string>
+    <string name="tools_resident_switch">常驻</string>
+    <string name="tools_resident_switch_desc">常驻工具直接进入每次请求；非常驻靠 search_tools 按需揭示</string>
+
+    <!-- 助手·工具绑定页（#67：绑定三件自原开关页收编，工具开关全局化） -->
+    <string name="tools_bindings_title">工具绑定</string>
+    <string name="tools_bind_none">未绑定</string>
+
+    <!-- Hanime1 工具设置页 -->
+    <string name="tools_hanime_settings_title">Hanime1 设置</string>
+    <string name="tools_hanime_settings_cookie_section">Cookie</string>
+    <string name="tools_hanime_settings_cookie_label">Cookie</string>
+    <string name="tools_hanime_settings_cookie_hint">站点被 Cloudflare 拦截时需要：浏览器打开 hanime1.me → 开发者工具复制整串 Cookie（含 cf_clearance）粘贴到这里。留空 = 不携带 Cookie。修改即时生效。</string>
+
+    <!-- 知识库绑定 -->
+    <string name="tools_assistant_knowledge_bind">绑定知识库</string>
+
+    <!-- 工作区绑定 -->
+    <string name="tools_assistant_workenv_bind">绑定工作区</string>
+    <string name="tools_assistant_workenv_bind_cancel">取消</string>
+
+    <!-- 生图模型绑定 -->
+    <string name="tools_session_workspace_storage_shared">共享存储已挂载到 /ext</string>
+    <string name="tools_session_workspace_storage_unavailable">共享存储不可用，请检查工作区拓展和 Android 授权</string>
+    <string name="tools_binding_unset">未绑定</string>
+    <string name="tools_assistant_image_bind">绑定生图模型</string>
+    <string name="tools_assistant_image_bind_empty">先在模型页添加 IMAGE 类型模型（远端目录含 image 的会自动分类）</string>
+
+    <!-- 图片分区 -->
+    <string name="tools_local_section_image">图片</string>
+    <string name="tools_local_group_image">简单生图工具</string>
+    <string name="tools_local_group_image_desc">生成图片并展示</string>
+    <string name="tools_local_group_read_image">读图</string>
+    <string name="tools_local_group_read_image_desc">读取本地图片供模型查看</string>
+
+    <string name="tools_memory_auto">自动记忆</string>
+    <string name="tools_memory_auto_desc">后台自动沉淀对话记忆，无需勾选工具</string>
+
+    <!-- 本地工具列表页（记忆分区） -->
+    <string name="tools_local_section_memory">记忆</string>
+    <string name="tools_local_group_memory">记忆</string>
+    <string name="tools_local_group_memory_desc">跨对话的长期记忆</string>
+    <string name="tools_local_section_skill">技能</string>
+    <string name="tools_local_group_skill">技能</string>
+    <string name="tools_local_group_skill_desc">以工具显式加载 Skill</string>
+
+    <!-- 本地工具列表页（Agent 分区，2026-10-22 合并：子代理 / 任务清单 / 定时唤醒均属 Agent） -->
+    <string name="tools_local_section_agent">Agent</string>
+    <string name="tools_local_group_agent">子代理</string>
+    <string name="tools_local_group_agent_desc">把任务派给子代理独立完成</string>
+
+    <!-- 任务清单（工具异步 T2：列表页分区 + 助手开关页） -->
+    <string name="tools_local_section_todo">任务清单</string>
+    <string name="tools_local_group_todo">任务清单</string>
+    <string name="tools_local_group_todo_desc">多步任务的进度清单</string>
+    <string name="tools_assistant_todo_section">任务清单</string>
+
+    <!-- 定时唤醒（工具异步 T3：列表页分区 + 助手开关页） -->
+    <string name="tools_local_section_schedule">定时唤醒</string>
+    <string name="tools_local_group_schedule">定时唤醒</string>
+    <string name="tools_local_group_schedule_desc">到点自动发起一轮对话</string>
+    <string name="tools_assistant_schedule_section">定时唤醒</string>
+
+    <!-- 目标（P5 自主推进，2026-11-03 补 UI 暴露面：列表页归 Agent 分区 + 助手/会话开关页第四开关） -->
+    <string name="tools_local_group_goal">目标</string>
+    <string name="tools_local_group_goal_desc">设目标后自动连跑多轮直到完成</string>
+    <string name="tools_local_group_session">会话检索</string>
+    <string name="tools_local_group_session_desc">搜索其他消息和本会话日志</string>
+    <string name="tools_local_group_interaction">提问与交付</string>
+    <string name="tools_local_group_interaction_desc">向用户提问并且交付文件</string>
+    <string name="tools_local_group_job">后台作业</string>
+    <string name="tools_local_group_job_desc">列出容器后台命令等作业及状态</string>
+
+    <!-- MCP 服务器 -->
+    <string name="tools_mcp_title">MCP</string>
+    <string name="tools_mcp_empty">暂无 MCP 服务器，点击右上角 + 添加</string>
+    <string name="tools_mcp_none_enabled">暂无已启用的 MCP 服务器，请先到 MCP 管理页添加并启用</string>
+    <string name="tools_mcp_support_with_count">%1$s · %2$d个工具</string>
+    <string name="tools_mcp_state_disabled">已禁用</string>
+    <string name="tools_mcp_add">添加</string>
+    <string name="tools_mcp_create_title">添加服务器</string>
+    <string name="tools_mcp_editor_title">编辑服务器</string>
+    <string name="tools_mcp_name">名称</string>
+    <string name="tools_mcp_url">服务器地址</string>
+    <string name="tools_mcp_enabled">启用</string>
+    <string name="tools_mcp_long_task">长时任务运行</string>
+    <string name="tools_mcp_long_task_hint">开启后单次工具调用的超时由 120 秒放宽到 300 秒，适合本就要跑很久的工具（大文件处理、长网页抓取等）。只放宽「调用工具」，连接检测与工具列表仍按 30 秒判定。拨动即时生效，无需保存。</string>
+    <string name="tools_mcp_save">保存</string>
+    <string name="tools_mcp_delete">删除服务器</string>
+    <string name="tools_mcp_cancel">取消</string>
+    <string name="tools_mcp_tab_config">配置</string>
+    <string name="tools_mcp_tab_tools">工具</string>
+    <string name="tools_mcp_headers">请求头（JSON）</string>
+    <string name="tools_mcp_tools_empty">该服务器未提供工具</string>
+    <string name="tools_mcp_tools_disabled">服务器未启用</string>
+    <string name="tools_mcp_tools_failed">连接失败，请检查服务器地址</string>
+    <string name="tools_mcp_tools_checking">正在连接…</string>
+    <string name="tools_mcp_delete_confirm">删除后其工具将不可用，确定删除？</string>
+<!-- 工具集合（本地工具 + MCP 合并页） -->
+    <string name="tools_hub_title">工具集合</string>
+    <string name="tools_hub_tab_local">本地工具</string>
+    <string name="tools_hub_tab_mcp">MCP</string>
+
+    <!-- 本地工具列表页（Mobile use 分区，Mobile use M1：无障碍通道手机自动化操控） -->
+    <string name="tools_local_section_auto_use">Auto use</string>
+    <string name="tools_local_group_mobile">Mobile use 工具</string>
+    <string name="tools_local_group_mobile_desc">自动化操控手机</string>
+    <string name="tools_local_group_browser">Browser use 工具</string>
+    <string name="tools_local_group_browser_desc">自动操纵浏览器</string>
+    <string name="tools_local_section_appconfig">配置管理</string>
+    <string name="tools_local_group_appconfig">配置管理工具</string>
+    <string name="tools_local_group_appconfig_desc">修改部分配置数据</string>
+
+    <!-- Mobile use 设置页 -->
+    <string name="tools_mobile_settings_title">Mobile use 设置</string>
+    <string name="tools_mobile_settings_accessibility_section">无障碍</string>
+    <string name="tools_mobile_settings_accessibility_row">无障碍服务</string>
+    <string name="tools_mobile_settings_accessibility_state_on">已启用</string>
+    <string name="tools_mobile_settings_accessibility_state_off">未启用</string>
+    <string name="tools_mobile_settings_accessibility_desc">Mobile use 工具需要无障碍服务才能读取屏幕内容并代替你操作其他应用。去系统设置开启后返回本页，状态会自动更新；部分系统更新后可能需要重新开启。</string>
+    <string name="tools_mobile_settings_accessibility_enable">去启用</string>
+    <string name="tools_mobile_settings_accessibility_enable_desc">跳转到系统无障碍设置，找到「MineChat 自动化操控」并开启</string>
+
+    <!-- Mobile use 设置页（视觉通道，M2：MediaProjection 截图） -->
+    <string name="tools_mobile_settings_capture_section">视觉通道</string>
+    <string name="tools_mobile_settings_capture_row">屏幕截图</string>
+    <string name="tools_mobile_settings_capture_state_on">已授权</string>
+    <string name="tools_mobile_settings_capture_state_off">未授权</string>
+    <string name="tools_mobile_settings_capture_desc">授权后 Agent 可截取当前屏幕（作为图片回传给它看），用于无障碍树看不到的界面（Canvas/游戏/图片）。授权在本应用进程存活期间有效，重启后需重新授权。</string>
+    <string name="tools_mobile_settings_capture_enable">去授权</string>
+    <string name="tools_mobile_settings_capture_enable_desc">弹出系统屏幕采集确认框，选择「立即开始」</string>
+
+    <!-- Mobile use 设置页（ADB 通道，M3：Shizuku shell 权限） -->
+    <string name="tools_mobile_settings_adb_section">ADB（Shizuku）</string>
+    <string name="tools_mobile_settings_adb_row">ADB 通道</string>
+    <string name="tools_mobile_settings_adb_state_ready">已就绪</string>
+    <string name="tools_mobile_settings_adb_state_unauthorized">未授权</string>
+    <string name="tools_mobile_settings_adb_state_unavailable">未安装或未运行</string>
+    <string name="tools_mobile_settings_adb_desc">经 Shizuku 以 ADB（shell）权限执行系统级操作：点击被拦截时 input 兜底（安全弹窗/自绘菜单）、uiautomator dump 全量界面 XML、am/pm 等。需先安装「Shizuku」应用并通过无线调试启动，再回来授权。</string>
+    <string name="tools_mobile_settings_adb_authorize">授权</string>
+    <string name="tools_mobile_settings_adb_authorize_desc">Shizuku 已在运行，点此弹出授权确认</string>
+    <string name="tools_web_search">网络搜索</string>
+    <string name="tools_web_search_desc">配置独立的搜索工具</string>
+    <string name="tools_web_search_add">添加搜索服务</string>
+    <string name="tools_web_search_save">保存</string>
+    <string name="tools_web_search_config">搜索服务配置</string>
+    <string name="tools_web_search_service_enabled">启用服务</string>
+    <string name="tools_web_search_enable_error">服务启用状态保存失败，请重试</string>
+    <string name="tools_web_search_no_tools">暂无</string>
+    <string name="tools_web_search_delete">删除服务</string>
+    <string name="tools_web_search_delete_title">删除搜索服务</string>
+    <string name="tools_web_search_delete_message">删除「%1$s」？</string>
+    <string name="tools_web_search_empty">点击右上角的加号添加搜索服务</string>
+    <string name="tools_web_search_available">可用</string>
+    <string name="tools_web_search_off">已关闭</string>
+    <string name="tools_web_search_unconfigured">待配置</string>
+    <string name="tools_workspace_invalid">工作区不可用</string>
+    <string name="tools_workspace_context">允许预设宏与 Skill 工具加载项目内容</string>
+    <string name="tools_workspace_rebind_hint">切换工作区会结束当前运行。聊天历史保留。</string>
+    <string name="tools_workspace_changing">正在停止并切换…</string>
+    <string name="tools_workspace_apply">应用</string>
+    <string name="tools_workspace_sources">项目来源</string>
+    <string name="tools_workspace_directory">工作目录</string>
+    <string name="tools_workspace_directory_path">容器内绝对路径，例如 /workspace</string>
+    <string name="tools_workspace_directory_invalid">目录不存在、无法访问或绑定已变更。</string>
+    <string name="tools_workspace_source_inactive">%1$s（当前预设未启用）</string>
+    <string name="tools_workspace_sources_empty">项目根没有可加载的指令或 Skill。</string>
+    <string name="tools_workspace_source_overridden">%1$s（同目录指令已覆盖）</string>
+    <string name="tools_workspace_source_unreadable">%1$s（不可读取、为空或超限）</string>
+    <string name="tools_workspace_source_limit">%1$s（引用达到上限）</string>
+    <string name="tools_local_section_video">视频</string>
+</resources>

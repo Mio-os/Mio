@@ -1,0 +1,128 @@
+[versions]
+agp = "9.4.1"
+kotlin = "2.4.21"
+coreKtx = "1.19.1"
+coreSplashscreen = "1.2.0"
+lifecycleRuntimeKtx = "2.11.0"
+activityCompose = "1.13.0"
+composeBom = "2026.09.00"
+composeFoundationCacheWindow = "1.13.0-alpha03"
+coil = "3.6.3"
+profileinstaller = "1.4.1"
+okhttp = "5.5.0"
+serializationJson = "1.11.0"
+kotlinCoroutinesCore = "1.11.0"
+koin = "4.2.2"
+room = "2.8.5"
+ksp = "2.3.12"
+datastore = "1.2.1"
+nav3Core = "1.3.0-alpha04"
+reorderable = "3.1.0"
+jsoup = "1.23.2"
+# A2UI 渲染器五工件（2026-11-12 正式迁入，方案档案 D8）：alpha 列车，仅 feature:chat 消费；
+# compileSdk 37.1（minorApiLevel=1）硬要求不外溢
+a2ui = "1.0.0-alpha02"
+latexRenderer = "1.5.6"
+haze = "2.0.1"
+backdrop = "2.0.1"
+androidxWebkit = "1.17.1"
+junitJupiter = "6.1.3"
+junitPlatform = "6.1.3"
+# Baseline Profile 基建（2026-09-21）：生成模块 app/baselineprofile 休眠态（未 include 进 settings），
+# 真机生成时才启用；随包 profile 走 app/src/main/baseline-prof.txt（AGP 原生合并，不依赖插件）
+junitVersion = "1.3.0"
+rhino = "1.9.2"
+# androidx.test:runner 与 ext:junit 1.3.0 / espresso 3.7.0 同发布列车（2025-06），版本必须成套升
+androidxTestRunner = "1.7.0"
+espressoCore = "3.7.0"
+uiautomator = "2.4.0"
+benchmarkMacroJunit4 = "1.5.0"
+baselineprofile = "1.5.0"
+# Robolectric：把 Compose **布局期**约束违反（双层滚动 / 无限高度测量 / weight 用错）
+# 拉到 JVM 上测。这类错误纯 VM 单测抓不到（状态机是对的，崩在测量阶段），
+# 唯一替代是真机进页——代价是每页都要人肉走一遍。4.17 起 android-all 提供 17-robolectric（=API 37）。
+robolectric = "4.17"
+# Shizuku API（Mobile use M3 ADB 通道：shell uid 执行 input/uiautomator/am 等；provider = ShizukuProvider 声明类）
+shizuku = "13.1.5"
+
+[libraries]
+jackson-core = { module = "com.fasterxml.jackson.core:jackson-core", version = "2.22.3" }
+androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+androidx-core-splashscreen = { group = "androidx.core", name = "core-splashscreen", version.ref = "coreSplashscreen" }
+androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycleRuntimeKtx" }
+androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
+androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
+androidx-ui = { group = "androidx.compose.ui", name = "ui" }
+androidx-foundation = { group = "androidx.compose.foundation", name = "foundation" }
+androidx-compose-foundation-cache-window = { group = "androidx.compose.foundation", name = "foundation", version.ref = "composeFoundationCacheWindow" }
+androidx-ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics" }
+androidx-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
+androidx-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
+androidx-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
+androidx-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
+androidx-material3 = { group = "androidx.compose.material3", name = "material3", version = "1.5.0-beta01" }
+androidx-navigation3-runtime = { module = "androidx.navigation3:navigation3-runtime", version.ref = "nav3Core" }
+androidx-navigation3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "nav3Core" }
+androidx-lifecycle-viewmodel-navigation3 = { module = "androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "lifecycleRuntimeKtx" }
+coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
+coil-svg = { group = "io.coil-kt.coil3", name = "coil-svg", version.ref = "coil" }
+coil-gif = { group = "io.coil-kt.coil3", name = "coil-gif", version.ref = "coil" }
+coil-network-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp", version.ref = "coil" }
+reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
+androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
+okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
+kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "serializationJson" }
+kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "kotlinCoroutinesCore" }
+# 测试专用（2026-10-10 富内容协调器：虚拟时钟测流式门/代次护栏/超时；零 APK 影响）
+kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "kotlinCoroutinesCore" }
+koin-core = { module = "io.insert-koin:koin-core", version.ref = "koin" }
+koin-android = { module = "io.insert-koin:koin-android", version.ref = "koin" }
+koin-compose = { module = "io.insert-koin:koin-androidx-compose", version.ref = "koin" }
+koin-test = { module = "io.insert-koin:koin-test", version.ref = "koin" }
+shizuku-api = { group = "dev.rikka.shizuku", name = "api", version.ref = "shizuku" }
+shizuku-provider = { group = "dev.rikka.shizuku", name = "provider", version.ref = "shizuku" }
+androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
+androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
+androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
+androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
+androidx-lifecycle-viewmodel-compose = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-compose", version.ref = "lifecycleRuntimeKtx" }
+androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycleRuntimeKtx" }
+jsoup = { group = "org.jsoup", name = "jsoup", version.ref = "jsoup" }
+hrm-latex-renderer = { module = "io.github.huarangmeng:latex-renderer", version.ref = "latexRenderer" }
+haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
+haze-blur = { module = "dev.chrisbanes.haze:haze-blur", version.ref = "haze" }
+haze-blur-material3 = { module = "dev.chrisbanes.haze:haze-blur-material3", version.ref = "haze" }
+backdrop = { module = "io.github.kyant0:backdrop", version.ref = "backdrop" }
+androidx-webkit = { group = "androidx.webkit", name = "webkit", version.ref = "androidxWebkit" }
+junit-jupiter-api = { group = "org.junit.jupiter", name = "junit-jupiter-api", version.ref = "junitJupiter" }
+junit-jupiter-engine = { group = "org.junit.jupiter", name = "junit-jupiter-engine", version.ref = "junitJupiter" }
+junit-platform-launcher = { group = "org.junit.platform", name = "junit-platform-launcher", version.ref = "junitPlatform" }
+rhino = { group = "org.mozilla", name = "rhino", version.ref = "rhino" }
+androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
+androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTestRunner" }
+androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
+androidx-uiautomator = { group = "androidx.test.uiautomator", name = "uiautomator", version.ref = "uiautomator" }
+androidx-benchmark-macro-junit4 = { group = "androidx.benchmark", name = "benchmark-macro-junit4", version.ref = "benchmarkMacroJunit4" }
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+# JUnit5 平台要跑 JUnit4 测试（Robolectric 只有 JUnit4 runner）⇒ 必须挂 vintage 引擎；
+# 版本与 junitPlatform 同源，避免平台/引擎代际错配
+junit-vintage-engine = { group = "org.junit.vintage", name = "junit-vintage-engine", version.ref = "junitPlatform" }
+androidx-appfunctions = { group = "androidx.appfunctions", name = "appfunctions", version = "1.0.0-beta01" }
+androidx-appfunctions-compiler = { group = "androidx.appfunctions", name = "appfunctions-compiler", version = "1.0.0-beta01" }
+# A2UI 五工件（a2ui-spike 分支同款拓扑，alpha01→alpha02）：引擎/模型（协议解析+校验）+
+# compose 渲染两件 + material3 现成 Basic Catalog 渲染
+a2ui-compose-runtime = { group = "androidx.a2ui.compose", name = "compose-runtime", version.ref = "a2ui" }
+a2ui-compose-ui = { group = "androidx.a2ui.compose", name = "compose-ui", version.ref = "a2ui" }
+a2ui-model = { group = "androidx.a2ui", name = "a2ui-model", version.ref = "a2ui" }
+a2ui-engine = { group = "androidx.a2ui", name = "a2ui-engine", version.ref = "a2ui" }
+material3-a2ui = { group = "androidx.compose.material3", name = "material3-a2ui", version.ref = "a2ui" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+kotlin-ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+android-test = { id = "com.android.test", version.ref = "agp" }
+baselineprofile = { id = "androidx.baselineprofile", version.ref = "baselineprofile" }

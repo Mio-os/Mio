@@ -1,0 +1,158 @@
+package com.mine.minechat.core.domain.prompt.pipeline
+
+import com.mine.minechat.core.domain.prompt.preset.StPresetMapper
+import com.mine.minechat.core.domain.prompt.worldbook.MergeStrategy
+import com.mine.minechat.core.domain.prompt.worldbook.MergeTieBreak
+import com.mine.minechat.core.model.RegexPlacement
+import com.mine.minechat.core.model.RegexScope
+import com.mine.minechat.core.model.RegexScript
+import com.mine.minechat.core.model.WorldBook
+import com.mine.minechat.core.model.WorldBookEntry
+import com.mine.minechat.core.model.WorldInfoPosition
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+
+// 阶段 F 管线 golden：9 用例对拍 Python 权威参考（gen_pipeline_golden.py 生成，resources/pipeline/），Kotlin 侧走 PromptBuilder.build 全链逐字节断言 messages/unresolved/trace。
+// 例外：regex_placements / regex_only_names 两用例的 expect 已按 ST 真实语义（正则按消息类型路由）手工修订，不可用生成器重刷。
+class PipelineGoldenTest {
+
+    private val cases: JsonArray = run {
+        val text = javaClass.classLoader
+            .getResourceAsStream("pipeline/pipeline_golden.json")!!
+            .bufferedReader().use { it.readText() }
+        Json.parseToJsonElement(text).jsonObject["cases"]!!.jsonArray
+    }
+
+    @Test
+    fun `all cases match python golden`() {
+        for (case in cases) runCase(case.jsonObject)
+    }
+
+    private fun runCase(c: JsonObject) {
+        val id = c.str("id")
+        val preset = (c["preset"] as? JsonObject)?.let {
+            StPresetMapper.map(it, presetId = "p-$id", groupId = c.intOr("groupId", 100001))
+        }
+        val books = c["books"]!!.jsonArray.map { bookOf(it.jsonObject) }
+        val result = PromptBuilder.build(
+            card = cardOf(c["card"]!!.jsonObject),
+            preset = preset,
+            characterBooks = books.filter { it.first == "character" }.map { it.second },
+            globalBooks = books.filter { it.first == "global" }.map { it.second },
+            regexScripts = c["scripts"]!!.jsonArray.map { scriptOf(it.jsonObject) },
+            history = c["hist"]!!.jsonArray.map {
+                val h = it.jsonObject
+                PipelineHistoryMessage(
+                    h.str("role"), h.str("content"), h.boolOr("fromCard", false))
+            },
+            config = configOf(c["config"]!!.jsonObject),
+        )
+
+        val expect = c["expect"]!!.jsonObject
+        val expectMsgs = expect["messages"]!!.jsonArray.map { it.jsonObject }
+            .map { Triple(it.str("role"), it.str("slot"), it.str("content")) }
+        assertEquals(expectMsgs,
+            result.messages.map { Triple(it.role, it.slot, it.content) }, "$id messages")
+
+        assertEquals(expect["unresolved"]!!.jsonArray.map { it.jsonPrimitive.content },
+            result.unresolvedMacros, "$id unresolved")
+
+        val expectTrace = expect["trace"]!!.jsonArray.map { it.jsonObject }
+            .filter { it.str("结果") != "跳过·仓库无此条" }
+            .map { Triple(it.intOr("idx", -1), it.str("id"), it.str("结果")) }
+        assertEquals(expectTrace,
+            result.trace.map { Triple(it.idx, it.identifier, it.result) }, "$id trace")
+    }
+
+    // ── fixture 解码（形状 = 生成器输出，键名与领域模型对齐） ──
+
+    private fun bookOf(b: JsonObject): Pair<String, WorldBook> {
+        val entries = b["entries"]!!.jsonArray.map { f ->
+            val fx = f.jsonObject
+            WorldBookEntry(
+                entryId = fx.str("uid"), title = fx.strOr("title") ?: "",
+                keys = fx.strList("keys"), keysecondary = fx.strList("keysecondary"),
+                content = fx.strOr("content") ?: "",
+                enabled = fx.boolOr("enabled", true),
+                constant = fx.boolOr("constant", false),
+                selective = fx.boolOr("selective", false),
+                selectiveLogic = fx.intOr("selectiveLogic", 0),
+                position = WorldInfoPosition.fromCode(fx.intOr("position", 1)),
+                depth = fx.intOr("depth", 4), role = fx.intOr("role", 0),
+                sortOrder = fx.intOr("sortOrder", 100),
+                probability = fx.intOr("probability", 100),
+                useProbability = fx.boolOr("useProbability", false))
+        }
+        val source = b.str("source")
+        return source to WorldBook(
+            id = b.str("id"), name = b.str("id"),
+            enabled = b.boolOr("bookEnabled", true), entries = entries)
+    }
+
+    private fun scriptOf(s: JsonObject) = RegexScript(
+        id = s.str("id"), name = s.str("name"),
+        scope = RegexScope.fromCode(s.intOr("scope", 0)),
+        findRegex = s.str("find"), replaceString = s.strOr("replace") ?: "",
+        trimStrings = s.strList("trim"),
+        placement = s.intList("placement").mapNotNull { RegexPlacement.fromCode(it) },
+        disabled = s.boolOr("disabled", false))
+
+    private fun cardOf(k: JsonObject) = PipelineCard(
+        name = k.strOr("name") ?: "", description = k.strOr("description") ?: "",
+        personality = k.strOr("personality") ?: "", scenario = k.strOr("scenario") ?: "",
+        firstMes = k.strOr("firstMes") ?: "", mesExample = k.strOr("mesExample") ?: "")
+
+    private fun configOf(k: JsonObject) = PipelineConfig(
+        cardRequire = k.strList("cardRequire"),
+        cardOverride = k.strMap("cardOverride"),
+        presetEnabled = k.boolOr("presetEnabled", true),
+        presetOnlyEnabled = k.boolOr("presetOnlyEnabled", true),
+        wiStrategy = MergeStrategy.fromStName(k.strOr("wiStrategy")),
+        wiAscending = k.boolOr("wiAscending", true),
+        wiTieBreak = MergeTieBreak.fromStName(k.strOr("wiTieBreak")),
+        wiPositionOverrides = (k["wiPositionOverrides"]!!.jsonObject)
+            .mapValues { WorldInfoPosition.fromCode(it.value.jsonPrimitive.content.toInt()) },
+        wiOnlyEnabled = k.boolOr("wiOnlyEnabled", true),
+        wiDoActivation = k.boolOr("wiDoActivation", true),
+        wiRecursionRounds = k.intOr("wiRecursionRounds", 10),
+        wiInjectDepth = k.boolOr("wiInjectDepth", true),
+        regexExecute = k.boolOr("regexExecute", false),
+        regexPlacements = k.intList("regexPlacements")
+            .mapNotNull { RegexPlacement.fromCode(it) },
+        regexOnlyNames = k.strList("regexOnlyNames"),
+        userName = k.strOr("userName") ?: "User",
+        model = k.strOr("model") ?: "",
+        historyWrap = k.strMap("historyWrap"),
+        extensionPrompts = k.strMap("extensionPrompts"),
+        squashSystem = k.boolOr("squashSystem", false),
+        dropEmpty = k.boolOr("dropEmpty", true))
+
+    // ── JSON 助手 ──
+
+    private fun JsonObject.str(key: String) = this[key]!!.jsonPrimitive.content
+    private fun JsonObject.strOr(key: String) =
+        (this[key] as? JsonPrimitive)?.contentOrNull
+    private fun JsonObject.boolOr(key: String, def: Boolean) =
+        (this[key] as? JsonPrimitive)?.booleanOrNull ?: def
+    private fun JsonObject.intOr(key: String, def: Int) =
+        (this[key] as? JsonPrimitive)?.intOrNull ?: def
+    private fun JsonObject.strList(key: String) =
+        (this[key] as? JsonArray).orEmpty()
+            .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+    private fun JsonObject.intList(key: String) =
+        (this[key] as? JsonArray).orEmpty()
+            .mapNotNull { (it as? JsonPrimitive)?.intOrNull }
+    private fun JsonObject.strMap(key: String) =
+        (this[key] as? JsonObject)?.mapValues { it.value.jsonPrimitive.content }
+            ?: emptyMap()
+}

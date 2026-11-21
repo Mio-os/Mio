@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- 独立进程：主进程退出后仍能存活，用可见 Activity 拉起 MainActivity。
+             Android 15+ 默认禁止 PendingIntent 后台启动 Activity，AlarmManager 方案会静默失败。 -->
+        <activity
+            android:name="com.mine.minechat.feature.datamanage.RestartActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:process=":restart"
+            android:taskAffinity="com.mine.minechat.restart"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+    </application>
+
+</manifest>

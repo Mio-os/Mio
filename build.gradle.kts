@@ -1,0 +1,269 @@
+plugins {
+    alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.android.library) apply false
+    alias(libs.plugins.kotlin.compose) apply false
+    alias(libs.plugins.kotlin.jvm) apply false
+    alias(libs.plugins.kotlin.serialization) apply false
+    alias(libs.plugins.kotlin.ksp) apply false
+    alias(libs.plugins.android.test) apply false
+    alias(libs.plugins.baselineprofile) apply false
+}
+
+/**
+ * **Compose 布局测试基建**（Robolectric / JVM，一次配置全模块生效）。
+ *
+ * ## 解决什么问题
+ *
+ * 布局期约束违反（双层竖向滚动 / 无限高度测量 / weight 用错 / `fillMaxSize` 落在无界容器）
+ * 的**状态机是对的**，纯 VM 单测永远绿，真机一进页就崩（2026-10-30 语音详情页实证）。
+ * 唯一替代是每页人肉走一遍——65 个骨架页走不完。
+ *
+ * 本块让**任何** Android library 模块都能直接写
+ * `@RunWith(RobolectricTestRunner::class) class XxxLayoutTest { @get:Rule val compose = createComposeRule() }`，
+ * 不需要各自配 build.gradle。
+ *
+ * ## 三处必配（缺一则整套失效或全红）
+ *
+ * 1. `isIncludeAndroidResources` —— Compose 布局要读 theme/dimen/strings；
+ * 2. `ui-test-manifest` 必须是 **testImplementation**（不是 debugImplementation）——
+ *    `createComposeRule()` 需要宿主 `ComponentActivity`，debugImplementation 只进
+ *    debug APK，JVM 单测的 classpath 拿不到；
+ * 3. **JVM 参数开模块口子**（Java 17+ 强封装）。缺了会全红：
+ *    `IllegalAccessException: ... cannot access class jdk.internal.access.SharedSecrets`
+ *    （Robolectric 要往 `FileDescriptor` 的私有 fd 字段塞值来伪造 Android 共享内存创建）。
+ *
+ * ## 为什么不是每个模块自己写
+ *
+ * 上面九项 JVM 参数抄 22 遍 = 抄错一处就有一个模块静默失效。统一在根上，
+ * 加新模块时零配置。
+ *
+ * ⚠ 这些依赖全是 `testImplementation` / `testRuntimeOnly` ⇒ **不进 APK**（release 已实测无测试类）。
+ */
+subprojects {
+    // 公共测试依赖 + JVM 参数（与 android 扩展类型无关的那一半）
+    val applyTestSetup: Project.() -> Unit = {
+        val libs = rootProject.extensions.getByType<VersionCatalogsExtension>().named("libs")
+        dependencies {
+            // BoM 必须在 test classpath 上：ui-test-junit4 / ui-test-manifest 的版本由它管。
+            // 没引 Compose 的模块（如 core:audio）靠这一行才能解析出测试依赖的版本。
+            add("testImplementation", platform(libs.findLibrary("androidx-compose-bom").get()))
+            add("testImplementation", libs.findLibrary("androidx-ui-test-junit4").get())
+            add("testImplementation", libs.findLibrary("androidx-ui-test-manifest").get())
+            add("testImplementation", libs.findLibrary("robolectric").get())
+            // Robolectric 的 runner 是 JUnit4 的，而全仓跑在 JUnit5 平台 ⇒ vintage 引擎桥接
+            add("testRuntimeOnly", libs.findLibrary("junit-vintage-engine").get())
+        }
+        tasks.withType<Test>().configureEach {
+            jvmArgs(
+                "--add-exports=java.base/jdk.internal.access=ALL-UNNAMED",
+                "--add-exports=java.base/jdk.internal.ref=ALL-UNNAMED",
+                "--add-opens=java.base/java.lang=ALL-UNNAMED",
+                "--add-opens=java.base/java.lang.reflect=ALL-UNNAMED",
+                "--add-opens=java.base/java.util=ALL-UNNAMED",
+                "--add-opens=java.base/java.io=ALL-UNNAMED",
+                "--add-opens=java.base/java.text=ALL-UNNAMED",
+                "--add-opens=java.base/java.nio=ALL-UNNAMED",
+                "--add-opens=java.desktop/java.awt.font=ALL-UNNAMED",
+            )
+        }
+    }
+
+    pluginManager.withPlugin("com.android.library") {
+        extensions.configure<com.android.build.api.dsl.LibraryExtension>("android") {
+            testOptions { unitTests { isIncludeAndroidResources = true } }
+            // 全仓统一 lint 配置（测试源集豁免见根 lint.xml）
+            lint { lintConfig = rootProject.file("lint.xml") }
+        }
+        applyTestSetup()
+    }
+    // app 里也有套骨架的页（PromptInjectionScreen）
+    pluginManager.withPlugin("com.android.application") {
+        extensions.configure<com.android.build.api.dsl.ApplicationExtension>("android") {
+            testOptions { unitTests { isIncludeAndroidResources = true } }
+            lint { lintConfig = rootProject.file("lint.xml") }
+        }
+        applyTestSetup()
+    }
+}
+
+/**
+ * 行数门**机械校验**（规则权威 = `design/claude/ui-rules.md` §3.3；豁免名册 = `design/claude/ops.md` §4.1）。
+ *
+ * 规则分两档，本任务如实分档处理：
+ * - 单 `.kt` **300** 行 = **硬门** ⇒ 超了**构建失败**（必须拆文件）；
+ * - `XxxScreen.kt` **200** 行 = **软上限**（"超出即重构"）⇒ 超了只**告警**并列出，不阻断构建。
+ * 单 Composable 60 行同为软上限，但需解析函数体、不做机械判定（保持本任务无依赖、可裸跑）。
+ *
+ * 扫描面 = `app/`、`feature/`、`core/` 三个代码区（跳过 `build/`、`.gradle/`；`design/` 不进编译面故不扫）。
+ * 豁免 = ops.md §4.1 名册（renderengine vendored 原包名树、MCU 色彩移植树整树）。
+ *
+ * 跑法：`./gradlew lineGate`（改代码后自查；不挂进 check 生命周期，避免拖慢日常构建）。
+ */
+tasks.register("lineGate") {
+    group = "verification"
+    description = "行数门机械校验：第一方单 .kt ≤300 行（硬，超即失败）；*Screen.kt ≤200 行（软，超即告警）"
+
+    val codeRoots = listOf("app", "feature", "core")
+    val exemptPrefixes = listOf(
+        // ops.md §4.1 名册：renderengine vendored（保留上游原包名）
+        "core/renderengine/src/main/java/org/intellij/markdown/",
+        // ops.md §4.1 名册：MCU 色彩移植树（整树 43 文件，与上游 1:1 对应，不拆）
+        "core/designsystem/src/main/java/com/mine/minechat/core/designsystem/theme/color/",
+    )
+    val fileLimit = 300
+    val screenLimit = 200
+
+    doLast {
+        val root = layout.projectDirectory.asFile
+        val all = mutableListOf<Pair<String, Int>>() // 路径 / 行数
+        codeRoots.forEach { top ->
+            val dir = File(root, top)
+            if (!dir.isDirectory) return@forEach
+            dir.walkTopDown()
+                .onEnter { it.name != "build" && it.name != ".gradle" }
+                .filter { it.isFile && it.extension == "kt" }
+                .forEach { f ->
+                    val rel = f.relativeTo(root).invariantSeparatorsPath
+                    if (exemptPrefixes.none { rel.startsWith(it) }) all += rel to f.readLines().size
+                }
+        }
+        // 硬门：单 .kt 300 行（超即失败）
+        val hard = all.filter { (_, n) -> n > fileLimit }.sortedByDescending { it.second }
+        // 软上限：XxxScreen.kt 200 行（"超出即重构"，只告警不阻断）
+        val soft = all.filter { (p, n) -> p.endsWith("Screen.kt") && n in (screenLimit + 1)..fileLimit }
+            .sortedByDescending { it.second }
+        soft.forEach { (path, lines) ->
+            logger.warn("lineGate ⚠ $lines 行（软上限 = $screenLimit，超出即重构）: $path")
+        }
+        if (hard.isEmpty()) {
+            logger.lifecycle(
+                "lineGate ✓ 硬门通过：第一方单 .kt 全部 ≤$fileLimit 行" +
+                    "（豁免 ops.md §4.1 名册；另有 ${soft.size} 个 *Screen.kt 超软上限 $screenLimit 行，见上）"
+            )
+        } else {
+            hard.forEach { (path, lines) -> logger.error("lineGate ✗ $lines 行（硬门 = $fileLimit）: $path") }
+            throw GradleException(
+                "lineGate：${hard.size} 个文件超单 .kt 硬门 $fileLimit 行（超即必须拆文件）；" +
+                    "另 ${soft.size} 个 *Screen.kt 超软上限 $screenLimit 行（超出即重构，见 warn 清单）"
+            )
+        }
+    }
+}
+
+/**
+ * 浮层收口**机械校验**（规则权威 = `design/claude/ui-rules.md` §3.12「浮层语义」）。
+ *
+ * 判据：任何一处 `DropdownMenu(` 都必须与 `AppPopover` 出现在同一文件里 —— 菜单只负责面板外观，
+ * 开合/无焦点/拦截层/返回键归属四件事必须挂在收口件上（2026-11-13「只开不收」事故的根因就是漏掉这层）。
+ * 豁免 = `core/designsystem/component/`（收口件与面板件本体：AppPopover / ModelSelectMenu / EditorFields）。
+ * `ExposedDropdownMenu`（表单下拉，Material 管开合）不在判定内。
+ *
+ * 跑法：`./gradlew popoverGate`（改浮层代码后自查；已并入 qualityCheck）。
+ */
+tasks.register("popoverGate") {
+    group = "verification"
+    description = "浮层收口门：DropdownMenu 必须与 AppPopover 同文件（禁裸菜单绕过无焦点/拦截层/返回键口径）"
+
+    val codeRoots = listOf("app", "feature", "core")
+    val exemptPrefixes = listOf("core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/")
+    val menuRegex = Regex("(?<!Exposed)DropdownMenu\\(")
+    val adopter = "AppPopover"
+
+    doLast {
+        val root = layout.projectDirectory.asFile
+        val offenders = mutableListOf<String>()
+        codeRoots.forEach { top ->
+            val dir = File(root, top)
+            if (!dir.isDirectory) return@forEach
+            dir.walkTopDown()
+                .onEnter { it.name != "build" && it.name != ".gradle" }
+                .filter { it.isFile && it.extension == "kt" }
+                .forEach { f ->
+                    val rel = f.relativeTo(root).invariantSeparatorsPath
+                    if (exemptPrefixes.any { rel.startsWith(it) }) return@forEach
+                    val text = f.readText()
+                    if (menuRegex.containsMatchIn(text) && !text.contains(adopter)) offenders += rel
+                }
+        }
+        if (offenders.isEmpty()) {
+            logger.lifecycle("popoverGate ✓ 所有菜单锚点均挂在 AppPopover 收口件下")
+        } else {
+            offenders.forEach { logger.error("popoverGate ✗ 裸 DropdownMenu（未挂 AppPopover）: $it") }
+            throw GradleException(
+                "popoverGate：${offenders.size} 处菜单绕过 AppPopover 收口——" +
+                    "会同时丢掉「无焦点 / 外点与二次点即收（拦截层）/ 返回键归属」三件事，见 ui-rules §3.12"
+            )
+        }
+    }
+}
+
+tasks.register("agentBoundaryGate") {
+    group = "verification"
+    description = "校验无头运行依赖闭包及聊天层调用边界"
+    doLast {
+        val seen = mutableSetOf<String>()
+        fun visit(module: Project) {
+            if (!seen.add(module.path)) return
+            check(!module.path.startsWith(":feature:") && !module.path.startsWith(":app") &&
+                module.path !in setOf(":core:designsystem", ":core:mediaview", ":core:editor")) {
+                "无头装配依赖表示层 ${module.path}"
+            }
+            val production = module.fileTree("src/main") { include("**/*.kt", "**/*.java") }
+            val uiImport = Regex("""(?m)^\s*import\s+(androidx\.compose\.|androidx\.activity\.|android\.app\.Activity\b|com\.mine\.minechat\.feature\.)""")
+            for (file in production) {
+                check(!uiImport.containsMatchIn(file.readText())) {
+                    "无头模块引用 UI ${file.relativeTo(rootDir)}"
+                }
+            }
+            module.configurations
+                .filter { it.name in setOf("api", "implementation", "compileOnly", "runtimeOnly", "debugImplementation", "releaseImplementation") }
+                .flatMap { it.dependencies.withType<ProjectDependency>() }
+                .forEach { visit(project(it.path)) }
+        }
+        visit(project(":core:runtime"))
+        val executionReference = Regex("""\bcom\.mine\.minechat\.core\.(runtime|kernel|agent|flow\.execution)\.""")
+        val features = subprojects.filter { it.path.startsWith(":feature:") }
+        for (feature in features) {
+            for (file in feature.fileTree("src/main") { include("**/*.kt", "**/*.java") }) {
+                check(!executionReference.containsMatchIn(file.readText())) {
+                    "功能页面引用执行实现 ${file.relativeTo(rootDir)}"
+                }
+            }
+            val declared = feature.configurations.getByName("implementation").dependencies.withType<ProjectDependency>()
+            check(declared.none { it.path in setOf(":core:runtime", ":core:kernel", ":core:agent") }) {
+                "功能页面直接依赖执行模块 ${feature.path}"
+            }
+        }
+        logger.lifecycle("agentBoundaryGate ✓ ${seen.size} 个运行时模块及 ${features.size} 个功能模块通过")
+    }
+}
+
+/**
+ * 质量门（P1-3）：一条命令跑完 `lineGate` + **全模块 lint** + **全模块单测**。
+ *
+ * 为什么不是 `check`：`check` 不聚合子项目、也不含 lineGate；本地 git 无 CI，这就是本机的 CI。
+ * 跑法：`./gradlew qualityCheck`。pre-commit 建议只挂 `lineGate lint`（单测留给提交前手动）。
+ */
+tasks.register("qualityCheck") {
+    group = "verification"
+    description = "本机质量门：lineGate + 全模块 lint + 全模块单测"
+}
+
+gradle.projectsEvaluated {
+    val lintTasks = subprojects.mapNotNull { it.tasks.findByName("lint")?.path }
+    val testTasks = subprojects.mapNotNull { p ->
+        when {
+            p.plugins.hasPlugin("com.android.library") || p.plugins.hasPlugin("com.android.application") ->
+                "${p.path}:testDebugUnitTest"
+            p.plugins.hasPlugin("org.jetbrains.kotlin.jvm") -> "${p.path}:test"
+            else -> null
+        }
+    }
+    tasks.named("qualityCheck") {
+        dependsOn("lineGate")
+        dependsOn("popoverGate")
+        dependsOn("agentBoundaryGate")
+        dependsOn(lintTasks)
+        dependsOn(testTasks)
+    }
+}

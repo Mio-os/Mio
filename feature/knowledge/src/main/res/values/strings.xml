@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 知识库列表页 -->
+    <string name="knowledge_title">知识库</string>
+    <string name="knowledge_empty">还没有知识库，点右上角 + 创建</string>
+    <string name="knowledge_summary_docs">%1$d 个文档</string>
+    <string name="knowledge_summary_indexing">索引中 %1$d</string>
+    <string name="knowledge_summary_failed">失败 %1$d</string>
+    <string name="knowledge_create_title">创建知识库</string>
+    <string name="knowledge_name_label">名称</string>
+    <string name="knowledge_create_submit">创建</string>
+    <string name="knowledge_cancel">取消</string>
+    <string name="knowledge_delete">删除</string>
+    <string name="knowledge_delete_title">删除知识库</string>
+    <string name="knowledge_delete_message">将删除知识库「%1$s」及其 %2$d 个文档与全部向量，绑定它的助手会变为未绑定，删除后不可恢复。</string>
+
+    <!-- 知识库详情页 -->
+    <string name="knowledge_detail_title">知识库详情</string>
+    <string name="knowledge_tab_files">文件</string>
+    <string name="knowledge_tab_config">配置</string>
+    <string name="knowledge_add_file">添加文件</string>
+
+    <!-- 文件 TAB -->
+    <string name="knowledge_files_empty">暂无文档，点击右上角 + 导入 txt / md 文档</string>
+    <string name="knowledge_stale_notice">%1$d 个切块与当前配置不一致，检索时会被跳过</string>
+    <string name="knowledge_rebuild">重建索引</string>
+    <string name="knowledge_doc_status_pending">待索引</string>
+    <string name="knowledge_doc_status_indexing">索引中</string>
+    <string name="knowledge_doc_status_ready">就绪</string>
+    <string name="knowledge_doc_status_failed">失败</string>
+    <string name="knowledge_doc_summary">%1$d 字符 · %2$d 块 · %3$s</string>
+    <string name="knowledge_doc_retry">重试索引</string>
+    <string name="knowledge_doc_more">文件操作</string>
+    <string name="knowledge_doc_rename">重命名</string>
+    <string name="knowledge_doc_delete_title">删除文件</string>
+    <string name="knowledge_doc_delete_message">将从此知识库永久删除「%1$s」及其原文、索引、切块和向量。此操作不可恢复。</string>
+    <string name="knowledge_doc_source_missing">文件已删除或原文不可用</string>
+    <string name="knowledge_doc_source_failed">无法读取文件原文</string>
+
+    <!-- 配置 TAB -->
+    <string name="knowledge_config_models">模型</string>
+    <string name="knowledge_config_embedding">嵌入模型</string>
+    <string name="knowledge_config_embedding_hint">必选，用于文档与查询向量化</string>
+    <string name="knowledge_config_rerank">排序模型</string>
+    <string name="knowledge_config_rerank_hint">可选，用于对检索结果重新排序</string>
+    <string name="knowledge_config_none_selected">未选择</string>
+    <string name="knowledge_config_rerank_clear">清除排序模型</string>
+    <string name="knowledge_config_retrieval">检索</string>
+    <string name="knowledge_config_topk">返回条数（Top K）</string>
+    <string name="knowledge_config_threshold">相似度阈值</string>
+    <string name="knowledge_config_dimensions">向量维度</string>
+    <string name="knowledge_config_dimensions_placeholder">留空 = 模型原生维度</string>
+    <string name="knowledge_config_dimensions_hint">部分模型支持降维（如 1024 → 512），修改后需重建索引</string>
+</resources>

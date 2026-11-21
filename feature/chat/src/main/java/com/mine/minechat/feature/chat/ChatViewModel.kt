@@ -1,0 +1,169 @@
+package com.mine.minechat.feature.chat
+
+import kotlinx.coroutines.launch
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.RunSource
+import com.mine.minechat.feature.chat.composer.onAddPastedText
+import com.mine.minechat.feature.chat.composer.onRemoveAttachment
+import com.mine.minechat.feature.chat.message.SavedScrollStore
+import com.mine.minechat.feature.chat.notify.ChatGenerationNotifier
+import com.mine.minechat.feature.chat.voice.VoiceInputController
+import com.mine.minechat.feature.chat.voice.VoiceTranscriber
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import com.mine.minechat.feature.chat.component.HomeChatWindow
+
+// 聊天页门面：按 nav entry 创建、随页面销毁，只做转发——全部状态与编排在进程级单例 [ChatGenerationHost]，
+// 故生成中真换页不中断生成、VM 重建后读到同一份 StateFlow。构造器 internal（参数是模块内实现细节）。
+class ChatViewModel internal constructor(
+    private val host: ChatGenerationHost,
+    // 语音识别编排（Koin 注入，不经宿主）：语音输入是页面级交互（依赖权限与页面生命周期），放宿主会让「页面已销毁但仍在录音」成为可能。
+    // 语音服务（Lazy）：构造要摸 cacheDir/tts 并拉起语音配置 DataStore，首次长按才解析。
+    speech: Lazy<com.mine.minechat.core.domain.voice.SpeechService>,
+    profiles: com.mine.minechat.core.domain.repository.VoiceProfilesRepository,
+    displayScripts: ChatDisplayScripts? = null,
+) : ViewModel() {
+    internal val scriptSnapshot = displayScripts?.snapshots?.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    internal val homeWindow = displayScripts?.let { HomeChatWindow() }
+
+    internal val homeDeparture get() = homeWindow?.departure?.takeIf { it === host.sessions.homeDeparture }
+
+    internal fun openHome(navigate: () -> Unit) {
+        homeWindow?.leave(uiState.value.sessionId)
+        host.sessions.homeDeparture = homeWindow?.departure
+        navigate()
+    }
+
+    internal fun finishHomeReturn() {
+        val trip = homeWindow?.departure ?: return
+        if (host.sessions.homeDeparture === trip) host.sessions.homeDeparture = null
+        homeWindow.returned()
+    }
+
+    override fun onCleared() {
+        finishHomeReturn()
+        super.onCleared()
+    }
+
+    // 语音输入编排（长按胶囊录音 → 松手识别 → 回填草稿）。lazy：首次长按才实例化；
+    // 录音协程跑在 [viewModelScope]，页面销毁即取消（不遗留麦克风占用）。
+    internal val voiceInput: VoiceInputController by lazy {
+        VoiceInputController(
+            recorder = com.mine.minechat.core.audio.AudioRecorder(),
+            transcriber = object : VoiceTranscriber {
+                override suspend fun transcribe(
+                    profile: com.mine.minechat.core.model.VoiceProfile,
+                    audio: ByteArray,
+                    fileName: String,
+                    language: String,
+                ): String = speech.value.transcribe(
+                    profile = profile, audio = audio, fileName = fileName, language = language,
+                )
+            },
+            profiles = profiles,
+            scope = viewModelScope,
+        )
+    }
+
+    // 当前显示会话的 UI 状态（= 基底 ⊕ 该会话在飞生成叠加，派生处见 [ChatGenerationHost.uiState]）。
+    val uiState: StateFlow<ChatUiState> = host.uiState
+
+    // 消息朗读编排（每条助手消息的「听」→ TTS → 分段播放）。lazy 同 [voiceInput]：首次点听才实例化。
+    internal val ttsPlayback: com.mine.minechat.feature.chat.voice.TtsPlaybackController by lazy {
+        com.mine.minechat.feature.chat.voice.TtsPlaybackController(
+            profiles = profiles,
+            speech = speech.value,
+            player = com.mine.minechat.feature.chat.voice.MediaPlayerSegmentPlayer(),
+            scope = viewModelScope,
+        )
+    }
+
+    // 错误事件总线：生成失败 / 缺模型 / 缺服务商等 → 底部 Snackbar（不进消息气泡）。
+    val errorEvents: SharedFlow<String> = host.errorEvents
+
+    // 聊天操作的轻提示。
+    val noticeEvents: SharedFlow<String> = host.noticeEvents
+
+    // 会话维度滚动位置记忆（寄存于宿主）：跨 Home 真换页的 pane dispose 存活，返回时按会话恢复；还落盘（只记最后所在会话）。
+    val sessionScrolls: SavedScrollStore get() = host.sessionScrolls
+
+    // 生成通知器（进程级）：ChatScreen 只用它维护「页面在屏」——通知的收发判断全在通知器内，页面侧不写通知规则。
+    internal val notifier: ChatGenerationNotifier get() = host.notifier
+
+    fun onDraftChange(value: String) = host.onDraftChange(value)
+
+    fun onBrowserTarget(target: String) {
+        val instruction = "[Browser target: $target]"
+        val draft = uiState.value.draft
+        onDraftChange(listOf(draft.trimEnd(), instruction).filter(String::isNotBlank).joinToString("\n") + "\n")
+    }
+
+    // 把识别结果写进草稿（追加而不是覆盖——用户可能已打了一半字，覆盖会吃掉已打的字）。
+    fun onVoiceResult(text: String) {
+        val current = uiState.value.draft
+        val merged = if (current.isBlank()) text else current + text
+        host.onDraftChange(merged)
+    }
+
+    fun onAddAttachments(parts: List<ChatMessagePart>) = host.onAddAttachments(parts)
+
+    // 超长粘贴 → 待发文件附件（>5 万字符，见 [com.mine.minechat.feature.chat.composer.LargePasteThreshold]）。
+    fun onAddPastedText(text: String) = host.onAddPastedText(text)
+
+    fun onRemoveAttachment(index: Int) = host.onRemoveAttachment(index)
+    fun onSendClick() = host.onSendClick()
+
+    internal fun pendingOf(sessionId: String) = host.pendingOf(sessionId)
+
+    // 撤回一条待发输入。
+    internal fun onRemoveQueued(sessionId: String, id: String) = host.onRemoveQueued(sessionId, id)
+
+    // 把一条待发补充到当前任务（下一个步边界生效）。
+    internal fun onPromoteQueued(sessionId: String, id: String) = host.onPromoteQueued(sessionId, id)
+
+    internal fun onStopAndSendPending(sessionId: String, expectedRunId: String, pendingId: String) =
+        host.onStopAndSendPending(sessionId, expectedRunId, pendingId)
+
+    // 修改一条待发输入：撤下队列、原文回填输入框（含附件）。
+    internal fun onEditQueued(sessionId: String, id: String) {
+        if (uiState.value.sessionId == sessionId) host.onEditQueued(id)
+    }
+
+    fun onRegenerate(messageId: String) = host.onRegenerate(messageId)
+
+    // A2UI 卡片按钮回传（M2，方案档案 D7 收口）：action 文本 → 程序化一轮（EXTERNAL 源——
+    // 非用户键入但用户可见可追溯；生成中内核排队，本轮收口后消费）。空会话无卡可点，静默返回。
+    fun onA2uiAction(text: String) {
+        val sessionId = uiState.value.sessionId ?: return
+        host.launchInternal { host.commands.submitCard(sessionId, text) }
+    }
+
+    fun onSwipeVersion(messageId: String, delta: Int) = host.onSwipeVersion(messageId, delta)
+
+    fun onDeleteMessage(messageId: String) = host.onDeleteMessage(messageId)
+
+    fun onEditMessage(messageId: String, newText: String) = host.onEditMessage(messageId, newText)
+
+    // 拼接更早一页（分页）：顶部预取上升沿 / 「正在加载更早」浮条共用入口，语义见 [ChatSessionManager.loadOlder]。
+    fun onLoadPage(older: Boolean) = host.onLoadPage(older)
+    fun onWarmPages(older: Boolean) = host.sessions.warmPages(older)
+    fun onJumpToLatest() = host.scope.launch { host.sessions.jumpToLatest() }
+
+    // 选择模型：会话级权威（已建会话写 `session.model_id`，新聊天态写助手出厂值）。
+    fun onModelSelect(modelId: String) = host.onModelSelect(modelId)
+
+    // 思考档位切换：写当前模型的 `thinking_config`（会话/助手不持有副本）。
+    fun onThinkingLevelSelect(index: Int) = host.onThinkingLevelSelect(index)
+
+    fun onCompressNow(sessionId: String?) = host.onCompressNow(sessionId)
+
+    fun onSessionSelect(id: String) = host.onSessionSelect(id)
+
+    fun onNewChat() = host.onNewChat()
+
+    fun onCancelGenerate() = host.onCancelGenerate()
+}

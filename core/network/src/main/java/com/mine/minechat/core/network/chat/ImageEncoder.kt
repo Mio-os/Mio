@@ -1,0 +1,87 @@
+package com.mine.minechat.core.network.chat
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
+import android.util.Base64
+import com.mine.minechat.core.domain.attachment.AttachmentPaths
+import com.mine.minechat.core.domain.attachment.filekind.FileClassifier
+import com.mine.minechat.core.domain.attachment.filekind.FileKind
+import com.mine.minechat.core.domain.attachment.filekind.FileMagic
+import java.io.ByteArrayOutputStream
+import java.io.File
+
+// 已编码图片：raw base64 + mime（供各 provider body 拼装 data URL / inlineData）
+internal data class EncodedImage(val mime: String, val base64: String)
+
+// 图片 → base64：GIF 原样保留，其余按 Exif 归一方向 → JPEG q85 压缩；上限 10000px / 16M 像素
+internal object ImageEncoder {
+    private const val MAX_DIMENSION = 10_000
+    private const val MAX_PIXELS = 16_000_000L
+    private const val JPEG_QUALITY = 85
+
+    fun encode(url: String): EncodedImage? {
+        val file = urlToFile(url) ?: return null
+        if (!file.exists()) return null
+        // 魔数嗅探走统一判定层（2026-11-13 起私有 guessMimeType 退役）：GIF 原样直传，
+        // 其余（含魔数不中/非图）一律重编码 JPEG——解码失败自然回 null，行为与旧实现一致
+        val magic = FileMagic.sniff(FileClassifier.readHead(file, 32))
+        return if (magic != null && magic.kind == FileKind.Image && magic.mime == "image/gif") {
+            EncodedImage("image/gif", Base64.encodeToString(file.readBytes(), Base64.NO_WRAP))
+        } else {
+            compressToJpeg(file)?.let { EncodedImage("image/jpeg", it) }
+        }
+    }
+
+    private fun compressToJpeg(file: File): String? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val opts = BitmapFactory.Options().apply { inSampleSize = computeSampleSize(bounds.outWidth, bounds.outHeight) }
+        val bitmap = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return null
+        val normalized = try {
+            normalizeByExif(bitmap, file.absolutePath)
+        } catch (_: Exception) {
+            bitmap
+        }
+        val out = ByteArrayOutputStream()
+        normalized.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
+        if (normalized !== bitmap) normalized.recycle()
+        bitmap.recycle()
+        return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+    }
+
+    // 采样率取 2 的幂，令缩放后像素数 ≤ MAX_PIXELS 且长宽 ≤ MAX_DIMENSION
+    private fun computeSampleSize(width: Int, height: Int): Int {
+        var sample = 1
+        while ((width / sample).toLong() * (height / sample) > MAX_PIXELS ||
+            width / sample > MAX_DIMENSION ||
+            height / sample > MAX_DIMENSION
+        ) {
+            sample *= 2
+        }
+        return sample
+    }
+
+    private fun normalizeByExif(bitmap: Bitmap, path: String): Bitmap {
+        val orientation = ExifInterface(path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+            else -> Unit
+        }
+        if (matrix.isIdentity) return bitmap
+        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+    }
+
+    // 必须经 AttachmentPaths.localPathOf 解码落库 url（百分号转义形态），否则路径不存在
+    private fun urlToFile(url: String): File? {
+        val path = AttachmentPaths.localPathOf(url) ?: return null
+        return if (path.isBlank()) null else File(path)
+    }
+}

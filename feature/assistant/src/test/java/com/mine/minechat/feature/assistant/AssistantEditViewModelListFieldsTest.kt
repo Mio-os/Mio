@@ -1,0 +1,115 @@
+package com.mine.minechat.feature.assistant
+
+import com.mine.minechat.core.domain.repository.AssistantRepository
+import com.mine.minechat.core.domain.repository.ModelRepository
+import com.mine.minechat.core.domain.repository.ProviderRepository
+import com.mine.minechat.core.model.Assistant
+import com.mine.minechat.core.model.SessionConfig
+import com.mine.minechat.core.model.ModelInfo
+import com.mine.minechat.core.model.Provider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+
+// AssistantEditViewModel 列表型字段契约单测（纯 JVM）：备用开场白增删改（cardTags/groupOnlyGreetings 已随卡字段退役）。
+@OptIn(ExperimentalCoroutinesApi::class)
+class AssistantEditViewModelListFieldsTest {
+
+    @BeforeEach
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+    }
+
+    @AfterEach
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    // ---- fakes：只实现被调成员，其余 TODO()；upsert 语义对齐真仓库（落库后流自动刷新）----
+
+    private class FakeAssistantRepository : AssistantRepository {
+        val stored = mutableMapOf<String, Assistant>()
+        override val assistants = MutableStateFlow<List<Assistant>>(emptyList())
+        val upserts = mutableListOf<Assistant>()
+        override suspend fun getById(id: String): Assistant? = stored[id]
+        override suspend fun upsert(assistant: Assistant) {
+            upserts += assistant
+            stored[assistant.id] = assistant
+            assistants.value = stored.values.toList()
+        }
+        override fun assistantsSnapshot(): List<Assistant> { TODO() }
+        override suspend fun assistantsNow(): List<Assistant> { TODO() }
+        override suspend fun delete(id: String) { TODO() }
+        override suspend fun copy(id: String): Assistant? = TODO()
+        override suspend fun assistantConfig(id: String): SessionConfig = SessionConfig()
+        override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
+    }
+
+    private class FakeModelRepository : ModelRepository {
+        override val models = MutableStateFlow<List<ModelInfo>>(emptyList())
+        override fun modelsSnapshot(): List<ModelInfo> { TODO() }
+        override suspend fun getById(id: String): ModelInfo? = TODO()
+        override suspend fun getByProvider(providerId: String): List<ModelInfo> = TODO()
+        override suspend fun upsert(model: ModelInfo) { TODO() }
+        override suspend fun delete(id: String) { TODO() }
+    }
+
+    private class FakeProviderRepository : ProviderRepository {
+        override val providers = MutableStateFlow<List<Provider>>(emptyList())
+        override suspend fun getById(id: String): Provider? = TODO()
+        override suspend fun upsert(provider: Provider) { TODO() }
+        override suspend fun delete(id: String) { TODO() }
+        override suspend fun reorder(orderedIds: List<String>) { TODO() }
+    }
+
+    // 组 VM 并载入种子助手（Main 落 Unconfined → load 同步完成）。
+    private fun loadedVm(seed: Assistant): Pair<AssistantEditViewModel, FakeAssistantRepository> {
+        val repo = FakeAssistantRepository()
+        val vm = AssistantEditViewModel(repo, FakeModelRepository(), FakeProviderRepository())
+        repo.stored[seed.id] = seed
+        vm.load(seed.id)
+        return vm to repo
+    }
+
+    private fun assistant(
+        id: String = "e1",
+        alternateGreetings: List<String> = emptyList(),
+    ) = Assistant(
+        id = id,
+        name = "名",
+        avatar = "",
+        modelId = "m1",
+        alternateGreetings = alternateGreetings,
+    )
+
+    @Test
+    fun `备用开场白追加空串按序号改写删除恰删指定条`() = runTest {
+        val (vm, repo) = loadedVm(assistant(alternateGreetings = listOf("一", "二", "三")))
+        vm.onAddAlternateGreeting()
+        assertEquals(listOf("一", "二", "三", ""), vm.assistant.value?.alternateGreetings, "追加一条空卡片")
+        vm.onAlternateGreetingChange(1, "贰")
+        assertEquals(listOf("一", "贰", "三", ""), vm.assistant.value?.alternateGreetings, "按序号改单条")
+        vm.onDeleteAlternateGreeting(0)
+        assertEquals(listOf("贰", "三", ""), vm.assistant.value?.alternateGreetings, "恰删指定序号，其余保序")
+        assertEquals(3, repo.upserts.size, "每次 setter 各一次 upsert")
+        assertEquals(listOf("贰", "三", ""), repo.upserts.last().alternateGreetings, "落库即当前内存态")
+    }
+
+    @Test
+    fun `备用开场白越界操作内容不变零落库`() = runTest {
+        val (vm, repo) = loadedVm(assistant(alternateGreetings = listOf("一", "二")))
+        vm.onAlternateGreetingChange(99, "X")
+        vm.onDeleteAlternateGreeting(5)
+        assertEquals(listOf("一", "二"), vm.assistant.value?.alternateGreetings, "越界下标不动内容（防御分支原样返回）")
+        assertTrue(repo.upserts.isEmpty(), "相等早退：内容不变的无效编辑不进状态也不落库")
+    }
+}

@@ -1,0 +1,29 @@
+# MineChat 本地 git 忽略清单（政策详版 = design/claude/ops.md §2：纯本地仓库、每任务收尾一提交）
+# 只在仓库根维护这一份；改本文件 = 触碰 ops.md §2 政策条款，同任务同步。
+
+# ── Gradle / Kotlin 构建产物与缓存（约 1GB，全部可重建）──────────────
+.gradle/
+.kotlin/
+.cxx/
+build/
+
+# ── 本机环境配置（SDK 绝对路径等，随机器不同）────────────────────────
+local.properties
+
+# ── 运行产物与研究草稿依赖（docs-rules 口径：out/ 不进树；mining/ = 取证草稿）──
+out/
+node_modules/
+*.log
+.tmp_probe/
+.dsh-tmp/
+装机包/
+
+# ── 签名密钥（本地磁盘资产，绝不入库——入库后一旦将来推远端即泄露）─────────
+keystore/
+
+# ── IDE / 系统杂物（若出现）────────────────────────────────────────
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+spike_out.txt

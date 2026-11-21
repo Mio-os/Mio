@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MineChat · Home 用量页 / 返回聊天按钮 / 桌宠图标 对比研究</title>
+<style>
+  * { box-sizing: border-box; }
+  :root {
+    --bg: #f3f5fa;
+    --card: #ffffff;
+    --ink: #191c20;
+    --sub: #565e71;
+    --line: #dce1ec;
+    --primary: #1f6feb;
+    --on-primary: #ffffff;
+    --primary-c: #d9e2ff;
+    --on-primary-c: #001a41;
+    --surface: #f8f9ff;
+    --surf-low: #f3f4f9;
+    --surf-mid: #eceef4;
+    --surf-high: #e6e8ef;
+    --bar-bg: rgba(255, 255, 255, 0.9);
+    --badge-bg: #e7efff;
+    --shadow: 0 12px 32px rgba(20, 32, 60, 0.08);
+    --phone-border: #cfd6e4;
+  }
+  body.dark {
+    --bg: #0c0e13;
+    --card: #151821;
+    --ink: #e2e2e9;
+    --sub: #a0a8ba;
+    --line: #282e3d;
+    --primary: #adc6ff;
+    --on-primary: #002e69;
+    --primary-c: #004494;
+    --on-primary-c: #d9e2ff;
+    --surface: #111318;
+    --surf-low: #171a20;
+    --surf-mid: #1d2026;
+    --surf-high: #262932;
+    --bar-bg: rgba(23, 26, 32, 0.92);
+    --badge-bg: #1c2c4d;
+    --shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+    --phone-border: #2c3344;
+  }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    transition: background .2s ease, color .2s ease;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+  .shell { max-width: 1380px; margin: 0 auto; padding: 26px clamp(14px, 3vw, 44px) 56px; }
+  .mast {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    padding-bottom: 14px; border-bottom: 1px solid var(--line);
+  }
+  .brand { font-size: 20px; font-weight: 800; letter-spacing: -.03em; }
+  .brand span { color: var(--primary); }
+  .tag-mono { font: 600 11px/1 ui-monospace, Consolas, monospace; letter-spacing: .1em; color: var(--sub); }
+
+  .hero {
+    display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(260px, .85fr);
+    gap: 24px; align-items: end; padding: 26px 0 20px;
+  }
+  .kicker { font: 700 11px/1.4 ui-monospace, monospace; letter-spacing: .12em; color: var(--primary); margin: 0 0 8px; }
+  h1 { font-size: clamp(26px, 3.4vw, 40px); line-height: 1.18; letter-spacing: -.04em; margin: 0; }
+  .intro { color: var(--sub); margin: 0; font-size: 13px; }
+
+  .toolbar {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+    margin-bottom: 18px;
+  }
+  .toolbar-hint { color: var(--sub); font-size: 13px; }
+  .seg {
+    display: inline-flex; padding: 3px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--card); gap: 2px;
+  }
+  .seg button {
+    padding: 5px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--sub);
+  }
+  .seg button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
+
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+  .plan-card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 24px;
+    padding: 18px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 12px;
+  }
+  .plan-card.rec { border-color: var(--primary); }
+  .plan-head { display: flex; justify-content: space-between; align-items: center; }
+  .plan-num { font: 700 11px/1 ui-monospace, monospace; color: var(--sub); letter-spacing: .08em; }
+  .plan-badge {
+    font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
+    background: var(--surf-high); color: var(--sub);
+  }
+  .plan-card.rec .plan-badge { background: var(--badge-bg); color: var(--primary); }
+  .plan-title { margin: 0; font-size: 18px; letter-spacing: -.02em; }
+  .plan-sub { margin: -6px 0 0; font-size: 12.5px; color: var(--sub); }
+
+  /* 手机模拟框 */
+  .phone {
+    position: relative; width: 100%; height: 590px; border-radius: 34px;
+    border: 6px solid var(--phone-border); background: var(--surf-low);
+    overflow: hidden; display: flex; flex-direction: column;
+  }
+  .statusbar {
+    height: 28px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; font-weight: 700; color: var(--sub); flex-shrink: 0;
+  }
+  .screen {
+    flex: 1; padding: 12px 16px 94px; display: flex; flex-direction: column; position: relative;
+  }
+  .page-title { font-size: 26px; font-weight: 800; letter-spacing: -.03em; margin: 0 0 18px; }
+
+  /* 仅展示 HomeUiState 4 个真实用量指标 */
+  .hero-usage {
+    border-radius: 22px; padding: 20px; background: var(--card); border: 1px solid var(--line);
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+  }
+  .hero-usage.tonal {
+    background: linear-gradient(155deg, var(--primary-c) 0%, var(--card) 90%);
+    border-color: transparent;
+  }
+  .u-label { font-size: 12px; color: var(--sub); font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .u-big { font-size: 36px; font-weight: 800; letter-spacing: -.04em; color: var(--primary); line-height: 1.15; margin: 6px 0 4px; }
+  .u-big small { font-size: 13px; font-weight: 600; color: var(--sub); margin-left: 5px; }
+  .u-sub { font-size: 12.5px; color: var(--sub); }
+  .u-progress {
+    margin-top: 14px; height: 6px; border-radius: 999px; background: var(--surf-high); overflow: hidden;
+  }
+  .u-progress i { display: block; height: 100%; width: 22%; border-radius: 999px; background: var(--primary); }
+
+  .chip-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+  .stat-chip {
+    border-radius: 20px; padding: 16px; background: var(--card); border: 1px solid var(--line);
+  }
+  .stat-chip .val { font-size: 22px; font-weight: 800; color: var(--primary); margin-top: 6px; letter-spacing: -.02em; }
+
+  /* 方案 C 居中的杂志大数字风 */
+  .center-usage {
+    flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 16px; padding-bottom: 24px;
+  }
+  .usage-split {
+    display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px;
+    border-radius: 22px; padding: 18px; background: var(--card); border: 1px solid var(--line);
+  }
+  .usage-split .divider { width: 1px; height: 38px; background: var(--line); }
+
+  /* 桌宠页签按实际源码：目前是空白占位页 PetsScreen()，只保留底栏切换与选中态 */
+  .pets-empty-page {
+    display: none; flex: 1;
+  }
+  .pets-empty-page.active { display: block; }
+  .home-view.hidden { display: none; }
+
+  /* 回到 Chat 页的视觉模拟（对应 HomeZoom morph 回 ComposerDecorPill） */
+  .chat-overlay {
+    position: absolute; inset: 0; z-index: 30; background: var(--surface);
+    display: flex; flex-direction: column; justify-content: space-between; padding: 20px 16px 18px;
+    opacity: 0; pointer-events: none;
+    transform: scale(0.84) translateY(40px);
+    border-radius: 28px;
+    transition: transform .26s cubic-bezier(.2, .9, .3, 1), opacity .2s ease, border-radius .26s ease;
+  }
+  .chat-overlay.open { opacity: 1; pointer-events: auto; transform: scale(1) translateY(0); border-radius: 0; }
+  .chat-hint-pill {
+    margin: 0 auto; width: 128px; height: 32px; border-radius: 16px;
+    background: var(--surf-high); border: 1px solid var(--line);
+    display: grid; place-items: center; font-size: 11px; color: var(--sub); font-weight: 600;
+  }
+
+  /* ==================== 三套底栏 & 返回聊天按钮设计 ==================== */
+  .dock-wrap { position: absolute; left: 0; right: 0; bottom: 0; z-index: 10; }
+
+  /* 方案 A：悬浮 4 页签胶囊岛 + 右侧独立圆角「回到聊天」主钮（M3 Expressive 分离动作与导航） */
+  .dock-a { padding: 0 12px 16px; display: flex; align-items: center; gap: 10px; }
+  .nav-island-a {
+    flex: 1; height: 56px; border-radius: 28px;
+    background: var(--bar-bg); backdrop-filter: blur(16px);
+    border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(15, 23, 42, .10);
+    display: grid; grid-template-columns: repeat(4, 1fr); padding: 4px;
+  }
+  .nav-island-a button {
+    border-radius: 24px; display: grid; place-items: center; color: var(--sub);
+    transition: background .2s ease, color .2s ease, transform .15s ease;
+  }
+  .nav-island-a button:active { transform: scale(.9); }
+  .nav-island-a button.active { background: var(--primary-c); color: var(--on-primary-c); }
+  .nav-island-a svg { width: 22px; height: 22px; }
+  .chat-fab-a {
+    width: 56px; height: 56px; border-radius: 20px;
+    background: var(--primary); color: var(--on-primary);
+    box-shadow: 0 8px 20px rgba(31, 111, 235, .30);
+    display: grid; place-items: center;
+    transition: transform .18s cubic-bezier(.34, 1.56, .64, 1), border-radius .18s ease, filter .15s ease;
+  }
+  .chat-fab-a:active { transform: scale(.88); border-radius: 28px; filter: brightness(.95); }
+  .chat-fab-a svg { width: 23px; height: 23px; }
+
+  /* 方案 B：保留五等分结构 · 去掉文字短签胶囊，改为同线性纯图标 + 柔和内嵌圆垫（点击仅轻缩放，无脏灰涟漪） */
+  .dock-b {
+    height: 70px; padding: 6px 8px 10px;
+    background: var(--bar-bg); backdrop-filter: blur(16px);
+    border-top: 1px solid var(--line);
+    display: grid; grid-template-columns: repeat(5, 1fr); align-items: center;
+  }
+  .tab-b {
+    height: 46px; display: grid; place-items: center; color: var(--sub);
+    transition: color .18s ease, transform .15s ease;
+  }
+  .tab-b:active { transform: scale(.88); }
+  .tab-b.active { color: var(--primary); }
+  .tab-b svg { width: 24px; height: 24px; }
+  .chat-center-b {
+    width: 44px; height: 44px; margin: 0 auto; border-radius: 15px;
+    background: var(--primary-c); color: var(--on-primary-c);
+    display: grid; place-items: center;
+    transition: transform .16s cubic-bezier(.34, 1.56, .64, 1), background .16s ease, color .16s ease;
+  }
+  .chat-center-b:active { transform: scale(.86); background: var(--primary); color: var(--on-primary); }
+  .chat-center-b svg { width: 22px; height: 22px; }
+
+  /* 方案 C：居中悬浮圆角长条底栏，中央「聊天」为纯白/高亮浮钮，按压有顺滑微缩 */
+  .dock-c {
+    padding: 0 14px 16px;
+  }
+  .bar-c {
+    height: 60px; border-radius: 30px; padding: 0 8px;
+    background: var(--bar-bg); backdrop-filter: blur(16px);
+    border: 1px solid var(--line); box-shadow: 0 10px 28px rgba(15, 23, 42, .12);
+    display: grid; grid-template-columns: repeat(5, 1fr); align-items: center;
+  }
+  .tab-c {
+    height: 44px; display: grid; place-items: center; color: var(--sub); border-radius: 22px;
+    transition: color .18s ease, transform .14s ease;
+  }
+  .tab-c:active { transform: scale(.88); }
+  .tab-c.active { color: var(--primary); }
+  .tab-c svg { width: 23px; height: 23px; }
+  .chat-orb-c {
+    width: 46px; height: 46px; margin: 0 auto; border-radius: 23px;
+    background: var(--primary); color: var(--on-primary);
+    display: grid; place-items: center;
+    box-shadow: 0 4px 12px rgba(31, 111, 235, .28);
+    transition: transform .16s cubic-bezier(.34, 1.56, .64, 1);
+  }
+  .chat-orb-c:active { transform: scale(.86); }
+  .chat-orb-c svg { width: 22px; height: 22px; }
+
+  .pros-cons { font-size: 12.5px; color: var(--sub); border-top: 1px solid var(--line); padding-top: 10px; margin-top: auto; }
+  .pros-cons b { color: var(--ink); }
+
+  /* ==================== 桌宠图标重点对比解剖区 ==================== */
+  .anatomy {
+    margin-top: 28px; background: var(--card); border: 1px solid var(--line); border-radius: 24px;
+    padding: 22px; box-shadow: var(--shadow);
+  }
+  .anatomy h2 { margin: 0 0 6px; font-size: 18px; }
+  .anatomy > p { margin: 0 0 16px; color: var(--sub); font-size: 13px; }
+  .icon-compare { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  .icon-box {
+    border: 1px solid var(--line); border-radius: 18px; padding: 16px; background: var(--surf-low);
+    display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px;
+  }
+  .icon-box.good { border-color: var(--primary); background: var(--surface); }
+  .icon-preview-row { display: flex; align-items: center; gap: 14px; }
+  .icon-big {
+    width: 58px; height: 58px; padding: 9px; border-radius: 14px;
+    background: var(--card); border: 1px solid var(--line);
+  }
+  .icon-real { width: 26px; height: 26px; }
+  .icon-box strong { font-size: 13px; }
+  .icon-box span { font-size: 11.5px; color: var(--sub); }
+
+  @media (max-width: 1080px) {
+    .grid { grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); }
+    .hero { grid-template-columns: 1fr; }
+    .icon-compare { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 600px) {
+    .icon-compare { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="ic-home" viewBox="0 0 24 24">
+      <path fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"
+        d="M3.5 10.5L12 3.8l8.5 6.7V19a2 2 0 0 1-2 2h-4v-5.5a2.5 2.5 0 0 0-5 0V21h-4a2 2 0 0 1-2-2v-8.5Z"/>
+    </symbol>
+    <!-- 桌宠图标 1：均匀中心线爪印（2dp 线宽，4 个脚趾饱满空心） -->
+    <symbol id="ic-pet-1" viewBox="0 0 24 24">
+      <ellipse cx="4.6" cy="10.3" rx="1.8" ry="2.3" transform="rotate(-18 4.6 10.3)" fill="none" stroke="currentColor" stroke-width="1.85"/>
+      <ellipse cx="9.1" cy="6.1" rx="1.9" ry="2.45" transform="rotate(-6 9.1 6.1)" fill="none" stroke="currentColor" stroke-width="1.85"/>
+      <ellipse cx="14.9" cy="6.1" rx="1.9" ry="2.45" transform="rotate(6 14.9 6.1)" fill="none" stroke="currentColor" stroke-width="1.85"/>
+      <ellipse cx="19.4" cy="10.3" rx="1.8" ry="2.3" transform="rotate(18 19.4 10.3)" fill="none" stroke="currentColor" stroke-width="1.85"/>
+      <path fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round"
+        d="M12 11.4c2.4 0 4.8 2.4 5.5 4.8.55 1.85-.45 3.65-2.45 3.65-1.15 0-2.05-.5-3.05-.5s-1.9.5-3.05.5c-2 0-3-1.8-2.45-3.65.7-2.4 3.1-4.8 5.5-4.8Z"/>
+    </symbol>
+    <!-- 桌宠图标 2：极简小猫线框（同样 1.95dp 线宽，缩到 26dp 也极清晰） -->
+    <symbol id="ic-pet-2" viewBox="0 0 24 24">
+      <path fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"
+        d="M5 10V5.3c0-.7.8-1.1 1.4-.7L9.5 7h5l3.1-2.4c.6-.4 1.4 0 1.4.7V10c1.1 1.2 1.7 2.8 1.7 4.4 0 3.5-3.7 5.9-8.7 5.9s-8.7-2.4-8.7-5.9c0-1.6.6-3.2 1.7-4.4Z"/>
+      <circle cx="9.2" cy="13.2" r="1.15" fill="currentColor"/>
+      <circle cx="14.8" cy="13.2" r="1.15" fill="currentColor"/>
+      <path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" d="M10.7 16.1c.6.6 2 .6 2.6 0"/>
+    </symbol>
+    <!-- 桌宠图标 3：几何外扩爪印（拉大脚趾圆弧留白，26dp 下不糊） -->
+    <symbol id="ic-pet-3" viewBox="0 0 24 24">
+      <circle cx="4.5" cy="10.2" r="2.0" fill="none" stroke="currentColor" stroke-width="1.85"/>
+      <circle cx="9.2" cy="5.8" r="2.1" fill="none" stroke="currentColor" stroke-width="1.85"/>
+      <circle cx="14.8" cy="5.8" r="2.1" fill="none" stroke="currentColor" stroke-width="1.85"/>
+      <circle cx="19.5" cy="10.2" r="2.0" fill="none" stroke="currentColor" stroke-width="1.85"/>
+      <path fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"
+        d="M12 11.6c2.6 0 5.3 2.5 5.9 5 .5 1.8-.6 3.5-2.6 3.5-1.1 0-2-.55-3.3-.55s-2.2.55-3.3.55c-2 0-3.1-1.7-2.6-3.5.6-2.5 3.3-5 5.9-5Z"/>
+    </symbol>
+    <symbol id="ic-create" viewBox="0 0 24 24">
+      <rect x="3.5" y="4.5" width="17" height="15" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.95"/>
+      <path fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"
+        d="m4.5 16.5 4.6-4.6a1.4 1.4 0 0 1 2 0l2.8 2.8m-1.5-1.5 2-2a1.4 1.4 0 0 1 2 0L19.5 14"/>
+      <circle cx="8.5" cy="9.2" r="1.3" fill="currentColor"/>
+    </symbol>
+    <symbol id="ic-settings" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="3.1" fill="none" stroke="currentColor" stroke-width="1.95"/>
+      <path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"
+        d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
+    </symbol>
+    <symbol id="ic-chat" viewBox="0 0 24 24">
+      <path fill="currentColor"
+        d="M12 3.2C6.8 3.2 2.5 6.8 2.5 11.2c0 2.5 1.3 4.7 3.5 6.2-.3 1.4-1 2.6-2 3.6 1.8-.1 3.7-.7 5.2-1.7.9.2 1.8.3 2.8.3 5.2 0 9.5-3.6 9.5-8s-4.3-8.4-9.5-8.4Zm-3.6 9.1a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Zm3.6 0a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Zm3.6 0a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Z"/>
+    </symbol>
+    <!-- 区分消息卡的两个图标：气泡 vs 历史累计 -->
+    <symbol id="ic-msg-today" viewBox="0 0 24 24">
+      <path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"
+        d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z"/>
+    </symbol>
+    <symbol id="ic-msg-total" viewBox="0 0 24 24">
+      <path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"
+        d="M4 6h16M4 12h16M4 18h10"/>
+    </symbol>
+  </defs>
+</svg>
+
+<main class="shell">
+  <div class="mast">
+    <span class="brand">MineChat<span>.</span></span>
+    <span class="tag-mono">HOME · BACK TO CHAT · PETS ICON</span>
+  </div>
+
+  <header class="hero">
+    <div>
+      <p class="kicker">严格按现有 HomeUiState 与 HomeBottomBar 源码定位</p>
+      <h1>Home 用量布局 + 回到聊天按钮 + 桌宠图标</h1>
+    </div>
+    <p class="intro">
+      只针对源码已有的 4 个用量指标（<code>todayTokens / totalTokens / todayMessages / totalMessages</code>）、空白占位桌宠页（<code>PetsScreen</code>）、底栏「回到聊天」触发按钮，以及 <code>Ic_Home_Pets</code> 图标做对比优化，不添加虚构业务模块。
+    </p>
+  </header>
+
+  <div class="toolbar">
+    <span class="toolbar-hint" id="hint">点底部第 2 个桌宠图标可验证空占位页与图标选中态；点聊天按钮预览回到 Chat 页的回弹过渡。</span>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <div class="seg" role="group">
+        <button type="button" data-theme="light" aria-pressed="true">浅色</button>
+        <button type="button" data-theme="dark" aria-pressed="false">深色</button>
+      </div>
+    </div>
+  </div>
+
+  <section class="grid">
+    <!-- ==================== 方案 A ==================== -->
+    <article class="plan-card rec" data-plan="a">
+      <div class="plan-head">
+        <span class="plan-num">OPTION A · 推荐</span>
+        <span class="plan-badge">M3 Expressive 悬浮岛</span>
+      </div>
+      <h2 class="plan-title">悬浮导航岛 + 右侧独立「回聊天」圆角钮</h2>
+      <p class="plan-sub">把 4 个页签与「回到聊天」动作分开，消除中间挤窄药丸与脏灰涟漪</p>
+
+      <div class="phone">
+        <div class="statusbar"><span>19:42</span><span>5G · 92%</span></div>
+        <div class="screen">
+          <div class="home-view">
+            <h3 class="page-title">MineChat</h3>
+            <div class="hero-usage tonal">
+              <div class="u-label">今日用量</div>
+              <div class="u-big">1.28m<small>token</small></div>
+              <div class="u-sub">累计 8.43m</div>
+              <div class="u-progress" title="今日占累计比例"><i></i></div>
+            </div>
+            <div class="chip-row">
+              <div class="stat-chip">
+                <div class="u-label"><svg width="15" height="15"><use href="#ic-msg-today"/></svg>今日消息</div>
+                <div class="val">23</div>
+              </div>
+              <div class="stat-chip">
+                <div class="u-label"><svg width="15" height="15"><use href="#ic-msg-total"/></svg>累计消息</div>
+                <div class="val">1,284</div>
+              </div>
+            </div>
+          </div>
+          <!-- 现有源码 PetsScreen 本身是空白占位 -->
+          <div class="pets-empty-page"></div>
+        </div>
+
+        <div class="dock-wrap">
+          <div class="dock-a">
+            <nav class="nav-island-a" aria-label="方案A底栏">
+              <button type="button" class="active" data-tab="home" title="主页"><svg><use href="#ic-home"/></svg></button>
+              <button type="button" data-tab="pets" title="桌宠（暂空）"><svg><use href="#ic-pet-1"/></svg></button>
+              <button type="button" data-tab="create" title="创作库"><svg><use href="#ic-create"/></svg></button>
+              <button type="button" data-tab="settings" title="设置"><svg><use href="#ic-settings"/></svg></button>
+            </nav>
+            <button type="button" class="chat-fab-a" data-open-chat title="回到 Chat">
+              <svg><use href="#ic-chat"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="chat-overlay">
+          <button type="button" class="chat-hint-pill" data-close-chat>双击返回 Home</button>
+          <div style="text-align:center;color:var(--sub);font-size:12.5px">已回到主聊天页（点上方胶囊模拟双击回 Home）</div>
+          <div style="height:44px;border-radius:22px;background:var(--surf-high);display:flex;align-items:center;padding:0 16px;color:var(--sub);font-size:12.5px">输入消息…</div>
+        </div>
+      </div>
+
+      <div class="pros-cons">
+        <b>改观要点：</b>① 4 个页签放进悬浮胶囊岛，选中有完整药丸高光；②「回到聊天」成为右侧独立 `56dp` 圆角 FAB，点击按压缩圆回弹后无缝触发 `HomeZoom` 返回 Chat，彻底摆脱中间窄药丸「点下去发灰不好看」的问题；③ 两个消息小卡图标区分开，Token 主卡加了占比微条与轻染色背景。
+      </div>
+    </article>
+
+    <!-- ==================== 方案 B ==================== -->
+    <article class="plan-card" data-plan="b">
+      <div class="plan-head">
+        <span class="plan-num">OPTION B · 最小改动</span>
+        <span class="plan-badge">纯图标居中圆印</span>
+      </div>
+      <h2 class="plan-title">保留五等分栏 · 中央改纯图标方圆垫</h2>
+      <p class="plan-sub">不改 HomeBottomBar 架构，去掉「聊天」文字胶囊，统一纯图标视觉</p>
+
+      <div class="phone">
+        <div class="statusbar"><span>19:42</span><span>5G · 92%</span></div>
+        <div class="screen">
+          <div class="home-view">
+            <h3 class="page-title">MineChat</h3>
+            <div class="hero-usage">
+              <div class="u-label">今日用量</div>
+              <div class="u-big">1.28m<small>token</small></div>
+              <div class="u-sub">累计 8.43m</div>
+            </div>
+            <div class="chip-row">
+              <div class="stat-chip">
+                <div class="u-label"><svg width="15" height="15"><use href="#ic-msg-today"/></svg>今日消息</div>
+                <div class="val">23</div>
+              </div>
+              <div class="stat-chip">
+                <div class="u-label"><svg width="15" height="15"><use href="#ic-msg-total"/></svg>累计消息</div>
+                <div class="val">1,284</div>
+              </div>
+            </div>
+          </div>
+          <div class="pets-empty-page"></div>
+        </div>
+
+        <div class="dock-wrap">
+          <nav class="dock-b" aria-label="方案B底栏">
+            <button type="button" class="tab-b active" data-tab="home" title="主页"><svg><use href="#ic-home"/></svg></button>
+            <button type="button" class="tab-b" data-tab="pets" title="桌宠"><svg><use href="#ic-pet-2"/></svg></button>
+            <div>
+              <button type="button" class="chat-center-b" data-open-chat title="回到 Chat">
+                <svg><use href="#ic-chat"/></svg>
+              </button>
+            </div>
+            <button type="button" class="tab-b" data-tab="create" title="创作库"><svg><use href="#ic-create"/></svg></button>
+            <button type="button" class="tab-b" data-tab="settings" title="设置"><svg><use href="#ic-settings"/></svg></button>
+          </nav>
+        </div>
+
+        <div class="chat-overlay">
+          <button type="button" class="chat-hint-pill" data-close-chat>双击返回 Home</button>
+          <div style="text-align:center;color:var(--sub);font-size:12.5px">已回到主聊天页</div>
+          <div style="height:44px;border-radius:22px;background:var(--surf-high);display:flex;align-items:center;padding:0 16px;color:var(--sub);font-size:12.5px">输入消息…</div>
+        </div>
+      </div>
+
+      <div class="pros-cons">
+        <b>改观要点：</b>只替换 `HomeBottomBar.kt` 的 `ChatPill`：去掉挤在 `68×34` 里的「聊天」文字，改成 `44×44` 圆角方印（`15dp` 圆角）+ 自定义 `scale` 按压回弹（关掉丑陋的矩形 Ripple）；桌宠图标演示「小猫线框」效果，完全无黑点拥挤问题。
+      </div>
+    </article>
+
+    <!-- ==================== 方案 C ==================== -->
+    <article class="plan-card" data-plan="c">
+      <div class="plan-head">
+        <span class="plan-num">OPTION C · 重心居中</span>
+        <span class="plan-badge">悬浮栏 + 竖向居中用量</span>
+      </div>
+      <h2 class="plan-title">悬浮全条底栏 + 居中排版用量看板</h2>
+      <p class="plan-sub">解决「全部内容挤在最上方、下面大半截空白」的失衡感</p>
+
+      <div class="phone">
+        <div class="statusbar"><span>19:42</span><span>5G · 92%</span></div>
+        <div class="screen">
+          <div class="home-view" style="flex:1;display:flex;flex-direction:column">
+            <h3 class="page-title" style="margin-bottom:0">MineChat</h3>
+            <div class="center-usage">
+              <div class="hero-usage tonal" style="text-align:center;padding:24px 18px">
+                <div class="u-label" style="justify-content:center">今日用量</div>
+                <div class="u-big" style="font-size:42px">1.28m<small>token</small></div>
+                <div class="u-sub">累计已消耗 8.43m token</div>
+              </div>
+              <div class="usage-split">
+                <div style="text-align:center">
+                  <div class="u-label" style="justify-content:center">今日消息</div>
+                  <div style="font-size:24px;font-weight:800;color:var(--primary);margin-top:4px">23</div>
+                </div>
+                <div class="divider"></div>
+                <div style="text-align:center">
+                  <div class="u-label" style="justify-content:center">累计消息</div>
+                  <div style="font-size:24px;font-weight:800;color:var(--ink);margin-top:4px">1,284</div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="pets-empty-page"></div>
+        </div>
+
+        <div class="dock-wrap">
+          <div class="dock-c">
+            <nav class="bar-c" aria-label="方案C底栏">
+              <button type="button" class="tab-c active" data-tab="home" title="主页"><svg><use href="#ic-home"/></svg></button>
+              <button type="button" class="tab-c" data-tab="pets" title="桌宠"><svg><use href="#ic-pet-3"/></svg></button>
+              <div>
+                <button type="button" class="chat-orb-c" data-open-chat title="回到 Chat">
+                  <svg><use href="#ic-chat"/></svg>
+                </button>
+              </div>
+              <button type="button" class="tab-c" data-tab="create" title="创作库"><svg><use href="#ic-create"/></svg></button>
+              <button type="button" class="tab-c" data-tab="settings" title="设置"><svg><use href="#ic-settings"/></svg></button>
+            </nav>
+          </div>
+        </div>
+
+        <div class="chat-overlay">
+          <button type="button" class="chat-hint-pill" data-close-chat>双击返回 Home</button>
+          <div style="text-align:center;color:var(--sub);font-size:12.5px">已回到主聊天页</div>
+          <div style="height:44px;border-radius:22px;background:var(--surf-high);display:flex;align-items:center;padding:0 16px;color:var(--sub);font-size:12.5px">输入消息…</div>
+        </div>
+      </div>
+
+      <div class="pros-cons">
+        <b>改观要点：</b>同样只用 4 个真实数据，把用量区放在屏幕视觉中心区、并用双栏分割卡片替代两个重复小气泡，彻底消除下方大白板；底栏改为圆角悬浮条，中央实心主色圆钮点击手感利落。
+      </div>
+    </article>
+  </section>
+
+  <!-- ==================== 桌宠图标：实机为什么丑 & 三款重绘方案 ==================== -->
+  <section class="anatomy">
+    <h2>🐾 重点看这里：为什么现在的桌宠图标「留了一个边，但上面只剩几个小点」？</h2>
+    <p>
+      打开 <code>Ic_Home_Pets.kt</code> 可以直接看到原因：源码用实心 <code>pets.svg</code> 的轮廓做 <code>clipPathData</code>，然后用 <code>strokeLineWidth = 4f</code>（向内描边 2 单位）。下面掌垫面积大，留出了一个空心边；<strong>但上面 4 个脚趾椭圆直径只有 4~5 单位，向内描边 2 单位后中间空隙被描边吃光，缩到底栏 26dp 上就只剩下 4 个小黑豆</strong>。下面对比现行做法与 3 款重绘线稿：
+    </p>
+    <div class="icon-compare">
+      <div class="icon-box">
+        <div class="icon-preview-row">
+          <svg class="icon-big" viewBox="0 0 24 24"><defs><clipPath id="oldClip"><path d="M4.5,12.13q-1.05,0-1.78-0.73Q2,10.68 2,9.63Q2,8.57 2.73,7.85Q3.45,7.13 4.5,7.13T6.28,7.85T7,9.63T6.28,11.4Q5.55,12.13 4.5,12.13ZM7.23,7.4Q6.5,6.68 6.5,5.63T7.23,3.85Q7.95,3.13 9,3.13t1.78,0.72T11.5,5.63T10.78,7.4Q10.05,8.13 9,8.13T7.23,7.4Zm6,0Q12.5,6.68 12.5,5.63t0.73-1.78Q13.95,3.13 15,3.13t1.78,0.72T17.5,5.63T16.78,7.4Q16.05,8.13 15,8.13T13.23,7.4Zm6.27,4.73q-1.05,0-1.77-0.73Q17,10.68 17,9.63q0-1.05 0.73-1.78q0.72-0.72 1.77-0.72t1.78,0.72T22,9.63T21.28,11.4q-0.73,0.73-1.78,0.73Zm-12.85,10q-1.13,0-1.89-0.86T4,19.23q0-1.3 0.89-2.28q0.89-0.97 1.76-1.92q0.72-0.78 1.25-1.69q0.53-0.91 1.25-1.71q0.55-0.65 1.28-1.08q0.72-0.42 1.57-0.42t1.58,0.4q0.72,0.4 1.28,1.05q0.7,0.8 1.24,1.72q0.54,0.93 1.26,1.73q0.88,0.95 1.76,1.92Q20,17.93 20,19.23q0,1.17-0.76,2.04t-1.89,0.86q-1.35,0-2.68-0.23Q13.35,21.68 12,21.68T9.33,21.9Q8,22.13 6.65,22.13Z"/></clipPath></defs>
+            <path clip-path="url(#oldClip)" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" d="M4.5,12.13q-1.05,0-1.78-0.73Q2,10.68 2,9.63Q2,8.57 2.73,7.85Q3.45,7.13 4.5,7.13T6.28,7.85T7,9.63T6.28,11.4Q5.55,12.13 4.5,12.13ZM7.23,7.4Q6.5,6.68 6.5,5.63T7.23,3.85Q7.95,3.13 9,3.13t1.78,0.72T11.5,5.63T10.78,7.4Q10.05,8.13 9,8.13T7.23,7.4Zm6,0Q12.5,6.68 12.5,5.63t0.73-1.78Q13.95,3.13 15,3.13t1.78,0.72T17.5,5.63T16.78,7.4Q16.05,8.13 15,8.13T13.23,7.4Zm6.27,4.73q-1.05,0-1.77-0.73Q17,10.68 17,9.63q0-1.05 0.73-1.78q0.72-0.72 1.77-0.72t1.78,0.72T22,9.63T21.28,11.4q-0.73,0.73-1.78,0.73Zm-12.85,10q-1.13,0-1.89-0.86T4,19.23q0-1.3 0.89-2.28q0.89-0.97 1.76-1.92q0.72-0.78 1.25-1.69q0.53-0.91 1.25-1.71q0.55-0.65 1.28-1.08q0.72-0.42 1.57-0.42t1.58,0.4q0.72,0.4 1.28,1.05q0.7,0.8 1.24,1.72q0.54,0.93 1.26,1.73q0.88,0.95 1.76,1.92Q20,17.93 20,19.23q0,1.17-0.76,2.04t-1.89,0.86q-1.35,0-2.68-0.23Q13.35,21.68 12,21.68T9.33,21.9Q8,22.13 6.65,22.13Z"/>
+          </svg>
+          <svg class="icon-real" viewBox="0 0 24 24"><path clip-path="url(#oldClip)" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" d="M4.5,12.13q-1.05,0-1.78-0.73Q2,10.68 2,9.63Q2,8.57 2.73,7.85Q3.45,7.13 4.5,7.13T6.28,7.85T7,9.63T6.28,11.4Q5.55,12.13 4.5,12.13ZM7.23,7.4Q6.5,6.68 6.5,5.63T7.23,3.85Q7.95,3.13 9,3.13t1.78,0.72T11.5,5.63T10.78,7.4Q10.05,8.13 9,8.13T7.23,7.4Zm6,0Q12.5,6.68 12.5,5.63t0.73-1.78Q13.95,3.13 15,3.13t1.78,0.72T17.5,5.63T16.78,7.4Q16.05,8.13 15,8.13T13.23,7.4Zm6.27,4.73q-1.05,0-1.77-0.73Q17,10.68 17,9.63q0-1.05 0.73-1.78q0.72-0.72 1.77-0.72t1.78,0.72T22,9.63T21.28,11.4q-0.73,0.73-1.78,0.73Zm-12.85,10q-1.13,0-1.89-0.86T4,19.23q0-1.3 0.89-2.28q0.89-0.97 1.76-1.92q0.72-0.78 1.25-1.69q0.53-0.91 1.25-1.71q0.55-0.65 1.28-1.08q0.72-0.42 1.57-0.42t1.58,0.4q0.72,0.4 1.28,1.05q0.7,0.8 1.24,1.72q0.54,0.93 1.26,1.73q0.88,0.95 1.76,1.92Q20,17.93 20,19.23q0,1.17-0.76,2.04t-1.89,0.86q-1.35,0-2.68-0.23Q13.35,21.68 12,21.68T9.33,21.9Q8,22.13 6.65,22.13Z"/></svg>
+        </div>
+        <strong style="color:#d94848">现状 · 内描边剪裁</strong>
+        <span>右边小图就是实际 26dp 大小：下面空心边，上面糊成 4 个小黑点</span>
+      </div>
+
+      <div class="icon-box good">
+        <div class="icon-preview-row">
+          <svg class="icon-big"><use href="#ic-pet-1"/></svg>
+          <svg class="icon-real"><use href="#ic-pet-1"/></svg>
+        </div>
+        <strong>重绘 1 · 均匀线框爪印</strong>
+        <span>不用 clipPath 强行内描，改为 4 个独立中心线椭圆（1.85dp），内部通透</span>
+      </div>
+
+      <div class="icon-box good">
+        <div class="icon-preview-row">
+          <svg class="icon-big"><use href="#ic-pet-2"/></svg>
+          <svg class="icon-real"><use href="#ic-pet-2"/></svg>
+        </div>
+        <strong>重绘 2 · 极简小猫轮廓</strong>
+        <span>跟「主页房子 / 设置齿轮」同套 1.95dp 线稿风格，26dp 下比爪印更灵动</span>
+      </div>
+
+      <div class="icon-box good">
+        <div class="icon-preview-row">
+          <svg class="icon-big"><use href="#ic-pet-3"/></svg>
+          <svg class="icon-real"><use href="#ic-pet-3"/></svg>
+        </div>
+        <strong>重绘 3 · 几何外扩圆趾爪印</strong>
+        <span>脚趾改成正圆并外扩留出内孔，既有爪印语义，又绝对不会糊成小点</span>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+document.addEventListener('click', e => {
+  const themeBtn = e.target.closest('[data-theme]');
+  if (themeBtn) {
+    document.body.classList.toggle('dark', themeBtn.dataset.theme === 'dark');
+    document.querySelectorAll('[data-theme]').forEach(b => b.setAttribute('aria-pressed', String(b === themeBtn)));
+    return;
+  }
+  const card = e.target.closest('.plan-card');
+  if (!card) return;
+  const tab = e.target.closest('[data-tab]');
+  if (tab) {
+    const t = tab.dataset.tab;
+    card.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b === tab));
+    const isPets = t === 'pets';
+    card.querySelector('.home-view').classList.toggle('hidden', isPets);
+    card.querySelector('.pets-empty-page').classList.toggle('active', isPets);
+    document.getElementById('hint').textContent = isPets
+      ? '桌宠页按现有源码保持空白占位，主要观察底栏桌宠图标与选中态效果。'
+      : `已切换至「${t === 'home' ? '主页' : t === 'create' ? '创作库' : '设置'}」图标选中态。`;
+    return;
+  }
+  if (e.target.closest('[data-open-chat]')) { card.querySelector('.chat-overlay').classList.add('open'); return; }
+  if (e.target.closest('[data-close-chat]')) { card.querySelector('.chat-overlay').classList.remove('open'); }
+});
+</script>
+</body>
+</html>

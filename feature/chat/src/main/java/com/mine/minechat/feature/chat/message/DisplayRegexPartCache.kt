@@ -1,0 +1,103 @@
+package com.mine.minechat.feature.chat.message
+
+import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
+import com.mine.minechat.core.domain.prompt.regex.DisplayRegexTransformer
+import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.ChatRole
+import com.mine.minechat.core.model.cache.SynchronizedLruCache
+import com.mine.minechat.core.model.RegexScript
+
+// 显示正则换肤的逐 part 结果缓存（L2）：按 part 记忆化，流式期每帧只现算尾部 part，命中直返上帧结果。
+// 键 = part + 脚本指纹 + 宏指纹 + role/depth（值语义，可整体投影进磁盘快照条目）。
+internal object DisplayRegexPartCache {
+
+    // 条目数上限：约两屏消息的 part 总量级，满逐出最久未用。
+    internal const val MAX_ENTRIES = 256
+
+    // 缓存键：两指纹 + role/depth + part，全值语义，可投影进磁盘条目。
+    internal data class Key(
+        val role: ChatRole,
+        val depth: Int,
+        val scriptsStamp: String,
+        val macroStamp: String,
+        val part: ChatMessagePart,
+    )
+
+    private val store = SynchronizedLruCache<Key, ChatMessagePart>(MAX_ENTRIES)
+
+    fun get(key: Key): ChatMessagePart? = store.get(key)
+
+    fun put(key: Key, value: ChatMessagePart) = store.put(key, value)
+
+    // 测试专用：清空缓存。
+    fun clearForTest() = store.clear()
+}
+
+// transformPartsCached 的产物：换肤后的 parts + 本次现算出的条目（落盘记账用）。
+internal class CachedSkinParts(val parts: List<ChatMessagePart>, val fresh: List<FreshSkinPart>)
+
+// 本次现算的未命中条目：index 为原 parts 内下标。
+internal class FreshSkinPart(val index: Int, val part: ChatMessagePart, val cacheable: Boolean)
+
+// transformParts 的缓存版（SkinDispatcher 侧唯一入口）：逐 part 查缓存，未命中才现算并按 cacheable 写回。
+internal fun transformPartsCached(
+    role: ChatRole,
+    parts: List<ChatMessagePart>,
+    depth: Int,
+    scripts: List<RegexScript>,
+    scriptsStamp: String,
+    macroStamp: String,
+    macroEvaluator: DisplayMacroEvaluator? = null,
+    includeThinking: Boolean = true,
+): CachedSkinParts {
+    if (scripts.isEmpty()) return CachedSkinParts(parts, emptyList())
+    val macroEval = macroEvaluator?.let { ev -> { text: String -> ev.eval(text) } }
+    val out = ArrayList<ChatMessagePart>(parts.size)
+    val fresh = mutableListOf<FreshSkinPart>()
+    parts.forEachIndexed { index, part ->
+        if (!part.isSkinnable(includeThinking)) {
+            out += part
+            return@forEachIndexed
+        }
+        val key = DisplayRegexPartCache.Key(role, depth, scriptsStamp, macroStamp, part)
+        val cached = DisplayRegexPartCache.get(key)
+        if (cached != null) {
+            out += cached
+        } else {
+            val computed = DisplayRegexTransformer.transformPartResult(
+                role, part, depth, scripts, macroEval = macroEval,
+            )
+            if (computed.cacheable) DisplayRegexPartCache.put(key, computed.part)
+            out += computed.part
+            fresh += FreshSkinPart(index, computed.part, computed.cacheable)
+        }
+    }
+    return CachedSkinParts(out, fresh)
+}
+
+// 同步 best-effort 换肤结果：命中 part 已是皮肤实例、未命中 part 仍为原实例，missing 为未命中数。
+internal class SkinnedParts(val parts: List<ChatMessagePart>, val missing: Int)
+
+// 主线程侧零正则缓存查询：命中给上帧皮肤，未命中给原 part 先上屏，未命中数交调用方决定是否派后台现算。
+internal fun skinnedPartsIfCached(
+    role: ChatRole,
+    parts: List<ChatMessagePart>,
+    depth: Int,
+    scriptsStamp: String,
+    macroStamp: String,
+    includeThinking: Boolean = true,
+): SkinnedParts {
+    var missing = 0
+    val out = parts.map { part ->
+        if (!part.isSkinnable(includeThinking)) return@map part
+        DisplayRegexPartCache.get(DisplayRegexPartCache.Key(role, depth, scriptsStamp, macroStamp, part))
+            ?: run {
+                missing++
+                part
+            }
+    }
+    return SkinnedParts(out, missing)
+}
+
+private fun ChatMessagePart.isSkinnable(includeThinking: Boolean): Boolean =
+    this is ChatMessagePart.Text || (includeThinking && this is ChatMessagePart.Thinking)

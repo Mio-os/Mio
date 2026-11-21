@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 世界书·列表（纯全局共享库；助手级为单内置书直达详情） -->
+    <string name="worldbook_title">世界书</string>
+    <string name="worldbook_create">添加世界书</string>
+    <string name="worldbook_name_label">世界书名称</string>
+    <string name="worldbook_create_confirm">新建世界书</string>
+    <string name="worldbook_import">导入世界书文件</string>
+    <string name="worldbook_import_success">导入成功</string>
+    <string name="worldbook_import_failed">导入失败，文件无法解析</string>
+    <string name="worldbook_export">导出</string>
+    <string name="worldbook_export_success">导出成功</string>
+    <string name="worldbook_export_failed">导出失败，请重试</string>
+    <string name="worldbook_delete">删除</string>
+    <string name="worldbook_delete_title">删除世界书</string>
+    <string name="worldbook_delete_message">确定删除「%1$s」吗？书内全部条目将一并删除，且无法恢复。</string>
+    <string name="worldbook_empty">暂无世界书，点击右上角 + 新建或导入</string>
+
+    <!-- 世界书·详情 -->
+    <string name="worldbook_detail_title">世界书详情</string>
+    <string name="worldbook_section_entries">条目</string>
+    <string name="worldbook_add_entry">添加条目</string>
+    <string name="worldbook_entries_empty">暂无条目，点击下方按钮添加</string>
+    <string name="worldbook_entry_untitled">未命名条目</string>
+    <string name="worldbook_entry_subtitle_constant">始终激活 · 顺序 %1$d</string>
+    <string name="worldbook_entry_subtitle_keys">%1$d 个关键字 · 顺序 %2$d</string>
+    <string name="worldbook_name_field">名称</string>
+
+    <!-- 世界书·条目编辑 -->
+    <string name="worldbook_entry_title">条目详情</string>
+    <string name="worldbook_entry_expand_editor">全屏编辑</string>
+    <string name="worldbook_entry_missing">条目不存在或已删除</string>
+    <string name="worldbook_entry_tab_content">内容</string>
+    <string name="worldbook_entry_tab_keys">关键字</string>
+    <string name="worldbook_entry_tab_activation">激活</string>
+    <string name="worldbook_entry_field_title">标题</string>
+    <string name="worldbook_entry_field_content">内容</string>
+    <string name="worldbook_entry_field_keys">主关键字</string>
+    <string name="worldbook_entry_field_keysecondary">副关键字</string>
+    <string name="worldbook_entry_keys_placeholder">每行一个</string>
+    <string name="worldbook_entry_case_sensitive">大小写敏感</string>
+    <string name="worldbook_entry_match_whole_words">匹配完整单词</string>
+    <string name="worldbook_entry_selective">选择性激活</string>
+    <string name="worldbook_entry_selective_logic">关键字逻辑</string>
+    <string name="worldbook_entry_logic_and_any">任一命中</string>
+    <string name="worldbook_entry_logic_not_all">全不命中</string>
+    <string name="worldbook_entry_logic_not_any">任一不命中</string>
+    <string name="worldbook_entry_logic_and_all">全部命中</string>
+    <string name="worldbook_entry_constant">始终激活</string>
+    <string name="worldbook_entry_position">注入位置</string>
+    <string name="worldbook_entry_depth">注入深度</string>
+    <string name="worldbook_entry_role">注入角色</string>
+    <string name="worldbook_entry_role_system">系统</string>
+    <string name="worldbook_entry_role_user">用户</string>
+    <string name="worldbook_entry_role_assistant">助手</string>
+    <string name="worldbook_entry_sort_order">排序权重</string>
+    <string name="worldbook_entry_use_probability">概率激活</string>
+    <string name="worldbook_entry_probability">概率（0–100）</string>
+    <string name="worldbook_pos_before">角色定义前</string>
+    <string name="worldbook_pos_after">角色定义后</string>
+    <string name="worldbook_pos_an_top">作者注记顶</string>
+    <string name="worldbook_pos_an_bottom">作者注记底</string>
+    <string name="worldbook_pos_at_depth">\@深度</string>
+    <string name="worldbook_pos_em_top">示例消息顶</string>
+    <string name="worldbook_pos_em_bottom">示例消息底</string>
+    <string name="worldbook_pos_outlet">输出口</string>
+</resources>

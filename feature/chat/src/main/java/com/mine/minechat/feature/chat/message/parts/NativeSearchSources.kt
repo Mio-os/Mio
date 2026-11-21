@@ -1,0 +1,115 @@
+package com.mine.minechat.feature.chat.message.parts
+
+import androidx.compose.animation.animateContentSize
+
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.model.NativeSearchReport
+import com.mine.minechat.core.model.NativeWebSearch
+import com.mine.minechat.core.model.WebCitation
+
+private val SuggestionsHeight = 72.dp
+
+@Composable
+internal fun NativeSearchSources(snapshot: NativeSearchReport) {
+    val displayed = remember { arrayOfNulls<NativeSearchReport>(1) }
+    val hasGrounding = snapshot.channel == NativeWebSearch.GEMINI && (snapshot.answer.isNotEmpty() || snapshot.suggestionsHtml != null)
+    SideEffect { if (hasGrounding) displayed[0] = snapshot }
+    val report = if (!hasGrounding && snapshot.used && snapshot.channel == NativeWebSearch.GEMINI) {
+        displayed[0] ?: snapshot
+    } else snapshot
+    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.fillMaxWidth().animateContentSize().padding(Dimens.cardGroupItemSpacing), verticalArrangement = Arrangement.spacedBy(Dimens.cardGroupItemSpacing)) {
+            val status = report.error ?: when {
+                report.running -> if (report.channel == NativeWebSearch.GEMINI) "正在生成" else "正在搜索"
+                report.channel == NativeWebSearch.GEMINI && report.used && report.answer.isEmpty() -> "此轮联网回答仅在生成时显示"
+                !report.used -> "此回复未报告搜索来源"
+                report.citations.isEmpty() -> "已搜索，未返回引用"
+                else -> "搜索来源"
+            }
+            if (report.answer.isNotEmpty()) Text(report.answer, style = MaterialTheme.typography.bodyMedium)
+            Text("${report.channel.label} · $status", style = MaterialTheme.typography.labelMedium)
+            val linkColor = MaterialTheme.colorScheme.primary
+            report.citations.distinctBy { it.url to it.quote }.forEach { source ->
+                Text(
+                    text = buildAnnotatedString {
+                        withLink(
+                            LinkAnnotation.Url(source.url, TextLinkStyles(
+                                style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
+                            )),
+                        ) { append(source.title) }
+                        source.quote?.takeIf(String::isNotBlank)?.let { append("\n"); append(it) }
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            report.suggestionsHtml?.let { html -> key(html) { SearchSuggestions(html) } }
+        }
+    }
+}
+
+@Composable
+private fun SearchSuggestions(html: String) {
+    val uriHandler = LocalUriHandler.current
+    AndroidView(
+        modifier = Modifier.fillMaxWidth().heightIn(min = SuggestionsHeight, max = SuggestionsHeight),
+        factory = { context ->
+            WebView(context).apply {
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.blockNetworkLoads = true
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                        val url = request.url
+                        if (request.isForMainFrame && request.hasGesture() && url.scheme == "https" &&
+                            url.host in setOf("google.com", "www.google.com")
+                        ) {
+                            runCatching { uriHandler.openUri(url.toString()) }
+                        }
+                        return true
+                    }
+                }
+                loadDataWithBaseURL("https://www.google.com", """
+                    <!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
+                    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+                    $html
+                """.trimIndent(), "text/html", "UTF-8", null)
+            }
+        },
+        onRelease = WebView::destroy,
+    )
+}
+
+@Preview
+@Composable
+private fun NativeSearchSourcesPreview() {
+    MineChatTheme {
+        NativeSearchSources(NativeSearchReport(NativeWebSearch.OPENAI, true, listOf(WebCitation("https://example.com", "示例来源"))))
+    }
+}

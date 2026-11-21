@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 网络请求（抓包调试页） -->
+    <string name="netcapture_title">网络请求</string>
+    <string name="netcapture_clear">清空</string>
+    <string name="netcapture_tab_overview">概览</string>
+    <string name="netcapture_tab_headers">请求头</string>
+    <string name="netcapture_tab_body">请求体</string>
+    <string name="netcapture_tab_response">响应体</string>
+    <string name="netcapture_request_headers">请求头</string>
+    <string name="netcapture_response_headers">响应头</string>
+    <string name="netcapture_empty_body">无请求体</string>
+    <string name="netcapture_body_unavailable">请求体读取失败</string>
+    <string name="netcapture_empty_response">无响应体</string>
+    <string name="netcapture_body_raw_capped">原文过长，仅显示前 %1$d 万字符（完整内容请用右上角导出）</string>
+    <string name="netcapture_export">导出请求体</string>
+    <string name="netcapture_export_response_body">导出响应体</string>
+    <string name="netcapture_export_done">已导出请求体</string>
+    <string name="netcapture_export_failed">导出失败</string>
+    <string name="netcapture_export_response_done">已导出响应体</string>
+    <string name="netcapture_export_response_truncated">已导出（响应体超长，采集时已截断，内容不完整）</string>
+    <string name="netcapture_detail_title">请求详情</string>
+    <string name="netcapture_detail_missing">该请求已不在缓冲区（可能被新请求挤出，或已被清空）。</string>
+    <string name="netcapture_empty_headers">无请求头与响应头</string>
+    <string name="netcapture_label_time">时间</string>
+    <string name="netcapture_label_url">URL</string>
+    <string name="netcapture_label_method">方法</string>
+    <string name="netcapture_label_status">状态码</string>
+    <string name="netcapture_label_duration">耗时</string>
+    <string name="netcapture_label_error">错误</string>
+    <string name="netcapture_status">Status: %1$d</string>
+    <string name="netcapture_duration">%1$dms</string>
+    <string name="netcapture_pending">进行中…</string>
+    <string name="netcapture_error_prefix">Error: %1$s</string>
+    <!-- 响应体（调试开关「记录 HTTP 响应体」开启后才采集；流式逐 chunk 可见） -->
+    <string name="netcapture_response_not_captured">请先打开记录 HTTP 响应</string>
+    <string name="netcapture_response_binary">非文本响应（%1$s），未采集正文</string>
+    <string name="netcapture_response_truncated">响应体超过 %1$d 万字符，采集端已截断：只保留前段（体积按实际到达计）</string>
+    <string name="netcapture_response_chunk_count">%1$d 块</string>
+    <string name="netcapture_response_live">接收中…</string>
+    <string name="netcapture_response_live_hint">流式接收中：内容持续追加，收口后定稿</string>
+    <string name="netcapture_response_view_chunks">分块</string>
+    <string name="netcapture_response_view_raw">原文</string>
+    <string name="netcapture_chunk_index">#%1$d</string>
+    <string name="netcapture_chunk_size">%1$d 字符</string>
+    <string name="netcapture_chunk_event">event: %1$s · %2$s</string>
+    <string name="netcapture_card_response_size">响应 %1$s</string>
+    <string name="netcapture_card_response_live">响应 %1$s · 接收中</string>
+</resources>

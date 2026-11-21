@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>输入胶囊「四周留空挖洞 · 内嵌」可行性预览</title>
+<style>
+  :root{
+    --ink:#1b1d24; --muted:#6b6f7a; --line:#d9dce3; --screen:#f4f5f7;
+    --brand:#1f6feb; --brand-soft:#eef3ff; --brand-line:#c9d9ff;
+    --now:#e0564f; --target:#1f6feb;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:32px 20px;background:var(--screen);color:var(--ink);
+       font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;line-height:1.6}
+  .wrap{max-width:1120px;margin:0 auto}
+  h1{font-size:22px;margin:0 0 6px}
+  h2{font-size:17px;margin:30px 0 4px}
+  h2 .tag{font-size:12px;font-weight:600;color:#fff;border-radius:999px;padding:2px 9px;vertical-align:2px;margin-left:8px}
+  .tag.now{background:var(--now)}.tag.target{background:var(--target)}.tag.ref{background:#6a5a7f}
+  .sub{color:var(--muted);font-size:14px;margin-bottom:14px;max-width:72em}
+  .verdict{background:var(--brand-soft);border:1px solid var(--brand-line);border-radius:10px;
+           padding:12px 16px;font-size:14px;margin-bottom:8px}
+  .verdict b{color:var(--brand)}
+  .row{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start}
+  .panel{flex:1 1 340px;max-width:480px}
+  .panel h3{font-size:14px;margin:0 0 8px;display:flex;align-items:center;gap:8px}
+  .badge{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;color:#fff;white-space:nowrap}
+  .badge.now{background:var(--now)}.badge.target{background:var(--target)}.badge.ref{background:#6a5a7f}
+  .frame{background:#fff;border:1px solid #c8ccd4;border-radius:14px;padding:14px;
+         box-shadow:0 2px 14px rgba(20,30,60,.07)}
+  .frame svg{display:block;max-width:100%;height:auto;margin:0 auto}
+  .caption{font-size:12px;color:var(--muted);margin:8px 2px 2px}
+  .caption b.now{color:var(--now)} .caption b.target{color:var(--target)}
+  code{background:#eef0f3;border-radius:4px;padding:1px 5px;font-size:12px;font-family:"SFMono-Regular",Consolas,monospace}
+  pre{background:#15171c;color:#e6e8ef;border-radius:10px;padding:14px 16px;font-size:12.5px;
+      line-height:1.55;overflow-x:auto;font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace}
+  pre .c{color:#8b93a5}.kw{color:#7fb3ff}.fn{color:#e8c07a}.ty{color:#9be8a0}.str{color:#c9a2ff}
+  .notes{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px;font-size:13.5px}
+  .notes li{margin:6px 0}
+  .notes b.now{color:var(--now)} .notes b.target{color:var(--target)}
+  table{border-collapse:collapse;width:100%;font-size:13px;margin-top:8px;background:#fff;
+         border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:#f6f7f9;font-weight:600}
+  tr:last-child td{border-bottom:none}
+  .num{font-variant-numeric:tabular-nums;font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>输入胶囊「四周留空挖洞 · 内嵌在中间」可行性预览</h1>
+  <p class="sub">
+    目标：主聊天页输入栏中间那颗 <code>128×32</code> 的装饰胶囊，四周<b>挖一圈透明洞</b>（不是垫个色块，而是真正「留空镂空」），
+    让胶囊像<b>嵌在底板里、四周透出空隙</b>。本页只画预览，<b>不动应用代码</b>。基准坐标 <b>1px = 1dp</b>，屏宽 360dp。
+  </p>
+
+  <div class="verdict">
+    结论：<b>可以实现</b>。示例 SVG 里就是用一个 <code>fill-rule="evenodd"</code> 的路径「外框 + 内洞」一次抠出来的；
+    Compose 里对应 <code>BlendMode.Clear</code>（需配离屏合成），CSS/SVG 里对应 <code>mask</code>。
+    三者都是「真透明」，洞里透出的是<b>底板背后</b>的内容，不是拿背景色假装涂的。
+  </div>
+
+  <!-- ============ 1. 参考图 ============ -->
+  <h2>① 参考图 <span class="tag ref">design/plan/oooo.svg</span></h2>
+  <p class="sub">这张 SVG 的用意：屏幕黑底 <code>#000</code>，底部一块深灰 <code>#3D3D3D</code> 圆角面板，
+  面板中间用 evenodd 路径挖掉一个 <code>136×40</code> 的洞（洞里透出黑屏），再把 <code>128×32</code> 带浅边框 <code>#EDEDE9</code> 的胶囊放进去 —— 四周正好留 <b>4dp</b> 透明空隙。下面做同类标注。</p>
+  <div class="row">
+    <div class="panel">
+      <div class="frame">
+      <svg viewBox="0 0 360 805" width="340" xmlns="http://www.w3.org/2000/svg">
+        <rect x="0" y="0" width="360" height="805" fill="#3D3D3D"/>
+        <rect x="0" y="0" width="360" height="805" rx="34" fill="#000000"/>
+        <line x1="0" y1="34" x2="360" y2="34" stroke="#EDEDE9" stroke-width="1" opacity="0.12"/>
+        <!-- 面板 + 挖洞（evenodd 一条路径）：外框 15..345×678..790，内洞 112..248×739..779 -->
+        <path d="M45 678 C28.43 678 15 691.43 15 708 L15 760 C15 776.57 28.43 790 45 790 L315 790 C331.57 790 345 776.57 345 760 L345 708 C345 691.43 331.57 678 315 678 L45 678 Z M127 739 C118.72 739 112 745.72 112 754 L112 764 C112 772.28 118.72 779 127 779 L233 779 C241.28 779 248 772.28 248 764 L248 754 C248 745.72 241.28 739 233 739 L127 739 Z" fill-rule="evenodd" fill="#3D3D3D"/>
+        <!-- 胶囊 128×32，浅边框 -->
+        <rect x="116" y="743" width="128" height="32" rx="15" fill="#3D3D3D" stroke="#EDEDE9" stroke-width="1"/>
+        <!-- 标注：挖洞宽度 136 -->
+        <g stroke="#9fb8e8" fill="#cdd9f2" font-size="11" font-family="monospace">
+          <line x1="112" y1="731" x2="248" y2="731" stroke-width="1.2"/>
+          <line x1="112" y1="727" x2="112" y2="735" stroke-width="1.2"/>
+          <line x1="248" y1="727" x2="248" y2="735" stroke-width="1.2"/>
+          <text x="180" y="727" text-anchor="middle">挖洞 136</text>
+        </g>
+        <!-- 标注：胶囊 128 -->
+        <g stroke="#e0574f" fill="#f3a39e" font-size="11" font-family="monospace">
+          <line x1="116" y1="795" x2="244" y2="795" stroke-width="1.2"/>
+          <line x1="116" y1="792" x2="116" y2="798" stroke-width="1.2"/>
+          <line x1="244" y1="792" x2="244" y2="798" stroke-width="1.2"/>
+          <text x="180" y="801" text-anchor="middle">胶囊 128×32</text>
+        </g>
+        <!-- 标注：面板 -->
+        <g stroke="#e6c86a" fill="#e6c86a" font-size="11" font-family="monospace">
+          <text x="20" y="700">面板 330×112</text>
+          <text x="260" y="770" text-anchor="end">空隙 4dp</text>
+        </g>
+      </svg>
+      </div>
+      <p class="caption">红=胶囊 <code>128×32</code>，蓝=挖洞 <code>136×40</code>，黄=面板 / 空隙。挖洞比胶囊四周各多 <b>4dp</b>。</p>
+    </div>
+    <div class="panel">
+      <div class="notes">
+        <div style="font-weight:600;margin-bottom:6px">从这张图能确认的三件事：</div>
+        <ul style="margin:0;padding-left:20px">
+          <li>「挖洞」= 面板路径里套一个反向子路径（evenodd），洞里是<b>真透明</b>，不是画了个同色矩形。</li>
+          <li>洞比胶囊四周各宽 <b>4dp</b>：洞 <span class="num">136×40</span>，胶囊 <span class="num">128×32</span>（<code>40−32=8</code> 上下各 4；<code>136−128=8</code> 左右各 4）。</li>
+          <li>胶囊<b>盖在洞的上方</b>（单独一个 <code>rect</code> 画在 path 之后），这样空隙露出来、胶囊本体不透明——两层叠起来才是「内嵌」观感。</li>
+        </ul>
+        <div style="margin-top:8px;font-size:12px;color:var(--muted)">你口述的 <code>40×132</code> 对应「上下 4dp + 左右 2dp」的不对称空隙；示例图实为 <code>40×136</code>（四周均匀 4dp）。下面按示例的 <code>136×40</code> 画，左右间距想压成 2dp 只减洞宽即可。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 2. 现状 vs 目标（放大） ============ -->
+  <h2>② 胶囊本身：<span class="tag now">现状</span> <span class="tag target">目标</span>（放大对比）</h2>
+  <p class="sub">同一取景框（约 2.3× 放大），左=现状胶囊<b>与底板贴平、无空隙</b>；右=目标——底板被<b>挖掉一圈 4dp</b>，胶囊内嵌，空隙透出底板背后的内容。</p>
+  <div class="row">
+
+    <!-- 现状 -->
+    <div class="panel">
+      <h3><span class="badge now">现状</span> 128×32 贴平</h3>
+      <div class="frame">
+      <svg viewBox="0 0 172 76" width="360" xmlns="http://www.w3.org/2000/svg">
+        <!-- 底板 = 输入栏气泡 surfaceContainerLow -->
+        <rect x="0" y="0" width="172" height="76" fill="#F3F4F9"/>
+        <!-- 胶囊 128×32 surfaceContainerHigh -->
+        <rect x="22" y="22" width="128" height="32" rx="16" fill="#E6E8EF"/>
+        <rect x="70" y="42" width="32" height="4" rx="2" fill="#FFFFFF"/>
+        <!-- 尺寸标注 -->
+        <g stroke="#e0564f" fill="#e0564f" font-size="12" font-family="monospace">
+          <line x1="22" y1="12" x2="150" y2="12" stroke-width="1.4"/>
+          <line x1="22" y1="9" x2="22" y2="15"/>
+          <line x1="150" y1="9" x2="150" y2="15"/>
+          <text x="86" y="7" text-anchor="middle" font-weight="700">128</text>
+          <line x1="162" y1="22" x2="162" y2="54" stroke-width="1.4"/>
+          <line x1="159" y1="22" x2="165" y2="22"/>
+          <line x1="159" y1="54" x2="165" y2="54"/>
+          <text x="162" y="40" text-anchor="middle" transform="rotate(90 162 40)" font-weight="700">32</text>
+        </g>
+        <text x="86" y="70" text-anchor="middle" font-size="11" fill="#8a5a56">与底板四周 flush，无空隙</text>
+      </svg>
+      </div>
+      <p class="caption">胶囊就是现在 <code>ComposerBar</code> 里那颗 <code>128×32</code> 的居中装饰胶囊，<code>surfaceContainerHigh</code> 直接铺在 <code>surfaceContainerLow</code> 底板上。</p>
+    </div>
+
+    <!-- 目标 -->
+    <div class="panel">
+      <h3><span class="badge target">目标</span> 128×32 内嵌 + 4dp 空隙</h3>
+      <div class="frame">
+      <svg viewBox="0 0 172 76" width="360" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <mask id="m_capsule">
+            <rect x="0" y="0" width="172" height="76" fill="#fff"/>
+            <!-- 挖掉：136×40 的洞，比胶囊四周各多 4dp -->
+            <rect x="18" y="18" width="136" height="40" rx="16" fill="#000"/>
+          </mask>
+        </defs>
+        <!-- 背后内容（证明是「真透明」透出）：一条消息颜色的色带 + 后面再补一层白底 -->
+        <rect x="0" y="0" width="172" height="76" fill="#F8F9FF"/>
+        <rect x="6" y="26" width="160" height="24" rx="12" fill="#D9E2FF"/>
+        <text x="86" y="41" text-anchor="middle" font-size="10" fill="#1F6FEB">后方消息 · 透出</text>
+        <!-- 底板：被 mask 挖掉一圈，露出上面的后方内容 -->
+        <rect x="0" y="0" width="172" height="76" fill="#F3F4F9" mask="url(#m_capsule)"/>
+        <!-- 胶囊盖在洞上方 -->
+        <rect x="22" y="22" width="128" height="32" rx="16" fill="#E6E8EF"/>
+        <rect x="70" y="42" width="32" height="4" rx="2" fill="#FFFFFF"/>
+        <!-- 标注：胶囊 + 洞 + 空隙 -->
+        <g stroke="#1f6feb" fill="#1f6feb" font-size="12" font-family="monospace">
+          <line x1="22" y1="12" x2="150" y2="12" stroke-width="1.4"/>
+          <line x1="22" y1="9" x2="22" y2="15"/>
+          <line x1="150" y1="9" x2="150" y2="15"/>
+          <text x="86" y="7" text-anchor="middle" font-weight="700">胶囊 128×32</text>
+          <line x1="18" y1="64" x2="154" y2="64" stroke-width="1.4" stroke="#9fb8e8"/>
+          <line x1="18" y1="60" x2="18" y2="68"/>
+          <line x1="154" y1="60" x2="154" y2="68"/>
+          <text x="86" y="61" text-anchor="middle" fill="#5a82c8">挖洞 136×40（四周各留 4dp）</text>
+        </g>
+      </svg>
+      </div>
+      <p class="caption">洞里透出的那段蓝色「后方消息」是<b>底板背后</b>的内容——这就是「留空挖掉」的真透明效果，而不是拿背景色涂一块。</p>
+    </div>
+  </div>
+
+  <!-- ============ 3. 目标放进完整输入栏 ============ -->
+  <h2>③ <span class="tag target">目标</span> 放进整条输入栏看整体</h2>
+  <p class="sub">按示例 SVG 的比例：底部圆角面板 <code>330×112</code>（左右各 15dp、离底 15dp），洞在面板靠下位置，胶囊内嵌，四周 4dp 空隙透出消息/背景。</p>
+  <div class="row">
+    <div class="panel">
+      <div class="frame">
+      <svg viewBox="0 0 360 805" width="360" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <mask id="m_full_hole">
+            <rect x="0" y="0" width="360" height="805" fill="#fff"/>
+            <rect x="112" y="739" width="136" height="40" rx="16" fill="#000"/>
+          </mask>
+        </defs>
+        <rect x="0" y="0" width="360" height="805" fill="#F8F9FF"/>
+        <!-- 消息列表示意（供挖洞透出 + 上下文） -->
+        <rect x="24" y="80"  width="300" height="60" rx="14" fill="#ECEEF4"/>
+        <rect x="140" y="160" width="196" height="80" rx="14" fill="#D9E2FF"/>
+        <rect x="24" y="260" width="280" height="120" rx="14" fill="#ECEEF4"/>
+        <rect x="24" y="420" width="240" height="60" rx="14" fill="#ECEEF4"/>
+        <!-- 洞下方也放一条消息，让 4dp 空隙透出点东西 -->
+        <rect x="96" y="745" width="168" height="28" rx="14" fill="#D9E2FF"/>
+        <!-- 底部圆角面板（被挖洞） -->
+        <rect x="15" y="678" width="330" height="112" rx="24" fill="#F3F4F9" mask="url(#m_full_hole)" stroke="#E0E2EC"/>
+        <!-- 胶囊 -->
+        <rect x="116" y="743" width="128" height="32" rx="16" fill="#E6E8EF"/>
+        <rect x="164" y="763" width="32" height="4" rx="2" fill="#FFFFFF"/>
+        <!-- 标注 -->
+        <g fill="#6b6f7a" font-size="11" font-family="monospace">
+          <text x="20" y="700" fill="#9a6620">面板 330×112（15dp 边距）</text>
+          <text x="20" y="756" fill="#4a7bc8">后方消息（透出）</text>
+        </g>
+        <g stroke="#1f6feb" fill="#1f6feb" font-size="11" font-family="monospace">
+          <line x1="112" y1="733" x2="248" y2="733" stroke-width="1.2"/>
+          <text x="180" y="729" text-anchor="middle">挖洞 136×40 + 胶囊 128×32</text>
+        </g>
+      </svg>
+      </div>
+      <p class="caption">示意：挖洞只作用在底板（<code>surfaceContainerLow</code>）上；胶囊单独盖在洞上方。模型图标/发送按钮是否保留，属布局取舍，不影响挖洞本身。</p>
+    </div>
+    <div class="panel">
+      <table>
+        <tr><th style="width:34%">对象</th><th style="width:22%">尺寸(dp)</th><th>颜色槽位 / 说明</th></tr>
+        <tr><td>装饰胶囊</td><td class="num">128 × 32</td><td><code>surfaceContainerHigh</code> <code>#E6E8EF</code></td></tr>
+        <tr><td>挖掉的洞</td><td class="num">136 × 40</td><td>胶囊四周 + 4dp；圆角 r16（= 32/2）</td></tr>
+        <tr><td>四周空隙</td><td class="num">4dp</td><td>真透明，透出背后内容</td></tr>
+        <tr><td>底板（输入栏）</td><td class="num">330 × 112</td><td><code>surfaceContainerLow</code> <code>#F3F4F9</code></td></tr>
+        <tr><td>透出内容</td><td>—</td><td>实际 = Scaffold <code>background</code> <code>#F8F9FF</code>（或滚动消息）</td></tr>
+      </table>
+      <div class="notes" style="margin-top:12px">
+        <b>翻成主题色即可随明暗切换</b>：这里画的是默认「品牌蓝」浅色。暗色下把 <code>surfaceContainerLow/High</code> 换成暗槽（<code>#171A20</code> / <code>#262932</code>），洞照样透出暗背景 <code>#111318</code>，效果一致。
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 4. 实现原理 ============ -->
+  <h2>④ 实现原理 & 落地要点</h2>
+  <div class="notes" style="margin-bottom:14px">
+    三种等价写法，本质都是「<b>默认全不透明，指定一块区域变成透明</b>」：
+    <ul style="margin:6px 0 0;padding-left:20px">
+      <li><b>SVG</b>：示例图用的 <code>fill-rule="evenodd"</code> 一个路径（外框子路径 + 洞子路径），或 <code>&lt;mask&gt;</code>（本页预览即用 mask）。</li>
+      <li><b>Compose</b>：<code>Modifier.drawWithContent {}</code> 里最后补画一个 <code>drawRoundRect(..., blendMode = BlendMode.Clear)</code>。<b>Clear 会把人抠成透明</b>，只要求所属图层离屏。</li>
+      <li><b>关键前提</b>：画洞的那层必须 <code>graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }</code>，否则 <code>Clear</code> 会一路捅到窗口根，露出系统黑色/透明而不是下面那层内容。</li>
+    </ul>
+  </div>
+<pre><span class="c">// 胶囊本体保持原位不动（128×32），只改它「下面那层底板」：</span>
+Box(
+    Modifier
+        .<span class="fn">graphicsLayer</span> { compositingStrategy = CompositingStrategy.Offscreen } <span class="c">// 必须离屏</span>
+        .<span class="fn">drawWithContent</span> {
+            <span class="fn">drawContent</span>()                          <span class="c">// 1) 先画底板（surfaceContainerLow + 里面其它内容）</span>
+            <span class="fn">drawRoundRect</span>(                          <span class="c">// 2) 再在胶囊位置抠一个透明洞</span>
+                color = Color.Black,           <span class="c">// Clear 模式只看 alpha，颜色值无意义</span>
+                topLeft = <span class="fn">Offset</span>(holeX, holeY),   <span class="c">// = 胶囊中心对齐，尺寸 136×40</span>
+                size = <span class="fn">Size</span>(<span class="num">136</span>.dp.<span class="fn">toPx</span>(), <span class="num">40</span>.dp.<span class="fn">toPx</span>()),
+                cornerRadius = <span class="fn">CornerRadius</span>(<span class="num">16</span>.dp.<span class="fn">toPx</span>()),
+                blendMode = BlendMode.Clear,   <span class="c">// ← 关键：把这块抠成透明</span>
+            )
+        }
+) {
+    <span class="c">// 3) 胶囊单独放在洞「上方」，尺寸 128×32 不变</span>
+    <span class="ty">Surface</span>(shape = RoundedCornerShape(<span class="num">50</span>), modifier = Modifier.<span class="fn">size</span>(<span class="num">128</span>.dp, <span class="num">32</span>.dp)) { <span class="c">/* 白线 */</span> }
+}</pre>
+
+  <div class="notes">
+    <b>几个注意点：</b>
+    <ul style="margin:6px 0 0;padding-left:20px">
+      <li><b class="now">为什么不是「挖 40×132」</b>：胶囊 <code>32</code> 高，上下各留 4dp 需要洞高 40；左右要同样 4dp 就得洞宽 <code>128+8=<b>136</b></code>（示例图正是 136）。写 132 的话左右空隙只剩 2dp、上下 4dp，不对称。想要哪个都能实现，改一个数而已。</li>
+      <li><b>透出来的是什么</b>：现在 <code>Scaffold</code> 把 <code>bottomBar</code>（ComposerBar）当成固定槽，消息列表用 <code>innerPadding</code> 停在它上方、不会滚到它后面，所以洞透出的是 <code>background</code> <code>#F8F9FF</code>。若以后想让消息<b>滚到输入栏后面</b>再由洞透出，用真透明（BlendMode）天然支持，不需要改挖洞逻辑。</li>
+      <li><b>若只是想要「视觉上的一圈空隙」且永远压同一底色</b>：也可以偷懒用「空隙处画一块背景色圆角矩形」模拟，但那是假镂空、内容一滚到底就穿帮，强烈建议直接上 <code>BlendMode.Clear</code>。</li>
+      <li><b>胶囊的重叠顺序</b>：洞先挖、胶囊后画（叠在洞上方），否则胶囊自己也会被 Clear 抠掉。</li>
+    </ul>
+  </div>
+
+  <p class="sub" style="margin-top:16px">
+    PS：本页仅预览，未改动 <code>feature/chat</code>。确认效果后，落地位置是 <code>feature/chat/composer/ComposerBar.kt</code> 的居中装饰胶囊区域 —— 把「胶囊」从底板里提到洞上方、给底板加一层 <code>drawWithContent + BlendMode.Clear</code> 即可，尺寸常量加进 <code>ChatDimens.kt</code>。
+  </p>
+</div>
+</body>
+</html>

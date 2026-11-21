@@ -1,0 +1,164 @@
+package com.mine.minechat.feature.chat.message
+
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.SystemClock
+import android.view.Choreographer
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.composed
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.Modifier
+import com.mine.minechat.core.model.log.MineLog
+import com.mine.minechat.core.model.log.ProbeGate
+
+// jank 阈值：本机稳态 60fps（帧 16.7ms），18ms 起 = 真·丢帧（10ms 版把稳态每帧都记成 jank 成洪流，
+// 已实证污染日志与 4MB 帽——v3 的教训）
+private const val JankFrameMs = 18L
+
+// 贴底首滑取证探针（标签 ChatScroll，随全局 ProbeGate 静默；MineChatApp 静默名单已有本标签）：
+// 冷启动贴底 → 首次上滑「动一下→顿/跳→继续」的对拍时间线。事件行统一 t=<elapsedMillis>，
+// 与 jank 帧（Choreographer 逐帧差分 Δ>24ms）按毫秒对齐。
+// 发射走内存环形缓冲 + 后台线程批量落 MineLog（logcat + files/logs/mine.log）——主线程只入队、
+// 零盘 IO（MineLog 文件汇点是调用线程同步写盘，逐帧直发会自己制造卡顿污染测量）。
+internal object ChatScrollProbe {
+
+    private const val TAG = "ChatScroll"
+
+    // 环形缓冲行帽（丢最老；取证窗口足够）
+    private const val BufferCap = 4000
+
+    // 批量发射延迟：入队后由后台线程合并发射
+    private const val DrainDelayMs = 250L
+
+    private val lock = Any()
+    private val buffer = ArrayDeque<String>()
+    private var drainPending = false
+    private var lastPadPx = -1f
+
+    // 槽位号：每个 MessageList 组合实例一个（AnimatedContent 双槽/泄漏槽从此可分辨——「来源标清楚」）
+    private val slotSeq = java.util.concurrent.atomic.AtomicInteger()
+    fun nextSlot(): Int = slotSeq.incrementAndGet()
+
+    // 节点号：每个气泡组合节点一个（同 id 气泡若存在两个节点，n= 分辨）
+    private val nodeSeq = java.util.concurrent.atomic.AtomicInteger()
+    fun nextNode(): Int = nodeSeq.incrementAndGet()
+
+    // 后台发射线程：首条事件才生，闸关零开销
+    private val drainHandler: Handler by lazy {
+        Handler(HandlerThread("ChatScrollProbe").apply { start() }.looper)
+    }
+
+    // 记一个点事件（slot = 来源槽位号，0 = 无槽位语义的行）
+    inline fun ev(event: String, slot: Int = 0, detail: () -> String = { "" }) {
+        if (ProbeGate.ON) recordEvent(event, slot, detail())
+    }
+
+    private fun recordEvent(event: String, slot: Int, text: String) {
+        val prefix = if (slot > 0) "s$slot " else ""
+        append(
+            if (text.isEmpty()) "t=${SystemClock.elapsedRealtime()} $prefix$event"
+            else "t=${SystemClock.elapsedRealtime()} $prefix$event $text",
+        )
+    }
+
+    // 滚动链每布局帧一行（对拍主时间线）：idx/off = 首可见项，fo = 测量自述的首项落位（viewport 坐标，
+    // 与逐气泡节点真实落位对拍——两者背离 = 测量与落位各说各话，跳变定谳的关键读数），
+    // ov = 末可见项探出锚线，vis = 可见项数，sum = 可见项高度合计
+    fun pass(slot: Int, idx: Int, off: Int, fo: Int, ov: Float, touch: Boolean, prog: Boolean, following: Boolean, vis: Int, sum: Int) {
+        if (!ProbeGate.ON) return
+        append(
+            "t=${SystemClock.elapsedRealtime()} s$slot pass idx=$idx off=$off fo=$fo ov=${ov.toInt()} " +
+                "touch=$touch prog=$prog mode=${if (following) "F" else "D"} vis=$vis sum=$sum",
+        )
+    }
+
+    // jank 帧（Choreographer 差分；slot = 心跳宿主槽位）
+    fun jank(slot: Int, deltaMs: Long) {
+        if (!ProbeGate.ON) return
+        append("t=${SystemClock.elapsedRealtime()} s$slot jank Δ=${deltaMs}ms")
+    }
+
+    // 底锚线 padding 变化（输入栏高度晚定 → 锚线挪动 → 钉底补滚的经典现场）
+    fun padding(px: Float) {
+        if (!ProbeGate.ON || px == lastPadPx) return
+        lastPadPx = px
+        ev("锚线padding") { "px=${px.toInt()}" }
+    }
+
+    // 主线程只入队；已排发射则不再重复排
+    private fun append(line: String) {
+        val handler = synchronized(lock) {
+            if (buffer.size >= BufferCap) buffer.removeFirst()
+            buffer.addLast(line)
+            if (drainPending) null
+            else {
+                drainPending = true
+                drainHandler
+            }
+        } ?: return
+        handler.postDelayed(::drain, DrainDelayMs)
+    }
+
+    // 后台批量发射（logcat + mine.log 均在后台线程）
+    private fun drain() {
+        val lines = synchronized(lock) {
+            drainPending = false
+            val out = ArrayList(buffer)
+            buffer.clear()
+            out
+        }
+        lines.forEach { MineLog.w(TAG, it) }
+    }
+}
+
+// 每气泡每布局帧根坐标（顶 y / 高 h / 底 bottom），来源 = 槽位号 + 气泡 id + 节点号 n（同 id 双节点可分辨）：
+// 顿/跳帧对拍「谁的位置跳了、跳多少」——列表级探针（idx/off/sum）只看得见聚合，逐气泡坐标才能点名。
+// 坐标走 localToRoot（不取 boundsInRoot：后者按父级裁剪会误报，ListAnchor 同口径）；闸关不挂节点零开销。
+// composed 仅为节点号记忆（探针专用，闸关整链不挂）。
+internal fun Modifier.traceBubbleBounds(slot: Int, id: String): Modifier =
+    if (ProbeGate.ON) composed {
+        val node = remember { ChatScrollProbe.nextNode() }
+        onGloballyPositioned { coords ->
+            val y = coords.localToRoot(Offset.Zero).y
+            ChatScrollProbe.ev("bubble", slot = slot) {
+                "id=${id.takeLast(6)} n=$node y=${y.toInt()} h=${coords.size.height} bottom=${(y + coords.size.height).toInt()}"
+            }
+        }
+    } else this
+
+// jank 帧心跳：Choreographer 逐帧差分，Δ>阈值记一行；随组合生命周期起停（每槽一个，sN 标源）
+internal class ChatScrollJankTicker(private val slot: Int) {
+    private val choreographer = Choreographer.getInstance()
+    private var lastNanos = 0L
+    private val callback = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (lastNanos != 0L) {
+                val ms = (frameTimeNanos - lastNanos) / 1_000_000
+                if (ms > JankFrameMs) ChatScrollProbe.jank(slot, ms)
+            }
+            lastNanos = frameTimeNanos
+            choreographer.postFrameCallback(this)
+        }
+    }
+
+    fun start() {
+        lastNanos = 0L
+        choreographer.postFrameCallback(callback)
+    }
+
+    fun stop() = choreographer.removeFrameCallback(callback)
+}
+
+// 组合期内挂 jank 心跳（闸关 = 零挂载零回调）
+@Composable
+internal fun ChatScrollJankTickerHost(slot: Int) {
+    if (!ProbeGate.ON) return
+    DisposableEffect(slot) {
+        val ticker = ChatScrollJankTicker(slot)
+        ticker.start()
+        onDispose { ticker.stop() }
+    }
+}

@@ -1,0 +1,153 @@
+package com.mine.minechat.feature.chat.message
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.model.log.ProbeGate
+import com.mine.minechat.core.renderengine.latex.LocalLatexMeasurer
+import com.mine.minechat.core.renderengine.latex.rememberLatexInlineMeasurer
+
+// 列表壳：公式测量器 + 读位通道下发 + 触摸标志 + 正向 LazyColumn（新内容在底，锚定边 = 首可见项顶边）+ 右下角回底 FAB。
+// contentPadding 物理上下语义：top = 视觉顶（滚动可穿入），bottom = 输入栏上方留白（底锚线，与 Effects 读数同源）；
+// 短内容贴视觉顶（AI 助手式文档观感：新会话自顶向下写，非 IM 贴底）。
+@Composable
+internal fun MessageListBody(
+    listState: LazyListState,
+    innerPadding: PaddingValues,
+    listAnchor: ListAnchor,
+    touchFlag: ListTouchFlag,
+    followState: FollowState,
+    probeSlot: Int,
+    onJumpToBottom: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentTopInset: Dp = 0.dp,
+    positions: BodyReadPositions,
+    rows: List<MessageReadRow>,
+    pageMotion: PageRowMotion,
+    pagePending: Boolean,
+    coldTail: Boolean,
+    hasOlder: Boolean = false,
+    hasNewer: Boolean = false,
+    loadingOlder: Boolean = false,
+    onLoadPage: (Boolean) -> Unit = {},
+    onWarmPages: (Boolean) -> Unit = {},
+    interaction: MessageInteractionState? = null,
+    content: LazyListScope.() -> Unit,
+) {
+    val bodyPages = remember(positions) { BodyPagingEdges(positions) }
+    val paging = rememberPageScroll(listState, rows, hasOlder, hasNewer, onLoadPage, onWarmPages, touchFlag, bodyPages, pageMotion, pagePending, interaction)
+    val placed = remember(listState) { mutableStateOf(false) }
+    val cacheEnabled = placed.value
+    val cacheWindow = remember(cacheEnabled) {
+        LazyLayoutCacheWindow(aheadFraction = 0.5f, behindFraction = 0.2f, isNonScrollCachingEnabled = cacheEnabled)
+    }
+    val latexMeasurer = rememberLatexInlineMeasurer()
+    val scope = rememberCoroutineScope()
+    val streamPlacement = remember(listState, followState, touchFlag, scope) {
+        StreamTailPlacement(listState, followState, touchFlag, scope)
+    }
+    // 取证（随全局 ProbeGate）：jank 心跳 + Body 重组标记（判「content lambda 是否换新实例」）
+    ChatScrollJankTickerHost(probeSlot)
+    if (ProbeGate.ON) SideEffect { ChatScrollProbe.ev("Body重组", slot = probeSlot) }
+    Box(modifier.fillMaxSize()) {
+        CompositionLocalProvider(
+            LocalLatexMeasurer provides latexMeasurer,
+            LocalMessageInteraction provides interaction,
+            LocalListAnchor provides listAnchor,
+            LocalReadPositions provides positions,
+            LocalBodyPaging provides bodyPages,
+            LocalStreamForeground provides rememberStreamForeground(),
+            LocalStreamTailPlacement provides streamPlacement,
+        ) {
+            NativeMessageSelection(interaction) {
+                LazyColumn(
+                    state = listState,
+                    cacheWindow = cacheWindow,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        // 纯被动触摸标志：手指在屏时程序钉底一律不发（Initial pass、零消费，不抢手势）
+                        .trackListTouch(touchFlag)
+                        .nestedScroll(paging)
+                        .padding(top = innerPadding.calculateTopPadding())
+                        .layout { measurable, constraints ->
+                            // Let the actual first measure resolve the oversized tail offset. In the
+                            // predictive pass it would become an animated scroll correction.
+                            if (isLookingAhead && coldTail && !placed.value) {
+                                layout(constraints.maxWidth, constraints.maxHeight) {}
+                            } else {
+                                val list = measurable.measure(constraints)
+                                layout(list.width, list.height) { list.placeRelative(0, 0) }
+                            }
+                        }
+                        .onGloballyPositioned {
+                            positions.viewport = it
+                            if (!placed.value && listState.layoutInfo.totalItemsCount > 0) {
+                                placed.value = true
+                                ChatScrollProbe.ev("markdown first body", slot = probeSlot) { "visible=${listState.firstVisibleItemIndex}" }
+                            }
+                        },
+                    contentPadding = PaddingValues(
+                        start = Dimens.spacingL,
+                        end = Dimens.spacingL,
+                        top = Dimens.spacingL + contentTopInset,
+                        bottom = bottomAnchorPadding(innerPadding),
+                    ),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    content = content,
+                )
+            }
+        }
+
+        if (interaction != null) {
+            InlineSelectionLifecycle(interaction, listState)
+        }
+
+        LoadOlderChip(
+            visible = loadingOlder && !listState.canScrollBackward,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = innerPadding.calculateTopPadding() + contentTopInset),
+        )
+
+        // 回底 FAB：右下角悬浮于输入栏上方，点击 = 显式回原点（含内层预览恢复跟尾）
+        FollowFab(
+            followState = followState,
+            onClick = onJumpToBottom,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(
+                    end = Dimens.spacingL,
+                    bottom = innerPadding.calculateBottomPadding() + Dimens.spacingL,
+                ),
+        )
+    }
+}
+
+// FAB 显隐跟随态读点收口：isFollowing 的组合读只住本壳——跟随翻转只重组 FAB 一角，
+// MessageList/Body/LazyColumn/content 全不受牵连（可见项零重组合零重测量）。
+// 注：2026-11-11 A/B 实证（压制 FAB 顿感仍在）FAB 浮现已排除出顿感成因，维持原显隐语义。
+@Composable
+private fun FollowFab(
+    followState: FollowState,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    JumpToBottomFab(visible = !followState.isFollowing, onClick = onClick, modifier = modifier)
+}

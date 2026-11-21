@@ -1,0 +1,62 @@
+package com.mine.minechat.feature.chat.composer
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import com.mine.minechat.core.model.ChatMessagePart
+import com.mine.minechat.core.model.ModelInfo
+import com.mine.minechat.core.model.RunMode
+import com.mine.minechat.core.model.SessionConfig
+import com.mine.minechat.core.model.ThinkingConfig
+import com.mine.minechat.feature.chat.navigation.SessionConfigTarget
+import dev.chrisbanes.haze.HazeState
+import kotlinx.coroutines.flow.StateFlow
+
+// ComposerBar 的回调/配置一次性捆绑包，供 ChatScreen 层装配、ComposerBar 消费；
+// 只装「接线」，会话状态（draft/attachments/generating 等）不入包。
+data class ComposerBindings(
+    val modelName: String = "",
+    val permissions: PermissionControls? = null,
+    val hazeState: HazeState? = null,
+    // 毛玻璃效果（全局一闸，与消息侧玻璃同开关）
+    val glassBlur: Boolean = false,
+    val messageAnimation: Boolean = false,
+    // 当前模型级思考配置（模型页拥有；聊天面板只读展示 + 快捷切档）。
+    val thinking: ThinkingConfig = ThinkingConfig(),
+    // 输入栏胶囊外沿上下文环的数据（最后一轮真实 usage + 生效窗口）；null = 不画环，生成中让位给四色生成描边。
+    val contextRing: ContextRingData? = null,
+    // 点发送键：空闲 = 发送；生成中 = 入队（判据在 ComposerBar：无内容时同一个键是停止）。
+    val onSendClick: () -> Unit = {},
+    val onCancelGenerate: () -> Unit = {},
+    val onCompressNow: () -> Unit = {},
+    val onPillDoubleClick: () -> Unit = {},
+    val onPillLongClick: () -> Unit = {},
+    // 长按后抬手（语音输入：松手即停止录音），与 onPillLongClick 成对。
+    val onPillLongPressEnd: () -> Unit = {},
+    // 语音输入状态与实时响度（0..1）；null = 该页不启用语音，录音期间以 pillAmplitude 画波形。
+    val voiceState: StateFlow<com.mine.minechat.feature.chat.voice.VoiceInputState>? = null,
+    val pillAmplitude: StateFlow<Float>? = null,
+    val onDraftChange: (String) -> Unit = {},
+    val onAddAttachments: (List<ChatMessagePart>) -> Unit = {},
+    // 超长粘贴（单次插入超阈值）→ 宿主持落盘成文件附件；null = 不转换（只读页等）。
+    val onLargePaste: ((String) -> Unit)? = null,
+    val onRemoveAttachment: (Int) -> Unit = {},
+    // 当前显示会话 id（空 = 新聊天未落库态）；记忆整页路由的参数源。
+    val sessionId: String = "",
+    // 模型 chip：候选（CHAT 类型）+ 当前选中 + 选中写回。
+    val chatModels: List<ModelInfo> = emptyList(),
+    val currentModelId: String = "",
+    val onModelSelect: (String) -> Unit = {},
+    // 思考档位点选：写回当前模型（模型页「思考字段」与这里同一份配置）。
+    val onThinkingLevelSelect: (Int) -> Unit = {},
+    val onRunModeSelect: (RunMode) -> Unit = {},
+    // 配置盒整页路由四路：工具/绑定(注入)/执行模式详情/压缩；第二参 = 点击瞬间的生效快照（配置子页首帧兜底）。
+    val onOpenSessionConfig: (SessionConfigTarget, SessionConfig?) -> Unit = { _, _ -> },
+    // 会话记忆整页路由（参数 = 会话 id）。
+    val onOpenSessionMemory: (String) -> Unit = {},
+    val onOpenSessionAutomation: ((String) -> Unit)? = null,
+)
+
+// 输入区悬浮卡（待发送/任务清单）的采样源：ChatScaffoldContent 注入，卡读它走输入框同槽表面体系
+data class ComposerGlass(val hazeState: HazeState? = null)
+
+val LocalComposerGlass = staticCompositionLocalOf { ComposerGlass() }

@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="datamanage_title">导入和导出</string>
+
+    <string name="datamanage_export">导出备份</string>
+    <string name="datamanage_export_desc">备份聊天记录、设置与附件到本地文件</string>
+    <string name="datamanage_import">导入恢复</string>
+    <string name="datamanage_import_desc">从备份数据替换当前数据。</string>
+    <string name="datamanage_import_passphrase_title">输入备份口令</string>
+
+    <string name="datamanage_scope_title">备份范围</string>
+    <string name="datamanage_scope_desc">聊天库、记忆库、知识库、设置与附件；不含工作区、崩溃日志和缓存</string>
+    <string name="datamanage_version_title">版本限制</string>
+    <string name="datamanage_version_desc">备份只能恢复到相同数据库版本的同一应用；升级后旧备份会失效</string>
+    <string name="datamanage_system_title">系统备份</string>
+    <string name="datamanage_system_desc">预览期已关闭 Android 自动备份；请使用本页手动导出</string>
+
+    <string name="datamanage_export_confirm_title">导出备份</string>
+    <string name="datamanage_export_confirm_message">将备份三库、设置与附件，预计 %1$s。</string>
+    <string name="datamanage_encrypt">使用口令加密（推荐）</string>
+    <string name="datamanage_passphrase">口令</string>
+    <string name="datamanage_passphrase_repeat">再次输入口令</string>
+    <string name="datamanage_passphrase_lost">口令丢失后备份无法恢复，请自行保管。</string>
+    <string name="datamanage_plain_warning">不加密的备份包含提供商 API Key，请妥善保管。</string>
+    <string name="datamanage_export_action">选择保存位置</string>
+
+    <string name="datamanage_import_confirm_title">恢复备份</string>
+    <string name="datamanage_import_confirm_message">将清空当前全部数据并恢复备份；恢复成功后不可撤销。</string>
+    <string name="datamanage_import_action">选择备份文件</string>
+    <string name="datamanage_import_preview_title">备份预览</string>
+    <string name="datamanage_import_preview_message">导出时间：%1$s\n设备：%2$s\n大小：%3$s\n加密：%4$s</string>
+    <string name="datamanage_import_red">将清空当前全部数据，且恢复成功后不可撤销</string>
+    <string name="datamanage_import_warning">当前数据将被覆盖</string>
+
+    <string name="datamanage_restart_title">恢复完成</string>
+    <string name="datamanage_restart_message">需要重启应用才能使用恢复后的数据。点击后应用会自动重启。</string>
+    <string name="datamanage_restart_action">立即重启</string>
+    <string name="datamanage_restarting">正在重启应用…</string>
+
+    <string name="datamanage_cancel">取消</string>
+    <string name="datamanage_confirm">确认</string>
+    <string name="datamanage_progress_export">正在导出…</string>
+    <string name="datamanage_progress_import">正在恢复…</string>
+    <string name="datamanage_progress_preparing">正在准备…</string>
+    <string name="datamanage_progress_freezing">正在冻结数据…</string>
+    <string name="datamanage_progress_snapshot">正在快照 %1$s…</string>
+    <string name="datamanage_progress_packing">正在打包…</string>
+    <string name="datamanage_progress_encrypting">正在加密…</string>
+    <string name="datamanage_maintenance_title">维护中</string>
+    <string name="datamanage_maintenance_desc">正在读写备份，请勿退出应用</string>
+
+    <string name="datamanage_success_export">备份已导出（%1$s）</string>
+    <string name="datamanage_success_import">恢复完成，请重新打开应用</string>
+    <string name="datamanage_fail_auth">口令错误或备份损坏</string>
+    <string name="datamanage_fail_space">存储空间不足</string>
+    <string name="datamanage_fail_zip">备份文件损坏</string>
+    <string name="datamanage_fail_generic">操作失败：%1$s</string>
+    <string name="datamanage_export_failed">导出失败</string>
+    <string name="datamanage_import_failed">恢复失败</string>
+    <string name="datamanage_cancelled">已取消</string>
+    <string name="datamanage_encrypted">是</string>
+    <string name="datamanage_plain">否</string>
+    <string name="datamanage_size_unknown">未知</string>
+    <string name="datamanage_estimate">约 %1$s</string>
+    <string name="datamanage_last_report">上次恢复：%1$s</string>
+    <string name="datamanage_last_report_none">无</string>
+    <string name="datamanage_backup_name">minechat-backup-%1$s.mcb</string>
+    <string name="datamanage_passphrase_mismatch">两次输入的口令不一致</string>
+    <string name="datamanage_passphrase_empty">口令不能为空</string>
+    <string name="datamanage_cancel_failed">已取消，但未能删除半截文件</string>
+    <string name="datamanage_export_prepare_failed">无法创建备份文件</string>
+    <string name="datamanage_import_open_failed">无法打开备份文件</string>
+    <string name="datamanage_version_mismatch">备份版本不匹配</string>
+    <string name="datamanage_report_success">成功</string>
+    <string name="datamanage_report_rolled_back">已回滚</string>
+    <string name="datamanage_report_aborted">未开始</string>
+    <string name="datamanage_report_failed">失败</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Created with Grafika (https://www.grafika.cc/) -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:svg="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="720" height="1610" viewBox="0 0 360 805" preserveAspectRatio="xMidYMid meet">
+	<rect x="0" y="0" width="360" height="805" fill="#3D3D3D" />
+	<rect x="0" y="0" width="360" height="805" rx="34" ry="34" id="矩形" style="fill:#000000;" />
+	<line x1="0" y1="34" x2="360" y2="34" id="线条" opacity="0.117647058823529" style="fill:none;stroke:#EDEDE9;stroke-linecap:round;stroke-linejoin:round;stroke-width:1;" />
+	<path d="M45 678 C28.43 678 15 691.43 15 708 L15 760 C15 776.57 28.43 790 45 790 L315 790 C331.57 790 345 776.57 345 760 L345 708 C345 691.43 331.57 678 315 678 L45 678 Z M127 739 C118.72 739 112 745.72 112 754 L112 764 C112 772.28 118.72 779 127 779 L233 779 C241.28 779 248 772.28 248 764 L248 754 C248 745.72 241.28 739 233 739 L127 739 Z" fill-rule="evenodd" id="路径" style="fill:#3D3D3D;" />
+	<rect x="116" y="743" width="128" height="32" rx="15" ry="15" id="矩形 5" style="fill:#3D3D3D;stroke:#EDEDE9;stroke-linecap:round;stroke-linejoin:round;stroke-width:1;" />
+</svg>

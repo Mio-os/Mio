@@ -1,0 +1,464 @@
+[
+ {
+  "id": "png_ccv3_priority",
+  "fileName": "c1.png",
+  "fileBase64": "iVBORw0KGgoAAAHudEVYdGNoYXJhAGV5SnpjR1ZqSWpvZ0ltTm9ZWEpoWDJOaGNtUmZkak1pTENBaWMzQmxZMTkyWlhKemFXOXVJam9nSWpNdU1DSXNJQ0p1WVcxbElqb2dJdWVVc3VXTm9lZUpoeUlzSUNKa1pYTmpjbWx3ZEdsdmJpSTZJQ0pCNW8rUDZMK3dJaXdnSW1acGNuTjBYMjFsY3lJNklDSkI1YnlBNVp5Nklpd2dJbUYyWVhSaGNpSTZJQ0p1YjI1bElpd2dJbU5vWVhRaU9pQWlJaXdnSW5SaGJHdGhkR2wyWlc1bGMzTWlPaUF3TGpVc0lDSm1ZWFlpT2lCbVlXeHpaU3dnSW5SaFozTWlPaUJiWFN3Z0ltTnlaV0YwYjNJaU9pQWlJaXdnSW1OeVpXRjBaVjlrWVhSbElqb2dJaUlzSUNKa1lYUmhJam9nZXlKdVlXMWxJam9nSXVlVXN1V05vZWVKaHlJc0lDSmtaWE5qY21sd2RHbHZiaUk2SUNKQjVvK1A2TCt3SWl3Z0luQmxjbk52Ym1Gc2FYUjVJam9nSWlJc0lDSnpZMlZ1WVhKcGJ5STZJQ0lpTENBaVptbHljM1JmYldWeklqb2dJa0hsdklEbG5Mb2lMQ0FpYldWelgyVjRZVzF3YkdVaU9pQWlJbjE5RRZIcQAACOF0RVh0Y2N2MwBleUp6Y0dWaklqb2dJbU5vWVhKaFgyTmhjbVJmZGpNaUxDQWljM0JsWTE5MlpYSnphVzl1SWpvZ0lqTXVNQ0lzSUNKdVlXMWxJam9nSXVTNW1lV05vZWVKaHlJc0lDSmtaWE5qY21sd2RHbHZiaUk2SUNKQzVvK1A2TCt3ZTN0amFHRnlmWDBpTENBaWNHVnljMjl1WVd4cGRIa2lPaUFpUXVhQXArYWd2Q0lzSUNKelkyVnVZWEpwYnlJNklDSkM1Wnk2NXBtdklpd2dJbVpwY25OMFgyMWxjeUk2SUNKQzVieUE1Wnk2SWl3Z0ltMWxjMTlsZUdGdGNHeGxJam9nSWp4VFZFRlNWRDVDNTZTNjVMNkxJaXdnSW1GMllYUmhjaUk2SUNKdWIyNWxJaXdnSW1Ob1lYUWlPaUFpSWl3Z0luUmhiR3RoZEdsMlpXNWxjM01pT2lBd0xqVXNJQ0ptWVhZaU9pQm1ZV3h6WlN3Z0luUmhaM01pT2lCYkl1YTFpK2l2bFNJc0lDTGt1WmtpWFN3Z0ltTnlaV0YwYjNJaU9pQWk1TG1aNUwyYzZJQ0ZJaXdnSW1OeVpXRjBaVjlrWVhSbElqb2dJaUlzSUNKa1lYUmhJam9nZXlKdVlXMWxJam9nSXVTNW1lV05vZWVKaHlJc0lDSmtaWE5qY21sd2RHbHZiaUk2SUNKQzVvK1A2TCt3ZTN0amFHRnlmWDBpTENBaWNHVnljMjl1WVd4cGRIa2lPaUFpUXVhQXArYWd2Q0lzSUNKelkyVnVZWEpwYnlJNklDSkM1Wnk2NXBtdklpd2dJbVpwY25OMFgyMWxjeUk2SUNKQzVieUE1Wnk2SWl3Z0ltMWxjMTlsZUdGdGNHeGxJam9nSWp4VFZFRlNWRDVDNTZTNjVMNkxJaXdnSW1OeVpXRjBiM0lpT2lBaTVMbVo1TDJjNklDRklpd2dJbU5vWVhKaFkzUmxjbDkyWlhKemFXOXVJam9nSWpJdU1DSXNJQ0owWVdkeklqb2dXeUxtdFl2b3I1VWlMQ0FpNUxtWklsMHNJQ0pqY21WaGRHOXlYMjV2ZEdWeklqb2dJa0xscElmbXM2Z2lMQ0FpYzNsemRHVnRYM0J5YjIxd2RDSTZJQ0pDNTdPNzU3dWY1bytRNTZTNklpd2dJbkJ2YzNSZmFHbHpkRzl5ZVY5cGJuTjBjblZqZEdsdmJuTWlPaUFpUXVXUWp1ZTlyaUlzSUNKaGJIUmxjbTVoZEdWZlozSmxaWFJwYm1keklqb2dXeUpDNWFTSE1TSXNJQ0lpWFN3Z0ltNXBZMnR1WVcxbElqb2dJdVd3aitTNW1TSXNJQ0psZUhSbGJuTnBiMjV6SWpvZ2V5SjBZV3hyWVhScGRtVnVaWE56SWpvZ01DNDFMQ0FpWm1GMklqb2dabUZzYzJVc0lDSjNiM0pzWkNJNklDSWlMQ0FpWkdWd2RHaGZjSEp2YlhCMElqb2dleUp3Y205dGNIUWlPaUFpSWl3Z0ltUmxjSFJvSWpvZ05Dd2dJbkp2YkdVaU9pQWljM2x6ZEdWdEluMHNJQ0p5WldkbGVGOXpZM0pwY0hSeklqb2dXM3NpYVdRaU9pQWlZaTF5TVNJc0lDSnpZM0pwY0hST1lXMWxJam9nSWtMb2hKcm1uS3dpTENBaVptbHVaRkpsWjJWNElqb2dJdVdUaUNJc0lDSnlaWEJzWVdObFUzUnlhVzVuSWpvZ0l1V1l2eUlzSUNKMGNtbHRVM1J5YVc1bmN5STZJRnRkTENBaWNHeGhZMlZ0Wlc1MElqb2dXekVzSURKZExDQWlaR2x6WVdKc1pXUWlPaUJtWVd4elpTd2dJbTFoY210a2IzZHVUMjVzZVNJNklHWmhiSE5sTENBaWNISnZiWEIwVDI1c2VTSTZJSFJ5ZFdVc0lDSnlkVzVQYmtWa2FYUWlPaUJtWVd4elpTd2dJbk4xWW5OMGFYUjFkR1ZTWldkbGVDSTZJREFzSUNKdGFXNUVaWEIwYUNJNklHNTFiR3dzSUNKdFlYaEVaWEIwYUNJNklHNTFiR3g5WFgwc0lDSmphR0Z5WVdOMFpYSmZZbTl2YXlJNklIc2libUZ0WlNJNklDTGt1Wm5saG9YbHRZemt1YVlpTENBaVpHVnpZM0pwY0hScGIyNGlPaUFpNUxtbTVvK1A2TCt3SWl3Z0ltVnVkSEpwWlhNaU9pQmJleUpwWkNJNklEY3NJQ0pyWlhseklqb2dXeUxrdVpucGxLNGlYU3dnSW5ObFkyOXVaR0Z5ZVY5clpYbHpJam9nVzEwc0lDSmpiMjF0Wlc1MElqb2dJdVM1bWVhZG9URWlMQ0FpWTI5dWRHVnVkQ0k2SUNMa3Vabmxob1hscnJreElpd2dJbU52Ym5OMFlXNTBJam9nZEhKMVpTd2dJbk5sYkdWamRHbDJaU0k2SUdaaGJITmxMQ0FpYVc1elpYSjBhVzl1WDI5eVpHVnlJam9nTWpBc0lDSmxibUZpYkdWa0lqb2dkSEoxWlN3Z0ltVjRkR1Z1YzJsdmJuTWlPaUI3SW5CdmMybDBhVzl1SWpvZ01Dd2dJbVJsY0hSb0lqb2dOQ3dnSW5KdmJHVWlPaUF3TENBaWMyVnNaV04wYVhabFRHOW5hV01pT2lBd0xDQWljSEp2WW1GaWFXeHBkSGtpT2lBeE1EQXNJQ0oxYzJWUWNtOWlZV0pwYkdsMGVTSTZJSFJ5ZFdWOWZTd2dleUpwWkNJNklDSmlMV1V5SWl3Z0ltdGxlWE1pT2lCYkl1bVVyaklpWFN3Z0ltTnZiblJsYm5RaU9pQWk1TG1aNVlhRjVhNjVNaUlzSUNKd2IzTnBkR2x2YmlJNklDSmlaV1p2Y21WZlkyaGhjaUlzSUNKcGJuTmxjblJwYjI1ZmIzSmtaWElpT2lBMUxDQWlaWGgwWlc1emFXOXVjeUk2SUhzaWNHOXphWFJwYjI0aU9pQWlZbVZtYjNKbFgyTm9ZWElpZlgxZGZYMTmUIFKUAAAAAElFTkSuQmCC",
+  "expect": {
+   "fields": {
+    "name": "乙卡片",
+    "description": "B描述{{char}}",
+    "personality": "B性格",
+    "scenario": "B场景",
+    "firstMessage": "B开场",
+    "mesExamples": "<START>B示例",
+    "systemPrompt": "B系统提示",
+    "postHistoryInstructions": "B后置",
+    "creatorNotes": "B备注",
+    "alternateGreetings": [
+     "B备1"
+    ],
+    "groupOnlyGreetings": [],
+    "nickname": "小乙",
+    "tags": [
+     "测试",
+     "乙"
+    ],
+    "creator": "乙作者",
+    "characterVersion": "2.0",
+    "source": ""
+   },
+   "book": {
+    "name": "乙内嵌书",
+    "entries": [
+     {
+      "entryId": "7",
+      "title": "乙条1",
+      "keys": [
+       "乙键"
+      ],
+      "keysecondary": [],
+      "content": "乙内容1",
+      "enabled": true,
+      "constant": true,
+      "selective": false,
+      "selectiveLogic": 0,
+      "position": 0,
+      "depth": 4,
+      "role": 0,
+      "sortOrder": 20,
+      "probability": 100,
+      "useProbability": true
+     },
+     {
+      "entryId": "b-e2",
+      "title": "",
+      "keys": [
+       "键2"
+      ],
+      "keysecondary": [],
+      "content": "乙内容2",
+      "enabled": true,
+      "constant": false,
+      "selective": false,
+      "selectiveLogic": 0,
+      "position": 0,
+      "depth": 4,
+      "role": 0,
+      "sortOrder": 5,
+      "probability": 100,
+      "useProbability": false
+     }
+    ]
+   },
+   "scripts": [
+    {
+     "id": "b-r1",
+     "name": "B脚本",
+     "findRegex": "哈",
+     "replaceString": "嘿",
+     "trimStrings": [],
+     "placement": [
+      1,
+      2
+     ],
+     "disabled": false,
+     "markdownOnly": false,
+     "promptOnly": true,
+     "runOnEdit": false,
+     "substituteRegex": false,
+     "minDepth": null,
+     "maxDepth": null
+    }
+   ]
+  }
+ },
+ {
+  "id": "png_ztxt_raw",
+  "fileName": "c2.png",
+  "fileBase64": "iVBORw0KGgoAAADwelRYdGNoYXJhAAB4nJWQsWoCQRCGX0W2FhHExjaPEWQZ9kaz5G73mB0WRQQ7sRBrwUawSBlIEySQl8kZH8OdI1uksLBZ/v+bf4aZXahQo1GjjjIvQKANUKHjQHU7bUFHpGC9k8Cg1xfsoEKxP5/7Znv83awFFhgM2Zr/ok+X3e76/S6ViaXAusLQ8uZr1RzOwiECAwl03qGQtACLF81QvgLbiA6DdPZ7Q5kFMekJlAHbzFRKz2PpJQT2lNtbi7pIT0ZJQ9KLR/ev0wd4B6XleR4VDDog67O/d2IiGmdQ1SX+W8yTdp5z/LS+fLyp5fIG+/6Ie6/htlUAAAAASUVORK5CYIIAAAHtdEVYdGNjdjMAZXlKemNHVmpJam9nSW1Ob1lYSmhYMk5oY21SZmRqTWlMQ0FpYzNCbFkxOTJaWEp6YVc5dUlqb2dJak11TUNJc0lDSnVZVzFsSWpvZ0l1ZVVzdVdOb2VlSmh5SXNJQ0prWlhOamNtbHdkR2x2YmlJNklDSkI1bytQNkwrd0lpd2dJbVpwY25OMFgyMWxjeUk2SUNKQjVieUE1Wnk2SWl3Z0ltRjJZWFJoY2lJNklDSnViMjVsSWl3Z0ltTm9ZWFFpT2lBaUlpd2dJblJoYkd0aGRHbDJaVzVsYzNNaU9pQXdMalVzSUNKbVlYWWlPaUJtWVd4elpTd2dJblJoWjNNaU9pQmJYU3dnSW1OeVpXRjBiM0lpT2lBaUlpd2dJbU55WldGMFpWOWtZWFJsSWpvZ0lpSXNJQ0prWVhSaElqb2dleUp1WVcxbElqb2dJdWVVc3VXTm9lZUpoeUlzSUNKa1pYTmpjbWx3ZEdsdmJpSTZJQ0pCNW8rUDZMK3dJaXdnSW5CbGNuTnZibUZzYVhSNUlqb2dJaUlzSUNKelkyVnVZWEpwYnlJNklDSWlMQ0FpWm1seWMzUmZiV1Z6SWpvZ0lrSGx2SURsbkxvaUxDQWliV1Z6WDJWNFlXMXdiR1VpT2lBaUluMTk+hfn6",
+  "expect": {
+   "fields": {
+    "name": "丙卡片",
+    "description": "C描述",
+    "personality": "",
+    "scenario": "",
+    "firstMessage": "C开场",
+    "mesExamples": "",
+    "systemPrompt": "",
+    "postHistoryInstructions": "",
+    "creatorNotes": "C备注",
+    "alternateGreetings": [],
+    "groupOnlyGreetings": [],
+    "nickname": "",
+    "tags": [],
+    "creator": "",
+    "characterVersion": "",
+    "source": ""
+   },
+   "book": null,
+   "scripts": []
+  }
+ },
+ {
+  "id": "png_itxt_plain",
+  "fileName": "c3.png",
+  "fileBase64": "iVBORw0KGgoAAAKSaVRYdGNjdjMAAAAAAABleUp6Y0dWaklqb2dJbU5vWVhKaFgyTmhjbVJmZGpNaUxDQWljM0JsWTE5MlpYSnphVzl1SWpvZ0lqTXVNQ0lzSUNKdVlXMWxJam9nSXVTNGdlV05vZWVKaHlJc0lDSmtaWE5qY21sd2RHbHZiaUk2SUNKRTVvK1A2TCt3SWl3Z0ltWnBjbk4wWDIxbGN5STZJQ0pFNWJ5QTVaeTZJaXdnSW1GMllYUmhjaUk2SUNKdWIyNWxJaXdnSW1Ob1lYUWlPaUFpSWl3Z0luUmhiR3RoZEdsMlpXNWxjM01pT2lBd0xqVXNJQ0ptWVhZaU9pQm1ZV3h6WlN3Z0luUmhaM01pT2lCYlhTd2dJbU55WldGMGIzSWlPaUFpSWl3Z0ltTnlaV0YwWlY5a1lYUmxJam9nSWlJc0lDSmtZWFJoSWpvZ2V5SnVZVzFsSWpvZ0l1UzRnZVdOb2VlSmh5SXNJQ0prWlhOamNtbHdkR2x2YmlJNklDSkU1bytQNkwrd0lpd2dJbkJsY25OdmJtRnNhWFI1SWpvZ0lpSXNJQ0p6WTJWdVlYSnBieUk2SUNJaUxDQWlabWx5YzNSZmJXVnpJam9nSWtUbHZJRGxuTG9pTENBaWJXVnpYMlY0WVcxd2JHVWlPaUFpSWl3Z0ltVjRkR1Z1YzJsdmJuTWlPaUI3SW5KbFoyVjRYM05qY21sd2RITWlPaUJiZXlKelkzSnBjSFJPWVcxbElqb2dJa1RvaEpybW5Ld2lMQ0FpWm1sdVpGSmxaMlY0SWpvZ0ltUWlMQ0FpY21Wd2JHRmpaVk4wY21sdVp5STZJQ0pFSWl3Z0luQnNZV05sYldWdWRDSTZJRnMxWFgxZGZYMTmc+FveAAAAAElFTkSuQmCC",
+  "expect": {
+   "fields": {
+    "name": "丁卡片",
+    "description": "D描述",
+    "personality": "",
+    "scenario": "",
+    "firstMessage": "D开场",
+    "mesExamples": "",
+    "systemPrompt": "",
+    "postHistoryInstructions": "",
+    "creatorNotes": "",
+    "alternateGreetings": [],
+    "groupOnlyGreetings": [],
+    "nickname": "",
+    "tags": [],
+    "creator": "",
+    "characterVersion": "",
+    "source": ""
+   },
+   "book": null,
+   "scripts": [
+    {
+     "id": "rx-0",
+     "name": "D脚本",
+     "findRegex": "d",
+     "replaceString": "D",
+     "trimStrings": [],
+     "placement": [
+      5
+     ],
+     "disabled": false,
+     "markdownOnly": false,
+     "promptOnly": false,
+     "runOnEdit": false,
+     "substituteRegex": false,
+     "minDepth": null,
+     "maxDepth": null
+    }
+   ]
+  }
+ },
+ {
+  "id": "png_ccv3_bad_falls_chara",
+  "fileName": "c4.png",
+  "fileBase64": "iVBORw0KGgoAAAAXdEVYdGNjdjMAdG90YWxseSBub3QganNvbiEhZZ9qfwAAAUVpVFh0Y2hhcmEAAQAAAAB4nJVRPUsDQRD9K2FrDQmHjb2/IoRlvJvocne7x+x4JIQDGz9R0lja2FgGG4uI4J/xov4Ld9acCGJhs8y8N2/27du58hWmaren0kMg0ClQputEbfUioWskb5yVgaQ/ENhCidKuzy/b67u3izMBM/QpmYo3o3vrxeL95UGYiSHPukQf8fb5uL19EhxqYCABrbMoSDDA0kvNUOTApkaLXpSD/o7sgjrUEyg8xpkDoUZj0RICO+rksUWdhaODQg2hnv/XfxUCcBYKw7NulU/RAhnX9X89MSAap1BWxbeLGHLKSHrfufyXn9OT9vHqdXUvo2iZTNw5miuTyQhuD4XJcRZhkXzcLFUMwFkOih+Lliv1hXuGSDAdSWzGeiR5qHaUoUSWDOS6adDLV/voqnLebNIYNs24aZpPj5/BkS1mFC4AAAAASUVORK5CYII=",
+  "expect": {
+   "fields": {
+    "name": "戊卡片",
+    "description": "E描述",
+    "personality": "",
+    "scenario": "",
+    "firstMessage": "E开场",
+    "mesExamples": "",
+    "systemPrompt": "",
+    "postHistoryInstructions": "",
+    "creatorNotes": "",
+    "alternateGreetings": [],
+    "groupOnlyGreetings": [],
+    "nickname": "",
+    "tags": [],
+    "creator": "",
+    "characterVersion": "",
+    "source": ""
+   },
+   "book": {
+    "name": "戊内嵌书",
+    "entries": [
+     {
+      "entryId": "e-1",
+      "title": "",
+      "keys": [
+       "戊键"
+      ],
+      "keysecondary": [],
+      "content": "戊内容",
+      "enabled": true,
+      "constant": true,
+      "selective": false,
+      "selectiveLogic": 0,
+      "position": 1,
+      "depth": 4,
+      "role": 0,
+      "sortOrder": 30,
+      "probability": 100,
+      "useProbability": false
+     }
+    ]
+   },
+   "scripts": []
+  }
+ },
+ {
+  "id": "json_v3_book_quirks",
+  "fileName": "c5.json",
+  "fileBase64": "77u/eyJzcGVjIjogImNoYXJhX2NhcmRfdjMiLCAic3BlY192ZXJzaW9uIjogIjMuMCIsICJuYW1lIjogIuaAqueZluWNoSIsICJ0YWdzIjogWyLmoLnmoIfnrb4iXSwgImNyZWF0b3IiOiAi5qC55L2c6ICFIiwgImRhdGEiOiB7Im5hbWUiOiAi5oCq55mW5Y2hIiwgImRlc2NyaXB0aW9uIjogIlHmj4/ov7AiLCAicGVyc29uYWxpdHkiOiAiUeaAp+agvCIsICJzY2VuYXJpbyI6ICIiLCAiZmlyc3RfbWVzIjogIlHlvIDlnLoiLCAibWVzX2V4YW1wbGUiOiAiIiwgImNyZWF0b3IiOiAiZGF0YeS9nOiAhSIsICJjaGFyYWN0ZXJfdmVyc2lvbiI6ICIzLjEiLCAiY3JlYXRvcl9ub3RlcyI6ICIiLCAic3lzdGVtX3Byb21wdCI6ICIiLCAicG9zdF9oaXN0b3J5X2luc3RydWN0aW9ucyI6ICIiLCAiYWx0ZXJuYXRlX2dyZWV0aW5ncyI6IFtdLCAiZXh0ZW5zaW9ucyI6IHsicmVnZXhfc2NyaXB0cyI6IFt7ImlkIjogInMxIiwgInNjcmlwdE5hbWUiOiAi5YWo6ZSuIiwgImZpbmRSZWdleCI6ICLnlLIiLCAicmVwbGFjZVN0cmluZyI6ICLkuZkiLCAidHJpbVN0cmluZ3MiOiBbInQxIiwgInQyIl0sICJwbGFjZW1lbnQiOiBbMSwgNSwgMF0sICJkaXNhYmxlZCI6IGZhbHNlLCAibWFya2Rvd25Pbmx5IjogdHJ1ZSwgInByb21wdE9ubHkiOiBmYWxzZSwgInJ1bk9uRWRpdCI6IHRydWUsICJzdWJzdGl0dXRlUmVnZXgiOiAxLCAibWluRGVwdGgiOiAyLCAibWF4RGVwdGgiOiBudWxsfSwgeyJmaW5kUmVnZXgiOiAieCJ9XX0sICJjaGFyYWN0ZXJfYm9vayI6IHsiZW50cmllcyI6IHsiazEiOiB7ImlkIjogMSwgImNvbW1lbnQiOiAxMjMsICJrZXlzIjogWyLmgKrnmZYiLCAiYiJdLCAic2Vjb25kYXJ5X2tleXMiOiBbInMiXSwgImNvbnRlbnQiOiAi55Sy5YaF5a65IiwgImNvbnN0YW50IjogdHJ1ZSwgInNlbGVjdGl2ZSI6IHRydWUsICJpbnNlcnRpb25fb3JkZXIiOiAxMCwgImV4dGVuc2lvbnMiOiB7InBvc2l0aW9uIjogNCwgImRlcHRoIjogMiwgInJvbGUiOiAxLCAic2VsZWN0aXZlTG9naWMiOiAzLCAicHJvYmFiaWxpdHkiOiA1MCwgInVzZVByb2JhYmlsaXR5IjogdHJ1ZX19LCAiazIiOiB7ImlkIjogImsyIiwgImtleXMiOiBbImEiXSwgImNvbnRlbnQiOiAi5LmZ5YaF5a65IiwgImVuYWJsZWQiOiBudWxsLCAicG9zaXRpb24iOiAiYWZ0ZXJfY2hhciJ9LCAiazMiOiB7ImlkIjogImszIiwgImtleXMiOiBbImMiXSwgImNvbnRlbnQiOiAi5LiZ5YaF5a65IiwgInBvc2l0aW9uIjogMH0sICJrNCI6IHsia2V5cyI6IFsieCJdLCAiY29udGVudCI6ICLml6BpZOadoeebriJ9LCAiazUiOiB7ImlkIjogIms1IiwgImtleXMiOiBbInkiXSwgImNvbnRlbnQiOiAi5rex5bqm5p2h55uuIiwgImV4dGVuc2lvbnMiOiB7InBvc2l0aW9uIjogMi43LCAiZGVwdGgiOiAiNiIsICJyb2xlIjogMn19fX19fQ==",
+  "expect": {
+   "fields": {
+    "name": "怪癖卡",
+    "description": "Q描述",
+    "personality": "Q性格",
+    "scenario": "",
+    "firstMessage": "Q开场",
+    "mesExamples": "",
+    "systemPrompt": "",
+    "postHistoryInstructions": "",
+    "creatorNotes": "",
+    "alternateGreetings": [],
+    "groupOnlyGreetings": [],
+    "nickname": "",
+    "tags": [
+     "根标签"
+    ],
+    "creator": "data作者",
+    "characterVersion": "3.1",
+    "source": ""
+   },
+   "book": {
+    "name": "怪癖卡 的世界书",
+    "entries": [
+     {
+      "entryId": "1",
+      "title": "123",
+      "keys": [
+       "怪癖",
+       "b"
+      ],
+      "keysecondary": [
+       "s"
+      ],
+      "content": "甲内容",
+      "enabled": true,
+      "constant": true,
+      "selective": true,
+      "selectiveLogic": 3,
+      "position": 4,
+      "depth": 2,
+      "role": 1,
+      "sortOrder": 10,
+      "probability": 50,
+      "useProbability": true
+     },
+     {
+      "entryId": "k2",
+      "title": "",
+      "keys": [
+       "a"
+      ],
+      "keysecondary": [],
+      "content": "乙内容",
+      "enabled": false,
+      "constant": false,
+      "selective": false,
+      "selectiveLogic": 0,
+      "position": 1,
+      "depth": 4,
+      "role": 0,
+      "sortOrder": 100,
+      "probability": 100,
+      "useProbability": false
+     },
+     {
+      "entryId": "k3",
+      "title": "",
+      "keys": [
+       "c"
+      ],
+      "keysecondary": [],
+      "content": "丙内容",
+      "enabled": true,
+      "constant": false,
+      "selective": false,
+      "selectiveLogic": 0,
+      "position": 1,
+      "depth": 4,
+      "role": 0,
+      "sortOrder": 100,
+      "probability": 100,
+      "useProbability": false
+     },
+     {
+      "entryId": "entry-3",
+      "title": "",
+      "keys": [
+       "x"
+      ],
+      "keysecondary": [],
+      "content": "无id条目",
+      "enabled": true,
+      "constant": false,
+      "selective": false,
+      "selectiveLogic": 0,
+      "position": 1,
+      "depth": 4,
+      "role": 0,
+      "sortOrder": 100,
+      "probability": 100,
+      "useProbability": false
+     },
+     {
+      "entryId": "k5",
+      "title": "",
+      "keys": [
+       "y"
+      ],
+      "keysecondary": [],
+      "content": "深度条目",
+      "enabled": true,
+      "constant": false,
+      "selective": false,
+      "selectiveLogic": 0,
+      "position": 2,
+      "depth": 6,
+      "role": 2,
+      "sortOrder": 100,
+      "probability": 100,
+      "useProbability": false
+     }
+    ]
+   },
+   "scripts": [
+    {
+     "id": "s1",
+     "name": "全键",
+     "findRegex": "甲",
+     "replaceString": "乙",
+     "trimStrings": [
+      "t1",
+      "t2"
+     ],
+     "placement": [
+      1,
+      5
+     ],
+     "disabled": false,
+     "markdownOnly": true,
+     "promptOnly": false,
+     "runOnEdit": true,
+     "substituteRegex": true,
+     "minDepth": 2,
+     "maxDepth": null
+    },
+    {
+     "id": "rx-1",
+     "name": "",
+     "findRegex": "x",
+     "replaceString": "",
+     "trimStrings": [],
+     "placement": [],
+     "disabled": false,
+     "markdownOnly": false,
+     "promptOnly": false,
+     "runOnEdit": false,
+     "substituteRegex": false,
+     "minDepth": null,
+     "maxDepth": null
+    }
+   ]
+  }
+ },
+ {
+  "id": "json_v2_extensions",
+  "fileName": "c6.json",
+  "fileBase64": "eyJzcGVjIjogImNoYXJhX2NhcmRfdjIiLCAic3BlY192ZXJzaW9uIjogIjIuMCIsICJuYW1lIjogIlYy5Y2hIiwgImRhdGEiOiB7Im5hbWUiOiAiVjLljaEiLCAiZGVzY3JpcHRpb24iOiAiVjLmj4/ov7AiLCAicGVyc29uYWxpdHkiOiAiIiwgInNjZW5hcmlvIjogIiIsICJmaXJzdF9tZXMiOiAiVjLlvIDlnLoiLCAibWVzX2V4YW1wbGUiOiAiIiwgImNyZWF0b3IiOiAiVjLkvZzogIUiLCAiY2hhcmFjdGVyX3ZlcnNpb24iOiAiMS41IiwgInRhZ3MiOiBbIlYyIl0sICJjcmVhdG9yX25vdGVzIjogIlYy5aSH5rOoIiwgInN5c3RlbV9wcm9tcHQiOiAiVjLns7vnu58iLCAicG9zdF9oaXN0b3J5X2luc3RydWN0aW9ucyI6ICJWMuWQjue9riIsICJhbHRlcm5hdGVfZ3JlZXRpbmdzIjogWyJWMuWkhyJdLCAiZXh0ZW5zaW9ucyI6IHsidGFsa2F0aXZlbmVzcyI6IDAuNSwgImZhdiI6IGZhbHNlLCAiZGVwdGhfcHJvbXB0IjogeyJwcm9tcHQiOiAiVjLmt7HluqYiLCAiZGVwdGgiOiA0LCAicm9sZSI6ICJzeXN0ZW0ifSwgIndvcmxkYm9vayI6IHsiZW50cmllcyI6IHsidzEiOiB7ImtleSI6IFsi5LiN6K+l5Ye6546wIl0sICJjb250ZW50IjogIuS4jeivpeWvvOWFpSIsICJjb21tZW50IjogIiIsICJjb25zdGFudCI6IHRydWV9fX0sICJyZWdleF9zY3JpcHRzIjogW3siaWQiOiAidjItciIsICJzY3JpcHROYW1lIjogIlYy6ISa5pysIiwgImZpbmRSZWdleCI6ICIvKOWTiCspL2kiLCAicmVwbGFjZVN0cmluZyI6ICIkMSIsICJ0cmltU3RyaW5ncyI6IFtdLCAicGxhY2VtZW50IjogWzJdLCAiZGlzYWJsZWQiOiB0cnVlLCAibWFya2Rvd25Pbmx5IjogZmFsc2UsICJwcm9tcHRPbmx5IjogZmFsc2UsICJydW5PbkVkaXQiOiBmYWxzZSwgInN1YnN0aXR1dGVSZWdleCI6IDAsICJtaW5EZXB0aCI6IG51bGwsICJtYXhEZXB0aCI6IDN9XX19fQ==",
+  "expect": {
+   "fields": {
+    "name": "V2卡",
+    "description": "V2描述",
+    "personality": "",
+    "scenario": "",
+    "firstMessage": "V2开场",
+    "mesExamples": "",
+    "systemPrompt": "V2系统",
+    "postHistoryInstructions": "V2后置",
+    "creatorNotes": "V2备注",
+    "alternateGreetings": [
+     "V2备"
+    ],
+    "groupOnlyGreetings": [],
+    "nickname": "",
+    "tags": [
+     "V2"
+    ],
+    "creator": "V2作者",
+    "characterVersion": "1.5",
+    "source": ""
+   },
+   "book": null,
+   "scripts": [
+    {
+     "id": "v2-r",
+     "name": "V2脚本",
+     "findRegex": "/(哈+)/i",
+     "replaceString": "$1",
+     "trimStrings": [],
+     "placement": [
+      2
+     ],
+     "disabled": true,
+     "markdownOnly": false,
+     "promptOnly": false,
+     "runOnEdit": false,
+     "substituteRegex": false,
+     "minDepth": null,
+     "maxDepth": 3
+    }
+   ]
+  }
+ },
+ {
+  "id": "json_v1_bare",
+  "fileName": "c7.json",
+  "fileBase64": "eyJuYW1lIjogIuiAgeWNoSIsICJkZXNjcmlwdGlvbiI6ICJWMeaPj+i/sCIsICJwZXJzb25hbGl0eSI6ICLli4ciLCAic2NlbmFyaW8iOiAi5rGf5rmWIiwgImZpcnN0X21lcyI6ICJWMeW8gOWcuiIsICJtZXNfZXhhbXBsZSI6ICI8U1RBUlQ+5L6LIiwgImNoYXJhY3Rlcl92ZXJzaW9uIjogIjEuMCIsICJzb3VyY2UiOiAi5pen5p2l5rqQIiwgInRhZ3MiOiBbIuatpuS+oCIsICJWMSJdLCAiY3JlYXRvciI6ICLlj6TkuroiLCAiY2hhcmFjdGVyX2Jvb2siOiB7ImVudHJpZXMiOiBbeyJpZCI6ICJ4IiwgImtleXMiOiBbImsiXSwgImNvbnRlbnQiOiAi5bqU5Lii5byDIn1dfSwgImV4dGVuc2lvbnMiOiB7InJlZ2V4X3NjcmlwdHMiOiBbeyJzY3JpcHROYW1lIjogIuW6lOS4ouW8gyIsICJmaW5kUmVnZXgiOiAicSJ9XX19",
+  "expect": {
+   "fields": {
+    "name": "老卡",
+    "description": "V1描述",
+    "personality": "勇",
+    "scenario": "江湖",
+    "firstMessage": "V1开场",
+    "mesExamples": "<START>例",
+    "systemPrompt": "",
+    "postHistoryInstructions": "",
+    "creatorNotes": "",
+    "alternateGreetings": [],
+    "groupOnlyGreetings": [],
+    "nickname": "",
+    "tags": [
+     "武侠",
+     "V1"
+    ],
+    "creator": "古人",
+    "characterVersion": "",
+    "source": ""
+   },
+   "book": null,
+   "scripts": []
+  }
+ }
+]

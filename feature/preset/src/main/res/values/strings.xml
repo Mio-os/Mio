@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 预设列表 -->
+    <string name="preset_title">预设</string>
+    <string name="preset_create">添加预设</string>
+    <string name="preset_name_label">预设名称</string>
+    <string name="preset_create_confirm">新建预设</string>
+    <string name="preset_import">导入预设文件</string>
+    <string name="preset_import_success">导入成功</string>
+    <string name="preset_import_failed">导入失败，文件无法解析</string>
+    <string name="preset_cancel">取消</string>
+    <string name="preset_untitled">未命名预设</string>
+    <string name="preset_empty">暂无预设，点击右上角 + 新建或导入</string>
+    <string name="preset_copy">复制</string>
+    <string name="preset_export">导出</string>
+    <string name="preset_export_success">导出成功</string>
+    <string name="preset_export_failed">导出失败，请重试</string>
+    <!-- 内置默认预设（B5：不可删除，要改 = 复制一份；PRESET 模式载荷兜底 + 对拍基准） -->
+    <string name="preset_builtin_badge">内置</string>
+    <string name="preset_delete">删除</string>
+    <string name="preset_delete_title">删除预设</string>
+    <string name="preset_delete_message">确定删除「%1$s」吗？此操作不可撤销。</string>
+
+    <!-- 预设详情 -->
+    <string name="preset_detail_title">预设详情</string>
+    <string name="preset_tab_entries">条目</string>
+    <string name="preset_tab_config">配置</string>
+    <string name="preset_name_field">预设名称</string>
+    <string name="preset_section_mounted">已挂载</string>
+    <string name="preset_section_unmounted">未挂载</string>
+    <string name="preset_entries_empty">暂无条目</string>
+    <string name="preset_add_entry">添加条目</string>
+    <string name="preset_mount">挂载</string>
+    <string name="preset_unmount">取消挂载</string>
+    <string name="preset_category_injection">注入</string>
+    <string name="preset_category_marker">标记</string>
+    <string name="preset_category_global_prompt">全局提示词</string>
+    <string name="preset_category_important_prompt">重要提示词</string>
+    <string name="preset_category_preset_prompt">预设提示词</string>
+
+    <!-- 参数页签（按产品裁剪仅露出 温度/Top P/输出预算；其余采样参数模型保留不露出，
+         squash 已迁至配置页签） -->
+    <string name="preset_hint_range_0_2">0 - 2</string>
+    <string name="preset_hint_range_0_1">0 - 1</string>
+    <string name="preset_hint_max_tokens">空 = 无限制</string>
+
+    <!-- 配置页签（预设正则脚本入口 + 其他设置） -->
+    <string name="preset_config_squash">合并相邻 system 消息</string>
+    <string name="preset_config_regex_card">预设正则脚本</string>
+    <string name="preset_config_regex_count">共 %1$d 条脚本</string>
+    <string name="preset_config_regex_manage">管理</string>
+
+    <!-- 条目编辑器 -->
+    <string name="preset_entry_title">条目详情</string>
+    <string name="preset_entry_missing">条目不存在或已删除</string>
+    <string name="preset_entry_tab_basic">基础</string>
+    <string name="preset_entry_tab_activation">激活</string>
+    <string name="preset_entry_readonly">标记条目不可编辑</string>
+    <string name="preset_field_name">名称</string>
+    <string name="preset_field_content">注入内容</string>
+    <string name="preset_field_role">注入角色</string>
+    <string name="preset_role_system">系统</string>
+    <string name="preset_role_user">用户</string>
+    <string name="preset_role_assistant">助手</string>
+    <string name="preset_field_position">注入位置</string>
+    <string name="preset_position_relative">相对</string>
+    <string name="preset_position_in_chat">对话内</string>
+    <string name="preset_field_depth">注入深度</string>
+    <string name="preset_field_order">注入顺序</string>
+</resources>

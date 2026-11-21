@@ -1,0 +1,58 @@
+package com.mine.minechat.core.domain.toolloop
+
+import com.mine.minechat.core.model.PromptMessage
+import com.mine.minechat.core.model.TokenUsage
+
+// 工具循环预算：轮间 token 估算 + 触发线 + 上下文超限判别。纯函数零 IO。
+// 估算增量优先（provider 回报 usage），否则按字符折算兜底。
+object ToolLoopBudget {
+    // 触发线 = 窗口 × 80%
+    const val TRIGGER_RATIO = 0.8
+
+    // 压缩后逐字保留的尾部 token 预算 = 窗口 × 16%
+    const val RETAIN_RATIO = 0.16
+
+    // 清旧时永远保留的最近工具结果条数（协议安全底线）
+    const val KEEP_LAST_TOOL_RESULT = 1
+
+    // 兜底折算的字符/token 比（取 3 兼顾中英，宁估高不估低）
+    private const val CHARS_PER_TOKEN = 3
+
+    // 协议开销与折算误差的固定余量
+    private const val GUARD_TOKENS = 768
+
+    // 增量估算（需 provider 回报 usage）；无真实数返回 null 走兜底
+    fun estimateIncremental(last: TokenUsage?, newResultChars: Int): Int? =
+        last?.takeIf { it.promptTokens > 0 }
+            ?.let { it.promptTokens + it.completionTokens + newResultChars / CHARS_PER_TOKEN + GUARD_TOKENS }
+
+    // 兜底估算：全消息 + 工具定义 schema 折算
+    fun estimateFallback(messages: List<PromptMessage>, toolDefsChars: Int): Int =
+        (messages.sumOf(::promptChars) + toolDefsChars) / CHARS_PER_TOKEN + GUARD_TOKENS
+
+    fun triggerLine(windowTokens: Int): Int = (windowTokens * TRIGGER_RATIO).toInt()
+
+    // 压缩后尾部逐字保留的 token 预算
+    fun retainTokens(windowTokens: Int): Int = (windowTokens * RETAIN_RATIO).toInt()
+
+    // 单条消息 token 估算（与兜底同一把尺子）
+    fun messageTokens(m: PromptMessage): Int = promptChars(m) / CHARS_PER_TOKEN
+
+    // 字符折 token（与兜底口径共用同一把尺子）
+    fun charsToTokens(chars: Int): Int = chars / CHARS_PER_TOKEN
+
+    // 上下文超限错误判别：取各家关键词并集，漏认只少一次自动恢复
+    fun isContextOverflow(message: String?): Boolean {
+        val m = message?.lowercase() ?: return false
+        return OVERFLOW_HINTS.any { m.contains(it) }
+    }
+
+    private val OVERFLOW_HINTS = listOf(
+        "context length", "context window", "maximum context",
+        "prompt is too long", "request too large", "too many tokens",
+        "exceeds the maximum", "input token count", "maximum number of tokens",
+    )
+
+    private fun promptChars(m: PromptMessage): Int =
+        m.texts.sumOf { it.length } + m.toolCalls.sumOf { it.name.length + it.arguments.toString().length }
+}

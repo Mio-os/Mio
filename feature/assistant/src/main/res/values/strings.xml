@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 助手（Assistant） -->
+    <string name="assistant_title">助手</string>
+    <string name="assistant_create">新建助手</string>
+    <string name="assistant_empty">暂无助手，点击右上角 + 新建或导入</string>
+    <string name="assistant_detail_title">助手详情</string>
+    <string name="assistant_name_label">助手名称</string>
+    <string name="assistant_save">保存</string>
+    <string name="assistant_basic_settings">基础设定</string>
+    <string name="assistant_model_config">模型配置</string>
+    <string name="assistant_model_config_desc">请求体参数</string>
+    <string name="assistant_settings">助手设定</string>
+    <string name="assistant_settings_desc">助手背景和头像</string>
+    <string name="assistant_tavern_binding">绑定</string>
+    <string name="assistant_tavern_binding_desc">预设、知识库、工作区等</string>
+    <string name="assistant_binding_preset">预设</string>
+    <string name="assistant_binding_worldbook">世界书</string>
+    <string name="assistant_binding_regex">正则表达式</string>
+    <string name="assistant_binding_none">未选择</string>
+    <string name="assistant_binding_untitled">未命名</string>
+    <string name="assistant_binding_empty">暂无可选项，请先在全局库中添加</string>
+    <!-- 注入模式（B5，路线唯一权威 → st-boundary.md §1 第 5 条）：助手级默认，会话级覆盖在聊天页 -->
+    <string name="assistant_prompt_mode">注入模式</string>
+    <string name="assistant_prompt_mode_simple">普通提示</string>
+    <string name="assistant_prompt_mode_preset">预设</string>
+    <string name="assistant_prompt_mode_value_simple">普通提示（下方绑定暂不生效）</string>
+    <string name="assistant_prompt_mode_value_preset">预设（下方绑定生效中）</string>
+    <string name="assistant_chat_model">聊天模型</string>
+    <string name="assistant_chat_model_desc">设置助手默认使用的聊天模型</string>
+    <string name="assistant_chat_model_none">未选择</string>
+    <!-- 模型选择弹层·长按取消选择（2026-09-29 用户拍板：选择题的取消一律长按，先例 = 背景图行的长按移除） -->
+    <string name="assistant_model_deselect">取消选择</string>
+    <string name="assistant_model_deselect_confirm">确定取消选择吗？取消后此处将变为「未选择」。</string>
+    <string name="assistant_model_deselect_action">确定</string>
+    <string name="assistant_model_setting_section">模型设置</string>
+
+    <!-- 助手·自动压缩（design/功能/自动压缩/方案.md §1/§3.5；取值一律经 TaskModelResolver） -->
+    <string name="assistant_compress_model">压缩模型</string>
+    <string name="assistant_compress_model_desc">单独配置的模型，未选择则压缩不可用</string>
+    <string name="assistant_compress_model_required">请先在上方配置压缩模型</string>
+    <string name="assistant_compress_window_required">聊天模型未配置或已删除，压缩不可用</string>
+    <string name="assistant_compress_threshold">触发比例</string>
+    <string name="assistant_compress_trigger_off">自动压缩已关闭</string>
+    <string name="assistant_compress_trigger_desc">上下文越过后自动压缩一次：窗口的 %1$d%% ≈ %2$s</string>
+    <string name="assistant_compress_keep">保留比例</string>
+    <string name="assistant_compress_ratio">压缩比</string>
+    <string name="assistant_compress_keep_desc">压缩后逐字保留链尾：至多 %1$d%% ≈ %2$s（按本次实际用量算）</string>
+
+    <!-- 助手·上下文压缩分区（2026-10-27 用户令：自「参数设置」拆出独立分区，手动/自动枚举居首） -->
+    <string name="assistant_compress_section">上下文压缩</string>
+    <string name="assistant_compress_mode">压缩方式</string>
+    <string name="assistant_compress_mode_manual">手动</string>
+    <string name="assistant_compress_mode_auto">自动</string>
+
+    <string name="assistant_feature_section">功能配置</string>
+    <string name="assistant_local_tools">本地工具</string>
+    <string name="assistant_local_tools_desc">调用本地内置工具</string>
+    <string name="assistant_mcp">MCP</string>
+    <string name="assistant_mcp_desc">MCP云端服务</string>
+    <string name="assistant_memory">记忆</string>
+    <string name="assistant_memory_desc">这个角色自己的记忆：剧情沉淀与现场卡</string>
+    <string name="assistant_prompt_section">提示工程</string>
+    <string name="assistant_card_entry">角色卡</string>
+    <string name="assistant_card_desc">助手级角色卡字段</string>
+    <string name="assistant_worldbook">助手级世界书</string>
+    <string name="assistant_worldbook_desc">该助手私有的世界书</string>
+    <string name="assistant_regex">助手级正则表达式</string>
+    <string name="assistant_regex_desc">该助手私有的正则脚本</string>
+    <string name="assistant_create_confirm">创建</string>
+    <string name="assistant_import_png">角色卡 PNG</string>
+    <string name="assistant_import_json">角色卡 JSON</string>
+    <string name="assistant_import_success">导入成功</string>
+    <string name="assistant_import_failed">导入失败，文件无法解析</string>
+    <string name="assistant_avatar_hint">点击更换头像</string>
+    <string name="assistant_copy">复制</string>
+    <string name="assistant_export">导出</string>
+    <string name="assistant_export_success">导出成功</string>
+    <string name="assistant_export_failed">导出失败，请重试</string>
+    <string name="assistant_delete">删除</string>
+    <string name="assistant_delete_title">删除助手</string>
+    <string name="assistant_delete_message">确定删除「%1$s」吗？其下全部会话将一并删除，且无法恢复。</string>
+    <string name="assistant_cancel">取消</string>
+
+    <!-- 助手·背景 -->
+    <string name="assistant_background_section">背景</string>
+    <string name="assistant_background_gradient">渐变背景</string>
+    <string name="assistant_background_gradient_desc">优先于背景图的动态渐变背景</string>
+    <string name="assistant_background_pick">背景图</string>
+    <string name="assistant_background_none">未选择</string>
+    <string name="assistant_background_photo">照片</string>
+    <string name="assistant_background_link">链接</string>
+    <string name="assistant_background_url">输入图片链接</string>
+    <string name="assistant_background_url_hint">https://…</string>
+    <string name="assistant_background_remove">移除背景图</string>
+    <string name="assistant_background_remove_confirm">确定移除当前背景图？</string>
+    <string name="assistant_background_opacity">不透明度</string>
+
+    <!-- 助手·角色卡 -->
+    <string name="assistant_character_card">角色卡</string>
+    <string name="card_name">角色名称</string>
+    <string name="card_description">角色描述</string>
+    <string name="card_first_message">开场白</string>
+    <string name="card_personality">性格设定</string>
+    <string name="card_scenario">背景故事</string>
+    <string name="card_examples">对话示例</string>
+    <string name="card_examples_placeholder">&lt;character&gt;说的话\n{{user}} 用户说的话</string>
+    <string name="card_more_fields">更多角色字段</string>
+    <string name="card_more_fields_desc">性格特点、情景设定、对话实例</string>
+    <string name="card_alternate_greetings">备用开场白</string>
+    <string name="card_alternate_greetings_count">共 %1$d 条备用开场白</string>
+    <string name="card_greetings_add">添加备用开场白</string>
+    <string name="card_greetings_empty">暂无备用开场白，点击右上角 + 添加</string>
+    <string name="card_greetings_delete_title">删除备用开场白</string>
+    <string name="card_greetings_delete">删除</string>
+    <string name="card_greetings_delete_confirm">确定删除第 %1$d 条备用开场白吗？</string>
+    <string name="card_greetings_item_label">备用开场白 %1$d</string>
+</resources>

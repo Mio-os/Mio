@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>单库扁平表与会话树结构关系图解</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --card: #ffffff;
+    --text: #1e293b;
+    --muted: #64748b;
+    --border: #e2e8f0;
+    --brand: #2563eb;
+    --brand-light: #dbeafe;
+    --accent: #8b5cf6;
+    --accent-light: #ede9fe;
+    --success: #059669;
+    --success-light: #d1fae5;
+    --warn: #d97706;
+    --warn-light: #fef3c7;
+    --gray-badge: #f1f5f9;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 32px 20px;
+    line-height: 1.6;
+  }
+  .container { max-width: 1180px; margin: 0 auto; }
+  
+  h1 { font-size: 22px; font-weight: 700; margin-bottom: 8px; color: #0f172a; }
+  p.desc { font-size: 14px; color: var(--muted); margin-bottom: 24px; }
+  
+  .section-title {
+    font-size: 16px;
+    font-weight: 700;
+    margin: 32px 0 14px;
+    padding-left: 10px;
+    border-left: 4px solid var(--brand);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* 树形层级概览 */
+  .tree-wrapper {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    overflow-x: auto;
+  }
+  .ast-node {
+    border: 2px solid var(--brand-light);
+    background: #f0f7ff;
+    border-radius: 10px;
+    padding: 16px;
+  }
+  .ast-title { font-weight: 700; color: var(--brand); margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+  .session-group { display: flex; gap: 16px; flex-wrap: wrap; }
+  .session-node {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    flex: 1 1 480px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  }
+  .session-title { font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px dashed var(--border); }
+  
+  /* 对话流程图 */
+  .turn-flow { display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; }
+  .msg-row { display: flex; align-items: center; gap: 8px; }
+  .branch-box {
+    display: flex;
+    gap: 8px;
+    background: var(--gray-badge);
+    padding: 6px 10px;
+    border-radius: 6px;
+    border: 1px dashed #cbd5e1;
+    width: 100%;
+  }
+
+  /* 表格样式 */
+  .table-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    margin-bottom: 20px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+  }
+  .table-header {
+    background: #f8fafc;
+    padding: 10px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; text-align: left; }
+  th { background: #f8fafc; color: var(--muted); font-weight: 600; padding: 8px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  td { padding: 8px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  tr.highlight-active { background: #f0fdf4; }
+  tr.highlight-inactive { background: #fafafa; color: #94a3b8; }
+  
+  /* 徽章与标识 */
+  .badge {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  .b-blue { background: var(--brand-light); color: var(--brand); }
+  .b-purple { background: var(--accent-light); color: var(--accent); }
+  .b-green { background: var(--success-light); color: var(--success); }
+  .b-warn { background: var(--warn-light); color: var(--warn); }
+  .b-gray { background: #e2e8f0; color: #475569; }
+  
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+
+  /* 模拟器对照展示 */
+  .sim-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 14px; }
+  @media(max-width: 768px) { .sim-grid { grid-template-columns: 1fr; } }
+  
+  .chat-mock {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .bubble {
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    max-width: 90%;
+    position: relative;
+  }
+  .bubble.user { background: var(--brand); color: #fff; align-self: flex-end; }
+  .bubble.model { background: #f1f5f9; color: var(--text); align-self: flex-start; border: 1px solid var(--border); }
+  .bubble-actions {
+    margin-top: 6px;
+    display: flex;
+    gap: 8px;
+    font-size: 11px;
+    align-items: center;
+    color: var(--muted);
+  }
+  .page-indicator {
+    background: #e2e8f0;
+    padding: 1px 6px;
+    border-radius: 10px;
+    font-weight: 600;
+    color: #334155;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h1>助手 · 会话 · 消息扁平表结构图解</h1>
+  <p class="desc">
+    本实例展示 <b>2 个助手</b>、每个助手下包含 <b>2 个会话</b>、每个会话包含 <b>2 轮对话</b>，且助手的每一轮回复均存在 <b>2 个分支版本（重生成左右切换）</b> 在物理表与视图树中的存储映射。
+  </p>
+
+  <!-- 1. 层级关系与树图 -->
+  <div class="section-title">1. 层级拓扑全景图 (物理扁平存储 ➔ 逻辑树)</div>
+  <div class="tree-wrapper">
+    
+    <!-- 助手 1 -->
+    <div class="ast-node">
+      <div class="ast-title">
+        <span class="badge b-purple">助手 1</span>
+        <span>苏阿姨 (生活管家) · ID: <code class="mono">ast_01</code></span>
+      </div>
+      <div class="session-group">
+        <!-- 会话 101 -->
+        <div class="session-node">
+          <div class="session-title">
+            <span class="badge b-blue">会话 1</span> 炖红烧肉技巧 (ID: <code class="mono">ses_101</code>)
+          </div>
+          <div class="turn-flow">
+            <!-- 轮次 1 -->
+            <div class="msg-row">
+              <span class="badge b-gray">轮次 1 (用户)</span>
+              <span><code class="mono">M1</code>: 红烧肉怎么炖不柴？</span>
+            </div>
+            <div class="branch-box">
+              <span class="badge b-warn" style="height: fit-content;">助手双分支</span>
+              <div style="display:flex; flex-direction:column; gap:4px; width:100%;">
+                <div style="opacity:0.6;"><code class="mono">M2</code> [v0] 慢火炖 1 小时 (未选)</div>
+                <div style="color:var(--success); font-weight:600;"><code class="mono">M3</code> [v1] 先煎出油脂加开水小火焖 (当前选中 ◀)</div>
+              </div>
+            </div>
+            <!-- 轮次 2 -->
+            <div class="msg-row" style="margin-top:6px;">
+              <span class="badge b-gray">轮次 2 (用户)</span>
+              <span><code class="mono">M4</code>: 没有冰糖用白糖行吗？(Parent=M3)</span>
+            </div>
+            <div class="branch-box">
+              <span class="badge b-warn" style="height: fit-content;">助手双分支</span>
+              <div style="display:flex; flex-direction:column; gap:4px; width:100%;">
+                <div style="color:var(--success); font-weight:600;"><code class="mono">M5</code> [v0] 可以，炒糖色火候减小 (当前选中 ◀)</div>
+                <div style="opacity:0.6;"><code class="mono">M6</code> [v1] 可以但用量减 20% (未选)</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 会话 102 -->
+        <div class="session-node">
+          <div class="session-title">
+            <span class="badge b-blue">会话 2</span> 阳台养花推荐 (ID: <code class="mono">ses_102</code>)
+          </div>
+          <div class="turn-flow">
+            <div class="msg-row"><span class="badge b-gray">轮次 1</span> <code class="mono">M7</code>(User) ➔ <code class="mono">M8[v0]/M9[v1]</code>(Model 双分支)</div>
+            <div class="msg-row"><span class="badge b-gray">轮次 2</span> <code class="mono">M10</code>(User) ➔ <code class="mono">M11[v0]/M12[v1]</code>(Model 双分支)</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 助手 2 -->
+    <div class="ast-node" style="background:#fcfaff; border-color:var(--accent-light);">
+      <div class="ast-title" style="color:var(--accent);">
+        <span class="badge b-purple">助手 2</span>
+        <span>CodeMaster (编程助手) · ID: <code class="mono">ast_02</code></span>
+      </div>
+      <div class="session-group">
+        <div class="session-node">
+          <div class="session-title"><span class="badge b-blue">会话 3</span> 协程泄露排查 (ID: <code class="mono">ses_201</code>)</div>
+          <div class="turn-flow">
+            <div class="msg-row"><span class="badge b-gray">轮次 1</span> <code class="mono">M13</code>(User) ➔ <code class="mono">M14[v0]/M15[v1]</code>(Model)</div>
+            <div class="msg-row"><span class="badge b-gray">轮次 2</span> <code class="mono">M16</code>(User) ➔ <code class="mono">M17[v0]/M18[v1]</code>(Model)</div>
+          </div>
+        </div>
+        <div class="session-node">
+          <div class="session-title"><span class="badge b-blue">会话 4</span> SQL 树查询设计 (ID: <code class="mono">ses_202</code>)</div>
+          <div class="turn-flow">
+            <div class="msg-row"><span class="badge b-gray">轮次 1</span> <code class="mono">M19</code>(User) ➔ <code class="mono">M20[v0]/M21[v1]</code>(Model)</div>
+            <div class="msg-row"><span class="badge b-gray">轮次 2</span> <code class="mono">M22</code>(User) ➔ <code class="mono">M23[v0]/M24[v1]</code>(Model)</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- 2. 数据库实体表 (SQL 视角) -->
+  <div class="section-title">2. 数据库真实平铺表 (以会话 101 为例展开)</div>
+
+  <!-- assistant 表 -->
+  <div class="table-card">
+    <div class="table-header">
+      <span>表 1: <code class="mono">assistant</code> (助手表 - 2条)</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>id (PK)</th>
+          <th>name</th>
+          <th>system_prompt</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code class="mono">ast_01</code></td>
+          <td><b>苏阿姨 (生活管家)</b></td>
+          <td>你是一个热情细心的生活助理...</td>
+        </tr>
+        <tr>
+          <td><code class="mono">ast_02</code></td>
+          <td><b>CodeMaster</b></td>
+          <td>你是一个资深系统架构专家...</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- session 表 -->
+  <div class="table-card">
+    <div class="table-header">
+      <span>表 2: <code class="mono">session</code> (会话/房间表 - 4条)</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>id (PK)</th>
+          <th>assistant_id (FK)</th>
+          <th>title</th>
+          <th>model_id</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="highlight-active">
+          <td><code class="mono">ses_101</code></td>
+          <td><code class="mono">ast_01</code></td>
+          <td>炖红烧肉技巧 (本例重点展示)</td>
+          <td>gemini-2.5-flash</td>
+        </tr>
+        <tr>
+          <td><code class="mono">ses_102</code></td>
+          <td><code class="mono">ast_01</code></td>
+          <td>阳台养花推荐</td>
+          <td>gemini-2.5-flash</td>
+        </tr>
+        <tr>
+          <td><code class="mono">ses_201</code></td>
+          <td><code class="mono">ast_02</code></td>
+          <td>协程泄露排查</td>
+          <td>claude-sonnet-4-5</td>
+        </tr>
+        <tr>
+          <td><code class="mono">ses_202</code></td>
+          <td><code class="mono">ast_02</code></td>
+          <td>SQL 树查询设计</td>
+          <td>gpt-4o</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- message 表 -->
+  <div class="table-card">
+    <div class="table-header">
+      <span>表 3: <code class="mono">message</code> (扁平消息树 - 会话 ses_101 的 6 行物理记录)</span>
+      <span class="badge b-warn">核心重点：左右切换与树叉</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>id (PK)</th>
+          <th>role</th>
+          <th>parent_id (树叉)</th>
+          <th>swipe_group_id (左右组)</th>
+          <th>version_index</th>
+          <th>is_selected</th>
+          <th>content (正文冗余)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <!-- 轮次 1 User -->
+        <tr class="highlight-active">
+          <td><code class="mono">M1</code></td>
+          <td><span class="badge b-gray">user</span></td>
+          <td><span class="mono" style="color:#94a3b8;">NULL</span></td>
+          <td><code class="mono">M1</code></td>
+          <td>0</td>
+          <td><span class="badge b-green">1 (生效)</span></td>
+          <td>红烧肉怎么炖不柴？</td>
+        </tr>
+        <!-- 轮次 1 Model v0 -->
+        <tr class="highlight-inactive">
+          <td><code class="mono">M2</code></td>
+          <td><span class="badge b-purple">model</span></td>
+          <td><code class="mono">M1</code></td>
+          <td><code class="mono" style="font-weight:bold; color:var(--warn);">M2</code></td>
+          <td>0</td>
+          <td><span class="badge b-gray">0 (被切走)</span></td>
+          <td>慢火炖 1 小时即可...</td>
+        </tr>
+        <!-- 轮次 1 Model v1 (重生成) -->
+        <tr class="highlight-active">
+          <td><code class="mono">M3</code></td>
+          <td><span class="badge b-purple">model</span></td>
+          <td><code class="mono">M1</code></td>
+          <td><code class="mono" style="font-weight:bold; color:var(--warn);">M2</code></td>
+          <td>1</td>
+          <td><span class="badge b-green">1 (生效)</span></td>
+          <td>先煎出肥油加开水小火焖...</td>
+        </tr>
+        <!-- 轮次 2 User (基于 M3 提问) -->
+        <tr class="highlight-active">
+          <td><code class="mono">M4</code></td>
+          <td><span class="badge b-gray">user</span></td>
+          <td><code class="mono" style="font-weight:bold; color:var(--brand);">M3</code></td>
+          <td><code class="mono">M4</code></td>
+          <td>0</td>
+          <td><span class="badge b-green">1 (生效)</span></td>
+          <td>那要是没有冰糖用白糖行吗？</td>
+        </tr>
+        <!-- 轮次 2 Model v0 -->
+        <tr class="highlight-active">
+          <td><code class="mono">M5</code></td>
+          <td><span class="badge b-purple">model</span></td>
+          <td><code class="mono">M4</code></td>
+          <td><code class="mono" style="font-weight:bold; color:var(--warn);">M5</code></td>
+          <td>0</td>
+          <td><span class="badge b-green">1 (生效)</span></td>
+          <td>可以，但炒白糖火候要更小容易糊...</td>
+        </tr>
+        <!-- 轮次 2 Model v1 (重生成) -->
+        <tr class="highlight-inactive">
+          <td><code class="mono">M6</code></td>
+          <td><span class="badge b-purple">model</span></td>
+          <td><code class="mono">M4</code></td>
+          <td><code class="mono" style="font-weight:bold; color:var(--warn);">M5</code></td>
+          <td>1</td>
+          <td><span class="badge b-gray">0 (被切走)</span></td>
+          <td>可以替代，但用量建议减小 20%...</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- message_part 表 -->
+  <div class="table-card">
+    <div class="table-header">
+      <span>表 4: <code class="mono">message_part</code> (消息富内容块表 - 支持思考/工具/正文拆分)</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>id (PK)</th>
+          <th>message_id (FK)</th>
+          <th>part_index</th>
+          <th>type</th>
+          <th>text_content</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>1</td>
+          <td><code class="mono">M3</code></td>
+          <td>0</td>
+          <td><span class="badge b-purple">thinking</span></td>
+          <td>用户想要做出口感不柴的红烧肉，分析油脂与火候的关系...</td>
+        </tr>
+        <tr>
+          <td>2</td>
+          <td><code class="mono">M3</code></td>
+          <td>1</td>
+          <td><span class="badge b-blue">text</span></td>
+          <td>先煎出肥油加开水小火焖...</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- 3. 前端 UI 还原对照 -->
+  <div class="section-title">3. UI 渲染呈现 (根据 flattenTimeline 算法过滤后的最终形态)</div>
+  
+  <div class="sim-grid">
+    <div class="chat-mock">
+      <div style="font-size:12px; font-weight:600; color:var(--muted); margin-bottom:4px;">
+        UI 屏幕呈现（仅加载 <code class="mono">is_selected = 1</code> 的主链节点）
+      </div>
+
+      <!-- Turn 1 User -->
+      <div class="bubble user">
+        红烧肉怎么炖不柴？
+      </div>
+
+      <!-- Turn 1 Model (Selected Version 2/2 -> M3) -->
+      <div class="bubble model">
+        先煎出肥油加开水小火焖，肥而不腻...
+        <div class="bubble-actions">
+          <span>◀</span>
+          <span class="page-indicator">2 / 2</span>
+          <span>▶</span>
+          <span>(显示 M3，隐藏 M2)</span>
+        </div>
+      </div>
+
+      <!-- Turn 2 User -->
+      <div class="bubble user">
+        那要是没有冰糖用白糖行吗？
+      </div>
+
+      <!-- Turn 2 Model (Selected Version 1/2 -> M5) -->
+      <div class="bubble model">
+        可以，但炒白糖火候要更小容易糊...
+        <div class="bubble-actions">
+          <span>◀</span>
+          <span class="page-indicator">1 / 2</span>
+          <span>▶</span>
+          <span>(显示 M5，隐藏 M6)</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 逻辑解释 -->
+    <div style="background:#fff; border:1px solid var(--border); border-radius:12px; padding:16px; font-size:13px;">
+      <div style="font-weight:700; margin-bottom:8px; color:#0f172a;">flattenTimeline 提取逻辑机制：</div>
+      <ol style="padding-left:18px; display:flex; flex-direction:column; gap:8px; color:#475569;">
+        <li>
+          <b>找根节点：</b>从 <code class="mono">parent_id IS NULL</code> 找到 <code class="mono">M1</code>。
+        </li>
+        <li>
+          <b>找第 1 轮回复组：</b>找到 <code class="mono">parent_id = M1</code> 的两条消息 <code class="mono">M2</code> 与 <code class="mono">M3</code>。由于它们 <code class="mono">swipe_group_id</code> 相同（均为 <code class="mono">M2</code>），判定为同一轮的多个版本。读取 <code class="mono">is_selected = 1</code> 的那条，锁定 <b><code class="mono">M3</code></b>。
+        </li>
+        <li>
+          <b>找第 2 轮输入：</b>沿着 <code class="mono">M3</code> 向下寻找 <code class="mono">parent_id = M3</code> 的孩子，定位到 <b><code class="mono">M4</code></b>。
+        </li>
+        <li>
+          <b>找第 2 轮回复组：</b>找到 <code class="mono">parent_id = M4</code> 的两条消息 <code class="mono">M5</code> 与 <code class="mono">M6</code>，同属一组 <code class="mono">M5</code>。读取 <code class="mono">is_selected = 1</code>，锁定 <b><code class="mono">M5</code></b>。
+        </li>
+        <li>
+          <b>组装线性 UI 链：</b>输出队列 <code class="mono">[M1 ➔ M3 ➔ M4 ➔ M5]</code>。
+        </li>
+      </ol>
+    </div>
+  </div>
+
+</div>
+
+</body>
+</html>

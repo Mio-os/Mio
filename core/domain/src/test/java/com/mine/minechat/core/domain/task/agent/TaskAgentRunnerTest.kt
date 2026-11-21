@@ -1,0 +1,222 @@
+package com.mine.minechat.core.domain.task.agent
+
+import com.mine.minechat.core.domain.task.FakeStreamRepository
+import com.mine.minechat.core.domain.task.TEST_WIRE_ID
+import com.mine.minechat.core.domain.task.testProvider
+import com.mine.minechat.core.domain.tool.Tool
+import com.mine.minechat.core.model.ChatStreamEvent
+import com.mine.minechat.core.model.ModelInfo
+import com.mine.minechat.core.model.PromptMessage
+import com.mine.minechat.core.model.ToolCall
+import com.mine.minechat.core.model.ToolDefinition
+import com.mine.minechat.core.model.ToolResultContent
+import com.mine.minechat.core.model.ToolSource
+import com.mine.minechat.core.model.TokenUsage
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+
+// TaskAgentRunner 契约测试：回环 / 单发 / usage / 取消 / 异常 / 进度。
+// 钉底座本身；消费者壳由各自模块测试回归。
+class TaskAgentRunnerTest {
+
+    private fun spec(
+        seed: List<PromptMessage> = listOf(
+            PromptMessage("system", listOf("sys")),
+            PromptMessage("user", listOf("ask")),
+        ),
+        tools: List<Tool> = emptyList(),
+        maxSteps: Int = 1,
+        onProgress: ((TaskAgentProgress) -> Unit)? = null,
+    ) = TaskAgentSpec(
+        seed = seed,
+        model = ModelInfo("model", TEST_WIRE_ID, "Model", testProvider().id),
+        provider = testProvider(),
+        tools = tools,
+        maxSteps = maxSteps,
+        onProgress = onProgress,
+    )
+
+    private fun call(id: String = "c1", name: String = "tool_a") =
+        ToolCall(id = id, name = name, arguments = JsonObject(emptyMap()))
+
+    private fun usage(prompt: Int, cached: Int, completion: Int) =
+        TokenUsage(promptTokens = prompt, cachedTokens = cached, completionTokens = completion)
+
+    private class FakeTool(
+        name: String,
+        private val result: ToolResultContent = ToolResultContent("已写入 背景（v1）"),
+    ) : Tool {
+        val invoked = java.util.concurrent.atomic.AtomicInteger()
+        override val definition = ToolDefinition(
+            name = name,
+            description = "",
+            inputSchema = JsonObject(emptyMap()),
+            source = ToolSource.LOCAL,
+        )
+        override suspend fun invoke(arguments: JsonObject, call: com.mine.minechat.core.domain.tool.ToolCallContext): ToolResultContent {
+            invoked.incrementAndGet()
+            return result
+        }
+    }
+
+    // 单发形态：种子透传、请求体（wire 名 + 无工具）、TextDelta 拼接、usage 原样透出。
+    @Test
+    fun `单发请求体与终稿`() = runBlocking {
+        val repo = FakeStreamRepository { _, _ ->
+            listOf(ChatStreamEvent.TextDelta("A"), ChatStreamEvent.TextDelta("B"), ChatStreamEvent.Done(usage(10, 0, 5)))
+        }
+        val base = spec()
+        val model = base.model.copy(temperature = 0f, topP = 0.85f, maxOutputTokens = 512)
+        val outcome = TaskAgentRunner(repo).run(base.copy(model = model))
+
+        val success = assertIs<TaskAgentOutcome.Success>(outcome)
+        assertEquals("AB", success.result.text)
+        assertEquals(usage(10, 0, 5), success.result.usage)
+        assertEquals(1, success.result.steps)
+        val request = repo.requests.single()
+        assertEquals(TEST_WIRE_ID, request.modelId)
+        assertEquals(0f, request.temperature)
+        assertEquals(0.85f, request.topP)
+        assertEquals(512, request.maxTokens)
+        assertTrue(request.tools.isEmpty())
+        assertEquals(listOf("system", "user"), request.messages.map { it.role })
+    }
+
+    // 单发形态忽略模型幻觉的 ToolCalls 事件：不执行、不追加历史、只有一次请求。
+    @Test
+    fun `单发忽略幻觉工具调用`() = runBlocking {
+        val tool = FakeTool("tool_a")
+        val repo = FakeStreamRepository { _, _ ->
+            listOf(ChatStreamEvent.ToolCalls(listOf(call())), ChatStreamEvent.TextDelta("终稿"), ChatStreamEvent.Done())
+        }
+        val outcome = TaskAgentRunner(repo).run(spec()) // 单发 = 工具集空；幻觉调用对空工具集当没看见
+
+        val success = assertIs<TaskAgentOutcome.Success>(outcome)
+        assertEquals("终稿", success.result.text)
+        assertEquals(0, tool.invoked.get())
+        assertEquals(1, repo.requests.size)
+    }
+
+    // 回环形态：第一轮 ToolCalls → 工具执行 → assistant/tool 回填 → 第二轮自然收尾；usage 两轮求和。
+    @Test
+    fun `回环工具回填与usage求和`() = runBlocking {
+        val tool = FakeTool("tool_a", ToolResultContent("已写入 背景（v1）"))
+        val repo = FakeStreamRepository { request, nth ->
+            if (nth == 1) {
+                listOf(ChatStreamEvent.TextDelta("一"), ChatStreamEvent.ToolCalls(listOf(call())), ChatStreamEvent.Done(usage(100, 20, 50)))
+            } else {
+                assertEquals(4, request.messages.size, "第二轮应带上回填历史")
+                listOf(ChatStreamEvent.TextDelta("终稿"), ChatStreamEvent.Done(usage(10, 0, 5)))
+            }
+        }
+        val outcome = TaskAgentRunner(repo).run(spec(tools = listOf(tool), maxSteps = 4))
+
+        val success = assertIs<TaskAgentOutcome.Success>(outcome)
+        assertEquals("终稿", success.result.text)
+        assertEquals(2, success.result.steps)
+        assertEquals(usage(110, 20, 55), success.result.usage)
+        assertEquals(1, tool.invoked.get())
+        // 回填形态：assistant 带 toolCalls；tool 结果带 id 与函数名
+        val assistant = repo.requests[1].messages[2]
+        assertEquals("assistant", assistant.role)
+        assertEquals(listOf("一"), assistant.texts)
+        assertEquals(listOf(call()), assistant.toolCalls)
+        val toolMsg = repo.requests[1].messages[3]
+        assertEquals("tool", toolMsg.role)
+        assertEquals("c1", toolMsg.toolCallId)
+        assertEquals("tool_a", toolMsg.toolName)
+        assertEquals(listOf("已写入 背景（v1）"), toolMsg.texts)
+    }
+
+    // 未知工具：不炸，回填「❌ 未知工具」可读错误继续回环。
+    @Test
+    fun `未知工具回填可读错误`() = runBlocking {
+        val repo = FakeStreamRepository { _, nth ->
+            if (nth == 1) listOf(ChatStreamEvent.ToolCalls(listOf(call(name = "ghost"))), ChatStreamEvent.Done())
+            else listOf(ChatStreamEvent.TextDelta("收"), ChatStreamEvent.Done())
+        }
+        val outcome = TaskAgentRunner(repo).run(spec(tools = listOf(FakeTool("tool_a")), maxSteps = 4))
+
+        assertIs<TaskAgentOutcome.Success>(outcome)
+        assertEquals(listOf("❌ 未知工具 ghost。"), repo.requests[1].messages[3].texts)
+    }
+
+    // 流层失败事件：reason 原样返回，不抛异常。
+    @Test
+    fun `流层失败事件原样返回`() = runBlocking {
+        val repo = FakeStreamRepository { _, _ -> listOf(ChatStreamEvent.Failed("上游 500")) }
+        val outcome = TaskAgentRunner(repo).run(spec())
+
+        val failed = assertIs<TaskAgentOutcome.Failed>(outcome)
+        assertEquals("上游 500", failed.reason)
+    }
+
+    // 步数闸耗尽：回环型未自然收尾 → 耗尽态带账本（usage 仍累计）。
+    @Test
+    fun `步数耗尽返回耗尽态`() = runBlocking {
+        val repo = FakeStreamRepository { _, _ ->
+            listOf(ChatStreamEvent.ToolCalls(listOf(call())), ChatStreamEvent.Done(usage(1, 0, 1)))
+        }
+        val outcome = TaskAgentRunner(repo).run(spec(tools = listOf(FakeTool("tool_a")), maxSteps = 2))
+
+        val exhausted = assertIs<TaskAgentOutcome.StepsExhausted>(outcome)
+        assertEquals(2, exhausted.result.steps)
+        assertEquals(usage(2, 0, 2), exhausted.result.usage)
+        assertEquals("", exhausted.result.text)
+    }
+
+    // 流层抛出的运行异常原样上抛，runner 不吞。
+    @Test
+    fun `流层异常原样上抛`() {
+        val repo = FakeStreamRepository { _, _ -> error("网络炸了") }
+        val ex = assertFailsWith<IllegalStateException> { runBlocking { TaskAgentRunner(repo).run(spec()) } }
+        assertEquals("网络炸了", ex.message)
+    }
+
+    // 取消不被吞成失败，透传给消费者壳。
+    @Test
+    fun `取消异常透传`() {
+        val repo = FakeStreamRepository { _, _ -> throw CancellationException("scope gone") }
+        assertFailsWith<CancellationException> { runBlocking { TaskAgentRunner(repo).run(spec()) } }
+    }
+
+    // 进度事件序列：步始 → 工具起跑 → 工具结果 → 下一轮步始；单发不挂回调即零事件。
+    @Test
+    fun `进度事件序列`() = runBlocking {
+        val events = mutableListOf<TaskAgentProgress>()
+        val repo = FakeStreamRepository { _, nth ->
+            if (nth == 1) listOf(ChatStreamEvent.ToolCalls(listOf(call())), ChatStreamEvent.Done())
+            else listOf(ChatStreamEvent.TextDelta("终"), ChatStreamEvent.Done())
+        }
+        TaskAgentRunner(repo).run(
+            spec(tools = listOf(FakeTool("tool_a")), maxSteps = 4) { events += it },
+        )
+
+        assertEquals(
+            listOf(
+                TaskAgentProgress(step = 1, toolName = null, resultText = null),
+                // 工具起跑：执行中即显行——子代理页 running 工具行的驱动源
+                TaskAgentProgress(step = 1, toolName = "tool_a", resultText = null),
+                TaskAgentProgress(step = 1, toolName = "tool_a", resultText = "已写入 背景（v1）"),
+                TaskAgentProgress(step = 2, toolName = null, resultText = null),
+            ),
+            events,
+        )
+    }
+
+    // 服务端全程不回 usage：账本保持 null，不硬造。
+    @Test
+    fun `无usage保持null`() = runBlocking {
+        val repo = FakeStreamRepository { _, _ -> listOf(ChatStreamEvent.TextDelta("x"), ChatStreamEvent.Done()) }
+        val outcome = TaskAgentRunner(repo).run(spec())
+
+        assertNull(assertIs<TaskAgentOutcome.Success>(outcome).result.usage)
+    }
+}

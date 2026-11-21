@@ -1,0 +1,152 @@
+package com.mine.minechat.feature.chat.message
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.component.BrandIconType
+import com.mine.minechat.core.designsystem.component.EntityIcon
+import com.mine.minechat.core.designsystem.component.EntityIconBackground
+import com.mine.minechat.core.designsystem.component.EntityIconStyle
+import com.mine.minechat.core.designsystem.component.entityAvatarStyle
+import com.mine.minechat.core.designsystem.theme.textColors
+import com.mine.minechat.core.model.AssistantHeaderDisplay
+import com.mine.minechat.core.model.ModelInfo
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+// 消息头部头像直径（与助手头像一致 32dp）
+private val HeaderAvatarSize = 32.dp
+// 头像与名称列间距
+private val HeaderAvatarGap = 8.dp
+// 模型 logo 在圆形底内的内缩（留白，避免 logo 贴边）
+private val ModelLogoInset = 8.dp
+
+// 全消息列表共享的日期格式（UI 线程单例，线程安全无虞）
+private val dateTimeFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+
+// 消息头部行：头像 + 名称 + 时间；助手头像二选一（助手/模型），用户整行随「显示用户头像」开关。
+// surging=true 时头像轮廓为旋转花边；createdAt<=0 时不显示时间。
+// modelId = 本条消息生成时用的模型（库主键，落库字段）——模型头像/名称按它取，不读页面当前模型。
+@Composable
+internal fun MessageHeader(
+    isUser: Boolean,
+    config: MessageDisplayConfig,
+    createdAt: Long,
+    surging: Boolean = false,
+    modelId: String? = null,
+    modifier: Modifier = Modifier,
+) {
+    // 用户侧：头像开关关闭则整行不显示；助手侧：始终显示（二选一只换头像内容）
+    if (isUser && !config.userAvatar) return
+
+    val timeText = if (config.dateTime && createdAt > 0L) formatDateTime(createdAt) else null
+    // 本条模型：命中该消息自己的模型才有「它当时的名字」；未命中（旧数据/已删）回落当前模型文案
+    val ownModel = config.modelIndex[modelId]
+
+    if (!isUser) {
+        Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+            AssistantHeaderAvatar(config = config, surging = surging, ownModel = ownModel)
+            HeaderTextColumn(
+                name = when (config.assistantHeader) {
+                    AssistantHeaderDisplay.Assistant -> config.assistantName
+                    AssistantHeaderDisplay.Model -> ownModel?.displayName ?: config.modelName
+                },
+                timeText = timeText,
+                modifier = Modifier.padding(start = HeaderAvatarGap),
+            )
+        }
+    } else {
+        Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+            HeaderTextColumn(
+                name = config.userName,
+                timeText = timeText,
+                alignEnd = true,
+                modifier = Modifier,
+            )
+            Spacer(Modifier.width(HeaderAvatarGap))
+            EntityIcon(
+                name = config.userName.trim().take(1).ifEmpty { "M" },
+                image = config.userAvatarImage.takeIf { it.isNotBlank() },
+                style = entityAvatarStyle(HeaderAvatarSize),
+            )
+        }
+    }
+}
+
+// 名称 + 时间的竖排列；alignEnd 为用户侧（文本右对齐）时置 true。
+@Composable
+private fun HeaderTextColumn(
+    name: String,
+    timeText: String?,
+    alignEnd: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier, horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start) {
+        Text(
+            text = name.ifBlank { " " },
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.textColors.secondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (timeText != null) {
+            Text(
+                text = timeText,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.textColors.tertiary,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+// 助手消息头部头像：二选一——助手头像或模型品牌 logo；surging 时轮廓随花边旋转涌动。
+// ownModel 非空 = 本条消息当时那轮的模型（图标认 wire 名，中文显示名归一化后命不中品牌表）。
+@Composable
+private fun AssistantHeaderAvatar(
+    config: MessageDisplayConfig,
+    surging: Boolean,
+    ownModel: ModelInfo?,
+) {
+    // 品牌匹配名：优先本条模型的 wire 名 → 当前模型 wire 名 → 显示名兜底（首字母）
+    val iconName = ownModel?.wireId ?: config.modelWireName.ifBlank { config.modelName }
+    key(surging) {
+        val outline = if (surging) Modifier.rotatingAvatarOutline() else Modifier
+        val shape = if (surging) RectangleShape else CircleShape
+        when (config.assistantHeader) {
+            AssistantHeaderDisplay.Assistant -> EntityIcon(
+                name = config.assistantName.trim().take(1).ifEmpty { "A" },
+                modifier = outline,
+                image = config.assistantAvatarImage.takeIf { it.isNotBlank() },
+                style = entityAvatarStyle(HeaderAvatarSize, shape),
+            )
+            AssistantHeaderDisplay.Model -> EntityIcon(
+                name = iconName,
+                modifier = outline,
+                type = BrandIconType.Model,
+                style = EntityIconStyle(
+                    size = HeaderAvatarSize,
+                    contentSize = HeaderAvatarSize - ModelLogoInset,
+                    shape = shape,
+                    background = EntityIconBackground.SurfaceBright,
+                ),
+            )
+        }
+    }
+}
+
+// 毫秒时间戳 → `yyyy-MM-dd HH:mm:ss`（本地时区）。
+private fun formatDateTime(timestamp: Long): String = dateTimeFormat.format(Date(timestamp))

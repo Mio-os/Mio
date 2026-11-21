@@ -1,0 +1,90 @@
+package com.mine.minechat.core.domain.tool
+
+import com.mine.minechat.core.domain.repository.McpServerRepository
+import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
+import com.mine.minechat.core.model.McpServer
+import com.mine.minechat.core.model.ModelInfo
+import com.mine.minechat.core.model.Provider
+import com.mine.minechat.core.model.ProviderType
+import com.mine.minechat.core.model.ToolDefinition
+import com.mine.minechat.core.model.ToolSource
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertSame
+
+class ToolDeclarationsTest {
+    @Test
+    fun `catalog descriptions and schemas are shared across steps and honor reveal scope and server enable state`() = runBlocking {
+        val locals = tool("read", "workspace", ToolSource.LOCAL)
+        val plugin = tool("plugin", "plugin-group", ToolSource.PLUGIN)
+        val mcp = tool("mcp", "server", ToolSource.MCP)
+        val hidden = tool("other", "other", ToolSource.LOCAL)
+        val catalog = object : ToolCatalog {
+            override fun all() = listOf(locals, plugin, mcp, hidden)
+            override fun findByName(name: String) = all().firstOrNull { it.definition.name == name }
+            override suspend fun refreshMCP(serverIds: List<String>) = Unit
+        }
+        val serverRows = MutableStateFlow(listOf(McpServer("server", "test", enabled = true)))
+        val servers = object : McpServerRepository {
+            override val servers = serverRows
+            override suspend fun getById(id: String) = serverRows.value.firstOrNull { it.id == id }
+            override suspend fun upsert(server: McpServer) = error("unused")
+            override suspend fun delete(id: String) = error("unused")
+        }
+        val descriptions = object : ToolDescriptionRepository {
+            override val overrides = MutableStateFlow(mapOf("read" to "user text"))
+            override suspend fun setOverride(toolName: String, description: String) = error("unused")
+        }
+        val dispatcher = object : ToolDispatcher {
+            override suspend fun filterOffers(identity: TurnIdentity, definitions: List<ToolDefinition>) =
+                definitions.filterNot { it.name == "other" }
+            override suspend fun dispatch(name: String, arguments: JsonObject, identity: TurnIdentity, callId: String?) =
+                error("unused")
+        }
+        val reveal = ToolRevealRegistry()
+        reveal.reveal("target", listOf("mcp"))
+        val resolver = ToolDeclarations(catalog, dispatcher, descriptions, servers, reveal)
+        val provider = Provider("p", "test", ProviderType.OpenAI)
+        val model = ModelInfo("m", "wire", "test", provider.id)
+        val target = TurnIdentity("target")
+        val task = target.copy(toolScopeId = "task")
+        val groups = listOf("workspace", "plugin-group")
+        val direct = resolver.resolve(target, groups, model, provider)
+        assertEquals(listOf("read", "plugin", "mcp"), direct.map { it.name })
+        assertEquals(listOf("plugin"), resolver.resolve(target, emptyList(), model, provider,
+            selectedNames = setOf("plugin", "other")).map { it.name })
+        val initialTask = resolver.resolve(task, groups, model, provider)
+        assertEquals(direct.take(2), initialTask)
+        assertEquals("user text", initialTask.first().description)
+        assertSame(locals.definition.inputSchema, initialTask.first().inputSchema)
+
+        reveal.reveal("task", listOf("mcp", "other"))
+        assertEquals(direct, resolver.resolve(task, groups, model, provider))
+        serverRows.value = serverRows.value.map { it.copy(enabled = false) }
+        assertEquals(initialTask, resolver.resolve(target, groups, model, provider))
+        assertEquals(initialTask, resolver.resolve(task, groups, model, provider))
+    }
+
+    @Test
+    fun `search and declarations share automation and internal tool visibility`() {
+        val definition = tool("schedule_create", SCHEDULE_TOOL_ID, ToolSource.LOCAL).definition
+        val user = TurnIdentity("s", context = com.mine.minechat.core.model.RunContext.user("s"))
+        assertEquals(true, modelVisibleTool(definition, user))
+        assertEquals(false, modelVisibleTool(definition, user.copy(
+            context = user.context.copy(automationTaskId = "task"))))
+        assertEquals(false, modelVisibleTool(definition.copy(
+            name = com.mine.minechat.core.domain.prompt.memory.StorySceneMemory.TOOL), user))
+    }
+
+    private fun tool(name: String, group: String, source: ToolSource): Tool = object : Tool {
+        override val definition = ToolDefinition(
+            name = name, group = group, source = source, description = name,
+            inputSchema = JsonObject(mapOf("type" to JsonPrimitive("object"))),
+        )
+        override suspend fun invoke(arguments: JsonObject, call: ToolCallContext) = error("unused")
+    }
+}

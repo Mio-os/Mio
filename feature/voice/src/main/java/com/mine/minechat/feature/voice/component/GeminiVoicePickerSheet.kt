@@ -1,0 +1,59 @@
+package com.mine.minechat.feature.voice.component
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import com.mine.minechat.core.designsystem.icon.AppIcons
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import com.mine.minechat.core.designsystem.component.EntityOptionRow
+import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.domain.repository.GeminiVoice
+import com.mine.minechat.core.model.VoiceProfile
+import com.mine.minechat.feature.voice.*
+
+@Composable
+internal fun GeminiVoicePickerSheet(profile: VoiceProfile, state: GeminiLibraryState, library: GeminiVoiceLibrary) {
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
+    ModalBottomSheet(onDismissRequest = { library.dismiss(VoicePanel.Closed) }, sheetState = sheetState) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = Dimens.spacingL)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("音色", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                IconButton(enabled = !state.busy && !state.needsRefresh && profile.apiKey.isNotBlank(),
+                    onClick = { library.open(VoicePanel.Replication) }) {
+                    Icon(AppIcons.Add, "复刻音色", Modifier.size(Dimens.iconMedium))
+                }
+            }
+            LazyColumn {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("我的音色", Modifier.weight(1f))
+                        TextButton(enabled = !state.busy, onClick = library::refresh) {
+                            Text(if (state.busy) "处理中…" else "获取云端音色")
+                        }
+                    }
+                    if (state.error.isNotEmpty()) Text(state.error, color = MaterialTheme.colorScheme.error)
+                    else if (state.needsRefresh) Text("请先获取云端音色，核对上次复刻结果")
+                    if (state.complete && state.voices.isNullOrEmpty() && state.error.isEmpty() && !state.busy) {
+                        Box(Modifier.fillMaxWidth().padding(Dimens.spacingM), contentAlignment = Alignment.Center) { Text("暂无") }
+                    }
+                }
+                items(state.voices.orEmpty(), key = { it.id }) { voice ->
+                    val type = if (voice.type == "replicated") "复刻" else "设计"
+                    EntityOptionRow(name = voice.displayName, subtitle = "$type · ${voice.id}",
+                        selected = profile.voice == voice.id, onClick = { library.choose(voice) })
+                }
+                item { Text("预置音色", Modifier.padding(vertical = Dimens.spacingS)) }
+                items(profile.protocol.voiceChoices.keys.toList(), key = { it }) { name ->
+                    EntityOptionRow(name = name, selected = profile.effectiveVoice == name,
+                        onClick = { library.choose(GeminiVoice(name, name, "prebuilt")) })
+                }
+            }
+        }
+    }
+}

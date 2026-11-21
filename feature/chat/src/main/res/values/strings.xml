@@ -1,0 +1,344 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_session_automation">自动化</string>
+    <!-- 聊天（Chat） -->
+    <string name="chat_task_queue">我的待发 %1$d</string>
+    <string name="chat_task_receipts">子代理回执 %1$d</string>
+    <string name="chat_task_other_queue">其他待发 %1$d</string>
+    <string name="chat_task_goal">目标</string>
+    <string name="chat_task_todo">任务清单 %1$d/%2$d</string>
+    <string name="chat_task_collapse">收起</string>
+    <string name="chat_goal_active">进行中</string>
+    <string name="chat_goal_completed">已完成</string>
+    <string name="chat_goal_stopped">已停止</string>
+    <string name="chat_goal_exhausted">已达轮次上限</string>
+    <string name="chat_goal_progress">%1$s · 续跑 %2$d/%3$d</string>
+    <string name="chat_queue_images">%1$d 张图片</string>
+    <string name="chat_queue_videos">%1$d 个视频</string>
+    <string name="chat_queue_promote">补充到当前任务</string>
+    <string name="chat_queue_stop_and_send">停止当前任务并发送此条</string>
+    <string name="chat_queue_edit">修改</string>
+    <string name="chat_queue_remove">删除</string>
+    <string name="chat_queue_ready">已就绪</string>
+    <string name="chat_body_load_more">… 还有 %1$d 段（点击加载）</string>
+    <string name="chat_tool_formatting">格式化中…</string>
+    <string name="chat_new_chat_title">新聊天</string>
+    <string name="chat_new_chat">新建会话</string>
+    <string name="chat_open_menu">打开菜单</string>
+    <string name="chat_input_hint">输入消息…</string>
+    <string name="chat_send">发送</string>
+    <string name="chat_stop">停止</string>
+    <string name="chat_attach_camera">拍照</string>
+    <string name="chat_attach_gallery">图库</string>
+    <string name="chat_attach_file">文件</string>
+    <string name="chat_attach_inapp">应用内</string>
+    <string name="chat_attach_inapp_images">图片</string>
+    <string name="chat_attach_inapp_documents">文件</string>
+    <string name="chat_attach_inapp_empty">应用内还没有图片或文件</string>
+    <string name="chat_attach_inapp_confirm">添加 (%1$d)</string>
+    <string name="chat_attachment_preview_image">预览图片</string>
+    <string name="chat_attachment_remove_image">移除图片</string>
+    <string name="chat_attachment_remove_file">移除文件</string>
+    <string name="chat_select_model">选择模型</string>
+    <string name="chat_model_menu_manage">管理全部模型</string>
+    <string name="chat_config_box_desc">会话配置</string>
+    <string name="chat_pill_voice_desc">语音输入</string>
+    <string name="chat_scroll_to_bottom">回到底部</string>
+
+    <!-- 聊天·消息分页（阶段 5）：顶部浮条「正在拼接更早一页」（见 message/LoadOlderChip.kt） -->
+    <string name="chat_loading_older">正在加载更早的消息</string>
+
+    <!-- 输入胶囊弹窗·配置栏（附件区下方，新配置项一律往下追加） -->
+    <string name="chat_config_thinking">思考</string>
+    <string name="chat_config_thinking_dialog_title">思考档位</string>
+    <string name="chat_inject_section_binding">当前绑定</string>
+    <string name="chat_inject_section_factory">助手出厂绑定</string>
+    <string name="chat_inject_mode">注入方式</string>
+    <string name="chat_inject_preset">预设</string>
+    <string name="chat_inject_mode_pick">选择注入方式</string>
+    <string name="chat_inject_preset_pick">选择预设</string>
+    <string name="chat_inject_open_assistant">打开助手绑定页</string>
+    <string name="chat_inject_worldbook">世界书</string>
+    <string name="chat_inject_regex">正则</string>
+    <string name="chat_inject_worldbook_pick">选择世界书</string>
+    <string name="chat_inject_regex_pick">选择正则组</string>
+    <string name="chat_inject_unbound">未绑定</string>
+    <string name="chat_inject_dangling">已删除</string>
+    <string name="chat_inject_chevron">›</string>
+    <string name="chat_config_binding">绑定</string>
+    <string name="chat_config_workspace">工作区</string>
+    <string name="chat_config_tools">工具</string>
+    <string name="chat_permission">权限</string>
+    <string name="chat_permission_plan">文件只读</string>
+    <string name="chat_permission_guarded">自主模式</string>
+    <string name="chat_permission_full">完全访问</string>
+    <string name="chat_permission_plan_desc">文件仅可读取，不可编辑</string>
+    <string name="chat_permission_guarded_desc">常规操作放行，危险操作需批准</string>
+    <string name="chat_permission_full_desc">所有调用直接放行，无需批准</string>
+    <string name="chat_permission_current">%1$s（当前）</string>
+    <string name="chat_permission_new_chat">发送首条消息后可更改会话权限。</string>
+    <string name="chat_permission_stopping">权限已收回，正在停止先前的操作。</string>
+    <string name="chat_permission_confirm_title">要为当前会话启用完全访问吗？</string>
+    <string name="chat_permission_confirm_message">启用后，当前会话的工具调用无需逐次批准。操作可能导致数据丢失或泄露。切换档位可以收回权限。</string>
+    <string name="chat_permission_confirm">启用完全访问</string>
+    <string name="chat_tool_approval_title">确认工具操作</string>
+    <string name="chat_tool_approval_session">会话 %1$s · %2$s</string>
+    <string name="chat_config_thinking_off">关闭</string>
+    <!-- 压缩详情页（#70 R2：压缩模型 + 压缩比/保留比例 + 手动压缩同页） -->
+    <string name="chat_config_section_params">参数</string>
+    <string name="chat_config_compress_model">压缩模型</string>
+    <string name="chat_config_compress_model_unset">未选择</string>
+    <string name="chat_config_dialog_done">完成</string>
+    <string name="chat_config_dialog_cancel">取消</string>
+    <string name="chat_config_tools_local">本地工具</string>
+    <string name="chat_config_tools_mcp">MCP</string>
+    <!-- 绑定 tile 值 = 注入模式优先（B5；路线唯一权威 → st-boundary.md §1 第 5 条） -->
+    <string name="chat_config_binding_simple">普通提示 · 绑定不生效</string>
+    <string name="chat_config_binding_preset_bound">预设 · 助手绑定</string>
+    <string name="chat_config_binding_builtin">预设 · 默认预设</string>
+    <string name="chat_config_tools_count">%1$d 个工具</string>
+    <string name="chat_config_tools_none">未启用工具</string>
+
+    <!-- 提示词注入模式 sheet（#47 快照制：本会话两选 + 本会话预设 + 出厂值入口） -->
+    <string name="chat_prompt_mode_title">提示词注入</string>
+    <string name="chat_prompt_mode_simple">普通提示</string>
+    <string name="chat_prompt_mode_preset">预设</string>
+    <string name="chat_prompt_mode_effective">当前生效：%1$s · 预设：%2$s（本会话快照，改助手不回溯）</string>
+    <string name="chat_prompt_mode_session_simple">本会话 · 普通提示</string>
+    <string name="chat_prompt_mode_session_preset">本会话 · 预设</string>
+    <string name="chat_prompt_mode_hint">普通提示 = 只发助手「系统提示」+ 聊天历史，预设等绑定不参与；预设 = 预设 + 世界书 + 正则全开</string>
+    <string name="chat_prompt_mode_preset_row">本会话预设 · %1$s</string>
+    <string name="chat_prompt_mode_preset_pick">选择本会话预设</string>
+    <string name="chat_prompt_mode_preset_builtin">默认预设</string>
+    <string name="chat_prompt_mode_preset_untitled">未命名预设</string>
+    <string name="chat_prompt_mode_preset_dangling">已删除（回落默认预设）</string>
+    <string name="chat_prompt_mode_open_binding">助手绑定页（新会话默认与出厂绑定）</string>
+    <string name="chat_prompt_mode_simple_note">普通提示模式下绑定仍可保存，切换到预设模式后即生效</string>
+
+    <!-- 配置区·上下文压缩（方案 §3.3；完整配置在助手「模型配置」页，这里只是快捷入口） -->
+    <string name="chat_config_compress">上下文压缩</string>
+    <string name="chat_config_compress_value_percent">触发 %1$d%% · 保留 %2$d%%</string>
+    <string name="chat_config_compress_trigger_off">自动压缩已关闭</string>
+    <string name="chat_config_compress_ratio_label">压缩比</string>
+    <string name="chat_config_compress_keep_label">保留比例</string>
+    <string name="chat_config_compress_field_required">必填，请输入整数</string>
+    <string name="chat_config_compress_field_out_of_range">需在 %1$d–%2$d 之间</string>
+    <string name="chat_config_compress_model_required">请先在「绑定 → 调用绑定」选择压缩模型</string>
+    <string name="chat_config_compress_now">立即压缩</string>
+
+    <!-- 配置区·记忆（#55：tile 点击跳 SessionMemoryRoute 全屏页，sheet 版已退役；页面文案在 feature:memory） -->
+    <string name="chat_config_memory">记忆</string>
+    <string name="chat_config_memory_value">本会话记忆</string>
+
+    <!-- 子代理（工具异步 T4，配置面板「子代理」块 + 会话 sheet） -->
+    <string name="chat_subagent_title">子代理</string>
+    <string name="chat_subagent_empty">本会话还没有子代理会话</string>
+    <string name="chat_subagent_running">运行中…</string>
+    <string name="chat_subagent_finished">已结束</string>
+    <string name="chat_subagent_close">关闭</string>
+    <string name="chat_subagent_delete_title">删除子代理会话</string>
+    <string name="chat_subagent_delete_message">将连同该子会话的全部消息一起删除，不可恢复。</string>
+    <string name="chat_subagent_model">切换模型</string>
+
+    <!-- 后台中心（右上角入口：子代理 / 后台任务 / 记忆沉淀） -->
+    <string name="chat_background_center">后台活动</string>
+    <string name="chat_background_subagents">子代理</string>
+    <string name="chat_background_jobs">后台任务</string>
+    <string name="chat_background_consolidation">记忆沉淀</string>
+    <string name="chat_background_consolidation_empty">暂无沉淀会话</string>
+    <string name="chat_intervention_empty">暂无</string>
+    <string name="chat_background_none">暂无</string>
+    <string name="chat_background_running_count">进行中 %1$d</string>
+    <string name="chat_background_total_count">共 %1$d</string>
+    <string name="chat_background_jobs_line">共 %1$d · 进行中 %2$d</string>
+    <string name="chat_background_consolidating">沉淀中</string>
+    <string name="chat_background_jobs_empty">还没有后台任务</string>
+    <string name="chat_background_jobs_running_section">进行中</string>
+    <string name="chat_background_jobs_done_section">已结束</string>
+    <string name="chat_background_job_cancel">取消</string>
+    <string name="chat_background_job_detail">任务详情</string>
+    <string name="chat_background_job_back">返回列表</string>
+    <string name="chat_background_job_started">开始 %1$s</string>
+    <string name="chat_background_job_finished">结束 %1$s</string>
+    <string name="chat_background_job_exit">退出码 %1$d</string>
+    <string name="chat_background_job_failed">失败：%1$s</string>
+    <string name="chat_background_job_log">作业输出</string>
+    <string name="chat_background_job_log_empty">暂无输出</string>
+    <string name="chat_background_job_state_running">运行中</string>
+    <string name="chat_background_job_state_finished">已完成</string>
+    <string name="chat_background_job_state_failed">失败</string>
+    <string name="chat_background_job_state_cancelled">已取消</string>
+
+    <!-- 任务清单（T2 进度卡 + 工具分区） -->
+
+    <!-- 执行模式（#65 流程编排 M0：配置区 tile + 详情页） -->
+    <string name="chat_config_runmode">执行模式</string>
+    <string name="chat_runmode_free">自由模式</string>
+    <string name="chat_runmode_flow">流程模式</string>
+    <string name="chat_config_flow">流程图</string>
+    <string name="chat_flow_unbound">未绑定</string>
+    <string name="chat_flow_dangling">流程图已被删除</string>
+    <string name="chat_flow_cancel">取消</string>
+    <string name="chat_flow_empty_hint">还没有流程图——先到 设置 › 功能配置 › 流程图 创建一张</string>
+    <string name="chat_runmode_m0_hint">流程模式使用「绑定 → Agent」中选择的流程图。</string>
+
+    <!-- 上下文压缩·摘要卡（阶段 4；只读渲染，写操作二期） -->
+    <string name="chat_summary_title">上下文摘要</string>
+    <string name="chat_summary_tokens">≈%1$d token</string>
+    <string name="chat_summary_hint">模型从此处起读：本摘要 + 以下对话（原文仍保留在链上）</string>
+    <string name="chat_summary_expand">展开摘要</string>
+    <string name="chat_summary_collapse">收起摘要</string>
+
+    <!-- 侧边栏（Drawer） -->
+    <string name="drawer_switch_assistant">选择助手</string>
+    <string name="drawer_switch_assistant_hint">点击切换助手</string>
+    <string name="drawer_clock_sunrise">日出</string>
+    <string name="drawer_clock_sunset">日落</string>
+
+    <!-- 侧边栏·会话操作（长按菜单 / 多选 / 分区 / 重命名） -->
+    <string name="drawer_multi_select">多选</string>
+    <string name="drawer_pin">置顶</string>
+    <string name="drawer_unpin">取消置顶</string>
+    <string name="drawer_rename">重命名</string>
+    <string name="drawer_branch">创建分支</string>
+    <string name="drawer_delete">删除</string>
+    <string name="drawer_selected_count">已选择 %1$d 个会话</string>
+    <string name="drawer_exit_multi_select">退出多选</string>
+    <string name="drawer_today">今天</string>
+    <string name="drawer_yesterday">昨天</string>
+    <string name="drawer_rename_title">重命名会话</string>
+    <string name="drawer_rename_hint">会话标题</string>
+    <string name="drawer_rename_confirm">确定</string>
+    <string name="drawer_rename_cancel">取消</string>
+
+    <!-- 聊天·消息渲染 -->
+    <string name="chat_thinking_title">思考</string>
+    <string name="chat_process_thinking">正在思考</string>
+    <string name="chat_process_tooling">正在调用 %1$s</string>
+    <string name="chat_process_done_thinking">已思考 %1$.1f 秒</string>
+    <string name="chat_process_done_tools">已思考 %1$.1f 秒 · %2$d 个工具</string>
+    <string name="chat_thinking_seconds">思考了 %1$.1f 秒</string>
+    <string name="chat_tool_prefix">工具：%1$s</string>
+    <string name="chat_tool_request">请求参数</string>
+    <string name="chat_tool_response">响应内容</string>
+    <!-- 工具 diff 预览（2026-10-19 → design/功能/工具diff预览/方案.md） -->
+    <string name="chat_tool_diff_title">变更预览</string>
+    <string name="chat_tool_diff_overwrite">整文件覆盖写入</string>
+    <string name="chat_tool_diff_truncated">已截断（完整内容见下方请求参数）</string>
+    <string name="chat_chain_collapse">收起</string>
+    <string name="chat_chain_show_more">再显示 %1$d 步</string>
+    <!-- 聊天·块装箱（2026-10-17 → design/功能/块装箱/方案.md） -->
+    <string name="chat_fold_box_header">已收起 %1$d 块 · 思考 %2$d · 工具 %3$d · 正文 %4$d</string>
+    <string name="chat_fold_box_title">已收起 %1$d 块</string>
+    <string name="chat_fold_item_chain">思考链 · %1$d 步</string>
+    <string name="chat_fold_item_chain_with_tools">思考链 · %1$d 步 · 工具 %2$d</string>
+    <string name="chat_fold_item_text">正文 · %1$d 字</string>
+    <string name="chat_html_details_default">详情</string>
+    <string name="chat_image_load_failed">图片加载失败</string>
+
+    <!-- 聊天·图片全屏预览 / 下载（2026-09-20 用户拍板：点击图片块放大预览 + 底部下载按钮） -->
+    <string name="chat_image_preview_close">关闭预览</string>
+    <string name="chat_image_download">下载图片</string>
+    <string name="chat_image_download_saved">已保存到相册</string>
+    <string name="chat_image_download_failed">保存失败</string>
+    <string name="chat_image_download_permission_denied">未授予存储权限，无法保存</string>
+
+    <!-- 聊天·消息操作（复制 / 重新生成 / 左右切换版本 / 更多·编辑删除） -->
+    <string name="chat_copy">复制</string>
+    <string name="chat_copied">已复制</string>
+    <string name="chat_code_view_full">查看完整代码（%1$d 行）</string>
+    <string name="chat_code_full_title">%1$s · %2$d 行</string>
+    <string name="chat_regenerate">重新生成</string>
+    <string name="chat_prev_version">上一个版本</string>
+    <string name="chat_next_version">下一个版本</string>
+    <string name="chat_message_options">消息操作</string>
+    <string name="chat_message_retry">重试</string>
+    <string name="chat_message_voice">语音</string>
+    <string name="chat_message_select_text">选择文本</string>
+    <!-- 听（末条消息朗读，2026-11-04）：三态图标的 contentDescription -->
+    <string name="chat_listen">听</string>
+    <string name="chat_listen_loading">正在合成语音</string>
+    <string name="chat_listen_stop">停止朗读</string>
+    <string name="chat_edit">编辑</string>
+    <string name="chat_delete">删除</string>
+
+    <!-- 生成通知（渠道名进系统通知设置；进度条仅在后台出现，完成/失败通知点击回跳该会话） -->
+    <string name="chat_notify_channel_progress">生成进行中</string>
+    <string name="chat_notify_channel_done">生成完成</string>
+    <string name="chat_notify_progress_title">正在生成回复…</string>
+    <string name="chat_notify_progress_text">点按回到聊天</string>
+    <string name="chat_notify_done_title">回复已生成</string>
+    <string name="chat_notify_done_text">点按查看</string>
+    <string name="chat_notify_failed_title">生成失败</string>
+
+    <!-- Shell 审批弹窗（M2 · workenv_shell，闸门 pending 队首；判定不落消息库） -->
+    <string name="chat_shell_approval_title">Shell 命令审批</string>
+    <string name="chat_ask_user_title">需要你拍板</string>
+    <string name="chat_ask_user_custom_hint">或自己填…</string>
+    <string name="chat_ask_user_confirm">确认</string>
+    <string name="chat_deliverable_open">打开</string>
+    <string name="chat_shell_approval_message">AI 请求在工作区的 Linux 容器内执行以下命令：</string>
+    <string name="chat_shell_allow_once">仅放行此条</string>
+    <string name="chat_shell_allow_process">放行本会话</string>
+    <string name="chat_shell_deny">拒绝</string>
+
+    <!-- 富内容激活层（M1 · 富内容渲染 T6/T7，全屏活 WebView 唯一在席） -->
+    <string name="chat_rich_close">关闭大图</string>
+    <string name="chat_rich_expand">展开查看大图</string>
+    <string name="chat_rich_snapshot">富内容图表快照</string>
+    <string name="chat_rich_copy_code">复制块源码</string>
+    <string name="chat_html_open_fullscreen">全屏渲染 HTML</string>
+    <string name="chat_rich_open_external">在外部浏览器打开</string>
+    <string name="chat_rich_refresh">刷新页面</string>
+    <!-- 定格键（快照一屏化与手动定格 D2：B 类专用，抓当前 DOM 重渲覆盖卡片快照） -->
+    <!-- 首帧隔离遮罩失败面（2026-10-11 GPT 裁决 A 案：保罩 + 重试，绝不裸奔露驻留旧页） -->
+    <string name="chat_rich_live_failed">页面加载未完成，可重试</string>
+    <string name="chat_rich_retry">重试加载</string>
+    <!-- ② 原生 details 折叠（M3 T13 无障碍：点击语义 + 折叠态播报） -->
+    <string name="chat_rich_details_toggle">切换折叠</string>
+    <string name="chat_rich_details_expanded">已展开</string>
+    <string name="chat_rich_details_collapsed">已折叠</string>
+
+    <!-- 事件触发卡（2026-11-04 DSH turn-trigger 对齐：source≠user 的唤醒消息渲染为通知卡，不再伪装用户气泡） -->
+    <string name="event_trigger_schedule">定时唤醒</string>
+    <string name="event_trigger_goal">目标续跑</string>
+    <string name="event_trigger_subagent">子代理报告</string>
+    <string name="event_trigger_subagent_same_run">子代理报告 · 同一轮继续</string>
+    <string name="event_trigger_subagent_new_run">子代理报告 · 本批另起一轮</string>
+    <string name="event_trigger_job">后台任务完成</string>
+    <string name="event_trigger_external">外部请求</string>
+    <string name="event_trigger_default">事件触发</string>
+
+    <string name="chat_flow_runs">流程运行</string>
+    <string name="chat_flow_empty_runs">本会话暂无流程运行记录</string>
+    <string name="chat_flow_back_to_runs">返回流程列表</string>
+    <string name="chat_flow_parallel_progress">%1$s · 并行分工 · %2$d/%3$d 已完成</string>
+    <string name="chat_flow_parallel_done">%1$s · 并行分工 %2$d/%3$d 已完成</string>
+    <string name="chat_flow_main_progress">%1$s · 正在执行主处理</string>
+    <string name="chat_flow_advancing">%1$s · 继续到「%2$s」</string>
+    <string name="chat_flow_routed">%1$s · 已选「%2$s」→ %3$s</string>
+    <string name="chat_flow_default_route">默认分支</string>
+    <string name="chat_flow_child_failed">%1$s · 子代理「%2$s」失败</string>
+    <string name="chat_flow_node_status">%1$s · %2$s</string>
+    <string name="chat_flow_short_progress">%1$d/%2$d</string>
+    <string name="chat_flow_read_only">只读 · %1$s</string>
+    <string name="chat_flow_close">关闭</string>
+    <string name="chat_a2ui_loading">卡片生成中…</string>
+    <string name="chat_a2ui_incomplete">卡片未完成</string>
+    <string name="chat_a2ui_rejected">卡片格式错误</string>
+    <string name="chat_a2ui_show_source">查看原文</string>
+    <string name="chat_a2ui_hide_source">收起原文</string>
+    <string name="chat_flow_queued">等待执行</string>
+    <string name="chat_flow_running">执行中</string>
+    <string name="chat_flow_succeeded">已完成</string>
+    <string name="chat_flow_failed">失败</string>
+    <string name="chat_flow_cancelled">已取消</string>
+    <string name="chat_flow_interrupted">已中断</string>
+    <string name="image_base64_export">导出 Base64</string>
+    <string name="image_base64_exported">已导出 Base64</string>
+    <string name="image_base64_export_failed">Base64 导出失败</string>
+    <string name="image_cloud_retry">重新加载图片</string>
+    <string name="image_cloud_save_local">保存到本机</string>
+    <string name="image_cloud_saved">已保存到本机</string>
+    <string name="chat_workspace_unavailable">工作区不可用</string>
+</resources>

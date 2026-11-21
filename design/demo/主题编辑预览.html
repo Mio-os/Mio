@@ -1,0 +1,734 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>编辑主题 · MineChat</title>
+  <style>
+    :root {
+      font: 15px/1.45 "DM Sans", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+      color: #191c20;
+      background: #dde3ed;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(ellipse at 24% 18%, #f7f9fe 0%, transparent 62%),
+                  radial-gradient(ellipse at 82% 90%, #c5cee0 0%, transparent 65%), #dde3ed;
+    }
+    button, input { font: inherit; }
+    button { cursor: pointer; border: 0; color: inherit; }
+    button:focus-visible, input:focus-visible, [tabindex]:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    input:invalid { border-color: var(--error); }
+    h1, h2, h3, p { margin: 0; }
+    .phone {
+      --base: #eceef4;
+      --panel: #f8f9fd;
+      --raise: #fff;
+      --bar: #e3e7f0;
+      --line: #d8dce5;
+      --ink: #191c20;
+      --quiet: #4c5360;
+      --accent: #174caa;
+      --accent-surface: #d9e2ff;
+      --error: #ba1a1a;
+      position: relative;
+      width: 440px;
+      height: min(850px, calc(100dvh - 44px));
+      overflow: hidden;
+      border: 6px solid #303742;
+      border-radius: 35px;
+      box-shadow: 0 26px 70px #16284439, 0 2px 8px #16284430;
+      color: var(--ink);
+      background: var(--base);
+    }
+    .phone[data-mode="dark"] {
+      color-scheme: dark;
+      --base: #1d2026;
+      --panel: #262932;
+      --raise: #303540;
+      --bar: #292e38;
+      --line: #3d434f;
+      --ink: #e2e2e9;
+      --quiet: #bec6d7;
+      --accent: #adc6ff;
+      --accent-surface: #304a78;
+      --error: #ffb4ab;
+    }
+    .app, .view {
+      position: relative;
+      height: 100%;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .topbar {
+      flex: none;
+      min-height: 64px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 16px;
+      background: var(--base);
+      border-bottom: 1px solid var(--line);
+    }
+    h1 { flex: 1; font-size: 22px; font-weight: 680; letter-spacing: -.35px; }
+    .round, .action, .secondary { min-height: 44px; border-radius: 24px; }
+    .round {
+      width: 44px;
+      display: grid;
+      place-items: center;
+      background: var(--panel);
+    }
+    .back-icon { position: relative; width: 17px; height: 2px; background: currentColor; }
+    .back-icon::before {
+      content: "";
+      position: absolute;
+      width: 9px;
+      height: 9px;
+      top: -3.5px;
+      left: 0;
+      border-left: 2px solid;
+      border-bottom: 2px solid;
+      transform: rotate(45deg);
+    }
+    .action, .secondary { padding: 0 17px; font-weight: 650; }
+    .action { background: var(--accent-surface); color: var(--ink); }
+    .action:disabled { opacity: .48; cursor: default; }
+    .secondary { background: var(--raise); }
+    .scroll {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      overscroll-behavior-y: contain;
+      scrollbar-width: thin;
+      scrollbar-color: var(--line) transparent;
+      padding: 16px 16px 108px;
+    }
+    .name {
+      display: grid;
+      grid-template-columns: max-content 1fr;
+      align-items: center;
+      gap: 12px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      min-height: 50px;
+      padding: 0 14px;
+      color: var(--quiet);
+      font-size: 13px;
+    }
+    .name input {
+      min-width: 0;
+      width: 100%;
+      background: transparent;
+      border: 0;
+      border-radius: 4px;
+      padding: 7px 4px;
+      color: var(--ink);
+      font-size: 15px;
+      font-weight: 650;
+    }
+    .preview { margin-top: 17px; }
+    .preview h2 { margin-bottom: 8px; padding-inline: 2px; font-size: 14px; color: var(--accent); }
+    .chat {
+      min-height: 142px;
+      padding: 13px 14px 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+      background: var(--sample-bg);
+      color: var(--sample-text);
+      border: 1px solid var(--sample-line);
+      border-radius: 20px;
+      font-size: 13px;
+    }
+    .question, .answer { padding: 8px 12px; }
+    .question {
+      align-self: flex-end;
+      border-radius: 13px 13px 4px 13px;
+      background: var(--sample-container);
+      color: var(--sample-on-container);
+    }
+    .answer { border-radius: 13px 13px 13px 4px; background: var(--sample-surface); }
+    .sample-actions { display: flex; align-items: center; gap: 8px; }
+    .sample-button, .sample-label { border-radius: 20px; padding: 5px 11px; font-size: 12px; }
+    .sample-button { background: var(--sample-primary); color: var(--sample-on-primary); }
+    .sample-label { background: var(--sample-secondary); color: var(--sample-on-secondary); }
+    .groups { display: grid; gap: 16px; margin-top: 18px; }
+    .group {
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      background: var(--panel);
+    }
+    .group h2 {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      padding: 0 2px 9px;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .count { font-size: 11px; font-weight: 500; color: var(--quiet); }
+    .band + .band { margin-top: 10px; }
+    .band h3 { margin: 3px 2px 6px; color: var(--quiet); font-size: 12px; font-weight: 600; }
+    .swatches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+    .swatch {
+      min-width: 0;
+      min-height: 61px;
+      padding: 8px 9px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      text-align: start;
+      border-radius: 12px;
+      background: var(--raise);
+    }
+    .swatch:hover, .round:hover, .secondary:hover { box-shadow: inset 0 0 0 1px var(--accent); }
+    .sample {
+      width: 33px;
+      height: 35px;
+      flex: 0 0 auto;
+      border-radius: 9px;
+      border: 1px solid var(--line);
+      background: var(--value);
+    }
+    .swatch-text { min-width: 0; display: grid; gap: 1px; font-size: 12px; overflow-wrap: anywhere; }
+    .swatch code, .mono { font: 11px/1.45 "IBM Plex Mono", Consolas, monospace; }
+    .swatch code { color: var(--quiet); }
+    .foot {
+      position: absolute;
+      z-index: 1;
+      inset: auto 0 0;
+      padding: 14px 16px calc(7px + env(safe-area-inset-bottom, 0px));
+      background: linear-gradient(transparent, var(--base) 62%);
+      pointer-events: none;
+    }
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 4px;
+      padding: 4px;
+      border-radius: 24px;
+      background: var(--bar);
+      border: 1px solid var(--line);
+      box-shadow: 0 3px 12px #111a2726;
+      pointer-events: auto;
+    }
+    .tabs button { min-height: 36px; border-radius: 18px; background: transparent; color: var(--quiet); }
+    .tabs button[aria-pressed="true"] { background: var(--raise); color: var(--accent); font-weight: 700; }
+    .gesture { width: 95px; height: 4px; margin: 13px auto 0; border-radius: 4px; background: var(--quiet); }
+    .sheet-layer { position: absolute; z-index: 2; inset: 0; display: flex; align-items: flex-end; background: #0c101a73; }
+    .sheet {
+      width: 100%;
+      max-height: 100%;
+      overflow: auto;
+      overscroll-behavior-y: contain;
+      background: var(--panel);
+      border-radius: 27px 27px 0 0;
+      padding: 10px 16px calc(17px + env(safe-area-inset-bottom, 0px));
+      box-shadow: 0 -8px 30px #111a2726;
+    }
+    .handle { height: 4px; width: 31px; margin: 0 auto 13px; border-radius: 5px; background: var(--line); }
+    .sheet h2 { font-size: 19px; }
+    .sheet .mono { color: var(--quiet); }
+    .sheet > p { margin: 2px 0 11px; }
+    .sl {
+      --hue: 0;
+      height: clamp(96px, 22dvh, 170px);
+      position: relative;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: linear-gradient(0deg, #000, transparent 50%, #fff),
+                  linear-gradient(90deg, #808080, hsl(var(--hue) 100% 50%));
+      touch-action: none;
+      cursor: crosshair;
+    }
+    .cursor {
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: 2px solid #fff;
+      box-shadow: 0 0 0 1px #0009;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      background: var(--draft);
+    }
+    .hue-row, .hex-row { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+    .hue-row input {
+      appearance: none;
+      flex: 1;
+      min-width: 0;
+      height: 12px;
+      border-radius: 8px;
+      background: linear-gradient(90deg, red, #ff0, #0f0, #0ff, #00f, #f0f, red);
+    }
+    .hue-row input::-webkit-slider-thumb {
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border: 2px solid #fff;
+      border-radius: 50%;
+      background: var(--draft);
+      box-shadow: 0 0 0 1px #0009;
+    }
+    .hue-row input::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border: 2px solid #fff;
+      border-radius: 50%;
+      background: var(--draft);
+      box-shadow: 0 0 0 1px #0009;
+    }
+    .hex-row input {
+      min-width: 0;
+      flex: 1;
+      height: 44px;
+      background: var(--raise);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 0 12px;
+      font: 14px "IBM Plex Mono", Consolas, monospace;
+    }
+    .compare { display: flex; gap: 4px; }
+    .compare .sample { width: 27px; height: 34px; }
+    .sheet-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+    .theme-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 16px;
+      padding: 12px;
+      background: var(--panel);
+      border-radius: 17px;
+    }
+    .theme-row strong { flex: 1; }
+    .saved { margin: 0 16px; padding: 0 12px; color: var(--quiet); }
+    @media (max-width: 545px), (max-height: 480px) {
+      .phone { width: min(100%, 440px); height: 100dvh; border: 0; border-radius: 0; }
+    }
+  </style>
+</head>
+<body>
+  <main class="phone" id="phone" data-mode="light" aria-label="MineChat 自定义主题编辑预览">
+    <div class="app" id="app">
+      <div class="view" id="editorView">
+        <header class="topbar">
+          <button class="round" type="button" id="back" aria-label="返回自定义主题"><span class="back-icon" aria-hidden="true"></span></button>
+          <h1>编辑主题</h1>
+          <button class="action" type="button" id="save">保存</button>
+        </header>
+        <div class="scroll" id="scroll">
+          <label class="name" for="themeName">主题名称<input id="themeName" type="text" maxlength="60" autocomplete="off" required></label>
+          <section class="preview" aria-labelledby="previewTitle">
+            <h2 id="previewTitle">实时预览</h2>
+            <div class="chat" id="chat">
+              <p class="question">今天适合去哪里散步？</p>
+              <p class="answer">沿海边步道走走，傍晚还能看到日落。</p>
+              <div class="sample-actions" aria-label="主按钮与次色标签示例">
+                <span class="sample-button">查看路线</span><span class="sample-label">步行</span>
+              </div>
+            </div>
+          </section>
+          <div class="groups" id="groups" aria-label="明色主题色盘"></div>
+        </div>
+        <footer class="foot">
+          <nav class="tabs" aria-label="主题色盘模式">
+            <button type="button" id="lightTab" aria-pressed="true">明</button>
+            <button type="button" id="darkTab" aria-pressed="false">暗</button>
+          </nav>
+          <div class="gesture" aria-hidden="true"></div>
+        </footer>
+      </div>
+
+      <div class="view" id="listView" hidden>
+        <header class="topbar"><h1>自定义主题</h1></header>
+        <div class="theme-row">
+          <span class="sample" id="savedColor" aria-hidden="true"></span><strong id="savedName"></strong>
+          <button class="action" type="button" id="reopen">编辑</button>
+        </div>
+        <p class="saved" id="savedStatus" role="status"></p>
+      </div>
+    </div>
+
+    <div class="sheet-layer" id="sheetLayer" hidden>
+      <section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="slotTitle" tabindex="-1">
+        <div class="handle" aria-hidden="true"></div>
+        <h2 id="slotTitle"></h2>
+        <p class="mono" id="slotKey"></p>
+        <div class="sl" id="plane" aria-hidden="true"><div class="cursor" id="cursor"></div></div>
+        <label class="hue-row" for="hue">色相<input id="hue" type="range" min="0" max="359" value="0"></label>
+        <label class="hex-row" for="hex">
+          HEX <input id="hex" type="text" autocomplete="off" spellcheck="false" maxlength="7" pattern="#[0-9a-fA-F]{6}" required>
+          <span class="compare">
+            <span class="sample" id="beforeColor" role="img"></span><span class="sample" id="afterColor" role="img"></span>
+          </span>
+        </label>
+        <div class="sheet-buttons">
+          <button class="secondary" type="button" id="cancelColor">取消</button>
+          <button class="action" type="button" id="applyColor">完成</button>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script>
+    const paletteGroups = [
+      { title: "主色", bands: [{ colors: [
+        ["primary", "主色", "#1F6FEB", "#ADC6FF"],
+        ["onPrimary", "主色前景", "#FFFFFF", "#002E69"],
+        ["primaryContainer", "主色容器", "#D9E2FF", "#004494"],
+        ["onPrimaryContainer", "主色容器前景", "#001A41", "#D9E2FF"],
+        ["inversePrimary", "反相主色", "#ADC6FF", "#1F6FEB"]
+      ] }] },
+      { title: "次色", bands: [{ colors: [
+        ["secondary", "次色", "#565E71", "#BCC7DC"],
+        ["onSecondary", "次色前景", "#FFFFFF", "#273041"],
+        ["secondaryContainer", "次色容器", "#DAE2F9", "#3E4858"],
+        ["onSecondaryContainer", "次色容器前景", "#141C2B", "#DAE2F9"]
+      ] }] },
+      { title: "第三色", bands: [{ colors: [
+        ["tertiary", "第三色", "#6A5A7F", "#D9BDEC"],
+        ["onTertiary", "第三色前景", "#FFFFFF", "#3A2749"],
+        ["tertiaryContainer", "第三色容器", "#F1DAFD", "#523D61"],
+        ["onTertiaryContainer", "第三色容器前景", "#261334", "#F1DAFD"]
+      ] }] },
+      { title: "背景与表面", bands: [
+        { title: "背景与前景", colors: [
+          ["background", "页面背景", "#F8F9FF", "#111318"],
+          ["onBackground", "背景前景", "#191C20", "#E2E2E9"],
+          ["surface", "表面", "#FFFFFF", "#111318"],
+          ["onSurface", "表面前景", "#191C20", "#E2E2E9"],
+          ["surfaceVariant", "表面变体", "#E0E2EC", "#44464F"],
+          ["onSurfaceVariant", "表面变体前景", "#44464F", "#C4C6D0"]
+        ] },
+        { title: "表面层级", colors: [
+          ["surfaceContainerLowest", "最低容器", "#FFFFFF", "#0A0B0F"],
+          ["surfaceContainerLow", "低容器", "#F3F4F9", "#171A20"],
+          ["surfaceContainer", "标准容器", "#ECEEF4", "#1D2026"],
+          ["surfaceContainerHigh", "高容器", "#E6E8EF", "#262932"],
+          ["surfaceContainerHighest", "最高容器", "#E0E2EC", "#2F323B"]
+        ] },
+        { title: "亮暗与反相", colors: [
+          ["surfaceBright", "亮表面", "#FFFFFF", "#2F323B"],
+          ["surfaceDim", "暗表面", "#DADCE6", "#111318"],
+          ["inverseSurface", "反相表面", "#2E3138", "#F1F2F8"],
+          ["inverseOnSurface", "反相表面前景", "#F1F2F8", "#2E3138"],
+          ["surfaceTint", "表面着色", "#1F6FEB", "#ADC6FF"]
+        ] }
+      ] },
+      { title: "错误色", bands: [{ colors: [
+        ["error", "错误色", "#BA1A1A", "#FFB4AB"],
+        ["onError", "错误色前景", "#FFFFFF", "#690005"],
+        ["errorContainer", "错误容器", "#FFDAD6", "#93000A"],
+        ["onErrorContainer", "错误容器前景", "#93000A", "#FFDAD6"]
+      ] }] },
+      { title: "描边与遮罩", bands: [{ colors: [
+        ["outline", "描边", "#757780", "#8E9099"],
+        ["outlineVariant", "弱描边", "#C4C6D0", "#44464F"],
+        ["scrim", "遮罩", "#000000", "#000000"]
+      ] }] },
+      { title: "固定色", bands: [
+        { title: "固定主色", colors: [
+          ["primaryFixed", "固定主色", "#D9E2FF", "#D9E2FF"],
+          ["onPrimaryFixed", "固定主色前景", "#001A41", "#001A41"],
+          ["primaryFixedDim", "固定主色·暗", "#ADC6FF", "#ADC6FF"],
+          ["onPrimaryFixedVariant", "固定主色次前景", "#004494", "#004494"]
+        ] },
+        { title: "固定次色", colors: [
+          ["secondaryFixed", "固定次色", "#DAE2F9", "#DAE2F9"],
+          ["onSecondaryFixed", "固定次色前景", "#141C2B", "#141C2B"],
+          ["secondaryFixedDim", "固定次色·暗", "#BCC7DC", "#BCC7DC"],
+          ["onSecondaryFixedVariant", "固定次色次前景", "#3E4858", "#3E4858"]
+        ] },
+        { title: "固定第三色", colors: [
+          ["tertiaryFixed", "固定第三色", "#F1DAFD", "#F1DAFD"],
+          ["onTertiaryFixed", "固定第三色前景", "#261334", "#261334"],
+          ["tertiaryFixedDim", "固定第三色·暗", "#D9BDEC", "#D9BDEC"],
+          ["onTertiaryFixedVariant", "固定第三色次前景", "#523D61", "#523D61"]
+        ] }
+      ] }
+    ];
+
+    const colors = paletteGroups.flatMap(({ bands }) => bands.flatMap(({ colors }) => colors));
+    const original = {
+      name: "雾港蓝",
+      light: Object.fromEntries(colors.map(([key, , light]) => [key, light])),
+      dark: Object.fromEntries(colors.map(([key, , , dark]) => [key, dark]))
+    };
+    const storageKey = "minechat-theme-editor-preview-v1";
+    const hexPattern = /^#[0-9a-f]{6}$/i;
+    const byId = (id) => document.getElementById(id);
+    const phone = byId("phone");
+    const scroll = byId("scroll");
+    const groups = byId("groups");
+    const nameInput = byId("themeName");
+    const save = byId("save");
+    const chat = byId("chat");
+    const hexInput = byId("hex");
+    const hueInput = byId("hue");
+    const applyColor = byId("applyColor");
+    const sheetLayer = byId("sheetLayer");
+    const plane = byId("plane");
+    const cursor = byId("cursor");
+    const app = byId("app");
+    const tabs = { light: byId("lightTab"), dark: byId("darkTab") };
+    const position = { light: 0, dark: 0 };
+    const swatches = new Map();
+    let saved = readSavedTheme();
+    let draft = structuredClone(saved);
+    let mode = "light";
+    let editing = null;
+
+    function readSavedTheme() {
+      try {
+        const theme = JSON.parse(localStorage.getItem(storageKey));
+        if (typeof theme?.name === "string" && theme.name.trim() &&
+            ["light", "dark"].every((side) => colors.every(([key]) => hexPattern.test(theme[side]?.[key])))) {
+          return theme;
+        }
+      } catch {
+        // The sketch still works when browser storage is unavailable.
+      }
+      return structuredClone(original);
+    }
+
+    function element(tag, className, label) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (label !== undefined) node.textContent = label;
+      return node;
+    }
+
+    function buildGroups() {
+      for (const { title, bands } of paletteGroups) {
+        const section = element("section", "group");
+        const heading = element("h2", "", title);
+        const count = bands.reduce((total, band) => total + band.colors.length, 0);
+        heading.append(element("span", "count", count + " 色"));
+        section.append(heading);
+        for (const band of bands) {
+          const row = element("div", "band");
+          if (band.title) row.append(element("h3", "", band.title));
+          const grid = element("div", "swatches");
+          for (const [key, label] of band.colors) {
+            const button = element("button", "swatch");
+            button.type = "button";
+            button.setAttribute("aria-haspopup", "dialog");
+            const sample = element("span", "sample");
+            sample.setAttribute("aria-hidden", "true");
+            const text = element("span", "swatch-text");
+            const code = element("code");
+            text.append(element("span", "", label), code);
+            button.append(sample, text);
+            button.addEventListener("click", () => openColor(key, label, button));
+            grid.append(button);
+            swatches.set(key, { sample, code });
+          }
+          row.append(grid);
+          section.append(row);
+        }
+        groups.append(section);
+      }
+    }
+
+    function render() {
+      phone.dataset.mode = mode;
+      groups.setAttribute("aria-label", mode === "light" ? "明色主题色盘" : "暗色主题色盘");
+      for (const [side, tab] of Object.entries(tabs)) {
+        tab.setAttribute("aria-pressed", String(side === mode));
+      }
+      for (const [key, { sample, code }] of swatches) {
+        const value = draft[mode][key];
+        sample.style.setProperty("--value", value);
+        code.textContent = value;
+      }
+      const roles = {
+        bg: "background", text: "onSurface", line: "outlineVariant", surface: "surfaceContainerHigh",
+        primary: "primary", "on-primary": "onPrimary", container: "primaryContainer",
+        "on-container": "onPrimaryContainer", secondary: "secondaryContainer", "on-secondary": "onSecondaryContainer"
+      };
+      for (const [style, role] of Object.entries(roles)) {
+        chat.style.setProperty("--sample-" + style, draft[mode][role]);
+      }
+      save.disabled = !draft.name.trim();
+    }
+
+    function switchMode(side) {
+      if (side === mode) return;
+      position[mode] = scroll.scrollTop;
+      mode = side;
+      render();
+      scroll.scrollTop = position[side];
+    }
+
+    function rgbToHsl(hex) {
+      const [r, g, b] = [1, 3, 5].map((index) => parseInt(hex.slice(index, index + 2), 16) / 255);
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+      const delta = max - min;
+      const l = (max + min) / 2;
+      if (!delta) return { h: 0, s: 0, l };
+      const sector = max === r ? (g - b) / delta : max === g ? 2 + (b - r) / delta : 4 + (r - g) / delta;
+      return { h: (sector * 60 + 360) % 360, s: delta / (1 - Math.abs(2 * l - 1)), l };
+    }
+
+    function hslToHex({ h, s, l }) {
+      const amplitude = s * Math.min(l, 1 - l);
+      const channel = (offset) => {
+        const k = (offset + h / 30) % 12;
+        const component = l - amplitude * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+        return Math.round(component * 255).toString(16).padStart(2, "0");
+      };
+      return ("#" + channel(0) + channel(8) + channel(4)).toUpperCase();
+    }
+
+    function drawPicker(updateField = true) {
+      const { h, s, l } = editing.hsl;
+      const value = editing.value;
+      if (updateField) hexInput.value = value;
+      applyColor.disabled = false;
+      hueInput.value = String(Math.min(359, Math.round(h)));
+      plane.style.setProperty("--hue", h);
+      cursor.style.left = (s * 100) + "%";
+      cursor.style.top = ((1 - l) * 100) + "%";
+      byId("sheet").style.setProperty("--draft", value);
+      setCompareColor("afterColor", value, "调整后");
+    }
+
+    function setCompareColor(id, hex, label) {
+      const sample = byId(id);
+      sample.style.setProperty("--value", hex);
+      sample.setAttribute("aria-label", label + " " + hex);
+    }
+
+    function openColor(key, label, button) {
+      const value = draft[mode][key];
+      editing = { key, mode, value, hsl: rgbToHsl(value), button };
+      byId("slotTitle").textContent = label;
+      byId("slotKey").textContent = (mode === "light" ? "明" : "暗") + " · " + key;
+      setCompareColor("beforeColor", value, "调整前");
+      drawPicker();
+      sheetLayer.hidden = false;
+      app.inert = true;
+      byId("sheet").focus();
+    }
+
+    function closeColor(commit) {
+      if (!editing || (commit && applyColor.disabled)) return;
+      const { key, mode: editedMode, value, button } = editing;
+      if (commit) {
+        draft[editedMode][key] = value;
+        render();
+      }
+      sheetLayer.hidden = true;
+      app.inert = false;
+      editing = null;
+      button.focus({ preventScroll: true });
+    }
+
+    function updatePlane(event) {
+      const rect = plane.getBoundingClientRect();
+      const clamp = (value) => Math.max(0, Math.min(1, value));
+      editing.hsl.s = clamp((event.clientX - rect.left) / rect.width);
+      editing.hsl.l = 1 - clamp((event.clientY - rect.top) / rect.height);
+      editing.value = hslToHex(editing.hsl);
+      drawPicker();
+    }
+
+    function showList(wroteTheme) {
+      if (wroteTheme) {
+        saved = structuredClone(draft);
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(saved));
+        } catch {
+          // Saved in this preview session when browser storage is unavailable.
+        }
+      }
+      byId("savedName").textContent = saved.name;
+      byId("savedColor").style.setProperty("--value", saved[mode].primary);
+      byId("savedStatus").textContent = wroteTheme ? "已保存" : "";
+      byId("editorView").hidden = true;
+      byId("listView").hidden = false;
+      byId("reopen").focus();
+    }
+
+    for (const [side, tab] of Object.entries(tabs)) {
+      tab.addEventListener("click", () => switchMode(side));
+    }
+    plane.addEventListener("pointerdown", (event) => {
+      plane.setPointerCapture(event.pointerId);
+      updatePlane(event);
+    });
+    plane.addEventListener("pointermove", (event) => {
+      if (plane.hasPointerCapture(event.pointerId)) updatePlane(event);
+    });
+    hueInput.addEventListener("input", () => {
+      editing.hsl.h = Number(hueInput.value);
+      editing.value = hslToHex(editing.hsl);
+      drawPicker();
+    });
+    hexInput.addEventListener("input", () => {
+      if (!hexPattern.test(hexInput.value)) {
+        applyColor.disabled = true;
+        return;
+      }
+      editing.value = hexInput.value.toUpperCase();
+      editing.hsl = rgbToHsl(editing.value);
+      drawPicker(false);
+    });
+    byId("cancelColor").addEventListener("click", () => closeColor(false));
+    applyColor.addEventListener("click", () => closeColor(true));
+    sheetLayer.addEventListener("click", (event) => {
+      if (event.target === sheetLayer) closeColor(false);
+    });
+    const sheetControls = [hueInput, hexInput, byId("cancelColor"), applyColor];
+    byId("sheet").addEventListener("keydown", (event) => {
+      if (event.key === "Escape") closeColor(false);
+      if (event.key === "Enter" && event.target === hexInput) closeColor(true);
+      if (event.key !== "Tab") return;
+      const available = sheetControls.filter((control) => !control.disabled);
+      const first = available[0];
+      const last = available.at(-1);
+      if (event.shiftKey && (event.target === first || event.target === byId("sheet"))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && event.target === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    });
+    nameInput.addEventListener("input", () => {
+      draft.name = nameInput.value;
+      save.disabled = !draft.name.trim();
+    });
+    save.addEventListener("click", () => showList(true));
+    byId("back").addEventListener("click", () => showList(false));
+    byId("reopen").addEventListener("click", () => {
+      draft = structuredClone(saved);
+      mode = "light";
+      position.light = position.dark = 0;
+      nameInput.value = draft.name;
+      byId("listView").hidden = true;
+      byId("editorView").hidden = false;
+      render();
+      scroll.scrollTop = 0;
+      byId("back").focus();
+    });
+    nameInput.value = draft.name;
+    buildGroups();
+    render();
+  </script>
+</body>
+</html>

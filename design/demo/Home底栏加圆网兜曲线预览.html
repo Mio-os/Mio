@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Home 底栏 + 圆 · 网兜曲线预览（未动代码）</title>
+<style>
+  body { background: #1E1B22; font-family: system-ui, "Microsoft YaHei", sans-serif; color: #E8E4EF; display: flex; justify-content: center; padding: 24px 12px; margin: 0; }
+  .card { background: #2A2730; border-radius: 16px; padding: 22px 24px; max-width: 780px; }
+  h1 { font-size: 17px; margin: 0 0 4px; }
+  .sub { font-size: 12px; color: #8F8798; margin-bottom: 16px; }
+  svg { display: block; width: 100%; height: auto; }
+  ul { font-size: 13px; color: #B9B3C4; line-height: 1.75; margin: 14px 0 0; padding-left: 20px; }
+  li b { color: #E4DDF0; }
+  .k { color: #8FC98F; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Home 底栏「+ 圆网兜」预览</h1>
+  <div class="sub">只画图确认理解 · 代码一行未动 · 拍板后再改 HomeBottomBar</div>
+
+  <!-- ============ 主视图：手机底部整貌（新案） ============ -->
+  <svg viewBox="0 0 520 218" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <filter id="noiseF">
+        <feTurbulence type="fractalNoise" baseFrequency="0.6" numOctaves="2" seed="11"/>
+        <feColorMatrix type="matrix" values="0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0 0.52  0 0 0 0.55 0"/>
+      </filter>
+    </defs>
+    <!-- 页面底（surfaceContainerLow 示意） -->
+    <rect x="0" y="0" width="520" height="218" rx="14" fill="#F3EFF4"/>
+    <!-- Home 内容区示意骨架 -->
+    <rect x="88" y="26" width="212" height="13" rx="6.5" fill="#E9E2EC"/>
+    <rect x="88" y="47" width="150" height="13" rx="6.5" fill="#E9E2EC"/>
+    <text x="446" y="37" font-size="10" fill="#A79EB4" text-anchor="end">Home 内容区</text>
+
+    <!-- ===== 底栏 + 圆（新案几何：网兜） ===== -->
+    <g transform="translate(260, 90)">
+      <!-- 栏体：上缘 = 平缘 → 贝塞尔翼下潜 → 兜弧（与圆恒 7dp）→ 翼回平；底部含导航条 inset 区 -->
+      <path d="M -200 0 L -55 0 C -35 0 -34.65 27.19 -21.92 39.92 A 31 31 0 0 0 21.92 39.92 C 34.65 27.19 35 0 55 0 L 200 0 L 200 94 L -200 94 Z" fill="#ECE5EE"/>
+      <path d="M -200 0 L -55 0 C -35 0 -34.65 27.19 -21.92 39.92 A 31 31 0 0 0 21.92 39.92 C 34.65 27.19 35 0 55 0 L 200 0" fill="none" stroke="#CFC6D6" stroke-width="1.3"/>
+      <!-- 左右槽图标示意（房子 / 设置） -->
+      <path d="M -141 34 L -133 26 L -125 34 V 42 H -141 Z" fill="none" stroke="#6F677E" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="133" cy="34" r="7.5" fill="none" stroke="#6F677E" stroke-width="2"/>
+      <path d="M 133 24 V 27 M 133 41 V 44 M 123 34 H 126 M 140 34 H 143" stroke="#6F677E" stroke-width="2" stroke-linecap="round"/>
+      <!-- + 圆：磨砂颗粒示意（底色 + 噪点 + 发丝描边） -->
+      <circle cx="0" cy="18" r="24" fill="#E7E0EA"/>
+      <circle cx="0" cy="18" r="24" filter="url(#noiseF)" opacity="0.32"/>
+      <circle cx="0" cy="18" r="24" fill="none" stroke="#D5CDD9" stroke-width="1"/>
+      <path d="M -10 18 H 10 M 0 8 V 28" stroke="#6750A4" stroke-width="5" stroke-linecap="round"/>
+      <!-- 兜弧切点（绿） -->
+      <circle cx="-21.92" cy="39.92" r="2.6" fill="#2DA44E"/>
+      <circle cx="21.92" cy="39.92" r="2.6" fill="#2DA44E"/>
+    </g>
+
+    <!-- 手势条示意 -->
+    <rect x="206" y="192" width="108" height="4" rx="2" fill="#B6AEBF" opacity="0.55"/>
+    <!-- 导航条 inset 基准线（圆心距 46dp 的丈量基准） -->
+    <line x1="60" y1="154" x2="460" y2="154" stroke="#C2B9CB" stroke-width="1" stroke-dasharray="3 4"/>
+    <text x="62" y="170" font-size="10" fill="#8E86A0">导航条 inset 顶（栏色延续到屏底；圆心在此线上方 46dp）</text>
+
+    <!-- ===== 尺寸标注 ===== -->
+    <!-- Ø48 -->
+    <line x1="236" y1="80" x2="284" y2="80" stroke="#9A92A6" stroke-width="1"/>
+    <line x1="236" y1="76" x2="236" y2="84" stroke="#9A92A6" stroke-width="1"/>
+    <line x1="284" y1="76" x2="284" y2="84" stroke="#9A92A6" stroke-width="1"/>
+    <text x="260" y="74" font-size="11" fill="#6B6470" text-anchor="middle">Ø48</text>
+    <!-- 圆心 → inset 线 = 46 -->
+    <line x1="284" y1="108" x2="470" y2="108" stroke="#C2B9CB" stroke-width="0.8" stroke-dasharray="2 4"/>
+    <line x1="470" y1="108" x2="470" y2="154" stroke="#9A92A6" stroke-width="1"/>
+    <line x1="466" y1="108" x2="474" y2="108" stroke="#9A92A6" stroke-width="1"/>
+    <line x1="466" y1="154" x2="474" y2="154" stroke="#9A92A6" stroke-width="1"/>
+    <text x="478" y="134" font-size="11" fill="#6B6470">46</text>
+    <!-- 栏高 64 -->
+    <line x1="497" y1="90" x2="497" y2="154" stroke="#9A92A6" stroke-width="1"/>
+    <line x1="493" y1="90" x2="501" y2="90" stroke="#9A92A6" stroke-width="1"/>
+    <line x1="493" y1="154" x2="501" y2="154" stroke="#9A92A6" stroke-width="1"/>
+    <text x="491" y="126" font-size="11" fill="#6B6470" text-anchor="end">64</text>
+    <!-- 缝 7（兜弧与圆之间） -->
+    <line x1="272" y1="132" x2="272" y2="139" stroke="#2DA44E" stroke-width="1"/>
+    <text x="278" y="139" font-size="9" fill="#2DA44E">缝 7</text>
+    <!-- 圆上冒 6 -->
+    <text x="312" y="84" font-size="10" fill="#6B6470">上冒 6dp</text>
+    <line x1="308" y1="86" x2="268" y2="86" stroke="#9A92A6" stroke-width="0.8"/>
+    <!-- 两翼说明 -->
+    <text x="24" y="70" font-size="10" fill="#6B6470">两翼：三次贝塞尔下潜（切线连续）</text>
+    <line x1="150" y1="74" x2="212" y2="100" stroke="#9A92A6" stroke-width="0.8"/>
+    <!-- 兜弧说明 -->
+    <text x="336" y="150" font-size="10" fill="#6B6470">兜弧：与圆恒 7dp</text>
+    <line x1="332" y1="147" x2="280" y2="140" stroke="#9A92A6" stroke-width="0.8"/>
+    <text x="231" y="146" font-size="9" fill="#2DA44E">切点</text>
+  </svg>
+
+  <!-- ============ 对比：现状（等距环直角） vs 新案（网兜） ============ -->
+  <svg viewBox="0 0 520 196" xmlns="http://www.w3.org/2000/svg" style="margin-top:14px">
+    <!-- 面板 A：现状 -->
+    <g transform="translate(18, 8)">
+      <rect x="0" y="0" width="236" height="180" rx="12" fill="#FFFFFF"/>
+      <text x="12" y="24" font-size="13" font-weight="bold" fill="#3A3542">现状 · 等距 7dp 缝环</text>
+      <g transform="translate(118, 92) scale(1.55)">
+        <rect x="-50" y="0" width="100" height="52" fill="#ECE5EE"/>
+        <!-- 被清透的等距环（露页面底色） -->
+        <path d="M -31 18 a 31 31 0 1 0 62 0 a 31 31 0 1 0 -62 0 M -24 18 a 24 24 0 1 0 48 0 a 24 24 0 1 0 -48 0" fill="#F3EFF4" fill-rule="evenodd"/>
+        <!-- 上缘平线（被环切断） -->
+        <path d="M -50 0 H -25.2 M 25.2 0 H 50" stroke="#B4ABC0" stroke-width="1.2" fill="none"/>
+        <!-- 环的外缘弧 = 视觉孔缘 -->
+        <path d="M -25.2 0 A 31 31 0 0 0 25.2 0" stroke="#B4ABC0" stroke-width="1.2" fill="none"/>
+        <!-- + 圆 -->
+        <circle cx="0" cy="18" r="24" fill="#E7E0EA" stroke="#D5CDD9" stroke-width="0.8"/>
+        <path d="M -10 18 H 10 M 0 8 V 28" stroke="#6750A4" stroke-width="3.2" stroke-linecap="round"/>
+        <!-- 直角红圈 -->
+        <circle cx="-25.2" cy="0" r="4.5" fill="none" stroke="#E5484D" stroke-width="1.8"/>
+        <circle cx="25.2" cy="0" r="4.5" fill="none" stroke="#E5484D" stroke-width="1.8"/>
+      </g>
+      <text x="79" y="82" font-size="9" fill="#E5484D" text-anchor="middle">直角</text>
+      <text x="157" y="82" font-size="9" fill="#E5484D" text-anchor="middle">直角</text>
+      <text x="12" y="168" font-size="10.5" fill="#7A7286">每一寸 7dp 等距 → 上缘被环切断，左右各一个直角</text>
+    </g>
+
+    <!-- 面板 B：新案网兜 -->
+    <g transform="translate(266, 8)">
+      <rect x="0" y="0" width="236" height="180" rx="12" fill="#FFFFFF"/>
+      <text x="12" y="24" font-size="13" font-weight="bold" fill="#3A3542">新案 · 网兜曲线</text>
+      <g transform="translate(118, 92) scale(1.55)">
+        <path d="M -70 0 L -55 0 C -35 0 -34.65 27.19 -21.92 39.92 A 31 31 0 0 0 21.92 39.92 C 34.65 27.19 35 0 55 0 L 70 0 L 70 52 L -70 52 Z" fill="#ECE5EE"/>
+        <path d="M -70 0 L -55 0 C -35 0 -34.65 27.19 -21.92 39.92 A 31 31 0 0 0 21.92 39.92 C 34.65 27.19 35 0 55 0 L 70 0" fill="none" stroke="#A99EC0" stroke-width="1.2"/>
+        <!-- + 圆 -->
+        <circle cx="0" cy="18" r="24" fill="#E7E0EA" stroke="#D5CDD9" stroke-width="0.8"/>
+        <path d="M -10 18 H 10 M 0 8 V 28" stroke="#6750A4" stroke-width="3.2" stroke-linecap="round"/>
+        <!-- 切点（绿）与缝 -->
+        <circle cx="-21.92" cy="39.92" r="3" fill="#2DA44E"/>
+        <circle cx="21.92" cy="39.92" r="3" fill="#2DA44E"/>
+        <text x="4" y="47.5" font-size="6" fill="#2DA44E">7</text>
+      </g>
+      <text x="12" y="168" font-size="10.5" fill="#7A7286">栏缘下潜兜住圆：切线连续零尖角；缝只在兜弧恒 7，两翼向外渐开</text>
+    </g>
+  </svg>
+
+  <ul>
+    <li><b>理解复述</b>：栏缘不再是「每一寸 7dp」的等距缝环——改为<b>下潜网兜</b>：上缘从两翼以三次贝塞尔切线下潜，在与圆恒 7dp 的兜弧处相切接力，兜住圆的下部（<span class="k">绿点 = 切点，切线连续</span>），再对称回到平缘。整条边界零尖角——球压在网上，网兜出曲线。</li>
+    <li><b>不变量全部不动</b>：圆心钉导航线上方 <b>46dp</b>（= 聊天页双击胶囊中心，转场焦点照旧零错位）、48dp 圆、磨砂颗粒面、栏贴底全宽、底色 surfaceContainer、左右两槽、转场数学零改动。</li>
+    <li><b>实现预告</b>：栏上缘改 Path 绘制（贝塞尔翼 + 兜弧），不再用 Clear 挖环——形状本身带曲线，比现在还少一层离屏合成。</li>
+    <li><b>可调旋钮</b>：兜弧切点角（现 ±45°：角度越小兜越浅、越大兜越深）、翼展（现 55dp）、缝宽（现 7dp）、圆上冒（现 6dp，由 46dp 圆心钉死推出）。</li>
+  </ul>
+</div>
+</body>
+</html>

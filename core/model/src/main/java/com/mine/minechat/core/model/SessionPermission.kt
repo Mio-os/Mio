@@ -1,0 +1,13 @@
+package com.mine.minechat.core.model
+
+enum class SessionPermission { PLAN, GUARDED, FULL }
+
+enum class ToolAccess { READ, WRITE, CHANGE, SHELL, NATIVE, ALWAYS_ASK, UNKNOWN }
+
+data class SessionPermissionState(
+    val mode: SessionPermission = SessionPermission.GUARDED,
+    val challengeId: String? = null,
+    val stopping: Boolean = false,
+)
+
+enum class SessionStorageAccess { NONE, SHARED, SHARED_UNAVAILABLE }

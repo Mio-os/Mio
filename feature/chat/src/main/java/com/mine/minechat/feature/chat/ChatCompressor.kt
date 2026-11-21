@@ -1,0 +1,73 @@
+package com.mine.minechat.feature.chat
+
+import com.mine.minechat.core.domain.repository.MessageRepository
+import com.mine.minechat.core.domain.session.BudgetOutcome
+import com.mine.minechat.core.domain.session.ContextBudget
+import com.mine.minechat.core.domain.session.SessionResolution
+import com.mine.minechat.core.domain.session.SessionTaskResolver
+import com.mine.minechat.core.domain.task.SkipReason
+import com.mine.minechat.core.domain.task.Trigger
+import com.mine.minechat.core.model.Assistant
+import com.mine.minechat.core.model.ChatMessage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
+
+internal class ChatCompressor(
+    private val scope: CoroutineScope,
+    private val commands: com.mine.minechat.core.domain.session.AgentCommands,
+    private val errorEvents: MutableSharedFlow<String>,
+    // 手动压缩成功的轻提示。
+    private val noticeEvents: MutableSharedFlow<String>,
+) {
+
+    // 手动档（配置窗「立即压缩」）：压当前显示会话，每条 Skip/失败都给 Snackbar（自动档静默）。
+    // 生成中不受理（链正在追加，压缩边界当场作废）。
+    fun compressNow(sessionId: String?) {
+        if (sessionId.isNullOrBlank()) {
+            errorEvents.tryEmit("当前会话还没有可压缩的历史")
+            return
+        }
+        if (commands.busy(sessionId)) {
+            errorEvents.tryEmit("正在生成回复，等这轮结束后再压缩")
+            return
+        }
+        scope.launch {
+            when (val outcome = commands.compress(sessionId)) {
+                null -> Unit
+                is BudgetOutcome.Compressed -> {
+                    noticeEvents.tryEmit("已压缩历史：${outcome.foldedCount} 条折叠为摘要")
+                    // 手动档没有随后的生成收尾来重载 ⇒ 这里自己刷一次，摘要卡当场可见
+                }
+                is BudgetOutcome.Skipped -> notifySkip(Trigger.Manual, outcome.reason)
+                is BudgetOutcome.Failed -> notifyFailure(Trigger.Manual, outcome.reason)
+            }
+        }
+    }
+
+    // 手动档的「没压成」回音（自动档静默）；文案对应各自门禁，逐条给。
+    private fun notifySkip(trigger: Trigger, reason: SkipReason?) {
+        if (trigger != Trigger.Manual || reason == null) return
+        errorEvents.tryEmit(
+            when (reason) {
+                SkipReason.ModelNotConfigured ->
+                    "未配置压缩模型，无法压缩。请到助手「模型配置 → 模型设置 → 压缩模型」中选择"
+                SkipReason.WindowNotConfigured ->
+                    "聊天模型未配置或已删除，压缩不可用。请先在助手「模型设置」里选择聊天模型"
+                SkipReason.NothingToFold ->
+                    "链尾这些内容还不够保留比例，没有可折叠的部分"
+                SkipReason.FoldNotWorthIt ->
+                    "可折叠的历史比摘要目标还小，压了反而更长"
+                // 手动档不受「自动档开关 + 越线」这组门禁约束（decide 已豁免）；真到了也不静默
+                else -> "当前不需要压缩"
+            },
+        )
+    }
+
+    private fun notifyFailure(trigger: Trigger, reason: String?) {
+        val text = reason?.takeIf { it.isNotBlank() } ?: "压缩失败"
+        errorEvents.tryEmit(
+            if (trigger == Trigger.Auto) "压缩失败：$text（本轮仍用原历史发送）" else "压缩失败：$text",
+        )
+    }
+}

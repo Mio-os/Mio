@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 提供商（Provider） -->
+    <string name="provider_title">提供商</string>
+    <string name="provider_empty">暂无通用模型提供商，点击右上角 + 新建</string>
+    <string name="provider_name_label">名称</string>
+    <string name="provider_create_cancel">取消</string>
+    <string name="provider_state_disabled">已禁用</string>
+    <string name="provider_enabled_label">启用提供商</string>
+    <!-- 思考回传（2026-11-10）：历史轮思考内容随请求发回；路径下方、启用上方的裸开关 -->
+    <string name="provider_thinking_passback_label">启用思考回传</string>
+    <string name="provider_type_openai">OpenAI Chat Completions</string>
+    <string name="provider_type_openai_responses">OpenAI Responses</string>
+    <string name="provider_type_google">Google Gemini</string>
+    <string name="provider_type_claude">Anthropic</string>
+    <!-- 格式定型（2026-10-20）：创建即定型、配置页只读展示 -->
+    <string name="provider_format_label">API 格式</string>
+    <!-- 新建第一步：底部格式弹层（2026-10-31）：只留名称 + 接口路径 -->
+    <string name="provider_template_sheet_title">选择提供商模板</string>
+    <string name="provider_tab_config">配置</string>
+    <string name="provider_tab_models">模型</string>
+    <string name="provider_base_url_label">API 地址</string>
+    <string name="provider_api_key_label">API Key</string>
+    <string name="provider_save">保存</string>
+    <string name="provider_test">测试</string>
+    <string name="provider_testing">测试中…</string>
+    <!-- 底部动作圆（2026-10-22）：只显示图标，描述必须给读屏 -->
+    <string name="provider_test_connection">测试连接</string>
+    <string name="provider_fetch_models">获取模型</string>
+    <string name="provider_path_label">路径</string>
+    <string name="provider_base_url_error">API 地址不能为空</string>
+    <string name="provider_path_error">路径不能为空</string>
+    <string name="provider_add_model">添加模型</string>
+    <string name="provider_add_new_model">添加新模型</string>
+    <string name="provider_edit_model">编辑模型</string>
+    <string name="provider_delete_title">删除提供商</string>
+    <string name="provider_delete_message">确定删除「%1$s」吗？其下全部模型将一并删除，且无法恢复。</string>
+    <string name="provider_delete">删除</string>
+    <!-- 模型卡长按删除的确认（2026-09-29：长按即删改回「长按 → 问一句」；文案须点明引用它的助手会回退） -->
+    <string name="provider_model_delete_title">删除模型</string>
+    <string name="provider_model_delete_message">确定删除「%1$s」吗？引用过它的助手会变回「未选择」，此操作不可恢复。</string>
+
+    <!-- 模型表单 / 选择器（provider 内嵌；与 chat 模块的 composer picker 共用部分字段） -->
+    <string name="model_id_label">模型 ID</string>
+    <string name="model_display_name_label">显示名称</string>
+    <string name="model_type_label">类型</string>
+    <string name="model_section_basic">基本信息</string>
+    <string name="model_section_chat">聊天参数</string>
+    <string name="model_context_tokens_label">上下文窗口（token）</string>
+    <string name="model_context_tokens_placeholder">留空 = 默认 %1$d</string>
+    <string name="model_temperature_label">温度（Temperature）</string>
+    <string name="model_top_p_label">Top-p</string>
+    <string name="model_max_output_tokens_label">最大输出（token）</string>
+    <string name="model_sampling_placeholder">留空 = 关闭（不进请求体）</string>
+    <string name="model_sampling_out_of_range">超出取值范围</string>
+    <string name="model_input_modality_label">输入模态</string>
+    <string name="model_discard_title">放弃修改？</string>
+    <string name="model_discard_message">当前修改尚未保存，返回将丢弃。</string>
+    <string name="model_discard_confirm">放弃</string>
+    <!-- 模型编辑页页签 / 思考字段（模型级） -->
+    <string name="model_tab_basic">基本配置</string>
+    <string name="model_tab_thinking">思考字段</string>
+    <string name="model_thinking_non_chat">当前模型类型不是聊天模型，思考字段不参与请求；切回「聊天」后可编辑。</string>
+    <string name="model_thinking_template_section">请求体模板</string>
+    <string name="model_thinking_template_reset">重置模板</string>
+    <string name="model_thinking_template_hint">$think 占位符会替换为当前档位的值</string>
+    <string name="model_thinking_levels_section">档位映射</string>
+    <string name="model_thinking_levels_reset">重置默认</string>
+    <string name="model_thinking_level_add">+ 添加档位</string>
+    <string name="model_thinking_level_default_name">档位%1$d</string>
+    <string name="model_thinking_level_label_hint">名称</string>
+    <string name="model_thinking_level_value_hint">null</string>
+    <string name="model_thinking_level_delete">删除该档位</string>
+    <string name="model_thinking_select_section">当前档位</string>
+    <string name="model_thinking_preview_section">生成的请求体片段</string>
+    <string name="model_picker_title">可用模型</string>
+    <string name="model_picker_search_hint">搜索模型</string>
+    <string name="model_picker_select_all">全选</string>
+    <string name="model_picker_deselect_all">取消全选</string>
+
+    <!-- 返回（ProviderDetail 自持顶栏返回键 contentDescription，语义同 designsystem 的折叠顶栏） -->
+    <string name="settings_back">返回</string>
+    <string name="model_video_input">视频输入</string>
+    <string name="model_video_auto">自动</string>
+    <string name="model_video_off">关闭</string>
+    <string name="model_video_inline">直传</string>
+    <string name="model_video_url" translatable="false">video_url</string>
+    <string name="model_video_auto_supported">当前模型可直传视频</string>
+    <string name="model_video_auto_unknown">当前模型未识别到直传能力</string>
+    <string name="model_native_web_search">%1$s 内置搜索</string>
+</resources>

@@ -1,0 +1,47 @@
+package com.mine.minechat.core.workenv.filecore
+
+import com.mine.minechat.core.model.WORKENV_READ_MAX_BYTES
+
+// WorkEnv 限额常量唯一权威；改任何数字 = 改产品口径，先过 design/功能/workenv/方案.md。
+// 读取上限的对外契约值住 core:model 的 WORKENV_READ_MAX_BYTES，此处只是转发。
+object WorkEnvLimits {
+    // 单次文本读取上限（字节），超出头部截断 + truncated 标志
+    const val READ_MAX_BYTES: Int = WORKENV_READ_MAX_BYTES
+
+    // AI 单次写入上限（字节），超出直接拒绝
+    const val WRITE_MAX_BYTES: Long = 2L * 1024 * 1024
+
+    // 编辑器保存上限（字节）——与 AI 写入是两把尺子：
+    // AI 一次生成几千字就够，2MB 限制是防止模型乱写撑爆磁盘；
+    // 而用户在编辑器里打开一个 10MB 的日志/JSON 改一行再保存是正常需求，
+    // 用 2MB 卡住等于「能打开不能存」＝数据丢失。这里的上限与 core:editor 的可编辑档对齐
+    // （64MB 钳制值），实际可达大小由 EditorLimits 按堆动态算，本值只是最后一道物理护栏。
+    const val EDITOR_WRITE_MAX_BYTES: Long = 64L * 1024 * 1024
+
+    // 单次目录列表 / glob 结果上限（条）
+    const val LIST_MAX_ENTRIES: Int = 500
+
+    // 单次 grep 返回条数默认上限（head_limit 缺省值；对齐 ZCode Grep 默认 250）
+    const val SEARCH_MAX_RESULTS: Int = 250
+
+    // grep 引擎单次扫描命中硬顶（offset+head_limit 的钳制上限；护机底线）
+    const val SEARCH_HARD_CAP: Int = 1_000
+
+    // 搜索结果单行展示上限（字符），超出截断加省略号
+    const val MAX_LINE_CHARS: Int = 200
+
+    // 用户 SAF 导入单文件上限（字节）——与 AI 写入是两把尺子
+    const val IMPORT_MAX_BYTES: Long = 20L * 1024 * 1024
+
+    // 整包导出 zip 上限（字节），超出拒绝
+    const val EXPORT_MAX_BYTES: Long = 20L * 1024 * 1024
+
+    // grep 跳过的文件大小阈值（字节），二进制/大文件防线
+    const val GREP_MAX_FILE_BYTES: Long = WORKENV_READ_MAX_BYTES.toLong()
+
+    // ripgrep 单次运行超时（毫秒），超时强杀并回落 Kotlin 引擎
+    const val RG_TIMEOUT_MS: Long = 15_000
+
+    // 能力探测 exec --version 超时（毫秒）
+    const val PROBE_TIMEOUT_MS: Long = 3_000
+}

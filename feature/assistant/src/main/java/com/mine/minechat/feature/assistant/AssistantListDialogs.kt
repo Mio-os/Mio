@@ -1,0 +1,101 @@
+package com.mine.minechat.feature.assistant
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import com.mine.minechat.core.designsystem.component.EditorTextField
+import com.mine.minechat.core.designsystem.component.EntityActionSheet
+import com.mine.minechat.core.designsystem.component.SheetAction
+import com.mine.minechat.core.designsystem.icon.AppIcons
+import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.feature.assistant.R
+
+// 列表三点操作：复制 / 导出 / 删除；默认助手不显示删除。
+@Composable
+internal fun AssistantActionSheet(
+    assistant: AssistantListItem,
+    onCopy: () -> Unit,
+    onExport: () -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    EntityActionSheet(
+        title = assistant.name,
+        actions = listOfNotNull(
+            SheetAction(
+                icon = AppIcons.Chat_CopyOutline,
+                label = stringResource(R.string.assistant_copy),
+                onClick = onCopy,
+            ),
+            SheetAction(
+                icon = AppIcons.Composer_File,
+                label = stringResource(R.string.assistant_export),
+                onClick = onExport,
+            ),
+            if (!assistant.isDefault) {
+                SheetAction(
+                    icon = AppIcons.Settings_Delete,
+                    label = stringResource(R.string.assistant_delete),
+                    destructive = true,
+                    onClick = onDelete,
+                )
+            } else {
+                null
+            },
+        ),
+        onDismiss = onDismiss,
+        avatarText = assistant.name.take(1),
+        avatarImage = assistant.avatar.takeIf { it.isNotBlank() },
+    )
+}
+
+// 新建助手弹窗：名称输入框 + 左「角色卡 PNG」右「角色卡 JSON」导入按钮。
+@Composable
+internal fun AssistantCreateDialog(
+    name: String,
+    onNameChange: (String) -> Unit,
+    onImportClick: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.assistant_create)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingL)) {
+                EditorTextField(
+                    label = stringResource(R.string.assistant_name_label),
+                    value = name,
+                    onValueChange = onNameChange,
+                )
+                // 左 PNG 右 JSON，各带 MIME 过滤
+                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+                    Button(onClick = { onImportClick("image/png") }, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.assistant_import_png))
+                    }
+                    OutlinedButton(onClick = { onImportClick("application/json") }, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.assistant_import_json))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm, enabled = name.isNotBlank()) {
+                Text(stringResource(R.string.assistant_create_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.assistant_cancel))
+            }
+        },
+    )
+}

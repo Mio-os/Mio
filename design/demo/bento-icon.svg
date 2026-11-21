@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128"
+     role="img" aria-labelledby="title">
+  <title id="title">Bento 图标草稿</title>
+  <rect x="4" y="4" width="120" height="120" rx="29" fill="#FFDC99"/>
+  <path d="m31 35 64-13m-42 13 45-7" fill="none" stroke="#793A35"
+        stroke-width="3.4" stroke-linecap="round"/>
+  <rect x="19" y="42" width="90" height="61" rx="17" fill="#793A35"/>
+  <rect x="25" y="48" width="78" height="47" rx="12" fill="#EBD3AB"/>
+  <path d="M37 51h23v41H37c-6 0-9-4-9-10V61c0-6 3-10 9-10Z" fill="#FFF4DB"/>
+  <circle cx="45" cy="72" r="6.3" fill="#CE4E3F"/>
+  <path d="M68 51h22c7 0 10 4 10 10v8H68Z" fill="#E68054"/>
+  <path d="m76 59 3 3m8-3 3 3" fill="none" stroke="#FFD6A0" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M68 76h32v6c0 6-3 10-10 10H68Z" fill="#698445"/>
+  <path d="M75 86c3-6 8-7 12-6-2 5-6 7-12 6Z" fill="#BBD075"/>
+</svg>

@@ -1,0 +1,30 @@
+package com.mine.minechat.core.memory.consolidate
+
+import com.mine.minechat.core.domain.repository.ModelRepository
+import com.mine.minechat.core.domain.repository.ProviderRepository
+import com.mine.minechat.core.model.ModelInfo
+import com.mine.minechat.core.model.ModelType
+import com.mine.minechat.core.model.Provider
+
+// 沉淀整理的模型解析：模型 = 会话当前模型（回退助手默认），
+// 须 CHAT 类型 + 服务商启用，否则跳过并回可读原因。
+internal data class MemoryModelContext(
+    val model: ModelInfo? = null,
+    val provider: Provider? = null,
+    val error: String? = null,
+)
+
+internal suspend fun resolveConsolidationModel(
+    modelRepo: ModelRepository,
+    providerRepo: ProviderRepository,
+    modelId: String?,
+): MemoryModelContext {
+    if (modelId.isNullOrBlank()) return MemoryModelContext(error = "未绑定聊天模型，跳过本次整理。")
+    val model = modelRepo.getById(modelId)
+        ?: return MemoryModelContext(error = "模型已不存在（id=$modelId），跳过本次整理。")
+    if (model.type != ModelType.CHAT) return MemoryModelContext(error = "模型非聊天类型，跳过本次整理。")
+    val provider = providerRepo.getById(model.providerId)
+        ?: return MemoryModelContext(error = "模型所属服务商不存在，跳过本次整理。")
+    if (!provider.enabled) return MemoryModelContext(error = "服务商已禁用，跳过本次整理。")
+    return MemoryModelContext(model = model, provider = provider)
+}

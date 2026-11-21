@@ -1,0 +1,55 @@
+{
+ "_meta": {
+  "source": "design/功能/正则宏求值/mining/probe-regex.mjs(extra) + probe-regex2.mjs @ 活体 ST http://127.0.0.1:8000（Playwright 重放 runRegexScript + substituteParams，双跑一致自校验，零手推）",
+  "authority": "ST engine.js:444（每 match 替换串拼装产物整体过 substituteParams）+ :460（trimStrings 每条目先过 substituteParams）；用户裁决：跟 ST 一致",
+  "hook": "测试侧 macroEval = TavernMacroResolver(MacroContext())（全默认、无聊天上下文）——仅收环境无关宏（{{newline}}/{{reverse::…}}/未知宏 raw 保留），其输出不依赖上下文",
+  "note": "{{char}}/{{user}} 等上下文依赖宏不进本 golden（管线接线测试覆盖）；case id 与探针一致"
+ },
+ "cases": [
+  {
+   "id": "replacement_macro_newline",
+   "input": "x",
+   "find": "x",
+   "replace": "a{{newline}}b",
+   "trim": [],
+   "output": "a\nb",
+   "evidence": "probe-regex.mjs extra"
+  },
+  {
+   "id": "replacement_macro_reverse",
+   "input": "x",
+   "find": "x",
+   "replace": "{{reverse::abc}}",
+   "trim": [],
+   "output": "cba",
+   "evidence": "probe-regex.mjs extra"
+  },
+  {
+   "id": "unknown_macro_in_replacement_stays_raw",
+   "input": "x",
+   "find": "x",
+   "replace": "<{{noSuchMacro}}>",
+   "trim": [],
+   "output": "<{{noSuchMacro}}>",
+   "evidence": "probe-regex.mjs extra"
+  },
+  {
+   "id": "trim_entry_macro_folded",
+   "input": "a\nb",
+   "find": "(.+)",
+   "replace": "[$1]",
+   "trim": ["{{newline}}"],
+   "output": "[a]\nb",
+   "evidence": "probe-regex.mjs extra（'.' 不跨 \\n → 本例对折算不具判别力，留档；判别版 = v2）"
+  },
+  {
+   "id": "trim_entry_macro_folded_v2",
+   "input": "a\nb",
+   "find": "([\\s\\S]+)",
+   "replace": "[$1]",
+   "trim": ["{{newline}}"],
+   "output": "[ab]",
+   "evidence": "probe-regex2.mjs（[\\s\\S]+ 全文版，trim 条目折算判别：未折算则为 [a\\nb]）"
+  }
+ ]
+}

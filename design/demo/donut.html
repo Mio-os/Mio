@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>数据详情 · 圆环图留缝方案预览</title>
+<style>
+  :root { --blue:#1F6FEB; --green:#34A853; --yellow:#F9AB00; --empty:#E6E8EF; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:"Segoe UI","Microsoft YaHei",sans-serif; background:#eef0f4; color:#1c1e21; padding:28px 32px 48px; }
+  h1 { font-size:22px; margin-bottom:10px; }
+  .lede { max-width:900px; font-size:13.5px; line-height:1.8; color:#444; background:#fff; border-radius:12px;
+          padding:14px 18px; margin-bottom:26px; box-shadow:0 1px 3px rgba(0,0,0,.08); }
+  .lede b { color:#c0392b; }
+  h2 { font-size:16px; margin:26px 0 4px; }
+  .sub { font-size:12.5px; color:#777; margin-bottom:12px; }
+  .grid { display:flex; flex-wrap:wrap; gap:18px; }
+  .card { background:#fff; border-radius:14px; padding:16px 18px 14px; box-shadow:0 1px 4px rgba(0,0,0,.09); width:252px; }
+  .card h3 { font-size:13.5px; margin-bottom:2px; }
+  .card .tag { display:inline-block; font-size:11px; padding:1px 8px; border-radius:8px; margin-bottom:8px; color:#fff; }
+  .tag.now  { background:#8e9aaf; }
+  .tag.a    { background:var(--blue); }
+  .tag.b    { background:#6c757d; }
+  .tag.fix  { background:var(--green); }
+  .card p  { font-size:12px; color:#666; line-height:1.65; margin-top:8px; }
+  .donut-wrap { display:flex; justify-content:center; }
+  .zoomrow { display:flex; gap:18px; align-items:stretch; }
+  .zoom { background:#fff; border-radius:10px; padding:8px; box-shadow:inset 0 0 0 1px #e3e6ea; }
+  .zoom span { display:block; font-size:11px; color:#999; text-align:center; margin-top:4px; }
+  .rec { max-width:900px; background:#fff8e6; border:1px solid #f0dfa8; border-radius:12px; padding:14px 18px;
+         font-size:13.5px; line-height:1.8; margin-top:30px; }
+</style>
+</head>
+<body>
+
+<h1>数据详情 · 圆环图「留缝 / 圆帽」方案预览</h1>
+<div class="lede">
+  <b>几何账</b>：环厚 20dp、环中线半径 90dp（与 Compose 端 StorageDonutChart 完全同参）。
+  圆帽（StrokeCap.Round）= 以端点为心、直径等于环厚的半圆，向外凸出 10dp ≈ <b>每端 6.4°</b>。<br>
+  · <b>现状</b>：相邻弧端点只隔 3° → 两圆帽重叠 ≈ <b>9.8°</b>，后画的颜色压上先画的段——「留缝」名存实亡，实为<b>互咬镶嵌</b>。<br>
+  · <b>互不镶嵌的数学条件</b>：端点角距 ≥ 2×6.4° ≈ <b>13°</b>。方案 A 取 15° → 圆帽之间仍剩 ≈2.2°（约 3.5dp）可见真缝。<br>
+  · <b>100% 单段</b>：现状照样扣缝 → 画 357° 破环，圆帽填不满，顶部外/内缘各留 ≈0.3dp（≈1 物理像素）凹口；修法 = 单段特判画整圆闭合环。<br>
+  SVG 与 Compose drawArc 同构模拟（round linecap 同为半圆帽、同叠画次序），下方所见即真机所得。
+</div>
+
+<h2>① 两段弧（聊天 63% / 图片 37%）——你提的场景</h2>
+<div class="sub">A = 你要的形态：圆头独立突出、互不镶嵌、真缝；B = 平头紧凑备选。</div>
+<div class="grid" id="row2"></div>
+
+<h2>② 三段弧（63% / 22% / 15%）</h2>
+<div class="sub">方案 A 三处接缝共吃掉 45°（12.5%），观感疏朗；现状三色互咬。</div>
+<div class="grid" id="row3"></div>
+
+<h2>③ 单段 100%（当前聊天 = 全部）</h2>
+<div class="sub">右侧为顶部 ×8 放大：现状圆帽盖不住扣掉的 3°，外缘留凹口；修复后整圆闭合无痕。</div>
+<div class="grid" id="row100"></div>
+
+<h2>④ 极端占比（90% / 8% / 2%）——方案 A 的代价与规则</h2>
+<div class="sub">小于缝的段（2% = 7.2° &lt; 15°）按规则退化为圆点，仍清晰可见；现状里它是 4.2° 短弧且与邻段互咬。</div>
+<div class="grid" id="rowEdge"></div>
+
+<div class="rec">
+  <b>建议</b>：方案 A（15° 缝 + 圆帽）+ 单段闭合特判 + 「段扫角 ≤ 缝宽 → 圆点退化」规则。
+  缝宽是口味参数：13° = 帽尖将触未触（最紧凑的独立感），15° = 剩 3.5dp 缝，18° = 剩 8dp 缝（更透气、吃角度更多）。
+  选定 A/B 与缝宽后改 StorageDonutChart.kt（预计 ±15 行），装机对着本页比对。
+</div>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+const R = 90, SW = 20, C = 2 * Math.PI * R;          // 环中线半径 / 环厚 / 周长，与 Compose 端同参
+const COL = { blue:'#1F6FEB', green:'#34A853', yellow:'#F9AB00' };
+
+function arc(color, sweepDeg, startDeg, cap) {
+  const c = document.createElementNS(NS, 'circle');
+  c.setAttribute('cx', 100); c.setAttribute('cy', 100); c.setAttribute('r', R);
+  c.setAttribute('fill', 'none');
+  c.setAttribute('stroke', color); c.setAttribute('stroke-width', SW);
+  c.setAttribute('stroke-linecap', cap);
+  const len = Math.max(sweepDeg, 0.01) / 360 * C;      // 0.01°≈圆点（round cap 成圆豆）
+  c.setAttribute('stroke-dasharray', `${len} ${C - len}`);
+  c.setAttribute('stroke-dashoffset', `${-(startDeg / 360 * C)}`);
+  c.setAttribute('transform', 'rotate(-90 100 100)');  // 起点挪到 12 点钟，顺时针
+  return c;
+}
+
+// segments: [{frac, color}]；opts: {gapDeg, cap, singleClosed}
+function donut(segments, opts, size) {
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 200 200');
+  svg.setAttribute('width', size || 200); svg.setAttribute('height', size || 200);
+  const live = segments.filter(s => s.frac > 0);
+  if (live.length === 1 && opts.singleClosed) {        // 单段闭合环：无缝无帽，整圆
+    svg.appendChild(arc(live[0].color, 360, 0, 'butt'));
+    return svg;
+  }
+  let acc = 0;
+  for (const s of segments) {
+    const full = s.frac * 360;
+    if (full <= 0) continue;
+    const g = Math.min(opts.gapDeg, full);             // 缝不超段自身（现状同款防负扫角）
+    let sweep = full - g;
+    const start = acc + g / 2;
+    if (sweep <= 0.01 && opts.dotForTiny) {            // 段小于缝 → 圆点退化（居中）
+      svg.appendChild(arc(s.color, 0.01, acc + full / 2, 'round'));
+    } else {
+      svg.appendChild(arc(s.color, sweep, start, full >= 6 ? opts.cap : 'butt'));
+    }
+    acc += full;
+  }
+  return svg;
+}
+
+function zoomTop(segments, opts) {                    // 顶部 ×8 放大（viewBox 裁 25×25 → 200px）
+  const svg = donut(segments, opts, 200);
+  svg.setAttribute('viewBox', '87.5 -2.5 25 25');
+  return svg;
+}
+
+function centerText(svg, title, label) {
+  const t1 = document.createElementNS(NS, 'text');
+  t1.setAttribute('x', 100); t1.setAttribute('y', 97); t1.setAttribute('text-anchor', 'middle');
+  t1.setAttribute('font-size', '21'); t1.setAttribute('font-weight', '600'); t1.setAttribute('fill', '#1c1e21');
+  t1.textContent = title;
+  const t2 = document.createElementNS(NS, 'text');
+  t2.setAttribute('x', 100); t2.setAttribute('y', 119); t2.setAttribute('text-anchor', 'middle');
+  t2.setAttribute('font-size', '11'); t2.setAttribute('fill', '#8a8f98');
+  t2.textContent = label;
+  svg.appendChild(t1); svg.appendChild(t2);
+}
+
+function card(mount, tagCls, tag, title, segs, opts, desc, withText) {
+  const div = document.createElement('div'); div.className = 'card';
+  div.innerHTML = `<h3>${title}</h3><span class="tag ${tagCls}">${tag}</span>`;
+  const wrap = document.createElement('div'); wrap.className = 'donut-wrap';
+  const svg = donut(segs, opts, 196);
+  if (withText !== false) centerText(svg, withText || '5.5 MB', '总占用');
+  wrap.appendChild(svg); div.appendChild(wrap);
+  const p = document.createElement('p'); p.textContent = desc; div.appendChild(p);
+  document.getElementById(mount).appendChild(div);
+  return div;
+}
+
+const S2  = [{frac:.63,color:COL.blue},{frac:.37,color:COL.green}];
+const S3  = [{frac:.63,color:COL.blue},{frac:.22,color:COL.green},{frac:.15,color:COL.yellow}];
+const S1  = [{frac:1,color:COL.blue}];
+const SE  = [{frac:.90,color:COL.blue},{frac:.08,color:COL.green},{frac:.02,color:COL.yellow}];
+const NOW = {gapDeg:3,  cap:'round', singleClosed:false, dotForTiny:false};
+const PA  = {gapDeg:15, cap:'round', singleClosed:true,  dotForTiny:true};
+const PB  = {gapDeg:3,  cap:'butt',  singleClosed:true,  dotForTiny:false};
+
+// ① 两段
+card('row2','now','现状',  '现状 · 3° 缝 + 圆帽', S2, NOW, '圆帽各凸 6.4° → 重叠 9.8°：绿帽压在蓝段上，颜色互咬，无可见缝。');
+card('row2','a','方案 A',  'A · 15° 缝 + 圆帽（推荐）', S2, PA,  '两弧独立、圆头突出、互不镶嵌，帽间剩 ≈3.5dp 真缝。你描述的形态。');
+card('row2','b','方案 B',  'B · 3° 缝 + 平帽', S2, PB,  '平头端点、缝隙精确 3°、零互咬；最省角度但没有圆角。');
+
+// ② 三段
+card('row3','now','现状',  '现状 · 三段', S3, NOW, '三处接缝全部互咬；黄段两端被蓝绿压色。');
+card('row3','a','方案 A',  'A · 三段', S3, PA,  '三弧各自独立成「圆头短棍」，共吃 45°，疏朗透气。');
+card('row3','b','方案 B',  'B · 三段', S3, PB,  '紧凑精确，占比读感最忠实。');
+
+// ③ 100% 单段
+const c1 = card('row100','now','现状', '现状 · 357° 破环', S1, {gapDeg:3,cap:'round',singleClosed:false}, '顶部外/内缘各留 ≈0.3dp 凹口（右图 ×8）——你上一条反馈的问题。');
+const z1 = document.createElement('div'); z1.className='zoomrow';
+const zd1 = document.createElement('div'); zd1.className='zoom'; zd1.appendChild(zoomTop(S1,{gapDeg:3,cap:'round',singleClosed:false})); zd1.innerHTML+='<span>现状顶部 ×8</span>';
+const zd2 = document.createElement('div'); zd2.className='zoom'; zd2.appendChild(zoomTop(S1,{gapDeg:0,cap:'butt',singleClosed:true})); zd2.innerHTML+='<span>修复后 ×8</span>';
+z1.appendChild(zd1); z1.appendChild(zd2); c1.appendChild(z1);
+card('row100','fix','修复','修复 · 整圆闭合', S1, {gapDeg:0,cap:'butt',singleClosed:true}, '单段特判：无缝无帽画满 360°，完美圆环（A/B 都含此修复）。');
+
+// ④ 极端占比
+card('rowEdge','now','现状', '现状 · 90/8/2', SE, NOW, '2% 段仅 4.2° 短弧（过 6° 阈值带圆帽、成豆状）且压咬绿段；8% 段两端照样被咬色。');
+card('rowEdge','a','方案 A', 'A · 90/8/2（圆点退化）', SE, PA, '2% 段小于缝宽 → 退化为圆点，反而清晰可读；此规则为 A 的配套。');
+</script>
+</body>
+</html>

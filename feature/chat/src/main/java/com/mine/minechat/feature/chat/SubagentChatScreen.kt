@@ -1,0 +1,106 @@
+package com.mine.minechat.feature.chat
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import com.mine.minechat.core.domain.ChatSelection
+import com.mine.minechat.core.domain.repository.AssistantRepository
+import com.mine.minechat.core.domain.repository.PresetRepository
+import com.mine.minechat.core.domain.repository.RegexRepository
+import com.mine.minechat.core.domain.repository.SessionRepository
+import com.mine.minechat.core.model.ChatSession
+import com.mine.minechat.core.model.SessionConfig
+import com.mine.minechat.core.model.StartupSnapshot
+import com.mine.minechat.feature.chat.navigation.SessionConfigRoute
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
+
+// 子代理入口：直接复用主聊天页 ChatScreen，只为子代理会话建页面作用域的选中态与宿主
+@Composable
+fun SubagentChatScreen(
+    subagentId: String,
+    onBack: () -> Unit,
+    onHomeClick: () -> Unit = {},
+    // 配置盒整页路由 / 会话记忆整页路由（app 壳接线）；快照 = 点击瞬间生效配置（首帧兜底）
+    onOpenSessionConfig: (SessionConfigRoute, SessionConfig?) -> Unit = { _, _ -> },
+    onOpenSessionMemory: (String) -> Unit = {},
+    onOpenSessionAutomation: ((String) -> Unit)? = null,
+    onOpenSubagent: (String) -> Unit = {},
+    browserPane: (@Composable (String, Modifier, (String) -> Unit) -> Unit)? = null,
+) {
+    val sessions: SessionRepository = koinInject()
+    val assistantRepo: AssistantRepository = koinInject()
+    val presetRepo: PresetRepository = koinInject()
+    val regexRepo: RegexRepository = koinInject()
+    val globalSelection: ChatSelection = koinInject()
+    val factories: ChatScopedHostFactory = koinInject()
+    val speech: com.mine.minechat.core.domain.voice.SpeechService = koinInject()
+    val voiceProfiles: com.mine.minechat.core.domain.repository.VoiceProfilesRepository = koinInject()
+    val scope = rememberCoroutineScope()
+
+    val session by produceState<ChatSession?>(null, subagentId) {
+        value = runCatching { sessions.getById(subagentId) }.getOrNull()
+    }
+    val current = session
+    if (current == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        return
+    }
+
+    // 页面作用域选中态：固定在本子代理会话，模型/助手只在本页内存变化不落全局
+    val scopedSelection = remember(current.id, current.assistantId, current.modelId) {
+        ChatSelection(
+            store = ScopedSelectionStore(
+                StartupSnapshot(
+                    modelId = current.modelId.orEmpty(),
+                    assistantId = current.assistantId,
+                    sessionId = current.id,
+                    restoreLastSession = true,
+                ),
+            ),
+            sessionRepo = sessions,
+        )
+    }
+    val scopedHost = remember(current.id, scopedSelection) { factories.create(current.id, scopedSelection) }
+    val host = scopedHost.host
+    // 宿主是进程级缓存（按会话 getOrPut）：外派轮落库后重进本页仍是旧快照，进场补读一次时间线
+    LaunchedEffect(current.id) { host.reloadDisplayed() }
+    val activeSelection = scopedHost.selection
+    val viewModel = remember(host, speech, voiceProfiles) {
+        ChatViewModel(host, speech = lazyOf(speech), profiles = voiceProfiles)
+    }
+    val displayScripts = remember(activeSelection) {
+        ChatDisplayScripts(activeSelection, assistantRepo, presetRepo, regexRepo, sessions)
+    }
+
+    ChatScreen(
+        viewModel = viewModel,
+        selection = activeSelection,
+        chatDisplayScripts = displayScripts,
+        onHomeClick = onHomeClick,
+        onOpenSessionConfig = onOpenSessionConfig,
+        onOpenSessionMemory = onOpenSessionMemory,
+        onOpenSessionAutomation = onOpenSessionAutomation,
+        onOpenSubagent = onOpenSubagent,
+        browserPane = browserPane,
+        // 抽屉/新建不切本页 scoped selection，回全局入口并退出子代理页
+        onSessionSelect = { id ->
+            scope.launch {
+                sessions.getById(id)?.let { globalSelection.selectSessionInAssistant(it.assistantId, it.id) }
+                onBack()
+            }
+        },
+        onNewChatClick = {
+            globalSelection.clearSession()
+            onBack()
+        },
+    )
+}

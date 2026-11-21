@@ -1,0 +1,149 @@
+package com.mine.minechat.core.domain
+
+import com.mine.minechat.core.domain.repository.SelectionStore
+import com.mine.minechat.core.domain.repository.SessionRepository
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+// 应用级「当前选中」状态（模型/助手/会话）：内存真值 + DataStore 持久指针（重启恢复），供各 feature 消费。
+// 构造期用 [SelectionStore.startupSnapshot] 同步预填三指针实现首帧即目标会话；一切写盘走 [SelectionWriter] 单队列串行执行。
+class ChatSelection(
+    private val store: SelectionStore,
+    private val sessionRepo: SessionRepository,
+) {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val _currentModelId = MutableStateFlow("")
+    val currentModelId: StateFlow<String> = _currentModelId.asStateFlow()
+
+    private val _currentAssistantId = MutableStateFlow("")
+    val currentAssistantId: StateFlow<String> = _currentAssistantId.asStateFlow()
+
+    private val _selectedSessionId = MutableStateFlow<String?>(null)
+    val selectedSessionId: StateFlow<String?> = _selectedSessionId.asStateFlow()
+
+    val draftWorkspace = MutableStateFlow<com.mine.minechat.core.model.SessionConfig?>(null)
+
+    fun applyDraftWorkspace(config: com.mine.minechat.core.model.SessionConfig): com.mine.minechat.core.model.SessionConfig =
+        draftWorkspace.value?.let { draft ->
+            draftWorkspace.value = null
+            config.copy(
+                workenvId = draft.workenvId,
+                workspaceContext = draft.workspaceContext,
+                workspaceBindingId = draft.workspaceBindingId,
+                workspaceCwd = draft.workspaceCwd,
+            )
+        } ?: config
+
+    // 首帧预填的会话指针：权威校验失效时只撤销此值
+    private var primedSessionId: String? = null
+
+    // 冷启动纠偏让位标志：用户显式选中（切会话/点会话/深链回跳）后，会话指针的权威回灌让位；助手指针不走本标志
+    private var selectionTouched = false
+
+    // 启动镜像或权威回填选中的会话。显式选中后，即便切回同一 id 也属于会话切换。
+    fun isStartupSession(id: String): Boolean = !selectionTouched && _selectedSessionId.value == id
+
+    // 助手预填猜测：构造期镜像预填的助手 id，可被权威值或用户显式选中纠偏取代
+    private var primedAssistantId: String? = null
+
+    // 按助手寄存「上次停留的会话」（内存态不落盘）：写点 = setSession，读点 = selectAssistant
+    private val lastSessionByAssistant = ConcurrentHashMap<String, String>()
+
+    // 落盘写者：选中态（内存真值）留本类、「落盘」归它，语义边界见 [SelectionWriter]
+    private val writer = SelectionWriter(scope, store, sessionRepo) { assistantId, candidate ->
+        if (lastSessionByAssistant.remove(assistantId, candidate) && _currentAssistantId.value == assistantId) {
+            _selectedSessionId.compareAndSet(candidate, null)
+        }
+    }
+
+    init {
+        val snapshot = store.startupSnapshot()
+        if (snapshot.modelId.isNotBlank()) _currentModelId.value = snapshot.modelId
+        if (snapshot.assistantId.isNotBlank()) {
+            _currentAssistantId.value = snapshot.assistantId
+            primedAssistantId = snapshot.assistantId
+        }
+        // 会话预填受 restoreLastSession 开关门控
+        if (snapshot.restoreLastSession && snapshot.sessionId.isNotBlank()) {
+            _selectedSessionId.value = snapshot.sessionId
+            primedSessionId = snapshot.sessionId
+        }
+    }
+
+    fun selectModel(id: String) {
+        _currentModelId.value = id
+        writer.enqueue(SelectionWriter.Persist.Model(id))
+    }
+
+    // 切换助手：存旧取新——离开前寄存当前会话到旧助手，进入后恢复新助手上次停留的会话并一笔写盘
+    fun selectAssistant(id: String) {
+        val from = _currentAssistantId.value
+        // 同助手重复点击零查询零写盘早退
+        if (id == from) return
+        draftWorkspace.value = null
+        selectionTouched = true
+        primedAssistantId = null // 用户显式切换 = 意图取代预填猜测（见 restoreAssistant 判据②）
+        if (from.isNotBlank()) lastSessionByAssistant[from] = _selectedSessionId.value.orEmpty()
+        _currentAssistantId.value = id
+        val candidate = lastSessionByAssistant[id].orEmpty()
+        _selectedSessionId.value = candidate.ifBlank { null }
+        writer.enqueue(SelectionWriter.Persist.Assistant(id, candidate))
+    }
+
+    fun selectSession(id: String) = setSession(id)
+
+    // 深链专用：一次把助手 + 会话切到位，助手键与会话键一笔写盘（避免两笔异步写竞态互盖）
+    fun selectSessionInAssistant(assistantId: String, sessionId: String) {
+        if (assistantId.isBlank() || sessionId.isBlank()) return
+        val from = _currentAssistantId.value
+        if (from != assistantId) {
+            if (from.isNotBlank()) lastSessionByAssistant[from] = _selectedSessionId.value.orEmpty()
+            _currentAssistantId.value = assistantId
+            primedAssistantId = null // 深链确定意图 = 取代预填猜测（见 restoreAssistant 判据③）
+        }
+        selectionTouched = true
+        lastSessionByAssistant[assistantId] = sessionId
+        _selectedSessionId.value = sessionId
+        writer.enqueue(SelectionWriter.Persist.AssistantAndSession(assistantId, sessionId))
+    }
+
+    // 清空当前会话选中（删除会话/新建聊天后调用），回到懒播种空态
+    fun clearSession() = setSession(null)
+
+    // 会话选中唯一写入口（selectSession/clearSession/restoreSession 共用）：内存指针 + 寄存表 + 持久指针一次写齐
+    private fun setSession(id: String?, persist: Boolean = true) {
+        if (persist) selectionTouched = true
+        _selectedSessionId.value = id
+        val assistant = _currentAssistantId.value
+        if (assistant.isNotBlank()) lastSessionByAssistant[assistant] = id.orEmpty()
+        if (!persist) return
+        writer.enqueue(SelectionWriter.Persist.Session(id.orEmpty()))
+    }
+
+    // 启动灌入（仅 BootstrapService 调用）：把盘上权威值或首启兜底值灌进内存助手指针；用户显式意图不覆盖
+    fun restoreAssistant(id: String) {
+        val current = _currentAssistantId.value
+        if (current.isNotBlank() && current != primedAssistantId) return
+        _currentAssistantId.value = id
+        primedAssistantId = null
+    }
+
+    // 启动恢复专用（仅 BootstrapService）：只回灌内存会话 id，不回写 DataStore
+    fun restoreSession(id: String) {
+        if (selectionTouched) return
+        setSession(id, persist = false)
+    }
+
+    // 启动纠偏专用（仅 BootstrapService）：预填指针失效时撤销回 null；用户已切到新会话则不动
+    fun revokePrimedSession() {
+        val primed = primedSessionId ?: return
+        if (_selectedSessionId.value == primed) _selectedSessionId.value = null
+    }
+}

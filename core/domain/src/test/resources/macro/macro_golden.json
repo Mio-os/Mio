@@ -1,0 +1,589 @@
+{
+  "_meta": {
+    "baseline": "ST 新引擎(Macros 2.0)语义裁决基准 —— 阶段 6 重录(2026-09-15)",
+    "evidence": "活体 ST 探针 mining/out/probe-facade.json(27 DET 双跑一致) + engine golden 276 例 + ST 源码坐标;expected 变更均在用例 note 标注 R/D 编号(方案.md §4.1/§9)",
+    "warning": "禁止以 gen_macro_golden.py 盲目重生成——旧 Python 引擎产物已被裁决取代,重跑=回退旧语义;改 expected 前先核对 §4.1 R 表并附活体/源码证据"
+  },
+  "fixedNow": "2026-09-11T14:30:05+08:00",
+  "context": {
+    "user": "小明",
+    "char": "艾莉丝",
+    "group": "冒险小队",
+    "groupNotMuted": "队员A,队员B",
+    "notChar": "鲍勃",
+    "description": "艾莉丝的描述文本",
+    "personality": "勇敢、好奇",
+    "scenario": "废土探险",
+    "persona": "旅人设定",
+    "mesExamplesRaw": "<START>示例对话",
+    "model": "deepseek-chat",
+    "maxPrompt": "8192",
+    "input": "用户最新输入",
+    "original": "原始提示词"
+  },
+  "chat": [
+    {
+      "role": "user",
+      "content": "第一条用户消息"
+    },
+    {
+      "role": "assistant",
+      "content": "第一条回复"
+    },
+    {
+      "role": "user",
+      "content": "最后用户消息"
+    },
+    {
+      "role": "assistant",
+      "content": "最后回复"
+    }
+  ],
+  "outlets": {
+    "world_info": "世界书出口内容"
+  },
+  "isolated": [
+    {
+      "input": "{{user}}",
+      "expected": "小明"
+    },
+    {
+      "input": "{{char}}",
+      "expected": "艾莉丝"
+    },
+    {
+      "input": "{{CHAR}}",
+      "expected": "艾莉丝"
+    },
+    {
+      "input": "{{cHaR}}与{{user}}",
+      "expected": "艾莉丝与小明"
+    },
+    {
+      "input": "{{group}}",
+      "expected": "冒险小队"
+    },
+    {
+      "input": "{{groupNotMuted}}",
+      "expected": "冒险小队",
+      "note": "R-26 group 短路:groupOverride 非空 → group/groupNotMuted/notChar 三值合一(MacroEnvBuilder.js:190;活体探针证实);fixture 原值 队员A,队员B 不可达"
+    },
+    {
+      "input": "{{notChar}}",
+      "expected": "冒险小队",
+      "note": "R-26 group 短路(同上);fixture 原值 鲍勃 不可达"
+    },
+    {
+      "input": "{{description}}",
+      "expected": "艾莉丝的描述文本"
+    },
+    {
+      "input": "{{personality}}",
+      "expected": "勇敢、好奇"
+    },
+    {
+      "input": "{{scenario}}",
+      "expected": "废土探险"
+    },
+    {
+      "input": "{{persona}}",
+      "expected": "旅人设定"
+    },
+    {
+      "input": "{{mesExamples}}",
+      "expected": "<START>\n示例对话\n",
+      "note": "R-27 parseMesExamples 格式化(script.js:3442):blockHeading 恒 '<START>\\n'(MineChat≡main_api openai 分支,EnvMacros.kt 头裁决)+块 trim+尾换行;活体 '***' 分支=ST main_api≠openai+example_separator 环境差异,非移植缺口"
+    },
+    {
+      "input": "{{mesExamplesRaw}}",
+      "expected": "<START>示例对话"
+    },
+    {
+      "input": "{{charPrompt}}",
+      "expected": "{{charPrompt}}",
+      "note": "R-2026-11-11:卡字段 mainPromptOverride 退役,宏不再注册→原样保留(同 jailbreak 例)"
+    },
+    {
+      "input": "{{charInstruction}}",
+      "expected": "{{charInstruction}}",
+      "note": "R-2026-11-11:卡字段 postHistoryInstructions 退役,宏不再注册→原样保留"
+    },
+    {
+      "input": "{{jailbreak}}",
+      "expected": "{{jailbreak}}",
+      "note": "R-23:ST 新引擎无 jailbreak 宏注册(macros/ 目录唯一出现处=MacroEnvBuilder.js:103 charInstruction 惰性字段映射,非宏)→ 原样保留;活体探针证实"
+    },
+    {
+      "input": "{{creatorNotes}}",
+      "expected": "{{creatorNotes}}",
+      "note": "R-2026-11-11:卡字段 creatorNotes 退役,宏不再注册→原样保留"
+    },
+    {
+      "input": "{{charVersion}}",
+      "expected": "{{charVersion}}",
+      "note": "R-2026-11-11:卡字段 characterVersion 退役,宏不再注册→原样保留"
+    },
+    {
+      "input": "{{lastMessage}}",
+      "expected": "最后回复"
+    },
+    {
+      "input": "{{lastUserMessage}}",
+      "expected": "最后用户消息"
+    },
+    {
+      "input": "{{lastCharMessage}}",
+      "expected": "最后回复"
+    },
+    {
+      "input": "{{lastMessageId}}",
+      "expected": "3"
+    },
+    {
+      "input": "{{firstIncludedMessageId}}",
+      "expected": "",
+      "note": "§10.6 桩:firstIncluded/firstDisplayedMessageId 恒 ''(MineChat 无 ST 消息包含窗口数据源;旧 Python 引擎输出索引 0 退役)"
+    },
+    {
+      "input": "{{currentSwipeId}}",
+      "expected": "",
+      "note": "D9/§4.3 JS 存在性配对:无 swipes 且 swipeId=0 ≡ 属性缺席 → ''(旧引擎恒 0 退役)"
+    },
+    {
+      "input": "{{lastSwipeId}}",
+      "expected": "",
+      "note": "D9/§4.3 JS 存在性配对(同上)"
+    },
+    {
+      "input": "{{idle_duration}}",
+      "expected": "just now",
+      "note": "R-10:消息无 sendDate → 'just now' 兜底(time-macros.js:130-143);活体探针证实"
+    },
+    {
+      "input": "{{time}}",
+      "expected": "2:30 PM",
+      "note": "R-7/D7:moment en locale LT='h:mm A'(旧 HH:mm:ss 退役)"
+    },
+    {
+      "input": "{{date}}",
+      "expected": "September 11, 2026",
+      "note": "R-7/D7:moment en locale LL='MMMM D, YYYY'(旧 yyyy-MM-dd 退役)"
+    },
+    {
+      "input": "{{weekday}}",
+      "expected": "Friday",
+      "note": "R-7/D7:moment dddd 英文星期(ST 从不设 locale,三重实证;旧 周五 退役)"
+    },
+    {
+      "input": "{{isotime}}",
+      "expected": "14:30",
+      "note": "R-7:ST isotime=moment().format('HH:mm') 无秒(time-macros.js:59;旧 ISO_OFFSET 带秒退役)"
+    },
+    {
+      "input": "{{isodate}}",
+      "expected": "2026-09-11"
+    },
+    {
+      "input": "{{datetimeformat}}",
+      "expected": "{{datetimeformat}}",
+      "note": "R-16 裸宏按无参执行 → format 参非可选 strictArgs 校验失败 → throw → raw 保留带括号(time-macros.js:71-77;活体探针证实)"
+    },
+    {
+      "input": "{{datetimeformat::}}",
+      "expected": "2026-09-11T14:30:05+08:00",
+      "note": "R-8:空 format 参 → moment().format('') falsy → defaultFormat 'YYYY-MM-DDTHH:mm:ssZ';活体探针证实(旧 Python 空格分隔形退役)"
+    },
+    {
+      "input": "{{datetimeformat::%Y年%m月%d日 %H:%M:%S}}",
+      "expected": "%2026年%30月%5日 %14:%9:%0",
+      "note": "R-8/D8:moment token 非 strftime——% 字面;单字 Y=四位年(moment.js:869 '.'通配+formatTokenFunctions 查表,阶段6修复);m=分30 d=星期5(周五) H=时14 M=月9 S=十分之一秒0;活体探针模式逐位吻合"
+    },
+    {
+      "input": "{{datetimeformat::%A %B %d %Y %I:%M %p}}",
+      "expected": "%PM %B %5 %2026 %I:%9 %p",
+      "note": "R-8/D8:A=meridiem PM;B/I/p 非 moment token → 字面;活体探针证实"
+    },
+    {
+      "input": "{{time_utc}}",
+      "expected": "{{time_utc}}",
+      "note": "R-24:ST 新引擎无 time_utc 宏;PRE p10 legacy-time-syntax 仅转 /{{time_(UTC[+-]\\d+)}}/gi(MacroEngine.js:279)→ 下划线形不匹配,原样保留;活体探针证实"
+    },
+    {
+      "input": "{{time_utc::0}}",
+      "expected": "{{time_utc::0}}",
+      "note": "R-24(同上);活体探针证实"
+    },
+    {
+      "input": "{{time_utc::abc}}",
+      "expected": "{{time_utc::abc}}",
+      "note": "R-24(同上);活体探针证实"
+    },
+    {
+      "input": "{{time_utc::-3}}",
+      "expected": "{{time_utc::-3}}",
+      "note": "R-24(同上);活体探针证实"
+    },
+    {
+      "input": "{{timediff::2026-09-11T10:00:00+08:00::2026-09-11T12:30:00+08:00}}",
+      "expected": "3 hours ago",
+      "note": "R-9:moment.duration(diff).humanize(true) 人类可读带后缀(旧秒数 9000 退役);R-22 ISO offset 解析(MomentTime.parse 偏移分支阶段6修复);活体探针逐字节一致"
+    },
+    {
+      "input": "{{timediff::2026-09-11T10:00:00::2026-09-11T10:00:30}}",
+      "expected": "a few seconds ago",
+      "note": "R-9(humanize 45s 阈值内);活体探针逐字节一致"
+    },
+    {
+      "input": "{{timediff::bad::worse}}",
+      "expected": "Invalid date",
+      "note": "R-22:非法输入 → moment invalid → 'Invalid date'(moment isValid()=false 路径);活体探针逐字节一致"
+    },
+    {
+      "input": "{{timediff::2026-09-11T10:00:00+08:00::2026-09-11T10:00:00}}",
+      "expected": "a few seconds ago",
+      "note": "R-9/R-22:带偏移与无偏移同瞬间(系统时区+08:00)→ diff 0 → 'a few seconds ago';活体探针逐字节一致"
+    },
+    {
+      "input": "{{newline}}",
+      "expected": "\n"
+    },
+    {
+      "input": "{{noop}}",
+      "expected": ""
+    },
+    {
+      "input": "{{input}}",
+      "expected": "用户最新输入"
+    },
+    {
+      "input": "{{reverse::hello世界}}",
+      "expected": "界世olleh"
+    },
+    {
+      "input": "{{reverse}}",
+      "expected": "{{reverse}}",
+      "note": "R-16 裸宏按无参执行 → text 参必填 strictArgs → raw(旧 Python 怪癖『反转宏名自身 esrever』退役);活体探针证实"
+    },
+    {
+      "input": "{{trim}}",
+      "expected": ""
+    },
+    {
+      "input": "A {{trim}} B",
+      "expected": "A  B",
+      "note": "R-6:POST p20 legacy-trim 仅吞 {{trim}} 标记与紧邻换行,空格保留(MacroEngine.js:313-316;旧『周围空白清理』退役);活体探针逐字节一致"
+    },
+    {
+      "input": "A\n\n{{trim}}\n\nB",
+      "expected": "AB"
+    },
+    {
+      "input": "{{model}}",
+      "expected": "deepseek-chat"
+    },
+    {
+      "input": "{{maxPrompt}}",
+      "expected": "0",
+      "note": "R-21a:maxPrompt=maxContext−maxResponse(§4.2 扩字段,fixture 缺省 0−0)→ String() 直移输出 '0';ST 两引擎均无 0→'' 规则,context.maxPrompt 遗留字段不进引擎"
+    },
+    {
+      "input": "{{isMobile}}",
+      "expected": "true",
+      "note": "R-18/D11:MineChat=手机应用 → 恒 'true'(ST 按浏览器 UA;活体 headless 桌面 UA 输出 'false' 系环境差异,不推翻裁决)"
+    },
+    {
+      "input": "{{original}}",
+      "expected": "原始提示词"
+    },
+    {
+      "input": "{{outlet::world_info}}",
+      "expected": "世界书出口内容"
+    },
+    {
+      "input": "{{outlet::missing}}",
+      "expected": ""
+    },
+    {
+      "input": "{{outlet}}",
+      "expected": "{{outlet}}",
+      "note": "R-16 裸宏按无参执行 → key 参必填 strictArgs → raw(core-macros.js:450;活体探针证实)"
+    },
+    {
+      "input": "{{pick::a,b,c}}",
+      "expected": "a"
+    },
+    {
+      "input": "{{pick::苹果,香蕉,樱桃}}",
+      "expected": "苹果"
+    },
+    {
+      "input": "{{pick}}",
+      "expected": "",
+      "note": "R-16 裸宏按无参执行 → pick 无 strictArgs(参可选)→ 空选项集 → ''(R-16 族中唯一非 raw 特例);活体探针证实"
+    },
+    {
+      "input": "{{pick::}}",
+      "expected": ""
+    },
+    {
+      "input": "{{random::}}",
+      "expected": ""
+    },
+    {
+      "input": "{{unknownMacro}}",
+      "expected": "{{unknownMacro}}"
+    },
+    {
+      "input": "{{unknown::with::args}}",
+      "expected": "{{unknown::with::args}}"
+    },
+    {
+      "input": "{{// 这是注释}}",
+      "expected": ""
+    },
+    {
+      "input": "<USER> <user> <BoT> <CHAR> <group> 旧格式",
+      "expected": "小明 小明 艾莉丝 艾莉丝 冒险小队 旧格式"
+    },
+    {
+      "input": "A{{char}}B{{user}}C 混排",
+      "expected": "A艾莉丝B小明C 混排"
+    },
+    {
+      "input": "文本无宏",
+      "expected": "文本无宏"
+    },
+    {
+      "input": "{{user",
+      "expected": "{{user"
+    },
+    {
+      "input": "{{a}b}}",
+      "expected": "{{a}b}}"
+    },
+    {
+      "input": "{{wrap::{{unknownX}}}}",
+      "expected": "{{wrap::{{unknownX}}}}"
+    },
+    {
+      "input": "{{setvar::k::{{char}}}}{{getvar::k}}",
+      "expected": "艾莉丝"
+    },
+    {
+      "input": "{{setvar::only}}|{{getvar::only}}",
+      "expected": "{{setvar::only}}|",
+      "note": "R-16:setvar 需 name+value 双必填 → 缺参 strictArgs → raw;getvar 缺变量 → '';活体探针逐字节一致"
+    },
+    {
+      "input": "{{roll::abc}}",
+      "expected": ""
+    },
+    {
+      "input": "{{roll}}",
+      "expected": "{{roll}}",
+      "note": "R-16 裸宏按无参执行 → expression 参必填 strictArgs → raw;活体探针证实"
+    },
+    {
+      "input": "{{reverse::ab\ncd}}",
+      "expected": "dc\nba"
+    }
+  ],
+  "noTrim": [
+    {
+      "input": "A {{trim}} B",
+      "expected": "A  B",
+      "note": "doTrim 参数已退役(R-6,仅保签名):noTrim 组与 isolated 同行为——本组现验证『退役参数不破坏契约』"
+    },
+    {
+      "input": "A\n\n{{trim}}\n\nB",
+      "expected": "AB",
+      "note": "R-6:{{trim}} 吞紧邻换行(POST legacy-trim (?:\\r?\\n)*{{trim}}(?:\\r?\\n)*);doTrim=false 不再有『不折叠』分支(旧 Python 保留 4 换行退役);活体探针逐字节一致"
+    },
+    {
+      "input": "{{trim}}x{{trim}}",
+      "expected": "x"
+    }
+  ],
+  "unresolved": [
+    {
+      "input": "{{unknownA}} text {{unknownB::arg}}",
+      "expected": [
+        "unknownA",
+        "unknownB"
+      ]
+    },
+    {
+      "input": "{{user}} {{stillUnknown}}",
+      "expected": [
+        "user",
+        "stillUnknown"
+      ]
+    },
+    {
+      "input": "no macros here",
+      "expected": []
+    },
+    {
+      "input": "{{getvar::x}}",
+      "expected": [
+        "getvar"
+      ]
+    }
+  ],
+  "sequence": [
+    {
+      "input": "{{setvar::name::Alice}}",
+      "expected": ""
+    },
+    {
+      "input": "{{getvar::name}}",
+      "expected": "Alice"
+    },
+    {
+      "input": "{{addvar::name:: Smith}}",
+      "expected": ""
+    },
+    {
+      "input": "{{getvar::name}}",
+      "expected": "AliceSmith"
+    },
+    {
+      "input": "{{setvar::name::  Bob  }}{{getvar::name}}",
+      "expected": "Bob"
+    },
+    {
+      "input": "{{incvar::n}}",
+      "expected": "1",
+      "note": "R-4:incvar/decvar 返回 normalize(新值)(ST variable-macros.js returnType NUMBER 'returns the new value';旧引擎返 '' 退役)"
+    },
+    {
+      "input": "{{incvar::n}}",
+      "expected": "2",
+      "note": "R-4(同上)"
+    },
+    {
+      "input": "{{decvar::n}}",
+      "expected": "1",
+      "note": "R-4(同上)"
+    },
+    {
+      "input": "{{getvar::n}}",
+      "expected": "1"
+    },
+    {
+      "input": "{{setvar::bad::xx}}",
+      "expected": ""
+    },
+    {
+      "input": "{{incvar::bad}}",
+      "expected": "xx1",
+      "note": "R-4+R-5 NaN 串接:jsToNumber('xx')=NaN → 非双数值 → 字符串拼接 'xx'+'1'(ST addVariable 忠实移植);活体探针 pf_name/pf_g 系旁证"
+    },
+    {
+      "input": "{{getvar::bad}}",
+      "expected": "xx1",
+      "note": "R-5:get 时数值化——'xx1' 非数值串 → 原样字符串"
+    },
+    {
+      "input": "{{decvar::bad}}",
+      "expected": "xx1-1",
+      "note": "R-4+R-5 NaN 串接:'xx1'+jsToString(-1)='xx1-1'"
+    },
+    {
+      "input": "{{getvar::bad}}",
+      "expected": "xx1-1",
+      "note": "R-5(同上)"
+    },
+    {
+      "input": "{{deletevar::n}}",
+      "expected": ""
+    },
+    {
+      "input": "{{getvar::n}}",
+      "expected": ""
+    },
+    {
+      "input": "{{setglobalvar::g:: v }}",
+      "expected": ""
+    },
+    {
+      "input": "{{getglobalvar::g}}",
+      "expected": "v",
+      "note": "R-25 lexer WS 吸收:内联参数首尾空白在词法层吃掉(' v '→'v')后 R-5 set 逐字存储;活体探针 setglobalvar::pf_g:: v →'v' 证实"
+    },
+    {
+      "input": "{{addglobalvar::g::+}}",
+      "expected": ""
+    },
+    {
+      "input": "{{getglobalvar::g}}",
+      "expected": "v+",
+      "note": "R-25+R-5 NaN 串接:'v'+'+'(jsToNumber('v')=NaN → 字符串拼接)"
+    },
+    {
+      "input": "{{incglobalvar::gn}}",
+      "expected": "1",
+      "note": "R-4(同 incvar)"
+    },
+    {
+      "input": "{{incglobalvar::gn}}",
+      "expected": "2",
+      "note": "R-4(同 incvar)"
+    },
+    {
+      "input": "{{decglobalvar::gn}}",
+      "expected": "1",
+      "note": "R-4(同 incvar)"
+    },
+    {
+      "input": "{{getglobalvar::gn}}",
+      "expected": "1"
+    },
+    {
+      "input": "{{setglobalvar::sbad::zz}}",
+      "expected": ""
+    },
+    {
+      "input": "{{incglobalvar::sbad}}",
+      "expected": "zz1",
+      "note": "R-4+R-5 NaN 串接:'zz'+'1'"
+    },
+    {
+      "input": "{{getglobalvar::sbad}}",
+      "expected": "zz1",
+      "note": "R-5:'zz1' 非数值串 → 原样"
+    },
+    {
+      "input": "{{deleteglobalvar::gn}}",
+      "expected": ""
+    },
+    {
+      "input": "{{getglobalvar::gn}}",
+      "expected": ""
+    },
+    {
+      "input": "{{getvar::missing}}",
+      "expected": ""
+    },
+    {
+      "input": "{{addvar::fresh::head}}",
+      "expected": ""
+    },
+    {
+      "input": "{{getvar::fresh}}",
+      "expected": "head"
+    }
+  ],
+  "varsAfterSequence": {
+    "local": {
+      "name": "Bob",
+      "bad": "xx1-1",
+      "fresh": "head"
+    },
+    "global": {
+      "g": "v+",
+      "sbad": "zz1"
+    },
+    "note": "R-4/R-5/R-25 合成:bad='xx1-1'(NaN 串接链),g='v+'(WS 吸收+串接),sbad='zz1';快照经 jsStringOf 归一(Double→JS 数值字符串)"
+  }
+}

@@ -1,0 +1,86 @@
+package com.mine.minechat.feature.tools
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import com.mine.minechat.core.designsystem.component.EntityCard
+import com.mine.minechat.core.designsystem.component.EntityIcon
+import com.mine.minechat.core.designsystem.component.EmptyStateHint
+import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.plugin.InstalledPlugin
+import com.mine.minechat.core.plugin.PluginManifest
+import com.mine.minechat.core.plugin.PluginToolSpec
+
+// 插件分区内容体（2026-11-10 对齐 MCP 列表同款公共件）：
+// 行 = 左侧图标 + 主标题 + 副标题（版本 · 工具数 · 权限）+ 右侧三点（卸载入口）；
+// 点行直进详情（工具描述卡 + 配置区）；启停开关收进详情页，列表不再带 Switch；纯工具源无 UI DSL。
+@Composable
+internal fun PluginContent(
+    plugins: List<InstalledPlugin>,
+    onOpenPlugin: (InstalledPlugin) -> Unit,
+    onMoreClick: (InstalledPlugin) -> Unit,
+) {
+    if (plugins.isEmpty()) {
+        // 空态 = 公共 EmptyStateHint 双轴居中（MCP 页同款标准）；脱离滚动容器渲染——scroll 内 fillMaxSize 会退化成 wrap 高度
+        EmptyStateHint(
+            text = stringResource(R.string.tools_plugin_empty),
+            modifier = Modifier.fillMaxSize(),
+        )
+    } else {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = Dimens.spacingL, bottom = Dimens.segmentTabClearance),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+        ) {
+            items(plugins, key = { it.manifest.id }) { plugin ->
+                EntityCard(
+                    title = plugin.manifest.name,
+                    subtitle = pluginSummary(plugin),
+                    onClick = { onOpenPlugin(plugin) },
+                    leading = { EntityIcon(name = plugin.manifest.name) },
+                    onMore = { onMoreClick(plugin) },
+                )
+            }
+        }
+    }
+}
+
+// 摘要行：版本 · 工具 N 件 · 权限（无权限则省略）。
+private fun pluginSummary(plugin: InstalledPlugin): String {
+    val perms = plugin.manifest.permissions.joinToString(" / ")
+    val base = "v${plugin.manifest.version} · ${plugin.manifest.tools.size} 工具"
+    return if (perms.isBlank()) base else "$base · $perms"
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun PluginContentPreview() {
+    MineChatTheme {
+        PluginContent(
+            plugins = listOf(
+                InstalledPlugin(
+                    manifest = PluginManifest(
+                        id = "weather",
+                        name = "天气",
+                        version = "1.0.0",
+                        permissions = listOf("http"),
+                        tools = listOf(PluginToolSpec(name = "weather_query", description = "查天气")),
+                    ),
+                    script = "",
+                    enabled = true,
+                    dir = java.io.File("."),
+                ),
+            ),
+            onOpenPlugin = {},
+            onMoreClick = {},
+        )
+    }
+}
