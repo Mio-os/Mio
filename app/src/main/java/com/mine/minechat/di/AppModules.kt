@@ -58,6 +58,7 @@ import com.mine.minechat.feature.chat.di.chatModule
 import com.mine.minechat.feature.datadetails.di.dataDetailsModule
 import com.mine.minechat.feature.datamanage.di.dataManageModule
 import com.mine.minechat.feature.home.di.homeModule
+import com.mine.minechat.feature.pets.di.petsModule
 import com.mine.minechat.feature.globalconfig.di.globalConfigModule
 import com.mine.minechat.feature.flow.di.flowFeatureModule
 import com.mine.minechat.feature.knowledge.di.knowledgeFeatureModule
@@ -231,7 +232,7 @@ val appModule = module {
         chatModule, settingsModule, providerModule, assistantModule, dataDetailsModule, dataManageModule,
         toolModule, knowledgeModule, workenvModule, memoryModule, mobileModule, toolsModule, netcaptureModule, logcatModule,
         presetModule, worldBookModule, regexModule, userProfileModule, knowledgeFeatureModule,
-        workenvFeatureModule, memoryFeatureModule, homeModule, dataBackupModule,
+        workenvFeatureModule, memoryFeatureModule, homeModule, petsModule, dataBackupModule,
         globalConfigModule,
         voiceModule,
         flowFeatureModule,

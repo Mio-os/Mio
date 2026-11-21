@@ -27,7 +27,7 @@ import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.chat.R
-import com.mine.minechat.feature.chat.voice.TtsPlaybackPhase
+import com.mine.minechat.core.audio.TtsPlaybackPhase
 import dev.chrisbanes.haze.HazeState
 
 private val MenuIconSize = 20.dp

@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.chat.voice
 
+import com.mine.minechat.core.audio.VoiceTranscriber
+
 import com.mine.minechat.core.audio.AudioSource
 import com.mine.minechat.core.domain.repository.VoiceProfilesRepository
 import com.mine.minechat.core.model.VoiceKind

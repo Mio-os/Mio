@@ -9,8 +9,8 @@ import com.mine.minechat.feature.chat.composer.onAddPastedText
 import com.mine.minechat.feature.chat.composer.onRemoveAttachment
 import com.mine.minechat.feature.chat.message.SavedScrollStore
 import com.mine.minechat.feature.chat.notify.ChatGenerationNotifier
-import com.mine.minechat.feature.chat.voice.VoiceInputController
-import com.mine.minechat.feature.chat.voice.VoiceTranscriber
+import com.mine.minechat.core.audio.VoiceInputController
+import com.mine.minechat.core.audio.VoiceTranscriber
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -73,11 +73,11 @@ class ChatViewModel internal constructor(
     val uiState: StateFlow<ChatUiState> = host.uiState
 
     // 消息朗读编排（每条助手消息的「听」→ TTS → 分段播放）。lazy 同 [voiceInput]：首次点听才实例化。
-    internal val ttsPlayback: com.mine.minechat.feature.chat.voice.TtsPlaybackController by lazy {
-        com.mine.minechat.feature.chat.voice.TtsPlaybackController(
+    internal val ttsPlayback: com.mine.minechat.core.audio.TtsPlaybackController by lazy {
+        com.mine.minechat.core.audio.TtsPlaybackController(
             profiles = profiles,
             speech = speech.value,
-            player = com.mine.minechat.feature.chat.voice.MediaPlayerSegmentPlayer(),
+            player = com.mine.minechat.core.audio.MediaPlayerSegmentPlayer(),
             scope = viewModelScope,
         )
     }

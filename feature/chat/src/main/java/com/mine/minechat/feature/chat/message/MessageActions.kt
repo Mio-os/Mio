@@ -28,7 +28,7 @@ import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.feature.chat.R
-import com.mine.minechat.feature.chat.voice.TtsPlaybackPhase
+import com.mine.minechat.core.audio.TtsPlaybackPhase
 
 // 消息操作行尺寸：16dp 图标；圆裁剪内边距横向 12dp、纵向 8dp（只放宽横向，行高不变）
 private val ActionButtonSize = 28.dp
