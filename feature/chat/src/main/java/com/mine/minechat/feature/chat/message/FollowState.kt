@@ -69,28 +69,38 @@ internal class FollowState(
         internal set
     private var returningFollower = false
     private var holdingRead = false
+    // 首帧仍在跟随带内时允许继续跟随，同时保护迟到的回程内容。
+    var protectsHomeRead = false
+        private set
 
     fun restoreRead(wasFollowing: Boolean) {
         startDetached()
         returningFollower = wasFollowing
         holdingRead = !wasFollowing
+        protectsHomeRead = wasFollowing
     }
 
     fun resolveReturn(overhang: Float): Boolean {
         if (!returningFollower) return false
         returningFollower = false
-        if (overhang <= detachBandPx) follow() else holdRead()
+        if (overhang <= detachBandPx) resumeFollowing() else holdRead()
         return true
     }
 
     fun holdRead() {
         holdingRead = true
+        protectsHomeRead = false
         startDetached()
     }
 
+    fun finishHomeCatchUp() { protectsHomeRead = false }
+
     fun onOverhang(overhangPx: Float, fromUserScroll: Boolean = false) {
         if (holdingRead && !fromUserScroll) return
-        if (fromUserScroll && overhangPx <= attachBandPx) holdingRead = false
+        if (fromUserScroll) {
+            finishHomeCatchUp()
+            if (overhangPx <= attachBandPx) holdingRead = false
+        }
         when {
             overhangPx > detachBandPx -> set(FollowMode.Detached, overhangPx)
             overhangPx <= attachBandPx && (!detachedForExpansion || fromUserScroll) -> {
@@ -102,6 +112,11 @@ internal class FollowState(
 
     // 显式回底（发送 / 回底 FAB）：用户要最新，立即复跟
     fun follow() {
+        finishHomeCatchUp()
+        resumeFollowing()
+    }
+
+    private fun resumeFollowing() {
         holdingRead = false
         returningFollower = false
         expansions.clear()

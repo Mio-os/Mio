@@ -162,7 +162,7 @@ class StreamBlockEntryLayoutTest {
                     MessageListScrollEffects(
                         listState = list, followState = follow, touchFlag = touch, sid = name,
                         savedScroll = null, probeSlot = 0, bottomPaddingPx = bottomPadding,
-                        lastMessageId = "tail", lastIsUserSend = false, hasNewer = false,
+                        sentMessageId = null, hasNewer = false,
                         positions = positions, messages = messages, rows = rows,
                     )
                     MessageListBody(

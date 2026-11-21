@@ -52,7 +52,7 @@ private class TailTextMeasure(var height: Int?)
 
 /** Inspect the destination inside the size animation, before either bottom-scroll path runs. */
 @Composable
-internal fun Modifier.observeTailHeight(change: TailChange?, placement: StreamTailPlacement?): Modifier {
+internal fun Modifier.observeTailHeight(change: TailChange?, placement: StreamTailPlacement?, smallAppend: Boolean): Modifier {
     val part = LocalReadPart.current ?: return this
     if (placement == null) return this
     val newPart = change?.changed == true && change.current.id == part.message &&
@@ -62,7 +62,9 @@ internal fun Modifier.observeTailHeight(change: TailChange?, placement: StreamTa
         val child = measurable.measure(constraints)
         if (!isLookingAhead) {
             val before = measured.height
-            if (before != null && change?.changed == true && change.current.id == part.message) placement.considerGrowth(child.height - before)
+            if (before != null && change?.changed == true && change.current.id == part.message) {
+                placement.considerGrowth(child.height - before, smallAppend)
+            }
             measured.height = child.height
         }
         layout(child.width, child.height) { child.placeRelative(0, 0) }
@@ -124,7 +126,9 @@ internal fun ReadTailText(text: String, render: @Composable (String, Modifier) -
         }
         writer.done = true
     }
-    val measure = Modifier.observeTailHeight(change, placement)
+    val smallAppend = placement.protectsHomeRead && writer == null && original.isNotEmpty() && text.length > original.length &&
+        text.startsWith(original) && !needsVisibleWriting(text, original.length)
+    val measure = Modifier.observeTailHeight(change, placement, smallAppend)
     val incremental = writer != null && !writer.released
     val edge = if (incremental) Modifier.onGloballyPositioned { progress.body = it }.clipToBounds() else Modifier
     Box(edge.then(VisibleWritingSize(incremental))) {

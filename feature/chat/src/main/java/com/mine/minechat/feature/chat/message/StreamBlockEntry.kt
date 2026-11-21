@@ -112,12 +112,18 @@ internal class StreamTailPlacement(
 ) {
     val bottomPadding: Int get() = list.layoutInfo.afterContentPadding
     val viewportHeight: Int get() = list.layoutInfo.let { it.viewportEndOffset - it.afterContentPadding }
+    val protectsHomeRead: Boolean get() = follow.protectsHomeRead
     val hasSpace: Boolean get() = list.layoutInfo.let { layout ->
         (layout.lastItemOverhangPx(layout.afterContentPadding.toFloat()) ?: 0f) < 0f
     }
-    fun considerGrowth(height: Int) {
+    fun considerGrowth(height: Int, smallAppend: Boolean = false) {
+        if (!follow.protectsHomeRead || !follow.isFollowing || height <= 0) return
         val viewport = viewportHeight
-        if (viewport <= 0 || height < viewport / 2 || !follow.isFollowing) return
+        if (viewport <= 0) return
+        if (height < viewport / 2) {
+            if (smallAppend) follow.finishHomeCatchUp()
+            return
+        }
         val layout = list.layoutInfo
         val overhang = layout.lastItemOverhangPx(layout.afterContentPadding.toFloat()) ?: return
         if (overhang + height > 0) follow.holdRead()
