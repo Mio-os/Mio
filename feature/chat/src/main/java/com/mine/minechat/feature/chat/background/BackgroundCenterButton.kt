@@ -36,13 +36,12 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.designsystem.theme.textColors
-import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.feature.chat.R
 import dev.chrisbanes.haze.HazeState
 import org.koin.androidx.compose.koinViewModel
 
 // 后台中心二级弹窗路由
-internal enum class BackgroundDialog { Subagents, Jobs, Flows, Consolidation }
+internal enum class BackgroundDialog { Subagents, Jobs, Flows }
 
 // 胶囊单槽尺寸：与顶栏圆按钮同径（40dp 槽 + 20dp 图标），由宿主胶囊提供底盘
 private val pillSlotSize = 40.dp
@@ -56,7 +55,7 @@ private val MenuRowStatusGap = 12.dp
 private val MenuRowStartPadding = 16.dp
 private val MenuRowEndPadding = 16.dp
 private val MenuRowVerticalPadding = 12.dp
-// 宽度上限：状态文案（如沉淀进度）过长时别把菜单撑出屏
+// 宽度上限：运行状态文案过长时别把菜单撑出屏
 private val MenuMaxWidth = 320.dp
 
 // 后台中心入口（简洁顶栏胶囊中槽）：裸图标 + 角标 + 菜单/弹窗路由，底盘由宿主胶囊统一渲染
@@ -70,7 +69,6 @@ internal fun BackgroundCenterPillSlot(
     val children by viewModel.children.collectAsStateWithLifecycle()
     val runningIds by viewModel.runningSubagentIds.collectAsStateWithLifecycle()
     val jobs by viewModel.jobs.collectAsStateWithLifecycle()
-    val sessionStatus by viewModel.sessionStatus.collectAsStateWithLifecycle()
     var dialog by remember { mutableStateOf<BackgroundDialog?>(null) }
     // 锚点浮层收口：菜单开合/拦截层/返回键归属统一走 AppPopover（二次点入口 = 收）
     val popover = rememberAppPopoverState()
@@ -79,10 +77,9 @@ internal fun BackgroundCenterPillSlot(
 
     val runningSubagents = children.count { it.id in runningIds }
     val runningJobs = jobs.count { it.state == "running" }
-    val consolidating = sessionStatus?.running == true
     val flowRuns = com.mine.minechat.feature.chat.component.LocalFlowRuns.current.value
     val runningFlows = flowRuns.count { it.status == com.mine.minechat.core.model.FlowExecutionStatus.RUNNING }
-    val activeCount = runningSubagents + runningJobs + runningFlows + if (consolidating) 1 else 0
+    val activeCount = runningSubagents + runningJobs + runningFlows
 
     // 保留原毛玻璃 / 噪声颗粒 / 发丝描边材质：同窗 Overlay 下直接采样聊天背景，零跨窗错位
     val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
@@ -134,11 +131,6 @@ internal fun BackgroundCenterPillSlot(
                 title = stringResource(R.string.chat_flow_runs),
                 status = subagentMenuLine(flowRuns.size, runningFlows),
             ) { popover.dismiss(); dialog = BackgroundDialog.Flows }
-            MenuRow(
-                icon = AppIcons.Settings_Memory,
-                title = stringResource(R.string.chat_background_consolidation),
-                status = consolidationMenuLine(sessionStatus),
-            ) { popover.dismiss(); dialog = BackgroundDialog.Consolidation }
         }
     }
 
@@ -214,11 +206,6 @@ private fun jobsMenuLine(total: Int, running: Int): String = when {
     else -> stringResource(R.string.chat_background_total_count, total)
 }
 
-// 沉淀行状态：只在运行中出「沉淀中」；其余时候整行无状态字（不显示「暂无」「待整理 N 轮」）
-@Composable
-private fun consolidationMenuLine(session: MemoryConsolidationStatus?): String =
-    if (session?.running == true) stringResource(R.string.chat_background_consolidating) else ""
-
 // 菜单行预览（明/暗双版）：暗色版专盯标题色——裸 Text 若漏取 onSurface 会回落到默认黑，
 // 在暗底上立刻可见（2026-11-06 暗色模式事故）
 @Preview(name = "菜单行 · 浅色", showBackground = true, widthDp = 320)
@@ -229,7 +216,6 @@ private fun MenuRowPreview() {
         Column(Modifier.width(IntrinsicSize.Max)) {
             MenuRow(icon = AppIcons.Agent, title = "子代理", status = "暂无", onClick = {})
             MenuRow(icon = AppIcons.Chat_Task, title = "后台任务", status = "运行中 1/3", onClick = {})
-            MenuRow(icon = AppIcons.Settings_Memory, title = "记忆沉淀", status = "", onClick = {})
         }
     }
 }

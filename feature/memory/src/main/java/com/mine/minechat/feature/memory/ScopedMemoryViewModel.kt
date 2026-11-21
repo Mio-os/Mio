@@ -2,15 +2,10 @@ package com.mine.minechat.feature.memory
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.mine.minechat.core.domain.consolidation.MemoryConsolidationScheduler
 import com.mine.minechat.core.domain.repository.MemoryRepository
-import com.mine.minechat.core.domain.repository.SessionRepository
-import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.MemoryCategory
-import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
-import com.mine.minechat.core.model.MemoryScopeType
 import com.mine.minechat.core.model.MemoryWriteResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,12 +19,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 // 记忆页 VM：scope 参数化单 VM，全局/助手/会话三薄壳共用，bind 决定当前域。
-// bind 切域 = flatMapLatest 重订；组织/新建/历史全走当前绑定域。
+// bind 切域 = flatMapLatest 重订；文件操作使用当前绑定域。
 @OptIn(ExperimentalCoroutinesApi::class)
 class ScopedMemoryViewModel(
     private val memoryRepo: MemoryRepository,
-    private val sessionRepo: SessionRepository,
-    private val scheduler: MemoryConsolidationScheduler,
 ) : ViewModel() {
 
     private val scope = MutableStateFlow<MemoryScope?>(null)
@@ -49,25 +42,6 @@ class ScopedMemoryViewModel(
         }
     }
 
-    val changes = scope.flatMapLatest { it?.let(memoryRepo::changesFlow) ?: flowOf(emptyList()) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    val consolidationStatus: StateFlow<MemoryConsolidationStatus> = scope
-        .flatMapLatest { it?.let(scheduler::statusFlow) ?: flowOf(MemoryConsolidationStatus()) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MemoryConsolidationStatus())
-
-    // 沉淀会话列表（2026-11-09 面板分家：历史弹窗列该域 MEMORY 子会话；会话/助手/全局三域各查各的）
-    val memorySessions: StateFlow<List<ChatSession>> = scope
-        .flatMapLatest { s ->
-            when (s?.type) {
-                null -> flowOf(emptyList())
-                MemoryScopeType.SESSION -> sessionRepo.observeMemorySessions(s.id)
-                MemoryScopeType.ASSISTANT -> sessionRepo.observeMemorySessionsOfAssistant(s.id)
-                MemoryScopeType.GLOBAL -> sessionRepo.observeMemorySessions(null)
-            }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
     // 两栏页签（0 = 用户画像 / 1 = 综合记忆）
     private val _tab = MutableStateFlow(0)
     val tab: StateFlow<Int> = _tab.asStateFlow()
@@ -84,12 +58,6 @@ class ScopedMemoryViewModel(
 
     fun onTabSelect(index: Int) {
         _tab.value = index
-    }
-
-    // 手动沉淀（当前域）
-    fun organize() {
-        val s = scope.value ?: return
-        viewModelScope.launch { scheduler.organize(s) }
     }
 
     // 新建空文件：当前页签决定栏（tab0 = 用户画像，tab1 = 综合记忆）

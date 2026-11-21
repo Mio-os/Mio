@@ -5,7 +5,6 @@ import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.session.SessionResolution
 import com.mine.minechat.core.domain.session.SessionTaskResolver
-import com.mine.minechat.core.model.SessionType
 
 // 会话任务解析实现（服务化方案 T9.1）：会话 → 助手（显式 id 优先，回退会话归属）；纯 JVM，仓库接口注入。
 class SessionTaskResolverImpl(
@@ -17,8 +16,8 @@ class SessionTaskResolverImpl(
             ?: return SessionResolution.Failed(SessionResolution.Reason.SESSION_MISSING)
         val assistant = assistantRepo.getById(assistantId ?: session.assistantId)
             ?: return SessionResolution.Failed(SessionResolution.Reason.ASSISTANT_MISSING)
-        // 沉淀会话按专用预设处理与续聊，包括继承过旧父流程模式的会话。
-        val executionSession = if (session.sessionType == SessionType.MEMORY) {
+        // 派发任务续聊仍按冻结的任务预设运行，兼容继承过旧父流程的执行会话。
+        val executionSession = if (session.dispatchedByAutomation) {
             session.copy(config = AgentConfigResolver.forDelegation(AgentConfigResolver.forSession(session, assistant)))
         } else session
         return SessionResolution.Resolved(executionSession, assistant)

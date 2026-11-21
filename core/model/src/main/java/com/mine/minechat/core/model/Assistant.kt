@@ -3,7 +3,7 @@ package com.mine.minechat.core.model
 // 内置默认助手 id：只能复制、不可删除
 const val DEFAULT_ASSISTANT_ID = "a1"
 
-// 无来源、未指定助手的普通后台任务使用的持久化归属，助手列表隐藏此身份。
+// 旧版后台任务的持久化归属，仅供已有数据兼容。
 const val SYSTEM_ASSISTANT_ID = "builtin_system"
 
 // 自动压缩·触发比例的可选范围与档位；0 = 关闭自动压缩（各面共用口径，不得自写数字）

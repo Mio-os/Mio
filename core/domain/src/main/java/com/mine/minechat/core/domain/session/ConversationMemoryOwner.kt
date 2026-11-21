@@ -16,6 +16,6 @@ suspend fun SessionRepository.resolveMemoryOwner(sessionId: String): Conversatio
         session = getById(parentId) ?: return null
     }
     // 无父会话的沉淀记录来自全局任务，只开放全局记忆。
-    if (session.sessionType == SessionType.MEMORY) return ConversationMemoryOwner(null, null)
+    if (session.sessionType == SessionType.SUBAGENT) return ConversationMemoryOwner(null, null)
     return ConversationMemoryOwner(session.id, session.assistantId.takeIf { it.isNotBlank() })
 }

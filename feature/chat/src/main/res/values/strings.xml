@@ -140,18 +140,15 @@
     <string name="chat_subagent_delete_message">将连同该子会话的全部消息一起删除，不可恢复。</string>
     <string name="chat_subagent_model">切换模型</string>
 
-    <!-- 后台中心（右上角入口：子代理 / 后台任务 / 记忆沉淀） -->
+    <!-- 后台中心（右上角入口：子代理 / 后台任务 / 流程） -->
     <string name="chat_background_center">后台活动</string>
     <string name="chat_background_subagents">子代理</string>
     <string name="chat_background_jobs">后台任务</string>
-    <string name="chat_background_consolidation">记忆沉淀</string>
-    <string name="chat_background_consolidation_empty">暂无沉淀会话</string>
     <string name="chat_intervention_empty">暂无</string>
     <string name="chat_background_none">暂无</string>
     <string name="chat_background_running_count">进行中 %1$d</string>
     <string name="chat_background_total_count">共 %1$d</string>
     <string name="chat_background_jobs_line">共 %1$d · 进行中 %2$d</string>
-    <string name="chat_background_consolidating">沉淀中</string>
     <string name="chat_background_jobs_empty">还没有后台任务</string>
     <string name="chat_background_jobs_running_section">进行中</string>
     <string name="chat_background_jobs_done_section">已结束</string>

@@ -45,6 +45,9 @@ interface AutomationRunDao {
     @Query("SELECT * FROM automation_runs WHERE taskId = :taskId AND trigger_key = :key AND logical_target = :target LIMIT 1")
     suspend fun claimed(taskId: String, key: String, target: String): AutomationRunEntity?
 
+    @Query("SELECT error FROM automation_runs WHERE session_id = :sessionId AND status IN ('FAILED', 'SKIPPED') ORDER BY id DESC LIMIT 1")
+    fun observeExecutionError(sessionId: String): kotlinx.coroutines.flow.Flow<String?>
+
     @androidx.room.Insert
     suspend fun insert(entity: AutomationRunEntity): Long
 

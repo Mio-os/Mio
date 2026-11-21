@@ -34,17 +34,5 @@ class MemoryConsolidationTest {
         for (part in listOf("session", "assistant", "global", "例外", "forget=true", "source")) {
             assertTrue(part in main, part)
         }
-        val prompt = MemoryConsolidationPrompts.conversation(listOf(message("m", now)))
-        assertTrue("[1] User 内容m" in prompt)
-        assertTrue("已有记忆文件" in MemoryConsolidationPrompts.conversation(emptyList()))
     }
-
-    @Test
-    fun `超出单批预算时按原序处理所有轮次`() {
-        val original = (1..27).map { message(it.toString(), now) }
-        val windows = memoryWindows(original)
-        assertEquals(listOf(12, 12, 3), windows.map { it.size })
-        assertEquals(original, windows.flatten())
-    }
-
 }

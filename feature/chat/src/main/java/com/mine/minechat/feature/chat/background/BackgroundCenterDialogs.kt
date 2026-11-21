@@ -12,18 +12,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.core.designsystem.component.MemorySessionList
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.component.FocuslessScrimDialog
-import org.koin.androidx.compose.koinViewModel
 
 // 二级弹窗高度帽：列表超长在弹窗内滚动，不铺满全屏
 private val dialogMaxHeight = 420.dp
@@ -43,10 +39,6 @@ internal fun BackgroundCenterDialogHost(
         )
         BackgroundDialog.Jobs -> BackgroundJobsDialog(onDismiss = onDismiss)
         BackgroundDialog.Flows -> BackgroundFlowsDialog(onDismiss = onDismiss)
-        BackgroundDialog.Consolidation -> BackgroundConsolidationDialog(
-            onOpen = onOpenSubagent,
-            onDismiss = onDismiss,
-        )
     }
 }
 
@@ -92,25 +84,6 @@ internal fun BackgroundDialogScaffold(
 }
 
 // 子代理列表已拆 BackgroundSubagentsDialog.kt（守 300 行硬门）。
-
-// 沉淀弹窗（2026-11-09 面板分家）：列本会话的 MEMORY 沉淀子会话（平铺行式，点行进子会话页）；
-// 无全局块、无状态行、无重试——重试归记忆页底部沉淀钮；run 账本行退役（过程即会话）。
-@Composable
-internal fun BackgroundConsolidationDialog(onOpen: (String) -> Unit, onDismiss: () -> Unit) {
-    val viewModel: BackgroundCenterViewModel = koinViewModel()
-    val sessions by viewModel.memorySessions.collectAsStateWithLifecycle()
-
-    BackgroundDialogScaffold(
-        title = stringResource(R.string.chat_background_consolidation),
-        onDismiss = onDismiss,
-    ) {
-        MemorySessionList(
-            sessions = sessions,
-            onOpen = onOpen,
-            emptyText = stringResource(R.string.chat_background_consolidation_empty),
-        )
-    }
-}
 
 @Composable
 internal fun EmptyLine(text: String) {

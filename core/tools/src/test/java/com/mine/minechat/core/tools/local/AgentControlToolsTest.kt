@@ -91,7 +91,7 @@ class AgentControlToolsTest {
 
         fakes.sessions.add(child("c1", title = "调研"))
         fakes.sessions.add(child("c2", title = "写稿"))
-        fakes.live.markRunning("c1")
+        fakes.turns.running += "c1"
         val out = list.invoke(JsonObject(emptyMap()), ctx(list))
         assertTrue("c1" in out.text && "运行中" in out.text, "在飞的标运行中")
         assertTrue("c2" in out.text && "空闲" in out.text, "收口的标空闲")
@@ -117,7 +117,7 @@ class AgentControlToolsTest {
         val fakes = fakesWithContext()
         fakes.sessions.add(child("c1"))
         fakes.sessions.add(child("c9", parent = "s2"))
-        fakes.live.markRunning("c1")
+        fakes.turns.running += "c1"
         val send = AgentSendTool(fakes.deps())
         fun args(id: String) = buildJsonObject { put("agent_id", id); put("message", "继续") }
         assertTrue(send.invoke(args("c1"), ctx(send)).isError, "运行中拒收")
@@ -141,7 +141,7 @@ class AgentControlToolsTest {
         assertTrue("无需停止" in idle.text, "空闲幂等不误报")
         assertTrue(fakes.turns.cancelled.isEmpty())
 
-        fakes.live.markRunning("c1")
+        fakes.turns.running += "c1"
         val stopped = interrupt.invoke(args("c1"), ctx(interrupt))
         assertFalse(stopped.isError)
         assertEquals(listOf("c1"), fakes.turns.cancelled, "在飞真取消")

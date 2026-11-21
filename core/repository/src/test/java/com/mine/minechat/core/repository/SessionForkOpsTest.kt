@@ -9,7 +9,6 @@ import com.mine.minechat.core.database.entity.SessionEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -42,9 +41,6 @@ class SessionForkOpsTest {
         override suspend fun deleteByIds(ids: List<String>) = error("unused")
         override suspend fun derivedIdsExpiredBefore(cutoff: Long): List<String> = error("unused")
         override fun observeAllMain(): Flow<List<SessionEntity>> = error("unused")
-        override fun observeMemoryChildren(parentSessionId: String): Flow<List<SessionEntity>> = error("unused")
-        override fun observeGlobalMemorySessions(): Flow<List<SessionEntity>> = error("unused")
-        override fun observeMemorySessionsOfAssistant(assistantId: String): Flow<List<SessionEntity>> = error("unused")
         override suspend fun mainSessionIds(): List<String> = error("unused")
     }
 

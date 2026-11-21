@@ -21,7 +21,7 @@ import kotlinx.serialization.json.put
 
 // 子代理控制面三件（#72 M2）：agent_list / agent_send / agent_interrupt。
 // 把后台中心已有的用户能力交给模型本人：观察（列子代理与运行态）、续话（追问同一个子代理，上下文不丢）、止损（停掉在飞子代理）。
-// 运行态真相源 = SubagentLiveBus.runningIds（agent_run 与 agent_send 的起停都过它）。
+// 所有子代理的运行状态来自内核。
 fun agentControlTools(deps: AgentToolDeps): List<Tool> =
     listOf(AgentListTool(deps), AgentSendTool(deps), AgentInterruptTool(deps))
 
@@ -51,9 +51,8 @@ class AgentListTool(private val deps: AgentToolDeps) : Tool {
             .filter { it.sessionType == SessionType.SUBAGENT }
             .sortedByDescending { it.updatedAt }
         if (children.isEmpty()) return ToolResultContent("当前会话还没有子代理。")
-        val running = deps.live?.runningIds?.value ?: emptySet()
         val lines = children.take(LIST_CAP).joinToString("\n") { c ->
-            "· ${c.id}「${c.title}」${if (c.id in running) "运行中" else "空闲"}"
+            "· ${c.id}「${c.title}」${if (deps.turns?.isRunning(c.id) == true) "运行中" else "空闲"}"
         }
         val more = if (children.size > LIST_CAP) "\n（共 ${children.size} 个，仅列最近 $LIST_CAP 个）" else ""
         return ToolResultContent("当前会话的子代理（${children.size} 个）：\n$lines$more")
@@ -69,7 +68,7 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
     override val definition = ToolDefinition(
         name = "agent_send",
         description = "给一个已存在的子代理发后续消息（追问 / 补充指令 / 让它继续做）。" +
-            "子代理带着原有上下文处理，完成后照常回报告到本会话。" +
+            "子代理结合原有上下文处理。工具派发的子代理会向父会话回报，自动化子会话的续聊结果保存在子会话。" +
             "只能发给空闲的子代理；在跑的先等它完成或用 agent_interrupt 停止。",
         inputSchema = buildJsonObject {
             put("type", "object")
@@ -119,7 +118,7 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
         val turns = deps.turns ?: return ToolResultContent("❌ 生成服务不可用。", isError = true)
         val child = ownedChild(deps, agentId, parent)
             ?: return ToolResultContent("❌ 子代理不存在（id 不对、已删除或不属于当前会话）。", isError = true)
-        if (deps.live?.runningIds?.value?.contains(agentId) == true) {
+        if (turns.isRunning(agentId)) {
             return ToolResultContent("❌ 子代理「${child.title}」还在运行中，等它完成或先用 agent_interrupt 停止。", isError = true)
         }
         val parentConfig = call.runtimeConfig ?: call.workspaceConfig
@@ -129,7 +128,6 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
                 parentConfig.workspaceBindingId != childConfig.workspaceBindingId
             ) return ToolResultContent("RESOURCE_CHANGED: 子代理工作区与本次任务范围不一致，请在当前范围派遣新子代理。", isError = true)
         }
-        deps.live?.markRunning(agentId)
         // 摘要先上实时卡（子代理页立刻可见这次发了什么；子代理开跑后被其输出自然接替）
         if (summary.isNotEmpty()) {
             deps.live?.pushSteps(agentId, listOf(ChatMessagePart.Text("📩 $summary")))
@@ -141,15 +139,16 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
                 parentContinuation = call.context.continuation(),
                 input = listOf(ChatMessagePart.Text(message)),
                 onDelta = { parts -> deps.live?.pushSteps(agentId, parts) },
-                onFinished = { deps.live?.markEnded(agentId) },
+                onFinished = { deps.live?.clear(agentId) },
             ),
         )
         if (!accepted) {
-            deps.live?.markEnded(agentId)
+            deps.live?.clear(agentId)
             return ToolResultContent("❌ 续话被拒收（子会话已在运行）。", isError = true)
         }
         val summaryNote = if (summary.isEmpty()) "" else "（摘要：$summary）"
-        return ToolResultContent("✅ 已把消息发给子代理「${child.title}」$summaryNote，它会在完成时回报本会话。")
+        val destination = if (child.dispatchedByAutomation) "结果保存在子会话。" else "完成时会回报本会话。"
+        return ToolResultContent("✅ 已把消息发给子代理「${child.title}」$summaryNote。$destination")
     }
 }
 
@@ -185,10 +184,10 @@ class AgentInterruptTool(private val deps: AgentToolDeps) : Tool {
         if (agentId.isEmpty()) return ToolResultContent("❌ 缺少参数 agent_id。", isError = true)
         val child = ownedChild(deps, agentId, parent)
             ?: return ToolResultContent("❌ 子代理不存在（id 不对、已删除或不属于当前会话）。", isError = true)
-        if (deps.live?.runningIds?.value?.contains(agentId) != true) {
+        val turns = deps.turns ?: return ToolResultContent("❌ 生成服务不可用。", isError = true)
+        if (!turns.isRunning(agentId)) {
             return ToolResultContent("子代理「${child.title}」当前没有在跑，无需停止。")
         }
-        val turns = deps.turns ?: return ToolResultContent("❌ 生成服务不可用。", isError = true)
         turns.cancel(agentId)
         return ToolResultContent("✅ 已请求停止子代理「${child.title}」，终局会以中断回报。")
     }

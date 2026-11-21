@@ -35,17 +35,6 @@ class SessionRepositoryImpl(
     override fun observeChildren(parentSessionId: String): Flow<List<ChatSession>> =
         sessionDao.observeChildren(parentSessionId).map { rows -> rows.toDomainList() }
 
-    // 沉淀会话列表（2026-11-09 面板分家）：parentSessionId 空 = 全局域（builtin_system 名下）
-    override fun observeMemorySessions(parentSessionId: String?): Flow<List<ChatSession>> =
-        if (parentSessionId == null) {
-            sessionDao.observeGlobalMemorySessions().map { rows -> rows.toDomainList() }
-        } else {
-            sessionDao.observeMemoryChildren(parentSessionId).map { rows -> rows.toDomainList() }
-        }
-
-    override fun observeMemorySessionsOfAssistant(assistantId: String): Flow<List<ChatSession>> =
-        sessionDao.observeMemorySessionsOfAssistant(assistantId).map { rows -> rows.toDomainList() }
-
     override suspend fun sessionIdsOfAssistant(assistantId: String): List<String> =
         sessionDao.idsByAssistant(assistantId)
 
@@ -53,18 +42,18 @@ class SessionRepositoryImpl(
         sessionDao.mainSessionIds()
 
     override suspend fun getById(id: String): ChatSession? = tx.run {
-        sessionDao.getById(id)?.toDomain(configOf(id))
+        sessionDao.getById(id)?.withConfig(configOf(id))
     }
 
     override fun observeById(id: String): Flow<ChatSession?> =
         combine(
             sessionDao.observeById(id),
             configDao.observe(ConfigScope.SESSION.name, id),
-        ) { entity, configRow -> entity?.toDomain(configRow?.toSessionConfig()) }
+        ) { entity, configRow -> entity?.withConfig(configRow) }
 
     // 删除回退：最近一条有真实消息的会话（配置投影同 getById）
     override suspend fun latestWithMessages(assistantId: String): ChatSession? =
-        sessionDao.latestWithMessages(assistantId)?.let { it.toDomain(configOf(it.id)) }
+        sessionDao.latestWithMessages(assistantId)?.let { it.withConfig(configOf(it.id)) }
 
     override suspend fun upsert(session: ChatSession) {
         saveSession(session)
@@ -101,9 +90,10 @@ class SessionRepositoryImpl(
             workspaceCwd = existing.workspaceCwd,
             workspaceBindingId = existing.workspaceBindingId,
         ) else entity
-        sessionDao.upsert(saved)
+        val stored = existing?.let { saved.copy(sessionType = it.sessionType) } ?: saved
+        sessionDao.upsert(stored)
         if (existing == null || next != row) configDao.upsert(next)
-        saved.toDomain(next.toSessionConfig())
+        stored.withConfig(next)
     }
 
     private suspend fun newSessionConfig(session: ChatSession, now: Long): com.mine.minechat.core.database.entity.AgentConfigEntity {
@@ -194,13 +184,12 @@ class SessionRepositoryImpl(
     }
 
     // 单会话配置投影（无行 = null = 未落库态哨兵）
-    private suspend fun configOf(sessionId: String): SessionConfig? =
-        configDao.get(ConfigScope.SESSION.name, sessionId)?.toSessionConfig()
+    private suspend fun configOf(sessionId: String) = configDao.get(ConfigScope.SESSION.name, sessionId)
 
     // 列表投影：配置层一次取齐再按 ownerId 配
     private suspend fun List<SessionEntity>.toDomainList(): List<ChatSession> {
         if (isEmpty()) return emptyList()
-        val configs = configDao.listByScope(ConfigScope.SESSION.name).associate { it.ownerId to it.toSessionConfig() }
-        return map { it.toDomain(configs[it.id]) }
+        val configs = configDao.listByScope(ConfigScope.SESSION.name).associateBy { it.ownerId }
+        return map { it.withConfig(configs[it.id]) }
     }
 }

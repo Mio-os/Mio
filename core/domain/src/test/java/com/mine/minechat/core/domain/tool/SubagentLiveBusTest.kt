@@ -51,12 +51,10 @@ class SubagentLiveBusTest {
     }
 
     @Test
-    fun `markEnded 清槽并退出运行集`() {
+    fun `结束后清理实时内容`() {
         val bus = SubagentLiveBus()
-        bus.markRunning("sub-1")
         bus.appendReasoning("sub-1", "思考")
-        bus.markEnded("sub-1")
-        assertFalse("sub-1" in bus.runningIds.value)
+        bus.clear("sub-1")
         assertNull(bus.live.value["sub-1"])
     }
 }

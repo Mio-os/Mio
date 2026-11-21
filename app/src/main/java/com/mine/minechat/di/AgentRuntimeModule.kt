@@ -162,6 +162,8 @@ internal val agentRuntimeModule = module {
                 return runtime.kernel.submitIfIdle(TurnRequest.Subagent(request.sessionId, request))?.value
             }
 
+            override fun isRunning(sessionId: String) = runtime.kernel.observe(sessionId).value.state == com.mine.minechat.core.kernel.SessionState.RUNNING
+
             override fun cancel(sessionId: String) {
                 runtime.kernel.cancelSession(sessionId)
             }

@@ -47,6 +47,7 @@ val automationModule = module {
             turns = lazy { getKoin().get() },
         )
     }
+    single<com.mine.minechat.core.domain.automation.ManualAutomation> { get<AutomationOrchestrator>() }
     single<com.mine.minechat.core.domain.automation.AutomationResultNotices> { get<com.mine.minechat.core.automation.engine.AutomationDeliverBus>() }
     // 时间触发引擎：30s tick 扫到期任务 → 委托编排器派发
     single {

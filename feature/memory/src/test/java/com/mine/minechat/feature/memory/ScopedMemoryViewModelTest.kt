@@ -1,8 +1,6 @@
 package com.mine.minechat.feature.memory
 
-import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.MemoryCategory
-import com.mine.minechat.core.model.MemoryConsolidationStatus
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryWriteResult
@@ -38,15 +36,12 @@ class ScopedMemoryViewModelTest {
 
     private fun file(name: String) = MemoryFile(category = MemoryCategory.PROFILE, name = name, content = "c", updatedAt = 0L)
 
-    // 打开三条 WhileSubscribed 订阅（stateIn 无订阅者时 value 停在初值）
+    // 打开文件 WhileSubscribed 订阅（stateIn 无订阅者时 value 停在初值）
     private fun kotlinx.coroutines.test.TestScope.subscribe(vm: ScopedMemoryViewModel) {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.files.toList(mutableListOf()) }
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.memorySessions.toList(mutableListOf()) }
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.consolidationStatus.toList(mutableListOf()) }
     }
 
-    private fun vm(repo: FakeMemoryRepository, scheduler: FakeScheduler = FakeScheduler(), sessions: FakeSessionRepo = FakeSessionRepo()) =
-        ScopedMemoryViewModel(repo, sessions, scheduler)
+    private fun vm(repo: FakeMemoryRepository) = ScopedMemoryViewModel(repo)
 
     @Test
     fun `bind同域去重换域切流重发`() = runTest {
@@ -66,45 +61,21 @@ class ScopedMemoryViewModelTest {
     }
 
     @Test
-    fun `沉淀会话列表三域分流`() = runTest {
-        val sessions = FakeSessionRepo()
-        val vm = vm(FakeMemoryRepository(), sessions = sessions)
-        subscribe(vm)
-        vm.bind(MemoryScope.session("s1"))
-        assertEquals(listOf("s1"), sessions.memoryByParent, "会话域 = 源会话名下")
-        vm.bind(MemoryScope.assistant("a1"))
-        assertEquals(listOf("a1"), sessions.memoryByAssistant, "助手域 = 该助手会话并集")
-        vm.bind(MemoryScope.global())
-        assertEquals(listOf<String?>(null), sessions.memoryByParent.filter { it == null }, "全局域 = builtin_system 名下（parent 空）")
-        sessions.emit(listOf(ChatSession(id = "m1", title = "全局记忆沉淀")))
-        assertEquals(listOf("m1"), vm.memorySessions.value.map { it.id })
-    }
-
-    @Test
-    fun `未bind三流空默认且不进仓库`() = runTest {
+    fun `未bind时文件列表为空`() = runTest {
         val repo = FakeMemoryRepository()
-        val scheduler = FakeScheduler()
-        val sessions = FakeSessionRepo()
-        val vm = vm(repo, scheduler, sessions)
+        val vm = vm(repo)
         subscribe(vm)
         assertEquals(emptyList<MemoryFile>(), vm.files.value)
-        assertEquals(emptyList<ChatSession>(), vm.memorySessions.value)
-        assertEquals(MemoryConsolidationStatus(), vm.consolidationStatus.value)
         assertTrue(repo.filesFlowScopes.isEmpty(), "未 bind → flowOf(emptyList())，不碰仓库")
-        assertTrue(sessions.memoryByParent.isEmpty() && sessions.memoryByAssistant.isEmpty())
-        assertTrue(scheduler.statusFlowScopes.isEmpty())
     }
 
     @Test
-    fun `未bind时新建整理全不进仓库`() = runTest {
+    fun `未bind时新建不进仓库`() = runTest {
         val repo = FakeMemoryRepository()
-        val scheduler = FakeScheduler()
-        val vm = vm(repo, scheduler)
+        val vm = vm(repo)
         vm.createFile("x")
-        vm.organize()
         assertTrue(repo.getFileCalls.isEmpty())
         assertTrue(repo.writeFileCalls.isEmpty())
-        assertTrue(scheduler.organizeScopes.isEmpty())
         assertNull(vm.message.value, "未 bind 在 blank 判定之前：连空白名提示都不弹")
     }
 
@@ -161,16 +132,6 @@ class ScopedMemoryViewModelTest {
         vm2.bind(MemoryScope.global())
         vm2.createFile("y")
         assertEquals("写入被拒绝：y", vm2.message.value)
-    }
-
-    @Test
-    fun `整理走当前绑定域`() = runTest {
-        val repo = FakeMemoryRepository()
-        val scheduler = FakeScheduler()
-        val vm = vm(repo, scheduler)
-        vm.bind(MemoryScope.session("s1"))
-        vm.organize()
-        assertEquals(listOf(MemoryScope.session("s1")), scheduler.organizeScopes)
     }
 
     @Test

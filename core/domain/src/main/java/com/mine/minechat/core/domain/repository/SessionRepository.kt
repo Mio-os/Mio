@@ -1,6 +1,7 @@
 package com.mine.minechat.core.domain.repository
 
 import com.mine.minechat.core.model.AgentConfigBaseline
+import com.mine.minechat.core.model.AgentConfigScope
 import com.mine.minechat.core.model.AgentConfigSource
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.SessionConfig
@@ -14,15 +15,8 @@ interface SessionRepository {
     // 全部主会话（自动化任务「指定会话」锚选择器）
     fun observeMainSessions(): Flow<List<ChatSession>>
 
-    // 某父会话名下的真子代理会话，子代理面板用（2026-11-09 面板分家：只列 SUBAGENT）
+    // 当前父会话名下全部子代理。
     fun observeChildren(parentSessionId: String): Flow<List<ChatSession>>
-
-    // 沉淀会话列表（记忆页/后台中心消费）：parentSessionId 非空 = 会话域（源会话名下）；
-    // 空 = 全局域（挂 builtin_system 名下）；助手域走 observeMemorySessionsOfAssistant。
-    fun observeMemorySessions(parentSessionId: String?): Flow<List<ChatSession>>
-
-    // 沉淀会话列表（助手域）：源会话属于该助手的 MEMORY 子会话并集。
-    fun observeMemorySessionsOfAssistant(assistantId: String): Flow<List<ChatSession>>
 
     // 某助手名下全部会话 id（含子会话），删助手前收集附属存储清单用
     suspend fun sessionIdsOfAssistant(assistantId: String): List<String>
@@ -50,7 +44,8 @@ interface SessionRepository {
 
     /** 新会话的出生配置由独立来源提供，parentSessionId 仍负责谱系。 */
     suspend fun createWithBaseline(session: ChatSession, baseline: AgentConfigBaseline, origin: AgentConfigSource) {
-        upsert(session.copy(config = baseline.values, modelId = baseline.values.chatModelId.ifBlank { null }))
+        upsert(session.copy(config = baseline.values, modelId = baseline.values.chatModelId.ifBlank { null },
+            dispatchedByAutomation = origin.scope == AgentConfigScope.AUTOMATION))
     }
 
     // 就地改会话 config 快照（读-改-写一跳；会话不存在静默跳过；同值不落库）

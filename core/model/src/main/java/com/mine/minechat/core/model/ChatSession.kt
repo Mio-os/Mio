@@ -1,7 +1,7 @@
 package com.mine.minechat.core.model
 
-// 会话种类：主会话 / 子代理会话 / 记忆沉淀会话 / 自动化任务会话；类型是显式列，不从 id 前缀或 parent 是否为空推断
-enum class SessionType { MAIN, SUBAGENT, MEMORY, AUTO }
+// 派发来源记录在任务账本，子会话统一按父会话归属。
+enum class SessionType { MAIN, SUBAGENT }
 
 // 会话（属于某个助手）：核心展示字段 id + title；其余字段接 data 层承载持久化
 data class ChatSession(
@@ -22,4 +22,5 @@ data class ChatSession(
     val sessionType: SessionType = SessionType.MAIN,
     // 距根会话的层数：主会话 = 0，直接子代理 = 1……；是层级数据，不编码进 id
     val depth: Int = 0,
+    val dispatchedByAutomation: Boolean = false,
 )

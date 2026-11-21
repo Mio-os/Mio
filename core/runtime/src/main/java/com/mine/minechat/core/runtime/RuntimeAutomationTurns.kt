@@ -18,7 +18,7 @@ class RuntimeAutomationTurns(private val runtime: AgentRuntime) : AutomationTurn
             TurnRequest.Send(
                 sessionId = delivery.sessionId,
                 input = listOf(ChatMessagePart.Text(delivery.prompt)),
-                source = RunSource.SCHEDULE,
+                source = if (delivery.manual) RunSource.EXTERNAL else RunSource.SCHEDULE,
                 automationTaskId = delivery.taskId,
                 useFrozenAutomationConfig = delivery.useFrozenConfig,
             ),

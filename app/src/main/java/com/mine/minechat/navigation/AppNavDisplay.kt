@@ -4,32 +4,15 @@ import com.mine.minechat.core.browser.BrowserSession
 import com.mine.minechat.feature.browser.BrowserPane
 import org.koin.compose.koinInject
 
-import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
-import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.entryProvider
-import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
-import androidx.navigation3.scene.Scene
-import com.mine.minechat.core.designsystem.component.HomeZoomAnchor
-import com.mine.minechat.core.designsystem.component.LocalHomeZoomAnchor
-import com.mine.minechat.core.designsystem.component.LocalSharedTransitionScope
-import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.minechat.core.designsystem.theme.style.solidStyle
-import com.mine.minechat.core.designsystem.theme.style.surface
 import kotlinx.coroutines.flow.collect
 import org.koin.compose.koinInject
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -216,7 +199,6 @@ internal fun AppNavDisplay(
                         )
                     },
                     // 点沉淀会话行 → 进该 MEMORY 子会话页（沉淀过程可回看可续话）
-                    onOpenMemorySession = { id -> backStack.add(SubagentChatRoute(id)) },
                 )
             }
             entry<UserProfileRoute> {

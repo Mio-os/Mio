@@ -38,6 +38,11 @@ class MemoryToolRuns internal constructor(
     override suspend fun excludedSources(sourceSession: String) =
         db.memoryChangeDao().forgottenSources(sourceSession).toSet()
 
+    override suspend fun sweepExpired(cutoff: Long) {
+        db.memoryRunDao().deleteExpiredBefore(cutoff)
+        db.memoryRunDao().deleteExpiredWindowReceipts(cutoff)
+    }
+
     override suspend fun committed(executionSession: String) = db.memoryRunDao().hasRunReceipt(executionSession)
 
     override suspend fun execute(

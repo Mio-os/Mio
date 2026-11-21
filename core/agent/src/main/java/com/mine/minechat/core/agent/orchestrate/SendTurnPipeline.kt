@@ -72,7 +72,9 @@ class SendTurnPipeline(
         val (session, assistant) = resolution
         val automation = (request.automationTaskId ?: request.context.automationTaskId)?.let { taskId ->
             automationTasks?.getById(taskId)?.takeIf {
-                it.enabled && it.scopeAvailable && it.isSupportedSetup() && (it.recipe != null && request.useFrozenAutomationConfig || automationPresets?.getById(it.presetId) != null)
+                val manual = request.useFrozenAutomationConfig && request.source == com.mine.minechat.core.model.RunSource.EXTERNAL
+                (manual || it.enabled) && it.scopeAvailable && it.isSupportedSetup() &&
+                    (if (request.useFrozenAutomationConfig) it.recipe != null else automationPresets?.getById(it.presetId) != null)
             } ?: run {
                 listener.onRunSkipped("AUTOMATION_UNAVAILABLE", "自动化任务或其预设已不可用")
                 return

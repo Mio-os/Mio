@@ -29,8 +29,6 @@ class MemoryContentLayoutTest {
                     onBack = {},
                     onFileClick = { },
                     onAddFile = {},
-                    onOrganize = {},
-                    organizeLabel = "沉淀角色记忆",
                     onMove = { _, _ -> },
                     onDragFinished = {},
                 )

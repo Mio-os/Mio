@@ -11,7 +11,6 @@ import androidx.navigation3.runtime.NavKey
 import com.mine.minechat.core.editor.source.EditorSessionRegistry
 import com.mine.minechat.core.editor.ui.EditorSourcePage
 import com.mine.minechat.feature.assistant.navigation.AssistantRoute
-import com.mine.minechat.feature.chat.navigation.SubagentChatRoute
 import com.mine.minechat.feature.datadetails.AssistantUsageScreen
 import com.mine.minechat.feature.datadetails.DataDetailsScreen
 import com.mine.minechat.feature.datadetails.navigation.AssistantUsageRoute
@@ -44,9 +43,7 @@ import com.mine.minechat.feature.netcapture.NetworkLogDetailScreen
 import com.mine.minechat.feature.netcapture.navigation.NetworkCaptureRoute
 import com.mine.minechat.feature.netcapture.navigation.NetworkLogDetailRoute
 import com.mine.minechat.feature.preset.navigation.PresetDetailRoute
-import com.mine.minechat.feature.preset.navigation.PresetRoute
 import com.mine.minechat.feature.provider.navigation.ProviderRoute
-import com.mine.minechat.feature.regex.navigation.RegexGroupRoute
 import com.mine.minechat.feature.regex.navigation.RegexRoute
 import com.mine.minechat.feature.settings.SettingsScreen
 import com.mine.minechat.feature.settings.navigation.SettingsPreferencesRoute
@@ -60,7 +57,6 @@ import com.mine.minechat.feature.workenv.navigation.WorkEnvDetailRoute
 import com.mine.minechat.feature.workenv.navigation.WorkEnvFileEditRoute
 import com.mine.minechat.feature.workenv.navigation.WorkEnvRoute
 import com.mine.minechat.feature.worldbook.navigation.WorldBookDetailRoute
-import com.mine.minechat.feature.worldbook.navigation.WorldBookRoute
 
 // 设置家族 entry 装配：偏好/主题/字体/全局配置/工具/知识库/工作环境/数据/提供商/抓包/日志等子页。
 // 设置主页本身降为 home 的一个页签，经 HomeSettingsSlot 注入；跳助手/预设/世界书/正则的 entry 在各自文件
@@ -119,7 +115,6 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
                 backStack.add(MemoryFileEditRoute(name = file.name, category = file.category.name.lowercase(), scope = "global"))
             },
             // 点沉淀会话行 → 进该 MEMORY 子会话页（沉淀过程可回看可续话）
-            onOpenMemorySession = { id -> backStack.add(SubagentChatRoute(id)) },
         )
     }
     entry<MemoryFileEditRoute> { key ->

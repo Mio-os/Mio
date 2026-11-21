@@ -39,8 +39,6 @@ class ContextBudgetImplTest {
             MutableStateFlow(rows.values.filter { it.assistantId == assistantId })
         override fun observeChildren(parentSessionId: String): Flow<List<ChatSession>> = MutableStateFlow(emptyList())
         override fun observeMainSessions(): Flow<List<ChatSession>> = MutableStateFlow(emptyList())
-        override fun observeMemorySessions(parentSessionId: String?): Flow<List<ChatSession>> = MutableStateFlow(emptyList())
-        override fun observeMemorySessionsOfAssistant(assistantId: String): Flow<List<ChatSession>> = MutableStateFlow(emptyList())
         override suspend fun mainSessionIds(): List<String> = emptyList()
         override suspend fun sessionIdsOfAssistant(assistantId: String): List<String> = emptyList()
         override suspend fun getById(id: String): ChatSession? = rows[id]

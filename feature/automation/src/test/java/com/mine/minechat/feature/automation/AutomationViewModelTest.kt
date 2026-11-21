@@ -72,6 +72,7 @@ class AutomationViewModelTest {
             store.value = store.value.filterNot { it.id == id }
         }
 
+        override fun observeExecutionError(sessionId: String): kotlinx.coroutines.flow.Flow<String?> = kotlinx.coroutines.flow.flowOf(null)
         override suspend fun recordRun(run: AutomationRun) = Unit
         override suspend fun deleteByAnchor(anchorId: String) = Unit
         override suspend fun sweepRuns(cutoff: Long) = Unit

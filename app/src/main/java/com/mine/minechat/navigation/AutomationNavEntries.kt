@@ -40,6 +40,7 @@ internal fun EntryProviderScope<NavKey>.automationEntries(
     }
     entry<AutomationTaskRoute> { key ->
         AutomationTaskDetailScreen(
+            onOpenChild = { id -> backStack.add(com.mine.minechat.feature.chat.navigation.SubagentChatRoute(id)) },
             taskId = key.taskId,
             anchorSessionId = key.anchorSessionId,
             fallback = slots.automationTask.value,

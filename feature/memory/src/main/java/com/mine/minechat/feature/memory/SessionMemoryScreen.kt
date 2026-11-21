@@ -12,27 +12,21 @@ import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.feature.memory.component.CreateFileDialog
-import com.mine.minechat.feature.memory.component.ScopedMemoryHistory
 import org.koin.androidx.compose.koinViewModel
 
-// 会话记忆页（入口 = 聊天配置盒「记忆」）：与全局/助手共用 AssistantMemoryContent 身体，
-// 只换 scope 绑定与文案；路由 sessionId 钉死归属（点文件 → MemoryFileEditRoute scope=session）。
+// 按当前作用域显示记忆文件。
 @Composable
 fun SessionMemoryScreen(
     sessionId: String,
     viewModel: ScopedMemoryViewModel = koinViewModel(),
     onBack: () -> Unit = {},
     onFileClick: (MemoryFile) -> Unit,
-    // 点沉淀会话行 → 进该 MEMORY 子会话页（app 壳接线 SubagentChatRoute）
-    onOpenMemorySession: (String) -> Unit = {},
 ) {
     LaunchedEffect(sessionId) {
         if (sessionId.isNotBlank()) viewModel.bind(MemoryScope.session(sessionId))
     }
     val shownByCategory by viewModel.shownByCategory.collectAsStateWithLifecycle()
     val tab by viewModel.tab.collectAsStateWithLifecycle()
-    val status by viewModel.consolidationStatus.collectAsStateWithLifecycle()
-    val sessions by viewModel.memorySessions.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
 
     val snackbarState = rememberAppSnackbarState()
@@ -55,18 +49,6 @@ fun SessionMemoryScreen(
         )
     }
 
-    var showHistoryDialog by rememberSaveable { mutableStateOf(false) }
-    if (showHistoryDialog) {
-        ScopedMemoryHistory(
-            scope = MemoryScope.session(sessionId),
-            changes = viewModel.changes.collectAsStateWithLifecycle().value,
-            status = status,
-            sessions = sessions,
-            onOpenSession = { id -> showHistoryDialog = false; onOpenMemorySession(id) },
-            onDismiss = { showHistoryDialog = false },
-        )
-    }
-
     AssistantMemoryContent(
         title = stringResource(R.string.memory_title_session),
         shown = shownByCategory,
@@ -75,9 +57,6 @@ fun SessionMemoryScreen(
         onBack = onBack,
         onFileClick = onFileClick,
         onAddFile = { showCreateDialog = true },
-        onOrganize = viewModel::organize,
-        organizeLabel = stringResource(R.string.session_memory_organize),
-        onShowHistory = { showHistoryDialog = true },
         onMove = viewModel::onMove,
         onDragFinished = viewModel::onDragFinished,
         onDeleteFile = viewModel::deleteFile,

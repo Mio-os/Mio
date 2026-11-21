@@ -121,4 +121,6 @@
     <string name="automation_binding_image">生图模型</string>
     <string name="automation_binding_world_books">世界书组</string>
     <string name="automation_binding_regex">正则组</string>
+    <string name="automation_run_once">运行一次</string>
+    <string name="automation_dispatch_failed">派发失败</string>
 </resources>

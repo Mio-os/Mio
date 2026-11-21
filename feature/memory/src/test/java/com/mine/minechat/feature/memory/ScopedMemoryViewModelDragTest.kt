@@ -33,7 +33,7 @@ class ScopedMemoryViewModelDragTest {
         Dispatchers.resetMain()
     }
 
-    private fun vm(repo: FakeMemoryRepository) = ScopedMemoryViewModel(repo, FakeSessionRepo(), FakeScheduler())
+    private fun vm(repo: FakeMemoryRepository) = ScopedMemoryViewModel(repo)
 
     // 非常驻文件（pinned 默认 false）：证明排序不依赖常驻开关
     private fun mem(name: String, sortOrder: Int) =

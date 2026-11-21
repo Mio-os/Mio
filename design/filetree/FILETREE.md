@@ -163,7 +163,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── BackgroundCenterButton.kt · 后台中心的胶囊按钮、运行徽章与菜单。
 │   │       │   │   ├── BackgroundWorkRow.kt · 子代理、后台作业、流程运行的单行入口。
 │   │       │   │   ├── BackgroundFlowsDialog.kt · 后台中心的会话流程列表与父 run 详情。
-│   │       │   │   ├── BackgroundCenterDialogs.kt · 弹窗壳（**2026-11-13 换 FocuslessScrimDialog 壳：不抢焦点、键盘在场不收**；Surface **`fillMaxWidth(0.8f)` = 侧边栏同口径宽** + 标题行关闭钮 + heightIn 帽内滚；任务/沉淀共用）+ 沉淀弹窗（**2026-11-09 面板分家：列本会话 MEMORY 沉淀子会话，走公共 MemorySessionList，点行进子会话页；run 账本行退役**；无全局块、无状态行、无重试——重试归记忆页底部沉淀钮）+ `EmptyLine`（internal）+ formatTime 月-日 时:分；**子代理列表已拆 BackgroundSubagentsDialog.kt**（守 300 行硬门）
+│   │       │   │   ├── BackgroundCenterDialogs.kt · 后台中心共用弹窗与空列表展示。
 │   │       │   │   ├── BackgroundSubagentsDialog.kt · 【2026-11-13 行菜单外层 Box → AppPopover（无焦点 + 拦截层 + 返回键归属）】子代理列表（2026-11-06 侧栏行式：**单行** = 会话名（左，单行省略）+ **运行中 8dp 主色小圆点**（右），行高同侧边栏；点行 = 收弹窗进子代理会话页；**长按只留「删除」**〔单项菜单 → 确认弹窗〔2026-11-13 换 FocuslessScrimDialog 壳：不抢焦点、键盘在场不收〕→ `deleteSubagent` 走 SessionDeletion〕；空态 EmptyLine；短 id 与「已结束」文案退役）
 │   │       │   │   └── BackgroundJobsDialog.kt · 后台作业列表与详情，按作业状态读取日志正文
 │   │       │   ├── component/       · 聊天页 / 侧边栏私有子组件
@@ -1072,12 +1072,11 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
 │       ├── src/main/
 │           ├── java/com/mine/minechat/feature/memory/
-│           │   ├── MemoryReviewViewModel.kt · 加载指定来源、管理选区回顾和逐会话结果。
-│           │   ├── ScopedMemoryViewModel.kt · 按当前范围订阅文件、整理状态、逐条变更和执行会话，处理文件管理。
-│           │   ├── MemoryScreen.kt · 设置页薄壳（直连 **AssistantMemoryContent**〔#55 收口：三级归一，页签文案值相同显示零变化〕+ LaunchedEffect bind(global) + MemoryHistoryDialog〔沉淀会话列表，onOpenMemorySession 由 app 壳接线 SubagentChatRoute〕+ `rememberAppSnackbarState()`（全局态，宿主在 app 根层）；@Preview）
-│           │   ├── AssistantMemoryScreen.kt · 助手记忆页薄壳（LaunchedEffect(assistantId) bind(assistant(id))；收 shownByCategory 交内容本体；onOpenMemorySession 同上；@Preview）
-│           │   ├── SessionMemoryScreen.kt · 会话记忆页薄壳（2026-11-05 三域归一收官：LaunchedEffect(sessionId) bind(session(id))，与全局/助手**共用 AssistantMemoryContent 身体**——拖拽排序在会话域回归；入口 = 聊天配置盒「记忆」→ SessionMemoryRoute；点文件 → MemoryFileEditRoute(scope=session)；onOpenMemorySession 同上）
-│           │   ├── MemoryContent.kt · **AssistantMemoryContent = 三级共用的内容本体**（2026-11-05 会话回归消费——三域归一；SettingsTabsPage 骨架 + 顶栏「新建」+ 底部两圆；`content(animatedTab)` 按该副本页签字号经 `memoryCategoryOfTab` 取 `shown[category]` 渲染——**数据按页签可寻址**〔2026-10-25 修：旧版读 `viewModel.tab` 单投影，离场页被换成新页签数据，气泡原地蒸发/冒出后空滑〕；`onMove`/`onDragFinished` 必传〔整页恒拖拽〕；**删除链（2026-11-10）**：行三点 → MemoryFileActionSheet → ConfirmDeleteDialog → onDeleteFile 回薄壳，两级弹窗目标态留本体〔三级共用〕；**常驻开关已移入编辑页（2026-11-10 用户裁定），列表行不再带开关**）
+│           │   ├── ScopedMemoryViewModel.kt · 按绑定范围订阅文件、处理新建、拖动排序与删除。
+│           │   ├── MemoryScreen.kt · 全局记忆文件列表与编辑入口。
+│           │   ├── AssistantMemoryScreen.kt · 绑定助手范围的记忆文件列表。
+│           │   ├── SessionMemoryScreen.kt · 绑定会话范围的记忆文件列表。
+│           │   ├── MemoryContent.kt · 三个范围共用的文件列表，提供新建、编辑、排序和删除。
 │           │   ├── MemoryFileEditViewModel.kt · 编辑页 VM（load(name,category,scope,assistantId,sessionId) 五元组——scope ∈ global/assistant/**session**（#55）；UiState.key = 定位锚重命名不漂移；save 走 updateFileFields〔name→newName 重命名语义〕；**onPinnedChange（2026-11-10 常驻开关自列表行尾移入）：开关即写库 setPinned、名走定位锚、不进 saved 语义；页内删除入口已撤（删除只走列表三点）**；**seed(file) = 首帧兜底（2026-11-10）：列表页快照组合期一次种入、幂等、loaded 保持 false——装载前保存仍被拦，load() 到场以库真值接管**）
 │           │   ├── MemoryFileEditScreen.kt · 编辑页（四字段〔文件名/描述/别名/正文〕+ **保存 = 标题栏右上角动作** + **常驻注入开关行（2026-11-10：正文下方 MemoryFileEditPinRow，标签 + 直接一个 Switch）** + 字节提示；三级同款整页 SettingsPage〔2026-11-05 弹窗内页 MemoryFileEditSheetPage 随弹窗链退役〕；**fallback = 列表页快照（点击瞬间随路由送入，组合期 remember 种进 VM——先于 collect，首帧即终态，对齐工具页 2026-11-06 手法）**；@Preview）
 │           │   ├── component/MemorySections.kt · memoryFileItems 文件行集（EntityCard：name 即标题 + description 尾注 + 行尾**常驻开关 Switch**〔PinSwitch，注入池归属〕+ 日期；三处复用）
@@ -1085,15 +1084,12 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── component/MemoryReorderableList.kt · 全列可拖拽列表（sh.calvin.reorderable：整卡长按拖拽 + 拖拽结束一次性写回 sortOrder〔常驻与否都参与排序〕；缩放 0.95；`contentPadding` 顶端 spacingM + 底端 segmentTabClearance〔2026-10-24 补骨架规约避让，此前末卡被悬浮药丸压住〕；**onFileMore 可空 → 行尾三点（2026-11-10 删除唯一入口）；行尾常驻开关已移入编辑页（同日用户裁定）**；自 Screen 拆出守 300 行硬门）
 │           │   ├── component/MemoryCreateFileDialog.kt · 新建记忆文件弹窗（两页复用：label 由调用方给〔/profile/ /world/ /user-view/ /characters/ 四前缀〕；守 Screen 200 软门拆出）
 │           │   ├── component/MemoryFileActionSheet.kt · 记忆文件行三点动作弹层（2026-11-10 新增：委托公共 EntityActionSheet，删除动作 destructive → 调用方转确认弹窗；同知识库页手法）
-│           │   ├── component/ScopedMemoryHistory.kt · 展示按运行分组的持久变更与来源。
-│           │   ├── component/MemoryReviewDialog.kt · 选择主会话和已完成消息区间。
-│           │   ├── component/MemoryHistoryDialog.kt · 显示本页最近运行状态和可回看的执行会话。
 │           └── navigation/MemoryRoute.kt · 四路由（MemoryRoute 全局 / AssistantMemoryRoute(assistantId) / **SessionMemoryRoute(sessionId)**〔2026-11-05 由无参改钉死会话 id——路由页离开 ChatSelection 作用域〕 / MemoryFileEditRoute(name+category+scope+assistantId+sessionId 五元组定位）
-│           │   └── di/MemoryFeatureModule.kt · 注册范围记忆、文件编辑和历史回顾 ViewModel。
-│           └── res/values/strings.xml · 记忆文案（memory_*：标题/两栏页签/空态/新建弹窗〔label 栏语义〕/历史弹窗 + 状态四态含 D13 进度版 + assistant_memory_* + **memory_title_session + session_memory_organize（#55 会话页）** + 编辑页四字段〔文件名/描述/别名/正文〕+字节+保存 + **删除三键〔删除/删除标题/不可恢复警示，2026-11-10，唯一入口 = 列表三点；编辑页顶栏删除钮键已撤〕**）
+│           │   └── di/MemoryFeatureModule.kt · 注册范围记忆与文件编辑 ViewModel。
+│           └── res/values/strings.xml · 记忆文件分类、新建、编辑和删除用语。
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │           └── java/com/mine/minechat/feature/memory/
-│               ├── ScopedMemoryViewModelTest.kt · 记忆单 VM 契约单测（三 VM 合一后的合并面 + 2026-11-09 面板分家：bind 同域去重换域切流重发 / **沉淀会话列表三域分流** / 未 bind 流空默认零仓库访问 / 未 bind 动作全 no-op / bind 后新建清洗钉域页签定栏 + frontmatter 模板 + ifVersion="new" / 空白名提示不进仓库 / 重名拦截走绑定域 / 写结果冲突·拒绝文案 / 整理走当前域 / **删除钉域免版本校验三态文案（2026-11-10）** / 两栏同时可寻址互不影响 / 空白栏不回落；拖拽契约拆 ScopedMemoryViewModelDragTest.kt，清史例随 clearHistory 退役删除）；假件拆 ScopedMemoryTestFakes.kt（守 300 硬门）
+│               ├── ScopedMemoryViewModelTest.kt · 验证范围绑定、文件管理、版本冲突和分类展示。
 │               ├── ScopedMemoryViewModelDragTest.kt · 拖拽契约单测（对齐 ProviderViewModel：**非常驻项**连续换位同步累积在 dragOrder 自身不回读派生流并全量写回 / 拖拽中仓库回流被闸门挡住 / 无换位松手零写库不误吞回流；常驻开关用例已随开关移入编辑页退役〔2026-11-10〕）
 │               ├── ScopedMemoryTestFakes.kt · VM 测试假件（FakeMemoryRepository〔filesFlow 记域 + get/write/delete 记账 + reorder 记账；setPinned 随 VM 侧退役改空实现〕+ FakeSessionRepo〔沉淀会话两查询口记域 + emit 注入〕+ FakeScheduler〔statusFlow/organize 记域〕）
 │               └── MemoryFileEditViewModelTest.kt · 记忆文件编辑 VM 单测：文件不存在文案与已载不重查 / 装载（aliases joinToString(", ")、bytes、key）/ category·scope 解析 / 别名分词 "a, b，c,," → [a,b,c] / 改名迁移 key·saved 翻转 / 冲突·拒绝文案与 saving·loaded 守卫 / **常驻开关三例（2026-11-10：即写库走定位锚钉路由域不进 saved 语义；未 loaded 拦截；load·seed 回填 pinned）** / **seed 种入快照但 loaded 保持 false 且保存被拦 / seed 幂等且 load 到场以库真值接管（2026-11-10）**
@@ -1342,7 +1338,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── WorldBook.kt        · ST 世界书（WorldBook 头 + WorldBookEntry 明细（含 caseSensitive/matchWholeWords = ST matchKeys 条目匹配选项）+ WorldInfoPosition 8 位注入点；ownerAssistantId 非 null=助手单内置书；enabled 休眠字段无 UI 不消费；对应 world_books/world_book_entries）
 │   │       ├── RegexScript.kt      · ST 正则脚本（RegexScript + RegexScope 三来源 / RegexPlacement 生效位置 枚举；groupId 归属全局组；对应 regex_scripts）
 │   │       ├── RegexGroup.kt       · 全局正则组（RegexGroup id/name/scriptCount；组概念仅 GLOBAL 作用域，成员走 regex_scripts.group_id，删组级联删脚本）
-│   │       ├── ChatSession.kt      · 会话（id/标题 + assistantId/modelId/时间戳 + pinned 置顶 + parentSessionId 父会话标记〔子代理真会话〕+ originMessageId 出生锚〔行随消息存亡，null=无锚永生〕+ config 会话配置快照〔#47 v38：创建瞬间读助手当时值整包定型冻结、助手后改不回溯；null=新聊天未落库态〕+ **sessionType（MAIN/SUBAGENT/MEMORY/AUTO，v39 显式列）/ depth（主 0、直接子 1）**；id 一律完整 UUID v4、无 sub- 前缀）
+│   │       ├── ChatSession.kt      · 主会话与子代理的父级、出生锚、配置快照、派发来源与层级。
 │   │       ├── AutomationRecipe.kt · 用户输入、三种历史范围、执行配置校验及旧模板解码。
 │   │       ├── RunIntervention.kt · 主运行的阶段、步骤、消息窗口与工具组配置。
 │   │       ├── Automation.kt · 自动化的动作、触发器、作用范围、执行方式和运行记录模型。
@@ -1372,7 +1368,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── text/WindowedTextSource.kt · **窗口化文本源接口（M1.5）**：totalBytes / encodingName / lineCount + `readLines(from,to)`（越界自动收窄、**不抛异常**）；实现方在 core:workenv（要 File IO）、消费方在 core:editor（要渲染），接口住 model 让两边都不反向依赖对方
 │   │       ├── WorkEnvExtension.kt · **M6 工作区拓展领域视图**（global 全文件权限意图 / nativeShell 危险开关 / treeUri SAF / path 子集真实路径；`enabled = global || path`）
 │   │       ├── LinuxEnv.kt         · 容器登记信息、镜像元数据，以及下载安装与运行状态。
-│   │       ├── Memory.kt          · 记忆域模型（→ design/功能/记忆/方案.md + M2方案.md + M3方案.md）：MemoryScopeType 三档（SESSION/ASSISTANT/GLOBAL）+ MemoryScope（id：GLOBAL 恒空串；companion 三工厂 global()/session()/assistant()）+ MemoryFile（content=frontmatter+正文全文〔模型读写真身〕+ title/description/aliases/body 实现层解析字段 + version=SHA-256 前 12 hex 乐观锁；MAX_BYTES=48K 唯一权威住 model）+ MemorySceneCard（锚版本）+ MemoryWriteResult 三态（Success/Conflict 附 current/Rejected）+ MemoryConsolidationRun/MemoryConsolidationStatus（M3 随沉淀改名；status.progress = D13 运行中进度行，非运行态 null；run.usage = T2 token 账）
+│   │       ├── Memory.kt          · 三层记忆文件、范围、场景卡、来源和版本校验模型。
 │   │       ├── Skill.kt           · 技能域模型（#72 M6）：SkillSummary（name=目录名 + description 来自 frontmatter + fileCount 递归计数 + hasSkillMd + lastModifiedMillis）+ SkillFileEntry（relPath 相对技能根正斜杠/name/isDir/sizeBytes——详情页目录级浏览条目）；存储 = 文件系统即真相（filesDir/skills），无 Room
 │   │       ├── TodoList.kt         · 任务清单条目、三种状态及优先级模型
 │   │       ├── Goal.kt             · 会话目标正文、状态、续跑预算及完成时间
@@ -1499,13 +1495,11 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── automation/            · 自动化事件「端口」（2026-11-09 D1 新：feature:chat/app 壳的注入面，不引 core:automation）
 │   │   │   │   └── AutomationEventPort.kt · emit(event, payload)——触发点只发事件不关心谁在听；实现 = core:automation AutomationEventBus
 │   │   │   │   ├── AutomationWindowEffects.kt · 事务工具对输入窗口的筛选、批次执行和提交凭据接口。
-│   │   │   │   ├── AutomationTurnPort.kt · 自动化投递、运行账和触发事务接口。
+│   │   │   │   ├── AutomationTurnPort.kt · 自动化投递、手动派发、运行认领与结算接口。
 │   │   │   │   ├── AutomationConfiguration.kt · 自动化定义验证及草稿创建接口。
-│   │   │   ├── consolidation/ · 记忆页手动整理、历史回顾与运行状态接口。
 │   │   │   ├── automation/CompletedReplySource.kt · 成功回复才可触发结尾任务的协程信号。
 │   │   │   ├── automation/RoundAutomation.kt · 生成链前后置注入接口与结果。
 │   │   │   ├── automation/AutomationActions.kt · 按当前会话、助手与预设解析适用的生命周期动作。
-│   │   │   │   └── MemoryDreamScheduler.kt · 整理与手动派发接口、来源消息范围和已完成对话选择。
 │   │   │   ├── debug/              · 运行时调试闸（包 com.mine.minechat.core.domain.debug；纯 Kotlin、零 Android 依赖）
 │   │   │   │   └── HttpCaptureGate.kt · 「记录 HTTP 响应体」**同步快照**（@Volatile 布尔 + set）：app 启动订阅 preferenceSettings 写入，OkHttp 拦截器同步读（拦截器跑在同步栈上，读不了 suspend/Flow 设置；默认关 = 零采集）
 │   │   │   ├── ChatSelection.kt    · 「当前选中」三指针态：selectAssistant 存旧取新（寄存表不落盘）；三写点收敛私有 setSession；restoreXxx 仅 BootstrapService 纯内存回灌；构造期快照预填 ⇒ 首帧即目标会话；isStartupSession 识别显式选中前的启动恢复指针；selectSessionInAssistant = 深链唯一原子写入口；restoreAssistant 让位三态判据（2026-10-15 根治首启空助手卡死：空指针必灌/预填猜测可纠偏/用户确定意图不覆盖——selectionTouched 一刀切旧判据会把首启兜底也挡掉）；⚠ 去重基准与落盘队列住 SelectionWriter；单笔异常不终结循环不崩溃
@@ -2474,12 +2468,12 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── entity/         · 三实体（复合主键均为域语义键；run 行自增 id——历史追加语义）
 │   │       │   │   ├── MemoryChangeEntity.kt · 文件条目、操作、来源、来源时间及跨层沿革。
 │   │       │   │   ├── MemoryFileEntity.kt · 文件实体（memory_file：scope_type+scope_id+category+name 四元组主键——栏是一等列〔PROFILE/COMPREHENSIVE〕、name 即显示标题，无路径列；**pinned 常驻开关〔只管进不进注入池〕+ sort_order 全列列表序**〔常驻与否都参与排序；注入池按此序挑常驻项〕）
-│   │       │   │   ├── MemoryRunEntity.kt · 沉淀历史实体（memory_runs：id PK 自增 + scope 复合索引 + changed/deletedFiles〔文件名换行分隔列〕/error/duration + usagePromptTokens/usageCompletionTokens〔v5 T2 token 账本，null = 服务端不回〕——一条 = 一次 run 归档〔含失败〕）
+│   │       │   │   ├── MemoryRunEntity.kt · 旧版记忆运行记录，升级后按原期限回收。
 │   │       │   │   └── MemoryProgressEntity.kt · 记忆工具提交凭据，按自动化执行会话保存。
 │   │       │   ├── dao/            · 文件、进度、运行摘要和变更 DAO
 │   │       │   │   ├── MemoryChangeDao.kt · 按域读取变更，定位来源、更新遗忘记录。
 │   │       │   │   ├── MemoryFileDao.kt · 文件 DAO（四元组键 CRUD：getFile/delete 带 category+name；域整删 deleteByScope；**排序三方法**：setPinned〔只改 pinned 一列〕/ setSortOrder〔全列顺序写回〕/ maxSortOrder〔新建排尾用〕；getPinned 已删〔拼池走 getFiles+filter〕）
-│   │       │   │   └── MemoryRunDao.kt · 手动整理运行历史、自动化事务凭据与过期回收。
+│   │       │   │   └── MemoryRunDao.kt · 自动化事务提交凭据、旧运行记录过期回收。
 │   │       │   ├── db/MemoryDatabase.kt · 独立 Room 记忆库 v7，保存文件、变更、提交凭据与运行摘要。
 │   │       │   ├── guard/MemoryContentGuard.kt · 写前兜底拦截（internal 纯 JVM）：中国身份证 18 位加权校验码 + 银行卡 Luhn + SSN——校验码验证防误杀普通长数字串；命中返回类别描述
 │   │       │   ├── store/           · 仓库、文件格式和批次事务
@@ -2496,14 +2490,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── MemoryToolRuns.kt · 按执行会话路由工具到正在整理的批次，普通聊天即时提交。
 │   │       │   │   ├── MemoryTools.kt · 记忆工具组装配，含三域文件读写和小说场景登记。
 │   │       │   │   └── StorySceneTool.kt · 在配置适用的主会话为本轮正文提交场景变化。
-│   │       │   ├── consolidate/         · 沉淀整理（2026-11-09 派发统一：沉淀 = 被派发的主聊天，走 SessionTurnService 主管线；方案 → design/功能/子代理派发统一/方案.md）
-│   │       │   │   ├── MemoryConsolidationPrompts.kt · 会话消息编号与文件整理任务指令。
-│   │       │   │   ├── MemoryConsolidationModelResolver.kt · 为文件整理解析已启用服务商和聊天模型。
-│   │       │   │   ├── MemoryTurnDispatcher.kt · 派发并等待 MEMORY 会话的实际终态，转交取消。
-│   │       │   │   ├── MemoryConsolidator.kt · 逐窗口整理所选主会话，或从助手与全局页维护已有文件。
-│   │       │   │   ├── ConsolidationSupport.kt · 创建 MEMORY 会话和沉淀运行记录。自动化子会话保存任务生效配置及来源。
-│   │       │   │   └── MemoryConsolidationSchedulerImpl.kt · 协调手动整理、显式回顾、运行状态与临时记录回收。
-│   │       │   └── di/MemoryModule.kt · 装配独立数据库、记忆工具、暂存批次、会话整理器和调度器。
+│   │       │   └── di/MemoryModule.kt · 装配记忆数据库、文件工具和自动化事务批次。
 │   │       └── test/java/com/mine/minechat/core/memory/
 │   │           ├── guard/MemoryContentGuardTest.kt · 护栏 8 例（身份证/卡号正反例〔含空格卡〕/SSN/手机号与流水号不误杀/干净文本直通）
 │   │           ├── store/ · 文件名、frontmatter、文件读写和历史测试。
@@ -2771,7 +2758,6 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── BottomCreateToolbar.kt · 底部悬浮「创建」工具条（胶囊按钮图标+文字，滚离顶部收起纯图标；唯一消费方 = 世界书详情）
 │           │   │   ├── CardGroup.kt        · 卡片分组容器公共 API 面（item 支持可选 onLongClick；DslMarker + CardGroupScope DSL + CardGroup 容器 + Preview；实现件在 CardGroupEntries.kt）
 │           │   │   ├── CardGroupEntries.kt · CardGroup 实现件（同包 internal：CardGroupItem/ExpandableItem/Entry 模型 + CardGroupScopeImpl 收集器 + ListItem/ExpandableListItem/Header 三种条目渲染器；internal 不出 designsystem 模块）
-│           │   │   ├── MemorySessionList.kt · 沉淀会话平铺列表（2026-11-09 面板分家，记忆页历史弹窗 + 聊天页后台中心沉淀弹窗共用，两次法则；接 MemoryRunList 的班）：行 = 「会话名（左）+ MM-dd HH:mm（右）」侧边栏行式，点行进子会话页；空列表显调用方空态文案
 │           │   │   └── [MemoryRunList.kt 已删除 2026-11-09：run 账本行随「沉淀显示 = 会话列表」退役，班由 MemorySessionList 接]
 │           │   │   ├── SettingsEntryItem.kt · 设置页「图标条目」统一构建（CardGroupScope 扩展：`settingsEntryItem(onClick, icon, @StringRes headlineRes, supportingRes)`，图标+标题+说明；五大分区复用；参数 `@StringRes` 因 CardGroup 内容 lambda 非 Composable 上下文）
 │           │   │   ├── EntityCard.kt       · 实体卡片（全项目列表气泡唯一标准：行首图标内置（默认渲染 EntityIcon，iconType/iconImage/iconModifier 逃生参数，leading 槽位可整体覆盖）/ subtitle 第二行小字 / badge 徽标 / trailing 尾部控件槽位；titleModifier = 名称 Text 的共享元素槽位；覆盖 助手/提供商/预设/世界书/正则/知识库）
@@ -2891,7 +2877,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │           ├── Ic_More_Vertical.kt    · 更多（竖三点）
 │           │           ├── Ic_Clean.kt            · 通用·清理（扫帚，EvenOdd 单路径；网络请求页「清空」与系统日志页「清理」两处消费，调用点均 tint primary + Modifier.size(Dimens.iconMedium)）
 │           │           ├── Ic_Layout.kt            · 布局（方框 + 左栏满高 + 右上下两块，实心单 path 四子路径；源 design/SVG/layout.svg，viewBox 0 -960 960 960 经 svg_to_path.py 转换；AppIcons.Layout 唯一入口，消费方 = 偏好设置首页「布局」入口）
-│           │           ├── Ic_History.kt           · 历史记录（表盘 + 逆时针箭头，实心单 path 两子路径；源 design/SVG/history_2.svg，viewBox 0 -960 960 960 经 svg_to_path.py 转换；AppIcons.History 全局唯一入口，现存消费方 = 记忆三级页底栏左侧「沉淀历史」钮）
+│           │           ├── Ic_History.kt           · 历史记录图标，聊天事件和会话操作共用。
 │           │           ├── Ic_Netcapture_Export.kt · 网络请求·导出请求体（下载入盘箭头；详情弹层右上导出按钮，tint primary）
 │           │           ├── Ic_Provider_Drag.kt    · 提供商·拖拽（六点）
 │           │           ├── Ic_Search.kt           · 搜索

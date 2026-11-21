@@ -13,6 +13,8 @@ interface SessionTurnService {
     // 返回内核接纳的本次执行 ID，供派遣方与这次执行的终态回执对账。
     fun startExecution(request: SessionTurnRequest): String?
 
+    fun isRunning(sessionId: String): Boolean
+
     // 停止该会话在飞回合；终局仍会以 ABORTED 回调。无在飞 = 忽略。
     fun cancel(sessionId: String)
 }

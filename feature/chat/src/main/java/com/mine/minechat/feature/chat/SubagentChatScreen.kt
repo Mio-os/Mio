@@ -11,8 +11,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.mine.minechat.core.designsystem.component.AppSnackbarType
+import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
 import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
+import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.RegexRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
@@ -20,6 +23,7 @@ import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.StartupSnapshot
 import com.mine.minechat.feature.chat.navigation.SessionConfigRoute
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -53,6 +57,16 @@ fun SubagentChatScreen(
     if (current == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
+    }
+
+    if (current.dispatchedByAutomation) {
+        val automation: AutomationRepository = koinInject()
+        val snackbar = rememberAppSnackbarState()
+        LaunchedEffect(current.id) {
+            automation.observeExecutionError(current.id).distinctUntilChanged().collect { reason ->
+                if (reason != null) snackbar.show(reason, AppSnackbarType.Error)
+            }
+        }
     }
 
     // 页面作用域选中态：固定在本子代理会话，模型/助手只在本页内存变化不落全局

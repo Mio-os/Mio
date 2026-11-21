@@ -61,7 +61,7 @@ class AutomationChildEngine(
                 assistantId = source.assistantId,
                 modelId = modelId.takeIf { it.isNotBlank() },
                 parentSessionId = source.id,
-                sessionType = SessionType.AUTO,
+                sessionType = SessionType.SUBAGENT,
                 depth = source.depth + 1,
             ),
             config,

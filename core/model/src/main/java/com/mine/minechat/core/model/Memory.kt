@@ -58,38 +58,3 @@ sealed interface MemoryWriteResult {
 
     data class Rejected(val reason: String) : MemoryWriteResult
 }
-
-data class MemoryChange(
-    val runId: String,
-    val at: Long,
-    val category: String,
-    val file: String,
-    val operation: String,
-    val summary: String,
-    val sourceSession: String,
-    val sourceMessage: String,
-    val sourceFile: String,
-)
-
-// 一次沉淀整理的结果；usage = 本次 run 的 token 账（失败 run / 服务端不回 = null）
-data class MemoryConsolidationRun(
-    val scope: MemoryScope,
-    val finishedAt: Long,
-    // 是否顺带做了全库清理（手动触发）
-    val fullReview: Boolean = false,
-    // 本次更新过的文件名（同主题合并进已有文件的也算）
-    val changedFiles: List<String> = emptyList(),
-    val deletedFiles: List<String> = emptyList(),
-    val durationMs: Long = 0,
-    val error: String? = null,
-    val usage: TokenUsage? = null,
-    // 跳过原因（无待整理/未启用等）：跳过 run 不进历史账本，只进状态面
-    val skippedReason: String? = null,
-)
-
-// 一个域的沉淀状态（记忆页 / 状态卡消费）；progress = 运行中的实时进度行，非运行态恒 null
-data class MemoryConsolidationStatus(
-    val running: Boolean = false,
-    val lastRun: MemoryConsolidationRun? = null,
-    val progress: String? = null,
-)

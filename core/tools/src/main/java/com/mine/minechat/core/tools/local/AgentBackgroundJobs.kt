@@ -67,7 +67,6 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
                 return StartOutcome.Failed("携带父会话背景失败：$why")
             }
         }
-        deps.live?.markRunning(childId)
         val executionId = deps.turns?.startExecution(
             SessionTurnRequest(
                 sessionId = childId,
@@ -78,13 +77,13 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
                 modelId = modelId,
                 onDelta = { parts -> deps.live?.pushSteps(childId, parts) },
                 onFinished = {
-                    deps.live?.markEnded(childId)
+                    deps.live?.clear(childId)
                     release(sessionId)
                 },
             ),
         )
         if (executionId == null) {
-            deps.live?.markEnded(childId)
+            deps.live?.clear(childId)
             release(sessionId)
             // 生成服务拒收时子行还没消息，整行撤回，不留空的「运行中」子会话
             runCatching { deps.sessions.delete(childId) }
@@ -95,8 +94,6 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
         }
         return StartOutcome.Started(childId, executionId)
     }
-
-    
 
     private fun acquire(sessionId: String): Boolean {
         val counter = active.getOrPut(sessionId) { AtomicInteger(0) }

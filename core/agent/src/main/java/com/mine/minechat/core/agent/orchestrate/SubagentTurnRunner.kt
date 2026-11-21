@@ -26,8 +26,6 @@ import com.mine.minechat.core.domain.tool.TurnIdentity
 import com.mine.minechat.core.domain.toolloop.ToolLoopCompactor
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.RunSource
-import com.mine.minechat.core.model.SessionConfig
-import com.mine.minechat.core.model.RunMode
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.session.SessionRecorder
 import java.util.UUID
@@ -86,7 +84,7 @@ class SubagentTurnRunner(
         }
         withContext(NonCancellable) {
             try {
-                if (spec.requiredParentSessionId == null) {
+                if (spec.requiredParentSessionId == null && spec.source != RunSource.SCHEDULE) {
                     settle(spec.sessionId, listener.executionId ?: replyId, result, spec.parentContinuation)
                 }
             } finally {
@@ -95,11 +93,10 @@ class SubagentTurnRunner(
         }
     }
 
-    // 子代理会话的每轮终局都回直接父级（普通会话无 parentSessionId = 不投事件）；
-    // MEMORY 沉淀会话例外（回传恒 null）——它挂源会话名下只为过程可回看，不向父级投任何结算。
+    // 自动化派发由规则执行器按回传配置结算。
     private suspend fun settle(sessionId: String, executionId: String, result: SessionTurnResult, context: com.mine.minechat.core.model.RunContext) {
         val session = sessionRepo.getById(sessionId) ?: return
-        if (session.sessionType == com.mine.minechat.core.model.SessionType.MEMORY) return
+        if (session.dispatchedByAutomation) return
         val parent = session.parentSessionId ?: return
         postReceipt(SubagentSettlement.event(sessionId, parent, result).copy(context = context.continuation()), executionId)
     }
@@ -135,12 +132,10 @@ class SubagentTurnRunner(
 
         var persisted: Persisted? = null
         // 轮身份：会话 = 本会话，根 = 父会话（goal 域权限据此拒子代理建目标）；
-        // MEMORY 沉淀保留专属唤醒源，记忆归属由执行会话的持久化父子关系解析。
-        val isMemory = session.sessionType == com.mine.minechat.core.model.SessionType.MEMORY
         val identity = TurnIdentity(
             sessionId = session.id,
             replyId = replyId,
-            runSource = request.source ?: if (isMemory) RunSource.MEMORY else RunSource.SUBAGENT,
+            runSource = request.source ?: RunSource.SUBAGENT,
             rootSessionId = session.parentSessionId,
             context = request.context,
         )

@@ -4,7 +4,6 @@ import com.mine.minechat.core.domain.prompt.memory.MemoryPoolBuilder
 import com.mine.minechat.core.domain.repository.MemoryRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.memory.store.FakeMemoryFileDao
-import com.mine.minechat.core.memory.store.FakeMemoryRunDao
 import com.mine.minechat.core.memory.store.MemoryRepositoryImpl
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.MemoryCategory
@@ -35,8 +34,6 @@ class MemoryToolScopeTest {
         override fun observeByAssistant(assistantId: String): Flow<List<ChatSession>> = flow { }
         override fun observeChildren(parentSessionId: String): Flow<List<ChatSession>> = flow { }
         override fun observeMainSessions(): Flow<List<ChatSession>> = flow { }
-        override fun observeMemorySessions(parentSessionId: String?): Flow<List<ChatSession>> = flow { }
-        override fun observeMemorySessionsOfAssistant(assistantId: String): Flow<List<ChatSession>> = flow { }
         override suspend fun sessionIdsOfAssistant(assistantId: String): List<String> = emptyList()
         override suspend fun mainSessionIds(): List<String> = emptyList()
         override fun observeById(id: String): Flow<ChatSession?> = flow { }
@@ -59,15 +56,15 @@ class MemoryToolScopeTest {
         ChatSession(id = "s1", title = "源会话", assistantId = "a1"),
         ChatSession(
             id = "m1", title = "记忆沉淀", assistantId = "a1",
-            parentSessionId = "s1", sessionType = SessionType.MEMORY, depth = 1,
+            parentSessionId = "s1", sessionType = SessionType.SUBAGENT, depth = 1,
         ),
         ChatSession("sub", "子代理", "a1", parentSessionId = "s1", sessionType = SessionType.SUBAGENT),
-        ChatSession("auto", "自动作业", "a1", parentSessionId = "sub", sessionType = SessionType.AUTO),
-        ChatSession("global-memory", "全局沉淀", "system", sessionType = SessionType.MEMORY),
+        ChatSession("auto", "自动作业", "a1", parentSessionId = "sub", sessionType = SessionType.SUBAGENT),
+        ChatSession("global-memory", "全局沉淀", "system", sessionType = SessionType.SUBAGENT),
     )
 
     private val fileDao = FakeMemoryFileDao()
-    private val repo: MemoryRepository = MemoryRepositoryImpl(fileDao, FakeMemoryRunDao())
+    private val repo: MemoryRepository = MemoryRepositoryImpl(fileDao)
 
     // 直调助手：调用身份 = (sessionId, runSource, rootSessionId)——语境全部从它解析
     private suspend fun com.mine.minechat.core.domain.tool.Tool.invokeWith(
