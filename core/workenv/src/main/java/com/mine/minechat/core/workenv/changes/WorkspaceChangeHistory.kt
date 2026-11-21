@@ -31,7 +31,7 @@ class WorkspaceChangeHistory(
     /** Caller supplies normalized, already authorized paths inside the private mount. */
     internal fun <T> record(
         anchor: ChangeAnchor, env: String, name: String, paths: List<String>, content: String?,
-        parentId: String?, regenerateId: String?, unsupported: () -> T, action: () -> T,
+        parentId: String?, regenerateId: String?, unsupported: (UnsupportedEntry) -> T, action: () -> T,
     ): T = archiveLock.read { locked(env) {
         val root = requireNotNull(workspaceRoot(env)) { "原工作区已删除" }
         val file = storage.manifest(anchor, env)
@@ -39,7 +39,7 @@ class WorkspaceChangeHistory(
         var record = if (file.exists()) recover(file, storage.read(file)) else
             Manifest(anchor.sessionId, anchor.replyId, env, name, parentId = parentId, regenerateId = regenerateId)
         check(record.state == "ready" && record.pending == null) { "变更记录待恢复" }
-        val before = try { tree.snapshot(paths, true) } catch (_: UnsupportedEntry) { return@locked unsupported() }
+        val before = try { tree.snapshot(paths, true) } catch (entry: UnsupportedEntry) { return@locked unsupported(entry) }
         val parents = tree.missingParents(paths)
         val expected = when {
             content != null -> {

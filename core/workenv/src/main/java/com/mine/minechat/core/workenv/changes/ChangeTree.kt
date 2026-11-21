@@ -7,12 +7,11 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.attribute.BasicFileAttributes
 
-internal class UnsupportedEntry(val rel: String) : IOException(rel)
+internal class UnsupportedEntry(val rel: String, val reason: String) : IOException("$rel，$reason")
 internal class ChangeTree(val root: File, private val store: ChangeStorage, val blobs: File) {
     fun target(path: String): File {
-        val file = File(root, path)
         require(path.isNotEmpty() && !File(path).isAbsolute && path.split('/').none { it in listOf("", ".", "..") })
-        if (file.absoluteFile != file.canonicalFile) throw UnsupportedEntry(path)
+        PathGuard.firstLink(root, path)?.let { throw UnsupportedEntry(it, "符号链接") }
         return requireNotNull(PathGuard.resolve(root, path)).also { require(it != root.canonicalFile) }
     }
 
@@ -26,7 +25,8 @@ internal class ChangeTree(val root: File, private val store: ChangeStorage, val 
             throw e
         }
         if (attrs.isDirectory) return directory
-        if (!attrs.isRegularFile || multipleLinks(file)) throw UnsupportedEntry(path)
+        if (!attrs.isRegularFile) throw UnsupportedEntry(path, "特殊文件")
+        if (multipleLinks(file)) throw UnsupportedEntry(path, "硬链接")
         return store.capture(file.inputStream(), blobs.takeIf { keep }, attrs.size())
     }
 

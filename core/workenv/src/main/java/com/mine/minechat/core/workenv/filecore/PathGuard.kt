@@ -7,6 +7,17 @@ import java.io.File
 // 返回 null = 非法/越界，不抛异常。
 object PathGuard {
 
+    // Only entries beneath the trusted mount belong to the operation, even when the mount has an alias.
+    internal fun firstLink(root: File, relative: String): String? {
+        val base = root.toPath()
+        var current = base
+        for (segment in relative.split('/')) {
+            current = current.resolve(segment)
+            if (java.nio.file.Files.isSymbolicLink(current)) return base.relativize(current).toString().replace(File.separatorChar, '/')
+        }
+        return null
+    }
+
     // 相对路径 → 根内真实文件；非法/越界 = null
     fun resolve(root: File, relPath: String): File? {
         val normalized = relPath.trim().replace('\\', '/')
