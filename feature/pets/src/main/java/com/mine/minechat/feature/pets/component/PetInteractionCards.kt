@@ -38,6 +38,7 @@ import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.model.ColorMode
 import com.mine.minechat.feature.pets.PetsUiState
+import com.mine.minechat.feature.pets.labelFor
 import kotlinx.coroutines.flow.first
 
 @Composable
@@ -56,6 +57,8 @@ internal fun PetCard(
     title: String,
     close: () -> Unit,
     modifier: Modifier = Modifier,
+    scrollable: Boolean = true,
+    onBack: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
@@ -63,12 +66,15 @@ internal fun PetCard(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
+        val body = if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
         Column(
-            modifier = Modifier.verticalScroll(rememberScrollState())
-                .padding(horizontal = Dimens.spacingM, vertical = Dimens.spacingXs),
+            modifier = body.padding(horizontal = Dimens.spacingM, vertical = Dimens.spacingXs),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (onBack != null) {
+                    IconButton(onClick = onBack) { Icon(AppIcons.Back, "返回任务列表", Modifier.size(Dimens.iconMedium)) }
+                }
                 Text(
                     title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -132,7 +138,7 @@ private fun PetInputFeedback(state: PetsUiState) {
     val submitted = state.submitted
     val label = when {
         state.controls.error != null -> state.controls.error
-        submitted != null -> state.tasks.recent.firstOrNull { it.id == submitted.runId }?.let { petStateLabel(it.state) }
+        submitted != null -> state.tasks.recent.firstOrNull { it.id == submitted.runId }?.let(state.tasks::labelFor)
             ?: if (submitted.queued && state.tasks.queued > 0) "已排队" else "已发送"
         else -> null
     }

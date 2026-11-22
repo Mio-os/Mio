@@ -16,6 +16,7 @@ import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.feature.pets.PetConfiguration
 import com.mine.minechat.feature.pets.PetInteraction
+import com.mine.minechat.feature.pets.PetTaskTraceReader
 import com.mine.minechat.feature.pets.model
 import com.mine.minechat.feature.pets.model.PetModelStore
 import kotlinx.coroutines.CancellationException
@@ -35,6 +36,7 @@ class PetOverlayService : Service() {
     private val controller: PetOverlayController by inject()
     private val configuration: PetConfiguration by inject()
     private val interaction: PetInteraction by inject()
+    private val traces: PetTaskTraceReader by inject()
     private val models: PetModelStore by inject()
     private val settings: SettingsRepository by inject()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -102,9 +104,10 @@ class PetOverlayService : Service() {
     private fun createWindow(): PetOverlayWindow {
         val display = PetOverlayDisplay(this)
         val owner = PetOverlayOwners().also { owners = it }
-        val surface = PetOverlayControls(this, display, owner, controller, interaction, settings).also { controls = it }
+        val surface = PetOverlayControls(this, display, owner, controller, interaction, settings, traces).also { controls = it }
+        scope.launch { interaction.state.map { it.badge() }.distinctUntilChanged().collect(surface::showStatus) }
         return PetOverlayWindow(
-            display, { interaction.volume }, owner, surface.statusView(),
+            display, { interaction.volume },
             onClick = { if (controller.state.value.phase == PetOverlayPhase.Running) surface.onPetClick() },
             onDismiss = surface::onOutsideTouch,
             onAnchor = surface::onAnchor,
@@ -125,7 +128,7 @@ class PetOverlayService : Service() {
     override fun onDestroy() {
         scope.cancel()
         permissionMonitor?.stopWatchingMode(permissionListener)
-        controls?.dismiss()
+        controls?.dispose()
         window?.close()
         owners?.close()
         controller.stopped()

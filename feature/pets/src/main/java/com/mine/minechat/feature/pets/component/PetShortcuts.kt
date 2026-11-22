@@ -54,15 +54,22 @@ internal fun PetShortcutButton(item: PetShortcut, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun PetStatusDot(status: String?) {
-    if (status == null) return
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
-        .padding(Dimens.spacingXs / 2f)
-        .background(MaterialTheme.colorScheme.primary, CircleShape)
-        .semantics { contentDescription = status })
+internal fun PetRunBadge(label: String?, unread: Boolean) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        if (label != null) {
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Text(label, Modifier.padding(horizontal = Dimens.spacingS, vertical = Dimens.spacingXs),
+                    style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        } else if (unread) {
+            Box(Modifier.size(StatusDotSize).background(MaterialTheme.colorScheme.primary, CircleShape)
+                .semantics { contentDescription = "任务有新结果" })
+        }
+    }
 }
 
 private val ShortcutIconSize = 18.dp
+private val StatusDotSize = 8.dp
 
 @Preview
 @Composable

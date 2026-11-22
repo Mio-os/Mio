@@ -38,11 +38,11 @@ internal class KernelLiveRegistry {
     }
 
     // 事实翻转（在飞 run 存在才生效；迟到上报自然丢弃）。
-    fun update(sessionId: String, transform: (KernelLive) -> KernelLive) {
+    fun update(sessionId: String, runId: RunId, transform: (KernelLive) -> KernelLive) {
         synchronized(lock) {
             val flow = lives[sessionId] ?: return
             val cur = flow.value ?: return
-            flow.value = transform(cur)
+            if (cur.runId == runId) flow.value = transform(cur)
         }
     }
 }

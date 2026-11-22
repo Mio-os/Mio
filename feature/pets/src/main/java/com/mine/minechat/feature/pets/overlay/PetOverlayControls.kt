@@ -17,12 +17,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.feature.pets.PetInteraction
+import com.mine.minechat.feature.pets.PetTaskTraceReader
 import com.mine.minechat.feature.pets.component.PetInputCard
 import com.mine.minechat.feature.pets.component.PetShortcutButton
-import com.mine.minechat.feature.pets.component.PetStatusDot
-import com.mine.minechat.feature.pets.component.PetTaskCard
+import com.mine.minechat.feature.pets.component.PetTaskPanel
 import com.mine.minechat.feature.pets.component.PetTheme
-import com.mine.minechat.feature.pets.component.petRunStatus
 import kotlin.math.roundToInt
 
 internal class PetOverlayControls(
@@ -32,6 +31,7 @@ internal class PetOverlayControls(
     private val controller: PetOverlayController,
     private val interaction: PetInteraction,
     private val settings: SettingsRepository,
+    private val traces: PetTaskTraceReader,
 ) {
     private enum class Panel { Closed, Menu, Input, Tasks, Hosted }
 
@@ -39,14 +39,13 @@ internal class PetOverlayControls(
     private var card: PetOverlayCardWindow? = null
     private val shortcuts = mutableListOf<Pair<ComposeView, WindowManager.LayoutParams>>()
     private val anchor get() = controller.anchor.value
+    private val badge = PetOverlayBadge(display, owners, settings)
 
-    fun statusView() = ComposeView(display.context).apply {
-        id = View.generateViewId()
-        setContent {
-            val state by interaction.state.collectAsStateWithLifecycle()
-            PetTheme(settings) {
-                PetStatusDot(if (state.hasUnreadReply) "有新回复" else petRunStatus(state.tasks))
-            }
+    fun showStatus(state: PetBadgeState) {
+        try {
+            badge.show(state)
+        } catch (error: RuntimeException) {
+            MineLog.w("Pets", "无法显示桌宠任务进度", error)
         }
     }
 
@@ -61,6 +60,7 @@ internal class PetOverlayControls(
 
     fun onAnchor(at: PetAnchor) {
         controller.anchor.value = at
+        badge.move(at)
         card?.reposition(at)
         if (panel == Panel.Menu) {
             shortcuts.zip(shortcutPositions(at).asIterable()).forEach { (window, next) ->
@@ -135,11 +135,9 @@ internal class PetOverlayControls(
         interaction.markTasksRead()
         showCard(Panel.Tasks) {
             val state by interaction.state.collectAsStateWithLifecycle()
-            PetTaskCard(state, { dismiss() }, {
-                state.taskSession?.id?.let { id ->
-                    dismiss()
-                    safely { service.startActivity(petSessionIntent(service, id)) }
-                }
+            PetTaskPanel(state, traces, { dismiss() }, { id ->
+                dismiss()
+                safely { service.startActivity(petSessionIntent(service, id)) }
             }, interaction::onListen, interaction::stopSpeaking)
         }
     }
@@ -189,6 +187,11 @@ internal class PetOverlayControls(
         shortcuts.clear()
         card?.close(keepKeyboard)
         card = null
+    }
+
+    fun dispose() {
+        dismiss()
+        badge.close()
     }
 }
 

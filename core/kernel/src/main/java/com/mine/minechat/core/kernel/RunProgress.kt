@@ -5,6 +5,7 @@ import com.mine.minechat.core.agent.AgentRunResult
 import com.mine.minechat.core.agent.AgentStatus
 import com.mine.minechat.core.agent.TurnExecutor
 import com.mine.minechat.core.agent.TurnRequest
+import com.mine.minechat.core.domain.session.AgentOutputKind
 import com.mine.minechat.core.domain.session.SessionTurnResult
 import com.mine.minechat.core.domain.session.SubagentSettlement
 import com.mine.minechat.core.domain.tool.AgentEvent
@@ -44,7 +45,7 @@ internal class RunProgress(
 
     override fun onReplyAnchor(replyId: String) {
         replyAnchor = replyId
-        liveRuns.update(sessionId) { it.copy(replyId = replyId) }
+        liveRuns.update(sessionId, runId) { it.copy(replyId = replyId) }
     }
 
     override val executionId: String get() = runId.value
@@ -153,10 +154,9 @@ internal class RunProgress(
         emit(KernelEvent.TurnFailed(sessionId, message))
     }
 
-    // 本 run 的回合相位机（T8.1：KernelLive.phase 唯一驱动源）
     private val machine = TurnMachine()
+    private var output: AgentOutputKind? = null
 
-    // 本 run 最近一次实时统计的用量快照（回合计账边界：TurnEnded.usage 的唯一来源）。
     private var lastUsage: com.mine.minechat.core.model.TokenUsage? = null
 
     override fun onTurnStart(turn: Int) {
@@ -178,31 +178,40 @@ internal class RunProgress(
         report(turn, step)
     }
 
-    // 回合正常收口（取消/失败不进这里）：run 生命周期尾事件在此发出（completed + usage 快照）。
     override fun onCompleted(result: AgentRunResult) {
         if (machine.onCompleted()) publishPhase()
     }
 
-    // 终局产物：助手消息的 DB id（调用方据此查库取内容）。
     override fun onResult(messageId: String?) {
         synchronized(lock) {
             records[runId]?.let { records[runId] = it.copy(resultMessageId = messageId) }
         }
     }
 
-    // ---- 流式事件（转发到 SharedFlow） ----
-    override fun onTextDelta(text: String) = emit(KernelEvent.TextDelta(sessionId, text))
+    override fun onTextDelta(text: String) {
+        if (text.isNotEmpty()) trackOutput(AgentOutputKind.REPLY)
+        emit(KernelEvent.TextDelta(sessionId, text))
+    }
 
-    override fun onThinkingDelta(text: String) = emit(KernelEvent.ThinkingDelta(sessionId, text))
+    override fun onThinkingDelta(text: String) {
+        if (text.isNotEmpty()) trackOutput(AgentOutputKind.THINKING)
+        emit(KernelEvent.ThinkingDelta(sessionId, text))
+    }
 
-    override fun onToolCallStart(name: String, arguments: String) =
+    override fun onToolCallStart(name: String, arguments: String) {
+        trackOutput(AgentOutputKind.TOOL)
         emit(KernelEvent.ToolCallStarted(sessionId, name, arguments))
+    }
 
     override fun onToolCallResult(name: String, isError: Boolean, result: String) =
         emit(KernelEvent.ToolCallResult(sessionId, name, isError, result))
 
-    override fun onPartsSnapshot(parts: List<com.mine.minechat.core.model.ChatMessagePart>) =
+    override fun onPartsSnapshot(parts: List<com.mine.minechat.core.model.ChatMessagePart>) {
+        val search = (parts.lastOrNull() as? com.mine.minechat.core.model.ChatMessagePart.WebSearch)?.report
+        if (search?.running == true) trackOutput(AgentOutputKind.TOOL)
+        else if (!search?.answer.isNullOrBlank()) trackOutput(AgentOutputKind.REPLY)
         emit(KernelEvent.PartsSnapshot(sessionId, parts, replyAnchor))
+    }
 
     override fun onLiveStats(usage: com.mine.minechat.core.model.TokenUsage, stats: com.mine.minechat.core.model.GenerationStats) {
         lastUsage = usage
@@ -237,12 +246,11 @@ internal class RunProgress(
 
     override fun onNodeStarted(name: String) {
         emit(KernelEvent.NodeStarted(sessionId, name))
-        liveRuns.update(sessionId) { it.copy(flowNode = name) } // 节点进度也是内核事实
+        liveRuns.update(sessionId, runId) { it.copy(flowNode = name) }
     }
 
     override fun onNodeEnded(name: String) = emit(KernelEvent.NodeEnded(sessionId, name))
 
-    // ---- 回合相位事实 → 状态机单一真相 ----
     override fun onFirstToken() {
         if (machine.onFirstToken()) publishPhase()
     }
@@ -251,26 +259,31 @@ internal class RunProgress(
         if (machine.onRoundAwaiting()) publishPhase()
     }
 
-    // 步边界换模事实（T8.2：中途改模型在哪个请求边界生效——审计面事件）。
     override fun onModelChanged(fromModelId: String, toModelId: String) {
         emit(KernelEvent.ModelChanged(sessionId, fromModelId, toModelId))
     }
 
-    // 瞬态重试事实 → 在飞态（UI 派生「重试 n/m · 原因」）；相位不动（仍是等首字），
-    // 熄灭由 publishPhase 单点收口：离开 AWAITING_FIRST 即视为本次尝试已有进展/已终局。
     override fun onRetry(attempt: Int, maxAttempts: Int, reason: String, delayMs: Long) {
-        liveRuns.update(sessionId) {
+        liveRuns.update(sessionId, runId) {
             it.copy(retry = KernelRetry(attempt, maxAttempts, reason, delayMs))
         }
     }
 
     private fun publishPhase() {
-        liveRuns.update(sessionId) {
+        if (machine.phase != TurnPhase.STREAMING) output = null
+        liveRuns.update(sessionId, runId) {
             it.copy(
                 phase = machine.phase,
+                output = output,
                 retry = if (machine.phase == TurnPhase.AWAITING_FIRST) it.retry else null,
             )
         }
+    }
+
+    private fun trackOutput(kind: AgentOutputKind) {
+        if (machine.phase != TurnPhase.STREAMING || output == kind) return
+        output = kind
+        liveRuns.update(sessionId, runId) { it.copy(output = kind) }
     }
 
     private fun report(turn: Int, step: Int) {

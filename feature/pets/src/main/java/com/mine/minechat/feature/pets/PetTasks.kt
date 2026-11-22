@@ -2,6 +2,7 @@ package com.mine.minechat.feature.pets
 
 import com.mine.minechat.core.domain.greeting.GreetingPreview
 import com.mine.minechat.core.domain.session.AgentLiveView
+import com.mine.minechat.core.domain.session.AgentOutputKind
 import com.mine.minechat.core.domain.session.AgentPresentation
 import com.mine.minechat.core.domain.session.AgentQueries
 import com.mine.minechat.core.domain.session.AgentRunView
@@ -28,8 +29,14 @@ internal data class PetTask(
 
 internal data class PetReply(val id: String, val text: String)
 
+internal enum class PetProgress(val label: String) {
+    Request("请求中"), Thinking("思考中"), Calling("调用中"), Replying("回复中"), Confirmation("待确认")
+}
+
+internal data class PetActiveTask(val runId: String?, val progress: PetProgress)
+
 internal data class PetTasksSnapshot(
-    val live: AgentLiveView.Phase? = null,
+    val active: PetActiveTask? = null,
     val queued: Int = 0,
     val recent: List<PetTask> = emptyList(),
 )
@@ -60,9 +67,13 @@ internal class PetTasks(
                 val failure = if (run.state == "failed") queries.run(run.id)?.failureCode?.let(::petFailureLabel) else null
                 PetTask(run.id, run.state, run.reply?.let { reply(it) }, failure)
             }
-            runs.count { it.state == "queued" } to recent
+            val terminal = runs.filter { it.state != "running" && it.state != "queued" }.map { it.id }.toSet()
+            Triple(runs.count { it.state == "queued" }, recent, terminal)
         },
-    ) { live, (queued, recent) -> PetTasksSnapshot(live?.phase, queued, recent) }
+    ) { live, (queued, recent, terminal) ->
+        val active = live?.takeUnless { it.runId in terminal }?.toPetActiveTask()
+        PetTasksSnapshot(active, queued, recent)
+    }
 
     suspend fun await(runId: String): AgentRunView? = queries.awaitRun(runId)
 
@@ -71,6 +82,35 @@ internal class PetTasks(
         val text = message.parts.filterIsInstance<ChatMessagePart.Text>().joinToString("\n") { it.content }
         return if (text.isBlank()) null else PetReply(message.id, text)
     }
+}
+
+internal fun AgentLiveView.toPetActiveTask(): PetActiveTask? {
+    val progress = when (phase) {
+        AgentLiveView.Phase.COMPLETED, AgentLiveView.Phase.FAILED -> return null
+        AgentLiveView.Phase.TOOL_EXECUTING -> PetProgress.Calling
+        AgentLiveView.Phase.STREAMING -> when (output) {
+            AgentOutputKind.THINKING -> PetProgress.Thinking
+            AgentOutputKind.TOOL -> PetProgress.Calling
+            AgentOutputKind.REPLY -> PetProgress.Replying
+            null -> PetProgress.Request
+        }
+        else -> PetProgress.Request
+    }
+    return PetActiveTask(runId, if (awaitingConfirmation) PetProgress.Confirmation else progress)
+}
+
+internal fun PetTasksSnapshot.labelFor(task: PetTask): String =
+    active?.takeIf { it.runId == task.id && task.state == "running" }?.progress?.label ?: petStateLabel(task.state)
+
+internal fun petStateLabel(state: String): String = when (state) {
+    "queued" -> "排队中"
+    "running" -> "执行中"
+    "completed" -> "已完成"
+    "failed" -> "失败"
+    "cancelled" -> "已取消"
+    "interrupted" -> "已中断"
+    "skipped" -> "已跳过"
+    else -> state
 }
 
 private fun petFailureLabel(code: String): String = when (code) {

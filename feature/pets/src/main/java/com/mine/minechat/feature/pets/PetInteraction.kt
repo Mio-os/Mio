@@ -150,10 +150,11 @@ internal class PetInteraction(
     private suspend fun onTerminal(runId: String, binding: PetBinding, sessionId: String) {
         try {
             val run = tasks.await(runId) ?: return
-            if (run.state != AgentRunView.State.COMPLETED || !isCurrent(binding, sessionId)) return
-            val reply = run.resultMessageId?.let { tasks.reply(it) } ?: return
             if (!isCurrent(binding, sessionId)) return
             controls.update { it.copy(unread = binding) }
+            if (run.state != AgentRunView.State.COMPLETED) return
+            val reply = run.resultMessageId?.let { tasks.reply(it) } ?: return
+            if (!isCurrent(binding, sessionId)) return
             if (catalog.value.settings.autoSpeak && recordedReplies.add(reply.id)) {
                 if (recordedReplies.size > MaxRememberedReplies) recordedReplies.remove(recordedReplies.first())
                 autoReplies.addLast(reply)

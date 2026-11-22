@@ -2,6 +2,7 @@ package com.mine.minechat.feature.pets
 
 import com.mine.minechat.core.domain.session.AgentDisplayEvent
 import com.mine.minechat.core.domain.session.AgentLiveView
+import com.mine.minechat.core.domain.session.AgentOutputKind
 import com.mine.minechat.core.domain.session.AgentPresentation
 import com.mine.minechat.core.domain.session.AgentQueries
 import com.mine.minechat.core.domain.session.AgentRunView
@@ -52,11 +53,11 @@ class PetTasksTest {
         override suspend fun awaitRun(runId: String) = run(runId)
         override suspend fun timeline(sessionId: String) = emptyList<ChatMessage>()
     }
-    private val live = AgentLiveView("reply", AgentLiveView.Phase.TOOL_EXECUTING, null, null, "run")
+    private val live = MutableStateFlow(AgentLiveView("reply", AgentLiveView.Phase.TOOL_EXECUTING, null, null, "active"))
     private val presentation = object : AgentPresentation {
         override val events = emptyFlow<AgentDisplayEvent>()
         override fun running(sessionId: String) = flowOf(sessionId == "bound")
-        override fun live(sessionId: String) = flowOf(live.takeIf { sessionId == "bound" })
+        override fun live(sessionId: String) = if (sessionId == "bound") live else flowOf(null)
         override fun observeGoal(sessionId: String) = MutableStateFlow<Goal?>(null)
     }
     private val history = HistoryRuns { id ->
@@ -93,10 +94,36 @@ class PetTasksTest {
     fun `projection includes external runs and counts queue beyond the three recent cards`() = runTest {
         val state = tasks.observe("bound").first()
 
-        assertEquals(AgentLiveView.Phase.TOOL_EXECUTING, state.live)
+        assertEquals(PetActiveTask("active", PetProgress.Calling), state.active)
         assertEquals(7, state.queued)
         assertEquals(3, state.recent.size)
         assertEquals(PetReply("reply", "第一段\n第二段"), state.recent.first().reply)
+    }
+
+    @Test
+    fun `terminal run clears even if its last live event still says calling`() = runTest {
+        live.value = live.value.copy(runId = run.runId)
+        assertNull(tasks.observe("bound").first().active)
+    }
+
+    @Test
+    fun `request thinking tool response and actual confirmation follow the same run`() {
+        val start = live.value.copy(phase = AgentLiveView.Phase.AWAITING_FIRST)
+        val streaming = start.copy(phase = AgentLiveView.Phase.STREAMING)
+        val stages = listOf(
+            start,
+            streaming.copy(output = AgentOutputKind.THINKING),
+            streaming.copy(output = AgentOutputKind.TOOL),
+            live.value.copy(awaitingConfirmation = true),
+            live.value,
+            live.value.copy(phase = AgentLiveView.Phase.AWAITING_ROUND),
+            streaming.copy(output = AgentOutputKind.REPLY),
+            streaming.copy(phase = AgentLiveView.Phase.COMPLETED, awaitingConfirmation = true),
+        )
+        assertEquals(listOf(
+            PetProgress.Request, PetProgress.Thinking, PetProgress.Calling, PetProgress.Confirmation,
+            PetProgress.Calling, PetProgress.Request, PetProgress.Replying, null,
+        ), stages.map { it.toPetActiveTask()?.progress })
     }
 
     @Test
