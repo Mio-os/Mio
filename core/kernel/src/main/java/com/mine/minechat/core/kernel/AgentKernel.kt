@@ -48,7 +48,6 @@ class AgentKernel(
         inboxes.getOrPut(sessionId) { SessionInbox { items -> store.saveInbox(sessionId, items) } }
 
     override fun goalFor(sessionId: String): com.mine.minechat.core.domain.tool.GoalAccess = goalStore.access(sessionId)
-
     fun observeGoal(sessionId: String): StateFlow<com.mine.minechat.core.model.Goal?> = goalStore.observe(sessionId)
 
     internal val hostPorts = KernelHostPorts(cancelAndForget = { sid -> cancelSession(sid); forget(sid) })
@@ -192,14 +191,15 @@ class AgentKernel(
                 val state = if (rec.state == RunState.RUNNING || rec.state == RunState.QUEUED) RunState.INTERRUPTED else rec.state
                 val restored = rec.copy(state = state)
                 records[rec.runId] = restored
-                if (state == RunState.INTERRUPTED) {
-                    if (rec.state != state) fixed += restored
-                    if (active[rec.sessionId] == null) interrupted[rec.sessionId] = rec.runId
-                }
+                if (rec.state != state) fixed += restored
             }
             snapshot.inboxes.forEach { (sid, items) -> routing.restoreInbox(sid, items) }
             snapshot.goals.forEach { (sid, goal) -> goalStore.restore(sid, goal) }
-            snapshot.runs.map { it.sessionId }.distinct().forEach { publish(it) }
+            snapshot.runs.groupBy { it.sessionId }.forEach { (sid, runs) ->
+                val latest = runs.maxBy { it.startedAt }.runId
+                if (active[sid] == null && records[latest]?.state == RunState.INTERRUPTED) interrupted[sid] = latest
+                publish(sid)
+            }
         }
         fixed.forEach { store.saveRun(it); traceState(it, "run/recovered") }
     }
@@ -231,10 +231,9 @@ class AgentKernel(
         if (handoffId != null) routing.finishHandoff(request.sessionId, started = true)
         liveRuns.start(request.sessionId, runId, request.replyId)
         publish(request.sessionId)
-        job.invokeOnCompletion { cause ->
-            val state = progress.finalState(cause)
+        progress.finishAfter(job, scope) { cause ->
             try {
-                finish(request.sessionId, runId, state, progress)
+                val state = finish(request.sessionId, runId, progress.finalState(cause), progress)
                 progress.settleRequiredChild(request, state, cause, ::postSubagentReceipt)
             } finally {
                 done.remove(runId)?.complete(Unit)
@@ -257,21 +256,21 @@ class AgentKernel(
         },
         publish = { publish(it) },
     )
-    private fun finish(sessionId: String, runId: RunId, state: RunState, progress: RunProgress) {
-        synchronized(lock) {
+    private suspend fun finish(sessionId: String, runId: RunId, state: RunState, progress: RunProgress): RunState {
+        val terminal = synchronized(lock) {
             jobs.remove(runId)
-            if (!active.remove(sessionId, runId)) return
+            if (active[sessionId] != runId) return state
             // 写入失败保留回执，等待显式继续，避免同一批无限重试。
             val returned = inboxes[sessionId]?.finishReceipts(persisted = false) == true
             val unconfirmed = returned && !(state == RunState.CANCELLED && routing.selectedInput(sessionId, runId) != null)
             if (unconfirmed) routing.hold(sessionId)
-            records[runId]?.let { rec ->
-                val finalState = if (unconfirmed && state == RunState.COMPLETED) RunState.FAILED else state
-                val final = rec.copy(state = finalState, failureCode = progress.failureCode ?: "RECEIPT_NOT_COMMITTED".takeIf { unconfirmed })
-                records[runId] = final
-                store.saveRun(final)
-                progress.emitTerminal(final)
-            }
+            progress.terminalRecord(records.getValue(runId), state, unconfirmed)
+        }
+        val saved = progress.commit(terminal)
+        synchronized(lock) {
+            if (!active.remove(sessionId, runId)) return saved.state
+            records[runId] = saved
+            progress.emitTerminal(saved)
             liveRuns.end(sessionId, runId)
             val exec = executor
             val selected = routing.selectedInput(sessionId, runId)
@@ -284,6 +283,7 @@ class AgentKernel(
                 startLocked(id, request, exec, selected.id)
             }
         }
+        return saved.state
     }
     private fun continueLocked(sessionId: String, userInput: List<ChatMessagePart>? = null) {
         val exec = executor

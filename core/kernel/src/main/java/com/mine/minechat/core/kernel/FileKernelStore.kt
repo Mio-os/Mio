@@ -19,16 +19,14 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
+import com.mine.minechat.core.domain.session.RunTerminalRepository
+import com.mine.minechat.core.domain.session.StoredRunTerminal
 
 // KernelStore 的文件实现：runs.jsonl + inbox/ + goals/，与事件日志同目录。
 // 写走单消费者协程（trySend 非阻塞），失败只记日志；runs 追加写、load 时按 runId 折叠并压紧。
@@ -36,6 +34,7 @@ class FileKernelStore(
     private val root: File,
     scope: CoroutineScope,
     private val io: kotlin.coroutines.CoroutineContext = Dispatchers.IO,
+    private val terminals: RunTerminalRepository? = null,
 ) : KernelStore {
 
     private val runsFile = File(root, "runs.jsonl")
@@ -64,7 +63,14 @@ class FileKernelStore(
         loadGoals()
         importScoped()
         discardScheduledInboxes()
-        KernelSnapshot(records.values.toList(), inboxes.toMap(), goals.filterValues { it != null }.mapValues { it.value!! })
+        val committed = terminals?.load().orEmpty().map { checkNotNull(parseRunRecord(it.payload)) }
+        val recovered = records + committed.associateBy { it.runId }
+        KernelSnapshot(recovered.values.toList(), inboxes.toMap(), goals.filterValues { it != null }.mapValues { it.value!! })
+    }
+
+    override suspend fun commitTerminal(record: RunRecord, reply: (suspend () -> Unit)?) {
+        val stored = StoredRunTerminal(record.runId.value, record.sessionId, record.state.name, encodeRunRecord(record).toString())
+        if (terminals?.commit(stored, reply) != true) super.commitTerminal(record, reply)
     }
 
     override fun saveRun(record: RunRecord) {
@@ -247,41 +253,6 @@ class FileKernelStore(
         val safe = sessionId.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
         return File(goalDir, "$safe.goal.json")
     }
-
-    private fun inboxToJson(sessionId: String, items: List<PendingInput>): String = buildJsonObject {
-        put("sessionId", JsonPrimitive(sessionId))
-        put("items", buildJsonArray {
-            items.forEach { item ->
-                add(buildJsonObject {
-                    put("id", JsonPrimitive(item.id))
-                    put("kind", JsonPrimitive(item.kind.name))
-                    put("preview", JsonPrimitive(item.preview))
-                    put("role", JsonPrimitive(item.message.role))
-                    put("texts", JsonArray(item.message.texts.map { JsonPrimitive(it) }))
-                    put("images", JsonArray(item.message.images.map { JsonPrimitive(it.url) }))
-                    put("source", JsonPrimitive(item.source.name))
-                    item.handoffRunId?.let { put("handoffRunId", JsonPrimitive(it)) }
-                    item.automationTaskId?.let { put("automationTaskId", JsonPrimitive(it)) }
-                    if (item.source == RunSource.SCHEDULE) {
-                        item.runId?.let { put("runId", JsonPrimitive(it)) }
-                    }
-                    // A2：原始 parts 全量落盘（八型编解码复用 KernelWireParts）——重启恢复后
-                    // Document 附件卡原样回读，不再退化为 Text+Image；null（无 parts）不写字段，
-                    // 回读侧缺席 = null 走兜底重建。
-                    item.parts?.let { put("parts", KernelWire.encodeParts(it)) }
-                })
-            }
-        })
-    }.toString()
-
-    private fun goalToJson(sessionId: String, goal: com.mine.minechat.core.model.Goal): String = buildJsonObject {
-        put("sessionId", JsonPrimitive(sessionId))
-        put("text", JsonPrimitive(goal.text))
-        put("status", JsonPrimitive(goal.status.name))
-        put("turnCount", JsonPrimitive(goal.turnCount))
-        put("maxTurns", JsonPrimitive(goal.maxTurns))
-        goal.completedAt?.let { put("completedAt", JsonPrimitive(it)) }
-    }.toString()
 
     private fun JsonObject.str(key: String): String = getValue(key).jsonPrimitive.content
 

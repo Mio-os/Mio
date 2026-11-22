@@ -6,7 +6,10 @@ import com.mine.minechat.core.agent.PendingKind
 import com.mine.minechat.core.agent.inboxRowId
 import com.mine.minechat.core.agent.steerContext
 import com.mine.minechat.core.agent.runtime.GenerationScope
+import com.mine.minechat.core.domain.automation.CompletedReplySource
 import com.mine.minechat.core.domain.session.TurnPresenter
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.withContext
 import com.mine.minechat.core.domain.tool.TurnIdentity
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatMessage
@@ -57,13 +60,20 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
         onRoundAwaiting = { },
         persist = { p, usedModelId, usage, lastUsage, stats, startedAt, finishedAt ->
             if (!persisted) {
-                if (regenerateTargetId != null && segReplyId == replyId) {
-                    presenter.persistRegenerate(segReplyId, sessionId, regenerateTargetId, p, usedModelId, usage,
-                        lastUsage, stats, startedAt, finishedAt)
-                } else {
-                    presenter.persistReply(segReplyId, sessionId, checkNotNull(segParentId), p, usedModelId, usage,
-                        lastUsage, stats, startedAt, finishedAt)
+                val reply = segReplyId
+                val parent = segParentId
+                val save = suspend {
+                    if (regenerateTargetId != null && reply == replyId) {
+                        presenter.persistRegenerate(reply, sessionId, regenerateTargetId, p, usedModelId, usage,
+                            lastUsage, stats, startedAt, finishedAt)
+                    } else {
+                        presenter.persistReply(reply, sessionId, checkNotNull(parent), p, usedModelId, usage,
+                            lastUsage, stats, startedAt, finishedAt)
+                    }
                 }
+                val completed = coroutineContext[CompletedReplySource]
+                if (completed == null) save()
+                else listener.stageFinalReply(reply) { withContext(completed) { save() } }
                 persisted = true
             }
         },
@@ -89,7 +99,5 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
             }
         },
     )
-    // 终局产物 = 末段助手行 id（插话分段后非原 replyId）
-    if (persisted) listener.onResult(segReplyId)
-    else listener.onTurnFailed("模型未返回可保存的回复")
+    if (!persisted) listener.onTurnFailed("模型未返回可保存的回复")
 }

@@ -211,7 +211,7 @@ feature/<name>/
 
 ### 3.1 运行时与聊天入口
 
-`AgentRuntimeFactory` 创建进程级 `AgentKernel`，装配 `TurnPipelines`、`ReplyCommitter`、FLOW、子代理和运行日志。生产 Koin 定义位于 `app/di/AgentRuntimeModule.kt`。冷启动先恢复账本，再对账交叉会话投递、启动后台回投和时间扫描。AppFunctions、debug、主聊天和子页共用该运行时。进程退出后，未终结的运行记录为中断。
+`AgentRuntimeFactory` 创建进程级 `AgentKernel`，装配 `TurnPipelines`、`ReplyCommitter`、FLOW、子代理和运行日志。生产 Koin 定义位于 `app/di/AgentRuntimeModule.kt`。冷启动先恢复账本，再对账交叉会话投递、启动后台回投和时间扫描。AppFunctions、debug、主聊天和子页共用该运行时。冷启动按主库运行终态对账，将尚未提交终态的在途运行记为中断。
 
 聊天宿主持有当前选择、草稿、驻留时间线和渲染投影。受信任的 UI 适配器调用 `SessionSendCommands`、`AgentCommands`、`AgentPresentation` 和 `AgentInteractions`。非 UI 调用方使用 `AgentCommands.submitExternal` 和 `AgentQueries`；额外交互能力仅由可信宿主授予。恢复、发送占用、配置有效性、消息持久化、后台回报和业务清理由逻辑层拥有。Gradle `agentBoundaryGate` 检查 runtime 编译依赖闭包和所有功能模块的执行类禁入。
 
@@ -280,7 +280,7 @@ core/domain/src/main/java/com/mine/minechat/core/domain/
 
 ```
 core/database/src/main/java/com/mine/minechat/core/database/
-├── db/MineChatDatabase.kt  # Room 数据库（18 表，**当前版本以代码 `version` 参数为准**——易漂移数字本文件不写死；★ schema 变更 = bump version + 清库重建、**不写迁移**，见本节末「预览期破坏性口径」；`exportSchema = false` 不导出 schema；RAG 知识库另走独立桶 knowledge.db）
+├── db/MineChatDatabase.kt  # Room 主库（**当前版本以代码 `version` 参数为准**——易漂移数字本文件不写死；★ schema 变更 = bump version + 清库重建、**不写迁移**，见本节末「预览期破坏性口径」；`exportSchema = false` 不导出 schema；RAG 知识库另走独立桶 knowledge.db）
 ├── entity/                 #   18 实体：Assistant/Provider/Model/Session/Message(★树节点)/MessagePart 六基础表 + McpServer + Preset/PresetEntry + WorldBook/WorldBookEntry + RegexScript/RegexGroup + AssistantWorldBook/AssistantRegexScript 交叉表 + Flow/Automation/ConfigSnapshot 三配置表；AssistantEntity 含 knowledge_base_id 知识库软引用列（''=未绑定，删库不回清）与上下文压缩四列（compress_model_id 软引用 / compress_trigger_percent 默认 0=关闭自动 / compress_keep_percent 默认 30 / compress_target_tokens 默认 1000）；MessagePartEntity 含 folded_from_id/folded_to_id 两可空列（仅 type='summary' 摘要分片用）；MessageEntity 含 token 六列——`prompt/completion/cached_tokens` = 本次生成累计（2026-10-17 语义）+ `last_prompt/completion/cached_tokens` = 最后一轮请求真实值（2026-10-22 上下文环）；WorldBookEntryEntity 含 case_sensitive/match_whole_words ST matchKeys 条目匹配选项两列；ModelEntity 含 context_tokens 模型级上下文窗口列（`0` = 未手填 ⇒ 消费侧按 `DEFAULT_CONTEXT_TOKENS` = 262000 生效；★ 消费方 = 自动压缩分母 + 工具循环预算）；⚠ 全项目**五列**声明了 `@ColumnInfo(defaultValue)`（`model.wire_id` / `model.context_tokens` / `assistant.compress_trigger_percent` / `assistant.compress_keep_percent` / `provider.provider_kind`）⇒ 只有这五列的 DEFAULT 由 Room schema 校验硬比，其余各列默认值不参与校验）；ProviderEntity 含 `provider_kind` 列（MODEL / VOICE，默认 MODEL，**语音渠道与通用提供商显式分家**）
 ├── dao/                    #   15 DAO（MessageDao 管树·版本；AssistantRefDao 管助手交叉引用）
 └── di/                     #   DatabaseModule.kt（databaseModule：Room 实例 + 15 DAO 单例；清库兜底口径见本节末）
@@ -530,5 +530,5 @@ core/knowledge/src/main/java/com/mine/minechat/core/knowledge/
 - **`AgentKernel`** 串行执行同一会话，跨会话可并行。收口时剩余的回执按返回顺序分兼容批次独立开轮，优先于逐条送达的普通用户待发。回执写入消息链后才确认出队。手动停止后保留队列，用户恢复发送时为其准备阶段保留执行权。`SessionView` 提供运行态，状态迁移由内核的会话临界区收口。
 - **`RunSource`** 记录唤醒事实（枚举以代码为准）。宿主授权上下文以 `RunAuthority/RunContext` 沿运行链显式传递，权限不从来源字段或消息正文推导。回执、Goal、插话与独立任务边界见 [运行身份与授权续接实现](../docs/运行身份与授权续接实现.md)。
 - **turn/step 可见（T1.5，2026-11-02）**：`AgentLoop` 经 `AgentLoopListener` 在回合/步边界上报，内核把 `activeTurn/activeStep` 写进 `SessionView` 与 `RunRecord`；这是 P2 落盘 in-flight 轮次的唯一数据源。
-- **运行态持久化（P2，2026-11-02）**：`KernelStore` 契约 + `FileKernelStore`（`session-log/runs.jsonl` last-wins + `session-log/inbox/<sid>.inbox.json` 原子写；单消费者 `trySend`、512 行压紧）；`recover()` 把 `RUNNING/QUEUED` 标 `INTERRUPTED` 并置 `SessionView.interrupted`，**不自动续跑**。
+- **运行态持久化**：`FileKernelStore` 管在途账本、收件箱与目标，`RunTerminalRepository` 在主库同事务提交最终回复和 run 终态。内核提交后发布结果。冷启动用主库终态覆盖文件快照的同一 run，把没有终态的在途运行结算为中断。执行边界见 [发送请求生命周期](../docs/发送请求生命周期.md#运行终态与冷启动恢复)。
 - **已知边界**：per-agent 工具作用域未开（P4）、UI 尚未消费 `SessionView.interrupted`（仅 KernelDebugReceiver 调试打点）。已落地：P3 事件面四闸（AgentHookBus，循环内执行 preStep/request）、P6 UI 投影（`kernel.observe` 消费）；事件面经 #81 T10.1–T10.3 信封化 + wire 编解码 + 快照基线订阅，#87 补齐 run 括号事件与 AG-UI 方言桥（`wire/agui/`）。

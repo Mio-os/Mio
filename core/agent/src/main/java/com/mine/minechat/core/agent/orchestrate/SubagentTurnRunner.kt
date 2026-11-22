@@ -2,6 +2,9 @@ package com.mine.minechat.core.agent.orchestrate
 
 import com.mine.minechat.core.domain.session.AgentConfigResolver
 import com.mine.minechat.core.agent.AgentLoopListener
+import com.mine.minechat.core.agent.AgentStatus
+import com.mine.minechat.core.domain.automation.CompletedReplySource
+import kotlin.coroutines.coroutineContext
 import com.mine.minechat.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.minechat.core.domain.repository.ChatStreamRepository
 import com.mine.minechat.core.domain.repository.McpServerRepository
@@ -78,17 +81,24 @@ class SubagentTurnRunner(
     suspend fun execute(spec: SessionTurnRequest, replyId: String, listener: AgentLoopListener) {
         val result = runTurn(spec, replyId, listener)
         when (result.status) {
-            SessionTurnResult.Status.COMPLETED -> listener.onResult(result.messageId)
+            SessionTurnResult.Status.COMPLETED -> Unit
             SessionTurnResult.Status.ABORTED -> listener.onTurnAborted()
             SessionTurnResult.Status.FAILED -> listener.onTurnFailed(result.error ?: "子会话运行失败")
         }
-        withContext(NonCancellable) {
-            try {
-                if (spec.requiredParentSessionId == null && spec.source != RunSource.SCHEDULE) {
-                    settle(spec.sessionId, listener.executionId ?: replyId, result, spec.parentContinuation)
+        listener.afterTerminal { status ->
+            val settled = if (result.status != SessionTurnResult.Status.COMPLETED) result else when (status) {
+                AgentStatus.COMPLETED -> result
+                AgentStatus.ABORTED -> SessionTurnResult(null, emptyList(), null, SessionTurnResult.Status.ABORTED)
+                AgentStatus.FAILED -> failed("保存子代理运行结果失败")
+            }
+            withContext(NonCancellable) {
+                try {
+                    if (spec.requiredParentSessionId == null && spec.source != RunSource.SCHEDULE) {
+                        settle(spec.sessionId, listener.executionId ?: replyId, settled, spec.parentContinuation)
+                    }
+                } finally {
+                    spec.onFinished(settled)
                 }
-            } finally {
-                spec.onFinished(result)
             }
         }
     }
@@ -150,19 +160,23 @@ class SubagentTurnRunner(
                 onRoundAwaiting = request.onRoundAwaiting,
                 persist = { parts, usedModelId, usage, lastUsage, stats, startedAt, finishedAt ->
                     if (persisted == null) {
-                        messageRepo.appendAssistant(
-                            sessionId = session.id,
-                            id = replyId,
-                            parentId = userId,
-                            parts = parts,
-                            modelId = usedModelId,
-                            usage = usage,
-                            lastUsage = lastUsage,
-                            stats = stats,
-                            createdAt = startedAt,
-                            finishedAt = finishedAt,
-                        )
-                        sessionRepo.touch(session.id)
+                        val write = suspend {
+                            messageRepo.appendAssistant(
+                                sessionId = session.id,
+                                id = replyId,
+                                parentId = userId,
+                                parts = parts,
+                                modelId = usedModelId,
+                                usage = usage,
+                                lastUsage = lastUsage,
+                                stats = stats,
+                                createdAt = startedAt,
+                                finishedAt = finishedAt,
+                            )
+                            sessionRepo.touch(session.id)
+                        }
+                        if (coroutineContext[CompletedReplySource] == null) write()
+                        else listener.stageFinalReply(replyId, write)
                         persisted = Persisted(replyId, parts, usage)
                     }
                 },

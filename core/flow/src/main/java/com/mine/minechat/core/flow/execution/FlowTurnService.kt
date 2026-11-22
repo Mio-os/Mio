@@ -1,6 +1,8 @@
 package com.mine.minechat.core.flow.execution
 
 import com.mine.minechat.core.agent.AgentLoopListener
+import com.mine.minechat.core.agent.AgentStatus
+import com.mine.minechat.core.model.FlowExecutionStatus
 import com.mine.minechat.core.agent.orchestrate.ChatGenerationRunner
 import com.mine.minechat.core.agent.orchestrate.generationErrorText
 import java.util.UUID
@@ -118,24 +120,36 @@ class FlowTurnService(
                 }
             }
             val direct = active?.begin()
-            if (direct != null) {
+            val write = if (direct == null) {
+                engine.execute(graph, sessionId, text.ifBlank { null }, audited)
+                checkNotNull(executor.finalReply) { "流程终点未返回可保存的回复" }
+            } else {
                 val final = active.finish(direct)
                 val previous = replay?.replaceReplyId
-                if (previous == null) messageRepo.appendAssistant(sessionId, replyId, userId, final, null,
-                    null, null, null, finishedAt = System.currentTimeMillis())
-                else messageRepo.regenerate(previous, replyId, final, null, null, null, null,
-                    finishedAt = System.currentTimeMillis())
-                sessionRepo.touch(sessionId)
                 listener.onPartsSnapshot(final)
-            } else {
-                engine.execute(graph, sessionId, text.ifBlank { null }, audited)
+                suspend {
+                    if (previous == null) messageRepo.appendAssistant(sessionId, replyId, userId, final, null,
+                        null, null, null, finishedAt = System.currentTimeMillis())
+                    else messageRepo.regenerate(previous, replyId, final, null, null, null, null,
+                        finishedAt = System.currentTimeMillis())
+                    sessionRepo.touch(sessionId)
+                }
             }
-            executions.finish(runId, com.mine.minechat.core.model.FlowExecutionStatus.SUCCEEDED)
-            onTimelineChanged(sessionId)
-            listener.onResult(replyId)
+            listener.stageFinalReply(replyId, write)
             executor.reportUsage(listener)
-            listener.onCompleted(com.mine.minechat.core.agent.AgentRunResult(com.mine.minechat.core.agent.AgentStatus.COMPLETED, 0))
-            onCompletedReply(sessionId, replyId, identity.runSource, identity.context)
+            listener.afterTerminal { status ->
+                val executionStatus = when (status) {
+                    AgentStatus.COMPLETED -> FlowExecutionStatus.SUCCEEDED
+                    AgentStatus.ABORTED -> FlowExecutionStatus.CANCELLED
+                    AgentStatus.FAILED -> FlowExecutionStatus.FAILED
+                }
+                executions.finish(runId, executionStatus)
+                onTimelineChanged(sessionId)
+                if (status == AgentStatus.COMPLETED) {
+                    listener.onCompleted(com.mine.minechat.core.agent.AgentRunResult(status, 0))
+                    onCompletedReply(sessionId, replyId, identity.runSource, identity.context)
+                }
+            }
         } catch (e: CancellationException) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                 executions.finish(runId, com.mine.minechat.core.model.FlowExecutionStatus.CANCELLED)

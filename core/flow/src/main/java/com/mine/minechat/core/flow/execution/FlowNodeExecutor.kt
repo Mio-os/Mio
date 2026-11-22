@@ -2,7 +2,8 @@ package com.mine.minechat.core.flow.execution
 
 import com.mine.minechat.core.domain.session.AgentConfigResolver
 import com.mine.minechat.core.agent.AgentLoopListener
-import com.mine.minechat.core.agent.AgentRunResult
+import com.mine.minechat.core.domain.automation.CompletedReplySource
+import kotlin.coroutines.coroutineContext
 import com.mine.minechat.core.agent.orchestrate.ChatGenerationRunner
 import com.mine.minechat.core.agent.runtime.GenerationScope
 import com.mine.minechat.core.domain.repository.FlowExecutionRepository
@@ -34,6 +35,9 @@ internal class FlowNodeExecutor(
     private val flowLive: FlowTaskLive,
     private val receiptMessages: List<PromptMessage>,
 ) {
+    var finalReply: (suspend () -> Unit)? = null
+        private set
+
     private val mainHistory = mutableListOf<ChatMessage>()
     private val totals = FlowUsageTotals()
     private val flowStartedAt = System.currentTimeMillis()
@@ -75,7 +79,6 @@ internal class FlowNodeExecutor(
         val prompt = flowMainPrompt(id, context(history), inputText, infoResults)
         var row = FlowTaskExecution(id, node.id, node.name, inputText)
         var captured = emptyList<ChatMessagePart>()
-        var saveVersion: (suspend () -> Unit)? = null
         executions.task(runId, row)
         try {
             runner.generate(
@@ -93,18 +96,18 @@ internal class FlowNodeExecutor(
                     if (isFinal) {
                         val (totalUsage, combined) = totals.snapshot()
                         val totalStats = combined.copy(interrupted = stats?.interrupted == true)
-                        if (replaceReplyId == null) {
-                            messages.appendAssistant(identity.sessionId, replyId, userId, parts, mid,
-                                totalUsage, lastUsage, totalStats, flowStartedAt, finishedAt)
-                            sessions.touch(identity.sessionId)
-                        } else {
-                            // runner 在失败或取消时也会回传已有正文。原回复仅在重跑成功后切换版本。
-                            saveVersion = {
+                        val write = suspend {
+                            if (replaceReplyId == null) {
+                                messages.appendAssistant(identity.sessionId, replyId, userId, parts, mid,
+                                    totalUsage, lastUsage, totalStats, flowStartedAt, finishedAt)
+                            } else {
                                 messages.regenerate(replaceReplyId, replyId, parts, mid,
                                     totalUsage, lastUsage, totalStats, flowStartedAt, finishedAt)
-                                sessions.touch(identity.sessionId)
                             }
+                            sessions.touch(identity.sessionId)
                         }
+                        if (coroutineContext[CompletedReplySource] != null) finalReply = write
+                        else if (replaceReplyId == null) write()
                     }
                 },
                 listener = flowLive.listener(id, FlowMainListener(listener, isFinal, id, totals)),
@@ -113,7 +116,6 @@ internal class FlowNodeExecutor(
                 isolatedInbox = true, recordingSessionId = id.replace('/', '_'),
             )
             if (isFinal) check(captured.isNotEmpty()) { "流程终点未返回可保存的回复" }
-            saveVersion?.invoke()
             row = row.copy(status = FlowExecutionStatus.SUCCEEDED)
             executions.task(runId, row)
             if (retainContext) {

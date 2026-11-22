@@ -99,6 +99,9 @@ val repositoryModule = module {
     single<SessionForkRepository> { SessionForker(get(), get(), get(), get(), RoomTransactionRunner(get())) }
     // 消息修剪后顺手扫子代理孤儿行（sweep 口 = 上面 SessionRepository 的实现）
     single<MessageRepository> { MessageRepositoryImpl(get(), get(), get(), { get<SessionRepository>().sweepOrphanChildren() }, RoomTransactionRunner(get()), get()) }
+    single<com.mine.minechat.core.domain.session.RunTerminalRepository> {
+        com.mine.minechat.core.repository.RunTerminalRepositoryImpl(get(), get(), get())
+    }
     single<StorageStatsRepository> { StorageStatsRepositoryImpl(get(), get(), get()) }
     single<UsageStatsRepository> { UsageStatsRepositoryImpl(get()) }
     single<McpServerRepository> { McpServerRepositoryImpl(get()) }
@@ -128,7 +131,7 @@ val repositoryModule = module {
     // 流程图资产：Room flow 表，payload 整包 JSON；死引用读侧过滤
     single<FlowRepository> { FlowRepositoryImpl(get()) }
     single<com.mine.minechat.core.domain.repository.FlowExecutionRepository> {
-        com.mine.minechat.core.repository.FlowExecutionRepositoryImpl(get())
+        com.mine.minechat.core.repository.FlowExecutionRepositoryImpl(get(), get())
     }
     // 会话检索（#72 M3）：消息全文 LIKE + 事件日志；读口与 ChatModule 的 session-log 同根
     single<com.mine.minechat.core.domain.session.SessionLogSource> {

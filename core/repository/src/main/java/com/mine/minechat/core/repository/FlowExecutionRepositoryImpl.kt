@@ -5,6 +5,7 @@ import com.mine.minechat.core.database.db.FlowExecutionDatabase
 import com.mine.minechat.core.database.db.FlowExecutionEntity
 import com.mine.minechat.core.database.db.FlowExecutionEventEntity
 import com.mine.minechat.core.domain.repository.FlowExecutionRepository
+import com.mine.minechat.core.domain.session.RunTerminalRepository
 import com.mine.minechat.core.model.FlowExecution
 import com.mine.minechat.core.model.FlowExecutionStatus
 import com.mine.minechat.core.model.FlowTaskExecution
@@ -17,7 +18,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 
-class FlowExecutionRepositoryImpl(private val db: FlowExecutionDatabase) : FlowExecutionRepository {
+class FlowExecutionRepositoryImpl(
+    private val db: FlowExecutionDatabase,
+    private val terminals: RunTerminalRepository,
+) : FlowExecutionRepository {
     private val dao = db.executions()
     private val json = Json { ignoreUnknownKeys = true }
     private val startup = Mutex()
@@ -29,9 +33,15 @@ class FlowExecutionRepositoryImpl(private val db: FlowExecutionDatabase) : FlowE
             dao.all().forEach { row ->
                 val run = decode(row)
                 if (run.status == FlowExecutionStatus.RUNNING) {
-                    write(run.copy(status = FlowExecutionStatus.INTERRUPTED, tasks = run.tasks.map {
-                        if (it.status in ACTIVE) it.copy(status = FlowExecutionStatus.INTERRUPTED) else it
-                    }), "run/interrupted")
+                    val status = when (terminals.state(run.id)) {
+                        "COMPLETED" -> FlowExecutionStatus.SUCCEEDED
+                        "FAILED", "SKIPPED" -> FlowExecutionStatus.FAILED
+                        "CANCELLED" -> FlowExecutionStatus.CANCELLED
+                        else -> FlowExecutionStatus.INTERRUPTED
+                    }
+                    write(run.copy(status = status, tasks = run.tasks.map {
+                        if (it.status in ACTIVE) it.copy(status = status) else it
+                    }), "run/${status.name.lowercase()}")
                 }
             }
         }

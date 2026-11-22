@@ -129,7 +129,9 @@ class TurnPipelines(
                 sendPipeline.landInputs(request.sessionId, assistant.id.orEmpty(), inputs)
             },
         )
-        onPreparedSendFinished(request.sessionId)
+        listener.afterTerminal { status ->
+            if (status == com.mine.minechat.core.agent.AgentStatus.COMPLETED) onPreparedSendFinished(request.sessionId)
+        }
     }
 
     // Regenerate 管道（T9.3 随分派层入住 core）：目标行角色分派——

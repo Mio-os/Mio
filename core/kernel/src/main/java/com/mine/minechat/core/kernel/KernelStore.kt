@@ -12,6 +12,12 @@ interface KernelStore {
     // 运行记录变更（覆盖式，按 runId 最后一条为准）。
     fun saveRun(record: RunRecord)
 
+    // 主库实现将终态与最终回复保存到同一事务，返回时可以发布终态。
+    suspend fun commitTerminal(record: RunRecord, reply: (suspend () -> Unit)?) {
+        reply?.invoke()
+        saveRun(record)
+    }
+
     // 会话 inbox 全量快照（覆盖写）。
     fun saveInbox(sessionId: String, items: List<PendingInput>)
 

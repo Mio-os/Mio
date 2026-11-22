@@ -168,10 +168,16 @@ class AgentLoop<I>(
                     }
                     // 真收口：排队不注入本轮，由宿主在本 run 结束后逐条作为新用户消息送出。
                     val done = AgentRunResult(AgentStatus.COMPLETED, step)
-                    // 先落库再记终局：落库失败要让 catch 记 FAILED。
                     ports.finish(done)
-                    recorder.turnEnd(info.sessionId, TurnEndReason.COMPLETED, null)
-                    listener.onCompleted(done)
+                    listener.afterTerminal { status ->
+                        val reason = when (status) {
+                            AgentStatus.COMPLETED -> TurnEndReason.COMPLETED
+                            AgentStatus.ABORTED -> TurnEndReason.ABORTED
+                            AgentStatus.FAILED -> TurnEndReason.FAILED
+                        }
+                        recorder.turnEnd(info.sessionId, reason, null)
+                        if (status == AgentStatus.COMPLETED) listener.onCompleted(done)
+                    }
                     return done
                 }
                 listener.onTools(TURN, step, result.toolCalls.size)

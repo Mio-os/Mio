@@ -2,13 +2,22 @@ package com.mine.minechat.core.kernel
 
 import com.mine.minechat.core.agent.AgentLoopListener
 import com.mine.minechat.core.agent.AgentRunResult
+import com.mine.minechat.core.agent.AgentStatus
 import com.mine.minechat.core.agent.TurnExecutor
 import com.mine.minechat.core.agent.TurnRequest
 import com.mine.minechat.core.domain.session.SessionTurnResult
 import com.mine.minechat.core.domain.session.SubagentSettlement
 import com.mine.minechat.core.domain.tool.AgentEvent
 import com.mine.minechat.core.model.session.TurnEndReason
+import com.mine.minechat.core.domain.session.ReplyCommitActions
 import com.mine.minechat.core.domain.session.SessionTrace
+import com.mine.minechat.core.model.log.MineLog
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.concurrent.ConcurrentHashMap
@@ -41,6 +50,60 @@ internal class RunProgress(
     override val executionId: String get() = runId.value
     private var childResult: SessionTurnResult? = null
     private var failureMessage: String? = null
+    private var finalReply: Pair<String, suspend () -> Unit>? = null
+    private val terminalActions = mutableListOf<suspend (AgentStatus) -> Unit>()
+
+    override suspend fun stageFinalReply(messageId: String, write: suspend () -> Unit) {
+        check(finalReply == null) { "一次运行只能提交一个最终回复" }
+        finalReply = messageId to write
+    }
+
+    override suspend fun afterTerminal(action: suspend (AgentStatus) -> Unit) {
+        terminalActions.add(action)
+    }
+
+    // invokeOnCompletion 也覆盖执行体尚未开始就被取消的任务。
+    fun finishAfter(job: Job, scope: CoroutineScope, finish: suspend (Throwable?) -> Unit) {
+        job.invokeOnCompletion { cause ->
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                withContext(NonCancellable + trace) { finish(cause) }
+            }
+        }
+    }
+
+    fun terminalRecord(record: RunRecord, state: RunState, unconfirmed: Boolean): RunRecord {
+        val finalState = if (unconfirmed && state == RunState.COMPLETED) RunState.FAILED else state
+        return record.copy(state = finalState, failureCode = failureCode ?: "RECEIPT_NOT_COMMITTED".takeIf { unconfirmed })
+    }
+
+    suspend fun commit(record: RunRecord): RunRecord {
+        val reply = finalReply.takeIf { record.state == RunState.COMPLETED }
+        val terminal = if (reply == null) record else record.copy(resultMessageId = reply.first)
+        val actions = ReplyCommitActions()
+        val saved = try {
+            withContext(actions) { store.commitTerminal(terminal, reply?.second) }
+            terminal
+        } catch (failure: Exception) {
+            MineLog.w("AgentKernel", "提交运行终态失败", failure)
+            onTurnFailed("保存运行结果失败")
+            record.copy(state = RunState.FAILED, resultMessageId = null, failureCode = "TERMINAL_COMMIT_FAILED")
+                .also(store::saveRun)
+        }
+        if (saved === terminal) actions.publish { MineLog.w("AgentKernel", "交付回复提交事件失败", it) }
+        val status = when (saved.state) {
+            RunState.COMPLETED -> AgentStatus.COMPLETED
+            RunState.CANCELLED -> AgentStatus.ABORTED
+            else -> AgentStatus.FAILED
+        }
+        terminalActions.forEach { action ->
+            try {
+                action(status)
+            } catch (failure: Exception) {
+                MineLog.w("AgentKernel", "运行收尾回调失败", failure)
+            }
+        }
+        return saved
+    }
 
     suspend fun execute(request: TurnRequest, executor: TurnExecutor) {
         // 必须等齐的子执行由 Job 终态统一投递，包括执行体尚未启动就被取消。

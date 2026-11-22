@@ -2,6 +2,8 @@ package com.mine.minechat.core.database.db
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import com.mine.minechat.core.database.dao.RunTerminalDao
+import com.mine.minechat.core.database.entity.RunTerminalEntity
 import com.mine.minechat.core.database.dao.AutomationRoundCursorDao
 import com.mine.minechat.core.database.dao.AutomationRunDao
 import com.mine.minechat.core.database.dao.AutomationTaskDao
@@ -59,8 +61,9 @@ import com.mine.minechat.core.database.entity.WorldBookEntryEntity
         AutomationTaskEntity::class,
         AutomationRunEntity::class,
         AutomationRoundCursorEntity::class,
+        RunTerminalEntity::class,
     ],
-    version = 60,
+    version = 61,
     // 无迁移链 ⇒ exportSchema 无消费方，显式关闭免得每次 bump 落一个零消费方 JSON。
     exportSchema = false,
 )
@@ -71,6 +74,7 @@ abstract class MineChatDatabase : RoomDatabase() {
     abstract fun sessionDao(): SessionDao
     abstract fun agentConfigDao(): AgentConfigDao
     abstract fun flowDao(): FlowDao
+    abstract fun runTerminalDao(): RunTerminalDao
     abstract fun messageDao(): MessageDao
     abstract fun messagePartDao(): MessagePartDao
     abstract fun mcpServerDao(): McpServerDao
