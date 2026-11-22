@@ -18,6 +18,7 @@ import com.mine.minechat.core.designsystem.component.SingleOptionPickerDialog
 import com.mine.minechat.core.designsystem.component.WideCapsule
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.PetRenderResolution
 
 private sealed interface TargetPicker {
@@ -31,13 +32,16 @@ internal fun PetConfigScreen(
     onBack: () -> Unit,
     onBind: (String, String?) -> Unit,
     onResolution: (PetRenderResolution) -> Unit,
+    onBindTts: (String?) -> Unit,
+    onAutoSpeak: (Boolean) -> Unit,
 ) {
     var picker by remember { mutableStateOf<TargetPicker?>(null) }
     var chooseResolution by remember { mutableStateOf(false) }
     SettingsPage(title = "桌宠配置", onBack = onBack) {
         PetTargetGroup(state) { picker = TargetPicker.Assistant(it) }
+        PetSpeechSection(state, onBindTts, onAutoSpeak)
         PetOptionsGroup(state) { chooseResolution = true }
-        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        state.error?.let { Text(it, color = MaterialTheme.textColors.danger) }
     }
     picker?.let { active ->
         PetTargetDialog(active, state, onBind, { picker = TargetPicker.Session(it) }) {
@@ -129,5 +133,5 @@ private fun PetRenderResolution.label(): String = pixels?.let { "$it × $it" } ?
 @Preview
 @Composable
 private fun PetConfigPreview() {
-    MineChatTheme { PetConfigScreen(PetConfigUiState(), {}, { _, _ -> }, {}) }
+    MineChatTheme { PetConfigScreen(PetConfigUiState(), {}, { _, _ -> }, {}, {}, {}) }
 }

@@ -3,8 +3,11 @@ package com.mine.minechat.feature.pets.config
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.PetSettingsRepository
+import com.mine.minechat.core.domain.repository.VoiceProfilesRepository
 import com.mine.minechat.core.model.PetBinding
 import com.mine.minechat.core.model.PetRenderResolution
+import com.mine.minechat.core.model.VoiceKind
+import com.mine.minechat.core.model.VoiceProfile
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.feature.pets.PetConfiguration
 import com.mine.minechat.feature.pets.PetsCatalog
@@ -12,10 +15,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-internal data class PetConfigUiState(val catalog: PetsCatalog = PetsCatalog(), val error: String? = null) {
+internal data class PetConfigUiState(
+    val catalog: PetsCatalog = PetsCatalog(),
+    val ttsProfiles: List<VoiceProfile> = emptyList(),
+    val error: String? = null,
+) {
     val binding get() = catalog.settings.binding
     val mode get() = binding?.let { if (it.sessionId == null) PetTargetMode.Assistant else PetTargetMode.Session }
     val targetLabel get() = when (mode) {
@@ -30,9 +38,11 @@ internal enum class PetTargetMode(val label: String) { Assistant("助手"), Sess
 internal class PetConfigViewModel(
     private val configuration: PetConfiguration,
     private val preferences: PetSettingsRepository,
+    voiceProfiles: VoiceProfilesRepository,
 ) : ViewModel() {
     private val error = MutableStateFlow<String?>(null)
-    val state = combine(configuration.catalog, error, ::PetConfigUiState)
+    private val ttsProfiles = voiceProfiles.profiles.map { entries -> entries.filter { it.kind == VoiceKind.TTS && it.ready } }
+    val state = combine(configuration.catalog, ttsProfiles, error, ::PetConfigUiState)
         .stateIn(viewModelScope, SharingStarted.Eagerly, PetConfigUiState())
 
     fun bind(assistantId: String, sessionId: String?) = save {
@@ -45,6 +55,10 @@ internal class PetConfigViewModel(
     }
 
     fun resolution(value: PetRenderResolution) = save { preferences.setResolution(value) }
+
+    fun bindTts(profileId: String?) = save { preferences.bindTts(profileId) }
+
+    fun autoSpeak(enabled: Boolean) = save { preferences.setAutoSpeak(enabled) }
 
     private fun save(action: suspend () -> Unit) {
         error.value = null

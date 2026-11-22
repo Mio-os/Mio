@@ -10,6 +10,7 @@ data class PetSettings(
     val binding: PetBinding? = null,
     val modelPath: String? = null,
     val resolution: PetRenderResolution = PetRenderResolution.Display,
+    val speech: PetSpeechSettings = PetSpeechSettings(),
 )
 
 data class PetSpeechSettings(val ttsProfileId: String? = null, val autoSpeak: Boolean = false) {

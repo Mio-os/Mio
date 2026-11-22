@@ -22,6 +22,8 @@ class PetSettingsDataStore internal constructor(private val store: DataStore<Pre
     private val session = stringPreferencesKey("session")
     private val model = stringPreferencesKey("model_path")
     private val resolution = stringPreferencesKey("render_resolution")
+    private val ttsProfile = stringPreferencesKey("tts_profile")
+    private val ttsAutoSpeak = booleanPreferencesKey("tts_auto_speak")
 
     val settings = store.data.map { prefs ->
         PetSettings(
@@ -29,6 +31,7 @@ class PetSettingsDataStore internal constructor(private val store: DataStore<Pre
             modelPath = prefs[model],
             resolution = PetRenderResolution.entries.firstOrNull { it.name == prefs[resolution] }
                 ?: PetRenderResolution.Display,
+            speech = PetSpeechSettings(prefs[ttsProfile], prefs[ttsAutoSpeak] == true),
         )
     }.distinctUntilChanged()
 
@@ -46,24 +49,18 @@ class PetSettingsDataStore internal constructor(private val store: DataStore<Pre
         }
     }
 
-    fun observeSpeech(assistantId: String) = store.data.map { prefs ->
-        PetSpeechSettings(prefs[ttsKey(assistantId)], prefs[autoSpeakKey(assistantId)] == true)
-    }.distinctUntilChanged()
-
-    suspend fun bindTts(assistantId: String, profileId: String?) {
-        val key = ttsKey(assistantId)
+    suspend fun bindTts(profileId: String?) {
         store.edit { prefs ->
             if (profileId == null) {
-                prefs.remove(key)
-                prefs.remove(autoSpeakKey(assistantId))
-            } else prefs[key] = profileId
+                prefs.remove(ttsProfile)
+                prefs.remove(ttsAutoSpeak)
+            } else prefs[ttsProfile] = profileId
         }
     }
 
-    suspend fun setAutoSpeak(assistantId: String, enabled: Boolean) {
+    suspend fun setAutoSpeak(enabled: Boolean) {
         store.edit { prefs ->
-            val key = autoSpeakKey(assistantId)
-            if (enabled && prefs[ttsKey(assistantId)] != null) prefs[key] = true else prefs.remove(key)
+            if (enabled && prefs[ttsProfile] != null) prefs[ttsAutoSpeak] = true else prefs.remove(ttsAutoSpeak)
         }
     }
 
@@ -71,6 +68,4 @@ class PetSettingsDataStore internal constructor(private val store: DataStore<Pre
         store.edit { it[resolution] = value.name }
     }
 
-    private fun ttsKey(assistantId: String) = stringPreferencesKey("tts_profile:$assistantId")
-    private fun autoSpeakKey(assistantId: String) = booleanPreferencesKey("auto_speak:$assistantId")
 }
