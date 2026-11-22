@@ -24,6 +24,7 @@ internal class PetOverlayController(
 
     private val status = MutableStateFlow(PetOverlayStatus())
     val state = status.asStateFlow()
+    var renderedPath: String? = null
 
     fun start() {
         if (status.value.phase != PetOverlayPhase.Stopped) return
@@ -46,7 +47,10 @@ internal class PetOverlayController(
     fun running() {
         if (status.value.phase == PetOverlayPhase.Starting) status.value = PetOverlayStatus(PetOverlayPhase.Running)
     }
-    fun stopped() { status.value = status.value.copy(phase = PetOverlayPhase.Stopped) }
+    fun stopped() {
+        renderedPath = null
+        status.value = status.value.copy(phase = PetOverlayPhase.Stopped)
+    }
     fun reportFailure(message: String) { status.value = PetOverlayStatus(error = message) }
     fun stoppingWithError(message: String) { status.value = PetOverlayStatus(PetOverlayPhase.Stopping, message) }
 }

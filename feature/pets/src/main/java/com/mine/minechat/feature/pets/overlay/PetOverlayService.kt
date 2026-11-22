@@ -71,19 +71,22 @@ class PetOverlayService : Service() {
     private fun observeModel() {
         observing = scope.launch {
             configuration.catalog.filter { it.loaded }
-                .map { catalog -> catalog.model?.path?.takeIf { catalog.binding != null } }
-                .distinctUntilChanged().collectLatest { path ->
+                .map { catalog ->
+                    catalog.model?.path?.takeIf { catalog.binding != null }?.let { it to catalog.settings.resolution }
+                }
+                .distinctUntilChanged().collectLatest { selected ->
                     try {
-                        val model = models.load(path)
-                        if (model == null) {
-                            fail("请在桌宠设置中选择可用的模型和助手")
+                        val model = models.load(selected?.first)
+                        if (model == null || selected == null) {
+                            fail("请检查桌宠模型和绑定目标")
                             return@collectLatest
                         }
                         if (!controller.state.value.active) return@collectLatest
                         controller.loading()
+                        controller.renderedPath = selected.first
                         val host = window ?: PetOverlayWindow(this@PetOverlayService, { interaction.volume }, ::openPanel)
                             .also { window = it }
-                        host.show(model, controller::running) { fail("模型无法显示，可在设置中更换模型") }
+                        host.show(model, selected.second.pixels, controller::running) { fail("模型无法显示，可在模型页更换模型") }
                         host.showEditingState(interaction.panelVisible.value)
                     } catch (e: CancellationException) {
                         throw e

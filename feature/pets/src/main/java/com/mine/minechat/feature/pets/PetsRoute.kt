@@ -22,7 +22,7 @@ import com.mine.minechat.feature.pets.overlay.PetOverlayPhase
 import org.koin.compose.koinInject
 
 @Composable
-fun PetsRoute(bottomInset: Dp, tabVisible: Boolean, onSettings: (focusMissing: Boolean) -> Unit) {
+fun PetsRoute(bottomInset: Dp, tabVisible: Boolean, onModels: () -> Unit, onConfig: () -> Unit) {
     val configuration = koinInject<PetConfiguration>()
     val overlay = koinInject<PetOverlayController>()
     val catalog by configuration.catalog.collectAsStateWithLifecycle()
@@ -44,12 +44,13 @@ fun PetsRoute(bottomInset: Dp, tabVisible: Boolean, onSettings: (focusMissing: B
         returned = false
     }
 
-    PetsScreen(catalog, status, bottomInset, onSettings = { if (foreground) onSettings(false) }) {
+    PetsScreen(catalog, status, bottomInset, { if (foreground) onModels() }, { if (foreground) onConfig() }) {
         if (foreground) {
             when {
                 status.phase == PetOverlayPhase.Running -> overlay.stop()
                 !catalog.loaded -> Unit
-                launchKey == null -> onSettings(true)
+                catalog.model == null -> onModels()
+                launchKey == null -> onConfig()
                 Settings.canDrawOverlays(context) -> overlay.start()
                 else -> askPermission = true
             }

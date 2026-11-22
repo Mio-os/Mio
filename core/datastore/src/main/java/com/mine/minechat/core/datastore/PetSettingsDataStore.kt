@@ -8,10 +8,10 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.mine.minechat.core.model.PetBinding
+import com.mine.minechat.core.model.PetRenderResolution
 import com.mine.minechat.core.model.PetSettings
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import java.util.UUID
 
 private val Context.petSettings by preferencesDataStore(name = "pet_settings")
 
@@ -21,45 +21,37 @@ class PetSettingsDataStore internal constructor(private val store: DataStore<Pre
     private val session = stringPreferencesKey("session")
     private val autoSpeak = booleanPreferencesKey("auto_speak")
     private val model = stringPreferencesKey("model_path")
-    private val code = stringPreferencesKey("binding_code")
+    private val resolution = stringPreferencesKey("render_resolution")
 
     val settings = store.data.map { prefs ->
         PetSettings(
             binding = prefs[assistant]?.let { PetBinding(it, prefs[session]) },
             autoSpeak = prefs[autoSpeak] ?: true,
             modelPath = prefs[model],
-            bindingCode = prefs[code],
+            resolution = PetRenderResolution.entries.firstOrNull { it.name == prefs[resolution] }
+                ?: PetRenderResolution.Display,
         )
     }.distinctUntilChanged()
 
-    suspend fun bind(binding: PetBinding, modelPath: String) {
+    suspend fun bind(binding: PetBinding) {
         store.edit { prefs ->
-            if (prefs[assistant] != binding.assistantId || prefs[session] != binding.sessionId ||
-                prefs[model] != modelPath || prefs[code] == null
-            ) {
-                prefs[code] = UUID.randomUUID().toString()
-            }
             prefs[assistant] = binding.assistantId
             val id = binding.sessionId
             if (id == null) prefs.remove(session) else prefs[session] = id
-            prefs[model] = modelPath
         }
     }
 
-    suspend fun saveSessionIfPending(binding: PetBinding, bindingCode: String?, sessionId: String): Boolean {
-        var saved = false
+    suspend fun selectModel(path: String?) {
         store.edit { prefs ->
-            if (binding.sessionId == null && prefs[assistant] == binding.assistantId &&
-                prefs[session] == null && prefs[code] == bindingCode
-            ) {
-                prefs[session] = sessionId
-                saved = true
-            }
+            if (path == null) prefs.remove(model) else prefs[model] = path
         }
-        return saved
     }
 
     suspend fun setAutoSpeak(enabled: Boolean) {
         store.edit { it[autoSpeak] = enabled }
+    }
+
+    suspend fun setResolution(value: PetRenderResolution) {
+        store.edit { it[resolution] = value.name }
     }
 }

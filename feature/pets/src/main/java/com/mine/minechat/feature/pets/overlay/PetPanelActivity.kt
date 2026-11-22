@@ -109,8 +109,7 @@ private fun PetPanelRoute(
                 }
             },
             listen = interaction::onListen,
-            autoSpeak = interaction::onAutoSpeak,
-            openSession = { state.catalog.session?.id?.let(onOpenSession) },
+            openSession = { state.taskSession?.id?.let(onOpenSession) },
         ),
     )
 }

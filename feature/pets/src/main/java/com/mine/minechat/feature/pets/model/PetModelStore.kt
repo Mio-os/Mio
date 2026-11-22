@@ -32,6 +32,13 @@ internal class PetModelStore(
         path?.let { loadInstalledModel(root, it) }
     }
 
+    suspend fun delete(entry: PetModelEntry) = withContext(Dispatchers.IO) {
+        val directory = root.canonicalFile
+        val target = File(directory, entry.id).canonicalFile
+        require(target.parentFile == directory && target.isDirectory) { "模型目录无效" }
+        check(target.deleteRecursively()) { "无法删除模型目录" }
+    }
+
     private fun loadInstalledModel(root: File, path: String): PetModel? =
         try {
             val modelRoot = root.canonicalFile

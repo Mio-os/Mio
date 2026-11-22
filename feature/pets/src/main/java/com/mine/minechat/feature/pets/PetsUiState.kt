@@ -35,7 +35,9 @@ internal data class PetsUiState(
     val controls: PetsControls = PetsControls(),
     val voice: VoiceInputState = VoiceInputState(),
     val playback: TtsPlaybackState = TtsPlaybackState(),
+    val taskSessionId: String? = null,
 ) {
+    val taskSession get() = catalog.sessions.firstOrNull { it.id == taskSessionId && it.assistantId == catalog.binding?.assistantId }
     val draft: String get() = controls.drafts[catalog.binding].orEmpty()
     val busy: Boolean get() = controls.sending
     val error: String? get() = controls.error ?: voice.error ?: playback.error

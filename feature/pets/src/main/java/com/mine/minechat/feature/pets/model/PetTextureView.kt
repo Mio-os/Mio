@@ -10,11 +10,14 @@ import android.view.TextureView
 import com.arkueid.alive2d.Live2D
 import com.arkueid.alive2d.Live2DModel
 import com.mine.minechat.core.model.log.MineLog
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 
 internal class PetTextureView(
     context: Context,
     private val model: PetModel,
     private val volume: () -> Float,
+    private val resolution: Int?,
     private val onReady: () -> Unit,
     private val onError: () -> Unit,
 ) : TextureView(context), TextureView.SurfaceTextureListener {
@@ -26,15 +29,17 @@ internal class PetTextureView(
     }
 
     override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
+        resolution?.let { texture.setDefaultBufferSize(it, it) }
         renderer = PetRenderer(
             model, volume,
             onReady = { post { if (isAttachedToWindow) onReady() } },
             onError = { post { if (isAttachedToWindow) onError() } },
-        ).also { it.start(texture, width, height) }
+        ).also { it.start(texture, resolution ?: width, resolution ?: height) }
     }
 
     override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {
-        renderer?.resize(width, height)
+        if (resolution == null) renderer?.resize(width, height)
+        else texture.setDefaultBufferSize(resolution, resolution)
     }
 
     override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
@@ -51,6 +56,10 @@ internal class PetTextureView(
 private object PetGl {
     val handler = Handler(HandlerThread("MineChat Live2D").apply { start() }.looper)
     var active: PetRenderer? = null
+}
+
+internal suspend fun awaitPetGl() = suspendCancellableCoroutine<Unit> { continuation ->
+    PetGl.handler.post { continuation.resume(Unit) }
 }
 
 private class PetRenderer(
