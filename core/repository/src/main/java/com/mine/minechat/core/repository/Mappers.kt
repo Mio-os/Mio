@@ -226,7 +226,7 @@ internal fun McpServer.toEntity(
 internal fun McpServerEntity.toDomain() = McpServer(
     id = id,
     name = name,
-    transport = runCatching { McpTransport.valueOf(transport) }.getOrDefault(McpTransport.SSE),
+    transport = runCatching { McpTransport.valueOf(transport) }.getOrDefault(McpTransport.HTTP),
     url = url,
     command = command,
     args = args.parseArgsColumn(), // 宽容读：JSON 数组优先，旧逗号格式回退

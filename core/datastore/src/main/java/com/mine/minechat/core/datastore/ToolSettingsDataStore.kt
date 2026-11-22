@@ -42,6 +42,9 @@ class ToolSettingsDataStore(private val context: Context) {
     // MCP「长时任务运行」白名单（装 serverId 集合：服务器 id 运行期生成，静态 key 无从预置）
     private val keyMcpLongTaskServers = stringSetPreferencesKey("mcp_long_task_servers")
 
+    // MCP OAuth 令牌表（JSON 字典：serverId → 密文串，具体加解密归 repository 层 ApiKeyCipher）
+    private val keyMcpOAuthTokens = stringPreferencesKey("mcp_oauth_tokens")
+
     val hanimeCookie: Flow<String> = context.toolSettingsDataStore.data.map { prefs ->
         prefs[keyHanimeCookie] ?: ""
     }
@@ -59,6 +62,17 @@ class ToolSettingsDataStore(private val context: Context) {
         context.toolSettingsDataStore.edit { prefs ->
             val current = prefs[keyMcpLongTaskServers].orEmpty()
             prefs[keyMcpLongTaskServers] = if (enabled) current + serverId else current - serverId
+        }
+    }
+
+    val mcpOAuthTokensRaw: Flow<String> = context.toolSettingsDataStore.data.map { prefs ->
+        prefs[keyMcpOAuthTokens].orEmpty()
+    }
+
+    suspend fun editMcpOAuthTokensRaw(transform: (String) -> String) {
+        context.toolSettingsDataStore.edit { prefs ->
+            val updated = transform(prefs[keyMcpOAuthTokens].orEmpty())
+            if (updated.isBlank()) prefs.remove(keyMcpOAuthTokens) else prefs[keyMcpOAuthTokens] = updated
         }
     }
 

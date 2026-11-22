@@ -90,7 +90,7 @@ private fun McpEditorFields(
     enabled: Boolean,
     onEnabledChange: (Boolean) -> Unit,
 ) {
-    val transports = listOf(McpTransport.SSE, McpTransport.HTTP)
+    val transports = listOf(McpTransport.HTTP, McpTransport.SSE)
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingL)) {
         SegmentedChoiceRow(
             options = transports,
