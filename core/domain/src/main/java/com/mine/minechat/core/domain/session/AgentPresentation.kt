@@ -9,12 +9,16 @@ import kotlinx.coroutines.flow.StateFlow
 
 data class AgentRetry(val attempt: Int, val maxAttempts: Int, val reason: String, val delayMs: Long)
 
+enum class AgentOutputKind { THINKING, TOOL, REPLY }
+
 data class AgentLiveView(
     val replyId: String?,
     val phase: Phase,
     val flowNode: String?,
     val retry: AgentRetry?,
     val runId: String? = null,
+    val output: AgentOutputKind? = null,
+    val awaitingConfirmation: Boolean = false,
 ) {
     enum class Phase { ASSEMBLING, AWAITING_FIRST, STREAMING, TOOL_EXECUTING, AWAITING_ROUND, COMPLETED, FAILED }
 }

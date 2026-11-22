@@ -45,5 +45,5 @@ internal data class PetsUiState(
     val draft: String get() = controls.drafts[catalog.binding].orEmpty()
     val busy: Boolean get() = controls.sending
     val submitted get() = controls.submitted?.takeIf { it.binding == catalog.binding }
-    val hasUnreadReply get() = catalog.binding?.let { it == controls.unread } == true
+    val hasUnreadResult get() = catalog.binding?.let { it == controls.unread } == true
 }

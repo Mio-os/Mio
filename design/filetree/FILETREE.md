@@ -1146,11 +1146,13 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── PetInteraction.kt · 进程内的草稿、任务受理和语音收发。
 │   │   │   ├── PetProcessSessions.kt · 按助手记录当前进程受理的会话。
 │   │   │   ├── PetsUiState.kt · 桌宠绑定、任务和输入状态。
-│   │   │   ├── PetTasks.kt · 复用会话发送、运行历史和终态回复查询。
+│   │   │   ├── PetTasks.kt · 复用会话发送，投影实际进度、队列和历史终态。
+│   │   │   ├── PetTaskTrace.kt · 按运行 ID 读取轨迹并配对聊天消息、工具调用和结果。
 │   │   │   ├── di/PetsModule.kt · 桌宠依赖注册。
 │   │   │   ├── component/PetInteractionCards.kt · 悬浮卡片、主题和绑定目标的任务输入框。
-│   │   │   ├── component/PetShortcuts.kt · 半轮盘按钮及宠物状态点。
-│   │   │   ├── component/PetTaskCard.kt · 最近任务、结果摘要和朗读操作。
+│   │   │   ├── component/PetShortcuts.kt · 半轮盘按钮及宠物上方进度样式。
+│   │   │   ├── component/PetTaskCard.kt · 最近任务、朗读操作和任务小窗导航。
+│   │   │   ├── component/PetTaskTraceCard.kt · 单次任务聊天与可展开工具结果。
 │   │   │   ├── component/PetVoiceCard.kt · 录音计时、转写状态和取消重试。
 │   │   │   ├── config/PetConfigRoute.kt · 桌宠配置路由与状态收集。
 │   │   │   ├── config/PetConfigScreen.kt · 绑定目标、完成后播报与分辨率设置。
@@ -1159,6 +1161,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── models/PetModelsScreen.kt · 公共模型列表、选用菜单和删除确认。
 │   │   │   ├── models/PetModelsViewModel.kt · 模型目录状态和导入、选用及删除操作。
 │   │   │   ├── settings/PetSettingsDestination.kt · 桌宠配置页的导航键。
+│   │   │   ├── overlay/PetOverlayBadge.kt · 跟随宠物锚点的透明触摸进度窗。
 │   │   │   ├── overlay/PetOverlayCardWindow.kt · 局部卡片窗口、输入焦点和首帧落点确认。
 │   │   │   ├── overlay/PetOverlayController.kt · 悬浮服务状态、宠物锚点和当前渲染模型。
 │   │   │   ├── overlay/PetOverlayControls.kt · 半轮盘、输入窗、语音宿主和任务窗切换。
@@ -1176,7 +1179,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   └── model/PetTextureView.kt · 在 GL 线程按所选分辨率渲染 Cubism 并更新口型。
 │   │   └── src/test/java/com/mine/minechat/feature/pets/
 │   │       ├── PetBindingTest.kt · 验证固定会话、进程内助手会话、草稿和录音追加。
-│   │       ├── PetTasksTest.kt · 验证发送目标、结果归属及排队投影。
+│   │       ├── PetTasksTest.kt · 验证发送目标、结果归属、实时进度及排队投影。
+│   │       ├── PetTaskTraceTest.kt · 验证运行隔离、轨迹顺序、去重及保存消息回读。
 │   │       ├── PetSetupTest.kt · 验证绑定目标、当前模型、授权返回及启停状态。
 │   │       ├── model/PetArchiveTest.kt · 验证 ZIP 路径、模型定位、删除和口型映射。
 │   │       └── overlay/PetOverlayPlacementTest.kt · 验证四角菜单、紧凑排列、输入首帧与键盘避让。
@@ -1560,7 +1564,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── AgentCommands.kt · 会话命令、取消和待发输入合同，支持按预期 run 选择待发接手。
 │   │   │   │   ├── AgentQueries.kt · 按运行 ID 查询或等待并读取时间线。
 │   │   │   │   ├── AgentInteractions.kt · 根会话批准与提问客户端。
-│   │   │   │   ├── AgentPresentation.kt · 当前 run ID、运行相位和流式只读投影。
+│   │   │   │   ├── AgentPresentation.kt · 当前运行、模型输出类型与待确认只读投影。
 │   │   │   │   ├── RuntimeTimelineUpdates.kt · 时间线与回复提交的呈现通知。
 │   │   │   │   ├── SessionConfigWrites.kt · 会话配置字段及压缩参数的更新规则。
 │   │   │   │   ├── ModelThinkingSelection.kt · 模型思考档位选择与协议默认值归一。
@@ -1928,10 +1932,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── KernelTurnRouting.kt · 普通待发出队、回执分批、发送预约和运行登记，按选中项交接执行权。
 │   │   │   ├── AgentKernel.kt      · 按会话串行调度，处理停止、指定待发接手和恢复执行，必需子执行在终态向父会话结算。
 │   │   │   ├── KernelHistoryRuns.kt · 投影当前会话的内核运行记录与来源。
-│   │   │   ├── RunProgress.kt · 上报运行相位、回复锚点与终态，保存必需子执行的产出，按实际完成、失败或取消状态回报父任务。
+│   │   │   ├── RunProgress.kt · 上报运行相位、当前输出类型、回复锚点与终态，汇总必需子执行的产出。
 │   │   │   ├── KernelRunSignals.kt · 发布原始内核事件与带每会话序号的信封
 │   │   │   ├── TurnMachine.kt     · **P8 T8.1 回合相位状态机**：`TurnPhase` 七相位（ASSEMBLING/AWAITING_FIRST/STREAMING/TOOL_EXECUTING/AWAITING_ROUND/COMPLETED/FAILED）+ 合法转移表单一权威（终态可重臂——FLOW 一 run 多回合；取消不经相位 = run 级终局）；非法事实不转移（保持上一合法相位，上报口纪律不抛；穷举单测锁表）
-│   │   │   ├── KernelLiveRegistry.kt · **#64 P6：会话在飞轮相位注册表**（AgentKernel 内部件）：start（run 开跑建，带请求 replyId 气泡锚）/end（只清自己那条，迟到收尾不误伤后继）/forget/update（事实翻转，迟到上报自然丢弃）；单 run 内无并发，自带锁
+│   │   │   ├── KernelLiveRegistry.kt · 会话在飞轮注册表，按运行 ID 校验更新和收尾。
 │   │   │   ├── KernelGoalStore.kt  · 目标状态和只读投影、条件写入、续轮停止与完成清理
 │   │   │   ├── KernelHostPorts.kt  · 宿主接入会话创建、删除、助手列表、会话列表与时间线查询。
 │   │   │   ├── KernelEvent.kt     · 内核事件流 sealed 家族（14 型，含 **LiveStats（流式期实时统计快照）**；**TurnEnded 载荷 = runId + reason 三态 + messageId? + usage?（回合计账快照 = 最近 LiveStats 用量，缺席 = 未上报不得编零）**）+ **KernelEventEnvelope（seq/ts 盖章信封——第二消费者订阅 wireEvents 拿信封，原始 events 流 UI 消费零改动）** + **KernelEventTypes（14 型 type 常量表单一权威，wire 信封 type 字面量以此为准）**
@@ -1943,7 +1947,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   └── agui/          · AG-UI 方言桥（独立可删位：官方出 Kotlin Agent SDK 即整删换 adapter；方案 = design/功能/事件流方言桥/方案.md）
 │   │   │   │       ├── AguiEventTypes.kt · AG-UI 1.0 type 字面量单一权威（宽容子集登记：强制面 5 型 + Text/Reasoning/ToolCall 三流式家族；STATE/SUBAGENT/ACTIVITY/RAW/CUSTOM 不登记不合成）+ outcome 取值常量（成功缺省不发、取消必须显式）
 │   │   │   │       └── AguiWire.kt · 纯函数翻译件（零网络零传输）：出向 translate(信封, 状态) → AG-UI 事件序列〔状态机合成 START/END 表现括号，内核只发事实；无 open run 的中间/终局事实丢弃（热订阅纪律）；failed 前后双发去重〕+ usage 会计翻译（input=全 prompt / output=全生成 / cached 子集 / total 桥内计算 / reasoning 缺席不编零）+ 入向 parseRunInput → TurnRequest.Send（最后一条 user 消息文本，EXTERNAL 源；垃圾形状 null）
-│   │   │   └── KernelTypes.kt      · RunId / SessionState / RunState（含 INTERRUPTED）/ SessionView / RunRecord + **KernelLive（#64 P6：在飞态单一真相；P8 起相位字段 = `phase: TurnPhase` 单一真相，awaitingFirstToken/awaitingRound 两布尔旗退役；**2026-11-12 起带 retry: KernelRetry?（瞬态重试事实：attempt/maxAttempts/reason/delayMs，UI 转圈旁文案原料；离开等首字相位即清）**；刻意不含 parts〔表现层事件累积〕与气泡身份〔replacedId/swipeGroupId〕）** + **KernelRetry（2026-11-12：一次瞬态重试的事实四元组，只报事实、文案拼装归 UI）** + **SessionSnapshot（#81 T10.3：view + live + timeline 一次拿全——第二消费者中途接入的起手式；跨进程基线读 core:session 事件日志）**
+│   │   │   └── KernelTypes.kt · 运行和会话状态，在飞相位、输出类型与重试事实，以及包含会话视图和时间线的快照。
 │   │   └── src/test/java/com/mine/minechat/core/kernel/
 │   │       ├── KernelApiTest.kt    · 14 例（runId+RUNNING / **同会话第二次提交（2026-11-13 改断言：busy Send 入会话 inbox 而非内核队列）** / 排队项自动续跑 / 取消在飞 / **取消排队（改断言：inbox 路由项一并摘除）** / 未知 id / 跨会话并行 / turn+step 可见 / RunSource 透传到执行体 / 未装配 executor 可读失败 / **P6：replyId 气泡锚落进在飞态** / **P8：liveFor 回合相位随事实转移且随 run 终局清空（七相位全链）/ 步边界换模上报进内核事件流** / **重试态随事实亮灭（onRetry 落 KernelLive.retry、不改相位；首字到达即清）**；假执行体 = 可闸 TurnExecutor）
 │   │       ├── KernelDriverTest.kt · **驱动器续跑 8 例（2026-11-13 单队列改造验收 + 2026-11-14 C1 held 验收）**：busy Send 入 inbox 收口后按 FIFO 续跑不被并发提交插队（插话先于子代理回报 + 来源透传）/ inbox 空才轮到内核队列（Regenerate 不进 inbox）/ 立即档优先于排队档 / 停止当前轮后照常消费队列（程序化取消语义保留）/ await 对路由排队号在续跑完成后兑现 + **C1 三例：cancelSessionAndHold 挂起后收口不自动续跑且排队项留档 / 挂起后 submit 即显式继续恢复消费 / 普通取消（cancelSession）不挂起**——逐轮闸门假执行体记录请求文本与来源
@@ -1955,6 +1959,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── MessageSourceContractTest.kt · RunSource↔MessageSource 镜像契约 2 例（2026-11-04 #68）：每个 RunSource.name.lowercase() 都是合法 MessageSource 字面量 / 每个 MessageSource 常量都有 RunSource 来源——写入侧换算改名即红，杜绝落库字面量与 UI 映射静默失配
 │   │       ├── FileKernelStoreTest.kt · 运行账、旧格式收件箱、作用域接管和删除回归。
 │   │       ├── KernelRunOutcomeTest.kt · 取消、跳过和失败终态回归。
+│   │       ├── KernelTaskProgressTest.kt · 模型输出类型、重复请求与跨运行隔离回归。
 │   │       ├── KernelRecoveryTest.kt · 3 例（未收尾标中断且不起执行 / inbox 只恢复一次 / 新一轮 submit 清中断标记）
 │   │       ├── KernelGoalTest.kt · 目标读写、续轮、完成期限与持久化恢复测试
 │   │       ├── AutomationDeliveryConfigTest.kt · 以真实会话管线验证任务覆盖只作用于已有目标的本轮执行。
@@ -1996,8 +2001,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── RuntimeAgentQueries.kt · 执行状态、结果及时间线查询。
 │   │   │   ├── RuntimeAutomationTurns.kt · 关联运行标识的确认式自动化投递。
 │   │   │   ├── RuntimeBackgroundDelivery.kt · 工作线程可背压的后台结果回报。
-│   │   │   ├── RuntimeInteractions.kt · 可信客户端绑定根会话和交互处理。
-│   │   │   ├── RuntimePresentation.kt · 内核事件与领域展示模型适配。
+│   │   │   ├── RuntimeInteractions.kt · 可信客户端交互处理与根会话待确认查询。
+│   │   │   ├── RuntimePresentation.kt · 内核进度、待确认状态和事件的只读适配。
 │   │   │   ├── RuntimeSessionSend.kt · 人工发送、创建会话及提交。
 │   │   │   ├── RuntimeTimeline.kt · 已提交时间线变化的进程投影。
 │   │   │   ├── SessionLifecycle.kt · 会话树停机与删除清理。

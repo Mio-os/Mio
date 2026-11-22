@@ -10,6 +10,15 @@ internal data class PetAnchor(val pet: IntRect, val safe: IntRect, val displayBo
 
 internal enum class PetShortcut { Input, Voice, Tasks, Stop }
 
+internal fun petStatusPosition(anchor: PetAnchor, size: IntSize, gap: Int): IntRect {
+    val area = anchor.safe
+    val width = size.width.coerceIn(1, area.width)
+    val height = size.height.coerceIn(1, area.height)
+    val left = (anchor.pet.left + (anchor.pet.width - width) / 2).coerceIn(area.left, area.right - width)
+    val top = (anchor.pet.top - gap - height).coerceIn(area.top, area.bottom - height)
+    return rect(left, top, width, height)
+}
+
 internal class PetInputPlacement {
     private var displayed: IntRect? = null
 

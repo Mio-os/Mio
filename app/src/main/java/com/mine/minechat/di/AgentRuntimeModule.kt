@@ -140,12 +140,15 @@ internal val agentRuntimeModule = module {
     single<com.mine.minechat.core.domain.session.HistoryRuns> { com.mine.minechat.core.kernel.KernelHistoryRuns(get()) }
     single<AgentKernel> { get<AgentRuntime>().kernel }
     single<SessionSendCommands> { RuntimeSessionSend(get(), get(), get()) }
-    single<com.mine.minechat.core.domain.session.AgentPresentation> { com.mine.minechat.core.runtime.RuntimePresentation(get()) }
+    single<com.mine.minechat.core.domain.session.AgentPresentation> {
+        com.mine.minechat.core.runtime.RuntimePresentation(get(), get<com.mine.minechat.core.runtime.RuntimeInteractions>()::awaitingConfirmation)
+    }
     single<com.mine.minechat.core.domain.session.AgentCommands> {
         com.mine.minechat.core.runtime.RuntimeAgentCommands(get(), get(), get(), get(), get(), get(), get(), get())
     }
     single<com.mine.minechat.core.domain.session.AgentQueries> { com.mine.minechat.core.runtime.RuntimeAgentQueries(get()) }
-    single<com.mine.minechat.core.domain.session.AgentInteractions> { com.mine.minechat.core.runtime.RuntimeInteractions(get(), get(), get()) }
+    single { com.mine.minechat.core.runtime.RuntimeInteractions(get(), get(), get()) }
+    single<com.mine.minechat.core.domain.session.AgentInteractions> { get<com.mine.minechat.core.runtime.RuntimeInteractions>() }
     single { SessionLifecycle(get(), get(), get(), get(), get(), get(), get()) }
     single<SessionLifecycleCommands> { get<SessionLifecycle>() }
     single {

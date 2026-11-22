@@ -1,5 +1,6 @@
 package com.mine.minechat.core.kernel
 
+import com.mine.minechat.core.domain.session.AgentOutputKind
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.RunSource
 
@@ -59,6 +60,7 @@ data class KernelLive(
     val flowNode: String? = null,
     // 瞬态重试事实（null = 不在重试）：UI 在转圈旁显「重试 n/m · 原因」；离开等首字相位即清
     val retry: KernelRetry? = null,
+    val output: AgentOutputKind? = null,
 )
 
 // 一次瞬态重试：第 attempt 次（上限 maxAttempts）+ 人话原因 + 本次退避时长。

@@ -1,12 +1,10 @@
 package com.mine.minechat.feature.pets.overlay
 
-import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.FrameLayout
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.IntRect
 import androidx.core.view.ViewCompat
 import com.mine.minechat.feature.pets.model.PetModel
@@ -16,8 +14,6 @@ import kotlin.math.roundToInt
 internal class PetOverlayWindow(
     private val display: PetOverlayDisplay,
     private val volume: () -> Float,
-    owners: PetOverlayOwners,
-    status: ComposeView,
     onClick: () -> Unit,
     private val onDismiss: () -> Unit,
     private val onAnchor: (PetAnchor) -> Unit,
@@ -29,15 +25,9 @@ internal class PetOverlayWindow(
             return true
         }
     }.apply {
-        owners.attach(this)
         contentDescription = "桌宠快捷菜单"
         setOnClickListener { onClick() }
         setOnTouchListener(this@PetOverlayWindow)
-        val size = this@PetOverlayWindow.display.px(StatusDp)
-        val inset = this@PetOverlayWindow.display.px(StatusInsetDp)
-        addView(status, FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.END).apply {
-            setMargins(inset, inset, inset, 0)
-        })
         ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
             post { reposition() }
             insets
@@ -158,5 +148,3 @@ internal class PetOverlayWindow(
 
 private const val PetSizeDp = 152
 private const val PetEdgeDp = 12
-private const val StatusDp = 12
-private const val StatusInsetDp = 9

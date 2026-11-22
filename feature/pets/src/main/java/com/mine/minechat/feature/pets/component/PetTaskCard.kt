@@ -7,42 +7,77 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.audio.TtsPlaybackPhase
 import com.mine.minechat.core.designsystem.component.EntityCard
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.domain.session.AgentLiveView
 import com.mine.minechat.feature.pets.PetReply
 import com.mine.minechat.feature.pets.PetTask
-import com.mine.minechat.feature.pets.PetTasksSnapshot
+import com.mine.minechat.feature.pets.PetTaskTrace
+import com.mine.minechat.feature.pets.PetTaskTraceReader
 import com.mine.minechat.feature.pets.PetsUiState
+import com.mine.minechat.feature.pets.labelFor
 
 @Composable
-internal fun PetTaskCard(
+internal fun PetTaskPanel(
+    state: PetsUiState,
+    traces: PetTaskTraceReader,
+    close: () -> Unit,
+    openSession: (String) -> Unit,
+    listen: (PetReply) -> Unit,
+    stopSpeaking: () -> Unit,
+) {
+    val sessionId = state.taskSessionId
+    var selected by remember(sessionId) { mutableStateOf<PetTask?>(null) }
+    val task = selected
+    if (task == null || sessionId == null) {
+        PetTaskCard(state, close, { sessionId?.let(openSession) }, { selected = it }, listen, stopSpeaking)
+    } else key(sessionId, task.id) {
+        val traceFlow = remember(sessionId, task.id) { traces.observe(sessionId, task.id) }
+        val trace: PetTaskTrace? by traceFlow.collectAsStateWithLifecycle(initialValue = null)
+        val latest = state.tasks.recent.firstOrNull { it.id == task.id } ?: task
+        val displayed = latest.copy(state = trace?.state ?: latest.state)
+        PetTaskTraceCard(trace, state.tasks.labelFor(displayed), displayed.state == "running", displayed.failure,
+            { selected = null }, close, { openSession(sessionId) })
+    }
+}
+
+@Composable
+private fun PetTaskCard(
     state: PetsUiState,
     close: () -> Unit,
     openSession: () -> Unit,
+    selectTask: (PetTask) -> Unit,
     listen: (PetReply) -> Unit,
     stopSpeaking: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     PetCard("桌宠任务", close, modifier) {
         val playing = state.playback.phase != TtsPlaybackPhase.Idle
-        val status = petRunStatus(state.tasks) ?: if (playing) "播报中" else null
-        if (status != null || playing) {
+        val status = listOfNotNull(
+            state.tasks.active?.progress?.label,
+            state.tasks.queued.takeIf { it > 0 }?.let { "$it 项排队" },
+        ).joinToString(" · ").ifEmpty { if (playing) "播报中" else "" }
+        if (status.isNotEmpty() || playing) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text(status.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                Text(status, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                 if (playing) TextButton(onClick = stopSpeaking) { Text("停止朗读") }
             }
         }
         if (state.tasks.recent.isEmpty()) Text("暂无", style = MaterialTheme.typography.bodySmall)
         state.tasks.recent.forEach { run ->
-            PetTaskRow(run, !state.voice.isBusy && !playing, openSession, listen)
+            PetTaskRow(run, state.tasks.labelFor(run), !state.voice.isBusy && !playing, { selectTask(run) }, listen)
         }
         state.playback.error?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         if (state.taskSession != null) TextButton(onClick = openSession) { Text("查看会话") }
@@ -50,11 +85,11 @@ internal fun PetTaskCard(
 }
 
 @Composable
-private fun PetTaskRow(run: PetTask, canListen: Boolean, openSession: () -> Unit, listen: (PetReply) -> Unit) {
+private fun PetTaskRow(run: PetTask, label: String, canListen: Boolean, select: () -> Unit, listen: (PetReply) -> Unit) {
     EntityCard(
-        title = petStateLabel(run.state),
+        title = label,
         subtitle = run.reply?.text?.take(ReplyPreviewCharacters) ?: run.failure,
-        onClick = openSession,
+        onClick = select,
         trailing = run.reply?.let { reply ->
             {
                 TextButton(onClick = { listen(reply) }, enabled = canListen) {
@@ -65,32 +100,10 @@ private fun PetTaskRow(run: PetTask, canListen: Boolean, openSession: () -> Unit
     )
 }
 
-internal fun petRunStatus(snapshot: PetTasksSnapshot): String? {
-    val stage = when (snapshot.live) {
-        AgentLiveView.Phase.ASSEMBLING, AgentLiveView.Phase.AWAITING_FIRST -> "正在准备"
-        AgentLiveView.Phase.STREAMING -> "正在回复"
-        AgentLiveView.Phase.TOOL_EXECUTING, AgentLiveView.Phase.AWAITING_ROUND -> "正在执行"
-        else -> "执行中".takeIf { snapshot.recent.any { task -> task.state == "running" } }
-    }
-    val queued = snapshot.queued.takeIf { it > 0 }?.let { "$it 项排队" }
-    return listOfNotNull(stage, queued).joinToString(" · ").ifEmpty { null }
-}
-
-internal fun petStateLabel(state: String): String = when (state) {
-    "queued" -> "排队中"
-    "running" -> "执行中"
-    "completed" -> "已完成"
-    "failed" -> "失败"
-    "cancelled" -> "已取消"
-    "interrupted" -> "已中断"
-    "skipped" -> "已跳过"
-    else -> state
-}
-
 private const val ReplyPreviewCharacters = 140
 
 @Preview
 @Composable
 private fun PetTaskCardPreview() {
-    MineChatTheme { PetTaskCard(PetsUiState(), {}, {}, {}, {}) }
+    MineChatTheme { PetTaskCard(PetsUiState(), {}, {}, {}, {}, {}) }
 }

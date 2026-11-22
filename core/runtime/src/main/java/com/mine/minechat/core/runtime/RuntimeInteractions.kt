@@ -6,6 +6,7 @@ import com.mine.minechat.core.domain.session.InteractionClient
 import com.mine.minechat.core.domain.tool.QuestionBus
 import com.mine.minechat.core.domain.tool.SessionPermissions
 import com.mine.minechat.core.domain.tool.runRoot
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -14,6 +15,10 @@ class RuntimeInteractions(
     private val questions: QuestionBus,
     private val permissions: SessionPermissions,
 ) : AgentInteractions {
+    fun awaitingConfirmation(rootSessionId: String) = combine(questions.pending, permissions.pending(rootSessionId)) { prompts, approvals ->
+        approvals.isNotEmpty() || prompts.any { it.rootSessionId == rootSessionId }
+    }.distinctUntilChanged()
+
     override suspend fun attach(sessionId: String): InteractionClient? {
         if (sessions.getById(sessionId) == null) return null
         val root = sessions.runRoot(sessionId)

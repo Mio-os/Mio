@@ -12,6 +12,17 @@ class PetOverlayPlacementTest {
     private val button = IntSize(112, 48)
 
     @Test
+    fun `task status is centered above the pet and respects the top system inset`() {
+        val pet = IntRect(16, 255, 168, 407)
+        val awayFromEdge = petStatusPosition(PetAnchor(pet, area, 800), IntSize(88, 30), 6)
+        assertEquals(IntRect(48, 219, 136, 249), awayFromEdge)
+        val nearTop = pet.copy(top = 36, bottom = 188)
+        val clamped = petStatusPosition(PetAnchor(nearTop, area, 800), IntSize(88, 30), 6)
+        assertEquals(area.top, clamped.top)
+        assertInside(area, clamped)
+    }
+
+    @Test
     fun `half menu mirrors inward and avoids all four corners`() {
         for (top in listOf(32, 608)) {
             val left = petShortcutPositions(IntRect(8, top, 160, top + 152), area, button, 6, 24)
