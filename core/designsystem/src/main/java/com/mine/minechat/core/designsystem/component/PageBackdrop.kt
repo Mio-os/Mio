@@ -32,6 +32,7 @@ fun PageBackdrop(
     gradientContent: (@Composable () -> Unit)? = null,
     imageModel: Any? = null,
     imageOpacity: Float = 1f,
+    imageContent: (@Composable (cover: @Composable () -> Unit) -> Unit)? = null,
     content: @Composable () -> Unit = {},
 ) {
     val backdrop = remember(hazeState, depth) { Backdrop(hazeState, depth) }
@@ -41,14 +42,14 @@ fun PageBackdrop(
             if (gradientContent != null) {
                 gradientContent()
             } else if (imageModel != null) {
-                AsyncImage(
-                    model = imageModel,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .alpha(imageOpacity.coerceIn(0f, 1f)),
-                )
+                val imageModifier = Modifier.fillMaxSize().alpha(imageOpacity.coerceIn(0f, 1f))
+                if (imageContent == null) {
+                    BackdropImage(imageModel, imageModifier)
+                } else {
+                    Box(imageModifier) {
+                        imageContent { BackdropImage(imageModel, Modifier.fillMaxSize()) }
+                    }
+                }
                 // 全屏渐变遮罩（背景色 0.2 → 0.5，压暗图片保证前景可读）
                 Box(
                     modifier = Modifier
@@ -66,4 +67,14 @@ fun PageBackdrop(
             content()
         }
     }
+}
+
+@Composable
+private fun BackdropImage(model: Any, modifier: Modifier) {
+    AsyncImage(
+        model = model,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = modifier,
+    )
 }
