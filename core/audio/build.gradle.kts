@@ -24,6 +24,8 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:model"))
+    implementation(project(":core:domain"))
     implementation(libs.kotlinx.coroutines.core)
 
     // 纯 JVM 单测（WAV 头封装是纯字节逻辑，可离线验证）

@@ -99,10 +99,11 @@ fun SettingsTabsPage(
     Scaffold(
         containerColor = pageBg,
         contentWindowInsets = WindowInsets(0),
-    ) { _ ->
+    ) { innerPadding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .padding(innerPadding)
                 .imePadding()
                 .onSizeChanged { pageWidthPx = it.width.toFloat() }
                 .nestedScroll(nestedScrollConnection),

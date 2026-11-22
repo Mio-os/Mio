@@ -1,11 +1,17 @@
 package com.mine.minechat.feature.chat.voice
 
+import com.mine.minechat.core.audio.VoiceInputController
+import com.mine.minechat.core.audio.VoiceInputPhase
+
 import com.mine.minechat.core.audio.AudioSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 // 语音输入状态机录音起停时序的单测；配置解析与异常路径见 VoiceInputConfigTest。
@@ -115,6 +121,53 @@ class VoiceInputControllerTest {
         assertEquals(1, audio.cancelled)
         assertEquals(VoiceInputPhase.Idle, c.state.value.phase)
         assertEquals(0, transcriber.calls)
+    }
+
+    @Test
+    fun `关闭时仍在初始化的麦克风会在初始化完成后释放`() = runTest {
+        val ready = CompletableDeferred<Unit>()
+        val audio = FakeAudio()
+        val recorder = object : AudioSource by audio {
+            override suspend fun start(scope: CoroutineScope) {
+                ready.await()
+                audio.start(scope)
+            }
+        }
+        val controller = VoiceInputController(recorder, FakeTranscriber(), FakeProfiles(listOf(asrProfile())), this)
+
+        controller.onLongPressStart()
+        testScheduler.runCurrent()
+        controller.cancel()
+        ready.complete(Unit)
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(1, audio.cancelled)
+        assertFalse(audio.isRecording)
+        assertEquals(VoiceInputPhase.Idle, controller.state.value.phase)
+    }
+
+    @Test
+    fun `取消转写后迟到的结果不会写入下一个会话`() = runTest {
+        val reply = CompletableDeferred<String>()
+        val audio = FakeAudio()
+        val controller = VoiceInputController(
+            audio, { _, _, _, _ -> withContext(NonCancellable) { reply.await() } },
+            FakeProfiles(listOf(asrProfile())), this,
+        )
+        var delivered: String? = null
+
+        controller.onLongPressStart()
+        testScheduler.runCurrent()
+        controller.onLongPressEnd { delivered = it }
+        testScheduler.runCurrent()
+        assertEquals(VoiceInputPhase.Transcribing, controller.state.value.phase)
+        controller.cancel()
+        reply.complete("旧绑定")
+        testScheduler.advanceUntilIdle()
+
+        assertNull(delivered)
+        assertEquals(VoiceInputPhase.Idle, controller.state.value.phase)
+        assertEquals(1, audio.cancelled)
     }
 
     @Test

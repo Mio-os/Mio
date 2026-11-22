@@ -1,5 +1,9 @@
 package com.mine.minechat.feature.chat.voice
 
+import com.mine.minechat.core.audio.TtsPlaybackController
+import com.mine.minechat.core.audio.TtsPlaybackPhase
+import com.mine.minechat.core.audio.SegmentPlayer
+
 import com.mine.minechat.core.audio.PcmStreamPlayer
 import com.mine.minechat.core.domain.repository.AsrRepository
 import com.mine.minechat.core.domain.repository.TtsRepository

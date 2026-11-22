@@ -82,7 +82,8 @@ MineChat/
 | `core:runtime` | 进程级执行工厂、命令与查询、人工交互、会话变更、后台回投 | 依赖 app、任意 feature、Activity 或 Compose |
 | `core:kernel` | 运行调度壳：提交/排队/取消/observe/运行态落盘恢复，执行体经 TurnExecutor 装配（见 §14） | 认识任何业务端口、碰 Android |
 | `core:flow` | 流程引擎：FlowGraph DAG 链调度（FlowEngine/Validator/Normalizer），节点协作与历史取段经宿主注入接口 | 碰 Android/UI、绕过 FlowGraphValidator 直跑 |
-| `core:audio` | 录音能力：AudioSource 接口 + AudioRecorder（WAV 封装，纯协程） | 碰 Android/项目模块（零依赖叶子） |
+| `core:audio` | Android 录音、WAV 封装、音频文件解码、ASR/TTS 交互及播放响度。通过域服务复用语音配置与合成。 | 持有界面与 Agent 任务状态 |
+| `core:live2d` | Cubism Android 原生库、Framework 与 alive2d JNI。 | 会话、语音、模型资产与界面状态 |
 | `core:automation` | 自动化引擎：处理任务启停、触发来源和派发，记录运行结果；系统任务经 TaskRunner 接入 | 放 UI、在编排器内实现任务业务 |
 | `core:plugin` | 插件引擎：Rhino 沙箱（互操作关死 + ClassShutter 全拒 + 指令预算 + 墙钟超时 + 白名单桥 = 宿主能力唯一暴露面）+ manifest 解析校验 + PluginManager 安装门（zip-slip 守卫/干跑/撞名拒装）+ 插件工具（ToolSource.PLUGIN，审批默认 ASK） | 碰 Android、开放 Java 互操作、生产路径使用无守卫形态（UnguardedRhino 仅测试引用）、绕过安装门直写 plugins 目录 |
 | `core:database` | Room 数据库/实体/DAO（实体为纯 Room + String） | 依赖 core:model、放 UI |
@@ -132,7 +133,9 @@ core:agent ──→ core:model + core:domain + core:session + core:a2ui （主�
 core:kernel ──→ core:model + core:domain + core:session + core:agent （run 级调度壳：会话串行/跨会话并行/取消/observe；纯 JVM，见 §14）
 core:runtime ──→ core:model + core:domain + core:session + core:agent + core:kernel + core:flow
 core:flow ──→ core:model + core:agent （流程引擎：DAG 链调度，节点协作与历史取段经 FlowCollabRunner/FlowHistorySource 宿主注入）
-core:audio ──→ 无内部模块    （录音 + WAV 封装，纯协程 JVM）
+feature:pets ──→ core:audio + core:live2d （语音与本地 Live2D 渲染；会话和绑定通过 domain 端口）
+core:audio ──→ core:model + core:domain （音频设备、语音控制器及播放响度）
+core:live2d ──→ 无内部模块 （Android NDK / CMake + 既有 JNI ABI）
 core:automation ──→ core:model + core:domain （触发、派发与记录；任务体经 TaskRunner 接口接入）
 core:plugin ──→ core:domain （Rhino 沙箱 + manifest/manager/插件工具：纯 Kotlin JVM · java-library，外部坐标 org.mozilla:rhino + kotlinx-serialization/coroutines；方案 → design/功能/插件生态/方案.md）
 core:tools ──→ core:model + core:domain    （实现接口 + 用模型：MCP/本地工具引擎）

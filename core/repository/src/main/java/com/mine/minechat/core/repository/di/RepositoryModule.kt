@@ -24,6 +24,7 @@ import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
 import com.mine.minechat.core.domain.repository.ToolSettingsRepository
 import com.mine.minechat.core.domain.repository.UsageStatsRepository
 import com.mine.minechat.core.domain.repository.VoiceProfilesRepository
+import com.mine.minechat.core.domain.repository.PetSettingsRepository
 import com.mine.minechat.core.domain.repository.WorldBookRepository
 import com.mine.minechat.core.domain.session.SessionLogSource
 import com.mine.minechat.core.domain.session.SessionQuery
@@ -51,6 +52,7 @@ import com.mine.minechat.core.repository.WebSearchSettingsRepositoryImpl
 import com.mine.minechat.core.domain.repository.WebSearchSettingsRepository
 import com.mine.minechat.core.repository.UsageStatsRepositoryImpl
 import com.mine.minechat.core.repository.VoiceProfilesRepositoryImpl
+import com.mine.minechat.core.repository.PetSettingsRepositoryImpl
 import com.mine.minechat.core.repository.WorldBookRepositoryImpl
 import com.mine.minechat.core.repository.SessionQueryImpl
 import com.mine.minechat.core.session.FileSessionLogSource
@@ -66,6 +68,7 @@ import org.koin.dsl.module
 
 // 实现层唯一装配点：绑定 core/domain 接口 → 本层实现，并聚合 database / datastore / network 三子模块
 val repositoryModule = module {
+    single<PetSettingsRepository> { PetSettingsRepositoryImpl(get()) }
     includes(databaseModule, dataStoreModule, networkModule)
 
     // 提供商 api_key 落盘编解码（Android Keystore AES-256-GCM）

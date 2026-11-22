@@ -1,0 +1,2 @@
+-keep class com.arkueid.alive2d.Live2D { *; }
+-keep class com.arkueid.alive2d.Live2DModel { *; }

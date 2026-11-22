@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Looper
+import androidx.annotation.RequiresApi
 import com.mine.minechat.core.model.log.MineLog
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -71,6 +72,7 @@ internal class AndroidCoarseLocationSource(
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.R)
     @SuppressLint("MissingPermission")
     private suspend fun requestApi30(manager: LocationManager, provider: String): CoarseFix? =
         suspendCancellableCoroutine { cont ->

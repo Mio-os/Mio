@@ -1,6 +1,7 @@
 package com.mine.minechat.core.datastore.di
 
 import com.mine.minechat.core.datastore.PreferenceSettingsDataStore
+import com.mine.minechat.core.datastore.PetSettingsDataStore
 import com.mine.minechat.core.datastore.SelectionDataStore
 import com.mine.minechat.core.datastore.SettingsDataStore
 import com.mine.minechat.core.datastore.ToolDescriptionDataStore
@@ -16,6 +17,7 @@ import com.mine.minechat.core.datastore.videoProfiles
 val dataStoreModule = module {
     single { SettingsDataStore(androidContext()) }
     single { PreferenceSettingsDataStore(androidContext()) }
+    single { PetSettingsDataStore(androidContext()) }
     single { SelectionDataStore(androidContext()) }
     single { com.mine.minechat.core.datastore.SessionPermissionDataStore(androidContext()) }
     single(named("advanced_image_profiles")) { androidContext().advancedImageProfiles }

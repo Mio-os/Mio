@@ -1,0 +1,45 @@
+package com.mine.minechat.feature.pets
+
+import com.mine.minechat.core.audio.TtsPlaybackState
+import com.mine.minechat.core.audio.VoiceInputState
+import com.mine.minechat.core.model.Assistant
+import com.mine.minechat.core.model.ChatSession
+import com.mine.minechat.core.model.PetBinding
+import com.mine.minechat.core.model.PetSettings
+import com.mine.minechat.feature.pets.model.PetModel
+
+internal data class PetsCatalog(
+    val settings: PetSettings = PetSettings(),
+    val assistants: List<Assistant> = emptyList(),
+    val sessions: List<ChatSession> = emptyList(),
+    val loaded: Boolean = false,
+) {
+    val assistant get() = assistants.firstOrNull { it.id == settings.binding?.assistantId }
+    val session get() = sessions.firstOrNull {
+        it.id == settings.binding?.sessionId && it.assistantId == assistant?.id
+    }
+    val binding: PetBinding?
+        get() = settings.binding?.takeIf { assistant != null && (it.sessionId == null || session != null) }
+}
+
+internal data class PetsControls(
+    val panelOpen: Boolean = false,
+    val drafts: Map<PetBinding, String> = emptyMap(),
+    val sending: Boolean = false,
+    val binding: Boolean = false,
+    val importing: Boolean = false,
+    val error: String? = null,
+)
+
+internal data class PetsUiState(
+    val catalog: PetsCatalog = PetsCatalog(),
+    val tasks: PetTasksSnapshot = PetTasksSnapshot(),
+    val controls: PetsControls = PetsControls(),
+    val voice: VoiceInputState = VoiceInputState(),
+    val playback: TtsPlaybackState = TtsPlaybackState(),
+    val model: PetModel? = null,
+) {
+    val draft: String get() = controls.drafts[catalog.binding].orEmpty()
+    val busy: Boolean get() = controls.sending || controls.binding
+    val error: String? get() = controls.error ?: voice.error ?: playback.error
+}
