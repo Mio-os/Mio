@@ -63,10 +63,12 @@ MineChat/  (D:\Mine\MineChat)
 │               └── CrashGuard.kt      · 全局未捕获异常钩子：垂死进程经 CrashReportStore 同步留档（堆栈+日志+标记）后交还系统默认处理器（自持 store 实例，不依赖 Koin 就绪）
 │       └── res/                       · 静态资源（只进 app/src/main/res/）
 │           ├── drawable/              · 图标 / 背景 / 分割线 / 选择器
-│           │   ├── ic_launcher_foreground.xml · 启动图标前景层（黑底白 M）
+│           │   ├── ic_launcher_background.xml · 启动图标纯矢量背景层（黑曜石底面 + 石墨银漫反射微光与玻璃倾角光泽）
+│           │   ├── ic_launcher_foreground.xml · 启动图标纯矢量前景层（液态磨砂玻璃折带 M + 悬浮珍珠白水滴圆点，多层 aapt 渐变与边沿高光）
+│           │   ├── ic_launcher_monochrome.xml · 启动图标纯矢量单色层（适配 Android 13+ 系统主题图标）
 │           │   └── ic_splash_wordmark.xml · 启动屏矢量文字标（288dp 画布 + 居中组 0.89×：All That Is , Mine + 所见皆属我 MineChat 转曲路径；标题同色描边加重字重 + 标题镜像倒影（scaleY=-1 + aapt:attr 线性渐变 30%→透明 + clip-path 镜像带）；色引 @color/splash_wordmark_*·splash_reflect_*）
 │           ├── mipmap-anydpi-v26/     · 只放启动图标
-│           │   └── ic_launcher.xml            · 自适应启动图标
+│           │   └── ic_launcher.xml            · 自适应启动图标（background / foreground / monochrome 三层全矢量）
 │           ├── values/                · strings / themes / colors（启动期最少）
 │           │   ├── colors.xml         · 启动期颜色（启动图标背景 + 启动屏纯白背景/纯黑文字标/倒影渐变两色）
 │           │   ├── strings.xml        · 仅 app_name（应用名；其余 UI 文案已下沉各 feature strings.xml）
