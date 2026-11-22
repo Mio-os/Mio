@@ -1,54 +1,57 @@
 package com.mine.minechat.feature.pets.overlay
 
-import android.annotation.SuppressLint
-import android.content.Context
-import android.graphics.PixelFormat
-import android.graphics.Rect
-import android.hardware.display.DisplayManager
-import android.os.Build
-import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
-import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.FrameLayout
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.unit.IntRect
+import androidx.core.view.ViewCompat
 import com.mine.minechat.feature.pets.model.PetModel
 import com.mine.minechat.feature.pets.model.PetTextureView
 import kotlin.math.roundToInt
 
-@SuppressLint("RtlHardcoded") // 悬浮窗按物理屏幕坐标拖动。
 internal class PetOverlayWindow(
-    service: Context,
+    private val display: PetOverlayDisplay,
     private val volume: () -> Float,
+    owners: PetOverlayOwners,
+    status: ComposeView,
     onClick: () -> Unit,
+    private val onDismiss: () -> Unit,
+    private val onAnchor: (PetAnchor) -> Unit,
 ) : View.OnTouchListener {
-    private val context = if (Build.VERSION.SDK_INT >= 30) {
-        val displays = requireNotNull(service.getSystemService(DisplayManager::class.java))
-        val display = requireNotNull(displays.getDisplay(Display.DEFAULT_DISPLAY))
-        service.createDisplayContext(display).createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
-    } else service
-    private val manager = requireNotNull(context.getSystemService(WindowManager::class.java))
-    private val frame = FrameLayout(context).apply {
-        contentDescription = "桌宠小窗"
+    private val frame = object : FrameLayout(display.context) {
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            if (event.actionMasked != MotionEvent.ACTION_OUTSIDE) return super.dispatchTouchEvent(event)
+            onDismiss()
+            return true
+        }
+    }.apply {
+        owners.attach(this)
+        contentDescription = "桌宠快捷菜单"
         setOnClickListener { onClick() }
         setOnTouchListener(this@PetOverlayWindow)
-        setOnApplyWindowInsetsListener { _, insets -> insets.also { post { reposition() } } }
+        val size = this@PetOverlayWindow.display.px(StatusDp)
+        val inset = this@PetOverlayWindow.display.px(StatusInsetDp)
+        addView(status, FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.END).apply {
+            setMargins(inset, inset, inset, 0)
+        })
+        ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
+            post { reposition() }
+            insets
+        }
     }
-    private val params = WindowManager.LayoutParams(
-        size(), size(), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-        PixelFormat.TRANSLUCENT,
-    ).apply {
-        gravity = Gravity.TOP or Gravity.LEFT
-        if (Build.VERSION.SDK_INT >= 30) setFitInsetsTypes(0)
-    }
+    // This is the only outside-touch observer. Action windows sit above this pet window.
+    private val params = overlayLayout(display.px(PetSizeDp), display.px(PetSizeDp),
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH)
     private var attached = false
     private var texture: PetTextureView? = null
-    private var movementBounds = Rect()
-    private var restingPosition: Pair<Int, Int>? = null
-    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var movementBounds = IntRect.Zero
+    private var displayBottom = 0
+    private var lastAnchor: PetAnchor? = null
+    private val touchSlop = ViewConfiguration.get(display.context).scaledTouchSlop
     private var downX = 0f
     private var downY = 0f
     private var startX = 0
@@ -56,18 +59,19 @@ internal class PetOverlayWindow(
     private var dragging = false
 
     fun show(model: PetModel, resolution: Int?, ready: () -> Unit, failed: () -> Unit) {
-        val view = PetTextureView(context, model, volume, resolution, onReady = ready, onError = failed)
+        val view = PetTextureView(display.context, model, volume, resolution, onReady = ready, onError = failed)
         texture?.let(frame::removeView)
         texture = view
-        frame.addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        frame.addView(view, 0, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         if (!attached) {
-            movementBounds = bounds()
-            val margin = (PetEdgeDp * context.resources.displayMetrics.density).roundToInt()
+            readBounds()
+            val margin = display.px(PetEdgeDp)
             params.x = movementBounds.left + margin
             params.y = movementBounds.top + margin
             resizeAndClamp()
-            manager.addView(frame, params)
+            display.manager.addView(frame, params)
             attached = true
+            publishAnchor()
         }
     }
 
@@ -77,30 +81,20 @@ internal class PetOverlayWindow(
         val y = params.y
         val width = params.width
         val height = params.height
-        movementBounds = bounds()
-        if (restingPosition != null) params.y = movementBounds.top
+        readBounds()
         resizeAndClamp()
         if (x != params.x || y != params.y || width != params.width || height != params.height) {
-            manager.updateViewLayout(frame, params)
+            display.manager.updateViewLayout(frame, params)
         }
+        publishAnchor()
     }
 
-    fun showEditingState(visible: Boolean) {
-        if (!attached || visible == (restingPosition != null)) return
-        if (visible) {
-            restingPosition = params.x to params.y
-            params.y = movementBounds.top
-            params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-        } else {
-            restingPosition?.let { (x, y) ->
-                params.x = x
-                params.y = y
-            }
-            restingPosition = null
-            params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-        }
-        clampPosition()
-        manager.updateViewLayout(frame, params)
+    private fun publishAnchor() {
+        val bounds = IntRect(params.x, params.y, params.x + params.width, params.y + params.height)
+        val anchor = PetAnchor(bounds, movementBounds, displayBottom)
+        if (lastAnchor == anchor) return
+        lastAnchor = anchor
+        onAnchor(anchor)
     }
 
     override fun onTouch(view: View, event: MotionEvent): Boolean {
@@ -123,18 +117,22 @@ internal class PetOverlayWindow(
     private fun move(event: MotionEvent) {
         val dx = event.rawX - downX
         val dy = event.rawY - downY
-        dragging = dragging || dx * dx + dy * dy >= touchSlop * touchSlop
+        if (!dragging && dx * dx + dy * dy >= touchSlop * touchSlop) {
+            dragging = true
+            onDismiss()
+        }
         if (!dragging || !attached) return
         params.x = startX + dx.roundToInt()
         params.y = startY + dy.roundToInt()
         clampPosition()
-        manager.updateViewLayout(frame, params)
+        display.manager.updateViewLayout(frame, params)
+        publishAnchor()
     }
 
     private fun resizeAndClamp() {
-        val available = size()
-        params.width = available.coerceAtMost(movementBounds.width().coerceAtLeast(1))
-        params.height = available.coerceAtMost(movementBounds.height().coerceAtLeast(1))
+        val available = display.px(PetSizeDp)
+        params.width = available.coerceAtMost(movementBounds.width.coerceAtLeast(1))
+        params.height = available.coerceAtMost(movementBounds.height.coerceAtLeast(1))
         clampPosition()
     }
 
@@ -144,22 +142,14 @@ internal class PetOverlayWindow(
         params.y = params.y.coerceIn(bounds.top, (bounds.bottom - params.height).coerceAtLeast(bounds.top))
     }
 
-    private fun size() = (PetSizeDp * context.resources.displayMetrics.density).roundToInt()
-
-    private fun bounds(): Rect {
-        if (Build.VERSION.SDK_INT >= 30) {
-            val metrics = manager.currentWindowMetrics
-            val bars = metrics.windowInsets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            val keyboard = frame.rootWindowInsets?.getInsets(WindowInsets.Type.ime())?.bottom ?: 0
-            return Rect(bars.left, bars.top, metrics.bounds.width() - bars.right, metrics.bounds.height() - maxOf(bars.bottom, keyboard))
-        }
-        val visible = Rect().also(frame::getWindowVisibleDisplayFrame)
-        return visible.takeUnless(Rect::isEmpty)
-            ?: context.resources.displayMetrics.let { Rect(0, 0, it.widthPixels, it.heightPixels) }
+    private fun readBounds() {
+        val (area, bottom) = display.area(frame)
+        movementBounds = area
+        displayBottom = bottom
     }
 
     fun close() {
-        if (attached) manager.removeViewImmediate(frame)
+        if (attached) display.manager.removeViewImmediate(frame)
         attached = false
         frame.removeAllViews()
         texture = null
@@ -168,3 +158,5 @@ internal class PetOverlayWindow(
 
 private const val PetSizeDp = 152
 private const val PetEdgeDp = 12
+private const val StatusDp = 12
+private const val StatusInsetDp = 9

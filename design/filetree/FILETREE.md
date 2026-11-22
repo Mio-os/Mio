@@ -1147,7 +1147,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── PetsUiState.kt · 桌宠绑定、任务和输入状态。
 │   │   │   ├── PetTasks.kt · 复用会话发送、运行历史和终态回复查询。
 │   │   │   ├── di/PetsModule.kt · 桌宠依赖注册。
-│   │   │   ├── component/PetPanel.kt · 显示绑定会话、多行输入、语音和运行记录的小窗。
+│   │   │   ├── component/PetInteractionCards.kt · 悬浮卡片、主题和绑定目标的任务输入框。
+│   │   │   ├── component/PetShortcuts.kt · 半轮盘按钮及宠物状态点。
+│   │   │   ├── component/PetTaskCard.kt · 最近任务、结果摘要和朗读操作。
+│   │   │   ├── component/PetVoiceCard.kt · 录音计时、转写状态和取消重试。
 │   │   │   ├── config/PetConfigRoute.kt · 桌宠配置路由与状态收集。
 │   │   │   ├── config/PetConfigScreen.kt · 绑定目标、完成后播报与分辨率设置。
 │   │   │   ├── config/PetConfigViewModel.kt · 配置页状态和设置保存。
@@ -1155,10 +1158,15 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── models/PetModelsScreen.kt · 公共模型列表、选用菜单和删除确认。
 │   │   │   ├── models/PetModelsViewModel.kt · 模型目录状态和导入、选用及删除操作。
 │   │   │   ├── settings/PetSettingsDestination.kt · 桌宠配置页的导航键。
-│   │   │   ├── overlay/PetOverlayController.kt · 悬浮服务状态和当前渲染模型。
+│   │   │   ├── overlay/PetOverlayCardWindow.kt · 局部卡片窗口、输入焦点和 IME 避让。
+│   │   │   ├── overlay/PetOverlayController.kt · 悬浮服务状态、宠物锚点和当前渲染模型。
+│   │   │   ├── overlay/PetOverlayControls.kt · 半轮盘、输入窗、语音宿主和任务窗切换。
+│   │   │   ├── overlay/PetOverlayDisplay.kt · 系统悬浮窗口参数与屏幕安全区域。
+│   │   │   ├── overlay/PetOverlayOwners.kt · Compose 悬浮宿主的生命周期与保存状态。
+│   │   │   ├── overlay/PetOverlayPlacement.kt · 半轮盘与局部卡片位置计算。
 │   │   │   ├── overlay/PetOverlayService.kt · 前台通知、权限撤销和悬浮窗渲染配置。
-│   │   │   ├── overlay/PetOverlayWindow.kt · 系统悬浮窗、拖动边界和编辑时的停靠。
-│   │   │   ├── overlay/PetPanelActivity.kt · 透明任务小窗、麦克风权限与会话跳转。
+│   │   │   ├── overlay/PetOverlayWindow.kt · 宠物渲染窗、拖动锚点和窗口外点按。
+│   │   │   ├── overlay/PetPanelActivity.kt · 语音与键盘兼容入口的局部 Activity。
 │   │   │   ├── model/PetModel.kt · 模型描述和包内资源校验。
 │   │   │   ├── model/PetModelStore.kt · 安装、列举、读取和删除用户导入的模型。
 │   │   │   ├── model/PetZip.kt · 有界解压单模型 ZIP。
@@ -1168,7 +1176,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── PetBindingTest.kt · 验证固定会话、进程内助手会话、草稿和录音追加。
 │   │       ├── PetTasksTest.kt · 验证发送目标、结果归属及排队投影。
 │   │       ├── PetSetupTest.kt · 验证绑定目标、当前模型、授权返回及启停状态。
-│   │       └── model/PetArchiveTest.kt · 验证 ZIP 路径、模型定位、删除和口型映射。
+│   │       ├── model/PetArchiveTest.kt · 验证 ZIP 路径、模型定位、删除和口型映射。
+│   │       └── overlay/PetOverlayPlacementTest.kt · 验证四角菜单、紧凑排列和键盘避让。
 │   ├── home/                        · 主页、桌宠、创作库与设置共用的导航容器。
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + androidx.activity.compose 供 BackHandler）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）

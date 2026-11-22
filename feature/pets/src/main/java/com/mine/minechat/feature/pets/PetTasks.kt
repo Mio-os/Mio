@@ -23,6 +23,7 @@ internal data class PetTask(
     val id: String,
     val state: String,
     val reply: PetReply?,
+    val failure: String? = null,
 )
 
 internal data class PetReply(val id: String, val text: String)
@@ -56,7 +57,8 @@ internal class PetTasks(
         presentation.live(sessionId),
         history.observe(sessionId).mapLatest { runs ->
             val recent = runs.sortedByDescending { it.time }.take(RecentTaskLimit).map { run ->
-                PetTask(run.id, run.state, run.reply?.let { reply(it) })
+                val failure = if (run.state == "failed") queries.run(run.id)?.failureCode?.let(::petFailureLabel) else null
+                PetTask(run.id, run.state, run.reply?.let { reply(it) }, failure)
             }
             runs.count { it.state == "queued" } to recent
         },
@@ -71,4 +73,10 @@ internal class PetTasks(
     }
 }
 
-private const val RecentTaskLimit = 5
+private fun petFailureLabel(code: String): String = when (code) {
+    "TERMINAL_COMMIT_FAILED", "RECEIPT_NOT_COMMITTED" -> "未能保存任务结果"
+    "TURN_FAILED" -> "本轮执行失败"
+    else -> code
+}
+
+private const val RecentTaskLimit = 3

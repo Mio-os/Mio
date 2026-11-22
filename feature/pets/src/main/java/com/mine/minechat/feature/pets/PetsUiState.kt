@@ -23,10 +23,14 @@ internal data class PetsCatalog(
         get() = settings.binding?.takeIf { assistant != null && (it.sessionId == null || session != null) }
 }
 
+internal data class PetSubmission(val binding: PetBinding, val runId: String, val queued: Boolean)
+
 internal data class PetsControls(
     val drafts: Map<PetBinding, String> = emptyMap(),
     val sending: Boolean = false,
     val error: String? = null,
+    val submitted: PetSubmission? = null,
+    val unread: PetBinding? = null,
 )
 
 internal data class PetsUiState(
@@ -40,5 +44,6 @@ internal data class PetsUiState(
     val taskSession get() = catalog.sessions.firstOrNull { it.id == taskSessionId && it.assistantId == catalog.binding?.assistantId }
     val draft: String get() = controls.drafts[catalog.binding].orEmpty()
     val busy: Boolean get() = controls.sending
-    val error: String? get() = controls.error ?: voice.error ?: playback.error
+    val submitted get() = controls.submitted?.takeIf { it.binding == catalog.binding }
+    val hasUnreadReply get() = catalog.binding?.let { it == controls.unread } == true
 }

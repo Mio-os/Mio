@@ -12,6 +12,7 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
+import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.feature.pets.PetConfiguration
 import com.mine.minechat.feature.pets.PetInteraction
@@ -35,9 +36,12 @@ class PetOverlayService : Service() {
     private val configuration: PetConfiguration by inject()
     private val interaction: PetInteraction by inject()
     private val models: PetModelStore by inject()
+    private val settings: SettingsRepository by inject()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var observing: Job? = null
     private var window: PetOverlayWindow? = null
+    private var controls: PetOverlayControls? = null
+    private var owners: PetOverlayOwners? = null
     private var permissionMonitor: AppOpsManager? = null
     private val permissionListener = AppOpsManager.OnOpChangedListener { _, _ ->
         scope.launch { if (!Settings.canDrawOverlays(this@PetOverlayService)) fail("悬浮窗权限已关闭") }
@@ -61,7 +65,7 @@ class PetOverlayService : Service() {
                 it.startWatchingMode(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, packageName, permissionListener)
             }
             observeModel()
-            scope.launch { interaction.panelVisible.collect { window?.showEditingState(it) } }
+            scope.launch { controller.activityVisible.filter { it }.collect { controls?.onActivityVisible() } }
         } catch (e: RuntimeException) {
             fail("无法启动桌宠", e)
         }
@@ -84,10 +88,8 @@ class PetOverlayService : Service() {
                         if (!controller.state.value.active) return@collectLatest
                         controller.loading()
                         controller.renderedPath = selected.first
-                        val host = window ?: PetOverlayWindow(this@PetOverlayService, { interaction.volume }, ::openPanel)
-                            .also { window = it }
+                        val host = window ?: createWindow().also { window = it }
                         host.show(model, selected.second.pixels, controller::running) { fail("模型无法显示，可在模型页更换模型") }
-                        host.showEditingState(interaction.panelVisible.value)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -97,13 +99,16 @@ class PetOverlayService : Service() {
         }
     }
 
-    private fun openPanel() {
-        if (controller.state.value.phase != PetOverlayPhase.Running) return
-        try {
-            startActivity(panelIntent())
-        } catch (e: RuntimeException) {
-            MineLog.w("Pets", "无法打开桌宠小窗", e)
-        }
+    private fun createWindow(): PetOverlayWindow {
+        val display = PetOverlayDisplay(this)
+        val owner = PetOverlayOwners().also { owners = it }
+        val surface = PetOverlayControls(this, display, owner, controller, interaction, settings).also { controls = it }
+        return PetOverlayWindow(
+            display, { interaction.volume }, owner, surface.statusView(),
+            onClick = { if (controller.state.value.phase == PetOverlayPhase.Running) surface.onPetClick() },
+            onDismiss = surface::onOutsideTouch,
+            onAnchor = surface::onAnchor,
+        )
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -120,19 +125,17 @@ class PetOverlayService : Service() {
     override fun onDestroy() {
         scope.cancel()
         permissionMonitor?.stopWatchingMode(permissionListener)
-        interaction.onPageVisible(false)
+        controls?.dismiss()
         window?.close()
+        owners?.close()
         controller.stopped()
         super.onDestroy()
     }
 
-    private fun panelIntent() = Intent(this, PetPanelActivity::class.java)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-
     private fun publishNotification() {
         val manager = requireNotNull(getSystemService(NotificationManager::class.java))
         manager.createNotificationChannel(NotificationChannel(PetChannel, "桌宠", NotificationManager.IMPORTANCE_LOW))
-        val open = PendingIntent.getActivity(this, 0, panelIntent(), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(this, 0, petPanelIntent(this), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 0, Intent(this, PetOverlayService::class.java).setAction(StopPetAction),
             PendingIntent.FLAG_IMMUTABLE)
         val icon = android.R.drawable.ic_menu_view
