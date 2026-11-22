@@ -11,6 +11,8 @@
     <!-- Mobile use M2 视觉通道：MediaProjection 截图（授权由系统确认框发起；FGS 类型 Android 14+ 强制） -->
     <uses-permission android:name="android.permission.MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.CAMERA" />
@@ -72,6 +74,21 @@
                     android:host="chat" />
             </intent-filter>
         </activity>
+        <activity
+            android:name="com.mine.minechat.feature.pets.overlay.PetPanelActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.pet"
+            android:theme="@style/Theme.MineChat.PetPanel"
+            android:windowSoftInputMode="adjustResize" />
+        <service
+            android:name="com.mine.minechat.feature.pets.overlay.PetOverlayService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-started Live2D desktop pet overlay" />
+        </service>
         <service
             android:name=".assist.MineChatVoiceInteractionService"
             android:exported="true"

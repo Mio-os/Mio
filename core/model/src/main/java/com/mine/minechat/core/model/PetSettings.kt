@@ -6,4 +6,5 @@ data class PetSettings(
     val binding: PetBinding? = null,
     val autoSpeak: Boolean = true,
     val modelPath: String? = null,
+    val bindingCode: String? = null,
 )

@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.audio.TtsPlaybackPhase
 import com.mine.minechat.core.audio.VoiceInputPhase
@@ -31,38 +32,48 @@ import com.mine.minechat.core.designsystem.component.EmptyStateHint
 import com.mine.minechat.core.designsystem.component.EntityCard
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.session.AgentLiveView
 import com.mine.minechat.feature.pets.PetTasksSnapshot
-import com.mine.minechat.feature.pets.PetsActions
 import com.mine.minechat.feature.pets.PetsUiState
+import com.mine.minechat.feature.pets.PetReply
+
+internal data class PetPanelActions(
+    val close: () -> Unit = {},
+    val onDraft: (String) -> Unit = {},
+    val send: () -> Unit = {},
+    val microphone: () -> Unit = {},
+    val listen: (PetReply) -> Unit = {},
+    val autoSpeak: (Boolean) -> Unit = {},
+    val openSession: () -> Unit = {},
+)
 
 private val TaskListHeight = 152.dp
 private val CloseIconSize = 20.dp
 private const val ReplyPreviewCharacters = 140
 
 @Composable
-internal fun PetPanel(state: PetsUiState, actions: PetsActions) {
+internal fun PetPanel(state: PetsUiState, actions: PetPanelActions) {
     Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
         Column(
             modifier = Modifier.padding(Dimens.spacingM),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
         ) {
             PetPanelHeader(state, actions)
-            PetConversation(state, actions)
+            PetConversation(state)
             PetComposer(state, actions)
             PetTaskList(state, actions)
+            state.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         }
     }
 }
 
 @Composable
-private fun PetConversation(state: PetsUiState, actions: PetsActions) {
+private fun PetConversation(state: PetsUiState) {
     val catalog = state.catalog
     if (!catalog.loaded) return
     if (catalog.binding == null) {
-        TextButton(onClick = actions.bind, enabled = !state.busy) {
-            Text(if (catalog.settings.binding == null) "选择助手和会话" else "重新绑定")
-        }
+        Text("请在桌宠设置中绑定助手", style = MaterialTheme.typography.bodySmall)
         return
     }
     val assistant = catalog.assistant?.name?.ifBlank { "未命名助手" }
@@ -76,7 +87,7 @@ private fun PetConversation(state: PetsUiState, actions: PetsActions) {
 }
 
 @Composable
-private fun PetPanelHeader(state: PetsUiState, actions: PetsActions) {
+private fun PetPanelHeader(state: PetsUiState, actions: PetPanelActions) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         val playing = when (state.playback.phase) {
             TtsPlaybackPhase.Idle -> "自动播报"
@@ -94,8 +105,8 @@ private fun PetPanelHeader(state: PetsUiState, actions: PetsActions) {
 }
 
 @Composable
-private fun PetComposer(state: PetsUiState, actions: PetsActions) {
-    val ready = state.catalog.binding != null && !state.controls.binding
+private fun PetComposer(state: PetsUiState, actions: PetPanelActions) {
+    val ready = state.catalog.binding != null
     EditorTextField(
         label = null, value = state.draft, onValueChange = actions.onDraft,
         modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4,
@@ -120,7 +131,8 @@ private fun PetComposer(state: PetsUiState, actions: PetsActions) {
 }
 
 @Composable
-private fun PetTaskList(state: PetsUiState, actions: PetsActions) {
+private fun PetTaskList(state: PetsUiState, actions: PetPanelActions) {
+    petRunStatus(state.tasks)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     if (state.catalog.session == null) return
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("最近任务", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
@@ -171,4 +183,10 @@ private fun petStateLabel(state: String): String = when (state) {
     "interrupted" -> "已中断"
     "skipped" -> "已跳过"
     else -> state
+}
+
+@Preview
+@Composable
+private fun PetPanelPreview() {
+    MineChatTheme { PetPanel(PetsUiState(), PetPanelActions()) }
 }
