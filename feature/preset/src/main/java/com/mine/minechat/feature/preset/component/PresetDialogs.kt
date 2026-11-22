@@ -41,7 +41,7 @@ internal fun PresetActionSheet(
             )
             add(
                 SheetAction(
-                    icon = AppIcons.Composer_File,
+                    icon = AppIcons.Export,
                     label = stringResource(R.string.preset_export),
                     onClick = onExport,
                 ),

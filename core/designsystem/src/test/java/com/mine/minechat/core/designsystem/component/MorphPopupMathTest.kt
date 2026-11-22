@@ -121,4 +121,39 @@ class MorphPopupMathTest {
         assertEquals(0f, end.translateY, 0.01f)
         assertEquals(0f, end.cornerRadius, 0.01f)
     }
+
+    @Test
+    fun `progress above 1 clamps strictly to target bounds without overshoot`() {
+        val anchor = Rect(left = 960f, top = 120f, right = 1040f, bottom = 200f)
+        val target = computeMorphPopupTargetRect(anchor, menuSize, viewport, marginPx = 24f, gapPx = 12f)
+        val frame = computeMorphPopupFrame(
+            anchor = anchor,
+            target = target,
+            contentSize = menuSize,
+            progress = 1.05f,
+            anchorCornerPx = 40f,
+            targetCornerPx = 36f,
+        )
+        assertEquals(target.left, frame.left, 0.01f)
+        assertEquals(target.top, frame.top, 0.01f)
+        assertEquals(target.right, frame.right, 0.01f)
+        assertEquals(target.bottom, frame.bottom, 0.01f)
+        assertEquals(1f, frame.scale, 0.0001f)
+    }
+
+    @Test
+    fun `fullscreen morph spring preset is slower than popup preset and matches content alpha helper`() {
+        val popupOpen = ContainerMorphPreset.Popup.openDurationMillis()
+        val fullOpen = ContainerMorphPreset.FullScreen.openDurationMillis()
+        val fullClose = ContainerMorphPreset.FullScreen.closeDurationMillis()
+        assertTrue("fullOpen=$fullOpen should be in 360..480ms", fullOpen in 360..480)
+        assertTrue("fullClose=$fullClose should be in 320..440ms", fullClose in 320..440)
+        assertTrue("fullOpen=$fullOpen should be slower than fullClose=$fullClose", fullOpen > fullClose)
+        assertTrue("fullOpen=$fullOpen should be slower than popupOpen=$popupOpen", fullOpen > popupOpen)
+
+        val anchor = Rect(left = 360f, top = 2200f, right = 720f, bottom = 2296f)
+        val screen = Rect(0f, 0f, 1080f, 2400f)
+        val mid = computeMorphPopupFrame(anchor, screen, IntSize(1080, 2400), progress = 0.42f, anchorCornerPx = 48f, targetCornerPx = 0f)
+        assertEquals(computeMorphContentAlpha(0.42f), mid.contentAlpha, 0.0001f)
+    }
 }

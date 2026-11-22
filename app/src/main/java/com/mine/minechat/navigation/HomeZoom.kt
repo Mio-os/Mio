@@ -1,9 +1,8 @@
 package com.mine.minechat.navigation
 
 import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -20,10 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -32,15 +28,17 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
+import com.mine.minechat.core.designsystem.component.ContainerMorphPreset
 import com.mine.minechat.core.designsystem.component.LocalHomeZoomAnchor
+import com.mine.minechat.core.designsystem.component.computeMorphContentAlpha
 import com.mine.minechat.core.designsystem.component.computeMorphPopupFrame
-import com.mine.minechat.core.designsystem.component.drawMorphPopupOuterShadow
+import com.mine.minechat.core.designsystem.component.drawMorphContainerFrame
 import kotlin.math.roundToInt
 
-// 主页转场参数：与 MorphPopup 共享同一套容器变形算法（快起顺收曲线 + 全程实色贴合胶囊 + EvenOdd 镂空外阴影）
-internal const val HomeEnterMillis = 300   // 进 Home 时长
-internal const val HomeExitMillis = 240    // 回 Chat 时长（镜像回放）
-internal val HomeMorphEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+// 主页转场规格：直接复用 ContainerMorphPreset.FullScreen（与 MorphPopup 同一套临界阻尼弹簧 + 几何/内容淡入/阴影引擎）
+private val HomeMorphPreset = ContainerMorphPreset.FullScreen
+internal val HomeEnterMillis: Int = HomeMorphPreset.openDurationMillis()
+internal val HomeExitMillis: Int = HomeMorphPreset.closeDurationMillis()
 // 聊天页（旧内容侧）交叉淡化完成点：在场度低于此值即全透明
 private const val ChatFadeBelow = 0.4f
 // 回退胶囊位形（锚点未上报时的兜底，对齐真实胶囊 128×32dp + 全圆角）
@@ -59,12 +57,12 @@ internal fun fallbackPillRect(layerWidth: Float, layerHeight: Float, density: Fl
 }
 
 // 本页「在场度」（1 = 完全在场 / 0 = 完全离场）：取 nav3 每内容的子转场，每页各持一根，
-// 预测返回 seek 直接驱动 morph；时长与曲线须与 NavTransitions.HomePush/HomePop 载体同值
+// 预测返回 seek 直接驱动 morph；弹簧物理与 MorphPopup 同源，时长载体由同一条弹簧精确推导
 @Composable
-private fun pageVisibility(millisFor: (EnterExitState) -> Int): State<Float> {
+private fun pageVisibility(specFor: (EnterExitState) -> FiniteAnimationSpec<Float>): State<Float> {
     val transition = LocalNavAnimatedContentScope.current.transition
     return transition.animateFloat(
-        transitionSpec = { tween(millisFor(targetState), easing = HomeMorphEasing) },
+        transitionSpec = { specFor(targetState) },
         label = "pageVisibility",
     ) { state -> if (state == EnterExitState.Visible) 1f else 0f }
 }
@@ -74,16 +72,16 @@ private fun pageVisibility(millisFor: (EnterExitState) -> Int): State<Float> {
 internal fun homeVisibility(zoomPair: Boolean): State<Float> =
     if (zoomPair) {
         pageVisibility { state ->
-            if (state == EnterExitState.Visible) HomeEnterMillis else HomeExitMillis
+            if (state == EnterExitState.Visible) HomeMorphPreset.openSpec() else HomeMorphPreset.closeSpec()
         }
     } else {
         fullVisibility()
     }
 
-// 聊天页在场度：时长与主页反向取值，保证同一段转场里两页同长（morph 与淡出同步）
+// 聊天页在场度：与主页取同一条弹簧，保证两页同长（morph 与淡出同步）
 @Composable
 internal fun chatVisibility(): State<Float> = pageVisibility { state ->
-    if (state == EnterExitState.PostExit) HomeEnterMillis else HomeExitMillis
+    if (state == EnterExitState.PostExit) HomeMorphPreset.openSpec() else HomeMorphPreset.closeSpec()
 }
 
 // 「非 morph 转场」用的常驻在场度：恒 1 ⇒ 形态全短路、TransitionInputBlocker 恒不挂
@@ -142,6 +140,7 @@ internal fun HomeZoomPane(
 ) {
     val anchor = LocalHomeZoomAnchor.current
     val backgroundColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val shadowColor = MaterialTheme.colorScheme.scrim
     val morphPath = remember { Path() }
     val shadowMorphPath = remember { Path() }
     val shadowCutoutPath = remember { Path() }
@@ -172,20 +171,15 @@ internal fun HomeZoomPane(
                     anchorCornerPx = localPill.height / 2f,
                     targetCornerPx = 0f,
                 )
-                drawMorphPopupOuterShadow(frame, shadowMorphPath, shadowCutoutPath, shadowDrawPath)
-                morphPath.rewind()
-                morphPath.addRoundRect(
-                    RoundRect(frame.left, frame.top, frame.right, frame.bottom, frame.cornerRadius, frame.cornerRadius),
+                drawMorphContainerFrame(
+                    frame = frame,
+                    backgroundColor = backgroundColor,
+                    shadowColor = shadowColor,
+                    morphPath = morphPath,
+                    shadowMorphPath = shadowMorphPath,
+                    shadowCutoutPath = shadowCutoutPath,
+                    shadowDrawPath = shadowDrawPath,
                 )
-                clipPath(morphPath) {
-                    drawRect(backgroundColor.copy(alpha = frame.surfaceAlpha))
-                    withTransform({
-                        translate(left = frame.translateX, top = frame.translateY)
-                        scale(scaleX = frame.scale, scaleY = frame.scale, pivot = Offset.Zero)
-                    }) {
-                        this@drawWithContent.drawContent()
-                    }
-                }
             },
     ) {
         Box(
@@ -193,7 +187,7 @@ internal fun HomeZoomPane(
                 .fillMaxSize()
                 .graphicsLayer {
                     val p = visible.value
-                    alpha = if (p >= 0.999f) 1f else ((p - 0.14f) / 0.56f).coerceIn(0f, 1f)
+                    alpha = if (p >= 0.999f) 1f else computeMorphContentAlpha(p)
                 },
         ) {
             content()

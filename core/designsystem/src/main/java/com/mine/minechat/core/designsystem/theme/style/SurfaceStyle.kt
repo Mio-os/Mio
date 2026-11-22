@@ -1,6 +1,5 @@
 package com.mine.minechat.core.designsystem.theme.style
 
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
@@ -8,7 +7,6 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.mine.minechat.core.designsystem.theme.glassHazeStyle
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 
 // 表面填充策略：一个槽位的表面「涂什么」，纯数据声明；组件只消费槽位，风格包整族换配方
@@ -62,9 +60,6 @@ data class SurfaceStyle(
     val elevation: Dp = 0.dp,
 )
 
-// 「气泡关闭」变体：玻璃态 = 无色玻璃，平涂/颗粒态 = 完全隐身（无填充、无描边、无投影）
-@Composable
-fun SurfaceStyle.untinted(): SurfaceStyle = when (val f = fill) {
-    is SurfaceFill.Glass -> copy(fill = f.copy(tint = Color.Transparent, hazeStyle = glassHazeStyle(Color.Transparent, f.blurRadius)))
-    else -> copy(fill = SurfaceFill.Solid(Color.Transparent), stroke = null, elevation = 0.dp)
-}
+// 「气泡关闭」变体：纯色 / 质感 / 玻璃三档统一完全隐身（无填充、无模糊、无描边、无投影）
+fun SurfaceStyle.untinted(): SurfaceStyle =
+    copy(fill = SurfaceFill.Solid(Color.Transparent), stroke = null, elevation = 0.dp)

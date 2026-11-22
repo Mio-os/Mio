@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.netcapture.component
 
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -52,7 +54,7 @@ internal fun ResponseContent(entry: NetworkLogEntry) {
     }
     val chunks = rememberSseChunks(body).value
     var view by rememberSaveable(entry.id) { mutableStateOf(ResponseView.Chunks) }
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize().padding(top = LocalSettingsTabsTopInset.current)) {
         ResponseSummary(entry = entry, chunkCount = chunks.size)
         if (chunks.isNotEmpty()) {
             ResponseViewSwitch(current = view, onSelect = { view = it })

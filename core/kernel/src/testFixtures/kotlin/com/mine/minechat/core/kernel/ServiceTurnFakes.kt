@@ -185,7 +185,6 @@ class FakeSettings : SettingsRepository {
         override suspend fun updateCustomTheme(theme: com.mine.minechat.core.model.CustomTheme): Boolean = error("unused")
         override suspend fun deleteCustomTheme(id: String): Unit = error("unused")
     override suspend fun setMessageAnimation(enabled: Boolean): Unit = error("unused")
-    override suspend fun setGlassBlur(enabled: Boolean): Unit = error("unused")
     override suspend fun setSidebarMode(mode: com.mine.minechat.core.model.SidebarMode): Unit = error("unused")
     override suspend fun setScrollBounce(enabled: Boolean): Unit = error("unused")
     override suspend fun setAvatarSurge(enabled: Boolean): Unit = error("unused")

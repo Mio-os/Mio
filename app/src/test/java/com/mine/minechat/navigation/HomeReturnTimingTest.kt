@@ -59,9 +59,11 @@ class HomeReturnTimingTest {
             }
         }
         try {
+            val enterFrames = (HomeEnterMillis / 16) + 8
+            val exitFrames = (HomeExitMillis / 16) + 8
             for (away in listOf(0L, 240L, 3000L, 60000L)) {
                 compose.runOnIdle { stack.add(HomeRoute) }
-                repeat(24) { frame() }
+                repeat(enterFrames) { frame() }
                 assertTrue(compose.onAllNodesWithText("placed chat content").fetchSemanticsNodes().isEmpty())
                 if (away > 0L) compose.mainClock.advanceTimeBy(away, ignoreFrameDuration = true)
                 compose.runOnIdle { stack.removeLastOrNull() }
@@ -69,7 +71,7 @@ class HomeReturnTimingTest {
                 var reveal = -1L
                 var settled = -1L
                 var previous = 0f
-                repeat(20) {
+                repeat(exitFrames) {
                     frame()
                     val now = compose.mainClock.currentTime - start
                     val placed = chatIsPlaced()
@@ -92,7 +94,7 @@ class HomeReturnTimingTest {
                 assertTrue("Home must still be entering", home.value in 0f..1f && home.value < 1f)
                 compose.runOnIdle { stack.removeLastOrNull() }
                 var reached = false
-                repeat(20) {
+                repeat(exitFrames) {
                     frame()
                     if (home.value < 0.999f && chat.value > 0f) {
                         assertTrue(chatIsPlaced())

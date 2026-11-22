@@ -22,8 +22,8 @@ internal fun RestoredMarkdownSection(
     val top = if (slice.range.first > 0 && slice.restore == null && !slice.beforeAnchor) MarkdownBlockGap else 0.dp
     val bottom = if (slice.beforeAnchor) MarkdownBlockGap else 0.dp
     Column(Modifier.padding(top = top, bottom = bottom), verticalArrangement = Arrangement.spacedBy(MarkdownBlockGap)) {
-        for (index in slice.range.first..slice.range.last.coerceAtMost(artifact.blocks.lastIndex)) {
-            ReadableMarkdownBlock(artifact, index, hazeState, htmlEnabled)
+        for (index in slice.range.first..slice.range.last.coerceAtMost(artifact.stableBlocks.lastIndex)) {
+            ReadableMarkdownBlock(artifact.stableBlocks[index], index, hazeState, htmlEnabled)
         }
     }
 }

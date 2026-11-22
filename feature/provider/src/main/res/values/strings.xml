@@ -77,6 +77,8 @@
     <string name="model_picker_search_hint">搜索模型</string>
     <string name="model_picker_select_all">全选</string>
     <string name="model_picker_deselect_all">取消全选</string>
+    <string name="model_picker_add">添加</string>
+    <string name="model_picker_added">已添加</string>
 
     <!-- 返回（ProviderDetail 自持顶栏返回键 contentDescription，语义同 designsystem 的折叠顶栏） -->
     <string name="settings_back">返回</string>

@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberBottomSheetState
@@ -27,15 +29,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.ModelCard
+import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.feature.provider.R
-
-// 模型挑选列表行距
-private val ModelPickerListSpacing = 8.dp
 
 // 行卡连点窗口：同一行在此窗口内的第二击并入上一次意图（系统双击超时 300ms）。
 private const val ModelPickerRepeatGuardMs = 300L
@@ -161,14 +160,17 @@ private fun ModelPickerList(
         }
     } else {
         LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(ModelPickerListSpacing),
+            verticalArrangement = Arrangement.spacedBy(Dimens.cardGroupItemSpacing),
             contentPadding = PaddingValues(bottom = Dimens.spacingL),
             modifier = modifier,
         ) {
-            items(filtered, key = { it.wireId }) { model ->
+            itemsIndexed(filtered, key = { _, it -> it.wireId }) { index, model ->
+                val added = model.wireId in selectedIds
                 ModelCard(
                     model = model,
-                    selected = model.wireId in selectedIds,
+                    isFirst = index == 0,
+                    isLast = index == filtered.lastIndex,
+                    trailing = { ModelPickerActionIcon(added = added) },
                     onClick = {
                         val nowNanos = System.nanoTime()
                         val last = lastAccepted
@@ -177,11 +179,22 @@ private fun ModelPickerList(
                         if (!isRepeat) {
                             lastAccepted = model.wireId to nowNanos
                             // 目标态在点击时刻取定，重复意图收敛到同一末态
-                            onToggle(model, model.wireId !in selectedIds)
+                            onToggle(model, !added)
                         }
                     },
                 )
             }
         }
     }
+}
+
+// 行尾状态图标：未添加显示 +，已添加显示 ✓（点击整行或图标即可切换）。
+@Composable
+private fun ModelPickerActionIcon(added: Boolean) {
+    Icon(
+        imageVector = if (added) AppIcons.Settings_Check else AppIcons.Add,
+        contentDescription = stringResource(if (added) R.string.model_picker_added else R.string.model_picker_add),
+        tint = if (added) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.size(Dimens.iconMedium),
+    )
 }

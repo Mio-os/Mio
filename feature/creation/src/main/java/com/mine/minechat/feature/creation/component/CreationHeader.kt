@@ -1,55 +1,90 @@
 package com.mine.minechat.feature.creation.component
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import com.mine.minechat.core.designsystem.component.SegmentTabRow
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
+import com.mine.minechat.core.designsystem.theme.glassBorderColor
+import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
+import com.mine.minechat.core.designsystem.theme.style.solidColor
+import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.textColors
+import com.mine.minechat.core.model.SurfaceStyleMode
 import com.mine.minechat.feature.creation.R
 
-// 严格遵循 Google M3 官方表面层级：浅色 surfaceBright(#FFFFFF) / 暗色 surfaceContainer(#1D2026)
+private val creationHairlineWidth = 1.dp
+private val modeTrackPad = 3.dp
+private val modeOptionGap = 2.dp
+private val modeOptionPadH = 12.dp
+private val modeOptionPadV = 5.dp
+private val sourceDotSize = 8.dp
+private val sourceChevronSize = 15.dp
+private val sourcePillPadH = 12.dp
+private val sourcePillPadV = 6.dp
+private val sourcePillGap = 8.dp
+
+// 与主聊天页同源：统一走 SurfaceEngine 的 Composer 槽位（混色底 + 磨砂颗粒 + 1dp glassBorderColor 发丝描边）。
 @Composable
-internal fun creationCardColor(): Color =
-    if (MaterialTheme.colorScheme.background.luminance() > 0.5f) {
-        MaterialTheme.colorScheme.surfaceBright
-    } else {
-        MaterialTheme.colorScheme.surfaceContainer
-    }
+internal fun CreationSurfaceCard(
+    shape: Shape,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, null)
+    Surface(
+        modifier = modifier.surface(style, shape),
+        shape = shape,
+        color = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        content = content,
+    )
+}
+
+// 与全局材质模式联动：纯色档零描边，质感/玻璃档走 glassBorderColor() + 1dp 发丝线。
+@Composable
+internal fun creationHairlineBorder(): BorderStroke? =
+    if (LocalSurfaceEngine.current.mode == SurfaceStyleMode.Plain) null
+    else BorderStroke(creationHairlineWidth, glassBorderColor())
 
 @Composable
-internal fun CreationHeaderRow(video: Boolean, onVideoChange: (Boolean) -> Unit) {
-    Column(
+internal fun CreationHeaderRow() {
+    Text(
+        text = stringResource(R.string.creation_library),
+        style = MaterialTheme.typography.headlineMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.textColors.primary,
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
-    ) {
-        Text(
-            text = stringResource(R.string.creation_library),
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.textColors.primary,
-        )
-        // 统一派发公共 SegmentTabRow：自动获得横拖切换、elastic 拉伸与全局玻璃态三层透镜
-        SegmentTabRow(
-            tabs = listOf(
-                stringResource(R.string.creation_tab_image),
-                stringResource(R.string.creation_tab_video),
-            ),
-            selected = if (video) 1 else 0,
-            onSelect = { onVideoChange(it == 1) },
-        )
-    }
+    )
 }
 
 @Composable
@@ -71,6 +106,98 @@ internal fun RecentWorksHeader(count: Int) {
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.textColors.secondary,
             )
+        }
+    }
+}
+
+@Composable
+internal fun MediaKindRow(
+    video: Boolean,
+    onVideoChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val trackStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.BottomBar, null)
+    Surface(
+        modifier = modifier.surface(trackStyle, CircleShape),
+        shape = CircleShape,
+        color = Color.Transparent,
+    ) {
+        Row(
+            modifier = Modifier.padding(modeTrackPad),
+            horizontalArrangement = Arrangement.spacedBy(modeOptionGap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MediaKindOption(
+                label = stringResource(R.string.creation_tab_image),
+                selected = !video,
+                onClick = { onVideoChange(false) },
+            )
+            MediaKindOption(
+                label = stringResource(R.string.creation_tab_video),
+                selected = video,
+                onClick = { onVideoChange(true) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun MediaKindOption(label: String, selected: Boolean, onClick: () -> Unit) {
+    val bg = if (selected) solidColor(SchemeColorSlot.PrimaryContainer) else Color.Transparent
+    val fg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.textColors.secondary
+    val borderMod = if (selected) {
+        creationHairlineBorder()?.let { Modifier.border(it, CircleShape) } ?: Modifier
+    } else Modifier
+    CompositionLocalProvider(LocalContentColor provides fg) {
+        Box(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(bg)
+                .then(borderMod)
+                .semantics { this.selected = selected }
+                .clickable(role = Role.Tab, onClick = onClick)
+                .padding(horizontal = modeOptionPadH, vertical = modeOptionPadV),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun SourceSelectorPill(label: String, isReady: Boolean, isMissing: Boolean, onClick: () -> Unit) {
+    val dotColor = when {
+        isMissing -> MaterialTheme.colorScheme.error
+        isReady -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.outline
+    }
+    val textColor = if (isReady) MaterialTheme.textColors.primary else MaterialTheme.textColors.secondary
+    val pillBorder = creationHairlineBorder()?.let { Modifier.border(it, CircleShape) } ?: Modifier
+    CompositionLocalProvider(LocalContentColor provides textColor) {
+        Row(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(solidColor(SchemeColorSlot.SurfaceContainerHigh))
+                .then(pillBorder)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = sourcePillPadH, vertical = sourcePillPadV),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(sourcePillGap),
+        ) {
+            Box(modifier = Modifier.size(sourceDotSize).clip(CircleShape).background(dotColor))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Icon(AppIcons.Chevron_Right, contentDescription = null, modifier = Modifier.size(sourceChevronSize))
         }
     }
 }

@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
@@ -44,16 +45,19 @@ internal fun ComposerBottomRow(
     pillAmplitude: StateFlow<Float>? = null,
     // 输入框有内容（草稿或附件）：有内容即可发送，生成中同样的键用于入队。
     canSend: Boolean = false,
+    // 吸收输入框下缝与气泡底边距：视觉位置与总高不变，把居中胶囊纵向热区扩至 ~47dp
+    topInset: Dp = 0.dp,
+    bottomInset: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
     Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = ComposerDimens.barMargin)
-            .height(ComposerDimens.buttonSize),
+            .height(ComposerDimens.buttonSize + topInset + bottomInset),
     ) {
-        Box(modifier = Modifier.align(Alignment.CenterStart)) { modelChip() }
-        Box(modifier = Modifier.align(Alignment.Center)) {
+        Box(modifier = Modifier.align(Alignment.TopStart).padding(top = topInset)) { modelChip() }
+        Box(modifier = Modifier.align(Alignment.TopCenter)) {
             ComposerDecorPill(
                 onAttachTap = onAttachTap,
                 onPillDoubleClick = onPillDoubleClick,
@@ -64,8 +68,12 @@ internal fun ComposerBottomRow(
                 awaitingFirstToken = awaitingFirstToken,
                 voiceState = voiceState,
                 pillAmplitude = pillAmplitude,
+                topTouchInset = topInset,
+                bottomTouchInset = bottomInset,
             )
-            attachmentMenu()
+            Box(modifier = Modifier.align(Alignment.TopCenter).padding(top = topInset)) {
+                attachmentMenu()
+            }
         }
         // 右侧只剩发送/停止一颗
         ComposerSendStopButton(
@@ -73,7 +81,7 @@ internal fun ComposerBottomRow(
             canSend = canSend,
             onSendClick = onSendClick,
             onCancelGenerate = onCancelGenerate,
-            modifier = Modifier.align(Alignment.CenterEnd),
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = topInset),
         )
     }
 }

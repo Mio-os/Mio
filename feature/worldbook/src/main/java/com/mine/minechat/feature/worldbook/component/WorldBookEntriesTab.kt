@@ -38,6 +38,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.component.BottomCreateToolbar
 import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.EmptyStateHint
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.minechat.core.designsystem.component.SectionLabel
 import com.mine.minechat.core.designsystem.component.SwipeDeleteCard
 import com.mine.minechat.core.designsystem.component.editorSwitchColors
@@ -99,6 +100,7 @@ internal fun WorldBookEntriesTab(
             contentPadding = PaddingValues(
                 start = Dimens.pageSideInset,
                 end = Dimens.pageSideInset,
+                top = LocalSettingsTabsTopInset.current,
                 bottom = Dimens.fabClearance,
             ),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),

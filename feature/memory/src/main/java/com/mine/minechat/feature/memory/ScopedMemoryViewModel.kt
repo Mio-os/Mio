@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 // 记忆页 VM：scope 参数化单 VM，全局/助手/会话三薄壳共用，bind 决定当前域。
 // bind 切域 = flatMapLatest 重订；文件操作使用当前绑定域。
@@ -32,13 +34,33 @@ class ScopedMemoryViewModel(
         .flatMapLatest { it?.let(memoryRepo::filesFlow) ?: flowOf(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    // 展示序的渲染源（内存镜像）；拖拽中忽略仓库回流，避免覆盖拖拽中的顺序（对齐 ProviderViewModel）
+    // 展示序的渲染源（内存镜像）；拖拽/写库中忽略同域旧序回流，防止松手闪回（对齐 ProviderViewModel）
     private val _files = MutableStateFlow<List<MemoryFile>>(emptyList())
     private var dragging = false
+    private var pendingReorders = 0
+    private var pendingScope: MemoryScope? = null
+    private var pendingOrder: Pair<MemoryCategory, List<String>>? = null
+    private val reorderLock = Mutex()
 
     init {
         viewModelScope.launch {
-            files.collect { if (!dragging) _files.value = it }
+            files.collect { incoming ->
+                val currentScope = scope.value
+                if (dragging || (pendingReorders > 0 && pendingScope == currentScope)) return@collect
+                val expected = pendingOrder
+                if (expected != null && pendingScope == currentScope) {
+                    val (cat, expectedNames) = expected
+                    val incomingNames = incoming.filter { it.category == cat }
+                        .sortedWith(compareBy({ it.sortOrder }, { it.name }))
+                        .map { it.name }
+                    if (incomingNames == expectedNames || incomingNames.toSet() != expectedNames.toSet()) {
+                        pendingOrder = null
+                        _files.value = incoming
+                    }
+                    return@collect
+                }
+                _files.value = incoming
+            }
         }
     }
 
@@ -50,9 +72,12 @@ class ScopedMemoryViewModel(
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
-    // 薄壳唯一接线：绑定域（同值去重，换域重订）
+    // 薄壳唯一接线：绑定域（同值去重，换域重订并清旧域拖拽等待态）
     fun bind(scope: MemoryScope) {
         if (this.scope.value == scope) return
+        dragging = false
+        dragOrder.value = null
+        pendingOrder = null
         this.scope.value = scope
     }
 
@@ -135,9 +160,8 @@ class ScopedMemoryViewModel(
         dragOrder.value = category to next
     }
 
-    // 拖拽结束：先把终序同步写进 _files 镜像（对齐 ProviderViewModel 的「拖拽序即渲染源」语义——
-    // 拆覆盖层前底序已是终态，松手零回跳），再拆覆盖层；随后一次性全量写回库，
-    // Room 回流到达时顺序与镜像一致，亦无视觉变化。
+    // 拖拽结束：先把终序同步写进 _files 镜像再拆覆盖层，随后串行原子写库；
+    // 写完并收到终序回流前屏蔽旧序快照，松手零回跳。
     fun onDragFinished() {
         if (!dragging) return
         dragging = false
@@ -148,7 +172,19 @@ class ScopedMemoryViewModel(
         }
         dragOrder.value = null
         val s = scope.value ?: return
-        viewModelScope.launch { memoryRepo.reorder(s, category, names) }
+        pendingScope = s
+        pendingOrder = category to names
+        pendingReorders++
+        viewModelScope.launch {
+            try {
+                reorderLock.withLock { memoryRepo.reorder(s, category, names) }
+            } catch (e: Exception) {
+                if (pendingScope == s && pendingOrder == category to names) pendingOrder = null
+                throw e
+            } finally {
+                pendingReorders--
+            }
+        }
     }
 
     private fun categoryOfTab(tab: Int): MemoryCategory = memoryCategoryOfTab(tab)

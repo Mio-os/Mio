@@ -141,7 +141,7 @@ internal fun PresetThemeButtonGroup(
 @Composable
 private fun PresetThemeButtonGroupPreview() {
     MineChatTheme {
-        var themeId by remember { mutableStateOf("brand") }
+        var themeId by remember { mutableStateOf("claude") }
         PresetThemeButtonGroup(
             themeId = themeId,
             onChangeTheme = { themeId = it },

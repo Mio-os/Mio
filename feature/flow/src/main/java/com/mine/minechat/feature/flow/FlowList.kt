@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.flow
 
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -105,7 +106,7 @@ private fun FlowListBody(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(top = Dimens.spacingL, bottom = Dimens.segmentTabClearance),
+                .padding(top = LocalSettingsTabsTopInset.current + Dimens.spacingL, bottom = Dimens.segmentTabClearance),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
             flows.forEach { flow ->

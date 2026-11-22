@@ -39,9 +39,9 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── DraftImageNavEntries.kt · 聊天附件预览路由、共享元素作用域与缩略图首帧快照。
 │           │   ├── ProviderNavEntries.kt · 单层提供商页签与通用、图片和语音详情的导航装配。
 │           │   ├── ToolsNavEntries.kt · 装配工具集合、详情、MCP 和插件导航，分派 Hanime、Mobile Use 与 Vercel 的设置入口。
-│           │   ├── HomeZoom.kt        · **Container Transform 同款**：pageVisibility（nav3 子转场，预测返回 seek 跟手）→ homeVisibility(zoomPair) + chatVisibility（时长反向，进 280ms / 出 220ms）；**HomeZoomPane = 等比缩放 morph 形状层**（`computeHomeZoomFrame`：bounds 自胶囊矩形逐帧 lerp 至全屏，clipPath 内经 `withTransform` 按外框宽占比等比缩放内容并居中对齐，告别拉开帷幕式裁剪，p=1 短路恒等绘制）+ **ChatZoomPane = 交叉淡化旧侧**（跌破 0.4 全透明）+ TransitionInputBlocker
-│           │   ├── NavForegroundDecorator.kt · 栈顶门控 entry decorator（手势被吞根治层，2026-10-16）：逐 entry（含转场期间的旧页）provide LocalNavForeground（本页 key == 回退栈顶）；判定读 entries 发生在组合内 → 栈一变同帧重组、门控即时切换；实现模式对齐 nav3 官方 BackStackAwareLifecycleNavEntryDecorator（那件降 lifecycle，本件只发信号不动 lifecycle，影响面收窄到返回手势）
-│           │   ├── NavTransitions.kt  · 页面切换转场（Fade/Push/Pop + HomePush(240)/HomePop(200)，Navigation 3 全局共用）：HomePush/HomePop = chat↔home 专项零视觉时长载体——scaleIn/scaleOut 目标恒 1f（零像素变化，只为撑满转场时钟：nav3 不设 KeepUntilTransitionsFinished，载体为 0 会把出场页立刻拆掉、缩放中断；载体时长＝两页 tween 时长 ⇒ 进度与 fraction 同轴）
+│           │   ├── HomeZoom.kt        · **Chat ↔ Home 容器变形桥接层**：直接消费 `MorphPopupMath.kt` 的 `ContainerMorphPreset.FullScreen` 临界阻尼弹簧、`computeMorphPopupFrame`、`computeMorphContentAlpha` 与 `drawMorphContainerFrame`（与 `MorphPopup` 同一套容器变形引擎与弹簧物理）；`pageVisibility` 承接 Nav3 预测返回 seek、`ChatZoomPane` 负责旧侧交叉淡化 + `TransitionInputBlocker`
+│           │   ├── NavForegroundDecorator.kt · 栈顶门控 + 页面级同窗浮层 entry decorator：逐 entry（含转场期间的旧页）provide LocalNavForeground（本页 key == 回退栈顶）并包裹独立 MorphOverlayHost，让页面 BackHandler 在转场期间自动失效、MorphPopup 仅画在所属页面顶层且离场即收口
+│           │   ├── NavTransitions.kt  · 页面切换转场（Fade/Push/Pop + HomePush/HomePop，Navigation 3 全局共用）：HomePush/HomePop = chat↔home 专项零视觉时长载体，时长直接由 `ContainerMorphPreset.FullScreen` 弹簧精确推导（`HomeEnterMillis`/`HomeExitMillis`），与两页弹簧进度同轴
 │           │   ├── AutomationFlowScreen.kt · 设置聚合页，底部页签切换自动化与流程图列表。
 │           │   ├── InterventionStepEntry.kt · 来源会话的配置、步骤详情与工具开关页的导航装配。
 │           │   ├── AutomationNavEntries.kt · 设置聚合页、会话自动化列表及任务详情、新建、绑定与工具设置的路由装配。
@@ -196,9 +196,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── ThinkingLevelDialog.kt · 思考档位弹窗（2026-11-05 旧样式恢复：居中卡 + 公共 ThinkingLevelSlider +「完成」，点档即写回模型、不关窗可连续调；**2026-11-13 换 FocuslessScrimDialog 壳：不抢焦点、键盘在场不收**）——chip 思考叉与配置菜单「思考」行共用（窄盒版 ThinkingLevelMenu 已退役）
 │   │       │   │   ├── ChatPermissions.kt · 会话权限状态与确认、审批弹窗接线
 │   │       │   │   ├── ConfigBoxPermissionMenu.kt · 会话权限三档菜单、用途说明和主菜单共用的带色点盾牌。
-│   │       │   │   ├── SessionViewMenu.kt · 锚定左侧第二格的会话视图和工作目录菜单。
+│   │       │   │   ├── SessionViewMenu.kt · 锚定左侧第二格的会话视图和工作目录菜单（含路径简写）。
 │   │       │   │   ├── ConfigBoxMenu.kt · 顶栏会话配置按钮接线与共用菜单；AppPopover 管理主菜单与二级菜单，压缩配置与立即执行分流。
-│   │       │   │   ├── ConfigBoxBindingRows.kt · 配置菜单中的资源绑定和已绑定工作区。
 │   │       │   │   ├── ConfigBoxCompressRow.kt · 压缩菜单单行标题与独立立即执行按钮；不显示副标题和导航箭头。
 │   │       │   │   ├── ConfigBoxRows.kt · 配置菜单通用行及思考、绑定、执行模式、工具和压缩摘要。
 │   │       │   │   ├── ToolsDetailPage.kt · 工具页内容体（2026-11-05 整页化：ToolsDetailBody 单页只剩本地工具——勾选 = 常驻、不勾 = 沉池子靠搜索；内容由 app 薄壳 slot 注入，宿主 = SessionConfigScreen）
@@ -462,8 +461,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── composer/PillRingStripTest.kt · 胶囊周长分段单测 5 例（2026-10-25 环迁胶囊缝）：整圈 = 三直边 + 两半圆且顺时针顺序正确 / 半圈收在底边中点 / 段落在右半圆内只画一段弧 / 跨直边与圆角逐段截断 / 比例超界夹取 + 空段不画
 │   │   │       ├── composer/ModelChipMenuLayoutTest.kt · 模型 chip 全链冒烟 1 例（Robolectric，2026-11-06）：点 chip 出两叉 → 点「模型」开出选择菜单（钉 `DropdownMenu` 固有宽度 × LazyColumn 崩溃的整链）
 │   │   │       ├── composer/ComposerTaskBarLayoutTest.kt · 模拟展开与收起的逐帧栏高、卡片底边和输入框位置
-│   │   │       ├── composer/ConfigBoxBindingRowsTest.kt · 工作区根目录、一级目录和深层目录的简写规则。
-│   │   │       ├── composer/ConfigBoxMenusLayoutTest.kt · 配置菜单冒烟 1 例（Robolectric，2026-11-06）：六行齐全 + 点「思考」弹旧版档位弹窗
+│   │   │       ├── composer/SessionViewMenuTest.kt · 工作区根目录、一级目录和深层目录的简写规则。
+│   │   │       ├── composer/ConfigBoxMenusLayoutTest.kt · 配置菜单冒烟（Robolectric）：六行齐全、不重复列出工作区行、点「思考」弹旧版档位弹窗
 │   │   │       ├── background/BackgroundMenuRowLayoutTest.kt · 后台中心菜单行冒烟 3 例（Robolectric）：标题/状态双列渲染 + 整行点击回调 + 状态文案右边缘对齐成一条 + 状态空串不出状态列（入口本体依赖 Koin VM，归真机验收）
 │   │   │       └── message/parts/richtext/
 │   │   │           ├── HtmlStyleTest.kt            · 样式子集单测（16 例）：白名单全解析 / 未知属性忽略 / font-weight 分档 / 颜色四形 + 具名色 / font-size 换算 / 暗色校正（黑字提亮保色相、亮字压暗）/ hasVisuals·blockSpanStyle / 块级 text-align / SpanStyle 映射 / 自身背景参与对比度 / 高亮笔浅底黑字深底白字（期望值 Color(Long) 字面量）
@@ -534,7 +533,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── PreferenceChatScreen.kt · 偏好·聊天子页（内容渲染五门〔Markdown/公式/正文 HTML/图表 Mermaid/代码块 HTML——后两门 = 富内容 A/B 门，正文 vs 代码块文案区分坑点〕+ 消息展示五项 + 聊天行为三开关，三分区气泡在 component/PreferenceChatGroups.kt，聊天行为三项仅落盘未接线）
 │   │       │   ├── PreferenceGeneralScreen.kt · 偏好·通用子页（启动逻辑单气泡〔已接启动恢复链〕）
 │   │       │   ├── PreferenceDebugScreen.kt · 偏好·调试子页（网络「记录 HTTP 响应体」单气泡〔已接线〕：app 订阅偏好流写 HttpCaptureGate，抓包页响应体采集随之开关，拨动下一条请求生效）
-│   │       │   ├── SettingsThemeConfigScreen.kt · 主题配置页固定进页配色，承载预设、自定义主题、创建与删除确认。
+│   │       │   ├── SettingsThemeConfigScreen.kt · 主题配置页，实时消费全局主题，承载预设、自定义主题、创建与删除确认。
 │   │       │   ├── SettingsFontConfigScreen.kt · 选择预设或自定义字体组，使用正文的选字规则显示自定义组的 Aa 样本，提供新建、编辑与删除入口。
 │   │       │   ├── SettingsFontCreateScreen.kt · 新建或编辑字体组，维护名称及中英文两个文件槽，按当前草稿实时预览正文。
 │   │       │   ├── FontFileStore.kt · 字体文件复制到私有目录 helper（filesDir/fonts，返回绝对路径）
@@ -585,7 +584,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │           ├── ProviderHubTabTest.kt · 校验四页顺序、三项窗口上限及逐页新建目标。
 │   │           ├── SettingsViewModelTest.kt · 设置模型的主题删除、选中与字体组管理。
 │   │           ├── SettingsThemeCreateScreenLayoutTest.kt · 一、二、三色创建表单布局冒烟。
-│   │           ├── SettingsThemeConfigScreenLayoutTest.kt · 主题配置布局、配色快照、选中尺寸及单项删除菜单。
+│   │           ├── SettingsThemeConfigScreenLayoutTest.kt · 主题配置布局、实时换色跟随、选中尺寸及单项删除菜单。
 │   │           ├── SettingsThemeCreateViewModelTest.kt · 生成规格、风格和提交重试回归。
 │   │           ├── SettingsThemeEditScreenLayoutTest.kt · 全局明暗与对侧草稿的布局、色盘样本和主题缺失状态。
 │   │           ├── SettingsThemeEditViewModelTest.kt · 原色读取、单槽隔离、取消、提交与失败。
@@ -622,8 +621,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── CreationLibraryViewModel.kt · Home 条目内的草稿、来源选择与作品发布。
 │   │   │   ├── CreationLibraryUiState.kt · 来源类型与 ID、加载及失效状态、提交条件与来源名解析。
 │   │   │   └── component/
-│   │   │       ├── CreationHeader.kt · 创作库顶部动态标题、图片/视频胶囊切换条与最近作品栏头。
-│   │   │       ├── SketchComposer.kt · 图片与视频共用的 SurfaceBright 一体式输入卡、来源胶囊、无边框描述框与生成底栏。
+│   │   │       ├── CreationHeader.kt · 创作库顶部标题、最近作品栏头、复用主聊天 Composer 表面槽位与 glassBorderColor 发丝描边的卡片容器，以及卡内「图片/视频」轨道枚举切换与「生成来源」胶囊。
+│   │   │       ├── SketchComposer.kt · 图片与视频共用的主聊天同槽一体式输入卡（左上图片/视频切换、中间 16dp 对齐提示词框、左下生成来源与参数、右下发送圆钮）。
 │   │   │       ├── ImageSourceSheet.kt · 通用模型与图片私有配置的完整展开分组选择弹层（含品牌图标）。
 │   │   │       ├── VideoWorkCard.kt · 视频作品按真实画幅展示的两列瀑布流缩略图卡、时长角标、预览与长按删除。
 │   │   │       └── RecentCreationItem.kt · 作品按尺寸还原画幅的缩略图卡、角标与渐变提示词叠层。
@@ -1150,7 +1149,9 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── component/       · 主页私有子组件（§1 两次法则：暂无第二消费方，不上提 designsystem）
 │           │   │   ├── HomeDashboard.kt · 主页页签内容：顶部品牌标题 MineChat 与紧接上方的 HomeStatsPanel 用量看板。
 │           │   │   ├── HomeStatsPanel.kt · 主页居中用量看板：居中 Token 渐变主卡与双栏分割消息卡。
-│           │   │   └── HomeBottomBar.kt · 圆角悬浮全条底栏，含四页签与中央纯图标回聊天主色圆钮（按压缩放反馈）。
+│           │   │   ├── HomeBottomBar.kt · 圆角悬浮全条底栏：普通模式内置与 `SegmentTabRow` 同款的 `surfaceBright` 连续滑动选中胶囊 + 图标色插值 + 中央主色回聊天圆钮；玻璃模式分派 `HomeBottomBarGlass`。
+│           │   │   ├── HomeBottomBarGlass.kt · Home 底栏液态玻璃三层实现（底座+落点光晕 / `alpha=0` 主色图标采样层 / `rememberCombinedBackdrop` 顶层水滴折射透镜，共用 `rememberGlassLensLift` 与 `homeBarSlotGesture`，绝不瞬移）。
+│           │   │   └── HomeBottomBarMotion.kt · Home 底栏普通/玻璃双模式共用的 5 槽映射、连续滑块状态机与 `touchSlop` 弹簧拖拽手势。
 │           │   ├── navigation/HomeRoute.kt · HomeRoute（data object，主页路由；进出场 = nav3 一等路由页 SinglePane，⚠ 不可再当覆盖层渲染——同路由双用即「Key HomeRoute was used multiple times」崩溃；缩放/淡入由 app 壳 HomeZoomPane 按本页在场度演：自胶囊锚点 0.72 长出 + 快速淡入、离场镜像回放，锚点由 chat 胶囊经 LocalHomeZoomAnchor 上报）
 │           │   └── di/HomeModule.kt · homeModule：viewModelOf(HomeViewModel)（VM 的仓库构造参数由 Koin 自动解析，仓库注册在 RepositoryModule）
 │           └── res/values/strings.xml · 主页文案（home_tab_*：主页/新建/设置 + home_title「MineChat」品牌标题（translatable=false）+ home_stats_*：今日用量/tokens/累计/今日消息/累计消息/占位）
@@ -1312,12 +1313,13 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── CustomFontGroup.kt · 可序列化的自定义字体组，保存组 ID、名称以及英文槽和中文槽的文件路径。
 │   │       ├── ThemeSettings.kt    · 主题设置模型（colorMode/themeId/dynamicColor/customThemes）
 │   │       ├── StartupSnapshot.kt  · 冷启动预填快照：模型/助手/会话三指针 + restoreLastSession 开关的 SP 镜像同步读结果，供 ChatSelection 构造期首帧预填；默认全空+开关开，权威源仍 DataStore
-│   │       ├── EffectSettings.kt · 头像涌动、消息动画、毛玻璃、导航栏、侧边栏与滚动回弹的特效偏好。
+│   │       ├── EffectSettings.kt · 头像涌动、消息动画、界面材质模式（纯色/质感/玻璃）、侧边栏与滚动回弹的特效偏好。
 │   │       ├── PreferenceSettings.kt · 正文白名单 HTML、Mermaid、Markdown、公式及展示交互偏好。
 │   │       ├── UserProfile.kt        · 用户档案（名称+头像+persona）；home 设置页签用户头/用户消息头部/用户资料页消费；persona = {{persona}} 宏数据源
 │   │       ├── AssistantHeaderDisplay.kt · 「助手头像显示」二选一枚举（Assistant 助手 / Model 模型）
 │   │       ├── SidebarMode.kt      · 「侧边栏模式」二选一枚举（Overlay 覆盖默认 / Push 挤压）
-│   │       ├── NavBarMode.kt       · 「导航栏模式」二选一枚举（Normal 普通默认 / Glass 液态玻璃折射与高光）
+│   │       ├── SurfaceStyleMode.kt · 全局「页面材质」三选一枚举（Plain 纯色 / Texture 质感颗粒描边 / Glass 毛玻璃与液态玻璃）
+│   │       ├── PageLayoutMode.kt   · 公共骨架「导航模式」二选一枚举（Simple 简洁折叠顶栏默认 / Advanced 进阶透明悬浮顶栏）
 │   │       ├── FontSettings.kt    · 字体设置模型，保存已选字体组 ID 与自定义字体组列表。
 │   │       ├── ChatMessage.kt      · 聊天消息、角色与来源。消息记录分支版本、内容分片、模型用量与生成统计，子代理报告可携带交付轮次标记。
 │   │       ├── ChatMessagePart.kt  · 消息内容块 sealed（Thinking/Text/Tool/Image/Document/Summary/Deliverable/**A2ui**）；思考块唯一来源 = 上游原生思考字段（ChatStreamEvent.ThinkingDelta），正文即正文不做推断性改写；**Thinking.signature = Claude 加密签名、Tool.toolCallId = 服务商原样调用 id（2026-10-28 B 轮，跨任务原样回传的前提：缺签名 Claude 400、缺 id 配对失败）**；**A2ui（2026-11-12 A2UI 迁入）= raw 单一真相**（哨兵标签全文，closed 由尾标签推导不落库）；Summary = 真树一等节点：所在消息 role 恒 Assistant 且唯一 part，树上插在折叠段末条之后并把后续重挂到自己名下，「折叠」只体现在读取窗口 ChainWindow；⚠ modelId 不在 part、落 message.model_id
@@ -2748,9 +2750,11 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   │   ├── SurfaceStyle.kt    · 渲染态数据模型：SurfaceFill（Solid 平涂 / Grain 平色+softlight 颗粒 / **Gradient 渐变（色站+CSS 语义角度，P4）** / Glass tint+已解析 HazeBlurStyle）+ SurfaceStroke + SurfaceStyle(fill, stroke, elevation) + untinted()（气泡关 = 无色玻璃 / 完全隐身）
 │           │   │   │   ├── GrainTexture.kt    · 噪点贴图登记处（GrainTextures.softNoise）+ 进程级 BitmapShader REPEAT Brush 缓存（物理像素平铺、一张只解码一次）
 │           │   │   │   └── SurfaceModifier.kt · 表面的投影、填充与描边，支持连续表面的开放边描边。
-│           │   │   └── preset/             · 2 套预设主题（品牌蓝 + Claude）；主题 id 命中不到即回落首个（`Theme.kt` 内联 `PresetThemes.first()`）
-│           │   │       ├── BrandPreset.kt   · 品牌蓝（primary #1F6FEB）
-│           │   │       └── ClaudePreset.kt  · Claude
+│           │   │   └── preset/             · 4 套预设主题（默认 Claude + 马卡龙 + 松烟绿 + 墨岩）；主题 id 命中不到即回落首个（`Theme.kt` 内联 `PresetThemes.first()`）
+│           │   │       ├── ClaudePreset.kt   · Claude（默认，象牙暖底 + 赤陶橙）
+│           │   │       ├── InkstonePreset.kt · 墨岩（极简中性石墨黑白灰阶）
+│           │   │       ├── MacaronPreset.kt  · 马卡龙（樱花粉 + 海盐青 + 薰衣草紫三色容器）
+│           │   │       └── PineInkPreset.kt  · 松烟绿（低饱和松墨青绿 + 青瓷纸底）
 │           │   ├── component/      · 公共组件（两次法则上提于此）
 │           │   │   ├── BrandIcon.kt        · 品牌 SVG **内部渲染器**（internal；不对外派发）：按 `LocalDarkMode.current` 选 `-on-light`/`-on-dark` 变体；剪影随 onSurface 着色 / 真彩原样；背景由 `EntityIcon` 统一画
 │           │   │   ├── BrandIconResolver.kt · 品牌名→资产解析（provider/model/tools 三子目录清单缓存 + 各类别匹配链：提供商 **精确 slug→人工别名→未命中回字母**（无正则/无模糊，`N` 不再误中 tencentcloud）/ **模型 一图标一规则：`modelKeyOf` 归一化（只留最后一个 `/` 之后 → 从首字符起连续取英文字母/数字，撞到别的字符即停，不枚举连接符 → 小写）+ `modelIconKeyFor` 查 `MODEL_ICON_ALIASES`（归一化名与别名集合任一成员完全相等；未登记按图标基名 1:1）——**正则链 matchBrand/BRAND_\* 十八条已整体拆除（2026-11-11 用户令）**；别名现状：hunyuan={hy3,hy4,tencent}、openai={gpt}、agnesai={agnes}、qwen={qwen3,qwen4}/ 工具 精确+别名；**文件名解析 `slug[-color][-on-light|-on-dark|-light|-dark]` → base/light/dark 变体，按当前主题选**；产出 BrandAsset(fileName, silhouette)，剪影判定按文件缓存）
@@ -2783,18 +2787,21 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── ModelCard.kt        · 模型行卡（单列通栏：EntityIcon 32 + 名称 titleMedium 单行省略 + ModelSubtitleText 副标文字行〔类型中文名；仅 CHAT 追加「 · 文本、图像」输入模态，bodySmall 次色〕 + 可选行尾「更多」三点按钮〔onOpenSettings 非空才渲染：More_Vertical 24dp（EntityCard 行尾同款）、热区=按钮本身、子级 clickable 不连带整卡点击；提供商列表接编辑表单，挑选器/选择器传 null 无按钮〕；横内边距/图标间距走 EntityCard 标准（16/12），竖内边距 12 / 名称→副标 2；已添加模型 / 自动获取 / 模型选择器共用，selected = primaryContainer 高亮不打勾；交互 = M3 标准 combinedClickable〔单击抬手即生效 + 同帧涟漪，onLongClick 传 null 即无长按：提供商列表删除 / 选择器取消选择〕——**禁止改回双击手势层**，理由见 ShortDoubleTapGestureLayer 红线）
 │           │   │   ├── AppPopover.kt      · **锚点浮层唯一收口件（2026-11-13 全局立法，规则 → ui-rules.md §3.12）**：一个 AppPopover 同时给四件事——① 开合语义 AppPopoverState.toggle()/open()/dismiss()〔+Saver，触发点写 state::toggle，禁写 = true〕② 无焦点 PopupProperties(focusable=false)（不抢窗口焦点 / 不收键盘 / 不断焦点链）③ **拦截层**（开着时全屏透明 focusless Popup 接住点按 = 收：二次点锚点 = 收、点外部 = 收，且**不穿透**到底层控件）④ 返回键归属（自注册 BackHandler，宿主不再逐处补）；两形态 = AppPopover(state)（单锚点）/ AppPopover(expanded, onDismiss)（派生状态，多行共用一张菜单）；为什么拦截层不可省 → focusless 窗口收不到 ACTION_OUTSIDE、Popup 的 onDismissRequest 不触发（FocuslessScrimDialog 同款实证），只改取反会「收了又弹」；⚠ content 内必须再嵌独立窗口浮层（DropdownMenu/Popup），行内直挂布局会被拦截层吃点按；机械闸门 = popoverGate；@Stable 状态 + Saver，Preview 无返回键派发者时跳过 BackHandler
 │           │   │   ├── ModelSelectMenu.kt · 公共模型选择菜单，按提供商分组。AppPopover 管理开合，Material3 Popup 定位按实际窗口宽度水平居中，纵向按锚点翻面。
-│           │   │   ├── MorphOverlayHost.kt · 全局同窗浮层宿主（挂在 `MainActivity` 根层，与 `AppSnackbarRoot` 同构）：主窗口最顶层承接 `MorphPopup`，消除 Android `Popup` 建窗延迟并支持同窗毛玻璃采样
-│           │   │   ├── LiquidGlassNavSurface.kt · 导航栏液态玻璃封装（`io.github.kyant0:backdrop`）与 `LocalNavBarMode` 下发口：仅 `NavBarMode.Glass` 启用折射与高光，供 `HomeBottomBar`、`SegmentTabRow` 与创作库滑块复用
-│           │   │   ├── MorphPopup.kt      · 通用「触发态 ↔ 展示态」同窗流式形态弹窗（复用 `AppPopoverState` 与 §3.12 契约）：投递到 `MorphOverlayHost`、就绪后从 `0f` 点火单时钟弹簧、触发态与展示态同壳交叉淡化、支持 `SurfaceStyle + HazeState`（毛玻璃/颗粒/描边）与 `anchorRectOverride`（无宿主时自动回退 `Popup`）；已接入聊天顶栏后台中心、会话配置菜单、底部胶囊附件菜单
-│           │   │   ├── MorphPopupMath.kt  · `MorphPopup` 纯几何算法（防越界目标定位、`min(宽比,高比)` 等比缩放、`PathFillType.EvenOdd` 镂空外阴影与内容裁剪绘制）
+│           │   │   ├── MorphOverlayHost.kt · 页面级同窗浮层宿主（挂在每个 NavEntry 的 `NavForegroundDecorator`）：在当前页面顶层画布承接 `MorphPopup`，消除 Android `Popup` 建窗延迟、支持同窗毛玻璃采样，并提供宿主局部坐标换算以防页面转场缩放/平移导致锚点漂移
+│           │   │   ├── LiquidGlassNavSurface.kt · 导航栏与悬浮胶囊液态玻璃封装（`io.github.kyant0:backdrop`）：仅在 `LocalSurfaceEngine.current.isGlass` 时启用折射与高光，供 `HomeBottomBar`、`SegmentTabRow`、`SegmentTabAction` 与 `SettingsFloatingTopBar` 复用
+│           │   │   ├── LiquidGlassLensState.kt · 液态玻璃水滴透镜统一抬落与连续帧拖动控制器（`rememberGlassLensLift` / `rememberGlassDragFollower` / `stepCriticallyDampedSpring`）：按下鼓起、轻点切页滑到目标位再落平；拖动期由不中断的 `withFrameNanos` 临界阻尼弹簧逐帧追目标（`ACTION_MOVE` 只改目标不重启协程，静止自动休眠），供 `SegmentTabRow` 与 `HomeBottomBar` 共用
+│           │   │   ├── MorphPopup.kt      · 通用「触发态 ↔ 展示态」同窗流式形态弹窗（复用 `AppPopoverState` 与 §3.12 契约）：投递到页面级 `MorphOverlayHost`、就绪后从 `0f` 点火临界阻尼弹簧（无超调、亚像素收尾）、触发态与展示态同壳交叉淡化、离开前台（`LocalNavForeground` 转 false）立刻卸载不播回缩、支持 `SurfaceStyle + HazeState` 与 `anchorRectOverride`（无宿主时回退 `Popup`）；已接入聊天顶栏后台中心、会话配置菜单、底部胶囊附件菜单
+│           │   │   ├── MorphPopupMath.kt  · 统一容器变形引擎（`MorphPopup` 与 `HomeZoomPane` 共用）：`ContainerMorphPreset`（Popup / FullScreen 两档临界阻尼弹簧与时长推导）、防越界目标定位、`[0, 1]` 无超调帧几何、`computeMorphContentAlpha`、`PathFillType.EvenOdd` 镂空外阴影与 `drawMorphContainerFrame` / `drawMorphScaledContent` 绘制原语
 │           │   │   ├── Vibration.kt        · 震动反馈工具
-│           │   │   ├── SettingsPage.kt     · 设置页容器（整页单滚动骨架；imePadding 内置；**无 snackbarHost 槽**——2026-10-26 提示条全局单宿主化，宿主 = app 根层 AppSnackbarRoot，页面 `rememberAppSnackbarState().show(...)` 即可；contentScrollable=false 退出滚动模式——内容 Column 高度有界，空态双轴居中 / 自持 LazyColumn 页用，nestedScroll 折叠联动恒在骨架不受影响；**collapsible 参数（2026-11-14 加，默认 true）**：false 换 M3 pinnedScrollBehavior（顶栏恒定居顶、不参与滚动）——编辑器等「边滚边保存、按钮不能跑」的页面用，默认档零影响）
+│           │   │   ├── SettingsPage.kt     · 设置页容器（透明悬浮顶栏 + 全出血滚动骨架，内置 imePadding，接入全局三档材质；contentScrollable=false 且 collapsible=true 时通过 `LocalSettingsTabsTopInset` 与真实滚动追踪器联动；collapsible=false 时常驻标题胶囊并避让顶栏）
+│           │   │   ├── SettingsFloatingTopBar.kt · 设置页与页签页共用悬浮透明顶栏（44dp 独立返回圆钮 + 独立交替标题胶囊 + 自适应右侧操作胶囊 + 大标题占位；接入 `LocalSurfaceEngine` 三档材质：纯色 / 质感颗粒描边 / 液态玻璃）
 │           │   │   ├── EmptyStateHint.kt   · 列表空态提示（全项目唯一标准，两档规范见 design/claude/ui-rules.md §3.8：bodyMedium 灰字（textColors.secondary）水平居中；整页列表空态双轴居中——调用方传 fillMaxSize + 骨架 contentScrollable 随列表空否 / 页内区块 in-flow 档只传 padding；不自带 fillMaxSize，高度语境归调用方；私有 CenteredHint/CenteredEmptyHint/RegexEmptyHint 变体已铲）
 │           │   │   ├── GraphPortGestures.kt · 流程图与媒体工作流共用的端口点选和拖线手势。
-│           │   │   ├── SettingsTabsPage.kt · 设置页签骨架：折叠顶栏、固定视口翻页器与悬浮分段底栏，可设置最大可见项数（默认三项）。
+│           │   │   ├── SettingsTabsPage.kt · 设置页签骨架：透明悬浮顶栏（保留大标题占位 + 独立返回圆钮 + 交替标题胶囊，接入导航栏玻璃/普通模式）、全出血固定视口翻页器与悬浮分段底栏，顶底共享液态玻璃 backdrop，可设置最大可见项数（默认三项）。
 │           │   │   ├── SettingsTabsPager.kt · 翻页器形态的页签内容分发 + **同步闸 `SwipeTabSync`**（2026-10-27 自骨架文件拆出独立成件守 300 行硬门）：`pagerState` 由骨架持有（= 唯一位置，内容与药丸同读）——本件只做三件事：① 药丸点击（selectedTab 先变）→ animateScrollToPage（先在正位〔currentPage==目标 且 偏移<ε〕则跳过，避免零距离动画白翻滚动状态）；② 拖拽起止〔pagerState.interactionSource 的 Stop/Cancel；气泡拖动经骨架自有 interactionSource 同样记进闸〕→ onDragEnd；③ 落定 consume 掉才回写 selectedTab，药丸点击 invalidate 作废悬挂标记（防 animateScrollToPage 被后一击取消时 isScrollInProgress 回落 + settledPage 抖动的**过路落定**反转点击意图 ⇒ 连点药丸反向弹/页面被拽回）；回写读 rememberUpdatedState；**2026-10-31 起本闸只管语义态、不参与任何动画**（`onProgress` 进度外抛与 `dragging`/`hasPendingDrag` 已删）；契约单测 = SwipeTabSyncTest
 │           │   │   ├── SettingsTabsBottomBar.kt · 底部悬浮分段条布局；透传最大可见项数、位置与拖动，两侧可放操作按钮。
-│           │   │   ├── SettingsLayout.kt   · 设置布局（SettingsCollapsingTopBar + rememberSettingsTopAppBarState）；**collapsible 参数（2026-11-14 加，默认 true）**：false = M3 pinned 语义，大标题区整块不组合、标题常驻返回栏且不渐显——供编辑器这类「边滚边操作、按钮位置不能跑」的页面用
+│           │   │   ├── SettingsLayout.kt   · 设置页与页签页共用导航模式（`LocalPageLayoutMode`）、顶部让位（`LocalSettingsTabsTopInset`）与真实滚动标题追踪器（`rememberRealScrollTitleTracker`）。
+│           │   │   ├── SettingsClassicTopBar.kt · 简洁版公共骨架（`SettingsCollapsingTopBar` + `SimpleSettingsPage` + `SimpleSettingsTabsPage`），`LocalPageLayoutMode` 为 `Simple` 时生效，下发 `LocalSettingsTabsTopInset = 0.dp`。
 │           │   │   ├── SegmentTabRow.kt    · 分段页签条（**动态撑开的悬浮药丸**：父给宽度上限内 fillMaxWidth 撑满〔左右屏幕边距归宿主〕；段高 36/容器 44dp 药丸〔corner 22/18 全圆〕+ 投影 3dp + LocalMinimumInteractiveComponentEnforcement=false 关 M3 48dp 触达虚胖；**滑动窗口**〔maxVisible 默认 3：同屏最多 3 段；**窗口起点 = `segmentWindowStartContinuous`（连续量，跟着位置线性走）**，选中停中格、靠边夹紧；段宽等分 ⇒ 平移 = 起点×等距格；标签层自持 Layout 用无界约束测整条（防父 Box 居中导致整体偏移）、格子 requiredWidth 防逐段压缩；不足一窗时与「全部铺开」逐像素一致；可点范围按窗口四舍五入；整条位移随窗口连续量、**无补间**〕；**唯一位置 + elastic 拉伸**（2026-10-31 定稿；旧「整数窗口 + 260ms 补间」「速度形变」「双 spring」全删）〔`position: State<Float>?` = 外部唯一位置（翻页器给 `currentPage+offsetFraction`，药丸**不自持位置**）；null 时组件自持一个位置弹簧（纯点击宿主用）；指示器 = `SegmentTabMath.indicatorSpan`：以线性位置为中心**对称张开**，张开量 `δ(u) = decelerate(u) − u`（中途峰值 一格+41% 格距、到站收回整格），方向 `[-1,1]` 连续混合（`rememberTabDirection`）⇒ 换向不跳；`onPositionDrag` / `onPositionDragEnd` = 位置第二写入口（`Modifier.draggable`：手指位移 ÷ 格距 = 位置增量，**拖滑块语义、向右=前进**，松手 `SegmentTabMath.settlePage` 吸附；null = 不接手势）；文字色单路连续插值；指示器层在下、透明段文字在上、点击无涟漪〕；页签页唯一标准——SettingsTabsPage / 记忆 sheet / 工具详情页脚；与 SegmentedChoiceRow 的 M3 分段按钮是两个家族）
 │           │   │   ├── SegmentTabWindow.kt · 分段页签条**滑动窗口数学**（纯函数，JVM 可测）：segmentVisibleCount = min(总段数, maxVisible)；segmentWindowStart = clamp(selected − (visible−1)/2, 0, count − visible) —— 选中项停中格、靠边夹紧；偶数档取偏左；**2026-10-31 补 `segmentWindowStartContinuous(position, count, visible)`**——同规则连续版，窗口随位置线性移动（废除「整数窗口 + 260ms 补间」：现在字条与指示器同一时钟）
 │           │   │   ├── SegmentTabMath.kt · 分段页签条**位置→形状数学**（纯函数，JVM 可测，2026-10-31 elastic 定稿）：`emphasis(position, index)` = 1−|位置−该格|（夹 0..1，拖动连续变色）；`decelerate(u)` = sin(πu/2)（领先边 ease-out）；`stretchFactor(u)` = `decelerate(u) − u`（0..0.2071，两端归零、中途峰值）；`indicatorSpan(localPos, stridePx, slotPx, direction)` = 以线性位置为中心**对称张开** `[center − 半格 − δ, center + 半格 + δ]`，方向 `[-1,1]` 连续混合 ⇒ 换向不跳。与 Material `ElasticTabIndicatorInterpolator` / Flutter `TabIndicatorAnimation.elastic` 同源；生产与测试调用同一份实现（`TabFollowProgressTest` 11 例）
@@ -2825,7 +2832,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── AppSnackbarContent.kt · 提示条本体（2026-10-26 自 AppSnackbar.kt 拆出守 300 硬门；**2026-10-31 折叠/详情/固定**）：`internal AppSnackbarContent`（满宽横条 + 文字左对齐 bodyLarge + 右上角关闭钮 + 底部动作行）+ 私有 SnackbarMessage（收起态 3 行 ellipsis、`onTextLayout.hasVisualOverflow` 真截断才出按钮、展开限高 240dp 内滚、点按整块 = 固定）/ SnackbarFooter（右对齐「详情 / 收起」，固定态前置「已固定」）/ SnackbarCloseButton；高度补间 = 条内 `Column.animateContentSize`（§3.9）；@Preview 已拆至 AppSnackbarPreviews.kt
 │           │   │   ├── AppSnackbarPreviews.kt · 提示条 @Preview 四枚（2026-10-31 自 Content 拆出守 300 硬门）：绿条底部宿主 / 红条顶部宿主 / 长报错收起 3 行（「详情」可见）/ 固定+展开态（footer「已固定」+「收起」）
 │           │   │   ├── ShimmerBox.kt      · 微光占位块（行业骨架屏样式，自绘 infiniteTransition 不引第三方库：surfaceContainerHighest 灰底 + 白色高光带 1.4s 循环斜扫；尺寸由调用方 modifier 决定；Markdown 图片块加载中占位用，附件图/头像按需再接）
-│           │   │   └── ShortDoubleTapGestureLayer.kt · 胶囊共用手势层：200ms 双击窗口、单击和长按起止；重组时保留正在进行的手势。
+│           │   │   └── ShortDoubleTapGestureLayer.kt · 胶囊共用手势层：专用 `awaitEachGesture` 三态机（0~270ms 双击窗口消除 40ms 盲区、第二下落下即触发不回退单击、320ms 长按起止、1.5x touchSlop 首击容差、按下内层 0.94x 即时缩放反馈不污染锚点矩形）
 │           │   └── icon/           · 图标（自绘 ImageVector）
 │           │       ├── AppIcons.kt     · 统一入口（object AppIcons 聚合 imagevector 全部图标；命名 `页面_作用`，新增图标 = 加一个 Ic_ 文件 + 此处加一行）
 │           │       └── imagevector/    · 图标原料（81 个 internal，以目录为准）
@@ -2876,6 +2883,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │           ├── Ic_Home_Tab.kt    · 主页·底部导航（房子线稿：尖顶屋顶 + 两侧墙体 + 中间门下凹；⚠ 渲染为空心环非实心块——两条子路径绕向相反（鞋带和 +456/−198），NonZero 填充把内轮廓减掉 ⇒ 墙/顶带均匀 2 单位厚，与右槽设置齿轮 strokeLineWidth=2f 同一档线稿；第三条子路径是 Symbols 惯有零长光学中心标记，照抄不删，同 Ic_Chat_Text）
 │           │           ├── Ic_More_Vertical.kt    · 更多（竖三点）
 │           │           ├── Ic_Clean.kt            · 通用·清理（扫帚，EvenOdd 单路径；网络请求页「清空」与系统日志页「清理」两处消费，调用点均 tint primary + Modifier.size(Dimens.iconMedium)）
+│           │           ├── Ic_Export.kt           · 通用·导出文件（自绘落盘托盘：向下箭头 + 底部浅 U 形托盘，2dp 圆头线框，与 Ic_Workenv_Import 镜像成套；助手/预设/世界书/正则导出动作 + AppIcons.Export）
 │           │           ├── Ic_Layout.kt            · 布局（方框 + 左栏满高 + 右上下两块，实心单 path 四子路径；源 design/SVG/layout.svg，viewBox 0 -960 960 960 经 svg_to_path.py 转换；AppIcons.Layout 唯一入口，消费方 = 偏好设置首页「布局」入口）
 │           │           ├── Ic_History.kt           · 历史记录图标，聊天事件和会话操作共用。
 │           │           ├── Ic_Netcapture_Export.kt · 网络请求·导出请求体（下载入盘箭头；详情弹层右上导出按钮，tint primary）
@@ -2917,6 +2925,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │           ├── Ic_Settings_Flow.kt       · 设置·流程图（#65 M0：上节点 + 分叉连线 + 双下节点，stroke 1.5 圆头自绘〔PathBuilder.roundedRect 私有扩展〕；设置›功能配置›流程图入口 + 聊天配置区「执行模式」tile + AppIcons.Settings_Flow）
 │           │           ├── Ic_Workenv_Folder.kt      · 工作环境·目录条目（Material folder 实心；源 design/SVG/workenv_folder.svg；FilesTab 条目行 leading + AppIcons.Workenv_Folder）
 │           │           ├── Ic_Workenv_File.kt        · 工作环境·文件条目（Material description 页轮廓 + 两行文字镂空 + 折角；源 design/SVG/workenv_file.svg；FilesTab 条目行 leading）
+│           │           ├── Ic_Workenv_Import.kt      · 工作环境·导入文件（自绘上传托盘：向上箭头 + 底部浅 U 形托盘，2dp 圆头线框；工作区文件页顶栏右上角导入入口 + AppIcons.Workenv_Import）
 │           │           ├── Ic_Workenv_Info.kt       · 工作环境·详情（圆框 + i：圆心点 fill + 竖干描边 1.5 同族；自绘对齐 Material Symbols info 风格，包围盒中心 (12,12) 含描边最长边 18；工作区详情配置页左圆「详情」入口，2026-11-11；Ic_Workenv_Export 已随设置页签退役删除）
 │           │           ├── Ic_Workenv_Linux.kt       · 工作环境·Linux 环境（Material computer 显示器 + 底座横条喻环境，fill 挖孔屏幕；源 design/SVG/computer.svg；列表页顶栏容器图标 = 容器列表页入口 + AppIcons.Workenv_Linux）
 │           │           └── Ic_Workenv_Shell.kt       · 工作环境·Shell（自绘终端：fill 圆角框挖孔 + stroke「>_」提示符圆头〔描边先例 Ic_Chat_Tool〕；源 design/SVG/workenv_shell.svg；feature/chat ShellApprovalDialog 标题行 leading + AppIcons.Workenv_Shell）
@@ -2944,7 +2953,10 @@ MineChat/  (D:\Mine\MineChat)
 │       │   ├── SegmentTabWindowTest.kt · 分段页签条滑动窗口契约 5 例（纯函数）：不足一窗恒 0 / 十段三档整表（1→[1,2,3] … 10→[8,9,10]）/ 奇偶档均偏左 / 单档与非法入参 / 全组合窗口起点永不越界
 │       │   ├── SwipeTabSyncTest.kt · 翻页器 ⇄ 页签同步闸契约 5 例（纯逻辑）：程序化翻页的落定不回写（点击意图不被反转）/ 手势落定回写一次且只一次 / 点击作废此前悬挂的手势标记 / 作废之后的新手势照常回写 / 连击多次点击全程零回写
 │       │   ├── ModelSelectMenuLayoutTest.kt · 模型锚定菜单布局冒烟（Robolectric / JVM，1 例）：`expanded=true` 展开 → 不抛异常 + 两个模型名上屏 + 存在非零尺寸 root。**钉的回归点**：DropdownMenu 索取固有宽度 × 菜单内 LazyColumn（SubcomposeLayout）⇒ 开窗即崩（2026-11-06 真机两次）；不装机即可拦住同类崩溃
-│       │   └── [MemoryRunListLayoutTest.kt 已删除 2026-11-09：run 列表随「沉淀显示 = 会话列表」退役]
+│       │   ├── MorphPopupMathTest.kt · `MorphPopup` 纯几何单测：目标矩形避让、键盘扣除、`[0, 1]` 无超调边界与底部胶囊全屏变形
+│       │   ├── MorphPopupTest.kt · `MorphPopup` 同窗浮层生命周期测试（Robolectric / JVM）：页面切离前台（`LocalNavForeground` 转 false）时立即卸载浮层并收口展开态
+│       │   ├── ShortDoubleTapGestureLayerTest.kt · 胶囊三态手势回归测试（Robolectric / JVM，5 例）：极快双击（15ms 间隔）、常规双击（200ms）、第二下带滑动、单击、长按起止
+│       │   └── LiquidGlassLensStateTest.kt · 液态玻璃水滴透镜抬落与 120Hz 连续拖动回归测试（Robolectric / JVM，2 例）：轻点切页保持鼓起滑完路程、8ms 高频连续更新目标时滑块持续前进绝不冻结且松手落平
 │       └── src/androidTest/java/com/mine/minechat/core/designsystem/component/
 │           └── SharedComponentsSmokeTest.kt · 共享件渲染冒烟 6 例（JUnit4）：EntityCard 渲染与「更多」不穿透 onClick · ModelCard · ModelSelectMenu **同名提供商不合并成组**（重名回归钉，2026-11-11 随组件统一自 ModelSelectSheet 版平移——计数「OpenAI」段头 = 2）· CursorFollowTextField snapshotFlow 上报 · EntityOptionRow 名称渲染与整行点击回调；口径 = 假状态渲染不崩 + 关键节点在，不测像素（视觉归 @Preview）
 │

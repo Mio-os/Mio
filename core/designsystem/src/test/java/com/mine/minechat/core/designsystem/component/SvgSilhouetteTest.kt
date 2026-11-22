@@ -69,6 +69,12 @@ class SvgSilhouetteTest {
         )
         // fill-rule 同理（现存 anthropic.svg 就带 fill-rule="evenodd"）
         assertTrue(isSilhouetteSvg("""<svg fill-rule="evenodd" fill="currentColor"><path d="M0 0h24"/></svg>"""))
+        // path 级透明度（如 provider/fishaudio.svg 的倒影层 opacity=".35"）仍属单色剪影
+        assertTrue(
+            isSilhouetteSvg(
+                """<svg fill="currentColor" fill-rule="evenodd" viewBox="0 0 24 24"><path d="M0 0h24" opacity=".35"/><path d="M0 0h24"/></svg>""",
+            ),
+        )
     }
 
     @Test

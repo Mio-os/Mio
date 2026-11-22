@@ -124,6 +124,26 @@ class SkillDetailViewModelTest {
         assertEquals(target.relPath, repo.lastDeletedPath)
         assertTrue(vm.uiState.value.deleteTarget == null)
     }
+
+    @Test
+    fun fileEditorLoadsEditsAndSavesThroughGlobalEditorDocument() = runTest(dispatcher) {
+        val vm = SkillFileEditViewModel(repo)
+        vm.load("a", "references/api.md")
+        advanceUntilIdle()
+        val loaded = vm.uiState.value
+        assertFalse(loaded.loading)
+        assertEquals("api.md", loaded.title)
+        assertEquals("content", loaded.document?.text())
+        assertFalse(loaded.dirty)
+        vm.onCommitBlock(0, 0, "updated")
+        assertTrue(vm.uiState.value.dirty)
+        vm.save("a")
+        advanceUntilIdle()
+        assertEquals("references/api.md", repo.lastWritePath)
+        assertEquals("updated", repo.lastWriteContent)
+        assertFalse(vm.uiState.value.dirty)
+        assertEquals("已保存", vm.uiState.value.snackbar)
+    }
 }
 
 // 根包含 SKILL.md 和 references/，新建目录起初为空。

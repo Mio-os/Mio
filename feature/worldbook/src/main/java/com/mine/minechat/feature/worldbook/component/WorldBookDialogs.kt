@@ -30,7 +30,7 @@ internal fun WorldBookActionSheet(
         title = book.name,
         actions = listOf(
             SheetAction(
-                icon = AppIcons.Composer_File,
+                icon = AppIcons.Export,
                 label = stringResource(R.string.worldbook_export),
                 onClick = onExport,
             ),

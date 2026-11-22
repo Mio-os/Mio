@@ -1,5 +1,9 @@
 package com.mine.minechat.feature.chat.history
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -17,6 +21,7 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.domain.session.*
 import com.mine.minechat.feature.chat.composer.SessionView
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
@@ -25,49 +30,91 @@ import java.util.Date
 import java.util.Locale
 
 private const val pageSize = 60
+private const val historyProgressDelayMillis = 120L
 
 @Composable
-internal fun SessionHistoryPane(sessionId: String?, view: SessionView, top: Dp, focus: String?, selectRun: (String?) -> Unit) {
+internal fun SessionHistoryPane(
+    sessionId: String?,
+    view: SessionView,
+    top: Dp,
+    focus: String?,
+    cachedPage: HistoryPage? = null,
+    onPageLoaded: (String, HistoryPage) -> Unit = { _, _ -> },
+    selectRun: (String?) -> Unit,
+) {
     if (sessionId.isNullOrBlank()) { EmptyStateHint("暂无", Modifier.fillMaxSize()); return }
     val query: SessionHistoryQuery = koinInject()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     key(sessionId) {
         val stream = remember(query) { query.observe(sessionId) }
-        val page by stream.collectAsStateWithLifecycle(null)
-        Column(Modifier.fillMaxSize().navigationBarsPadding().padding(top = top)) {
-            val data = page
+        val page by stream.collectAsStateWithLifecycle(initialValue = cachedPage)
+        LaunchedEffect(sessionId, page) { page?.let { onPageLoaded(sessionId, it) } }
+        val data = page
+        val waiting = data == null || (view == SessionView.Stats && !data.complete)
+        var showProgress by remember(sessionId, view) { mutableStateOf(false) }
+        LaunchedEffect(waiting) {
+            if (waiting) {
+                delay(historyProgressDelayMillis)
+                showProgress = true
+            } else {
+                showProgress = false
+            }
+        }
+        Box(Modifier.fillMaxSize()) {
             when {
-                data == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                view == SessionView.Trace -> TracePane(sessionId, data, query, focus) { selectRun(null) }
-                data.complete -> StatisticsList(data, selectRun)
-                else -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                data == null -> Unit
+                view == SessionView.Trace -> TracePane(sessionId, data, query, focus, top, navBottom) { selectRun(null) }
+                data.complete -> StatisticsList(data, top, navBottom, selectRun)
+            }
+            AnimatedVisibility(
+                visible = showProgress,
+                enter = fadeIn(tween(120)),
+                exit = fadeOut(tween(100)),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = top),
+            ) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         }
     }
 }
 
 @Composable
-private fun TracePane(sessionId: String, page: HistoryPage, query: SessionHistoryQuery, focus: String?, clear: () -> Unit) {
+private fun TracePane(
+    sessionId: String,
+    page: HistoryPage,
+    query: SessionHistoryQuery,
+    focus: String?,
+    top: Dp,
+    bottom: Dp,
+    clear: () -> Unit,
+) {
     var extended by remember(page) { mutableStateOf(page) }
     var loading by remember(page) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val filtered = remember(extended, focus) {
         if (focus == null) extended.trace else extended.focusedTrace(focus.substringBefore('#'), focus.substringAfter('#', "").ifEmpty { null })
     }
-    if (focus != null) TextButton(onClick = clear) { Text("全部轨迹") }
     val before = extended.rows.firstOrNull()?.index
     val more = !extended.complete && before != null && before.event.seq > 0
     var selected by rememberSaveable(focus) { mutableStateOf<String?>(null) }
-    key(focus) {
-        TraceList(filtered, more, {
-            if (!loading) scope.launch {
-                loading = true
-                try {
-                    val older = query.earlier(sessionId, before)
-                    val current = extended
-                    if (older.isNotEmpty()) extended = withContext(Dispatchers.Default) { page.copy(rows = older + current.rows) }
-                } finally { loading = false }
-            }
-        }) { selected = it.key }
+    val loadEarlier: () -> Unit = {
+        if (!loading) scope.launch {
+            loading = true
+            try {
+                val older = query.earlier(sessionId, before)
+                val current = extended
+                if (older.isNotEmpty()) extended = withContext(Dispatchers.Default) { page.copy(rows = older + current.rows) }
+            } finally { loading = false }
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        if (focus != null) {
+            TextButton(onClick = clear, modifier = Modifier.padding(top = top)) { Text("全部轨迹") }
+        }
+        val listTop = if (focus != null) Dimens.spacingS else top + Dimens.spacingS
+        key(focus) {
+            TraceList(filtered, more, listTop, bottom, loadEarlier) { selected = it.key }
+        }
     }
     selected?.let { id ->
         filtered.find { it.key == id }?.let { row ->
@@ -77,10 +124,24 @@ private fun TracePane(sessionId: String, page: HistoryPage, query: SessionHistor
 }
 
 @Composable
-private fun TraceList(rows: List<TraceRecord>, more: Boolean, loadEarlier: () -> Unit, select: (TraceRecord) -> Unit) {
+private fun TraceList(
+    rows: List<TraceRecord>,
+    more: Boolean,
+    topInset: Dp,
+    bottomInset: Dp,
+    loadEarlier: () -> Unit,
+    select: (TraceRecord) -> Unit,
+) {
     if (rows.isEmpty()) {
-        if (more) TextButton(onClick = loadEarlier) { Text("更早记录") }
-        EmptyStateHint("暂无", Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize()) {
+            if (more) {
+                TextButton(
+                    onClick = loadEarlier,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = topInset),
+                ) { Text("更早记录") }
+            }
+            EmptyStateHint("暂无", Modifier.fillMaxSize())
+        }
         return
     }
     var oldest by rememberSaveable { mutableStateOf(rows[(rows.size - pageSize).coerceAtLeast(0)].key) }
@@ -98,8 +159,13 @@ private fun TraceList(rows: List<TraceRecord>, more: Boolean, loadEarlier: () ->
     LaunchedEffect(visible.first().key) {
         if (following && !list.isScrollInProgress) list.scrollToItem(0)
     }
-    LazyColumn(state = list, reverseLayout = true, contentPadding = PaddingValues(vertical = Dimens.spacingS),
-        verticalArrangement = Arrangement.Bottom) {
+    LazyColumn(
+        state = list,
+        reverseLayout = true,
+        contentPadding = PaddingValues(top = topInset, bottom = bottomInset + Dimens.spacingS),
+        verticalArrangement = Arrangement.Bottom,
+        modifier = Modifier.fillMaxSize(),
+    ) {
         items(visible, key = { it.key }) { row ->
             val time = remember(row.line.event.ts, date) { date.format(Date(row.line.event.ts)) }
             TraceRow(row, time) { select(row) }

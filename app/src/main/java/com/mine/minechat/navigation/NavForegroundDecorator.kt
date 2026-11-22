@@ -7,9 +7,11 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import com.mine.minechat.core.designsystem.component.LocalNavForeground
+import com.mine.minechat.core.designsystem.component.MorphOverlayHost
 
-// 栈顶门控 entry decorator：给组合中的每个 entry 提供 LocalNavForeground（是否栈顶），
-// 供页面 BackHandler 在转场期间自动失效；栈顶 contentKey 借空壳 NavEntry 的库缺省表达式计算
+// 栈顶门控 + 页面级同窗浮层 entry decorator：
+// ① 给组合中的每个 entry 提供 LocalNavForeground（是否栈顶），供 BackHandler / MorphPopup 在转场期间自动收口；
+// ② 给每个 entry 挂独立的 MorphOverlayHost，弹窗只画在所属页面顶层，绝不跨页浮在新路由之上。
 @Composable
 internal fun rememberForegroundNavEntryDecorator(
     entries: List<NavKey>,
@@ -24,7 +26,9 @@ internal fun rememberForegroundNavEntryDecorator(
         CompositionLocalProvider(
             LocalNavForeground provides (topContentKey != null && topContentKey == entry.contentKey),
         ) {
-            entry.Content()
+            MorphOverlayHost {
+                entry.Content()
+            }
         }
     }
 }

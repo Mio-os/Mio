@@ -7,8 +7,9 @@ import com.mine.minechat.core.model.ColorMode
 import com.mine.minechat.core.model.CustomFontGroup
 import com.mine.minechat.core.model.CustomTheme
 import com.mine.minechat.core.model.FontSettings
-import com.mine.minechat.core.model.NavBarMode
+import com.mine.minechat.core.model.PageLayoutMode
 import com.mine.minechat.core.model.SidebarMode
+import com.mine.minechat.core.model.SurfaceStyleMode
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -38,9 +39,9 @@ class SettingsViewModel(
             fontWeight = font.fontWeight,
             avatarSurge = effect.avatarSurge,
             messageAnimation = effect.messageAnimation,
-            glassBlur = effect.glassBlur,
-            navBarMode = effect.navBarMode,
+            surfaceStyleMode = effect.surfaceStyleMode,
             sidebarMode = effect.sidebarMode,
+            pageLayoutMode = effect.pageLayoutMode,
             scrollBounce = effect.scrollBounce,
             markdown = preference.markdown,
             latex = preference.latex,
@@ -119,9 +120,9 @@ class SettingsViewModel(
         }
     }
 
-    fun onGlassBlurToggle(enabled: Boolean) {
+    fun onSurfaceStyleModeSelect(mode: SurfaceStyleMode) {
         viewModelScope.launch {
-            settingsRepository.setGlassBlur(enabled)
+            settingsRepository.setSurfaceStyleMode(mode)
         }
     }
 
@@ -131,9 +132,9 @@ class SettingsViewModel(
         }
     }
 
-    fun onNavBarModeSelect(mode: NavBarMode) {
+    fun onPageLayoutModeSelect(mode: PageLayoutMode) {
         viewModelScope.launch {
-            settingsRepository.setNavBarMode(mode)
+            settingsRepository.setPageLayoutMode(mode)
         }
     }
 

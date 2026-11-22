@@ -51,9 +51,12 @@ class ProviderRepositoryImpl(
         }
     }
 
+    // 单事务原子落盘：避免逐条 UPDATE 触发 Room 吐出重复 sort_order 的半成品序导致拖拽松手闪回
     override suspend fun reorder(orderedIds: List<String>) {
-        orderedIds.forEachIndexed { index, id ->
-            providerDao.updateSortOrder(id, index)
+        tx.run {
+            orderedIds.forEachIndexed { index, id ->
+                providerDao.updateSortOrder(id, index)
+            }
         }
     }
 }

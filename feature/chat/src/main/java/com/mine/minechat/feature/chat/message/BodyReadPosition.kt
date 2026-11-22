@@ -18,8 +18,8 @@ internal data class ReadBlockKey(val message: String, val part: Int, val ordinal
 internal data class ReadPart(val message: String, val part: Int)
 
 internal val LocalReadPositions = staticCompositionLocalOf<BodyReadPositions?> { null }
-internal val LocalReadOrdinal = staticCompositionLocalOf<Int?> { null }
-internal val LocalReadPart = staticCompositionLocalOf<ReadPart?> { null }
+internal val LocalReadOrdinal = compositionLocalOf<Int?> { null }
+internal val LocalReadPart = compositionLocalOf<ReadPart?> { null }
 
 internal class BodyReadPositions {
     private class PlacedBlock(var coordinates: LayoutCoordinates, var width: Int, var density: Density)

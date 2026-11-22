@@ -5,6 +5,7 @@ import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
 import com.mine.minechat.core.model.MemoryWriteResult
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -62,7 +63,9 @@ internal class FakeMemoryRepository : MemoryRepository {
     override suspend fun deleteScopeFiles(scope: MemoryScope): Unit = TODO()
     override suspend fun setPinned(scope: MemoryScope, category: MemoryCategory, name: String, pinned: Boolean) = Unit
     val reorderCalls = mutableListOf<Triple<MemoryScope, MemoryCategory, List<String>>>()
+    var reorderGate: CompletableDeferred<Unit>? = null
     override suspend fun reorder(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>) {
+        reorderGate?.await()
         reorderCalls += Triple(scope, category, orderedNames)
     }
     override suspend fun deleteSessionMemory(sessionId: String): Unit = TODO()

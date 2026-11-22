@@ -43,7 +43,6 @@ internal fun ChatSessionConfigAction(
         onDismiss = menu::dismiss,
         thinking = bindings.thinking,
         config = effectiveConfig,
-        sessionId = bindings.sessionId,
         onThinkingLevelSelect = bindings.onThinkingLevelSelect,
         onRunModeSelect = bindings.onRunModeSelect,
         permissions = bindings.permissions,
@@ -71,7 +70,6 @@ internal fun ConfigBoxMenus(
     onDismiss: () -> Unit,
     thinking: ThinkingConfig,
     config: SessionConfig?,
-    sessionId: String,
     onThinkingLevelSelect: (Int) -> Unit,
     onRunModeSelect: (RunMode) -> Unit,
     onToolsClick: () -> Unit,
@@ -107,7 +105,6 @@ internal fun ConfigBoxMenus(
             null -> ConfigBoxMainRows(
                 thinking = thinking,
                 config = config,
-                sessionId = sessionId,
                 onThinkingClick = { page = ConfigBoxPage.Thinking },
                 onRunModeClick = { page = ConfigBoxPage.RunMode },
                 onToolsClick = { close(); onToolsClick() },
@@ -146,7 +143,6 @@ internal fun ConfigBoxMenus(
 private fun ConfigBoxMainRows(
     thinking: ThinkingConfig,
     config: SessionConfig?,
-    sessionId: String,
     onThinkingClick: () -> Unit,
     onRunModeClick: () -> Unit,
     onToolsClick: () -> Unit,
@@ -196,7 +192,12 @@ private fun ConfigBoxMainRows(
     if (onInterventionClick != null) ConfigBoxRow(
         leadingIcon = { ConfigBoxIcon(AppIcons.Settings_Flow) }, title = "运行干预", value = "", onClick = onInterventionClick,
     )
-    ConfigBoxBindingRows(config, sessionId, onBindingClick)
+    ConfigBoxRow(
+        leadingIcon = { ConfigBoxIcon(AppIcons.Assistant_TavernBinding) },
+        title = stringResource(R.string.chat_config_binding),
+        value = bindingModeValue(config),
+        onClick = onBindingClick,
+    )
     ConfigBoxRow(
         leadingIcon = { ConfigBoxIcon(AppIcons.Settings_Flow) },
         title = stringResource(R.string.chat_config_runmode),

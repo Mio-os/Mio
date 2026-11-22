@@ -27,7 +27,11 @@ internal object PrivateRequestBody
 // 仍记录状态码与耗时，省略可能回显连接信息的错误正文。
 internal object PrivateErrorBody
 
+// 应用层与网络层拦截器之间的条目关联键：用于把 OkHttp BridgeInterceptor 补全后的真实请求头回填到同一条目。
+private data class CaptureEntryId(val id: String)
+
 // OkHttp 调试拦截器（网络抓包采集端）：请求发出即追加条目（敏感头打码），响应补状态码/耗时；
+// 配套 wireHeadersInterceptor 挂在网络层，回填 OkHttp 自动附加的 Host / User-Agent / Accept-Encoding 等真实请求头；
 // 响应体按开关包三通管边读边抄，非 2xx 主动抄错误体，异常补错误信息后原样抛出
 class NetworkDebugInterceptor(
     private val store: NetworkLogStore,
@@ -38,6 +42,15 @@ class NetworkDebugInterceptor(
 ) : Interceptor {
 
     private val counter = AtomicLong()
+
+    // 网络层配套拦截器：运行在 OkHttp BridgeInterceptor 之后，回填真实发出的完整请求头（敏感头照常打码）。
+    val wireHeadersInterceptor: Interceptor = Interceptor { chain ->
+        val wireRequest = chain.request()
+        wireRequest.tag(CaptureEntryId::class.java)?.let { (id) ->
+            store.update(id) { it.copy(requestHeaders = maskedHeaders(wireRequest.headers)) }
+        }
+        chain.proceed(wireRequest)
+    }
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
@@ -55,8 +68,9 @@ class NetworkDebugInterceptor(
                 requestBodyCaptureFailed = captured?.isFailure == true,
             ),
         )
+        val tagged = request.newBuilder().tag(CaptureEntryId::class.java, CaptureEntryId(id)).build()
         return try {
-            val response = chain.proceed(request)
+            val response = chain.proceed(tagged)
             val duration = System.currentTimeMillis() - startedAt
             store.update(id) {
                 it.copy(

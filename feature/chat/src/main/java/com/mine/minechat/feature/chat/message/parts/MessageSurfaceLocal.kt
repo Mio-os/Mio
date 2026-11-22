@@ -9,7 +9,7 @@ import com.mine.minechat.core.designsystem.theme.style.untinted
 // 关 = 不开玻璃完全隐身、开玻璃无色玻璃；独立窗口（盒子弹窗/图片预览/工具面板）必须重设为 true
 internal val LocalMessageSurfaceVisible = compositionLocalOf { true }
 
-// 表面风格过本门：门开 = 原样；门关 = untinted（玻璃转无色玻璃、颗粒/平涂转完全隐身）
+// 表面风格过本门：门开 = 原样；门关 = untinted（三档材质统一完全隐身）
 @Composable
 internal fun SurfaceStyle.respectMessageSurface(): SurfaceStyle =
     if (LocalMessageSurfaceVisible.current) this else untinted()

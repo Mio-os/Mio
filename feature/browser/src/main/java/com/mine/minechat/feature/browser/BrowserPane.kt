@@ -30,7 +30,10 @@ fun BrowserPane(
         }
     }
     DisposableEffect(session, sessionId) {
-        onDispose { session.setPicking(sessionId, false) }
+        onDispose {
+            session.setPicking(sessionId, false)
+            session.setPanelVisible(sessionId, false)
+        }
     }
     BrowserFloatingWindow(state, BrowserWindowActions(
         onClose = { session.close(sessionId) },
@@ -39,6 +42,7 @@ fun BrowserPane(
         onManual = { session.setManual(sessionId, !state.manual) },
         onSelect = { session.select(sessionId, it) },
         onStopPicking = { session.setPicking(sessionId, false) },
+        onVisibleChange = { session.setPanelVisible(sessionId, it) },
     ), modifier)
 }
 
@@ -49,4 +53,5 @@ internal data class BrowserWindowActions(
     val onManual: () -> Unit = {},
     val onSelect: (Int) -> Unit = {},
     val onStopPicking: () -> Unit = {},
+    val onVisibleChange: (Boolean) -> Unit = {},
 )

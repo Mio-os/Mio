@@ -123,6 +123,14 @@ class WorkEnvDetailViewModel(
 
     fun onNavigateUp() = browseController.onNavigateUp()
 
+    // 系统返回（文件页签）：非容器根逐级回上一级目录；已在容器根切回「配置」页签；配置页签返回 false 交系统退回列表。
+    fun onSystemBack(): Boolean {
+        val current = _uiState.value
+        if (current.tab != 1) return false
+        if (!current.atContainerRoot) onNavigateUp() else onTabSelect(0)
+        return true
+    }
+
     fun onCreateEntry(name: String, isDirectory: Boolean) =
         browseController.onCreateEntry(name, isDirectory)
 

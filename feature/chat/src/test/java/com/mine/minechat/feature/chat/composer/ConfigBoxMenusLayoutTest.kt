@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.ThinkingConfig
 import org.junit.Rule
 import org.junit.Test
@@ -13,8 +14,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-// 配置菜单冒烟（Robolectric / JVM）：六行齐全 + 点「思考」弹旧版档位弹窗。
-// 钉的回归点：① 六行标题/值摘要别掉行；② 思考档位必须是 AlertDialog 旧样式（不是窄下拉盒）。
+// 配置菜单冒烟（Robolectric / JVM）：六行齐全、不重复列出「工作区」、点「思考」弹旧版档位弹窗。
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ConfigBoxMenusLayoutTest {
@@ -23,7 +23,7 @@ class ConfigBoxMenusLayoutTest {
     val compose = createComposeRule()
 
     @Test
-    fun `六行菜单齐全且点思考弹出档位弹窗`() {
+    fun `六行菜单齐全且绑定工作区时不重复列出工作区行`() {
         compose.setContent {
             MineChatTheme {
                 Box(Modifier) {
@@ -31,8 +31,7 @@ class ConfigBoxMenusLayoutTest {
                         open = true,
                         onDismiss = {},
                         thinking = ThinkingConfig(),
-                        config = null,
-                        sessionId = "session",
+                        config = SessionConfig(workenvId = "env-1"),
                         onThinkingLevelSelect = {},
                         onRunModeSelect = {},
                         onToolsClick = {},
@@ -49,6 +48,7 @@ class ConfigBoxMenusLayoutTest {
         listOf("思考", "工具", "记忆", "绑定", "执行模式", "上下文压缩").forEach { title ->
             compose.onNodeWithText(title).assertExists()
         }
+        compose.onNodeWithText("工作区").assertDoesNotExist()
         // 点「思考」行 → 旧版档位弹窗（标题 = 思考档位）
         compose.onNodeWithText("思考").performClick()
         compose.waitForIdle()

@@ -188,10 +188,8 @@ internal class MemoryRepositoryImpl(
         orderedNames: List<String>,
     ) = fileLock.withLock {
         val (type, id) = scope.toColumns()
-        orderedNames.forEachIndexed { index, raw ->
-            val normalized = normalizeMemoryName(raw) ?: return@forEachIndexed
-            fileDao.setSortOrder(type, id, category.toColumn(), normalized, index)
-        }
+        val normalized = orderedNames.mapNotNull(::normalizeMemoryName)
+        fileDao.reorder(type, id, category.toColumn(), normalized)
     }
 
     // ---- 会话级清理 ----

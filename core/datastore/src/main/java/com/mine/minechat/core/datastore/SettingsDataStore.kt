@@ -13,8 +13,9 @@ import com.mine.minechat.core.model.CustomFontGroup
 import com.mine.minechat.core.model.CustomTheme
 import com.mine.minechat.core.model.EffectSettings
 import com.mine.minechat.core.model.FontSettings
-import com.mine.minechat.core.model.NavBarMode
+import com.mine.minechat.core.model.PageLayoutMode
 import com.mine.minechat.core.model.SidebarMode
+import com.mine.minechat.core.model.SurfaceStyleMode
 import com.mine.minechat.core.model.ThemeSettings
 import com.mine.minechat.core.model.UserProfile
 import kotlinx.coroutines.flow.Flow
@@ -37,10 +38,12 @@ class SettingsDataStore(private val context: Context) {
     private val keyAvatarSurge = booleanPreferencesKey("avatar_surge")
     private val keyMessageAnimation = booleanPreferencesKey("message_animation")
     private val keyScrollBounce = booleanPreferencesKey("scroll_bounce")
-    // 毛玻璃效果全局一闸（旧 input_blur / bubble_blur 已弃用不读）
-    private val keyGlassBlur = booleanPreferencesKey("glass_blur")
+    // 全局表面材质模式（合并原 glass_blur 与 nav_bar_mode）
+    private val keySurfaceStyleMode = stringPreferencesKey("surface_style_mode")
+    private val legacyKeyGlassBlur = booleanPreferencesKey("glass_blur")
+    private val legacyKeyNavBarMode = stringPreferencesKey("nav_bar_mode")
     private val keySidebarMode = stringPreferencesKey("sidebar_mode")
-    private val keyNavBarMode = stringPreferencesKey("nav_bar_mode")
+    private val keyPageLayoutMode = stringPreferencesKey("page_layout_mode")
     // 用户档案（侧边栏底部用户身份 + 用户设定）
     private val keyProfileName = stringPreferencesKey("user_name")
     private val keyProfileAvatar = stringPreferencesKey("user_avatar_ref")
@@ -99,17 +102,23 @@ class SettingsDataStore(private val context: Context) {
 
     // 读特效设置，脏数据兜底回默认值；每次发射顺写镜像
     val effectSettings: Flow<EffectSettings> = context.settingsDataStore.data.map { prefs ->
+        val mode = prefs[keySurfaceStyleMode]
+            ?.let { runCatching { SurfaceStyleMode.valueOf(it) }.getOrNull() }
+            ?: run {
+                val legacyGlass = (prefs[legacyKeyGlassBlur] == true) || prefs[legacyKeyNavBarMode] == "Glass"
+                if (legacyGlass) SurfaceStyleMode.Glass else SurfaceStyleMode.Texture
+            }
         EffectSettings(
             avatarSurge = prefs[keyAvatarSurge] ?: true,
             messageAnimation = prefs[keyMessageAnimation] ?: false,
             scrollBounce = prefs[keyScrollBounce] ?: false,
-            glassBlur = prefs[keyGlassBlur] ?: false,
+            surfaceStyleMode = mode,
             sidebarMode = prefs[keySidebarMode]
                 ?.let { runCatching { SidebarMode.valueOf(it) }.getOrNull() }
                 ?: SidebarMode.Overlay,
-            navBarMode = prefs[keyNavBarMode]
-                ?.let { runCatching { NavBarMode.valueOf(it) }.getOrNull() }
-                ?: NavBarMode.Normal,
+            pageLayoutMode = prefs[keyPageLayoutMode]
+                ?.let { runCatching { PageLayoutMode.valueOf(it) }.getOrNull() }
+                ?: PageLayoutMode.Simple,
         )
     }.onEach { effectMirror.write(it) }
 
@@ -128,21 +137,19 @@ class SettingsDataStore(private val context: Context) {
         context.settingsDataStore.edit { prefs -> prefs[keyMessageAnimation] = enabled }
     }
 
-    // 毛玻璃效果全局一闸：消息侧玻璃 + 输入框
-    suspend fun setGlassBlur(enabled: Boolean) {
-        context.settingsDataStore.edit { prefs -> prefs[keyGlassBlur] = enabled }
+    // 全局表面材质模式：纯色 / 质感 / 玻璃（enum.name 落盘）
+    suspend fun setSurfaceStyleMode(mode: SurfaceStyleMode) {
+        context.settingsDataStore.edit { prefs -> prefs[keySurfaceStyleMode] = mode.name }
     }
-
-    // 材质配置（P5）：JSON 原样透传；空串 = 清除（回内置包现状）
 
     // 侧边栏模式（enum.name 落盘）
     suspend fun setSidebarMode(mode: SidebarMode) {
         context.settingsDataStore.edit { prefs -> prefs[keySidebarMode] = mode.name }
     }
 
-    // 导航栏模式：普通 / 玻璃（enum.name 落盘）
-    suspend fun setNavBarMode(mode: NavBarMode) {
-        context.settingsDataStore.edit { prefs -> prefs[keyNavBarMode] = mode.name }
+    // 公共骨架导航样式：简洁 / 进阶（enum.name 落盘）
+    suspend fun setPageLayoutMode(mode: PageLayoutMode) {
+        context.settingsDataStore.edit { prefs -> prefs[keyPageLayoutMode] = mode.name }
     }
 
     // 读用户档案，脏数据兜底回默认值；每次发射顺写镜像

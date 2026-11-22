@@ -22,6 +22,7 @@ import com.mine.minechat.core.backup.RestoreFiles
 import com.mine.minechat.core.backup.RestoreReconciler
 import com.mine.minechat.core.domain.debug.HttpCaptureGate
 import com.mine.minechat.core.domain.repository.AttachmentRepository
+import com.mine.minechat.core.domain.repository.DaylightRepository
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.model.RestorePhase
 import com.mine.minechat.core.model.log.MineLog
@@ -175,6 +176,10 @@ class MineChatApp : Application() {
         appScope.launch {
             val attachments = GlobalContext.get().get<AttachmentRepository>()
             attachments.sweepOrphans()
+        }
+        // 昼夜时钟预热：已有粗定位权限时静默读缓存/按需刷新并重算当日日出日落，不弹权限框、不阻塞首帧
+        appScope.launch {
+            GlobalContext.get().get<DaylightRepository>().refreshIfNeeded(force = false)
         }
     }
 

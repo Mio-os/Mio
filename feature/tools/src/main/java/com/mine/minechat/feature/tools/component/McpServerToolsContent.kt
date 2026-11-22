@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.tools.component
 
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,7 +32,7 @@ fun McpServerToolsContent(
             .padding(
                 start = Dimens.pageSideInset,
                 end = Dimens.pageSideInset,
-                top = Dimens.spacingL,
+                top = LocalSettingsTabsTopInset.current + Dimens.spacingL,
                 bottom = Dimens.segmentTabClearance,
             ),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),

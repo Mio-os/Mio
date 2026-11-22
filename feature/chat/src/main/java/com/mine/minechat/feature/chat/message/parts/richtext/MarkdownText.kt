@@ -121,7 +121,7 @@ fun MarkdownText(
                     val stagePages = inChatList && part != null && usePages
                     val visibleEnd = if (stagePages) stagedBodyEnd(artifact, requestedEnd) else requestedEnd
                     for (index in 0 until visibleEnd) {
-                        ReadableMarkdownBlock(artifact, index, hazeState, htmlEnabled)
+                        ReadableMarkdownBlock(artifact.stableBlocks[index], index, hazeState, htmlEnabled)
                     }
                     if (visibleEnd < blocks.size) {
                         BodyLoadMoreRow(
@@ -138,21 +138,43 @@ fun MarkdownText(
 
 @Composable
 internal fun ReadableMarkdownBlock(
-    artifact: MarkdownArtifact,
+    block: StableMarkdownBlock,
     index: Int,
     hazeState: HazeState?,
     htmlEnabled: Boolean,
 ) {
     val marker = Modifier.trackReadBlock(index)
     if (marker === Modifier) {
-        MarkdownBlock(artifact.blocks[index], artifact.formulas, hazeState, htmlEnabled)
+        StableMarkdownBlockContent(block, hazeState, htmlEnabled)
     } else {
         Box(marker) {
             CompositionLocalProvider(LocalReadOrdinal provides index) {
-                MarkdownBlock(artifact.blocks[index], artifact.formulas, hazeState, htmlEnabled)
+                StableMarkdownBlockContent(block, hazeState, htmlEnabled)
             }
         }
     }
+}
+
+@Composable
+private fun StableMarkdownBlockContent(
+    block: StableMarkdownBlock,
+    hazeState: HazeState?,
+    htmlEnabled: Boolean,
+) {
+    val element = block.node as? Element
+    if (element != null) {
+        when (element.tagName().lowercase()) {
+            "pre" -> {
+                MarkdownCodeBlockElement(element, hazeState, block.codeSource, block.preOrdinal)
+                return
+            }
+            "table" -> {
+                MarkdownTable(element, block.formulas, precomputedModel = block.tableModel)
+                return
+            }
+        }
+    }
+    MarkdownBlock(block.node, block.formulas, hazeState, htmlEnabled)
 }
 
 @Composable

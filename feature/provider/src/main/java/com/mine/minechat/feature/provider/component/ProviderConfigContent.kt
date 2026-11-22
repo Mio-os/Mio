@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.mine.minechat.core.designsystem.component.EditorTextField
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.minechat.core.designsystem.component.PlainToggleRow
 import com.mine.minechat.core.designsystem.component.ProfileConnectionSection
 import com.mine.minechat.core.designsystem.component.ReadOnlyFieldRow
@@ -37,7 +38,7 @@ fun ProviderConfigContent(
             .padding(
                 start = Dimens.pageSideInset,
                 end = Dimens.pageSideInset,
-                top = Dimens.spacingL,
+                top = LocalSettingsTabsTopInset.current + Dimens.spacingL,
                 bottom = Dimens.segmentTabClearance,
             ),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),

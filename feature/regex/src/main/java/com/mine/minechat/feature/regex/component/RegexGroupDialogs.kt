@@ -33,7 +33,7 @@ internal fun RegexGroupActionSheet(
                 onClick = onRename,
             ),
             SheetAction(
-                icon = AppIcons.Composer_File,
+                icon = AppIcons.Export,
                 label = stringResource(R.string.regex_group_export),
                 onClick = onExport,
             ),

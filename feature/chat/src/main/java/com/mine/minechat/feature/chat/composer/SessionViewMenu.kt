@@ -53,3 +53,8 @@ internal fun SessionViewMenu(
         }
     }
 }
+
+internal fun compactWorkspacePath(path: String): String {
+    val lastSlash = path.lastIndexOf('/')
+    return if (lastSlash > 0) "...${path.substring(lastSlash)}" else path
+}

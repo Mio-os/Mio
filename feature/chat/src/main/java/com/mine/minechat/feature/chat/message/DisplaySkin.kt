@@ -8,7 +8,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.lazy.LazyListState
@@ -24,7 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 internal val LocalThinkingSkin =
-    staticCompositionLocalOf<@Composable (ChatMessagePart.Thinking) -> String> { { it.content } }
+    compositionLocalOf<@Composable (ChatMessagePart.Thinking) -> String> { { it.content } }
 
 // 换肤现算专用调度器：限 2 路，避免冷路径占满全部核与流式生成抢 CPU。
 private val SkinDispatcher = Dispatchers.Default.limitedParallelism(2)

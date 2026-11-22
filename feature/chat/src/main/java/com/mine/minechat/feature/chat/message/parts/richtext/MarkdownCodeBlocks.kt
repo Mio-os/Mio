@@ -62,15 +62,20 @@ internal fun markdownCodeSource(element: Element): MarkdownCodeSource {
 }
 
 @Composable
-internal fun MarkdownCodeBlockElement(element: Element, hazeState: HazeState?) {
-    val artifact = LocalMarkdownArtifact.current
-    val source = artifact?.codeBlocks?.get(element)
+internal fun MarkdownCodeBlockElement(
+    element: Element,
+    hazeState: HazeState?,
+    precomputedSource: MarkdownCodeSource? = null,
+    precomputedOrdinal: Int? = null,
+) {
+    val source = precomputedSource
+        ?: LocalMarkdownArtifact.current?.codeBlocks?.get(element)
         ?: remember(element) { markdownCodeSource(element) }
     val language = source.language
     val code = source.code
     val richContext = LocalRichContentContext.current
     val coordinator = LocalRichContentCoordinator.current
-    val ordinal = LocalRichBlockOrdinals.current?.get(element)
+    val ordinal = precomputedOrdinal ?: LocalRichBlockOrdinals.current?.get(element)
     val route = RichContentRoute.decide(language, richContext?.mermaidEnabled == true && coordinator != null)
     if (route is RichRoute.Rich && richContext != null && ordinal != null) {
         RichContentBlockCard(

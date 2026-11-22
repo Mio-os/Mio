@@ -92,6 +92,30 @@ class MarkdownParseCacheTest {
     }
 
     @Test
+    fun `stable blocks stay equal across streaming parses and trailing formula appends`() {
+        val first = artifact("<h1>标题</h1><p>公式 \uE000I0\uE001</p><p>尾部一</p>", listOf("x^2"))
+        val second = artifact("<h1>标题</h1><p>公式 \uE000I0\uE001</p><p>尾部一二 \uE000I1\uE001</p>", listOf("x^2", "y^2"))
+        assertEquals(first.stableBlocks[0], second.stableBlocks[0])
+        assertEquals(first.stableBlocks[1], second.stableBlocks[1])
+        assertNotEquals(first.stableBlocks[2], second.stableBlocks[2])
+        assertEquals(
+            inlineContentSignature(first.blocks[1].childNodes(), first.formulas),
+            inlineContentSignature(second.blocks[1].childNodes(), second.formulas),
+        )
+    }
+
+    @Test
+    fun `streaming intermediate parses do not pollute shared cache`() {
+        val historical = artifact("<p>history</p>")
+        MarkdownParseCache.put("history", latex = true, artifact = historical)
+
+        val streamDraft = parseToArtifactCached("streaming draft 1", latex = true, cacheResult = false)
+        assertEquals("streaming draft 1", streamDraft.document.body().text())
+        assertNull(MarkdownParseCache.get("streaming draft 1", latex = true))
+        assertSame(historical, MarkdownParseCache.get("history", latex = true))
+    }
+
+    @Test
     fun `LRU 满逐出最久未用_近期访问的存活`() {
         val cap = MarkdownParseCache.MAX_ENTRIES
         fun content(i: Int) = "content-$i"

@@ -3,10 +3,8 @@
     <string name="voice_empty">暂无 %1$s 配置，点击右上角 + 新建</string>
     <string name="voice_delete">删除</string>
 
-    <!-- 启用开关（三点菜单）与列表标注 -->
-    <string name="voice_enable">启用</string>
-    <string name="voice_disable">未启用</string>
-    <string name="voice_in_use">使用中</string>
+    <string name="voice_in_use">启用中</string>
+    <string name="voice_enabled_label">启用</string>
     <string name="voice_no_model">未选择模型</string>
 
     <!-- 新建云配置：第一步底部协议弹层 + 第二步名称弹窗 -->

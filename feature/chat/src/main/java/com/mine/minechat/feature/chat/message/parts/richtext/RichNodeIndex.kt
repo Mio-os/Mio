@@ -1,6 +1,6 @@
 package com.mine.minechat.feature.chat.message.parts.richtext
 
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
@@ -73,6 +73,7 @@ private fun appendTextWithFormulas(out: StringBuilder, text: String, formulas: L
     if (cursor < text.length) out.appendField(text, cursor, text.length)
 }
 
+// 兼容保留：不再作为缓存世代键来源，改为 compositionLocalOf 避免全树强制重组。
 internal class RichNodeIndex
 
-internal val LocalRichNodeIndex = staticCompositionLocalOf { RichNodeIndex() }
+internal val LocalRichNodeIndex = compositionLocalOf { RichNodeIndex() }

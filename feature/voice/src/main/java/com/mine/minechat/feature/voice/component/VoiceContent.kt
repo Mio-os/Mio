@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.voice.component
 
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,7 +31,6 @@ internal fun VoiceContent(
     kind: VoiceKind,
     profiles: List<VoiceProfile>,
     onProfileClick: (VoiceProfile) -> Unit,
-    onToggleEnabled: (VoiceProfile) -> Unit,
     onDeleteRequest: (VoiceProfile) -> Unit,
 ) {
     var menuFor by remember { mutableStateOf<VoiceProfile?>(null) }
@@ -40,17 +40,6 @@ internal fun VoiceContent(
         EntityActionSheet(
             title = target.displayName,
             actions = listOf(
-                // 启用开关：菜单项显示目标状态
-                SheetAction(
-                    icon = AppIcons.Settings_Check,
-                    label = stringResource(
-                        if (target.enabled) R.string.voice_disable else R.string.voice_enable,
-                    ),
-                    onClick = {
-                        onToggleEnabled(target)
-                        menuFor = null
-                    },
-                ),
                 SheetAction(
                     icon = AppIcons.Settings_Delete,
                     label = stringResource(R.string.voice_delete),
@@ -83,7 +72,7 @@ private fun VoiceProfileList(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = Dimens.pageSideInset, end = Dimens.pageSideInset,
-            top = Dimens.spacingL, bottom = Dimens.segmentTabClearance),
+            top = LocalSettingsTabsTopInset.current + Dimens.spacingL, bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
         items(profiles, key = { it.id }) { profile ->
@@ -91,8 +80,9 @@ private fun VoiceProfileList(
             EntityCard(
                 title = profile.displayName,
                 subtitle = profileSubtitle(profile),
+                badge = if (profile.enabled) stringResource(R.string.voice_in_use) else null,
                 leading = { EntityIcon(name = iconName, type = BrandIconType.Provider) },
-                // 点卡片 = 进配置页
+                // 点卡片 = 进配置页（启停开关在详情页内）
                 onClick = { onProfileClick(profile) },
                 onMore = { onMoreClick(profile) },
             )
@@ -109,5 +99,4 @@ private fun profileSubtitle(profile: VoiceProfile): String = buildList {
         else -> add(profile.protocol.label)
     }
     if (profile.voice.isNotBlank()) add(profile.voice)
-    if (profile.enabled) add(stringResource(R.string.voice_in_use))
 }.joinToString(" · ")

@@ -36,7 +36,7 @@ internal fun AssistantActionSheet(
                 onClick = onCopy,
             ),
             SheetAction(
-                icon = AppIcons.Composer_File,
+                icon = AppIcons.Export,
                 label = stringResource(R.string.assistant_export),
                 onClick = onExport,
             ),

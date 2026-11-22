@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.component.ConfirmDeleteDialog
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.minechat.core.designsystem.component.ModelCard
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.ModelInfo
@@ -23,7 +24,6 @@ import com.mine.minechat.feature.provider.R
 
 // 模型列表页专属尺寸（本文件私有）
 private val ModelListPageInset = 15.dp
-private val ModelListSpacing = 8.dp
 
 // 模型页：单列模型行卡列表；获取/手动添加由详情页底部动作圆驱动，长按删除走确认弹窗。
 @Composable
@@ -85,19 +85,21 @@ private fun ModelList(
             contentPadding = PaddingValues(
                 start = ModelListPageInset,
                 end = ModelListPageInset,
-                top = ModelListPageInset,
+                top = LocalSettingsTabsTopInset.current + ModelListPageInset,
                 bottom = Dimens.segmentTabClearance,
             ),
-            verticalArrangement = Arrangement.spacedBy(ModelListSpacing),
+            verticalArrangement = Arrangement.spacedBy(Dimens.cardGroupItemSpacing),
             state = lazyListState,
         ) {
             // 无模型时整页留空
-            items(models, key = { it.id }) { model ->
+            itemsIndexed(models, key = { _, it -> it.id }) { index, model ->
                 ModelCard(
                     model = model,
                     onClick = { onModelClick(model) },
                     onLongClick = { onDeleteModel(model) },
                     onOpenSettings = { onModelClick(model) },
+                    isFirst = index == 0,
+                    isLast = index == models.lastIndex,
                 )
             }
         }

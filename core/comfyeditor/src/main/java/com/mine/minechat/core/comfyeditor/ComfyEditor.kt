@@ -53,7 +53,11 @@ internal fun ComfyEditorActions(state: ComfyEditorState, definitions: JsonObject
         }
     }
     AppPopover(state=menu) {
-        IconButton(onClick=menu::toggle) { Icon(AppIcons.More_Vertical,"更多工作流操作") }
+        SegmentTabAction(
+            icon = AppIcons.More_Vertical,
+            contentDescription = "更多工作流操作",
+            onClick = menu::toggle,
+        )
         DropdownMenu(expanded=menu.expanded,onDismissRequest=menu::dismiss,properties=PopupProperties(focusable=false)) {
             DropdownMenuItem(text={Text("导入 JSON")},onClick={menu.dismiss();pairing=false;picker.launch(arrayOf("*/*"))})
             if(state.doc.issues.isNotEmpty()) DropdownMenuItem(text={Text("补充 API 导出")},onClick={

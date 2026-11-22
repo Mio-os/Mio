@@ -71,9 +71,11 @@ import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Memory
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Skill
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Settings_Netcapture
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Clean
+import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Export
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Netcapture_Export
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Workenv_File
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Workenv_Folder
+import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Workenv_Import
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Workenv_Info
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Workenv_Linux
 import com.mine.minechat.core.designsystem.icon.imagevector.Ic_Workenv_Shell
@@ -136,6 +138,7 @@ object AppIcons {
     val Composer_Image: ImageVector get() = Ic_Composer_Image
     val Composer_File: ImageVector get() = Ic_Composer_File
     val Close: ImageVector get() = Ic_Close
+    val Export: ImageVector get() = Ic_Export
     val Open_External: ImageVector get() = Ic_Open_External
     val Refresh: ImageVector get() = Ic_Refresh
     val Save: ImageVector get() = Ic_Save
@@ -170,6 +173,7 @@ object AppIcons {
     val Netcapture_Export: ImageVector get() = Ic_Netcapture_Export
     val Workenv_Folder: ImageVector get() = Ic_Workenv_Folder
     val Workenv_File: ImageVector get() = Ic_Workenv_File
+    val Workenv_Import: ImageVector get() = Ic_Workenv_Import
     val Workenv_Info: ImageVector get() = Ic_Workenv_Info
     val Workenv_Linux: ImageVector get() = Ic_Workenv_Linux
     val Workenv_Shell: ImageVector get() = Ic_Workenv_Shell

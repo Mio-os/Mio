@@ -104,8 +104,7 @@ fun ComposerBar(
         )
         // 输入框：距气泡上/左/右 2dp，随内容自动撑开、5 行封顶后内部滚动
         ComposerTextInput(textFieldState = textFieldState)
-        Spacer(Modifier.height(inputFieldBottomGap))
-        // 底部按钮行：模型 chip（左）+ 胶囊热区（中）+ 发送/停止（右）
+        // 底部按钮行：吸收上缝（3dp）与气泡底边距（12dp），视觉位置不变，让居中胶囊拥有 47dp 纵向热区
         ComposerBottomRow(
             modelChip = {
                 ModelChipMenu(
@@ -139,9 +138,9 @@ fun ComposerBar(
             canSend = attachments.isNotEmpty() || draft.isNotBlank(),
             // readOnly 同吞停止点击：生成中按钮恒「停止图标」但纯指示
             onCancelGenerate = { if (!readOnly) bindings.onCancelGenerate() },
+            topInset = inputFieldBottomGap,
+            bottomInset = ComposerDimens.barMargin,
         )
-        // 气泡底部留白：= barMargin（12dp）
-        Spacer(Modifier.height(ComposerDimens.barMargin))
     }
 
 

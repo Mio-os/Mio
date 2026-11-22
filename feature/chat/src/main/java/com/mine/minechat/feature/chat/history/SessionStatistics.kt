@@ -7,6 +7,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.component.EmptyStateHint
 import com.mine.minechat.core.designsystem.component.EntityCard
 import com.mine.minechat.core.designsystem.theme.Dimens
@@ -17,11 +19,24 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-internal fun StatisticsList(page: HistoryPage, select: (String) -> Unit) {
+internal fun StatisticsList(
+    page: HistoryPage,
+    topInset: Dp = 0.dp,
+    bottomInset: Dp = 0.dp,
+    select: (String) -> Unit,
+) {
     if (page.rows.isEmpty()) { EmptyStateHint("暂无", Modifier.fillMaxSize()); return }
     var expanded by remember { mutableStateOf<String?>(null) }
     val date = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM) }
-    LazyColumn(contentPadding = PaddingValues(Dimens.pageSideInset), verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+    LazyColumn(
+        contentPadding = PaddingValues(
+            start = Dimens.pageSideInset,
+            end = Dimens.pageSideInset,
+            top = topInset + Dimens.spacingS,
+            bottom = bottomInset + Dimens.pageSideInset,
+        ),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+    ) {
         item { Text("已记录合计", style = MaterialTheme.typography.titleMedium) }
         item {
             MetricRows(page.stats, page.runs.count { it.started })

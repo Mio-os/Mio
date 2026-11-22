@@ -1,6 +1,8 @@
 package com.mine.minechat.feature.home.component
 
-import androidx.compose.foundation.background
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,8 +21,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -69,17 +74,17 @@ private fun HomeTokenHero(
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(heroCorner)
-    val heroBrush = Brush.linearGradient(
-        colors = listOf(
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.52f),
-            MaterialTheme.colorScheme.surfaceContainerHigh,
-        ),
-    )
+    // 预混合为不透明端点并开启 Skia 硬件抖动（DITHER_FLAG），消除大跨度低色差渐变的 8-bit 色带条纹
+    val startArgb = MaterialTheme.colorScheme.primaryContainer
+        .copy(alpha = 0.52f)
+        .compositeOver(MaterialTheme.colorScheme.surfaceContainerLow)
+        .toArgb()
+    val endArgb = MaterialTheme.colorScheme.surfaceContainerHigh.toArgb()
     Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(heroBrush)
+            .ditheredDiagonalGradient(startArgb, endArgb)
             .border(borderStrokeWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), shape)
             .padding(horizontal = heroPaddingH, vertical = heroPaddingV),
         contentAlignment = Alignment.Center,
@@ -114,6 +119,30 @@ private fun HomeTokenHero(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.textColors.secondary,
             )
+        }
+    }
+}
+
+private fun Modifier.ditheredDiagonalGradient(
+    startArgb: Int,
+    endArgb: Int,
+): Modifier = drawWithCache {
+    val paint = if (size.width > 0f && size.height > 0f) {
+        Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply {
+            shader = LinearGradient(
+                0f,
+                0f,
+                size.width,
+                size.height,
+                startArgb,
+                endArgb,
+                Shader.TileMode.CLAMP,
+            )
+        }
+    } else null
+    onDrawBehind {
+        if (paint != null) {
+            drawContext.canvas.nativeCanvas.drawRect(0f, 0f, size.width, size.height, paint)
         }
     }
 }

@@ -86,6 +86,33 @@ class WorkEnvDetailBrowseTest {
     }
 
     @Test
+    fun `系统返回按目录层逐级回容器根再回配置页最后放行`() = runTest(mainDispatcher) {
+        val repo = FakeWorkEnvRepository().apply { stored["e1"] = WorkEnv(id = "e1", name = "区") }
+        val fileRepo = FakeWorkEnvFileRepository()
+        val vm = WorkEnvDetailViewModel(repo, fileRepo, FakeLinuxEnvRepository())
+        vm.load("e1")
+        advanceUntilIdle()
+        vm.onTabSelect(1)
+        vm.onEntryClick(entry("sub", "workspace/sub", isDirectory = true))
+        runCurrent()
+        // 子目录 → workspace
+        assertTrue(vm.onSystemBack())
+        runCurrent()
+        assertEquals(1, vm.uiState.value.tab)
+        assertEquals("workspace", vm.uiState.value.currentPath)
+        // workspace → 容器根 /
+        assertTrue(vm.onSystemBack())
+        runCurrent()
+        assertEquals(1, vm.uiState.value.tab)
+        assertEquals("", vm.uiState.value.currentPath)
+        // 容器根 / → 配置页签
+        assertTrue(vm.onSystemBack())
+        assertEquals(0, vm.uiState.value.tab)
+        // 配置页签 → 返回 false 放行退出详情页
+        assertEquals(false, vm.onSystemBack())
+    }
+
+    @Test
     fun `新建条目落位当前目录失败给一次性提示`() = runTest(mainDispatcher) {
         val repo = FakeWorkEnvRepository().apply { stored["e1"] = WorkEnv(id = "e1", name = "区") }
         val fileRepo = FakeWorkEnvFileRepository().apply { createFail += "bad" }

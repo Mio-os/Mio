@@ -26,10 +26,9 @@ class SkillDetailViewModel(
         reload()
     }
 
-    // relPath 为目标目录相对技能根。
+    // relPath 为目标目录相对技能根；读完目标目录后再同帧更新 currentPath + entries，避免切目录动画闪空态。
     fun navigate(relPath: String) {
-        _uiState.update { it.copy(currentPath = relPath, entries = emptyList(), loading = true, error = null) }
-        reload()
+        loadDirectory(relPath)
     }
 
     fun onBreadcrumbClick(index: Int) {
@@ -77,14 +76,17 @@ class SkillDetailViewModel(
         }
     }
 
-    private fun reload() {
+    private fun reload() = loadDirectory(_uiState.value.currentPath)
+
+    private fun loadDirectory(targetPath: String) {
         directoryRead?.cancel()
-        val state = _uiState.value
+        val skillName = _uiState.value.skillName
         directoryRead = viewModelScope.launch {
-            val entries = repo.tree(state.skillName, state.currentPath)
+            val entries = repo.tree(skillName, targetPath)
             val error = if (entries == null) repo.errorMessage ?: "目录不存在或已被删除" else null
             _uiState.update {
                 it.copy(
+                    currentPath = targetPath,
                     entries = entries.orEmpty(),
                     loading = false,
                     error = error,

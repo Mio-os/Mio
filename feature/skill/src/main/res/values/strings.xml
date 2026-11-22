@@ -19,8 +19,4 @@
     <string name="skill_directory_loading">正在读取目录…</string>
     <string name="skill_empty_folder">此文件夹为空</string>
     <string name="skill_root_path">技能根目录</string>
-    <!-- 技能：文件编辑页 -->
-    <string name="skill_edit_save">保存</string>
-    <string name="skill_edit_saved">已保存</string>
-    <string name="skill_edit_content">内容</string>
 </resources>

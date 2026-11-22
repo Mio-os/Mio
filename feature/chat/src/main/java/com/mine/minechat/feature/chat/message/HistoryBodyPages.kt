@@ -6,7 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
@@ -24,7 +24,7 @@ import com.mine.minechat.feature.chat.message.parts.richtext.bodyPageEnd
 import com.mine.minechat.feature.chat.message.parts.richtext.bodyPageStart
 
 private const val MinHistoryBodyChars = 2_048
-internal val LocalHistoryBodyPages = staticCompositionLocalOf<HistoryBodyPages?> { null }
+internal val LocalHistoryBodyPages = compositionLocalOf<HistoryBodyPages?> { null }
 
 internal class HistoryBodyPages(
     val part: Int,

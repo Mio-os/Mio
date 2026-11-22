@@ -21,18 +21,23 @@ internal fun BrowserScaledLayout(
     content: @Composable () -> Unit,
 ) {
     val visibility = if (visible) Modifier else Modifier.clearAndSetSemantics { }
-    Layout(content = content, modifier = modifier.then(visibility).graphicsLayer {
-        alpha = if (visible) 1f else 0f
-        clip = !visible
-    }) { measurables, _ ->
+    val layer = if (visible) Modifier else Modifier.graphicsLayer {
+        alpha = 0f
+        clip = true
+    }
+    Layout(content = content, modifier = modifier.then(visibility).then(layer)) { measurables, _ ->
         val child = measurables.single().measure(Constraints.fixed(viewport.width.roundToInt(), viewport.height.roundToInt()))
         val width = if (visible) (child.width * scale).roundToInt() else 0
         val height = if (visible) (child.height * scale).roundToInt() else 0
         layout(width, height) {
-            child.placeWithLayer(0, 0) {
-                transformOrigin = TransformOrigin(0f, 0f)
-                scaleX = scale
-                scaleY = scale
+            if (visible) {
+                child.placeWithLayer(0, 0) {
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    scaleX = scale
+                    scaleY = scale
+                }
+            } else {
+                child.place(0, 0)
             }
         }
     }

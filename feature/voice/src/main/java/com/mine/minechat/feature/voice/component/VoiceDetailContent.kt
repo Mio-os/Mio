@@ -20,6 +20,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.mine.minechat.core.designsystem.component.EmptyStateHint
 import com.mine.minechat.core.designsystem.component.OptionPickerItem
+import com.mine.minechat.core.designsystem.component.PlainToggleRow
 import com.mine.minechat.core.designsystem.component.ReadOnlyFieldRow
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.component.SingleOptionPickerDialog
@@ -46,6 +47,7 @@ internal fun VoiceDetailContent(
     onFormatChange: (String) -> Unit,
     onSave: () -> Unit,
     onPlaybackModeChange: (TtsPlaybackMode) -> Unit = {},
+    onEnabledChange: (Boolean) -> Unit = {},
     geminiVoiceField: @Composable (VoiceProfile) -> Unit = {},
 ) {
     val draft = state.draft
@@ -82,6 +84,7 @@ internal fun VoiceDetailContent(
                 onPathChange = onPathChange,
                 onFormatChange = onFormatChange,
                 onPlaybackModeChange = onPlaybackModeChange,
+                onEnabledChange = onEnabledChange,
                 geminiVoiceField = geminiVoiceField,
             )
         }
@@ -101,6 +104,7 @@ private fun VoiceConfigForm(
     onPathChange: (String) -> Unit,
     onFormatChange: (String) -> Unit,
     onPlaybackModeChange: (TtsPlaybackMode) -> Unit,
+    onEnabledChange: (Boolean) -> Unit,
     geminiVoiceField: @Composable (VoiceProfile) -> Unit,
 ) {
     // 不自套 verticalScroll：滚动由 SettingsPage 骨架承担。
@@ -121,6 +125,13 @@ private fun VoiceConfigForm(
                     TtsOnlyFields(draft, onInstructionChange, onFormatChange, onPlaybackModeChange)
                 }
             }
+        }
+        SheetDetailSection("行为") {
+            PlainToggleRow(
+                label = stringResource(R.string.voice_enabled_label),
+                checked = draft.enabled,
+                onCheckedChange = onEnabledChange,
+            )
         }
     }
 }

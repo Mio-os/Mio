@@ -1,17 +1,14 @@
 package com.mine.minechat.core.designsystem.component
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,18 +31,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
@@ -55,15 +47,14 @@ import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 import com.mine.minechat.core.designsystem.theme.style.solidStyle
 import com.mine.minechat.core.designsystem.theme.style.surface
-import com.mine.minechat.core.model.NavBarMode
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private const val SelfFollowDamping = 0.82f
-private const val SelfFollowStiffness = 900f
 private const val GlassLensScaleX = 1.12f
 private const val GlassLensScaleY = 1.24f
 private const val GlassLabelScale = 1.06f
@@ -99,15 +90,24 @@ fun SegmentTabRow(
         if (external == null && !selfDragging) {
             selfFollow.animateTo(
                 targetValue = selfTarget.toFloat(),
-                animationSpec = spring(dampingRatio = SelfFollowDamping, stiffness = SelfFollowStiffness),
+                animationSpec = TabPagerScrollSpec,
             )
         }
     }
     val pos = (external?.value ?: selfFollow.value).coerceIn(0f, lastIndex)
     val direction = rememberTabDirection(pos)
-    val glassNav = LocalNavBarMode.current == NavBarMode.Glass
-    val pressProgress = remember { Animatable(0f) }
+    val surfaceEngine = LocalSurfaceEngine.current
+    val glassNav = surfaceEngine.isGlass
+    val lensLift = rememberGlassLensLift(
+        currentPos = { (external?.value ?: selfFollow.value).coerceIn(0f, lastIndex) },
+        settledTarget = selected.coerceIn(0, count - 1).toFloat(),
+    )
+    val pressProgress = lensLift.pressProgress
     var touchPosition by remember { mutableStateOf(Offset.Zero) }
+    val onSelectTracked: (Int) -> Unit = { idx ->
+        lensLift.expectTarget(idx.toFloat())
+        onSelect(idx)
+    }
     val fallbackBg = MaterialTheme.colorScheme.surfaceContainerLow
     val resolvedBackdrop = if (glassNav) {
         glassBackdrop ?: rememberCanvasBackdrop { drawRect(fallbackBg) }
@@ -122,25 +122,29 @@ fun SegmentTabRow(
             .liquidGlassNavBar(backdrop = resolvedBackdrop, pressProgress = { pressProgress.value })
             .liquidGlassTouchGlow(pressProgress = { pressProgress.value }, touchPosition = { touchPosition })
     } else {
-        Modifier
-            .shadow(elevation = Dimens.segmentTabElevation, shape = RoundedCornerShape(Dimens.segmentTabCorner))
-            .clip(RoundedCornerShape(Dimens.segmentTabCorner))
-            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), RoundedCornerShape(Dimens.segmentTabCorner))
+        val barStyle = surfaceEngine.surface(SurfaceSlot.BottomBar, null)
+            .copy(elevation = Dimens.segmentTabElevation)
+        Modifier.surface(barStyle, RoundedCornerShape(Dimens.segmentTabCorner))
     }
 
+    // Initial 立即鼓起水滴，Final 在子项 clickable 写完 expectTarget 后再触发释放，确保滑到位才落平；
+    // finally 兜底保证手势协程被外部取消时绝不遗留 holding = true。
     val touchTrackMod = if (glassNav) {
-        Modifier.pointerInput(Unit) {
+        Modifier.pointerInput(lensLift) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 touchPosition = down.position
-                scope.launch { pressProgress.animateTo(1f, spring(0.65f, 360f)) }
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                    touchPosition = change.position
-                    if (!change.pressed) break
+                lensLift.onPressDown()
+                try {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Final)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        touchPosition = change.position
+                        if (!change.pressed) break
+                    }
+                } finally {
+                    lensLift.onPressRelease()
                 }
-                scope.launch { pressProgress.animateTo(0f, spring(0.72f, 340f)) }
             }
         }
     } else Modifier
@@ -209,6 +213,7 @@ fun SegmentTabRow(
                         onDragStopped = { velocityPxPerSec ->
                             val target = SegmentTabMath.settlePage(pos, velocityPxPerSec, stridePx)
                                 .coerceIn(0, count - 1)
+                            lensLift.expectTarget(target.toFloat())
                             if (onPositionDragEnd != null) {
                                 onPositionDragEnd(target)
                             } else if (external == null) {
@@ -231,7 +236,7 @@ fun SegmentTabRow(
                     )
                 }
 
-                SegmentLabelStrip(tabs, pos, stripOffset, slotDp, hitStart, visible, onSelect = onSelect)
+                SegmentLabelStrip(tabs, pos, stripOffset, slotDp, hitStart, visible, onSelect = onSelectTracked)
 
                 if (tabsBackdrop != null && combinedBackdrop != null) {
                     Box(
@@ -249,42 +254,6 @@ fun SegmentTabRow(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SegmentLabelStrip(
-    tabs: List<String>,
-    pos: Float,
-    stripOffset: Float,
-    slotDp: Dp,
-    hitStart: Int,
-    visible: Int,
-    onSelect: ((Int) -> Unit)?,
-) {
-    Layout(
-        modifier = Modifier.fillMaxWidth().clipToBounds(),
-        content = {
-            Row(
-                modifier = Modifier
-                    .offset { IntOffset(x = -stripOffset.roundToInt(), y = 0) }
-                    .height(Dimens.segmentTabHeight),
-                horizontalArrangement = Arrangement.spacedBy(Dimens.segmentTabGap),
-            ) {
-                tabs.forEachIndexed { index, title ->
-                    TabCell(
-                        title = title,
-                        emphasis = SegmentTabMath.emphasis(pos, index),
-                        slotWidth = slotDp,
-                        enabled = index in hitStart until hitStart + visible,
-                        onClick = onSelect?.let { fn -> { fn(index) } },
-                    )
-                }
-            }
-        },
-    ) { measurables, constraints ->
-        val row = measurables.first().measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
-        layout(constraints.maxWidth, row.height) { row.place(x = 0, y = 0) }
     }
 }
 

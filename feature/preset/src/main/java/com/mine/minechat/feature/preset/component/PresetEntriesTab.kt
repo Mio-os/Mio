@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.preset.component
 
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -58,6 +60,7 @@ internal fun PresetEntriesTab(
         contentPadding = PaddingValues(
             start = Dimens.pageSideInset,
             end = Dimens.pageSideInset,
+            top = LocalSettingsTabsTopInset.current,
             bottom = Dimens.segmentTabClearance,
         ),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),

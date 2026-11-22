@@ -3,6 +3,7 @@ package com.mine.minechat.feature.datadetails
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +33,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.component.sharedBoundsTransition
 import com.mine.minechat.core.designsystem.component.sharedElementTransition
@@ -169,6 +171,7 @@ private fun ImageGalleryContent(
                 LazyVerticalStaggeredGrid(
                     columns = StaggeredGridCells.Fixed(2),
                     modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = LocalSettingsTabsTopInset.current),
                     verticalItemSpacing = Dimens.spacingM,
                     horizontalArrangement = Arrangement.spacedBy(Dimens.spacingM),
                 ) {

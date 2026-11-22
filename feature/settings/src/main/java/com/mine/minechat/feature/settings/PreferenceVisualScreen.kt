@@ -13,16 +13,13 @@ import com.mine.minechat.core.designsystem.component.WheelSheet
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.CustomFontGroup
 import com.mine.minechat.core.model.FontSettings
-import com.mine.minechat.core.model.NavBarMode
-import com.mine.minechat.core.model.SidebarMode
-import com.mine.minechat.feature.settings.R
 import com.mine.minechat.feature.settings.component.VisualEffectGroup
 import com.mine.minechat.feature.settings.component.VisualFontGroup
 import com.mine.minechat.feature.settings.component.VisualThemeGroup
 import com.mine.minechat.feature.settings.component.fontWeightLabelRes
 import org.koin.androidx.compose.koinViewModel
 
-// 偏好·外观子页：主题 / 字体 / 动效 三个分区（分区气泡在 component/PreferenceVisualGroups.kt）
+// 偏好·外观子页：主题 / 字体 / 动效（头像涌动、生成周期动画、滚动回弹）三个分区
 @Composable
 fun PreferenceVisualScreen(
     viewModel: SettingsViewModel = koinViewModel(),
@@ -41,17 +38,11 @@ fun PreferenceVisualScreen(
         customFontGroups = uiState.customFontGroups,
         avatarSurge = uiState.avatarSurge,
         messageAnimation = uiState.messageAnimation,
-        glassBlur = uiState.glassBlur,
-        navBarMode = uiState.navBarMode,
-        sidebarMode = uiState.sidebarMode,
         scrollBounce = uiState.scrollBounce,
         onBack = onBack,
         onDynamicColorToggle = viewModel::onDynamicColorToggle,
         onAvatarSurgeToggle = viewModel::onAvatarSurgeToggle,
         onMessageAnimationToggle = viewModel::onMessageAnimationToggle,
-        onGlassBlurToggle = viewModel::onGlassBlurToggle,
-        onNavBarModeSelect = viewModel::onNavBarModeSelect,
-        onSidebarModeSelect = viewModel::onSidebarModeSelect,
         onScrollBounceToggle = viewModel::onScrollBounceToggle,
         onThemeConfigClick = onThemeConfigClick,
         onFontConfigClick = onFontConfigClick,
@@ -86,7 +77,6 @@ fun PreferenceVisualScreen(
     }
 }
 
-// 页面主体：骨架分发，三个分区气泡在 component/PreferenceVisualGroups.kt
 @Composable
 private fun PreferenceVisualScreenContent(
     dynamicColor: Boolean,
@@ -96,17 +86,11 @@ private fun PreferenceVisualScreenContent(
     customFontGroups: List<CustomFontGroup>,
     avatarSurge: Boolean,
     messageAnimation: Boolean,
-    glassBlur: Boolean,
-    navBarMode: NavBarMode,
-    sidebarMode: SidebarMode,
     scrollBounce: Boolean,
     onBack: () -> Unit,
     onDynamicColorToggle: (Boolean) -> Unit,
     onAvatarSurgeToggle: (Boolean) -> Unit,
     onMessageAnimationToggle: (Boolean) -> Unit,
-    onGlassBlurToggle: (Boolean) -> Unit,
-    onNavBarModeSelect: (NavBarMode) -> Unit,
-    onSidebarModeSelect: (SidebarMode) -> Unit,
     onScrollBounceToggle: (Boolean) -> Unit,
     onThemeConfigClick: () -> Unit,
     onFontConfigClick: () -> Unit,
@@ -134,15 +118,9 @@ private fun PreferenceVisualScreenContent(
         VisualEffectGroup(
             avatarSurge = avatarSurge,
             messageAnimation = messageAnimation,
-            glassBlur = glassBlur,
-            navBarMode = navBarMode,
-            sidebarMode = sidebarMode,
             scrollBounce = scrollBounce,
             onAvatarSurgeToggle = onAvatarSurgeToggle,
             onMessageAnimationToggle = onMessageAnimationToggle,
-            onGlassBlurToggle = onGlassBlurToggle,
-            onNavBarModeSelect = onNavBarModeSelect,
-            onSidebarModeSelect = onSidebarModeSelect,
             onScrollBounceToggle = onScrollBounceToggle,
         )
     }
@@ -160,17 +138,11 @@ private fun PreferenceVisualScreenPreview() {
             customFontGroups = emptyList(),
             avatarSurge = true,
             messageAnimation = true,
-            glassBlur = false,
-            navBarMode = NavBarMode.Normal,
-            sidebarMode = SidebarMode.Overlay,
             scrollBounce = false,
             onBack = {},
             onDynamicColorToggle = {},
             onAvatarSurgeToggle = {},
             onMessageAnimationToggle = {},
-            onGlassBlurToggle = {},
-            onNavBarModeSelect = {},
-            onSidebarModeSelect = {},
             onScrollBounceToggle = {},
             onThemeConfigClick = {},
             onFontConfigClick = {},

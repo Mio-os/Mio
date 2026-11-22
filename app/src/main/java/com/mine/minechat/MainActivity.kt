@@ -19,14 +19,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.model.ColorMode
 import com.mine.minechat.core.browser.BrowserSession
 import com.mine.minechat.core.domain.repository.SettingsRepository
+import com.mine.minechat.core.designsystem.component.LocalPageLayoutMode
 import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.minechat.core.designsystem.theme.style.rememberSurfaceEngine
 import com.mine.minechat.feature.chat.ChatSessionNavigator
 import com.mine.minechat.feature.logcat.CrashFallbackScreen
 import com.mine.minechat.feature.logcat.CrashReportStore
 import com.mine.minechat.navigation.AppNavHost
-import com.mine.minechat.core.designsystem.component.LocalNavBarMode
-import com.mine.minechat.core.designsystem.component.MorphOverlayHost
 import com.mine.minechat.navigation.AppSnackbarRoot
 import com.mine.minechat.navigation.SelectionRepairEffect
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -80,33 +79,31 @@ class MainActivity : ComponentActivity() {
                 customThemes = themeSettings.customThemes,
                 scrollBounce = effectSettings.scrollBounce,
             ) {
-                // 根层引擎：全树渲染派发底座（玻璃关）；聊天页自带玻璃闸引擎覆盖；同时下发全局导航栏模式
+                // 根层注入：全局页面材质（纯色 / 质感 / 玻璃）与公共骨架导航样式（简洁 / 进阶）
                 CompositionLocalProvider(
-                    LocalSurfaceEngine provides rememberSurfaceEngine(glassEnabled = false),
-                    LocalNavBarMode provides effectSettings.navBarMode,
+                    LocalSurfaceEngine provides rememberSurfaceEngine(effectSettings.surfaceStyleMode),
+                    LocalPageLayoutMode provides effectSettings.pageLayoutMode,
                 ) {
                     // TTFD 信号：首内容帧提交后再报 reportFullyDrawn，全程只报一次
                     LaunchedEffect(Unit) {
                         withFrameNanos { }
                         reportFullyDrawn()
                     }
-                    // 提示条全局单宿主（详见 AppSnackbarRoot）+ 同窗形态浮层宿主（MorphOverlayHost）
+                    // 提示条全局单宿主（详见 AppSnackbarRoot）；形态浮层宿主已下沉至页面级 NavEntry（NavForegroundDecorator）
                     AppSnackbarRoot {
-                        MorphOverlayHost {
-                            SelectionRepairEffect()   // 选中助手悬空自愈（库被清/助手重建后配置各面全空）
-                            if (showCrashFallback) {
-                                CrashFallbackScreen(
-                                    onEnterApp = {
-                                        crashStore.clearCrashMarker()
-                                        recreate()
-                                    },
-                                )
-                            } else {
-                                AppNavHost(
-                                    deepLinkSessionId = deepLinkSessionId.value,
-                                    onDeepLinkConsumed = { deepLinkSessionId.value = null },
-                                )
-                            }
+                        SelectionRepairEffect()   // 选中助手悬空自愈（库被清/助手重建后配置各面全空）
+                        if (showCrashFallback) {
+                            CrashFallbackScreen(
+                                onEnterApp = {
+                                    crashStore.clearCrashMarker()
+                                    recreate()
+                                },
+                            )
+                        } else {
+                            AppNavHost(
+                                deepLinkSessionId = deepLinkSessionId.value,
+                                onDeepLinkConsumed = { deepLinkSessionId.value = null },
+                            )
                         }
                     }
                 }

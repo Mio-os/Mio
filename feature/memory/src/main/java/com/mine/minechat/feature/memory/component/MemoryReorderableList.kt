@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.memory.component
 
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +15,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import com.mine.minechat.core.designsystem.component.EntityCard
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.model.MemoryFile
+import kotlinx.coroutines.flow.drop
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -43,12 +45,13 @@ internal fun MemoryReorderableList(
     }
     LaunchedEffect(reorderableState) {
         snapshotFlow { reorderableState.isAnyItemDragging }
+            .drop(1)
             .collect { dragging -> if (!dragging) onDragFinished?.invoke() }
     }
     LazyColumn(
         state = listState,
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(top = Dimens.spacingM, bottom = Dimens.segmentTabClearance),
+        contentPadding = PaddingValues(top = LocalSettingsTabsTopInset.current + Dimens.spacingM, bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
         items(files, key = { it.rowKey() }) { file ->

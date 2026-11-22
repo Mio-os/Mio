@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.extendColors
@@ -39,21 +40,28 @@ private val LogLevelPattern = Regex("""^\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d{3}\s
 // 终端式日志列表：顶部溢出提示（更早的行已被丢弃）+ 等宽着色行
 @Composable
 internal fun LogcatLineList(uiState: LogcatUiState, listState: LazyListState) {
+    val topInset = LocalSettingsTabsTopInset.current
+    val hasOverflow = uiState.lineCount > uiState.lines.size
     Column(modifier = Modifier.fillMaxSize()) {
-        if (uiState.lineCount > uiState.lines.size) {
+        if (hasOverflow) {
             Text(
                 text = stringResource(R.string.logcat_overflow, uiState.lineCount, uiState.lines.size),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.textColors.secondary,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = ListSideInset, vertical = ListTopInset),
+                    .padding(start = ListSideInset, end = ListSideInset, top = topInset + ListTopInset, bottom = ListTopInset),
             )
         }
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = ListSideInset, end = ListSideInset, bottom = ListBottomInset),
+            contentPadding = PaddingValues(
+                start = ListSideInset,
+                end = ListSideInset,
+                top = if (hasOverflow) 0.dp else topInset,
+                bottom = ListBottomInset,
+            ),
         ) {
             items(uiState.lines) { line -> LogcatLine(line = line) }
         }

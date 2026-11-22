@@ -1,5 +1,6 @@
 package com.mine.minechat.core.comfyeditor
 
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -17,8 +18,10 @@ import com.mine.minechat.core.designsystem.component.EditorTextField
 import com.mine.minechat.core.designsystem.component.ProfileChoiceRow
 import com.mine.minechat.core.designsystem.component.ProfileConnectionSection
 import com.mine.minechat.core.designsystem.component.ProfileTemplatePath
+import com.mine.minechat.core.designsystem.component.SegmentTabAction
 import com.mine.minechat.core.designsystem.component.SheetDetailSection
 import com.mine.minechat.core.designsystem.component.SettingsTabsPage
+import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.domain.generation.*
 import kotlinx.coroutines.*
@@ -42,12 +45,17 @@ fun ComfyProfileEditorScreen(id: String, title: String, base: String?, storedKey
             measure.measure(name, style=label, maxLines=1).size.width / density.density
         }
     }
-    SettingsTabsPage(title = title, onBack = onBack, tabs = listOf("画布", "设置"),
+    SettingsTabsPage(
+        title = title, onBack = onBack, tabs = listOf("画布", "设置"),
         selectedTab = draft.tab, onTabSelect = draft::selectTab, contentSwipeEnabled = false,
-        topBarActions = {
+        bottomBarLeading = {
             if (draft.tab == 0) ComfyEditorActions(editor, definitions)
-            else TextButton(enabled = draft.url.isNotBlank() && editor.doc.output.isNotEmpty(), onClick = { showTestDialog = true }) { Text("测试") }
-            TextButton(enabled = !busy && draft.name.isNotBlank(), onClick = { save(id, draft.name, draft.url, draft.secret, editor.doc) }) { Text("保存") }
+            else SegmentTabAction(AppIcons.Model_Test, "测试", { showTestDialog = true },
+                enabled = draft.url.isNotBlank() && editor.doc.output.isNotEmpty())
+        },
+        bottomBarTrailing = {
+            SegmentTabAction(AppIcons.Save, "保存", { save(id, draft.name, draft.url, draft.secret, editor.doc) },
+                enabled = !busy && draft.name.isNotBlank())
         },
     ) { page ->
         if (page == 0) ComfyCanvas(editor, layout) else ComfySettingsBody(draft, editor, requestPath, video)
@@ -59,7 +67,7 @@ fun ComfyProfileEditorScreen(id: String, title: String, base: String?, storedKey
 @Composable
 private fun ComfySettingsBody(draft: ComfyProfileDraft, editor: ComfyEditorState, requestPath: String, video: Boolean) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-        .padding(start = Dimens.pageSideInset, end = Dimens.pageSideInset, bottom = Dimens.segmentTabClearance),
+        .padding(start = Dimens.pageSideInset, end = Dimens.pageSideInset, top = LocalSettingsTabsTopInset.current, bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingM)) {
         SheetDetailSection("基本信息") { EditorTextField("名称", draft.name, { draft.name = it }) }
         ComfyConnectionSettings(requestPath, draft.url, draft::address, draft.secret, draft::credential, draft::received)

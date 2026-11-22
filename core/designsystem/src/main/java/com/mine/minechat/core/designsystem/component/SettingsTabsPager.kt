@@ -1,5 +1,9 @@
 package com.mine.minechat.core.designsystem.component
 
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -13,10 +17,76 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlin.math.abs
+
+// 底部药丸横拖与松手吸附统一走同一 FIFO 通道，杜绝残留像素位移与 animateScrollToPage 互抢 PagerState 锁。
+internal sealed interface TabsDragCommand {
+    data class Drag(val pixels: Float) : TabsDragCommand
+    data class Settle(val targetPage: Int) : TabsDragCommand
+}
+
+internal suspend fun consumeTabsDragCommands(
+    pagerState: PagerState,
+    commands: Channel<TabsDragCommand>,
+) = coroutineScope {
+    var settleJob: Job? = null
+    for (first in commands) {
+        var pendingDrag = 0f
+        var pendingSettle: Int? = null
+        when (first) {
+            is TabsDragCommand.Drag -> pendingDrag += first.pixels
+            is TabsDragCommand.Settle -> pendingSettle = first.targetPage
+        }
+        while (true) {
+            val next = commands.tryReceive().getOrNull() ?: break
+            when (next) {
+                is TabsDragCommand.Drag -> {
+                    pendingDrag += next.pixels
+                    pendingSettle = null
+                }
+                is TabsDragCommand.Settle -> pendingSettle = next.targetPage
+            }
+        }
+        if (pendingDrag != 0f || pendingSettle != null) {
+            settleJob?.cancel()
+            settleJob = null
+        }
+        if (pendingDrag != 0f) {
+            try {
+                pagerState.scroll { scrollBy(pendingDrag) }
+            } catch (_: CancellationException) {
+                currentCoroutineContext().ensureActive()
+            }
+        }
+        if (pendingSettle != null) {
+            val target = pendingSettle
+            settleJob = launch {
+                try {
+                    pagerState.animateScrollToPage(target, animationSpec = TabPagerScrollSpec)
+                } catch (_: CancellationException) {
+                    currentCoroutineContext().ensureActive()
+                }
+            }
+        }
+    }
+}
 
 // 落定判定阈值：Pager 落定后可能残留亚像素偏移，该量级不算「没归位」
 private const val SettleOffsetEpsilon = 0.001f
+
+// 全仓 HorizontalPager 点击切页统一动画规格（320ms 快出慢收，替代默认 stiffness=1500 过快切换）
+private const val TabPagerScrollMillis = 320
+val TabPagerScrollSpec: AnimationSpec<Float> = tween(
+    durationMillis = TabPagerScrollMillis,
+    easing = FastOutSlowInEasing,
+)
 
 // 翻页器与底部页签的同步闸（只判「谁有权回写页签」，不参与动画）：
 // 只认手势造成的落定（拖拽结束记「待消化手势」，落定消费后才回写）；药丸点击作废悬挂手势，程序化翻页静默
@@ -69,7 +139,7 @@ internal fun SwipeableTabsContent(
         val atRest = !pagerState.isScrollInProgress &&
             pagerState.currentPage == selectedTab &&
             abs(pagerState.currentPageOffsetFraction) < SettleOffsetEpsilon
-        if (!atRest) pagerState.animateScrollToPage(selectedTab)
+        if (!atRest) pagerState.animateScrollToPage(selectedTab, animationSpec = TabPagerScrollSpec)
     }
 
     // ② 拖拽结束 → 记一次手势

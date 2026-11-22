@@ -56,8 +56,11 @@ object Dimens {
     val cardGroupHeaderBottom = 4.dp
 
     // ── 公共 EntityCard 类卡片（ui/component/EntityCard）──
-    // 卡片内边距 16dp / 元素间隔 12dp / 徽标圆角 4dp + 内边距 6×2（全项目列表气泡统一标准）
+    // 卡片水平内边距 16dp / 竖直内边距 12dp / 元素间隔 12dp / 行尾三点槽 40dp（与双行文字同高，单双行统一 64dp）
+    // 徽标圆角 4dp + 内边距 6×2（全项目列表气泡统一标准）
     val entityCardPadding = 16.dp
+    val entityCardPaddingV = 12.dp
+    val entityCardMoreSize = 40.dp
     val entityCardContentGap = 12.dp
     val entityCardBadgeCorner = 4.dp
     val entityCardBadgePaddingH = 6.dp

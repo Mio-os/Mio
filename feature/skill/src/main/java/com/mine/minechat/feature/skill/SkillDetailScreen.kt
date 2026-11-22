@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.skill
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -8,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -32,6 +35,10 @@ fun SkillDetailScreen(
 ) {
     LaunchedEffect(skillName) { viewModel.load(skillName) }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // 子目录系统返回逐级回上一级；已在技能根目录时放行退回列表。
+    BackHandler(enabled = uiState.breadcrumb.isNotEmpty()) {
+        viewModel.onBreadcrumbClick(uiState.breadcrumb.size - 2)
+    }
     SkillDetailScreenContent(
         uiState = uiState,
         onBack = onBack,
@@ -152,6 +159,7 @@ private fun SkillDetailBody(
         onBreadcrumbClick = onBreadcrumbClick,
         onEntryClick = onEntryClick,
         onEntryMore = onMoreClick,
+        modifier = Modifier.fillMaxSize(),
     )
 }
 

@@ -98,6 +98,8 @@ class VoiceDetailViewModel(
 
     fun onPlaybackModeSelect(mode: TtsPlaybackMode) = edit { it.copy(ttsPlaybackMode = mode) }
 
+    fun onEnabledChange(enabled: Boolean) = edit { it.copy(enabled = enabled) }
+
     // 分段上限不进 UI（固定用 VoiceProfile.DEFAULT_MAX_CHARS_PER_SEGMENT）：语音页只留「能用起来」的字段
 
     private fun edit(transform: (VoiceProfile) -> VoiceProfile) {
@@ -117,7 +119,16 @@ class VoiceDetailViewModel(
                         _uiState.update { it.copy(notFound = true) }
                         return@launch
                     }
-                    repo.save(profiles.map { if (it.id == draft.id) draft.copy(enabled = it.enabled) else it })
+                    repo.save(
+                        profiles.map {
+                            when {
+                                it.id == draft.id -> draft
+                                // 同方向互斥：启用当前配置时自动停用同方向（ASR 或 TTS）其他配置
+                                draft.enabled && it.kind == draft.kind -> it.copy(enabled = false)
+                                else -> it
+                            }
+                        },
+                    )
                 }
                 _uiState.update { it.copy(savedName = draft.name) }
                 messages.tryEmit("已保存")
