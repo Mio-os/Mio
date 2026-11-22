@@ -31,20 +31,29 @@ class RunInterventionViewModel(
     val error = failure.asStateFlow()
 
     // Finish an accepted write even when its navigation entry is popped immediately.
-    fun write(block: suspend () -> Unit) {
-        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            withContext(NonCancellable) {
-                try {
-                    writes.withLock { block() }
-                    failure.value = null
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    failure.value = e.message ?: "保存失败"
-                }
+    private suspend fun save(edit: (SessionConfig) -> SessionConfig): SessionConfig? = withContext(NonCancellable) {
+        writes.withLock {
+            try {
+                var saved: SessionConfig? = null
+                access.update(owner) { current -> edit(current).also { next ->
+                    next.runInterventions.validateInterventions()
+                    saved = next
+                } }
+                failure.value = if (saved == null) "配置已不存在" else null
+                saved
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failure.value = e.message ?: "保存失败"
+                null
             }
         }
     }
+
+    private fun update(edit: (SessionConfig) -> SessionConfig) {
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { save(edit) }
+    }
+
     private val options = servers.servers.map { list -> catalog.poolTools(list.filter { it.enabled }.map { it.id })
         .filter { modelVisibleTool(it.definition, TurnIdentity(owner.sessionId.orEmpty())) } }
     internal val choices = combine(presets.presets, models.models, options) { allPresets, allModels, tools ->
@@ -54,26 +63,26 @@ class RunInterventionViewModel(
             tools.groupBy { it.definition.group }.mapValues { (_, members) -> members.map { it.definition.name }.toSet() })
     }
 
-    suspend fun change(phase: RunPhase, edit: (RunIntervention) -> RunIntervention) {
-        fun update(current: SessionConfig): SessionConfig {
-            val stages = current.runInterventions
-            val changed = edit(stages.find { it.phase == phase } ?: RunIntervention(phase))
-            val next = (stages.filterNot { it.phase == phase } + changed)
-                .filter { it.hasLegacyActions || it.steps.isNotEmpty() }.sortedBy { it.phase.ordinal }
-            next.validateInterventions()
-            return current.copy(runInterventions = next)
-        }
-        access.update(owner, ::update)
+    suspend fun addStep(id: String) = save { config ->
+        config.editSteps { it + ListedStep(RunPhase.BEFORE_MAIN, InterventionStep(id, context = StepContext.BRANCH)) }
     }
 
-    fun updateStep(phase: RunPhase, id: String, edit: (InterventionStep, SessionConfig) -> InterventionStep) = write {
-        access.update(owner) { current ->
-            current.copy(runInterventions = current.runInterventions.map { stage ->
-                if (stage.phase != phase) stage else stage.copy(steps = stage.steps.map { step ->
-                    if (step.id == id) edit(step, current) else step
-                })
-            }.also { it.validateInterventions() })
-        }
+    fun deleteStep(id: String) = update { config -> config.editSteps { rows -> rows.filterNot { it.id == id } } }
+
+    fun reorderSteps(ids: List<String>) = update { config -> config.editSteps { it.inOrder(ids) } }
+
+    fun changePhase(id: String, phase: RunPhase) = update { config ->
+        config.editSteps { rows -> rows.map { if (it.id == id) it.atPhase(phase) else it } }
+    }
+
+    fun updateStep(id: String, edit: (InterventionStep, SessionConfig) -> InterventionStep) = update { config ->
+        config.editSteps { rows -> rows.map { if (it.id == id) it.copy(step = edit(it.step, config)) else it } }
+    }
+
+    fun clearLegacy(phase: RunPhase) = update { config ->
+        config.copy(runInterventions = config.runInterventions.map { stage ->
+            if (stage.phase == phase) stage.copy(actions = emptyList(), materials = emptyList(), result = null) else stage
+        }.filter { it.hasLegacyActions || it.steps.isNotEmpty() })
     }
 
     internal suspend fun lastExecution(stepId: String): StepExecutionSummary? = withContext(Dispatchers.IO) {

@@ -151,9 +151,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── AutomationDeliverWiring.kt · 自动化 Deliver 轨投递接线：收 AutomationDeliverBus.requests → `programmatic.submit(source=SCHEDULE)`；prompt 已由编排器框定 `[自动化]` 前缀
 │   │       │   ├── ChatScreen.kt · 聊天页入口，收集交互状态和字体设置，挂载消息、输入、工具回交及会话配置。
 │   │       │   ├── ChatScreenMounts.kt · 聊天宿主订阅已选字体组，并向正文、富内容、流程、朗读、问答和编辑器提供各自的上下文。
-│   │       │   ├── RunInterventionScreen.kt · 两阶段步骤列表、添加定位、长按换序及三点逐条删除。
+│   │       │   ├── RunInterventionScreen.kt · 单列步骤、顶栏新增、长按换序及行尾删除。
+│   │       │   ├── InterventionStepList.kt · 将阶段配置映射为一份有序列表，按步骤标识保存位置、修改时机。
 │   │       │   ├── RunInterventionViewModel.kt · 绑定真实资源、配置写入和当前会话最近步骤记录。
-│   │       │   ├── InterventionStepEditor.kt · 步骤执行配置气泡，含模型与预设绑定、分段上下文范围和条数滚轮。
+│   │       │   ├── InterventionStepEditor.kt · 步骤详情中的执行时机、模型与预设绑定、工具和上下文配置。
 │   │       │   ├── SessionConfigScreen.kt · 按路由归属装配工具、绑定、执行模式、运行干预和压缩页。
 │   │       │   ├── SubagentChatScreen.kt · 复用 ChatScreen，以子会话 ID 创建作用域选中态和宿主，进场刷新时间线。
 │   │       │   ├── ChatScopedHostFactory.kt · 独立页选中态、草稿和呈现缓存，共用应用运行时。
