@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.audio.TtsPlaybackPhase
 import com.mine.minechat.core.audio.VoiceInputPhase
@@ -47,10 +48,31 @@ internal fun PetPanel(state: PetsUiState, actions: PetsActions) {
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
         ) {
             PetPanelHeader(state, actions)
+            PetConversation(state, actions)
             PetComposer(state, actions)
             PetTaskList(state, actions)
         }
     }
+}
+
+@Composable
+private fun PetConversation(state: PetsUiState, actions: PetsActions) {
+    val catalog = state.catalog
+    if (!catalog.loaded) return
+    if (catalog.binding == null) {
+        TextButton(onClick = actions.bind, enabled = !state.busy) {
+            Text(if (catalog.settings.binding == null) "选择助手和会话" else "重新绑定")
+        }
+        return
+    }
+    val assistant = catalog.assistant?.name?.ifBlank { "未命名助手" }
+    val session = catalog.session?.title?.ifBlank { "未命名会话" } ?: "新建桌宠会话"
+    Text(
+        text = listOfNotNull(assistant, session).joinToString(" · "),
+        style = MaterialTheme.typography.bodySmall,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 @Composable

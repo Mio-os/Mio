@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -18,6 +19,7 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -25,6 +27,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.mine.minechat.core.audio.TtsPlaybackPhase
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.pets.component.PetPanel
 import com.mine.minechat.feature.pets.component.petRunStatus
 import com.mine.minechat.feature.pets.model.PetTextureView
@@ -46,11 +49,17 @@ internal data class PetsActions(
 @Composable
 internal fun PetsScreen(state: PetsUiState, bottomInset: Dp, volume: () -> Float, actions: PetsActions) {
     Column(
-        modifier = Modifier.fillMaxSize().imePadding().padding(bottom = bottomInset)
-            .padding(horizontal = Dimens.pageSideInset),
+        modifier = Modifier.fillMaxSize().statusBarsPadding().imePadding()
+            .padding(
+                start = Dimens.pageSideInset,
+                end = Dimens.pageSideInset,
+                top = Dimens.spacingL,
+                bottom = bottomInset,
+            ),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
     ) {
         PetHeader(state, actions)
+        PetPageStatus(state)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             val model = state.model
             if (model != null) {
@@ -80,32 +89,30 @@ internal fun PetsScreen(state: PetsUiState, bottomInset: Dp, volume: () -> Float
 @Composable
 private fun PetHeader(state: PetsUiState, actions: PetsActions) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        val catalog = state.catalog
-        val assistant = catalog.assistant
-        val binding = catalog.binding
-        Column(Modifier.weight(1f)) {
-            val label = when {
-                binding != null -> assistant?.name.orEmpty()
-                catalog.loaded && catalog.settings.binding != null -> "绑定已失效"
-                else -> "未绑定助手"
-            }
-            Text(label, style = MaterialTheme.typography.titleMedium)
-            if (binding != null) {
-                Text(
-                    catalog.session?.title?.ifBlank { "未命名会话" } ?: "新建桌宠会话",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            petRunStatus(state.tasks)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            if (!state.controls.panelOpen && state.playback.phase != TtsPlaybackPhase.Idle) {
-                val voiceStatus = if (state.playback.phase == TtsPlaybackPhase.Playing) "播报中" else "合成中"
-                Text(voiceStatus, style = MaterialTheme.typography.bodySmall)
-            }
-        }
+        Text(
+            text = "桌宠",
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.textColors.primary,
+        )
         TextButton(onClick = actions.bind, enabled = state.catalog.loaded && !state.busy) { Text("绑定") }
         TextButton(onClick = actions.importModel, enabled = !state.controls.importing) {
             Text(if (state.controls.importing) "导入中" else "导入模型")
         }
+    }
+}
+
+@Composable
+private fun PetPageStatus(state: PetsUiState) {
+    val voice = if (state.controls.panelOpen) null else when (state.playback.phase) {
+        TtsPlaybackPhase.Idle -> null
+        TtsPlaybackPhase.Loading -> "合成中"
+        TtsPlaybackPhase.Playing -> "播报中"
+    }
+    val status = listOfNotNull(petRunStatus(state.tasks), voice).joinToString(" · ")
+    if (status.isNotEmpty()) {
+        Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.textColors.secondary)
     }
 }
 
