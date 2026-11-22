@@ -73,6 +73,16 @@
                     android:scheme="minechat"
                     android:host="chat" />
             </intent-filter>
+            <!-- MCP OAuth 2.1 PKCE 浏览器回跳：minechat://mcp-oauth/callback?code=...&state=... -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="minechat"
+                    android:host="mcp-oauth"
+                    android:pathPrefix="/callback" />
+            </intent-filter>
         </activity>
         <activity
             android:name="com.mine.minechat.feature.pets.overlay.PetPanelActivity"

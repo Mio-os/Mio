@@ -119,7 +119,7 @@ val repositoryModule = module {
         com.mine.minechat.core.repository.generation.ComfyWorkflowStore(androidContext().filesDir.resolve("comfy-workflows/video"))) }
     single<ToolDescriptionRepository> { ToolDescriptionRepositoryImpl(get()) }
     single<WebSearchSettingsRepository> { WebSearchSettingsRepositoryImpl(get()) }
-    single<ToolSettingsRepository> { ToolSettingsRepositoryImpl(get()) }
+    single<ToolSettingsRepository> { ToolSettingsRepositoryImpl(get(), get()) }
     single<PresetRepository> { PresetRepositoryImpl(get(), get()) }
     single<WorldBookRepository> { WorldBookRepositoryImpl(get(), get()) }
     single<RegexRepository> { RegexRepositoryImpl(get(), get()) }

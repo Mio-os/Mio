@@ -39,11 +39,13 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
         .post(body(request).toRequestBody(jsonMediaType()))
         .build()
 
-    // 组装 Claude 请求体（system 提到顶层、tools 用 input_schema）
+    // 组装 Claude 请求体（system 提到顶层、tools 用 input_schema、顶层自动提示词缓存）
     private fun body(request: ChatStreamRequest): String = buildJsonObject {
         put("model", request.modelId)
         put("max_tokens", request.maxTokens ?: FALLBACK_MAX_TOKENS)
         put("stream", true)
+        // Anthropic 顶层自动缓存：自动追踪并前推最长可缓存前缀，extraBody 可覆写 TTL 或置 null 关闭
+        put("cache_control", buildJsonObject { put("type", "ephemeral") })
         request.temperature?.let { put("temperature", it) }
         request.topP?.let { put("top_p", it) }
         val system = request.messages.asSequence().filter { it.role == "system" }.joinToString("\n") { it.texts.joinToString("\n") }

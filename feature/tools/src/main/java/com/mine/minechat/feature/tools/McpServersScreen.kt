@@ -1,6 +1,5 @@
 package com.mine.minechat.feature.tools
 
-import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,22 +21,22 @@ import com.mine.minechat.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.minechat.core.designsystem.component.EmptyStateHint
 import com.mine.minechat.core.designsystem.component.EntityActionSheet
 import com.mine.minechat.core.designsystem.component.EntityCard
-import com.mine.minechat.core.designsystem.component.SheetAction
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.minechat.core.designsystem.component.SettingsPage
+import com.mine.minechat.core.designsystem.component.SheetAction
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.domain.tool.McpConnectionState
+import com.mine.minechat.core.domain.tool.McpServerStatus
 import com.mine.minechat.core.model.McpServer
 import com.mine.minechat.core.model.McpTransport
-import com.mine.minechat.feature.tools.R
 import com.mine.minechat.feature.tools.component.McpServerEditorDialog
 import com.mine.minechat.feature.tools.component.McpStatusIcon
 import org.koin.androidx.compose.koinViewModel
 import java.util.UUID
 
 // MCP 服务器管理页：EntityCard 一级列表 + 右上「添加」+ 行尾三点弹层删除。
-// 行首两态图标：实心 = 启用且已连接，描边 = 其余。仅支持 SSE / Streamable HTTP，不做本地 STDIO。
 @Composable
 fun McpServersScreen(
     viewModel: McpServersViewModel = koinViewModel(),
@@ -46,6 +45,7 @@ fun McpServersScreen(
 ) {
     val servers by viewModel.servers.collectAsStateWithLifecycle()
     val connectionStates by viewModel.connectionStates.collectAsStateWithLifecycle()
+    val serverStatuses by viewModel.serverStatuses.collectAsStateWithLifecycle()
     var showCreate by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<McpServer?>(null) }
     var deleteTarget by remember { mutableStateOf<McpServer?>(null) }
@@ -55,6 +55,7 @@ fun McpServersScreen(
     McpServersContent(
         servers = servers,
         connectionStates = connectionStates,
+        serverStatuses = serverStatuses,
         toolCounts = viewModel.toolCounts(),
         onBack = onBack,
         onAddClick = { showCreate = true },
@@ -71,8 +72,6 @@ fun McpServersScreen(
             onDismiss = { showCreate = false },
         )
     }
-
-    // 三点动作弹层：取列表实时项（防捕获的旧快照失效）
     menuFor?.let { target ->
         val server = servers.firstOrNull { it.id == target.id } ?: target
         EntityActionSheet(
@@ -82,26 +81,18 @@ fun McpServersScreen(
                     icon = AppIcons.Settings_Delete,
                     label = stringResource(R.string.tools_mcp_delete),
                     destructive = true,
-                    onClick = {
-                        deleteTarget = server
-                        menuFor = null
-                    },
+                    onClick = { deleteTarget = server; menuFor = null },
                 ),
             ),
             onDismiss = { menuFor = null },
         )
     }
-
-    // 删除确认
     deleteTarget?.let { server ->
         ConfirmDeleteDialog(
             title = stringResource(R.string.tools_mcp_delete),
             message = stringResource(R.string.tools_mcp_delete_confirm),
             onDismiss = { deleteTarget = null },
-            onConfirm = {
-                viewModel.delete(server.id)
-                deleteTarget = null
-            },
+            onConfirm = { viewModel.delete(server.id); deleteTarget = null },
         )
     }
 }
@@ -115,38 +106,33 @@ internal fun McpServersContent(
     onAddClick: () -> Unit,
     onServerClick: (McpServer) -> Unit,
     onMoreClick: (McpServer) -> Unit,
-    // true = 嵌入页签（不套 SettingsPage 骨架，只出列表体）。
+    serverStatuses: Map<String, McpServerStatus> = emptyMap(),
     embedded: Boolean = false,
 ) {
     if (embedded) {
-        McpServersBody(servers, connectionStates, toolCounts, onAddClick, onServerClick, onMoreClick)
+        McpServersBody(servers, connectionStates, serverStatuses, toolCounts, onServerClick, onMoreClick)
         return
     }
-    // 「添加」在顶栏右上角；contentScrollable 恒 false：非空 = LazyColumn 自持滚动，空 = 空态撑满居中
     SettingsPage(
         title = stringResource(R.string.tools_mcp_title),
         onBack = onBack,
         topBarActions = {
             IconButton(onClick = onAddClick) {
-                Icon(
-                    imageVector = AppIcons.Add,
-                    contentDescription = stringResource(R.string.tools_mcp_add),
-                )
+                Icon(imageVector = AppIcons.Add, contentDescription = stringResource(R.string.tools_mcp_add))
             }
         },
         contentScrollable = false,
     ) {
-        McpServersBody(servers, connectionStates, toolCounts, onAddClick, onServerClick, onMoreClick)
+        McpServersBody(servers, connectionStates, serverStatuses, toolCounts, onServerClick, onMoreClick)
     }
 }
 
-// MCP 列表体（无骨架，供独立页与「工具集合」页签共用）。
 @Composable
 internal fun McpServersBody(
     servers: List<McpServer>,
     connectionStates: Map<String, McpConnectionState>,
+    serverStatuses: Map<String, McpServerStatus>,
     toolCounts: Map<String, Int>,
-    onAddClick: () -> Unit,
     onServerClick: (McpServer) -> Unit,
     onMoreClick: (McpServer) -> Unit,
 ) {
@@ -162,12 +148,10 @@ internal fun McpServersBody(
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
             items(servers, key = { it.id }) { server ->
-                // 实心 = 启用且已连接；描边 = 未启用（即使连上）或启用未连上
-                val connected =
-                    server.enabled && connectionStates[server.id] == McpConnectionState.Connected
+                val connected = server.enabled && connectionStates[server.id] == McpConnectionState.Connected
                 EntityCard(
                     title = server.name,
-                    subtitle = mcpSubtitle(server, toolCounts),
+                    subtitle = mcpSubtitle(server, toolCounts, serverStatuses[server.id]),
                     onClick = { onServerClick(server) },
                     leading = { McpStatusIcon(connected = connected) },
                     onMore = { onMoreClick(server) },
@@ -177,12 +161,13 @@ internal fun McpServersBody(
     }
 }
 
-// 行副标题：未启用 = 「格式 · 已禁用」；启用且有工具数 = 「格式 · N个工具」；探测中 = 只显示格式。
 @Composable
-private fun mcpSubtitle(server: McpServer, toolCounts: Map<String, Int>): String {
+private fun mcpSubtitle(server: McpServer, toolCounts: Map<String, Int>, status: McpServerStatus?): String {
     if (!server.enabled) {
-        val disabled = stringResource(R.string.tools_mcp_state_disabled)
-        return "${server.transport.name} · $disabled"
+        return "${server.transport.name} · ${stringResource(R.string.tools_mcp_state_disabled)}"
+    }
+    if (status?.authRequired == true) {
+        return "${server.transport.name} · ${stringResource(R.string.tools_mcp_state_auth_required)}"
     }
     val count = toolCounts[server.id]
     return if (count != null) {
@@ -198,8 +183,8 @@ private fun McpServersPreview() {
     MineChatTheme {
         McpServersContent(
             servers = listOf(
-                McpServer("1", "文件系统", McpTransport.SSE, url = "https://mcp.example.com/sse"),
-                McpServer("2", "示例 HTTP", McpTransport.HTTP, url = "https://mcp.example.com/mcp", enabled = false),
+                McpServer("1", "文件系统", McpTransport.HTTP, url = "https://mcp.example.com/mcp"),
+                McpServer("2", "旧式 SSE", McpTransport.SSE, url = "https://mcp.example.com/sse", enabled = false),
             ),
             connectionStates = mapOf("1" to McpConnectionState.Connected),
             toolCounts = mapOf("1" to 12),

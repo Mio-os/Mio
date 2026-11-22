@@ -6,25 +6,32 @@ import com.mine.minechat.core.domain.repository.McpServerRepository
 import com.mine.minechat.core.domain.repository.ToolDescriptionRepository
 import com.mine.minechat.core.domain.repository.ToolSettingsRepository
 import com.mine.minechat.core.domain.tool.McpConnectionState
+import com.mine.minechat.core.domain.tool.McpOAuthCoordinator
+import com.mine.minechat.core.domain.tool.McpOAuthResult
+import com.mine.minechat.core.domain.tool.McpServerStatus
 import com.mine.minechat.core.domain.tool.McpToolRegistry
 import com.mine.minechat.core.domain.tool.Tool
 import com.mine.minechat.core.model.McpServer
 import com.mine.minechat.core.model.McpTransport
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-// MCP 服务器详情 VM（配置 + 工具两 tab）：load 回填配置并发现工具；保存写连配置；工具描述复用覆盖表。
+// MCP 服务器详情 VM（配置 + 工具两 tab）：load 回填配置并发现工具；支持协议诊断展示与 OAuth 2.1 授权闭环。
 class McpServerDetailViewModel(
     private val mcpServerRepo: McpServerRepository,
     private val registry: McpToolRegistry,
     private val descriptionRepo: ToolDescriptionRepository,
     private val toolSettingsRepo: ToolSettingsRepository,
+    private val oauth: McpOAuthCoordinator = McpOAuthCoordinator.Noop,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(McpServerDetailUiState())
@@ -36,15 +43,49 @@ class McpServerDetailViewModel(
     private val _connectionState = MutableStateFlow(McpConnectionState.Idle)
     val connectionState: StateFlow<McpConnectionState> = _connectionState.asStateFlow()
 
+    private val _serverStatus = MutableStateFlow<McpServerStatus?>(null)
+    val serverStatus: StateFlow<McpServerStatus?> = _serverStatus.asStateFlow()
+
     private val _overrides = MutableStateFlow<Map<String, String>>(emptyMap())
     val overrides: StateFlow<Map<String, String>> = _overrides.asStateFlow()
 
-    private var saveJob: Job? = null
+    private val _launchAuthUrl = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val launchAuthUrl: SharedFlow<String> = _launchAuthUrl.asSharedFlow()
 
+    private var saveJob: Job? = null
     private var seeded = false
 
-    // 首帧兜底：列表页快照随路由送入、组合期一次种进（幂等）——转场首帧即终态；
-    // longTask 标记与工具清单由 load() 到场补真值（seed 期先 false）。
+    init {
+        viewModelScope.launch {
+            registry.serverStatuses.collect { map ->
+                val id = _uiState.value.serverId
+                if (id.isNotBlank()) _serverStatus.value = map[id]
+            }
+        }
+        viewModelScope.launch {
+            oauth.authorizedServerIds.collect { ids ->
+                val id = _uiState.value.serverId
+                if (id.isNotBlank()) _uiState.update { it.copy(oauthAuthorized = id in ids) }
+            }
+        }
+        viewModelScope.launch {
+            oauth.results.collect { res ->
+                val id = _uiState.value.serverId
+                if (id.isBlank() || res.serverId != id) return@collect
+                when (res) {
+                    is McpOAuthResult.Success -> {
+                        _uiState.update { it.copy(oauthAuthorized = true, oauthBusy = false, oauthError = null) }
+                        forceRefreshTools()
+                    }
+                    is McpOAuthResult.Failed -> {
+                        _uiState.update { it.copy(oauthBusy = false, oauthError = res.message) }
+                    }
+                }
+            }
+        }
+    }
+
+    // 首帧兜底：列表页快照随路由送入、组合期一次种进（幂等）。
     fun seed(server: McpServer) {
         if (seeded || _uiState.value.serverId.isNotBlank()) return
         seeded = true
@@ -55,7 +96,9 @@ class McpServerDetailViewModel(
             url = server.url,
             headersJson = server.headersJson,
             enabled = server.enabled,
+            oauthAuthorized = server.id in oauth.authorizedServerIds.value,
         )
+        _serverStatus.value = registry.serverStatuses.value[server.id]
     }
 
     fun load(serverId: String) {
@@ -69,13 +112,14 @@ class McpServerDetailViewModel(
                 headersJson = server.headersJson,
                 enabled = server.enabled,
                 longTask = server.id in toolSettingsRepo.mcpLongTaskServerIds.first(),
+                oauthAuthorized = server.id in oauth.authorizedServerIds.value,
             )
+            _serverStatus.value = registry.serverStatuses.value[server.id]
             _overrides.value = descriptionRepo.overrides.first()
             if (server.enabled) refreshTools()
         }
     }
 
-    // 发现（或读缓存）该服务器工具，并报告连接状态（工具 tab 用）。
     fun refreshTools() {
         val id = _uiState.value.serverId
         if (id.isBlank()) return
@@ -91,12 +135,23 @@ class McpServerDetailViewModel(
                 .onSuccess {
                     _tools.value = it
                     _connectionState.value = McpConnectionState.Connected
+                    _serverStatus.value = registry.serverStatuses.value[id]
                 }
-                .onFailure {
+                .onFailure { err ->
                     _tools.value = emptyList()
                     _connectionState.value = McpConnectionState.Failed
+                    _serverStatus.value = registry.serverStatuses.value[id]
+                        ?: McpServerStatus(errorMessage = err.message)
                 }
         }
+    }
+
+    // 主动强制刷新：清缓存与旧会话后立即重连探测。
+    fun forceRefreshTools() {
+        val id = _uiState.value.serverId
+        if (id.isBlank()) return
+        registry.invalidate(id)
+        refreshTools()
     }
 
     fun onNameChange(value: String) = _uiState.update { it.copy(name = value) }
@@ -104,7 +159,6 @@ class McpServerDetailViewModel(
     fun onUrlChange(value: String) = _uiState.update { it.copy(url = value.singleLine()) }
     fun onHeadersChange(value: String) = _uiState.update { it.copy(headersJson = value) }
 
-    // 启用开关：拨动即落库即生效（取库内已存形态，草稿不掺入）；启用后立即重连探测，禁用即清空工具与状态。
     fun onEnabledChange(enabled: Boolean) {
         val id = _uiState.value.serverId
         _uiState.update { it.copy(enabled = enabled) }
@@ -118,16 +172,51 @@ class McpServerDetailViewModel(
             } else {
                 _tools.value = emptyList()
                 _connectionState.value = McpConnectionState.Idle
+                _serverStatus.value = null
             }
         }
     }
 
-    // 「长时任务运行」：拨动即落盘即生效，不随「保存」提交（本机运行偏好，免重连生效）。
     fun onLongTaskChange(enabled: Boolean) {
         val id = _uiState.value.serverId
         _uiState.update { it.copy(longTask = enabled) }
         if (id.isBlank()) return
         viewModelScope.launch { toolSettingsRepo.setMcpLongTask(id, enabled) }
+    }
+
+    fun onAuthorizeClick() {
+        val s = _uiState.value
+        if (s.serverId.isBlank() || s.url.isBlank() || s.oauthBusy) return
+        _uiState.update { it.copy(oauthBusy = true, oauthError = null) }
+        viewModelScope.launch {
+            val server = McpServer(
+                id = s.serverId,
+                name = s.name,
+                transport = s.transport,
+                url = s.url.trim(),
+                headersJson = s.headersJson,
+                enabled = s.enabled,
+            )
+            runCatching { oauth.startAuthorization(server, _serverStatus.value?.authChallenge) }
+                .onSuccess { authUrl ->
+                    _uiState.update { it.copy(oauthBusy = false, oauthError = null) }
+                    _launchAuthUrl.tryEmit(authUrl)
+                }
+                .onFailure { e ->
+                    _uiState.update { it.copy(oauthBusy = false, oauthError = e.message ?: "发起 OAuth 失败") }
+                }
+        }
+    }
+
+    fun onClearAuthClick() {
+        val id = _uiState.value.serverId
+        if (id.isBlank()) return
+        viewModelScope.launch {
+            oauth.clearToken(id)
+            _uiState.update { it.copy(oauthAuthorized = false, oauthError = null) }
+            registry.invalidate(id)
+            if (_uiState.value.enabled) refreshTools()
+        }
     }
 
     // 保存配置；名称为空视为失败（不落库）。
@@ -150,6 +239,7 @@ class McpServerDetailViewModel(
             } else {
                 _tools.value = emptyList()
                 _connectionState.value = McpConnectionState.Idle
+                _serverStatus.value = null
             }
         }
         return true
@@ -160,12 +250,13 @@ class McpServerDetailViewModel(
         viewModelScope.launch {
             mcpServerRepo.delete(id)
             registry.invalidate(id)
-            // 顺带清掉「长时任务运行」残留，防 id 复用带走旧开关
-            if (id.isNotBlank()) toolSettingsRepo.setMcpLongTask(id, false)
+            if (id.isNotBlank()) {
+                toolSettingsRepo.setMcpLongTask(id, false)
+                oauth.clearToken(id)
+            }
         }
     }
 
-    // 编辑工具「给模型的描述」：先即时回显，再防抖落盘。
     fun onDescriptionChange(toolName: String, text: String) {
         _overrides.update { it + (toolName to text) }
         saveJob?.cancel()
@@ -176,5 +267,4 @@ class McpServerDetailViewModel(
     }
 }
 
-// 单行输入去换行（地址字段粘贴带换行时只拿掉换行符，保留空格）。
 private fun String.singleLine(): String = filterNot { it == '\n' || it == '\r' }

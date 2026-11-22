@@ -16,7 +16,10 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import com.mine.minechat.core.domain.tool.McpOAuthCoordinator
 import com.mine.minechat.core.model.ColorMode
+import kotlinx.coroutines.launch
 import com.mine.minechat.core.browser.BrowserSession
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.designsystem.component.LocalPageLayoutMode
@@ -155,10 +158,17 @@ class MainActivity : ComponentActivity() {
         handleDeepLink(intent)
     }
 
-    // 解析 minechat://chat/{sid}：scheme/host/末段任一不符即忽略（Intent 对外可构造，须校验）
+    // 解析 minechat://chat/{sid} 与 minechat://mcp-oauth/callback（Intent 对外可构造，须校验）
     private fun handleDeepLink(intent: Intent?) {
         if (intent?.action != Intent.ACTION_VIEW) return
         val data = intent.data ?: return
+        if (data.scheme == McpOAuthCoordinator.CALLBACK_SCHEME && data.host == McpOAuthCoordinator.CALLBACK_HOST) {
+            val uriString = data.toString()
+            lifecycleScope.launch {
+                getKoin().get<McpOAuthCoordinator>().handleCallback(uriString)
+            }
+            return
+        }
         if (data.scheme != ChatSessionNavigator.SCHEME || data.host != ChatSessionNavigator.HOST) return
         deepLinkSessionId.value = data.lastPathSegment?.takeIf { it.isNotBlank() } ?: return
     }

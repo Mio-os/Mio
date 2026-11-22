@@ -785,16 +785,16 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── MobileSettingsScreen.kt · Mobile use 设置页（mobile M1+M2+M3）：分区「无障碍」= 状态行 + 未启用「去启用」行（ACTION_ACCESSIBILITY_SETTINGS）；分区「视觉通道」（M2）= 截图授权状态行 + 未授权「去授权」行（onEnableCaptureClick 回调，系统确认框 launcher 住 app 壳 entry）；分区「ADB（Shizuku）」（M3）= 三态状态行（success/warning/danger）+ 未授权「授权」行；本模块不依赖 core:mobile
 │           │   ├── MobileSettingsViewModel.kt · Mobile use 设置 VM（enabled + captureReady + adbState 三流 stateIn；init refresh 兜底窗口期；onRequestAdbPermission 转发）
 │           │   ├── LocalToolsViewModel.kt · 本地工具 VM（ToolCatalog.all() 按 group 聚合出工具集列表）
-│           │   ├── McpServersScreen.kt · MCP 服务器列表页（公共 EntityCard 一级列表 + 行尾三点弹层〔公共 EntityActionSheet·仅删除〕→ ConfirmDeleteDialog 删除确认；行首两态图标走 component/McpStatusIcon〔实心=启用且已连〕；副标题：启用且已连=「格式 · N个工具」/未启用=「格式 · 已禁用」/其余只格式；空态 = 公共 EmptyStateHint 双轴居中〔contentScrollable 恒 false〕；添加弹窗拆至 component/McpServerEditorDialog）
+│           │   ├── McpServersScreen.kt · MCP 服务器列表页：EntityCard 列表、两态图标、需授权副标题、添加弹窗与三点删除。
 │           │   ├── McpServersViewModel.kt · 提供服务器列表、连接状态、工具计数、保存、删除与刷新。
-│           │   ├── McpServerDetailScreen.kt · MCP 服务器编辑页壳（顶栏〔MCP 图标+名+右上「保存」TextButton 仅配置 tab 显示〕+ 底部「配置/工具」两 tab 导航；页签状态切换 when(tab)（无 HorizontalPager，Pager 手势仲裁会抢多行框内垂直滚）；imePadding 只挂配置 tab（工具页零输入框不吃键盘压缩）；删除走列表页三点弹层，本页无删除入口）
-│           │   ├── McpServerDetailUiState.kt · 编辑页状态（serverId/name/transport/url/headersJson/enabled）
-│           │   ├── McpServerDetailViewModel.kt · 编辑页 VM（load 回填 + refreshTools 发现 + onSave + 防抖写描述覆盖 + onLongTaskChange 拨动即落盘 + onEnabledChange 拨动即落库〔从库取已存形态回写开关不掺草稿；启用即重连探测、禁用即清工具〕；onDelete 候命——删除入口在列表页）
+│           │   ├── McpServerDetailScreen.kt · MCP 服务器详情页（SettingsTabsPage「配置/工具」两页签；配置保存、工具刷新与浏览器 OAuth 拉起）。
+│           │   ├── McpServerDetailUiState.kt · 详情页状态（配置字段、长时任务开关与 OAuth 授权态）。
+│           │   ├── McpServerDetailViewModel.kt · 详情页 VM（回填、发现/强刷工具、协议诊断、OAuth 授权与回调自动重连、启停与防抖描述覆盖）。
 │           │   ├── component/      · tools 私有子组件（MCP 列表页弹窗 + 编辑页两 tab + 两态图标 + 知识库/工作环境绑定弹窗与工作环境分区）
-│           │   │   ├── McpServerEditorDialog.kt · 服务器新建/编辑弹窗（传输二选 SSE/HTTP + 名称/URL/启用；编辑态可带删除按钮；草稿四态留主件，AlertDialog 三内容块分出 McpEditorFields/McpEditorConfirmButton/McpEditorDismissButtons）
+│           │   │   ├── McpServerEditorDialog.kt · 服务器新建/编辑弹窗（传输二选 HTTP/SSE、名称、URL 与启用开关）。
 │           │   │   ├── McpStatusIcon.kt · MCP 两态图标（实心=已连/描边=未连；管理页 + 助手勾选页共用，两次法则自 McpServersScreen 抽出）
-│           │   │   ├── McpServerConfigContent.kt · 配置页（传输二选+名称/地址/请求头+启用〔拨动即落库〕+长时任务〔即时落盘〕；保存入口在顶栏右上、删除在列表页三点弹层 + McpServerConfigForm + 两开关行共用 McpSwitchRow/McpLongTaskRow；名/址/头三文本框下沉 McpServerTextFields）
-│           │   │   ├── McpServerToolsContent.kt · 工具页（按连接状态提示 + 每工具一张 `ToolDescriptionCard`〔可编辑「给模型的描述」CursorFollowTextField 3~6 行；同页同因不从 CardGroup.supporting 走〕）
+│           │   │   ├── McpServerConfigContent.kt · 配置页（HTTP/SSE 切换、名/址/头编辑、协商协议诊断行、按需 OAuth 授权行、启用与长时开关）。
+│           │   │   ├── McpServerToolsContent.kt · 工具页（连接状态/具体错误与 401 去授权入口 + 每工具 ToolDescriptionCard）。
 │           │   │   ├── ToolDescriptionCard.kt · 工具页「标题 + 长文本编辑」公共卡（本地工具详情 / MCP 工具清单 / Hanime Cookie 三处共用）：Card { Column { 标题; 可选说明; CursorFollowTextField } }；硬约束：多行可编辑框不许进 CardGroup supporting 槽
 │           │   │   ├── KnowledgeBindDialog.kt · 助手和会话的知识库选择器。
 │           │   │   ├── WorkEnvBindDialog.kt · 工作区选择及会话项目上下文配置。
@@ -1423,7 +1423,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── ChatStream.kt · 协议共用的补全请求、消息、工具调用与流式事件。ModelInfo.chatRequest 统一构造模型请求。
 │   │       ├── TokenUsage.kt       · 补全 token 用量（输入/缓存/输出，各 provider 归一）
 │   │       ├── GenerationStats.kt  · 任务级生成统计（2026-10-17 统计栏改版）：GenerationStats（请求数/模型·工具耗时/TTFT 和与计数，气泡两块统计栏数据源）+ GenerationStatsCollector 纯函数收集器（轮边界打点：onRoundStart/onFirstToken 同轮幂等/onRoundEnd/onToolRun/onUsage → stats()/usage() 快照；token 求和写 usage 列「累计」新语义；**reset()（2026-11-07）：插话段切换时全归零，新段从零累积**；**实时面（2026-11-11）**：onStreamDelta（流式期每内容 delta 计 1 = 当前轮输出 token 估算）+ usageLive()（已完轮真实值 + 当前轮估算；onUsage 落地即清估算防双算）+ statsLive(now)（模型用时含在飞轮活体段）——表盘实时跳动的事实源，不落库）
-│   │       ├── McpServer.kt        · MCP 服务器模型（id/name/transport·SSE·HTTP·STDIO/url/command/args/headersJson/enabled）
+│   │       ├── McpServer.kt        · MCP 服务器模型（id/name/transport·HTTP·SSE·STDIO，默认 HTTP/url/command/args/headersJson/enabled）
 │   │       ├── Tool.kt             · 工具声明、审批策略与调用结果；结果可携带文本、展示图片、模型可见图片、交付卡和本次派遣的必需回执 ID。
 │   │       ├── RunAuthority.kt · 宿主任务授权归属、委托代次与进程内运行配置上下文。
 │   │       ├── RunSource.kt       · 运行唤醒来源；只记录来源事实，不决定任务授权。
@@ -1541,7 +1541,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── TurnIdentity.kt · 当前生成段的会话、消息锚、授权和工具派发身份，标明执行面是否支持读取必需回执。
 │   │   │   │   ├── ToolCallContext.kt · 提供当前工具调用的身份、参数、授权与资源快照，以及当前任务是否支持等齐子执行。
 │   │   │   │   ├── ToolDispatcher.kt · 工具调度：dispatch(name, args, identity, callId?) → 命中 invoke，未命中返回错误文本
-│   │   │   │   ├── McpToolRegistry.kt · MCP 工具注册表接口：connectionStates StateFlow + check/listTools/cachedTools/cachedToolCounts（按服务器计数）/invalidate + McpConnectionState(Idle/Checking/Connected/Failed)
+│   │   │   │   ├── McpToolRegistry.kt · MCP 工具注册表接口：connectionStates、serverStatuses 协议/鉴权诊断流与 listTools/check/invalidate。
+│   │   │   │   ├── McpOAuth.kt     · MCP OAuth 2.1 令牌模型、结果事件与 McpOAuthCoordinator 协调接口。
 │   │   │   │   ├── AgentHook.kt · P3 四闸契约：AgentHook（onPreStep/onRequest/onToolPreExecute/onToolPostExecute，默认放行）+ 三个决策 sealed（PreStep/Request/ToolGate）+ AgentHookBus（同步链、先拒绝者赢、post 首个替换生效、EMPTY 默认全放行）
 │   │   │   │   ├── AgentSessionContext.kt · 派发上下文（过渡期保留）：生成链已改走 TurnIdentity/ToolCallContext 显式实参，本元素只剩 CLI/直调/测试等非生成路径，生成入口不得再挂、工具体不得再读
 │   │   │   │   ├── SubagentLiveBus.kt · 子代理实时总线（真会话化 2026-10-22；修一/修三同日扩容）：live 按 subagentId 分槽（parts 步边界快照 + reasoning/text 增量缓冲 + **reasoningStartedAt 段起点**〔计时行〕+ **runningTool 执行中工具行**〔pushRunningTool：起跑 running / 结果原位转完成；步边界由快照接管〕）+ runningIds 运行集（面板状态行；手动续聊不占派发并发）；单测 SubagentLiveBusTest 4 例
@@ -2121,7 +2122,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── chat/OpenAiStreamFormat.kt · OpenAI 兼容 SSE 实现（地址与鉴权走 `transport/Endpoint` + `transport/Auth`（Bearer）；请求体/tools function 包装/tool_calls 分片累积/usage 含缓存命中/finish_reason 结束哨兵 marksStreamEnd（正则匹配，不为热点路径加 JSON 解析）；**assistant 历史行思考回传开时带 reasoning_content（纯文本轮与工具轮两形态，2026-11-10）**；delta→事件委托 DeltaContentParsers（含 Mistral content 数组块）；请求体尾部 deepMerge extraBody）
 │   │   │   ├── chat/OpenAiResponsesStreamFormat.kt · OpenAI **Responses API**（`POST /responses`，2026-10-31）：请求体专有骨架（`input[]` 平铺项 / 扁平 tools（name 与 type 同级）/ `store:false` 无状态全量回放 / `max_output_tokens` / 顶部 `reasoning` 由思考模板注入）；input 映射——system·user 文本或 `input_text`+`input_image` 数组、assistant 文本独立消息项 + 每个工具调用拆成 `function_call` 项（call_id/name/arguments）、工具结果 `function_call_output`；流式——思考事件先走 DeltaContentParsers（`response.reasoning_summary_text.delta`/`reasoning_text.delta`→思考）、`response.output_text.delta`→正文、`response.completed`/`incomplete`→Done（无 `[DONE]` 哨兵）、`error`/`response.failed`→Failed；工具调用按 `output_index` 归并（output_item.added 起槽 → function_call_arguments.delta 拼参 → done 的整串覆盖分片）；usage 取 `response.usage.input_tokens/output_tokens/input_tokens_details.cached_tokens`
 │   │   │   ├── chat/ClaudeBetaHeaders.kt · Claude **思考类 beta 能力 ⇒ `anthropic-beta` 头**的配对推导（2026-10-13）。官方把「前缀绑定」与「进度更新摘要」做成**字段 + beta 头成对**（缺头即 400 `That setting requires the \`thinking-binding-controls-2026-08-01\` value in the \`anthropic-beta\` header.`），而本项目思考配置是**用户自由书写的 JSON 模板**、没有「头」这个编辑面 ⇒ 用户照文档写对字段也必 400；此处把配对一处收口：模板真用了 `thinking.block_binding`（且非 null）→ 加 `thinking-binding-controls-2026-08-01`，`thinking.display == "updates"` → 加 `thinking-display-updates-2026-08-18`，两者并存逗号合并，**都不需要则一个头都不发**（不改多数用户的请求形状）。⚠ 实测边界：Merge 网关**不透传该头**（用「必须带头否则 400」的 `display:"updates"` 判别：无头亦 200、bogus 值亦 200）⇒ 配对逻辑**只有文档依据、未能端到端验证**
-│   │   │   ├── chat/ClaudeStreamFormat.kt · Claude SSE 协议实现（鉴权走 `transport/Auth`：x-api-key + anthropic-version，**版本号常量已收口**（此前与本模块 model 侧双写字面量，升版漏改即「聊天通、取模型列表 400」）+ **按需 anthropic-beta**（见 ClaudeBetaHeaders；只有模板用了 `block_binding`/`display:updates` 才发，默认不发；它读请求体故留本能力不进 Auth）/system 顶层 + tool_use·tool_result 块/content_block delta 累积/message_delta usage；请求体尾部 deepMerge extraBody——Claude 那份模板注入 `thinking:{type:adaptive,display:summarized}` + `output_config.effort`）；**思考块往返**（2026-10-13，官方硬要求：工具回环内 assistant 的 thinking/redacted_thinking 块必须**原样**回传，重建或丢弃即 400）——收侧 accumulateNativeBlocks 三段式拼块（`content_block_start` 起块 → `thinking_delta` 拼文本 → `signature_delta` 给签名；redacted_thinking 的密文在 start 的 `data` 一次性给全）+ accumulateBlockOrder 按 index 记块序（**先判 delta 类型再落槽**：正文的 `text_delta` 同样带 index，先 getOrPut 会白建 type=null 空槽——2026-10-13 真实流回放发现）；发侧 content 组装与封块逻辑见 ClaudeContentBlocks.kt；块只取 `protocol == Claude` 那一份防串味）
+│   │   │   ├── chat/ClaudeStreamFormat.kt · Claude 原生 SSE 协议实现：鉴权走 transport/Auth、按需 anthropic-beta（ClaudeBetaHeaders）、顶层自动提示词缓存 cache_control（ephemeral，extraBody 可覆写/关闭）、system 顶层、tool_use/tool_result 块、thinking/redacted_thinking 块序保真往返与缓存 token 用量解析。
 │   │   │   ├── chat/NativeSearchStream.kt · 三家内置搜索活动与引用归一
 │   │   │   ├── chat/ClaudeSearchBlocks.kt · Claude 搜索原生块累积与暂停判定
 │   │   │   ├── search/WebSearchClient.kt · 五家独立搜索 API 网络适配
@@ -2178,6 +2179,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── chat/ChatStreamCancelTest.kt · 停止按钮取消感知回归 2 例（本地 ServerSocket 假服务端）：零字节静默期取消→看门狗协程立即 call.cancel() 关 socket（服务端 3s 内观测断连；独立 SupervisorJob scope 防僵尸收流协程拖垮断言）/有心跳无 data 行取消→ensureActive 下一行即抛 CancellationException（修前无挂起点僵死到看门狗）
 │   │       ├── chat/ChatStreamTimeoutNarrowingTest.kt · **停滞阈值收窄**回归 1 例：宽 5s/窄 1s，服务端发一行后永久静默 ⇒ 断言耗时 <3.5s（收窄生效≈1s / 未生效≈5s）+ 必须抛 IOException。钉的是「首字节前宽、进流后收窄」这条无结构约束的状态机（漏写即退化为断流干等两分钟，而所有既有测试都在数据到达后立刻结束故不会红）。契约要点：静默超时**抛 IO 异常交上层中断**，不发 Failed（Failed 专用于「自然结束但缺标记」）
 │   │       ├── chat/ChatVideoRequestTest.kt · 视频请求体回归，覆盖百炼、方舟、Gemini、换端点失效、超限和图片能力
+│   │       ├── chat/ClaudePromptCachingTest.kt · Claude 顶层自动缓存声明、extraBody 覆写/关闭与缓存 token 用量单测。
 │   │       ├── chat/NativeWebSearchTest.kt · 内置搜索声明、引用与 Claude 块契约
 │   │       ├── search/WebSearchClientTest.kt · 五家独立 API 请求和结果契约
 │   │       ├── vercel/VercelGatewayClientTest.kt · Gateway 路由、执行证据、取消和抓包遮蔽单测。
@@ -2287,20 +2289,27 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── local/SessionSearchTool.kt · 会话检索工具（#72 M3，session 组）：session_search 单件——消息全文（跨会话，命中带会话标题/角色/分片类型/片段）+ 事件日志模式（in_events=true 翻本会话执行记录；缺省回退当前会话）；limit 1..30 缺省 10
 │   │   │   ├── local/SearchToolsTool.kt · 工具池搜索、统一准入过滤与会话级揭示激活。
 │   │   │   ├── local/AgentBackgroundJobs.kt · 管理父会话派遣容量、子会话创建与历史分叉，向派遣工具返回子会话 ID 及受理的执行 ID。
-│   │   │   ├── mcp/                · MCP 远程工具（JSON-RPC 2.0 + SSE/Streamable-HTTP 两传输，实现 domain McpToolRegistry；不做本地 STDIO）
-│   │   │   │   ├── McpJsonRpc.kt   · JSON-RPC 助手（PROTOCOL_VERSION 2025-03-26 + request/notification/resultOf + 空安全取值）
-│   │   │   │   ├── McpSession.kt   · 会话抽象 + HttpMcpSession/SseMcpSession（SSE GET stream / HTTP POST，Mcp-Session-Id 会话绑定）；request/notify 收 callTimeoutMs，POST 一律走 Call.awaitResponse()；openStream() 阻塞读有意保留，由 invalidate()→cancel() 承包；⚠ POST ≥400 就地抛 McpException（防被拒误报超时）
-│   │   │   │   ├── McpClient.kt    · 客户端门面（initialize 握手 + notifications/initialized + listTools/callTool）；唯一超时真源：连接/列表 30s 固定、tools/call 120s、longTask 闭包现读开关后放宽 300s；TimeoutCancellationException/InterruptedIOException 统一译成 McpException
+│   │   │   ├── mcp/                · MCP 远程工具（2026-07-28 无状态 HTTP 核心优先 + Streamable HTTP/旧 SSE 兼容、OAuth 2.1 与异步 tasks 扩展）
+│   │   │   │   ├── McpJsonRpc.kt   · JSON-RPC 2.0 编解码与协议常量（2026-07-28 自描述 _meta + 路由头 + 旧握手构造 + McpException）。
+│   │   │   │   ├── McpSession.kt   · McpSession 抽象 + StatelessHttpMcpSession（无状态免握手）+ StreamableHttpMcpSession（版本协商/404 重建/DELETE）。
+│   │   │   │   ├── SseMcpSession.kt · 旧式 2024-11-05 SSE 传输（GET 长流 + 多行 data 帧解析 + 动态鉴权头）。
+│   │   │   │   ├── McpResultParser.kt · 工具 annotations 解析与多模态/结构化结果解析（text/image 落盘/audio/resource/resource_link/structuredContent）。
+│   │   │   │   ├── McpTaskPoller.kt · io.modelcontextprotocol/tasks 扩展轮询（tasks/get 与取消时 tasks/cancel）。
+│   │   │   │   ├── McpOAuthFlow.kt · OAuth 2.1 网络原语（RFC 9728 / RFC 8414 / RFC 7591 动态注册 / PKCE S256 换票与刷新）。
+│   │   │   │   ├── McpOAuthCoordinatorImpl.kt · McpOAuthCoordinator 实现（PKCE 状态表、深链回调换票与加密令牌持久化）。
+│   │   │   │   ├── McpClient.kt    · MCP 客户端门面（HTTP 自动协商、nextCursor 分页与 ttlMs、tasks 轮询、401 续票重试与超时收口）。
 │   │   │   │   ├── McpTool.kt      · 单个 MCP 工具（invoke → 按 inputSchema 对参数做类型强转后 client.callTool；字符串↔整数/数字/布尔双向，期望类型兼容 oneOf/anyOf 联合（FastMCP/Gradio 的 Optional[int] 形态，只认扁平 type 会整类漏转），转不动原样保留交 server 报错回炉）
-│   │   │   │   └── McpToolRegistryImpl.kt · McpToolRegistry 实现（connectionStates 流 + 会话/工具缓存并发表 + cachedToolCounts 按服务器计数；构造收共享 OkHttpClient 并按 base.newBuilder() 派生——读超时保持 0 仅给 GET SSE 长连接（健康静默≠掉线），抓包拦截器随之覆盖 MCP；另收 ToolSettingsRepository，longTaskOf(serverId) 供每次 tools/call 现读「长时任务运行」开关）
+│   │   │   │   └── McpToolRegistryImpl.kt · McpToolRegistry 实现（ttlMs 缓存过期、connectionStates 与 serverStatuses 诊断流、OAuth 与图像输出接线）。
 │   │   │   ├── ToolCatalogImpl.kt  · 工具目录实现（本地 + **插件（PluginManager 现取——装/卸/停即变）**+ 缓存 MCP 工具 → all/findByName/refreshMCP）
 │   │   │   ├── SessionApprovalQueue.kt · 根会话单次审批队列与前台宿主
 │   │   │   ├── SessionPermissionController.kt · 会话授权、确认与在飞执行撤销
 │   │   │   ├── SessionToolPolicy.kt · 工具分类与三档准入矩阵
 │   │   │   ├── ToolDispatcherImpl.kt · 按声明和权限执行工具，传递运行能力并截断超长文本，保留工具真实返回的派遣依赖。
-│   │   │   └── di/ToolModule.kt · toolModule：single<McpToolRegistry>（共享 OkHttpClient）/AgentHookBus（审批闸）/single<ToolDispatcher>（禁用集读口 = ToolSettingsRepository.disabledToolNames 现取，D7）
+│   │   │   └── di/ToolModule.kt · toolModule：McpOAuthCoordinator、McpToolRegistry、SessionPermissionController、ToolRevealRegistry 与 ToolDispatcher。
 │   │   └── src/test/java/com/mine/minechat/core/tools/
 │   │       ├── SessionPermissionTest.kt · 档位、确认归属、后台边界与撤销测试
+│   │       ├── mcp/McpProtocolNegotiationTest.kt · 2026-07-28 无状态核心、Streamable HTTP 回退/404 重建/DELETE、分页/tasks 与 401 续票回归。
+│   │       ├── mcp/McpResultParserAndOAuthTest.kt · 多模态/结构化结果、annotations 与 OAuth 2.1 PKCE 全链单测。
 │   │       ├── WebSearchServicesTest.kt · 多实例独立派发与开关生效测试
 │   │       ├── ToolIdentityTest.kt · 身份即数据回归（4 例）：dispatch 快照身份进 ToolCallContext / 空串哨兵照常进工具 / goal 工具空串可读拒且不落库 / 按身份会话落库
 │   │       ├── ContinuationRuntimeFixture.kt · 真实调度、生成、权限和分发集成装具，使用内存仓库与脚本模型。
