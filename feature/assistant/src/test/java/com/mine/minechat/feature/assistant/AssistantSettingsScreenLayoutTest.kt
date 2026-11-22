@@ -1,6 +1,8 @@
 package com.mine.minechat.feature.assistant
 
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.Assistant
 import kotlinx.coroutines.Dispatchers
@@ -41,9 +43,12 @@ class AssistantSettingsScreenLayoutTest {
         compose.waitForIdle()
     }
 
-    // 满载：头像头部 + 渐变开关 + 背景胶囊。
+    // 满载：头像头部 + 渐变开关 + 背景胶囊（含副标题）。
     @Test
-    fun `助手设定页能完成布局`() = content(layoutAssistant())
+    fun `助手设定页能完成布局`() {
+        content(layoutAssistant())
+        compose.onNodeWithText("选择以覆盖，长按以删除").assertIsDisplayed()
+    }
 
     // 空态：助手未到 ⇒ 页面只剩骨架。
     @Test

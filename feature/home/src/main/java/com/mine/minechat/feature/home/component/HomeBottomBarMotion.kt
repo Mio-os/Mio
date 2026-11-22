@@ -1,16 +1,27 @@
 package com.mine.minechat.feature.home.component
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -174,4 +185,77 @@ internal fun Modifier.homeBarSlotGesture(
             }
         }
     }
+}
+
+private const val homeTabFadeOutMillis = 80
+private const val homeTabFadeInMillis = 140
+
+// Home 底栏点击与手势横滑分流态：点击走「内容错峰淡切跳过中间页 + 底栏滑块独立滑行」，手指横滑即时接管。
+@Stable
+internal class HomeTabSwitchState(
+    val selectedTab: HomeTab,
+    val contentAlpha: () -> Float,
+    val barPosition: () -> Float,
+    val selectTab: (HomeTab) -> Unit,
+)
+
+@Composable
+internal fun rememberHomeTabSwitchState(pagerState: PagerState): HomeTabSwitchState {
+    val scope = rememberCoroutineScope()
+    val contentAlpha = remember { Animatable(1f) }
+    val barPos = remember { Animatable(HomeTab.Home.ordinal.toFloat()) }
+    var pendingTab by remember { mutableStateOf<HomeTab?>(null) }
+    var barAnimating by remember { mutableStateOf(false) }
+    var barGen by remember { mutableIntStateOf(0) }
+    var pageGen by remember { mutableIntStateOf(0) }
+    var barJob by remember { mutableStateOf<Job?>(null) }
+    var pageJob by remember { mutableStateOf<Job?>(null) }
+    val pagerPos = remember(pagerState) {
+        derivedStateOf { pagerState.currentPage + pagerState.currentPageOffsetFraction }
+    }
+    val selectedTab = pendingTab ?: HomeTab.entries[pagerState.currentPage]
+    val dragged by pagerState.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(dragged) {
+        if (dragged) {
+            barGen++
+            pageGen++
+            barJob?.cancel()
+            pageJob?.cancel()
+            barAnimating = false
+            pendingTab = null
+            if (contentAlpha.value < 1f) contentAlpha.snapTo(1f)
+        }
+    }
+    val selectTab: (HomeTab) -> Unit = { tab ->
+        if (tab != selectedTab || pendingTab != null) {
+            val startPos = if (barAnimating) barPos.value else pagerPos.value
+            val bGen = ++barGen
+            val pGen = ++pageGen
+            pendingTab = tab
+            barAnimating = true
+            barJob?.cancel()
+            barJob = scope.launch {
+                try {
+                    barPos.snapTo(startPos)
+                    barPos.animateTo(tab.ordinal.toFloat(), TabPagerScrollSpec)
+                } finally {
+                    if (barGen == bGen) barAnimating = false
+                }
+            }
+            pageJob?.cancel()
+            pageJob = scope.launch {
+                val outMs = (homeTabFadeOutMillis * contentAlpha.value).roundToInt().coerceAtLeast(1)
+                contentAlpha.animateTo(0f, tween(outMs, easing = FastOutSlowInEasing))
+                pagerState.scrollToPage(tab.ordinal)
+                if (pageGen == pGen) pendingTab = null
+                contentAlpha.animateTo(1f, tween(homeTabFadeInMillis, easing = FastOutSlowInEasing))
+            }
+        }
+    }
+    return HomeTabSwitchState(
+        selectedTab = selectedTab,
+        contentAlpha = { contentAlpha.value },
+        barPosition = { if (barAnimating) barPos.value else pagerPos.value },
+        selectTab = selectTab,
+    )
 }

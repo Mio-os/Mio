@@ -9,15 +9,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -25,12 +24,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.mine.minechat.core.designsystem.component.LocalNavForeground
-import com.mine.minechat.core.designsystem.component.TabPagerScrollSpec
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.minechat.feature.home.component.HomeBottomBar
 import com.mine.minechat.feature.home.component.HomeDashboard
-import kotlinx.coroutines.launch
+import com.mine.minechat.feature.home.component.rememberHomeTabSwitchState
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
@@ -43,21 +41,18 @@ fun HomeScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val pagerState = rememberPagerState(initialPage = HomeTab.Home.ordinal, pageCount = { HomeTab.entries.size })
-    val scope = rememberCoroutineScope()
-    val selectedTab = HomeTab.entries[pagerState.currentPage]
-    // 非主页页签按返回先滑回主页；非栈顶（转场期）禁用，手势落回 nav3
-    BackHandler(enabled = selectedTab != HomeTab.Home && LocalNavForeground.current) {
-        scope.launch { pagerState.animateScrollToPage(HomeTab.Home.ordinal, animationSpec = TabPagerScrollSpec) }
-    }
-    val pagerPosition = remember(pagerState) {
-        derivedStateOf { pagerState.currentPage + pagerState.currentPageOffsetFraction }
+    val tabSwitch = rememberHomeTabSwitchState(pagerState)
+    // 非主页页签按返回先回到主页；非栈顶（转场期）禁用，手势落回 nav3
+    BackHandler(enabled = tabSwitch.selectedTab != HomeTab.Home && LocalNavForeground.current) {
+        tabSwitch.selectTab(HomeTab.Home)
     }
     HomeFamilyContent(
         uiState = uiState,
         pagerState = pagerState,
-        selectedTab = selectedTab,
-        pagerPosition = { pagerPosition.value },
-        onTabSelect = { tab -> scope.launch { pagerState.animateScrollToPage(tab.ordinal, animationSpec = TabPagerScrollSpec) } },
+        selectedTab = tabSwitch.selectedTab,
+        contentAlpha = tabSwitch.contentAlpha,
+        pagerPosition = tabSwitch.barPosition,
+        onTabSelect = tabSwitch.selectTab,
         onPlusClick = onPlusClick,
         petsSlot = petsSlot,
         settingsSlot = settingsSlot,
@@ -65,12 +60,13 @@ fun HomeScreen(
     )
 }
 
-// 页签容器内容：HorizontalPager 支持内容区左右手势跟手翻页 + 键盘在场自动关横滑；底栏悬浮吸底盖在内容之上
+// 页签容器内容：手势横滑 1:1 跟手推屏、点底栏干脆淡切不闪中间页；底栏悬浮吸底盖在内容之上
 @Composable
 internal fun HomeFamilyContent(
     uiState: HomeUiState,
-    pagerState: androidx.compose.foundation.pager.PagerState = rememberPagerState(pageCount = { HomeTab.entries.size }),
+    pagerState: PagerState = rememberPagerState(pageCount = { HomeTab.entries.size }),
     selectedTab: HomeTab = HomeTab.entries[pagerState.currentPage],
+    contentAlpha: () -> Float = { 1f },
     pagerPosition: () -> Float = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
     onTabSelect: (HomeTab) -> Unit,
     onPlusClick: () -> Unit,
@@ -90,19 +86,27 @@ internal fun HomeFamilyContent(
         }
     } else null
     Box(modifier = Modifier.fillMaxSize()) {
-        HorizontalPager(
-            state = pagerState,
-            beyondViewportPageCount = 1,
-            userScrollEnabled = !keyboardVisible,
+        // 底色与玻璃采样源留在淡出层外，避免切页淡出瞬间露底或折射闪断
+        Box(
             modifier = Modifier
                 .fillMaxSize()
+                .background(pageBg)
                 .then(if (glassBackdrop != null) Modifier.layerBackdrop(glassBackdrop) else Modifier),
-        ) { page ->
-            when (HomeTab.entries[page]) {
-                HomeTab.Home -> HomeDashboard(state = uiState, bottomInset = bottomOverlayInset)
-                HomeTab.Pets -> petsSlot(bottomOverlayInset, pagerState.settledPage == page)
-                HomeTab.Creation -> creationSlot(bottomOverlayInset)
-                HomeTab.Settings -> settingsSlot(bottomOverlayInset)
+        ) {
+            HorizontalPager(
+                state = pagerState,
+                beyondViewportPageCount = 1,
+                userScrollEnabled = !keyboardVisible,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = contentAlpha() },
+            ) { page ->
+                when (HomeTab.entries[page]) {
+                    HomeTab.Home -> HomeDashboard(state = uiState, bottomInset = bottomOverlayInset)
+                    HomeTab.Pets -> petsSlot(bottomOverlayInset, pagerState.settledPage == page)
+                    HomeTab.Creation -> creationSlot(bottomOverlayInset)
+                    HomeTab.Settings -> settingsSlot(bottomOverlayInset)
+                }
             }
         }
         // 悬浮底栏：叠在页签内容之上吸底，玻璃模式透镜随 pagerPosition 实时跟手
