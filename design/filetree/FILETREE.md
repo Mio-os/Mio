@@ -12,7 +12,8 @@ MineChat/  (D:\Mine\MineChat)
 │   ├── lint-baseline.xml           · Lint 存量基线（P1-3：13 条冻结；app 配 warningsAsErrors，只拦新增）
 │   ├── proguard-rules.pro          · 混淆规则文件（release 走 baseline 构建型不混淆不压缩，规则按需补充，被 :app 的 proguardFiles 消费）；现存 = coil-gif 整包 keep（`-keep class coil3.gif.**`——动态图解码器靠显式注册，R8 会按分支求值把整包裁掉，裁后动态 WebP/GIF 只显示首帧＝只有出包才坏）+ **Rhino 整包 keep**（`-keep class org.mozilla.javascript.**`——解释器/Codegen 经 Kit.classOrNull 字符串反射按需加载，R8 树摇不可见即被裁，裁后装插件即 NPE 崩〔2026-11-09 真机定罪〕；伴 `-dontwarn java.beans.**` / `-dontwarn jdk.dynalink.**` 消桌面 JVM 缺席类告警）
 │   ├── src/debug/                  · Debug 变体源集（只进 debug 构建，release 不合并）
-│       └── AndroidManifest.xml     · Debug 专属清单（2026-11-13 新建）：KernelDebugReceiver 注册自主清单迁此——release 面不再导出该组件（比「注册了再静默 return」更净，ExportedReceiver lint 债就地清偿不扩基线）；exported=true 是 `adb shell am broadcast` 的前提（shell 非 app 自身进程，非导出收不到）；debug 构建不外发 ⇒ tools:ignore=ExportedReceiver 点名静默
+│       ├── AndroidManifest.xml     · Debug 专属清单（2026-11-13 新建）：KernelDebugReceiver 注册自主清单迁此——release 面不再导出该组件（比「注册了再静默 return」更净，ExportedReceiver lint 债就地清偿不扩基线）；exported=true 是 `adb shell am broadcast` 的前提（shell 非 app 自身进程，非导出收不到）；debug 构建不外发 ⇒ tools:ignore=ExportedReceiver 点名静默
+│       └── java/com/mine/minechat/assist/AssistantProbeSettingsActivity.kt · 独立助理测试包的系统助理设置入口。
 │   ├── src/main/                   · 主源集（代码 + 资源）
 │       ├── AndroidManifest.xml       · App 主清单（Application/Activity/权限/启动图标；`android:allowBackup="false"`——预览期关闭系统 Auto Backup，手动导出见数据管理页；深链 intent-filter = VIEW+BROWSABLE + scheme minechat host chat（通知点击入口走 onNewIntent）；launchMode 刻意保持默认 standard，通知侧自带 FLAG_ACTIVITY_NEW_TASK|SINGLE_TOP|CLEAR_TOP）；**2026-11-13：KernelDebugReceiver 注册迁 src/debug/AndroidManifest.xml（release 不再注册）+ QUERY_ALL_PACKAGES 挂 tools:ignore=QueryAllPackagesPermission（launch_app 包可见性预览期取舍，「上架前换 <queries>」待办不变）**
 │       ├── baseline-prof.txt         · 随包 Baseline Profile（种子版，手写通配规则 HSP：应用壳/聊天首帧/启动数据链/设计系统/vendored markdown/jsoup 解析子集/koin+room+datastore；AGP expandArtProfileWildcards 按真实类展开、R8 依 mapping 重写，混淆无忧；真机生成产物与本文件取并集）
@@ -24,6 +25,8 @@ MineChat/  (D:\Mine\MineChat)
 │           │   └── KernelDebugReceiver.kt · Debug 专属广播。运行查询和执行通过同一就绪门，外部发信通过 AgentCommands。
 │           ├── appfunctions/         · **P7 Phase D 跨 app 暴露（2026-11-02）**
 │           │   └── BaseMineChatKernelService.kt · 平台建会话、发送和取消适配，等待同一运行时就绪。
+│           ├── assist/
+│           │   └── MineChatVoiceInteractionService.kt · 系统助理注册、唤起窗口与资格所需的识别服务。
 │           ├── di/                    · 装配层（Koin 依赖注入）
 │           │   ├── AppModules.kt · 应用 Koin 模块、平台能力和导航装配。
 │           │   └── AgentRuntimeModule.kt · 生产运行时、执行体、领域端口与文件账本装配，向子代理派遣端返回受理的执行 ID。
@@ -69,7 +72,9 @@ MineChat/  (D:\Mine\MineChat)
 │           │   └── themes.xml         · 启动主题（Theme.MineChat + Theme.MineChat.Starting 静态启动屏：纯色背景 + 居中矢量文字标，parent Theme.SplashScreen）
 │           ├── values-night/          · 启动屏暗色（跟随系统深色模式）
 │           │   └── colors.xml         · 纯黑背景 + 纯白文字标 + 白色倒影渐变（色值单一来源，矢量不复制 drawable-night）
-│           └── xml/                   · FileProvider 路径配置（单一 provider 权威 = app 清单 com.mine.minechat.fileprovider）
+│           └── xml/                   · FileProvider 路径与系统助理配置。
+│               ├── minechat_voice_interaction.xml · 系统助理会话和识别组件声明。
+│               ├── minechat_recognition_service.xml · 识别组件的系统选择策略。
 │               └── file_paths.xml     · cache-path 两面：camera（.）+ rich_external（richcontent_external/ 单目录——富内容 B 类「外部浏览器打开」T7/T8b；宿主只留最新一枚可再生临时文件）
 │               └── file_paths.xml     · 相机拍照临时缓存路径
 │   ├── src/test/java/com/mine/minechat/
