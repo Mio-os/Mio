@@ -47,6 +47,8 @@ class PetSettingsDataStoreTest {
             it[stringPreferencesKey("model_path")] = "one/model.model3.json"
             it[stringPreferencesKey("binding_code")] = "old-code"
             it[booleanPreferencesKey("auto_speak")] = true
+            it[stringPreferencesKey("tts_profile:assistant")] = "old-profile"
+            it[booleanPreferencesKey("auto_speak:assistant")] = true
         }
         val store = PetSettingsDataStore(preferences)
         val legacy = store.settings.first()
@@ -57,7 +59,7 @@ class PetSettingsDataStoreTest {
         val fixed = reopened.settings.first()
         assertEquals(legacy.binding, fixed.binding)
         assertEquals(legacy.modelPath, fixed.modelPath)
-        assertEquals(PetSpeechSettings(), reopened.observeSpeech("assistant").first())
+        assertEquals(PetSpeechSettings(), fixed.speech)
         assertEquals(PetRenderResolution.High, fixed.resolution)
 
         val assistant = PetBinding("assistant", null)
@@ -81,25 +83,33 @@ class PetSettingsDataStoreTest {
         assertEquals(configured, removed)
     }
 
-    @Test fun `assistant playback requires explicit binding and opt in with no global fallback`() = runBlocking {
+    @Test fun `pet playback requires an explicit profile and opt in and stays with the pet when its target changes`() = runBlocking {
         val preferences = preferences()
         val store = PetSettingsDataStore(preferences)
         val global = VoiceProfile("global", model = "tts-1", enabled = true)
         val bound = global.copy(id = "bound", enabled = false)
         val profiles = listOf(global, bound)
-        store.setAutoSpeak("one", true)
-        store.bindTts("one", bound.id)
-        assertNull(store.observeSpeech("one").first().automaticProfile(profiles))
+        store.bind(PetBinding("one", null))
+        store.setAutoSpeak(true)
+        store.bindTts(bound.id)
+        assertNull(store.settings.first().speech.automaticProfile(profiles))
 
-        store.setAutoSpeak("one", true)
+        store.setAutoSpeak(true)
         val reopened = PetSettingsDataStore(preferences)
-        val selected = reopened.observeSpeech("one").first()
+        val selected = reopened.settings.first().speech
         assertEquals(bound, selected.automaticProfile(profiles))
         assertNull(selected.automaticProfile(listOf(global)))
         assertNull(selected.automaticProfile(listOf(bound.copy(kind = VoiceKind.ASR))))
-        assertNull(reopened.observeSpeech("two").first().automaticProfile(profiles))
+        val nextTarget = PetBinding("two", "fixed")
+        reopened.bind(nextTarget)
+        val changed = reopened.settings.first()
+        assertEquals(nextTarget, changed.binding)
+        assertEquals(selected, changed.speech)
 
-        reopened.bindTts("one", null)
-        assertEquals(PetSpeechSettings(), store.observeSpeech("one").first())
+        reopened.setAutoSpeak(false)
+        assertEquals(PetSpeechSettings(bound.id), store.settings.first().speech)
+        reopened.setAutoSpeak(true)
+        reopened.bindTts(null)
+        assertEquals(changed.copy(speech = PetSpeechSettings()), store.settings.first())
     }
 }

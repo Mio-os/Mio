@@ -5,7 +5,6 @@ import com.mine.minechat.core.audio.MediaPlayerSegmentPlayer
 import com.mine.minechat.core.audio.TtsPlaybackController
 import com.mine.minechat.core.audio.TtsPlaybackPhase
 import com.mine.minechat.core.audio.VoiceInputController
-import com.mine.minechat.core.domain.repository.PetSettingsRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.repository.VoiceProfilesRepository
 import com.mine.minechat.core.domain.session.AgentRunView
@@ -38,7 +37,6 @@ internal class PetInteraction(
     private val tasks: PetTasks,
     profiles: VoiceProfilesRepository,
     speech: SpeechService,
-    preferences: PetSettingsRepository,
 ) {
     private val scope = configuration.scope
     private val controls = MutableStateFlow(PetsControls())
@@ -91,11 +89,9 @@ internal class PetInteraction(
             }
         }
         scope.launch {
-            val settings = catalog.map { it.binding }.distinctUntilChanged().flatMapLatest { binding ->
-                if (binding == null) flowOf(null) else preferences.observeSpeech(binding.assistantId).map { binding to it }
-            }
-            combine(settings, profiles.profiles) { target, available ->
-                target?.let { (binding, speech) -> speech.automaticProfile(available)?.let { PetAutomaticVoice(binding, it) } }
+            val settings = catalog.map { it.binding to it.settings.speech }.distinctUntilChanged()
+            combine(settings, profiles.profiles) { (binding, speech), available ->
+                binding?.let { target -> speech.automaticProfile(available)?.let { PetAutomaticVoice(target, it) } }
             }.distinctUntilChanged().collect { target ->
                 if (automaticVoice != null) resetPlayback()
                 automaticVoice = target

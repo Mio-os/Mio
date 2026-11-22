@@ -1,6 +1,5 @@
-package com.mine.minechat.feature.assistant.component
+package com.mine.minechat.feature.pets.config
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -13,39 +12,33 @@ import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.OptionPickerItem
 import com.mine.minechat.core.designsystem.component.SingleOptionPickerDialog
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.designsystem.theme.textColors
-import com.mine.minechat.core.model.PetSpeechSettings
-import com.mine.minechat.feature.assistant.AssistantPetSpeechUiState
 
 @Composable
-internal fun AssistantPetSpeechSection(
-    state: AssistantPetSpeechUiState,
+internal fun PetSpeechSection(
+    state: PetConfigUiState,
     bind: (String?) -> Unit,
     setAutomatic: (Boolean) -> Unit,
 ) {
     var choosing by remember { mutableStateOf(false) }
-    val settings = state.settings
-    val selectedId = settings?.ttsProfileId
-    val profile = settings?.boundProfile(state.profiles)
+    val settings = state.catalog.settings.speech
+    val selectedId = settings.ttsProfileId
+    val profile = settings.boundProfile(state.ttsProfiles)
     CardGroup(title = { Text("桌宠播报") }) {
         item(
-            onClick = settings?.let { { choosing = true } },
+            onClick = if (state.catalog.loaded) ({ choosing = true }) else null,
             headlineContent = { Text("绑定 TTS") },
             supportingContent = { Text(profile?.displayName ?: if (selectedId == null) "未绑定" else "配置已不可用") },
         )
         item(
             headlineContent = { Text("任务完成后自动播报") },
             trailingContent = {
-                Switch(checked = profile != null && settings?.autoSpeak == true,
+                Switch(checked = profile != null && settings.autoSpeak,
                     onCheckedChange = setAutomatic, enabled = profile != null)
             },
         )
-        state.error?.let { error ->
-            item(headlineContent = { Text(error, color = MaterialTheme.textColors.danger) })
-        }
     }
     if (choosing) {
-        val options = state.profiles.map { OptionPickerItem(it.id, it.displayName) }
+        val options = state.ttsProfiles.map { OptionPickerItem(it.id, it.displayName) }
         SingleOptionPickerDialog(
             title = "绑定 TTS",
             options = if (selectedId == null) options else listOf(OptionPickerItem(Unbound, "取消绑定")) + options,
@@ -61,6 +54,6 @@ private const val Unbound = ""
 
 @Preview
 @Composable
-private fun AssistantPetSpeechPreview() {
-    MineChatTheme { AssistantPetSpeechSection(AssistantPetSpeechUiState(PetSpeechSettings()), {}, {}) }
+private fun PetSpeechPreview() {
+    MineChatTheme { PetSpeechSection(PetConfigUiState(), {}, {}) }
 }

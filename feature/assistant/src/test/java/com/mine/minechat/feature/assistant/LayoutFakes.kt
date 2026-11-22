@@ -2,26 +2,18 @@ package com.mine.minechat.feature.assistant
 
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
-import com.mine.minechat.core.domain.repository.PetSettingsRepository
 import com.mine.minechat.core.domain.repository.PresetRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.domain.repository.RegexRepository
 import com.mine.minechat.core.domain.repository.WorldBookRepository
-import com.mine.minechat.core.domain.repository.VoiceProfilesRepository
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ModelInfo
-import com.mine.minechat.core.model.PetBinding
-import com.mine.minechat.core.model.PetRenderResolution
-import com.mine.minechat.core.model.PetSettings
-import com.mine.minechat.core.model.PetSpeechSettings
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.RegexScript
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.core.model.TavernPreset
-import com.mine.minechat.core.model.VoiceProfile
 import com.mine.minechat.core.model.WorldBook
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.flowOf
 
 // 布局冒烟测试用的仓库替身（只服务 `*LayoutTest`）：读给种子 / 空集合，写落内存。
 
@@ -129,25 +121,10 @@ internal fun layoutAssistant(
 // 已载入 seed 的编辑 VM（Main 已设 Unconfined，load 同步完成，首帧即满载）。
 internal fun loadedEditViewModel(seed: Assistant): AssistantEditViewModel {
     val repo = LayoutAssistantRepository(listOf(seed))
-    return AssistantEditViewModel(repo, LayoutModelRepository(), LayoutProviderRepository(), LayoutPetSettings, LayoutVoiceProfiles)
+    return AssistantEditViewModel(repo, LayoutModelRepository(), LayoutProviderRepository())
         .also { it.load(seed.id) }
 }
 
 // 未载入的编辑 VM（空态）：页面走 assistant == null 的空壳分支，与满载态各钉一条。
 internal fun emptyEditViewModel(): AssistantEditViewModel =
-    AssistantEditViewModel(LayoutAssistantRepository(), LayoutModelRepository(), LayoutProviderRepository(), LayoutPetSettings, LayoutVoiceProfiles)
-
-internal object LayoutPetSettings : PetSettingsRepository {
-    override val settings = flowOf(PetSettings())
-    override fun observeSpeech(assistantId: String) = flowOf(PetSpeechSettings())
-    override suspend fun bind(binding: PetBinding) = Unit
-    override suspend fun selectModel(path: String?) = Unit
-    override suspend fun setResolution(resolution: PetRenderResolution) = Unit
-    override suspend fun bindTts(assistantId: String, profileId: String?) = Unit
-    override suspend fun setAutoSpeak(assistantId: String, enabled: Boolean) = Unit
-}
-
-internal object LayoutVoiceProfiles : VoiceProfilesRepository {
-    override val profiles = flowOf(emptyList<VoiceProfile>())
-    override suspend fun save(profiles: List<VoiceProfile>) = Unit
-}
+    AssistantEditViewModel(LayoutAssistantRepository(), LayoutModelRepository(), LayoutProviderRepository())
