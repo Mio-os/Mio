@@ -9,5 +9,5 @@ import org.koin.compose.viewmodel.koinViewModel
 fun PetConfigRoute(onBack: () -> Unit) {
     val viewModel = koinViewModel<PetConfigViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
-    PetConfigScreen(state, onBack, viewModel::bind, viewModel::autoSpeak, viewModel::resolution)
+    PetConfigScreen(state, onBack, viewModel::bind, viewModel::resolution)
 }

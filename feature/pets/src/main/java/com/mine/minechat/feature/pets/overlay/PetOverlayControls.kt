@@ -1,8 +1,6 @@
 package com.mine.minechat.feature.pets.overlay
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -127,7 +125,7 @@ internal class PetOverlayControls(
     private fun openInput() = showCard(Panel.Input) { showFallback ->
         val state by interaction.state.collectAsStateWithLifecycle()
         PetInputCard(state, { dismiss() }, interaction::onDraft, interaction::onSend,
-            onVoice = { openActivity(voice = true, resumeInput = true) },
+            onVoice = { openActivity(voice = true) },
             fallback = if (showFallback) ({ openActivity(voice = false) }) else null)
     }
 
@@ -135,10 +133,7 @@ internal class PetOverlayControls(
         interaction.markTasksRead()
         showCard(Panel.Tasks) {
             val state by interaction.state.collectAsStateWithLifecycle()
-            PetTaskPanel(state, traces, { dismiss() }, { id ->
-                dismiss()
-                safely { service.startActivity(petSessionIntent(service, id)) }
-            }, interaction::onListen, interaction::stopSpeaking)
+            PetTaskPanel(state, traces) { dismiss() }
         }
     }
 
@@ -153,15 +148,13 @@ internal class PetOverlayControls(
         }
     }
 
-    private fun openActivity(voice: Boolean, resumeInput: Boolean = false) {
+    private fun openActivity(voice: Boolean) {
         dismiss()
         safely {
             panel = Panel.Hosted
             val receiver = object : ResultReceiver(Handler(Looper.getMainLooper())) {
                 override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
-                    if (panel != Panel.Hosted) return
-                    panel = Panel.Closed
-                    if (controller.state.value.active && (resumeInput || resultCode == PetReturnToInput)) openInput()
+                    if (panel == Panel.Hosted) panel = Panel.Closed
                 }
             }
             service.startActivity(petPanelIntent(service, voice).putExtra(PetPanelReceiver, receiver))
@@ -194,12 +187,6 @@ internal class PetOverlayControls(
         badge.close()
     }
 }
-
-internal fun petSessionIntent(context: Context, id: String) = Intent(
-    Intent.ACTION_VIEW, Uri.Builder().scheme("minechat").authority("chat").appendPath(id).build(),
-).setPackage(context.packageName).addFlags(
-    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP,
-)
 
 private const val ShortcutWidthDp = 112
 private const val ShortcutHeightDp = 48

@@ -3,7 +3,6 @@ package com.mine.minechat.feature.pets.config
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,14 +30,13 @@ internal fun PetConfigScreen(
     state: PetConfigUiState,
     onBack: () -> Unit,
     onBind: (String, String?) -> Unit,
-    onAutoSpeak: (Boolean) -> Unit,
     onResolution: (PetRenderResolution) -> Unit,
 ) {
     var picker by remember { mutableStateOf<TargetPicker?>(null) }
     var chooseResolution by remember { mutableStateOf(false) }
     SettingsPage(title = "桌宠配置", onBack = onBack) {
         PetTargetGroup(state) { picker = TargetPicker.Assistant(it) }
-        PetOptionsGroup(state, onAutoSpeak) { chooseResolution = true }
+        PetOptionsGroup(state) { chooseResolution = true }
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
     picker?.let { active ->
@@ -87,14 +85,9 @@ private fun PetTargetGroup(state: PetConfigUiState, onPick: (PetTargetMode) -> U
 }
 
 @Composable
-private fun PetOptionsGroup(state: PetConfigUiState, onAutoSpeak: (Boolean) -> Unit, onResolution: () -> Unit) {
+private fun PetOptionsGroup(state: PetConfigUiState, onResolution: () -> Unit) {
     val settings = state.catalog.settings
     CardGroup(title = { Text("运行配置") }) {
-        item(
-            headlineContent = { Text("完成后播报") },
-            supportingContent = { Text("任务完成时使用已配置的 TTS 朗读回复") },
-            trailingContent = { Switch(settings.autoSpeak, onCheckedChange = onAutoSpeak, enabled = state.catalog.loaded) },
-        )
         item(
             onClick = onResolution,
             headlineContent = { Text("渲染分辨率") },
@@ -136,5 +129,5 @@ private fun PetRenderResolution.label(): String = pixels?.let { "$it × $it" } ?
 @Preview
 @Composable
 private fun PetConfigPreview() {
-    MineChatTheme { PetConfigScreen(PetConfigUiState(), {}, { _, _ -> }, {}, {}) }
+    MineChatTheme { PetConfigScreen(PetConfigUiState(), {}, { _, _ -> }, {}) }
 }

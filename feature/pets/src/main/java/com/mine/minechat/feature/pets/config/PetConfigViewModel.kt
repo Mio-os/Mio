@@ -44,7 +44,6 @@ internal class PetConfigViewModel(
         preferences.bind(PetBinding(assistantId, sessionId))
     }
 
-    fun autoSpeak(enabled: Boolean) = save { preferences.setAutoSpeak(enabled) }
     fun resolution(value: PetRenderResolution) = save { preferences.setResolution(value) }
 
     private fun save(action: suspend () -> Unit) {

@@ -74,7 +74,7 @@ class AssistantEditViewModelListFieldsTest {
     // 组 VM 并载入种子助手（Main 落 Unconfined → load 同步完成）。
     private fun loadedVm(seed: Assistant): Pair<AssistantEditViewModel, FakeAssistantRepository> {
         val repo = FakeAssistantRepository()
-        val vm = AssistantEditViewModel(repo, FakeModelRepository(), FakeProviderRepository())
+        val vm = AssistantEditViewModel(repo, FakeModelRepository(), FakeProviderRepository(), LayoutPetSettings, LayoutVoiceProfiles)
         repo.stored[seed.id] = seed
         vm.load(seed.id)
         return vm to repo

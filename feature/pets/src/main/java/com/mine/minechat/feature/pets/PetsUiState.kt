@@ -1,6 +1,5 @@
 package com.mine.minechat.feature.pets
 
-import com.mine.minechat.core.audio.TtsPlaybackState
 import com.mine.minechat.core.audio.VoiceInputState
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatSession
@@ -25,6 +24,8 @@ internal data class PetsCatalog(
 
 internal data class PetSubmission(val binding: PetBinding, val runId: String, val queued: Boolean)
 
+internal data class PetVoiceDraft(val binding: PetBinding, val text: String)
+
 internal data class PetsControls(
     val drafts: Map<PetBinding, String> = emptyMap(),
     val sending: Boolean = false,
@@ -38,7 +39,6 @@ internal data class PetsUiState(
     val tasks: PetTasksSnapshot = PetTasksSnapshot(),
     val controls: PetsControls = PetsControls(),
     val voice: VoiceInputState = VoiceInputState(),
-    val playback: TtsPlaybackState = TtsPlaybackState(),
     val taskSessionId: String? = null,
 ) {
     val taskSession get() = catalog.sessions.firstOrNull { it.id == taskSessionId && it.assistantId == catalog.binding?.assistantId }

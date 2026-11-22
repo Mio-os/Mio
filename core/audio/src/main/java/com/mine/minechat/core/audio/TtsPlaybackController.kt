@@ -62,14 +62,18 @@ class TtsPlaybackController(
         }
     }
 
-    private fun start(messageId: String, text: String) {
+    fun play(messageId: String, text: String, profile: VoiceProfile) = start(messageId, text, profile)
+
+    private fun start(messageId: String, text: String, selectedProfile: VoiceProfile? = null) {
         stop()
         val session = sessionId
         _state.value = TtsPlaybackState(phase = TtsPlaybackPhase.Loading, activeMessageId = messageId)
         job = scope.launch {
             playbackGate.withLock {
                 try {
-                    playMessage(session, messageId, text)
+                    val profile = selectedProfile ?: resolveProfile()
+                        ?: error("语音合成未就绪：请到「设置 › 提供商 › TTS」启用一条已填好必填项的配置")
+                    playMessage(session, messageId, text, profile)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -79,9 +83,7 @@ class TtsPlaybackController(
         }
     }
 
-    private suspend fun playMessage(session: Long, messageId: String, text: String) {
-        val profile = resolveProfile()
-            ?: error("语音合成未就绪：请到「设置 › 提供商 › TTS」启用一条已填好必填项的配置")
+    private suspend fun playMessage(session: Long, messageId: String, text: String, profile: VoiceProfile) {
         val volume: (Float) -> Unit = { if (sessionId == session) playbackVolume.publish(it) }
         val pcm = profile.streamingTtsFormat
         if (pcm != null) {

@@ -689,7 +689,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── AssistantEditViewModel.kt · 助手子页编辑 VM（子页共用：任意 setter 内容有变即落库，**相等早退**——越界/同值编辑零副作用〔2026-10-21 修复〕；含角色卡字段 setter + 整卡导入（AssistantCardMapper.overlay，本机配置保留） + providers 只读流 + 压缩四 setter（onCompressModelSelect/TriggerPercentChange/KeepPercentChange + **onCompressModeChange**〔2026-10-27 方式枚举：存储派生不新增键——切手动=触发档归零、切自动=关着落 DEFAULT_COMPRESS_TRIGGER_PERCENT(75)、已开着保持原档〕）；**思考已下沉模型级，本 VM 不再有 onThinking***；取值口径在 core:domain TaskModelResolver）
 │           │   ├── AssistantModelConfigScreen.kt · 模型配置子页（两大分区：模型设置〔聊天+压缩模型(空=压缩整体不可用)〕/ **上下文压缩**〔2026-10-27 用户令独立分区：压缩方式枚举居首(手动⇔trigger=0、自动⇔>0) + 触发比例(手动下停用) + 保留比例〕——参数设置分区〔温度/Top-p〕已随采样归模型级退役〔#70 D11〕、思考行早已撤归模型编辑页）；主件只留 collect/load + ConfigSheet 一枚可空枚举弹层态（⚠ 多 boolean 会爆 60 行门；**模型选择不走此态**——2026-11-11 迁 ModelSettingSection 行内锚定菜单，枚举只剩压缩四弹层）；压缩模型经 TaskModelResolver 取，胶囊名与压缩分区可用性判据**同源解析**；菜单候选 = chatModels（chatSelectable 只留 CHAT），名字解析/压缩窗口判据仍吃全量 models；分区/弹层宿主在 component/
 │           │   ├── AssistantModelConfigSheets.kt · 弹层宿主：AssistantModelConfigSheets 只分发 + **CompressSheets**（2026-10-27：压缩方式 SingleOptionPickerDialog〔manual/auto UI 内部 id，不进库〕+ 触发/保留两滚轮——档位表与换算走公共件 CompressWheels，**表内无「关闭」档**，关自动的语义由方式枚举承担）；采样滚轮已随采样归模型级退役（#70 D11）；模型选择弹层已随 2026-11-11 统一平铺菜单退役（原 ModelPickerSheets 删除）；show = open == ConfigSheet.X，确认即写库 + onClose
-│           │   ├── AssistantSettingsScreen.kt · 助手设定子页（头像实图+背景图行点按弹居中挑选弹窗、长按弹移除确认，背景不透明度滑条走 designsystem HollowThumbSlider 空心环皮肤）；主件只留 collect/load + 相册 launcher + 两弹窗态，六分区件在 component/AssistantBackgroundSections.kt、WideCapsule 在 component/WideCapsule.kt
+│           │   ├── AssistantSettingsScreen.kt · 助手头像、背景和桌宠播报设置。
 │           ├── navigation/AssistantRoute.kt · 助手路由族：AssistantRoute + AssistantDetailRoute(assistantId?) + ModelConfig/Settings/TavernBinding/Prompt/Thinking 五子页 + AltGreetings 备用开场白子页；共享元素 key 两枚 assistantAvatar/NameSharedKey（两端配对）
 │           │   ├── AssistantPromptScreen.kt · 角色卡子页（名称/描述/开场白 + 备选开场白与更多角色字段展开条目同气泡组）；主件只留 collect/load + 展开态 + 分区调用（分区件在 component/AssistantPromptSections.kt），CardField 用 component/CardField.kt
 │           │   ├── AssistantAltGreetingsScreen.kt · 备选开场白子页（每条一卡，输入框 = CursorFollowTextField 公共多行框 3~8 行 + 删除确认；添加入口 = 顶栏右上「+」+ 空态 = EmptyStateHint 双轴居中（空列表不塞占位卡）；删除确认弹窗私有子件 GreetingDeleteDialog）
@@ -702,6 +702,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── AssistantListContent.kt · 助手列表卡片、操作弹层与角色卡导出回执
 │           │   │   ├── AssistantPromptSections.kt · 角色卡页三分区（无状态回调上抛）：PromptBasicFields（名/描/开场白三字段卡）+ PromptBubbleFieldsGroup（备选开场白入口+可展开条目，展开态上提主件 rememberSaveable）+ PromptAdvancedFields（性格/背景/对话示例展开内容）+ ArrowTrailing 入口箭头 + CardEntryIconSize（PromptMoreSettingsGroup 三入口已随卡字段退役 2026-11-11）
 │           │   │   ├── AssistantBackgroundSections.kt · 助手设定页六件（无状态回调上抛）：SettingsAvatarHeader（头像共享元素飞行+相册挑回调）/BackgroundGradientGroup（渐变开关）/BackgroundPickGroup（背景图宽胶囊行，仅已设背景长按移除）/BackgroundPreviewImage（全貌预览）/BackgroundOpacityGroup（HollowThumbSlider 不透明度）/SettingsBackgroundDialogs（两弹窗）
+│           │   │   ├── AssistantPetSpeechSection.kt · 助手的桌宠 TTS 绑定和完成后播报开关。
 │           │   │   ├── AssistantModelConfigParts.kt · 【2026-11-13 两行模型菜单改 toggle + AppPopover 收口】模型配置页部件：ModelSettingSection（**2026-11-11 模型选择统一平铺菜单**：聊天/压缩两行行内锚定 ModelSelectMenu〔菜单态 = 私有 ModelMenu 枚举住本件；长按当前项 = 解绑，**确认弹窗住本件**〔ConfirmDialog 盖在菜单上，取消缩回菜单〕，确认写空串 = 未配置〕+ 标题+副标题+ModelCapsule 宽胶囊气泡〔2026-10-27 胶囊上提公共件，原私有 ChatModelCapsule 退役〕）；ParamSettingSection/ParamWheelSheet/paramLabel 纯函数已随采样归模型级退役（#70 D11）
 │           │   │   ├── AssistantCompressParts.kt · 上下文压缩件：CompressSetting（triggerPercent/keepPercent/windowTokens/modelReady 四字段载体；两个「不可用」条件是**并列**的——未配压缩模型 / 聊天模型行不存在〔未手填按默认 262000〕）+ **CompressSection**（2026-10-27 用户令独立分区：压缩方式枚举居首〔存储派生：手动⇔trigger=OFF、自动⇔>0，不新增键；手动下触发比例行停用胶囊「—」〕+ 触发比例 + 保留比例，desc 经 CompressionPlanner.rulerTokens 把百分比换算成实际 token）+ triggerDesc/keepDesc + ChoiceWheelSheet（滚轮宿主）+ tokenAmountText〔整数算术，不引 Locale ⇒ 不冒「38,4k」〕；档位表/换算 2026-10-27 上提公共件 CompressWheels（原私有八件纯函数退役）；⚠ compressTargetTokens 只在聊天页压缩弹窗
 │           │   │   └── TavernBindingDialogs.kt · 助手预设、世界书与正则的实际资源候选。
@@ -1143,7 +1144,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── PetsRoute.kt · 桌宠页签启停、权限申请与授权返回。
 │   │   │   ├── PetsScreen.kt · 状态栏避让、桌宠设置入口和启停控制。
 │   │   │   ├── PetConfiguration.kt · 汇总绑定、会话和模型目录，协调模型导入、选用与删除。
-│   │   │   ├── PetInteraction.kt · 进程内的草稿、任务受理和语音收发。
+│   │   │   ├── PetInteraction.kt · 独立文字和语音发送、任务受理及按助手配置播报。
 │   │   │   ├── PetProcessSessions.kt · 按助手记录当前进程受理的会话。
 │   │   │   ├── PetsUiState.kt · 桌宠绑定、任务和输入状态。
 │   │   │   ├── PetTasks.kt · 复用会话发送，投影实际进度、队列和历史终态。
@@ -1151,11 +1152,11 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── di/PetsModule.kt · 桌宠依赖注册。
 │   │   │   ├── component/PetInteractionCards.kt · 悬浮卡片、主题和绑定目标的任务输入框。
 │   │   │   ├── component/PetShortcuts.kt · 半轮盘按钮及宠物上方进度样式。
-│   │   │   ├── component/PetTaskCard.kt · 最近任务、朗读操作和任务小窗导航。
-│   │   │   ├── component/PetTaskTraceCard.kt · 单次任务聊天与可展开工具结果。
-│   │   │   ├── component/PetVoiceCard.kt · 录音计时、转写状态和取消重试。
+│   │   │   ├── component/PetTaskCard.kt · 平铺的近期任务列表和小窗详情切换。
+│   │   │   ├── component/PetTaskTraceCard.kt · 单次任务的平铺聊天和工具结果。
+│   │   │   ├── component/PetVoiceCard.kt · 录音计时、转写和语音小窗发送。
 │   │   │   ├── config/PetConfigRoute.kt · 桌宠配置路由与状态收集。
-│   │   │   ├── config/PetConfigScreen.kt · 绑定目标、完成后播报与分辨率设置。
+│   │   │   ├── config/PetConfigScreen.kt · 绑定目标与渲染分辨率设置。
 │   │   │   ├── config/PetConfigViewModel.kt · 配置页状态和设置保存。
 │   │   │   ├── models/PetModelsRoute.kt · 模型页路由和 ZIP 文件选择。
 │   │   │   ├── models/PetModelsScreen.kt · 公共模型列表、选用菜单和删除确认。
@@ -1171,7 +1172,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── overlay/PetOverlayPlacement.kt · 半轮盘、卡片落点和输入窗位置保留。
 │   │   │   ├── overlay/PetOverlayService.kt · 前台通知、权限撤销和悬浮窗渲染配置。
 │   │   │   ├── overlay/PetOverlayWindow.kt · 宠物渲染窗、拖动锚点和窗口外点按。
-│   │   │   ├── overlay/PetPanelActivity.kt · 语音与键盘兼容入口的局部 Activity。
+│   │   │   ├── overlay/PetPanelActivity.kt · 录音、原位转写发送与文字输入兼容入口的局部 Activity。
 │   │   │   ├── model/PetModel.kt · 模型描述和包内资源校验。
 │   │   │   ├── model/PetModelStore.kt · 安装、列举、读取和删除用户导入的模型。
 │   │   │   ├── model/PetZip.kt · 有界解压单模型 ZIP。
@@ -1426,7 +1427,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── StorageStats.kt     · 数据占用快照（文本字节/图片·文件磁盘大小 + AssistantUsage 每助手聚合）；⚠ textCharCount 口径 = Unicode 码点（SQLite LENGTH 语义，astral 字符计 1）
 │   │       ├── UsageStats.kt       · 主页统计快照（今日/累计 token + 今日/累计用户消息数；一次性聚合非实时流，Long 防溢出）；token=SUM(prompt)+SUM(completion) 且 cached 不并入、不按 is_selected 过滤；消息数只算 role 用户且 is_selected；权威定义 → design/功能/主页统计/方案.md §4
 │   │       ├── GeminiPrebuiltVoices.kt · Gemini TTS 标准预置名称目录。
-│   │       ├── PetSettings.kt     · 桌宠助手、会话、模型选择、播报和渲染分辨率设置。
+│   │       ├── PetSettings.kt     · 桌宠目标、模型、分辨率与按助手配置的播报设置。
 │   │       ├── VoiceProfile.kt     · 语音配置领域视图，按方向解析有效连接、模型及流式播放方式。
 │   │       ├── VoiceProtocol.kt    · 按语音方向声明端点与默认模型。支持流式播放的协议声明 PCM 格式。
 │   │       ├── Pcm16Format.kt · 原始 PCM 的采样率、声道数和每帧字节数。
@@ -2067,7 +2068,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── src/main/java/com/mine/minechat/core/datastore/
 │   │   │   ├── SettingsDataStore.kt · 个性化设置底层读写（颜色模式/主题/动态颜色/自定义主题 JSON + 特效 5 键 + 用户档案 3 键 + 字体组 1 键 + 崩溃日志开关 1 键；偏好域 2026-10-14 拆至 PreferenceSettingsDataStore；themeSettings/userProfile 每次发射顺写各自 SP 镜像 + 同名 Snapshot() 首帧同步快照；effectSettings 顺写 effect 镜像 + effectSettingsSnapshot()——毛玻璃/涌动/侧边栏重进首帧不闪默认态）
 │   │   │   ├── CustomThemeStore.kt · 在同一 Preferences 事务内维护自定义主题列表及选中 ID。
-│   │   │   ├── PetSettingsDataStore.kt · 分别保存桌宠绑定、模型、播报和分辨率。
+│   │   │   ├── PetSettingsDataStore.kt · 保存桌宠绑定、模型、分辨率与每个助手的 TTS 绑定和开关。
 │   │   │   ├── PreferenceSettingsDataStore.kt · 读写内容渲染、聊天显示、行为及调试偏好，更新首帧同步读取的镜像。
 │   │   │   ├── PreferenceMirror.kt · 同步读取的偏好镜像，供设置和聊天首帧使用。
 │   │   │   ├── EffectMirror.kt · 特效偏好的首帧同步快照，随 DataStore 特效流更新。
@@ -2418,7 +2419,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── src/main/java/com/mine/minechat/core/audio/
 │   │   │   ├── AudioSource.kt · 录音能力接口：`isRecording` / **`amplitude: StateFlow<Float>`**（0..1 归一化实时响度，录音期才有值 ~20Hz，非录音期恒 0）/ `start(scope)` / `stop(): ByteArray?` / `cancel()`。**语义约定**：start 幂等（已在录不产生第二条流）/ stop 返 WAV 字节、没录到东西返 null（调用方据 null 区分「太短」与「有音频」）/ 异常文案必须面向用户可读。抽接口的唯一目的是让 `VoiceInputController` 状态机可纯 JVM 测（构造真 AudioRecord 必须真机）
 │   │   │   ├── PlaybackLevels.kt · 按 PCM 分箱计算播放响度并按文件播放位置读取。
-│   │   │   ├── TtsPlaybackController.kt · 共用 TTS 播放、暂停、切换和响度状态。
+│   │   │   ├── TtsPlaybackController.kt · 共用 TTS 播放和响度状态，支持全局默认及显式配置。
 │   │   │   ├── VoiceInputController.kt · 共用语音录制与识别状态机，处理取消及迟到结果。
 │   │   │   ├── VoiceTranscriber.kt · 语音转写调用接口。
 │   │   ├── PcmStreamPlayer.kt · 基于 AudioTrack 的可取消 PCM 播放，包含预缓冲与尾部排空。

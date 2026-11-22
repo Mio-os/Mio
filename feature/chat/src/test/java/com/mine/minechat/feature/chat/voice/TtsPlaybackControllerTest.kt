@@ -276,6 +276,13 @@ class TtsPlaybackControllerTest {
         assertEquals("m2", c.state.value.activeMessageId, "新消息的朗读必须顶替旧的")
     }
 
+    @Test fun `显式绑定的 TTS 不依赖全局默认`() = runTest(dispatcher) {
+        val (c, _) = controller(FakeProfiles(emptyList()), scope = this)
+        c.play("m1", "测试回复", ttsProfile(enabled = false))
+        advanceUntilIdle()
+        assertEquals(TtsPlaybackPhase.Playing, c.state.value.phase)
+    }
+
     @Test
     fun `错误文案消费后清空不重复弹`() = runTest(dispatcher) {
         val (c, _) = controller(FakeProfiles(emptyList()), scope = this)

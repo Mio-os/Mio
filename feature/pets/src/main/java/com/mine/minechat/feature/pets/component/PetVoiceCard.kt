@@ -24,9 +24,11 @@ internal fun PetVoiceCard(
     state: VoiceInputState,
     localError: String?,
     starting: Boolean,
+    transcript: String?,
+    sending: Boolean,
     start: () -> Unit,
     stop: () -> Unit,
-    input: () -> Unit,
+    send: () -> Unit,
     close: () -> Unit,
 ) {
     val error = localError ?: state.error
@@ -47,15 +49,17 @@ internal fun PetVoiceCard(
             VoiceInputPhase.Idle -> error ?: if (starting) "正在打开麦克风" else null
         }
         label?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        transcript?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = if (state.isBusy) close else input) {
-                Text(if (state.isBusy) "取消" else "继续输入")
-            }
+            if (state.isBusy || starting) TextButton(onClick = close) { Text("取消") }
             when (state.phase) {
                 VoiceInputPhase.Recording -> Button(onClick = stop) { Text("结束录音") }
                 VoiceInputPhase.Transcribing -> Unit
-                VoiceInputPhase.Idle -> Button(onClick = start, enabled = !starting || error != null) {
-                    Text(if (error != null) "重试" else "开始录音")
+                VoiceInputPhase.Idle -> if (transcript != null) {
+                    TextButton(onClick = start, enabled = !sending) { Text("重录") }
+                    Button(onClick = send, enabled = !sending) { Text(if (sending) "发送中" else "发送") }
+                } else if (!starting) {
+                    Button(onClick = start) { Text(if (error != null) "重试" else "开始录音") }
                 }
             }
         }
@@ -65,5 +69,5 @@ internal fun PetVoiceCard(
 @Preview
 @Composable
 private fun PetVoiceCardPreview() {
-    MineChatTheme { PetVoiceCard(VoiceInputState(), null, false, {}, {}, {}, {}) }
+    MineChatTheme { PetVoiceCard(VoiceInputState(), null, false, "看一下今天的任务", false, {}, {}, {}, {}) }
 }

@@ -4,16 +4,29 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.ModelRepository
+import com.mine.minechat.core.domain.repository.PetSettingsRepository
 import com.mine.minechat.core.domain.repository.ProviderRepository
+import com.mine.minechat.core.domain.repository.VoiceProfilesRepository
 import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.COMPRESS_TRIGGER_PERCENT_OFF
 import com.mine.minechat.core.model.DEFAULT_COMPRESS_TRIGGER_PERCENT
 import com.mine.minechat.core.model.ModelInfo
+import com.mine.minechat.core.model.PetSpeechSettings
 import com.mine.minechat.core.model.Provider
+import com.mine.minechat.core.model.VoiceKind
+import com.mine.minechat.core.model.VoiceProfile
+import com.mine.minechat.core.model.log.MineLog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -23,6 +36,8 @@ class AssistantEditViewModel(
     private val modelRepo: ModelRepository,
     // 提供商只读清单（页面级展示保留）。
     private val providerRepo: ProviderRepository,
+    private val petSettings: PetSettingsRepository,
+    voiceProfiles: VoiceProfilesRepository,
 ) : ViewModel() {
 
     private val _assistant = MutableStateFlow<Assistant?>(null)
@@ -35,6 +50,37 @@ class AssistantEditViewModel(
     // 全部提供商（只读）：解析助手绑定模型所属协议用。
     val providers: StateFlow<List<Provider>> = providerRepo.providers
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val petSpeechError = MutableStateFlow<String?>(null)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    internal val petSpeech = combine(
+        assistant.map { it?.id }.distinctUntilChanged().flatMapLatest { id ->
+            if (id == null) flowOf(null) else petSettings.observeSpeech(id)
+        },
+        voiceProfiles.profiles.map { profiles -> profiles.filter { it.kind == VoiceKind.TTS && it.ready } },
+        petSpeechError,
+        ::AssistantPetSpeechUiState,
+    ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AssistantPetSpeechUiState())
+
+    internal fun bindPetTts(profileId: String?) = savePetSpeech { petSettings.bindTts(it, profileId) }
+
+    internal fun setPetAutoSpeak(enabled: Boolean) = savePetSpeech { petSettings.setAutoSpeak(it, enabled) }
+
+    private fun savePetSpeech(write: suspend (String) -> Unit) {
+        val id = assistant.value?.id ?: return
+        viewModelScope.launch {
+            petSpeechError.value = null
+            try {
+                write(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w("Assistant", "无法保存桌宠播报设置", e)
+                petSpeechError.value = "无法保存桌宠播报设置"
+            }
+        }
+    }
 
     fun load(assistantId: String) {
         viewModelScope.launch {
@@ -116,3 +162,9 @@ class AssistantEditViewModel(
     fun onAvatarChange(value: String) = update { it.copy(avatar = value) }
 
 }
+
+internal data class AssistantPetSpeechUiState(
+    val settings: PetSpeechSettings? = null,
+    val profiles: List<VoiceProfile> = emptyList(),
+    val error: String? = null,
+)

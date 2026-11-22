@@ -5,12 +5,14 @@ import com.mine.minechat.core.audio.MediaPlayerSegmentPlayer
 import com.mine.minechat.core.audio.TtsPlaybackController
 import com.mine.minechat.core.audio.TtsPlaybackPhase
 import com.mine.minechat.core.audio.VoiceInputController
+import com.mine.minechat.core.domain.repository.PetSettingsRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.domain.repository.VoiceProfilesRepository
 import com.mine.minechat.core.domain.session.AgentRunView
 import com.mine.minechat.core.domain.session.SendChatResult
 import com.mine.minechat.core.domain.voice.SpeechService
 import com.mine.minechat.core.model.PetBinding
+import com.mine.minechat.core.model.VoiceProfile
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.feature.pets.overlay.PetOverlayController
 import kotlinx.coroutines.CancellationException
@@ -36,6 +38,7 @@ internal class PetInteraction(
     private val tasks: PetTasks,
     profiles: VoiceProfilesRepository,
     speech: SpeechService,
+    preferences: PetSettingsRepository,
 ) {
     private val scope = configuration.scope
     private val controls = MutableStateFlow(PetsControls())
@@ -45,7 +48,7 @@ internal class PetInteraction(
     private val autoReplies = ArrayDeque<PetReply>()
     private val recordedReplies = linkedSetOf<String>()
     private val processSessions = PetProcessSessions()
-    private var automaticPlayback = false
+    private var automaticVoice: PetAutomaticVoice? = null
     private val voice = VoiceInputController(
         AudioRecorder(), { profile, audio, name, language -> speech.transcribe(profile, audio, name, language) },
         profiles, scope,
@@ -67,8 +70,8 @@ internal class PetInteraction(
         val target = data.binding?.let(processSessions::sessionFor)
         PetsUiState(data, if (target == taskSession) results else PetTasksSnapshot(), input, taskSessionId = target)
     }
-    internal val state = combine(baseState, voice.state, playback.state) { base, recording, speaking ->
-        base.copy(voice = recording, playback = speaking)
+    internal val state = combine(baseState, voice.state) { base, recording ->
+        base.copy(voice = recording)
     }.stateIn(scope, SharingStarted.WhileSubscribed(), PetsUiState())
 
     init {
@@ -85,15 +88,17 @@ internal class PetInteraction(
         scope.launch {
             catalog.map { it.binding }.distinctUntilChanged().collect {
                 cancelRecording()
-                resetPlayback()
             }
         }
         scope.launch {
-            catalog.map { it.settings.autoSpeak }.distinctUntilChanged().collect { enabled ->
-                if (!enabled) {
-                    autoReplies.clear()
-                    if (automaticPlayback) playback.stop()
-                }
+            val settings = catalog.map { it.binding }.distinctUntilChanged().flatMapLatest { binding ->
+                if (binding == null) flowOf(null) else preferences.observeSpeech(binding.assistantId).map { binding to it }
+            }
+            combine(settings, profiles.profiles) { target, available ->
+                target?.let { (binding, speech) -> speech.automaticProfile(available)?.let { PetAutomaticVoice(binding, it) } }
+            }.distinctUntilChanged().collect { target ->
+                if (automaticVoice != null) resetPlayback()
+                automaticVoice = target
             }
         }
         scope.launch {
@@ -112,20 +117,30 @@ internal class PetInteraction(
     }
 
     internal fun onSend() {
-        val current = catalog.value
-        val binding = current.binding ?: return
-        val assistant = current.assistant ?: return
-        val input = controls.value
-        val draft = input.drafts[binding].orEmpty()
-        if (input.sending || voice.state.value.isBusy || recordingLimit?.isActive == true ||
-            draft.isBlank()
-        ) return
+        val binding = catalog.value.binding ?: return
+        sendTask(binding, controls.value.drafts[binding].orEmpty(), consumeDraft = true) {}
+    }
+
+    internal fun sendVoice(draft: PetVoiceDraft, onSent: () -> Unit) {
+        if (draft.binding != catalog.value.binding) {
+            onError("绑定目标已更改，请重新录音")
+            return
+        }
+        sendTask(draft.binding, draft.text, consumeDraft = false, onSent)
+    }
+
+    private fun sendTask(binding: PetBinding, text: String, consumeDraft: Boolean, onSent: () -> Unit) {
+        val assistant = catalog.value.assistant ?: return
+        if (controls.value.sending || voice.state.value.isBusy || recordingLimit?.isActive == true || text.isBlank()) return
         controls.update { it.copy(sending = true, error = null, submitted = null) }
         scope.launch {
             try {
                 val target = processSessions.resolve(binding, sessions::getById)
-                when (val sent = tasks.send(target, assistant, draft)) {
-                    is SendChatResult.Accepted -> onAccepted(binding, draft, sent)
+                when (val sent = tasks.send(target, assistant, text)) {
+                    is SendChatResult.Accepted -> {
+                        onAccepted(binding, text.takeIf { consumeDraft }, sent)
+                        onSent()
+                    }
                     is SendChatResult.Rejected -> onError(sent.message)
                 }
             } catch (e: CancellationException) {
@@ -138,10 +153,10 @@ internal class PetInteraction(
         }
     }
 
-    private fun onAccepted(binding: PetBinding, draft: String, sent: SendChatResult.Accepted) {
+    private fun onAccepted(binding: PetBinding, draft: String?, sent: SendChatResult.Accepted) {
         processSessions.accepted(binding, sent.sessionId)
         controls.update {
-            it.copy(drafts = afterPetSend(it.drafts, binding, draft),
+            it.copy(drafts = if (draft != null) afterPetSend(it.drafts, binding, draft) else it.drafts,
                 submitted = PetSubmission(binding, sent.runId, sent.queued))
         }
         scope.launch { onTerminal(sent.runId, binding, sent.sessionId) }
@@ -153,9 +168,10 @@ internal class PetInteraction(
             if (!isCurrent(binding, sessionId)) return
             controls.update { it.copy(unread = binding) }
             if (run.state != AgentRunView.State.COMPLETED) return
+            val target = automaticVoice?.takeIf { it.binding == binding } ?: return
             val reply = run.resultMessageId?.let { tasks.reply(it) } ?: return
-            if (!isCurrent(binding, sessionId)) return
-            if (catalog.value.settings.autoSpeak && recordedReplies.add(reply.id)) {
+            if (!isCurrent(binding, sessionId) || automaticVoice != target) return
+            if (recordedReplies.add(reply.id)) {
                 if (recordedReplies.size > MaxRememberedReplies) recordedReplies.remove(recordedReplies.first())
                 autoReplies.addLast(reply)
                 playNext()
@@ -174,25 +190,20 @@ internal class PetInteraction(
     internal fun markTasksRead() = controls.update { it.copy(unread = null) }
 
     private fun playNext() {
-        if (!overlay.state.value.active || !catalog.value.settings.autoSpeak ||
-            voice.state.value.isBusy || recordingLimit?.isActive == true
-        ) return
+        val target = automaticVoice?.takeIf { it.binding == catalog.value.binding } ?: return
+        if (!overlay.state.value.active || voice.state.value.isBusy || recordingLimit?.isActive == true) return
         if (playback.state.value.phase != TtsPlaybackPhase.Idle) return
         val next = autoReplies.removeFirstOrNull() ?: return
-        automaticPlayback = true
-        playback.toggle(next.id, next.text)
+        playback.play(next.id, next.text, target.profile)
     }
 
-    internal fun startRecording(onResult: () -> Unit): Boolean {
+    internal fun startRecording(onResult: (PetVoiceDraft) -> Unit): Boolean {
         val binding = catalog.value.binding ?: return false
         if (!overlay.state.value.active || controls.value.sending || !voice.onLongPressStart()) return false
+        controls.update { it.copy(error = null) }
         deliverRecording = { text ->
             if (overlay.state.value.active && catalog.value.binding == binding) {
-                controls.update {
-                    val draft = appendPetTranscript(it.drafts[binding].orEmpty(), text)
-                    it.copy(drafts = it.drafts + (binding to draft), error = null, submitted = null)
-                }
-                onResult()
+                onResult(PetVoiceDraft(binding, text.trim()))
             }
         }
         recordingLimit = scope.launch {
@@ -219,18 +230,8 @@ internal class PetInteraction(
         voice.clearError()
     }
 
-    internal fun onListen(reply: PetReply) {
-        if (!voice.state.value.isBusy && recordingLimit?.isActive != true) {
-            automaticPlayback = false
-            playback.toggle(reply.id, reply.text)
-        }
-    }
-
-    internal fun stopSpeaking() = resetPlayback()
-
     private fun resetPlayback() {
         autoReplies.clear()
-        automaticPlayback = false
         playback.stop()
     }
 
@@ -243,13 +244,10 @@ internal class PetInteraction(
 
 }
 
+private data class PetAutomaticVoice(val binding: PetBinding, val profile: VoiceProfile)
+
 private const val MaxRecordingMillis = 60_000L
 private const val MaxRememberedReplies = 64
-
-internal fun appendPetTranscript(draft: String, text: String): String {
-    val separator = if (draft.isEmpty() || draft.endsWith('\n')) "" else "\n"
-    return draft + separator + text.trim()
-}
 
 internal fun afterPetSend(
     drafts: Map<PetBinding, String>, binding: PetBinding, sent: String,
