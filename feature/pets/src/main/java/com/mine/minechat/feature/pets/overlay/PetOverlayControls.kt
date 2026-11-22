@@ -10,11 +10,7 @@ import android.os.ResultReceiver
 import android.view.View
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -27,7 +23,6 @@ import com.mine.minechat.feature.pets.component.PetStatusDot
 import com.mine.minechat.feature.pets.component.PetTaskCard
 import com.mine.minechat.feature.pets.component.PetTheme
 import com.mine.minechat.feature.pets.component.petRunStatus
-import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 internal class PetOverlayControls(
@@ -129,19 +124,8 @@ internal class PetOverlayControls(
         }
     }
 
-    private fun openInput() = showCard(Panel.Input) { imeVisible ->
+    private fun openInput() = showCard(Panel.Input) { showFallback ->
         val state by interaction.state.collectAsStateWithLifecycle()
-        var showFallback by remember { mutableStateOf(false) }
-        var imeWorked by remember { mutableStateOf(false) }
-        LaunchedEffect(imeVisible) {
-            if (imeVisible) {
-                imeWorked = true
-                showFallback = false
-            } else if (!imeWorked) {
-                delay(ImeFallbackMillis)
-                showFallback = true
-            }
-        }
         PetInputCard(state, { dismiss() }, interaction::onDraft, interaction::onSend,
             onVoice = { openActivity(voice = true, resumeInput = true) },
             fallback = if (showFallback) ({ openActivity(voice = false) }) else null)
@@ -220,4 +204,3 @@ private const val ShortcutLabelDp = 56
 private const val ShortcutTextHeightDp = 20
 private const val ShortcutGapDp = 6
 private const val ShortcutBowDp = 24
-private const val ImeFallbackMillis = 800L

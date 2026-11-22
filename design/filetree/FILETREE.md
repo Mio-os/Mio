@@ -1159,12 +1159,13 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── models/PetModelsScreen.kt · 公共模型列表、选用菜单和删除确认。
 │   │   │   ├── models/PetModelsViewModel.kt · 模型目录状态和导入、选用及删除操作。
 │   │   │   ├── settings/PetSettingsDestination.kt · 桌宠配置页的导航键。
-│   │   │   ├── overlay/PetOverlayCardWindow.kt · 局部卡片窗口、输入焦点和 IME 避让。
+│   │   │   ├── overlay/PetOverlayCardWindow.kt · 局部卡片窗口、输入焦点和首帧落点确认。
 │   │   │   ├── overlay/PetOverlayController.kt · 悬浮服务状态、宠物锚点和当前渲染模型。
 │   │   │   ├── overlay/PetOverlayControls.kt · 半轮盘、输入窗、语音宿主和任务窗切换。
 │   │   │   ├── overlay/PetOverlayDisplay.kt · 系统悬浮窗口参数与屏幕安全区域。
+│   │   │   ├── overlay/PetOverlayIme.kt · 输入法目标区域、逐帧避让与首次显示时限。
 │   │   │   ├── overlay/PetOverlayOwners.kt · Compose 悬浮宿主的生命周期与保存状态。
-│   │   │   ├── overlay/PetOverlayPlacement.kt · 半轮盘与局部卡片位置计算。
+│   │   │   ├── overlay/PetOverlayPlacement.kt · 半轮盘、卡片落点和输入窗位置保留。
 │   │   │   ├── overlay/PetOverlayService.kt · 前台通知、权限撤销和悬浮窗渲染配置。
 │   │   │   ├── overlay/PetOverlayWindow.kt · 宠物渲染窗、拖动锚点和窗口外点按。
 │   │   │   ├── overlay/PetPanelActivity.kt · 语音与键盘兼容入口的局部 Activity。
@@ -1178,7 +1179,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── PetTasksTest.kt · 验证发送目标、结果归属及排队投影。
 │   │       ├── PetSetupTest.kt · 验证绑定目标、当前模型、授权返回及启停状态。
 │   │       ├── model/PetArchiveTest.kt · 验证 ZIP 路径、模型定位、删除和口型映射。
-│   │       └── overlay/PetOverlayPlacementTest.kt · 验证四角菜单、紧凑排列和键盘避让。
+│   │       └── overlay/PetOverlayPlacementTest.kt · 验证四角菜单、紧凑排列、输入首帧与键盘避让。
 │   ├── home/                        · 主页、桌宠、创作库与设置共用的导航容器。
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + androidx.activity.compose 供 BackHandler）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）

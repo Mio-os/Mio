@@ -2,7 +2,6 @@ package com.mine.minechat.feature.pets.overlay
 
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
-import kotlin.math.abs
 
 internal data class PetAnchor(val pet: IntRect, val safe: IntRect, val displayBottom: Int) {
     fun available(imeBottom: Int): IntRect =
@@ -10,6 +9,31 @@ internal data class PetAnchor(val pet: IntRect, val safe: IntRect, val displayBo
 }
 
 internal enum class PetShortcut { Input, Voice, Tasks, Stop }
+
+internal class PetInputPlacement {
+    private var displayed: IntRect? = null
+
+    fun locate(anchor: IntRect, area: IntRect, size: IntSize, gap: Int, restingArea: IntRect = area): IntRect {
+        val previous = displayed
+        if (previous == null) {
+            val preferred = petPanelPosition(anchor, restingArea, size, gap)
+            return if (preferred.left >= area.left && preferred.right <= area.right &&
+                preferred.top >= area.top && preferred.bottom <= area.bottom
+            ) preferred else petPanelPosition(anchor, area, size, gap)
+        }
+        val width = size.width.coerceIn(1, area.width)
+        val height = size.height.coerceIn(1, area.height)
+        return rect(
+            previous.left.coerceIn(area.left, area.right - width),
+            previous.top.coerceIn(area.top, area.bottom - height),
+            width, height,
+        )
+    }
+
+    fun retain(bounds: IntRect) {
+        displayed = bounds
+    }
+}
 
 /** Coordinates are screen pixels. The pet rectangle is read-only for every placement. */
 internal fun petPanelPosition(anchor: IntRect, area: IntRect, size: IntSize, gap: Int): IntRect {
