@@ -25,7 +25,7 @@ import com.mine.minechat.core.designsystem.component.ShortDoubleTapGestureLayer
 import com.mine.minechat.core.designsystem.component.rememberVibrator
 import com.mine.minechat.core.designsystem.theme.extendColors
 import com.mine.minechat.feature.chat.composer.ComposerPillWaveform.drawPillWaveform
-import com.mine.minechat.feature.chat.voice.VoiceInputState
+import com.mine.minechat.core.audio.VoiceInputState
 import kotlinx.coroutines.flow.StateFlow
 
 // 胶囊震动的时长（毫秒；对齐设置页滑块 SwipeHapticMs）

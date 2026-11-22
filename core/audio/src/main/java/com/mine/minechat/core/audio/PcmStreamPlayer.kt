@@ -15,6 +15,11 @@ import kotlin.coroutines.coroutineContext
 fun interface PcmStreamPlayer {
     /** 播完才返回。取消会丢弃待播音频并释放设备。 */
     suspend fun play(sampleRate: Int, channelCount: Int, pcm: Flow<ByteArray>, onStarted: () -> Unit)
+
+    suspend fun playWithVolume(
+        sampleRate: Int, channelCount: Int, pcm: Flow<ByteArray>,
+        onStarted: () -> Unit, onLevel: (Float) -> Unit,
+    ) = play(sampleRate, channelCount, pcm, onStarted)
 }
 
 class AudioTrackPcmPlayer : PcmStreamPlayer {
@@ -23,6 +28,16 @@ class AudioTrackPcmPlayer : PcmStreamPlayer {
         channelCount: Int,
         pcm: Flow<ByteArray>,
         onStarted: () -> Unit,
+    ) = playInternal(sampleRate, channelCount, pcm, onStarted, null)
+
+    override suspend fun playWithVolume(
+        sampleRate: Int, channelCount: Int, pcm: Flow<ByteArray>,
+        onStarted: () -> Unit, onLevel: (Float) -> Unit,
+    ) = playInternal(sampleRate, channelCount, pcm, onStarted, onLevel)
+
+    private suspend fun playInternal(
+        sampleRate: Int, channelCount: Int, pcm: Flow<ByteArray>,
+        onStarted: () -> Unit, onLevel: ((Float) -> Unit)?,
     ) = withContext(Dispatchers.IO) {
         val channelMask = when (channelCount) {
             1 -> AudioFormat.CHANNEL_OUT_MONO
@@ -48,7 +63,8 @@ class AudioTrackPcmPlayer : PcmStreamPlayer {
             .build()
         try {
             check(track.state == AudioTrack.STATE_INITIALIZED) { "无法启动流式播放器" }
-            val session = PcmTrackSession(track, sampleRate, frameBytes, desiredFrames, onStarted)
+            val meter = onLevel?.let { StreamPlaybackLevels(track, sampleRate, channelCount, it) }
+            val session = PcmTrackSession(track, sampleRate, frameBytes, desiredFrames, onStarted, meter)
             pcm.collect { session.write(it) }
             session.finish()
         } finally {
@@ -65,6 +81,7 @@ private class PcmTrackSession(
     private val frameBytes: Int,
     desiredFrames: Int,
     private val onStarted: () -> Unit,
+    private val meter: StreamPlaybackLevels?,
 ) {
     private val preloadFrames = if (Build.VERSION.SDK_INT >= 31) {
         track.setStartThresholdInFrames(minOf(desiredFrames, track.bufferSizeInFrames))
@@ -83,9 +100,11 @@ private class PcmTrackSession(
             val written = track.write(pcm, offset, count, AudioTrack.WRITE_NON_BLOCKING)
             check(written >= 0) { "流式播放器写入失败（$written）" }
             if (written == 0) {
+                meter?.update()
                 delay(5)
                 continue
             }
+            meter?.append(pcm, offset, written)
             offset += written
             submittedFrames += written / frameBytes
             if (!playing && submittedFrames >= preloadFrames) start()
@@ -105,8 +124,12 @@ private class PcmTrackSession(
             }
         }
         val maxDrainMillis = track.bufferSizeInFrames * 1000L / sampleRate + 2000
+        meter?.finish()
         val finished = withTimeoutOrNull(maxDrainMillis) {
-            while ((track.playbackHeadPosition.toLong() and 0xffffffffL) < audioFrames) delay(10)
+            while ((track.playbackHeadPosition.toLong() and 0xffffffffL) < audioFrames) {
+                meter?.update()
+                delay(10)
+            }
             true
         }
         check(finished == true) { "流式播放器未能播完音频" }
@@ -116,5 +139,35 @@ private class PcmTrackSession(
         track.play()
         playing = true
         onStarted()
+    }
+}
+
+private class StreamPlaybackLevels(
+    private val track: AudioTrack,
+    rate: Int,
+    channels: Int,
+    private val publish: (Float) -> Unit,
+) {
+    private val ring = FloatArray((track.bufferSizeInFrames.toLong() * 1000 / rate / PlaybackLevelMillis).toInt() + 4)
+    private var endBin = 0L
+    private var lastBin = -1L
+    private val bins = PlaybackLevelBins(rate, channels) { value ->
+        ring[(endBin++ % ring.size).toInt()] = value
+    }
+
+    fun append(pcm: ByteArray, start: Int, size: Int) {
+        bins.addPcm16(pcm, start, size)
+        update()
+    }
+
+    fun finish() = bins.flush()
+
+    fun update() {
+        if (track.playState != AudioTrack.PLAYSTATE_PLAYING) return
+        val frame = track.playbackHeadPosition.toLong() and 0xffffffffL
+        val bin = frame / bins.framesPerBin
+        if (bin == lastBin || bin < endBin - ring.size) return
+        lastBin = bin
+        publish(if (bin < endBin) ring[(bin % ring.size).toInt()] else 0f)
     }
 }

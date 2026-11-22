@@ -83,7 +83,7 @@ fun MessageBubble(
     // 完成折盒被读位延后（D2）：true 时按流式态直显，等读位结束后再折
     foldHold: Boolean = false,
     // 助手消息的朗读相位（null = 用户行/无朗读能力，不显示听按钮）。
-    ttsPhase: com.mine.minechat.feature.chat.voice.TtsPlaybackPhase? = null,
+    ttsPhase: com.mine.minechat.core.audio.TtsPlaybackPhase? = null,
     // 听开关（入参 = 待合成文本）；null = 无朗读能力。
     onListen: ((String) -> Unit)? = null,
     flowRun: FlowExecution? = null,

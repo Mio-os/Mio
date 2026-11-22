@@ -1,5 +1,8 @@
 package com.mine.minechat.feature.chat.voice
 
+import com.mine.minechat.core.audio.VoiceInputController
+import com.mine.minechat.core.audio.VoiceInputPhase
+
 import com.mine.minechat.core.model.VoiceKind
 import com.mine.minechat.core.model.VoiceProfile
 import kotlinx.coroutines.test.runTest
