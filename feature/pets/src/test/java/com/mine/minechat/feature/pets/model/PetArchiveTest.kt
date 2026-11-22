@@ -4,6 +4,8 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.ByteArrayOutputStream
@@ -16,16 +18,31 @@ class PetArchiveTest {
     lateinit var temp: File
 
     @Test
-    fun `valid nested zip activates declared mouth parameters`() = runTest {
-        val manifest = extract(
+    fun `nested model path survives moving the staging directory`() = runTest {
+        val staging = File(temp, "./staging").apply { mkdir() }
+        val bytes = zip(
             "model/avatar.model3.json" to validManifest,
             "model/avatar.moc3" to "MOC3",
             "model/textures/texture.png" to "texture",
         )
-        val model = inspectPetModel(manifest, temp, verifyResources = true)
+        val manifestPath = extractPetArchive(bytes.inputStream(), staging)
+        val destination = File(temp, "installed")
+        assertEquals("model/avatar.model3.json", manifestPath)
+        inspectPetModel(File(staging, manifestPath), staging, verifyResources = true)
+        assertTrue(staging.renameTo(destination))
 
-        assertEquals(listOf("MouthOpen"), model.mouthParameters)
-        assertEquals("model/avatar.model3.json", model.manifest.relativeTo(temp).invariantSeparatorsPath)
+        val store = PetModelStore(temp) { error("Archive input is not used when loading") }
+        val model = store.load("installed/$manifestPath")
+        assertEquals(listOf("MouthOpen"), model?.mouthParameters)
+    }
+
+    @Test
+    fun `saved model paths outside the import directory are rejected without throwing`() = runTest {
+        val root = File(temp, "models").apply { mkdir() }
+        File(temp, "outside.model3.json").writeText(validManifest)
+        val store = PetModelStore(root) { error("Archive input is not used when loading") }
+
+        assertNull(store.load("../outside.model3.json"))
     }
 
     @Test
@@ -80,8 +97,8 @@ class PetArchiveTest {
         assertEquals(emptyList<Int>(), mouthParameterIndexes(listOf("Head"), emptyList()))
     }
 
-    private suspend fun extract(vararg files: Pair<String, String>) =
-        extractPetArchive(zip(*files).inputStream(), temp)
+    private suspend fun extract(vararg files: Pair<String, String>): File =
+        File(temp, extractPetArchive(zip(*files).inputStream(), temp))
 
     private suspend fun reject(vararg files: Pair<String, String>) {
         assertInstanceOf(IllegalArgumentException::class.java, runCatching { extract(*files) }.exceptionOrNull())

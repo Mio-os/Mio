@@ -10,10 +10,10 @@ internal suspend fun extractPetArchive(
     input: InputStream,
     staging: File,
     maxBytes: Long = MaxArchiveBytes,
-): File {
+): String {
     val root = staging.canonicalFile
     val seen = HashSet<String>()
-    var manifest: File? = null
+    var manifestPath: String? = null
     var extracted = 0L
     ZipInputStream(input.buffered()).use { zip ->
         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
@@ -44,14 +44,14 @@ internal suspend fun extractPetArchive(
                     }
                 }
                 if (file.name.endsWith(".model3.json") && !relative.startsWith("__MACOSX/")) {
-                    require(manifest == null) { "ZIP 中请只放一个 Live2D 模型" }
-                    manifest = file
+                    require(manifestPath == null) { "ZIP 中请只放一个 Live2D 模型" }
+                    manifestPath = relative
                 }
             }
             zip.closeEntry()
         }
     }
-    return requireNotNull(manifest) { "ZIP 中找不到 .model3.json" }
+    return requireNotNull(manifestPath) { "ZIP 中找不到 .model3.json" }
 }
 
 private const val MaxArchiveEntries = 1024
