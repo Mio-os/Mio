@@ -2,6 +2,13 @@
 
 - 助手和会话的「运行干预」统一从右上角「＋」新增步骤。执行时机在步骤详情选择，长按可跨时机排序，每一阶段按列表中的相对顺序执行。
 
+## 2026-11-22 · 统一公共设置页底座并放开短页/空态大标题滚动上限
+
+- [SettingsLayout.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/SettingsLayout.kt) 收拢 `SettingsPage` 与 `SettingsTabsPage` 共用的进阶透明悬浮顶栏底座（`SettingsFloatingScaffold` + `SettingsCollapsibleBody` + `CollapsibleTitleState`）：上滑通过 `onPreScroll` 优先收起大标题并同步收缩 `LocalSettingsTabsTopInset`，下滑回顶后由 `onPostScroll` 展开，多页底部避让保持不变。
+- [SettingsPage.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/SettingsPage.kt) 整页滚动分支改以 `视口高 + 大标题高` 为最小可滚高度，短页与略超一屏页均可顺滑收起大标题并靠顶、长页继续全出血穿顶栏；[SettingsTabsPage.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/SettingsTabsPage.kt) 复用同一公共底座。
+- [EmptyStateHint.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/EmptyStateHint.kt) 在定高整页空态下保持「暂无」居中的同时接入垂直嵌套滚动，空态页亦可顺滑推收大标题。
+- 新增 [SettingsScrollLayoutTest.kt](../../core/designsystem/src/test/java/com/mine/minechat/core/designsystem/component/SettingsScrollLayoutTest.kt) 覆盖状态机与短单页/短页签/空态页回归，并同步 [FILETREE.md](../filetree/FILETREE.md)。
+
 ## 2026-11-22 · 助手设定页背景图补充副标题并关闭头像点击涟漪
 
 - [BindingBubble.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/BindingBubble.kt) 新增可选 `description` 参数并透传至 `bindingItem`；[AssistantBackgroundSections.kt](../../feature/assistant/src/main/java/com/mine/minechat/feature/assistant/component/AssistantBackgroundSections.kt) 的 `BackgroundPickGroup` 复用 `BindingBubble`，展示副标题「选择以覆盖，长按以删除」。
