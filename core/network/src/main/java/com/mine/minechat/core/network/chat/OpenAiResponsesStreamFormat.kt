@@ -2,8 +2,10 @@ package com.mine.minechat.core.network.chat
 
 import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.ChatStreamRequest
+import com.mine.minechat.core.model.NativeBlock
 import com.mine.minechat.core.model.NativeWebSearch
 import com.mine.minechat.core.model.PromptMessage
+import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.core.model.TokenUsage
 import com.mine.minechat.core.network.transport.Auth
 import com.mine.minechat.core.network.transport.Endpoint
@@ -14,6 +16,7 @@ import com.mine.minechat.core.network.util.jsonPrimitiveOrNull
 import com.mine.minechat.core.network.util.withoutReservedKeys
 import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -36,8 +39,9 @@ internal object OpenAiResponsesStreamFormat : ChatStreamFormat {
     private fun body(request: ChatStreamRequest): String = buildJsonObject {
         put("model", request.modelId)
         put("stream", true)
-        // 无状态：历史由客端全量回放
+        // 无状态：历史由客端全量回放，请求返回加密推理项供多轮/工具回环原样回传
         put("store", false)
+        put("include", buildJsonArray { add(JsonPrimitive("reasoning.encrypted_content")) })
         request.maxTokens?.let { put("max_output_tokens", it) }
         request.temperature?.let { put("temperature", it) }
         request.topP?.let { put("top_p", it) }
@@ -72,6 +76,10 @@ internal object OpenAiResponsesStreamFormat : ChatStreamFormat {
             )
 
             "assistant" -> {
+                // 无状态加密推理项原样回放（先于正文与工具调用，保持推理链连续）
+                message.nativeBlocks
+                    .filter { it.protocol == ProviderType.OpenAIResponses }
+                    .forEach { arr.add(it.payload) }
                 if (message.texts.isNotEmpty()) arr.add(textMessage("assistant", message.texts.joinToString("\n")))
                 // 上轮模型发起的工具调用：每个调用是独立项，与 message 平级
                 message.toolCalls.forEach { call ->
@@ -155,6 +163,31 @@ internal object OpenAiResponsesStreamFormat : ChatStreamFormat {
                 obj.string("arguments")?.takeIf { it.isNotEmpty() }?.let { slot.arguments.clear(); slot.arguments.append(it) }
             }
         }
+    }
+
+    // 无状态推理项收集：捕获 response.output_item.done 中含 encrypted_content 的 reasoning 项
+    override fun accumulateNativeBlocks(payload: String, acc: MutableMap<Int, NativeBlockAcc>) {
+        val obj = parse(payload) ?: return
+        if (obj.string("type") != "response.output_item.done") return
+        val index = obj["output_index"]?.jsonPrimitiveOrNull?.intOrNull ?: return
+        val item = obj["item"]?.jsonObjectOrNull ?: return
+        if (item.string("type") != "reasoning") return
+        val encrypted = item.string("encrypted_content")?.takeIf { it.isNotBlank() } ?: return
+        val slot = acc.getOrPut(index) { NativeBlockAcc() }
+        slot.type = "reasoning"
+        slot.signature = buildJsonObject {
+            put("type", "reasoning")
+            item.string("id")?.let { put("id", it) }
+            put("summary", item["summary"]?.jsonArrayOrNull ?: buildJsonArray {})
+            put("encrypted_content", encrypted)
+        }.toString()
+    }
+
+    override fun buildNativeBlock(acc: NativeBlockAcc): NativeBlock? {
+        if (acc.type != "reasoning") return null
+        val raw = acc.signature?.takeIf { it.isNotBlank() } ?: return null
+        val payload = runCatching { streamJson.parseToJsonElement(raw).jsonObjectOrNull }.getOrNull() ?: return null
+        return NativeBlock(ProviderType.OpenAIResponses, payload)
     }
 
     // 语义事件 → 归一增量：思考事件先走 DeltaContentParsers，其余在此分派

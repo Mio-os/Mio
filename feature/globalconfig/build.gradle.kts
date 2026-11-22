@@ -8,7 +8,9 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 android {
     namespace = "com.mine.minechat.feature.globalconfig"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         minSdk = 26

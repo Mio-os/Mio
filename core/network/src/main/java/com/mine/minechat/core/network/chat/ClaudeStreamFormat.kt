@@ -205,6 +205,8 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
         }
     }
 
+    override fun buildNativeBlock(acc: NativeBlockAcc) = claudeNativeBlockOf(acc)
+
     // content_block_delta → text_delta/thinking_delta；message_stop → 结束；error → 失败
     override fun parseDelta(payload: String): List<ChatStreamEvent> {
         val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return emptyList()

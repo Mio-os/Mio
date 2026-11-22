@@ -257,7 +257,7 @@ class ChatStreamRepositoryImpl(
                     }
                     // 协议专有块封块回传，先于 Done 发出；无签名的块丢弃
                     nativeBlocksAcc.values.forEach { acc ->
-                        claudeNativeBlockOf(acc)?.let { deliver(ChatStreamEvent.NativeBlockReceived(it)) }
+                        format.buildNativeBlock(acc)?.let { deliver(ChatStreamEvent.NativeBlockReceived(it)) }
                     }
                     when {
                         parserDone || sawEndSentinel || (!endedByParser && pendingCalls.isNotEmpty()) -> {

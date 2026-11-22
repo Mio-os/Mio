@@ -3,6 +3,7 @@ package com.mine.minechat.core.network.chat
 import com.mine.minechat.core.model.BlockKind
 import com.mine.minechat.core.model.ChatStreamEvent
 import com.mine.minechat.core.model.ChatStreamRequest
+import com.mine.minechat.core.model.NativeBlock
 import com.mine.minechat.core.model.PromptMessage
 import com.mine.minechat.core.model.TokenUsage
 import kotlinx.serialization.json.Json
@@ -22,8 +23,11 @@ internal interface ChatStreamFormat {
     // 按协议累积流式工具调用片段（流尾由 stream() 收齐发出）
     fun accumulateToolCalls(payload: String, acc: MutableMap<Int, ToolCallAcc>)
 
-    // 按协议累积专有块片段（Claude thinking 块在此拼装；OpenAI/Gemini 无此语义）
+    // 按协议累积专有块片段（Claude thinking 块 / OpenAI Responses 加密 reasoning 项）
     fun accumulateNativeBlocks(payload: String, acc: MutableMap<Int, NativeBlockAcc>) = Unit
+
+    // 流尾将累积槽封为回传用 NativeBlock（无有效签名/密文返 null）
+    fun buildNativeBlock(acc: NativeBlockAcc): NativeBlock? = null
 
     // 按协议累积内容块原始顺序（index → kind 映射；Claude 必须实现，块序不得重排）
     fun accumulateBlockOrder(payload: String, order: MutableMap<Int, BlockKind>) = Unit
