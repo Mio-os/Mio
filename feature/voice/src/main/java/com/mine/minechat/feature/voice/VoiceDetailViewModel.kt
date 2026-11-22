@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.voice
 
+import com.mine.minechat.core.designsystem.component.AppSnackbarNotice
+import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.VoiceProfilesRepository
@@ -27,7 +29,7 @@ class VoiceDetailViewModel(
     private val _uiState = MutableStateFlow(VoiceDetailUiState())
     val uiState: StateFlow<VoiceDetailUiState> = _uiState.asStateFlow()
 
-    private val messages = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    private val messages = MutableSharedFlow<AppSnackbarNotice>(extraBufferCapacity = 1)
     val events = messages.asSharedFlow()
 
     private var loadedId: String = ""
@@ -131,11 +133,11 @@ class VoiceDetailViewModel(
                     )
                 }
                 _uiState.update { it.copy(savedName = draft.name) }
-                messages.tryEmit("已保存")
+                messages.tryEmit(AppSnackbarNotice("已保存", AppSnackbarType.Success))
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (failure: Exception) {
-                messages.tryEmit("保存失败，请重试")
+                messages.tryEmit(AppSnackbarNotice("保存失败，请重试", AppSnackbarType.Error))
             } finally {
                 _uiState.update { it.copy(saving = false) }
             }

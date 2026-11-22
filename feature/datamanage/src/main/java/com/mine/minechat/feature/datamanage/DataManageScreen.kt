@@ -63,19 +63,13 @@ fun DataManageScreen(
             viewModel.consumeError()
         }
     }
-    LaunchedEffect(state.message) {
-        state.message?.let {
-            snackbarState.show(it)
-            viewModel.consumeMessage()
-        }
-    }
     LaunchedEffect(state.exportedBytes) {
         state.exportedBytes?.let {
             snackbarState.show(
                 context.getString(R.string.datamanage_success_export, formatBytes(it)),
                 AppSnackbarType.Success,
             )
-            viewModel.consumeMessage()
+            viewModel.consumeExportedBytes()
         }
     }
 

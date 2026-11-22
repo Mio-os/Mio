@@ -51,7 +51,7 @@ fun RegexGroupListHost(
             val ok = runCatching { viewModel.writePendingExport(context.contentResolver, uri) }
                 .getOrDefault(false)
             if (ok) {
-                snackbarState.show(context.getString(R.string.regex_group_export_success))
+                snackbarState.show(context.getString(R.string.regex_group_export_success), AppSnackbarType.Success)
             } else {
                 snackbarState.show(context.getString(R.string.regex_group_export_failed), AppSnackbarType.Error)
             }
@@ -77,18 +77,13 @@ fun RegexGroupListHost(
         onCreate = { name -> viewModel.onCreate(name) { onGroupClick(it) } },
         onImport = { roots, name, failedFiles ->
             viewModel.onImport(roots, name, failedFiles) { imported, failed ->
-                snackbarState.show(
-                    context.getString(
-                        if (failed > 0) {
-                            R.string.regex_group_import_result_failed
-                        } else {
-                            R.string.regex_group_import_result
-                        },
-                        imported,
-                        failed,
-                    ),
-                    if (failed > 0) AppSnackbarType.Error else AppSnackbarType.Success,
-                )
+                val message = when {
+                    imported == 0 -> context.getString(R.string.regex_group_import_empty)
+                    failed > 0 -> context.getString(R.string.regex_group_import_result_failed, imported, failed)
+                    else -> context.getString(R.string.regex_group_import_result, imported)
+                }
+                val type = if (imported == 0 || failed > 0) AppSnackbarType.Error else AppSnackbarType.Success
+                snackbarState.show(message, type)
             }
         },
     )

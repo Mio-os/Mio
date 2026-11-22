@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.memory
 
+import com.mine.minechat.core.designsystem.component.AppSnackbarNotice
+import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.MemoryRepository
@@ -69,8 +71,8 @@ class ScopedMemoryViewModel(
     val tab: StateFlow<Int> = _tab.asStateFlow()
 
     // 一次性提示（新建重名 / 写结果），UI 消费后清空
-    private val _message = MutableStateFlow<String?>(null)
-    val message: StateFlow<String?> = _message.asStateFlow()
+    private val _message = MutableStateFlow<AppSnackbarNotice?>(null)
+    val message: StateFlow<AppSnackbarNotice?> = _message.asStateFlow()
 
     // 薄壳唯一接线：绑定域（同值去重，换域重订并清旧域拖拽等待态）
     fun bind(scope: MemoryScope) {
@@ -90,7 +92,7 @@ class ScopedMemoryViewModel(
         val s = scope.value ?: return
         val clean = name.trim().replace(Regex("""[\\/:*?"<>|]"""), "")
         if (clean.isEmpty()) {
-            _message.value = "文件名不能为空"
+            _message.value = AppSnackbarNotice("文件名不能为空", AppSnackbarType.Error)
             return
         }
         val category = if (_tab.value == 0) MemoryCategory.PROFILE else MemoryCategory.COMPREHENSIVE
@@ -100,11 +102,11 @@ class ScopedMemoryViewModel(
                     val content = "---\nname: $clean\ndescription: \naliases: []\n---\n"
                     when (memoryRepo.writeFile(s, category, clean, content, "new")) {
                         is MemoryWriteResult.Success -> Unit
-                        is MemoryWriteResult.Conflict -> _message.value = "已存在同名文件：$clean"
-                        is MemoryWriteResult.Rejected -> _message.value = "写入被拒绝：$clean"
+                        is MemoryWriteResult.Conflict -> _message.value = AppSnackbarNotice("已存在同名文件：$clean", AppSnackbarType.Error)
+                        is MemoryWriteResult.Rejected -> _message.value = AppSnackbarNotice("写入被拒绝：$clean", AppSnackbarType.Error)
                     }
                 }
-                else -> _message.value = "已存在同名文件：$clean"
+                else -> _message.value = AppSnackbarNotice("已存在同名文件：$clean", AppSnackbarType.Error)
             }
         }
     }
@@ -119,9 +121,9 @@ class ScopedMemoryViewModel(
         viewModelScope.launch {
             val result = memoryRepo.deleteFile(s, file.category, file.name, null)
             when (result) {
-                is MemoryWriteResult.Success -> _message.value = "已删除「${file.name}」"
-                is MemoryWriteResult.Conflict -> _message.value = "文件已不存在，可能刚被删除：${file.name}"
-                is MemoryWriteResult.Rejected -> _message.value = result.reason
+                is MemoryWriteResult.Success -> _message.value = AppSnackbarNotice("已删除「${file.name}」", AppSnackbarType.Success)
+                is MemoryWriteResult.Conflict -> _message.value = AppSnackbarNotice("文件已不存在，可能刚被删除：${file.name}", AppSnackbarType.Error)
+                is MemoryWriteResult.Rejected -> _message.value = AppSnackbarNotice(result.reason, AppSnackbarType.Error)
             }
         }
     }

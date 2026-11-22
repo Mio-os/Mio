@@ -202,7 +202,7 @@ internal fun rememberComposerBindings(
 }
 
 // 提示条事件接线（宿主 = app 根层 AppSnackbarRoot 的唯一一处，本页只负责发条）：抢占式 AppSnackbar
-// （新提示立即顶掉旧条）；errorEvents 走红条（Error），noticeEvents 走默认绿条（Success）。
+// （新提示立即顶掉旧条）；errorEvents 走红条（Error），noticeEvents 走绿条（Success）。
 @Composable
 internal fun rememberChatSnackbar(viewModel: ChatViewModel): AppSnackbarState {
     val snackbarState = rememberAppSnackbarState()
@@ -210,7 +210,7 @@ internal fun rememberChatSnackbar(viewModel: ChatViewModel): AppSnackbarState {
         viewModel.errorEvents.collect { snackbarState.show(it, AppSnackbarType.Error) }
     }
     LaunchedEffect(viewModel) {
-        viewModel.noticeEvents.collect { snackbarState.show(it) }
+        viewModel.noticeEvents.collect { snackbarState.show(it, AppSnackbarType.Success) }
     }
     return snackbarState
 }

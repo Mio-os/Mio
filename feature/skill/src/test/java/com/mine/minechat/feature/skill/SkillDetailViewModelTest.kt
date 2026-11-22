@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.skill
 
+import com.mine.minechat.core.designsystem.component.AppSnackbarNotice
+import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import com.mine.minechat.core.domain.repository.ListSkillResult
 import com.mine.minechat.core.domain.repository.SkillRepository
 import com.mine.minechat.core.model.SkillFileEntry
@@ -142,7 +144,7 @@ class SkillDetailViewModelTest {
         assertEquals("references/api.md", repo.lastWritePath)
         assertEquals("updated", repo.lastWriteContent)
         assertFalse(vm.uiState.value.dirty)
-        assertEquals("已保存", vm.uiState.value.snackbar)
+        assertEquals(AppSnackbarNotice("已保存", AppSnackbarType.Success), vm.uiState.value.snackbar)
     }
 }
 

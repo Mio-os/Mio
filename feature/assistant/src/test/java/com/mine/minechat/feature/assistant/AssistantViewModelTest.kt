@@ -62,8 +62,10 @@ class AssistantViewModelTest {
         val stored = mutableMapOf<String, Assistant>()
         override val assistants = MutableStateFlow<List<Assistant>>(emptyList())
         val upserts = mutableListOf<Assistant>()
+        var upsertFailure: Exception? = null
         override suspend fun getById(id: String): Assistant? = stored[id]
         override suspend fun upsert(assistant: Assistant) {
+            upsertFailure?.let { throw it }
             upserts += assistant
             stored[assistant.id] = assistant
             assistants.value = stored.values.toList()
@@ -262,7 +264,7 @@ class AssistantViewModelTest {
         val regexRepo = FakeRegexRepository()
         val vm = buildVm(repo, FakeModelRepository().apply { models.value = listOf(model("m1", name = "首模型")) }, worldBookRepo, regexRepo)
         var created = ""
-        vm.onCreateFromCard(card()) { created = it }
+        vm.onCreateFromCard(card(), onFailed = { error("导入不应失败") }) { created = it }
         val saved = repo.upserts.single()
         assertEquals("m1", saved.modelId, "有模型 → 首模型 id")
         assertEquals("Seraphina", saved.name, "卡名即助手名（列表展示名同源）")
@@ -270,8 +272,18 @@ class AssistantViewModelTest {
         assertTrue(worldBookRepo.books.isEmpty(), "卡无内嵌书 → 不建私有书")
         assertTrue(regexRepo.scripts.isEmpty(), "卡无内嵌正则 → 不落私有脚本")
         val emptyRepo = FakeAssistantRepository()
-        buildVm(emptyRepo, FakeModelRepository()).onCreateFromCard(card())
+        buildVm(emptyRepo, FakeModelRepository()).onCreateFromCard(card(), onFailed = { error("导入不应失败") }) {}
         assertEquals("", emptyRepo.upserts.single().modelId, "空模型库 → modelId 空串")
+    }
+
+    @Test
+    fun `角色卡入库失败只回调失败`() = runTest {
+        val repo = FakeAssistantRepository().apply { upsertFailure = IllegalStateException("写入失败") }
+        val vm = buildVm(repo, FakeModelRepository())
+        var failures = 0
+        vm.onCreateFromCard(card(), onFailed = { failures++ }) { error("不应回报导入成功") }
+        assertEquals(1, failures)
+        assertTrue(repo.upserts.isEmpty())
     }
 
     @Test

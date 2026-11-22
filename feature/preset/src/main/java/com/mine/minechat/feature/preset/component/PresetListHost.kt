@@ -52,7 +52,7 @@ fun PresetListHost(
             val ok = runCatching { viewModel.writePendingExport(context.contentResolver, uri) }
                 .getOrDefault(false)
             if (ok) {
-                snackbarState.show(context.getString(R.string.preset_export_success))
+                snackbarState.show(context.getString(R.string.preset_export_success), AppSnackbarType.Success)
             } else {
                 snackbarState.show(context.getString(R.string.preset_export_failed), AppSnackbarType.Error)
             }

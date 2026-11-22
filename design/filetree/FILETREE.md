@@ -55,7 +55,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── PromptInjectionRoute.kt · 提示注入路由（app 壳内定义 NavKey）
 │           │   ├── SettingsPreferenceNavEntries.kt · 偏好页面入口装配，含主题列表、独立创建与编辑路由、字体列表与表单。
 │           │   ├── SkillNavEntries.kt · 技能家族 entry 装配（skill M6 自 SettingsNavEntries 拆出守 300 硬门，同 preference/automation delegate 手法）：skillEntries(backStack) = 列表 → 详情（skillName）→ 文件编辑（skillName+relPath）三页
-│           │   ├── AppSnackbarRoot.kt · 提示条根层宿主（2026-10-26 全局单宿主化）：MainActivity.setContent 里包住全部页面（正常导航与崩溃兜底页同层共用），内部 provide **唯一一份** `AppSnackbarState`（`LocalAppSnackbarState`）+ 在内容之后挂**唯一** `AppSnackbarHost`（`Top` 放置、`safeDrawing(Top + Horizontal)` inset 自适应、参照系 = Activity 根盒顶边 = 整个窗口，换页不重挂）；页面照旧 `rememberAppSnackbarState().show(...)`；独立窗口层（ModalBottomSheet/Dialog）例外仍在层内自挂本地态 + Bottom 宿主
+│           │   ├── AppSnackbarRoot.kt · Activity 顶部提示条根宿主和全局状态提供
 │           │   └── TavernNavEntries.kt · EntryProviderScope<NavKey> 扩展：全局酒馆三件套 9 条 entry 装配（预设×3 / 世界书×3（列表纯全局；助手级单内置书直达详情见 AssistantNavEntries）/ 正则×3；正则全局入口 = RegexGroupRoute 组列表 → 点组进 RegexRoute(groupId)，助手级/预设级 ownerAssistantId/presetId 复用同套脚本 entry）
 │           └── infra/                 · 应用级基础设施（启动引导 + 崩溃守护）
 │               ├── BootstrapService.kt · 播种内置数据、恢复运行时、对账后启动后台调度。
@@ -680,7 +680,7 @@ MineChat/  (D:\Mine\MineChat)
 │           ├── java/com/mine/minechat/feature/assistant/
 │           │   ├── AssistantUiState.kt · 助手列表状态（AssistantListItem，含模型名）
 │           │   ├── AssistantViewModel.kt · 助手列表 VM（combine 助手 + 模型 → 解析模型名；导卡建助手/删助手 = 委托 core:domain AssistantCardImport/AssistantDeletion 级联用例〔模型 id 本机解析传入〕；导出 = 聚合助手+私有书+私有正则经 CharacterCardWriter 出 V2 JSON，两段式 pendingExportJson 暂存）
-│           │   ├── AssistantScreen.kt · 助手列表页（右上 + 新建/导角色卡即建，点按进详情；头像/名字挂共享元素 key 飞详情页；导入/导出成败均走全局提示条（宿主 = app 根层 AppSnackbarRoot，失败 = Error 红条））；SettingsPage 骨架（contentScrollable 随列表空否；骨架已无 snackbarHost 槽），空态 = 公共 EmptyStateHint 双轴居中；AssistantScreenContent 只留弹层目标态，菜单弹层/删除确认私有子件
+│           │   ├── AssistantScreen.kt · 助手列表状态接线、新建对话框与角色卡导入结果
 │           │   ├── AssistantListDialogs.kt · 列表页弹层两件：三点操作弹层（公共 EntityActionSheet 薄委托：复制/导出（角色卡 V2 JSON）/删除，默认助手只显复制，首字/图像头像头）+ 新建弹窗（名称直建 + 角色卡 PNG/JSON 导入按钮行）；删除确认 = 公共 ConfirmDeleteDialog（AssistantScreen 挂载）
 │           │   ├── CardImportLauncher.kt · 角色卡导入选文件 launcher（GetContent 选 PNG/JSON → 查显示名 → 读字节 → CharacterCardJsonParser 解析；成功回 onParsed、失败回 onFailed 交提示条）
 │           │   ├── AssistantDetailUiState.kt · 助手详情中枢状态（id + 实时 assistant 镜像）
@@ -699,6 +699,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── ImageStore.kt · 相册选图复制到私有目录 helper（背景图/头像共用）
 │           │   ├── component/      · feature 级子组件（助手各子页分区/弹层 + 跨页共用字段件；无状态回调上抛）
 │           │   │   ├── CardField.kt · 角色卡字段卡片（标题+输入框：多行走 CursorFollowTextField min~max 行增高、框内滚动光标跟随 / 单行走 OutlinedTextField，两分支共 14dp 圆角+Preview；internal 供角色卡页+三子页共用）
+│           │   │   ├── AssistantListContent.kt · 助手列表卡片、操作弹层与角色卡导出回执
 │           │   │   ├── AssistantPromptSections.kt · 角色卡页三分区（无状态回调上抛）：PromptBasicFields（名/描/开场白三字段卡）+ PromptBubbleFieldsGroup（备选开场白入口+可展开条目，展开态上提主件 rememberSaveable）+ PromptAdvancedFields（性格/背景/对话示例展开内容）+ ArrowTrailing 入口箭头 + CardEntryIconSize（PromptMoreSettingsGroup 三入口已随卡字段退役 2026-11-11）
 │           │   │   ├── AssistantBackgroundSections.kt · 助手设定页六件（无状态回调上抛）：SettingsAvatarHeader（头像共享元素飞行+相册挑回调）/BackgroundGradientGroup（渐变开关）/BackgroundPickGroup（背景图宽胶囊行，仅已设背景长按移除）/BackgroundPreviewImage（全貌预览）/BackgroundOpacityGroup（HollowThumbSlider 不透明度）/SettingsBackgroundDialogs（两弹窗）
 │           │   │   ├── AssistantModelConfigParts.kt · 【2026-11-13 两行模型菜单改 toggle + AppPopover 收口】模型配置页部件：ModelSettingSection（**2026-11-11 模型选择统一平铺菜单**：聊天/压缩两行行内锚定 ModelSelectMenu〔菜单态 = 私有 ModelMenu 枚举住本件；长按当前项 = 解绑，**确认弹窗住本件**〔ConfirmDialog 盖在菜单上，取消缩回菜单〕，确认写空串 = 未配置〕+ 标题+副标题+ModelCapsule 宽胶囊气泡〔2026-10-27 胶囊上提公共件，原私有 ChatModelCapsule 退役〕）；ParamSettingSection/ParamWheelSheet/paramLabel 纯函数已随采样归模型级退役（#70 D11）
@@ -3144,9 +3145,10 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── EditorFields.kt     · 编辑表单三件套（输入行/开关行/只读下拉；editorFieldColors 透明底 + 聚焦描边/label/光标 = primary / **失焦·失能描边 = outline 槽**〔真·M3 出厂同款；旧 outlineVariant 浅一档在 Claude 主题下与弹窗底近同色不可见，2026-10-21 修正〕；editorSwitchColors 开关 M3 默认配色 App 一款；EditorTextField = 全项目单行/多行输入唯一入口（label 可空 / minLines / maxLines / labelStyle / textStyle / visualTransformation / isError / supportingText，**两分支同口径**；⚠ 单行分支必须 singleLine=true（防软换行不可见 + 回车插 \n 两坑）；多行委托 CursorFollowTextField；**visualTransformation 仅单行分支**〔多行走 OutlinedTextField(state=) 重载无此参数〕；各编辑器页共用）
 │           │   │   ├── CompactTextField.kt · 紧凑输入框（BasicTextField + 小圆角底盒，36dp 高 / 8dp 圆角 / 左右 10dp 内衬〔Dimens.compactField*〕，空值显灰色斜体占位、持焦 primary 描边 + bringIntoView 滚入视野；**表格化多框一行**场景专用，与 EditorTextField 明确分家；模型编辑页「思考字段」档位行使用，行高 ~52dp）
 │           │   │   ├── CursorFollowTextField.kt · 光标跟随输入框（全项目多行输入标准组件：TextFieldState、min~max 行生长 + 到顶框内滚 + 双向光标跟随 + 键盘 inset 变化向外层可滚祖先发 bringIntoView 顶起请求；效应分置 CursorFieldTextSync/CursorFieldImeLift/CursorFieldFollow 三子件；**colors 默认 = editorFieldColors 统一槽**〔2026-10-21 归一，旧裸出厂与统一槽两档口径曾并存〕；**仅 EditorTextField 多行分支调用，禁止业务侧直调**；圆角统一 editorFieldCorner）
-│           │   │   ├── AppSnackbar.kt     · 公共提示条状态与宿主（替代 M3 SnackbarHost；**2026-10-26 全局单宿主化**：`LocalAppSnackbarState` = app 根层 provide 的唯一一份 `AppSnackbarState`，`rememberAppSnackbarState()` = 全局态优先、无根层（@Preview / 弹层本地宿主）时 remember 本地态；`AppSnackbarHost` 唯一挂载点 = `AppSnackbarRoot`（Top 放置 + `safeDrawing(Top+Horizontal)` inset 自适应 + 参照系 = Activity 根盒顶边），`Bottom` 只留给独立窗口层内自挂；抢占式——新提示默认立即顶掉旧条不排队（唯一例外 = 用户已固定的条：新提示进 `queued` 只留最新一条，关固定条后补显）、**时长按语义分档**（2026-10-31）——绿条 3s 自消 / 红条留到点叉 / 固定条不消，唯一判据 `shouldAutoDismiss()`；满宽横条左对齐 bodyLarge、12dp 圆角；语义双色（D7/D7b，值结构对拍 Sonner 0.4.0 richColors）：AppSnackbarType = Success/Error 两值——底/描边/字色走 theme/style 语义双槽与 ExtendColors 档位；右上角手动关闭圆叉（对拍 Sonner showCloseButton：20dp 圆 + 1dp 同系描边 + 12dp AppIcons.Close，无涟漪，点按 dismiss 走 150ms 退场，文字右侧避让 36dp）；恒 MineSolid 语义槽（玻璃线退出 snackbar；表面经 LocalSurfaceEngine 解析语义双槽）；Error 左红竖条已裁；条子本体拆至 AppSnackbarContent.kt 守 300 硬门）
-│           │   │   ├── AppSnackbarContent.kt · 提示条本体（2026-10-26 自 AppSnackbar.kt 拆出守 300 硬门；**2026-10-31 折叠/详情/固定**）：`internal AppSnackbarContent`（满宽横条 + 文字左对齐 bodyLarge + 右上角关闭钮 + 底部动作行）+ 私有 SnackbarMessage（收起态 3 行 ellipsis、`onTextLayout.hasVisualOverflow` 真截断才出按钮、展开限高 240dp 内滚、点按整块 = 固定）/ SnackbarFooter（右对齐「详情 / 收起」，固定态前置「已固定」）/ SnackbarCloseButton；高度补间 = 条内 `Column.animateContentSize`（§3.9）；@Preview 已拆至 AppSnackbarPreviews.kt
-│           │   │   ├── AppSnackbarPreviews.kt · 提示条 @Preview 四枚（2026-10-31 自 Content 拆出守 300 硬门）：绿条底部宿主 / 红条顶部宿主 / 长报错收起 3 行（「详情」可见）/ 固定+展开态（footer「已固定」+「收起」）
+│           │   │   ├── AppSnackbar.kt · 提示条宿主、三层叠放、动效与无障碍计时
+│           │   │   ├── AppSnackbarContent.kt · 红绿提示条正文、详情折叠和关闭动作
+│           │   │   ├── AppSnackbarPreviews.kt · 单条、三层堆叠及详情收起与展开预览
+│           │   │   ├── AppSnackbarState.kt · 提示语义、FIFO 队列、条目寻址和可暂停计时
 │           │   │   ├── ShimmerBox.kt      · 微光占位块（行业骨架屏样式，自绘 infiniteTransition 不引第三方库：surfaceContainerHighest 灰底 + 白色高光带 1.4s 循环斜扫；尺寸由调用方 modifier 决定；Markdown 图片块加载中占位用，附件图/头像按需再接）
 │           │   │   └── ShortDoubleTapGestureLayer.kt · 胶囊共用手势层：专用 `awaitEachGesture` 三态机（0~270ms 双击窗口消除 40ms 盲区、第二下落下即触发不回退单击、320ms 长按起止、1.5x touchSlop 首击容差、按下内层 0.94x 即时缩放反馈不污染锚点矩形）
 │           │   └── icon/           · 图标（自绘 ImageVector）
@@ -3262,7 +3264,7 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── src/test/resources/font-fixtures/LatinSlotFixture.ttf · 选字测试用 TrueType 字形样本。
 │       ├── src/test/resources/font-fixtures/CjkSlotFixture.otf · 选字测试用 OpenType 字形样本。
 │       ├── src/test/java/com/mine/minechat/core/designsystem/component/
-│       │   ├── AppSnackbarStateTest.kt · 提示条存活/固定/展开契约 6 例（纯 JVM）：show 覆盖未固定条 · 固定条不被顶掉且新提示排队、关闭后补显 · 排队只留最新一条 · 展开即固定且收起不回退固定 · 无排队时 dismiss 清空 · 存活策略（绿条计时 / 红条常驻 / 固定条常驻）
+│       │   ├── AppSnackbarStateTest.kt · 堆叠上限、队列补位、定向关闭和红绿计时契约
 │       │   ├── SvgSilhouetteTest.kt · 剪影判定单测 7 例（JUnit5）：currentColor/无 fill 判剪影 · 写死黑白灰单色仍判剪影（#000 与 black 同色不裂两种）· 写死品牌色（粉/gold/rgb 彩色）不判剪影 · 真彩多色不判 · 黑白双色保守判真彩 · fill-opacity/stroke-width/fill-rule 不误当颜色 · 渐变看 stop-color、none/transparent 跳过
 │       │   ├── BrandIconResolverTest.kt · 提供商图标匹配/主题变体单测 8 例：`N`/`AI` 不命中 · 精确 slug · 腾讯云/腾讯云混元别名 · OpenAI Compatible/Claude/阿里云/百度别名 · 未知自由文本回退 null · `-on-light/-on-dark/-color-light` 解析同 slug · 主题变体优先/base 回退
 │       │   ├── ModelIconMatchTest.kt · 模型图标匹配单测 11 例：归一化（剥多级 `/` 前缀 / 截到首个非字母数字 / 小写 / 中文起点空串 / hybrid 不截断）+ 别名表（混元四别名 hy3·hy4·hunyuan·tencent / GPT 只认 gpt 且 o3 不命中 / agnes·agnesai 同图标 / qwen 版本族 qwen3·qwen4）/ 基名 1:1（glm/muse/nemotron/ling/longcat/llama/qwen/gemma）/ 未登记不误命（hybrid/o3/gemini3/空串）/ 端到端（zai-org/GLM-5.3-Flash→glm、多级前缀、gpt-4o、deepseek-chat、hy3/hy4、muse-1.5、nemotron-3.5、ling-3.1、qwen3/qwen3.5/qwen 3.6/qwen3.7/qwen3.8/qwen4；hy-3 剥成 hy 不命中，规则后果如实钉死）
@@ -3296,6 +3298,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── 自定义主题实现.md · 创建、明暗色槽编辑、事务保存与用户验收。
 │   │   ├── 字体家族实现.md · 字体组的配置、正文与预览的逐字选字规则，以及中英混排验收。
 │   │   ├── 公共文本编辑器实现.md · 分块编辑、文本变更判定、草稿保存与键盘光标跟随
+│   │   ├── 提示条实现.md · 全局宿主、三层堆叠、计时与结果类型
 │   │   ├── 流程并行信息节点实现.md · 单 run 并行信息组执行、保存、人工验收与回滚说明。
 │   │   ├── 流程图画布实现.md · 端口手势、吸附与流程边的几何约定。
 │   │   ├── 待办清单.md              · 全局唯一待办台账（编号只增不删；功能分家台账留一行链接；#25 = 测试源集地图〔10 模块有单测 / 3 模块有真机测试 / 18 模块两者皆无〕）

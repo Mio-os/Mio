@@ -11,14 +11,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 
-// 提示条 @Preview 集：绿条（底部宿主）/ 红条（顶部宿主）/ 长报错（收起 3 行 + 「详情」）；
-// 固定/展开态以 entry 预置模拟
 @Preview(showBackground = true)
 @Composable
 private fun AppSnackbarHostPreview() {
     MineChatTheme {
         // 预填一条（show 非挂起，可在 remember 初始化时调用），静态预览即可见
-        val state = remember { AppSnackbarState().apply { show("导入成功") } }
+        val state = remember { AppSnackbarState().apply { show("导入成功", AppSnackbarType.Success) } }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -32,10 +30,14 @@ private fun AppSnackbarHostPreview() {
 
 @Preview(showBackground = true)
 @Composable
-private fun AppSnackbarErrorTopPreview() {
+private fun AppSnackbarStackPreview() {
     MineChatTheme {
         val state = remember {
-            AppSnackbarState().apply { show("网络连接超时，请检查后重试", AppSnackbarType.Error) }
+            AppSnackbarState().apply {
+                show("网络连接超时，请检查后重试", AppSnackbarType.Error)
+                show("已保存", AppSnackbarType.Success)
+                show("打开失败", AppSnackbarType.Error)
+            }
         }
         Box(
             modifier = Modifier
@@ -74,16 +76,15 @@ private fun AppSnackbarLongErrorPreview() {
     }
 }
 
-// 固定 + 展开态（预置两态模拟用户已点「详情」）
+// 展开态模拟用户已经点开详情。
 @Preview(showBackground = true, widthDp = 360)
 @Composable
-private fun AppSnackbarPinnedExpandedPreview() {
+private fun AppSnackbarExpandedPreview() {
     MineChatTheme {
         val state = remember {
             AppSnackbarState().apply {
                 show("请求失败：HTTP 500。服务端返回 upstream connect error。", AppSnackbarType.Error)
-                pin()
-                toggleExpanded()
+                current?.let(::toggleExpanded)
             }
         }
         Box(

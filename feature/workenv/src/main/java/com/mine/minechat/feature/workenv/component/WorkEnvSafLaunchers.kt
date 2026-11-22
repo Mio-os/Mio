@@ -35,13 +35,14 @@ internal fun rememberWorkEnvSafActions(
         // 空回 = 用户取消静默；全失败 = (0,0) 报失败文案
         if (uris.isNotEmpty()) {
             val files = uris.mapNotNull { context.readWorkEnvImportFile(it) }
-            onImportFiles(files) { ok, fail ->
+            onImportFiles(files) { imported, writeFailures ->
+                val failed = uris.size - files.size + writeFailures
                 val message = when {
-                    fail > 0 -> context.getString(R.string.workenv_import_result_mixed, ok, fail)
-                    ok > 0 -> context.getString(R.string.workenv_import_result_ok, ok)
-                    else -> context.getString(R.string.workenv_import_all_failed)
+                    imported == 0 -> context.getString(R.string.workenv_import_all_failed, failed)
+                    failed > 0 -> context.getString(R.string.workenv_import_result_mixed, imported, failed)
+                    else -> context.getString(R.string.workenv_import_result_ok, imported)
                 }
-                snackbarState.show(message, if (ok == 0) AppSnackbarType.Error else AppSnackbarType.Success)
+                snackbarState.show(message, if (failed > 0) AppSnackbarType.Error else AppSnackbarType.Success)
             }
         }
     }

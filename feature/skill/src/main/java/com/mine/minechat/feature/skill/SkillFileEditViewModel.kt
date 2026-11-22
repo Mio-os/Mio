@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.skill
 
+import com.mine.minechat.core.designsystem.component.AppSnackbarNotice
+import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.SkillRepository
@@ -78,9 +80,9 @@ class SkillFileEditViewModel(
             val ok = repo.writeText(skillName, state.relPath, doc.text())
             if (ok) {
                 doc.markSaved()
-                _uiState.update { it.copy(saving = false, dirty = false, snackbar = "已保存") }
+                _uiState.update { it.copy(saving = false, dirty = false, snackbar = AppSnackbarNotice("已保存", AppSnackbarType.Success)) }
             } else {
-                _uiState.update { it.copy(saving = false, snackbar = repo.errorMessage ?: "保存失败") }
+                _uiState.update { it.copy(saving = false, snackbar = AppSnackbarNotice(repo.errorMessage ?: "保存失败", AppSnackbarType.Error)) }
             }
         }
     }

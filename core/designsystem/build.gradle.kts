@@ -67,6 +67,7 @@ dependencies {
 
     // 纯 JVM 单测（SVG 剪影判定等纯文本逻辑，见 SvgSilhouette.kt）
     testImplementation(libs.junit.jupiter.api)
+    testImplementation(libs.kotlinx.coroutines.test)
     testRuntimeOnly(libs.junit.jupiter.engine)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

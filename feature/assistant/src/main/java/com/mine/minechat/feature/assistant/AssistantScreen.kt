@@ -1,36 +1,18 @@
 package com.mine.minechat.feature.assistant
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.minechat.feature.assistant.R
 import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
-import com.mine.minechat.core.designsystem.component.ConfirmDeleteDialog
-import com.mine.minechat.core.designsystem.component.EmptyStateHint
-import com.mine.minechat.core.designsystem.component.EntityCard
-import com.mine.minechat.core.designsystem.component.SettingsPage
-import com.mine.minechat.core.designsystem.component.sharedBoundsTransition
-import com.mine.minechat.core.designsystem.component.sharedElementTransition
-import com.mine.minechat.core.designsystem.icon.AppIcons
-import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.feature.assistant.navigation.assistantAvatarSharedKey
-import com.mine.minechat.feature.assistant.navigation.assistantNameSharedKey
+import com.mine.minechat.feature.assistant.component.AssistantListContent
+import com.mine.minechat.feature.assistant.component.rememberAssistantCardExport
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
@@ -48,42 +30,29 @@ fun AssistantScreen(
 
     val context = LocalContext.current
     val snackbarState = rememberAppSnackbarState()
-    // 导入成功/失败均走底部提示条：成功即建助手并跳详情，失败留在本页
+    val onImportFailed = {
+        snackbarState.show(context.getString(R.string.assistant_import_failed), AppSnackbarType.Error)
+    }
     val launchCardImport = rememberCardImportLauncher(
         onParsed = { parsed ->
-            snackbarState.show(context.getString(R.string.assistant_import_success))
-            viewModel.onCreateFromCard(parsed) { onAssistantClick(it) }
+            viewModel.onCreateFromCard(parsed, onFailed = onImportFailed) { id ->
+                snackbarState.show(context.getString(R.string.assistant_import_success), AppSnackbarType.Success)
+                onAssistantClick(id)
+            }
             showCreateDialog = false
         },
-        onFailed = {
-            snackbarState.show(context.getString(R.string.assistant_import_failed), AppSnackbarType.Error)
-        },
+        onFailed = onImportFailed,
     )
 
-    // 角色卡导出两段式：VM 暂存序列化结果 → SAF 选文件 → 回调写入
-    val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri ->
-        if (uri != null) {
-            val ok = runCatching { viewModel.writePendingExport(context.contentResolver, uri) }
-                .getOrDefault(false)
-            if (ok) {
-                snackbarState.show(context.getString(R.string.assistant_export_success))
-            } else {
-                snackbarState.show(context.getString(R.string.assistant_export_failed), AppSnackbarType.Error)
-            }
-        }
-    }
+    val exportCard = rememberAssistantCardExport(viewModel)
 
-    AssistantScreenContent(
+    AssistantListContent(
         uiState = uiState,
         onBack = onBack,
         onCreateClick = { showCreateDialog = true },
         onAssistantClick = onAssistantClick,
         onCopy = viewModel::onCopy,
-        onExport = { id ->
-            viewModel.onExport(id) { fileName -> exportLauncher.launch(fileName) }
-        },
+        onExport = exportCard,
         onDelete = viewModel::onDelete,
     )
 
@@ -107,122 +76,11 @@ fun AssistantScreen(
     }
 }
 
-// 列表页无状态骨架：SettingsPage + 空态 EmptyStateHint；弹层与删除确认是私有子件。
-@Composable
-private fun AssistantScreenContent(
-    uiState: AssistantUiState,
-    onBack: () -> Unit,
-    onCreateClick: () -> Unit,
-    onAssistantClick: (String) -> Unit,
-    onCopy: (String) -> Unit,
-    onExport: (String) -> Unit,
-    onDelete: (String) -> Unit,
-) {
-    var menuFor by remember { mutableStateOf<AssistantListItem?>(null) }
-    var deleteFor by remember { mutableStateOf<AssistantListItem?>(null) }
-
-    SettingsPage(
-        title = stringResource(R.string.assistant_title),
-        onBack = onBack,
-        topBarActions = {
-            IconButton(onClick = onCreateClick) {
-                Icon(
-                    imageVector = AppIcons.Add,
-                    contentDescription = stringResource(R.string.assistant_create),
-                )
-            }
-        },
-        contentScrollable = uiState.assistants.isNotEmpty(),
-    ) {
-        if (uiState.assistants.isEmpty()) {
-            EmptyStateHint(
-                text = stringResource(R.string.assistant_empty),
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            // 列表卡片间距 spacingS（比骨架默认档紧一档）
-            Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                uiState.assistants.forEach { a ->
-                    EntityCard(
-                        title = a.name,
-                        // 名称与头像同挂共享 key，点进详情页时配对飞行
-                        titleModifier = Modifier.sharedBoundsTransition(assistantNameSharedKey(a.id)),
-                        onClick = { onAssistantClick(a.id) },
-                        iconImage = a.avatar.takeIf { it.isNotBlank() },
-                        iconModifier = Modifier.sharedElementTransition(assistantAvatarSharedKey(a.id)),
-                        onMore = { menuFor = a },
-                    )
-                }
-            }
-        }
-    }
-
-    AssistantMenuSheet(
-        menuFor = menuFor,
-        onCopy = onCopy,
-        onExport = onExport,
-        onDeleteRequest = { deleteFor = it },
-        onDismiss = { menuFor = null },
-    )
-    AssistantDeleteDialog(
-        deleteFor = deleteFor,
-        onDismiss = { deleteFor = null },
-        onDelete = onDelete,
-    )
-}
-
-// 三点操作弹层：复制 / 导出 / 删除。
-@Composable
-private fun AssistantMenuSheet(
-    menuFor: AssistantListItem?,
-    onCopy: (String) -> Unit,
-    onExport: (String) -> Unit,
-    onDeleteRequest: (AssistantListItem) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    menuFor ?: return
-    AssistantActionSheet(
-        assistant = menuFor,
-        onCopy = {
-            onCopy(menuFor.id)
-            onDismiss()
-        },
-        onExport = {
-            onExport(menuFor.id)
-            onDismiss() // 拉起文件选择器即收起弹层
-        },
-        onDelete = {
-            onDeleteRequest(menuFor)
-            onDismiss()
-        },
-        onDismiss = onDismiss,
-    )
-}
-
-// 删除确认弹窗（公共 ConfirmDeleteDialog）。
-@Composable
-private fun AssistantDeleteDialog(
-    deleteFor: AssistantListItem?,
-    onDismiss: () -> Unit,
-    onDelete: (String) -> Unit,
-) {
-    deleteFor ?: return
-    ConfirmDeleteDialog(
-        title = stringResource(R.string.assistant_delete_title),
-        message = stringResource(R.string.assistant_delete_message, deleteFor.name),
-        onDismiss = onDismiss,
-        onConfirm = {
-            onDelete(deleteFor.id)
-            onDismiss()
-        },
-    )
-}
-
 @Preview(showBackground = true)
 @Composable
 private fun AssistantScreenPreview() {
     MineChatTheme {
-        AssistantScreenContent(
+        AssistantListContent(
             uiState = AssistantUiState(
                 assistants = listOf(
                     AssistantListItem("a1", "默认助手", "默", "Claude Sonnet 5", isDefault = true),

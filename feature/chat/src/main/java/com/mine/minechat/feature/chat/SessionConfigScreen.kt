@@ -120,7 +120,7 @@ private fun CompressPageHost(owner: SessionConfigOwner, fallbackConfig: SessionC
     // 聊天页被本页压住时其事件收集器不在线 ⇒ 本页在场期间由这里接手压缩回音
     val snackbar = rememberAppSnackbarState()
     LaunchedEffect(host) { host.errorEvents.collect { snackbar.show(it, AppSnackbarType.Error) } }
-    LaunchedEffect(host) { host.noticeEvents.collect { snackbar.show(it) } }
+    LaunchedEffect(host) { host.noticeEvents.collect { snackbar.show(it, AppSnackbarType.Success) } }
     val shown = config ?: fallbackConfig
     SettingsPage(title = stringResource(R.string.chat_config_compress), onBack = onBack) {
         CompressDetailBody(

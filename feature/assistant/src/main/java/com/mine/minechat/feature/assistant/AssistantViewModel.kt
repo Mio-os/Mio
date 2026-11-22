@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.assistant
 
+import kotlinx.coroutines.CancellationException
 import android.content.ContentResolver
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -62,11 +63,18 @@ class AssistantViewModel(
         onCreated(newId)
     }
 
-    // 导入角色卡建助手：级联在 core:domain AssistantCardImport；onCreated 回传新 id 供跳转详情。
-    fun onCreateFromCard(card: ParsedCharacterCard, onCreated: (String) -> Unit = {}) = viewModelScope.launch {
-        val newId = cardImport.import(card, modelId = modelRepo.models.first().firstOrNull()?.id.orEmpty())
-        onCreated(newId)
-    }
+    fun onCreateFromCard(card: ParsedCharacterCard, onFailed: () -> Unit, onCreated: (String) -> Unit) =
+        viewModelScope.launch {
+            val newId = try {
+                cardImport.import(card, modelId = modelRepo.models.first().firstOrNull()?.id.orEmpty())
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Exception) {
+                onFailed()
+                return@launch
+            }
+            onCreated(newId)
+        }
 
     // 复制助手：新副本名称加「（副本）」后缀落库。
     fun onCopy(id: String) = viewModelScope.launch { assistantRepo.copy(id) }

@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.provider
 
+import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,7 +58,7 @@ fun ModelEditScreen(
     }
     LaunchedEffect(state.missing) {
         if (state.missing) {
-            snackbar.show("模型不存在或已删除")
+            snackbar.show("模型不存在或已删除", AppSnackbarType.Error)
             leave()
         }
     }

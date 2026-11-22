@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.provider
 
+import com.mine.minechat.core.designsystem.component.AppSnackbarNotice
+import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.model.ModelInfo
@@ -53,14 +55,14 @@ class ProviderDetailViewModel(
     }
 
     // 一次性回执（保存 / 连接测试），Screen 收进 Snackbar。
-    private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
-    val events: SharedFlow<String> = _events.asSharedFlow()
+    private val _events = MutableSharedFlow<AppSnackbarNotice>(extraBufferCapacity = 4)
+    val events: SharedFlow<AppSnackbarNotice> = _events.asSharedFlow()
 
     // 归属模型热订阅：编辑子页改动后本页列表立即跟上。
     private var modelsJob: Job? = null
 
-    private fun notify(text: String) {
-        _events.tryEmit(text)
+    private fun notify(text: String, type: AppSnackbarType) {
+        _events.tryEmit(AppSnackbarNotice(text, type))
     }
 
     fun load(providerId: String) {
@@ -133,13 +135,18 @@ class ProviderDetailViewModel(
         viewModelScope.launch {
             try {
                 val result = chatStreamRepo.testConnection(provider, s.models, modelId)
-                notify(when (result) {
-                    ProviderConnectionResult.MissingModel -> "请先在模型页添加一个聊天模型"
-                    ProviderConnectionResult.MissingAddress -> "API 地址与路径不能为空"
-                    is ProviderConnectionResult.Timeout -> "连接超时（${result.timeoutMs / 1_000} 秒）：${result.model}"
-                    is ProviderConnectionResult.Connected -> "连接成功：${result.model} · ${result.elapsedMs}ms"
-                    is ProviderConnectionResult.Failed -> "连接失败：${result.reason ?: "未知错误"}"
-                })
+                when (result) {
+                    ProviderConnectionResult.MissingModel ->
+                        notify("请先在模型页添加一个聊天模型", AppSnackbarType.Error)
+                    ProviderConnectionResult.MissingAddress ->
+                        notify("API 地址与路径不能为空", AppSnackbarType.Error)
+                    is ProviderConnectionResult.Timeout ->
+                        notify("连接超时（${result.timeoutMs / 1_000} 秒）：${result.model}", AppSnackbarType.Error)
+                    is ProviderConnectionResult.Connected ->
+                        notify("连接成功：${result.model} · ${result.elapsedMs}ms", AppSnackbarType.Success)
+                    is ProviderConnectionResult.Failed ->
+                        notify("连接失败：${result.reason ?: "未知错误"}", AppSnackbarType.Error)
+                }
             } finally {
                 _uiState.update { it.copy(testing = false) }
             }
@@ -193,7 +200,7 @@ class ProviderDetailViewModel(
             val providerId = _uiState.value.providerId
             // id 空 = 新挂载：仓库按 (providerId, wireId) 查重复用主键；种类守卫拒绝时收成 Snackbar。
             val added = runCatching { modelRepo.upsert(model.copy(providerId = providerId)) }
-                .onFailure { notify("添加失败：${it.message ?: "模型类型与提供商不匹配"}") }
+                .onFailure { notify("添加失败：${it.message ?: "模型类型与提供商不匹配"}", AppSnackbarType.Error) }
                 .isSuccess
             if (added) {
                 _uiState.update { it.copy(models = modelRepo.getByProvider(providerId)) }
@@ -205,7 +212,7 @@ class ProviderDetailViewModel(
     fun onSave(): Boolean {
         val s = _uiState.value
         if (s.providerId.isBlank()) {
-            notify("保存失败：提供商未加载")
+            notify("保存失败：提供商未加载", AppSnackbarType.Error)
             return false
         }
         // 保存校验：地址与路径不得为空，空则标红不落库
@@ -213,7 +220,7 @@ class ProviderDetailViewModel(
         val pathEmpty = s.path.isBlank()
         if (baseUrlEmpty || pathEmpty) {
             _uiState.update { it.copy(baseUrlError = baseUrlEmpty, pathError = pathEmpty) }
-            notify("API 地址与路径不能为空")
+            notify("API 地址与路径不能为空", AppSnackbarType.Error)
             return false
         }
         viewModelScope.launch {
@@ -231,11 +238,11 @@ class ProviderDetailViewModel(
                     ),
                 )
                 _uiState.update { it.copy(savedName = s.name) }
-                notify("已保存")
+                notify("已保存", AppSnackbarType.Success)
             } catch (cancel: kotlinx.coroutines.CancellationException) {
                 throw cancel
             } catch (failure: Exception) {
-                notify("保存失败，请重试")
+                notify("保存失败，请重试", AppSnackbarType.Error)
             }
         }
         return true

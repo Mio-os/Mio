@@ -42,24 +42,16 @@ import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.minechat.core.designsystem.theme.style.SurfaceSlot
 
-// 提示条本体：满宽横条、文字左对齐，表面风格语义双槽（snackbarSuccess/snackbarError）；
-// 收起超行出「详情」、展开限高内滚、点条身固定。本文件只管「条长什么样」，宿主/计时在 AppSnackbar.kt
 @Composable
 internal fun AppSnackbarContent(
     message: String,
     type: AppSnackbarType,
-    pinned: Boolean,
     expanded: Boolean,
-    onPin: () -> Unit,
     onToggleExpanded: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val engine = LocalSurfaceEngine.current
-    val style = when (type) {
-        AppSnackbarType.Success -> engine.surface(SurfaceSlot.SnackbarSuccess, null)
-        AppSnackbarType.Error -> engine.surface(SurfaceSlot.SnackbarError, null)
-    }
+    val style = snackbarSurface(type)
     // 字色：语义饱和档（明暗镜像自动取对值）
     val contentColor = when (type) {
         AppSnackbarType.Success -> MaterialTheme.extendColors.green7
@@ -81,7 +73,6 @@ internal fun AppSnackbarContent(
                 SnackbarMessage(
                     message = message,
                     expanded = expanded,
-                    onPin = onPin,
                     onOverflowChange = { overflowed = it },
                     modifier = Modifier.weight(1f),
                 )
@@ -97,7 +88,6 @@ internal fun AppSnackbarContent(
             }
             if (expanded || overflowed) {
                 SnackbarFooter(
-                    pinned = pinned,
                     expanded = expanded,
                     onToggleExpanded = onToggleExpanded,
                 )
@@ -106,17 +96,15 @@ internal fun AppSnackbarContent(
     }
 }
 
-// 正文：收起态限行、展开态全文；点按整块 = 固定；展开时限高滚动。
+// 正文收起时限行，展开时限高滚动。
 // 溢出判定走 onTextLayout.hasVisualOverflow（真截断才出「详情」）
 @Composable
 private fun SnackbarMessage(
     message: String,
     expanded: Boolean,
-    onPin: () -> Unit,
     onOverflowChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val pinLabel = stringResource(R.string.snackbar_pin_action)
     val scrollState = rememberScrollState()
     Text(
         text = message,
@@ -125,12 +113,6 @@ private fun SnackbarMessage(
         overflow = TextOverflow.Ellipsis,
         onTextLayout = { onOverflowChange(it.hasVisualOverflow) },
         modifier = modifier
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClickLabel = pinLabel,
-                onClick = onPin,
-            )
             .padding(
                 start = Dimens.snackbarTextHPadding,
                 end = Dimens.snackbarTextEndReserve,
@@ -149,11 +131,8 @@ private fun SnackbarMessage(
     )
 }
 
-// 底部动作行：右对齐「详情 / 收起」，固定态左侧补「已固定」标记；
-// 不用整条可点展开（会与「点条身 = 固定」抢点击域）
 @Composable
 private fun SnackbarFooter(
-    pinned: Boolean,
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
 ) {
@@ -168,13 +147,6 @@ private fun SnackbarFooter(
         horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (pinned) {
-            Text(
-                text = stringResource(R.string.snackbar_pinned),
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.padding(end = Dimens.snackbarFooterGap),
-            )
-        }
         Text(
             text = stringResource(if (expanded) R.string.snackbar_collapse else R.string.snackbar_detail),
             style = MaterialTheme.typography.labelLarge,
@@ -193,6 +165,15 @@ private fun SnackbarFooter(
         )
     }
 }
+
+@Composable
+internal fun snackbarSurface(type: AppSnackbarType) = LocalSurfaceEngine.current.surface(
+    when (type) {
+        AppSnackbarType.Success -> SurfaceSlot.SnackbarSuccess
+        AppSnackbarType.Error -> SurfaceSlot.SnackbarError
+    },
+    null,
+)
 
 // 提示条右上角关闭钮：圆 + 同系描边 + tint 图标；无涟漪，点按即收条
 @Composable

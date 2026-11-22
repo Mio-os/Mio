@@ -42,7 +42,7 @@ internal fun rememberVoiceInputWiring(
         granted = ok
         if (ok) {
             // 方案一：不自动开录（手指可能已抬起，自动开录会导致永不停止）
-            snackbar.show("已获得麦克风权限，请再长按一次开始说话")
+            snackbar.show("已获得麦克风权限，请再长按一次开始说话", AppSnackbarType.Success)
         } else {
             snackbar.show("没有麦克风权限，无法使用语音输入", AppSnackbarType.Error)
         }

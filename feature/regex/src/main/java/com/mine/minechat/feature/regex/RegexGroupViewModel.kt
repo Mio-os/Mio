@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.regex
 
+import kotlinx.coroutines.CancellationException
 import android.content.ContentResolver
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -68,26 +69,42 @@ class RegexGroupViewModel(
         return true
     }
 
-    // 多选导入：建一个组收全部脚本；onResult(导入数, 失败文件数) 供提示条
     fun onImport(
         roots: List<JsonElement>,
         name: String,
         failedFiles: Int,
         onResult: (imported: Int, failedFiles: Int) -> Unit = { _, _ -> },
     ) = viewModelScope.launch {
-        if (roots.isEmpty()) {
-            onResult(0, failedFiles)
+        val scriptsByFile = roots.filterIsInstance<JsonObject>()
+            .map { StRegexMapper.mapMany(it, "导入脚本") }
+            .filter { it.isNotEmpty() }
+        var failed = failedFiles + roots.size - scriptsByFile.size
+        if (scriptsByFile.isEmpty()) {
+            onResult(0, failed)
             return@launch
         }
-        val groupId = groupRepo.create(name.trim().ifBlank { DEFAULT_GROUP_NAME })
+        val groupId = try {
+            groupRepo.create(name.trim().ifBlank { DEFAULT_GROUP_NAME })
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (failure: Exception) {
+            onResult(0, failed + scriptsByFile.size)
+            return@launch
+        }
         var imported = 0
-        roots.forEach { root ->
-            StRegexMapper.mapMany(root, "导入脚本").forEach { script ->
-                regexRepo.upsert(script.copy(groupId = groupId, scope = RegexScope.GLOBAL))
-                imported++
+        for (scripts in scriptsByFile) {
+            try {
+                for (script in scripts) {
+                    regexRepo.upsert(script.copy(groupId = groupId, scope = RegexScope.GLOBAL))
+                    imported++
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (failure: Exception) {
+                failed++
             }
         }
-        onResult(imported, failedFiles)
+        onResult(imported, failed)
     }
 
     private companion object {

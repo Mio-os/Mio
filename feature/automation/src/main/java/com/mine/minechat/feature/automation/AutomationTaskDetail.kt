@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.automation
 
+import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -120,7 +121,7 @@ private fun RunSessionTask(task: AutomationTask, sessionId: String, onOpenChild:
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                snackbar.show(failure.message ?: dispatchFailed)
+                snackbar.show(failure.message ?: dispatchFailed, AppSnackbarType.Error)
             } finally {
                 starting = false
             }

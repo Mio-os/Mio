@@ -87,7 +87,6 @@ class DataManageViewModelTest {
         assertEquals(DataManageMode.Idle, s.mode)
         assertNull(s.inspection, "预览数据随弹窗清空")
         assertNull(s.error)
-        assertNull(s.message)
     }
 
     @Test
@@ -103,18 +102,13 @@ class DataManageViewModelTest {
         val s = vm.uiState.value
         assertEquals(DataManageMode.Idle, s.mode)
         assertEquals(DataManageOperation.None, s.operation)
-        assertEquals("已取消", s.message)
     }
 
     @Test
-    fun `消息与错误一次性消费`() = runTest {
+    fun `错误一次性消费`() = runTest {
         val repo = FakeDataBackupRepository().apply { estimateError = RuntimeException("e1") }
         val vm = DataManageViewModel(repo)
-        vm.cancelOperation()
-        assertEquals("已取消", vm.uiState.value.message)
         assertEquals("e1", vm.uiState.value.error)
-        vm.consumeMessage()
-        assertNull(vm.uiState.value.message, "消费即清防重放")
         vm.consumeError()
         assertNull(vm.uiState.value.error)
     }

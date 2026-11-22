@@ -119,6 +119,7 @@ object Dimens {
     // 公共提示条（AppSnackbar · 满宽横条左对齐）：悬浮边距 / 宽上限 / 内边距；
     // 圆角与玻璃卡家族对齐；右上角圆叉 20dp
     val snackbarOuterMargin = 12.dp
+    val snackbarStackStep = 7.dp
     val snackbarMaxWidth = 600.dp
     val snackbarTextHPadding = 16.dp
     val snackbarTextEndReserve = 36.dp
@@ -133,7 +134,6 @@ object Dimens {
     // 折叠 / 详情 / 固定：展开态封顶后内部滚动，footer 右对齐「详情 / 收起」
     val snackbarExpandedMaxHeight = 240.dp
     val snackbarFooterBottomPadding = 10.dp
-    val snackbarFooterGap = 8.dp
     val snackbarFooterActionHPadding = 8.dp
     val snackbarFooterActionVPadding = 6.dp
 }
